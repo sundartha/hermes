@@ -13,6 +13,7 @@ const NEW_DESIGN_VARIABLES = ["--korn", "--fliese"];
 const POINTS_TO_NEW = /\b(?:href|src|srcset|action|content|data-[a-z-]+)\s*=\s*["'][^"']*\/neu(?:[/"'?#]|$)/i;
 const STYLESHEET = /<link\b[^>]*\brel=["']stylesheet["'][^>]*>/gi;
 const HREF = /\bhref=["']([^"']+)["']/i;
+const NOINDEX = /<meta\s+name=["']robots["']\s+content=["']noindex["']/i;
 const FEWEST_TODAY_PAGES = 10;
 
 let site;
@@ -43,18 +44,11 @@ function cssOf(href) {
   return readFileSync(join(site.distDir, href.replace(/^\//, "").split(/[?#]/)[0]), "utf8");
 }
 
-test("/neu/404 wird gebaut und trägt noindex", () => {
-  const file = join(site.distDir, NEW_PAGE);
-  assert.ok(existsSync(file), `Der Build legt keine Seite ${NEW_PAGE} an`);
-  const html = readFileSync(file, "utf8");
-  assert.match(html, /<meta\s+name=["']robots["']\s+content=["']noindex["']/i, "/neu/404 fehlt <meta name=\"robots\" content=\"noindex\">");
-});
-
-test("Die neue Startseite /neu/ wird gebaut und trägt noindex", () => {
-  const file = join(site.distDir, NEW_HOME);
-  assert.ok(existsSync(file), `Der Build legt keine Seite ${NEW_HOME} an`);
-  const html = readFileSync(file, "utf8");
-  assert.match(html, /<meta\s+name=["']robots["']\s+content=["']noindex["']/i, "/neu/ fehlt <meta name=\"robots\" content=\"noindex\">");
+test("Jede Seite unter /neu/ trägt noindex, auch /neu/ und /neu/404", () => {
+  const names = htmlFiles(site.distDir).filter(isNewPage).map((file) => relative(site.distDir, file));
+  for (const expected of [NEW_HOME, NEW_PAGE]) assert.ok(names.includes(expected), `Der Build legt keine Seite ${expected} an`);
+  const indexable = names.filter((name) => !NOINDEX.test(readFileSync(join(site.distDir, name), "utf8")));
+  assert.deepEqual(indexable, [], "Diesen neuen Seiten fehlt <meta name=\"robots\" content=\"noindex\">");
 });
 
 test("sitemap.xml nennt keine Adresse unter /neu/", () => {

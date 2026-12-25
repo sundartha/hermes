@@ -3,7 +3,6 @@ import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { fristSignal } from "../gemeinsam/antwortfrist.mjs";
 import { starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
 
 const HTTP_OK = 200;
@@ -36,8 +35,6 @@ test("Schreibfehler beim Anlegen des naechsten Schritts im ElevenLabs-Nachlauf w
   await store.recordCostProfile(call.id, KOSTENPROFIL_OUTBOUND_EL);
   await store.markAnswered(call.id);
   await store.recordElevenlabsConversationId(call.id, CONVERSATION_ID);
-  store.save();
-  await store.drainFlushes();
   await hermes.db.query("CREATE FUNCTION schreibfehler_4739() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'db weg 4739'; END $$ LANGUAGE plpgsql");
   await hermes.db.query("CREATE TRIGGER schreibfehler_4739 BEFORE INSERT ON action_item FOR EACH ROW EXECUTE FUNCTION schreibfehler_4739()");
 
@@ -56,7 +53,7 @@ test("Schreibfehler beim Anlegen des naechsten Schritts im ElevenLabs-Nachlauf w
     if (String(url).includes(`/v1/convai/conversations/${CONVERSATION_ID}`)) {
       return new Response(JSON.stringify(CONVERSATION), { status: HTTP_OK, headers: { "content-type": "application/json" } });
     }
-    return fetchOrig(url, { ...optionen, signal: fristSignal() });
+    return fetchOrig(url, optionen);
   };
   let antwort;
   try {

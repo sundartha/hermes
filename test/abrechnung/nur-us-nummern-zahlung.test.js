@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { starteHermesMitPglite } from "./server-mit-testdatenbank.js";
 import { STRIPE_NUR_US_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
-import { fristSignal } from "../gemeinsam/antwortfrist.mjs";
 
 const WEBHOOK_PFAD = "/webhooks/stripe";
 const KAUFLAND = "US";
@@ -11,10 +10,10 @@ const PLATTFORMLAND = "DE";
 const MS_PER_S = 1000;
 const NUMMERN_OBERGRENZE = 100;
 const KUNDENLAENDER = [
-  { land: "DE", sprache: "de" },
-  { land: "FR", sprache: "fr" },
-  { land: "CA", sprache: undefined },
-  { land: undefined, sprache: undefined },
+  { land: "DE", sprache: "de", kaufland: KAUFLAND },
+  { land: "FR", sprache: "fr", kaufland: KAUFLAND },
+  { land: "CA", sprache: undefined, kaufland: "CA" },
+  { land: undefined, sprache: undefined, kaufland: KAUFLAND },
 ];
 const SCHALTER_WERTE = ["", "US"];
 const STRIPE_BASIS = "https://stripe.nur-us.invalid";
@@ -23,6 +22,7 @@ const STARTER_PREIS = "price_starter_nur_us";
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
 const { config } = await import("../../src/config.ts");
 const store = await import("../../src/store.js");
+const { legeMandantAn } = await import("../pg-helpers.js");
 
 const stripeKunde = (tenantId) => `cus_${tenantId}`;
 
@@ -57,7 +57,7 @@ async function mitStripeAbo(tenantId, ablauf) {
   globalThis.fetch = (ziel, init = {}) => {
     const adresse = new URL(String(ziel));
     if (adresse.origin !== STRIPE_BASIS)
-      return echtesFetch(ziel, { ...init, signal: AbortSignal.any([fristSignal(), ...(init.signal ? [init.signal] : [])]) });
+      return echtesFetch(ziel, init);
     if (adresse.pathname === "/v1/subscriptions" && adresse.searchParams.get("customer") === stripeKunde(tenantId))
       return Promise.resolve(Response.json({ object: "list", data: [aktivesAbo(tenantId)], has_more: false }));
     if (adresse.pathname === `/v1/subscriptions/sub_${tenantId}`) return Promise.resolve(Response.json(aktivesAbo(tenantId)));
@@ -82,22 +82,21 @@ async function zahlungSenden(hermes, tenantId) {
 }
 
 async function kundeAnlegen(tenantId, land) {
-  store.load().tenants.push({ id: tenantId, status: "suspended", firstName: "Kunde", ownerName: "Kunde Zahlung" });
-  store.save();
-  await store.drainFlushes();
+  await laufendesHermes().db.transaction(async (transaktion) => {
+    await legeMandantAn(transaktion, tenantId, { status: "suspended", firstName: "Kunde", ownerName: "Kunde Zahlung" });
+    await transaktion.query("SELECT set_config('app.current_tenant', '', false)");
+  });
   if (land) await store.setTenantGeo(tenantId, { country: land });
   await store.setTenantStripe(tenantId, { customerId: stripeKunde(tenantId) });
-  store.save();
-  await store.drainFlushes();
 }
 
 async function nummernVon(tenantId) {
   return (await store.nummernbildVon(tenantId)).numbers;
 }
 
-for (const { land } of KUNDENLAENDER) {
+for (const { land, kaufland } of KUNDENLAENDER) {
   for (const schalter of SCHALTER_WERTE) {
-    test(`Zahlung: Kunde mit Land ${land ?? "(leer)"} und FORCE_NUMBER_COUNTRY "${schalter}" bekommt Nummer mit Land US`, async () => {
+    test(`Zahlung: Kunde mit Land ${land ?? "(leer)"} und FORCE_NUMBER_COUNTRY "${schalter}" bekommt Nummer mit Land ${kaufland}`, async () => {
       const hermes = laufendesHermes();
       Object.assign(config.billing, {
         stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,
@@ -119,7 +118,7 @@ for (const { land } of KUNDENLAENDER) {
       assert.equal(antwort.status, 200);
       const nummern = await nummernVon(tenantId);
       assert.equal(nummern.length, 1, "genau ein Nummern-Datensatz");
-      assert.equal(nummern[0].country, KAUFLAND);
+      assert.equal(nummern[0].country, kaufland);
     });
   }
 }

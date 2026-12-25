@@ -84,7 +84,6 @@ test(
     await store.persistCall(call.id);
     await store.markAnswered(call.id);
     await store.addTranscript(call.id, "caller", "Dienstag passt.");
-    await store.drainFlushes();
     const antwort = await hermes.anfrage(`/voice/status?callId=${call.id}`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -93,7 +92,7 @@ test(
     assert.equal(antwort.status, HTTP_OK);
     await antwort.arrayBuffer();
     await hermes.warteBis(t, async () => (await lies(MELDUNGEN_SQL, call.id))[0].anzahl > 0);
-    await store.drainFlushes();
+    await store.schreibvorgaengeAbwarten();
 
     assert.deepEqual(
       (await lies(EREIGNISSE_SQL, call.id)).map((zeile) => zeile.menge),

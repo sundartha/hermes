@@ -493,9 +493,9 @@ async function steuere(ersatz, pfad, kopf = zugangsKopf(ERSATZ_ZUGANG_TESTWERT))
   return { status: antwort.status, koerper: lesbaresJson(await antwort.text()) };
 }
 
-test("ERSATZ-AKTION-1: hangup, playback_start und bridge antworten 200 mit data, eine unbekannte Aktion antwortet 501 und wird gezaehlt", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("ERSATZ-AKTION-1: playback_start und bridge antworten 200 mit data, eine unbekannte Aktion antwortet 501 und wird gezaehlt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const ersatz = await starteErsatz(t);
-  for (const aktion of ["playback_start", "bridge", "hangup"]) {
+  for (const aktion of ["playback_start", "bridge"]) {
     const { status, koerper } = await steuere(ersatz, aktionsPfad("aktion", aktion));
     assert.equal(status, HTTP_OK, `die Aktion ${aktion} antwortet 200`);
     assert.ok(koerper?.data, `die Aktion ${aktion} antwortet mit dem Feld data`);

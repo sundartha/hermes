@@ -1,7 +1,7 @@
 import { createPrivateKey, createPublicKey, generateKeyPairSync, randomUUID, sign } from "node:crypto";
 
 import { erzeugeEingehend } from "./eingehend.mjs";
-import { antworteJson, HTTP_FEHLER, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE, jsonVon, musterVon, pfadMitAbfrage, sendeAnHermes, sendeAnHermesMitText, weg } from "./hilfe.mjs";
+import { antworteJson, HTTP_FEHLER, HTTP_NICHT_VERARBEITBAR, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE, jsonVon, musterVon, pfadMitAbfrage, sendeAnHermes, sendeAnHermesMitText, weg } from "./hilfe.mjs";
 import { erzeugeNummern } from "./telnyx-nummern.mjs";
 
 const SCHLUESSEL_PFAD = "/ersatz/telnyx-schluessel";
@@ -9,7 +9,11 @@ const WAHL_PFAD = "/v2/calls";
 const EINGEHEND_PFAD = "/ersatz/eingehend";
 const TEXML_VORLAGE = "/v2/texml/Accounts/{account_sid}/Calls/{call_sid}";
 const TEXML_MUSTER = musterVon(TEXML_VORLAGE);
-const AKTION = /^\/v2\/calls\/cc_(callee|el)_([^/]+)\/actions\/([a-z_]+)$/;
+const AKTION = /^\/v2\/calls\/cc_(?:callee|el)_[^/]+\/actions\/[a-z_]+$/;
+const AUFLEGEN = /^\/v2\/calls\/([^/]+)\/actions\/hangup$/;
+const LEITUNG = /^cc_(callee|el)_(.+)$/;
+const BEREITS_BEENDET = Object.freeze({ code: "90018", title: "Call has already ended" });
+const UNBEKANNTE_KENNUNG = Object.freeze({ code: "90015", title: "Invalid Call Control ID" });
 const VORSPANN_PFAD = "/voice/vorspann";
 const BINDUNG_PFAD = "/webhooks/elevenlabs/init";
 const RUECKFRAGE_PFAD = "/webhooks/elevenlabs/consult";
@@ -111,9 +115,12 @@ function neuerAnruf(callId, koerper, dauerMs) {
     konversation: `${KONVERSATION_VORSATZ}${callId}`,
     webhookPfad: pfadMitAbfrage(koerper.webhook_url ?? `http://x${VORSPANN_PFAD}?callId=${callId}`),
     el: warteAufEl(),
+    gewaehlt: new Set(["callee"]),
     aufgelegt: new Set(),
   };
 }
+
+const laeuftNoch = (anruf) => [...anruf.gewaehlt].some((bein) => !anruf.aufgelegt.has(bein));
 
 async function binde({ umgebung, hermes }, anruf) {
   const roh = JSON.stringify({
@@ -168,6 +175,15 @@ const eigeneWege = [
 
 const meldeFehler = (fehler) => console.error("[ersatz] telnyx:", fehler.message);
 
+function beantworteAuflegen({ anrufe, legeAuf }, kennung, antwort) {
+  const [, bein, callId] = LEITUNG.exec(kennung) ?? [];
+  const anruf = anrufe.get(callId);
+  if (!anruf?.gewaehlt.has(bein)) return antworteJson(antwort, HTTP_NICHT_VERARBEITBAR, { errors: [UNBEKANNTE_KENNUNG] });
+  if (anruf.aufgelegt.has(bein)) return antworteJson(antwort, HTTP_NICHT_VERARBEITBAR, { errors: [BEREITS_BEENDET] });
+  legeAuf(anruf, bein).catch(meldeFehler);
+  return antworteJson(antwort, HTTP_OK, { data: { result: "ok" } });
+}
+
 export function erzeugeTelnyx(umgebung, elevenlabs) {
   const privat = privaterSchluessel(umgebung.ERSATZ_TELNYX_SCHLUESSEL);
   const oeffentlich = oeffentlichBase64(privat);
@@ -185,7 +201,7 @@ export function erzeugeTelnyx(umgebung, elevenlabs) {
   function vergiss(anruf) {
     clearTimeout(timer.get(anruf.callId));
     timer.delete(anruf.callId);
-    setTimeout(() => anrufe.delete(anruf.callId), BEHALTEN_MS).unref();
+    setTimeout(() => laeuftNoch(anruf) || anrufe.delete(anruf.callId), BEHALTEN_MS).unref();
   }
 
   async function legeAuf(anruf, bein) {
@@ -233,6 +249,7 @@ export function erzeugeTelnyx(umgebung, elevenlabs) {
     const bekannt = anrufe.get(callId);
     if (el && bekannt) {
       bekannt.token = bindungsToken(koerper);
+      bekannt.gewaehlt.add("el");
       bekannt.el.fertig();
     }
     if (!el && !bekannt) {
@@ -241,12 +258,6 @@ export function erzeugeTelnyx(umgebung, elevenlabs) {
       nimmAn(anruf).catch((fehler) => brichAb(anruf, fehler));
     }
     antworteJson(antwort, HTTP_OK, { data: gewaehlterAnruf(el ? "el" : "callee", callId) });
-  }
-
-  function steuere([, bein, callId, aktion], antwort) {
-    const anruf = anrufe.get(callId);
-    if (aktion === "hangup" && anruf) legeAuf(anruf, bein).catch(meldeFehler);
-    antworteJson(antwort, HTTP_OK, { data: { result: "ok" } });
   }
 
   const beendeVonAussen = (konversation) => {
@@ -268,8 +279,9 @@ export function erzeugeTelnyx(umgebung, elevenlabs) {
       if (texml) return aktualisiereTexml(eingehend, { konto: texml[1], sid: texml[2], roh }, antwort);
       if (pfad === WAHL_PFAD) return waehle(jsonVon(roh), antwort);
       if (!pfad.startsWith(`${WAHL_PFAD}/`)) return nummern.behandle({ methode, pfad, abfrage: new URL(anfrage.url, "http://ersatz").searchParams, roh, antwort });
-      const treffer = AKTION.exec(pfad);
-      return treffer ? steuere(treffer, antwort) : nichtUmgesetzt();
+      const aufzulegen = AUFLEGEN.exec(pfad);
+      if (aufzulegen) return beantworteAuflegen({ anrufe, legeAuf }, aufzulegen[1], antwort);
+      return AKTION.test(pfad) ? antworteJson(antwort, HTTP_OK, { data: { result: "ok" } }) : nichtUmgesetzt();
     },
   };
 }

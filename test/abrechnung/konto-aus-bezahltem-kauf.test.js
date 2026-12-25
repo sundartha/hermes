@@ -5,14 +5,17 @@ import { WORKOS_VERWALTUNG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse
 import { mitHermes, PREIS } from "../helpers/kauf-ohne-anmeldung.js";
 import { aboGemeldet, ANLEGEN, kaufGemeldet } from "../helpers/kauf-ohne-anmeldung-anbieter.js";
 import {
+  abostand,
   bestehendesKonto,
   EMAIL,
   FREMDE_KONTEN,
+  genauEinKonto,
   kaufe,
   KEIN_KAUF_OHNE_ANMELDUNG,
   KONTEN_FREIGEBEN,
   KONTEN_SPERREN,
   KUNDE,
+  mandantZu,
   UNKLARE_ABOS,
   verlorenGegangen,
   WORKOS_AUSFAELLE,
@@ -25,28 +28,7 @@ const ZAHLUNGSSTATUS = "/api/self-service/billing/status?sprache=de";
 const workosNutzer = ({ anbieter }) => anbieter.workos.nutzer;
 
 const ANDERER_KUNDE = "cus_anderer_kauf";
-
-const mandantZu = ({ mandanten }, kunde = KUNDE) => mandanten.filter((mandant) => mandant.stripe_customer_id === kunde);
-
-const abostand = ({ status, abo_zustand: zustand, stripe_plan_slug: tarif, stripe_subscription_id: abo }) => ({ status, zustand, tarif, abo });
-
-async function genauEinKonto(hermes, { abo }) {
-  const bestand = await hermes.bestand();
-  const gekauft = mandantZu(bestand);
-  assert.equal(gekauft.length, 1, "zum bezahlten Kauf gehört genau ein Mandant");
-  const [mandant] = gekauft;
-  assert.deepEqual(abostand(mandant), { status: "active", zustand: "aktiv", tarif: "starter", abo: abo.id });
-  const nutzer = bestand.workosNutzer.filter(({ external_id: kennung }) => kennung === KUNDE);
-  assert.equal(nutzer.length, 1, "bei WorkOS gibt es zu diesem Kauf genau einen Nutzer");
-  assert.deepEqual(
-    bestand.konten.map(({ sub, tenant_id: tenant, email }) => ({ sub, tenant, email })),
-    [{ sub: nutzer[0].id, tenant: mandant.id, email: EMAIL }],
-    "das Konto gehört dem WorkOS-Nutzer des Käufers",
-  );
-  assert.equal(bestand.mandanten.length, 1, "kein weiterer Mandant");
-  assert.deepEqual([...new Set(hermes.bestellt)], [mandant.id], "die Nummer ist für diesen Mandanten bestellt");
-  return mandant;
-}
+const UEBERGANGEN = "stripe_webhook_ignored no_tenant";
 
 async function andererKaufGelingt(hermes) {
   const kauf = hermes.anbieter.stripe.kaufAnlegen({ kunde: ANDERER_KUNDE, preis: PREIS.starter, email: "gegenprobe@kunde.de" });
@@ -201,6 +183,7 @@ for (const [wem, vorbereiten] of FREMDE_KONTEN) {
       }
       assert.deepEqual(await hermes.bestand(), vorher);
       assert.deepEqual(hermes.bestellt, [], "keine Nummer für einen Kauf ohne eigenes Konto");
+      assert.ok(hermes.audits.includes(UEBERGANGEN), `das Prüfprotokoll nennt die übergangene Meldung: ${hermes.audits.join(" | ")}`);
       await andererKaufGelingt(hermes);
     });
   });
@@ -221,14 +204,20 @@ test("Gehört die bezahlte E-Mail nur zu einem geschlossenen Konto, bekommt der 
 });
 
 for (const [grund, angaben] of KEIN_KAUF_OHNE_ANMELDUNG) {
-  test(`Meldung zu einem unbekannten Stripe-Kunden, ${grund}: es entsteht nichts`, ZEITGRENZE, async (t) => {
+  test(`Meldung zu einem unbekannten Stripe-Kunden, ${grund}: es entsteht nichts, auch nicht im stündlichen Abgleich, und der Abgleich meldet keinen Fehler`, ZEITGRENZE, async (t) => {
     await mitHermes(t, async (hermes) => {
       const kauf = kaufe(hermes, angaben);
       const vorher = await hermes.bestand();
 
       assert.equal((await hermes.stripeMeldet(kaufGemeldet(kauf))).status, HTTP_OK);
       assert.deepEqual(await hermes.bestand(), vorher);
-      assert.ok(hermes.audits.includes("stripe_webhook_ignored no_tenant"), `das Prüfprotokoll nennt die übergangene Meldung: ${hermes.audits.join(" | ")}`);
+      assert.ok(hermes.audits.includes(UEBERGANGEN), `das Prüfprotokoll nennt die übergangene Meldung: ${hermes.audits.join(" | ")}`);
+
+      verlorenGegangen(hermes, kaufGemeldet(kauf));
+      await hermes.stuendlicherLauf();
+      assert.deepEqual(await hermes.bestand(), vorher, "auch der stündliche Abgleich legt nichts an");
+      const fehlalarme = hermes.protokoll.filter((zeile) => zeile.includes("[abgleich] stripe Abgleich fehlgeschlagen"));
+      assert.deepEqual(fehlalarme, [], "der stündliche Abgleich meldet für einen fremden Stripe-Kunden keinen Fehler");
       await andererKaufGelingt(hermes);
     });
   });
@@ -284,11 +273,21 @@ test("Steht das Abo nach dem Kauf auf Zahlung offen, gibt es das Konto schon, ab
   });
 });
 
-for (const [angabe, name] of [["ohne Namen", null], ["mit nur einem Namen", "Madonna"]]) {
-  test(`Ein bezahlter Kauf ${angabe} bekommt ein Konto`, ZEITGRENZE, async (t) => {
+const NAME_AN_WORKOS = [
+  { angabe: "ohne Namen", name: null, anWorkos: {} },
+  { angabe: "mit nur einem Namen", name: "Madonna", anWorkos: { first_name: "Madonna" } },
+  { angabe: "mit Leerzeichen um und zwischen den Namen", name: "  Anna  Maria   Muster ", anWorkos: { first_name: "Anna", last_name: "Maria Muster" } },
+];
+
+const namensfelder = (auftrag) => Object.fromEntries(Object.entries(auftrag).filter(([feld]) => feld === "first_name" || feld === "last_name"));
+
+for (const { angabe, name, anWorkos } of NAME_AN_WORKOS) {
+  test(`Ein bezahlter Kauf ${angabe} bekommt ein Konto, und WorkOS bekommt nur den Namen, der im Kauf steht`, ZEITGRENZE, async (t) => {
     await mitHermes(t, async (hermes) => {
       const kauf = kaufe(hermes, { name });
       assert.equal((await hermes.stripeMeldet(kaufGemeldet(kauf))).status, HTTP_OK);
+      assert.equal(hermes.anbieter.angelegt.length, 1, "WorkOS bekommt genau einen Auftrag, den Käufer anzulegen");
+      assert.deepEqual(namensfelder(hermes.anbieter.angelegt[0]), anWorkos, "fehlt ein Namensteil, fehlt auch das Feld, statt leer oder erfunden zu sein");
       await genauEinKonto(hermes, kauf);
     });
   });

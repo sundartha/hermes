@@ -10,6 +10,9 @@ if (!GATEWAY_URL) {
 
 export const LOGIN_URL = `${GATEWAY_URL}/auth/login`;
 
+export const PAYMENT_PAGE_PATH = "/app/bezahlen";
+export const planCheckoutUrl = (slug) => `${GATEWAY_URL}${PAYMENT_PAGE_PATH}?tarif=${slug}`;
+
 export const COOKIE_CONSENT_URL = `${GATEWAY_URL}/api/cookie-consent`;
 
 export const WIDERRUF_URL = `${GATEWAY_URL}/api/widerruf`;
@@ -18,4 +21,5 @@ export const WIDERRUF_PREFILL_URL = `${WIDERRUF_URL}/angaben`;
 export const WIDERRUF_UNDO_URL = `${WIDERRUF_URL}/rueckgaengig`;
 export const WIDERRUF_PAGE_PATH = "/widerruf";
 
+export const CANCEL_PAGE_PATH = "/kuendigen";
 export const CANCEL_URL = `${GATEWAY_URL}/app#kuendigen`;

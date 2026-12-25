@@ -257,9 +257,7 @@ function nummernkaufBereich(speicher) {
 
 function auszugFuerZustandVon(speicher) {
   return async (tenantId, limit) => {
-    const auszug = speicher.exportTenantDataGelesen
-      ? await speicher.exportTenantDataGelesen(tenantId, { anrufe: limit })
-      : await speicher.exportTenantData(tenantId);
+    const auszug = await speicher.exportTenantDataGelesen(tenantId, { anrufe: limit });
     return { ...auszug, calls: auszug.calls.slice(0, limit) };
   };
 }

@@ -1,0 +1,52 @@
+---
+// Fuß des Kundenbereichs, in jedem Zustand sichtbar. Kündigen (§ 312k BGB) und Widerruf kommen aus den
+// benannten Konstanten und stehen für sich. Ohne laufendes Abo führt Kündigen auf die Seite ohne Anmeldung.
+import BiText from "../site/BiText.astro";
+import { LEGAL_CONTENT } from "../../lib/legal-content.js";
+import { legalFooterLinks } from "../../lib/legal.js";
+import { t } from "../../lib/i18n.js";
+import { CANCEL_PAGE_PATH, PAYMENT_PAGE_PATH, WIDERRUF_PAGE_PATH } from "../../lib/routes.js";
+import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN } from "../../lib/subscribe.js";
+import { WIDERRUF_LABEL } from "../../lib/widerruf.js";
+
+const CONTACT = "kontakt@sundartha.com";
+const legalHrefs = (language) =>
+  Object.fromEntries(legalFooterLinks(LEGAL_CONTENT, language).map((link) => [link.slug, link.href]));
+const en = legalHrefs("en");
+const de = legalHrefs("de");
+const legal = [
+  ["terms", "fuss.agb"],
+  ["privacy", "fuss.datenschutz"],
+  ["imprint", "fuss.impressum"],
+].map(([slug, key]) => ({ key, href: en[slug], hrefDe: de[slug] }));
+---
+
+<footer class="kb-fuss">
+  <nav aria-label="Pages" data-i18n-attr="aria-label:fuss.navAria">
+    <a href={`mailto:${CONTACT}`} data-i18n="konto.hilfe">{t("konto.hilfe", "en")}</a>
+    <a href={PAYMENT_PAGE_PATH} data-i18n="konto.rechnungen">{t("konto.rechnungen", "en")}</a>
+    {legal.map((item) => (
+      <a href={item.href} data-href-de={item.hrefDe} data-i18n={item.key}>{t(item.key, "en")}</a>
+    ))}
+  </nav>
+  <p class="kb-fuss-recht">
+    <a id="kb-kuendigen" href={CANCEL_PAGE_PATH}><BiText en={CANCEL_BUTTON_LABEL_EN} de={CANCEL_BUTTON_LABEL} /></a>
+    <a href={WIDERRUF_PAGE_PATH}><BiText en={WIDERRUF_LABEL.en} de={WIDERRUF_LABEL.de} /></a>
+  </p>
+  <div class="kb-sprache" role="group" aria-label="Language" data-i18n-attr="aria-label:sprache.wahl">
+    <button type="button" data-lang="de" lang="de" aria-pressed="false">DE</button>
+    <button type="button" data-lang="en" aria-pressed="true">EN</button>
+  </div>
+</footer>
+
+<script>
+  import { section } from "../../scripts/kundenbereich/sitzung.js";
+  import { hasRunningSubscription } from "../../lib/api.js";
+  import { CANCEL_PAGE_PATH, PAYMENT_PAGE_PATH } from "../../lib/routes.js";
+
+  const cancel = document.getElementById("kb-kuendigen");
+  section({
+    select: ({ data }) => hasRunningSubscription(data),
+    draw: (running) => cancel.setAttribute("href", running ? `${PAYMENT_PAGE_PATH}#kuendigen` : CANCEL_PAGE_PATH),
+  });
+</script>

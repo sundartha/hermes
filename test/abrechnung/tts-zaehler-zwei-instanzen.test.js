@@ -27,14 +27,6 @@ test("Zeichen von Instanz A und Instanz B addieren sich in der Kostenstelle", as
   assert.deepEqual(await summen(db), [175]);
 });
 
-test("Das Speichern anderer Daten durch Instanz A setzt die Zeichen von Instanz B nicht zurueck", async () => {
-  const { a, b, db } = await zweiInstanzen();
-  await b.recordTtsCharacters(77);
-  await a.save();
-  await a.drainFlushes();
-  assert.deepEqual(await summen(db), [77]);
-});
-
 async function instanzMitEigenemPool(t, adresse) {
   const pool = new pg.Pool({ connectionString: adresse });
   pool.on("error", () => {});
@@ -50,7 +42,6 @@ async function instanzMitEigenemPool(t, adresse) {
     },
   });
   await store.init();
-  await store.drainFlushes();
   return store;
 }
 

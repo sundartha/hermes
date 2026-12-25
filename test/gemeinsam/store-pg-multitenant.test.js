@@ -7,7 +7,6 @@ import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../src/begriffe/numme
 import { KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { bisDatenbankRuhig, legeMandantAn, legeNummernAn, makePgTestStore } from "../pg-helpers.js";
-import * as ops from "../../src/store/state-ops.js";
 import { PRICES, tokensOf } from "../_prices.js";
 
 const TENANT_B = "tenant_b";
@@ -32,12 +31,9 @@ test("Owner-only-pg: frischer Zustand byte-identisch (Bestands-Invariante haelt)
 
 test("Zwei-Tenant-Round-Trip: settings/calendar/usage/numbers/owner_name/idp_subject getrennt persistiert", async () => {
   const { store, db } = await makePgTestStore();
-  const s = store.load();
-
-  ops.registerTenant(s, TENANT_B, { firstName: "Maria" });
-  s.tenants.find((t) => t.id === TENANT_B).idpSubject = "sub-maria";
-  ops.setKycLevel(s, TENANT_B, KYC_LEVEL.CARD);
-  ops.setTenantStripe(s, TENANT_B, {
+  await legeMandantAn(store, TENANT_B, { firstName: "Maria", ownerName: "Maria", idpSubject: "sub-maria" });
+  await store.setKycLevel(TENANT_B, KYC_LEVEL.CARD);
+  await store.setTenantStripe(TENANT_B, {
     customerId: "cus_b",
     paymentMethodId: "pm_b",
     paymentMethodType: "card",
@@ -46,8 +42,6 @@ test("Zwei-Tenant-Round-Trip: settings/calendar/usage/numbers/owner_name/idp_sub
   const iso1 = "2030-02-01T10:00:00.000Z";
   const iso2 = "2030-02-01T11:00:00.000Z";
 
-  await store.save();
-  await store.drainFlushes();
   await legeNummernAn(db, {
     numbers: [{ id: "num_b", e164: "+49999000111", tenantId: TENANT_B, provider: PROVIDER.TELNYX, status: NUMBER_STATUS.ACTIVE, providerNumberId: null }],
   });
@@ -73,7 +67,6 @@ test("Zwei-Tenant-Round-Trip: settings/calendar/usage/numbers/owner_name/idp_sub
   await store.addActionItem(co.id, "Owner-Item");
   await store.addCalendarEvent({ tenantId: TENANT_B, title: "B-Termin", startIso: iso1, endIso: iso2 });
   await store.updateSettings(TENANT_B, { agentName: "B-Agent" });
-  await store.drainFlushes();
   const r = await reopen(db);
 
   assert.equal((await r.kunde(TENANT_B)).settings.agentName, "B-Agent");
@@ -130,8 +123,7 @@ test("P2b: identitaetSetzen persistiert ownerName auf einem bestehenden Kunden (
 });
 
 test("RLS-WITH-CHECK: Insert mit fremder tenant_id unter gesetzter GUC wird geblockt", async () => {
-  const { store, db } = await makePgTestStore();
-  store.load();
+  const { db } = await makePgTestStore();
   await db.query(`INSERT INTO tenant (id) VALUES ($1) ON CONFLICT DO NOTHING`, [TENANT_B]);
   await db.exec(
     `CREATE ROLE ${APP_ROLE} NOLOGIN;
@@ -245,9 +237,7 @@ const nutzungsereignisseVon = async (db, tenantId) => {
 
 test("T-PA6-3 usage_event: Cross-Tenant own-Filter + volle Spalten round-trippen", async () => {
   const { store, db, runner } = await makePgTestStore();
-  const s = store.load();
-  ops.registerTenant(s, TENANT_B, { firstName: "Maria" });
-  await store.save();
+  await legeMandantAn(store, TENANT_B);
 
   const ownerEvent = { id: "ue_owner_monat" };
   const bEvent1 = { id: "ue_b_monat" };
@@ -300,9 +290,7 @@ test("T-PA6-3 usage_event: Cross-Tenant own-Filter + volle Spalten round-trippen
 
 test("T-PA6-4 usage_event Downstream: gebuchteSprachminuten liest die geschriebenen Zeilen", async () => {
   const { store, db, runner } = await makePgTestStore();
-  const s = store.load();
-  ops.registerTenant(s, TENANT_B, { firstName: "Maria" });
-  await store.save();
+  await legeMandantAn(store, TENANT_B);
 
   await store.recordUsageEventBestaetigt({
     tenantId: TENANT_B,

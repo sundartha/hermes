@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { starteHermesMitPglite, LOGIN_SUB } from "../abrechnung/server-mit-testdatenbank.js";
 import { STRIPE_ROUTEN_GEHEIMNIS, STRIPE_TAUSCH_WEGE_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
-import { fristSignal } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
 const HTTP_CONFLICT = 409;
@@ -20,13 +19,11 @@ const STARTER_PREIS = "price_starter_tausch_wege";
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
 const { config } = await import("../../src/config.ts");
 const store = await import("../../src/store.js");
-const { legeNummernAn } = await import("../pg-helpers.js");
+const { legeMandantAn, legeNummernAn } = await import("../pg-helpers.js");
 const { runNummerntausch } = await import("../../src/nummern/eingang.ts");
 
 async function mandantMitDeutscherNummer() {
-  store.load().tenants.push({ id: TENANT, status: "active", kycLevel: "card", ownerName: "Tausch Tester" });
-  store.save();
-  await store.drainFlushes();
+  await legeMandantAn(laufendesHermes().db, TENANT, { status: "active", kycLevel: "card", ownerName: "Tausch Tester" });
   await store.setTenantStripe(TENANT, { customerId: STRIPE_KUNDE });
   const nummer = { id: "num_tausch_wege", tenantId: TENANT, e164: ALTE_NUMMER, provider: "telnyx", status: "active", providerNumberId: "pnum_alt_wege", country: "DE" };
   await laufendesHermes().db.transaction((transaktion) => legeNummernAn(transaktion, { numbers: [nummer] }));
@@ -58,7 +55,7 @@ async function mitAktivemAbo(ablauf) {
   globalThis.fetch = (ziel, init = {}) => {
     const adresse = new URL(String(ziel));
     if (adresse.origin !== STRIPE_BASIS)
-      return echtesFetch(ziel, { ...init, signal: AbortSignal.any([fristSignal(), ...(init.signal ? [init.signal] : [])]) });
+      return echtesFetch(ziel, init);
     if (adresse.pathname === "/v1/subscriptions") return Promise.resolve(Response.json({ object: "list", data: [aktivesAbo()], has_more: false }));
     return Promise.resolve(Response.json(aktivesAbo()));
   };

@@ -11,7 +11,6 @@ import { warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 240_000;
 const HTTP_OK = 200;
-const ANRUF_FRIST_MS = 15_000;
 const EINGESTELLTE_PLAETZE = 3;
 const EINGESTELLTE_RESERVE = 1;
 const AUSGEHENDE_PLAETZE = EINGESTELLTE_PLAETZE - EINGESTELLTE_RESERVE;
@@ -80,7 +79,6 @@ async function rufeAn(prozess, mandant) {
       headers: { "Content-Type": "application/json", "X-Internal-Identity": mandant.sub },
       body: JSON.stringify({ to: ziel, objective: `Auftrag ${ziel}`, opening_sentence: `Es geht um Folgendes: Auftrag ${ziel}.` }),
     },
-    { wartezeitMs: ANRUF_FRIST_MS },
   );
   return { status: antwort.status, body: await antwort.json() };
 }

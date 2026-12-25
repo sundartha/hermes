@@ -3,6 +3,7 @@ import {
   HTTP_CONFLICT,
   HTTP_UNAUTHORIZED,
   startBillingSetupCheckout,
+  RUNNING_ZUSTAENDE,
 } from "./api.js";
 import { PLAN_CATALOG, formatPlanPrice } from "./plans.js";
 import { el } from "./render.js";
@@ -145,9 +146,8 @@ export function dismissPlanChoice(els) {
   Object.assign(els.restore, { hidden: false });
 }
 
-const PORTAL_LINK_ZUSTAENDE = Object.freeze(["aktiv", "zahlung_offen"]);
 export function showsPortalLink(zustand) {
-  return PORTAL_LINK_ZUSTAENDE.includes(zustand);
+  return RUNNING_ZUSTAENDE.includes(zustand);
 }
 export function manageSubscriptionLabel() {
   return getLang() === "de" ? "Abo verwalten" : "Manage subscription";

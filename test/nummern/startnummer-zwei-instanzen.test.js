@@ -84,11 +84,6 @@ async function echteDatenbank(t) {
   return { ...zugang, adresse: db.adresse, runner, neuerRunner };
 }
 
-async function speichernGelingt(store) {
-  store.save();
-  await store.drainFlushes();
-}
-
 for (const { fall, mandanten } of [
   { fall: "fuer denselben neuen Kunden", mandanten: [KUNDE, KUNDE] },
   { fall: "fuer zwei verschiedene neue Kunden", mandanten: [KUNDE, ANDERER_KUNDE] },
@@ -131,9 +126,7 @@ for (const { fall, mandanten } of [
     assert.ok(mandanten.includes(zeilen[0].tenant_id));
     for (const store of instanzen) {
       assert.equal((await store.numberRecordByE164(E164))?.tenantId, zeilen[0].tenant_id, "Anrufe landen auf beiden Instanzen beim selben Kunden");
-      await speichernGelingt(store);
     }
-    assert.deepEqual(await umgebung.zeilen(), zeilen, "spaeteres Speichern aendert daran nichts");
   });
 }
 
@@ -158,8 +151,6 @@ for (const { fall, tenantId, status, anrufBei } of [
 
       assert.deepEqual(await db.zeilen(), vorher);
       for (const store of [a, b]) assert.equal((await store.numberRecordByE164(E164))?.tenantId ?? null, anrufBei);
-      await speichernGelingt(a);
-      assert.deepEqual(await db.zeilen(), vorher, "spaeteres Speichern von A aendert daran nichts");
     });
   }
 }
@@ -197,7 +188,7 @@ test("Startet Hermes auf einer leeren Datenbank mit BOOTSTRAP_E164, gibt es den 
   }
 });
 
-test("Scheitert das Schreiben der Startnummer, bleibt weder Kunde noch Nummer zurueck, auch spaeteres Speichern holt sie nicht nach, und der naechste Versuch gelingt", async () => {
+test("Scheitert das Schreiben der Startnummer, bleibt weder Kunde noch Nummer zurueck, auch nach Wegfall der Sperre nicht, und der naechste Versuch gelingt", async () => {
   const db = await datenbank();
   const a = await db.instanz();
   await db.db.exec(`
@@ -206,11 +197,11 @@ test("Scheitert das Schreiben der Startnummer, bleibt weder Kunde noch Nummer zu
     CREATE TRIGGER test_start_gesperrt BEFORE INSERT ON number FOR EACH ROW EXECUTE FUNCTION test_start_gesperrt();`);
 
   await assert.rejects(a.bootstrapTenant(E164, KUNDE, "telnyx"), { message: SCHREIBFEHLER });
-  await a.drainFlushes().catch(() => {});
+  await Promise.allSettled([a.schreibvorgaengeAbwarten()]);
   assert.deepEqual(await db.mandant(KUNDE), []);
 
   await db.db.exec("DROP TRIGGER test_start_gesperrt ON number");
-  await speichernGelingt(a);
+  await Promise.allSettled([a.schreibvorgaengeAbwarten()]);
   assert.deepEqual(await db.mandant(KUNDE), []);
   assert.deepEqual(await db.zeilen(), []);
 
@@ -225,8 +216,7 @@ test("Hat eine andere Instanz den Kunden geloescht, legt erst die neue Startnumm
   await db.alsMandant(KUNDE, "UPDATE tenant SET kyc_level = 'card' WHERE id = $1", [KUNDE]);
   const a = await db.instanz();
   await db.alsMandant(KUNDE, "DELETE FROM tenant WHERE id = $1", [KUNDE]);
-  await speichernGelingt(a);
-  assert.deepEqual(await db.mandant(KUNDE), [], "das Speichern allein legt ihn nicht wieder an");
+  assert.deepEqual(await db.mandant(KUNDE), [], "A legt ihn nicht von sich aus wieder an");
 
   await a.bootstrapTenant(E164, KUNDE, "telnyx");
 

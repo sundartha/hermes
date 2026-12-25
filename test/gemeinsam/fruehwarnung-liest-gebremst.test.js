@@ -88,11 +88,12 @@ globalThis.fetch = ((echtesFetch) => async (url, optionen) => {
 })(globalThis.fetch);
 
 store = await import("../../src/store.js");
-const { legeNummernAn, warteBis } = await import("../pg-helpers.js");
+const { legeMandantAn, legeNummernAn, warteBis } = await import("../pg-helpers.js");
 await store.oeffneSpeicher();
-store.load().tenants.push({ id: MANDANT, status: "active", kycLevel: "card", ownerName: "Fruehwarnung Gebremst" });
-store.save();
-await store.drainFlushes();
+await db.transaction(async (tx) => {
+  await legeMandantAn(tx, MANDANT, { kycLevel: "card", ownerName: "Fruehwarnung Gebremst" });
+  await tx.query("SELECT set_config('app.current_tenant', '', false)");
+});
 await db.transaction((tx) => legeNummernAn(tx, { numbers: [{ id: "num_fruehwarnung_gebremst", tenantId: MANDANT, e164: "+4915799990061", provider: "telnyx", status: "active" }] }));
 const uhr = { jetztMs: START.getTime() };
 mock.timers.enable({ apis: ["Date", "setInterval"], now: START });

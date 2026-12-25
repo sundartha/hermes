@@ -33,7 +33,6 @@ const VORSPANN_BELEG_ZEITPUNKT = "2026-09-15T08:00:00.000Z";
 const FINGERABDRUCK_ZEICHEN = 16;
 const UNBELEGT_BEENDET_VOR_MINUTEN = 200;
 const MS_JE_MINUTE = 60_000;
-const ANFRAGE_FRIST_MS = 5000;
 export const START_FRIST_MS = 15000;
 const AUFWAERM_ZIEL = "+4917312345680";
 const EREIGNIS_AENDERUNG = "aenderung";
@@ -139,9 +138,8 @@ async function nummerAnlegen(db, nummer) {
 
 const startnummer = (tenantId) => ({ id: "num_kv2", ...OWNER_TEST_NUMBER, tenantId, status: "active", providerNumberId: null, ...vorspannNummerFelder() });
 
-async function nummerOhneAnrufAnlegen(store, db) {
-  const [ersterMandant] = store.load().tenants;
-  await nummerAnlegen(db, startnummer(ersterMandant.id));
+async function nummerOhneAnrufAnlegen(db) {
+  await nummerAnlegen(db, startnummer(BOOTSTRAP_TENANT_ID));
 }
 
 function vorMinutenIso(nowMs, minuten) {
@@ -149,7 +147,7 @@ function vorMinutenIso(nowMs, minuten) {
 }
 
 async function unbelegtenAnrufAnlegen(store, db) {
-  if (ohneStartanrufAktiv) return nummerOhneAnrufAnlegen(store, db);
+  if (ohneStartanrufAktiv) return nummerOhneAnrufAnlegen(db);
   const nowMs = Date.now();
   const call = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx" });
   call.status = "completed";
@@ -159,7 +157,6 @@ async function unbelegtenAnrufAnlegen(store, db) {
   await store.persistCall(call.id);
   await nummerAnlegen(db, startnummer(call.tenantId));
   await store.markBilled(call.id);
-  await store.drainFlushes();
 }
 
 const BYTEA_TYP = 17;
@@ -313,10 +310,7 @@ export function aussenweltAbfangen(testPostfach, vorfaelle, ereignisse) {
       return new Response(JSON.stringify({ user }), { status: 200 });
     }
     if (!ziel.startsWith(LOKAL)) throw new Error(`Testaufbau: Zugriff nach außen gesperrt (${ziel})`);
-    return echtesFetch(url, {
-      ...optionen,
-      signal: AbortSignal.any([AbortSignal.timeout(START_FRIST_MS), ...(optionen.signal ? [optionen.signal] : [])]),
-    });
+    return echtesFetch(url, optionen);
   };
 }
 
@@ -366,11 +360,11 @@ const ERNEUTE_STORE_STARTS = [
   () => import("../../src/store.js?schema-erneut-4").then(oeffneSpeicherAn),
 ];
 
-async function anrufwegAufwaermen(aktiv, { anmelden, betreiberDarfAnrufen, aufwaermen }) {
+async function anrufwegAufwaermen(aktiv, { anmelden, betreiberDarfAnrufen, anfrage }) {
   if (!aktiv) return null;
   await anmelden();
   await betreiberDarfAnrufen();
-  const antwort = await aufwaermen("/api/calls", {
+  const antwort = await anfrage("/api/calls", {
     method: "POST",
     headers: { "content-type": "application/json", "x-internal-identity": LOGIN_SUB },
     body: JSON.stringify({ to: AUFWAERM_ZIEL, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren." }),
@@ -447,11 +441,7 @@ async function hermesAufbauen({
   const basis = `http://127.0.0.1:${server.address().port}`;
 
   function anfrage(pfad, optionen = {}) {
-    return abrufMitFrist(`${basis}${pfad}`, { ...optionen, signal: AbortSignal.timeout(ANFRAGE_FRIST_MS) });
-  }
-
-  function aufwaermen(pfad, optionen = {}) {
-    return abrufMitFrist(`${basis}${pfad}`, optionen, { wartezeitMs: START_FRIST_MS });
+    return abrufMitFrist(`${basis}${pfad}`, optionen);
   }
 
   async function anmelden() {
@@ -495,7 +485,7 @@ async function hermesAufbauen({
     return new pg.Client({ connectionString: process.env.DATABASE_URL });
   }
 
-  const aufwaermStatus = await anrufwegAufwaermen(kennzahlenOptionen.anrufwegWaermen, { anmelden, betreiberDarfAnrufen, aufwaermen });
+  const aufwaermStatus = await anrufwegAufwaermen(kennzahlenOptionen.anrufwegWaermen, { anmelden, betreiberDarfAnrufen, anfrage });
 
-  return { db, appRolle: appRolleMit(rechte).appRolle, testPostfach, vorfaelle, ereignisse, warteBis, aufwaermStatus, anfrage, aufwaermen, anmelden, warteAufProtokoll, betreiberDarfAnrufen, schemaErneutAnwenden, neuerClient };
+  return { db, appRolle: appRolleMit(rechte).appRolle, testPostfach, vorfaelle, ereignisse, warteBis, aufwaermStatus, anfrage, anmelden, warteAufProtokoll, betreiberDarfAnrufen, schemaErneutAnwenden, neuerClient };
 }

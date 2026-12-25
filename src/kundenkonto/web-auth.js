@@ -4,6 +4,7 @@ import { z } from "zod";
 import { tenantIdForSubject, TENANT_STATUS } from "../begriffe/mandant.ts";
 import { isKnownPlanSlug } from "../begriffe/plans.ts";
 import { safeEqual, auditAuthFailed, AUTH_FAILED_GRUND } from "../util.ts";
+import { kaufBestaetigen } from "../store.js";
 import { resolveOnboardCountry, tenantGeoForCountry } from "./geo/resolve.ts";
 import { pruefeKoerper } from "../utils/eingabe-pruefen.ts";
 import { anfrage } from "../utils/anfrage.ts";
@@ -106,8 +107,13 @@ function clearCookies(res, names) {
 }
 
 export const SESSION_COOKIE_NAME = "__Host-session";
+export const KAUF_COOKIE = "__Host-kauf";
 
 const LOGIN_FLOW_COOKIE_NAMES = ["pkce_verifier", "oauth_state", "oidc_nonce"];
+
+export function setzeSitzungsCookie(res, { id, secret, ttlSeconds }) {
+  res.append("Set-Cookie", cookieAttrs(SESSION_COOKIE_NAME, signValue(id, secret), ttlSeconds));
+}
 
 export function readSignedCookie(req, name, secret) {
   const raw = readCookie(req, name);
@@ -140,7 +146,7 @@ export function makeWebAuthRoutes(deps) {
     const { tenantId } = await accounts.upsertOnFirstLogin({ sub, email, ...(sprache && { sprache }) });
     if (firstName || lastName) await applyTenantIdentity(tenantId, { firstName, lastName });
     const { id } = await sessions.create({ sub, tenantId, ttlSeconds, workosSessionId });
-    res.append("Set-Cookie", cookieAttrs(SESSION_COOKIE_NAME, signValue(id, secret), ttlSeconds));
+    setzeSitzungsCookie(res, { id, secret, ttlSeconds });
     return { tenantId, id };
   }
 
@@ -212,7 +218,7 @@ export function makeWebAuthRoutes(deps) {
       workosSessionId = row ? row.workosSessionId : null;
       await sessions.invalidateById(sessionId);
     }
-    clearCookies(res, [SESSION_COOKIE_NAME]);
+    clearCookies(res, [SESSION_COOKIE_NAME, KAUF_COOKIE]);
     if (!workosSessionId) return res.status(HTTP_NO_CONTENT).end();
     res
       .status(HTTP_OK)
@@ -346,12 +352,12 @@ async function resolveOrCreateTenant(client, { sub, email, geo }) {
   return { tenantId, neu: rows[0].neu };
 }
 
-async function kontoSchreiben(client, { sub, tenantId, email }) {
+async function kontoSchreiben(client, { sub, tenantId, email, kaufUnbestaetigt = false }) {
   await client.query(
-    `INSERT INTO account (sub, tenant_id, email, role)
-     VALUES ($1, $2, $3, 'member')
+    `INSERT INTO account (sub, tenant_id, email, role, kauf_unbestaetigt)
+     VALUES ($1, $2, $3, 'member', $4)
      ON CONFLICT (sub) DO UPDATE SET email = EXCLUDED.email`,
-    [sub, tenantId, email],
+    [sub, tenantId, email, kaufUnbestaetigt],
   );
 }
 
@@ -366,7 +372,7 @@ async function stripeKundeEintragen(client, { tenantId, stripeKunde }) {
 
 async function selectAccountAuth(client, sub) {
   const { rows } = await client.query(
-    `SELECT a.sub, a.email, a.role, a.tenant_id AS "tenantId", t.status
+    `SELECT a.sub, a.email, a.role, a.tenant_id AS "tenantId", a.kauf_unbestaetigt AS "kaufUnbestaetigt", t.status
      FROM account a JOIN tenant t ON t.id = a.tenant_id WHERE a.sub = $1`,
     [sub],
   );
@@ -389,12 +395,30 @@ function inTransaktion(runner, arbeit) {
 
 async function kontoAusKaufSchreiben(client, { sub, email, stripeKunde, sprache }, { geo, willkommenVormerken }) {
   const { tenantId, neu } = await resolveOrCreateTenant(client, { sub, email, geo });
-  if (neu) await kontoSchreiben(client, { sub, tenantId, email });
+  if (neu) await kontoSchreiben(client, { sub, tenantId, email, kaufUnbestaetigt: true });
   const konto = await selectAccountAuth(client, sub);
   if (konto?.tenantId !== tenantId) return null;
   if (!(await stripeKundeEintragen(client, { tenantId, stripeKunde }))) return null;
   if (neu) await willkommenVormerken?.(client, { tenantId, sprache });
   return { tenantId };
+}
+
+async function sitzungEintragen(client, { sub, tenantId, ttlSeconds, workosSessionId = null }) {
+  const id = crypto.randomUUID();
+  await client.query(
+    `INSERT INTO session (id, sub, tenant_id, expires_at, workos_session_id)
+     VALUES ($1, $2, $3, now() + ($4 || ' seconds')::interval, $5)`,
+    [id, sub, tenantId, String(ttlSeconds), workosSessionId],
+  );
+  return { id };
+}
+
+async function sitzungAusKaufSchreiben(client, { tenantId, ttlSeconds }) {
+  const { rows } = await client.query(
+    "SELECT sub FROM account WHERE tenant_id = $1 AND kauf_unbestaetigt ORDER BY created_at, sub LIMIT 1 FOR UPDATE",
+    [tenantId],
+  );
+  return rows[0] ? sitzungEintragen(client, { sub: rows[0].sub, tenantId, ttlSeconds }) : null;
 }
 
 export function newestAccountIfUnanimousEmail(rows) {
@@ -419,6 +443,7 @@ export function makeAccounts(runner, { defaultCountry, willkommenVormerken } = {
         const { tenantId, neu } = await resolveOrCreateTenant(client, { sub, email: normalizedEmail, geo: signupGeo });
         await kontoSchreiben(client, { sub, tenantId, email: normalizedEmail });
         const row = await selectAccountAuth(client, sub);
+        await kaufBestaetigen(client, row.tenantId);
         if (neu && row.tenantId === tenantId) await willkommenVormerken?.(client, { tenantId, sprache });
         return { tenantId: row.tenantId, status: row.status, role: row.role };
       });
@@ -426,6 +451,10 @@ export function makeAccounts(runner, { defaultCountry, willkommenVormerken } = {
 
     async kontoAusKauf(kauf) {
       return transaktion((client) => kontoAusKaufSchreiben(client, kauf, { geo: signupGeo, willkommenVormerken }));
+    },
+
+    async sitzungAusKauf(angaben) {
+      return transaktion((client) => sitzungAusKaufSchreiben(client, angaben));
     },
 
     async mandantZurEmail(email) {
@@ -509,7 +538,7 @@ export function makeAccounts(runner, { defaultCountry, willkommenVormerken } = {
   };
 }
 
-async function resolveWebSession({ secret, sessions, accounts }, req) {
+export async function resolveWebSession({ secret, sessions, accounts }, req) {
   const sessionId = readSignedCookie(req, SESSION_COOKIE_NAME, secret);
   if (!sessionId) return null;
   const row = await sessions.get(sessionId);
@@ -525,17 +554,19 @@ const tenantContextOf = ({ acct, sub }) => ({
   role: acct.role,
   email: acct.email,
   status: acct.status,
+  kaufUnbestaetigt: acct.kaufUnbestaetigt,
 });
 
 const PENDING_ALLOWED_STATUS = Object.freeze(
   new Set([TENANT_STATUS.ACTIVE, TENANT_STATUS.SUSPENDED]),
 );
 
-function webAuthWithStatusGate(statusAllowed) {
+function webAuthWithStatusGate(statusAllowed, { besucherErlaubt = false } = {}) {
   return function makeWebAuthMiddleware(deps) {
-    return async function webAuthGateMiddleware(req, res, next) {
+    async function webAuthGateMiddleware(req, res, next) {
       try {
         const ctx = await resolveWebSession(deps, req);
+        if (!ctx && besucherErlaubt) return next();
         if (!ctx) {
           auditAuthFailed(req, AUTH_FAILED_GRUND.NO_SESSION);
           return res.status(HTTP_UNAUTHORIZED).json({ error: "unauthorized" });
@@ -549,21 +580,30 @@ function webAuthWithStatusGate(statusAllowed) {
       } catch {
         res.status(HTTP_UNAUTHORIZED).json({ error: "unauthorized" });
       }
+    }
+    if (!besucherErlaubt) return webAuthGateMiddleware;
+    return function besucherOderKundeMiddleware(req, res, next) {
+      return webAuthGateMiddleware(req, res, next);
     };
   };
 }
 
 export const webAuth = webAuthWithStatusGate((status) => status === TENANT_STATUS.ACTIVE);
 
-export const webAuthAllowPending = webAuthWithStatusGate((status) =>
-  PENDING_ALLOWED_STATUS.has(status),
-);
+const pendingErlaubt = (status) => PENDING_ALLOWED_STATUS.has(status);
+
+export const webAuthAllowPending = webAuthWithStatusGate(pendingErlaubt);
+
+export const webAuthOderBesucher = webAuthWithStatusGate(pendingErlaubt, { besucherErlaubt: true });
 
 export function adminOnly(deps) {
   const allow = deps.adminEmails.map((adresse) => adresse.toLowerCase());
   return function adminOnlyMiddleware(req, res, next) {
     const kontext = req.tenant;
-    const isAdmin = kontext && (kontext.role === "admin" || (kontext.email && allow.includes(kontext.email.toLowerCase())));
+    const isAdmin =
+      kontext &&
+      !kontext.kaufUnbestaetigt &&
+      (kontext.role === "admin" || (kontext.email && allow.includes(kontext.email.toLowerCase())));
     if (!isAdmin) {
       auditAuthFailed(req, AUTH_FAILED_GRUND.NOT_ADMIN);
       return res.status(HTTP_FORBIDDEN).json({ error: "forbidden" });
@@ -619,16 +659,8 @@ export function makeAdminRoutes({ accounts, sessions, audit, webAuthMw, adminMw,
 
 export function makeSessions(runner) {
   return {
-    async create({ sub, tenantId, ttlSeconds, workosSessionId = null }) {
-      const id = crypto.randomUUID();
-      await runner.withClient((client) =>
-        client.query(
-          `INSERT INTO session (id, sub, tenant_id, expires_at, workos_session_id)
-           VALUES ($1, $2, $3, now() + ($4 || ' seconds')::interval, $5)`,
-          [id, sub, tenantId, String(ttlSeconds), workosSessionId],
-        ),
-      );
-      return { id };
+    async create(angaben) {
+      return runner.withClient((client) => sitzungEintragen(client, angaben));
     },
 
     async get(id) {

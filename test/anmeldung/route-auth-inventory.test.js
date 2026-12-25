@@ -198,6 +198,7 @@ const ROUTE_FINGERPRINT = [
   "POST /api/self-service/billing/checkout-session",
   "POST /api/self-service/billing/setup-checkout",
   "POST /api/self-service/billing/subscription/cancel",
+  "POST /api/self-service/billing/subscription/downgrade",
   "POST /api/self-service/billing/subscription/resume",
   "POST /api/self-service/billing/subscription/upgrade",
   "POST /api/self-service/private-number",
@@ -261,6 +262,13 @@ test("Routen-Inventar: jede Ausnahme in der Oeffentlich-Liste traegt eine Begrue
     ({ reason }) => typeof reason !== "string" || reason.trim() === "",
   ).map((entry) => routeKey(entry.method, entry.path));
   assert.deepEqual(ohneBegruendung, []);
+});
+
+test("Routen-Inventar: Kasse öffnen und Kaufknopf gelten als öffentlich, weil Besucher ohne Konto sie benutzen", () => {
+  for (const path of ["/api/self-service/billing/checkout-session", "/api/self-service/billing/checkout-bereit"]) {
+    const route = PROD_GRAPH.find((eine) => routeKey(eine.method, eine.path) === routeKey("POST", path));
+    assert.equal(classifyRoute(route), ROUTE_CLASS.PUBLIC, `${path} steht mit Grund in src/route-policy.js und gilt nicht als angemeldet`);
+  }
 });
 
 test("Routen-Inventar: die echte App gibt /intern/anrufe-laufend Konfiguration und Speicher mit", async (kontext) => {

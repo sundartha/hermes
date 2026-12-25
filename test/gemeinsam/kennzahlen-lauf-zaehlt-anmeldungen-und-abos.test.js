@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
 import { STRIPE_KENNZAHLEN_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS } from "./erfundene-geheimnisse.js";
-import { fristSignal } from "./antwortfrist.mjs";
 import { wertVon, zeitpunkt } from "./kennzahlen-anrufe.js";
 
 const ROLLE = "kennzahlen_leser";
@@ -29,6 +28,7 @@ const laufendesHermes = await starteHermesMitPglite({
 });
 const { config } = await import("../../src/config.ts");
 const store = await import("../../src/store.js");
+const { legeMandantAn } = await import("../pg-helpers.js");
 Object.assign(config.billing, {
   stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,
   stripeSecretKey: STRIPE_KENNZAHLEN_SCHLUESSEL,
@@ -67,7 +67,7 @@ async function mitStripe(ablauf) {
   globalThis.fetch = async (ziel, init) => {
     const adresse = new URL(String(ziel));
     if (adresse.origin === STRIPE_BASIS) return stripeAntwort(adresse);
-    return echtesFetch(ziel, { ...init, signal: AbortSignal.any([fristSignal(), ...(init?.signal ? [init.signal] : [])]) });
+    return echtesFetch(ziel, init);
   };
   try {
     return await ablauf();
@@ -84,12 +84,10 @@ async function takt() {
 async function kundeMitKonto(kennung, tageVorher) {
   const { db } = laufendesHermes();
   const tenantId = `t_${kennung}`;
-  store.load().tenants.push({ id: tenantId, status: "suspended", firstName: kennung, ownerName: kennung });
-  store.save();
-  await store.drainFlushes();
-  await store.setTenantStripe(tenantId, { customerId: stripeKunde(tenantId) });
-  store.save();
-  await store.drainFlushes();
+  await db.transaction(async (transaktion) => {
+    await legeMandantAn(transaktion, tenantId, { status: "suspended", firstName: kennung, ownerName: kennung, stripeCustomerId: stripeKunde(tenantId) });
+    await transaktion.query("SELECT set_config('app.current_tenant', '', false)");
+  });
   await db.query("INSERT INTO account (sub, email, tenant_id, created_at) VALUES ($1, $2, $3, $4)", [
     `sub_${kennung}`,
     `${kennung}@kennzahlen.invalid`,

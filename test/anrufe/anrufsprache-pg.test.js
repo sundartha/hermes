@@ -14,8 +14,7 @@ const { EL_CALL_BINDING_SIP_HEADER } = await import("../../src/elevenlabs/inboun
 const { INIT_TOKEN_HEADER, ELEVENLABS_INIT_PATH } = await import("../../src/begriffe/anrufe.ts");
 const { H7C2B4B2_BINDUNGS_TOKEN } = await import("../gemeinsam/erfundene-geheimnisse.js");
 const { EL_INBOUND_ACCESS_BOOT_ENV } = await import("../helpers.js");
-const { makePgStore } = await import("../pg-helpers.js");
-const store = await import("../../src/store.js");
+const { BOOTSTRAP_TENANT_ID, makePgStore } = await import("../pg-helpers.js");
 
 const HTTP_OK = 200;
 const ABSENDER = "+4930555000330";
@@ -24,12 +23,10 @@ const KI_HINWEIS_DE = /KI-Assistent/;
 const KI_HINWEIS_EN = /AI assistant/;
 
 async function anrufEinerAnderenInstanz(db, ueber, bindung) {
-  const [mandant] = store.load().tenants;
   const runner = { withClient: (arbeit) => arbeit({ query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) }) };
   const fremd = makePgStore(runner);
   await fremd.init();
-  const tenantId = mandant.id;
-  const call = fremd.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL_PORTUGAL, goal: "Test", openingLine: "Es geht um Folgendes: Test.", tenantId, provider: "telnyx", ...ueber });
+  const call = fremd.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL_PORTUGAL, goal: "Test", openingLine: "Es geht um Folgendes: Test.", tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx", ...ueber });
   Object.assign(call, {
     costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI,
     answeredAt: "2026-11-28T10:00:00.000Z",

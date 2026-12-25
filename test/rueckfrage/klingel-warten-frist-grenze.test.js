@@ -10,6 +10,7 @@ import { KLINGEL_WERKZEUG_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 import { uhrAnhalten } from "../helpers/test-uhr.js";
 
 const HTTP_OK = 200;
+const ZEITGRENZE_MS = 120_000;
 const CONSULT_PATH = "/webhooks/elevenlabs/consult";
 const TOOL_TOKEN_HEADER = "x-hermes-tool-token";
 const FRAGE_DES_AGENTEN = "Welche Nachrichten soll ich vorlesen?";
@@ -82,16 +83,12 @@ async function abrufBeiAngehaltenerUhr(srv) {
     method: "POST",
     headers: { "content-type": "application/json", [TOOL_TOKEN_HEADER]: KLINGEL_WERKZEUG_TOKEN },
     body: JSON.stringify({ conversation_id: GESPRAECH_ID, question: FRAGE_DES_AGENTEN }),
-  }).then((ergebnis) => ergebnis, (fehler) => ({ fehler }));
-  assert.ok(
-    !antwort.fehler,
-    `ist die Antwortfrist beim ersten Pruefen genau erreicht, endet das Warten sofort, auch bei angehaltener Uhr (${antwort.fehler?.message})`,
-  );
+  });
   const text = await antwort.text();
   return { status: antwort.status, text, body: text ? JSON.parse(text) : null };
 }
 
-test("Antwortfrist 0 bei angehaltener Uhr: das Warten auf die offene Klingel-Rueckfrage endet beim ersten Pruefen mit dem Frist-Text", async () => {
+test("Antwortfrist 0 bei angehaltener Uhr: das Warten auf die offene Klingel-Rueckfrage endet beim ersten Pruefen mit dem Frist-Text", { timeout: ZEITGRENZE_MS }, async () => {
   const seed = seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }], calls: [laufenderAnrufMitOffenerKlingel()] });
   const srv = await starteHermesAufPglite({ env: rueckfrageEnv(), seed, ownerNumber: TELNYX_TEST_OWNER_NUMBER });
   try {

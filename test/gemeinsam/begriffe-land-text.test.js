@@ -12,6 +12,10 @@ const KAUFLAND_TABELLE = [
   ["us", "US"],
   ["US", "US"],
   ["DE", "US"],
+  ["CA", "CA"],
+  ["ca", "CA"],
+  ["FR", "US"],
+  [["CA"], "US"],
   [null, "US"],
   [undefined, "US"],
   ["", "US"],
@@ -45,7 +49,9 @@ test("allowedPrivateNumberCodes: nur ein Text ist ein Land, ein Array oder eine 
 test("assertKaufbaresLand: kaufbares Land geht durch, Text und fehlender Wert stehen in der Meldung", () => {
   assert.doesNotThrow(() => assertKaufbaresLand("us", "wo"));
   assert.doesNotThrow(() => assertKaufbaresLand("US", "wo"));
-  assert.throws(() => assertKaufbaresLand("DE", "wo"), /^Error: wo: Land DE ist nicht kaufbar/);
+  assert.doesNotThrow(() => assertKaufbaresLand("CA", "wo"));
+  assert.doesNotThrow(() => assertKaufbaresLand("ca", "wo"));
+  assert.throws(() => assertKaufbaresLand("DE", "wo"), /^Error: wo: Land DE ist nicht kaufbar \(kaufbar: US, CA\)$/);
   assert.throws(() => assertKaufbaresLand("", "wo"), /Land unbekannt ist nicht kaufbar/);
   assert.throws(() => assertKaufbaresLand(undefined, "wo"), /Land unbekannt ist nicht kaufbar/);
   assert.throws(() => assertKaufbaresLand(null, "wo"), /Land unbekannt ist nicht kaufbar/);

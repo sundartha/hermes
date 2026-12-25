@@ -33,7 +33,7 @@ const neuerAnruf = () => ({
   tenantId: BOOTSTRAP,
 });
 
-test("ST3-pg: elDetectorCounts ueberlebt flush + Reopen, ist set-once und faellt bei spaeteren Flushes nicht auf NULL zurueck", async () => {
+test("ST3-pg: elDetectorCounts ueberlebt den Neustart, ist set-once und faellt beim naechsten Schreibvorgang nicht auf NULL zurueck", async () => {
   const { store, runner } = await makePgTestStore();
   const call = store.createCall(neuerAnruf());
   assert.equal(call.elDetectorCounts, null, "createCall -> null (json-Parity, kein Feld gesetzt)");
@@ -44,23 +44,21 @@ test("ST3-pg: elDetectorCounts ueberlebt flush + Reopen, ist set-once und faellt
   await store.recordElDetectorCounts(call.id, { elTags: 9, elB1: 9 });
   assert.deepEqual((await store.leseCall(call.id)).elDetectorCounts, { elTags: 1, elB1: 0 });
 
-  await store.save();
   const reopened = makePgStore(runner);
   await reopened.init();
   assert.deepEqual(
     (await reopened.leseCall(call.id)).elDetectorCounts,
     { elTags: 1, elB1: 0 },
-    "das Zaehlfeld MUSS hydriert werden UND im ON CONFLICT DO UPDATE SET stehen - sonst ist es nach dem Restart weg",
+    "das Zaehlfeld MUSS in der Zeile stehen und beim Lesen zurueckkommen - sonst ist es nach dem Neustart weg",
   );
 
   await reopened.recordFailureReason(call.id, "unreachable:probe");
-  await reopened.save();
   const dritter = makePgStore(runner);
   await dritter.init();
   assert.deepEqual(
     (await dritter.leseCall(call.id)).elDetectorCounts,
     { elTags: 1, elB1: 0 },
-    "ein Flush nach einer Fremd-Mutation hat das Zaehlfeld verworfen",
+    "der naechste Schreibvorgang am selben Anruf hat das Zaehlfeld verworfen",
   );
   assert.equal((await dritter.leseCall(call.id)).failureReason, "unreachable:probe", "Positivkontrolle: die Fremd-Mutation selbst ist da");
 });

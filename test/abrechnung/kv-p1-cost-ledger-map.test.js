@@ -165,7 +165,6 @@ test("KV-P1-3 ai_token: jede Buchung landet 0-gerundet im Ledger, das Gate akkum
     await bookTokenUsage({ tenantId: TENANT_AI, callId: "kvp1_call_ai", usage: AI_TOKEN_TURN });
     microRestVerlauf.push((await store.usageOf(TENANT_AI)).costMicroCentsRem);
   }
-  await store.drainFlushes();
 
   const ledgerEvents = await aiTokenBelege(TENANT_AI, AI_TOKEN_TURNS_COUNT);
 
@@ -195,7 +194,7 @@ test("KV-P1-4 research_fee: die Suchgebuehr erreicht NUR das Gate, nie den Ledge
 
   await bookResearchSearchFee({ tenantId: TENANT_RESEARCH, searches: 1 });
   await bookLookupSearchFee({ tenantId: TENANT_RESEARCH });
-  await store.drainFlushes();
+  await store.schreibvorgaengeAbwarten();
 
   const eventsNachher = await anzahlBelege();
   const gateNachher = (await store.usageOf(TENANT_RESEARCH)).costCents;

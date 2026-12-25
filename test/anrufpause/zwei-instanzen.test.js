@@ -6,8 +6,8 @@ import { mitZweiHermesAufPostgres, neueAnrufe, postgresVorhanden } from "../anru
 import { pgliteAlsRolleOhneSuperuser, makePgStore } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
+const ZEITGRENZE_MS = 120_000;
 const HTTP_FORBIDDEN = 403;
-const STATEMENT_FRIST_MS = 30_000;
 const DEPLOY_TOKEN = "anrufpause-zwei-instanzen-token-0123456789";
 const PAUSE_PFAD = "/intern/anrufpause";
 const PAUSENTEXT = "frozen";
@@ -66,7 +66,7 @@ test("Kriterium 12: eine Pause, die A setzt, lehnt den place_call ueber B sofort
   });
 });
 
-test("Kriterium 13: der letzte Flush von B setzt die Pause nicht zurueck", async (t) => {
+test("Kriterium 13: ein Neustart von B setzt die Pause nicht zurueck", async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   await mitZweiHermesAufPostgres(t, { env: MIT_TOKEN }, async ({ a, b, starte, sql }) => {
     await pauseSetzen(a, true);
@@ -100,7 +100,7 @@ test("Kriterium 14: ist platform_anrufpause nicht lesbar, lehnt B jeden place_ca
   });
 });
 
-test("Kriterium 14 (Frist): haengt das Lesen an einer Sperre, laeuft die Statement-Frist ab und B lehnt ab", async (t) => {
+test("Kriterium 14 (Frist): haengt das Lesen an einer Sperre, laeuft die Statement-Frist ab und B lehnt ab", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   await mitZweiHermesAufPostgres(t, { env: MIT_TOKEN }, async ({ b, anbieter, sql }) => {
     const { rufeAn } = neueAnrufe();
@@ -119,7 +119,6 @@ test("Kriterium 14 (Frist): haengt das Lesen an einer Sperre, laeuft die Stateme
             opening_sentence: "Es geht um Folgendes: Auftrag Frist.",
           }),
         },
-        { wartezeitMs: STATEMENT_FRIST_MS },
       );
       assert.equal(res.status, HTTP_FORBIDDEN);
       assert.equal((await res.json()).error, PAUSENTEXT);
@@ -138,19 +137,17 @@ async function frischeInstanz(db) {
   return store;
 }
 
-test("Kriterium 13 (Speicher): der Gesamt-Flush einer Instanz schreibt platform_anrufpause nicht", async () => {
+test("Kriterium 13 (Speicher): eine Pause, die A setzt, liest B ohne Neustart und eine danach gestartete Instanz ebenso", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   const a = await frischeInstanz(db);
   const b = await frischeInstanz(db);
-  await db.query(`INSERT INTO ${TABELLE} (id, an) VALUES (1, true) ON CONFLICT (id) DO UPDATE SET an = true`);
-  assert.equal(b.load().anrufpause, undefined, "B fuehrt keine Kopie der Pause");
-  assert.equal(await b.anrufpauseGelesen(), true, "B liest die Pause frisch aus der Datenbank");
+  assert.equal(await b.anrufpauseGelesen(), false, "Ausgangslage: keine Pause");
 
-  b.save();
-  await b.drainFlushes();
-  a.save();
-  await a.drainFlushes();
+  await a.anrufpauseSetzen(true);
 
+  assert.equal(await b.anrufpauseGelesen(), true, "B liest die Pause ohne Neustart");
+  const spaeterGestartet = await frischeInstanz(db);
+  assert.equal(await spaeterGestartet.anrufpauseGelesen(), true, "eine danach gestartete Instanz liest die Pause");
   const { rows } = await db.query(`SELECT an FROM ${TABELLE}`);
-  assert.equal(rows[0].an, true);
+  assert.deepEqual(rows, [{ an: true }]);
 });

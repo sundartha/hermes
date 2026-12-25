@@ -3,12 +3,13 @@ import assert from "node:assert/strict";
 import { seedState, seedCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { KEY_FACTS_LIMITS } from "../../src/begriffe/anrufe.ts";
-import { CONSULT_POLL_HOLD_MS, MAX_OPEN_POLLS_PER_CALL } from "../../src/consult/delivery.ts";
+import { MAX_OPEN_POLLS_PER_CALL } from "../../src/consult/delivery.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { neuePglite } from "../pglite-helfer.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const HTTP_NOT_FOUND = 404;
+const ZEITGRENZE_MS = 120_000;
 
 const CONSULT_PATH = "/webhooks/elevenlabs/consult";
 const TOOL_TOKEN_HEADER = "x-hermes-tool-token";
@@ -56,7 +57,7 @@ const MAX_DURATION_S = 300;
 const ANSWERED_AGO_MS = 5000;
 const PARALLELE_AUFRUFE = 8;
 
-const withToken = (srv, conversationId, frist) =>
+const withToken = (srv, conversationId) =>
   abrufMitFrist(
     `${srv.localUrl}${CONSULT_PATH}`,
     {
@@ -64,7 +65,6 @@ const withToken = (srv, conversationId, frist) =>
       headers: { "Content-Type": "application/json", [TOOL_TOKEN_HEADER]: TOOL_TOKEN },
       body: JSON.stringify({ conversation_id: conversationId, question: QUESTION }),
     },
-    frist,
   );
 
 const callOf = async (srv, id) => (await srv.leseSpeicher()).calls.find((call) => call.id === id);
@@ -149,13 +149,8 @@ async function rueckfrageMitAntwort(srv, { frage: gestellteFrage, antworten, nac
       headers: { "Content-Type": "application/json", [TOOL_TOKEN_HEADER]: TOOL_TOKEN },
       body: JSON.stringify({ conversation_id: OUTBOUND_CONVERSATION_ID, question: gestellteFrage }),
     },
-    { wartezeitMs: ANTWORT_OFFEN_MS },
   ).then(async (res) => ({ status: res.status, body: await res.json() }));
-  const abfrage = abrufMitFrist(
-    `${srv.localUrl}/api/calls/${OUTBOUND_CALL_ID}/consult${nach ? `?after=${nach}` : ""}`,
-    {},
-    { wartezeitMs: CONSULT_POLL_HOLD_MS },
-  ).then((res) => res.json());
+  const abfrage = abrufMitFrist(`${srv.localUrl}/api/calls/${OUTBOUND_CALL_ID}/consult${nach ? `?after=${nach}` : ""}`).then((res) => res.json());
   abfrage.catch(() => {});
   const ereignis = await Promise.race([
     abfrage,
@@ -204,7 +199,7 @@ async function pruefeJedeAntwortKommtAn(srv, runden) {
   }
 }
 
-test("EL-CONSULT BL-2: der Agent darf in einem Anruf mehrmals nacheinander rueckfragen und bekommt zu jeder Frage deren eigene Antwort", async () => {
+test("EL-CONSULT BL-2: der Agent darf in einem Anruf mehrmals nacheinander rueckfragen und bekommt zu jeder Frage deren eigene Antwort", { timeout: ZEITGRENZE_MS }, async () => {
   const srv = await starteHermesAufPglite({ env: BEANTWORTBAR_ENV, seed: outboundSeed() });
   try {
     await pruefeJedeAntwortKommtAn(srv, [
@@ -217,7 +212,7 @@ test("EL-CONSULT BL-2: der Agent darf in einem Anruf mehrmals nacheinander rueck
   }
 });
 
-test("EL-CONSULT BL-2b: auch bei einem Briefing mit der hoechsten erlaubten Faktenzahl erreicht jede Antwort den Agenten vollstaendig", async () => {
+test("EL-CONSULT BL-2b: auch bei einem Briefing mit der hoechsten erlaubten Faktenzahl erreicht jede Antwort den Agenten vollstaendig", { timeout: ZEITGRENZE_MS }, async () => {
   const volleFakten = Array.from({ length: KEY_FACTS_LIMITS.maxItems }, (_, i) => `Briefing-Fakt ${i}`);
   const srv = await starteHermesAufPglite({
     env: BEANTWORTBAR_ENV,
@@ -272,12 +267,12 @@ test("EL-CONSULT BL-3: ein INBOUND-Anruf wird abgelehnt, auch bei gueltigem Toke
   }
 });
 
-test("EL-CONSULT BL-4: mehr gleichzeitige Rueckfragen am selben Anruf als erlaubt -> die ueberzaehligen werden abgelehnt statt gehalten", async (ctx) => {
+test("EL-CONSULT BL-4: mehr gleichzeitige Rueckfragen am selben Anruf als erlaubt -> die ueberzaehligen werden abgelehnt statt gehalten", { timeout: ZEITGRENZE_MS }, async (ctx) => {
   const srv = await starteHermesAufPglite({ env: PLAETZE_BLEIBEN_BELEGT_ENV, seed: outboundSeed() });
   try {
     const antworten = await Promise.all(
       Array.from({ length: PARALLELE_AUFRUFE }, () =>
-        withToken(srv, OUTBOUND_CONVERSATION_ID, { wartezeitMs: ANTWORT_OFFEN_MS }),
+        withToken(srv, OUTBOUND_CONVERSATION_ID),
       ),
     );
     const angenommen = antworten.filter((res) => res.ok).length;

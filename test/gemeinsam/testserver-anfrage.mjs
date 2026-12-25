@@ -1,12 +1,13 @@
 import anfrageMitFrist from "./anfrage-mit-frist.mjs";
 
-export default function request(method, url, { cookie, body, origin } = {}) {
+export default function request(method, url, { cookie, body, origin, von } = {}) {
   return new Promise((resolve, reject) => {
     const ziel = new URL(url);
     const payload = body === undefined ? null : JSON.stringify(body);
     const headers = {};
     if (cookie) headers.Cookie = cookie;
     if (origin) headers.Origin = origin;
+    if (von) headers["X-Forwarded-For"] = von;
     if (payload) {
       headers["Content-Type"] = "application/json";
       headers["Content-Length"] = Buffer.byteLength(payload);

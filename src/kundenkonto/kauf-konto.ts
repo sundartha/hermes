@@ -1,9 +1,9 @@
 import { z } from "zod";
 import type { kundenzustandAus, nacheinanderJeSchluessel, SperreStore, tarifZuPreis } from "../billing/eingang.ts";
-import { KUNDENZUSTAND } from "../begriffe/abrechnung.ts";
+import { KAUF_OHNE_KONTO_MERKMAL, KUNDENZUSTAND } from "../begriffe/abrechnung.ts";
 import { normalizeEmail } from "./web-auth.js";
 
-const MERKMAL = z.object({ kauf_ohne_konto: z.literal("1"), zustimmung_am: z.string().optional() }).passthrough();
+const MERKMAL = z.object({ [KAUF_OHNE_KONTO_MERKMAL]: z.literal("1"), zustimmung_am: z.string().optional() }).passthrough();
 const KAUF_OHNE_KONTO = z.object({ id: z.string().min(1), subscription: z.string().nullish(), metadata: MERKMAL }).passthrough();
 const KAEUFER = z.object({ customer_details: z.object({ email: z.string().min(1), name: z.string().nullish() }) });
 const BEZAHLT: ReadonlySet<string> = new Set([KUNDENZUSTAND.AKTIV, KUNDENZUSTAND.ZAHLUNG_OFFEN]);
@@ -11,6 +11,10 @@ const BEZAHLT: ReadonlySet<string> = new Set([KUNDENZUSTAND.AKTIV, KUNDENZUSTAND
 const URSACHE = Object.freeze({ VERGEBEN: "konto_vergeben", ABO_UNKLAR: "abo_unklar", GESCHEITERT: "konto_gescheitert" });
 
 class AboUnklar extends Error {}
+
+const FREMDES_KONTO = Object.freeze({ vergeben: true } as const);
+
+export type KaufErgebnis = { id: string; vergeben?: undefined } | { id?: undefined; vergeben: true } | null;
 
 type Sitzung = z.infer<typeof KAUF_OHNE_KONTO>;
 
@@ -101,16 +105,33 @@ async function bezahltenKaufLesen({ billing, abrechnung, config }: Abhaengigkeit
   };
 }
 
-async function nutzerSuchen({ store, accounts, workos }: Abhaengigkeiten, { kunde, email }: Kauf) {
+interface EmailSuche {
+  accounts: Pick<Abhaengigkeiten["accounts"], "mandantZurEmail">;
+  workos: Pick<Abhaengigkeiten["workos"], "usersByEmail">;
+}
+
+async function kontenZurEmail({ accounts, workos }: EmailSuche, email: string) {
+  const treffer = await workos.usersByEmail(email);
+  const mandant = await accounts.mandantZurEmail(email);
+  return { treffer, mandant, vorhanden: treffer.length > 0 || mandant !== null };
+}
+
+export function makeEmailHatKonto(deps: EmailSuche) {
+  return async function emailHatKonto(email: string): Promise<boolean> {
+    return (await kontenZurEmail(deps, email)).vorhanden;
+  };
+}
+
+async function nutzerSuchen(deps: Abhaengigkeiten, { kunde, email }: Kauf) {
+  const { store, workos } = deps;
   const eigener = await workos.userByExternalId(kunde);
   if (eigener) return { nutzer: eigener };
-  const treffer = await workos.usersByEmail(email);
-  const vergeben = await accounts.mandantZurEmail(email);
+  const { treffer, mandant, vorhanden } = await kontenZurEmail(deps, email);
   const gekauft = await store.findTenantByCustomer(kunde);
   if (gekauft) return { mandant: gekauft.id };
   const inzwischenAngelegt = treffer.find((nutzer) => nutzer.external_id === kunde);
   if (inzwischenAngelegt) return { nutzer: inzwischenAngelegt };
-  return treffer.length > 0 || vergeben !== null ? { vergebenAn: vergeben } : null;
+  return vorhanden ? { vergebenAn: mandant } : null;
 }
 
 async function nutzerBestimmen(deps: Abhaengigkeiten, kauf: Kauf) {
@@ -124,12 +145,12 @@ async function nutzerBestimmen(deps: Abhaengigkeiten, kauf: Kauf) {
   throw new Error(`WorkOS legt den Nutzer nicht an kunde=${kunde}`);
 }
 
-async function kontoEintragen(deps: Abhaengigkeiten, kauf: Kauf): Promise<{ id: string } | null> {
+async function kontoEintragen(deps: Abhaengigkeiten, kauf: Kauf): Promise<KaufErgebnis> {
   const wer = await nutzerBestimmen(deps, kauf);
   if ("mandant" in wer) return { id: wer.mandant };
   const { kunde, sitzung, email, sprache, firstName, lastName } = kauf;
   const vergeben = (mandant: string | null | undefined) =>
-    kaufAlarmieren(deps, sitzung, { ursache: URSACHE.VERGEBEN, kunde, mandant }).then(() => null);
+    kaufAlarmieren(deps, sitzung, { ursache: URSACHE.VERGEBEN, kunde, mandant }).then(() => FREMDES_KONTO);
   if ("vergebenAn" in wer) return vergeben(wer.vergebenAn);
   const sub = wer.nutzer.id;
   const konto = await deps.accounts.kontoAusKauf({ sub, email, stripeKunde: kunde, sprache });
@@ -138,7 +159,7 @@ async function kontoEintragen(deps: Abhaengigkeiten, kauf: Kauf): Promise<{ id: 
   return { id: konto.tenantId };
 }
 
-async function kaufErfuellen(deps: Abhaengigkeiten, kunde: string): Promise<{ id: string } | null> {
+async function kaufErfuellen(deps: Abhaengigkeiten, kunde: string): Promise<KaufErgebnis> {
   const sitzung = await bezahlteSitzung(deps, kunde);
   if (!sitzung) return null;
   try {
@@ -152,7 +173,7 @@ async function kaufErfuellen(deps: Abhaengigkeiten, kunde: string): Promise<{ id
 }
 
 export function makeKaufKonto(deps: Abhaengigkeiten) {
-  return async function mandantFuerStripeKunde(kunde: string): Promise<{ id: string } | null> {
+  return async function mandantFuerStripeKunde(kunde: string): Promise<KaufErgebnis> {
     const bekannt = await deps.store.findTenantByCustomer(kunde);
     if (bekannt) return bekannt;
     return deps.abrechnung.nacheinanderJeSchluessel(deps.store, `kauf:${kunde}`, async () => {

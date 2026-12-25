@@ -83,10 +83,7 @@ async function neuerAufbau({ bremsSchritte = BREMS_SCHRITTE, ablehnen = false } 
   const store = {
     ...pgStore,
     anrufstartMarker: marker,
-    setzeAbfrageFrist: async (anfrage) => {
-      await pgStore.drainFlushes();
-      return fristen.setzeAbfrage(anfrage);
-    },
+    setzeAbfrageFrist: (anfrage) => pgStore.schreibeJeAnruf(anfrage.callId, () => fristen.setzeAbfrage(anfrage)),
   };
   return { db, store, call, beobachtung };
 }

@@ -1,0 +1,291 @@
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { basename, join, resolve } from "node:path";
+import { test } from "node:test";
+import { pathToFileURL } from "node:url";
+
+import { runnerUmgebung, workflow } from "../helpers/workflow-ausdruck.js";
+
+const TESTLAUF = resolve(import.meta.dirname, "../testbaenke-run.mjs");
+const PG_HELFER = pathToFileURL(resolve(import.meta.dirname, "../pg-helpers.js")).href;
+const INSTANZ_AUSGABE = pathToFileURL(resolve(import.meta.dirname, "../gemeinsam/instanz-ausgabe.js")).href;
+const ANTWORTFRIST = pathToFileURL(resolve(import.meta.dirname, "../gemeinsam/antwortfrist.mjs")).href;
+const ANFRAGE_MIT_FRIST = pathToFileURL(resolve(import.meta.dirname, "../gemeinsam/anfrage-mit-frist.mjs")).href;
+const BETTER_STACK_ATTRAPPE = pathToFileURL(resolve(import.meta.dirname, "../gemeinsam/better-stack-attrappe.mjs")).href;
+const TESTFRIST = { timeout: 180_000 };
+const ABSCHNITT = "Worauf gewartet wurde:";
+const LAUFGRENZE_MINUTEN = "0.2";
+const LAUFGRENZE_NACH_SIGNAL_MINUTEN = "1";
+const BASH_MIT_MAPFILE = 4;
+const NUR_AUSSEN = ["GITHUB_ACTIONS", "HERMES_LOKAL_SCHWER", "TEST_TIEFE", "HERMES_AUFRUFER_PID", "NODE_TEST_CONTEXT"];
+
+function umgebung(zusatz = {}) {
+  const basis = { ...process.env, ...zusatz };
+  for (const name of NUR_AUSSEN) delete basis[name];
+  return basis;
+}
+
+function abschnitt(ausgabe) {
+  const [, text = ""] = ausgabe.split(ABSCHNITT);
+  return text;
+}
+
+function neuerOrdner(t) {
+  const ordner = mkdtempSync(join(tmpdir(), "wartestelle-"));
+  t.after(() => rmSync(ordner, { recursive: true, force: true }));
+  return ordner;
+}
+
+function starte(t, [befehl, ...argumente], optionen) {
+  const lauf = spawn(befehl, argumente, { stdio: ["ignore", "pipe", "pipe"], ...optionen });
+  const text = { wert: "" };
+  for (const strom of [lauf.stdout, lauf.stderr]) strom.on("data", (teil) => (text.wert += teil));
+  const ende = once(lauf, "close").then(([status, signal]) => ({ status, signal, ausgabe: text.wert }));
+  t.after(async () => {
+    if (lauf.exitCode === null && lauf.signalCode === null) lauf.kill("SIGTERM");
+    await ende;
+  });
+  return { lauf, ende };
+}
+
+function schreibe(ordner, dateien) {
+  return Object.entries(dateien).map(([name, quelltext]) => {
+    const pfad = join(ordner, name);
+    writeFileSync(pfad, quelltext);
+    return pfad;
+  });
+}
+
+async function testlauf(t, dateien, zusatz) {
+  const ordner = neuerOrdner(t);
+  const pfade = schreibe(ordner, dateien);
+  const { ende } = starte(t, [process.execPath, TESTLAUF, "regression", ...pfade], { cwd: ordner, env: umgebung(zusatz) });
+  const ergebnis = await ende;
+  return { ...ergebnis, protokoll: readFileSync(join(ordner, ".pruefung", "regression.log"), "utf8") };
+}
+
+const LADEN = `import { after, before, test } from "node:test";
+import { warteBis } from ${JSON.stringify(PG_HELFER)};
+const lebt = setInterval(() => {}, 1000);
+after(() => clearInterval(lebt));
+`;
+const HAENGT_IM_BEFORE = `import { before, test } from "node:test";
+import { connect } from "node:net";
+import { warteAuf } from ${JSON.stringify(INSTANZ_AUSGABE)};
+setInterval(() => {}, 1000);
+const melden = () => process.env.PROBE_ADRESSE && connect(process.env.PROBE_ADRESSE).on("error", () => {});
+before(() => warteAuf(() => "Antwort von Hermes", () => { melden(); return new Promise(() => {}); }));
+test("kommt nie dran", () => {});
+`;
+const STELLE_IM_BEFORE = /wartet auf: Antwort von Hermes \(.*haengt-im-before\.test\.js:6\)/;
+
+test("Läuft ein Test beim Warten auf Hermes in seine Zeitgrenze, nennt der rote Lauf die Wartestelle, den zuletzt gelesenen Wert und die letzten Zeilen von Hermes", TESTFRIST, async (t) => {
+  const { status, ausgabe, protokoll } = await testlauf(t, {
+    "wartet.test.js": `import { after, before, test } from "node:test";
+import { starteHermesAufPglite } from ${JSON.stringify(PG_HELFER)};
+let srv;
+before(async () => { srv = await starteHermesAufPglite(); });
+after(() => srv.stop());
+test("wartet vergeblich", { timeout: 1000 }, async (t) => {
+  await srv.warteBis(t, () => 0);
+});
+`,
+  });
+  assert.notEqual(status, 0, ausgabe);
+  for (const [wo, text] of [["Ausgabe", ausgabe], ["Protokoll", protokoll]]) {
+    const gemeldet = abschnitt(text);
+    assert.match(gemeldet, /wartet vergeblich/, `${wo} nennt den Test:\n${text}`);
+    assert.match(gemeldet, /wartet\.test\.js:7\b/, `${wo} nennt Datei und Zeile der Wartestelle:\n${text}`);
+    assert.match(gemeldet, /zuletzt gelesen: 0/, `${wo} nennt den zuletzt gelesenen Wert:\n${text}`);
+    assert.match(gemeldet, /laeuft auf http:\/\/localhost:\d+/, `${wo} zeigt, was Hermes zuletzt gemeldet hat:\n${text}`);
+    assert.ok(gemeldet.lastIndexOf("zuletzt gelesen") > gemeldet.lastIndexOf("laeuft auf http"), `Die Wartestelle steht nach den Zeilen von Hermes, damit Kürzen sie nicht trifft:\n${text}`);
+  }
+});
+
+test("Lädt die Testdatei die Wartehilfe erst im Test, erscheint an der Zeitgrenze dieselbe Meldung", TESTFRIST, async (t) => {
+  const { status, ausgabe } = await testlauf(t, {
+    "spaet-geladen.test.js": `import { test } from "node:test";
+const laden = () => import(${JSON.stringify(PG_HELFER)});
+test("lädt die Hilfe", async () => { await laden(); });
+test("wartet danach", { timeout: 1000 }, async (t) => {
+  const lebt = setInterval(() => {}, 1000);
+  t.after(() => clearInterval(lebt));
+  const { warteBis } = await laden();
+  await warteBis(t, {}, () => 0);
+});
+`,
+  });
+  assert.notEqual(status, 0, ausgabe);
+  assert.match(abschnitt(ausgabe), /wartet danach/, ausgabe);
+  assert.match(abschnitt(ausgabe), /spaet-geladen\.test\.js:8\b/, ausgabe);
+  assert.match(abschnitt(ausgabe), /zuletzt gelesen: 0/, ausgabe);
+});
+
+test("Endet der Lauf an seiner Zeitgrenze, nennt er genau die noch laufenden Dateien und deren offene Wartestelle", TESTFRIST, async (t) => {
+  const { status, ausgabe, protokoll } = await testlauf(
+    t,
+    {
+      "fertig.test.js": 'import { test } from "node:test";\ntest("fertig", () => {});\n',
+      "haengt-im-before.test.js": HAENGT_IM_BEFORE,
+      "haengt-beim-laden.test.js": "setInterval(() => {}, 1000);\nawait new Promise(() => {});\n",
+    },
+    { HERMES_ZEITGRENZE_MINUTEN: LAUFGRENZE_MINUTEN },
+  );
+  assert.equal(status, 1, ausgabe);
+  for (const text of [ausgabe, protokoll]) {
+    const [gemeldet] = abschnitt(text).split("Zeitgrenze von");
+    assert.match(gemeldet, STELLE_IM_BEFORE, `Die Wartestelle im before ist genannt:\n${text}`);
+    assert.match(gemeldet, /haengt-beim-laden\.test\.js/, `Auch eine Datei ohne Wartestelle ist genannt:\n${text}`);
+    assert.doesNotMatch(gemeldet, /fertig\.test\.js/, `Eine fertige Datei hängt nicht:\n${text}`);
+  }
+});
+
+function bashMitMapfile() {
+  const { stdout } = spawnSync("bash", ["-c", "echo $BASH_VERSINFO"], { encoding: "utf8" });
+  return Number(stdout) >= BASH_MIT_MAPFILE;
+}
+
+function testSchritt(job) {
+  const { steps } = workflow("ci.yml").jobs[job];
+  const schritt = steps.find(({ run }) => /"\$\{dateien\[@\]\}"/.test(run ?? "") && /\bnpm test\b/.test(run));
+  assert.ok(schritt, `Der Job ${job} hat einen Schritt mit npm test`);
+  return schritt.run.replace("--chrome-pruefen", "");
+}
+
+function npmProjekt(ordner) {
+  const { scripts } = JSON.parse(readFileSync(resolve(import.meta.dirname, "../../package.json"), "utf8"));
+  const befehl = scripts.test.replace("test/testbaenke-run.mjs", JSON.stringify(TESTLAUF));
+  writeFileSync(join(ordner, "package.json"), JSON.stringify({ type: "module", scripts: { test: befehl } }));
+}
+
+for (const job of ["tests", "widget-browser"]) {
+  test(`Bricht GitHub den Testschritt im Job ${job} ab, nennt das Protokoll die hängende Datei und ihre Wartestelle`, TESTFRIST, async (t) => {
+    if (!bashMitMapfile()) return t.skip("Bash ab Version 4 fehlt");
+    const ordner = neuerOrdner(t);
+    const server = createServer().listen(join(ordner, "s"));
+    t.after(() => server.close());
+    await once(server, "listening");
+    npmProjekt(ordner);
+    const [datei, skript] = schreibe(ordner, {
+      "haengt-im-before.test.js": HAENGT_IM_BEFORE,
+      "schritt.sh": testSchritt(job),
+    });
+    const haengt = once(server, "connection", { signal: t.signal });
+    const { lauf, ende } = starte(t, ["bash", "-e", skript], {
+      cwd: ordner,
+      env: runnerUmgebung({ PROBE_ADRESSE: join(ordner, "s"), DATEIEN: JSON.stringify([basename(datei)]), HERMES_ZEITGRENZE_MINUTEN: LAUFGRENZE_NACH_SIGNAL_MINUTEN }),
+    });
+    const vorzeitig = ende.then(({ ausgabe }) => assert.fail(`Der Schritt endete, bevor die Datei hing:\n${ausgabe}`));
+    await Promise.race([haengt, vorzeitig]);
+    vorzeitig.catch(() => {});
+    lauf.kill("SIGINT");
+    const { ausgabe } = await ende;
+    assert.doesNotMatch(ausgabe, /Zeitgrenze von .* Minuten/, `Das Abbruchsignal erreicht den Testlauf, er endet nicht erst an seiner eigenen Grenze:\n${ausgabe}`);
+    assert.match(abschnitt(ausgabe), STELLE_IM_BEFORE, `Der Abschnitt nennt Datei und Zeile der Wartestelle:\n${ausgabe}`);
+  });
+}
+
+test("Ist kein Test an der Zeitgrenze gescheitert, erscheint der Abschnitt nicht, weder bei Grün noch bei Rot aus anderem Grund", TESTFRIST, async (t) => {
+  const gruen = await testlauf(t, { "gruen.test.js": `${LADEN}test("grün", (t) => warteBis(t, {}, () => true));\n` });
+  assert.equal(gruen.status, 0, gruen.ausgabe);
+  assert.ok(!gruen.ausgabe.includes(ABSCHNITT), gruen.ausgabe);
+  const rot = await testlauf(t, {
+    "rot.test.js": `${LADEN}test("rot mit offener Wartestelle", (t) => {
+  warteBis(t, {}, () => 0).catch(() => {});
+  throw new Error("anderer Grund");
+});
+`,
+  });
+  assert.notEqual(rot.status, 0, rot.ausgabe);
+  assert.match(rot.ausgabe, /anderer Grund/);
+  assert.ok(!rot.ausgabe.includes(ABSCHNITT), rot.ausgabe);
+});
+
+test("Scheitern zwei Tests einer Datei nacheinander an ihrer Zeitgrenze, nennt jede Meldung nur die eigene Wartestelle, und der Test danach läuft normal", TESTFRIST, async (t) => {
+  const { ausgabe } = await testlauf(t, {
+    "nacheinander.test.js": `${LADEN}test("erster hängt", { timeout: 1000 }, async (t) => {
+  warteBis({ signal: new AbortController().signal }, {}, () => null).catch(() => {});
+  await warteBis(t, {}, () => false);
+});
+test("zweiter hängt", { timeout: 1000 }, (t) => warteBis(t, {}, () => 0));
+test("dritter wartet kurz", (t) => warteBis(t, {}, () => true));
+`,
+  });
+  assert.match(ausgabe, /1 bestanden, 2 rot/, ausgabe);
+  const [vorher, zweiter] = abschnitt(ausgabe).split("zweiter hängt");
+  assert.match(vorher, /zuletzt gelesen: null/, ausgabe);
+  assert.match(vorher, /zuletzt gelesen: false/, ausgabe);
+  assert.doesNotMatch(vorher, /zuletzt gelesen: 0/, ausgabe);
+  assert.match(zweiter, /zuletzt gelesen: 0/, ausgabe);
+  assert.doesNotMatch(zweiter, /zuletzt gelesen: (null|false)/, ausgabe);
+});
+
+const STUMMER_SERVER = `import { createServer } from "node:http";
+import { after, before, test } from "node:test";
+import anfrageMitFrist from ${JSON.stringify(ANFRAGE_MIT_FRIST)};
+import { abrufMitFrist } from ${JSON.stringify(ANTWORTFRIST)};
+let basis;
+const server = createServer((req, res) => { if (req.url === "/halb") res.write("Anfang"); });
+before(() => new Promise((fertig) => server.listen(0, "127.0.0.1", () => { basis = "http://127.0.0.1:" + server.address().port; fertig(); })));
+after(() => new Promise((fertig) => server.close(fertig)));
+`;
+
+test("Antwortet der Server einem Test nie, nennt die Ausgabe an der Zeitgrenze Methode, Pfad und Aufrufort der Anfrage, und die Datei endet", TESTFRIST, async (t) => {
+  const { status, ausgabe } = await testlauf(t, {
+    "stumm.test.js": `${STUMMER_SERVER}test("wartet per fetch", { timeout: 1000 }, () => abrufMitFrist(basis + "/still?schluessel=geheim", { method: "post" }));
+test("wartet per http", { timeout: 1000 }, () => new Promise((fertig, gescheitert) => {
+  anfrageMitFrist(basis + "/leise", fertig).on("error", gescheitert).end();
+}));
+test("wartet auf den Rest", { timeout: 1000 }, async () => { await (await abrufMitFrist(basis + "/halb")).text(); });
+`,
+  });
+  assert.notEqual(status, 0, ausgabe);
+  const [perFetch, rest = ""] = abschnitt(ausgabe).split("wartet per http");
+  const [perHttp, halb = ""] = rest.split("wartet auf den Rest");
+  assert.match(perFetch, /POST \/still \(.*stumm\.test\.js:9\)/, `Die Anfrage per fetch ist genannt:\n${ausgabe}`);
+  assert.doesNotMatch(ausgabe, /geheim/, `Die Abfrage der Adresse kann Zugangsdaten tragen und fehlt:\n${ausgabe}`);
+  assert.match(perHttp, /GET \/leise \(.*stumm\.test\.js:11\)/, `Die Anfrage per http.request ist genannt:\n${ausgabe}`);
+  assert.doesNotMatch(perHttp, /\/still/, `Eine abgebrochene Anfrage des vorigen Tests ist nicht mehr genannt:\n${ausgabe}`);
+  assert.match(halb, /GET \/halb \(.*stumm\.test\.js:13\)/, `Auch eine angefangene Antwort, die nie endet, ist genannt:\n${ausgabe}`);
+});
+
+test("Kommt eine erwartete Meldung an Better Stack nie, nennt die Ausgabe an der Zeitgrenze die erwartete und die erhaltene Anzahl", TESTFRIST, async (t) => {
+  const { status, ausgabe } = await testlauf(t, {
+    "meldung.test.js": `import { after, before, test } from "node:test";
+import { starteBetterStackAttrappe } from ${JSON.stringify(BETTER_STACK_ATTRAPPE)};
+let attrappe;
+before(async () => { attrappe = await starteBetterStackAttrappe(); });
+after(() => attrappe.close());
+test("wartet auf die zweite Meldung", { timeout: 1000 }, async () => {
+  await fetch(attrappe.url, { method: "POST", body: JSON.stringify({ text: "x", incident: { id: "a", status: "open" } }) });
+  await attrappe.aufMeldungen(2);
+});
+`,
+  });
+  assert.notEqual(status, 0, ausgabe);
+  assert.match(abschnitt(ausgabe), /2 Meldung\(en\) erwartet, 1 erhalten \(.*meldung\.test\.js:8\)/, ausgabe);
+});
+
+test("Reißt einer von zwei gleichzeitigen Tests seine Zeitgrenze, wartet der andere ungestört weiter und wird grün", TESTFRIST, async (t) => {
+  const { ausgabe } = await testlauf(t, {
+    "gleichzeitig.test.js": `${LADEN}import { describe } from "node:test";
+import { EventEmitter } from "node:events";
+const quelle = new EventEmitter();
+let nachbarGescheitert = false;
+describe("nebeneinander", { concurrency: 2 }, () => {
+  test("hängt", { timeout: 1000 }, async (t) => {
+    t.signal.addEventListener("abort", () => setTimeout(() => { nachbarGescheitert = true; quelle.emit("aenderung"); }, 500));
+    await warteBis(t, {}, () => 0);
+  });
+  test("gesunder Nachbar", { timeout: 60000 }, (t) => warteBis(t, { quellen: [quelle] }, () => nachbarGescheitert));
+});
+`,
+  });
+  assert.match(ausgabe, /1 bestanden, 1 rot/, ausgabe);
+  assert.match(abschnitt(ausgabe), /zuletzt gelesen: 0/, ausgabe);
+  assert.doesNotMatch(abschnitt(ausgabe), /zuletzt gelesen: false/, `Die Wartestelle des Nachbarn gehört nicht in die Meldung:\n${ausgabe}`);
+});

@@ -12,7 +12,7 @@ const { makeElevenLabsWebhookRoutes } = await import("../../src/anrufe/routen/we
 const { makeConsultRaised, CONSULT_RESULT } = await import(
   "../../src/conversation/consult-raised.ts"
 );
-const { makeDurableAudit } = await import("../../src/durable-audit.js");
+const { makeDurableAudit } = await import("../../src/store.js");
 const ops = await import("../../src/store/state-ops.js");
 const { CONSULT_TIMEOUT_REASON } = await import("../../src/begriffe/rueckfrage.ts");
 const { config } = await import("../../src/config.ts");

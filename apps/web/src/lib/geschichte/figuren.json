@@ -1,0 +1,36 @@
+{
+  "bilder": "/assets/gestaltung/geschichte/",
+  "orte": {
+    "ort-zimmer": [
+      { "teil": "figur-caesar", "bild": "caesar", "cx": 105, "unten": 96, "h": 64, "spiegel": true }
+    ],
+    "ort-taverne": [
+      { "teil": "figur-koch", "bild": "marcus", "cx": 122, "unten": 107, "h": 70, "spiegel": true, "hut": true }
+    ],
+    "ort-senat": [
+      { "teil": "statist", "klasse": "f-sil", "bild": "marcus", "cx": 13, "unten": 88, "h": 36 },
+      { "teil": "statist", "klasse": "f-sil", "bild": "aphrodite", "cx": 31, "unten": 88, "h": 36 },
+      { "teil": "statist", "klasse": "f-sil", "bild": "socrates", "cx": 133, "unten": 88, "h": 36, "spiegel": true },
+      { "teil": "statist", "klasse": "f-sil", "bild": "alexander", "cx": 151, "unten": 88, "h": 36, "spiegel": true },
+      { "teil": "statist", "klasse": "f-sen", "bild": "socrates", "cx": 2, "unten": 108, "h": 44, "neigung": 6 },
+      { "teil": "statist", "klasse": "f-sen", "bild": "napoleon", "cx": 23, "unten": 108, "h": 44, "neigung": 9 },
+      { "teil": "statist", "klasse": "f-sen", "bild": "alexander", "cx": 140, "unten": 108, "h": 44, "spiegel": true, "neigung": -6 },
+      { "teil": "statist", "klasse": "f-sen", "bild": "aphrodite", "cx": 160, "unten": 108, "h": 44, "spiegel": true, "neigung": -9 },
+      { "teil": "figur-caesar", "bild": "caesar", "cx": 74, "unten": 86, "h": 66, "spiegel": true }
+    ],
+    "ort-garten": [
+      { "teil": "statist", "klasse": "f-sil", "bild": "napoleon", "cx": 21, "unten": 92, "h": 38 },
+      { "teil": "statist", "klasse": "f-sil", "bild": "alexander", "cx": 62, "unten": 92, "h": 38 },
+      { "teil": "statist", "klasse": "f-sil", "bild": "marcus", "cx": 100, "unten": 92, "h": 38, "spiegel": true },
+      { "teil": "statist", "klasse": "f-sil", "bild": "socrates", "cx": 122, "unten": 92, "h": 38, "spiegel": true },
+      { "teil": "statist", "klasse": "f-sil", "bild": "aphrodite", "cx": 143, "unten": 92, "h": 38, "spiegel": true },
+      { "teil": "statist", "klasse": "f-koch", "bild": "marcus", "cx": 6, "unten": 100, "h": 48, "hut": true },
+      { "teil": "statist", "bild": "socrates", "cx": 27, "unten": 100, "h": 48 },
+      { "teil": "statist", "bild": "aphrodite", "cx": 154, "unten": 100, "h": 48, "spiegel": true },
+      { "teil": "statist", "bild": "alexander", "cx": 134, "unten": 100, "h": 48, "spiegel": true },
+      { "teil": "statist", "bild": "napoleon", "cx": 114, "unten": 100, "h": 48, "spiegel": true },
+      { "teil": "figur-kleopatra", "bild": "cleopatra", "cx": 47, "unten": 100, "h": 50 },
+      { "teil": "figur-caesar", "bild": "caesar", "cx": 88, "unten": 106, "h": 62, "spiegel": true }
+    ]
+  }
+}

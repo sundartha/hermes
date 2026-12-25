@@ -112,6 +112,12 @@ const fristGeschrieben = (t, callId) =>
     return zeile?.hoechstdauer_um ? zeile : null;
   });
 
+const angenommen = (t, callId) =>
+  umgebung.srv.warteBis(t, async () => {
+    const zeile = await anrufzeile(callId);
+    return zeile?.answered_at ? zeile : null;
+  });
+
 const abgehobenUnd = (t, callId) =>
   umgebung.srv.warteBis(t, async () => {
     const zeile = await anrufzeile(callId);
@@ -311,7 +317,7 @@ test("Ausgehend, Betreiber: call.answered setzt maxDurationS = 7200 und die Fris
 
 test("Eingehend, 3 Restminuten: Hermes nimmt an, maxDurationS = 180 und die Frist 180 s ab der Annahme", GRENZE, async (t) => {
   const callId = await eingehenderAnruf(KUNDENNUMMER);
-  const zeile = await anrufzeile(callId);
+  const zeile = await angenommen(t, callId);
 
   assert.ok(zeile.answered_at, "Vorbedingung: Hermes hat den Anruf angenommen");
   assert.equal(zeile.max_duration_s, DREI_RESTMINUTEN * SEKUNDEN_JE_MINUTE, "maxDurationS = 3 Restminuten x 60 s bei der Annahme");
@@ -320,7 +326,7 @@ test("Eingehend, 3 Restminuten: Hermes nimmt an, maxDurationS = 180 und die Fris
 
 test("Eingehend, Betreiber: keine Minutenpruefung, maxDurationS = 7200 und die Frist 7200 s ab der Annahme", GRENZE, async (t) => {
   const callId = await eingehenderAnruf(OWNER_TEST_NUMBER.e164);
-  const zeile = await anrufzeile(callId);
+  const zeile = await angenommen(t, callId);
 
   assert.equal(zeile.max_duration_s, ELEVENLABS_HOECHSTDAUER_S, "der Betreiber bekommt bei der Annahme den ElevenLabs-Hoechstwert 7200 s");
   pruefeFristAbAbheben(await fristGeschrieben(t, callId), ELEVENLABS_HOECHSTDAUER_S);

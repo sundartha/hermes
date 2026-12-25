@@ -6,7 +6,7 @@ export { aboStandFuer } from "./abo-stand.ts";
 export type { AboLeser } from "./abo-stand.ts";
 export { profileAuditDetail } from "./activation.ts";
 export { hasCardOnFile } from "./card-setup.ts";
-export { neueCheckoutSitzung } from "./checkout-sitzung.ts";
+export { machUngueltig, neueCheckoutSitzung } from "./checkout-sitzung.ts";
 export { kundenzustandAus, laeuftEinAbo } from "./kundenzustand.ts";
 export { nacheinanderJeSchluessel } from "./abrechnungs-sperre.ts";
 export type { SperreStore } from "./abrechnungs-sperre.ts";
