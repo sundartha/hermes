@@ -59,7 +59,7 @@ async function umzugsMigrationVergessen({ db }) {
 async function standVorDemAusrollen(hermes, stand) {
   const { gekuendigt, zustand, merker, sprache, tarif } = { ...VORGABE, ...stand };
   await hermes.anmelden();
-  await hermes.store.drainFlushes();
+  await hermes.store.schreibvorgaengeAbwarten();
   await umzugsMigrationVergessen(hermes);
   await hermes.db.query(STAND_VOR_DEM_AUSROLLEN_SQL, [
     KAUF.tenant,
