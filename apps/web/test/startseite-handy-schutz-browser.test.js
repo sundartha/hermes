@@ -70,7 +70,7 @@ function sceneTests(onPhone) {
       await scrollToSection(tab, "schutz");
       await waitForAnswer(tab);
       const { frames } = await tab.evaluate("window.scene");
-      assert.deepEqual(orderOf(frames), ["question", "hand", "answer"], "Frage (question), Hand (hand) und Antwort (answer) kommen nicht in dieser Reihenfolge");
+      assertInOrder(frames);
     }));
 
   for (const [visitor, options] of Object.entries({ "Mit „weniger Bewegung“": { reducedMotion: true }, "Ohne JavaScript": { scripts: false } })) {
