@@ -192,7 +192,6 @@ async function beendetAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kunden
 async function kuendigungVormerken(
   { tenant, deps }: AbgleichAbhaengigkeiten,
   zustand: Kundenzustand,
-  planSlugDerKopie: string | null,
 ): Promise<void> {
   const { aboKennung } = zustand;
   if (aboKennung == null) return;
@@ -206,7 +205,7 @@ async function kuendigungVormerken(
     tenantId: tenant,
     aboKennung,
     sprache: zustand.sprache,
-    planSlug: zustand.planSlug ?? planSlugDerKopie,
+    planSlug: zustand.planSlug,
     vertragsschlussAt: eingang,
     daten: { eingang: eingang.toISOString(), endetAm: endetAm == null ? null : new Date(endetAm * MS_PER_SECOND).toISOString() },
     freigeben: true,
@@ -222,7 +221,6 @@ async function kuendigungVerwerfen({ deps }: AbgleichAbhaengigkeiten, zustand: K
 async function ruecknahmeVormerken(
   { tenant, deps }: AbgleichAbhaengigkeiten,
   zustand: Kundenzustand,
-  planSlugDerKopie: string | null,
 ): Promise<void> {
   const { aboKennung, currentPeriodEnd } = zustand;
   if (aboKennung == null) return;
@@ -233,7 +231,7 @@ async function ruecknahmeVormerken(
     tenantId: tenant,
     aboKennung,
     sprache: zustand.sprache,
-    planSlug: zustand.planSlug ?? planSlugDerKopie,
+    planSlug: zustand.planSlug,
     vertragsschlussAt: jetzt,
     daten: { naechsteAbbuchung: currentPeriodEnd == null ? null : new Date(currentPeriodEnd * MS_PER_SECOND).toISOString() },
     freigeben: true,
@@ -242,15 +240,15 @@ async function ruecknahmeVormerken(
 }
 
 function tarifBlieb(davor: Gelesen["abo"], zustand: Kundenzustand): boolean {
-  return davor.planSlug == null || zustand.planSlug == null || davor.planSlug === zustand.planSlug;
+  return davor.planSlug == null || davor.planSlug === zustand.planSlug;
 }
 
 async function kuendigungNachfuehren(auftrag: AbgleichAbhaengigkeiten, zustand: Kundenzustand, davor: Gelesen["abo"]): Promise<void> {
   const warVorgemerkt = zustand.aboKennung === davor.subscriptionId && (davor.cancelAtPeriodEnd === true || davor.endetAm != null);
-  if (zustand.kuendigungVorgemerkt && !warVorgemerkt) await kuendigungVormerken(auftrag, zustand, davor.planSlug ?? null);
+  if (zustand.kuendigungVorgemerkt && !warVorgemerkt) await kuendigungVormerken(auftrag, zustand);
   if (!zustand.kuendigungVorgemerkt && warVorgemerkt) {
     await kuendigungVerwerfen(auftrag, zustand);
-    if (tarifBlieb(davor, zustand)) await ruecknahmeVormerken(auftrag, zustand, davor.planSlug ?? null);
+    if (tarifBlieb(davor, zustand)) await ruecknahmeVormerken(auftrag, zustand);
   }
 }
 
