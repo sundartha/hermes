@@ -1,0 +1,114 @@
+/* Schluss der Handy-Fassung mit dem Fuß darunter (vorlage/handy/seite.css, Teil 7). */
+.sl {
+  isolation: isolate;
+  background: var(--aubergine);
+  color: var(--wandweiss);
+}
+
+/* --fuss ist die gemessene Höhe des Fußes (handy/seitenende.js), der Ersatzwert gilt ohne Skript. */
+.sl.blatt {
+  min-height: calc(var(--ob) + var(--voll) - var(--fuss, 17rem));
+  padding-bottom: 0;
+}
+
+.sl::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--korn);
+  mix-blend-mode: multiply;
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.sl .blatt-in {
+  justify-content: center;
+  align-items: flex-start;
+  padding: calc(18 * var(--u)) calc(22 * var(--u));
+}
+
+.sl-fluegel {
+  width: calc(74 * var(--u));
+  height: auto;
+  margin: 0 0 calc(12 * var(--u)) calc(-5 * var(--u));
+  transform: rotate(-6deg);
+  filter: drop-shadow(calc(8 * var(--u)) calc(8 * var(--u)) 0 rgba(0, 0, 0, 0.22));
+}
+
+.sl h2 {
+  font: 400 calc(52 * var(--u)) / 0.98 var(--serif);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.sl h2 em {
+  display: block;
+  font-style: italic;
+  color: #f2a688;
+}
+
+.sl .sl-mit {
+  margin-top: calc(18 * var(--u));
+  font-size: max(0.8125rem, calc(15.5 * var(--u)));
+  line-height: 1.42;
+  color: #e2d2c6;
+  text-wrap: pretty;
+}
+
+.sl .sl-note {
+  margin-top: calc(6 * var(--u));
+  font-size: max(0.75rem, calc(14.5 * var(--u)));
+  line-height: 1.4;
+  color: #cdb6a8;
+}
+
+/* Der Fuß kommt aus dem Rahmen; hier bekommt er auf dem Handy der Startseite die Maße der Vorlage.
+   :where hält das Gewicht klein, damit .fu .nur-desktop weiter gewinnt. */
+@media (max-width: 559.98px) {
+  body.neu:has([data-fassung="handy"]) {
+    background: var(--wand);
+  }
+
+  /* Safari zeigt unter dem Fuß noch ein Stück in der Farbe von <body>. */
+  body.neu:has([data-fassung="handy"])[data-seitenende] {
+    background: var(--nacht);
+  }
+
+  body:where(:has([data-fassung="handy"])) > .borte {
+    display: none;
+  }
+
+  body:where(:has([data-fassung="handy"])) .fu {
+    padding: calc(12 * var(--u)) max(calc(22 * var(--u)), env(safe-area-inset-left))
+      calc(14 * var(--u) + var(--voll) - 100 * var(--bh));
+  }
+
+  body:where(:has([data-fassung="handy"])) .fu nav {
+    column-gap: calc(12 * var(--u));
+  }
+
+  body:where(:has([data-fassung="handy"])) .fu nav a {
+    min-height: calc(40 * var(--u));
+    font-size: max(0.8125rem, calc(15 * var(--u)));
+  }
+
+  body:where(:has([data-fassung="handy"])) .fu p.fu-recht {
+    gap: calc(10 * var(--u));
+    margin-top: calc(10 * var(--u));
+  }
+
+  body:where(:has([data-fassung="handy"])) .fu p.fu-recht a {
+    min-height: calc(50 * var(--u));
+    padding: calc(4 * var(--u)) calc(8 * var(--u));
+    font-size: max(0.8125rem, calc(14.5 * var(--u)));
+  }
+
+  body:where(:has([data-fassung="handy"])) .fu div.fu-unten {
+    margin-top: calc(14 * var(--u));
+  }
+
+  body:where(:has([data-fassung="handy"])) .fu p.fu-marke {
+    font-size: calc(23 * var(--u));
+  }
+}
