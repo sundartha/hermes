@@ -96,6 +96,10 @@ export function periodEndDay(epochSeconds) {
   return new Date(epochSeconds * MS_PER_SECOND).toLocaleDateString(dateLocale(), { day: "numeric", month: "long" });
 }
 
+export function invoiceDay(epochSeconds) {
+  return new Date(epochSeconds * MS_PER_SECOND).toLocaleDateString(dateLocale(), { day: "numeric", month: "long", year: "numeric" });
+}
+
 const MS_PER_DAY = 86_400_000;
 const MS_PER_MINUTE = 60_000;
 const SHORT_DAY = Object.freeze({ weekday: "short", day: "numeric", month: "short" });
