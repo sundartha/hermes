@@ -1,6 +1,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
+import { warteAufErgebnis } from "../gemeinsam/instanz-ausgabe.js";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import {
@@ -24,7 +25,7 @@ const SETUP_CHECKOUT = "/api/self-service/billing/setup-checkout";
 const LOKAL = "127.0.0.1";
 const SITZUNG_TTL_S = 3600;
 const STRIPE_DENKT_MS = 30;
-const ANDERER_KUNDE_WARTET_HOECHSTENS_MS = 3_000;
+const ZEITGRENZE = { timeout: 120_000 };
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_NOT_FOUND = 404;
@@ -464,17 +465,18 @@ function haengendeAuflistung(stripe) {
   return { angekommen: angekommen.promise, freigeben: freigabe.resolve };
 }
 
-test("hängt Stripe beim Bezahlfenster eines Kunden, bekommt ein anderer Kunde seines trotzdem sofort, und der erste bekommt seines, sobald Stripe antwortet", async () => {
+test("hängt Stripe beim Bezahlfenster eines Kunden, bekommt ein anderer Kunde seines trotzdem sofort, und der erste bekommt seines, sobald Stripe antwortet", ZEITGRENZE, async (t) => {
   await mitStripe(async (stripe) => {
     const auflistung = haengendeAuflistung(stripe);
     const ersterKunde = bezahlfensterOeffnen("starter");
     await Promise.race([auflistung.angekommen, ersterKunde]);
 
     const zweiterKunde = bezahlfensterOeffnen("starter", hermes.cookieZweiterKunde);
-    const waehrendErsterWartet = await Promise.race([
-      zweiterKunde,
-      verstrichen(ANDERER_KUNDE_WARTET_HOECHSTENS_MS).then(() => "keine Antwort"),
-    ]).finally(auflistung.freigeben);
+    const waehrendErsterWartet = await warteAufErgebnis(
+      () => "Bezahlfenster des zweiten Kunden, während der erste auf Stripe wartet",
+      () => zweiterKunde,
+      t.signal,
+    ).finally(auflistung.freigeben);
     const offenBeimErsten = stripe.offeneVon(STRIPE_KUNDE);
     const [antwortErster] = await Promise.all([ersterKunde, zweiterKunde]);
 

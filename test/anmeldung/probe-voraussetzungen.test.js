@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { mcpPost, readToolResult, seedState, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { probeAgentFuerDatei } from "../helpers/probe-agent-attrappe.mjs";
 import {
@@ -147,14 +148,13 @@ test("Vorab: die Antwort nennt weder Ist- noch Sollwert", async () => {
   });
 });
 
-test("Vorab: gelesen wird nur der Betreiber-Mandant, kein Parameter und kein Header ändert das", async () => {
+test("Vorab: gelesen wird nur der Betreiber-Mandant, kein Parameter und kein Header ändert das", { timeout: ZEITGRENZE_MS }, async () => {
   const fremd = { id: "t_probe_fremd", ...GUT };
   await mitMandant({ owner: { ...GUT, ownerName: "Probe AG" }, weitere: [fremd] }, async ({ srv, senden }) => {
     const mitMandantenParameter = await senden(anfrage({ ...SOLL, tenant: fremd.id }));
     assert.equal(mitMandantenParameter.status, HTTP_UNGUELTIG);
-    const mitKopf = await fetch(`${srv.localUrl}${PFAD}?tenant=${fremd.id}`, {
+    const mitKopf = await abrufMitFrist(`${srv.localUrl}${PFAD}?tenant=${fremd.id}`, {
       method: "POST",
-      signal: AbortSignal.timeout(5000),
       headers: { "content-type": "application/json", authorization: `Bearer ${TOKEN}`, "x-tenant-id": fremd.id },
       body: JSON.stringify(anfrage()),
     });

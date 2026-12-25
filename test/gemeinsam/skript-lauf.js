@@ -36,11 +36,16 @@ export function skriptLauf(name, [befehl, ...argumente], { cwd, env } = {}) {
         gesamt += teil;
       });
     }
-    const beenden = () => mitNachkommen(kind.pid).forEach(beende);
+    const beenden = () => {
+      if (kind.exitCode === null && kind.signalCode === null) mitNachkommen(kind.pid).forEach(beende);
+      kind.stdout.destroy();
+      kind.stderr.destroy();
+    };
     abbruch.addEventListener("abort", beenden, { once: true });
     const [status, signal] = await once(kind, "close");
     abbruch.removeEventListener("abort", beenden);
     abbruch.throwIfAborted();
-    return { status, signal, ...ausgabe, ausgabe: gesamt };
+    if (signal) throw new Error(`${name} endete durch ${signal}, bisherige Ausgabe:\n${gesamt}`);
+    return { status, ...ausgabe, ausgabe: gesamt };
   });
 }
