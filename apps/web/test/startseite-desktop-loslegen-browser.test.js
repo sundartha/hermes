@@ -108,12 +108,13 @@ function copyTests(onDesktop) {
     onDesktop({ beforeScripts: [CLIPBOARD_ALLOWED] }, async (tab) => {
       await assertAddressOffered(tab, "en");
       await ask(tab, `named(${JSON.stringify(WORDS.en.copy)}).focus()`);
-      await tab.press("Enter");
+      const enter = await tab.holdKey("Enter");
       await waitForWords(tab, WORDS.en.copied);
       assert.deepEqual(await tab.evaluate("window.__kopiert"), [MCP_ADDRESS]);
       const announced = await ask(tab, `[...document.querySelectorAll("[aria-live], [role=status]")].map((element) => element.textContent).join(" ")`);
       const buttons = (await tab.readAloud(`document.querySelector(${JSON.stringify(SECTION)})`)).filter(({ role }) => role === "button").map(({ name }) => name);
       assert.ok([announced, ...buttons].some((text) => text.includes(WORDS.en.copied)), `Zu sehen ist „Copied“, vorgelesen wird: ${buttons.join(" | ")}`);
+      await enter.release();
     }));
 
   test("Schaltet man gleich nach dem Kopieren die Sprache um, wechselt alles mit, auch die Rückmeldung am Knopf", () =>
