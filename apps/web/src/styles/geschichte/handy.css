@@ -2,6 +2,60 @@
 [data-fassung="handy"] .fahrt {
   --bw: 1vw;
   --voll: 100lvh;
+  --bl: 5rem;
+  --bu: 5rem;
+  display: flow-root;
+  clip-path: inset(0);
+}
+
+/* Die Bühne ragt um --bl über und --bu unter das Fenster: Safari zeigt die Seite hinter Uhrzeit und Adressleiste. Der Rahmen (.fa-vorn, .fa-welt) bleibt so hoch wie das Fenster. */
+[data-fassung="handy"] .fa-stage {
+  top: calc(var(--bl) * -1);
+  height: calc(var(--bl) + var(--voll) + var(--bu));
+  margin: calc(var(--bl) * -1) 0 calc(var(--bu) * -1);
+}
+
+[data-fassung="handy"] .fa-vorn,
+[data-fassung="handy"] .fa-welt {
+  inset: var(--bl) 0 var(--bu);
+}
+
+[data-fassung="handy"] .f-himmel {
+  inset: calc(var(--bl) * -1) 0 calc(var(--bu) * -1);
+}
+
+[data-fassung="handy"] .f-r::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: var(--bu);
+  background: #5a4a3c;
+}
+
+[data-fassung="handy"] .fa-weiter {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 1.2rem;
+  margin: 0;
+  text-align: center;
+  font: 600 0.85rem/1 var(--handy);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-fassung="handy"] .fa-weiter {
+    animation: fa-wipp 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes fa-wipp {
+  50% {
+    transform: translateY(0.35rem);
+  }
 }
 
 [data-fassung="handy"] .fa-titel {
@@ -17,7 +71,7 @@
 }
 
 [data-fassung="handy"] .fa-chat {
-  bottom: 4.6rem;
+  top: 8.4rem;
   width: min(30rem, calc(100% - 2rem));
 }
 

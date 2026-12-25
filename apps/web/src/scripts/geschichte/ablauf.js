@@ -220,7 +220,7 @@ class Geschichte {
     this.figuren = dieFiguren(section);
     this.statisten = [...section.querySelectorAll("[data-neigung]")];
     this.teile = teileDerSection(section);
-    this.buehne = this.teile.buehne;
+    this.vorn = this.teile.vorn;
     this.blasen = blasenDerSection(section);
     this.orte = [...section.querySelectorAll("[data-x]")];
     this.bote = neuerBote(this.teile.bote, this.lage, this.orte);
@@ -249,6 +249,7 @@ class Geschichte {
     zeigeFenster(this.teile["hermes-fenster"], this.lage.fenster, stand);
     zeigeZettel(this.teile.gastmahl, stand);
     this.bote.zeige(stand);
+    if (this.teile.weiter) setzeDeckkraft(this.teile.weiter, 1 - strecke(stand, ...daten.weiter));
     setzeDeckkraft(this.teile.titel, 1 - strecke(stand, ...daten.titel));
     setzeDeckkraft(this.teile.schluss, strecke(stand, ...daten.schluss));
     klappe(this.teile.skip, this.fest && stand > daten.skip[0] && stand < daten.skip[1]);
@@ -280,13 +281,14 @@ class Geschichte {
   lies() {
     const box = this.section.getBoundingClientRect();
     if (box.height === 0) return;
-    const anteil = -box.top / Math.max(1, box.height - this.buehne.offsetHeight);
+    const anteil = -box.top / Math.max(1, box.height - this.vorn.offsetHeight);
     this.fest = anteil >= 0 && anteil < 1;
     const roh = standBei(this.weg, klemme(anteil));
     this.ziel = this.ruhig ? rastein(daten.ruhig, roh) : roh;
     this.merkeRichtung();
     setzeKlassen(this.fest, anteil);
-    const drueber = Math.max(0, -this.buehne.getBoundingClientRect().top);
+    const rahmenOben = this.vorn.getBoundingClientRect().top;
+    const drueber = Math.max(0, -rahmenOben);
     blende(this.teile.vorn, 1 - strecke(drueber, 0, AUS_PX));
     if (this.ruhig || this.stand < 0) this.zeige(this.ziel);
     else this.anfordern();
