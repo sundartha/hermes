@@ -218,6 +218,8 @@ export function switchToProLabel() {
 
 export const CANCEL_BUTTON_LABEL = "Verträge hier kündigen";
 export const CANCEL_BUTTON_LABEL_EN = "Cancel contracts here";
+export const CANCEL_NOW_LABEL = "Jetzt kündigen";
+export const CANCEL_NOW_LABEL_EN = "Cancel now";
 export function cancelButtonLabel() {
   return getLang() === "de" ? CANCEL_BUTTON_LABEL : CANCEL_BUTTON_LABEL_EN;
 }
