@@ -1,0 +1,46 @@
+---
+// Rechte Spalte mit laufendem Abo. scripts/bezahlen/verwaltung.js trägt die Werte des Servers ein.
+import BiText from "../site/BiText.astro";
+import { t } from "../../lib/i18n.js";
+import { CANCEL_URL } from "../../lib/routes.js";
+import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN } from "../../lib/subscribe.js";
+---
+
+<div class="abo" data-ansicht="abo" hidden>
+  <h2 data-i18n="buchen.aboTitel">{t("buchen.aboTitel", "en")}</h2>
+
+  <section id="aboOffen" class="offen" hidden>
+    <h3 data-i18n="buchen.offenTitel">{t("buchen.offenTitel", "en")}</h3>
+    <p id="aboOffenBetraege"></p>
+    <p data-i18n="buchen.offenHilfe">{t("buchen.offenHilfe", "en")}</p>
+  </section>
+
+  <section id="aboEnde" hidden>
+    <h3></h3>
+    <p>
+      <span id="aboEndeWeiter" data-i18n="buchen.endetWeiter">{t("buchen.endetWeiter", "en")}</span>{" "}
+      <span data-i18n="buchen.endetDanach">{t("buchen.endetDanach", "en")}</span>
+    </p>
+  </section>
+
+  <section id="aboWechsel" hidden>
+    <h3></h3>
+    <p></p>
+  </section>
+
+  <dl class="liste">
+    <div id="aboMittelZeile" hidden>
+      <dt data-i18n="buchen.zahlungsmittel">{t("buchen.zahlungsmittel", "en")}</dt>
+      <dd id="aboMittel"></dd>
+    </div>
+    <div id="aboRechnungenZeile" hidden>
+      <dt data-i18n="buchen.rechnungen">{t("buchen.rechnungen", "en")}</dt>
+      <dd><ul id="aboRechnungen"></ul></dd>
+    </div>
+    <div id="aboKuendigenZeile" hidden>
+      <dt data-i18n="buchen.kuendigen">{t("buchen.kuendigen", "en")}</dt>
+      <dd data-i18n="buchen.kuendigenWann">{t("buchen.kuendigenWann", "en")}</dd>
+      <dd><a href={CANCEL_URL}><BiText en={CANCEL_BUTTON_LABEL_EN} de={CANCEL_BUTTON_LABEL} /></a></dd>
+    </div>
+  </dl>
+</div>

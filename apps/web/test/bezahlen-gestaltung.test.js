@@ -3,11 +3,14 @@ import { describe, test } from "node:test";
 import {
   DESKTOP,
   EMAIL,
+  CANCELLED,
   HTTP,
   NAME,
+  PAID_INVOICES,
+  PAYMENT_OPEN,
   PHONE,
+  PRO_UNTIL_STARTER,
   READY_TO_PAY,
-  RUNNING_SUBSCRIPTION,
   SHOWN,
   SKIP,
   buy,
@@ -16,6 +19,8 @@ import {
   fill,
   json,
   paymentPage,
+  runningSubscription,
+  shownManagement,
   shownMessage,
   shownOrder,
 } from "./bezahlseite.js";
@@ -33,6 +38,7 @@ import {
 } from "./lesbarkeit.js";
 import { assertClearOfCutout } from "./neue-seite-im-browser.js";
 import { assertReadable, inPage, inScope } from "./startseite-im-browser.js";
+import { account } from "./neuer-kundenbereich-im-browser.js";
 import { declineAtStripe, seenByStripe } from "./stripe-attrappe.js";
 
 const NARROWEST_SIDE_BY_SIDE = Object.freeze({ width: 1001, height: 800 });
@@ -76,6 +82,16 @@ function positions() {
 
 const inOrderPage = (call) => inPage(call, { scope: "main", functions: [...LOOK_FUNCTIONS, positions] });
 
+async function shownWithTalkTime(tab) {
+  await tab.until("Die verbrauchte Gesprächszeit steht da", `/\\d\\s?%/.test(${SHOWN}.text)`);
+  return shownManagement(tab);
+}
+
+const managed = (subscription) => ({
+  subscription: runningSubscription({ invoices: PAID_INVOICES, ...subscription }),
+  state: (language) => json(HTTP.ok, JSON.parse(account({ language }).body)),
+});
+
 const STATES = [
   {
     what: "Bestellung, alle Angaben fehlen",
@@ -101,11 +117,10 @@ const STATES = [
   { what: "Das Abo ist unklar", given: { subscription: json(HTTP.conflict, { error: "subscription_unclear" }) } },
   { what: "Bezahlt, aber das Konto gibt es schon", given: { search: "?sub=account_exists" } },
   { what: "Die Zahlung wird geprüft", given: { search: "?card=error" } },
-  {
-    what: "Das Abo läuft schon",
-    given: { subscription: RUNNING_SUBSCRIPTION },
-    reach: (tab) => tab.until("Der Verweis zum Kundenbereich steht da", `document.querySelector('main a[href="/app"]').checkVisibility()`),
-  },
+  { what: "Das Abo läuft", given: managed(), reach: shownWithTalkTime },
+  { what: "Das Abo ist gekündigt", given: managed(CANCELLED), reach: shownWithTalkTime },
+  { what: "Pro läuft, Starter ist vorgemerkt", given: managed(PRO_UNTIL_STARTER), reach: shownWithTalkTime },
+  { what: "Eine Zahlung ist offen", given: managed(PAYMENT_OPEN), reach: shownWithTalkTime },
 ];
 const VIEWS = [
   { size: PHONE, lang: "de", browserLanguage: "de-DE" },
@@ -176,6 +191,14 @@ describe("/neu/app/bezahlen: Der Fokus ist zu sehen", { skip: SKIP }, () => {
   test("Mit der Tabulatortaste ist jedes Bedienelement erreichbar und sieht mit Fokus anders aus als ohne", async () => {
     await visit({}, async ({ tab }) => {
       await shownOrder(tab);
+      await assertEveryControlShowsFocus(tab);
+    });
+  });
+
+  test("Mit laufendem Abo ist jeder Verweis, auch der auf jede Rechnung, mit der Tabulatortaste erreichbar und zeigt den Fokus", async () => {
+    await visit(managed(), async ({ tab }) => {
+      const { links } = await shownWithTalkTime(tab);
+      assert.equal(links.filter(({ href }) => href.endsWith("/pdf")).length, PAID_INVOICES.length, "Die Rechnungen fehlen, der Test misst nichts");
       await assertEveryControlShowsFocus(tab);
     });
   });

@@ -48,20 +48,35 @@ export const ANONYMOUS = json(HTTP.unauthorized, { error: "unauthenticated" });
 export const WITHOUT_SUBSCRIPTION = json(HTTP.ok, { subscription: null, paymentMethod: null, invoices: [] });
 export const checkoutReady = (email = null, { kasse = KASSE, zustimmung = CONSENT } = {}) =>
   json(HTTP.ok, { kasse, clientSecret: `${kasse}_secret_attrappe`, publishableKey: PUBLISHABLE_KEY, email, zustimmung });
-export const RUNNING_SUBSCRIPTION = json(HTTP.ok, {
-  subscription: {
-    planSlug: "starter",
-    zustand: "aktiv",
-    priceCents: 499,
-    currency: "eur",
-    currentPeriodEnd: 1_800_000_000,
-    cancelAt: null,
-    scheduledChange: null,
-    nextCharge: { amountCents: 499, currency: "eur", at: 1_800_000_000 },
-  },
-  paymentMethod: { type: "card", last4: "4242" },
-  invoices: [],
-});
+const PERIOD_END = 1_800_000_000;
+export const PERIOD_END_DAY = Object.freeze({ de: "15. Januar", en: "January 15" });
+export const runningSubscription = ({ paymentMethod = { type: "card", last4: "4242" }, invoices = [], ...subscription } = {}) =>
+  json(HTTP.ok, {
+    subscription: {
+      planSlug: "starter",
+      zustand: "aktiv",
+      priceCents: 499,
+      currency: "eur",
+      currentPeriodEnd: PERIOD_END,
+      cancelAt: null,
+      scheduledChange: null,
+      nextCharge: { amountCents: 594, currency: "eur", at: PERIOD_END },
+      ...subscription,
+    },
+    paymentMethod,
+    invoices,
+  });
+export const RUNNING_SUBSCRIPTION = runningSubscription();
+export const CANCELLED = Object.freeze({ cancelAt: PERIOD_END, nextCharge: null });
+export const PRO_UNTIL_STARTER = Object.freeze({ planSlug: "business", priceCents: 999, scheduledChange: { planSlug: "starter", at: PERIOD_END } });
+const MS_PER_SECOND = 1000;
+const invoice = (day, more) => Object.freeze({ createdAt: Date.parse(`${day}T12:00:00Z`) / MS_PER_SECOND, currency: "eur", status: "paid", ...more });
+export const PAID_INVOICES = Object.freeze([
+  invoice("2026-12-15", { amountCents: 612, pdfUrl: "https://pay.stripe.test/dezember/pdf" }),
+  invoice("2026-11-15", { amountCents: 831, pdfUrl: "https://pay.stripe.test/november/pdf" }),
+]);
+const [LATEST_INVOICE, ...EARLIER_INVOICES] = PAID_INVOICES;
+export const PAYMENT_OPEN = Object.freeze({ zustand: "zahlung_offen", nextCharge: null, invoices: [{ ...LATEST_INVOICE, status: "open" }, ...EARLIER_INVOICES] });
 const SERVER_PAGE = Object.freeze({ headers: { "Content-Type": "text/html; charset=utf-8" }, body: "<!doctype html><title>Seite vom Server</title>" });
 export const READY_TO_PAY = json(HTTP.ok, { bereit: true });
 
@@ -187,6 +202,21 @@ export function assertNoOrder(seen) {
 export function assertMessageWithContact(seen) {
   assert.ok(seen.messages.length > 0, `Keine Meldung, die auch ein Vorleseprogramm ansagt (Inhalt der Seite: „${seen.text}“)`);
   assert.ok(seen.links.some(({ href }) => href.startsWith("mailto:kontakt@sundartha.com")), "Bei der Meldung fehlt der Kontakt");
+}
+
+const leadsToPrices = ({ href }) => /^#(?:preise|pricing)$/.test(new URL(href).hash) || new URL(href).pathname === "/preise";
+const LEADS_BACK = `links.some(({ href }) => { const { pathname, hash } = new URL(href); return pathname === "/app" && hash === ""; })`;
+
+export async function shownManagement(tab) {
+  await tab.until("Das laufende Abo steht da: sein Preis und der Weg zurück in den Kundenbereich (/app)", `(({ text, links }) => text.includes("€") && ${LEADS_BACK})(${SHOWN})`);
+  await tab.settle();
+  const seen = await tab.evaluate(SHOWN);
+  assert.equal(seen.paymentFields, 0, "Ein Kunde mit laufendem Abo sieht ein Zahlungsfeld");
+  assert.ok(!Object.values(BUY).some((label) => seen.buttons.includes(label)), "Ein Kunde mit laufendem Abo sieht den Kaufknopf");
+  assert.doesNotMatch(seen.text, /Konto anlegen|verlängert sich|Sign up/i, "Ein Kunde mit laufendem Abo wird zu einem zweiten Kauf eingeladen");
+  assert.deepEqual(seen.links.filter(leadsToPrices), [], "Ein Kunde mit laufendem Abo wird zu den Preisen geschickt");
+  assert.doesNotMatch(seen.text, /undefined|null|NaN|Invalid|1970|\{\w+\}/, "Statt einer Angabe steht ein Platzhalter da");
+  return seen;
 }
 
 export async function shownMessage(tab) {
