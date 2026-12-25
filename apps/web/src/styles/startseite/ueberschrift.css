@@ -1,0 +1,35 @@
+/* „Dein Claude ruft an.“ (components/startseite/Ueberschrift.astro). Größe und Bewegung setzt die Fassung. */
+h1 .z {
+  display: block;
+}
+
+.ki {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.14em;
+  font-style: italic;
+  white-space: nowrap;
+}
+
+.ki img {
+  display: none;
+  width: 0.66em;
+  height: 0.66em;
+  transform: translateY(0.04em);
+}
+
+.ki img.an {
+  display: block;
+}
+
+.ki[data-anrufer="claude"] {
+  color: #f2a688;
+}
+
+.ki[data-anrufer="gemini"] {
+  color: #a9c0ff;
+}
+
+.ki[data-anrufer="muse"] {
+  color: #7db8ff;
+}

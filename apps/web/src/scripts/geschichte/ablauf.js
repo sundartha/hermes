@@ -273,20 +273,24 @@ class Geschichte {
   }
 
   schritt(jetzt) {
-    this.laeuft = false;
     const dt = Math.max(0, Math.min(daten.maxDt, (jetzt - this.zuletzt) / SEKUNDE_MS));
     this.zuletzt = jetzt;
     const neu = this.stand < 0 ? this.ziel : this.stand + (this.ziel - this.stand) * (1 - Math.exp(-dt * daten.gleiten));
     const stand = Math.abs(neu - this.ziel) < GLEICH ? this.ziel : neu;
     this.zeige(stand);
-    if (stand !== this.ziel) this.anfordern();
+    this.laeuft = stand !== this.ziel;
+    if (this.laeuft) this.naechstesBild();
+  }
+
+  naechstesBild() {
+    requestAnimationFrame((jetzt) => this.schritt(jetzt));
   }
 
   anfordern() {
     if (this.laeuft) return;
     this.laeuft = true;
     this.zuletzt = performance.now();
-    requestAnimationFrame((jetzt) => this.schritt(jetzt));
+    this.naechstesBild();
   }
 
   merkeRichtung() {

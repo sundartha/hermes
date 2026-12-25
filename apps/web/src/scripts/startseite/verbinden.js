@@ -1,20 +1,16 @@
-import { t } from "../../lib/i18n.js";
-import { copyText } from "../gestaltung/kopieren.js";
+import { kopierknopf } from "./kopierknopf.js";
 
 const karte = document.querySelector("dialog.vb");
 const zeile = karte.querySelector(".vb-zeile");
-const auftrag = zeile.querySelector("blockquote");
-const kopie = zeile.querySelector(".vb-kopie");
 const seite = document.documentElement;
 let ausloeser;
 let gedruecktAuf;
-let ruecksetzen;
 
-function beschrifte(schluessel) {
-  clearTimeout(ruecksetzen);
-  kopie.dataset.i18n = schluessel;
-  kopie.textContent = t(schluessel);
-}
+const beruhigeKopie = kopierknopf({
+  knopf: zeile.querySelector(".vb-kopie"),
+  quelle: zeile.querySelector("blockquote"),
+  beiErgebnis: (kopiert) => zeile.classList.toggle("ganz", !kopiert),
+});
 
 function verschleiere() {
   seite.style.setProperty("--so", `${window.scrollY}px`);
@@ -41,14 +37,7 @@ document.addEventListener("click", ({ target }) => {
 karte.addEventListener("close", () => {
   ausloeser?.focus({ preventScroll: true });
   zeile.classList.remove("ganz");
-  beschrifte("vb.kopieren");
+  beruhigeKopie();
 });
 
 window.addEventListener("scroll", () => karte.open && verschleiere(), { passive: true });
-
-kopie.addEventListener("click", async () => {
-  const kopiert = await copyText(auftrag.textContent, auftrag);
-  zeile.classList.toggle("ganz", !kopiert);
-  beschrifte(kopiert ? "vb.kopiert" : "vb.markiert");
-  if (kopiert) ruecksetzen = setTimeout(() => beschrifte("vb.kopieren"), Number(kopie.dataset.dauer));
-});

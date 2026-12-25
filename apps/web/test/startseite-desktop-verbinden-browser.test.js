@@ -38,7 +38,11 @@ const SIZES = [
 
 const HEADER = "header";
 const CARD = "dialog[open]";
-const OPENERS = Object.freeze({ "im Kopf": HEADER, "am Schluss": DESKTOP_VERSION });
+const OPENERS = Object.freeze({
+  "im Kopf": HEADER,
+  "beim Einrichten": `${DESKTOP_VERSION} [data-anker="loslegen"]`,
+  "am Schluss": `${DESKTOP_VERSION} > :last-child`,
+});
 const WORDS = Object.freeze({
   en: { connect: "Connect your assistant", close: "Close", copy: "Copy prompt", copied: "Copied", marked: "Selected: copy now", price: "from €4.99 a month" },
   de: { connect: "Assistenten verbinden", close: "Schließen", copy: "Auftrag kopieren", copied: "Kopiert", marked: "Markiert: jetzt kopieren", price: "ab 4,99 € im Monat" },
@@ -276,7 +280,7 @@ function placeTests(inTab) {
       await tab.until("Alle sichtbaren Bilder sind geladen", condition(`inScope("img").every((picture) => picture.naturalWidth > 0)`));
     }));
 
-  test("Der Knopf steht ab 641 px im Kopf, darunter nur am Schluss, und auf /neu/404 gar nicht", () =>
+  test("Der Knopf steht ab 641 px im Kopf, darunter nur weiter unten auf der Seite, und auf /neu/404 gar nicht", () =>
     inTab(NARROWEST_WITH_HEADER_BUTTON, async (tab) => {
       const label = JSON.stringify(WORDS.en.connect);
       const shownIn = (scope) => ask(tab, `Boolean(named(${label}))`, scope);
@@ -284,7 +288,7 @@ function placeTests(inTab) {
       assert.ok(await shownIn(HEADER), "Bei 641 px fehlt der Knopf im Kopf der Startseite");
       await tab.resize(WIDEST_WITHOUT_HEADER_BUTTON);
       assert.equal(await shownIn(HEADER), false, "Bei 640 px steht der Knopf noch im Kopf");
-      assert.ok(await shownIn(DESKTOP_VERSION), "Bei 640 px fehlt der Knopf am Schluss");
+      assert.ok(await shownIn(DESKTOP_VERSION), "Bei 640 px fehlt der Knopf auf der Seite");
       await tab.resize(LAPTOP);
       assert.equal(await tab.open(NOT_FOUND_PAGE), HTTP_OK);
       assert.equal(await shownIn("body"), false, "Auf /neu/404 steht der Knopf auch");

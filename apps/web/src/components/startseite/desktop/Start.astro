@@ -3,29 +3,17 @@
 // Jedes [data-ki] der Fassung trägt dann beim Anrufer die Klasse "an".
 import Telefon from "./Telefon.astro";
 import Stimmen from "./Stimmen.astro";
+import Ueberschrift from "../Ueberschrift.astro";
 import VerbindenKnopf from "../VerbindenKnopf.astro";
 import Text from "../../geschichte/Text.astro";
 import { t } from "../../../lib/i18n.js";
 import "../../../styles/startseite/desktop/start.css";
-
-const logos = { claude: "claude-farbe", openai: "openai", gemini: "gemini-farbe", muse: "muse" };
 ---
 
 <section class="start" data-anker="top">
   <div class="wrap start-innen">
     <div class="start-text">
-      <h1>
-        <span class="z">
-          <Text schluessel="start.dein" />{" "}
-          <span class="ki" data-anrufer="claude">
-            {Object.entries(logos).map(([ki, datei]) => (
-              <img class={ki === "claude" ? "an" : undefined} data-ki={ki} src={`/assets/gestaltung/geschichte/logo-${datei}.svg`} alt="" loading="lazy" />
-            ))}
-            <span class="ki-name">Claude</span>
-          </span>
-        </span>
-        <Text class="z" schluessel="start.ruftAn" />
-      </h1>
+      <Ueberschrift />
       <Text tag="p" class="start-lede" schluessel="start.ledeBreit" />
       <VerbindenKnopf class="k k-hell verbinden" logos />
     </div>
@@ -36,7 +24,7 @@ const logos = { claude: "claude-farbe", openai: "openai", gemini: "gemini-farbe"
       data-i18n-attr="alt:konto.bueste"
       loading="lazy"
     />
-    <Telefon logos={logos} />
+    <Telefon />
     <Text tag="div" class="start-schild" schluessel="start.schild" />
   </div>
   <Stimmen />

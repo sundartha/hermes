@@ -22,6 +22,10 @@ const FULL_SCREEN_SIZES = [{ width: 430, height: 740 }, PHONE, { width: 375, hei
 const NARROW_PHONE = Object.freeze({ width: 320, height: 568 });
 const LOW_WINDOW = Object.freeze({ width: 480, height: 240 });
 
+const SAFARI_BEFORE_17_4 = `window.checkVisibilityForTest = Element.prototype.checkVisibility;
+delete Element.prototype.checkVisibility;`;
+const LET_TEST_LOOK = "Element.prototype.checkVisibility ??= window.checkVisibilityForTest";
+
 const SECTION = "#schutz";
 const FUNCTIONS = [...SCENE_FUNCTIONS, foreignPoints, headingInWindow];
 
@@ -57,6 +61,16 @@ function sceneTests(onPhone) {
       await scrollToSection(tab, "preise");
       await scrollToSection(tab, "schutz");
       assert.deepEqual((await tab.evaluate("window.scene")).frames, frames, "Beim zweiten Mal läuft der Ablauf noch einmal");
+    }));
+
+  test("Auf einem iPhone mit Safari vor 17.4 bricht kein Skript ab, und Frage, Hand und Antwort kommen auch dort nacheinander", () =>
+    onPhone({ beforeScripts: [SAFARI_BEFORE_17_4] }, async (tab) => {
+      assert.deepEqual(tab.scriptErrors, [], "Beim Laden bricht ein Skript ab");
+      await ask(tab, withWords("watchScene", "en"));
+      await scrollToSection(tab, "schutz");
+      await waitForAnswer(tab);
+      const { frames } = await tab.evaluate("window.scene");
+      assertInOrder(frames);
     }));
 
   for (const [visitor, options] of Object.entries({ "Mit „weniger Bewegung“": { reducedMotion: true }, "Ohne JavaScript": { scripts: false } })) {
@@ -181,9 +195,10 @@ describe("Startseite /neu/ auf dem Handy: Schutz", { skip: SKIP }, () => {
   });
 
   async function onPhone({ path = HOME, scripts = true, ...options }, check) {
-    const tab = await browser.openTab({ ...PHONE, ...options });
+    const tab = await browser.openTab({ ...PHONE, touch: true, ...options });
     try {
       assert.equal(await tab.open(path, { scripts }), HTTP_OK, `Die gebaute Website hat keine Seite ${path}`);
+      await tab.evaluate(LET_TEST_LOOK);
       if (scripts) {
         assert.ok(await tab.evaluate(clickByText('[role="dialog"] button', "Necessary only")), "Die Cookie-Karte hat keinen Knopf „Necessary only“");
         await tab.settle();

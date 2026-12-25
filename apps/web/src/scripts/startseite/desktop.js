@@ -3,8 +3,10 @@ import "../geschichte/desktop.js";
 import { lassAnrufen } from "./assistenten.js";
 import { lassAnnehmen } from "./annehmen.js";
 import { einmalSichtbar } from "./einmal-sichtbar.js";
+import { kopierknopf } from "./kopierknopf.js";
 
 const fassung = document.querySelector('[data-fassung="desktop"]');
 lassAnrufen(fassung);
 lassAnnehmen(fassung.querySelector(".telefon"));
+kopierknopf({ knopf: fassung.querySelector(".ein-kopie"), quelle: fassung.querySelector(".ein-adresse code") });
 fassung.querySelectorAll("[data-einmal]").forEach(einmalSichtbar);
