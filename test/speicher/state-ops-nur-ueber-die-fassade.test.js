@@ -156,14 +156,14 @@ test("state-ops-nur-ueber-die-fassade: auch der Start (boot.js, server.js) kommt
   );
 });
 
-test("state-ops-nur-ueber-die-fassade: state-ops.js ist kein Eingang von speicher mehr, die übrigen Eingänge bleiben", () => {
+test("state-ops-nur-ueber-die-fassade: state-ops.js ist kein Eingang von speicher mehr, einziger Eingang ist die Fassade", () => {
   const speicher = karte.bausteine.find((eintrag) => eintrag.baustein === "speicher");
   assert.equal(
     speicher.eingaenge.includes(ZUSTANDSFUNKTIONEN),
     false,
     "erwartet: src/store/state-ops.js steht nicht mehr in eingaenge von speicher",
   );
-  assert.deepEqual([...speicher.eingaenge].sort(), ["src/audit-store.js", FASSADE]);
+  assert.deepEqual([...speicher.eingaenge].sort(), [FASSADE]);
 });
 
 test("state-ops-nur-ueber-die-fassade: niemand außerhalb des Speichers holt einen doppelten Namen ohne ImZustand aus store.js", async () => {
