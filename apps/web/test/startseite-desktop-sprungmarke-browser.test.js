@@ -53,14 +53,18 @@ const JUMP_INTO_STORY = `(() => {
 })()`;
 const BROWSER_JUMPS_LATE = `addEventListener("load", () => { window.lateJump = ${JUMP_INTO_STORY}; });`;
 
-const PLANS_HEADING_PARTS = STRINGS.en["tarif.titel"];
-const PLANS_HEADING = PLANS_HEADING_PARTS.map((part) => part.text ?? part).join("");
-const PLANS_HEADING_SEEN = `(() => {
+const wordingOf = (parts) => parts.map((part) => part.text ?? part).join("");
+const headingSeen = (key) => `(() => {
   const HALF = ${HALF};
   ${isShown}
   ${shownText}
-  return (${headingInWindow})(${JSON.stringify(PLANS_HEADING)});
+  return (${headingInWindow})(${JSON.stringify(wordingOf(STRINGS.en[key]))});
 })()`;
+const PLANS_HEADING_SEEN = headingSeen("tarif.titel");
+const SECTIONS = Object.freeze({
+  "#preise": { name: "der Tarife", seen: PLANS_HEADING_SEEN },
+  "#loslegen": { name: "von „Wie dein Assistent zum Hörer greift“", seen: headingSeen("ablauf.titel") },
+});
 
 async function openPage(tab, path) {
   assert.equal(await tab.open(path), HTTP_OK, `Die gebaute Website hat keine Seite ${path}`);
@@ -218,19 +222,22 @@ describe("Ein Link auf die Tarife der Startseite /neu/ landet am Desktop dort", 
     }
   }
 
-  test("/neu/#preise zeigt die Überschrift der Tarife, auch wenn die Seite darüber vor oder nach dem Laden des Desktop-Moduls noch wächst", () =>
-    inTab(LAPTOP, async (tab) => {
-      const held = tab.hold(DESKTOP_MODULE);
-      await openPage(tab, HOME_AT_PLANS);
-      await waitForPlans(tab, "Nach dem Öffnen von /neu/#preise");
-      await growStory(tab);
-      await waitForPlans(tab, "Nachdem die Seite darüber gewachsen ist");
-      await letDesktopModuleRun(tab, held);
-      await waitForPlans(tab, "Nach dem Laden des Desktop-Moduls");
-      await growStory(tab);
-      await waitForPlans(tab, "Nachdem die Seite darüber noch einmal gewachsen ist");
-      assert.deepEqual(tab.scriptErrors, [], "Mit #preise bricht ein Skript ab");
-    }));
+  for (const [anchor, { name, seen }] of Object.entries(SECTIONS)) {
+    test(`${HOME}${anchor} zeigt die Überschrift ${name}, auch wenn die Seite darüber vor oder nach dem Laden des Desktop-Moduls noch wächst`, () =>
+      inTab(LAPTOP, async (tab) => {
+        const waitForHeading = (when) => tab.until(`${when}: Die Überschrift ${name} ist im Fenster zu sehen`, seen);
+        const held = tab.hold(DESKTOP_MODULE);
+        await openPage(tab, `${HOME}${anchor}`);
+        await waitForHeading(`Nach dem Öffnen von ${HOME}${anchor}`);
+        await growStory(tab);
+        await waitForHeading("Nachdem die Seite darüber gewachsen ist");
+        await letDesktopModuleRun(tab, held);
+        await waitForHeading("Nach dem Laden des Desktop-Moduls");
+        await growStory(tab);
+        await waitForHeading("Nachdem die Seite darüber noch einmal gewachsen ist");
+        assert.deepEqual(tab.scriptErrors, [], `Mit ${anchor} bricht ein Skript ab`);
+      }));
+  }
 
   inputTests(inTab);
   noInputTests(inTab);

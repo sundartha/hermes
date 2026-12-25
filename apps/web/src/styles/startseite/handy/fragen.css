@@ -1,4 +1,4 @@
-/* Fragen der Handy-Fassung (vorlage/handy/seite.css, Teil 6). */
+/* Fragen der Handy-Fassung (vorlage/handy/seite.css, Teil 6). Die Liste selbst: styles/startseite/fragen.css. */
 .fr {
   background: var(--wandweiss);
   color: var(--tinte);
@@ -21,52 +21,17 @@
   color: var(--aubergine);
 }
 
-.fr-liste {
+.fr .fr-liste {
   margin-top: calc(18 * var(--u));
-  border-bottom: 1px solid rgba(30, 27, 23, 0.22);
-}
-
-.fr details {
-  border-top: 1px solid rgba(30, 27, 23, 0.22);
 }
 
 .fr summary {
-  position: relative;
   display: flex;
   align-items: center;
   min-height: calc(58 * var(--u));
   padding: calc(13 * var(--u)) 44px calc(14 * var(--u)) 0;
   font: 400 calc(21.5 * var(--u)) / 1.16 var(--serif);
-  list-style: none;
   text-wrap: balance;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  touch-action: manipulation;
-}
-
-.fr summary::-webkit-details-marker {
-  display: none;
-}
-
-/* Plus, das beim Öffnen zum Minus wird */
-.fr summary::before,
-.fr summary::after {
-  content: "";
-  position: absolute;
-  right: 8px;
-  top: 50%;
-  width: 16px;
-  height: 1.5px;
-  background: var(--aubergine);
-  transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-.fr summary::after {
-  transform: rotate(90deg);
-}
-
-.fr details[open] summary::after {
-  transform: none;
 }
 
 .fr details p {
@@ -74,19 +39,6 @@
   padding: 0 8px calc(20 * var(--u)) 0;
   font-size: max(0.8125rem, calc(16.5 * var(--u)));
   line-height: 1.48;
-  color: var(--text);
-  text-wrap: pretty;
-}
-
-.fr details[open] p {
-  animation: fr-auf 0.42s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-@keyframes fr-auf {
-  from {
-    opacity: 0;
-    transform: translateY(-8px);
-  }
 }
 
 .fr .fr-mehr {
@@ -102,15 +54,4 @@
   font-weight: 600;
   text-decoration-thickness: 1px;
   text-underline-offset: 0.2em;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .fr summary::before,
-  .fr summary::after {
-    transition: none;
-  }
-
-  .fr details[open] p {
-    animation: none;
-  }
 }

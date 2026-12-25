@@ -1,0 +1,22 @@
+---
+// Einrichten und Fragen der Desktop-Fassung, unter dem Ablaufbild (vorlage/desktop, ab-unten).
+import Text from "../../geschichte/Text.astro";
+import FragenListe from "../FragenListe.astro";
+import VerbindenKnopf from "../VerbindenKnopf.astro";
+import { MCP_URL } from "../../../lib/agent-docs.js";
+import "../../../styles/startseite/desktop/loslegen.css";
+---
+
+<div class="loslegen">
+  <div>
+    <Text tag="p" class="ein-text" schluessel="ablauf.einrichten" />
+    <div class="ein-zeile">
+      <p class="ein-adresse">
+        <code>{MCP_URL}</code>
+        <Text tag="button" type="button" class="ein-kopie" schluessel="ablauf.kopieren" />
+      </p>
+      <VerbindenKnopf class="k k-dunkel" />
+    </div>
+  </div>
+  <FragenListe name="desktop-frage" />
+</div>
