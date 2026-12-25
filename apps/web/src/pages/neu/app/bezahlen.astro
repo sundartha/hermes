@@ -2,6 +2,7 @@
 // „Dein Abo“ (/neu/app/bezahlen). Alle Zustände stehen fertig im HTML, scripts/bezahlen/ansicht.js zeigt einen.
 // Beträge stehen nie hier, sie kommen aus der Stripe-Sitzung. Texte: lib/texte/bezahlen.js.
 import Rahmen from "../../../layouts/Rahmen.astro";
+import Verwaltung from "../../../components/bezahlen/Verwaltung.astro";
 import BiText from "../../../components/site/BiText.astro";
 import Marke from "../../../components/site/Marke.astro";
 import { t } from "../../../lib/i18n.js";
@@ -28,12 +29,14 @@ const bars = Array.from({ length: Math.max(...minutes) / Math.min(...minutes) })
     <div class="saal-kopf">
       <Marke />
       <a class="zurueck" data-ansicht="bestellung" href="/#preise" data-i18n="buchen.zurueckPreise" hidden>{t("buchen.zurueckPreise", "en")}</a>
+      <a class="zurueck" data-ansicht="abo" href="/app" data-i18n="buchen.zurueckKonto" hidden>{t("buchen.zurueckKonto", "en")}</a>
     </div>
     <div class="karte">
       <h1>Hermes <em id="tarifName"></em></h1>
-      <p class="menge" data-ansicht="bestellung" hidden>
+      <p class="menge" data-ansicht="bestellung abo" hidden>
         <span id="mengeBalken" class="balken" aria-hidden="true">{bars.map(() => <i />)}</span>
         <span id="menge"></span>
+        <span id="aboAbzeichen" class="abzeichen" data-ansicht="abo"></span>
       </p>
       <dl class="bestellung" data-ansicht="bestellung" hidden>
         <div>
@@ -47,6 +50,31 @@ const bars = Array.from({ length: Math.max(...minutes) / Math.min(...minutes) })
         <div class="bestellung-heute">
           <dt data-i18n="buchen.heute">{t("buchen.heute", "en")}</dt>
           <dd id="betragHeute"></dd>
+        </div>
+      </dl>
+      <dl class="bestellung" data-ansicht="abo" hidden>
+        <div>
+          <dt data-i18n="buchen.jedenMonat">{t("buchen.jedenMonat", "en")}</dt>
+          <dd id="aboMonat"></dd>
+        </div>
+        <div id="aboZeit" hidden>
+          <dt>
+            <span data-i18n="buchen.gespraechszeit">{t("buchen.gespraechszeit", "en")}</span>
+            <span id="aboMass" class="mass" aria-hidden="true"><i /></span>
+          </dt>
+          <dd id="aboAnteil"></dd>
+        </div>
+        <div id="aboAbbuchung" class="bestellung-heute" hidden>
+          <dt></dt>
+          <dd></dd>
+        </div>
+        <div id="aboEndtag" class="bestellung-heute" hidden>
+          <dt data-i18n="buchen.endetAm">{t("buchen.endetAm", "en")}</dt>
+          <dd></dd>
+        </div>
+        <div id="aboOffenZeile" class="bestellung-heute" hidden>
+          <dt data-i18n="buchen.offen">{t("buchen.offen", "en")}</dt>
+          <dd></dd>
         </div>
       </dl>
     </div>
@@ -131,10 +159,7 @@ const bars = Array.from({ length: Math.max(...minutes) / Math.min(...minutes) })
     <p><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
   </div>
 
-  <div data-ansicht="schonAbo" role="status" hidden>
-    <p data-i18n="buchen.schonAbo">{t("buchen.schonAbo", "en")}</p>
-    <p><a href="/app" data-i18n="buchen.zumKonto">{t("buchen.zumKonto", "en")}</a></p>
-  </div>
+  <Verwaltung />
   </div>
 </div>
 
