@@ -47,6 +47,18 @@ const OHNE_ZUSTAND = seedCall({
   maxDurationS: LANGE_HOECHSTDAUER_S,
 });
 
+const MS_GENAU = seedCall({
+  id: "call_9173_ms_genau",
+  provider: "telnyx",
+  costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI,
+  status: "active",
+  callControlId: "cc_9173_ms_genau",
+  elCallControlId: "cc_9173_ms_genau_el",
+  startedAt: isoVor(LAEUFT_SEIT_S),
+  answeredAt: isoVor(LAEUFT_SEIT_S),
+  maxDurationS: LANGE_HOECHSTDAUER_S,
+});
+
 const EINGEHEND_TEXML = seedCall({
   id: "call_9173_texml",
   provider: "telnyx",
@@ -136,7 +148,7 @@ before(async () => {
   };
   const seed = seedState({
     tenants: [{ id: BETREIBER, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }],
-    calls: [OHNE_ZUSTAND, EINGEHEND_TEXML],
+    calls: [OHNE_ZUSTAND, MS_GENAU, EINGEHEND_TEXML],
   });
   umgebung.srv = await starteHermesAufPglite({ env, seed });
 }, GRENZE);
@@ -280,6 +292,9 @@ async function vermerkeFuer(leitung) {
   return zeile.anzahl;
 }
 
+const WUNSCH_MIT_MS_SQL = `INSERT INTO leitung_auflegen (leitung, weg, provider, call_id, tenant_id, faellig_um, lease_bis, versuche, gewollt_um)
+  VALUES ($1, 'callControl', 'telnyx', $2, $3, now(), NULL, 0, date_trunc('second', now()) - interval '2 seconds' + interval '537 milliseconds') RETURNING gewollt_um`;
+
 test("9173 K1: scheitert nach call.hangup eines verbundenen Vorspann-Anrufs das Schreiben des Endes einige Sekunden lang, endet der Anruf danach mit dem Moment des call.hangup als Ende, nicht mit dem Ende der Stoerung", GRENZE, async (t) => {
   const callId = await verbundenerVorspannAnruf(t);
   const ausloeser = await scheitertImmer(ENDE_SCHREIBEN, callId, "k1");
@@ -355,4 +370,20 @@ test("9173 K5: ein Zwischenstatus in-progress ueber /voice/status laesst den Ver
   assert.equal((await meldeStatus(EINGEHEND_TEXML, "completed")).status, HTTP_OK);
   await umgebung.srv.warteBis(t, async () => (await vermerkeFuer(sid)) === 0, [umgebung.attrappe.ereignisse]);
   assert.equal(await vermerkeFuer(sid), 0, "completed bestaetigt das Ende der Leitung");
+});
+
+test("9173 H2: bestaetigt Telnyx das Ende einer Leitung, endet der Anruf auf die Millisekunde genau mit dem Auflegewunsch als Ende", GRENZE, async (t) => {
+  const leitung = MS_GENAU.callControlId;
+  telnyx.antworten.set(leitung, () => SCHON_BEENDET);
+  telnyx.antworten.set(MS_GENAU.elCallControlId, () => ANGENOMMEN);
+  const {
+    rows: [zeile],
+  } = await umgebung.srv.sql(WUNSCH_MIT_MS_SQL, [leitung, MS_GENAU.id, BETREIBER]);
+  const gewollt = alsMs(zeile.gewollt_um);
+  assert.notEqual(gewollt % 1_000, 0, "Vorbedingung: der Auflegewunsch hat einen Bruchteil einer Sekunde");
+
+  await umgebung.srv.warteBis(t, async () => (await anrufende(MS_GENAU.id)).status !== "active", [umgebung.attrappe.ereignisse]);
+  const ende = await anrufende(MS_GENAU.id);
+  assert.equal(iso(ende.ende), iso(gewollt), "ended_at ist der Auflegewunsch mit seinen Millisekunden, nicht auf die Sekunde gerundet");
+  assert.equal(ende.minuten, Math.ceil((ende.ende - ende.abgehoben) / MS_JE_MINUTE), "gebucht werden die Minuten von answered_at bis zum Auflegewunsch");
 });
