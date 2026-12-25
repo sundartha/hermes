@@ -1,6 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { registerTools } from "../../src/mcp/mcp-tools.js";
@@ -10,6 +9,7 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { legacySnapshotPglite } from "../mcp-draht-pfade.js";
 import { widgetUriTeile } from "../mcp-vertrag-pruefung.js";
 import { kindUmgebung } from "./kind-umgebung.mjs";
+import { skriptLauf } from "./skript-lauf.js";
 
 const WIDGET_AGENT_STATUS = "agent-status";
 const WIDGET_MY_NUMBER = "my-number";
@@ -23,7 +23,7 @@ const WIDGET_DES_WERKZEUGS = {
   get_agent_status: WIDGET_AGENT_STATUS,
 };
 const KIND = fileURLToPath(new URL("./widget-kennung-kind.mjs", import.meta.url));
-const LADEFRIST_MS = 120_000;
+const ZEITGRENZE_MS = 120_000;
 const NICHT_GEFUNDEN = -32602;
 const FREMDE_KENNUNG = "a".repeat(64);
 
@@ -87,19 +87,17 @@ test("Widget-Kennung: am Draht von http-legacy-ui nennen resources/list und tool
   }
 });
 
-function adressenImKind(zusatz = {}) {
-  const lauf = spawnSync(process.execPath, [KIND], {
-    encoding: "utf8",
+async function adressenImKind(zusatz = {}) {
+  const lauf = await skriptLauf("widget-kennung-kind.mjs", [process.execPath, KIND], {
     env: kindUmgebung({ NODE_ENV: "test", ...zusatz }),
-    timeout: LADEFRIST_MS,
   });
   assert.equal(lauf.status, 0, lauf.stderr);
   return JSON.parse(lauf.stdout.split("\n").at(-1));
 }
 
-test("Widget-Kennung: ein geaendertes Zeichen im Aussehen der Anrufliste aendert nur die Adresse von calls", () => {
-  const { ressourcen: vorher } = adressenImKind();
-  const { ressourcen: nachher } = adressenImKind({ AUSSEHEN_CALLS_AENDERN: "1" });
+test("Widget-Kennung: ein geaendertes Zeichen im Aussehen der Anrufliste aendert nur die Adresse von calls", { timeout: ZEITGRENZE_MS }, async () => {
+  const { ressourcen: vorher } = await adressenImKind();
+  const { ressourcen: nachher } = await adressenImKind({ AUSSEHEN_CALLS_AENDERN: "1" });
   assert.notEqual(nachher[WIDGET_CALLS], vorher[WIDGET_CALLS], "calls bekommt mit anderen Bytes eine andere Adresse");
   for (const widgetId of [WIDGET_AGENT_STATUS, WIDGET_MY_NUMBER, WIDGET_CALL]) {
     assert.equal(nachher[widgetId], vorher[widgetId], `${widgetId} behaelt seine Adresse`);
@@ -118,8 +116,9 @@ async function widgetServer(t) {
 
 const genannteAdresse = (werkzeuge, name) => resourceUriVon(werkzeuge.find((tool) => tool.name === name));
 
-test("Widget-Adresse: die vor einem Deploy in tools/list genannte Adresse liefert danach das aktuelle Widget", async (t) => {
-  const vorDemDeploy = adressenImKind({ AUSSEHEN_CALLS_AENDERN: "1" }).werkzeuge.list_calls;
+test("Widget-Adresse: die vor einem Deploy in tools/list genannte Adresse liefert danach das aktuelle Widget", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { werkzeuge: vorherige } = await adressenImKind({ AUSSEHEN_CALLS_AENDERN: "1" });
+  const vorDemDeploy = vorherige.list_calls;
   const server = await widgetServer(t);
   const aktuell = genannteAdresse(await server.werkzeuge(), "list_calls");
   assert.notEqual(vorDemDeploy, aktuell, "der Deploy hat die Adresse der Anrufliste geaendert");

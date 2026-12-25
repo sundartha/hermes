@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -7,9 +6,9 @@ import { parse } from "yaml";
 
 import { fuehreLastlaufAus } from "../../scripts/last/lauf.mjs";
 import { postgresVorhanden } from "../anrufe/hermes-mit-postgres.js";
+import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 
 const ZEITGRENZE_MS = 300_000;
-const PROZESS_FRIST_MS = 30_000;
 const WURZEL = fileURLToPath(new URL("../..", import.meta.url));
 const CI = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
 const HERMES_EINGABEN = {};
@@ -93,12 +92,8 @@ test("H2b Treiber: unbekannte Rotprobe-Art bricht ab, bevor eine Umgebung starte
   assert.equal(gestartet, 0);
 });
 
-test("H2b Treiber: --rotprobe mit unbekanntem Wert beendet den Aufruf mit Exit 1 und nennt den Grund", () => {
-  const lauf = spawnSync(process.execPath, [LAUF, "--rotprobe=unsinn", process.execPath], {
-    cwd: WURZEL,
-    encoding: "utf8",
-    timeout: PROZESS_FRIST_MS,
-  });
+test("H2b Treiber: --rotprobe mit unbekanntem Wert beendet den Aufruf mit Exit 1 und nennt den Grund", { timeout: ZEITGRENZE_MS }, async () => {
+  const lauf = await skriptLauf("scripts/last/lauf.mjs", [process.execPath, LAUF, "--rotprobe=unsinn", process.execPath], { cwd: WURZEL });
   assert.equal(lauf.status, 1);
   assert.match(lauf.stderr, /Lastlauf abgebrochen: rotprobe/);
   assert.equal(lauf.stdout, "");
