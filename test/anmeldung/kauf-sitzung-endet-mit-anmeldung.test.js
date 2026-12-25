@@ -153,3 +153,24 @@ for (const [weshalb, einstellungen, vorbereiten] of [
     );
   });
 }
+
+const BETREIBER_EMAIL = "betreiber@hermes.test";
+const FREIGESCHALTET = "UPDATE tenant SET status = 'active' WHERE id = (SELECT tenant_id FROM account WHERE email = $1)";
+
+test("Legt der Betreiber für den Käufer eine Nummer an, gilt die Sitzung aus dem Kauf weiter, denn nur die eigene Anmeldung des Käufers bestätigt sein Konto", ZEITGRENZE, async (t) => {
+  await mitHermes(
+    t,
+    async (hermes) => {
+      const { kauf, sitzung } = await gekauft(hermes);
+      const betreiber = await hermes.anmelden(hermes.anbieter.workos.anlegen({ email: BETREIBER_EMAIL }));
+      await hermes.db.query(FREIGESCHALTET, [BETREIBER_EMAIL]);
+
+      const antwort = await hermes.sende("/api/onboard", betreiber, { idpSubject: kaeufer(hermes).id, country: "DE" });
+      assert.ok(![HTTP_NICHT_ANGEMELDET, HTTP_VERBOTEN].includes(antwort.status), `der Betreiber kommt durch die Anmeldung: ${antwort.status} ${antwort.body}`);
+
+      await antwortet({ hermes, sitzung }, HTTP_OK, "der Aufruf des Betreibers beendet die Sitzung des Käufers nicht");
+      meldetAn(await hermes.zurueck(kauf));
+    },
+    { adminEmails: [BETREIBER_EMAIL] },
+  );
+});

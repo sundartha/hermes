@@ -213,3 +213,71 @@ for (const [aboStatus, ziel] of [["active", ZIEL.FERTIG], ["past_due", ZIEL.FEHL
     });
   });
 }
+
+const KAUF_RUECKKEHR = "kauf=ohne_anmeldung";
+const protokollDerRueckkehr = ({ audits }) => audits.filter((eintrag) => eintrag.includes(KAUF_RUECKKEHR));
+
+test("Ist das Abo schon beendet, wenn der Käufer zum ersten Mal vom Bezahlen zurückkommt, bekommt er weder Konto noch Sitzung, sondern die Meldung, dass der Kauf fehlschlug", ZEITGRENZE, async (t) => {
+  await mitHermes(t, async (hermes) => {
+    const kauf = kaufe(hermes, { aboStatus: "canceled" });
+    const vorher = await hermes.bestand();
+
+    meldetNichtAn(await hermes.zurueck(kauf), ZIEL.FEHLGESCHLAGEN, "ein beendetes Abo öffnet kein Konto");
+    assert.deepEqual(await hermes.bestand(), vorher, "weder Konto noch Mandant noch WorkOS-Nutzer");
+  });
+});
+
+test("Endet das Abo, nachdem der Käufer zurückgekommen ist, gibt die Rückkehr-Adresse keine neue Sitzung mehr aus, sondern meldet den Kauf als fehlgeschlagen", ZEITGRENZE, async (t) => {
+  await mitHermes(t, async (hermes) => {
+    const kauf = kaufe(hermes);
+    meldetAn(await hermes.zurueck(kauf));
+
+    Object.assign(kauf.abo, { status: "canceled", ended_at: kauf.abo.start_date });
+
+    meldetNichtAn(await hermes.zurueck(kauf), ZIEL.FEHLGESCHLAGEN, "nach dem Ende des Abos öffnet das Kauf-Cookie das Konto nicht mehr");
+  });
+});
+
+test("Zeigt Stripe die Abos nicht, nachdem der Kauf gemeldet wurde, wird der Käufer vertröstet und nicht angemeldet, das Prüfprotokoll vermerkt den Stripe-Fehler, und nach der Störung meldet erneutes Laden ihn an", ZEITGRENZE, async (t) => {
+  await mitHermes(t, async (hermes) => {
+    const kauf = kaufe(hermes);
+    assert.equal((await hermes.stripeMeldet(kaufGemeldet(kauf))).status, HTTP_OK, "Ausgangslage: Stripe hat den Kauf gemeldet");
+    const [mandant] = (await hermes.bestand()).mandanten;
+    hermes.anbieter.stoere(({ pfad }) => (pfad.startsWith("/v1/subscriptions") ? stripeGestoert() : null));
+
+    meldetNichtAn(await hermes.zurueck(kauf), ZIEL.GLEICH, "solange der Stand des Abos unbekannt ist, öffnet das Kauf-Cookie kein Konto");
+    assert.deepEqual(
+      protokollDerRueckkehr(hermes),
+      [`self_service_subscribe tenant=${mandant.id} ${KAUF_RUECKKEHR} outcome=stripe_error`],
+      "der Betreiber sieht im Prüfprotokoll, dass Stripe nicht antwortete",
+    );
+
+    hermes.anbieter.stoerungBeheben();
+    await siehtSeinAbo(hermes, meldetAn(await hermes.zurueck(kauf)));
+  });
+});
+
+test("Kommt der Käufer mit laufendem Abo zurück, vermerkt das Prüfprotokoll genau eine Rückkehr mit seinem Mandanten und dem Ergebnis aktiv", ZEITGRENZE, async (t) => {
+  await mitHermes(t, async (hermes) => {
+    const kauf = kaufe(hermes);
+
+    meldetAn(await hermes.zurueck(kauf));
+
+    const [mandant] = (await hermes.bestand()).mandanten;
+    assert.deepEqual(protokollDerRueckkehr(hermes), [`self_service_subscribe tenant=${mandant.id} ${KAUF_RUECKKEHR} outcome=aktiv`]);
+  });
+});
+
+test("Öffnet ein Käufer, dessen Konto schon besteht, die Rückkehr einer zweiten, unbezahlten Kasse, bekommt er keine Sitzung und es ändert sich nichts", ZEITGRENZE, async (t) => {
+  await mitHermes(t, async (hermes) => {
+    const kauf = kaufe(hermes);
+    assert.equal((await hermes.stripeMeldet(kaufGemeldet(kauf))).status, HTTP_OK, "Ausgangslage: sein Konto besteht");
+    const zweite = kaufe(hermes, { sitzung: "open", id: "cs_zweite_kasse" });
+    const { abos } = hermes.anbieter.stripe;
+    abos.splice(abos.indexOf(zweite.abo), 1);
+    const vorher = await hermes.bestand();
+
+    meldetNichtAn(await hermes.zurueck(zweite), ZIEL.FEHLGESCHLAGEN, "eine nicht bezahlte Kasse öffnet kein Konto, auch nicht das schon bestehende");
+    assert.deepEqual(await hermes.bestand(), vorher, "am Bestand ändert sich nichts");
+  });
+});
