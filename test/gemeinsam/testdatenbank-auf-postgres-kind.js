@@ -143,14 +143,14 @@ async function hermesImKind() {
 }
 
 async function speicherDesKindesLesen() {
-  const { starteHermesAufPglite } = await import("../pg-helpers.js");
+  const { HERMES_VERBINDUNGEN, starteHermesAufPglite } = await import("../pg-helpers.js");
   const hermes = await starteHermesAufPglite();
   try {
     await hermes.leseSpeicher();
     const { rows } = await hermes.sql(
-      `SELECT datname AS datenbank, (SELECT count(*)::int FROM pg_stat_activity WHERE datid = pg_database.oid AND backend_type = 'client backend') AS verbindungen
+      `SELECT datname AS datenbank, (SELECT count(*)::int FROM pg_stat_activity WHERE datid = pg_database.oid AND backend_type = 'client backend' AND application_name <> $2) AS verbindungen
        FROM pg_database WHERE datname LIKE $1`,
-      [`hermes_pg_${process.pid}_%`],
+      [`hermes_pg_${process.pid}_%`, HERMES_VERBINDUNGEN],
     );
     const [{ datenbank }] = (await hermes.sql("SELECT current_database() AS datenbank")).rows;
     return { datenbank, vorhanden: rows };
