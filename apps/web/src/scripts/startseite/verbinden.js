@@ -5,15 +5,23 @@ const karte = document.querySelector("dialog.vb");
 const zeile = karte.querySelector(".vb-zeile");
 const auftrag = zeile.querySelector("blockquote");
 const kopie = zeile.querySelector(".vb-kopie");
+const seite = document.documentElement;
 let ausloeser;
+let ruecksetzen;
 
 function beschrifte(schluessel) {
+  clearTimeout(ruecksetzen);
   kopie.dataset.i18n = schluessel;
   kopie.textContent = t(schluessel);
 }
 
+function verschleiere() {
+  seite.style.setProperty("--so", `${window.scrollY}px`);
+}
+
 function oeffne(knopf) {
   ausloeser = knopf;
+  verschleiere();
   karte.showModal();
 }
 
@@ -30,8 +38,11 @@ karte.addEventListener("close", () => {
   beschrifte("vb.kopieren");
 });
 
+window.addEventListener("scroll", () => karte.open && verschleiere(), { passive: true });
+
 kopie.addEventListener("click", async () => {
   const kopiert = await copyText(auftrag.textContent, auftrag);
   zeile.classList.toggle("ganz", !kopiert);
   beschrifte(kopiert ? "vb.kopiert" : "vb.markiert");
+  if (kopiert) ruecksetzen = setTimeout(() => beschrifte("vb.kopieren"), Number(kopie.dataset.dauer));
 });
