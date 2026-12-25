@@ -90,3 +90,16 @@ test("--nur beschränkt die Ausgabe auf die genannten Abschnitte", OPTIONS, asyn
   const ausgabe = JSON.parse(stdout);
   assert.deepEqual(Object.keys(ausgabe).sort(), ["pfad", "szenario", "tempo", "ueberlauf"]);
 });
+
+test("Fehlt der Ring in der Karte, endet die Kommandozeile mit Exit 1 und dem Fehler der Seite, statt das ganze Fenster als Ring abzulegen", OPTIONS, async () => {
+  const { call } = await ausgelieferteWidgets();
+  const ordner = mkdtempSync(join(tmpdir(), "anruffolge-ohne-ring-"));
+  const datei = join(ordner, "call.html");
+  const ohneRing = call.replaceAll('class="verbindung"', 'class="ohne-ring"');
+  assert.notEqual(ohneRing, call, "die Karte hat keine Verbindungszeile mehr, der Test entfernt nichts");
+  writeFileSync(datei, ohneRing);
+  const { status, stderr } = await starte([datei, "--nur", "belege", "--ordner", ordner]);
+  assert.equal(existsSync(join(ordner, "voll_de-ring-in_progress.png")), false, "ein Bild ohne Ring liegt als Ring-Beleg im Ordner");
+  assert.equal(status, 1, stderr);
+  assert.match(stderr, /getBoundingClientRect/);
+});
