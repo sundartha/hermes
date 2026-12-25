@@ -44,7 +44,8 @@
 
 .nr p + p,
 .nr h1 + p,
-.nr h1 + div {
+.nr h1 + div,
+.nr div + p {
   margin-top: 1.125rem;
 }
 
@@ -124,7 +125,7 @@
   min-height: 3.375rem;
   margin-top: 1.75rem;
   padding: 0.5rem 1.25rem;
-  border: 0;
+  border: 1px solid transparent;
   border-radius: 0.125rem;
   background: var(--wandweiss);
   box-shadow: 0.25rem 0.25rem 0 rgba(0, 0, 0, 0.42);
@@ -209,7 +210,7 @@
   min-width: 0;
   height: 2.875rem;
   padding: 0 0.75rem;
-  border: 0;
+  border: 1px solid transparent;
   border-radius: 0.125rem;
   background: var(--wandweiss);
   color: var(--tinte);
@@ -235,6 +236,12 @@
     gap: 0.5rem;
     padding-inline: 0.625rem;
     font-size: 0.9375rem;
+  }
+}
+
+@media (forced-colors: active) {
+  .nr::before {
+    display: none;
   }
 }
 
