@@ -8,3 +8,8 @@ body > .flug {
 .flug-an [data-fassung="desktop"] .sw-fluegel {
   visibility: hidden;
 }
+
+/* Der Flügel im Logo ist hier größer (rahmen.css), also auch die Lücke, die der Name schließt. */
+.flug-los .kopf .marke picture {
+  margin-right: calc(-0.625 * var(--e));
+}

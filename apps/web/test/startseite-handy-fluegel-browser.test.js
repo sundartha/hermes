@@ -132,6 +132,7 @@ function landingTests(onPhone) {
   test("Sobald das Handy klingelt, hebt der Flügel vom Logo ab und landet am Ende des Namens in der Überschrift; dabei ist nie ein zweiter zu sehen", () =>
     onPhone({}, async (tab) => {
       await untilWingSitsOnName(tab, "Nach dem ersten Klingeln");
+      await tab.until("Der Weg des Flügels ist bis zum Namen aufgezeichnet", `window.flight.route.includes(${JSON.stringify(NAME)})`);
       const { route, beforeRinging } = await tab.evaluate("window.flight");
       const [first, second, third] = route;
       assert.deepEqual([first, second, third], [LOGO, null, NAME], "Der Flügel fliegt nicht vom Logo durch die Luft (null) auf den Namen");

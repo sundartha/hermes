@@ -2,7 +2,17 @@ import { glatt, imRahmen, strecke } from "./rechnen.js";
 
 const SONNE_UNTER_DER_UHR = 6.7;
 
-export function neuerHimmel({ mass, uhr, rahmen }) {
+const schriftgroesse = (element) => parseFloat(getComputedStyle(element).fontSize);
+
+function versteckeSterneHinter(schluss, sterne) {
+  const platzFuerFluegel = schriftgroesse(schluss);
+  const zeilen = [...schluss.children].map((zeile) => zeile.getBoundingClientRect());
+  const verdeckt = (box) => zeilen.some((zeile) => box.right > zeile.left && box.left < zeile.right + platzFuerFluegel && box.bottom > zeile.top && box.top < zeile.bottom);
+  const sichtbarkeiten = sterne.map((stern) => (verdeckt(stern.getBoundingClientRect()) ? "hidden" : "inherit"));
+  sterne.forEach((stern, nummer) => stern.style.setProperty("visibility", sichtbarkeiten[nummer]));
+}
+
+export function neuerHimmel({ mass, uhr, sterne, schluss }) {
   let sonne = null;
   let mond = null;
   let obersteSonne = 0;
@@ -10,7 +20,8 @@ export function neuerHimmel({ mass, uhr, rahmen }) {
   return {
     messe(lage) {
       ({ sonne, mond } = lage);
-      obersteSonne = (uhr.offsetTop + uhr.offsetHeight - rahmen.offsetTop) / mass.em + SONNE_UNTER_DER_UHR;
+      obersteSonne = (uhr.offsetTop + lage.schildHoehe * schriftgroesse(uhr)) / mass.em + SONNE_UNTER_DER_UHR;
+      versteckeSterneHinter(schluss, sterne);
     },
     sonneBei(lauf) {
       const [von, bis] = sonne.x.map(quer);

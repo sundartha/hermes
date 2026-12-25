@@ -42,51 +42,56 @@
   inset: 0;
 }
 
+/* Dieselbe Lage und Schriftgröße wie der Bildrahmen .f-r (welt.css, handy.css, desktop.css): 1em ist hier und dort gleich groß. */
+.fa-rahmen {
+  line-height: 1;
+}
+
 .fa-titel {
   position: absolute;
   left: 0;
   right: 0;
-  top: 15%;
   text-align: center;
-  font-family: Cinzel, var(--serif);
-  font-weight: 700;
-  text-transform: uppercase;
 }
 
 .fa-titel p {
   margin: 0;
-  letter-spacing: 0.2em;
-  margin-right: -0.2em;
+  font: 700 1em/1 Cinzel, var(--serif);
+  text-transform: uppercase;
 }
 
 .fa-titel h2 {
-  margin: 0.16em 0 0;
-  font-weight: 700;
-  line-height: 0.98;
+  margin: 0;
+  font: 700 1em/1 Cinzel, var(--serif);
   letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #8f3b2e;
 }
 
+/* Das Schild oben links: ein Papieranhänger mit Uhrzeit und Ort. */
 .fa-uhr {
   position: absolute;
-  top: 1rem;
-  left: 0;
-  right: 0;
   margin: 0;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  text-align: center;
+  background: #fdf9f0;
+  clip-path: polygon(0 6%, 98.6% 0, 100% 94%, 1.2% 100%);
+  transform: rotate(-1deg);
   pointer-events: none;
 }
 
 .fa-uhr b {
-  font: 700 1.6rem/1 Cinzel, var(--serif);
+  min-width: 2.5em;
+  font: 400 1em/0.9 var(--serif);
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
 }
 
+/* #5c5954 ist die Tinte mit 72 % Deckkraft auf dem Papier. */
 .fa-uhr span {
-  margin-top: 0.3rem;
-  font-size: 0.85rem;
-  letter-spacing: 0.04em;
+  font: 600 1em/1.2 var(--sans);
+  text-transform: uppercase;
+  color: #5c5954;
 }
 
 .fa-chat {
@@ -138,21 +143,20 @@
 
 .fa-schluss {
   position: absolute;
-  inset: 0;
   margin: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  text-align: center;
-  text-wrap: balance;
-  font-family: Cinzel, var(--serif);
-  font-weight: 700;
-  line-height: 1.15;
+  font: 400 1em/1 var(--serif);
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+  color: #f6eedf;
 }
 
-.fa-schluss > span {
+.fa-schluss > * {
   display: block;
+  padding-top: 0.04em;
+}
+
+.fa-schluss > em {
+  color: #d2ab6a;
 }
 
 .fa-skip-halter {
@@ -179,15 +183,4 @@
 
 .fa-skip.da {
   visibility: visible;
-}
-
-.fa-satz {
-  position: absolute;
-  left: 50%;
-  top: 4.6rem;
-  transform: translateX(-50%);
-  width: min(36rem, 90%);
-  margin: 0;
-  text-align: center;
-  font: italic 400 1.1rem/1.25 var(--serif);
 }

@@ -1,26 +1,11 @@
-/* Startbildschirm der Desktop-Fassung, nach vorlage/desktop (styles.css und saal.css). Ab 1260 px füllen
-   Kopf und Abschnitt ein Fenster, darunter stehen die Teile untereinander. */
-
-/* Der gemalte Streifen über dem Kopf, nur auf der Seite mit dem Startbildschirm. */
-@media (min-width: 560px) {
-  .neu:has([data-fassung="desktop"] > .start) .kopf {
-    min-height: 4.875rem;
-    padding-top: 1.5rem;
-    background: linear-gradient(
-        var(--ocker) 0 0.4375rem,
-        var(--wandweiss) 0.4375rem 0.625rem,
-        var(--rot) 0.625rem 1.0625rem,
-        var(--wandweiss) 1.0625rem 1.1875rem,
-        transparent 1.1875rem
-      )
-      top / 100% 1.375rem no-repeat;
-  }
-}
+/* Startbildschirm der Desktop-Fassung, nach vorlage/desktop (styles.css und saal.css). Ab 1260 px füllt er
+   ein Fenster, darunter stehen die Teile untereinander. Oben lässt er Platz für den Kopf (rahmen.css). */
 
 [data-fassung="desktop"] .start {
   position: relative;
   isolation: isolate;
   overflow: hidden;
+  padding-top: 5.0625rem;
   background: var(--aubergine);
   color: var(--wandweiss);
 }
@@ -134,7 +119,8 @@
     --u: calc(0.558 * var(--e));
     display: flex;
     flex-direction: column;
-    height: calc(max(100svh, 55.8 * var(--e)) - 4.875rem);
+    height: max(100svh, 55.8 * var(--e));
+    padding-top: 4.875rem;
   }
 
   [data-fassung="desktop"] .start-innen {
