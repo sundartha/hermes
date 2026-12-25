@@ -277,7 +277,7 @@
       "count": 1
     },
     "id-length": {
-      "count": 10
+      "count": 3
     },
     "max-params": {
       "count": 2
@@ -286,7 +286,7 @@
       "count": 1
     },
     "no-param-reassign": {
-      "count": 4
+      "count": 2
     },
     "no-restricted-syntax": {
       "count": 6
