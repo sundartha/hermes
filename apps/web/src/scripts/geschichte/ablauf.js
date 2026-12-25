@@ -14,6 +14,7 @@ const ZIFFERN = 2;
 const AUS_PX = 4;
 const DREI = 3;
 const ZWEI = 2;
+const LAGE_STELLEN = 3;
 
 const klemme = (wert) => Math.min(1, Math.max(0, wert));
 const strecke = (wert, von, bis) => klemme((wert - von) / (bis - von));
@@ -47,6 +48,14 @@ function spur(liste, stand) {
   while (nummer < liste.length - 1 && liste[nummer][0] < stand) nummer += 1;
   const [von, bis] = [liste[nummer - 1], liste[nummer]];
   return von[1] + (bis[1] - von[1]) * glatt(strecke(stand, von[0], bis[0]));
+}
+
+function farbe(liste, stand) {
+  let nummer = 1;
+  while (nummer < liste.length - 1 && liste[nummer][0] < stand) nummer += 1;
+  const [von, bis] = [liste[nummer - 1], liste[nummer]];
+  const anteil = strecke(stand, von[0], bis[0]);
+  return `rgb(${von[1].map((wert, kanal) => Math.round(wert + (bis[1][kanal] - wert) * anteil)).join(",")})`;
 }
 
 function setzeText(element, schluessel) {
@@ -86,7 +95,25 @@ function zeigeUhr(teile, stand) {
 function zeigeOrt(teile, stand) {
   const satz = daten.saetze.find(([von, bis]) => stand >= von && stand < bis);
   const ort = daten.orte.findLast(([ab]) => stand >= ab);
-  setzeText(teile.ort, satz ? satz[2] : ort[1]);
+  setzeText(teile.ort, ort[1]);
+  if (satz) setzeText(teile.satz, satz[2]);
+  setzeDeckkraft(teile.satz, satz ? 1 : 0);
+}
+
+function verschiebe(element, em) {
+  element.style.setProperty("transform", `translateX(${(-em).toFixed(LAGE_STELLEN)}em)`);
+}
+
+function zeigeWelt(teile, orte, stand) {
+  const lage = spur(daten.kamera, stand);
+  verschiebe(teile.welt, lage);
+  daten.tiefe.forEach((ebene) => {
+    const element = teile[ebene.teil];
+    verschiebe(element, lage * ebene.faktor);
+    element.style.setProperty("color", farbe(ebene.farben, stand));
+  });
+  orte.forEach((ort) => ort.style.setProperty("visibility", Math.abs(lage - Number(ort.dataset.x)) < daten.sichtweite ? "inherit" : "hidden"));
+  blende(teile["himmel-tag"], strecke(stand, ...daten.tag));
 }
 
 function setzeKlassen(fest, anteil) {
@@ -113,6 +140,7 @@ class Geschichte {
     this.teile = teileDerSection(section);
     this.buehne = this.teile.buehne;
     this.blasen = blasenDerSection(section);
+    this.orte = [...section.querySelectorAll("[data-x]")];
     this.weg = wegTabelle(daten.stuecke);
     this.medium = matchMedia(RUHIG_MEDIUM);
     this.ruhig = this.medium.matches;
@@ -130,6 +158,7 @@ class Geschichte {
     this.blasen.forEach((blase) => zeigeBlase(blase, stand));
     zeigeUhr(this.teile, stand);
     zeigeOrt(this.teile, stand);
+    zeigeWelt(this.teile, this.orte, stand);
     setzeDeckkraft(this.teile.titel, 1 - strecke(stand, ...daten.titel));
     setzeDeckkraft(this.teile.schluss, strecke(stand, ...daten.schluss));
     klappe(this.teile.skip, this.fest && stand > daten.skip[0] && stand < daten.skip[1]);
