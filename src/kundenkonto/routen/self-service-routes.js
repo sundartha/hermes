@@ -173,7 +173,7 @@ async function berichtigeEmail({ bereiche, emailBerichtigen, audit }, req, res) 
   const { sub, tenantId } = req.tenant;
   try {
     const { customerId } = await bereiche.konto.tenantStripe(tenantId);
-    const hindernis = await emailBerichtigen({ sub, email: email.data, stripeKunde: customerId });
+    const hindernis = await emailBerichtigen({ sub, tenantId, email: email.data, stripeKunde: customerId });
     audit("self_service_email", req, `tenant=${tenantId} outcome=${hindernis ?? "ok"}`);
     if (hindernis) return res.status(HTTP_CONFLICT).json({ error: hindernis });
     res.json({ email: email.data });

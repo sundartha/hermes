@@ -133,10 +133,19 @@ interface Berichtigung {
   };
   workos: Pick<Abhaengigkeiten["workos"], "usersByEmail"> & { updateUserEmail: (sub: string, email: string) => Promise<Hindernis> };
   billing: { updateCustomerEmail: (kunde: string, email: string) => Promise<void> };
+  store: SperreStore;
+  abrechnung: Pick<Abhaengigkeiten["abrechnung"], "nacheinanderJeSchluessel">;
 }
 
-export function makeEmailBerichtigen({ accounts, workos, billing }: Berichtigung) {
-  return async function emailBerichtigen({ sub, email, stripeKunde }: { sub: string; email: string; stripeKunde: string | null }): Promise<Hindernis> {
+interface EmailAuftrag {
+  sub: string;
+  tenantId: string;
+  email: string;
+  stripeKunde: string | null;
+}
+
+export function makeEmailBerichtigen({ accounts, workos, billing, store, abrechnung }: Berichtigung) {
+  async function ueberallAendern({ sub, email, stripeKunde }: EmailAuftrag): Promise<Hindernis> {
     const { hindernis } = await accounts.emailBerichtigen({ sub, email }, async ({ tenantId, mandantZurEmail }) => {
       const { treffer, mandant } = await kontenZurEmail({ accounts: { mandantZurEmail }, workos }, email);
       const fremd = treffer.some((nutzer) => nutzer.id !== sub) || (mandant !== null && mandant !== tenantId);
@@ -144,6 +153,10 @@ export function makeEmailBerichtigen({ accounts, workos, billing }: Berichtigung
     });
     if (!hindernis && stripeKunde) await billing.updateCustomerEmail(stripeKunde, email);
     return hindernis;
+  }
+
+  return function emailBerichtigen(auftrag: EmailAuftrag): Promise<Hindernis> {
+    return abrechnung.nacheinanderJeSchluessel(store, `konto-email:${auftrag.tenantId}`, () => ueberallAendern(auftrag));
   };
 }
 

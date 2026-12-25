@@ -159,7 +159,7 @@ function verdrahteKauf({ store, accounts, config, sendeVorfall }) {
   const mandantFuerStripeKunde = makeKaufKonto({ store, billing: stripeBilling, abrechnung, accounts, workos, config, applyTenantIdentity, alarm });
   const emailDienste = {
     emailHatKonto: makeEmailHatKonto({ accounts, workos }),
-    emailBerichtigen: makeEmailBerichtigen({ accounts, workos, billing: stripeBilling }),
+    emailBerichtigen: makeEmailBerichtigen({ accounts, workos, billing: stripeBilling, store, abrechnung }),
   };
   return { workos, applyTenantIdentity, mandantFuerStripeKunde, emailDienste };
 }
