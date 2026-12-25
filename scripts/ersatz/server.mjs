@@ -1,6 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import http from "node:http";
-import { availableParallelism } from "node:os";
 import { exit } from "node:process";
 
 import { erzeugeAnthropic } from "./anthropic.mjs";
@@ -83,14 +82,14 @@ function erzeugeZaehlung() {
   };
 }
 
-function messeCpu() {
+function messeCpu(cpuAnzahl) {
   const messung = { wert: 0, zeit: process.hrtime.bigint(), cpu: process.cpuUsage() };
   const takt = setInterval(() => {
     const jetzt = process.hrtime.bigint();
     const cpu = process.cpuUsage();
     const wandMs = Number((jetzt - messung.zeit) / NANOSEKUNDEN_JE_MS);
     const cpuMs = (cpu.user + cpu.system - messung.cpu.user - messung.cpu.system) / MIKROSEKUNDEN_JE_MS;
-    messung.wert = Number(((cpuMs / (wandMs * availableParallelism())) * PROZENT).toFixed(1));
+    messung.wert = Number(((cpuMs / (wandMs * cpuAnzahl)) * PROZENT).toFixed(1));
     Object.assign(messung, { zeit: jetzt, cpu });
   }, CPU_FENSTER_MS);
   takt.unref();
@@ -103,7 +102,7 @@ function erzeugeBehandlung(umgebung) {
   const DIENSTE = [erzeugeTelnyx(umgebung, elevenlabs), elevenlabs, erzeugeAnthropic(umgebung), erzeugeWorkos(umgebung), erzeugeStripe(umgebung), erzeugeExa()].map((dienst) => ({ ...dienst, passt: passtAufWege(dienst.wege) }));
   const unbekannt = erzeugeZaehlung();
   const offen = { anzahl: 0 };
-  const cpu = messeCpu();
+  const cpu = messeCpu(werte.cpuAnzahl);
 
   const nichtUmgesetzt = ({ anfrage, antwort, pfad }) => {
     unbekannt.zaehle(anfrage.method, pfad);
@@ -113,6 +112,7 @@ function erzeugeBehandlung(umgebung) {
   const zeigeStatus = (antwort) =>
     antworteJson(antwort, HTTP_OK, {
       cpu: cpu(),
+      cpuAnzahl: werte.cpuAnzahl,
       offeneAnfragen: offen.anzahl,
       fehlerquote: werte.fehlerquote,
       rueckfrageAnteil: werte.rueckfrageAnteil,

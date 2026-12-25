@@ -1,3 +1,4 @@
+import { availableParallelism } from "node:os";
 import { env } from "node:process";
 
 const STANDARD_FEHLERQUOTE = 2;
@@ -26,6 +27,7 @@ export function liesEinstellungen() {
     ERSATZ_ADRESSE: leerAlsFehlend(env.ERSATZ_ADRESSE),
     ERSATZ_FEHLERQUOTE: leerAlsFehlend(env.ERSATZ_FEHLERQUOTE),
     ERSATZ_RUECKFRAGE_ANTEIL: leerAlsFehlend(env.ERSATZ_RUECKFRAGE_ANTEIL),
+    RENDER_CPU_COUNT: env.RENDER_CPU_COUNT,
     ELEVENLABS_AGENT_ID: env.ELEVENLABS_AGENT_ID,
     ELEVENLABS_INIT_WEBHOOK_TOKEN: env.ELEVENLABS_INIT_WEBHOOK_TOKEN,
     ELEVENLABS_TOOL_TOKEN: env.ELEVENLABS_TOOL_TOKEN,
@@ -36,8 +38,14 @@ const zahl = (wert, standard) => (wert === undefined ? standard : Number(wert));
 const istProzent = (wert) => Number.isFinite(wert) && wert >= 0 && wert <= PROZENT_HOECHSTENS;
 const istNichtNegativ = (wert) => Number.isFinite(wert) && wert >= 0;
 
+function wirksameCpuAnzahl(wert) {
+  const anzahl = Number(wert);
+  return Number.isFinite(anzahl) && anzahl > 0 ? anzahl : availableParallelism();
+}
+
 export function wirksameWerte(einstellungen) {
   return {
+    cpuAnzahl: wirksameCpuAnzahl(einstellungen.RENDER_CPU_COUNT),
     fehlerquote: zahl(einstellungen.ERSATZ_FEHLERQUOTE, STANDARD_FEHLERQUOTE),
     rueckfrageAnteil: zahl(einstellungen.ERSATZ_RUECKFRAGE_ANTEIL, STANDARD_RUECKFRAGE_ANTEIL),
     wartezeitMs: {
