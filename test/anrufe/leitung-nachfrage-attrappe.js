@@ -96,7 +96,7 @@ export async function starteTelnyxUndElevenLabs({ gespraech = () => ({ status: "
     const aufgelegt = AUFLEGEN_PFAD.exec(anfrage.url);
     if (aufgelegt) return beantworteAuflegen(antwort, decodeURIComponent(aufgelegt[1]));
     if (anfrage.url === WAHL_PFAD) return sende(antwort, json({ data: { call_control_id: gewaehlteLeitung(rumpf) } }));
-    if (anfrage.url.startsWith(GESPRAECH_PFAD)) return sende(antwort, json(gespraech(stand, gespraechAus(anfrage.url))));
+    if (anfrage.url.startsWith(GESPRAECH_PFAD)) return sende(antwort, json(await gespraech(stand, gespraechAus(anfrage.url))));
     return sende(antwort, json({ data: { result: "ok" } }));
   }
 
@@ -147,6 +147,9 @@ export const VERBUNDEN_SQL = `INSERT INTO call (id, tenant_id, stream_token, dir
   SELECT a.id, a.tenant_id, 'token-' || a.id, 'outbound', 'active', 'telnyx', 'telnyx_outbound_el_convai', '+15005550006', '+4915112345678', 'Testziel', 'de',
     'cc_callee_' || a.id, 'cc_el_' || a.id, a.begonnen, a.abgehoben, a.verbunden::timestamptz, a.dauer
   FROM jsonb_to_recordset($1::jsonb) AS a(id text, tenant_id text, begonnen text, abgehoben text, verbunden text, dauer int)`;
+
+export const VORSPANN_ZUSTAND_SQL = `INSERT INTO vorspann_zustand (call_id, tenant_id, token, text, expires_at, callee_id, stand, aufgelegt, abgehoben)
+  VALUES ($1, $2, 'vorspann-' || $1, 'Guten Tag', now() + interval '1 hour', 'cc_callee_' || $1, '{}'::jsonb, '[]'::jsonb, true)`;
 
 export const EINGEHEND_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, provider, cost_profile, from_e164, to_e164, language,
     twilio_sid, elevenlabs_conversation_id, el_nachlauf_started_at, started_at, answered_at, max_duration_s)

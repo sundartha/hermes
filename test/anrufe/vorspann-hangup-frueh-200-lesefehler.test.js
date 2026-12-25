@@ -18,19 +18,18 @@ import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 const ZEITGRENZE_MS = 120_000;
 const ZUGRIFFSFRIST_MS = 10_000;
 const HTTP_OK = 200;
+const HTTP_NICHT_ERREICHBAR = 503;
+const LANGSAMES_LESEN_MS = 1_500;
 const AUDIO = Buffer.alloc(200_000, 0xab);
 const CALLEE_BEIN = "cc_callee_frueh200";
 const EL_BEIN = "cc_el_frueh200";
 const ZIEL = "+4915112399014";
 const ZUSTAND_FEHLT = "rueckfall grund=zustand_fehlt";
-const PROZESS_LOG = "[vorspann] relation \"vorspann_zustand\" does not exist";
 const LESEFEHLER_LOG = "[el-vorspann] ereignis fehlgeschlagen call=";
-const VERSUCHE_INSGESAMT = 4;
 const NACHLAUF_MS = 4_000;
 const GEBUCHT_SQL = "SELECT status, billed_at AS gebucht FROM call WHERE id = $1";
 const REGISTRIERUNG = "phnum_pg_seed";
 const TABELLE_WEG = "ALTER TABLE vorspann_zustand RENAME TO vorspann_zustand_weg";
-const TABELLE_DA = "ALTER TABLE vorspann_zustand_weg RENAME TO vorspann_zustand";
 
 const beinFuer = (roh) => (roh.includes('-el"') ? EL_BEIN : CALLEE_BEIN);
 
@@ -136,7 +135,7 @@ const zaehle = (text, marke) => text.split(marke).length - 1;
 const ausgabeBis = (t, srv, bedingung) =>
   warteBis(t, { quellen: [srv.ereignisse], kind: srv.child, ausgabe: () => srv.stdout }, () => bedingung(srv.stdout));
 
-const nochEinVersuchMit = (t) => async (srv, anzahl = VERSUCHE_INSGESAMT + 1) => {
+const nochEinVersuchMit = (t) => async (srv, anzahl) => {
   const fenster = { signal: AbortSignal.any([t.signal, AbortSignal.timeout(NACHLAUF_MS)]) };
   try {
     await ausgabeBis(fenster, srv, (ausgabe) => zaehle(ausgabe, LESEFEHLER_LOG) >= anzahl);
@@ -146,6 +145,11 @@ const nochEinVersuchMit = (t) => async (srv, anzahl = VERSUCHE_INSGESAMT + 1) =>
   }
 };
 
+function verstrichen(ms) {
+  const signal = AbortSignal.timeout(ms);
+  return new Promise((weiter) => signal.addEventListener("abort", weiter, { once: true }));
+}
+
 async function fruehes200MitLesefehler({ srv, sql, relais, signer, callId, art }) {
   relais.anhalten();
   const antwort = await ereignis(signer, srv, { callId, art });
@@ -154,40 +158,37 @@ async function fruehes200MitLesefehler({ srv, sql, relais, signer, callId, art }
   relais.fortsetzen();
 }
 
-test("Ist der Zustand nach dem frühen 200 beim Auflegen kurz nicht lesbar, wird der Anruf trotzdem beendet", { timeout: ZEITGRENZE_MS }, async (t) => {
-  if (!postgresVorhanden()) return;
-  await mitAnbieter(t, async ({ a, neustart, sql, signer, relais, aenderungen }) => {
-    assert.equal((await platziere(a)).status, HTTP_OK);
-    const callId = await callIdVon(sql);
-    const frisch = await neustart();
-    await fruehes200MitLesefehler({ srv: frisch, sql, relais, signer, callId, art: "call.hangup" });
-    await ausgabeBis(t, frisch, (ausgabe) => ausgabe.includes(LESEFEHLER_LOG));
-    await sql(TABELLE_DA);
-    await warteBis(t, { quellen: [aenderungen] }, async () => {
-      const [zeile] = (await sql(GEBUCHT_SQL, [callId])).rows;
-      return zeile.status !== "active" && zeile.gebucht;
-    });
-    assert.equal((await sql(GEBUCHT_SQL, [callId])).rows[0].status, "failed");
-    assert.equal(zaehle(frisch.stdout, ZUSTAND_FEHLT), 0);
-  });
-});
+async function auflegenMitLangsamemLesefehler({ srv, sql, signer, callId, tabelle }) {
+  await sql("BEGIN");
+  await sql(`LOCK TABLE ${tabelle} IN ACCESS EXCLUSIVE MODE`);
+  const antwort = ereignis(signer, srv, { callId, art: "call.hangup" });
+  await verstrichen(LANGSAMES_LESEN_MS);
+  await sql(`ALTER TABLE ${tabelle} RENAME TO ${tabelle}_weg`);
+  await sql("COMMIT");
+  return (await antwort).status;
+}
 
-test("Bleibt der Zustand nach dem frühen 200 beim Auflegen unlesbar, bleibt der Anruf aktiv und die Versuche sind begrenzt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  if (!postgresVorhanden()) return;
-  await mitAnbieter(t, async ({ a, neustart, sql, signer, aufrufe, relais, nochEinVersuch }) => {
-    assert.equal((await platziere(a)).status, HTTP_OK);
-    const callId = await callIdVon(sql);
-    const frisch = await neustart();
-    await fruehes200MitLesefehler({ srv: frisch, sql, relais, signer, callId, art: "call.hangup" });
-    await ausgabeBis(t, frisch, (ausgabe) => zaehle(ausgabe, LESEFEHLER_LOG) >= VERSUCHE_INSGESAMT);
-    await assert.rejects(nochEinVersuch(frisch), /nicht erreicht/);
-    assert.equal(zaehle(frisch.stdout, LESEFEHLER_LOG), VERSUCHE_INSGESAMT);
-    assert.equal(zaehle(frisch.stdout, PROZESS_LOG), VERSUCHE_INSGESAMT);
-    assert.equal((await sql(GEBUCHT_SQL, [callId])).rows[0].status, "active");
-    assert.equal(zaehle(frisch.stdout, ZUSTAND_FEHLT), 0);
-    assert.deepEqual(aufrufe.auflegen, []);
+for (const { fall, tabelle } of [
+  { fall: "der Anruf", tabelle: "anruf_schluessel" },
+  { fall: "der Vorspann-Zustand", tabelle: "vorspann_zustand" },
+])
+  test(`Dauert das Lesen beim Auflegen länger als eine halbe Sekunde und ist ${fall} dann nicht lesbar, bekommt Telnyx 503, und die nächste Zustellung beendet den Anruf`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    if (!postgresVorhanden()) return;
+    await mitAnbieter(t, async ({ a, neustart, sql, signer, aufrufe, aenderungen }) => {
+      assert.equal((await platziere(a)).status, HTTP_OK);
+      const callId = await callIdVon(sql);
+      const frisch = await neustart();
+      assert.equal(await auflegenMitLangsamemLesefehler({ srv: frisch, sql, signer, callId, tabelle }), HTTP_NICHT_ERREICHBAR);
+      assert.equal((await sql(GEBUCHT_SQL, [callId])).rows[0].status, "active");
+      assert.deepEqual(aufrufe.auflegen, []);
+
+      await sql(`ALTER TABLE ${tabelle}_weg RENAME TO ${tabelle}`);
+      assert.equal((await ereignis(signer, frisch, { callId, art: "call.hangup" })).status, HTTP_OK);
+      assert.equal((await sql(GEBUCHT_SQL, [callId])).rows[0].status, "failed");
+      await warteBis(t, { quellen: [aenderungen] }, async () => (await sql(GEBUCHT_SQL, [callId])).rows[0].gebucht);
+      assert.equal(zaehle(frisch.stdout, ZUSTAND_FEHLT), 0);
+    });
   });
-});
 
 test("Andere Ereignisse als Auflegen werden nach dem frühen 200 nicht wiederholt", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;

@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import pg from "pg";
 
+import { PROVIDER_WEBHOOK_HARDCUT_MS } from "../../src/begriffe/turn-budget.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { TELNYX_GAP10_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { nowSeconds } from "../helpers.js";
@@ -18,6 +19,7 @@ import { WEBHOOK_ZUSTELLUNG_SECRET, mitDatenbankVorDemStart } from "./zwei-insta
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
+const HTTP_NICHT_ERREICHBAR = 503;
 const ANRUF = "call_vorsp1";
 const ANRUF_HAENGT = "call_vorsp2";
 const ANRUF_ZWEI = "call_vorsp3";
@@ -25,7 +27,6 @@ const ZWEI_ANRUFE = 2;
 const CALLEE_BEIN = "cc_callee_vorsp";
 const EL_BEIN = "cc_el_vorsp";
 const EINMAL = 1;
-const ANTWORT_FRIST_MS = 3_000;
 const SEGMENT_SQL =
   "INSERT INTO transcript_segment (call_id, tenant_id, role, text, at) VALUES ($1, $2, $3, $4, now()::text)";
 const BRUECKE_SQL =
@@ -140,15 +141,16 @@ async function mitHaengenderAblage(t, lauf) {
   }
 }
 
-test("Vorspann-Zustellung bei hängender Ablage: die Instanz verarbeitet sie trotzdem und antwortet rechtzeitig", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Auflegen bei hängender Datenbank: die Instanz antwortet rechtzeitig mit 503, und die nächste Zustellung beendet den Anruf", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitHaengenderAblage(t, async ({ a, sql, signer, relais, aenderungen }) => {
     relais.anhalten();
     const beginn = Date.now();
     const status = await senden(a, signiertesAuflegen(signer, ANRUF_HAENGT));
-    assert.equal(status, HTTP_OK);
-    assert.ok(Date.now() - beginn <= ANTWORT_FRIST_MS);
+    assert.equal(status, HTTP_NICHT_ERREICHBAR);
+    assert.ok(Date.now() - beginn < PROVIDER_WEBHOOK_HARDCUT_MS);
     assert.ok(a.stdout.includes(OHNE_ERKENNUNG), a.stdout);
     relais.fortsetzen();
+    assert.equal(await senden(a, signiertesAuflegen(signer, ANRUF_HAENGT)), HTTP_OK);
     const stand = await warteBis(t, { quellen: [aenderungen] }, async () => {
       const { status: zustand } = (await sql(STATUS_SQL, [ANRUF_HAENGT])).rows[0];
       return zustand === "completed" && zustand;

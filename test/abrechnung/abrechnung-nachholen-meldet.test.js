@@ -12,6 +12,7 @@ import { zahlungsUmgebung } from "./nachbuchlauf-hilfen.js";
 const ZEITGRENZE_MS = 120_000;
 const TAKT_MS = 200;
 const HTTP_OK = 200;
+const HTTP_NICHT_ERREICHBAR = 503;
 const ANRUF = "call_nachholenmeldet7807";
 const CALLEE_BEIN = "cc_callee_nachholenmeldet7807";
 const EL_BEIN = "cc_el_nachholenmeldet7807";
@@ -120,7 +121,7 @@ test("7807-K1: scheitert das Speichern des Endes über drei Nachhol-Takte, steht
     const a = await lage.starte();
     const vorher = await lage.kosten();
     await lage.sql(SPERRE_ANLEGEN);
-    assert.equal(await lage.auflegen(a), HTTP_OK);
+    assert.equal(await lage.auflegen(a), HTTP_NICHT_ERREICHBAR);
     await lage.warte(a, async () => (await lage.erste(ENDE_VERSUCHT_SQL, [])).versucht);
     const { bis } = await lage.erste(SPERRE_NOCH_VERSUCHE_SQL, [GESCHEITERTE_NACHHOL_TAKTE]);
     await lage.warte(a, async () => Boolean((await lage.stand()).abgerechnet));
