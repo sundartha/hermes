@@ -137,6 +137,38 @@
     ],
     "type": "object"
    },
+   "EmailAlreadyVerifiedErrorBody": {
+    "properties": {
+     "code": {
+      "const": "email_already_verified",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   },
+   "EmailChangeNotAllowedErrorBody": {
+    "properties": {
+     "code": {
+      "const": "email_change_not_allowed",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   },
    "EmailCompletionRequiredErrorBodyWithEmailCompletionToken": {
     "properties": {
      "code": {
@@ -154,6 +186,38 @@
      "code",
      "message",
      "email_completion_token"
+    ],
+    "type": "object"
+   },
+   "EmailDomainNotDeliverableErrorBody": {
+    "properties": {
+     "code": {
+      "const": "email_domain_not_deliverable",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   },
+   "EmailNotAvailableErrorBody": {
+    "properties": {
+     "code": {
+      "const": "email_not_available",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
     ],
     "type": "object"
    },
@@ -231,6 +295,22 @@
     ],
     "type": "object"
    },
+   "ExternalIdAlreadyUsedErrorBody": {
+    "properties": {
+     "code": {
+      "const": "external_id_already_used",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   },
    "ExtraAttributesRequiredOAuthErrorBody": {
     "properties": {
      "error": {
@@ -295,6 +375,22 @@
     ],
     "type": "object"
    },
+   "InvalidEmailErrorBody": {
+    "properties": {
+     "code": {
+      "const": "invalid_email",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   },
    "InvalidGrantOAuthErrorBody": {
     "properties": {
      "error": {
@@ -327,6 +423,38 @@
     ],
     "type": "object"
    },
+   "InvalidLocaleErrorBody": {
+    "properties": {
+     "code": {
+      "const": "invalid_locale",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   },
+   "InvalidMetadataErrorBody": {
+    "properties": {
+     "code": {
+      "const": "invalid_metadata",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   },
    "InvalidOneTimeCodeErrorBody": {
     "properties": {
      "code": {
@@ -347,6 +475,22 @@
     "properties": {
      "code": {
       "const": "invalid_organization_id",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   },
+   "InvalidPasswordHashErrorBody": {
+    "properties": {
+     "code": {
+      "const": "invalid_password_hash",
       "type": "string"
      },
      "message": {
@@ -627,6 +771,77 @@
     ],
     "type": "object"
    },
+   "PasswordAndPasswordHashProvidedErrorBody": {
+    "properties": {
+     "code": {
+      "const": "password_and_password_hash_provided",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   },
+   "PasswordAndPasswordHashTypeProvidedErrorBody": {
+    "properties": {
+     "code": {
+      "const": "password_and_password_hash_type_provided",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   },
+   "PasswordSaltPositionRequiresPasswordHashErrorBody": {
+    "properties": {
+     "code": {
+      "const": "password_salt_position_requires_password_hash",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   },
+   "PasswordStrengthErrorErrorBodyWithErrors": {
+    "properties": {
+     "code": {
+      "const": "password_strength_error",
+      "type": "string"
+     },
+     "errors": {
+      "items": {
+       "$ref": "#/components/schemas/ErrorBodyWithCode"
+      },
+      "type": "array"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message",
+     "errors"
+    ],
+    "type": "object"
+   },
    "PhoneNumberRequiredErrorBody": {
     "properties": {
      "code": {
@@ -858,6 +1073,29 @@
     ],
     "type": "object"
    },
+   "UserCreationErrorErrorBodyWithErrors": {
+    "properties": {
+     "code": {
+      "const": "user_creation_error",
+      "type": "string"
+     },
+     "errors": {
+      "items": {
+       "$ref": "#/components/schemas/ErrorBodyWithCode"
+      },
+      "type": "array"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message",
+     "errors"
+    ],
+    "type": "object"
+   },
    "UserMismatchErrorBody": {
     "properties": {
      "code": {
@@ -1064,6 +1302,47 @@
      "last_sign_in_at",
      "created_at",
      "updated_at"
+    ],
+    "type": "object"
+   },
+   "UserlandUserList": {
+    "properties": {
+     "data": {
+      "items": {
+       "$ref": "#/components/schemas/UserlandUser"
+      },
+      "type": "array"
+     },
+     "list_metadata": {
+      "properties": {
+       "after": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "before": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      },
+      "required": [
+       "before",
+       "after"
+      ],
+      "type": "object"
+     },
+     "object": {
+      "const": "list",
+      "type": "string"
+     }
+    },
+    "required": [
+     "object",
+     "data",
+     "list_metadata"
     ],
     "type": "object"
    },
@@ -1410,6 +1689,140 @@
     }
    }
   },
+  "/user_management/users": {
+   "get": {
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UserlandUserList"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/UserlandUser"
+          },
+          {
+           "properties": {
+            "radar_auth_attempt_id": {
+             "type": "string"
+            }
+           },
+           "type": "object"
+          }
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "$ref": "#/components/schemas/PasswordStrengthErrorErrorBodyWithErrors"
+          },
+          {
+           "$ref": "#/components/schemas/UserCreationErrorErrorBodyWithErrors"
+          },
+          {
+           "$ref": "#/components/schemas/InvalidPasswordHashErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/PasswordAndPasswordHashProvidedErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/PasswordAndPasswordHashTypeProvidedErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/PasswordSaltPositionRequiresPasswordHashErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/InvalidMetadataErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/EmailDomainNotDeliverableErrorBody"
+          }
+         ]
+        }
+       }
+      }
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PolicyDeniedErrorBody"
+        }
+       }
+      }
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBodyWithCode"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/user_management/users/external_id/{external_id}": {
+   "get": {
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UserlandUser"
+        }
+       }
+      }
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/user_management/users/{id}": {
    "get": {
     "responses": {
@@ -1427,6 +1840,83 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/ErrorBody"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UserlandUser"
+        }
+       }
+      }
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "$ref": "#/components/schemas/PasswordStrengthErrorErrorBodyWithErrors"
+          },
+          {
+           "$ref": "#/components/schemas/InvalidPasswordHashErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/PasswordAndPasswordHashProvidedErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/PasswordAndPasswordHashTypeProvidedErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/PasswordSaltPositionRequiresPasswordHashErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/EmailAlreadyVerifiedErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/InvalidMetadataErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/ExternalIdAlreadyUsedErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/EmailChangeNotAllowedErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/EmailNotAvailableErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/InvalidEmailErrorBody"
+          },
+          {
+           "$ref": "#/components/schemas/InvalidLocaleErrorBody"
+          }
+         ]
+        }
+       }
+      }
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBodyWithCode"
+        }
+       }
+      }
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorBodyWithCode"
         }
        }
       }

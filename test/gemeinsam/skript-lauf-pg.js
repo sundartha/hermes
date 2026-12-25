@@ -1,34 +1,16 @@
-import { spawn } from "node:child_process";
-import { once } from "node:events";
-
 import { BASE_ENV, ROOT } from "../helpers.js";
 import { kindUmgebung } from "./kind-umgebung.mjs";
 import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
+import { skriptLauf } from "./skript-lauf.js";
 import { datenbankAdresse, pgliteSocketServerMitVerbindungen } from "../pglite-helfer.js";
 
-export const SKRIPT_FRIST_MS = 60_000;
 const VERBINDUNGEN = 4;
 
-export const skriptLaufGegenPglite = (db, befehl, zusatz = {}) => skriptLaufMitFrist(db, befehl, { zusatz, frist: SKRIPT_FRIST_MS });
-
-export async function skriptLaufMitFrist(db, [skript, ...args], { zusatz, frist }) {
+export async function skriptLaufGegenPglite(db, [skript, ...args], zusatz = {}) {
   const { adresse, schliessen } = await datenbankAdresse(db, () => pgliteSocketServerMitVerbindungen(db, VERBINDUNGEN));
   try {
-    const kind = spawn(process.execPath, [skript, ...args], {
-      cwd: ROOT,
-      env: kindUmgebung({ ...BASE_ENV, ...pgSpeicherUmgebung(adresse), ...zusatz }),
-      timeout: frist,
-    });
-    let ausgabe = "";
-    kind.stdout.on("data", (teil) => (ausgabe += teil));
-    kind.stderr.on("data", (teil) => (ausgabe += teil));
-    try {
-      const [status, signal] = await once(kind, "close");
-      if (signal) throw new Error(`Skript ${skript} nach ${frist} ms abgebrochen (${signal}), Ausgabe bis dahin: ${ausgabe}`);
-      return { status, ausgabe };
-    } finally {
-      kind.kill();
-    }
+    const env = kindUmgebung({ ...BASE_ENV, ...pgSpeicherUmgebung(adresse), ...zusatz });
+    return await skriptLauf(`Skript ${skript}`, [process.execPath, skript, ...args], { cwd: ROOT, env });
   } finally {
     await schliessen();
   }

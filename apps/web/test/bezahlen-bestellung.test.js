@@ -2,23 +2,26 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
   ANONYMOUS,
-  BUY,
   CLIENT_SECRET,
   HTTP,
   PHONE,
   PUBLISHABLE_KEY,
+  RUNNING_SUBSCRIPTION,
   SHOWN,
   SKIP,
   STARTER,
   STARTER_EN,
   WITHOUT_SUBSCRIPTION,
   assertAmounts,
+  assertMessageWithContact,
+  assertNoOrder,
   inOneLine,
   json,
   monthItem,
   paymentPage,
   sessionOf,
   setupItem,
+  shownMessage,
   shownOrder,
 } from "./bezahlseite.js";
 import { NO_ANSWER } from "./neue-seite-im-browser.js";
@@ -29,39 +32,7 @@ const FOREIGN_SCRIPT = "https://fremd.example/skript.js";
 const MOST_TAB_STOPS = 30;
 
 const PRO = { month: amount("10,31 €"), setup: amount("2,22 €"), today: amount("12,53 €") };
-const RUNNING_SUBSCRIPTION = json(HTTP.ok, {
-  subscription: {
-    planSlug: "starter",
-    zustand: "aktiv",
-    priceCents: 499,
-    currency: "eur",
-    currentPeriodEnd: 1_800_000_000,
-    cancelAt: null,
-    scheduledChange: null,
-    nextCharge: { amountCents: 499, currency: "eur", at: 1_800_000_000 },
-  },
-  paymentMethod: { type: "card", last4: "4242" },
-  invoices: [],
-});
-
-function assertNoOrder(seen) {
-  assert.doesNotMatch(seen.text, /€/, "Die Seite nennt einen Betrag, obwohl sie keinen sicheren hat");
-  assert.equal(seen.paymentFields, 0, "Die Seite zeigt ein Zahlungsfeld");
-  assert.ok(!seen.buttons.includes(BUY.de), "Die Seite zeigt den Kaufknopf");
-}
-
-function assertMessageWithContact(seen) {
-  assert.ok(seen.messages.length > 0, `Keine Meldung, die auch ein Vorleseprogramm ansagt (Inhalt der Seite: „${seen.text}“)`);
-  assert.ok(seen.links.some(({ href }) => href.startsWith("mailto:kontakt@sundartha.com")), "Bei der Meldung fehlt der Kontakt");
-}
-
 const visit = paymentPage("bezahlen-bestellung-");
-
-async function shownMessage(tab) {
-  const messageWithNextStep = `(({ messages, links, buttons }) => messages.length > 0 && (links.some(({ href }) => href.startsWith("mailto:")) || buttons.length > 0))(${SHOWN})`;
-  await tab.until("Eine Meldung (role=alert, role=status oder aria-live) mit Kontakt oder Knopf steht da", messageWithNextStep);
-  return tab.evaluate(SHOWN);
-}
 
 describe("/neu/app/bezahlen: Bestellung mit Tarif und Beträgen", { skip: SKIP }, () => {
   for (const { search, name, plan, other, amounts } of [

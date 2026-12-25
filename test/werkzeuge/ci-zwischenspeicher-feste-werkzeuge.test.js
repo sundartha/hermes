@@ -101,7 +101,7 @@ function ladeschritt(aktion) {
   return treffer[0];
 }
 
-function ladeschrittAusfuehren({ aktion, archiv, packen }, { imZwischenspeicher }) {
+async function ladeschrittAusfuehren({ aktion, archiv, packen }, { imZwischenspeicher }) {
   const ordner = mkdtempSync(join(tmpdir(), "zwischenspeicher-"));
   try {
     const temp = join(ordner, "runner-temp");
@@ -123,24 +123,24 @@ function ladeschrittAusfuehren({ aktion, archiv, packen }, { imZwischenspeicher 
       GITHUB_PATH: join(ordner, "github-path"),
       GITHUB_ENV: join(ordner, "github-env"),
     });
-    const { status, ausgabe } = bashSchritt(schritt, { cwd: ordner, umgebung });
+    const { status, ausgabe } = await bashSchritt(schritt, { cwd: ordner, umgebung });
     return { status, ausgabe, curl: existsSync(markierung) };
   } finally {
     rmSync(ordner, { recursive: true, force: true });
   }
 }
 
-test("Liegt das Archiv mit passender Prüfsumme schon im Zwischenspeicher, lädt die Aktion nichts aus dem Netz und endet grün", () => {
+test("Liegt das Archiv mit passender Prüfsumme schon im Zwischenspeicher, lädt die Aktion nichts aus dem Netz und endet grün", async () => {
   for (const eintrag of AKTIONEN) {
-    const { status, ausgabe, curl } = ladeschrittAusfuehren(eintrag, { imZwischenspeicher: true });
+    const { status, ausgabe, curl } = await ladeschrittAusfuehren(eintrag, { imZwischenspeicher: true });
     assert.equal(curl, false, `${eintrag.aktion} ruft bei einem Treffer im Zwischenspeicher curl nicht auf`);
     assert.equal(status, 0, `${eintrag.aktion} endet bei einem Treffer im Zwischenspeicher grün: ${ausgabe}`);
   }
 });
 
-test("Fehlt das Archiv im Zwischenspeicher, lädt die Aktion es mit curl", () => {
+test("Fehlt das Archiv im Zwischenspeicher, lädt die Aktion es mit curl", async () => {
   for (const eintrag of AKTIONEN) {
-    const { curl } = ladeschrittAusfuehren(eintrag, { imZwischenspeicher: false });
+    const { curl } = await ladeschrittAusfuehren(eintrag, { imZwischenspeicher: false });
     assert.equal(curl, true, `${eintrag.aktion} lädt das fehlende Archiv mit curl`);
   }
 });

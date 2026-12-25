@@ -32,17 +32,17 @@ const TESTLAUF = [
   "",
 ].join("\n");
 
-function mitOrdner(ablauf) {
+async function mitOrdner(ablauf) {
   const ordner = mkdtempSync(join(tmpdir(), "mutation-zeilen-"));
   try {
-    return ablauf(ordner);
+    return await ablauf(ordner);
   } finally {
     rmSync(ordner, { recursive: true, force: true });
   }
 }
 
-test("Ein Mutant gilt als ausgeführt, wenn der Test seinen Schutzaufruf erreicht, und sonst nicht", () => {
-  mitOrdner((ordner) => {
+test("Ein Mutant gilt als ausgeführt, wenn der Test seinen Schutzaufruf erreicht, und sonst nicht", async () => {
+  await mitOrdner(async (ordner) => {
     const quelle = join(ordner, "quelle.mjs");
     writeFileSync(quelle, QUELLE);
     writeFileSync(join(ordner, "test.mjs"), 'import { eins } from "./quelle.mjs";\neins();\n');
@@ -102,12 +102,13 @@ function messbar(ordner) {
   return String(imRepo(ordner, "rev-parse", "HEAD")).trim();
 }
 
-function messen(ordner, teile = [Object.keys(MESS_TESTDATEIEN)]) {
+async function messen(ordner, teile = [Object.keys(MESS_TESTDATEIEN)]) {
   const basis = messbar(ordner);
   const ablage = join(ordner, "testlauf");
-  const laeufe = teile.map((dateien, index) => testlaufMessen({ repo: ordner, basis, dateien, ablage, teil: index + 1 }));
+  const laeufe = [];
+  for (const [index, dateien] of teile.entries()) laeufe.push(await testlaufMessen({ repo: ordner, basis, dateien, ablage, teil: index + 1 }));
   for (const lauf of laeufe) assert.equal(lauf.status, 0, lauf.ausgabe);
-  const { abdeckung } = abdeckungImPlan({ repo: ordner, basis, arbeit: join(ordner, "plan-arbeit"), ablage, mutanten: MUTANTEN_DER_QUELLE.map((kennung) => ({ datei: "src/quelle.mjs", kennung })) });
+  const { abdeckung } = await abdeckungImPlan({ repo: ordner, basis, arbeit: join(ordner, "plan-arbeit"), ablage, mutanten: MUTANTEN_DER_QUELLE.map((kennung) => ({ datei: "src/quelle.mjs", kennung })) });
   return { abdeckung, teile: laeufe.map(({ abdeckung: datei }) => datei) };
 }
 
@@ -130,42 +131,42 @@ function ausgefuehrt(ordner) {
 
 const GEMESSEN = { "test/eins.test.js": ["1"], "test/zwei.test.js": ["2"], "test/keins.test.js": [] };
 
-test("Ein Mutant in einer Zeile, die nur eine Testdatei ausführt, wird von genau dieser getötet; keine andere läuft", () => {
-  mitOrdner((ordner) => {
+test("Ein Mutant in einer Zeile, die nur eine Testdatei ausführt, wird von genau dieser getötet; keine andere läuft", async () => {
+  await mitOrdner(async (ordner) => {
     aufbauen(ordner, GEMESSEN);
     assert.deepEqual(mutantLauf(ordner, "1"), { id: "1", ergebnis: "getötet", test: "test/eins.test.js", laeufe: 2 });
     assert.deepEqual(ausgefuehrt(ordner), { "test/eins.test.js": 2 });
   });
 });
 
-test("Ein Mutant, den die Testdatei mit seiner Zeile nicht tötet, überlebt; die anderen Dateien laufen nicht", () => {
-  mitOrdner((ordner) => {
+test("Ein Mutant, den die Testdatei mit seiner Zeile nicht tötet, überlebt; die anderen Dateien laufen nicht", async () => {
+  await mitOrdner(async (ordner) => {
     aufbauen(ordner, GEMESSEN);
     assert.deepEqual(mutantLauf(ordner, "2"), { id: "2", ergebnis: "überlebt", laeufe: 1 });
     assert.deepEqual(ausgefuehrt(ordner), { "test/zwei.test.js": 1 });
   });
 });
 
-test("Eine Zeile, die keine Testdatei ausführt, überlebt, ohne dass eine Testdatei läuft", () => {
-  mitOrdner((ordner) => {
+test("Eine Zeile, die keine Testdatei ausführt, überlebt, ohne dass eine Testdatei läuft", async () => {
+  await mitOrdner(async (ordner) => {
     aufbauen(ordner, GEMESSEN);
     assert.deepEqual(mutantLauf(ordner, "9"), { id: "9", ergebnis: "überlebt", laeufe: 0 });
     assert.deepEqual(ausgefuehrt(ordner), {});
   });
 });
 
-test("Eine Testdatei ohne Abdeckung oder mit null zählt als alles und läuft für jeden Mutanten", () => {
-  mitOrdner((ordner) => {
+test("Eine Testdatei ohne Abdeckung oder mit null zählt als alles und läuft für jeden Mutanten", async () => {
+  await mitOrdner(async (ordner) => {
     aufbauen(ordner, { "test/eins.test.js": null });
     assert.deepEqual(mutantLauf(ordner, "2"), { id: "2", ergebnis: "überlebt", laeufe: 3 });
     assert.deepEqual(ausgefuehrt(ordner), { "test/eins.test.js": 1, "test/keins.test.js": 1, "test/zwei.test.js": 1 });
   });
 });
 
-test("Ein Mutant, den nur eine Testdatei tötet, die ihn laut Abdeckung ausführt, bleibt getötet, auch wenn Dateien davor ihn nicht ausführen", () => {
-  mitOrdner((ordner) => {
+test("Ein Mutant, den nur eine Testdatei tötet, die ihn laut Abdeckung ausführt, bleibt getötet, auch wenn Dateien davor ihn nicht ausführen", async () => {
+  await mitOrdner(async (ordner) => {
     aufbauen(ordner, GEMESSEN);
-    const { abdeckung } = messen(ordner);
+    const { abdeckung } = await messen(ordner);
     enthaeltGemessen(abdeckung);
     const plan = JSON.parse(readFileSync(join(ordner, "plan.json"), "utf8"));
     writeFileSync(join(ordner, "plan.json"), JSON.stringify({ ...plan, abdeckung }));
@@ -174,20 +175,20 @@ test("Ein Mutant, den nur eine Testdatei tötet, die ihn laut Abdeckung ausführ
   });
 });
 
-test("Zählen und Teil nennen denselben Mutanten gleich: Die Abdeckung eines Teils ist nach den Schutzaufrufen der Quelle benannt, die der Mutantenlauf liest", () => {
-  mitOrdner((ordner) => {
+test("Zählen und Teil nennen denselben Mutanten gleich: Die Abdeckung eines Teils ist nach den Schutzaufrufen der Quelle benannt, die der Mutantenlauf liest", async () => {
+  await mitOrdner(async (ordner) => {
     const plan = aufbauen(ordner);
     const orte = Object.keys(schutzOrte([join(ordner, plan.dateien[0])]));
-    const { abdeckung } = messen(ordner);
+    const { abdeckung } = await messen(ordner);
     assert.deepEqual(orte.sort(), MUTANTEN_DER_QUELLE);
     assert.deepEqual([...new Set(Object.values(abdeckung).flat())].sort(), orte);
   });
 });
 
-test("Die Messung eines Sechstels deckt nur dessen Testdateien ab; alle Teile zusammen jede einmal", () => {
-  mitOrdner((ordner) => {
+test("Die Messung eines Sechstels deckt nur dessen Testdateien ab; alle Teile zusammen jede einmal", async () => {
+  await mitOrdner(async (ordner) => {
     aufbauen(ordner);
-    const { abdeckung, teile } = messen(ordner, [["test/eins.test.js"], ["test/keins.test.js"], ["test/zwei.test.js"]]);
+    const { abdeckung, teile } = await messen(ordner, [["test/eins.test.js"], ["test/keins.test.js"], ["test/zwei.test.js"]]);
     const jeTeil = teile.map((teil) => Object.keys(GEMESSEN).filter((datei) => eintrag(teil, datei) !== undefined));
     assert.deepEqual(jeTeil, [["test/eins.test.js"], ["test/keins.test.js"], ["test/zwei.test.js"]]);
     assert.deepEqual(Object.keys(abdeckung).sort(), Object.keys(GEMESSEN).sort());
@@ -246,16 +247,16 @@ function aufbauenMitKontrolle(ordner, tests) {
   writeFileSync(join(ordner, "test/testbaenke-run.mjs"), TESTLAUF_KONTROLLE);
 }
 
-test("Ein Mutant, den nur ein zuvor einmal wackelnder Test tötet, wird getötet", () => {
-  mitOrdner((ordner) => {
+test("Ein Mutant, den nur ein zuvor einmal wackelnder Test tötet, wird getötet", async () => {
+  await mitOrdner(async (ordner) => {
     aufbauenMitKontrolle(ordner, ["test/wackel.test.js"]);
     assert.deepEqual(mutantLauf(ordner, "1"), { id: "1", ergebnis: "getötet", test: "test/wackel.test.js", laeufe: 3 });
     assert.equal(ausgefuehrt(ordner)["test/wackel.test.js"], 3);
   });
 });
 
-test("Eine Testdatei, die zweimal ohne Mutant rot ist, fliegt mit Logzeile für den Rest des Jobs raus; der Mutant überlebt", () => {
-  mitOrdner((ordner) => {
+test("Eine Testdatei, die zweimal ohne Mutant rot ist, fliegt mit Logzeile für den Rest des Jobs raus; der Mutant überlebt", async () => {
+  await mitOrdner(async (ordner) => {
     aufbauenMitKontrolle(ordner, ["test/rot.test.js", "test/zwei.test.js"]);
     const erster = mutantLauf(ordner, "2");
     assert.deepEqual(erster, { id: "2", ergebnis: "überlebt", ausgeschlossen: ["test/rot.test.js"], laeufe: 4 });
@@ -266,8 +267,8 @@ test("Eine Testdatei, die zweimal ohne Mutant rot ist, fliegt mit Logzeile für 
   });
 });
 
-test("Die Reihenfolge je Mutant: geänderte Testdateien zuerst, dann nach Treffern der Mutantenzeile", () => {
-  mitOrdner((ordner) => {
+test("Die Reihenfolge je Mutant: geänderte Testdateien zuerst, dann nach Treffern der Mutantenzeile", async () => {
+  await mitOrdner(async (ordner) => {
     const [alpha, beta, ohne, geaendert] = ["alpha.test.js", "beta.test.js", "ohne.test.js", "geaendert.test.js"].map((name) => join(ordner, name));
     writeFileSync(alpha, 'assert("alpha-text");');
     writeFileSync(beta, 'assert("beta-text");');
@@ -280,8 +281,8 @@ test("Die Reihenfolge je Mutant: geänderte Testdateien zuerst, dann nach Treffe
   });
 });
 
-test("Namen in einer echt instrumentierten Zeile mit zwei Schutzaufrufen sind Merkmale", () => {
-  mitOrdner((ordner) => {
+test("Namen in einer echt instrumentierten Zeile mit zwei Schutzaufrufen sind Merkmale", async () => {
+  await mitOrdner(async (ordner) => {
     const [leer, mit] = ["aaa.test.js", "mit.test.js"].map((name) => join(ordner, name));
     writeFileSync(leer, "");
     writeFileSync(mit, "normalized");
@@ -323,8 +324,8 @@ const TESTLAUF_REIHENFOLGE = [
   "",
 ].join("\n");
 
-test("Die Zeile des Mutanten bestimmt, welche Testdateien zuerst laufen: Die Datei mit ihrem Merkmal steht vor vier früheren Namen", () => {
-  mitOrdner((ordner) => {
+test("Die Zeile des Mutanten bestimmt, welche Testdateien zuerst laufen: Die Datei mit ihrem Merkmal steht vor vier früheren Namen", async () => {
+  await mitOrdner(async (ordner) => {
     const plan = aufbauen(ordner);
     const tests = [...[1, 2, 3, 4, 5].map((nummer) => `test/a${nummer}.test.js`), "test/z-treffer.test.js"];
     writeFileSync(join(ordner, "src/quelle.mjs"), QUELLE_MERKMAL);
