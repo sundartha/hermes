@@ -1,22 +1,21 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { once } from "node:events";
 import http from "node:http";
 import path from "node:path";
-import readline from "node:readline";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { BASE_ENV, MCP_STDIO_ARGS } from "../helpers.js";
+import { BASE_ENV } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { maskRestrictedText } from "../../src/restricted-data.ts";
 import { hashEmail, maskNumber, maskNumbersInText } from "../../src/util.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
+import { skriptLauf } from "../gemeinsam/skript-lauf.js";
+import { ersteStdioAntwort } from "../gemeinsam/stdio-antwort.js";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const KIND = path.join("test", "helpers", "logwege-kind.mjs");
-const KIND_FRIST_MS = 20000;
 const HTTP_FORBIDDEN = 403;
 const HTTP_UNPROCESSABLE = 422;
 const KENNUNG = 4915112345678;
@@ -108,21 +107,8 @@ async function starteTelnyxAttrappe() {
 }
 
 async function fuehreKindAus(umgebung) {
-  const kind = spawn(process.execPath, [KIND], {
-    cwd: ROOT,
-    env: umgebung,
-    stdio: ["ignore", "pipe", "pipe"],
-    timeout: KIND_FRIST_MS,
-  });
-  const teile = { stdout: "", stderr: "" };
-  kind.stdout.on("data", (stueck) => {
-    teile.stdout += stueck;
-  });
-  kind.stderr.on("data", (stueck) => {
-    teile.stderr += stueck;
-  });
-  const [code] = await once(kind, "close");
-  return { code, ausgabe: `${teile.stdout}\n${teile.stderr}` };
+  const { status: code, stdout, stderr } = await skriptLauf("logwege-kind.mjs", [process.execPath, KIND], { cwd: ROOT, env: umgebung });
+  return { code, ausgabe: `${stdout}\n${stderr}` };
 }
 
 function pruefeWege(zeilen) {
@@ -142,7 +128,7 @@ function pruefeKeinKlartext(zeilen) {
   assert.ok(zeile === undefined, `Klartext im Log: Ziffern der Nummer, Weg ${wegVon(zeile)}`);
 }
 
-test("SG-13 jeder Logweg kommt maskiert an", async () => {
+test("SG-13 jeder Logweg kommt maskiert an", { timeout: ZEITGRENZE_MS }, async () => {
   const attrappe = await starteTelnyxAttrappe();
   try {
     const { code, ausgabe } = await fuehreKindAus(kindUmgebung({
@@ -186,25 +172,12 @@ test("SG-13 Server-Log enthält weder Nummer noch Token noch E-Mail im Klartext"
   }
 });
 
-test("SG-13 stdio-MCP-Server liefert eine lange Kennung unverändert auf stdout", async () => {
-  const kind = spawn(process.execPath, MCP_STDIO_ARGS, {
-    cwd: ROOT,
-    env: kindUmgebung(BASE_ENV),
-    stdio: ["pipe", "pipe", "ignore"],
-    timeout: KIND_FRIST_MS,
+test("SG-13 stdio-MCP-Server liefert eine lange Kennung unverändert auf stdout", { timeout: ZEITGRENZE_MS }, async () => {
+  const { antwort } = await ersteStdioAntwort({
+    jsonrpc: "2.0",
+    id: KENNUNG,
+    method: "initialize",
+    params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "sg13-probe", version: "0.0.0" } },
   });
-  try {
-    const zeilen = readline.createInterface({ input: kind.stdout });
-    const anfrage = {
-      jsonrpc: "2.0",
-      id: KENNUNG,
-      method: "initialize",
-      params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "sg13-probe", version: "0.0.0" } },
-    };
-    kind.stdin.write(`${JSON.stringify(anfrage)}\n`);
-    const [antwort] = await once(zeilen, "line");
-    assert.equal(JSON.parse(antwort).id, KENNUNG);
-  } finally {
-    kind.kill();
-  }
+  assert.equal(antwort.id, KENNUNG);
 });

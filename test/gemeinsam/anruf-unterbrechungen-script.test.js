@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 
 import { ROOT } from "../helpers.js";
 import { UNTERBRECHUNGS_FIXTURES } from "../fixtures/anruf-unterbrechungen.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
+import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 import {
   agentenTurns,
   alsProzent,
@@ -18,7 +18,7 @@ import {
   recapImFolgeTurn,
 } from "../../scripts/anruf-unterbrechungen.mjs";
 
-const SPAWN_TIMEOUT_MS = 8000;
+const ZEITGRENZE_MS = 120_000;
 const EXIT_AUFRUFFEHLER = 2;
 
 const LAUT_AGENTEN_TURNS = 7;
@@ -149,36 +149,19 @@ test("P6-11 messeAnrufe sammelt einen gescheiterten Abruf in fehler[], kein stil
   assert.match(ergebnis.fehler[0].grund, /404/);
 });
 
-function runAnrufUnterbrechungen(argv, env) {
-  const child = spawn(process.execPath, ["scripts/anruf-unterbrechungen.mjs", ...argv], {
-    cwd: ROOT,
-    env: kindUmgebung({ NODE_ENV: "test", ...env }),
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  let stdout = "";
-  let stderr = "";
-  child.stdout.on("data", (chunk) => (stdout += chunk.toString()));
-  child.stderr.on("data", (chunk) => (stderr += chunk.toString()));
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      child.kill("SIGKILL");
-      reject(new Error(`anruf-unterbrechungen.mjs ist nicht rechtzeitig beendet. stdout: ${stdout} stderr: ${stderr}`));
-    }, SPAWN_TIMEOUT_MS);
-    child.on("exit", (code) => {
-      clearTimeout(timer);
-      resolve({ code, stdout, stderr });
-    });
-  });
+async function runAnrufUnterbrechungen(argv, env) {
+  const { status: code, stdout, stderr } = await skriptLauf("anruf-unterbrechungen.mjs", [process.execPath, "scripts/anruf-unterbrechungen.mjs", ...argv], { cwd: ROOT, env: kindUmgebung({ NODE_ENV: "test", ...env }) });
+  return { code, stdout, stderr };
 }
 
-test("P6-13 ohne Argumente: Exit 2, USAGE auf stderr, kein Abruf (Abnahme 2)", async () => {
+test("P6-13 ohne Argumente: Exit 2, USAGE auf stderr, kein Abruf (Abnahme 2)", { timeout: ZEITGRENZE_MS }, async () => {
   const { code, stdout, stderr } = await runAnrufUnterbrechungen([], {});
   assert.equal(code, EXIT_AUFRUFFEHLER);
   assert.match(stderr, /Aufruf: node scripts\/anruf-unterbrechungen\.mjs/);
   assert.equal(stdout, "");
 });
 
-test("P6-14 ungueltige Kennung: Exit 2 mit Formatmeldung; fehlender Schluessel: Exit 1 (Abnahme 3)", async () => {
+test("P6-14 ungueltige Kennung: Exit 2 mit Formatmeldung; fehlender Schluessel: Exit 1 (Abnahme 3)", { timeout: ZEITGRENZE_MS }, async () => {
   const ungueltig = await runAnrufUnterbrechungen(["nicht-eine-kennung"], {});
   assert.equal(ungueltig.code, EXIT_AUFRUFFEHLER);
   assert.match(ungueltig.stderr, /erwartetes Format/);

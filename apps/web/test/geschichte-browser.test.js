@@ -63,6 +63,7 @@ const HALB = 0.5;
 const DECKKRAFT_NULL = 0.01;
 const DECKKRAFT_VOLL = 0.99;
 const BILDER_ORDNER = "/assets/gestaltung/geschichte/";
+const BILDER_DER_GESCHICHTE = /^\/assets\/gestaltung\/geschichte\/.*\.png$/u;
 const zustand = (id, raum, schluessel) => Object.freeze({ id, in: raum, schluessel });
 const KOCH_KLINGELT = zustand("Telefon des Kochs klingelt (Decline/Accept)", "telefon-koch", ["tag.ablehnen", "tag.annehmen"]);
 const KOCH_VERBUNDEN = zustand("Telefon des Kochs verbunden", "telefon-koch", ["tag.verbunden"]);
@@ -222,7 +223,7 @@ function boteMessen(buehnen, optionen) {
 }
 
 function klassenMessen(optionen) {
-  const section = document.querySelector(`[data-fassung="${optionen.fassung}"] section`);
+  const section = document.querySelector(`[data-geschichte="${optionen.fassung}"]`);
   const box = section.getBoundingClientRect();
   const kopf = document.documentElement.classList;
   return { an: kopf.contains("fahrt-an"), durch: kopf.contains("fahrt-durch"), zu: kopf.contains("fahrt-zu"), oben: box.top, unten: box.bottom, fenster: innerHeight };
@@ -241,7 +242,7 @@ function imSeitenSkript(optionen, mess) {
   const normalText = (text) => text.replace(/\s+/gu, " ").trim();
   const bild = () => new Promise((fertig) => requestAnimationFrame(() => fertig()));
   const warte = (ms) => new Promise((fertig) => setTimeout(fertig, ms));
-  const section = document.querySelector(`[data-fassung="${optionen.fassung}"] section`);
+  const section = document.querySelector(`[data-geschichte="${optionen.fassung}"]`);
   const buehnen = section ? [...section.querySelectorAll('[aria-hidden="true"]')].filter((el) => !el.parentElement.closest('[aria-hidden="true"]')) : [];
 
   function deckkraft(el) {
@@ -412,7 +413,7 @@ async function oeffne(tab, { ohneSkript = false } = {}) {
 
 async function lueckeNachDerSection(tab, fassung) {
   return tab.evaluate(`(() => {
-    const section = document.querySelector('[data-fassung="${fassung}"] section');
+    const section = document.querySelector('[data-geschichte="${fassung}"]');
     if (!section) return null;
     let naechstes = null;
     for (let teil = section; teil && !naechstes; teil = teil.parentElement) {
@@ -440,7 +441,7 @@ async function warteBisRuhig(tab) {
 async function drueckeSkip(tab, fassung) {
   const label = wert(SKIP_KEY, "en").join(" ");
   const gedrueckt = await tab.evaluate(`(() => {
-    const section = document.querySelector('[data-fassung="${fassung}"] section');
+    const section = document.querySelector('[data-geschichte="${fassung}"]');
     const knopf = section && [...section.querySelectorAll("button")].find((el) => el.checkVisibility() && el.innerText.replace(/\\s+/g, " ").trim() === ${JSON.stringify(label)});
     knopf?.click();
     return Boolean(knopf);
@@ -448,7 +449,7 @@ async function drueckeSkip(tab, fassung) {
   assert.ok(gedrueckt, `In der Geschichte gibt es keinen sichtbaren Knopf „${label}“`);
   await warteBisRuhig(tab);
   return tab.evaluate(`(() => {
-    const box = document.querySelector('[data-fassung="${fassung}"] section').getBoundingClientRect();
+    const box = document.querySelector('[data-geschichte="${fassung}"]').getBoundingClientRect();
     return { oben: box.top, unten: box.bottom, fenster: innerHeight, y: scrollY, ganzUnten: scrollY + innerHeight >= document.documentElement.scrollHeight - ${TOLERANZ_PX} };
   })()`);
 }
@@ -460,7 +461,7 @@ function hatRolle(knoten, rolle) {
 async function vorgelesen(tab, fassung) {
   await tab.cdp("Accessibility.enable");
   const { root } = await tab.cdp("DOM.getDocument", { depth: 0 });
-  const { nodeId } = await tab.cdp("DOM.querySelector", { nodeId: root.nodeId, selector: `[data-fassung="${fassung}"] section` });
+  const { nodeId } = await tab.cdp("DOM.querySelector", { nodeId: root.nodeId, selector: `[data-geschichte="${fassung}"]` });
   assert.ok(nodeId, `Die Fassung „${fassung}“ hat keine Section für die Geschichte`);
   const { node } = await tab.cdp("DOM.describeNode", { nodeId });
   const { nodes } = await tab.cdp("Accessibility.getFullAXTree");
@@ -623,7 +624,7 @@ async function ueberspringen(tab, fassung) {
 
 function ohneSkriptGesehen(optionen) {
   const normalText = (text) => text.replace(/\s+/gu, " ").trim();
-  const section = document.querySelector(`[data-fassung="${optionen.fassung}"] section`);
+  const section = document.querySelector(`[data-geschichte="${optionen.fassung}"]`);
   const skriptLief = document.querySelector("[data-geladen]") !== null;
   if (!section) return { skriptLief, fehlt: true };
   const gross = (el) => {
@@ -649,7 +650,7 @@ async function ohneJavaScript(tab, fassung) {
 
 function schriftImTitel(zeilen) {
   const normalText = (text) => text.replace(/\s+/gu, " ").trim().toLowerCase();
-  const teile = [...document.querySelectorAll('[data-fassung] section [aria-hidden="true"] *')].filter((el) => el instanceof HTMLElement && el.checkVisibility());
+  const teile = [...document.querySelectorAll('[data-geschichte] [aria-hidden="true"] *')].filter((el) => el instanceof HTMLElement && el.checkVisibility());
   return zeilen.map((zeile) => {
     const treffer = teile.filter((el) => normalText(el.innerText) === normalText(zeile)).at(-1);
     if (!treffer) return { zeile, fehlt: true };
@@ -668,6 +669,39 @@ async function titelBehaeltSchrift(tab) {
     await tab.resize(groesse);
     assert.deepEqual(await messen(), amHandy, `Bei ${groesse.width} px steht der Titel der Geschichte in einer anderen Schrift als am Handy`);
   }
+}
+
+function bildGroessen(fassung) {
+  const bilder = [...document.querySelectorAll(`[data-geschichte="${fassung}"] img`)].filter((bild) => bild.checkVisibility());
+  return bilder.map((bild) => {
+    const { width, height } = getComputedStyle(bild);
+    const teil = bild.closest("[data-teil]")?.dataset.teil ?? "ohne Teil";
+    return { bild: `${teil}: ${bild.src.split("/").at(-1)}`, breite: parseFloat(width), hoehe: parseFloat(height), geladen: bild.naturalWidth > 0 };
+  });
+}
+
+async function bilderBehaltenGroesse(tab, fassung) {
+  const messen = () => tab.evaluate(`(${bildGroessen})(${JSON.stringify(fassung.name)})`);
+  const zurueckgehalten = tab.hold(BILDER_DER_GESCHICHTE);
+  await oeffne(tab);
+  await tab.evaluate(`document.querySelectorAll("[data-geschichte] img").forEach((bild) => { bild.loading = "eager"; })`);
+  const vorher = await messen();
+  assert.ok(vorher.length > 0, "Die Geschichte zeigt kein Bild - die Prüfung misst dann nichts");
+  assert.deepEqual(vorher.filter((bild) => bild.geladen), [], "Diese Bilder waren schon vor der ersten Messung geladen - die Prüfung misst dann nichts");
+  zurueckgehalten.release();
+  await tab.until(
+    "Alle Bilder der Geschichte sind geladen",
+    `[...document.querySelectorAll('[data-geschichte="${fassung.name}"] img')].filter((bild) => bild.checkVisibility()).every((bild) => bild.complete && bild.naturalWidth > 0)`,
+  );
+  await tab.settle();
+  const nachher = await messen();
+  const paare = nachher.map((jetzt, nummer) => [vorher[nummer], jetzt]);
+  const springt = paare.filter(([davor, jetzt]) => ["breite", "hoehe"].some((mass) => Math.abs(jetzt[mass] - davor[mass]) > TOLERANZ_PX));
+  assert.deepEqual(
+    springt.map(([davor, jetzt]) => `${jetzt.bild}: ${davor.breite}×${davor.hoehe} px vor dem Laden, ${jetzt.breite}×${jetzt.hoehe} px danach`),
+    [],
+    "Bilder der Geschichte ändern beim Laden ihre Größe, der Besucher sieht sie springen",
+  );
 }
 
 function pruefeWeltRichtung(proben, richtung, fenster) {
@@ -822,7 +856,7 @@ function bilderDerGeschichte() {
     ...ausSrcset(el.getAttribute("srcset")),
   ];
   const bildArtig = (el) => el instanceof HTMLImageElement || el instanceof SVGImageElement || el instanceof HTMLSourceElement;
-  const alle = [...document.querySelectorAll("[data-fassung] section")].flatMap((section) => [section, ...section.querySelectorAll("*")]);
+  const alle = [...document.querySelectorAll("[data-geschichte]")].flatMap((section) => [section, ...section.querySelectorAll("*")]);
   const adressen = alle.flatMap((el) => [...(bildArtig(el) ? quellen(el) : []), ...stile(el)]);
   return [...new Set(adressen.filter((adresse) => adresse && !adresse.startsWith("data:") && !adresse.startsWith("#")))].map((adresse) => new URL(adresse, location.href).href);
 }
@@ -1158,6 +1192,15 @@ describe("Die Geschichte auf /neu/ im Browser", { skip: SKIP }, () => {
   });
 
   for (const fassung of FASSUNGEN) {
+    test(`${fassung.groesse.width} px (${fassung.name}): die Bilder der Geschichte haben schon vor dem Laden ihre endgültige Größe, nichts springt bei langsamer Verbindung`, async () => {
+      const tab = await browser.openTab(fassung.groesse);
+      try {
+        await bilderBehaltenGroesse(tab, fassung);
+      } finally {
+        await tab.close();
+      }
+    });
+
     for (const fall of FAELLE.filter((kandidat) => !kandidat.nur || kandidat.nur === fassung.name)) {
       test(`${fassung.groesse.width} px (${fassung.name}): ${fall.name}, ohne CSP-Verstoß, fremde Anfrage und Überlauf`, async () => {
         const tab = await browser.openTab(fassung.groesse);

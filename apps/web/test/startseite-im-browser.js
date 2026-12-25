@@ -29,7 +29,7 @@ export function isCovered(element, box) {
   return !hit || !(element.contains(hit) || hit.contains(element));
 }
 
-function isClipped(element, box) {
+export function isClipped(element, box) {
   for (let parent = element; parent && parent !== document.body; parent = parent.parentElement) {
     if (getComputedStyle(parent).overflow === "visible") continue;
     const frame = parent.getBoundingClientRect();
