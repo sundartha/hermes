@@ -1,3 +1,4 @@
+import { MCP_URL } from "../agent-docs.js";
 import { PLAN_CATALOG, SETUP_FEE_CENTS, findPlan, formatPlanPrice } from "../plans.js";
 
 const DAYS_PER_MONTH = 30;
@@ -37,6 +38,19 @@ export default {
     "tarif.punkt3": "Answers your calls",
     "tarif.punkt4": "A summary of every call",
     "tarif.mwst": "All prices include VAT.",
+    "schluss.titel": ["Your assistant is waiting for ", { tag: "em", text: "its number." }],
+    "schluss.mit": "For Claude, ChatGPT, Gemini, Muse, Copilot and any other AI.",
+    "schluss.note": `from ${price(lowestCents, "en")} a month · cancel any month`,
+    "vb.knopf": "Connect your assistant",
+    "vb.schliessen": "Close",
+    "vb.marke": ["Hermes ", { tag: "span", text: "by Sundartha" }],
+    "vb.titel": "Which assistant do you use?",
+    "vb.einKlick": "One click to connect",
+    "vb.andere": [{ tag: "b", text: "A different AI?" }, " Gemini, Muse, Copilot or something else entirely: give it this prompt."],
+    "vb.auftrag": `Please set up Hermes for me. Hermes is an MCP server that gives you a phone number of your own. Its address is ${MCP_URL}. Connect to it and tell me step by step what I need to do.`,
+    "vb.kopieren": "Copy prompt",
+    "vb.kopiert": "Copied",
+    "vb.markiert": "Selected: copy now",
   },
   de: {
     "startseite.titel": "Hermes: Dein KI-Assistent ruft an",
@@ -63,5 +77,18 @@ export default {
     "tarif.punkt3": "Nimmt deine Anrufe an",
     "tarif.punkt4": "Zusammenfassung zu jedem Anruf",
     "tarif.mwst": "Alle Preise inklusive Mehrwertsteuer.",
+    "schluss.titel": ["Dein Assistent wartet auf ", { tag: "em", text: "seine Nummer." }],
+    "schluss.mit": "Für Claude, ChatGPT, Gemini, Muse, Copilot und jede andere KI.",
+    "schluss.note": `ab ${price(lowestCents, "de")} im Monat · monatlich kündbar`,
+    "vb.knopf": "Assistenten verbinden",
+    "vb.schliessen": "Schließen",
+    "vb.marke": ["Hermes ", { tag: "span", text: "von Sundartha" }],
+    "vb.titel": "Welchen Assistenten nutzt du?",
+    "vb.einKlick": "Ein Klick, dann verbunden",
+    "vb.andere": [{ tag: "b", text: "Eine andere KI?" }, " Gemini, Muse, Copilot oder eine ganz andere: Gib ihr diesen Auftrag."],
+    "vb.auftrag": `Richte bitte Hermes für mich ein. Hermes ist ein MCP-Server, der dir eine eigene Telefonnummer gibt. Seine Adresse ist ${MCP_URL}. Verbinde dich damit und sag mir Schritt für Schritt, was ich dafür tun muss.`,
+    "vb.kopieren": "Auftrag kopieren",
+    "vb.kopiert": "Kopiert",
+    "vb.markiert": "Markiert: jetzt kopieren",
   },
 };
