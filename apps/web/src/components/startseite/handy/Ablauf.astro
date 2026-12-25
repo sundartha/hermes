@@ -1,7 +1,7 @@
 ---
 // Ablauf der Handy-Fassung: Überschrift und das hohe Bild, im Chat stehen alle vier Assistenten.
 import Text from "../../geschichte/Text.astro";
-import AssistentLogo from "../AssistentLogo.astro";
+import AssistentLogos from "../AssistentLogos.astro";
 import BildHoch from "../ablauf/BildHoch.astro";
 import "../../../styles/startseite/verbinden.css";
 import "../../../styles/startseite/handy/ablauf.css";
@@ -13,10 +13,7 @@ import "../../../styles/startseite/handy/ablauf.css";
     <Text tag="h2" schluessel="ablauf.titel" />
     <BildHoch vorsilbe="handy-ab-" kopfX="103" data-einmal="0.45">
       <span class="ab-logos vb-logos" aria-hidden="true">
-        <AssistentLogo name="claude" />
-        <AssistentLogo name="openai" />
-        <AssistentLogo name="gemini" datei="gemini-farbe" />
-        <AssistentLogo name="muse" />
+        <AssistentLogos />
       </span>
     </BildHoch>
   </div>
