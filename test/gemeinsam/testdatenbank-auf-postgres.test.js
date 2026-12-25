@@ -16,7 +16,7 @@ const PGLITE_TESTS = fileURLToPath(new URL("./pglite-helfer.test.js", import.met
 const ZEITGRENZE_MS = 120_000;
 const VERSIONSTEILER = 10_000;
 const NUR_POSTGRES = { [SCHALTER]: "postgres" };
-const TESTS_MIT_KOPIEN = ["hermes-auf-pglite-neustart", "retention"].map((name) => fileURLToPath(new URL(`./${name}.test.js`, import.meta.url)));
+const TESTS_MIT_KOPIEN = ["testhelfer-proben", "retention"].map((name) => fileURLToPath(new URL(`./${name}.test.js`, import.meta.url)));
 const ECHTES_POSTGRES_TESTS = fileURLToPath(new URL("./postgres-echt.test.js", import.meta.url));
 const LAEUFE = { "mit HERMES_TESTDATENBANK=postgres": NUR_POSTGRES, "ohne den Schalter": { [SCHALTER]: undefined } };
 const ALTER_NAME_BYTES = 6;
