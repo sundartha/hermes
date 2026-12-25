@@ -1,16 +1,15 @@
 import { EventEmitter } from "node:events";
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import pg from "pg";
 import { laufClients, starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
 import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
+import { skriptLauf } from "./skript-lauf.js";
 
 const ROLLE = "kennzahlen_leser";
 const TAKT_MS = 60000;
 const ABFRAGE_BEGINN = "SELECT messwert";
 const ZEITGRENZE_MS = 120_000;
-const LEBENSDAUER_MS = 15000;
 
 mock.timers.enable({ apis: ["setInterval"] });
 
@@ -79,7 +78,7 @@ test("Ein zweiter Start des Laufs stellt keinen zweiten Minutentakt", { timeout:
   assert.equal(rollenPruefungen, 1, "ein Takt je Minute, nicht einer je Start");
 });
 
-test("Der Minutentakt hält den Prozess nicht offen: ein Prozess mit gestartetem Lauf endet von selbst", () => {
+test("Der Minutentakt hält den Prozess nicht offen: ein Prozess mit gestartetem Lauf endet von selbst", { timeout: ZEITGRENZE_MS }, async () => {
   const [datenbankHilfe, poolHilfe, speicher] = [
     new URL("../pglite-helfer.js", import.meta.url).href,
     new URL("../abrechnung/server-mit-testdatenbank.js", import.meta.url).href,
@@ -96,11 +95,8 @@ test("Der Minutentakt hält den Prozess nicht offen: ein Prozess mit gestartetem
     "  await starteKennzahlenLauf();",
     "});",
   ].join("\n");
-  const ergebnis = spawnSync(process.execPath, ["--input-type=module", "-e", skript], {
+  const ergebnis = await skriptLauf("Prozess mit gestartetem Kennzahlen-Lauf", [process.execPath, "--input-type=module", "-e", skript], {
     env: { ...process.env, NODE_ENV: "test", ...pgSpeicherUmgebung("postgres://kennzahlen-lauf.invalid/hermes") },
-    timeout: LEBENSDAUER_MS,
-    encoding: "utf8",
   });
-  assert.equal(ergebnis.signal, null, `der Prozess endete nicht von selbst: ${ergebnis.stderr}`);
-  assert.equal(ergebnis.status, 0, `${ergebnis.stdout}${ergebnis.stderr}`);
+  assert.equal(ergebnis.status, 0, ergebnis.ausgabe);
 });

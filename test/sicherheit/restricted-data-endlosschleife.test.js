@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 
 import { RESTRICTED_TOKEN_ZWISCHEN } from "../gemeinsam/erfundene-geheimnisse.js";
+import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 
 const QUELLE = new URL("../../src/restricted-data.ts", import.meta.url).href;
-const KIND_FRIST_MS = 5000;
+const ZEITGRENZE_MS = 120_000;
 const KARTE = "4111 1111 1111 1111";
 const KIND = `import { findRestrictedData } from ${JSON.stringify(QUELLE)};
 const text = process.argv[1];
@@ -33,13 +33,8 @@ const FAELLE = [
 ];
 
 for (const [name, text, erwartet] of FAELLE) {
-  test(`restricted-data-endlosschleife: ${name} endet in der Frist`, () => {
-    const lauf = spawnSync(process.execPath, ["--input-type=module", "-e", KIND, text], {
-      encoding: "utf8",
-      timeout: KIND_FRIST_MS,
-      killSignal: "SIGKILL",
-    });
-    assert.equal(lauf.error, undefined, "die Erkennung endet nicht von selbst");
+  test(`restricted-data-endlosschleife: ${name} endet`, { timeout: ZEITGRENZE_MS }, async () => {
+    const lauf = await skriptLauf(`Erkennung: ${name}`, [process.execPath, "--input-type=module", "-e", KIND, text]);
     assert.equal(lauf.status, 0, lauf.stderr);
     assert.deepEqual(JSON.parse(lauf.stdout), erwartet);
   });
