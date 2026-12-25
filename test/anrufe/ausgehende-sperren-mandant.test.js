@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seedCall } from "../helpers.js";
+import { RENDER_ENV } from "../prod-env.js";
 import { isoVor } from "../_iel-inbound-harness.js";
 import {
   HTTP_OK,
@@ -96,6 +97,18 @@ test("3395-R4: Stundenlimit - Profil, globales Limit und Fenstergrenze", async (
 
     assert.equal((await rufe(srv, "vorbei")).status, HTTP_OK);
     abgelehnt(await rufe(srv, "knapp"), [HTTP_TOO_MANY, "stundenlimit"], TEXTE.stunde);
+  });
+});
+
+test("Produktion: ein Kunde startet 20 Anrufe je Stunde, der 21. wird mit stundenlimit abgelehnt", async () => {
+  const fruehere = Array.from({ length: 19 }, (_, index) =>
+    seedCall({ id: `alt_${index}`, tenantId: "t-kunde", status: "completed", to: `+49151999900${10 + index}`, startedAt: isoVor(MIN_S) }),
+  );
+  const seed = aufbau([{ name: "kunde", tenant: kontingentSaat() }], { calls: fruehere });
+  await mitServer({ seed, env: { MAX_CALLS_PER_HOUR: RENDER_ENV.MAX_CALLS_PER_HOUR } }, async (srv) => {
+    const zwanzigster = await rufe(srv, "kunde", { to: "+4915112340001" });
+    assert.equal(zwanzigster.status, HTTP_OK, `der 20. Anruf der Stunde muss angenommen werden: ${JSON.stringify(zwanzigster.body)}`);
+    abgelehnt(await rufe(srv, "kunde", { to: "+4915112340002" }), [HTTP_TOO_MANY, "stundenlimit"], TEXTE.stunde);
   });
 });
 
