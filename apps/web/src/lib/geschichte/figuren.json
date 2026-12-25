@@ -2,7 +2,7 @@
   "bilder": "/assets/gestaltung/geschichte/",
   "orte": {
     "ort-zimmer": [
-      { "teil": "figur-caesar", "bild": "caesar", "cx": 112, "unten": 96, "h": 64, "spiegel": true }
+      { "teil": "figur-caesar", "bild": "caesar", "cx": 105, "unten": 96, "h": 64, "spiegel": true }
     ],
     "ort-taverne": [
       { "teil": "figur-koch", "bild": "marcus", "cx": 122, "unten": 107, "h": 70, "spiegel": true, "hut": true }
