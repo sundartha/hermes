@@ -16,12 +16,22 @@ async function standDesAbos() {
   }
 }
 
-async function oeffne() {
-  zeigeAnsicht("laden");
+async function zeigeBestehendesAbo() {
   const stand = await standDesAbos();
-  if (stand === "frei") await buchen(zeigeAnsicht);
-  else zeigeAnsicht(stand);
+  zeigeAnsicht(stand === "frei" ? "unklar" : stand);
 }
 
-document.getElementById("erneut").addEventListener("click", oeffne);
+const rueckkehr = new URLSearchParams(location.search);
+
+async function oeffne() {
+  if (rueckkehr.get("sub") === "account_exists") return zeigeAnsicht("kontoVorhanden");
+  zeigeAnsicht("laden");
+  const stand = await standDesAbos();
+  if (stand !== "frei") return zeigeAnsicht(stand);
+  if (rueckkehr.get("card") === "error") return zeigeAnsicht("zahlungWirdGeprueft");
+  document.getElementById("zahlungGescheitert").hidden = rueckkehr.get("sub") !== "failed";
+  await buchen({ zeige: zeigeAnsicht, zeigeBestehendesAbo });
+}
+
+for (const knopf of document.querySelectorAll("[data-erneut]")) knopf.addEventListener("click", oeffne);
 oeffne();

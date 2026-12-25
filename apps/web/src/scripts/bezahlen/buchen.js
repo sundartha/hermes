@@ -2,6 +2,7 @@ import { confirmCheckoutReady, startCheckoutSession } from "../../lib/api.js";
 import { t } from "../../lib/i18n.js";
 import { PLAN_CATALOG } from "../../lib/plans.js";
 import { ladeStripe } from "../../lib/stripe-laden.js";
+import { fuehrtVomKaufWeg, nachAblehnung } from "./hindernisse.js";
 import { bereiteFormularVor, melde } from "./kaufformular.js";
 
 const STANDARD_TARIF = "business";
@@ -36,12 +37,14 @@ async function haltZustimmungFest(actions, angaben) {
       throw fehler;
     }
   });
-  if (ergebnis.type !== "error") return true;
-  console.error("[bezahlen]", serverFehler ?? ergebnis.error);
-  return false;
+  if (ergebnis.type !== "error") return null;
+  const fehler = serverFehler ?? ergebnis.error;
+  console.error("[bezahlen]", fehler);
+  return fehler;
 }
 
-async function bezahle({ actions, zeige, fassung }, { name, email }) {
+async function bezahle(kauf, { name, email }) {
+  const { actions, zeige } = kauf;
   const gezeigt = gezeigteBetraege();
   const karte = await actions.validateElements();
   if (karte.type === "error") return melde("zahlungsHinweis", karte.error.message);
@@ -49,7 +52,8 @@ async function bezahle({ actions, zeige, fassung }, { name, email }) {
     const benannt = await actions.updateIndividualName(name);
     if (benannt.type === "error") return melde("kaufMeldung", benannt.error.message);
   }
-  if (!(await haltZustimmungFest(actions, { email, fassung }))) return melde("kaufMeldung", t("buchen.nichtGeklappt"));
+  const ablehnung = await haltZustimmungFest(actions, { kasse: kauf.kasse, email, fassung: kauf.fassung() });
+  if (ablehnung) return nachAblehnung(ablehnung, { kauf, tarif: kauf.tarif, ansicht: kauf.ansicht, neueKasse: () => buchen(kauf.ansicht) });
   if (!zeige(actions.getSession())) return false;
   if (gezeigteBetraege() !== gezeigt) return melde("kaufMeldung", t("buchen.betragGeaendert"));
   const ergebnis = await actions.confirm({ email });
@@ -57,45 +61,81 @@ async function bezahle({ actions, zeige, fassung }, { name, email }) {
   return true;
 }
 
-async function oeffneKasse(plan, zeigeAnsicht) {
-  const { clientSecret, publishableKey, email, zustimmung } = await startCheckoutSession(plan.slug);
+let verwerfeKasse = () => {};
+
+async function zeigeBestellung(plan, sitzung, ansicht) {
+  const { kasse, clientSecret, publishableKey, email, zustimmung } = sitzung;
   const Stripe = await ladeStripe();
-  const kasse = Stripe(publishableKey).initCheckoutElementsSdk({ clientSecret });
-  const geladen = await kasse.loadActions();
+  const checkout = Stripe(publishableKey).initCheckoutElementsSdk({ clientSecret });
+  const geladen = await checkout.loadActions();
   if (geladen.type !== "success") throw new Error(geladen.error.message);
 
   let zahlungsfeld = null;
-  let abgebrochen = false;
-  const zeige = (sitzung) => {
-    if (abgebrochen) return false;
-    const werte = betraege(sitzung);
+  let verworfen = false;
+  verwerfeKasse = () => {
+    verworfen = true;
+    zahlungsfeld?.destroy();
+    zahlungsfeld = null;
+  };
+  const gibAuf = (grund) => {
+    verwerfeKasse();
+    ansicht.zeige(grund);
+  };
+  const zeige = (stand) => {
+    if (verworfen) return false;
+    const werte = betraege(stand);
     if (!werte) {
-      abgebrochen = true;
-      zahlungsfeld?.destroy();
       trageEin({ betragMonat: "", betragSetup: "", betragHeute: "" });
       document.getElementById("tarifName").textContent = "";
-      zeigeAnsicht("nichtMoeglich");
+      gibAuf("nichtMoeglich");
       return false;
     }
     trageEin(werte);
     return true;
   };
-  kasse.on("change", zeige);
+  checkout.on("change", zeige);
   if (!zeige(geladen.actions.getSession())) return;
 
-  const kauf = { actions: geladen.actions, zeige, fassung: zustimmung.fassung };
+  let { fassung } = zustimmung;
+  const kauf = {
+    actions: geladen.actions,
+    zeige,
+    ansicht,
+    kasse,
+    tarif: plan.slug,
+    fassung: () => fassung,
+    merkeFassung: (neue) => {
+      fassung = neue;
+    },
+  };
   bereiteFormularVor({ kontoEmail: email, zustimmungText: zustimmung.text, bezahle: (angaben) => bezahle(kauf, angaben) });
   document.getElementById("tarifName").textContent = plan.name;
-  zeigeAnsicht("bestellung");
-  zahlungsfeld = kasse.createPaymentElement({ wallets: { link: "never" } });
+  ansicht.zeige("bestellung");
+  zahlungsfeld = checkout.createPaymentElement({ wallets: { link: "never" } });
+  zahlungsfeld.on("loaderror", ({ error }) => {
+    console.error("[bezahlen]", error);
+    gibAuf("zahlungLaedtNicht");
+  });
   zahlungsfeld.mount("#zahlungsfeld");
 }
 
-export async function buchen(zeigeAnsicht) {
+export async function buchen(ansicht) {
+  verwerfeKasse();
+  ansicht.zeige("laden");
+  const plan = gewaehlterTarif();
+  let sitzung;
   try {
-    await oeffneKasse(gewaehlterTarif(), zeigeAnsicht);
+    sitzung = await startCheckoutSession(plan.slug);
+  } catch (fehler) {
+    if (await fuehrtVomKaufWeg(fehler, ansicht)) return;
+    console.error("[bezahlen]", fehler);
+    ansicht.zeige("nichtMoeglich");
+    return;
+  }
+  try {
+    await zeigeBestellung(plan, sitzung, ansicht);
   } catch (fehler) {
     console.error("[bezahlen]", fehler);
-    zeigeAnsicht("nichtMoeglich");
+    ansicht.zeige("zahlungLaedtNicht");
   }
 }
