@@ -1,5 +1,6 @@
 /* Handy-Fassung der Geschichte: der Chat steht unten, Maße hängen an der Breite des Fensters. */
 [data-fassung="handy"] .fahrt {
+  --zeichnung: 1.6;
   --bw: 1vw;
   --voll: 100lvh;
   --o: clamp(9px, min(calc(2.564 * var(--bw)), calc(var(--voll) * 0.0133)), 14px);
@@ -77,7 +78,27 @@
 
 /* In der Größe des stärksten Zooms gezeichnet und von kamera.js verkleinert: So bleibt die Welt in jeder Stufe scharf. */
 [data-fassung="handy"] .f-lay[data-teil="welt"] {
-  font-size: 1.6em;
+  font-size: calc(var(--zeichnung) * 1em);
+}
+
+/* Die Räume füllen das Bild: Die Wände reichen über den oberen Rand hinaus, das Dach sitzt am Rand der Bühne, am iPhone also hinter
+   der Uhrzeit. Der Rahmen ist 151.5em hoch (1 / 0.0066), ein Ort 100em; darüber kommt der Rand (--bl) in der Größe der Zeichnung. */
+[data-fassung="handy"] .f-dach {
+  top: calc(-51.5em - var(--bl) * var(--zeichnung));
+}
+
+/* Auf niedrigen Schirmen stünde der Dachbalken halb hinter der ersten Blase. */
+@media (max-height: 620px) {
+  [data-fassung="handy"] [data-teil="ort-zimmer"] .f-dach {
+    visibility: hidden;
+  }
+}
+
+/* Die Inschrift im Senat ist kleiner und steht in der Mitte des Ausschnitts, damit sie ganz zu lesen ist. */
+[data-fassung="handy"] .f-inschrift {
+  font-size: 2.27px;
+  letter-spacing: 0.81px;
+  transform: translateX(12px);
 }
 
 /* Die ferne Stadt ist größer, damit Pinien, Tempel und Aquädukt über die Dächer schauen. Die Sterne füllen das Hochformat. */

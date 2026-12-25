@@ -1,0 +1,13 @@
+---
+// Das Dach eines Raums von x = `von` bis `bis`. Am Desktop liegt es auf den Wänden, am Handy sitzt es am oberen Rand der Bühne (handy.css).
+const { von, bis, ziegel } = Astro.props;
+const UEBERSTAND = 6;
+const links = von - UEBERSTAND;
+const breite = bis - von + 2 * UEBERSTAND;
+---
+
+<svg class="f-svg f-dach" viewBox="0 0 160 100">
+  <rect x={links + 1} y="0.2" width={breite - 2} height="6.6" fill={`url(#${ziegel})`} />
+  <rect x={links} y="6.2" width={breite} height="4" fill="#6e3a2b" />
+  <rect x={links} y="6.2" width={breite} height="1" fill="rgba(255,230,200,.18)" />
+</svg>
