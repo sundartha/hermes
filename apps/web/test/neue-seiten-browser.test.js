@@ -3,6 +3,7 @@ import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { AA_NORMAL_TEXT, RATIO_DECIMALS, contrastOf } from "./kontrast.js";
+import { flyingWing } from "./fluegel-im-browser.js";
 import { assertClean as assertCleanPage, clickByText, findChrome, isShown, serveSite, shownText, startBrowser } from "./neue-seite-im-browser.js";
 import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN } from "../src/lib/subscribe.js";
 import { WIDERRUF_LABEL } from "../src/lib/widerruf.js";
@@ -141,6 +142,7 @@ function whatIsShown() {
     lang: document.documentElement.lang,
     scrollWidth: document.documentElement.scrollWidth,
     viewportWidth: innerWidth,
+    wingFlies: Boolean(flyingWing()),
     header: describeHeader(document.querySelector("header")),
     main: describeMain(document.querySelector("main")),
     footer: describeFooter(document.querySelector("footer")),
@@ -150,7 +152,7 @@ function whatIsShown() {
 }
 
 const IN_PAGE_CONSTANTS = { OPAQUE, BYTE_MAX, HEX_RADIX, HEX_DIGITS };
-const IN_PAGE_FUNCTIONS = [isShown, shownText, shownLinks, describeLinks, byteHex, hexOf, lookOf, rowWithPricingAndTerms];
+const IN_PAGE_FUNCTIONS = [flyingWing, isShown, shownText, shownLinks, describeLinks, byteHex, hexOf, lookOf, rowWithPricingAndTerms];
 const IN_PAGE_DESCRIBERS = [describeHeader, describeMain, describeFooter, describeCard, describeVersion, whatIsShown];
 const SHOWN = `(() => {
   ${Object.entries(IN_PAGE_CONSTANTS).map(([name, value]) => `const ${name} = ${value};`).join("\n")}
@@ -185,7 +187,7 @@ function assertHeader(seen, { origin, lang }) {
   const { header } = seen;
   assert.equal(seen.lang, lang, `<html lang> ist „${seen.lang}“ statt „${lang}“`);
   assert.ok(header.shown, "Kopf fehlt");
-  assert.ok(header.images.length > 0, "Kopf: kein sichtbarer Flügel");
+  assert.ok(header.images.length > 0 || seen.wingFlies, "Kopf: kein sichtbarer Flügel, und es fliegt auch keiner über die Seite");
   assert.ok(header.images.every((image) => image.loaded), "Kopf: Flügel nicht geladen");
   assertLink(header.links, { label: words.brand, href: `${origin}/`, where: "Kopf" });
   assertLink(header.links, { label: words.signIn, href: LOGIN_TARGET, where: "Kopf" });
