@@ -16,10 +16,10 @@ function telefonBreite(telefon) {
 }
 
 function festePunkt(sitz, welt, stand) {
-  const { lage, ortX } = welt;
+  const { lage, ortX, kamera } = welt;
   const telefon = lage.telefone[sitz.ort];
   const mitte = ortX[sitz.ort] + telefon.x + telefonBreite(telefon) / HALB;
-  return [mitte - spur(daten.kamera, stand), telefon.y + daten.bote.fuss, sitz.dreh, sitz.groesse];
+  return [...kamera.imBild(stand, mitte, telefon.y + daten.bote.fuss), sitz.dreh, sitz.groesse * kamera.zoomBei(stand)];
 }
 
 function bahnDer(welt) {
@@ -27,9 +27,9 @@ function bahnDer(welt) {
   const sitze = lage.bote.flatMap((sitz, nummer) => [
     [sitz.von, ...festePunkt(sitz, welt, sitz.von)],
     [sitz.bis, ...festePunkt(sitz, welt, sitz.bis)],
-    ...daten.bote.nach[nummer],
+    ...lage.flug.nach[nummer],
   ]);
-  return [...daten.bote.vor, ...sitze];
+  return [...lage.flug.vor, ...sitze];
 }
 
 function frachtBei(stand) {
@@ -37,10 +37,13 @@ function frachtBei(stand) {
   return Math.max(0, ...daten.bote.fracht.map(([von, bis]) => strecke(stand, von, von + auf) * (1 - glatt(strecke(stand, bis - ab, bis)))));
 }
 
-export function neuerBote(element, lage, orte) {
+export function neuerBote(element, { lage, orte, kamera }) {
   const ortX = Object.fromEntries(orte.map((ort) => [ort.dataset.teil, Number(ort.dataset.x)]));
-  const welt = { lage, ortX };
-  const bahn = bahnDer(welt);
+  const welt = { lage, ortX, kamera };
+  let bahn = [];
+  const messe = () => {
+    bahn = bahnDer(welt);
+  };
   const lageBei = (stand) => {
     const sitz = lage.bote.find(({ von, bis }) => stand >= von && stand <= bis);
     return sitz ? festePunkt(sitz, welt, stand) : SPALTEN.map((spalte) => spur(bahn, stand, spalte));
@@ -61,5 +64,5 @@ export function neuerBote(element, lage, orte) {
     const abstand = Math.min(1, ...fenster.map(([von, bis]) => (stand < von ? von - stand : stand > bis ? stand - bis : 0)));
     return klemme(abstand / daten.bote.teiler);
   };
-  return { frachtBei, lageBei, luftBei, setze, zeige };
+  return { frachtBei, lageBei, luftBei, messe, setze, zeige };
 }
