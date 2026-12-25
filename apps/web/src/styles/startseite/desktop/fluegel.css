@@ -1,0 +1,31 @@
+/* Der fliegende Flügel der Desktop-Fassung, nach vorlage/desktop (saal.css). Die Klassen setzt
+   scripts/startseite/fluegel/desktop.js: .flug-an, solange er fliegt, .flug-los, sobald er vom Logo abgehoben hat.
+   Er liegt unter der Cookie-Karte und über allem anderen. */
+.flug {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 20;
+  max-width: none;
+  pointer-events: none;
+  will-change: transform;
+}
+
+/* Es ist immer nur ein Flügel zu sehen. */
+.flug-an .kopf .marke img,
+.flug-an [data-fassung="desktop"] .sw-fluegel {
+  visibility: hidden;
+}
+
+.flug-an .kopf .marke :is(picture, img) {
+  transition: width 0.7s cubic-bezier(0.3, 0.7, 0.2, 1), margin 0.7s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+
+/* Der Name rückt an die Stelle des Flügels. */
+.flug-los .kopf .marke img {
+  width: 0;
+}
+
+.flug-los .kopf .marke picture {
+  margin-right: -0.5rem;
+}

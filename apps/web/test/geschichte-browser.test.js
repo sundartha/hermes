@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
+import { flyingWing } from "./fluegel-im-browser.js";
 import { assertClean, findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { STRINGS } from "../src/lib/i18n.js";
 import geschichte from "../src/lib/texte/geschichte.js";
@@ -17,6 +18,7 @@ const FASSUNGEN = Object.freeze([
   { name: "handy", groesse: { width: 390, height: 844, touch: true }, chat: true, ueberstand: true },
   { name: "desktop", groesse: { width: 1280, height: 800 }, chat: false },
   { name: "handy", groesse: { width: 320, height: 640, touch: true }, chat: true, ueberstand: true, klein: true },
+  { name: "desktop", groesse: { width: 768, height: 1024 }, chat: false, hoch: true },
 ]);
 const HANDY = FASSUNGEN[0].groesse;
 const BREITER = Object.freeze([{ width: 768, height: 1024 }, FASSUNGEN[1].groesse, { width: 1920, height: 1080 }]);
@@ -25,6 +27,7 @@ const TOLERANZ_PX = 1;
 const RUHE_MS = 300;
 const BILD_MS = 50;
 const HOECHSTENS_BILDER = 40;
+const BILDER_BIS_DER_FLUEGEL_ANKOMMT = 20;
 const MAX_BLASEN_HANDY = 2;
 const DEADLINE_MS = 15_000;
 const POLL_MS = 50;
@@ -203,27 +206,25 @@ function teileMessen(buehnen, optionen) {
   });
 }
 
-function boteMessen(buehnen, optionen) {
+function eigenerFluegel(el, mindestDeckkraft) {
+  let deckkraft = 1;
+  for (let stufe = el; stufe; stufe = stufe.parentElement) deckkraft *= Number(getComputedStyle(stufe).opacity);
+  const gezeigt = el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && deckkraft >= mindestDeckkraft;
+  return { gezeigt, box: el.getBoundingClientRect() };
+}
+
+function boteMessen(buehnen, optionen, mess) {
   const teil = (name) => buehnen.map((buehne) => buehne.querySelector(`[data-teil="${name}"]`)).find(Boolean) ?? null;
   const namen = ["fluegel", ...optionen.telefone];
   const ohne = namen.filter((name) => !teil(name));
   if (ohne.length > 0) return { fehlt: `auf der Bühne fehlt ${ohne.map((name) => `[data-teil="${name}"]`).join(", ")}` };
-  const wirksam = (el) => {
-    let wert = 1;
-    for (let stufe = el; stufe; stufe = stufe.parentElement) wert *= Number(getComputedStyle(stufe).opacity);
-    return wert;
-  };
-  const kasten = (el) => {
-    const box = el.getBoundingClientRect();
-    return { links: box.left, rechts: box.right, oben: box.top, unten: box.bottom, hoehe: box.height };
-  };
-  const fluegel = teil("fluegel");
-  const box = fluegel.getBoundingClientRect();
-  const imFenster = box.width > 1 && box.height > 1 && box.right > 0 && box.bottom > 0 && box.left < innerWidth && box.top < innerHeight;
-  const sichtbar = imFenster && fluegel.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && wirksam(fluegel) >= optionen.mindestDeckkraft;
+  const kasten = (box) => ({ links: box.left, rechts: box.right, oben: box.top, unten: box.bottom, hoehe: box.height });
+  const fliegender = mess.flyingWing();
+  const { gezeigt, box } = fliegender ? { gezeigt: true, box: fliegender } : mess.eigenerFluegel(teil("fluegel"), optionen.mindestDeckkraft);
+  const imFenster = [box.width > 1, box.height > 1, box.right > 0, box.bottom > 0, box.left < innerWidth, box.top < innerHeight].every(Boolean);
   return {
-    fluegel: { sichtbar, ...kasten(fluegel) },
-    telefone: Object.fromEntries(optionen.telefone.map((name) => [name, kasten(teil(name))])),
+    fluegel: { sichtbar: imFenster && gezeigt, ...kasten(box) },
+    telefone: Object.fromEntries(optionen.telefone.map((name) => [name, kasten(teil(name).getBoundingClientRect())])),
   };
 }
 
@@ -375,7 +376,7 @@ function fehltEtwas(buehnen, optionen, mess) {
     [optionen.zoom, mess.zoomMessen],
     [optionen.hintergrund, mess.hintergrundMessen],
   ];
-  return pruefungen.map(([an, messen]) => an && messen(buehnen, optionen).fehlt).find(Boolean);
+  return pruefungen.map(([an, messen]) => an && messen(buehnen, optionen, mess).fehlt).find(Boolean);
 }
 
 async function zusatzProbe(buehnen, optionen, mess) {
@@ -383,21 +384,36 @@ async function zusatzProbe(buehnen, optionen, mess) {
   if (optionen.zoom) return { zoom: mess.zoomMessen(buehnen, optionen) };
   if (optionen.hochformat) return mess.hochformatMessen(buehnen, optionen, mess);
   if (optionen.klassen) return { klassen: mess.klassenMessen(optionen) };
-  const bote = mess.boteMessen(buehnen, optionen);
+  const bote = mess.boteMessen(buehnen, optionen, mess);
   if (!optionen.ruhig) return { bote };
   await new Promise((fertig) => setTimeout(fertig, optionen.ruheMs));
-  return { bote, nachher: mess.boteMessen(buehnen, optionen) };
+  return { bote, nachher: mess.boteMessen(buehnen, optionen, mess) };
 }
 
 function uhrOhneEingriff() {
-  return { echtesBild: () => new Promise((fertig) => requestAnimationFrame(() => fertig())), spieleAb() {}, gibZurueck() {} };
+  const naechstesBild = window.requestAnimationFrame;
+  const warteBilder = async (anzahl) => {
+    for (let bilder = 0; bilder < anzahl; bilder += 1) await new Promise((fertig) => naechstesBild.call(window, () => fertig()));
+  };
+  return { warteBilder, async beginne() {}, spieleAb() {}, gibZurueck() {} };
 }
 
-function uhrDieJedesGleitenZuEndeSpielt({ bildMs, hoechstensBilder }) {
+function uhrDieJedesGleitenZuEndeSpielt({ bildMs, hoechstensBilder, fluegelBilder, telefone, bilder: echteBilder }, { uhrOhneEingriff }) {
+  const { warteBilder } = uhrOhneEingriff();
   const echt = { requestAnimationFrame: window.requestAnimationFrame, cancelAnimationFrame: window.cancelAnimationFrame };
   const wartend = new Map();
   let nummer = 0;
   let jetzt = 0;
+  let immerWartend = 0;
+  const spieleBild = () => {
+    const dran = [...wartend.values()];
+    wartend.clear();
+    jetzt = Math.max(jetzt, performance.now()) + bildMs;
+    for (const rueckruf of dran) rueckruf(jetzt);
+  };
+  const spieleBilder = (anzahl) => {
+    for (let bilder = 0; bilder < anzahl; bilder += 1) spieleBild();
+  };
   window.requestAnimationFrame = (rueckruf) => {
     nummer += 1;
     wartend.set(nummer, rueckruf);
@@ -408,15 +424,19 @@ function uhrDieJedesGleitenZuEndeSpielt({ bildMs, hoechstensBilder }) {
     echt.cancelAnimationFrame.call(window, welche);
   };
   return {
-    echtesBild: () => new Promise((fertig) => echt.requestAnimationFrame.call(window, () => fertig())),
+    warteBilder,
+    async beginne() {
+      await warteBilder(echteBilder);
+      spieleBilder(hoechstensBilder);
+      immerWartend = wartend.size;
+      if (immerWartend > 0 && !document.querySelector("canvas")) throw new Error("Die Seite fordert ohne Scrollen immer weiter Bilder an, obwohl kein Flügel fliegt");
+    },
     spieleAb() {
-      for (let bilder = 0; wartend.size > 0; bilder += 1) {
-        if (bilder === hoechstensBilder) throw new Error(`Die Seite kommt nach dem Scrollen auch nach ${hoechstensBilder} Bildern nicht zur Ruhe`);
-        const dran = [...wartend.values()];
-        wartend.clear();
-        jetzt = Math.max(jetzt, performance.now()) + bildMs;
-        for (const rueckruf of dran) rueckruf(jetzt);
+      for (let bilder = 0; wartend.size > immerWartend; bilder += 1) {
+        if (bilder === hoechstensBilder) throw new Error(`Die Geschichte kommt nach dem Scrollen auch nach ${hoechstensBilder} Bildern nicht zur Ruhe`);
+        spieleBild();
       }
+      if (immerWartend > 0 && telefone) spieleBilder(fluegelBilder);
     },
     gibZurueck() {
       Object.assign(window, echt);
@@ -428,7 +448,7 @@ function uhrDieJedesGleitenZuEndeSpielt({ bildMs, hoechstensBilder }) {
 function imSeitenSkript(optionen, mess) {
   const { weltMessen, teileMessen } = mess;
   const normalText = (text) => text.replace(/\s+/gu, " ").trim();
-  const uhr = optionen.ruhig ? mess.uhrOhneEingriff() : mess.uhrDieJedesGleitenZuEndeSpielt(optionen);
+  const uhr = optionen.ruhig ? mess.uhrOhneEingriff() : mess.uhrDieJedesGleitenZuEndeSpielt(optionen, mess);
   const warte = (ms) => new Promise((fertig) => setTimeout(fertig, ms));
   const section = document.querySelector(`[data-geschichte="${optionen.fassung}"]`);
   const buehnen = section ? [...section.querySelectorAll('[aria-hidden="true"]')].filter((el) => !el.parentElement.closest('[aria-hidden="true"]')) : [];
@@ -497,7 +517,7 @@ function imSeitenSkript(optionen, mess) {
 
   async function probe(stelle) {
     scrollTo({ top: stelle, behavior: "instant" });
-    for (let bilder = 0; bilder < optionen.bilder; bilder += 1) await uhr.echtesBild();
+    await uhr.warteBilder(optionen.bilder);
     uhr.spieleAb();
     const sichtbar = sichtbareTexte();
     if (optionen.klassen || optionen.telefone || optionen.hochformat || optionen.zoom || optionen.hintergrund) return { stelle, sichtbar, ...(await mess.zusatzProbe(buehnen, optionen, mess)) };
@@ -534,7 +554,7 @@ function imSeitenSkript(optionen, mess) {
   if (buehnen.length === 0) return { fehlt: "keine Bühne mit aria-hidden in der Section" };
   const ohne = mess.fehltEtwas(buehnen, optionen, mess);
   if (ohne) return { fehlt: ohne };
-  return fahre().finally(() => uhr.gibZurueck());
+  return uhr.beginne().then(fahre).finally(() => uhr.gibZurueck());
 }
 
 function lauf(tab, optionen) {
@@ -546,11 +566,12 @@ function lauf(tab, optionen) {
     ruheMs: RUHE_MS,
     bildMs: BILD_MS,
     hoechstensBilder: HOECHSTENS_BILDER,
+    fluegelBilder: BILDER_BIS_DER_FLUEGEL_ANKOMMT,
     zeigen: ZEIGEN,
     himmel: HIMMEL,
     ...optionen,
   };
-  return tab.evaluate(`(${imSeitenSkript})(${JSON.stringify(voll)}, { uhrOhneEingriff: ${uhrOhneEingriff}, uhrDieJedesGleitenZuEndeSpielt: ${uhrDieJedesGleitenZuEndeSpielt}, weltMessen: ${weltMessen}, teileMessen: ${teileMessen}, boteMessen: ${boteMessen}, klassenMessen: ${klassenMessen}, zusatzProbe: ${zusatzProbe}, hochformatMessen: ${hochformatMessen}, zoomMessen: ${zoomMessen}, hintergrundMessen: ${hintergrundMessen}, fehltEtwas: ${fehltEtwas}, huelle: ${huelle} })`);
+  return tab.evaluate(`(${imSeitenSkript})(${JSON.stringify(voll)}, { uhrOhneEingriff: ${uhrOhneEingriff}, uhrDieJedesGleitenZuEndeSpielt: ${uhrDieJedesGleitenZuEndeSpielt}, weltMessen: ${weltMessen}, teileMessen: ${teileMessen}, boteMessen: ${boteMessen}, flyingWing: ${flyingWing}, eigenerFluegel: ${eigenerFluegel}, klassenMessen: ${klassenMessen}, zusatzProbe: ${zusatzProbe}, hochformatMessen: ${hochformatMessen}, zoomMessen: ${zoomMessen}, hintergrundMessen: ${hintergrundMessen}, fehltEtwas: ${fehltEtwas}, huelle: ${huelle} })`);
 }
 
 function geprueft(ergebnis) {
@@ -881,11 +902,11 @@ async function titelBehaeltSchrift(tab) {
 }
 
 function bildGroessen(fassung) {
-  const bilder = [...document.querySelectorAll(`[data-geschichte="${fassung}"] img`)].filter((bild) => bild.checkVisibility());
-  return bilder.map((bild) => {
+  const alle = [...document.querySelectorAll(`[data-geschichte="${fassung}"] img`)];
+  return alle.filter((bild) => bild.checkVisibility()).map((bild) => {
     const { width, height } = getComputedStyle(bild);
     const teil = bild.closest("[data-teil]")?.dataset.teil ?? "ohne Teil";
-    return { bild: `${teil}: ${bild.src.split("/").at(-1)}`, breite: parseFloat(width), hoehe: parseFloat(height), geladen: bild.naturalWidth > 0 };
+    return { nummer: alle.indexOf(bild), bild: `${teil}: ${bild.src.split("/").at(-1)}`, breite: parseFloat(width), hoehe: parseFloat(height), geladen: bild.naturalWidth > 0 };
   });
 }
 
@@ -904,7 +925,7 @@ async function bilderBehaltenGroesse(tab, fassung) {
   );
   await tab.settle();
   const nachher = await messen();
-  const paare = nachher.map((jetzt, nummer) => [vorher[nummer], jetzt]);
+  const paare = nachher.map((jetzt) => [vorher.find((davor) => davor.nummer === jetzt.nummer), jetzt]).filter(([davor]) => davor);
   const springt = paare.filter(([davor, jetzt]) => ["breite", "hoehe"].some((mass) => Math.abs(jetzt[mass] - davor[mass]) > TOLERANZ_PX));
   assert.deepEqual(
     springt.map(([davor, jetzt]) => `${jetzt.bild}: ${davor.breite}×${davor.hoehe} px vor dem Laden, ${jetzt.breite}×${jetzt.hoehe} px danach`),
@@ -1587,22 +1608,35 @@ async function fensterNebenDemKoch(tab, fassung) {
   pruefeFensterNebenDemKoch(geprueft(await lauf(tab, { ...optionen, rueckwaerts: true })), -1);
 }
 
-function pruefeKarteNebenDenBlasen(proben, richtung) {
+function pruefeNebenDenBlasen(proben, richtung, { teil, name }) {
   const wort = richtung > 0 ? "Vorwärts" : "Rückwärts";
-  const mitKarte = proben.filter(({ zoom: { teile: gemessen } }) => gemessen[GASTMAHL_KARTE].zuSehen);
-  assert.ok(mitKarte.length > 0, `${wort}: Die Gastmahl-Karte ist beim Scrollen nie zu sehen - die Prüfung misst dann nichts`);
-  const verdeckte = mitKarte.flatMap((probe) => {
-    const karte = probe.zoom.teile[GASTMAHL_KARTE];
-    const darunter = probe.sichtbar.filter((blase) => schneiden(karte, blase));
+  const offen = proben.filter(({ zoom: { teile: gemessen } }) => gemessen[teil].zuSehen);
+  assert.ok(offen.length > 0, `${wort}: ${name} ist beim Scrollen nie zu sehen - die Prüfung misst dann nichts`);
+  const verdeckte = offen.flatMap((probe) => {
+    const darunter = probe.sichtbar.filter((blase) => schneiden(probe.zoom.teile[teil], blase));
     return darunter.map((blase) => `${wo(probe)}: verdeckt Blase ${blase.id}`);
   });
-  assert.deepEqual(verdeckte.slice(0, ZEIGEN), [], `${wort}: Die Gastmahl-Karte hängt über einer Sprechblase, der Satz ist nicht zu lesen`);
+  assert.deepEqual(verdeckte.slice(0, ZEIGEN), [], `${wort}: ${name} hängt über einer Sprechblase, der Satz ist nicht zu lesen`);
+}
+
+const KARTE = Object.freeze({ teil: GASTMAHL_KARTE, name: "Die Gastmahl-Karte" });
+const FENSTER = Object.freeze({ teil: HERMES_FENSTER, name: "Das Hermes-Fenster" });
+
+async function nebenDenBlasen(tab, optionen, einblendungen) {
+  const voll = { ...optionen, decktNicht: einblendungen.map((eintrag) => eintrag.teil) };
+  const vor = geprueft(await lauf(tab, voll));
+  for (const eintrag of einblendungen) pruefeNebenDenBlasen(vor, 1, eintrag);
+  const zurueck = geprueft(await lauf(tab, { ...voll, rueckwaerts: true }));
+  for (const eintrag of einblendungen) pruefeNebenDenBlasen(zurueck, -1, eintrag);
 }
 
 async function karteNebenDenBlasen(tab, fassung) {
-  const optionen = zoomOptionen(fassung, { decktNicht: [GASTMAHL_KARTE] });
-  pruefeKarteNebenDenBlasen(geprueft(await lauf(tab, optionen)), 1);
-  pruefeKarteNebenDenBlasen(geprueft(await lauf(tab, { ...optionen, rueckwaerts: true })), -1);
+  await nebenDenBlasen(tab, zoomOptionen(fassung), [KARTE]);
+}
+
+async function karteUndFensterNebenDenBlasen(tab, fassung) {
+  const blasen = blasenTexte("en").filter((blase) => blase.id !== SCHLUSS);
+  await nebenDenBlasen(tab, zoomOptionen(fassung, { blasen }), [KARTE, FENSTER]);
 }
 
 const FERNE_STADT = Object.freeze(["ferne", "nahe"]);
@@ -1698,8 +1732,109 @@ async function bodenBisZumRand(tab, fassung) {
   );
 }
 
+const ORT_MAL_FENSTER_HOCHKANT = 1.15;
+const TABLET_HOCHKANT = Object.freeze({ width: 768, height: 1024 });
+const TABLET_QUER = Object.freeze({ width: 1024, height: 768 });
+const DREH_SCHRITTE = 8;
+const DREH_STELLEN = Object.freeze([...Array(DREH_SCHRITTE + 1).keys()].map((nummer) => nummer / DREH_SCHRITTE));
+const DREH_TEILE = Object.freeze([...ORTE.map((ort) => ort.teil), "sonne", "mond", "uhr", "fluegel", HERMES_FENSTER, GASTMAHL_KARTE, ...TELEFONE]);
+
+async function hochkantGroesserAlsQuer(tab, fassung) {
+  const proben = geprueft(await lauf(tab, zoomOptionen(fassung)));
+  const erzaehlt = proben.filter((probe) => probe.sichtbar.length > 0);
+  assert.ok(erzaehlt.length > 0, "Beim Scrollen ist nie ein Satz der Geschichte zu sehen - die Prüfung misst dann nichts");
+  const mal = (probe) => probe.zoom.breite / probe.zoom.fenster;
+  const zuKlein = erzaehlt.filter((probe) => mal(probe) < ORT_MAL_FENSTER_HOCHKANT);
+  assert.deepEqual(
+    zuKlein.slice(0, ZEIGEN).map((probe) => `${wo(probe)}: ein Ort ist ${probe.zoom.breite} px breit, ${mal(probe).toFixed(MAL_STELLEN)}-mal das Fenster (${probe.zoom.fenster} px)`),
+    [],
+    `Im hochkant stehenden Fenster zeigt die Desktop-Fassung den Ausschnitt des Querformats: Der ganze Ort steht klein am unteren Rand. Wie in der Vorlage ist er dort mindestens ${ORT_MAL_FENSTER_HOCHKANT}-mal so breit wie das Fenster, und die Kamera zeigt den Teil, in dem gerade etwas geschieht`,
+  );
+}
+
+async function lagenDerTeile({ fassung, stellen, teile: gesucht, ruheMs, fristMs }) {
+  const section = document.querySelector(`[data-geschichte="${fassung}"]`);
+  const warte = () => new Promise((fertig) => setTimeout(fertig, ruheMs));
+  const messe = () =>
+    gesucht.map((name) => {
+      const el = section.querySelector(`[data-teil="${name}"]`);
+      if (!el) return { name, fehlt: true };
+      const box = el.getBoundingClientRect();
+      return { name, sichtbar: el.checkVisibility({ opacityProperty: true, visibilityProperty: true }), lage: [box.left, box.top, box.width, box.height].map(Math.round) };
+    });
+  const bisAllesSteht = async () => {
+    const ende = performance.now() + fristMs;
+    let vorher = null;
+    let jetzt = messe();
+    while (JSON.stringify(vorher) !== JSON.stringify(jetzt) && performance.now() < ende) {
+      await warte();
+      vorher = jetzt;
+      jetzt = messe();
+    }
+    return jetzt;
+  };
+  const gemessen = [];
+  for (const anteil of stellen) {
+    const box = section.getBoundingClientRect();
+    scrollTo({ top: box.top + scrollY + anteil * (box.height - innerHeight), behavior: "instant" });
+    gemessen.push({ anteil, teile: await bisAllesSteht() });
+  }
+  return gemessen;
+}
+
+function andereLage(gedreht, frisch) {
+  return gedreht.flatMap(({ anteil, teile: jetzt }, nummer) =>
+    jetzt.flatMap((teil, stelle) => {
+      const soll = frisch[nummer].teile[stelle];
+      const gleich = teil.sichtbar === soll.sichtbar && (!teil.sichtbar || teil.lage.every((mass, seite) => Math.abs(mass - soll.lage[seite]) <= TOLERANZ_PX));
+      const zeige = ({ sichtbar, lage }) => (sichtbar ? `links ${lage[0]}, oben ${lage[1]}, ${lage[2]}×${lage[3]} px` : "nicht zu sehen");
+      return gleich ? [] : [`nach ${Math.round(anteil * PROZENT)} % der Geschichte, ${teil.name}: gedreht ${zeige(teil)}; frisch geladen ${zeige(soll)}`];
+    }),
+  );
+}
+
+async function drehenOhneNeuladen(tab, fassung) {
+  const optionen = { fassung: fassung.name, stellen: DREH_STELLEN, teile: DREH_TEILE, ruheMs: RUHE_MS, fristMs: DEADLINE_MS };
+  const messen = async () => {
+    const lagen = await tab.evaluate(`(${lagenDerTeile})(${JSON.stringify(optionen)})`);
+    const [{ teile: amAnfang }] = lagen;
+    const fehlen = amAnfang.filter((teil) => teil.fehlt).map((teil) => teil.name);
+    assert.deepEqual(fehlen, [], "Diese Teile fehlen auf der Bühne");
+    return lagen;
+  };
+  const ortMalFenster = ([{ teile: amAnfang }], { width }) => {
+    const [, , breite] = amAnfang.find((teil) => teil.name === ZOOM_ORT).lage;
+    return breite / width;
+  };
+
+  const hochkant = await messen();
+  const ladungen = tab.loads();
+  await tab.resize(TABLET_QUER);
+  const querGedreht = await messen();
+  await tab.resize(TABLET_HOCHKANT);
+  const zurueckgedreht = await messen();
+  assert.equal(tab.loads(), ladungen, "Beim Drehen lädt die Seite neu");
+
+  await tab.resize(TABLET_QUER);
+  await oeffne(tab);
+  const querFrisch = await messen();
+  assert.deepEqual(andereLage(querGedreht, querFrisch).slice(0, ZEIGEN), [], "Von hochkant auf quer gedreht steht das Bild anders da als in einer Seite, die gleich quer geladen wurde");
+  assert.deepEqual(andereLage(zurueckgedreht, hochkant).slice(0, ZEIGEN), [], "Quer und wieder zurück auf hochkant gedreht steht das Bild anders da als vorher");
+  const [malHochkant, malQuer] = [ortMalFenster(hochkant, TABLET_HOCHKANT), ortMalFenster(querGedreht, TABLET_QUER)];
+  assert.ok(
+    malHochkant >= ORT_MAL_FENSTER_HOCHKANT && Math.abs(malQuer - 1) <= ZOOM_TOLERANZ,
+    `Beim Drehen wechselt der Ausschnitt nicht: Hochkant ist ein Ort ${malHochkant.toFixed(MAL_STELLEN)}-mal so breit wie das Fenster (nötig mindestens ${ORT_MAL_FENSTER_HOCHKANT}), quer ${malQuer.toFixed(MAL_STELLEN)}-mal (nötig 1, der ganze Ort)`,
+  );
+}
+
+function laeuftIn(fall, fassung) {
+  if (fassung.hoch) return Boolean(fall.hoch);
+  if (fall.nur && fall.nur !== fassung.name) return false;
+  return !fassung.klein || Boolean(fall.klein);
+}
+
 const FAELLE = Object.freeze([
-  { name: "vorwärts erscheinen die Blasen in der Reihenfolge des Tages, die Bühne steht fest, rückwärts kommen sie umgekehrt zurück", klein: true, ablauf: vorwaertsUndZurueck },
+  { name: "vorwärts erscheinen die Blasen in der Reihenfolge des Tages, die Bühne steht fest, rückwärts kommen sie umgekehrt zurück", klein: true, hoch: true, ablauf: vorwaertsUndZurueck },
   {
     name: "„weniger Bewegung“: an jedem Halt steht die Bühne still, nichts läuft, und jeder Satz ist einmal ganz zu sehen",
     vorher: { methode: "Emulation.setEmulatedMedia", werte: { features: [{ name: "prefers-reduced-motion", value: "reduce" }] } },
@@ -1721,11 +1856,13 @@ const FAELLE = Object.freeze([
   },
   {
     name: "Hermes ruft den Koch an: sein Telefon klingelt mit Decline/Accept, dann verbunden, das Hermes-Fenster wählt mit dem Auftrag, ist im Gespräch und zeigt das Ergebnis; im Senat klingelt Kleopatra und Hermes spricht für Caesar; der Tagesplan hat das Gastmahl, die Gastmahl-Karte geht von 40 auf 52 Gäste und auf alles erledigt; rückwärts gehen die Stände zurück",
+    hoch: true,
     ablauf: telefoneUndPlan,
   },
   { name: "während an einem Ort gesprochen oder telefoniert wird, sind seine Telefone und der Tagesplan ganz im Fenster und von seinen Figuren das Gesicht", nur: "handy", klein: true, ablauf: figurenImFenster },
   {
     name: "der Bote: während Hermes den Koch anruft und während Kleopatra Caesar anruft, sitzt der Flügel oben auf dem Telefon des Anrufs, dazwischen fliegt er beim Scrollen, vorwärts und rückwärts",
+    hoch: true,
     ablauf: derBote,
   },
   {
@@ -1740,7 +1877,7 @@ const FAELLE = Object.freeze([
     klein: true,
     ablauf: buehneFuelltDasFenster,
   },
-  { name: "im Hochformat liegt an jedem Ort das Gesicht dessen, der gerade spricht, im Fenster, und keine Blase verdeckt seinen Kopf", nur: "handy", klein: true, ablauf: kopfImFenster },
+  { name: "im Hochformat liegt an jedem Ort das Gesicht dessen, der gerade spricht, im Fenster, und keine Blase verdeckt seinen Kopf", nur: "handy", klein: true, hoch: true, ablauf: kopfImFenster },
   { name: "die Welt ist am Anfang der Geschichte groß wie in der Vorlage: das Schlafzimmer ist mindestens doppelt so breit wie das Fenster", nur: "handy", klein: true, ablauf: weltSoGrossWieInDerVorlage },
   {
     name: "die Kamera zoomt an den Halten hinein: ans Fenster des Schlafzimmers, bevor a1 erscheint, in den Senat während c1–c3 und in den Garten während d1–d4, vorwärts und rückwärts",
@@ -1760,6 +1897,9 @@ const FAELLE = Object.freeze([
   { name: "im Senat und im Garten schaut die ferne Stadt in der oberen Fensterhälfte über die Dächer", nur: "handy", klein: true, ablauf: ferneStadtUeberDenDaechern },
   { name: "während gesprochen wird, reicht der Boden bis unter die Unterkante des Fensters, darunter ist kein Himmel", nur: "handy", klein: true, ablauf: bodenBisZumRand },
   { name: "der Hinweis „weiter“ steht nur am Anfang der Geschichte, vor der ersten Blase, und kommt rückwärts dort wieder", nur: "handy", klein: true, ablauf: weiterNurAmAnfang },
+  { name: "weder die Gastmahl-Karte noch das Hermes-Fenster hängt je über einer Sprechblase, vorwärts und rückwärts", nur: "hochkant", hoch: true, ablauf: karteUndFensterNebenDenBlasen },
+  { name: "im hochkant stehenden Fenster ist die Welt größer als im Querformat, die Kamera zeigt einen Ausschnitt statt des ganzen Ortes", nur: "hochkant", hoch: true, ablauf: hochkantGroesserAlsQuer },
+  { name: "dreht man das Fenster von 768×1024 auf 1024×768 und zurück, wechselt der Ausschnitt ohne Neuladen, und das Bild ist dasselbe wie frisch geladen", nur: "hochkant", hoch: true, ablauf: drehenOhneNeuladen },
 ]);
 
 describe("Die Geschichte auf /neu/ im Browser", { skip: SKIP, concurrency: 3 }, () => {
@@ -1795,7 +1935,7 @@ describe("Die Geschichte auf /neu/ im Browser", { skip: SKIP, concurrency: 3 }, 
       }
     });
 
-    for (const fall of FAELLE.filter((kandidat) => (!kandidat.nur || kandidat.nur === fassung.name) && (!fassung.klein || kandidat.klein))) {
+    for (const fall of FAELLE.filter((kandidat) => laeuftIn(kandidat, fassung))) {
       test(`${fassung.groesse.width} px (${fassung.name}): ${fall.name}, ohne CSP-Verstoß, fremde Anfrage und Überlauf`, async () => {
         const tab = await browser.openTab(fassung.groesse);
         try {
