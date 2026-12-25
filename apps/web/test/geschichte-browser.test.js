@@ -14,8 +14,9 @@ const HTTP_OK = 200;
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 const FASSUNGEN = Object.freeze([
-  { name: "handy", groesse: { width: 390, height: 844 }, chat: true },
+  { name: "handy", groesse: { width: 390, height: 844 }, chat: true, ueberstand: true },
   { name: "desktop", groesse: { width: 1280, height: 800 }, chat: false },
+  { name: "handy", groesse: { width: 320, height: 640 }, chat: true, ueberstand: true, klein: true },
 ]);
 const HANDY = FASSUNGEN[0].groesse;
 const BREITER = Object.freeze([{ width: 768, height: 1024 }, FASSUNGEN[1].groesse, { width: 1920, height: 1080 }]);
@@ -228,7 +229,35 @@ function klassenMessen(optionen) {
   return { an: kopf.contains("fahrt-an"), durch: kopf.contains("fahrt-durch"), zu: kopf.contains("fahrt-zu"), oben: box.top, unten: box.bottom, fenster: innerHeight };
 }
 
+function huelle(elemente) {
+  const boxen = elemente.map((el) => el.getBoundingClientRect());
+  const seite = (name, wahl) => wahl(...boxen.map((box) => box[name]));
+  return { links: seite("left", Math.min), rechts: seite("right", Math.max), oben: seite("top", Math.min), unten: seite("bottom", Math.max) };
+}
+
+function hochformatMessen(buehnen, optionen, mess) {
+  const section = document.querySelector(`[data-fassung="${optionen.fassung}"] section`);
+  const kasten = (box) => ({ links: box.left, rechts: box.right, oben: box.top, unten: box.bottom });
+  const buehne = mess.huelle(buehnen);
+  const hinweis = buehnen.map((kandidat) => kandidat.querySelector('[data-teil="weiter"]')).find(Boolean) ?? null;
+  const zuSehen = (el) => {
+    let deckkraft = 1;
+    for (let stufe = el; stufe; stufe = stufe.parentElement) deckkraft *= Number(getComputedStyle(stufe).opacity);
+    const box = el.getBoundingClientRect();
+    const rand = optionen.toleranz;
+    const ganzImFenster = box.width > 1 && box.height > 1 && box.left >= -rand && box.top >= -rand && box.right <= innerWidth + rand && box.bottom <= innerHeight + rand;
+    return ganzImFenster && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && deckkraft >= optionen.mindestDeckkraft;
+  };
+  const weiter = hinweis ? zuSehen(hinweis) : null;
+  return {
+    rahmen: { section: kasten(section.getBoundingClientRect()), buehne, breite: innerWidth, hoehe: innerHeight },
+    weiter,
+    figuren: mess.teileMessen(buehnen, optionen),
+  };
+}
+
 async function zusatzProbe(buehnen, optionen, mess) {
+  if (optionen.hochformat) return mess.hochformatMessen(buehnen, optionen, mess);
   if (optionen.klassen) return { klassen: mess.klassenMessen(optionen) };
   const bote = mess.boteMessen(buehnen, optionen);
   if (!optionen.ruhig) return { bote };
@@ -287,7 +316,8 @@ function imSeitenSkript(optionen, mess) {
       const treffer = blase.texte.map((text) => kandidaten.find((kandidat) => kandidat.text === text && ganzSichtbar(kandidat.el))?.el);
       if (treffer.every(Boolean)) {
         const buehne = buehnen.find((kandidat) => kandidat.contains(treffer[0]));
-        gefunden.push({ id: blase.id, oben: Math.min(...treffer.map((el) => el.getBoundingClientRect().top)), buehneOben: buehne.getBoundingClientRect().top });
+        const rahmen = buehne.getBoundingClientRect();
+        gefunden.push({ id: blase.id, ...mess.huelle(treffer), buehneOben: rahmen.top, buehneUnten: rahmen.bottom, fenster: innerHeight });
       }
     }
     return gefunden;
@@ -309,7 +339,7 @@ function imSeitenSkript(optionen, mess) {
     scrollTo({ top: stelle, behavior: "instant" });
     for (let bilder = 0; bilder < optionen.bilder; bilder += 1) await bild();
     const sichtbar = sichtbareTexte();
-    if (optionen.klassen || optionen.telefone) return { stelle, sichtbar, ...(await mess.zusatzProbe(buehnen, optionen, mess)) };
+    if (optionen.klassen || optionen.telefone || optionen.hochformat) return { stelle, sichtbar, ...(await mess.zusatzProbe(buehnen, optionen, mess)) };
     if (optionen.figuren) return { stelle, sichtbar, figuren: teileMessen(buehnen, optionen) };
     if (optionen.welt) return { stelle, sichtbar, welt: weltMessen(buehnen, optionen) };
     if (!optionen.ruhig) return { stelle, sichtbar };
@@ -359,7 +389,7 @@ function lauf(tab, optionen) {
     himmel: HIMMEL,
     ...optionen,
   };
-  return tab.evaluate(`(${imSeitenSkript})(${JSON.stringify(voll)}, { weltMessen: ${weltMessen}, teileMessen: ${teileMessen}, boteMessen: ${boteMessen}, klassenMessen: ${klassenMessen}, zusatzProbe: ${zusatzProbe} })`);
+  return tab.evaluate(`(${imSeitenSkript})(${JSON.stringify(voll)}, { weltMessen: ${weltMessen}, teileMessen: ${teileMessen}, boteMessen: ${boteMessen}, klassenMessen: ${klassenMessen}, zusatzProbe: ${zusatzProbe}, hochformatMessen: ${hochformatMessen}, huelle: ${huelle} })`);
 }
 
 function geprueft(ergebnis) {
@@ -380,11 +410,30 @@ function wo(probe) {
   return `scrollY ${probe.stelle}, sichtbar: ${probe.sichtbar.map((blase) => blase.id).join(", ") || "nichts"}`;
 }
 
-function pruefeBuehneSteht(proben) {
+function pruefeBuehneSteht(proben, fassung) {
+  if (fassung.ueberstand) {
+    pruefeBuehneDecktFenster(proben);
+    return;
+  }
   const verrutscht = proben.flatMap((probe) =>
     probe.sichtbar.filter((blase) => Math.abs(blase.buehneOben) > TOLERANZ_PX).map((blase) => `${wo(probe)}: Bühne oben bei ${blase.buehneOben} px`),
   );
   assert.deepEqual(verrutscht.slice(0, ZEIGEN), [], "Die Bühne bleibt nicht oben im Fenster stehen, während die Geschichte läuft");
+}
+
+function pruefeBuehneDecktFenster(proben) {
+  const gemessen = proben.flatMap((probe) => probe.sichtbar.map((blase) => ({ probe, blase })));
+  const offen = gemessen.filter(({ blase }) => blase.buehneOben > TOLERANZ_PX || blase.buehneUnten < blase.fenster - TOLERANZ_PX);
+  assert.deepEqual(
+    offen.slice(0, ZEIGEN).map(({ probe, blase }) => `${wo(probe)}: Bühne von ${blase.buehneOben} bis ${blase.buehneUnten} px, Fenster ${blase.fenster} px`),
+    [],
+    "Am Handy deckt die Bühne das Fenster nicht von oben bis unten, während die Geschichte läuft",
+  );
+  const oben = gemessen.map(({ blase }) => blase.buehneOben);
+  assert.ok(
+    oben.length === 0 || Math.max(...oben) - Math.min(...oben) <= TOLERANZ_PX,
+    `Am Handy steht die Bühne nicht fest, während die Geschichte läuft: ihre Oberkante liegt zwischen ${Math.min(...oben)} und ${Math.max(...oben)} px`,
+  );
 }
 
 function pruefeNieZugleich(proben) {
@@ -553,7 +602,7 @@ async function vorwaertsUndZurueck(tab, fassung) {
   const blasen = blasenTexte("en");
   const vor = geprueft(await lauf(tab, { fassung: fassung.name, blasen }));
   assert.deepEqual(ersteSichtung(vor), REIHENFOLGE, "Vorwärts erscheinen die Blasen nicht in der Reihenfolge des Tages (erstmals ganz im Fenster)");
-  pruefeBuehneSteht(vor);
+  pruefeBuehneSteht(vor, fassung);
   pruefeNieZugleich(vor);
   if (fassung.chat) pruefeChat(vor);
   const luecke = await lueckeNachDerSection(tab, fassung.name);
@@ -562,7 +611,7 @@ async function vorwaertsUndZurueck(tab, fassung) {
 
   const zurueck = geprueft(await lauf(tab, { fassung: fassung.name, blasen, rueckwaerts: true }));
   assert.deepEqual(ersteSichtung(zurueck, -1), [...REIHENFOLGE].reverse(), "Rückwärts kommen die Blasen nicht in umgekehrter Reihenfolge zurück");
-  pruefeBuehneSteht(zurueck);
+  pruefeBuehneSteht(zurueck, fassung);
   if (fassung.chat) pruefeChat(zurueck);
 }
 
@@ -1056,6 +1105,131 @@ async function boteStehtStill(tab, fassung) {
   );
 }
 
+const CAESAR_ZIMMER = Object.freeze({ ort: "ort-zimmer", teil: "figur-caesar", name: "Caesar im Schlafzimmer", ganz: false });
+const KOCH = Object.freeze({ ort: "ort-taverne", teil: "figur-koch", name: "der Koch in der Taverne", ganz: false });
+const CAESAR_SENAT = Object.freeze({ ort: "ort-senat", teil: "figur-caesar", name: "Caesar im Senat", ganz: false });
+const KLEOPATRA = Object.freeze({ ort: "ort-garten", teil: "figur-kleopatra", name: "Kleopatra im Garten", ganz: false });
+const CAESAR_GARTEN = Object.freeze({ ort: "ort-garten", teil: "figur-caesar", name: "Caesar im Garten", ganz: false });
+const SPRECHER = Object.freeze(
+  [
+    ["a2", CAESAR_ZIMMER], ["b2", KOCH], ["b3", KOCH], ["c1", CAESAR_SENAT], ["c2", CAESAR_SENAT], ["c3", CAESAR_SENAT],
+    ["d1", KLEOPATRA], ["d2", CAESAR_GARTEN], ["d3", KLEOPATRA], ["d4", CAESAR_GARTEN],
+  ].map(([blase, figur]) => Object.freeze({ blase, ...figur })),
+);
+const KOPF_ANTEIL = 0.4;
+const SAFARI_OBEN_PX = 62;
+const SAFARI_UNTEN_PX = 58;
+const MIN_MESSSTELLEN = 10;
+
+function hochformatOptionen(fassung, extra = {}) {
+  return { fassung: fassung.name, blasen: blasenTexte("en"), hochformat: true, figuren: SPRECHER, ...extra };
+}
+
+function inDerGeschichte(probe) {
+  const { section, hoehe } = probe.rahmen;
+  return section.oben < -TOLERANZ_PX && section.unten > hoehe + TOLERANZ_PX;
+}
+
+function pruefeFensterGedeckt(proben, richtung) {
+  const drin = proben.filter(inDerGeschichte);
+  assert.ok(drin.length >= MIN_MESSSTELLEN, `Nur ${drin.length} Messstellen liegen in der Geschichte - die Prüfung misst dann zu wenig`);
+  const luecken = drin.filter(({ rahmen: { buehne, hoehe } }) => buehne.oben > TOLERANZ_PX || buehne.unten < hoehe - TOLERANZ_PX);
+  const wort = richtung > 0 ? "Vorwärts" : "Rückwärts";
+  assert.deepEqual(
+    luecken.slice(0, ZEIGEN).map((probe) => `${wo(probe)}: Bühne von ${probe.rahmen.buehne.oben} bis ${probe.rahmen.buehne.unten} px, Fenster ${probe.rahmen.hoehe} px hoch`),
+    [],
+    `${wort}: Die Bühne reicht nicht von der Oberkante bis zur Unterkante des Fensters (100lvh, hier innerHeight)`,
+  );
+  const seitlich = drin.filter(({ rahmen: { buehne, breite } }) => Math.abs(buehne.links) > TOLERANZ_PX || Math.abs(buehne.rechts - breite) > TOLERANZ_PX);
+  assert.deepEqual(
+    seitlich.slice(0, ZEIGEN).map((probe) => `${wo(probe)}: Bühne von ${probe.rahmen.buehne.links} bis ${probe.rahmen.buehne.rechts} px, Fenster ${probe.rahmen.breite} px breit`),
+    [],
+    `${wort}: Die Bühne ist nicht genau so breit wie das Fenster, sie ragt seitlich hinaus oder lässt einen Rand`,
+  );
+  const oben = drin.map((probe) => probe.rahmen.buehne.oben);
+  assert.ok(Math.max(...oben) - Math.min(...oben) <= TOLERANZ_PX, `${wort}: Die Bühne steht nicht fest, ihre Oberkante wandert zwischen ${Math.min(...oben)} und ${Math.max(...oben)} px`);
+  pruefeBildGehtWeiter(drin, wort);
+}
+
+function pruefeBildGehtWeiter(drin, wort) {
+  const imGespraech = drin.filter((probe) => probe.sichtbar.some((blase) => BLASEN.includes(blase.id)));
+  assert.ok(imGespraech.length > 0, `${wort}: Beim Scrollen ist nie eine Blase zu sehen - die Prüfung misst dann nichts`);
+  const knapp = imGespraech.filter(({ rahmen: { buehne, hoehe } }) => buehne.oben > -SAFARI_OBEN_PX + TOLERANZ_PX || buehne.unten < hoehe + SAFARI_UNTEN_PX - TOLERANZ_PX);
+  assert.deepEqual(
+    knapp.slice(0, ZEIGEN).map((probe) => `${wo(probe)}: Bühne von ${probe.rahmen.buehne.oben} bis ${probe.rahmen.buehne.unten} px, Fenster ${probe.rahmen.hoehe} px hoch`),
+    [],
+    `${wort}: Das Bild der Bühne geht nicht mindestens ${SAFARI_OBEN_PX} px über der Oberkante und ${SAFARI_UNTEN_PX} px unter der Unterkante des Fensters weiter. So weit zeigt Safari auf dem iPhone die Seite hinter Uhrzeit und Adressleiste, dort stünden sonst einfarbige Streifen`,
+  );
+}
+
+async function buehneFuelltDasFenster(tab, fassung) {
+  pruefeFensterGedeckt(geprueft(await lauf(tab, hochformatOptionen(fassung))), 1);
+  pruefeFensterGedeckt(geprueft(await lauf(tab, hochformatOptionen(fassung, { rueckwaerts: true }))), -1);
+}
+
+function fehltAufDerBuehne(proben) {
+  const fehlt = proben.map((probe) => probe.figuren.fehlt).find(Boolean);
+  assert.ok(!fehlt, `Die Geschichte fehlt: ${fehlt}`);
+}
+
+function kopfUnten(box) {
+  return box.oben + (box.unten - box.oben) * KOPF_ANTEIL;
+}
+
+function kopfDraussen(box, rahmen) {
+  return box.links < -TOLERANZ_PX || box.rechts > rahmen.breite + TOLERANZ_PX || box.oben < -TOLERANZ_PX || kopfUnten(box) > rahmen.hoehe + TOLERANZ_PX;
+}
+
+function ueberlappt(kopf, blase) {
+  return blase.links < kopf.rechts - TOLERANZ_PX && blase.rechts > kopf.links + TOLERANZ_PX && blase.oben < kopf.unten - TOLERANZ_PX && blase.unten > kopf.oben + TOLERANZ_PX;
+}
+
+function verdeckt(box, probe) {
+  const kopf = { links: box.links, rechts: box.rechts, oben: box.oben, unten: kopfUnten(box) };
+  const blasen = probe.sichtbar.filter((blase) => BLASEN.includes(blase.id));
+  return blasen.filter((blase) => ueberlappt(kopf, blase)).map((blase) => blase.id);
+}
+
+async function kopfImFenster(tab, fassung) {
+  const proben = geprueft(await lauf(tab, hochformatOptionen(fassung)));
+  fehltAufDerBuehne(proben);
+  const falsch = [];
+  for (const eintrag of SPRECHER) {
+    const dort = proben.filter((probe) => sichtbarBei(probe, eintrag.blase));
+    assert.ok(dort.length > 0, `Die Blase ${eintrag.blase} ist beim Scrollen nie ganz zu sehen - die Prüfung misst dann nichts`);
+    for (const probe of dort) {
+      const { figuren } = probe;
+      const box = figuren.find((kandidat) => kandidat.ort === eintrag.ort && kandidat.teil === eintrag.teil);
+      const ueber = box.sichtbar ? verdeckt(box, probe) : [];
+      if (!box.sichtbar || kopfDraussen(box, probe.rahmen) || ueber.length > 0) {
+        const hinweis = `${box.sichtbar ? "" : "nicht zu sehen, "}${ueber.length > 0 ? `verdeckt von ${ueber.join(", ")}, ` : ""}`;
+        falsch.push(`${eintrag.blase} (${eintrag.name}) bei ${wo(probe)}: ${hinweis}links ${box.links}, oben ${box.oben}, rechts ${box.rechts}, unten ${box.unten}, Fenster ${probe.rahmen.breite}×${probe.rahmen.hoehe}`);
+      }
+    }
+  }
+  assert.deepEqual(falsch.slice(0, ZEIGEN), [], "Während jemand spricht, liegt sein Kopf (die Büste links, rechts und oben, ihr oberes Stück auch unten) nicht ganz und frei im Fenster, sondern ragt hinaus oder steht hinter einer Blase");
+}
+
+function pruefeWeiter(proben, richtung) {
+  assert.ok(proben.every((probe) => probe.weiter !== null), 'Die Geschichte fehlt: auf der Bühne fehlt [data-teil="weiter"]');
+  const mitBlase = proben.map((probe, nummer) => (probe.sichtbar.length > 0 ? nummer : -1)).filter((nummer) => nummer >= 0);
+  assert.ok(mitBlase.length > 0, "Beim Scrollen ist nie eine Blase zu sehen - die Prüfung misst dann nichts");
+  const grenze = richtung > 0 ? mitBlase[0] : mitBlase.at(-1);
+  const amAnfang = richtung > 0 ? proben.slice(0, grenze) : proben.slice(grenze + 1);
+  const spaeter = richtung > 0 ? proben.slice(grenze) : proben.slice(0, grenze + 1);
+  const wort = richtung > 0 ? "Vorwärts" : "Rückwärts";
+  assert.ok(amAnfang.some((probe) => probe.weiter), `${wort}: Am Anfang der Geschichte, vor der ersten Blase, ist der Hinweis „weiter“ nie ganz zu sehen`);
+  assert.deepEqual(spaeter.filter((probe) => probe.weiter).slice(0, ZEIGEN).map(wo), [], `${wort}: Der Hinweis „weiter“ steht noch, wenn schon eine Blase zu sehen ist`);
+}
+
+async function weiterNurAmAnfang(tab, fassung) {
+  const vor = geprueft(await lauf(tab, hochformatOptionen(fassung)));
+  pruefeWeiter(vor, 1);
+  const stelle = vor.find((probe) => sichtbarBei(probe, "a2"));
+  assert.ok(stelle, "Beim Scrollen erscheint die Blase a2 nicht");
+  pruefeWeiter(geprueft(await lauf(tab, hochformatOptionen(fassung, { rueckwaerts: true, von: stelle.stelle }))), -1);
+}
+
 function abschnitt(klassen) {
   if (klassen.oben > TOLERANZ_PX) return "vor";
   if (klassen.unten < klassen.fenster - TOLERANZ_PX) return "nach";
@@ -1097,7 +1271,7 @@ async function klassenDerFahrt(tab, fassung) {
 }
 
 const FAELLE = Object.freeze([
-  { name: "vorwärts erscheinen die Blasen in der Reihenfolge des Tages, die Bühne steht fest, rückwärts kommen sie umgekehrt zurück", ablauf: vorwaertsUndZurueck },
+  { name: "vorwärts erscheinen die Blasen in der Reihenfolge des Tages, die Bühne steht fest, rückwärts kommen sie umgekehrt zurück", klein: true, ablauf: vorwaertsUndZurueck },
   {
     name: "„weniger Bewegung“: an jedem Halt steht die Bühne still, nichts läuft, und jeder Satz ist einmal ganz zu sehen",
     vorher: { methode: "Emulation.setEmulatedMedia", werte: { features: [{ name: "prefers-reduced-motion", value: "reduce" }] } },
@@ -1132,6 +1306,14 @@ const FAELLE = Object.freeze([
     ablauf: boteStehtStill,
   },
   { name: "die <html>-Klassen fahrt-an, fahrt-durch und fahrt-zu folgen dem Abschnitt: vor, in und nach der Geschichte, vorwärts und rückwärts", ablauf: klassenDerFahrt },
+  {
+    name: "im Hochformat füllt die Bühne das ganze Fenster bis zur Unterkante, steht fest und ragt nicht seitlich hinaus, solange die Geschichte läuft, vorwärts und rückwärts",
+    nur: "handy",
+    klein: true,
+    ablauf: buehneFuelltDasFenster,
+  },
+  { name: "im Hochformat liegt an jedem Ort der Kopf dessen, der gerade spricht, ganz im Fenster", nur: "handy", klein: true, ablauf: kopfImFenster },
+  { name: "der Hinweis „weiter“ steht nur am Anfang der Geschichte, vor der ersten Blase, und kommt rückwärts dort wieder", nur: "handy", klein: true, ablauf: weiterNurAmAnfang },
 ]);
 
 describe("Die Geschichte auf /neu/ im Browser", { skip: SKIP }, () => {
@@ -1158,7 +1340,7 @@ describe("Die Geschichte auf /neu/ im Browser", { skip: SKIP }, () => {
   });
 
   for (const fassung of FASSUNGEN) {
-    for (const fall of FAELLE.filter((kandidat) => !kandidat.nur || kandidat.nur === fassung.name)) {
+    for (const fall of FAELLE.filter((kandidat) => (!kandidat.nur || kandidat.nur === fassung.name) && (!fassung.klein || kandidat.klein))) {
       test(`${fassung.groesse.width} px (${fassung.name}): ${fall.name}, ohne CSP-Verstoß, fremde Anfrage und Überlauf`, async () => {
         const tab = await browser.openTab(fassung.groesse);
         try {
