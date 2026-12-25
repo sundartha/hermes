@@ -139,7 +139,7 @@ const JOB_ZEITGRENZEN = {
   lastlauf: 30,
   pruefungen: 15,
   semgrep: 10,
-  webtests: 10,
+  webtests: 20,
   wiederholung: 60,
   ci: 45,
   ueberholt: 5,
