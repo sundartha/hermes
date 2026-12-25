@@ -223,10 +223,7 @@ const minutenVon = async (callId) => {
 const taktLaeufe = () => vorkommen(umgebung.srv.stdout, TAKT_MELDUNG);
 const speicherBis = (t, bedingung) =>
   umgebung.srv.warteBis(t, bedingung, [umgebung.attrappe.ereignisse]);
-const abrechnungGescheitert = (callId) => {
-  const ausgabe = umgebung.srv.stdout;
-  return ausgabe.includes(abrechnungLog(callId)) || ausgabe.includes(ALTER_ABRECHNUNG_LOG);
-};
+const endeGescheitert = (callId) => umgebung.srv.stdout.includes(logZeileMit(callId, "ereignis"));
 
 async function weitereTakte(t, anzahl) {
   const ziel = taktLaeufe() + anzahl;
@@ -324,15 +321,14 @@ async function mitSperre(anweisungen, run) {
   }
 }
 
-test("7775-K1/K2/K7/K3: scheitern Ende und Abrechnung beim Auflegen am gesperrten Speicher, wird der Anruf nach dem Entsperren im Fristen-Takt genau einmal mit Endstatus und Endzeit des Auflegens abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("7775-K1/K2/K7/K3: scheitert das Ende beim Auflegen am gesperrten Speicher, wird der Anruf nach dem Entsperren im Fristen-Takt genau einmal mit Endstatus und Endzeit des Auflegens abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
   await starteHermes();
   const { srv } = umgebung;
   const callId = await nachWiedergabeFrist(t);
   const vorher = await kostenCents();
   await mitSperre(SPERRE_ALLES, async () => {
     const auflegen = sende(callId, "call.hangup");
-    await speicherBis(t, () => srv.stdout.includes(logZeileMit(callId, "ende")));
-    await speicherBis(t, () => abrechnungGescheitert(callId));
+    await speicherBis(t, () => endeGescheitert(callId));
     await auflegen;
     await umgebung.srv.abschlussAbwarten();
     await serverUhrVorstellen();
@@ -340,14 +336,14 @@ test("7775-K1/K2/K7/K3: scheitern Ende und Abrechnung beim Auflegen am gesperrte
     await weitereTakte(t, FEHLVERSUCHE_IM_TAKT);
   });
   assert.match(
-    zeilenMit(srv.stdout, [logZeileMit(callId, "ende")]).join("\n"),
+    zeilenMit(srv.stdout, [logZeileMit(callId, "ereignis")]).join("\n"),
     /speicher gesperrt/,
-    "beim Auflegen ist auch das Speichern des Endes gescheitert",
+    "beim Auflegen ist das Speichern des Endes gescheitert",
   );
   assert.equal(
     vorkommen(srv.stdout, abrechnungLog(callId)),
-    EINMAL,
-    "der Abrechnungsfehler steht genau einmal als [terminateAndBillCall]-Zeile im Log, auch nach gescheiterten Nachholversuchen",
+    NIE,
+    "solange das Ende nicht gespeichert ist, versucht Hermes keine Abrechnung",
   );
   assert.equal(vorkommen(srv.stdout, ALTER_ABRECHNUNG_LOG), NIE, "keine Zeile [billing] settle: mehr");
   assert.ok(
@@ -378,14 +374,14 @@ test("7775-K1/K2/K7/K3: scheitern Ende und Abrechnung beim Auflegen am gesperrte
   assert.deepEqual(await minutenVon(callId), [EINE_MINUTE], "nach dem Neustart wird der nachgeholte Anruf nicht ein zweites Mal gebucht");
 });
 
-test("8136-K2: scheitert die Abrechnung eines nie abgehobenen Anrufs beim Auflegen am gesperrten Speicher, wird er nach dem Entsperren im Fristen-Takt als abgerechnet markiert, ohne Sprachminute und ohne Kosten", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("8136-K2: scheitert das Ende eines nie abgehobenen Anrufs beim Auflegen am gesperrten Speicher, wird er nach dem Entsperren im Fristen-Takt als abgerechnet markiert, ohne Sprachminute und ohne Kosten", { timeout: ZEITGRENZE_MS }, async (t) => {
   await starteHermes();
   const { srv } = umgebung;
   const callId = await gewaehlterAnruf(t);
   const vorher = await kostenCents();
   await mitSperre(SPERRE_ALLES, async () => {
     const auflegen = sende(callId, "call.hangup");
-    await speicherBis(t, () => abrechnungGescheitert(callId));
+    await speicherBis(t, () => endeGescheitert(callId));
     await auflegen;
     await srv.abschlussAbwarten();
     assert.equal((await anrufIn(callId)).billedAt, null, "am gesperrten Speicher ist der Anruf noch nicht abgerechnet");

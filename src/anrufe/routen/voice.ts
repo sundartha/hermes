@@ -50,7 +50,7 @@ import { BOOTSTRAP_TENANT_ID } from "../../begriffe/mandant.ts";
 import { KUNDENZUSTAND } from "../../begriffe/abrechnung.ts";
 import { abgehobenAtVon, liesRestminuten as liesRestminutenAusSpeicher } from "../../billing/eingang.ts";
 import type { MinutenJeTarif } from "../../konfiguration/minuten-je-tarif.ts";
-import { jetztMs, schlafe } from "../../utils/zeitquelle.ts";
+import { jetztDatum, jetztMs, schlafe } from "../../utils/zeitquelle.ts";
 
 type Gesetzt<T> = { [Schluessel in keyof T]-?: NonNullable<T[Schluessel]> };
 type InboundKonfiguration = Parameters<typeof inboundPfadEntscheidung>[0]["config"]["voice"]["elevenLabsInbound"];
@@ -619,6 +619,7 @@ async function antworteAufVorspannEreignis(
   { store, config, webhookEvents, vorspannAblauf }: VoiceDeps,
 ): Promise<void> {
   if (!anfrageGeprueft(req, res, VORSPANN_KOERPER)) return;
+  const empfangen = jetztDatum().toISOString();
   const call = await leseCallVorAntwort(store, queryText(req.query.callId), res);
   if (!call) {
     bestaetigeFallsOffen(res);
@@ -642,7 +643,7 @@ async function antworteAufVorspannEreignis(
     const fruehBestaetigt = res.headersSent;
     if (!fruehBestaetigt) res.status(HTTP_SERVICE_UNAVAILABLE).end();
     console.error(VORSPANN_LOG_PREFIX, fehlerText(fehler));
-    if (fruehBestaetigt && ereignis.ereignis === CALL_CONTROL_EREIGNIS.AUFGELEGT) await wiederholeAufgelegt(vorspannAblauf, auftrag);
+    if (fruehBestaetigt && ereignis.ereignis === CALL_CONTROL_EREIGNIS.AUFGELEGT) await wiederholeAufgelegt(vorspannAblauf, { ...auftrag, endeUm: empfangen });
     return;
   }
   console.log(VORSPANN_LOG_PREFIX, "verarbeitet", JSON.stringify({ callId: call.id, ereignis: ereignis.ereignis }));

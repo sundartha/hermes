@@ -223,16 +223,12 @@ const beiVorspannFristVon = ({ store, inboundBridges, now, ladeZustand, beineAuf
   await beiVorspannFrist({ frist, call, ladeZustand, melde, beineAuf: (zustand) => beineAuf(call, zustand) });
 };
 
-const endeAngabe = ({ call, abgehoben, endStatus, nurEinmal, beiEndefehler, endeUm }: { call: Bezug; abgehoben: boolean | undefined; endStatus: AnrufZustand; nurEinmal: boolean; beiEndefehler: Abhaengigkeiten["beiEndefehler"]; endeUm?: string | undefined }) => ({
+const endeAngabe = ({ abgehoben, endStatus, nurEinmal, beiEndefehler, endeUm }: { abgehoben: boolean | undefined; endStatus: AnrufZustand; nurEinmal: boolean; beiEndefehler: Abhaengigkeiten["beiEndefehler"]; endeUm?: string | undefined }) => ({
   endstatus: endStatus,
   ...(endeUm === undefined ? {} : { zeitpunkt: endeUm }),
   fehlergrund: abgehoben ? null : callFailureReason({ status: "no-answer" }),
   nurEinmal,
   beiEndefehler,
-  beiSchreibfehler: (fehler: unknown) => {
-    logFehler("ende", call.id, fehler);
-    if (endeUm !== undefined) throw fehler;
-  },
 });
 
 const anderesBeinAuflegen = ({ auflegen, call, zustand, vomElBein, aufgelegt }: { auflegen: LeitungAuflegen; call: Bezug; zustand: VorspannZustand; vomElBein: boolean; aufgelegt: Set<Bein> }) =>
@@ -257,18 +253,47 @@ async function pruefeWahl({ call, ausgehendGesperrt }: { call: Anruf; ausgehendG
   return { grund };
 }
 
-async function beiKlingelfrist({ callId, ladeZustand, store, auflegen, beiAufgelegt, vorspannZustand }: { callId: string; ladeZustand: LadeZustand; store: Speicher; auflegen: LeitungAuflegen; beiAufgelegt: (auftrag: Aufgelegt) => Promise<void>; vorspannZustand: ZustandsAblage }) {
+function zeileTtlMs(config: Konfiguration): number {
+  const { vorspannKlingelFristMs, vorspannWiedergabeFristMs, bridgeStartDeadlineMs } = config.voice.elevenLabsOutbound;
+  return vorspannZeileTtlMs({ klingelFristMs: vorspannKlingelFristMs, wiedergabeFristMs: vorspannWiedergabeFristMs, bridgeStartDeadlineMs, fristenTaktMs: fristenEinstellungen.fristenTaktMs });
+}
+
+interface Entnahme {
+  vorspannZustand: ZustandsAblage;
+  config: Konfiguration;
+  now: () => number;
+}
+
+async function beiEntnommenerZeile({ vorspannZustand, config, now, call, folge }: Entnahme & { call: Bezug; folge: (entnommen: Required<Pick<Aufgelegt, "aufgelegt" | "legeZurueck">>) => Promise<void> }) {
+  const zeile = await vorspannZustand.entnimm(zustandsRef(call));
+  if (!zeile) return;
+  const legeZurueck = async () => {
+    const stand = { ...zeile.stand, ...standNachObjekt(new Map([[STAND.ABGEBROCHEN, now()]])) };
+    await vorspannZustand.anlegen({ ...zeile, ...zustandsRef(call), stand, ttlMs: zeileTtlMs(config) }).catch(fehlerMelder("zustand", call.id));
+  };
+  await folge({ aufgelegt: new Set(zeile.aufgelegt), legeZurueck });
+}
+
+async function leseVorEnde({ store, call, legeZurueck }: { store: Speicher; call: Bezug; legeZurueck: Aufgelegt["legeZurueck"] }): Promise<Anruf> {
+  try {
+    return await store.leseCall(call.id);
+  } catch (fehler) {
+    await legeZurueck?.();
+    throw fehler;
+  }
+}
+
+const endefehlerMitRueckgabe = (beiEndefehler: Abhaengigkeiten["beiEndefehler"], legeZurueck: Aufgelegt["legeZurueck"]): NonNullable<Abhaengigkeiten["beiEndefehler"]> => async (fehler) => {
+  await beiEndefehler?.(fehler);
+  await legeZurueck?.();
+};
+
+async function beiKlingelfrist({ callId, ladeZustand, store, auflegen, beiAufgelegt, ...entnahme }: Entnahme & { callId: string; ladeZustand: LadeZustand; store: Speicher; auflegen: LeitungAuflegen; beiAufgelegt: (auftrag: Aufgelegt) => Promise<void> }) {
   const call = await store.leseCall(callId);
   const zustand = call.status === ANRUF_AKTIV ? await ladeZustand(call) : undefined;
   if (!zustand || zustand.abgehoben) return;
   await legeBeinAuf(auflegen, call, zustand.calleeId);
-  if (!(await vorspannZustand.entnimm(zustandsRef(call)))) return;
-  await beiAufgelegt({ call, zustand, vomElBein: false, abgehoben: false });
-}
-
-async function beiEntnommenerZeile({ vorspannZustand, call, folge }: { vorspannZustand: ZustandsAblage; call: Bezug; folge: (aufgelegt: Set<Bein>) => Promise<void> }) {
-  const zeile = await vorspannZustand.entnimm(zustandsRef(call));
-  if (zeile) await folge(new Set(zeile.aufgelegt));
+  await beiEntnommenerZeile({ ...entnahme, call, folge: ({ legeZurueck }) => beiAufgelegt({ call, zustand, vomElBein: false, abgehoben: false, legeZurueck }) });
 }
 
 const setzeKlingelfristGeschuetzt = ({ call, store, config, now, beiFehler }: { call: Anruf; store: Speicher; config: Konfiguration; now: () => number; beiFehler: () => Promise<void> }) =>
@@ -289,9 +314,7 @@ async function haltBeinAufZeileFest({ auflegen, store, call, calleeId }: { aufle
 
 async function waehleBein({ steuerung, auflegen, store, call, token, vorspann, config, ttsStore, vorspannZustand }: { steuerung: Steuerung; auflegen: LeitungAuflegen; store: Speicher; call: Anruf; token: string; vorspann: Extract<Vorspann, { text: string }>; config: Konfiguration; ttsStore: TtsAblage; vorspannZustand: ZustandsAblage }) {
   try {
-    const { vorspannKlingelFristMs, vorspannWiedergabeFristMs, bridgeStartDeadlineMs } = config.voice.elevenLabsOutbound;
-    const ttlMs = vorspannZeileTtlMs({ klingelFristMs: vorspannKlingelFristMs, wiedergabeFristMs: vorspannWiedergabeFristMs, bridgeStartDeadlineMs, fristenTaktMs: fristenEinstellungen.fristenTaktMs });
-    await vorspannZustand.anlegen({ ...zustandsRef(call), token, text: vorspann.text, ttlMs });
+    await vorspannZustand.anlegen({ ...zustandsRef(call), token, text: vorspann.text, ttlMs: zeileTtlMs(config) });
     const { callControlId } = await steuerung.dialCallControl(calleeAnfrage({ call, config }));
     if (!callControlId) throw new Error("Der Anbieter hat keine Kennung fuer das neue Bein geliefert");
     return callControlId;
@@ -368,8 +391,8 @@ export function makeVorspannAblauf({
   setzeInstanzKennung(config);
   const vermerkeElFehlerFuer = (call: Bezug, ohneAnnahme?: boolean) => vermerkeElFehler({ call, store, inboundBridges, now, ohneAnnahme });
   const legeBeideBeineAufMitUhr = async (args: Beine) => legeBeideBeineAuf({ ...args, auflegen, call: await zumAuflegen(store, args.call), now, vorspannZustand });
-  const beineAufFuer = (call: Bezug, zustand: VorspannZustand) => legeBeideBeineAufMitUhr({ call, zustand });
   const ladeZustand: LadeZustand = async (call) => zustandVon(await vorspannZustand.lade(zustandsRef(call)));
+  const klingelfrist = (callId: string) => beiKlingelfrist({ callId, ladeZustand, store, auflegen, beiAufgelegt, vorspannZustand, config, now });
 
   async function waehle({ call, vorspann }: Parameters<VorspannAblauf["waehle"]>[0]) {
     const steuerung = voiceControl(call.provider);
@@ -377,7 +400,7 @@ export function makeVorspannAblauf({
     const callControlId = await waehleBein({ steuerung, auflegen, store, call, token, vorspann, config, ttsStore, vorspannZustand });
     if ((await store.leseCall(call.id)).status === ANRUF_AKTIV) {
       await vorspannZustand.setzeCallee({ ...zustandsRef(call), calleeId: callControlId });
-      await setzeKlingelfristGeschuetzt({ call, store, config, now, beiFehler: () => beiKlingelfrist({ callId: call.id, ladeZustand, store, auflegen, beiAufgelegt, vorspannZustand }) });
+      await setzeKlingelfristGeschuetzt({ call, store, config, now, beiFehler: () => klingelfrist(call.id) });
     } else await verwirfBein({ auflegen, call, callControlId, token, ttsStore, vorspannZustand });
     return { callControlId };
   }
@@ -413,23 +436,23 @@ export function makeVorspannAblauf({
     logFehler, now,
   });
 
-  async function beiAufgelegt({ call, zustand, vomElBein, ereignis, endeUm, abgehoben = zustand.abgehoben, aufgelegt = zustand.aufgelegt }: Aufgelegt) {
+  async function beiAufgelegt({ call, zustand, vomElBein, ereignis, endeUm, abgehoben = zustand.abgehoben, aufgelegt = zustand.aufgelegt, legeZurueck }: Aufgelegt) {
     ttsStore.release(zustand.token);
     if (call.status !== ANRUF_AKTIV) return;
     const elNichtAngenommen = elVorBruecke({ vomElBein, stand: zustand.stand });
     if (elNichtAngenommen) await vermerkeElNichtAngenommen({ call, store, inboundBridges, now, ereignis, stand: zustand.stand });
-    const aufzeichnung = await store.leseCall(call.id);
+    const aufzeichnung = await leseVorEnde({ store, call, legeZurueck });
     const warBereitsGebunden = Boolean(aufzeichnung.bridgedAt);
     const traegerAuflegen = anderesBeinAuflegen({ auflegen, call, zustand, vomElBein, aufgelegt });
     const auflegenWeg = auflegenFuer({ warBereitsGebunden, aufzeichnung, traegerAuflegen, awaitAndPersistInboundElResult });
     const beiAuflegefehler = fehlerMelder("nachlauf", call.id);
-    await beendeAnruf(call, { ende: endeAngabe({ call, abgehoben, endStatus: endStatusVon({ abgehoben, aufzeichnung }), nurEinmal: !elNichtAngenommen, beiEndefehler, endeUm }), auflegen: auflegenWeg, beiAuflegefehler }, { store, finishCall, terminateAndBillCall, billThunk });
+    await beendeAnruf(call, { ende: endeAngabe({ abgehoben, endStatus: endStatusVon({ abgehoben, aufzeichnung }), nurEinmal: !elNichtAngenommen, beiEndefehler: endefehlerMitRueckgabe(beiEndefehler, legeZurueck), endeUm }), auflegen: auflegenWeg, beiAuflegefehler }, { store, finishCall, terminateAndBillCall, billThunk });
     if (!warBereitsGebunden) void awaitAndPersistInboundElResult(call.id).catch(beiAuflegefehler);
   }
 
   const BEHANDLER: Readonly<Record<string, (args: EreignisAuftrag) => Promise<void> | undefined>> = Object.freeze({
     [CALL_CONTROL_EREIGNIS.ABGEHOBEN]: (args) => (args.vomElBein ? beiElAngenommen(args) : beiAbgehoben(args)),
-    [CALL_CONTROL_EREIGNIS.AUFGELEGT]: (args) => beiEntnommenerZeile({ vorspannZustand, call: args.call, folge: (aufgelegt) => beiAufgelegt({ ...args, aufgelegt }) }),
+    [CALL_CONTROL_EREIGNIS.AUFGELEGT]: (args) => beiEntnommenerZeile({ vorspannZustand, config, now, call: args.call, folge: (entnommen) => beiAufgelegt({ ...args, ...entnommen }) }),
     [CALL_CONTROL_EREIGNIS.WIEDERGABE_ENDE]: (args) => (args.vomElBein ? undefined : beiWiedergabeEnde(args)),
   });
 
@@ -451,9 +474,9 @@ export function makeVorspannAblauf({
       await speichereZustand({ vorspannZustand, call, zustand });
     } catch (fehler) {
       logFehler("ereignis", call.id, fehler);
-      if (endeUm !== undefined) throw fehler;
+      throw fehler;
     }
   }
 
-  return { pruefe: async ({ call }) => pruefeWahl({ call: await aktuellFuerWahl(store, call), ausgehendGesperrt }), waehle, beiFrist: beiVorspannFristVon({ store, inboundBridges, now, ladeZustand, beineAuf: beineAufFuer, beiKlingel: (callId) => beiKlingelfrist({ callId, ladeZustand, store, auflegen, beiAufgelegt, vorspannZustand }) }), behandle: (args) => (args.endeUm === undefined ? bestaetigeAufgelegt(auflegen, args) : Promise.resolve()).then(() => behandleNachArt({ args, behandle, auflegen, vorspannZustand, now })), gesagterText: (callId, tenantId) => vorspannZustand.leseText({ tenantId, callId }) };
+  return { pruefe: async ({ call }) => pruefeWahl({ call: await aktuellFuerWahl(store, call), ausgehendGesperrt }), waehle, beiFrist: beiVorspannFristVon({ store, inboundBridges, now, ladeZustand, beineAuf: (call, zustand) => legeBeideBeineAufMitUhr({ call, zustand }), beiKlingel: klingelfrist }), behandle: (args) => (args.endeUm === undefined ? bestaetigeAufgelegt(auflegen, args) : Promise.resolve()).then(() => behandleNachArt({ args, behandle, auflegen, vorspannZustand, now })), gesagterText: (callId, tenantId) => vorspannZustand.leseText({ tenantId, callId }) };
 }
