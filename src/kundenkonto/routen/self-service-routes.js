@@ -138,6 +138,7 @@ const koerperMit = (felder) => z.object(felder).catch({});
 const PRIVATE_NUMBER_KOERPER = koerperMit({ privateNumber: z.unknown() });
 const CHECKOUT_KOERPER = koerperMit({ plan: BEKANNTER_PLAN, sprache: z.unknown() });
 const BEREIT_KOERPER = koerperMit({
+  kasse: z.unknown(),
   email: z.unknown(),
   sprache: z.unknown(),
   zustimmung: z.object({ fassung: z.string() }).nullable().catch(null),
@@ -365,6 +366,9 @@ async function bezahltOhneKontoUndLaeuft(billing, kasse) {
   return aboLaeuftBeiStripe(billing, kasse.customerId);
 }
 
+const gehoertNichtZumAufruf = (kasse, { tenant, gezeigt }) =>
+  istKaufOhneKonto(kasse) === Boolean(tenant) || (kasse.status === "open" && kasse.sessionId !== gezeigt);
+
 const schonBezahlt = (res, config, sessionId) =>
   res.status(HTTP_CONFLICT).json({ error: "already_paid", rueckkehr: rueckkehrUrl(config.server.publicUrl, sessionId) });
 
@@ -419,7 +423,7 @@ function kasseAusgeben(req, res, { config, session, locale }) {
   res.append("Set-Cookie", cookieAttrs(KAUF_COOKIE, kauf, KAUF_COOKIE_TTL_S));
   const publishableKey = config.billing.stripePublishableKey;
   const email = req.tenant?.email ?? null;
-  res.json({ clientSecret: session.clientSecret, publishableKey, email, zustimmung: widerrufZustimmung(locale) });
+  res.json({ kasse: session.sessionId, clientSecret: session.clientSecret, publishableKey, email, zustimmung: widerrufZustimmung(locale) });
 }
 
 async function emailHindernis({ emailHatKonto }, eingabe) {
@@ -458,7 +462,7 @@ function zustimmungHindernis(zustimmung, aktuell) {
 async function meldeBereit(dienste, req, res) {
   const { billing, config, store } = dienste;
   const tenant = req.tenant?.tenantId;
-  const { email, sprache, zustimmung } = pruefeKoerper(res, { schema: BEREIT_KOERPER }, req.body);
+  const { kasse: gezeigt, email, sprache, zustimmung } = pruefeKoerper(res, { schema: BEREIT_KOERPER }, req.body);
   const aktuell = widerrufZustimmung(seitenSprache(sprache));
   const hindernis = zustimmungHindernis(zustimmung, aktuell);
   if (hindernis) return res.status(hindernis.status).json(hindernis.koerper);
@@ -467,7 +471,7 @@ async function meldeBereit(dienste, req, res) {
   const kasse = await kasseDesBrowsers(dienste, req);
   if (!kasse || kasse.status === "expired") return kasseAbgelaufen(res);
   if (await bezahltOhneKontoUndLaeuft(billing, kasse)) return schonBezahlt(res, config, kasse.sessionId);
-  if (istKaufOhneKonto(kasse) === Boolean(tenant)) return kasseAbgelaufen(res);
+  if (gehoertNichtZumAufruf(kasse, { tenant, gezeigt })) return kasseAbgelaufen(res);
   const festhalten = async () => {
     await billing.setCheckoutSessionMetadata(kasse.sessionId, {
       zustimmung_wortlaut: aktuell.text,
