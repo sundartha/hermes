@@ -201,7 +201,7 @@ function imSeitenSkript(optionen, weltMessen, teileMessen) {
   const normalText = (text) => text.replace(/\s+/gu, " ").trim();
   const bild = () => new Promise((fertig) => requestAnimationFrame(() => fertig()));
   const warte = (ms) => new Promise((fertig) => setTimeout(fertig, ms));
-  const section = document.querySelector(`[data-fassung="${optionen.fassung}"] section`);
+  const section = document.querySelector(`[data-geschichte="${optionen.fassung}"]`);
   const buehnen = section ? [...section.querySelectorAll('[aria-hidden="true"]')].filter((el) => !el.parentElement.closest('[aria-hidden="true"]')) : [];
 
   function deckkraft(el) {
@@ -373,7 +373,7 @@ async function oeffne(tab, { ohneSkript = false } = {}) {
 
 async function lueckeNachDerSection(tab, fassung) {
   return tab.evaluate(`(() => {
-    const section = document.querySelector('[data-fassung="${fassung}"] section');
+    const section = document.querySelector('[data-geschichte="${fassung}"]');
     if (!section) return null;
     let naechstes = null;
     for (let teil = section; teil && !naechstes; teil = teil.parentElement) {
@@ -401,7 +401,7 @@ async function warteBisRuhig(tab) {
 async function drueckeSkip(tab, fassung) {
   const label = wert(SKIP_KEY, "en").join(" ");
   const gedrueckt = await tab.evaluate(`(() => {
-    const section = document.querySelector('[data-fassung="${fassung}"] section');
+    const section = document.querySelector('[data-geschichte="${fassung}"]');
     const knopf = section && [...section.querySelectorAll("button")].find((el) => el.checkVisibility() && el.innerText.replace(/\\s+/g, " ").trim() === ${JSON.stringify(label)});
     knopf?.click();
     return Boolean(knopf);
@@ -409,7 +409,7 @@ async function drueckeSkip(tab, fassung) {
   assert.ok(gedrueckt, `In der Geschichte gibt es keinen sichtbaren Knopf „${label}“`);
   await warteBisRuhig(tab);
   return tab.evaluate(`(() => {
-    const box = document.querySelector('[data-fassung="${fassung}"] section').getBoundingClientRect();
+    const box = document.querySelector('[data-geschichte="${fassung}"]').getBoundingClientRect();
     return { oben: box.top, unten: box.bottom, fenster: innerHeight, y: scrollY, ganzUnten: scrollY + innerHeight >= document.documentElement.scrollHeight - ${TOLERANZ_PX} };
   })()`);
 }
@@ -421,7 +421,7 @@ function hatRolle(knoten, rolle) {
 async function vorgelesen(tab, fassung) {
   await tab.cdp("Accessibility.enable");
   const { root } = await tab.cdp("DOM.getDocument", { depth: 0 });
-  const { nodeId } = await tab.cdp("DOM.querySelector", { nodeId: root.nodeId, selector: `[data-fassung="${fassung}"] section` });
+  const { nodeId } = await tab.cdp("DOM.querySelector", { nodeId: root.nodeId, selector: `[data-geschichte="${fassung}"]` });
   assert.ok(nodeId, `Die Fassung „${fassung}“ hat keine Section für die Geschichte`);
   const { node } = await tab.cdp("DOM.describeNode", { nodeId });
   const { nodes } = await tab.cdp("Accessibility.getFullAXTree");
@@ -584,7 +584,7 @@ async function ueberspringen(tab, fassung) {
 
 function ohneSkriptGesehen(optionen) {
   const normalText = (text) => text.replace(/\s+/gu, " ").trim();
-  const section = document.querySelector(`[data-fassung="${optionen.fassung}"] section`);
+  const section = document.querySelector(`[data-geschichte="${optionen.fassung}"]`);
   const skriptLief = document.querySelector("[data-geladen]") !== null;
   if (!section) return { skriptLief, fehlt: true };
   const gross = (el) => {
@@ -610,7 +610,7 @@ async function ohneJavaScript(tab, fassung) {
 
 function schriftImTitel(zeilen) {
   const normalText = (text) => text.replace(/\s+/gu, " ").trim().toLowerCase();
-  const teile = [...document.querySelectorAll('[data-fassung] section [aria-hidden="true"] *')].filter((el) => el instanceof HTMLElement && el.checkVisibility());
+  const teile = [...document.querySelectorAll('[data-geschichte] [aria-hidden="true"] *')].filter((el) => el instanceof HTMLElement && el.checkVisibility());
   return zeilen.map((zeile) => {
     const treffer = teile.filter((el) => normalText(el.innerText) === normalText(zeile)).at(-1);
     if (!treffer) return { zeile, fehlt: true };
@@ -783,7 +783,7 @@ function bilderDerGeschichte() {
     ...ausSrcset(el.getAttribute("srcset")),
   ];
   const bildArtig = (el) => el instanceof HTMLImageElement || el instanceof SVGImageElement || el instanceof HTMLSourceElement;
-  const alle = [...document.querySelectorAll("[data-fassung] section")].flatMap((section) => [section, ...section.querySelectorAll("*")]);
+  const alle = [...document.querySelectorAll("[data-geschichte]")].flatMap((section) => [section, ...section.querySelectorAll("*")]);
   const adressen = alle.flatMap((el) => [...(bildArtig(el) ? quellen(el) : []), ...stile(el)]);
   return [...new Set(adressen.filter((adresse) => adresse && !adresse.startsWith("data:") && !adresse.startsWith("#")))].map((adresse) => new URL(adresse, location.href).href);
 }

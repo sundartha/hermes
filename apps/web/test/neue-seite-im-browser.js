@@ -276,9 +276,19 @@ function inputTools(send, sessionId) {
     await send("Input.insertText", { text }, sessionId);
   }
 
+  async function drag(from, to) {
+    const mouse = (type, spot, button) => send("Input.dispatchMouseEvent", { type, "x": spot.left, "y": spot.top, ...button }, sessionId);
+    const mainButton = { button: "left", clickCount: 1 };
+    await mouse("mouseMoved", from);
+    await mouse("mousePressed", from, mainButton);
+    await mouse("mouseMoved", to, { button: "left", buttons: 1 });
+    await mouse("mouseReleased", to, mainButton);
+  }
+
   return {
     readAloud,
     type,
+    drag,
     swipe: (distance) => dragPage(distance, "touch"),
     turnWheel: (distance) => dragPage(distance, "mouse"),
   };

@@ -60,6 +60,11 @@ function centerOf(label) {
   return { left: box.left + box.width / HALF, top: box.top + box.height / HALF };
 }
 
+function centerOfText(wording) {
+  const box = inScope("*").findLast((element) => shownText(element) === wording).getBoundingClientRect();
+  return { left: box.left + box.width / HALF, top: box.top + box.height / HALF };
+}
+
 function cardBox() {
   const { left, top, height } = document.querySelector("dialog[open]").getBoundingClientRect();
   return { left, middle: top + height / HALF };
@@ -83,7 +88,7 @@ function shownPictures() {
   });
 }
 
-const FUNCTIONS = [named, centerOf, cardBox, cardState, picturesOnlyInDesktopSections, shownPictures, headingInWindow];
+const FUNCTIONS = [named, centerOf, centerOfText, cardBox, cardState, picturesOnlyInDesktopSections, shownPictures, headingInWindow];
 
 function condition(call, scope = DESKTOP_VERSION) {
   return inPage(call, { scope, functions: FUNCTIONS });
@@ -198,6 +203,18 @@ function openAndCloseTests(inTab) {
       const { left, middle } = await ask(tab, "cardBox()");
       await tab.clickAt(left + PADDING_PX, middle);
       assert.ok((await ask(tab, "cardState()")).open, "Die Karte ging zu, obwohl man in sie hineingeklickt hat");
+    }));
+
+  test("Markiert man Text in der Karte mit der Maus und lässt erst neben ihr los, bleibt sie offen", () =>
+    inTab(LAPTOP, async (tab) => {
+      await openPage(tab, HOME);
+      await openCard(tab);
+      const { left, middle } = await ask(tab, "cardBox()");
+      const text = await ask(tab, `centerOfText(${JSON.stringify(STRINGS.en["vb.titel"])})`, CARD);
+      await tab.drag(text, { left: left / HALF, top: middle });
+      await tab.settle();
+      assert.ok((await ask(tab, "cardState()")).open, "Die Karte ging beim Markieren zu");
+      assert.notEqual(await tab.evaluate("String(getSelection())"), "", "Die Maus hat nichts markiert, der Test misst nichts");
     }));
 }
 
