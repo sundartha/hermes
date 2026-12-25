@@ -292,3 +292,18 @@ for (const { angabe, name, anWorkos } of NAME_AN_WORKOS) {
     });
   });
 }
+
+for (const { angabe, name } of [
+  { angabe: "der Name nur im Namensfeld unserer Seite steht (individual_name)", name: null },
+  { angabe: "das Zahlungsmittel auf einen anderen Namen läuft als der Käufer angegeben hat", name: "Erika Beispiel" },
+]) {
+  test(`Wenn ${angabe}, tragen Konto und WorkOS-Nutzer den Namen, den der Käufer angegeben hat`, ZEITGRENZE, async (t) => {
+    await mitHermes(t, async (hermes) => {
+      const kauf = kaufe(hermes, { name, individualName: "Max Muster" });
+      assert.equal((await hermes.stripeMeldet(kaufGemeldet(kauf))).status, HTTP_OK);
+      assert.deepEqual(hermes.anbieter.angelegt.map(namensfelder), [{ first_name: "Max", last_name: "Muster" }], "der Name bei WorkOS");
+      const [mandant] = mandantZu(await hermes.bestand());
+      assert.deepEqual([mandant?.owner_name, mandant?.first_name], ["Max Muster", "Max"], "der Name am Konto");
+    });
+  });
+}
