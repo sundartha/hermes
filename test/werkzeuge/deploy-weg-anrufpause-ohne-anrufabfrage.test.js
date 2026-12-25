@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
+import { resolve } from "node:path";
 import { after, test } from "node:test";
 
 import { ausgabeAnlegen } from "../../tools/deploy-weg/ausgabe.mjs";
 import { anrufpause } from "../../tools/deploy-weg/deploy.mjs";
+import { zielKenntAnrufpause } from "../../tools/deploy-weg/zurueckrollen.mjs";
 import { NACHKONTROLLE_LAUF_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const SCHLAEFT = 503;
@@ -124,4 +126,8 @@ test("Anrufpause bei Produktion, die bis zur Zeitgrenze nicht aufwacht, endet ro
     true,
   );
   assert.equal(produktion.anfragen.includes("POST /intern/anrufpause"), false);
+});
+
+test("Zurückrollen erkennt am heutigen Stand, dass er die Anrufpause kennt", async () => {
+  assert.equal(await zielKenntAnrufpause({ commit: "HEAD", repoDir: resolve(import.meta.dirname, "../..") }), true);
 });
