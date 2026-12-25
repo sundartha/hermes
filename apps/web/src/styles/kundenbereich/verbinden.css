@@ -1,0 +1,267 @@
+/* „Assistenten verbinden“: der Knopf im Kopfband und die Auswahl im Blatt (vorlage/handy/dashboard.css). */
+.kb .kb-verbinden {
+  justify-content: center;
+  width: 100%;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.kb-logos {
+  display: flex;
+}
+
+.kb-logos .lk {
+  width: 26px;
+  height: 26px;
+  margin-right: -6px;
+  box-shadow: 0 0 0 2px var(--wandweiss);
+}
+
+.kb-logos .lk:last-child {
+  margin-right: 0;
+}
+
+.kb-zettel.kb-vb .kb-zettel-kopf h2 {
+  padding-top: 14px;
+  text-wrap: balance;
+}
+
+/* Beim Öffnen steht der Fokus auf der Überschrift; sie ist kein Bedienelement. */
+.kb-vb h2:focus {
+  outline: 0;
+}
+
+.kb-vb-liste {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  margin: 18px -44px 0 0;
+}
+
+.kb-zettel .kb-vb-wahl {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 8px;
+  min-height: 78px;
+  padding: 12px 0 10px;
+  border-radius: 2px;
+  text-align: center;
+}
+
+.kb-zettel .kb-vb-wahl[aria-pressed="true"] {
+  background: var(--wandweiss);
+  box-shadow: 4px 4px 0 rgba(60, 35, 10, 0.16), 0 0 0 1px rgba(30, 27, 23, 0.1);
+}
+
+.kb-vb-wahl .lk {
+  width: 36px;
+  height: 36px;
+}
+
+.kb-vb .lk-andere {
+  background: var(--aubergine);
+  color: var(--wandweiss);
+  font: 500 20px/1 var(--sans);
+}
+
+.kb-vb-wahl b {
+  font: 500 13px/1.2 var(--sans);
+}
+
+.kb-vb-wahl[aria-pressed="true"] b {
+  font-weight: 600;
+}
+
+.kb-vb-breit,
+.kb-vb-art {
+  display: none;
+}
+
+.kb-vb-name {
+  margin: 0;
+  font: 400 26px/1.1 var(--serif);
+}
+
+.kb-vb-schritte {
+  display: grid;
+  gap: 22px;
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: schritt;
+}
+
+.kb-vb-schritte li {
+  position: relative;
+  padding-left: 36px;
+  counter-increment: schritt;
+}
+
+.kb-vb-schritte li::before {
+  content: counter(schritt);
+  position: absolute;
+  left: 0;
+  top: -6px;
+  font: 400 32px/1 var(--serif);
+  color: var(--aubergine);
+}
+
+.kb-vb h3 {
+  margin: 0;
+  font: 600 16.5px/1.3 var(--sans);
+}
+
+.kb-vb-schritte p {
+  margin: 4px 0 0;
+  font-size: 15px;
+  color: var(--text);
+}
+
+.kb-vb-schritte q {
+  font: italic 400 24px/1.2 var(--serif);
+  color: var(--tinte);
+}
+
+/* .kb .kb-knopf bringt Aussehen und Höhe mit, hier nur die dunkle Fassung. */
+.kb .kb-vb .kb-knopf-dunkel {
+  justify-content: center;
+  margin-top: 12px;
+  background: var(--tinte);
+  color: var(--wandweiss);
+}
+
+.kb-vb-kopie {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  margin-top: 10px;
+  padding: 14px 14px 16px;
+  background: var(--wandweiss);
+}
+
+.kb-vb-kopie blockquote,
+.kb-vb-kopie code {
+  margin: 0;
+  font: 400 14.5px/1.45 var(--sans);
+}
+
+.kb-vb-fuss {
+  margin-top: 26px;
+  padding-top: 18px;
+  border-top: 1px solid var(--linie);
+}
+
+.kb-vb-fuss p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--leise);
+}
+
+.kb-vb-fuss p:last-child {
+  margin-top: 8px;
+}
+
+@media (max-width: 359px) {
+  .kb-vb-liste {
+    gap: 2px;
+  }
+
+  .kb-vb-wahl b {
+    font-size: 11.5px;
+  }
+}
+
+/* Ab 1100 px: Knopf oben rechts in der Kopfzeile, die Auswahl zweispaltig mit ganzen Namen. */
+@media (min-width: 1100px) {
+  .kb-innen {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 20px;
+  }
+
+  .kb-innen > * {
+    grid-column: 1 / -1;
+  }
+
+  .kb-innen > .kb-leiste {
+    grid-area: 1 / 1;
+  }
+
+  .kb .kb-innen > .kb-verbinden {
+    grid-area: 1 / 2;
+    width: auto;
+    margin-top: 0;
+  }
+
+  .kb-zettel.kb-vb {
+    width: min(860px, calc(100vw - 48px));
+    max-width: none;
+    border-top-width: 6px;
+  }
+
+  .kb-vb[open] {
+    flex-direction: row;
+  }
+
+  .kb-zettel.kb-vb .kb-zettel-kopf {
+    position: static;
+    flex: 0 0 42%;
+    overflow-y: auto;
+    padding: 30px 30px 34px 36px;
+    border-bottom: 0;
+    background: var(--wandweiss);
+  }
+
+  .kb-zettel.kb-vb .kb-zettel-zu {
+    right: 14px;
+  }
+
+  .kb-vb-liste {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    margin: 24px -14px 0;
+  }
+
+  .kb-zettel .kb-vb-wahl {
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    justify-items: start;
+    align-items: center;
+    gap: 13px;
+    min-height: 52px;
+    padding: 12px 14px;
+    text-align: left;
+  }
+
+  .kb-zettel .kb-vb-wahl[aria-pressed="true"] {
+    background: var(--papier);
+  }
+
+  .kb-vb-wahl .lk {
+    width: 28px;
+    height: 28px;
+  }
+
+  .kb-vb-wahl b {
+    font-size: 16.5px;
+  }
+
+  .kb-vb-breit,
+  .kb-vb-art {
+    display: inline;
+  }
+
+  .kb-vb-schmal {
+    display: none;
+  }
+
+  .kb-vb-art {
+    font-size: 13px;
+    color: var(--leise);
+  }
+
+  .kb-zettel.kb-vb .kb-zettel-rumpf {
+    padding: 64px 44px 34px 40px;
+  }
+}

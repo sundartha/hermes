@@ -7,6 +7,9 @@ const OWN_STATUS_TEXT = Object.freeze({
   [NUMBER_STATUS.BLOCKED]: "konto.nummerHaengt",
   [NUMBER_STATUS.NONE]: "konto.nummerFehlt",
 });
+const NOBODY_ANSWERS = Object.freeze(["konto.niemandZahlung", "konto.niemandZeit"]);
+export const nobodyAnswers = (data) => NOBODY_ANSWERS.includes(answerKey(data));
+
 const NEEDS_CONTACT = Object.freeze([NUMBER_STATUS.FAILED, NUMBER_STATUS.BLOCKED, NUMBER_STATUS.NONE]);
 
 const byId = (id) => document.getElementById(id);

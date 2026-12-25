@@ -10,9 +10,11 @@ import { bauMessBaum, spawnDry } from "../_iel-messbaum.mjs";
 import { testlaufMessen } from "../helpers/abdeckung-im-plan.mjs";
 import { bashSchritt, runnerUmgebung } from "../helpers/workflow-ausdruck.js";
 import { neuePglite } from "../pglite-helfer.js";
-import { brichOffeneStellenAb } from "./instanz-ausgabe.js";
+import { brichOffeneStellenAb, wartestand } from "./instanz-ausgabe.js";
 import { skriptLaufGegenPglite } from "./skript-lauf-pg.js";
 import { skriptLauf } from "./skript-lauf.js";
+import { HAENGT_ZEILE, startAnhalten } from "./start-anhalten.js";
+import { ersteStdioAntwort } from "./stdio-antwort.js";
 
 const ZEITGRENZE = { timeout: 120_000 };
 const EXIT_DES_SKRIPTS = 3;
@@ -108,4 +110,31 @@ test("Hält ein Hintergrundprozess die Ausgabe eines beendeten Skripts offen, en
   brichOffeneStellenAb(new Error("Zeitgrenze gerissen"));
 
   await ergebnis;
+});
+
+const STDIO_ANFRAGE = {
+  jsonrpc: "2.0",
+  id: 1,
+  method: "initialize",
+  params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "probe", version: "0.0.0" } },
+};
+
+test("Endet der MCP-Server über stdio, bevor er antwortet, ist der Test sofort rot und zeigt dessen Fehlerausgabe", ZEITGRENZE, async () => {
+  const absturz = encodeURIComponent('console.error("Testabsturz beim Start"); process.exit(7);');
+  const antwort = ersteStdioAntwort(STDIO_ANFRAGE, { NODE_OPTIONS: `--import=data:text/javascript,${absturz}` });
+  await assert.rejects(antwort, /endete vor der Antwort \(code 7\)[^]*Testabsturz beim Start/);
+});
+
+test("Antwortet der MCP-Server über stdio nie, nennt die Zeitgrenze die Anfrage und seine bisherige Fehlerausgabe, und der Prozess ist beendet", ZEITGRENZE, async (t) => {
+  const halt = await startAnhalten();
+  t.after(() => halt.schliessen());
+  const ergebnis = assert.rejects(ersteStdioAntwort(STDIO_ANFRAGE, halt.umgebung), /Zeitgrenze gerissen/);
+  await halt.angehalten;
+  while (!wartestand().includes(HAENGT_ZEILE)) await naechsteRunde();
+  assert.match(wartestand(), /wartet auf: Antwort des MCP-Servers über stdio auf „initialize“/);
+
+  brichOffeneStellenAb(new Error("Zeitgrenze gerissen"));
+
+  await ergebnis;
+  await halt.prozessBeendet();
 });

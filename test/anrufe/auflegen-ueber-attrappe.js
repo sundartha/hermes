@@ -5,6 +5,7 @@ export function auflegenUeber(voiceControl) {
       await (weg === "texml" ? steuerung.endCall(leitung) : steuerung.endCallViaCallControl(leitung));
     },
     bestaetige: async () => {},
+    beiLeitungsende: () => {},
     takt: async () => {},
   };
 }

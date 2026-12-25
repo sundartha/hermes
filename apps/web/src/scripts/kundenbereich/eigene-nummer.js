@@ -82,8 +82,8 @@ async function send(number, failedKey) {
     reload();
   } catch (err) {
     sending = false;
-    if (err instanceof ApiError && err.status === HTTP_UNAUTHORIZED) return reload();
     show(err.code === ERROR_INVALID_PRIVATE_NUMBER ? "konto.nrUngueltig" : failedKey);
+    if (err instanceof ApiError && err.status === HTTP_UNAUTHORIZED) reload();
   }
 }
 

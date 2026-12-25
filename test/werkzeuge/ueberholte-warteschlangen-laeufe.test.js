@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
 import { parse } from "yaml";
 
 import { LANGE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
+import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 
 const SKRIPT_URL = new URL("../../scripts/ci/ueberholt.mjs", import.meta.url);
 const SKRIPT = fileURLToPath(SKRIPT_URL);
@@ -21,7 +20,7 @@ const TOKEN = LANGE_TOKEN.githubPat;
 const REPO = "sundartha/hermes";
 const SEITENGROESSE = 100;
 const API_HOECHSTENS_LAEUFE = 1000;
-const PROZESS_FRIST_MS = 60_000;
+const ZEITGRENZE_MS = 120_000;
 const CHECKOUT_PIN = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1";
 const SETUP_NODE_PIN = "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1";
 const CI_NEEDS = ["pruefungen", "semgrep", "tests", "webtests", "wiederholung", "lastlauf", "widget-browser", "nachgestellter-anruf", "widget-auswahl"];
@@ -448,10 +447,7 @@ async function messenGegen(laeufe, von, bis) {
   try {
     const basis = `http://127.0.0.1:${server.address().port}`;
     const env = { PATH: process.env.PATH, GITHUB_API_URL: basis, GITHUB_REPOSITORY: REPO, GH_TOKEN: TOKEN, GITHUB_TOKEN: TOKEN };
-    const ausfuehren = promisify(execFile);
-    const ergebnis = await ausfuehren(process.execPath, [SKRIPT, "messen", von, bis], { env, timeout: PROZESS_FRIST_MS }).catch(
-      (fehler) => ({ fehler, stdout: fehler.stdout ?? "", stderr: fehler.stderr ?? "" }),
-    );
+    const ergebnis = await skriptLauf("ueberholt.mjs messen", [process.execPath, SKRIPT, "messen", von, bis], { env });
     return { ...ergebnis, kopfzeilen };
   } finally {
     server.closeAllConnections();
@@ -469,9 +465,9 @@ function zahlenIn(zeile) {
   return [...zeile.matchAll(/\d+(?:[.,]\d+)?/g)].map((t) => t[0]);
 }
 
-test("Überholte Läufe messen: die vier Werte nach der Methode (Reihenfolge nach ID, cancelled zählt nicht, Minuten Wanduhr)", async () => {
-  const { stdout, fehler, kopfzeilen } = await messenGegen(MESS_LAEUFE, "2026-11-22T00:00:00Z", "2026-11-22T23:59:59Z");
-  assert.equal(fehler, undefined, `messen endet mit Exit 0 (${fehler?.stderr ?? ""})`);
+test("Überholte Läufe messen: die vier Werte nach der Methode (Reihenfolge nach ID, cancelled zählt nicht, Minuten Wanduhr)", { timeout: ZEITGRENZE_MS }, async () => {
+  const { status, stdout, stderr, kopfzeilen } = await messenGegen(MESS_LAEUFE, "2026-11-22T00:00:00Z", "2026-11-22T23:59:59Z");
+  assert.equal(status, 0, `messen endet mit Exit 0 (${stderr})`);
   assert.equal(zahlenIn(zeileMit(stdout, /Warteschlangen-Läufe/))[0], "9", "9 Warteschlangen-Läufe von ci.yml im Zeitraum");
   assert.equal(zahlenIn(zeileMit(stdout, /^(?!.*Laufminuten).*überholt/))[0], "2", "Lauf 10 und 13 sind überholt und zu Ende gelaufen, Lauf 12 war cancelled");
   assert.equal(zahlenIn(zeileMit(stdout, /abgebrochen/))[0], "2", "Lauf 12 und 14 sind abgebrochen");
@@ -479,13 +475,13 @@ test("Überholte Läufe messen: die vier Werte nach der Methode (Reihenfolge nac
   assert.ok(kopfzeilen.every((kopf) => kopf === ""), "an eine andere Adresse als api.github.com geht nie ein Token");
 });
 
-test("Überholte Läufe messen: erreicht eine Abfrage 1000 Läufe, teilt messen den Zeitraum selbst und zählt alle", async () => {
+test("Überholte Läufe messen: erreicht eine Abfrage 1000 Läufe, teilt messen den Zeitraum selbst und zählt alle", { timeout: ZEITGRENZE_MS }, async () => {
   const ANZAHL = 1200;
   const laeufe = Array.from({ length: ANZAHL }, (_, i) =>
     messLauf(100 + i, 10_000 + i, { start: [Math.floor(i / 60), i % 60], ende: [Math.floor(i / 60), (i % 60) + 1] }),
   );
-  const { stdout, fehler } = await messenGegen(laeufe, "2026-11-22T00:00:00Z", "2026-11-22T23:59:59Z");
-  assert.equal(fehler, undefined, `messen endet mit Exit 0 (${fehler?.stderr ?? ""})`);
+  const { status, stdout, stderr } = await messenGegen(laeufe, "2026-11-22T00:00:00Z", "2026-11-22T23:59:59Z");
+  assert.equal(status, 0, `messen endet mit Exit 0 (${stderr})`);
   assert.equal(zahlenIn(zeileMit(stdout, /Warteschlangen-Läufe/))[0], String(ANZAHL), "alle 1200 Läufe statt der ersten 1000");
   assert.equal(zahlenIn(zeileMit(stdout, /^(?!.*Laufminuten).*überholt/))[0], "0");
 });

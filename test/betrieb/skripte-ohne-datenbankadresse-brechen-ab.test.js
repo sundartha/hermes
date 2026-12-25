@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { once } from "node:events";
 import net from "node:net";
 import path from "node:path";
@@ -8,8 +7,9 @@ import { test } from "node:test";
 import { BASE_ENV, ROOT, tempDataDir } from "../helpers.js";
 import { STRIPE_LESEN_SCHLUESSEL, TELNYX_MESSZEILE_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
+import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 
-const SKRIPT_FRIST_MS = 30_000;
+const ZEITGRENZE_MS = 120_000;
 const TELNYX_NUMMER = "+491701234567";
 
 const SKRIPTE = [
@@ -45,24 +45,10 @@ async function lauschenderDienst(t) {
   return { port: String(dienst.address().port), anzahl: () => verbindungen.length };
 }
 
-async function fuehreAus(skript, argumente, umgebung) {
-  const kind = spawn(process.execPath, [path.join(ROOT, "scripts", skript), ...argumente], {
-    cwd: ROOT,
-    env: kindUmgebung(umgebung),
-    stdio: ["ignore", "pipe", "pipe"],
-    timeout: SKRIPT_FRIST_MS,
-  });
-  let ausgabe = "";
-  kind.stdout.on("data", (teil) => (ausgabe += teil));
-  kind.stderr.on("data", (teil) => (ausgabe += teil));
-  const [code, signal] = await once(kind, "close");
-  return { code, signal, ausgabe };
-}
-
 for (const [skript, argumente] of SKRIPTE) {
-  test(`${skript} ohne DATABASE_URL bricht ab, nennt DATABASE_URL und verbindet sich nicht mit PGHOST`, async (t) => {
+  test(`${skript} ohne DATABASE_URL bricht ab, nennt DATABASE_URL und verbindet sich nicht mit PGHOST`, { timeout: ZEITGRENZE_MS }, async (t) => {
     const standardDatenbank = await lauschenderDienst(t);
-    const { code, signal, ausgabe } = await fuehreAus(skript, argumente, {
+    const env = kindUmgebung({
       ...BASE_ENV,
       ...SCHLUESSEL_BIS_ZUM_SPEICHER,
       DATA_DIR: tempDataDir(),
@@ -70,7 +56,7 @@ for (const [skript, argumente] of SKRIPTE) {
       PGHOST: "127.0.0.1",
       PGPORT: standardDatenbank.port,
     });
-    assert.equal(signal, null, `${skript} lief bis zur Frist von ${SKRIPT_FRIST_MS} ms:\n${ausgabe}`);
+    const { status: code, ausgabe } = await skriptLauf(skript, [process.execPath, path.join(ROOT, "scripts", skript), ...argumente], { cwd: ROOT, env });
     assert.notEqual(code, 0, `erwartet: ${skript} endet ohne DATABASE_URL mit Exit ungleich 0:\n${ausgabe}`);
     assert.match(ausgabe, /DATABASE_URL/, `erwartet: ${skript} nennt DATABASE_URL:\n${ausgabe}`);
     assert.equal(standardDatenbank.anzahl(), 0, `erwartet: ${skript} verbindet sich nicht mit PGHOST/PGPORT`);

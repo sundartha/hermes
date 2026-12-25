@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import {
-  DESKTOP, IN_PAGE, LEAVE_TAB, LOGIN_TARGET, NUMBER_SHOWN, PHONE, RETURN_TO_TAB, SKIP, SMALLEST_TOUCH_HEIGHT, SMALL_PHONE, TAB_AND_CLOCK, account,
+  NO_SHEET, ROUNDING, SHEET, WAYS_TO_CLOSE_SHEET, assertAtBottom, assertPageScrolls, assertSheetUsable, assertTouchable, pullDown, tabUntil, takeHandle, tapInto,
+} from "./neuer-kundenbereich-blatt.js";
+import {
+  DESKTOP, IN_PAGE, LEAVE_TAB, LOGIN_TARGET, NUMBER_SHOWN, PHONE, RETURN_TO_TAB, SKIP, SMALL_PHONE, TAB_AND_CLOCK, account,
   answerStateWith, assertTranslated, clickLanguage, comeBackAfterAMinute, linkIsShown, lookWhen, openPage, serverError, signedOut, startAccountSite,
   stopAccountSite, textIsShown, withTab,
 } from "./neuer-kundenbereich-im-browser.js";
@@ -22,22 +25,15 @@ const RUNNING = "Läuft gerade";
 const PROMISED = "Zugesagt";
 const NEXT_STEP = "Nächster Schritt";
 const NUMBER_HEADING = "Nummer";
-const CLOSE = "Schließen";
 const TRY_AGAIN = "Noch einmal versuchen";
 
 const TIME_ZONE = "Europe/Berlin";
 const NOW = "2027-01-10T15:00:00+01:00";
 const TEN_HOURS_MS = 36_000_000;
 const NOTHING_LIKE_A_DURATION = /\d\s*(min|sek)|kein Gespräch|NaN/i;
-const MOST_TAB_STOPS = 40;
-const NEAR_TOP = 5;
-const HANDLE_BELOW_EDGE = 16;
-const FAR_PULL = 240;
 const SHORT_PULL = 24;
-const PULL_STEPS = 6;
-const WHEEL_DOWN = 300;
-const ROUNDING = 1;
-const HALFWAY = 0.5;
+const SECOND_PULL = 120;
+const SLOW_MOTION = 0.2;
 const TWICE = 2;
 const MANY_TIMES = 20;
 
@@ -126,16 +122,13 @@ const having = (options) => ({ language } = {}) => account({ language, ...option
 const withoutSpaces = (text) => text.replace(/[\s()/-]/g, "");
 
 const inPage = (expression) => `(() => { ${IN_PAGE}; return ${expression}; })()`;
-const SHEET = inPage("openSheet()");
 const row = (name) => `callRow(${JSON.stringify(name)})`;
 const rowText = (name) => inPage(`oneLine(${row(name)}.textContent)`);
 const rowIsShown = (name) => inPage(`Boolean(${row(name)})`);
 const rowHasFocus = (name) => inPage(`${row(name)} === document.activeElement`);
 const clickRow = (name) => inPage(`${row(name)}.click()`);
 const clickButton = (label) => inPage(`shownButton(${JSON.stringify(label)}).click()`);
-const CLOSE_BUTTON = `boxOf(shownButton(${JSON.stringify(CLOSE)}, { scope: document.querySelector("dialog[open]") }))`;
 const sheetSays = (text) => inPage(`Boolean(openSheet()?.texts.join(" ").includes(${JSON.stringify(text)}))`);
-const NO_SHEET = `!document.querySelector("dialog[open]")`;
 const WHOLE_DOCUMENT = `document.body.textContent`;
 const detailsSay = (size, text) => (size === DESKTOP ? textIsShown(text) : sheetSays(text));
 const OPEN_ENTRY = `document.querySelector('main li:has(button[aria-expanded="true"])')`;
@@ -532,47 +525,14 @@ function foreignTextTests() {
   }
 }
 
-async function tabTo(tab, name) {
-  for (let stop = 0; stop < MOST_TAB_STOPS; stop += 1) {
-    if (await tab.evaluate(rowHasFocus(name))) return;
-    await tab.press("Tab");
-  }
-  assert.fail(`„${name}“ ist mit der Tabulatortaste nicht erreichbar`);
-}
-
-const pointAt = (left, top) => ({ "x": left, "y": top });
-
-async function tapInto(tab, { left, right, top, bottom }) {
-  await tab.clickAt(HALFWAY * (left + right), HALFWAY * (top + bottom));
-}
-
-async function pullDown(tab, distance) {
-  const { top, left, right } = await tab.evaluate(SHEET);
-  const middle = Math.round(HALFWAY * (left + right));
-  const start = Math.round(top) + HANDLE_BELOW_EDGE;
-  const touch = (type, touchPoints) => tab.cdp("Input.dispatchTouchEvent", { type, touchPoints });
-  await touch("touchStart", [pointAt(middle, start)]);
-  for (let step = 1; step <= PULL_STEPS; step += 1) await touch("touchMove", [pointAt(middle, start + (distance * step) / PULL_STEPS)]);
-  await touch("touchEnd", []);
-}
-
-const WAYS_TO_CLOSE = [
-  ["Escape", (tab) => tab.press("Escape")],
-  ["das Kreuz", async (tab) => {
-    await tapInto(tab, await tab.evaluate(inPage(CLOSE_BUTTON)));
-  }],
-  ["einen Tipp daneben", (tab) => tab.clickAt(HALFWAY * PHONE.width, NEAR_TOP)],
-  ["Wegziehen nach unten", (tab) => pullDown(tab, FAR_PULL)],
-];
-
 async function openByKeyboard(tab, name) {
   await seeRow(tab, name);
-  await tabTo(tab, name);
+  await tabUntil(tab, name, rowHasFocus(name));
   await tab.press("Enter");
 }
 
 function sheetTests() {
-  for (const [way, close] of WAYS_TO_CLOSE) {
+  for (const [way, close] of WAYS_TO_CLOSE_SHEET) {
     test(`Das Blatt schließt durch ${way}. Danach steht der Fokus auf der Zeile, und die Seite lässt sich scrollen`, async () => {
       await withCalls({ size: PHONE, calls: FIVE }, async (tab) => {
         await openByKeyboard(tab, INBOUND.callerName);
@@ -580,9 +540,7 @@ function sheetTests() {
         await close(tab);
         await tab.until("Das Blatt ist zu", NO_SHEET);
         assert.ok(await tab.evaluate(rowHasFocus(INBOUND.callerName)), "Der Fokus steht nicht auf der Zeile des Anrufs");
-        await tab.evaluate("scrollTo(0, 0)");
-        await tab.cdp("Input.dispatchMouseEvent", { type: "mouseWheel", ...pointAt(HALFWAY * PHONE.width, HALFWAY * PHONE.height), deltaX: 0, deltaY: WHEEL_DOWN });
-        await tab.until("Die Seite lässt sich wieder scrollen", "scrollY > 0");
+        await assertPageScrolls(tab);
       });
     });
   }
@@ -594,8 +552,23 @@ function sheetTests() {
       await pullDown(tab, SHORT_PULL);
       await tab.settle();
       assert.ok(await tab.evaluate(sheetSays(OUTBOUND.summary)), "Das Blatt ist zu");
-      const { bottom } = await tab.evaluate(SHEET);
-      assert.ok(Math.abs(bottom - PHONE.height) <= ROUNDING, "Das Blatt ist nach dem kurzen Ziehen nicht zurückgekehrt");
+      await assertAtBottom(tab, "Das Blatt ist nach dem kurzen Ziehen nicht zurückgekehrt");
+    });
+  });
+
+  test("Fasst der Kunde das Blatt noch einmal an, während es schon zugeht, öffnet der nächste Anruf trotzdem an seinem Platz", async () => {
+    await withCalls({ size: PHONE, calls: FIVE }, async (tab) => {
+      await openCall(tab, PHONE, { name: OUTBOUND.recipientName, says: OUTBOUND.summary });
+      await tab.cdp("Animation.enable");
+      await tab.cdp("Animation.setPlaybackRate", { playbackRate: SLOW_MOTION });
+      await pullDown(tab);
+      const secondGrip = await takeHandle(tab);
+      await tab.until("Das Blatt ist zu", NO_SHEET);
+      await secondGrip.pull(SECOND_PULL);
+      await secondGrip.letGo();
+      await tab.cdp("Animation.setPlaybackRate", { playbackRate: 1 });
+      await openCall(tab, PHONE, { name: INBOUND.callerName, says: INBOUND.summary });
+      await assertAtBottom(tab, "Das Blatt öffnet verschoben");
     });
   });
 
@@ -714,11 +687,6 @@ const LONG_CALL = Object.freeze({
   transcript: [{ role: "agent", text: LONG_WORD, at: null }],
 });
 
-function assertTouchable(buttons, size) {
-  const tooSmall = buttons.filter(({ height }) => Math.round(height) < SMALLEST_TOUCH_HEIGHT).map(({ text, height }) => `„${text}“ ${height} px`);
-  assert.deepEqual(tooSmall, [], `${size.width} px: Diese Knöpfe sind niedriger als ${SMALLEST_TOUCH_HEIGHT} px`);
-}
-
 function viewTests() {
   for (const { name, calls, open } of [
     { name: "Liste mit offenem Anruf", calls: FIVE, open: OUTBOUND },
@@ -763,14 +731,6 @@ function viewTests() {
       });
     }
   });
-}
-
-async function assertSheetUsable(tab, size) {
-  const sheet = await tab.evaluate(SHEET);
-  assertTouchable(sheet.buttons, size);
-  assert.ok(sheet.top > 0 && sheet.bottom <= size.height + ROUNDING, `Das Blatt ragt aus dem Bildschirm (${sheet.top} bis ${sheet.bottom} px)`);
-  const close = await tab.evaluate(inPage(CLOSE_BUTTON));
-  assert.ok(close.top >= 0 && close.bottom <= size.height, "Das Kreuz zum Schließen ist bei einem langen Bericht nicht zu sehen");
 }
 
 describe("Neuer Kundenbereich /neu/app: Anrufe mit Zusammenfassung", { skip: SKIP }, () => {

@@ -1,0 +1,26 @@
+---
+import Text from "../../geschichte/Text.astro";
+import { t } from "../../../lib/i18n.js";
+
+const stimmen = [
+  { nummer: 1, bueste: "cleopatra" },
+  { nummer: 2, bueste: "alexander" },
+  { nummer: 3, bueste: "caesar", name: "Gaius J. Caesar" },
+];
+---
+
+<div class="stimmen" role="group" aria-label={t("start.stimmenAria", "en")} data-i18n-attr="aria-label:start.stimmenAria">
+  <div class="wrap stimmen-reihe">
+    {stimmen.map(({ nummer, bueste, name }) => (
+      <figure class="stimme">
+        <span class="stimme-bild">
+          <img src={`/assets/gestaltung/geschichte/bueste-${bueste}.png`} alt="" loading="lazy" />
+        </span>
+        <div>
+          <Text tag="blockquote" schluessel={`start.stimme${nummer}`} />
+          {name ? <figcaption>{name}</figcaption> : <Text tag="figcaption" schluessel={`start.stimme${nummer}Name`} />}
+        </div>
+      </figure>
+    ))}
+  </div>
+</div>
