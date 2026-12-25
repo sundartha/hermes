@@ -95,7 +95,6 @@ async function auftragVonA(umgebung) {
   const a = await instanz(umgebung, KENNUNG_A);
   await lebt(umgebung.db, KENNUNG_A);
   await a.orchestrator.queueProvisioning(NUMMER_ID, MANDANT);
-  await a.store.drainFlushes();
   await umgebung.db.query("SELECT set_config('app.current_tenant', $1, false)", [MANDANT]);
   const { rows } = await umgebung.db.query("SELECT id FROM provisioning_job");
   return rows[0].id;

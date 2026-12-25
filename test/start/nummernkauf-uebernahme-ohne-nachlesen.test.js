@@ -104,7 +104,7 @@ const stirbt = (db, kennung) => db.query("DELETE FROM instanz_lebenszeichen WHER
 async function abgleichenUndAbarbeiten(...instanzen) {
   await Promise.all(instanzen.map((eine) => eine.orchestrator.reconcileOrphanedProvisioning()));
   for (const eine of instanzen) await eine.orchestrator.runProvisioningDrainExclusive();
-  for (const eine of instanzen) await eine.store.drainFlushes();
+  for (const eine of instanzen) await eine.store.schreibvorgaengeAbwarten();
 }
 
 
@@ -112,7 +112,6 @@ async function auftragVonA(umgebung) {
   const a = await instanz(umgebung, KENNUNG_A);
   await lebt(umgebung.db, KENNUNG_A);
   assert.equal((await a.orchestrator.queueProvisioning(NUMMER_ID, MANDANT)).ok, true);
-  await a.store.drainFlushes();
   return a;
 }
 
