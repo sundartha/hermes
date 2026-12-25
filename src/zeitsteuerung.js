@@ -67,6 +67,7 @@ export function starteFristenTakt({ store, lifecycle, fristen, abfrage, uebergab
     uebergabe,
     vorspann,
     beginn: { beende: lifecycle.beendeNichtAbgehoben },
+    obergrenze: { beende: lifecycle.beendeUeberObergrenze },
     auflegen,
     nachholen,
     limitJeMandant: fristen.fristenLimitJeMandant,

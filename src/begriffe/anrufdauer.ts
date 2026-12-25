@@ -47,3 +47,15 @@ export function carrierEndMsOf(call: AnrufZeiten, nowMs: number): number {
   if (!nachlaufStartIso) return nowMs;
   return Math.min(nowMs, Date.parse(nachlaufStartIso));
 }
+
+export const TELNYX_AUSGEHEND_OBERGRENZE_S = 7200;
+export const TELNYX_EINGEHEND_OBERGRENZE_MAX_S = 14400;
+
+interface AnrufRichtung extends AnrufZeiten {
+  direction?: string | undefined;
+}
+
+export function obergrenzeS(call: AnrufRichtung, defaultMaxDurationS: number): number {
+  if (call.direction === "outbound") return TELNYX_AUSGEHEND_OBERGRENZE_S;
+  return Math.min(callLimitMs(call, defaultMaxDurationS) / MS_PER_SECOND, TELNYX_EINGEHEND_OBERGRENZE_MAX_S);
+}

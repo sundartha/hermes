@@ -4,7 +4,7 @@ import { angehalteneZeit } from "../utils/zeitquelle.ts";
 
 const FEHLER = "[fristen] faellige Fristen lesen fehlgeschlagen:";
 const NUR_OHNE_LEBENDEN_BESITZER = Object.freeze(new Set(["abfrage", "uebergabe"]));
-const ARTEN = Object.freeze(["hoechstdauer", "geld", "abfrage", "uebergabe", "beginn"]);
+const ARTEN = Object.freeze(["hoechstdauer", "geld", "abfrage", "uebergabe", "beginn", "obergrenze"]);
 const BEGINN_REIHENFOLGE = "versuche, faellig_um, call_id";
 const ANRUF_SPERREN_SQL = `WITH anruf AS (
   SELECT id, tenant_id, instanz FROM call WHERE tenant_id = $1 AND id = $2 AND status = 'active' FOR UPDATE)`;

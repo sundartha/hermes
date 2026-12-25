@@ -1,3 +1,4 @@
+import { TELNYX_EINGEHEND_OBERGRENZE_MAX_S } from "../../../begriffe/anrufdauer.ts";
 import { DIRECTIVE, VOICE_PROFILE } from "../../../begriffe/directives.ts";
 import { escapeXml } from "../../../utils/text.ts";
 import { sttLocaleForVoiceProfile } from "../../voice-locale.ts";
@@ -42,7 +43,7 @@ interface RenderOptionen {
 const XML_DECL = '<?xml version="1.0" encoding="UTF-8"?>';
 
 const DIAL_TIME_LIMIT_MIN_S = 60;
-const DIAL_TIME_LIMIT_MAX_S = 14400;
+const DIAL_TIME_LIMIT_MAX_S = TELNYX_EINGEHEND_OBERGRENZE_MAX_S;
 const DIAL_TIMEOUT_MIN_S = 5;
 const DIAL_TIMEOUT_MAX_S = 600;
 const SIP_STATUS_CALLBACK_EVENT = "answered";

@@ -11,6 +11,7 @@ const ABFRAGE = "abfrage";
 const UEBERGABE = "uebergabe";
 const VORSPANN = "vorspann";
 const BEGINN = "beginn";
+const OBERGRENZE = "obergrenze";
 const MAX_VERSUCHE = 3;
 const LESEFEHLER_BIS_ENDE = 2;
 const TAKT_SPIEL_MS = 1000;
@@ -47,6 +48,10 @@ interface BeginnAbhaengigkeiten {
   beende: (call: Anruf) => Promise<unknown>;
 }
 
+interface ObergrenzeAbhaengigkeiten {
+  beende: (call: Anruf) => Promise<unknown>;
+}
+
 interface VorspannAbhaengigkeiten {
   bei: (treffer: Treffer) => Promise<unknown>;
 }
@@ -76,6 +81,7 @@ interface FristenLaufAbhaengigkeiten {
   uebergabe?: UebergabeAbhaengigkeiten;
   vorspann?: VorspannAbhaengigkeiten;
   beginn?: BeginnAbhaengigkeiten;
+  obergrenze?: ObergrenzeAbhaengigkeiten;
   auflegen?: () => Promise<unknown>;
   nachholen?: () => Promise<unknown>;
   abgelaufeneHier?: () => Anruf[];
@@ -132,7 +138,7 @@ async function behandleVorspannFrist(
 }
 
 export function makeFristenLauf({
-  store, beende, limitJeMandant, leaseMs, minuten, abfrage, uebergabe, vorspann, beginn, abgelaufeneHier,
+  store, beende, limitJeMandant, leaseMs, minuten, abfrage, uebergabe, vorspann, beginn, obergrenze, abgelaufeneHier,
 }: FristenLaufAbhaengigkeiten): {
   takt: () => Promise<TaktErgebnis>;
   minutenTakt: () => Promise<TaktErgebnis>;
@@ -140,6 +146,7 @@ export function makeFristenLauf({
   uebergabeTakt: () => Promise<TaktErgebnis>;
   vorspannTakt: () => Promise<TaktErgebnis>;
   beginnTakt: () => Promise<TaktErgebnis>;
+  obergrenzeTakt: () => Promise<TaktErgebnis>;
 } {
   const hoechstdauerFaellig = (): Promise<boolean> => Promise.resolve(true);
 
@@ -233,6 +240,7 @@ export function makeFristenLauf({
     abfrageTakt: async () => (abfrage ? runde(ABFRAGE, async (treffer) => starteAbfrage(abfrage, treffer)) : nichts),
     uebergabeTakt: async () => (uebergabe ? runde(UEBERGABE, async (treffer) => leiteUm(uebergabe, treffer)) : nichts),
     beginnTakt: async () => (beginn ? runde(BEGINN, async (treffer) => bearbeite(treffer, nichtAbgehobenAusgehend, beginn.beende)) : nichts),
+    obergrenzeTakt: async () => (obergrenze ? runde(OBERGRENZE, async (treffer) => bearbeite(treffer, hoechstdauerFaellig, obergrenze.beende)) : nichts),
     vorspannTakt: async () => (vorspann ? runde(VORSPANN, async (treffer) => behandleVorspannFrist(store, vorspann, treffer)) : nichts),
   };
 }
@@ -260,6 +268,7 @@ async function alleRunden(lauf: {
   uebergabeTakt: () => Promise<unknown>;
   vorspannTakt: () => Promise<unknown>;
   beginnTakt: () => Promise<unknown>;
+  obergrenzeTakt: () => Promise<unknown>;
   auflegenTakt: () => Promise<unknown>;
   nachholenTakt: () => Promise<unknown>;
 }): Promise<void> {
@@ -267,7 +276,7 @@ async function alleRunden(lauf: {
     starteAbfrageRunde(lauf.abfrageTakt);
     return Promise.resolve();
   };
-  const runden = [lauf.takt, lauf.minutenTakt, abfrage, lauf.uebergabeTakt, lauf.vorspannTakt, lauf.beginnTakt, lauf.auflegenTakt, lauf.nachholenTakt];
+  const runden = [lauf.takt, lauf.minutenTakt, abfrage, lauf.uebergabeTakt, lauf.vorspannTakt, lauf.beginnTakt, lauf.obergrenzeTakt, lauf.auflegenTakt, lauf.nachholenTakt];
   const fehler: unknown[] = [];
   for (const runde of runden) {
     try {

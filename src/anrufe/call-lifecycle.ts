@@ -13,7 +13,7 @@ import type { Endespeicher } from "./anruf-abschluss.ts";
 import { auflegenNachEnde, elevenLabsHangUpAction, hangUpForCall, vermerkeFehlergrund } from "./call-termination.ts";
 import type { Anspruchsspeicher } from "./ende-anspruch.ts";
 import type { AbrechnungsSchritt, EndeSchritt } from "./call-termination.ts";
-import { carrierEndMsOf } from "../begriffe/anrufdauer.ts";
+import { carrierEndMsOf, obergrenzeS } from "../begriffe/anrufdauer.ts";
 import { inDatenbankBeendet } from "./reattach.ts";
 import { MS_PER_MINUTE } from "../utils/timer.ts";
 import { VERSAEUMTE_FRIST, zaehleFristVersaeumt } from "../utils/betriebsmessung.ts";
@@ -82,6 +82,7 @@ interface TerminateRequest {
   providerCallSid: string;
   status: AnrufZustand;
   failureReason: string;
+  grenzeS?: number;
 }
 
 type TerminateActiveCall = (request: TerminateRequest) => Promise<void>;
@@ -116,6 +117,7 @@ interface CallLifecycle {
   reattachActiveCall: (callId: string) => Promise<ReattachResult>;
   terminateExpiredCall: (call: Call) => Promise<void>;
   beendeNichtAbgehoben: (call: Call) => Promise<void>;
+  beendeUeberObergrenze: (call: Call) => Promise<void>;
   terminateOverBudgetExpired: (call: Call) => Promise<void>;
   minutenErschoepft: (mandant: { tenantId: string }) => Promise<boolean>;
   abgelaufeneAktive: () => Call[];
@@ -209,11 +211,26 @@ async function beendeUeberBudgetOhneWeg(
   await terminateOverBudgetCall({ callId, providerCallSid, origin: BUDGET_TERMINATION_ORIGIN.WATCHDOG });
 }
 
+async function beendeMitObergrenze(
+  call: Call,
+  ohneWeg: (call: Call, grund: string) => Promise<void>,
+  terminateActiveCall: TerminateActiveCall,
+): Promise<void> {
+  await ohneWeg(call, CAP_FAILURE_REASON);
+  await terminateActiveCall({
+    callId: call.id,
+    providerCallSid: call.twilioSid,
+    status: "failed",
+    failureReason: CAP_FAILURE_REASON,
+    grenzeS: obergrenzeS(call, ELEVENLABS_HOECHSTDAUER_S),
+  });
+}
+
 export function makeCallLifecycle({
   store, config, finishCall, auflegen, terminateAndBillCall, hangUpAction, billThunk,
   endActiveCall, awaitAndPersistInboundElResult, reattachActiveCallCore, cappedEndedAtMs, classifyCallTime,
 }: CallLifecycleDeps): CallLifecycle {
-  async function terminateActiveCall({ callId, providerCallSid, status, failureReason }: TerminateRequest): Promise<void> {
+  async function terminateActiveCall({ callId, providerCallSid, status, failureReason, grenzeS }: TerminateRequest): Promise<void> {
     try {
       const gelesen = await readCallOrNull(store, callId);
       if (!gelesen) return;
@@ -228,7 +245,7 @@ export function makeCallLifecycle({
         return;
       }
       const endedAtIso = new Date(
-        cappedEndedAtMs(call, carrierEndMs(call, jetztMs()), ELEVENLABS_HOECHSTDAUER_S),
+        cappedEndedAtMs(grenzeS ? { ...call, maxDurationS: grenzeS } : call, carrierEndMs(call, jetztMs()), ELEVENLABS_HOECHSTDAUER_S),
       ).toISOString();
       await beendeAnruf(
         { id: callId },
@@ -266,6 +283,8 @@ export function makeCallLifecycle({
     const zombie = classifyCallTime(call, jetztMs() - ZOMBIE_ALTER_MS, ELEVENLABS_HOECHSTDAUER_S).expired;
     await terminateCappedCall(call.id, call.twilioSid, zombie ? "failed" : "completed");
   }
+
+  const beendeUeberObergrenze = (call: Call) => beendeMitObergrenze(call, ohneWeg, terminateActiveCall);
 
   async function beendeNichtAbgehoben(angebunden: Call): Promise<void> {
     const call = await readCall(store, angebunden.id);
@@ -312,7 +331,7 @@ export function makeCallLifecycle({
 
   return {
     abgelaufeneAktive: () => abgelaufeneVon(store, classifyCallTime), armMaxDurationTimer, reattachActiveCall,
-    terminateExpiredCall, beendeNichtAbgehoben, terminateOverBudgetExpired,
+    terminateExpiredCall, beendeNichtAbgehoben, beendeUeberObergrenze, terminateOverBudgetExpired,
     minutenErschoepft: minuten.minutenErschoepft,
   };
 }
