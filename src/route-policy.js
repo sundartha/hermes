@@ -46,6 +46,22 @@ export const PUBLIC_ROUTES = Object.freeze([
       "das Abo beendet ist. Beendet kein Abo und erstattet nichts. Drossel je IP, gemeinsam mit dem Widerruf.",
   },
   {
+    method: "POST",
+    path: "/api/self-service/billing/checkout-session",
+    reason:
+      "Kauf ohne Anmeldung (#8687): Besucher ohne Konto oeffnen die Kasse. Legt nur eine Checkout-Sitzung bei " +
+      "Stripe an, kein Konto und keinen Kunden; Tarif und Preis kommen vom Server. Eine vorhandene Sitzung wird " +
+      "gelesen und ihr Mandant wie bisher behandelt. Herkunftspruefung, ohne Sitzung eigene Drossel je IP.",
+  },
+  {
+    method: "POST",
+    path: "/api/self-service/billing/checkout-bereit",
+    reason:
+      "Kauf ohne Anmeldung (#8687): Knopf vor dem Bezahlen. Die Antwort account_exists verraet, ob es zu einer " +
+      "E-Mail ein Konto gibt; das Issue verlangt sie. Deshalb nur mit dem signierten Kauf-Cookie einer offenen " +
+      "Kasse, mit Herkunftspruefung und ohne Sitzung mit eigener Drossel je IP. Meldet niemanden an.",
+  },
+  {
     method: "GET",
     path: "/healthz",
     reason:

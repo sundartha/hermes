@@ -12,6 +12,7 @@ import request from "../gemeinsam/testserver-anfrage.mjs";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { makeStripeStub } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, bisDatenbankRuhig, makePgTestStore, warteBis } from "../pg-helpers.js";
+import { neuerBrowser } from "./kasse-im-browser.js";
 import { ALARM_PFAD, anbieterMitKaeufen } from "./kauf-ohne-anmeldung-anbieter.js";
 import { abmelden, kaufCookie, ueberWorkosAnmelden, zurueckkehren } from "./rueckkehr-nach-kauf.js";
 import { signiertSenden } from "./stripe-meldung-senden.js";
@@ -21,22 +22,29 @@ const STRIPE_PFAD = "/webhooks/stripe";
 const LOKAL = "127.0.0.1";
 const ALARM_EINGANG = `http://${LOKAL}:9${ALARM_PFAD}`;
 
+const PUBLIC_URL = "https://hermes.ohne-anmeldung.test";
+export const EINRICHTUNG_PREIS = "price_einrichtung_ohne_anmeldung";
+export const VEROEFFENTLICHBARER_SCHLUESSEL = "pk_test_ohne_anmeldung_oeffentlich";
+
 export const PREIS = Object.freeze({ starter: "price_starter_ohne_anmeldung", business: "price_business_ohne_anmeldung" });
 
 const withStripeStub = makeStripeStub(config, STRIPE_GRUNDUMGEBUNG_SCHLUESSEL);
 
-function konfiguration({ adminEmails = [] } = {}) {
+function konfiguration({ adminEmails = [], workosSchluessel = WORKOS_VERWALTUNG_SCHLUESSEL } = {}) {
   const basis = webLoginBasisKonfiguration(WORKOS_BASIS);
   return {
     ...config,
     tenancy: { ...config.tenancy, selfServiceEnabled: true, multiTenant: true },
-    auth: { ...config.auth, ...basis.auth, adminEmails, workosManagementApiKey: WORKOS_VERWALTUNG_SCHLUESSEL },
-    server: { ...config.server, publicUrl: "https://hermes.ohne-anmeldung.test", webDistDir: "" },
+    auth: { ...config.auth, ...basis.auth, adminEmails, workosManagementApiKey: workosSchluessel },
+    server: { ...config.server, publicUrl: PUBLIC_URL, webDistDir: "" },
     billing: {
       ...config.billing,
       stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,
       stripeStarterPriceId: PREIS.starter,
       stripeBusinessPriceId: PREIS.business,
+      stripeNumberSetupPriceId: EINRICHTUNG_PREIS,
+      stripePublishableKey: VEROEFFENTLICHBARER_SCHLUESSEL,
+      stripeCustomerRetryDelayMs: 0,
       betterstackAlertUrl: ALARM_EINGANG,
     },
     safety: { ...config.safety, ...basis.safety },
@@ -64,6 +72,7 @@ async function starten(t, anbieter, einstellungen) {
   const abgleich = Object.assign(new EventEmitter(), { beendet: 0 });
   const protokollieren = (aktion, _req, einzelheit) => audits.push(`${aktion} ${einzelheit}`);
   const app = express();
+  app.set("trust proxy", 1);
   app.use(express.json({ verify: (req, _res, rawBody) => Object.assign(req, { rawBody }) }));
   const betreiberzugang = await wireWebLogin({
     app,
@@ -113,6 +122,7 @@ async function starten(t, anbieter, einstellungen) {
     stuendlicherLauf: () => danachRuhig(() => plaene.get("abgleich")()),
     anmelden: (nutzer) => danachRuhig(() => ueberWorkosAnmelden(basis, anbieter, nutzer)),
     abmelden: (cookies) => danachRuhig(() => abmelden(basis, cookies)),
+    neuerBrowser: (anschluss) => neuerBrowser({ basis, publicUrl: PUBLIC_URL, danachRuhig }, anschluss),
     kaufCookie: (kauf) => kaufCookie(kauf, eigene.auth.sessionSecret),
     zurueck: (kauf, cookies = [kaufCookie(kauf, eigene.auth.sessionSecret)]) => danachRuhig(() => zurueckkehren(basis, kauf, cookies)),
     hole: (pfad, cookie) => request("GET", `${basis}${pfad}`, { cookie }),
