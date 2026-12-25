@@ -52,41 +52,6 @@
   letter-spacing: -0.025em;
 }
 
-[data-fassung="desktop"] .start h1 .z {
-  display: block;
-}
-
-[data-fassung="desktop"] .ki {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.14em;
-  font-style: italic;
-  white-space: nowrap;
-}
-
-[data-fassung="desktop"] .ki img {
-  display: none;
-  width: 0.66em;
-  height: 0.66em;
-  transform: translateY(0.04em);
-}
-
-[data-fassung="desktop"] .ki img.an {
-  display: block;
-}
-
-[data-fassung="desktop"] .ki[data-anrufer="claude"] {
-  color: #f2a688;
-}
-
-[data-fassung="desktop"] .ki[data-anrufer="gemini"] {
-  color: #a9c0ff;
-}
-
-[data-fassung="desktop"] .ki[data-anrufer="muse"] {
-  color: #7db8ff;
-}
-
 [data-fassung="desktop"] .ki.geht {
   animation: desktop-ki-geht 0.34s cubic-bezier(0.5, 0, 0.75, 0) forwards;
 }

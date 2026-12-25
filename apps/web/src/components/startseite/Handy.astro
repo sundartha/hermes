@@ -1,6 +1,7 @@
 ---
 // Fassung "handy" der Startseite. Sichtbar nur im passenden @media-Block (styles/startseite/fassungen.css);
 // scripts/startseite/fassung.js lädt das Modul erst, wenn dieser Behälter sichtbar ist.
+import Start from "./handy/Start.astro";
 import Geschichte from "./Geschichte.astro";
 import Schutz from "./handy/Schutz.astro";
 import Tarife from "./handy/Tarife.astro";
@@ -11,6 +12,7 @@ import "../../styles/startseite/handy/blatt.css";
 ---
 
 <div data-fassung="handy">
+  <Start />
   <Geschichte fassung="handy" />
   <Schutz />
   <Tarife />

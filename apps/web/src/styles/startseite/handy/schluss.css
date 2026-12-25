@@ -83,7 +83,9 @@
     display: none;
   }
 
+  /* Sind Schluss und Fuß zusammen höher als das Fenster, bleibt die Seite auch an ihrem Ende stehen. */
   body:where(:has([data-fassung="handy"])) .fu {
+    scroll-snap-align: end;
     padding: calc(12 * var(--u)) max(calc(22 * var(--u)), env(safe-area-inset-left))
       calc(14 * var(--u) + var(--voll) - 100 * var(--bh));
   }
