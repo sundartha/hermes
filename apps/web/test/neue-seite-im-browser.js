@@ -49,10 +49,12 @@ export function websiteCsp() {
   return hit[1].trim().replace(/^["']|["']$/g, "");
 }
 
-export function appCsp() {
+export function gatewayCsp() {
   let headers = {};
   securityHeaders({ path: "/" }, { set: (values) => { headers = values; } }, () => {});
-  return headers["Content-Security-Policy"];
+  const csp = headers["Content-Security-Policy"];
+  if (!csp) throw new Error("Das Gateway setzt keine Content-Security-Policy");
+  return csp;
 }
 
 function fileFor(distDir, pathname) {
@@ -63,10 +65,17 @@ function fileFor(distDir, pathname) {
   return existsSync(index) ? index : null;
 }
 
-export async function serveSite(distDir, { csp = websiteCsp() } = {}) {
-  const server = createServer((request, response) => {
-    const file = fileFor(distDir, new URL(request.url, "http://x").pathname);
+export async function serveSite(distDir, { csp = websiteCsp(), respond = () => null } = {}) {
+  const server = createServer(async (request, response) => {
+    const path = new URL(request.url, "http://x").pathname;
     const headers = { "Content-Security-Policy": csp, "Cache-Control": "no-store" };
+    const reply = await respond({ method: request.method, path });
+    if (reply) {
+      response.writeHead(reply.status, { ...headers, "Content-Type": reply.type });
+      response.end(reply.body);
+      return;
+    }
+    const file = fileFor(distDir, path);
     if (!file) {
       response.writeHead(HTTP_NOT_FOUND, { ...headers, "Content-Type": "text/plain" });
       response.end("not found");
@@ -169,6 +178,27 @@ function pageTools(send, sessionId) {
   return { evaluate, until, settle, press };
 }
 
+function pageRecorder(send, sessionId, { origin, answer }) {
+  const foreign = [];
+  const requests = [];
+  let loads = 0;
+  return {
+    foreign,
+    requests,
+    loads: () => loads,
+    handle(message) {
+      if (message.method === "Page.loadEventFired") loads += 1;
+      if (message.method !== "Fetch.requestPaused") return;
+      const { requestId, request } = message.params;
+      requests.push(request.url);
+      const answered = answer(request);
+      if (!answered && new URL(request.url).origin !== origin) foreign.push(request.url);
+      const [method, params] = reactionTo(request, { answered, origin });
+      send(method, { requestId, ...params }, sessionId).catch(() => {});
+    },
+  };
+}
+
 async function imitateVisitor(send, sessionId, { userAgent, browserLanguage }) {
   const language = browserLanguage.split("-")[0];
   await send("Emulation.setUserAgentOverride", { userAgent, acceptLanguage: `${browserLanguage},${language}` }, sessionId);
@@ -214,31 +244,18 @@ export async function startBrowser(chrome, origin) {
     if (page) page.handle(message);
   });
 
-  async function openTab({ width, height, browserLanguage = "en-US", answer = () => null, cutout = 0 }) {
+  async function openTab({ width, height, browserLanguage = "en-US", answer = () => null, cutout = 0, beforeScripts = [] }) {
     const { browserContextId } = await send("Target.createBrowserContext", { disposeOnDetach: true });
     const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId });
     const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
-    const foreign = [];
-    const requests = [];
-    let loads = 0;
-    const page = {
-      foreign,
-      handle(message) {
-        if (message.method === "Page.loadEventFired") loads += 1;
-        if (message.method !== "Fetch.requestPaused") return;
-        const { requestId, request } = message.params;
-        requests.push(request.url);
-        const answered = answer(request);
-        if (!answered && new URL(request.url).origin !== origin) foreign.push(request.url);
-        const [method, params] = reactionTo(request, { answered, origin });
-        send(method, { requestId, ...params }, sessionId).catch(() => {});
-      },
-    };
+    const page = pageRecorder(send, sessionId, { origin, answer });
+    const { foreign, requests } = page;
     pages.set(sessionId, page);
     await send("Page.enable", {}, sessionId);
     await send("Runtime.enable", {}, sessionId);
     await send("Fetch.enable", { patterns: [{ urlPattern: "*" }] }, sessionId);
     await send("Page.addScriptToEvaluateOnNewDocument", { source: RECORD_VIOLATIONS }, sessionId);
+    for (const source of beforeScripts) await send("Page.addScriptToEvaluateOnNewDocument", { source }, sessionId);
     await imitateVisitor(send, sessionId, { userAgent, browserLanguage });
     const setSize = (size) =>
       send("Emulation.setDeviceMetricsOverride", { width: size.width, height: size.height, deviceScaleFactor: 1, mobile: false }, sessionId);
@@ -249,7 +266,7 @@ export async function startBrowser(chrome, origin) {
 
     async function waitForLoad(before, { scripts = true } = {}) {
       const end = Date.now() + DEADLINE_MS;
-      while (loads === before) {
+      while (page.loads() === before) {
         if (Date.now() > end) throw new Error(`Nach ${DEADLINE_MS} ms nicht geladen`);
         await new Promise((resolve) => setTimeout(resolve, POLL_MS));
       }
@@ -260,13 +277,13 @@ export async function startBrowser(chrome, origin) {
       foreign,
       requests,
       cdp: (method, params = {}) => send(method, params, sessionId),
-      loads: () => loads,
+      loads: page.loads,
       evaluate,
       until,
       settle,
       ...inputTools(send, sessionId),
       async open(path, { scripts = true } = {}) {
-        const before = loads;
+        const before = page.loads();
         if (!scripts) await send("Emulation.setScriptExecutionDisabled", { value: true }, sessionId);
         await send("Page.navigate", { url: `${origin}${path}` }, sessionId);
         await waitForLoad(before, { scripts });
@@ -274,7 +291,7 @@ export async function startBrowser(chrome, origin) {
         return evaluate(`performance.getEntriesByType("navigation")[0].responseStatus`);
       },
       async reload() {
-        const before = loads;
+        const before = page.loads();
         await send("Page.reload", {}, sessionId);
         await waitForLoad(before);
       },
@@ -283,6 +300,10 @@ export async function startBrowser(chrome, origin) {
         await settle();
       },
       press,
+      async visited() {
+        const { currentIndex, entries } = await send("Page.getNavigationHistory", {}, sessionId);
+        return entries.slice(0, currentIndex + 1).map((entry) => entry.url);
+      },
       violations: () => evaluate(`window.${VIOLATIONS}`),
       close: async () => {
         pages.delete(sessionId);

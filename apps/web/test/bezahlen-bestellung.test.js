@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
-import { NO_ANSWER, appCsp, findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
+import { NO_ANSWER, findChrome, gatewayCsp, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { STRIPE_JS, amount, answerAsStripe, changeAtStripe, lineItem, seenByStripe, stripeSession } from "./stripe-attrappe.js";
 
 const PAGE = "/neu/app/bezahlen";
@@ -122,7 +122,7 @@ let browser;
 before(async () => {
   if (SKIP) return;
   site = buildSite("bezahlen-bestellung-", "dist", { env: { ...isolatedEnvironment(), PUBLIC_GATEWAY_URL: APP } });
-  server = await serveSite(site.distDir, { csp: appCsp() });
+  server = await serveSite(site.distDir, { csp: gatewayCsp() });
   browser = await startBrowser(CHROME, server.origin);
 });
 

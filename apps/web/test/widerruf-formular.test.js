@@ -1,6 +1,7 @@
 import { test, before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import {
+  WITHDRAW_PAGES,
   assertResultFocused,
   fieldsOf,
   fill,
@@ -22,7 +23,6 @@ import {
   visibleForm,
 } from "./widerruf-seite.js";
 
-const PAGE = "/widerruf";
 const ENDPOINT = "/api/widerruf";
 const CONTACT = "mailto:kontakt@sundartha.com";
 const RECEIVED_AT = "24. Dezember 2026, 15:10 Uhr (deutsche Zeit)";
@@ -74,8 +74,8 @@ function sent() {
   return sentTo(site);
 }
 
-async function withForm(run, options) {
-  const page = await openPage(site, PAGE, options);
+async function openForm(path, { run, options }) {
+  const page = await openPage(site, path, options);
   try {
     const initial = textOf(page.window, page.main);
     page.text = () => textOf(page.window, page.main);
@@ -83,6 +83,13 @@ async function withForm(run, options) {
     await run(page);
   } finally {
     await page.window.happyDOM.close();
+  }
+}
+
+function onEachPage(behaviour, run) {
+  for (const { form, langWithoutScripts } of WITHDRAW_PAGES) {
+    const withForm = (check, options) => openForm(form, { run: check, options });
+    test(`${form}: ${behaviour}`, () => run(withForm, langWithoutScripts));
   }
 }
 
@@ -115,7 +122,7 @@ function assertUnclear(page) {
   assertNotReceived(page);
 }
 
-test("/widerruf fragt ohne Anmeldung genau Name, Vertrag und E-Mail-Adresse ab und nennt den Vertragspartner darüber", async () => {
+onEachPage("Das Formular fragt ohne Anmeldung genau Name, Vertrag und E-Mail-Adresse ab und nennt den Vertragspartner darüber", async (withForm) => {
   await withForm(async (page) => {
     const fields = fieldsOf(page);
     assert.deepEqual(fields.map((field) => field.name), ["name", "vertrag", "email"]);
@@ -131,7 +138,7 @@ test("/widerruf fragt ohne Anmeldung genau Name, Vertrag und E-Mail-Adresse ab u
   });
 });
 
-test("/widerruf sendet nichts, solange eines der drei Felder leer ist", async () => {
+onEachPage("Die Seite sendet nichts, solange eines der drei Felder leer ist", async (withForm) => {
   for (const name of Object.keys(INPUT)) {
     await withForm(async (page) => {
       fill(page, { ...INPUT, [name]: "" });
@@ -145,7 +152,7 @@ test("/widerruf sendet nichts, solange eines der drei Felder leer ist", async ()
   }
 });
 
-test("/widerruf lässt sich auch ohne JavaScript an den Server absenden und nimmt keine längeren Angaben an als er", async () => {
+onEachPage("Das Formular lässt sich auch ohne JavaScript in der Sprache der Seite an den Server absenden und nimmt keine längeren Angaben an als er", async (withForm, langWithoutScripts) => {
   await withForm(
     async (page) => {
       const form = visibleForm(page);
@@ -155,12 +162,14 @@ test("/widerruf lässt sich auch ohne JavaScript an den Server absenden und nimm
       assert.equal(form.getAttribute("enctype") ?? FORM_TYPE, FORM_TYPE);
       const limits = Object.fromEntries(fieldsOf(page).map((field) => [field.name, field.maxLength]));
       assert.deepEqual(limits, SERVER_LIMITS);
+      assert.equal(page.document.documentElement.lang, langWithoutScripts, "die Seite kommt in einer anderen Sprache");
+      assert.equal(form.elements.sprache.value, langWithoutScripts, "die Bestätigung käme in einer anderen Sprache als die Seite");
     },
     { scripts: false },
   );
 });
 
-test("„Widerruf bestätigen“ schickt die Angaben ohne Rückfrage in genau einer gewöhnlichen Formularanfrage", async () => {
+onEachPage("„Widerruf bestätigen“ schickt die Angaben ohne Rückfrage in genau einer gewöhnlichen Formularanfrage", async (withForm) => {
   await withForm(async (page) => {
     let questions = 0;
     const confirm = () => {
@@ -182,7 +191,7 @@ test("„Widerruf bestätigen“ schickt die Angaben ohne Rückfrage in genau ei
   });
 });
 
-test("Während der Widerruf gesendet wird, sagt die Seite das vorlesbar, und ein zweiter Klick sendet nicht noch einmal", async () => {
+onEachPage("Während der Widerruf gesendet wird, sagt die Seite das vorlesbar, und ein zweiter Klick sendet nicht noch einmal", async (withForm) => {
   await withForm(async (page) => {
     fill(page, INPUT);
     const button = sendButton(page);
@@ -199,7 +208,7 @@ test("Während der Widerruf gesendet wird, sagt die Seite das vorlesbar, und ein
   });
 });
 
-test("Nach der Annahme stehen Eingangszeit und E-Mail-Adresse da, das Formular ist weg und bleibt weg", async () => {
+onEachPage("Nach der Annahme stehen Eingangszeit und E-Mail-Adresse da, das Formular ist weg und bleibt weg", async (withForm) => {
   await withForm(async (page) => {
     site.gateway.answer = RECEIVED;
     await submit(page);
@@ -219,7 +228,7 @@ test("Nach der Annahme stehen Eingangszeit und E-Mail-Adresse da, das Formular i
   });
 });
 
-test("Ging die Bestätigungsmail noch nicht hinaus, ist der Widerruf trotzdem eingegangen und die E-Mail kommt noch", async () => {
+onEachPage("Ging die Bestätigungsmail noch nicht hinaus, ist der Widerruf trotzdem eingegangen und die E-Mail kommt noch", async (withForm) => {
   await withForm(async (page) => {
     site.gateway.answer = json(HTTP_OK, { receivedAt: RECEIVED_AT, confirmationSent: false });
     await submit(page);
@@ -236,7 +245,7 @@ for (const [status, error, advice] of [
   [HTTP_TOO_MANY_REQUESTS, "rate_limited", TRY_LATER],
   [HTTP_SERVICE_UNAVAILABLE, "not_saved", TRY_LATER],
 ]) {
-  test(`Lehnt der Server mit ${status} ab, sagt die Seite, dass der Widerruf nicht angenommen wurde, und was zu tun ist`, async () => {
+  onEachPage(`Lehnt der Server mit ${status} ab, sagt die Seite, dass der Widerruf nicht angenommen wurde, und was zu tun ist`, async (withForm) => {
     await withForm(async (page) => {
       site.gateway.answer = json(status, { error });
       await submit(page);
@@ -259,7 +268,7 @@ for (const [situation, answer] of [
   ["Antwortet ein Proxy mit 502", html(HTTP_BAD_GATEWAY, "<p>Bad Gateway</p>")],
   ["Antwortet der Server mit 500", json(HTTP_SERVER_ERROR, { error: "internal" })],
 ]) {
-  test(`${situation}, sagt die Seite, dass der Ausgang unklar ist, und behauptet keinen Eingang`, async () => {
+  onEachPage(`${situation}, sagt die Seite, dass der Ausgang unklar ist, und behauptet keinen Eingang`, async (withForm) => {
     await withForm(async (page) => {
       site.gateway.answer = answer;
       await submit(page);
@@ -273,7 +282,7 @@ for (const [situation, answer] of [
   ["gar nicht", neverAnswer],
   ["nur mit dem Anfang einer Antwort", stallInBody],
 ]) {
-  test(`Antwortet der Server ${situation}, wartet die Seite 30 Sekunden und nennt den Ausgang dann unklar`, async () => {
+  onEachPage(`Antwortet der Server ${situation}, wartet die Seite 30 Sekunden und nennt den Ausgang dann unklar`, async (withForm) => {
     await withForm(async (page) => {
       site.gateway.answer = answer;
       await submit(page);
@@ -288,7 +297,7 @@ for (const [situation, answer] of [
   });
 }
 
-test("Nach einem Fehlschlag gelingt erneutes Absenden mit denselben Angaben, und die Fehlermeldung ist weg", async () => {
+onEachPage("Nach einem Fehlschlag gelingt erneutes Absenden mit denselben Angaben, und die Fehlermeldung ist weg", async (withForm) => {
   await withForm(async (page) => {
     site.gateway.answer = json(HTTP_SERVICE_UNAVAILABLE, { error: "not_saved" });
     await submit(page);
@@ -303,7 +312,7 @@ test("Nach einem Fehlschlag gelingt erneutes Absenden mit denselben Angaben, und
   });
 });
 
-test("Eingaben mit HTML kommen unverändert beim Server an und erscheinen auf der Seite als Text", async () => {
+onEachPage("Eingaben mit HTML kommen unverändert beim Server an und erscheinen auf der Seite als Text", async (withForm) => {
   const input = { name: "<b>Erika</b>", vertrag: "<b>Hermes</b> Starter", email: "erika&amp@example.com" };
   await withForm(async (page) => {
     const boldBefore = page.main.querySelectorAll("b").length;

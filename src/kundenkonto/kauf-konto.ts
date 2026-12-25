@@ -12,6 +12,10 @@ const URSACHE = Object.freeze({ VERGEBEN: "konto_vergeben", ABO_UNKLAR: "abo_unk
 
 class AboUnklar extends Error {}
 
+const FREMDES_KONTO = Object.freeze({ vergeben: true } as const);
+
+export type KaufErgebnis = { id: string; vergeben?: undefined } | { id?: undefined; vergeben: true } | null;
+
 type Sitzung = z.infer<typeof KAUF_OHNE_KONTO>;
 
 interface Befund {
@@ -124,12 +128,12 @@ async function nutzerBestimmen(deps: Abhaengigkeiten, kauf: Kauf) {
   throw new Error(`WorkOS legt den Nutzer nicht an kunde=${kunde}`);
 }
 
-async function kontoEintragen(deps: Abhaengigkeiten, kauf: Kauf): Promise<{ id: string } | null> {
+async function kontoEintragen(deps: Abhaengigkeiten, kauf: Kauf): Promise<KaufErgebnis> {
   const wer = await nutzerBestimmen(deps, kauf);
   if ("mandant" in wer) return { id: wer.mandant };
   const { kunde, sitzung, email, sprache, firstName, lastName } = kauf;
   const vergeben = (mandant: string | null | undefined) =>
-    kaufAlarmieren(deps, sitzung, { ursache: URSACHE.VERGEBEN, kunde, mandant }).then(() => null);
+    kaufAlarmieren(deps, sitzung, { ursache: URSACHE.VERGEBEN, kunde, mandant }).then(() => FREMDES_KONTO);
   if ("vergebenAn" in wer) return vergeben(wer.vergebenAn);
   const sub = wer.nutzer.id;
   const konto = await deps.accounts.kontoAusKauf({ sub, email, stripeKunde: kunde, sprache });
@@ -138,7 +142,7 @@ async function kontoEintragen(deps: Abhaengigkeiten, kauf: Kauf): Promise<{ id: 
   return { id: konto.tenantId };
 }
 
-async function kaufErfuellen(deps: Abhaengigkeiten, kunde: string): Promise<{ id: string } | null> {
+async function kaufErfuellen(deps: Abhaengigkeiten, kunde: string): Promise<KaufErgebnis> {
   const sitzung = await bezahlteSitzung(deps, kunde);
   if (!sitzung) return null;
   try {
@@ -152,7 +156,7 @@ async function kaufErfuellen(deps: Abhaengigkeiten, kunde: string): Promise<{ id
 }
 
 export function makeKaufKonto(deps: Abhaengigkeiten) {
-  return async function mandantFuerStripeKunde(kunde: string): Promise<{ id: string } | null> {
+  return async function mandantFuerStripeKunde(kunde: string): Promise<KaufErgebnis> {
     const bekannt = await deps.store.findTenantByCustomer(kunde);
     if (bekannt) return bekannt;
     return deps.abrechnung.nacheinanderJeSchluessel(deps.store, `kauf:${kunde}`, async () => {

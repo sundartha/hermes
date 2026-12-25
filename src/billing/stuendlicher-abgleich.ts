@@ -10,7 +10,7 @@ interface Logger {
 }
 
 interface Abhaengigkeiten {
-  mandantFuerStripeKunde: (kunde: string) => Promise<{ id: string } | null | undefined> | { id: string } | null | undefined;
+  mandantFuerStripeKunde: (kunde: string) => Promise<{ id?: string | undefined } | null | undefined> | { id?: string | undefined } | null | undefined;
   bereiche: {
     abgleich: { bestandsKundennummern: () => Promise<string[]> };
     nummernkauf: { mandantenMitHaengenderNummer: () => Promise<string[]> };

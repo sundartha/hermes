@@ -11,9 +11,16 @@ import { WIDERRUF_LABEL } from "../src/lib/widerruf.js";
 
 const GATEWAY = "https://app.sundartha.com";
 const CANCEL_IN_CUSTOMER_AREA = `${GATEWAY}/app#kuendigen`;
+const PREFILL_FROM_ACCOUNT = `${GATEWAY}/api/widerruf/angaben`;
 const CONTACT = "kontakt@sundartha.com";
 const CANCEL_PATH = "/kuendigen";
 const WITHDRAW_PATH = "/widerruf";
+const FORM_PATH = "/neu/widerruf";
+const UNDO_PATH = "/neu/widerruf/rueckgaengig";
+const UNDO_LINK = `${UNDO_PATH}#schluessel=41.erfunden`;
+const MIN_TOUCH_PX = 44;
+const MIN_FIELD_FONT_PX = 16;
+const MOST_TAB_STOPS = 20;
 const HTTP_OK = 200;
 const OPAQUE = 1;
 const BYTE_MAX = 255;
@@ -55,6 +62,17 @@ const SUBPAGES = [
     de: { title: /AGB|Geschäftsbedingungen/, heading: /^Allgemeine Geschäftsbedingungen$/, content: /Diese Bedingungen gelten für die Nutzung/ },
     en: { title: /Terms/, heading: /^General Terms and Conditions$/, content: /These terms apply to the use/ },
   },
+  {
+    path: FORM_PATH,
+    asksOnOpening: [PREFILL_FROM_ACCOUNT],
+    de: { title: /widerrufen/i, heading: /^Vertrag widerrufen$/, content: /Hiermit widerrufst du deinen Vertrag/ },
+    en: { title: /withdraw/i, heading: /^Withdraw from contract$/, content: /You hereby withdraw from your contract/ },
+  },
+  {
+    path: UNDO_PATH,
+    de: { title: /rückgängig/i, heading: /^Widerruf rückgängig machen$/, content: /Mit dem Knopf machst du deinen Widerruf rückgängig/ },
+    en: { title: /undo/i, heading: /^Undo withdrawal$/, content: /Use the button to undo your withdrawal/ },
+  },
 ];
 const LEGAL_PAGES = { "/neu/impressum": "imprint", "/neu/datenschutz": "privacy", "/neu/agb": "terms" };
 const NEW_PAGES = ["/neu/", ...SUBPAGES.map(({ path }) => path)];
@@ -63,6 +81,12 @@ const WORDS = {
   de: { cancel: CANCEL_BUTTON_LABEL, withdraw: WIDERRUF_LABEL.de, skip: "Zum Inhalt springen", necessaryOnly: "Nur notwendige", legal: { Impressum: "/impressum", Datenschutz: "/datenschutz", AGB: "/agb" } },
   en: { cancel: CANCEL_BUTTON_LABEL_EN, withdraw: WIDERRUF_LABEL.en, skip: "Skip to content", necessaryOnly: "Necessary only", legal: { Imprint: "/impressum", Privacy: "/datenschutz", Terms: "/agb" } },
 };
+
+const WITHDRAWAL = {
+  de: { labels: ["Name", "Angabe zum Vertrag (z. B. dein Tarif)", "E-Mail-Adresse"], send: "Widerruf bestätigen", unclear: /keine Bestätigung bekommen/, undo: "Widerruf rückgängig machen", undoFailed: /gerade nicht möglich/ },
+  en: { labels: ["Name", "Contract details (e.g. your plan)", "Email address"], send: "Confirm withdrawal", unclear: /did not get a confirmation/, undo: "Undo withdrawal", undoFailed: /not possible right now/ },
+};
+const TYPED = ["Erika Beispiel", "Hermes Starter", "erika@example.com"];
 
 const ENGLISH_CANCEL_FACTS = [
   /at the end of the current billing period/,
@@ -175,7 +199,33 @@ function whatHasFocus() {
   };
 }
 
-const IN_PAGE = [plain, isShown, linesOf, shownLinks, withAncestors, backgroundOf, groundOf, lookOf, sticksOut, isCutOff, shownTexts, bandOf];
+function nameOf(element) {
+  return element.labels?.length ? plain(element.labels[0].innerText) : plain(element.innerText);
+}
+
+function focusLook(element) {
+  const style = getComputedStyle(element);
+  const outline = style.outlineStyle === "none" ? "" : `${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor}`;
+  return [outline, style.boxShadow, style.borderColor, style.backgroundColor].join(" / ");
+}
+
+function controlsInContent() {
+  const main = document.querySelector("main");
+  const column = [...main.querySelectorAll("p")].find(isShown).getBoundingClientRect();
+  return [...main.querySelectorAll("input, button")].filter(isShown).map((element) => {
+    const { left, right, height } = element.getBoundingClientRect();
+    const missingWidth = Math.max(Math.abs(left - column.left), Math.abs(right - column.right));
+    return { name: nameOf(element), isField: element.matches("input"), missingWidth, height, fontSize: parseFloat(getComputedStyle(element).fontSize), look: focusLook(element) };
+  });
+}
+
+function focusedControl() {
+  const element = document.activeElement;
+  const isControl = element.matches("main input, main button");
+  return { isControl, name: isControl ? nameOf(element) : "", look: focusLook(element) };
+}
+
+const IN_PAGE = [nameOf, focusLook, plain, isShown, linesOf, shownLinks, withAncestors, backgroundOf, groundOf, lookOf, sticksOut, isCutOff, shownTexts, bandOf];
 
 function inPage(tab, describer) {
   return tab.evaluate(`(() => { ${IN_PAGE.map(String).join("\n")}\n return (${describer})(); })()`);
@@ -205,6 +255,88 @@ function assertOnlyInLanguage(seen, page, { lang, other }) {
   for (const [part, text] of Object.entries({ title: seen.title, heading: seen.headings[0], content: seen.content })) {
     assert.match(text, page[lang][part], `${page.path}: ${part} steht nicht in der Sprache „${lang}“: ${text}`);
     assert.doesNotMatch(text, page[other][part], `${page.path}: ${part} zeigt auch die Sprache „${other}“: ${text}`);
+  }
+}
+
+function assertLargeEnough(controls, path) {
+  for (const { name, isField, missingWidth, height, fontSize } of controls) {
+    assert.ok(height >= MIN_TOUCH_PX, `${path}: „${name}“ ist nur ${height} px hoch, nötig sind ${MIN_TOUCH_PX} px`);
+    if (!isField) continue;
+    assert.ok(missingWidth <= 1, `${path}: Das Feld „${name}“ ist nicht so breit wie der Text darüber, Abweichung ${missingWidth} px`);
+    assert.ok(fontSize >= MIN_FIELD_FONT_PX, `${path}: Die Schrift im Feld „${name}“ hat nur ${fontSize} px, Handys vergrößern dann beim Tippen die Seite`);
+  }
+}
+
+async function tabToFirstControl(tab) {
+  for (let stop = 0; stop < MOST_TAB_STOPS; stop += 1) {
+    await tab.press("Tab");
+    if ((await inPage(tab, focusedControl)).isControl) return;
+  }
+  assert.fail(`Nach ${MOST_TAB_STOPS} Tabulatortasten ist kein Feld und kein Knopf im Inhalt erreicht`);
+}
+
+async function assertFocusShownOn(tab, { name, unfocused }) {
+  const focused = await inPage(tab, focusedControl);
+  assert.equal(focused.name, name, "Die Tabulatortaste führt nicht der Reihe nach durch die Seite");
+  const before = unfocused.find((control) => control.name === name);
+  assert.notEqual(focused.look, before.look, `„${name}“ sieht mit Fokus genauso aus wie ohne`);
+}
+
+function withdrawalPageTests(visit) {
+  for (const { lang, browserLanguage } of LANGUAGES) {
+    const words = WITHDRAWAL[lang];
+    const { necessaryOnly } = WORDS[lang];
+
+    for (const size of [PHONE, DESKTOP]) {
+      for (const [path, names] of [[FORM_PATH, [...words.labels, words.send]], [UNDO_PATH, [words.undo]]]) {
+        test(`${path} bei ${size.width} px, Browser spricht „${lang}“: Felder und Knöpfe sind groß genug zum Tippen`, () =>
+          visit(path, { ...size, browserLanguage }, async (tab) => {
+            const controls = await inPage(tab, controlsInContent);
+            assert.deepEqual(controls.map(({ name }) => name), names);
+            assertLargeEnough(controls, path);
+          }));
+      }
+    }
+
+    async function openWithoutCookieCard(tab) {
+      await clickButton(tab, '[role="dialog"]', necessaryOnly);
+      await tab.reload();
+      const unfocused = await inPage(tab, controlsInContent);
+      await tabToFirstControl(tab);
+      return unfocused;
+    }
+
+    async function assertAnswerReadable(tab, { path, answer }) {
+      await tab.until("Antwort auf der Seite", `${answer}.test(document.querySelector("main").innerText)`);
+      await tab.settle();
+      const seen = await inPage(tab, whatIsShown);
+      assertNothingCutOff(seen, path);
+      assertReadable(seen, path);
+      assertLink(seen.contentLinks, { label: CONTACT, href: `mailto:${CONTACT}`, where: "Antwort" });
+    }
+
+    test(`${FORM_PATH}, Browser spricht „${lang}“: Nur mit der Tastatur lässt sich der Widerruf ausfüllen und absenden, der Fokus ist zu sehen, die Antwort lesbar`, () =>
+      visit(FORM_PATH, { ...PHONE, browserLanguage }, async (tab) => {
+        const unfocused = await openWithoutCookieCard(tab);
+        for (const [index, name] of words.labels.entries()) {
+          await assertFocusShownOn(tab, { name, unfocused });
+          await tab.cdp("Input.insertText", { text: TYPED[index] });
+          await tab.press("Tab");
+        }
+        await assertFocusShownOn(tab, { name: words.send, unfocused });
+        await tab.press("Enter");
+        await assertAnswerReadable(tab, { path: FORM_PATH, answer: words.unclear });
+        assert.equal(tab.foreign.filter((url) => url === `${GATEWAY}/api/widerruf`).length, 1, "Es ging nicht genau ein Widerruf an den Server");
+      }));
+
+    test(`${UNDO_PATH}, Browser spricht „${lang}“: Der Knopf geht mit der Tastatur, der Fokus ist zu sehen, die Antwort lesbar`, () =>
+      visit(UNDO_LINK, { ...PHONE, browserLanguage }, async (tab) => {
+        const unfocused = await openWithoutCookieCard(tab);
+        await assertFocusShownOn(tab, { name: words.undo, unfocused });
+        await tab.press("Enter");
+        await assertAnswerReadable(tab, { path: UNDO_PATH, answer: words.undoFailed });
+        assert.equal(tab.foreign.filter((url) => url === `${GATEWAY}/api/widerruf/rueckgaengig`).length, 1, "Es ging nicht genau eine Anfrage an den Server");
+      }));
   }
 }
 
@@ -341,7 +473,7 @@ describe("Neue Unterseiten im Browser", { skip: SKIP }, () => {
   const look = (path, options) => visit(path, options, (tab) => inPage(tab, whatIsShown));
 
   for (const page of SUBPAGES) {
-    const { path } = page;
+    const { path, asksOnOpening = [] } = page;
     for (const size of [PHONE, DESKTOP]) {
       for (const language of LANGUAGES) {
         const { lang, browserLanguage } = language;
@@ -365,7 +497,7 @@ describe("Neue Unterseiten im Browser", { skip: SKIP }, () => {
               assertLink(seen.footerLinks, { label, href: `${server.origin}${target}`, where });
             }
             assert.deepEqual(await tab.violations(), [], `${path} verstößt gegen die Content-Security-Policy aus render.yaml`);
-            assert.deepEqual(tab.foreign, [], `${path} fragt beim Öffnen eine fremde Adresse an`);
+            assert.deepEqual(tab.foreign, asksOnOpening, `${path} fragt beim Öffnen andere Adressen an als erlaubt`);
           }));
       }
     }
@@ -406,5 +538,6 @@ describe("Neue Unterseiten im Browser", { skip: SKIP }, () => {
   }
 
   legalPageTests(look);
+  withdrawalPageTests(visit);
   cancelPageTests(look, () => server.origin);
 });
