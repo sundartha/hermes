@@ -149,7 +149,6 @@
     "test/ausfallproben/ausfall-liest-anrufe-aus-datenbank.test.js",
     "test/ausfallproben/ausfallprobe-instanz-tod-meldet-gruen-oder-rot.test.js",
     "test/ausfallproben/ausfallprobe-postgres-neustart-meldet-gruen-oder-rot.test.js",
-    "test/conversation-driver-contract.js",
     "test/gemeinsam/aufbewahrung-sql.test.js",
     "test/gemeinsam/ausfall-server-wiring.test.js",
     "test/gemeinsam/ausgelieferte-ablehnungen.js",

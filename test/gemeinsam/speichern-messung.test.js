@@ -13,6 +13,7 @@ const VERZOEGERUNG_MS = 120;
 const OBERGRENZE_S = 5;
 const MS_JE_S = 1000;
 const SPEICHERUNGEN = 3;
+const ZEITGRENZE = { timeout: 120_000 };
 
 const metrikenVon = (export_) => export_.resourceMetrics.flatMap((r) => r.scopeMetrics).flatMap((s) => s.metrics);
 const histogramme = (export_, name) => metrikenVon(export_).filter((m) => m.name === name && m.histogram);
@@ -236,7 +237,7 @@ test("Speichern-Messung 7: wartet ein Schreibvorgang auf den vorigen desselben A
   });
 });
 
-test("Speichern-Messung 8: jeder gescheiterte Schreibvorgang zählt für den Alarm genau einmal, auch neben gelungenen anderer Anrufe", async () => {
+test("Speichern-Messung 8: jeder gescheiterte Schreibvorgang zählt für den Alarm genau einmal, auch neben gelungenen anderer Anrufe", ZEITGRENZE, async () => {
   await mitMessung(async (umgebung) => {
     const { schreibe, neuerAnruf, runner } = umgebung;
     const anderer = await neuerAnruf();

@@ -119,7 +119,7 @@ async function instanz(t, { ordner, abzug }, { zahlung = "true" } = {}) {
   });
   t.after(() => beende(kind, "SIGTERM"));
   const anbindung = kindAnbinden(kind);
-  const port = await anbindung.port(t);
+  const port = await anbindung.port();
   return {
     port,
     ausgabe: {
