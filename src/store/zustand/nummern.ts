@@ -75,7 +75,7 @@ interface GebuchterMonat {
   occurredAt: string;
 }
 
-interface MitNummern { numbers: Nummernsatz[] }
+export interface MitNummern { numbers: Nummernsatz[] }
 interface MitJobs { provisioningJobs: Bereitstellung[] }
 interface MitBindungen { platformNumberUse: PlattformBindung[] }
 interface MitAnrufen { calls: NummernAnruf[] }
