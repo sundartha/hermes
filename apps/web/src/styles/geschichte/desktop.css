@@ -31,3 +31,54 @@
 [data-fassung="desktop"] .fa-schluss {
   font-size: clamp(2rem, 4.4vw, 4.6rem);
 }
+
+/* Hochkant ist die Welt breiter als das Fenster: Der Rahmen füllt das Bild, die Kamera (hoch.halte in desktop.json) fährt hinein.
+   Dieselbe Bedingung steht in scripts/geschichte/ablauf.js. */
+@media (max-aspect-ratio: 1/1) {
+  [data-fassung="desktop"] .fa-welt {
+    font-size: calc(var(--voll) * 0.0056);
+  }
+
+  [data-fassung="desktop"] .f-r {
+    inset: 0;
+    width: auto;
+    height: auto;
+    margin: 0;
+  }
+
+  /* Die ferne Stadt ist größer, damit Pinien, Tempel und Aquädukt über die Dächer schauen. Die Sterne füllen das Hochformat. */
+  [data-fassung="desktop"] [data-teil="ferne"] .f-svg {
+    top: -165.6em;
+    width: 448em;
+    height: 280em;
+  }
+
+  [data-fassung="desktop"] [data-teil="nahe"] .f-svg {
+    top: -147.2em;
+    width: 416em;
+    height: 260em;
+  }
+
+  [data-fassung="desktop"] .f-sterne {
+    left: -24em;
+    width: 208em;
+    height: 130em;
+  }
+
+  /* Rechts oben hängt der Zettel (hoch.zettel in desktop.json, 45.9em der Welt ab dem rechten Rand). Uhr und Satz stehen links daneben. */
+  [data-fassung="desktop"] .fa-uhr,
+  [data-fassung="desktop"] .fa-satz {
+    left: 1.6rem;
+    right: calc(var(--voll) * 0.0056 * 45.9 + 1.2rem);
+    text-align: left;
+  }
+
+  [data-fassung="desktop"] .fa-uhr {
+    align-items: flex-start;
+  }
+
+  [data-fassung="desktop"] .fa-satz {
+    width: auto;
+    transform: none;
+  }
+}

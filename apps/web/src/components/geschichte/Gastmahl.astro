@@ -1,9 +1,7 @@
 ---
-// Der Zettel mit dem Auftrag des Tages: das Gastmahl wird Zeile für Zeile abgehakt.
+// Der Zettel mit dem Auftrag des Tages: das Gastmahl wird Zeile für Zeile abgehakt. Wo er steht, setzt ablauf.js.
 import Text from "./Text.astro";
 
-const { lage } = Astro.props;
-const { x, y, breite } = lage;
 const haken = "M3,12L10,19L22,2";
 const zeilen = [
   ["zeile-koch", "tag.koch"],
@@ -12,7 +10,7 @@ const zeilen = [
 ];
 ---
 
-<div class="zt" data-teil="gastmahl" style={`left:${x}em;top:${y}em;width:${breite}em`}>
+<div class="zt" data-teil="gastmahl">
   <i class="zt-nadel"></i>
   <p class="zt-kopf"><Text schluessel="tag.erledigt" /></p>
   <p class="zt-titel">
