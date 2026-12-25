@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { KAUF_OHNE_KONTO_MERKMAL } from "../begriffe/abrechnung.ts";
 import { konfiguration } from "./konfiguration-bei-bedarf.ts";
 import { paymentMethodTypeOf } from "./webhook.ts";
 import type { ProWechsel } from "./pro-wechsel.ts";
@@ -264,9 +265,7 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     oberflaeche,
     einrichtungPriceId,
     locale,
-  }: {
-    tenantRef: string;
-    customerId: string;
+  }: ({ tenantRef: string; customerId: string } | { tenantRef?: undefined; customerId?: undefined }) & {
     priceId: string;
     planSlug: string;
     oberflaeche: CheckoutOberflaeche;
@@ -275,17 +274,23 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
   }) {
     const body = new URLSearchParams({
       mode: CHECKOUT_SUBSCRIPTION_MODE,
-      customer: customerId,
       "line_items[0][price]": priceId,
       "line_items[0][quantity]": "1",
       allow_promotion_codes: "true",
       payment_method_collection: PAYMENT_METHOD_COLLECTION_ALWAYS,
       "automatic_tax[enabled]": AUTOMATIC_TAX_ENABLED,
       billing_address_collection: oberflaeche.art === "elements" ? BILLING_ADDRESS_AUTO : BILLING_ADDRESS_REQUIRED,
-      "customer_update[address]": CUSTOMER_UPDATE_AUTO,
-      "customer_update[name]": CUSTOMER_UPDATE_AUTO,
       "tax_id_collection[enabled]": TAX_ID_COLLECTION_ENABLED,
     });
+    if (customerId) {
+      body.set("customer", customerId);
+      body.set("customer_update[address]", CUSTOMER_UPDATE_AUTO);
+      body.set("customer_update[name]", CUSTOMER_UPDATE_AUTO);
+      body.set("metadata[tenant_ref]", tenantRef);
+      body.set("subscription_data[metadata][tenant_ref]", tenantRef);
+    } else {
+      body.set(`metadata[${KAUF_OHNE_KONTO_MERKMAL}]`, "1");
+    }
     if (oberflaeche.art === "seite") {
       body.set("success_url", oberflaeche.successUrl);
       body.set("cancel_url", oberflaeche.cancelUrl);
@@ -299,8 +304,6 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
       body.set("line_items[1][price]", einrichtungPriceId);
       body.set("line_items[1][quantity]", "1");
     }
-    body.set("metadata[tenant_ref]", tenantRef);
-    body.set("subscription_data[metadata][tenant_ref]", tenantRef);
     body.set("subscription_data[metadata][plan_slug]", planSlug);
     if (locale) {
       body.set("locale", locale);
