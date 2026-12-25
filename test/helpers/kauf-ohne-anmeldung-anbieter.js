@@ -29,6 +29,7 @@ export const KASSE_ANLEGEN = "Checkout-Sitzung anlegen";
 export const KASSE_SCHLIESSEN = "Checkout-Sitzung ungültig machen";
 export const ABOS_LESEN = "Abos";
 export const ANLEGEN = "WorkOS-Nutzer anlegen";
+export const ANMELDEN = "bei WorkOS anmelden";
 export const NUTZER_AENDERN = "WorkOS-Nutzer ändern";
 export const KUNDEN_AENDERN = "Stripe-Kunden ändern";
 export const SUCHE_NACH_EMAIL = "WorkOS-Nutzer nach E-Mail suchen";
@@ -270,7 +271,7 @@ const wegeZu = ({ workos, stripe, anmeldung, alarme }) => [
   [SUCHE_NACH_KENNUNG, "GET", NACH_KENNUNG_DES_KAUFS, ({ kennung }) => einesOder404(workos.mitKennung(kennung))],
   ["WorkOS-Nutzer lesen", "GET", EINZELNER_NUTZER, ({ kennung }) => einesOder404(workos.mitId(kennung))],
   [NUTZER_AENDERN, "PUT", EINZELNER_NUTZER, ({ kennung, json }) => workos.aendernAufAnfrage(kennung, json())],
-  ["bei WorkOS anmelden", "POST", new RegExp(`^${WORKOS_ANMELDUNG}$`), () => inhaberBestaetigen(anmeldung.nutzer)],
+  [ANMELDEN, "POST", new RegExp(`^${WORKOS_ANMELDUNG}$`), () => inhaberBestaetigen(anmeldung.nutzer)],
   ["Checkout-Sitzungen", "GET", new RegExp(`^${STRIPE_SITZUNGEN}$`), ({ adresse }) => sitzungenAuflisten(stripe, adresse)],
   ["Checkout-Sitzung", "GET", EINZELNE_SITZUNG, ({ kennung }) => einesOder404(stripe.sitzungen.find(({ id }) => id === kennung))],
   [SITZUNG_VERMERKEN, "POST", EINZELNE_SITZUNG, ({ kennung, rumpf }) => metadatenSchreiben(stripe.sitzungen.find(({ id }) => id === kennung), rumpf)],

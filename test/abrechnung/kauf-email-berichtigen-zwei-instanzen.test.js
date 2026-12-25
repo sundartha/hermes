@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import request from "../gemeinsam/testserver-anfrage.mjs";
-import { NUTZER_AENDERN } from "../helpers/kauf-ohne-anmeldung-anbieter.js";
+import { ANMELDEN, KUNDEN_AENDERN, NUTZER_AENDERN } from "../helpers/kauf-ohne-anmeldung-anbieter.js";
 import { aufbau, bisEineAnfrageBlockiertIst, EMAIL, KUNDE } from "../helpers/kauf-ohne-anmeldung-zwei-instanzen.js";
 import { kaufCookie, meldetAn, ueberWorkosAnmelden, ZUSTAND, zurueckkehren } from "../helpers/rueckkehr-nach-kauf.js";
 
@@ -12,22 +12,47 @@ const HTTP_OK = 200;
 const HTTP_NICHT_ANGEMELDET = 401;
 const HTTP_SCHON_BESTAETIGT = 409;
 const NEU = "richtig@kunde.de";
+const NOCHMAL_NEU = "ganz.richtig@kunde.de";
+const MEHR_ALS_EINE_INSTANZ_VERBINDUNGEN_HAT = 12;
+const BIS_ALLE_ANFRAGEN_ANGEKOMMEN_SIND = 20;
+
+const berichtige = (instanz, sitzung, email) => request("POST", `${instanz.localUrl}/api/self-service/konto-email`, { cookie: sitzung, body: { email } });
+
+async function gekauft(t) {
+  const welt = await aufbau(t, { MULTI_TENANT: "true", SELF_SERVICE_ENABLED: "true" });
+  if (!welt) return null;
+  const sitzung = meldetAn(await zurueckkehren(welt.a.localUrl, welt.kauf, [kaufCookie(welt.kauf, WEB_SITZUNGS_GEHEIMNIS)]));
+  return { ...welt, sitzung };
+}
+
+async function bisAngehalten(halt, berichtigung) {
+  const erreicht = await Promise.race([halt.angekommen.then(() => true), berichtigung.then(() => false)]);
+  assert.ok(erreicht, `das Berichtigen kommt beim Anbieter an: ${erreicht ? "" : JSON.stringify(await berichtigung)}`);
+}
+
+async function kundenbereichLaden(instanz, sitzung) {
+  for (let mal = 0; mal < BIS_ALLE_ANFRAGEN_ANGEKOMMEN_SIND; mal += 1) {
+    const { status, body } = await request("GET", `${instanz.localUrl}${ZUSTAND}`, { cookie: sitzung });
+    assert.equal(status, HTTP_OK, `der Kundenbereich öffnet sich: ${body}`);
+  }
+}
 
 for (const { wann, nachAusfuehrung, status, koerper, email } of [
   { wann: "nachdem WorkOS die neue E-Mail übernommen hat", nachAusfuehrung: true, status: HTTP_OK, koerper: { email: NEU }, email: NEU },
   { wann: "bevor WorkOS die neue E-Mail übernimmt", nachAusfuehrung: false, status: HTTP_SCHON_BESTAETIGT, koerper: { error: "email_confirmed" }, email: EMAIL },
 ]) {
   test(`Meldet sich der Inhaber an der anderen Instanz an, ${wann}, bleibt eine E-Mail für alle, und die Sitzung aus dem Kauf endet`, ZEITGRENZE, async (t) => {
-    const welt = await aufbau(t, { MULTI_TENANT: "true", SELF_SERVICE_ENABLED: "true" });
+    const welt = await gekauft(t);
     if (!welt) return;
-    const { a, b, anbieter, kauf, sql } = welt;
-    const sitzung = meldetAn(await zurueckkehren(a.localUrl, kauf, [kaufCookie(kauf, WEB_SITZUNGS_GEHEIMNIS)]));
+    const { a, b, anbieter, sql, sitzung } = welt;
     const halt = anbieter.anhalten(NUTZER_AENDERN, { nachAusfuehrung });
 
-    const berichtigung = request("POST", `${a.localUrl}/api/self-service/konto-email`, { cookie: sitzung, body: { email: NEU } });
-    const erreicht = await Promise.race([halt.angekommen.then(() => true), berichtigung.then(() => false)]);
-    assert.ok(erreicht, `das Berichtigen ändert die E-Mail bei WorkOS: ${erreicht ? "" : JSON.stringify(await berichtigung)}`);
+    const berichtigung = berichtige(a, sitzung, NEU);
+    await bisAngehalten(halt, berichtigung);
+    const bestaetigt = anbieter.anhalten(ANMELDEN, { nachAusfuehrung: true });
     const anmeldung = ueberWorkosAnmelden(b.localUrl, anbieter, anbieter.workos.mitKennung(KUNDE));
+    await Promise.race([bestaetigt.angekommen, anmeldung]);
+    bestaetigt.weiter();
     await bisEineAnfrageBlockiertIst(welt, anmeldung);
     halt.weiter();
     const [berichtigt, angemeldet] = await Promise.all([berichtigung, anmeldung]);
@@ -40,3 +65,49 @@ for (const { wann, nachAusfuehrung, status, koerper, email } of [
     assert.equal(await zustandMit(angemeldet), HTTP_OK, "der Inhaber ist angemeldet");
   });
 }
+
+test("Schickt ein Käufer viele Berichtigungen auf einmal, während WorkOS nicht antwortet, bleibt der Kundenbereich erreichbar", ZEITGRENZE, async (t) => {
+  const welt = await gekauft(t);
+  if (!welt) return;
+  const { a, anbieter, sitzung } = welt;
+  const halt = anbieter.anhalten(NUTZER_AENDERN);
+
+  const berichtigungen = Array.from({ length: MEHR_ALS_EINE_INSTANZ_VERBINDUNGEN_HAT }, () => berichtige(a, sitzung, NEU));
+  const eineBeantwortet = Promise.race(berichtigungen);
+  await bisAngehalten(halt, eineBeantwortet);
+  const geladen = kundenbereichLaden(a, sitzung).then(() => true);
+  const erreichbar = await Promise.race([geladen, eineBeantwortet.then(() => false)]);
+  halt.weiter();
+  const antworten = await Promise.all(berichtigungen);
+  await geladen;
+
+  assert.ok(erreichbar, "der Kundenbereich antwortet, ohne auf WorkOS zu warten");
+  assert.deepEqual(antworten.map(({ status }) => status), berichtigungen.map(() => HTTP_OK), `jede Berichtigung gelingt, sobald WorkOS antwortet\n${a.stdout}`);
+});
+
+test("Berichtigt der Käufer seine E-Mail an der anderen Instanz noch einmal, während Stripe die erste Berichtigung noch bearbeitet, gilt überall die zweite", ZEITGRENZE, async (t) => {
+  const welt = await gekauft(t);
+  if (!welt) return;
+  const { a, b, anbieter, sql, sitzung } = welt;
+  const halt = anbieter.anhalten(KUNDEN_AENDERN);
+
+  const erste = berichtige(a, sitzung, NEU);
+  await bisAngehalten(halt, erste);
+  const zweite = berichtige(b, sitzung, NOCHMAL_NEU);
+  await Promise.race([zweite, kundenbereichLaden(b, sitzung)]);
+  halt.weiter();
+  const antworten = await Promise.all([erste, zweite]);
+  const konten = await sql("SELECT email FROM account");
+  const stripeKunde = anbieter.stripe.kunden.find(({ id }) => id === KUNDE);
+
+  assert.deepEqual(antworten.map(({ status }) => status), [HTTP_OK, HTTP_OK], `${a.stdout}\n${b.stdout}`);
+  assert.deepEqual(
+    {
+      hermes: konten.map(({ email }) => email),
+      workos: anbieter.workos.mitKennung(KUNDE).email,
+      stripe: stripeKunde.email,
+    },
+    { hermes: [NOCHMAL_NEU], workos: NOCHMAL_NEU, stripe: NOCHMAL_NEU },
+    "unser Konto, WorkOS und Stripe kennen dieselbe E-Mail",
+  );
+});
