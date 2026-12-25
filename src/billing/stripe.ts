@@ -259,6 +259,10 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     return { customerId: json.id };
   },
 
+  async updateCustomerEmail(customerId: string, email: string): Promise<void> {
+    await stripeSchreiben("updateCustomerEmail", `${CUSTOMERS_PATH}/${encodeURIComponent(customerId)}`, { email });
+  },
+
   async createSubscriptionCheckoutSession({
     tenantRef,
     customerId,
@@ -435,8 +439,11 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     return stripeJson("retrieveSubscriptionDetails", pfad);
   },
 
-  async listCustomerInvoices(customerId: string): Promise<unknown> {
-    const abfrage = new URLSearchParams({ customer: customerId, limit: "100" });
+  async listCustomerInvoices(
+    customerId: string,
+    nur: { subscription?: string; status?: "open" } = {},
+  ): Promise<unknown> {
+    const abfrage = new URLSearchParams({ customer: customerId, limit: "100", ...nur });
     const json = await stripeJson("listCustomerInvoices", `${INVOICES_PATH}?${abfrage.toString()}`);
     return json.data;
   },
@@ -495,6 +502,14 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
 
   async voidInvoice(invoiceId: string): Promise<void> {
     await stripeSchreiben("voidInvoice", `${INVOICES_PATH}/${encodeURIComponent(invoiceId)}/void`);
+  },
+
+  async payInvoice(invoiceId: string, paymentMethodId: string): Promise<void> {
+    await stripeJson("payInvoice", `${INVOICES_PATH}/${encodeURIComponent(invoiceId)}/pay`, {
+      method: "POST",
+      body: new URLSearchParams({ payment_method: paymentMethodId, off_session: "false" }),
+      fristMs: STRIPE_ZAHLUNG_SCHREIBEN_FRIST_MS,
+    });
   },
 
   async changeSubscriptionPlan({ abo, posten, preis, prorationDate }: Omit<ProWechsel, "kuendigungVorgemerkt"> & { prorationDate: number }): Promise<void> {
