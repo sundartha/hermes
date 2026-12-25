@@ -3,7 +3,7 @@ import { HTTP_BAD_REQUEST, HTTP_PAYMENT_REQUIRED } from "../utils/http.ts";
 import { MS_PER_SECOND } from "../utils/timer.ts";
 import { fehler, ok, type Ergebnis } from "../utils/ergebnis.ts";
 import { jetztMs } from "../utils/zeitquelle.ts";
-import { gebuchtesAbo, type AboLeser, type LaufendesAbo } from "./abo-stand.ts";
+import { gebuchtesAbo, unbezahlteWechselrechnung, type AboLeser, type LaufendesAbo } from "./abo-stand.ts";
 import { KUNDENZUSTAND } from "./kundenzustand.ts";
 import {
   antwortZurZahlung,
@@ -69,8 +69,8 @@ export async function einrichtungBeginnen({
 }
 
 async function offenenWechselStornieren({ billing, laufend }: Uebernahme): Promise<void> {
-  const { pending_update: offen, latest_invoice: rechnung } = laufend.abo;
-  if (!offen || !rechnung) return;
+  const rechnung = unbezahlteWechselrechnung(laufend);
+  if (!rechnung) return;
   try {
     await billing.voidInvoice(rechnung);
   } catch (err) {

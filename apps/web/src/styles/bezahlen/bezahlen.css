@@ -200,6 +200,12 @@
 }
 
 /* ── Verwaltung ── */
+.abo {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
 .abo h2 {
   font: 400 2.25rem/1.05 var(--serif);
 }
@@ -374,7 +380,11 @@
   box-shadow: 0 0 0 0.125rem var(--rot);
 }
 
-#zahlungsfeld iframe {
+#mittelfeld {
+  margin-top: 1.125rem;
+}
+
+:is(#zahlungsfeld, #mittelfeld) iframe {
   max-width: 100%;
 }
 
@@ -398,7 +408,7 @@
   align-items: flex-start;
 }
 
-.kauf .hinweis {
+.kasse .hinweis {
   display: block;
   margin-block: 0.375rem;
   color: var(--rot);
@@ -406,7 +416,7 @@
   font-weight: 600;
 }
 
-.kauf .hinweis:empty {
+.kasse .hinweis:empty {
   margin: 0;
 }
 

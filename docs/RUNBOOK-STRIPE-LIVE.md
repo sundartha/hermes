@@ -172,7 +172,10 @@ Stripe-Kundenportal. Kündigen und Zurücknehmen kann Hermes zusätzlich selbst
 zu Pro abbrechen (`POST /api/self-service/billing/subscription/abort-upgrade`, storniert
 die Wechselrechnung und merkt nie Starter vor) und Starter zum Periodenende
 vormerken (`POST /api/self-service/billing/subscription/downgrade`, Zeitplan in
-`src/billing/starter-vormerken.ts`). Auch das Zahlungsmittel kann Hermes selbst
+`src/billing/starter-vormerken.ts`). Das hebt eine Kündigung nur auf, wenn der Körper
+`liftsCancellation: true` enthält, sonst antwortet Hermes 409 `cancellation_pending`.
+Bei Pro bleiben (`POST /api/self-service/billing/subscription/keep-pro`) löst nur den
+vorgemerkten Starter, bucht nie ab und lässt eine Kündigung stehen. Auch das Zahlungsmittel kann Hermes selbst
 wechseln (`POST /api/self-service/billing/payment-method` und `/payment-method/confirm`,
 `src/billing/zahlungsmittel-wechsel.ts`): Stripe richtet es per SetupIntent ein, Hermes
 setzt es am Abo und schreibt einen Zeitplan mit vorgemerktem Starter neu. Ein offener

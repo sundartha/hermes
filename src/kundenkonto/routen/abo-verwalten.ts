@@ -35,9 +35,10 @@ interface Abhaengigkeiten {
 const OHNE_EINGABE = [
   { pfad: "cancel", art: "cancel" },
   { pfad: "resume", art: "resume" },
-  { pfad: "downgrade", art: "downgrade" },
+  { pfad: "keep-pro", art: "keep_pro" },
   { pfad: "abort-upgrade", art: "abort_upgrade" },
 ] as const;
+const STARTER_AUFTRAG = z.object({ liftsCancellation: z.boolean().default(false) }).default({});
 const PRO_AUFTRAG = z.object({ prorationDate: z.number().int() });
 
 const ZAHLUNGSMITTEL_AUFTRAG = z.object({ setupIntentId: z.string().regex(/^seti_\w+$/) });
@@ -112,6 +113,15 @@ export function makeAboVerwaltenRoutes(abhaengigkeiten: Abhaengigkeiten): Router
       asyncBilling((req, res) => beauftrage(abhaengigkeiten, { art }, { req, res }), billingUnavailable),
     );
   }
+
+  router.post(
+    `${ABO_STAND_PATH}/downgrade`,
+    abhaengigkeiten.webAuthPendingMw,
+    asyncBilling(async (req, res) => {
+      const eingabe = pruefeKoerper(res, { schema: STARTER_AUFTRAG }, req.body);
+      if (eingabe) await beauftrage(abhaengigkeiten, { art: "downgrade", ...eingabe }, { req, res });
+    }, billingUnavailable),
+  );
 
   router.post(
     `${ABO_STAND_PATH}/upgrade`,

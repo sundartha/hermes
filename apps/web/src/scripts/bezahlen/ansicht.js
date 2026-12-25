@@ -3,9 +3,10 @@ import { buchen } from "./buchen.js";
 import { gemerkteAbsicht, vergissAbsicht, zeigeKuendigung } from "./kuendigen.js";
 import { verbergeMeldung } from "./meldung.js";
 import { zeigeAnsicht } from "./seite.js";
-import { standDesAbos, zeigeStand } from "./stand.js";
+import { standDesAbos, zeigeStand, zeigeStandNachAuftrag } from "./stand.js";
 import "./starter.js";
 import "./wechsel.js";
+import { nimmEinrichtungAusDerAdresse, uebernimmZahlungsmittel } from "./zahlungsmittel.js";
 
 async function zeigeBestehendesAbo() {
   const gefunden = await standDesAbos();
@@ -13,6 +14,15 @@ async function zeigeBestehendesAbo() {
 }
 
 const rueckkehr = new URLSearchParams(location.search);
+let neueEinrichtung = nimmEinrichtungAusDerAdresse();
+
+function zeigeUndUebernimm(gefunden) {
+  zeigeStandNachAuftrag(gefunden);
+  if (!gefunden.stand) return;
+  const einrichtung = neueEinrichtung;
+  neueEinrichtung = null;
+  return uebernimmZahlungsmittel(einrichtung);
+}
 
 function willKuendigen({ ansicht, angemeldet }) {
   const { kuendigen, nachAnmeldung } = gemerkteAbsicht();
@@ -27,6 +37,7 @@ async function oeffne() {
   verbergeMeldung();
   zeigeAnsicht("laden");
   const gefunden = await standDesAbos();
+  if (neueEinrichtung) return zeigeUndUebernimm(gefunden);
   if (willKuendigen(gefunden)) return zeigeKuendigung(gefunden);
   if (gefunden.ansicht !== "frei") return zeigeStand(gefunden);
   if (rueckkehr.get("card") === "error") return zeigeAnsicht("zahlungWirdGeprueft");
