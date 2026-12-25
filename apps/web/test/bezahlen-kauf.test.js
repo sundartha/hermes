@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
-  BUY,
   CONSENT,
+  EMAIL,
   HTTP,
+  KASSE,
+  NAME,
   PHONE,
   SHOWN,
   SKIP,
@@ -11,41 +13,27 @@ import {
   STARTER_EN,
   WITHOUT_SUBSCRIPTION,
   assertAmounts,
+  assertNothingSent,
+  buy,
+  buyButton,
   checkoutReady,
+  confirmedPurchases,
+  field,
+  fill,
   json,
   paymentPage,
   sessionOf,
   shownOrder,
+  wordsAtField,
 } from "./bezahlseite.js";
 import { CARD_INCOMPLETE, amount, cardAtStripe, seenByStripe } from "./stripe-attrappe.js";
 
-const NAME = "Max Muster";
-const EMAIL = "max@kunde.example";
 const ACCOUNT_EMAIL = "konto@kunde.example";
 const LONGEST_NAME = 150;
 const MOST_TAB_STOPS = 40;
 const STARTER_SEARCH = { search: "?tarif=starter" };
 
 const visit = paymentPage("bezahlen-kauf-");
-
-function findField(which) {
-  const labels = { name: /^name/i, email: /^e-?mail/i };
-  const inputs = [...document.querySelectorAll("main input")];
-  const candidates = inputs.filter((input) => input.checkVisibility());
-  const labelOf = (input) => input.ariaLabel ?? input.labels[0]?.innerText ?? "";
-  if (which === "consent") return candidates.find((input) => input.type === "checkbox");
-  return candidates.find((input) => labels[which].test(labelOf(input).trim()));
-}
-const field = (which) => `(${findField})(${JSON.stringify(which)})`;
-const buyButton = (lang) => `[...document.querySelectorAll("main button")].find((button) => button.checkVisibility() && button.innerText.trim() === ${JSON.stringify(BUY[lang])})`;
-
-function wordsAt(input) {
-  const ids = ["aria-describedby", "aria-errormessage"].flatMap((name) => (input.getAttribute(name) ?? "").split(/\s+/));
-  const texts = [...input.labels, ...ids.map((id) => document.getElementById(id))];
-  const visible = texts.filter((element) => element?.checkVisibility());
-  return visible.map((element) => element.innerText.trim()).join(" ");
-}
-const wordsAtField = (which) => `(${wordsAt})(${field(which)})`;
 
 function nearestToPaymentField(message) {
   const shown = (selector) => [...document.querySelectorAll(selector)].filter((element) => element.checkVisibility());
@@ -60,32 +48,7 @@ function nearestToPaymentField(message) {
   return nearest.tagName;
 }
 
-async function fill(tab, { name, email, consent }) {
-  for (const [which, text] of Object.entries({ name, email })) {
-    if (text === undefined) continue;
-    assert.equal(await tab.evaluate(`(() => { const input = ${field(which)}; input?.focus(); input?.select(); return Boolean(input); })()`), true, `Das Feld ${which} mit sichtbarer Beschriftung fehlt`);
-    await tab.type(text);
-  }
-  if (consent) assert.equal(await tab.evaluate(`(() => { const box = ${field("consent")}; box?.click(); return box?.checked ?? false; })()`), true, "Der Haken für die Zustimmung fehlt oder lässt sich nicht setzen");
-}
-
-async function buy(tab, lang = "de") {
-  assert.equal(await tab.evaluate(`(() => { const button = ${buyButton(lang)}; button?.click(); return Boolean(button); })()`), true, `Der Knopf „${BUY[lang]}“ fehlt`);
-}
-
-async function confirmedPurchases(tab) {
-  await tab.until("Stripe bekommt die Bestätigung", `window.__stripeAttrappe.confirmations.length > 0`);
-  await tab.settle();
-  return (await seenByStripe(tab)).confirmations;
-}
-
-async function assertNothingSent({ tab, readyRequests }) {
-  await tab.settle();
-  assert.deepEqual(readyRequests, [], "Der Server bekommt trotzdem checkout-bereit");
-  assert.deepEqual((await seenByStripe(tab)).confirmations, [], "Bei Stripe wird trotzdem bezahlt");
-}
-
-const readyRequest = (sprache) => ({ method: "POST", body: { email: EMAIL, sprache, zustimmung: { fassung: CONSENT.fassung } } });
+const readyRequest = (sprache) => ({ method: "POST", body: { kasse: KASSE, email: EMAIL, sprache, zustimmung: { fassung: CONSENT.fassung } } });
 const purchase = (more) => ({ email: EMAIL, name: NAME, billingAddress: null, total: STARTER.today.amount, serverUpdates: ["success"], ...more });
 
 describe("/neu/app/bezahlen: Kaufen ohne Anmeldung", { skip: SKIP }, () => {
@@ -243,7 +206,7 @@ describe("/neu/app/bezahlen: Kaufen als angemeldeter Kunde ohne Abo", { skip: SK
       assert.deepEqual(await confirmedPurchases(tab), [purchase({ email: ACCOUNT_EMAIL, name: null })]);
       assert.equal(readyRequests.length, 1);
       const { email = ACCOUNT_EMAIL, ...rest } = readyRequests[0].body;
-      assert.deepEqual({ email, ...rest }, { email: ACCOUNT_EMAIL, sprache: "de", zustimmung: { fassung: CONSENT.fassung } });
+      assert.deepEqual({ email, ...rest }, { kasse: KASSE, email: ACCOUNT_EMAIL, sprache: "de", zustimmung: { fassung: CONSENT.fassung } });
     });
   });
 });

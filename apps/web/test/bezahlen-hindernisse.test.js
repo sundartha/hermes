@@ -1,0 +1,428 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import {
+  ANONYMOUS,
+  CLIENT_SECRET,
+  CONSENT,
+  EMAIL,
+  HTTP,
+  KASSE,
+  NAME,
+  PHONE,
+  READY_TO_PAY,
+  RETURN_URL,
+  RUNNING_SUBSCRIPTION,
+  SHOWN,
+  SKIP,
+  STARTER,
+  WITHOUT_SUBSCRIPTION,
+  assertAmounts,
+  assertMessageWithContact,
+  assertNoOrder,
+  buy,
+  buyButton,
+  checkoutReady,
+  confirmedPurchases,
+  field,
+  fill,
+  json,
+  paymentPage,
+  sessionOf,
+  shownMessage,
+  shownOrder,
+  wordsAtField,
+} from "./bezahlseite.js";
+import { NO_ANSWER } from "./neue-seite-im-browser.js";
+import { STRIPE_CONFIRMATION, STRIPE_JS, amount, declineAtStripe, failPaymentField, seenByStripe } from "./stripe-attrappe.js";
+
+const STARTER_SEARCH = { search: "?tarif=starter" };
+const COMPLETE = { name: NAME, email: EMAIL, consent: true };
+const OTHER_EMAIL = "moritz@kunde.example";
+const MOST_TAB_STOPS = 40;
+const LOOP_WOULD_SHOW_MS = 500;
+const MOST_ORDERS_WITHOUT_LOOP = 2;
+const TWO_VISITS = 2;
+const DECLINED = "Deine Karte wurde abgelehnt (Wortlaut von Stripe).";
+const NEW_CONSENT = Object.freeze({ text: "Neuer Wortlaut der Zustimmung vom Server.", fassung: "fedcba9876543210" });
+const SECOND_KASSE = "cs_test_zweite";
+
+const ACCOUNT_EXISTS = json(HTTP.conflict, { error: "account_exists" });
+const CONSENT_OUTDATED = json(HTTP.conflict, { error: "consent_outdated", zustimmung: NEW_CONSENT });
+const CHECKOUT_EXPIRED = json(HTTP.conflict, { error: "checkout_expired" });
+const ALREADY_PAID = json(HTTP.conflict, { error: "already_paid", rueckkehr: RETURN_URL });
+const EMAIL_INVALID = json(HTTP.badRequest, { error: "email_invalid" });
+const subscriptionExists = (zustand) => json(HTTP.conflict, { error: "subscription_exists", zustand });
+
+const visit = paymentPage("bezahlen-hindernisse-");
+
+const inputs = (tab) => tab.evaluate(`({ name: ${field("name")}?.value, email: ${field("email")}?.value, consent: ${field("consent")}?.checked })`);
+
+function assertNotPaid(tab) {
+  assert.ok(!tab.requests.includes(STRIPE_CONFIRMATION), "Bei Stripe wird trotzdem bezahlt");
+}
+
+async function answered(tab, readyRequests, count = 1) {
+  await tab.until("Der Kaufknopf ist nach der Antwort wieder frei", `${buyButton("de")}?.disabled === false`);
+  await tab.settle();
+  assert.equal(readyRequests.length, count, "Je Klick geht genau ein checkout-bereit an den Server");
+}
+
+async function messageLike(tab, what, pattern) {
+  await tab.until(what, `${SHOWN}.messages.some((message) => ${pattern}.test(message))`);
+  return tab.evaluate(SHOWN);
+}
+
+async function shownSubscription(tab) {
+  await tab.until("„Du hast schon ein Abo“ steht da", `/schon ein Abo/i.test(${SHOWN}.text)`);
+  const seen = await tab.evaluate(SHOWN);
+  assert.ok(seen.links.some(({ href }) => new URL(href).pathname === "/app"), "Der Verweis auf /app fehlt");
+  assertNoOrder(seen);
+}
+
+const visibleControl = (pattern) => `[...document.querySelectorAll("main a, main button")].find((control) => control.checkVisibility() && ${pattern}.test(control.innerText.trim()))`;
+
+async function pressWithKeyboard(tab, pattern) {
+  const focused = `(() => { const wanted = ${visibleControl(pattern)}; return Boolean(wanted) && wanted === document.activeElement; })()`;
+  for (let stops = 0; stops < MOST_TAB_STOPS && !(await tab.evaluate(focused)); stops += 1) await tab.press("Tab");
+  assert.ok(await tab.evaluate(focused), `Mit der Tabulatortaste nicht erreichbar: ${pattern}`);
+  await tab.press("Enter");
+}
+
+describe("/neu/app/bezahlen: Zur E-Mail gibt es schon ein Konto", { skip: SKIP }, () => {
+  for (const { search, tarif } of [
+    { search: "?tarif=starter", tarif: "starter" },
+    { search: "", tarif: "business" },
+  ]) {
+    test(`Adresse „${search}“: Abgebucht wurde nichts, und „Anmelden und weiter“ behält den Tarif ${tarif}`, async () => {
+      await visit({ search, ready: ACCOUNT_EXISTS }, async ({ tab }) => {
+        await shownOrder(tab);
+        await fill(tab, COMPLETE);
+        await buy(tab);
+        const { text } = await messageLike(tab, "Die Meldung nennt das vorhandene Konto", /schon ein Konto/i);
+        assert.match(text, /abgebucht wurde nichts/i);
+        assertNotPaid(tab);
+
+        await pressWithKeyboard(tab, /^Anmelden und weiter$/);
+        await tab.until("Der Browser geht zur Anmeldung", `location.pathname === "/auth/login"`);
+        assert.equal(await tab.evaluate("location.search"), `?tarif=${tarif}`);
+        assertNotPaid(tab);
+      });
+    });
+  }
+
+  test("Ändert der Käufer die E-Mail, verschwindet die Meldung, und er kauft mit der neuen", async () => {
+    await visit({ ...STARTER_SEARCH, ready: ACCOUNT_EXISTS }, async ({ tab, answerWith }) => {
+      await shownOrder(tab);
+      await fill(tab, COMPLETE);
+      await buy(tab);
+      await messageLike(tab, "Die Meldung nennt das vorhandene Konto", /schon ein Konto/i);
+
+      await fill(tab, { email: OTHER_EMAIL });
+      await tab.until("Die Meldung und „Anmelden und weiter“ sind weg", `!/schon ein Konto|Anmelden und weiter/i.test(${SHOWN}.text)`);
+      answerWith({ ready: READY_TO_PAY });
+      await buy(tab);
+      const [{ email, name }] = await confirmedPurchases(tab);
+      assert.deepEqual({ email, name }, { email: OTHER_EMAIL, name: NAME });
+    });
+  });
+
+  test("Englisch auf dem Handy (320 px): dieselbe Meldung auf Englisch, nichts ragt über den Rand", async () => {
+    await visit({ ...STARTER_SEARCH, browserLanguage: "en-US", size: PHONE, ready: ACCOUNT_EXISTS }, async ({ tab }) => {
+      await shownOrder(tab);
+      await fill(tab, COMPLETE);
+      await buy(tab, "en");
+      const seen = await messageLike(tab, "Die englische Meldung nennt das vorhandene Konto", /already.*account|account.*already/i);
+      assert.match(seen.text, /nothing (?:was|has been) charged/i);
+      assert.equal(await tab.evaluate(`Boolean(${visibleControl(/^Sign in and continue$/)})`), true, "„Sign in and continue“ fehlt");
+      assert.ok(seen.overflow <= 0, `waagrechter Überlauf von ${seen.overflow} px`);
+      assertNotPaid(tab);
+    });
+  });
+});
+
+describe("/neu/app/bezahlen: Nach dem Klick geht etwas schief, der Käufer kommt weiter", { skip: SKIP }, () => {
+  test("Stripe lehnt die Karte ab: Die Meldung von Stripe steht da, alle Eingaben bleiben, ein zweiter Klick versucht es erneut", async () => {
+    await visit(STARTER_SEARCH, async ({ tab }) => {
+      await shownOrder(tab);
+      await declineAtStripe(tab, DECLINED);
+      await fill(tab, COMPLETE);
+      await buy(tab);
+      await tab.until("Die Meldung von Stripe steht da", `${SHOWN}.messages.some((message) => message.includes(${JSON.stringify(DECLINED)}))`);
+      assert.deepEqual(await inputs(tab), COMPLETE);
+      assert.equal((await tab.evaluate(SHOWN)).paymentFields, 1, "Das Zahlungsfeld ist weg");
+
+      await declineAtStripe(tab, null);
+      await buy(tab);
+      await tab.until("Stripe bekommt den zweiten Versuch", "window.__stripeAttrappe.confirmations.length === 2");
+      assert.ok(!(await tab.evaluate(SHOWN)).text.includes(DECLINED), "Die alte Ablehnung steht beim neuen Versuch noch da");
+    });
+  });
+
+  test("Der Zustimmungstext ist veraltet: Der neue steht mit einer Meldung da, der Haken ist weg, und erst nach neuer Zustimmung wird bezahlt", async () => {
+    await visit({ ...STARTER_SEARCH, ready: CONSENT_OUTDATED }, async ({ tab, readyRequests, answerWith }) => {
+      await shownOrder(tab);
+      await fill(tab, COMPLETE);
+      await buy(tab);
+      await tab.until("Am Haken steht der neue Text", `${wordsAtField("consent")}.includes(${JSON.stringify(NEW_CONSENT.text)})`);
+      await answered(tab, readyRequests);
+      const seen = await tab.evaluate(SHOWN);
+      assert.ok(!seen.text.includes(CONSENT.text), "Der alte Zustimmungstext steht noch da");
+      assert.ok(seen.messages.length > 0, "Keine Meldung erklärt, warum noch nicht bezahlt ist");
+      assert.deepEqual(await inputs(tab), { ...COMPLETE, consent: false });
+
+      answerWith({ ready: READY_TO_PAY });
+      await buy(tab);
+      await tab.settle();
+      assertNotPaid(tab);
+      assert.equal(readyRequests.length, 1, "Ohne neuen Haken geht nichts an den Server");
+
+      await fill(tab, { consent: true });
+      await buy(tab);
+      assert.equal((await confirmedPurchases(tab)).length, 1);
+      assert.deepEqual(readyRequests.map(({ body }) => body.zustimmung.fassung), [CONSENT.fassung, NEW_CONSENT.fassung]);
+    });
+  });
+
+  test("Die Sitzung ist abgelaufen: Mit neuer Sitzung, neuen Beträgen und neuem Zahlungsfeld geht es weiter, Name und E-Mail bleiben", async () => {
+    const newAmounts = { month: amount("5,15 €"), setup: amount("2,24 €"), today: amount("7,39 €") };
+    const ready = ({ kasse }) => (kasse === SECOND_KASSE ? READY_TO_PAY : CHECKOUT_EXPIRED);
+    await visit({ ...STARTER_SEARCH, ready }, async ({ tab, orders, readyRequests, answerWith }) => {
+      await shownOrder(tab);
+      await fill(tab, COMPLETE);
+      answerWith({ checkout: checkoutReady(null, { kasse: SECOND_KASSE }), session: sessionOf(newAmounts) });
+      await buy(tab);
+      await tab.until("Die Seite legt ein zweites Zahlungsfeld an", "window.__stripeAttrappe.paymentElements.length === 2");
+      const seen = await messageLike(tab, "Die Seite bittet, das Zahlungsmittel noch einmal einzugeben", /(?:karte|zahlungsmittel|zahlungsdaten).*(?:erneut|noch einmal|neu)|(?:erneut|noch einmal|neu).*(?:karte|zahlungsmittel|zahlungsdaten)/i);
+      assert.equal(seen.paymentFields, 1, "Es steht genau ein Zahlungsfeld da");
+      assertAmounts(seen, newAmounts);
+      const { name, email, consent } = await inputs(tab);
+      assert.deepEqual({ name, email }, { name: NAME, email: EMAIL });
+      assertNotPaid(tab);
+      assert.deepEqual(orders.map(({ body }) => body.plan), ["starter", "starter"]);
+
+      if (!consent) await fill(tab, { consent: true });
+      await buy(tab);
+      const [{ total }] = await confirmedPurchases(tab);
+      assert.equal(total, newAmounts.today.amount);
+      assert.deepEqual(readyRequests.map(({ body }) => body.kasse), [KASSE, SECOND_KASSE]);
+      const { clientSecrets, confirmedSecrets } = await seenByStripe(tab);
+      const secondSecret = `${SECOND_KASSE}_secret_attrappe`;
+      assert.deepEqual({ clientSecrets, confirmedSecrets }, { clientSecrets: [CLIENT_SECRET, secondSecret], confirmedSecrets: [secondSecret] });
+    });
+  });
+
+  test("Der Server hält die E-Mail für ungültig: Fokus und Hinweis stehen am E-Mail-Feld, nach der Berichtigung klappt der Kauf", async () => {
+    await visit({ ...STARTER_SEARCH, ready: EMAIL_INVALID }, async ({ tab, readyRequests, answerWith }) => {
+      await shownOrder(tab);
+      await fill(tab, COMPLETE);
+      const before = await tab.evaluate(wordsAtField("email"));
+      await buy(tab);
+      await tab.until("Am E-Mail-Feld steht ein Hinweis", `${wordsAtField("email")}.length > ${before.length}`);
+      await answered(tab, readyRequests);
+      assert.equal(await tab.evaluate(`document.activeElement === ${field("email")}`), true, "Das E-Mail-Feld hat nicht den Fokus");
+      assertNotPaid(tab);
+
+      answerWith({ ready: READY_TO_PAY });
+      await fill(tab, { email: OTHER_EMAIL });
+      await buy(tab);
+      const [{ email }] = await confirmedPurchases(tab);
+      assert.equal(email, OTHER_EMAIL);
+    });
+  });
+});
+
+describe("/neu/app/bezahlen: Der Server ist beim Klick gestört", { skip: SKIP }, () => {
+  for (const [what, ready] of [
+    ["429", json(HTTP.tooMany, { error: "too_many_requests" })],
+    ["502", json(HTTP.badGateway, { error: "billing_unavailable" })],
+    ["503", json(HTTP.unavailable, { error: "account_check_unavailable" })],
+    ["keine Antwort", NO_ANSWER],
+  ]) {
+    test(`Der Server ist gestört (${what}): Meldung, keine Zahlung, die Eingaben bleiben, und der nächste Klick bezahlt`, async () => {
+      await visit({ ...STARTER_SEARCH, ready }, async ({ tab, readyRequests, answerWith }) => {
+        await shownOrder(tab);
+        await fill(tab, COMPLETE);
+        await buy(tab);
+        await tab.until("Eine Meldung steht da", `${SHOWN}.messages.length > 0`);
+        await answered(tab, readyRequests);
+        assertNotPaid(tab);
+        assert.deepEqual(await inputs(tab), COMPLETE);
+
+        answerWith({ ready: READY_TO_PAY });
+        await buy(tab);
+        assert.equal((await confirmedPurchases(tab)).length, 1);
+      });
+    });
+  }
+});
+
+describe("/neu/app/bezahlen: Schon bezahlt oder schon ein Abo", { skip: SKIP }, () => {
+  test("Schon bezahlt, beim Öffnen gemeldet: Der Browser geht zur Rückkehr-Adresse, ohne Zahlungsfeld", async () => {
+    await visit({ ...STARTER_SEARCH, checkout: ALREADY_PAID }, async ({ tab }) => {
+      await tab.until("Der Browser ist auf der Rückkehr-Adresse vom Server", `location.href === ${JSON.stringify(RETURN_URL)}`);
+      assert.ok(!tab.requests.includes(STRIPE_JS), "Für einen bezahlten Kauf wird ein Zahlungsfeld geladen");
+    });
+  });
+
+  test("Schon bezahlt, am Kaufknopf gemeldet: Der Browser geht zur Rückkehr-Adresse, ohne neue Zahlung", async () => {
+    await visit({ ...STARTER_SEARCH, ready: ALREADY_PAID }, async ({ tab }) => {
+      await shownOrder(tab);
+      await fill(tab, COMPLETE);
+      await buy(tab);
+      await tab.until("Der Browser ist auf der Rückkehr-Adresse vom Server", `location.href === ${JSON.stringify(RETURN_URL)}`);
+      assertNotPaid(tab);
+    });
+  });
+
+  test("Das Abo entsteht, während die Bestellung offen ist: Nach dem Klick steht das Abo da, kein Kaufformular", async () => {
+    await visit({ ...STARTER_SEARCH, subscription: WITHOUT_SUBSCRIPTION, checkout: checkoutReady(EMAIL), ready: subscriptionExists("aktiv") }, async ({ tab, answerWith }) => {
+      await shownOrder(tab);
+      await fill(tab, { consent: true });
+      answerWith({ subscription: RUNNING_SUBSCRIPTION });
+      await buy(tab);
+      await shownSubscription(tab);
+      assertNotPaid(tab);
+    });
+  });
+
+  test("Das Abo entsteht, während die Seite öffnet: Statt der Bestellung steht das Abo da", async () => {
+    let asked = 0;
+    const subscription = () => {
+      asked += 1;
+      return asked === 1 ? WITHOUT_SUBSCRIPTION : RUNNING_SUBSCRIPTION;
+    };
+    await visit({ ...STARTER_SEARCH, subscription, checkout: subscriptionExists("aktiv") }, async ({ tab }) => {
+      await shownSubscription(tab);
+    });
+  });
+
+  test("Der Kauf meldet ein Abo, die Abfrage des Stands kennt es noch nicht: Meldung statt Kaufformular, und die Seite fragt nicht endlos nach", async () => {
+    await visit({ ...STARTER_SEARCH, subscription: WITHOUT_SUBSCRIPTION, checkout: subscriptionExists(null) }, async ({ tab, orders }) => {
+      await shownMessage(tab);
+      await new Promise((resolve) => setTimeout(resolve, LOOP_WOULD_SHOW_MS));
+      assertNoOrder(await shownMessage(tab));
+      assert.ok(orders.length <= MOST_ORDERS_WITHOUT_LOOP, `Die Seite bestellt ${orders.length} Sitzungen`);
+    });
+  });
+});
+
+describe("/neu/app/bezahlen: Stripe lädt nicht", { skip: SKIP }, () => {
+  async function assertRetryIsOffered(tab) {
+    await tab.until("Eine Meldung mit „Erneut versuchen“ steht da", `(({ messages, buttons }) => messages.length > 0 && buttons.some((label) => /erneut/i.test(label)))(${SHOWN})`);
+    const seen = await tab.evaluate(SHOWN);
+    assert.equal(seen.paymentFields, 0, "Das kaputte Zahlungsfeld steht noch da");
+    assert.equal(await tab.evaluate(`Boolean(${buyButton("de")})`), false, "Ohne Zahlungsfeld steht der Kaufknopf da");
+  }
+
+  async function retryAndBuy(tab) {
+    await pressWithKeyboard(tab, /erneut/i);
+    assertAmounts(await shownOrder(tab), STARTER);
+    await fill(tab, { name: NAME, email: EMAIL });
+    if (!(await inputs(tab)).consent) await fill(tab, { consent: true });
+    await buy(tab);
+    assert.equal((await confirmedPurchases(tab)).length, 1);
+  }
+
+  test("Stripe.js lädt nicht: Meldung mit „Erneut versuchen“ ohne Kaufknopf, danach klappt der Kauf", async () => {
+    await visit({ ...STARTER_SEARCH, stripeJs: NO_ANSWER }, async ({ tab, answerWith }) => {
+      await assertRetryIsOffered(tab);
+      answerWith({ stripeJs: null });
+      await retryAndBuy(tab);
+    });
+  });
+
+  test("Das Zahlungsfeld lädt nicht: Meldung mit „Erneut versuchen“ ohne Kaufknopf, danach klappt der Kauf", async () => {
+    await visit(STARTER_SEARCH, async ({ tab }) => {
+      await shownOrder(tab);
+      await failPaymentField(tab);
+      await assertRetryIsOffered(tab);
+      await retryAndBuy(tab);
+    });
+  });
+});
+
+describe("/neu/app/bezahlen: Rückkehr nach einem Zahlungsversuch", { skip: SKIP }, () => {
+  test("?sub=failed: Die Zahlung hat nicht geklappt, und das Formular ist da", async () => {
+    await visit({ search: "?tarif=starter&sub=failed" }, async ({ tab }) => {
+      await shownOrder(tab);
+      await messageLike(tab, "Die Meldung zur gescheiterten Zahlung steht da", /zahlung.*nicht geklappt/i);
+      await fill(tab, COMPLETE);
+      await buy(tab);
+      assert.equal((await confirmedPurchases(tab)).length, 1);
+    });
+  });
+
+  test("?sub=account_exists: Hinweis auf das vorhandene Konto mit Anmelden und Kontakt, aber nie eine zweite Bestellung", async () => {
+    await visit({ search: "?tarif=starter&sub=account_exists" }, async ({ tab, orders }) => {
+      const seen = await messageLike(tab, "Die Meldung nennt das vorhandene Konto", /schon ein Konto/i);
+      assertMessageWithContact(seen);
+      assertNoOrder(seen);
+      assert.doesNotMatch(seen.text, /abgebucht wurde nichts/i, "Die Zahlung ist hier schon erfolgt");
+      const signIn = seen.links.map(({ href }) => new URL(href)).find(({ pathname }) => pathname === "/auth/login");
+      assert.ok(signIn, "Der Verweis zur Anmeldung fehlt");
+      assert.equal(signIn.searchParams.get("tarif"), null, "Mit Tarif führt die Anmeldung wieder zum Kauf");
+      assert.deepEqual(orders, [], "Es wird trotzdem eine Stripe-Sitzung bestellt");
+    });
+  });
+
+  for (const [who, subscription] of [["Besucher ohne Anmeldung", ANONYMOUS], ["Angemeldeter Kunde ohne Abo", WITHOUT_SUBSCRIPTION]]) {
+    test(`?card=error, ${who}: „Wir prüfen deine Zahlung“ statt Kaufformular`, async () => {
+      await visit({ search: "?tarif=starter&card=error", subscription }, async ({ tab, orders }) => {
+        assertNoOrder(await messageLike(tab, "„Wir prüfen deine Zahlung“ steht da", /wir prüfen deine zahlung/i));
+        assert.deepEqual(orders, [], "Es wird trotzdem eine Stripe-Sitzung bestellt");
+      });
+    });
+  }
+
+  test("?card=error mit laufendem Abo: Das Abo steht da", async () => {
+    await visit({ search: "?tarif=starter&card=error", subscription: RUNNING_SUBSCRIPTION }, async ({ tab }) => {
+      await shownSubscription(tab);
+    });
+  });
+
+  for (const [query, message] of [["sub=account_exists", /already.*account|account.*already/i], ["card=error", /check.*payment|payment.*check/i]]) {
+    test(`?${query} auf Englisch auf dem Handy (320 px): englische Meldung, nichts ragt über den Rand`, async () => {
+      await visit({ search: `?tarif=starter&${query}`, browserLanguage: "en-US", size: PHONE }, async ({ tab }) => {
+        const seen = await messageLike(tab, "Die englische Meldung steht da", message);
+        assertNoOrder(seen);
+        assert.ok(seen.overflow <= 0, `waagrechter Überlauf von ${seen.overflow} px`);
+      });
+    });
+  }
+});
+
+describe("/neu/app/bezahlen: Browser, die sich anders verhalten", { skip: SKIP }, () => {
+  test("Nach „Zurück“ ist der Haken nicht gesetzt, weil der Käufer dem neu geladenen Text noch nicht zugestimmt hat", async () => {
+    await visit(STARTER_SEARCH, async ({ tab, orders, answerWith }) => {
+      await shownOrder(tab);
+      await fill(tab, COMPLETE);
+      answerWith({ checkout: checkoutReady(null, { zustimmung: NEW_CONSENT }) });
+      await tab.open("/neu/404");
+      const before = tab.loads();
+      await tab.evaluate("history.back()");
+      await tab.until("Die Bezahlseite ist wieder da", `location.pathname.startsWith("/neu/app/bezahlen")`);
+      await shownOrder(tab);
+      await tab.settle();
+      assert.ok(tab.loads() > before, "Der Browser hat die Seite nicht neu geladen, der Test misst nichts");
+      assert.equal(orders.length, TWO_VISITS, "Die Seite hat den Text nicht neu geholt, der Test misst nichts");
+      const words = await tab.evaluate(wordsAtField("consent"));
+      assert.ok(words.includes(NEW_CONSENT.text), `Der neue Text fehlt (gesehen: „${words}“)`);
+      assert.equal((await inputs(tab)).consent, false, "Der Haken steht schon an einem Text, den der Käufer nicht bestätigt hat");
+    });
+  });
+
+  test("Ein Browser ohne Element.checkVisibility (etwa älteres Safari) kann kaufen", async () => {
+    await visit(STARTER_SEARCH, async ({ tab }) => {
+      await shownOrder(tab);
+      await fill(tab, COMPLETE);
+      await tab.evaluate(`(() => {
+        const button = ${buyButton("de")};
+        const { checkVisibility } = Element.prototype;
+        delete Element.prototype.checkVisibility;
+        button.click();
+        Element.prototype.checkVisibility = checkVisibility;
+      })()`);
+      assert.equal((await confirmedPurchases(tab)).length, 1);
+    });
+  });
+});
