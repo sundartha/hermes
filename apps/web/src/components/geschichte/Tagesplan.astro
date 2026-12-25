@@ -1,0 +1,17 @@
+---
+// Der Tagesplan, den Caesars Assistent am Morgen schickt. Am Handy steht er als Karte, am Desktop im Telefon.
+import Text from "./Text.astro";
+---
+
+<div class="tp">
+  <p class="tp-kopf"><Text schluessel="tag.deinTag" /></p>
+  <p class="tp-zeile"><em><Text schluessel="tag.planUhr" /></em><b><Text schluessel="tag.planRede" /></b></p>
+  <p class="tp-zeile"><em><Text schluessel="tag.planAbend" /></em><b><Text schluessel="tag.kleopatra" /></b></p>
+  <p class="tp-zeile tp-gold">
+    <em><Text schluessel="tag.planMahl" /></em>
+    <b><Text schluessel="tag.koch" /></b>
+    <b><Text schluessel="tag.wein" /></b>
+    <span class="tp-erledigt"><Text schluessel="tag.wirdErledigt" /></span>
+    <span class="tp-ruft"><Text schluessel="tag.hermesRuft" /></span>
+  </p>
+</div>

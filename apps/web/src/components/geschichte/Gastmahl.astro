@@ -1,0 +1,31 @@
+---
+// Der Zettel mit dem Auftrag des Tages: das Gastmahl wird Zeile für Zeile abgehakt.
+import Text from "./Text.astro";
+
+const { lage } = Astro.props;
+const { x, y, breite } = lage;
+const haken = "M3,12L10,19L22,2";
+const zeilen = [
+  ["zeile-koch", "tag.koch"],
+  ["zeile-wein", "tag.wein"],
+  ["zeile-gaeste", "tag.mehrGaeste"],
+];
+---
+
+<div class="zt" data-teil="gastmahl" style={`left:${x}em;top:${y}em;width:${breite}em`}>
+  <i class="zt-nadel"></i>
+  <p class="zt-kopf"><Text schluessel="tag.erledigt" /></p>
+  <p class="zt-titel">
+    <b><Text schluessel="tag.gastmahl" /></b>
+    <Text class="zt-um zt-um40" schluessel="tag.um19mit40" />
+    <Text class="zt-um zt-um52" schluessel="tag.um19mit52" />
+    <Text class="zt-um zt-fertig" schluessel="tag.allesErledigt" />
+  </p>
+  {zeilen.map(([teil, schluessel]) => (
+    <div class="zt-zeile" data-teil={teil}>
+      <i><svg viewBox="0 0 24 24"><path d={haken} /></svg></i>
+      <Text schluessel={schluessel} />
+      <em><Text class="zt-lf" schluessel="tag.ruftAn" /><Text class="zt-ok" schluessel="tag.perAnruf" /></em>
+    </div>
+  ))}
+</div>

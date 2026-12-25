@@ -63,6 +63,44 @@ const HALB = 0.5;
 const DECKKRAFT_NULL = 0.01;
 const DECKKRAFT_VOLL = 0.99;
 const BILDER_ORDNER = "/assets/gestaltung/geschichte/";
+const zustand = (id, raum, schluessel) => Object.freeze({ id, in: raum, schluessel });
+const KOCH_KLINGELT = zustand("Telefon des Kochs klingelt (Decline/Accept)", "telefon-koch", ["tag.ablehnen", "tag.annehmen"]);
+const KOCH_VERBUNDEN = zustand("Telefon des Kochs verbunden", "telefon-koch", ["tag.verbunden"]);
+const FENSTER_WAEHLT = zustand("Hermes-Fenster wählt mit dem Auftrag", "hermes-fenster", ["tag.auftrag", "tag.waehlt"]);
+const FENSTER_GESPRAECH = zustand("Hermes-Fenster im Gespräch", "hermes-fenster", ["tag.imGespraech"]);
+const FENSTER_ERGEBNIS = zustand("Hermes-Fenster zeigt das Ergebnis", "hermes-fenster", ["tag.ergebnis"]);
+const KLEO_KLINGELT = zustand("Kleopatras Anruf klingelt an Caesars Telefon", "telefon-kleopatra", ["tag.kleopatra", "tag.ablehnen", "tag.annehmen"]);
+const KLEO_HERMES = zustand("Hermes nimmt Kleopatras Anruf an", "telefon-kleopatra", ["tag.sprichtFuerDich"]);
+const PLAN_MAHL = zustand("Tagesplan: Gastmahl wird erledigt", "tagesplan", ["tag.planMahl", "tag.wirdErledigt"]);
+const GASTMAHL_40 = zustand("Gastmahl-Karte 40 Gäste", "gastmahl", ["tag.um19mit40"]);
+const GASTMAHL_52 = zustand("Gastmahl-Karte 52 Gäste", "gastmahl", ["tag.um19mit52"]);
+const GASTMAHL_FERTIG = zustand("Gastmahl-Karte alles erledigt", "gastmahl", ["tag.allesErledigt"]);
+const ZUSTAENDE = Object.freeze([
+  KOCH_KLINGELT, KOCH_VERBUNDEN, FENSTER_WAEHLT, FENSTER_GESPRAECH, FENSTER_ERGEBNIS,
+  KLEO_KLINGELT, KLEO_HERMES, PLAN_MAHL, GASTMAHL_40, GASTMAHL_52, GASTMAHL_FERTIG,
+]);
+const NIE_ZUGLEICH_ZUSTAENDE = Object.freeze([
+  [KOCH_KLINGELT, KOCH_VERBUNDEN],
+  [FENSTER_WAEHLT, FENSTER_GESPRAECH, FENSTER_ERGEBNIS],
+  [KLEO_KLINGELT, KLEO_HERMES],
+  [GASTMAHL_40, GASTMAHL_52, GASTMAHL_FERTIG],
+]);
+const ANRUF_KOCH = Object.freeze([KOCH_KLINGELT, KOCH_VERBUNDEN]);
+const ANRUF_FENSTER = Object.freeze([FENSTER_WAEHLT, FENSTER_GESPRAECH, FENSTER_ERGEBNIS]);
+const ANRUF_KLEO = Object.freeze([KLEO_KLINGELT, KLEO_HERMES]);
+const GASTMAHL = Object.freeze([GASTMAHL_40, GASTMAHL_52, GASTMAHL_FERTIG]);
+const bueste = (ort, teil, name) => Object.freeze({ ort, teil, name, ganz: false });
+const telefon = (ort, teil, name) => Object.freeze({ ort, teil, name, ganz: true });
+const FIGUREN = Object.freeze([
+  bueste("ort-zimmer", "figur-caesar", "die Büste Caesars im Schlafzimmer"),
+  telefon("ort-zimmer", "tagesplan", "der Tagesplan im Schlafzimmer"),
+  bueste("ort-taverne", "figur-koch", "die Büste des Kochs in der Taverne"),
+  telefon("ort-taverne", "telefon-koch", "das Telefon des Kochs"),
+  bueste("ort-senat", "figur-caesar", "die Büste Caesars im Senat"),
+  telefon("ort-senat", "telefon-kleopatra", "Caesars Telefon im Senat"),
+  bueste("ort-garten", "figur-caesar", "die Büste Caesars im Garten"),
+  bueste("ort-garten", "figur-kleopatra", "die Büste Kleopatras im Garten"),
+]);
 
 function normal(text) {
   return text.replace(/\s+/gu, " ").trim();
@@ -138,7 +176,28 @@ function weltMessen(buehnen, optionen) {
   };
 }
 
-function imSeitenSkript(optionen, weltMessen) {
+function teileMessen(buehnen, optionen) {
+  const figuren = optionen.figuren ?? [];
+  const suche = (eintrag) => {
+    const ort = buehnen.map((buehne) => buehne.querySelector(`[data-teil="${eintrag.ort}"]`)).find(Boolean);
+    return ort?.querySelector(`[data-teil="${eintrag.teil}"]`) ?? null;
+  };
+  const raeume = [...new Set(optionen.blasen.map((blase) => blase.in).filter(Boolean))];
+  const ohneRaum = raeume.filter((name) => !buehnen.some((buehne) => buehne.querySelector(`[data-teil="${name}"]`))).map((name) => `[data-teil="${name}"]`);
+  const ohneFigur = figuren.filter((eintrag) => !suche(eintrag)).map((eintrag) => `[data-teil="${eintrag.teil}"] in [data-teil="${eintrag.ort}"]`);
+  const fehlen = [...ohneRaum, ...ohneFigur];
+  if (fehlen.length > 0) return { fehlt: `auf der Bühne fehlt ${fehlen.join(", ")}` };
+  const rand = optionen.toleranz;
+  return figuren.map((eintrag) => {
+    const el = suche(eintrag);
+    const box = el.getBoundingClientRect();
+    const sichtbar = el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && box.width > 1 && box.height > 1;
+    const innen = box.left >= -rand && box.top >= -rand && box.right <= innerWidth + rand && (!eintrag.ganz || box.bottom <= innerHeight + rand);
+    return { ort: eintrag.ort, teil: eintrag.teil, sichtbar, innen, links: box.left, oben: box.top, rechts: box.right, unten: box.bottom };
+  });
+}
+
+function imSeitenSkript(optionen, weltMessen, teileMessen) {
   const normalText = (text) => text.replace(/\s+/gu, " ").trim();
   const bild = () => new Promise((fertig) => requestAnimationFrame(() => fertig()));
   const warte = (ms) => new Promise((fertig) => setTimeout(fertig, ms));
@@ -172,10 +231,20 @@ function imSeitenSkript(optionen, weltMessen) {
   }
 
   function sichtbareTexte() {
-    const kandidaten = buehnen.flatMap((buehne) => [...buehne.querySelectorAll("*")]).filter((el) => el instanceof HTMLElement);
+    const alle = buehnen
+      .flatMap((buehne) => [...buehne.querySelectorAll("*")])
+      .filter((el) => el instanceof HTMLElement)
+      .map((el) => ({ el, text: normalText(el.innerText) }));
+    const raeume = new Map();
+    const imRaum = (name) => {
+      if (!name) return alle;
+      if (!raeume.has(name)) raeume.set(name, alle.filter((kandidat) => kandidat.el.closest(`[data-teil="${name}"]`)));
+      return raeume.get(name);
+    };
     const gefunden = [];
     for (const blase of optionen.blasen) {
-      const treffer = blase.texte.map((text) => kandidaten.find((el) => normalText(el.innerText) === text && ganzSichtbar(el)));
+      const kandidaten = imRaum(blase.in);
+      const treffer = blase.texte.map((text) => kandidaten.find((kandidat) => kandidat.text === text && ganzSichtbar(kandidat.el))?.el);
       if (treffer.every(Boolean)) {
         const buehne = buehnen.find((kandidat) => kandidat.contains(treffer[0]));
         gefunden.push({ id: blase.id, oben: Math.min(...treffer.map((el) => el.getBoundingClientRect().top)), buehneOben: buehne.getBoundingClientRect().top });
@@ -200,6 +269,7 @@ function imSeitenSkript(optionen, weltMessen) {
     scrollTo({ top: stelle, behavior: "instant" });
     for (let bilder = 0; bilder < optionen.bilder; bilder += 1) await bild();
     const sichtbar = sichtbareTexte();
+    if (optionen.figuren) return { stelle, sichtbar, figuren: teileMessen(buehnen, optionen) };
     if (optionen.welt) return { stelle, sichtbar, welt: weltMessen(buehnen, optionen) };
     if (!optionen.ruhig) return { stelle, sichtbar };
     const vorher = zustand();
@@ -233,6 +303,8 @@ function imSeitenSkript(optionen, weltMessen) {
   if (buehnen.length === 0) return { fehlt: "keine Bühne mit aria-hidden in der Section" };
   const ohneWelt = optionen.welt && weltMessen(buehnen, optionen).fehlt;
   if (ohneWelt) return { fehlt: ohneWelt };
+  const ohneTeile = teileMessen(buehnen, optionen).fehlt;
+  if (ohneTeile) return { fehlt: ohneTeile };
   return fahre();
 }
 
@@ -248,7 +320,7 @@ function lauf(tab, optionen) {
     himmel: HIMMEL,
     ...optionen,
   };
-  return tab.evaluate(`(${imSeitenSkript})(${JSON.stringify(voll)}, ${weltMessen})`);
+  return tab.evaluate(`(${imSeitenSkript})(${JSON.stringify(voll)}, ${weltMessen}, ${teileMessen})`);
 }
 
 function geprueft(ergebnis) {
@@ -420,6 +492,15 @@ test("Gebaute /neu/: die Geschichte nennt jeden ihrer Texte über data-i18n, und
     });
     assert.deepEqual(ohneText, [], `/neu/ nutzt Schlüssel ohne ${sprache}-Text: ${ohneText.join(", ")}`);
   }
+});
+
+test("Gebaute /neu/: Telefone, Hermes-Fenster, Tagesplan und Gastmahl-Karte nennen ihre Texte über data-i18n, damit „DE“ sie umstellt", () => {
+  const html = readFileSync(join(site.distDir, "neu", "index.html"), "utf8");
+  const aufDerSeite = new Set(schluesselDerSeite(html));
+  const schluessel = [...new Set(ZUSTAENDE.flatMap((eintrag) => eintrag.schluessel))];
+  for (const sprache of ["en", "de"]) for (const name of schluessel) wert(name, sprache);
+  const fehlen = schluessel.filter((name) => !aufDerSeite.has(name));
+  assert.deepEqual(fehlen, [], `Diese Texte von Telefonen, Hermes-Fenster und Tagesplan stehen nicht mit data-i18n in /neu/: ${fehlen.join(", ")}`);
 });
 
 test("Gebaute /neu/: jede id steht nur einmal, damit keine Fassung auf Muster der anderen, versteckten Fassung zeigt", () => {
@@ -614,6 +695,10 @@ function pruefeHimmel(proben) {
   );
 }
 
+function zustandsTexte(sprache) {
+  return ZUSTAENDE.map((eintrag) => ({ id: eintrag.id, in: eintrag.in, texte: eintrag.schluessel.map((schluessel) => wert(schluessel, sprache).join(" ")) }));
+}
+
 function ortsnamen() {
   return ORTE.map((ort) => ({ id: `ort:${ort.teil}`, texte: [wert(ort.schluessel, "en").join(" ")] }));
 }
@@ -725,6 +810,118 @@ async function dieWelt(tab, fassung) {
   assert.deepEqual(fehlen, [], "Die Geschichte fragt Bilder an, die es in der gebauten Website nicht gibt");
 }
 
+function erstmals(proben, id) {
+  return proben.findIndex((probe) => probe.sichtbar.some((eintrag) => eintrag.id === id));
+}
+
+function sichtbarBei(probe, id) {
+  return probe.sichtbar.some((eintrag) => eintrag.id === id);
+}
+
+function abfolge(proben, zustaende) {
+  const gesehen = zustaende.map((eintrag) => ({ id: eintrag.id, bei: erstmals(proben, eintrag.id) })).filter((eintrag) => eintrag.bei >= 0);
+  gesehen.sort((links, rechts) => links.bei - rechts.bei);
+  return gesehen.map((eintrag) => eintrag.id);
+}
+
+function vorDem(proben, [frueher, spaeter], wie = "vorher") {
+  const [erst, dann] = [erstmals(proben, frueher), erstmals(proben, spaeter)];
+  assert.ok(erst >= 0, `Beim Scrollen ist nie zu sehen: ${frueher}`);
+  assert.ok(dann >= 0, `Beim Scrollen ist nie zu sehen: ${spaeter}`);
+  const stelle = (nummer) => proben[nummer].stelle;
+  assert.ok(wie === "spaetestens" ? erst <= dann : erst < dann, `„${frueher}“ ist erstmals bei scrollY ${stelle(erst)} zu sehen, „${spaeter}“ schon bei scrollY ${stelle(dann)}`);
+}
+
+function pruefeNieZugleichZustaende(proben) {
+  for (const gruppe of NIE_ZUGLEICH_ZUSTAENDE) {
+    const zugleich = proben.filter((probe) => gruppe.filter((eintrag) => sichtbarBei(probe, eintrag.id)).length > 1);
+    assert.deepEqual(zugleich.slice(0, ZEIGEN).map(wo), [], `Diese Stände stehen zugleich da statt nacheinander: ${gruppe.map((eintrag) => eintrag.id).join(" / ")}`);
+  }
+}
+
+function pruefeAbfolge(proben, zustaende, richtung) {
+  const erwartet = zustaende.map((eintrag) => eintrag.id);
+  const reihe = richtung > 0 ? erwartet : [...erwartet].reverse();
+  assert.deepEqual(abfolge(proben, zustaende), reihe, `${richtung > 0 ? "Vorwärts" : "Rückwärts"} kommen die Stände nicht in dieser Folge`);
+}
+
+function pruefeFensterAmHandy(proben, richtung) {
+  const gesehen = abfolge(proben, ANRUF_FENSTER);
+  assert.ok(gesehen.includes(FENSTER_WAEHLT.id), `Das Hermes-Fenster zeigt nie „${FENSTER_WAEHLT.id}“`);
+  const reihe = ANRUF_FENSTER.map((eintrag) => eintrag.id);
+  const geordnet = richtung > 0 ? reihe : [...reihe].reverse();
+  const stellen = gesehen.map((id) => geordnet.indexOf(id));
+  assert.ok(stellen.every((stelle, nummer) => nummer === 0 || stelle > stellen[nummer - 1]), `${richtung > 0 ? "Vorwärts" : "Rückwärts"} zeigt das Hermes-Fenster seine Stände in falscher Folge: ${gesehen.join(" → ")}`);
+}
+
+function pruefeNichtWaehrend(proben, blase, zustaendeAus) {
+  for (const eintrag of zustaendeAus) {
+    const falsch = proben.filter((probe) => sichtbarBei(probe, blase) && sichtbarBei(probe, eintrag.id));
+    assert.deepEqual(falsch.slice(0, ZEIGEN).map(wo), [], `Während die Blase ${blase} steht, ist noch „${eintrag.id}“ zu sehen`);
+  }
+}
+
+function pruefeTaverneVorwaerts(proben, fassung) {
+  vorDem(proben, [KOCH_KLINGELT.id, KOCH_VERBUNDEN.id]);
+  vorDem(proben, [KOCH_KLINGELT.id, "b1"]);
+  vorDem(proben, [KOCH_VERBUNDEN.id, "b1"], "spaetestens");
+  pruefeNichtWaehrend(proben, "b1", [KOCH_KLINGELT]);
+  vorDem(proben, [FENSTER_WAEHLT.id, KOCH_VERBUNDEN.id]);
+  if (fassung.name === "desktop") {
+    pruefeAbfolge(proben, ANRUF_FENSTER, 1);
+    vorDem(proben, [FENSTER_GESPRAECH.id, "b1"], "spaetestens");
+    pruefeNichtWaehrend(proben, "b1", [FENSTER_WAEHLT]);
+  } else {
+    pruefeFensterAmHandy(proben, 1);
+  }
+}
+
+function pruefeSenatUndPlanVorwaerts(proben) {
+  vorDem(proben, ["c1", KLEO_KLINGELT.id]);
+  vorDem(proben, [KLEO_KLINGELT.id, KLEO_HERMES.id]);
+  vorDem(proben, [KLEO_HERMES.id, "c4"]);
+  vorDem(proben, ["a2", PLAN_MAHL.id]);
+  vorDem(proben, [PLAN_MAHL.id, "b1"]);
+  pruefeAbfolge(proben, GASTMAHL, 1);
+  vorDem(proben, ["c4", GASTMAHL_52.id]);
+  const mitKarte = proben.filter((probe) => GASTMAHL.some((eintrag) => sichtbarBei(probe, eintrag.id)));
+  assert.ok(sichtbarBei(mitKarte.at(-1), GASTMAHL_FERTIG.id), `Am Ende zeigt die Gastmahl-Karte nicht „${wert("tag.allesErledigt", "en").join(" ")}“ (${wo(mitKarte.at(-1))})`);
+}
+
+async function telefoneUndPlan(tab, fassung) {
+  const blasen = [...blasenTexte("en"), ...zustandsTexte("en")];
+  const vor = geprueft(await lauf(tab, { fassung: fassung.name, blasen }));
+  pruefeNieZugleichZustaende(vor);
+  pruefeTaverneVorwaerts(vor, fassung);
+  pruefeSenatUndPlanVorwaerts(vor);
+
+  const zurueck = geprueft(await lauf(tab, { fassung: fassung.name, blasen, rueckwaerts: true }));
+  pruefeNieZugleichZustaende(zurueck);
+  pruefeAbfolge(zurueck, ANRUF_KOCH, -1);
+  if (fassung.name === "desktop") pruefeAbfolge(zurueck, ANRUF_FENSTER, -1);
+  else pruefeFensterAmHandy(zurueck, -1);
+  pruefeAbfolge(zurueck, ANRUF_KLEO, -1);
+  pruefeAbfolge(zurueck, GASTMAHL, -1);
+  assert.ok(erstmals(zurueck, PLAN_MAHL.id) >= 0, `Rückwärts kommt im Tagesplan „${PLAN_MAHL.id}“ nicht zurück`);
+}
+
+async function figurenImFenster(tab, fassung) {
+  const proben = geprueft(await lauf(tab, { fassung: fassung.name, blasen: ortsnamen(), figuren: FIGUREN }));
+  for (const eintrag of FIGUREN) {
+    const ort = ORTE.find((kandidat) => kandidat.teil === eintrag.ort);
+    const dort = proben.filter((probe) => steht(probe, ort));
+    assert.ok(dort.length > 0, `Der Ortsname „${wert(ort.schluessel, "en").join(" ")}“ steht beim Scrollen nie ganz sichtbar auf der Bühne`);
+    const gemessen = dort.map((probe) => ({ probe, box: probe.figuren.find((kandidat) => kandidat.ort === eintrag.ort && kandidat.teil === eintrag.teil) }));
+    assert.ok(gemessen.some(({ box }) => box.sichtbar), `Solange „${wert(ort.schluessel, "en").join(" ")}“ steht, ist ${eintrag.name} nie zu sehen`);
+    const draussen = gemessen.filter(({ box }) => box.sichtbar && !box.innen);
+    assert.deepEqual(
+      draussen.slice(0, ZEIGEN).map(({ probe, box }) => `${wo(probe)}: links ${box.links}, oben ${box.oben}, rechts ${box.rechts}, unten ${box.unten}`),
+      [],
+      `Solange „${wert(ort.schluessel, "en").join(" ")}“ steht, ragt ${eintrag.name} aus dem Fenster (${eintrag.ganz ? "an einer Seite" : "links, rechts oder oben; unten darf eine Büste abgeschnitten sein"})`,
+    );
+  }
+}
+
 const FAELLE = Object.freeze([
   { name: "vorwärts erscheinen die Blasen in der Reihenfolge des Tages, die Bühne steht fest, rückwärts kommen sie umgekehrt zurück", ablauf: vorwaertsUndZurueck },
   {
@@ -746,6 +943,11 @@ const FAELLE = Object.freeze([
     vorher: { methode: "Emulation.setEmulatedMedia", werte: { features: [{ name: "prefers-reduced-motion", value: "reduce" }] } },
     ablauf: stillOhneBewegung,
   },
+  {
+    name: "Hermes ruft den Koch an: sein Telefon klingelt mit Decline/Accept, dann verbunden, das Hermes-Fenster wählt mit dem Auftrag, ist im Gespräch und zeigt das Ergebnis; im Senat klingelt Kleopatra und Hermes spricht für Caesar; der Tagesplan hat das Gastmahl, die Gastmahl-Karte geht von 40 auf 52 Gäste und auf alles erledigt; rückwärts gehen die Stände zurück",
+    ablauf: telefoneUndPlan,
+  },
+  { name: "solange ein Ort gezeigt wird, liegen seine Figuren und Telefone ganz im Fenster", nur: "handy", ablauf: figurenImFenster },
 ]);
 
 describe("Die Geschichte auf /neu/ im Browser", { skip: SKIP }, () => {

@@ -265,3 +265,58 @@ test("Rücknahme, bei der das Schreiben der Abo-Kopie einmal scheitert, bevor di
     assert.deepEqual(mails.map((mail) => mail.subject), [BETREFF_DE], `es kommt nur die Rücknahme; gekommen: ${betreffe(mails)}`);
   });
 });
+
+test("Bestandskunde, dessen Abo-Kopie die Kündigung, aber keinen Tarif kennt, nimmt die Kündigung zurück: er bekommt genau eine Rücknahme-Mail mit dem Tarif, den Stripe meldet", { timeout: ZEITGRENZE_MS }, async (t) => {
+  t.mock.method(console, "error", () => {});
+  t.mock.method(console, "warn", () => {});
+  await mitHermes(t, { abos: [] }, async (hermes) => {
+    await hermes.anmelden();
+    await hermes.store.setTenantSubscription(KAUF.tenant, {
+      zustand: "aktiv",
+      subscriptionId: KAUF.abo,
+      planSlug: null,
+      currentPeriodEnd: ENDE_S,
+      endetAm: ENDE_S,
+      cancelAtPeriodEnd: true,
+    });
+
+    await stripeMeldet(hermes, zurueckgenommen(), { meldungen: 2, abgleich: true });
+    await hermes.kundenmailLauf();
+    await hermes.kundenmailLauf();
+
+    const mails = ruecknahmen(hermes);
+    assert.equal(mails.length, 1, `ohne bekannten Tarif in der Kopie ist die Rücknahme trotzdem eine Rücknahme; gekommen: ${betreffe(hermes.mailsAnKunden())}`);
+    assert.ok(hatZeile(mails[0], "Tarif: Hermes Pro"), `die Rücknahme nennt den Tarif aus Stripe: ${mails[0].text}`);
+  });
+});
+
+for (const { sprache, betreff, zeilen } of [
+  { sprache: "de", betreff: BETREFF_DE, zeilen: ["Tarif: Hermes Pro", "Preis: 9,99 € im Monat"] },
+  { sprache: "en", betreff: BETREFF_EN, zeilen: ["Plan: Hermes Pro", "Price: €9.99 per month"] },
+]) {
+  test(`Rücknahme (${sprache}), zu der Stripe kein Periodenende nennt: die Datentabelle der Mail hat genau Tarif und Preis, keine nächste Abbuchung und keine weitere Zeile`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    t.mock.method(console, "error", () => {});
+    t.mock.method(console, "warn", () => {});
+    await mitHermes(t, { abos: [] }, async (hermes) => {
+      await proGekauft(hermes, sprache);
+      await stripeMeldet(hermes, gekuendigt({ sprache }));
+      await hermes.kundenmailLauf();
+      assert.equal(kuendigungen(hermes).length, 1, "Testaufbau: die Kündigung wurde bestätigt");
+
+      const ohneEnde = { data: [{ id: "si_vertrag_kauf", price: { id: PREIS_JE_TARIF.business }, current_period_start: KAUF_S }] };
+      await stripeMeldet(hermes, zurueckgenommen({ sprache, items: ohneEnde }));
+      await hermes.kundenmailLauf();
+
+      const mails = ruecknahmen(hermes);
+      assert.equal(mails.length, 1, `genau eine Rücknahme-Mail; gekommen: ${betreffe(hermes.mailsAnKunden())}`);
+      const [mail] = mails;
+      assert.equal(mail.subject, betreff);
+      const textzeilen = mail.text.split("\n");
+      const beginn = textzeilen.indexOf(zeilen[0]);
+      assert.ok(beginn >= 0, `der Text hat die Zeile „${zeilen[0]}“: ${mail.text}`);
+      const tabelle = [];
+      for (let i = beginn; i < textzeilen.length && textzeilen[i].trim() !== ""; i += 1) tabelle.push(textzeilen[i]);
+      assert.deepEqual(tabelle, zeilen, `die Datentabelle hat genau Tarif und Preis: ${mail.text}`);
+    });
+  });
+}

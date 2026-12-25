@@ -1,0 +1,16 @@
+---
+// Eine Büste aus Papier. cx ist die Mitte, unten die Unterkante und h die Höhe in em des Ortes.
+import daten from "../../lib/geschichte/figuren.json";
+
+const { figur } = Astro.props;
+const { teil, bild, cx, unten, h, spiegel, hut, klasse, neigung } = figur;
+const breite = h * 0.816;
+const stil = `left:${(cx - h * 0.408).toFixed(2)}em;top:${unten - h}em;width:${breite.toFixed(2)}em;height:${h}em`;
+---
+
+<div class:list={["f-fig", klasse, { "f-sp": spiegel, "f-bew": !klasse?.startsWith("f-sil") }]} data-teil={teil} data-neigung={neigung} style={stil}>
+  <img src={`${daten.bilder}bueste-${bild}.png`} alt="" loading="lazy" decoding="async" />
+  {hut && (
+    <svg class="f-hut" viewBox="0 0 200 170"><path d="M44,150 V96 C8,92 2,40 44,36 C52,2 104,-4 118,26 C150,6 196,34 176,76 C190,88 180,104 160,100 V150Z" fill="#fbf7ee" /><path d="M44,150 V118 H160 V150Z" fill="#e9dfcd" /><path d="M78,112 V58 M104,112 V48 M130,112 V62" stroke="#d9ccb4" stroke-width="5" fill="none" stroke-linecap="round" /></svg>
+  )}
+</div>
