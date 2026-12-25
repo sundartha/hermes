@@ -44,6 +44,10 @@ const NOT_ACTIVATED = json(HTTP.forbidden, { error: "tenant_not_active" });
 const SERVER_ERROR = json(HTTP.serverError, { error: "internal" });
 const ALREADY_PAID = json(HTTP.conflict, { error: "already_paid", rueckkehr: RETURN_URL });
 const PAYMENT_RUNNING = json(HTTP.ok, { statusLine: "", hasCard: true, planSlug: "starter", status: "pending", numberSetupFeeCents: 299, currency: "eur" });
+const PAID = json(HTTP.ok, { planSlug: "starter", hasCard: true, status: "active" });
+const PAYMENT_OPEN = customer({ zustand: "zahlung_offen" });
+const PAYMENT_IS_OPEN = /Zahlung.{0,20}offen|offene Zahlung|payment.{0,20}(?:outstanding|open|due)/i;
+const PROMISES_CALLS = /kann dein Assistent anrufen|assistant can make/i;
 const NOT_SIGNED_IN_YET = { search: PENDING, state: ANONYMOUS, billingStatus: ANONYMOUS };
 
 const visitPaymentSite = paymentPage("bezahlen-nummer-");
@@ -145,6 +149,18 @@ describe("/neu/app/nummer: Der Käufer sieht seine Nummer", { skip: SKIP }, () =
       assert.doesNotMatch(text, /\bnull\b|undefined|\S@\S|Du meldest dich an mit/);
     });
   });
+});
+
+describe("/neu/app/nummer: Die Nummer ist da, aber eine Zahlung ist offen", { skip: SKIP }, () => {
+  for (const lang of ["de", "en"]) {
+    test(`Die Seite (${lang}) zeigt die Nummer und nennt die offene Zahlung, statt Anrufe zu versprechen, die der Server ablehnt`, async () => {
+      await visit({ lang, state: PAYMENT_OPEN, billingStatus: PAYMENT_RUNNING }, async ({ tab }) => {
+        const { text } = await shownNumber(tab);
+        assert.match(text, PAYMENT_IS_OPEN, "Von der offenen Zahlung steht nichts da");
+        assert.doesNotMatch(text, PROMISES_CALLS, "Die Seite verspricht Anrufe, obwohl eine Zahlung offen ist");
+      });
+    });
+  }
 });
 
 describe("/neu/app/nummer: Die Nummer ist noch nicht da", { skip: SKIP }, () => {
@@ -325,11 +341,33 @@ describe("/neu/app/nummer: Bezahlt, aber das Konto oder die Zahlung ist noch nic
   for (const [what, state] of [
     ["Konto noch nicht freigeschaltet", NOT_ACTIVATED],
     ["Konto freigeschaltet, Zahlung offen", customer({ zustand: "zahlung_offen", numberStatus: "none" })],
+    ["Zahlung offen, Nummer schon da", PAYMENT_OPEN],
   ]) {
     test(`Angemeldet (${what}): „Die Zahlung läuft noch“, kein Kauf`, async () => {
       await visit({ search: PENDING, state, billingStatus: PAYMENT_RUNNING }, async ({ tab, orders }) => {
-        assertNoInvitationToBuy(await shownMessageLike(tab, /Zahlung läuft noch/i));
+        const seen = await shownMessageLike(tab, /Zahlung läuft noch/i);
+        assertNoInvitationToBuy(seen);
+        assert.doesNotMatch(seen.text, PROMISES_CALLS, "Die Seite verspricht Anrufe, obwohl die Zahlung noch läuft");
         assert.deepEqual(orders, [], "Schon das Öffnen legt eine neue Kasse an");
+      });
+    });
+
+    test(`Angemeldet (${what}): Ist die Zahlung durch, erscheint die Nummer ohne Neuladen, auch wenn der Server zwischendurch einmal ausfällt`, async () => {
+      await visit({ search: PENDING, state, billingStatus: PAYMENT_RUNNING }, async ({ tab, answerWith }) => {
+        await shownMessageLike(tab, /Zahlung läuft noch/i);
+        let asked = 0;
+        answerWith({
+          state(language) {
+            asked += 1;
+            return asked === 1 ? SERVER_ERROR : customer({ planSlug: "starter" })(language);
+          },
+          billingStatus: () => (asked <= 1 ? SERVER_ERROR : PAID),
+        });
+        const { text } = await shownNumber(tab);
+        assert.ok(asked > 1, "Der Server ist nicht ausgefallen, der Test misst nichts");
+        assert.doesNotMatch(text, /Zahlung läuft noch/i, "Neben der Nummer steht noch, dass die Zahlung läuft");
+        assert.doesNotMatch(text, PAYMENT_IS_OPEN, "Neben der Nummer steht eine offene Zahlung, obwohl bezahlt ist");
+        assert.equal(tab.loads(), 1, "Die Seite wurde neu geladen");
       });
     });
   }
@@ -337,7 +375,7 @@ describe("/neu/app/nummer: Bezahlt, aber das Konto oder die Zahlung ist noch nic
   test("Ist die Zahlung inzwischen durch, zeigt dieselbe Adresse nach dem Neuladen die Nummer", async () => {
     await visit({ search: PENDING, state: NOT_ACTIVATED, billingStatus: PAYMENT_RUNNING }, async ({ tab, answerWith }) => {
       await shownMessageLike(tab, /Zahlung läuft noch/i);
-      answerWith({ state: customer({ planSlug: "starter" }), billingStatus: json(HTTP.ok, { planSlug: "starter", hasCard: true, status: "active" }) });
+      answerWith({ state: customer({ planSlug: "starter" }), billingStatus: PAID });
       await tab.reload();
       const { text } = await shownNumber(tab);
       assert.doesNotMatch(text, /Zahlung läuft noch/i, "Neben der Nummer steht noch, dass die Zahlung läuft");
@@ -353,6 +391,22 @@ describe("/neu/app/nummer: Bezahlt, aber das Konto oder die Zahlung ist noch nic
     });
   }
 
+  for (const [what, state] of [["antwortet mit 500", SERVER_ERROR], ["antwortet nicht", NO_ANSWER]]) {
+    test(`Der Kauf ist fertig, aber die Abfrage des Kontos ${what}: „Erneut versuchen“ statt „Die Zahlung läuft noch“, und der Knopf führt zur Nummer`, async () => {
+      await visit({ search: PENDING, state, billingStatus: PAID }, async ({ tab, answerWith }) => {
+        const seen = await look(tab, "Eine Meldung steht da", `${SHOWN}.messages.some((message) => !/Einen Moment/.test(message))`);
+        assert.doesNotMatch(seen.text, /Zahlung läuft noch/i, "Ein Serverfehler erscheint als laufende Zahlung");
+        assertMessageWithContact(seen);
+        assertNoInvitationToBuy(seen);
+        answerWith({ state: customer({ planSlug: "starter" }) });
+        await pressWithKeyboard(tab, /^Erneut versuchen$/);
+        await shownNumber(tab);
+      });
+    });
+  }
+});
+
+describe("/neu/app/nummer: „Noch einmal prüfen“ nach dem Bezahlen (?sub=pending)", { skip: SKIP }, () => {
   for (const [search, plans] of [
     [PENDING, ["starter"]],
     ["?sub=pending&tarif=business", ["business"]],
@@ -401,6 +455,7 @@ describe("/neu/app/nummer: Bezahlt, aber das Konto oder die Zahlung ist noch nic
 
 const VIEWS = [
   { what: "Nummer da", given: { state: correctable({ accountEmail: LONG_EMAIL }) }, reach: shownNumber },
+  { what: "Nummer da, Zahlung offen", given: { state: PAYMENT_OPEN, billingStatus: PAYMENT_RUNNING }, reach: (tab) => shownPattern(tab, PAYMENT_IS_OPEN) },
   {
     what: "E-Mail ändern, Adresse vergeben",
     given: { state: correctable({ accountEmail: LONG_EMAIL }), changeEmail: json(HTTP.conflict, { error: "account_exists" }) },
