@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 
+import { warteAuf } from "./instanz-ausgabe.js";
 import { beendeRestlaeufe, starteLauf } from "../../tools/mutation-laeufe.mjs";
 
 const TESTGRUPPE = "test/gemeinsam/testgruppe.mjs";
 const SCHLAEFER = "require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' }); setInterval(() => {}, 1000);";
-const SUCHFRIST_MS = 10_000;
+const ZEITGRENZE = { timeout: 120_000 };
 const ZOMBIE = "Z";
 
 function prozesse() {
@@ -21,22 +22,25 @@ function lebendeMitglieder(gruppe) {
   return prozesse().filter(({ pgid, zustand }) => pgid === gruppe && !zustand.startsWith(ZOMBIE));
 }
 
-async function innereGruppe(aussen) {
-  const frist = AbortSignal.timeout(SUCHFRIST_MS);
-  while (!frist.aborted) {
-    const kinder = prozesse().filter(({ ppid }) => ppid === aussen);
-    const innen = kinder.find(({ pgid }) => pgid !== aussen);
-    if (innen && lebendeMitglieder(innen.pgid).length > 1) return innen.pgid;
-    await new Promise(setImmediate);
-  }
-  throw new Error(`keine innere Testgruppe unter ${aussen}`);
+function innereGruppe(t, aussen) {
+  const suchen = async (abbruch) => {
+    for (;;) {
+      abbruch.throwIfAborted();
+      const kinder = prozesse().filter(({ ppid }) => ppid === aussen);
+      const innen = kinder.find(({ pgid }) => pgid !== aussen);
+      if (innen && lebendeMitglieder(innen.pgid).length > 1) return innen.pgid;
+      await new Promise(setImmediate);
+    }
+  };
+  return warteAuf(() => `innere Testgruppe unter ${aussen}`, suchen, t.signal);
 }
 
-test("Abbruch eines Restlaufs beendet auch die innere Testgruppe mit ihren Kindern", async () => {
+test("Abbruch eines Restlaufs beendet auch die innere Testgruppe mit ihren Kindern", ZEITGRENZE, async (t) => {
   const laeufe = new Set();
+  t.after(() => beendeRestlaeufe(laeufe));
   const ergebnis = starteLauf([TESTGRUPPE, "-e", SCHLAEFER], { stdio: "ignore" }, laeufe);
   const [aussen] = laeufe;
-  const gruppe = await innereGruppe(aussen.pid);
+  const gruppe = await innereGruppe(t, aussen.pid);
 
   beendeRestlaeufe(laeufe);
 

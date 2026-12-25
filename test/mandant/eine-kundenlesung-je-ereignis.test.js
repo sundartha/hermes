@@ -110,7 +110,7 @@ const beendeterEingang = (summary) =>
 
 const beendeterAnrufImSpeicher = async (srv) => (await srv.leseSpeicher()).calls.find((call) => call.id === BEENDETER_ANRUF);
 
-async function kundenlesungenBeimAnrufEnde(srv) {
+async function kundenlesungenBeimAnrufEnde(t, srv) {
   await srv.sql("UPDATE settings SET allow_summaries = true WHERE tenant_id = $1", [TENANT]);
   const lesungen = await kundenlesungenWaehrend(srv, async () => {
     const antwort = await abrufMitFrist(`${srv.localUrl}/voice/status?callId=${BEENDETER_ANRUF}`, {
@@ -118,9 +118,8 @@ async function kundenlesungenBeimAnrufEnde(srv) {
       body: new URLSearchParams({ CallStatus: "completed" }),
     });
     assert.equal(antwort.status, HTTP_OK);
-    const signal = () => ({ signal: AbortSignal.timeout(ZEITGRENZE_MS) });
-    await srv.warteBis(signal(), async () => (await srv.leseSpeicher()).notifications.some((n) => n.callId === BEENDETER_ANRUF));
-    await srv.warteBis(signal(), async () => (await beendeterAnrufImSpeicher(srv))?.inboxEntryAt);
+    await srv.warteBis(t, async () => (await srv.leseSpeicher()).notifications.some((n) => n.callId === BEENDETER_ANRUF));
+    await srv.warteBis(t, async () => (await beendeterAnrufImSpeicher(srv))?.inboxEntryAt);
   });
   const nachher = await beendeterAnrufImSpeicher(srv);
   assert.ok(nachher.summary, "Gegenprobe: die Zusammenfassung ist gespeichert");
@@ -136,7 +135,7 @@ const ENDE_MIT_ZUSAMMENFASSUNG = [
 ];
 
 for (const [fall, vorlaeufig] of ENDE_MIT_ZUSAMMENFASSUNG) {
-  test(`das Ende eines Anrufs ${fall} liest den Kunden genau einmal fuer Zusammenfassung des Sprachmodells, Aufbewahrung und Posteingang`, { timeout: ZEITGRENZE_MS }, async () => {
+  test(`das Ende eines Anrufs ${fall} liest den Kunden genau einmal fuer Zusammenfassung des Sprachmodells, Aufbewahrung und Posteingang`, { timeout: ZEITGRENZE_MS }, async (t) => {
     const modell = await starteAnbieterServer(({ res }) => {
       res.setHeader("content-type", "application/json");
       res.end(JSON.stringify(makeJsonMessage("msg_eine_lesung")([text(JSON.stringify({ summary: "Termin am Donnerstag.", actionItems: [] }))])));
@@ -145,7 +144,7 @@ for (const [fall, vorlaeufig] of ENDE_MIT_ZUSAMMENFASSUNG) {
       await mitHermes(
         { env: { ...AUFBEWAHRUNG, ANTHROPIC_BASE_URL: modell.url, ANTHROPIC_API_KEY: "test-eine-lesung-key" }, seed: seedState({ calls: [beendeterEingang(vorlaeufig)] }) },
         async (srv) => {
-          assert.equal(await kundenlesungenBeimAnrufEnde(srv), 1, WEITERE_LESUNG);
+          assert.equal(await kundenlesungenBeimAnrufEnde(t, srv), 1, WEITERE_LESUNG);
           assert.equal((await beendeterAnrufImSpeicher(srv)).summary, "Termin am Donnerstag.", "Gegenprobe: das Sprachmodell hat die Zusammenfassung geschrieben");
         },
       );
