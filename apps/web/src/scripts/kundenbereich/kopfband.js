@@ -1,9 +1,8 @@
 import { AUTH_STATE, NUMBER_STATUS, agentInfo, quotaFrom, shownNumber } from "../../lib/api.js";
 import { t } from "../../lib/i18n.js";
-import { copyText } from "../gestaltung/kopieren.js";
+import { copyButton } from "./kopierknopf.js";
 import { reload, section, signOut } from "./sitzung.js";
 
-const FEEDBACK_MS = 1800;
 const OWN_STATUS_TEXT = Object.freeze({
   [NUMBER_STATUS.BLOCKED]: "konto.nummerHaengt",
   [NUMBER_STATUS.NONE]: "konto.nummerFehlt",
@@ -23,28 +22,9 @@ const area = byId("kb-nummer");
 const row = byId("kb-nummer-zeile");
 const digits = byId("kb-nummer-ziffern");
 const button = byId("kb-nummer-kopieren");
-const hint = byId("kb-nummer-hinweis");
+const copy = copyButton({ button, hint: byId("kb-nummer-hinweis"), shown: digits, done: "konto.inAblage", marked: "konto.markiert" });
 const status = byId("kb-nummer-stand");
 const contact = byId("kb-nummer-kontakt");
-
-let number = "";
-let restingHint = "";
-let feedbackTimer = null;
-
-function showResting() {
-  clearTimeout(feedbackTimer);
-  button.textContent = t("konto.kopieren");
-  hint.textContent = restingHint;
-}
-
-async function copyNumber() {
-  const copied = await copyText(number, digits);
-  showResting();
-  hint.textContent = t(copied ? "konto.inAblage" : "konto.markiert");
-  if (!copied) return;
-  button.textContent = t("konto.kopiert");
-  feedbackTimer = setTimeout(showResting, FEEDBACK_MS);
-}
 
 function answerKey(data) {
   const zustand = data.subscription?.zustand;
@@ -84,11 +64,10 @@ function setText(element, key) {
 }
 
 function drawNumber(view) {
-  number = view.number;
+  const { number } = view;
   digits.textContent = shownNumber(number);
   row.hidden = !number;
-  restingHint = view.hint ? t(view.hint) : "";
-  showResting();
+  copy.offer(number, view.hint ? t(view.hint) : "");
   status.textContent = view.ownStatus ? t(view.ownStatus) : view.status;
   status.hidden = Boolean(number);
   contact.hidden = !view.contact;
@@ -116,7 +95,6 @@ async function whileDisabled(pressed, action) {
   }
 }
 
-button.addEventListener("click", copyNumber);
 retry.addEventListener("click", () => whileDisabled(retry, reload));
 signOutButton.addEventListener("click", async () => {
   signOutFailed.hidden = true;

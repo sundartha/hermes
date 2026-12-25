@@ -113,7 +113,8 @@ function arrivalTests() {
 
       answerStateWith(account);
       const arrived = await lookWhen(tab, "Die Nummer erscheint von selbst", textIsShown(NUMBER_SHOWN));
-      assert.equal(copyButtons(arrived).length, 1, "Zur Nummer fehlt der Kopierknopf");
+      const besideNumber = await tab.evaluate(`(() => { ${IN_PAGE}; return shownElements("header button"); })()`);
+      assert.equal(copyButtons({ buttons: besideNumber }).length, 1, "Zur Nummer fehlt der Kopierknopf");
       assert.ok(!allTexts(arrived).includes(SETTING_UP), `„${SETTING_UP}“ steht noch neben der fertigen Nummer`);
       assert.equal(tab.loads(), 1, "Die Seite wurde neu geladen");
     });

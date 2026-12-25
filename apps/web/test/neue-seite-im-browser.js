@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, normalize } from "node:path";
+import { text as readText } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
 import { findChrome } from "../../../test/gemeinsam/widget-im-rahmen.js";
 import { launch } from "../../../test/gemeinsam/widget-ladezeit-messen.mjs";
@@ -119,7 +120,8 @@ export async function serveSite(distDir, { csp = websiteCsp(), respond = () => n
   const server = createServer(async (request, response) => {
     const { pathname: path, searchParams: query } = new URL(request.url, "http://x");
     const headers = { "Content-Security-Policy": csp, "Cache-Control": "no-store" };
-    const reply = await respond({ method: request.method, path, query });
+    const body = request.method === "POST" ? await readText(request) : "";
+    const reply = await respond({ method: request.method, path, query, body });
     if (reply?.abort) {
       request.socket.destroy();
       return;
@@ -369,14 +371,14 @@ export async function startBrowser(chrome, origin) {
   const client = connect(await browser.endpoint);
   await client.opened;
   const { send } = client;
-  const { userAgent } = await send("Browser.getVersion");
+  const { userAgent: ownUserAgent } = await send("Browser.getVersion");
   const pages = new Map();
   client.on((message) => {
     const page = pages.get(message.sessionId);
     if (page) page.handle(message);
   });
 
-  async function openTab({ width, height, browserLanguage = "en-US", reducedMotion = false, contrastTheme = null, answer = () => null, cutout = 0, beforeScripts = [] }) {
+  async function openTab({ width, height, browserLanguage = "en-US", reducedMotion = false, contrastTheme = null, answer = () => null, cutout = 0, beforeScripts = [], userAgent = ownUserAgent }) {
     const { browserContextId } = await send("Target.createBrowserContext", { disposeOnDetach: true });
     const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId });
     const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });

@@ -1,0 +1,131 @@
+/* Eigene Nummer und Rufumleitung: links worum es geht, rechts Feld oder Code. */
+.kb-feld {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.02fr);
+  gap: 0 clamp(32px, 4vw, 60px);
+  align-items: start;
+  margin-top: 56px;
+  padding-top: 40px;
+  border-top: 1px solid var(--linie);
+}
+
+.kb-feld h2 {
+  margin: 0;
+  font: 400 34px/1.05 var(--serif);
+  letter-spacing: -0.01em;
+}
+
+.kb-feld-text p {
+  max-width: 31em;
+  margin: 10px 0 0;
+  color: var(--text);
+}
+
+.kb-gespeichert,
+.kb-form,
+.kb-code {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.kb-gespeichert b {
+  margin-right: 8px;
+  font: 400 34px/1.3 var(--serif);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.kb-form input {
+  flex: 1 1 200px;
+  min-width: 0;
+  height: 52px;
+  padding: 0 15px;
+  border: 0;
+  border-radius: 2px;
+  background: var(--papier);
+  box-shadow: 0 0 0 1.5px var(--tinte) inset;
+  color: var(--tinte);
+  font: 500 18px/1 var(--sans);
+}
+
+.kb-form input:focus-visible {
+  outline: 2px solid var(--aubergine);
+  outline-offset: 2px;
+}
+
+.kb .kb-feld button,
+.kb .kb-feld .kb-knopf {
+  min-height: 48px;
+}
+
+.kb .kb-textknopf {
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  font: 500 15px/1.3 var(--sans);
+  color: var(--tinte);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.kb .kb-feld button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.kb-code {
+  padding: 8px 8px 12px 14px;
+  background: var(--papier);
+}
+
+.kb-code code {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font: 500 16px/1.45 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.kb .kb-waehlen {
+  margin-top: 16px;
+}
+
+.kb-notiz {
+  margin: 12px 0 0;
+  font-size: 14px;
+  color: var(--leise);
+}
+
+.kb-notiz:empty {
+  margin: 0;
+}
+
+.kb-notiz.ist-fehler {
+  color: var(--rot);
+  font-weight: 600;
+}
+
+@media (max-width: 1099px) {
+  .kb-feld {
+    display: block;
+    margin-top: 32px;
+    padding-top: 30px;
+  }
+
+  .kb-feld-text {
+    margin-bottom: 18px;
+  }
+
+  .kb-form {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .kb-form input {
+    flex: none;
+    width: 100%;
+  }
+}
