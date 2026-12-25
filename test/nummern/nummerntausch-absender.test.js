@@ -18,7 +18,7 @@ process.env.OUTAGE_ALERT_WINDOW_MS = "0";
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "", vorspannWahlAbgelehnt: true, anrufwegWaermen: true });
 const { config } = await import("../../src/config.ts");
 const store = await import("../../src/store.js");
-const { legeNummernAn } = await import("../pg-helpers.js");
+const { legeMandantAn, legeNummernAn } = await import("../pg-helpers.js");
 const { runNummerntausch } = await import("../../src/nummern/eingang.ts");
 
 const hermes = laufendesHermes();
@@ -58,11 +58,8 @@ function nummerAendern({ id, tenantId }, { providerNumberId = null, country = nu
 async function mandantenMitDeutscherNummer() {
   const [betreiberNummer] = await nummernVon(BETREIBER);
   await nummerAendern(betreiberNummer, { providerNumberId: "pnum_betreiber", country: "DE", monthlyCostCents: MONATSMIETE_CENTS });
-  const state = store.load();
   for (const tenantId of Object.keys(ALTE_NUMMERN))
-    state.tenants.push({ id: tenantId, status: "active", kycLevel: "card", ownerName: "Tausch Tester" });
-  store.save();
-  await store.drainFlushes();
+    await legeMandantAn(hermes.db, tenantId, { status: "active", kycLevel: "card", ownerName: "Tausch Tester" });
   for (const tenantId of Object.keys(ALTE_NUMMERN))
     await imMandanten(tenantId, (tx) => legeNummernAn(tx, { numbers: [deutscheNummer(tenantId)] }));
 }

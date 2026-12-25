@@ -53,6 +53,7 @@ interface OnboardingProvisioner {
     e164: string;
     connectionId: string | undefined;
     customerReference: string;
+    freigabe?: string;
   }) => Promise<{ e164: string; providerNumberId: string }>;
   bestellungenZurReferenz: (referenz: string) => Promise<Bestellung[]>;
   releaseNumber: (providerNumberId: string) => Promise<unknown>;
@@ -91,6 +92,7 @@ interface ProvisionAuftrag {
   countryCode: string | undefined;
   connectionId?: string | undefined;
   type?: string | undefined;
+  freigabe?: string | undefined;
 }
 
 const PROVISION_SEARCH_LIMIT = 10;
@@ -103,6 +105,7 @@ interface Einrichtung {
 
 interface KaufKontext extends Einrichtung {
   lauf: string;
+  freigabe?: string | undefined;
 }
 
 const zielVon = ({ number }: Einrichtung): Ziel => ({ tenantId: number.tenantId, numberId: number.id });
@@ -141,7 +144,15 @@ async function scheitereOhneAufgabe(kontext: KaufKontext, err: unknown): Promise
 async function bestelleKandidat(kontext: KaufKontext, kandidat: Kandidat, connectionId: string | undefined) {
   const { deps, number } = kontext;
   try {
-    return { bestellt: await deps.provisioner.orderNumber({ e164: kandidat.e164, connectionId, customerReference: kundenreferenz(number.id) }) };
+    const { freigabe } = kontext;
+    return {
+      bestellt: await deps.provisioner.orderNumber({
+        e164: kandidat.e164,
+        connectionId,
+        customerReference: kundenreferenz(number.id),
+        ...(freigabe && { freigabe }),
+      }),
+    };
   } catch (err) {
     if (bestellungOffen(err)) throw err;
     return { abgelehnt: err };
@@ -174,9 +185,9 @@ async function bestelleBisErfolg(
 export async function provisionNumber(
   nummernkauf: KaufSchreiben,
   deps: OnboardingDeps,
-  { number, lauf, countryCode, connectionId, type }: ProvisionAuftrag,
+  { number, lauf, countryCode, connectionId, type, freigabe }: ProvisionAuftrag,
 ): Promise<KaufErgebnis> {
-  const kontext: KaufKontext = { nummernkauf, deps, number, lauf };
+  const kontext: KaufKontext = { nummernkauf, deps, number, lauf, freigabe };
   const referenz = kundenreferenz(number.id);
 
   const bisher = await deps.provisioner.bestellungenZurReferenz(referenz);

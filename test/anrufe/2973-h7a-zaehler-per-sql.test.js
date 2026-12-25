@@ -158,11 +158,11 @@ test("H7a-9: Anruf noch nicht in der Datenbank: kein Zaehler zaehlt, und das abg
   assert.deepEqual(rows, []);
 });
 
-test("H7a-10: das Speichern von A ueberschreibt die Zaehler, die B inzwischen gesetzt hat, nicht", async () => {
+test("H7a-10: der naechste Schreibvorgang von A ueberschreibt die Zaehler, die B inzwischen gesetzt hat, nicht", async () => {
   const { db, a, b } = await zweiInstanzen();
   const call = await angelegt(a);
   await b.countNoSpeechTurn(call.id);
-  await a.save();
+  await a.recordCallControlId(call.id, "cc_spaeter");
   const stand = await zeile(db, KUNDE, call.id);
   assert.equal(stand.stille, 1);
 });

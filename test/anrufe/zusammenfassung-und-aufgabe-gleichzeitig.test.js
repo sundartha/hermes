@@ -49,7 +49,6 @@ async function oeffneSpeicher(pool) {
     },
   });
   await speicher.init();
-  await speicher.drainFlushes();
   return speicher;
 }
 
@@ -57,8 +56,7 @@ async function beendeterAnruf(speicher) {
   const anruf = speicher.createCall({ direction: "outbound", from: MANDANT.e164, to: ZIEL, tenantId: MANDANT.id });
   for (const [rolle, text] of GESPRAECH) await speicher.addTranscript(anruf.id, rolle, text);
   await speicher.endCallRecord(anruf.id, "completed");
-  await speicher.save();
-  await speicher.drainFlushes();
+  await speicher.schreibvorgaengeAbwarten();
   return anruf.id;
 }
 
@@ -110,8 +108,6 @@ test(
       await sql(AUFGABEN_FREIGABE_SQL, [callId]);
 
       const [ergebnisAufgabe, ergebnisZusammenfassung] = await Promise.all([aufgabe.ergebnis, zusammenfassung.ergebnis]);
-      await webhook.drainFlushes();
-      await abschluss.drainFlushes();
       assert.equal(ergebnisZusammenfassung.fehler?.message, undefined, "das Speichern der Zusammenfassung scheitert nicht an der gleichzeitigen Aufgabe");
       assert.equal(ergebnisAufgabe.fehler?.message, undefined, "die Aufgabe des Webhooks scheitert nicht an der gleichzeitigen Zusammenfassung");
       assert.deepEqual(
