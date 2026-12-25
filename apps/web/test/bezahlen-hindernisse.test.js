@@ -33,7 +33,7 @@ import {
   wordsAtField,
 } from "./bezahlseite.js";
 import { NO_ANSWER } from "./neue-seite-im-browser.js";
-import { STRIPE_CONFIRMATION, STRIPE_JS, amount, declineAtStripe, failPaymentField, seenByStripe } from "./stripe-attrappe.js";
+import { STRIPE_CONFIRMATION, STRIPE_JS, amount, declineAtStripe, endSessionAtStripe, failPaymentField, seenByStripe } from "./stripe-attrappe.js";
 
 const STARTER_SEARCH = { search: "?tarif=starter" };
 const COMPLETE = { name: NAME, email: EMAIL, consent: true };
@@ -52,6 +52,13 @@ const CHECKOUT_EXPIRED = json(HTTP.conflict, { error: "checkout_expired" });
 const ALREADY_PAID = json(HTTP.conflict, { error: "already_paid", rueckkehr: RETURN_URL });
 const EMAIL_INVALID = json(HTTP.badRequest, { error: "email_invalid" });
 const subscriptionExists = (zustand) => json(HTTP.conflict, { error: "subscription_exists", zustand });
+
+const DISTURBANCES = [
+  ["429", json(HTTP.tooMany, { error: "too_many_requests" })],
+  ["502", json(HTTP.badGateway, { error: "billing_unavailable" })],
+  ["503", json(HTTP.unavailable, { error: "account_check_unavailable" })],
+  ["keine Antwort", NO_ANSWER],
+];
 
 const visit = paymentPage("bezahlen-hindernisse-");
 
@@ -86,6 +93,13 @@ async function pressWithKeyboard(tab, pattern) {
   for (let stops = 0; stops < MOST_TAB_STOPS && !(await tab.evaluate(focused)); stops += 1) await tab.press("Tab");
   assert.ok(await tab.evaluate(focused), `Mit der Tabulatortaste nicht erreichbar: ${pattern}`);
   await tab.press("Enter");
+}
+
+async function assertRetryIsOffered(tab) {
+  await tab.until("Eine Meldung mit „Erneut versuchen“ steht da", `(({ messages, buttons }) => messages.length > 0 && buttons.some((label) => /erneut/i.test(label)))(${SHOWN})`);
+  const seen = await tab.evaluate(SHOWN);
+  assert.equal(seen.paymentFields, 0, "Das alte Zahlungsfeld steht noch da");
+  assert.equal(await tab.evaluate(`Boolean(${buyButton("de")})`), false, "Ohne Zahlungsfeld steht der Kaufknopf da");
 }
 
 describe("/neu/app/bezahlen: Zur E-Mail gibt es schon ein Konto", { skip: SKIP }, () => {
@@ -183,13 +197,35 @@ describe("/neu/app/bezahlen: Nach dem Klick geht etwas schief, der Käufer kommt
     });
   });
 
-  test("Die Sitzung ist abgelaufen: Mit neuer Sitzung, neuen Beträgen und neuem Zahlungsfeld geht es weiter, Name und E-Mail bleiben", async () => {
+  test("Der Server hält die E-Mail für ungültig: Fokus und Hinweis stehen am E-Mail-Feld, nach der Berichtigung klappt der Kauf", async () => {
+    await visit({ ...STARTER_SEARCH, ready: EMAIL_INVALID }, async ({ tab, readyRequests, answerWith }) => {
+      await shownOrder(tab);
+      await fill(tab, COMPLETE);
+      const before = await tab.evaluate(wordsAtField("email"));
+      await buy(tab);
+      await tab.until("Am E-Mail-Feld steht ein Hinweis", `${wordsAtField("email")}.length > ${before.length}`);
+      await answered(tab, readyRequests);
+      assert.equal(await tab.evaluate(`document.activeElement === ${field("email")}`), true, "Das E-Mail-Feld hat nicht den Fokus");
+      assertNotPaid(tab);
+
+      answerWith({ ready: READY_TO_PAY });
+      await fill(tab, { email: OTHER_EMAIL });
+      await buy(tab);
+      const [{ email }] = await confirmedPurchases(tab);
+      assert.equal(email, OTHER_EMAIL);
+    });
+  });
+});
+
+describe("/neu/app/bezahlen: Die Sitzung ist beim Klick abgelaufen", { skip: SKIP }, () => {
+  test("Die Sitzung ist abgelaufen, auch Stripe nimmt für sie nichts mehr an: Mit neuer Sitzung, neuen Beträgen und neuem Zahlungsfeld geht es weiter, Name und E-Mail bleiben", async () => {
     const newAmounts = { month: amount("5,15 €"), setup: amount("2,24 €"), today: amount("7,39 €") };
     const ready = ({ kasse }) => (kasse === SECOND_KASSE ? READY_TO_PAY : CHECKOUT_EXPIRED);
     await visit({ ...STARTER_SEARCH, ready }, async ({ tab, orders, readyRequests, answerWith }) => {
       await shownOrder(tab);
       await fill(tab, COMPLETE);
       answerWith({ checkout: checkoutReady(null, { kasse: SECOND_KASSE }), session: sessionOf(newAmounts) });
+      await endSessionAtStripe(tab);
       await buy(tab);
       await tab.until("Die Seite legt ein zweites Zahlungsfeld an", "window.__stripeAttrappe.paymentElements.length === 2");
       const seen = await messageLike(tab, "Die Seite bittet, das Zahlungsmittel noch einmal einzugeben", /(?:karte|zahlungsmittel|zahlungsdaten).*(?:erneut|noch einmal|neu)|(?:erneut|noch einmal|neu).*(?:karte|zahlungsmittel|zahlungsdaten)/i);
@@ -211,33 +247,33 @@ describe("/neu/app/bezahlen: Nach dem Klick geht etwas schief, der Käufer kommt
     });
   });
 
-  test("Der Server hält die E-Mail für ungültig: Fokus und Hinweis stehen am E-Mail-Feld, nach der Berichtigung klappt der Kauf", async () => {
-    await visit({ ...STARTER_SEARCH, ready: EMAIL_INVALID }, async ({ tab, readyRequests, answerWith }) => {
-      await shownOrder(tab);
-      await fill(tab, COMPLETE);
-      const before = await tab.evaluate(wordsAtField("email"));
-      await buy(tab);
-      await tab.until("Am E-Mail-Feld steht ein Hinweis", `${wordsAtField("email")}.length > ${before.length}`);
-      await answered(tab, readyRequests);
-      assert.equal(await tab.evaluate(`document.activeElement === ${field("email")}`), true, "Das E-Mail-Feld hat nicht den Fokus");
-      assertNotPaid(tab);
+  for (const [what, checkout] of DISTURBANCES) {
+    test(`Die Sitzung ist abgelaufen, und die neue kommt wegen einer Störung nicht (${what}): „Erneut versuchen“ führt zum Kauf, Name und E-Mail bleiben`, async () => {
+      await visit({ ...STARTER_SEARCH, ready: CHECKOUT_EXPIRED }, async ({ tab, answerWith }) => {
+        await shownOrder(tab);
+        await fill(tab, COMPLETE);
+        answerWith({ checkout });
+        await buy(tab);
+        await assertRetryIsOffered(tab);
+        assertMessageWithContact(await tab.evaluate(SHOWN));
+        assertNotPaid(tab);
 
-      answerWith({ ready: READY_TO_PAY });
-      await fill(tab, { email: OTHER_EMAIL });
-      await buy(tab);
-      const [{ email }] = await confirmedPurchases(tab);
-      assert.equal(email, OTHER_EMAIL);
+        answerWith({ checkout: checkoutReady(null, { kasse: SECOND_KASSE }), ready: READY_TO_PAY });
+        await pressWithKeyboard(tab, /erneut/i);
+        await shownOrder(tab);
+        const { name, email, consent } = await inputs(tab);
+        assert.deepEqual({ name, email }, { name: NAME, email: EMAIL });
+        if (!consent) await fill(tab, { consent: true });
+        await buy(tab);
+        assert.equal((await confirmedPurchases(tab)).length, 1);
+        assert.deepEqual((await seenByStripe(tab)).confirmedSecrets, [`${SECOND_KASSE}_secret_attrappe`]);
+      });
     });
-  });
+  }
 });
 
 describe("/neu/app/bezahlen: Der Server ist beim Klick gestört", { skip: SKIP }, () => {
-  for (const [what, ready] of [
-    ["429", json(HTTP.tooMany, { error: "too_many_requests" })],
-    ["502", json(HTTP.badGateway, { error: "billing_unavailable" })],
-    ["503", json(HTTP.unavailable, { error: "account_check_unavailable" })],
-    ["keine Antwort", NO_ANSWER],
-  ]) {
+  for (const [what, ready] of DISTURBANCES) {
     test(`Der Server ist gestört (${what}): Meldung, keine Zahlung, die Eingaben bleiben, und der nächste Klick bezahlt`, async () => {
       await visit({ ...STARTER_SEARCH, ready }, async ({ tab, readyRequests, answerWith }) => {
         await shownOrder(tab);
@@ -307,13 +343,6 @@ describe("/neu/app/bezahlen: Schon bezahlt oder schon ein Abo", { skip: SKIP }, 
 });
 
 describe("/neu/app/bezahlen: Stripe lädt nicht", { skip: SKIP }, () => {
-  async function assertRetryIsOffered(tab) {
-    await tab.until("Eine Meldung mit „Erneut versuchen“ steht da", `(({ messages, buttons }) => messages.length > 0 && buttons.some((label) => /erneut/i.test(label)))(${SHOWN})`);
-    const seen = await tab.evaluate(SHOWN);
-    assert.equal(seen.paymentFields, 0, "Das kaputte Zahlungsfeld steht noch da");
-    assert.equal(await tab.evaluate(`Boolean(${buyButton("de")})`), false, "Ohne Zahlungsfeld steht der Kaufknopf da");
-  }
-
   async function retryAndBuy(tab) {
     await pressWithKeyboard(tab, /erneut/i);
     assertAmounts(await shownOrder(tab), STARTER);

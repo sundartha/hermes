@@ -7,6 +7,7 @@ export const STRIPE_CONFIRMATION = "https://api.stripe.com/attrappe/bestaetigung
 export const CARD_INCOMPLETE = "Die Kartennummer ist unvollständig.";
 
 function stripeSessionActions({ seen, handlers, clientSecret, confirmationUrl, sessionUrl, longestName, cardIncomplete }) {
+  const sessionEnded = "Stripe: diese Sitzung ist beendet";
   let session = null;
   let totalWasRead = false;
   let individualName = null;
@@ -22,6 +23,13 @@ function stripeSessionActions({ seen, handlers, clientSecret, confirmationUrl, s
       },
     });
     session = { ...next, total: { ...next.total, total } };
+  }
+  const refuse = (message) => ({ type: "error", error: { message, code: null } });
+  const isEnded = () => seen.endedSecrets.includes(clientSecret);
+  function refusalOfPayment({ email }) {
+    if (isEnded()) return refuse(sessionEnded);
+    if (!email) return refuse("Stripe: die E-Mail fehlt");
+    return seen.cardComplete ? null : refuse(cardIncomplete);
   }
   const load = async () => take(await (await fetch(sessionUrl)).json());
   const change = (next) => {
@@ -39,6 +47,7 @@ function stripeSessionActions({ seen, handlers, clientSecret, confirmationUrl, s
     async updateIndividualName(name) {
       if (!session.nameCollection) throw new Error("Stripe: name_collection.individual ist an dieser Sitzung nicht eingeschaltet");
       if (name?.length > longestName) throw new Error(`Stripe: der Name hat mehr als ${longestName} Zeichen`);
+      if (isEnded()) return refuse(sessionEnded);
       individualName = name;
       return { type: "success", session };
     },
@@ -61,8 +70,8 @@ function stripeSessionActions({ seen, handlers, clientSecret, confirmationUrl, s
     async confirm(options = {}) {
       if (!totalWasRead) throw new Error("Stripe: total.total.amount wurde nicht gelesen");
       if (options.billingAddress && !options.billingAddress.address?.country) throw new Error("Stripe: billingAddress ohne address.country");
-      if (!options.email) return { type: "error", error: { message: "Stripe: die E-Mail fehlt", code: null } };
-      if (!seen.cardComplete) return { type: "error", error: { message: cardIncomplete, code: null } };
+      const refusal = refusalOfPayment(options);
+      if (refusal) return refusal;
       seen.confirmations.push({
         email: options.email,
         name: individualName,
@@ -82,7 +91,7 @@ function stripeSessionActions({ seen, handlers, clientSecret, confirmationUrl, s
 }
 
 function installStripe({ record, frameUrl, confirmationUrl, sessionUrl, longestName, cardIncomplete }) {
-  const seen = { keys: [], clientSecrets: [], paymentElements: [], confirmations: [], confirmedSecrets: [], serverUpdates: [], cardComplete: true, declineMessage: null, change: null, failToLoad: null };
+  const seen = { keys: [], clientSecrets: [], paymentElements: [], confirmations: [], confirmedSecrets: [], endedSecrets: [], serverUpdates: [], cardComplete: true, declineMessage: null, change: null, failToLoad: null };
   window[record] = seen;
 
   function makePaymentElement(options) {
@@ -179,6 +188,10 @@ export function cardAtStripe(tab, { complete }) {
 
 export function declineAtStripe(tab, message) {
   return tab.evaluate(`void (window.${RECORD}.declineMessage = ${JSON.stringify(message)})`);
+}
+
+export function endSessionAtStripe(tab) {
+  return tab.evaluate(`void window.${RECORD}.endedSecrets.push(...window.${RECORD}.clientSecrets)`);
 }
 
 export function failPaymentField(tab) {
