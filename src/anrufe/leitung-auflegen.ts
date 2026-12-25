@@ -20,7 +20,7 @@ interface Vermerk {
   versuche: number;
 }
 
-export type Leitungsende = Pick<Vermerk, "leitung" | "weg" | "callId"> & { endeUm: string };
+export type Leitungsende = Pick<Vermerk, "leitung" | "weg" | "callId"> & { endeUm: string; status?: string | undefined };
 
 interface LeitungAuflegenSpeicher {
   vermerkeAuflegen: (vermerk: { leitung: string; weg: "callControl" | "texml"; provider: string | undefined; callId: string; tenantId: string; leaseMs: number; meldetSichNoch: boolean }) => Promise<Vermerk | null>;

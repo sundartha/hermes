@@ -59,6 +59,22 @@ export async function bestehendesKonto(hermes, { stripeKunde = null, kennung = n
   return { nutzer, mandant: rows[0].tenant_id };
 }
 
+export const MANDANT_SPERREN = `
+  CREATE FUNCTION test_sperre() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Testaufbau: gesperrt'; END $$;
+  CREATE TRIGGER test_sperre BEFORE UPDATE ON tenant FOR EACH ROW EXECUTE FUNCTION test_sperre();`;
+
+export const ersetze = (liste, inhalt) => liste.splice(0, liste.length, ...inhalt);
+
+export async function angemeldetGekauft(hermes, { kauf: angaben = {}, stripeKunde = KUNDE, gespeichert = null, abos = null } = {}) {
+  const { stripe } = hermes.anbieter;
+  const { nutzer, mandant } = await bestehendesKonto(hermes, { stripeKunde });
+  const angemeldet = await hermes.anmelden(nutzer);
+  const kauf = kaufe(hermes, { metadata: ZUSTIMMUNG, ...angaben });
+  if (gespeichert) await hermes.store.setTenantSubscription(mandant, { planSlug: "starter", ...gespeichert });
+  if (abos) ersetze(stripe.abos, abos(kauf.abo));
+  return { kauf, kommtZurueck: (angaben = {}) => hermes.zurueck({ ...kauf, ...angaben }, [angemeldet]) };
+}
+
 export const mandantOhneKonto = ({ db }, { nutzer }) => db.query("DELETE FROM account WHERE sub = $1", [nutzer.id]);
 
 export const FREMDE_KONTEN = [

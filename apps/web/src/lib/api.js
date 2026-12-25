@@ -103,8 +103,8 @@ export function fetchUpgradePreview() {
   return apiRequest(`${SUBSCRIPTION_PATH}/upgrade-preview`);
 }
 
-export function upgradeSubscription(prorationDate) {
-  return apiRequest(`${SUBSCRIPTION_PATH}/upgrade`, { method: "POST", body: { prorationDate } });
+export function upgradeSubscription({ prorationDate, liftsCancellation }) {
+  return apiRequest(`${SUBSCRIPTION_PATH}/upgrade`, { method: "POST", body: { prorationDate, liftsCancellation } });
 }
 
 export function downgradeSubscription(liftsCancellation) {

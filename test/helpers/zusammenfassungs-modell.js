@@ -4,10 +4,13 @@ const HTTP_OK = 200;
 
 export async function starteGelingendesZusammenfassungsModell(zusammenfassung) {
   let anfragen = 0;
+  const gelesen = [];
   const server = http.createServer((anfrage, antwort) => {
-    anfrage.resume();
+    const teile = [];
+    anfrage.on("data", (teil) => teile.push(teil));
     anfrage.on("end", () => {
       anfragen += 1;
+      gelesen.push(Buffer.concat(teile).toString());
       antwort.writeHead(HTTP_OK, { "content-type": "application/json" });
       antwort.end(JSON.stringify({
         id: "msg_zusammenfassung",
@@ -25,6 +28,7 @@ export async function starteGelingendesZusammenfassungsModell(zusammenfassung) {
   return {
     url: `http://127.0.0.1:${server.address().port}`,
     anfragen: () => anfragen,
+    hatGelesen: (text) => gelesen.some((rumpf) => rumpf.includes(text)),
     close: () => {
       server.closeAllConnections();
       return new Promise((zu) => server.close(zu));

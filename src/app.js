@@ -215,6 +215,7 @@ export function registerStaticServing({ app, config }) {
     );
     app.get("/app/*", (_req, res) => res.sendFile(path.join(config.server.webDistDir, "app", "index.html")));
   }
+  app.use(express.static(config.server.publicDir));
 }
 
 export function registerApiRoutes({ app, deps, operatorAuth }) {
@@ -396,7 +397,6 @@ export async function buildApp(deps) {
   }
 
   registerStaticServing({ app, config });
-  app.use(express.static(config.server.publicDir));
 
   app.use(
     makeVoiceRoutes({
@@ -415,6 +415,7 @@ export async function buildApp(deps) {
       auflegen,
       billThunk,
       startInboundNachlauf: elevenLabsOutbound?.startInboundNachlauf,
+      awaitAndPersistInboundElResult: elevenLabsOutbound?.awaitAndPersistInboundElResult,
       inboundBridges,
       vorspannAblauf,
     }),

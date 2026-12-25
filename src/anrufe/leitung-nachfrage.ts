@@ -3,13 +3,13 @@ import { fehlerText } from "../utils/fehler-text.ts";
 import { HTTP_TOO_MANY_REQUESTS } from "../utils/http.ts";
 import { MS_PER_MINUTE } from "../utils/timer.ts";
 import { jetztDatum, jetztMs } from "../utils/zeitquelle.ts";
-import type { LeitungAuflegen } from "./leitung-auflegen.ts";
+import type { Leitungsende, LeitungAuflegen } from "./leitung-auflegen.ts";
 
 const LOG_TAG = "[leitung-nachfrage]";
 const LIMIT = 20;
 const SCHONFRIST_MS = MS_PER_MINUTE;
 
-export type Leitungsstand = { stand: "lebt" } | { stand: "beendet"; endeUm: string } | { stand: "unbekannt" };
+export type Leitungsstand = { stand: "lebt" } | { stand: "beendet"; endeUm: string; status?: string } | { stand: "unbekannt"; status?: string };
 
 interface Anruf {
   id: string;
@@ -17,8 +17,10 @@ interface Anruf {
   provider?: string | undefined;
   status?: string;
   direction?: string;
+  startedAt?: string | null;
   answeredAt?: string | null;
   callControlId?: string | null;
+  twilioSid?: string | null;
 }
 
 interface Nachfrage {
@@ -32,43 +34,53 @@ interface Abhaengigkeiten {
     vermerkeLeitungLebt: (vermerk: { callId: string; lebteUm: string }) => Promise<void>;
     leseCallUngebunden: (callId: string) => Promise<Anruf | null>;
   };
-  voiceControl: (provider: string | undefined) => { leitungsstand: (callControlId: string) => Promise<Leitungsstand> };
+  voiceControl: (provider: string | undefined) => {
+    leitungsstand: (callControlId: string) => Promise<Leitungsstand>;
+    texmlStand: (callSid: string) => Promise<Leitungsstand>;
+  };
   auflegen: Pick<LeitungAuflegen, "legeAuf" | "meldeLeitungsende">;
 }
 
-type AbgehobenerAnruf = Anruf & { answeredAt: string };
-
-interface GefragteLeitung {
-  call: AbgehobenerAnruf;
-  leitung: string;
+interface GefragteLeitung extends Pick<Leitungsende, "leitung" | "weg"> {
+  call: Anruf;
+  seit: string;
   lebteUm: string | null;
 }
 
-function endeZwischenAbhebenUndJetzt({ answeredAt }: AbgehobenerAnruf, endeUm: string): string {
-  return new Date(Math.max(Date.parse(answeredAt), Math.min(Date.parse(endeUm), jetztMs()))).toISOString();
+function endeZwischenBeginnUndJetzt({ seit }: GefragteLeitung, endeUm: string): string {
+  return new Date(Math.max(Date.parse(seit), Math.min(Date.parse(endeUm), jetztMs()))).toISOString();
 }
 
 const istGedrosselt = (fehler: unknown): boolean => Reflect.get(Object(fehler), "providerStatus") === HTTP_TOO_MANY_REQUESTS;
 
-const kannTelnyxNochUnbekanntSein = ({ answeredAt }: AbgehobenerAnruf): boolean => jetztMs() - Date.parse(answeredAt) < SCHONFRIST_MS;
+const kannTelnyxNochUnbekanntSein = ({ seit }: GefragteLeitung): boolean => jetztMs() - Date.parse(seit) < SCHONFRIST_MS;
 
-function abgehobeneLeitung(call: Anruf | null, lebteUm: string | null): GefragteLeitung | null {
-  if (call?.status !== ANRUF_AKTIV || call.direction !== "outbound") return null;
-  const { answeredAt, callControlId: leitung } = call;
-  return answeredAt && leitung ? { call: { ...call, answeredAt }, leitung, lebteUm } : null;
+function laufendeLeitung(call: Anruf | null, lebteUm: string | null): GefragteLeitung | null {
+  if (call?.status !== ANRUF_AKTIV) return null;
+  const { leitung, weg, seit } =
+    call.direction === "outbound"
+      ? { leitung: call.callControlId, weg: "callControl" as const, seit: call.answeredAt }
+      : { leitung: call.twilioSid, weg: "texml" as const, seit: call.answeredAt ?? call.startedAt };
+  return leitung && seit ? { call, leitung, weg, seit, lebteUm } : null;
 }
 
 export function makeLeitungNachfrage({ store, voiceControl, auflegen }: Abhaengigkeiten): { takt: () => Promise<void> } {
   let laeuft = false;
 
-  async function beende({ call, leitung }: GefragteLeitung, endeUm: string): Promise<void> {
-    await auflegen.meldeLeitungsende({ leitung, weg: "callControl", callId: call.id, endeUm: endeZwischenAbhebenUndJetzt(call, endeUm) });
+  function frageStand({ call, leitung, weg }: GefragteLeitung): Promise<Leitungsstand> {
+    const steuerung = voiceControl(call.provider);
+    return weg === "texml" ? steuerung.texmlStand(leitung) : steuerung.leitungsstand(leitung);
   }
 
-  async function beendeUndLegeDanachAuf(gefragt: GefragteLeitung): Promise<void> {
-    const { call, leitung, lebteUm } = gefragt;
-    await beende(gefragt, lebteUm ?? call.answeredAt);
-    await auflegen.legeAuf({ call, leitung, weg: "callControl" });
+  async function beende(gefragt: GefragteLeitung, endeUm: string, status: string | undefined): Promise<void> {
+    const { call, leitung, weg } = gefragt;
+    await auflegen.meldeLeitungsende({ leitung, weg, callId: call.id, endeUm: endeZwischenBeginnUndJetzt(gefragt, endeUm), status });
+  }
+
+  async function beendeUndLegeDanachAuf(gefragt: GefragteLeitung, status: string | undefined): Promise<void> {
+    const { call, leitung, weg, seit, lebteUm } = gefragt;
+    await beende(gefragt, lebteUm ?? seit, status);
+    await auflegen.legeAuf({ call, leitung, weg });
   }
 
   function starteOhneZuWarten(callId: string, abschluss: Promise<void>): void {
@@ -78,14 +90,13 @@ export function makeLeitungNachfrage({ store, voiceControl, auflegen }: Abhaengi
   }
 
   async function frage({ callId, lebteUm }: Nachfrage): Promise<void> {
-    const gefragt = abgehobeneLeitung(await store.leseCallUngebunden(callId), lebteUm);
+    const gefragt = laufendeLeitung(await store.leseCallUngebunden(callId), lebteUm);
     if (!gefragt) return;
-    const { call, leitung } = gefragt;
     const gefragtUm = jetztDatum().toISOString();
-    const ergebnis = await voiceControl(call.provider).leitungsstand(leitung);
+    const ergebnis = await frageStand(gefragt);
     if (ergebnis.stand === "lebt") await store.vermerkeLeitungLebt({ callId, lebteUm: gefragtUm });
-    else if (ergebnis.stand === "beendet") starteOhneZuWarten(callId, beende(gefragt, ergebnis.endeUm));
-    else if (!kannTelnyxNochUnbekanntSein(call)) starteOhneZuWarten(callId, beendeUndLegeDanachAuf(gefragt));
+    else if (ergebnis.stand === "beendet") starteOhneZuWarten(callId, beende(gefragt, ergebnis.endeUm, ergebnis.status));
+    else if (!kannTelnyxNochUnbekanntSein(gefragt)) starteOhneZuWarten(callId, beendeUndLegeDanachAuf(gefragt, ergebnis.status));
   }
 
   async function frageGemeinsam(faellige: Nachfrage[]): Promise<unknown[]> {

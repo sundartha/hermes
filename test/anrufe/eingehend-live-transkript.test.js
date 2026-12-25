@@ -371,7 +371,7 @@ const traegerEnv = (el) => ({
   TELNYX_ACCOUNT_SID: "acct_fehlerserie",
   TELNYX_API_BASE: el.url,
 });
-const auflegeAnfragen = (el) => el.fremdeAnfragen.filter((anfrage) => anfrage.includes(TRAEGER_SID) || anfrage.includes("hangup"));
+const auflegeAnfragen = (el) => el.fremdeAnfragen.filter((anfrage) => !anfrage.startsWith("GET ") && (anfrage.includes(TRAEGER_SID) || anfrage.includes("hangup")));
 
 async function abrufeOderEnde(t, { srv, el }, anzahl) {
   const ziel = el.gets + anzahl;
