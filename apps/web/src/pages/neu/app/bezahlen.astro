@@ -2,18 +2,16 @@
 // „Dein Abo“ (/neu/app/bezahlen). Alle Zustände stehen fertig im HTML, scripts/bezahlen/ansicht.js zeigt einen.
 // Beträge stehen nie hier, sie kommen aus der Stripe-Sitzung. Texte: lib/texte/bezahlen.js.
 import Rahmen from "../../../layouts/Rahmen.astro";
+import Mengenbalken from "../../../components/bezahlen/Mengenbalken.astro";
 import Verwaltung from "../../../components/bezahlen/Verwaltung.astro";
 import BiText from "../../../components/site/BiText.astro";
 import Marke from "../../../components/site/Marke.astro";
 import { t } from "../../../lib/i18n.js";
-import { PLAN_CATALOG } from "../../../lib/plans.js";
 import { CANCEL_PAGE_PATH } from "../../../lib/routes.js";
 import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN } from "../../../lib/subscribe.js";
 import "../../../styles/bezahlen/bezahlen.css";
 
 const CONTACT = "kontakt@sundartha.com";
-const minutes = PLAN_CATALOG.map((plan) => plan.includedMinutes);
-const bars = Array.from({ length: Math.max(...minutes) / Math.min(...minutes) });
 ---
 
 <Rahmen
@@ -36,7 +34,7 @@ const bars = Array.from({ length: Math.max(...minutes) / Math.min(...minutes) })
       <div class="szene" aria-hidden="true"><span class="glow glow-gold"></span><span class="glow glow-rosa"></span><span class="glow glow-weiss"></span></div>
       <h1>Hermes <em id="tarifName"></em></h1>
       <p class="menge" data-ansicht="bestellung abo" hidden>
-        <span id="mengeBalken" class="balken" aria-hidden="true">{bars.map(() => <i />)}</span>
+        <Mengenbalken id="mengeBalken" />
         <span id="menge"></span>
         <span id="aboAbzeichen" class="abzeichen" data-ansicht="abo"></span>
       </p>

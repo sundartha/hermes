@@ -9,7 +9,6 @@ import { KUNDEN_GRENZEN } from "./arten.mjs";
 import { fasseFehlerZusammen, leseAnrufBelege, leseGrenzBelege } from "./ergebnis.js";
 import { bewerteLauf, nurFehlerquoteUeberGrenze } from "./schwellen.mjs";
 import { fuehreAusWennErlaubt } from "./ziel.mjs";
-import { starteLokaleUmgebung } from "./umgebung.mjs";
 import { zeitpunktS } from "./webhooks.mjs";
 
 const ABLAEUFE = new URL("./ablaeufe.js", import.meta.url).pathname;
@@ -96,7 +95,12 @@ function beschreibeErstenLauf({ ergebnis }) {
   return `Lastlauf: erster Lauf Fehlerquote ${ergebnis.fehlerquoteProzent} %${aufteilung}, einmalige Wiederholung`;
 }
 
-export async function fuehreLastlaufAus({ k6Befehl = ["k6"], starte = starteLokaleUmgebung, rotprobe, jetztMs = Date.now } = {}) {
+async function ladeUndStarteLokaleUmgebung(optionen) {
+  const { starteLokaleUmgebung } = await import("./umgebung.mjs");
+  return starteLokaleUmgebung(optionen);
+}
+
+export async function fuehreLastlaufAus({ k6Befehl = ["k6"], starte = ladeUndStarteLokaleUmgebung, rotprobe, jetztMs = Date.now } = {}) {
   if (rotprobe !== undefined && !ROTPROBEN.includes(rotprobe)) throw new Error(`Lastlauf abgebrochen: rotprobe ${rotprobe} unbekannt`);
   const umgebung = await starte({ rotprobe });
   try {

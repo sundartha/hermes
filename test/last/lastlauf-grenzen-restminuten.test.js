@@ -242,6 +242,14 @@ for (const [name, metrik] of [
   });
 }
 
+test("Lastlauf grenzen, Restminuten: scheitert die Messwert-Abfrage am Ende ohne Antwort, nennt die Zusammenfassung den Fehlercode und die Tabelle der Kunden", async (t) => {
+  const netzfehler = () => Promise.reject(new TypeError("fetch failed", { cause: Object.assign(new Error("connect"), { code: "ENETUNREACH" }) }));
+  const lauf = await laufeMitTakt(t, { metrik: netzfehler });
+  assert.deepEqual(lauf.urteil, { gruen: false, gruende: ["fristen_metrik_fehlt"] });
+  assert.deepEqual(minutenTabelle(lauf).map(({ kunde }) => kunde), KUNDEN);
+  nenntWert(lauf, VERSAEUMT_ZEILE, /metrik_nicht_erreichbar \(ENETUNREACH\)/);
+});
+
 test("Lastlauf grenzen, Restminuten: weder Ergebnis noch Protokoll oder Zusammenfassung enthalten Rufnummern oder Zugaenge", async (t) => {
   const lauf = await laufeMitTakt(t, { faelle: { [ERSTER]: { versuche: { 1: { text: TEXTE.minutes } } } } });
   const nummern = KUNDEN.flatMap((kunde) => anrufeVon(lauf, kunde).map(({ nummer }) => nummer));
