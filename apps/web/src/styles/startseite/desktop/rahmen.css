@@ -118,7 +118,7 @@
     left: 0;
     width: calc(1.6875 * var(--e));
     aspect-ratio: 434 / 657;
-    background: url("/assets/gestaltung/geschichte/reel-fluegel.png") center / contain no-repeat;
+    background: url("/assets/home/reel-fluegel-klein.webp") center / contain no-repeat;
     transform: rotate(-8deg);
   }
 
