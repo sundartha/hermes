@@ -18,6 +18,7 @@ const RUECKKEHR_PFAD = "/api/self-service/billing/return";
 const BEZAHLSEITE = "cs_test_1";
 const ERFOLG = "/app?sub=ok";
 const FEHLSCHLAG = "/app?sub=failed";
+const IN_ARBEIT = "/app?sub=pending";
 const LOKAL = "127.0.0.1";
 const SITZUNG_DAUER_S = 3600;
 const PERIODENBEGINN = 1767225600;
@@ -227,12 +228,12 @@ for (const [fall, liste] of [
   ["Status 500", stripeFehler],
   ["keiner Antwort innerhalb der Frist", fristAbgelaufen],
 ]) {
-  test(`Kriterium 10: antwortet Stripe mit ${fall}, bleibt alles feldgleich und die Weiterleitung geht auf den Fehlschlag-Weg`, async () => {
+  test(`Kriterium 10: antwortet Stripe mit ${fall}, bleibt alles feldgleich und die Weiterleitung fordert nicht zum erneuten Kauf auf`, async () => {
     await mitHermes({ stripe: { liste } }, async (h) => {
       const vorher = await stand(h);
       const antwort = await h.kehreZurueck();
       assert.equal(antwort.status, HTTP_FOUND);
-      assert.equal(antwort.kopf.location, FEHLSCHLAG, "die Rückkehr leitet auf den Fehlschlag-Weg");
+      assert.equal(antwort.kopf.location, IN_ARBEIT, "der Kunde hat vielleicht bezahlt, die Rückkehr meldet die Zahlung als in Arbeit");
       assert.deepEqual(await stand(h), vorher);
     });
   });
@@ -273,10 +274,10 @@ test("Kriterium 15: die Rückkehr bindet die Zahlungsart aus dem Abo", async () 
   });
 });
 
-test("Kriterium 15: bei zahlung_offen bindet die Rückkehr die Zahlungsart und leitet auf den Fehlschlag-Weg", async () => {
+test("Kriterium 15: bei zahlung_offen bindet die Rückkehr die Zahlungsart und fordert nicht zum erneuten Kauf auf", async () => {
   await mitHermes({ stripe: { abos: [abo({ status: "past_due", zahlungsart: karte() })] } }, async (h) => {
     const antwort = await h.kehreZurueck();
-    assert.equal(antwort.kopf.location, FEHLSCHLAG, "nur aktiv leitet auf den Erfolgsweg");
+    assert.equal(antwort.kopf.location, IN_ARBEIT, "eine offene Zahlung ist weder Erfolg noch Fehlschlag");
     assert.equal((await h.store.tenantSubscription(MANDANT)).zustand, "zahlung_offen");
     assert.equal((await gebundeneZahlart(h)).paymentMethodId, KARTE, `${KARTE} ist am Mandanten gebunden`);
   });
