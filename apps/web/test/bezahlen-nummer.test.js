@@ -1,0 +1,488 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import {
+  ANONYMOUS,
+  BUY,
+  DESKTOP,
+  HTTP,
+  PHONE,
+  RETURN_URL,
+  SHOWN,
+  SKIP,
+  assertMessageWithContact,
+  checkoutReady,
+  json,
+  paymentPage,
+  pressWithKeyboard,
+  visibleControl,
+} from "./bezahlseite.js";
+import { LOOK_FUNCTIONS, assertContrast, assertEveryControlShowsFocus } from "./lesbarkeit.js";
+import { CLIPBOARD_ALLOWED, CLIPBOARD_REFUSED, NO_ANSWER, assertClearOfCutout } from "./neue-seite-im-browser.js";
+import { EMAIL, LONG_EMAIL, NUMBER, NUMBER_SHOWN, SMALLEST_TOUCH_HEIGHT, account } from "./neuer-kundenbereich-im-browser.js";
+import { assertReadable, inPage } from "./startseite-im-browser.js";
+
+const PAGE = "/neu/app/nummer";
+const PENDING = "?sub=pending&tarif=starter";
+const STATE_PATH = "/api/self-service/state";
+const TYPED_EMAIL = "Richtig@Kunde.DE";
+const SAVED_EMAIL = "richtig@kunde.de";
+const OTHER_EMAIL = "ganz.richtig@kunde.example";
+const MIN_FIELD_FONT_PX = 16;
+const CAMERA_CUTOUT_PX = 47;
+const PHONE_SIDEWAYS = Object.freeze({ width: 844, height: 390 });
+const POLLED_AGAIN = 2;
+const WAIT_MS = 50;
+const MOST_WAITS = 300;
+const BROWSER_LANGUAGE = Object.freeze({ de: "de-DE", en: "en-US" });
+const PLAN_NAMES = Object.freeze({ starter: "Starter", business: "Pro" });
+const KNOWN_PLANS = Object.keys(PLAN_NAMES);
+
+const customer = ({ emailBerichtigbar, ...options } = {}) => (language) =>
+  json(HTTP.ok, { ...JSON.parse(account({ language, ...options }).body), emailBerichtigbar });
+const correctable = (options) => customer({ emailBerichtigbar: true, ...options });
+const NOT_ACTIVATED = json(HTTP.forbidden, { error: "tenant_not_active" });
+const SERVER_ERROR = json(HTTP.serverError, { error: "internal" });
+const ALREADY_PAID = json(HTTP.conflict, { error: "already_paid", rueckkehr: RETURN_URL });
+const PAYMENT_RUNNING = json(HTTP.ok, { statusLine: "", hasCard: true, planSlug: "starter", status: "pending", numberSetupFeeCents: 299, currency: "eur" });
+const NOT_SIGNED_IN_YET = { search: PENDING, state: ANONYMOUS, billingStatus: ANONYMOUS };
+
+const visitPaymentSite = paymentPage("bezahlen-nummer-");
+const visit = ({ lang = "de", ...given }, check) => visitPaymentSite({ page: PAGE, state: customer(), browserLanguage: BROWSER_LANGUAGE[lang], ...given }, check);
+
+const textMatches = (pattern) => `${pattern}.test(${SHOWN}.text)`;
+const showsText = (text) => `${SHOWN}.text.includes(${JSON.stringify(text)})`;
+const EMAIL_FIELD = `[...document.querySelectorAll("main input")].find((input) => input.checkVisibility() && /e-?mail/i.test(input.ariaLabel ?? input.labels[0]?.innerText ?? ""))`;
+const typedEmail = (tab) => tab.evaluate(`${EMAIL_FIELD}?.value`);
+const inMain = (call) => inPage(call, { scope: "main", functions: LOOK_FUNCTIONS });
+
+async function look(tab, what, condition) {
+  await tab.until(what, condition);
+  await tab.settle();
+  return tab.evaluate(SHOWN);
+}
+
+const shownNumber = (tab) => look(tab, `Die Nummer steht als „${NUMBER_SHOWN}“ da`, showsText(NUMBER_SHOWN));
+const shownPattern = (tab, pattern) => look(tab, `Auf der Seite steht ${pattern}`, textMatches(pattern));
+const shownMessageLike = (tab, pattern) => look(tab, `Eine Meldung (role=alert, role=status oder aria-live) sagt ${pattern}`, `${SHOWN}.messages.some((message) => ${pattern}.test(message))`);
+
+function assertLinkTo(seen, path) {
+  const targets = seen.links.map(({ href }) => new URL(href)).map(({ pathname, hash }) => `${pathname}${hash}`);
+  assert.ok(targets.includes(path), `Ein Verweis auf ${path} fehlt (gesehen: ${targets.join(" | ")})`);
+}
+
+function assertNoInvitationToBuy(seen) {
+  const toCheckout = seen.links.filter(({ href }) => /\/bezahlen|#preise/.test(href));
+  assert.deepEqual(toCheckout, [], "Die Seite schickt einen Kunden, der vielleicht schon bezahlt hat, wieder zum Kauf");
+  assert.ok(!Object.values(BUY).some((label) => seen.buttons.includes(label)), "Die Seite zeigt den Kaufknopf");
+  assert.equal(seen.paymentFields, 0, "Die Seite zeigt ein Zahlungsfeld");
+}
+
+function assertNoNumber(seen) {
+  assert.ok(!seen.text.includes(NUMBER_SHOWN), "Die Seite zeigt eine Nummer, obwohl es keine gibt");
+  assert.ok(!seen.buttons.some((label) => /kopieren|copy/i.test(label)), "Ohne Nummer gibt es nichts zu kopieren");
+}
+
+async function click(tab, pattern) {
+  assert.equal(await tab.evaluate(`(() => { const control = ${visibleControl(pattern)}; control?.click(); return Boolean(control); })()`), true, `Kein sichtbarer Knopf ${pattern}`);
+}
+
+async function enterEmail(tab, email) {
+  await tab.until("Ein Feld mit der Beschriftung „E-Mail“ ist da", `Boolean(${EMAIL_FIELD})`);
+  await tab.evaluate(`(() => { const input = ${EMAIL_FIELD}; input.focus(); input.select(); })()`);
+  await tab.type(email);
+}
+
+async function changeEmail(tab, email) {
+  if (!(await tab.evaluate(`Boolean(${EMAIL_FIELD})`))) await click(tab, /^Ändern$/);
+  await enterEmail(tab, email);
+  await click(tab, /^Speichern$/);
+}
+
+describe("/neu/app/nummer: Der Käufer sieht seine Nummer", { skip: SKIP }, () => {
+  for (const { planSlug, lang, connect, signIn } of [
+    { planSlug: "business", lang: "de", connect: "Assistenten verbinden", signIn: /Du meldest dich an mit/i },
+    { planSlug: "starter", lang: "en", connect: "Connect your assistant", signIn: /You sign in with/i },
+  ]) {
+    test(`${PLAN_NAMES[planSlug]} (${lang}): Tarif, Nummer, E-Mail für die Anmeldung und der Weg zum Verbinden stehen da`, async () => {
+      const [otherPlan] = KNOWN_PLANS.filter((slug) => slug !== planSlug);
+      await visit({ lang, search: `?sub=ok&tarif=${otherPlan}`, state: customer({ planSlug }) }, async ({ tab }) => {
+        const seen = await shownNumber(tab);
+        assert.match(seen.text, new RegExp(`\\b${PLAN_NAMES[planSlug]}\\b`), "Der gebuchte Tarif fehlt");
+        assert.doesNotMatch(seen.text, new RegExp(`\\b${PLAN_NAMES[otherPlan]}\\b`), "Der Tarif kommt aus der Adresse statt vom Server");
+        assert.match(seen.text, signIn);
+        assert.ok(seen.text.includes(EMAIL), `Die E-Mail für die Anmeldung fehlt (gesehen: ${seen.text})`);
+        const link = seen.links.find(({ text }) => text === connect);
+        assert.ok(link, `Der Verweis „${connect}“ fehlt`);
+        assertLinkTo({ links: [link] }, "/app#verbinden");
+        assert.equal(seen.lang, lang);
+        assertNoInvitationToBuy(seen);
+      });
+    });
+  }
+
+  test("„Kopieren“ legt die Nummer ohne Leerzeichen in die Zwischenablage und bestätigt das", async () => {
+    await visit({ beforeScripts: [CLIPBOARD_ALLOWED] }, async ({ tab }) => {
+      await shownNumber(tab);
+      await pressWithKeyboard(tab, /^Kopieren$/);
+      await tab.until("Die Seite sagt „Kopiert“", textMatches(/Kopiert/));
+      assert.deepEqual(await tab.evaluate("window.__kopiert"), [NUMBER]);
+    });
+  });
+
+  test("Verweigert der Browser das Kopieren, ist die Nummer markiert, und die Seite sagt das statt „Kopiert“", async () => {
+    await visit({ beforeScripts: [CLIPBOARD_REFUSED] }, async ({ tab }) => {
+      await shownNumber(tab);
+      await click(tab, /^Kopieren$/);
+      const seen = await shownPattern(tab, /markiert/i);
+      assert.doesNotMatch(seen.text, /Kopiert/);
+      assert.equal((await tab.evaluate("String(getSelection())")).replace(/\s/g, ""), NUMBER, "Die Nummer ist nicht markiert");
+    });
+  });
+
+  test("Kennt der Server keine E-Mail, steht an ihrer Stelle nichts, auch kein Beispielwert", async () => {
+    await visit({ state: customer({ accountEmail: null }) }, async ({ tab }) => {
+      const { text } = await shownNumber(tab);
+      assert.doesNotMatch(text, /\bnull\b|undefined|\S@\S|Du meldest dich an mit/);
+    });
+  });
+});
+
+describe("/neu/app/nummer: Die Nummer ist noch nicht da", { skip: SKIP }, () => {
+  test("Wird sie eingerichtet, sagt die Seite das und zeigt sie ohne Neuladen, auch wenn der Server zwischendurch einmal ausfällt", async () => {
+    await visit({ state: customer({ numberStatus: "provisioning" }) }, async ({ tab, answerWith }) => {
+      assertNoNumber(await shownPattern(tab, /Deine Nummer wird eingerichtet/));
+
+      let failures = 0;
+      answerWith({
+        state(language) {
+          failures += 1;
+          return failures === 1 ? SERVER_ERROR : customer()(language);
+        },
+      });
+      const arrived = await shownNumber(tab);
+      assert.ok(failures > 1, "Der Server ist nicht ausgefallen, der Test misst nichts");
+      assert.doesNotMatch(arrived.text, /wird eingerichtet/, "Neben der fertigen Nummer steht noch, dass sie eingerichtet wird");
+      assert.equal(tab.loads(), 1, "Die Seite wurde neu geladen");
+    });
+  });
+
+  for (const [numberStatus, what] of [["failed", "Die Einrichtung ist fehlgeschlagen"], ["blocked", "Die Einrichtung ist gesperrt"], ["none", "Es ist keine Nummer zugeteilt"]]) {
+    test(`${what}: Die Seite sagt es und nennt den Kontakt`, async () => {
+      await visit({ state: customer({ numberStatus }) }, async ({ tab }) => {
+        const seen = await look(tab, "Eine Meldung zur Nummer steht da", `${SHOWN}.messages.some((message) => /Nummer|Einrichtung/.test(message))`);
+        assertMessageWithContact(seen);
+        assertNoNumber(seen);
+        assertNoInvitationToBuy(seen);
+      });
+    });
+  }
+
+  test("Wer nicht angemeldet ist, bekommt den Weg zur Anmeldung", async () => {
+    await visit({ state: ANONYMOUS }, async ({ tab }) => {
+      const seen = await look(tab, "Ein Verweis zur Anmeldung steht da", `${SHOWN}.links.some(({ href }) => new URL(href).pathname === "/auth/login")`);
+      assertNoNumber(seen);
+      assertNoInvitationToBuy(seen);
+    });
+  });
+
+  test("Ist das Konto noch nicht freigeschaltet, steht eine Meldung mit Kontakt da statt einer leeren Seite", async () => {
+    await visit({ state: NOT_ACTIVATED, billingStatus: PAYMENT_RUNNING }, async ({ tab }) => {
+      const seen = await look(tab, "Eine Meldung mit Kontakt steht da", `(({ messages, links }) => messages.length > 0 && links.some(({ href }) => href.startsWith("mailto:")))(${SHOWN})`);
+      assertNoNumber(seen);
+      assertNoInvitationToBuy(seen);
+    });
+  });
+
+  for (const [what, state] of [["antwortet mit 500", SERVER_ERROR], ["antwortet nicht", NO_ANSWER]]) {
+    test(`Der Server ${what}: „Erneut versuchen“ zeigt die Nummer, sobald er wieder da ist`, async () => {
+      await visit({ state }, async ({ tab, answerWith }) => {
+        const seen = await look(tab, "Eine Meldung mit „Erneut versuchen“ steht da", `(({ messages, buttons }) => messages.length > 0 && buttons.some((label) => /erneut/i.test(label)))(${SHOWN})`);
+        assertNoInvitationToBuy(seen);
+        answerWith({ state: customer() });
+        await pressWithKeyboard(tab, /erneut/i);
+        await shownNumber(tab);
+      });
+    });
+  }
+});
+
+describe("/neu/app/nummer: Der Käufer berichtigt seine E-Mail", { skip: SKIP }, () => {
+  test("„Ändern“ und „Speichern“ gehen mit der Tastatur, danach steht die Adresse da, die der Server bestätigt, und sie lässt sich noch einmal ändern", async () => {
+    await visit({ state: correctable(), changeEmail: json(HTTP.ok, { email: SAVED_EMAIL }) }, async ({ tab, emailRequests, answerWith }) => {
+      await shownNumber(tab);
+      await pressWithKeyboard(tab, /^Ändern$/);
+      await enterEmail(tab, TYPED_EMAIL);
+      await pressWithKeyboard(tab, /^Speichern$/);
+      const { text } = await look(tab, "Die Adresse aus der Antwort steht da", showsText(SAVED_EMAIL));
+      assert.deepEqual(emailRequests, [{ method: "POST", body: { email: TYPED_EMAIL } }]);
+      assert.ok(!text.includes(EMAIL), "Die alte Adresse steht noch da");
+      assert.ok(text.includes(NUMBER_SHOWN), "Die Nummer ist nach dem Ändern verschwunden");
+
+      answerWith({ changeEmail: json(HTTP.ok, { email: OTHER_EMAIL }) });
+      await changeEmail(tab, OTHER_EMAIL);
+      await look(tab, "Die zweite Berichtigung steht da", showsText(OTHER_EMAIL));
+    });
+  });
+
+  test("Ein Doppelklick auf „Speichern“ schickt die Änderung nur einmal", async () => {
+    await visit({ state: correctable(), changeEmail: json(HTTP.ok, { email: SAVED_EMAIL }) }, async ({ tab, emailRequests }) => {
+      await shownNumber(tab);
+      await click(tab, /^Ändern$/);
+      await enterEmail(tab, SAVED_EMAIL);
+      await tab.evaluate(`(() => { const button = ${visibleControl(/^Speichern$/)}; button.click(); button.click(); })()`);
+      await look(tab, "Die neue Adresse steht da", showsText(SAVED_EMAIL));
+      assert.equal(emailRequests.length, 1);
+    });
+  });
+
+  for (const [what, answer, message] of [
+    ["Die neue Adresse gehört zu einem anderen Konto", json(HTTP.conflict, { error: "account_exists" }), /schon ein Konto/i],
+    ["Die Adresse ist schon bestätigt", json(HTTP.conflict, { error: "email_confirmed" }), /bestätigt/i],
+    ["Der Server hält die Adresse für ungültig", json(HTTP.badRequest, { error: "email_invalid" }), /prüf|gültig/i],
+    ["Der Server kann sie nicht ändern (502)", json(HTTP.badGateway, { error: "email_change_failed" }), /nicht geklappt|noch einmal|erneut/i],
+    ["Der Server antwortet nicht", NO_ANSWER, /nicht geklappt|noch einmal|erneut/i],
+  ]) {
+    test(`${what}: Die Seite sagt es, und die alte Adresse bleibt stehen`, async () => {
+      await visit({ state: correctable(), changeEmail: answer }, async ({ tab }) => {
+        await shownNumber(tab);
+        await changeEmail(tab, OTHER_EMAIL);
+        const seen = await shownMessageLike(tab, message);
+        assert.ok(seen.text.includes(EMAIL), `Die alte Adresse, mit der er sich weiter anmeldet, fehlt (gesehen: ${seen.text})`);
+        assert.ok(!seen.text.includes(OTHER_EMAIL), "Die abgelehnte Adresse steht da, als würde sie gelten");
+      });
+    });
+  }
+
+  test("Nach einer Ablehnung klappt es mit einer anderen Adresse, und die Meldung ist weg", async () => {
+    await visit({ state: correctable(), changeEmail: json(HTTP.conflict, { error: "account_exists" }) }, async ({ tab, answerWith }) => {
+      await shownNumber(tab);
+      await changeEmail(tab, OTHER_EMAIL);
+      await shownMessageLike(tab, /schon ein Konto/i);
+      answerWith({ changeEmail: json(HTTP.ok, { email: SAVED_EMAIL }) });
+      await changeEmail(tab, SAVED_EMAIL);
+      const { text } = await look(tab, "Die neue Adresse steht da", showsText(SAVED_EMAIL));
+      assert.doesNotMatch(text, /schon ein Konto/i);
+    });
+  });
+
+  for (const [what, typed] of [["ohne Eingabe", ""], ["ohne @", "richtig.kunde.example"]]) {
+    test(`„Speichern“ ${what}: Es geht nichts an den Server, die Seite bittet um eine richtige Adresse, und der Fokus steht im Feld`, async () => {
+      await visit({ state: correctable() }, async ({ tab, emailRequests }) => {
+        await shownNumber(tab);
+        await click(tab, /^Ändern$/);
+        await enterEmail(tab, "x");
+        await tab.evaluate(`${EMAIL_FIELD}.value = ""`);
+        await tab.type(typed);
+        await click(tab, /^Speichern$/);
+        await shownPattern(tab, /prüf|gültig/i);
+        assert.equal(await tab.evaluate(`document.activeElement === ${EMAIL_FIELD}`), true, "Der Fokus steht nicht im Feld");
+        assert.deepEqual(emailRequests, []);
+      });
+    });
+  }
+
+  test("Wartet die Seite noch auf die Nummer, stört das Nachfragen beim Tippen der neuen Adresse nicht", async () => {
+    await visit({ state: correctable({ numberStatus: "provisioning" }) }, async ({ tab }) => {
+      await shownPattern(tab, /Deine Nummer wird eingerichtet/);
+      await click(tab, /^Ändern$/);
+      await enterEmail(tab, OTHER_EMAIL);
+      const asked = () => tab.requests.filter((url) => new URL(url).pathname === STATE_PATH).length;
+      const before = asked();
+      for (let tries = 0; asked() < before + POLLED_AGAIN && tries < MOST_WAITS; tries += 1) await new Promise((resolve) => setTimeout(resolve, WAIT_MS));
+      assert.ok(asked() >= before + POLLED_AGAIN, "Die Seite fragt nicht weiter nach der Nummer");
+      assert.equal(await typedEmail(tab), OTHER_EMAIL, "Die angefangene Eingabe ist weg");
+      assert.equal(await tab.evaluate(`document.activeElement === ${EMAIL_FIELD}`), true, "Der Fokus hat das Feld verlassen");
+    });
+  });
+
+  for (const [what, emailBerichtigbar] of [["erlaubt es nicht", false], ["sagt nichts dazu", undefined]]) {
+    test(`Der Server ${what}: Die E-Mail steht da, „Ändern“ fehlt`, async () => {
+      await visit({ state: customer({ emailBerichtigbar }) }, async ({ tab }) => {
+        const seen = await shownNumber(tab);
+        assert.ok(seen.text.includes(EMAIL), "Die E-Mail für die Anmeldung fehlt");
+        assert.doesNotMatch(seen.choices.join(" "), /Ändern|Speichern/);
+      });
+    });
+  }
+});
+
+describe("/neu/app/nummer: Bezahlt, aber das Konto oder die Zahlung ist noch nicht fertig (?sub=pending)", { skip: SKIP }, () => {
+  for (const { lang, paid, again } of [
+    { lang: "de", paid: /Deine Zahlung ist da.*Nummer kommt gleich/i, again: /^Noch einmal prüfen$/ },
+    { lang: "en", paid: /payment.*number/i, again: /check again/i },
+  ]) {
+    test(`Noch nicht angemeldet (${lang}): Die Zahlung ist da, „Noch einmal prüfen“ und Kontakt, kein Kauf und keine neue Kasse`, async () => {
+      await visit({ ...NOT_SIGNED_IN_YET, lang }, async ({ tab, orders }) => {
+        const seen = await shownMessageLike(tab, paid);
+        assert.equal(await tab.evaluate(`Boolean(${visibleControl(again)})`), true, `Der Knopf ${again} fehlt`);
+        assertMessageWithContact(seen);
+        assertNoInvitationToBuy(seen);
+        assert.deepEqual(orders, [], "Schon das Öffnen legt eine neue Kasse an");
+      });
+    });
+  }
+
+  for (const [what, state] of [
+    ["Konto noch nicht freigeschaltet", NOT_ACTIVATED],
+    ["Konto freigeschaltet, Zahlung offen", customer({ zustand: "zahlung_offen", numberStatus: "none" })],
+  ]) {
+    test(`Angemeldet (${what}): „Die Zahlung läuft noch“, kein Kauf`, async () => {
+      await visit({ search: PENDING, state, billingStatus: PAYMENT_RUNNING }, async ({ tab, orders }) => {
+        assertNoInvitationToBuy(await shownMessageLike(tab, /Zahlung läuft noch/i));
+        assert.deepEqual(orders, [], "Schon das Öffnen legt eine neue Kasse an");
+      });
+    });
+  }
+
+  test("Ist die Zahlung inzwischen durch, zeigt dieselbe Adresse nach dem Neuladen die Nummer", async () => {
+    await visit({ search: PENDING, state: NOT_ACTIVATED, billingStatus: PAYMENT_RUNNING }, async ({ tab, answerWith }) => {
+      await shownMessageLike(tab, /Zahlung läuft noch/i);
+      answerWith({ state: customer({ planSlug: "starter" }), billingStatus: json(HTTP.ok, { planSlug: "starter", hasCard: true, status: "active" }) });
+      await tab.reload();
+      const { text } = await shownNumber(tab);
+      assert.doesNotMatch(text, /Zahlung läuft noch/i, "Neben der Nummer steht noch, dass die Zahlung läuft");
+    });
+  });
+
+  for (const [what, billingStatus] of [["antwortet mit 500", SERVER_ERROR], ["antwortet nicht", NO_ANSWER]]) {
+    test(`Der Server ${what}: Es steht eine Meldung mit Kontakt da, kein Kauf`, async () => {
+      await visit({ search: PENDING, state: billingStatus, billingStatus }, async ({ tab }) => {
+        const seen = await look(tab, "Eine Meldung mit Kontakt steht da", `(({ messages, links }) => messages.length > 0 && links.some(({ href }) => href.startsWith("mailto:")))(${SHOWN})`);
+        assertNoInvitationToBuy(seen);
+      });
+    });
+  }
+
+  for (const [search, plans] of [
+    [PENDING, ["starter"]],
+    ["?sub=pending&tarif=business", ["business"]],
+    ["?sub=pending", KNOWN_PLANS],
+    ["?sub=pending&tarif=unbekannt", KNOWN_PLANS],
+  ]) {
+    test(`„${search}“: „Noch einmal prüfen“ fragt mit ${plans.join(" oder ")}, und ist der Kauf fertig, geht der Browser auf die Rückkehr`, async () => {
+      await visit({ ...NOT_SIGNED_IN_YET, search, checkout: ALREADY_PAID }, async ({ tab, orders }) => {
+        await shownMessageLike(tab, /Zahlung ist da/i);
+        await pressWithKeyboard(tab, /^Noch einmal prüfen$/);
+        await tab.until("Der Browser geht auf die Rückkehr", `location.href === ${JSON.stringify(RETURN_URL)}`);
+        assert.equal(orders.length, 1);
+        const [{ method, body }] = orders;
+        assert.equal(method, "POST");
+        assert.ok(plans.includes(body.plan), `Der Server nimmt nur bekannte Tarife an, bekommen hat er „${body.plan}“`);
+        assert.equal(body.sprache, "de");
+      });
+    });
+  }
+
+  for (const [what, checkout] of [
+    ["eine neue Kasse", checkoutReady()],
+    ["401", ANONYMOUS],
+    ["subscription_exists", json(HTTP.conflict, { error: "subscription_exists", zustand: null })],
+    ["429", json(HTTP.tooMany, { error: "too_many_requests" })],
+    ["502", json(HTTP.badGateway, { error: "billing_unavailable" })],
+    ["keine Antwort", NO_ANSWER],
+  ]) {
+    test(`„Noch einmal prüfen“ bringt ${what}: Der Text bleibt und verweist auf Anmelden und Kontakt, kein Kauf, und der Knopf geht weiter`, async () => {
+      await visit({ ...NOT_SIGNED_IN_YET, checkout }, async ({ tab, answerWith }) => {
+        await shownMessageLike(tab, /Zahlung ist da/i);
+        await click(tab, /^Noch einmal prüfen$/);
+        const seen = await look(tab, "Der Verweis zur Anmeldung steht da, und der Knopf ist wieder frei", `${SHOWN}.links.some(({ href }) => new URL(href).pathname === "/auth/login") && ${visibleControl(/^Noch einmal prüfen$/)}?.disabled === false`);
+        assert.match(seen.text, /Zahlung ist da/i);
+        assertMessageWithContact(seen);
+        assertNoInvitationToBuy(seen);
+        assert.deepEqual(tab.foreign, [], "Die Seite lädt Stripe, obwohl hier nicht bezahlt wird");
+
+        answerWith({ checkout: ALREADY_PAID });
+        await click(tab, /^Noch einmal prüfen$/);
+        await tab.until("Der Browser geht auf die Rückkehr", `location.href === ${JSON.stringify(RETURN_URL)}`);
+      });
+    });
+  }
+});
+
+const VIEWS = [
+  { what: "Nummer da", given: { state: correctable({ accountEmail: LONG_EMAIL }) }, reach: shownNumber },
+  {
+    what: "E-Mail ändern, Adresse vergeben",
+    given: { state: correctable({ accountEmail: LONG_EMAIL }), changeEmail: json(HTTP.conflict, { error: "account_exists" }) },
+    async reach(tab) {
+      await shownNumber(tab);
+      await click(tab, /^(?:Ändern|Change)$/);
+      await enterEmail(tab, OTHER_EMAIL);
+      await click(tab, /^(?:Speichern|Save)$/);
+      await shownMessageLike(tab, /schon ein Konto|already.*account|account.*already/i);
+    },
+  },
+  { what: "Nummer wird eingerichtet", given: { state: customer({ numberStatus: "provisioning" }) }, reach: (tab) => shownPattern(tab, /wird eingerichtet|being set up/i) },
+  { what: "Einrichtung gesperrt", given: { state: customer({ numberStatus: "blocked" }) }, reach: (tab) => shownMessageLike(tab, /Nummer|Einrichtung|number|setup/i) },
+  { what: "Bezahlt, noch nicht angemeldet", given: NOT_SIGNED_IN_YET, reach: (tab) => shownMessageLike(tab, /Zahlung|payment/i) },
+  { what: "Zahlung läuft noch", given: { search: PENDING, state: NOT_ACTIVATED, billingStatus: PAYMENT_RUNNING }, reach: (tab) => shownMessageLike(tab, /Zahlung|payment/i) },
+  { what: "Nicht angemeldet", given: { state: ANONYMOUS }, reach: (tab) => look(tab, "Der Verweis zur Anmeldung steht da", `Boolean(${visibleControl(/anmelden|sign in/i)})`) },
+];
+const SAME_IN_BOTH_LANGUAGES = [NUMBER_SHOWN, EMAIL, LONG_EMAIL, "Hermes", "by Sundartha", "Starter", "Pro", "kontakt@sundartha.com"];
+
+function assertTranslated(german, english) {
+  const words = ({ texts, spoken, title }) => [title, ...spoken, ...texts.map(({ text }) => text)].filter((text) => /\p{L}/u.test(text));
+  const inEnglish = new Set(words(english));
+  const same = words(german).filter((text) => inEnglish.has(text) && !SAME_IN_BOTH_LANGUAGES.includes(text));
+  assert.deepEqual(same, [], "Diese Texte stehen auf Deutsch und Englisch gleich da, sind also nicht übersetzt");
+}
+
+describe("/neu/app/nummer: Lesbar und bedienbar auf Handy und Desktop, Deutsch und Englisch", { skip: SKIP }, () => {
+  for (const { what, given, reach } of VIEWS) {
+    test(`${what}: Kein Text ist abgeschnitten, blass oder unübersetzt, und die Seite fragt nichts Fremdes an`, async () => {
+      const seen = {};
+      for (const { size, lang } of [{ size: PHONE, lang: "de" }, { size: PHONE, lang: "en" }, { size: DESKTOP, lang: "de" }]) {
+        await visit({ ...given, size, lang }, async ({ tab }) => {
+          await reach(tab);
+          await tab.settle();
+          const where = `${what}, ${size.width} px, ${lang}`;
+          assertContrast(await tab.evaluate(inMain("textLooks()")), where);
+          seen[lang] = await tab.evaluate(inMain("whatIsShown()"));
+          assertReadable(seen[lang], where);
+          assert.equal((await tab.evaluate(SHOWN)).noindex, "noindex", "Die Seite trägt kein noindex");
+          assert.deepEqual(await tab.violations(), [], "Die Seite verstößt gegen die Inhaltsrichtlinie");
+          assert.deepEqual(tab.foreign, [], "Die Seite fragt einen fremden Ursprung an");
+        });
+      }
+      assertTranslated(seen.de, seen.en);
+    });
+  }
+
+  test("Auf dem Handy sind Knöpfe und E-Mail-Feld groß genug zum Tippen", async () => {
+    await visit({ size: PHONE, state: correctable() }, async ({ tab }) => {
+      await shownNumber(tab);
+      const heightOf = (element) => tab.evaluate(`Math.round(${element}?.getBoundingClientRect().height ?? 0)`);
+      for (const pattern of [/^Kopieren$/, /^Assistenten verbinden$/]) {
+        const height = await heightOf(visibleControl(pattern));
+        assert.ok(height >= SMALLEST_TOUCH_HEIGHT, `${pattern} ist nur ${height} px hoch, nötig sind ${SMALLEST_TOUCH_HEIGHT} px`);
+      }
+      await click(tab, /^Ändern$/);
+      await tab.until("Das Feld für die E-Mail ist da", `Boolean(${EMAIL_FIELD})`);
+      const height = await heightOf(EMAIL_FIELD);
+      assert.ok(height >= SMALLEST_TOUCH_HEIGHT, `Das E-Mail-Feld ist nur ${height} px hoch, nötig sind ${SMALLEST_TOUCH_HEIGHT} px`);
+      const font = await tab.evaluate(`parseFloat(getComputedStyle(${EMAIL_FIELD}).fontSize)`);
+      assert.ok(font >= MIN_FIELD_FONT_PX, `Bei ${font} px Schrift vergrößert das iPhone die Seite beim Tippen, nötig sind ${MIN_FIELD_FONT_PX} px`);
+    });
+  });
+
+  test("Quer gehaltenes Handy mit Kamera-Aussparung: Kein Text liegt darunter", async () => {
+    await visit({ size: PHONE_SIDEWAYS, cutout: CAMERA_CUTOUT_PX, state: correctable({ accountEmail: LONG_EMAIL }) }, async ({ tab }) => {
+      await shownNumber(tab);
+      assertClearOfCutout(await tab.evaluate(inMain("whatIsShown()")), { path: PAGE, cutout: CAMERA_CUTOUT_PX });
+    });
+  });
+
+  test("Mit der Tabulatortaste ist jedes Bedienelement erreichbar und sieht mit Fokus anders aus als ohne", async () => {
+    await visit({ state: correctable() }, async ({ tab }) => {
+      await shownNumber(tab);
+      await assertEveryControlShowsFocus(tab);
+    });
+  });
+
+  test("Bei abgeschalteten Bewegungen läuft keine Animation", async () => {
+    await visit({ reducedMotion: true }, async ({ tab }) => {
+      await shownNumber(tab);
+      assert.deepEqual(await tab.motions(), []);
+    });
+  });
+});

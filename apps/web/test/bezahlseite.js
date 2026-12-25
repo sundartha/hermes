@@ -11,9 +11,13 @@ const SUBSCRIPTION = "/api/self-service/billing/subscription";
 const CHECKOUT = "/api/self-service/billing/checkout-session";
 const SIGN_IN = "/auth/login";
 const READY = "/api/self-service/billing/checkout-bereit";
+const STATE = "/api/self-service/state";
+const BILLING_STATUS = "/api/self-service/billing/status";
+const CHANGE_EMAIL = "/api/self-service/konto-email";
 export const PUBLISHABLE_KEY = "pk_test_attrappe";
 export const KASSE = "cs_test_attrappe";
 export const CLIENT_SECRET = `${KASSE}_secret_attrappe`;
+const MOST_TAB_STOPS = 40;
 export const NAME = "Max Muster";
 export const EMAIL = "max@kunde.example";
 export const CONSENT = Object.freeze({ text: "Ich will, dass es sofort losgeht (Wortlaut vom Server).", fassung: "0123456789abcdef" });
@@ -128,30 +132,41 @@ export function paymentPage(buildName) {
     removeBuild(site?.workDir);
   });
 
-  return async function visit({ search = "", page = PAGE, size = DESKTOP, browserLanguage = "de-DE", reducedMotion = false, contrastTheme = null, ...given }, check) {
+  return async function visit({ search = "", page = PAGE, size = DESKTOP, browserLanguage = "de-DE", reducedMotion = false, contrastTheme = null, cutout = 0, beforeScripts, ...given }, check) {
     const answers = { subscription: ANONYMOUS, checkout: checkoutReady(), ready: READY_TO_PAY, session: sessionOf(STARTER), ...given };
     const answerWith = (next) => Object.assign(answers, next);
     const orders = [];
     const readyRequests = [];
+    const emailRequests = [];
+    const recordIn = (list, { method, body }) => list.push({ method, body });
+    const own = {
+      [SUBSCRIPTION]: () => answerFrom(answers.subscription),
+      [STATE]: ({ language }) => answerFrom(answers.state, language),
+      [BILLING_STATUS]: () => answerFrom(answers.billingStatus),
+      [CHECKOUT](sent) {
+        recordIn(orders, sent);
+        return answers.checkout;
+      },
+      [READY](sent) {
+        recordIn(readyRequests, sent);
+        return answerFrom(answers.ready, sent.body);
+      },
+      [CHANGE_EMAIL](sent) {
+        recordIn(emailRequests, sent);
+        return answerFrom(answers.changeEmail, sent.body);
+      },
+    };
     const answer = (request) => {
-      const { origin, pathname } = new URL(request.url);
+      const { origin, pathname, searchParams } = new URL(request.url);
       if (request.url === RETURN_URL || pathname === SIGN_IN) return SERVER_PAGE;
       if (request.url === STRIPE_JS && answers.stripeJs) return answers.stripeJs;
       if (origin !== server.origin) return answerAsStripe(request, answers.session);
-      if (pathname === SUBSCRIPTION) return answerFrom(answers.subscription);
-      const body = JSON.parse(request.postData ?? "null");
-      if (pathname === CHECKOUT) {
-        orders.push({ method: request.method, body });
-        return answers.checkout;
-      }
-      if (pathname !== READY) return null;
-      readyRequests.push({ method: request.method, body });
-      return answerFrom(answers.ready, body);
+      return own[pathname]?.({ method: request.method, body: JSON.parse(request.postData ?? "null"), language: searchParams.get("sprache") }) ?? null;
     };
-    const tab = await browser.openTab({ ...size, browserLanguage, reducedMotion, contrastTheme, answer });
+    const tab = await browser.openTab({ ...size, browserLanguage, reducedMotion, contrastTheme, cutout, beforeScripts, answer });
     try {
       assert.equal(await tab.open(`${page}${search}`), HTTP.ok, `Die gebaute Website hat keine Seite ${page}`);
-      await check({ tab, orders, readyRequests, answerWith });
+      await check({ tab, orders, readyRequests, emailRequests, answerWith });
     } finally {
       await tab.close();
     }
@@ -198,6 +213,15 @@ function wordsAt(input) {
   return visible.map((element) => element.innerText.trim()).join(" ");
 }
 export const wordsAtField = (which) => `(${wordsAt})(${field(which)})`;
+
+export const visibleControl = (pattern) => `[...document.querySelectorAll("main a, main button")].find((control) => control.checkVisibility() && ${pattern}.test(control.innerText.trim()))`;
+
+export async function pressWithKeyboard(tab, pattern) {
+  const focused = `(() => { const wanted = ${visibleControl(pattern)}; return Boolean(wanted) && wanted === document.activeElement; })()`;
+  for (let stops = 0; stops < MOST_TAB_STOPS && !(await tab.evaluate(focused)); stops += 1) await tab.press("Tab");
+  assert.ok(await tab.evaluate(focused), `Mit der Tabulatortaste nicht erreichbar: ${pattern}`);
+  await tab.press("Enter");
+}
 
 export async function fill(tab, { name, email, consent }) {
   for (const [which, text] of Object.entries({ name, email })) {

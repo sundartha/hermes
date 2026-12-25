@@ -20,15 +20,17 @@ import {
   shownOrder,
 } from "./bezahlseite.js";
 import { AA_NORMAL_TEXT, RATIO_DECIMALS, contrastOf } from "./kontrast.js";
-import { shownText } from "./neue-seite-im-browser.js";
-import { assertReadable, focusLook, inPage, inScope } from "./startseite-im-browser.js";
+import { LOOK_FUNCTIONS, assertContrast, assertEveryControlShowsFocus, hexOf } from "./lesbarkeit.js";
+import { assertClearOfCutout } from "./neue-seite-im-browser.js";
+import { assertReadable, inPage, inScope } from "./startseite-im-browser.js";
 import { declineAtStripe, seenByStripe } from "./stripe-attrappe.js";
 
 const NARROWEST_SIDE_BY_SIDE = Object.freeze({ width: 1001, height: 800 });
+const CAMERA_CUTOUT_PX = 47;
+const PHONE_SIDEWAYS = Object.freeze({ width: 844, height: 390 });
 const WIDEST_STACKED = Object.freeze({ width: 1000, height: 800 });
 const MIN_TOUCH_PX = 44;
 const MIN_FIELD_FONT_PX = 16;
-const MOST_TAB_STOPS = 40;
 const HALF = 2;
 const WOFF2_START = "wOF2";
 const FONT = "Space Grotesk";
@@ -47,27 +49,9 @@ const ACCOUNT_EXISTS = json(HTTP.conflict, { error: "account_exists" });
 
 const visit = paymentPage("bezahlen-gestaltung-");
 
-function colorBytes(color) {
-  const context = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d");
-  if (!CSS.supports("color", color) || color.includes("var(")) return null;
-  context.fillStyle = color;
-  context.fillRect(0, 0, 1, 1);
-  const { data } = context.getImageData(0, 0, 1, 1);
-  return [...data];
-}
-
 async function readFile(address) {
   const file = await fetch(address);
   return file.text();
-}
-
-function textLooks() {
-  const withText = inScope("*").filter((element) => [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.data.trim()));
-  return withText.map((element) => {
-    const grounds = [];
-    for (let box = element; box; box = box.parentElement) grounds.unshift(colorBytes(getComputedStyle(box).backgroundColor));
-    return { text: shownText(element), look: { color: colorBytes(getComputedStyle(element).color), background: grounds.pop(), backdrop: grounds } };
-  });
 }
 
 function positions() {
@@ -83,12 +67,7 @@ function positions() {
   };
 }
 
-function focusedControl() {
-  const element = document.activeElement;
-  return { index: inScope("a[href], button, input, summary, [tabindex='0']").indexOf(element), look: focusLook(element) };
-}
-
-const inOrderPage = (call) => inPage(call, { scope: "main", functions: [colorBytes, textLooks, positions, focusedControl] });
+const inOrderPage = (call) => inPage(call, { scope: "main", functions: [...LOOK_FUNCTIONS, positions] });
 
 const STATES = [
   {
@@ -127,19 +106,6 @@ const VIEWS = [
   { size: DESKTOP, lang: "de", browserLanguage: "de-DE" },
 ];
 
-const hexOf = (bytes) => `#${Buffer.from(bytes).toString("hex")}`;
-
-function ratioOf({ color, background, backdrop }) {
-  return contrastOf({ color: hexOf(color), background: hexOf(background), backdrop: backdrop.map(hexOf) });
-}
-
-function assertContrast(looks, where) {
-  assert.ok(looks.length > 0, `${where}: kein sichtbarer Text`);
-  const ratios = looks.map(({ text, look }) => ({ text, ratio: ratioOf(look) }));
-  const faint = ratios.filter(({ ratio }) => ratio < AA_NORMAL_TEXT).map(({ text, ratio }) => `„${text}“ ${ratio.toFixed(RATIO_DECIMALS)}:1`);
-  assert.deepEqual(faint, [], `${where}: Text mit zu wenig Kontrast, nötig ${AA_NORMAL_TEXT}:1`);
-}
-
 describe("/neu/app/bezahlen: Aufteilung auf Handy und Desktop", { skip: SKIP }, () => {
   for (const size of [DESKTOP, NARROWEST_SIDE_BY_SIDE]) {
     test(`${size.width} px breit: Links steht die Bestellung mit den Beträgen, rechts daneben das Formular, beides ohne Rollen zu sehen`, async () => {
@@ -163,6 +129,13 @@ describe("/neu/app/bezahlen: Aufteilung auf Handy und Desktop", { skip: SKIP }, 
       });
     });
   }
+
+  test("Quer gehaltenes Handy mit Kamera-Aussparung: Weder Logo und „Zurück zu den Preisen“ noch die Bestellung liegen darunter", async () => {
+    await visit({ size: PHONE_SIDEWAYS, cutout: CAMERA_CUTOUT_PX }, async ({ tab }) => {
+      await shownOrder(tab);
+      assertClearOfCutout(await tab.evaluate(inOrderPage("whatIsShown()")), { path: "/neu/app/bezahlen", cutout: CAMERA_CUTOUT_PX });
+    });
+  });
 
   test("Auf dem Handy sind Felder und Kaufknopf groß genug zum Tippen, und der Browser vergrößert die Seite beim Tippen nicht", async () => {
     await visit({ size: PHONE }, async ({ tab }) => {
@@ -196,16 +169,7 @@ describe("/neu/app/bezahlen: Der Fokus ist zu sehen", { skip: SKIP }, () => {
   test("Mit der Tabulatortaste ist jedes Bedienelement erreichbar und sieht mit Fokus anders aus als ohne", async () => {
     await visit({}, async ({ tab }) => {
       await shownOrder(tab);
-      const controls = await tab.evaluate(inOrderPage("controls()"));
-      const focused = new Map();
-      for (let stop = 0; stop < MOST_TAB_STOPS && focused.size < controls.length; stop += 1) {
-        await tab.press("Tab");
-        const { index, look } = await tab.evaluate(inOrderPage("focusedControl()"));
-        if (index >= 0) focused.set(index, look);
-      }
-      assert.equal(focused.size, controls.length, `Mit Tab sind nur ${focused.size} von ${controls.length} Bedienelementen erreichbar`);
-      const unmarked = controls.map((control, index) => ({ ...control, index })).filter(({ look, index }) => look === focused.get(index));
-      assert.deepEqual(unmarked, [], "Diese Bedienelemente zeigen den Fokus nicht");
+      await assertEveryControlShowsFocus(tab);
     });
   });
 
