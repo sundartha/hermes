@@ -197,7 +197,47 @@ function teileMessen(buehnen, optionen) {
   });
 }
 
-function imSeitenSkript(optionen, weltMessen, teileMessen) {
+function boteMessen(buehnen, optionen) {
+  const teil = (name) => buehnen.map((buehne) => buehne.querySelector(`[data-teil="${name}"]`)).find(Boolean) ?? null;
+  const namen = ["fluegel", ...optionen.telefone];
+  const ohne = namen.filter((name) => !teil(name));
+  if (ohne.length > 0) return { fehlt: `auf der Bühne fehlt ${ohne.map((name) => `[data-teil="${name}"]`).join(", ")}` };
+  const wirksam = (el) => {
+    let wert = 1;
+    for (let stufe = el; stufe; stufe = stufe.parentElement) wert *= Number(getComputedStyle(stufe).opacity);
+    return wert;
+  };
+  const kasten = (el) => {
+    const box = el.getBoundingClientRect();
+    return { links: box.left, rechts: box.right, oben: box.top, unten: box.bottom, hoehe: box.height };
+  };
+  const fluegel = teil("fluegel");
+  const box = fluegel.getBoundingClientRect();
+  const imFenster = box.width > 1 && box.height > 1 && box.right > 0 && box.bottom > 0 && box.left < innerWidth && box.top < innerHeight;
+  const sichtbar = imFenster && fluegel.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && wirksam(fluegel) >= optionen.mindestDeckkraft;
+  return {
+    fluegel: { sichtbar, ...kasten(fluegel) },
+    telefone: Object.fromEntries(optionen.telefone.map((name) => [name, kasten(teil(name))])),
+  };
+}
+
+function klassenMessen(optionen) {
+  const section = document.querySelector(`[data-fassung="${optionen.fassung}"] section`);
+  const box = section.getBoundingClientRect();
+  const kopf = document.documentElement.classList;
+  return { an: kopf.contains("fahrt-an"), durch: kopf.contains("fahrt-durch"), zu: kopf.contains("fahrt-zu"), oben: box.top, unten: box.bottom, fenster: innerHeight };
+}
+
+async function zusatzProbe(buehnen, optionen, mess) {
+  if (optionen.klassen) return { klassen: mess.klassenMessen(optionen) };
+  const bote = mess.boteMessen(buehnen, optionen);
+  if (!optionen.ruhig) return { bote };
+  await new Promise((fertig) => setTimeout(fertig, optionen.ruheMs));
+  return { bote, nachher: mess.boteMessen(buehnen, optionen) };
+}
+
+function imSeitenSkript(optionen, mess) {
+  const { weltMessen, teileMessen } = mess;
   const normalText = (text) => text.replace(/\s+/gu, " ").trim();
   const bild = () => new Promise((fertig) => requestAnimationFrame(() => fertig()));
   const warte = (ms) => new Promise((fertig) => setTimeout(fertig, ms));
@@ -269,6 +309,7 @@ function imSeitenSkript(optionen, weltMessen, teileMessen) {
     scrollTo({ top: stelle, behavior: "instant" });
     for (let bilder = 0; bilder < optionen.bilder; bilder += 1) await bild();
     const sichtbar = sichtbareTexte();
+    if (optionen.klassen || optionen.telefone) return { stelle, sichtbar, ...(await mess.zusatzProbe(buehnen, optionen, mess)) };
     if (optionen.figuren) return { stelle, sichtbar, figuren: teileMessen(buehnen, optionen) };
     if (optionen.welt) return { stelle, sichtbar, welt: weltMessen(buehnen, optionen) };
     if (!optionen.ruhig) return { stelle, sichtbar };
@@ -301,10 +342,8 @@ function imSeitenSkript(optionen, weltMessen, teileMessen) {
 
   if (!section) return { fehlt: "keine Section in der Fassung" };
   if (buehnen.length === 0) return { fehlt: "keine Bühne mit aria-hidden in der Section" };
-  const ohneWelt = optionen.welt && weltMessen(buehnen, optionen).fehlt;
-  if (ohneWelt) return { fehlt: ohneWelt };
-  const ohneTeile = teileMessen(buehnen, optionen).fehlt;
-  if (ohneTeile) return { fehlt: ohneTeile };
+  const ohne = (optionen.welt && weltMessen(buehnen, optionen).fehlt) || teileMessen(buehnen, optionen).fehlt || (optionen.telefone && mess.boteMessen(buehnen, optionen).fehlt);
+  if (ohne) return { fehlt: ohne };
   return fahre();
 }
 
@@ -320,7 +359,7 @@ function lauf(tab, optionen) {
     himmel: HIMMEL,
     ...optionen,
   };
-  return tab.evaluate(`(${imSeitenSkript})(${JSON.stringify(voll)}, ${weltMessen}, ${teileMessen})`);
+  return tab.evaluate(`(${imSeitenSkript})(${JSON.stringify(voll)}, { weltMessen: ${weltMessen}, teileMessen: ${teileMessen}, boteMessen: ${boteMessen}, klassenMessen: ${klassenMessen}, zusatzProbe: ${zusatzProbe} })`);
 }
 
 function geprueft(ergebnis) {
@@ -922,6 +961,141 @@ async function figurenImFenster(tab, fassung) {
   }
 }
 
+const ANRUFE = Object.freeze([
+  { name: "Hermes ruft den Koch an", telefon: "telefon-koch", staende: ANRUF_KOCH },
+  { name: "Kleopatra ruft Caesar an, Hermes nimmt ab", telefon: "telefon-kleopatra", staende: ANRUF_KLEO },
+]);
+const TELEFONE = Object.freeze(ANRUFE.map((anruf) => anruf.telefon));
+const DRITTEL = 3;
+const ZWEI_DRITTEL = 2;
+const HAELFTE = 2;
+const STILL_PX = 0.5;
+
+function boteOptionen(fassung, extra = {}) {
+  return { fassung: fassung.name, blasen: [...blasenTexte("en"), ...zustandsTexte("en")], telefone: TELEFONE, ...extra };
+}
+
+function sitztAuf(fluegel, telefon) {
+  const mitte = (fluegel.links + fluegel.rechts) * HALB;
+  const obenDrittel = telefon.oben + telefon.hoehe / DRITTEL;
+  return fluegel.sichtbar && mitte >= telefon.links && mitte <= telefon.rechts && fluegel.unten >= telefon.oben - TOLERANZ_PX && fluegel.unten <= obenDrittel;
+}
+
+function woFluegel(probe, telefon) {
+  const { fluegel } = probe.bote;
+  const box = probe.bote.telefone[telefon];
+  const lage = fluegel.sichtbar ? `Flügel links ${fluegel.links}, rechts ${fluegel.rechts}, unten ${fluegel.unten}` : "Flügel nicht zu sehen";
+  return `${wo(probe)}: ${lage}; Telefon links ${box.links}, rechts ${box.rechts}, oben ${box.oben}, Höhe ${box.hoehe}`;
+}
+
+function waehrend(proben, anruf) {
+  return proben.filter((probe) => anruf.staende.some((eintrag) => sichtbarBei(probe, eintrag.id)));
+}
+
+function pruefeSitztAufDemTelefon(proben, richtung) {
+  for (const anruf of ANRUFE) {
+    const dort = waehrend(proben, anruf);
+    assert.ok(dort.length > 0, `${richtung > 0 ? "Vorwärts" : "Rückwärts"} ist der Anruf „${anruf.name}“ nie zu sehen (${anruf.staende.map((eintrag) => eintrag.id).join(" / ")})`);
+    const daneben = dort.filter((probe) => !sitztAuf(probe.bote.fluegel, probe.bote.telefone[anruf.telefon]));
+    assert.deepEqual(
+      daneben.slice(0, ZEIGEN).map((probe) => woFluegel(probe, anruf.telefon)),
+      [],
+      `${richtung > 0 ? "Vorwärts" : "Rückwärts"}: Während „${anruf.name}“ sitzt der Flügel nicht auf dem Telefon (Unterkante im oberen Drittel, Mitte über dem Telefon)`,
+    );
+  }
+}
+
+function zwischenDenAnrufen(proben, richtung) {
+  const stellen = ANRUFE.map((anruf) => proben.flatMap((probe, nummer) => (waehrend([probe], anruf).length > 0 ? [nummer] : [])));
+  const [frueher, spaeter] = richtung > 0 ? stellen : [...stellen].reverse();
+  const von = Math.max(...frueher);
+  const bis = Math.min(...spaeter);
+  assert.ok(bis - von > DRITTEL, `Zwischen den beiden Anrufen liegen beim Scrollen kaum Messstellen (scrollY ${proben[von]?.stelle} bis ${proben[bis]?.stelle})`);
+  return proben.slice(von + 1, bis);
+}
+
+function pruefeFliegtDazwischen(proben, richtung) {
+  const dazwischen = zwischenDenAnrufen(proben, richtung);
+  const sichtbar = dazwischen.filter((probe) => probe.bote.fluegel.sichtbar);
+  assert.ok(sichtbar.length * DRITTEL >= dazwischen.length * ZWEI_DRITTEL, `Zwischen den Anrufen ist der Flügel nur an ${sichtbar.length} von ${dazwischen.length} Stellen zu sehen`);
+  const fliegt = sichtbar.filter((probe) => !TELEFONE.some((telefon) => sitztAuf(probe.bote.fluegel, probe.bote.telefone[telefon])));
+  assert.ok(fliegt.length > 0, "Zwischen den Anrufen verlässt der Flügel die Telefone nie");
+  const paare = dazwischen.slice(1).map((probe, nummer) => [dazwischen[nummer], probe]).filter(([vorher, jetzt]) => vorher.bote.fluegel.sichtbar && jetzt.bote.fluegel.sichtbar);
+  const still = paare.filter(([vorher, jetzt]) => ["links", "oben"].every((seite) => Math.abs(vorher.bote.fluegel[seite] - jetzt.bote.fluegel[seite]) <= STILL_PX));
+  assert.ok(
+    still.length * HAELFTE <= paare.length,
+    `Zwischen den Anrufen steht der Flügel beim Scrollen an ${still.length} von ${paare.length} Schritten still, statt zu fliegen (z. B. ${still.slice(0, ZEIGEN).map(([, jetzt]) => wo(jetzt)).join("; ")})`,
+  );
+}
+
+async function derBote(tab, fassung) {
+  const vor = geprueft(await lauf(tab, boteOptionen(fassung)));
+  pruefeSitztAufDemTelefon(vor, 1);
+  pruefeFliegtDazwischen(vor, 1);
+  const zurueck = geprueft(await lauf(tab, boteOptionen(fassung, { rueckwaerts: true })));
+  pruefeSitztAufDemTelefon(zurueck, -1);
+  pruefeFliegtDazwischen(zurueck, -1);
+}
+
+function fluegelBewegt(vorher, nachher) {
+  if (vorher.sichtbar !== nachher.sichtbar) return true;
+  return ["links", "rechts", "oben", "unten"].some((seite) => Math.abs(vorher[seite] - nachher[seite]) > STILL_PX);
+}
+
+async function boteStehtStill(tab, fassung) {
+  const proben = geprueft(await lauf(tab, boteOptionen(fassung, { ruhig: true })));
+  for (const anruf of ANRUFE) {
+    const gesehen = waehrend(proben, anruf).filter((probe) => probe.bote.fluegel.sichtbar);
+    assert.ok(gesehen.length > 0, `Mit „weniger Bewegung“ ist der Flügel während „${anruf.name}“ nie zu sehen - die Prüfung misst dann nichts`);
+  }
+  const bewegt = proben.filter((probe) => fluegelBewegt(probe.bote.fluegel, probe.nachher.fluegel));
+  assert.deepEqual(
+    bewegt.slice(0, ZEIGEN).map((probe) => `${wo(probe)}: links ${probe.bote.fluegel.links}→${probe.nachher.fluegel.links}, oben ${probe.bote.fluegel.oben}→${probe.nachher.fluegel.oben}, sichtbar ${probe.bote.fluegel.sichtbar}→${probe.nachher.fluegel.sichtbar}`),
+    [],
+    `Mit „weniger Bewegung“ bewegt sich der Flügel noch ${RUHE_MS} ms nach dem Halt`,
+  );
+}
+
+function abschnitt(klassen) {
+  if (klassen.oben > TOLERANZ_PX) return "vor";
+  if (klassen.unten < klassen.fenster - TOLERANZ_PX) return "nach";
+  if (klassen.oben < -TOLERANZ_PX && klassen.unten > klassen.fenster + TOLERANZ_PX) return "in";
+  return null;
+}
+
+const ERWARTETE_KLASSEN = Object.freeze({
+  vor: { an: false, durch: false, zu: false },
+  in: { an: true, durch: true, zu: false },
+  nach: { an: false, durch: true, zu: true },
+});
+
+function pruefeKlassen(proben, richtung) {
+  const gesehen = new Set();
+  const falsch = [];
+  for (const probe of proben) {
+    const wo = abschnitt(probe.klassen);
+    if (!wo) continue;
+    gesehen.add(wo);
+    const { an, durch, zu } = probe.klassen;
+    const erwartet = ERWARTETE_KLASSEN[wo];
+    if (an !== erwartet.an || durch !== erwartet.durch || zu !== erwartet.zu) {
+      falsch.push(`scrollY ${probe.stelle} (${wo} der Geschichte, Section oben ${probe.klassen.oben}, unten ${probe.klassen.unten}): fahrt-an ${an}, fahrt-durch ${durch}, fahrt-zu ${zu}`);
+    }
+  }
+  const richtungsWort = richtung > 0 ? "Vorwärts" : "Rückwärts";
+  assert.deepEqual(falsch.slice(0, ZEIGEN), [], `${richtungsWort}: Die <html>-Klassen fahrt-an, fahrt-durch und fahrt-zu passen nicht zum Abschnitt (vor: keine, in: an und durch, nach: durch und zu)`);
+  return gesehen;
+}
+
+async function klassenDerFahrt(tab, fassung) {
+  const optionen = { fassung: fassung.name, blasen: [], klassen: true };
+  const vorher = await tab.evaluate(`(${klassenMessen})(${JSON.stringify(optionen)})`);
+  const gesehen = pruefeKlassen(geprueft(await lauf(tab, optionen)), 1);
+  for (const wo of pruefeKlassen(geprueft(await lauf(tab, { ...optionen, rueckwaerts: true })), -1)) gesehen.add(wo);
+  const noetig = vorher.oben > TOLERANZ_PX ? ["vor", "in", "nach"] : ["in", "nach"];
+  assert.deepEqual(noetig.filter((wo) => !gesehen.has(wo)), [], "Beim Scrollen kommt die Messung nicht in jeden Abschnitt (vor, in und nach der Geschichte)");
+}
+
 const FAELLE = Object.freeze([
   { name: "vorwärts erscheinen die Blasen in der Reihenfolge des Tages, die Bühne steht fest, rückwärts kommen sie umgekehrt zurück", ablauf: vorwaertsUndZurueck },
   {
@@ -948,6 +1122,16 @@ const FAELLE = Object.freeze([
     ablauf: telefoneUndPlan,
   },
   { name: "solange ein Ort gezeigt wird, liegen seine Figuren und Telefone ganz im Fenster", nur: "handy", ablauf: figurenImFenster },
+  {
+    name: "der Bote: während Hermes den Koch anruft und während Kleopatra Caesar anruft, sitzt der Flügel oben auf dem Telefon des Anrufs, dazwischen fliegt er beim Scrollen, vorwärts und rückwärts",
+    ablauf: derBote,
+  },
+  {
+    name: "„weniger Bewegung“: der Flügel steht an jedem Halt still",
+    vorher: { methode: "Emulation.setEmulatedMedia", werte: { features: [{ name: "prefers-reduced-motion", value: "reduce" }] } },
+    ablauf: boteStehtStill,
+  },
+  { name: "die <html>-Klassen fahrt-an, fahrt-durch und fahrt-zu folgen dem Abschnitt: vor, in und nach der Geschichte, vorwärts und rückwärts", ablauf: klassenDerFahrt },
 ]);
 
 describe("Die Geschichte auf /neu/ im Browser", { skip: SKIP }, () => {

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import { ANMELDEN, KUNDEN_AENDERN, NUTZER_AENDERN } from "../helpers/kauf-ohne-anmeldung-anbieter.js";
-import { aufbau, bisEineAnfrageBlockiertIst, EMAIL, KUNDE } from "../helpers/kauf-ohne-anmeldung-zwei-instanzen.js";
+import { aufbau, berichtige, bisAngehalten, bisEineAnfrageBlockiertIst, EMAIL, KUNDE } from "../helpers/kauf-ohne-anmeldung-zwei-instanzen.js";
 import { kaufCookie, meldetAn, ueberWorkosAnmelden, ZUSTAND, zurueckkehren } from "../helpers/rueckkehr-nach-kauf.js";
 
 const ZEITGRENZE = { timeout: 240_000 };
@@ -16,18 +16,11 @@ const NOCHMAL_NEU = "ganz.richtig@kunde.de";
 const MEHR_ALS_EINE_INSTANZ_VERBINDUNGEN_HAT = 12;
 const BIS_ALLE_ANFRAGEN_ANGEKOMMEN_SIND = 20;
 
-const berichtige = (instanz, sitzung, email) => request("POST", `${instanz.localUrl}/api/self-service/konto-email`, { cookie: sitzung, body: { email } });
-
 async function gekauft(t) {
   const welt = await aufbau(t, { MULTI_TENANT: "true", SELF_SERVICE_ENABLED: "true" });
   if (!welt) return null;
   const sitzung = meldetAn(await zurueckkehren(welt.a.localUrl, welt.kauf, [kaufCookie(welt.kauf, WEB_SITZUNGS_GEHEIMNIS)]));
   return { ...welt, sitzung };
-}
-
-async function bisAngehalten(halt, berichtigung) {
-  const erreicht = await Promise.race([halt.angekommen.then(() => true), berichtigung.then(() => false)]);
-  assert.ok(erreicht, `das Berichtigen kommt beim Anbieter an: ${erreicht ? "" : JSON.stringify(await berichtigung)}`);
 }
 
 async function kundenbereichLaden(instanz, sitzung) {

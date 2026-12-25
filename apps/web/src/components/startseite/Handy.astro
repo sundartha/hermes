@@ -3,10 +3,14 @@
 // scripts/startseite/fassung.js lädt das Modul erst, wenn dieser Behälter sichtbar ist.
 import Geschichte from "./Geschichte.astro";
 import Tarife from "./handy/Tarife.astro";
+import Fragen from "./handy/Fragen.astro";
+import Schluss from "./handy/Schluss.astro";
 import "../../styles/startseite/handy/blatt.css";
 ---
 
 <div data-fassung="handy">
   <Geschichte fassung="handy" />
   <Tarife />
+  <Fragen />
+  <Schluss />
 </div>
