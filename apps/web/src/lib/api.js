@@ -111,6 +111,10 @@ export function agentInfo(data) {
   };
 }
 
+const US_NUMBER = /^\+1(\d{3})(\d{3})(\d{4})$/;
+
+export const shownNumber = (number) => number.replace(US_NUMBER, "+1 $1 $2 $3");
+
 export const NUMBER_STATUS = Object.freeze({
   ACTIVE: "active",
   PROVISIONING: "provisioning",
@@ -202,6 +206,13 @@ export function callCounterparty(call) {
   const c = call || {};
   const value = c.direction === CALL_DIRECTION.OUTBOUND ? c.to : c.from;
   return value || "";
+}
+
+const DIALABLE = /^\+?[\d\s()./-]*\d[\d\s()./-]*$/;
+
+export function counterpartyNumber(call) {
+  const value = callCounterparty(call);
+  return DIALABLE.test(value) ? shownNumber(value) : "";
 }
 
 export function callSubtitle(call) {

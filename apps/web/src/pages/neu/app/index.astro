@@ -6,6 +6,7 @@ import "../../../styles/gestaltung/grundlage.css";
 import "../../../styles/kundenbereich/grund.css";
 import Kopfband from "../../../components/kundenbereich/Kopfband.astro";
 import Verbrauch from "../../../components/kundenbereich/Verbrauch.astro";
+import Anrufe from "../../../components/kundenbereich/Anrufe.astro";
 import Abo from "../../../components/kundenbereich/Abo.astro";
 import Fuss from "../../../components/kundenbereich/Fuss.astro";
 import { t } from "../../../lib/i18n.js";
@@ -30,6 +31,7 @@ import { t } from "../../../lib/i18n.js";
     <div class="borte" aria-hidden="true"></div>
     <main class="kb-blatt">
       <div class="kb-spalte">
+        <Anrufe />
         <Abo />
         <Fuss />
       </div>
