@@ -25,6 +25,8 @@ const EXPECTED = Object.freeze({
   CARD_ERROR: { key: "cardError", tone: ERR_TONE },
   SUB_OK: { key: "subBooked", tone: OK_TONE },
   SUB_FAILED: { key: "subFailed", tone: ERR_TONE },
+  SUB_PENDING: { key: "subPending", tone: NEUTRAL_TONE },
+  SUB_ACCOUNT_EXISTS: { key: "subAccountExists", tone: ERR_TONE },
 });
 
 const CSS_BUNDLE = /\.css$/;
