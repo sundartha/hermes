@@ -63,7 +63,6 @@ type Audit = (action: string, req: unknown, detail: string) => unknown;
 
 export interface AbgleichAbhaengigkeiten {
   tenant: string;
-  ohneRuecknahmeMail?: boolean;
   deps: {
     store: Store;
     billing: NonNullable<Billing>;
@@ -242,12 +241,16 @@ async function ruecknahmeVormerken(
   });
 }
 
+function tarifBlieb(davor: Gelesen["abo"], zustand: Kundenzustand): boolean {
+  return davor.planSlug == null || zustand.planSlug == null || davor.planSlug === zustand.planSlug;
+}
+
 async function kuendigungNachfuehren(auftrag: AbgleichAbhaengigkeiten, zustand: Kundenzustand, davor: Gelesen["abo"]): Promise<void> {
   const warVorgemerkt = zustand.aboKennung === davor.subscriptionId && (davor.cancelAtPeriodEnd === true || davor.endetAm != null);
   if (zustand.kuendigungVorgemerkt && !warVorgemerkt) await kuendigungVormerken(auftrag, zustand, davor.planSlug ?? null);
   if (!zustand.kuendigungVorgemerkt && warVorgemerkt) {
     await kuendigungVerwerfen(auftrag, zustand);
-    if (!auftrag.ohneRuecknahmeMail) await ruecknahmeVormerken(auftrag, zustand, davor.planSlug ?? null);
+    if (tarifBlieb(davor, zustand)) await ruecknahmeVormerken(auftrag, zustand, davor.planSlug ?? null);
   }
 }
 
