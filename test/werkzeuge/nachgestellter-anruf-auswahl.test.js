@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, posix, resolve } from "node:path";
@@ -7,6 +7,7 @@ import { test } from "node:test";
 
 import { karteAus } from "../../tools/bausteine.mjs";
 import { nachgestellterAnrufBetroffen } from "../../tools/nachgestellter-anruf.mjs";
+import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 
 const WURZEL = resolve(import.meta.dirname, "../..");
 const WERKZEUG = join(WURZEL, "tools/nachgestellter-anruf.mjs");
@@ -18,7 +19,7 @@ const SZENARIO_HILFE = `${SZENARIO_ORDNER}hilfe.js`;
 const ANRUF_HILFE = "test/anrufe/hermes-mit-postgres.js";
 const ANDERER_TEST = "test/anrufe/anderes.test.js";
 const AUSFUEHRBAR = 0o755;
-const PROZESS_FRIST_MS = 120_000;
+const ZEITGRENZE = { timeout: 120_000 };
 const RELATIVER_IMPORT = /(?:from|import)\s*["'](\.{1,2}\/[^"']+)["']/g;
 const QUELLDATEI = /\.(?:[cm]?js|ts)$/;
 
@@ -105,7 +106,7 @@ function neueProbe(arbeit) {
   return { ordner, attrappen, basis: git(ordner, "rev-parse", "HEAD"), pfad: `${attrappen}:${gitOrdner()}:/usr/bin:/bin` };
 }
 
-function mitProbe(ablauf, { depcruiseKaputt = false } = {}) {
+async function mitProbe(ablauf, { depcruiseKaputt = false } = {}) {
   const arbeit = mkdtempSync(join(tmpdir(), "nachgestellter-anruf-auswahl-"));
   try {
     const probe = neueProbe(arbeit);
@@ -117,12 +118,12 @@ function mitProbe(ablauf, { depcruiseKaputt = false } = {}) {
       git(probe.ordner, "add", "-A", "--", ".");
       git(probe.ordner, "commit", "-q", "--allow-empty", "-m", "aenderung");
     };
-    const auswahl = (aenderung = () => {}, basis = probe.basis) => {
+    const auswahl = async (aenderung = () => {}, basis = probe.basis) => {
       committe(aenderung);
-      const lauf = spawnSync(process.execPath, [WERKZEUG, "--basis", basis], { cwd: probe.ordner, encoding: "utf8", timeout: PROZESS_FRIST_MS, env: gitUmgebung({ PATH: probe.pfad }) });
-      return { code: lauf.status, stdout: lauf.stdout, stderr: lauf.stderr, ausgabe: `${lauf.stdout}${lauf.stderr}` };
+      const lauf = await skriptLauf("nachgestellter-anruf.mjs", [process.execPath, WERKZEUG, "--basis", basis], { cwd: probe.ordner, env: gitUmgebung({ PATH: probe.pfad }) });
+      return { code: lauf.status, stdout: lauf.stdout, stderr: lauf.stderr, ausgabe: lauf.ausgabe };
     };
-    return ablauf({ ...probe, arbeit, committe, auswahl });
+    return await ablauf({ ...probe, arbeit, committe, auswahl });
   } finally {
     rmSync(arbeit, { recursive: true, force: true });
   }
@@ -181,28 +182,28 @@ const NICHT_BETROFFEN = [
 ];
 
 for (const [anlass, aenderung] of BETROFFEN) {
-  test(`Nachgestellter Anruf, Auswahl: ${anlass} → betroffen mit allen Szenario-Dateien`, () => {
-    mitProbe(({ auswahl }) => erwarteBetroffen(auswahl(aenderung), anlass));
+  test(`Nachgestellter Anruf, Auswahl: ${anlass} → betroffen mit allen Szenario-Dateien`, ZEITGRENZE, async () => {
+    await mitProbe(async ({ auswahl }) => erwarteBetroffen(await auswahl(aenderung), anlass));
   });
 }
 
 for (const [anlass, aenderung] of NICHT_BETROFFEN) {
-  test(`Nachgestellter Anruf, Auswahl: ${anlass} → betroffen=false mit leerer Liste`, () => {
-    mitProbe(({ auswahl }) => erwarteNichtBetroffen(auswahl(aenderung), anlass));
+  test(`Nachgestellter Anruf, Auswahl: ${anlass} → betroffen=false mit leerer Liste`, ZEITGRENZE, async () => {
+    await mitProbe(async ({ auswahl }) => erwarteNichtBetroffen(await auswahl(aenderung), anlass));
   });
 }
 
-test("Nachgestellter Anruf, Auswahl: PR B ohne Anrufdateien hinter PR A mit Anrufdateien in der Schlange ist gegen HEAD^1 nicht betroffen", () => {
-  mitProbe(({ committe, auswahl, basis }) => {
+test("Nachgestellter Anruf, Auswahl: PR B ohne Anrufdateien hinter PR A mit Anrufdateien in der Schlange ist gegen HEAD^1 nicht betroffen", ZEITGRENZE, async () => {
+  await mitProbe(async ({ committe, auswahl, basis }) => {
     committe(aendere("src/anrufe/call-finish.ts"));
-    erwarteNichtBetroffen(auswahl(aendere("src/billing/kostenarten.ts"), "HEAD^1"), "PR B gegen HEAD^1");
-    erwarteBetroffen(auswahl(() => {}, basis), "gegen die Basis vor PR A gezählt");
+    erwarteNichtBetroffen(await auswahl(aendere("src/billing/kostenarten.ts"), "HEAD^1"), "PR B gegen HEAD^1");
+    erwarteBetroffen(await auswahl(() => {}, basis), "gegen die Basis vor PR A gezählt");
   });
 });
 
-test("Nachgestellter Anruf, Auswahl: ein unlesbares tools/bausteine.json macht die Auswahl rot", () => {
-  mitProbe(({ auswahl }) => {
-    const lauf = auswahl((ordner) => {
+test("Nachgestellter Anruf, Auswahl: ein unlesbares tools/bausteine.json macht die Auswahl rot", ZEITGRENZE, async () => {
+  await mitProbe(async ({ auswahl }) => {
+    const lauf = await auswahl((ordner) => {
       aendere("docs/notiz.md")(ordner);
       schreibe(ordner, { [KARTE]: "{ kaputt" });
     });
@@ -210,9 +211,9 @@ test("Nachgestellter Anruf, Auswahl: ein unlesbares tools/bausteine.json macht d
   });
 });
 
-test("Nachgestellter Anruf, Auswahl: ein Szenario-Ordner ohne Testdatei macht die Auswahl rot", () => {
-  mitProbe(({ auswahl }) => {
-    const lauf = auswahl((ordner) => {
+test("Nachgestellter Anruf, Auswahl: ein Szenario-Ordner ohne Testdatei macht die Auswahl rot", ZEITGRENZE, async () => {
+  await mitProbe(async ({ auswahl }) => {
+    const lauf = await auswahl((ordner) => {
       for (const pfad of SZENARIO_DATEIEN) loesche(pfad)(ordner);
       aendere("docs/notiz.md")(ordner);
     });
@@ -220,19 +221,19 @@ test("Nachgestellter Anruf, Auswahl: ein Szenario-Ordner ohne Testdatei macht di
   });
 });
 
-test("Nachgestellter Anruf, Auswahl: scheitert betroffeneTests, ist die Auswahl rot", () => {
-  mitProbe(({ auswahl }) => erwarteRot(auswahl(aendere(ANDERER_TEST)), "depcruise scheitert"), { depcruiseKaputt: true });
+test("Nachgestellter Anruf, Auswahl: scheitert betroffeneTests, ist die Auswahl rot", ZEITGRENZE, async () => {
+  await mitProbe(async ({ auswahl }) => erwarteRot(await auswahl(aendere(ANDERER_TEST)), "depcruise scheitert"), { depcruiseKaputt: true });
 });
 
-test("Die Szenario-Dateien stehen nicht in der Testliste der Mutation, andere geänderte Testdateien schon", () => {
-  mitProbe(({ arbeit, ordner, attrappen, basis, committe }) => {
+test("Die Szenario-Dateien stehen nicht in der Testliste der Mutation, andere geänderte Testdateien schon", ZEITGRENZE, async () => {
+  await mitProbe(async ({ arbeit, ordner, attrappen, basis, committe }) => {
     const planKopie = join(arbeit, "plan.json");
     attrappe(join(attrappen, "npx"), `cp "$MUTATION_PLAN" "${planKopie}"`);
     committe((probe) => {
       schreibe(probe, { "src/billing/kostenarten.ts": "export const kosten = 2;\n" });
       for (const pfad of [SZENARIO_DATEIEN[0], ANDERER_TEST]) aendere(pfad)(probe);
     });
-    const lauf = spawnSync(process.execPath, [PRUEFEN, "mutation", "--zaehlen", "--basis", basis], { cwd: ordner, encoding: "utf8", timeout: PROZESS_FRIST_MS, env: gitUmgebung({ PATH: `${attrappen}:${gitOrdner()}:/usr/bin:/bin` }) });
+    const lauf = await skriptLauf("pruefen.mjs mutation --zaehlen", [process.execPath, PRUEFEN, "mutation", "--zaehlen", "--basis", basis], { cwd: ordner, env: gitUmgebung({ PATH: `${attrappen}:${gitOrdner()}:/usr/bin:/bin` }) });
     assert.ok(existsSync(planKopie), `Die Mutation legt einen Plan an, Ausgabe:\n${lauf.stdout}${lauf.stderr}`);
     const plan = JSON.parse(readFileSync(planKopie, "utf8"));
     assert.ok(plan.tests.includes(ANDERER_TEST), `${ANDERER_TEST} steht in der Testliste der Mutation`);
