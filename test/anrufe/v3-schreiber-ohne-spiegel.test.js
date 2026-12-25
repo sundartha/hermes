@@ -40,7 +40,6 @@ async function aufbau() {
   const call = a.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: KUNDE, provider: "telnyx" });
   await a.persistCall(call.id);
   await a.endCallRecord(call.id, "completed");
-  await a.drainFlushes();
   return { db, b, zustandB, callId: call.id };
 }
 
@@ -62,7 +61,6 @@ async function transkript(db, callId) {
 test("V3-1: markBilled schreibt die Zeile eines Anrufs, den nur die Datenbank kennt", async () => {
   const { db, b, callId } = await aufbau();
   await b.markBilled(callId);
-  await b.drainFlushes();
   const gelesen = await zeile(db, callId);
   assert.ok(gelesen.billed_at);
 });
@@ -70,7 +68,6 @@ test("V3-1: markBilled schreibt die Zeile eines Anrufs, den nur die Datenbank ke
 test("V3-2: addTranscript schreibt die Transkriptzeile eines Anrufs, den nur die Datenbank kennt", async () => {
   const { db, b, callId } = await aufbau();
   await b.addTranscript(callId, "callee", "Hallo von B");
-  await b.drainFlushes();
   assert.deepEqual(await transkript(db, callId), [{ role: "callee", text: "Hallo von B" }]);
 });
 
@@ -89,7 +86,6 @@ test("V3-4: ein Anruf, den es nicht gibt, wird nicht geschrieben", async () => {
   assert.equal(await b.addTranscript("call_gibt_es_nicht", "callee", "x"), undefined);
   const { call } = { call: await b.markBilled("call_gibt_es_nicht") };
   assert.ok(!call?.billedAt);
-  await b.drainFlushes();
   await kontext(db, KUNDE);
   const { rows } = await db.query(`SELECT count(*)::int AS n FROM transcript_segment`);
   assert.equal(rows[0].n, 0);
@@ -98,7 +94,6 @@ test("V3-4: ein Anruf, den es nicht gibt, wird nicht geschrieben", async () => {
 test("V3-5: purgeTranscript loescht die Zeilen eines Anrufs, den nur die Datenbank kennt", async () => {
   const { db, b, callId } = await aufbau();
   await b.addTranscript(callId, "callee", "weg damit");
-  await b.drainFlushes();
   assert.equal((await transkript(db, callId)).length, 1);
   await b.purgeTranscript(callId);
   assert.deepEqual(await transkript(db, callId), []);
@@ -110,7 +105,6 @@ test("V3-6: purgeTranscript loescht auch, wenn die zweite Instanz den Anruf vorh
   const call = a2.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: KUNDE, provider: "telnyx" });
   await a2.persistCall(call.id);
   await a2.addTranscript(call.id, "callee", "nur in der Datenbank");
-  await a2.drainFlushes();
   assert.equal((await transkript(db, call.id)).length, 1);
   await b.purgeTranscript(call.id);
   assert.deepEqual(await transkript(db, call.id), []);

@@ -1,0 +1,15 @@
+---
+import { t } from "../../lib/i18n.js";
+
+const { schluessel, tag = "span", ...rest } = Astro.props;
+const wert = t(schluessel, "en");
+const teile = typeof wert === "string" ? [wert] : wert;
+const Element = tag;
+---
+
+<Element data-i18n={schluessel} {...rest}>{teile.map((teil) => {
+  if (typeof teil === "string") return teil;
+  if (teil.tag === "br") return <br />;
+  const Innen = teil.tag;
+  return <Innen class={teil.className}>{teil.text}</Innen>;
+})}</Element>

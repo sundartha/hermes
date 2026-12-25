@@ -1,0 +1,10 @@
+---
+import Text from "./Text.astro";
+
+const { blase } = Astro.props;
+---
+
+<div class="fa-bl" data-teil="blase" data-blase={blase.id} data-seite={blase.seite} hidden>
+  <b class="fa-wer">{blase.wer ? <Text schluessel={blase.wer} /> : blase.name}</b>
+  {blase.texte.map((schluessel, nummer) => <Text tag="p" schluessel={schluessel} hidden={nummer > 0} />)}
+</div>
