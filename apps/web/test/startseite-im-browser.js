@@ -244,6 +244,18 @@ export function watchTurning() {
 
 export const TURNING_FUNCTIONS = [picture, describePart, differencesFrom, watchTurning];
 
+export function wingOnAnkle() {
+  const FOOT_STARTS_AT = 0.8;
+  const hermes = inScope('use[href$="hm-figur"]')[0].getBoundingClientRect();
+  return inScope('img[src*="reel-fluegel"]').some((picture) => {
+    const wing = picture.getBoundingClientRect();
+    const middle = wing.left + wing.width / HALF;
+    const besideFoot = middle > hermes.left && middle < hermes.right;
+    const atFootHeight = wing.bottom > hermes.top + hermes.height * FOOT_STARTS_AT && wing.bottom < hermes.bottom + ROUNDING_PX;
+    return besideFoot && atFootHeight && wing.height < hermes.height / HALF;
+  });
+}
+
 export async function turnPhoneAndBack(tab, upright) {
   await tab.resize({ width: 844, height: 390 });
   await tab.resize(upright);

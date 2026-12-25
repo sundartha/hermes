@@ -1,0 +1,212 @@
+/* Ablauf der Desktop-Fassung, nach vorlage/desktop (ablauf.css). Gemeinsames beider Bilder: styles/startseite/ablauf.css. */
+[data-fassung="desktop"] .ablauf {
+  position: relative;
+  isolation: isolate;
+  overflow-x: clip;
+  padding: calc(3.5 * var(--e)) 0 calc(4 * var(--e));
+  background: var(--wandweiss);
+  color: var(--tinte);
+}
+
+[data-fassung="desktop"] .ablauf::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--korn);
+  mix-blend-mode: multiply;
+  opacity: 0.2;
+  pointer-events: none;
+}
+
+/* Caesar ragt oben aus dem Bild, der Text liegt darüber. */
+[data-fassung="desktop"] .ablauf-kopf {
+  position: relative;
+  z-index: 1;
+}
+
+[data-fassung="desktop"] .ablauf h2 {
+  font-size: clamp(2.125 * var(--e), 4vw, 3.75 * var(--e));
+  line-height: 1.04;
+}
+
+[data-fassung="desktop"] .ablauf h2 em {
+  font-style: italic;
+  color: var(--aubergine);
+}
+
+[data-fassung="desktop"] .ablauf-lede {
+  max-width: 74ch;
+  margin-top: calc(0.75 * var(--e));
+  font-size: clamp(var(--e), 1.25vw, 1.125 * var(--e));
+  color: var(--text);
+}
+
+[data-fassung="desktop"] .ablauf-bild {
+  margin: calc(1.5 * var(--e)) auto 0;
+}
+
+[data-fassung="desktop"] .ab-logo {
+  position: absolute;
+}
+
+[data-fassung="desktop"] .ab-logo .lk {
+  width: 100%;
+  height: 100%;
+  border-radius: 29%;
+}
+
+[data-fassung="desktop"] .ab-logo .lk:not(.an) {
+  display: none;
+}
+
+/* Hochformat: Wand und Boden stehen frei auf der hellen Seite, mit dem Schlagschatten der Vorlage. */
+[data-fassung="desktop"] .ab-hoch {
+  isolation: isolate;
+  width: min(100%, 27.5 * var(--e));
+  margin: 0 auto;
+}
+
+[data-fassung="desktop"] .ab-hoch::before {
+  content: "";
+  position: absolute;
+  inset: 1.913% 0 0;
+  z-index: -1;
+  box-shadow: calc(0.75 * var(--e)) calc(0.75 * var(--e)) 0 rgba(60, 35, 10, 0.2);
+}
+
+[data-fassung="desktop"] .ab-hoch .ab-logo {
+  left: 12.78%;
+  top: 18.37%;
+  width: 6.67cqw;
+  height: 6.67cqw;
+}
+
+[data-fassung="desktop"] .ab-quer {
+  display: none;
+  position: relative;
+  aspect-ratio: 1200 / 428;
+  container-type: inline-size;
+}
+
+[data-fassung="desktop"] .ab-quer .ab-l {
+  overflow: visible;
+}
+
+[data-fassung="desktop"] .ab-quer .ab-caesar {
+  left: -3%;
+  top: -7.243%;
+  width: 28.008%;
+  height: 96.262%;
+  filter: drop-shadow(0.6cqw 0.6cqw 0 rgba(0, 0, 0, 0.3));
+}
+
+[data-fassung="desktop"] .ab-quer .ab-marcus {
+  left: 84.61%;
+  top: 29.98%;
+  width: 13.187%;
+  height: 45.31%;
+}
+
+[data-fassung="desktop"] .ab-quer .ab-fluegel {
+  left: 59.963%;
+  top: 68.572%;
+  width: 2.453%;
+}
+
+/* Der Flügel in der Zeile des Werkzeugs, wie im Chat der Vorlage */
+[data-fassung="desktop"] .ab-werkzeug {
+  position: absolute;
+  left: 23.667%;
+  top: 48.6%;
+  width: 2.25%;
+  height: auto;
+  transform: rotate(-8deg);
+}
+
+[data-fassung="desktop"] .ab-quer .ab-logo {
+  left: 22.833%;
+  top: 22.664%;
+  width: 2cqw;
+  height: 2cqw;
+}
+
+[data-fassung="desktop"] .ab-quer .ab-zeilen text {
+  font-size: 21px;
+}
+
+[data-fassung="desktop"] .ab-c-klein {
+  font: 600 12px var(--sans);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  fill: #8f3a2c;
+}
+
+[data-fassung="desktop"] .ab-anh-t {
+  font: 700 12px var(--sans);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  fill: #55222e;
+}
+
+[data-fassung="desktop"] .ab-quer .ab-her {
+  offset-path: path("M982.64 274.6C886.64 318.6 788.2 292.56 774.2 184.56L662.88 257.24C616.88 283.24 586 225 542 229");
+}
+
+/* Im Querformat zeichnet sich die Schnur vom Chat bis zur Taverne, danach erscheinen ihre Anhänger. */
+[data-fassung="desktop"] .wartet .ab-anh {
+  opacity: 0;
+}
+
+[data-fassung="desktop"] .wartet .ab-quer .ab-schnur {
+  opacity: 1;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+
+[data-fassung="desktop"] .da .ab-anh {
+  opacity: 1;
+  transition: opacity 0.5s ease 2s;
+}
+
+[data-fassung="desktop"] .da .ab-quer .ab-schnur {
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 0.8s cubic-bezier(0.5, 0, 0.2, 1) 1.4s;
+}
+
+[data-fassung="desktop"] .da .ab-quer .ab-c2 {
+  transition-duration: 1s;
+  transition-delay: 2.1s;
+}
+
+@media (min-width: 1260px) {
+  [data-fassung="desktop"] .ablauf-kopf {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: calc(4.5 * var(--e));
+  }
+
+  [data-fassung="desktop"] .ablauf-kopf h2 {
+    flex: none;
+  }
+
+  [data-fassung="desktop"] .ablauf-lede {
+    flex: 0 1 calc(46 * var(--e));
+    max-width: none;
+    margin-bottom: calc(0.3 * var(--e));
+  }
+
+  /* In niedrigen Fenstern gibt das Bild nach, aber nur, solange seine Schrift lesbar bleibt. */
+  [data-fassung="desktop"] .ablauf-bild {
+    width: min(100%, max(70 * var(--e), (100vh - 14 * var(--e)) * 2.8));
+  }
+
+  [data-fassung="desktop"] .ab-quer {
+    display: block;
+  }
+
+  [data-fassung="desktop"] .ab-hoch {
+    display: none;
+  }
+}
