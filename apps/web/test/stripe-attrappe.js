@@ -91,7 +91,7 @@ function stripeSessionActions({ seen, handlers, clientSecret, confirmationUrl, s
 }
 
 function installStripe({ record, frameUrl, confirmationUrl, sessionUrl, longestName, cardIncomplete }) {
-  const seen = { keys: [], clientSecrets: [], elementsOptions: [], paymentElements: [], confirmations: [], confirmedSecrets: [], endedSecrets: [], serverUpdates: [], cardComplete: true, declineMessage: null, change: null, failToLoad: null };
+  const seen = { keys: [], clientSecrets: [], elementsOptions: [], paymentElements: [], confirmations: [], confirmedSecrets: [], endedSecrets: [], serverUpdates: [], approvals: [], finishApproval: null, cardComplete: true, declineMessage: null, change: null, failToLoad: null };
   window[record] = seen;
 
   function makePaymentElement(options) {
@@ -152,10 +152,20 @@ function installStripe({ record, frameUrl, confirmationUrl, sessionUrl, longestN
     };
   }
 
+  async function handleNextAction({ clientSecret } = {}) {
+    if (!/^pi_\w+_secret_\w+$/.test(clientSecret ?? "")) throw new Error("Stripe: für die Freigabe fehlt das client_secret der Zahlung");
+    seen.approvals.push(clientSecret);
+    const approved = await new Promise((resolve) => {
+      seen.finishApproval = resolve;
+    });
+    if (approved) return { paymentIntent: { status: "succeeded" } };
+    return { error: { type: "invalid_request_error", code: "payment_intent_authentication_failure", message: "Stripe: die Bank hat nicht freigegeben" } };
+  }
+
   window.Stripe = (key) => {
     if (typeof key !== "string" || !key.startsWith("pk_")) throw new Error("Stripe: kein veröffentlichbarer Schlüssel");
     seen.keys.push(key);
-    return { initCheckoutElementsSdk };
+    return { initCheckoutElementsSdk, handleNextAction };
   };
 }
 
@@ -179,7 +189,7 @@ export function answerAsStripe({ url }, session) {
 
 export function seenByStripe(tab) {
   return tab.evaluate(
-    `(({ keys, clientSecrets, elementsOptions, paymentElements, confirmations, confirmedSecrets, serverUpdates } = {}) => ({ keys, clientSecrets, elementsOptions, paymentElements, confirmations, confirmedSecrets, serverUpdates }))(window.${RECORD})`,
+    `(({ keys, clientSecrets, elementsOptions, paymentElements, confirmations, confirmedSecrets, serverUpdates, approvals } = {}) => ({ keys, clientSecrets, elementsOptions, paymentElements, confirmations, confirmedSecrets, serverUpdates, approvals }))(window.${RECORD})`,
   );
 }
 
@@ -189,6 +199,15 @@ export function cardAtStripe(tab, { complete }) {
 
 export function declineAtStripe(tab, message) {
   return tab.evaluate(`void (window.${RECORD}.declineMessage = ${JSON.stringify(message)})`);
+}
+
+export async function bankAsksForApproval(tab) {
+  await tab.until("Die Freigabe der Bank ist offen", `window.${RECORD}.finishApproval !== null`);
+  return (await seenByStripe(tab)).approvals;
+}
+
+export function finishApproval(tab, { approved }) {
+  return tab.evaluate(`void window.${RECORD}.finishApproval(${JSON.stringify(approved)})`);
 }
 
 export function endSessionAtStripe(tab) {

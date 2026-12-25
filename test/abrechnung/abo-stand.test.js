@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
+import { STRIPE_GRUNDUMGEBUNG_SCHLUESSEL, STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH } from "../gemeinsam/erfundene-geheimnisse.js";
 import { mitTelemetrie, zaehlerPunkte } from "../gemeinsam/anbieter-messung-export.mjs";
 import { antwortetNie, mitKurzerFrist } from "../gemeinsam/kurze-antwortfrist.mjs";
 import {
@@ -72,10 +73,23 @@ test("Laufendes Starter-Abo: Tarif, Preis, nächste Abbuchung, Karte und Rechnun
       RECHNUNG_ANGEZEIGT,
       { ...RECHNUNG_ANGEZEIGT, createdAt: VORPERIODE, pdfUrl: "https://pay.stripe.test/in_guthaben/pdf" },
     ],
+    publishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
   });
   const schreibend = stripe.aufrufe.filter(({ methode, name }) => methode !== "GET" && name !== STRIPE_AUFRUF.VORSCHAU);
   assert.deepEqual(schreibend, [], "Ansehen ändert bei Stripe nichts");
 });
+
+for (const { fall, veroeffentlichbarerSchluessel, erwartet } of [
+  { fall: "ist eingestellt", veroeffentlichbarerSchluessel: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH, erwartet: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH },
+  { fall: "fehlt", veroeffentlichbarerSchluessel: "", erwartet: null },
+]) {
+  test(`Der veröffentlichbare Schlüssel für Stripe.js ${fall}: der Stand nennt ${erwartet ? "ihn" : "null und kommt trotzdem"}, den geheimen Schlüssel nie`, async () => {
+    const stand = await gelesenerStand(stripeMit({ abos: [abo()] }), { veroeffentlichbarerSchluessel });
+    assert.equal(stand.publishableKey, erwartet);
+    assert.equal(stand.subscription.planSlug, "starter");
+    assert.ok(!JSON.stringify(stand).includes(STRIPE_GRUNDUMGEBUNG_SCHLUESSEL), "der geheime Schlüssel steht in der Antwort");
+  });
+}
 
 test("Rechnungen: Entwürfe und stornierte fehlen, bezahlte, offene und uneinbringliche stehen in der Liste", async () => {
   const rechnungen = ["draft", "open", "paid", "uncollectible", "void"].map((status) => rechnung({ id: `in_${status}`, status }));
@@ -189,7 +203,7 @@ test("Fremde Kennungen in der Anfrage haben keine Wirkung: gleiche Antwort, Stri
 test("Noch nie gekauft, kein Stripe-Kunde: leerer Stand ohne Stripe-Aufruf", async () => {
   const stripe = stripeMit({});
   const stand = await gelesenerStand(stripe, { kundeBeiStripe: false, kontoStatus: "suspended", kopie: { zustand: "ohne_abo" } });
-  assert.deepEqual(stand, { subscription: null, paymentMethod: null, invoices: [] });
+  assert.deepEqual(stand, { subscription: null, paymentMethod: null, invoices: [], publishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH });
   assert.equal(stripe.aufrufe.length, 0);
 });
 
@@ -218,7 +232,7 @@ const OHNE_LAUFENDES_ABO = [
 for (const { fall, abos, rechnungen, kontoStatus, kopie, erwartet = [] } of OHNE_LAUFENDES_ABO) {
   test(`Kein laufendes Abo, ${fall}: 200 mit subscription null`, async () => {
     const stand = await gelesenerStand(stripeMit({ abos, rechnungen, kundenkarte: MASTERCARD.id }), { kontoStatus, kopie });
-    assert.deepEqual(stand, { subscription: null, paymentMethod: null, invoices: erwartet });
+    assert.deepEqual(stand, { subscription: null, paymentMethod: null, invoices: erwartet, publishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH });
   });
 }
 

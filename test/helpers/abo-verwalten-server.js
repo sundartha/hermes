@@ -10,6 +10,7 @@ import {
   BREVO_ABO_MESSUNG_SCHLUESSEL,
   STRIPE_GRUNDUMGEBUNG_SCHLUESSEL,
   STRIPE_ROUTEN_GEHEIMNIS,
+  STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
 } from "../gemeinsam/erfundene-geheimnisse.js";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
@@ -31,7 +32,7 @@ const BASIS = webLoginBasisKonfiguration("https://api.workos.test");
 const NUMMER_IN_ARBEIT = async () => ({ ok: true, wert: { reason: "queued" } });
 const withStripeStub = makeStripeStub(config, STRIPE_GRUNDUMGEBUNG_SCHLUESSEL);
 
-function konfiguration(preise) {
+function konfiguration({ preise, veroeffentlichbarerSchluessel }) {
   return {
     ...config,
     tenancy: { ...config.tenancy, selfServiceEnabled: true, multiTenant: true },
@@ -40,6 +41,7 @@ function konfiguration(preise) {
     billing: {
       ...config.billing,
       paymentEnabled: true,
+      stripePublishableKey: veroeffentlichbarerSchluessel,
       stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,
       stripeStarterPriceId: preise.starter,
       stripeBusinessPriceId: preise.business,
@@ -65,7 +67,7 @@ async function anlegen(store, { kunde, kundeBeiStripe, kopie }) {
   await store.setTenantSubscription(kunde.tenant, kopie);
 }
 
-async function starten({ kunden, provision, protokoll, preise }) {
+async function starten({ kunden, provision, protokoll, ...einstellungen }) {
   const { store, runner } = await makePgTestStore();
   for (const angaben of kunden) await anlegen(store, angaben);
   const app = express();
@@ -74,7 +76,7 @@ async function starten({ kunden, provision, protokoll, preise }) {
   const { zeitplaeneAnmelden } = await wireWebLogin({
     sendeAlarm: () => {},
     app,
-    config: konfiguration(preise),
+    config: konfiguration(einstellungen),
     store,
     audit: (aktion, _req, angaben) => protokoll.push(`${aktion} ${angaben ?? ""}`),
     provision,
@@ -107,13 +109,22 @@ function mitMailversand(stripeAntwort, mails) {
 }
 
 export async function mitAngemeldetemKunden(
-  { stripe, kundeBeiStripe = true, kontoStatus = "active", kopie, zweiteKopie, provision = NUMMER_IN_ARBEIT, preise = PREIS_KENNUNG },
+  {
+    stripe,
+    kundeBeiStripe = true,
+    kontoStatus = "active",
+    kopie,
+    zweiteKopie,
+    provision = NUMMER_IN_ARBEIT,
+    preise = PREIS_KENNUNG,
+    veroeffentlichbarerSchluessel = STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
+  },
   lauf,
 ) {
   const [mails, protokoll] = [[], []];
   const kunden = [{ kunde: KUNDE, kundeBeiStripe, kontoStatus, kopie }];
   if (zweiteKopie) kunden.push({ kunde: ZWEITER_KUNDE, kundeBeiStripe: true, kontoStatus: "active", kopie: zweiteKopie });
-  const { cookies, server, basis, kundenmailLauf } = await starten({ kunden, provision, protokoll, preise });
+  const { cookies, server, basis, kundenmailLauf } = await starten({ kunden, provision, protokoll, preise, veroeffentlichbarerSchluessel });
   const frage = async (methode, pfad, optionen) => {
     const { status, body } = await request(methode, `${basis}${pfad}`, optionen);
     return { status, body: body.startsWith("{") ? JSON.parse(body) : body };

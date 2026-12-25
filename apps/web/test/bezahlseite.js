@@ -10,6 +10,10 @@ const APP = "https://app.sundartha.com";
 const SUBSCRIPTION = "/api/self-service/billing/subscription";
 const CANCEL = `${SUBSCRIPTION}/cancel`;
 const RESUME = `${SUBSCRIPTION}/resume`;
+export const UPGRADE_PREVIEW = `${SUBSCRIPTION}/upgrade-preview`;
+const UPGRADE = `${SUBSCRIPTION}/upgrade`;
+const DOWNGRADE = `${SUBSCRIPTION}/downgrade`;
+export const PLANS = "/api/plans";
 const CHECKOUT = "/api/self-service/billing/checkout-session";
 const SIGN_IN = "/auth/login";
 const READY = "/api/self-service/billing/checkout-bereit";
@@ -30,7 +34,7 @@ const CHROME = findChrome();
 export const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 export const BUY = Object.freeze({ de: "Zahlungspflichtig abonnieren", en: "Subscribe with obligation to pay" });
 
-export const HTTP = Object.freeze({ ok: 200, badRequest: 400, unauthorized: 401, forbidden: 403, conflict: 409, tooMany: 429, serverError: 500, badGateway: 502, unavailable: 503 });
+export const HTTP = Object.freeze({ ok: 200, badRequest: 400, unauthorized: 401, paymentRequired: 402, forbidden: 403, conflict: 409, tooMany: 429, serverError: 500, badGateway: 502, unavailable: 503 });
 
 const LABELS = {
   de: { month: /monat/i, setup: /setup/i, today: /heute/i },
@@ -47,12 +51,12 @@ export const sessionOf = ({ month, setup, today }, tax) => stripeSession([monthI
 
 export const json = (status, body) => ({ status, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 export const ANONYMOUS = json(HTTP.unauthorized, { error: "unauthenticated" });
-export const WITHOUT_SUBSCRIPTION = json(HTTP.ok, { subscription: null, paymentMethod: null, invoices: [] });
+export const WITHOUT_SUBSCRIPTION = json(HTTP.ok, { subscription: null, paymentMethod: null, invoices: [], publishableKey: PUBLISHABLE_KEY });
 export const checkoutReady = (email = null, { kasse = KASSE, zustimmung = CONSENT } = {}) =>
   json(HTTP.ok, { kasse, clientSecret: `${kasse}_secret_attrappe`, publishableKey: PUBLISHABLE_KEY, email, zustimmung });
 const PERIOD_END = 1_800_000_000;
 export const PERIOD_END_DAY = Object.freeze({ de: "15. Januar", en: "January 15" });
-export const runningSubscription = ({ paymentMethod = { type: "card", last4: "4242" }, invoices = [], ...subscription } = {}) =>
+export const runningSubscription = ({ paymentMethod = { type: "card", last4: "4242" }, invoices = [], publishableKey = PUBLISHABLE_KEY, ...subscription } = {}) =>
   json(HTTP.ok, {
     subscription: {
       planSlug: "starter",
@@ -67,6 +71,7 @@ export const runningSubscription = ({ paymentMethod = { type: "card", last4: "42
     },
     paymentMethod,
     invoices,
+    publishableKey,
   });
 export const RUNNING_SUBSCRIPTION = runningSubscription();
 export const CANCELLED = Object.freeze({ cancelAt: PERIOD_END, nextCharge: null });
@@ -82,6 +87,11 @@ export const PAYMENT_OPEN = Object.freeze({ zustand: "zahlung_offen", nextCharge
 const SERVER_PAGE = Object.freeze({ headers: { "Content-Type": "text/html; charset=utf-8" }, body: "<!doctype html><title>Seite vom Server</title>" });
 export const READY_TO_PAY = json(HTTP.ok, { bereit: true });
 export const DONE = json(HTTP.ok, { status: "done" });
+export const PLAN_PRICES = json(HTTP.ok, [
+  { slug: "starter", name: "Starter", amountCents: 511, currency: "eur", cadence: "month", includedMinutes: 30 },
+  { slug: "business", name: "Pro", amountCents: 1031, currency: "eur", cadence: "month", includedMinutes: 120 },
+]);
+export const upgradePreview = (amountCents, prorationDate) => json(HTTP.ok, { amountCents, currency: "eur", prorationDate });
 
 function whatIsShown() {
   const shown = (element) => element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && element.getClientRects().length > 0;
@@ -158,6 +168,8 @@ export function paymentPage(buildName) {
     const emailRequests = [];
     const cancelRequests = [];
     const resumeRequests = [];
+    const upgradeRequests = [];
+    const downgradeRequests = [];
     const recordIn = (list, { method, body }) => list.push({ method, body });
     const own = {
       [SUBSCRIPTION]: () => answerFrom(answers.subscription),
@@ -168,6 +180,16 @@ export function paymentPage(buildName) {
       [RESUME](sent) {
         recordIn(resumeRequests, sent);
         return answerFrom(answers.resume);
+      },
+      [PLANS]: () => answerFrom(answers.plans),
+      [UPGRADE_PREVIEW]: () => answerFrom(answers.preview),
+      [UPGRADE](sent) {
+        recordIn(upgradeRequests, sent);
+        return answerFrom(answers.upgrade, sent.body);
+      },
+      [DOWNGRADE](sent) {
+        recordIn(downgradeRequests, sent);
+        return answerFrom(answers.downgrade);
       },
       [STATE]: ({ language }) => answerFrom(answers.state, language),
       [BILLING_STATUS]: () => answerFrom(answers.billingStatus),
@@ -194,7 +216,7 @@ export function paymentPage(buildName) {
     const tab = await browser.openTab({ ...size, browserLanguage, reducedMotion, contrastTheme, cutout, beforeScripts, answer });
     try {
       assert.equal(await tab.open(`${page}${search}`), HTTP.ok, `Die gebaute Website hat keine Seite ${page}`);
-      await check({ tab, orders, readyRequests, emailRequests, cancelRequests, resumeRequests, answerWith });
+      await check({ tab, orders, readyRequests, emailRequests, cancelRequests, resumeRequests, upgradeRequests, downgradeRequests, answerWith });
     } finally {
       await tab.close();
     }
