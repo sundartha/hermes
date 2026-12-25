@@ -170,7 +170,11 @@ Stripe-Kundenportal. Kündigen und Zurücknehmen kann Hermes zusätzlich selbst
 `src/billing/pro-wechsel.ts`), zu Pro wechseln
 (`POST /api/self-service/billing/subscription/upgrade`) und Starter zum Periodenende
 vormerken (`POST /api/self-service/billing/subscription/downgrade`, Zeitplan in
-`src/billing/starter-vormerken.ts`). Der Auftrag zu Pro (`/upgrade`) hebt einen
+`src/billing/starter-vormerken.ts`). Auch das Zahlungsmittel kann Hermes selbst
+wechseln (`POST /api/self-service/billing/payment-method` und `/payment-method/confirm`,
+`src/billing/zahlungsmittel-wechsel.ts`): Stripe richtet es per SetupIntent ein, Hermes
+setzt es am Abo und schreibt einen Zeitplan mit vorgemerktem Starter neu. Ein offener
+Wechsel zu Pro wird dabei storniert, sofort abgebucht wird nichts. Der Auftrag zu Pro (`/upgrade`) hebt einen
 vorgemerkten Starter und eine Kündigung auf, bei laufendem Starter erst nach der
 Zahlung. Den Stand liest Hermes aus Stripe ab (`src/billing/abo-abgleich.ts`). Die Einstellungen unten setzt Antonio im
 Stripe-Dashboard, zuerst im Testmodus mit je einem Prüfschritt, danach im Live-Konto.
@@ -193,6 +197,13 @@ Sie ist nach dem Auftrag weg. Einmal mit einem mehrmonatigen Gutschein und einem
 Zeitplan aus dem Portal: Der Gutschein beginnt nicht neu. Außerdem bei Kündigung
 mit angehängtem Zeitplan prüfen, ob das Lösen des Zeitplans die Kündigung mit
 entfernt.
+
+Pflichtprüfung zum Wechsel des Zahlungsmittels: Im Testmodus bei vorgemerktem
+Starter eine neue Karte hinterlegen und die Testuhr über das Periodenende stellen: Die
+Starter-Rechnung läuft über die neue Karte. Außerdem nach dem Vormerken die Karte im
+alten Portal wechseln und prüfen, welche Karte im Starter-Monat gilt, und bei
+angehängtem Zeitplan prüfen, ob Stripe die Portal-Links `ziel=kuendigen` und `ziel=pro`
+annimmt.
 
 Pflichtprüfung zum Wechsel auf Pro: Im Testmodus Vorschau abrufen und wechseln.
 Der abgebuchte Betrag muss gleich dem angezeigten sein. Kommt schon bei der
