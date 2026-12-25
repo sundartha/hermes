@@ -16,12 +16,11 @@ interface Vermerk {
   weg: "callControl" | "texml";
   provider: string | null;
   callId: string;
-  tenantId: string;
   gewolltUm: string;
   versuche: number;
 }
 
-export type Leitungsende = Pick<Vermerk, "leitung" | "weg" | "callId" | "tenantId" | "gewolltUm">;
+export type Leitungsende = Pick<Vermerk, "leitung" | "weg" | "callId" | "gewolltUm">;
 
 interface LeitungAuflegenSpeicher {
   vermerkeAuflegen: (vermerk: { leitung: string; weg: "callControl" | "texml"; provider: string | undefined; callId: string; tenantId: string; leaseMs: number }) => Promise<Vermerk | null>;
@@ -52,7 +51,7 @@ export function makeLeitungAuflegen({ store, voiceControl, taktMs, erneutMs }: {
     return ergebnis?.status === "fulfilled" ? ergebnis.value : undefined;
   }
 
-  async function versuch(vermerk: Pick<Vermerk, "leitung" | "weg" | "provider" | "callId" | "tenantId" | "gewolltUm" | "versuche">): Promise<void> {
+  async function versuch(vermerk: Pick<Vermerk, "leitung" | "weg" | "provider" | "callId" | "gewolltUm" | "versuche">): Promise<void> {
     const { leitung, callId, versuche } = vermerk;
     let fehler: { grund: unknown } | undefined;
     let ergebnis: unknown;
@@ -64,7 +63,7 @@ export function makeLeitungAuflegen({ store, voiceControl, taktMs, erneutMs }: {
     if (ergebnis === AUFLEGEN_ERGEBNIS.BEENDET || ergebnis === AUFLEGEN_ERGEBNIS.UNBEKANNT) {
       if (ergebnis === AUFLEGEN_ERGEBNIS.UNBEKANNT) console.warn(`${LOG_TAG} Telnyx kennt die Leitung nicht, nichts mehr zu tun leitung=${leitung} call=${callId}`);
       try {
-        await empfaenger?.({ leitung, weg: vermerk.weg, callId, tenantId: vermerk.tenantId, gewolltUm: vermerk.gewolltUm });
+        await empfaenger?.({ leitung, weg: vermerk.weg, callId, gewolltUm: vermerk.gewolltUm });
         await store.auflegenErledigt(leitung);
         return;
       } catch (grund) {
