@@ -264,6 +264,13 @@ test("Routen-Inventar: jede Ausnahme in der Oeffentlich-Liste traegt eine Begrue
   assert.deepEqual(ohneBegruendung, []);
 });
 
+test("Routen-Inventar: Kasse öffnen und Kaufknopf gelten als öffentlich, weil Besucher ohne Konto sie benutzen", () => {
+  for (const path of ["/api/self-service/billing/checkout-session", "/api/self-service/billing/checkout-bereit"]) {
+    const route = PROD_GRAPH.find((eine) => routeKey(eine.method, eine.path) === routeKey("POST", path));
+    assert.equal(classifyRoute(route), ROUTE_CLASS.PUBLIC, `${path} steht mit Grund in src/route-policy.js und gilt nicht als angemeldet`);
+  }
+});
+
 test("Routen-Inventar: die echte App gibt /intern/anrufe-laufend Konfiguration und Speicher mit", async (kontext) => {
   const vorher = config.auth.deployToken;
   config.auth.deployToken = DEPLOY_TOKEN;
