@@ -1,0 +1,17 @@
+---
+// Schluss der Desktop-Fassung. Preis: lib/texte/startseite.js aus lib/plans.js.
+import VerbindenKnopf from "../VerbindenKnopf.astro";
+import Text from "../../geschichte/Text.astro";
+import "../../../styles/startseite/desktop/schluss.css";
+---
+
+<div class="band" aria-hidden="true"></div>
+<section class="schluss">
+  <img class="schluss-fluegel" src="/assets/gestaltung/geschichte/reel-fluegel.png" alt="" loading="lazy" />
+  <div class="wrap">
+    <Text tag="h2" schluessel="schluss.titel" />
+    <VerbindenKnopf class="k k-hell verbinden" logos />
+    <Text tag="p" class="schluss-mit" schluessel="schluss.mit" />
+    <Text tag="p" class="schluss-note" schluessel="schluss.note" />
+  </div>
+</section>

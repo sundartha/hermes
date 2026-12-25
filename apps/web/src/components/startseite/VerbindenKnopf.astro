@@ -1,0 +1,21 @@
+---
+// Öffnet die Karte „Assistenten verbinden“ (Verbinden.astro).
+import AssistentLogo from "./AssistentLogo.astro";
+import Text from "../geschichte/Text.astro";
+import "../../styles/startseite/knoepfe.css";
+import "../../styles/startseite/verbinden.css";
+
+const { logos = false, class: klasse, ...rest } = Astro.props;
+---
+
+<button type="button" class={klasse} data-verbinden {...rest}>
+  {logos && (
+    <span class="vb-logos">
+      <AssistentLogo name="claude" />
+      <AssistentLogo name="openai" />
+      <AssistentLogo name="gemini" datei="gemini-farbe" />
+      <AssistentLogo name="muse" />
+    </span>
+  )}
+  <Text schluessel="vb.knopf" />
+</button>
