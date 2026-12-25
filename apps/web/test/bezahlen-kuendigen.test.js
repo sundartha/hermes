@@ -8,6 +8,7 @@ import {
   PAYMENT_OPEN,
   PERIOD_END_DAY,
   PHONE,
+  PRO_UNTIL_STARTER,
   RUNNING_SUBSCRIPTION,
   SHOWN,
   SKIP,
@@ -44,6 +45,11 @@ const CONFIRMED_BY_EMAIL = Object.freeze({
 });
 const NOT_SAVED = Object.freeze({ de: /Kündigung ist nicht gespeichert/i, en: /cancellation (?:is|was|has) not (?:been )?saved/i });
 const NO_SUBSCRIPTION = Object.freeze({ de: /kein (?:laufendes |aktives )?Abo/i, en: /no (?:running |active |current )?subscription|not have an? (?:running |active |current )?subscription/i });
+
+const LIFTS_SWITCH = Object.freeze({
+  de: /heb\w*.{0,60}Wechsel zu (?:Hermes )?Starter.{0,30}\bauf\b|Wechsel zu (?:Hermes )?Starter.{0,60}(?:aufgehoben|entfällt)/i,
+  en: /(?:undo|lift|withdraw|remove|reverse|cancel)\w*.{0,40}(?:switch|change) to (?:Hermes )?Starter|(?:switch|change) to (?:Hermes )?Starter.{0,60}(?:undone|lifted|withdrawn|removed|reversed|cancelled|no longer)/i,
+});
 
 const CANCELLED_SUBSCRIPTION = runningSubscription(CANCELLED);
 const OPEN_PAYMENT = runningSubscription(PAYMENT_OPEN);
@@ -135,6 +141,26 @@ describe("/neu/app/bezahlen: Der Kunde kündigt", { skip: SKIP }, () => {
       });
     });
   }
+
+  const cancelAreaText = async (tab, lang) => {
+    await cancelAreaOpen(tab, lang);
+    return tab.evaluate(`${visibleControl(CANCEL_NOW[lang])}.closest("section, form, dialog, [role=region], [role=dialog]").innerText.replace(/\\s+/g, " ")`);
+  };
+
+  for (const lang of ["de", "en"]) {
+    test(`Pro mit vorgemerktem Starter (${lang}): Der Kündigungsbereich sagt vor dem Klick, dass die Kündigung den Wechsel zu Starter aufhebt`, async () => {
+      await visit({ lang, search: CANCEL_HASH, subscription: runningSubscription(PRO_UNTIL_STARTER) }, async ({ tab, cancelRequests }) => {
+        assert.match(await cancelAreaText(tab, lang), LIFTS_SWITCH[lang], "Nimmt der Kunde die Kündigung später zurück, zahlt er ohne Vorwarnung weiter Pro");
+        assert.deepEqual(cancelRequests, []);
+      });
+    });
+  }
+
+  test("Pro ohne vorgemerkten Wechsel: Der Kündigungsbereich spricht nicht von einem Wechsel", async () => {
+    await visit({ search: CANCEL_HASH, subscription: runningSubscription({ planSlug: "business", priceCents: 999 }) }, async ({ tab }) => {
+      assert.doesNotMatch(await cancelAreaText(tab, "de"), /Wechsel/i);
+    });
+  });
 
   test("Ein Doppelklick auf „Jetzt kündigen“ schickt nur einen Auftrag", async () => {
     await visit({ search: CANCEL_HASH, ...cancelLeadsTo(CANCELLED_SUBSCRIPTION) }, async ({ tab, cancelRequests }) => {
