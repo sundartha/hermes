@@ -1,0 +1,38 @@
+---
+// Kopfband des Kundenbereichs (vorlage/handy/dashboard.html). Alles mit Kundendaten füllt kopfband.js.
+import "../../styles/kundenbereich/kopfband.css";
+import { LOGIN_URL } from "../../lib/routes.js";
+import { t } from "../../lib/i18n.js";
+---
+
+<header class="kb-band">
+  <div class="kb-streifen" aria-hidden="true"></div>
+  <div class="kb-innen">
+    <div class="kb-leiste">
+      <a class="kb-marke" href="/">
+        <img src="/assets/hermes-wing.png" alt="" width="28" height="28" />
+        <span data-i18n="kopf.marke">Hermes <small>by Sundartha</small></span>
+      </a>
+      <p class="kb-email" id="kb-email"></p>
+    </div>
+
+    <section class="kb-nummer" id="kb-nummer" aria-labelledby="kb-nummer-titel" hidden>
+      <h1 class="kb-klein" id="kb-nummer-titel" data-i18n="konto.nummerTitel">{t("konto.nummerTitel", "en")}</h1>
+      <div class="kb-ziffern">
+        <span class="kb-ziffern-nr" id="kb-nummer-ziffern"></span>
+        <button class="kb-kopieren" id="kb-nummer-kopieren" type="button" hidden></button>
+      </div>
+      <p class="kb-hinweis" id="kb-nummer-hinweis" aria-live="polite"></p>
+    </section>
+
+    <section class="kb-anmelden" id="kb-anmelden" hidden>
+      <h1 data-i18n="konto.anmeldenTitel">{t("konto.anmeldenTitel", "en")}</h1>
+      <p data-i18n="konto.anmeldenText">{t("konto.anmeldenText", "en")}</p>
+      <a class="kb-knopf" href={LOGIN_URL} data-i18n="kopf.anmelden">{t("kopf.anmelden", "en")}</a>
+    </section>
+  </div>
+</header>
+
+<script>
+  import "../../scripts/kundenbereich/kopfband.js";
+</script>

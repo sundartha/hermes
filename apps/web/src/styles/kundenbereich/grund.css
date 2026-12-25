@@ -1,0 +1,102 @@
+/* Kundenbereich (/neu/app), nach vorlage/handy/dashboard.css: Seite, helles Blatt mit einer Spalte, Fuß.
+   Die Handy-Fassung gilt bis 1099 px. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body.kb {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  margin: 0;
+  background: var(--aubergine);
+  color: var(--tinte);
+  font: 400 1rem/1.5 var(--sans);
+  --kante: max(clamp(40px, 5.2vw, 88px), calc((100% - clamp(960px, 56vw, 1180px)) / 2));
+}
+
+.kb a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+
+.kb a:focus-visible,
+.kb button:focus-visible {
+  outline: 2px solid var(--ocker);
+  outline-offset: 3px;
+}
+
+.kb-blatt {
+  flex: 1 0 auto;
+  padding: 0 var(--kante) 44px;
+  background: var(--wandweiss);
+}
+
+.kb-fuss {
+  margin-top: 56px;
+  font-size: 14px;
+  color: var(--leise);
+}
+
+.kb-fuss nav,
+.kb-fuss-recht {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.kb-fuss nav {
+  gap: 0 24px;
+}
+
+.kb-fuss a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.kb-fuss-recht {
+  gap: 10px;
+  margin: 14px 0 0;
+}
+
+.kb .kb-fuss-recht a {
+  padding: 0 16px;
+  border: 1px solid rgba(30, 27, 23, 0.35);
+  color: var(--tinte);
+  text-decoration: none;
+}
+
+.kb-sprache {
+  display: flex;
+  margin: 6px 0 0 -8px;
+}
+
+.kb-sprache button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  font: 600 13px/1 var(--sans);
+  letter-spacing: 0.1em;
+  color: var(--leise);
+  cursor: pointer;
+}
+
+.kb-sprache button[aria-pressed="true"] {
+  color: var(--tinte);
+  text-decoration: underline 2px var(--ocker);
+  text-underline-offset: 0.3em;
+}
+
+@media (max-width: 1099px) {
+  body.kb {
+    --kante: max(20px, calc((100vw - 640px) / 2));
+  }
+}
