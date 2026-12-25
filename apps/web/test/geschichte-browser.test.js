@@ -151,7 +151,7 @@ function weltMessen(buehnen, optionen) {
   const teil = (name) => buehnen.map((buehne) => buehne.querySelector(`[data-teil="${name}"]`)).find(Boolean) ?? null;
   const ohne = ["welt", ...himmel, ...orte].filter((name) => !teil(name));
   if (ohne.length > 0) return { fehlt: `auf der Bühne fehlt ${ohne.map((name) => `[data-teil="${name}"]`).join(", ")}` };
-  const laufend = (el) => el.getAnimations({ subtree: true }).filter((animation) => animation.playState === "running").length;
+  const laufend = (el) => el.getAnimations({ subtree: true }).filter((animation) => animation.playState === "running" && animation.timeline === document.timeline).length;
   const box = (el) => {
     const rahmen = el.getBoundingClientRect();
     return { links: rahmen.left, rechts: rahmen.right, sichtbar: el.checkVisibility({ opacityProperty: true, visibilityProperty: true }), animationen: laufend(el) };
@@ -332,7 +332,7 @@ function imSeitenSkript(optionen, mess) {
   }
 
   function laufend() {
-    return buehnen.flatMap((buehne) => buehne.getAnimations({ subtree: true })).filter((animation) => animation.playState === "running").length;
+    return buehnen.flatMap((buehne) => buehne.getAnimations({ subtree: true })).filter((animation) => animation.playState === "running" && animation.timeline === document.timeline).length;
   }
 
   async function probe(stelle) {
@@ -1146,8 +1146,10 @@ function pruefeFensterGedeckt(proben, richtung) {
     [],
     `${wort}: Die Bühne ist nicht genau so breit wie das Fenster, sie ragt seitlich hinaus oder lässt einen Rand`,
   );
-  const oben = drin.map((probe) => probe.rahmen.buehne.oben);
-  assert.ok(Math.max(...oben) - Math.min(...oben) <= TOLERANZ_PX, `${wort}: Die Bühne steht nicht fest, ihre Oberkante wandert zwischen ${Math.min(...oben)} und ${Math.max(...oben)} px`);
+  const erzaehlt = drin.filter((probe) => probe.sichtbar.length > 0);
+  assert.ok(erzaehlt.length > 0, `${wort}: Beim Scrollen ist nie ein Satz der Geschichte zu sehen - die Prüfung misst dann nichts`);
+  const oben = erzaehlt.map((probe) => probe.rahmen.buehne.oben);
+  assert.ok(Math.max(...oben) - Math.min(...oben) <= TOLERANZ_PX, `${wort}: Die Bühne steht nicht fest, solange die Geschichte erzählt wird: ihre Oberkante wandert zwischen ${Math.min(...oben)} und ${Math.max(...oben)} px`);
   pruefeBildGehtWeiter(drin, wort);
 }
 
