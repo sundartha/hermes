@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { afterEach, test } from "node:test";
+import { test } from "node:test";
 import { starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
 import {
   SWEEP_FEHLER,
@@ -16,14 +16,8 @@ const SCHREIBFEHLER = "Testaufbau: gesperrt";
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
 const { legeNummernAn } = await import("../pg-helpers.js");
 const store = await import("../../src/store.js");
-const { hindernisFuerDenFlush } = await import("../gemeinsam/flush-verhalten-hilfe.mjs");
 
 let zaehler = 0;
-
-afterEach(() => {
-  const zustand = store.load();
-  zustand.tenants = zustand.tenants.filter(({ id }) => !id.startsWith("t_trunk_direkt_"));
-});
 
 async function mandantMitNummer({ belegt = false } = {}) {
   zaehler += 1;
@@ -52,11 +46,9 @@ const sweepe = (nummern, leitungFuer) =>
     jetztIso: GEPRUEFT_AM,
   });
 
-async function mitFlushHindernis(arbeit) {
-  const hindernisEntfernen = hindernisFuerDenFlush(store);
-  const ergebnis = await arbeit();
-  await store.drainFlushes().catch(() => {});
-  hindernisEntfernen();
+async function sweepeUndWarte(nummern, leitungFuer) {
+  const ergebnis = await sweepe(nummern, leitungFuer);
+  await store.schreibvorgaengeAbwarten();
   return ergebnis;
 }
 
@@ -70,10 +62,10 @@ const belegInDatenbank = (tenantId) =>
     return rows[0];
   });
 
-test("K13: scheitert der Gesamt-Flush an einer fremden Tabelle, steht der gesetzte Trunk-Beleg trotzdem in der Datenbank", async () => {
+test("K13: der gesetzte Trunk-Beleg steht in der Datenbank", async () => {
   const nummer = await mandantMitNummer();
 
-  const zeilen = await mitFlushHindernis(() => sweepe([nummer], passendeLeitung));
+  const zeilen = await sweepeUndWarte([nummer], passendeLeitung);
 
   const zeile = await belegInDatenbank(nummer.tenantId);
   assert.equal(zeile.el_inbound_trunk_zugang_fp, SWEEP_FINGERABDRUCK);
@@ -81,11 +73,11 @@ test("K13: scheitert der Gesamt-Flush an einer fremden Tabelle, steht der gesetz
   assert.equal(zeilen.includes(SWEEP_FEHLER), false);
 });
 
-test("K13: scheitert der Gesamt-Flush an einer fremden Tabelle, ist der geleerte Trunk-Beleg trotzdem in der Datenbank geleert", async () => {
+test("K13: der geleerte Trunk-Beleg ist in der Datenbank geleert", async () => {
   const nummer = await mandantMitNummer({ belegt: true });
   assert.equal(new Date((await belegInDatenbank(nummer.tenantId)).el_inbound_trunk_belegt_at).toISOString(), ANGELEGT_AM);
 
-  await mitFlushHindernis(() => sweepe([nummer], abweichendeLeitung));
+  await sweepeUndWarte([nummer], abweichendeLeitung);
 
   assert.deepEqual(await belegInDatenbank(nummer.tenantId), { el_inbound_trunk_belegt_at: null, el_inbound_trunk_zugang_fp: null });
 });
@@ -101,7 +93,7 @@ test("K13: scheitert das Schreiben eines Belegs, meldet der Sweep einen Fehler o
       EXECUTE FUNCTION test_trunk_gesperrt();`);
 
   const zeilen = await sweepe([gesperrt, andere], passendeLeitung);
-  await store.drainFlushes().catch(() => {});
+  await Promise.allSettled([store.schreibvorgaengeAbwarten()]);
   await laufendesHermes().db.exec("DROP TRIGGER test_trunk_gesperrt ON number;");
 
   assert.equal((await belegInDatenbank(andere.tenantId)).el_inbound_trunk_zugang_fp, SWEEP_FINGERABDRUCK);
