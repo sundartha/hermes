@@ -359,6 +359,26 @@ for (const [name, antwort, grund] of METRIK_FEHLER) {
   });
 }
 
+const GEHEIME_MELDUNG = `GET ${UMGEBUNG.STAGING_METRIK_URL}/api/v1/query authorization: Bearer ${UMGEBUNG.STAGING_METRIK_TOKEN}`;
+const FEHLERCODES = [
+  ["die Verbindung mit ENETUNREACH scheitert", () => new TypeError("fetch failed", { cause: Object.assign(new Error("connect"), { code: "ENETUNREACH" }) }), "ENETUNREACH"],
+  ["die Zeit ablaeuft", () => new DOMException("The operation was aborted due to timeout", "TimeoutError"), "TimeoutError"],
+  ["der Fehler keinen Code hat", () => new Error("netz"), "Error"],
+  [
+    "der Server weg ist und der Fehler selbst Adresse, Kopfzeile und Schluessel enthaelt",
+    () => new TypeError(GEHEIME_MELDUNG, { cause: Object.assign(new Error(GEHEIME_MELDUNG), { code: "ENETUNREACH" }) }),
+    "ENETUNREACH",
+  ],
+];
+
+for (const [name, fehler, code] of FEHLERCODES) {
+  test(`Stresslauf: scheitert die Messwert-Abfrage, weil ${name}, nennt der Abbruch nur Grund und Fehlercode ${code}`, async () => {
+    const { optionen } = aufbau({ ergebnisJeStufe: () => ergebnis() });
+    const abfrage = async (url, kopf) => (new URL(url).origin === UMGEBUNG.STAGING_METRIK_URL ? Promise.reject(fehler()) : optionen.abfrage(url, kopf));
+    await assert.rejects(fuehreStagingLastlaufAus({ ...optionen, abfrage }), { message: `Staging-Lastlauf abgebrochen: metrik_nicht_erreichbar (${code})` });
+  });
+}
+
 for (const adresse of ["https://hermes.sundartha.com", "https://vodafone-agent.onrender.com", "http://127.0.0.1:3999"]) {
   test(`SG-30 A8 Art stress bricht gegen ${adresse} vor dem ersten Request ab`, async () => {
     const { stand, optionen } = aufbau({ ergebnisJeStufe: () => ergebnis() });
