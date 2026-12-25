@@ -20,12 +20,13 @@ export interface ProviderPrice {
 
 export function searchParamsForCountry(
   country: string | null | undefined,
-): { countryCode: string; connectionId: string; type: string } {
+): { countryCode: string; connectionId: string; type: string; freigabe?: string } {
   const zeile = kaufzeileFuer(country);
   return {
     countryCode: zeile.land,
     connectionId: geoKonfig().telephony.telnyxConnectionId,
     type: zeile.nummernart,
+    ...(zeile.freigabe && { freigabe: zeile.freigabe }),
   };
 }
 
