@@ -59,6 +59,18 @@ const MS_GENAU = seedCall({
   maxDurationS: LANGE_HOECHSTDAUER_S,
 });
 
+const OHNE_ZUSTAND_GESTOERT = seedCall({
+  id: "call_9173_ohne_zustand_gestoert",
+  provider: "telnyx",
+  costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI,
+  status: "active",
+  callControlId: "cc_9173_ohne_zustand_gestoert",
+  elCallControlId: "cc_9173_ohne_zustand_gestoert_el",
+  startedAt: isoVor(LAEUFT_SEIT_S),
+  answeredAt: isoVor(LAEUFT_SEIT_S),
+  maxDurationS: LANGE_HOECHSTDAUER_S,
+});
+
 const EINGEHEND_TEXML = seedCall({
   id: "call_9173_texml",
   provider: "telnyx",
@@ -148,7 +160,7 @@ before(async () => {
   };
   const seed = seedState({
     tenants: [{ id: BETREIBER, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }],
-    calls: [OHNE_ZUSTAND, MS_GENAU, EINGEHEND_TEXML],
+    calls: [OHNE_ZUSTAND, MS_GENAU, OHNE_ZUSTAND_GESTOERT, EINGEHEND_TEXML],
   });
   umgebung.srv = await starteHermesAufPglite({ env, seed });
 }, GRENZE);
@@ -252,11 +264,20 @@ async function verbundenerVorspannAnruf(t) {
 
 const ENDE_SCHREIBEN = Object.freeze({ name: "ende_scheitert", tabelle: "call", ereignis: "UPDATE OF status", bedingung: (callId) => `OLD.status = 'active' AND NEW.status <> 'active' AND NEW.id = '${callId}'` });
 
+const ZUSTAND_ENTNEHMEN = Object.freeze({ name: "zustand_entnehmen_scheitert", tabelle: "vorspann_zustand", ereignis: "DELETE", bedingung: (callId) => `OLD.call_id = '${callId}'` });
+const IMMER = "> 0";
+const EINMAL = "= 1";
+
+async function scheitertEinmal(stelle, callId, kennung) {
+  return scheitertImmer({ ...stelle, wie: EINMAL }, callId, kennung);
+}
+
 async function scheitertImmer(stelle, callId, kennung) {
+  const wie = stelle.wie ?? IMMER;
   const name = `${stelle.name}_${kennung}`;
   await umgebung.srv.sql(`CREATE SEQUENCE ${name}_zaehler`);
   await umgebung.srv.sql(`CREATE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$ BEGIN
-  IF nextval('${name}_zaehler') > 0 THEN RAISE EXCEPTION 'Datenbank scheitert (${name})'; END IF;
+  IF nextval('${name}_zaehler') ${wie} THEN RAISE EXCEPTION 'Datenbank scheitert (${name})'; END IF;
   RETURN COALESCE(NEW, OLD); END $$`);
   await umgebung.srv.sql(`CREATE TRIGGER ${name} BEFORE ${stelle.ereignis} ON ${stelle.tabelle} FOR EACH ROW
     WHEN (${stelle.bedingung(callId)}) EXECUTE FUNCTION ${name}()`);
@@ -387,3 +408,86 @@ test("9173 H2: bestaetigt Telnyx das Ende einer Leitung, endet der Anruf auf die
   assert.equal(iso(ende.ende), iso(gewollt), "ended_at ist der Auflegewunsch mit seinen Millisekunden, nicht auf die Sekunde gerundet");
   assert.equal(ende.minuten, Math.ceil((ende.ende - ende.abgehoben) / MS_JE_MINUTE), "gebucht werden die Minuten von answered_at bis zum Auflegewunsch");
 });
+
+const AUFLEGEN_WIEDERHOLT_HOECHSTENS_MS = 5_000;
+const NACH_STOERUNG_SPAETESTENS_MS = 30_000;
+const TRANSKRIPT_SQL = "INSERT INTO transcript_segment (call_id, tenant_id, role, text, at) VALUES ($1, $2, 'user', 'Donnerstag um zehn passt mir', now()::text)";
+const NACH_DEM_ENDE_SQL = `SELECT c.billed_at, c.transcript_closed_at,
+    (SELECT count(*)::int FROM transcript_segment s WHERE s.call_id = c.id) AS transkript,
+    (SELECT count(*)::int FROM notification n WHERE n.call_id = c.id) AS meldungen
+  FROM call c WHERE c.id = $1`;
+
+async function nachDemEnde(callId) {
+  const {
+    rows: [zeile],
+  } = await umgebung.srv.sql(NACH_DEM_ENDE_SQL, [callId]);
+  return { abgerechnet: zeile.billed_at !== null, transkript: zeile.transkript, transkriptGeschlossen: zeile.transcript_closed_at !== null, meldungen: zeile.meldungen };
+}
+
+test("9173 K6: scheitert nach call.hangup eines verbundenen Vorspann-Anrufs einmal das Entnehmen des Vorspann-Zustands, endet der Anruf trotzdem ohne zweites Webhook, wie ein Anruf ohne Fehler", GRENZE, async (t) => {
+  const referenz = await verbundenerVorspannAnruf(t);
+  assert.equal((await sende(referenz, "call.hangup")).status, HTTP_OK);
+  const referenzEnde = await nichtMehrAktiv(referenz);
+  assert.notEqual(referenzEnde.status, "active", "Vorbedingung: ohne Fehler endet der Referenzanruf mit dem call.hangup");
+
+  const callId = await verbundenerVorspannAnruf(t);
+  const ausloeser = await scheitertEinmal(ZUSTAND_ENTNEHMEN, callId, "k6");
+  const aufgelegt = await datenbankJetzt();
+  assert.equal((await sende(callId, "call.hangup")).status, HTTP_OK, "Telnyx bekommt auf call.hangup 200 und stellt es deshalb nicht noch einmal zu");
+  await warteHoechstens(AUFLEGEN_WIEDERHOLT_HOECHSTENS_MS, async () => (await fehlschlaege(ausloeser)) >= 1);
+  assert.ok((await fehlschlaege(ausloeser)) >= 1, "Vorbedingung: Hermes hat versucht, den Vorspann-Zustand zu entnehmen, und ist einmal gescheitert");
+
+  const ende = await nichtMehrAktiv(callId, AUFLEGEN_WIEDERHOLT_HOECHSTENS_MS);
+  assert.notEqual(ende.status, "active", "nach einem einmaligen Fehler beim Entnehmen des Zustands wiederholt Hermes das call.hangup selbst, statt den Anruf auf active zu lassen");
+  assert.equal(ende.status, referenzEnde.status, "der Anruf endet mit demselben Status wie ein call.hangup ohne Fehler");
+  assert.ok(
+    ende.ende - aufgelegt >= -TOLERANZ_MS && ende.ende - aufgelegt <= ENDE_NACH_AUFGELEGT_HOECHSTENS_MS,
+    `ended_at liegt kurz nach dem call.hangup (${iso(aufgelegt)}); gelesen ${iso(ende.ende)}`,
+  );
+});
+
+const GESTOERTES_ENDE = [
+  {
+    fall: "mit Vorspann-Zustand",
+    aufbau: async (t) => {
+      const callId = await verbundenerVorspannAnruf(t);
+      return { callId, calleeLeitung: calleeVon(callId), andereLeitung: elVon(callId) };
+    },
+  },
+  {
+    fall: "ohne Vorspann-Zustand und ohne bridgedAt",
+    aufbau: async () => {
+      telnyx.antworten.set(OHNE_ZUSTAND_GESTOERT.callControlId, () => ANGENOMMEN);
+      telnyx.antworten.set(OHNE_ZUSTAND_GESTOERT.elCallControlId, () => ANGENOMMEN);
+      return { callId: OHNE_ZUSTAND_GESTOERT.id, calleeLeitung: OHNE_ZUSTAND_GESTOERT.callControlId, andereLeitung: OHNE_ZUSTAND_GESTOERT.elCallControlId };
+    },
+  },
+];
+
+for (const [nummer, { fall, aufbau }] of GESTOERTES_ENDE.entries()) {
+  test(`9173 K7 (${fall}): scheitert nach call.hangup das Schreiben des Endes einige Sekunden lang, bekommt der Kunde keine Fehlermeldung zum laufenden Anruf, das Transkript bleibt, und abgerechnet wird erst nach dem gespeicherten Ende`, GRENZE, async (t) => {
+    const { callId, calleeLeitung, andereLeitung } = await aufbau(t);
+    await umgebung.srv.sql(TRANSKRIPT_SQL, [callId, BETREIBER]);
+    const vorher = await nachDemEnde(callId);
+    assert.ok(vorher.transkript >= 1, "Vorbedingung: der Anruf hat ein Transkript");
+    const ausloeser = await scheitertImmer(ENDE_SCHREIBEN, callId, `k7_${nummer}`);
+
+    assert.equal((await sende(callId, "call.hangup", calleeLeitung)).status, HTTP_OK, "Telnyx bekommt auf call.hangup 200");
+    await warteHoechstens(STOERUNG_MS, async () => (await fehlschlaege(ausloeser)) >= 1);
+    assert.ok((await fehlschlaege(ausloeser)) >= 1, "Vorbedingung: Hermes hat versucht, das Ende zu schreiben, und ist gescheitert");
+    await verstrichen(STOERUNG_MS);
+    assert.equal((await anrufende(callId)).status, "active", "Vorbedingung: waehrend der Stoerung ist das Ende nicht gespeichert");
+    assert.ok(befehleFuer(telnyx.auflegen, andereLeitung).length >= 1, "die andere Leitung wird trotz des gescheiterten Endes aufgelegt");
+    assert.deepEqual(
+      await nachDemEnde(callId),
+      { abgerechnet: false, transkript: vorher.transkript, transkriptGeschlossen: false, meldungen: 0 },
+      "solange das Ende nicht gespeichert ist, meldet Hermes dem Kunden keinen gescheiterten Anruf, loescht das Transkript nicht und rechnet nicht ab",
+    );
+
+    await scheitertNichtMehr(ausloeser);
+    const ende = await nichtMehrAktiv(callId, NACH_STOERUNG_SPAETESTENS_MS);
+    assert.notEqual(ende.status, "active", "nach der Stoerung holt Hermes das Ende nach");
+    await warteHoechstens(NACH_STOERUNG_SPAETESTENS_MS, async () => (await nachDemEnde(callId)).abgerechnet);
+    assert.equal((await nachDemEnde(callId)).abgerechnet, true, "nach dem gespeicherten Ende ist der Anruf abgerechnet");
+  });
+}
