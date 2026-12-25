@@ -52,30 +52,6 @@
   letter-spacing: -0.025em;
 }
 
-[data-fassung="desktop"] .ki.geht {
-  animation: desktop-ki-geht 0.34s cubic-bezier(0.5, 0, 0.75, 0) forwards;
-}
-
-[data-fassung="desktop"] .ki.kommt {
-  animation: desktop-ki-kommt 0.72s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-@keyframes desktop-ki-geht {
-  to {
-    opacity: 0;
-    transform: translateY(-0.16em);
-    filter: blur(8px);
-  }
-}
-
-@keyframes desktop-ki-kommt {
-  from {
-    opacity: 0;
-    transform: translateY(0.2em);
-    filter: blur(8px);
-  }
-}
-
 [data-fassung="desktop"] .start-lede {
   max-width: 36ch;
   margin-top: calc(1.25 * var(--e));
@@ -255,11 +231,5 @@
 
   [data-fassung="desktop"] .stimme figcaption {
     font-size: calc(0.75 * var(--e));
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  [data-fassung="desktop"] .ki {
-    animation: none;
   }
 }

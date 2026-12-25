@@ -7,7 +7,9 @@ import Ueberschrift from "../Ueberschrift.astro";
 import VerbindenKnopf from "../VerbindenKnopf.astro";
 import Text from "../../geschichte/Text.astro";
 import { t } from "../../../lib/i18n.js";
+import { assistenten } from "../../../scripts/startseite/assistenten.json";
 import "../../../styles/startseite/handy/start.css";
+import "../../../styles/startseite/handy/bewegung.css";
 ---
 
 <section class="hs" data-anker="top" id="top">
@@ -23,7 +25,9 @@ import "../../../styles/startseite/handy/start.css";
       </div>
       <div class="hs-telefon" role="img" aria-label={t("start.handyAria", "en")} data-i18n-attr="aria-label:start.handyAria">
         <Geraet>
-          <span class="hs-name" slot="name">Claude</span>
+          <div class="hy-namen" slot="name">
+            {assistenten.map(({ id, name }) => <span class={id === "claude" ? "an" : undefined} data-ki={id}>{name}</span>)}
+          </div>
           <div class="hy-unten">
             <div class="hy-schieber">
               <span class="hy-knopf"><Hoerer /></span>

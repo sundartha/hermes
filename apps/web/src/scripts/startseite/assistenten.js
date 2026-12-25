@@ -18,14 +18,14 @@ function zeigeIn(buehne) {
     setze();
   });
 
-  document.addEventListener(ASSISTENT_EVENT, ({ detail }) => {
+  buehne.addEventListener(ASSISTENT_EVENT, ({ detail }) => {
     naechster = detail;
     anrufer.classList.remove("kommt");
     anrufer.classList.add("geht");
   });
 }
 
-export function lassAnrufen(buehne) {
+export function lassAnrufen(buehne, { pausiert = () => false } = {}) {
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   zeigeIn(buehne);
   const handy = buehne.querySelector(".hy");
@@ -34,10 +34,10 @@ export function lassAnrufen(buehne) {
   setTimeout(() => {
     handy.classList.replace("aus", "summt");
     setInterval(() => {
-      if (handy.classList.contains("hy-ruht")) return;
+      if (document.hidden || handy.classList.contains("hy-ruht") || pausiert()) return;
       runde += 1;
       const detail = takt.assistenten[runde % takt.assistenten.length];
-      document.dispatchEvent(new CustomEvent(ASSISTENT_EVENT, { detail }));
+      buehne.dispatchEvent(new CustomEvent(ASSISTENT_EVENT, { detail }));
     }, takt.wechselMs);
   }, takt.erstNachMs);
 }
