@@ -11,6 +11,10 @@ const ENDPOINT = "/api/widerruf";
 export const PREFILL_ENDPOINT = "/api/widerruf/angaben";
 const SIGN_IN_PATH = "/__test-anmelden";
 const SESSION_COOKIE = "sitzung=angemeldet";
+export const WITHDRAW_PAGES = Object.freeze([
+  { form: "/widerruf", undo: "/widerruf/rueckgaengig", langWithoutScripts: "de" },
+  { form: "/neu/widerruf", undo: "/neu/widerruf/rueckgaengig", langWithoutScripts: "en" },
+]);
 const FILE_TYPES = Object.freeze({
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
