@@ -4,7 +4,7 @@ import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { AA_NORMAL_TEXT, RATIO_DECIMALS, contrastOf } from "./kontrast.js";
-import { findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
+import { assertClearOfCutout, findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { LEGAL_TRANSLATION_NOTICE } from "../src/lib/legal.js";
 import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN } from "../src/lib/subscribe.js";
 import { WIDERRUF_LABEL } from "../src/lib/widerruf.js";
@@ -370,15 +370,6 @@ function assertHeadingBand({ band, viewportWidth }, path) {
     band.left <= 0 && band.right >= viewportWidth,
     `${path}: Das Band der Überschrift reicht nur von ${band.left} bis ${band.right} px, das Fenster ist ${viewportWidth} px breit`,
   );
-}
-
-function assertClearOfCutout({ texts, viewportWidth }, { path, cutout }) {
-  const tolerancePx = 1;
-  const covered = texts
-    .filter(({ left, right }) => left < cutout - tolerancePx || right > viewportWidth - cutout + tolerancePx)
-    .map(({ text, left, right }) => `„${text}“ von ${Math.round(left)} bis ${Math.round(right)} px`);
-  assert.ok(texts.length > 0, `${path}: kein sichtbarer Text`);
-  assert.deepEqual(covered, [], `${path}: Text liegt unter der ${cutout} px breiten Kamera-Aussparung: ${covered.join(" | ")}`);
 }
 
 function legalDocument(slug, lang) {

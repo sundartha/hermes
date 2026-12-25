@@ -17,6 +17,7 @@ const KEYS = Object.freeze({
   Enter: { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" },
   ArrowLeft: { key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 },
 });
+const GESTURE_START = Object.freeze({ "x": 160, "y": 300 });
 const VIOLATIONS = "__cspVerstoesse";
 const MOTIONS = "__bewegungen";
 const NOTICEABLE_MS = 50;
@@ -202,29 +203,6 @@ function pageTools(send, sessionId) {
   return { evaluate, until, settle, press, clickAt };
 }
 
-function pageRecorder(send, sessionId, origin) {
-  const foreign = [];
-  const requests = [];
-  let loads = 0;
-  return {
-    foreign,
-    requests,
-    loads: () => loads,
-    handle(message) {
-      if (message.method === "Page.loadEventFired") loads += 1;
-      if (message.method !== "Fetch.requestPaused") return;
-      const { requestId, request } = message.params;
-      requests.push(request.url);
-      if (new URL(request.url).origin === origin) {
-        send("Fetch.continueRequest", { requestId }, sessionId).catch(() => {});
-        return;
-      }
-      foreign.push(request.url);
-      send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" }, sessionId).catch(() => {});
-    },
-  };
-}
-
 async function imitateVisitor(send, sessionId, { userAgent, browserLanguage, reducedMotion }) {
   const language = browserLanguage.split("-")[0];
   await send("Emulation.setUserAgentOverride", { userAgent, acceptLanguage: `${browserLanguage},${language}` }, sessionId);
@@ -243,7 +221,37 @@ function inputTools(send, sessionId) {
     return nodes.filter((node) => !node.ignored).map((node) => ({ role: node.role?.value ?? "", name: node.name?.value ?? "" }));
   }
 
-  return { readAloud };
+  async function dragPage(distance, gestureSourceType) {
+    await send("Input.synthesizeScrollGesture", { ...GESTURE_START, yDistance: distance, gestureSourceType }, sessionId);
+  }
+
+  return {
+    readAloud,
+    swipe: (distance) => dragPage(distance, "touch"),
+    turnWheel: (distance) => dragPage(distance, "mouse"),
+  };
+}
+
+function holdableRequests(resume) {
+  const holds = new Set();
+  return {
+    pass(requestId, url) {
+      const hold = [...holds].find(({ pattern }) => pattern.test(new URL(url).pathname));
+      if (hold) hold.waiting.push(requestId);
+      else resume(requestId);
+    },
+    hold(pattern) {
+      const hold = { pattern, waiting: [] };
+      holds.add(hold);
+      return {
+        count: () => hold.waiting.length,
+        release() {
+          holds.delete(hold);
+          hold.waiting.splice(0).forEach(resume);
+        },
+      };
+    },
+  };
 }
 
 export async function assertClean(tab, { erlaubt = [] } = {}) {
@@ -252,6 +260,40 @@ export async function assertClean(tab, { erlaubt = [] } = {}) {
   assert.deepEqual(foreign, [], "Die Seite fragt einen fremden Ursprung an");
   const { breite, fenster } = await tab.evaluate(`({ breite: document.documentElement.scrollWidth, fenster: innerWidth })`);
   assert.ok(breite <= fenster, `waagrechter Überlauf: ${breite} px bei ${fenster} px Breite`);
+}
+
+export function assertClearOfCutout({ texts, viewportWidth }, { path, cutout }) {
+  const tolerancePx = 1;
+  const covered = texts
+    .filter(({ left, right }) => left < cutout - tolerancePx || right > viewportWidth - cutout + tolerancePx)
+    .map(({ text, left, right }) => `„${text}“ von ${Math.round(left)} bis ${Math.round(right)} px`);
+  assert.ok(texts.length > 0, `${path}: kein sichtbarer Text`);
+  assert.deepEqual(covered, [], `${path}: Text liegt unter der ${cutout} px breiten Kamera-Aussparung: ${covered.join(" | ")}`);
+}
+
+function observePage({ origin, send, sessionId }) {
+  const foreign = [];
+  const requests = [];
+  const scriptErrors = [];
+  const own = holdableRequests((requestId) => send("Fetch.continueRequest", { requestId }, sessionId).catch(() => {}));
+  let loads = 0;
+  function handle({ method, params }) {
+    if (method === "Page.loadEventFired") loads += 1;
+    if (method === "Runtime.exceptionThrown") {
+      const { text, exception } = params.exceptionDetails;
+      scriptErrors.push(exception?.description ?? text);
+    }
+    if (method !== "Fetch.requestPaused") return;
+    const { requestId, request } = params;
+    requests.push(request.url);
+    if (new URL(request.url).origin === origin) {
+      own.pass(requestId, request.url);
+      return;
+    }
+    foreign.push(request.url);
+    send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" }, sessionId).catch(() => {});
+  }
+  return { foreign, requests, scriptErrors, hold: own.hold, loads: () => loads, handle };
 }
 
 export async function startBrowser(chrome, origin) {
@@ -270,8 +312,7 @@ export async function startBrowser(chrome, origin) {
     const { browserContextId } = await send("Target.createBrowserContext", { disposeOnDetach: true });
     const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId });
     const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
-    const page = pageRecorder(send, sessionId, origin);
-    const { foreign, requests } = page;
+    const page = observePage({ origin, send, sessionId });
     pages.set(sessionId, page);
     await send("Page.enable", {}, sessionId);
     await send("Runtime.enable", {}, sessionId);
@@ -296,8 +337,10 @@ export async function startBrowser(chrome, origin) {
     }
 
     return {
-      foreign,
-      requests,
+      foreign: page.foreign,
+      requests: page.requests,
+      scriptErrors: page.scriptErrors,
+      hold: page.hold,
       cdp: (method, params = {}) => send(method, params, sessionId),
       loads: page.loads,
       evaluate,
@@ -316,6 +359,11 @@ export async function startBrowser(chrome, origin) {
         const before = page.loads();
         await send("Page.reload", {}, sessionId);
         await waitForLoad(before);
+      },
+      async back(path) {
+        await evaluate("history.back()");
+        await until(`Zurück auf ${path}`, `location.pathname + location.hash === ${JSON.stringify(path)}`);
+        await settle();
       },
       async resize(size) {
         await setSize(size);
