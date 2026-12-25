@@ -1,6 +1,7 @@
 import { test, before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import {
+  WITHDRAW_PAGES,
   chooseLanguage,
   fieldsOf,
   fill,
@@ -20,7 +21,6 @@ import {
   visibleForm,
 } from "./widerruf-seite.js";
 
-const PAGE = "/widerruf";
 const RECEIVED_AT = "24 December 2026, 15:10 (German time)";
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
@@ -41,23 +41,39 @@ const PAGE_IN = {
     htmlLang: "en",
     titleNamesWithdrawal: true,
     submit: "Confirm withdrawal",
-    legalLinks: { Imprint: "/legal/imprint", Privacy: "/legal/privacy", Terms: "/legal/terms" },
     pressed: ["EN"],
-    menuButton: { closed: "Open menu", open: "Close menu" },
   },
   de: {
     htmlLang: "de",
     titleNamesWithdrawal: true,
     submit: "Widerruf bestätigen",
-    legalLinks: { Impressum: "/impressum", Datenschutz: "/datenschutz", AGB: "/agb" },
     pressed: ["DE"],
-    menuButton: { closed: "Menü öffnen", open: "Menü schließen" },
   },
 };
 const TITLE = { en: /withdraw/i, de: /widerruf/i };
-const TEXTS_IN = {
-  en: ["Pricing", "Log in", "Contact", "Cookie settings", "Accept all", "Necessary only"],
-  de: ["Preise", "Anmelden", "Kontakt", "Cookie-Einstellungen", "Alle akzeptieren", "Nur notwendige"],
+const GERMAN_LEGAL_LINKS = { Impressum: "/impressum", Datenschutz: "/datenschutz", AGB: "/agb" };
+const GERMAN_TEXTS = ["Preise", "Anmelden", "Kontakt", "Cookie-Einstellungen", "Alle akzeptieren", "Nur notwendige"];
+const FRAME_OF = {
+  "/widerruf": {
+    en: {
+      legalLinks: { Imprint: "/legal/imprint", Privacy: "/legal/privacy", Terms: "/legal/terms" },
+      menuButton: { closed: "Open menu", open: "Close menu" },
+      texts: ["Pricing", "Log in", "Contact", "Cookie settings", "Accept all", "Necessary only"],
+    },
+    de: {
+      legalLinks: GERMAN_LEGAL_LINKS,
+      menuButton: { closed: "Menü öffnen", open: "Menü schließen" },
+      texts: GERMAN_TEXTS,
+    },
+  },
+  "/neu/widerruf": {
+    en: {
+      legalLinks: { Imprint: "/impressum", Privacy: "/datenschutz", Terms: "/agb" },
+      menuButton: null,
+      texts: ["Pricing", "Sign in", "Contact", "Cookie settings", "Accept all", "Necessary only"],
+    },
+    de: { legalLinks: GERMAN_LEGAL_LINKS, menuButton: null, texts: GERMAN_TEXTS },
+  },
 };
 
 const GERMAN = /\b(dein|deine|du|wir|bitte|nicht|noch|eingang|eingegangen|widerruf|bestätigung)\b/i;
@@ -88,7 +104,7 @@ beforeEach(() => {
   site.gateway.answer = neverAnswer;
 });
 
-async function withPage(options, run, path = PAGE) {
+async function openAt(path, { options, run }) {
   const page = await openPage(site, path, options);
   try {
     page.text = () => textOf(page.window, page.main);
@@ -98,8 +114,16 @@ async function withPage(options, run, path = PAGE) {
   }
 }
 
+function onEachPage(behaviour, run) {
+  for (const { form } of WITHDRAW_PAGES) {
+    const withPage = (options, check) => openAt(form, { options, run: check });
+    test(`${form}: ${behaviour}`, () => run(withPage, FRAME_OF[form]));
+  }
+}
+
 function menuButtonNames({ document }) {
   const button = document.querySelector("header button[aria-expanded]");
+  if (!button) return null;
   const closed = button.getAttribute("aria-label");
   button.click();
   const open = button.getAttribute("aria-label");
@@ -135,19 +159,20 @@ function allTexts({ window, document }) {
   const menuButton = document.querySelector("header button[aria-expanded]");
   for (const viewport of VIEWPORTS) {
     window.happyDOM.setViewport(viewport);
-    menuButton.click();
+    menuButton?.click();
     document.querySelector("[data-consent-open]").click();
-    if (menuButton.getAttribute("aria-expanded") === "false") menuButton.click();
+    if (menuButton?.getAttribute("aria-expanded") === "false") menuButton.click();
     for (const text of shownTexts(window, document.body)) texts.add(text.replace(/\s+/g, " ").trim());
-    menuButton.click();
+    menuButton?.click();
   }
   return texts;
 }
 
-function assertPageIn(lang, page) {
-  assert.deepEqual(languageState(page, lang), PAGE_IN[lang]);
+function assertPageIn(lang, page, frame) {
+  const { legalLinks, menuButton, texts: frameTexts } = frame[lang];
+  assert.deepEqual(languageState(page, lang), { ...PAGE_IN[lang], legalLinks, menuButton });
   const texts = allTexts(page);
-  const missing = TEXTS_IN[lang].filter((text) => !texts.has(text));
+  const missing = frameTexts.filter((text) => !texts.has(text));
   assert.deepEqual(missing, [], `auf der Seite fehlen Texte in der Sprache ${lang}`);
   return texts;
 }
@@ -170,23 +195,23 @@ async function untilAnswered(page) {
   );
 }
 
-test("/widerruf erscheint ohne gespeicherte Wahl ganz in der Browsersprache, samt Leiste, Fuß und Cookie-Karte", async () => {
+onEachPage("Die Seite erscheint ohne gespeicherte Wahl ganz in der Browsersprache, samt Leiste, Fuß und Cookie-Karte", async (withPage, frame) => {
   const texts = {};
   for (const [lang, browserLanguage] of [["en", "en-US"], ["de", "de-DE"]]) {
     await withPage({ lang: null, browserLanguage }, async (page) => {
-      texts[lang] = assertPageIn(lang, page);
+      texts[lang] = assertPageIn(lang, page, frame);
     });
   }
   assertNothingUntranslated(texts.en, texts.de);
 });
 
-test("EN und DE im Fuß von /widerruf schalten die ganze Seite um, und Eingetipptes bleibt stehen", async () => {
+onEachPage("EN und DE im Fuß schalten die ganze Seite um, und Eingetipptes bleibt stehen", async (withPage, frame) => {
   await withPage({ lang: null, browserLanguage: "de-DE" }, async (page) => {
     fill(page, INPUT);
     const texts = {};
     for (const lang of ["en", "de", "en"]) {
       chooseLanguage(page, lang);
-      texts[lang] = assertPageIn(lang, page);
+      texts[lang] = assertPageIn(lang, page, frame);
       assert.deepEqual(valuesOf(page), INPUT, `nach dem Wechsel auf ${lang.toUpperCase()} fehlen Eingaben`);
     }
     assertNothingUntranslated(texts.en, texts.de);
@@ -194,7 +219,7 @@ test("EN und DE im Fuß von /widerruf schalten die ganze Seite um, und Eingetipp
 });
 
 for (const [from, to, browserLanguage] of [["de", "en", "de-DE"], ["en", "de", "en-US"]]) {
-  test(`Wer auf /widerruf von ${from.toUpperCase()} auf ${to.toUpperCase()} umschaltet und absendet, bekommt die Bestätigung in der Sprache ${to}`, async () => {
+  onEachPage(`Wer von ${from.toUpperCase()} auf ${to.toUpperCase()} umschaltet und absendet, bekommt die Bestätigung in der Sprache ${to}`, async (withPage) => {
     await withPage({ lang: null, browserLanguage }, async (page) => {
       chooseLanguage(page, to);
       await submit(page);
@@ -212,7 +237,7 @@ for (const [situation, answer, expected, forbidden] of [
   ["Ablehnung mit 503", json(HTTP_SERVICE_UNAVAILABLE, { error: "not_saved" }), [REJECTED, TRY_LATER], [RECEIVED]],
   ["unklarer Ausgang nach Verbindungsabbruch", hangUp, [NO_CONFIRMATION, MAY_HAVE_ARRIVED, LOOK_IN_INBOX], [RECEIVED, REJECTED]],
 ]) {
-  test(`/widerruf auf Englisch: ${situation} steht englisch da`, async () => {
+  onEachPage(`Auf Englisch: ${situation} steht englisch da`, async (withPage) => {
     await withPage({ lang: "en", browserLanguage: "de-DE" }, async (page) => {
       site.gateway.answer = answer;
       await submit(page);
@@ -228,7 +253,7 @@ for (const [situation, answer, expected, forbidden] of [
   });
 }
 
-test("/widerruf auf Englisch: „wird gesendet“ und der unklare Ausgang nach 30 Sekunden stehen englisch da", async () => {
+onEachPage("Auf Englisch: „wird gesendet“ und der unklare Ausgang nach 30 Sekunden stehen englisch da", async (withPage) => {
   await withPage({ lang: "en", browserLanguage: "de-DE" }, async (page) => {
     await submit(page);
     await until("englischer Hinweis, dass gesendet wird", () => SENDING.test(page.text()));
@@ -240,7 +265,7 @@ test("/widerruf auf Englisch: „wird gesendet“ und der unklare Ausgang nach 3
   });
 });
 
-test("Schaltet jemand auf /widerruf während des Sendens oder danach um, wechseln Hinweis und Ergebnis mit", async () => {
+onEachPage("Schaltet jemand während des Sendens oder danach um, wechseln Hinweis und Ergebnis mit", async (withPage) => {
   await withPage({ lang: "en" }, async (page) => {
     let respond;
     site.gateway.answer = (res) => {
@@ -272,14 +297,16 @@ test("Die übrigen Unterseiten behalten ihre Sprache und haben keine Umschaltkn�
     ["/legal/imprint", "en", "de"],
   ]) {
     let delivered;
-    await withPage({ scripts: false }, async ({ document }) => {
+    const readDelivered = ({ document }) => {
       delivered = { title: document.title, text: document.body.textContent };
-    }, path);
-    await withPage({ lang: chosen }, async (page) => {
+    };
+    await openAt(path, { options: { scripts: false }, run: readDelivered });
+    const assertUnchanged = (page) => {
       const { document } = page;
       assert.equal(document.documentElement.lang, own, path);
       assert.deepEqual({ title: document.title, text: document.body.textContent }, delivered, `${path} hat die Sprache gewechselt`);
       assert.equal(languageButtons(page).length, 0, `${path} hat Umschaltknöpfe`);
-    }, path);
+    };
+    await openAt(path, { options: { lang: chosen }, run: assertUnchanged });
   }
 });

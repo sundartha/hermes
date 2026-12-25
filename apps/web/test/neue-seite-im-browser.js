@@ -5,6 +5,7 @@ import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { findChrome } from "../../../test/gemeinsam/widget-im-rahmen.js";
 import { launch } from "../../../test/gemeinsam/widget-ladezeit-messen.mjs";
+import { securityHeaders } from "../../../src/middleware.ts";
 
 const RENDER_YAML = fileURLToPath(new URL("../../../render.yaml", import.meta.url));
 const DEADLINE_MS = 15_000;
@@ -48,6 +49,14 @@ export function websiteCsp() {
   return hit[1].trim().replace(/^["']|["']$/g, "");
 }
 
+export function gatewayCsp() {
+  let headers = {};
+  securityHeaders({ path: "/" }, { set: (values) => { headers = values; } }, () => {});
+  const csp = headers["Content-Security-Policy"];
+  if (!csp) throw new Error("Das Gateway setzt keine Content-Security-Policy");
+  return csp;
+}
+
 function fileFor(distDir, pathname) {
   const clean = normalize(decodeURIComponent(pathname)).replace(/^(\.\.[/\\])+/, "");
   const direct = join(distDir, clean);
@@ -56,11 +65,17 @@ function fileFor(distDir, pathname) {
   return existsSync(index) ? index : null;
 }
 
-export async function serveSite(distDir, { extraHeaders = {} } = {}) {
-  const csp = websiteCsp();
-  const server = createServer((request, response) => {
-    const file = fileFor(distDir, new URL(request.url, "http://x").pathname);
+export async function serveSite(distDir, { csp = websiteCsp(), respond = () => null, extraHeaders = {} } = {}) {
+  const server = createServer(async (request, response) => {
+    const path = new URL(request.url, "http://x").pathname;
     const headers = { "Content-Security-Policy": csp, "Cache-Control": "no-store", ...extraHeaders };
+    const reply = await respond({ method: request.method, path });
+    if (reply) {
+      response.writeHead(reply.status, { ...headers, "Content-Type": reply.type });
+      response.end(reply.body);
+      return;
+    }
+    const file = fileFor(distDir, path);
     if (!file) {
       response.writeHead(HTTP_NOT_FOUND, { ...headers, "Content-Type": "text/plain" });
       response.end("not found");
@@ -243,7 +258,7 @@ export async function startBrowser(chrome, origin) {
     if (page) page.handle(message);
   });
 
-  async function openTab({ width, height, browserLanguage = "en-US", cutout = 0 }) {
+  async function openTab({ width, height, browserLanguage = "en-US", cutout = 0, beforeScripts = [] }) {
     const { browserContextId } = await send("Target.createBrowserContext", { disposeOnDetach: true });
     const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId });
     const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
@@ -253,6 +268,7 @@ export async function startBrowser(chrome, origin) {
     await send("Runtime.enable", {}, sessionId);
     await send("Fetch.enable", { patterns: [{ urlPattern: "*" }] }, sessionId);
     await send("Page.addScriptToEvaluateOnNewDocument", { source: RECORD_VIOLATIONS }, sessionId);
+    for (const source of beforeScripts) await send("Page.addScriptToEvaluateOnNewDocument", { source }, sessionId);
     await imitateVisitor(send, sessionId, { userAgent, browserLanguage });
     const setSize = (size) =>
       send("Emulation.setDeviceMetricsOverride", { width: size.width, height: size.height, deviceScaleFactor: 1, mobile: false }, sessionId);
@@ -302,6 +318,10 @@ export async function startBrowser(chrome, origin) {
       async resize(size) {
         await setSize(size);
         await settle();
+      },
+      async visited() {
+        const { currentIndex, entries } = await send("Page.getNavigationHistory", {}, sessionId);
+        return entries.slice(0, currentIndex + 1).map((entry) => entry.url);
       },
       async press(name) {
         await send("Input.dispatchKeyEvent", { ...KEYS[name], type: "keyDown" }, sessionId);

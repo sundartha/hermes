@@ -60,13 +60,13 @@ test("Anfrage-Regel: eine andere Datei in src/utils/ darf es nicht", async () =>
   const gefunden = await befunde("src/utils/anderes.js", 'fetch("https://x.test");\n');
   assert.equal(gefunden.length, 1);
 });
-test("Anfrage-Regel: unter test/ gilt die Fristregel, fetch mit Frist bleibt still", () =>
-  erwarteKeinen("test/probe-anfrage.js", MIT_FRIST));
-test("Anfrage-Regel: unter test/ meldet fetch ohne Frist die Testmeldung", async () => {
-  const gefunden = await befunde("test/probe-anfrage.js", 'fetch("https://x.test");\n');
-  assert.equal(gefunden.length, 1);
-  assert.match(gefunden[0].message, /abrufMitFrist/);
-});
+for (const [name, quelltext] of Object.entries({
+  "fetch ohne Frist": 'fetch("https://x.test");\n',
+  "http.request ohne Frist": 'import http from "node:http";\nhttp.request("http://x.test");\n',
+})) {
+  test(`Anfrage-Regel: ${name} ist unter test/ erlaubt, die einzige Frist dort ist die Zeitgrenze des Tests`, () =>
+    erwarteKeinen("test/probe-anfrage.js", quelltext));
+}
 
 test("Anfrage-Regel: es gibt keine Bestandsliste mehr", () => {
   assert.equal(existsSync(resolve(WURZEL, "tools/basis/anfrage-mit-frist.json")), false);
