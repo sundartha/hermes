@@ -97,6 +97,11 @@
   opacity: 0.7;
 }
 
+/* Beim Öffnen steht der Fokus auf der Überschrift; sie ist kein Bedienelement. */
+.vb h2:focus {
+  outline: 0;
+}
+
 .vb h2 {
   margin: 1.375rem 0 0;
   font: 400 2.25rem / 1.04 var(--serif);
@@ -184,6 +189,7 @@
   text-overflow: ellipsis;
   font-size: 0.9062rem;
   line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .vb-kopie {
@@ -259,5 +265,172 @@
   from {
     opacity: 0;
     transform: translateY(1rem) scale(0.97);
+  }
+}
+
+.schleier {
+  display: none;
+}
+
+/* Am Handy ist die Karte ein Blatt von unten (vorlage/handy/start.css). */
+@media (max-width: 559.98px) {
+  .vb {
+    inset: 0;
+    width: 100%;
+    max-width: 30rem;
+    max-height: calc(100dvh - 1.5rem);
+    margin: auto auto 0;
+    overflow: hidden;
+    border-radius: 1.75rem 1.75rem 0 0;
+    background: #e8e0d4;
+  }
+
+  .vb[open] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Safari färbt die Flächen hinter Uhr und Adressleiste nach einer deckenden Fläche über den ganzen
+     Bildschirm und behält davon einen Rest. Deshalb kein gefärbter Hintergrund, sondern ein Schleier in der
+     Seite, der nach oben ausläuft. */
+  .vb::backdrop {
+    background: transparent;
+  }
+
+  body:has(.schleier) {
+    position: relative;
+  }
+
+  .schleier {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 6;
+    pointer-events: none;
+    opacity: 0;
+    background: linear-gradient(to bottom, rgba(24, 9, 13, 0) var(--so, 0px), rgba(24, 9, 13, 0.64) calc(var(--so, 0px) + 7rem));
+  }
+
+  .schleier:has(+ .vb[open]) {
+    opacity: 1;
+  }
+
+  .vb-innen {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 1.5rem max(1.25rem, env(safe-area-inset-right)) calc(1.25rem + env(safe-area-inset-bottom))
+      max(1.25rem, env(safe-area-inset-left));
+    background:
+      radial-gradient(90% 60% at 100% 0, rgba(196, 140, 128, 0.4), transparent 70%),
+      radial-gradient(90% 46% at 100% 52%, rgba(200, 166, 115, 0.6), transparent 70%);
+  }
+
+  .vb-zu {
+    right: 1rem;
+    top: 0.875rem;
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .vb h2 {
+    max-width: 15ch;
+    margin-top: 1.25rem;
+    font-size: 2rem;
+  }
+
+  .vb-liste a {
+    grid-template-columns: 1.875rem 1fr auto;
+    gap: 0.25rem 0.875rem;
+    min-height: 4.25rem;
+    padding: 0.875rem 1.125rem;
+  }
+
+  .vb-liste .lk,
+  .vb-liste i {
+    grid-row: 1 / 3;
+  }
+
+  .vb-liste i {
+    grid-column: 3;
+  }
+
+  .vb-liste b {
+    align-self: end;
+  }
+
+  .vb-liste a > span:not(.lk) {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: start;
+  }
+
+  .vb-andere p {
+    font-size: 1rem;
+  }
+
+  .vb-zeile,
+  .vb-zeile.ganz {
+    display: block;
+    margin: 0;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  .vb-andere blockquote {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    margin: 1.5rem 0.75rem 0.75rem;
+    white-space: normal;
+    background: #e2dbd0;
+    box-shadow: 0 0 0 0.75rem #e2dbd0;
+    font-size: 0.875rem;
+  }
+
+  .vb-zeile.ganz blockquote {
+    display: block;
+  }
+
+  .vb-zeile .vb-kopie,
+  .vb-zeile.ganz .vb-kopie {
+    width: 100%;
+    min-height: 3rem;
+    margin-top: 1.375rem;
+  }
+}
+
+/* iPhone: Das Blatt reicht bis zum unteren Bildschirmrand, auch hinter der schwebenden Adressleiste. */
+@media (max-width: 559.98px) {
+  @supports (-webkit-touch-callout: none) and (height: 1lvh) {
+    .vb {
+      --unter: max(0px, calc(100lvh - 100dvh));
+      max-height: calc(100dvh - 1.5rem + var(--unter));
+      margin-bottom: calc(-1 * var(--unter));
+    }
+
+    .vb-innen {
+      padding-bottom: calc(1.25rem + env(safe-area-inset-bottom) + var(--unter));
+    }
+  }
+}
+
+@media (max-width: 559.98px) and (prefers-reduced-motion: no-preference) {
+  .vb[open] {
+    animation-name: vb-blatt;
+  }
+
+  .schleier {
+    transition: opacity 0.34s ease;
+  }
+}
+
+/* translate, nicht transform: Das Blatt kommt ganz von unten. */
+@keyframes vb-blatt {
+  from {
+    translate: 0 100%;
   }
 }

@@ -3,9 +3,12 @@ import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import {
-  CLIPBOARD_ALLOWED, CLIPBOARD_MISSING, CLIPBOARD_REFUSED, assertClean, clickByText, findChrome, headingInWindow, isShown, serveSite, shownText, startBrowser,
+  CLIPBOARD_ALLOWED, CLIPBOARD_MISSING, CLIPBOARD_REFUSED, assertClean, clickByText, findChrome, headingInWindow, isShown, serveSite, startBrowser,
 } from "./neue-seite-im-browser.js";
-import { DESKTOP_VERSION, assertNothingForbidden, assertOnlyLanguage, assertReadable, inPage, inScope } from "./startseite-im-browser.js";
+import {
+  DESKTOP_VERSION, SAFARI_GIVES_CLICKED_BUTTONS_NO_FOCUS, assertCardWalk, assertNothingForbidden, assertOnlyLanguage, assertReadable, inPage, inScope, named,
+  withPromptAllowedToBeShortened,
+} from "./startseite-im-browser.js";
 import { STRINGS } from "../src/lib/i18n.js";
 
 const APP = "https://app.sundartha.com";
@@ -43,14 +46,6 @@ const WORDS = Object.freeze({
 const NOT_TRANSLATED = ["Starter", "Pro", "Claude", "ChatGPT", "→", "×"];
 const PLANS_HEADING_PARTS = STRINGS.en["tarif.titel"];
 const PLANS_HEADING = PLANS_HEADING_PARTS.map((part) => part.text ?? part).join("");
-const SAFARI_GIVES_CLICKED_BUTTONS_NO_FOCUS = `addEventListener("mousedown", (event) => {
-  if (event.target.closest("button")) event.preventDefault();
-}, true);`;
-
-function named(label) {
-  const candidates = inScope("a, button");
-  return candidates.findLast((element) => element.getAttribute("aria-label") === label || shownText(element).startsWith(label));
-}
 
 function centerOf(label) {
   const element = named(label);
@@ -157,12 +152,6 @@ async function assertFocusBack(tab, { where, after }) {
 
 function lookAt(tab, scope) {
   return ask(tab, "whatIsShown()", scope);
-}
-
-function withPromptAllowedToBeShortened(seen, lang) {
-  const prompt = STRINGS[lang]["vb.auftrag"];
-  const texts = seen.texts.map((entry) => (entry.text === prompt ? { ...entry, outside: false, clipped: false, covered: false } : entry));
-  return { ...seen, texts };
 }
 
 function textsOf(seen) {
@@ -304,8 +293,10 @@ function placeTests(inTab) {
   test("Bei 390 px lädt kein Bild der Desktop-Abschnitte", () =>
     inTab(PHONE, async (tab) => {
       await openPage(tab, HOME);
+      const loaded = await tab.evaluate(`[...document.querySelectorAll('[data-fassung="desktop"] img')].filter((picture) => !picture.closest("[data-geschichte]")).map((picture) => picture.complete)`);
+      assert.ok(loaded.length > 0, "Die Desktop-Abschnitte haben kein Bild, der Test misst nichts");
+      assert.ok(!loaded.includes(true), "Auf dem Handy lädt die Seite ein Bild der ausgeblendeten Desktop-Abschnitte");
       const pictures = await ask(tab, "picturesOnlyInDesktopSections()");
-      assert.ok(pictures.length > 0, "Die Desktop-Abschnitte haben kein eigenes Bild, der Test misst nichts");
       assert.deepEqual(tab.requests.filter((url) => pictures.includes(url)), [], "Auf dem Handy lädt die Seite Bilder, die dort niemand sieht");
     }));
 }
@@ -359,23 +350,9 @@ function sharedCriteriaTests(inTab) {
 
       await tab.press("Enter");
       await assertCardOpen(tab, "Enter");
-      await assertCardWalk(tab);
+      await assertCardWalk(tab, (call) => ask(tab, call, CARD));
       assert.deepEqual(await tab.motions(), [], "Trotz „weniger Bewegung“ laufen Animationen");
     }));
-}
-
-async function assertCardWalk(tab) {
-  const names = (await ask(tab, "controls()", CARD)).map(({ name }) => name);
-  for (const name of ["Claude", "ChatGPT"]) assert.ok(names.some((candidate) => candidate.startsWith(name)), `In der Karte fehlt „${name}“`);
-  const focusedLook = new Map();
-  const restingLook = new Map();
-  for (let step = 0; step <= names.length + 1; step += 1) {
-    const current = await ask(tab, "focused()", CARD);
-    for (const { name, look } of await ask(tab, "controls()", CARD)) (name === current?.name ? focusedLook : restingLook).set(name, look);
-    await tab.press("Tab");
-  }
-  assert.deepEqual(names.filter((name) => !focusedLook.has(name)), [], "Mit Tab in der Karte nicht erreichbar");
-  assert.deepEqual(names.filter((name) => focusedLook.get(name) === restingLook.get(name)), [], "Zeigt in der Karte den Fokus nicht");
 }
 
 describe("Startseite /neu/ am Desktop: Schluss und Karte „Assistenten verbinden“", { skip: SKIP }, () => {

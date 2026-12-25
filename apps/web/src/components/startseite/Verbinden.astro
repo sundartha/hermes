@@ -12,11 +12,12 @@ const assistenten = [
 ];
 ---
 
+<div class="schleier" aria-hidden="true"></div>
 <dialog class="vb" aria-labelledby="vb-titel">
   <div class="vb-innen">
     <button type="button" class="vb-zu" data-zu aria-label={t("vb.schliessen", "en")} data-i18n-attr="aria-label:vb.schliessen">×</button>
     <Text tag="p" class="vb-marke" schluessel="vb.marke" />
-    <Text tag="h2" id="vb-titel" schluessel="vb.titel" />
+    <Text tag="h2" id="vb-titel" schluessel="vb.titel" tabindex="-1" autofocus />
     <div class="vb-liste">
       {assistenten.map(({ name, logo }) => (
         <a href="#preise" data-zu data-wahl>
@@ -31,7 +32,7 @@ const assistenten = [
       <Text tag="p" schluessel="vb.andere" />
       <div class="vb-zeile">
         <Text tag="blockquote" schluessel="vb.auftrag" />
-        <Text tag="button" type="button" class="vb-kopie" schluessel="vb.kopieren" />
+        <Text tag="button" type="button" class="vb-kopie" data-dauer="1800" schluessel="vb.kopieren" />
       </div>
     </div>
   </div>

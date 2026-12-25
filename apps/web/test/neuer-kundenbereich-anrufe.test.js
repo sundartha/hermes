@@ -123,7 +123,6 @@ const OLDER = Object.freeze(["Seneca", "Livia"]);
 const JUST_ARRIVED = Object.freeze({ ...earlier("Augustus", "2027-01-09"), startedAt: "2027-01-10T14:58:00+01:00", answeredAt: null, endedAt: "2027-01-10T14:59:00+01:00" });
 
 const having = (options) => ({ language } = {}) => account({ language, ...options });
-const allTexts = (seen) => seen.texts.join(" ");
 const withoutSpaces = (text) => text.replace(/[\s()/-]/g, "");
 
 const inPage = (expression) => `(() => { ${IN_PAGE}; return ${expression}; })()`;
@@ -139,7 +138,9 @@ const sheetSays = (text) => inPage(`Boolean(openSheet()?.texts.join(" ").include
 const NO_SHEET = `!document.querySelector("dialog[open]")`;
 const WHOLE_DOCUMENT = `document.body.textContent`;
 const detailsSay = (size, text) => (size === DESKTOP ? textIsShown(text) : sheetSays(text));
-const detailsHaveHeading = (size, heading) => inPage(`(${size === DESKTOP ? "shownTexts()" : "openSheet()?.texts ?? []"}).includes(${JSON.stringify(heading)})`);
+const OPEN_ENTRY = `document.querySelector('main li:has(button[aria-expanded="true"])')`;
+const openCallTexts = (size) => (size === DESKTOP ? `(${OPEN_ENTRY} ? shownTexts(${OPEN_ENTRY}) : [])` : "(openSheet()?.texts ?? [])");
+const detailsHaveHeading = (size, heading) => inPage(`${openCallTexts(size)}.includes(${JSON.stringify(heading)})`);
 
 async function withCalls({ size = DESKTOP, calls, ...options }, check) {
   await withTab({ size, reply: having({ ...options, calls }), beforeScripts: [FIXED_CLOCK, TAB_AND_CLOCK] }, async (tab) => {
@@ -159,8 +160,10 @@ async function openCall(tab, size, { name, says }) {
   return lookWhen(tab, `Der Anruf „${name}“ ist offen und zeigt „${says}“`, detailsSay(size, says));
 }
 
-async function shownDetails(tab, size, seen) {
-  return size === DESKTOP ? seen.texts : (await tab.evaluate(SHEET)).texts;
+async function shownDetails(tab, size) {
+  const texts = await tab.evaluate(inPage(openCallTexts(size)));
+  assert.ok(texts.length, "Kein Anruf ist geöffnet");
+  return texts;
 }
 
 function assertSays(texts, ...sentences) {
@@ -280,8 +283,8 @@ function rowTests() {
           await seeRow(tab, INBOUND.result.outcome);
           const text = await tab.evaluate(rowText(INBOUND.result.outcome));
           assert.ok(text.includes(UNKNOWN_NUMBER), `„${UNKNOWN_NUMBER}“ fehlt in der Zeile: ${text}`);
-          const seen = await openCall(tab, size, { name: UNKNOWN_NUMBER, says: INBOUND.summary });
-          assertNoNumber(await shownDetails(tab, size, seen), from);
+          await openCall(tab, size, { name: UNKNOWN_NUMBER, says: INBOUND.summary });
+          assertNoNumber(await shownDetails(tab, size), from);
         });
       });
     }
@@ -289,8 +292,8 @@ function rowTests() {
 
   test("Hat der Anrufer einen Namen, aber keine Nummer, steht nur der Name da", async () => {
     await withCalls({ calls: [{ ...INBOUND, from: "anonymous" }] }, async (tab) => {
-      const seen = await openCall(tab, DESKTOP, { name: INBOUND.callerName, says: INBOUND.summary });
-      assertNoNumber(seen.texts, "anonymous");
+      await openCall(tab, DESKTOP, { name: INBOUND.callerName, says: INBOUND.summary });
+      assertNoNumber(await shownDetails(tab, DESKTOP), "anonymous");
     });
   });
 
@@ -306,10 +309,11 @@ function rowTests() {
   test("Eine Nummer mit Leerzeichen und Bindestrich gilt weiter als Nummer", async () => {
     const from = "+49 171 392-0012";
     await withCalls({ calls: [{ ...INBOUND, ...nameless, from }] }, async (tab) => {
-      const seen = await openCall(tab, DESKTOP, { name: INBOUND.result.outcome, says: INBOUND.summary });
-      assertSilentAbout(seen.texts, UNKNOWN_NUMBER);
-      assert.ok(seen.texts.includes(NUMBER_HEADING), "Die Überschrift „Nummer“ fehlt");
-      assert.ok(withoutSpaces(allTexts(seen)).includes(withoutSpaces(from)), `Die Nummer ${from} fehlt (gesehen: ${seen.texts.join(" | ")})`);
+      await openCall(tab, DESKTOP, { name: INBOUND.result.outcome, says: INBOUND.summary });
+      const details = await shownDetails(tab, DESKTOP);
+      assertSilentAbout(details, UNKNOWN_NUMBER);
+      assert.ok(details.includes(NUMBER_HEADING), "Die Überschrift „Nummer“ fehlt");
+      assert.ok(withoutSpaces(details.join(" ")).includes(withoutSpaces(from)), `Die Nummer ${from} fehlt (gesehen: ${details.join(" | ")})`);
     });
   });
 
@@ -346,8 +350,8 @@ function statusTests() {
           assert.ok(text.includes(label), `„${label}“ fehlt in der Zeile: ${text}`);
           assert.doesNotMatch(text, NOTHING_LIKE_A_DURATION);
           await tab.evaluate(clickRow(call.recipientName));
-          const seen = await lookWhen(tab, "Der Anruf ist offen und nennt die Nummer", detailsHaveHeading(size, NUMBER_HEADING));
-          const details = await shownDetails(tab, size, seen);
+          await lookWhen(tab, "Der Anruf ist offen und nennt die Nummer", detailsHaveHeading(size, NUMBER_HEADING));
+          const details = await shownDetails(tab, size);
           assertSays(details, label);
           assert.doesNotMatch(details.join(" "), NOTHING_LIKE_A_DURATION);
         });
@@ -370,8 +374,8 @@ function statusTests() {
           assert.ok(spoken?.name.includes(INCOMING), `„${INCOMING}“ wird nicht vorgelesen: ${spoken?.name}`);
           assert.doesNotMatch(`${text} ${spoken.name}`, /abgenommen/);
           await tab.evaluate(clickRow(call.callerName));
-          const seen = await lookWhen(tab, "Der Anruf ist offen und nennt die Nummer", detailsHaveHeading(size, NUMBER_HEADING));
-          const details = await shownDetails(tab, size, seen);
+          await lookWhen(tab, "Der Anruf ist offen und nennt die Nummer", detailsHaveHeading(size, NUMBER_HEADING));
+          const details = await shownDetails(tab, size);
           assertSays(details, label);
           assertSilentAbout(details, "abgenommen");
         });
@@ -397,8 +401,8 @@ function statusTests() {
 
   test("Ein Gespräch von 20 Sekunden steht nicht als „0 Min.“ oder „kein Gespräch“ da", async () => {
     await withCalls({ calls: [{ ...OUTBOUND, endedAt: "2027-01-10T14:32:30+01:00" }] }, async (tab) => {
-      const seen = await openCall(tab, DESKTOP, { name: OUTBOUND.recipientName, says: OUTBOUND.summary });
-      assert.doesNotMatch(allTexts(seen), /(?<!\d)0 Min|kein Gespräch/);
+      await openCall(tab, DESKTOP, { name: OUTBOUND.recipientName, says: OUTBOUND.summary });
+      assert.doesNotMatch((await shownDetails(tab, DESKTOP)).join(" "), /(?<!\d)0 Min|kein Gespräch/);
     });
   });
 }
@@ -420,9 +424,9 @@ function detailTests() {
       assertSilentAbout(closed.texts, OUTBOUND.summary, PROMISED);
       const spoken = (await tab.readAloud("document.body")).map(({ name }) => name).join(" ");
       assert.ok(!spoken.includes(OUTBOUND.summary), "Vorleseprogramme lesen den zugeklappten Anruf vor");
-      const seen = await openCall(tab, DESKTOP, { name: OUTBOUND.recipientName, says: OUTBOUND.summary });
+      await openCall(tab, DESKTOP, { name: OUTBOUND.recipientName, says: OUTBOUND.summary });
       assert.ok(await tab.evaluate(NO_SHEET), "Am Desktop liegt ein Blatt über der Seite");
-      assertDetailsComplete(seen.texts);
+      assertDetailsComplete(await shownDetails(tab, DESKTOP));
       const [open, next, summary] = await tab.evaluate(inPage(`[callRow(${JSON.stringify(NEWEST[0])}), callRow(${JSON.stringify(NEWEST[1])})].map(boxOf).concat(boxOfText(${JSON.stringify(OUTBOUND.summary)}))`));
       assert.ok(summary.top > open.top && summary.bottom <= next.top + ROUNDING, "Der Bericht steht nicht zwischen diesem Anruf und dem nächsten");
       await tab.evaluate(clickRow(OUTBOUND.recipientName));
@@ -446,8 +450,8 @@ function detailTests() {
     test(`${size.width} px: Was der Server nicht kennt, fehlt im geöffneten Anruf samt Überschrift`, async () => {
       const bare = { ...INBOUND, callerName: null, from: null, answeredAt: null, result: null };
       await withCalls({ size, calls: [bare] }, async (tab) => {
-        const seen = await openCall(tab, size, { name: UNKNOWN_NUMBER, says: INBOUND.summary });
-        const details = await shownDetails(tab, size, seen);
+        await openCall(tab, size, { name: UNKNOWN_NUMBER, says: INBOUND.summary });
+        const details = await shownDetails(tab, size);
         assertSilentAbout(details, PROMISED, NEXT_STEP, READ_ALONG, "null", "undefined", "NaN");
         for (const heading of [NUMBER_HEADING, "Dauer", "Ergebnis"]) assert.ok(!details.includes(heading), `Die Überschrift „${heading}“ steht ohne Inhalt da`);
       });
@@ -456,8 +460,8 @@ function detailTests() {
 
   test("Fehlt nur die Zusammenfassung, steht das Ergebnis trotzdem da", async () => {
     await withCalls({ calls: [{ ...OUTBOUND, summary: null }] }, async (tab) => {
-      const seen = await openCall(tab, DESKTOP, { name: OUTBOUND.recipientName, says: OUTBOUND.result.outcome });
-      assertSilentAbout(seen.texts, "Zusammenfassung", "null");
+      await openCall(tab, DESKTOP, { name: OUTBOUND.recipientName, says: OUTBOUND.result.outcome });
+      assertSilentAbout(await shownDetails(tab, DESKTOP), "Zusammenfassung", "null");
     });
   });
 }
@@ -481,8 +485,8 @@ function conversationTests() {
       await withCalls({ calls: [call] }, async (tab) => {
         await seeRow(tab, call.recipientName);
         await tab.evaluate(clickRow(call.recipientName));
-        const seen = await lookWhen(tab, "Der Anruf ist offen und nennt die Nummer", detailsHaveHeading(DESKTOP, NUMBER_HEADING));
-        assertSilentAbout(seen.texts, READ_ALONG);
+        await lookWhen(tab, "Der Anruf ist offen und nennt die Nummer", detailsHaveHeading(DESKTOP, NUMBER_HEADING));
+        assertSilentAbout(await shownDetails(tab, DESKTOP), READ_ALONG);
       });
     });
   }
@@ -519,7 +523,7 @@ function foreignTextTests() {
         await tab.evaluate(clickButton(READ_ALONG));
         const seen = await lookWhen(tab, "Der Wortlaut steht als Text da", detailsSay(size, hostile.transcript[0].text));
         const { outcome, counterpartyCommitments, nextStep } = hostile.result;
-        assertSays(await shownDetails(tab, size, seen), outcome, ...counterpartyCommitments, nextStep);
+        assertSays(await shownDetails(tab, size), outcome, ...counterpartyCommitments, nextStep);
         assertSays(seen.texts, hostile.goal);
         assert.equal(await tab.evaluate(`document.querySelectorAll('img[src="x"]').length`), 0, "Fremdes HTML ist Teil der Seite geworden");
         assert.equal(await tab.evaluate("window.__ausgefuehrt ?? null"), null, "Fremdes HTML wurde ausgeführt");
@@ -650,17 +654,17 @@ function refreshTests() {
   for (const size of [PHONE, DESKTOP]) {
     test(`${size.width} px: Wer nach Mitternacht zurückkehrt, liest „Gestern“ statt „Heute“, und der offene Anruf bleibt offen`, async () => {
       await withCalls({ size, calls: FIVE }, async (tab) => {
-        const open = await openCall(tab, size, { name: OUTBOUND.recipientName, says: OUTBOUND.summary });
-        assertSays(await shownDetails(tab, size, open), "Heute, 10. Januar");
+        await openCall(tab, size, { name: OUTBOUND.recipientName, says: OUTBOUND.summary });
+        assertSays(await shownDetails(tab, size), "Heute, 10. Januar");
         await tab.evaluate(LEAVE_TAB);
         await tab.evaluate(`__spaeter(${TEN_HOURS_MS})`);
         await tab.evaluate(RETURN_TO_TAB);
         const today = rowText(OUTBOUND.recipientName);
-        const seen = await lookWhen(tab, "Beim Anruf vom Vortag steht „Gestern“ statt „Heute“", `${today}.includes("Gestern") && !${today}.includes("Heute")`);
+        await lookWhen(tab, "Beim Anruf vom Vortag steht „Gestern“ statt „Heute“", `${today}.includes("Gestern") && !${today}.includes("Heute")`);
         const dayBefore = await tab.evaluate(rowText(INBOUND.callerName));
         assert.match(dayBefore, /9\. Jan/);
         assert.doesNotMatch(dayBefore, /Heute|Gestern/);
-        assertSays(await shownDetails(tab, size, seen), OUTBOUND.summary, "Gestern, 10. Januar");
+        assertSays(await shownDetails(tab, size), OUTBOUND.summary, "Gestern, 10. Januar");
       });
     });
   }
