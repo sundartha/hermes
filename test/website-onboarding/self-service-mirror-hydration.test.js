@@ -16,6 +16,7 @@ import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { TENANT_STATUS, tenantIdForSubject } from "../../src/begriffe/mandant.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { anstossImProbelauf } from "../helpers/anstoss-im-probelauf.js";
+import { fuehrtAuf, mitTarif, ZIEL } from "../helpers/rueckkehr-ziel.js";
 
 const SECRET = "mirror-hydration-secret-0123456789";
 const SUB = "sub-mirror";
@@ -28,7 +29,6 @@ const PERIOD_END = 1893456000;
 const PERIOD_START = 1890864000;
 const PLAN = "starter";
 const SESSION_TTL_S = 3600;
-const RETURN_SUB_OK = "/app?sub=ok";
 
 const CONFIG = Object.freeze({
   paymentEnabled: true,
@@ -175,7 +175,7 @@ test("(2) ganze Kette: Rueckkehr bucht+aktiviert+provisioniert auf dem realen Si
 
     const ret = await billingReturn(s.base, cookie, `session_id=${SESSION}&plan=${PLAN}`);
     assert.equal(ret.status, 302);
-    assert.equal(ret.location, RETURN_SUB_OK);
+    fuehrtAuf(ret.location, mitTarif(ZIEL.FERTIG, PLAN), "das Abo ist gebucht");
 
     const gelesen = await s.store.aboGelesen(TENANT);
     assert.equal(gelesen.abo.subscriptionId, "sub_new", "Abo in der Datenbank");

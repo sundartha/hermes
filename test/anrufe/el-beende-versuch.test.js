@@ -721,3 +721,10 @@ test("F3: ein ungemessener Fehlerstatus (500) bleibt VORUEBERGEHEND - der Poll h
   );
   assert.equal(call.status, "completed", "das ECHTE Ergebnis kommt an, sobald der Anbieter antwortet");
 });
+
+for (const fehlend of ["beendeAnruf", "ergebnisSchreiben"]) {
+  test(`Der Anrufstart lässt sich ohne ${fehlend} nicht aufbauen und nennt die fehlende Funktion, statt erst am Ende eines Anrufs zu scheitern`, () => {
+    const abschluss = { beendeAnruf, ergebnisSchreiben, [fehlend]: undefined };
+    assert.throws(() => makeElevenLabsOutbound({ store: {}, config: elConfig(), ...abschluss }), new RegExp(`\\b${fehlend}\\b`));
+  });
+}
