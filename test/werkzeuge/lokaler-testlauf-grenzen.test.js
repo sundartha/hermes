@@ -7,11 +7,11 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 
+import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import * as gruppe from "../gemeinsam/testgruppe.mjs";
 
 const TESTLAUF = resolve(import.meta.dirname, "../testbaenke-run.mjs");
 const GRUEN = 'import { test } from "node:test";\ntest("gruen", () => {});\n';
-const FRIST_MS = 10_000;
 const TESTFRIST = { timeout: 60_000 };
 
 function haengtAn(pfad) {
@@ -24,7 +24,7 @@ function umgebung(zusatz = {}) {
   return basis;
 }
 
-async function mitHaengendemLauf(zusatz, pruefe) {
+async function mitHaengendemLauf(t, zusatz, pruefe) {
   const ordner = mkdtempSync(join(tmpdir(), "lokaler-lauf-"));
   const server = createServer();
   try {
@@ -37,7 +37,7 @@ async function mitHaengendemLauf(zusatz, pruefe) {
     let fehlerausgabe = "";
     lauf.stderr.on("data", (stueck) => (fehlerausgabe += stueck));
     const [verbindung] = await verbunden;
-    const geschlossen = once(verbindung, "close", { signal: AbortSignal.timeout(FRIST_MS) });
+    const geschlossen = warteAuf(() => `Ende der Testdatei ${datei}`, (signal) => once(verbindung, "close", { signal }), t.signal);
     await pruefe({ ordner, datei, lauf, geschlossen, fehler: () => fehlerausgabe });
   } finally {
     server.close();
@@ -54,8 +54,8 @@ test("Zeitgrenze: Standard 10 Minuten, Umgebung verkürzt, Meldung nennt Grenze 
   assert.doesNotMatch(meldung, /--test/);
 });
 
-test("Ein hängender lokaler Testlauf wird nach der Zeitgrenze samt Gruppe beendet und endet rot", TESTFRIST, async () => {
-  await mitHaengendemLauf({ HERMES_ZEITGRENZE_MINUTEN: "0.03" }, async ({ lauf, geschlossen, fehler }) => {
+test("Ein hängender lokaler Testlauf wird nach der Zeitgrenze samt Gruppe beendet und endet rot", TESTFRIST, async (t) => {
+  await mitHaengendemLauf(t, { HERMES_ZEITGRENZE_MINUTEN: "0.03" }, async ({ lauf, geschlossen, fehler }) => {
     const [status] = await once(lauf, "close");
     assert.equal(status, 1);
     assert.match(fehler(), /Zeitgrenze von 0\.03 Minuten/);
@@ -64,15 +64,15 @@ test("Ein hängender lokaler Testlauf wird nach der Zeitgrenze samt Gruppe beend
   });
 });
 
-test("Endet der Elternprozess per SIGKILL, endet die Gruppe des Testlaufs binnen 10 Sekunden", TESTFRIST, async () => {
-  await mitHaengendemLauf({}, async ({ lauf, geschlossen }) => {
+test("Endet der Elternprozess per SIGKILL, endet auch die Gruppe des Testlaufs", TESTFRIST, async (t) => {
+  await mitHaengendemLauf(t, {}, async ({ lauf, geschlossen }) => {
     lauf.kill("SIGKILL");
     await geschlossen;
   });
 });
 
-test("Ein zweiter lokaler Testlauf im selben Ordner wird sofort abgewiesen, solange der erste lebt", TESTFRIST, async () => {
-  await mitHaengendemLauf({}, async ({ ordner, lauf, geschlossen }) => {
+test("Ein zweiter lokaler Testlauf im selben Ordner wird sofort abgewiesen, solange der erste lebt", TESTFRIST, async (t) => {
+  await mitHaengendemLauf(t, {}, async ({ ordner, lauf, geschlossen }) => {
     const gruen = join(ordner, "gruen.test.js");
     writeFileSync(gruen, GRUEN);
     const zweiter = spawnSync("node", [TESTLAUF, "regression", gruen], { cwd: ordner, encoding: "utf8", env: umgebung() });

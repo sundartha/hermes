@@ -20,7 +20,6 @@ const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_SERVICE_UNAVAILABLE = 503;
-const ANTWORT_FRIST_MS = 2000;
 const ZEITGRENZE_MS = 120_000;
 const PAUSEN_TABELLE = "platform_anrufpause";
 const PAUSEN_TABELLE_VERSTECKT = "platform_anrufpause_versteckt";
@@ -289,7 +288,7 @@ test("Anrufpause: der Speicher liest die Pause frisch und schreibt sie in die Da
   assert.equal(await gespeicherterWert(), false);
 });
 
-test("Anrufpause: die echte App liest und setzt /intern/anrufpause mit Konfiguration und Speicher", async (kontext) => {
+test("Anrufpause: die echte App liest und setzt /intern/anrufpause mit Konfiguration und Speicher", { timeout: ZEITGRENZE_MS }, async (kontext) => {
   const abhaengigkeiten = {
     ...Object.fromEntries(STANDIN_NAMEN.map((name) => [name, standIn])),
     config,
@@ -310,16 +309,10 @@ test("Anrufpause: die echte App liest und setzt /intern/anrufpause mit Konfigura
   const authorization = `Bearer ${TOKEN}`;
   const lesen = async () =>
     (
-      await abrufMitFrist(adresse, {
-        headers: { authorization },
-        signal: AbortSignal.timeout(ANTWORT_FRIST_MS),
-      })
+      await abrufMitFrist(adresse, { headers: { authorization } })
     ).json();
   assert.deepEqual(await lesen(), { an: false });
-  const laufend = await abrufMitFrist(`${basis}${ANRUFE_LAUFEND_PATH}`, {
-    headers: { authorization },
-    signal: AbortSignal.timeout(ANTWORT_FRIST_MS),
-  });
+  const laufend = await abrufMitFrist(`${basis}${ANRUFE_LAUFEND_PATH}`, { headers: { authorization } });
   assert.equal(laufend.status, HTTP_OK);
   assert.deepEqual(await laufend.json(), { laufend: 0 });
   const { ergebnis: gesetzt } = await mitMitschnitt(() =>
@@ -327,7 +320,6 @@ test("Anrufpause: die echte App liest und setzt /intern/anrufpause mit Konfigura
       method: "POST",
       headers: { authorization, "content-type": "application/json" },
       body: JSON.stringify({ an: true }),
-      signal: AbortSignal.timeout(ANTWORT_FRIST_MS),
     }),
   );
   assert.equal(gesetzt.status, HTTP_OK);

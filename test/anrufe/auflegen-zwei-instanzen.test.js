@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { TELNYX_AUFLEGEN_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { nowSeconds } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
@@ -15,7 +16,6 @@ const TAKT_MS = 40;
 const ERNEUT_MS = 50;
 const HALTEN_MS = 3 * TAKT_MS;
 const BEFEHLE_GENUG = 6;
-const BEFEHLE_SPAETESTENS_MS = 30_000;
 const ANRUF = "call_9010_zwei_instanzen";
 const LEITUNG = "cc_9010_zwei_instanzen";
 const BEENDET_SQL = "UPDATE call SET status = 'failed', failure_reason = 'network', ended_at = now()::text, billed_at = now()::text WHERE id = $1";
@@ -72,12 +72,12 @@ test("9010 K5: laufen zwei Instanzen auf derselben Datenbank und ist ein Auflege
     assert.equal((await sql(BEENDET_SQL, [ANRUF])).rowCount, 1);
     assert.equal((await meldeSpaeteLeitung(instanzen[0], signer)).status, HTTP_OK);
 
-    const signal = AbortSignal.timeout(BEFEHLE_SPAETESTENS_MS);
-    await warteBis({ signal }, { quellen: [attrappe.ereignisse] }, () => telnyx.stand.befehle >= BEFEHLE_GENUG).catch((fehler) => {
-      if (!signal.aborted) throw fehler;
-    });
+    await warteAuf(
+      () => `Wiederholung des offenen Auflegens: ${telnyx.stand.befehle} von ${BEFEHLE_GENUG} Befehlen`,
+      (signal) => warteBis({ signal }, { quellen: [attrappe.ereignisse] }, () => telnyx.stand.befehle >= BEFEHLE_GENUG),
+      t.signal,
+    );
 
-    assert.ok(telnyx.stand.befehle >= BEFEHLE_GENUG, `das offene Auflegen wird wiederholt (${telnyx.stand.befehle} Befehle)`);
     assert.equal(telnyx.stand.hoechstensOffen, 1, "zu keinem Zeitpunkt sind zwei Auflegebefehle fuer dieselbe Leitung gleichzeitig offen");
   });
 });

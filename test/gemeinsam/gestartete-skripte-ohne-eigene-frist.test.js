@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import childProcess from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,6 +10,7 @@ import { bauMessBaum, spawnDry } from "../_iel-messbaum.mjs";
 import { testlaufMessen } from "../helpers/abdeckung-im-plan.mjs";
 import { bashSchritt, runnerUmgebung } from "../helpers/workflow-ausdruck.js";
 import { neuePglite } from "../pglite-helfer.js";
+import { brichOffeneStellenAb } from "./instanz-ausgabe.js";
 import { skriptLaufGegenPglite } from "./skript-lauf-pg.js";
 import { skriptLauf } from "./skript-lauf.js";
 
@@ -76,4 +77,35 @@ for (const [name, { starte, status, ausgabe }] of Object.entries(SKRIPTWEGE)) {
 
 test("Lässt sich ein Skript nicht starten, ist der Test sofort rot und nennt den Befehl", ZEITGRENZE, async () => {
   await assert.rejects(skriptLauf("Probe", ["/gibt-es-nicht/befehl"]), /\/gibt-es-nicht\/befehl/);
+});
+
+test("Stirbt ein Skript an einem Signal, ist der Test rot und nennt Skript, Signal und bisherige Ausgabe", ZEITGRENZE, async () => {
+  const lauf = skriptLauf("Probe", ["bash", "-c", "echo noch da; kill -ABRT $$"]);
+  await assert.rejects(lauf, /Probe endete durch SIGABRT[^]*noch da/);
+});
+
+const naechsteRunde = () => new Promise((weiter) => setImmediate(weiter));
+
+function laeuft(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (fehler) {
+    if (fehler.code === "ESRCH") return false;
+    throw fehler;
+  }
+}
+
+test("Hält ein Hintergrundprozess die Ausgabe eines beendeten Skripts offen, endet das Warten trotzdem an der Zeitgrenze", ZEITGRENZE, async (t) => {
+  const pids = join(neuerOrdner(t), "pids");
+  const lauf = skriptLauf("Probe", ["bash", "-c", `sleep 600 & echo "$$ $!" > '${pids}.neu'; mv '${pids}.neu' '${pids}'`]);
+  const ergebnis = assert.rejects(lauf, /Zeitgrenze gerissen/);
+  while (!existsSync(pids)) await naechsteRunde();
+  const [skript, hintergrund] = readFileSync(pids, "utf8").trim().split(" ").map(Number);
+  t.after(() => process.kill(hintergrund));
+  while (laeuft(skript)) await naechsteRunde();
+
+  brichOffeneStellenAb(new Error("Zeitgrenze gerissen"));
+
+  await ergebnis;
 });
