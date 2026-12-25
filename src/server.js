@@ -167,8 +167,8 @@ const auflegen = makeLeitungAuflegen({ store, voiceControl, taktMs: fristenEinst
 
 const endCarrierCall = async (callId, gelesen) => {
   const call = (await store.leseCall(callId)) ?? gelesen;
-  const auflegen = call ? hangUpAction(auflegen, call, call.twilioSid) : null;
-  return auflegen?.();
+  const auflegenWeg = call ? hangUpAction(auflegen, call, call.twilioSid) : null;
+  return auflegenWeg?.();
 };
 const texte = erzeugeTexte();
 const elevenLabsOutbound = elevenlabsOutbound().makeElevenLabsOutbound({
