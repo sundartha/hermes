@@ -612,7 +612,7 @@ export function makeSelfServiceRoutes({
 
   const kassenDienste = { bereiche, billing, config, store, audit, abgleichDienste, emailHatKonto };
   const kassenZugang = [
-    webAuthOderBesucher({ secret: config.auth?.sessionSecret, sessions, accounts }),
+    webAuthOderBesucher({ secret: config.auth.sessionSecret, sessions, accounts }),
     besucherBremse(),
   ];
 
