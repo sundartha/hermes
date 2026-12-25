@@ -99,7 +99,10 @@ function zeigeUhr(teile, stand) {
 function zeigeOrt(teile, stand) {
   const satz = daten.saetze.find(([von, bis]) => stand >= von && stand < bis);
   const ort = daten.orte.findLast(([ab]) => stand >= ab);
-  setzeText(teile.ort, ort[1]);
+  const satzImSchild = Boolean(satz) && !teile.satz;
+  setzeText(teile.ort, satzImSchild ? satz[2] : ort[1]);
+  teile.ort.classList.toggle("satz", satzImSchild);
+  if (!teile.satz) return;
   if (satz) setzeText(teile.satz, satz[2]);
   setzeDeckkraft(teile.satz, satz ? 1 : 0);
 }
@@ -239,7 +242,7 @@ class Geschichte {
     this.blasen = blasenDerSection(section);
     this.orte = [...section.querySelectorAll("[data-x]")];
     this.kamera = neueKamera(section.querySelector(".f-r"), this.teile.welt);
-    this.himmel = neuerHimmel({ "mass": this.kamera.mass, "uhr": this.teile.uhr, "rahmen": section.querySelector(".f-r") });
+    this.himmel = neuerHimmel({ "mass": this.kamera.mass, "uhr": this.teile.uhr, "sterne": [...this.teile.sterne.children], "schluss": this.teile.schluss });
     this.bote = neuerBote(this.teile.bote, this);
     this.fuehrungsdaten = { "g": 0, "x": 0, "y": 0, "w": 0, "rot": 0, "luft": 0, "nach": () => {} };
     this.weg = wegTabelle(daten.stuecke);
@@ -267,6 +270,7 @@ class Geschichte {
     zeigeZettel(this.teile.gastmahl, this.lage.zettel, stand);
     this.bote.zeige(stand);
     if (this.teile.weiter) setzeDeckkraft(this.teile.weiter, 1 - strecke(stand, ...daten.weiter));
+    if (this.teile.scrollen) setzeDeckkraft(this.teile.scrollen, 1 - strecke(stand, ...daten.scrollen));
     setzeDeckkraft(this.teile.titel, 1 - strecke(stand, ...daten.titel));
     setzeDeckkraft(this.teile.schluss, strecke(stand, ...daten.schluss));
     klappe(this.teile.skip, this.fest && stand > daten.skip[0] && stand < daten.skip[1]);
@@ -360,7 +364,10 @@ class Geschichte {
     document.addEventListener("scroll", neuLesen, { passive: true });
     addEventListener("resize", neuMessen);
     document.fonts?.ready.then(neuMessen);
-    document.addEventListener(LANG_EVENT, () => this.zeige(this.stand));
+    document.addEventListener(LANG_EVENT, () => {
+      this.messe();
+      this.zeige(this.stand);
+    });
     this.medium.addEventListener("change", () => {
       this.ruhig = this.medium.matches;
       this.lies();

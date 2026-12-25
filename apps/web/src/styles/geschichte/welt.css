@@ -3,8 +3,12 @@
 .fa-welt {
   position: absolute;
   inset: 0;
-  font-size: min(calc(var(--voll) / 100), 0.625vw);
   line-height: 1;
+}
+
+.fa-welt,
+.fa-rahmen {
+  font-size: min(calc(var(--voll) / 100), 0.625vw);
 }
 
 .f-defs {
@@ -64,7 +68,8 @@
   visibility: hidden;
 }
 
-.f-r {
+.f-r,
+.fa-rahmen {
   position: absolute;
   left: 50%;
   bottom: 0;
