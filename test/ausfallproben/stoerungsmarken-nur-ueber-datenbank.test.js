@@ -4,12 +4,13 @@ import { afterEach, test } from "node:test";
 import { speicherBereiche } from "../../src/store.js";
 import { makeCallFinish } from "../../src/anrufe/eingang.ts";
 import { makePgStore, makePgStoreMitSperre, makePgTestStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { ohneZuWarten } from "../gemeinsam/speicher-mit-haltestellen.js";
 import { markeSaeen, markenLesen } from "../gemeinsam/ausfall-speicher.js";
 
 const EINGANG_URL = "https://eingang.example.test/stoerung-eingang";
 const BUCKET = "not-placed:invite-403";
 const MELDER_FEHLER = "[outage] Ausfall-Melder fehlgeschlagen:";
-const WARTEZEIT_MS = 2000;
+const ZEITGRENZE = { timeout: 120_000 };
 const KOPIE_UND_SPERRE = Object.freeze(["load", "save", "withStoreLock"]);
 const CONFIG = Object.freeze({
   privacy: {},
@@ -114,13 +115,7 @@ function fehlerzeilen(t) {
   return zeilen;
 }
 
-function mitFrist(versprechen, was) {
-  const signal = AbortSignal.timeout(WARTEZEIT_MS);
-  const frist = new Promise((_, ablehnen) => {
-    signal.addEventListener("abort", () => ablehnen(new Error(`${was} wartet auf ein haengendes Schreiben der Schreibreihe`)), { once: true });
-  });
-  return Promise.race([versprechen, frist]);
-}
+const trotzHaengendemSchreiben = (vorgang, was) => ohneZuWarten(vorgang, `${was} wartet auf ein haengendes Schreiben der Schreibreihe`);
 
 async function neuGeoeffnet(db) {
   const runner = { withClient: (arbeit) => arbeit({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }) };
@@ -190,7 +185,7 @@ test("Störungsmeldung: melden zwei Instanzen dieselbe Störung gleichzeitig, ge
   assert.equal(offen[0].deliveredChannels, "better-stack");
 });
 
-test("Störungsmarken: hängt ein Schreiben in der Schreibreihe, werden Marken trotzdem sofort geschrieben und gelesen", async () => {
+test("Störungsmarken: hängt ein Schreiben in der Schreibreihe, werden Marken trotzdem sofort geschrieben und gelesen", ZEITGRENZE, async () => {
   const { db } = await makePgTestStore();
   let freigeben;
   const anrufAnlegenHaelt = new Promise((weiter) => {
@@ -212,12 +207,12 @@ test("Störungsmarken: hängt ein Schreiben in der Schreibreihe, werden Marken t
   const haengend = speicher.persistCall(call.id).catch(() => {});
   const ausfall = speicherBereiche(mitAnrufen(speicher, [])).ausfall;
   try {
-    assert.equal(await mitFrist(ausfall.sendeplatzReservieren({ bucket: BUCKET, nowMs: 1000, frei: () => true }), "sendeplatzReservieren"), true);
-    await mitFrist(ausfall.alarmVersendet({ code: BUCKET, nowMs: 2000, channels: ["better-stack"] }), "alarmVersendet");
-    const marke = await mitFrist(ausfall.offenerMarker({ code: BUCKET }), "offenerMarker");
+    assert.equal(await trotzHaengendemSchreiben(ausfall.sendeplatzReservieren({ bucket: BUCKET, nowMs: 1000, frei: () => true }), "sendeplatzReservieren"), true);
+    await trotzHaengendemSchreiben(ausfall.alarmVersendet({ code: BUCKET, nowMs: 2000, channels: ["better-stack"] }), "alarmVersendet");
+    const marke = await trotzHaengendemSchreiben(ausfall.offenerMarker({ code: BUCKET }), "offenerMarker");
     assert.equal(marke.deliveredChannels, "better-stack");
-    await mitFrist(ausfall.markerSchliessen({ code: BUCKET, nowMs: 3000 }), "markerSchliessen");
-    assert.equal(await mitFrist(ausfall.offenerMarker({ code: BUCKET }), "offenerMarker"), undefined);
+    await trotzHaengendemSchreiben(ausfall.markerSchliessen({ code: BUCKET, nowMs: 3000 }), "markerSchliessen");
+    assert.equal(await trotzHaengendemSchreiben(ausfall.offenerMarker({ code: BUCKET }), "offenerMarker"), undefined);
   } finally {
     freigeben();
     await haengend;

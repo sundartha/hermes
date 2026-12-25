@@ -16,8 +16,7 @@ export async function fuehrtVomKaufWeg(fehler, ansicht) {
 }
 
 const AM_KNOPF = {
-  account_exists({ tarif }) {
-    element("anmeldenWeiter").href = `/auth/login?tarif=${tarif}`;
+  account_exists() {
     element("kontoHindernis").hidden = false;
   },
   consent_outdated({ fehler, kauf }) {

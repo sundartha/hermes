@@ -184,6 +184,7 @@ export function registerPathRedirects({ app }) {
 
 const ASTRO_ASSET_DIR = "_astro";
 const HTML_SUFFIX = ".html";
+const FONT_SUFFIX = ".woff2";
 const IMMUTABLE_MAX_AGE_SECONDS = 31_536_000;
 const IMMUTABLE_CACHE_CONTROL = `public, max-age=${IMMUTABLE_MAX_AGE_SECONDS}, immutable`;
 const HTML_CACHE_CONTROL = "no-cache";
@@ -208,6 +209,7 @@ export function registerStaticServing({ app, config }) {
         setHeaders: (res, filePath) => {
           const cacheControl = cacheControlForStaticFile(filePath, astroDirPrefix);
           if (cacheControl) res.set("Cache-Control", cacheControl);
+          if (filePath.endsWith(FONT_SUFFIX)) res.set("Access-Control-Allow-Origin", "*");
         },
       }),
     );

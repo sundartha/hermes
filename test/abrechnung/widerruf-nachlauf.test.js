@@ -8,12 +8,12 @@ import { config } from "../../src/config.ts";
 import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { starteMailAttrappe } from "../anrufe/mail-attrappe.js";
+import { warteAufErgebnis } from "../gemeinsam/instanz-ausgabe.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { makePgTestStore, warteBis } from "../pg-helpers.js";
 import { angaben, betreffRueckgaengig, EINGANG_ISO, macheRueckgaengig, pruefeKnopf, rueckgaengigMails, schluesselAus, widerrufe } from "./widerruf-hilfen.js";
 
 const ZEITGRENZE = { timeout: 60_000 };
-const NACHLAUF_FRIST_MS = 10_000;
 const HTTP_OK = 200;
 const SEKUNDE_MS = 1000;
 const MINUTE_MS = 60 * SEKUNDE_MS;
@@ -270,13 +270,8 @@ test("51 ältere Widerrufe mit unzustellbarer Adresse halten einen neueren nicht
   );
 });
 
-async function ohneAufVersandZuWarten(lauf) {
-  const frist = AbortSignal.timeout(NACHLAUF_FRIST_MS);
-  const haengt = once(frist, "abort").then(() => {
-    throw new Error("der Nachlauf wartet auf eine Mail, die schon die Anfrage verschickt");
-  });
-  await Promise.race([lauf, haengt]);
-}
+const ohneAufVersandZuWarten = (t, lauf) =>
+  warteAufErgebnis(() => "Ende des Nachlaufs, der nicht auf eine Mail warten darf, die schon die Anfrage verschickt", () => lauf, t.signal);
 
 test("Der Nachlauf startet, während die Mails eines frischen Widerrufs noch unterwegs sind: jede kommt nur einmal an", ZEITGRENZE, async (t) => {
   const { mail, absenden, bis, meldungVermerkt, nachlauf } = await starteHermes(t);
@@ -285,12 +280,12 @@ test("Der Nachlauf startet, während die Mails eines frischen Widerrufs noch unt
   try {
     const antwort = absenden();
     await bis(() => mail.versuche(KUNDE) > 0);
-    await ohneAufVersandZuWarten(nachlauf());
+    await ohneAufVersandZuWarten(t, nachlauf());
     bestaetigungWeiter();
     assert.equal((await antwort).status, HTTP_OK);
 
     await bis(() => mail.versuche(UNSERE_ADRESSE) > 0);
-    await ohneAufVersandZuWarten(nachlauf());
+    await ohneAufVersandZuWarten(t, nachlauf());
   } finally {
     bestaetigungWeiter();
     meldungWeiter();
@@ -357,7 +352,7 @@ test("Der Nachlauf startet, während die Mail „rückgängig gemacht“ noch un
   let nummer;
   try {
     ({ nummer } = await klickeRueckgaengig(hermes));
-    await ohneAufVersandZuWarten(nachlauf());
+    await ohneAufVersandZuWarten(t, nachlauf());
   } finally {
     weiter();
   }

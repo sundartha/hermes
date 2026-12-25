@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { isShown, shownText } from "./neue-seite-im-browser.js";
+import { clickByText, isShown, shownText } from "./neue-seite-im-browser.js";
 import { STRINGS } from "../src/lib/i18n.js";
 
 const MIN_FONT_PX = 9;
@@ -7,6 +7,10 @@ const ROUNDING_PX = 1;
 const HALF = 2;
 const TALK_MINUTES = /\d+\s*(?:\p{L}+\s+)?\p{L}*minut/iu;
 const RATING = /[★☆⭐]|\bstars?\b|\bsterne?\b|\d[.,]\d\s*(?:\/|von|out of)\s*5/iu;
+
+export const SAFARI_GIVES_CLICKED_BUTTONS_NO_FOCUS = `addEventListener("mousedown", (event) => {
+  if (event.target.closest("button")) event.preventDefault();
+}, true);`;
 
 export const DESKTOP_VERSION = '[data-fassung="desktop"]';
 
@@ -43,7 +47,7 @@ function measure(element, content) {
   return {
     left: Math.min(...boxes.map((box) => box.left)),
     right: Math.max(...boxes.map((box) => box.right)),
-    fontPx: parseFloat(getComputedStyle(element).fontSize) * (element.currentCSSZoom ?? 1),
+    fontPx: parseFloat(getComputedStyle(element).fontSize) * (element.currentCSSZoom ?? 1) * (element.getScreenCTM?.().a ?? 1),
     outside: boxes.some((box) => box.left < -ROUNDING_PX || box.right > innerWidth + ROUNDING_PX),
     clipped: boxes.some((box) => isClipped(element, box)),
     covered: boxes.some((box) => isCovered(element, box)),
@@ -73,7 +77,7 @@ function whatIsShown() {
   };
 }
 
-function focusLook(element) {
+export function focusLook(element) {
   const { outlineStyle, boxShadow } = getComputedStyle(element);
   return `${outlineStyle} ${boxShadow}`;
 }
@@ -129,4 +133,50 @@ export function assertNothingForbidden(seen, lang) {
     assert.doesNotMatch(text, TALK_MINUTES, `Die Seite (${lang}) nennt Gesprächsminuten`);
     assert.doesNotMatch(text, RATING, `Die Seite (${lang}) nennt eine Bewertung oder Sterne`);
   }
+}
+
+export function named(label) {
+  const candidates = inScope("a, button");
+  return candidates.findLast((element) => element.getAttribute("aria-label") === label || shownText(element).startsWith(label));
+}
+
+export function withPromptAllowedToBeShortened(seen, lang) {
+  const prompt = STRINGS[lang]["vb.auftrag"];
+  const texts = seen.texts.map((entry) => (entry.text === prompt ? { ...entry, outside: false, clipped: false, covered: false } : entry));
+  return { ...seen, texts };
+}
+
+export async function assertCardWalk(tab, ask) {
+  const names = (await ask("controls()")).map(({ name }) => name);
+  for (const name of ["Claude", "ChatGPT"]) assert.ok(names.some((candidate) => candidate.startsWith(name)), `In der Karte fehlt „${name}“`);
+  const focusedLook = new Map();
+  const restingLook = new Map();
+  for (let step = 0; step <= names.length + 1; step += 1) {
+    const current = await ask("focused()");
+    for (const { name, look } of await ask("controls()")) (name === current?.name ? focusedLook : restingLook).set(name, look);
+    await tab.press("Tab");
+  }
+  assert.deepEqual(names.filter((name) => !focusedLook.has(name)), [], "Mit Tab in der Karte nicht erreichbar");
+  assert.deepEqual(names.filter((name) => focusedLook.get(name) === restingLook.get(name)), [], "Zeigt in der Karte den Fokus nicht");
+}
+
+export function foreignPoints(parts, step) {
+  const points = [];
+  for (let top = 0; top < innerHeight; top += step) points.push(top);
+  points.push(innerHeight - 1);
+  return points
+    .flatMap((top) => [1, innerWidth / HALF, innerWidth - HALF].map((left) => ({ left, top, hit: document.elementFromPoint(left, top) })))
+    .filter(({ hit }) => !parts.some((part) => part?.contains(hit)))
+    .map(({ left, top, hit }) => `${left}/${top}: ${hit?.cloneNode().outerHTML}`);
+}
+
+export async function chooseLanguage(tab, lang) {
+  assert.ok(await tab.evaluate(clickByText("footer button", lang.toUpperCase())), `Im Fuß fehlt der Knopf „${lang.toUpperCase()}“`);
+  await tab.settle();
+}
+
+export async function scrollToSection(tab, id) {
+  assert.ok(await tab.evaluate(`Boolean(document.getElementById(${JSON.stringify(id)})?.checkVisibility())`), `Auf dem Handy hat /neu/ keinen sichtbaren Abschnitt mit dem Sprungziel #${id}`);
+  await tab.evaluate(`document.getElementById(${JSON.stringify(id)}).scrollIntoView({ behavior: "instant", block: "start" })`);
+  await tab.settle();
 }

@@ -1,5 +1,6 @@
 ---
 // Schluss der Handy-Fassung. Er füllt, was am Seitenende über dem Fuß des Rahmens bleibt.
+import VerbindenKnopf from "../VerbindenKnopf.astro";
 import Text from "../../geschichte/Text.astro";
 import "../../../styles/startseite/handy/schluss.css";
 ---
@@ -9,6 +10,7 @@ import "../../../styles/startseite/handy/schluss.css";
   <div class="blatt-in">
     <img class="sl-fluegel" src="/assets/gestaltung/geschichte/reel-fluegel.png" alt="" loading="lazy" />
     <Text tag="h2" schluessel="schluss.titel" />
+    <VerbindenKnopf class="k k-hell verbinden sl-knopf" logos />
     <Text tag="p" class="sl-mit" schluessel="schluss.mit" />
     <Text tag="p" class="sl-note" schluessel="schluss.note" />
   </div>

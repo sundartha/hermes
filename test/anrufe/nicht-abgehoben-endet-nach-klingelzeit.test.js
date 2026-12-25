@@ -125,8 +125,8 @@ async function fristenlaufHatAlleUeberfaelligenBeendet(t) {
 const auflegePfade = () => umgebung.attrappe.pfade.filter((pfad) => pfad.endsWith("/actions/hangup"));
 const auflegenFuer = (leitung) => auflegePfade().filter((pfad) => pfad === `/v2/calls/${leitung}/actions/hangup`).length;
 
-async function imApi(callId) {
-  const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls/${callId}`);
+async function imApi(callId, srv = umgebung.srv) {
+  const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls/${callId}`);
   assert.equal(antwort.status, HTTP_OK);
   return antwort.json();
 }
@@ -227,4 +227,48 @@ test("9011 H1 K8: die Grenze zaehlt nach Hermes' Uhr, und das Ende steht auf dem
   assert.ok(abstandS >= VORGESTELLT_S, `ended_at liegt auf Hermes' Uhr beim Beenden, mindestens ${VORGESTELLT_S} s nach started_at (gemessen ${abstandS} s)`);
   assert.ok(abstandS < VORGESTELLT_S + 60, `ended_at liegt nicht spaeter als der Moment des Beendens (gemessen ${abstandS} s)`);
   assert.equal(ende.minuten, 0, "ein nicht abgehobener Anruf bucht keine Minute");
+});
+
+const ZEUGEN_MANDANT = "t_9160_zeugen";
+const KURZ_VOR_GRENZE_S = 265;
+const KURZ_NACH_GRENZE_S = 10;
+const NICHT_ABGEHOBEN_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, provider, cost_profile, started_at)
+  VALUES ($1, $2, $3, 'outbound', 'active', 'telnyx', $4, $5)`;
+
+const nichtAbgehobenAnlegen = (srv, { id, tenantId, startedAt }) =>
+  srv.sql(NICHT_ABGEHOBEN_SQL, [id, tenantId, `token-${id}`, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI, startedAt]);
+
+test("9160 K9/K10: ein nicht abgehobener ausgehender Anruf ohne Leitungskennung bleibt nach 265 s auf Hermes' Uhr active, waehrend aeltere schon enden, und endet nach gut 268 s als failed mit unklarem Start ohne Minute", MIT_START, async (t) => {
+  const srv = await starteHermesAufPglite({
+    env: hermesUmgebung("9160-h1-grenze"),
+    seed: seedState({ tenants: [mandant(BETREIBER), mandant(ZEUGEN_MANDANT)], calls: [] }),
+  });
+  t.after(() => srv.stop());
+
+  await uhrAnhalten(srv);
+  const beginnMs = Date.parse(isoVor(0));
+  const ziel = { id: "call_9160_ziel", tenantId: BETREIBER, startedAt: new Date(beginnMs).toISOString() };
+  const zeugeErsterTakt = { id: "call_9160_zeuge_1", tenantId: ZEUGEN_MANDANT, startedAt: isoVor(10, beginnMs) };
+  const zeugeZweiterTakt = { id: "call_9160_zeuge_2", tenantId: ZEUGEN_MANDANT, startedAt: isoVor(8, beginnMs) };
+  for (const anruf of [ziel, zeugeErsterTakt, zeugeZweiterTakt]) await nichtAbgehobenAnlegen(srv, anruf);
+  const auflegenVorher = auflegePfade().length;
+
+  await uhrVorstellen(srv, KURZ_VOR_GRENZE_S * MS_JE_SEKUNDE);
+  const zeuge = await beendet(t, srv, zeugeErsterTakt.id);
+  assert.equal(zeuge.status, "failed", "ein Anruf, der seit 275 s ohne Abheben laeuft, ist ueber der Grenze und endet");
+  assert.equal(zeuge.grund, START_UNKLAR);
+  await beendet(t, srv, zeugeZweiterTakt.id);
+
+  assert.equal((await anrufende(srv, ziel.id)).status, "active", "nach 265 s laeuft die Warte- und Klingelzeit samt Puffer (268 s) noch, der Anruf darf nicht enden");
+  assert.equal((await imApi(ziel.id, srv)).status, "active", "GET /api/calls/:id zeigt den Anruf nach 265 s als active");
+  assert.equal(auflegePfade().length, auflegenVorher, "fuer Anrufe ohne Leitungskennung geht kein Auflegebefehl an Telnyx");
+
+  await uhrVorstellen(srv, KURZ_NACH_GRENZE_S * MS_JE_SEKUNDE);
+  const ende = await beendet(t, srv, ziel.id);
+  assert.equal(ende.status, "failed", "nach mehr als 268 s ohne Abheben endet der Anruf");
+  assert.equal(ende.grund, START_UNKLAR, "ohne Leitungskennung weiss Hermes nicht, ob gewaehlt wurde");
+  assert.equal(ende.minuten, 0, "ein nicht abgehobener Anruf bucht keine Sprachminute");
+  const sicht = await imApi(ziel.id, srv);
+  assert.equal(sicht.status, "failed");
+  assert.equal(sicht.failureReason, START_UNKLAR);
 });

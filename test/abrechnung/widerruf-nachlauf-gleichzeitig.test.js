@@ -3,13 +3,13 @@ import { test } from "node:test";
 
 import { starteMailAttrappe } from "../anrufe/mail-attrappe.js";
 import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { mitGestartetemHermes } from "../gemeinsam/pg-start-umgebung.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { zweiProzesseAnAdresse } from "../gemeinsam/zwei-prozesse-an-adresse.js";
 import { angaben, LOGIN_UMGEBUNG, widerrufe } from "./widerruf-hilfen.js";
 
 const ZEITGRENZE_MS = 120_000;
-const FRIST_MS = 20_000;
 const HTTP_OK = 200;
 const INSTANZEN = 2;
 const UNSERE_ADRESSE = "kontakt@sundartha.com";
@@ -21,14 +21,15 @@ const WARTENDE_SQL = `SELECT count(*)::int AS anzahl, pg_sleep(0.02) FROM pg_sta
 const OFFENE_SQL = `SELECT count(*)::int AS anzahl, pg_sleep(0.02) FROM widerruf
   WHERE bestaetigt_at IS NULL OR gemeldet_at IS NULL`;
 
-async function bisAnzahl(verbindung, { sql, anzahl, fehlt }) {
-  const frist = AbortSignal.timeout(FRIST_MS);
+async function bisAnzahl(t, verbindung, { sql, anzahl, fehlt }) {
   let gelesen;
-  do {
-    ({ anzahl: gelesen } = (await verbindung.query(sql)).rows[0]);
-    if (gelesen === anzahl) return;
-  } while (!frist.aborted);
-  assert.fail(`${fehlt} (gezählt: ${gelesen}, erwartet: ${anzahl})`);
+  const zaehlen = async (abbruch) => {
+    while (gelesen !== anzahl) {
+      abbruch.throwIfAborted();
+      ({ anzahl: gelesen } = (await verbindung.query(sql)).rows[0]);
+    }
+  };
+  await warteAuf(() => `${fehlt} (gezählt: ${gelesen}, erwartet: ${anzahl})`, zaehlen, t.signal);
 }
 
 async function hinterlasseOffeneWiderrufe(adresse, { mail, umgebung }) {
@@ -64,10 +65,10 @@ test(
       await sperre.query("LOCK TABLE widerruf IN SHARE MODE");
       await zweiProzesseAnAdresse(t, datenbank.adresse, umgebung);
       await mitVerbindung(datenbank.adresse, (verbindung) =>
-        bisAnzahl(verbindung, { sql: WARTENDE_SQL, anzahl: INSTANZEN, fehlt: "nicht jede Instanz startet beim Hochfahren einen Nachlauf" }),
+        bisAnzahl(t, verbindung, { sql: WARTENDE_SQL, anzahl: INSTANZEN, fehlt: "nicht jede Instanz startet beim Hochfahren einen Nachlauf" }),
       );
       await sperre.query("COMMIT");
-      await bisAnzahl(sperre, { sql: OFFENE_SQL, anzahl: 0, fehlt: "der Nachlauf hat nicht alle offenen Mails verschickt" });
+      await bisAnzahl(t, sperre, { sql: OFFENE_SQL, anzahl: 0, fehlt: "der Nachlauf hat nicht alle offenen Mails verschickt" });
     });
 
     for (const email of KUNDEN) {

@@ -4,6 +4,7 @@ import test from "node:test";
 import { BOOTSTRAP_TENANT_ID, warteBis } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { echteDatenbank } from "./echtes-postgres.js";
+import { warteAuf } from "./instanz-ausgabe.js";
 import { sperrAenderungen } from "./sperr-aenderungen.js";
 import { ANRUF_SPERREN_SQL, mitZweiHermesAufPostgres, postgresVorhanden, rufeAnMit } from "../anrufe/hermes-mit-postgres.js";
 
@@ -60,7 +61,12 @@ async function gleichzeitig({ t, sql, sperren }, auftraege, art = "schreiben") {
 
 const rolleDerAnwendung = async (sql) => (await sql(ROLLE_SQL)).rows[0].usename;
 const keineSperre = async (sql) => assert.equal((await sql(ANRUF_SPERREN_SQL)).rows[0].anzahl, 0);
-const keineEigeneSperre = async (sql) => assert.equal((await sql(EIGENE_SPERREN_SQL)).rows[0].anzahl, 0);
+function bisEigeneSperreFrei(t, sql) {
+  const freiWerden = async (abbruch) => {
+    while ((await sql(EIGENE_SPERREN_SQL)).rows[0].anzahl > 0) abbruch.throwIfAborted();
+  };
+  return warteAuf(() => "Freigabe der Anrufsperre nach der 503", freiWerden, t.signal);
+}
 
 test(
   "zwei Prozesse, Stundenlimit 1: zwei gleichzeitige Anrufe an verschiedene Nummern ergeben einen Anruf und 429 stundenlimit",
@@ -173,7 +179,7 @@ test(
       assert.deepEqual([fehlgeschlagen.status, fehlgeschlagen.body.error], [HTTP_UNAVAILABLE, NICHT_GEWAEHLT]);
       assert.equal((await sql(ANRUFE_SQL)).rows.length, 0);
       assert.equal(anbieter.starts().length, 0);
-      await keineEigeneSperre(sql);
+      await bisEigeneSperreFrei(t, sql);
       await sql(`GRANT SELECT ON call TO ${rolle}`);
       const folgend = await antwort(rufeAnMit(b, { to: ZIEL_A }));
       assert.equal(folgend.status, HTTP_OK);

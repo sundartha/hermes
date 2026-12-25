@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 import {
   ANONYMOUS,
   CLIENT_SECRET,
+  DESKTOP,
   HTTP,
   PHONE,
   PUBLISHABLE_KEY,
@@ -24,15 +25,30 @@ import {
   shownMessage,
   shownOrder,
 } from "./bezahlseite.js";
+import { PLAN_CATALOG, findPlan, formatPlanPrice } from "../src/lib/plans.js";
 import { NO_ANSWER } from "./neue-seite-im-browser.js";
-import { STRIPE_JS, amount, changeAtStripe, seenByStripe, stripeSession } from "./stripe-attrappe.js";
+import { STRIPE_JS, TAX_READY, amount, changeAtStripe, seenByStripe, stripeSession } from "./stripe-attrappe.js";
 
 const PAGE_WITHOUT_ORDER = "/neu/404";
 const FOREIGN_SCRIPT = "https://fremd.example/skript.js";
 const MOST_TAB_STOPS = 30;
 
 const PRO = { month: amount("10,31 €"), setup: amount("2,22 €"), today: amount("12,53 €") };
+const PUBLIC_SITES = ["https://sundartha.com", "https://app.sundartha.com"];
+const TALK_TIME_FACTOR = findPlan("business").includedMinutes / findPlan("starter").includedMinutes;
+const MORE_TALK_TIME = new RegExp(`\\b${TALK_TIME_FACTOR}\\s?(?:×|x|mal|times)`, "i");
 const visit = paymentPage("bezahlen-bestellung-");
+
+const leadsToPrices = ({ href }) => /^#(?:preise|pricing)$/.test(new URL(href).hash) || new URL(href).pathname === "/preise";
+
+function pricesInWindow(prices) {
+  const texts = [...document.querySelectorAll("body *")].filter((element) => element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.data.trim()));
+  const inWindow = texts.filter((element) => {
+    const box = element.getBoundingClientRect();
+    return box.width > 0 && box.top >= 0 && box.bottom <= innerHeight;
+  });
+  return prices.some((price) => inWindow.some((element) => element.innerText.includes(price)));
+}
 
 describe("/neu/app/bezahlen: Bestellung mit Tarif und Beträgen", { skip: SKIP }, () => {
   for (const { search, name, plan, other, amounts } of [
@@ -87,7 +103,7 @@ describe("/neu/app/bezahlen: Bestellung mit Tarif und Beträgen", { skip: SKIP }
         setupItem(amount("2,00 €"), { tax: amount("0,38 €"), gross: amount("2,38 €") }),
         monthItem(amount("5,00 €"), { tax: amount("0,95 €"), gross: amount("5,95 €") }),
       ],
-      { subtotal: amount("7,00 €"), total: amount("8,33 €") },
+      { subtotal: amount("7,00 €"), total: amount("8,33 €"), taxStatus: TAX_READY, taxExclusive: amount("1,33 €") },
     );
     await visit({ search: "?tarif=starter", session }, async ({ tab }) => {
       assertAmounts(await shownOrder(tab), { month: amount("5,95 €"), setup: amount("2,38 €"), today: amount("8,33 €") });
@@ -106,6 +122,38 @@ describe("/neu/app/bezahlen: Bestellung mit Tarif und Beträgen", { skip: SKIP }
       assert.equal(seen.paymentFields, 1, "Das Zahlungsfeld bleibt stehen");
     });
   });
+});
+
+describe("/neu/app/bezahlen: Was der Tarif enthält und der Weg zurück", { skip: SKIP }, () => {
+  for (const { lang, browserLanguage, size, talkTime, back } of [
+    { lang: "de", browserLanguage: "de-DE", size: DESKTOP, talkTime: /Gesprächszeit/i, back: /^Zurück zu den Preisen$/ },
+    { lang: "en", browserLanguage: "en-US", size: PHONE, talkTime: /talk time/i, back: /^Back to pricing$/ },
+  ]) {
+    test(`${lang}, ${size.width} px: Bei Starter und Pro steht die passende Gesprächszeit, Pro nennt ${TALK_TIME_FACTOR}-mal so viel`, async () => {
+      for (const [tarif, isPro] of [["starter", false], ["business", true]]) {
+        await visit({ search: `?tarif=${tarif}`, browserLanguage, size }, async ({ tab }) => {
+          const { text } = await shownOrder(tab);
+          assert.match(text, talkTime, `${tarif}: Die Bestellung sagt nichts zur Gesprächszeit`);
+          assert.equal(MORE_TALK_TIME.test(text), isPro, `${tarif}: Die genannte Gesprächszeit gehört zum anderen Tarif (gesehen: „${text}“)`);
+        });
+      }
+    });
+
+    test(`${lang}, ${size.width} px: Wer den falschen Tarif gewählt hat, kommt mit einem Verweis zurück zu den Preisen der Startseite`, async () => {
+      await visit({ search: "?tarif=starter", browserLanguage, size }, async ({ tab }) => {
+        const { links } = await shownOrder(tab);
+        const found = links.filter(({ text }) => back.test(text));
+        assert.equal(found.length, 1, `Es gibt nicht genau einen Verweis ${back} (gesehen: ${links.map(({ text }) => text).join(" | ")})`);
+        const target = new URL(found[0].href);
+        const here = await tab.evaluate("location.origin");
+        assert.ok([here, ...PUBLIC_SITES].includes(target.origin), `Der Verweis führt auf eine fremde Adresse: ${target}`);
+
+        await tab.evaluate(`void location.assign(${JSON.stringify(target.pathname + target.search + target.hash)})`);
+        const prices = PLAN_CATALOG.map(({ amountCents, currency }) => formatPlanPrice(amountCents, currency, lang).replace(/[^\d.,]/g, ""));
+        await tab.until(`Unter ${target} stehen die Preise im Fenster`, `(${pricesInWindow})(${JSON.stringify(prices)})`);
+      });
+    });
+  }
 });
 
 const { month, setup, today } = STARTER;
@@ -170,6 +218,21 @@ describe("/neu/app/bezahlen: Stand des Abos entscheidet", { skip: SKIP }, () => 
       assertNothingOrdered({ tab, orders });
     });
   });
+
+  for (const [what, given] of [
+    ["Das Abo läuft schon", { search: "?tarif=starter", subscription: RUNNING_SUBSCRIPTION }],
+    ["Bezahlt, aber das Konto gibt es schon", { search: "?tarif=starter&sub=account_exists" }],
+    ["Die Zahlung wird geprüft", { search: "?tarif=starter&card=error" }],
+  ]) {
+    test(`${what}: Nichts lädt zu einem zweiten Kauf ein, weder der Weg zu den Preisen noch „Konto anlegen“`, async () => {
+      await visit(given, async ({ tab }) => {
+        await tab.until("Die Meldung steht da", `/schon ein (?:Abo|Konto)|Wir prüfen/i.test(${SHOWN}.messages.join(" "))`);
+        const { links, text } = await tab.evaluate(SHOWN);
+        assert.deepEqual(links.filter(leadsToPrices), []);
+        assert.doesNotMatch(text, /Konto anlegen|verlängert sich/i);
+      });
+    });
+  }
 
   test("Ist unklar, welches Abo gilt, gibt es Kontakt und den Weg zum Kündigen, aber keine Bestellung", async () => {
     const subscription = json(HTTP.conflict, { error: "subscription_unclear" });

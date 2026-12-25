@@ -8,6 +8,7 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv, isoVor } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { ELEVENLABS_AUFLEGEN_SCHLUESSEL, TELNYX_AUFLEGEN_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { starteAttrappe } from "./attrappen-server.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -16,14 +17,12 @@ const HTTP_OK = 200;
 const HTTP_NICHT_GEFUNDEN = 404;
 const HTTP_NICHT_VERARBEITBAR = 422;
 const HTTP_SERVER_FEHLER = 500;
-const WAHLFRIST_MS = 8_000;
 const AUDIO_BYTES = 200_000;
 const WAHL_PFAD = "/v2/calls";
 const TEXML_ANRUF = "/Calls/";
 const TAKT_MS = 40;
 const ERNEUT_MS = 300;
 const STILLE_MS = 3 * ERNEUT_MS + 3 * TAKT_MS;
-const ZWEITER_BEFEHL_SPAETESTENS_MS = 8 * ERNEUT_MS + 2_000;
 const SCHEITERT = Object.freeze({ status: HTTP_SERVER_FEHLER, code: "10007" });
 const SCHON_BEENDET = Object.freeze({ status: HTTP_NICHT_VERARBEITBAR, code: "90018" });
 const ERST_SCHEITERN_DANN_SCHON_BEENDET = Object.freeze([SCHEITERT, SCHON_BEENDET]);
@@ -204,17 +203,17 @@ function verstrichen(ms) {
   return new Promise((weiter) => signal.addEventListener("abort", weiter, { once: true }));
 }
 
-async function warteHoechstens(ms, bedingung) {
-  const signal = AbortSignal.timeout(ms);
-  await umgebung.srv.warteBis({ signal }, bedingung, [umgebung.attrappe.ereignisse]).catch((fehler) => {
-    if (!signal.aborted) throw fehler;
-  });
+async function befehleBis(t, { gezaehlt, anzahl, was }) {
+  await warteAuf(
+    () => `${anzahl} ${was}, bisher ${gezaehlt()}`,
+    (signal) => umgebung.srv.warteBis({ signal }, () => gezaehlt() >= anzahl, [umgebung.attrappe.ereignisse]),
+    t.signal,
+  );
+  return gezaehlt();
 }
 
-async function befehleSpaetestens(leitung, anzahl, ms = ZWEITER_BEFEHL_SPAETESTENS_MS) {
-  await warteHoechstens(ms, () => auflegeBefehle(leitung) >= anzahl);
-  return auflegeBefehle(leitung);
-}
+const auflegeBefehleBis = (t, leitung, anzahl) => befehleBis(t, { gezaehlt: () => auflegeBefehle(leitung), anzahl, was: `Auflegebefehle fuer ${leitung}` });
+const texmlBefehleBis = (t, sid, anzahl) => befehleBis(t, { gezaehlt: () => texmlBefehle(sid), anzahl, was: `endCall fuer ${sid}` });
 
 const LAUFENDER_ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, provider, cost_profile,
     started_at, answered_at, max_duration_s, call_control_id)
@@ -261,7 +260,7 @@ async function endetUndLegtErneutAuf(t, { callId, leitung, gibErstenBefehlFrei }
     return ende.abgerechnet && ende;
   });
 
-  assert.equal(await befehleSpaetestens(leitung, 2), 2, "nach dem gescheiterten ersten Auflegebefehl geht ohne Ereignis von aussen ein zweiter hinaus");
+  assert.equal(await auflegeBefehleBis(t, leitung, 2), 2, "nach dem gescheiterten ersten Auflegebefehl geht ohne Ereignis von aussen ein zweiter hinaus");
   await verstrichen(STILLE_MS);
   const spaeter = await anrufende(callId);
   assert.deepEqual(spaeter, beendet, "Ende, Status und gebuchte Minuten bleiben, wie sie beim Beenden geschrieben wurden; die Versuche danach kosten den Kunden nichts");
@@ -287,7 +286,7 @@ test("9010 H2 K1: endet ein Gespraech wegen der Hoechstdauer und scheitert das e
   assert.notEqual(beendet.grund, ENDGRUND_MINUTEN_AUFGEBRAUCHT, "der Anruf des Betreibers endet an der Hoechstdauer, nicht an den Minuten");
 });
 
-test("9010 H2 K2: bricht cancel_call einen laufenden Anruf ab und scheitert das erste Auflegen beider Leitungen, antwortet die Route sofort, und fuer beide Leitungen folgt ein zweiter Befehl", GRENZE, async () => {
+test("9010 H2 K2: bricht cancel_call einen laufenden Anruf ab und scheitert das erste Auflegen beider Leitungen, antwortet die Route sofort, und fuer beide Leitungen folgt ein zweiter Befehl", GRENZE, async (t) => {
   telnyx.antworten.set(ABBRUCH.callControlId, [...ERST_SCHEITERN_DANN_SCHON_BEENDET]);
   telnyx.antworten.set(ABBRUCH.elCallControlId, [...ERST_SCHEITERN_DANN_SCHON_BEENDET]);
 
@@ -301,8 +300,8 @@ test("9010 H2 K2: bricht cancel_call einen laufenden Anruf ab und scheitert das 
   );
   assert.equal((await anrufende(ABBRUCH.id)).status, "cancelled");
 
-  assert.equal(await befehleSpaetestens(ABBRUCH.callControlId, 2), 2, "die Leitung zum Angerufenen wird nach dem Abbruch ein zweites Mal aufgelegt");
-  assert.equal(await befehleSpaetestens(ABBRUCH.elCallControlId, 2), 2, "die Leitung zu ElevenLabs wird nach dem Abbruch ein zweites Mal aufgelegt");
+  assert.equal(await auflegeBefehleBis(t, ABBRUCH.callControlId, 2), 2, "die Leitung zum Angerufenen wird nach dem Abbruch ein zweites Mal aufgelegt");
+  assert.equal(await auflegeBefehleBis(t, ABBRUCH.elCallControlId, 2), 2, "die Leitung zu ElevenLabs wird nach dem Abbruch ein zweites Mal aufgelegt");
 });
 
 const KENNUNG_ABGELEHNT_SQL = [
@@ -326,11 +325,10 @@ async function anrufStarten(to) {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ to, objective: "Termin am Donnerstag vereinbaren", opening_sentence: "Es geht um Folgendes: Termin am Donnerstag vereinbaren." }),
     },
-    { wartezeitMs: WAHLFRIST_MS },
   );
 }
 
-test("9010 H2 K3: scheitert der Anrufstart, nachdem die Leitung schon gewaehlt war, und scheitert das Auflegen mit 500, wird die Leitung ohne Ereignis von aussen erneut aufgelegt", GRENZE, async () => {
+test("9010 H2 K3: scheitert der Anrufstart, nachdem die Leitung schon gewaehlt war, und scheitert das Auflegen mit 500, wird die Leitung ohne Ereignis von aussen erneut aufgelegt", GRENZE, async (t) => {
   const vorher = telnyx.gewaehlt.length;
   await fuehreAus(KENNUNG_ABGELEHNT_SQL);
   telnyx.gewaehlteScheiternZuerst = true;
@@ -341,10 +339,9 @@ test("9010 H2 K3: scheitert der Anrufstart, nachdem die Leitung schon gewaehlt w
   }
   const [leitung] = telnyx.gewaehlt.slice(vorher);
   assert.ok(leitung, "Vorbedingung: die Leitung zum Angerufenen wurde gewaehlt");
-  await warteHoechstens(ZWEITER_BEFEHL_SPAETESTENS_MS, () => auflegeBefehle(leitung) >= 1);
-  assert.ok(auflegeBefehle(leitung) >= 1, "Vorbedingung: Hermes legt die gewaehlte Leitung nach dem Startfehler auf");
+  assert.ok((await auflegeBefehleBis(t, leitung, 1)) >= 1, "Vorbedingung: Hermes legt die gewaehlte Leitung nach dem Startfehler auf");
 
-  assert.equal(await befehleSpaetestens(leitung, 2), 2, "nach dem gescheiterten ersten Auflegebefehl geht ohne Ereignis von aussen ein zweiter hinaus");
+  assert.equal(await auflegeBefehleBis(t, leitung, 2), 2, "nach dem gescheiterten ersten Auflegebefehl geht ohne Ereignis von aussen ein zweiter hinaus");
 });
 
 async function brichAb(call) {
@@ -371,11 +368,6 @@ test("9010 H2: hat ein Anruf weder Leitung noch Sid, geht beim Abbruch kein Befe
   assert.equal((await anrufende(OHNE_KENNUNG.id)).status, "cancelled");
 });
 
-const texmlBefehleSpaetestens = async (sid, anzahl, ms = ZWEITER_BEFEHL_SPAETESTENS_MS) => {
-  await warteHoechstens(ms, () => texmlBefehle(sid) >= anzahl);
-  return texmlBefehle(sid);
-};
-
 const logZeilen = () => umgebung.srv.stdout.split("\n");
 const warnungenMit = (...teile) => logZeilen().filter((zeile) => zeile.includes(STUFE_WARNUNG) && teile.every((teil) => zeile.includes(teil)));
 
@@ -395,7 +387,7 @@ async function bleibtStill(sid) {
   return { bisher, danach: texmlBefehle(sid) };
 }
 
-test("9010 H3 K1: wird ein eingehender Anruf mit nur einer TeXML-Sid per cancel_call beendet und scheitert das erste endCall mit 500, antwortet die Route sofort, und ohne Ereignis von aussen geht ein zweites endCall hinaus", GRENZE, async () => {
+test("9010 H3 K1: wird ein eingehender Anruf mit nur einer TeXML-Sid per cancel_call beendet und scheitert das erste endCall mit 500, antwortet die Route sofort, und ohne Ereignis von aussen geht ein zweites endCall hinaus", GRENZE, async (t) => {
   const sid = EINGEHEND_ABBRUCH.twilioSid;
   telnyx.texmlAntworten.set(sid, [TEXML_SCHEITERT, TEXML_UNBEKANNT]);
 
@@ -403,7 +395,7 @@ test("9010 H3 K1: wird ein eingehender Anruf mit nur einer TeXML-Sid per cancel_
   assert.equal(texmlBefehle(sid), 1, "die Route antwortet nach dem ersten Versuch und wartet nicht auf Wiederholungen");
   assert.equal((await anrufende(EINGEHEND_ABBRUCH.id)).status, "cancelled");
 
-  assert.equal(await texmlBefehleSpaetestens(sid, 2), 2, "nach dem gescheiterten ersten endCall geht ohne Ereignis von aussen ein zweites hinaus");
+  assert.equal(await texmlBefehleBis(t, sid, 2), 2, "nach dem gescheiterten ersten endCall geht ohne Ereignis von aussen ein zweites hinaus");
   await verstrichen(STILLE_MS);
   assert.equal(texmlBefehle(sid), 2, "nach 404 auf das zweite endCall folgt kein drittes");
   assert.equal(auflegeBefehle(sid), 0, "die TeXML-Sid geht nie als Leitung an die Anrufsteuerung");
@@ -422,17 +414,17 @@ test("9010 H3 K1: endet ein eingehender Anruf mit nur einer TeXML-Sid an der Hoe
   await umgebung.srv.warteBis(t, () => texmlBefehle(sid) >= 1);
   assert.notEqual((await anrufende(callId)).status, "active", "der Anruf steht nach dem ersten endCall auf beendet");
 
-  assert.equal(await texmlBefehleSpaetestens(sid, 2), 2, "nach dem gescheiterten ersten endCall geht ohne Ereignis von aussen ein zweites hinaus");
+  assert.equal(await texmlBefehleBis(t, sid, 2), 2, "nach dem gescheiterten ersten endCall geht ohne Ereignis von aussen ein zweites hinaus");
   await verstrichen(STILLE_MS);
   assert.equal(texmlBefehle(sid), 2, "nach 404 auf das zweite endCall folgt kein drittes");
 });
 
-test("9010 H3 K2: nimmt Telnyx das endCall an, wird es wiederholt, bis /voice/status das Ende fuer diese CallSid meldet; danach folgt kein weiteres", GRENZE, async () => {
+test("9010 H3 K2: nimmt Telnyx das endCall an, wird es wiederholt, bis /voice/status das Ende fuer diese CallSid meldet; danach folgt kein weiteres", GRENZE, async (t) => {
   const sid = EINGEHEND_STATUS_MELDET_ENDE.twilioSid;
   telnyx.texmlAntworten.set(sid, [TEXML_ANGENOMMEN]);
 
   await brichAb(EINGEHEND_STATUS_MELDET_ENDE);
-  assert.ok((await texmlBefehleSpaetestens(sid, 2)) >= 2, "ein angenommenes endCall ohne Endstatus von Telnyx wird wiederholt");
+  assert.ok((await texmlBefehleBis(t, sid, 2)) >= 2, "ein angenommenes endCall ohne Endstatus von Telnyx wird wiederholt");
 
   const antwort = await meldeEndstatus(EINGEHEND_STATUS_MELDET_ENDE);
   assert.equal(antwort.status, HTTP_OK);
@@ -450,12 +442,12 @@ test("9010 H3 K2: antwortet Telnyx auf das endCall mit 404, folgt kein weiteres,
   assert.ok(warnungenMit(sid).length >= 1, "eine Warnung nennt die CallSid, die Telnyx nicht kennt");
 });
 
-test("9010 H3 K3: antwortet Telnyx auf das endCall mit 422, wird es ohne Ereignis von aussen wiederholt", GRENZE, async () => {
+test("9010 H3 K3: antwortet Telnyx auf das endCall mit 422, wird es ohne Ereignis von aussen wiederholt", GRENZE, async (t) => {
   const sid = EINGEHEND_ABGELEHNT.twilioSid;
   telnyx.texmlAntworten.set(sid, [TEXML_ABGELEHNT, TEXML_UNBEKANNT]);
 
   await brichAb(EINGEHEND_ABGELEHNT);
-  assert.equal(await texmlBefehleSpaetestens(sid, 2), 2, "nach 422 auf das erste endCall geht ein zweites hinaus");
+  assert.equal(await texmlBefehleBis(t, sid, 2), 2, "nach 422 auf das erste endCall geht ein zweites hinaus");
   await verstrichen(STILLE_MS);
   assert.equal(texmlBefehle(sid), 2, "nach 404 auf das zweite endCall folgt kein drittes");
 });
