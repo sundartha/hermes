@@ -11,6 +11,7 @@ import {
   type AboAuftrag,
   type AboSchreiber,
 } from "../../billing/eingang.ts";
+import { ok } from "../../utils/ergebnis.ts";
 import { pruefeKoerper } from "../../utils/eingabe-pruefen.ts";
 import {
   HTTP_CONFLICT,
@@ -27,7 +28,7 @@ interface Abhaengigkeiten {
   webAuthPendingMw: RequestHandler;
   konto: { tenantStripe: (tenant: string) => Promise<{ customerId?: string | null | undefined }> };
   billing: AboSchreiber;
-  config: Parameters<typeof aboStandFuer>[0]["config"];
+  config: Parameters<typeof aboStandFuer>[0]["config"] & { billing: { stripePublishableKey: string } };
   abgleichDienste: (req: Request) => AbgleichAbhaengigkeiten["deps"] & { billing: AboSchreiber };
 }
 
@@ -62,7 +63,9 @@ function antworte(res: Response, ergebnis: Antwortbar): void {
 async function zeigeAboStand(abhaengigkeiten: Abhaengigkeiten, req: Request, res: Response): Promise<void> {
   const { billing, config } = abhaengigkeiten;
   const { customerId } = await stripeKunde(abhaengigkeiten, req);
-  antworte(res, await aboStandFuer({ billing, config, customerId }));
+  const stand = await aboStandFuer({ billing, config, customerId });
+  const publishableKey = config.billing.stripePublishableKey || null;
+  antworte(res, stand.ok ? ok({ ...stand.wert, publishableKey }) : stand);
 }
 
 async function zeigeProVorschau(abhaengigkeiten: Abhaengigkeiten, req: Request, res: Response): Promise<void> {
