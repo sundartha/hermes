@@ -1,0 +1,292 @@
+/* Das gezeichnete Telefon beider Fassungen (components/startseite/Geraet.astro). Alle Maße in --e, die Größe
+   setzt die Fassung. Bewegung und Lage stehen bei der Fassung. */
+.hy {
+  position: relative;
+  width: calc(17.875 * var(--e));
+  aspect-ratio: 286/586;
+  border-radius: calc(3.125 * var(--e));
+  padding: calc(0.1875 * var(--e));
+  background: linear-gradient(
+    145deg,
+    #8f897e 0%,
+    #3a3732 18%,
+    #211f1b 50%,
+    #4b4740 82%,
+    #a39c8f 100%
+  );
+}
+
+.hy-taste {
+  position: absolute;
+  width: calc(0.1875 * var(--e));
+  border-radius: calc(0.125 * var(--e));
+  background: #4b4740;
+}
+
+.hy-taste.l1 {
+  left: calc(-0.1875 * var(--e));
+  top: calc(7 * var(--e));
+  height: calc(1.5 * var(--e));
+}
+
+.hy-taste.l2 {
+  left: calc(-0.1875 * var(--e));
+  top: calc(9.75 * var(--e));
+  height: calc(2.875 * var(--e));
+}
+
+.hy-taste.l3 {
+  left: calc(-0.1875 * var(--e));
+  top: calc(13.25 * var(--e));
+  height: calc(2.875 * var(--e));
+}
+
+.hy-taste.r1 {
+  right: calc(-0.1875 * var(--e));
+  top: calc(11 * var(--e));
+  height: calc(4.625 * var(--e));
+}
+
+.hy-schirm {
+  position: relative;
+  height: 100%;
+  border-radius: calc(2.9375 * var(--e));
+  border: calc(0.4375 * var(--e)) solid #060605;
+  background: #0d0c0a;
+  overflow: hidden;
+  color: #fff;
+  font-family: var(--handy);
+}
+
+.hy-grund {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+.hy-grund.an {
+  opacity: 1;
+}
+
+.hy-grund[data-ki="claude"] {
+  background:
+    radial-gradient(120% 62% at 50% 112%, rgba(217, 119, 87, 0.85), transparent 62%),
+    radial-gradient(90% 46% at 12% -6%, rgba(200, 166, 115, 0.3), transparent 70%);
+}
+
+.hy-grund[data-ki="openai"] {
+  background:
+    radial-gradient(120% 62% at 50% 112%, rgba(86, 150, 128, 0.8), transparent 62%),
+    radial-gradient(90% 46% at 88% -6%, rgba(242, 236, 227, 0.2), transparent 70%);
+}
+
+.hy-grund[data-ki="gemini"] {
+  background:
+    radial-gradient(120% 62% at 50% 112%, rgba(78, 116, 214, 0.85), transparent 62%),
+    radial-gradient(90% 46% at 12% -6%, rgba(190, 120, 180, 0.3), transparent 70%);
+}
+
+.hy-grund[data-ki="muse"] {
+  background:
+    radial-gradient(120% 62% at 50% 112%, rgba(10, 108, 255, 0.8), transparent 62%),
+    radial-gradient(90% 46% at 88% -6%, rgba(120, 200, 255, 0.26), transparent 70%);
+}
+
+.hy-insel {
+  position: absolute;
+  top: calc(0.6875 * var(--e));
+  left: 50%;
+  width: calc(5.25 * var(--e));
+  height: calc(1.5625 * var(--e));
+  margin-left: calc(-2.625 * var(--e));
+  border-radius: calc(0.875 * var(--e));
+  background: #000;
+}
+
+.hy-leiste {
+  position: absolute;
+  top: calc(0.9375 * var(--e));
+  left: calc(1.625 * var(--e));
+  right: calc(1.5 * var(--e));
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font: 600 calc(0.8125 * var(--e)) / 1 var(--handy);
+}
+
+.hy-ic {
+  display: flex;
+  align-items: center;
+  gap: calc(0.3125 * var(--e));
+}
+
+.hy-ic svg {
+  width: calc(0.9375 * var(--e));
+  height: calc(0.6875 * var(--e));
+  fill: #fff;
+}
+
+.hy-netz {
+  display: flex;
+  align-items: flex-end;
+  gap: max(1px, calc(0.0938 * var(--e)));
+  height: calc(0.625 * var(--e));
+}
+
+.hy-netz i {
+  width: calc(0.1562 * var(--e));
+  background: #fff;
+  border-radius: max(1px, calc(0.0625 * var(--e)));
+}
+
+.hy-netz i:nth-child(1) {
+  height: calc(0.25 * var(--e));
+}
+
+.hy-netz i:nth-child(2) {
+  height: calc(0.375 * var(--e));
+}
+
+.hy-netz i:nth-child(3) {
+  height: calc(0.5 * var(--e));
+}
+
+.hy-netz i:nth-child(4) {
+  height: calc(0.625 * var(--e));
+}
+
+.hy-akku {
+  width: calc(1.3125 * var(--e));
+  height: calc(0.625 * var(--e));
+  border-radius: calc(0.1875 * var(--e));
+  border: max(1px, calc(0.0625 * var(--e))) solid rgba(255, 255, 255, 0.5);
+  padding: max(1px, calc(0.0625 * var(--e)));
+}
+
+.hy-akku::after {
+  content: "";
+  display: block;
+  width: 78%;
+  height: 100%;
+  border-radius: max(1px, calc(0.0938 * var(--e)));
+  background: #fff;
+}
+
+.hy-wer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: grid;
+  justify-items: center;
+}
+
+.hy-logos {
+  position: relative;
+  width: calc(4.625 * var(--e));
+  height: calc(4.625 * var(--e));
+}
+
+.hy-logos::before,
+.hy-logos::after {
+  content: "";
+  position: absolute;
+  inset: calc(-0.875 * var(--e));
+  border-radius: 50%;
+  border: max(1px, calc(0.0938 * var(--e))) solid rgba(255, 255, 255, 0.4);
+  pointer-events: none;
+}
+
+.hy-logos img {
+  position: absolute;
+  inset: calc(0.6875 * var(--e));
+  width: calc(3.25 * var(--e));
+  height: calc(3.25 * var(--e));
+  opacity: 0;
+  transform: scale(0.82);
+}
+
+/* Nur das neue Logo blendet ein. Das alte ist sofort weg, sonst zeigt das Telefon noch den vorigen
+   Assistenten, während die Überschrift schon den nächsten nennt. */
+.hy-logos img.an {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 0.9s ease,
+    transform 1.1s var(--weich);
+}
+
+.hy-ueber {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(0.375 * var(--e));
+  font: 500 calc(0.7812 * var(--e)) / 1 var(--handy);
+  letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.hy-ueber img {
+  width: calc(0.8125 * var(--e));
+  height: auto;
+  margin-top: calc(-0.1875 * var(--e));
+}
+
+.hy-unten {
+  position: absolute;
+  left: calc(1.25 * var(--e));
+  right: calc(1.25 * var(--e));
+  bottom: calc(2.125 * var(--e));
+}
+
+.hy-schieber {
+  position: relative;
+  height: calc(3.625 * var(--e));
+  border-radius: calc(1.8125 * var(--e));
+  background: rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(calc(0.625 * var(--e)));
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+.hy-knopf {
+  position: absolute;
+  left: calc(0.3125 * var(--e));
+  top: calc(0.3125 * var(--e));
+  width: calc(3 * var(--e));
+  height: calc(3 * var(--e));
+  border-radius: 50%;
+  background: #fff;
+  display: grid;
+  place-items: center;
+}
+
+.hy-knopf svg {
+  width: calc(1.4375 * var(--e));
+  height: calc(1.4375 * var(--e));
+  fill: #34c759;
+}
+
+.hy-txt {
+  padding-left: calc(3.125 * var(--e));
+  font: 500 calc(0.7812 * var(--e)) / 1 var(--handy);
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.hy-balken {
+  position: absolute;
+  bottom: calc(0.5 * var(--e));
+  left: 50%;
+  width: calc(6.5 * var(--e));
+  height: calc(0.25 * var(--e));
+  margin-left: calc(-3.25 * var(--e));
+  border-radius: calc(0.125 * var(--e));
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.hy-schirm::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, rgba(255, 255, 255, 0.1) 0%, transparent 28%);
+  pointer-events: none;
+}

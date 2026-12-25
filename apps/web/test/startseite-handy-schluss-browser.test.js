@@ -28,7 +28,7 @@ const QUESTIONS = "#fragen";
 const FOOTER = "footer";
 const WALL = "rgb(75, 30, 41)";
 const MAIL = "mailto:kontakt@sundartha.com";
-const NOT_TRANSLATED = ["Starter", "Pro"];
+const NOT_TRANSLATED = ["Starter", "Pro", "Claude", "9:41"];
 
 const WORDS = Object.freeze({
   en: {
@@ -283,7 +283,7 @@ describe("Startseite /neu/ auf dem Handy: Fragen und Schluss", { skip: SKIP }, (
   });
 
   async function onPhone({ path = HOME, scripts = true, ...options }, check) {
-    const tab = await browser.openTab({ ...PHONE, ...options });
+    const tab = await browser.openTab({ ...PHONE, touch: true, ...options });
     try {
       assert.equal(await tab.open(path, { scripts }), HTTP_OK, `Die gebaute Website hat keine Seite ${path}`);
       if (scripts) {

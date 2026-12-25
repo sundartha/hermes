@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
-import { findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
+import { findChrome, serveSite, startBrowser, whenScrollingRests } from "./neue-seite-im-browser.js";
+import { inPage } from "./startseite-im-browser.js";
 
 const HOME = "/neu/";
 const HOME_AT_PLANS = "/neu/#preise";
@@ -35,6 +36,10 @@ const INPUTS = Object.freeze({
 
 async function openPage(tab, path) {
   assert.equal(await tab.open(path), HTTP_OK, `Die gebaute Website hat keine Seite ${path}`);
+}
+
+function waitForRest(tab) {
+  return tab.evaluate(inPage("whenScrollingRests()", { functions: [whenScrollingRests] }));
 }
 
 async function jumpIntoStory(tab) {
@@ -87,6 +92,7 @@ function inputTests(onPhoneMissingAnchor) {
       onPhoneMissingAnchor(async (tab, homeAtPlans) => {
         const held = await openWhileLoading(tab, homeAtPlans);
         await act(tab);
+        await waitForRest(tab);
         const position = await jumpIntoStory(tab);
         await assertStaysAt(tab, position, "Nach der Eingabe");
         await finishLoading(tab, held);
@@ -115,7 +121,7 @@ describe("Ein Link auf einen Abschnitt der Startseite /neu/ landet auf dem Handy
   });
 
   async function onPhone(check, options = {}) {
-    const tab = await browser.openTab({ ...PHONE, ...options });
+    const tab = await browser.openTab({ ...PHONE, touch: true, ...options });
     try {
       await check(tab, `${server.origin}${HOME_AT_PLANS}`);
     } finally {
@@ -159,6 +165,7 @@ describe("Ein Link auf einen Abschnitt der Startseite /neu/ landet auf dem Handy
       await openPage(tab, HOME_AT_PLANS);
       await waitForPlans(tab, "Nach dem Öffnen von /neu/#preise");
       await tab.swipe(SMALL_DISTANCE_PX);
+      await waitForRest(tab);
       const position = await jumpIntoStory(tab);
       await tab.reload();
       await assertStaysAt(tab, position, "Nach dem Neuladen");
