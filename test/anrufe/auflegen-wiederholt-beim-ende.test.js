@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
-import { OWNER_TEST_FIRST_NAME, makeTelnyxSigner, seedCall, seedState } from "../helpers.js";
+import { OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv, isoVor } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -13,6 +13,7 @@ import { starteAttrappe } from "./attrappen-server.js";
 const ZEITGRENZE_MS = 120_000;
 const GRENZE = { timeout: ZEITGRENZE_MS };
 const HTTP_OK = 200;
+const HTTP_NICHT_GEFUNDEN = 404;
 const HTTP_NICHT_VERARBEITBAR = 422;
 const HTTP_SERVER_FEHLER = 500;
 const WAHLFRIST_MS = 8_000;
@@ -27,6 +28,15 @@ const SCHEITERT = Object.freeze({ status: HTTP_SERVER_FEHLER, code: "10007" });
 const SCHON_BEENDET = Object.freeze({ status: HTTP_NICHT_VERARBEITBAR, code: "90018" });
 const ERST_SCHEITERN_DANN_SCHON_BEENDET = Object.freeze([SCHEITERT, SCHON_BEENDET]);
 const ENDGRUND_MINUTEN_AUFGEBRAUCHT = "budget-exhausted";
+const TEXML_ANGENOMMEN = Object.freeze({ status: HTTP_OK });
+const TEXML_SCHEITERT = Object.freeze({ status: HTTP_SERVER_FEHLER, code: "10007" });
+const TEXML_UNBEKANNT = Object.freeze({ status: HTTP_NICHT_GEFUNDEN });
+const TEXML_ABGELEHNT = Object.freeze({ status: HTTP_NICHT_VERARBEITBAR, code: "10032" });
+const STUFE_WARNUNG = "[stufe:warnung]";
+const LOGSTUFEN = [
+  "const warnung = console.warn.bind(console);",
+  `console.warn = (...teile) => warnung(${JSON.stringify(STUFE_WARNUNG)}, ...teile);`,
+].join("\n");
 
 const KUNDE_OHNE_MINUTEN = "t_9010_ohne_minuten";
 const LAEUFT_SEIT_S = 90;
@@ -46,16 +56,22 @@ const ABBRUCH = seedCall({
   maxDurationS: LANGE_HOECHSTDAUER_S,
 });
 
-const NUR_TEXML = seedCall({
-  id: "call_9010_nur_texml",
-  provider: "telnyx",
-  direction: "inbound",
-  status: "active",
-  twilioSid: "CA_9010_nur_texml",
-  startedAt: isoVor(LAEUFT_SEIT_S),
-  answeredAt: isoVor(LAEUFT_SEIT_S),
-  maxDurationS: LANGE_HOECHSTDAUER_S,
-});
+const eingehendNurTexml = (name) =>
+  seedCall({
+    id: `call_9010_eingehend_${name}`,
+    provider: "telnyx",
+    direction: "inbound",
+    status: "active",
+    twilioSid: `CA_9010_eingehend_${name}`,
+    startedAt: isoVor(LAEUFT_SEIT_S),
+    answeredAt: isoVor(LAEUFT_SEIT_S),
+    maxDurationS: LANGE_HOECHSTDAUER_S,
+  });
+
+const EINGEHEND_ABBRUCH = eingehendNurTexml("abbruch");
+const EINGEHEND_STATUS_MELDET_ENDE = eingehendNurTexml("status_meldet_ende");
+const EINGEHEND_UNBEKANNT = eingehendNurTexml("unbekannt");
+const EINGEHEND_ABGELEHNT = eingehendNurTexml("abgelehnt");
 
 const MIT_LEITUNG_UND_SID = seedCall({
   id: "call_9010_leitung_und_sid",
@@ -78,7 +94,7 @@ const OHNE_KENNUNG = seedCall({
 });
 
 const umgebung = {};
-const telnyx = { anfragen: [], auflegen: [], texml: [], gewaehlt: [], antworten: new Map(), gewaehlteScheiternZuerst: false, haltenBis: new Map() };
+const telnyx = { anfragen: [], auflegen: [], texml: [], gewaehlt: [], antworten: new Map(), texmlAntworten: new Map(), gewaehlteScheiternZuerst: false, haltenBis: new Map() };
 
 const leseRumpf = async (anfrage) => {
   const teile = [];
@@ -111,6 +127,17 @@ async function beantworteAuflegen(antwort, pfad) {
   return json(antwort, naechste.status, { errors: [{ code: naechste.code, title: "Fehler" }] });
 }
 
+const naechsteAntwort = (folge = []) => (folge.length > 1 ? folge.shift() : folge[0]);
+
+function beantworteTexml(antwort, pfad) {
+  telnyx.texml.push(pfad);
+  const [ohneAbfrage] = pfad.split("?");
+  const sid = decodeURIComponent(ohneAbfrage.slice(ohneAbfrage.indexOf(TEXML_ANRUF) + TEXML_ANRUF.length));
+  const naechste = naechsteAntwort(telnyx.texmlAntworten.get(sid)) ?? TEXML_ANGENOMMEN;
+  if (naechste.status === HTTP_OK) return json(antwort, HTTP_OK, { sid, status: "completed" });
+  return json(antwort, naechste.status, { errors: naechste.code ? [{ code: naechste.code, title: "Fehler" }] : [{ title: "Resource not found" }] });
+}
+
 function beantworteWahl(antwort, rumpf) {
   const leitung = `cc_${JSON.parse(rumpf).command_id}`;
   telnyx.gewaehlt.push(leitung);
@@ -126,7 +153,7 @@ async function beantworte(anfrage, antwort) {
   }
   if (anfrage.url === WAHL_PFAD) return beantworteWahl(antwort, rumpf);
   if (anfrage.url.endsWith("/actions/hangup")) return beantworteAuflegen(antwort, anfrage.url);
-  if (anfrage.url.includes(TEXML_ANRUF)) telnyx.texml.push(anfrage.url);
+  if (anfrage.url.includes(TEXML_ANRUF)) return beantworteTexml(antwort, anfrage.url);
   return json(antwort, HTTP_OK, { data: { result: "ok" } });
 }
 
@@ -152,13 +179,14 @@ before(async () => {
     PUBLIC_URL: "https://agent.test",
     FRISTEN_TAKT_MS: String(TAKT_MS),
     AUFLEGEN_ERNEUT_MS: String(ERNEUT_MS),
+    NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(LOGSTUFEN)}`,
   };
   const seed = seedState({
     tenants: [
       { id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME },
       { id: KUNDE_OHNE_MINUTEN, status: "active", idpSubject: "sub-9010-ohne-minuten", ownerName: "Kunde ohne Minuten", kycLevel: "card", stripePlanSlug: "starter" },
     ],
-    calls: [ABBRUCH, NUR_TEXML, MIT_LEITUNG_UND_SID, OHNE_KENNUNG],
+    calls: [ABBRUCH, EINGEHEND_ABBRUCH, EINGEHEND_STATUS_MELDET_ENDE, EINGEHEND_UNBEKANNT, EINGEHEND_ABGELEHNT, MIT_LEITUNG_UND_SID, OHNE_KENNUNG],
   });
   umgebung.srv = await starteHermesAufPglite({ env, seed });
 }, GRENZE);
@@ -319,14 +347,6 @@ test("9010 H2 K3: scheitert der Anrufstart, nachdem die Leitung schon gewaehlt w
   assert.equal(await befehleSpaetestens(leitung, 2), 2, "nach dem gescheiterten ersten Auflegebefehl geht ohne Ereignis von aussen ein zweiter hinaus");
 });
 
-test("9010 H2 K4: wird ein Anruf beendet, der nur eine TeXML-Sid hat, geht genau ein endCall hinaus und kein Auflegebefehl ueber die Anrufsteuerung", GRENZE, async () => {
-  await brichAb(NUR_TEXML);
-
-  await verstrichen(STILLE_MS);
-  assert.equal(texmlBefehle(NUR_TEXML.twilioSid), 1, "der Anruf wird genau einmal ueber die TeXML-Schnittstelle beendet");
-  assert.equal(auflegeBefehle(NUR_TEXML.twilioSid), 0, "die TeXML-Sid geht nie als Leitung an die Anrufsteuerung");
-});
-
 async function brichAb(call) {
   const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls/${call.id}/cancel`, { method: "POST" });
   assert.equal(antwort.status, HTTP_OK);
@@ -349,4 +369,93 @@ test("9010 H2: hat ein Anruf weder Leitung noch Sid, geht beim Abbruch kein Befe
   await verstrichen(STILLE_MS);
   assert.deepEqual(telnyx.anfragen.slice(vorher).filter((pfad) => pfad.endsWith("/actions/hangup") || pfad.includes(TEXML_ANRUF)), [], "ohne Kennung gibt es nichts aufzulegen");
   assert.equal((await anrufende(OHNE_KENNUNG.id)).status, "cancelled");
+});
+
+const texmlBefehleSpaetestens = async (sid, anzahl, ms = ZWEITER_BEFEHL_SPAETESTENS_MS) => {
+  await warteHoechstens(ms, () => texmlBefehle(sid) >= anzahl);
+  return texmlBefehle(sid);
+};
+
+const logZeilen = () => umgebung.srv.stdout.split("\n");
+const warnungenMit = (...teile) => logZeilen().filter((zeile) => zeile.includes(STUFE_WARNUNG) && teile.every((teil) => zeile.includes(teil)));
+
+function meldeEndstatus(call) {
+  const rumpf = new URLSearchParams({ CallSid: call.twilioSid, CallStatus: "completed" }).toString();
+  const zeit = String(nowSeconds());
+  return abrufMitFrist(`${umgebung.srv.localUrl}/voice/status?callId=${call.id}`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded", "telnyx-timestamp": zeit, "telnyx-signature-ed25519": umgebung.signer.sign(zeit, rumpf) },
+    body: rumpf,
+  });
+}
+
+async function bleibtStill(sid) {
+  const bisher = texmlBefehle(sid);
+  await verstrichen(STILLE_MS);
+  return { bisher, danach: texmlBefehle(sid) };
+}
+
+test("9010 H3 K1: wird ein eingehender Anruf mit nur einer TeXML-Sid per cancel_call beendet und scheitert das erste endCall mit 500, antwortet die Route sofort, und ohne Ereignis von aussen geht ein zweites endCall hinaus", GRENZE, async () => {
+  const sid = EINGEHEND_ABBRUCH.twilioSid;
+  telnyx.texmlAntworten.set(sid, [TEXML_SCHEITERT, TEXML_UNBEKANNT]);
+
+  await brichAb(EINGEHEND_ABBRUCH);
+  assert.equal(texmlBefehle(sid), 1, "die Route antwortet nach dem ersten Versuch und wartet nicht auf Wiederholungen");
+  assert.equal((await anrufende(EINGEHEND_ABBRUCH.id)).status, "cancelled");
+
+  assert.equal(await texmlBefehleSpaetestens(sid, 2), 2, "nach dem gescheiterten ersten endCall geht ohne Ereignis von aussen ein zweites hinaus");
+  await verstrichen(STILLE_MS);
+  assert.equal(texmlBefehle(sid), 2, "nach 404 auf das zweite endCall folgt kein drittes");
+  assert.equal(auflegeBefehle(sid), 0, "die TeXML-Sid geht nie als Leitung an die Anrufsteuerung");
+});
+
+const EINGEHEND_LAUFEND_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, provider, cost_profile,
+    started_at, answered_at, max_duration_s, twilio_sid)
+  VALUES ($1, $2, $3, 'inbound', 'active', 'telnyx', $4, $5, $5, $6, $7)`;
+
+test("9010 H3 K1: endet ein eingehender Anruf mit nur einer TeXML-Sid an der Hoechstdauer und scheitert das erste endCall mit 500, steht er sofort auf beendet, und ohne Ereignis von aussen geht ein zweites endCall hinaus", GRENZE, async (t) => {
+  const callId = "call_9010_eingehend_hoechstdauer";
+  const sid = "CA_9010_eingehend_hoechstdauer";
+  telnyx.texmlAntworten.set(sid, [TEXML_SCHEITERT, TEXML_UNBEKANNT]);
+  await umgebung.srv.sql(EINGEHEND_LAUFEND_SQL, [callId, BOOTSTRAP_TENANT_ID, `token-${callId}`, KOSTENPROFIL.TELNYX_INBOUND_BUDGET, isoVor(HOECHSTDAUER_S - HOECHSTDAUER_ERREICHT_IN_S), HOECHSTDAUER_S, sid]);
+
+  await umgebung.srv.warteBis(t, () => texmlBefehle(sid) >= 1);
+  assert.notEqual((await anrufende(callId)).status, "active", "der Anruf steht nach dem ersten endCall auf beendet");
+
+  assert.equal(await texmlBefehleSpaetestens(sid, 2), 2, "nach dem gescheiterten ersten endCall geht ohne Ereignis von aussen ein zweites hinaus");
+  await verstrichen(STILLE_MS);
+  assert.equal(texmlBefehle(sid), 2, "nach 404 auf das zweite endCall folgt kein drittes");
+});
+
+test("9010 H3 K2: nimmt Telnyx das endCall an, wird es wiederholt, bis /voice/status das Ende fuer diese CallSid meldet; danach folgt kein weiteres", GRENZE, async () => {
+  const sid = EINGEHEND_STATUS_MELDET_ENDE.twilioSid;
+  telnyx.texmlAntworten.set(sid, [TEXML_ANGENOMMEN]);
+
+  await brichAb(EINGEHEND_STATUS_MELDET_ENDE);
+  assert.ok((await texmlBefehleSpaetestens(sid, 2)) >= 2, "ein angenommenes endCall ohne Endstatus von Telnyx wird wiederholt");
+
+  const antwort = await meldeEndstatus(EINGEHEND_STATUS_MELDET_ENDE);
+  assert.equal(antwort.status, HTTP_OK);
+  const { bisher, danach } = await bleibtStill(sid);
+  assert.equal(danach, bisher, "nach dem Endstatus ueber /voice/status geht fuer diese CallSid kein endCall mehr hinaus");
+});
+
+test("9010 H3 K2: antwortet Telnyx auf das endCall mit 404, folgt kein weiteres, und eine Warnung mit der CallSid steht im Protokoll", GRENZE, async () => {
+  const sid = EINGEHEND_UNBEKANNT.twilioSid;
+  telnyx.texmlAntworten.set(sid, [TEXML_UNBEKANNT]);
+
+  await brichAb(EINGEHEND_UNBEKANNT);
+  const { danach } = await bleibtStill(sid);
+  assert.equal(danach, 1, "nach 404 folgt kein weiteres endCall");
+  assert.ok(warnungenMit(sid).length >= 1, "eine Warnung nennt die CallSid, die Telnyx nicht kennt");
+});
+
+test("9010 H3 K3: antwortet Telnyx auf das endCall mit 422, wird es ohne Ereignis von aussen wiederholt", GRENZE, async () => {
+  const sid = EINGEHEND_ABGELEHNT.twilioSid;
+  telnyx.texmlAntworten.set(sid, [TEXML_ABGELEHNT, TEXML_UNBEKANNT]);
+
+  await brichAb(EINGEHEND_ABGELEHNT);
+  assert.equal(await texmlBefehleSpaetestens(sid, 2), 2, "nach 422 auf das erste endCall geht ein zweites hinaus");
+  await verstrichen(STILLE_MS);
+  assert.equal(texmlBefehle(sid), 2, "nach 404 auf das zweite endCall folgt kein drittes");
 });

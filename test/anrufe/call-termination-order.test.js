@@ -266,6 +266,7 @@ function endpfadBank() {
       terminateAndBillCall: gatewayMitAuflegeprotokoll,
       billThunk,
       startInboundNachlauf: () => {},
+      auflegen: auflegenUeber(voiceControl),
     }),
   );
   app.use(

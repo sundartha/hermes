@@ -3,6 +3,7 @@ import pg from "pg";
 
 import { echteDatenbank } from "./echtes-postgres.js";
 import { WEB_SITZUNGS_GEHEIMNIS } from "./erfundene-geheimnisse.js";
+import { warteAuf } from "./instanz-ausgabe.js";
 import { pgSpeicherKonfiguration } from "./pg-start-umgebung.js";
 import { importNachKonfiguration } from "./umgebung-import.js";
 
@@ -86,12 +87,10 @@ export async function bisAngehalten(halt, vorgang) {
   assert.equal(zuerst, null, `Testaufbau: der Schreibvorgang endete vor der Haltestelle: ${zuerst}`);
 }
 
-const GEDULD_MS = 10_000;
-
 export function ohneZuWarten(vorgang, meldung) {
-  const signal = AbortSignal.timeout(GEDULD_MS);
-  const zuLange = new Promise((_erfuellen, ablehnen) => {
-    signal.addEventListener("abort", () => ablehnen(new assert.AssertionError({ message: meldung })), { once: true });
-  });
-  return Promise.race([vorgang, zuLange]);
+  const bisZumAbbruch = (abbruch) =>
+    new Promise((_erfuellen, ablehnen) => {
+      abbruch.addEventListener("abort", () => ablehnen(new assert.AssertionError({ message: meldung })), { once: true });
+    });
+  return warteAuf(() => meldung, (abbruch) => Promise.race([vorgang, bisZumAbbruch(abbruch)]));
 }
