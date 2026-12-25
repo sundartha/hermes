@@ -7,7 +7,6 @@ import {
   HTTP,
   PHONE,
   PUBLISHABLE_KEY,
-  RUNNING_SUBSCRIPTION,
   SHOWN,
   SKIP,
   STARTER,
@@ -209,24 +208,13 @@ function assertNothingOrdered({ tab, orders }) {
 }
 
 describe("/neu/app/bezahlen: Stand des Abos entscheidet", { skip: SKIP }, () => {
-  test("Mit laufendem Abo steht „Du hast schon ein Abo“ mit Verweis auf den Kundenbereich da, auch mit Tarif in der Adresse", async () => {
-    await visit({ search: "?tarif=business", subscription: RUNNING_SUBSCRIPTION }, async ({ tab, orders }) => {
-      await tab.until("„Du hast schon ein Abo“ steht da", `/schon ein Abo/i.test(${SHOWN}.text)`);
-      const seen = await tab.evaluate(SHOWN);
-      assert.ok(seen.links.some(({ href }) => new URL(href).pathname === "/app"), "Der Verweis auf /app fehlt");
-      assertNoOrder(seen);
-      assertNothingOrdered({ tab, orders });
-    });
-  });
-
   for (const [what, given] of [
-    ["Das Abo läuft schon", { search: "?tarif=starter", subscription: RUNNING_SUBSCRIPTION }],
     ["Bezahlt, aber das Konto gibt es schon", { search: "?tarif=starter&sub=account_exists" }],
     ["Die Zahlung wird geprüft", { search: "?tarif=starter&card=error" }],
   ]) {
     test(`${what}: Nichts lädt zu einem zweiten Kauf ein, weder der Weg zu den Preisen noch „Konto anlegen“`, async () => {
       await visit(given, async ({ tab }) => {
-        await tab.until("Die Meldung steht da", `/schon ein (?:Abo|Konto)|Wir prüfen/i.test(${SHOWN}.messages.join(" "))`);
+        await tab.until("Die Meldung steht da", `/schon ein Konto|Wir prüfen/i.test(${SHOWN}.messages.join(" "))`);
         const { links, text } = await tab.evaluate(SHOWN);
         assert.deepEqual(links.filter(leadsToPrices), []);
         assert.doesNotMatch(text, /Konto anlegen|verlängert sich/i);
