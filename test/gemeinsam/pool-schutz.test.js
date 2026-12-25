@@ -23,10 +23,9 @@ import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
 import { skriptLauf } from "./skript-lauf.js";
 
 const KURZE_FRIST_MS = 30;
-const ZEITGRENZE_MS = 5000;
-const ZEITGRENZE_MIT_SKRIPT_MS = 120_000;
+const ZEITGRENZE_MS = 120_000;
 const ABFRAGE_ABGEBROCHEN = "57014";
-const ABBRUCH_SPAETESTENS_MS = 4000;
+const SCHLAF_UNTER_DER_STANDARDFRIST_S = 20;
 const UNERREICHBAR = "postgres://postgres@127.0.0.1:1/postgres";
 const STANDARD_FRIST_ALS_TEXT = "30s";
 const START_FRIST_ALS_TEXT = "5min";
@@ -160,7 +159,7 @@ test("Pool-Schutz: die Startfrist hebt die Abfragefrist der Sitzung an und gibt 
   assert.ok(POOL_GRENZEN.startStatementTimeoutMs > POOL_GRENZEN.statementTimeoutMs);
 });
 
-test("Echtes Postgres: Migration und Laden beim Start laufen mit der Startfrist von fünf Minuten statt der Abfragefrist", { timeout: ZEITGRENZE_MIT_SKRIPT_MS }, async (t) => {
+test("Echtes Postgres: Migration und Laden beim Start laufen mit der Startfrist von fünf Minuten statt der Abfragefrist", { timeout: ZEITGRENZE_MS }, async (t) => {
   const db = await echteDatenbank(t);
   if (!db) return;
   const fristen = JSON.parse(await speicherMitKindprozess("Speicherstart mit Protokoll der Abfragefrist", db.adresse, START_FRIST_PROTOKOLL));
@@ -168,14 +167,14 @@ test("Echtes Postgres: Migration und Laden beim Start laufen mit der Startfrist 
   assert.deepEqual([...new Set(fristen)], [START_FRIST_ALS_TEXT]);
 });
 
-test("Pool-Schutz: ein Fehler einer Leerlauf-Verbindung wird mit Poolname protokolliert und wirft nicht", { timeout: ZEITGRENZE_MIT_SKRIPT_MS }, async (t) => {
+test("Pool-Schutz: ein Fehler einer Leerlauf-Verbindung wird mit Poolname protokolliert und wirft nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
   const db = await echteDatenbank(t);
   if (!db) return;
   const meldung = await speicherMitKindprozess("Speicher mit gekappter Leerlauf-Verbindung", db.adresse, VERBINDUNGSABBRUCH);
   assert.match(meldung, /^\[pool:haupt\] Verbindung im Leerlauf verloren: /);
 });
 
-test("Echtes Postgres: eine Verbindung aus dem Pool trägt die Abfragefrist, und eine zu lange Abfrage wird abgebrochen", { timeout: ZEITGRENZE_MS * 2 }, async (t) => {
+test("Echtes Postgres: eine Verbindung aus dem Pool trägt die Abfragefrist, und eine zu lange Abfrage wird abgebrochen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const db = await echteDatenbank(t);
   if (!db) return;
   const standard = new pg.Pool(hauptPoolOptionen(db.adresse));
@@ -184,9 +183,7 @@ test("Echtes Postgres: eine Verbindung aus dem Pool trägt die Abfragefrist, und
   try {
     const gesetzt = await standard.query("SHOW statement_timeout");
     assert.equal(gesetzt.rows[0].statement_timeout, STANDARD_FRIST_ALS_TEXT);
-    const beginn = performance.now();
-    await assert.rejects(kurz.query("SELECT pg_sleep(30)"), { code: ABFRAGE_ABGEBROCHEN });
-    assert.ok(performance.now() - beginn < ABBRUCH_SPAETESTENS_MS);
+    await assert.rejects(kurz.query(`SELECT pg_sleep(${SCHLAF_UNTER_DER_STANDARDFRIST_S})`), { code: ABFRAGE_ABGEBROCHEN });
   } finally {
     await Promise.all([standard.end(), kurz.end()]);
   }

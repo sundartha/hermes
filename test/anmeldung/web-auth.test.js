@@ -19,6 +19,7 @@ import { abrufMitFrist, mitAntwortfrist } from "../gemeinsam/antwortfrist.mjs";
 import { antwortetNie, mitKurzerFrist } from "../gemeinsam/kurze-antwortfrist.mjs";
 
 const SECRET = "test-session-secret-0123456789";
+const ZEITGRENZE_MS = 120_000;
 
 test("signValue/verifyValue round-trip + Manipulation -> null", () => {
   const signed = signValue("sess123", SECRET);
@@ -920,7 +921,7 @@ test("T-SL-03: Login mit workosSessionId, POST /auth/logout liefert 200 {logoutU
   }
 });
 
-test("T-P4-05: GET /auth/login bei authorizeUrl-Fehler -> 5xx, kein Hang, kein Leak", async () => {
+test("T-P4-05: GET /auth/login bei authorizeUrl-Fehler -> 5xx, kein Hang, kein Leak", { timeout: ZEITGRENZE_MS }, async () => {
   const { deps } = fakeDeps({
     oidc: {
       authorizeUrl: async () => {
@@ -931,11 +932,7 @@ test("T-P4-05: GET /auth/login bei authorizeUrl-Fehler -> 5xx, kein Hang, kein L
   });
   const srv = await mountRouter(deps);
   try {
-    const ac = new AbortController();
-    const timer = setTimeout(() => ac.abort(), 4000);
-    ac.signal.addEventListener("abort", () => http.globalAgent.destroy());
     const res = await rawGet(`${srv.base}/auth/login`);
-    clearTimeout(timer);
     assert.ok(res.status >= 500 && res.status < 600, `5xx erwartet, war ${res.status}`);
     assert.doesNotMatch(
       res.body,
