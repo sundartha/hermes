@@ -3,6 +3,7 @@ import { getLang, t } from "../../lib/i18n.js";
 import { findPlan, formatPlanPrice } from "../../lib/plans.js";
 import { el } from "../../lib/render.js";
 import { fill, invoiceDay, periodEndDay, quotaUsedPercent } from "../../lib/subscribe.js";
+import { zeigeProAngebot } from "./angebot.js";
 import { zeichneTarif } from "./seite.js";
 
 const MITTEL = Object.freeze({
@@ -106,7 +107,7 @@ async function zeigeGespraechszeit() {
   element("aboMass").style.setProperty("--anteil", `${prozent}%`);
 }
 
-export function zeigeVerwaltung({ subscription, paymentMethod, invoices }) {
+export function zeigeVerwaltung({ subscription, paymentMethod, invoices, publishableKey }) {
   zeichneKarte(subscription);
   zeichneOffen(subscription, invoices);
   zeichneVormerkungen(subscription);
@@ -115,4 +116,5 @@ export function zeigeVerwaltung({ subscription, paymentMethod, invoices }) {
   element("aboRechnungen").replaceChildren(...invoices.map(rechnungsZeile));
   zeichneKuendigung(subscription);
   zeigeGespraechszeit();
+  zeigeProAngebot({ subscription, publishableKey });
 }
