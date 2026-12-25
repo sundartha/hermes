@@ -14,6 +14,7 @@ import { macheTexteFassade, makePostgresTexteErzeugt } from "./store/texte-erzeu
 import { fristenEintraege, macheVorspannFristenSql } from "./store/vorspann-fristen-sql.js";
 import { makePostgresVorspannZustand } from "./store/vorspann-zustand.js";
 import { macheLeitungAuflegenSql } from "./store/leitung-auflegen-sql.ts";
+import { macheLeitungNachfrageSql } from "./store/leitung-nachfrage-sql.ts";
 export { makeAuditStore } from "./store/audit-store.js";
 export { makeDurableAudit } from "./store/durable-audit.js";
 
@@ -90,6 +91,7 @@ async function createPgBackend() {
     konsultPlaetze: makePostgresKonsultPlaetze(schreiber),
     vorspannZustand: makePostgresVorspannZustand(schreiber),
     ...macheLeitungAuflegenSql(schreiber),
+    ...macheLeitungNachfrageSql(schreiber),
     ...fristenEintraege({ vorspann: macheVorspannFristenSql({ runner, schreiber }), uebrige: makePostgresFristen(runner).faellige }),
     ...fristenSchreiber({ runner, store }),
     starteZustellungsLoeschtakt,
@@ -231,6 +233,8 @@ export const {
   faelligeAuflegungen,
   verschiebeAuflegen,
   auflegenErledigt,
+  faelligeNachfragen,
+  vermerkeLeitungLebt,
   setzeVorspannFrist,
   leereVorspannFrist,
   mitStartSperre,
