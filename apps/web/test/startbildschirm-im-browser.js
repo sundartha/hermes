@@ -32,11 +32,19 @@ export function assistantInHeadline() {
   return holder && opacityOf(holder) >= FULLY_SHOWN ? holder.textContent.trim() : null;
 }
 
+export function namesOnPhone() {
+  const phone = phoneOnStart();
+  const names = Object.values(ASSISTANT_OF_LOGO);
+  const labels = inScope("*").filter((element) => phone?.contains(element) && !element.children.length && names.includes(element.textContent.trim()));
+  return labels.filter((label) => opacityOf(label) >= FULLY_SHOWN).map((label) => label.textContent.trim());
+}
+
 export function assistantOnPhone() {
   const phone = phoneOnStart();
   const shown = inScope("img").filter((picture) => phone?.contains(picture) && opacityOf(picture) >= FULLY_SHOWN);
   const logos = Object.keys(ASSISTANT_OF_LOGO).filter((logo) => shown.some((picture) => picture.src.includes(`logo-${logo}`)));
-  return logos.length > 0 ? logos.map((logo) => ASSISTANT_OF_LOGO[logo]).join(" und ") : null;
+  if (logos.length === 0) return null;
+  return [...new Set([...logos.map((logo) => ASSISTANT_OF_LOGO[logo]), ...namesOnPhone()])].join(" und ");
 }
 
 function watchAssistants() {
@@ -50,4 +58,4 @@ function watchAssistants() {
   look();
 }
 
-export const CALLER_FUNCTIONS = [CONSTANTS, phoneOnStart, opacityOf, assistantInHeadline, assistantOnPhone, watchAssistants];
+export const CALLER_FUNCTIONS = [CONSTANTS, phoneOnStart, opacityOf, assistantInHeadline, namesOnPhone, assistantOnPhone, watchAssistants];

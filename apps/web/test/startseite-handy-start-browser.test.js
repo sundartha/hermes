@@ -14,6 +14,7 @@ const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
 const PHONE = Object.freeze({ width: 390, height: 664 });
 const FULL_SCREEN_SIZES = [{ width: 430, height: 740 }, PHONE, { width: 375, height: 553 }];
+const CLAUDE_KEEPS_CALLING = Object.freeze({ reducedMotion: true });
 const NARROW_PHONE = Object.freeze({ width: 320, height: 568 });
 const SENTENCE_BY_HEIGHT = Object.freeze({ 681: "long", 680: "short", 521: "short", 520: "none" });
 
@@ -208,7 +209,7 @@ async function assertTextsReadable(tab, lang, where) {
 function layoutTests(onPhone) {
   for (const size of FULL_SCREEN_SIZES) {
     test(`${size.width}×${size.height}: Anmelden, Überschrift, Satz, Knopf, das Handy mit dem Anruf von Claude und Caesar mit Schild sind ohne Scrollen zusammen zu sehen und füllen das Fenster, in beiden Sprachen`, () =>
-      onPhone(size, async (tab) => {
+      onPhone({ ...size, ...CLAUDE_KEEPS_CALLING }, async (tab) => {
         for (const lang of ["en", "de"]) {
           const where = `${size.width}×${size.height}, ${lang}`;
           await chooseLanguage(tab, lang);
@@ -223,7 +224,7 @@ function layoutTests(onPhone) {
   }
 
   test("320×568: Kein Text des Startbildschirms ist abgeschnitten oder verdeckt, nichts läuft seitlich über, in beiden Sprachen", () =>
-    onPhone(NARROW_PHONE, async (tab) => {
+    onPhone({ ...NARROW_PHONE, ...CLAUDE_KEEPS_CALLING }, async (tab) => {
       for (const lang of ["en", "de"]) {
         await chooseLanguage(tab, lang);
         await assertTextsReadable(tab, lang, `320×568, ${lang}`);
@@ -252,7 +253,7 @@ function layoutTests(onPhone) {
 
 function wordingTests(onPhone) {
   test("Es gibt genau eine sichtbare h1, sie nennt Claude, und „DE“ und „EN“ stellen den ganzen Startbildschirm ohne Neuladen um", () =>
-    onPhone({}, async (tab) => {
+    onPhone(CLAUDE_KEEPS_CALLING, async (tab) => {
       for (const lang of ["en", "de", "en"]) {
         await chooseLanguage(tab, lang);
         assert.deepEqual(await ask(tab, "visibleHeadlines()"), [WORDS[lang].headline]);
@@ -263,7 +264,7 @@ function wordingTests(onPhone) {
     }));
 
   test("Ein Vorleseprogramm liest Überschrift, Satz und die Beschreibung des Handys je einmal, die Uhr im gezeichneten Handy nicht", () =>
-    onPhone({}, async (tab) => {
+    onPhone(CLAUDE_KEEPS_CALLING, async (tab) => {
       for (const lang of ["en", "de"]) {
         await chooseLanguage(tab, lang);
         const spoken = (await tab.readAloud("document.body")).map(({ role, name }) => ({ role, name: name.replace(/\s+/g, " ").trim() }));
