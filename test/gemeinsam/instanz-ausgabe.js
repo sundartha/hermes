@@ -24,7 +24,7 @@ export function entnimmAufgehobeneAusgaben() {
   return [...instanzen, ...fehler].join("\n");
 }
 
-const EIGENE_DATEIEN = /\/test\/(?:gemeinsam\/(?:instanz-ausgabe\.js|antwortfrist\.mjs|anfrage-mit-frist\.mjs)|pg-helpers\.js)$/;
+const EIGENE_DATEIEN = /\/test\/(?:gemeinsam\/(?:instanz-ausgabe\.js|antwortfrist\.mjs|anfrage-mit-frist\.mjs|serverstart\.js)|pg-helpers\.js)$/;
 const TESTDATEI = /\.test\.[jt]s$/;
 const STAPELZEILE = /\(?(file:\/\/\/.+|\/.+):(\d+):\d+\)?$/;
 const LETZTE_ZEILEN = 20;

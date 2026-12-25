@@ -174,7 +174,6 @@
     "test/gemeinsam/leitungsplaetze-zwei-prozesse.test.js",
     "test/gemeinsam/max-duration-rearm.test.js",
     "test/gemeinsam/mcp-tools.test.js",
-    "test/gemeinsam/migrationen-bereich-frist.test.js",
     "test/gemeinsam/month.test.js",
     "test/gemeinsam/openai-p4-ergebnisstruktur-instructions.test.js",
     "test/gemeinsam/openai-p7-token-pruefachsen.test.js",

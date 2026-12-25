@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "child_process";
 import crypto from "node:crypto";
-import { EventEmitter } from "node:events";
 import dns from "node:dns";
 import fs from "fs";
 import http from "node:http";
@@ -25,7 +24,7 @@ import { STDIN_FUER_ELTERNWAECHTER } from "./gemeinsam/elternwaechter.mjs";
 import { kindUmgebung } from "./gemeinsam/kind-umgebung.mjs";
 import { vorspannFuerStart, vorspannSeedNummer } from "./gemeinsam/vorspann-fahrzeug.js";
 import { MCP_STDIO_ARGS } from "./gemeinsam/ppid-waechter.mjs";
-import { laufendeAusgaben } from "./gemeinsam/instanz-ausgabe.js";
+import { ausgabeSammeln, bereitOderBeendet, kindBeenden, portAusStartzeile, startAbwarten } from "./gemeinsam/serverstart.js";
 import { BOOTSTRAP_TENANT_ID } from "../src/begriffe/mandant.ts";
 import { makeDefaultState } from "../src/store/state-ops.js";
 import { defaultSettings } from "../src/store.js";
@@ -54,7 +53,6 @@ export function stdioServerTransport(zusatz = {}) {
   });
   return { transport, stderr };
 }
-const STARTUP_TIMEOUT_MS = 15000;
 
 export const OWNER_TEST_REGISTRIERUNG = "phnum_owner_seed";
 export const TELNYX_TEST_TENANT_REGISTRIERUNG = "phnum_telnyx_seed";
@@ -424,8 +422,6 @@ export function assertGateAbsent(res) {
     "kein www-authenticate -> kein Gate mehr davor",
   );
 }
-
-const EREIGNIS_AENDERUNG = "aenderung";
 
 export async function withFetch(fetchImpl, run) {
   const orig = globalThis.fetch;
@@ -890,35 +886,19 @@ function serverUmgebung(env, dataDir) {
   return kindUmgebung({ ...BASE_ENV, ...env, DATA_DIR: dataDir });
 }
 
-export async function startServerExpectExit({
-  env = {},
-  dataDir: reuseDataDir,
-  timeoutMs = 8000,
-} = {}) {
-  const dataDir =
-    reuseDataDir || tempDataDir();
+export async function startServerExpectExit({ env = {}, dataDir = tempDataDir() } = {}) {
   const beginn = performance.now();
   const child = spawn(process.execPath, ["src/server.js"], {
     cwd: ROOT,
     env: serverUmgebung(env, dataDir),
     stdio: ["ignore", "pipe", "pipe"],
   });
-  let output = "";
-  child.stdout.on("data", (d) => (output += d.toString()));
-  child.stderr.on("data", (d) => (output += d.toString()));
-  return new Promise((resolve, reject) => {
-    let nachfrist;
-    const timer = setTimeout(() => {
-      child.kill("SIGTERM");
-      nachfrist = setTimeout(() => child.kill("SIGKILL"), 3000);
-      reject(new Error(`Server ist NICHT beendet (Boot-Refusal erwartet). Output:\n${output}`));
-    }, timeoutMs);
-    child.on("exit", (code) => {
-      clearTimeout(timer);
-      clearTimeout(nachfrist);
-      resolve({ code, output, dataDir });
-    });
-  }).finally(() => serverStarts.zaehle(performance.now() - beginn));
+  const gesammelt = ausgabeSammeln(child);
+  const ergebnis = await bereitOderBeendet(child, portAusStartzeile(gesammelt)).finally(() => serverStarts.zaehle(performance.now() - beginn));
+  const output = gesammelt.ausgabe.text;
+  if ("code" in ergebnis) return { code: ergebnis.code, output, dataDir };
+  await kindBeenden(child);
+  throw new Error(`Server ist NICHT beendet (Boot-Refusal erwartet). Ausgabe:\n${output}`);
 }
 
 export async function startServer({
@@ -935,36 +915,14 @@ export async function startServer({
     stdio: [STDIN_FUER_ELTERNWAECHTER, "pipe", "pipe"],
   });
 
-  const output = { text: "" };
-  const ereignisse = new EventEmitter();
-  const anhaengen = (d) => {
-    output.text += d.toString();
-    ereignisse.emit(EREIGNIS_AENDERUNG, "log");
-  };
-  child.stdout.on("data", anhaengen);
-  child.stderr.on("data", anhaengen);
-  laufendeAusgaben.add(output);
-  child.once("exit", () => laufendeAusgaben.delete(output));
-
-  const port = await new Promise((resolve, reject) => {
-    const timer = setTimeout(
-      () => reject(new Error(`Server-Start Timeout. Output:\n${output.text}`)),
-      STARTUP_TIMEOUT_MS,
-    );
-    const onData = () => {
-      const m = output.text.match(/laeuft auf http:\/\/localhost:(\d+)/);
-      if (m) {
-        clearTimeout(timer);
-        child.stdout.off("data", onData);
-        resolve(parseInt(m[1], 10));
-      }
-    };
-    child.stdout.on("data", onData);
-    child.on("close", (code) => {
-      clearTimeout(timer);
-      reject(new Error(`Server vorzeitig beendet (code ${code}). Output:\n${output.text}`));
-    });
-  }).finally(() => serverStarts.zaehle(performance.now() - beginn));
+  const gesammelt = ausgabeSammeln(child);
+  const { ausgabe, ereignisse } = gesammelt;
+  const port = await startAbwarten(child, gesammelt)
+    .catch(async (fehler) => {
+      await fahrzeug.close();
+      throw fehler;
+    })
+    .finally(() => serverStarts.zaehle(performance.now() - beginn));
 
   return {
     port,
@@ -975,7 +933,7 @@ export async function startServer({
     vorspannAttrappe: fahrzeug.attrappe,
     ereignisse,
     get stdout() {
-      return output.text;
+      return ausgabe.text;
     },
     async stop() {
       await fahrzeug.close();
