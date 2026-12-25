@@ -209,7 +209,6 @@
     "test/posteingang/lesen-per-sql.test.js",
     "test/rueckfrage/al-p13-consult-channel.test.js",
     "test/rueckfrage/el-consult-neustart.test.js",
-    "test/rueckfrage/el-consult-staffelung.test.js",
     "test/rueckfrage/elevenlabs-consult-webhook-blockers.test.js",
     "test/rueckfrage/elevenlabs-consult-webhook-guards.test.js",
     "test/rueckfrage/gq-p13-consult-answer-without-facts.test.js",

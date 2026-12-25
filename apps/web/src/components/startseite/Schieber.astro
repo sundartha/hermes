@@ -1,0 +1,14 @@
+---
+// Der Schieber zum Annehmen, für beide Fassungen. Bedient von scripts/startseite/annehmen.js.
+import Hoerer from "./Hoerer.astro";
+import Text from "../geschichte/Text.astro";
+import { t } from "../../lib/i18n.js";
+import "../../styles/startseite/gespraech.css";
+---
+
+<div class="hy-schieber">
+  <button type="button" class="hy-knopf" aria-label={t("ruf.annehmen", "en")} data-i18n-attr="aria-label:ruf.annehmen">
+    <Hoerer />
+  </button>
+  <Text class="hy-txt" schluessel="start.streichen" aria-hidden="true" />
+</div>
