@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { mitHermes } from "../helpers/kauf-ohne-anmeldung.js";
@@ -83,6 +84,26 @@ for (const [wer, wohin, ziel, vorbereiten] of RUECKKEHREN) {
         const antwort = await kommtZurueck({ tarifAngabe });
         leitetWeiter({ ...antwort, tarif }, ziel, `Rückkehr ${womit}`);
       }
+    });
+  });
+}
+
+const RUECKKEHR_OHNE_KAUFKENNUNG = "/api/self-service/billing/return?plan=starter";
+
+const OHNE_KAUFKENNUNG = [
+  ["Ein Besucher", 401, "unauthorized", async () => []],
+  ["Ein Angemeldeter", 400, "session_id_required", async (hermes) => [await hermes.anmelden((await bestehendesKonto(hermes)).nutzer)]],
+];
+
+for (const [wer, status, fehler, anmeldung] of OHNE_KAUFKENNUNG) {
+  test(`${wer} mit Kauf-Cookie bekommt ohne session_id in der Rückkehradresse eine klare Absage statt eines Serverfehlers`, ZEITGRENZE, async (t) => {
+    await mitHermes(t, async (hermes) => {
+      const cookies = [...(await anmeldung(hermes)), hermes.kaufCookie(kaufe(hermes))];
+
+      const antwort = await hermes.hole(RUECKKEHR_OHNE_KAUFKENNUNG, cookies.join("; "));
+
+      assert.equal(antwort.status, status, antwort.body);
+      assert.equal(JSON.parse(antwort.body).error, fehler);
     });
   });
 }
