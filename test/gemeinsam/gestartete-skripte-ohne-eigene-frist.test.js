@@ -1,0 +1,79 @@
+import assert from "node:assert/strict";
+import childProcess from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { bauMessBaum, spawnDry } from "../_iel-messbaum.mjs";
+import { testlaufMessen } from "../helpers/abdeckung-im-plan.mjs";
+import { bashSchritt, runnerUmgebung } from "../helpers/workflow-ausdruck.js";
+import { neuePglite } from "../pglite-helfer.js";
+import { skriptLaufGegenPglite } from "./skript-lauf-pg.js";
+import { skriptLauf } from "./skript-lauf.js";
+
+const ZEITGRENZE = { timeout: 120_000 };
+const EXIT_DES_SKRIPTS = 3;
+const STARTFUNKTIONEN = ["spawn", "spawnSync"];
+const SOFORT_MS = 1;
+
+function jedeProzessfristLaeuftSofortAb(t) {
+  const original = Object.fromEntries(STARTFUNKTIONEN.map((name) => [name, childProcess[name]]));
+  for (const name of STARTFUNKTIONEN) {
+    childProcess[name] = (befehl, argumente, optionen = {}) =>
+      original[name](befehl, argumente, optionen.timeout === undefined ? optionen : { ...optionen, timeout: SOFORT_MS });
+  }
+  syncBuiltinESMExports();
+  t.after(() => {
+    Object.assign(childProcess, original);
+    syncBuiltinESMExports();
+  });
+}
+
+function neuerOrdner(t) {
+  const ordner = mkdtempSync(join(tmpdir(), "skript-ohne-frist-"));
+  t.after(() => rmSync(ordner, { recursive: true, force: true }));
+  return ordner;
+}
+
+const SKRIPTWEGE = {
+  "Skript gegen die Testdatenbank": {
+    starte: async () => skriptLaufGegenPglite(await neuePglite(), ["-e", `console.log("fertig"); process.exit(${EXIT_DES_SKRIPTS})`]),
+    status: EXIT_DES_SKRIPTS,
+    ausgabe: /fertig/,
+  },
+  "Messwerkzeug iel-mess.mjs": {
+    starte: () => spawnDry(bauMessBaum(), ["N-D"]),
+    status: 0,
+    ausgabe: /fetch-Aufrufe in diesem Lauf: 0/,
+  },
+  "Schritt eines Workflows": {
+    starte: (t) => bashSchritt({ name: "Probe", run: `echo fertig; exit ${EXIT_DES_SKRIPTS}` }, { cwd: neuerOrdner(t), umgebung: runnerUmgebung() }),
+    status: EXIT_DES_SKRIPTS,
+    ausgabe: /fertig/,
+  },
+  "eigener Testlauf": {
+    starte(t) {
+      const ordner = neuerOrdner(t);
+      writeFileSync(join(ordner, "gruen.test.mjs"), 'import { test } from "node:test";\ntest("grün", () => {});\n');
+      return testlaufMessen({ repo: ordner, basis: "HEAD", dateien: ["gruen.test.mjs"], ablage: join(ordner, "ablage") });
+    },
+    status: 0,
+    ausgabe: /1 bestanden, 0 rot/,
+  },
+};
+
+for (const [name, { starte, status, ausgabe }] of Object.entries(SKRIPTWEGE)) {
+  test(`${name}: braucht es länger als jede eigene Frist, bekommt der Test trotzdem Status und Ausgabe`, ZEITGRENZE, async (t) => {
+    jedeProzessfristLaeuftSofortAb(t);
+    const lauf = await starte(t);
+    const gesamt = lauf.ausgabe ?? `${lauf.stdout}${lauf.stderr}`;
+    assert.equal(lauf.status, status, gesamt);
+    assert.match(gesamt, ausgabe);
+  });
+}
+
+test("Lässt sich ein Skript nicht starten, ist der Test sofort rot und nennt den Befehl", ZEITGRENZE, async () => {
+  await assert.rejects(skriptLauf("Probe", ["/gibt-es-nicht/befehl"]), /\/gibt-es-nicht\/befehl/);
+});

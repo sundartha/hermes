@@ -1,13 +1,12 @@
-import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { kindUmgebung } from "./gemeinsam/kind-umgebung.mjs";
+import { skriptLauf } from "./gemeinsam/skript-lauf.js";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-const SPAWN_TIMEOUT_MS = 15000;
 const ATTRAPPE_MODUL = pathToFileURL(path.join(ROOT, "test", "_iel-b11-fetch-attrappe.mjs")).href;
 
 export const BASIS_ENV = Object.freeze(kindUmgebung({
@@ -74,26 +73,19 @@ export function setzeZusatzFall(dir, name, fall) {
   }));
 }
 
-export function spawnDry(dir, args, zusatzEnv = {}) {
+function messlauf(dir, args, { env, vorladen = [] }) {
   const skriptPfad = path.join(dir, "scripts", "iel-mess.mjs");
-  return spawnSync(process.execPath, [skriptPfad, ...args, "--dry-run"], {
-    cwd: dir,
-    env: { ...BASIS_ENV, ...zusatzEnv },
-    encoding: "utf8",
-    timeout: SPAWN_TIMEOUT_MS,
-  });
+  return skriptLauf(`iel-mess.mjs ${args.join(" ")}`, [process.execPath, ...vorladen, skriptPfad, ...args], { cwd: dir, env });
+}
+
+export function spawnDry(dir, args, zusatzEnv = {}) {
+  return messlauf(dir, [...args, "--dry-run"], { env: { ...BASIS_ENV, ...zusatzEnv } });
 }
 
 export function spawnEcht(dir, args, kontext) {
   const { szenario, protokollPfad, zusatzEnv = {} } = kontext;
   const env = { ...BASIS_ENV, ...zusatzEnv, IEL_B11_ATTRAPPE: JSON.stringify(szenario), IEL_B11_PROTOKOLL: protokollPfad };
-  const skriptPfad = path.join(dir, "scripts", "iel-mess.mjs");
-  return spawnSync(process.execPath, ["--import", ATTRAPPE_MODUL, skriptPfad, ...args], {
-    cwd: dir,
-    env,
-    encoding: "utf8",
-    timeout: SPAWN_TIMEOUT_MS,
-  });
+  return messlauf(dir, args, { env, vorladen: ["--import", ATTRAPPE_MODUL] });
 }
 
 export function protokollPfadIn(dir) {
