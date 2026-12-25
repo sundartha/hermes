@@ -1,0 +1,50 @@
+---
+// Tarife der Desktop-Fassung. Beträge: lib/texte/startseite.js aus lib/plans.js.
+import Text from "../../geschichte/Text.astro";
+import { findPlan } from "../../../lib/plans.js";
+import { planCheckoutUrl } from "../../../lib/routes.js";
+import "../../../styles/startseite/knoepfe.css";
+import "../../../styles/startseite/desktop/tarife.css";
+
+const starter = findPlan("starter");
+const pro = findPlan("business");
+const bars = Array.from({ length: pro.includedMinutes / starter.includedMinutes }, (_, index) => index);
+const points = ["tarif.punkt1", "tarif.punkt2", "tarif.punkt3", "tarif.punkt4"];
+---
+
+<div class="band" aria-hidden="true"></div>
+<section class="preise" data-anker="preise">
+  <div class="wrap">
+    <Text tag="h2" schluessel="tarif.titel" />
+    <Text tag="p" class="sub" schluessel="tarif.mwst" />
+    <div class="tarife">
+      <article class="tarif">
+        <h3>{starter.name}</h3>
+        <Text tag="p" class="tarif-fuer" schluessel="tarif.starterSatz" />
+        <p class="tarif-preis"><Text tag="b" schluessel="tarif.starterPreis" /><span class="tarif-takt"><Text schluessel="tarif.imMonat" /><Text tag="strong" schluessel="tarif.setup" /></span></p>
+        <p class="tarif-menge">
+          <span aria-hidden="true">{bars.map((bar) => <i class={bar > 0 ? "aus" : undefined} />)}</span>
+          <Text tag="b" schluessel="tarif.starterMenge" />
+        </p>
+        <ul>
+          {points.map((point) => <Text tag="li" schluessel={point} />)}
+        </ul>
+        <Text tag="a" class="k k-linie" href={planCheckoutUrl(starter.slug)} schluessel="tarif.starterKnopf" />
+      </article>
+      <article class="tarif tarif-pro">
+        <Text tag="h3" schluessel="tarif.proName" />
+        <Text tag="p" class="tarif-fuer" schluessel="tarif.proSatzKurz" />
+        <p class="tarif-preis"><Text tag="b" schluessel="tarif.proPreis" /><span class="tarif-takt"><Text schluessel="tarif.imMonatPro" /><Text tag="strong" schluessel="tarif.setup" /></span></p>
+        <p class="tarif-menge">
+          <span aria-hidden="true">{bars.map(() => <i />)}</span>
+          <Text tag="b" schluessel="tarif.proMenge" />
+        </p>
+        <ul>
+          <Text tag="li" class="alles" schluessel="tarif.allesStarter" />
+          {points.map((point) => <Text tag="li" schluessel={point} />)}
+        </ul>
+        <Text tag="a" class="k k-hell" href={planCheckoutUrl(pro.slug)} schluessel="tarif.proKnopf" />
+      </article>
+    </div>
+  </div>
+</section>
