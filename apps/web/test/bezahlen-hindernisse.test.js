@@ -29,6 +29,7 @@ import {
   paymentPage,
   pressWithKeyboard,
   sessionOf,
+  shownManagement,
   shownMessage,
   shownOrder,
   visibleControl,
@@ -81,10 +82,8 @@ async function messageLike(tab, what, pattern) {
 }
 
 async function shownSubscription(tab) {
-  await tab.until("„Du hast schon ein Abo“ steht da", `/schon ein Abo/i.test(${SHOWN}.text)`);
-  const seen = await tab.evaluate(SHOWN);
-  assert.ok(seen.links.some(({ href }) => new URL(href).pathname === "/app"), "Der Verweis auf /app fehlt");
-  assertNoOrder(seen);
+  const { title } = await shownManagement(tab);
+  assert.match(title, /Starter/, "Der Tarif des laufenden Abos fehlt");
 }
 
 async function assertRetryIsOffered(tab) {

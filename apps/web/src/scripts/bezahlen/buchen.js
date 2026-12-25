@@ -1,10 +1,9 @@
 import { ApiError, HTTP_FORBIDDEN, HTTP_UNAUTHORIZED, confirmCheckoutReady, startCheckoutSession } from "../../lib/api.js";
 import { fuelleText, t } from "../../lib/i18n.js";
-import { PLAN_CATALOG } from "../../lib/plans.js";
 import { ladeStripe, stripeAussehen } from "../../lib/stripe-laden.js";
 import { fuehrtVomKaufWeg, nachAblehnung } from "./hindernisse.js";
 import { bereiteFormularVor, melde } from "./kaufformular.js";
-import { gewaehlterTarif } from "./seite.js";
+import { gewaehlterTarif, zeichneTarif } from "./seite.js";
 
 const DAUERHAFT_ABGELEHNT = [HTTP_UNAUTHORIZED, HTTP_FORBIDDEN];
 
@@ -31,9 +30,7 @@ function trageKurzsatzEin({ plan, kontoEmail, werte: { betragMonat, betragSetup,
 }
 
 function trageTarifEin(plan) {
-  document.getElementById("tarifName").textContent = plan.name;
-  const kleinste = Math.min(...PLAN_CATALOG.map((eintrag) => eintrag.includedMinutes));
-  document.querySelectorAll("#mengeBalken i").forEach((balken, index) => balken.classList.toggle("aus", index >= plan.includedMinutes / kleinste));
+  zeichneTarif(plan);
   document.getElementById("menge").textContent = t(plan.featured ? "tarif.proMenge" : "tarif.starterMenge");
   for (const verweis of document.querySelectorAll("[data-anmelden]")) verweis.href = `/auth/login?tarif=${plan.slug}`;
 }

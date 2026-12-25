@@ -1,0 +1,111 @@
+import { AUTH_STATE, loadAuthState, quotaFrom } from "../../lib/api.js";
+import { getLang, t } from "../../lib/i18n.js";
+import { findPlan, formatPlanPrice } from "../../lib/plans.js";
+import { el } from "../../lib/render.js";
+import { fill, invoiceDay, periodEndDay, quotaUsedPercent } from "../../lib/subscribe.js";
+import { zeichneTarif } from "./seite.js";
+
+const MITTEL = Object.freeze({
+  card: () => t("buchen.mittelKarte"),
+  sepa_debit: () => t("buchen.mittelLastschrift"),
+  paypal: () => "PayPal",
+  klarna: () => "Klarna",
+  link: () => "Link",
+});
+
+const element = (id) => document.getElementById(id);
+const geld = (cents, currency) => formatPlanPrice(cents, currency, getLang());
+const istOffen = (rechnung) => rechnung.status === "open";
+const tarifName = (slug) => findPlan(slug)?.name ?? "";
+
+function zeile(id, werte) {
+  const block = element(id);
+  block.hidden = !werte;
+  if (!werte) return;
+  for (const [auswahl, text] of werte) block.querySelector(auswahl).textContent = text;
+}
+
+function zustandDesAbos({ zustand, cancelAt }) {
+  if (zustand === "zahlung_offen") return { name: "offen", text: t("buchen.zahlungOffen") };
+  if (cancelAt) return { name: "gekuendigt", text: t("buchen.gekuendigt") };
+  return { name: "aktiv", text: t("buchen.aktiv") };
+}
+
+function zeichneKarte(abo) {
+  zeichneTarif(findPlan(abo.planSlug));
+  element("menge").textContent = "";
+  const { name, text } = zustandDesAbos(abo);
+  element("aboAbzeichen").dataset.zustand = name;
+  element("aboAbzeichen").textContent = text;
+  element("aboMonat").textContent = geld(abo.priceCents, abo.currency);
+  const { nextCharge, cancelAt } = abo;
+  zeile("aboAbbuchung", nextCharge && [["dt", fill(t("buchen.amTag"), { tag: periodEndDay(nextCharge.at) })], ["dd", geld(nextCharge.amountCents, nextCharge.currency)]]);
+  zeile("aboEndtag", cancelAt && [["dd", periodEndDay(cancelAt)]]);
+}
+
+const betragVon = (rechnung) => geld(rechnung.amountCents, rechnung.currency);
+
+function zeichneOffen({ zustand }, rechnungen) {
+  const offen = zustand === "zahlung_offen";
+  const unbezahlt = offen ? rechnungen.filter(istOffen) : [];
+  zeile("aboOffenZeile", unbezahlt.length === 1 && [["dd", betragVon(unbezahlt[0])]]);
+  element("aboOffen").hidden = !offen;
+  if (!offen) return;
+  const posten = unbezahlt.map((rechnung) => fill(t("buchen.offenPosten"), { betrag: betragVon(rechnung), tag: periodEndDay(rechnung.createdAt) }));
+  element("aboOffenBetraege").hidden = posten.length === 0;
+  element("aboOffenBetraege").textContent = fill(t("buchen.offenBetraege"), { posten: posten.join(t("buchen.offenUnd")) });
+}
+
+function zeichneVormerkungen({ zustand, planSlug, cancelAt, scheduledChange }) {
+  zeile("aboEnde", cancelAt && [["h3", fill(t("buchen.endetTitel"), { tag: periodEndDay(cancelAt) })]]);
+  element("aboEndeWeiter").hidden = zustand !== "aktiv";
+  zeile(
+    "aboWechsel",
+    scheduledChange && [
+      ["h3", fill(t("buchen.wechselTitel"), { tag: periodEndDay(scheduledChange.at), tarif: tarifName(scheduledChange.planSlug) })],
+      ["p", fill(t("buchen.wechselText"), { tarif: tarifName(planSlug) })],
+    ],
+  );
+}
+
+function zeichneMittel(mittel) {
+  element("aboMittelZeile").hidden = !mittel;
+  if (!mittel) return;
+  const art = (MITTEL[mittel.type] ?? (() => t("buchen.mittelAndere")))();
+  element("aboMittel").textContent = mittel.last4 ? `${art} •••• ${mittel.last4}` : art;
+}
+
+function rechnungsZeile(rechnung) {
+  const tag = invoiceDay(rechnung.createdAt);
+  const eintrag = el(document, "li");
+  eintrag.append(el(document, "span", "", tag), el(document, "span", "", betragVon(rechnung)));
+  if (istOffen(rechnung)) eintrag.append(el(document, "em", "", t("buchen.rechnungOffen")));
+  if (rechnung.pdfUrl) {
+    const verweis = el(document, "a", "", "PDF");
+    verweis.href = rechnung.pdfUrl;
+    verweis.setAttribute("aria-label", fill(t("buchen.rechnungPdf"), { tag }));
+    eintrag.append(verweis);
+  }
+  return eintrag;
+}
+
+async function zeigeGespraechszeit() {
+  const { state, data } = await loadAuthState();
+  const kontingent = state === AUTH_STATE.AUTHENTICATED ? quotaFrom(data) : null;
+  element("aboZeit").hidden = !kontingent?.includedMinutes;
+  if (element("aboZeit").hidden) return;
+  const prozent = quotaUsedPercent(kontingent);
+  element("aboAnteil").textContent = fill(t("konto.prozent"), { prozent });
+  element("aboMass").style.setProperty("--anteil", `${prozent}%`);
+}
+
+export function zeigeVerwaltung({ subscription, paymentMethod, invoices }) {
+  zeichneKarte(subscription);
+  zeichneOffen(subscription, invoices);
+  zeichneVormerkungen(subscription);
+  zeichneMittel(paymentMethod);
+  element("aboRechnungenZeile").hidden = invoices.length === 0;
+  element("aboRechnungen").replaceChildren(...invoices.map(rechnungsZeile));
+  element("aboKuendigenZeile").hidden = Boolean(subscription.cancelAt);
+  zeigeGespraechszeit();
+}
