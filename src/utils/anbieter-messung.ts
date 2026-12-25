@@ -35,6 +35,7 @@ const ANBIETER: Readonly<Record<Anbietername, Readonly<Beschreibung>>> = Object.
     vorgaenge: Object.freeze({
       endCall: "anruf-beenden",
       endCallViaCallControl: "anruf-beenden-callcontrol",
+      leitungsstand: "leitung-abfragen",
       redirectCall: "anruf-umleiten",
       sendSms: "sms-senden",
       searchNumbers: "nummern-suchen",
