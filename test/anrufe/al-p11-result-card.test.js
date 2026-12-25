@@ -291,32 +291,27 @@ test("AL-P11-10b: das bestaetigt geschriebene result steht danach in der Datenba
     facts: [],
   };
   await store.recordCallAssessment("call_json_migration", { objectiveAchieved: migrated.objectiveAchieved, result });
-  migrated.result = result;
-  await store.drainFlushes();
 
   const onDisk = await leseBestand(datenbank);
   const onDiskCall = onDisk.calls.find((c) => c.id === "call_json_migration");
   assert.equal(onDiskCall.result.outcome, "Termin fest.", "result ist auf Platte persistiert");
 });
 
-test("AL-P11-11: pg-Durchstich - result ueberlebt die Re-Hydrierung UND einen zweiten Flush", async () => {
+test("AL-P11-11: pg-Durchstich - result ueberlebt den Neustart UND den naechsten Schreibvorgang der neuen Instanz", async () => {
   const { makePgTestStore } = await import("../pg-helpers.js");
   const { store: pgStore, db } = await makePgTestStore();
   const call = pgStore.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   await pgStore.persistCall(call.id);
   const result = { outcome: "Termin fest.", commitments: [], counterpartyCommitments: [], openPoints: [], nextStep: null, facts: [] };
   await pgStore.recordCallAssessment(call.id, { objectiveAchieved: null, result });
-  await pgStore.save();
 
   const runner1 = { withClient: (fn) => fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) }) };
   const { makePgStore } = await import("../../src/store/pg.js");
   const reopened1 = makePgStore(runner1);
   await reopened1.init();
-  assert.equal((await reopened1.leseCall(call.id)).result.outcome, "Termin fest.", "result ueberlebt die erste Re-Hydrierung");
+  assert.equal((await reopened1.leseCall(call.id)).result.outcome, "Termin fest.", "result ueberlebt den ersten Neustart");
 
-  await db.query("SELECT set_config('app.current_tenant', $1, false)", [BOOTSTRAP_TENANT_ID]);
-  await db.query("UPDATE call SET twilio_sid = $2 WHERE id = $1", [call.id, "CA-al-p11"]);
-  await reopened1.save();
+  await reopened1.recordCallControlId(call.id, "cc_spaeter");
 
   const runner2 = { withClient: (fn) => fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) }) };
   const reopened2 = makePgStore(runner2);
@@ -324,7 +319,7 @@ test("AL-P11-11: pg-Durchstich - result ueberlebt die Re-Hydrierung UND einen zw
   assert.equal(
     (await reopened2.leseCall(call.id)).result.outcome,
     "Termin fest.",
-    "result ueberlebt auch den zweiten Flush (ON CONFLICT DO UPDATE SET)",
+    "result ueberlebt auch den naechsten Schreibvorgang und einen zweiten Neustart",
   );
 });
 

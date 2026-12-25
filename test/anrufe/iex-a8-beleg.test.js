@@ -577,9 +577,13 @@ test("IEX-A8-19: Spawn E2E - Dienst laeuft waehrend des GET, Ergebniszeile und B
     await srv.warteBis(t, () =>
       /\[el-trunk\] sweep fertig aktiv=1 belegt=1 repariert=0 abweichung=0 unbekannt=0 ohne_registrierung=0/.test(srv.stdout),
     );
-    const { rows: [gespeichert] } = await srv.sql("SELECT el_inbound_trunk_zugang_fp FROM number WHERE id = $1", ["num_telnyx"]);
     const fp = pfad.zugangsFingerabdruck(sipUser);
-    assert.equal(gespeichert.el_inbound_trunk_zugang_fp, fp);
+    const belegGespeichert = async () => {
+      const { rows: [gespeichert] } = await srv.sql("SELECT el_inbound_trunk_zugang_fp FROM number WHERE id = $1", ["num_telnyx"]);
+      return gespeichert.el_inbound_trunk_zugang_fp;
+    };
+    await srv.warteBis(t, async () => (await belegGespeichert()) === fp);
+    assert.equal(await belegGespeichert(), fp);
     assert.equal(srv.stdout.includes(sipUser), false);
     assert.equal(srv.stdout.includes(fp), false);
     assert.equal(srv.stdout.includes(TELNYX_TEST_TENANT_NUMBER), false);

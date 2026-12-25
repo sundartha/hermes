@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
-import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
+import { starteHermesAufEchtemPostgres, starteHermesAufPostgresBisAustritt } from "../anrufe/hermes-mit-postgres.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
 const EXIT_ABBRUCH = 1;
@@ -13,6 +14,14 @@ const GEHEIMNIS = "geheim-2991-passwort";
 const UNERREICHBAR = `postgres://hermes:${GEHEIMNIS}@127.0.0.1:1/hermes`;
 const ABBRUCH_MELDUNG = "[boot] Warteschlange nicht erreichbar - fail-closed, kein Start";
 const PGBOSS_TABELLE = "SELECT to_regclass('pgboss.version') AS tabelle";
+
+async function datenbankOhneWarteschlangenRecht(t) {
+  const db = await echteDatenbankMitRolle(t);
+  if (!db) return null;
+  const datenbank = new URL(db.adresse).pathname.slice(1);
+  await mitVerbindung(process.env[POSTGRES_VARIABLE], (verwaltung) => verwaltung.query(`REVOKE CREATE ON DATABASE ${datenbank} FROM ${db.rolle}, PUBLIC`));
+  return { adresse: db.adresse, kennwort: decodeURIComponent(new URL(db.adresse).password) };
+}
 
 async function healthzStatus(srv) {
   return (await abrufMitFrist(`${srv.localUrl}/healthz`)).status;
@@ -33,12 +42,12 @@ test(
 );
 
 test(
-  "K1b-B1: pgboss mit unerreichbarer Datenbank bricht den Start mit Exit 1 ab",
+  "K1b-B1: kann pgboss sein Schema nicht anlegen, bricht der Start mit Exit 1 ab",
   { timeout: ZEITGRENZE_MS },
-  async () => {
-    const { code, output } = await starteHermesAufPgliteBisAbbruch({
-      env: { QUEUE_BACKEND: "pgboss", DATABASE_URL: UNERREICHBAR },
-    });
+  async (t) => {
+    const db = await datenbankOhneWarteschlangenRecht(t);
+    if (!db) return;
+    const { code, output } = await starteHermesAufPostgresBisAustritt(db.adresse, pgStartUmgebung(db.adresse, { QUEUE_BACKEND: "pgboss" }));
     assert.equal(code, EXIT_ABBRUCH, `erwartet exit 1, Output:\n${output}`);
     assert.ok(output.includes(ABBRUCH_MELDUNG), `Abbruchmeldung fehlt, Output:\n${output}`);
     assert.doesNotMatch(output, /Gateway laeuft/, "darf NICHT gestartet sein");
@@ -48,13 +57,13 @@ test(
 test(
   "K1b-B1b: der Abbruch gibt das Passwort aus DATABASE_URL nicht aus",
   { timeout: ZEITGRENZE_MS },
-  async () => {
-    const { code, output } = await starteHermesAufPgliteBisAbbruch({
-      env: { QUEUE_BACKEND: "pgboss", DATABASE_URL: UNERREICHBAR },
-    });
+  async (t) => {
+    const db = await datenbankOhneWarteschlangenRecht(t);
+    if (!db) return;
+    const { code, output } = await starteHermesAufPostgresBisAustritt(db.adresse, pgStartUmgebung(db.adresse, { QUEUE_BACKEND: "pgboss" }));
     assert.equal(code, EXIT_ABBRUCH, `erwartet exit 1, Output:\n${output}`);
     assert.ok(output.includes(ABBRUCH_MELDUNG), `Abbruchmeldung fehlt, Output:\n${output}`);
-    assert.ok(!output.includes(GEHEIMNIS), "Passwort darf nicht im Log stehen");
+    assert.ok(!output.includes(db.kennwort), "Passwort darf nicht im Log stehen");
   },
 );
 

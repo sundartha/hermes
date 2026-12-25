@@ -56,6 +56,8 @@ async function postgresWennGewuenscht() {
 
 const postgres = await postgresWennGewuenscht();
 
+export const hermesVerbindungUhrStellen = (verbindung, senden) => postgres.hermesVerbindungUhrStellen(verbindung, senden);
+
 async function abbildBauen(einrichten) {
   const pg = new PGlite();
   await einrichten(pg);
