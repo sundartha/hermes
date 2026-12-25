@@ -255,6 +255,24 @@ test("Zahlung offen, neue Karte: bezahlt werden nur offene Rechnungen dieses Abo
   for (const { id, status } of andere) assert.equal(stripe.objekt(id).status, status, `${id} bleibt unverändert`);
 });
 
+test("Zahlung offen, neben Rechnungen, die nicht dazugehören: abgebucht wird genau, was der Stand vorher als fällig (dueCents) nennt", async (t) => {
+  haltUhrAn(t);
+  const WOCHE_S = 604_800;
+  const weitere = [
+    { id: "in_altes_abo", status: "open", parent: { type: "subscription_details", subscription_details: { subscription: "sub_frueher" } } },
+    { id: "in_ohne_abo", status: "open", parent: null },
+    { id: "in_uneinbringlich", status: "uncollectible" },
+  ].map((angaben, stelle) => rechnung({ created: VORPERIODE - (stelle + 1) * WOCHE_S, ...angaben }));
+  const stripe = stripeMitSchulden({ offene: [AKTUELLE_RECHNUNG, AELTERE_RECHNUNG], rechnungen: weitere });
+  await mitSchulden(stripe, async (h) => {
+    const { invoices } = (await h.hole(STAND)).body;
+    const angekuendigt = invoices.filter(({ dueCents }) => dueCents !== null).map(({ createdAt, dueCents }) => ({ createdAt, cent: dueCents }));
+    assert.deepEqual(await uebernehme(h), ERLEDIGT);
+    const abgebucht = stripe.eingezogen().map(({ rechnung: kennung }) => stripe.objekt(kennung)).map(({ created, amount_paid }) => ({ createdAt: created, cent: amount_paid }));
+    assert.deepEqual(angekuendigt.toSorted((links, rechts) => links.createdAt - rechts.createdAt), abgebucht);
+  });
+});
+
 test("Das Abo ist aktiv und eine Rechnung noch offen, neue Karte: Hermes bezahlt sie nicht", async (t) => {
   haltUhrAn(t);
   const stripe = stripeMitSchulden({ felder: { status: "active" } });

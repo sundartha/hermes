@@ -90,8 +90,62 @@ function stripeSessionActions({ seen, handlers, clientSecret, confirmationUrl, s
   return { load, change, actions };
 }
 
+function stripeSetupActions({ seen, makePaymentElement, cardIncomplete }) {
+  const fields = new WeakMap();
+
+  function elements({ clientSecret, appearance, fonts } = {}) {
+    if (!/^seti_\w+_secret_\w+$/.test(clientSecret ?? "")) throw new Error("Stripe: für das Zahlungsfeld fehlt das client_secret der Einrichtung");
+    seen.setupElements.push({ clientSecret, appearance, fonts });
+    const group = {
+      create(type, options) {
+        if (type !== "payment") throw new Error(`Stripe: das Element ${type} bildet die Attrappe nicht nach`);
+        if (fields.get(group).element) throw new Error("Stripe: es gibt hier schon ein Payment Element");
+        fields.get(group).element = makePaymentElement(options);
+        return fields.get(group).element;
+      },
+      getElement: () => fields.get(group).element ?? null,
+      submit: async () => (seen.cardComplete ? {} : { error: { type: "validation_error", message: cardIncomplete } }),
+    };
+    fields.set(group, { clientSecret });
+    return group;
+  }
+
+  function leaveFor(returnUrl, clientSecret, redirectStatus) {
+    const target = new URL(returnUrl);
+    target.searchParams.set("setup_intent", clientSecret.split("_secret_")[0]);
+    target.searchParams.set("setup_intent_client_secret", clientSecret);
+    target.searchParams.set("redirect_status", redirectStatus);
+    location.assign(target);
+    return new Promise(() => {});
+  }
+
+  function secretOfVisibleField(group) {
+    const { element, clientSecret } = fields.get(group) ?? {};
+    if (!element?.isMounted()) throw new Error("Stripe: confirmSetup braucht elements mit einem sichtbaren Payment Element");
+    return clientSecret;
+  }
+
+  function refusalOfSetup() {
+    if (!seen.cardComplete) return { type: "validation_error", message: cardIncomplete };
+    return seen.declineMessage ? { type: "card_error", code: "card_declined", message: seen.declineMessage } : null;
+  }
+
+  async function confirmSetup({ elements: group, confirmParams, redirect = "always" }) {
+    const clientSecret = secretOfVisibleField(group);
+    const returnUrl = confirmParams?.return_url ?? "";
+    if (!URL.canParse(returnUrl)) throw new Error("Stripe: confirmParams.return_url fehlt oder ist keine vollständige Adresse");
+    seen.setupConfirmations.push(clientSecret);
+    const error = refusalOfSetup();
+    if (error) return { error };
+    if (seen.redirectStatus || redirect !== "if_required") return leaveFor(returnUrl, clientSecret, seen.redirectStatus ?? "succeeded");
+    return { setupIntent: { id: clientSecret.split("_secret_")[0], status: "succeeded" } };
+  }
+
+  return { elements, confirmSetup };
+}
+
 function installStripe({ record, frameUrl, confirmationUrl, sessionUrl, longestName, cardIncomplete }) {
-  const seen = { keys: [], clientSecrets: [], elementsOptions: [], paymentElements: [], confirmations: [], confirmedSecrets: [], endedSecrets: [], serverUpdates: [], approvals: [], finishApproval: null, cardComplete: true, declineMessage: null, change: null, failToLoad: null };
+  const seen = { keys: [], clientSecrets: [], elementsOptions: [], paymentElements: [], confirmations: [], confirmedSecrets: [], endedSecrets: [], serverUpdates: [], approvals: [], setupElements: [], setupConfirmations: [], redirectStatus: null, finishApproval: null, cardComplete: true, declineMessage: null, change: null, failToLoad: null };
   window[record] = seen;
 
   function makePaymentElement(options) {
@@ -107,6 +161,7 @@ function installStripe({ record, frameUrl, confirmationUrl, sessionUrl, longestN
     const frame = document.createElement("iframe");
     frame.title = "Stripe";
     frame.src = frameUrl;
+    frame.style.width = "100%";
     const element = {
       mount(target) {
         const place = typeof target === "string" ? document.querySelector(target) : target;
@@ -116,6 +171,7 @@ function installStripe({ record, frameUrl, confirmationUrl, sessionUrl, longestN
       unmount: () => frame.remove(),
       destroy: () => frame.remove(),
       focus: () => frame.focus(),
+      isMounted: () => frame.isConnected,
       on: listen,
       once: listen,
       off: () => element,
@@ -165,7 +221,7 @@ function installStripe({ record, frameUrl, confirmationUrl, sessionUrl, longestN
   window.Stripe = (key) => {
     if (typeof key !== "string" || !key.startsWith("pk_")) throw new Error("Stripe: kein veröffentlichbarer Schlüssel");
     seen.keys.push(key);
-    return { initCheckoutElementsSdk, handleNextAction };
+    return { initCheckoutElementsSdk, handleNextAction, ...stripeSetupActions({ seen, makePaymentElement, cardIncomplete }) };
   };
 }
 
@@ -174,7 +230,7 @@ export function answerAsStripe({ url }, session) {
   switch (url) {
     case STRIPE_JS: {
       const setup = { record: RECORD, frameUrl: STRIPE_FRAME, confirmationUrl: STRIPE_CONFIRMATION, sessionUrl: STRIPE_SESSION, longestName: LONGEST_NAME, cardIncomplete: CARD_INCOMPLETE };
-      return { headers: { ...cors, "Content-Type": "text/javascript; charset=utf-8" }, body: `(() => { ${stripeSessionActions}\n(${installStripe})(${JSON.stringify(setup)}); })();` };
+      return { headers: { ...cors, "Content-Type": "text/javascript; charset=utf-8" }, body: `(() => { ${stripeSessionActions}\n${stripeSetupActions}\n(${installStripe})(${JSON.stringify(setup)}); })();` };
     }
     case STRIPE_FRAME:
       return { headers: { "Content-Type": "text/html; charset=utf-8" }, body: "<!doctype html><title>Stripe</title><p>Payment Element</p>" };
@@ -189,7 +245,7 @@ export function answerAsStripe({ url }, session) {
 
 export function seenByStripe(tab) {
   return tab.evaluate(
-    `(({ keys, clientSecrets, elementsOptions, paymentElements, confirmations, confirmedSecrets, serverUpdates, approvals } = {}) => ({ keys, clientSecrets, elementsOptions, paymentElements, confirmations, confirmedSecrets, serverUpdates, approvals }))(window.${RECORD})`,
+    `(({ keys, clientSecrets, elementsOptions, paymentElements, confirmations, confirmedSecrets, serverUpdates, approvals, setupElements, setupConfirmations } = {}) => ({ keys, clientSecrets, elementsOptions, paymentElements, confirmations, confirmedSecrets, serverUpdates, approvals, setupElements, setupConfirmations }))(window.${RECORD})`,
   );
 }
 
@@ -201,8 +257,12 @@ export function declineAtStripe(tab, message) {
   return tab.evaluate(`void (window.${RECORD}.declineMessage = ${JSON.stringify(message)})`);
 }
 
-export async function bankAsksForApproval(tab) {
-  await tab.until("Die Freigabe der Bank ist offen", `window.${RECORD}.finishApproval !== null`);
+export function redirectAtStripe(tab, redirectStatus) {
+  return tab.evaluate(`void (window.${RECORD}.redirectStatus = ${JSON.stringify(redirectStatus)})`);
+}
+
+export async function bankAsksForApproval(tab, times = 1) {
+  await tab.until("Die Freigabe der Bank ist offen", `window.${RECORD}.approvals.length === ${times} && window.${RECORD}.finishApproval !== null`);
   return (await seenByStripe(tab)).approvals;
 }
 

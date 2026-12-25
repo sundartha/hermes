@@ -14,6 +14,9 @@ export const UPGRADE_PREVIEW = `${SUBSCRIPTION}/upgrade-preview`;
 const UPGRADE = `${SUBSCRIPTION}/upgrade`;
 const DOWNGRADE = `${SUBSCRIPTION}/downgrade`;
 const ABORT_UPGRADE = `${SUBSCRIPTION}/abort-upgrade`;
+const KEEP_PRO = `${SUBSCRIPTION}/keep-pro`;
+const PAYMENT_METHOD = "/api/self-service/billing/payment-method";
+const CONFIRM_PAYMENT_METHOD = `${PAYMENT_METHOD}/confirm`;
 export const PLANS = "/api/plans";
 const CHECKOUT = "/api/self-service/billing/checkout-session";
 const SIGN_IN = "/auth/login";
@@ -35,7 +38,7 @@ const CHROME = findChrome();
 export const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 export const BUY = Object.freeze({ de: "Zahlungspflichtig abonnieren", en: "Subscribe with obligation to pay" });
 
-export const HTTP = Object.freeze({ ok: 200, badRequest: 400, unauthorized: 401, paymentRequired: 402, forbidden: 403, conflict: 409, tooMany: 429, serverError: 500, badGateway: 502, unavailable: 503 });
+export const HTTP = Object.freeze({ ok: 200, badRequest: 400, unauthorized: 401, paymentRequired: 402, forbidden: 403, notFound: 404, conflict: 409, tooMany: 429, serverError: 500, badGateway: 502, unavailable: 503 });
 
 const LABELS = {
   de: { month: /monat/i, setup: /setup/i, today: /heute/i },
@@ -78,13 +81,13 @@ export const RUNNING_SUBSCRIPTION = runningSubscription();
 export const CANCELLED = Object.freeze({ cancelAt: PERIOD_END, nextCharge: null });
 export const PRO_UNTIL_STARTER = Object.freeze({ planSlug: "business", priceCents: 999, scheduledChange: { planSlug: "starter", at: PERIOD_END } });
 const MS_PER_SECOND = 1000;
-const invoice = (day, more) => Object.freeze({ createdAt: Date.parse(`${day}T12:00:00Z`) / MS_PER_SECOND, currency: "eur", status: "paid", ...more });
+const invoice = (day, more) => Object.freeze({ createdAt: Date.parse(`${day}T12:00:00Z`) / MS_PER_SECOND, currency: "eur", status: "paid", dueCents: null, ...more });
 export const PAID_INVOICES = Object.freeze([
   invoice("2026-12-15", { amountCents: 612, pdfUrl: "https://pay.stripe.test/dezember/pdf" }),
   invoice("2026-11-15", { amountCents: 831, pdfUrl: "https://pay.stripe.test/november/pdf" }),
 ]);
 const [LATEST_INVOICE, ...EARLIER_INVOICES] = PAID_INVOICES;
-export const PAYMENT_OPEN = Object.freeze({ zustand: "zahlung_offen", nextCharge: null, invoices: [{ ...LATEST_INVOICE, status: "open" }, ...EARLIER_INVOICES] });
+export const PAYMENT_OPEN = Object.freeze({ zustand: "zahlung_offen", nextCharge: null, invoices: [{ ...LATEST_INVOICE, status: "open", dueCents: LATEST_INVOICE.amountCents }, ...EARLIER_INVOICES] });
 const SERVER_PAGE = Object.freeze({ headers: { "Content-Type": "text/html; charset=utf-8" }, body: "<!doctype html><title>Seite vom Server</title>" });
 export const READY_TO_PAY = json(HTTP.ok, { bereit: true });
 export const DONE = json(HTTP.ok, { status: "done" });
@@ -172,6 +175,9 @@ export function paymentPage(buildName) {
     const upgradeRequests = [];
     const downgradeRequests = [];
     const abortRequests = [];
+    const keepProRequests = [];
+    const setupRequests = [];
+    const methodRequests = [];
     const recordIn = (list, { method, body }) => list.push({ method, body });
     const own = {
       [SUBSCRIPTION]: () => answerFrom(answers.subscription),
@@ -191,11 +197,23 @@ export function paymentPage(buildName) {
       },
       [DOWNGRADE](sent) {
         recordIn(downgradeRequests, sent);
-        return answerFrom(answers.downgrade);
+        return answerFrom(answers.downgrade, sent.body);
       },
       [ABORT_UPGRADE](sent) {
         recordIn(abortRequests, sent);
         return answerFrom(answers.abortUpgrade);
+      },
+      [KEEP_PRO](sent) {
+        recordIn(keepProRequests, sent);
+        return answerFrom(answers.keepPro);
+      },
+      [PAYMENT_METHOD](sent) {
+        recordIn(setupRequests, sent);
+        return answerFrom(answers.setup);
+      },
+      [CONFIRM_PAYMENT_METHOD](sent) {
+        recordIn(methodRequests, sent);
+        return answerFrom(answers.confirmMethod, sent.body);
       },
       [STATE]: ({ language }) => answerFrom(answers.state, language),
       [BILLING_STATUS]: () => answerFrom(answers.billingStatus),
@@ -222,7 +240,7 @@ export function paymentPage(buildName) {
     const tab = await browser.openTab({ ...size, browserLanguage, reducedMotion, contrastTheme, cutout, beforeScripts, answer });
     try {
       assert.equal(await tab.open(`${page}${search}`), HTTP.ok, `Die gebaute Website hat keine Seite ${page}`);
-      await check({ tab, orders, readyRequests, emailRequests, cancelRequests, resumeRequests, upgradeRequests, downgradeRequests, abortRequests, answerWith });
+      await check({ tab, orders, readyRequests, emailRequests, cancelRequests, resumeRequests, upgradeRequests, downgradeRequests, abortRequests, keepProRequests, setupRequests, methodRequests, answerWith });
     } finally {
       await tab.close();
     }
@@ -243,6 +261,13 @@ export function assertNoOrder(seen) {
 export function assertMessageWithContact(seen) {
   assert.ok(seen.messages.length > 0, `Keine Meldung, die auch ein Vorleseprogramm ansagt (Inhalt der Seite: „${seen.text}“)`);
   assert.ok(seen.links.some(({ href }) => href.startsWith("mailto:kontakt@sundartha.com")), "Bei der Meldung fehlt der Kontakt");
+}
+
+export async function leadsToSignIn(tab, orders) {
+  await tab.until("Der Browser ist bei der Anmeldung, oder ein Verweis führt dorthin", `location.pathname === "/auth/login" || ${SHOWN}.links.some(({ href }) => new URL(href).pathname === "/auth/login")`);
+  await tab.settle();
+  if (await tab.evaluate(`Boolean(document.querySelector("main"))`)) assertNoOrder(await tab.evaluate(SHOWN));
+  assert.deepEqual(orders, []);
 }
 
 const leadsToPrices = ({ href }) => /^#(?:preise|pricing)$/.test(new URL(href).hash) || new URL(href).pathname === "/preise";
