@@ -143,6 +143,27 @@ test("Pro mit vorgemerktem Wechsel zu Starter, Kündigen: der Wechsel ist weg, P
   });
 });
 
+for (const { fall, kuendigungFaellt } of [
+  { fall: "Stripe behält die Kündigung beim Lösen des Wechsels", kuendigungFaellt: false },
+  { fall: "beim Lösen des Wechsels verschwindet auch die Kündigung", kuendigungFaellt: true },
+]) {
+  test(`Schon gekündigt, aber der Wechsel zu Starter ist noch vorgemerkt, Kündigen (${fall}): der Wechsel ist weg, die Kündigung gilt, keine zweite Mail`, async () => {
+    const zeitplanLoesen = async (_adresse, _optionen, antworten) => {
+      const antwort = await antworten();
+      if (kuendigungFaellt) Object.assign(stripe.objekt(KUNDE.abo), { cancel_at_period_end: false, cancel_at: null });
+      return antwort;
+    };
+    const stripe = proMitVorgemerktemStarter({ stoerung: { [STRIPE_AUFTRAG.ZEITPLAN_LOESEN]: zeitplanLoesen } });
+    Object.assign(stripe.objekt(KUNDE.abo), GEKUENDIGT);
+    await mitKunde({ stripe, kopie: { ...GEKUENDIGTE_KOPIE, planSlug: "business" } }, async (h) => {
+      assert.deepEqual(await h.sende(KUENDIGEN), ERLEDIGT);
+      await pruefeGekuendigtZumMonatsende(h, { planSlug: "business" });
+      assert.deepEqual(h.mails, []);
+    });
+    assert.equal(stripe.objekt(KUNDE.abo).schedule, null, "kein Zeitplan kann die Kündigung überschreiben");
+  });
+}
+
 const lehntAb = async () => Response.json({ error: { type: "invalid_request_error", message: `abgelehnt ${KUNDE.stripe}` } }, { status: 400 });
 const meldetFehler = async () => Response.json({ error: { message: `kaputt ${KUNDE.stripe}` } }, { status: 500 });
 

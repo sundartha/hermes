@@ -4,6 +4,7 @@ import { bindPaymentMethodOnTenant, hasCardOnFile } from "./card-setup.ts";
 import { attemptContractEndCleanup } from "./contract-end-cleanup.ts";
 import { ABGLEICH_ERGEBNIS, KUNDENZUSTAND, kundenzustandAus, type Kundenzustand } from "./kundenzustand.ts";
 import { tarifZuPreis } from "./subscribe.ts";
+import { mitEinzelheiten, vorgemerkterWechsel } from "./abo-stand.ts";
 import { nacheinanderJeSchluessel, type SperreStore } from "./abrechnungs-sperre.ts";
 import type { KundenmailAuftrag } from "./kundenmail-lauf.ts";
 import { MS_PER_SECOND } from "../utils/timer.ts";
@@ -56,6 +57,7 @@ type Store = {
 
 interface Billing {
   listCustomerSubscriptions: (customerId: string) => Promise<unknown[]>;
+  retrieveSubscriptionDetails: (subscriptionId: string) => Promise<unknown>;
   retrievePaymentMethodType: (paymentMethodId: string) => Promise<string | null>;
 }
 
@@ -243,12 +245,25 @@ function tarifBlieb(davor: Gelesen["abo"], zustand: Kundenzustand): boolean {
   return davor.planSlug == null || davor.planSlug === zustand.planSlug;
 }
 
+async function laeuftWieBisher(
+  { deps }: AbgleichAbhaengigkeiten,
+  zustand: Kundenzustand,
+  davor: Gelesen["abo"],
+): Promise<boolean> {
+  if (!tarifBlieb(davor, zustand)) return false;
+  const { aboKennung, zeitplanKennung } = zustand;
+  if (aboKennung == null || zeitplanKennung == null) return true;
+  const laufend = await mitEinzelheiten(deps.billing, { ...zustand, aboKennung });
+  const wechsel = vorgemerkterWechsel(laufend, tarifZuPreis(deps.config));
+  return wechsel.ok && wechsel.wert === null;
+}
+
 async function kuendigungNachfuehren(auftrag: AbgleichAbhaengigkeiten, zustand: Kundenzustand, davor: Gelesen["abo"]): Promise<void> {
   const warVorgemerkt = zustand.aboKennung === davor.subscriptionId && (davor.cancelAtPeriodEnd === true || davor.endetAm != null);
   if (zustand.kuendigungVorgemerkt && !warVorgemerkt) await kuendigungVormerken(auftrag, zustand);
   if (!zustand.kuendigungVorgemerkt && warVorgemerkt) {
     await kuendigungVerwerfen(auftrag, zustand);
-    if (tarifBlieb(davor, zustand)) await ruecknahmeVormerken(auftrag, zustand);
+    if (await laeuftWieBisher(auftrag, zustand, davor)) await ruecknahmeVormerken(auftrag, zustand);
   }
 }
 
