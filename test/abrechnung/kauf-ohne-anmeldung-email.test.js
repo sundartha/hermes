@@ -111,7 +111,7 @@ for (const [fall, vorbereiten] of OHNE_OFFENE_KASSE) {
       vorbereiten(neugierig, { kaufCookie: ehrlich.kaufCookie(), stripe: hermes.anbieter.stripe });
 
       for (const email of [EMAIL, "niemand@kunde.de"]) {
-        const antwort = await neugierig.drueckeKnopf({ email, sprache: "de", zustimmung: { fassung: koerper.zustimmung.fassung } });
+        const antwort = await neugierig.drueckeKnopf({ email, sprache: "de", kasse: koerper.kasse, zustimmung: { fassung: koerper.zustimmung.fassung } });
         assert.deepEqual(kurz(antwort), ABGELAUFEN, email);
       }
       nichtFreigegeben(hermes);

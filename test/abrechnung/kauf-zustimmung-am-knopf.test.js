@@ -8,6 +8,7 @@ import {
   FREMDER_CUSTOMER,
   PREIS,
   geoeffnet,
+  kasseImCookie,
   kaufCookie,
   kurz,
   meldeBereit,
@@ -42,8 +43,8 @@ for (const sprache of ["de", "en"]) {
 
 test("Knopf ohne Zustimmung: 400 consent_required, nichts wird festgehalten", async () => {
   await mitHermes("ohne_abo", async (hermes, stripe) => {
-    const { kauf } = await geoeffnet(hermes, "starter");
-    const antwort = await sende(hermes, BEREIT, { body: { sprache: "de" }, cookies: [hermes.cookie, kauf] });
+    const { kasse, kauf } = await geoeffnet(hermes, "starter");
+    const antwort = await sende(hermes, BEREIT, { body: { sprache: "de", kasse }, cookies: [hermes.cookie, kauf] });
     assert.deepEqual(kurz(antwort), { status: 400, koerper: { error: "consent_required" } });
     nichtsFestgehalten(stripe);
   });
@@ -57,7 +58,7 @@ for (const [fall, zustimmungAus] of [
     await mitHermes("ohne_abo", async (hermes, stripe) => {
       const deutsch = await geoeffnet(hermes, "starter", { sprache: "de" });
       const englisch = await geoeffnet(hermes, "starter", { sprache: "en" });
-      const antwort = await meldeBereit(hermes, { zustimmung: zustimmungAus(deutsch.zustimmung), kauf: englisch.kauf }, "en");
+      const antwort = await meldeBereit(hermes, { ...englisch, zustimmung: zustimmungAus(deutsch.zustimmung) }, "en");
       assert.deepEqual(kurz(antwort), { status: 409, koerper: { error: "consent_outdated", zustimmung: englisch.zustimmung } });
       nichtsFestgehalten(stripe);
     });
@@ -106,7 +107,7 @@ for (const [fall, kaufAus] of KEINE_OFFENE_SITZUNG) {
     await mitHermes("ohne_abo", async (hermes, stripe) => {
       const offen = await geoeffnet(hermes, "starter");
       const kauf = kaufAus({ hermes, stripe, offen });
-      const antwort = await meldeBereit(hermes, { zustimmung: offen.zustimmung, kauf });
+      const antwort = await meldeBereit(hermes, { zustimmung: offen.zustimmung, kauf, kasse: kauf ? kasseImCookie(kauf) : offen.kasse });
       assert.deepEqual(kurz(antwort), { status: 409, koerper: { error: "checkout_expired" } });
       nichtsFestgehalten(stripe);
     });

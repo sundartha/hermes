@@ -37,7 +37,7 @@ for (const [plan, sprache] of [["starter", "de"], ["business", "en"]]) {
 
       const { zustimmung, ...rest } = koerper;
       const [kasse] = hermes.anbieter.stripe.sitzungen;
-      assert.deepEqual(rest, { clientSecret: kasse.client_secret, publishableKey: VEROEFFENTLICHBARER_SCHLUESSEL, email: null });
+      assert.deepEqual(rest, { kasse: kasse.id, clientSecret: kasse.client_secret, publishableKey: VEROEFFENTLICHBARER_SCHLUESSEL, email: null });
       assert.ok(zustimmung.text, "er bekommt den Zustimmungstext");
       const [felder, ...weitere] = angelegteKassen(hermes);
       assert.deepEqual(weitere, [], "genau eine Kasse bei Stripe");

@@ -51,6 +51,7 @@ for (const [plan, tarifpreis] of Object.entries(PREIS)) {
         const felder = einzigeAngelegte(stripe);
         const { zustimmung, ...rest } = antwort.koerper;
         assert.deepEqual(rest, {
+          kasse: stripe.ersteSitzung().id,
           clientSecret: stripe.ersteSitzung().client_secret,
           publishableKey: VEROEFFENTLICHBARER_SCHLUESSEL,
           email: EMAIL,

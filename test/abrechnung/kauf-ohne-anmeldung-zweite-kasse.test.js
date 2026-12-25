@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { bestehendesKonto, KUNDE } from "../helpers/kauf-ohne-anmeldung-faelle.js";
 import { mitHermes } from "../helpers/kauf-ohne-anmeldung.js";
-import { ABOS_LESEN, HTTP_STOERUNG, KASSE_SCHLIESSEN, kaufGemeldet } from "../helpers/kauf-ohne-anmeldung-anbieter.js";
+import { ABOS_LESEN, HTTP_STOERUNG, KASSE_ANLEGEN, KASSE_SCHLIESSEN, kaufGemeldet } from "../helpers/kauf-ohne-anmeldung-anbieter.js";
 import { NEUE_EMAIL } from "../helpers/kasse-im-browser.js";
 import { meldetAn } from "../helpers/rueckkehr-nach-kauf.js";
 
@@ -61,6 +61,80 @@ test("Lässt sich die erste Kasse nicht ungültig machen, weil Stripe gestört i
   });
 });
 
+const zugestimmt = (hermes) => kassenVon(hermes).filter(({ metadata }) => metadata.zustimmung_am).map(({ id }) => id);
+const kasseMitKennung = (hermes, kennung) => kassenVon(hermes).find(({ id }) => id === kennung);
+
+function bezahle({ anbieter }, kasse) {
+  const { kassen } = anbieter.stripe;
+  kassen.bezahlen(kasse, { email: NEUE_EMAIL });
+}
+
+async function oeffneInZweiTabsZugleich(hermes, browser) {
+  const halt = hermes.anbieter.anhalten(KASSE_ANLEGEN, { nachAusfuehrung: true });
+  const langsam = browser.oeffneKasse("starter");
+  await halt.angekommen;
+  const schnell = await browser.oeffneKasse("business");
+  halt.weiter();
+  return { verdraengt: schnell.koerper, gemerkt: (await langsam).koerper };
+}
+
+for (const [wann, vorher] of [
+  ["zum ersten Mal", async () => {}],
+  ["nachdem er schon eine Kasse offen hatte", (browser) => browser.oeffneKasse("starter")],
+]) {
+  test(`Ein Besucher öffnet in zwei Tabs zugleich eine Kasse, ${wann}: Freigegeben wird nur die, mit der er nach dem Bezahlen angemeldet ist, der andere Tab muss neu laden`, ZEITGRENZE, async (t) => {
+    await mitHermes(t, async (hermes) => {
+      const browser = hermes.neuerBrowser();
+      await vorher(browser);
+      const { verdraengt, gemerkt } = await oeffneInZweiTabsZugleich(hermes, browser);
+
+      assert.deepEqual(kurz(await browser.drueckeKnopf({ kasse: verdraengt.kasse })), ABGELAUFEN, "diese Kasse kennt der Browser nicht mehr");
+      assert.deepEqual(zugestimmt(hermes), [], "seine Zustimmung landet nicht an der Kasse des anderen Tabs");
+
+      assert.deepEqual(kurz(await browser.drueckeKnopf({ kasse: gemerkt.kasse })), BEREIT);
+      assert.deepEqual(zugestimmt(hermes), [gemerkt.kasse], "die Zustimmung steht an der Kasse, die er vor sich hat");
+      const kasse = kasseMitKennung(hermes, gemerkt.kasse);
+      bezahle(hermes, kasse);
+      meldetAn(await browser.folge(kasse.return_url.replace("{CHECKOUT_SESSION_ID}", kasse.id)));
+    });
+  });
+}
+
+const KAEUFER = [
+  ["ein Besucher", async () => {}],
+  ["ein angemeldeter Kunde", (hermes, browser) => meldeAn(hermes, browser, { stripeKunde: KUNDE })],
+];
+
+for (const [wer, vorbereiten] of KAEUFER) {
+  test(`Hat ${wer} nach Starter in einem zweiten Tab Pro geöffnet, gibt der alte Starter-Tab nicht unbemerkt Pro frei`, ZEITGRENZE, async (t) => {
+    await mitHermes(t, async (hermes) => {
+      const browser = hermes.neuerBrowser();
+      await vorbereiten(hermes, browser);
+      const starter = await browser.oeffneKasse("starter");
+      const pro = await browser.oeffneKasse("business");
+
+      assert.deepEqual(kurz(await browser.drueckeKnopf({ kasse: starter.koerper.kasse })), ABGELAUFEN);
+      assert.deepEqual(zugestimmt(hermes), []);
+      assert.deepEqual(kurz(await browser.drueckeKnopf({ kasse: pro.koerper.kasse })), BEREIT);
+    });
+  });
+
+  test(`Nennt der Knopf nicht die Kasse, die ${wer} in diesem Browser geöffnet hat, gibt Hermes nichts frei`, ZEITGRENZE, async (t) => {
+    await mitHermes(t, async (hermes) => {
+      const fremd = await hermes.neuerBrowser().oeffneKasse();
+      const browser = hermes.neuerBrowser();
+      await vorbereiten(hermes, browser);
+      await browser.oeffneKasse();
+      const vorher = structuredClone(kassenVon(hermes));
+
+      for (const kasse of [undefined, null, "", 42, fremd.koerper.kasse]) {
+        assert.deepEqual(kurz(await browser.drueckeKnopf({ kasse })), ABGELAUFEN, `genannte Kasse: ${kasse}`);
+      }
+      assert.deepEqual(kassenVon(hermes), vorher, "an keiner Kasse ändert sich etwas");
+    });
+  });
+}
+
 async function bezahlt(hermes, { aboStatus } = {}) {
   const browser = hermes.neuerBrowser();
   await browser.oeffneKasse("starter");
@@ -99,6 +173,33 @@ for (const [wann, angaben, danach] of NACH_DER_ZAHLUNG) {
     });
   });
 }
+
+async function zahltProUndDruecktImStarterTab(hermes, browser) {
+  const starter = await browser.oeffneKasse("starter");
+  await browser.oeffneKasse("business");
+  assert.deepEqual(kurz(await browser.drueckeKnopf()), BEREIT);
+  const pro = kassenVon(hermes)[1];
+  bezahle(hermes, pro);
+  return { pro, antwort: await browser.drueckeKnopf({ kasse: starter.koerper.kasse }) };
+}
+
+test("Der Besucher hat Pro bezahlt und drückt dann im alten Starter-Tab den Knopf: Hermes führt ihn zu seinem Kauf, statt ihn neu kaufen zu lassen", ZEITGRENZE, async (t) => {
+  await mitHermes(t, async (hermes) => {
+    const { pro, antwort } = await zahltProUndDruecktImStarterTab(hermes, hermes.neuerBrowser());
+
+    verweistAufRueckkehr(antwort, pro);
+  });
+});
+
+test("Ein angemeldeter Kunde hat Pro bezahlt und drückt dann im alten Starter-Tab den Knopf: Hermes sagt ihm, dass sein Abo läuft", ZEITGRENZE, async (t) => {
+  await mitHermes(t, async (hermes) => {
+    const browser = hermes.neuerBrowser();
+    await meldeAn(hermes, browser, { stripeKunde: KUNDE });
+    const { antwort } = await zahltProUndDruecktImStarterTab(hermes, browser);
+
+    assert.deepEqual(kurz(antwort), { status: HTTP_KONFLIKT, koerper: { error: "subscription_exists", zustand: "aktiv" } });
+  });
+});
 
 test("Die genannte Rückkehr-Adresse meldet den Käufer in seinem neuen Konto an", ZEITGRENZE, async (t) => {
   await mitHermes(t, async (hermes) => {

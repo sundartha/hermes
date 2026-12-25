@@ -37,7 +37,7 @@ export function neuerBrowser({ basis, publicUrl, danachRuhig }, { von } = {}) {
     async oeffneKasse(plan, angaben = {}) {
       const antwort = await oeffne(plan, angaben);
       assert.equal(antwort.status, HTTP_OK, `die Kasse öffnet: ${antwort.roh}`);
-      gezeigt = { sprache: angaben.sprache ?? "de", zustimmung: { fassung: antwort.koerper.zustimmung.fassung } };
+      gezeigt = { sprache: angaben.sprache ?? "de", kasse: antwort.koerper.kasse, zustimmung: { fassung: antwort.koerper.zustimmung.fassung } };
       return antwort;
     },
 
