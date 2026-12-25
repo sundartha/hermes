@@ -1,3 +1,5 @@
+import assert from "node:assert/strict";
+
 import { PREIS } from "./kauf-ohne-anmeldung.js";
 import { aboBeiStripe, HTTP_STOERUNG, ZUSTIMMUNG } from "./kauf-ohne-anmeldung-anbieter.js";
 
@@ -7,6 +9,28 @@ export const EMAIL = "max.muster@kunde.de";
 
 export const kaufe = ({ anbieter }, angaben = {}) =>
   anbieter.stripe.kaufAnlegen({ kunde: KUNDE, preis: PREIS.starter, email: EMAIL_WIE_EINGETIPPT, ...angaben });
+
+export const mandantZu = ({ mandanten }, kunde = KUNDE) => mandanten.filter((mandant) => mandant.stripe_customer_id === kunde);
+
+export const abostand = ({ status, abo_zustand: zustand, stripe_plan_slug: tarif, stripe_subscription_id: abo }) => ({ status, zustand, tarif, abo });
+
+export async function genauEinKonto(hermes, { abo }) {
+  const bestand = await hermes.bestand();
+  const gekauft = mandantZu(bestand);
+  assert.equal(gekauft.length, 1, "zum bezahlten Kauf gehört genau ein Mandant");
+  const [mandant] = gekauft;
+  assert.deepEqual(abostand(mandant), { status: "active", zustand: "aktiv", tarif: "starter", abo: abo.id });
+  const nutzer = bestand.workosNutzer.filter(({ external_id: kennung }) => kennung === KUNDE);
+  assert.equal(nutzer.length, 1, "bei WorkOS gibt es zu diesem Kauf genau einen Nutzer");
+  assert.deepEqual(
+    bestand.konten.map(({ sub, tenant_id: tenant, email }) => ({ sub, tenant, email })),
+    [{ sub: nutzer[0].id, tenant: mandant.id, email: EMAIL }],
+    "das Konto gehört dem WorkOS-Nutzer des Käufers",
+  );
+  assert.equal(bestand.mandanten.length, 1, "kein weiterer Mandant");
+  assert.deepEqual([...new Set(hermes.bestellt)], [mandant.id], "die Nummer ist für diesen Mandanten bestellt");
+  return mandant;
+}
 
 export const verlorenGegangen = ({ anbieter }, meldung) => anbieter.stripe.ereignisse.push(meldung);
 
@@ -44,6 +68,14 @@ export const FREMDE_KONTEN = [
     async (hermes) => {
       const { nutzer } = await bestehendesKonto(hermes);
       hermes.anbieter.workos.vergessen(nutzer.id);
+    },
+  ],
+  [
+    "einem Konto, dessen Nutzer bei WorkOS fehlt, während der Käufer dort schon einen Nutzer hat",
+    async (hermes) => {
+      const { nutzer } = await bestehendesKonto(hermes);
+      hermes.anbieter.workos.vergessen(nutzer.id);
+      hermes.anbieter.workos.anlegen({ email: EMAIL, kennung: KUNDE });
     },
   ],
   ["dem Käufer selbst, dessen Mandant aber schon einen anderen Stripe-Kunden hat", (hermes) => bestehendesKonto(hermes, { stripeKunde: "cus_schon_da", kennung: KUNDE })],

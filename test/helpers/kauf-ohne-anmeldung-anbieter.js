@@ -24,6 +24,7 @@ export const ALARM_SENDEN = "Alarm senden";
 export const SITZUNG_VERMERKEN = "Metadaten an die Checkout-Sitzung schreiben";
 export const ANLEGEN = "WorkOS-Nutzer anlegen";
 export const SUCHE_NACH_EMAIL = "WorkOS-Nutzer nach E-Mail suchen";
+export const SUCHE_NACH_KENNUNG = "WorkOS-Nutzer nach Kauf suchen";
 
 export const ZUSTIMMUNG = Object.freeze({
   zustimmung_wortlaut: "Ich verlange ausdrücklich, dass die Leistung sofort beginnt.",
@@ -165,7 +166,7 @@ const wegeZu = ({ workos, stripe, anmeldung, alarme }) => [
   [ALARM_SENDEN, "POST", new RegExp(`^${ALARM_PFAD}$`), ({ json }) => alarmAnnehmen(alarme, json())],
   [ANLEGEN, "POST", new RegExp(`^${WORKOS_NUTZER}$`), ({ json, kopf }) => workos.anlegenAufAnfrage(json(), kopf)],
   [SUCHE_NACH_EMAIL, "GET", new RegExp(`^${WORKOS_NUTZER}$`), ({ adresse }) => liste(workos.mitEmail(adresse.searchParams.get("email")))],
-  ["WorkOS-Nutzer nach Kauf suchen", "GET", NACH_KENNUNG_DES_KAUFS, ({ kennung }) => einesOder404(workos.mitKennung(kennung))],
+  [SUCHE_NACH_KENNUNG, "GET", NACH_KENNUNG_DES_KAUFS, ({ kennung }) => einesOder404(workos.mitKennung(kennung))],
   ["WorkOS-Nutzer lesen", "GET", EINZELNER_NUTZER, ({ kennung }) => einesOder404(workos.mitId(kennung))],
   [
     "bei WorkOS anmelden",
