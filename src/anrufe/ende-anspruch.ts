@@ -29,9 +29,10 @@ interface Auftrag {
 export function beanspruchtesEnde({ store, callId, endstatus, grund, auflegen, zeitpunkt: endeZeitpunkt, beiGewonnen, beiEndefehler, nurEinmal }: Auftrag): { ende: () => Promise<BeendeterAnruf | null>; auflegen: HangUp } {
   let verloren = false;
   const ende = async () => {
-    const zeitpunkt = jetztDatum().toISOString();
+    let zeitpunkt = jetztDatum().toISOString();
     const beanspruche = async () => {
       const endedAt = await endeZeitpunkt?.();
+      if (endedAt !== undefined) zeitpunkt = endedAt;
       return endedAt === undefined ? store.beendeAnrufEinmal(callId, endstatus, grund) : store.beendeAnrufEinmal(callId, { status: endstatus, grund, endedAt });
     };
     const gewonnen = await beanspruche().catch((fehler: unknown) => {
