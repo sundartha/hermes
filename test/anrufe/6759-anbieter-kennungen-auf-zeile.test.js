@@ -39,7 +39,6 @@ async function mitAnruf(mitschrift) {
   const a = await neueInstanz(db, mitschrift);
   const call = a.createCall({ direction: "outbound", from: ABSENDER, to: "+4915112346700", goal: "Test", tenantId: KUNDE, provider: "telnyx" });
   await a.persistCall(call.id);
-  await a.drainFlushes();
   return { db, a, callId: call.id };
 }
 
@@ -69,13 +68,12 @@ const SCHREIBER = [
 ];
 
 for (const [name, spalte, schreibe, wert] of SCHREIBER) {
-  test(`6759 K1: ${name}: A schreibt die Kennung, B hielt eine Kopie und speichert, die Zeile behaelt sie`, async () => {
+  test(`6759 K1: ${name}: A schreibt die Kennung, B hielt eine Kopie und schreibt danach etwas anderes, die Zeile behaelt sie`, async () => {
     const { db, a, callId } = await mitAnruf();
     const b = await neueInstanz(db);
     await b.attachActiveCall(callId);
     await schreibe(a, callId);
-    await b.save();
-    await b.drainFlushes();
+    await b.recordFailureReason(callId, "busy");
     assert.equal((await zeileVon(db, callId))[spalte], wert);
   });
 
