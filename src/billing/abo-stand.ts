@@ -47,7 +47,10 @@ type Config = Parameters<typeof tarifZuPreis>[0];
 export interface AboLeser {
   listCustomerSubscriptions: (customerId: string) => Promise<unknown[]>;
   retrieveSubscriptionDetails: (subscriptionId: string) => Promise<unknown>;
-  listCustomerInvoices: (customerId: string) => Promise<unknown>;
+  listCustomerInvoices: (
+    customerId: string,
+    nur?: { subscription: string; status: "open" },
+  ) => Promise<unknown>;
   previewNextInvoice: (quelle: { subscription: string } | { schedule: string }) => Promise<unknown>;
   previewPlanChange: (wechsel: { abo: string; posten: string; preis: string; prorationDate: number }) => Promise<unknown>;
 }
