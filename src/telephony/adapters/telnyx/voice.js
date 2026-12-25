@@ -3,6 +3,7 @@ import { assertTelnyxOk } from "./errors.ts";
 import { parseDecimalToMicroCents, parseNonNegativeInteger } from "../../../begriffe/kosten-umrechnung.ts";
 import { createMinuteWindowThrottle } from "./rate-limit.ts";
 import { MS_PER_SECOND } from "../../../utils/timer.ts";
+import { HTTP_NOT_FOUND } from "../../../utils/http.ts";
 import { anfrage } from "../../../utils/anfrage.ts";
 import { ANRUF_STEUERN_FRIST_MS } from "../../../begriffe/anrufe.ts";
 
@@ -333,10 +334,16 @@ function parseSinceMs(since) {
 
 export const telnyxVoice = {
   async endCall(callSid) {
-    await updateTexmlCall(callSid, {
-      form: new URLSearchParams({ Status: TEXML_STATUS_COMPLETED }),
-      op: "endCall",
-    });
+    try {
+      await updateTexmlCall(callSid, {
+        form: new URLSearchParams({ Status: TEXML_STATUS_COMPLETED }),
+        op: "endCall",
+      });
+      return "angenommen";
+    } catch (err) {
+      if (err.providerStatus === HTTP_NOT_FOUND) return "unbekannt";
+      throw err;
+    }
   },
 
   async redirectCall(callSid, url) {

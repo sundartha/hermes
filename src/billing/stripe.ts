@@ -7,6 +7,7 @@ import { CustomerMissingError, PaymentAuthenticationRequiredError } from "./erro
 import { declineOf, declineDetail, attachProviderDecline } from "./decline.ts";
 import { anfrage as anfrageJs } from "../utils/anfrage.ts";
 import { umhuelleAnbieter } from "../utils/anbieter-messung.ts";
+import { HTTP_NOT_FOUND } from "../utils/http.ts";
 import { widerrufZustimmungText } from "../i18n/widerruf-zustimmung-text.ts";
 
 const paymentMethodTypeVon: (paymentMethod: unknown) => string | null = paymentMethodTypeOf;
@@ -74,6 +75,7 @@ const PAYMENT_METHODS_PATH = "/v1/payment_methods";
 const PRICES_PATH = "/v1/prices";
 const INVOICES_PATH = "/v1/invoices";
 const SCHEDULES_PATH = "/v1/subscription_schedules";
+const SETUP_INTENTS_PATH = "/v1/setup_intents";
 const CHECKOUT_SUBSCRIPTION_MODE = "subscription";
 const PAYMENT_METHOD_COLLECTION_ALWAYS = "always";
 const CONSENT_REQUIRED = "required";
@@ -299,6 +301,8 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     } else {
       body.set("ui_mode", "elements");
       body.set("return_url", oberflaeche.returnUrl);
+      body.set("name_collection[individual][enabled]", "true");
+      body.set("name_collection[individual][optional]", "true");
     }
     if (einrichtungPriceId) {
       body.set("line_items[1][price]", einrichtungPriceId);
@@ -505,6 +509,36 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
       }),
       kopfzeilen: { "Idempotency-Key": `pro-wechsel:${abo}:${String(prorationDate)}` },
       fristMs: STRIPE_ZAHLUNG_SCHREIBEN_FRIST_MS,
+    });
+  },
+
+  async createSetupIntent(customerId: string): Promise<unknown> {
+    return stripeSchreiben("createSetupIntent", SETUP_INTENTS_PATH, {
+      customer: customerId,
+      usage: "off_session",
+      "automatic_payment_methods[enabled]": "true",
+    });
+  },
+
+  async retrieveSetupIntent(setupIntentId: string): Promise<unknown> {
+    try {
+      return await stripeJson(
+        "retrieveSetupIntent",
+        `${SETUP_INTENTS_PATH}/${encodeURIComponent(setupIntentId)}`,
+      );
+    } catch (err) {
+      if (Reflect.get(Object(err), "providerStatus") === HTTP_NOT_FOUND) return null;
+      throw err;
+    }
+  },
+
+  async setSubscriptionPaymentMethod(
+    subscriptionId: string,
+    paymentMethodId: string,
+  ): Promise<void> {
+    const pfad = `${SUBSCRIPTIONS_PATH}/${encodeURIComponent(subscriptionId)}`;
+    await stripeSchreiben("setSubscriptionPaymentMethod", pfad, {
+      default_payment_method: paymentMethodId,
     });
   },
 

@@ -99,8 +99,8 @@ async function mitInstanzen(t, anrufId, lauf) {
     const a = await starte(SCHNELLER_TAKT);
     await warteBis(
       t,
-      { quellen: [a.ereignisse], kind: a.child, ausgabe: () => a.stdout },
-      () => a.stdout.includes(abfrageMeldung(anrufId)),
+      { quellen: [a.ereignisse, b.ereignisse], kind: a.child, ausgabe: () => a.stdout },
+      () => [a, b].some((instanz) => instanz.stdout.includes(abfrageMeldung(anrufId))),
     );
     const fragenBis = (genug) =>
       warteBis(t, { quellen: [aenderungen] }, async () => {

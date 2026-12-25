@@ -20,7 +20,6 @@ const EL_BEIN_ENDUNG = "-el";
 const gewaehlterBefehl = (anfrage) => anfrage.body.command_id ?? "";
 const INIT_PFAD = "/webhooks/elevenlabs/init";
 const INIT_TOKEN_KOPF = "x-hermes-init-token";
-const WARTE_FRIST_MS = 10_000;
 const KONVERSATION_VORSATZ = "conv_";
 const AUFLEGEN = /^\/v2\/calls\/(cc_(?:callee|el)_(.+))\/actions\/hangup$/;
 const calleeVon = (callId) => `cc_callee_${callId}`;
@@ -154,7 +153,6 @@ export async function starteAnrufstartAttrappe({ signer, t } = {}) {
   const eigeneFehler = [];
   const ereignisse = new EventEmitter();
   const wartestellen = [];
-  let fristBeimSchliessenAbgelaufen = null;
   const { kontext, schluss } = warteKontext(t, wartestellen, ereignisse);
   const besitzerVon = (callId) => besitzer.get(callId) ?? [...instanzen.values()].at(-1);
   const elGewaehlt = (callId) =>
@@ -239,12 +237,9 @@ export async function starteAnrufstartAttrappe({ signer, t } = {}) {
       return sende(besitzerVon(callId).url, callId, { typ: "call.hangup", bein: calleeVon(callId) });
     },
     fehler: () => [...eigeneFehler],
-    schliessenVorWarteFrist: () => fristBeimSchliessenAbgelaufen === false,
     schliessen: async () => {
       schluss.abort();
-      const frist = AbortSignal.timeout(WARTE_FRIST_MS);
       while (laeufe.size > 0) await Promise.allSettled([...laeufe]);
-      fristBeimSchliessenAbgelaufen = frist.aborted;
       eigeneFehler.forEach((meldung) => attrappenFehler.delete(meldung));
       await attrappe.close();
     },

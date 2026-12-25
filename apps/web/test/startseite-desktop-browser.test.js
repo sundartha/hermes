@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
-import { assertClean, clickByText, findChrome, isShown, serveSite, shownText, startBrowser } from "./neue-seite-im-browser.js";
+import { assertClean, assertClearOfCutout, clickByText, findChrome, isShown, serveSite, shownText, startBrowser } from "./neue-seite-im-browser.js";
 import { STRINGS } from "../src/lib/i18n.js";
 import { CANCEL_BUTTON_LABEL_EN } from "../src/lib/subscribe.js";
 import { WIDERRUF_LABEL } from "../src/lib/widerruf.js";
@@ -21,6 +21,8 @@ const LAPTOP = Object.freeze({ width: 1280, height: 800 });
 const LOW_LAPTOP = Object.freeze({ width: 1366, height: 650 });
 const LARGE_SCREEN = Object.freeze({ width: 1920, height: 1080 });
 const PHONE = Object.freeze({ width: 390, height: 844 });
+const CAMERA_CUTOUT_PX = 47;
+const PHONE_SIDEWAYS = Object.freeze({ width: 844, height: 390, cutout: CAMERA_CUTOUT_PX });
 const SIZES = [{ width: 768, height: 1024 }, { width: 1024, height: 768 }, LAPTOP, LOW_LAPTOP, LARGE_SCREEN];
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
@@ -78,6 +80,8 @@ function measure(element, content) {
   range.selectNodeContents(content);
   const boxes = [...range.getClientRects()].filter((box) => box.width > 0);
   return {
+    left: Math.min(...boxes.map((box) => box.left)),
+    right: Math.max(...boxes.map((box) => box.right)),
     fontPx: parseFloat(getComputedStyle(element).fontSize) * (element.currentCSSZoom ?? 1),
     outside: boxes.some((box) => box.left < -ROUNDING_PX || box.right > innerWidth + ROUNDING_PX),
     clipped: boxes.some((box) => isClipped(element, box)),
@@ -358,6 +362,16 @@ describe("Startseite /neu/, Desktop-Fassung im Browser", { skip: SKIP }, () => {
         }
       }));
   }
+
+  test("Handy im Querformat (844×390): kein Text liegt unter der Kamera-Aussparung, auf Englisch und Deutsch", () =>
+    inTab(PHONE_SIDEWAYS, async (tab) => {
+      await openHome(tab);
+      for (const lang of ["en", "de"]) {
+        const seen = await lookIn(tab, lang);
+        assertPlans(seen, lang);
+        assertClearOfCutout(seen, { path: `${HOME} (${lang})`, cutout: CAMERA_CUTOUT_PX });
+      }
+    }));
 
   test("„DE“ und „EN“ stellen ohne Neuladen jeden sichtbaren Text und Vorlesetext um", () =>
     inTab(LAPTOP, async (tab) => {

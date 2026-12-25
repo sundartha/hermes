@@ -6,6 +6,7 @@ import pg from "pg";
 import { BASE_ENV, EL_INBOUND_ACCESS_BOOT_ENV, EL_OUTBOUND_ZUGANG_BOOT_ENV, DOMESTIC_TEST_NUMBER, OWNER_TEST_NUMBER, STRIPE_BOOT_ENV, tempDataDir } from "../helpers.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { planProfileFor } from "../../src/begriffe/plans.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
@@ -33,7 +34,6 @@ const VORSPANN_BELEG_ZEITPUNKT = "2026-09-15T08:00:00.000Z";
 const FINGERABDRUCK_ZEICHEN = 16;
 const UNBELEGT_BEENDET_VOR_MINUTEN = 200;
 const MS_JE_MINUTE = 60_000;
-export const START_FRIST_MS = 15000;
 const AUFWAERM_ZIEL = "+4917312345680";
 const EREIGNIS_AENDERUNG = "aenderung";
 
@@ -314,14 +314,6 @@ export function aussenweltAbfangen(testPostfach, vorfaelle, ereignisse) {
   };
 }
 
-function mitFrist(versprechen, fristMs, was) {
-  const signal = AbortSignal.timeout(fristMs);
-  const abgelaufen = new Promise((_erfuellen, ablehnen) => {
-    signal.addEventListener("abort", () => ablehnen(new Error(`${was} nicht innerhalb von ${fristMs} ms`)), { once: true });
-  });
-  return Promise.race([versprechen, abgelaufen]);
-}
-
 export async function serverImportieren() {
   let server = null;
   const echtesListen = http.Server.prototype.listen;
@@ -331,13 +323,13 @@ export async function serverImportieren() {
     return echtesListen.apply(this, args);
   };
   try {
-    await mitFrist(import("../../src/server.js"), START_FRIST_MS, "Serverstart");
+    await warteAuf(() => "Serverstart", () => import("../../src/server.js"));
   } finally {
     http.Server.prototype.listen = echtesListen;
   }
   if (server === null) throw new Error("Testaufbau: Serverstart hat keinen Server geöffnet");
   if (server.listening) return server;
-  await mitFrist(once(server, "listening"), START_FRIST_MS, "Serverstart");
+  await warteAuf(() => "Serverstart, der Port lauscht noch nicht", (signal) => once(server, "listening", { signal }));
   return server;
 }
 
@@ -347,7 +339,12 @@ function cookiesAus(antwort) {
 
 export async function starteHermesMitPglite(optionen) {
   const start = await hermesAufbauen(optionen).then((hermes) => ({ hermes }), (startfehler) => ({ startfehler }));
+  let abgefragt = false;
+  after(() => {
+    if (start.startfehler && !abgefragt) throw start.startfehler;
+  });
   return function laufendesHermes() {
+    abgefragt = true;
     if (start.startfehler) throw start.startfehler;
     return start.hermes;
   };
@@ -477,7 +474,7 @@ async function hermesAufbauen({
     const frischerStore = ERNEUTE_STORE_STARTS[schemaLaeufe];
     if (!frischerStore) throw new Error(`Testaufbau: Schema lässt sich höchstens ${ERNEUTE_STORE_STARTS.length}-mal erneut anwenden`);
     schemaLaeufe += 1;
-    await mitFrist(frischerStore(), START_FRIST_MS, "Schema erneut anwenden");
+    await warteAuf(() => "Schema erneut anwenden", frischerStore);
   }
 
   function neuerClient() {

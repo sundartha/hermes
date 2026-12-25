@@ -43,15 +43,24 @@ test("endCall: TeXML-URL (Accounts/.../Calls), Status=completed", async () => {
 });
 
 test("endCall: HTTP-Fehler wirft ohne Key-Leak", async () => {
-  stubFetch({ ok: false, status: 404 });
+  stubFetch({ ok: false, status: 500 });
   await assert.rejects(
     () => telnyxVoice.endCall("nope"),
     (err) => {
-      assert.match(err.message, /HTTP 404/);
+      assert.match(err.message, /HTTP 500/);
       assert.ok(!err.message.includes(API_KEY));
       return true;
     },
   );
+});
+
+test("endCall: 200 heisst angenommen, 404 heisst Telnyx kennt den Anruf nicht und wirft nicht, 422 wirft", async () => {
+  stubFetch({ json: {} });
+  assert.equal(await telnyxVoice.endCall("tnx_angenommen"), "angenommen");
+  stubFetch({ ok: false, status: 404, json: { errors: [{ title: "Resource not found" }] } });
+  assert.equal(await telnyxVoice.endCall("tnx_unbekannt"), "unbekannt");
+  stubFetch({ ok: false, status: 422, json: { errors: [{ code: "10032", title: "Invalid parameter" }] } });
+  await assert.rejects(() => telnyxVoice.endCall("tnx_abgelehnt"), { providerStatus: 422 });
 });
 
 test("endCall: fail-closed bei fehlendem TELNYX_ACCOUNT_SID", async () => {
