@@ -51,8 +51,8 @@ const AKTUELLE = "in_aktuell";
 const AELTERE = "in_aelter";
 const AKTUELLE_RECHNUNG = Object.freeze({ id: AKTUELLE, created: PERIODE.beginn });
 const AELTERE_RECHNUNG = Object.freeze({ id: AELTERE, created: VORPERIODE });
-const ALTE_KARTE = Object.freeze({ type: "card", last4: "4242" });
-const NEUE_KARTE = Object.freeze({ type: "card", last4: "5555" });
+const ALTE_KARTE = Object.freeze({ id: VISA.id, type: "card", last4: "4242" });
+const NEUE_KARTE = Object.freeze({ id: MASTERCARD.id, type: "card", last4: "5555" });
 const OFFENE_KOPIE = Object.freeze({ ...LAUFENDE_KOPIE, zustand: "zahlung_offen" });
 
 function stripeMitSchulden({ offene = [AKTUELLE_RECHNUNG], felder, rechnungen = [], objekte = [], mittel = MASTERCARD, ...rest } = {}) {
@@ -97,8 +97,8 @@ const meldetFehler = async () => Response.json({ error: { message: `kaputt ${KUN
 
 const NEUE_ZAHLUNGSMITTEL = [
   { art: "Karte", mittel: MASTERCARD, gezeigt: NEUE_KARTE },
-  { art: "SEPA-Lastschrift", mittel: LASTSCHRIFT, gezeigt: { type: "sepa_debit", last4: "3000" } },
-  { art: "PayPal", mittel: PAYPAL, gezeigt: { type: "paypal", last4: null } },
+  { art: "SEPA-Lastschrift", mittel: LASTSCHRIFT, gezeigt: { id: LASTSCHRIFT.id, type: "sepa_debit", last4: "3000" } },
+  { art: "PayPal", mittel: PAYPAL, gezeigt: { id: PAYPAL.id, type: "paypal", last4: null } },
 ];
 
 for (const status of ["past_due", "unpaid"]) {
@@ -209,7 +209,7 @@ test("Zahlung offen, die Lastschrift läuft noch: „processing“ statt Erfolg,
     assert.deepEqual(await uebernehme(h), LAEUFT_NOCH);
     stripe.monatszahlungAbschliessen(AKTUELLE);
     assert.deepEqual(await uebernehme(h), ERLEDIGT);
-    await istAktiv(h, { mittel: { type: "sepa_debit", last4: "3000" } });
+    await istAktiv(h, { mittel: { id: LASTSCHRIFT.id, type: "sepa_debit", last4: "3000" } });
   });
   assert.deepEqual(stripe.eingezogen(), [{ rechnung: AKTUELLE, mittel: LASTSCHRIFT.id }]);
 });

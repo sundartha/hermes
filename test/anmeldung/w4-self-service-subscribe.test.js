@@ -161,14 +161,14 @@ test("(h) setup-checkout: unerwarteter Stripe-Wurf -> 502 billing_unavailable (k
   }
 });
 
-test("(j) billing/return: unerwarteter Stripe-Wurf -> 302 Redirect sub=failed (kein Hang)", async () => {
+test("(j) billing/return: unerwarteter Stripe-Wurf -> 302 Redirect sub=pending, keine Aufforderung zum zweiten Kauf (kein Hang)", async () => {
   const s = await setup({ billing: throwingBilling() });
   try {
     const res = await request("GET", `${s.base}/api/self-service/billing/return?session_id=cs_x&plan=starter`, {
       cookie: s.cookieB,
     });
     assert.equal(res.status, 302);
-    assert.match(res.headers.location, /sub=failed/);
+    assert.equal(res.headers.location, "/app?sub=pending");
   } finally {
     await s.close();
   }

@@ -196,8 +196,8 @@ for (const aboStatus of ["incomplete", "past_due"]) {
   });
 }
 
-for (const [aboStatus, ziel] of [["active", ZIEL.FERTIG], ["past_due", ZIEL.FEHLGESCHLAGEN]]) {
-  test(`Ein Kunde, der angemeldet gekauft hat, kommt wie bisher zurück (Abo ${aboStatus}), und ohne seine Anmeldung öffnet das Kauf-Cookie nichts`, ZEITGRENZE, async (t) => {
+for (const [aboStatus, ziel] of [["active", ZIEL.FERTIG], ["past_due", ZIEL.GLEICH]]) {
+  test(`Ein Kunde, der angemeldet gekauft hat, kommt in seiner Sitzung zurück (Abo ${aboStatus}), und ohne seine Anmeldung öffnet das Kauf-Cookie nichts`, ZEITGRENZE, async (t) => {
     await mitHermes(t, async (hermes) => {
       const { nutzer } = await bestehendesKonto(hermes, { stripeKunde: KUNDE });
       const angemeldet = await hermes.anmelden(nutzer);
