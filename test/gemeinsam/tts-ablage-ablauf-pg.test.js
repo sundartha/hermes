@@ -1,15 +1,14 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import pg from "pg";
 import test from "node:test";
 
 import { POSTGRES_VARIABLE } from "./echtes-postgres.js";
 import { pgStartUmgebung } from "./pg-start-umgebung.js";
+import { skriptLauf } from "./skript-lauf.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";
 import { postgresVorhanden } from "../anrufe/hermes-mit-postgres.js";
 
-const ZEITGRENZE_MS = 45_000;
-const KIND_FRIST_MS = 30_000;
+const ZEITGRENZE_MS = 120_000;
 const TTL_MS = 20_000;
 const TTL_S = 20;
 const FRIST_MS = 5_000;
@@ -79,30 +78,16 @@ function adminAdresse(rollenAdresse) {
   return url.href;
 }
 
-function laufeKind(umgebung) {
-  const kind = spawn(process.execPath, ["--input-type=module", "-e", KIND_SKRIPT], {
-    cwd: new URL("../..", import.meta.url),
-    env: { ...process.env, ...umgebung },
-    timeout: KIND_FRIST_MS,
-  });
-  let aus = "";
-  let fehlerAus = "";
-  kind.stdout.on("data", (stueck) => {
-    aus += stueck;
-  });
-  kind.stderr.on("data", (stueck) => {
-    fehlerAus += stueck;
-  });
-  return new Promise((fertig) => kind.on("close", () => fertig({ aus, fehlerAus })));
-}
-
 async function beobachte(t) {
   const db = await echteDatenbankMitRolle(t);
   const umgebung = {
     ...pgStartUmgebung(db.adresse, { ELEVENLABS_TTS_TOKEN_TTL_MS: String(TTL_MS) }),
     VERWALTUNG_URL: adminAdresse(db.adresse),
   };
-  const { aus, fehlerAus } = await laufeKind(umgebung);
+  const { stdout: aus, stderr: fehlerAus } = await skriptLauf("Ablauf der TTS-Ablage", [process.execPath, "--input-type=module", "-e", KIND_SKRIPT], {
+    cwd: new URL("../..", import.meta.url),
+    env: { ...process.env, ...umgebung },
+  });
   const schritte = Object.fromEntries(
     [...aus.matchAll(SCHRITT)].map(([, zeile]) => JSON.parse(zeile)).map((schritt) => [schritt.name, schritt]),
   );

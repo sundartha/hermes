@@ -8,7 +8,6 @@ export function wireSheet(elements) {
 
   function shut() {
     sheet.classList.remove(CLOSING);
-    sheet.style.transform = "";
     sheet.close();
   }
 
@@ -27,12 +26,17 @@ export function wireSheet(elements) {
     else sheet.style.transform = "";
   }
 
+  sheet.addEventListener("close", () => {
+    startY = null;
+    sheet.style.transition = "";
+    sheet.style.transform = "";
+  });
   closeButton.addEventListener("click", close);
   sheet.addEventListener("click", (event) => {
     if (event.target === sheet) close();
   });
   handle.addEventListener("touchstart", (event) => {
-    if (event.touches.length !== 1 || event.target.closest("button")) return;
+    if (sheet.classList.contains(CLOSING) || event.touches.length !== 1 || event.target.closest("button")) return;
     startY = event.touches[0].clientY;
     pulled = 0;
     sheet.style.transition = "none";

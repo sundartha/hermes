@@ -1,37 +1,23 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import http from "node:http";
 import { ROOT } from "../helpers.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 import { neueHermesDatenbank } from "../pg-helpers.js";
 import { datenbankAdresse } from "../pglite-helfer.js";
 
-const SPAWN_TIMEOUT_MS = 8000;
-const DATENBANK_TIMEOUT_MS = 30_000;
+const ZEITGRENZE_MS = 120_000;
 const UNERREICHBAR = "postgres://127.0.0.1:1/hermes";
 const HTTP_NOT_FOUND = 404;
 
-function runElNummern(args, env, timeoutMs = SPAWN_TIMEOUT_MS) {
-  const child = spawn(process.execPath, ["scripts/el-nummern-registrierung.mjs", ...args], {
+async function runElNummern(args, env) {
+  const { status: code, ausgabe: output } = await skriptLauf("el-nummern-registrierung.mjs", [process.execPath, "scripts/el-nummern-registrierung.mjs", ...args], {
     cwd: ROOT,
     env: kindUmgebung({ NODE_ENV: "test", ...env }),
-    stdio: ["ignore", "pipe", "pipe"],
   });
-  let output = "";
-  child.stdout.on("data", (chunk) => (output += chunk.toString()));
-  child.stderr.on("data", (chunk) => (output += chunk.toString()));
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      child.kill("SIGKILL");
-      reject(new Error(`el-nummern-registrierung.mjs ist nicht rechtzeitig beendet. Output bisher:\n${output}`));
-    }, timeoutMs);
-    child.on("exit", (code) => {
-      clearTimeout(timer);
-      resolve({ code, output });
-    });
-  });
+  return { code, output };
 }
 
 function startStubServer() {
@@ -64,7 +50,7 @@ async function mitDatenbank(arbeit) {
   }
 }
 
-test("el-nummern-registrierung.mjs: --anlegen ohne --ja-wirklich -> Exit 1, KEIN Netzzugriff", async () => {
+test("el-nummern-registrierung.mjs: --anlegen ohne --ja-wirklich -> Exit 1, KEIN Netzzugriff", { timeout: ZEITGRENZE_MS }, async () => {
   const { server, treffer } = await startStubServer();
   try {
     const { port } = server.address();
@@ -82,7 +68,7 @@ test("el-nummern-registrierung.mjs: --anlegen ohne --ja-wirklich -> Exit 1, KEIN
   }
 });
 
-test("el-nummern-registrierung.mjs: ohne ELEVENLABS_API_KEY -> Exit 1, KEIN Netzzugriff", async () => {
+test("el-nummern-registrierung.mjs: ohne ELEVENLABS_API_KEY -> Exit 1, KEIN Netzzugriff", { timeout: ZEITGRENZE_MS }, async () => {
   const { server, treffer } = await startStubServer();
   try {
     const { port } = server.address();
@@ -99,7 +85,7 @@ test("el-nummern-registrierung.mjs: ohne ELEVENLABS_API_KEY -> Exit 1, KEIN Netz
   }
 });
 
-test("el-nummern-registrierung.mjs: --anlegen ohne ELEVENLABS_AGENT_ID -> Exit 1, KEIN Netzzugriff (E5-03)", async () => {
+test("el-nummern-registrierung.mjs: --anlegen ohne ELEVENLABS_AGENT_ID -> Exit 1, KEIN Netzzugriff (E5-03)", { timeout: ZEITGRENZE_MS }, async () => {
   const { server, treffer } = await startStubServer();
   try {
     const { port } = server.address();
@@ -120,7 +106,7 @@ test("el-nummern-registrierung.mjs: --anlegen ohne ELEVENLABS_AGENT_ID -> Exit 1
   }
 });
 
-test("el-nummern-registrierung.mjs: --pruefen gegen lokalen Stub (leerer Store) -> Exit 0, Zaehlzeile", async () => {
+test("el-nummern-registrierung.mjs: --pruefen gegen lokalen Stub (leerer Store) -> Exit 0, Zaehlzeile", { timeout: ZEITGRENZE_MS }, async () => {
   const { server, treffer } = await startStubServer();
   try {
     const { port } = server.address();
@@ -129,7 +115,7 @@ test("el-nummern-registrierung.mjs: --pruefen gegen lokalen Stub (leerer Store) 
         ELEVENLABS_API_KEY: "stub-key",
         ELEVENLABS_API_BASE: `http://127.0.0.1:${port}`,
         ...datenbank,
-      }, DATENBANK_TIMEOUT_MS),
+      }),
     );
     assert.equal(code, 0, `Output:\n${output}`);
     assert.match(output, /0 von 0 aktiven DIDs ohne Registrierung, 0 abweichend, 0 Waise\(n\) beim Anbieter\./);

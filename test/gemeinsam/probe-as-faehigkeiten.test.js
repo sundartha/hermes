@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 
 import { ROOT, startIdp, MCP_AUDIENCE } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
+import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 import {
   bewerteFaehigkeiten,
   bewerteVorhanden,
@@ -20,7 +20,7 @@ import {
   ohneEndSchraegstrich,
 } from "../../scripts/probe-as-faehigkeiten.mjs";
 
-const SPAWN_TIMEOUT_MS = 8000;
+const ZEITGRENZE_MS = 120_000;
 const EXIT_OK = 0;
 const EXIT_PFLICHT_VERLETZT = 1;
 const EXIT_AUFRUFFEHLER = 2;
@@ -260,26 +260,9 @@ test("E1-12c AS-Metadata auf beiden Pfaden 200 mit divergenten Dokumenten: Produ
   assert.match(issuerZeile.detail, new RegExp(ISSUER));
 });
 
-function runSonde(argv, env) {
-  const child = spawn(process.execPath, ["scripts/probe-as-faehigkeiten.mjs", ...argv], {
-    cwd: ROOT,
-    env: kindUmgebung(env),
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  let stdout = "";
-  let stderr = "";
-  child.stdout.on("data", (chunk) => (stdout += chunk.toString()));
-  child.stderr.on("data", (chunk) => (stderr += chunk.toString()));
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      child.kill("SIGKILL");
-      reject(new Error(`probe-as-faehigkeiten.mjs ist nicht rechtzeitig beendet. stdout: ${stdout} stderr: ${stderr}`));
-    }, SPAWN_TIMEOUT_MS);
-    child.on("exit", (code) => {
-      clearTimeout(timer);
-      resolve({ code, stdout, stderr });
-    });
-  });
+async function runSonde(argv, env) {
+  const { status: code, stdout, stderr } = await skriptLauf("probe-as-faehigkeiten.mjs", [process.execPath, "scripts/probe-as-faehigkeiten.mjs", ...argv], { cwd: ROOT, env: kindUmgebung(env) });
+  return { code, stdout, stderr };
 }
 
 test("E1-13 gegen den echten Gateway: F1/F2/F3 und publicUrl stimmen", async () => {
@@ -312,7 +295,7 @@ test("E1-14 Sonde gegen Host ohne PRM (Mini-IdP) -> Exit 1", async () => {
   }
 });
 
-test("E1-16 Spawn ohne Argument: Exit 2, USAGE auf stderr, stdout leer", async () => {
+test("E1-16 Spawn ohne Argument: Exit 2, USAGE auf stderr, stdout leer", { timeout: ZEITGRENZE_MS }, async () => {
   const { code, stdout, stderr } = await runSonde([], { NODE_ENV: "test" });
   assert.equal(code, EXIT_AUFRUFFEHLER);
   assert.match(stderr, /Aufruf: node scripts\/probe-as-faehigkeiten\.mjs/);

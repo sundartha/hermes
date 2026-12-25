@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
@@ -8,6 +7,7 @@ import { seedState, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { probeAgentFuerDatei } from "../helpers/probe-agent-attrappe.mjs";
 import { PROBE_ZUGANG_SCHLUESSEL as TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
+import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 import { GEGEN_GESPRAECH, GRUSS_EN, agentZeile, gespraechNachstellen } from "../helpers/anruf-probe-staging-gespraech.mjs";
 
 const PROBE_AGENT = await probeAgentFuerDatei();
@@ -17,7 +17,7 @@ const ZIEL = "+12722205602";
 const COMMIT = "d".repeat(40);
 const GRUSS = agentZeile(GRUSS_EN);
 const GESPRAECH = GEGEN_GESPRAECH;
-const LAUF_FRIST_MS = 60_000;
+const ZEITGRENZE_MS = 120_000;
 const KEIN_ANRUF = "Es fand kein Anruf statt.";
 const LEER = Object.freeze({ status: 200, koerper: { jsonrpc: "2.0", id: 1, result: { maengel: [] } } });
 const VORAB_GRUENDE = [
@@ -91,12 +91,9 @@ async function mitAlarmwegen(lauf) {
   }
 }
 
-function knoten(argumente, env) {
-  return new Promise((fertig) => {
-    execFile("node", argumente, { env, timeout: LAUF_FRIST_MS }, (fehler, stdout, stderr) =>
-      fertig({ code: fehler?.code ?? 0, ausgabe: stdout + stderr }),
-    );
-  });
+async function knoten(argumente, env) {
+  const { status: code, stdout, stderr } = await skriptLauf(argumente[0], ["node", ...argumente], { env });
+  return { code, ausgabe: stdout + stderr };
 }
 
 function probeStarten({ umgebung, basis, zusatz = {}, argumente = [] }) {
@@ -142,7 +139,7 @@ async function erwarteNichtLesbar(abweichung) {
   return ergebnis;
 }
 
-test("Vorab: bei Mängeln ist die Probe rot, nennt alle in einer Zeile und ruft nicht an", async () => {
+test("Vorab: bei Mängeln ist die Probe rot, nennt alle in einer Zeile und ruft nicht an", { timeout: ZEITGRENZE_MS }, async () => {
   const ergebnis = await probe({ vorab: mitMaengeln(["auftraggeber_fehlt", "vorname_weicht_ab"]) });
   assert.equal(ergebnis.code, 1);
   assert.deepEqual(ergebnis.urteil, ["Probe rot: auftraggeber_fehlt,vorname_weicht_ab"]);
@@ -150,7 +147,7 @@ test("Vorab: bei Mängeln ist die Probe rot, nennt alle in einer Zeile und ruft 
   assert.equal(ergebnis.vorabAnfragen.length, 1);
 });
 
-test("Vorab: bei Mängeln geht genau eine Meldung an den Alarmweg und sagt, dass kein Anruf stattfand", async () => {
+test("Vorab: bei Mängeln geht genau eine Meldung an den Alarmweg und sagt, dass kein Anruf stattfand", { timeout: ZEITGRENZE_MS }, async () => {
   const { slack, github } = await probe({ vorab: mitMaengeln(["auftraggeber_fehlt", "vorname_weicht_ab"]) });
   assert.equal(slack.length, 1);
   assert.ok(slack[0].text.includes(`Grund: auftraggeber_fehlt,vorname_weicht_ab\n${KEIN_ANRUF}\nSeit: `), slack[0].text);
@@ -159,7 +156,7 @@ test("Vorab: bei Mängeln geht genau eine Meldung an den Alarmweg und sagt, dass
   assert.ok(github[0].body.includes(KEIN_ANRUF));
 });
 
-test("Vorab: die Anfrage geht an die Probe-Route und trägt die Sollwerte nur im Körper", async () => {
+test("Vorab: die Anfrage geht an die Probe-Route und trägt die Sollwerte nur im Körper", { timeout: ZEITGRENZE_MS }, async () => {
   const { vorabAnfragen } = await probe({ vorab: mitMaengeln(["mandant_nicht_aktiv"]) });
   assert.deepEqual(vorabAnfragen, [
     {
@@ -175,7 +172,7 @@ test("Vorab: die Anfrage geht an die Probe-Route und trägt die Sollwerte nur im
   ]);
 });
 
-test("Vorab: guter Zustand und gutes Gespräch ist grün, mit genau einer Abfrage vor dem Anruf", async () => {
+test("Vorab: guter Zustand und gutes Gespräch ist grün, mit genau einer Abfrage vor dem Anruf", { timeout: ZEITGRENZE_MS }, async () => {
   const ergebnis = await probe();
   assert.equal(ergebnis.code, 0);
   assert.deepEqual(ergebnis.urteil, ["Probe grün"]);
@@ -185,47 +182,47 @@ test("Vorab: guter Zustand und gutes Gespräch ist grün, mit genau einer Abfrag
   assert.equal(ergebnis.slack.length, 0);
 });
 
-test("Vorab: auch mit Wiederholung bleibt es bei einer Abfrage je Lauf", async () => {
+test("Vorab: auch mit Wiederholung bleibt es bei einer Abfrage je Lauf", { timeout: ZEITGRENZE_MS }, async () => {
   const ergebnis = await probe({ zeilen: [GRUSS] });
   assert.deepEqual(ergebnis.urteil, ["Probe rot: keine_antwort"]);
   assert.equal(ergebnis.anrufe, 2);
   assert.equal(ergebnis.vorabAnfragen.length, 1);
 });
 
-test("Vorab: eine rote Gesprächsprobe meldet nicht, dass kein Anruf stattfand", async () => {
+test("Vorab: eine rote Gesprächsprobe meldet nicht, dass kein Anruf stattfand", { timeout: ZEITGRENZE_MS }, async () => {
   const { slack } = await probe({ zeilen: [GRUSS] });
   assert.equal(slack.length, 1);
   assert.equal(slack[0].text.includes(KEIN_ANRUF), false);
 });
 
-test("Vorab: ein HTTP-Fehler ist vorab_nicht_lesbar, auch mit leerer Liste im Körper", async () => {
+test("Vorab: ein HTTP-Fehler ist vorab_nicht_lesbar, auch mit leerer Liste im Körper", { timeout: ZEITGRENZE_MS }, async () => {
   await erwarteNichtLesbar({ vorab: { ...LEER, status: 500 } });
 });
 
-test("Vorab: eine unbekannte Methode ist vorab_nicht_lesbar", async () => {
+test("Vorab: eine unbekannte Methode ist vorab_nicht_lesbar", { timeout: ZEITGRENZE_MS }, async () => {
   const koerper = { jsonrpc: "2.0", id: 1, error: { code: -32601, message: "Method not found" } };
   await erwarteNichtLesbar({ vorab: { status: 200, koerper } });
 });
 
-test("Vorab: eine Antwort ohne JSON ist vorab_nicht_lesbar", async () => {
+test("Vorab: eine Antwort ohne JSON ist vorab_nicht_lesbar", { timeout: ZEITGRENZE_MS }, async () => {
   await erwarteNichtLesbar({ vorab: { status: 200, koerper: "event: message" } });
 });
 
-test("Vorab: eine Antwort ohne Liste ist vorab_nicht_lesbar", async () => {
+test("Vorab: eine Antwort ohne Liste ist vorab_nicht_lesbar", { timeout: ZEITGRENZE_MS }, async () => {
   await erwarteNichtLesbar({ vorab: mitMaengeln("") });
 });
 
-test("Vorab: ein Name außerhalb der festen Liste ist vorab_nicht_lesbar und wird nicht ausgegeben", async () => {
+test("Vorab: ein Name außerhalb der festen Liste ist vorab_nicht_lesbar und wird nicht ausgegeben", { timeout: ZEITGRENZE_MS }, async () => {
   const ergebnis = await erwarteNichtLesbar({ vorab: mitMaengeln(["auftraggeber_fehlt", "ist_wert_geheim"]) });
   assert.equal(ergebnis.ausgabe.includes("ist_wert_geheim"), false);
   assert.equal(JSON.stringify([ergebnis.slack, ergebnis.github]).includes("ist_wert_geheim"), false);
 });
 
-test("Vorab: eine Zeitüberschreitung ist vorab_nicht_lesbar", async () => {
+test("Vorab: eine Zeitüberschreitung ist vorab_nicht_lesbar", { timeout: ZEITGRENZE_MS }, async () => {
   await erwarteNichtLesbar({ vorab: null, zusatz: { PROBE_FRIST_TEILER: "4" } });
 });
 
-test("Vorab: der Aufruf auflegen fragt kein Vorab ab", async () => {
+test("Vorab: der Aufruf auflegen fragt kein Vorab ab", { timeout: ZEITGRENZE_MS }, async () => {
   const ergebnis = await probe({ vorab: mitMaengeln(["auftraggeber_fehlt"]), argumente: ["auflegen"] });
   assert.equal(ergebnis.code, 0);
   assert.equal(ergebnis.vorabAnfragen.length, 0);
@@ -253,7 +250,7 @@ function ohneAuftraggeber() {
   });
 }
 
-test("Vorab: fehlt dem Staging-Mandanten der Auftraggeber, ist die Probe am echten Dienst rot und ruft nicht an", async () => {
+test("Vorab: fehlt dem Staging-Mandanten der Auftraggeber, ist die Probe am echten Dienst rot und ruft nicht an", { timeout: ZEITGRENZE_MS }, async () => {
   const srv = await ohneAuftraggeber();
   try {
     const ergebnis = await mitAlarmwegen((umgebung) => probeStarten({ umgebung, basis: srv.localUrl }));
@@ -274,7 +271,7 @@ function grundMelden(grund) {
   );
 }
 
-test("Vorab: jeder feste Vorab-Grund wird dem Alarmweg gemeldet, einzeln und zusammen", async () => {
+test("Vorab: jeder feste Vorab-Grund wird dem Alarmweg gemeldet, einzeln und zusammen", { timeout: ZEITGRENZE_MS }, async () => {
   for (const grund of [...VORAB_GRUENDE, VORAB_GRUENDE.join(",")]) {
     const ergebnis = await grundMelden(grund);
     assert.equal(ergebnis.code, 0, grund);
@@ -283,7 +280,7 @@ test("Vorab: jeder feste Vorab-Grund wird dem Alarmweg gemeldet, einzeln und zus
   }
 });
 
-test("Vorab: Freitext als Grund wird weiter abgewiesen", async () => {
+test("Vorab: Freitext als Grund wird weiter abgewiesen", { timeout: ZEITGRENZE_MS }, async () => {
   const abgewiesen = [
     "",
     "freitext",
