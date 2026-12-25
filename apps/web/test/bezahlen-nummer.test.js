@@ -18,7 +18,7 @@ import {
 } from "./bezahlseite.js";
 import { LOOK_FUNCTIONS, MIN_SHAPE_CONTRAST, assertContrast, assertEveryControlShowsFocus, faintEdges } from "./lesbarkeit.js";
 import { CLIPBOARD_ALLOWED, CLIPBOARD_REFUSED, NO_ANSWER, assertClearOfCutout } from "./neue-seite-im-browser.js";
-import { EMAIL, LONG_EMAIL, NUMBER, NUMBER_SHOWN, SMALLEST_TOUCH_HEIGHT, account } from "./neuer-kundenbereich-im-browser.js";
+import { EMAIL, LEAVE_TAB, LONG_EMAIL, NUMBER, NUMBER_SHOWN, RETURN_TO_TAB, SMALLEST_TOUCH_HEIGHT, TAB_AND_CLOCK, account, comeBackAfterAMinute } from "./neuer-kundenbereich-im-browser.js";
 import { assertReadable, inPage } from "./startseite-im-browser.js";
 
 const PAGE = "/neu/app/nummer";
@@ -33,6 +33,7 @@ const PHONE_SIDEWAYS = Object.freeze({ width: 844, height: 390 });
 const POLLED_AGAIN = 2;
 const WAIT_MS = 50;
 const MOST_WAITS = 300;
+const LONG_ENOUGH_FOR_A_REQUEST_MS = 500;
 const BROWSER_LANGUAGE = Object.freeze({ de: "de-DE", en: "en-US" });
 const PLAN_NAMES = Object.freeze({ starter: "Starter", business: "Pro" });
 const KNOWN_PLANS = Object.keys(PLAN_NAMES);
@@ -44,11 +45,19 @@ const NOT_ACTIVATED = json(HTTP.forbidden, { error: "tenant_not_active" });
 const SERVER_ERROR = json(HTTP.serverError, { error: "internal" });
 const ALREADY_PAID = json(HTTP.conflict, { error: "already_paid", rueckkehr: RETURN_URL });
 const PAYMENT_RUNNING = json(HTTP.ok, { statusLine: "", hasCard: true, planSlug: "starter", status: "pending", numberSetupFeeCents: 299, currency: "eur" });
+const billingStatusWith = (zustand) => json(HTTP.ok, { ...JSON.parse(PAYMENT_RUNNING.body), zustand });
+const SUBSCRIPTION_ENDED = billingStatusWith("beendet");
 const PAID = json(HTTP.ok, { planSlug: "starter", hasCard: true, status: "active" });
 const PAYMENT_OPEN = customer({ zustand: "zahlung_offen" });
 const PAYMENT_OPEN_WITHOUT_NUMBER = customer({ zustand: "zahlung_offen", numberStatus: "none" });
+const ENDED_WITHOUT_NUMBER = customer({ zustand: "beendet", numberStatus: "none" });
+const STAYS_ON_PAGE = Object.freeze({ status: 204 });
+const RESTORED_FROM_CACHE = `dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))`;
 const PAYMENT_IS_OPEN = /Zahlung.{0,20}offen|offene Zahlung|payment.{0,20}(?:outstanding|open|due)/i;
 const PROMISES_CALLS = /kann dein Assistent anrufen|assistant can make/i;
+const PAYMENT_STILL_RUNNING = /Zahlung läuft noch|payment is still/i;
+const NO_SUBSCRIPTION = /kein(?:en)?\b.{0,20}\bAbo\b|\b(?:no|not|any)\b.{0,40}\bsubscription/i;
+const NOT_WORKED = /nicht geklappt|did not work/i;
 const NOT_SIGNED_IN_YET = { search: PENDING, state: ANONYMOUS, billingStatus: ANONYMOUS };
 
 const visitPaymentSite = paymentPage("bezahlen-nummer-");
@@ -88,12 +97,31 @@ function assertNoNumber(seen) {
   assert.ok(!seen.buttons.some((label) => /kopieren|copy/i.test(label)), "Ohne Nummer gibt es nichts zu kopieren");
 }
 
-async function waitForMoreRequests(tab) {
-  const asked = () => tab.requests.filter((url) => new URL(url).pathname === STATE_PATH).length;
-  const before = asked();
-  for (let tries = 0; asked() < before + POLLED_AGAIN && tries < MOST_WAITS; tries += 1) await new Promise((resolve) => setTimeout(resolve, WAIT_MS));
-  assert.ok(asked() >= before + POLLED_AGAIN, "Die Seite fragt nicht weiter nach der Nummer");
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const stateRequests = (tab) => tab.requests.filter((url) => new URL(url).pathname === STATE_PATH).length;
+
+async function waitUntil(reached, message) {
+  for (let tries = 0; !reached() && tries < MOST_WAITS; tries += 1) await pause(WAIT_MS);
+  assert.ok(reached(), message);
 }
+
+async function waitForMoreRequests(tab) {
+  const before = stateRequests(tab);
+  await waitUntil(() => stateRequests(tab) >= before + POLLED_AGAIN, "Die Seite fragt nicht weiter nach der Nummer");
+}
+
+async function leaveAndReturn(tab) {
+  await tab.evaluate(LEAVE_TAB);
+  await tab.evaluate(RETURN_TO_TAB);
+}
+
+async function asksAgainAfter(tab, action) {
+  const before = stateRequests(tab);
+  await action();
+  await waitUntil(() => stateRequests(tab) > before, "Die Seite fragt bei der Rückkehr nicht nach dem frischen Stand");
+}
+
+const paymentNoLongerOpen = (tab) => look(tab, "„Eine Zahlung ist offen“ ist verschwunden", `!${textMatches(PAYMENT_IS_OPEN)}`);
 
 async function click(tab, pattern) {
   assert.equal(await tab.evaluate(`(() => { const control = ${visibleControl(pattern)}; control?.click(); return Boolean(control); })()`), true, `Kein sichtbarer Knopf ${pattern}`);
@@ -170,6 +198,141 @@ describe("/neu/app/nummer: Die Nummer ist da, aber eine Zahlung ist offen", { sk
       });
     });
   }
+});
+
+const visitOldTab = (given, check) => visit({ beforeScripts: [TAB_AND_CLOCK], ...given }, check);
+const paymentOpen = { state: correctable({ zustand: "zahlung_offen" }), billingStatus: PAYMENT_RUNNING };
+const settled = { state: correctable(), billingStatus: PAID };
+
+describe("/neu/app/nummer: Der Kunde kehrt in einen alten Tab zurück", { skip: SKIP }, () => {
+  for (const [how, comeBack] of [
+    ["in den Tab", leaveAndReturn],
+    ["mit „Zurück“ aus dem Zwischenspeicher", (tab) => tab.evaluate(RESTORED_FROM_CACHE)],
+  ]) {
+    test(`Er hat die offene Zahlung woanders beglichen und kommt ${how} zurück: Der Hinweis verschwindet ohne Neuladen, die halb getippte E-Mail bleibt stehen`, async () => {
+      await visitOldTab(paymentOpen, async ({ tab, answerWith }) => {
+        await shownPattern(tab, PAYMENT_IS_OPEN);
+        await click(tab, /^Ändern$/);
+        await enterEmail(tab, "richtig@ku");
+        answerWith(settled);
+        await comeBack(tab);
+        const { text } = await paymentNoLongerOpen(tab);
+        assert.ok(text.includes(NUMBER_SHOWN), "Die Nummer ist verschwunden");
+        assert.equal(await typedEmail(tab), "richtig@ku", "Die angefangene Eingabe ist weg");
+        assert.equal(tab.loads(), 1, "Die Seite wurde neu geladen");
+      });
+    });
+  }
+
+  test("Er war kurz vorher schon einmal da, als die Zahlung noch offen war: Auch die zweite Rückkehr zeigt sofort den frischen Stand", async () => {
+    await visitOldTab(paymentOpen, async ({ tab, answerWith }) => {
+      await shownPattern(tab, PAYMENT_IS_OPEN);
+      await asksAgainAfter(tab, () => leaveAndReturn(tab));
+      await pause(LONG_ENOUGH_FOR_A_REQUEST_MS);
+      answerWith(settled);
+      await leaveAndReturn(tab);
+      await paymentNoLongerOpen(tab);
+    });
+  });
+
+  for (const [what, broken] of [["antwortet mit 500", SERVER_ERROR], ["antwortet nicht", NO_ANSWER]]) {
+    test(`Der Server ${what} bei der Rückkehr: Nummer und halb getippte E-Mail bleiben stehen, und die nächste Rückkehr zeigt den frischen Stand`, async () => {
+      await visitOldTab(paymentOpen, async ({ tab, answerWith }) => {
+        await shownPattern(tab, PAYMENT_IS_OPEN);
+        await click(tab, /^Ändern$/);
+        await enterEmail(tab, "richtig@ku");
+        answerWith({ state: broken, billingStatus: broken });
+        await asksAgainAfter(tab, () => leaveAndReturn(tab));
+        await pause(LONG_ENOUGH_FOR_A_REQUEST_MS);
+        const { text } = await tab.evaluate(SHOWN);
+        assert.ok(text.includes(NUMBER_SHOWN), `Die Nummer ist nach dem Fehler verschwunden (gesehen: ${text})`);
+        assert.equal(await typedEmail(tab), "richtig@ku", "Die angefangene Eingabe ist weg");
+
+        answerWith(settled);
+        await leaveAndReturn(tab);
+        await paymentNoLongerOpen(tab);
+        assert.equal(await typedEmail(tab), "richtig@ku", "Die angefangene Eingabe ist weg");
+      });
+    });
+  }
+
+  test("Ist er inzwischen abgemeldet, führt die Seite zur Anmeldung", async () => {
+    await visitOldTab(paymentOpen, async ({ tab, answerWith }) => {
+      await shownPattern(tab, PAYMENT_IS_OPEN);
+      answerWith({ state: ANONYMOUS, billingStatus: ANONYMOUS });
+      await leaveAndReturn(tab);
+      const seen = await look(tab, "Ein Verweis zur Anmeldung steht da", SIGN_IN_LINK);
+      assertNoNumber(seen);
+      assertNoInvitationToBuy(seen);
+    });
+  });
+
+  test("Ist alles in Ordnung, löst nicht jeder Wechsel zwischen Tabs eine Anfrage aus", async () => {
+    await visitOldTab(settled, async ({ tab }) => {
+      await shownNumber(tab);
+      await asksAgainAfter(tab, () => comeBackAfterAMinute(tab));
+      await pause(LONG_ENOUGH_FOR_A_REQUEST_MS);
+      const before = stateRequests(tab);
+      await leaveAndReturn(tab);
+      await leaveAndReturn(tab);
+      await pause(LONG_ENOUGH_FOR_A_REQUEST_MS);
+      assert.equal(stateRequests(tab), before, "Kurz nach der letzten Prüfung wurde noch einmal nachgefragt");
+    });
+  });
+});
+
+describe("/neu/app/nummer: Der Kunde kehrt zweimal zurück, und die Antworten kommen verspätet an", { skip: SKIP }, () => {
+  for (const { what, given, before, late } of [
+    { what: "der Stand des Kontos", given: paymentOpen, before: PAYMENT_IS_OPEN, late: { request: "state", answer: PAYMENT_OPEN("de") } },
+    { what: "der Stand der Zahlung", given: { ...paymentOpen, search: PENDING }, before: PAYMENT_STILL_RUNNING, late: { request: "billingStatus", answer: PAYMENT_RUNNING } },
+  ]) {
+    test(`Kommt ${what} von einer früheren Rückkehr verspätet an, überschreibt er die inzwischen gezeigte Nummer nicht`, async () => {
+      await visitOldTab(given, async ({ tab, answerWith }) => {
+        await shownPattern(tab, before);
+        const arriving = Promise.withResolvers();
+        const asked = Promise.withResolvers();
+        answerWith({
+          [late.request]() {
+            asked.resolve();
+            return arriving.promise;
+          },
+        });
+        try {
+          await leaveAndReturn(tab);
+          await Promise.race([asked.promise, pause(MOST_WAITS * WAIT_MS).then(() => assert.fail("Die Seite fragt bei der Rückkehr nicht nach"))]);
+          answerWith(settled);
+          await leaveAndReturn(tab);
+          await look(tab, "Die Nummer steht ohne Hinweis auf eine Zahlung da", `${showsText(NUMBER_SHOWN)} && !${textMatches(PAYMENT_IS_OPEN)}`);
+        } finally {
+          arriving.resolve(late.answer);
+        }
+        await pause(LONG_ENOUGH_FOR_A_REQUEST_MS);
+        const { text } = await tab.evaluate(SHOWN);
+        assert.ok(text.includes(NUMBER_SHOWN), `Die verspätete Antwort hat die Nummer verdrängt (gesehen: ${text})`);
+        assert.doesNotMatch(text, PAYMENT_IS_OPEN, "Die verspätete Antwort zeigt die beglichene Zahlung wieder als offen");
+      });
+    });
+  }
+
+  test("Kommen beide Antworten verspätet an, die veraltete zuerst, gilt am Ende die frische", async () => {
+    await visitOldTab(paymentOpen, async ({ tab, answerWith }) => {
+      await shownPattern(tab, PAYMENT_IS_OPEN);
+      const [outdated, fresh] = [Promise.withResolvers(), Promise.withResolvers()];
+      try {
+        for (const { promise } of [outdated, fresh]) {
+          answerWith({ state: () => promise });
+          await asksAgainAfter(tab, () => leaveAndReturn(tab));
+        }
+        outdated.resolve(PAYMENT_OPEN("de"));
+        await pause(LONG_ENOUGH_FOR_A_REQUEST_MS);
+      } finally {
+        outdated.resolve(PAYMENT_OPEN("de"));
+        fresh.resolve(correctable()("de"));
+      }
+      const { text } = await paymentNoLongerOpen(tab);
+      assert.ok(text.includes(NUMBER_SHOWN), "Die Nummer ist verschwunden");
+    });
+  });
 });
 
 describe("/neu/app/nummer: Eine Zahlung ist offen, und es gibt noch keine Nummer", { skip: SKIP }, () => {
@@ -324,6 +487,17 @@ describe("/neu/app/nummer: Der Käufer berichtigt seine E-Mail", { skip: SKIP },
     });
   }
 
+  test("Ist die Anmeldung beim Speichern abgelaufen, führt die Seite zur Anmeldung, statt „nicht geklappt“ zu sagen", async () => {
+    await visit({ state: correctable(), changeEmail: ANONYMOUS }, async ({ tab, answerWith }) => {
+      await shownNumber(tab);
+      answerWith({ state: ANONYMOUS, billingStatus: ANONYMOUS });
+      await changeEmail(tab, OTHER_EMAIL);
+      const seen = await look(tab, "Ein Verweis zur Anmeldung steht da", SIGN_IN_LINK);
+      assert.doesNotMatch(seen.text, NOT_WORKED);
+      assertNoInvitationToBuy(seen);
+    });
+  });
+
   test("Nach einer Ablehnung klappt es mit einer anderen Adresse, und die Meldung ist weg", async () => {
     await visit({ state: correctable(), changeEmail: json(HTTP.conflict, { error: "account_exists" }) }, async ({ tab, answerWith }) => {
       await shownNumber(tab);
@@ -458,7 +632,102 @@ describe("/neu/app/nummer: Bezahlt, aber das Konto oder die Zahlung ist noch nic
   }
 });
 
+describe("/neu/app/nummer: Zurück von der Zahlung, aber der Server kennt das Abo nur als beendet (?sub=pending)", { skip: SKIP }, () => {
+  const ENDED_VIEWS = [
+    { what: "Konto nicht freigeschaltet", state: NOT_ACTIVATED },
+    { what: "Konto freigeschaltet", state: ENDED_WITHOUT_NUMBER },
+  ];
+
+  for (const { lang, now, doNotBookAgain } of [
+    { lang: "de", now: /gerade|derzeit|aktuell|im Moment/i, doNotBookAgain: /nicht (?:noch einmal|nochmal|erneut)/i },
+    { lang: "en", now: /right now|currently|at the moment/i, doNotBookAgain: /not (?:book|buy|subscribe|pay)\b.{0,20}\bagain/i },
+  ]) {
+    for (const { what, state } of ENDED_VIEWS) {
+      test(`${what} (${lang}): Die Seite sieht gerade kein laufendes Abo, bittet, nicht noch einmal zu buchen, und nennt den Kontakt`, async () => {
+        await visit({ lang, search: PENDING, state, billingStatus: SUBSCRIPTION_ENDED }, async ({ tab, orders }) => {
+          const seen = await shownMessageLike(tab, NO_SUBSCRIPTION);
+          assert.doesNotMatch(seen.text, PAYMENT_STILL_RUNNING, "Die Seite behauptet eine laufende Zahlung, obwohl das Abo beendet ist");
+          assert.match(seen.text, now, "Die Seite stellt das Ende als endgültig dar, obwohl der Stand bei einem neuen Kauf veraltet sein kann");
+          assert.match(seen.text, doNotBookAgain, "Die Bitte, nicht noch einmal zu buchen, fehlt");
+          assertMessageWithContact(seen);
+          assertNoNumber(seen);
+          assertNoInvitationToBuy(seen);
+          assert.deepEqual(orders, [], "Schon das Öffnen legt eine neue Kasse an");
+        });
+      });
+    }
+  }
+
+  for (const { what, state } of ENDED_VIEWS) {
+    test(`${what}: Wird die Zahlung doch fertig, erscheint die Nummer ohne Neuladen, auch wenn der Server zwischendurch einmal ausfällt`, async () => {
+      await visit({ search: PENDING, state, billingStatus: SUBSCRIPTION_ENDED }, async ({ tab, answerWith }) => {
+        await shownMessageLike(tab, NO_SUBSCRIPTION);
+        let asked = 0;
+        answerWith({
+          state(language) {
+            asked += 1;
+            return asked === 1 ? SERVER_ERROR : customer({ planSlug: "starter" })(language);
+          },
+          billingStatus: () => (asked <= 1 ? SERVER_ERROR : PAID),
+        });
+        const { text } = await shownNumber(tab);
+        assert.ok(asked > 1, "Der Server ist nicht ausgefallen, der Test misst nichts");
+        assert.doesNotMatch(text, NO_SUBSCRIPTION, "Neben der Nummer steht noch, dass es kein Abo gibt");
+        assert.equal(tab.loads(), 1, "Die Seite wurde neu geladen");
+      });
+    });
+  }
+
+  test("Endet das Abo, während die Seite auf die Zahlung wartet, sagt sie nicht weiter „Die Zahlung läuft noch“", async () => {
+    await visit({ search: PENDING, state: NOT_ACTIVATED, billingStatus: PAYMENT_RUNNING }, async ({ tab, answerWith }) => {
+      await shownMessageLike(tab, PAYMENT_STILL_RUNNING);
+      answerWith({ billingStatus: SUBSCRIPTION_ENDED });
+      const seen = await shownMessageLike(tab, NO_SUBSCRIPTION);
+      assert.doesNotMatch(seen.text, PAYMENT_STILL_RUNNING);
+    });
+  });
+
+  for (const zustand of ["ohne_abo", "aktiv", "zahlung_offen", null]) {
+    test(`Nennt der Server den Zustand „${zustand}“, bleibt es bei „Die Zahlung läuft noch“`, async () => {
+      await visit({ search: PENDING, state: NOT_ACTIVATED, billingStatus: billingStatusWith(zustand) }, async ({ tab }) => {
+        const seen = await shownMessageLike(tab, PAYMENT_STILL_RUNNING);
+        assert.doesNotMatch(seen.text, NO_SUBSCRIPTION);
+        assertNoInvitationToBuy(seen);
+      });
+    });
+  }
+});
+
 describe("/neu/app/nummer: „Noch einmal prüfen“ nach dem Bezahlen (?sub=pending)", { skip: SKIP }, () => {
+  const isUsable = `${visibleControl(/^Noch einmal prüfen$/)}?.disabled === false`;
+
+  async function leaveViaCheckAgain(tab) {
+    await shownMessageLike(tab, /Zahlung ist da/i);
+    await click(tab, /^Noch einmal prüfen$/);
+    await waitUntil(() => tab.requests.includes(RETURN_URL), "Der Browser geht nicht auf die Rückkehr");
+    await tab.settle();
+  }
+
+  test("Zurück-Taste danach, die Seite kommt aus dem Zwischenspeicher: Der Knopf ist wieder bedienbar und prüft noch einmal", async () => {
+    await visit({ ...NOT_SIGNED_IN_YET, checkout: ALREADY_PAID, returnPage: STAYS_ON_PAGE }, async ({ tab, orders }) => {
+      await leaveViaCheckAgain(tab);
+      await tab.evaluate(RESTORED_FROM_CACHE);
+      await tab.until("„Noch einmal prüfen“ ist wieder bedienbar", isUsable);
+      await click(tab, /^Noch einmal prüfen$/);
+      await waitUntil(() => orders.length > 1, "Der zweite Klick prüft nicht noch einmal");
+    });
+  });
+
+  test("Zurück-Taste danach, und die Nummer ist inzwischen da: Die Seite zeigt sie ohne Neuladen", async () => {
+    await visit({ ...NOT_SIGNED_IN_YET, checkout: ALREADY_PAID, returnPage: STAYS_ON_PAGE }, async ({ tab, answerWith }) => {
+      await leaveViaCheckAgain(tab);
+      answerWith({ state: customer({ planSlug: "starter" }), billingStatus: PAID });
+      await tab.evaluate(RESTORED_FROM_CACHE);
+      await shownNumber(tab);
+      assert.equal(tab.loads(), 1, "Die Seite wurde neu geladen");
+    });
+  });
+
   for (const [search, plans] of [
     [PENDING, ["starter"]],
     ["?sub=pending&tarif=business", ["business"]],
@@ -524,6 +793,7 @@ const VIEWS = [
   { what: "Einrichtung gesperrt", given: { state: customer({ numberStatus: "blocked" }) }, reach: (tab) => shownMessageLike(tab, /Nummer|Einrichtung|number|setup/i) },
   { what: "Bezahlt, noch nicht angemeldet", given: NOT_SIGNED_IN_YET, reach: (tab) => shownMessageLike(tab, /Zahlung|payment/i) },
   { what: "Zahlung läuft noch", given: { search: PENDING, state: NOT_ACTIVATED, billingStatus: PAYMENT_RUNNING }, reach: (tab) => shownMessageLike(tab, /Zahlung|payment/i) },
+  { what: "Zurück von der Zahlung, Abo beendet", given: { search: PENDING, state: NOT_ACTIVATED, billingStatus: SUBSCRIPTION_ENDED }, reach: (tab) => shownMessageLike(tab, NO_SUBSCRIPTION) },
   { what: "Nicht angemeldet", given: { state: ANONYMOUS }, reach: (tab) => look(tab, "Der Verweis zur Anmeldung steht da", `Boolean(${visibleControl(/anmelden|sign in/i)})`) },
 ];
 const SAME_IN_BOTH_LANGUAGES = [NUMBER_SHOWN, EMAIL, LONG_EMAIL, "Hermes", "by Sundartha", "Starter", "Pro", "kontakt@sundartha.com"];

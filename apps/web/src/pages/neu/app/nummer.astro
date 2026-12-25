@@ -78,6 +78,11 @@ const CONTACT = "kontakt@sundartha.com";
       <p><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
     </div>
 
+    <div data-ansicht="beendet" role="status" hidden>
+      <h1 data-i18n="nummer.keinAbo">{t("nummer.keinAbo", "en")}</h1>
+      <p><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
+    </div>
+
     <div data-ansicht="anmelden" role="status" hidden>
       <h1 data-i18n="nummer.anmeldenTitel">{t("nummer.anmeldenTitel", "en")}</h1>
       <a class="nr-knopf" href={LOGIN_URL} data-i18n="buchen.anmelden">{t("buchen.anmelden", "en")}</a>

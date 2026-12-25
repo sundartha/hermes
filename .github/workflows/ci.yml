@@ -353,8 +353,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 0
+          fetch-depth: 2147483647
           persist-credentials: false
+
+      - name: Hauptzweig ist der Elternteil des Merge-Commits
+        env:
+          STAMM: ${{ github.event.repository.default_branch }}
+        run: git update-ref "refs/remotes/origin/$STAMM" HEAD^1
 
       - name: Postgres starten
         if: ${{ !inputs.hermes_ref }}
@@ -537,8 +542,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 0
+          fetch-depth: 2147483647
           persist-credentials: false
+
+      - name: Hauptzweig ist der Elternteil des Merge-Commits
+        env:
+          STAMM: ${{ github.event.repository.default_branch }}
+        run: git update-ref "refs/remotes/origin/$STAMM" HEAD^1
 
       - name: Basis ist der Elternteil des Merge-Commits
         if: github.event_name == 'pull_request'
@@ -632,8 +642,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 0
+          fetch-depth: 2147483647
           persist-credentials: false
+
+      - name: Hauptzweig ist der Elternteil des Merge-Commits
+        env:
+          STAMM: ${{ github.event.repository.default_branch }}
+        run: git update-ref "refs/remotes/origin/$STAMM" HEAD^1
 
       - name: Code unter src/ geändert?
         id: src
