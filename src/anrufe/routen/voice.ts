@@ -42,7 +42,6 @@ import { INBOUND_EL_GRUND, vermerkeUebergabeGescheitert } from "../inbound-ueber
 import { callerIsOwnerGranted } from "../callee-is-owner.ts";
 import { HTTP_FORBIDDEN, HTTP_NOT_FOUND, HTTP_OK, HTTP_SERVICE_UNAVAILABLE } from "../../utils/http.ts";
 import { ergebnisOderNull } from "../../utils/ergebnis-oder-null.ts";
-import { NUTZUNG_AUFFRISCHEN_FRIST_MS } from "../../begriffe/speicher.ts";
 import { pruefeAbfrage, pruefeKoerper } from "../../utils/eingabe-pruefen.ts";
 import { zaehleAbgewiesenenWebhook } from "../../utils/webhook-abweisungen.ts";
 import { fehlerText } from "../../utils/fehler-text.ts";
@@ -53,7 +52,7 @@ import { MS_PER_MINUTE } from "../../utils/timer.ts";
 import { KUNDENZUSTAND } from "../../begriffe/abrechnung.ts";
 import { abgehobenAtVon, liesRestminuten as liesRestminutenAusSpeicher } from "../../billing/eingang.ts";
 import type { MinutenJeTarif } from "../../konfiguration/minuten-je-tarif.ts";
-import { jetztDatum, jetztMs, schlafe } from "../../utils/zeitquelle.ts";
+import { jetztMs, schlafe } from "../../utils/zeitquelle.ts";
 
 type Gesetzt<T> = { [Schluessel in keyof T]-?: NonNullable<T[Schluessel]> };
 type InboundKonfiguration = Parameters<typeof inboundPfadEntscheidung>[0]["config"]["voice"]["elevenLabsInbound"];
@@ -134,7 +133,7 @@ interface Bereiche {
 interface Ereignisse {
   parseLifecycleEvent: (body: unknown) => { status: string; diagnostics: Diagnose };
   parseSpeakOutcome: (body: unknown) => { outcome: string; reason: unknown };
-  parseCallControlEvent: (body: unknown) => { ereignis?: string };
+  parseCallControlEvent: (body: unknown) => { ereignis?: string; callControlId?: string };
   parseWiedergabeStatus: (body: unknown) => unknown;
 }
 
@@ -149,7 +148,7 @@ interface Synthese {
 }
 
 interface VorspannAblauf {
-  behandle: (anfrage: { call: Anruf; ereignis: object; zugang: Zugang; nachLesen?: () => void; endeUm?: string }) => Promise<unknown>;
+  behandle: (anfrage: { call: Anruf; ereignis: object; zugang: Zugang; meldeErledigt?: (erledigt: boolean) => void; endeUm?: string }) => Promise<unknown>;
 }
 
 interface Zugang {
@@ -564,8 +563,6 @@ async function lesenMitFehler(
 
 const leseCallMitFehler = (store: Speicher, callId: string, logPrefix: string) => lesenMitFehler((id: string) => leseCall(store, id), callId, logPrefix);
 
-const leseCallBestEffort = async (store: Speicher, callId: string, logPrefix: string): Promise<AnrufOderLeer> => (await leseCallMitFehler(store, callId, logPrefix)).call;
-
 const leseCallUngebundenBestEffort = async (store: Speicher, callId: string, logPrefix: string): Promise<AnrufOderLeer> =>
   (await lesenMitFehler((id: string) => leseCallUngebunden(store, id), callId, logPrefix)).call;
 
@@ -590,31 +587,12 @@ async function vermerkeElBein(req: Aufruf, res: Antwort, { store, inboundBridges
   if (angenommen) inboundBridges.armBindingDeadline(call.id);
 }
 
-function bestaetigeFallsOffen(res: Antwort): void {
-  if (!res.headersSent) res.sendStatus(HTTP_OK);
-}
-
-async function leseCallVorAntwort(store: Speicher, callId: string, res: Antwort): Promise<AnrufOderLeer> {
-  const lesen = leseCallBestEffort(store, callId, VORSPANN_LOG_PREFIX);
-  const rechtzeitig = await ergebnisOderNull(lesen.then((call) => ({ call })), NUTZUNG_AUFFRISCHEN_FRIST_MS);
-  if (rechtzeitig) return rechtzeitig.call;
-  res.sendStatus(HTTP_OK);
-  return lesen;
-}
-
-const AUFLEGEN_WIEDERHOLUNGEN = 3;
-const AUFLEGEN_WIEDERHOLUNG_ABSTAND_MS = 1000;
-
-async function wiederholeAufgelegt(vorspannAblauf: VoiceDeps["vorspannAblauf"], args: Parameters<VoiceDeps["vorspannAblauf"]["behandle"]>[0]): Promise<void> {
-  for (let versuch = 0; versuch < AUFLEGEN_WIEDERHOLUNGEN; versuch += 1) {
-    await schlafe(AUFLEGEN_WIEDERHOLUNG_ABSTAND_MS);
-    try {
-      await vorspannAblauf.behandle(args);
-      return;
-    } catch (fehler) {
-      console.error(VORSPANN_LOG_PREFIX, fehlerText(fehler));
-    }
-  }
+function einmalAntworten(res: Antwort): (erledigt: boolean) => void {
+  return (erledigt) => {
+    if (res.headersSent) return;
+    if (erledigt) res.sendStatus(HTTP_OK);
+    else res.status(HTTP_SERVICE_UNAVAILABLE).end();
+  };
 }
 
 async function antworteAufVorspannEreignis(
@@ -623,31 +601,22 @@ async function antworteAufVorspannEreignis(
   { store, config, webhookEvents, vorspannAblauf }: VoiceDeps,
 ): Promise<void> {
   if (!anfrageGeprueft(req, res, VORSPANN_KOERPER)) return;
-  const empfangen = jetztDatum().toISOString();
-  const call = await leseCallVorAntwort(store, queryText(req.query.callId), res);
+  const antworte = einmalAntworten(res);
+  const ereignisse = webhookEvents(DEFAULT_PROVIDER);
+  const ereignis = { ...ereignisse.parseCallControlEvent(req.body), wiedergabeStatus: ereignisse.parseWiedergabeStatus(req.body) };
+  const meldetLeitungsende = ereignis.ereignis === CALL_CONTROL_EREIGNIS.AUFGELEGT && Boolean(ereignis.callControlId);
+  if (!meldetLeitungsende) antworte(true);
+  const { call, fehler: unlesbar } = await leseCallMitFehler(store, queryText(req.query.callId), VORSPANN_LOG_PREFIX);
   if (!call) {
-    bestaetigeFallsOffen(res);
+    antworte(!unlesbar);
     return;
   }
-  const ereignisse = webhookEvents(call.provider);
-  const ereignis = { ...ereignisse.parseCallControlEvent(req.body), wiedergabeStatus: ereignisse.parseWiedergabeStatus(req.body) };
-  const auftrag = {
-    call,
-    ereignis,
-    zugang: elZugangVon(config),
-    nachLesen: () => {
-      bestaetigeFallsOffen(res);
-    },
-  };
-  const verarbeitung = vorspannAblauf.behandle(auftrag);
-  if (ereignis.ereignis !== CALL_CONTROL_EREIGNIS.AUFGELEGT) bestaetigeFallsOffen(res);
   try {
-    await verarbeitung;
+    await vorspannAblauf.behandle({ call, ereignis, zugang: elZugangVon(config), meldeErledigt: antworte });
+    if (!res.headersSent) antworte((await leseCall(store, call.id))?.status !== ANRUF_AKTIV);
   } catch (fehler) {
-    const fruehBestaetigt = res.headersSent;
-    if (!fruehBestaetigt) res.status(HTTP_SERVICE_UNAVAILABLE).end();
+    antworte(false);
     console.error(VORSPANN_LOG_PREFIX, fehlerText(fehler));
-    if (fruehBestaetigt && ereignis.ereignis === CALL_CONTROL_EREIGNIS.AUFGELEGT) await wiederholeAufgelegt(vorspannAblauf, { ...auftrag, endeUm: empfangen });
     return;
   }
   console.log(VORSPANN_LOG_PREFIX, "verarbeitet", JSON.stringify({ callId: call.id, ereignis: ereignis.ereignis }));
