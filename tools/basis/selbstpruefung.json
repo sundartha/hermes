@@ -233,8 +233,6 @@
     "test/werkzeuge/anruf-probe-lauf.test.js",
     "test/werkzeuge/anruf-probe-modul.test.js",
     "test/werkzeuge/lastlauf-vorspann-ablauf.test.js",
-    "test/werkzeuge/mutation-frist-arbeiterzahl-aus-pid-dateien.test.js",
-    "test/werkzeuge/mutation-haengende-testdatei.test.js",
     "test/werkzeuge/mutation-zeilen-abdeckung.test.js",
     "test/werkzeuge/nachtlauf-vorfall.test.js",
     "test/werkzeuge/staging-deploy-vorfall.test.js",
