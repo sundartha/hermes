@@ -42,7 +42,7 @@ const CONTACT = "kontakt@sundartha.com";
           </span>
           <span data-i18n="vb.knopf">{t("vb.knopf", "en")}</span>
         </a>
-        <p class="nr-leise" data-i18n="nummer.dann">{t("nummer.dann", "en")}</p>
+        <p id="nrDann" class="nr-leise"></p>
       </div>
       <p id="nrStand" class="nr-stand" role="status"></p>
       <p id="nrKontakt" hidden><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>

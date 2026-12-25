@@ -7,6 +7,7 @@ import {
   fetchBillingStatus,
   loadAuthState,
   numberPollDelayMs,
+  pollDelayMs,
   shownNumber,
   startCheckoutSession,
 } from "../../lib/api.js";
@@ -31,6 +32,7 @@ let daten = null;
 let naechsteAbfrage = null;
 let lauf = 0;
 let abfragen = 0;
+let wartetAufZahlung = false;
 
 function schreibe(id, text) {
   if (element(id).textContent !== text) element(id).textContent = text;
@@ -50,6 +52,8 @@ function zeichne() {
   if (tarif) fuelleText(element("nrGebucht"), "nummer.gebucht", { tarif: tarif.name });
   fuelleText(element("nrTitel"), nummer ? "nummer.titel" : "nummer.titelOhne", {});
   zeichneNummer(nummer);
+  const zahlungOffen = daten.subscription?.zustand === "zahlung_offen";
+  fuelleText(element("nrDann"), zahlungOffen ? "konto.niemandZahlung" : "nummer.dann", {});
   const stand = nummer ? { text: "", kontakt: false } : nummernstand(daten);
   schreibe("nrStand", stand.text);
   element("nrKontakt").hidden = !stand.kontakt;
@@ -62,7 +66,7 @@ function zeichne() {
 function frageSpaeterNach() {
   clearTimeout(naechsteAbfrage);
   lauf += 1;
-  const wartezeit = numberPollDelayMs(daten, abfragen + 1);
+  const wartezeit = wartetAufZahlung ? pollDelayMs(abfragen + 1) : numberPollDelayMs(daten, abfragen + 1);
   if (wartezeit === null) return;
   naechsteAbfrage = setTimeout(() => {
     abfragen += 1;
@@ -70,16 +74,21 @@ function frageSpaeterNach() {
   }, wartezeit);
 }
 
-const istBezahlt = ({ state, data }) =>
-  state === AUTH_STATE.AUTHENTICATED && (data.subscription?.zustand === "aktiv" || Boolean(agentInfo(data).number));
+const istBezahlt = ({ state, data }) => state === AUTH_STATE.AUTHENTICATED && data.subscription?.zustand === "aktiv";
 
 async function zeigeZahlungsstand() {
   try {
     await fetchBillingStatus();
+    wartetAufZahlung = true;
     zeigeAnsicht("laeuft");
   } catch (fehler) {
-    zeigeAnsicht(fehler instanceof ApiError && fehler.status === HTTP_UNAUTHORIZED ? "bezahlt" : "fehler");
+    if (fehler instanceof ApiError && fehler.status === HTTP_UNAUTHORIZED) {
+      wartetAufZahlung = false;
+      return zeigeAnsicht("bezahlt");
+    }
+    if (!wartetAufZahlung) return zeigeAnsicht("fehler");
   }
+  frageSpaeterNach();
 }
 
 const OHNE_NUMMER = Object.freeze({
@@ -92,8 +101,10 @@ async function lade() {
   const meinLauf = lauf;
   const ergebnis = await loadAuthState();
   if (meinLauf !== lauf) return;
-  if (daten && ergebnis.state === AUTH_STATE.ERROR) return frageSpaeterNach();
-  if (wartetAufRueckkehr && !istBezahlt(ergebnis)) return zeigeZahlungsstand();
+  const ausgefallen = ergebnis.state === AUTH_STATE.ERROR;
+  if (ausgefallen && (daten || wartetAufZahlung)) return frageSpaeterNach();
+  if (wartetAufRueckkehr && !ausgefallen && !istBezahlt(ergebnis)) return zeigeZahlungsstand();
+  wartetAufZahlung = false;
   daten = ergebnis.data;
   if (!daten) return zeigeAnsicht(OHNE_NUMMER[ergebnis.state]);
   zeichne();
