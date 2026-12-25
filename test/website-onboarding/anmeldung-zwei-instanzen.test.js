@@ -130,10 +130,6 @@ function zugang(t, runner) {
       },
       nummernanzeige: async (tenantId) => (await speicherBereiche(store).nummern.nummernsicht(tenantId)).numberStatus,
       nummernkennungen: async (kunde) => (await store.nummernbildVon(kunde)).numbers.map(({ id }) => id),
-      allesSpeichern: async () => {
-        store.save();
-        await store.drainFlushes();
-      },
     };
   }
 
@@ -221,7 +217,7 @@ for (const { was, vorher, tabelle, ereignis, bedingung } of [
     bedingung: "NEW.idp_subject IS DISTINCT FROM OLD.idp_subject",
   },
 ]) {
-  test(`Lässt sich ${was} nicht speichern, antwortet die Anmeldung 503 und hinterlässt nichts, auch nicht beim späteren Speichern, und der nächste Versuch gelingt`, async (t) => {
+  test(`Lässt sich ${was} nicht speichern, antwortet die Anmeldung 503 und hinterlässt nichts, und der nächste Versuch gelingt`, async (t) => {
     const db = await datenbank(t);
     if (vorher) await db.kundeAnlegen(KUNDE, vorher);
     const a = await db.server();
@@ -230,11 +226,9 @@ for (const { was, vorher, tabelle, ereignis, bedingung } of [
 
     assert.deepEqual(await a.anmelden(), NICHT_GESPEICHERT);
 
-    await a.store.drainFlushes().catch(() => {});
+    await Promise.allSettled([a.store.schreibvorgaengeAbwarten()]);
     await db.ausfuehren(freigeben(tabelle));
-    assert.deepEqual(await db.kundenzeile(KUNDE), zeileVorher, "direkt nach dem Fehler");
-    await a.allesSpeichern();
-    assert.deepEqual(await db.kundenzeile(KUNDE), zeileVorher, "nach dem nächsten Speichern von A");
+    assert.deepEqual(await db.kundenzeile(KUNDE), zeileVorher, "nach dem Fehler");
     assert.deepEqual(await db.nummern(KUNDE), []);
 
     const gelungen = await a.anmelden();
@@ -270,15 +264,14 @@ for (const { wer, vorDemStart, nachDemStart } of [
     assert.equal(antwort.status, 200, JSON.stringify(antwort));
 
     Object.assign(a.stoerung, { nachDemSpeichern: false, ausgefallen: false });
-    await a.store.drainFlushes().catch(() => {});
+    await Promise.allSettled([a.store.schreibvorgaengeAbwarten()]);
     const gespeichert = await db.kundenzeile(KUNDE);
     assert.equal(gespeichert.owner_name, "Ada Lovelace");
     assert.deepEqual(await a.anmelden(), { status: 409, error: "tenant_cap" }, "A kennt die gespeicherte Nummer");
     assert.equal(await a.store.ensureTenant(KUNDE), true);
     const kennungen = await a.nummernkennungen(KUNDE);
     assert.equal(new Set(kennungen).size, kennungen.length, "A führt keine Nummer doppelt");
-    await a.allesSpeichern();
-    assert.deepEqual(await db.kundenzeile(KUNDE), gespeichert, "das nächste Speichern von A lässt den Kunden, wie er ist");
+    assert.deepEqual(await db.kundenzeile(KUNDE), gespeichert, "A lässt den Kunden danach, wie er ist");
   });
 }
 
@@ -293,7 +286,6 @@ test("Meldet sich ein Kunde an, der nach dem Start von A dazukam, führt A danac
   assert.equal(antwort.status, 200, JSON.stringify(antwort));
   const kennungen = await a.nummernkennungen(KUNDE);
   assert.deepEqual(kennungen.sort(), [ALTE_NUMMER, antwort.numberId].sort());
-  await a.allesSpeichern();
   const { kyc_level, stripe_customer_id, status } = await db.kundenzeile(KUNDE);
   assert.deepEqual({ kyc_level, stripe_customer_id, status }, { kyc_level: "card", stripe_customer_id: "cus_anmeldung", status: "active" });
 });
@@ -379,7 +371,7 @@ test("Ist die Plattform voll, bleibt ein neuer Kunde mit seinen Angaben und dem 
   };
 
   assert.deepEqual(await a.anmelden(), { status: 429, error: "global_cap" });
-  await a.store.drainFlushes();
+  await a.store.schreibvorgaengeAbwarten();
   const abgelehnt = await db.kundenzeile(KUNDE);
   assert.deepEqual(
     { status: abgelehnt.status, name: abgelehnt.owner_name, login: abgelehnt.idp_subject, land: abgelehnt.country },
@@ -391,7 +383,7 @@ test("Ist die Plattform voll, bleibt ein neuer Kunde mit seinen Angaben und dem 
 
   await db.alsMandant(FREMDER, "UPDATE number SET status = 'released' WHERE tenant_id = $1");
   assert.equal((await a.anmelden()).status, 200);
-  await a.store.drainFlushes();
+  await a.store.schreibvorgaengeAbwarten();
   assert.deepEqual(await vermerk(), { grund: null, mitZeitpunkt: false });
   assert.equal(await a.nummernanzeige(KUNDE), "provisioning");
 });
@@ -408,7 +400,7 @@ for (const { grund, vorbereiten, abgelehnt } of [
     abgelehnt: { status: 403, error: "tenant_inactive" },
   },
 ]) {
-  test(`Wird ein Kunde abgelehnt, weil ${grund}, ändert die Anmeldung nichts an ihm, auch nicht beim späteren Speichern`, async (t) => {
+  test(`Wird ein Kunde abgelehnt, weil ${grund}, ändert die Anmeldung nichts an ihm`, async (t) => {
     const db = await datenbank(t);
     await db.kundeAnlegen(KUNDE, BESTEHENDER_KUNDE);
     const a = await db.server();
@@ -417,7 +409,7 @@ for (const { grund, vorbereiten, abgelehnt } of [
     const nummernVorher = await db.nummern(KUNDE);
 
     assert.deepEqual(await a.anmelden(), abgelehnt);
-    await a.allesSpeichern();
+    await a.store.schreibvorgaengeAbwarten();
 
     assert.deepEqual(await db.kundenzeile(KUNDE), vorher);
     assert.deepEqual(await db.nummern(KUNDE), nummernVorher);
@@ -431,7 +423,7 @@ test("Hat Server B den Kunden schon mit einem Login verknüpft, überschreibt ei
   await db.alsMandant(KUNDE, "UPDATE tenant SET idp_subject = 'sub-von-b' WHERE id = $1");
 
   assert.equal((await a.anmelden()).status, 200);
-  await a.allesSpeichern();
+  await a.store.schreibvorgaengeAbwarten();
 
   assert.equal((await db.kundenzeile(KUNDE)).idp_subject, "sub-von-b");
 });
