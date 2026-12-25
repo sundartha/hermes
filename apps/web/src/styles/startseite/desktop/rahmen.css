@@ -1,0 +1,277 @@
+/* Kopfleiste, Band und Fuß auf der Startseite ab 560 px, nach vorlage/desktop (styles.css, saal.css, knoepfe.css).
+   Das HTML kommt aus layouts/Rahmen.astro. Handy-Fassung und Unterseiten behalten styles/gestaltung/rahmen.css.
+   :where hält das Gewicht klein, damit die Regeln von .flug-los (fluegel.css) gewinnen. */
+@media (min-width: 560px) {
+  /* Dieselben Kanten wie .wrap (grund.css). */
+  body:where(:has([data-fassung="desktop"])) > :is(.kopf, .fu) {
+    --rand: max(1.5 * var(--e), 50% - 36.875 * var(--e), env(safe-area-inset-left), env(safe-area-inset-right));
+  }
+
+  /* Der Kopf liegt auf dem Startbildschirm, der oben Platz lässt (start.css). Die feste Höhe hält „Anmelden“ und
+     den Knopf auf einer Linie: Der hohe Flügel im Logo ragt darüber hinaus, statt sie zu verschieben. */
+  body:where(:has([data-fassung="desktop"])) > .kopf {
+    --streifen: calc(1.375 * var(--e));
+    --marke-oben: calc(2.75 * var(--e));
+    --leiste-oben: calc(2.3125 * var(--e));
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 6;
+    gap: calc(0.625 * var(--e));
+    height: calc(var(--leiste-oben) + 2.75 * var(--e));
+    min-height: 0;
+    padding: var(--leiste-oben) var(--rand) 0;
+    background: linear-gradient(
+        var(--ocker) 0 calc(0.4375 * var(--e)),
+        var(--wandweiss) calc(0.4375 * var(--e)) calc(0.625 * var(--e)),
+        var(--rot) calc(0.625 * var(--e)) calc(1.0625 * var(--e)),
+        var(--wandweiss) calc(1.0625 * var(--e)) calc(1.1875 * var(--e)),
+        transparent calc(1.1875 * var(--e))
+      )
+      top / 100% var(--streifen) no-repeat;
+  }
+
+  body:where(:has([data-fassung="desktop"])) > .kopf .marke {
+    align-self: flex-start;
+    gap: calc(0.625 * var(--e));
+    margin-top: calc(var(--marke-oben) - var(--leiste-oben));
+    font-size: calc(1.5 * var(--e));
+  }
+
+  body:where(:has([data-fassung="desktop"])) > .kopf .marke picture {
+    display: flex;
+  }
+
+  body:where(:has([data-fassung="desktop"])) > .kopf .marke img {
+    width: 1.1em;
+    margin-top: calc(-0.375 * var(--e));
+  }
+
+  body:where(:has([data-fassung="desktop"])) > .kopf .k-text {
+    position: relative;
+    min-height: calc(2.75 * var(--e));
+    padding: 0 calc(0.875 * var(--e));
+    font-size: calc(0.9688 * var(--e));
+    letter-spacing: 0.005em;
+    white-space: nowrap;
+  }
+
+  body:where(:has([data-fassung="desktop"])) > .kopf .k-text::after {
+    content: "";
+    position: absolute;
+    inset-inline: calc(0.875 * var(--e));
+    top: calc(50% + 0.78em);
+    height: max(1px, 0.0938 * var(--e));
+    background: var(--ocker);
+    transform: scaleX(0);
+    transform-origin: 0 50%;
+    transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  body:where(:has([data-fassung="desktop"])) > .kopf .k-klein {
+    min-height: calc(2.5 * var(--e));
+    padding: 0 var(--e);
+    font-size: calc(0.9375 * var(--e));
+  }
+
+  body:where(:has([data-fassung="desktop"])) > .borte {
+    height: calc(2.25 * var(--e));
+    background-size: calc(2.25 * var(--e)) calc(2.25 * var(--e));
+  }
+
+  /* Fuß: .fu-unten löst sich auf, damit Marke, Sprachwahl, Verweise und Kündigen in einem Raster liegen. */
+  body:where(:has([data-fassung="desktop"])) > .fu {
+    display: grid;
+    grid-template: "marke" "nav" "linie" "wahl" "recht" / minmax(0, 1fr);
+    gap: var(--e) calc(1.75 * var(--e));
+    align-items: center;
+    padding: calc(1.625 * var(--e)) var(--rand) calc(2.125 * var(--e));
+    font-size: calc(0.875 * var(--e));
+  }
+
+  body:where(:has([data-fassung="desktop"])) > .fu::before {
+    content: "";
+    grid-area: linie;
+    border-top: max(1px, 0.0625rem) solid rgba(242, 236, 227, 0.12);
+  }
+
+  body:where(:has([data-fassung="desktop"])) > .fu .fu-unten {
+    display: contents;
+  }
+
+  /* Der Flügel steht als ::before, weil ein Sprachwechsel den Inhalt der Marke ersetzt. Die Zeile ist so hoch wie
+     der Flügel, der 0.375 --e nach oben hinausragt. */
+  body:where(:has([data-fassung="desktop"])) > .fu .fu-marke {
+    position: relative;
+    grid-area: marke;
+    justify-self: start;
+    padding-left: calc(2.3125 * var(--e));
+    font-size: calc(1.4375 * var(--e));
+    line-height: calc(2.18 * var(--e));
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+
+  body:where(:has([data-fassung="desktop"])) > .fu .fu-marke::before {
+    content: "";
+    position: absolute;
+    top: calc(-0.375 * var(--e));
+    left: 0;
+    width: calc(1.6875 * var(--e));
+    aspect-ratio: 434 / 657;
+    background: url("/assets/gestaltung/geschichte/reel-fluegel.png") center / contain no-repeat;
+    transform: rotate(-8deg);
+  }
+
+  body:where(:has([data-fassung="desktop"])) > .fu .fu-marke small {
+    margin-left: calc(0.25 * var(--e));
+    font: 400 calc(0.8125 * var(--e)) / 1 var(--sans);
+    letter-spacing: inherit;
+    text-transform: none;
+  }
+
+  /* reading-flow: Tab folgt der sichtbaren Reihenfolge, die order ändert. Am ganzen Fuß würde es wegen
+     display: contents Knöpfe überspringen. */
+  body:where(:has([data-fassung="desktop"])) > .fu :is(nav, .fu-knoepfe) {
+    reading-flow: flex-visual;
+  }
+
+  body:where(:has([data-fassung="desktop"])) > .fu nav {
+    grid-area: nav;
+    gap: 0 1.5rem;
+  }
+
+  body:where(:has([data-fassung="desktop"])) > .fu nav a {
+    min-height: 2.75rem;
+    font: inherit;
+    color: inherit;
+  }
+
+  body:where(:has([data-fassung="desktop"])) > .fu nav a[href^="mailto:"] {
+    order: 1;
+  }
+
+  body:where(:has([data-fassung="desktop"])) > .fu .fu-knoepfe {
+    grid-area: wahl;
+    gap: calc(0.25 * var(--e));
+    margin-left: calc(-0.5 * var(--e));
+  }
+
+  body:where(:has([data-fassung="desktop"])) > .fu .fu-knoepfe button {
+    min-height: max(2.5rem, 2.5 * var(--e));
+    padding: 0 calc(0.5 * var(--e));
+    font-size: max(0.8125rem, 0.8125 * var(--e));
+  }
+
+  body:where(:has([data-fassung="desktop"])) > .fu .fu-cookies {
+    order: 1;
+  }
+
+  body:where(:has([data-fassung="desktop"])) > .fu .fu-recht {
+    grid-area: recht;
+    gap: calc(0.625 * var(--e));
+    margin: 0;
+  }
+
+  /* Pflichtangaben: nie kleiner als auf den Unterseiten, auch wenn --e auf kleinen Laptops schrumpft. */
+  body:where(:has([data-fassung="desktop"])) > .fu .fu-recht a {
+    min-height: 2.75rem;
+    padding: 0 var(--e);
+    font-size: max(0.9rem, 0.875 * var(--e));
+    font-weight: 400;
+    transition: background-color 0.2s;
+  }
+}
+
+/* Bis 640 px steht im Kopf nur „Anmelden“, als feine Linie wie ein Knopf. */
+@media (min-width: 560px) and (max-width: 640.98px) {
+  body:where(:has([data-fassung="desktop"])) > .kopf .marke {
+    font-size: 1.625rem;
+  }
+
+  body:where(:has([data-fassung="desktop"])) > .kopf .marke small {
+    margin-left: 0.3em;
+    font: 400 0.8125rem/1 var(--sans);
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  body:where(:has([data-fassung="desktop"])) > .kopf .k-text {
+    min-height: 2.375rem;
+    border-radius: 0.125rem;
+    font-weight: 600;
+    font-size: 0.9062rem;
+    box-shadow: inset 0 0 0 max(1px, 0.0625rem) rgba(239, 231, 216, 0.6);
+  }
+
+  /* Statt der Linie: die Trefferfläche, 44 px hoch. */
+  body:where(:has([data-fassung="desktop"])) > .kopf .k-text::after {
+    inset: -0.25rem 0;
+    height: auto;
+    background: none;
+    transform: none;
+  }
+}
+
+/* Die mittlere Spalte gehört oben den Verweisen und unten der Sprachwahl: So nimmt keine Zeile der anderen Platz. */
+@media (min-width: 768px) {
+  body:where(:has([data-fassung="desktop"])) > .fu {
+    grid-template: "marke nav nav" "linie linie linie" "wahl wahl recht" / auto 1fr auto;
+  }
+
+  body:where(:has([data-fassung="desktop"])) > .fu :is(nav, .fu-recht) {
+    justify-self: end;
+    justify-content: flex-end;
+  }
+}
+
+@media (min-width: 1260px) {
+  body:where(:has([data-fassung="desktop"])) > :is(.kopf, .fu) {
+    --rand: max(1.75 * var(--e), 4.5vw, 50% - 46 * var(--e), env(safe-area-inset-left), env(safe-area-inset-right));
+  }
+
+  /* Die Marke steht 3 --u unter dem Streifen, „Anmelden“ und Knopf auf der Mitte ihrer Schrift. */
+  body:where(:has([data-fassung="desktop"])) > .kopf {
+    --u: calc(0.558 * var(--e));
+    --marke-oben: calc(var(--streifen) + 3 * var(--u));
+    --leiste-oben: calc(4.8 * var(--u));
+  }
+
+  body:where(:has([data-fassung="desktop"])) > .kopf .marke {
+    font-size: calc(3.6 * var(--u));
+  }
+
+  body:where(:has([data-fassung="desktop"])) > .fu nav {
+    gap: 0 calc(1.25 * var(--e));
+  }
+
+  body:where(:has([data-fassung="desktop"])) > .fu nav a {
+    min-height: calc(2.125 * var(--e));
+  }
+
+  body:where(:has([data-fassung="desktop"])) > .fu .fu-recht a {
+    min-height: max(2.5rem, 2.5 * var(--e));
+  }
+}
+
+@media (min-width: 560px) and (hover: hover) and (pointer: fine) {
+  body:where(:has([data-fassung="desktop"])) > .fu :is(nav a, button):hover {
+    color: var(--stein);
+  }
+
+  body:where(:has([data-fassung="desktop"])) > .fu .fu-recht a:hover {
+    background: rgba(242, 236, 227, 0.1);
+  }
+}
+
+@media (min-width: 641px) and (hover: hover) and (pointer: fine) {
+  body:where(:has([data-fassung="desktop"])) > .kopf .k-text:hover::after {
+    transform: scaleX(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body:where(:has([data-fassung="desktop"])) > .kopf .k-text::after,
+  body:where(:has([data-fassung="desktop"])) > .fu .fu-recht a {
+    transition: none;
+  }
+}

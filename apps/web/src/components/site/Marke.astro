@@ -1,5 +1,13 @@
+---
+// grosserFluegel (Startseite): ab 560 px der große, hochkant gezeichnete Flügel der Desktop-Fassung.
+const { grosserFluegel = false } = Astro.props;
+---
+
 <a class="marke" href="/" aria-label="Hermes by Sundartha, to the homepage" data-i18n-attr="aria-label:kopf.startAria">
   <picture>
+    {grosserFluegel && (
+      <source media="(min-width: 560px)" srcset="/assets/gestaltung/geschichte/reel-fluegel.png" width="434" height="657" />
+    )}
     <source srcset="/assets/home/wing-128.webp" type="image/webp" />
     <img src="/assets/hermes-wing.png" alt="" width="24" height="24" />
   </picture>
