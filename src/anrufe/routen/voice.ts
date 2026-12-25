@@ -904,11 +904,11 @@ export function makeVoiceRoutes(parameter: VoiceRoutenParameter): Router {
   const eingangDeps: EingangDeps = { ...voiceDeps, audit, providerFromHeaders };
   const statusDeps: StatusDeps = { ...voiceDeps, auflegen, finishCall, terminateAndBillCall, billThunk, startInboundNachlauf };
 
-  auflegen?.beiLeitungsende(async ({ leitung, weg, callId, gewolltUm }) => {
+  auflegen?.beiLeitungsende(async ({ leitung, weg, callId, endeUm }) => {
     const call = await store.leseCall?.(callId);
     if (call?.status !== ANRUF_AKTIV) return;
-    if (weg === "texml") return beendeNachStatus({ call, callStatus: "completed", deps: statusDeps, zeitpunkt: gewolltUm });
-    await voiceDeps.vorspannAblauf.behandle({ call, ereignis: { ereignis: CALL_CONTROL_EREIGNIS.AUFGELEGT, callControlId: leitung }, zugang: elZugangVon(config), endeUm: gewolltUm });
+    if (weg === "texml") return beendeNachStatus({ call, callStatus: "completed", deps: statusDeps, zeitpunkt: endeUm });
+    await voiceDeps.vorspannAblauf.behandle({ call, ereignis: { ereignis: CALL_CONTROL_EREIGNIS.AUFGELEGT, callControlId: leitung }, zugang: elZugangVon(config), endeUm });
   });
 
   const router = Router();

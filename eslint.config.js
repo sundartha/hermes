@@ -293,7 +293,6 @@ const ECHT_WARTEN_BESTAND = "tools/basis/echte-wartezeiten.json";
 const WACKEL_MUSTER_BESTAND = "tools/basis/wackel-muster.json";
 const WACKEL_MUSTER_ZUSATZ = {
   "test/anrufe/el-lookup-webhook.test.js": { "feste-wartezeit": 1 },
-  "test/conversation-driver-contract.js": { "feste-wartezeit": 2 },
 };
 const WANDUHR_OBERGRENZE_AUSNAHMEN = {
   "test/ausfallproben/ausfallprobe-deploy-bei-anruf-meldet-gruen-oder-rot.test.js": 1,

@@ -372,6 +372,25 @@ export const telnyxVoice = {
     }
   },
 
+  async leitungsstand(callControlId) {
+    if (!config.telephony.telnyxApiKey) throw new Error("Telnyx leitungsstand: TELNYX_API_KEY fehlt");
+    const res = await anfrage(`${config.telephony.telnyxApiBase}${CALL_CONTROL_BASE}/${callControlId}`, {
+      headers: headers(JSON_HEADERS_TYPE),
+      fristMs: ANRUF_STEUERN_FRIST_MS,
+    });
+    try {
+      await assertTelnyxOk(res, "leitungsstand", ATTACH_STATUS);
+    } catch (err) {
+      if ([CALL_ALREADY_ENDED_CODE, CALL_UNKNOWN_CODE].includes(err.providerCode)) return { stand: "unbekannt" };
+      throw err;
+    }
+    const { is_alive: lebt, end_time: ende } = await parseTelnyxResource(res);
+    if (typeof lebt !== "boolean") throw new Error("Telnyx leitungsstand: Antwort ohne is_alive");
+    if (lebt) return { stand: "lebt" };
+    const endeMs = Date.parse(ende);
+    return Number.isNaN(endeMs) ? { stand: "unbekannt" } : { stand: "beendet", endeUm: new Date(endeMs).toISOString() };
+  },
+
   async dialCallControl(wahl) {
     const res = await anfrage(`${config.telephony.telnyxApiBase}${CALL_CONTROL_BASE}`, {
       method: "POST",

@@ -18,11 +18,12 @@ const TEXML_PFAD = "/v2/texml/";
 
 const anrufIm = (stand, id) => stand.calls.find((anruf) => anruf.id === id);
 
+const abfragePfad = (callControlId) => `/v2/calls/${callControlId}`;
 const hangupPfad = (callControlId) => `/v2/calls/${callControlId}/actions/hangup`;
 
 function legtNurUeberAnrufsteuerungAuf(anfragen, callControlId) {
   assert.deepEqual(
-    anfragen.filter(({ pfad }) => pfad.startsWith("/v2/calls/")).map(({ pfad }) => pfad),
+    anfragen.map(({ pfad }) => pfad).filter((pfad) => pfad.startsWith("/v2/calls/") && pfad !== abfragePfad(callControlId)),
     [hangupPfad(callControlId)],
   );
   assert.ok(

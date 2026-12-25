@@ -7,6 +7,7 @@ import { qualifiesAsInboxEntry } from "./inbox-entry.ts";
 import { makeNachholliste } from "./billing/abrechnung-nachholen.ts";
 import { makeVorspannAblauf } from "./anrufe/vorspann-ablauf.ts";
 import { makeLeitungAuflegen } from "./anrufe/leitung-auflegen.ts";
+import { makeLeitungNachfrage } from "./anrufe/leitung-nachfrage.ts";
 import { audit } from "./util.ts";
 import { voiceControl, messaging, numberProvisioning } from "./telephony/registry.ts";
 import { makeVoiceRender } from "./telephony/voice-render.ts";
@@ -163,6 +164,7 @@ const callFinish = { ...abschlussKern, finishCall: abschluesse.umhuelle(abschlus
 const nachbuchlauf = makeNachbuchlauf({ store, abrechnen: callFinish.settleBilling, now: jetztMs });
 
 const auflegen = makeLeitungAuflegen({ store, voiceControl, taktMs: fristenEinstellungen.fristenTaktMs, erneutMs: fristenEinstellungen.auflegenErneutMs });
+const leitungNachfrage = makeLeitungNachfrage({ store, voiceControl, auflegen });
 
 const endCarrierCall = async (callId, gelesen) => {
   const call = (await store.leseCall(callId)) ?? gelesen;
@@ -303,6 +305,7 @@ const deps = {
   vorspannErzeuger,
   vorspannAblauf,
   auflegen,
+  leitungNachfrage,
   inboundBridges,
   inboundTrunkSweep,
   telemetrie,

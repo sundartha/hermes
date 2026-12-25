@@ -14,7 +14,7 @@ export function alsModule(kanten) {
   return [...nachQuelle].map(([source, dependencies]) => ({ source, dependencies }));
 }
 
-export function kartenPruefungAusModulen(modules, dateien = []) {
+function kartenPruefungAusModulen(modules, dateien = []) {
   assert.equal(typeof bausteine.innereienImporte, "function", "tools/bausteine.mjs muss innereienImporte exportieren");
   const ergebnis = bausteine.bausteinPruefung(karte, { dateien, importe: bausteine.srcImporte(modules), innereienImporte: bausteine.innereienImporte(modules) });
   assert.ok(Array.isArray(ergebnis.innereien), "die Karten-Prüfung muss die Befundart innereien liefern");

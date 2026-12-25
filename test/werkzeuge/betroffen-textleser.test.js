@@ -14,7 +14,7 @@ function betroffen(...dateien) {
 test("betroffen nennt zu einer Workflow-Datei direkt die Tests, die ihren Pfad oder Namen als Text lesen", () => {
   const ergebnis = betroffen(WORKFLOW);
   assert.ok(Array.isArray(ergebnis.direkt) && Array.isArray(ergebnis.alle), JSON.stringify(ergebnis));
-  for (const leser of ["test/last/lastlauf-abruf.test.js", "test/sicherheit/testschutz-workflow-taeglich.test.js", "test/werkzeuge/ci-aufruf-jobs.test.js"]) {
+  for (const leser of ["test/last/lastlauf-abruf.test.js", "test/sicherheit/testschutz-workflow-taeglich.test.js", "test/werkzeuge/ci-aufruf-sammeljob.test.js"]) {
     assert.ok(ergebnis.direkt.includes(leser), `erwartet: direkt nennt ${leser}, der ${WORKFLOW} als Text liest\n${ergebnis.direkt.join("\n")}`);
   }
 });
@@ -43,6 +43,6 @@ test("betroffen gibt zu einer Nicht-JS-Datei, die kein Test liest, leere Listen 
 test("betroffen vereinigt Graph und Textsuche bei gemischten Dateien, jede Testdatei einmal und sortiert", () => {
   const { alle } = betroffen(EINGABE_PRUEFEN, WORKFLOW);
   assert.ok(alle.includes("test/sicherheit/eingabe-pruefen.test.js"), alle.join("\n"));
-  assert.ok(alle.includes("test/werkzeuge/ci-aufruf-jobs.test.js"), `erwartet: alle nennt test/werkzeuge/ci-aufruf-jobs.test.js, der ${WORKFLOW} liest\n${alle.join("\n")}`);
+  assert.ok(alle.includes("test/werkzeuge/ci-aufruf-sammeljob.test.js"), `erwartet: alle nennt test/werkzeuge/ci-aufruf-sammeljob.test.js, der ${WORKFLOW} liest\n${alle.join("\n")}`);
   assert.deepEqual(alle, [...new Set(alle)].sort());
 });
