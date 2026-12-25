@@ -90,7 +90,7 @@ test("#8555 K4.4: nach einem voruebergehenden Fehler bei der Zusammenfassung ste
   const wecker = t.mock.method(globalThis, "setTimeout");
   let anfragen = 0;
 
-  const ende = hermes.aufwaermen(`/voice/status?callId=${callId}`, {
+  const ende = hermes.anfrage(`/voice/status?callId=${callId}`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ CallStatus: "completed" }).toString(),

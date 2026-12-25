@@ -37,8 +37,8 @@ Object.assign(process.env, {
   PLATFORM_SPEND_WARN_PERCENT: "0",
 });
 
-const { starteHermesMitPglite, START_FRIST_MS } = await import("../abrechnung/server-mit-testdatenbank.js");
-const { fristSignal } = await import("../gemeinsam/antwortfrist.mjs");
+const { starteHermesMitPglite } = await import("../abrechnung/server-mit-testdatenbank.js");
+const { warteAuf } = await import("../gemeinsam/instanz-ausgabe.js");
 const { starteTelemetrie } = await import("../../src/utils/telemetrie.ts");
 
 after(async () => {
@@ -47,9 +47,7 @@ after(async () => {
 
 const boot = await mitTelemetrie(starteTelemetrie, async ({ telemetrie, exporte }) => {
   const logzeilen = [];
-  const signal = fristSignal({ wartezeitMs: START_FRIST_MS });
-  const sondeGemeldet = new Promise((erfuellt, abgelehnt) => {
-    signal.addEventListener("abort", () => abgelehnt(new Error("Preisprobe beim Start nicht gemeldet")), { once: true });
+  const sondeGemeldet = new Promise((erfuellt) => {
     mock.method(console, "log", (...teile) => {
       const zeile = teile.join(" ");
       logzeilen.push(zeile);
@@ -57,7 +55,7 @@ const boot = await mitTelemetrie(starteTelemetrie, async ({ telemetrie, exporte 
     });
   });
   await starteHermesMitPglite({ alarmPostfach: "" });
-  await sondeGemeldet;
+  await warteAuf(() => "Meldung der Preisprobe beim Start", () => sondeGemeldet);
   mock.restoreAll();
   await telemetrie.spuele();
   return { exporte, logzeilen };

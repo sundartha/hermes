@@ -3,7 +3,6 @@ import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { fristSignal } from "../gemeinsam/antwortfrist.mjs";
 import { starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
 
 const HTTP_OK = 200;
@@ -54,7 +53,7 @@ test("Schreibfehler beim Anlegen des naechsten Schritts im ElevenLabs-Nachlauf w
     if (String(url).includes(`/v1/convai/conversations/${CONVERSATION_ID}`)) {
       return new Response(JSON.stringify(CONVERSATION), { status: HTTP_OK, headers: { "content-type": "application/json" } });
     }
-    return fetchOrig(url, { ...optionen, signal: fristSignal() });
+    return fetchOrig(url, optionen);
   };
   let antwort;
   try {

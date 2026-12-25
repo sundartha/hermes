@@ -15,7 +15,6 @@ const ZEITGRENZE_MS = 60_000;
 const ANRUF_ZEITGRENZE_MS = 180_000;
 const HTTP_OK = 200;
 const KURZES_GESPRAECH_MS = 1;
-const GEHALTENE_ANFRAGE_MS = 60_000;
 const ERGEBNIS_ABFRAGE_MS = "200";
 const AGENT_ID = "agent_ersatz_rueckfrage";
 const ZIEL = "+4915112340779";
@@ -50,7 +49,6 @@ function weiterleiten(ziel, anfrage, roh) {
   return abrufMitFrist(
     `${ziel}${anfrage.url}`,
     { method: anfrage.method, headers: kopfZumWeiterleiten(anfrage.headers), body: roh },
-    { wartezeitMs: GEHALTENE_ANFRAGE_MS },
   );
 }
 
@@ -108,7 +106,7 @@ async function rueckfrageInHermes(srv, callId) {
   const kopf = { "content-type": "application/json", "X-Internal-Identity": MANDANT.sub };
   let ereignis = { event: "none" };
   while (ereignis.event === "none") {
-    const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls/${callId}/consult`, { headers: kopf }, { wartezeitMs: GEHALTENE_ANFRAGE_MS });
+    const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls/${callId}/consult`, { headers: kopf });
     assert.equal(antwort.status, HTTP_OK, `GET /api/calls/${callId}/consult antwortet 200`);
     ereignis = await antwort.json();
   }

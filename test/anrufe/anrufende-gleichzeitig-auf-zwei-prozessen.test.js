@@ -5,10 +5,9 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { warteBis } from "../pg-helpers.js";
 import { postgresAenderungen } from "./hermes-mit-postgres.js";
 import { mitInstanzenAufEchtemPostgres } from "./instanzen-auf-echtem-postgres.js";
-import { antwortNachWartezeit, signierteZustellung } from "./zwei-instanzen-postgres.js";
+import { antwortVon, signierteZustellung } from "./zwei-instanzen-postgres.js";
 
 const ZEITGRENZE_MS = 120_000;
-const WARTEZEIT_MS = 20_000;
 const EINE_ZEILE = 1;
 const HTTP_OK = 200;
 const JE_WEG = 5;
@@ -41,7 +40,6 @@ async function brecheAb(instanz, callId) {
   const antwort = await abrufMitFrist(
     `${instanz.localUrl}/api/calls/${callId}/cancel`,
     { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" },
-    { wartezeitMs: WARTEZEIT_MS },
   );
   assert.equal(antwort.status, HTTP_OK);
 }
@@ -49,12 +47,12 @@ async function brecheAb(instanz, callId) {
 async function melde({ instanz, signer }, callId, callStatus) {
   const felder = { CallSid: `CA_${callId}`, CallStatus: callStatus };
   const zustellung = { ...signierteZustellung(signer, { callId, felder }), pfad: `/voice/status?callId=${callId}` };
-  const antwort = await antwortNachWartezeit(instanz, zustellung, WARTEZEIT_MS);
+  const antwort = await antwortVon(instanz, zustellung);
   assert.equal(antwort.status, HTTP_OK);
 }
 
 async function angezeigterStatus(instanz, callId) {
-  const antwort = await abrufMitFrist(`${instanz.localUrl}/api/calls/${callId}`, {}, { wartezeitMs: WARTEZEIT_MS });
+  const antwort = await abrufMitFrist(`${instanz.localUrl}/api/calls/${callId}`);
   assert.equal(antwort.status, HTTP_OK);
   return (await antwort.json()).status;
 }

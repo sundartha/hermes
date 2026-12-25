@@ -39,7 +39,7 @@ import {
   seedInboundElCall,
   starteAnbieterAttrappe,
 } from "../_iel-inbound-harness.js";
-import { abrufMitFrist, fristSignal } from "../gemeinsam/antwortfrist.mjs";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannDiAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
 import { auflegenUeber } from "./auflegen-ueber-attrappe.js";
 
@@ -207,9 +207,8 @@ async function baueBank(state) {
         method: "POST",
         headers: { "content-type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({ CallStatus: status }).toString(),
-        signal: fristSignal(),
       }),
-    postCancel: async (callId) => (await echterFetch(`${server.url}/api/calls/${callId}/cancel`, { method: "POST", signal: fristSignal() })).json(),
+    postCancel: async (callId) => (await echterFetch(`${server.url}/api/calls/${callId}/cancel`, { method: "POST" })).json(),
     close: server.close,
   };
 }

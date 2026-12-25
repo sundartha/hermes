@@ -10,7 +10,6 @@ import { postgresAenderungen, postgresVorhanden, seedeMandant, starteHermesAufEc
 import { warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 240_000;
-const DB_FRIST_MS = 5_000;
 const NACH_SPERRE_ABRUFE = 8;
 const KEIN_EREIGNIS = Object.freeze({ event: "none", eventId: null, questions: [] });
 const ENDE_EREIGNIS = Object.freeze({ event: "done", eventId: null, questions: [] });
@@ -62,11 +61,10 @@ async function mitZweiInstanzen(t, anrufe, lauf) {
   const sql = (text, parameter) => verwaltung.query(text, parameter);
   const offene = [];
   let aenderungen;
-  const abruf = ({ instanz, mandant }, anrufId, optionen) =>
+  const abruf = ({ instanz, mandant }, anrufId, { signal } = {}) =>
     abrufMitFrist(
       `${instanz.localUrl}/api/calls/${anrufId}/consult`,
-      { signal: optionen.signal, headers: { "X-Internal-Identity": mandant.sub } },
-      { wartezeitMs: optionen.wartezeitMs },
+      { signal, headers: { "X-Internal-Identity": mandant.sub } },
     );
   const halte = (instanz, mandant, anrufId) => {
     const abbruch = new AbortController();
@@ -74,7 +72,7 @@ async function mitZweiInstanzen(t, anrufe, lauf) {
     return abruf({ instanz, mandant }, anrufId, { signal: abbruch.signal }).catch(() => null);
   };
   const hole = async (instanz, mandant, anrufId) =>
-    (await abruf({ instanz, mandant }, anrufId, { wartezeitMs: DB_FRIST_MS })).json();
+    (await abruf({ instanz, mandant }, anrufId)).json();
   try {
     await (await starte()).stop();
     aenderungen = await postgresAenderungen(t, db.adresse);

@@ -15,6 +15,7 @@ const PG_HELFER = pathToFileURL(resolve(import.meta.dirname, "../pg-helpers.js")
 const INSTANZ_AUSGABE = pathToFileURL(resolve(import.meta.dirname, "../gemeinsam/instanz-ausgabe.js")).href;
 const ANTWORTFRIST = pathToFileURL(resolve(import.meta.dirname, "../gemeinsam/antwortfrist.mjs")).href;
 const ANFRAGE_MIT_FRIST = pathToFileURL(resolve(import.meta.dirname, "../gemeinsam/anfrage-mit-frist.mjs")).href;
+const BETTER_STACK_ATTRAPPE = pathToFileURL(resolve(import.meta.dirname, "../gemeinsam/better-stack-attrappe.mjs")).href;
 const TESTFRIST = { timeout: 180_000 };
 const ABSCHNITT = "Worauf gewartet wurde:";
 const LAUFGRENZE_MINUTEN = "0.2";
@@ -250,6 +251,23 @@ test("wartet auf den Rest", { timeout: 1000 }, async () => { await (await abrufM
   assert.match(perHttp, /GET \/leise \(.*stumm\.test\.js:11\)/, `Die Anfrage per http.request ist genannt:\n${ausgabe}`);
   assert.doesNotMatch(perHttp, /\/still/, `Eine abgebrochene Anfrage des vorigen Tests ist nicht mehr genannt:\n${ausgabe}`);
   assert.match(halb, /GET \/halb \(.*stumm\.test\.js:13\)/, `Auch eine angefangene Antwort, die nie endet, ist genannt:\n${ausgabe}`);
+});
+
+test("Kommt eine erwartete Meldung an Better Stack nie, nennt die Ausgabe an der Zeitgrenze die erwartete und die erhaltene Anzahl", TESTFRIST, async (t) => {
+  const { status, ausgabe } = await testlauf(t, {
+    "meldung.test.js": `import { after, before, test } from "node:test";
+import { starteBetterStackAttrappe } from ${JSON.stringify(BETTER_STACK_ATTRAPPE)};
+let attrappe;
+before(async () => { attrappe = await starteBetterStackAttrappe(); });
+after(() => attrappe.close());
+test("wartet auf die zweite Meldung", { timeout: 1000 }, async () => {
+  await fetch(attrappe.url, { method: "POST", body: JSON.stringify({ text: "x", incident: { id: "a", status: "open" } }) });
+  await attrappe.aufMeldungen(2);
+});
+`,
+  });
+  assert.notEqual(status, 0, ausgabe);
+  assert.match(abschnitt(ausgabe), /2 Meldung\(en\) erwartet, 1 erhalten \(.*meldung\.test\.js:8\)/, ausgabe);
 });
 
 test("Reißt einer von zwei gleichzeitigen Tests seine Zeitgrenze, wartet der andere ungestört weiter und wird grün", TESTFRIST, async (t) => {

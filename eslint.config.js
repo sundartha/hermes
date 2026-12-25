@@ -580,6 +580,20 @@ const dateiBloecke = [
     },
   },
   {
+    name: "speicher-ohne-kopie",
+    files: [`src/store/**/*.${ENDUNGEN}`, `src/store.${ENDUNGEN}`],
+    plugins: { "hermes-speicher": { rules: { "ohne-kopie": builtinRules.get("no-restricted-syntax") } } },
+    rules: {
+      "hermes-speicher/ohne-kopie": [
+        "error",
+        {
+          selector: "Identifier[name=/^(hydrate\\w*|save|flush\\w*|flushChain|einreihen|drainFlushes|letzterFlushGelungen|lastFlushError|load|requireState|zustandNachladen)$/]",
+          message: "Die Datenbank ist der einzige Ort für Kundendaten: kein Gesamtstand im Speicher, kein Sammelschreiben (#8330).",
+        },
+      ],
+    },
+  },
+  {
     name: "route-in-router-form",
     files: [`src/routes/**/*.${ENDUNGEN}`, `src/anrufe/routen/**/*.${ENDUNGEN}`, `src/mcp/routen/**/*.${ENDUNGEN}`, `src/kundenkonto/routen/**/*.${ENDUNGEN}`, "src/kundenkonto/request-tenant.js"],
     rules: {
