@@ -28,7 +28,7 @@ const QUESTIONS = "#fragen";
 const FOOTER = "footer";
 const WALL = "rgb(75, 30, 41)";
 const MAIL = "mailto:kontakt@sundartha.com";
-const NOT_TRANSLATED = ["Starter", "Pro", "Claude", "9:41"];
+const NOT_TRANSLATED = ["Starter", "Pro", "Claude", "ChatGPT", "Gemini", "Muse", "9:41"];
 
 const WORDS = Object.freeze({
   en: {
