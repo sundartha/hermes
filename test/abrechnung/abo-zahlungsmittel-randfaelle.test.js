@@ -3,7 +3,20 @@ import { test } from "node:test";
 
 import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
 import { mitTelemetrie, zaehlerPunkte } from "../gemeinsam/anbieter-messung-export.mjs";
-import { MASTERCARD, PERIODE, STARTER, STARTER_MIT_STEUER, ZEITPLAN, abo, mitKunde, stripeMit, zeitplan } from "../helpers/abo-verwalten-bestand.js";
+import {
+  FOLGEPERIODE,
+  LAUFENDE_KOPIE,
+  MASTERCARD,
+  PERIODE,
+  PRO,
+  STARTER,
+  STARTER_MIT_STEUER,
+  ZEITPLAN,
+  abo,
+  mitKunde,
+  stripeMit,
+  zeitplan,
+} from "../helpers/abo-verwalten-bestand.js";
 import { KUNDE, betreiberLog, pruefeEineZeile } from "../helpers/abo-verwalten-server.js";
 import { STRIPE_AUFTRAG, STRIPE_ZAHLUNGSAUFRUF, phase } from "../helpers/stripe-mit-gedaechtnis.js";
 import { einrichtung } from "../helpers/stripe-zahlungsmittel.js";
@@ -112,6 +125,23 @@ test("Übernehmen genau in der Sekunde, in der die einzige Phase des Zeitplans a
   await mitKunde({ stripe }, async (h) => {
     assert.deepEqual(await uebernehme(h), ERLEDIGT);
     await zeigtKarte(h, NEUE_KARTE);
+  });
+  assert.deepEqual(stripe.schreibzugriffe().filter(({ name }) => name === STRIPE_AUFTRAG.ZEITPLAN_AENDERN), []);
+});
+
+test("Pro mit vorgemerktem Starter, während Hermes die neue Karte hinterlegt, ändert jemand bei Stripe den Zeitplan auf „danach geht Pro weiter“: 409 subscription_unclear, Hermes schreibt den fremden Zeitplan nicht um", HAENGENDE_ANFRAGE_ABBRECHEN, async (t) => {
+  haltUhrAn(t);
+  const stoerung = {
+    [STRIPE_AUFTRAG.ZAHLUNGSMITTEL_HINTERLEGEN]: async (_adresse, _optionen, antworten) => {
+      delete stoerung[STRIPE_AUFTRAG.ZAHLUNGSMITTEL_HINTERLEGEN];
+      const antwort = await antworten();
+      stripe.objekt(ZEITPLAN).phases = [phase(PRO, PERIODE), phase(PRO, FOLGEPERIODE)];
+      return antwort;
+    },
+  };
+  const stripe = stripeMitAbo(abo({ preis: PRO, schedule: ZEITPLAN }), { stoerung, objekte: [zeitplan([phase(PRO, PERIODE), phase(STARTER, FOLGEPERIODE)])] });
+  await mitKunde({ stripe, kopie: { ...LAUFENDE_KOPIE, planSlug: "business" } }, async (h) => {
+    assert.deepEqual(await uebernehme(h), { status: 409, body: { error: "subscription_unclear" } });
   });
   assert.deepEqual(stripe.schreibzugriffe().filter(({ name }) => name === STRIPE_AUFTRAG.ZEITPLAN_AENDERN), []);
 });
