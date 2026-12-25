@@ -252,6 +252,8 @@ test("3365-F2: ohne Wiedergabe-Rueckmeldung werden beide Beine nach der Frist au
   await warteAuf(t, () => gleich(attrappe, callId, [EINMAL, EINMAL]));
   assert.equal(vorkommen(srv.stdout, rueckfallLog("vorspann_nicht_abgespielt", callId)), EINMAL);
   assert.equal(bruecken(attrappe, callId), NIE);
+  await sende(callId, "call.hangup", { bein: elVon(callId) });
+  await sende(callId, "call.hangup");
   await nachElFrist(t);
   assert.deepEqual(aufleger(attrappe, callId), [EINMAL, EINMAL]);
   assert.notEqual((await anrufIn(callId)).failureReason, "el_frist");
@@ -398,6 +400,7 @@ test("3365-F4: schon aufgelegter Anruf wird bei Fristablauf nicht noch einmal au
   await warteAuf(t, () => aktionen(attrappe, elVon(callId), "hangup").length === EINMAL);
   await warteAuf(t, async () => (await anrufIn(callId)).status === "completed");
   await warteAuf(t, () => abgerechnet(callId));
+  await sende(callId, "call.hangup", { bein: elVon(callId) });
   const gebucht = (await anrufIn(callId)).billedAt;
   await nachElFrist(t);
   assert.deepEqual(aufleger(attrappe, callId), [NIE, EINMAL]);
