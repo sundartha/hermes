@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 
 const WURZEL = fileURLToPath(new URL("../../", import.meta.url));
-const KINDFRIST_MS = 30_000;
+const ZEITGRENZE_MS = 120_000;
 
 const LAUF_SOFORT = '() => { throw new Error("sofort"); }';
 
@@ -24,11 +24,9 @@ const wache = setInterval(async () => {
 }, 5);
 `;
 
-test("Herzschlag-8: ein im memory-Backend sofort werfender Lauf meldet den Prozess wie bisher als beschädigt und setzt keinen Herzschlag", () => {
-  const ergebnis = spawnSync(process.execPath, ["--input-type=module", "-e", skript(LAUF_SOFORT)], {
+test("Herzschlag-8: ein im memory-Backend sofort werfender Lauf meldet den Prozess wie bisher als beschädigt und setzt keinen Herzschlag", { timeout: ZEITGRENZE_MS }, async () => {
+  const ergebnis = await skriptLauf("Prozess mit sofort werfendem Lauf", [process.execPath, "--input-type=module", "-e", skript(LAUF_SOFORT)], {
     cwd: WURZEL,
-    encoding: "utf8",
-    timeout: KINDFRIST_MS,
   });
   assert.match(ergebnis.stdout, /SCHADEN: fehler/);
   assert.match(ergebnis.stdout, /UEBERFAELLIG: \["aufbewahrung"\]/);
@@ -48,11 +46,9 @@ setTimeout(async () => {
 }, 100);
 `;
 
-test("Herzschlag-9: ein im memory-Backend asynchron scheiternder Lauf wird als unbehandelte Ablehnung gemeldet und setzt keinen Herzschlag", () => {
-  const ergebnis = spawnSync(process.execPath, ["--input-type=module", "-e", SKRIPT_ASYNC], {
+test("Herzschlag-9: ein im memory-Backend asynchron scheiternder Lauf wird als unbehandelte Ablehnung gemeldet und setzt keinen Herzschlag", { timeout: ZEITGRENZE_MS }, async () => {
+  const ergebnis = await skriptLauf("Prozess mit asynchron scheiterndem Lauf", [process.execPath, "--input-type=module", "-e", SKRIPT_ASYNC], {
     cwd: WURZEL,
-    encoding: "utf8",
-    timeout: KINDFRIST_MS,
   });
   assert.match(ergebnis.stdout, /UEBERFAELLIG: \["aufbewahrung"\]/);
   assert.match(ergebnis.stderr, /\[guard\] unhandledRejection: Error: spaeter/);

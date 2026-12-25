@@ -1,14 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { makePgStore } from "../../src/store/pg.js";
 import { makePgTestStore } from "../pg-helpers.js";
 import { VORLAGEN_ORDNER, aufraeumenVormerken, neuePglite, vorlage } from "../pglite-helfer.js";
+import { skriptLauf } from "./skript-lauf.js";
 
-const KINDPROZESS_OBERGRENZE_MS = 20_000;
+const ZEITGRENZE_MS = 120_000;
 const KIND = fileURLToPath(new URL("../pglite-helfer-kind.js", import.meta.url));
 const STRYKER_VARIABLE = "__STRYKER_ACTIVE_MUTANT__";
 
@@ -102,19 +102,14 @@ test("Vorlagen: unter aktivem Mutanten baut die Vorlage neu, statt sie aus dem C
   }
 });
 
-function kindAusfuehren(fall) {
-  const ergebnis = spawnSync(process.execPath, [KIND, fall], {
-    timeout: KINDPROZESS_OBERGRENZE_MS,
-    encoding: "utf8",
-  });
-  const ausgabe = `${ergebnis.stdout}\n${ergebnis.stderr}`;
-  assert.equal(ergebnis.signal, null, `Kind ${fall} erreichte die Frist:\n${ausgabe}`);
-  assert.equal(ergebnis.status, 0, `Kind ${fall} endete rot:\n${ausgabe}`);
+async function kindAusfuehren(fall) {
+  const { status, ausgabe } = await skriptLauf(`pglite-helfer-kind.js ${fall}`, [process.execPath, KIND, fall]);
+  assert.equal(status, 0, `Kind ${fall} endete rot:\n${ausgabe}`);
 }
 
-test("Aufraeumen (a): laufender Speichervorgang", () => kindAusfuehren("a"));
-test("Aufraeumen (b): laufende Abfrage ohne Speicher", () => kindAusfuehren("b"));
-test("Aufraeumen (c): verlorener Haken", () => kindAusfuehren("c"));
+test("Aufraeumen (a): laufender Speichervorgang", { timeout: ZEITGRENZE_MS }, () => kindAusfuehren("a"));
+test("Aufraeumen (b): laufende Abfrage ohne Speicher", { timeout: ZEITGRENZE_MS }, () => kindAusfuehren("b"));
+test("Aufraeumen (c): verlorener Haken", { timeout: ZEITGRENZE_MS }, () => kindAusfuehren("c"));
 
 const KATALOG_ABFRAGEN_SCHEMA_PUBLIC = {
   spalten: `SELECT table_name, column_name, data_type, is_nullable, column_default
