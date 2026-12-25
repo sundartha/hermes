@@ -90,7 +90,8 @@ const FREIGEBEN_SQL = `UPDATE kundenmail
   SET freigegeben_at = $3, plan_slug = COALESCE($4, plan_slug)
   WHERE anlass = $1 AND abo_kennung = $2 AND freigegeben_at IS NULL`;
 const VERWERFEN_SQL = `UPDATE kundenmail SET entfallen_at = $3
-  WHERE thema = $1 AND abo_kennung = $2 AND versendet_at IS NULL AND entfallen_at IS NULL`;
+  WHERE thema = $1 AND abo_kennung = $2 AND versendet_at IS NULL AND entfallen_at IS NULL
+    AND split_part(anlass, ':', 1) <> 'ruecknahme'`;
 const ENTFALLEN_SQL = "SELECT 1 FROM kundenmail WHERE id = $1 AND entfallen_at IS NOT NULL";
 const RESERVIEREN_SQL = `UPDATE kundenmail SET zustellung_ab = $2
   WHERE id = (

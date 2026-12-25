@@ -35,12 +35,12 @@ for (const stufe of ["log", "warn", "error"]) {
   };
 }
 store = await import("../../src/store.js");
-const { legeNummernAn, warteBis } = await import("../pg-helpers.js");
+const { legeMandantAn, legeNummernAn, warteBis } = await import("../pg-helpers.js");
 await store.oeffneSpeicher();
-const stand = store.load();
-stand.tenants.push({ id: "t_instanz_zahl", status: "active", kycLevel: "card", ownerName: "Instanz Zahl" });
-store.save();
-await store.drainFlushes();
+await db.transaction(async (transaktion) => {
+  await legeMandantAn(transaktion, "t_instanz_zahl", { kycLevel: "card", ownerName: "Instanz Zahl" });
+  await transaktion.query("SELECT set_config('app.current_tenant', '', false)");
+});
 await db.transaction((transaktion) =>
   legeNummernAn(transaktion, { numbers: [{ id: "num_instanz_zahl", tenantId: "t_instanz_zahl", e164: "+4915799990041", provider: "telnyx", status: "active" }] }),
 );

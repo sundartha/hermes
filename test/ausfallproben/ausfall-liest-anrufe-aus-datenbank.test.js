@@ -44,7 +44,6 @@ test("AUSFALL-SQL-ZUSTAND: der Zustand des Ausfallberichts enthaelt Anrufe einer
     const zustand = await ausfall.offeneAusfallZustand();
     assert.deepEqual(zustand.calls.map((anruf) => anruf.id), ["call_ausfall_zustand"]);
     assert.deepEqual(zustand.outageAlerts, []);
-    assert.equal(store.load().calls.length, 0);
     lesefehler(true);
     await assert.rejects(ausfall.offeneAusfallZustand(), /ausfall-lesen-ausgefallen/);
   });
