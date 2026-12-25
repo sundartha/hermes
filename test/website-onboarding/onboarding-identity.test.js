@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 import { seedState, TELNYX_TEST_SIGNATURE_HEADERS } from "../helpers.js";
-import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
+import { legeMandantAn, makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 import { nummerAendern } from "../helpers/nummern-in-datenbank.js";
 import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
@@ -26,21 +26,8 @@ function onboardConfig(overrides = {}) {
   });
 }
 
-function zustandsSpeicher(state) {
-  return {
-    load: () => state,
-    withStoreLock: (fn) => Promise.resolve().then(fn),
-    mandantZuAnmeldung: async (sub) => state.tenants.find((t) => t.idpSubject === sub)?.id ?? null,
-  };
-}
-
-async function onboardSpeicher(state) {
-  if (state) return { store: zustandsSpeicher(state), db: null };
-  return makePgTestStore();
-}
-
-async function startOnboardApp({ state, config = onboardConfig(), provisioning } = {}) {
-  const { store, db } = await onboardSpeicher(state);
+async function startOnboardApp({ config = onboardConfig(), provisioning } = {}) {
+  const { store, db } = await makePgTestStore();
   const app = express();
   app.use(express.json());
   app.use(
@@ -60,7 +47,7 @@ async function startOnboardApp({ state, config = onboardConfig(), provisioning }
   });
   return {
     base: `http://127.0.0.1:${server.address().port}`,
-    state: store.load(),
+    store,
     db,
     nummern: async (tenantId) => (await store.nummernbildVon(tenantId)).numbers,
     kunde: (tenantId) => store.kunde(tenantId),
@@ -161,27 +148,24 @@ const MERGED_SUB = "sub-merged-owner";
 const CANONICAL_TENANT_ID = "t_canonical_owner";
 
 test("onboard mit gemergtem idpSubject -> 409, kein Zweit-Tenant, keine Zweit-Nummer", async () => {
-  const seed = seedState({
-    tenants: [{ id: CANONICAL_TENANT_ID, status: "active", idpSubject: MERGED_SUB }],
-    numbers: [],
-  });
-  const app = await startOnboardApp({ state: seed });
+  const app = await startOnboardApp();
   try {
-    const before = app.state.tenants.length;
+    await legeMandantAn(app.store, CANONICAL_TENANT_ID, { status: "active", idpSubject: MERGED_SUB });
+    const kundenZahl = async () => {
+      const { rows } = await app.db.query("SELECT count(*)::int AS anzahl FROM tenant");
+      return rows[0].anzahl;
+    };
+    const before = await kundenZahl();
     const res = await postJson(app, "/api/onboard", { idpSubject: MERGED_SUB, firstName: "Zweit" });
     assert.equal(res.status, 409);
     const body = await res.json();
     assert.equal(body.error, "sub_already_merged", "Kennung statt Satz");
-    assert.equal(app.state.tenants.length, before, "kein Zweit-Tenant angelegt");
-    assert.ok(
-      !app.state.tenants.some((t) => t.id === tenantIdForSubject(MERGED_SUB)),
-      "t_sub-merged-owner (Zweit-Tenant) wurde NICHT erzeugt",
-    );
-    assert.equal(
-      app.state.numbers.filter((n) => n.tenantId === tenantIdForSubject(MERGED_SUB)).length,
-      0,
-      "kein Nummer-Request fuer den verhinderten Zweit-Tenant (kein Telnyx-DID-Kauf)",
-    );
+    await app.store.schreibvorgaengeAbwarten();
+    assert.equal(await kundenZahl(), before, "kein Zweit-Tenant angelegt");
+    const { rows: zweitKunde } = await app.db.query("SELECT id FROM tenant WHERE id = $1", [tenantIdForSubject(MERGED_SUB)]);
+    assert.deepEqual(zweitKunde, [], "t_sub-merged-owner (Zweit-Tenant) wurde NICHT erzeugt");
+    const { rows: nummern } = await app.db.query("SELECT id FROM number WHERE tenant_id = $1", [tenantIdForSubject(MERGED_SUB)]);
+    assert.deepEqual(nummern, [], "kein Nummer-Request fuer den verhinderten Zweit-Tenant (kein Telnyx-DID-Kauf)");
   } finally {
     await app.close();
   }
