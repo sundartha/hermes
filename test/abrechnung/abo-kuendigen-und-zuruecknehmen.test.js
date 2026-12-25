@@ -75,6 +75,17 @@ function pruefeEineBestaetigung({ mails }) {
   assert.deepEqual(mails.map(({ an }) => an), [[KUNDE.mail]], "der Kunde bekommt genau eine Bestätigung der Kündigung");
 }
 
+function pruefeEineRuecknahme({ mails }) {
+  assert.deepEqual(
+    mails.map(({ an, betreff }) => ({ an, betreff })),
+    [{ an: [KUNDE.mail], betreff: "Your cancellation has been withdrawn" }],
+    "der Kunde bekommt genau eine Mail, die die Rücknahme bestätigt",
+  );
+  for (const zeile of ["Plan: Hermes Starter", "Price: €4.99 per month", "Next payment: 1 Jan 2030"]) {
+    assert.ok(mails[0].text.includes(zeile), `die Rücknahme-Mail nennt „${zeile}“, Text: ${mails[0].text}`);
+  }
+}
+
 async function pruefeGekuendigtZumMonatsende(h, { planSlug = "starter", zustand = "aktiv" } = {}) {
   const stand = await abonnement(h);
   assert.equal(stand.planSlug, planSlug, "bis zum Ende gilt der bezahlte Tarif");
@@ -234,7 +245,7 @@ const VORGEMERKTE_KUENDIGUNGEN = [
 ];
 
 for (const { fall, felder, objekte, kopie = GEKUENDIGTE_KOPIE } of VORGEMERKTE_KUENDIGUNGEN) {
-  test(`Kündigung zurücknehmen (${fall}): das Abo läuft weiter, die nächste Abbuchung steht wieder im Stand, keine Mail`, async () => {
+  test(`Kündigung zurücknehmen (${fall}): das Abo läuft weiter, die nächste Abbuchung steht wieder im Stand, eine Mail bestätigt die Rücknahme`, async () => {
     const stripe = stripeMit({ abos: [abo(felder)], objekte });
     await mitKunde({ stripe, kopie }, async (h) => {
       assert.deepEqual(await h.sende(ZURUECKNEHMEN), ERLEDIGT);
@@ -244,7 +255,7 @@ for (const { fall, felder, objekte, kopie = GEKUENDIGTE_KOPIE } of VORGEMERKTE_K
       assert.equal(stand.cancelAt, null, "es gibt kein Ende mehr");
       assert.deepEqual(stand.nextCharge, { amountCents: STARTER_MIT_STEUER, currency: "eur", at: PERIODE.ende });
       assert.equal(await gespeicherteKuendigung(h), false, "die Übersicht zeigt keine Kündigung mehr");
-      assert.deepEqual(h.mails, []);
+      pruefeEineRuecknahme(h);
     });
     assert.deepEqual(stripe.verrechnungen, [], "das Zurücknehmen kostet nichts extra");
   });

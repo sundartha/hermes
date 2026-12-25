@@ -163,10 +163,16 @@ async function melde(t, callId, { typ, ...ziel }) {
   await warteAuf(t, () => verarbeitet(callId) > vorher);
 }
 
-async function befehleWaehrend(lauf) {
+function befehleSeitJetztOhneWiederholtesAuflegenFruehererLeitungen() {
   const vorher = telnyx.befehle.length;
+  const frueherAufgelegt = new Set(telnyx.befehle.filter((pfad) => pfad.endsWith("/actions/hangup")));
+  return () => telnyx.befehle.slice(vorher).filter((pfad) => !frueherAufgelegt.has(pfad));
+}
+
+async function befehleWaehrend(lauf) {
+  const befehle = befehleSeitJetztOhneWiederholtesAuflegenFruehererLeitungen();
   await lauf();
-  return telnyx.befehle.slice(vorher);
+  return befehle();
 }
 
 async function anrufStarten(to) {
@@ -310,8 +316,7 @@ function halteZurueck(feld) {
 }
 
 async function starteMitHaengenderWahl(t, to, { ausgang, waehrend }) {
-  const vorher = telnyx.befehle.length;
-  const befehle = () => telnyx.befehle.slice(vorher);
+  const befehle = befehleSeitJetztOhneWiederholtesAuflegenFruehererLeitungen();
   const freigeben = halteZurueck("wahlWartet");
   try {
     const start = anrufStarten(to);
@@ -414,9 +419,8 @@ test("8783: meldet Telnyx die Leitung als angelegt und gelingt die Wahl, laeuft 
 });
 
 test("8783: meldet Telnyx die Leitung zu ElevenLabs als angelegt, laufen Ansage und Verbindung weiter ueber den Angerufenen", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const vorher = telnyx.befehle.length;
+  const befehle = befehleSeitJetztOhneWiederholtesAuflegenFruehererLeitungen();
   const { callId } = await (await anrufStarten("+4915112387838")).json();
-  const befehle = () => telnyx.befehle.slice(vorher);
   const abgehobenVerarbeitet = () => umgebung.srv.stdout.includes(`[vorspann] verarbeitet {"callId":"${callId}","ereignis":"abgehoben"}`);
   const freigeben = halteZurueck("elWahlWartet");
   try {

@@ -80,6 +80,18 @@ const sperreSchreiben = schreiberFuer(SPALTE_JE_SCHLUESSEL);
 const sperreZeile = async (client, tenantId) =>
   (await client.query(LESEN_SQL, [tenantId])).rows[0] ?? null;
 
+export async function kaufBestaetigen(client, tenantId) {
+  const { rows } = await client.query(
+    "UPDATE account SET kauf_unbestaetigt = false WHERE tenant_id = $1 AND kauf_unbestaetigt RETURNING sub",
+    [tenantId],
+  );
+  if (rows.length === 0) return;
+  await client.query("UPDATE session SET invalidated_at = now() WHERE tenant_id = $1 AND invalidated_at IS NULL", [tenantId]);
+}
+
+const unbestaetigtSql = (mandant) =>
+  `EXISTS (SELECT 1 FROM account k WHERE k.tenant_id = ${mandant} AND k.kauf_unbestaetigt) AS unbestaetigt`;
+
 function macheAboSql({ runner, schreiber }) {
   async function aboLesen(tenantId) {
     const zeile = await runner.withClient((client) => sperreZeile(client, tenantId));
@@ -117,13 +129,24 @@ function macheAboSql({ runner, schreiber }) {
     return rows[0] ? { id: rows[0].id } : null;
   }
 
-  async function mandantZuAnmeldung(sub) {
+  async function mandantZuAnmeldung(sub, { geprueft = false } = {}) {
     const { rows } = await runner.withClient(async (client) => {
-      const konto = await client.query("SELECT tenant_id FROM account WHERE sub = $1 LIMIT 1", [sub]);
+      const konto = await client.query(
+        `SELECT a.tenant_id, ${unbestaetigtSql("a.tenant_id")} FROM account a WHERE a.sub = $1 LIMIT 1`,
+        [sub],
+      );
       if (konto.rows.length > 0) return konto;
-      return client.query("SELECT id AS tenant_id FROM tenant WHERE idp_subject = $1 ORDER BY id LIMIT 1", [sub]);
+      return client.query(
+        `SELECT t.id AS tenant_id, ${unbestaetigtSql("t.id")} FROM tenant t WHERE t.idp_subject = $1 ORDER BY t.id LIMIT 1`,
+        [sub],
+      );
     });
-    return rows[0]?.tenant_id ?? null;
+    if (!rows[0]) return null;
+    const { tenant_id: tenantId, unbestaetigt } = rows[0];
+    if (geprueft && unbestaetigt) {
+      await schreiber.withClient((client) => inTransaktion(client, tenantId, () => kaufBestaetigen(client, tenantId)));
+    }
+    return tenantId;
   }
 
   async function direktSchreiben(tenantId, werte) {

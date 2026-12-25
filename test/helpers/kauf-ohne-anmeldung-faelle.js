@@ -59,6 +59,8 @@ export async function bestehendesKonto(hermes, { stripeKunde = null, kennung = n
   return { nutzer, mandant: rows[0].tenant_id };
 }
 
+export const mandantOhneKonto = ({ db }, { nutzer }) => db.query("DELETE FROM account WHERE sub = $1", [nutzer.id]);
+
 export const FREMDE_KONTEN = [
   ["einem Nutzer, den es nur bei WorkOS gibt", async ({ anbieter }) => void anbieter.workos.anlegen({ email: EMAIL })],
   ["einem Konto ohne Abo", (hermes) => bestehendesKonto(hermes)],
