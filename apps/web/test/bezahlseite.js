@@ -54,13 +54,13 @@ export const setupItem = (net, more) => lineItem({ name: "Einrichtung", net, ...
 export const sessionOf = ({ month, setup, today }, tax) => stripeSession([monthItem(month), setupItem(setup)], { total: today, ...tax });
 
 export const json = (status, body) => ({ status, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-export const ANONYMOUS = json(HTTP.unauthorized, { error: "unauthenticated" });
+export const ANONYMOUS = json(HTTP.unauthorized, { error: "unauthorized" });
 export const WITHOUT_SUBSCRIPTION = json(HTTP.ok, { subscription: null, paymentMethod: null, invoices: [], publishableKey: PUBLISHABLE_KEY });
 export const checkoutReady = (email = null, { kasse = KASSE, zustimmung = CONSENT } = {}) =>
   json(HTTP.ok, { kasse, clientSecret: `${kasse}_secret_attrappe`, publishableKey: PUBLISHABLE_KEY, email, zustimmung });
 const PERIOD_END = 1_800_000_000;
 export const PERIOD_END_DAY = Object.freeze({ de: "15. Januar", en: "January 15" });
-export const runningSubscription = ({ paymentMethod = { type: "card", last4: "4242" }, invoices = [], publishableKey = PUBLISHABLE_KEY, ...subscription } = {}) =>
+export const runningSubscription = ({ paymentMethod = { id: "pm_bisher", type: "card", last4: "4242" }, invoices = [], publishableKey = PUBLISHABLE_KEY, ...subscription } = {}) =>
   json(HTTP.ok, {
     subscription: {
       planSlug: "starter",
@@ -165,7 +165,7 @@ export function paymentPage(buildName) {
   });
 
   return async function visit({ search = "", page = PAGE, size = DESKTOP, browserLanguage = "de-DE", reducedMotion = false, contrastTheme = null, cutout = 0, beforeScripts, ...given }, check) {
-    const answers = { subscription: ANONYMOUS, checkout: checkoutReady(), ready: READY_TO_PAY, cancel: DONE, resume: DONE, session: sessionOf(STARTER), ...given };
+    const answers = { subscription: ANONYMOUS, signIn: SERVER_PAGE, checkout: checkoutReady(), ready: READY_TO_PAY, cancel: DONE, resume: DONE, session: sessionOf(STARTER), ...given };
     const answerWith = (next) => Object.assign(answers, next);
     const orders = [];
     const readyRequests = [];
@@ -232,7 +232,8 @@ export function paymentPage(buildName) {
     };
     const answer = (request) => {
       const { origin, pathname, searchParams } = new URL(request.url);
-      if (request.url === RETURN_URL || pathname === SIGN_IN) return SERVER_PAGE;
+      if (pathname === SIGN_IN) return answers.signIn;
+      if (request.url === RETURN_URL) return SERVER_PAGE;
       if (request.url === STRIPE_JS && answers.stripeJs) return answers.stripeJs;
       if (origin !== server.origin) return answerAsStripe(request, answers.session);
       return own[pathname]?.({ method: request.method, body: JSON.parse(request.postData ?? "null"), language: searchParams.get("sprache") }) ?? null;

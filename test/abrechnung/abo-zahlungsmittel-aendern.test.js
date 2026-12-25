@@ -49,8 +49,8 @@ const RABATT = Object.freeze({ id: "di_treue", object: "discount" });
 const EINRICHTUNG = "seti_kunde";
 const MONATSRECHNUNG = "in_monat";
 
-const ALTE_KARTE = Object.freeze({ type: "card", last4: "4242" });
-const NEUE_KARTE = Object.freeze({ type: "card", last4: "5555" });
+const ALTE_KARTE = Object.freeze({ id: VISA.id, type: "card", last4: "4242" });
+const NEUE_KARTE = Object.freeze({ id: MASTERCARD.id, type: "card", last4: "5555" });
 const STARTER_AB_MONATSENDE = Object.freeze({ planSlug: "starter", at: PERIODE.ende });
 const ZUM_MONATSENDE = Object.freeze({ cancel_at_period_end: true, cancel_at: PERIODE.ende, canceled_at: PERIODE.beginn });
 
@@ -112,8 +112,8 @@ const antwortGehtVerloren = async (_adresse, _optionen, antworten) => {
 
 const ZAHLUNGSMITTEL = [
   { art: "Karte", mittel: MASTERCARD, gezeigt: NEUE_KARTE },
-  { art: "SEPA-Lastschrift", mittel: LASTSCHRIFT, gezeigt: { type: "sepa_debit", last4: "3000" } },
-  { art: "PayPal", mittel: PAYPAL, gezeigt: { type: "paypal", last4: null } },
+  { art: "SEPA-Lastschrift", mittel: LASTSCHRIFT, gezeigt: { id: LASTSCHRIFT.id, type: "sepa_debit", last4: "3000" } },
+  { art: "PayPal", mittel: PAYPAL, gezeigt: { id: PAYPAL.id, type: "paypal", last4: null } },
 ];
 
 for (const { art, mittel, gezeigt } of ZAHLUNGSMITTEL) {
