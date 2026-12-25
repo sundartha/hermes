@@ -12,11 +12,10 @@ import {
 } from "../kundenkonto/web-auth.js";
 import { bezahlseitenPfad } from "../kundenkonto/portal-paths.js";
 import { createPortalRunner as defaultCreatePortalRunner } from "../kundenkonto/portal-pool.js";
-import { makeAuditStore } from "../audit-store.js";
 import { mountCookieConsentLog } from "../kundenkonto/cookie-consent-log.js";
 import { mountSelfServiceRoutes } from "../kundenkonto/routen/self-service-routes.js";
 import { createGeteilterRateLimiter, createRateLimiter } from "../middleware.ts";
-import { makeKundenmailAblage, makeLoginBremse, makePortalStore, speicherBereiche } from "../store.js";
+import { makeAuditStore, makeKundenmailAblage, makeLoginBremse, makePortalStore, speicherBereiche } from "../store.js";
 import { numberProvisioning } from "../telephony/registry.ts";
 import { PROVIDER } from "../begriffe/nummern-vergabe.ts";
 import { HTTP_SERVER_ERROR } from "../utils/http.ts";
@@ -37,7 +36,7 @@ import {
 import { config as globaleConfig, isSelfServiceLive } from "../config.ts";
 import { anteiligesLimit } from "../utils/rate-limit-anteil.ts";
 import { makeSmtpMailer, makeBrevoMailer } from "../betrieb/eingang.ts";
-import { makeKaufKonto, makeWorkosManagement } from "../kundenkonto/eingang.ts";
+import { makeEmailHatKonto, makeKaufKonto, makeWorkosManagement } from "../kundenkonto/eingang.ts";
 import { umhuelleAnbieter } from "../utils/anbieter-messung.ts";
 import { mailerKonstruierbar } from "../boot-guard.ts";
 import { scheduleSessionRetention } from "../kundenkonto/session-aufbewahrung.ts";
@@ -158,7 +157,7 @@ function verdrahteKauf({ store, accounts, config, sendeVorfall }) {
   const alarm = ({ schluessel, meldezeile }) =>
     sendeVorfall({ adresse: config.billing.betterstackAlertUrl, anlass: "kauf-konto", schluessel, status: "alert", meldezeile });
   const mandantFuerStripeKunde = makeKaufKonto({ store, billing: stripeBilling, abrechnung, accounts, workos, config, applyTenantIdentity, alarm });
-  return { workos, applyTenantIdentity, mandantFuerStripeKunde };
+  return { workos, applyTenantIdentity, mandantFuerStripeKunde, emailHatKonto: makeEmailHatKonto({ accounts, workos }) };
 }
 
 function loginBremseMiddleware(portalRunner, config) {
@@ -223,7 +222,7 @@ export async function wireWebLogin({
   const auditStore = makeAuditStore(portalRunner);
   const telnyxProvisioner = numberProvisioning(PROVIDER.TELNYX);
   const mailer = selectMailer(config);
-  const { workos, applyTenantIdentity, mandantFuerStripeKunde } = verdrahteKauf({ store, accounts, config, sendeVorfall });
+  const { workos, applyTenantIdentity, mandantFuerStripeKunde, emailHatKonto } = verdrahteKauf({ store, accounts, config, sendeVorfall });
   const portalStore = makePortalStore(portalRunner);
   const webAuthMw = webAuth({ secret: config.auth.sessionSecret, sessions, accounts });
   const webAuthPendingMw = webAuthAllowPending({ secret: config.auth.sessionSecret, sessions, accounts });
@@ -273,6 +272,7 @@ export async function wireWebLogin({
         nummernFreigabe: nummern?.freigabe,
         sipRegistrar: nummern?.sipRegistrar,
         mandantFuerStripeKunde,
+        emailHatKonto,
       }),
     );
   }
