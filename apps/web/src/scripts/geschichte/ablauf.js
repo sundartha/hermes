@@ -22,6 +22,8 @@ const LAGE_STELLEN = 3;
 const AUS_STUFE = 4;
 const FUEHRUNG_AUS_ANFANG = 0.45;
 const FUEHRUNG_AUS_LAENGE = 0.55;
+const FRACHT_MIN = 0.01;
+const IM_BILD = 0.999;
 const FUEHRUNG = { bild: 160, fuss: 10, ein: 0.5, aus: [FUEHRUNG_AUS_ANFANG, FUEHRUNG_AUS_LAENGE] };
 
 const klappe = (element, an) => element.classList.toggle("da", an);
@@ -298,11 +300,14 @@ class Geschichte {
     const hoehe = innerHeight;
     const von = klemme(1 - section.top / (FUEHRUNG.ein * hoehe));
     const bis = klemme((section.bottom - FUEHRUNG.aus[0] * hoehe) / (FUEHRUNG.aus[1] * hoehe));
-    const nach = (...ziel) => {
-      const [zielX, zielY, zielDreh, zielBreite] = ziel;
-      this.bote.setze([(zielX - bild.left) / em, (zielY - bild.top) / em, zielDreh, zielBreite / (FUEHRUNG.fuss * em)]);
+    const fracht = this.bote.frachtBei(this.stand);
+    const ergebnis = Object.assign(this.fuehrungsdaten, { "g": von * bis, "x": bild.left + links * em, "y": bild.top + oben * em, "w": FUEHRUNG.fuss * em * groesse, "rot": dreh, "luft": this.bote.luftBei(this.stand) });
+    ergebnis.nach = (...ziel) => {
+      if (fracht <= FRACHT_MIN) return;
+      const [zielX, zielY, zielDreh, zielBreite] = ergebnis.g < IM_BILD ? [ergebnis.x, ergebnis.y, ergebnis.rot, ergebnis.w] : ziel;
+      this.bote.setze([(zielX - bild.left) / em, (zielY - bild.top) / em, zielDreh, zielBreite / (FUEHRUNG.fuss * em) * fracht]);
     };
-    return Object.assign(this.fuehrungsdaten, { "g": von * bis, "x": bild.left + links * em, "y": bild.top + oben * em, "w": FUEHRUNG.fuss * em * groesse, "rot": dreh, "luft": this.bote.luftBei(this.stand), nach });
+    return ergebnis;
   }
 
   ueberspringen() {

@@ -52,14 +52,14 @@ export function neuerBote(element, lage, orte) {
     const [links, oben, dreh, groesse] = lageBei(stand);
     const sicht = strecke(stand, ...daten.bote.an);
     element.style.setProperty("visibility", sicht > SICHTBAR_AB ? "inherit" : "hidden");
-    setze([links, oben, dreh, groesse * klemme(sicht)]);
+    if (!document.documentElement.classList.contains("flug-an")) setze([links, oben, dreh, groesse * klemme(sicht)]);
     element.style.setProperty("--fr", frachtBei(stand).toFixed(ZIFFERN));
     element.classList.toggle("leer", stand > daten.bote.leerAb);
   };
   const luftBei = (stand) => {
     const fenster = [...daten.bote.ruhe, ...lage.bote.map(({ von, bis }) => [von, bis])];
-    const ruhe = Math.max(...fenster.map(([von, bis]) => klemme(Math.min(stand - von, bis - stand) / daten.bote.teiler)));
-    return 1 - ruhe;
+    const abstand = Math.min(1, ...fenster.map(([von, bis]) => (stand < von ? von - stand : stand > bis ? stand - bis : 0)));
+    return klemme(abstand / daten.bote.teiler);
   };
-  return { lageBei, luftBei, setze, zeige };
+  return { frachtBei, lageBei, luftBei, setze, zeige };
 }
