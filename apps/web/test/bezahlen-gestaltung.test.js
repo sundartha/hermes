@@ -120,6 +120,20 @@ const DOWNGRADE_FAILED = json(HTTP.badGateway, { error: "billing_unavailable" })
 const starterOffered = (subscription) => ({ ...managed({ ...PRO_RUNNING, ...subscription }), plans: PLAN_PRICES, downgrade: DOWNGRADE_FAILED });
 const buttonShown = (pattern) => (tab) => tab.until(`Der Knopf ${pattern} steht da`, `Boolean(${visibleControl(pattern)})`);
 
+const CHANGE_METHOD = /^(?:(?:Zahlungsmittel )?ändern|(?:change|update)(?: payment method)?)$/i;
+const SAVE_METHOD = /^(?:(?:Neues )?Zahlungsmittel )?speichern(?:\s|$)|^save(?:\s|$)/i;
+const METHOD_SAVED = /Zahlungsmittel ist (?:jetzt )?gespeichert|payment method (?:is|has been|was) (?:now )?saved/i;
+const changing = (subscription) => ({
+  ...managed(subscription),
+  setup: json(HTTP.ok, { clientSecret: "seti_attrappe_secret_attrappe" }),
+  confirmMethod: json(HTTP.paymentRequired, { error: "payment_failed" }),
+});
+async function methodFieldShown(tab) {
+  await buttonShown(CHANGE_METHOD)(tab);
+  await tab.evaluate(`${visibleControl(CHANGE_METHOD)}.click()`);
+  await tab.until("Das Zahlungsfeld und der Knopf zum Speichern stehen da", `${SHOWN}.paymentFields === 1 && ${visibleControl(SAVE_METHOD)}?.disabled === false`);
+}
+
 const STATES = [
   {
     what: "Bestellung, alle Angaben fehlen",
@@ -169,6 +183,17 @@ const STATES = [
     reach: cancelAreaOpen,
   },
   { what: "Eine Zahlung ist offen", given: managed(PAYMENT_OPEN), reach: shownWithTalkTime },
+  { what: "Zahlungsmittel ändern, das Feld ist offen", given: changing(), reach: methodFieldShown },
+  { what: "Zahlungsmittel ändern bei offener Zahlung, das Feld ist offen", given: changing(PAYMENT_OPEN), reach: methodFieldShown },
+  {
+    what: "Das neue Zahlungsmittel ist gespeichert, die Zahlung gescheitert",
+    given: changing(PAYMENT_OPEN),
+    async reach(tab) {
+      await methodFieldShown(tab);
+      await tab.evaluate(`${visibleControl(SAVE_METHOD)}.click()`);
+      await tab.until("Die gescheiterte Zahlung wird gemeldet", `${METHOD_SAVED}.test(${SHOWN}.text)`);
+    },
+  },
   { what: "Der Kündigungsbereich ist offen", given: { ...managed(), search: "#kuendigen" }, reach: cancelAreaOpen },
   {
     what: "Die Kündigung ist nicht gespeichert",
@@ -286,6 +311,14 @@ describe("/neu/app/bezahlen: Der Fokus ist zu sehen", { skip: SKIP }, () => {
       });
     });
   }
+
+  test("Zahlungsmittel ändern: Auch mit offenem Feld ist jedes Bedienelement mit der Tabulatortaste erreichbar und zeigt den Fokus", async () => {
+    await visit(changing(PAYMENT_OPEN), async ({ tab }) => {
+      await methodFieldShown(tab);
+      await tab.settle();
+      await assertEveryControlShowsFocus(tab);
+    });
+  });
 
   for (const { what, which, filled } of [
     { what: "Name", which: "name", filled: {} },

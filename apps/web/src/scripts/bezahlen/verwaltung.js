@@ -16,7 +16,7 @@ const MITTEL = Object.freeze({
 
 const element = (id) => document.getElementById(id);
 const geld = (cents, currency) => formatPlanPrice(cents, currency, getLang());
-const istOffen = (rechnung) => rechnung.status === "open";
+const istFaellig = ({ dueCents }) => dueCents !== null;
 const tarifName = (slug) => findPlan(slug)?.name ?? "";
 
 function zeile(id, werte) {
@@ -44,17 +44,21 @@ function zeichneKarte(abo) {
   zeile("aboEndtag", cancelAt && [["dd", periodEndDay(cancelAt)]]);
 }
 
-const betragVon = (rechnung) => geld(rechnung.amountCents, rechnung.currency);
+const faelligerBetrag = ({ dueCents, currency }) => geld(dueCents, currency);
 
 function zeichneOffen({ zustand }, rechnungen) {
   const offen = zustand === "zahlung_offen";
-  const unbezahlt = offen ? rechnungen.filter(istOffen) : [];
-  zeile("aboOffenZeile", unbezahlt.length === 1 && [["dd", betragVon(unbezahlt[0])]]);
+  const faellig = rechnungen.filter(istFaellig);
+  const nichtsFaellig = faellig.length === 0;
+  zeile("aboOffenZeile", faellig.length === 1 && [["dd", faelligerBetrag(faellig[0])]]);
   element("aboOffen").hidden = !offen;
-  if (!offen) return;
-  const posten = unbezahlt.map((rechnung) => fill(t("buchen.offenPosten"), { betrag: betragVon(rechnung), tag: periodEndDay(rechnung.createdAt) }));
-  element("aboOffenBetraege").hidden = posten.length === 0;
-  element("aboOffenBetraege").textContent = fill(t("buchen.offenBetraege"), { posten: posten.join(t("buchen.offenUnd")) });
+  for (const id of ["aboOffenBetraege", "aboOffenHilfe", "aboMittelSofort"]) element(id).hidden = nichtsFaellig;
+  element("aboOffenKontakt").hidden = !nichtsFaellig;
+  const posten = faellig
+    .map((rechnung) => fill(t("buchen.offenPosten"), { betrag: faelligerBetrag(rechnung), tag: periodEndDay(rechnung.createdAt) }))
+    .join(t("buchen.offenUnd"));
+  element("aboOffenBetraege").textContent = fill(t("buchen.offenBetraege"), { posten });
+  element("aboMittelSofort").textContent = nichtsFaellig ? "" : fill(t("buchen.mittelSofort"), { posten });
 }
 
 function zeichneVormerkungen({ zustand, planSlug, cancelAt, scheduledChange }) {
@@ -78,18 +82,28 @@ function zeichneKuendigung({ planSlug, currentPeriodEnd, cancelAt, scheduledChan
   element("aboKuendigungEnde").textContent = fill(t(schluessel), { tarif: tarifName(planSlug), tag: periodEndDay(currentPeriodEnd) });
 }
 
-function zeichneMittel(mittel) {
-  element("aboMittelZeile").hidden = !mittel;
-  if (!mittel) return;
+function mittelInWorten(mittel) {
+  if (!mittel) return t("buchen.mittelKeines");
   const art = (MITTEL[mittel.type] ?? (() => t("buchen.mittelAndere")))();
-  element("aboMittel").textContent = mittel.last4 ? `${art} •••• ${mittel.last4}` : art;
+  return mittel.last4 ? `${art} •••• ${mittel.last4}` : art;
+}
+
+function zeichneMittel(mittel, publishableKey) {
+  element("aboMittel").textContent = mittelInWorten(mittel);
+  element("mittelAendern").textContent = t(mittel ? "buchen.mittelAendern" : "buchen.mittelHinterlegen");
+  element("aboMittelTun").hidden = !publishableKey;
+  element("aboMittelKontakt").hidden = Boolean(publishableKey);
+}
+
+function rechnungsStand({ status, dueCents }) {
+  if (dueCents !== null) return el(document, "em", "", t("buchen.rechnungOffen"));
+  return status === "paid" ? "" : el(document, "span", "", t("buchen.rechnungUnbezahlt"));
 }
 
 function rechnungsZeile(rechnung) {
   const tag = invoiceDay(rechnung.createdAt);
   const eintrag = el(document, "li");
-  eintrag.append(el(document, "span", "", tag), el(document, "span", "", betragVon(rechnung)));
-  if (istOffen(rechnung)) eintrag.append(el(document, "em", "", t("buchen.rechnungOffen")));
+  eintrag.append(el(document, "span", "", tag), el(document, "span", "", geld(rechnung.amountCents, rechnung.currency)), rechnungsStand(rechnung));
   if (rechnung.pdfUrl) {
     const verweis = el(document, "a", "", "PDF");
     verweis.href = rechnung.pdfUrl;
@@ -113,7 +127,7 @@ export function zeigeVerwaltung({ subscription, paymentMethod, invoices, publish
   zeichneKarte(subscription);
   zeichneOffen(subscription, invoices);
   zeichneVormerkungen(subscription);
-  zeichneMittel(paymentMethod);
+  zeichneMittel(paymentMethod, publishableKey);
   element("aboRechnungenZeile").hidden = invoices.length === 0;
   element("aboRechnungen").replaceChildren(...invoices.map(rechnungsZeile));
   zeichneKuendigung(subscription);

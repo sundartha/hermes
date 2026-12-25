@@ -71,6 +71,7 @@ export function wechselkasse({ hinterlegt, rechnungen, betragZu, zahlungen = [ZA
       total,
       amount_due,
       amount_paid: bezahlt ? amount_due : 0,
+      amount_remaining: bezahlt ? 0 : amount_due,
       status: bezahlt ? "paid" : "open",
       invoice_pdf: null,
       [AUF_WUNSCH]: {
@@ -133,7 +134,7 @@ export function wechselkasse({ hinterlegt, rechnungen, betragZu, zahlungen = [ZA
     const { rechnung, zahlung, uebernehmen } = vorgang;
     if (rechnung.status === "void") throw new Error("Diese Zahlung ist storniert, der Kunde kann sie nicht mehr freigeben");
     zahlung.status = "succeeded";
-    Object.assign(rechnung, { status: "paid", amount_paid: rechnung.amount_due });
+    Object.assign(rechnung, { status: "paid", amount_paid: rechnung.amount_due, amount_remaining: 0 });
     uebernehmen();
   }
 

@@ -107,8 +107,22 @@ export function upgradeSubscription(prorationDate) {
   return apiRequest(`${SUBSCRIPTION_PATH}/upgrade`, { method: "POST", body: { prorationDate } });
 }
 
-export function downgradeSubscription() {
-  return apiRequest(`${SUBSCRIPTION_PATH}/downgrade`, { method: "POST" });
+export function downgradeSubscription(liftsCancellation) {
+  return apiRequest(`${SUBSCRIPTION_PATH}/downgrade`, { method: "POST", body: { liftsCancellation } });
+}
+
+export function keepPro() {
+  return apiRequest(`${SUBSCRIPTION_PATH}/keep-pro`, { method: "POST" });
+}
+
+const PAYMENT_METHOD_PATH = "/api/self-service/billing/payment-method";
+
+export function startPaymentMethodSetup() {
+  return apiRequest(PAYMENT_METHOD_PATH, { method: "POST" });
+}
+
+export function confirmPaymentMethod({ setupIntentId, announcedCents }) {
+  return apiRequest(`${PAYMENT_METHOD_PATH}/confirm`, { method: "POST", body: { setupIntentId, announcedCents } });
 }
 
 export function abortUpgrade() {

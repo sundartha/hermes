@@ -166,7 +166,79 @@ describe("/neu/app/bezahlen: Kündigung oder Wechsel ist vorgemerkt", { skip: SK
   }
 });
 
+const [DECEMBER_INVOICE, NOVEMBER_INVOICE] = PAID_INVOICES;
+const PROMISES_PAYMENT = /sofort|hilft|abgebucht/i;
+
+async function rowDiffersFromPaid(tab, row) {
+  const { text } = await shownManagement(tab);
+  const words = (value) => value.replace(/[\d.,]+\s€|PDF/g, "").trim();
+  const [unpaid, paid] = [row, NOVEMBER].map((invoice) => words(invoiceRow(text, invoice)));
+  assert.notEqual(unpaid, paid, `Die unbezahlte Rechnung sieht aus wie eine bezahlte (gesehen: ${text})`);
+  return { text, unpaid };
+}
+
+describe("/neu/app/bezahlen: Rechnungen, die ein neues Zahlungsmittel nicht bezahlt", { skip: SKIP }, () => {
+  test("Das Abo ist aktiv, die Lastschrift ist noch unterwegs: Die Rechnung ist nicht als „offen“ markiert, denn der Kunde muss nichts tun, sieht aber auch nicht bezahlt aus", async () => {
+    await visit({ subscription: runningSubscription({ invoices: [{ ...DECEMBER_INVOICE, status: "open" }, NOVEMBER_INVOICE] }) }, async ({ tab }) => {
+      const { text, unpaid } = await rowDiffersFromPaid(tab, DECEMBER);
+      assert.doesNotMatch(unpaid, /\boffen\b/i);
+      assert.match(text, /\baktiv\b/i);
+      assert.doesNotMatch(text, PAYMENT_FAILED);
+    });
+  });
+
+  test("Neben der offenen Rechnung ist eine aus einem früheren Abo unbezahlt: Als offene Zahlung steht nur die des laufenden Abos da", async () => {
+    const earlier = { ...NOVEMBER_INVOICE, status: "open" };
+    await visit({ subscription: runningSubscription({ ...PAYMENT_OPEN, invoices: [PAYMENT_OPEN.invoices[0], earlier] }) }, async ({ tab }) => {
+      const { text } = await shownManagement(tab);
+      assert.ok(timesShown(text, DECEMBER.amount) > 1, `Der offene Betrag fehlt (gesehen: ${text})`);
+      assert.equal(timesShown(text, NOVEMBER.amount), 1, "Die Seite nennt eine Rechnung als offen, die das neue Zahlungsmittel nicht bezahlt");
+    });
+  });
+
+  test("Die Rechnung gilt bei Stripe als uneinbringlich: Sie ist als unbezahlt zu erkennen, die Seite verspricht nicht, dass ein neues Zahlungsmittel sie bezahlt, und nennt den Kontakt", async () => {
+    const uncollectible = { ...DECEMBER_INVOICE, status: "uncollectible" };
+    await visit({ subscription: runningSubscription({ ...PAYMENT_OPEN, invoices: [uncollectible, NOVEMBER_INVOICE] }) }, async ({ tab }) => {
+      const { text } = await rowDiffersFromPaid(tab, DECEMBER);
+      assert.match(text, PAYMENT_FAILED);
+      assert.doesNotMatch(text, PROMISES_PAYMENT);
+      const { links } = await tab.evaluate(SHOWN);
+      assert.ok(links.some(({ href }) => href.startsWith("mailto:")), "Der Kunde erfährt nicht, an wen er sich wenden kann");
+    });
+  });
+
+  for (const [lang, expected] of [["de", /[-−]4,99\s€/], ["en", /[-−]€4\.99/]]) {
+    test(`Eine Gutschrift über 4,99 € (${lang}) steht als negativer Betrag richtig da`, async () => {
+      await visit({ lang, subscription: runningSubscription({ priceCents: 511, invoices: [{ ...DECEMBER_INVOICE, amountCents: -499 }] }) }, async ({ tab }) => {
+        const { text } = await shownManagement(tab);
+        assert.match(text, expected);
+      });
+    });
+  }
+});
+
 describe("/neu/app/bezahlen: Eine Zahlung ist offen", { skip: SKIP }, () => {
+  test("Ein Teil ist schon bezahlt: Als offen steht nur der Rest da, denn nur den bucht Stripe ab", async () => {
+    const [open, ...earlier] = PAYMENT_OPEN.invoices;
+    await visit({ subscription: runningSubscription({ ...PAYMENT_OPEN, invoices: [{ ...open, dueCents: 412 }, ...earlier] }) }, async ({ tab }) => {
+      const { text } = await shownManagement(tab);
+      assert.ok(text.includes("4,12 €"), `Der Rest fehlt (gesehen: ${text})`);
+      assert.ok(timesShown(text, DECEMBER.amount) <= 1, "Die ganze Rechnung steht als offener Betrag da");
+    });
+  });
+
+  test("Zwei Rechnungen sind offen: Beide stehen mit Betrag und Datum als offene Zahlung da", async () => {
+    const [open] = PAYMENT_OPEN.invoices;
+    const both = [open, { ...NOVEMBER_INVOICE, status: "open", dueCents: NOVEMBER_INVOICE.amountCents }];
+    await visit({ subscription: runningSubscription({ ...PAYMENT_OPEN, invoices: both }) }, async ({ tab }) => {
+      const { text } = await shownManagement(tab);
+      for (const { amount, day } of [{ ...DECEMBER, day: "15. Dezember" }, { ...NOVEMBER, day: "15. November" }]) {
+        assert.ok(timesShown(text, amount) > 1, `Außer in der Rechnungsliste steht nirgends, dass ${amount} offen sind (gesehen: ${text})`);
+        assert.ok(timesShown(text, day) > 1, `Außer in der Rechnungsliste steht nirgends die offene Zahlung vom ${day}`);
+      }
+    });
+  });
+
   test("Die Seite sagt, welcher Betrag von wann offen ist und dass ein neues Zahlungsmittel hilft, und markiert nur die offene Rechnung", async () => {
     await visit({ subscription: runningSubscription(PAYMENT_OPEN) }, async ({ tab }) => {
       const { text } = await shownManagement(tab);

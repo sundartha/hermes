@@ -37,6 +37,7 @@ const RECHNUNG_ANGEZEIGT = Object.freeze({
   currency: "eur",
   status: "paid",
   pdfUrl: "https://pay.stripe.test/in_bezahlt/pdf",
+  dueCents: null,
 });
 
 async function standBei(stripe, optionen = {}) {
@@ -158,8 +159,35 @@ test("Zahlung offen: der Stand kommt mit zahlung_offen und der offenen Rechnung,
   assert.equal(subscription.zustand, "zahlung_offen");
   assert.equal(subscription.planSlug, "starter");
   assert.equal(subscription.nextCharge, null, "den fälligen Betrag zeigt die offene Rechnung");
-  assert.deepEqual(invoices, [{ ...RECHNUNG_ANGEZEIGT, status: "open", pdfUrl: "https://pay.stripe.test/in_offen/pdf" }]);
+  assert.deepEqual(invoices, [{ ...RECHNUNG_ANGEZEIGT, status: "open", pdfUrl: "https://pay.stripe.test/in_offen/pdf", dueCents: STARTER_MIT_STEUER }]);
 });
+
+test("Zahlung offen, ein Teil der Rechnung ist schon bezahlt: dueCents nennt nur den Rest, denn nur den bucht Stripe noch ab", async () => {
+  const REST = 394;
+  const teilweise = rechnung({ status: "open", amount_paid: STARTER_MIT_STEUER - REST, amount_remaining: REST });
+  const { invoices } = await gelesenerStand(stripeMit({ abos: [abo({ status: "past_due" })], rechnungen: [teilweise] }));
+  assert.deepEqual(invoices.map(({ amountCents, dueCents }) => ({ amountCents, dueCents })), [{ amountCents: STARTER_MIT_STEUER, dueCents: REST }]);
+});
+
+const vomAbo = (subscription) => ({ type: "subscription_details", subscription_details: { subscription } });
+const NICHT_FAELLIG = [
+  { fall: "die Rechnung gehört zu einem früheren Abo", abo: { status: "past_due" }, rechnung: { status: "open", parent: vomAbo("sub_frueher") } },
+  { fall: "die Rechnung gehört zu keinem Abo", abo: { status: "past_due" }, rechnung: { status: "open", parent: null } },
+  { fall: "die Rechnung gilt als uneinbringlich", abo: { status: "past_due" }, rechnung: { status: "uncollectible" } },
+  { fall: "das Abo ist aktiv, die Lastschrift ist noch unterwegs", abo: { status: "active" }, rechnung: { status: "open" } },
+  {
+    fall: "es ist die Rechnung eines unbezahlten Wechsels zu Pro, die ein neues Zahlungsmittel storniert",
+    abo: { status: "past_due", latest_invoice: "in_wechsel", pending_update: { expires_at: FOLGEPERIODE.beginn } },
+    rechnung: { id: "in_wechsel", status: "open" },
+  },
+];
+
+for (const { fall, abo: felder, rechnung: angaben } of NICHT_FAELLIG) {
+  test(`Unbezahlte Rechnung, aber ${fall}: sie steht in der Liste ohne dueCents, denn ein neues Zahlungsmittel bezahlt sie nicht`, async () => {
+    const { invoices } = await gelesenerStand(stripeMit({ abos: [abo(felder)], rechnungen: [rechnung(angaben)] }));
+    assert.deepEqual(invoices.map(({ status, dueCents }) => ({ status, dueCents })), [{ status: angaben.status, dueCents: null }]);
+  });
+}
 
 const ZAHLUNGSMITTEL = [
   { fall: "Karte am Abo geht vor Karte am Kunden", amAbo: VISA.id, amKunden: MASTERCARD.id, erwartet: { type: "card", last4: "4242" } },

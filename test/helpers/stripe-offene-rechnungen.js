@@ -27,7 +27,7 @@ export function mitGescheiterterZahlung(rechnung) {
     client_secret: `pi_${rechnung.id}${STRIPE_FREIGABE_ENDUNG}`,
   };
   const eintrag = { id: `inpay_${rechnung.id}`, object: "invoice_payment", status: "open", payment: { type: "payment_intent", payment_intent: zahlung.id } };
-  return { zahlung, rechnung: { ...rechnung, status: "open", amount_paid: 0, payments: { object: "list", has_more: false, data: [eintrag] } } };
+  return { zahlung, rechnung: { ...rechnung, status: "open", amount_paid: 0, amount_remaining: rechnung.amount_due, payments: { object: "list", has_more: false, data: [eintrag] } } };
 }
 
 export function rechnungseinzug({ hinterlegt, abos, einzuege = [ZAHLUNG.GELINGT] }) {
@@ -41,7 +41,7 @@ export function rechnungseinzug({ hinterlegt, abos, einzuege = [ZAHLUNG.GELINGT]
 
   function verbuchen(rechnung, mittel) {
     zahlungZu(rechnung).status = "succeeded";
-    Object.assign(rechnung, { status: "paid", amount_paid: rechnung.amount_due });
+    Object.assign(rechnung, { status: "paid", amount_paid: rechnung.amount_due, amount_remaining: 0 });
     eingezogen.push({ rechnung: rechnung.id, mittel });
     for (const abo of abos) if (abo.latest_invoice === rechnung.id && ZAHLUNG_OFFEN.has(abo.status)) abo.status = "active";
   }
