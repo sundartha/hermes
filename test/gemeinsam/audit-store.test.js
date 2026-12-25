@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { applySchema } from "../../src/db/migrate.js";
-import { makeAuditStore } from "../../src/audit-store.js";
+import { makeAuditStore } from "../../src/store.js";
 import { neuePglite } from "../pglite-helfer.js";
 
 test("auditStore.record schreibt eine Zeile (keine Secrets im detail)", async () => {

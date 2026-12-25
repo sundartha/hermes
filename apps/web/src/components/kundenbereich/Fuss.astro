@@ -40,7 +40,8 @@ const legal = [
 </footer>
 
 <script>
-  import { hasRunningSubscription, section } from "../../scripts/kundenbereich/sitzung.js";
+  import { section } from "../../scripts/kundenbereich/sitzung.js";
+  import { hasRunningSubscription } from "../../lib/api.js";
   import { CANCEL_PAGE_PATH, PAYMENT_PAGE_PATH } from "../../lib/routes.js";
 
   const cancel = document.getElementById("kb-kuendigen");

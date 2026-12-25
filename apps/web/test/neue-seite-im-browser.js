@@ -17,6 +17,7 @@ const KEYS = Object.freeze({
   Enter: { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" },
   ArrowLeft: { key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 },
 });
+export const NO_ANSWER = Symbol("keine Antwort");
 const VIOLATIONS = "__cspVerstoesse";
 const MOTIONS = "__bewegungen";
 const NOTICEABLE_MS = 50;
@@ -87,9 +88,13 @@ function fileFor(distDir, pathname) {
 
 export async function serveSite(distDir, { csp = websiteCsp(), respond = () => null } = {}) {
   const server = createServer(async (request, response) => {
-    const path = new URL(request.url, "http://x").pathname;
+    const { pathname: path, searchParams: query } = new URL(request.url, "http://x");
     const headers = { "Content-Security-Policy": csp, "Cache-Control": "no-store" };
-    const reply = await respond({ method: request.method, path });
+    const reply = await respond({ method: request.method, path, query });
+    if (reply?.abort) {
+      request.socket.destroy();
+      return;
+    }
     if (reply) {
       response.writeHead(reply.status, { ...headers, "Content-Type": reply.type });
       response.end(reply.body);
@@ -151,6 +156,21 @@ document.addEventListener("securitypolicyviolation", (event) => {
 });
 `;
 
+function fulfilment({ status = HTTP_OK, headers = {}, body = "" }) {
+  return {
+    responseCode: status,
+    responseHeaders: Object.entries(headers).map(([name, value]) => ({ name, value })),
+    body: Buffer.from(body).toString("base64"),
+  };
+}
+
+function reactionTo(request, { answered, origin }) {
+  if (answered === NO_ANSWER) return ["Fetch.failRequest", { errorReason: "ConnectionFailed" }];
+  if (answered) return ["Fetch.fulfillRequest", fulfilment(answered)];
+  if (new URL(request.url).origin === origin) return ["Fetch.continueRequest", {}];
+  return ["Fetch.failRequest", { errorReason: "BlockedByClient" }];
+}
+
 const RECORD_MOTIONS = `
 window.${MOTIONS} = [];
 document.addEventListener("animationstart", (event) => {
@@ -202,7 +222,7 @@ function pageTools(send, sessionId) {
   return { evaluate, until, settle, press, clickAt };
 }
 
-function pageRecorder(send, sessionId, origin) {
+function pageRecorder(send, sessionId, { origin, answer }) {
   const foreign = [];
   const requests = [];
   let loads = 0;
@@ -215,12 +235,10 @@ function pageRecorder(send, sessionId, origin) {
       if (message.method !== "Fetch.requestPaused") return;
       const { requestId, request } = message.params;
       requests.push(request.url);
-      if (new URL(request.url).origin === origin) {
-        send("Fetch.continueRequest", { requestId }, sessionId).catch(() => {});
-        return;
-      }
-      foreign.push(request.url);
-      send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" }, sessionId).catch(() => {});
+      const answered = answer(request);
+      if (!answered && new URL(request.url).origin !== origin) foreign.push(request.url);
+      const [method, params] = reactionTo(request, { answered, origin });
+      send(method, { requestId, ...params }, sessionId).catch(() => {});
     },
   };
 }
@@ -266,11 +284,11 @@ export async function startBrowser(chrome, origin) {
     if (page) page.handle(message);
   });
 
-  async function openTab({ width, height, browserLanguage = "en-US", reducedMotion = false, cutout = 0, beforeScripts = [] }) {
+  async function openTab({ width, height, browserLanguage = "en-US", reducedMotion = false, answer = () => null, cutout = 0, beforeScripts = [] }) {
     const { browserContextId } = await send("Target.createBrowserContext", { disposeOnDetach: true });
     const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId });
     const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
-    const page = pageRecorder(send, sessionId, origin);
+    const page = pageRecorder(send, sessionId, { origin, answer });
     const { foreign, requests } = page;
     pages.set(sessionId, page);
     await send("Page.enable", {}, sessionId);
@@ -321,12 +339,12 @@ export async function startBrowser(chrome, origin) {
         await setSize(size);
         await settle();
       },
+      press,
+      clickAt,
       async visited() {
         const { currentIndex, entries } = await send("Page.getNavigationHistory", {}, sessionId);
         return entries.slice(0, currentIndex + 1).map((entry) => entry.url);
       },
-      press,
-      clickAt,
       violations: () => evaluate(`window.${VIOLATIONS}`),
       motions: () => evaluate(`window.${MOTIONS}`),
       close: async () => {

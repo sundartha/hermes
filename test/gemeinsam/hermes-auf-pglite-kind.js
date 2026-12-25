@@ -71,7 +71,7 @@ const gezaehlteAnfrageMelden = aenderungAnEltern(process, Object.freeze({ art: "
 const stoerung = { muster: null, weise: null, haengt: null, freigeben: null, gehalten: 0 };
 const speicherHalt = { kontext: new AsyncLocalStorage(), tor: null, erreicht: null, freigeben: null, gespeichert: null };
 const zugriffe = Object.assign(new EventEmitter(), { offen: 0 });
-let abfragen = 0;
+const start = Object.assign(new EventEmitter(), { laeuft: true, abfragen: 0, offen: 0 });
 let bereitGemeldet = false;
 const nachBereitMelden = () => {
   if (bereitGemeldet) melden();
@@ -84,14 +84,24 @@ function zaehlen(text, werte) {
 }
 
 function zugriffBeginnen() {
+  const imStart = start.laeuft;
   zugriffe.offen += 1;
+  if (imStart) start.offen += 1;
   let beendet = false;
-  return () => {
+  const beenden = () => {
     if (beendet) return;
     beendet = true;
     zugriffe.offen -= 1;
     zugriffe.emit("geaendert");
+    if (!imStart) return;
+    start.offen -= 1;
+    start.emit("geaendert");
   };
+  return { imStart, beenden };
+}
+
+async function startzugriffeAbwarten() {
+  while (start.offen > 0) await once(start, "geaendert");
 }
 
 const naechsteRunde = () => new Promise(setImmediate);
@@ -113,7 +123,7 @@ function anfragenBeobachten(vorDemAusleihen) {
         speicherHalt.erreicht();
         await speicherHalt.tor;
       }
-      const beenden = zugriffBeginnen();
+      const { imStart, beenden } = zugriffBeginnen();
       const verbindung = await super.connect().catch((fehler) => {
         beenden();
         throw fehler;
@@ -135,7 +145,7 @@ function anfragenBeobachten(vorDemAusleihen) {
         beenden();
       };
       verbindung.query = async (text, werte) => {
-        abfragen += 1;
+        if (imStart) start.abfragen += 1;
         zaehlen(text, werte);
         if (stoerung.muster?.test(String(text))) {
           if (stoerung.weise === "fehler") throw new Error("Testaufbau: Anfrage gestoert");
@@ -154,14 +164,14 @@ function anfragenBeobachten(vorDemAusleihen) {
 
 async function serverMitStartabfragen() {
   const echtesListen = http.Server.prototype.listen;
-  let startabfragen = 0;
   http.Server.prototype.listen = function listenNachStartabfragen(...args) {
-    startabfragen = abfragen;
+    start.laeuft = false;
     return echtesListen.apply(this, args);
   };
   try {
     const server = await serverImportieren();
-    return { server, startabfragen };
+    await startzugriffeAbwarten();
+    return { server, startabfragen: start.abfragen };
   } finally {
     http.Server.prototype.listen = echtesListen;
   }

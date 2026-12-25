@@ -4,6 +4,7 @@ import { bindPaymentMethodOnTenant, hasCardOnFile } from "./card-setup.ts";
 import { attemptContractEndCleanup } from "./contract-end-cleanup.ts";
 import { ABGLEICH_ERGEBNIS, KUNDENZUSTAND, kundenzustandAus, type Kundenzustand } from "./kundenzustand.ts";
 import { tarifZuPreis } from "./subscribe.ts";
+import { mitEinzelheiten, vorgemerkterWechsel } from "./abo-stand.ts";
 import { nacheinanderJeSchluessel, type SperreStore } from "./abrechnungs-sperre.ts";
 import type { KundenmailAuftrag } from "./kundenmail-lauf.ts";
 import { MS_PER_SECOND } from "../utils/timer.ts";
@@ -56,6 +57,7 @@ type Store = {
 
 interface Billing {
   listCustomerSubscriptions: (customerId: string) => Promise<unknown[]>;
+  retrieveSubscriptionDetails: (subscriptionId: string) => Promise<unknown>;
   retrievePaymentMethodType: (paymentMethodId: string) => Promise<string | null>;
 }
 
@@ -192,7 +194,6 @@ async function beendetAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kunden
 async function kuendigungVormerken(
   { tenant, deps }: AbgleichAbhaengigkeiten,
   zustand: Kundenzustand,
-  planSlugDerKopie: string | null,
 ): Promise<void> {
   const { aboKennung } = zustand;
   if (aboKennung == null) return;
@@ -206,7 +207,7 @@ async function kuendigungVormerken(
     tenantId: tenant,
     aboKennung,
     sprache: zustand.sprache,
-    planSlug: zustand.planSlug ?? planSlugDerKopie,
+    planSlug: zustand.planSlug,
     vertragsschlussAt: eingang,
     daten: { eingang: eingang.toISOString(), endetAm: endetAm == null ? null : new Date(endetAm * MS_PER_SECOND).toISOString() },
     freigeben: true,
@@ -222,7 +223,6 @@ async function kuendigungVerwerfen({ deps }: AbgleichAbhaengigkeiten, zustand: K
 async function ruecknahmeVormerken(
   { tenant, deps }: AbgleichAbhaengigkeiten,
   zustand: Kundenzustand,
-  planSlugDerKopie: string | null,
 ): Promise<void> {
   const { aboKennung, currentPeriodEnd } = zustand;
   if (aboKennung == null) return;
@@ -233,7 +233,7 @@ async function ruecknahmeVormerken(
     tenantId: tenant,
     aboKennung,
     sprache: zustand.sprache,
-    planSlug: zustand.planSlug ?? planSlugDerKopie,
+    planSlug: zustand.planSlug,
     vertragsschlussAt: jetzt,
     daten: { naechsteAbbuchung: currentPeriodEnd == null ? null : new Date(currentPeriodEnd * MS_PER_SECOND).toISOString() },
     freigeben: true,
@@ -242,15 +242,28 @@ async function ruecknahmeVormerken(
 }
 
 function tarifBlieb(davor: Gelesen["abo"], zustand: Kundenzustand): boolean {
-  return davor.planSlug == null || zustand.planSlug == null || davor.planSlug === zustand.planSlug;
+  return davor.planSlug == null || davor.planSlug === zustand.planSlug;
+}
+
+async function laeuftWieBisher(
+  { deps }: AbgleichAbhaengigkeiten,
+  zustand: Kundenzustand,
+  davor: Gelesen["abo"],
+): Promise<boolean> {
+  if (!tarifBlieb(davor, zustand)) return false;
+  const { aboKennung, zeitplanKennung } = zustand;
+  if (aboKennung == null || zeitplanKennung == null) return true;
+  const laufend = await mitEinzelheiten(deps.billing, { ...zustand, aboKennung });
+  const wechsel = vorgemerkterWechsel(laufend, tarifZuPreis(deps.config));
+  return wechsel.ok && wechsel.wert === null;
 }
 
 async function kuendigungNachfuehren(auftrag: AbgleichAbhaengigkeiten, zustand: Kundenzustand, davor: Gelesen["abo"]): Promise<void> {
   const warVorgemerkt = zustand.aboKennung === davor.subscriptionId && (davor.cancelAtPeriodEnd === true || davor.endetAm != null);
-  if (zustand.kuendigungVorgemerkt && !warVorgemerkt) await kuendigungVormerken(auftrag, zustand, davor.planSlug ?? null);
+  if (zustand.kuendigungVorgemerkt && !warVorgemerkt) await kuendigungVormerken(auftrag, zustand);
   if (!zustand.kuendigungVorgemerkt && warVorgemerkt) {
     await kuendigungVerwerfen(auftrag, zustand);
-    if (tarifBlieb(davor, zustand)) await ruecknahmeVormerken(auftrag, zustand, davor.planSlug ?? null);
+    if (await laeuftWieBisher(auftrag, zustand, davor)) await ruecknahmeVormerken(auftrag, zustand);
   }
 }
 

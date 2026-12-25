@@ -17,7 +17,7 @@ import {
   stripeMit,
   zeitplan,
 } from "../helpers/abo-verwalten-bestand.js";
-import { KUNDE, MINUTEN } from "../helpers/abo-verwalten-server.js";
+import { KUNDE, MINUTEN, pruefeEineRuecknahme } from "../helpers/abo-verwalten-server.js";
 import { STRIPE_AUFRUF, STRIPE_AUFTRAG, phase } from "../helpers/stripe-mit-gedaechtnis.js";
 import { ZAHLUNG } from "../helpers/stripe-wechsel-zahlung.js";
 
@@ -36,6 +36,7 @@ const NICHT_VERFUEGBAR = antwortMit(502, { error: "billing_unavailable" });
 
 const JETZT = 1782907200;
 const MEHR_ALS_EINE_VIERTELSTUNDE = 16 * 60;
+const EINE_MINUTE_MS = 60_000;
 const WECHSELBETRAG = Object.freeze({ total: 397, amount_due: 297 });
 
 const ZUM_MONATSENDE = Object.freeze({ cancel_at_period_end: true, cancel_at: PERIODE.ende });
@@ -85,17 +86,6 @@ function pruefeNurTarifwechselMail({ mails }) {
   assert.deepEqual(an, [KUNDE.mail]);
   assert.match(betreff, /Hermes Pro/, "der Betreff nennt den neuen Tarif");
   assert.match(text, /Hermes Starter[^]*Hermes Pro/, "die Mail nennt den bisherigen und den neuen Tarif");
-}
-
-function pruefeEineRuecknahme({ mails }) {
-  assert.deepEqual(
-    mails.map(({ an, betreff }) => ({ an, betreff })),
-    [{ an: [KUNDE.mail], betreff: "Your cancellation has been withdrawn" }],
-    "der Kunde bekommt genau eine Mail, die die Rücknahme seiner Kündigung bestätigt",
-  );
-  for (const zeile of ["Plan: Hermes Pro", "Price: €9.99 per month", "Next payment: 1 Jan 2030"]) {
-    assert.ok(mails[0].text.includes(zeile), `die Rücknahme-Mail nennt „${zeile}“, Text: ${mails[0].text}`);
-  }
 }
 
 function pruefeTarifwechselUndRuecknahme({ mails }) {
@@ -394,6 +384,64 @@ test("Starter ohne Kündigung, der Kunde kündigt im Stripe-Kundenportal, währe
   });
   assert.deepEqual(abgebucht(stripe), [WECHSELBETRAG.amount_due]);
 });
+
+const FREIGEGEBENE_WECHSEL = [
+  { fall: "nach der Zahlung gekündigt: die Kündigung bleibt", felder: {}, endetAm: null, kuendigtDanach: true, pruefe: proBleibtGekuendigt },
+  { fall: "schon vor dem ersten Auftrag gekündigt: die Kündigung ist weg", felder: ZUM_MONATSENDE, endetAm: PERIODE.ende, kuendigtDanach: false, pruefe: proLaeuftWeiter },
+];
+
+for (const { fall, felder, endetAm, kuendigtDanach, pruefe } of FREIGEGEBENE_WECHSEL) {
+  test(`Wechsel zu Pro mit Bankfreigabe, die Seite schickt denselben Auftrag danach noch einmal, der Kunde hat ${fall}`, async (t) => {
+    haltUhrAn(t);
+    const stripe = stripeMitAbo(felder, { zahlungen: [ZAHLUNG.FREIGABE] });
+    await mitKunde({ stripe, kopie: kopie("starter", endetAm) }, async (h) => {
+      const { prorationDate } = (await h.hole(VORSCHAU)).body;
+      t.mock.timers.tick(EINE_MINUTE_MS);
+      const { body } = await beauftrage(h, prorationDate);
+      assert.equal(body.status, "requires_action", `Antwort: ${JSON.stringify(body)}`);
+      stripe.zahlungAbschliessen(body.clientSecret);
+      t.mock.timers.tick(EINE_MINUTE_MS);
+      if (kuendigtDanach) assert.deepEqual(await h.sende(KUENDIGEN), ERLEDIGT);
+      t.mock.timers.tick(EINE_MINUTE_MS);
+      assert.deepEqual(await beauftrage(h, prorationDate), ERLEDIGT);
+      await pruefe(h);
+    });
+    assert.deepEqual(abgebucht(stripe), [WECHSELBETRAG.amount_due]);
+  });
+}
+
+const ZWEITER_VERSUCH = [
+  { fall: "die Zahlung gelingt sofort", zahlungen: [ZAHLUNG.GELINGT], schliesseAb: async () => {} },
+  {
+    fall: "die Bank verlangt erst eine Freigabe",
+    zahlungen: [ZAHLUNG.FREIGABE],
+    erwartet: "requires_action",
+    schliesseAb: async (h, { stripe, clientSecret, prorationDate }) => {
+      stripe.zahlungAbschliessen(clientSecret);
+      assert.deepEqual(await beauftrage(h, prorationDate), ERLEDIGT);
+    },
+  },
+];
+
+for (const { fall, zahlungen, erwartet = "done", schliesseAb } of ZWEITER_VERSUCH) {
+  test(`Der Wechsel zu Pro scheitert bei Stripe, der Kunde kündigt und schickt denselben Wechsel dann noch einmal (${fall}): das bezahlte Pro läuft ohne Kündigung weiter, eine Abbuchung`, async (t) => {
+    haltUhrAn(t);
+    const stoerung = { [STRIPE_AUFTRAG.TARIF_WECHSELN]: meldetFehler };
+    const stripe = stripeMitAbo({}, { stoerung, zahlungen });
+    await mitKunde({ stripe, kopie: kopie("starter") }, async (h) => {
+      const { prorationDate } = (await h.hole(VORSCHAU)).body;
+      assert.deepEqual(await beauftrage(h, prorationDate), NICHT_VERFUEGBAR);
+      delete stoerung[STRIPE_AUFTRAG.TARIF_WECHSELN];
+      assert.deepEqual(await h.sende(KUENDIGEN), ERLEDIGT);
+      await starterBleibtGekuendigt(h);
+      const { body } = await beauftrage(h, prorationDate);
+      assert.equal(body.status, erwartet, `Antwort: ${JSON.stringify(body)}`);
+      await schliesseAb(h, { stripe, clientSecret: body.clientSecret, prorationDate });
+      await proLaeuftWeiter(h);
+    });
+    assert.deepEqual(abgebucht(stripe), [WECHSELBETRAG.amount_due]);
+  });
+}
 
 const ZEITPLAN_GELOEST = [
   { fall: "Stripes Antwort kommt an" },

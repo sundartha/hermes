@@ -1,0 +1,9 @@
+{
+  "telefone": {
+    "ort-zimmer": { "art": "telefon", "teil": "tagesplan", "x": 14.4, "y": 38, "h": 46 },
+    "ort-taverne": { "x": 60, "y": 53.4, "h": 26.6 },
+    "ort-senat": { "x": 101, "y": 45.6, "h": 36 }
+  },
+  "fenster": { "x": 8, "y": 30, "breite": 56, "weg": 70, "kipp": -4, "ein": [0.352, 0.376], "aus": [0.494, 0.508] },
+  "zettel": { "x": 113, "y": 4.6, "breite": 43.4 }
+}

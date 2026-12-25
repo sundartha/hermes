@@ -70,6 +70,8 @@ export default {
     "tag.assistentKurz": "Assistant",
     "tag.scrollen": "Scroll",
     "tag.ueberHermes": "via Hermes",
+    "tag.waehlt": "Placing call",
+    "tag.imGespraech": "In call",
   },
   de: {
     "tag.titelAria": "Ein Tag im Leben von Julius Caesar",
@@ -142,5 +144,7 @@ export default {
     "tag.assistentKurz": "Assistent",
     "tag.scrollen": "Scrollen",
     "tag.ueberHermes": "über Hermes",
+    "tag.waehlt": "Wählt",
+    "tag.imGespraech": "Im Gespräch",
   },
 };

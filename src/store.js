@@ -14,6 +14,8 @@ import { macheTexteFassade, makePostgresTexteErzeugt } from "./store/texte-erzeu
 import { fristenEintraege, macheVorspannFristenSql } from "./store/vorspann-fristen-sql.js";
 import { makePostgresVorspannZustand } from "./store/vorspann-zustand.js";
 import { macheLeitungAuflegenSql } from "./store/leitung-auflegen-sql.ts";
+export { makeAuditStore } from "./audit-store.js";
+export { makeDurableAudit } from "./durable-audit.js";
 
 async function oeffnePgSpeicher(makePgStore, runner, schreibvorgaenge) {
   const wache = macheWacheRegister();
@@ -250,9 +252,6 @@ export const {
   plattformBindungenAbgleichen,
   eigenePlattformBindungenSchliessen,
   plattformBindungenWiederOeffnen,
-  load,
-  save,
-  drainFlushes,
   schreibvorgaengeAbwarten,
   newId,
   createCall,
@@ -343,7 +342,6 @@ export const {
   kontoLoeschKandidaten,
   kontoLoeschStand,
   kontoLoeschen,
-  exportTenantData,
   exportTenantDataGelesen,
   zaehleAnrufeSeit,
   updateSettings,
