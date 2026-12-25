@@ -26,6 +26,44 @@
   background: linear-gradient(180deg, #c9dfdc 0, #e7efe2 58%, #f6ead4 100%);
 }
 
+[data-teil="himmel-abend"] {
+  background: linear-gradient(180deg, #54304f 0, #b9604f 48%, #f2b071 100%);
+}
+
+[data-teil="himmel-nacht"] {
+  background: linear-gradient(180deg, #0b0912 0, #151127 70%, #231a36 100%);
+}
+
+.f-sterne {
+  opacity: 0;
+}
+
+.f-so,
+.f-mo {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 50%;
+  will-change: transform;
+}
+
+.f-so {
+  width: 13em;
+  height: 13em;
+  margin: -6.5em 0 0 -6.5em;
+  background: #f6b545;
+  box-shadow: 0 0 0 2.2em rgb(250 196 96 / 34%), 0 0 0 5em rgb(250 196 96 / 16%);
+}
+
+.f-mo {
+  width: 12em;
+  height: 12em;
+  margin: -6em 0 0 -6em;
+  background: #efe7d8;
+  mask: radial-gradient(circle at 30% 36%, transparent 0 49%, #000 50%);
+  visibility: hidden;
+}
+
 .f-r {
   position: absolute;
   left: 50%;
@@ -81,6 +119,12 @@
   font: 700 4.6em/1 var(--sans);
   letter-spacing: 0.2em;
   color: #6a5a86;
+}
+
+.f-zzz.f-zk {
+  font-size: 2em;
+  color: #e9c9a4;
+  z-index: 2;
 }
 
 .f-zzz i,
