@@ -81,10 +81,10 @@ async function letPhoneModuleRun(tab, held) {
   await tab.settle();
 }
 
-function inputTests(onPhone) {
+function inputTests(onPhoneMissingAnchor) {
   for (const [what, act] of Object.entries(INPUTS)) {
     test(`Hat man ${what}, während die Seite noch lädt, scrollt man frei, auch wenn der Rest erst danach lädt`, () =>
-      onPhone(async (tab, homeAtPlans) => {
+      onPhoneMissingAnchor(async (tab, homeAtPlans) => {
         const held = await openWhileLoading(tab, homeAtPlans);
         await act(tab);
         const position = await jumpIntoStory(tab);
@@ -123,6 +123,11 @@ describe("Ein Link auf einen Abschnitt der Startseite /neu/ landet auf dem Handy
     }
   }
 
+  function onPhoneMissingAnchor(check) {
+    const home = { headers: BROWSER_IGNORES_ANCHOR, body: readFileSync(join(site.distDir, HOME, "index.html")) };
+    return onPhone(check, { answer: ({ url }) => (new URL(url).pathname === HOME ? home : null) });
+  }
+
   test("Springt der Browser beim Laden von /neu/#preise weg, auch mehrmals und bevor das Handy-Modul da ist, steht die Seite am Ende auf den Tarifen", () =>
     onPhone(async (tab, homeAtPlans) => {
       const held = await openWhileLoading(tab, homeAtPlans);
@@ -137,19 +142,17 @@ describe("Ein Link auf einen Abschnitt der Startseite /neu/ landet auf dem Handy
     }));
 
   test("Hat der Browser das Ziel schon beim Laden verfehlt und springt nicht mehr, geht die Seite selbst zu den Tarifen", async () => {
-    const home = { headers: BROWSER_IGNORES_ANCHOR, body: readFileSync(join(site.distDir, HOME, "index.html")) };
-    const answer = ({ url }) => (new URL(url).pathname === HOME ? home : null);
-    await onPhone(async (tab) => {
+    await onPhoneMissingAnchor(async (tab) => {
       await tab.open(HOME_AT_PLANS, { scripts: false });
       assert.equal(await tab.evaluate("scrollY"), 0, "Der Browser springt trotzdem selbst zum Ziel, der Test misst nichts");
-    }, { answer });
-    await onPhone(async (tab) => {
+    });
+    await onPhoneMissingAnchor(async (tab) => {
       await openPage(tab, HOME_AT_PLANS);
       await waitForPlans(tab, "Nach dem Öffnen von /neu/#preise");
-    }, { answer });
+    });
   });
 
-  inputTests(onPhone);
+  inputTests(onPhoneMissingAnchor);
 
   test("Nach Neuladen und nach „Zurück“ steht die Seite dort, wo man zuletzt war, nicht wieder auf den Tarifen", () =>
     onPhone(async (tab) => {
