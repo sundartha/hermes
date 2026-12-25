@@ -43,7 +43,7 @@ export function makeNachholliste<Anruf extends Gelesen>({ store, abrechnen, been
   const gemeldet = new Set<string>();
 
   const merke = ({ callId, ende }: Vermerk) => {
-    const gilt = ende ?? vermerke.get(callId)?.ende;
+    const gilt = vermerke.get(callId)?.ende ?? ende;
     vermerke.set(callId, gilt ? { callId, ende: gilt } : { callId });
   };
 
