@@ -1,13 +1,24 @@
-/* Bezahlen (/neu/app/bezahlen), nach vorlage/handy/bezahlen.css. Farben und Schriften kommen aus
-   gestaltung/grundlage.css. Über 1000 px stehen Bestellung und Formular nebeneinander, darunter untereinander. */
+/* Bezahlen (/neu/app/bezahlen), aus vorlage/handy/bezahlen.css. Farben und Schriften kommen aus
+   gestaltung/grundlage.css. Über 1000 px stehen Bestellung und Formular nebeneinander, darunter untereinander.
+   Am Rechner wächst 1rem mit dem Fenster. max(…rem, …px) hält Schrift und Knöpfe dabei groß genug. */
+@media (min-width: 1001px) {
+  :root {
+    font-size: clamp(10px, min(1.7778vh, 1.1111vw), 72px);
+  }
+}
+
 .kasse {
+  --rand: 1.25rem;
+  --rand-links: max(var(--rand), env(safe-area-inset-left));
+  --rand-rechts: max(var(--rand), env(safe-area-inset-right));
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 1fr;
   min-height: 100vh;
   background: var(--wandweiss);
   color: var(--tinte);
-  font-size: 1.0625rem;
+  font-size: max(1.0625rem, 12px);
   overflow-wrap: break-word;
 }
 
@@ -25,11 +36,15 @@
   outline-offset: 0.1875rem;
 }
 
-/* ── Saal mit der Bestellkarte ── */
+.streifen {
+  display: none;
+}
+
+/* ── Saal mit Logo und Bestellkarte ── */
 .saal {
   position: relative;
   isolation: isolate;
-  padding: 1.5rem max(1.25rem, env(safe-area-inset-right)) 1.5rem max(1.25rem, env(safe-area-inset-left));
+  padding: 0.875rem var(--rand-rechts) 1.5rem var(--rand-links);
   background: var(--aubergine);
 }
 
@@ -43,17 +58,145 @@
   opacity: 0.5;
 }
 
+.saal-kopf {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  max-width: 30rem;
+  margin: 0 auto 0.875rem;
+  color: var(--wandweiss);
+}
+
+.saal .marke {
+  gap: 0.625rem;
+  font-size: 1.625rem;
+}
+
+.saal .marke img {
+  width: 1.1em;
+  margin-top: -0.375rem;
+}
+
+.saal .marke small {
+  font-size: max(0.4em, 9px);
+}
+
+@media (max-width: 479px) {
+  .saal .marke small {
+    display: none;
+  }
+}
+
+.saal a {
+  color: var(--wandweiss);
+}
+
+.saal a:focus-visible {
+  outline-color: var(--wandweiss);
+}
+
+/* Der Strich ist eine Unterstreichung und kein Rand, weil der Verweis für den Finger höher ist als sein Text. */
+.kasse .zurueck {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font: 500 max(0.875rem, 12px) / 1 var(--sans);
+  text-decoration: underline 1px rgba(239, 231, 216, 0.45);
+  text-underline-offset: 0.6em;
+  white-space: nowrap;
+}
+
+.kasse .zurueck-seite {
+  display: none;
+}
+
 .karte {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   max-width: 30rem;
   margin-inline: auto;
-  padding: 1.25rem;
+  padding: 1.125rem 1.25rem 0.9375rem;
   border-radius: 1.5rem;
-  background: var(--stein);
+  background: #e8e0d4;
   box-shadow: 0 2.25rem 3.5rem -1.75rem rgba(0, 0, 0, 0.6), 0 0.25rem 0.75rem rgba(0, 0, 0, 0.18);
 }
 
+/* Goldschimmer hinter dem Text, Lichtkante davor */
+.szene {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+
+.glow {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(3rem);
+}
+
+.glow-gold {
+  top: 0.625rem;
+  right: -3.75rem;
+  width: 15rem;
+  height: 15rem;
+  background: rgba(200, 166, 115, 0.6);
+}
+
+.glow-rosa {
+  top: -9.375rem;
+  left: 7.5rem;
+  width: 12.5rem;
+  height: 12.5rem;
+  background: rgba(196, 140, 128, 0.4);
+}
+
+.glow-weiss {
+  bottom: -9.375rem;
+  left: -5.625rem;
+  width: 16.25rem;
+  height: 16.25rem;
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.rim {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .glow-gold {
+    animation: drift-gold 17s ease-in-out infinite alternate;
+  }
+
+  .glow-rosa {
+    animation: drift-rosa 23s ease-in-out infinite alternate;
+  }
+
+  .glow-weiss {
+    animation: drift-gold 29s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes drift-gold {
+  to {
+    transform: translate(-1.625rem, 1.125rem);
+  }
+}
+
+@keyframes drift-rosa {
+  to {
+    transform: translate(1.375rem, -1rem);
+  }
+}
+
 .karte h1 {
-  font: 400 2.25rem/1.05 var(--serif);
+  font: 400 2.25rem/1 var(--serif);
   letter-spacing: -0.01em;
 }
 
@@ -71,55 +214,27 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 0.25rem 1rem;
-  padding: 0.625rem 0.125rem;
+  padding: 0.5rem 0.125rem;
   border-top: 1px solid var(--linie);
-  color: var(--text);
+  font-size: max(0.9375rem, 12px);
+  line-height: 1.25;
 }
 
 .bestellung dd {
-  color: var(--tinte);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 
 .bestellung > .bestellung-heute {
-  padding-bottom: 0;
-  border-top: 0.09375rem solid var(--tinte);
-  color: var(--tinte);
+  padding-top: 0.6875rem;
+  border-top: max(1px, 0.0938rem) solid var(--tinte);
+  font-size: max(1rem, 12px);
   font-weight: 600;
 }
 
 .bestellung .bestellung-heute dd {
   font: 400 2rem/1 var(--serif);
-}
-
-.saal-kopf {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.25rem 1rem;
-  margin-bottom: 1.25rem;
-  color: var(--wandweiss);
-}
-
-.saal .marke small {
-  font-size: 0.6875rem;
-}
-
-.saal a {
-  color: var(--wandweiss);
-}
-
-.saal .zurueck {
-  display: inline-flex;
-  align-items: center;
-  min-height: 2.75rem;
-  font-size: 0.9375rem;
-}
-
-.saal a:focus-visible {
-  outline-color: var(--wandweiss);
+  letter-spacing: -0.01em;
 }
 
 .menge {
@@ -128,21 +243,26 @@
   align-items: center;
   gap: 0.25rem 0.75rem;
   color: var(--text);
-  font-size: 0.875rem;
+  font-size: max(0.875rem, 12px);
   font-weight: 500;
+  line-height: 1.2;
 }
 
 .kasse .menge {
-  margin-top: 0.875rem;
+  margin-top: 0.5rem;
 }
 
+/* Die Balken geben nach, wenn es eng ist: So bleibt der Satz daneben in derselben Zeile. */
 .balken {
   display: flex;
+  flex: 1 1 0;
   gap: 0.25rem;
+  min-width: 3.5rem;
+  max-width: 5.75rem;
 }
 
 .balken i {
-  width: 1.25rem;
+  flex: 1;
   height: 0.625rem;
   background: var(--ocker);
 }
@@ -160,8 +280,9 @@
   border-radius: 62rem;
   background: var(--tinte);
   color: var(--stein);
-  font-size: 0.6875rem;
+  font-size: max(0.6875rem, 11px);
   font-weight: 600;
+  line-height: 1;
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }
@@ -261,7 +382,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0 1rem;
-  min-height: 2.75rem;
+  min-height: 44px;
 }
 
 .liste li span:first-child {
@@ -278,14 +399,18 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 2.75rem;
-  min-height: 2.75rem;
+  min-width: 44px;
+  min-height: 44px;
   font-weight: 600;
 }
 
-/* ── Formular und Meldungen ── */
+/* ── Formular und Meldungen ──
+   Die Körnung liegt im Hintergrund der Spalte, damit sie beim Rollen stehen bleibt. Der Schleier darüber ist
+   --wandweiss mit 80 % und lässt ein Fünftel von ihr durch. */
 .zahlen {
-  padding: 1.75rem max(1.25rem, env(safe-area-inset-right)) 2.5rem max(1.25rem, env(safe-area-inset-left));
+  position: relative;
+  padding: 1.5rem var(--rand-rechts) 2.25rem var(--rand-links);
+  background: linear-gradient(rgba(239, 231, 216, 0.8) 0 0), var(--korn), var(--wandweiss);
 }
 
 .zahlen > * {
@@ -316,31 +441,38 @@
 }
 
 .kauf h2 {
-  font: 400 1.75rem/1.1 var(--serif);
+  font: 400 1.875rem/1.02 var(--serif);
+  letter-spacing: -0.015em;
 }
 
 .kauf #neukunde {
-  margin-bottom: 1.25rem;
+  margin-bottom: 1.125rem;
 }
 
-.kauf #neukunde a {
+.kauf #neukunde a,
+.kauf .kurz a {
   font-weight: 600;
+  text-decoration-thickness: 1px;
 }
 
 .kauf #neukunde p {
   margin-top: 0.375rem;
+  color: var(--text);
+  font-size: max(0.9375rem, 12px);
+  line-height: 1.4;
 }
 
 .kauf #angaben {
   display: grid;
   gap: 0.75rem;
-  margin-bottom: 1.25rem;
+  margin-bottom: 1.375rem;
 }
 
 .kauf #angaben label {
-  margin-bottom: 0.375rem;
-  font-size: 0.9375rem;
+  margin-bottom: 0.3125rem;
+  font-size: max(0.875rem, 12px);
   font-weight: 500;
+  line-height: 1.2;
 }
 
 .kauf input:not([type="checkbox"]) {
@@ -358,9 +490,9 @@
 .kauf input[type="checkbox"] {
   flex: none;
   appearance: none;
-  width: 1.375rem;
-  height: 1.375rem;
-  margin: 0;
+  width: max(1.375rem, 22px);
+  height: max(1.375rem, 22px);
+  margin: 0.0625rem 0 0;
   border: 1px solid transparent;
   border-radius: 0.125rem;
   background: var(--papier);
@@ -390,16 +522,20 @@
 
 .kauf .kurz {
   margin-top: 1.25rem;
-  padding-top: 1rem;
+  padding-top: 1.125rem;
   border-top: 1px solid var(--linie);
-  color: var(--text);
-  font-size: 0.9375rem;
+  font-size: max(0.9375rem, 12px);
+}
+
+.kauf .kurz b {
+  font-weight: 600;
 }
 
 .kauf .haken {
-  margin-top: 0.875rem;
+  margin-top: 0.75rem;
   color: var(--text);
-  font-size: 0.9375rem;
+  font-size: max(0.875rem, 12px);
+  line-height: 1.45;
 }
 
 .kauf .haken label {
@@ -412,12 +548,25 @@
   display: block;
   margin-block: 0.375rem;
   color: var(--rot);
-  font-size: 0.9375rem;
+  font-size: max(0.9375rem, 12px);
   font-weight: 600;
 }
 
 .kasse .hinweis:empty {
   margin: 0;
+}
+
+/* Zu dieser E-Mail gibt es schon ein Konto: ein Zettel mit dem einen nächsten Schritt */
+#kontoHindernis {
+  margin-top: 1rem;
+  padding: 1rem 1.125rem 1.125rem;
+  background: var(--papier);
+  box-shadow: 0 0 0 0.125rem var(--aubergine), 0.25rem 0.25rem 0 rgba(60, 35, 10, 0.18);
+}
+
+#kontoHindernis .hinweis {
+  margin: 0 0 0.875rem;
+  color: var(--tinte);
 }
 
 .kasse button,
@@ -426,14 +575,14 @@
   align-items: center;
   justify-content: center;
   width: 100%;
-  min-height: 3.5rem;
+  min-height: max(3.625rem, 44px);
   padding: 0.75rem 1.25rem;
   border: 1px solid transparent;
   border-radius: 0.125rem;
   background: var(--aubergine);
   box-shadow: 0 0.25rem 0 rgba(0, 0, 0, 0.28);
   color: var(--wandweiss);
-  font: 600 1.125rem/1.2 var(--sans);
+  font: 600 max(1.125rem, 12px) / 1.2 var(--sans);
   text-align: center;
   text-decoration: none;
   cursor: pointer;
@@ -441,14 +590,14 @@
 
 .kasse .klein {
   width: auto;
-  min-height: 2.75rem;
+  min-height: 44px;
   margin-top: 0.375rem;
   padding: 0.75rem 1rem;
   border-color: var(--tinte);
   background: none;
   box-shadow: none;
   color: var(--tinte);
-  font-size: 0.9375rem;
+  font-size: max(0.9375rem, 12px);
 }
 
 .kasse .klein:hover:enabled {
@@ -480,8 +629,13 @@
 }
 
 @media (forced-colors: active) {
-  .saal::before {
+  .saal::before,
+  .szene {
     display: none;
+  }
+
+  .zahlen {
+    background-image: none;
   }
 
   .mass i {
@@ -497,23 +651,56 @@
   }
 }
 
+/* ── Am Rechner: genau ein Bildschirm, nur die rechte Spalte rollt. Darunter folgt der Fuß. ── */
 @media (min-width: 1001px) {
   .kasse {
+    --rand: max(1.75rem, 4.5vw);
     grid-template-columns: minmax(0, 48fr) minmax(0, 52fr);
-    grid-template-rows: auto;
+    grid-template-rows: minmax(0, 1fr);
+    height: 100vh;
+    height: 100svh;
+    min-height: 38rem;
+  }
+
+  .streifen {
+    display: block;
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 5;
+    height: 1.375rem;
+    background: linear-gradient(
+      var(--ocker) 0 0.4375rem,
+      var(--wandweiss) 0.4375rem 0.625rem,
+      var(--rot) 0.625rem 1.0625rem,
+      var(--wandweiss) 1.0625rem 1.1875rem,
+      transparent 1.1875rem
+    );
+    pointer-events: none;
   }
 
   .saal {
-    display: flex;
-    flex-direction: column;
-    padding: 2rem 2.5rem 3.5rem max(2.5rem, env(safe-area-inset-left));
+    padding: 2.5rem 1.25rem 0 var(--rand-links);
+  }
+
+  .saal-kopf {
+    align-items: flex-start;
+    height: 4.25rem;
+    max-width: none;
+    margin: 0;
+  }
+
+  .saal .marke {
+    font-size: 2rem;
+  }
+
+  .kasse .zurueck-oben {
+    display: none;
   }
 
   .karte {
-    width: 100%;
-    margin-block: auto;
-    max-width: 26rem;
-    padding: 1.5rem 1.625rem;
+    max-width: 24rem;
+    margin: 0;
+    padding: 1.5rem 1.625rem 1.25rem;
     border-radius: 2.25rem;
   }
 
@@ -521,23 +708,112 @@
     font-size: 3rem;
   }
 
+  .kasse .menge {
+    margin-top: 0.875rem;
+  }
+
+  .kasse .bestellung {
+    margin-top: 1.25rem;
+  }
+
+  .bestellung > div {
+    padding-block: 0.75rem;
+    font-size: max(1rem, 12px);
+  }
+
+  .bestellung > .bestellung-heute {
+    padding-block: 0.875rem 0.125rem;
+  }
+
   .bestellung .bestellung-heute dd {
     font-size: 2.75rem;
   }
 
+  /* Die leeren Kästen teilen den freien Platz: Der Inhalt steht in der Mitte und bleibt von oben an erreichbar,
+     wenn er höher ist als die Spalte. */
   .zahlen {
-    align-self: center;
-    padding: 3.5rem max(2.5rem, env(safe-area-inset-right)) 3.5rem 2.5rem;
+    --mitte-rueckweg: 3.875rem;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    padding: calc(var(--mitte-rueckweg) + 22px) var(--rand-rechts) 2rem var(--rand);
+    scroll-padding-top: 1.75rem;
+  }
+
+  .zahlen::before,
+  .zahlen::after {
+    content: "";
+    margin-block: auto;
   }
 
   .zahlen > * {
+    flex: none;
+    width: 100%;
     max-width: 35rem;
+  }
+
+  .kasse .zurueck-seite {
+    display: inline-flex;
+    position: absolute;
+    top: calc(var(--mitte-rueckweg) - 22px);
+    right: var(--rand-rechts);
+    width: auto;
+    margin: 0;
+    color: var(--tinte);
+    font-size: max(0.9688rem, 12px);
+    text-decoration-color: rgba(30, 27, 23, 0.4);
+  }
+
+  .kauf h2 {
+    font-size: 3rem;
+  }
+
+  .kauf #neukunde {
+    margin-bottom: 1.25rem;
+  }
+
+  .kauf #neukunde p {
+    margin-top: 0.5rem;
+    font-size: max(1rem, 12px);
   }
 
   .kauf #angaben {
     grid-template-columns: 1fr 1fr;
     align-items: start;
     gap: 1.125rem;
+  }
+
+  .kauf #angaben label {
+    margin-bottom: 0.375rem;
+  }
+
+  .kauf input:not([type="checkbox"]) {
+    height: max(2.875rem, 44px);
+    padding-inline: 1rem;
+    font-size: max(1.0625rem, 16px);
+  }
+
+  .kauf .kurz {
+    padding-top: 1rem;
+  }
+
+  /* Skiplink und Fuß teilt sich die Seite mit allen anderen. Nur hier schrumpft 1rem, nur hier brauchen sie Untergrenzen. */
+  .neu .skip {
+    font-size: max(1rem, 12px);
+  }
+
+  .neu .fu nav a {
+    min-height: max(2.5rem, 40px);
+    font-size: max(0.9375rem, 12px);
+  }
+
+  .neu .fu-recht a {
+    min-height: max(3.125rem, 44px);
+    font-size: max(0.9rem, 12px);
+  }
+
+  .neu .fu-marke small {
+    font-size: max(0.65rem, 9px);
   }
 }
 

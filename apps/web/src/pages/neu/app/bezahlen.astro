@@ -25,13 +25,15 @@ const bars = Array.from({ length: Math.max(...minutes) / Math.min(...minutes) })
   randlos
 >
 <div class="kasse">
+  <div class="streifen" aria-hidden="true"></div>
   <section class="saal" aria-label={t("buchen.bestellungAria", "en")} data-i18n-attr="aria-label:buchen.bestellungAria">
     <div class="saal-kopf">
-      <Marke />
-      <a class="zurueck" data-ansicht="bestellung" href="/#preise" data-i18n="buchen.zurueckPreise" hidden>{t("buchen.zurueckPreise", "en")}</a>
-      <a class="zurueck" data-ansicht="abo" href="/app" data-i18n="buchen.zurueckKonto" hidden>{t("buchen.zurueckKonto", "en")}</a>
+      <Marke><img slot="fluegel" src="/assets/gestaltung/fluegel.png" alt="" width="159" height="240" /></Marke>
+      <a class="zurueck zurueck-oben" data-ansicht="bestellung" href="/#preise" data-i18n="buchen.zurueckPreise" hidden>{t("buchen.zurueckPreise", "en")}</a>
+      <a class="zurueck zurueck-oben" data-ansicht="abo" href="/app" data-i18n="buchen.zurueckKonto" hidden>{t("buchen.zurueckKonto", "en")}</a>
     </div>
     <div class="karte">
+      <div class="szene" aria-hidden="true"><span class="glow glow-gold"></span><span class="glow glow-rosa"></span><span class="glow glow-weiss"></span></div>
       <h1>Hermes <em id="tarifName"></em></h1>
       <p class="menge" data-ansicht="bestellung abo" hidden>
         <span id="mengeBalken" class="balken" aria-hidden="true">{bars.map(() => <i />)}</span>
@@ -77,10 +79,13 @@ const bars = Array.from({ length: Math.max(...minutes) / Math.min(...minutes) })
           <dd></dd>
         </div>
       </dl>
+      <span class="rim" aria-hidden="true"></span>
     </div>
   </section>
 
   <div class="zahlen">
+  <a class="zurueck zurueck-seite" data-ansicht="bestellung" href="/#preise" data-i18n="buchen.zurueckPreise" hidden>{t("buchen.zurueckPreise", "en")}</a>
+  <a class="zurueck zurueck-seite" data-ansicht="abo" href="/app" data-i18n="buchen.zurueckKonto" hidden>{t("buchen.zurueckKonto", "en")}</a>
   <div id="aboMeldung" class="meldung" role="alert" tabindex="-1" hidden>
     <p id="aboMeldungText"></p>
     <p id="aboMeldungKontakt" hidden><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
