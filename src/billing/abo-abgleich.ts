@@ -63,6 +63,7 @@ type Audit = (action: string, req: unknown, detail: string) => unknown;
 
 export interface AbgleichAbhaengigkeiten {
   tenant: string;
+  ohneRuecknahmeMail?: boolean;
   deps: {
     store: Store;
     billing: NonNullable<Billing>;
@@ -246,7 +247,7 @@ async function kuendigungNachfuehren(auftrag: AbgleichAbhaengigkeiten, zustand: 
   if (zustand.kuendigungVorgemerkt && !warVorgemerkt) await kuendigungVormerken(auftrag, zustand, davor.planSlug ?? null);
   if (!zustand.kuendigungVorgemerkt && warVorgemerkt) {
     await kuendigungVerwerfen(auftrag, zustand);
-    await ruecknahmeVormerken(auftrag, zustand, davor.planSlug ?? null);
+    if (!auftrag.ohneRuecknahmeMail) await ruecknahmeVormerken(auftrag, zustand, davor.planSlug ?? null);
   }
 }
 

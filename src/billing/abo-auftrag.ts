@@ -176,9 +176,9 @@ async function ausfuehren(auftrag: AboAuftrag, { tenant, customerId, dienste }: 
   return erledige(auftrag, { tenant, billing, config, laufend: gelesen.wert, neuLesen });
 }
 
-async function abgleichNachAuftrag({ tenant, dienste }: Anfrage): Promise<void> {
+async function abgleichNachAuftrag({ tenant, dienste }: Anfrage, auftrag: AboAuftrag): Promise<void> {
   try {
-    await aboAbgleichen({ tenant, deps: dienste });
+    await aboAbgleichen({ tenant, deps: dienste, ohneRuecknahmeMail: auftrag.art === "upgrade" });
   } catch (err) {
     const grund = err instanceof Error ? err.message : String(err);
     console.error(`[abo-auftrag] Abgleich fehlgeschlagen tenant=${tenant}: ${grund}`);
@@ -193,7 +193,7 @@ export async function aboAuftragAusfuehren(auftrag: AboAuftrag, anfrage: Anfrage
     ausgang = ergebnis.ok ? ergebnis.wert.status : ergebnis.fehler;
     return ergebnis;
   } finally {
-    await abgleichNachAuftrag(anfrage);
+    await abgleichNachAuftrag(anfrage, auftrag);
     dienste.audit?.(`self_service_subscription_${auftrag.art}`, dienste.req, `tenant=${tenant} outcome=${ausgang}`);
   }
 }
