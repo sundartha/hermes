@@ -133,7 +133,7 @@
   opacity: 0.55;
 }
 
-.fp-ruhe span {
+.fp-ruhe > span {
   position: absolute;
   left: 0;
   right: 0;

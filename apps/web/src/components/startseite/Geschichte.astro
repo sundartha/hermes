@@ -43,19 +43,22 @@ const lage = fassung === "handy" ? handy : desktop;
   <div class="fa-stage" data-teil="buehne" aria-hidden="true">
     <Welt fassung={fassung} lage={lage} />
     <div class="fa-vorn" data-teil="vorn">
-      <div class="fa-titel" data-teil="titel">
-        <p><Text schluessel="tag.titelOben" /></p>
-        <h2>Julius Caesar</h2>
-      </div>
-      <p class="fa-uhr" data-teil="uhr"><b data-teil="uhrzeit">06:30</b><Text schluessel={ablauf.orte[0][1]} data-teil="ort" /></p>
-      <Text tag="p" class="fa-satz" data-teil="satz" schluessel={ablauf.saetze[0][2]} />
-      <div class="fa-chat">
-        {ablauf.blasen.map((blase) => <Blase blase={blase} />)}
+      <div class="fa-rahmen">
+        <div class="fa-titel" data-teil="titel">
+          <p><Text schluessel="tag.titelOben" /></p>
+          <h2><span>Julius</span> <span>Caesar</span></h2>
+          {fassung === "desktop" && <Text class="fa-scrollen" data-teil="scrollen" schluessel="tag.scrollen" />}
+        </div>
+        <p class="fa-uhr" data-teil="uhr"><b data-teil="uhrzeit">06:30</b><Text schluessel={ablauf.orte[0][1]} data-teil="ort" /></p>
+        {fassung === "desktop" && <Text tag="p" class="fa-satz" data-teil="satz" schluessel={ablauf.saetze[0][2]} />}
+        <div class="fa-chat">
+          {ablauf.blasen.map((blase) => <Blase blase={blase} />)}
+        </div>
+        <p class="fa-schluss" data-teil="schluss">
+          <Text schluessel="tag.schluss1" /><Text schluessel="tag.schluss2" /><Text tag="em" schluessel="tag.schluss3" /><em><Text schluessel="tag.schluss4" />.</em>
+        </p>
       </div>
       {fassung === "handy" && <Text tag="p" class="fa-weiter" data-teil="weiter" schluessel="tag.weiter" />}
-      <p class="fa-schluss" data-teil="schluss">
-        <Text schluessel="tag.schluss1" /><Text schluessel="tag.schluss2" /><Text schluessel="tag.schluss3" /><Text schluessel="tag.schluss4" />
-      </p>
     </div>
   </div>
   {fassung === "handy" && <i class="fa-ende" aria-hidden="true"></i>}
