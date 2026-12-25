@@ -221,3 +221,56 @@ export function kuendigung({ sprache, planSlug, daten }: OffeneKundenmail): Mail
     ],
   });
 }
+
+const RUECKNAHME_DATEN = z.object({ naechsteAbbuchung: z.coerce.date().nullable() });
+
+const RUECKNAHME_WORTE = {
+  de: {
+    betreff: "Deine Kündigung ist zurückgenommen",
+    vorschau: "Dein Abo läuft weiter.",
+    titel: "Schön, dass du bleibst.",
+    schild: ["APHRODITE", "Glaubt an zweite Chancen."],
+    anrede: "Hallo,",
+    einleitung: "deine Kündigung ist zurückgenommen. Dein Abo läuft weiter wie bisher.",
+    tarif: "Tarif",
+    preis: (preis: string) => ["Preis", `${preis} im Monat`] as const,
+    abbuchung: "Nächste Abbuchung",
+  },
+  en: {
+    betreff: "Your cancellation has been withdrawn",
+    vorschau: "Your subscription continues.",
+    titel: "Glad you're staying.",
+    schild: ["APHRODITE", "Believes in second chances."],
+    anrede: "Hello,",
+    einleitung: "your cancellation has been withdrawn. Your subscription continues as before.",
+    tarif: "Plan",
+    preis: (preis: string) => ["Price", `${preis} per month`] as const,
+    abbuchung: "Next payment",
+  },
+} as const;
+
+export function ruecknahme({ sprache, planSlug, daten }: OffeneKundenmail): Mailtext {
+  const { naechsteAbbuchung } = RUECKNAHME_DATEN.parse(daten);
+  const worte = RUECKNAHME_WORTE[sprache];
+  const plan = planSlug ? findPlan(planSlug) : null;
+  return gestalteKundenmail({
+    sprache,
+    betreff: worte.betreff,
+    vorschau: worte.vorschau,
+    titel: worte.titel,
+    bueste: "aphrodite",
+    schild: worte.schild,
+    inhalt: [
+      absatz(worte.anrede),
+      absatz(worte.einleitung),
+      {
+        art: "daten",
+        zeilen: [
+          [worte.tarif, plan ? `Hermes ${plan.name}` : "Hermes"],
+          ...(plan ? [worte.preis(betrag(plan.amountCents, sprache))] : []),
+          ...(naechsteAbbuchung ? [[worte.abbuchung, datumFormat(sprache, false).format(naechsteAbbuchung)] as const] : []),
+        ],
+      },
+    ],
+  });
+}

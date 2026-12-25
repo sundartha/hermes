@@ -111,7 +111,7 @@ const stirbt = (db, kennung) => db.query("DELETE FROM instanz_lebenszeichen WHER
 async function abgleichenUndAbarbeiten(...instanzen) {
   await Promise.all(instanzen.map((eine) => eine.orchestrator.reconcileOrphanedProvisioning()));
   for (const eine of instanzen) await eine.orchestrator.runProvisioningDrainExclusive();
-  for (const eine of instanzen) await eine.store.drainFlushes();
+  for (const eine of instanzen) await eine.store.schreibvorgaengeAbwarten();
 }
 
 function meldungen(t) {
@@ -124,7 +124,6 @@ async function auftragVonA(umgebung) {
   const a = await instanz(umgebung, KENNUNG_A);
   await lebt(umgebung.db, KENNUNG_A);
   assert.equal((await a.orchestrator.queueProvisioning(NUMMER_ID, MANDANT)).ok, true);
-  await a.store.drainFlushes();
   return a;
 }
 
@@ -224,9 +223,6 @@ test("Nummernkauf: der Abgleich von B laesst den Kauf der lebenden A stehen, nac
   await lebt(umgebung.db, KENNUNG_B);
   await b.orchestrator.reconcileOrphanedProvisioning();
   await a.orchestrator.runProvisioningDrainExclusive();
-  await a.store.drainFlushes();
-  b.store.save();
-  await b.store.drainFlushes();
   const [auftrag] = await lesen(umgebung.db, "SELECT status, instanz FROM provisioning_job");
   const [nummer] = await lesen(umgebung.db, "SELECT status, e164, provider_number_id FROM number WHERE id = $1", [NUMMER_ID]);
   assert.deepEqual({ ...auftrag }, { status: "done", instanz: KENNUNG_A });
@@ -327,7 +323,7 @@ test("Nummernkauf: ist beim Abgleich kein offener Auftrag abzuschliessen, schrei
   ];
   const vorher = await zeilenstand();
   await b.orchestrator.reconcileOrphanedProvisioning();
-  await b.store.drainFlushes();
+  await b.store.schreibvorgaengeAbwarten();
   assert.deepEqual(await zeilenstand(), vorher);
 });
 

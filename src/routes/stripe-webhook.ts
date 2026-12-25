@@ -18,7 +18,7 @@ type Abhaengigkeiten = Omit<AbgleichDeps, "config" | "req"> & {
   sendeAlarm: Alarm;
   config: Konfiguration;
   messaging: unknown;
-  mandantFuerStripeKunde: (kunde: string) => Promise<{ id: string } | null | undefined> | { id: string } | null | undefined;
+  mandantFuerStripeKunde: (kunde: string) => Promise<{ id?: string | undefined } | null | undefined> | { id?: string | undefined } | null | undefined;
 };
 
 interface Anfrage {
