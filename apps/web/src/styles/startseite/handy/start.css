@@ -117,10 +117,24 @@
   top: calc(6.2 * var(--e));
 }
 
-.hs-name {
+.hy-namen {
+  position: relative;
+  width: 100%;
+  height: calc(2 * var(--e));
   margin-top: calc(1.9 * var(--e));
+}
+
+.hy-namen span {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  text-align: center;
   font: 600 calc(1.75 * var(--e)) / calc(2 * var(--e)) var(--handy);
   letter-spacing: -0.018em;
+}
+
+.hy-namen span.an {
+  opacity: 1;
 }
 
 .hs-telefon .hy-ueber {

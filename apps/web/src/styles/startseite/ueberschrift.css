@@ -1,4 +1,4 @@
-/* „Dein Claude ruft an.“ (components/startseite/Ueberschrift.astro). Größe und Bewegung setzt die Fassung. */
+/* „Dein Claude ruft an.“ (components/startseite/Ueberschrift.astro). Die Größe setzt die Fassung. */
 h1 .z {
   display: block;
 }
@@ -32,4 +32,35 @@ h1 .z {
 
 .ki[data-anrufer="muse"] {
   color: #7db8ff;
+}
+
+/* Beim Wechsel geht erst der alte Name, dann kommt der neue (scripts/startseite/assistenten.js). */
+.ki.geht {
+  animation: ki-geht 0.34s cubic-bezier(0.5, 0, 0.75, 0) forwards;
+}
+
+.ki.kommt {
+  animation: ki-kommt 0.72s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes ki-geht {
+  to {
+    opacity: 0;
+    transform: translateY(-0.16em);
+    filter: blur(8px);
+  }
+}
+
+@keyframes ki-kommt {
+  from {
+    opacity: 0;
+    transform: translateY(0.2em);
+    filter: blur(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ki:is(.geht, .kommt) {
+    animation: none;
+  }
 }
