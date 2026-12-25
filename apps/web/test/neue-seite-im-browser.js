@@ -15,6 +15,7 @@ const HTTP_NOT_FOUND = 404;
 const KEYS = Object.freeze({
   Tab: { key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 },
   Enter: { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" },
+  ArrowLeft: { key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 },
 });
 const VIOLATIONS = "__cspVerstoesse";
 
@@ -178,6 +179,31 @@ function pageRecorder(send, sessionId, origin) {
   };
 }
 
+async function imitateVisitor(send, sessionId, { userAgent, browserLanguage }) {
+  const language = browserLanguage.split("-")[0];
+  await send("Emulation.setUserAgentOverride", { userAgent, acceptLanguage: `${browserLanguage},${language}` }, sessionId);
+  await send("Emulation.setLocaleOverride", { locale: browserLanguage }, sessionId);
+  await send("Emulation.setScrollbarsHidden", { hidden: true }, sessionId);
+  await send("Emulation.setFocusEmulationEnabled", { enabled: true }, sessionId);
+}
+
+function inputTools(send, sessionId) {
+  async function clickAt(left, top) {
+    const event = { "x": left, "y": top, button: "left", clickCount: 1 };
+    await send("Input.dispatchMouseEvent", { ...event, type: "mousePressed" }, sessionId);
+    await send("Input.dispatchMouseEvent", { ...event, type: "mouseReleased" }, sessionId);
+  }
+
+  async function readAloud(expression) {
+    const { result } = await send("Runtime.evaluate", { expression }, sessionId);
+    if (!result.objectId) throw new Error(`Kein Element für den Vorlesebaum: ${expression}`);
+    const { nodes } = await send("Accessibility.queryAXTree", { objectId: result.objectId }, sessionId);
+    return nodes.filter((node) => !node.ignored).map((node) => ({ role: node.role?.value ?? "", name: node.name?.value ?? "" }));
+  }
+
+  return { clickAt, readAloud };
+}
+
 export async function assertClean(tab, { erlaubt = [] } = {}) {
   assert.deepEqual(await tab.violations(), [], "Die Seite verstößt gegen die Content-Security-Policy aus render.yaml");
   const foreign = tab.foreign.filter((url) => !erlaubt.includes(url));
@@ -198,7 +224,7 @@ export async function startBrowser(chrome, origin) {
     if (page) page.handle(message);
   });
 
-  async function openTab({ width, height, browserLanguage = "en-US", beforeScripts = [] }) {
+  async function openTab({ width, height, browserLanguage = "en-US", cutout = 0, beforeScripts = [] }) {
     const { browserContextId } = await send("Target.createBrowserContext", { disposeOnDetach: true });
     const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId });
     const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
@@ -210,12 +236,11 @@ export async function startBrowser(chrome, origin) {
     await send("Fetch.enable", { patterns: [{ urlPattern: "*" }] }, sessionId);
     await send("Page.addScriptToEvaluateOnNewDocument", { source: RECORD_VIOLATIONS }, sessionId);
     for (const source of beforeScripts) await send("Page.addScriptToEvaluateOnNewDocument", { source }, sessionId);
-    const language = browserLanguage.split("-")[0];
-    await send("Emulation.setUserAgentOverride", { userAgent, acceptLanguage: `${browserLanguage},${language}` }, sessionId);
-    await send("Emulation.setLocaleOverride", { locale: browserLanguage }, sessionId);
+    await imitateVisitor(send, sessionId, { userAgent, browserLanguage });
     const setSize = (size) =>
       send("Emulation.setDeviceMetricsOverride", { width: size.width, height: size.height, deviceScaleFactor: 1, mobile: false }, sessionId);
     await setSize({ width, height });
+    if (cutout) await send("Emulation.setSafeAreaInsetsOverride", { insets: { left: cutout, right: cutout } }, sessionId);
 
     const { evaluate, until, settle } = pageTools(send, sessionId);
 
@@ -236,6 +261,7 @@ export async function startBrowser(chrome, origin) {
       evaluate,
       until,
       settle,
+      ...inputTools(send, sessionId),
       async open(path, { scripts = true } = {}) {
         const before = page.loads();
         if (!scripts) await send("Emulation.setScriptExecutionDisabled", { value: true }, sessionId);

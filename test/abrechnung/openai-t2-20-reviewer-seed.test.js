@@ -18,7 +18,6 @@ import {
 } from "../helpers.js";
 import { PG_SPEICHER_MARKE, SPION_MARKE } from "../_import-spion-store.mjs";
 import { POOL_OFFEN_MARKE, POOL_ZU_MARKE } from "../helpers/pool-spion.mjs";
-import * as ops from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import {
   REVIEWER_SEED_CALLS,
@@ -26,7 +25,7 @@ import {
   reviewerSeedEndedAtIso,
   zaehleSeedAnrufeImFenster,
 } from "../../scripts/lib/reviewer-demo-seed.mjs";
-import { makePgTestStore } from "../pg-helpers.js";
+import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import { MS_PER_HOUR } from "../../src/utils/timer.ts";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
@@ -588,9 +587,7 @@ const HERZSCHLAG_ZEHN_TAGE_H = HERZSCHLAG_TAGE * HOURS_PER_DAY;
 
 async function geseedeterSpeicher({ seedMs, endedAtIso }) {
   const { store } = await makePgTestStore();
-  const state = store.load();
-  ops.registerTenant(state, REVIEWER_TENANT, { firstName: "Reviewer", idpSubject: REVIEWER_SUB });
-  await store.save();
+  await legeMandantAn(store, REVIEWER_TENANT, { firstName: "Reviewer", ownerName: "Reviewer", idpSubject: REVIEWER_SUB });
   const ende =
     endedAtIso ??
     reviewerSeedEndedAtIso({

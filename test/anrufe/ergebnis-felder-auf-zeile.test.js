@@ -79,7 +79,6 @@ async function mitAnruf() {
   const a = await neueInstanz(db);
   const call = a.createCall({ direction: "outbound", from: "+4930555006759", to: "+4915112346759", goal: "Termin vereinbaren", tenantId: KUNDE, provider: "telnyx" });
   await a.persistCall(call.id);
-  await a.drainFlushes();
   return { db, a, callId: call.id };
 }
 
@@ -178,7 +177,7 @@ const SPERRE_SQL = `CREATE FUNCTION ergebnis_gesperrt() RETURNS trigger AS $$ BE
 const SPERRE_AUFHEBEN_SQL = `DROP TRIGGER ergebnis_gesperrt ON call`;
 
 for (const { name, schreibe, erwartet, eigenschaften } of SCHREIBER) {
-  test(`6759 K1: ${name}: A schreibt, A liefert seinen Anruf mit dem Wert, und B speichert danach seine Kopie, die Zeile behaelt den Wert von A`, async () => {
+  test(`6759 K1: ${name}: A schreibt, A liefert seinen Anruf mit dem Wert, und B schreibt danach etwas anderes an diesem Anruf, die Zeile behaelt den Wert von A`, async () => {
     const { db, a, callId } = await mitAnruf();
     hatSchreiber(a, name);
     const b = await neueInstanz(db);
@@ -188,10 +187,8 @@ for (const { name, schreibe, erwartet, eigenschaften } of SCHREIBER) {
     assert.deepEqual(felderVon(geliefert, eigenschaften), felderVon(gelesen, eigenschaften), `${name} liefert der schreibenden Instanz ihren Anruf mit den Werten der Zeile`);
     traegtWerte(geliefert, eigenschaften, `${name} liefert den Anruf mit dem geschriebenen Wert`);
     traegtWerte(gelesen, eigenschaften, `nach ${name} liest A den Wert an seinem Anruf`);
-    await a.drainFlushes();
-    await b.save();
-    await b.drainFlushes();
-    assert.deepEqual(await zeileVon(db, callId), { ...LEER, ...erwartet }, `das Speichern der Kopie von B ueberschreibt ${name} von A nicht`);
+    await b.recordCostProfile(callId, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI);
+    assert.deepEqual(await zeileVon(db, callId), { ...LEER, ...erwartet }, `das naechste Schreiben von B ueberschreibt ${name} von A nicht`);
   });
 
   test(`6759 K1: ${name}: eine Instanz ohne Kopie des Anrufs schreibt den Wert auf die Zeile und liefert den Anruf mit dem Wert`, async () => {
@@ -216,16 +213,14 @@ for (const { name, schreibe, erwartet, eigenschaften } of SCHREIBER) {
     assert.equal(await statusVon(db, callId), "completed", `nach dem abgelehnten ${name} endet der Anruf trotzdem`);
   });
 
-  test(`6759 K6: ${name}: ein abgelehntes Schreiben holt das naechste Speichern nicht nach`, async () => {
+  test(`6759 K6: ${name}: ein abgelehntes Schreiben holt das naechste Schreiben am selben Anruf nicht nach`, async () => {
     const { db, a, callId } = await mitAnruf();
     hatSchreiber(a, name);
     await db.exec(SPERRE_SQL);
     await fehlerVon(() => schreibe(a, callId));
-    await fehlerVon(() => a.drainFlushes());
     await db.exec(SPERRE_AUFHEBEN_SQL);
-    await a.save();
-    await a.drainFlushes();
-    assert.deepEqual(await zeileVon(db, callId), LEER, `das Speichern nach dem abgelehnten ${name} schreibt den Wert nicht`);
+    await a.recordCostProfile(callId, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI);
+    assert.deepEqual(await zeileVon(db, callId), LEER, `das naechste Schreiben nach dem abgelehnten ${name} schreibt den Wert nicht`);
   });
 
   test(`6759 K1: ${name}: zu einer unbekannten Kennung liefert der Schreiber null, und der eigene Anruf von A bleibt bei A und bewacht`, async () => {
@@ -239,15 +234,14 @@ for (const { name, schreibe, erwartet, eigenschaften } of SCHREIBER) {
     assert.equal(await zeilenZahl(db, UNBEKANNTE_KENNUNG), 0, `${name} zu einer unbekannten Kennung legt keine Zeile an`);
   });
 
-  test(`6759 K3: ${name}: fehlt die Zeile eines Anrufs von A, liefert der Schreiber null, und A bewacht ihn schon vor dem naechsten Speichern nicht mehr`, async () => {
+  test(`6759 K3: ${name}: fehlt die Zeile eines Anrufs von A, liefert der Schreiber null, und A bewacht ihn schon vor dem naechsten Schreiben nicht mehr`, async () => {
     const { db, a, callId } = await mitAnruf();
     hatSchreiber(a, name);
     await loescheZeile(db, callId);
     assert.equal(await schreibe(a, callId), null, `${name} zu einer geloeschten Zeile liefert null, auch wenn A den Anruf angelegt hat`);
-    assert.equal(a.anrufHierBewacht(callId), false, `nach ${name} zu einer geloeschten Zeile bewacht A den Anruf schon vor dem Speichern nicht mehr`);
-    await a.save();
-    await a.drainFlushes();
-    assert.equal(await zeilenZahl(db, callId), 0, `nach ${name} zu einer geloeschten Zeile legt das Speichern sie nicht wieder an`);
+    assert.equal(a.anrufHierBewacht(callId), false, `nach ${name} zu einer geloeschten Zeile bewacht A den Anruf schon vor dem naechsten Schreiben nicht mehr`);
+    await a.recordCostProfile(callId, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI);
+    assert.equal(await zeilenZahl(db, callId), 0, `nach ${name} zu einer geloeschten Zeile legt das naechste Schreiben sie nicht wieder an`);
   });
 }
 

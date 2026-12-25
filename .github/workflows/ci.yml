@@ -414,7 +414,7 @@ jobs:
             exit 1
           fi
           mapfile -t dateien <<< "$liste"
-          npm test -- "${dateien[@]}" -- --test-concurrency=4
+          exec npm test -- "${dateien[@]}" -- --test-concurrency=4
 
       - name: Tests des aufrufenden Repos
         if: inputs.hermes_ref
@@ -838,7 +838,7 @@ jobs:
             exit 1
           fi
           mapfile -t dateien <<< "$liste"
-          npm test -- "${dateien[@]}" --ohne-ueberspringen --chrome-pruefen -- --test-concurrency=4
+          exec npm test -- "${dateien[@]}" --ohne-ueberspringen --chrome-pruefen -- --test-concurrency=4
 
       - name: Protokoll bei Rot hochladen
         if: failure()

@@ -13,18 +13,20 @@ const KAUF_S = Date.UTC(2026, 11, 24, 10, 0) / 1000;
 const KUENDIGUNG_S = Date.UTC(2026, 11, 24, 13, 5) / 1000;
 const ZWEITE_KUENDIGUNG_S = Date.UTC(2026, 11, 28, 9, 30) / 1000;
 const ENDE_S = Date.UTC(2027, 0, 24, 10, 0) / 1000;
+const FESTES_ENDE_S = Date.UTC(2027, 1, 10, 10, 0) / 1000;
 const BETREFF_DE = "Bestätigung deiner Kündigung";
 const BETREFF_EN = "Confirmation of your cancellation";
 const KUENDIGUNG_ZEILEN = "SELECT * FROM kundenmail WHERE tenant_id = $1 AND thema = 'kuendigung' ORDER BY id";
 
+const posten = (tarif, weiteres = {}) => ({
+  data: [{ id: "si_vertrag_kauf", price: { id: PREIS_JE_TARIF[tarif] }, current_period_start: KAUF_S, ...weiteres }],
+});
 const proAbo = (weiteres = {}) =>
   gekauftesAbo({
     tarif: "business",
     abgeschlossen: KAUF_S,
     latest_invoice: "in_bezahlt",
-    items: {
-      data: [{ id: "si_vertrag_kauf", price: { id: PREIS_JE_TARIF.business }, current_period_start: KAUF_S, current_period_end: ENDE_S }],
-    },
+    items: posten("business", { current_period_end: ENDE_S }),
     ...weiteres,
   });
 const gekuendigt = (weiteres = {}) => proAbo({ cancel_at_period_end: true, canceled_at: KUENDIGUNG_S, ...weiteres });
@@ -45,7 +47,10 @@ function angenommen(antwort, meldung) {
 }
 
 async function proGekauft(hermes, sprache = "de") {
-  const kauf = proAbo({ sprache });
+  await gekauft(hermes, proAbo({ sprache }));
+}
+
+async function gekauft(hermes, kauf) {
   hermes.stripeMeldet([kauf]);
   angenommen(await hermes.sende(aboAngelegt(kauf)), "Testaufbau: der Kauf wird angenommen");
   await hermes.kundenmailLauf();
@@ -217,5 +222,66 @@ test("Bestandskunde beim Ausrollen, dessen Kündigung schon in der Abo-Kopie ste
 
     assert.equal(hermes.mailsAnKunden().length, 0, `der Bestandskunde bekommt keine Mail; gekommen: ${betreffe(hermes.mailsAnKunden())}`);
     assert.equal((await kuendigungsZeilen(hermes)).length, 0, "es liegt keine Zeile zum Thema kuendigung in der Ausgangsliste");
+  });
+});
+
+test("Kündigung und Rücknahme, bevor der Versandlauf kam: der Kunde bekommt keine Kündigungsbestätigung mehr", { timeout: ZEITGRENZE_MS }, async (t) => {
+  t.mock.method(console, "error", () => {});
+  t.mock.method(console, "warn", () => {});
+  await mitHermes(t, { abos: [] }, async (hermes) => {
+    await proGekauft(hermes);
+
+    await stripeMeldet(hermes, gekuendigt());
+    assert.equal((await kuendigungsZeilen(hermes)).length, 1, "Testaufbau: die Bestätigung wartet in der Ausgangsliste auf den Versand");
+    await stripeMeldet(hermes, zurueckgenommen());
+    await hermes.kundenmailLauf();
+
+    assert.equal(kuendigungsmails(hermes).length, 0, `die Kündigung gilt nicht mehr und wird nicht bestätigt; alle Mails: ${betreffe(hermes.mailsAnKunden())}`);
+  });
+});
+
+test("Wechsel von Starter zu Pro und Kündigung in derselben Stripe-Meldung: die Bestätigung nennt den neuen Tarif Hermes Pro", { timeout: ZEITGRENZE_MS }, async (t) => {
+  t.mock.method(console, "error", () => {});
+  t.mock.method(console, "warn", () => {});
+  await mitHermes(t, { abos: [] }, async (hermes) => {
+    await gekauft(hermes, proAbo({ items: posten("starter", { current_period_end: ENDE_S }) }));
+
+    await stripeMeldet(hermes, gekuendigt());
+    await hermes.kundenmailLauf();
+
+    const mails = kuendigungsmails(hermes);
+    assert.equal(mails.length, 1, `genau eine Kündigungsbestätigung; alle Mails: ${betreffe(hermes.mailsAnKunden())}`);
+    assert.ok(hatZeile(mails[0], "Vertrag: Hermes Pro"), `gekündigt ist der Vertrag über Hermes Pro: ${mails[0].text}`);
+  });
+});
+
+test("Kündigung, zu der Stripe kein Enddatum nennt: die Bestätigung kommt ohne die Angabe „Endet am“", { timeout: ZEITGRENZE_MS }, async (t) => {
+  t.mock.method(console, "error", () => {});
+  t.mock.method(console, "warn", () => {});
+  await mitHermes(t, { abos: [] }, async (hermes) => {
+    await proGekauft(hermes);
+
+    await stripeMeldet(hermes, gekuendigt({ items: posten("business") }));
+    await hermes.kundenmailLauf();
+
+    const mails = kuendigungsmails(hermes);
+    assert.equal(mails.length, 1, `genau eine Kündigungsbestätigung; alle Mails: ${betreffe(hermes.mailsAnKunden())}`);
+    assert.ok(!mails[0].text.includes("Endet am"), `der Text nennt kein erfundenes Ende: ${mails[0].text}`);
+    assert.ok(!mails[0].html.includes("Endet am"), `das HTML nennt kein erfundenes Ende: ${mails[0].html}`);
+  });
+});
+
+test("Kündigung zu einem festen Datum nach dem Periodenende: die Bestätigung nennt das feste Datum als Ende", { timeout: ZEITGRENZE_MS }, async (t) => {
+  t.mock.method(console, "error", () => {});
+  t.mock.method(console, "warn", () => {});
+  await mitHermes(t, { abos: [] }, async (hermes) => {
+    await proGekauft(hermes);
+
+    await stripeMeldet(hermes, gekuendigt({ cancel_at_period_end: false, cancel_at: FESTES_ENDE_S }));
+    await hermes.kundenmailLauf();
+
+    const mails = kuendigungsmails(hermes);
+    assert.equal(mails.length, 1, `genau eine Kündigungsbestätigung; alle Mails: ${betreffe(hermes.mailsAnKunden())}`);
+    assert.ok(hatZeile(mails[0], "Endet am: 10.02.2027"), `der Vertrag endet am festen Datum, nicht am Periodenende 24.01.2027: ${mails[0].text}`);
   });
 });

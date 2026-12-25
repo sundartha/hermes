@@ -10,6 +10,7 @@ import { makePgStore, BOOTSTRAP_TENANT_ID } from "../src/store/pg.js";
 import { macheSpeicherSperre } from "../src/store/pg.js";
 import { applySchema, schemaDdl } from "../src/db/migrate.js";
 import { migrate } from "../src/db/migrate.js";
+import { laufendeAusgaben, warteAuf } from "./gemeinsam/instanz-ausgabe.js";
 import { frageKind, uhrDesKindes } from "./gemeinsam/kind-fragen.js";
 import { aufraeumenVormerken, neuePglite, vorlage } from "./pglite-helfer.js";
 
@@ -30,16 +31,17 @@ function kindEndeFehler(kind, ausgabe) {
 export async function warteBis(t, { quellen = [], kind, ausgabe } = {}, bedingung) {
   const signal = t?.signal;
   if (!signal) throw new Error("warteBis braucht den Testkontext t mit t.signal: die Zeitgrenze des Tests ist die einzige Frist");
-  return new Promise((resolve, reject) => {
-    const lauf = { zuletzt: undefined, laeuft: false, nochmal: false, fertig: false };
+  const lauf = { zuletzt: undefined, laeuft: false, nochmal: false, fertig: false };
+  const stand = () => `zuletzt gelesen: ${JSON.stringify(lauf.zuletzt)}`;
+  const arbeit = (abbruch) => new Promise((resolve, reject) => {
     const beiAenderung = () => void pruefen();
-    const beimAbbruch = () => beenden(new Error(`Bedingung bis zur Zeitgrenze des Tests nicht erfuellt; zuletzt gelesen: ${JSON.stringify(lauf.zuletzt)}`));
+    const beimAbbruch = () => beenden(new Error(`Bedingung bis zur Zeitgrenze des Tests nicht erfuellt; ${stand()}`));
     const beimEnde = () => beenden(kindEndeFehler(kind, ausgabe));
     function beenden(fehler, wert) {
       if (lauf.fertig) return;
       lauf.fertig = true;
       for (const quelle of quellen) quelle.off("aenderung", beiAenderung);
-      signal.removeEventListener("abort", beimAbbruch);
+      abbruch.removeEventListener("abort", beimAbbruch);
       kind?.off("close", beimEnde);
       if (fehler) reject(fehler);
       else resolve(wert);
@@ -63,13 +65,14 @@ export async function warteBis(t, { quellen = [], kind, ausgabe } = {}, bedingun
         lauf.laeuft = false;
       }
     }
-    if (signal.aborted) return beimAbbruch();
+    if (abbruch.aborted) return beimAbbruch();
     if (kind && kindLaeuftNicht(kind)) return beimEnde();
-    signal.addEventListener("abort", beimAbbruch, { once: true });
+    abbruch.addEventListener("abort", beimAbbruch, { once: true });
     kind?.once("close", beimEnde);
     for (const quelle of quellen) quelle.on("aenderung", beiAenderung);
     void pruefen();
   });
+  return warteAuf(() => `Bedingung, ${stand()}`, arbeit, signal);
 }
 
 const ROLLE_OHNE_SUPERUSER = "migrations_rolle";
@@ -219,6 +222,7 @@ export async function oeffneFassadeAufPglite() {
 
 const ABBILD_VARIABLE = "HERMES_PGLITE_ABBILD";
 const KIND_ROLLE = "hermes_dienst";
+export const HERMES_VERBINDUNGEN = "hermes";
 
 export async function neueHermesDatenbank() {
   const abbildDatei = process.env[ABBILD_VARIABLE];
@@ -369,7 +373,6 @@ async function kindNeuStarten({ child, vorbereitet }) {
   }
   const { optionen } = vorbereitet;
   const naechste = { ...vorbereitet, bestand: {}, optionen: { ...optionen, env: { ...optionen.env, [ABBILD_VARIABLE]: abbild } } };
-  const { laufendeAusgaben } = await import("./gemeinsam/instanz-ausgabe.js");
   const kind = spawn(process.execPath, [KIND_SKRIPT], naechste.optionen);
   const { ausgabe, ereignisse } = ausgabeSammeln(kind);
   laufendeAusgaben.add(ausgabe);
@@ -386,7 +389,6 @@ async function kindNeuStarten({ child, vorbereitet }) {
 
 export async function starteHermesAufPglite(optionen = {}) {
   const vorbereitet = await kindVorbereiten(optionen);
-  const { laufendeAusgaben } = await import("./gemeinsam/instanz-ausgabe.js");
   const child = spawn(process.execPath, [KIND_SKRIPT], vorbereitet.optionen);
   const { ausgabe, ereignisse } = ausgabeSammeln(child);
   laufendeAusgaben.add(ausgabe);

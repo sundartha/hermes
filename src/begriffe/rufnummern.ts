@@ -48,6 +48,8 @@ const LAENDERLISTE: readonly [Kaufzeile, ...Kaufzeile[]] = Object.freeze([
   Object.freeze({ land: "CA", vorwahl: "+1", nummernart: "local" }),
 ] as const);
 
+export const AUSWEICHZEILE: Kaufzeile = LAENDERLISTE[0];
+
 function landText(land: unknown): string {
   return typeof land === "string" ? land : "";
 }
@@ -57,7 +59,7 @@ function zeileFuerLand(key: string): Kaufzeile | undefined {
 }
 
 export function kaufzeileFuer(land: unknown): Kaufzeile {
-  return zeileFuerLand(landText(land).toUpperCase()) ?? LAENDERLISTE[0];
+  return zeileFuerLand(landText(land).toUpperCase()) ?? AUSWEICHZEILE;
 }
 
 export function kauflandFuer(land: unknown): string {

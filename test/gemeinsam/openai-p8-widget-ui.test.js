@@ -14,7 +14,6 @@ import {
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { legacySnapshotPglite } from "../mcp-draht-pfade.js";
 import { woerterbuch } from "../helpers/widget-uebersetzung.js";
-import { makeDefaultState, registerTenant } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const sprachMetaSchluessel = () => woerterbuch().WIDGET_LOCALE_META_KEY;
@@ -314,7 +313,14 @@ const WIDGET_LOCALE_TENANT_DE = { id: "t_p8k_de", sub: "sub-p8k-de", country: "D
 const WIDGET_LOCALE_TENANT_EN = { id: "t_p8k_en", sub: "sub-p8k-en", country: "US", e164: "+12025550301" };
 
 function widgetLocaleTenantSeed() {
-  const state = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
+  const state = {
+    tenants: [
+      { id: BOOTSTRAP_TENANT_ID, status: "active" },
+      { id: WIDGET_LOCALE_TENANT_DE.id, status: "active", idpSubject: WIDGET_LOCALE_TENANT_DE.sub, country: WIDGET_LOCALE_TENANT_DE.country },
+      { id: WIDGET_LOCALE_TENANT_EN.id, status: "active", idpSubject: WIDGET_LOCALE_TENANT_EN.sub, country: WIDGET_LOCALE_TENANT_EN.country },
+    ],
+    numbers: [],
+  };
   state.numbers.push({
     id: "num_owner_p8k",
     e164: "+4915199999801",
@@ -324,7 +330,6 @@ function widgetLocaleTenantSeed() {
     providerNumberId: null,
   });
   for (const tenant of [WIDGET_LOCALE_TENANT_DE, WIDGET_LOCALE_TENANT_EN]) {
-    Object.assign(registerTenant(state, tenant.id, { idpSubject: tenant.sub }), { country: tenant.country });
     state.numbers.push({
       id: `num_${tenant.id}`,
       e164: tenant.e164,

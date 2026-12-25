@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
+import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
 import { OWNER_TEST_NUMBER } from "../helpers.js";
 
@@ -69,7 +70,6 @@ async function mitAnruf() {
   const a = await neueInstanz(db);
   const call = a.createCall({ direction: "inbound", from: "+4915112346759", to: "+4930555006759", goal: "Anruf annehmen", tenantId: KUNDE, provider: "telnyx" });
   await a.persistCall(call.id);
-  await a.drainFlushes();
   return { db, a, callId: call.id };
 }
 
@@ -95,7 +95,6 @@ for (const { name, spalte } of MARKEN) {
     const b = await neueInstanz(db);
 
     const ergebnis = await b[name](callId, MARKE_VON_B);
-    await b.drainFlushes();
 
     assert.equal(ergebnis?.changed, true, `B ohne Kopie setzt mit ${name} die Marke auf dem Anruf von A, statt ihn nicht zu finden`);
     assert.equal((await markeAufZeile(db, callId, spalte)).marke, MARKE_VON_B, `die Marke von B ohne Kopie steht in ${spalte} auf der Zeile`);
@@ -106,27 +105,23 @@ for (const { name, spalte } of MARKEN) {
     const b = await neueInstanz(db);
     await b.attachActiveCall(callId);
     await a[name](callId, MARKE_VON_A);
-    await a.drainFlushes();
 
     const ergebnis = await b[name](callId, MARKE_VON_B);
-    await b.drainFlushes();
 
     assert.equal(ergebnis?.changed, false, `B erkennt mit ${name} die Marke von A auf der Zeile, nicht den Stand seiner alten Kopie`);
     assert.equal((await markeAufZeile(db, callId, spalte)).marke, MARKE_VON_A, `in ${spalte} bleibt die Marke von A stehen`);
   });
 
-  test(`6759 K1: ${name}: B hat den Anruf vorher gelesen, A setzt danach die Marke, und das Speichern von B loescht sie nicht`, async () => {
+  test(`6759 K1: ${name}: B hat den Anruf vorher gelesen, A setzt danach die Marke, und das naechste Schreiben von B loescht sie nicht`, async () => {
     const { db, a, callId } = await mitAnruf();
     const b = await neueInstanz(db);
     await b.attachActiveCall(callId);
     await a[name](callId, MARKE_VON_A);
-    await a.drainFlushes();
     assert.equal((await markeAufZeile(db, callId, spalte)).marke, MARKE_VON_A);
 
-    await b.save();
-    await b.drainFlushes();
+    await b.recordCostProfile(callId, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI);
 
-    assert.equal((await markeAufZeile(db, callId, spalte)).marke, MARKE_VON_A, `das Speichern der alten Kopie von B ueberschreibt ${spalte} von A nicht`);
+    assert.equal((await markeAufZeile(db, callId, spalte)).marke, MARKE_VON_A, `das naechste Schreiben von B ueberschreibt ${spalte} von A nicht`);
   });
 
   test(`6759 K6: ${name}: lehnt die Datenbank das Schreiben ab, bekommt der Aufrufer den Fehler, die Zeile bleibt, und der Anruf endet trotzdem`, async () => {
@@ -134,7 +129,6 @@ for (const { name, spalte } of MARKEN) {
     await db.exec(markeGesperrtSql(spalte));
 
     const fehler = await fehlerVon(() => a[name](callId, MARKE_VON_A));
-    await fehlerVon(() => a.drainFlushes());
 
     assert.match(String(fehler?.message), new RegExp(FEHLERTEXT_DER_DATENBANK), `${name} meldet die Ablehnung der Datenbank an den Aufrufer`);
     assert.equal((await markeAufZeile(db, callId, spalte)).marke, null, `nach dem abgelehnten ${name} steht keine Marke in ${spalte}`);
@@ -142,17 +136,15 @@ for (const { name, spalte } of MARKEN) {
     assert.equal((await markeAufZeile(db, callId, spalte)).status, "completed", `nach dem abgelehnten ${name} endet der Anruf trotzdem`);
   });
 
-  test(`6759 K6: ${name}: eine abgelehnte Marke holt das naechste Speichern nicht nach`, async () => {
+  test(`6759 K6: ${name}: eine abgelehnte Marke holt das naechste Schreiben am selben Anruf nicht nach`, async () => {
     const { db, a, callId } = await mitAnruf();
     await db.exec(markeGesperrtSql(spalte));
     await fehlerVon(() => a[name](callId, MARKE_VON_A));
-    await fehlerVon(() => a.drainFlushes());
     await db.exec(SPERRE_AUFHEBEN_SQL);
 
-    await a.save();
-    await a.drainFlushes();
+    await a.recordCostProfile(callId, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI);
 
-    assert.equal((await markeAufZeile(db, callId, spalte)).marke, null, `das Speichern nach dem abgelehnten ${name} schreibt die Marke nicht auf die Zeile`);
+    assert.equal((await markeAufZeile(db, callId, spalte)).marke, null, `das naechste Schreiben nach dem abgelehnten ${name} schreibt die Marke nicht auf die Zeile`);
   });
 
   test(`6759 K19: ${name}: ohne Kennung des Anrufs dasselbe Ergebnis wie fuer einen unbekannten, wirft nicht und schreibt nichts`, async () => {
@@ -175,7 +167,6 @@ async function fassadeMitEingehendemAnruf() {
   await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1) ON CONFLICT (id) DO NOTHING`, [KUNDE]);
   const call = speicher.createCall({ direction: "inbound", from: ANRUFER, to: "+4930555006759", goal: "Anruf annehmen", tenantId: KUNDE, provider: "telnyx" });
   await speicher.persistCall(call.id);
-  await speicher.drainFlushes();
   return { speicher, db, callId: call.id };
 }
 
@@ -196,7 +187,6 @@ test("6759 K1: beanspruecheInboundElNachlauf: hat eine andere Instanz den Nachla
   await db.query(`UPDATE call SET el_nachlauf_started_at = $2 WHERE id = $1`, [callId, MARKE_VON_A]);
 
   const ergebnis = await speicher.beanspruecheInboundElNachlauf(callId, MARKE_VON_B);
-  await speicher.drainFlushes();
 
   assert.equal(ergebnis?.changed, false, "der Nachlauf, den eine andere Instanz schon beansprucht hat, wird nicht noch einmal gestartet (changed false)");
   assert.equal(ergebnis?.call?.id, callId, "der Speicher-Eingang liefert beim verlorenen Anspruch den Anruf mit");
@@ -206,7 +196,6 @@ test("6759 K1: beanspruecheInboundElNachlauf: hat eine andere Instanz den Nachla
 test("6759 K20: beanspruecheInboundElNachlauf: ist der Nachlauf auf dieser Instanz schon beansprucht, beansprucht ein zweiter Ausloeser ihn nicht noch einmal in der Datenbank, auch wenn sie den Anspruch ablehnen wuerde", async (t) => {
   const { speicher, db, callId } = await fassadeMitEingehendemAnruf();
   const erster = await speicher.beanspruecheInboundElNachlauf(callId, ERSTER_ANSPRUCH);
-  await speicher.drainFlushes();
   assert.equal(erster?.changed, true, "der erste Nachlauf-Ausloeser gewinnt den Anspruch");
   await db.exec(LEERES_UPDATE_GESPERRT_SQL);
   t.after(() => db.exec(LEERES_UPDATE_FREI_SQL));
