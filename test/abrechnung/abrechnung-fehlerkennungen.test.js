@@ -10,7 +10,7 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { STRIPE_FALSCHES_GEHEIMNIS, STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
-import { makePgTestStore } from "../pg-helpers.js";
+import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 
 const KENNUNG = /^[a-z0-9_]+$/;
 const HTTP_BAD_REQUEST = 400;
@@ -97,9 +97,7 @@ const STRIPE_SCHEITERT = {
 };
 
 async function kundeAnlegen(store) {
-  store.load().tenants.push({ id: MANDANT, status: "active" });
-  store.save();
-  await store.drainFlushes();
+  await legeMandantAn(store, MANDANT);
   await store.setTenantStripe(MANDANT, { customerId: STRIPE_KUNDE });
 }
 
