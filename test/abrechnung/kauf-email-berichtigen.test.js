@@ -22,6 +22,7 @@ const VERGEBEN = "schon.da@kunde.de";
 const KONTO_VORHANDEN = { status: 409, koerper: { error: "account_exists" } };
 const SCHON_BESTAETIGT = { status: 409, koerper: { error: "email_confirmed" } };
 const EMAIL_UNGUELTIG = { status: 400, koerper: { error: "email_invalid" } };
+const NICHT_BERICHTIGT = { status: HTTP_ANBIETER_GESTOERT, koerper: { error: "email_change_failed" } };
 const berichtigtAuf = (email) => ({ status: HTTP_OK, koerper: { email } });
 
 const kaeufer = ({ anbieter }) => anbieter.workos.mitKennung(KUNDE);
@@ -216,8 +217,7 @@ for (const [fall, vorgang, antworten] of [
       const vorher = await alles(hermes);
       hermes.anbieter.stoere((aufruf) => (aufruf.vorgang === vorgang ? antworten() : null));
 
-      const { status, koerper } = await berichtige(hermes, { sitzung, email: NEU });
-      assert.equal(status, HTTP_ANBIETER_GESTOERT, JSON.stringify(koerper));
+      assert.deepEqual(await berichtige(hermes, { sitzung, email: NEU }), NICHT_BERICHTIGT);
       assert.deepEqual(await alles(hermes), vorher, "Hermes, WorkOS und Stripe bleiben, wie sie waren");
 
       hermes.anbieter.stoerungBeheben();
@@ -243,8 +243,7 @@ for (const [fall, vorgang, antworten] of [
       const { sitzung } = await gekauft(hermes);
       hermes.anbieter.stoere((aufruf) => (aufruf.vorgang === vorgang ? antworten(aufruf) : null));
 
-      const { status, koerper } = await berichtige(hermes, { sitzung, email: NEU });
-      assert.equal(status, HTTP_ANBIETER_GESTOERT, JSON.stringify(koerper));
+      assert.deepEqual(await berichtige(hermes, { sitzung, email: NEU }), NICHT_BERICHTIGT);
 
       hermes.anbieter.stoerungBeheben();
       assert.deepEqual(await berichtige(hermes, { sitzung, email: NEU }), berichtigtAuf(NEU), "seine eigene, halb geänderte E-Mail gilt nicht als vergeben");
