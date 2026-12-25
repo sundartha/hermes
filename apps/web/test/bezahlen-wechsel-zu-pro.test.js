@@ -53,6 +53,8 @@ const STARTER_STAYS = Object.freeze({ de: /Starter bleibt|bleibst (?:du )?(?:bei
 const PAYMENT_RUNNING = Object.freeze({ de: /Zahlung läuft noch/i, en: /payment is still/i });
 const OTHER_METHOD = /ander\w* Zahlungsmittel/i;
 const ENDS = /Endet am/i;
+const OPEN_CANCEL = /^Verträge hier kündigen$/i;
+const CANCEL_NOW = /^Jetzt kündigen$/i;
 
 const PRO_FELDER = Object.freeze({ planSlug: "business", priceCents: 1031, nextCharge: { amountCents: 1227, currency: "eur", at: 1_800_000_000 } });
 const PRO_RUNNING = runningSubscription(PRO_FELDER);
@@ -222,26 +224,26 @@ describe("/neu/app/bezahlen: Ein Starter-Kunde sieht das Angebot für Pro", { sk
   }
 });
 
-describe("/neu/app/bezahlen: Die Bank verlangt für den Wechsel eine Freigabe", { skip: SKIP }, () => {
-  function approvalNeeded({ before = RUNNING_SUBSCRIPTION, approvedState = PRO_RUNNING, repeated = DONE, final = PRO_RUNNING } = {}) {
-    let current = before;
-    let timesOrdered = 0;
-    return {
-      approve: () => {
-        current = approvedState;
+function approvalNeeded({ before = RUNNING_SUBSCRIPTION, approvedState = PRO_RUNNING, repeated = DONE, final = PRO_RUNNING } = {}) {
+  let current = before;
+  let timesOrdered = 0;
+  return {
+    approve: () => {
+      current = approvedState;
+    },
+    answers: {
+      subscription: () => current,
+      upgrade() {
+        timesOrdered += 1;
+        if (timesOrdered === 1) return NEEDS_APPROVAL;
+        current = final;
+        return repeated;
       },
-      answers: {
-        subscription: () => current,
-        upgrade() {
-          timesOrdered += 1;
-          if (timesOrdered === 1) return NEEDS_APPROVAL;
-          current = final;
-          return repeated;
-        },
-      },
-    };
-  }
+    },
+  };
+}
 
+describe("/neu/app/bezahlen: Die Bank verlangt für den Wechsel eine Freigabe", { skip: SKIP }, () => {
   test("Freigegeben: Erst danach geht derselbe Auftrag noch einmal hinaus, das hebt auch die Kündigung auf", async () => {
     const { answers, approve } = approvalNeeded({ before: STARTER_CANCELLED, approvedState: PRO_CANCELLED });
     await visit(answers, async ({ tab, upgradeRequests }) => {
@@ -264,45 +266,62 @@ describe("/neu/app/bezahlen: Die Bank verlangt für den Wechsel eine Freigabe", 
 
   test("Freigegeben, aber der zweite Auftrag scheitert (502): Pro ist bezahlt und steht da, nicht dass Starter bleibt", async () => {
     const { answers, approve } = approvalNeeded({ repeated: UNAVAILABLE });
-    await visit(answers, async ({ tab, downgradeRequests }) => {
+    await visit(answers, async ({ tab, downgradeRequests, abortRequests }) => {
       await order(tab);
       await bankAsksForApproval(tab);
       approve();
       await finishApproval(tab, { approved: true });
       await shownPro(tab);
-      assert.deepEqual(downgradeRequests, []);
+      assert.deepEqual([...downgradeRequests, ...abortRequests], []);
     });
   });
 
   for (const lang of ["de", "en"]) {
     test(`Nicht freigegeben (${lang}): Die Seite sagt, dass Starter bleibt, und bricht den Wechsel ab, damit ihn später kein neues Zahlungsmittel bezahlt`, async () => {
-      await visit({ lang, ...approvalNeeded().answers, downgrade: DONE }, async ({ tab, upgradeRequests, downgradeRequests }) => {
+      await visit({ lang, ...approvalNeeded().answers, abortUpgrade: DONE }, async ({ tab, upgradeRequests, downgradeRequests, abortRequests }) => {
         await order(tab, SWITCH[lang]);
         await bankAsksForApproval(tab);
         await finishApproval(tab, { approved: false });
         const seen = await look(tab, "Eine Meldung sagt, dass Starter bleibt", messageMatches(STARTER_STAYS[lang]));
         assert.match(seen.title, /\bStarter\b/);
         assert.equal(upgradeRequests.length, 1, "Ein zweiter Auftrag wäre ein neuer Zahlungsversuch");
-        assert.equal(downgradeRequests.length, 1, "Die offene Rechnung für Pro bleibt bei Stripe bezahlbar");
+        assert.deepEqual(abortRequests.map(({ method }) => method), ["POST"], "Die offene Rechnung für Pro bleibt bei Stripe bezahlbar");
+        assert.deepEqual(downgradeRequests, [], "Wird Pro in diesem Moment doch bezahlt, merkt dieser Auftrag ungefragt Starter vor");
       });
     });
   }
 
   test("Nicht freigegeben, und der Wechsel lässt sich nicht abbrechen (502): Die Seite verspricht nicht, dass Starter bleibt, sondern nennt den Kontakt", async () => {
-    await visit({ ...approvalNeeded().answers, downgrade: UNAVAILABLE }, async ({ tab, downgradeRequests }) => {
+    await visit({ ...approvalNeeded().answers, abortUpgrade: UNAVAILABLE }, async ({ tab, abortRequests }) => {
       await order(tab);
       await bankAsksForApproval(tab);
       await finishApproval(tab, { approved: false });
       const seen = await look(tab, "Eine Meldung mit Kontakt steht da", `${SHOWN}.messages.length > 0 && ${SHOWN}.links.some(({ href }) => href.startsWith("mailto:"))`);
       assertMessageWithContact(seen);
       assert.doesNotMatch(seen.text, STARTER_STAYS.de);
-      assert.equal(downgradeRequests.length, 1);
+      assert.equal(abortRequests.length, 1);
+    });
+  });
+
+  test("Nicht freigegeben, aber Pro wird bezahlt, während die Seite den Wechsel abbricht: Pro steht da, und Starter ist nicht vorgemerkt", async () => {
+    const { answers, approve } = approvalNeeded();
+    const paidMeanwhile = () => {
+      approve();
+      return conflict("already_on_plan");
+    };
+    await visit({ ...answers, abortUpgrade: paidMeanwhile }, async ({ tab, downgradeRequests, abortRequests }) => {
+      await order(tab);
+      await bankAsksForApproval(tab);
+      await finishApproval(tab, { approved: false });
+      await shownPro(tab);
+      assert.equal(abortRequests.length, 1);
+      assert.deepEqual(downgradeRequests, [], "Der Kunde hat Pro bezahlt, und die Seite bestellt Starter");
     });
   });
 
   test("Stripe meldet bei der Freigabe einen Fehler, aber Pro ist schon bezahlt: Pro steht da und wird nicht wieder zu Starter", async () => {
     const { answers, approve } = approvalNeeded();
-    await visit({ ...answers, downgrade: DONE }, async ({ tab, downgradeRequests }) => {
+    await visit({ ...answers, abortUpgrade: conflict("already_on_plan") }, async ({ tab, downgradeRequests }) => {
       await order(tab);
       await bankAsksForApproval(tab);
       approve();
@@ -313,11 +332,11 @@ describe("/neu/app/bezahlen: Die Bank verlangt für den Wechsel eine Freigabe", 
   });
 
   test("Stripe.js lädt nicht: Die Freigabe kann sich nicht öffnen, also bleibt Starter und der Wechsel ist abgebrochen", async () => {
-    await visit({ ...approvalNeeded().answers, downgrade: DONE, stripeJs: NO_ANSWER }, async ({ tab, upgradeRequests, downgradeRequests }) => {
+    await visit({ ...approvalNeeded().answers, abortUpgrade: DONE, stripeJs: NO_ANSWER }, async ({ tab, upgradeRequests, abortRequests }) => {
       await order(tab);
       await look(tab, "Eine Meldung sagt, dass Starter bleibt", messageMatches(STARTER_STAYS.de));
       assert.equal(upgradeRequests.length, 1);
-      assert.equal(downgradeRequests.length, 1);
+      assert.equal(abortRequests.length, 1);
     });
   });
 });
@@ -459,6 +478,31 @@ describe("/neu/app/bezahlen: Die Zahlung für Pro läuft noch", { skip: SKIP }, 
       await tab.until("Pro läuft ohne Kündigung", `${showsPlan("Pro")} && !${ENDS}.test(${SHOWN}.text)`);
       await shownPro(tab);
       assert.deepEqual(datesOf(upgradeRequests), [FIRST_DATE, FIRST_DATE]);
+    });
+  });
+
+  test("Der Kunde kündigt, während die Zahlung läuft: Gilt danach Pro, bleibt die Kündigung bestehen, und kein Auftrag hebt sie auf", async () => {
+    let current = RUNNING_SUBSCRIPTION;
+    const cancel = () => {
+      current = STARTER_CANCELLED;
+      return DONE;
+    };
+    const upgrade = () => {
+      if (current === PRO_CANCELLED) current = PRO_RUNNING;
+      return current === PRO_RUNNING ? DONE : PROCESSING;
+    };
+    await visit({ subscription: () => current, cancel, upgrade }, async ({ tab, upgradeRequests, cancelRequests }) => {
+      await order(tab);
+      await paymentRunning(tab);
+      await pressWithKeyboard(tab, OPEN_CANCEL);
+      await pressWithKeyboard(tab, CANCEL_NOW);
+      await tab.until("Die Kündigung steht da", `${ENDS}.test(${SHOWN}.text)`);
+      assert.equal(cancelRequests.length, 1);
+
+      current = PRO_CANCELLED;
+      const seen = await look(tab, "Das Abo ist jetzt Pro", showsPlan("Pro"));
+      assert.match(seen.text, ENDS, "Die Kündigung ist weg, obwohl der Kunde sie nach der Bestellung ausgesprochen hat");
+      assert.deepEqual(datesOf(upgradeRequests), [FIRST_DATE], "Ein zweiter Auftrag hebt die Kündigung auf");
     });
   });
 });

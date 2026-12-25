@@ -1,8 +1,9 @@
 import { BILLING_PORTAL_CANCEL_PATH, cancelSubscription, resumeSubscription } from "../../lib/api.js";
 import { clearCancelIntent, intentStorage, pendingCancelIntent, rememberCancelIntent } from "../../lib/cancel-intent.js";
-import { verbergeMeldung, melde } from "./meldung.js";
+import { verbinde } from "./auftrag.js";
+import { verbergeMeldung } from "./meldung.js";
 import { anmeldeAdresse, gewaehlterTarif, zeichneTarif, zeigeAnsicht } from "./seite.js";
-import { standDesAbos, zeigeStand, zeigeStandNachAuftrag } from "./stand.js";
+import { zeigeStand, zeigeStandNachAuftrag } from "./stand.js";
 
 const element = (id) => document.getElementById(id);
 
@@ -47,35 +48,10 @@ const ZURUECKNEHMEN = {
   texte: { erledigt: "buchen.ruecknahmeGespeichert", gescheitert: "buchen.ruecknahmeGescheitert", ungewiss: "buchen.ruecknahmeUngewiss" },
 };
 
-async function nimmtServerAn(sende) {
-  try {
-    await sende();
-    return true;
-  } catch (fehler) {
-    console.error("[bezahlen]", fehler);
-    return false;
-  }
-}
-
-async function fuehreAusUndGlaubeDemFrischenStand({ knopfId, sende, erreicht, zeige, texte }) {
-  const knopf = element(knopfId);
-  knopf.disabled = true;
-  verbergeMeldung();
-  const angenommen = await nimmtServerAn(sende);
-  const gefunden = await standDesAbos();
-  knopf.disabled = false;
-  zeige(gefunden);
-  const { ansicht, stand } = gefunden;
-  if (stand ? erreicht(stand.subscription) : angenommen) return melde(texte.erledigt);
-  if (stand) return melde(texte.gescheitert, { gescheitert: true });
-  if (ansicht !== "frei") melde(texte.ungewiss);
-}
-
 element("aboKuendigenOeffnen").addEventListener("click", () => {
   verbergeMeldung();
   oeffneBereich();
 });
-for (const auftrag of [KUENDIGEN, ZURUECKNEHMEN]) {
-  element(auftrag.knopfId).addEventListener("click", () => fuehreAusUndGlaubeDemFrischenStand(auftrag));
-}
+verbinde(KUENDIGEN);
+verbinde(ZURUECKNEHMEN);
 element("kuendigenAnmelden").addEventListener("click", () => rememberCancelIntent(intentStorage(), Date.now(), BILLING_PORTAL_CANCEL_PATH));

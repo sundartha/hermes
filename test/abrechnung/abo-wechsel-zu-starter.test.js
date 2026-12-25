@@ -29,6 +29,7 @@ import { NEUER_ZEITPLAN, OHNE_KUENDIGUNG, jetztS } from "../helpers/stripe-zeitp
 const STAND = "/api/self-service/billing/subscription";
 const ZU_STARTER = `${STAND}/downgrade`;
 const ZU_PRO = `${STAND}/upgrade`;
+const PRO_WECHSEL_ABBRECHEN = `${STAND}/abort-upgrade`;
 const KUENDIGEN = `${STAND}/cancel`;
 const ZURUECKNEHMEN = `${STAND}/resume`;
 const UEBERSICHT = "/api/self-service/state";
@@ -441,11 +442,11 @@ const mitOffenemWechselZuPro = (stoerung) =>
     stoerung,
   });
 
-test("Starter mit unbezahltem Wechsel zu Pro, Auftrag Starter: die Wechselrechnung ist storniert, Starter läuft weiter, sonst ändert sich nichts", async (t) => {
+test("Starter mit unbezahltem Wechsel zu Pro, der Kunde bricht den Wechsel ab: die Wechselrechnung ist storniert, Starter läuft weiter, sonst ändert sich nichts", async (t) => {
   haltUhrAn(t);
   const stripe = mitOffenemWechselZuPro();
   await mitKunde({ stripe }, async (h) => {
-    assert.deepEqual(await h.sende(ZU_STARTER), ERLEDIGT);
+    assert.deepEqual(await h.sende(PRO_WECHSEL_ABBRECHEN), ERLEDIGT);
     await starterLaeuftWeiter(h);
     assert.deepEqual(h.mails, []);
   });
@@ -453,12 +454,53 @@ test("Starter mit unbezahltem Wechsel zu Pro, Auftrag Starter: die Wechselrechnu
   assert.deepEqual(stripe.schreibzugriffe().map(({ name }) => name), [STRIPE_AUFTRAG.RECHNUNG_STORNIEREN]);
 });
 
-test("Starter mit unbezahltem Wechsel zu Pro, Stripe storniert die Wechselrechnung nicht: 502, denn Pro kann noch abgebucht werden", async (t) => {
+test("Starter mit unbezahltem Wechsel zu Pro, der Kunde bricht ab, aber Stripe storniert die Wechselrechnung nicht: 502, denn Pro kann noch abgebucht werden", async (t) => {
   haltUhrAn(t);
   const stripe = mitOffenemWechselZuPro({ [STRIPE_AUFTRAG.RECHNUNG_STORNIEREN]: lehntAb });
   await mitKunde({ stripe }, async (h) => {
-    assert.deepEqual(await h.sende(ZU_STARTER), NICHT_VERFUEGBAR);
+    assert.deepEqual(await h.sende(PRO_WECHSEL_ABBRECHEN), NICHT_VERFUEGBAR);
   });
+});
+
+test("Starter mit unbezahltem Wechsel zu Pro, Auftrag Wechsel zu Starter: 409 already_on_plan, denn abbrechen ist ein eigener Auftrag, bei Stripe ändert sich nichts", async (t) => {
+  haltUhrAn(t);
+  const stripe = mitOffenemWechselZuPro();
+  await mitKunde({ stripe }, async (h) => {
+    assert.deepEqual(await h.sende(ZU_STARTER), abgewiesen("already_on_plan"));
+  });
+  assert.equal(stripe.objekt(WECHSELRECHNUNG).status, "open");
+  assert.deepEqual(stripe.schreibzugriffe(), []);
+});
+
+test("Pro ist inzwischen bezahlt, der Abbruch des Wechsels kommt zu spät: 409, Pro läuft weiter, und Starter wird nicht vorgemerkt", async (t) => {
+  haltUhrAn(t);
+  const stripe = stripeMitPro();
+  await mitKunde({ stripe, kopie: PRO_KOPIE }, async (h) => {
+    assert.equal((await h.sende(PRO_WECHSEL_ABBRECHEN)).status, 409, "der Kunde darf nicht hören, der Wechsel sei abgebrochen");
+    await proLaeuftWeiter(h);
+    assert.deepEqual(h.mails, []);
+  });
+  assert.deepEqual(stripe.schreibzugriffe(), []);
+});
+
+test("Starter ohne offenen Wechsel, der Kunde bricht ab: die Monatsrechnung bleibt offen, bei Stripe ändert sich nichts", async (t) => {
+  haltUhrAn(t);
+  const monatsrechnung = rechnung({ status: "open" });
+  const stripe = stripeMit({ abos: [abo({ latest_invoice: monatsrechnung.id })], rechnungen: [monatsrechnung] });
+  await mitKunde({ stripe }, async (h) => {
+    assert.deepEqual(await h.sende(PRO_WECHSEL_ABBRECHEN), ERLEDIGT, "es ist kein Wechsel mehr offen, genau das wollte der Kunde");
+    await starterLaeuftWeiter(h);
+  });
+  assert.equal(stripe.objekt(monatsrechnung.id).status, "open", "Hermes storniert keine Monatsrechnung");
+  assert.deepEqual(stripe.schreibzugriffe(), []);
+});
+
+test("Wechsel zu Pro abbrechen ohne Anmeldung: 401 und kein Stripe-Aufruf", async () => {
+  const stripe = mitOffenemWechselZuPro();
+  await mitKunde({ stripe }, async ({ sende }) => {
+    assert.equal((await sende(PRO_WECHSEL_ABBRECHEN, { angemeldet: false })).status, 401);
+  });
+  assert.deepEqual(stripe.aufrufe, []);
 });
 
 const GESPERRT = { kontoStatus: "suspended", kopie: { zustand: "ohne_abo" } };

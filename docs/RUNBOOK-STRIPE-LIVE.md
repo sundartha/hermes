@@ -168,7 +168,9 @@ Stripe-Kundenportal. Kündigen und Zurücknehmen kann Hermes zusätzlich selbst
 `src/billing/abo-auftrag.ts`), den Betrag für den Wechsel zu Pro anzeigen
 (`GET /api/self-service/billing/subscription/upgrade-preview`,
 `src/billing/pro-wechsel.ts`), zu Pro wechseln
-(`POST /api/self-service/billing/subscription/upgrade`) und Starter zum Periodenende
+(`POST /api/self-service/billing/subscription/upgrade`), einen noch unbezahlten Wechsel
+zu Pro abbrechen (`POST /api/self-service/billing/subscription/abort-upgrade`, storniert
+die Wechselrechnung und merkt nie Starter vor) und Starter zum Periodenende
 vormerken (`POST /api/self-service/billing/subscription/downgrade`, Zeitplan in
 `src/billing/starter-vormerken.ts`). Auch das Zahlungsmittel kann Hermes selbst
 wechseln (`POST /api/self-service/billing/payment-method` und `/payment-method/confirm`,
