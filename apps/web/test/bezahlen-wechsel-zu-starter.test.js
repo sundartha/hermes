@@ -99,7 +99,7 @@ async function press(tab, pattern) {
 }
 
 const offerText = (tab, pattern) =>
-  tab.evaluate(`(${visibleControl(pattern)}.closest("section, form, [role=region]")?.innerText ?? "").replace(/\\s+/g, " ")`);
+  tab.evaluate(`(${visibleControl(pattern)}.closest("section, form, [role=region], dl > div")?.innerText ?? "").replace(/\\s+/g, " ")`);
 
 async function starterIsNext(tab, lang = "de") {
   const seen = await look(tab, "Es steht da, ab wann Starter gilt", textMatches(STARTER_FROM[lang]));

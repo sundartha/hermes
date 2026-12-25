@@ -302,10 +302,11 @@ describe("/neu/app/bezahlen: Der Fokus ist zu sehen", { skip: SKIP }, () => {
     ["Angebot für Pro", offered()],
     ["Wechsel zu Starter", starterOffered()],
     ["Vorgemerkter Starter mit „Bei Pro bleiben“", managed(PRO_UNTIL_STARTER)],
+    ["Offene Zahlung", managed(PAYMENT_OPEN)],
   ]) {
     test(`${what}: Jedes Bedienelement ist mit der Tabulatortaste erreichbar und zeigt den Fokus`, async () => {
       await visit(given, async ({ tab }) => {
-        await tab.until("Der Knopf zum Kündigen, Zurücknehmen oder Wechseln steht da", `Boolean(${visibleControl(/^(?:Jetzt kündigen|Kündigung zurücknehmen|Jetzt für .+ zu Pro wechseln|Zu Starter wechseln|Bei Pro bleiben)$/i)})`);
+        await tab.until("Der Knopf zum Kündigen, Zurücknehmen oder Wechseln steht da", `Boolean(${visibleControl(/^(?:Jetzt kündigen|Verträge hier kündigen|Kündigung zurücknehmen|Jetzt für .+ zu Pro wechseln|Zu Starter wechseln|Bei Pro bleiben)$/i)})`);
         await shownWithTalkTime(tab);
         await assertEveryControlShowsFocus(tab);
       });

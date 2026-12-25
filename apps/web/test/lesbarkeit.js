@@ -8,6 +8,17 @@ const HALF = 2;
 const EDGE_PX = 10;
 export const OUTSIDE_PX = 4;
 export const MIN_SHAPE_CONTRAST = 3;
+export const MIN_TEXT_PX = 12;
+export const MIN_BADGE_PX = 11;
+const MIN_LOGO_SUFFIX_PX = 9;
+export const LOGO_SUFFIX = /^(?:von|by) Sundartha$/;
+export const BADGE = /^(?:Aktiv|Active|Gekündigt|Cancell?ed|Zahlung offen|Payment (?:open|due|pending))$/i;
+
+function smallestAllowed(text) {
+  if (LOGO_SUFFIX.test(text)) return MIN_LOGO_SUFFIX_PX;
+  return BADGE.test(text) ? MIN_BADGE_PX : MIN_TEXT_PX;
+}
+export const tooSmall = (texts) => texts.filter(({ text, fontPx }) => fontPx < smallestAllowed(text)).map(({ text, fontPx }) => `„${text}“ ${fontPx} px`);
 
 export function colorBytes(color) {
   const context = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d");
