@@ -126,6 +126,8 @@ export function aboBeiStripe({ id, kunde, preis, status = "active", sprache = "d
   };
 }
 
+export const stripeKunde = (kunde, address = null) => ({ id: kunde, object: "customer", address });
+
 function felderUnter(felder, vorsatz) {
   const passende = [...felder].filter(([feld]) => feld.startsWith(`${vorsatz}[`) && feld.endsWith("]"));
   return Object.fromEntries(passende.map(([feld, wert]) => [feld.slice(vorsatz.length + 1, -1), wert]));
@@ -197,11 +199,24 @@ function stripeBestand() {
   const kunden = [];
   const abos = [];
   const ereignisse = [];
+  const aboAbfragen = [];
 
-  function kaufAnlegen({ kunde, preis, email, name = "Max Muster", individualName = null, sprache = "de", metadata = { ...MERKMAL, ...ZUSTIMMUNG }, sitzung = "complete", aboStatus = "active", id = `cs_${kunde}` }) {
+  function kaufAnlegen({
+    kunde,
+    preis,
+    email,
+    name = "Max Muster",
+    individualName = null,
+    sprache = "de",
+    metadata = { ...MERKMAL, ...ZUSTIMMUNG },
+    sitzung = "complete",
+    aboStatus = "active",
+    id = `cs_${kunde}`,
+    kundeBeiStripe = stripeKunde(kunde),
+  }) {
     const abo = aboBeiStripe({ id: `sub_${kunde}`, kunde, preis, status: aboStatus, sprache });
     abos.push(abo);
-    kunden.push({ id: kunde, object: "customer", email });
+    kunden.push({ id: kunde, object: "customer", ...kundeBeiStripe, email });
     const bezahlt = {
       id,
       object: "checkout.session",
@@ -220,7 +235,7 @@ function stripeBestand() {
     return { kunde, abo, sitzung: bezahlt };
   }
 
-  return { sitzungen, abos, kunden, ereignisse, kaufAnlegen, kassen: kassen({ sitzungen, abos, kunden }) };
+  return { sitzungen, abos, kunden, ereignisse, aboAbfragen, kaufAnlegen, kassen: kassen({ sitzungen, abos, kunden }) };
 }
 
 const desKunden = (eintraege, { searchParams }) => eintraege.filter(({ customer }) => customer === searchParams.get("customer"));
@@ -230,9 +245,17 @@ function sitzungenAuflisten(stripe, adresse) {
   return liste(desKunden(stripe.sitzungen, adresse).filter((sitzung) => !status || sitzung.status === status));
 }
 
+function kundeAufgeklappt(stripe, abo) {
+  const kunde = stripe.kunden.find(({ id }) => id === abo.customer);
+  return kunde && "address" in kunde ? { ...abo, customer: structuredClone(kunde) } : abo;
+}
+
 function abosAuflisten(stripe, adresse) {
+  stripe.aboAbfragen.push(adresse.searchParams);
   const auchBeendete = adresse.searchParams.get("status") === "all";
-  return liste(desKunden(stripe.abos, adresse).filter(({ status }) => auchBeendete || status !== "canceled"));
+  const gefunden = desKunden(stripe.abos, adresse).filter(({ status }) => auchBeendete || status !== "canceled");
+  const mitKunde = adresse.searchParams.getAll("expand[]").includes("data.customer");
+  return liste(mitKunde ? gefunden.map((abo) => kundeAufgeklappt(stripe, abo)) : gefunden);
 }
 
 const METADATUM = /^metadata\[(.+)\]$/;
