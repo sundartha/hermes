@@ -411,7 +411,7 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
   },
 
   async listCustomerSubscriptions(customerId: string): Promise<unknown[]> {
-    const abfrage = `customer=${encodeURIComponent(customerId)}&status=all&limit=100&expand[]=data.default_payment_method`;
+    const abfrage = `customer=${encodeURIComponent(customerId)}&status=all&limit=100&expand[]=data.default_payment_method&expand[]=data.customer`;
     const json = await stripeJson("listCustomerSubscriptions", `${SUBSCRIPTIONS_PATH}?${abfrage}`);
     if (json.has_more === true) throw new Error("listCustomerSubscriptions: mehr als eine Seite Abos");
     return ABO_LISTE.parse(json.data);
