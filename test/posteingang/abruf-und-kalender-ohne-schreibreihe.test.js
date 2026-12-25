@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { makePgStore, makePgTestStore, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+import { ohneZuWarten } from "../gemeinsam/speicher-mit-haltestellen.js";
 
 const K = BOOTSTRAP_TENANT_ID;
 const ANRUF = "call_posteingang_sql";
@@ -12,7 +13,7 @@ const BEGINN = /^\s*BEGIN\b/i;
 const ENDE = /^\s*(COMMIT|ROLLBACK)\b/i;
 const NUR_LESEN_ODER_MARKIEREN = /^\s*(BEGIN|COMMIT|ROLLBACK|SELECT\s+set_config|SET\s+LOCAL)\b|(FROM|UPDATE)\s+(call|action_item|notification)\b|WITH\s+wahl\b/i;
 const TERMIN = { tenantId: K, title: "T-ohne-Reihe", startIso: "2030-04-01T10:00:00.000Z", endIso: "2030-04-01T11:00:00.000Z" };
-const WARTEZEIT_MS = 2000;
+const ZEITGRENZE = { timeout: 120_000 };
 const EINGANG_AM = "2026-12-01T10:00:00.000Z";
 
 function protokollierenderLaeufer(db, protokoll, { anrufAnlegenHaelt = null } = {}) {
@@ -83,13 +84,7 @@ function kontextNurInDerTransaktion(protokoll, betrifft) {
   }
 }
 
-function mitFrist(versprechen, was) {
-  const signal = AbortSignal.timeout(WARTEZEIT_MS);
-  const frist = new Promise((_, ablehnen) => {
-    signal.addEventListener("abort", () => ablehnen(new Error(`${was} wartet auf ein haengendes Schreiben der Schreibreihe`)), { once: true });
-  });
-  return Promise.race([versprechen, frist]);
-}
+const trotzHaengendemSchreiben = (vorgang, was) => ohneZuWarten(vorgang, `${was} wartet auf ein haengendes Schreiben der Schreibreihe`);
 
 test("Der Posteingangs-Abruf laesst keinen Kundenkontext auf der Verbindung zurueck und liest und markiert nur in einer Transaktion", async () => {
   const { b, db, protokoll } = await instanzMitProtokoll();
@@ -125,7 +120,7 @@ test("Nach dem Abruf schreibt der Speicher nichts weiter in die Datenbank, nur L
   assert.deepEqual(fremd, [], `der Abruf hat weitere Anweisungen ausgeloest:\n${fremd.join("\n")}`);
 });
 
-test("Haengt ein Schreiben in der Schreibreihe, liest und schreibt der Kalender trotzdem sofort", async () => {
+test("Haengt ein Schreiben in der Schreibreihe, liest und schreibt der Kalender trotzdem sofort", ZEITGRENZE, async () => {
   let freigeben;
   const anrufAnlegenHaelt = new Promise((weiter) => {
     freigeben = weiter;
@@ -134,10 +129,10 @@ test("Haengt ein Schreiben in der Schreibreihe, liest und schreibt der Kalender 
   const call = b.createCall({ direction: "outbound", from: "+49", to: "+4915112345678", tenantId: K });
   const haengend = b.persistCall(call.id).catch(() => {});
   try {
-    const angelegt = await mitFrist(b.addCalendarEvent(TERMIN), "addCalendarEvent");
-    const termine = await mitFrist(b.getCalendar(K), "getCalendar");
+    const angelegt = await trotzHaengendemSchreiben(b.addCalendarEvent(TERMIN), "addCalendarEvent");
+    const termine = await trotzHaengendemSchreiben(b.getCalendar(K), "getCalendar");
     assert.ok(termine.some((termin) => termin.id === angelegt.id));
-    const konflikt = await mitFrist(b.findConflict(K, "2030-04-01T10:30:00.000Z", "2030-04-01T10:45:00.000Z"), "findConflict");
+    const konflikt = await trotzHaengendemSchreiben(b.findConflict(K, "2030-04-01T10:30:00.000Z", "2030-04-01T10:45:00.000Z"), "findConflict");
     assert.equal(konflikt?.id, angelegt.id);
   } finally {
     freigeben();

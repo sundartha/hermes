@@ -3,7 +3,9 @@ import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { assertClean, clickByText, findChrome, headingInWindow, isShown, serveSite, shownText, startBrowser } from "./neue-seite-im-browser.js";
-import { assertNothingForbidden, assertOnlyLanguage, assertReadable, inPage, inScope, isCovered } from "./startseite-im-browser.js";
+import {
+  assertNothingForbidden, assertOnlyLanguage, assertReadable, chooseLanguage, foreignPoints, inPage, inScope, isCovered, scrollToSection,
+} from "./startseite-im-browser.js";
 
 const APP = "https://app.sundartha.com";
 const CONSENT_LOG_ALLOWED_AFTER_DECISION = `${APP}/api/cookie-consent`;
@@ -72,16 +74,6 @@ function closingSection(wording) {
   return [...document.querySelectorAll("h2")].find((heading) => isShown(heading) && shownText(heading) === wording)?.closest("section");
 }
 
-function foreignPoints(parts, step) {
-  const points = [];
-  for (let top = 0; top < innerHeight; top += step) points.push(top);
-  points.push(innerHeight - 1);
-  return points
-    .flatMap((top) => [1, innerWidth / HALF, innerWidth - HALF].map((left) => ({ left, top, hit: document.elementFromPoint(left, top) })))
-    .filter(({ hit }) => !parts.some((part) => part?.contains(hit)))
-    .map(({ left, top, hit }) => `${left}/${top}: ${hit?.cloneNode().outerHTML}`);
-}
-
 function textsAtOnce(parts) {
   return parts.flatMap((part) => [...part.querySelectorAll("*")]).filter(isShown).flatMap((element) =>
     [...element.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE && node.data.trim()).map((node) => {
@@ -115,11 +107,6 @@ function ask(tab, call, scope) {
   return tab.evaluate(condition(call, scope));
 }
 
-async function chooseLanguage(tab, lang) {
-  assert.ok(await tab.evaluate(clickByText("footer button", lang.toUpperCase())), `Im Fuß fehlt der Knopf „${lang.toUpperCase()}“`);
-  await tab.settle();
-}
-
 async function scrollToEnd(tab) {
   await tab.evaluate(`scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })`);
   await tab.settle();
@@ -129,12 +116,6 @@ async function scrollToEnd(tab) {
     scrollTo({ top: end, behavior: "instant" });
     return false;
   })()`);
-  await tab.settle();
-}
-
-async function scrollToSection(tab, id) {
-  assert.ok(await tab.evaluate(`Boolean(document.getElementById(${JSON.stringify(id)})?.checkVisibility())`), `Auf dem Handy hat ${HOME} keinen sichtbaren Abschnitt mit dem Sprungziel #${id}`);
-  await tab.evaluate(`document.getElementById(${JSON.stringify(id)}).scrollIntoView({ behavior: "instant", block: "start" })`);
   await tab.settle();
 }
 

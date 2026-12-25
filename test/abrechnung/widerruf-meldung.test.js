@@ -2,12 +2,11 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
 import { starteAttrappe } from "../anrufe/attrappen-server.js";
-import { angaben, EINGANG_ISO, starteHermesMitMail, widerrufe } from "./widerruf-hilfen.js";
+import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
+import { angaben, EINGANG_ISO, starteHermesMitMail, UNSERE_ADRESSE, warteAufMail, widerrufe } from "./widerruf-hilfen.js";
 
 const ZEITGRENZE = { timeout: 30_000 };
-const MAIL_FRIST_MS = 10_000;
 const HTTP_OK = 200;
-const UNSERE_ADRESSE = "kontakt@sundartha.com";
 const EINGANG_DEUTSCH = "23.12.2026, 15:10 Uhr (deutsche Zeit)";
 const KEIN_EINDEUTIGES_KONTO = /kein eindeutiges Konto/i;
 const BESTAETIGUNG_FEHLT = /Eingangsbestätigung[^\n]*\bnicht\b/i;
@@ -70,27 +69,18 @@ const erklaerung = (email) => angaben({ email, vertrag: "Telefonassistent, beste
 
 const meldungenZu = (email) => hermes.mail.an(UNSERE_ADRESSE).filter(({ text }) => text.includes(email));
 
-async function warteAufMail(t, bedingung, fehlt) {
-  const signal = AbortSignal.any([t.signal, AbortSignal.timeout(MAIL_FRIST_MS)]);
-  await hermes.srv.warteBis({ signal }, bedingung, [hermes.mail.ereignisse]).catch((ursache) => {
-    throw new Error(`${fehlt} (gewartet: ${MAIL_FRIST_MS} ms)`, { cause: ursache });
-  });
-}
-
 async function gemeldetAt(email) {
   const { rows } = await hermes.srv.sql("SELECT gemeldet_at FROM widerruf WHERE email = $1", [email]);
   return rows.map(({ gemeldet_at }) => gemeldet_at);
 }
 
 async function warteAufVermerk(t, email) {
-  const signal = AbortSignal.any([t.signal, AbortSignal.timeout(MAIL_FRIST_MS)]);
-  await hermes.srv.warteBis({ signal }, async () => (await gemeldetAt(email)).some(Boolean)).catch((ursache) => {
-    throw new Error(`zum Widerruf von ${email} steht kein Vermerk „gemeldet“ in der Datenbank (gewartet: ${MAIL_FRIST_MS} ms)`, { cause: ursache });
-  });
+  const vermerkt = async () => (await gemeldetAt(email)).some(Boolean);
+  await warteAuf(() => `Vermerk „gemeldet“ in der Datenbank zum Widerruf von ${email}`, (signal) => hermes.srv.warteBis({ signal }, vermerkt), t.signal);
 }
 
 async function meldungZu(t, email) {
-  await warteAufMail(t, () => meldungenZu(email).length > 0, `keine Mail an ${UNSERE_ADRESSE} zum Widerruf von ${email}`);
+  await warteAufMail(hermes, t, { bedingung: () => meldungenZu(email).length > 0, fehlt: `keine Mail an ${UNSERE_ADRESSE} zum Widerruf von ${email}` });
   const meldungen = meldungenZu(email);
   assert.equal(meldungen.length, 1, "genau eine Meldung an uns");
   return meldungen[0];
@@ -245,7 +235,7 @@ test("Nur unsere Mail scheitert: der Kunde hat seine Bestätigung, und seine Dat
     assert.equal(status, HTTP_OK);
     assert.deepEqual(koerper, { receivedAt: EINGANG_DEUTSCH, confirmationSent: true });
     assert.equal(mail.an(angegeben.email).length, 1);
-    await warteAufMail(t, () => mail.versuche(UNSERE_ADRESSE) > vorher, `kein Versuch, ${UNSERE_ADRESSE} zu benachrichtigen`);
+    await warteAufMail(hermes, t, { bedingung: () => mail.versuche(UNSERE_ADRESSE) > vorher, fehlt: `kein Versuch, ${UNSERE_ADRESSE} zu benachrichtigen` });
   } finally {
     wiederAnnehmen();
   }
