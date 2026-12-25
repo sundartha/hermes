@@ -5,6 +5,7 @@ import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { flyingWing } from "./fluegel-im-browser.js";
+import { AA_NORMAL_TEXT, contrastOf } from "./kontrast.js";
 import { assertClean, findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { STRINGS } from "../src/lib/i18n.js";
 import geschichte from "../src/lib/texte/geschichte.js";
@@ -55,9 +56,9 @@ const NIE_ZUGLEICH = Object.freeze([["b2", "b3"], ["c1", "c2", "c3"]]);
 const TRENNER = /^[\s:–—-]*$/u;
 const SKIP_KEY = "tag.skip";
 const ORTE = Object.freeze([
-  { name: "Schlafzimmer", teil: "ort-zimmer", schluessel: "tag.ortZimmer", blasen: ["a1", "a2", "a3"] },
-  { name: "Taverne", teil: "ort-taverne", schluessel: "tag.taverne", blasen: ["b1", "b2", "b3"] },
-  { name: "Senat", teil: "ort-senat", schluessel: "tag.ortSenat", blasen: ["c1", "c2", "c3", "c4", "c5"] },
+  { name: "Schlafzimmer", teil: "ort-zimmer", schluessel: "tag.ortZimmer", satz: "tag.satz1", blasen: ["a1", "a2", "a3"] },
+  { name: "Taverne", teil: "ort-taverne", schluessel: "tag.taverne", satz: "tag.satz2", blasen: ["b1", "b2", "b3"] },
+  { name: "Senat", teil: "ort-senat", schluessel: "tag.ortSenat", satz: "tag.satz4", blasen: ["c1", "c2", "c3", "c4", "c5"] },
   { name: "Garten", teil: "ort-garten", schluessel: "tag.ortGarten", blasen: ["d1", "d2", "d3", "d4"] },
 ]);
 const HIMMEL = Object.freeze(["himmel-tag", "himmel-nacht", "sterne", "sonne", "mond"]);
@@ -283,16 +284,7 @@ function zoomMessen(buehnen, optionen) {
   };
 }
 
-function hintergrundMessen(buehnen, optionen) {
-  const { ferneStadt, raster, misst } = optionen.hintergrund;
-  const buehne = buehnen.find((kandidat) => kandidat.querySelector('[data-teil="welt"]'));
-  const ohne = ["sonne", "mond", "sterne", "uhr", "welt", ...ferneStadt].filter((name) => !buehne?.querySelector(`[data-teil="${name}"]`));
-  if (ohne.length > 0) return { fehlt: `auf der Bühne fehlt ${ohne.map((name) => `[data-teil="${name}"]`).join(", ")}` };
-  const teil = (name) => buehne.querySelector(`[data-teil="${name}"]`);
-  const section = buehne.closest("[data-geschichte]");
-  const HALB = 0.5;
-  const NEBEN_DER_MITTE = 0.2;
-
+function malerei() {
   const wirksam = (el) => {
     let wert = 1;
     for (let stufe = el; stufe; stufe = stufe.parentElement) wert *= Number(getComputedStyle(stufe).opacity);
@@ -306,6 +298,28 @@ function hintergrundMessen(buehnen, optionen) {
     if (el instanceof HTMLElement) return stil.backgroundImage === "none" ? alpha(stil.backgroundColor) : 1;
     return 0;
   };
+  const mitTreffernTrotzKlickSperre = (messen) => {
+    const treffbar = new CSSStyleSheet();
+    treffbar.replaceSync("[data-geschichte] * { pointer-events: auto !important; }");
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, treffbar];
+    const gemessen = messen();
+    document.adoptedStyleSheets = document.adoptedStyleSheets.filter((blatt) => blatt !== treffbar);
+    return gemessen;
+  };
+  return { wirksam, malt, mitTreffernTrotzKlickSperre };
+}
+
+function hintergrundMessen(buehnen, optionen, mess) {
+  const { ferneStadt, raster, misst } = optionen.hintergrund;
+  const buehne = buehnen.find((kandidat) => kandidat.querySelector('[data-teil="welt"]'));
+  const ohne = ["sonne", "mond", "sterne", "uhr", "welt", ...ferneStadt].filter((name) => !buehne?.querySelector(`[data-teil="${name}"]`));
+  if (ohne.length > 0) return { fehlt: `auf der Bühne fehlt ${ohne.map((name) => `[data-teil="${name}"]`).join(", ")}` };
+  const teil = (name) => buehne.querySelector(`[data-teil="${name}"]`);
+  const section = buehne.closest("[data-geschichte]");
+  const HALB = 0.5;
+  const NEBEN_DER_MITTE = 0.2;
+
+  const { wirksam, malt, mitTreffernTrotzKlickSperre } = mess.malerei();
   const zuoberst = (links, oben) => document.elementsFromPoint(links, oben).find((el) => el !== buehne && buehne.contains(el) && malt(el) * wirksam(el) >= HALB) ?? null;
   const gehoertZu = (el, name) => Boolean(el?.closest(`[data-teil="${name}"]`));
   const mitten = (anzahl, von, bis) => [...Array(anzahl).keys()].map((nummer) => von + ((nummer + HALB) / anzahl) * (bis - von));
@@ -322,14 +336,8 @@ function hintergrundMessen(buehnen, optionen) {
   };
   const schild = () => {
     const el = teil("uhr");
-    const boxen = [...el.children].map((kind) => kind.getBoundingClientRect());
-    return {
-      an: el.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
-      links: Math.min(...boxen.map((box) => box.left)),
-      oben: Math.min(...boxen.map((box) => box.top)),
-      rechts: Math.max(...boxen.map((box) => box.right)),
-      unten: Math.max(...boxen.map((box) => box.bottom)),
-    };
+    const box = el.getBoundingClientRect();
+    return { an: el.checkVisibility({ opacityProperty: true, visibilityProperty: true }), links: box.left, oben: box.top, rechts: box.right, unten: box.bottom };
   };
   const sterneFrei = () => {
     if (wirksam(teil("sterne")) < optionen.mindestDeckkraft) return 0;
@@ -353,17 +361,12 @@ function hintergrundMessen(buehnen, optionen) {
     return stellen.filter(({ el }) => !gehoertZu(el, "welt")).map(({ links, oben }) => `${Math.round(links)} px von links, ${Math.round(oben - innerHeight + rand)} px unter der Fensterkante`);
   };
 
-  const auchOhneKlicksTreffbar = new CSSStyleSheet();
-  auchOhneKlicksTreffbar.replaceSync("[data-geschichte] * { pointer-events: auto !important; }");
-  document.adoptedStyleSheets = [...document.adoptedStyleSheets, auchOhneKlicksTreffbar];
   const messungen = {
     himmel: () => ({ sonne: gestirn("sonne"), mond: gestirn("mond"), uhr: schild(), sterne: sterneFrei() }),
     stadt: () => ({ stadt: stadtOben() }),
     boden: () => ({ boden: bodenLueckenUnterDemFenster() }),
   };
-  const gemessen = messungen[misst]();
-  document.adoptedStyleSheets = document.adoptedStyleSheets.filter((blatt) => blatt !== auchOhneKlicksTreffbar);
-  return gemessen;
+  return mitTreffernTrotzKlickSperre(messungen[misst]);
 }
 
 function fehltEtwas(buehnen, optionen, mess) {
@@ -378,7 +381,7 @@ function fehltEtwas(buehnen, optionen, mess) {
 }
 
 async function zusatzProbe(buehnen, optionen, mess) {
-  if (optionen.hintergrund) return { hintergrund: mess.hintergrundMessen(buehnen, optionen) };
+  if (optionen.hintergrund) return { hintergrund: mess.hintergrundMessen(buehnen, optionen, mess) };
   if (optionen.zoom) return { zoom: mess.zoomMessen(buehnen, optionen) };
   if (optionen.hochformat) return mess.hochformatMessen(buehnen, optionen, mess);
   if (optionen.klassen) return { klassen: mess.klassenMessen(optionen) };
@@ -390,7 +393,7 @@ async function zusatzProbe(buehnen, optionen, mess) {
 
 function imSeitenSkript(optionen, mess) {
   const { weltMessen, teileMessen } = mess;
-  const normalText = (text) => text.replace(/\s+/gu, " ").trim();
+  const normalText = (text) => text.replace(/\s+/gu, " ").trim().toUpperCase();
   const bild = () => new Promise((fertig) => requestAnimationFrame(() => fertig()));
   const warte = (ms) => new Promise((fertig) => setTimeout(fertig, ms));
   const section = document.querySelector(`[data-geschichte="${optionen.fassung}"]`);
@@ -436,7 +439,7 @@ function imSeitenSkript(optionen, mess) {
     const gefunden = [];
     for (const blase of optionen.blasen) {
       const kandidaten = imRaum(blase.in);
-      const treffer = blase.texte.map((text) => kandidaten.find((kandidat) => kandidat.text === text && ganzSichtbar(kandidat.el))?.el);
+      const treffer = blase.texte.map((text) => kandidaten.find((kandidat) => kandidat.text === normalText(text) && ganzSichtbar(kandidat.el))?.el);
       if (treffer.every(Boolean)) {
         const buehne = buehnen.find((kandidat) => kandidat.contains(treffer[0]));
         const rahmen = buehne.getBoundingClientRect();
@@ -512,7 +515,7 @@ function lauf(tab, optionen) {
     himmel: HIMMEL,
     ...optionen,
   };
-  return tab.evaluate(`(${imSeitenSkript})(${JSON.stringify(voll)}, { weltMessen: ${weltMessen}, teileMessen: ${teileMessen}, boteMessen: ${boteMessen}, flyingWing: ${flyingWing}, eigenerFluegel: ${eigenerFluegel}, klassenMessen: ${klassenMessen}, zusatzProbe: ${zusatzProbe}, hochformatMessen: ${hochformatMessen}, zoomMessen: ${zoomMessen}, hintergrundMessen: ${hintergrundMessen}, fehltEtwas: ${fehltEtwas}, huelle: ${huelle} })`);
+  return tab.evaluate(`(${imSeitenSkript})(${JSON.stringify(voll)}, { weltMessen: ${weltMessen}, teileMessen: ${teileMessen}, boteMessen: ${boteMessen}, flyingWing: ${flyingWing}, eigenerFluegel: ${eigenerFluegel}, klassenMessen: ${klassenMessen}, zusatzProbe: ${zusatzProbe}, hochformatMessen: ${hochformatMessen}, zoomMessen: ${zoomMessen}, hintergrundMessen: ${hintergrundMessen}, malerei: ${malerei}, fehltEtwas: ${fehltEtwas}, huelle: ${huelle} })`);
 }
 
 function geprueft(ergebnis) {
@@ -943,8 +946,9 @@ function zustandsTexte(sprache) {
   return ZUSTAENDE.map((eintrag) => ({ id: eintrag.id, in: eintrag.in, texte: eintrag.schluessel.map((schluessel) => wert(schluessel, sprache).join(" ")) }));
 }
 
-function ortsnamen() {
-  return ORTE.map((ort) => ({ id: `ort:${ort.teil}`, texte: [wert(ort.schluessel, "en").join(" ")] }));
+function ortsnamen(fassung) {
+  const imSchild = (ort) => (fassung.name === "handy" && ort.satz ? [ort.schluessel, ort.satz] : [ort.schluessel]);
+  return ORTE.flatMap((ort) => imSchild(ort).map((schluessel) => ({ id: `ort:${ort.teil}`, texte: [wert(schluessel, "en").join(" ")] })));
 }
 
 function anDerTaverne(proben) {
@@ -1001,7 +1005,7 @@ function animationenAnDenOrten(proben) {
 }
 
 async function stillOhneBewegung(tab, fassung) {
-  const optionen = { fassung: fassung.name, blasen: ortsnamen(), welt: ORTE.map((ort) => ort.teil) };
+  const optionen = { fassung: fassung.name, blasen: ortsnamen(fassung), welt: ORTE.map((ort) => ort.teil) };
   const ruhig = animationenAnDenOrten(geprueft(await lauf(tab, optionen)));
   const bewegt = ruhig.flatMap(({ ort, dort, laufend }) => dort.filter((probe, nummer) => laufend[nummer] > 0).map((probe) => `${ort.name}, ${wo(probe)}`));
   assert.deepEqual(bewegt.slice(0, ZEIGEN), [], "Mit „weniger Bewegung“ laufen an einem Ort noch Flammen, Dampf oder Wasser");
@@ -1034,7 +1038,7 @@ function bilderDerGeschichte() {
 
 async function dieWelt(tab, fassung) {
   const fenster = fassung.groesse.width;
-  const optionen = { fassung: fassung.name, blasen: [...blasenTexte("en"), ...ortsnamen()], welt: ORTE.map((ort) => ort.teil) };
+  const optionen = { fassung: fassung.name, blasen: [...blasenTexte("en"), ...ortsnamen(fassung)], welt: ORTE.map((ort) => ort.teil) };
   const vor = geprueft(await lauf(tab, optionen));
   pruefeWeltRichtung(vor, -1, fenster);
   pruefeWeltStehtAnDenOrten(vor, fenster);
@@ -1356,8 +1360,12 @@ function ueberlappt(kopf, blase) {
   return blase.links < kopf.rechts - TOLERANZ_PX && blase.rechts > kopf.links + TOLERANZ_PX && blase.oben < kopf.unten - TOLERANZ_PX && blase.unten > kopf.oben + TOLERANZ_PX;
 }
 
+function kopfKasten(box) {
+  return { links: box.links, rechts: box.rechts, oben: box.oben + (box.unten - box.oben) * LEER_UEBER_DEM_KOPF, unten: kopfUnten(box) };
+}
+
 function verdeckt(box, probe) {
-  const kopf = { links: box.links, rechts: box.rechts, oben: box.oben + (box.unten - box.oben) * LEER_UEBER_DEM_KOPF, unten: kopfUnten(box) };
+  const kopf = kopfKasten(box);
   const blasen = probe.sichtbar.filter((blase) => BLASEN.includes(blase.id));
   return blasen.filter((blase) => ueberlappt(kopf, blase)).map((blase) => blase.id);
 }
@@ -1591,7 +1599,7 @@ const STADT_ORTE = Object.freeze(ORTE.filter((ort) => ["ort-senat", "ort-garten"
 const TAG_ORTE = Object.freeze(ORTE.filter((ort) => ort.teil !== "ort-garten"));
 
 function hintergrundOptionen(fassung, misst, extra = {}) {
-  return { fassung: fassung.name, blasen: [...blasenTexte("en"), ...ortsnamen()], hintergrund: { ferneStadt: FERNE_STADT, raster: RASTER, misst }, schritt: HINTERGRUND_SCHRITT_PX, bilder: BILDER_BIS_DIE_KAMERA_STEHT, ...extra };
+  return { fassung: fassung.name, blasen: [...blasenTexte("en"), ...ortsnamen(fassung)], hintergrund: { ferneStadt: FERNE_STADT, raster: RASTER, misst }, schritt: HINTERGRUND_SCHRITT_PX, bilder: BILDER_BIS_DIE_KAMERA_STEHT, ...extra };
 }
 
 function amOrt(proben, ort, wort) {
@@ -1623,7 +1631,7 @@ function pruefeSonneAmTag(proben, wort) {
   assert.deepEqual(
     hinterDemSchild.slice(0, ZEIGEN).map((probe) => `${woGestirn(probe, "sonne")}; Uhr bis ${Math.round(probe.hintergrund.uhr.unten)} px`),
     [],
-    `${wort}: Die Sonne steht hinter Uhrzeit und Ortsname`,
+    `${wort}: Die Sonne steht hinter dem Schild mit Uhrzeit und Ortsname oder Satz`,
   );
 }
 
@@ -1693,7 +1701,7 @@ async function hochkantGroesserAlsQuer(tab, fassung) {
   );
 }
 
-async function lagenDerTeile({ fassung, stellen, teile: gesucht, ruheMs, fristMs }) {
+async function lagenDerTeile({ fassung, stellen, teile: gesucht, ruheMs, fristMs }, messeDazu = () => ({})) {
   const section = document.querySelector(`[data-geschichte="${fassung}"]`);
   const warte = () => new Promise((fertig) => setTimeout(fertig, ruheMs));
   const messe = () =>
@@ -1717,8 +1725,9 @@ async function lagenDerTeile({ fassung, stellen, teile: gesucht, ruheMs, fristMs
   const gemessen = [];
   for (const anteil of stellen) {
     const box = section.getBoundingClientRect();
-    scrollTo({ top: box.top + scrollY + anteil * (box.height - innerHeight), behavior: "instant" });
-    gemessen.push({ anteil, teile: await bisAllesSteht() });
+    const teil = (name) => section.querySelector(`[data-teil="${name}"]`);
+    scrollTo({ top: box.top + scrollY + teil("vorn").offsetTop + anteil * (box.height - teil("buehne").offsetHeight), behavior: "instant" });
+    gemessen.push({ anteil, teile: await bisAllesSteht(), ...messeDazu(section) });
   }
   return gemessen;
 }
@@ -1766,6 +1775,294 @@ async function drehenOhneNeuladen(tab, fassung) {
     malHochkant >= ORT_MAL_FENSTER_HOCHKANT && Math.abs(malQuer - 1) <= ZOOM_TOLERANZ,
     `Beim Drehen wechselt der Ausschnitt nicht: Hochkant ist ein Ort ${malHochkant.toFixed(MAL_STELLEN)}-mal so breit wie das Fenster (nötig mindestens ${ORT_MAL_FENSTER_HOCHKANT}), quer ${malQuer.toFixed(MAL_STELLEN)}-mal (nötig 1, der ganze Ort)`,
   );
+}
+
+const AM_ANFANG = 0;
+const LOSGESCROLLT = 0.0105;
+const SCHLUSS_AB = 0.966;
+const SCHLUSS_MITTE = 0.979;
+const SCHLUSS_ENDE = 0.999;
+const HALTESTELLEN_SCHLUSS = Object.freeze([SCHLUSS_AB, SCHLUSS_MITTE, SCHLUSS_ENDE]);
+const UNTERWEGS = Object.freeze({
+  morgen: 0.062, schlafzimmer: 0.08, satz1: 0.163, nachSatz1: 0.21, ersterWeg: 0.27, satz2: 0.36, satz3: 0.509, zweiterWeg: 0.55, senat: 0.6, satz4: 0.69, dritterWeg: 0.78, garten: 0.87,
+});
+const HALTESTELLEN = Object.freeze([AM_ANFANG, LOSGESCROLLT, ...Object.values(UNTERWEGS), ...HALTESTELLEN_SCHLUSS]);
+const SAETZE = Object.freeze(["tag.satz1", "tag.satz2", "tag.satz3", "tag.satz4"]);
+const ORTSNAMEN = Object.freeze(["tag.ortMorgen", "tag.ortZimmer", "tag.rom", "tag.taverne", "tag.ortSenat", "tag.ortGarten"]);
+const AM_HANDY_IMMER_VOM_SATZ_ERSETZT = "tag.taverne";
+const UHRZEIT = "uhrzeit";
+const SCROLLEN = "tag.scrollen";
+const NAME_IM_TITEL = "Julius Caesar";
+const KONTRAST_GROSS = 3;
+const GROSS_AB_PX = 24;
+const ROT_MAL = 2;
+const BUCHSTABEN_BAND = Object.freeze({ oben: 0.15, unten: 0.85, obereMitte: 0.35, untereMitte: 0.65 });
+const GARTEN_KOEPFE = Object.freeze(["figur-kleopatra", "figur-caesar"]);
+const ANRUF_TELEFONE = 2;
+
+function buchstabenIn(el, band) {
+  const lauf = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  const bereich = document.createRange();
+  const buchstaben = [];
+  while (lauf.nextNode()) {
+    const knoten = lauf.currentNode;
+    for (let stelle = 0; stelle < knoten.length; stelle += 1) {
+      if (/\s/u.test(knoten.data[stelle])) continue;
+      bereich.setStart(knoten, stelle);
+      bereich.setEnd(knoten, stelle + 1);
+      const box = bereich.getBoundingClientRect();
+      const hoehe = (anteil) => box.top + box.height * anteil;
+      buchstaben.push({ el: knoten.parentElement, links: box.left, rechts: box.right, oben: hoehe(band.oben), unten: hoehe(band.unten), mitten: [band.obereMitte, band.untereMitte].map(hoehe) });
+    }
+  }
+  return buchstaben;
+}
+
+function farbleser() {
+  const VOLL = 255;
+  const HEX = 16;
+  const stift = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true });
+  const kanaeleVon = (farbe) => {
+    stift.clearRect(0, 0, 1, 1);
+    stift.fillStyle = farbe;
+    stift.fillRect(0, 0, 1, 1);
+    const punkt = stift.getImageData(0, 0, 1, 1);
+    return [...punkt.data];
+  };
+  const hexZiffern = (kanal) => (HEX * HEX + Math.round(kanal)).toString(HEX).slice(1);
+  const alsHex = (kanaele) => `#${kanaele.map(hexZiffern).join("")}`;
+  const deckungVon = ([, , , deckung]) => deckung / VOLL;
+  return { kanaeleVon, alsHex, deckungVon };
+}
+
+function hintergruende(section, mess) {
+  const HALB = 0.5;
+  const { wirksam, malt } = mess.malerei();
+  const { kanaeleVon, alsHex, deckungVon } = mess.farbleser();
+  const deckend = (farben) => {
+    const gemalt = farben.filter((farbe) => farbe !== "none").map(kanaeleVon);
+    return gemalt.filter((kanaele) => deckungVon(kanaele) >= HALB).map(([rot, gruen, blau]) => alsHex([rot, gruen, blau]));
+  };
+  const farbenVon = (el) => {
+    const stil = getComputedStyle(el);
+    if (el instanceof HTMLElement) {
+      const verlauf = deckend(stil.backgroundImage.match(/(?:rgba?|color|oklch|oklab)\([^)]*\)/gu) ?? []);
+      return verlauf.length > 0 ? verlauf : deckend([stil.backgroundColor]);
+    }
+    const flaeche = stil.fill === "none" ? stil.stroke : stil.fill;
+    const muster = /^url\("?#([^")]+)"?\)/u.exec(flaeche)?.[1];
+    if (!muster) return deckend([flaeche]);
+    const formen = [...(document.getElementById(muster)?.querySelectorAll("*") ?? [])];
+    return deckend(formen.map((form) => getComputedStyle(form)[form.matches("stop") ? "stopColor" : "fill"]));
+  };
+  const zaehlt = (el) => !(el instanceof HTMLImageElement) && !el.closest('[data-teil="sterne"], [data-teil="mond"]') && malt(el) * wirksam(el) >= HALB;
+  const dahinter = (zeichen, oben) => {
+    const stapel = document.elementsFromPoint((zeichen.links + zeichen.rechts) * HALB, oben);
+    return stapel.slice(Math.max(0, stapel.indexOf(zeichen.el))).find((el) => section.contains(el) && zaehlt(el) && farbenVon(el).length > 0) ?? null;
+  };
+  return { farbenVon, dahinter };
+}
+
+function lesbarkeitMessen(section, optionen, mess) {
+  const { texte, band, koepfe, mindestDeckkraft, toleranz } = optionen;
+  const { wirksam, mitTreffernTrotzKlickSperre } = mess.malerei();
+  const { kanaeleVon, alsHex } = mess.farbleser();
+  const { farbenVon, dahinter } = mess.hintergruende(section, mess);
+  const teil = (name) => section.querySelector(`[data-teil="${name}"]`);
+  const vorn = teil("vorn");
+  const kasten = (el) => {
+    const box = el.getBoundingClientRect();
+    return { links: box.left, oben: box.top, rechts: box.right, unten: box.bottom };
+  };
+  const zuSehen = (el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && wirksam(el) >= mindestDeckkraft && el.getBoundingClientRect().width > 1;
+  const wennZuSehen = (name) => (zuSehen(teil(name)) ? kasten(teil(name)) : null);
+  const imFenster = (box) => box.links >= -toleranz && box.oben >= -toleranz && box.rechts <= innerWidth + toleranz && box.unten <= innerHeight + toleranz;
+
+  const farbpaare = (buchstaben) => {
+    const paare = buchstaben.flatMap((zeichen) => {
+      const stil = getComputedStyle(zeichen.el);
+      const [rot, gruen, blau, deckung] = kanaeleVon(stil.color);
+      const schrift = alsHex([rot, gruen, blau, deckung * wirksam(zeichen.el)]);
+      return zeichen.mitten.flatMap((oben) => {
+        const hinten = dahinter(zeichen, oben);
+        const auf = hinten?.closest("[data-teil]")?.dataset.teil;
+        return (hinten ? farbenVon(hinten) : []).map((grund) => ({ schrift, grund, groesse: parseFloat(stil.fontSize), auf }));
+      });
+    });
+    return [...new Map(paare.map((paar) => [JSON.stringify(paar), paar])).values()];
+  };
+
+  const papierUnter = (zeichen) => {
+    const papier = dahinter(zeichen, zeichen.mitten[0]);
+    return papier && papier !== vorn && vorn.contains(papier) ? kasten(papier) : null;
+  };
+
+  const messeText = ({ id, text }) => {
+    const kandidaten = text ? [...vorn.querySelectorAll("*")].filter((el) => el.textContent.replace(/\s+/gu, " ").trim() === text) : [teil(id)];
+    const el = kandidaten.findLast(zuSehen);
+    const buchstaben = el ? mess.buchstabenIn(el, band) : [];
+    if (buchstaben.length === 0) return null;
+    return {
+      id,
+      ganz: buchstaben.every(imFenster),
+      imSchild: teil("uhr").contains(el),
+      farbe: kanaeleVon(getComputedStyle(el).color),
+      box: kasten(el),
+      papier: papierUnter(buchstaben[0]),
+      farbpaare: farbpaare(buchstaben),
+    };
+  };
+
+  const messeSchluss = () => {
+    const buchstaben = zuSehen(teil("schluss")) ? mess.buchstabenIn(teil("schluss"), band) : [];
+    if (buchstaben.length === 0) return null;
+    const { fluegel } = mess.boteMessen([section], { telefone: [], mindestDeckkraft }, mess);
+    const imWeg = { gastmahl: wennZuSehen("gastmahl"), mond: wennZuSehen("mond"), fluegel: fluegel.sichtbar ? fluegel : null };
+    return {
+      buchstaben: buchstaben.map(({ links, rechts, oben, unten }) => ({ links, rechts, oben, unten })),
+      draussen: buchstaben.filter((zeichen) => !imFenster(zeichen)).length,
+      koepfe: koepfe.map((name) => ({ name, box: kasten(teil("ort-garten").querySelector(`[data-teil="${name}"]`)) })),
+      imWeg: Object.entries(imWeg).flatMap(([name, box]) => (box ? [{ name, box }] : [])),
+      farbpaare: farbpaare(buchstaben),
+    };
+  };
+
+  return mitTreffernTrotzKlickSperre(() => ({
+    texte: texte.map(messeText).filter(Boolean),
+    schluss: messeSchluss(),
+    schild: wennZuSehen("uhr"),
+    karte: wennZuSehen("gastmahl"),
+    sonne: wennZuSehen("sonne"),
+  }));
+}
+
+async function anDenHaltestellen(tab, fassung, { sprache, stellen }) {
+  const texte = [...ORTSNAMEN, ...SAETZE, SCROLLEN].map((schluessel) => ({ id: schluessel, text: wert(schluessel, sprache).join(" ") }));
+  const optionen = { fassung: fassung.name, stellen, teile: DREH_TEILE, ruheMs: RUHE_MS, fristMs: DEADLINE_MS };
+  const messung = {
+    texte: [{ id: UHRZEIT }, { id: NAME_IM_TITEL, text: NAME_IM_TITEL }, ...texte],
+    band: BUCHSTABEN_BAND,
+    koepfe: GARTEN_KOEPFE,
+    mindestDeckkraft: 0.9,
+    toleranz: TOLERANZ_PX,
+  };
+  const mess = `{ malerei: ${malerei}, farbleser: ${farbleser}, hintergruende: ${hintergruende}, buchstabenIn: ${buchstabenIn}, boteMessen: ${boteMessen}, flyingWing: ${flyingWing}, eigenerFluegel: ${eigenerFluegel} }`;
+  return tab.evaluate(`(${lagenDerTeile})(${JSON.stringify(optionen)}, (section) => (${lesbarkeitMessen})(section, ${JSON.stringify(messung)}, ${mess}))`);
+}
+
+function schlechtLesbar(name, farbpaare) {
+  if (farbpaare.length === 0) return [`${name}: dahinter ist nichts Gemaltes zu finden, der Kontrast ist nicht zu messen`];
+  const gemessen = farbpaare.map(({ schrift, grund, groesse, auf }) => ({
+    kontrast: contrastOf({ backdrop: [], background: grund, color: schrift }), noetig: groesse >= GROSS_AB_PX ? KONTRAST_GROSS : AA_NORMAL_TEXT, groesse, auf: `${auf} ${grund}`,
+  }));
+  const zuSchwach = gemessen.filter(({ kontrast, noetig }) => kontrast < noetig).sort((eins, zwei) => eins.kontrast - zwei.kontrast);
+  return zuSchwach.slice(0, 1).map(({ kontrast, noetig, groesse, auf }) => `${name} hat nur ${kontrast.toFixed(MAL_STELLEN)}:1 Kontrast auf ${auf}, nötig ${noetig}:1 bei ${groesse} px Schrift`);
+}
+
+function jeHaltestelle(halte, pruefe) {
+  return halte.flatMap((halt) => pruefe(halt).map((fehler) => `nach ${(halt.anteil * PROZENT).toFixed(1)} % der Geschichte: ${fehler}`));
+}
+
+function fehlerImKontrast(halte, fassung) {
+  const erwartet = [UHRZEIT, ...ORTSNAMEN.filter((name) => fassung.name !== "handy" || name !== AM_HANDY_IMMER_VOM_SATZ_ERSETZT), ...SAETZE];
+  const gesehen = new Set(halte.flatMap((halt) => halt.texte.filter((text) => text.ganz).map((text) => text.id)));
+  return [
+    ...erwartet.filter((id) => !gesehen.has(id)).map((id) => `${id} steht an keiner Haltestelle ganz und deckend im Fenster`),
+    ...jeHaltestelle(halte, (halt) => halt.texte.filter((text) => erwartet.includes(text.id)).flatMap((text) => schlechtLesbar(text.id, text.farbpaare))),
+  ];
+}
+
+function fehlerAmSchlusssatz(halte) {
+  if (!halte.some((halt) => halt.schluss)) return ["Der Schlusssatz steht an keiner Haltestelle da"];
+  return jeHaltestelle(halte.filter((halt) => halt.schluss), ({ schluss }) => {
+    const hindernisse = [...schluss.koepfe.map(({ name, box }) => ({ name: `Kopf von ${name}`, box: kopfKasten(box) })), ...schluss.imWeg];
+    const getroffen = hindernisse.filter(({ box }) => schluss.buchstaben.some((zeichen) => schneiden(zeichen, box)));
+    return [
+      ...schlechtLesbar("Der Schlusssatz", schluss.farbpaare),
+      ...(schluss.draussen > 0 ? [`${schluss.draussen} Buchstaben des Schlusssatzes liegen außerhalb des Fensters`] : []),
+      ...getroffen.map(({ name }) => `Der Schlusssatz überschneidet sich mit: ${name}`),
+    ];
+  });
+}
+
+function fehlerAmSatz(halte, fassung) {
+  const amHandy = (satz, halt) => {
+    const daneben = halt.texte.filter((text) => ORTSNAMEN.includes(text.id));
+    return [...(satz.imSchild ? [] : [`${satz.id} steht nicht im Schild der Uhr`]), ...daneben.map((ort) => `neben ${satz.id} steht noch der Ortsname ${ort.id}`)];
+  };
+  const amDesktop = (satz, { schild, karte }) => {
+    if (satz.imSchild || !satz.papier) return [`${satz.id} steht nicht auf einem eigenen Papierstreifen`];
+    const nachbarn = [["das Schild der Uhr", schild], ["die Gastmahl-Karte", karte]];
+    return nachbarn.filter(([, box]) => box && schneiden(satz.papier, box)).map(([name]) => `der Papierstreifen mit ${satz.id} überschneidet ${name}`);
+  };
+  return jeHaltestelle(halte, (halt) => halt.texte.filter((text) => SAETZE.includes(text.id)).flatMap((satz) => (fassung.name === "handy" ? amHandy : amDesktop)(satz, halt)));
+}
+
+function fehlerAnDerSonne(halte, fassung) {
+  if (fassung.name !== "handy") return [];
+  return jeHaltestelle(halte, ({ sonne, schild }) => (sonne && schild && schneiden(sonne, schild) ? ["Die Sonne steht hinter dem Schild der Uhr"] : []));
+}
+
+function fehlerAmTitel(halte, fassung) {
+  const zeige = (stelle, id) => halte.find((halt) => halt.anteil === stelle).texte.find((text) => text.id === id && text.ganz);
+  const name = zeige(AM_ANFANG, NAME_IM_TITEL);
+  if (!name) return [`„${NAME_IM_TITEL}“ steht am Anfang nicht ganz im Fenster`];
+  const [rot, gruen, blau] = name.farbe;
+  const farbe = rot >= ROT_MAL * Math.max(gruen, blau) && rot > 0 ? [] : [`„${NAME_IM_TITEL}“ ist nicht rot, sondern rgb(${[rot, gruen, blau].join(",")})`];
+  if (fassung.name === "handy") return farbe;
+  const scrollen = zeige(AM_ANFANG, SCROLLEN);
+  const unterDemTitel = scrollen && scrollen.box.oben >= name.box.unten - TOLERANZ_PX;
+  return [
+    ...farbe,
+    ...(unterDemTitel ? [] : ["Unter dem Titel steht am Anfang kein Hinweis „Scrollen“"]),
+    ...(zeige(LOSGESCROLLT, SCROLLEN) ? ["„Scrollen“ steht nach dem Losscrollen immer noch da"] : []),
+  ];
+}
+
+async function lesbarUndFrei(tab, fassung) {
+  const fehler = [];
+  const merke = (wo, liste) => fehler.push(...liste.map((eintrag) => `${wo}: ${eintrag}`));
+  for (const sprache of ["en", "de"]) {
+    if (sprache === "de") await aufDeutsch(tab);
+    const halte = await anDenHaltestellen(tab, fassung, { sprache, stellen: HALTESTELLEN });
+    for (const suche of [fehlerAmTitel, fehlerImKontrast, fehlerAmSatz, fehlerAnDerSonne, fehlerAmSchlusssatz]) merke(sprache, suche(halte, fassung));
+    if (fassung.name === "desktop" && !fassung.hoch) {
+      await tab.resize(TABLET_QUER);
+      merke(`${sprache}, ${TABLET_QUER.width}×${TABLET_QUER.height}`, fehlerAmSchlusssatz(await anDenHaltestellen(tab, fassung, { sprache, stellen: HALTESTELLEN_SCHLUSS })));
+      await tab.resize(fassung.groesse);
+    }
+  }
+  assert.deepEqual(fehler, [], "Titel, Uhr, Ortsname, Satz oder Schlusssatz der Geschichte sind schlecht zu lesen oder stehen falsch");
+}
+
+function sperrbilderMessen({ fassung, datum, band }, { buchstabenIn: buchstabenVon }) {
+  const section = document.querySelector(`[data-geschichte="${fassung}"]`);
+  const text = (el) => el.textContent.replace(/\s+/gu, " ").trim();
+  const huelle = (el) => {
+    const buchstaben = buchstabenVon(el, band);
+    const seite = (name, wahl) => wahl(...buchstaben.map((zeichen) => zeichen[name]));
+    return { links: seite("links", Math.min), rechts: seite("rechts", Math.max), oben: seite("oben", Math.min), unten: seite("unten", Math.max) };
+  };
+  return [...section.querySelectorAll("[data-teil]")].flatMap((telefon) => {
+    const eigene = [...telefon.querySelectorAll("*")].filter((el) => el.parentElement.closest("[data-teil]") === telefon);
+    const datumsZeile = eigene.findLast((el) => text(el) === datum);
+    const uhren = eigene.filter((el) => el.children.length === 0 && /^\d{2}:\d{2}$/u.test(text(el)));
+    return datumsZeile ? [{ telefon: telefon.dataset.teil, datum: huelle(datumsZeile), uhren: uhren.map(huelle) }] : [];
+  });
+}
+
+async function datumNebenDerUhrzeit(tab, fassung) {
+  const fehler = [];
+  const lage = ({ oben, unten }) => `${Math.round(oben)} bis ${Math.round(unten)} px`;
+  for (const sprache of ["en", "de"]) {
+    if (sprache === "de") await aufDeutsch(tab);
+    const optionen = { fassung: fassung.name, datum: wert("tag.datum", sprache).join(" "), band: BUCHSTABEN_BAND };
+    const telefone = await tab.evaluate(`(${sperrbilderMessen})(${JSON.stringify(optionen)}, { buchstabenIn: ${buchstabenIn} })`);
+    const mitUhr = telefone.filter(({ uhren }) => uhren.length > 0);
+    assert.ok(mitUhr.length >= ANRUF_TELEFONE, `Auf ${sprache} haben nur ${mitUhr.length} Telefone ein Sperrbild mit Datum und Uhrzeit - die Prüfung misst dann zu wenig`);
+    fehler.push(...mitUhr.flatMap(({ telefon: name, datum, uhren }) => uhren.filter((uhr) => schneiden(datum, uhr)).map((uhr) => `${sprache}, ${name}: Datum von ${lage(datum)}, Uhrzeit von ${lage(uhr)}`)));
+  }
+  assert.deepEqual(fehler, [], "Auf dem Sperrbild der Telefone liegt das Datum auf der Uhrzeit");
 }
 
 function laeuftIn(fall, fassung) {
@@ -1841,6 +2138,13 @@ const FAELLE = Object.freeze([
   { name: "weder die Gastmahl-Karte noch das Hermes-Fenster hängt je über einer Sprechblase, vorwärts und rückwärts", nur: "hochkant", hoch: true, ablauf: karteUndFensterNebenDenBlasen },
   { name: "im hochkant stehenden Fenster ist die Welt größer als im Querformat, die Kamera zeigt einen Ausschnitt statt des ganzen Ortes", nur: "hochkant", hoch: true, ablauf: hochkantGroesserAlsQuer },
   { name: "dreht man das Fenster von 768×1024 auf 1024×768 und zurück, wechselt der Ausschnitt ohne Neuladen, und das Bild ist dasselbe wie frisch geladen", nur: "hochkant", hoch: true, ablauf: drehenOhneNeuladen },
+  {
+    name: "„Julius Caesar“ ist rot, Uhrzeit, Ortsname, Satz und Schlusssatz sind überall gut zu lesen, der Satz steht im Schild (Handy) oder auf eigenem Papier (Desktop), und nichts liegt über dem Schlusssatz, auf Englisch und Deutsch",
+    klein: true,
+    hoch: true,
+    ablauf: lesbarUndFrei,
+  },
+  { name: "auf dem Sperrbild der Telefone steht das Datum neben der Uhrzeit, nicht darauf, auf Englisch und Deutsch", klein: true, hoch: true, ablauf: datumNebenDerUhrzeit },
 ]);
 
 describe("Die Geschichte auf /neu/ im Browser", { skip: SKIP, concurrency: 3 }, () => {
