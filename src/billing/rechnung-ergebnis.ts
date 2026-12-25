@@ -1,4 +1,7 @@
 import { z } from "zod";
+import { fehler, ok, type Ergebnis } from "../utils/ergebnis.ts";
+
+export const ZAHLUNG_GESCHEITERT = "payment_failed";
 
 const ZAHLUNG = z.discriminatedUnion("status", [
   z.object({ status: z.literal("requires_action"), client_secret: z.string().min(1) }),
@@ -14,6 +17,17 @@ const RECHNUNG = z.discriminatedUnion("status", [
 export type RechnungsBefund =
   | { art: "bezahlt" | "storniert" | "laeuft" | "abgelehnt" }
   | { art: "freigabe"; clientSecret: string };
+
+export type AuftragsErgebnis = Ergebnis<
+  { status: "done" | "processing" } | { status: "requires_action"; clientSecret: string }
+>;
+
+export function antwortZurZahlung(befund: RechnungsBefund): AuftragsErgebnis {
+  if (befund.art === "freigabe")
+    return ok({ status: "requires_action", clientSecret: befund.clientSecret });
+  if (befund.art === "bezahlt" || befund.art === "laeuft") return ok({ status: "processing" });
+  return fehler(ZAHLUNG_GESCHEITERT);
+}
 
 export interface RechnungsLeser {
   retrieveInvoice: (invoiceId: string) => Promise<unknown>;

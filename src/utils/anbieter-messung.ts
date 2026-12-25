@@ -72,6 +72,7 @@ const ANBIETER: Readonly<Record<Anbietername, Readonly<Beschreibung>>> = Object.
       updateSubscriptionSchedule: "zeitplan-aendern",
       setSubscriptionMetadata: "abo-merkmal-setzen",
       voidInvoice: "rechnung-stornieren",
+      payInvoice: "rechnung-bezahlen",
       createSetupIntent: "zahlungsmittel-einrichtung-anlegen",
       retrieveSetupIntent: "zahlungsmittel-einrichtung-lesen",
       setSubscriptionPaymentMethod: "abo-zahlungsmittel-setzen",
