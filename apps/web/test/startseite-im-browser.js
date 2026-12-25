@@ -55,8 +55,13 @@ function measure(element, content) {
   };
 }
 
+function isOnlyForScreenReaders(element) {
+  const box = element.getBoundingClientRect();
+  return box.width <= ROUNDING_PX && box.height <= ROUNDING_PX;
+}
+
 function visibleTexts() {
-  return inScope("*").flatMap((element) =>
+  return inScope("*").filter((element) => !isOnlyForScreenReaders(element)).flatMap((element) =>
     [...element.childNodes]
       .filter((node) => node.nodeType === Node.TEXT_NODE && node.data.trim())
       .map((node) => ({ text: node.data.replace(/\s+/g, " ").trim(), ...measure(element, node) })),
@@ -96,7 +101,7 @@ function focused() {
   return { name: nameOf(element), look: focusLook(element), inside: Boolean(element.closest(window.scopeUnderTest)) };
 }
 
-const IN_PAGE = [flyingWing, isShown, shownText, inScope, nameOf, isCovered, isClipped, measure, visibleTexts, spokenTexts, whatIsShown, focusLook, controls, focused];
+const IN_PAGE = [flyingWing, isShown, shownText, inScope, nameOf, isCovered, isClipped, measure, isOnlyForScreenReaders, visibleTexts, spokenTexts, whatIsShown, focusLook, controls, focused];
 
 export function inPage(call, { scope = DESKTOP_VERSION, functions = [] } = {}) {
   return `(() => {

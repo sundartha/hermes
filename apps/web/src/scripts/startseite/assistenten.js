@@ -26,18 +26,30 @@ function zeigeIn(buehne) {
 }
 
 export function lassAnrufen(buehne, { pausiert = () => false } = {}) {
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return { rufeNaechsten: () => {} };
   zeigeIn(buehne);
   const handy = buehne.querySelector(".hy");
   let runde = 0;
+  let uhr;
+  const ruht = () => document.hidden || ["aus", "hy-ruht"].some((stand) => handy.classList.contains(stand)) || pausiert();
+  const rufe = () => {
+    runde += 1;
+    const detail = takt.assistenten[runde % takt.assistenten.length];
+    buehne.dispatchEvent(new CustomEvent(ASSISTENT_EVENT, { detail }));
+  };
+  const starteTakt = () => {
+    clearInterval(uhr);
+    uhr = setInterval(() => ruht() || rufe(), takt.wechselMs);
+  };
   handy.classList.add("aus");
   setTimeout(() => {
     handy.classList.replace("aus", "summt");
-    setInterval(() => {
-      if (document.hidden || handy.classList.contains("hy-ruht") || pausiert()) return;
-      runde += 1;
-      const detail = takt.assistenten[runde % takt.assistenten.length];
-      buehne.dispatchEvent(new CustomEvent(ASSISTENT_EVENT, { detail }));
-    }, takt.wechselMs);
+    starteTakt();
   }, takt.erstNachMs);
+  return {
+    rufeNaechsten() {
+      rufe();
+      starteTakt();
+    },
+  };
 }
