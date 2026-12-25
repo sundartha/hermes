@@ -1,21 +1,27 @@
 ---
-// Das klingelnde Telefon, nach vorlage/desktop. Ein Bild: Vorleseprogramme hören nur die Beschreibung.
+// Das klingelnde Telefon, nach vorlage/desktop. Annehmen und das Gesprächsbild bedient
+// scripts/startseite/annehmen.js. Alles außer den beiden Knöpfen und dem Gespräch ist Schmuck.
 import Text from "../../geschichte/Text.astro";
 import { t } from "../../../lib/i18n.js";
 import "../../../styles/startseite/desktop/telefon.css";
+import "../../../styles/startseite/desktop/gespraech.css";
 
 const { logos } = Astro.props;
 const zuerst = (ki) => (ki === "claude" ? "an" : undefined);
+const PEGEL = 13;
+const mitte = (PEGEL - 1) / 2;
+const balken = Array.from({ length: PEGEL }, (_, i) => `--m: ${(1 - Math.abs(i - mitte) / mitte).toFixed(2)}; --i: ${i}`);
+const hoerer = "M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1z";
 ---
 
-<div class="telefon" role="img" aria-label={t("start.handyAria", "en")} data-i18n-attr="aria-label:start.handyAria">
+<div class="telefon" role="group" aria-label={t("start.handyAria", "en")} data-i18n-attr="aria-label:start.handyAria">
   <div class="hy-ort">
-    <div class="hy" aria-hidden="true">
-      <i class="hy-taste l1"></i><i class="hy-taste l2"></i><i class="hy-taste l3"></i><i class="hy-taste r1"></i>
+    <div class="hy">
+      <i class="hy-taste l1" aria-hidden="true"></i><i class="hy-taste l2" aria-hidden="true"></i><i class="hy-taste l3" aria-hidden="true"></i><i class="hy-taste r1" aria-hidden="true"></i>
       <div class="hy-schirm">
-        {Object.keys(logos).map((ki) => <div class:list={["hy-grund", zuerst(ki)]} data-ki={ki}></div>)}
-        <div class="hy-insel"></div>
-        <div class="hy-leiste">
+        {Object.keys(logos).map((ki) => <div class:list={["hy-grund", zuerst(ki)]} data-ki={ki} aria-hidden="true"></div>)}
+        <div class="hy-insel" aria-hidden="true"></div>
+        <div class="hy-leiste" aria-hidden="true">
           <span>9:41</span>
           <span class="hy-ic">
             <span class="hy-netz"><i></i><i></i><i></i><i></i></span>
@@ -23,7 +29,7 @@ const zuerst = (ki) => (ki === "claude" ? "an" : undefined);
             <span class="hy-akku"></span>
           </span>
         </div>
-        <div class="hy-wer">
+        <div class="hy-wer" aria-hidden="true">
           <div class="hy-logos">
             {Object.entries(logos).map(([ki, datei]) => (
               <img class={zuerst(ki)} data-ki={ki} src={`/assets/gestaltung/geschichte/logo-${datei}.svg`} alt="" loading="lazy" />
@@ -35,7 +41,7 @@ const zuerst = (ki) => (ki === "claude" ? "an" : undefined);
           </span>
         </div>
         <div class="hy-unten">
-          <div class="hy-mini">
+          <div class="hy-mini" aria-hidden="true">
             <div>
               <b><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7"/><path d="M12 9.5V13l2.2 1.6M5 4.5 2.8 6.5M19 4.5l2.2 2"/></svg></b>
               <Text schluessel="start.erinnern" />
@@ -46,11 +52,25 @@ const zuerst = (ki) => (ki === "claude" ? "an" : undefined);
             </div>
           </div>
           <div class="hy-schieber">
-            <span class="hy-knopf"><svg viewBox="0 0 24 24"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1z"/></svg></span>
-            <Text class="hy-txt" schluessel="start.streichen" />
+            <button type="button" class="hy-knopf" aria-label={t("ruf.annehmen", "en")} data-i18n-attr="aria-label:ruf.annehmen">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d={hoerer}/></svg>
+            </button>
+            <Text class="hy-txt" schluessel="start.streichen" aria-hidden="true" />
           </div>
         </div>
-        <div class="hy-balken"></div>
+        <div class="hy-gespraech">
+          <div class="hg-zeit" role="timer"></div>
+          <div class="hg-pegel" aria-hidden="true">
+            {balken.map((stil) => <i style={stil}></i>)}
+          </div>
+          <Text tag="div" class="hg-stand" schluessel="ruf.ohneTon" />
+          <p class="hg-text" aria-live="polite"><span class="hg-satz"></span></p>
+          <button type="button" class="hg-auflegen">
+            <b><svg viewBox="0 0 24 24" aria-hidden="true"><path d={hoerer}/></svg></b>
+            <Text schluessel="ruf.auflegen" />
+          </button>
+        </div>
+        <div class="hy-balken" aria-hidden="true"></div>
       </div>
     </div>
   </div>

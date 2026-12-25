@@ -18,6 +18,7 @@ const KEYS = Object.freeze({
   Enter: { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" },
   Space: { key: " ", code: "Space", windowsVirtualKeyCode: 32, text: " " },
   ArrowLeft: { key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 },
+  ArrowRight: { key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 },
   Escape: { key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 },
 });
 const GESTURE_START = Object.freeze({ "x": 160, "y": 300 });
@@ -244,10 +245,21 @@ function pageTools(send, sessionId) {
     await onFinalPage(`document.fonts.ready.then(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {})))).then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))`);
   }
 
+  async function holdKey(name) {
+    const key = (event) => send("Input.dispatchKeyEvent", { ...KEYS[name], ...event }, sessionId);
+    await key({ type: "keyDown" });
+    return {
+      repeat: () => key({ type: "keyDown", autoRepeat: true }),
+      release: async () => {
+        await key({ type: "keyUp" });
+        await settle();
+      },
+    };
+  }
+
   async function press(name) {
-    await send("Input.dispatchKeyEvent", { ...KEYS[name], type: "keyDown" }, sessionId);
-    await send("Input.dispatchKeyEvent", { ...KEYS[name], type: "keyUp" }, sessionId);
-    await settle();
+    const key = await holdKey(name);
+    await key.release();
   }
 
   async function clickAt(left, top) {
@@ -261,7 +273,7 @@ function pageTools(send, sessionId) {
     await settle();
   }
 
-  return { evaluate, onFinalPage, until, settle, press, clickAt };
+  return { evaluate, onFinalPage, until, settle, holdKey, press, clickAt };
 }
 
 async function imitateVisitor(send, sessionId, { userAgent, browserLanguage, reducedMotion, contrastTheme }) {
@@ -405,7 +417,7 @@ export async function startBrowser(chrome, origin) {
     await setSize({ width, height });
     if (cutout) await send("Emulation.setSafeAreaInsetsOverride", { insets: { left: cutout, right: cutout } }, sessionId);
 
-    const { evaluate, onFinalPage, until, settle, press, clickAt } = pageTools(send, sessionId);
+    const { evaluate, onFinalPage, until, settle, holdKey, press, clickAt } = pageTools(send, sessionId);
 
     async function waitForLoad(before, { scripts = true } = {}) {
       const end = Date.now() + DEADLINE_MS;
@@ -449,6 +461,7 @@ export async function startBrowser(chrome, origin) {
         await setSize(size);
         await settle();
       },
+      holdKey,
       press,
       clickAt,
       async visited() {
