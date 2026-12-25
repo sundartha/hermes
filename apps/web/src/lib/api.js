@@ -1,7 +1,7 @@
 import { t, STRINGS, getLang } from "./i18n.js";
 
 export const HTTP_UNAUTHORIZED = 401;
-const HTTP_FORBIDDEN = 403;
+export const HTTP_FORBIDDEN = 403;
 const HTTP_NO_CONTENT = 204;
 export const HTTP_CONFLICT = 409;
 

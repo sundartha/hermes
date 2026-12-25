@@ -1,4 +1,4 @@
-import { confirmCheckoutReady, startCheckoutSession } from "../../lib/api.js";
+import { ApiError, HTTP_FORBIDDEN, HTTP_UNAUTHORIZED, confirmCheckoutReady, startCheckoutSession } from "../../lib/api.js";
 import { t } from "../../lib/i18n.js";
 import { PLAN_CATALOG } from "../../lib/plans.js";
 import { ladeStripe } from "../../lib/stripe-laden.js";
@@ -6,6 +6,7 @@ import { fuehrtVomKaufWeg, nachAblehnung } from "./hindernisse.js";
 import { bereiteFormularVor, melde } from "./kaufformular.js";
 
 const STANDARD_TARIF = "business";
+const DAUERHAFT_ABGELEHNT = [HTTP_UNAUTHORIZED, HTTP_FORBIDDEN];
 
 function gewaehlterTarif() {
   const slug = new URLSearchParams(location.search).get("tarif");
@@ -48,12 +49,12 @@ async function bezahle(kauf, { name, email }) {
   const gezeigt = gezeigteBetraege();
   const karte = await actions.validateElements();
   if (karte.type === "error") return melde("zahlungsHinweis", karte.error.message);
+  const ablehnung = await haltZustimmungFest(actions, { kasse: kauf.kasse, email, fassung: kauf.fassung() });
+  if (ablehnung) return nachAblehnung(ablehnung, { kauf, tarif: kauf.tarif, ansicht: kauf.ansicht, neueKasse: () => buchen(kauf.ansicht) });
   if (name !== null) {
     const benannt = await actions.updateIndividualName(name);
     if (benannt.type === "error") return melde("kaufMeldung", benannt.error.message);
   }
-  const ablehnung = await haltZustimmungFest(actions, { kasse: kauf.kasse, email, fassung: kauf.fassung() });
-  if (ablehnung) return nachAblehnung(ablehnung, { kauf, tarif: kauf.tarif, ansicht: kauf.ansicht, neueKasse: () => buchen(kauf.ansicht) });
   if (!zeige(actions.getSession())) return false;
   if (gezeigteBetraege() !== gezeigt) return melde("kaufMeldung", t("buchen.betragGeaendert"));
   const ergebnis = await actions.confirm({ email });
@@ -129,7 +130,8 @@ export async function buchen(ansicht) {
   } catch (fehler) {
     if (await fuehrtVomKaufWeg(fehler, ansicht)) return;
     console.error("[bezahlen]", fehler);
-    ansicht.zeige("nichtMoeglich");
+    const dauerhaft = fehler instanceof ApiError && DAUERHAFT_ABGELEHNT.includes(fehler.status);
+    ansicht.zeige(dauerhaft ? "nichtMoeglich" : "zahlungLaedtNicht");
     return;
   }
   try {
