@@ -18,7 +18,7 @@ export function kostenRohUnbuchbar(roh) {
   return !Number.isFinite(zahl) || zahl < 0;
 }
 
-export function hydratedCostCents(costEur, tenantId) {
+export function kostenCentAusZeile(costEur, tenantId) {
   if (!kostenRohUnbuchbar(costEur)) return Math.round(Number(costEur) * CENTS_PER_EUR);
   console.error(`[pg] grund=${USAGE_CORRUPT_REASON} tenant=${tenantId} cost_eur=${costEur} -> gesperrt`);
   return NaN;
@@ -30,7 +30,7 @@ function ausZeile(zeile, tenantId) {
     outputTokens: Number(zeile.output_tokens),
     calls: Number(zeile.calls),
     ttsCharacters: Number(zeile.tts_characters),
-    costCents: hydratedCostCents(zeile.cost_eur, tenantId),
+    costCents: kostenCentAusZeile(zeile.cost_eur, tenantId),
     spendMonthKey: zeile.spend_month_key ?? null,
     spendMonthCostCents: Number(zeile.spend_month_cost_cents),
     costMicroCentsRem: Number(zeile.cost_micro_cents_rem ?? 0),

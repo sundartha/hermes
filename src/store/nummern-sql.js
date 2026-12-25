@@ -337,13 +337,13 @@ export function macheNummernSql({ freigabeSql, runner, schreiber = runner, anleg
       unterSperre(
         eingabe.tenantId,
         (client, zeile) => anmelden(client, { kennung, stammdatenSpalten }, { zeile, eingabe }),
-        (client) => anleger.anlegen(client, [neuerMandant(eingabe)]),
+        (client) => anleger.anlegen(client, neuerMandant(eingabe)),
       ),
     startnummerAnlegen: async ({ mandant, ...eingabe }) => {
       const zeile = await unterSperre(
         eingabe.tenantId,
         (client) => startnummerAnlegen(client, eingabe),
-        mandant && ((client) => anleger.anlegen(client, [mandant])),
+        mandant && ((client) => anleger.anlegen(client, mandant)),
       );
       return zeile ? zeileZuNummer(zeile) : null;
     },
