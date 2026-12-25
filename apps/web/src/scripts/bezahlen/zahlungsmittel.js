@@ -1,4 +1,5 @@
-import { confirmPaymentMethod, startPaymentMethodSetup } from "../../lib/api.js";
+import { HTTP_UNAUTHORIZED, confirmPaymentMethod, startPaymentMethodSetup } from "../../lib/api.js";
+import { clearIntent, intentStorage, readFreshIntent, saveIntent } from "../../lib/intent-storage.js";
 import { ladeStripe, stripeAussehen } from "../../lib/stripe-laden.js";
 import { beiRueckkehrAusZwischenspeicher } from "../zurueck-taste.js";
 import { bankGibtFrei } from "./bankfreigabe.js";
@@ -10,7 +11,9 @@ const NICHT_FREIGEGEBEN = "nicht_freigegeben";
 const ZAHLUNG_GESCHEITERT = ["payment_failed", NICHT_FREIGEGEBEN];
 const ZAHLUNG_UNGEWISS = "zahlung_ungewiss";
 const GESPEICHERT = ["done", "processing", ZAHLUNG_UNGEWISS, ...ZAHLUNG_GESCHEITERT];
+const ABGEMELDET = "abgemeldet";
 const ANGEKUENDIGT = "angekuendigt";
+const GEMERKTE_EINRICHTUNG = "hermes.neuesZahlungsmittel";
 const ANGABEN_DER_RUECKKEHR = ["setup_intent", "setup_intent_client_secret", "redirect_status", ANGEKUENDIGT];
 
 const element = (id) => document.getElementById(id);
@@ -48,13 +51,23 @@ export function nimmEinrichtungAusDerAdresse() {
   return { setupIntentId, announcedCents: Number(angaben.get(ANGEKUENDIGT)) };
 }
 
+export function merkeEinrichtung({ setupIntentId, announcedCents }) {
+  saveIntent(intentStorage(), GEMERKTE_EINRICHTUNG, { now: Date.now(), setupIntentId, announcedCents });
+}
+
+export function nimmGemerkteEinrichtung() {
+  const gemerkt = readFreshIntent(intentStorage(), GEMERKTE_EINRICHTUNG, Date.now());
+  clearIntent(intentStorage(), GEMERKTE_EINRICHTUNG);
+  return gemerkt && { ...gemerkt, nachAnmeldung: true };
+}
+
 async function beauftrage(einrichtung, publishableKey) {
   let antwort;
   try {
     antwort = await imAuftrag(() => confirmPaymentMethod(einrichtung));
   } catch (fehler) {
     console.error("[bezahlen]", fehler);
-    return fehler.code;
+    return fehler.status === HTTP_UNAUTHORIZED ? ABGEMELDET : fehler.code;
   }
   if (antwort.status !== "requires_action") return antwort.status;
   const freigegeben = await bankGibtFrei(publishableKey, antwort.clientSecret);
@@ -63,7 +76,7 @@ async function beauftrage(einrichtung, publishableKey) {
   return GESPEICHERT.includes(ausgang) ? ausgang : ZAHLUNG_UNGEWISS;
 }
 
-const istAnderes = (neu, alt) => neu?.type !== alt?.type || neu?.last4 !== alt?.last4;
+const istAnderes = (neu, alt) => neu?.id !== alt?.id;
 
 function meldeNichtGespeichert(ausgang, stand) {
   if (!stand) return melde("buchen.mittelUngewiss", { kontakt: true });
@@ -90,6 +103,7 @@ export async function uebernimmZahlungsmittel(einrichtung) {
   const gefunden = await imAuftrag(standDesAbos);
   element("aboMittelLaeuft").hidden = true;
   zeigeKnoepfeZumAendern(true);
+  if (ausgang === ABGEMELDET && gefunden.angemeldet === false) merkeEinrichtung(einrichtung);
   zeigeStandNachAuftrag(gefunden);
   if (gefunden.ansicht !== "frei") meldeAusgang(ausgang, gefunden.stand, bisher);
 }
