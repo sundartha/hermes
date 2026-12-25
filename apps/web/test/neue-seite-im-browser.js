@@ -16,6 +16,7 @@ const KEYS = Object.freeze({
   Enter: { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" },
   ArrowLeft: { key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 },
 });
+const GESTURE_START = Object.freeze({ "x": 160, "y": 300 });
 const VIOLATIONS = "__cspVerstoesse";
 
 const CONTENT_TYPES = Object.freeze({
@@ -55,11 +56,11 @@ function fileFor(distDir, pathname) {
   return existsSync(index) ? index : null;
 }
 
-export async function serveSite(distDir) {
+export async function serveSite(distDir, { extraHeaders = {} } = {}) {
   const csp = websiteCsp();
   const server = createServer((request, response) => {
     const file = fileFor(distDir, new URL(request.url, "http://x").pathname);
-    const headers = { "Content-Security-Policy": csp, "Cache-Control": "no-store" };
+    const headers = { "Content-Security-Policy": csp, "Cache-Control": "no-store", ...extraHeaders };
     if (!file) {
       response.writeHead(HTTP_NOT_FOUND, { ...headers, "Content-Type": "text/plain" });
       response.end("not found");
@@ -163,7 +164,38 @@ function inputTools(send, sessionId) {
     return nodes.filter((node) => !node.ignored).map((node) => ({ role: node.role?.value ?? "", name: node.name?.value ?? "" }));
   }
 
-  return { clickAt, readAloud };
+  async function dragPage(distance, gestureSourceType) {
+    await send("Input.synthesizeScrollGesture", { ...GESTURE_START, yDistance: distance, gestureSourceType }, sessionId);
+  }
+
+  return {
+    clickAt,
+    readAloud,
+    swipe: (distance) => dragPage(distance, "touch"),
+    turnWheel: (distance) => dragPage(distance, "mouse"),
+  };
+}
+
+function holdableRequests(resume) {
+  const holds = new Set();
+  return {
+    pass(requestId, url) {
+      const hold = [...holds].find(({ pattern }) => pattern.test(new URL(url).pathname));
+      if (hold) hold.waiting.push(requestId);
+      else resume(requestId);
+    },
+    hold(pattern) {
+      const hold = { pattern, waiting: [] };
+      holds.add(hold);
+      return {
+        count: () => hold.waiting.length,
+        release() {
+          holds.delete(hold);
+          hold.waiting.splice(0).forEach(resume);
+        },
+      };
+    },
+  };
 }
 
 export async function assertClean(tab, { erlaubt = [] } = {}) {
@@ -172,6 +204,31 @@ export async function assertClean(tab, { erlaubt = [] } = {}) {
   assert.deepEqual(foreign, [], "Die Seite fragt einen fremden Ursprung an");
   const { breite, fenster } = await tab.evaluate(`({ breite: document.documentElement.scrollWidth, fenster: innerWidth })`);
   assert.ok(breite <= fenster, `waagrechter Überlauf: ${breite} px bei ${fenster} px Breite`);
+}
+
+function observePage({ origin, send, sessionId }) {
+  const foreign = [];
+  const requests = [];
+  const scriptErrors = [];
+  const own = holdableRequests((requestId) => send("Fetch.continueRequest", { requestId }, sessionId).catch(() => {}));
+  let loads = 0;
+  function handle({ method, params }) {
+    if (method === "Page.loadEventFired") loads += 1;
+    if (method === "Runtime.exceptionThrown") {
+      const { text, exception } = params.exceptionDetails;
+      scriptErrors.push(exception?.description ?? text);
+    }
+    if (method !== "Fetch.requestPaused") return;
+    const { requestId, request } = params;
+    requests.push(request.url);
+    if (new URL(request.url).origin === origin) {
+      own.pass(requestId, request.url);
+      return;
+    }
+    foreign.push(request.url);
+    send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" }, sessionId).catch(() => {});
+  }
+  return { foreign, requests, scriptErrors, hold: own.hold, loads: () => loads, handle };
 }
 
 export async function startBrowser(chrome, origin) {
@@ -190,24 +247,7 @@ export async function startBrowser(chrome, origin) {
     const { browserContextId } = await send("Target.createBrowserContext", { disposeOnDetach: true });
     const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId });
     const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
-    const foreign = [];
-    const requests = [];
-    let loads = 0;
-    const page = {
-      foreign,
-      handle(message) {
-        if (message.method === "Page.loadEventFired") loads += 1;
-        if (message.method !== "Fetch.requestPaused") return;
-        const { requestId, request } = message.params;
-        requests.push(request.url);
-        if (new URL(request.url).origin === origin) {
-          send("Fetch.continueRequest", { requestId }, sessionId).catch(() => {});
-          return;
-        }
-        foreign.push(request.url);
-        send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" }, sessionId).catch(() => {});
-      },
-    };
+    const page = observePage({ origin, send, sessionId });
     pages.set(sessionId, page);
     await send("Page.enable", {}, sessionId);
     await send("Runtime.enable", {}, sessionId);
@@ -223,7 +263,7 @@ export async function startBrowser(chrome, origin) {
 
     async function waitForLoad(before, { scripts = true } = {}) {
       const end = Date.now() + DEADLINE_MS;
-      while (loads === before) {
+      while (page.loads() === before) {
         if (Date.now() > end) throw new Error(`Nach ${DEADLINE_MS} ms nicht geladen`);
         await new Promise((resolve) => setTimeout(resolve, POLL_MS));
       }
@@ -231,16 +271,18 @@ export async function startBrowser(chrome, origin) {
     }
 
     return {
-      foreign,
-      requests,
+      foreign: page.foreign,
+      requests: page.requests,
+      scriptErrors: page.scriptErrors,
+      hold: page.hold,
       cdp: (method, params = {}) => send(method, params, sessionId),
-      loads: () => loads,
+      loads: page.loads,
       evaluate,
       until,
       settle,
       ...inputTools(send, sessionId),
       async open(path, { scripts = true } = {}) {
-        const before = loads;
+        const before = page.loads();
         if (!scripts) await send("Emulation.setScriptExecutionDisabled", { value: true }, sessionId);
         await send("Page.navigate", { url: `${origin}${path}` }, sessionId);
         await waitForLoad(before, { scripts });
@@ -248,9 +290,14 @@ export async function startBrowser(chrome, origin) {
         return evaluate(`performance.getEntriesByType("navigation")[0].responseStatus`);
       },
       async reload() {
-        const before = loads;
+        const before = page.loads();
         await send("Page.reload", {}, sessionId);
         await waitForLoad(before);
+      },
+      async back(path) {
+        await evaluate("history.back()");
+        await until(`Zurück auf ${path}`, `location.pathname + location.hash === ${JSON.stringify(path)}`);
+        await settle();
       },
       async resize(size) {
         await setSize(size);
