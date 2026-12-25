@@ -86,10 +86,12 @@ for (const [womit, cookies] of FREMDE_BROWSER) {
   });
 }
 
+const stripeGestoert = () => ({ status: HTTP_STOERUNG, koerper: { error: { message: "Stripe gestört" } } });
+
 const STRIPE_AUSFAELLE = [
   ["Stripe zeigt die Checkout-Sitzung nicht", "/v1/checkout/sessions"],
   ["Stripe zeigt die Abos nicht", "/v1/subscriptions"],
-].map(([fall, pfad]) => [fall, pfad, () => ({ status: HTTP_STOERUNG, koerper: { error: { message: "Stripe gestört" } } })]);
+].map(([fall, pfad]) => [fall, pfad, stripeGestoert]);
 
 const AUSFAELLE = [...WORKOS_AUSFAELLE.map(([ausfall, stoerung]) => [`WorkOS ${ausfall}`, "/user_management", stoerung]), ...STRIPE_AUSFAELLE];
 
@@ -103,6 +105,39 @@ for (const [ausfall, betroffen, stoerung] of AUSFAELLE) {
 
       hermes.anbieter.stoerungBeheben();
       await siehtSeinAbo(hermes, meldetAn(await hermes.zurueck(kauf)));
+    });
+  });
+}
+
+const ANGEMELDETE_KAEUFER = [
+  [
+    "Ein Käufer, den schon sein Kauf angemeldet hat,",
+    async (hermes) => {
+      const kauf = kaufe(hermes);
+      return { kauf, sitzung: meldetAn(await hermes.zurueck(kauf)) };
+    },
+  ],
+  [
+    "Ein Kunde, der angemeldet gekauft hat,",
+    async (hermes) => {
+      const { nutzer } = await bestehendesKonto(hermes, { stripeKunde: KUNDE });
+      return { kauf: kaufe(hermes, { metadata: ZUSTIMMUNG }), sitzung: await hermes.anmelden(nutzer) };
+    },
+  ],
+];
+
+for (const [wer, vorbereiten] of ANGEMELDETE_KAEUFER) {
+  test(`${wer} wird bei gestörtem Stripe nicht zum erneuten Kauf aufgefordert und bleibt angemeldet`, ZEITGRENZE, async (t) => {
+    await mitHermes(t, async (hermes) => {
+      const { kauf, sitzung } = await vorbereiten(hermes);
+      const cookies = [hermes.kaufCookie(kauf), sitzung];
+      hermes.anbieter.stoere(({ pfad }) => (pfad.startsWith("/v1/") ? stripeGestoert() : null));
+
+      leitetWeiter(await hermes.zurueck(kauf, cookies), ZIEL.GLEICH, "ob der Kauf gelungen ist, lässt sich gerade nicht sagen");
+      assert.equal((await hermes.hole(ZAHLUNGSSTATUS, sitzung)).status, HTTP_OK, "seine Sitzung gilt weiter");
+
+      hermes.anbieter.stoerungBeheben();
+      leitetWeiter(await hermes.zurueck(kauf, cookies), ZIEL.FERTIG, "nach der Störung sieht er seinen Kauf");
     });
   });
 }

@@ -11,6 +11,7 @@ const HTTP_OK = 200;
 const HTTP_NICHT_ANGEMELDET = 401;
 const HTTP_VERBOTEN = 403;
 const HTTP_NICHT_VERFUEGBAR = 503;
+const ANDERE_EMAIL = "zweite.adresse@kunde.de";
 const BETREIBERWEGE = ["/api/admin/tenants", "/api/billing/platform-costs"];
 
 const kaeufer = ({ anbieter }) => anbieter.workos.mitKennung(KUNDE);
@@ -50,6 +51,40 @@ for (const [wer, nutzer] of [
     });
   });
 }
+
+test("Trägt der Käufer bei WorkOS inzwischen die E-Mail eines anderen Hermes-Kontos, beendet seine Anmeldung trotzdem die Sitzungen aus seinem Kauf", ZEITGRENZE, async (t) => {
+  await mitHermes(t, async (hermes) => {
+    const { workos } = hermes.anbieter;
+    const anderer = workos.anlegen({ email: ANDERE_EMAIL });
+    const sitzungDesAnderen = await hermes.anmelden(anderer);
+    const { kauf, sitzung } = await gekauft(hermes);
+    workos.vergessen(anderer.id);
+    kaeufer(hermes).email = ANDERE_EMAIL;
+
+    const angemeldet = await hermes.anmelden(kaeufer(hermes));
+
+    await antwortet({ hermes, sitzung }, HTTP_NICHT_ANGEMELDET, "wer nur bezahlt hat, liest nach der bestätigten Anmeldung nicht mehr mit");
+    await antwortet({ hermes, sitzung: angemeldet }, HTTP_OK, "der Käufer ist angemeldet");
+    meldetNichtAn(await hermes.zurueck(kauf), ZIEL.ANMELDEN, "das Kauf-Cookie öffnet ein bestätigtes Konto nicht mehr");
+    assert.equal((await hermes.hole(ZAHLUNGSSTATUS, sitzungDesAnderen)).status, HTTP_OK, "das andere Konto bleibt angemeldet");
+  });
+});
+
+test("Meldet sich der Käufer ab, kommt über die Rückkehr-Adresse im selben Browser niemand mehr in sein Konto", ZEITGRENZE, async (t) => {
+  await mitHermes(t, async (hermes) => {
+    const { kauf, sitzung } = await gekauft(hermes);
+
+    const uebrigeCookies = await hermes.abmelden([hermes.kaufCookie(kauf), sitzung]);
+
+    await antwortet({ hermes, sitzung }, HTTP_NICHT_ANGEMELDET, "die Sitzung aus dem Kauf ist beendet");
+    const naechster = await hermes.zurueck(kauf, uebrigeCookies);
+    assert.deepEqual(
+      { status: naechster.status, sitzung: naechster.sitzung },
+      { status: HTTP_NICHT_ANGEMELDET, sitzung: null },
+      "wer danach am selben Rechner sitzt, wird nicht als Käufer angemeldet",
+    );
+  });
+});
 
 test("Lädt der Inhaber nach seiner Anmeldung die Rückkehr-Adresse noch einmal, bleibt er angemeldet und kommt in sein Konto", ZEITGRENZE, async (t) => {
   await mitHermes(t, async (hermes) => {

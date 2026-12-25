@@ -12,7 +12,7 @@ import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration
 import { makeStripeStub } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, bisDatenbankRuhig, makePgTestStore, warteBis } from "../pg-helpers.js";
 import { ALARM_PFAD, anbieterMitKaeufen } from "./kauf-ohne-anmeldung-anbieter.js";
-import { kaufCookie, ueberWorkosAnmelden, zurueckkehren } from "./rueckkehr-nach-kauf.js";
+import { abmelden, kaufCookie, ueberWorkosAnmelden, zurueckkehren } from "./rueckkehr-nach-kauf.js";
 import { signiertSenden } from "./stripe-meldung-senden.js";
 
 const WORKOS_BASIS = "https://api.workos.test";
@@ -108,6 +108,7 @@ async function starten(t, anbieter, einstellungen) {
     stripeMeldet: (ereignis) => danachRuhig(() => signiertSenden({ basis, pfad: STRIPE_PFAD, geheimnis: STRIPE_ROUTEN_GEHEIMNIS }, ereignis)),
     stuendlicherLauf: () => danachRuhig(() => plaene.get("abgleich")()),
     anmelden: (nutzer) => danachRuhig(() => ueberWorkosAnmelden(basis, anbieter, nutzer)),
+    abmelden: (cookies) => danachRuhig(() => abmelden(basis, cookies)),
     kaufCookie: (kauf) => kaufCookie(kauf, eigene.auth.sessionSecret),
     zurueck: (kauf, cookies = [kaufCookie(kauf, eigene.auth.sessionSecret)]) => danachRuhig(() => zurueckkehren(basis, kauf, cookies)),
     hole: (pfad, cookie) => request("GET", `${basis}${pfad}`, { cookie }),

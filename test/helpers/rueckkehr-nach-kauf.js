@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { SESSION_COOKIE_NAME, signValue } from "../../src/kundenkonto/web-auth.js";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 
+const HTTP_OK = 200;
+const HTTP_OHNE_INHALT = 204;
 const HTTP_WEITERLEITUNG = 302;
 
 export const KAUF_COOKIE = "__Host-kauf";
@@ -45,6 +47,23 @@ export function meldetAn(antwort, ziel = ZIEL.FERTIG) {
 export function meldetNichtAn(antwort, ziel, grund) {
   leitetWeiter(antwort, ziel, grund);
   assert.equal(antwort.sitzung, null, `${grund}: keine Hermes-Sitzung`);
+}
+
+function cookiesNach(antwort, vorher) {
+  const behalten = new Map(vorher.map((cookie) => [cookie.split("=")[0], cookie]));
+  for (const zeile of antwort.cookies ?? []) {
+    const [cookie] = zeile.split(";");
+    const [name] = cookie.split("=");
+    if (/;\s*Max-Age=0\b/i.test(zeile)) behalten.delete(name);
+    else behalten.set(name, cookie);
+  }
+  return [...behalten.values()];
+}
+
+export async function abmelden(basis, cookies) {
+  const antwort = await request("POST", `${basis}/auth/logout`, { cookie: cookies.join("; ") });
+  assert.ok([HTTP_OK, HTTP_OHNE_INHALT].includes(antwort.status), `die Abmeldung gelingt: ${antwort.status} ${antwort.body}`);
+  return cookiesNach(antwort, cookies);
 }
 
 export async function ueberWorkosAnmelden(basis, anbieter, nutzer) {
