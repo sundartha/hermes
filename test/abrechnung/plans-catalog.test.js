@@ -52,7 +52,7 @@ test("Cross-Package-Drift: Marketing-Spiegel ist 1:1 zum Backend-Katalog", () =>
   assert.deepEqual(website.PLAN_CATALOG, PLAN_CATALOG);
 });
 
-test("Die Website nennt dieselbe Setup-Gebühr, die der Server für die Rufnummer berechnet", () => {
+test("Die Website nennt dieselbe einmalige Setup-Gebühr, die der Server berechnet", () => {
   assert.equal(website.SETUP_FEE_CENTS, EINRICHTUNG_RUFNUMMER.amountCents);
 });
 

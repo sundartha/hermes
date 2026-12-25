@@ -85,7 +85,8 @@ body.neu {
   opacity: 0.6;
 }
 
-.neu main {
+.seite,
+.randlos {
   flex: 1 0 auto;
 }
 

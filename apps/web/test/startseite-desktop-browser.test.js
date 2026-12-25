@@ -277,7 +277,7 @@ function edgeClickTests(inTab) {
             const edges = await tab.evaluate(inPage(`edgesOf(${JSON.stringify(button)})`));
             assert.ok(edges, `kein sichtbarer Tarifknopf „${button}“`);
             await tab.evaluate("window.clickedLinks.length = 0");
-            await tab.clickAt(edges[edge]);
+            await tab.clickAt(edges[edge].left, edges[edge].top);
             opened[`${button}, Rand ${edge}`] = await tab.evaluate("window.clickedLinks");
             expected[`${button}, Rand ${edge}`] = [href];
           }

@@ -1,0 +1,39 @@
+/* Handy-Fassung: Grundmaße und das Blatt (vorlage/handy/start.css und seite.css). */
+[data-fassung="handy"] {
+  --bw: 1vw;
+  --bh: 1svh;
+  /* Höhe des Bildschirms, wenn Safaris Leiste eingefahren ist */
+  --voll: 100lvh;
+  /* Safari zeigt die Seite auch hinter der Uhr und hinter seiner Leiste. Jedes Blatt ragt deshalb oben
+     und unten über den Bildschirm hinaus; so steht nie der Rand des Nachbarn im Bild. */
+  --ob: 4.5rem;
+  --un: 5rem;
+  /* Einheit der Blätter: 1 auf einem Bildschirm von 402 × 714, auf kleineren im selben Verhältnis kleiner */
+  --u: min(calc(var(--bw) / 4.02), calc(var(--bh) / 7.14));
+}
+
+/* Ein Blatt füllt genau einen Bildschirm. Passt sein Inhalt auf einem sehr kleinen nicht, wird es höher. */
+.blatt {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-height: calc(var(--ob) + var(--voll) + var(--un));
+  padding: var(--ob) 0 var(--un);
+  scroll-margin: calc(-1 * var(--ob)) 0 calc(-1 * var(--un));
+  font: 400 1.0625rem/1.5 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.blatt-in {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  padding: 0 0 calc(var(--voll) - 100 * var(--bh));
+}
+
+.blatt :where(h2, h3, p, figure, ul, blockquote, figcaption) {
+  margin: 0;
+  padding: 0;
+}

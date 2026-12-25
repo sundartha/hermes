@@ -88,7 +88,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-[data-fassung="desktop"] .tarif-preis span {
+[data-fassung="desktop"] .tarif-takt {
   font-size: calc(0.9062 * var(--e));
   color: var(--leise);
 }
@@ -98,6 +98,10 @@
   margin-top: calc(0.4375 * var(--e));
   font: 600 calc(1.125 * var(--e)) / 1.2 var(--sans);
   color: var(--tinte);
+}
+
+[data-fassung="desktop"] .tarif-preis .nw {
+  white-space: nowrap;
 }
 
 [data-fassung="desktop"] .tarif-menge {
@@ -170,7 +174,7 @@
 }
 
 [data-fassung="desktop"] .tarif-pro .tarif-fuer,
-[data-fassung="desktop"] .tarif-pro .tarif-preis span {
+[data-fassung="desktop"] .tarif-pro .tarif-takt {
   color: #dcc8bd;
 }
 
@@ -184,10 +188,6 @@
 
 [data-fassung="desktop"] .tarif-pro li::before {
   background: var(--messing);
-}
-
-[data-fassung="desktop"] .tarif-pro .k {
-  --k-fokus: var(--ocker);
 }
 
 @media (min-width: 1001px) {

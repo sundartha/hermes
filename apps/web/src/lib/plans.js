@@ -47,11 +47,6 @@ export function formatPlanPrice(amountCents, currency, lang) {
   return `${CURRENCY_SYMBOLS[currency] || ""}${major}.${minor}`;
 }
 
-export function formatSetupFee(lang) {
-  const price = formatPlanPrice(SETUP_FEE_CENTS, "eur", lang);
-  return SETUP_FEE_CENTS % CENTS_PER_MAJOR === 0 ? price.replace(/[.,]00/, "") : price;
-}
-
 export function findPlan(slug) {
   return PLAN_CATALOG.find((p) => p.slug === slug) ?? null;
 }

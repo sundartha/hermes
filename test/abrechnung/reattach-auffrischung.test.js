@@ -37,6 +37,7 @@ await legeMandantAn(db, KUNDE, {
   stripePlanSlug: "starter",
   stripeCurrentPeriodStart: PERIODENBEGINN_2026_01_01_SEKUNDEN,
 });
+await db.query("SELECT set_config('app.current_tenant', '', false)");
 await legeNummernAn(db, { numbers: [{ id: "num_reattach", ...OWNER_TEST_NUMBER, tenantId: BOOTSTRAP_TENANT_ID, status: "active", providerNumberId: null }] });
 
 const server = await serverImportieren();

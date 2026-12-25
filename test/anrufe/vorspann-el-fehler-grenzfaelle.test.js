@@ -27,6 +27,7 @@ const SPEICHER_SPERREN_SQL = [
 ];
 const SPEICHER_FREIGEBEN_SQL = ["DROP TRIGGER IF EXISTS anruf_speichern_scheitert ON call", "DROP FUNCTION IF EXISTS anruf_speichern_scheitert()"];
 const NIE = 0;
+const WIEDERHOLTES_AUFLEGEN_ERST_NACH_DEM_ZAEHLEN_MS = "60000";
 
 const warteAuf = (t, bedingung) => umgebung.srv.warteBis(t, bedingung, [umgebung.attrappe.ereignisse]);
 const koerper = (anfrage) => JSON.parse(anfrage.roh);
@@ -124,6 +125,7 @@ beforeEach(async () => {
     ELEVENLABS_API_BASE: umgebung.attrappe.url,
     ELEVENLABS_AGENT_PHONE_NUMBER_ID: "phnum_global_3365_grenzfall",
     ELEVENLABS_RESULT_POLL_MS: "60000",
+    AUFLEGEN_ERNEUT_MS: WIEDERHOLTES_AUFLEGEN_ERST_NACH_DEM_ZAEHLEN_MS,
     TELNYX_API_BASE: umgebung.attrappe.url,
     TELNYX_API_KEY: "KEYtest-3365",
     TELNYX_CONNECTION_ID: "conn_3365",
