@@ -13,7 +13,7 @@ import { DISCLOSURE_JONAS, KI_HINWEIS_JONAS } from "../_outbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { serverUhrUmgebung, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
-import { angerufenerHebtAb, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { gespraechVerbinden, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { calleeVon, elVon, setzeVorAuflegenHaken } from "./el-bein-attrappe.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
@@ -46,7 +46,7 @@ async function aufDemElWeg({ env = {}, seed = seedState() } = {}, lauf) {
       assert.ok(callId, "ohne Anruf-ID laesst sich das Beenden keinem Anruf zuordnen");
       return srv.vorspannAttrappe.anfragen.some((a) => a.methode === "POST" && a.pfad === `/v2/calls/${elVon(callId)}/actions/hangup`);
     },
-    legtUnangenommenenAnrufAuf: (callId) => {
+    legtAngerufenenAuf: (callId) => {
       assert.ok(callId, "ohne Anruf-ID laesst sich das Beenden keinem Anruf zuordnen");
       return srv.vorspannAttrappe.anfragen.some((a) => a.methode === "POST" && a.pfad === `/v2/calls/${calleeVon(callId)}/actions/hangup`);
     },
@@ -200,7 +200,7 @@ async function endeDesAuftragsAnrufs(t, srv) {
 
 async function auftragsAnrufHebtAb(t, srv) {
   const callId = auftragsAnruf(await srv.leseSpeicher()).id;
-  await angerufenerHebtAb(srv, callId);
+  await gespraechVerbinden(srv, callId, t.signal);
   await srv.warteBis(t, async () => {
     const {
       rows: [zeile],
@@ -218,6 +218,6 @@ test("GW0-MAXDAUER: ein EL-Anruf endet nach seiner Max-Dauer unter dem Anbieterd
     assert.equal(anruf.status, "completed");
     assert.equal(anruf.failureReason, "max-duration-cap");
     assert.ok(Date.parse(anruf.endedAt) - Date.parse(anruf.startedAt) >= 2000);
-    await srv.warteBis(t, () => anbieter.legtUnangenommenenAnrufAuf(anruf.id), [anbieter.auflegen]);
+    await srv.warteBis(t, () => anbieter.legtAngerufenenAuf(anruf.id), [anbieter.auflegen]);
   });
 });
