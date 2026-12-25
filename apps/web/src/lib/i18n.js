@@ -52,9 +52,14 @@ export function t(key, lang = getLang()) {
   return STRINGS[lang]?.[key] ?? STRINGS.en[key] ?? key;
 }
 
-function richNode(part) {
+const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
+
+function richNode(part, parent) {
   if (typeof part === "string") return document.createTextNode(part);
-  const element = document.createElement(part.tag);
+  const element =
+    parent.namespaceURI === SVG_NAMESPACE
+      ? document.createElementNS(SVG_NAMESPACE, part.tag)
+      : document.createElement(part.tag);
   element.textContent = part.text;
   if (part.className) element.className = part.className;
   if (part.href) element.setAttribute("href", part.href);
@@ -73,7 +78,7 @@ function plainText(value) {
 }
 
 function applyContent(node, value) {
-  const children = (typeof value === "string" ? [value] : value).map(richNode);
+  const children = (typeof value === "string" ? [value] : value).map((part) => richNode(part, node));
   if (!showsChildren(node, children)) node.replaceChildren(...children);
 }
 
