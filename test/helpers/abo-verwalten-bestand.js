@@ -46,6 +46,7 @@ export const rechnung = (felder) => ({
   id: "in_bezahlt",
   object: "invoice",
   customer: KUNDE.stripe,
+  parent: { type: "subscription_details", subscription_details: { subscription: KUNDE.abo } },
   created: PERIODE.beginn,
   total: STARTER_MIT_STEUER,
   amount_due: STARTER_MIT_STEUER,

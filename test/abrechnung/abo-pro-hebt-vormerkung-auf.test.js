@@ -25,6 +25,7 @@ const STAND = "/api/self-service/billing/subscription";
 const VORSCHAU = `${STAND}/upgrade-preview`;
 const AUFTRAG = `${STAND}/upgrade`;
 const KUENDIGEN = `${STAND}/cancel`;
+const ZURUECKNEHMEN = `${STAND}/resume`;
 const UEBERSICHT = "/api/self-service/state";
 
 const antwortMit = (status, body) => ({ status, body });
@@ -470,6 +471,35 @@ const ERLEDIGTE_PRO_AUFTRAEGE = [
       assert.deepEqual(await beauftrage(h), NICHT_VERFUEGBAR);
       Object.assign(stoerung, { [STRIPE_AUFTRAG.ABO_AENDERN]: undefined });
       assert.deepEqual(await beauftrage(h), ERLEDIGT);
+    },
+    abbuchungen: [WECHSELBETRAG.amount_due],
+  },
+  {
+    fall: "Starter mit Kündigung wechselte zu Pro, die Kündigung war aufgehoben, aber Stripe fiel danach aus, erst der zweite Klick meldete Erfolg",
+    aufbau: (stoerung) => gekuendigterStarter({ stoerung }),
+    tarif: "starter",
+    erledige: async (h, _stripe, stoerung) => {
+      Object.assign(stoerung, {
+        [STRIPE_AUFTRAG.ABO_AENDERN]: async (_adresse, _optionen, antworten) => {
+          Object.assign(stoerung, { [STRIPE_AUFTRAG.ABO_MERKMAL]: meldetFehler });
+          return antworten();
+        },
+      });
+      assert.deepEqual(await beauftrage(h), NICHT_VERFUEGBAR);
+      Object.assign(stoerung, { [STRIPE_AUFTRAG.ABO_AENDERN]: undefined, [STRIPE_AUFTRAG.ABO_MERKMAL]: undefined });
+      assert.deepEqual(await beauftrage(h), ERLEDIGT);
+    },
+    abbuchungen: [WECHSELBETRAG.amount_due],
+  },
+  {
+    fall: "Starter mit Kündigung wechselte zu Pro, das Aufheben der Kündigung scheiterte, und der Kunde nahm sie selbst zurück",
+    aufbau: (stoerung) => gekuendigterStarter({ stoerung }),
+    tarif: "starter",
+    erledige: async (h, _stripe, stoerung) => {
+      Object.assign(stoerung, { [STRIPE_AUFTRAG.ABO_AENDERN]: meldetFehler });
+      assert.deepEqual(await beauftrage(h), NICHT_VERFUEGBAR);
+      Object.assign(stoerung, { [STRIPE_AUFTRAG.ABO_AENDERN]: undefined });
+      assert.deepEqual(await h.sende(ZURUECKNEHMEN), ERLEDIGT);
     },
     abbuchungen: [WECHSELBETRAG.amount_due],
   },
