@@ -13,13 +13,14 @@ export const AUFLEGEN_ERGEBNIS = Object.freeze({ ANGENOMMEN: "angenommen", BEEND
 
 interface Vermerk {
   leitung: string;
+  weg: "callControl" | "texml";
   provider: string | null;
   callId: string;
   versuche: number;
 }
 
 interface LeitungAuflegenSpeicher {
-  vermerkeAuflegen: (vermerk: { leitung: string; weg: string; provider: string | undefined; callId: string; tenantId: string; leaseMs: number }) => Promise<Vermerk | null>;
+  vermerkeAuflegen: (vermerk: { leitung: string; weg: "callControl" | "texml"; provider: string | undefined; callId: string; tenantId: string; leaseMs: number }) => Promise<Vermerk | null>;
   faelligeAuflegungen: (anfrage: { limit: number; leaseMs: number }) => Promise<Vermerk[]>;
   verschiebeAuflegen: (anfrage: { leitung: string; wartenMs: number }) => Promise<void>;
   auflegenErledigt: (leitung: string) => Promise<void>;
