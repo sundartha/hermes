@@ -11,7 +11,7 @@ import {
   signValue,
   SESSION_COOKIE_NAME,
 } from "../../src/kundenkonto/web-auth.js";
-import { makeAuditStore } from "../../src/audit-store.js";
+import { makeAuditStore } from "../../src/store.js";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 
 const SECRET = "admin-test-secret-0123456789";

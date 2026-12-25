@@ -12,11 +12,10 @@ import {
 } from "../kundenkonto/web-auth.js";
 import { bezahlseitenPfad } from "../kundenkonto/portal-paths.js";
 import { createPortalRunner as defaultCreatePortalRunner } from "../kundenkonto/portal-pool.js";
-import { makeAuditStore } from "../audit-store.js";
 import { mountCookieConsentLog } from "../kundenkonto/cookie-consent-log.js";
 import { mountSelfServiceRoutes } from "../kundenkonto/routen/self-service-routes.js";
 import { createGeteilterRateLimiter, createRateLimiter } from "../middleware.ts";
-import { makeKundenmailAblage, makeLoginBremse, makePortalStore, speicherBereiche } from "../store.js";
+import { makeAuditStore, makeKundenmailAblage, makeLoginBremse, makePortalStore, speicherBereiche } from "../store.js";
 import { numberProvisioning } from "../telephony/registry.ts";
 import { PROVIDER } from "../begriffe/nummern-vergabe.ts";
 import { HTTP_SERVER_ERROR } from "../utils/http.ts";

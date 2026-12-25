@@ -6,12 +6,16 @@ import Blase from "../geschichte/Blase.astro";
 import Text from "../geschichte/Text.astro";
 import Welt from "../geschichte/Welt.astro";
 import ablauf from "../../lib/geschichte/ablauf.json";
+import handy from "../../lib/geschichte/handy.json";
+import desktop from "../../lib/geschichte/desktop.json";
 import "../../styles/geschichte/gemeinsam.css";
 import "../../styles/geschichte/welt.css";
+import "../../styles/geschichte/figuren.css";
 import "../../styles/geschichte/handy.css";
 import "../../styles/geschichte/desktop.css";
 
 const { fassung } = Astro.props;
+const lage = fassung === "handy" ? handy : desktop;
 ---
 
 <section
@@ -37,7 +41,7 @@ const { fassung } = Astro.props;
     <button class="fa-skip" type="button" data-teil="skip" data-i18n="tag.skip" data-i18n-attr="aria-label:tag.skipAria" aria-label="Skip this section">Skip</button>
   </div>
   <div class="fa-stage" data-teil="buehne" aria-hidden="true">
-    <Welt fassung={fassung} />
+    <Welt fassung={fassung} lage={lage} />
     <div class="fa-vorn" data-teil="vorn">
       <div class="fa-titel" data-teil="titel">
         <p><Text schluessel="tag.titelOben" /></p>

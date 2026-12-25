@@ -8,7 +8,6 @@ import { makeNachholliste } from "./billing/abrechnung-nachholen.ts";
 import { makeVorspannAblauf } from "./anrufe/vorspann-ablauf.ts";
 import { makeLeitungAuflegen } from "./anrufe/leitung-auflegen.ts";
 import { audit } from "./util.ts";
-import { makeDurableAudit } from "./durable-audit.js";
 import { voiceControl, messaging, numberProvisioning } from "./telephony/registry.ts";
 import { makeVoiceRender } from "./telephony/voice-render.ts";
 import { erzeugeAbrechnungsverfolgung, hangUpAction, billThunk } from "./anrufe/call-termination.ts";
@@ -26,7 +25,7 @@ import { selectMailer } from "./wiring/web-login.js";
 import { makeOutboundGates, ausgehendGesperrt } from "./anrufe/outbound-gates.ts";
 import { reattachActiveCall as reattachActiveCallCore } from "./anrufe/reattach.ts";
 import { makeCallLifecycle } from "./anrufe/call-lifecycle.ts";
-import { classifyQueuedProvisioningJobs } from "./store.js";
+import { classifyQueuedProvisioningJobs, makeDurableAudit } from "./store.js";
 import { classifyCallTime, cappedEndedAtMs } from "./begriffe/anrufdauer.ts";
 import {
   createQueue,
