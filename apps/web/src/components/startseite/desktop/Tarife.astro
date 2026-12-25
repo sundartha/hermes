@@ -1,6 +1,6 @@
 ---
 // Tarife der Desktop-Fassung. Beträge: lib/texte/startseite.js aus lib/plans.js.
-import Text from "../Text.astro";
+import Text from "../../geschichte/Text.astro";
 import { findPlan } from "../../../lib/plans.js";
 import { checkoutUrl } from "../../../lib/routes.js";
 import "../../../styles/startseite/knoepfe.css";
@@ -15,35 +15,35 @@ const points = ["tarif.punkt1", "tarif.punkt2", "tarif.punkt3", "tarif.punkt4"];
 <div class="band" aria-hidden="true"></div>
 <section class="preise" data-anker="preise">
   <div class="wrap">
-    <Text as="h2" k="tarif.titel" />
-    <Text as="p" class="sub" k="tarif.mwst" />
+    <Text tag="h2" schluessel="tarif.titel" />
+    <Text tag="p" class="sub" schluessel="tarif.mwst" />
     <div class="tarife">
       <article class="tarif">
         <h3>{starter.name}</h3>
-        <Text as="p" class="tarif-fuer" k="tarif.starterSatz" />
-        <p class="tarif-preis"><Text as="b" k="tarif.starterPreis" /><Text k="tarif.imMonatSetup" /></p>
+        <Text tag="p" class="tarif-fuer" schluessel="tarif.starterSatz" />
+        <p class="tarif-preis"><Text tag="b" schluessel="tarif.starterPreis" /><Text schluessel="tarif.imMonatSetup" /></p>
         <p class="tarif-menge">
           <span aria-hidden="true">{bars.map((bar) => <i class={bar > 0 ? "aus" : undefined} />)}</span>
-          <Text as="b" k="tarif.starterMenge" />
+          <Text tag="b" schluessel="tarif.starterMenge" />
         </p>
         <ul>
-          {points.map((point) => <Text as="li" k={point} />)}
+          {points.map((point) => <Text tag="li" schluessel={point} />)}
         </ul>
-        <Text as="a" class="k k-linie" href={checkoutUrl(starter.slug)} k="tarif.starterKnopf" />
+        <Text tag="a" class="k k-linie" href={checkoutUrl(starter.slug)} schluessel="tarif.starterKnopf" />
       </article>
       <article class="tarif tarif-pro">
-        <Text as="h3" k="tarif.proName" />
-        <Text as="p" class="tarif-fuer" k="tarif.proSatzKurz" />
-        <p class="tarif-preis"><Text as="b" k="tarif.proPreis" /><Text k="tarif.imMonatProSetup" /></p>
+        <Text tag="h3" schluessel="tarif.proName" />
+        <Text tag="p" class="tarif-fuer" schluessel="tarif.proSatzKurz" />
+        <p class="tarif-preis"><Text tag="b" schluessel="tarif.proPreis" /><Text schluessel="tarif.imMonatProSetup" /></p>
         <p class="tarif-menge">
           <span aria-hidden="true">{bars.map(() => <i />)}</span>
-          <Text as="b" k="tarif.proMenge" />
+          <Text tag="b" schluessel="tarif.proMenge" />
         </p>
         <ul>
-          <Text as="li" class="alles" k="tarif.allesStarter" />
-          {points.map((point) => <Text as="li" k={point} />)}
+          <Text tag="li" class="alles" schluessel="tarif.allesStarter" />
+          {points.map((point) => <Text tag="li" schluessel={point} />)}
         </ul>
-        <Text as="a" class="k k-hell" href={checkoutUrl(pro.slug)} k="tarif.proKnopf" />
+        <Text tag="a" class="k k-hell" href={checkoutUrl(pro.slug)} schluessel="tarif.proKnopf" />
       </article>
     </div>
   </div>

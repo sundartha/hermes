@@ -16,7 +16,7 @@ async function zweiteInstanz() {
 }
 
 async function kundenzeile(id) {
-  const { rows } = await db.query(`SELECT idp_subject, private_number FROM tenant WHERE id = $1`, [id]);
+  const { rows } = await db.query(`SELECT status, owner_name, idp_subject, private_number FROM tenant WHERE id = $1`, [id]);
   assert.equal(rows.length, 1, `genau eine Kundenzeile zu ${id}`);
   return rows[0];
 }
@@ -122,6 +122,40 @@ test("Neuer Tenant mit idpSubject speichert es", async () => {
   const res = await onboard({ idpSubject: "sub-1" });
   assert.equal(res.status, 200);
   assert.equal(await anmeldungInDerKundenzeile("t_sub-1"), "sub-1");
+});
+
+test("Ein neuer Kunde ist nach der Anmeldung aktiv, traegt Name und Anmeldung, und eine zweite Instanz findet ihn darueber", async () => {
+  const res = await onboard({ idpSubject: "sub-ada", firstName: "Ada" });
+  assert.equal(res.status, 200);
+  const zeile = await kundenzeile("t_sub-ada");
+  assert.equal(zeile.status, "active");
+  assert.equal(zeile.owner_name, "Ada");
+  assert.equal(zeile.idp_subject, "sub-ada");
+  assert.equal(await (await zweiteInstanz()).mandantZuAnmeldung("sub-ada"), "t_sub-ada");
+});
+
+test("Ein mehrteiliger Nachname bleibt bei der Anmeldung vollstaendig, die Anrede nimmt nur den Vornamen", async () => {
+  await onboard({ tenantId: "t_mehrteilig", firstName: "Antonio", lastName: "Fotiadis dos Santos Francisco" });
+  const { ownerName, firstName } = await store.tenantContext("t_mehrteilig");
+  assert.equal(ownerName, "Antonio Fotiadis dos Santos Francisco");
+  assert.equal(firstName, "Antonio");
+});
+
+test("Erneute Registrierung ueberschreibt einen vorhandenen Namen nicht", async () => {
+  await onboard({ tenantId: "t_name", firstName: "Alt" });
+  const erneut = await onboard({ tenantId: "t_name", firstName: "Neu" });
+  assert.equal(erneut.status, 200);
+  assert.equal((await kundenzeile("t_name")).owner_name, "Alt");
+});
+
+test("Ein gesperrter Kunde bleibt nach erneuter Anmeldung gesperrt und bekommt 403 tenant_inactive", async () => {
+  await db.query("INSERT INTO tenant (id, status, idp_subject) VALUES ('t_sub-gesperrt', 'suspended', 'sub-gesperrt')");
+  const res = await onboard({ idpSubject: "sub-gesperrt", firstName: "Maria", lastName: "M" });
+  assert.equal(res.status, 403);
+  assert.deepEqual(await res.json(), { error: "tenant_inactive" });
+  const zeile = await kundenzeile("t_sub-gesperrt");
+  assert.equal(zeile.status, "suspended");
+  assert.equal(zeile.idp_subject, "sub-gesperrt");
 });
 
 test("setPrivateNumber fuer unbekannten Tenant nennt die Tenant-ID im Fehler", async () => {

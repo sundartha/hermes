@@ -206,7 +206,7 @@ export async function startBrowser(chrome, origin) {
     if (page) page.handle(message);
   });
 
-  async function openTab({ width, height, browserLanguage = "en-US", reducedMotion = false }) {
+  async function openTab({ width, height, browserLanguage = "en-US", reducedMotion = false, cutout = 0 }) {
     const { browserContextId } = await send("Target.createBrowserContext", { disposeOnDetach: true });
     const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId });
     const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
@@ -236,12 +236,12 @@ export async function startBrowser(chrome, origin) {
     const language = browserLanguage.split("-")[0];
     await send("Emulation.setUserAgentOverride", { userAgent, acceptLanguage: `${browserLanguage},${language}` }, sessionId);
     await send("Emulation.setLocaleOverride", { locale: browserLanguage }, sessionId);
-    if (reducedMotion) {
-      await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] }, sessionId);
-    }
+    const motion = { name: "prefers-reduced-motion", value: reducedMotion ? "reduce" : "no-preference" };
+    await send("Emulation.setEmulatedMedia", { features: [motion] }, sessionId);
     const setSize = (size) =>
       send("Emulation.setDeviceMetricsOverride", { width: size.width, height: size.height, deviceScaleFactor: 1, mobile: false }, sessionId);
     await setSize({ width, height });
+    if (cutout) await send("Emulation.setSafeAreaInsetsOverride", { insets: { left: cutout, right: cutout } }, sessionId);
 
     const { evaluate, until, settle, press, clickAt } = pageTools(send, sessionId);
 

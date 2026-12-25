@@ -15,7 +15,6 @@ const { fakeBilling, fakeProvisioner } = await import("../helpers.js");
 const { BESTELLSTATUS } = await import("../helpers/telnyx-bestellungen.js");
 const { legeNummernAn } = await import("../pg-helpers.js");
 const speicher = await import("../../src/store.js");
-const { hindernisFuerDenFlush } = await import("../gemeinsam/flush-verhalten-hilfe.mjs");
 const { makeProvisioningOrchestrator } = await import("../../src/nummern/eingang.ts");
 const { handleProvisionJob } = await import("../../src/nummern/eingang.ts");
 const { PROVISION_NUMBER_JOB } = await import("../../src/begriffe/nummern-vergabe.ts");
@@ -42,12 +41,10 @@ const classifyQueuedProvisioningJobs = (zustand) => ({
 
 before(async () => {
   await laufendesHermes().anmelden();
-  await speicher.drainFlushes();
-  hindernisFuerDenFlush(speicher);
+  await speicher.schreibvorgaengeAbwarten();
 });
 
 async function mandantAnlegen(tenantId, { karte = true } = {}) {
-  await speicher.drainFlushes().catch(() => {});
   const nummernId = `num_${tenantId}`;
   const bestand = {
     numbers: [{ id: nummernId, tenantId, status: "provisioning", country: "US" }],
@@ -127,7 +124,7 @@ async function sperreBei(tenantId, vorgang, bedingung) {
   return () => laufendesHermes().db.exec(`DROP TRIGGER ${name} ON number;`);
 }
 
-test("K9: provisioning steht vor der Bestellung, Rufnummer und active danach, der Auftrag ist done - ohne dass der Flush schreibt", async () => {
+test("K9: provisioning steht vor der Bestellung, Rufnummer und active danach, der Auftrag ist done", async () => {
   const { nummer, auftrag } = await mandantAnlegen(MANDANT_OHNE);
   const gesehen = [];
   const provisioner = anbieter("+12025550111", "pn_k9_ohne", {
@@ -139,7 +136,7 @@ test("K9: provisioning steht vor der Bestellung, Rufnummer und active danach, de
   });
 
   await orchestrator({ provisioner }).kaufen(nummer, auftrag);
-  await speicher.drainFlushes().catch(() => {});
+  await speicher.schreibvorgaengeAbwarten();
 
   assert.deepEqual(gesehen, [[["provisioning", null]]]);
   assert.deepEqual(await nummerZeilen(MANDANT_OHNE), [
@@ -162,7 +159,7 @@ test("K9: bezahlter Kauf steht vor der Bestellung als provisioning, danach activ
   const belege = [];
 
   await orchestrator({ bezahlt: true, provisioner, billing, metering: { recordNumberMonthMeter: (n) => belege.push(n.id) } }).kaufen(nummer, auftrag);
-  await speicher.drainFlushes().catch(() => {});
+  await speicher.schreibvorgaengeAbwarten();
 
   assert.deepEqual(vorBestellung, [["provisioning"]]);
   assert.deepEqual(billing.log, [], "der Nummernkauf reserviert und bucht nichts");
@@ -213,7 +210,7 @@ test("K10: laesst sich die gekaufte Nummer nicht schreiben, bleibt der Auftrag o
 
   await entsperren();
   await lauf.kaufen(nummer, auftrag);
-  await speicher.drainFlushes().catch(() => {});
+  await speicher.schreibvorgaengeAbwarten();
 
   assert.deepEqual(await auftragZeilen(MANDANT_NACH_KAUF), [{ id: auftrag.id, number_id: nummer.id, status: "done" }]);
   assert.deepEqual((await nummerZeilen(MANDANT_NACH_KAUF)).map((zeile) => [zeile.status, zeile.e164]), [["active", "+12025550114"]]);
@@ -227,7 +224,7 @@ test("K9: der Abgleich schreibt den Abschluss eines erledigten Auftrags in die D
   assert.deepEqual((await auftragZeilen(MANDANT_ABGLEICH)).map((zeile) => zeile.status), ["queued"]);
 
   await orchestrator({ provisioner: fakeProvisioner() }).instanz.reconcileOrphanedProvisioning();
-  await speicher.drainFlushes().catch(() => {});
+  await speicher.schreibvorgaengeAbwarten();
 
   assert.deepEqual(await auftragZeilen(MANDANT_ABGLEICH), [{ id: auftrag.id, number_id: nummer.id, status: "done" }]);
 });
@@ -239,7 +236,7 @@ test("K9: ohne Auftragseintrag, aber mit Nummer, kauft der Lauf die Nummer und s
   await imMandanten(MANDANT_OHNE_EINTRAG, "DELETE FROM provisioning_job WHERE tenant_id = $1");
 
   await orchestrator({ provisioner: anbieter("+12025550115", "pn_k9_ohne_eintrag") }).kaufen(nummer, auftrag);
-  await speicher.drainFlushes().catch(() => {});
+  await speicher.schreibvorgaengeAbwarten();
 
   assert.deepEqual(await nummerZeilen(MANDANT_OHNE_EINTRAG), [
     { id: nummer.id, status: "active", e164: "+12025550115", provider_number_id: "pn_k9_ohne_eintrag" },

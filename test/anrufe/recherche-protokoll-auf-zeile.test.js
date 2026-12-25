@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_6759_recherche_kunde";
@@ -43,7 +44,6 @@ async function mitAnruf() {
   const a = await neueInstanz(db);
   const call = a.createCall({ direction: "outbound", from: "+4930555006759", to: "+4915112346759", goal: "Termin vereinbaren", tenantId: KUNDE, provider: "telnyx" });
   await a.persistCall(call.id);
-  await a.drainFlushes();
   return { db, a, callId: call.id };
 }
 
@@ -89,10 +89,8 @@ test("6759 K1: B hat den Anruf vorher gelesen, A vermerkt danach eine Suche, und
   const b = await neueInstanz(db);
   await b.attachActiveCall(callId);
   assert.equal(await a.recordCallLookup(callId, SUCHE_VON_A), ERSTE_LAUFNUMMER);
-  await a.drainFlushes();
 
   const laufnummer = await b.recordCallLookup(callId, SUCHE_VON_B);
-  await b.drainFlushes();
 
   assert.equal(laufnummer, ZWEITE_LAUFNUMMER, "B vergibt die zweite Laufnummer auf der Suche von A, nicht auf seiner alten Kopie");
   assert.deepEqual(
@@ -102,28 +100,25 @@ test("6759 K1: B hat den Anruf vorher gelesen, A vermerkt danach eine Suche, und
   );
 });
 
-test("6759 K1: B hat den Anruf vorher gelesen, A vermerkt danach eine Suche, und das Speichern von B loescht sie nicht", async () => {
+test("6759 K1: B hat den Anruf vorher gelesen, A vermerkt danach eine Suche, und das naechste Schreiben von B loescht sie nicht", async () => {
   const { db, a, callId } = await mitAnruf();
   const b = await neueInstanz(db);
   await b.attachActiveCall(callId);
   await a.recordCallLookup(callId, SUCHE_VON_A);
-  await a.drainFlushes();
   assert.deepEqual(ohneFragezeit((await zeileVon(db, callId)).lookup_log), [offeneSuche(ERSTE_LAUFNUMMER, SUCHE_VON_A)]);
 
-  await b.save();
-  await b.drainFlushes();
+  await b.recordCostProfile(callId, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI);
 
   assert.deepEqual(
     ohneFragezeit((await zeileVon(db, callId)).lookup_log),
     [offeneSuche(ERSTE_LAUFNUMMER, SUCHE_VON_A)],
-    "das Speichern der alten Kopie von B ueberschreibt das Suchprotokoll von A nicht",
+    "das naechste Schreiben von B ueberschreibt das Suchprotokoll von A nicht",
   );
 });
 
 test("6759 K1: eine Instanz ohne Kopie schliesst die Suche von A ab; eine unbekannte Laufnummer aendert nichts und schreibt die Zeile nicht", async () => {
   const { db, a, callId } = await mitAnruf();
   await a.recordCallLookup(callId, SUCHE_VON_A);
-  await a.drainFlushes();
   const b = await neueInstanz(db);
 
   const abgeschlossen = await b.finishCallLookup(callId, ERSTE_LAUFNUMMER, AUSGANG);
@@ -153,12 +148,10 @@ for (const { name, vorbereiten, schreibe } of ABGELEHNTE_SCHREIBER) {
   test(`6759 K6: ${name}: lehnt die Datenbank das Schreiben ab, bekommt der Aufrufer den Fehler, die Zeile bleibt, und der Anruf endet trotzdem`, async () => {
     const { db, a, callId } = await mitAnruf();
     await vorbereiten(a, callId);
-    await a.drainFlushes();
     const vorher = (await zeileVon(db, callId)).lookup_log;
     await db.exec(RECHERCHE_GESPERRT_SQL);
 
     const fehler = await fehlerVon(() => schreibe(a, callId));
-    await fehlerVon(() => a.drainFlushes());
 
     assert.match(String(fehler?.message), new RegExp(FEHLERTEXT_DER_DATENBANK), `${name} meldet die Ablehnung der Datenbank an den Aufrufer`);
     assert.deepEqual((await zeileVon(db, callId)).lookup_log, vorher, `nach dem abgelehnten ${name} ist das Suchprotokoll auf der Zeile unveraendert`);
@@ -167,17 +160,15 @@ for (const { name, vorbereiten, schreibe } of ABGELEHNTE_SCHREIBER) {
   });
 }
 
-test("6759 K6: eine abgelehnte Suche holt das naechste Speichern nicht nach", async () => {
+test("6759 K6: eine abgelehnte Suche holt das naechste Schreiben am selben Anruf nicht nach", async () => {
   const { db, a, callId } = await mitAnruf();
   await db.exec(RECHERCHE_GESPERRT_SQL);
   await fehlerVon(() => a.recordCallLookup(callId, SUCHE_VON_A));
-  await fehlerVon(() => a.drainFlushes());
   await db.exec(SPERRE_AUFHEBEN_SQL);
 
-  await a.save();
-  await a.drainFlushes();
+  await a.recordCostProfile(callId, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI);
 
-  assert.equal((await zeileVon(db, callId)).lookup_log, null, "das Speichern nach der abgelehnten Suche schreibt sie nicht auf die Zeile");
+  assert.equal((await zeileVon(db, callId)).lookup_log, null, "das naechste Schreiben nach der abgelehnten Suche schreibt sie nicht auf die Zeile");
 });
 
 test("6759 K12: traegt die Zeile ein defektes Suchprotokoll, bekommt der Aufrufer einen Fehler und der Wert wird nicht durch eine Liste ersetzt", async () => {
@@ -186,7 +177,6 @@ test("6759 K12: traegt die Zeile ein defektes Suchprotokoll, bekommt der Aufrufe
   await protokollAufZeileSetzen(db, callId, DEFEKT);
 
   const fehler = await fehlerVon(() => a.recordCallLookup(callId, SUCHE_VON_A));
-  await fehlerVon(() => a.drainFlushes());
 
   assert.ok(fehler instanceof Error, "die Suche auf einem defekten Protokoll der Zeile scheitert mit einem Fehler an den Aufrufer");
   assert.deepEqual((await zeileVon(db, callId)).lookup_log, DEFEKT, "das defekte Protokoll bleibt auf der Zeile und wird nicht still repariert");

@@ -162,11 +162,11 @@ test("H5137-3: haengt fremde, langsame Arbeit in der Speicherkette, antwortet de
   await a.init();
   const call = wartendesAnruf(a);
   await a.persistCall(call.id);
-  const fremd = wartendesAnruf(a);
-  await a.drainFlushes();
+  const fremd = a.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Fremd", tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx" });
+  await a.persistCall(fremd.id);
   const halten = Promise.withResolvers();
   sperre.offen = halten;
-  const fremdSpeichern = a.save().then(() => a.persistCall(fremd.id));
+  const fremdSpeichern = a.addTranscript(fremd.id, "agent", "Guten Tag");
   try {
     await mitInitServer(a, async (url) => {
       const antwort = await initRuf(url);

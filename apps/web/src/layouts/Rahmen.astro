@@ -20,15 +20,13 @@ import BiText from "../components/site/BiText.astro";
 const { title, titleKey, description, descriptionKey, noindex = true, randlos = false } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const CONTACT = "kontakt@sundartha.com";
-const legalHrefs = (language) =>
-  Object.fromEntries(legalFooterLinks(LEGAL_CONTENT, language).map((link) => [link.slug, link.href]));
-const en = legalHrefs("en");
-const de = legalHrefs("de");
+// Die neuen Rechtsseiten tragen beide Sprachen unter der deutschen Adresse.
+const legalHrefs = Object.fromEntries(legalFooterLinks(LEGAL_CONTENT, "de").map((link) => [link.slug, link.href]));
 const legal = [
   ["imprint", "fuss.impressum"],
   ["privacy", "fuss.datenschutz"],
   ["terms", "fuss.agb"],
-].map(([slug, key]) => ({ slug, key, href: en[slug], hrefDe: de[slug] }));
+].map(([slug, key]) => ({ key, href: legalHrefs[slug] }));
 ---
 
 <!doctype html>
@@ -70,7 +68,7 @@ const legal = [
         <a class="nur-desktop" href="/#loslegen" data-i18n="fuss.einrichten">Setup</a>
         <a href={`mailto:${CONTACT}`} data-i18n="fuss.kontakt">Contact</a>
         {legal.map((item) => (
-          <a href={item.href} data-href-de={item.hrefDe} data-i18n={item.key}>{t(item.key, "en")}</a>
+          <a href={item.href} data-i18n={item.key}>{t(item.key, "en")}</a>
         ))}
       </nav>
       <p class="fu-recht">

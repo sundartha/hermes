@@ -6,22 +6,23 @@
   line-height: 1.5;
 }
 
-[data-fassung="desktop"] h1,
-[data-fassung="desktop"] h2,
-[data-fassung="desktop"] h3,
-[data-fassung="desktop"] p {
+/* Überschriften und Absätze: Die Geschichte bringt ihre eigenen Regeln mit. :where hält die Spezifität klein. */
+:where([data-fassung="desktop"] > :not([data-geschichte])) h1,
+:where([data-fassung="desktop"] > :not([data-geschichte])) h2,
+:where([data-fassung="desktop"] > :not([data-geschichte])) h3,
+:where([data-fassung="desktop"] > :not([data-geschichte])) p {
   margin: 0;
 }
 
-[data-fassung="desktop"] h1,
-[data-fassung="desktop"] h2 {
+:where([data-fassung="desktop"] > :not([data-geschichte])) h1,
+:where([data-fassung="desktop"] > :not([data-geschichte])) h2 {
   font-family: var(--serif);
   font-weight: 400;
   letter-spacing: -0.015em;
   text-wrap: balance;
 }
 
-[data-fassung="desktop"] h2 {
+:where([data-fassung="desktop"] > :not([data-geschichte])) h2 {
   font-size: clamp(2.5 * var(--e), 4.6vw, 4.5 * var(--e));
   line-height: 1.02;
 }

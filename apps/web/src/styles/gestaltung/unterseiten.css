@@ -14,7 +14,8 @@
 
 .seite > .lesespalte,
 .titelband > * {
-  width: min(100% - 3rem, 45rem);
+  /* Ersetzt den Innenabstand von .seite samt Platz für die Kamera-Aussparung im Querformat. */
+  width: min(100% - 2 * max(1.5rem, env(safe-area-inset-left), env(safe-area-inset-right)), 45rem);
   max-width: none;
   margin-inline: auto;
 }
@@ -28,9 +29,11 @@
   padding: 2.75rem 0 4rem;
   font-size: 1.0625rem;
   line-height: 1.6;
+  overflow-wrap: break-word;
 }
 
 .seite h1,
+.lesespalte h2,
 .lesespalte .step__title {
   hyphens: auto;
   overflow-wrap: break-word;
@@ -52,6 +55,7 @@
   display: none;
 }
 
+.lesespalte h2,
 .lesespalte .step__title {
   margin-bottom: 0.75rem;
   font: 400 clamp(1.6875rem, 5vw, 2.125rem) / 1.14 var(--serif);
@@ -60,7 +64,6 @@
 
 .lesespalte a {
   text-underline-offset: 0.1875rem;
-  overflow-wrap: break-word;
 }
 
 .lesespalte a.btn-solid {
