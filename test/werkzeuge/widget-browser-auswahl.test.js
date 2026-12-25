@@ -8,7 +8,7 @@ import { test } from "node:test";
 const WURZEL = resolve(import.meta.dirname, "../..");
 const PRUEFEN = join(WURZEL, "tools/pruefen.mjs");
 const RAHMEN = "test/gemeinsam/widget-im-rahmen.js";
-const BROWSERDATEIEN = ["test/gemeinsam/widget-anruffolge-last.test.js", "test/gemeinsam/widget-rahmen.test.js"];
+const BROWSERDATEIEN = ["test/gemeinsam/widget-ergebnis-im-rahmen.test.js", "test/gemeinsam/widget-rahmen.test.js"];
 const TESTPFAD = /test\/[\w./-]+?\.test\.[cm]?[jt]s/g;
 const RELATIVER_IMPORT = /(?:from|import)\s*["'](\.{1,2}\/[^"']+)["']/g;
 const QUELLDATEI = /\.(?:[cm]?js|ts)$/;
@@ -47,7 +47,7 @@ import { findChrome } from "./widget-im-rahmen.js";
 const chrome = findChrome();
 test("rahmen", { skip: chrome ? false : "kein Chromium gefunden (CHROME_BIN setzen)" }, () => widgets);
 `,
-  "test/gemeinsam/widget-anruffolge-last.test.js": `import { test } from "node:test";
+  "test/gemeinsam/widget-ergebnis-im-rahmen.test.js": `import { test } from "node:test";
 import { widgets } from "./ausgelieferte-widgets.js";
 import { starteAnruffolge } from "./widget-anruffolge.mjs";
 
@@ -207,7 +207,7 @@ test("Lädt keine Testdatei mehr widget-im-rahmen.js, ist die Liste leer und die
     const ergebnis = auswahl((ordner) => {
       schreibe(ordner, {
         "test/gemeinsam/widget-rahmen.test.js": `import { test } from "node:test";\n\ntest("rahmen", () => {});\n`,
-        "test/gemeinsam/widget-anruffolge-last.test.js": `import { test } from "node:test";\n\ntest("last", () => {});\n`,
+        "test/gemeinsam/widget-ergebnis-im-rahmen.test.js": `import { test } from "node:test";\n\ntest("last", () => {});\n`,
       });
     });
     assert.notEqual(ergebnis.code, 0, `Eine leere Liste der Browserdateien soll die Auswahl rot machen, Ausgabe:\n${ergebnis.ausgabe}`);

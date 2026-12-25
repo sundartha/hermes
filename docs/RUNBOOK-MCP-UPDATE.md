@@ -49,10 +49,7 @@ stdio denselben vollen Draht (`tools/list`, `resources/list`, jedes `resources/r
 von `get_call_status` zitiert ausserdem `docs/OPENAI-POLICY-ABGLEICH.md` ("duration and the
 last transcript lines"); dieses Zitat prueft seit dem Loeschen von
 `test/openai-policy-abgleich-doku.test.js` kein Test mehr, eine Umformulierung dort zieht man von
-Hand nach. Fuer jede Beschreibung gelten zudem die Form-Waechter in
-`test/gemeinsam/p15-mcp-tool-descriptions-en.test.js` (kein deutscher Text, Grossschreib-Marker je
-Beschreibung nach Anzahl und Reihenfolge gepinnt). Ein
-zusaetzlicher Grossschreib-Marker macht den Emphase-Waechter rot. CSP-Angaben prueft OpenAI zwar mit der
+Hand nach. CSP-Angaben prueft OpenAI zwar mit der
 Werkzeugdefinition (Abschnitt 2), sie aendern aber nicht, wie ein Host ein Werkzeug
 aufruft.
 
@@ -175,8 +172,6 @@ Zuordnung zur OpenAI-Tabelle (Abschnitt 2):
   `scripts/briefing-bench/lauf.mjs`). Kein Test haelt diese Texte woertlich fest; `test/gemeinsam/openai-p8-widget-ui.test.js`
   prueft nur noch, dass HTTP und stdio gleich liefern. Das Zitat in
   `docs/OPENAI-POLICY-ABGLEICH.md` prueft kein Test, man zieht es wie in Abschnitt 1 von Hand nach.
-  Kommen Grossschreib-Marker hinzu oder fallen weg, wird
-  `test/gemeinsam/p15-mcp-tool-descriptions-en.test.js` rot; er wird bewusst nachgezogen.
 - server-instructions aendern sich: kein Befund im Vertragstest; OpenAI prueft sie mit
   den betroffenen Werkzeugen (Tabellenzeile "MCP server `instructions`").
 
