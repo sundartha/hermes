@@ -38,14 +38,16 @@ type Aufbau = Omit<Abrechnung, "store"> & {
   store: Speicher;
   logFehler: LogFehler;
   call: Anruf;
+  endeUm?: string | undefined;
 };
 
-function beendeAufbau({ auflegen, store, terminateAndBillCall, billThunk, finishCall, beiEndefehler, logFehler, call }: Aufbau): Promise<void> {
+function beendeAufbau({ auflegen, store, terminateAndBillCall, billThunk, finishCall, beiEndefehler, logFehler, call, endeUm }: Aufbau): Promise<void> {
   return beendeAnruf(
     call,
     {
       ende: {
         endstatus: "failed",
+        ...(endeUm === undefined ? {} : { zeitpunkt: endeUm }),
         fehlergrund: VORSPANN_WAHL_GRUND.ZUSTAND_FEHLT,
         nurEinmal: true,
         beiEndefehler,
@@ -71,16 +73,18 @@ function nachBruecke({
   ereignis,
   vomElBein,
   now,
+  endeUm,
 }: {
-  beiAufgelegt: (auftrag: { call: Anruf; zustand: VorspannZustand; vomElBein: boolean; abgehoben: boolean }) => Promise<void>;
+  beiAufgelegt: (auftrag: { call: Anruf; zustand: VorspannZustand; vomElBein: boolean; abgehoben: boolean; endeUm?: string | undefined }) => Promise<void>;
   call: Anruf;
   ereignis: Ereignis;
   vomElBein: boolean;
   now: () => number;
+  endeUm?: string | undefined;
 }): Promise<void> | undefined {
   if (ereignis.ereignis !== CALL_CONTROL_EREIGNIS.AUFGELEGT) return;
   const zustand = { calleeId: call.callControlId, stand: new Map([[STAND.BRUECKE, now()]]), aufgelegt: new Set<string>() };
-  return beiAufgelegt({ call, zustand, vomElBein, abgehoben: true });
+  return beiAufgelegt({ call, zustand, vomElBein, abgehoben: true, endeUm });
 }
 
 async function lesbarerStatus({ store, call, logFehler }: { store: Speicher; call: Anruf; logFehler: LogFehler }): Promise<string | undefined> {

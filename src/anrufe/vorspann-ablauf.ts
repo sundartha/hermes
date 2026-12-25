@@ -223,8 +223,9 @@ const beiVorspannFristVon = ({ store, inboundBridges, now, ladeZustand, beineAuf
   await beiVorspannFrist({ frist, call, ladeZustand, melde, beineAuf: (zustand) => beineAuf(call, zustand) });
 };
 
-const endeAngabe = ({ call, abgehoben, endStatus, nurEinmal, beiEndefehler }: { call: Bezug; abgehoben: boolean | undefined; endStatus: AnrufZustand; nurEinmal: boolean; beiEndefehler: Abhaengigkeiten["beiEndefehler"] }) => ({
+const endeAngabe = ({ call, abgehoben, endStatus, nurEinmal, beiEndefehler, endeUm }: { call: Bezug; abgehoben: boolean | undefined; endStatus: AnrufZustand; nurEinmal: boolean; beiEndefehler: Abhaengigkeiten["beiEndefehler"]; endeUm?: string | undefined }) => ({
   endstatus: endStatus,
+  ...(endeUm === undefined ? {} : { zeitpunkt: endeUm }),
   fehlergrund: abgehoben ? null : callFailureReason({ status: "no-answer" }),
   nurEinmal,
   beiEndefehler,
@@ -411,7 +412,7 @@ export function makeVorspannAblauf({
     logFehler, now,
   });
 
-  async function beiAufgelegt({ call, zustand, vomElBein, ereignis, abgehoben = zustand.abgehoben, aufgelegt = zustand.aufgelegt }: Aufgelegt) {
+  async function beiAufgelegt({ call, zustand, vomElBein, ereignis, endeUm, abgehoben = zustand.abgehoben, aufgelegt = zustand.aufgelegt }: Aufgelegt) {
     ttsStore.release(zustand.token);
     if (call.status !== ANRUF_AKTIV) return;
     const elNichtAngenommen = elVorBruecke({ vomElBein, stand: zustand.stand });
@@ -421,7 +422,7 @@ export function makeVorspannAblauf({
     const traegerAuflegen = anderesBeinAuflegen({ auflegen, call, zustand, vomElBein, aufgelegt });
     const auflegenWeg = auflegenFuer({ warBereitsGebunden, aufzeichnung, traegerAuflegen, awaitAndPersistInboundElResult });
     const beiAuflegefehler = fehlerMelder("nachlauf", call.id);
-    await beendeAnruf(call, { ende: endeAngabe({ call, abgehoben, endStatus: endStatusVon({ abgehoben, aufzeichnung }), nurEinmal: !elNichtAngenommen, beiEndefehler }), auflegen: auflegenWeg, beiAuflegefehler }, { store, finishCall, terminateAndBillCall, billThunk });
+    await beendeAnruf(call, { ende: endeAngabe({ call, abgehoben, endStatus: endStatusVon({ abgehoben, aufzeichnung }), nurEinmal: !elNichtAngenommen, beiEndefehler, endeUm }), auflegen: auflegenWeg, beiAuflegefehler }, { store, finishCall, terminateAndBillCall, billThunk });
     if (!warBereitsGebunden) void awaitAndPersistInboundElResult(call.id).catch(beiAuflegefehler);
   }
 
@@ -431,7 +432,7 @@ export function makeVorspannAblauf({
     [CALL_CONTROL_EREIGNIS.WIEDERGABE_ENDE]: (args) => (args.vomElBein ? undefined : beiWiedergabeEnde(args)),
   });
 
-  async function behandle({ call, ereignis, zugang, nachLesen }: Anfrage) {
+  async function behandle({ call, ereignis, zugang, nachLesen, endeUm }: Anfrage) {
     const zustand = await ladeZustand(call).catch((fehler: unknown) => {
       logFehler("ereignis", call.id, fehler);
       throw fehler;
@@ -440,12 +441,12 @@ export function makeVorspannAblauf({
     try {
       const vomElBein = ereignis.callControlId === (zustand ? elBeinVon(call, zustand) : call.elCallControlId);
       if (!zustand) {
-        await behandleOhneZustand({ auflegen, store, terminateAndBillCall, billThunk, finishCall, beiEndefehler, beiAufgelegt, legeNachEndeAuf: () => legeLeitungNachEndeAuf({ auflegen, call, ereignis }), logFehler, call, ereignis, vomElBein, now });
+        await behandleOhneZustand({ auflegen, store, terminateAndBillCall, billThunk, finishCall, beiEndefehler, beiAufgelegt, legeNachEndeAuf: () => legeLeitungNachEndeAuf({ auflegen, call, ereignis }), logFehler, call, ereignis, vomElBein, now, endeUm });
         return;
       }
       zustand.calleeId ??= await vorspannZustand.setzeCallee({ ...zustandsRef(call), calleeId: ereignis.callControlId });
       if (!vomElBein && ereignis.callControlId !== zustand.calleeId) return;
-      await BEHANDLER[ereignis.ereignis]?.({ call, zustand, zugang, ereignis, vomElBein });
+      await BEHANDLER[ereignis.ereignis]?.({ call, zustand, zugang, ereignis, vomElBein, endeUm });
       await speichereZustand({ vorspannZustand, call, zustand });
     } catch (fehler) {
       logFehler("ereignis", call.id, fehler);

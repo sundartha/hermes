@@ -145,7 +145,7 @@ interface Synthese {
 }
 
 interface VorspannAblauf {
-  behandle: (anfrage: { call: Anruf; ereignis: object; zugang: Zugang; nachLesen: () => void }) => Promise<unknown>;
+  behandle: (anfrage: { call: Anruf; ereignis: object; zugang: Zugang; nachLesen?: () => void; endeUm?: string }) => Promise<unknown>;
 }
 
 interface Zugang {
@@ -834,7 +834,7 @@ async function bestaetigeEnde(req: Aufruf, gefunden: AnrufOderLeer, { webhookEve
 }
 
 async function verarbeiteStatus(req: Aufruf, res: Antwort, deps: StatusDeps): Promise<void> {
-  const { store, webhookEvents, finishCall, terminateAndBillCall, billThunk, startInboundNachlauf } = deps;
+  const { store, webhookEvents } = deps;
   if (!anfrageGeprueft(req, res, STATUS_KOERPER)) return;
   res.sendStatus(HTTP_OK);
   const gefunden = (await statusCallFinden(req, store)).call;
@@ -860,6 +860,11 @@ async function verarbeiteStatus(req: Aufruf, res: Antwort, deps: StatusDeps): Pr
   );
   if (ANGENOMMEN_STATUS.includes(callStatus)) return;
   if (!ENDSTATUS.includes(callStatus)) return;
+  await beendeNachStatus({ call, callStatus, diagnostics, deps });
+}
+
+async function beendeNachStatus({ call, callStatus, diagnostics, deps, zeitpunkt }: { call: NonNullable<AnrufOderLeer>; callStatus: string; diagnostics?: Parameters<typeof callFailureReason>[0] extends infer P ? (P extends { diagnostics?: infer D } ? D : never) : never; deps: StatusDeps; zeitpunkt?: string }): Promise<void> {
+  const { store, finishCall, terminateAndBillCall, billThunk, startInboundNachlauf } = deps;
   if (bridgeStateOf(call) === BRIDGE_STATE.GEBUNDEN) {
     await startInboundNachlauf(call.id);
     return;
@@ -869,6 +874,7 @@ async function verarbeiteStatus(req: Aufruf, res: Antwort, deps: StatusDeps): Pr
     {
       ende: {
         endstatus: callStatus === "completed" ? "completed" : "failed",
+        ...(zeitpunkt === undefined ? {} : { zeitpunkt }),
         fehlergrund: callFailureReason({ status: callStatus, diagnostics }),
         nurWennNochAktiv: true,
       },
@@ -896,6 +902,13 @@ export function makeVoiceRoutes(parameter: VoiceRoutenParameter): Router {
   const voiceDeps = baueVoiceDeps(parameter);
   const eingangDeps: EingangDeps = { ...voiceDeps, audit, providerFromHeaders };
   const statusDeps: StatusDeps = { ...voiceDeps, auflegen, finishCall, terminateAndBillCall, billThunk, startInboundNachlauf };
+
+  auflegen.beiLeitungsende(async ({ leitung, weg, callId, gewolltUm }) => {
+    const call = await store.leseCall?.(callId);
+    if (call?.status !== ANRUF_AKTIV) return;
+    if (weg === "texml") return beendeNachStatus({ call, callStatus: "completed", deps: statusDeps, zeitpunkt: gewolltUm });
+    await voiceDeps.vorspannAblauf.behandle({ call, ereignis: { ereignis: CALL_CONTROL_EREIGNIS.AUFGELEGT, callControlId: leitung }, zugang: elZugangVon(config), endeUm: gewolltUm });
+  });
 
   const router = Router();
 

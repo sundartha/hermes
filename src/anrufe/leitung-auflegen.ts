@@ -16,8 +16,12 @@ interface Vermerk {
   weg: "callControl" | "texml";
   provider: string | null;
   callId: string;
+  tenantId: string;
+  gewolltUm: string;
   versuche: number;
 }
+
+export type Leitungsende = Pick<Vermerk, "leitung" | "weg" | "callId" | "tenantId" | "gewolltUm">;
 
 interface LeitungAuflegenSpeicher {
   vermerkeAuflegen: (vermerk: { leitung: string; weg: "callControl" | "texml"; provider: string | undefined; callId: string; tenantId: string; leaseMs: number }) => Promise<Vermerk | null>;
@@ -29,12 +33,14 @@ interface LeitungAuflegenSpeicher {
 export interface LeitungAuflegen {
   legeAuf: (auftrag: { call: { id: string; tenantId: string; provider?: string | undefined }; leitung: string; weg: "callControl" | "texml" }) => Promise<void>;
   bestaetige: (leitung: string) => Promise<void>;
+  beiLeitungsende: (empfaenger: (ende: Leitungsende) => Promise<void>) => void;
   takt: () => Promise<void>;
 }
 
 const text = (fehler: unknown) => String(Reflect.get(Object(fehler), "message"));
 
 export function makeLeitungAuflegen({ store, voiceControl, taktMs, erneutMs }: { store: LeitungAuflegenSpeicher; voiceControl: (provider: string | undefined) => VoiceControl; taktMs: number; erneutMs: number }): LeitungAuflegen {
+  let empfaenger: ((ende: Leitungsende) => Promise<void>) | undefined;
   const leaseMs = Math.max(taktMs, ANRUF_STEUERN_FRIST_MS + SPIEL_MS);
 
   async function befehl({ leitung, provider, weg }: Pick<Vermerk, "leitung" | "weg"> & { provider: string | null | undefined }) {
@@ -46,7 +52,7 @@ export function makeLeitungAuflegen({ store, voiceControl, taktMs, erneutMs }: {
     return ergebnis?.status === "fulfilled" ? ergebnis.value : undefined;
   }
 
-  async function versuch(vermerk: Pick<Vermerk, "leitung" | "weg" | "provider" | "callId" | "versuche">): Promise<void> {
+  async function versuch(vermerk: Pick<Vermerk, "leitung" | "weg" | "provider" | "callId" | "tenantId" | "gewolltUm" | "versuche">): Promise<void> {
     const { leitung, callId, versuche } = vermerk;
     let fehler: { grund: unknown } | undefined;
     let ergebnis: unknown;
@@ -57,8 +63,13 @@ export function makeLeitungAuflegen({ store, voiceControl, taktMs, erneutMs }: {
     }
     if (ergebnis === AUFLEGEN_ERGEBNIS.BEENDET || ergebnis === AUFLEGEN_ERGEBNIS.UNBEKANNT) {
       if (ergebnis === AUFLEGEN_ERGEBNIS.UNBEKANNT) console.warn(`${LOG_TAG} Telnyx kennt die Leitung nicht, nichts mehr zu tun leitung=${leitung} call=${callId}`);
-      await store.auflegenErledigt(leitung);
-      return;
+      try {
+        await empfaenger?.({ leitung, weg: vermerk.weg, callId, tenantId: vermerk.tenantId, gewolltUm: vermerk.gewolltUm });
+        await store.auflegenErledigt(leitung);
+        return;
+      } catch (grund) {
+        fehler = { grund };
+      }
     }
     await store.verschiebeAuflegen({ leitung, wartenMs: Math.min(erneutMs * VERDOPPLUNG ** (versuche - 1), GRENZE_ERNEUT_MS) });
     if (versuche === OFFEN_BIS_FEHLER) console.error(`${LOG_TAG} Auflegen nach ${String(OFFEN_BIS_FEHLER)} Versuchen nicht bestaetigt leitung=${leitung} call=${callId}`);
@@ -79,6 +90,9 @@ export function makeLeitungAuflegen({ store, voiceControl, taktMs, erneutMs }: {
       if (vermerk) await versuch(vermerk);
     },
     bestaetige: (leitung) => store.auflegenErledigt(leitung),
+    beiLeitungsende: (neu) => {
+      empfaenger = neu;
+    },
     async takt() {
       const faellige = await store.faelligeAuflegungen({ limit: LIMIT, leaseMs });
       await Promise.all(faellige.map(async (vermerk) => {
