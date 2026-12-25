@@ -2,7 +2,7 @@
 import * as store from "../src/store.js";
 import { TENANT_STATUS } from "../src/begriffe/mandant.ts";
 import { makeAccounts, createPortalRunner } from "../src/kundenkonto/eingang.ts";
-import { makeAuditStore } from "../src/audit-store.js";
+import { makeAuditStore } from "../src/store/audit-store.js";
 
 const AUDIT_ACTOR = "system:unlock-tenant";
 const AUDIT_ACTION = "tenant_unlock_cli";
