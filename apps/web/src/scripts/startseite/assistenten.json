@@ -1,0 +1,10 @@
+{
+  "erstNachMs": 1400,
+  "wechselMs": 4200,
+  "assistenten": [
+    { "id": "claude", "name": "Claude" },
+    { "id": "openai", "name": "ChatGPT" },
+    { "id": "gemini", "name": "Gemini" },
+    { "id": "muse", "name": "Muse" }
+  ]
+}

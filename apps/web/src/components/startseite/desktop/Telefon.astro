@@ -1,0 +1,57 @@
+---
+// Das klingelnde Telefon, nach vorlage/desktop. Ein Bild: Vorleseprogramme hören nur die Beschreibung.
+import Text from "../../geschichte/Text.astro";
+import { t } from "../../../lib/i18n.js";
+import "../../../styles/startseite/desktop/telefon.css";
+
+const { logos } = Astro.props;
+const zuerst = (ki) => (ki === "claude" ? "an" : undefined);
+---
+
+<div class="telefon" role="img" aria-label={t("start.handyAria", "en")} data-i18n-attr="aria-label:start.handyAria">
+  <div class="hy-ort">
+    <div class="hy" aria-hidden="true">
+      <i class="hy-taste l1"></i><i class="hy-taste l2"></i><i class="hy-taste l3"></i><i class="hy-taste r1"></i>
+      <div class="hy-schirm">
+        {Object.keys(logos).map((ki) => <div class:list={["hy-grund", zuerst(ki)]} data-ki={ki}></div>)}
+        <div class="hy-insel"></div>
+        <div class="hy-leiste">
+          <span>9:41</span>
+          <span class="hy-ic">
+            <span class="hy-netz"><i></i><i></i><i></i><i></i></span>
+            <svg viewBox="0 0 16 12"><path d="M8 2.2c2.4 0 4.6.9 6.2 2.5l1.2-1.3A10.6 10.6 0 0 0 8 .4C5.1.4 2.5 1.5.6 3.4l1.2 1.3A8.7 8.7 0 0 1 8 2.2zm0 3.6c1.4 0 2.7.5 3.6 1.5l1.3-1.3A7 7 0 0 0 8 4c-1.9 0-3.6.7-4.9 2l1.3 1.3c1-1 2.2-1.5 3.6-1.5zm0 3.6c-.5 0-1 .2-1.3.6L8 11.6l1.3-1.6c-.3-.4-.8-.6-1.3-.6z"/></svg>
+            <span class="hy-akku"></span>
+          </span>
+        </div>
+        <div class="hy-wer">
+          <div class="hy-logos">
+            {Object.entries(logos).map(([ki, datei]) => (
+              <img class={zuerst(ki)} data-ki={ki} src={`/assets/gestaltung/geschichte/logo-${datei}.svg`} alt="" loading="lazy" />
+            ))}
+          </div>
+          <span class="hy-ueber">
+            <img src="/assets/gestaltung/geschichte/reel-fluegel.png" alt="" loading="lazy" />
+            <Text schluessel="start.ueberHermes" />
+          </span>
+        </div>
+        <div class="hy-unten">
+          <div class="hy-mini">
+            <div>
+              <b><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7"/><path d="M12 9.5V13l2.2 1.6M5 4.5 2.8 6.5M19 4.5l2.2 2"/></svg></b>
+              <Text schluessel="start.erinnern" />
+            </div>
+            <div>
+              <b><svg viewBox="0 0 24 24"><path d="M12 4c4.7 0 8.5 3.1 8.5 7s-3.8 7-8.5 7c-1 0-2-.1-2.9-.4L4.5 19.5l1.2-3.6C4.3 14.6 3.5 12.9 3.5 11c0-3.9 3.8-7 8.5-7z"/></svg></b>
+              <Text schluessel="start.nachricht" />
+            </div>
+          </div>
+          <div class="hy-schieber">
+            <span class="hy-knopf"><svg viewBox="0 0 24 24"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1z"/></svg></span>
+            <Text class="hy-txt" schluessel="start.streichen" />
+          </div>
+        </div>
+        <div class="hy-balken"></div>
+      </div>
+    </div>
+  </div>
+</div>
