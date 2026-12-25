@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { makePgStore, pgliteAlsRolleOhneSuperuser, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 
 const KUNDE = "t_tsql_kunde";
@@ -75,13 +76,12 @@ test("TRANSKRIPT-2: Mandant Fremd sieht die Zeilen nicht, auch wenn die Verbindu
   assert.deepEqual(await zeilenInDatenbank(db, KUNDE, call.id), [{ role: "agent", text: "Vertraulich" }]);
 });
 
-test("TRANSKRIPT-3: der Text wird wie bisher von Klammern bereinigt, und eine spaetere Sicherung schreibt keine Zeile doppelt", async () => {
+test("TRANSKRIPT-3: der Text wird wie bisher von Klammern bereinigt, und ein spaeteres Schreiben am selben Anruf legt keine Zeile doppelt an", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const call = await legeAn(a);
   await a.addTranscript(call.id, "agent", "Hallo [laughs] Welt");
-  await a.save();
-  await a.drainFlushes();
+  await a.recordCostProfile(call.id, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI);
   const zeilen = await zeilenInDatenbank(db, KUNDE, call.id);
   assert.equal(zeilen.length, 1);
   assert.deepEqual(await texteImAnruf(a, call.id), [zeilen[0].text]);
@@ -180,7 +180,7 @@ test("TRANSKRIPT-10: scheitert das Schreiben hinter einer wartenden Sicherung, s
   assert.deepEqual(await zeilenInDatenbank(db, KUNDE, call.id), []);
 });
 
-test("TRANSKRIPT-11: eine Sicherung, die weniger Zeilen kennt als die Datenbank, kuerzt die Datenbank auf ihren Stand", async () => {
+test("TRANSKRIPT-11: kennt B weniger Zeilen als die Datenbank, laesst ihr naechstes Schreiben am selben Anruf alle Zeilen stehen", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const b = await neueInstanz(db);
@@ -188,15 +188,14 @@ test("TRANSKRIPT-11: eine Sicherung, die weniger Zeilen kennt als die Datenbank,
   await a.addTranscript(call.id, "agent", "Eins");
   await b.attachActiveCall(call.id);
   await a.addTranscript(call.id, "caller", "Zwei");
-  await b.save();
-  await b.drainFlushes();
+  await b.recordCostProfile(call.id, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI);
   assert.deepEqual(
     (await zeilenInDatenbank(db, KUNDE, call.id)).map((zeile) => zeile.text),
     ["Eins", "Zwei"],
   );
 });
 
-test("TRANSKRIPT-12: eine Sicherung ersetzt eine Zeile mit gleicher Rolle und anderem Text", async () => {
+test("TRANSKRIPT-12: hat A eine Zeile durch einen anderen Text ersetzt, bringt das naechste Schreiben von B den alten Text nicht zurueck", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const b = await neueInstanz(db);
@@ -205,39 +204,14 @@ test("TRANSKRIPT-12: eine Sicherung ersetzt eine Zeile mit gleicher Rolle und an
   await b.attachActiveCall(call.id);
   await a.purgeTranscript(call.id);
   await a.addTranscript(call.id, "agent", "Neu");
-  await b.save();
-  await b.drainFlushes();
+  await b.recordCostProfile(call.id, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI);
   assert.deepEqual(
     (await zeilenInDatenbank(db, KUNDE, call.id)).map((zeile) => zeile.text),
     ["Neu"],
   );
 });
 
-test("TRANSKRIPT-13: ein Anruf ohne Zeilen loescht in der Datenbank, ohne die Zeilen erst zu lesen", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
-  const abfragen = [];
-  const aufzeichnung = {
-    withClient: (fn) =>
-      fn({
-        query: (text, params) => {
-          abfragen.push(text);
-          return db.query(text, params);
-        },
-        exec: (sql) => db.exec(sql),
-      }),
-  };
-  await mitKunden(db);
-  const a = makePgStore(aufzeichnung);
-  await a.init();
-  await legeAn(a);
-  abfragen.length = 0;
-  await a.save();
-  await a.drainFlushes();
-  assert.equal(abfragen.filter((text) => /^DELETE FROM transcript_segment WHERE tenant_id=\$1 AND call_id=\$2$/.test(text)).length, 0);
-  assert.equal(abfragen.filter((text) => /^SELECT id, role, text FROM transcript_segment/.test(text)).length, 0);
-});
-
-test("TRANSKRIPT-14: eine Sicherung laesst die gemeinsamen Zeilen in der Datenbank unberuehrt und kuerzt nur den Rest", async () => {
+test("TRANSKRIPT-14: das naechste Schreiben von B legt keine Zeile neu an, die Zeilen von A behalten ihre Kennungen", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const b = await neueInstanz(db);
@@ -247,14 +221,13 @@ test("TRANSKRIPT-14: eine Sicherung laesst die gemeinsamen Zeilen in der Datenba
   await a.addTranscript(call.id, "caller", "Zwei");
   await setzeKontext(db, KUNDE);
   const vorher = (await db.query(`SELECT id FROM transcript_segment WHERE call_id = $1 ORDER BY id`, [call.id])).rows;
-  await b.save();
-  await b.drainFlushes();
+  await b.recordCostProfile(call.id, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI);
   const nachher = (await db.query(`SELECT id FROM transcript_segment WHERE call_id = $1 ORDER BY id`, [call.id])).rows;
   assert.equal(vorher.length, 2);
   assert.deepEqual(nachher, vorher);
 });
 
-test("TRANSKRIPT-15: eine Sicherung ersetzt eine Zeile mit gleichem Text und anderer Rolle", async () => {
+test("TRANSKRIPT-15: hat A eine Zeile durch denselben Text mit anderer Rolle ersetzt, bringt das naechste Schreiben von B die alte Rolle nicht zurueck", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const b = await neueInstanz(db);
@@ -263,7 +236,6 @@ test("TRANSKRIPT-15: eine Sicherung ersetzt eine Zeile mit gleichem Text und and
   await b.attachActiveCall(call.id);
   await a.purgeTranscript(call.id);
   await a.addTranscript(call.id, "caller", "Eins");
-  await b.save();
-  await b.drainFlushes();
+  await b.recordCostProfile(call.id, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI);
   assert.deepEqual(await zeilenInDatenbank(db, KUNDE, call.id), [{ role: "caller", text: "Eins" }]);
 });
