@@ -6,7 +6,7 @@ import {
   CLIPBOARD_ALLOWED, CLIPBOARD_REFUSED, assertClean, clickByText, findChrome, headingInWindow, isShown, serveSite, shownText, startBrowser,
 } from "./neue-seite-im-browser.js";
 import {
-  SAFARI_GIVES_CLICKED_BUTTONS_NO_FOCUS, assertCardWalk, assertNothingForbidden, assertOnlyLanguage, assertReadable, inPage, isCovered, named,
+  SAFARI_GIVES_CLICKED_BUTTONS_NO_FOCUS, assertCardWalk, assertNothingForbidden, assertOnlyLanguage, assertReadable, chooseLanguage, inPage, isCovered, named,
   withPromptAllowedToBeShortened,
 } from "./startseite-im-browser.js";
 import { STRINGS } from "../src/lib/i18n.js";
@@ -66,11 +66,6 @@ function condition(call, scope = PHONE_VERSION) {
 
 function ask(tab, call, scope) {
   return tab.evaluate(condition(call, scope));
-}
-
-async function chooseLanguage(tab, lang) {
-  assert.ok(await tab.evaluate(clickByText("footer button", lang.toUpperCase())), `Im Fuß fehlt der Knopf „${lang.toUpperCase()}“`);
-  await tab.settle();
 }
 
 async function tapOn(tab, label, scope) {
