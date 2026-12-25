@@ -8,6 +8,8 @@ const HALB = 2;
 const ZIFFERN = 2;
 const GROESSE_STELLEN = 3;
 const SICHTBAR_AB = 0.01;
+const SPALTEN_ANZAHL = 4;
+const SPALTEN = [...Array(SPALTEN_ANZAHL).keys()].map((nummer) => nummer + 1);
 
 function telefonBreite(telefon) {
   return telefon.art === "karte" ? telefon.breite : telefon.h * BREITE_JE_HOEHE;
@@ -30,15 +32,6 @@ function bahnDer(welt) {
   return [...daten.bote.vor, ...sitze];
 }
 
-function linie(bahn, stand) {
-  const nummer = bahn.findIndex(([ab]) => ab >= stand);
-  if (nummer < 0) return bahn[bahn.length - 1].slice(1);
-  if (nummer === 0) return bahn[0].slice(1);
-  const [von, bis] = [bahn[nummer - 1], bahn[nummer]];
-  const anteil = strecke(stand, von[0], bis[0]);
-  return von.slice(1).map((wert, stelle) => wert + (bis[stelle + 1] - wert) * anteil);
-}
-
 function frachtBei(stand) {
   const [auf, ab] = daten.bote.frachtRampe;
   return Math.max(0, ...daten.bote.fracht.map(([von, bis]) => strecke(stand, von, von + auf) * (1 - glatt(strecke(stand, bis - ab, bis)))));
@@ -50,15 +43,23 @@ export function neuerBote(element, lage, orte) {
   const bahn = bahnDer(welt);
   const lageBei = (stand) => {
     const sitz = lage.bote.find(({ von, bis }) => stand >= von && stand <= bis);
-    return sitz ? festePunkt(sitz, welt, stand) : linie(bahn, stand);
+    return sitz ? festePunkt(sitz, welt, stand) : SPALTEN.map((spalte) => spur(bahn, stand, spalte));
+  };
+  const setze = ([links, oben, dreh, groesse]) => {
+    element.style.setProperty("transform", `translate(${links.toFixed(ZIFFERN)}em,${oben.toFixed(ZIFFERN)}em) rotate(${dreh.toFixed(1)}deg) scale(${groesse.toFixed(GROESSE_STELLEN)})`);
   };
   const zeige = (stand) => {
     const [links, oben, dreh, groesse] = lageBei(stand);
     const sicht = strecke(stand, ...daten.bote.an);
     element.style.setProperty("visibility", sicht > SICHTBAR_AB ? "inherit" : "hidden");
-    element.style.setProperty("transform", `translate(${links.toFixed(ZIFFERN)}em,${oben.toFixed(ZIFFERN)}em) rotate(${dreh.toFixed(1)}deg) scale(${(groesse * klemme(sicht)).toFixed(GROESSE_STELLEN)})`);
+    setze([links, oben, dreh, groesse * klemme(sicht)]);
     element.style.setProperty("--fr", frachtBei(stand).toFixed(ZIFFERN));
     element.classList.toggle("leer", stand > daten.bote.leerAb);
   };
-  return { lageBei, zeige };
+  const luftBei = (stand) => {
+    const fenster = [...daten.bote.ruhe, ...lage.bote.map(({ von, bis }) => [von, bis])];
+    const ruhe = Math.max(...fenster.map(([von, bis]) => klemme(Math.min(stand - von, bis - stand) / daten.bote.teiler)));
+    return 1 - ruhe;
+  };
+  return { lageBei, luftBei, setze, zeige };
 }
