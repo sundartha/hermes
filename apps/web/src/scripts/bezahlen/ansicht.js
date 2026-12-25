@@ -4,6 +4,7 @@ import { gemerkteAbsicht, vergissAbsicht, zeigeKuendigung } from "./kuendigen.js
 import { verbergeMeldung } from "./meldung.js";
 import { zeigeAnsicht } from "./seite.js";
 import { standDesAbos, zeigeStand } from "./stand.js";
+import "./starter.js";
 import "./wechsel.js";
 
 async function zeigeBestehendesAbo() {

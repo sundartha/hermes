@@ -1,4 +1,4 @@
-import { downgradeSubscription, upgradeSubscription } from "../../lib/api.js";
+import { abortUpgrade, upgradeSubscription } from "../../lib/api.js";
 import { ladeStripe } from "../../lib/stripe-laden.js";
 import { erlaubeNeuesAngebot, nimmAngebotAn } from "./angebot.js";
 import { melde, verbergeMeldung } from "./meldung.js";
@@ -22,7 +22,6 @@ const LETZTE_NACHFRAGE_MS = 96_000;
 const WARTEZEIT_WAECHST_UM = 2;
 
 const istPro = ({ stand }) => stand?.subscription.planSlug === "business";
-const istStarter = ({ stand }) => stand?.subscription.planSlug === "starter";
 
 async function bankGibtFrei(publishableKey, clientSecret) {
   try {
@@ -37,17 +36,13 @@ async function bankGibtFrei(publishableKey, clientSecret) {
 }
 
 async function brichUnbezahltenWechselAb() {
-  if (!istStarter(await standDesAbos())) return UNGEWISS;
   try {
-    await downgradeSubscription();
+    await abortUpgrade();
+    return NICHT_FREIGEGEBEN;
   } catch (fehler) {
-    const nichtsOffen = fehler.code === "already_on_plan";
-    if (!nichtsOffen) {
-      console.error("[bezahlen]", fehler);
-      return UNGEWISS;
-    }
+    console.error("[bezahlen]", fehler);
+    return UNGEWISS;
   }
-  return NICHT_FREIGEGEBEN;
 }
 
 async function bestelle(angebot) {
@@ -65,7 +60,7 @@ async function bestelle(angebot) {
 
 async function zeigePro(angebot, gefunden) {
   let aktuell = gefunden;
-  if (gefunden.stand.subscription.cancelAt) {
+  if (angebot.hebtKuendigungAuf && gefunden.stand.subscription.cancelAt) {
     await bestelle(angebot);
     const frisch = await standDesAbos();
     if (istPro(frisch)) aktuell = frisch;

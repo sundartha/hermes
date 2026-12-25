@@ -32,7 +32,12 @@ interface Abhaengigkeiten {
   abgleichDienste: (req: Request) => AbgleichAbhaengigkeiten["deps"] & { billing: AboSchreiber };
 }
 
-const OHNE_EINGABE = ["cancel", "resume", "downgrade"] as const;
+const OHNE_EINGABE = [
+  { pfad: "cancel", art: "cancel" },
+  { pfad: "resume", art: "resume" },
+  { pfad: "downgrade", art: "downgrade" },
+  { pfad: "abort-upgrade", art: "abort_upgrade" },
+] as const;
 const PRO_AUFTRAG = z.object({ prorationDate: z.number().int() });
 
 const ZAHLUNGSMITTEL_AUFTRAG = z.object({ setupIntentId: z.string().regex(/^seti_\w+$/) });
@@ -100,9 +105,9 @@ export function makeAboVerwaltenRoutes(abhaengigkeiten: Abhaengigkeiten): Router
     asyncBilling((req, res) => zeigeProVorschau(abhaengigkeiten, req, res), billingUnavailable),
   );
 
-  for (const art of OHNE_EINGABE) {
+  for (const { pfad, art } of OHNE_EINGABE) {
     router.post(
-      `${ABO_STAND_PATH}/${art}`,
+      `${ABO_STAND_PATH}/${pfad}`,
       abhaengigkeiten.webAuthPendingMw,
       asyncBilling((req, res) => beauftrage(abhaengigkeiten, { art }, { req, res }), billingUnavailable),
     );

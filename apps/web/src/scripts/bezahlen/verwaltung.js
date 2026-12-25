@@ -3,7 +3,7 @@ import { getLang, t } from "../../lib/i18n.js";
 import { findPlan, formatPlanPrice } from "../../lib/plans.js";
 import { el } from "../../lib/render.js";
 import { fill, invoiceDay, periodEndDay, quotaUsedPercent } from "../../lib/subscribe.js";
-import { zeigeProAngebot } from "./angebot.js";
+import { zeigeAngebot } from "./angebot.js";
 import { zeichneTarif } from "./seite.js";
 
 const MITTEL = Object.freeze({
@@ -67,11 +67,13 @@ function zeichneVormerkungen({ zustand, planSlug, cancelAt, scheduledChange }) {
       ["p", fill(t("buchen.wechselText"), { tarif: tarifName(planSlug) })],
     ],
   );
+  element("beiProBleiben").hidden = zustand !== "aktiv";
 }
 
-function zeichneKuendigung({ planSlug, currentPeriodEnd, cancelAt }) {
+function zeichneKuendigung({ planSlug, currentPeriodEnd, cancelAt, scheduledChange }) {
   element("aboKuendigenZeile").hidden = Boolean(cancelAt);
   element("aboKuendigung").hidden = true;
+  element("aboKuendigungWechsel").hidden = !scheduledChange;
   const schluessel = currentPeriodEnd ? "buchen.kuendigungEnde" : "buchen.kuendigungEndeOffen";
   element("aboKuendigungEnde").textContent = fill(t(schluessel), { tarif: tarifName(planSlug), tag: periodEndDay(currentPeriodEnd) });
 }
@@ -116,5 +118,5 @@ export function zeigeVerwaltung({ subscription, paymentMethod, invoices, publish
   element("aboRechnungen").replaceChildren(...invoices.map(rechnungsZeile));
   zeichneKuendigung(subscription);
   zeigeGespraechszeit();
-  zeigeProAngebot({ subscription, publishableKey });
+  zeigeAngebot({ subscription, publishableKey });
 }
