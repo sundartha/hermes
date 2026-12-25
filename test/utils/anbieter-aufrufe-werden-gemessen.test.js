@@ -313,6 +313,7 @@ test("B4: ein Status-Webhook CallStatus=completed erzeugt keinen Telnyx-Zaehler"
 const VORGAENGE = [
   ["anruf-beenden", () => voiceControl("telnyx").endCall("CAx")],
   ["anruf-beenden-callcontrol", () => voiceControl("telnyx").endCallViaCallControl("ccx")],
+  ["leitung-abfragen", () => voiceControl("telnyx").leitungsstand("ccx")],
   ["anruf-umleiten", () => voiceControl("telnyx").redirectCall("CAx", "https://example.test/x")],
   ["sms-senden", () => messaging("telnyx").sendSms({ from: "+1", to: "+2", body: "x" })],
   ["nummern-suchen", () => numberProvisioning("telnyx").searchNumbers({ countryCode: "US" })],
