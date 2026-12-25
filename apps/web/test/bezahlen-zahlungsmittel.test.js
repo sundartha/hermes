@@ -48,6 +48,9 @@ const NEW_CARD = "5555";
 const paymentMethod = Object.freeze({ type: "card", last4: NEW_CARD });
 const WITH_NEW_CARD = runningSubscription({ paymentMethod });
 const UNPAID = runningSubscription(PAYMENT_OPEN);
+const [OPEN_INVOICE, EARLIER_INVOICE] = PAYMENT_OPEN.invoices;
+const DUE_CENTS = OPEN_INVOICE.dueCents;
+const UNPAID_TWICE = runningSubscription({ ...PAYMENT_OPEN, invoices: [OPEN_INVOICE, { ...EARLIER_INVOICE, status: "open", dueCents: EARLIER_INVOICE.amountCents }] });
 const UNPAID_WITH_NEW_CARD = runningSubscription({ ...PAYMENT_OPEN, paymentMethod });
 const SETUP = json(HTTP.ok, { clientSecret: SETUP_SECRET });
 const UNAVAILABLE = json(HTTP.badGateway, { error: "billing_unavailable" });
@@ -75,7 +78,9 @@ function confirmingLeadsTo(after, { before = RUNNING_SUBSCRIPTION, answers = [DO
   };
 }
 
-const ORDER = Object.freeze({ method: "POST", body: { setupIntentId: SETUP_ID } });
+const orderAnnouncing = (announcedCents) => ({ method: "POST", body: { setupIntentId: SETUP_ID, announcedCents } });
+const ORDER = orderAnnouncing(0);
+const ORDER_FOR_OPEN_PAYMENT = orderAnnouncing(DUE_CENTS);
 const isUsable = (pattern) => `${visibleControl(pattern)}?.disabled === false`;
 const textMatches = (pattern) => `${pattern}.test(${SHOWN}.text)`;
 const messageMatches = (...patterns) => `((text) => ${patterns.map((pattern) => `${pattern}.test(text)`).join(" && ")})(${SHOWN}.messages.join(" "))`;
@@ -100,6 +105,12 @@ async function saveNewCard(tab, lang = "de") {
   await pressWithKeyboard(tab, SAVE[lang]);
 }
 
+async function saveAndReturnFromStripe(tab) {
+  await openField(tab);
+  await redirectAtStripe(tab, "succeeded");
+  await pressWithKeyboard(tab, SAVE.de);
+}
+
 async function look(tab, what, condition) {
   await tab.until(what, `${SHOWN}.paymentFields === 0 && ${condition}`);
   return shownManagement(tab);
@@ -120,6 +131,40 @@ async function oldCardStays(tab) {
   assert.ok(!seen.text.includes(NEW_CARD));
   assert.doesNotMatch(seen.text, SAVED.de, "Die Seite sagt, das neue Zahlungsmittel sei gespeichert");
   return seen;
+}
+
+function serverChargesOnlyAnnounced({ before, due }) {
+  const charged = [];
+  let current = before;
+  let dueCents = 0;
+  return {
+    charged,
+    paymentBecomesDue() {
+      current = due.subscription;
+      dueCents = due.cents;
+    },
+    answers: {
+      subscription: () => current,
+      confirmMethod({ announcedCents = 0 }) {
+        if (dueCents > announcedCents) return json(HTTP.conflict, { error: "amount_not_announced" });
+        if (dueCents > 0) charged.push(dueCents);
+        dueCents = 0;
+        current = WITH_NEW_CARD;
+        return DONE;
+      },
+    },
+  };
+}
+
+async function newClickChargesTheShownAmounts(tab, { charged, amounts, cents }) {
+  const everythingShown = `${amounts.map((amount) => textMatches(new RegExp(amount))).join(" && ")} && ${textMatches(AT_ONCE.de)}`;
+  const buttonShown = `(${isUsable(SAVE.de)} || ${isUsable(CHANGE.de)})`;
+  await tab.until(`Die fälligen Beträge ${amounts.join(" und ")}, „sofort“ und ein Knopf stehen da`, `${everythingShown} && ${buttonShown}`);
+  await oldCardStays(tab);
+  assert.deepEqual(charged, [], "Es wird abgebucht, bevor der Kunde den Betrag gesehen und noch einmal geklickt hat");
+  await tryAgain(tab);
+  assert.match((await newCardIsShown(tab)).text, ACTIVE.de);
+  assert.deepEqual(charged, [cents]);
 }
 
 async function tryAgain(tab) {
@@ -280,10 +325,9 @@ describe("/neu/app/bezahlen: Das neue Zahlungsmittel wird nicht gespeichert", { 
 describe("/neu/app/bezahlen: Rückkehr von einer Zahlungsart, die die Seite verlässt", { skip: SKIP }, () => {
   test("Hin und zurück: Das neue Zahlungsmittel wird genau einmal übernommen, auch wenn der Kunde danach neu lädt", async () => {
     await visit(confirmingLeadsTo(WITH_NEW_CARD), async ({ tab, methodRequests, orders }) => {
-      await openField(tab);
-      await redirectAtStripe(tab, "succeeded");
-      await pressWithKeyboard(tab, SAVE.de);
+      await saveAndReturnFromStripe(tab);
       await newCardIsShown(tab);
+      assert.equal(await addressAfterReturn(tab), "", "In der Adresse bleibt etwas von der Umleitung stehen");
       assert.deepEqual(methodRequests, [ORDER]);
       await tab.reload();
       await newCardIsShown(tab);
@@ -310,12 +354,13 @@ describe("/neu/app/bezahlen: Rückkehr von einer Zahlungsart, die die Seite verl
 
   test("Eine Zahlung ist offen, und die Bank verlangt nach der Rückkehr eine Freigabe: Sie öffnet sich, danach ist das Abo aktiv", async () => {
     const answers = confirmingLeadsTo([UNPAID_WITH_NEW_CARD, WITH_NEW_CARD], { before: UNPAID, answers: [needsApproval(PAYMENT_SECRET), DONE] });
-    await visit({ search: BACK_FROM_STRIPE, ...answers }, async ({ tab, methodRequests }) => {
+    await visit(answers, async ({ tab, methodRequests }) => {
+      await saveAndReturnFromStripe(tab);
       assert.deepEqual(await bankAsksForApproval(tab), [PAYMENT_SECRET]);
       await finishApproval(tab, { approved: true });
       const seen = await newCardIsShown(tab);
       assert.match(seen.text, ACTIVE.de);
-      assert.deepEqual(methodRequests, [ORDER, ORDER]);
+      assert.deepEqual(methodRequests, [ORDER_FOR_OPEN_PAYMENT, ORDER_FOR_OPEN_PAYMENT], "Der Auftrag nennt nicht den Betrag, den der Kunde vor der Umleitung gesehen hat");
     });
   });
 });
@@ -331,7 +376,7 @@ describe("/neu/app/bezahlen: Ein neues Zahlungsmittel begleicht die offene Zahlu
         await pressWithKeyboard(tab, SAVE[lang]);
         const seen = await newCardIsShown(tab);
         assert.match(seen.text, ACTIVE[lang]);
-        assert.deepEqual(methodRequests, [ORDER]);
+        assert.deepEqual(methodRequests, [ORDER_FOR_OPEN_PAYMENT]);
       });
     });
 
@@ -352,11 +397,11 @@ describe("/neu/app/bezahlen: Ein neues Zahlungsmittel begleicht die offene Zahlu
       await saveNewCard(tab);
       assert.deepEqual(await bankAsksForApproval(tab), [PAYMENT_SECRET]);
       await tab.settle();
-      assert.deepEqual(methodRequests, [ORDER], "Der Auftrag geht schon vor der Freigabe ein zweites Mal hinaus");
+      assert.deepEqual(methodRequests, [ORDER_FOR_OPEN_PAYMENT], "Der Auftrag geht schon vor der Freigabe ein zweites Mal hinaus");
       await finishApproval(tab, { approved: true });
       const seen = await newCardIsShown(tab);
       assert.match(seen.text, ACTIVE.de);
-      assert.deepEqual(methodRequests, [ORDER, ORDER]);
+      assert.deepEqual(methodRequests, [ORDER_FOR_OPEN_PAYMENT, ORDER_FOR_OPEN_PAYMENT]);
       assert.equal(setupRequests.length, 1);
     });
   });
@@ -383,7 +428,7 @@ describe("/neu/app/bezahlen: Ein neues Zahlungsmittel begleicht die offene Zahlu
       await finishApproval(tab, { approved: false });
       const seen = await look(tab, "Eine Meldung sagt beides", messageMatches(SAVED.de, PAYMENT_FAILED.de));
       assert.doesNotMatch(seen.text, ACTIVE.de);
-      assert.deepEqual(methodRequests, [ORDER]);
+      assert.deepEqual(methodRequests, [ORDER_FOR_OPEN_PAYMENT]);
     });
   });
 
@@ -393,7 +438,7 @@ describe("/neu/app/bezahlen: Ein neues Zahlungsmittel begleicht die offene Zahlu
       await saveNewCard(tab);
       const seen = await look(tab, "Eine Meldung sagt, dass die Zahlung noch läuft", messageMatches(PAYMENT_RUNNING));
       assert.doesNotMatch(seen.messages.join(" "), PAYMENT_FAILED.de);
-      assert.deepEqual(methodRequests, [ORDER]);
+      assert.deepEqual(methodRequests, [ORDER_FOR_OPEN_PAYMENT]);
     });
   });
 
@@ -417,4 +462,54 @@ describe("/neu/app/bezahlen: Ein neues Zahlungsmittel begleicht die offene Zahlu
       assert.ok(!(await tab.evaluate(textMatches(ACTIVE.de))));
     });
   });
+});
+
+const BECOMES_DUE = [
+  { what: "Das Abo war aktiv, die Zahlung ist inzwischen fällig", before: RUNNING_SUBSCRIPTION, announced: 0, due: { subscription: UNPAID, cents: DUE_CENTS }, amounts: ["6,12"] },
+  { what: "Eine Zahlung war offen, eine zweite ist dazugekommen", before: UNPAID, announced: DUE_CENTS, due: { subscription: UNPAID_TWICE, cents: DUE_CENTS + EARLIER_INVOICE.amountCents }, amounts: ["6,12", "8,31"] },
+];
+
+describe("/neu/app/bezahlen: Nach dem Laden der Seite wird mehr fällig, als sie dem Kunden genannt hat", { skip: SKIP }, () => {
+  for (const { what, before, announced, due, amounts } of BECOMES_DUE) {
+    test(`${what}: Speichern bucht nichts ab, sondern zeigt Betrag und „sofort“, erst der neue Klick bucht ab`, async () => {
+      const server = serverChargesOnlyAnnounced({ before, due });
+      await visit(server.answers, async ({ tab }) => {
+        await openField(tab);
+        server.paymentBecomesDue();
+        await pressWithKeyboard(tab, SAVE.de);
+        await newClickChargesTheShownAmounts(tab, { charged: server.charged, amounts, cents: due.cents });
+      });
+    });
+
+    test(`${what}, während der Kunde bei seinem Zahlungsdienst war: Die Rückkehr bucht nichts ab, erst der neue Klick`, async () => {
+      const server = serverChargesOnlyAnnounced({ before, due });
+      await visit(server.answers, async ({ tab, methodRequests }) => {
+        await openField(tab);
+        await redirectAtStripe(tab, "succeeded");
+        server.paymentBecomesDue();
+        await pressWithKeyboard(tab, SAVE.de);
+        await tab.until("Die Seite ist vom Zahlungsdienst zurück", `performance.getEntriesByType("navigation")[0].name.includes("setup_intent=")`);
+        await newClickChargesTheShownAmounts(tab, { charged: server.charged, amounts, cents: due.cents });
+        assert.equal(methodRequests[0].body.announcedCents, announced);
+      });
+    });
+  }
+});
+
+describe("/neu/app/bezahlen: Das neue Zahlungsmittel sieht aus wie das alte (gleiche Karte, gleiche letzte vier Stellen)", { skip: SKIP }, () => {
+  for (const [what, answer] of [["502", UNAVAILABLE], ["Keine Antwort", NO_ANSWER]]) {
+    for (const [state, after] of [["die Zahlung ist beglichen", RUNNING_SUBSCRIPTION], ["die Zahlung steht noch als offen da", UNPAID]]) {
+      test(`Der Kunde gibt bei der Bank frei, danach ${what}, ${state}: Die Seite sagt, dass das neue Zahlungsmittel gespeichert ist`, async () => {
+        const answers = confirmingLeadsTo([UNPAID, after], { before: UNPAID, answers: [needsApproval(PAYMENT_SECRET), answer] });
+        await visit(answers, async ({ tab }) => {
+          await saveNewCard(tab);
+          await bankAsksForApproval(tab);
+          await finishApproval(tab, { approved: true });
+          const { messages } = await look(tab, "Eine Meldung steht da", `${SHOWN}.messages.length > 0 && ${isUsable(CHANGE.de)}`);
+          assert.match(messages.join(" "), SAVED.de);
+          assert.doesNotMatch(messages.join(" "), NOT_SAVED, "Die Seite sagt, es habe nicht geklappt, obwohl das Zahlungsmittel gespeichert ist");
+        });
+      });
+    }
+  }
 });

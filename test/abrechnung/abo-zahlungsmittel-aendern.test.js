@@ -393,7 +393,7 @@ for (const status of ["past_due", "unpaid"]) {
     const offene = rechnung({ id: MONATSRECHNUNG, status: "open" });
     const stripe = stripeMitAbo(abo({ status, latest_invoice: MONATSRECHNUNG }), { rechnungen: [offene] });
     await mitKunde({ stripe, kopie: { ...LAUFENDE_KOPIE, zustand: "zahlung_offen" } }, async (h) => {
-      await uebernehme(h);
+      await h.sende(UEBERNEHMEN, { body: { setupIntentId: EINRICHTUNG, announcedCents: STARTER_MIT_STEUER } });
       await pruefeStand(h, { mittel: NEUE_KARTE });
     });
     assert.notEqual(stripe.objekt(MONATSRECHNUNG).status, "void");
