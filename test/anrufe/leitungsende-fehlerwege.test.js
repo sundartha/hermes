@@ -491,3 +491,48 @@ for (const [nummer, { fall, aufbau }] of GESTOERTES_ENDE.entries()) {
     assert.equal((await nachDemEnde(callId)).abgerechnet, true, "nach dem gespeicherten Ende ist der Anruf abgerechnet");
   });
 }
+
+const KURZE_STOERUNG_MS = 2_500;
+
+const NICHT_VERBUNDEN = [
+  { fall: "der Angerufene legt nach dem Abheben vor der Verbindung auf", kennung: "abgehoben", aufbau: abgehobenerVorspannAnruf },
+  { fall: "niemand hebt ab", kennung: "klingelt", aufbau: klingelnderVorspannAnruf },
+];
+
+async function klingelnderVorspannAnruf() {
+  const callId = await anrufStarten();
+  telnyx.antworten.set(elVon(callId), () => ANGENOMMEN);
+  telnyx.antworten.set(calleeVon(callId), () => ANGENOMMEN);
+  return callId;
+}
+
+async function abgehobenerVorspannAnruf(t) {
+  const callId = await klingelnderVorspannAnruf();
+  assert.equal((await sende(callId, "call.answered")).status, HTTP_OK);
+  await umgebung.srv.warteBis(t, async () => (await anrufende(callId)).elLeitung === elVon(callId), [umgebung.attrappe.ereignisse]);
+  return callId;
+}
+
+for (const { fall, kennung, aufbau } of NICHT_VERBUNDEN) {
+  test(`9173 K8 (${fall}): scheitert nach call.hangup das Schreiben des Endes kurz, sieht der Kunde danach denselben Status und Grund wie ohne Fehler`, GRENZE, async (t) => {
+    const referenz = await aufbau(t);
+    assert.equal((await sende(referenz, "call.hangup")).status, HTTP_OK);
+    const ohneFehler = await nichtMehrAktiv(referenz);
+    assert.notEqual(ohneFehler.status, "active", "Vorbedingung: ohne Fehler endet der Referenzanruf mit dem call.hangup");
+
+    const callId = await aufbau(t);
+    const ausloeser = await scheitertImmer(ENDE_SCHREIBEN, callId, `k8_${kennung}`);
+    assert.equal((await sende(callId, "call.hangup")).status, HTTP_OK);
+    await warteHoechstens(STOERUNG_MS, async () => (await fehlschlaege(ausloeser)) >= 1);
+    assert.ok((await fehlschlaege(ausloeser)) >= 1, "Vorbedingung: Hermes hat versucht, das Ende zu schreiben, und ist gescheitert");
+    await verstrichen(KURZE_STOERUNG_MS);
+    await scheitertNichtMehr(ausloeser);
+
+    const ende = await nichtMehrAktiv(callId, NACH_STOERUNG_SPAETESTENS_MS);
+    assert.deepEqual(
+      { status: ende.status, grund: ende.grund },
+      { status: ohneFehler.status, grund: ohneFehler.grund },
+      "die Wiederholung beendet den Anruf mit dem wirklichen Ausgang, nicht mit einem Ersatzgrund",
+    );
+  });
+}

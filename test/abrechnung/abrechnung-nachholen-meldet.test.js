@@ -45,9 +45,9 @@ END $$;
 CREATE TRIGGER test_speicher_gesperrt BEFORE UPDATE ON call FOR EACH ROW EXECUTE FUNCTION test_speicher_gesperrt()`;
 const SPERRE_NOCH_VERSUCHE_SQL =
   "UPDATE test_ende_sperre SET bis = (SELECT last_value FROM test_ende_versuche) + $1 RETURNING bis";
+const ENDE_VERSUCHT_SQL = "SELECT is_called AS versucht FROM test_ende_versuche";
 const GESPERRTE_VERSUCHE_SQL = "SELECT last_value AS versuche FROM test_ende_versuche";
 
-const abrechnungLog = (callId) => `[terminateAndBillCall] Settlement fehlgeschlagen (call=${callId}):`;
 const zeilenMit = (text, teile) => text.split("\n").filter((zeile) => teile.every((teil) => zeile.includes(teil)));
 
 function starteTelnyxAttrappe() {
@@ -121,7 +121,7 @@ test("7807-K1: scheitert das Speichern des Endes über drei Nachhol-Takte, steht
     const vorher = await lage.kosten();
     await lage.sql(SPERRE_ANLEGEN);
     assert.equal(await lage.auflegen(a), HTTP_OK);
-    await lage.warte(a, () => a.stdout.includes(abrechnungLog(ANRUF)));
+    await lage.warte(a, async () => (await lage.erste(ENDE_VERSUCHT_SQL, [])).versucht);
     const { bis } = await lage.erste(SPERRE_NOCH_VERSUCHE_SQL, [GESCHEITERTE_NACHHOL_TAKTE]);
     await lage.warte(a, async () => Boolean((await lage.stand()).abgerechnet));
     const { versuche } = await lage.erste(GESPERRTE_VERSUCHE_SQL);
