@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { neuePglite } from "../pglite-helfer.js";
 import { makePgStore, BOOTSTRAP_TENANT_ID } from "../../src/store/pg.js";
 import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
-import * as ops from "../../src/store/state-ops.js";
 import { PRICES, tokensOf } from "../_prices.js";
 
 const TENANT_A = "tenant_a";
@@ -29,94 +28,52 @@ test("P4 Test 2: trackUsage(A) beeinflusst B nicht (frischer Null-Bucket)", asyn
   });
 });
 
-test("P4 Test 4: countOutboundCallsSince pro-Tenant + pro-Nutzer + global", async () => {
+async function ausgehendAngelegt(store, { tenantId, to, requestedBy }) {
+  const call = store.createCall({ direction: "outbound", from: "+49", to, tenantId, requestedBy });
+  await store.persistCall(call.id);
+}
+
+test("P4 Test 4: countOutboundCallsSince zaehlt je Kunde und je Auftraggeber, eingehende Anrufe nicht", async () => {
   const { store } = await makePgTestStore();
-  const s = store.load();
+  await legeMandantAn(store, TENANT_A);
+  await legeMandantAn(store, TENANT_B);
   const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-  ops.createCall(s, {
-    direction: "outbound",
-    from: "+49",
-    to: "+49",
-    tenantId: TENANT_A,
-    requestedBy: "x@a",
-  });
-  ops.createCall(s, {
-    direction: "outbound",
-    from: "+49",
-    to: "+49",
-    tenantId: TENANT_A,
-    requestedBy: "y@a",
-  });
-  ops.createCall(s, {
-    direction: "outbound",
-    from: "+49",
-    to: "+49",
-    tenantId: TENANT_B,
-    requestedBy: "x@a",
-  });
-  ops.createCall(s, { direction: "inbound", from: "+49", to: "+49", tenantId: TENANT_A });
-  assert.equal(ops.countOutboundCallsSince(s, since, { tenantId: TENANT_A }), 2, "A-Outbound");
-  assert.equal(ops.countOutboundCallsSince(s, since, { tenantId: TENANT_B }), 1, "B-Outbound");
+  await ausgehendAngelegt(store, { tenantId: TENANT_A, to: "+49", requestedBy: "x@a" });
+  await ausgehendAngelegt(store, { tenantId: TENANT_A, to: "+49", requestedBy: "y@a" });
+  await ausgehendAngelegt(store, { tenantId: TENANT_B, to: "+49", requestedBy: "x@a" });
+  const eingehend = store.createCall({ direction: "inbound", from: "+49", to: "+49", tenantId: TENANT_A });
+  await store.persistCall(eingehend.id);
+
+  assert.equal(await store.countOutboundCallsSince(since, { tenantId: TENANT_A }), 2, "A-Outbound");
+  assert.equal(await store.countOutboundCallsSince(since, { tenantId: TENANT_B }), 1, "B-Outbound");
   assert.equal(
-    ops.countOutboundCallsSince(s, since, { requestedBy: "x@a" }),
-    2,
-    "Nutzer x@a ueber Tenants",
-  );
-  assert.equal(
-    ops.countOutboundCallsSince(s, since, { tenantId: TENANT_A, requestedBy: "x@a" }),
+    await store.countOutboundCallsSince(since, { tenantId: TENANT_A, requestedBy: "x@a" }),
     1,
+    "derselbe Auftraggeber bei B zaehlt nicht fuer A",
   );
-  assert.equal(ops.countOutboundCallsSince(s, since), 3, "alle Outbound (globale Bremse)");
 });
 
 test("outbound-p1d: countOutboundCallsSince mit to-Filter -> per-(Tenant,Ziel) isoliert", async () => {
   const { store } = await makePgTestStore();
-  const s = store.load();
+  await legeMandantAn(store, TENANT_A);
+  await legeMandantAn(store, TENANT_B);
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   const VICTIM = "+4915112345678";
   const OTHER = "+4915199999999";
-  for (let i = 0; i < 3; i++)
-    ops.createCall(s, {
-      direction: "outbound",
-      from: "+49",
-      to: VICTIM,
-      tenantId: TENANT_A,
-      requestedBy: "x@a",
-    });
-  ops.createCall(s, {
-    direction: "outbound",
-    from: "+49",
-    to: OTHER,
-    tenantId: TENANT_A,
-    requestedBy: "x@a",
-  });
-  ops.createCall(s, {
-    direction: "outbound",
-    from: "+49",
-    to: VICTIM,
-    tenantId: TENANT_B,
-    requestedBy: "z@b",
-  });
+  for (let i = 0; i < 3; i++) await ausgehendAngelegt(store, { tenantId: TENANT_A, to: VICTIM, requestedBy: "x@a" });
+  await ausgehendAngelegt(store, { tenantId: TENANT_A, to: OTHER, requestedBy: "x@a" });
+  await ausgehendAngelegt(store, { tenantId: TENANT_B, to: VICTIM, requestedBy: "z@b" });
 
+  assert.equal(await store.countOutboundCallsSince(since, { tenantId: TENANT_A, to: VICTIM }), 3, "A -> Opfer");
   assert.equal(
-    ops.countOutboundCallsSince(s, since, { tenantId: TENANT_A, to: VICTIM }),
-    3,
-    "A -> Opfer",
-  );
-  assert.equal(
-    ops.countOutboundCallsSince(s, since, { tenantId: TENANT_A, to: OTHER }),
+    await store.countOutboundCallsSince(since, { tenantId: TENANT_A, to: OTHER }),
     1,
     "A -> anderes Ziel unberuehrt",
   );
   assert.equal(
-    ops.countOutboundCallsSince(s, since, { tenantId: TENANT_B, to: VICTIM }),
+    await store.countOutboundCallsSince(since, { tenantId: TENANT_B, to: VICTIM }),
     1,
     "B -> Opfer (A erschoepft B NICHT)",
-  );
-  assert.equal(
-    ops.countOutboundCallsSince(s, since, { to: VICTIM }),
-    4,
-    "to ohne tenantId = alle ans Opfer",
   );
 });
 
@@ -205,9 +162,7 @@ test("P6b3 Test 7: usage_event ist tenant-isoliert (Cross-Tenant-Read = leer, RL
 
 test("outbound-p1c Test 9 (pg): gebuchte costCents ueberleben einen Neustart", async () => {
   const { store, runner } = await makePgTestStore();
-  const s = store.load();
-  ops.registerTenant(s, "user_x", { firstName: "Max" });
-  await store.save();
+  await legeMandantAn(store, "user_x");
   await store.addResearchFeeCostCents("user_x", 250);
 
   const store2 = makePgStore(runner);

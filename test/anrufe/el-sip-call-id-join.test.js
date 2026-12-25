@@ -218,7 +218,7 @@ test("ein Wert in fremder Form belegt den set-once-Platz nicht und wird laut gem
   );
 });
 
-test("der Schluessel ueberlebt das pg-Backend (Spalte + Flush + rowToCall)", async () => {
+test("der Schluessel ueberlebt den Neustart", async () => {
   const db = await neuePglite();
   const runner = {
     withClient: (fn) =>
@@ -237,14 +237,13 @@ test("der Schluessel ueberlebt das pg-Backend (Spalte + Flush + rowToCall)", asy
 
   await store.recordSipCallId(call.id, OTB_JOINT);
   await store.recordSipCallId(call.id, "otb_zweiterversuch0000000000000");
-  await store.save();
 
   const wiedergeoeffnet = makePgStore(runner);
   await wiedergeoeffnet.init();
   assert.equal(
     (await wiedergeoeffnet.leseCall(call.id)).sipCallId,
     OTB_JOINT,
-    "ohne Spalte + ON CONFLICT DO UPDATE SET + rowToCall ginge der Schluessel beim Restart verloren UND der naechste Flush schriebe NULL zurueck",
+    "der zuerst geschriebene Schluessel MUSS in der Zeile stehen und beim Lesen zurueckkommen - sonst ist er nach dem Neustart weg",
   );
 });
 

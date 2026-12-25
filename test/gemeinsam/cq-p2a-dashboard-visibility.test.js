@@ -2,10 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import express from "express";
-import { makePgTestStore } from "../pg-helpers.js";
+import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
 import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
-import * as ops from "../../src/store/state-ops.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
 const SECRET = "self-service-web-secret-0123456789";
@@ -17,11 +16,7 @@ const TENANT_B = "t_sub-b";
 const cookieFor = (id) => `${SESSION_COOKIE_NAME}=${encodeURIComponent(signValue(id, SECRET))}`;
 
 async function seedActiveTenant(store, accounts, { sub, tenantId }) {
-  const s = store.load();
-  ops.registerTenant(s, tenantId, { firstName: "Kunde", lastName: sub });
-  const t = s.tenants.find((x) => x.id === tenantId);
-  t.status = "active";
-  t.idpSubject = sub;
+  await legeMandantAn(store, tenantId, { firstName: "Kunde", ownerName: `Kunde ${sub}`, idpSubject: sub });
   await accounts.upsertOnFirstLogin({ sub, email: `${sub}@kunde.de` });
   await accounts.setStatus(tenantId, "active");
 }
@@ -80,8 +75,6 @@ const getState = (s, cookie = s.cookieB) =>
   request("GET", `${s.base}/api/self-service/state`, { cookie });
 
 async function seedFinishedCall(store, { tenantId, summary, objectiveAchieved, notificationTitle }) {
-  await store.save();
-  await store.drainFlushes();
   const call = store.createCall({
     direction: "outbound",
     from: "+491701234000",

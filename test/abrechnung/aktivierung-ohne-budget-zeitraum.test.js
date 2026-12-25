@@ -14,7 +14,7 @@ async function aktiviere(tenant) {
     abos: [stripeAbo({ id: `sub_${tenant}` })],
     audit: (aktion, _anfrage, detail) => protokoll.push([aktion, detail]),
   });
-  await store.drainFlushes();
+  await store.schreibvorgaengeAbwarten();
   return { protokoll, ergebnis };
 }
 

@@ -66,10 +66,9 @@ export async function startMitDatenbank(scheiterndAb, nachNeuemAnruf = -1, { rue
   poolAufPglite(zaehlendeDatenbank(db, scheiterndAb, nachNeuemAnruf));
   store = await import("../../src/store.js");
   await store.oeffneSpeicher();
-  store.load().tenants.push({ id: MANDANT, status: "active", kycLevel: "card", ownerName: "Start H7b" });
-  store.save();
-  await store.drainFlushes();
-  const { legeNummernAn } = await import("../pg-helpers.js");
+  const { legeMandantAn, legeNummernAn } = await import("../pg-helpers.js");
+  await legeMandantAn(db, MANDANT, { kycLevel: "card", ownerName: "Start H7b" });
+  await db.query(`SELECT set_config('app.current_tenant', '', false)`);
   await db.transaction((tx) =>
     legeNummernAn(tx, {
       numbers: [{
@@ -95,7 +94,7 @@ export async function startMitDatenbank(scheiterndAb, nachNeuemAnruf = -1, { rue
   );
   console.log = log;
   ergebnis.server?.close();
-  await store.drainFlushes();
+  await store.schreibvorgaengeAbwarten();
   return { ...ergebnis, db, meldungen };
 }
 

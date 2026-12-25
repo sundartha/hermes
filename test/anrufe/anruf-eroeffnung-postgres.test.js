@@ -33,7 +33,6 @@ async function mitSpeicher(t, arbeit) {
     const store = makePgStore(runnerFuer(pool));
     await store.init();
     await arbeit({ store, pool, t: ablauf });
-    await store.save();
   });
 }
 

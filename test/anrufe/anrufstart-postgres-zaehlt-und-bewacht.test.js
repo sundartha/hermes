@@ -8,7 +8,7 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { EL_OUTBOUND_CONFIG } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, bisDatenbankRuhig, makePgTestStore } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { vorspannDiAttrappe, vorspannKonfig, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
+import { vorspannDiAttrappe, vorspannKonfig } from "../gemeinsam/vorspann-fahrzeug.js";
 
 const TENANT = BOOTSTRAP_TENANT_ID;
 const VON = "+491700008388";
@@ -68,7 +68,6 @@ function anrufApp(store) {
       ...vorspannDiAttrappe(),
       store: Object.assign(Object.create(store), {
         numberRecordByE164: async (e164) => ({ e164, tenantId: TENANT, providerAgentPhoneNumberId: "phnum_8388" }),
-        load: () => ({ ...store.load(), numbers: [vorspannSeedNummer({ tenantId: TENANT, nummer: VON, registrierung: "phnum_8388" })] }),
       }),
       mitAnrufSperre: undefined,
       leitungsplaetze: {
