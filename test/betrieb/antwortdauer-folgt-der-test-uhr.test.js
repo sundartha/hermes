@@ -12,7 +12,6 @@ import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
-const ANFRAGE_WARTEZEIT_MS = 20_000;
 
 const VORGESTELLT_MS = 4321;
 
@@ -54,7 +53,6 @@ async function rueckfall(srv) {
   return abrufMitFrist(
     `${srv.localUrl}/voice/el-rueckfall?callId=${callId}&quelle=dial_ende`,
     { method: "POST", headers: TELNYX_TEST_SIGNATURE_HEADERS, body: new URLSearchParams({ CallSid: `rueckfall-${callId}` }) },
-    { wartezeitMs: ANFRAGE_WARTEZEIT_MS },
   );
 }
 

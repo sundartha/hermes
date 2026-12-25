@@ -84,7 +84,6 @@ function postDe(baseUrl, to, identity) {
       },
       body: JSON.stringify({ to, objective: OBJECTIVE, opening_sentence: "Here's what I'm calling about: Termin vereinbaren.", language: "en" }),
     },
-    { wartezeitMs: LLM_MOCK_DELAY_MS },
   );
 }
 

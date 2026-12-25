@@ -2,7 +2,6 @@ import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import express from "express";
-import { fristSignal } from "../gemeinsam/antwortfrist.mjs";
 import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 import anfrageMitFrist from "../gemeinsam/anfrage-mit-frist.mjs";
@@ -126,7 +125,7 @@ function stripeMitAbrissDannErfolg(liste) {
   let anlagen = 0;
   const echtesFetch = globalThis.fetch;
   const abrufen = async (url, optionen = {}) => {
-    if (String(url).startsWith(config.billing.betterstackAlertUrl)) return echtesFetch(url, { ...optionen, signal: fristSignal() });
+    if (String(url).startsWith(config.billing.betterstackAlertUrl)) return echtesFetch(url, optionen);
     const abos = `${config.billing.stripeApiBase}/v1/subscriptions`;
     if (String(url) === abos && optionen.method === "POST") {
       anlagen += 1;

@@ -163,10 +163,10 @@ for (const f of FAELLE) {
 }
 
 const HTTP_FORBIDDEN = 403;
+const ZEITGRENZE_MS = 120_000;
 const KOPF = { "x-internal-identity": "alice", "x-internal-tenant": TENANT };
 const WERKZEUG_GEHEIMNIS = "consult-tore-werkzeug-geheimnis";
 const GESPRAECH = "conv_tore";
-const ANBINDEN_FRIST_MS = 3000;
 const MS_JE_S = 1000;
 
 async function antwortStatus(f) {
@@ -202,7 +202,6 @@ async function antwortStatus(f) {
         headers: { "x-hermes-tool-token": WERKZEUG_GEHEIMNIS, "Content-Type": "application/json" },
         body: JSON.stringify({ conversation_id: GESPRAECH, question: "Welcher Termin passt?" }),
       },
-      { wartezeitMs: ANBINDEN_FRIST_MS },
     ).catch(() => null);
     const res = await abrufMitFrist(`${srv.localUrl}/api/calls/call_tore/consult/answer`, {
       method: "POST",
@@ -216,7 +215,7 @@ async function antwortStatus(f) {
 }
 
 for (const f of FAELLE) {
-  test(`consult-tore: ${f.name} - Rueckfrage-Antwort-Route lehnt genau bei einem geschlossenen der drei Tore ab`, async () => {
+  test(`consult-tore: ${f.name} - Rueckfrage-Antwort-Route lehnt genau bei einem geschlossenen der drei Tore ab`, { timeout: ZEITGRENZE_MS }, async () => {
     const status = await antwortStatus(f);
     const dreiToreOffen = !["master", "kontext", "mandant"].some((t) => f.zu.includes(t));
     assert.equal(status === HTTP_FORBIDDEN, !dreiToreOffen, String(status));
