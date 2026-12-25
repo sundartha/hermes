@@ -102,6 +102,12 @@
   overflow: visible;
 }
 
+/* Der Boden geht unter dem Rahmen weiter, so weit wie der Rand der Bühne (--bu). Eine Einheit der Zeichnung ist größer als 1px,
+   --bu Einheiten decken den Rand also immer. */
+.f-boden {
+  height: calc(10px + var(--bu, 0px));
+}
+
 .f-vorn {
   z-index: 3;
 }
