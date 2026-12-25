@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
+import { QUESTION_COUNT, QUESTION_FUNCTIONS, questionsWith } from "./fragen-im-browser.js";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { assertClean, clickByText, findChrome, headingInWindow, isShown, serveSite, shownText, startBrowser } from "./neue-seite-im-browser.js";
 import {
@@ -11,10 +12,8 @@ const APP = "https://app.sundartha.com";
 const CONSENT_LOG_ALLOWED_AFTER_DECISION = `${APP}/api/cookie-consent`;
 const HOME = "/neu/";
 const HTTP_OK = 200;
-const HALF = 2;
 const ROUNDING_PX = 1;
 const SCAN_STEP_PX = 8;
-const QUESTION_COUNT = 5;
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
@@ -48,24 +47,6 @@ const WORDS = Object.freeze({
   },
 });
 
-function answerTo(summary) {
-  const parts = [...summary.parentElement.children];
-  const shown = parts.filter((part) => part !== summary && isShown(part));
-  return shown.map(shownText).join(" ");
-}
-
-function questionList() {
-  const summaries = [...document.querySelectorAll("#fragen summary")].filter(isShown);
-  return summaries.map((summary) => ({ question: shownText(summary), answer: answerTo(summary) }));
-}
-
-function centerOfQuestion(index) {
-  const summary = document.querySelectorAll("#fragen summary")[index];
-  summary.scrollIntoView({ block: "center", behavior: "instant" });
-  const box = summary.getBoundingClientRect();
-  return { left: box.left + box.width / HALF, top: box.top + box.height / HALF };
-}
-
 function mailLinks() {
   return inScope("a").map((link) => ({ href: link.href, sentence: shownText(link.parentElement) }));
 }
@@ -97,7 +78,7 @@ function grounds() {
   return { page: colorOf(document.body), footer: colorOf(document.querySelector("footer")) };
 }
 
-const FUNCTIONS = [answerTo, questionList, centerOfQuestion, mailLinks, closingSection, foreignPoints, textsAtOnce, pageEnd, grounds, headingInWindow];
+const FUNCTIONS = [...QUESTION_FUNCTIONS, mailLinks, closingSection, foreignPoints, textsAtOnce, pageEnd, grounds, headingInWindow];
 
 function condition(call, scope = PHONE_VERSION) {
   return inPage(call, { scope, functions: FUNCTIONS });
@@ -106,6 +87,8 @@ function condition(call, scope = PHONE_VERSION) {
 function ask(tab, call, scope) {
   return tab.evaluate(condition(call, scope));
 }
+
+const { assertOnlyOpen, tapQuestion, tapThroughQuestions, openQuestionsWithKeyboard, assertQuestionsReadOnce } = questionsWith(ask);
 
 async function scrollToEnd(tab) {
   await tab.evaluate(`scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })`);
@@ -117,34 +100,6 @@ async function scrollToEnd(tab) {
     return false;
   })()`);
   await tab.settle();
-}
-
-async function assertOnlyOpen(tab, index, how) {
-  const list = await ask(tab, "questionList()");
-  const open = list.filter(({ answer }) => answer).map(({ question }) => question);
-  assert.deepEqual(open, [list[index].question], `${how}: Offen ist nicht genau die Antwort auf „${list[index].question}“`);
-  return list[index].answer;
-}
-
-async function assertFiveClosedQuestions(tab) {
-  const list = await ask(tab, "questionList()");
-  assert.equal(list.length, QUESTION_COUNT, `Es stehen nicht genau fünf Fragen da: ${list.map(({ question }) => question).join(" | ")}`);
-  assert.deepEqual(list.filter(({ answer }) => answer), [], "Schon vor dem Antippen steht eine Antwort da");
-}
-
-async function tapQuestion(tab, index) {
-  const spot = await ask(tab, `centerOfQuestion(${index})`);
-  await tab.clickAt(spot.left, spot.top);
-}
-
-async function tapThroughQuestions(tab) {
-  await assertFiveClosedQuestions(tab);
-  const answers = [];
-  for (let index = 0; index < QUESTION_COUNT; index += 1) {
-    await tapQuestion(tab, index);
-    answers.push(await assertOnlyOpen(tab, index, "Antippen"));
-  }
-  assert.equal(new Set(answers).size, QUESTION_COUNT, "Zwei Fragen haben dieselbe Antwort");
 }
 
 async function assertMailLink(tab, lang) {
@@ -196,17 +151,7 @@ function questionTests(onPhone) {
   test("Nur mit der Tastatur und mit „weniger Bewegung“: Eingabe öffnet jede Frage, Tab führt weiter bis zum Mail-Verweis, der Fokus ist zu sehen, nichts bewegt sich", () =>
     onPhone({ reducedMotion: true }, async (tab) => {
       await scrollToSection(tab, "fragen");
-      await assertFiveClosedQuestions(tab);
-      const atRest = await ask(tab, "controls()", QUESTIONS);
-      await tab.evaluate(`document.querySelector("${QUESTIONS} summary").focus()`);
-      for (let index = 0; index < QUESTION_COUNT; index += 1) {
-        const focus = await ask(tab, "focused()", QUESTIONS);
-        assert.equal(focus?.name, atRest[index].name, "Tab führt nicht zur nächsten Frage");
-        await tab.press("Enter");
-        await assertOnlyOpen(tab, index, "Eingabe");
-        assert.notEqual((await ask(tab, "focused()", QUESTIONS)).look, atRest[index].look, `Bei „${focus.name}“ ist der Fokus nicht zu sehen`);
-        await tab.press("Tab");
-      }
+      await openQuestionsWithKeyboard(tab);
       assert.equal(await tab.evaluate("document.activeElement.href"), MAIL, "Nach der letzten Frage führt Tab nicht zum Mail-Verweis");
       assert.deepEqual(await tab.motions(), [], "Trotz „weniger Bewegung“ laufen Animationen");
     }));
@@ -316,15 +261,7 @@ function wordingTests(onPhone) {
       for (const heading of [WORDS.en.questions, WORDS.en.closing]) {
         assert.equal(count(({ role, name }) => role === "heading" && name === heading), 1, `„${heading}“ wird nicht genau einmal vorgelesen`);
       }
-      await assertFiveClosedQuestions(tab);
-      const questions = (await ask(tab, "questionList()")).map(({ question }) => question);
-      for (const question of questions) {
-        assert.equal(count(({ role, name }) => role === "StaticText" && name === question), 1, `„${question}“ wird nicht genau einmal vorgelesen`);
-      }
-      await tapQuestion(tab, 0);
-      const answer = await assertOnlyOpen(tab, 0, "Antippen");
-      assert.ok(!spoken.some(({ name }) => name === answer), "Eine geschlossene Antwort wurde vorgelesen");
-      assert.equal((await tab.readAloud("document.body")).filter(({ role, name }) => role === "StaticText" && name === answer).length, 1, "Die offene Antwort wird nicht genau einmal vorgelesen");
+      await assertQuestionsReadOnce(tab);
     }));
 }
 
