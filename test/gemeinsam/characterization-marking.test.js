@@ -12,7 +12,6 @@ import {
 
 const TEST_DIR = path.join(ROOT, "test");
 const MIN_EXPECTED_NON_DE_PINS = 5;
-const FILES_WITHOUT_TEST_BLOCK = ["anrufe/outbound-recv-log.test.js"];
 const FIXTURE_FILE_NAME = "fixture.test.js";
 
 function testSourceFiles() {
@@ -136,7 +135,7 @@ test("GAP-27 (Lebendigkeit): jede Testdatei wird geparst", () => {
     .map(({ fileName }) => fileName);
   assert.deepEqual(
     withoutBlock,
-    FILES_WITHOUT_TEST_BLOCK,
+    [],
     "eine Testdatei ohne erkannten Testblock heisst: der Scanner sieht ihren Inhalt nicht",
   );
 });

@@ -23,7 +23,7 @@ import {
   shownOrder,
 } from "./bezahlseite.js";
 import { AA_NORMAL_TEXT, RATIO_DECIMALS } from "./kontrast.js";
-import { LOOK_FUNCTIONS, colorBytes, contrastBetween, hexOf, pictureOfArea } from "./lesbarkeit.js";
+import { BADGE, LOGO_SUFFIX, LOOK_FUNCTIONS, MIN_BADGE_PX, MIN_TEXT_PX, colorBytes, contrastBetween, hexOf, pictureOfArea, tooSmall } from "./lesbarkeit.js";
 import { isShown, shownText } from "./neue-seite-im-browser.js";
 import { inPage, inScope, isCovered } from "./startseite-im-browser.js";
 
@@ -35,9 +35,6 @@ const LANGUAGES = Object.freeze({ de: "de-DE", en: "en-US" });
 const PLANS_TO_BUY = Object.freeze({ starter: STARTER, business: PRO });
 
 const WIDEST_CARD_REM = 24;
-const MIN_TEXT_PX = 12;
-const MIN_BADGE_PX = 11;
-const MIN_LOGO_SUFFIX_PX = 9;
 const LOGO_IN_HEAD_AND_FOOTER = 2;
 const MIN_FIELD_FONT_PX = 16;
 const MIN_TOUCH_PX = 44;
@@ -60,8 +57,6 @@ const BACK = Object.freeze({
 });
 const ANY_BACK = [...Object.values(BACK.prices), ...Object.values(BACK.overview)];
 const LEGAL_PAGES = [/kontakt@sundartha\.com$/, /impressum|imprint/, /datenschutz|privacy/, /agb|terms/, /\/kuendigen$/, /widerruf/];
-const LOGO_SUFFIX = /^(?:von|by) Sundartha$/;
-const BADGE = /^(?:Aktiv|Active|Gekündigt|Cancell?ed|Zahlung offen|Payment (?:open|due|pending))$/i;
 
 const visit = paymentPage("bezahlen-aussehen-");
 const managed = (subscription) => ({ subscription: runningSubscription({ invoices: PAID_INVOICES, ...subscription }) });
@@ -331,12 +326,6 @@ describe("/neu/app/bezahlen am Rechner: Die Schrift wächst mit dem Fenster, wir
     const [small, medium, large] = sizes;
     assert.ok(small < medium && medium < large, `Der Tarifname ist bei 1001, 1280 und 1920 px Breite ${sizes.join(", ")} px groß`);
   });
-
-  const smallestAllowed = (text) => {
-    if (LOGO_SUFFIX.test(text)) return MIN_LOGO_SUFFIX_PX;
-    return BADGE.test(text) ? MIN_BADGE_PX : MIN_TEXT_PX;
-  };
-  const tooSmall = (texts) => texts.filter(({ text, fontPx }) => fontPx < smallestAllowed(text)).map(({ text, fontPx }) => `„${text}“ ${fontPx} px`);
 
   for (const size of [SMALL_DESKTOP, DESKTOP]) {
     test(`${nameOfSize(size)}: Bestellkarte, Formular mit Fehlermeldungen, Störung und Fuß haben mindestens ${MIN_TEXT_PX} px Schrift, nur der Logo-Zusatz darf kleiner sein`, async () => {

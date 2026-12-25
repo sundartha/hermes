@@ -60,6 +60,8 @@ services:
         sync: false
       - key: ELEVENLABS_MODEL
         value: "eleven_v3_conversational"
+      - key: ELEVENLABS_PLAETZE
+        value: "10"
       - key: ELEVENLABS_PLAY_TTS_ENABLED
         value: "true"
       - key: ELEVENLABS_SYNTH_TIMEOUT_MS
@@ -94,6 +96,8 @@ services:
         value: "deepseek"
       - key: MAIL_FROM
         sync: false
+      - key: MAX_CALLS_PER_HOUR
+        value: "20"
       - key: MAX_NUMBERS
         value: "999999999"
       - key: MCP_AUTH

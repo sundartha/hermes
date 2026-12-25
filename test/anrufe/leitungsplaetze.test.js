@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { seedState, withFetch, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
+import { RENDER_ENV } from "../prod-env.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
@@ -74,10 +75,10 @@ function starteKunden({ env, anzahl }) {
   return starteHermesAufPglite({ env, seed: seedKunden(anzahl) });
 }
 
-async function mitElWeg(anzahlKunden, lauf) {
+async function mitElWeg(anzahlKunden, lauf, env = {}) {
   const indizes = Array.from({ length: anzahlKunden }, (_, index) => kundeVon(index));
   const srv = await starteKunden({
-    env: { ...EL_WEG, ...vorspannMandantenUmgebung(indizes) },
+    env: { ...EL_WEG, ...vorspannMandantenUmgebung(indizes), ...env },
     anzahl: anzahlKunden,
   });
   const anbieter = { starts: () => srv.vorspannAttrappe.pfade.filter((pfad) => pfad === WAHL_PFAD) };
@@ -113,6 +114,23 @@ test("S1: vier laufende ElevenLabs-Anrufe fuellen die Plaetze, der fuenfte Start
     assert.equal(wartend.body.deduplicated, false);
     assert.equal(anbieter.starts().length, 4, "ElevenLabs sieht 4 Starts, nicht 5");
   });
+});
+
+test("Produktion: acht ausgehende ElevenLabs-Anrufe laufen gleichzeitig, der neunte wird angenommen und wartet ungewaehlt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  await mitElWeg(
+    5,
+    async ({ srv, anbieter }) => {
+      await startePlaetze(srv, [2, 2, 2, 2]);
+      assert.equal(anbieter.starts().length, 8, "mit den Plaetzen aus render.yaml waehlt Hermes acht Anrufe gleichzeitig");
+      const neunter = await rufeAn(srv, 4, zielVon(900));
+      assert.equal(neunter.status, HTTP_OK);
+      const stand = await srv.warteBis(t, standWenn(srv, (s) => s.calls.length >= 9));
+      const wartend = stand.calls.find((call) => call.id === neunter.body.callId);
+      assert.deepEqual([wartend.status, wartend.callControlId ?? null], ["active", null], "der neunte Anruf wartet, ohne gewaehlt zu sein");
+      assert.equal(anbieter.starts().length, 8, "zwei der zehn Plaetze bleiben fuer eingehende Anrufe frei");
+    },
+    { ELEVENLABS_PLAETZE: RENDER_ENV.ELEVENLABS_PLAETZE },
+  );
 });
 
 test("S9: der wartende Anruf haelt seinen Platz ohne zu waehlen", { timeout: ZEITGRENZE_MS }, async (t) => {

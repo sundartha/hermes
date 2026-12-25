@@ -228,6 +228,11 @@ document.addEventListener("animationstart", (event) => {
 }, true);
 `;
 
+function underMouse() {
+  const element = [...document.querySelectorAll(":hover")].at(-1);
+  return element ? element.cloneNode().outerHTML : "keinem Element der Seite";
+}
+
 function pageTools(send, sessionId) {
   async function evaluate(expression) {
     const result = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, sessionId);
@@ -279,18 +284,41 @@ function pageTools(send, sessionId) {
     await key.release();
   }
 
-  async function clickAt(left, top) {
-    const mouse = (type, button) => send("Input.dispatchMouseEvent", { type, "x": left, "y": top, ...button }, sessionId);
-    const mainButton = { button: "left", clickCount: 1 };
-    await mouse("mouseMoved");
-    await settle();
-    await mouse("mousePressed", mainButton);
-    await settle();
-    await mouse("mouseReleased", mainButton);
+  const mouse = (type, { left, top }, button) => send("Input.dispatchMouseEvent", { type, "x": left, "y": top, ...button }, sessionId);
+
+  async function moveMouse(spot) {
+    await mouse("mouseMoved", spot);
     await settle();
   }
 
-  return { evaluate, onFinalPage, until, settle, holdKey, press, clickAt };
+  async function pressMouse(spot) {
+    const mainButton = { button: "left", clickCount: 1 };
+    await mouse("mousePressed", spot, mainButton);
+    await settle();
+    await mouse("mouseReleased", spot, mainButton);
+    await settle();
+  }
+
+  async function clickAt(left, top) {
+    await moveMouse({ left, top });
+    await pressMouse({ left, top });
+  }
+
+  async function clickOn(what, element) {
+    const end = Date.now() + DEADLINE_MS;
+    for (;;) {
+      await evaluate(`(${element}).scrollIntoView({ block: "center", behavior: "instant" })`);
+      await settle();
+      const { left, top, width, height } = await evaluate(`(${element}).getBoundingClientRect().toJSON()`);
+      const spot = { left: left + width / HALF, top: top + height / HALF };
+      await moveMouse(spot);
+      if (await evaluate(`(${element}).matches(":hover")`)) return pressMouse(spot);
+      if (Date.now() > end) throw new Error(`Nach ${DEADLINE_MS} ms ist die Maus nicht auf: ${what}. Sie ist auf: ${await evaluate(`(${underMouse})()`)}`);
+      await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+    }
+  }
+
+  return { evaluate, onFinalPage, until, settle, holdKey, press, clickAt, clickOn };
 }
 
 async function imitateVisitor(send, sessionId, { userAgent, browserLanguage, reducedMotion, contrastTheme, touch = false }) {
@@ -450,7 +478,7 @@ export async function startBrowser(chrome, origin) {
     await setSize({ width, height });
     if (cutout) await send("Emulation.setSafeAreaInsetsOverride", { insets: { left: cutout, right: cutout } }, sessionId);
 
-    const { evaluate, onFinalPage, until, settle, holdKey, press, clickAt } = pageTools(send, sessionId);
+    const { evaluate, onFinalPage, until, settle, holdKey, press, clickAt, clickOn } = pageTools(send, sessionId);
 
     async function waitForLoad(before, { scripts = true } = {}) {
       const end = Date.now() + DEADLINE_MS;
@@ -497,6 +525,7 @@ export async function startBrowser(chrome, origin) {
       holdKey,
       press,
       clickAt,
+      clickOn,
       async visited() {
         const { currentIndex, entries } = await send("Page.getNavigationHistory", {}, sessionId);
         return entries.slice(0, currentIndex + 1).map((entry) => entry.url);

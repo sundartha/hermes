@@ -1,0 +1,9 @@
+---
+// Gesprächszeit als Balken: Pro füllt alle, Starter einen. Wie viele leer bleiben, setzt scripts/bezahlen/seite.js.
+import { PLAN_CATALOG } from "../../lib/plans.js";
+
+const minutes = PLAN_CATALOG.map((plan) => plan.includedMinutes);
+const bars = Array.from({ length: Math.max(...minutes) / Math.min(...minutes) });
+---
+
+<span class="balken" aria-hidden="true" {...Astro.props}>{bars.map(() => <i />)}</span>
