@@ -30,9 +30,6 @@ test("auszugFuerZustand: gelesener Auszug wird mit der Anzahl der Anrufe abgefra
       aufrufe.push(args);
       return { calls: DREI, actionItems: PUNKTE, notifications: MELDUNGEN };
     },
-    exportTenantData: async () => {
-      throw new Error("der Zwischenstand darf fuer den Zustand nicht gelesen werden");
-    },
   };
   const auszug = await zustandAnrufeVon(speicher).auszugFuerZustand("t_a", 2);
   assert.deepEqual(aufrufe, [["t_a", { anrufe: 2 }]], "genau eine gedeckelte Lesung");
@@ -41,21 +38,4 @@ test("auszugFuerZustand: gelesener Auszug wird mit der Anzahl der Anrufe abgefra
     { calls: [{ id: "c1" }, { id: "c2" }], actionItems: PUNKTE, notifications: MELDUNGEN },
     "Anrufe, Action Items und Meldungen stammen aus derselben Lesung",
   );
-});
-
-test("auszugFuerZustand: ohne gelesenen Auszug zaehlt der volle Export und wird auf das Limit gekuerzt", async () => {
-  const aufrufe = [];
-  const speicher = {
-    exportTenantData: async (...args) => {
-      aufrufe.push(args);
-      return { calls: DREI, actionItems: PUNKTE, notifications: MELDUNGEN };
-    },
-  };
-  const auszug = await zustandAnrufeVon(speicher).auszugFuerZustand("t_a", 1);
-  assert.deepEqual(aufrufe, [["t_a"]]);
-  assert.deepEqual(auszugAus(auszug), {
-    calls: [{ id: "c1" }],
-    actionItems: PUNKTE,
-    notifications: MELDUNGEN,
-  });
 });

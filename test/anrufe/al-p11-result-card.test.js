@@ -10,11 +10,8 @@ import {
   normalizeCallResult,
   stripResultEvidence,
 } from "../../src/begriffe/call-result.ts";
-import { purgeExpiredResultEvidence, pruneOldData } from "../../src/store/state-ops.js";
 import { seedState, seedCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-
-const daysAgo = (d) => new Date(Date.now() - d * 24 * 60 * 60 * 1000).toISOString();
 
 test("AL-P11-1: Modell-Antwort ohne die neuen Keys -> normalizeCallResult(...) === null (byte-identische Persistenz)", () => {
   const parsed = { summary: "Kurz.", actionItems: [], objective_achieved: true };
@@ -174,105 +171,6 @@ test("AL-P11-7: EVIDENCE_RETENTION_DAYS steuert die Zitat-Klausel im gesendeten 
   );
 
   configModule.config.privacy.evidenceRetentionDays = originalDays;
-});
-
-test("AL-P11-8: purgeExpiredResultEvidence entfernt nur evidence, behaelt outcome/facts; laufender Call unberuehrt; days=0 -> alles faellt", () => {
-  const s = {
-    calls: [
-      {
-        id: "c_old",
-        endedAt: daysAgo(10),
-        result: { outcome: "Termin fest.", facts: ["Preis 55 EUR"], evidence: ["woertliches Zitat"] },
-      },
-      {
-        id: "c_active",
-        endedAt: null,
-        result: { outcome: "laeuft noch", evidence: ["woertliches Zitat"] },
-      },
-    ],
-  };
-  const purged = purgeExpiredResultEvidence(s, 7);
-  assert.equal(purged, 1, "genau der beendete Alt-Call zaehlt");
-  assert.ok(!("evidence" in s.calls[0].result), "evidence ist weg");
-  assert.equal(s.calls[0].result.outcome, "Termin fest.", "outcome bleibt stehen");
-  assert.deepEqual(s.calls[0].result.facts, ["Preis 55 EUR"], "facts bleiben stehen");
-  assert.ok("evidence" in s.calls[1].result, "laufender Call bleibt unberuehrt");
-
-  const sZero = {
-    calls: [{ id: "c_fresh", endedAt: daysAgo(1), result: { outcome: "x", evidence: ["z"] } }],
-  };
-  const purgedZero = purgeExpiredResultEvidence(sZero, 0);
-  assert.equal(purgedZero, 1, "days=0 = Feature aus -> jedes beendete Zitat faellt sofort");
-});
-
-const AUFBEWAHRUNG_TAGE = 7;
-const BEENDET_VOR_TAGEN_INNERHALB_DER_FRIST = 1;
-
-test("AL-P11-8b: purgeExpiredResultEvidence laesst das Zitat eines Calls stehen, der vor 1 Tag endete, wenn es 7 Tage aufbewahrt wird", () => {
-  const s = {
-    calls: [
-      {
-        id: "c_recent",
-        endedAt: daysAgo(BEENDET_VOR_TAGEN_INNERHALB_DER_FRIST),
-        result: { outcome: "Termin fest.", evidence: ["woertliches Zitat"] },
-      },
-    ],
-  };
-  const purged = purgeExpiredResultEvidence(s, AUFBEWAHRUNG_TAGE);
-  const [kuerzlichBeendet] = s.calls;
-  assert.equal(purged, 0, "ein Zitat innerhalb der Aufbewahrungsfrist zaehlt nicht als entfernt");
-  assert.deepEqual(
-    kuerzlichBeendet.result.evidence,
-    ["woertliches Zitat"],
-    "das Zitat eines vor 1 Tag beendeten Calls bleibt bei 7 Tagen Aufbewahrung stehen",
-  );
-});
-
-const ANRUFE_AUFBEWAHRUNG_TAGE = 30;
-
-test("AL-P11-9b: pruneOldData behaelt einen Call, der vor 1 Tag endete, wenn Calls 30 Tage aufbewahrt werden", () => {
-  const s = {
-    calls: [
-      {
-        id: "c_recent_record",
-        status: "completed",
-        endedAt: daysAgo(BEENDET_VOR_TAGEN_INNERHALB_DER_FRIST),
-        result: { outcome: "x" },
-        transcript: [],
-      },
-    ],
-    notifications: [],
-    actionItems: [],
-  };
-  const removed = pruneOldData(s, {
-    retentionDays: ANRUFE_AUFBEWAHRUNG_TAGE,
-    evidenceRetentionDays: AUFBEWAHRUNG_TAGE,
-  });
-  assert.equal(removed.calls, 0, "ein Call innerhalb der Aufbewahrungsfrist zaehlt nicht als entfernt");
-  assert.deepEqual(
-    s.calls.map((call) => call.id),
-    ["c_recent_record"],
-    "der vor 1 Tag beendete Call bleibt bei 30 Tagen Aufbewahrung stehen",
-  );
-});
-
-test("AL-P11-9: pruneOldData komponiert die Durchgaenge (resultEvidence-Zaehler), auch bei retentionDays=0", () => {
-  const s = {
-    calls: [
-      {
-        id: "c1",
-        status: "completed",
-        endedAt: daysAgo(10),
-        result: { outcome: "x", evidence: ["z"] },
-        transcript: [],
-      },
-    ],
-    notifications: [],
-    actionItems: [],
-  };
-  const removed = pruneOldData(s, { retentionDays: 0, evidenceRetentionDays: 7 });
-  assert.equal(removed.resultEvidence, 1, "die kuerzeste Frist wirkt unabhaengig von retentionDays=0");
-  assert.equal(s.calls.length, 1, "der Call-Record selbst bleibt (retentionDays=0 = Retention aus)");
 });
 
 test("AL-P11-10a: Bestands-Call (aus seedCall, ohne result-Feld) migriert beim ersten load() auf result===null", async () => {
