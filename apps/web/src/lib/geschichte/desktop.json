@@ -16,7 +16,21 @@
     "ort-taverne": { "x": 60, "y": 53.4, "h": 26.6 },
     "ort-senat": { "x": 101, "y": 45.6, "h": 36 }
   },
-  "fenster": { "x": [0, 8], "y": 30, "breite": 56, "weg": 70, "kipp": -4, "ein": [0.352, 0.376], "aus": [0.494, 0.508] },
+  "blasen": {
+    "a1": { "x": 42, "y": 25, "breite": 45, "spitze": "l" },
+    "a2": { "x": 43, "y": 53, "breite": 42, "spitze": "r", "hub": [0.208, 0.22, -28] },
+    "a3": { "x": 42, "y": 47, "breite": 45, "spitze": "l" },
+    "b1": { "x": 330, "y": 20, "breite": 46, "spitze": "l" },
+    "b2": { "x": 345, "y": 46, "breite": 32, "spitze": "r" },
+    "c1": { "x": 553, "y": 31, "breite": 40, "spitze": "r" },
+    "c4": { "x": 662, "y": 35, "breite": 36, "spitze": "l" },
+    "c5": { "x": 662, "y": 55, "breite": 36, "spitze": "l" },
+    "d1": { "x": 819, "y": 30, "breite": 41, "spitze": "r" },
+    "d2": { "x": 886, "y": 34, "breite": 24, "spitze": "l" },
+    "d3": { "x": 825, "y": 30, "breite": 35, "spitze": "r" },
+    "d4": { "x": 886, "y": 34, "breite": 29, "spitze": "l" }
+  },
+  "fenster": { "x": [0, 8], "y": 30, "breite": 44, "weg": 70, "kipp": -4, "ein": [0.352, 0.376], "aus": [0.494, 0.508] },
   "zettel": { "x": [0, 113], "y": 4.6, "breite": 43.4, "hoch": 40, "zeigt": [[0.24, 0.256, 2, 3]] },
   "bote": [
     {"von": 0.105, "bis": 0.256, "ort": "ort-zimmer", "dreh": 5, "groesse": 0.6},
@@ -41,7 +55,21 @@
     "schildHoehe": 4.7,
     "sonne": { "x": [[0, 9.4], [1, -9.4]], "zug": [0.5, 1], "weich": true, "tief": -94, "hub": 50, "start": 0.08, "bogen": 0.92 },
     "mond": { "x": [1, -10], "y": 11.9, "hub": 78.7 },
-    "fenster": { "x": [0, 8], "y": 68, "breite": 56, "weg": 70, "kipp": -4, "ein": [0.352, 0.376], "aus": [0.494, 0.508] },
+    "blasen": {
+      "a1": { "seite": "l", "spitze": "l", "tief": 27 },
+      "a2": { "seite": "r", "spitze": "l", "ab": 8, "tief": 27 },
+      "a3": { "seite": "l", "spitze": "l", "tief": 27 },
+      "b1": { "seite": "l", "spitze": "l", "tief": 28 },
+      "b2": { "seite": "r", "spitze": "l", "tief": 28 },
+      "c1": { "seite": "l", "spitze": "r", "tief": 17 },
+      "c4": { "seite": "l", "spitze": "r", "tief": 24 },
+      "c5": { "seite": "l", "spitze": "r", "tief": 24 },
+      "d1": { "seite": "l", "spitze": "r", "ab": 10.5, "tief": 40 },
+      "d2": { "seite": "r", "spitze": "l", "ab": 9, "tief": 40 },
+      "d3": { "seite": "l", "spitze": "r", "ab": 10.5, "tief": 40 },
+      "d4": { "seite": "r", "spitze": "l", "ab": 9, "tief": 40 }
+    },
+    "fenster": { "x": [0, 8], "y": 29, "breite": 56, "weg": 70, "kipp": -4, "ein": [0.352, 0.376], "aus": [0.494, 0.508] },
     "zettel": { "x": [1, -45.9], "y": 4.6, "breite": 43.4, "hoch": 40, "zeigt": [[0.24, 0.256, 2, 3]] },
     "flug": {
       "vor": [[0.05, [1, 10], 44.6, 10, 0.85]],
