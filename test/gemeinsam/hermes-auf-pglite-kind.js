@@ -5,7 +5,8 @@ import http from "node:http";
 import pg from "pg";
 import { BOOTSTRAP_TENANT_ID, KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
-import { neueHermesDatenbank } from "../pg-helpers.js";
+import { HERMES_VERBINDUNGEN, neueHermesDatenbank } from "../pg-helpers.js";
+import { hermesVerbindungUhrStellen } from "../pglite-helfer.js";
 import { auftraegeBedienen, uhrAuftraege } from "./auftraege-bedienen.js";
 import { starteElternwaechter } from "./elternwaechter.mjs";
 import { leseBestand, saeeBestand } from "./pglite-bestand.js";
@@ -13,16 +14,16 @@ import { SITZUNG_BELEGT } from "./postgres-datenbank.js";
 import { aenderungAnEltern, meldeNachSchreiben } from "../helpers/speicher-aenderung-melden.js";
 
 const ROLLE = "hermes_dienst";
+const AUF_POSTGRES = process.env.HERMES_TESTDATENBANK === "postgres";
+const ZUGRIFF_FRIST_AUF_POSTGRES_MS = 120_000;
 const POOL_GETEILT = process.env.HERMES_PGLITE_POOL_GETEILT === "1";
 const KOPIE_FRIST_MS = 10_000;
+const ABBILD_KENNUNG = "hermes-testdatenbank-auf-postgres:";
 
-async function rolleEinrichten(db) {
-  await db.exec(`CREATE ROLE ${ROLLE} NOLOGIN NOSUPERUSER NOBYPASSRLS;
+const ROLLE_ANLEGEN = `CREATE ROLE ${ROLLE} NOLOGIN NOSUPERUSER NOBYPASSRLS;
     GRANT USAGE, CREATE ON SCHEMA public TO ${ROLLE};
     GRANT ALL ON ALL TABLES IN SCHEMA public TO ${ROLLE};
-    GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO ${ROLLE};
-    SET ROLE ${ROLLE};`);
-}
+    GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO ${ROLLE};`;
 
 async function inEigenerSitzung(pool, arbeit) {
   const verbindung = await pool.connect();
@@ -54,8 +55,9 @@ async function kopieren({ db, pool }, kopie) {
   }
 }
 
-function alsDienst(db, { mandant, text, werte }) {
+function alsDienst(db, { mandant, text, werte }, rolleSetzen) {
   return db.transaction(async (transaktion) => {
+    if (rolleSetzen) await transaktion.query(`SET LOCAL ROLE ${ROLLE}`);
     if (mandant !== undefined) await transaktion.query("SELECT set_config('app.current_tenant', $1, true)", [mandant]);
     const { rows } = await transaktion.query(text, werte);
     await transaktion.rollback();
@@ -103,7 +105,7 @@ async function keineLesefristDurchUhrsprungAusloesen() {
   }
 }
 
-function anfragenBeobachten() {
+function anfragenBeobachten(vorDemAusleihen) {
   const Unbeobachtet = pg.Pool;
   pg.Pool = class BeobachteterPool extends Unbeobachtet {
     async connect() {
@@ -116,26 +118,35 @@ function anfragenBeobachten() {
         beenden();
         throw fehler;
       });
-      const abfrage = meldeNachSchreiben((text, werte) => verbindung.query(text, werte), nachBereitMelden);
-      return {
-        ...verbindung,
-        release: (...werte) => {
-          verbindung.release(...werte);
-          beenden();
-        },
-        query: async (text, werte) => {
-          abfragen += 1;
-          zaehlen(text, werte);
-          if (stoerung.muster?.test(String(text))) {
-            if (stoerung.weise === "fehler") throw new Error("Testaufbau: Anfrage gestoert");
-            stoerung.gehalten += 1;
-            zugriffe.emit("geaendert");
-            gezaehlteAnfrageMelden();
-            await stoerung.haengt;
-          }
-          return abfrage(text, werte);
-        },
+      const senden = verbindung.query.bind(verbindung);
+      const eigeneAbfrage = Object.getOwnPropertyDescriptor(verbindung, "query");
+      const loslassen = verbindung.release;
+      await vorDemAusleihen(verbindung, senden).catch((fehler) => {
+        loslassen(fehler);
+        beenden();
+        throw fehler;
+      });
+      const abfrage = meldeNachSchreiben(senden, nachBereitMelden);
+      verbindung.release = (...werte) => {
+        if (eigeneAbfrage) Object.defineProperty(verbindung, "query", eigeneAbfrage);
+        else delete verbindung.query;
+        verbindung.release = loslassen;
+        loslassen(...werte);
+        beenden();
       };
+      verbindung.query = async (text, werte) => {
+        abfragen += 1;
+        zaehlen(text, werte);
+        if (stoerung.muster?.test(String(text))) {
+          if (stoerung.weise === "fehler") throw new Error("Testaufbau: Anfrage gestoert");
+          stoerung.gehalten += 1;
+          zugriffe.emit("geaendert");
+          gezaehlteAnfrageMelden();
+          await stoerung.haengt;
+        }
+        return abfrage(text, werte);
+      };
+      return verbindung;
     }
   };
   return Unbeobachtet;
@@ -161,25 +172,42 @@ async function offeneSchreibvorgaengeAbwarten() {
   await Promise.allSettled([schreibvorgaengeAbwarten()]);
 }
 
-const AUFTRAEGE = Object.freeze({
+const AUF_PGLITE_AUFTRAEGE = Object.freeze({
   sql: ({ db, pool }, { text, werte }) =>
     inEigenerSitzung(pool, () => alsEigentuemer(db, async () => ({ rows: (await db.query(text, werte)).rows }))),
-  sqlAlsHermes: ({ db, pool }, auftrag) => inEigenerSitzung(pool, () => alsDienst(db, auftrag)),
+  sqlAlsHermes: ({ db, pool }, auftrag) => inEigenerSitzung(pool, () => alsDienst(db, auftrag, false)),
   async abbild({ db, pool }, { datei }) {
     await offeneSchreibvorgaengeAbwarten();
     const abzug = await kopieren({ db, pool }, () => db.dumpDataDir("none"));
     fs.writeFileSync(datei, Buffer.from(await abzug.arrayBuffer()));
     return datei;
   },
+  async leseSpeicher({ db, pool }) {
+    await offeneSchreibvorgaengeAbwarten();
+    return inEigenerSitzung(pool, () => leseBestand(db));
+  },
+});
+
+const AUF_POSTGRES_AUFTRAEGE = Object.freeze({
+  sql: async ({ db }, { text, werte }) => ({ rows: (await db.query(text, werte)).rows }),
+  sqlAlsHermes: ({ db }, auftrag) => alsDienst(db, auftrag, true),
+  async abbild({ db }, { datei }) {
+    await offeneSchreibvorgaengeAbwarten();
+    fs.writeFileSync(datei, `${ABBILD_KENNUNG}${new URL(await db.adresse()).pathname.slice(1)}`);
+    return datei;
+  },
+  async leseSpeicher({ db }) {
+    await offeneSchreibvorgaengeAbwarten();
+    return leseBestand(db);
+  },
+});
+
+const GEMEINSAME_AUFTRAEGE = Object.freeze({
   async abschlussAbwarten() {
     const { abrechnungsverfolgung } = await import("../../src/server.js");
     if (!abrechnungsverfolgung) return { gewartet: false };
     await abrechnungsverfolgung.warteAufOffeneAbrechnungen();
     return { gewartet: true };
-  },
-  async leseSpeicher({ db, pool }) {
-    await offeneSchreibvorgaengeAbwarten();
-    return inEigenerSitzung(pool, () => leseBestand(db));
   },
   ...uhrAuftraege({ vorDemSprung: keineLesefristDurchUhrsprungAusloesen }),
   async anfragenZaehlen(_datenbank, { kennung, muster, wert }) {
@@ -224,6 +252,39 @@ const AUFTRAEGE = Object.freeze({
   },
 });
 
+const nichtsVorDemAusleihen = async () => undefined;
+
+const AUF_PGLITE_WEG = Object.freeze({
+  auftraege: AUF_PGLITE_AUFTRAEGE,
+  async verbinden(db) {
+    await db.exec(`${ROLLE_ANLEGEN} SET ROLE ${ROLLE};`);
+    poolAufPglite(db, { exklusiv: !POOL_GETEILT });
+    const Unbeobachtet = anfragenBeobachten(nichtsVorDemAusleihen);
+    return { db, pool: new Unbeobachtet() };
+  },
+});
+
+async function hermesAufDieTestdatenbankLenken(db) {
+  const adresse = new URL(await db.adresse());
+  const zeitzone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  adresse.searchParams.set("options", `-c role=${ROLLE} -c TimeZone=${zeitzone}`);
+  adresse.searchParams.set("application_name", HERMES_VERBINDUNGEN);
+  process.env.DATABASE_URL = adresse.href;
+  const { config } = await import("../../src/config.ts");
+  config.store.databaseUrl = adresse.href;
+  if (!process.env.WEBHOOK_ZUSTELLUNG_ZUGRIFF_FRIST_MS) config.store.webhookZustellungZugriffFristMs = ZUGRIFF_FRIST_AUF_POSTGRES_MS;
+}
+
+const AUF_POSTGRES_WEG = Object.freeze({
+  auftraege: AUF_POSTGRES_AUFTRAEGE,
+  async verbinden(db) {
+    await db.exec(ROLLE_ANLEGEN);
+    await hermesAufDieTestdatenbankLenken(db);
+    anfragenBeobachten(hermesVerbindungUhrStellen);
+    return { db };
+  },
+});
+
 async function starten() {
   const bestellt = once(process, "message");
   process.send({ art: "wartet" });
@@ -231,11 +292,10 @@ async function starten() {
   const db = await neueHermesDatenbank();
   await saeeBestand(db, bestand);
   for (const { text, werte } of vorStart) await db.query(text, werte);
-  await rolleEinrichten(db);
-  poolAufPglite(db, { exklusiv: !POOL_GETEILT });
-  const Unbeobachtet = anfragenBeobachten();
+  const { auftraege, verbinden } = AUF_POSTGRES ? AUF_POSTGRES_WEG : AUF_PGLITE_WEG;
+  const datenbank = await verbinden(db);
   const { server, startabfragen } = await serverMitStartabfragen();
-  auftraegeBedienen(AUFTRAEGE, { db, pool: new Unbeobachtet() });
+  auftraegeBedienen({ ...GEMEINSAME_AUFTRAEGE, ...auftraege }, datenbank);
   process.send({ art: "bereit", port: server.address().port, startabfragen });
   bereitGemeldet = true;
 }

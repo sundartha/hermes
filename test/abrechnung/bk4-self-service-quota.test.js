@@ -5,7 +5,6 @@ import express from "express";
 import { makePgTestStore } from "../pg-helpers.js";
 import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
 import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
-import * as ops from "../../src/store/state-ops.js";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
@@ -26,13 +25,9 @@ async function setup({ paymentEnabled = true, minutenJeTarif = KONTINGENT_JE_TAR
   const accounts = makeAccounts(runner);
   const sessions = makeSessions(runner);
 
-  const s = store.load();
-  ops.registerTenant(s, TENANT, { firstName: "Kunde", lastName: "Q" });
-  const t = s.tenants.find((x) => x.id === TENANT);
-  t.idpSubject = SUB;
-  ops.setTenantStripe(s, TENANT, { customerId: "cus_q", paymentMethodId: "pm_q" });
   await accounts.upsertOnFirstLogin({ sub: SUB, email: "q@kunde.de" });
   await accounts.setStatus(TENANT, "active");
+  await store.setTenantStripe(TENANT, { customerId: "cus_q", paymentMethodId: "pm_q" });
   const { id: sessionId } = await sessions.create({ sub: SUB, tenantId: TENANT, ttlSeconds: 3600 });
 
   const webAuthMw = webAuth({ secret: SECRET, sessions, accounts });
