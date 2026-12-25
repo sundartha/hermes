@@ -25,7 +25,9 @@ const BREITER = Object.freeze([{ width: 768, height: 1024 }, FASSUNGEN[1].groess
 const SCHRITT_PX = 40;
 const TOLERANZ_PX = 1;
 const RUHE_MS = 300;
-const NACHLAUF_MS = 1500;
+const BILD_MS = 50;
+const HOECHSTENS_BILDER = 40;
+const BILDER_BIS_DER_FLUEGEL_ANKOMMT = 20;
 const MAX_BLASEN_HANDY = 2;
 const DEADLINE_MS = 15_000;
 const POLL_MS = 50;
@@ -389,10 +391,65 @@ async function zusatzProbe(buehnen, optionen, mess) {
   return { bote, nachher: mess.boteMessen(buehnen, optionen, mess) };
 }
 
+function uhrOhneEingriff() {
+  const naechstesBild = window.requestAnimationFrame;
+  const warteBilder = async (anzahl) => {
+    for (let bilder = 0; bilder < anzahl; bilder += 1) await new Promise((fertig) => naechstesBild.call(window, () => fertig()));
+  };
+  return { warteBilder, async beginne() {}, spieleAb() {}, gibZurueck() {} };
+}
+
+function uhrDieJedesGleitenZuEndeSpielt({ bildMs, hoechstensBilder, fluegelBilder, telefone, bilder: echteBilder }, { uhrOhneEingriff }) {
+  const { warteBilder } = uhrOhneEingriff();
+  const echt = { requestAnimationFrame: window.requestAnimationFrame, cancelAnimationFrame: window.cancelAnimationFrame };
+  const wartend = new Map();
+  let nummer = 0;
+  let jetzt = 0;
+  let immerWartend = 0;
+  const spieleBild = () => {
+    const dran = [...wartend.values()];
+    wartend.clear();
+    jetzt = Math.max(jetzt, performance.now()) + bildMs;
+    for (const rueckruf of dran) rueckruf(jetzt);
+  };
+  const spieleBilder = (anzahl) => {
+    for (let bilder = 0; bilder < anzahl; bilder += 1) spieleBild();
+  };
+  window.requestAnimationFrame = (rueckruf) => {
+    nummer += 1;
+    wartend.set(nummer, rueckruf);
+    return nummer;
+  };
+  window.cancelAnimationFrame = (welche) => {
+    wartend.delete(welche);
+    echt.cancelAnimationFrame.call(window, welche);
+  };
+  return {
+    warteBilder,
+    async beginne() {
+      await warteBilder(echteBilder);
+      spieleBilder(hoechstensBilder);
+      immerWartend = wartend.size;
+      if (immerWartend > 0 && !document.querySelector("canvas")) throw new Error("Die Seite fordert ohne Scrollen immer weiter Bilder an, obwohl kein Flügel fliegt");
+    },
+    spieleAb() {
+      for (let bilder = 0; wartend.size > immerWartend; bilder += 1) {
+        if (bilder === hoechstensBilder) throw new Error(`Die Geschichte kommt nach dem Scrollen auch nach ${hoechstensBilder} Bildern nicht zur Ruhe`);
+        spieleBild();
+      }
+      if (immerWartend > 0 && telefone) spieleBilder(fluegelBilder);
+    },
+    gibZurueck() {
+      Object.assign(window, echt);
+      for (const rueckruf of wartend.values()) window.requestAnimationFrame(rueckruf);
+    },
+  };
+}
+
 function imSeitenSkript(optionen, mess) {
   const { weltMessen, teileMessen } = mess;
   const normalText = (text) => text.replace(/\s+/gu, " ").trim();
-  const bild = () => new Promise((fertig) => requestAnimationFrame(() => fertig()));
+  const uhr = optionen.ruhig ? mess.uhrOhneEingriff() : mess.uhrDieJedesGleitenZuEndeSpielt(optionen, mess);
   const warte = (ms) => new Promise((fertig) => setTimeout(fertig, ms));
   const section = document.querySelector(`[data-geschichte="${optionen.fassung}"]`);
   const buehnen = section ? [...section.querySelectorAll('[aria-hidden="true"]')].filter((el) => !el.parentElement.closest('[aria-hidden="true"]')) : [];
@@ -461,7 +518,8 @@ function imSeitenSkript(optionen, mess) {
 
   async function probe(stelle) {
     scrollTo({ top: stelle, behavior: "instant" });
-    for (let bilder = 0; bilder < optionen.bilder; bilder += 1) await bild();
+    await uhr.warteBilder(optionen.bilder);
+    uhr.spieleAb();
     const sichtbar = sichtbareTexte();
     if (optionen.klassen || optionen.telefone || optionen.hochformat || optionen.zoom || optionen.hintergrund) return { stelle, sichtbar, ...(await mess.zusatzProbe(buehnen, optionen, mess)) };
     if (optionen.figuren) return { stelle, sichtbar, figuren: teileMessen(buehnen, optionen) };
@@ -489,7 +547,6 @@ function imSeitenSkript(optionen, mess) {
       proben.push(gemessen);
       if (gemessen.sichtbar.some((blase) => blase.id === optionen.stopBei)) return { proben, ende };
     }
-    await warte(optionen.nachlaufMs);
     proben.push(await probe(ziel));
     return { proben, ende };
   }
@@ -498,7 +555,7 @@ function imSeitenSkript(optionen, mess) {
   if (buehnen.length === 0) return { fehlt: "keine Bühne mit aria-hidden in der Section" };
   const ohne = mess.fehltEtwas(buehnen, optionen, mess);
   if (ohne) return { fehlt: ohne };
-  return fahre();
+  return uhr.beginne().then(fahre).finally(() => uhr.gibZurueck());
 }
 
 function lauf(tab, optionen) {
@@ -508,12 +565,14 @@ function lauf(tab, optionen) {
     mindestDeckkraft: 0.9,
     bilder: 3,
     ruheMs: RUHE_MS,
-    nachlaufMs: NACHLAUF_MS,
+    bildMs: BILD_MS,
+    hoechstensBilder: HOECHSTENS_BILDER,
+    fluegelBilder: BILDER_BIS_DER_FLUEGEL_ANKOMMT,
     zeigen: ZEIGEN,
     himmel: HIMMEL,
     ...optionen,
   };
-  return tab.evaluate(`(${imSeitenSkript})(${JSON.stringify(voll)}, { weltMessen: ${weltMessen}, teileMessen: ${teileMessen}, boteMessen: ${boteMessen}, flyingWing: ${flyingWing}, eigenerFluegel: ${eigenerFluegel}, klassenMessen: ${klassenMessen}, zusatzProbe: ${zusatzProbe}, hochformatMessen: ${hochformatMessen}, zoomMessen: ${zoomMessen}, hintergrundMessen: ${hintergrundMessen}, fehltEtwas: ${fehltEtwas}, huelle: ${huelle} })`);
+  return tab.evaluate(`(${imSeitenSkript})(${JSON.stringify(voll)}, { uhrOhneEingriff: ${uhrOhneEingriff}, uhrDieJedesGleitenZuEndeSpielt: ${uhrDieJedesGleitenZuEndeSpielt}, weltMessen: ${weltMessen}, teileMessen: ${teileMessen}, boteMessen: ${boteMessen}, flyingWing: ${flyingWing}, eigenerFluegel: ${eigenerFluegel}, klassenMessen: ${klassenMessen}, zusatzProbe: ${zusatzProbe}, hochformatMessen: ${hochformatMessen}, zoomMessen: ${zoomMessen}, hintergrundMessen: ${hintergrundMessen}, fehltEtwas: ${fehltEtwas}, huelle: ${huelle} })`);
 }
 
 function geprueft(ergebnis) {
