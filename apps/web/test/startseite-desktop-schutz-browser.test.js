@@ -127,8 +127,12 @@ function ask(tab, call) {
   return tab.evaluate(condition(call));
 }
 
-async function showSection(tab) {
+async function bringIntoView(tab) {
   await tab.evaluate(`document.querySelector('${SECTION}').scrollIntoView({ behavior: "instant", block: "start" })`);
+}
+
+async function showSection(tab) {
+  await bringIntoView(tab);
   await tab.settle();
 }
 
@@ -173,7 +177,7 @@ function sceneTests(onDesktop) {
     test(`${size.width}×${size.height}: Vom fremden Arm ist nichts zu sehen, bevor die Frage erscheint, und danach kommt er nur rechts hinter der Mauer hervor, nie über ihr`, () =>
       onDesktop(size, async (tab) => {
         await ask(tab, "holdSceneAtStart()");
-        await showSection(tab);
+        await bringIntoView(tab);
         await tab.until("Der Ablauf hat begonnen", "Boolean(window.heldScene)");
         const moments = await ask(tab, withWords("armThroughoutScene", "en"));
         const wallEnds = moments.at(-1).arm?.left;
@@ -236,7 +240,7 @@ function cropTests(onDesktop) {
       finished = await ask(tab, "picture()");
     });
     await onDesktop(LAPTOP, async (tab) => {
-      await tab.evaluate(`document.querySelector('${SECTION}').scrollIntoView({ behavior: "instant" })`);
+      await bringIntoView(tab);
       await tab.until("Die Frage steht da", condition(`${withWords("bubbles", "en")}.question`));
       assert.equal((await ask(tab, withWords("bubbles", "en"))).answer, false, "Der Ablauf ist vor dem Ziehen schon zu Ende");
       await tab.resize(NARROW_WINDOW);
