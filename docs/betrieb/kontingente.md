@@ -20,7 +20,7 @@ Neben der Zusage des Anbieters vergibt Hermes selbst nur eine begrenzte Zahl von
 ## Beheben
 
 1. Reicht ein Kontingent nicht, beantragt Antonio beim Anbieter die Erhöhung oder wechselt den Tarif. Der Antrag zählt erst, wenn die Zusage vorliegt.
-2. Ein höheres Kontingent nutzt Hermes nur, wenn die Kapazität dazu passt. Liegt sie unter der Schwelle aus `PFLICHT` oder über der Zusage des Anbieters, wird sie angepasst: für ElevenLabs über `ELEVENLABS_PLAETZE` und `ELEVENLABS_PLAETZE_RESERVE` im Render-Dashboard, passend zur Zusage gesetzt; für Telnyx ebenso über `TELNYX_PLAETZE` und `TELNYX_PLAETZE_RESERVE`, beide Werte zusammen.
+2. Ein höheres Kontingent nutzt Hermes nur, wenn die Kapazität dazu passt. Liegt sie unter der Schwelle aus `PFLICHT` oder über der Zusage des Anbieters, wird sie angepasst: für ElevenLabs über `ELEVENLABS_PLAETZE`, passend zur Zusage gesetzt. Der Wert der Produktion steht in `render.yaml` (Dienst `Hermes`) und wird dort geändert, nicht nur im Render-Dashboard. `ELEVENLABS_PLAETZE_RESERVE` steht dort nicht, für sie gilt der Standard im Code. Für Telnyx über `TELNYX_PLAETZE` und `TELNYX_PLAETZE_RESERVE` im Render-Dashboard, beide Werte zusammen.
 3. Bis dahin die Last senken, etwa angekündigte Anrufwellen verschieben. Sicherheits- und Kosten-Gates werden dafür nicht gelockert.
 
 ## Eintragen

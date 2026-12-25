@@ -1,5 +1,5 @@
 import { AUTH_STATE, loadAuthState, quotaFrom } from "../../lib/api.js";
-import { getLang, t } from "../../lib/i18n.js";
+import { fuelleText, getLang, t } from "../../lib/i18n.js";
 import { findPlan, formatPlanPrice } from "../../lib/plans.js";
 import { el } from "../../lib/render.js";
 import { fill, invoiceDay, periodEndDay, quotaUsedPercent } from "../../lib/subscribe.js";
@@ -46,18 +46,20 @@ function zeichneKarte(abo) {
 
 const faelligerBetrag = ({ dueCents, currency }) => geld(dueCents, currency);
 
-function zeichneOffen({ zustand }, rechnungen) {
+function zeichneOffen({ zustand }, rechnungen, publishableKey) {
   const offen = zustand === "zahlung_offen";
   const faellig = rechnungen.filter(istFaellig);
   const nichtsFaellig = faellig.length === 0;
   zeile("aboOffenZeile", faellig.length === 1 && [["dd", faelligerBetrag(faellig[0])]]);
   element("aboOffen").hidden = !offen;
-  for (const id of ["aboOffenBetraege", "aboOffenHilfe", "aboMittelSofort"]) element(id).hidden = nichtsFaellig;
-  element("aboOffenKontakt").hidden = !nichtsFaellig;
+  for (const id of ["aboOffenBetraege", "aboMittelSofort"]) element(id).hidden = nichtsFaellig;
+  const neuesMittelHilft = !nichtsFaellig && Boolean(publishableKey);
+  for (const id of ["aboOffenHilfe", "aboOffenTun"]) element(id).hidden = !neuesMittelHilft;
+  element("aboOffenKontakt").hidden = neuesMittelHilft;
   const posten = faellig
     .map((rechnung) => fill(t("buchen.offenPosten"), { betrag: faelligerBetrag(rechnung), tag: periodEndDay(rechnung.createdAt) }))
     .join(t("buchen.offenUnd"));
-  element("aboOffenBetraege").textContent = fill(t("buchen.offenBetraege"), { posten });
+  fuelleText(element("aboOffenBetraege"), "buchen.offenBetraege", { posten });
   element("aboMittelSofort").textContent = nichtsFaellig ? "" : fill(t("buchen.mittelSofort"), { posten });
 }
 
@@ -90,7 +92,10 @@ function mittelInWorten(mittel) {
 
 function zeichneMittel(mittel, publishableKey) {
   element("aboMittel").textContent = mittelInWorten(mittel);
-  element("mittelAendern").textContent = t(mittel ? "buchen.mittelAendern" : "buchen.mittelHinterlegen");
+  const name = t(mittel ? "buchen.mittelAendern" : "buchen.mittelHinterlegen");
+  element("offenMittelAendern").textContent = name;
+  element("mittelAendern").textContent = t(mittel ? "konto.aendern" : "buchen.hinterlegen");
+  element("mittelAendern").setAttribute("aria-label", name);
   element("aboMittelTun").hidden = !publishableKey;
   element("aboMittelKontakt").hidden = Boolean(publishableKey);
 }
@@ -103,7 +108,9 @@ function rechnungsStand({ status, dueCents }) {
 function rechnungsZeile(rechnung) {
   const tag = invoiceDay(rechnung.createdAt);
   const eintrag = el(document, "li");
-  eintrag.append(el(document, "span", "", tag), el(document, "span", "", geld(rechnung.amountCents, rechnung.currency)), rechnungsStand(rechnung));
+  const vom = el(document, "span", "", tag);
+  vom.append(" ", rechnungsStand(rechnung));
+  eintrag.append(vom, el(document, "span", "", geld(rechnung.amountCents, rechnung.currency)));
   if (rechnung.pdfUrl) {
     const verweis = el(document, "a", "", "PDF");
     verweis.href = rechnung.pdfUrl;
@@ -125,7 +132,7 @@ async function zeigeGespraechszeit() {
 
 export function zeigeVerwaltung({ subscription, paymentMethod, invoices, publishableKey }) {
   zeichneKarte(subscription);
-  zeichneOffen(subscription, invoices);
+  zeichneOffen(subscription, invoices, publishableKey);
   zeichneVormerkungen(subscription);
   zeichneMittel(paymentMethod, publishableKey);
   element("aboRechnungenZeile").hidden = invoices.length === 0;

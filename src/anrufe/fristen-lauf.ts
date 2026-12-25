@@ -77,6 +77,7 @@ interface FristenLaufAbhaengigkeiten {
   vorspann?: VorspannAbhaengigkeiten;
   beginn?: BeginnAbhaengigkeiten;
   auflegen?: () => Promise<unknown>;
+  nachfragen?: () => Promise<unknown>;
   nachholen?: () => Promise<unknown>;
   abgelaufeneHier?: () => Anruf[];
   limitJeMandant: number;
@@ -247,11 +248,12 @@ interface FristenTaktAbhaengigkeiten<Takt extends { unref: () => unknown }> exte
   uhr: Uhr<Takt>;
 }
 
-function starteAbfrageRunde(abfrageTakt: () => Promise<unknown>): void {
-  abfrageTakt().catch((fehler: unknown) => {
-    console.error(`[fristen] Abfrage-Runde abgebrochen: ${String(fehler)}`);
+const losgeloest = (name: string, takt: () => Promise<unknown>) => (): Promise<void> => {
+  takt().catch((fehler: unknown) => {
+    console.error(`[fristen] ${name}-Runde abgebrochen: ${String(fehler)}`);
   });
-}
+  return Promise.resolve();
+};
 
 async function alleRunden(lauf: {
   takt: () => Promise<unknown>;
@@ -261,13 +263,12 @@ async function alleRunden(lauf: {
   vorspannTakt: () => Promise<unknown>;
   beginnTakt: () => Promise<unknown>;
   auflegenTakt: () => Promise<unknown>;
+  nachfrageTakt: () => Promise<unknown>;
   nachholenTakt: () => Promise<unknown>;
 }): Promise<void> {
-  const abfrage = (): Promise<void> => {
-    starteAbfrageRunde(lauf.abfrageTakt);
-    return Promise.resolve();
-  };
-  const runden = [lauf.takt, lauf.minutenTakt, abfrage, lauf.uebergabeTakt, lauf.vorspannTakt, lauf.beginnTakt, lauf.auflegenTakt, lauf.nachholenTakt];
+  const abfrage = losgeloest("Abfrage", lauf.abfrageTakt);
+  const nachfrage = losgeloest("Nachfrage", lauf.nachfrageTakt);
+  const runden = [lauf.takt, lauf.minutenTakt, abfrage, nachfrage, lauf.uebergabeTakt, lauf.vorspannTakt, lauf.beginnTakt, lauf.auflegenTakt, lauf.nachholenTakt];
   const fehler: unknown[] = [];
   for (const runde of runden) {
     try {
@@ -289,7 +290,7 @@ export function starteFristenTakt<Takt extends { unref: () => unknown }>({
   const takt = uhr.setzeTakt(() => {
     if (laeuft) return;
     laeuft = true;
-    messeFristenRunde(() => alleRunden({ ...lauf, auflegenTakt: async () => abhaengigkeiten.auflegen?.(), nachholenTakt: async () => abhaengigkeiten.nachholen?.() }))
+    messeFristenRunde(() => alleRunden({ ...lauf, auflegenTakt: async () => abhaengigkeiten.auflegen?.(), nachfrageTakt: async () => abhaengigkeiten.nachfragen?.(), nachholenTakt: async () => abhaengigkeiten.nachholen?.() }))
       .catch((fehler: unknown) => {
         console.error(`[fristen] Takt abgebrochen: ${String(fehler)}`);
       })

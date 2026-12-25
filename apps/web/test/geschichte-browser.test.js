@@ -313,13 +313,14 @@ function malerei() {
 }
 
 function hintergrundMessen(buehnen, optionen, mess) {
-  const { ferneStadt, raster, misst } = optionen.hintergrund;
+  const { ferneStadt, raster, misst, inschrift: inschriftText } = optionen.hintergrund;
   const buehne = buehnen.find((kandidat) => kandidat.querySelector('[data-teil="welt"]'));
   const ohne = ["sonne", "mond", "sterne", "uhr", "welt", ...ferneStadt].filter((name) => !buehne?.querySelector(`[data-teil="${name}"]`));
   if (ohne.length > 0) return { fehlt: `auf der Bühne fehlt ${ohne.map((name) => `[data-teil="${name}"]`).join(", ")}` };
   const teil = (name) => buehne.querySelector(`[data-teil="${name}"]`);
   const section = buehne.closest("[data-geschichte]");
   const HALB = 0.5;
+  const DRITTEL = 3;
   const NEBEN_DER_MITTE = 0.2;
 
   const { wirksam, malt, mitTreffernTrotzKlickSperre } = mess.malerei();
@@ -354,6 +355,23 @@ function hintergrundMessen(buehnen, optionen, mess) {
     const stellen = mitten(raster, 0, innerWidth).flatMap((links) => mitten(raster, 0, innerHeight * HALB).map((oben) => zuoberst(links, oben)));
     return stellen.filter((el) => ferneStadt.some((name) => gehoertZu(el, name))).length / stellen.length;
   };
+  const DRAUSSEN = ["sterne", "sonne", "mond", ...ferneStadt];
+  const himmelImOberenDrittel = () => {
+    const reihen = mitten(raster * HALB, 0, innerHeight / DRITTEL);
+    return reihen.flatMap((oben, reihe) =>
+      mitten(raster, 0, innerWidth).flatMap((links) => {
+        const el = zuoberst(links, oben);
+        const draussen = DRAUSSEN.find((name) => gehoertZu(el, name)) ?? (el === null || el.closest(".f-himmel") ? "Himmel" : null);
+        return draussen ? [{ reihe, links, oben, was: draussen }] : [];
+      }),
+    );
+  };
+  const inschrift = () => {
+    const el = [...teil("welt").querySelectorAll("text")].find((kandidat) => kandidat.textContent.trim() === inschriftText);
+    if (!el) return null;
+    const box = el.getBoundingClientRect();
+    return { links: box.left, oben: box.top, rechts: box.right, unten: box.bottom, fenster: innerWidth };
+  };
   const bodenLueckenUnterDemFenster = () => {
     const rand = buehne.getBoundingClientRect().bottom - innerHeight;
     if (rand <= 1) return null;
@@ -365,7 +383,8 @@ function hintergrundMessen(buehnen, optionen, mess) {
   };
 
   const messungen = {
-    himmel: () => ({ sonne: gestirn("sonne"), mond: gestirn("mond"), uhr: schild(), sterne: sterneFrei() }),
+    himmel: () => ({ sonne: gestirn("sonne"), mond: gestirn("mond"), uhr: schild(), sterne: sterneFrei(), obenOffen: himmelImOberenDrittel(), inschrift: inschrift() }),
+    oben: () => ({ obenOffen: himmelImOberenDrittel() }),
     stadt: () => ({ stadt: stadtOben() }),
     boden: () => ({ boden: bodenLueckenUnterDemFenster() }),
   };
@@ -1662,11 +1681,18 @@ const BILDER_BIS_DIE_KAMERA_STEHT = 18;
 const STADT_MINDESTENS = 0.01;
 const GESTIRN_FREI = 0.5;
 const STERNE_MINDESTENS = 5;
-const STADT_ORTE = Object.freeze(ORTE.filter((ort) => ["ort-senat", "ort-garten"].includes(ort.teil)));
-const TAG_ORTE = Object.freeze(ORTE.filter((ort) => ort.teil !== "ort-garten"));
+const STADT_ORTE = Object.freeze(ORTE.filter((ort) => ort.teil === "ort-garten"));
+const RAEUME = Object.freeze(ORTE.filter((ort) => ort.teil !== "ort-garten"));
+const UNTERWEGS_IN_ROM = "weg:rom";
+const INSCHRIFT_IM_SENAT = "SENATVS · POPVLVSQVE · ROMANVS";
+const ZEIGEN_JE_RAUM = 2;
+const DACH_SCHRITT_PX = 160;
+const DACH_HIMMEL_MINDESTENS = 0.25;
 
 function hintergrundOptionen(fassung, misst, extra = {}) {
-  return { fassung: fassung.name, blasen: [...blasenTexte("en"), ...ortsnamen(fassung)], hintergrund: { ferneStadt: FERNE_STADT, raster: RASTER, misst }, schritt: HINTERGRUND_SCHRITT_PX, bilder: BILDER_BIS_DIE_KAMERA_STEHT, ...extra };
+  const aufDemWeg = (fassung.name === "handy" ? ["tag.rom", "tag.satz3"] : ["tag.rom"]).map((schluessel) => ({ id: UNTERWEGS_IN_ROM, texte: [wert(schluessel, "en").join(" ")] }));
+  const blasen = [...blasenTexte("en"), ...ortsnamen(fassung), ...aufDemWeg];
+  return { fassung: fassung.name, blasen, hintergrund: { ferneStadt: FERNE_STADT, raster: RASTER, inschrift: INSCHRIFT_IM_SENAT, misst }, schritt: HINTERGRUND_SCHRITT_PX, bilder: BILDER_BIS_DIE_KAMERA_STEHT, ...extra };
 }
 
 function amOrt(proben, ort, wort) {
@@ -1685,13 +1711,24 @@ function woGestirn(probe, name) {
   return `${wo(probe)}: ${an ? lage : "ausgeblendet"}, ${ganz ? "ganz" : "nicht ganz"} im Fenster, ${Math.round(frei * PROZENT)} % unverdeckt`;
 }
 
+function aufDenWegen(proben, wort) {
+  return RAEUME.map((raum, nummer) => {
+    const naechster = ORTE[nummer + 1];
+    const ab = Math.max(...amOrt(proben, raum, wort).map((probe) => probe.stelle));
+    const bis = Math.min(...amOrt(proben, naechster, wort).map((probe) => probe.stelle));
+    const weg = `Auf dem Weg von ${raum.name} nach ${naechster.name}`;
+    const dort = proben.filter((probe) => probe.stelle > ab && probe.stelle < bis && sichtbarBei(probe, UNTERWEGS_IN_ROM));
+    assert.ok(dort.length > 0, `${wort}: ${weg} steht nie „${wert("tag.rom", "en").join(" ")}“ - die Prüfung misst dann nichts`);
+    return { weg, dort };
+  });
+}
+
 function pruefeSonneAmTag(proben, wort) {
-  for (const ort of TAG_ORTE) {
-    const dort = amOrt(proben, ort, wort);
+  for (const { weg, dort } of aufDenWegen(proben, wort)) {
     const beste = dort.reduce((bisher, probe) => (probe.hintergrund.sonne.frei > bisher.hintergrund.sonne.frei ? probe : bisher));
     assert.ok(
       dort.some((probe) => amHimmelZuSehen(probe.hintergrund.sonne)),
-      `${wort}: Am Ort ${ort.name} ist es Tag, aber die Sonne ist an keiner Stelle ganz im Fenster und frei zu sehen (${woGestirn(beste, "sonne")})`,
+      `${wort}: ${weg} ist es Tag, aber die Sonne ist an keiner Stelle ganz im Fenster und frei zu sehen (${woGestirn(beste, "sonne")})`,
     );
   }
   const hinterDemSchild = proben.filter(({ hintergrund: { sonne, uhr } }) => sonne.an && uhr.an && schneiden(sonne, uhr));
@@ -1713,13 +1750,71 @@ function pruefeMondInDerNacht(proben, wort) {
   assert.deepEqual(nochSonne.slice(0, ZEIGEN).map((probe) => woGestirn(probe, "sonne")), [], `${wort}: Am Schluss ist es Nacht, aber die Sonne ist nicht untergegangen`);
 }
 
-async function sonneUndMond(tab, fassung) {
+function imGespraechIn(proben, raum, wort) {
+  const dort = proben.filter((probe) => raum.blasen.some((blase) => sichtbarBei(probe, blase)));
+  assert.ok(dort.length > 0, `${wort}: Am Ort ${raum.name} ist beim Scrollen nie eine Blase zu sehen - die Prüfung misst dann nichts`);
+  return dort;
+}
+
+function pruefeRaeumeOhneHimmel(proben, wort) {
+  const offeneIn = (raum) => imGespraechIn(proben, raum, wort).filter((probe) => probe.hintergrund.obenOffen.length > 0);
+  const beschreibe = (raum, probe) => {
+    const { obenOffen } = probe.hintergrund;
+    const [{ links, oben }] = obenOffen;
+    const draussen = [...new Set(obenOffen.map(({ was }) => was))].join(", ");
+    return `${raum.name}, ${wo(probe)}: ${draussen} an ${obenOffen.length} Messpunkten, z. B. ${Math.round(links)} px von links, ${Math.round(oben)} px von oben`;
+  };
+  assert.deepEqual(
+    RAEUME.flatMap((raum) => {
+      const offen = offeneIn(raum).slice(0, ZEIGEN_JE_RAUM);
+      return offen.map((probe) => beschreibe(raum, probe));
+    }),
+    [],
+    `${wort}: Der Raum reicht nicht bis zum oberen Bildrand. Während dort gesprochen wird, ist im oberen Drittel des Fensters draußen zu sehen statt Wand oder Dach`,
+  );
+}
+
+function pruefeInschriftGanzZuLesen(proben, wort) {
+  const senat = RAEUME.find((raum) => raum.teil === "ort-senat");
+  const dort = imGespraechIn(proben, senat, wort);
+  assert.ok(dort.every((probe) => probe.hintergrund.inschrift), `${wort}: Im Senat fehlt die Inschrift „${INSCHRIFT_IM_SENAT}“`);
+  const ganz = ({ hintergrund: { inschrift, uhr } }) => {
+    const imFenster = inschrift.links >= -TOLERANZ_PX && inschrift.rechts <= inschrift.fenster + TOLERANZ_PX && inschrift.oben >= -TOLERANZ_PX;
+    return imFenster && !(uhr.an && schneiden(inschrift, uhr));
+  };
+  const [{ hintergrund: { inschrift: { fenster: breite } } }] = dort;
+  const lagen = dort.map(({ hintergrund: { inschrift } }) => `von ${Math.round(inschrift.links)} bis ${Math.round(inschrift.rechts)} px`);
+  const verschiedene = [...new Set(lagen)];
+  const beispiele = verschiedene.slice(0, ZEIGEN).join("; ");
+  assert.ok(
+    dort.some(ganz),
+    `${wort}: Die Inschrift „${INSCHRIFT_IM_SENAT}“ ist im Senat nie ganz zu lesen, das Fenster schneidet sie ab oder das Schild der Uhr verdeckt sie: ${beispiele} bei ${breite} px Breite`,
+  );
+}
+
+async function raeumeSonneUndMond(tab, fassung) {
   const pruefe = (proben, wort) => {
+    pruefeRaeumeOhneHimmel(proben, wort);
+    pruefeInschriftGanzZuLesen(proben, wort);
     pruefeSonneAmTag(proben, wort);
     pruefeMondInDerNacht(proben, wort);
   };
   pruefe(geprueft(await lauf(tab, hintergrundOptionen(fassung, "himmel"))), "Vorwärts");
   pruefe(geprueft(await lauf(tab, hintergrundOptionen(fassung, "himmel", { rueckwaerts: true }))), "Rückwärts");
+}
+
+async function himmelUeberDemDachAmDesktop(tab, fassung) {
+  const zu = [];
+  for (const groesse of [fassung.groesse, TABLET_QUER]) {
+    await tab.resize(groesse);
+    const proben = geprueft(await lauf(tab, hintergrundOptionen(fassung, "oben", { schritt: DACH_SCHRITT_PX })));
+    for (const raum of RAEUME) {
+      const obersteReihe = ({ hintergrund: { obenOffen } }) => obenOffen.filter(({ reihe }) => reihe === 0).length / RASTER;
+      const dort = imGespraechIn(proben, raum, `${groesse.width}×${groesse.height}`);
+      zu.push(...dort.filter((probe) => obersteReihe(probe) < DACH_HIMMEL_MINDESTENS).map((probe) => `${groesse.width}×${groesse.height}, ${raum.name}, ${wo(probe)}: Himmel auf ${Math.round(obersteReihe(probe) * PROZENT)} % der Breite`));
+    }
+  }
+  assert.deepEqual(zu.slice(0, ZEIGEN), [], "Am Desktop endet jeder Raum an seinem Dach, darüber ist Himmel. Hier reicht die Wand bis an den oberen Fensterrand");
 }
 
 async function ferneStadtUeberDenDaechern(tab, fassung) {
@@ -2194,16 +2289,17 @@ const FAELLE = Object.freeze([
   { name: "solange das Hermes-Fenster in der Taverne offen ist, liegt es nicht über dem Telefon des Kochs, vorwärts und rückwärts", nur: "handy", klein: true, ablauf: fensterNebenDemKoch },
   { name: "die Gastmahl-Karte hängt nie über einer Sprechblase, vorwärts und rückwärts", nur: "handy", klein: true, ablauf: karteNebenDenBlasen },
   {
-    name: "tags steht die Sonne an Schlafzimmer, Taverne und Senat frei am Himmel und nie hinter Uhrzeit und Ortsname, am Schluss stehen Mond und Sterne da, vorwärts und rückwärts",
+    name: "während in Schlafzimmer, Taverne oder Senat gesprochen wird, füllt der Raum das Bild bis zum oberen Rand, und die Inschrift im Senat ist ganz zu lesen; auf den Wegen dazwischen steht die Sonne frei am Himmel und nie hinter Uhrzeit und Ortsname, am Schluss stehen Mond und Sterne da, vorwärts und rückwärts",
     nur: "handy",
     klein: true,
-    ablauf: sonneUndMond,
+    ablauf: raeumeSonneUndMond,
   },
-  { name: "im Senat und im Garten schaut die ferne Stadt in der oberen Fensterhälfte über die Dächer", nur: "handy", klein: true, ablauf: ferneStadtUeberDenDaechern },
+  { name: "im Garten schaut die ferne Stadt in der oberen Fensterhälfte über die Dächer", nur: "handy", klein: true, ablauf: ferneStadtUeberDenDaechern },
   { name: "während gesprochen wird, reicht der Boden bis unter die Unterkante des Fensters, darunter ist kein Himmel", nur: "handy", klein: true, ablauf: bodenBisZumRand },
   { name: "der Hinweis „weiter“ steht nur am Anfang der Geschichte, vor der ersten Blase, und kommt rückwärts dort wieder", nur: "handy", klein: true, ablauf: weiterNurAmAnfang },
   { name: "weder die Gastmahl-Karte noch das Hermes-Fenster hängt je über einer Sprechblase, vorwärts und rückwärts", nur: "hochkant", hoch: true, ablauf: karteUndFensterNebenDenBlasen },
   { name: "im hochkant stehenden Fenster ist die Welt größer als im Querformat, die Kamera zeigt einen Ausschnitt statt des ganzen Ortes", nur: "hochkant", hoch: true, ablauf: hochkantGroesserAlsQuer },
+  { name: "über Schlafzimmer, Taverne und Senat ist am Desktop Himmel zu sehen, der Raum endet an seinem Dach, bei 768×1024 und bei 1024×768", nur: "hochkant", hoch: true, ablauf: himmelUeberDemDachAmDesktop },
   { name: "dreht man das Fenster von 768×1024 auf 1024×768 und zurück, wechselt der Ausschnitt ohne Neuladen, und das Bild ist dasselbe wie frisch geladen", nur: "hochkant", hoch: true, ablauf: drehenOhneNeuladen },
   {
     name: "„Julius Caesar“ ist rot, Uhrzeit, Ortsname, Satz und Schlusssatz sind überall gut zu lesen, der Satz steht im Schild (Handy) oder auf eigenem Papier (Desktop), und nichts liegt über dem Schlusssatz, auf Englisch und Deutsch",

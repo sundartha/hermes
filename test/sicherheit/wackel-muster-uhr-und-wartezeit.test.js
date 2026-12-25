@@ -16,8 +16,8 @@ const [, OPTIONEN] = TESTREGELN.rules[REGEL];
 const { zusatz: ZUSATZ } = OPTIONEN;
 const [GELISTET, STELLEN] = Object.entries(ZUSATZ).find(([, muster]) => Object.keys(muster).join() === "feste-wartezeit");
 
-async function wackel(datei, quelltext) {
-  const [ergebnis] = await eslint.lintText(quelltext, { filePath: resolve(WURZEL, datei) });
+async function wackel(datei, quelltext, pruefer = eslint) {
+  const [ergebnis] = await pruefer.lintText(quelltext, { filePath: resolve(WURZEL, datei) });
   return ergebnis.messages.filter((meldung) => meldung.ruleId === REGEL);
 }
 
@@ -113,12 +113,14 @@ test("gelistete Datei ohne feste Wartezeit meldet: Datei aus Liste streichen", a
 });
 
 test("gelistete Datei mit weniger Stellen meldet: Zahl in der Liste senken", async () => {
-  const mehrfach = Object.entries(ZUSATZ).find(([, muster]) => muster["feste-wartezeit"] > 1);
-  assert.ok(mehrfach);
-  const [datei, muster] = mehrfach;
-  const gefunden = await wackel(datei, "await sleep(100);\n");
+  const datei = "test/anrufe/erfunden-mit-zwei-wartezeiten.test.js";
+  const mitZweiGelisteten = new ESLint({
+    cwd: WURZEL,
+    overrideConfig: { files: [datei], rules: { [REGEL]: ["error", { ...OPTIONEN, zusatz: { [datei]: { "feste-wartezeit": 2 } } }] } },
+  });
+  const gefunden = await wackel(datei, "await sleep(100);\n", mitZweiGelisteten);
   assert.equal(gefunden.length, 1);
-  assert.equal(gefunden[0].message, `Zahl in der Liste senken: ${datei} hat das Muster feste-wartezeit nur noch 1-mal, gelistet sind ${muster["feste-wartezeit"]}.`);
+  assert.equal(gefunden[0].message, `Zahl in der Liste senken: ${datei} hat das Muster feste-wartezeit nur noch 1-mal, gelistet sind 2.`);
 });
 
 test("die Uhr in einer gelisteten Datei wird weiter gemeldet, wenn nur Wartezeiten gelistet sind", async () => {
@@ -129,7 +131,6 @@ test("die Uhr in einer gelisteten Datei wird weiter gemeldet, wenn nur Wartezeit
 
 const EINGEFROREN = {
   "test/anrufe/el-lookup-webhook.test.js": 1,
-  "test/conversation-driver-contract.js": 3,
   "test/rueckfrage/el-consult-neustart.test.js": 5,
   "test/sicherheit/fehler-log.test.js": 1,
 };

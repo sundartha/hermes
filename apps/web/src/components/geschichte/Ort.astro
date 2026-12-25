@@ -1,10 +1,13 @@
 ---
-// Ein Ort in der Welt: Zeichnung hinten, Platz für Figuren in der Mitte (Slot), Zeichnung davor.
-const { teil, x, hinten, vorn, vornHinter = false } = Astro.props;
+// Ein Ort in der Welt: Zeichnung hinten, das Dach (nur bei Räumen), Platz für Figuren in der Mitte (Slot), Zeichnung davor.
+import Dach from "./Dach.astro";
+
+const { teil, x, hinten, vorn, vornHinter = false, dach = null } = Astro.props;
 ---
 
 <div class="f-ort" data-teil={teil} data-x={x} style={`left:${x}em`}>
-  <svg class="f-svg" viewBox="0 0 160 100"><Fragment set:html={hinten} /></svg>
+  <svg class:list={["f-svg", { "f-raum": dach }]} viewBox="0 0 160 100"><Fragment set:html={hinten} /></svg>
+  {dach && <Dach {...dach} />}
   <slot />
   <svg class:list={["f-svg", "f-vorn", { "f-vorn-flach": vornHinter }]} viewBox="0 0 160 100"><Fragment set:html={vorn} /></svg>
 </div>

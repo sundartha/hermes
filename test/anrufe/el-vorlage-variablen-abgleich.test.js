@@ -31,7 +31,7 @@ for (const datei of AGENT_DATEIEN) {
       fehlend,
       [],
       `${datei} benutzt ${fehlend.join(", ")} - der Anrufstart schickt das NICHT mit. ` +
-        "Das ist der Close-1008-Fall (tasks/spike2-messung.jsonl:12): der Platzhalter " +
+        "Das ist der Close-1008-Fall: der Platzhalter " +
         "bleibt unaufgeloest, der Anbieter bricht das Gespraech vor dem ersten Wort ab.",
     );
     assert.ok(

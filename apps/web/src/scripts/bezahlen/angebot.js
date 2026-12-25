@@ -1,5 +1,5 @@
 import { fetchPlans, fetchUpgradePreview } from "../../lib/api.js";
-import { getLang, t } from "../../lib/i18n.js";
+import { fuelleText, getLang, t } from "../../lib/i18n.js";
 import { formatPlanPrice } from "../../lib/plans.js";
 import { fill, periodEndDay } from "../../lib/subscribe.js";
 
@@ -25,7 +25,8 @@ async function ladeProAngebot({ subscription: { cancelAt }, publishableKey }) {
 function zeichneProAngebot(geladen) {
   angebot = geladen;
   const { betrag, preis, hebtKuendigungAuf } = angebot;
-  element("aboProText").textContent = fill(t("buchen.proText"), { betrag, preis });
+  element("aboProPreis").textContent = preis;
+  fuelleText(element("aboProText"), "buchen.proText", { betrag, preis });
   element("aboProKuendigung").hidden = !hebtKuendigungAuf;
   element("zuPro").textContent = fill(t("buchen.zuPro"), { betrag });
   element("zuPro").disabled = false;

@@ -180,6 +180,7 @@ const meldeNichtAbgespielt = ({ call, store }: { call: Pick<Anruf, "id">; store:
 
 interface Annahme {
   call: Anruf;
+  calleeId: Bein;
   store: Speicher;
   config: Konfiguration;
   now: () => number;
@@ -187,8 +188,13 @@ interface Annahme {
   ende: () => Promise<unknown>;
 }
 
-async function nimmAbgehobenAn({ call, store, config, now, beineAuf, ende }: Annahme): Promise<Anruf | null> {
+async function haltKennungFuerNachfrageFest({ call, calleeId, store }: Pick<Annahme, "call" | "calleeId" | "store">) {
+  if (!call.callControlId && calleeId) await store.recordCallControlId(call.id, calleeId);
+}
+
+async function nimmAbgehobenAn({ call, calleeId, store, config, now, beineAuf, ende }: Annahme): Promise<Anruf | null> {
   try {
+    await haltKennungFuerNachfrageFest({ call, calleeId, store });
     const abgehobenAt = abgehobenAtVon(await store.markAnswered(call.id)) ?? new Date(now()).toISOString();
     const dauerS = await setzeHoechstdauerAbAbheben({ store, minutenJeTarif: config.billing.minutenJeTarif, call, abgehobenAt });
     if (dauerS > 0) return { ...call, maxDurationS: dauerS };
@@ -338,7 +344,7 @@ const vermerkeNichtAbgespieltIn = (store: Speicher) => (call: Pick<Anruf, "id">)
 
 async function legeLeitungNachEndeAuf({ auflegen, call, ereignis }: { auflegen: LeitungAuflegen; call: Anruf; ereignis: Anfrage["ereignis"] }): Promise<void> {
   if (!ereignis.ereignis || ereignis.ereignis === CALL_CONTROL_EREIGNIS.AUFGELEGT || !ereignis.callControlId) return;
-  await legeBeinAuf(auflegen, call, ereignis.callControlId);
+  await auflegen.legeAuf({ call, leitung: ereignis.callControlId, weg: "callControl", meldetSichNoch: true }).catch(fehlerMelder("auflegen", call.id));
 }
 
 async function merkeLeitung({ vorspannZustand, call, ereignis }: { vorspannZustand: ZustandsAblage; call: Anruf; ereignis: Anfrage["ereignis"] }): Promise<void> {
@@ -408,7 +414,7 @@ export function makeVorspannAblauf({
   async function beiAbgehoben({ call: gerufen, zustand, zugang }: Auftrag & { zugang: Zugang }) {
     if (gerufen.status !== ANRUF_AKTIV || !(await vorspannZustand.beanspruecheAbgehoben(zustandsRef(gerufen)))) return;
     const call = await nimmAbgehobenAn({
-      call: gerufen, store, config, now,
+      call: gerufen, calleeId: zustand.calleeId, store, config, now,
       beineAuf: () => legeBeideBeineAufMitUhr({ call: gerufen, zustand }),
       ende: () => beiAufgelegt({ call: gerufen, zustand, vomElBein: false, abgehoben: true }),
     });
