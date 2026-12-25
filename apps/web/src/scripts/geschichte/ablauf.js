@@ -2,12 +2,13 @@ import { LANG_EVENT, t } from "../../lib/i18n.js";
 import daten from "../../lib/geschichte/ablauf.json";
 import handy from "../../lib/geschichte/handy.json";
 import desktop from "../../lib/geschichte/desktop.json";
-import { glatt, klemme, spur, strecke } from "./rechnen.js";
+import { glatt, imRahmen, klemme, spur, strecke } from "./rechnen.js";
 import { neuerBote } from "./bote.js";
 import { neueKamera } from "./kamera.js";
 import { neuerHimmel } from "./himmel.js";
 
 const LAGEN = { handy, desktop };
+const HOCHKANT_WIE_IN_DESKTOP_CSS = "(max-aspect-ratio: 1/1)";
 
 const RUHIG_MEDIUM = "(prefers-reduced-motion: reduce)";
 const SEKUNDE_MS = 1000;
@@ -27,7 +28,7 @@ const FUEHRUNG_AUS_ANFANG = 0.45;
 const FUEHRUNG_AUS_LAENGE = 0.55;
 const FRACHT_MIN = 0.01;
 const IM_BILD = 0.999;
-const FUEHRUNG = { bild: 160, fuss: 10, ein: 0.5, aus: [FUEHRUNG_AUS_ANFANG, FUEHRUNG_AUS_LAENGE] };
+const FUEHRUNG = { fuss: 10, ein: 0.5, aus: [FUEHRUNG_AUS_ANFANG, FUEHRUNG_AUS_LAENGE] };
 
 const klappe = (element, an) => element.classList.toggle("da", an);
 
@@ -170,6 +171,17 @@ function zeigeStatisten(statisten, stand) {
   statisten.forEach((element) => element.style.setProperty("transform", `rotate(${(Number(element.dataset.neigung) * hoert).toFixed(ZIFFERN)}deg)`));
 }
 
+function lageFuer(fassung) {
+  const { hoch, ...lage } = LAGEN[fassung];
+  return hoch && matchMedia(HOCHKANT_WIE_IN_DESKTOP_CSS).matches ? { ...lage, ...hoch } : lage;
+}
+
+function setzeLage(element, lage, rahmenBreite) {
+  element.style.setProperty("left", `${imRahmen(lage.x, rahmenBreite).toFixed(LAGE_STELLEN)}em`);
+  element.style.setProperty("top", `${lage.y}em`);
+  element.style.setProperty("width", `${lage.breite}em`);
+}
+
 function zeigeFenster(element, lage, stand) {
   const offen = ausklang(strecke(stand, ...lage.ein)) * (1 - glatt(strecke(stand, ...lage.aus)));
   element.style.setProperty("visibility", offen > SICHTBAR_AB ? "visible" : "hidden");
@@ -218,7 +230,7 @@ function dieFiguren(section) {
 class Geschichte {
   constructor(section, fassung) {
     this.section = section;
-    this.lage = LAGEN[fassung];
+    this.fassung = fassung;
     this.staende = dieStaende(section);
     this.figuren = dieFiguren(section);
     this.statisten = [...section.querySelectorAll("[data-neigung]")];
@@ -226,8 +238,8 @@ class Geschichte {
     this.vorn = this.teile.vorn;
     this.blasen = blasenDerSection(section);
     this.orte = [...section.querySelectorAll("[data-x]")];
-    this.kamera = neueKamera(this.lage.halte, section.querySelector(".f-r"), this.teile.welt);
-    this.himmel = neuerHimmel({ "lage": this.lage, "mass": this.kamera.mass, "uhr": this.teile.uhr, "rahmen": section.querySelector(".f-r") });
+    this.kamera = neueKamera(section.querySelector(".f-r"), this.teile.welt);
+    this.himmel = neuerHimmel({ "mass": this.kamera.mass, "uhr": this.teile.uhr, "rahmen": section.querySelector(".f-r") });
     this.bote = neuerBote(this.teile.bote, this);
     this.fuehrungsdaten = { "g": 0, "x": 0, "y": 0, "w": 0, "rot": 0, "luft": 0, "nach": () => {} };
     this.weg = wegTabelle(daten.stuecke);
@@ -287,9 +299,13 @@ class Geschichte {
     const { section, vorn } = this;
     section.style.setProperty("--pa", `${section.getBoundingClientRect().top + scrollY + vorn.offsetTop}px`);
     section.style.setProperty("--pl", `${Math.max(1, section.offsetHeight - this.teile.buehne.offsetHeight)}px`);
-    this.kamera.messe();
-    this.himmel.messe();
-    this.bote.messe();
+    this.lage = lageFuer(this.fassung);
+    this.kamera.messe(this.lage);
+    this.himmel.messe(this.lage);
+    this.bote.messe(this.lage);
+    const rahmenBreite = this.kamera.mass.breite;
+    setzeLage(this.teile["hermes-fenster"], this.lage.fenster, rahmenBreite);
+    setzeLage(this.teile.gastmahl, this.lage.zettel, rahmenBreite);
   }
 
   lies() {
@@ -310,7 +326,7 @@ class Geschichte {
   fuehrung() {
     const bild = this.section.querySelector(".f-r").getBoundingClientRect();
     const section = this.section.getBoundingClientRect();
-    const em = bild.width / FUEHRUNG.bild;
+    const { em } = this.kamera.mass;
     const [links, oben, dreh, groesse] = this.bote.lageBei(this.stand);
     const hoehe = innerHeight;
     const von = klemme(1 - section.top / (FUEHRUNG.ein * hoehe));
