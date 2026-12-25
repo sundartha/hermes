@@ -64,6 +64,8 @@ const proMitVorgemerktemStarter = (felder, rest) =>
 
 const haltUhrAn = (t) => t.mock.timers.enable({ apis: ["Date"], now: JETZT * 1000 });
 const beauftrage = (h, prorationDate = JETZT) => h.sende(AUFTRAG, { body: { prorationDate } });
+const beauftrageUndHebeAuf = (h, prorationDate = JETZT) => h.sende(AUFTRAG, { body: { prorationDate, liftsCancellation: true } });
+const auftragBei = (kuendigungSteht) => (kuendigungSteht ? beauftrageUndHebeAuf : beauftrage);
 const abgebucht = (stripe) => stripe.wechselrechnungen().map(({ amount_paid }) => amount_paid);
 
 async function pruefeAbo(h, { tarif, endetAm = null, wechsel = null }) {
@@ -128,7 +130,7 @@ for (const { fall, stripe: aufbau, endetAm } of PRO_MIT_VORMERKUNG) {
     await mitKunde({ stripe, kopie: kopie("business", endetAm) }, async (h) => {
       const vorschau = await h.hole(VORSCHAU);
       assert.equal(vorschau.body.amountCents, 0, "dem Kunden wurden 0 Cent angezeigt");
-      assert.deepEqual(await beauftrage(h, vorschau.body.prorationDate), ERLEDIGT);
+      assert.deepEqual(await auftragBei(endetAm !== undefined)(h, vorschau.body.prorationDate), ERLEDIGT);
       await proLaeuftWeiter(h);
       pruefeMailsNachAufheben(h, endetAm !== undefined);
     });
@@ -158,12 +160,13 @@ for (const { fall, aufruf, aufbau, vorher } of VORMERKUNG_BLEIBT) {
   test(`Pro, ${fall}: 502, der Stand zeigt die Vormerkung weiter, ein neuer Klick hebt sie auf, ${mailNachAufheben(kuendigungAufgehoben)}`, async (t) => {
     haltUhrAn(t);
     const stoerung = { [aufruf]: meldetFehler };
+    const sendeAuftrag = auftragBei(kuendigungAufgehoben);
     await mitKunde({ stripe: aufbau({ stoerung }), kopie: kopie("business", vorher.endetAm) }, async (h) => {
-      assert.deepEqual(await beauftrage(h), NICHT_VERFUEGBAR);
+      assert.deepEqual(await sendeAuftrag(h), NICHT_VERFUEGBAR);
       await pruefeAbo(h, vorher);
       assert.deepEqual(h.mails, [], "solange die Vormerkung steht, kommt keine Mail");
       delete stoerung[aufruf];
-      assert.deepEqual(await beauftrage(h), ERLEDIGT);
+      assert.deepEqual(await sendeAuftrag(h), ERLEDIGT);
       await proLaeuftWeiter(h);
       pruefeMailsNachAufheben(h, kuendigungAufgehoben);
     });
@@ -197,7 +200,7 @@ for (const { art, felder } of KUENDIGUNGEN) {
     const stripe = stripeMitAbo(felder);
     await mitKunde({ stripe, kopie: kopie("starter", felder.cancel_at) }, async (h) => {
       const { amountCents, prorationDate } = (await h.hole(VORSCHAU)).body;
-      assert.deepEqual(await beauftrage(h, prorationDate), ERLEDIGT);
+      assert.deepEqual(await beauftrageUndHebeAuf(h, prorationDate), ERLEDIGT);
       assert.deepEqual(abgebucht(stripe), [amountCents]);
       await proLaeuftWeiter(h);
       await stripeMeldetAbo(h, stripe);
@@ -225,7 +228,7 @@ test("Starter mit Kündigung, Wechsel zu Pro, der Abgleich nach dem Auftrag sche
   };
   const stripe = gekuendigterStarter({ stoerung });
   await mitKunde({ stripe, kopie: GEKUENDIGTER_STARTER }, async (h) => {
-    assert.deepEqual(await beauftrage(h), ERLEDIGT);
+    assert.deepEqual(await beauftrageUndHebeAuf(h), ERLEDIGT);
     assert.equal(naechsteListeScheitert, false, "Testaufbau: der Abgleich nach dem Auftrag hat Stripe gelesen und ist gescheitert");
     await stripeMeldetAbo(h, stripe);
     await proLaeuftWeiter(h);
@@ -247,7 +250,7 @@ test("Starter mit Kündigung, Wechsel zu Pro, die Stripe-Meldung zum Endstand ko
   const stripe = gekuendigterStarter({ stoerung });
   await mitKunde({ stripe, kopie: GEKUENDIGTER_STARTER }, async (h) => {
     kunde = h;
-    assert.deepEqual(await beauftrage(h), ERLEDIGT);
+    assert.deepEqual(await beauftrageUndHebeAuf(h), ERLEDIGT);
     await proLaeuftWeiter(h);
     pruefeNurTarifwechselMail(h);
   });
@@ -269,7 +272,7 @@ test("Pro mit Kündigung, Auftrag Pro, die Stripe-Meldung zum Endstand kommt an,
   const stripe = stripeMitAbo({ preis: PRO, ...ZUM_MONATSENDE }, { stoerung });
   await mitKunde({ stripe, kopie: kopie("business", PERIODE.ende) }, async (h) => {
     kunde = h;
-    assert.deepEqual(await beauftrage(h), ERLEDIGT);
+    assert.deepEqual(await beauftrageUndHebeAuf(h), ERLEDIGT);
     assert.ok(gemeldet, "Testaufbau: die Stripe-Meldung kam, während der Auftrag lief");
     await proLaeuftWeiter(h);
     pruefeEineRuecknahme(h);
@@ -282,7 +285,7 @@ test("Starter mit Kündigung im ersten Monat nach einem Wechsel von Pro, der alt
   const alterZeitplan = zeitplan([phase(PRO, { beginn: VORPERIODE, ende: PERIODE.beginn }), phase(STARTER, PERIODE)], 1);
   const stripe = stripeMitAbo({ ...ZUM_MONATSENDE, schedule: ZEITPLAN }, { objekte: [alterZeitplan] });
   await mitKunde({ stripe, kopie: GEKUENDIGTER_STARTER }, async (h) => {
-    assert.deepEqual(await beauftrage(h), ERLEDIGT);
+    assert.deepEqual(await beauftrageUndHebeAuf(h), ERLEDIGT);
     await proLaeuftWeiter(h);
   });
   assert.equal(stripe.objekt(KUNDE.abo).schedule, null);
@@ -292,7 +295,7 @@ test("Starter mit Kündigung, Doppelklick auf den Wechsel zu Pro: beide Antworte
   haltUhrAn(t);
   const stripe = gekuendigterStarter();
   await mitKunde({ stripe, kopie: GEKUENDIGTER_STARTER }, async (h) => {
-    assert.deepEqual(await Promise.all([beauftrage(h), beauftrage(h)]), [ERLEDIGT, ERLEDIGT]);
+    assert.deepEqual(await Promise.all([beauftrageUndHebeAuf(h), beauftrageUndHebeAuf(h)]), [ERLEDIGT, ERLEDIGT]);
     await proLaeuftWeiter(h);
   });
   assert.deepEqual(abgebucht(stripe), [WECHSELBETRAG.amount_due]);
@@ -314,7 +317,7 @@ for (const { fall, aufbau, prorationDate, antwort } of GESCHEITERTE_WECHSEL) {
     haltUhrAn(t);
     const stripe = gekuendigterStarter(aufbau);
     await mitKunde({ stripe, kopie: GEKUENDIGTER_STARTER }, async (h) => {
-      assert.deepEqual(await beauftrage(h, prorationDate), antwort);
+      assert.deepEqual(await beauftrageUndHebeAuf(h, prorationDate), antwort);
       await starterBleibtGekuendigt(h);
       assert.deepEqual(h.mails, []);
     });
@@ -326,7 +329,7 @@ test("Starter mit Kündigung, Bank verlangt Freigabe: die Kündigung bleibt bis 
   haltUhrAn(t);
   const stripe = gekuendigterStarter({ zahlungen: [ZAHLUNG.FREIGABE] });
   await mitKunde({ stripe, kopie: GEKUENDIGTER_STARTER }, async (h) => {
-    const { status, body } = await beauftrage(h);
+    const { status, body } = await beauftrageUndHebeAuf(h);
     assert.deepEqual([status, body.status], [200, "requires_action"], `Antwort: ${JSON.stringify(body)}`);
     await starterBleibtGekuendigt(h);
 
@@ -335,7 +338,7 @@ test("Starter mit Kündigung, Bank verlangt Freigabe: die Kündigung bleibt bis 
     await stripeMeldetAbo(h, stripe);
     await proBleibtGekuendigt(h);
 
-    assert.deepEqual(await beauftrage(h), ERLEDIGT);
+    assert.deepEqual(await beauftrageUndHebeAuf(h), ERLEDIGT);
     await proLaeuftWeiter(h);
     pruefeTarifwechselUndRuecknahme(h);
   });
@@ -346,9 +349,9 @@ test("Starter mit Kündigung, der Kunde kündigt während der offenen Freigabe e
   haltUhrAn(t);
   const stripe = gekuendigterStarter({ zahlungen: [ZAHLUNG.FREIGABE] });
   await mitKunde({ stripe, kopie: GEKUENDIGTER_STARTER }, async (h) => {
-    assert.equal((await beauftrage(h)).body.status, "requires_action");
+    assert.equal((await beauftrageUndHebeAuf(h)).body.status, "requires_action");
     assert.deepEqual(await h.sende(KUENDIGEN), ERLEDIGT);
-    assert.deepEqual(await beauftrage(h), ABGELEHNT);
+    assert.deepEqual(await beauftrageUndHebeAuf(h), ABGELEHNT);
     await starterBleibtGekuendigt(h);
   });
   assert.deepEqual(abgebucht(stripe), [0]);
@@ -359,10 +362,10 @@ for (const ausgang of [ZAHLUNG.LAEUFT, ZAHLUNG.ABO_HINKT_NACH]) {
     haltUhrAn(t);
     const stripe = gekuendigterStarter({ zahlungen: [ausgang] });
     await mitKunde({ stripe, kopie: GEKUENDIGTER_STARTER }, async (h) => {
-      assert.deepEqual(await beauftrage(h), LAEUFT_NOCH);
+      assert.deepEqual(await beauftrageUndHebeAuf(h), LAEUFT_NOCH);
       await starterBleibtGekuendigt(h);
       stripe.zahlungAbschliessen();
-      assert.deepEqual(await beauftrage(h), ERLEDIGT);
+      assert.deepEqual(await beauftrageUndHebeAuf(h), ERLEDIGT);
       await proLaeuftWeiter(h);
     });
     assert.deepEqual(abgebucht(stripe), [WECHSELBETRAG.amount_due]);
@@ -395,16 +398,17 @@ for (const { fall, felder, endetAm, kuendigtDanach, pruefe } of FREIGEGEBENE_WEC
   test(`Wechsel zu Pro mit Bankfreigabe, die Seite schickt denselben Auftrag danach noch einmal, der Kunde hat ${fall}`, async (t) => {
     haltUhrAn(t);
     const stripe = stripeMitAbo(felder, { zahlungen: [ZAHLUNG.FREIGABE] });
+    const sendeAuftrag = auftragBei(endetAm !== null);
     await mitKunde({ stripe, kopie: kopie("starter", endetAm) }, async (h) => {
       const { prorationDate } = (await h.hole(VORSCHAU)).body;
       t.mock.timers.tick(EINE_MINUTE_MS);
-      const { body } = await beauftrage(h, prorationDate);
+      const { body } = await sendeAuftrag(h, prorationDate);
       assert.equal(body.status, "requires_action", `Antwort: ${JSON.stringify(body)}`);
       stripe.zahlungAbschliessen(body.clientSecret);
       t.mock.timers.tick(EINE_MINUTE_MS);
       if (kuendigtDanach) assert.deepEqual(await h.sende(KUENDIGEN), ERLEDIGT);
       t.mock.timers.tick(EINE_MINUTE_MS);
-      assert.deepEqual(await beauftrage(h, prorationDate), ERLEDIGT);
+      assert.deepEqual(await sendeAuftrag(h, prorationDate), ERLEDIGT);
       await pruefe(h);
     });
     assert.deepEqual(abgebucht(stripe), [WECHSELBETRAG.amount_due]);
@@ -419,13 +423,13 @@ const ZWEITER_VERSUCH = [
     erwartet: "requires_action",
     schliesseAb: async (h, { stripe, clientSecret, prorationDate }) => {
       stripe.zahlungAbschliessen(clientSecret);
-      assert.deepEqual(await beauftrage(h, prorationDate), ERLEDIGT);
+      assert.deepEqual(await beauftrageUndHebeAuf(h, prorationDate), ERLEDIGT);
     },
   },
 ];
 
 for (const { fall, zahlungen, erwartet = "done", schliesseAb } of ZWEITER_VERSUCH) {
-  test(`Der Wechsel zu Pro scheitert bei Stripe, der Kunde kündigt und schickt denselben Wechsel dann noch einmal (${fall}): das bezahlte Pro läuft ohne Kündigung weiter, eine Abbuchung`, async (t) => {
+  test(`Der Wechsel zu Pro scheitert bei Stripe, der Kunde kündigt und schickt denselben Wechsel dann mit dem Willen, die Kündigung aufzuheben, noch einmal (${fall}): das bezahlte Pro läuft ohne Kündigung weiter, eine Abbuchung`, async (t) => {
     haltUhrAn(t);
     const stoerung = { [STRIPE_AUFTRAG.TARIF_WECHSELN]: meldetFehler };
     const stripe = stripeMitAbo({}, { stoerung, zahlungen });
@@ -435,7 +439,7 @@ for (const { fall, zahlungen, erwartet = "done", schliesseAb } of ZWEITER_VERSUC
       delete stoerung[STRIPE_AUFTRAG.TARIF_WECHSELN];
       assert.deepEqual(await h.sende(KUENDIGEN), ERLEDIGT);
       await starterBleibtGekuendigt(h);
-      const { body } = await beauftrage(h, prorationDate);
+      const { body } = await beauftrageUndHebeAuf(h, prorationDate);
       assert.equal(body.status, erwartet, `Antwort: ${JSON.stringify(body)}`);
       await schliesseAb(h, { stripe, clientSecret: body.clientSecret, prorationDate });
       await proLaeuftWeiter(h);
@@ -449,7 +453,7 @@ const ERLEDIGTE_PRO_AUFTRAEGE = [
     fall: "Starter mit Kündigung wechselte zu Pro",
     aufbau: () => gekuendigterStarter(),
     tarif: "starter",
-    erledige: async (h) => assert.deepEqual(await beauftrage(h), ERLEDIGT),
+    erledige: async (h) => assert.deepEqual(await beauftrageUndHebeAuf(h), ERLEDIGT),
     abbuchungen: [WECHSELBETRAG.amount_due],
   },
   {
@@ -457,8 +461,8 @@ const ERLEDIGTE_PRO_AUFTRAEGE = [
     aufbau: () => gekuendigterStarter({ zahlungen: [ZAHLUNG.FREIGABE] }),
     tarif: "starter",
     erledige: async (h, stripe) => {
-      stripe.zahlungAbschliessen((await beauftrage(h)).body.clientSecret);
-      assert.deepEqual(await beauftrage(h), ERLEDIGT);
+      stripe.zahlungAbschliessen((await beauftrageUndHebeAuf(h)).body.clientSecret);
+      assert.deepEqual(await beauftrageUndHebeAuf(h), ERLEDIGT);
     },
     abbuchungen: [WECHSELBETRAG.amount_due],
   },
@@ -468,9 +472,9 @@ const ERLEDIGTE_PRO_AUFTRAEGE = [
     tarif: "starter",
     erledige: async (h, _stripe, stoerung) => {
       Object.assign(stoerung, { [STRIPE_AUFTRAG.ABO_AENDERN]: meldetFehler });
-      assert.deepEqual(await beauftrage(h), NICHT_VERFUEGBAR);
+      assert.deepEqual(await beauftrageUndHebeAuf(h), NICHT_VERFUEGBAR);
       Object.assign(stoerung, { [STRIPE_AUFTRAG.ABO_AENDERN]: undefined });
-      assert.deepEqual(await beauftrage(h), ERLEDIGT);
+      assert.deepEqual(await beauftrageUndHebeAuf(h), ERLEDIGT);
     },
     abbuchungen: [WECHSELBETRAG.amount_due],
   },
@@ -485,9 +489,9 @@ const ERLEDIGTE_PRO_AUFTRAEGE = [
           return antworten();
         },
       });
-      assert.deepEqual(await beauftrage(h), NICHT_VERFUEGBAR);
+      assert.deepEqual(await beauftrageUndHebeAuf(h), NICHT_VERFUEGBAR);
       Object.assign(stoerung, { [STRIPE_AUFTRAG.ABO_AENDERN]: undefined, [STRIPE_AUFTRAG.ABO_MERKMAL]: undefined });
-      assert.deepEqual(await beauftrage(h), ERLEDIGT);
+      assert.deepEqual(await beauftrageUndHebeAuf(h), ERLEDIGT);
     },
     abbuchungen: [WECHSELBETRAG.amount_due],
   },
@@ -497,7 +501,7 @@ const ERLEDIGTE_PRO_AUFTRAEGE = [
     tarif: "starter",
     erledige: async (h, _stripe, stoerung) => {
       Object.assign(stoerung, { [STRIPE_AUFTRAG.ABO_AENDERN]: meldetFehler });
-      assert.deepEqual(await beauftrage(h), NICHT_VERFUEGBAR);
+      assert.deepEqual(await beauftrageUndHebeAuf(h), NICHT_VERFUEGBAR);
       Object.assign(stoerung, { [STRIPE_AUFTRAG.ABO_AENDERN]: undefined });
       assert.deepEqual(await h.sende(ZURUECKNEHMEN), ERLEDIGT);
     },
@@ -507,7 +511,7 @@ const ERLEDIGTE_PRO_AUFTRAEGE = [
     fall: "Pro mit Kündigung lief auf Wunsch weiter",
     aufbau: () => stripeMitAbo({ preis: PRO, ...ZUM_MONATSENDE }),
     tarif: "business",
-    erledige: async (h) => assert.deepEqual(await beauftrage(h), ERLEDIGT),
+    erledige: async (h) => assert.deepEqual(await beauftrageUndHebeAuf(h), ERLEDIGT),
     abbuchungen: [],
   },
 ];
@@ -522,7 +526,7 @@ for (const { fall, aufbau, tarif, erledige, abbuchungen } of ERLEDIGTE_PRO_AUFTR
       await proLaeuftWeiter(h);
       t.mock.timers.tick(EINE_MINUTE_MS);
       assert.deepEqual(await h.sende(KUENDIGEN), ERLEDIGT);
-      await beauftrage(h);
+      await beauftrageUndHebeAuf(h);
       await proBleibtGekuendigt(h);
     });
     assert.deepEqual(abgebucht(stripe), abbuchungen);
@@ -558,10 +562,10 @@ for (const { fall, stoerung: ausfall, ausloesen } of AUFHEBEN_SCHEITERT) {
     const stoerung = { [STRIPE_AUFTRAG.ABO_AENDERN]: ausfall };
     const stripe = gekuendigterStarter({ stoerung });
     await mitKunde({ stripe, kopie: GEKUENDIGTER_STARTER }, async (h) => {
-      await ausloesen(async () => assert.deepEqual(await beauftrage(h), NICHT_VERFUEGBAR));
+      await ausloesen(async () => assert.deepEqual(await beauftrageUndHebeAuf(h), NICHT_VERFUEGBAR));
       await proBleibtGekuendigt(h);
       delete stoerung[STRIPE_AUFTRAG.ABO_AENDERN];
-      assert.deepEqual(await beauftrage(h), ERLEDIGT);
+      assert.deepEqual(await beauftrageUndHebeAuf(h), ERLEDIGT);
       await proLaeuftWeiter(h);
       pruefeTarifwechselUndRuecknahme(h);
     });
@@ -578,4 +582,76 @@ test("Pro mit vorgemerktem Starter und ohne Kündigung, der erste Pro-Auftrag mi
   });
   assert.deepEqual(stripe.schreibzugriffe().filter(({ name }) => name === STRIPE_AUFTRAG.ZEITPLAN_LOESEN), []);
   assert.deepEqual(abgebucht(stripe), []);
+});
+
+const KUENDIGUNG_NICHT_GESEHEN = [
+  { angabe: "die Seite meldet, dass sie den Hinweis nicht gezeigt hat", eingabe: { liftsCancellation: false } },
+  { angabe: "die Seite sagt nichts dazu", eingabe: {} },
+];
+const UNGESEHENE_KUENDIGUNG = antwortMit(409, { error: "cancellation_pending" });
+const FRUEHERER_AUFTRAG = Object.freeze({ metadata: { pro_auftrag: `${JETZT - MEHR_ALS_EINE_VIERTELSTUNDE}:gekuendigt` } });
+const GEKUENDIGT_IM_ALTEN_TAB = [
+  ...KUENDIGUNGEN.map(({ art, felder }) => ({
+    fall: `Starter ist inzwischen gekündigt ${art}`,
+    aufbau: () => stripeMitAbo(felder),
+    vorher: { tarif: "starter", endetAm: felder.cancel_at },
+  })),
+  ...KUENDIGUNGEN.map(({ art, felder }) => ({
+    fall: `Pro läuft schon aus einem früheren Auftrag und ist gekündigt ${art}`,
+    aufbau: () => stripeMitAbo({ preis: PRO, ...FRUEHERER_AUFTRAG, ...felder }),
+    vorher: { tarif: "business", endetAm: felder.cancel_at },
+  })),
+];
+
+for (const { fall, aufbau, vorher } of GEKUENDIGT_IM_ALTEN_TAB) {
+  for (const { angabe, eingabe } of KUENDIGUNG_NICHT_GESEHEN) {
+    test(`${fall}, Auftrag Pro, ${angabe}: 409 cancellation_pending, die Kündigung bleibt, keine Abbuchung, keine Mail, bei Stripe ändert sich nichts`, async (t) => {
+      haltUhrAn(t);
+      const stripe = aufbau();
+      await mitKunde({ stripe, kopie: kopie(vorher.tarif, vorher.endetAm) }, async (h) => {
+        assert.deepEqual(await h.sende(AUFTRAG, { body: { prorationDate: JETZT, ...eingabe } }), UNGESEHENE_KUENDIGUNG);
+        await pruefeAbo(h, vorher);
+        assert.deepEqual(h.mails, []);
+      });
+      assert.deepEqual(stripe.schreibzugriffe(), []);
+    });
+  }
+}
+
+test("Pro ist gekündigt und zugleich ist Starter vorgemerkt, Auftrag Pro ohne Angabe zur Kündigung: 409 cancellation_pending, bei Stripe ändert sich nichts, auch der vorgemerkte Starter bleibt", async (t) => {
+  haltUhrAn(t);
+  const stripe = proMitVorgemerktemStarter({ ...ZUM_MONATSENDE, ...FRUEHERER_AUFTRAG });
+  await mitKunde({ stripe, kopie: kopie("business", PERIODE.ende) }, async (h) => {
+    assert.deepEqual(await beauftrage(h), UNGESEHENE_KUENDIGUNG);
+    assert.deepEqual(h.mails, []);
+  });
+  assert.deepEqual(stripe.schreibzugriffe(), []);
+});
+
+test("Starter ohne Kündigung, der Kunde kündigt während der offenen Bankfreigabe, die Seite schickt denselben Auftrag noch einmal: 409 cancellation_pending, nichts wird abgebucht, die Kündigung bleibt", async (t) => {
+  haltUhrAn(t);
+  const stripe = stripeMitAbo({}, { zahlungen: [ZAHLUNG.FREIGABE] });
+  await mitKunde({ stripe, kopie: kopie("starter") }, async (h) => {
+    assert.equal((await beauftrage(h)).body.status, "requires_action");
+    assert.deepEqual(await h.sende(KUENDIGEN), ERLEDIGT);
+    const vorher = stripe.schreibzugriffe().length;
+    assert.deepEqual(await beauftrage(h), UNGESEHENE_KUENDIGUNG);
+    assert.equal(stripe.schreibzugriffe().length, vorher, "der zweite Auftrag ändert bei Stripe nichts");
+    await starterBleibtGekuendigt(h);
+  });
+  assert.deepEqual(abgebucht(stripe), [0]);
+});
+
+test("Starter ohne Kündigung, der Kunde kündigt im Stripe-Kundenportal, während die Zahlung für Pro noch läuft, die Seite schickt denselben Auftrag noch einmal: „processing“, damit niemand ein zweites Mal bestellt, und die Kündigung bleibt auch unter Pro", async (t) => {
+  haltUhrAn(t);
+  const stripe = stripeMitAbo({}, { zahlungen: [ZAHLUNG.LAEUFT] });
+  await mitKunde({ stripe, kopie: kopie("starter") }, async (h) => {
+    assert.deepEqual(await beauftrage(h), LAEUFT_NOCH);
+    Object.assign(stripe.objekt(KUNDE.abo), ZUM_MONATSENDE);
+    assert.deepEqual(await beauftrage(h), LAEUFT_NOCH);
+    stripe.zahlungAbschliessen();
+    assert.deepEqual(await beauftrage(h), ERLEDIGT);
+    await proBleibtGekuendigt(h);
+  });
+  assert.deepEqual(abgebucht(stripe), [WECHSELBETRAG.amount_due]);
 });
