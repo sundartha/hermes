@@ -98,10 +98,10 @@ export const telnyxNumberProvisioning = {
     });
   },
 
-  async orderNumber({ e164, connectionId, customerReference }) {
+  async orderNumber({ e164, connectionId, customerReference, freigabe }) {
     assertKaufbareRufnummer(e164, "Telnyx orderNumber");
     if (!customerReference) throw new Error("Telnyx orderNumber: customerReference fehlt");
-    const body = { phone_numbers: [{ phone_number: e164 }], customer_reference: customerReference };
+    const body = { phone_numbers: [{ phone_number: e164, ...(freigabe && { requirement_group_id: freigabe }) }], customer_reference: customerReference };
     if (connectionId) body.connection_id = connectionId;
     const res = await anfrage(url(ORDERS_PATH), {
       method: "POST",

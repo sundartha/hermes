@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import { makePgTestStore } from "../pg-helpers.js";
-import * as ops from "../../src/store/state-ops.js";
 import { CustomerMissingError } from "../../src/billing/errors.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
@@ -107,9 +106,6 @@ async function setup({
   stripeNichtErreichbar,
 } = {}) {
   const { store, runner } = await makePgTestStore();
-
-  const s = store.load();
-  ops.registerTenant(s, TENANT, { firstName: "Kunde", lastName: "BK2", idpSubject: SUB });
 
   const billingSpy = { kundenAbfragen: [], portalAufrufe: [] };
   const provisionSpy = [];
