@@ -444,7 +444,7 @@ function observePage({ origin, send, sessionId, answer }) {
       return;
     }
     if (!answered) foreign.push(request.url);
-    react(requestId, reactionTo(request, { answered, origin }));
+    Promise.resolve(answered).then((arrived) => react(requestId, reactionTo(request, { answered: arrived, origin })));
   }
   return { foreign, requests, scriptErrors, hold: own.hold, loads: () => loads, handle };
 }

@@ -12,6 +12,7 @@ import {
   SESSION_COOKIE_NAME,
 } from "../../src/kundenkonto/web-auth.js";
 import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
+import { KUNDENZUSTAND } from "../../src/begriffe/abrechnung.ts";
 import { KYC_OUTBOUND_MIN } from "../../src/begriffe/mandant.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
@@ -161,6 +162,7 @@ test("(5) suspended -> GET /billing/status 200 mit den Lifecycle-Flags (kein PII
     assert.deepEqual(JSON.parse(res.body), {
       hasCard: false,
       planSlug: null,
+      zustand: null,
       status: "suspended",
       numberSetupFeeCents: EINRICHTUNG_RUFNUMMER_CENT,
       currency: "eur",
@@ -170,6 +172,20 @@ test("(5) suspended -> GET /billing/status 200 mit den Lifecycle-Flags (kein PII
     await s.close();
   }
 });
+
+for (const zustand of Object.values(KUNDENZUSTAND)) {
+  test(`GET /billing/status nennt den Zustand des Abos, auch solange das Konto nicht freigeschaltet ist: ${zustand}`, async () => {
+    const s = await setup();
+    try {
+      await s.store.setTenantSubscription(TENANT, { zustand });
+      const res = await request("GET", `${s.base}/api/self-service/billing/status`, { cookie: s.cookie });
+      assert.equal(res.status, 200);
+      assert.equal(JSON.parse(res.body).zustand, zustand);
+    } finally {
+      await s.close();
+    }
+  });
+}
 
 test("(6) closed -> Rueckkehr 403 (pending-mw Hard-Block, kein Reaktivieren)", async () => {
   const s = await setup();
