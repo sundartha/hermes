@@ -1,16 +1,17 @@
-import { createHmac, randomBytes } from "node:crypto";
+import { createHmac } from "node:crypto";
 
-import { antworteJson, HTTP_NICHT_GEFUNDEN, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE, HTTP_FEHLER, HOECHSTENS_KUNDEN, findeInRouten, musterVon, sendeAnHermes, weg } from "./hilfe.mjs";
+import { antworteJson, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE, HTTP_FEHLER, findeInRouten, jsonVon, musterVon, sendeAnHermes, weg } from "./hilfe.mjs";
+import { aufGebaut, fehltBeiStripe, jetztS, kennung, stempel, unterfelder } from "./stripe-bestand.mjs";
+import { EIGENE_SEITE, erzeugeKasse } from "./stripe-kasse.mjs";
+import { erzeugeKunden } from "./stripe-kunden.mjs";
 
 const EREIGNISSE_HOECHSTENS = 10_000;
 const MELDUNG_PFAD = "/webhooks/stripe";
 const EREIGNIS_ART = "checkout.session.completed";
 const PERIODE_TAGE = 30;
 const SEKUNDEN_JE_TAG = 86_400;
-const MS_JE_SEKUNDE = 1000;
 const PREIS_STARTER_CENT = 499;
 const PREIS_BUSINESS_CENT = 999;
-const KENNUNG_BYTES = 9;
 const PAUSE_ERSTE_MS = 50;
 const PAUSE_KURZ_MS = 500;
 const PAUSE_MITTEL_MS = 2000;
@@ -28,6 +29,9 @@ const PORTAL_KONFIGURATION = "bpc_ersatz";
 const PRODUKT = "prod_ersatz";
 
 const KUNDEN = "/v1/customers";
+const KUNDE_VORLAGE = "/v1/customers/{customer}";
+const KUNDE_MUSTER = musterVon(KUNDE_VORLAGE);
+const BEZAHLEN = "/ersatz/kasse-bezahlen";
 const CHECKOUT = "/v1/checkout/sessions";
 const SITZUNG_VORLAGE = "/v1/checkout/sessions/{session}";
 const SITZUNG_MUSTER = musterVon(SITZUNG_VORLAGE);
@@ -43,17 +47,6 @@ const PREIS_MUSTER = musterVon(PREIS_VORLAGE);
 const ABO_VORLAGE = "/v1/subscriptions/{subscription_exposed_id}";
 const ABO_MUSTER = musterVon(ABO_VORLAGE);
 
-const kennung = (vorsatz) => `${vorsatz}_${randomBytes(KENNUNG_BYTES).toString("hex")}`;
-const jetztS = () => Math.floor(Date.now() / MS_JE_SEKUNDE);
-const aufGebaut = (map) => (map.size >= HOECHSTENS_KUNDEN ? null : map);
-
-const unterfelder = (roh, vorsatz) => {
-  const ergebnis = {};
-  for (const [name, wert] of new URLSearchParams(roh)) if (name.startsWith(vorsatz)) ergebnis[name.slice(vorsatz.length).replace(/\]$/, "")] = wert;
-  return ergebnis;
-};
-
-const stempel = () => ({ created: jetztS(), livemode: false });
 const liste = (url, data) => ({ object: "list", has_more: false, url, data });
 
 const preisVon = (id, betrag) => ({
@@ -143,7 +136,7 @@ function meldungsZusteller(hermes, geheimnis) {
 
 export function erzeugeStripe(umgebung) {
   const hermes = (umgebung.HERMES_ADRESSE ?? "").replace(/\/+$/, "");
-  const kunden = new Map();
+  const kunden = erzeugeKunden();
   const abos = new Map();
   const zahlungsmittel = new Map();
   const ereignisse = [];
@@ -157,13 +150,6 @@ export function erzeugeStripe(umgebung) {
     return ereignis;
   };
 
-  const legeKundeAn = (antwort, roh) => {
-    if (!aufGebaut(kunden)) return antworteJson(antwort, HTTP_ZU_VIELE, { error: { message: "zu viele Kunden" } });
-    const kunde = { id: kennung("cus"), object: "customer", ...stempel(), metadata: unterfelder(roh, "metadata[") };
-    kunden.set(kunde.id, kunde);
-    return antworteJson(antwort, HTTP_OK, kunde);
-  };
-
   const legeAboAn = (kundeId, roh) => {
     const preisId = new URLSearchParams(roh).get("line_items[0][price]");
     const zahlung = zahlungsmittelNeu();
@@ -175,17 +161,24 @@ export function erzeugeStripe(umgebung) {
 
   const hatLaufendesAbo = (kundeId) => [...abos.values()].some((abo) => abo.customer === kundeId && abo.status === "active");
 
-  const checkout = (antwort, roh) => {
-    const form = new URLSearchParams(roh);
-    const kundeId = form.get("customer");
-    if (kundeId && hatLaufendesAbo(kundeId)) return antworteJson(antwort, HTTP_OK, sitzungNeu(kundeId, form.get("mode")));
-    if (!kundeId || !aufGebaut(abos) || !aufGebaut(zahlungsmittel)) return antworteJson(antwort, kundeId ? HTTP_ZU_VIELE : HTTP_UNGUELTIG, { error: { message: "Kunde fehlt oder Speicher voll" } });
-    legeAboAn(kundeId, roh);
-    const sitzung = sitzungNeu(kundeId, form.get("mode"));
+  const meldeKauf = (antwort, sitzung) => {
     const ereignis = legeEreignisAn(sitzung);
     sitzungen.set(sitzung.id, sitzung);
     antworteJson(antwort, HTTP_OK, sitzung);
     return meldeAnHermes(ereignis);
+  };
+
+  const aboPlatzFrei = () => Boolean(aufGebaut(abos) && aufGebaut(zahlungsmittel));
+  const kasse = erzeugeKasse({ sitzungen, kunden, sitzungNeu, aboPlatzFrei, legeAboAn, meldeKauf });
+
+  const checkout = (antwort, roh) => {
+    const form = new URLSearchParams(roh);
+    if (form.get("ui_mode") === EIGENE_SEITE) return kasse.oeffne(antwort, roh);
+    const kundeId = form.get("customer");
+    if (kundeId && hatLaufendesAbo(kundeId)) return antworteJson(antwort, HTTP_OK, sitzungNeu(kundeId, form.get("mode")));
+    if (!kundeId || !aboPlatzFrei()) return antworteJson(antwort, kundeId ? HTTP_ZU_VIELE : HTTP_UNGUELTIG, { error: { message: "Kunde fehlt oder Speicher voll" } });
+    legeAboAn(kundeId, roh);
+    return meldeKauf(antwort, sitzungNeu(kundeId, form.get("mode")));
   };
 
   const listeSitzungen = (antwort, abfrage) => {
@@ -199,6 +192,7 @@ export function erzeugeStripe(umgebung) {
     const sitzung = sitzungen.get(id);
     if (!sitzung) return antworteJson(antwort, HTTP_UNGUELTIG, { error: { message: "unbekannte Sitzung" } });
     if (sitzung.status === "open") sitzung.status = "expired";
+    kasse.verwerfe(id);
     return antworteJson(antwort, HTTP_OK, sitzung);
   };
 
@@ -209,7 +203,7 @@ export function erzeugeStripe(umgebung) {
 
   const zeigeEinzeln = (antwort, speicher, id) => {
     const eintrag = speicher.get(id);
-    return eintrag ? antworteJson(antwort, HTTP_OK, eintrag) : antworteJson(antwort, HTTP_NICHT_GEFUNDEN, { error: { code: "resource_missing", message: "nicht gefunden" } });
+    return eintrag ? antworteJson(antwort, HTTP_OK, eintrag) : fehltBeiStripe(antwort);
   };
 
   const zeigeEreignisse = (antwort, abfrage) => {
@@ -227,10 +221,13 @@ export function erzeugeStripe(umgebung) {
   };
 
   const behandler = [
-    [weg("POST", KUNDEN), ({ antwort, roh }) => legeKundeAn(antwort, roh)],
+    [weg("POST", KUNDEN), ({ antwort, roh }) => kunden.lege(antwort, roh)],
+    [weg("POST", KUNDE_VORLAGE), ({ antwort, pfad, roh }) => kunden.aendere(antwort, decodeURIComponent(KUNDE_MUSTER.exec(pfad)[1]), roh)],
+    [weg("POST", BEZAHLEN), ({ antwort, roh }) => kasse.bezahle(antwort, jsonVon(roh))],
     [weg("POST", CHECKOUT), ({ antwort, roh }) => checkout(antwort, roh)],
     [weg("GET", CHECKOUT), ({ antwort, abfrage }) => listeSitzungen(antwort, abfrage)],
     [weg("GET", SITZUNG_VORLAGE), ({ antwort, pfad }) => zeigeEinzeln(antwort, sitzungen, decodeURIComponent(SITZUNG_MUSTER.exec(pfad)[1]))],
+    [weg("POST", SITZUNG_VORLAGE), ({ antwort, pfad, roh }) => kasse.vermerke(antwort, decodeURIComponent(SITZUNG_MUSTER.exec(pfad)[1]), roh)],
     [weg("POST", SITZUNG_ENDE_VORLAGE), ({ antwort, pfad }) => beendeSitzung(antwort, decodeURIComponent(SITZUNG_ENDE_MUSTER.exec(pfad)[1]))],
     [weg("POST", PORTAL), ({ antwort, roh }) => zeigePortal(antwort, roh)],
     [weg("GET", ABOS), ({ antwort, abfrage }) => listeAbos(antwort, abfrage)],
@@ -244,7 +241,7 @@ export function erzeugeStripe(umgebung) {
   return {
     name: "stripe",
     fehler: (antwort) => antworteJson(antwort, HTTP_FEHLER, { error: { type: "api_error", message: "Ersatz: erfundener Fehler" } }),
-    zugang: (methode, pfad) => (pfad.startsWith("/v1/") ? "bearer" : null),
+    zugang: (methode, pfad) => (pfad.startsWith("/v1/") || pfad === BEZAHLEN ? "bearer" : null),
     wege: behandler.map(([eintrag]) => eintrag),
     behandle(kontext) {
       finde(kontext.methode, kontext.pfad).ziel(kontext);

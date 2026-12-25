@@ -29,7 +29,7 @@ export function entnimmAufgehobeneAusgaben() {
   return [...instanzen, ...fehler].join("\n");
 }
 
-const EIGENE_DATEIEN = /\/test\/(?:gemeinsam\/(?:instanz-ausgabe\.js|antwortfrist\.mjs|anfrage-mit-frist\.mjs|kind-fragen\.js|serverstart\.js)|pg-helpers\.js)$/;
+const EIGENE_DATEIEN = /\/test\/(?:gemeinsam\/(?:instanz-ausgabe\.js|antwortfrist\.mjs|anfrage-mit-frist\.mjs|kind-fragen\.js|serverstart\.js|skript-lauf\.js)|pg-helpers\.js)$/;
 const TESTDATEI = /\.test\.[jt]s$/;
 const STAPELZEILE = /\(?(file:\/\/\/.+|\/.+):(\d+):\d+\)?$/;
 const LETZTE_ZEILEN = 20;
@@ -89,7 +89,7 @@ export function warteAufErgebnis(was, starte, signal) {
   return warteAuf(was, arbeit, signal);
 }
 
-function letzteZeilen(text) {
+export function letzteZeilen(text) {
   const zeilen = text.trimEnd().split("\n");
   return zeilen.slice(-LETZTE_ZEILEN).map((zeile) => `    ${zeile.slice(0, MAX_ZEILENLAENGE)}`);
 }
@@ -102,7 +102,10 @@ function hermesZeilen() {
 
 export function wartestand(signal) {
   const stellen = [...(abgelaufeneStellen.get(signal) ?? []), ...stellenFuer(signal)];
-  const wartend = stellen.map(({ was, stapel }) => `  wartet auf: ${was()} (${aufrufort(stapel)})`);
+  const wartend = stellen.flatMap(({ was, stapel }) => {
+    const [worauf, ...einzelheiten] = was().split("\n");
+    return [`  wartet auf: ${worauf} (${aufrufort(stapel)})`, ...einzelheiten];
+  });
   return [...hermesZeilen(), ...(wartend.length > 0 ? wartend : ["  keine Wartestelle gemeldet"])].join("\n");
 }
 

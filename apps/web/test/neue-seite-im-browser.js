@@ -24,6 +24,7 @@ export const NO_ANSWER = Symbol("keine Antwort");
 const VIOLATIONS = "__cspVerstoesse";
 const MOTIONS = "__bewegungen";
 const NOTICEABLE_MS = 50;
+const PAGE_CHANGED = "Inspected target navigated or closed";
 const HALF = 2;
 
 const RECORD_COPIED = `window.__kopiert = [];
@@ -225,9 +226,20 @@ function pageTools(send, sessionId) {
     }
   }
 
+  async function onFinalPage(read) {
+    const end = Date.now() + DEADLINE_MS;
+    for (;;) {
+      await until("Seite geladen", `document.readyState === "complete"`);
+      try {
+        return await evaluate(read);
+      } catch (error) {
+        if (!error.message.includes(PAGE_CHANGED) || Date.now() > end) throw error;
+      }
+    }
+  }
+
   async function settle() {
-    await until("Seite geladen", `document.readyState === "complete"`);
-    await evaluate(`document.fonts.ready.then(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {})))).then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))`);
+    await onFinalPage(`document.fonts.ready.then(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {})))).then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))`);
   }
 
   async function press(name) {
@@ -247,7 +259,7 @@ function pageTools(send, sessionId) {
     await settle();
   }
 
-  return { evaluate, until, settle, press, clickAt };
+  return { evaluate, onFinalPage, until, settle, press, clickAt };
 }
 
 async function imitateVisitor(send, sessionId, { userAgent, browserLanguage, reducedMotion }) {
@@ -390,7 +402,7 @@ export async function startBrowser(chrome, origin) {
     await setSize({ width, height });
     if (cutout) await send("Emulation.setSafeAreaInsetsOverride", { insets: { left: cutout, right: cutout } }, sessionId);
 
-    const { evaluate, until, settle, press, clickAt } = pageTools(send, sessionId);
+    const { evaluate, onFinalPage, until, settle, press, clickAt } = pageTools(send, sessionId);
 
     async function waitForLoad(before, { scripts = true } = {}) {
       const end = Date.now() + DEADLINE_MS;
@@ -418,7 +430,7 @@ export async function startBrowser(chrome, origin) {
         await send("Page.navigate", { url: `${origin}${path}` }, sessionId);
         await waitForLoad(before, { scripts });
         if (!scripts) await send("Emulation.setScriptExecutionDisabled", { value: false }, sessionId).then(settle);
-        return evaluate(`performance.getEntriesByType("navigation")[0].responseStatus`);
+        return onFinalPage(`performance.getEntriesByType("navigation")[0].responseStatus`);
       },
       async reload() {
         const before = page.loads();

@@ -18,26 +18,26 @@ function laufMitAbgewandeltemFall(basisName, aenderung) {
 }
 
 describe("IEL-Messwerkzeug: die Fall-Definition ist fail-closed", () => {
-  it("Positiv-Kontrolle: der unveraendert kopierte Bestandsfall laeuft trocken durch", () => {
+  it("Positiv-Kontrolle: der unveraendert kopierte Bestandsfall laeuft trocken durch", async () => {
     for (const name of BASIS_FAELLE) {
-      const ergebnis = laufMitAbgewandeltemFall(name, (fall) => fall);
+      const ergebnis = await laufMitAbgewandeltemFall(name, (fall) => fall);
       assert.equal(ergebnis.status, 0, `${name}: ${ergebnis.stderr}`);
       assert.equal(trockenAufrufe(ergebnis.stdout), 0);
     }
   });
 
-  it("das Feld ziel_e164 verweigert in JEDER Gruppe - eine Telefonnummer waehlt dieses Werkzeug nie", () => {
+  it("das Feld ziel_e164 verweigert in JEDER Gruppe - eine Telefonnummer waehlt dieses Werkzeug nie", async () => {
     for (const name of BASIS_FAELLE) {
-      const ergebnis = laufMitAbgewandeltemFall(name, (fall) => ({ ...fall, ziel_e164: "+491701234567" }));
+      const ergebnis = await laufMitAbgewandeltemFall(name, (fall) => ({ ...fall, ziel_e164: "+491701234567" }));
       assert.equal(ergebnis.status, EXIT_VERWEIGERT, `${name}: ${ergebnis.stdout}\n${ergebnis.stderr}`);
       assert.match(ergebnis.stderr, /ziel_e164/);
       assert.equal(trockenAufrufe(ergebnis.stdout), 0);
     }
   });
 
-  it("eine unbekannte art verweigert mit Grund", () => {
+  it("eine unbekannte art verweigert mit Grund", async () => {
     for (const art of ["texml-erfunden", "toString", undefined]) {
-      const ergebnis = laufMitAbgewandeltemFall("F-A", (fall) => {
+      const ergebnis = await laufMitAbgewandeltemFall("F-A", (fall) => {
         const rest = ohne(fall, "art");
         return art === undefined ? rest : { ...rest, art };
       });
@@ -47,9 +47,9 @@ describe("IEL-Messwerkzeug: die Fall-Definition ist fail-closed", () => {
     }
   });
 
-  it("eine unbekannte Zaehler-Gruppe verweigert mit Grund", () => {
+  it("eine unbekannte Zaehler-Gruppe verweigert mit Grund", async () => {
     for (const zaehler of ["x", "toString", undefined]) {
-      const ergebnis = laufMitAbgewandeltemFall("F-A", (fall) => {
+      const ergebnis = await laufMitAbgewandeltemFall("F-A", (fall) => {
         const rest = ohne(fall, "zaehler");
         return zaehler === undefined ? rest : { ...rest, zaehler };
       });

@@ -49,6 +49,8 @@ Die Namen, die der Ersatz liest, stehen auch in der Namensliste `tools/geheimnis
 | `OAUTH_ISSUER_URL` | Wert von `ERSATZ_ADRESSE` |
 | `MCP_AUTH` | `oauth` |
 | `ANTHROPIC_API_KEY`, `EXA_API_KEY`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | erfundene Werte, der Ersatz prüft sie nicht |
+| `WORKOS_MANAGEMENT_API_KEY` | erfundener Wert, der Ersatz prüft ihn nicht |
+| `STRIPE_PUBLISHABLE_KEY` | erfundener Wert, der mit `pk_test_` beginnt, sonst bricht der Start in Staging ab (`src/boot-guard.ts`) |
 | `SESSION_SECRET` | zufällig erzeugt |
 | `DATABASE_URL` | Datenbank von `staging-last`, nie die einer Umgebung mit echten Kunden |
 | `PUBLIC_URL` | öffentliche https-Adresse des Hermes-Dienstes, derselbe Wert wie `HERMES_ADRESSE` |
@@ -127,6 +129,10 @@ Codes und Titel stammen aus der Fehlerliste von Telnyx (https://developers.telny
 ## `POST /ersatz/gespraechsdauer`
 
 Legt mit `{"nummer", "dauerMs"}` und `Authorization: Bearer <ERSATZ_ZUGANG>` fest, wie lange das nächste Gespräch mit dieser Rufnummer dauert (ausgehend `to`, eingehend `from`), ohne Streuung. Die Angabe gilt für einen Anruf, auch wenn er scheitert, und verfällt ohne Anruf nach 10 Minuten. Eine neue Meldung ersetzt die alte. Ungültige Werte: `400`; zu viele offene Angaben: `429`. Grenzen: `scripts/ersatz/elevenlabs.mjs` und `hilfe.mjs`.
+
+## `POST /ersatz/kasse-bezahlen`
+
+Eine Kasse auf der eigenen Seite (`ui_mode=elements`) bleibt offen, weil im echten Betrieb der Browser gegen Stripe bezahlt. Diesen Schritt ersetzt `{"kasse", "email", "name"}` mit `Authorization: Bearer <ERSATZ_ZUGANG>`; `kasse` ist die Kennung aus der Antwort von `checkout-session`. Hat die Kasse noch keinen Kunden, legt der Ersatz ihn an (`email` Pflicht), dann Abo und Meldung an Hermes. Die Antwort ist die bezahlte Sitzung samt `return_url`. Unbekannte oder nicht offene Kasse: `400`.
 
 ## `GET /ersatz/pfade`
 

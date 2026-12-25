@@ -27,7 +27,7 @@ function legeAn(ordner, pfad, inhalt) {
   writeFileSync(join(ordner, pfad), inhalt);
 }
 
-function messeVerweis(arbeit) {
+async function messeVerweis(arbeit) {
   const ordner = join(arbeit, "repo");
   mkdirSync(ordner);
   imRepo(ordner, "init", "-q");
@@ -41,15 +41,15 @@ function messeVerweis(arbeit) {
   const basis = imRepo(ordner, "rev-parse", "HEAD");
   legeAn(ordner, ZIEL_DATEI, ZIEL_QUELLE);
   const ablage = join(arbeit, "testlauf");
-  const lauf = testlaufMessen({ repo: ordner, basis, dateien: ["test/fuehrt-ziel-aus.test.js", "test/unbeteiligt.test.js"], ablage });
+  const lauf = await testlaufMessen({ repo: ordner, basis, dateien: ["test/fuehrt-ziel-aus.test.js", "test/unbeteiligt.test.js"], ablage });
   assert.equal(lauf.status, 0, lauf.ausgabe);
-  return abdeckungImPlan({ repo: ordner, basis, arbeit: join(arbeit, "plan"), ablage, mutanten: [{ datei: ZIEL_DATEI, kennung: MUTANT }] }).abdeckung;
+  return (await abdeckungImPlan({ repo: ordner, basis, arbeit: join(arbeit, "plan"), ablage, mutanten: [{ datei: ZIEL_DATEI, kennung: MUTANT }] })).abdeckung;
 }
 
-test("Ein Mutant in einer Datei, auf die eine Quelldatei über new URL(…, import.meta.url) verweist, gehört nur zu dem Test, der sie ausführt, nicht ungefiltert zu jedem", () => {
+test("Ein Mutant in einer Datei, auf die eine Quelldatei über new URL(…, import.meta.url) verweist, gehört nur zu dem Test, der sie ausführt, nicht ungefiltert zu jedem", async () => {
   const arbeit = realpathSync(mkdtempSync(join(tmpdir(), "mutation-verweis-")));
   try {
-    assert.deepEqual(messeVerweis(arbeit), { "test/fuehrt-ziel-aus.test.js": [MUTANT], "test/unbeteiligt.test.js": [] }, "Ein Verweis über new URL(…, import.meta.url) macht keinen Mutanten zum Kandidaten jeder Testdatei");
+    assert.deepEqual(await messeVerweis(arbeit), { "test/fuehrt-ziel-aus.test.js": [MUTANT], "test/unbeteiligt.test.js": [] }, "Ein Verweis über new URL(…, import.meta.url) macht keinen Mutanten zum Kandidaten jeder Testdatei");
   } finally {
     rmSync(arbeit, { recursive: true, force: true });
   }
@@ -68,7 +68,7 @@ const WIDGET_QUELLE = [
 ].join("\n");
 const IMPORTIERT_WIDGET_DATEI = ['import { test } from "node:test";', `import { istObjekt } from "../${WIDGET_DATEI}";`, 'test("istObjekt", () => {', "  istObjekt({});", "});", ""].join("\n");
 
-function messeWidgetDatei(arbeit) {
+async function messeWidgetDatei(arbeit) {
   const ordner = join(arbeit, "repo");
   mkdirSync(ordner);
   imRepo(ordner, "init", "-q");
@@ -81,15 +81,15 @@ function messeWidgetDatei(arbeit) {
   const basis = imRepo(ordner, "rev-parse", "HEAD");
   legeAn(ordner, WIDGET_DATEI, WIDGET_QUELLE);
   const ablage = join(arbeit, "testlauf");
-  const lauf = testlaufMessen({ repo: ordner, basis, dateien: ["test/ist-objekt.test.js", "test/unbeteiligt.test.js"], ablage });
+  const lauf = await testlaufMessen({ repo: ordner, basis, dateien: ["test/ist-objekt.test.js", "test/unbeteiligt.test.js"], ablage });
   assert.equal(lauf.status, 0, lauf.ausgabe);
-  return abdeckungImPlan({ repo: ordner, basis, arbeit: join(arbeit, "plan"), ablage, mutanten: [{ datei: WIDGET_DATEI, kennung: MUTANT }] }).abdeckung;
+  return (await abdeckungImPlan({ repo: ordner, basis, arbeit: join(arbeit, "plan"), ablage, mutanten: [{ datei: WIDGET_DATEI, kennung: MUTANT }] })).abdeckung;
 }
 
-test("Ein Mutant in einer importierten Widget-Datei unter src/ui/widgets/ gehört nur zu dem Test, der sie importiert, nicht ungefiltert zu jedem", () => {
+test("Ein Mutant in einer importierten Widget-Datei unter src/ui/widgets/ gehört nur zu dem Test, der sie importiert, nicht ungefiltert zu jedem", async () => {
   const arbeit = realpathSync(mkdtempSync(join(tmpdir(), "mutation-widget-")));
   try {
-    assert.deepEqual(messeWidgetDatei(arbeit), { "test/ist-objekt.test.js": [MUTANT], "test/unbeteiligt.test.js": [] });
+    assert.deepEqual(await messeWidgetDatei(arbeit), { "test/ist-objekt.test.js": [MUTANT], "test/unbeteiligt.test.js": [] });
   } finally {
     rmSync(arbeit, { recursive: true, force: true });
   }

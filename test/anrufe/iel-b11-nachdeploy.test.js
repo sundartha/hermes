@@ -66,9 +66,9 @@ describe("IEL-B11 Trockenlauf: N1/N2/N-D und Setup-Varianten", () => {
     assert.deepEqual(kopiert, ielMessDateiNamen());
   });
 
-  it("Test 1: N2-ohne-inbound --dry-run ohne Wegwerf-Datei liefert 0/3 -> 1/3, kein Netz, n2_urteil NICHT_DISKRIMINIEREND", () => {
+  it("Test 1: N2-ohne-inbound --dry-run ohne Wegwerf-Datei liefert 0/3 -> 1/3, kein Netz, n2_urteil NICHT_DISKRIMINIEREND", async () => {
     const dir = bauMessBaum();
-    const ergebnis = spawnDry(dir, ["N2-ohne-inbound"]);
+    const ergebnis = await spawnDry(dir, ["N2-ohne-inbound"]);
     assert.equal(ergebnis.status, 0, ergebnis.stderr);
     assert.match(ergebnis.stdout, /Zaehler 0\/3 -> echt waere es 1\/3/);
     const zeilen = ergebnis.stdout.trim().split("\n");
@@ -82,9 +82,9 @@ describe("IEL-B11 Trockenlauf: N1/N2/N-D und Setup-Varianten", () => {
     assert.equal(ergebniszeile.n2_urteil, N2_URTEIL.NICHT_DISKRIMINIEREND);
   });
 
-  it("Test 2: N1-m7-m8 --dry-run laeuft ohne trunk_inventar", () => {
+  it("Test 2: N1-m7-m8 --dry-run laeuft ohne trunk_inventar", async () => {
     const dir = bauMessBaum();
-    const ergebnis = spawnDry(dir, ["N1-m7-m8"]);
+    const ergebnis = await spawnDry(dir, ["N1-m7-m8"]);
     assert.equal(ergebnis.status, 0, ergebnis.stderr);
     assert.equal(trockenAufrufe(ergebnis.stdout), 0);
     const ergebniszeile = ergebniszeileMitArt(ergebnis.stdout, "iel-nachdeploy-anruf");
@@ -92,28 +92,28 @@ describe("IEL-B11 Trockenlauf: N1/N2/N-D und Setup-Varianten", () => {
     assert.ok(!("trunk_inventar" in ergebniszeile));
   });
 
-  it("Test 2: N-D --dry-run laeuft ohne Anruf", () => {
+  it("Test 2: N-D --dry-run laeuft ohne Anruf", async () => {
     const dir = bauMessBaum();
-    const ergebnis = spawnDry(dir, ["N-D"]);
+    const ergebnis = await spawnDry(dir, ["N-D"]);
     assert.equal(ergebnis.status, 0, ergebnis.stderr);
     assert.equal(trockenAufrufe(ergebnis.stdout), 0);
   });
 
-  it("Test 2: setup --nachdeploy --dry-run und setup --nur-ausgehend --dry-run laufen exit 0", () => {
+  it("Test 2: setup --nachdeploy --dry-run und setup --nur-ausgehend --dry-run laufen exit 0", async () => {
     for (const option of ["--nachdeploy", "--nur-ausgehend"]) {
       const dir = bauMessBaum();
-      const ergebnis = spawnDry(dir, ["setup", option]);
+      const ergebnis = await spawnDry(dir, ["setup", option]);
       assert.equal(ergebnis.status, 0, `${option}: ${ergebnis.stderr}`);
       assert.equal(trockenAufrufe(ergebnis.stdout), 0);
     }
   });
 
-  it("Test 3: Nachdeploy-Trockenlaeufe ruehren tasks/iel-m1-zaehler.json nicht an", () => {
+  it("Test 3: Nachdeploy-Trockenlaeufe ruehren tasks/iel-m1-zaehler.json nicht an", async () => {
     const dir = bauMessBaum();
     const vorher = m1ZaehlerHash(dir);
-    spawnDry(dir, ["N2-ohne-inbound"]);
-    spawnDry(dir, ["N1-m7-m8"]);
-    spawnDry(dir, ["setup", "--nachdeploy"]);
+    await spawnDry(dir, ["N2-ohne-inbound"]);
+    await spawnDry(dir, ["N1-m7-m8"]);
+    await spawnDry(dir, ["setup", "--nachdeploy"]);
     const nachher = m1ZaehlerHash(dir);
     assert.equal(nachher, vorher);
     assert.ok(!fs.existsSync(path.join(dir, "scripts", "iel-mess", "iel-m1-zaehler.lock")));
@@ -122,29 +122,29 @@ describe("IEL-B11 Trockenlauf: N1/N2/N-D und Setup-Varianten", () => {
 });
 
 describe("IEL-B11 Zaehler-Gruppen und Grenzen", () => {
-  it("Test 4: F-A --dry-run bei M1 5/5 verweigert mit dem M1-Budgettext", () => {
+  it("Test 4: F-A --dry-run bei M1 5/5 verweigert mit dem M1-Budgettext", async () => {
     const dir = bauMessBaum({ m1Zaehler: { ausgeloest: 5, anrufe: [] } });
-    const ergebnis = spawnDry(dir, ["F-A"]);
+    const ergebnis = await spawnDry(dir, ["F-A"]);
     assert.equal(ergebnis.status, EXIT_VERWEIGERT);
     assert.match(ergebnis.stderr, /VERWEIGERT: Anruf-Budget erschoepft: 5\/5 ausgeloest/);
   });
 
-  it("Test 5: N2-ohne-inbound --dry-run bei nachdeploy 3/3 verweigert", () => {
+  it("Test 5: N2-ohne-inbound --dry-run bei nachdeploy 3/3 verweigert", async () => {
     const dir = bauMessBaum({ nachdeployZaehler: { ausgeloest: 3, anrufe: [] } });
-    const ergebnis = spawnDry(dir, ["N2-ohne-inbound"]);
+    const ergebnis = await spawnDry(dir, ["N2-ohne-inbound"]);
     assert.equal(ergebnis.status, EXIT_VERWEIGERT);
     assert.match(ergebnis.stderr, /VERWEIGERT: Anruf-Budget erschoepft: 3\/3 ausgeloest/);
   });
 
-  it("Test 6: fehlende Nachdeploy-Zaehlerdatei verweigert", () => {
+  it("Test 6: fehlende Nachdeploy-Zaehlerdatei verweigert", async () => {
     const dir = bauMessBaum();
     fs.unlinkSync(path.join(dir, "scripts", "iel-mess", "iel-nachdeploy-zaehler.json"));
-    const ergebnis = spawnDry(dir, ["N2-ohne-inbound"]);
+    const ergebnis = await spawnDry(dir, ["N2-ohne-inbound"]);
     assert.equal(ergebnis.status, EXIT_VERWEIGERT);
     assert.match(ergebnis.stderr, /Zaehlerdatei scripts\/iel-mess\/iel-nachdeploy-zaehler\.json fehlt/);
   });
 
-  it("Test 7: Fall ohne/mit ungueltigem zaehler-Feld verweigert vor jedem Netzzugriff", () => {
+  it("Test 7: Fall ohne/mit ungueltigem zaehler-Feld verweigert vor jedem Netzzugriff", async () => {
     for (const zaehlerWert of [undefined, "x", "toString"]) {
       const dir = bauMessBaum();
       const konfigurationPfad = faellePfadIn(dir);
@@ -154,14 +154,14 @@ describe("IEL-B11 Zaehler-Gruppen und Grenzen", () => {
       if (zaehlerWert === undefined) delete fall.zaehler;
       else fall.zaehler = zaehlerWert;
       setzeZusatzFall(dir, "Z-BAD", fall);
-      const ergebnis = spawnDry(dir, ["Z-BAD"]);
+      const ergebnis = await spawnDry(dir, ["Z-BAD"]);
       assert.equal(ergebnis.status, EXIT_VERWEIGERT, `zaehler=${zaehlerWert}: ${ergebnis.stderr}`);
       assert.match(ergebnis.stderr, /keine gueltige Zaehler-Gruppe/);
       assert.equal(trockenAufrufe(ergebnis.stdout), 0);
     }
   });
 
-  it("Test 8: Nachdeploy-Zielpruefung verweigert Spike2, TEST-NET und fremde Kennungen/Hosts", () => {
+  it("Test 8: Nachdeploy-Zielpruefung verweigert Spike2, TEST-NET und fremde Kennungen/Hosts", async () => {
     const ziele = [
       "+4915112345678",
       "tel:+4915112345678",
@@ -176,7 +176,7 @@ describe("IEL-B11 Zaehler-Gruppen und Grenzen", () => {
       const konfiguration = JSON.parse(fs.readFileSync(konfigurationPfad, "utf8"));
       const basisFall = konfiguration.faelle["N2-ohne-inbound"];
       setzeZusatzFall(dir, "Z-ZIEL", { ...basisFall, sip_ziel: sipZiel });
-      const ergebnis = spawnDry(dir, ["Z-ZIEL"]);
+      const ergebnis = await spawnDry(dir, ["Z-ZIEL"]);
       assert.equal(ergebnis.status, EXIT_VERWEIGERT, `sip_ziel=${sipZiel}: stdout=${ergebnis.stdout} stderr=${ergebnis.stderr}`);
       assert.equal(trockenAufrufe(ergebnis.stdout), 0);
     }
@@ -197,11 +197,11 @@ describe("IEL-B11 geteilte 60-s-Grenzen", () => {
     }
   });
 
-  it("Test 9b: F-A und N2-ohne-inbound teilen dieselben Auflege-Stufen im Trockenlauf", () => {
+  it("Test 9b: F-A und N2-ohne-inbound teilen dieselben Auflege-Stufen im Trockenlauf", async () => {
     const dirM1 = bauMessBaum({ m1Zaehler: { ausgeloest: 0, anrufe: [] } });
-    const m1Ergebnis = spawnDry(dirM1, ["F-A"]);
+    const m1Ergebnis = await spawnDry(dirM1, ["F-A"]);
     const dirNachdeploy = bauMessBaum();
-    const nachdeployErgebnis = spawnDry(dirNachdeploy, ["N2-ohne-inbound"]);
+    const nachdeployErgebnis = await spawnDry(dirNachdeploy, ["N2-ohne-inbound"]);
     const auflegeGruende = (stdout) => {
       const zeile = jsonZeilenAus(stdout).find((objekt) => objekt.auflegen);
       return zeile?.auflegen?.map((eintrag) => eintrag.grund);
@@ -211,7 +211,7 @@ describe("IEL-B11 geteilte 60-s-Grenzen", () => {
 });
 
 describe("IEL-B11 Echt-Modus: setup --nur-ausgehend", () => {
-  it("Test 10: baut bei unerwartetem inbound_trunk sofort wieder ab und leakt kein Passwort", () => {
+  it("Test 10: baut bei unerwartetem inbound_trunk sofort wieder ab und leakt kein Passwort", async () => {
     const dir = bauMessBaum();
     const protokollPfad = protokollPfadIn(dir);
     const szenario = {
@@ -231,7 +231,7 @@ describe("IEL-B11 Echt-Modus: setup --nur-ausgehend", () => {
         { methode: "DELETE", muster: "^/v1/convai/phone-numbers/pn_test$", status: HTTP_OK, koerper: {} },
       ],
     };
-    const ergebnis = spawnEcht(dir, ["setup", "--nur-ausgehend"], { szenario, protokollPfad });
+    const ergebnis = await spawnEcht(dir, ["setup", "--nur-ausgehend"], { szenario, protokollPfad });
     assert.equal(ergebnis.status, EXIT_VERWEIGERT, `${ergebnis.stdout}\n${ergebnis.stderr}`);
     const protokoll = leseProtokoll(protokollPfad);
     assert.deepEqual(methodenVon(protokoll), ["POST", "GET", "GET", "DELETE"]);
@@ -243,7 +243,7 @@ describe("IEL-B11 Echt-Modus: setup --nur-ausgehend", () => {
     assert.ok(!ergebnis.stdout.includes(passwort) && !ergebnis.stderr.includes(passwort));
   });
 
-  it("Test 11: Normalfall legt die Wegwerf-Datei an", () => {
+  it("Test 11: Normalfall legt die Wegwerf-Datei an", async () => {
     const dir = bauMessBaum();
     const protokollPfad = protokollPfadIn(dir);
     const szenario = {
@@ -257,7 +257,7 @@ describe("IEL-B11 Echt-Modus: setup --nur-ausgehend", () => {
         },
       ],
     };
-    const ergebnis = spawnEcht(dir, ["setup", "--nur-ausgehend"], { szenario, protokollPfad });
+    const ergebnis = await spawnEcht(dir, ["setup", "--nur-ausgehend"], { szenario, protokollPfad });
     assert.equal(ergebnis.status, 0, `${ergebnis.stdout}\n${ergebnis.stderr}`);
     assert.ok(fs.existsSync(path.join(dir, "scripts", "iel-mess", "iel-m1-wegwerf.json")));
     assert.match(ergebnis.stdout, /inbound_trunk nein/);
@@ -279,7 +279,7 @@ describe("IEL-B11 N1 nutzt den Digest-Weg (Review-Fix)", () => {
     assert.match(anfrage.form.Texml, /<Sip>sip:/);
   });
 
-  it("N1-m7-m8 setzt Wegwerf-Digest per PATCH VOR jeder Zaehler-Reservierung und jedem TeXML-POST; misslingt die Verifikation, wird verweigert", () => {
+  it("N1-m7-m8 setzt Wegwerf-Digest per PATCH VOR jeder Zaehler-Reservierung und jedem TeXML-POST; misslingt die Verifikation, wird verweigert", async () => {
     const wegwerf = { phone_number_id: "pn_test", label: "IEL Nach-Deploy Wegwerf am Agenten" };
     const dir = bauMessBaum({ wegwerf });
     const protokollPfad = protokollPfadIn(dir);
@@ -297,7 +297,7 @@ describe("IEL-B11 N1 nutzt den Digest-Weg (Review-Fix)", () => {
         { methode: "PATCH", muster: "^/v1/convai/phone-numbers/pn_test$", status: HTTP_OK, koerper: {} },
       ],
     };
-    const ergebnis = spawnEcht(dir, ["N1-m7-m8"], { szenario, protokollPfad });
+    const ergebnis = await spawnEcht(dir, ["N1-m7-m8"], { szenario, protokollPfad });
     assert.equal(ergebnis.status, EXIT_VERWEIGERT, `${ergebnis.stdout}\n${ergebnis.stderr}`);
     assert.match(ergebnis.stderr, /Zugangsdaten nicht wirksam gesetzt/);
 
@@ -319,7 +319,7 @@ describe("IEL-B11 N1 nutzt den Digest-Weg (Review-Fix)", () => {
 });
 
 describe("IEL-B11 Echt-Modus: N1/N2 Verweigerungen vor der Reservierung", () => {
-  it("Test 12: N2 verweigert, wenn das Trunk-Inventar nicht lesbar ist, ohne TeXML-POST", () => {
+  it("Test 12: N2 verweigert, wenn das Trunk-Inventar nicht lesbar ist, ohne TeXML-POST", async () => {
     const wegwerf = { phone_number_id: "pn_test", label: "IEL Nach-Deploy Wegwerf am Agenten" };
     const dir = bauMessBaum({ wegwerf });
     const vorherHash = m1ZaehlerHash(dir);
@@ -335,7 +335,7 @@ describe("IEL-B11 Echt-Modus: N1/N2 Verweigerungen vor der Reservierung", () => 
         { methode: "GET", muster: "^/v1/convai/phone-numbers$", status: HTTP_SERVER_FEHLER, koerper: {} },
       ],
     };
-    const ergebnis = spawnEcht(dir, ["N2-ohne-inbound"], { szenario, protokollPfad });
+    const ergebnis = await spawnEcht(dir, ["N2-ohne-inbound"], { szenario, protokollPfad });
     assert.equal(ergebnis.status, EXIT_VERWEIGERT, `${ergebnis.stdout}\n${ergebnis.stderr}`);
     assert.match(ergebnis.stderr, /Trunk-Inventar vor dem Anruf nicht lesbar \(HTTP 500\)/);
     const protokoll = leseProtokoll(protokollPfad);
@@ -344,7 +344,7 @@ describe("IEL-B11 Echt-Modus: N1/N2 Verweigerungen vor der Reservierung", () => 
     assert.ok(!fs.existsSync(path.join(dir, "scripts", "iel-mess", "iel-nachdeploy-zaehler.lock")));
   });
 
-  it("Test 13: N2 verweigert vor der Reservierung, wenn die Registrierung inbound_trunk zeigt", () => {
+  it("Test 13: N2 verweigert vor der Reservierung, wenn die Registrierung inbound_trunk zeigt", async () => {
     const wegwerf = { phone_number_id: "pn_test", label: "IEL Nach-Deploy Wegwerf am Agenten" };
     const dir = bauMessBaum({ wegwerf });
     const protokollPfad = protokollPfadIn(dir);
@@ -363,7 +363,7 @@ describe("IEL-B11 Echt-Modus: N1/N2 Verweigerungen vor der Reservierung", () => 
         },
       ],
     };
-    const ergebnis = spawnEcht(dir, ["N2-ohne-inbound"], { szenario, protokollPfad });
+    const ergebnis = await spawnEcht(dir, ["N2-ohne-inbound"], { szenario, protokollPfad });
     assert.equal(ergebnis.status, EXIT_VERWEIGERT, `${ergebnis.stdout}\n${ergebnis.stderr}`);
     assert.match(ergebnis.stderr, /inbound_trunk passt nicht zum Messaufbau/);
     const protokoll = leseProtokoll(protokollPfad);
@@ -371,7 +371,7 @@ describe("IEL-B11 Echt-Modus: N1/N2 Verweigerungen vor der Reservierung", () => 
     assert.ok(!protokoll.some((aufruf) => aufruf.pfad === "/v1/convai/phone-numbers"));
   });
 
-  it("Test 14: N1 verweigert vor jedem TeXML-POST, wenn der Agent nicht passt", () => {
+  it("Test 14: N1 verweigert vor jedem TeXML-POST, wenn der Agent nicht passt", async () => {
     for (const agentId of [null, "agent_fremd"]) {
       const wegwerf = { phone_number_id: "pn_test", label: "IEL Nach-Deploy Wegwerf am Agenten" };
       const dir = bauMessBaum({ wegwerf });
@@ -392,7 +392,7 @@ describe("IEL-B11 Echt-Modus: N1/N2 Verweigerungen vor der Reservierung", () => 
           },
         ],
       };
-      const ergebnis = spawnEcht(dir, ["N1-m7-m8"], { szenario, protokollPfad });
+      const ergebnis = await spawnEcht(dir, ["N1-m7-m8"], { szenario, protokollPfad });
       assert.equal(ergebnis.status, EXIT_VERWEIGERT, `agentId=${agentId}: ${ergebnis.stdout}\n${ergebnis.stderr}`);
       assert.match(ergebnis.stderr, /nicht ELEVENLABS_AGENT_ID zugewiesen/);
       const protokoll = leseProtokoll(protokollPfad);
