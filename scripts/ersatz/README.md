@@ -73,6 +73,12 @@ Auf dem Staging-Hermes muss `LOGIN_RATE_LIMIT_PER_MIN` (Quelle: `src/konfigurati
 
 Alle Kunden kommen von einer Adresse. Darum zählt auch die allgemeine Drossel je Adresse: `RATE_LIMIT_PER_MIN` (Quelle: `src/app.js`, gilt je Instanz, bei mehreren Instanzen `SERVER_INSTANCES` beachten) muss über den Anfragen je Minute liegen, die der Lauf schickt. Das sind die höchste Kundenrate je Minute mal rund 15 Kontostand-Abfragen je Minute (eine alle 4 s) mal die Minuten bis zur Nummer, dazu Login, Abo und Token je Kunde. Wird sie überschritten, melden die Kunden `kontostand_begrenzt`, `abo_begrenzt` oder `login_begrenzt`.
 
+## Nachbau
+
+`node scripts/last/nachbau.mjs --verzeichnis <Stand> --art vergleich --ergebnis <Datei> [-- <k6-Befehl>]` misst einen ausgecheckten Stand von Hermes (mit installierten Abhängigkeiten) auf dem eigenen Rechner, ohne Staging. Hermes und Postgres laufen als Container in der Größe der Render-Dienste, dieser Ersatz-Server als Prozess daneben. Lasttreiber und Ersatz kommen immer aus dem Stand, in dem das Programm liegt. Es braucht Linux mit Docker und cgroup v2.
+
+Die Einstellungen von Hermes und vom Ersatz stehen in `scripts/last/nachbau-einstellungen.mjs`, alle Schlüssel sind erfunden. Der Exit-Code sagt nur, ob gemessen wurde, nicht ob das Ergebnis gut ist.
+
 ## Art `grenzen`
 
 Die Art prüft die Grenzen je Kunde und braucht in `staging-last` diese Werte. Die wirksamen Werte liest der Lauf aus `GET /intern/status` (Feld `grenzen`) und bricht vor dem ersten Kunden ab, wenn sie nicht passen:
