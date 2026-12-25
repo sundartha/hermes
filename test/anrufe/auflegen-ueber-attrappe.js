@@ -4,7 +4,6 @@ export function auflegenUeber(voiceControl) {
       const steuerung = voiceControl(call.provider);
       await (weg === "texml" ? steuerung.endCall(leitung) : steuerung.endCallViaCallControl(leitung));
     },
-    endeUeberSid: (provider, sid) => voiceControl(provider).endCall(sid),
     bestaetige: async () => {},
     takt: async () => {},
   };

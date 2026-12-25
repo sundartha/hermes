@@ -4,6 +4,7 @@ import express from "express";
 
 import { config } from "../../src/config.ts";
 import { sendeVorfall } from "../../src/anrufe/eingang.ts";
+import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
 import { makeBillingRoutes } from "../../src/routes/api-billing.ts";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
 import { STRIPE_GRUNDUMGEBUNG_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS, WORKOS_VERWALTUNG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -61,13 +62,14 @@ async function starten(t, anbieter, einstellungen) {
   const audits = [];
   const plaene = new Map();
   const abgleich = Object.assign(new EventEmitter(), { beendet: 0 });
+  const protokollieren = (aktion, _req, einzelheit) => audits.push(`${aktion} ${einzelheit}`);
   const app = express();
   app.use(express.json({ verify: (req, _res, rawBody) => Object.assign(req, { rawBody }) }));
   const betreiberzugang = await wireWebLogin({
     app,
     config: eigene,
     store,
-    audit: (aktion, _req, einzelheit) => audits.push(`${aktion} ${einzelheit}`),
+    audit: protokollieren,
     provision: async (mandant) => {
       bestellt.push(mandant);
       return { ok: true, wert: { reason: "queued" } };
@@ -86,6 +88,8 @@ async function starten(t, anbieter, einstellungen) {
     },
   });
   app.use(makeBillingRoutes({ config: eigene, store, operatorAuth: betreiberzugang }));
+  const provisioning = { queueProvisioning: async () => ({ ok: true, wert: { jobId: "job_test" } }), runProvisioningDrainExclusive: async () => {} };
+  app.use(makeOnboardRoutes({ store, config: eigene, audit: protokollieren, provisioning, operatorAuth: betreiberzugang }));
   await betreiberzugang.zeitplaeneAnmelden();
   await warteBis(t, { quellen: [abgleich] }, () => abgleich.beendet > 0);
   await bisDatenbankRuhig(runner);
@@ -112,6 +116,7 @@ async function starten(t, anbieter, einstellungen) {
     kaufCookie: (kauf) => kaufCookie(kauf, eigene.auth.sessionSecret),
     zurueck: (kauf, cookies = [kaufCookie(kauf, eigene.auth.sessionSecret)]) => danachRuhig(() => zurueckkehren(basis, kauf, cookies)),
     hole: (pfad, cookie) => request("GET", `${basis}${pfad}`, { cookie }),
+    sende: (pfad, cookie, body) => danachRuhig(() => request("POST", `${basis}${pfad}`, { cookie, body })),
     schliessen: () => new Promise((zu) => server.close(zu)),
   };
 }
