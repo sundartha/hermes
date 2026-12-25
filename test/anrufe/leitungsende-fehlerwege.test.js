@@ -1,0 +1,358 @@
+import { after, before, test } from "node:test";
+import assert from "node:assert/strict";
+
+import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
+import { OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedState } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
+import { elInboundInitSpawnEnv, isoVor } from "../_iel-inbound-harness.js";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { ELEVENLABS_AUFLEGEN_SCHLUESSEL, TELNYX_AUFLEGEN_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { starteAttrappe } from "./attrappen-server.js";
+
+const ZEITGRENZE_MS = 120_000;
+const GRENZE = { timeout: ZEITGRENZE_MS };
+const HTTP_OK = 200;
+const HTTP_NICHT_VERARBEITBAR = 422;
+const AUDIO_BYTES = 200_000;
+const MS_JE_MINUTE = 60_000;
+const WAHL_PFAD = "/v2/calls";
+const TEXML_ANRUF = "/Calls/";
+const TAKT_MS = 50;
+const ERNEUT_MS = 3_000;
+const EL_FRIST_MS = 60_000;
+const TOLERANZ_MS = 1_000;
+const STILLE_MS = 2 * TAKT_MS + 1_000;
+const STOERUNG_MS = 8_000;
+const ENDE_NACH_AUFGELEGT_HOECHSTENS_MS = 3_500;
+const ENDE_SPAETESTENS_MS = 4 * ERNEUT_MS + 5_000;
+const NACH_NEUSTART_SPAETESTENS_MS = 70_000;
+const RUHE_NACH_BESTAETIGUNG_MS = 4 * ERNEUT_MS;
+const LANGE_HOECHSTDAUER_S = 1_800;
+const LAEUFT_SEIT_S = 90;
+
+const SCHON_BEENDET = Object.freeze({ status: HTTP_NICHT_VERARBEITBAR, code: "90018" });
+const ANGENOMMEN = Object.freeze({ status: HTTP_OK });
+
+const BETREIBER = seedCall().tenantId;
+
+const OHNE_ZUSTAND = seedCall({
+  id: "call_9173_ohne_zustand",
+  provider: "telnyx",
+  costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI,
+  status: "active",
+  callControlId: "cc_9173_ohne_zustand",
+  elCallControlId: "cc_9173_ohne_zustand_el",
+  startedAt: isoVor(LAEUFT_SEIT_S),
+  answeredAt: isoVor(LAEUFT_SEIT_S),
+  maxDurationS: LANGE_HOECHSTDAUER_S,
+});
+
+const EINGEHEND_TEXML = seedCall({
+  id: "call_9173_texml",
+  provider: "telnyx",
+  direction: "inbound",
+  status: "active",
+  twilioSid: "CA_9173_texml",
+  startedAt: isoVor(LAEUFT_SEIT_S),
+  answeredAt: isoVor(LAEUFT_SEIT_S),
+  maxDurationS: LANGE_HOECHSTDAUER_S,
+});
+
+const umgebung = {};
+const telnyx = { auflegen: [], texml: [], antworten: new Map() };
+
+const leseRumpf = async (anfrage) => {
+  const teile = [];
+  for await (const teil of anfrage) teile.push(teil);
+  return Buffer.concat(teile).toString();
+};
+
+const json = (antwort, status, rumpf) => {
+  antwort.writeHead(status, { "content-type": "application/json" });
+  antwort.end(JSON.stringify(rumpf));
+};
+
+const calleeVon = (callId) => `cc_callee_${callId}`;
+const elVon = (callId) => `cc_el_${callId}`;
+const befehleFuer = (liste, leitung) => liste.filter((eintrag) => eintrag.leitung === leitung);
+
+function beantworteAuflegen(antwort, pfad) {
+  const leitung = decodeURIComponent(pfad.split("/")[3]);
+  telnyx.auflegen.push({ leitung });
+  const naechste = telnyx.antworten.get(leitung)?.(befehleFuer(telnyx.auflegen, leitung).length) ?? ANGENOMMEN;
+  if (naechste.status === HTTP_OK) return json(antwort, HTTP_OK, { data: { result: "ok" } });
+  return json(antwort, naechste.status, { errors: [{ code: naechste.code, title: "Fehler" }] });
+}
+
+function beantworteTexml(antwort, pfad) {
+  const [ohneAbfrage] = pfad.split("?");
+  const leitung = decodeURIComponent(ohneAbfrage.slice(ohneAbfrage.indexOf(TEXML_ANRUF) + TEXML_ANRUF.length));
+  telnyx.texml.push({ leitung });
+  return json(antwort, HTTP_OK, { sid: leitung, status: "in-progress" });
+}
+
+function beantworteWahl(antwort, rumpf) {
+  const befehl = JSON.parse(rumpf).command_id;
+  const callId = befehl.replace(/^vorspann-/, "").replace(/-el$/, "");
+  const leitung = befehl.endsWith("-el") ? elVon(callId) : calleeVon(callId);
+  return json(antwort, HTTP_OK, { data: { call_control_id: leitung } });
+}
+
+async function beantworte(anfrage, antwort) {
+  const rumpf = await leseRumpf(anfrage);
+  if (anfrage.url.startsWith("/v1/text-to-speech/")) {
+    antwort.writeHead(HTTP_OK, { "content-type": "audio/mpeg" });
+    return antwort.end(Buffer.alloc(AUDIO_BYTES, 1));
+  }
+  if (anfrage.url === WAHL_PFAD) return beantworteWahl(antwort, rumpf);
+  if (anfrage.url.endsWith("/actions/hangup")) return beantworteAuflegen(antwort, anfrage.url);
+  if (anfrage.url.includes(TEXML_ANRUF)) return beantworteTexml(antwort, anfrage.url);
+  return json(antwort, HTTP_OK, { data: { result: "ok" } });
+}
+
+before(async () => {
+  umgebung.attrappe = await starteAttrappe(beantworte);
+  umgebung.signer = makeTelnyxSigner();
+  const env = {
+    ...elInboundInitSpawnEnv("agent_9173"),
+    ELEVENLABS_OUTBOUND_ENABLED: "true",
+    ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true",
+    ELEVENLABS_OUTBOUND_VORSPANN: "true",
+    TELNYX_CALL_CONTROL_APP_ID: "cc_app_9173",
+    ELEVENLABS_API_KEY: ELEVENLABS_AUFLEGEN_SCHLUESSEL,
+    ELEVENLABS_API_BASE: umgebung.attrappe.url,
+    ELEVENLABS_AGENT_PHONE_NUMBER_ID: "phnum_9173",
+    ELEVENLABS_RESULT_POLL_MS: "60000",
+    TELNYX_API_BASE: umgebung.attrappe.url,
+    TELNYX_API_KEY: TELNYX_AUFLEGEN_SCHLUESSEL,
+    TELNYX_CONNECTION_ID: "conn_9173",
+    TELNYX_ACCOUNT_SID: "acct_9173",
+    SKIP_TWILIO_SIGNATURE_CHECK: "false",
+    TELNYX_PUBLIC_KEY: umgebung.signer.publicKeyBase64,
+    PUBLIC_URL: "https://agent.test",
+    EL_BRIDGE_START_DEADLINE_MS: String(EL_FRIST_MS),
+    FRISTEN_TAKT_MS: String(TAKT_MS),
+    AUFLEGEN_ERNEUT_MS: String(ERNEUT_MS),
+  };
+  const seed = seedState({
+    tenants: [{ id: BETREIBER, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }],
+    calls: [OHNE_ZUSTAND, EINGEHEND_TEXML],
+  });
+  umgebung.srv = await starteHermesAufPglite({ env, seed });
+}, GRENZE);
+
+after(async () => {
+  await umgebung.srv?.stop();
+  await umgebung.attrappe?.close();
+});
+
+const ENDE_SQL = `SELECT c.status, c.failure_reason, c.answered_at, c.ended_at, c.bridged_at, c.el_call_control_id,
+    (SELECT COALESCE(sum(quantity), 0)::int FROM usage_event u WHERE u.call_id = c.id AND u.kind = 'voice_minute') AS minuten
+  FROM call c WHERE c.id = $1`;
+
+const alsMs = (wert) => (wert ? new Date(wert).getTime() : null);
+const iso = (ms) => new Date(ms).toISOString();
+
+async function anrufende(callId) {
+  const {
+    rows: [zeile],
+  } = await umgebung.srv.sql(ENDE_SQL, [callId]);
+  return {
+    status: zeile.status,
+    grund: zeile.failure_reason,
+    abgehoben: alsMs(zeile.answered_at),
+    ende: alsMs(zeile.ended_at),
+    verbunden: zeile.bridged_at !== null,
+    elLeitung: zeile.el_call_control_id,
+    minuten: zeile.minuten,
+  };
+}
+
+async function datenbankJetzt() {
+  const {
+    rows: [zeile],
+  } = await umgebung.srv.sql("SELECT now() AS jetzt");
+  return alsMs(zeile.jetzt);
+}
+
+async function warteHoechstens(ms, bedingung) {
+  const signal = AbortSignal.timeout(ms);
+  await umgebung.srv.warteBis({ signal }, bedingung, [umgebung.attrappe.ereignisse]).catch((fehler) => {
+    if (!signal.aborted) throw fehler;
+  });
+}
+
+function verstrichen(ms) {
+  const signal = AbortSignal.timeout(ms);
+  return new Promise((weiter) => signal.addEventListener("abort", weiter, { once: true }));
+}
+
+async function nichtMehrAktiv(callId, ms = ENDE_SPAETESTENS_MS) {
+  await warteHoechstens(ms, async () => (await anrufende(callId)).status !== "active");
+  return anrufende(callId);
+}
+
+let zaehler = 0;
+
+function signiert(pfad, roh, typ) {
+  const zeit = String(nowSeconds());
+  return abrufMitFrist(`${umgebung.srv.localUrl}${pfad}`, {
+    method: "POST",
+    headers: { "content-type": typ, "telnyx-timestamp": zeit, "telnyx-signature-ed25519": umgebung.signer.sign(zeit, roh) },
+    body: roh,
+  });
+}
+
+function sende(callId, ereignis, leitung = calleeVon(callId)) {
+  const vorspannVollstaendigAbgespielt = ereignis === "call.playback.ended" ? { status: "completed" } : {};
+  const roh = JSON.stringify({ data: { id: `evt-9173-${(zaehler += 1)}`, event_type: ereignis, payload: { call_control_id: leitung, hangup_cause: "normal_clearing", ...vorspannVollstaendigAbgespielt } } });
+  return signiert(`/voice/vorspann?callId=${callId}`, roh, "application/json");
+}
+
+function meldeStatus(call, callStatus) {
+  const rumpf = new URLSearchParams({ CallSid: call.twilioSid, CallStatus: callStatus }).toString();
+  return signiert(`/voice/status?callId=${call.id}`, rumpf, "application/x-www-form-urlencoded");
+}
+
+async function anrufStarten() {
+  await umgebung.srv.sql("DELETE FROM leitungsplatz");
+  zaehler += 1;
+  const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ to: `+4915112392${String(zaehler).padStart(3, "0")}`, objective: "Termin am Donnerstag vereinbaren", opening_sentence: "Es geht um Folgendes: Termin am Donnerstag vereinbaren." }),
+  });
+  assert.equal(antwort.status, HTTP_OK, "der Anruf startet");
+  return (await antwort.json()).callId;
+}
+
+async function verbundenerVorspannAnruf(t) {
+  const callId = await anrufStarten();
+  telnyx.antworten.set(elVon(callId), () => ANGENOMMEN);
+  telnyx.antworten.set(calleeVon(callId), () => ANGENOMMEN);
+  assert.equal((await sende(callId, "call.answered")).status, HTTP_OK);
+  await umgebung.srv.warteBis(t, async () => (await anrufende(callId)).elLeitung === elVon(callId), [umgebung.attrappe.ereignisse]);
+  assert.equal((await sende(callId, "call.answered", elVon(callId))).status, HTTP_OK);
+  assert.equal((await sende(callId, "call.playback.ended")).status, HTTP_OK);
+  await umgebung.srv.warteBis(t, async () => (await anrufende(callId)).verbunden, [umgebung.attrappe.ereignisse]);
+  return callId;
+}
+
+const ENDE_SCHREIBEN = Object.freeze({ name: "ende_scheitert", tabelle: "call", ereignis: "UPDATE OF status", bedingung: (callId) => `OLD.status = 'active' AND NEW.status <> 'active' AND NEW.id = '${callId}'` });
+
+async function scheitertImmer(stelle, callId, kennung) {
+  const name = `${stelle.name}_${kennung}`;
+  await umgebung.srv.sql(`CREATE SEQUENCE ${name}_zaehler`);
+  await umgebung.srv.sql(`CREATE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$ BEGIN
+  IF nextval('${name}_zaehler') > 0 THEN RAISE EXCEPTION 'Datenbank scheitert (${name})'; END IF;
+  RETURN COALESCE(NEW, OLD); END $$`);
+  await umgebung.srv.sql(`CREATE TRIGGER ${name} BEFORE ${stelle.ereignis} ON ${stelle.tabelle} FOR EACH ROW
+    WHEN (${stelle.bedingung(callId)}) EXECUTE FUNCTION ${name}()`);
+  return { name, tabelle: stelle.tabelle };
+}
+
+async function fehlschlaege({ name }) {
+  const {
+    rows: [zeile],
+  } = await umgebung.srv.sql(`SELECT CASE WHEN is_called THEN last_value ELSE 0 END::int AS anzahl FROM ${name}_zaehler`);
+  return zeile.anzahl;
+}
+
+async function scheitertNichtMehr({ name, tabelle }) {
+  await umgebung.srv.sql(`DROP TRIGGER ${name} ON ${tabelle}`);
+}
+
+const VERMERK_SQL = `INSERT INTO leitung_auflegen (leitung, weg, provider, call_id, tenant_id, faellig_um, lease_bis, versuche)
+  VALUES ($1, $2, 'telnyx', $3, $4, now() + $5::double precision * interval '1 millisecond', NULL, 0) RETURNING gewollt_um`;
+const VERMERKE_SQL = "SELECT count(*)::int AS anzahl FROM leitung_auflegen WHERE leitung = $1";
+
+async function vermerke({ leitung, weg, callId, faelligInMs = 0 }) {
+  const {
+    rows: [zeile],
+  } = await umgebung.srv.sql(VERMERK_SQL, [leitung, weg, callId, BETREIBER, faelligInMs]);
+  return alsMs(zeile.gewollt_um);
+}
+
+async function vermerkeFuer(leitung) {
+  const {
+    rows: [zeile],
+  } = await umgebung.srv.sql(VERMERKE_SQL, [leitung]);
+  return zeile.anzahl;
+}
+
+test("9173 K1: scheitert nach call.hangup eines verbundenen Vorspann-Anrufs das Schreiben des Endes einige Sekunden lang, endet der Anruf danach mit dem Moment des call.hangup als Ende, nicht mit dem Ende der Stoerung", GRENZE, async (t) => {
+  const callId = await verbundenerVorspannAnruf(t);
+  const ausloeser = await scheitertImmer(ENDE_SCHREIBEN, callId, "k1");
+
+  const aufgelegt = await datenbankJetzt();
+  assert.equal((await sende(callId, "call.hangup")).status, HTTP_OK, "Telnyx bekommt auf call.hangup 200");
+  await warteHoechstens(STOERUNG_MS, async () => (await fehlschlaege(ausloeser)) >= 1);
+  assert.ok((await fehlschlaege(ausloeser)) >= 1, "Vorbedingung: Hermes hat versucht, das Ende zu schreiben, und ist gescheitert");
+  await verstrichen(STOERUNG_MS);
+  assert.equal((await anrufende(callId)).status, "active", "Vorbedingung: waehrend der Stoerung ist das Ende nicht gespeichert");
+  const stoerungVorbei = await datenbankJetzt();
+  await scheitertNichtMehr(ausloeser);
+
+  const ende = await nichtMehrAktiv(callId);
+  assert.notEqual(ende.status, "active", "nach der Stoerung holt Hermes das Ende nach, statt den Anruf auf active zu lassen");
+  assert.ok(
+    ende.ende - aufgelegt >= -TOLERANZ_MS && ende.ende - aufgelegt <= ENDE_NACH_AUFGELEGT_HOECHSTENS_MS,
+    `ended_at liegt beim call.hangup (${iso(aufgelegt)}), nicht beim Ende der Stoerung (${iso(stoerungVorbei)}); gelesen ${iso(ende.ende)}`,
+  );
+  assert.equal(ende.minuten, Math.ceil((ende.ende - ende.abgehoben) / MS_JE_MINUTE), "gebucht werden die Minuten von answered_at bis zum call.hangup");
+});
+
+test("9173 K3: bestaetigt Telnyx das Ende der Leitung eines Anrufs ohne Vorspann-Zustand, und scheitert das Schreiben des Endes bis zu einem Neustart, endet der Anruf nach dem Neustart failed/zustand_fehlt mit dem Auflegewunsch als Ende", GRENZE, async (t) => {
+  const leitung = OHNE_ZUSTAND.callControlId;
+  telnyx.antworten.set(leitung, () => SCHON_BEENDET);
+  telnyx.antworten.set(OHNE_ZUSTAND.elCallControlId, () => ANGENOMMEN);
+  const ausloeser = await scheitertImmer(ENDE_SCHREIBEN, OHNE_ZUSTAND.id, "k3");
+  const gewollt = await vermerke({ leitung, weg: "callControl", callId: OHNE_ZUSTAND.id });
+
+  await umgebung.srv.warteBis(t, () => befehleFuer(telnyx.auflegen, leitung).length >= 1, [umgebung.attrappe.ereignisse]);
+  await warteHoechstens(ENDE_SPAETESTENS_MS, async () => (await fehlschlaege(ausloeser)) >= 1);
+  assert.ok((await fehlschlaege(ausloeser)) >= 1, "Vorbedingung: Hermes hat nach der Bestaetigung versucht, das Ende zu schreiben, und ist gescheitert");
+  await verstrichen(STILLE_MS);
+  assert.equal((await anrufende(OHNE_ZUSTAND.id)).status, "active", "Vorbedingung: vor dem Neustart ist der Anruf noch nicht beendet");
+
+  umgebung.srv = await umgebung.srv.neustart();
+  const neustartUm = await datenbankJetzt();
+  await scheitertNichtMehr(ausloeser);
+  assert.ok(neustartUm - gewollt > TOLERANZ_MS, "Vorbedingung: der Neustart liegt deutlich nach dem Auflegewunsch");
+
+  const ende = await nichtMehrAktiv(OHNE_ZUSTAND.id, NACH_NEUSTART_SPAETESTENS_MS);
+  assert.deepEqual(
+    { status: ende.status, grund: ende.grund },
+    { status: "failed", grund: "zustand_fehlt" },
+    "nach dem Neustart weiss Hermes noch vom bestaetigten Leitungsende und beendet den Anruf, statt ihn auf active zu lassen",
+  );
+  assert.ok(Math.abs(ende.ende - gewollt) <= TOLERANZ_MS, `ended_at ist der Auflegewunsch (${iso(gewollt)}), nicht der Neustart (${iso(neustartUm)}); gelesen ${iso(ende.ende)}`);
+});
+
+test("9173 K4: bestaetigt Telnyx das Ende einer Leitung, deren Anruf es nicht mehr gibt, ist der Vermerk weg und Hermes schickt keine weiteren Auflegebefehle", GRENZE, async (t) => {
+  const leitung = "cc_9173_ohne_anruf";
+  telnyx.antworten.set(leitung, () => SCHON_BEENDET);
+  await vermerke({ leitung, weg: "callControl", callId: "call_9173_gibt_es_nicht" });
+
+  await umgebung.srv.warteBis(t, () => befehleFuer(telnyx.auflegen, leitung).length >= 1, [umgebung.attrappe.ereignisse]);
+  await warteHoechstens(ENDE_SPAETESTENS_MS, async () => (await vermerkeFuer(leitung)) === 0);
+  assert.equal(await vermerkeFuer(leitung), 0, "nach der Bestaetigung von Telnyx ist der Vermerk zum Auflegen erledigt");
+
+  const befehleVorher = befehleFuer(telnyx.auflegen, leitung).length;
+  await verstrichen(RUHE_NACH_BESTAETIGUNG_MS);
+  assert.equal(befehleFuer(telnyx.auflegen, leitung).length, befehleVorher, "fuer eine bestaetigte Leitung geht kein weiterer Auflegebefehl an Telnyx");
+});
+
+test("9173 K5: ein Zwischenstatus in-progress ueber /voice/status laesst den Vermerk zum Auflegen eines eingehenden TeXML-Anrufs stehen, erst ein Endstatus erledigt ihn", GRENZE, async (t) => {
+  const sid = EINGEHEND_TEXML.twilioSid;
+  await vermerke({ leitung: sid, weg: "texml", callId: EINGEHEND_TEXML.id, faelligInMs: MS_JE_MINUTE });
+
+  assert.equal((await meldeStatus(EINGEHEND_TEXML, "in-progress")).status, HTTP_OK);
+  await umgebung.srv.abschlussAbwarten();
+  await verstrichen(STILLE_MS);
+  assert.equal(await vermerkeFuer(sid), 1, "in-progress ist kein Ende der Leitung, der Wunsch aufzulegen bleibt bestehen");
+
+  assert.equal((await meldeStatus(EINGEHEND_TEXML, "completed")).status, HTTP_OK);
+  await umgebung.srv.warteBis(t, async () => (await vermerkeFuer(sid)) === 0, [umgebung.attrappe.ereignisse]);
+  assert.equal(await vermerkeFuer(sid), 0, "completed bestaetigt das Ende der Leitung");
+});
