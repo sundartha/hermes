@@ -13,6 +13,7 @@ const RESUME = `${SUBSCRIPTION}/resume`;
 export const UPGRADE_PREVIEW = `${SUBSCRIPTION}/upgrade-preview`;
 const UPGRADE = `${SUBSCRIPTION}/upgrade`;
 const DOWNGRADE = `${SUBSCRIPTION}/downgrade`;
+const ABORT_UPGRADE = `${SUBSCRIPTION}/abort-upgrade`;
 export const PLANS = "/api/plans";
 const CHECKOUT = "/api/self-service/billing/checkout-session";
 const SIGN_IN = "/auth/login";
@@ -170,6 +171,7 @@ export function paymentPage(buildName) {
     const resumeRequests = [];
     const upgradeRequests = [];
     const downgradeRequests = [];
+    const abortRequests = [];
     const recordIn = (list, { method, body }) => list.push({ method, body });
     const own = {
       [SUBSCRIPTION]: () => answerFrom(answers.subscription),
@@ -190,6 +192,10 @@ export function paymentPage(buildName) {
       [DOWNGRADE](sent) {
         recordIn(downgradeRequests, sent);
         return answerFrom(answers.downgrade);
+      },
+      [ABORT_UPGRADE](sent) {
+        recordIn(abortRequests, sent);
+        return answerFrom(answers.abortUpgrade);
       },
       [STATE]: ({ language }) => answerFrom(answers.state, language),
       [BILLING_STATUS]: () => answerFrom(answers.billingStatus),
@@ -216,7 +222,7 @@ export function paymentPage(buildName) {
     const tab = await browser.openTab({ ...size, browserLanguage, reducedMotion, contrastTheme, cutout, beforeScripts, answer });
     try {
       assert.equal(await tab.open(`${page}${search}`), HTTP.ok, `Die gebaute Website hat keine Seite ${page}`);
-      await check({ tab, orders, readyRequests, emailRequests, cancelRequests, resumeRequests, upgradeRequests, downgradeRequests, answerWith });
+      await check({ tab, orders, readyRequests, emailRequests, cancelRequests, resumeRequests, upgradeRequests, downgradeRequests, abortRequests, answerWith });
     } finally {
       await tab.close();
     }
