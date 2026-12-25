@@ -1,10 +1,21 @@
 ---
+// Eine Sprechblase: Papierzettel mit Bild und Name dessen, der spricht. Wo sie steht und wohin ihre Spitze zeigt, setzt blasen.js.
+import AssistentLogos from "../startseite/AssistentLogos.astro";
 import Text from "./Text.astro";
 
 const { blase } = Astro.props;
+const { id, sprecher, texte } = blase;
+const bilder = "/assets/gestaltung/geschichte/";
 ---
 
-<div class="fa-bl" data-teil="blase" data-blase={blase.id} data-seite={blase.seite} hidden>
-  <b class="fa-wer">{blase.wer ? <Text schluessel={blase.wer} /> : blase.name}</b>
-  {blase.texte.map((schluessel, nummer) => <Text tag="p" schluessel={schluessel} hidden={nummer > 0} />)}
+<div class="fa-bl" data-teil="blase" data-blase={id} data-sprecher={sprecher} hidden>
+  <b class="fa-wer">
+    {sprecher === "assistent" && <><span class="fa-kis"><AssistentLogos /></span><Text schluessel="tag.assistent" /></>}
+    {sprecher === "hermes" && <><span class="lk fa-fl"><img src={`${bilder}reel-fluegel.png`} alt="" width="434" height="657" loading="lazy" /></span>Hermes</>}
+    {sprecher === "kleopatra" && <><span class="lk fa-kopfbild"><img src={`${bilder}bueste-cleopatra.png`} alt="" width="930" height="1140" loading="lazy" /></span><Text schluessel="tag.kleopatra" /></>}
+    {sprecher === "koch" && <Text schluessel="tag.derKoch" />}
+    {sprecher === "caesar" && "Caesar"}
+  </b>
+  <div class="fa-tx">{texte.map((schluessel, nummer) => <Text tag="p" schluessel={schluessel} hidden={nummer > 0} />)}</div>
+  <i class="fa-spitze" data-teil="spitze"></i>
 </div>

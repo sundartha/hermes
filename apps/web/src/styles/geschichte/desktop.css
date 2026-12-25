@@ -1,4 +1,4 @@
-/* Desktop-Fassung der Geschichte: das Gespräch steht oben im Bild, die Schrift ist größer. */
+/* Desktop-Fassung der Geschichte. Maße in em sind Hundertstel der Bildhöhe (welt.css). */
 [data-fassung="desktop"] .fahrt {
   --voll: 100vh;
 }
@@ -28,16 +28,18 @@
 [data-fassung="desktop"] .fa-scrollen {
   display: block;
   margin-top: 1.7em;
-  font: 600 1.5em/1 var(--sans);
+  font: 600 max(12px, 1.5em)/1 var(--sans);
   letter-spacing: 0.22em;
   text-transform: uppercase;
   color: #5e574f;
 }
 
+/* Das Schild endet vor dem Papierstreifen daneben: Ist der Ortsname zu lang, bricht er um. */
 [data-fassung="desktop"] .fa-uhr {
   left: 4em;
   top: 4em;
   gap: 1.6em;
+  max-width: 41em;
   padding: 1em 2.2em 1.1em 1.8em;
 }
 
@@ -46,9 +48,8 @@
 }
 
 [data-fassung="desktop"] .fa-uhr span {
-  font-size: 1.4em;
-  letter-spacing: 0.14em;
-  white-space: nowrap;
+  font-size: max(12px, 1.4em);
+  letter-spacing: 0.08em;
 }
 
 /* Der Satz der Szene: ein eigener Papierstreifen neben dem Schild. */
@@ -65,13 +66,73 @@
   white-space: nowrap;
 }
 
+/* Im Querformat steht jede Blase neben dem, der spricht. Ihr Ort in der Welt steht in desktop.json. */
 [data-fassung="desktop"] .fa-chat {
-  top: 18%;
-  width: min(36rem, 60%);
+  inset: 0;
 }
 
 [data-fassung="desktop"] .fa-bl {
-  font-size: 1.15rem;
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 2.4em 3em 2.8em;
+  filter: drop-shadow(0.7em 0.8em 0 rgb(30 12 6 / 26%));
+}
+
+[data-fassung="desktop"] .fa-spitze {
+  bottom: 1.8em;
+  width: 4em;
+  height: 4em;
+}
+
+[data-fassung="desktop"] [data-spitze="l"] .fa-spitze {
+  left: -3.7em;
+  clip-path: polygon(101% 0, 0 100%, 101% 66%);
+}
+
+[data-fassung="desktop"] [data-spitze="r"] .fa-spitze {
+  right: -3.7em;
+  clip-path: polygon(-1% 0, 100% 100%, -1% 66%);
+}
+
+[data-fassung="desktop"] .fa-wer {
+  margin-bottom: 0.9em;
+  font-size: max(12px, 1.5em);
+}
+
+[data-fassung="desktop"] .fa-bl p {
+  font-size: 3.7em;
+}
+
+[data-fassung="desktop"] [data-blase="c1"] p {
+  font-size: 4.5em;
+}
+
+[data-fassung="desktop"] :is([data-blase="c4"], [data-blase="c5"]) {
+  padding: 1.9em 2.6em 2.2em;
+}
+
+[data-fassung="desktop"] :is([data-blase="c4"], [data-blase="c5"]) p {
+  font-size: 3.3em;
+}
+
+[data-fassung="desktop"] .fa-skip-halter {
+  font-size: min(calc(var(--voll) / 100), 0.625vw);
+}
+
+[data-fassung="desktop"] .fa-skip {
+  right: 2.07em;
+  bottom: 2.07em;
+  gap: 0.7em;
+  padding: 0.85em 1.15em 0.9em 1.3em;
+  font-size: max(12px, 1.45em);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+[data-fassung="desktop"] .fa-skip svg {
+  width: 1em;
+  height: 1em;
 }
 
 [data-fassung="desktop"] .fa-schluss {
@@ -156,6 +217,7 @@
     left: 1.2em;
     top: max(1em, env(safe-area-inset-top, 0px));
     gap: 1em;
+    max-width: none;
     padding: 0.7em 1.4em 0.8em 1.2em;
     font-size: var(--o);
   }
@@ -168,7 +230,6 @@
     max-width: 15em;
     font-size: 1.3em;
     letter-spacing: 0.1em;
-    white-space: normal;
   }
 
   [data-fassung="desktop"] .fa-satz {
@@ -182,5 +243,88 @@
     top: 0.38em;
     font-size: calc(var(--o) * 3.3);
     line-height: 1;
+  }
+
+  /* Hochkant steht das Gespräch als Verlauf über den Köpfen, die neueste Blase unten. blasen.js senkt es je Szene unter die Dachkante. */
+  [data-fassung="desktop"] .fa-chat {
+    inset: auto calc(1.2 * var(--o)) 100em;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: var(--o);
+  }
+
+  [data-fassung="desktop"] .fa-bl {
+    position: relative;
+    flex: none;
+    width: min(30em, calc(100vw - 5em));
+    margin-top: var(--nachruecken, 0);
+    padding: 1.1em 1.6em 1.3em;
+    font-size: var(--o);
+    filter: drop-shadow(0.4em 0.45em 0 rgb(30 12 6 / 26%));
+  }
+
+  [data-fassung="desktop"] [data-seite="r"] {
+    align-self: flex-end;
+  }
+
+  [data-fassung="desktop"] .fa-spitze {
+    bottom: -1.5em;
+    width: 2.2em;
+    height: 1.7em;
+  }
+
+  [data-fassung="desktop"] [data-spitze="l"] .fa-spitze {
+    left: var(--spitze-ab, 2em);
+    clip-path: polygon(0 0, 100% 0, 0 100%);
+  }
+
+  [data-fassung="desktop"] [data-spitze="r"] .fa-spitze {
+    right: var(--spitze-ab, 2em);
+    clip-path: polygon(0 0, 100% 0, 100% 100%);
+  }
+
+  [data-fassung="desktop"] .fa-bl:has(~ .fa-bl:not([hidden])) .fa-spitze {
+    visibility: hidden;
+  }
+
+  [data-fassung="desktop"] .fa-wer {
+    margin-bottom: 0.5em;
+    font-size: max(12px, 1.3em);
+  }
+
+  [data-fassung="desktop"] .fa-bl .fa-tx p {
+    font-size: 1.9em;
+    line-height: 1.12;
+  }
+
+  [data-fassung="desktop"] .fa-skip-halter {
+    font-size: var(--o);
+  }
+
+  [data-fassung="desktop"] .fa-skip {
+    right: 1.2em;
+    bottom: calc(1.2em + env(safe-area-inset-bottom, 0px));
+    height: 4.4em;
+    gap: 0.7em;
+    padding: 0 1.2em 0 1.4em;
+    font-size: 1em;
+    box-shadow: 0.3em 0.35em 0 rgb(20 8 4 / 26%);
+  }
+
+  /* Mit eingeblendeter Leiste ist das Fenster in Safari niedriger als --voll. */
+  @supports (height: 1dvh) {
+    [data-fassung="desktop"] .fa-skip {
+      bottom: calc(100lvh - 100dvh + 1.2em + env(safe-area-inset-bottom, 0px));
+    }
+  }
+
+  [data-fassung="desktop"] .fa-skip span {
+    font-size: 1.3em;
+  }
+
+  [data-fassung="desktop"] .fa-skip svg {
+    width: 1.4em;
+    height: 1.4em;
   }
 }
