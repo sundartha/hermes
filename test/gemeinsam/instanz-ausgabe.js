@@ -24,7 +24,7 @@ export function entnimmAufgehobeneAusgaben() {
   return [...instanzen, ...fehler].join("\n");
 }
 
-const EIGENE_DATEIEN = /\/test\/(?:gemeinsam\/instanz-ausgabe|pg-helpers)\.js$/;
+const EIGENE_DATEIEN = /\/test\/(?:gemeinsam\/(?:instanz-ausgabe\.js|antwortfrist\.mjs|anfrage-mit-frist\.mjs)|pg-helpers\.js)$/;
 const TESTDATEI = /\.test\.[jt]s$/;
 const STAPELZEILE = /\(?(file:\/\/\/.+|\/.+):(\d+):\d+\)?$/;
 const LETZTE_ZEILEN = 20;
@@ -32,6 +32,16 @@ const MAX_ZEILENLAENGE = 200;
 
 const offeneStellen = new Set();
 const abgelaufeneStellen = new WeakMap();
+const testSignale = new WeakSet();
+
+export function merkeTest(signal) {
+  testSignale.add(signal);
+}
+
+function stellenFuer(signal) {
+  const gehoertAnderemTest = (stelle) => signal !== undefined && stelle.signal !== signal && testSignale.has(stelle.signal);
+  return [...offeneStellen].filter((stelle) => !gehoertAnderemTest(stelle));
+}
 
 function aufrufort(stapel) {
   const orte = stapel.split("\n").flatMap((zeile) => {
@@ -50,7 +60,7 @@ function merkeAbgelaufen(signal, stelle) {
 
 export async function warteAuf(was, arbeit, signal) {
   const abbruch = new AbortController();
-  const stelle = { was, stapel: new Error("Aufrufort der Wartestelle").stack, abbruch };
+  const stelle = { was, stapel: new Error("Aufrufort der Wartestelle").stack, abbruch, signal };
   const weitergeben = () => abbruch.abort(signal.reason);
   if (signal?.aborted) weitergeben();
   signal?.addEventListener("abort", weitergeben, { once: true });
@@ -73,13 +83,14 @@ function hermesZeilen() {
 }
 
 export function wartestand(signal) {
-  const stellen = [...(abgelaufeneStellen.get(signal) ?? []), ...offeneStellen];
+  const stellen = [...(abgelaufeneStellen.get(signal) ?? []), ...stellenFuer(signal)];
   const wartend = stellen.map(({ was, stapel }) => `  wartet auf: ${was()} (${aufrufort(stapel)})`);
   return [...hermesZeilen(), ...(wartend.length > 0 ? wartend : ["  keine Wartestelle gemeldet"])].join("\n");
 }
 
-export function brichOffeneStellenAb(grund) {
-  const stellen = [...offeneStellen];
-  offeneStellen.clear();
-  for (const { abbruch } of stellen) abbruch.abort(grund);
+export function brichOffeneStellenAb(grund, signal) {
+  for (const stelle of stellenFuer(signal)) {
+    offeneStellen.delete(stelle);
+    stelle.abbruch.abort(grund);
+  }
 }

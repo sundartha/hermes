@@ -19,6 +19,8 @@ const KEYS = Object.freeze({
 });
 export const NO_ANSWER = Symbol("keine Antwort");
 const VIOLATIONS = "__cspVerstoesse";
+const MOTIONS = "__bewegungen";
+const NOTICEABLE_MS = 50;
 
 const CONTENT_TYPES = Object.freeze({
   ".html": "text/html; charset=utf-8",
@@ -47,6 +49,25 @@ export function websiteCsp() {
   const hit = /name:\s*Content-Security-Policy\s*\n\s*value:\s*(.+)/.exec(blueprint);
   if (!hit) throw new Error("render.yaml setzt keine Content-Security-Policy");
   return hit[1].trim().replace(/^["']|["']$/g, "");
+}
+
+export function isShown(element) {
+  if (!element?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+  const box = element.getBoundingClientRect();
+  return box.width > 0 && box.height > 0;
+}
+
+export function shownText(element) {
+  return element.innerText.replace(/\s+/g, " ").trim();
+}
+
+export function clickByText(scope, label) {
+  return `(() => {
+    const wanted = ${JSON.stringify(label.toLowerCase())};
+    const target = [...document.querySelectorAll(${JSON.stringify(scope)})].find((candidate) => candidate.checkVisibility() && candidate.innerText.trim().toLowerCase() === wanted);
+    target?.click();
+    return Boolean(target);
+  })()`;
 }
 
 export function gatewayCsp() {
@@ -146,6 +167,14 @@ function reactionTo(request, { answered, origin }) {
   return ["Fetch.failRequest", { errorReason: "BlockedByClient" }];
 }
 
+const RECORD_MOTIONS = `
+window.${MOTIONS} = [];
+document.addEventListener("animationstart", (event) => {
+  const noticeable = event.target.getAnimations({ subtree: true }).some((animation) => animation.effect.getComputedTiming().activeDuration > ${NOTICEABLE_MS});
+  if (noticeable) window.${MOTIONS}.push(event.animationName);
+}, true);
+`;
+
 function pageTools(send, sessionId) {
   async function evaluate(expression) {
     const result = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, sessionId);
@@ -175,7 +204,18 @@ function pageTools(send, sessionId) {
     await settle();
   }
 
-  return { evaluate, until, settle, press };
+  async function clickAt(left, top) {
+    const mouse = (type, button) => send("Input.dispatchMouseEvent", { type, "x": left, "y": top, ...button }, sessionId);
+    const mainButton = { button: "left", clickCount: 1 };
+    await mouse("mouseMoved");
+    await settle();
+    await mouse("mousePressed", mainButton);
+    await settle();
+    await mouse("mouseReleased", mainButton);
+    await settle();
+  }
+
+  return { evaluate, until, settle, press, clickAt };
 }
 
 function pageRecorder(send, sessionId, { origin, answer }) {
@@ -199,21 +239,17 @@ function pageRecorder(send, sessionId, { origin, answer }) {
   };
 }
 
-async function imitateVisitor(send, sessionId, { userAgent, browserLanguage }) {
+async function imitateVisitor(send, sessionId, { userAgent, browserLanguage, reducedMotion }) {
   const language = browserLanguage.split("-")[0];
   await send("Emulation.setUserAgentOverride", { userAgent, acceptLanguage: `${browserLanguage},${language}` }, sessionId);
   await send("Emulation.setLocaleOverride", { locale: browserLanguage }, sessionId);
   await send("Emulation.setScrollbarsHidden", { hidden: true }, sessionId);
   await send("Emulation.setFocusEmulationEnabled", { enabled: true }, sessionId);
+  const motion = { name: "prefers-reduced-motion", value: reducedMotion ? "reduce" : "no-preference" };
+  await send("Emulation.setEmulatedMedia", { features: [motion] }, sessionId);
 }
 
 function inputTools(send, sessionId) {
-  async function clickAt(left, top) {
-    const event = { "x": left, "y": top, button: "left", clickCount: 1 };
-    await send("Input.dispatchMouseEvent", { ...event, type: "mousePressed" }, sessionId);
-    await send("Input.dispatchMouseEvent", { ...event, type: "mouseReleased" }, sessionId);
-  }
-
   async function readAloud(expression) {
     const { result } = await send("Runtime.evaluate", { expression }, sessionId);
     if (!result.objectId) throw new Error(`Kein Element für den Vorlesebaum: ${expression}`);
@@ -221,7 +257,7 @@ function inputTools(send, sessionId) {
     return nodes.filter((node) => !node.ignored).map((node) => ({ role: node.role?.value ?? "", name: node.name?.value ?? "" }));
   }
 
-  return { clickAt, readAloud };
+  return { readAloud };
 }
 
 export async function assertClean(tab, { erlaubt = [] } = {}) {
@@ -244,7 +280,7 @@ export async function startBrowser(chrome, origin) {
     if (page) page.handle(message);
   });
 
-  async function openTab({ width, height, browserLanguage = "en-US", answer = () => null, cutout = 0, beforeScripts = [] }) {
+  async function openTab({ width, height, browserLanguage = "en-US", reducedMotion = false, answer = () => null, cutout = 0, beforeScripts = [] }) {
     const { browserContextId } = await send("Target.createBrowserContext", { disposeOnDetach: true });
     const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId });
     const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
@@ -254,15 +290,15 @@ export async function startBrowser(chrome, origin) {
     await send("Page.enable", {}, sessionId);
     await send("Runtime.enable", {}, sessionId);
     await send("Fetch.enable", { patterns: [{ urlPattern: "*" }] }, sessionId);
-    await send("Page.addScriptToEvaluateOnNewDocument", { source: RECORD_VIOLATIONS }, sessionId);
+    await send("Page.addScriptToEvaluateOnNewDocument", { source: RECORD_VIOLATIONS + RECORD_MOTIONS }, sessionId);
     for (const source of beforeScripts) await send("Page.addScriptToEvaluateOnNewDocument", { source }, sessionId);
-    await imitateVisitor(send, sessionId, { userAgent, browserLanguage });
+    await imitateVisitor(send, sessionId, { userAgent, browserLanguage, reducedMotion });
     const setSize = (size) =>
       send("Emulation.setDeviceMetricsOverride", { width: size.width, height: size.height, deviceScaleFactor: 1, mobile: false }, sessionId);
     await setSize({ width, height });
     if (cutout) await send("Emulation.setSafeAreaInsetsOverride", { insets: { left: cutout, right: cutout } }, sessionId);
 
-    const { evaluate, until, settle, press } = pageTools(send, sessionId);
+    const { evaluate, until, settle, press, clickAt } = pageTools(send, sessionId);
 
     async function waitForLoad(before, { scripts = true } = {}) {
       const end = Date.now() + DEADLINE_MS;
@@ -300,11 +336,13 @@ export async function startBrowser(chrome, origin) {
         await settle();
       },
       press,
+      clickAt,
       async visited() {
         const { currentIndex, entries } = await send("Page.getNavigationHistory", {}, sessionId);
         return entries.slice(0, currentIndex + 1).map((entry) => entry.url);
       },
       violations: () => evaluate(`window.${VIOLATIONS}`),
+      motions: () => evaluate(`window.${MOTIONS}`),
       close: async () => {
         pages.delete(sessionId);
         await send("Target.closeTarget", { targetId }).catch(() => {});

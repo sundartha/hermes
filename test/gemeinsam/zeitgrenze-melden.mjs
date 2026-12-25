@@ -3,7 +3,7 @@ import { relative } from "node:path";
 import process, { argv, env } from "node:process";
 import { isMainThread } from "node:worker_threads";
 
-import { brichOffeneStellenAb, wartestand } from "./instanz-ausgabe.js";
+import { brichOffeneStellenAb, merkeTest, wartestand } from "./instanz-ausgabe.js";
 
 export const MELDEDATEI_VARIABLE = "TESTWARTEN_DATEI";
 
@@ -21,11 +21,12 @@ const istTestdateiSelbst = isMainThread && Boolean(env.NODE_TEST_CONTEXT) && TES
 
 if (ziel && istTestdateiSelbst) {
   const datei = relative(process.cwd(), skript);
-  const { afterEach } = await import("node:test");
+  const { afterEach, beforeEach } = await import("node:test");
+  beforeEach((t) => merkeTest(t.signal));
   afterEach((t) => {
     if (t.error?.failureType !== ZEITGRENZE_GERISSEN) return;
     melden(`✗ ${t.name} (${datei}) riss seine Zeitgrenze`, t.signal);
-    brichOffeneStellenAb(new Error("Zeitgrenze des Tests erreicht"));
+    brichOffeneStellenAb(new Error(`Abgebrochen, weil der Test „${t.name}“ seine Zeitgrenze erreicht hat`), t.signal);
   });
   const vorDemEndeMelden = () => {
     try {
