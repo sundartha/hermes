@@ -165,7 +165,7 @@ export function paymentPage(buildName) {
   });
 
   return async function visit({ search = "", page = PAGE, size = DESKTOP, browserLanguage = "de-DE", reducedMotion = false, contrastTheme = null, cutout = 0, beforeScripts, ...given }, check) {
-    const answers = { subscription: ANONYMOUS, signIn: SERVER_PAGE, checkout: checkoutReady(), ready: READY_TO_PAY, cancel: DONE, resume: DONE, session: sessionOf(STARTER), ...given };
+    const answers = { subscription: ANONYMOUS, signIn: SERVER_PAGE, returnPage: SERVER_PAGE, checkout: checkoutReady(), ready: READY_TO_PAY, cancel: DONE, resume: DONE, session: sessionOf(STARTER), ...given };
     const answerWith = (next) => Object.assign(answers, next);
     const orders = [];
     const readyRequests = [];
@@ -233,7 +233,7 @@ export function paymentPage(buildName) {
     const answer = (request) => {
       const { origin, pathname, searchParams } = new URL(request.url);
       if (pathname === SIGN_IN) return answers.signIn;
-      if (request.url === RETURN_URL) return SERVER_PAGE;
+      if (request.url === RETURN_URL) return answers.returnPage;
       if (request.url === STRIPE_JS && answers.stripeJs) return answers.stripeJs;
       if (origin !== server.origin) return answerAsStripe(request, answers.session);
       return own[pathname]?.({ method: request.method, body: JSON.parse(request.postData ?? "null"), language: searchParams.get("sprache") }) ?? null;

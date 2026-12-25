@@ -188,10 +188,12 @@ async function zeigeBillingStatus({ bereiche, config, store }, req, res) {
   const abfrage = pruefeAbfrage(res, { schema: ZUSTAND_ABFRAGE }, req.query);
   if (!abfrage) return;
   const tenant = req.tenant.tenantId;
+  const { planSlug, zustand } = await bereiche.konto.tenantSubscription(tenant);
   res.json({
     statusLine: await statuszeileFuer({ bereiche, config, store }, tenant, abfrage.sprache),
     hasCard: hasCardOnFile(await bereiche.konto.tenantStripe(tenant)),
-    planSlug: (await bereiche.konto.tenantSubscription(tenant)).planSlug,
+    planSlug,
+    zustand,
     status: req.tenant.status,
     numberSetupFeeCents: EINRICHTUNG_RUFNUMMER.amountCents,
     currency: config.billing.paymentCurrency,
