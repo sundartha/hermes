@@ -75,6 +75,35 @@ const ZWECKE = Object.freeze({
     ["legal basis (f)", /6\(1\)\(f\)|\(f\)/],
   ],
 });
+
+const FREIGEGEBENER_TEXT_ZU_STRIPE = Object.freeze({
+  de: {
+    abschnitt: "Cookies und lokale Speicherung",
+    text: "Wenn du ein Abo buchst oder dein Zahlungsmittel änderst, lädt die Seite das Zahlungsfeld unseres Zahlungsdienstleisters Stripe. Stripe erhält dabei deine Zahlungsangaben, deine IP-Adresse und Angaben zu deinem Gerät und deiner Nutzung der Bezahlseite, um die Zahlung abzuwickeln und Betrug zu erkennen, und kann dafür Cookies auf deinem Gerät speichern. Auf anderen Seiten laden wir Stripe nicht.",
+    ohneAusnahme: "Die Website selbst bindet keine",
+    sonstNichtsFremdes:
+      "Darüber hinaus bindet die Website keine Schriften, Skripte oder Bilder von fremden Servern ein.",
+    ohneEinwilligung:
+      "Im Kundenbereich kommt ein Sitzungs-Cookie hinzu, das dich nach der Anmeldung angemeldet hält. Diese Speicherung ist für die von dir ausdrücklich gewünschten Funktionen erforderlich und bedarf keiner Einwilligung",
+  },
+  en: {
+    abschnitt: "Cookies and local storage",
+    text: "When you subscribe or change your payment method, the page loads the payment field of our payment provider Stripe. Stripe receives your payment details, your IP address and information about your device and how you use the payment page in order to process the payment and detect fraud, and may store cookies on your device for this. We do not load Stripe on any other page.",
+    ohneAusnahme: "The website itself does not embed",
+    sonstNichtsFremdes:
+      "Beyond that, the website does not embed any fonts, scripts or images from third-party servers.",
+    ohneEinwilligung:
+      "In the customer area, a session cookie is added that keeps you signed in after you sign in. This storage is necessary for the functions you have expressly requested and does not require consent",
+  },
+});
+
+const DATENSCHUTZSEITEN_JE_SPRACHE = Object.freeze([
+  { sprache: "de", pfad: "datenschutz/index.html", teil: "main" },
+  { sprache: "en", pfad: "legal/privacy/index.html", teil: "main" },
+  { sprache: "de", pfad: "neu/datenschutz/index.html", teil: 'main div[data-lang-only="de"]' },
+  { sprache: "en", pfad: "neu/datenschutz/index.html", teil: 'main div[data-lang-only="en"]' },
+]);
+
 const SATZGRENZE_NICHT_IN_ABKUERZUNGEN = /(?<=[.;])\s+(?=[A-ZÄÖÜ][a-zäöü])/u;
 const saetze = (text) => text.split(SATZGRENZE_NICHT_IN_ABKUERZUNGEN);
 
@@ -103,8 +132,8 @@ function seite(pfad) {
   );
 }
 
-function abschnitt(pfad, ueberschrift) {
-  const ueberschriften = [...seite(pfad).querySelectorAll("main h2")];
+function abschnitt(pfad, ueberschrift, teil = "main") {
+  const ueberschriften = [...seite(pfad).querySelectorAll(`${teil} h2`)];
   const h2 = ueberschriften.find((node) => node.textContent.trim() === ueberschrift);
   assert.ok(h2, `Testaufbau: ${pfad} hat den Abschnitt „${ueberschrift}“`);
   return ohneUmbruch(h2.nextElementSibling?.textContent ?? "");
@@ -197,6 +226,44 @@ for (const sprache of ["de", "en"]) {
         ? /Eingangsbestätigung/
         : /acknowledgement of receipt|confirmation of receipt/i,
       `der Eintrag zu Brevo nennt die Eingangsbestätigung nicht: „${brevo}“`,
+    );
+  });
+}
+
+const anzahl = (text, gesucht) => text.split(gesucht).length - 1;
+
+for (const { sprache, pfad, teil } of DATENSCHUTZSEITEN_JE_SPRACHE) {
+  const stripe = FREIGEGEBENER_TEXT_ZU_STRIPE[sprache];
+
+  test(`${sprache}: ${pfad} sagt genau einmal und im freigegebenen Wortlaut, wann die Seite das Zahlungsfeld von Stripe lädt und welche Daten Stripe dabei erhält`, () => {
+    assert.equal(
+      anzahl(abschnitt(pfad, stripe.abschnitt, teil), stripe.text),
+      1,
+      `unter „${stripe.abschnitt}“ fehlt der freigegebene Text zu Stripe oder steht dort mehrfach: „${stripe.text}“`,
+    );
+    assert.equal(
+      anzahl(ohneUmbruch(seite(pfad).body.textContent), stripe.text),
+      1,
+      "der Text zu Stripe steht auf der ganzen Seite nur einmal",
+    );
+  });
+
+  test(`${sprache}: ${pfad} behauptet nicht mehr, die Website lade gar nichts von fremden Servern, sondern nimmt das Zahlungsfeld von Stripe davon aus`, () => {
+    const text = abschnitt(pfad, stripe.abschnitt, teil);
+    assert.ok(
+      !ohneUmbruch(seite(pfad).body.textContent).includes(stripe.ohneAusnahme),
+      `die Seite widerspricht dem Zahlungsfeld von Stripe: „${stripe.ohneAusnahme} …“`,
+    );
+    assert.ok(
+      text.includes(`${stripe.text} ${stripe.sonstNichtsFremdes}`),
+      `direkt nach dem Text zu Stripe fehlt: „${stripe.sonstNichtsFremdes}“`,
+    );
+  });
+
+  test(`${sprache}: ${pfad} sagt „ohne Einwilligung“ nur über das Sitzungs-Cookie der Anmeldung, nicht über Cookies von Stripe`, () => {
+    assert.ok(
+      abschnitt(pfad, stripe.abschnitt, teil).includes(stripe.ohneEinwilligung),
+      `der Satz zur Einwilligung folgt nicht mehr direkt auf den zum Sitzungs-Cookie: „${stripe.ohneEinwilligung}“`,
     );
   });
 }
