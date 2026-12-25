@@ -32,7 +32,6 @@ import {
 } from "./grenzen-welt.js";
 
 const HTTP_KAPUTT = 500;
-const JE_ZIEL_PRODUKTION = 10;
 const KUNDEN_EINES_LAUFS = 120;
 const AUSGEHEND = 1;
 const ANDERER_AUSGEHEND = 2;
@@ -318,7 +317,7 @@ for (const name of Object.keys(PRODUKTION)) {
 
 for (const [fall, wert] of [
   ["so hoch wie das Stundenlimit", JE_STUNDE],
-  ["wie in der Produktion ueber dem Stundenlimit", JE_ZIEL_PRODUKTION],
+  ["ueber dem Stundenlimit", JE_STUNDE + 1],
   ["auf 0", 0],
   ["ohne genannten Wert", undefined],
 ]) {
