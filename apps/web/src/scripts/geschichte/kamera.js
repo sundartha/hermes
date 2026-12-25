@@ -7,7 +7,7 @@ const TIEF = 3;
 
 const schriftgroesse = (element) => parseFloat(getComputedStyle(element).fontSize);
 
-export function neueKamera(halte, rahmen, welt) {
+export function neueKamera(rahmen, welt) {
   let weg = [];
   const mass = { "em": 1, "breite": ORT_HOEHE, "hoehe": ORT_HOEHE };
   let zeichnung = 1;
@@ -18,7 +18,7 @@ export function neueKamera(halte, rahmen, welt) {
     zoomBei,
     querBei,
     mass,
-    messe() {
+    messe({ halte }) {
       const em = schriftgroesse(rahmen);
       const box = rahmen.getBoundingClientRect();
       const breite = box.width / em;

@@ -26,12 +26,14 @@ const zuerst = (ki) => (ki === "claude" ? "an" : undefined);
         {Object.entries(logos).map(([ki, datei]) => (
           <img class={zuerst(ki)} data-ki={ki} src={`/assets/gestaltung/geschichte/logo-${datei}.svg`} alt="" loading="lazy" />
         ))}
+        <slot name="logo" />
       </div>
       <slot name="name" />
       <span class="hy-ueber">
         <img src="/assets/gestaltung/geschichte/reel-fluegel.png" alt="" loading="lazy" />
         <Text schluessel="start.ueberHermes" />
       </span>
+      <slot name="auftrag" />
     </div>
     <slot />
     <div class="hy-balken" aria-hidden="true"></div>

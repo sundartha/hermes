@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { clickByText, isShown, shownText } from "./neue-seite-im-browser.js";
+import { flyingWing } from "./fluegel-im-browser.js";
 import { STRINGS } from "../src/lib/i18n.js";
 
 const MIN_FONT_PX = 9;
@@ -100,7 +101,7 @@ function focused() {
   return { name: nameOf(element), look: focusLook(element), inside: Boolean(element.closest(window.scopeUnderTest)) };
 }
 
-const IN_PAGE = [isShown, shownText, inScope, nameOf, isCovered, isClipped, measure, isOnlyForScreenReaders, visibleTexts, spokenTexts, whatIsShown, focusLook, controls, focused];
+const IN_PAGE = [flyingWing, isShown, shownText, inScope, nameOf, isCovered, isClipped, measure, isOnlyForScreenReaders, visibleTexts, spokenTexts, whatIsShown, focusLook, controls, focused];
 
 export function inPage(call, { scope = DESKTOP_VERSION, functions = [] } = {}) {
   return `(() => {
@@ -252,8 +253,9 @@ export const TURNING_FUNCTIONS = [picture, describePart, differencesFrom, watchT
 export function wingOnAnkle() {
   const FOOT_STARTS_AT = 0.8;
   const hermes = inScope('use[href$="hm-figur"]')[0].getBoundingClientRect();
-  return inScope('img[src*="reel-fluegel"]').some((picture) => {
-    const wing = picture.getBoundingClientRect();
+  const fixedWings = inScope('img[src*="reel-fluegel"]').filter((picture) => picture.naturalWidth > 0);
+  const wings = [...fixedWings.map((picture) => picture.getBoundingClientRect()), flyingWing()].filter(Boolean);
+  return wings.some((wing) => {
     const middle = wing.left + wing.width / HALF;
     const besideFoot = middle > hermes.left && middle < hermes.right;
     const atFootHeight = wing.bottom > hermes.top + hermes.height * FOOT_STARTS_AT && wing.bottom < hermes.bottom + ROUNDING_PX;

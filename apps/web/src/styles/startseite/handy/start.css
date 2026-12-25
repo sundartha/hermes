@@ -98,19 +98,26 @@
   --links: calc(var(--seite) - 0.125rem);
 }
 
+/* --hub (0 oder 1) hebt es von der Wand (gespraech.css, Maße aus handy/abheben.js), --zug (0 bis 1) ist der Weg des
+   Fingers am Schieber: Schon beim Ziehen richtet es sich ein wenig auf. */
 .hs-telefon {
+  --hub: 0;
+  --zug: var(--p, 0);
   position: absolute;
   left: var(--links);
   bottom: 0.75rem;
   z-index: 2;
-  transform: rotate(-6deg);
+  transform: translate(calc(var(--rx, 0px) * var(--hub)), calc(var(--ry, 0px) * var(--hub)))
+    rotate(calc(-6deg * (1 - var(--hub)) * (1 - 0.5 * var(--zug))))
+    scale(calc(1 + (var(--rs, 1) - 1) * var(--hub) + 0.02 * var(--zug)));
 }
 
 .hs-telefon .hy {
   box-shadow:
     calc(0.3125 * var(--e)) calc(0.125 * var(--e)) 0 -1px #2c2a26,
     calc(0.4375 * var(--e)) calc(0.1875 * var(--e)) 0 -1px #77716a,
-    calc(1.875 * var(--e)) calc(1.5 * var(--e)) 0 rgba(0, 0, 0, 0.26);
+    calc((1.875 + 0.9 * var(--hub) + 0.45 * var(--zug)) * var(--e)) calc((1.5 + 0.75 * var(--hub) + 0.35 * var(--zug)) * var(--e)) 0
+      rgba(0, 0, 0, calc(0.26 - 0.06 * var(--hub)));
 }
 
 .hs-telefon .hy-wer {
