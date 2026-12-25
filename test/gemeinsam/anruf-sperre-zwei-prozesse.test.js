@@ -20,7 +20,6 @@ import { BOOTSTRAP_TENANT_ID, warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 240_000;
 const HTTP_OK = 200;
-const ANTWORT_FRIST_MS = 20_000;
 const MANDANT_IDS = [0, 1].map((index) => `tenant_as_pg_${index}`).join(",");
 const EL_WEG = Object.freeze({
   ...EL_OUTBOUND_BOOT_ENV,
@@ -81,7 +80,6 @@ async function rufeAn(prozess, mandant, ziel) {
       headers: { "Content-Type": "application/json", "X-Internal-Identity": mandant.sub },
       body: JSON.stringify({ to: ziel, objective: `Auftrag ${ziel}`, opening_sentence: `Es geht um Folgendes: Auftrag ${ziel}.` }),
     },
-    { wartezeitMs: ANTWORT_FRIST_MS },
   );
   return { status: antwort.status, body: await antwort.json() };
 }

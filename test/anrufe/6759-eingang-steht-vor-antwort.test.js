@@ -62,7 +62,7 @@ async function vorhandeneAnrufe() {
 }
 
 async function eingang(sid) {
-  const antwort = await laufendesHermes().aufwaermen("/voice/incoming", {
+  const antwort = await laufendesHermes().anfrage("/voice/incoming", {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ CallSid: sid, From: ANRUFER, To: OWNER_TEST_NUMBER.e164 }).toString(),
@@ -91,7 +91,7 @@ function halteAbfragen(t, passt) {
 }
 
 async function spaetereAnfragen(anzahl) {
-  for (let nummer = 0; nummer < anzahl; nummer += 1) await (await laufendesHermes().aufwaermen("/healthz")).arrayBuffer();
+  for (let nummer = 0; nummer < anzahl; nummer += 1) await (await laufendesHermes().anfrage("/healthz")).arrayBuffer();
 }
 
 function stummeFehler(t) {

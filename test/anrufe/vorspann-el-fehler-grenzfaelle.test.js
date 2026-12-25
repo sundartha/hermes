@@ -13,7 +13,6 @@ const HTTP_OK = 200;
 const HTTP_UNPROCESSABLE = 422;
 const HTTP_SERVER_FEHLER = 500;
 const ZEITGRENZE_MS = 120_000;
-const TTS_WARTE_MS = 5_000;
 const EINMAL = 1;
 const ZWEIMAL = 2;
 const NUMMER_PRAEFIX = "+4915112391";
@@ -169,7 +168,7 @@ async function neuerAnruf() {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ to: `${NUMMER_PRAEFIX}${String((zaehler += EINMAL)).padStart(3, "0")}`, objective: "Termin am Donnerstag vereinbaren", opening_sentence: "Es geht um Folgendes: Termin am Donnerstag vereinbaren." }),
-  }, { wartezeitMs: TTS_WARTE_MS });
+  });
   return (await antwort.json()).callId;
 }
 

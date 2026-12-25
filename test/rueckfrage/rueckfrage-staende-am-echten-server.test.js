@@ -11,7 +11,6 @@ const GESPRAECH = "conv_staende_am_server";
 const ERFOLG = 200;
 const KONFLIKT = 409;
 const MS_JE_MINUTE = 60000;
-const GEHALTENE_ANFRAGE_MS = 60_000;
 const ZEITGRENZE_MS = 120_000;
 const LAENGSTER_UHRSPRUNG_MS = 6000;
 
@@ -68,7 +67,6 @@ const rueckfrageStellen = (srv) =>
       headers: { "Content-Type": "application/json", "x-hermes-tool-token": WERKZEUG_GEHEIMNIS },
       body: JSON.stringify({ conversation_id: GESPRAECH, question: "Passt Donnerstag?" }),
     },
-    { wartezeitMs: GEHALTENE_ANFRAGE_MS },
   );
 
 const rueckfrageAbholen = (srv) => abrufMitFrist(`${srv.localUrl}/api/calls/${ANRUF}/consult`);

@@ -11,7 +11,6 @@ const HALTEFRIST_DER_LANGEN_ABFRAGE_MS = 22_000;
 const WARTEZEIT_AUF_ZUSAMMENFASSUNG_MS = 15_000;
 const ANRUF = "call_lange_abfrage";
 const LESEN_DER_RUECKFRAGEN = /\bconsults\b/;
-const GEHALTENE_ANFRAGE_MS = 60_000;
 const ZEITGRENZE_MS = 120_000;
 const RUNDEN_BIS_FRIST_BERECHNET = 2;
 const RUNDEN_BIS_WARTEZEIT_BERECHNET = 3;
@@ -54,11 +53,7 @@ async function mitServer(seed, ablauf) {
 }
 
 function langeAbfrageStarten(srv) {
-  const abfrage = abrufMitFrist(
-    `${srv.localUrl}/api/calls/${ANRUF}/consult`,
-    {},
-    { wartezeitMs: GEHALTENE_ANFRAGE_MS },
-  );
+  const abfrage = abrufMitFrist(`${srv.localUrl}/api/calls/${ANRUF}/consult`);
   abfrage.catch(() => {});
   return abfrage;
 }

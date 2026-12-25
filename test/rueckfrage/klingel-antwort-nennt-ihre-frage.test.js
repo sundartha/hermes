@@ -24,7 +24,6 @@ const EIGENES_EREIGNIS = "c1";
 const SPRACHEN = ["de", "en", "fr"];
 
 const ANTWORTFRIST_MS = 20_000;
-const HALTEZEIT_MS = 45_000;
 const ANRUF_DAUER_S = 600;
 const GEFRAGT_VOR_S = 60;
 const VERBUNDEN_VOR_S = 30;
@@ -109,7 +108,6 @@ async function agentFragt(srv, callId, frage = EIGENE_FRAGE) {
       headers: { "content-type": "application/json", "x-hermes-tool-token": KLINGEL_WERKZEUG_TOKEN },
       body: JSON.stringify({ conversation_id: gespraechVon(callId), question: frage }),
     },
-    { wartezeitMs: HALTEZEIT_MS },
   );
   return { status: antwort.status, body: await antwort.json() };
 }
@@ -155,11 +153,7 @@ function pruefeKlingelfrageGenannt({ answer }, fragen = [KLINGEL_FRAGE]) {
 
 async function pruefeEigeneFrageKommtDurch(srv, callId) {
   const agent = agentFragt(srv, callId);
-  const abfrage = await abrufMitFrist(
-    `${srv.localUrl}/api/calls/${callId}/consult?after=${KLINGEL_EREIGNIS}`,
-    {},
-    { wartezeitMs: HALTEZEIT_MS },
-  );
+  const abfrage = await abrufMitFrist(`${srv.localUrl}/api/calls/${callId}/consult?after=${KLINGEL_EREIGNIS}`);
   assert.deepEqual(
     await abfrage.json(),
     { event: "consult", eventId: EIGENES_EREIGNIS, questions: [EIGENE_FRAGE] },

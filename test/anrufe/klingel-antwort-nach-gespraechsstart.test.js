@@ -28,7 +28,6 @@ const ALTE_KLINGEL_ANTWORT = "Alte Klingel-Antwort";
 const ANTWORT_GENAU_ZUR_BINDUNG = "Antwort genau zur Bindung";
 const FREMDES_MANDANTEN_TOKEN = "x".repeat(64);
 const ANRUF_DAUER_S = 600;
-const HALTEZEIT_DER_ZUSTELLUNG_MS = 22_000;
 
 const ANRUF_OHNE_ANTWORTZEIT = "call_7658_ohne_answered_at";
 const ANRUF_OHNE_BINDUNGSZEIT = "call_7658_ohne_el_bound_at";
@@ -248,7 +247,7 @@ async function abruf(srv, { conversationId, question = FRAGE_DES_AGENTEN, token 
     method: "POST",
     headers: { "content-type": "application/json", [TOOL_TOKEN_HEADER]: token },
     body: JSON.stringify(koerper),
-  }, { wartezeitMs: HALTEZEIT_DER_ZUSTELLUNG_MS });
+  });
   const text = await antwort.text();
   return { status: antwort.status, text, body: text ? JSON.parse(text) : null };
 }
@@ -261,7 +260,6 @@ async function naechstesEreignis(srv, { callId, nachEreignis }) {
       headers: { "content-type": "application/json", Accept: "application/json, text/event-stream" },
       body: JSON.stringify(toolCall("await_call_event", { call_id: callId, after_event_id: nachEreignis })),
     },
-    { wartezeitMs: HALTEZEIT_DER_ZUSTELLUNG_MS },
   );
   return (await readToolResult(antwort)).structuredContent?.event;
 }
