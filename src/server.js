@@ -1,11 +1,12 @@
 import "./process-guards.js";
-import { config } from "./config.ts";
+import { config, fristenEinstellungen } from "./config.ts";
 import { beendeAnruf, ergebnisSchreiben, erzeugeTexte } from "./anrufe/eingang.ts";
 import * as store from "./store.js";
 import { macheFruehwarnung } from "./routes/intern-anrufe-laufend.js";
 import { qualifiesAsInboxEntry } from "./inbox-entry.ts";
 import { makeNachholliste } from "./billing/abrechnung-nachholen.ts";
 import { makeVorspannAblauf } from "./anrufe/vorspann-ablauf.ts";
+import { makeLeitungAuflegen } from "./anrufe/leitung-auflegen.ts";
 import { audit } from "./util.ts";
 import { makeDurableAudit } from "./durable-audit.js";
 import { voiceControl, messaging, numberProvisioning } from "./telephony/registry.ts";
@@ -233,8 +234,11 @@ const directiveSynth = makeDirectiveSynth({ config, ttsStore, store });
 
 const vorspannErzeuger = elevenlabsOutbound().makeVorspannErzeuger({ config, store, texte, synthese: directiveSynth.synthesizeVorspann });
 
+const auflegen = makeLeitungAuflegen({ store, voiceControl, taktMs: fristenEinstellungen.fristenTaktMs, erneutMs: fristenEinstellungen.auflegenErneutMs });
+
 const vorspannAblauf = makeVorspannAblauf({
   voiceControl,
+  auflegen,
   store,
   config,
   ttsStore,
@@ -299,6 +303,7 @@ const deps = {
   anrufstartVerdrahtung,
   vorspannErzeuger,
   vorspannAblauf,
+  auflegen,
   inboundBridges,
   inboundTrunkSweep,
   telemetrie,

@@ -184,16 +184,15 @@ test("Bricht B den Vorspann ab, steht der Abbruch samt aufgelegtem Bein in der Z
   });
 });
 
-test("Gelingt das Auflegen eines Beins nicht, bleibt es in der Zeile als nicht aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Gelingt das Auflegen eines Beins nicht, bleibt es in der Zeile als aufgelegt beansprucht, weil der Auflegevermerk die Wiederholung uebernimmt", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
   await mitAnbieter(t, { auflegenScheitert: true }, async (srv) => {
     const callId = await brichAufBAb(srv, { art: "call.playback.ended" });
     await srv.sobald(() => srv.aufrufe.auflegen.length >= 1);
-    const [zeile] = await srv.sobald(async () => {
-      const zeilen = (await srv.sql(ZEILE_ABBRUCH_SQL, [callId])).rows;
-      return zeilen[0]?.aufgelegt.length === 0 && "ABGEBROCHEN" in zeilen[0].stand && zeilen;
-    });
-    assert.deepEqual(zeile.aufgelegt, []);
+    await srv.sobald(() => srv.b.stdout.includes(`[el-vorspann] auflegen fehlgeschlagen call=${callId}`));
+    const [zeile] = (await srv.sql(ZEILE_ABBRUCH_SQL, [callId])).rows;
+    assert.ok("ABGEBROCHEN" in zeile.stand);
+    assert.ok(zeile.aufgelegt.includes(CALLEE_BEIN));
   });
 });
 

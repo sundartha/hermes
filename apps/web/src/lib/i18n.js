@@ -220,6 +220,8 @@ export const STRINGS = {
     cardError: "Something went wrong - no card was saved. Please try again.",
     subBooked: "Subscription booked.",
     subFailed: "Card saved, but the subscription couldn't be booked. Please try again.",
+    subPending: "Your payment is still being processed. Please don't book again.",
+    subAccountExists: "An account with this email already exists, so your purchase wasn't assigned. Please don't book again, contact support.",
 
     skip: "Skip to content",
     login: "Log in",
@@ -536,6 +538,8 @@ export const STRINGS = {
     cardError: "Etwas ist schiefgelaufen - es wurde keine Karte gespeichert. Bitte versuch es erneut.",
     subBooked: "Abo gebucht.",
     subFailed: "Karte gespeichert, aber das Abo konnte nicht gebucht werden. Bitte versuch es erneut.",
+    subPending: "Deine Zahlung wird noch verarbeitet. Bitte buche nicht noch einmal.",
+    subAccountExists: "Zu dieser E-Mail gibt es schon ein Konto, deshalb wurde dein Kauf nicht zugeordnet. Bitte buche nicht noch einmal und wende dich an den Support.",
 
     skip: "Zum Inhalt springen",
     navMain: "Hauptnavigation",
