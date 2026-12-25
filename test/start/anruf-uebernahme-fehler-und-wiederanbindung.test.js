@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { warteBis } from "../pg-helpers.js";
 import { anrufAnlegen, beobachtung, EINMAL, frageGeschlossen, HOECHSTDAUER_GRUND, HTTP_OK, lebendeInstanz, mitDatenbank, neueInstanzMitKennung, schemaAnlegen, starteTelnyxAttrappe, zeile, ZEITGRENZE_MS } from "./hilfe-7305-uebernahme.js";
@@ -48,7 +49,6 @@ test("Uebernahme: scheitert die Eintragung, steht der Fehler im Log, und B versu
 );
 
 const NEUER_KUNDE = "t_nach_start_von_b";
-const UEBERNAHME_FRIST_MS = 30_000;
 const HOECHSTDAUER_S = 30;
 const LAEUFT_SCHON_S = 20;
 const GESPRAECHSDAUER_SQL = "SELECT EXTRACT(EPOCH FROM ended_at::timestamptz - answered_at::timestamptz)::float AS sekunden FROM call WHERE id = $1";
@@ -71,13 +71,15 @@ async function statusereignisAnBFuerNeuenKunden(t, { db, sql }, { id, ...anruf }
   });
   assert.equal(antwort.status, HTTP_OK);
   return async function beendetWegenHoechstdauer() {
-    const signal = AbortSignal.any([t.signal, AbortSignal.timeout(UEBERNAHME_FRIST_MS)]);
-    const ende = await warteBis({ signal }, beobachtung({ aenderungen, attrappe }, instanz), async () => {
+    const beendetUndAufgelegt = async () => {
       const stand = await zeile(sql, id);
       return stand.status !== "active" && attrappe.auflegen(`CA_${id}`) > 0 && stand;
-    }).catch((ursache) => {
-      throw new Error(`B hat ${id} trotz erreichter Hoechstdauer nicht beendet und aufgelegt`, { cause: ursache });
-    });
+    };
+    const ende = await warteAuf(
+      () => `B beendet ${id} an der Hoechstdauer und legt auf`,
+      (signal) => warteBis({ signal }, beobachtung({ aenderungen, attrappe }, instanz), beendetUndAufgelegt),
+      t.signal,
+    );
     assert.equal(ende.failure_reason, HOECHSTDAUER_GRUND);
     assert.equal(attrappe.auflegen(`CA_${id}`), EINMAL, "B legt beim Anbieter genau einmal auf");
   };

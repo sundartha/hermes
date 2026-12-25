@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import { MessageChannel } from "node:worker_threads";
 import { mock, test } from "node:test";
 
+import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { pgBossUmgebung } from "../gemeinsam/pgboss-umgebung.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makeConfigOverrides } from "../helpers.js";
@@ -13,7 +14,6 @@ import { createQueue, makeProvisioningOrchestrator } from "../../src/nummern/ein
 const { withConfigOverrides } = makeConfigOverrides(config);
 
 const ZEITGRENZE_MS = 60_000;
-const WARTEN_MS = 10_000;
 const ANRUFSTART = "anrufstart";
 const PROVISION = "provision_number";
 const ANRUFSTART_TAKT_MS = 2000;
@@ -25,14 +25,7 @@ const LAEUFT = "laeuft";
 const naechsterZug = () => new Promise((fertig) => setImmediate(fertig));
 const sortiert = (liste) => [...liste].sort();
 
-async function bis(t, { quellen, bedingung, wasFehlt }) {
-  const signal = AbortSignal.any([t.signal, AbortSignal.timeout(WARTEN_MS)]);
-  try {
-    return await warteBis({ signal }, { quellen }, bedingung);
-  } catch (fehler) {
-    throw new assert.AssertionError({ message: `${wasFehlt()} (${fehler.message})` });
-  }
-}
+const bis = (t, { quellen, bedingung, wasFehlt }) => warteAuf(wasFehlt, (signal) => warteBis({ signal }, { quellen }, bedingung), t.signal);
 
 function haengendeWahl() {
   let freigeben;
