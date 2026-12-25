@@ -155,6 +155,7 @@ test("Hermes auf pglite: gleichzeitige Anfragen dreier Mandanten liefern in 20 W
   await mitHermes({ env: { RATE_LIMIT_PER_MIN: "100000" }, seed: mandantenBestand() }, async (hermes) => {
     const anfragen = anfragenDerRunde();
     assert.equal(anfragen.length, MANDANTEN.length * ANFRAGEN_JE_MANDANT);
+    await hermes.uhr.anhalten();
     for (let runde = 0; runde < WIEDERHOLUNGEN; runde += 1) {
       const bekommen = await Promise.all(anfragen.map(({ mandant, art }) => PROBEN[art](hermes, mandant)));
       assert.deepEqual(bekommen, anfragen.map(({ mandant, art }) => ERWARTET[art](mandant)), `Runde ${runde}`);

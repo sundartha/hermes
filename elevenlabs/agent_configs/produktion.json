@@ -8,7 +8,7 @@
           "tool_8801m00mvv3zfxhbcwbszpvfg9ae",
           "tool_6601m0bpfeqme9ssbpw9z8qhreyy"
         ],
-        "llm": "claude-sonnet-5",
+        "llm": "qwen4-35b-a3b",
         "reasoning_effort": "none",
         "temperature": 0.66,
         "timezone": "Europe/Berlin",

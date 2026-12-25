@@ -6,6 +6,11 @@
   "schildHoehe": 7.2,
   "sonne": { "x": [[0, 98], [0, 138]], "zug": [0, 1], "weich": false, "tief": -16, "hub": 66, "start": 0.1, "bogen": 0.9 },
   "mond": { "x": [0, 90], "y": 20, "hub": 50 },
+  "daecher": {
+    "ort-zimmer": { "von": -18, "bis": 178 },
+    "ort-taverne": { "von": -18, "bis": 178 },
+    "ort-senat": { "von": -32, "bis": 192 }
+  },
   "telefone": {
     "ort-zimmer": { "art": "telefon", "teil": "tagesplan", "x": 14.4, "y": 38, "h": 46 },
     "ort-taverne": { "x": 60, "y": 53.4, "h": 26.6 },

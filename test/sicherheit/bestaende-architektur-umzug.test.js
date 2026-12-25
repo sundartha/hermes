@@ -117,6 +117,19 @@ const BESTAND_ROT = [
   ["mjs zu ts", suppressions(["src/a.mjs", "no-undef", 3]), suppressions(["src/a.ts", "no-undef", 3])],
   ["cjs zu ts", suppressions(["src/a.cjs", "no-undef", 3]), suppressions(["src/a.ts", "no-undef", 3])],
   ["Eintrag ohne Vorgänger", json({}), suppressions(["src/a.ts", "no-undef", 3])],
+  ["Testdatei zieht in einen Bereichsordner, Zähler wächst", suppressions(["test/x.test.js", "no-undef", 3]), suppressions(["test/sicherheit/x.test.js", "no-undef", 4])],
+  ["Testdatei zieht in einen Bereichsordner und heißt anders", suppressions(["test/x.test.js", "no-undef", 2]), suppressions(["test/sicherheit/y.test.js", "no-undef", 2])],
+  ["Testdatei zieht aus einem anderen Unterordner um", suppressions(["test/alt/x.test.js", "no-undef", 2]), suppressions(["test/sicherheit/x.test.js", "no-undef", 2])],
+  ["Testdatei zieht aus src nach test", suppressions(["src/x.test.js", "no-undef", 2]), suppressions(["test/sicherheit/x.test.js", "no-undef", 2])],
+  ["Testdatei zieht zwei Ordner tief", suppressions(["test/x.test.js", "no-undef", 2]), suppressions(["test/sicherheit/tief/x.test.js", "no-undef", 2])],
+  ["Testdatei zieht aus test in einen anderen Ordner", suppressions(["test/x.test.js", "no-undef", 2]), suppressions(["tools/sicherheit/x.test.js", "no-undef", 2])],
+  ["Testdatei zieht aus dem Bereichsordner zurück nach test", suppressions(["test/sicherheit/x.test.js", "no-undef", 2]), suppressions(["test/x.test.js", "no-undef", 2])],
+  ["Testdatei im Bereichsordner ohne Vorgänger", json({}), suppressions(["test/sicherheit/x.test.js", "no-undef", 2])],
+  [
+    "Testdatei im Bereichsordner, alter Eintrag bleibt zusätzlich",
+    suppressions(["test/x.test.js", "no-undef", 2]),
+    suppressions(["test/x.test.js", "no-undef", 2], ["test/sicherheit/x.test.js", "no-undef", 2]),
+  ],
 ];
 
 for (const [name, vorher, nachher] of BESTAND_ROT) {
@@ -134,9 +147,9 @@ test("SG-21 Bestände: Wachstum ohne Umzug und Schrumpfen verhalten sich wie bis
   assert.equal(schrumpfen.gruen, true);
 });
 
-function grundlage(regel = REGEL, vonPfad = "a") {
+function grundlage(regel = REGEL, von = "^src/a\\\\.[jt]s$") {
   return {
-    [CRUISER]: `module.exports={forbidden:[{name:"${regel}",severity:"error",from:{path:"^src/${vonPfad}\\\\.[jt]s$"},to:{path:"^src/b\\\\.[jt]s$"}}]};\n`,
+    [CRUISER]: `module.exports={forbidden:[{name:"${regel}",severity:"error",from:{path:"${von}"},to:{path:"^src/[bc]\\\\.[jt]s$"}}]};\n`,
     "test/leer.js": "\n",
     "src/b.js": "export const b = 1;\n",
   };
@@ -171,7 +184,7 @@ test("SG-21 Architektur: Verstoß bleibt neu, wenn der Basis-Verstoß bestehen b
 });
 
 test("SG-21 Architektur: Verstoß einer anderen Datei bleibt neu", () => {
-  const vorher = { ...grundlage(REGEL, "[ac]"), "src/a.js": IMPORT_B };
+  const vorher = { ...grundlage(REGEL, "^src/[ac]\\\\.[jt]s$"), "src/a.js": IMPORT_B };
   const ergebnis = architektur(vorher, { "src/c.ts": IMPORT_B }, ["src/a.js"]);
   assert.match(ergebnis.text, new RegExp(`Neuer Architekturverstoß: ${REGEL}: src/c\\.ts → src/b\\.js`));
   assert.equal(ergebnis.gruen, false);
@@ -199,6 +212,28 @@ test("SG-21 Architektur: neuer Verstoß ohne Vorgänger bleibt rot, Basis ohne V
   assert.equal(neu.gruen, false);
   assert.match(neu.text, /Neuer Architekturverstoß: a-nicht-nach-b: src\/a\.js → src\/b\.js/);
 });
+
+const TEST_ALT = "test/x.test.js";
+const TEST_NEU = "test/sicherheit/x.test.js";
+const IMPORT_B_FLACH = 'import { b } from "../src/b.js"; export const a = b;\n';
+const IMPORT_B_BEREICH = 'import { b } from "../../src/b.js"; export const a = b;\n';
+const IMPORT_B_UND_C_BEREICH = 'import { b } from "../../src/b.js"; import { c } from "../../src/c.js"; export const a = [b, c];\n';
+
+const ARCHITEKTUR_ROT = [
+  ["bringt einen zweiten Verstoß mit", { alt: TEST_ALT, neu: TEST_NEU, inhalt: IMPORT_B_UND_C_BEREICH, ziel: "src/c.js" }],
+  ["lässt den alten Verstoß zurück", { alt: TEST_ALT, neu: TEST_NEU, entfernt: [] }],
+  ["heißt danach anders", { alt: TEST_ALT, neu: "test/sicherheit/y.test.js" }],
+  ["kommt aus einem anderen Unterordner", { alt: "test/alt/x.test.js", neu: TEST_NEU, altInhalt: IMPORT_B_BEREICH }],
+];
+
+for (const [name, { alt, neu, altInhalt = IMPORT_B_FLACH, inhalt = IMPORT_B_BEREICH, entfernt = [alt], ziel = "src/b.js" }] of ARCHITEKTUR_ROT) {
+  test(`SG-21 Architektur: Testdatei zieht in einen Bereichsordner und ${name}, der Verstoß ist neu`, () => {
+    const vorher = { ...grundlage(REGEL, "^test/"), "src/c.js": "export const c = 1;\n", [alt]: altInhalt };
+    const ergebnis = architektur(vorher, { [neu]: inhalt }, entfernt);
+    assert.ok(ergebnis.text.includes(`Neuer Architekturverstoß: ${REGEL}: ${neu} → ${ziel}`), ergebnis.text);
+    assert.equal(ergebnis.gruen, false);
+  });
+}
 
 test("SG-21 Bestände: Ziel-Schlüssel steht schon in der Basis, Suppressions bleiben rot", () => {
   const ergebnis = bestaende(

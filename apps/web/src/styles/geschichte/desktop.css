@@ -3,6 +3,11 @@
   --voll: 100vh;
 }
 
+/* Die Räume enden am Dach, darüber ist Himmel. Die Schnittkante liegt hinter dem Dachbalken, nach unten und zur Seite ist sie offen. */
+[data-fassung="desktop"] .f-raum {
+  clip-path: inset(9% -300% -300%);
+}
+
 [data-fassung="desktop"] .fa-titel {
   top: 20em;
 }
