@@ -2,7 +2,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
-import { angerufenerHebtAb, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { gespraechVerbinden, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { serverUhrUmgebung, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
 
 const ZEITGRENZE_MS = 120_000;
@@ -68,7 +68,7 @@ test("Max-Dauer-Wache: ein angenommener Anruf des Betreibers ueber seiner Hoechs
   const srv = await starteHermes();
   try {
     const callId = await rufeAn(srv);
-    await angerufenerHebtAb(srv, callId);
+    await gespraechVerbinden(srv, callId, t.signal);
     stelleServerUhrVor(srv);
     const anruf = await abgerechneteZeile(t, srv, callId);
     assert.equal(Number(anruf.hoechstdauerS), ELEVENLABS_HOECHSTDAUER_S, "der Betreiber-Anruf bekommt beim Abheben die Hoechstdauer 7200 s");
