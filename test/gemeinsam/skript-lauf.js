@@ -5,6 +5,7 @@ import { letzteZeilen, warteAuf } from "./instanz-ausgabe.js";
 
 const PROZESSLISTE = ["-A", "-o", "pid=,ppid="];
 const KEIN_PROZESS = "ESRCH";
+const EINGABE_NICHT_GELESEN = new Set(["EPIPE", "ECONNRESET"]);
 
 function mitNachkommen(wurzel) {
   const liste = spawnSync("ps", PROZESSLISTE, { encoding: "utf8" });
@@ -24,11 +25,19 @@ function beende(pid) {
   }
 }
 
-export function skriptLauf(name, [befehl, ...argumente], { cwd, env } = {}) {
+function gibEin(kind, input) {
+  kind.stdin.on("error", (fehler) => {
+    if (!EINGABE_NICHT_GELESEN.has(fehler.code)) kind.emit("error", fehler);
+  });
+  kind.stdin.end(input);
+}
+
+export function skriptLauf(name, [befehl, ...argumente], { cwd, env, input } = {}) {
   let gesamt = "";
   const wartestelle = () => [`Ende von ${name}, ${gesamt ? "bisherige Ausgabe:" : "bisher ohne Ausgabe"}`, ...(gesamt ? letzteZeilen(gesamt) : [])].join("\n");
   return warteAuf(wartestelle, async (abbruch) => {
-    const kind = spawn(befehl, argumente, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
+    const kind = spawn(befehl, argumente, { cwd, env, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
+    if (input !== undefined) gibEin(kind, input);
     const ausgabe = { stdout: "", stderr: "" };
     for (const strom of ["stdout", "stderr"]) {
       kind[strom].setEncoding("utf8").on("data", (teil) => {

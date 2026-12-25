@@ -86,6 +86,28 @@ test("Stirbt ein Skript an einem Signal, ist der Test rot und nennt Skript, Sign
   await assert.rejects(lauf, /Probe endete durch SIGABRT[^]*noch da/);
 });
 
+const LANGE_EINGABE = "ä".repeat(500_000);
+const LIEST_BIS_ZUM_ENDE = `
+let gelesen = "";
+process.stdin.setEncoding("utf8").on("data", (teil) => (gelesen += teil)).on("end", () => process.stdout.write(gelesen));
+`;
+
+test("Bekommt ein Skript eine Eingabe, liest es sie vollständig und danach ihr Ende", ZEITGRENZE, async () => {
+  const lauf = await skriptLauf("Probe", [process.execPath, "-e", LIEST_BIS_ZUM_ENDE], { input: LANGE_EINGABE });
+  assert.equal(lauf.status, 0, lauf.stderr);
+  assert.ok(lauf.stdout === LANGE_EINGABE, `gelesen: ${lauf.stdout.length} von ${LANGE_EINGABE.length} Zeichen`);
+});
+
+test("Bekommt ein Skript keine Eingabe, liest es sofort das Ende", ZEITGRENZE, async () => {
+  const lauf = await skriptLauf("Probe", [process.execPath, "-e", LIEST_BIS_ZUM_ENDE]);
+  assert.deepEqual({ status: lauf.status, ausgabe: lauf.ausgabe }, { status: 0, ausgabe: "" });
+});
+
+test("Endet ein Skript, ohne seine Eingabe zu lesen, bekommt der Test trotzdem Status und Ausgabe", ZEITGRENZE, async () => {
+  const lauf = await skriptLauf("Probe", ["bash", "-c", `echo fertig; exit ${EXIT_DES_SKRIPTS}`], { input: LANGE_EINGABE });
+  assert.deepEqual({ status: lauf.status, ausgabe: lauf.ausgabe }, { status: EXIT_DES_SKRIPTS, ausgabe: "fertig\n" });
+});
+
 const naechsteRunde = () => new Promise((weiter) => setImmediate(weiter));
 
 function laeuft(pid) {
