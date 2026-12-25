@@ -13,7 +13,6 @@ process.env.TELNYX_API_KEY = "KEYtest-k8";
 process.env.TELNYX_CONNECTION_ID = "k8-verbindung";
 process.env.TELNYX_API_BASE = ANBIETER;
 
-const { fristSignal } = await import("../gemeinsam/antwortfrist.mjs");
 const { starteHermesMitPglite, LOGIN_SUB } = await import("../abrechnung/server-mit-testdatenbank.js");
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "postfach@onboard.invalid", ohneStartanruf: true });
 const speicher = await import("../../src/store.js");
@@ -28,7 +27,7 @@ mock.method(globalThis, "fetch", async (url, optionen) => {
     anbieterEreignisse.emit("aenderung");
     return new Response("{}", { status: HTTP_SERVICE_UNAVAILABLE });
   }
-  return vorherigeAussenwelt(url, { ...optionen, signal: fristSignal() });
+  return vorherigeAussenwelt(url, optionen);
 });
 
 const abfrage = async (sql, werte) => (await laufendesHermes().db.query(sql, werte)).rows;

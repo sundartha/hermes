@@ -1,6 +1,6 @@
 import { ANRUF_STEUERN_FRIST_MS } from "../begriffe/anrufe.ts";
 import { MS_PER_MINUTE, MS_PER_SECOND } from "../utils/timer.ts";
-import { legeAnrufAuf } from "./call-termination.ts";
+import { legeAnrufAuf, wirfAuflegefehler, type VoiceControl } from "./call-termination.ts";
 
 const LOG_TAG = "[auflegen]";
 const SPIEL_MS = MS_PER_SECOND;
@@ -27,17 +27,16 @@ interface LeitungAuflegenSpeicher {
   auflegenErledigt: (leitung: string) => Promise<void>;
 }
 
-type Steuerung = Parameters<typeof legeAnrufAuf>[0]["steuerung"];
-
 export interface LeitungAuflegen {
   legeAuf: (auftrag: { call: { id: string; tenantId: string; provider?: string | undefined }; leitung: string; weg: "callControl" }) => Promise<void>;
+  endeUeberSid: (provider: string | undefined, sid: string) => Promise<unknown>;
   bestaetige: (leitung: string) => Promise<void>;
   takt: () => Promise<void>;
 }
 
 const text = (fehler: unknown) => String(Reflect.get(Object(fehler), "message"));
 
-export function makeLeitungAuflegen({ store, voiceControl, taktMs, erneutMs }: { store: LeitungAuflegenSpeicher; voiceControl: (provider: string | undefined) => Steuerung; taktMs: number; erneutMs: number }): LeitungAuflegen {
+export function makeLeitungAuflegen({ store, voiceControl, taktMs, erneutMs }: { store: LeitungAuflegenSpeicher; voiceControl: (provider: string | undefined) => VoiceControl; taktMs: number; erneutMs: number }): LeitungAuflegen {
   const leaseMs = Math.max(taktMs, ANRUF_STEUERN_FRIST_MS + SPIEL_MS);
 
   async function befehl({ leitung, provider }: Pick<Vermerk, "leitung"> & { provider: string | null | undefined }) {
@@ -80,6 +79,7 @@ export function makeLeitungAuflegen({ store, voiceControl, taktMs, erneutMs }: {
       }
       if (vermerk) await versuch(vermerk);
     },
+    endeUeberSid: (provider, sid) => legeAnrufAuf({ steuerung: voiceControl(provider), beine: [], sid }).then(wirfAuflegefehler),
     bestaetige: (leitung) => store.auflegenErledigt(leitung),
     async takt() {
       const faellige = await store.faelligeAuflegungen({ limit: LIMIT, leaseMs });

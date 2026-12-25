@@ -1,1 +1,32 @@
-export default { en: {}, de: {} };
+export default {
+  en: {
+    "buchen.seitentitel": "Hermes · Checkout",
+    "buchen.beschreibung": "Your Hermes subscription.",
+    "buchen.bestellungAria": "Your order",
+    "buchen.jedenMonat": "Every month",
+    "buchen.setupZeile": "Setup fee, one-time",
+    "buchen.heute": "Today",
+    "buchen.laden": "One moment …",
+    "buchen.nichtMoeglich": "Booking is not possible right now. Please write to us.",
+    "buchen.unklar": "We cannot tell which subscription is yours. Please write to us. You can cancel at any time.",
+    "buchen.standFehlt": "We could not load your subscription.",
+    "buchen.erneut": "Try again",
+    "buchen.schonAbo": "You already have a subscription.",
+    "buchen.zumKonto": "Go to your account",
+  },
+  de: {
+    "buchen.seitentitel": "Hermes · Bezahlen",
+    "buchen.beschreibung": "Dein Hermes-Abo.",
+    "buchen.bestellungAria": "Deine Bestellung",
+    "buchen.jedenMonat": "Jeden Monat",
+    "buchen.setupZeile": "Setup-Gebühr, einmalig",
+    "buchen.heute": "Heute",
+    "buchen.laden": "Einen Moment …",
+    "buchen.nichtMoeglich": "Das Buchen ist gerade nicht möglich. Bitte schreib uns.",
+    "buchen.unklar": "Wir können dein Abo nicht eindeutig zuordnen. Bitte schreib uns. Kündigen kannst du jederzeit.",
+    "buchen.standFehlt": "Wir konnten dein Abo nicht laden.",
+    "buchen.erneut": "Erneut versuchen",
+    "buchen.schonAbo": "Du hast schon ein Abo.",
+    "buchen.zumKonto": "Zum Kundenbereich",
+  },
+};

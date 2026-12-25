@@ -123,7 +123,6 @@ export async function mitEndendemAnruf({ startVerzoegerungMs = 0 }, run) {
           antwort.pipe(res);
         },
       ),
-      { wartezeitMs: GATEWAY_ABBRUCH_MS },
     );
     if (istAbruf) nach.on("finish", abrufAngekommen.oeffnen);
     req.pipe(nach);

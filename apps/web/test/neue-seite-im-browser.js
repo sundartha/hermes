@@ -18,6 +18,7 @@ const KEYS = Object.freeze({
   ArrowLeft: { key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 },
 });
 const GESTURE_START = Object.freeze({ "x": 160, "y": 300 });
+export const NO_ANSWER = Symbol("keine Antwort");
 const VIOLATIONS = "__cspVerstoesse";
 const MOTIONS = "__bewegungen";
 const NOTICEABLE_MS = 50;
@@ -152,6 +153,21 @@ document.addEventListener("securitypolicyviolation", (event) => {
 });
 `;
 
+function fulfilment({ status = HTTP_OK, headers = {}, body = "" }) {
+  return {
+    responseCode: status,
+    responseHeaders: Object.entries(headers).map(([name, value]) => ({ name, value })),
+    body: Buffer.from(body).toString("base64"),
+  };
+}
+
+function reactionTo(request, { answered, origin }) {
+  if (answered === NO_ANSWER) return ["Fetch.failRequest", { errorReason: "ConnectionFailed" }];
+  if (answered) return ["Fetch.fulfillRequest", fulfilment(answered)];
+  if (new URL(request.url).origin === origin) return ["Fetch.continueRequest", {}];
+  return ["Fetch.failRequest", { errorReason: "BlockedByClient" }];
+}
+
 const RECORD_MOTIONS = `
 window.${MOTIONS} = [];
 document.addEventListener("animationstart", (event) => {
@@ -262,7 +278,7 @@ export async function assertClean(tab, { erlaubt = [] } = {}) {
   assert.ok(breite <= fenster, `waagrechter Überlauf: ${breite} px bei ${fenster} px Breite`);
 }
 
-function observePage({ origin, send, sessionId }) {
+function observePage({ origin, send, sessionId, answer }) {
   const foreign = [];
   const requests = [];
   const scriptErrors = [];
@@ -277,12 +293,15 @@ function observePage({ origin, send, sessionId }) {
     if (method !== "Fetch.requestPaused") return;
     const { requestId, request } = params;
     requests.push(request.url);
-    if (new URL(request.url).origin === origin) {
+    const answered = answer(request);
+    const ownOrigin = new URL(request.url).origin === origin;
+    if (!answered && ownOrigin) {
       own.pass(requestId, request.url);
       return;
     }
-    foreign.push(request.url);
-    send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" }, sessionId).catch(() => {});
+    if (!answered) foreign.push(request.url);
+    const [command, reaction] = reactionTo(request, { answered, origin });
+    send(command, { requestId, ...reaction }, sessionId).catch(() => {});
   }
   return { foreign, requests, scriptErrors, hold: own.hold, loads: () => loads, handle };
 }
@@ -299,11 +318,11 @@ export async function startBrowser(chrome, origin) {
     if (page) page.handle(message);
   });
 
-  async function openTab({ width, height, browserLanguage = "en-US", reducedMotion = false, cutout = 0, beforeScripts = [] }) {
+  async function openTab({ width, height, browserLanguage = "en-US", reducedMotion = false, answer = () => null, cutout = 0, beforeScripts = [] }) {
     const { browserContextId } = await send("Target.createBrowserContext", { disposeOnDetach: true });
     const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId });
     const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
-    const page = observePage({ origin, send, sessionId });
+    const page = observePage({ origin, send, sessionId, answer });
     pages.set(sessionId, page);
     await send("Page.enable", {}, sessionId);
     await send("Runtime.enable", {}, sessionId);
@@ -360,12 +379,12 @@ export async function startBrowser(chrome, origin) {
         await setSize(size);
         await settle();
       },
+      press,
+      clickAt,
       async visited() {
         const { currentIndex, entries } = await send("Page.getNavigationHistory", {}, sessionId);
         return entries.slice(0, currentIndex + 1).map((entry) => entry.url);
       },
-      press,
-      clickAt,
       violations: () => evaluate(`window.${VIOLATIONS}`),
       motions: () => evaluate(`window.${MOTIONS}`),
       close: async () => {

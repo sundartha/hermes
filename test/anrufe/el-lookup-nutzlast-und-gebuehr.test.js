@@ -46,7 +46,7 @@ const LOOKUP_ON_ENV = Object.freeze({
   MULTI_TENANT: "true",
 });
 
-const post = (srv, body, { headers = {}, wartezeit } = {}) =>
+const post = (srv, body, { headers = {} } = {}) =>
   abrufMitFrist(
     `${srv.localUrl}${LOOKUP_PATH}`,
     {
@@ -54,7 +54,6 @@ const post = (srv, body, { headers = {}, wartezeit } = {}) =>
       headers: { "Content-Type": "application/json", ...headers },
       body: JSON.stringify(body),
     },
-    wartezeit,
   );
 
 const withToken = (srv, body, token = TOOL_TOKEN) =>

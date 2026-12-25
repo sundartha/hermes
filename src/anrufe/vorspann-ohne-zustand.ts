@@ -34,13 +34,13 @@ type Abrechnung = Abschlusswege<unknown, Speicher>;
 
 type Aufbau = Omit<Abrechnung, "store"> & {
   beiEndefehler?: ((fehler: Endefehler) => void) | undefined;
-  voiceControl: Parameters<typeof hangUpAction>[0];
+  auflegen: Parameters<typeof hangUpAction>[0];
   store: Speicher;
   logFehler: LogFehler;
   call: Anruf;
 };
 
-function beendeAufbau({ voiceControl, store, terminateAndBillCall, billThunk, finishCall, beiEndefehler, logFehler, call }: Aufbau): Promise<void> {
+function beendeAufbau({ auflegen, store, terminateAndBillCall, billThunk, finishCall, beiEndefehler, logFehler, call }: Aufbau): Promise<void> {
   return beendeAnruf(
     call,
     {
@@ -56,7 +56,7 @@ function beendeAufbau({ voiceControl, store, terminateAndBillCall, billThunk, fi
           logFehler("ende", call.id, fehler);
         },
       },
-      auflegen: auflegenNachEnde(call, (mitBeinen) => hangUpAction(voiceControl, mitBeinen, null)),
+      auflegen: auflegenNachEnde(call, (mitBeinen) => hangUpAction(auflegen, mitBeinen, null)),
       beiAuflegefehler: (fehler) => {
         logFehler("nachlauf", call.id, fehler);
       },

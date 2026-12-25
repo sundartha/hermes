@@ -9,7 +9,6 @@ import { postgresAenderungen } from "./hermes-mit-postgres.js";
 import { mitInstanzenAufEchtemPostgres } from "./instanzen-auf-echtem-postgres.js";
 
 const ZEITGRENZE_MS = 180_000;
-const WARTEZEIT_MS = 20_000;
 const HTTP_OK = 200;
 const GLEICHZEITIGE_ABBRUECHE = 10;
 const KEINE_CENT = 0;
@@ -29,7 +28,6 @@ async function brecheAb(instanz, callId) {
   const antwort = await abrufMitFrist(
     `${instanz.localUrl}/api/calls/${callId}/cancel`,
     { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" },
-    { wartezeitMs: WARTEZEIT_MS },
   );
   assert.equal(antwort.status, HTTP_OK, `Abbruch von ${callId} antwortet mit 200`);
 }

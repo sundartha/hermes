@@ -7,7 +7,6 @@ import { sendBootstrapAlertSms } from "../../src/anrufe/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { STRIPE_ALARM_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { starteBetterStackAttrappe } from "../gemeinsam/better-stack-attrappe.mjs";
-import { fristSignal } from "../gemeinsam/antwortfrist.mjs";
 import { makePgTestStore } from "../pg-helpers.js";
 import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
 
@@ -42,7 +41,7 @@ const aktivesAbo = () => ({
 const stripeBilling = stripeAboAttrappe(() => [aktivesAbo()]);
 
 const weiterreichen = (ziel, init) =>
-  echtesFetch(ziel, { ...init, signal: AbortSignal.any([fristSignal(), ...(init?.signal ? [init.signal] : [])]) });
+  echtesFetch(ziel, init);
 
 const kundeVon = (mandant) => `${KUNDE}_${mandant}`;
 

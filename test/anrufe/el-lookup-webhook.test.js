@@ -39,7 +39,7 @@ const LOOKUP_ON_ENV = Object.freeze({
   MULTI_TENANT: "true",
 });
 
-const post = (srv, body, { headers = {}, wartezeit } = {}) =>
+const post = (srv, body, { headers = {} } = {}) =>
   abrufMitFrist(
     `${srv.localUrl}${LOOKUP_PATH}`,
     {
@@ -47,7 +47,6 @@ const post = (srv, body, { headers = {}, wartezeit } = {}) =>
       headers: { "Content-Type": "application/json", ...headers },
       body: JSON.stringify(body),
     },
-    wartezeit,
   );
 
 const withToken = (srv, body, token = TOOL_TOKEN) =>
@@ -274,10 +273,7 @@ test("EL-LOOKUP L9 (B2, zu langsam): Suchdienst antwortet nach der Frist -> no_r
     const res = await post(
       srv,
       { conversation_id: OWN_CONVERSATION_ID, query: QUERY },
-      {
-        headers: { [TOOL_TOKEN_HEADER]: TOOL_TOKEN },
-        wartezeit: { wartezeitMs: EXA_DELAY_BEYOND_TIMEOUT_MS },
-      },
+      { headers: { [TOOL_TOKEN_HEADER]: TOOL_TOKEN } },
     );
     assert.equal(res.status, HTTP_OK);
     const antwort = await res.json();

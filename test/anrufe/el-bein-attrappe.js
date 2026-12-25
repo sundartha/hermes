@@ -97,7 +97,7 @@ export function neueAnrufNummer(zaehler) {
   return `${NUMMER_PRAEFIX}${String(zaehler + EINMAL).padStart(NUMMER_STELLEN, "0")}`;
 }
 
-export async function starteAnruf(srv, nummer, frist) {
+export async function starteAnruf(srv, nummer) {
   const anfrage = {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -107,7 +107,7 @@ export async function starteAnruf(srv, nummer, frist) {
       opening_sentence: "Es geht um Folgendes: Termin am Donnerstag vereinbaren.",
     }),
   };
-  const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, anfrage, frist);
+  const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, anfrage);
   return { status: antwort.status, koerper: await antwort.json() };
 }
 

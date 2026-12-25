@@ -44,7 +44,6 @@ const laufenderAnruf = (id, conversationId) =>
 
 const seed = () => seedState({ calls: [laufenderAnruf(CALL_ID, CONVERSATION_ID)] });
 
-const GEHALTENE_ANFRAGE_MS = 30_000;
 const GESTELLT_ZEILE = /\[consult-raised\] gestellt call=(\S+) event=\S+ zustellung_ms=(\d+)/g;
 const GEKUERZTE_RUECKFRAGE_FRISTEN = Object.freeze([
   "EL_CONSULT_ACK_MS",
@@ -71,7 +70,6 @@ const gehalteneFrage = (srv, body) =>
       headers: { "Content-Type": "application/json", [TOOL_TOKEN_HEADER]: TOOL_TOKEN },
       body: JSON.stringify(body),
     },
-    { wartezeitMs: GEHALTENE_ANFRAGE_MS },
   );
 
 const gestelltZeileFuerAnderenAnruf = (vorige) => {

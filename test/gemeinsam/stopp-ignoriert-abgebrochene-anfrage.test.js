@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import http from "node:http";
 import test from "node:test";
 import { starteHermesAufPglite, warteBis } from "../pg-helpers.js";
-import { ANTWORTFRIST_MS, abrufMitFrist, fristSignal, mitAntwortfrist } from "./antwortfrist.mjs";
+import { abrufMitFrist, mitAntwortfrist } from "./antwortfrist.mjs";
+import { warteAuf } from "./instanz-ausgabe.js";
 
 const ZEITGRENZE_MS = 120_000;
 const STOPP_FRIST_MS = 2000;
@@ -35,14 +37,7 @@ test("B3: eine vom Client abgebrochene Anfrage haelt den Stopp nicht bis zur Tei
   anfrage.abbrechen();
   assert.equal(await anfrage.ausgang, "abgebrochen");
 
-  const prozessEnde = new Promise((fertig, scheitert) => {
-    srv.child.once("close", (code) => fertig(code));
-    fristSignal().addEventListener(
-      "abort",
-      () => scheitert(new Error(`Prozess endete nicht innerhalb von ${ANTWORTFRIST_MS} ms`)),
-      { once: true },
-    );
-  });
+  const prozessEnde = warteAuf(() => "Ende des Hermes-Prozesses nach SIGTERM", async () => (await once(srv.child, "close"))[0]);
   const gesendetUm = Date.now();
   srv.child.kill("SIGTERM");
   await warteBis(t, { quellen: [srv.ereignisse] }, () => /\[shutdown\] Signal SIGTERM/.test(srv.stdout));

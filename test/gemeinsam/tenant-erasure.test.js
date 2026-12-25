@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { seedState, seedCall } from ".././helpers.js";
 import { makePgTestStore } from "../pg-helpers.js";
 import { saeeBestand } from "./pglite-bestand.js";
-import { eraseTenantData, exportTenantData } from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const AT = "2026-01-01T00:00:00Z";
@@ -66,55 +65,6 @@ function freshState() {
   return s;
 }
 
-const getCall = (s, id) => s.calls.find((c) => c.id === id);
-
-function ohneDatenbankZaehler(removed) {
-  const zaehler = { ...removed };
-  delete zaehler.actionItems;
-  delete zaehler.notifications;
-  return zaehler;
-}
-
-test("eraseTenantData(owner) entfernt NUR Owner-Calls; fremder Tenant und Budget bleiben", () => {
-  const s = freshState();
-  eraseTenantData(s, BOOTSTRAP_TENANT_ID);
-  assert.equal(getCall(s, "call_owner1"), undefined, "Owner-Call 1 geloescht");
-  assert.equal(getCall(s, "call_owner2"), undefined, "Owner-Call 2 geloescht");
-  assert.ok(getCall(s, "call_other"), "fremder Call bleibt");
-  assert.deepEqual(s.calendar, []);
-  assert.equal(s.usage[BOOTSTRAP_TENANT_ID].costCents, 400, "Budget-Zaehler unveraendert");
-});
-
-test("eraseTenantData(owner) liefert exakte Loesch-Zaehler", () => {
-  const s = freshState();
-  const removed = ohneDatenbankZaehler(eraseTenantData(s, BOOTSTRAP_TENANT_ID));
-  assert.deepEqual(removed, {
-    calls: 2,
-    transcriptSegments: 2,
-  });
-});
-
-test("eraseTenantData ist idempotent: zweiter Lauf loescht nichts mehr", () => {
-  const s = freshState();
-  eraseTenantData(s, BOOTSTRAP_TENANT_ID);
-  const removed = ohneDatenbankZaehler(eraseTenantData(s, BOOTSTRAP_TENANT_ID));
-  assert.deepEqual(removed, {
-    calls: 0,
-    transcriptSegments: 0,
-  });
-});
-
-test("exportTenantData(owner) liefert NUR Owner-Daten und mutiert den State NICHT", () => {
-  const s = freshState();
-  const otherBefore = structuredClone(getCall(s, "call_other"));
-  const data = exportTenantData(s, BOOTSTRAP_TENANT_ID);
-  assert.equal(data.tenantId, BOOTSTRAP_TENANT_ID);
-  assert.equal(typeof data.exportedAt, "string");
-  assert.deepEqual(data.calls.map((c) => c.id).sort(), ["call_owner1", "call_owner2"]);
-  assert.deepEqual(getCall(s, "call_other"), otherBefore, "Export mutiert den State nicht");
-  assert.equal(s.calls.length, 3, "Export entfernt keine Calls");
-});
-
 test("json-Persistenz: eraseTenantData(owner) loescht Owner-Calls, Verbrauch + Calendar bleiben", async () => {
   const { store, db } = await makePgTestStore();
   const bestand = freshState();
@@ -136,4 +86,44 @@ test("json-Persistenz: eraseTenantData(owner) loescht Owner-Calls, Verbrauch + C
     verbrauchVorher,
     "Verbrauch unveraendert",
   );
+});
+
+async function speicherMitBestand() {
+  const { store, db } = await makePgTestStore();
+  const bestand = freshState();
+  bestand.tenants = [...(bestand.tenants ?? []), { id: OTHER, status: "active" }];
+  bestand.notifications = bestand.notifications.filter((n) => n.callId);
+  delete bestand.usage[BOOTSTRAP_TENANT_ID].costMicroCentsRem;
+  await saeeBestand(db, bestand);
+  await store.init();
+  return store;
+}
+
+test("Loeschen nennt alle Zaehler aus der Datenbank, ein zweiter Lauf loescht nichts mehr und zaehlt ueberall 0", async () => {
+  const store = await speicherMitBestand();
+  assert.deepEqual(await store.eraseTenantData(BOOTSTRAP_TENANT_ID), {
+    calls: 2,
+    transcriptSegments: 2,
+    actionItems: 1,
+    notifications: 1,
+    privateNumber: 0,
+  });
+  assert.deepEqual(await store.eraseTenantData(BOOTSTRAP_TENANT_ID), {
+    calls: 0,
+    transcriptSegments: 0,
+    actionItems: 0,
+    notifications: 0,
+    privateNumber: 0,
+  });
+  assert.ok(await store.leseCallUngebunden("call_other"), "der fremde Anruf bleibt");
+});
+
+test("Der Export des Kunden liefert nur seine Anrufe und loescht nichts", async () => {
+  const store = await speicherMitBestand();
+  const data = await store.exportTenantDataGelesen(BOOTSTRAP_TENANT_ID);
+  assert.equal(data.tenantId, BOOTSTRAP_TENANT_ID);
+  assert.equal(typeof data.exportedAt, "string");
+  assert.deepEqual(data.calls.map((c) => c.id).sort(), ["call_owner1", "call_owner2"]);
+  assert.ok(await store.leseCallUngebunden("call_owner1"), "der Export entfernt keinen Anruf");
+  assert.ok(await store.leseCallUngebunden("call_other"), "der fremde Anruf bleibt");
 });

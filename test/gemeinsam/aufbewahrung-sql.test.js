@@ -153,3 +153,18 @@ test("Fristen: Frist 0 oder negativ gilt fuer Belege ab jetzt, auch fuer Belege 
 
   assert.equal(removed.resultEvidence, 1);
 });
+
+test("Fristen: ein laufender Anruf ohne Endezeit behaelt seinen Beleg, ein abgelaufener verliert nur den Beleg und behaelt Ergebnis und Fakten", async () => {
+  const { store, db } = await aufbau();
+  const karte = { outcome: "Termin fest.", facts: ["Preis 55 EUR"], evidence: ["woertliches Zitat"] };
+  await anrufEinfuegen(db, { tenantId: KUNDE, id: "alt", endedAt: vorTagen(10), result: karte });
+  await anrufEinfuegen(db, { tenantId: KUNDE, id: "laeuft", status: "active", result: karte });
+
+  const removed = await store.pruneOldData(30, 7);
+
+  assert.equal(removed.resultEvidence, 1, "nur der beendete Anruf zaehlt");
+  assert.deepEqual(await zeilen(db, KUNDE, `SELECT id, result FROM call ORDER BY id`), [
+    { id: "alt", result: { outcome: "Termin fest.", facts: ["Preis 55 EUR"] } },
+    { id: "laeuft", result: karte },
+  ]);
+});

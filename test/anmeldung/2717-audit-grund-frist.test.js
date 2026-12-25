@@ -7,7 +7,6 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const ZEITGRENZE_MS = 120_000;
 
-const METADATEN_FRIST_PUFFER_MS = 5_000;
 
 const HTTP_UNAUTHORIZED = 401;
 
@@ -49,7 +48,6 @@ test("2717: Frist in der Metadaten-Suche -> Audit grund=TimeoutError, Antwort bl
         },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize" }),
       },
-      { wartezeitMs: METADATEN_FRIST_PUFFER_MS },
     );
     assert.equal(res.status, HTTP_UNAUTHORIZED);
     assert.match(res.headers.get("www-authenticate"), /error="invalid_token"/);

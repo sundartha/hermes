@@ -167,23 +167,13 @@ function raiseConsult(srv, conversationId = CONVERSATION_ID, question = QUESTION
 
 function pollAfterOpenConsult(srv) {
   return mitDauer(() =>
-    abrufMitFrist(
-      `${srv.localUrl}/api/calls/${CALL_ID}/consult?after=${EVENT_ID}`,
-      {},
-      {
-        wartezeitMs: CONSULT_POLL_HOLD_MS,
-      },
-    ),
+    abrufMitFrist(`${srv.localUrl}/api/calls/${CALL_ID}/consult?after=${EVENT_ID}`),
   );
 }
 
 function pollNextConsult(srv, callId = CALL_ID) {
   return mitDauer(() =>
-    abrufMitFrist(
-      `${srv.localUrl}/api/calls/${callId}/consult`,
-      {},
-      { wartezeitMs: CONSULT_POLL_HOLD_MS },
-    ),
+    abrufMitFrist(`${srv.localUrl}/api/calls/${callId}/consult`),
   );
 }
 
@@ -796,11 +786,7 @@ test("EL-NEUSTART 11: after-Abfrage-Parameter als Liste gilt als fehlend, die of
     try {
       const fehlend = await pollNextConsult(srv);
       const liste = await mitDauer(() =>
-        abrufMitFrist(
-          `${srv.localUrl}/api/calls/${CALL_ID}/consult?after=${EVENT_ID}&after=${ZWEITES_EVENT_ID}`,
-          {},
-          { wartezeitMs: CONSULT_POLL_HOLD_MS },
-        ),
+        abrufMitFrist(`${srv.localUrl}/api/calls/${CALL_ID}/consult?after=${EVENT_ID}&after=${ZWEITES_EVENT_ID}`),
       );
 
       await ctx.test("Vorbedingung: ohne after liegt die offene Rueckfrage vor", () => {
