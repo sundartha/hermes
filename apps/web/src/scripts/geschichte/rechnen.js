@@ -1,0 +1,13 @@
+const DREI = 3;
+const ZWEI = 2;
+
+export const klemme = (wert) => Math.min(1, Math.max(0, wert));
+export const strecke = (wert, von, bis) => klemme((wert - von) / (bis - von));
+export const glatt = (wert) => wert * wert * (DREI - ZWEI * wert);
+
+export function spur(liste, stand) {
+  let nummer = 1;
+  while (nummer < liste.length - 1 && liste[nummer][0] < stand) nummer += 1;
+  const [von, bis] = [liste[nummer - 1], liste[nummer]];
+  return von[1] + (bis[1] - von[1]) * glatt(strecke(stand, von[0], bis[0]));
+}
