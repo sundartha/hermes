@@ -1,3 +1,5 @@
+import { halteSprungmarke } from "./sprungmarke.js";
+
 const module = {
   handy: () => import("./handy.js"),
   desktop: () => import("./desktop.js"),
@@ -13,6 +15,7 @@ function laden() {
   }
 }
 
+halteSprungmarke();
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", laden);
 else laden();
 window.addEventListener("resize", laden);
