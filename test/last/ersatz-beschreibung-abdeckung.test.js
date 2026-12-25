@@ -78,7 +78,7 @@ const ZUSTAND = "zustand-beschreibung";
 const ERFUNDENER_WEG = Object.freeze({
   dienst: "telnyx",
   methode: "GET",
-  vorlage: "/v2/calls/{call_control_id}",
+  vorlage: "/v2/calls/{call_control_id}/erfunden",
 });
 const ERFUNDENER_DIENST = Object.freeze({
   dienst: "erfunden",
@@ -698,7 +698,7 @@ test(
       ueberBibliothek: UEBER_BIBLIOTHEK,
     });
     assert.ok(
-      wegBefunde.some((befund) => befund.startsWith("telnyx GET /v2/calls/{call_control_id}")),
+      wegBefunde.some((befund) => befund.startsWith("telnyx GET /v2/calls/{call_control_id}/erfunden")),
       `ein erfundener Weg ergibt einen Befund mit Dienst, Methode und Pfad:\n${beschreibeBefunde(wegBefunde)}`,
     );
     assert.ok(

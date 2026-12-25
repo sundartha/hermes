@@ -8,8 +8,10 @@ import { parse } from "yaml";
 const AUSWAHL = Object.freeze({
   telnyx: {
     operationen: [
+      ["get", "/texml/Accounts/{account_sid}/Calls/{call_sid}"],
       ["post", "/texml/Accounts/{account_sid}/Calls/{call_sid}"],
       ["post", "/calls"],
+      ["get", "/calls/{call_control_id}"],
       ["post", "/calls/{call_control_id}/actions/hangup"],
       ["post", "/calls/{call_control_id}/actions/playback_start"],
       ["post", "/calls/{call_control_id}/actions/bridge"],
