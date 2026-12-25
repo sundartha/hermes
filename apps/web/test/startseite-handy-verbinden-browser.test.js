@@ -16,6 +16,7 @@ const CONSENT_LOG_ALLOWED_AFTER_DECISION = `${APP}/api/cookie-consent`;
 const MCP_ADDRESS = `${APP}/mcp`;
 const HOME = "/neu/";
 const HTTP_OK = 200;
+const BUTTONS_ON_PAGE = 2;
 const HALF = 2;
 const ROUNDING_PX = 1;
 const ROOM_FOR_A_FINGER_PX = 20;
@@ -137,10 +138,10 @@ function openTests(onPhone) {
       assert.deepEqual(await tab.motions(), [], "Trotz „weniger Bewegung“ laufen Animationen");
     }));
 
-  test("Ein Vorleseprogramm liest den Knopf genau einmal, und bei offenem Blatt nur noch das Blatt", () =>
+  test("Ein Vorleseprogramm liest den Knopf zweimal, auf dem Startbildschirm und am Schluss, und bei offenem Blatt nur noch das Blatt", () =>
     onPhone({}, async (tab) => {
       const buttons = (await tab.readAloud("document.body")).filter(({ role, name }) => role === "button" && name === WORDS.en.connect);
-      assert.equal(buttons.length, 1, `„${WORDS.en.connect}“ wird nicht genau einmal vorgelesen`);
+      assert.equal(buttons.length, BUTTONS_ON_PAGE, `„${WORDS.en.connect}“ wird nicht genau zweimal vorgelesen (Startbildschirm und Schluss)`);
       await openSheet(tab);
       const sheet = await tab.readAloud(`document.querySelector("${SHEET}")`);
       assert.deepEqual(sheet.filter(({ role }) => role === "dialog").map(({ name }) => name), [WORDS.en.title], "Das Blatt wird nicht mit seiner Überschrift angesagt");
