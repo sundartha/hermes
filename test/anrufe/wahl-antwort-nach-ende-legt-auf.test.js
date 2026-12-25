@@ -76,7 +76,7 @@ async function mitHaengenderWahl(t, lauf) {
     const callId = calls.find((call) => call.to === ziel).id;
     assert.equal((await hebeAb(srv, signer, callId)).status, HTTP_OK);
     await warteAuf(() => anbieter.elGewaehlt());
-    await lauf({ srv, anbieter, callId, warteAuf });
+    await lauf({ srv, anbieter, callId, warteAuf, antwort });
     anbieter.freigeben();
     await antwort;
   } finally {
@@ -89,7 +89,7 @@ async function mitHaengenderWahl(t, lauf) {
 const anrufIn = (stand, callId) => stand.calls.find((call) => call.id === callId);
 const aktuellerAnruf = async (srv, callId) => anrufIn(await srv.leseSpeicher(), callId);
 
-async function abbruchVorAntwortDerWahl({ srv, anbieter, callId, warteAuf }) {
+async function abbruchVorAntwortDerWahl({ srv, anbieter, callId, warteAuf, antwort }) {
   const abbruch = await abrufMitFrist(`${srv.localUrl}/api/calls/${callId}/cancel`, { method: "POST" });
   assert.equal(abbruch.status, HTTP_OK);
   await abbruch.text();
@@ -99,15 +99,16 @@ async function abbruchVorAntwortDerWahl({ srv, anbieter, callId, warteAuf }) {
   });
   assert.equal(anrufIn(stand, callId).failureReason, null);
   await warteAuf(() => anbieter.aufgelegt(elVon(callId)) === 1);
-  assert.equal(anbieter.aufgelegt(calleeVon(callId)), 0, "solange die Antwort auf den Waehlbefehl aussteht, kennt Hermes das Bein des Angerufenen noch nicht");
-  anbieter.freigeben();
   await warteAuf(() => anbieter.aufgelegt(calleeVon(callId)) === 1);
+  anbieter.freigeben();
+  await (await antwort).text();
+  assert.equal(anbieter.aufgelegt(calleeVon(callId)), 1, "die spaete Antwort auf den Waehlbefehl legt das Bein des Angerufenen nicht ein zweites Mal auf");
   assert.equal(anbieter.aufgelegt(elVon(callId)), 1, "das ElevenLabs-Bein wird nicht ein zweites Mal aufgelegt");
   const anruf = await aktuellerAnruf(srv, callId);
   assert.equal(anruf.status, "cancelled", "die spaete Antwort auf den Waehlbefehl aendert den Endstatus nicht");
   assert.equal(anruf.failureReason, null);
 }
 
-test("6222 AK2: wird der Anruf abgebrochen, waehrend die Antwort der Anbieter-Wahl aussteht, ist das EL-Bein sofort und das Callee-Bein nach der Antwort genau einmal aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("6222 AK2: wird der Anruf abgebrochen, waehrend die Antwort der Anbieter-Wahl aussteht, sind beide Beine sofort und auch nach der Antwort genau einmal aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitHaengenderWahl(t, abbruchVorAntwortDerWahl);
 });

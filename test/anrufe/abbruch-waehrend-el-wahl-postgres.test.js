@@ -30,14 +30,14 @@ for (const { name, kennungZuerst } of REIHENFOLGEN) {
   });
 }
 
-test("8779: kennt Hermes beim Abbruch noch keine Leitung und wird die zu ElevenLabs kurz vor dem Ende gespeichert, wird sie einmal aufgelegt und der Kunde bekommt einen bestaetigten Abbruch", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("8779: bricht der Kunde nach dem Abheben ab, bevor die Wahl des Angerufenen beantwortet ist, und wird die Leitung zu ElevenLabs kurz vor dem Ende gespeichert, wird jede der zwei Leitungen genau einmal aufgelegt und der Kunde bekommt einen bestaetigten Abbruch", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
   await mitLaufenderElWahl(t, { angerufenerBekannt: false }, async (lage) => {
     const { sql, callId, pfade } = lage;
-    assert.deepEqual((await sql(GEWAEHLT_SQL, [callId])).rows, [{ call_control_id: null }], "Testaufbau: die Leitung zum Angerufenen ist noch nicht gespeichert");
+    assert.deepEqual((await sql(GEWAEHLT_SQL, [callId])).rows, [{ call_control_id: calleeVon(callId) }], "Testaufbau: die Leitung des Angerufenen ist seit dem Abheben gespeichert");
     const antwort = await speichereInReihenfolge(t, lage, { kennungZuerst: true, beende: () => brecheAb(lage.a, callId) });
     await bisAllesVerarbeitet(t, lage);
-    assert.equal(auflegenJeBein(pfade)[elVon(callId)] ?? 0, 1, "Auflegebefehle an den Anbieter fuer die ElevenLabs-Leitung");
+    assert.deepEqual(auflegenJeBein(pfade), { [calleeVon(callId)]: 1, [elVon(callId)]: 1 }, "Auflegebefehle an den Anbieter je Leitung");
     assert.deepEqual(antwort, { status: HTTP_OK, koerper: { status: "cancelled" } });
   });
 });

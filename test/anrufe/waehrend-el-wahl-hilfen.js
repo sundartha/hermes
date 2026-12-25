@@ -37,7 +37,7 @@ export const auflegenJeBein = (pfade) => {
   return zaehler;
 };
 
-export async function mitLaufenderElWahl(t, { angerufenerBekannt = true, env: zusatzEnv = {} }, lauf) {
+export async function mitLaufenderWahl(t, { angerufenerBekannt = true, env: zusatzEnv = {} }, lauf) {
   const ereignisse = new EventEmitter();
   const elAntwort = schranke(ereignisse);
   const wahlAntwort = schranke(ereignisse);
@@ -67,14 +67,20 @@ export async function mitLaufenderElWahl(t, { angerufenerBekannt = true, env: zu
     try {
       const callId = await warten(t, () => wahlAntwort.angekommen);
       if (angerufenerBekannt) await warten(t, async () => (await sql(GEWAEHLT_SQL, [callId])).rows[0]?.call_control_id === calleeVon(callId));
-      assert.equal((await hebeAb(b, signer, callId)).status, HTTP_OK);
-      await warten(t, () => elAntwort.angekommen);
       await lauf({ a, b, sql, db, aenderungen, sperren, signer, ziel, callId, elAntwort, startScheitert, warten, pfade: attrappe.pfade });
     } finally {
       elAntwort.oeffne();
       if (!wahlAntwort.res?.writableEnded) wahlAntwort.oeffne();
       await start;
     }
+  });
+}
+
+export async function mitLaufenderElWahl(t, optionen, lauf) {
+  await mitLaufenderWahl(t, optionen, async (lage) => {
+    assert.equal((await hebeAb(lage.b, lage.signer, lage.callId)).status, HTTP_OK);
+    await lage.warten(t, () => lage.elAntwort.angekommen);
+    await lauf(lage);
   });
 }
 
