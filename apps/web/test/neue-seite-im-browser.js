@@ -18,6 +18,7 @@ const KEYS = Object.freeze({
   Enter: { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" },
   Space: { key: " ", code: "Space", windowsVirtualKeyCode: 32, text: " " },
   ArrowLeft: { key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 },
+  ArrowRight: { key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 },
   Escape: { key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 },
 });
 const GESTURE_START = Object.freeze({ "x": 160, "y": 300 });
