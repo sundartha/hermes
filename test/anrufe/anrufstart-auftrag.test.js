@@ -36,9 +36,6 @@ async function neuerAufbau({ markerVorMs = null, fremdGebunden = null, gestartet
       const gelesen = await db.leseCall(id);
       return gelesen && gestartet ? { ...gelesen, elevenlabsConversationId: gestartet } : gelesen;
     },
-    load: () => ({
-      calls: [...db.load().calls, ...(fremdGebunden ? [{ id: "call-anderer", elevenlabsConversationId: fremdGebunden }] : [])],
-    }),
     anderesAnrufMitKonversation: async (id, konv) =>
       konv === fremdGebunden || (await db.anderesAnrufMitKonversation(id, konv)),
     anrufstartMarker: marker,
@@ -70,7 +67,7 @@ async function neuerAufbau({ markerVorMs = null, fremdGebunden = null, gestartet
     mandantenToken: mandantenToken ?? tokenFuer,
     jetztMs: () => FEST_MS,
   };
-  return { call, marker, aufrufe, abhaengigkeiten, auftrag: makeAnrufstartAuftrag(abhaengigkeiten) };
+  return { db, call, marker, aufrufe, abhaengigkeiten, auftrag: makeAnrufstartAuftrag(abhaengigkeiten) };
 }
 
 async function arbeiteAb(auftrag, payload) {
@@ -338,19 +335,14 @@ test("Anrufstart-Auftrag: ist der Marker beim Setzen schon da, nennt die Ablehnu
 
 test("Anrufstart-Auftrag: bekommt der eigene Anruf waehrend des Abgleichs seine Gespraechs-ID, gilt das Gespraech als frei und wird festgehalten", async () => {
   const aufbau = await neuerAufbau({ markerVorMs: FRIST_MS - MS_JE_SEKUNDE });
-  let gebunden = false;
-  const ausgangsStore = aufbau.abhaengigkeiten.store;
-  const mitBindung = (eintrag) =>
-    gebunden && eintrag.id === aufbau.call.id ? { ...eintrag, elevenlabsConversationId: "conv_a" } : eintrag;
-  const store = { ...ausgangsStore, load: () => ({ calls: ausgangsStore.load().calls.map(mitBindung) }) };
   const anbieterGespraeche = {
     liste: async () => {
-      gebunden = true;
+      await aufbau.db.recordElevenlabsConversationId(aufbau.call.id, "conv_a");
       return { conversations: [{ conversation_id: "conv_a" }], has_more: false };
     },
     hole: async () => gespraech(ZIEL),
   };
-  const auftrag = makeAnrufstartAuftrag({ ...aufbau.abhaengigkeiten, store, anbieterGespraeche });
+  const auftrag = makeAnrufstartAuftrag({ ...aufbau.abhaengigkeiten, anbieterGespraeche });
   assert.equal(await auftrag({ payload: { callId: aufbau.call.id } }), "abgeglichen");
   assert.deepEqual(aufbau.aufrufe.festgehalten, [[aufbau.call.id, "conv_a"]]);
   assert.deepEqual(aufbau.aufrufe.beendet, []);

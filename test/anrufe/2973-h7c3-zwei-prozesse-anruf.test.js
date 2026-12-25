@@ -212,7 +212,6 @@ test(
       const store = makePgStore(runner);
       await store.init();
       const entfernt = await store.eraseTenantData(MANDANT_A.id);
-      await store.drainFlushes();
       await pool.end();
       assert.equal(entfernt.calls, 1);
       assert.equal(entfernt.transcriptSegments, GESPRAECH_ANBIETER.length + VORSPANN_ZEILEN);

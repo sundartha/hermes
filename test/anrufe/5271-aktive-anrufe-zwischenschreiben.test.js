@@ -68,7 +68,7 @@ async function aufbau() {
   const a = makePgStore(huelle);
   await a.init();
   const call = eigenerAnruf(a);
-  await a.drainFlushes();
+  await a.persistCall(call.id);
   await zeileLoeschen(runner, call.id);
   Object.assign(huelle.zustand, { aktiveGelesen: false, geschrieben: false });
   return { a, call, hook, runner };
@@ -101,7 +101,7 @@ test("6579: aktiveAnrufeAlle nennt jeden laufenden Anruf der Datenbank genau ein
   const a = makePgStore(runner);
   await a.init();
   const [gespeichert, nurHier, beendet] = [eigenerAnruf(a), eigenerAnruf(a), eigenerAnruf(a)];
-  await a.drainFlushes();
+  await a.schreibvorgaengeAbwarten();
   await zeileLoeschen(runner, nurHier.id);
   await zeileLoeschen(runner, beendet.id);
   Object.assign(beendet, { status: "completed" });
