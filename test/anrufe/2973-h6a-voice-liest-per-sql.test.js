@@ -8,6 +8,7 @@ import { webhookEvents } from "../../src/telephony/registry.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { makePgStore, pgliteAlsRolleOhneSuperuser, warteBis } from "../pg-helpers.js";
+import { auflegenUeber } from "./auflegen-ueber-attrappe.js";
 
 const ZEITGRENZE_MS = 120_000;
 
@@ -75,6 +76,7 @@ function routen(store, protokoll) {
       terminateAndBillCall: async () => {},
       billThunk: () => () => {},
       startInboundNachlauf: () => {},
+      auflegen: auflegenUeber(() => ({})),
       inboundBridges: { armBindingDeadline: (id) => merke(protokoll, protokoll.fristen, id) },
       vorspannAblauf: { behandle: async ({ call }) => merke(protokoll, protokoll.vorspann, call.id) },
     }),
