@@ -257,6 +257,10 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     return { customerId: json.id };
   },
 
+  async updateCustomerEmail(customerId: string, email: string): Promise<void> {
+    await stripeSchreiben("updateCustomerEmail", `${CUSTOMERS_PATH}/${encodeURIComponent(customerId)}`, { email });
+  },
+
   async createSubscriptionCheckoutSession({
     tenantRef,
     customerId,

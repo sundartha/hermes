@@ -49,6 +49,7 @@ import {
 import { EINRICHTUNG_RUFNUMMER, isKnownPlanSlug } from "../../begriffe/plans.ts";
 import { CHECKOUT_RETURN, PORTAL_RETURN, subscriptionReturnPath } from "../portal-paths.js";
 import {
+  HTTP_BAD_GATEWAY,
   HTTP_BAD_REQUEST,
   HTTP_CONFLICT,
   HTTP_NOT_FOUND,
@@ -144,6 +145,7 @@ const BEREIT_KOERPER = koerperMit({
   zustimmung: z.object({ fassung: z.string() }).nullable().catch(null),
 });
 const KAEUFER_EMAIL = z.string().transform(normalizeEmail).pipe(z.string().email());
+const KONTO_EMAIL_KOERPER = koerperMit({ email: z.unknown() });
 const AGENT_NAME_KOERPER = koerperMit({ agentName: z.unknown() });
 
 async function setzePrivateNummer({ bereiche, audit }, req, res) {
@@ -163,6 +165,22 @@ async function setzePrivateNummer({ bereiche, audit }, req, res) {
   }
   audit("self_service_private_number", req, `outcome=${stored ? "set" : "cleared"}`);
   res.json({ ok: true, hasPrivateNumber: stored });
+}
+
+async function berichtigeEmail({ bereiche, emailBerichtigen, audit }, req, res) {
+  const email = KAEUFER_EMAIL.safeParse(pruefeKoerper(res, { schema: KONTO_EMAIL_KOERPER }, req.body).email);
+  if (!email.success) return res.status(HTTP_BAD_REQUEST).json({ error: "email_invalid" });
+  const { sub, tenantId } = req.tenant;
+  try {
+    const { customerId } = await bereiche.konto.tenantStripe(tenantId);
+    const hindernis = await emailBerichtigen({ sub, email: email.data, stripeKunde: customerId });
+    audit("self_service_email", req, `tenant=${tenantId} outcome=${hindernis ?? "ok"}`);
+    if (hindernis) return res.status(HTTP_CONFLICT).json({ error: hindernis });
+    res.json({ email: email.data });
+  } catch (fehler) {
+    console.error("[self-service] E-Mail nicht berichtigt:", fehler.message);
+    res.status(HTTP_BAD_GATEWAY).json({ error: "email_change_failed" });
+  }
 }
 
 async function zeigeBillingStatus({ bereiche, config, store }, req, res) {
@@ -218,15 +236,15 @@ async function zeigeZustand(dienste, req, res) {
   const { bereiche } = dienste;
   const abfrage = pruefeAbfrage(res, { schema: ZUSTAND_ABFRAGE }, req.query);
   if (!abfrage) return;
-  const tenant = req.tenant.tenantId;
+  const { tenantId: tenant, kaufUnbestaetigt } = req.tenant;
   const data = await bereiche.konto.exportTenantDataGelesen(tenant);
   const kunde = await bereiche.mandant.kunde(tenant);
   const nummernsicht = await bereiche.nummern.nummernsicht(tenant);
-  await zustandAntworten(dienste, { res, tenant, abfrage, data, kunde, nummernsicht });
+  await zustandAntworten(dienste, { res, tenant, abfrage, data, kunde, nummernsicht, emailBerichtigbar: Boolean(kaufUnbestaetigt) });
 }
 
 async function zustandAntworten({ bereiche, accounts, config, store }, ergebnis) {
-  const { res, tenant, abfrage, data, kunde, nummernsicht } = ergebnis;
+  const { res, tenant, abfrage, data, kunde, nummernsicht, emailBerichtigbar } = ergebnis;
   const ctx = { settings: kunde.settings, ownerName: kunde.ownerName ?? "" };
   const language = localeFor(abfrage.sprache).language;
   let accountEmail = null;
@@ -246,6 +264,7 @@ async function zustandAntworten({ bereiche, accounts, config, store }, ergebnis)
     personaStyleIds: PERSONA_STYLE_IDS,
     privateNumber: maskPrivateNumber(kunde.privateNumber),
     accountEmail,
+    emailBerichtigbar,
     ...(await paymentView({ bereiche, config, store }, { tenant, sprache: language })),
     numberSetupFeeCents: EINRICHTUNG_RUFNUMMER.amountCents,
     currency: config.billing.paymentCurrency,
@@ -570,6 +589,7 @@ export function makeSelfServiceRoutes({
   sipRegistrar,
   mandantFuerStripeKunde,
   emailHatKonto,
+  emailBerichtigen,
 }) {
   const router = Router();
   const bereiche = speicherBereiche(store);
@@ -589,6 +609,10 @@ export function makeSelfServiceRoutes({
 
   router.post("/api/self-service/private-number", webAuthMw, (req, res, next) => {
     setzePrivateNummer({ bereiche, audit }, req, res).catch(next);
+  });
+
+  router.post("/api/self-service/konto-email", webAuthPendingMw, (req, res, next) => {
+    berichtigeEmail({ bereiche, emailBerichtigen, audit }, req, res).catch(next);
   });
 
   router.get("/api/self-service/billing/status", webAuthPendingMw, (req, res, next) => {

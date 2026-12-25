@@ -54,6 +54,7 @@ const ANBIETER: Readonly<Record<Anbietername, Readonly<Beschreibung>>> = Object.
   stripe: Object.freeze({
     vorgaenge: Object.freeze({
       createCustomer: "kunde-anlegen",
+      updateCustomerEmail: "kunde-email-aendern",
       createSubscriptionCheckoutSession: "checkout-abo-anlegen",
       listOpenCheckoutSessions: "checkout-offene-lesen",
       listCompletedCheckoutSessions: "checkout-abgeschlossene-lesen",
@@ -87,6 +88,7 @@ const ANBIETER: Readonly<Record<Anbietername, Readonly<Beschreibung>>> = Object.
       createUser: "nutzer-anlegen",
       userByExternalId: "nutzer-nach-kennung-suchen",
       usersByEmail: "nutzer-nach-email-suchen",
+      updateUserEmail: "nutzer-email-aendern",
     }),
     istDrosselung: () => false,
   }),
