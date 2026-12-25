@@ -15,15 +15,21 @@ const ANGABEN_DER_RUECKKEHR = ["setup_intent", "setup_intent_client_secret", "re
 
 const element = (id) => document.getElementById(id);
 
+const knoepfeZumAendern = ["mittelAendern", "offenMittelAendern"].map(element);
+
 let versuchOffen = null;
 let feld = null;
+
+function zeigeKnoepfeZumAendern(sichtbar) {
+  for (const knopf of knoepfeZumAendern) knopf.hidden = !sichtbar;
+}
 
 function schliesseFeld() {
   feld?.zahlungsfeld.destroy();
   feld = null;
   versuchOffen = null;
   element("aboMittelNeu").hidden = true;
-  element("mittelAendern").hidden = false;
+  zeigeKnoepfeZumAendern(true);
 }
 
 const faelligeCents = ({ invoices }) => invoices.reduce((summe, { dueCents }) => summe + (dueCents ?? 0), 0);
@@ -78,12 +84,12 @@ function meldeAusgang(ausgang, stand, bisher) {
 export async function uebernimmZahlungsmittel(einrichtung) {
   const { paymentMethod: bisher, publishableKey } = gezeigterStand();
   schliesseFeld();
-  element("mittelAendern").hidden = true;
+  zeigeKnoepfeZumAendern(false);
   element("aboMittelLaeuft").hidden = false;
   const ausgang = await beauftrage(einrichtung, publishableKey);
   const gefunden = await imAuftrag(standDesAbos);
   element("aboMittelLaeuft").hidden = true;
-  element("mittelAendern").hidden = false;
+  zeigeKnoepfeZumAendern(true);
   zeigeStandNachAuftrag(gefunden);
   if (gefunden.ansicht !== "frei") meldeAusgang(ausgang, gefunden.stand, bisher);
 }
@@ -116,7 +122,7 @@ async function oeffneFeld() {
   verbergeMeldung();
   element("mittelHinweis").textContent = "";
   element("mittelSpeichern").disabled = true;
-  element("mittelAendern").hidden = true;
+  zeigeKnoepfeZumAendern(false);
   const bereich = element("aboMittelNeu");
   bereich.hidden = false;
   bereich.focus();
@@ -156,7 +162,7 @@ async function speichere() {
   element("mittelSpeichern").disabled = false;
 }
 
-element("mittelAendern").addEventListener("click", oeffneFeld);
+for (const knopf of knoepfeZumAendern) knopf.addEventListener("click", oeffneFeld);
 element("mittelSpeichern").addEventListener("click", speichere);
 element("mittelAbbrechen").addEventListener("click", () => {
   schliesseFeld();
