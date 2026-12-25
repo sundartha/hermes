@@ -1,0 +1,694 @@
+/* Figuren, Telefone, Tagesplan, Hermes-Fenster und Auftragszettel der Geschichte. Die Stände steuert
+   scripts/geschichte/ablauf.js über data-stand; hier steht nur, was ein Stand zeigt. */
+.f-vorn-flach {
+  z-index: 1;
+}
+
+.f-fig {
+  position: absolute;
+  z-index: 2;
+  transform-origin: 50% 86%;
+}
+
+.f-bew {
+  will-change: transform;
+}
+
+.f-fig img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  filter: drop-shadow(-1.4em 1.1em 0 rgb(30 8 8 / 22%));
+}
+
+.f-fig.f-sp > img {
+  transform: scaleX(-1);
+}
+
+.f-sil {
+  z-index: 1;
+}
+
+.f-sil img {
+  filter: brightness(0) opacity(0.32);
+}
+
+[data-teil="ort-garten"] .f-sil img {
+  filter: brightness(0) invert(1) opacity(0.09);
+}
+
+.f-hut {
+  position: absolute;
+  left: 29%;
+  top: -9%;
+  width: 46%;
+  transform: rotate(-9deg);
+  filter: drop-shadow(-0.8em 0.8em 0 rgb(0 0 0 / 18%));
+}
+
+.f-sp .f-hut {
+  left: 25%;
+  transform: rotate(9deg);
+}
+
+/* Telefon: 1em ist ein Dreißigstel seiner Höhe */
+.fp-halter {
+  position: absolute;
+  z-index: 4;
+}
+
+.fp {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 14.5em;
+  height: 30em;
+  color: #fff;
+  font-family: var(--sans);
+}
+
+.fp-g {
+  position: absolute;
+  inset: 0;
+  border-radius: 2.5em;
+  background: #2c2c2e;
+  box-shadow: inset 0 0 0 0.1em #6b6b70, inset 0 0 0 0.22em #1a1a1c, 0.8em 0.9em 0 rgb(20 8 4 / 24%);
+}
+
+.fp-s {
+  position: absolute;
+  inset: 0.45em;
+  border-radius: 2.1em;
+  background: #060606;
+  overflow: hidden;
+  text-align: center;
+}
+
+.fp-s::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(130% 62% at 50% 0, var(--ton), #141110 72%);
+  opacity: 0;
+}
+
+.fp-insel {
+  position: absolute;
+  left: 50%;
+  top: 0.55em;
+  width: 4.2em;
+  height: 1.2em;
+  margin-left: -2.1em;
+  border-radius: 1em;
+  background: #000;
+}
+
+.fp-strich {
+  position: absolute;
+  left: 50%;
+  bottom: 0.4em;
+  width: 4.6em;
+  height: 0.2em;
+  margin-left: -2.3em;
+  border-radius: 0.2em;
+  background: rgb(255 255 255 / 75%);
+}
+
+.fp-st {
+  position: absolute;
+  left: 1.5em;
+  top: 0.72em;
+  margin: 0;
+  font: 600 0.78em/1 var(--sans);
+}
+
+.fp-ruhe,
+.fp-ruf {
+  position: absolute;
+  inset: 0;
+}
+
+.fp-ruhe {
+  opacity: 0.55;
+}
+
+.fp-ruhe span {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 4.6em;
+  font: 500 0.9em/1 var(--sans);
+}
+
+.fp-ruhe b {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 1.26em;
+  font: 500 4.4em/1 var(--sans);
+  letter-spacing: -0.03em;
+}
+
+.fp-ruf {
+  opacity: 0;
+}
+
+.fp-ruf > b {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 1.9em;
+  font: 600 2em/1.1 var(--sans);
+}
+
+.fp-unter,
+.fp-live {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 6.6em;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35em;
+  font: 400 1em/1 var(--sans);
+  color: #d9cdbd;
+  white-space: nowrap;
+}
+
+.fp-live {
+  color: #8fe0a6;
+  opacity: 0;
+}
+
+.fp-live img {
+  height: 1.15em;
+  width: auto;
+}
+
+.fp-bild {
+  position: absolute;
+  left: 50%;
+  top: 9.4em;
+  width: 6.4em;
+  height: 6.4em;
+  margin-left: -3.2em;
+  display: grid;
+  place-items: center;
+  border-radius: 1.6em;
+  background: #d97757;
+  overflow: hidden;
+}
+
+.fp-bild img {
+  width: 62%;
+  height: 62%;
+  object-fit: contain;
+}
+
+.fp-rund {
+  border-radius: 50%;
+  background: #efe7d8;
+}
+
+.fp-rund img {
+  width: 120%;
+  height: 120%;
+  object-fit: cover;
+  object-position: 50% 12%;
+}
+
+.fp-pegel {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 17em;
+  margin: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.3em;
+  height: 1.8em;
+  opacity: 0;
+}
+
+.fp-pegel i {
+  width: 0.26em;
+  border-radius: 0.2em;
+  background: #fff;
+  height: 40%;
+}
+
+.fp-pegel i:nth-child(2n) {
+  height: 90%;
+}
+
+.fp-pegel i:nth-child(3n) {
+  height: 60%;
+}
+
+.fp-ein,
+.fp-akt {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 2em;
+}
+
+.fp-ein {
+  display: flex;
+  justify-content: center;
+  gap: 2.6em;
+  font: 400 0.72em/1 var(--sans);
+  color: #e9e2d8;
+}
+
+.fp-ein > span {
+  display: grid;
+  justify-items: center;
+  gap: 0.7em;
+}
+
+.fp-ein i,
+.fp-akt i {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+
+.fp-ein i {
+  width: 5em;
+  height: 5em;
+}
+
+.fp-akt > i {
+  width: 3.6em;
+  height: 3.6em;
+  margin: 0 auto;
+}
+
+.fp svg {
+  width: 52%;
+  height: 52%;
+  fill: #fff;
+}
+
+.fp .rot {
+  background: #eb4e3d;
+}
+
+.fp .rot svg {
+  transform: rotate(135deg);
+}
+
+.fp .gruen {
+  background: #34c759;
+}
+
+.fp-akt {
+  opacity: 0;
+}
+
+.fp svg.fp-kl {
+  position: absolute;
+  left: -2.4em;
+  top: -3.6em;
+  width: 19.3em;
+  height: 9.65em;
+  overflow: visible;
+  fill: none;
+  stroke: #1e1b17;
+  stroke-width: 1.5;
+  visibility: hidden;
+}
+
+[data-teil="ort-taverne"] .fp svg.fp-kl,
+[data-teil="ort-senat"] .fp svg.fp-kl {
+  stroke: #fdf3e2;
+}
+
+[data-stand~="klingelt"] .fp-s::before,
+[data-stand~="verbunden"] .fp-s::before,
+[data-stand~="klingelt"] .fp-ruf,
+[data-stand~="verbunden"] .fp-ruf {
+  opacity: 1;
+}
+
+[data-stand~="klingelt"] .fp-ruhe,
+[data-stand~="verbunden"] .fp-ruhe,
+[data-stand~="verbunden"] .fp-ein,
+[data-stand~="verbunden"] .fp-unter {
+  opacity: 0;
+}
+
+[data-stand~="verbunden"] .fp-akt,
+[data-stand~="verbunden"] .fp-pegel,
+[data-stand~="verbunden"] .fp-live {
+  opacity: 1;
+}
+
+[data-stand~="tipp"] .fp .gruen {
+  transform: scale(0.84);
+  filter: brightness(0.72);
+}
+
+[data-stand~="klingelt"] .fp svg.fp-kl {
+  visibility: inherit;
+}
+
+[data-stand~="klingelt"] .fp-kl .a {
+  animation: f-pose 0.44s steps(1) infinite;
+}
+
+[data-stand~="klingelt"] .fp-kl .b {
+  animation: f-pose 0.44s steps(1) -0.22s infinite;
+}
+
+[data-stand~="verbunden"] .fp-pegel i {
+  animation: fp-pegel 0.46s steps(2, jump-none) infinite alternate;
+}
+
+@keyframes fp-pegel {
+  to { transform: scaleY(0.35); }
+}
+
+/* Tagesplan: am Handy eine Karte, am Desktop der Bildschirm eines Telefons */
+.f-karte {
+  position: absolute;
+  z-index: 4;
+  visibility: hidden;
+  filter: drop-shadow(0.6em 0.7em 0 rgb(30 12 6 / 28%));
+}
+
+.f-karte[data-stand~="da"] {
+  visibility: visible;
+}
+
+.f-karte .tp {
+  position: relative;
+  box-sizing: border-box;
+  width: 15.6em;
+  padding: 1.2em 0.8em 0.8em;
+  font-size: 1.9em;
+  background: #1e1b17;
+}
+
+.fp-s > .tp {
+  position: absolute;
+  inset: 0;
+  padding: 3.1em 0.8em 0;
+  text-align: left;
+  opacity: 0;
+}
+
+[data-stand~="da"] .fp-s > .tp {
+  opacity: 1;
+}
+
+[data-stand~="da"] .fp-s::before {
+  opacity: 1;
+}
+
+[data-stand~="da"] .fp-ruhe {
+  opacity: 0;
+}
+
+.tp {
+  color: #f6eedf;
+  font-family: var(--sans);
+}
+
+.tp p {
+  margin: 0;
+}
+
+.tp-kopf {
+  margin-bottom: 0.8em !important;
+  font: 700 0.9em/1 var(--sans);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  opacity: 0.8;
+}
+
+.tp-zeile {
+  margin-top: 0.4em !important;
+  padding: 0.45em 0.5em 0.5em;
+  background: rgb(255 255 255 / 10%);
+}
+
+.tp-zeile em {
+  display: block;
+  font: 500 0.85em/1.1 var(--sans);
+  font-style: normal;
+  color: #cfc7b9;
+}
+
+.tp-zeile b {
+  display: block;
+  margin-top: 0.2em;
+  font: 600 1em/1.15 var(--sans);
+}
+
+.tp-gold {
+  display: none;
+  background: #d2ab6a;
+  color: #1e1b17;
+}
+
+[data-stand~="mahl"] .tp-gold {
+  display: block;
+}
+
+.tp-gold em {
+  color: #3a3226;
+  font-weight: 600;
+}
+
+.tp-erledigt,
+.tp-ruft {
+  display: none;
+  margin-top: 0.3em;
+  font: 600 0.85em/1.1 var(--sans);
+}
+
+[data-stand~="erledigt"] .tp-erledigt,
+[data-stand~="ruft"] .tp-ruft {
+  display: block;
+}
+
+/* Feste Einblendungen im Rahmen der Welt: Hermes-Fenster und Auftragszettel */
+.f-fest {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.ff,
+.zt {
+  position: absolute;
+  box-sizing: border-box;
+  visibility: hidden;
+  font-family: var(--sans);
+}
+
+.ff {
+  z-index: 6;
+  padding: 2em 2.4em 2.4em;
+  border-radius: 2em;
+  background: #fdf9f0;
+  color: #1e1b17;
+  font-size: 1em;
+  box-shadow: 1em 1.1em 0 rgb(60 20 8 / 30%);
+}
+
+.ff p {
+  margin: 0;
+}
+
+.ff-kopf {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  font-size: 2.6em;
+}
+
+.ff-kopf img {
+  width: 1.4em;
+  height: 1.4em;
+  object-fit: contain;
+}
+
+.ff-ziel {
+  margin-top: 0.8em !important;
+  font: 600 2.4em/1.2 var(--sans);
+}
+
+.ff-stand,
+.ff-ergebnis {
+  display: none;
+  margin-top: 0.8em !important;
+  padding: 0.5em 0.8em;
+  font: 600 2em/1.2 var(--sans);
+  border-radius: 0.6em;
+}
+
+.ff-stand {
+  background: #d2ab6a;
+}
+
+.ff-ergebnis {
+  background: #cfe6d3;
+}
+
+[data-stand~="waehlt"] .ff-waehlt,
+[data-stand~="gespraech"] .ff-gespraech,
+[data-stand~="ergebnis"] .ff-ergebnis {
+  display: block;
+}
+
+.zt {
+  z-index: 8;
+  padding: 2em 2.4em 0.8em;
+  background: #fdf9f0;
+  color: #1e1b17;
+  box-shadow: 0.9em 1em 0 rgb(20 8 4 / 30%);
+  transform-origin: 50% 0;
+}
+
+.zt p {
+  margin: 0 0 1em;
+}
+
+.zt-nadel {
+  position: absolute;
+  left: 50%;
+  top: -0.9em;
+  width: 2em;
+  height: 2em;
+  margin-left: -1em;
+  border-radius: 50%;
+  background: #c9532f;
+  box-shadow: 0.3em 0.4em 0 rgb(20 8 4 / 30%), inset -0.4em -0.4em 0 rgb(0 0 0 / 18%);
+}
+
+.zt-kopf {
+  font: 700 1.5em/1 var(--sans);
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+}
+
+.zt-titel {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1em;
+}
+
+.zt-titel b {
+  font: 400 3.6em/0.9 var(--serif);
+  letter-spacing: -0.02em;
+}
+
+.zt-um {
+  display: none;
+  font: 600 1.75em/1 var(--sans);
+  white-space: nowrap;
+}
+
+[data-stand~="um40"] .zt-um40,
+[data-stand~="um52"] .zt-um52,
+[data-stand~="fertig"] .zt-fertig {
+  display: block;
+}
+
+.zt-zeile {
+  display: flex;
+  align-items: center;
+  gap: 1.2em;
+  height: 5em;
+  border-top: 0.14em solid rgb(30 27 23 / 22%);
+}
+
+.zt-zeile:not([data-stand]) {
+  opacity: 0.5;
+}
+
+[data-teil="zeile-gaeste"]:not([data-stand~="da"]) {
+  display: none;
+}
+
+.zt-zeile > span {
+  font: 600 2.2em/1 var(--sans);
+  white-space: nowrap;
+}
+
+.zt-zeile i {
+  flex: none;
+  position: relative;
+  width: 2.5em;
+  height: 2.5em;
+  border: 0.26em solid #1e1b17;
+}
+
+.zt-zeile i svg {
+  position: absolute;
+  left: -8%;
+  top: -42%;
+  width: 140%;
+  height: 140%;
+  overflow: visible;
+  fill: none;
+  stroke: #c9532f;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 34;
+  stroke-dashoffset: 34;
+}
+
+.zt-zeile[data-stand~="ok"] i svg {
+  stroke-dashoffset: 0;
+}
+
+.zt-zeile[data-stand~="ok"] > span {
+  opacity: 0.5;
+  text-decoration: line-through;
+}
+
+.zt-zeile em {
+  display: none;
+  align-items: center;
+  margin-left: auto;
+  padding: 0.42em 0.7em 0.46em;
+  font: 600 1.6em/1 var(--sans);
+  font-style: normal;
+  white-space: nowrap;
+}
+
+.zt-zeile[data-stand~="lf"] em,
+.zt-zeile[data-stand~="ok"] em {
+  display: inline-flex;
+}
+
+.zt-zeile[data-stand~="lf"] em {
+  background: #d2ab6a;
+}
+
+.zt-lf,
+.zt-ok {
+  display: none;
+}
+
+.zt-zeile[data-stand~="lf"] .zt-lf,
+.zt-zeile[data-stand~="ok"] .zt-ok {
+  display: inline;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fp-kl path,
+  .fp-pegel i {
+    animation: none !important;
+  }
+}

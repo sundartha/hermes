@@ -28,11 +28,13 @@ function sitzungAus(antwort) {
   return cookie === undefined || cookie === `${SESSION_COOKIE_NAME}=` ? null : cookie;
 }
 
-export async function zurueckkehren(basis, { sitzung }, cookies = []) {
-  const pfad = `/api/self-service/billing/return?session_id=${encodeURIComponent(sitzung.id)}&plan=starter`;
+export async function rueckkehrAufrufen(basis, pfad, cookies) {
   const antwort = await request("GET", `${basis}${pfad}`, { cookie: cookies.join("; ") });
   return { status: antwort.status, ziel: antwort.location ?? null, sitzung: sitzungAus(antwort), setCookie: antwort.cookies ?? [], koerper: antwort.body };
 }
+
+export const zurueckkehren = (basis, { sitzung }, cookies = []) =>
+  rueckkehrAufrufen(basis, `/api/self-service/billing/return?session_id=${encodeURIComponent(sitzung.id)}&plan=starter`, cookies);
 
 export function leitetWeiter(antwort, ziel, grund) {
   assert.deepEqual({ status: antwort.status, ziel: antwort.ziel }, { status: HTTP_WEITERLEITUNG, ziel }, `${grund}, Antwort: ${antwort.koerper}`);
@@ -49,7 +51,7 @@ export function meldetNichtAn(antwort, ziel, grund) {
   assert.equal(antwort.sitzung, null, `${grund}: keine Hermes-Sitzung`);
 }
 
-function cookiesNach(antwort, vorher) {
+export function cookiesNach(antwort, vorher) {
   const behalten = new Map(vorher.map((cookie) => [cookie.split("=")[0], cookie]));
   for (const zeile of antwort.cookies ?? []) {
     const [cookie] = zeile.split(";");

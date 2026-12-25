@@ -79,9 +79,10 @@ async function setup({ csrfEnforce = true } = {}) {
       webAuthMw: webAuth({ secret: SECRET, sessions, accounts }),
       webAuthPendingMw: webAuthAllowPending({ secret: SECRET, sessions, accounts }),
       audit: () => {},
-      config: withConfigNamespaces({ paymentEnabled: true, csrfEnforce, minutenJeTarif: KONTINGENT_JE_TARIF }),
+      config: withConfigNamespaces({ sessionSecret: SECRET, paymentEnabled: true, csrfEnforce, minutenJeTarif: KONTINGENT_JE_TARIF }),
       billing: spy.billing,
       accounts,
+      sessions,
       provision: async () => {},
     }),
   );

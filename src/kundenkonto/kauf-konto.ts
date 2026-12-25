@@ -1,9 +1,9 @@
 import { z } from "zod";
 import type { kundenzustandAus, nacheinanderJeSchluessel, SperreStore, tarifZuPreis } from "../billing/eingang.ts";
-import { KUNDENZUSTAND } from "../begriffe/abrechnung.ts";
+import { KAUF_OHNE_KONTO_MERKMAL, KUNDENZUSTAND } from "../begriffe/abrechnung.ts";
 import { normalizeEmail } from "./web-auth.js";
 
-const MERKMAL = z.object({ kauf_ohne_konto: z.literal("1"), zustimmung_am: z.string().optional() }).passthrough();
+const MERKMAL = z.object({ [KAUF_OHNE_KONTO_MERKMAL]: z.literal("1"), zustimmung_am: z.string().optional() }).passthrough();
 const KAUF_OHNE_KONTO = z.object({ id: z.string().min(1), subscription: z.string().nullish(), metadata: MERKMAL }).passthrough();
 const KAEUFER = z.object({ customer_details: z.object({ email: z.string().min(1), name: z.string().nullish() }) });
 const BEZAHLT: ReadonlySet<string> = new Set([KUNDENZUSTAND.AKTIV, KUNDENZUSTAND.ZAHLUNG_OFFEN]);
@@ -105,16 +105,33 @@ async function bezahltenKaufLesen({ billing, abrechnung, config }: Abhaengigkeit
   };
 }
 
-async function nutzerSuchen({ store, accounts, workos }: Abhaengigkeiten, { kunde, email }: Kauf) {
+interface EmailSuche {
+  accounts: Pick<Abhaengigkeiten["accounts"], "mandantZurEmail">;
+  workos: Pick<Abhaengigkeiten["workos"], "usersByEmail">;
+}
+
+async function kontenZurEmail({ accounts, workos }: EmailSuche, email: string) {
+  const treffer = await workos.usersByEmail(email);
+  const mandant = await accounts.mandantZurEmail(email);
+  return { treffer, mandant, vorhanden: treffer.length > 0 || mandant !== null };
+}
+
+export function makeEmailHatKonto(deps: EmailSuche) {
+  return async function emailHatKonto(email: string): Promise<boolean> {
+    return (await kontenZurEmail(deps, email)).vorhanden;
+  };
+}
+
+async function nutzerSuchen(deps: Abhaengigkeiten, { kunde, email }: Kauf) {
+  const { store, workos } = deps;
   const eigener = await workos.userByExternalId(kunde);
   if (eigener) return { nutzer: eigener };
-  const treffer = await workos.usersByEmail(email);
-  const vergeben = await accounts.mandantZurEmail(email);
+  const { treffer, mandant, vorhanden } = await kontenZurEmail(deps, email);
   const gekauft = await store.findTenantByCustomer(kunde);
   if (gekauft) return { mandant: gekauft.id };
   const inzwischenAngelegt = treffer.find((nutzer) => nutzer.external_id === kunde);
   if (inzwischenAngelegt) return { nutzer: inzwischenAngelegt };
-  return treffer.length > 0 || vergeben !== null ? { vergebenAn: vergeben } : null;
+  return vorhanden ? { vergebenAn: mandant } : null;
 }
 
 async function nutzerBestimmen(deps: Abhaengigkeiten, kauf: Kauf) {

@@ -1,5 +1,9 @@
 import { LANG_EVENT, t } from "../../lib/i18n.js";
 import daten from "../../lib/geschichte/ablauf.json";
+import handy from "../../lib/geschichte/handy.json";
+import desktop from "../../lib/geschichte/desktop.json";
+
+const LAGEN = { handy, desktop };
 
 const RUHIG_MEDIUM = "(prefers-reduced-motion: reduce)";
 const SEKUNDE_MS = 1000;
@@ -135,6 +139,54 @@ function zeigeWelt(teile, orte, stand) {
   zeigeHimmel(teile, stand);
 }
 
+function standNamen(zeiten, stand) {
+  const aktiv = Object.entries(zeiten).filter(([, [von, bis]]) => stand >= von && stand < bis);
+  return aktiv.map(([name]) => name).join(" ");
+}
+
+function zeigeStaende(liste, stand) {
+  liste.forEach(({ element, zeiten }) => {
+    const namen = standNamen(zeiten, stand);
+    if (element.dataset.stand !== namen) element.setAttribute("data-stand", namen);
+  });
+}
+
+function nicke(nick, stand) {
+  const { nick: winkel, wellen } = daten.wachen;
+  return nick.reduce((summe, [von, bis]) => {
+    const lauf = strecke(stand, von, bis);
+    return summe + (lauf > 0 && lauf < 1 ? Math.sin(lauf * Math.PI * wellen) * winkel : 0);
+  }, 0);
+}
+
+function zeigeFiguren(figuren, stand) {
+  const { seite, tiefe, dreh } = daten.wachen;
+  figuren.forEach(({ element, wach, nick }) => {
+    const munter = wach ? glatt(strecke(stand, wach[0], wach[1])) * (1 - glatt(strecke(stand, wach[2], wach[3]))) : 1;
+    const lage = `translate(${(seite * (1 - munter)).toFixed(ZIFFERN)}em,${(tiefe * (1 - munter)).toFixed(ZIFFERN)}em)`;
+    element.style.setProperty("transform", `${lage} rotate(${(dreh * (1 - munter) + nicke(nick, stand)).toFixed(ZIFFERN)}deg)`);
+  });
+}
+
+function zeigeStatisten(statisten, stand) {
+  const [ein, voll, halb, aus2] = daten.hoert;
+  const hoert = glatt(strecke(stand, ein, voll)) * (1 - glatt(strecke(stand, halb, aus2)));
+  statisten.forEach((element) => element.style.setProperty("transform", `rotate(${(Number(element.dataset.neigung) * hoert).toFixed(ZIFFERN)}deg)`));
+}
+
+function zeigeFenster(element, lage, stand) {
+  const offen = ausklang(strecke(stand, ...lage.ein)) * (1 - glatt(strecke(stand, ...lage.aus)));
+  element.style.setProperty("visibility", offen > SICHTBAR_AB ? "visible" : "hidden");
+  element.style.setProperty("transform", `translateX(${(-(1 - offen) * lage.weg).toFixed(ZIFFERN)}em) rotate(${((1 - offen) * lage.kipp).toFixed(ZIFFERN)}deg)`);
+}
+
+function zeigeZettel(element, stand) {
+  const { ein, hoch, dreh, kipp } = daten.zettel;
+  const unten = ausklang(strecke(stand, ...ein));
+  element.style.setProperty("visibility", unten > SICHTBAR_AB ? "visible" : "hidden");
+  element.style.setProperty("transform", `translateY(${(-(1 - unten) * hoch).toFixed(ZIFFERN)}em) rotate(${(dreh + (1 - unten) * kipp).toFixed(ZIFFERN)}deg)`);
+}
+
 function setzeKlassen(fest, anteil) {
   const kopf = document.documentElement;
   kopf.classList.toggle("fahrt-an", fest);
@@ -153,9 +205,25 @@ function teileDerSection(section) {
   return Object.fromEntries([...section.querySelectorAll("[data-teil]")].map((element) => [element.dataset.teil, element]));
 }
 
+function dieStaende(section) {
+  return daten.staende.map((eintrag) => ({ ...eintrag, element: section.querySelector(`[data-teil="${eintrag.teil}"]`) }));
+}
+
+function dieFiguren(section) {
+  return daten.figuren.map((eintrag) => ({
+    ...eintrag,
+    nick: eintrag.nick ?? [],
+    element: section.querySelector(`[data-teil="${eintrag.ort}"] [data-teil="${eintrag.teil}"]`),
+  }));
+}
+
 class Geschichte {
-  constructor(section) {
+  constructor(section, fassung) {
     this.section = section;
+    this.lage = LAGEN[fassung];
+    this.staende = dieStaende(section);
+    this.figuren = dieFiguren(section);
+    this.statisten = [...section.querySelectorAll("[data-neigung]")];
     this.teile = teileDerSection(section);
     this.buehne = this.teile.buehne;
     this.blasen = blasenDerSection(section);
@@ -178,6 +246,11 @@ class Geschichte {
     zeigeUhr(this.teile, stand);
     zeigeOrt(this.teile, stand);
     zeigeWelt(this.teile, this.orte, stand);
+    zeigeStaende(this.staende, stand);
+    zeigeFiguren(this.figuren, stand);
+    zeigeStatisten(this.statisten, stand);
+    zeigeFenster(this.teile["hermes-fenster"], this.lage.fenster, stand);
+    zeigeZettel(this.teile.gastmahl, stand);
     setzeDeckkraft(this.teile.titel, 1 - strecke(stand, ...daten.titel));
     setzeDeckkraft(this.teile.schluss, strecke(stand, ...daten.schluss));
     klappe(this.teile.skip, this.fest && stand > daten.skip[0] && stand < daten.skip[1]);
@@ -244,7 +317,7 @@ class Geschichte {
 export function starte(fassung) {
   const section = document.querySelector(`[data-fassung="${fassung}"] section`);
   if (!section) return null;
-  const geschichte = new Geschichte(section);
+  const geschichte = new Geschichte(section, fassung);
   geschichte.starte();
   return geschichte;
 }

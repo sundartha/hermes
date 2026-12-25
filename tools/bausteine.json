@@ -82,7 +82,7 @@
     },
     {
       "baustein": "speicher",
-      "zweck": "Hält und speichert den Zustand, eine Fassade für alle. Neuer Begriff in die passende `src/begriffe/<thema>.js`, nie in eine Sammeldatei.",
+      "zweck": "Hält und speichert den Zustand, eine Fassade für alle. Neuer Begriff in die passende `src/begriffe/<thema>.js`, nie in eine Sammeldatei. Fachliches SQL gehört in den Bereich als `src/<bereich>/<thema>-sql.ts` mit dem Läufer aus `src/store.js`; der Speicher selbst hält nur Verbindung, Läufer, Schreibreihe, Mandanten-Arbeit, Besitz und Migrationen.",
       "quellen": [
         "src/store/",
         "src/store.js",
@@ -91,7 +91,6 @@
         "src/durable-audit.js"
       ],
       "eingaenge": [
-        "src/audit-store.js",
         "src/store.js"
       ],
       "innereien": [
