@@ -20,6 +20,7 @@ function zeigeIn(buehne) {
 
   document.addEventListener(ASSISTENT_EVENT, ({ detail }) => {
     naechster = detail;
+    anrufer.classList.remove("kommt");
     anrufer.classList.add("geht");
   });
 }
@@ -33,6 +34,7 @@ export function lassAnrufen(buehne) {
   setTimeout(() => {
     handy.classList.replace("aus", "summt");
     setInterval(() => {
+      if (handy.classList.contains("hy-ruht")) return;
       runde += 1;
       const detail = takt.assistenten[runde % takt.assistenten.length];
       document.dispatchEvent(new CustomEvent(ASSISTENT_EVENT, { detail }));

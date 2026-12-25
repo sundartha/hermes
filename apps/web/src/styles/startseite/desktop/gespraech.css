@@ -1,0 +1,256 @@
+/* Annehmen und Gesprächsbild im Telefon, nach vorlage/desktop (probe.css). --p ist der Weg des Knopfs,
+   0 bis 1. Bewegung steht nur im letzten Block. */
+[data-fassung="desktop"] .hy-schieber {
+  --p: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+[data-fassung="desktop"] .hy-knopf {
+  left: calc(0.3125 * var(--e) + (100% - 3.625 * var(--e)) * var(--p));
+  border: 0;
+  padding: 0;
+  cursor: grab;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+
+[data-fassung="desktop"] .hy-knopf::before {
+  content: "";
+  position: absolute;
+  inset: calc(-0.5 * var(--e)) calc(-0.625 * var(--e));
+}
+
+[data-fassung="desktop"] .hy-knopf:focus-visible,
+[data-fassung="desktop"] .hg-auflegen:focus-visible b {
+  box-shadow:
+    0 0 0 0.125rem rgba(0, 0, 0, 0.55),
+    0 0 0 0.2812rem #fff;
+}
+
+[data-fassung="desktop"] .hy-knopf:focus-visible,
+[data-fassung="desktop"] .hg-auflegen:focus-visible {
+  outline: none;
+}
+
+[data-fassung="desktop"] .hy-txt {
+  opacity: calc(1 - var(--p) * 2.4);
+}
+
+[data-fassung="desktop"] .hy-schieber.zieht,
+[data-fassung="desktop"] .hy-schieber.zieht .hy-knopf {
+  cursor: grabbing;
+}
+
+[data-fassung="desktop"] .hy-schieber.zieht .hy-knopf {
+  animation: none;
+  transform: none;
+}
+
+[data-fassung="desktop"] .hy.summt.hy-ruht {
+  animation: none;
+}
+
+[data-fassung="desktop"] .hy.im-gespraech .hy-wer {
+  transform: translateY(calc(-0.875 * var(--e)));
+}
+
+[data-fassung="desktop"] .hy.im-gespraech .hy-logos::before,
+[data-fassung="desktop"] .hy.im-gespraech .hy-logos::after {
+  animation: none;
+  opacity: 0;
+}
+
+[data-fassung="desktop"] .hy.im-gespraech .hy-unten {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(calc(1 * var(--e)));
+}
+
+[data-fassung="desktop"] .hy-gespraech {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  opacity: 0;
+  visibility: hidden;
+}
+
+[data-fassung="desktop"] .hy.im-gespraech .hy-gespraech {
+  opacity: 1;
+  visibility: visible;
+}
+
+[data-fassung="desktop"] .hg-zeit,
+[data-fassung="desktop"] .hg-stand {
+  position: absolute;
+  left: 0;
+  right: 0;
+  text-align: center;
+}
+
+[data-fassung="desktop"] .hg-zeit {
+  top: calc(11.375 * var(--e));
+  font:
+    500 calc(0.9375 * var(--e))/1 Inter,
+    var(--sans);
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+[data-fassung="desktop"] .hg-pegel {
+  position: absolute;
+  top: calc(14.125 * var(--e));
+  left: 0;
+  right: 0;
+  height: calc(2.375 * var(--e));
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: calc(0.25 * var(--e));
+}
+
+[data-fassung="desktop"] .hg-pegel i {
+  width: calc(0.1875 * var(--e));
+  height: 100%;
+  border-radius: calc(0.125 * var(--e));
+  background: #fff;
+  opacity: 0.9;
+  transform: scaleY(0.12);
+}
+
+[data-fassung="desktop"] .hg-stand {
+  top: calc(17.375 * var(--e));
+  font:
+    600 max(0.5938 * var(--e), 9.1px / var(--z)) / 1 Inter,
+    var(--sans);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+[data-fassung="desktop"] .hg-text {
+  position: absolute;
+  top: calc(19 * var(--e));
+  left: calc(1.5 * var(--e));
+  right: calc(1.5 * var(--e));
+  height: calc(8 * var(--e));
+  display: grid;
+  align-content: center;
+  text-align: center;
+  font:
+    500 calc(0.9375 * var(--e))/1.42 Inter,
+    var(--sans);
+  text-wrap: balance;
+}
+
+[data-fassung="desktop"] .hg-auflegen {
+  position: absolute;
+  bottom: calc(2.25 * var(--e));
+  left: 50%;
+  translate: -50%;
+  display: grid;
+  justify-items: center;
+  gap: calc(0.5 * var(--e));
+  border: 0;
+  padding: 0;
+  background: none;
+  white-space: nowrap;
+  font:
+    500 max(0.6562 * var(--e), 9.1px / var(--z)) / 1 Inter,
+    var(--sans);
+  color: #fff;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+[data-fassung="desktop"] .hg-auflegen b {
+  width: calc(3.875 * var(--e));
+  height: calc(3.875 * var(--e));
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #ff3b30;
+}
+
+[data-fassung="desktop"] .hg-auflegen svg {
+  width: calc(1.625 * var(--e));
+  height: calc(1.625 * var(--e));
+  fill: #fff;
+  transform: rotate(135deg);
+}
+
+@media (hover: hover) {
+  [data-fassung="desktop"] .hy-schieber:not(.zieht):hover .hy-knopf {
+    animation: none;
+    transform: translateX(calc(1 * var(--e)));
+  }
+
+  [data-fassung="desktop"] .hg-auflegen:hover b {
+    filter: brightness(1.1);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-fassung="desktop"] .hy-knopf {
+    transition:
+      left 0.55s cubic-bezier(0.3, 1.45, 0.45, 1),
+      transform 0.35s var(--weich);
+  }
+
+  [data-fassung="desktop"] .hy-schieber.zieht .hy-knopf {
+    transition: none;
+  }
+
+  [data-fassung="desktop"] .hy-wer {
+    transition:
+      transform 0.7s var(--weich),
+      opacity 0.7s ease;
+  }
+
+  [data-fassung="desktop"] .hy-unten {
+    transition:
+      opacity 0.35s ease,
+      transform 0.5s var(--weich),
+      visibility 0s;
+  }
+
+  [data-fassung="desktop"] .hy.im-gespraech .hy-unten {
+    transition:
+      opacity 0.35s ease,
+      transform 0.5s var(--weich),
+      visibility 0s 0.5s;
+  }
+
+  [data-fassung="desktop"] .hy-gespraech {
+    transition:
+      opacity 0.4s ease,
+      visibility 0s 0.4s;
+  }
+
+  [data-fassung="desktop"] .hy.im-gespraech .hy-gespraech {
+    transition:
+      opacity 0.6s ease 0.2s,
+      visibility 0s;
+  }
+
+  [data-fassung="desktop"] .hg-satz span {
+    animation: desktop-wort 0.45s ease both;
+  }
+
+  [data-fassung="desktop"] .hy-gespraech.spricht .hg-pegel i {
+    animation: desktop-pegel 0.45s ease-in-out calc(var(--i) * -0.13s) infinite alternate;
+  }
+
+  @keyframes desktop-wort {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes desktop-pegel {
+    to {
+      transform: scaleY(calc(0.3 + 0.7 * var(--m)));
+    }
+  }
+}
