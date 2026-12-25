@@ -63,6 +63,25 @@
   font-size: 1.6em;
 }
 
+/* Die ferne Stadt ist größer, damit Pinien, Tempel und Aquädukt über die Dächer schauen. Die Sterne füllen das Hochformat. */
+[data-fassung="handy"] [data-teil="ferne"] .f-svg {
+  top: -141.6em;
+  width: 448em;
+  height: 280em;
+}
+
+[data-fassung="handy"] [data-teil="nahe"] .f-svg {
+  top: -123.2em;
+  width: 416em;
+  height: 260em;
+}
+
+[data-fassung="handy"] .f-sterne {
+  left: -24em;
+  width: 208em;
+  height: 130em;
+}
+
 [data-fassung="handy"] [data-teil="ort-garten"] [data-teil="figur-kleopatra"] {
   margin-left: 8em;
 }

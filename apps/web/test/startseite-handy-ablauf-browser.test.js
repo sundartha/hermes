@@ -7,6 +7,7 @@ import {
   HALF, assertNothingForbidden, assertOnlyLanguage, assertReadable, chooseLanguage, foreignPoints, holderOf, inPage, isInWindow, notSeen,
   placesInDrawing, scrollThrough, scrollToSection, assertStaysFinishedWhenTurned, turnPhoneAndBack, TURNING_FUNCTIONS,
 } from "./startseite-im-browser.js";
+import { undrawnWords, WORDS } from "./ablauf-im-browser.js";
 
 const APP = "https://app.sundartha.com";
 const CONSENT_LOG_ALLOWED_AFTER_DECISION = `${APP}/api/cookie-consent`;
@@ -23,26 +24,6 @@ const LOW_WINDOW = Object.freeze({ width: 480, height: 240 });
 
 const SECTION = "#loslegen";
 const NAMES_IN_DRAWING = ["Hermes", "place_call"];
-const WORDS = Object.freeze({
-  en: {
-    heading: "How your assistant picks up the phone.",
-    task: ["Table for four, Friday, 8 pm."],
-    promise: ["“Friday at eight?", "Noted.”"],
-    summary: ["Booked: Friday, 8 pm,", "table for four.", "The tavern can’t wait."],
-    captions: ["You say", "what you need.", "hands over the task.", "Hermes makes the call.", "The tavern picks up."],
-    described: ["Table for four, Friday, 8 pm", "Hermes", "tavern", "summary"],
-    neighbours: ["Two plans. Cancel any month.", "Five questions, five answers."],
-  },
-  de: {
-    heading: "Wie dein Assistent zum Hörer greift.",
-    task: ["Tisch für vier, Freitag, 20 Uhr."],
-    promise: ["„Freitag um acht?", "Ist notiert.“"],
-    summary: ["Reserviert: Freitag, 20 Uhr,", "Tisch für vier.", "Die Taverne freut sich."],
-    captions: ["Du sagst,", "was ansteht.", "gibt den Auftrag.", "Hermes ruft an.", "Die Taverne hebt ab."],
-    described: ["Tisch für vier, Freitag, 20 Uhr", "Hermes", "Taverne", "Zusammenfassung"],
-    neighbours: ["Zwei Tarife. Jeden Monat kündbar.", "Fünf Fragen, fünf Antworten."],
-  },
-});
 
 const SLIP_STATIONS = Object.freeze({ chat: { left: 71, top: 250 }, hermes: { left: 32, top: 607 }, tavern: { left: 300, top: 665 } });
 const SLIP_TRIPS = Object.freeze([
@@ -66,17 +47,7 @@ function allShown(lines) {
 }
 
 function notDrawn(lines) {
-  const drawnWidth = (node) => {
-    const range = document.createRange();
-    range.selectNodeContents(node);
-    return range.getBoundingClientRect().width;
-  };
-  return lines.flatMap((line) => {
-    const nodes = document.createTreeWalker(holderOf(line), NodeFilter.SHOW_TEXT);
-    const missing = [];
-    while (nodes.nextNode()) if (nodes.currentNode.data.trim() && !drawnWidth(nodes.currentNode)) missing.push(`${nodes.currentNode.data} (${line})`);
-    return missing;
-  });
+  return lines.flatMap((line) => undrawnWords(holderOf(line)).map((word) => `${word} (${line})`));
 }
 
 function watchStory(words) {
@@ -139,7 +110,7 @@ function farthestFromRoute(places, route) {
   return Math.max(...places.map(({ left, top }) => Math.min(...points.map((point) => Math.hypot(point.x - left, point.y - top)))));
 }
 
-const FUNCTIONS = [...TURNING_FUNCTIONS, boxesInDrawing, watchSlip, slipTrips, farthestFromRoute, holderOf, isInWindow, notSeen, placesInDrawing, story, allShown, notDrawn, watchStory, foreignPoints, headingInWindow];
+const FUNCTIONS = [...TURNING_FUNCTIONS, boxesInDrawing, watchSlip, slipTrips, farthestFromRoute, holderOf, isInWindow, notSeen, placesInDrawing, story, allShown, undrawnWords, notDrawn, watchStory, foreignPoints, headingInWindow];
 
 function condition(call) {
   return inPage(call, { scope: SECTION, functions: FUNCTIONS });

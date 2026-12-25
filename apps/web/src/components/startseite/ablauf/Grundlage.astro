@@ -1,0 +1,12 @@
+---
+// <defs> eines Ablaufbilds: großer und kleiner Schatten, dazu Hermes. Die Vorsilbe hält die ids der Bilder auseinander.
+import HermesFigur from "../HermesFigur.astro";
+
+const { vorsilbe } = Astro.props;
+---
+
+<defs>
+  <filter id={`${vorsilbe}s`} x="-20%" y="-20%" width="150%" height="150%"><feDropShadow dx="7" dy="7" stdDeviation="0" flood-color="#000" flood-opacity=".3"/></filter>
+  <filter id={`${vorsilbe}sk`} x="-20%" y="-30%" width="150%" height="180%"><feDropShadow dx="4" dy="4" stdDeviation="0" flood-color="#000" flood-opacity=".28"/></filter>
+  <HermesFigur vorsilbe={vorsilbe} />
+</defs>

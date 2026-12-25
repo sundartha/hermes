@@ -4,12 +4,10 @@ import { makeConsultRaised, CONSULT_RESULT } from "../../src/conversation/consul
 import { CONSULT_STATUS, CONSULT_TIMEOUT_REASON, CONSULT_ANSWER } from "../../src/begriffe/rueckfrage.ts";
 import * as ops from "../../src/store/state-ops.js";
 import { jetztDatum, jetztMs, loescheWecker, stelleWecker } from "../../src/utils/zeitquelle.ts";
-import { BEENDET, OFFEN, uhrAnhalten, uhrVorstellen, zaehleRunden } from "./warten-mit-stehender-uhr.js";
-
-uhrAnhalten();
+import { BEENDET, OFFEN, gestellteZeit } from "./warten-mit-stehender-uhr.js";
 
 const STAGES = Object.freeze({ deliveryDeadlineMs: 60, ackDeadlineMs: 120, answerDeadlineMs: 240 });
-const TICK_MS = 10;
+const TICK_MS = 1;
 const LETZTE_MILLISEKUNDE = 1;
 
 const FRUEH_MARKIERT_MS = 20;
@@ -31,10 +29,10 @@ function seedActiveCall(state) {
 }
 
 function storeDouble(t, { zustellenNachMs = null, quittierenNachMs = null, antwortNachMs = null } = {}) {
+  const zeit = gestellteZeit(t);
   const state = { calls: [] };
   seedActiveCall(state);
   const aufrufe = [];
-  const runden = zaehleRunden();
 
   function consult() {
     const call = ops.getCall(state, CALL_ID);
@@ -65,10 +63,7 @@ function storeDouble(t, { zustellenNachMs = null, quittierenNachMs = null, antwo
 
   const store = {
     expireOpenConsults: async (callId) => ops.expireOpenConsults(state, callId).call,
-    getCall: (callId) => {
-      runden.melden();
-      return ops.getCall(state, callId);
-    },
+    getCall: (callId) => ops.getCall(state, callId),
     emitConsult: (callId, questions) => ops.emitConsult(state, callId, questions).call,
     advanceInCallConsult: (callId, input) => ops.advanceInCallConsult(state, callId, input).wait,
     timeOutStagedConsult: (callId, input) => {
@@ -76,21 +71,21 @@ function storeDouble(t, { zustellenNachMs = null, quittierenNachMs = null, antwo
       return ops.timeOutStagedConsult(state, callId, input);
     },
   };
-  return { state, store, aufrufe, runden };
+  return { state, store, aufrufe, zeit };
 }
 
-async function rueckfrageStellen({ store, runden }, { question = QUESTION, isDraining } = {}) {
+async function rueckfrageStellen({ store, zeit }, { question = QUESTION, isDraining } = {}) {
   const onConsultRaised = makeConsultRaised({ store, isDraining, stages: STAGES, tickMs: TICK_MS });
   const ergebnis = onConsultRaised({ callId: CALL_ID, question });
   let vergangenMs = 0;
-  const standSofort = await runden.standNachGanzerRunde(ergebnis);
+  const standSofort = await zeit.stand(ergebnis);
   return {
     ergebnis,
     standSofort,
-    standNach(ms) {
-      uhrVorstellen(ms - vergangenMs);
+    async standNach(ms) {
+      await zeit.vergehen(ms - vergangenMs);
       vergangenMs = ms;
-      return runden.standNachGanzerRunde(ergebnis);
+      return zeit.stand(ergebnis);
     },
   };
 }
@@ -113,7 +108,6 @@ test("P2-1: ohne pollenden Client endet der Halt genau an der Zustellfrist", asy
 
 test("P2-2: zugestellt, nicht quittiert - Abbruch genau an der Quittungsfrist", async (t) => {
   const rueckfrage = await rueckfrageStellen(storeDouble(t, { zustellenNachMs: FRUEH_MARKIERT_MS }));
-  await rueckfrage.standNach(FRUEH_MARKIERT_MS);
   assert.equal(await rueckfrage.standNach(STAGES.deliveryDeadlineMs), OFFEN, "zugestellt gilt die Zustellfrist nicht mehr");
   const result = await endetGenauNach(rueckfrage, STAGES.ackDeadlineMs);
   assert.equal(result.reason, CONSULT_TIMEOUT_REASON.NOT_ACKED);
@@ -121,7 +115,6 @@ test("P2-2: zugestellt, nicht quittiert - Abbruch genau an der Quittungsfrist", 
 
 test("P2-3: quittiert, keine Antwort - Abbruch erst genau an der Gesamtfrist", async (t) => {
   const rueckfrage = await rueckfrageStellen(storeDouble(t, { quittierenNachMs: FRUEH_MARKIERT_MS }));
-  await rueckfrage.standNach(FRUEH_MARKIERT_MS);
   assert.equal(await rueckfrage.standNach(STAGES.ackDeadlineMs), OFFEN, "quittiert gilt die Quittungsfrist nicht mehr");
   const result = await endetGenauNach(rueckfrage, STAGES.answerDeadlineMs);
   assert.equal(result.reason, CONSULT_TIMEOUT_REASON.TIMEOUT);
@@ -130,7 +123,6 @@ test("P2-3: quittiert, keine Antwort - Abbruch erst genau an der Gesamtfrist", a
 test("P2-4: quittiert und beantwortet - unveraendert ausgeliefert", async (t) => {
   const doppel = storeDouble(t, { quittierenNachMs: FRUEH_MARKIERT_MS, antwortNachMs: ANTWORT_NACH_QUITTUNGSFRIST_MS });
   const rueckfrage = await rueckfrageStellen(doppel);
-  await rueckfrage.standNach(FRUEH_MARKIERT_MS);
   const result = await endetGenauNach(rueckfrage, ANTWORT_NACH_QUITTUNGSFRIST_MS);
   assert.equal(result.kind, CONSULT_RESULT.ANSWERED);
   assert.deepEqual(result.facts, ["Donnerstag ab 15 Uhr passt."]);
@@ -141,14 +133,12 @@ test("P2-5: Antwort OHNE Quittung innerhalb der Frist wird ausgeliefert (E-3)", 
   const rueckfrage = await rueckfrageStellen(
     storeDouble(t, { zustellenNachMs: FRUEH_MARKIERT_MS, antwortNachMs: ANTWORT_VOR_QUITTUNGSFRIST_MS }),
   );
-  await rueckfrage.standNach(FRUEH_MARKIERT_MS);
   const result = await endetGenauNach(rueckfrage, ANTWORT_VOR_QUITTUNGSFRIST_MS);
   assert.equal(result.kind, CONSULT_RESULT.ANSWERED);
 });
 
 test("P2-6: keine Stufe haelt laenger als die Gesamtfrist (I-7)", async (t) => {
   const rueckfrage = await rueckfrageStellen(storeDouble(t, { quittierenNachMs: FRUEH_MARKIERT_MS }));
-  await rueckfrage.standNach(FRUEH_MARKIERT_MS);
   assert.equal(await rueckfrage.standNach(STAGES.answerDeadlineMs), BEENDET, "an der Gesamtfrist ist Schluss");
   const result = await rueckfrage.ergebnis;
   assert.equal(result.reason, CONSULT_TIMEOUT_REASON.TIMEOUT);
@@ -352,7 +342,6 @@ test("P2-13: die Betreiberzeile der gestellten Rueckfrage nennt Anruf, Rueckfrag
   const zeilen = [];
   t.mock.method(console, "log", (...teile) => zeilen.push(teile.join(" ")));
   const rueckfrage = await rueckfrageStellen(doppel);
-  await rueckfrage.standNach(FRUEH_MARKIERT_MS);
   assert.equal(await rueckfrage.standNach(ANTWORT_VOR_QUITTUNGSFRIST_MS), BEENDET);
   assert.deepEqual(zeilen, [
     `[consult-raised] gestellt call=${CALL_ID} event=${CONSULT_ID} zustellung_ms=60 quittung_ms=120 antwort_ms=240`,
@@ -402,11 +391,10 @@ test("P2-15: eine schon gesetzte Zustellzeit wird nicht noch einmal aus dem Spei
 
 test("P2-16: ohne Rueckfrageliste im Anruf endet der Halt mit consult_verschwunden", async (t) => {
   const doppel = storeDouble(t);
-  const { store, runden } = doppel;
+  const { store } = doppel;
   let abrufe = 0;
   const call = store.getCall(CALL_ID);
   store.getCall = () => {
-    runden.melden();
     abrufe += 1;
     return abrufe === 1 ? call : { id: CALL_ID, status: "active", consults: undefined };
   };

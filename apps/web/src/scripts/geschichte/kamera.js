@@ -9,7 +9,7 @@ const schriftgroesse = (element) => parseFloat(getComputedStyle(element).fontSiz
 
 export function neueKamera(halte, rahmen, welt) {
   let weg = [];
-  let hoehe = ORT_HOEHE;
+  const mass = { "em": 1, "breite": ORT_HOEHE, "hoehe": ORT_HOEHE };
   let zeichnung = 1;
   const zoomBei = (stand) => spur(weg, stand, ZOOM);
   const querBei = (stand) => spur(weg, stand, QUER);
@@ -17,16 +17,17 @@ export function neueKamera(halte, rahmen, welt) {
   return {
     zoomBei,
     querBei,
+    mass,
     messe() {
       const em = schriftgroesse(rahmen);
       const box = rahmen.getBoundingClientRect();
       const breite = box.width / em;
-      hoehe = box.height / em;
+      Object.assign(mass, { em, breite, "hoehe": box.height / em });
       zeichnung = schriftgroesse(welt) / em;
       weg = halte.map(([stand, ortX, anker, zoom, senkung]) => [stand, anker * breite - ortX * zoom, zoom, senkung * zoom]);
     },
     linksBei: (stand) => -querBei(stand) / zoomBei(stand),
-    imBild: (stand, ortX, ortY) => [querBei(stand) + ortX * zoomBei(stand), hoehe + tiefBei(stand) - (ORT_HOEHE - ortY) * zoomBei(stand)],
+    imBild: (stand, ortX, ortY) => [querBei(stand) + ortX * zoomBei(stand), mass.hoehe + tiefBei(stand) - (ORT_HOEHE - ortY) * zoomBei(stand)],
     weltBei: (stand) => ({ "quer": querBei(stand) / zeichnung, "tief": tiefBei(stand) / zeichnung, "zoom": zoomBei(stand) / zeichnung }),
   };
 }

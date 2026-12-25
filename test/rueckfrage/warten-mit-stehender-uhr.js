@@ -3,32 +3,26 @@ import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 export const OFFEN = "offen";
 export const BEENDET = "beendet";
 
-const RUNDEN_BIS_EINE_GANZ_DURCH_IST = 2;
+const naechsteRunde = () => new Promise((fertig) => setImmediate(fertig));
 
-export const uhrAnhalten = () => steuereTestUhr({ art: "anhalten" });
-export const uhrVorstellen = (ms) => steuereTestUhr({ art: "vorstellen", ms });
-
-export function zaehleRunden() {
-  let gelesen = 0;
-  let wartende = [];
-  const bis = (ziel) =>
-    new Promise((erreicht) => {
-      if (gelesen >= ziel) erreicht();
-      else wartende.push({ ziel, erreicht });
-    });
+export function gestellteZeit(t) {
+  steuereTestUhr({ art: "anhalten" });
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   return {
-    gelesen: () => gelesen,
-    bis,
-    melden() {
-      gelesen += 1;
-      const faellig = wartende.filter(({ ziel }) => ziel <= gelesen);
-      wartende = wartende.filter(({ ziel }) => ziel > gelesen);
-      for (const { erreicht } of faellig) erreicht();
+    async vergehen(ms) {
+      await naechsteRunde();
+      for (let vergangen = 0; vergangen < ms; vergangen += 1) {
+        steuereTestUhr({ art: "vorstellen", ms: 1 });
+        t.mock.timers.tick(1);
+        await naechsteRunde();
+      }
     },
-    standNachGanzerRunde: (ergebnis, wartendeZugleich = 1) =>
-      Promise.race([
-        ergebnis.then(() => BEENDET),
-        bis(gelesen + RUNDEN_BIS_EINE_GANZ_DURCH_IST * wartendeZugleich).then(() => OFFEN),
-      ]),
+    async stand(warten) {
+      let stand = OFFEN;
+      const beendet = () => (stand = BEENDET);
+      warten.then(beendet, beendet);
+      await naechsteRunde();
+      return stand;
+    },
   };
 }

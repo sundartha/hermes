@@ -5,6 +5,7 @@ import desktop from "../../lib/geschichte/desktop.json";
 import { glatt, klemme, spur, strecke } from "./rechnen.js";
 import { neuerBote } from "./bote.js";
 import { neueKamera } from "./kamera.js";
+import { neuerHimmel } from "./himmel.js";
 
 const LAGEN = { handy, desktop };
 
@@ -105,22 +106,21 @@ function zeigeOrt(teile, stand) {
 const ausklang = (wert) => 1 - (1 - wert) ** AUS_STUFE;
 const setzeSichtbar = (element, an) => element.style.setProperty("visibility", an ? "inherit" : "hidden");
 
-function zeigeHimmel(teile, stand) {
+function zeigeHimmel(teile, himmel, stand) {
   blende(teile["himmel-tag"], strecke(stand, ...daten.tag) * (1 - strecke(stand, ...daten.tagAus)));
   blende(teile["himmel-abend"], strecke(stand, ...daten.abend));
   blende(teile["himmel-nacht"], strecke(stand, ...daten.nacht));
   blende(teile.sterne, strecke(stand, ...daten.sterne));
   const { sonne, mond } = daten;
-  const lauf = strecke(stand, ...sonne.lauf);
-  const bahn = Math.sin(Math.PI * (sonne.start + sonne.bogen * lauf));
-  teile.sonne.style.setProperty("transform", `translate(${(sonne.x[0] + sonne.x[1] * lauf).toFixed(ZIFFERN)}em,${(sonne.y[0] - bahn * sonne.y[1]).toFixed(ZIFFERN)}em)`);
-  const auf = ausklang(strecke(stand, ...mond.auf));
-  teile.mond.style.setProperty("transform", `translate(${mond.x}em,${(mond.y[0] - mond.y[1] * auf).toFixed(ZIFFERN)}em) rotate(${mond.dreh}deg)`);
+  const [sonneX, sonneY] = himmel.sonneBei(strecke(stand, ...sonne.lauf));
+  teile.sonne.style.setProperty("transform", `translate(${sonneX.toFixed(ZIFFERN)}em,${sonneY.toFixed(ZIFFERN)}em)`);
+  const [mondX, mondY] = himmel.mondBei(ausklang(strecke(stand, ...mond.auf)));
+  teile.mond.style.setProperty("transform", `translate(${mondX.toFixed(ZIFFERN)}em,${mondY.toFixed(ZIFFERN)}em) rotate(${mond.dreh}deg)`);
   setzeSichtbar(teile.sonne, stand < sonne.bis);
   setzeSichtbar(teile.mond, stand > mond.ab);
 }
 
-function zeigeWelt({ teile, orte, kamera }, stand) {
+function zeigeWelt({ teile, orte, kamera, himmel }, stand) {
   const { quer, tief, zoom } = kamera.weltBei(stand);
   teile.welt.style.setProperty("transform", `translate(${quer.toFixed(LAGE_STELLEN)}em,${tief.toFixed(LAGE_STELLEN)}em) scale(${zoom.toFixed(ZOOM_STELLEN)})`);
   daten.tiefe.forEach((ebene) => {
@@ -130,7 +130,7 @@ function zeigeWelt({ teile, orte, kamera }, stand) {
   });
   const links = kamera.linksBei(stand);
   orte.forEach((ort) => ort.style.setProperty("visibility", Math.abs(links - Number(ort.dataset.x)) < daten.sichtweite ? "inherit" : "hidden"));
-  zeigeHimmel(teile, stand);
+  zeigeHimmel(teile, himmel, stand);
 }
 
 function standNamen(zeiten, stand) {
@@ -141,7 +141,9 @@ function standNamen(zeiten, stand) {
 function zeigeStaende(liste, stand) {
   liste.forEach(({ element, zeiten }) => {
     const namen = standNamen(zeiten, stand);
-    if (element.dataset.stand !== namen) element.setAttribute("data-stand", namen);
+    if ((element.dataset.stand ?? "") === namen) return;
+    if (namen) element.setAttribute("data-stand", namen);
+    else element.removeAttribute("data-stand");
   });
 }
 
@@ -225,6 +227,7 @@ class Geschichte {
     this.blasen = blasenDerSection(section);
     this.orte = [...section.querySelectorAll("[data-x]")];
     this.kamera = neueKamera(this.lage.halte, section.querySelector(".f-r"), this.teile.welt);
+    this.himmel = neuerHimmel({ "lage": this.lage, "mass": this.kamera.mass, "uhr": this.teile.uhr, "rahmen": section.querySelector(".f-r") });
     this.bote = neuerBote(this.teile.bote, this);
     this.fuehrungsdaten = { "g": 0, "x": 0, "y": 0, "w": 0, "rot": 0, "luft": 0, "nach": () => {} };
     this.weg = wegTabelle(daten.stuecke);
@@ -285,6 +288,7 @@ class Geschichte {
     section.style.setProperty("--pa", `${section.getBoundingClientRect().top + scrollY + vorn.offsetTop}px`);
     section.style.setProperty("--pl", `${Math.max(1, section.offsetHeight - this.teile.buehne.offsetHeight)}px`);
     this.kamera.messe();
+    this.himmel.messe();
     this.bote.messe();
   }
 

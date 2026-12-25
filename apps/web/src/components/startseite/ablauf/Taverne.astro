@@ -1,0 +1,28 @@
+---
+// Die Taverne auf einem Feld von 250 × 330: hinten Rückwand und Pfosten, vorn Theke, Markise und Telefon.
+// Dazwischen steht Marcus als <img>. Das Schild zeichnet jedes Bild selbst.
+const { vorsilbe, teil, ...rest } = Astro.props;
+---
+
+<g {...rest}>
+  {teil === "hinten" ? (
+    <g filter={`url(#${vorsilbe}s)`}>
+      <rect x="8" y="80" width="234" height="250" fill="#2c1118"/>
+      <rect x="6" y="84" width="9" height="170" fill="#a57a4b"/><rect x="235" y="84" width="9" height="170" fill="#a57a4b"/>
+    </g>
+  ) : (
+    <Fragment>
+      <g filter={`url(#${vorsilbe}sk)`}>
+        <rect x="0" y="256" width="250" height="74" fill="#c69a62"/>
+        <path d="M0 281H250M0 305H250M62 256v25M150 256v25M106 281v24M200 281v24M40 305v25M168 305v25" stroke="#a57a4b" stroke-width="2.5" fill="none"/>
+        <rect x="-7" y="246" width="264" height="13" fill="#8a6238"/>
+      </g>
+      <g filter={`url(#${vorsilbe}sk)`}><path d="M-4 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#8f3a2c"/><path d="M17.5 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#fbf6ea"/><path d="M39 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#8f3a2c"/><path d="M60.5 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#fbf6ea"/><path d="M82 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#8f3a2c"/><path d="M103.5 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#fbf6ea"/><path d="M125 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#8f3a2c"/><path d="M146.5 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#fbf6ea"/><path d="M168 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#8f3a2c"/><path d="M189.5 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#fbf6ea"/><path d="M211 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#8f3a2c"/><path d="M232.5 54h21.5v30a10.75 10.75 0 0 1-21.5 0z" fill="#fbf6ea"/><rect x="-4" y="46" width="258" height="10" fill="#8a6238"/></g>
+      <g class="ab-telefon">
+        <path d="M22 246l5-20h30l5 20z" fill="#e3b96a"/><circle cx="42" cy="236" r="6" fill="#55222e"/><circle cx="42" cy="236" r="2.2" fill="#e3b96a"/>
+        <path d="M19 224c0-13 46-13 46 0v4H53v-3H31v3H19z" fill="#e3b96a"/>
+        <g class="ab-klingel" fill="none" stroke="#e3b96a" stroke-width="2.4" stroke-linecap="round"><path d="M12 208q-6-9-1-18M72 208q6-9 1-18M27 200q-2-7 1-13M57 200q2-7-1-13"/></g>
+      </g>
+    </Fragment>
+  )}
+</g>
