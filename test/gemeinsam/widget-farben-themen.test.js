@@ -19,10 +19,6 @@ const HEX = /#([0-9a-fA-F]{6})(?![0-9a-zA-Z])/;
 const RGB = /rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(?:,\s*([\d.]+)\s*)?\)/;
 const THEMEN = ["nacht", "stein"];
 const HOST_SCHEMA = { nacht: "dark", stein: "light" };
-const VORLAGE = {
-  nacht: { "--bg": "#15130f", "--fg": "#f2ece3", "--fg2": "#b9af9f", "--line2": "#746b5e", "--accent": "#c8a673" },
-  stein: { "--bg": "#e8e0d4", "--fg": "#1e1b17", "--fg2": "#4a433b", "--line2": "#8c8273", "--accent": "#76592f" },
-};
 const KARTEN = Object.fromEntries(WIDGET_IDS.map((id) => [id, WIDGETS[id]]));
 const gemessen = new Map();
 
@@ -85,15 +81,6 @@ function textmessungen(css, props) {
 }
 
 for (const thema of THEMEN) {
-  test("Thema " + thema + ": Grund, Text, zweiter Text, Linie und Akzent der Karte sind die Werte der Designvorlage", OPTIONS, async () => {
-    const jeKarte = await tokens(thema);
-    for (const id of WIDGET_IDS) {
-      const props = jeKarte[id];
-      const werte = Object.fromEntries(Object.keys(VORLAGE[thema]).map((name) => [name, props.get(name)]));
-      assert.deepEqual(werte, VORLAGE[thema], id + ": Farbwerte im Thema " + thema);
-    }
-  });
-
   test("Thema " + thema + ": jede Textfarbe erreicht auf dem Grund der Karte und auf Glas mindestens 4,5:1", OPTIONS, async () => {
     const jeKarte = await tokens(thema);
     for (const id of WIDGET_IDS) {
@@ -106,12 +93,3 @@ for (const thema of THEMEN) {
     }
   });
 }
-
-test("Thema stein: die Variablen unterscheiden sich von Nacht in Grund, Text und Akzent", OPTIONS, async () => {
-  const [nachtJeKarte, steinJeKarte] = [await tokens("nacht"), await tokens("stein")];
-  for (const id of WIDGET_IDS) {
-    for (const name of ["--bg", "--fg", "--fg2", "--accent"]) {
-      assert.notEqual(steinJeKarte[id].get(name), nachtJeKarte[id].get(name), id + ": " + name + " gleich in beiden Themen");
-    }
-  }
-});

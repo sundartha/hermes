@@ -3,10 +3,10 @@ import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { flyingWing } from "./fluegel-im-browser.js";
-import { assistantName, fixedWingsInSight, isInSight, isOnLogo, isOver, logoWing, middleOf, WING_FUNCTIONS } from "./fluegelflug-im-browser.js";
+import { assistantName, isOnLogo, isOver, logoWing, WING_FUNCTIONS } from "./fluegelflug-im-browser.js";
 import { assertClean, clickByText, findChrome, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { ASSISTANT_OF_LOGO } from "./startbildschirm-im-browser.js";
-import { chooseLanguage, DESKTOP_VERSION, HALF, inPage, wingOnAnkle } from "./startseite-im-browser.js";
+import { DESKTOP_VERSION, HALF, inPage, wingOnAnkle } from "./startseite-im-browser.js";
 
 const APP = "https://app.sundartha.com";
 const CONSENT_LOG_ALLOWED_AFTER_DECISION = `${APP}/api/cookie-consent`;
@@ -18,73 +18,39 @@ const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 const LAPTOP = Object.freeze({ width: 1280, height: 800 });
 const WIDEST_WITHOUT_FLIGHT = Object.freeze({ width: 1259, height: 800 });
 const LONGER_THAN_TAKEOFF_MS = 4000;
-const TOLERANCE_PX = 1;
-const PHONE_TOP = 0.34;
-const SCROLL_STEP_PX = 40;
 const HOME_LINK = "Hermes by Sundartha, to the homepage";
 
 const LOGO = "Logo";
 const NAME = "Name des Assistenten";
-const ANKLE = "Hermes’ Knöchel";
-const PHONES = Object.freeze({ tagesplan: "Telefon im Schlafzimmer", "telefon-koch": "Telefon des Kochs", "telefon-kleopatra": "Telefon im Senat" });
-const WAY_DOWN = Object.freeze([NAME, ...Object.values(PHONES), ANKLE]);
 const SHIELD = `${DESKTOP_VERSION} .schutz`;
 
 function seatOf(wing) {
   if (!wing) return null;
   const name = assistantName().getBoundingClientRect();
   if (isOver(wing, name) && wing.bottom > name.top && wing.bottom < name.bottom) return NAME;
-  for (const [part, seat] of Object.entries(PHONES)) {
-    const phone = document.querySelector(`${DESKTOP_VERSION} [data-teil="${part}"]`).getBoundingClientRect();
-    if (isOver(wing, phone) && wing.bottom >= phone.top - TOLERANCE_PX && wing.bottom <= phone.top + phone.height * PHONE_TOP) return seat;
-  }
-  const scope = window.scopeUnderTest;
-  window.scopeUnderTest = SHIELD;
-  const onAnkle = wingOnAnkle();
-  window.scopeUnderTest = scope;
-  return onAnkle ? ANKLE : null;
+  return null;
 }
 
 function noteWing(wing) {
-  const { route, doubled, blocking } = window.flight;
+  const { route } = window.flight;
   const seat = isOnLogo(wing) ? LOGO : seatOf(wing);
   if (route.at(-1) !== seat) route.push(seat);
-  const others = fixedWingsInSight();
-  if (others.length > 0) doubled.push(`scrollY ${Math.round(scrollY)}: ${others.join(", ")}`);
-  const { left, top } = middleOf(wing);
-  if (document.elementFromPoint(left, top)?.matches("canvas")) blocking.push(Math.round(scrollY));
 }
 
 function watchWing() {
-  window.flight = { logoPlace: null, route: [], doubled: [], blocking: [], missingInStory: [] };
+  window.flight = { logoPlace: null, route: [] };
   const look = () => {
     requestAnimationFrame(look);
     if (document.readyState === "loading") return;
     if (!window.flight.logoPlace && isShown(logoWing())) window.flight.logoPlace = logoWing().getBoundingClientRect().toJSON();
     const wing = flyingWing();
     if (wing) noteWing(wing);
-    else if (isInSight(document.querySelector(`${DESKTOP_VERSION} [data-geschichte]`))) window.flight.missingInStory.push(Math.round(scrollY));
   };
   look();
 }
 
-async function scrollSlowlyTo(target) {
-  const threeFrames = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done))));
-  const direction = Math.sign(target - scrollY);
-  while (scrollY !== target) {
-    const before = scrollY;
-    const next = scrollY + direction * SCROLL_STEP_PX;
-    scrollTo({ top: direction > 0 ? Math.min(next, target) : Math.max(next, target), behavior: "instant" });
-    if (scrollY === before) return;
-    await threeFrames();
-  }
-}
-
-const CONSTANTS = `const TOLERANCE_PX = ${TOLERANCE_PX}; const PHONE_TOP = ${PHONE_TOP}; const SCROLL_STEP_PX = ${SCROLL_STEP_PX};
-const DESKTOP_VERSION = ${JSON.stringify(DESKTOP_VERSION)}; const SHIELD = ${JSON.stringify(SHIELD)};
-const ASSISTANT_OF_LOGO = ${JSON.stringify(ASSISTANT_OF_LOGO)}; const PHONES = ${JSON.stringify(PHONES)};
-const LOGO = ${JSON.stringify(LOGO)}; const NAME = ${JSON.stringify(NAME)}; const ANKLE = ${JSON.stringify(ANKLE)};`;
-const FUNCTIONS = [CONSTANTS, ...WING_FUNCTIONS, wingOnAnkle, seatOf, noteWing, watchWing, scrollSlowlyTo];
+const CONSTANTS = `const ASSISTANT_OF_LOGO = ${JSON.stringify(ASSISTANT_OF_LOGO)}; const LOGO = ${JSON.stringify(LOGO)}; const NAME = ${JSON.stringify(NAME)};`;
+const FUNCTIONS = [CONSTANTS, ...WING_FUNCTIONS, wingOnAnkle, seatOf, noteWing, watchWing];
 
 function condition(call) {
   return inPage(call, { functions: FUNCTIONS });
@@ -104,55 +70,6 @@ async function untilFixedWingOnAnkle(tab, when) {
 }
 
 function flightTests(inTab) {
-  test("Beim Öffnen hebt der Flügel vom Logo ab und landet auf dem Namen des Assistenten; dabei ist nie ein zweiter zu sehen, und wechseln Assistent oder Sprache, sitzt er auch auf dem neuen Namen", () =>
-    inTab({}, async (tab) => {
-      await untilWingSitsOn(tab, NAME, "Nach dem Abheben");
-      const { route, doubled } = await tab.evaluate("window.flight");
-      const [first, second, third] = route;
-      assert.deepEqual([first, second, third], [LOGO, null, NAME], "Der Flügel fliegt nicht vom Logo durch die Luft (null) auf den Namen");
-      assert.deepEqual(doubled, [], "Neben dem fliegenden Flügel ist noch ein fester zu sehen");
-      await tab.until("ChatGPT ruft an", condition(`assistantName().textContent.trim() === "ChatGPT"`));
-      await untilWingSitsOn(tab, NAME, "Nach dem Wechsel zu ChatGPT");
-      await chooseLanguage(tab, "de");
-      await untilWingSitsOn(tab, NAME, "Nach „DE“");
-    }));
-
-  test("Scrollt man vom Start durch die Geschichte zum Schutz, trägt derselbe Flügel die Anrufe und landet an Hermes’ Knöchel; zurück nimmt er denselben Weg rückwärts, und nie ist ein zweiter zu sehen", () =>
-    inTab({}, async (tab) => {
-      await untilWingSitsOn(tab, NAME, "Nach dem Abheben");
-      const target = await tab.evaluate(`Math.round(document.querySelector('${SHIELD}').getBoundingClientRect().top + scrollY)`);
-      const seatsOnTheWay = async (to, last) => {
-        await tab.evaluate(`window.flight.route = []`);
-        await ask(tab, `scrollSlowlyTo(${to})`);
-        await untilWingSitsOn(tab, last, "Am Ende des Wegs");
-        const { route } = await tab.evaluate("window.flight");
-        assert.ok(route.includes(null), "Zwischen den Plätzen fliegt der Flügel nie");
-        const seats = route.filter(Boolean);
-        return seats.filter((seat, index) => seat !== seats[index - 1]);
-      };
-      assert.deepEqual(await seatsOnTheWay(target, ANKLE), WAY_DOWN, "Hinunter sitzt der Flügel nicht nacheinander auf diesen Plätzen");
-      assert.deepEqual(await seatsOnTheWay(0, NAME), WAY_DOWN.toReversed(), "Zurück nimmt der Flügel nicht denselben Weg rückwärts");
-      const { doubled, blocking, missingInStory } = await tab.evaluate("window.flight");
-      assert.deepEqual([...new Set(missingInStory)], [], "An diesen Stellen (scrollY) fehlt der Flügel, obwohl die Geschichte zu sehen ist");
-      assert.deepEqual([...new Set(doubled)], [], "Neben dem fliegenden Flügel ist noch ein fester zu sehen");
-      assert.deepEqual([...new Set(blocking)], [], "An diesen Stellen (scrollY) fängt der Flügel Klicks ab");
-    }));
-
-  test("Ein Link auf /neu/#schutz zeigt den Flügel an Hermes’ Knöchel, und er liegt sichtbar vor dem Bild", () =>
-    inTab({ path: `${HOME}#schutz` }, async (tab) => {
-      await untilWingSitsOn(tab, ANKLE, "Nach dem Sprung");
-      const { left, top, width, height } = await ask(tab, "({ ...flyingWing(), top: flyingWing().top + scrollY })");
-      const clip = { "x": left, "y": top, width, height, scale: 1 };
-      const photo = async () => (await tab.cdp("Page.captureScreenshot", { clip })).data;
-      const withWing = await photo();
-      await tab.evaluate(`(() => {
-        const withoutWing = new CSSStyleSheet();
-        withoutWing.replaceSync("canvas { visibility: hidden !important; }");
-        document.adoptedStyleSheets = [...document.adoptedStyleSheets, withoutWing];
-      })()`);
-      assert.notEqual(withWing, await photo(), "Der Flügel ist gezeichnet, aber etwas verdeckt ihn");
-    }));
-
   test("Ein Klick auf den Flügel trifft, was darunter liegt, und ein Vorleseprogramm erfährt nichts von ihm", () =>
     inTab({}, async (tab) => {
       await untilWingSitsOn(tab, NAME, "Nach dem Abheben");

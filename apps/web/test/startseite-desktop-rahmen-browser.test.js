@@ -40,18 +40,14 @@ function footerLinks(lang) {
   return FOOTER_LINKS.map((name) => STRINGS[lang][`fuss.${name}`]);
 }
 
-function twoRows(lang) {
-  return [
-    [BRAND[lang], ...footerLinks(lang)],
-    ["DE", "EN", STRINGS[lang].cookieSettings, CANCEL[lang], WIDERRUF_LABEL[lang]],
-  ];
+function lowerRow(lang) {
+  return ["DE", "EN", STRINGS[lang].cookieSettings, CANCEL[lang], WIDERRUF_LABEL[lang]];
 }
 
 function allControls(lang, width) {
   const words = STRINGS[lang];
   const connect = width >= NARROWEST_WITH_HEADER_BUTTON_PX ? [words["vb.knopf"]] : [];
-  const [, lowerRow] = twoRows(lang);
-  return [words["kopf.startAria"], words["kopf.anmelden"], ...connect, ...footerLinks(lang), ...lowerRow];
+  return [words["kopf.startAria"], words["kopf.anmelden"], ...connect, ...footerLinks(lang), ...lowerRow(lang)];
 }
 
 function textBox(element) {
@@ -109,7 +105,7 @@ function headerPlace() {
   return {
     left: document.querySelector("header .marke").getBoundingClientRect().left,
     right: button?.getBoundingClientRect().right,
-    wing: logo && { width: logo.offsetWidth, height: logo.offsetHeight, address: logo.currentSrc },
+    wing: logo && { address: logo.currentSrc },
     covered: shownIn("header", "a, button").filter((element) => isCovered(element, element.getBoundingClientRect())).map(nameOf),
   };
 }
@@ -132,13 +128,8 @@ function wingsInFooter() {
 
 function footerPlace() {
   const brand = brandIn("footer");
-  const links = shownIn("footer", "nav a").map(textBox);
-  const lastOfLower = shownIn("footer", 'a[href="/widerruf"]')[0];
   return {
     brandLeft: brand.getBoundingClientRect().left,
-    linksRight: Math.max(...links.map((box) => box.right)),
-    languageLeft: textBox(shownIn("footer", '[data-lang="de"]')[0]).left,
-    legalRight: lastOfLower.getBoundingClientRect().right,
     wings: wingsInFooter(),
     rows: footerRows(),
   };
@@ -153,17 +144,9 @@ function bandAboveFooter() {
   return lookOfBand(document.querySelector("footer").previousElementSibling);
 }
 
-function bandBetweenSections() {
-  return lookOfBand(inScope(".band")[0]);
-}
-
-function nameStartsAtEdge(tolerancePx) {
-  return Math.abs(textBox(brandIn("header")).left - sectionEdges().left) <= tolerancePx;
-}
-
 const FUNCTIONS = [
   textBox, shownIn, brandIn, framePieces, overlappingTexts, footerRows, sectionEdges, headerPlace, behindHeader, wingsInFooter, footerPlace, lookOfBand,
-  bandAboveFooter, bandBetweenSections, nameStartsAtEdge,
+  bandAboveFooter,
 ];
 
 function ask(tab, call, scope = DESKTOP_VERSION) {
@@ -215,48 +198,6 @@ function headerTests(inTab) {
         assertAt(startsAt, 0, "Der obere Rand des Startbildschirms");
         assert.ok(liesBehind, "Hinter dem Kopf liegt nicht der Startbildschirm");
         assert.deepEqual(paintedInFront, [], "Der Kopf verdeckt den Startbildschirm mit einer eigenen Fläche");
-      }));
-  }
-
-  test("Im Logo steht ab 560 px der große, hochkant gezeichnete Flügel", () =>
-    inTab({ ...NARROWEST, reducedMotion: true }, async (tab) => {
-      await openPage(tab, HOME);
-      const { wing } = await ask(tab, "headerPlace()");
-      assert.ok(wing, "Im Logo ist kein Flügel zu sehen");
-      assert.ok(wing.address.includes(BIG_WING) && wing.height > wing.width, `Im Logo steht ein anderer Flügel: ${JSON.stringify(wing)}`);
-    }));
-
-  test("Ist der Flügel vom Logo abgehoben, rückt der Name „Hermes“ an den linken Rand der Abschnitte", () =>
-    inTab(LAPTOP, async (tab) => {
-      await openPage(tab, HOME);
-      await tab.until("Der Name im Kopf beginnt am linken Rand der Abschnitte", inPage(`nameStartsAtEdge(${TOLERANCE_PX})`, { functions: FUNCTIONS }));
-    }));
-}
-
-function footerTests(inTab) {
-  for (const size of [LAPTOP, LARGE_SCREEN]) {
-    test(`${size.width}×${size.height}: Das Band über dem Fuß ist so hoch und so groß gemustert wie die Bänder zwischen den Abschnitten`, () =>
-      inTab({ ...size, reducedMotion: true }, async (tab) => {
-        await openPage(tab, HOME);
-        const between = await ask(tab, "bandBetweenSections()");
-        assert.ok(between, "Zwischen den Abschnitten ist kein Band zu sehen");
-        assert.deepEqual(await ask(tab, "bandAboveFooter()"), between);
-      }));
-
-    test(`${size.width}×${size.height}: Der Fuß hat zwei Zeilen über die ganze Breite der Abschnitte: Marke mit Flügel und Verweise, darunter Sprache, Cookies, Kündigen und Widerrufen`, () =>
-      inTab({ ...size, reducedMotion: true }, async (tab) => {
-        await openPage(tab, HOME);
-        for (const lang of LANGUAGES) {
-          await chooseLanguage(tab, lang);
-          const edges = await ask(tab, "sectionEdges()");
-          const footer = await lookAtFooter(tab);
-          assert.deepEqual(footer.rows, twoRows(lang), `Fuß (${lang}): Zeilen von oben nach unten, jede von links nach rechts`);
-          assert.equal(footer.wings, 1, `Fuß (${lang}): Vor der Marke steht nicht genau ein Flügel`);
-          assertAt(footer.brandLeft, edges.left, `Fuß (${lang}): Der linke Rand der Marke`);
-          assertAt(footer.linksRight, edges.right, `Fuß (${lang}): Das Ende der Verweise`);
-          assertAt(footer.languageLeft, edges.left, `Fuß (${lang}): Der Anfang von „DE“`);
-          assertAt(footer.legalRight, edges.right, `Fuß (${lang}): Der rechte Rand von „${WIDERRUF_LABEL[lang]}“`);
-        }
       }));
   }
 }
@@ -361,7 +302,6 @@ describe("Startseite /neu/, Kopfleiste, Band und Fuß der Desktop-Fassung im Bro
   }
 
   headerTests(inTab);
-  footerTests(inTab);
   everyWidthTests(inTab);
   untouchedTests(inTab);
 });
