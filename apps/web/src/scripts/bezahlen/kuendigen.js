@@ -44,6 +44,7 @@ export function zeigeKuendigung({ ansicht, stand, angemeldet }) {
 }
 
 const KUENDIGEN = {
+  knopfId: "jetztKuendigen",
   sende: cancelSubscription,
   erreicht: ({ cancelAt }) => Boolean(cancelAt),
   zeige: zeigeKuendigung,
@@ -51,6 +52,7 @@ const KUENDIGEN = {
 };
 
 const ZURUECKNEHMEN = {
+  knopfId: "zuruecknehmen",
   sende: resumeSubscription,
   erreicht: ({ cancelAt }) => !cancelAt,
   zeige(gefunden) {
@@ -71,8 +73,8 @@ async function nimmtServerAn(sende) {
   }
 }
 
-// Maßgeblich ist der frisch geholte Stand: Auch nach einem Fehler kann der Auftrag bei Stripe angekommen sein.
-async function fuehreAus({ sende, erreicht, zeige, texte }, knopf) {
+async function fuehreAusUndGlaubeDemFrischenStand({ knopfId, sende, erreicht, zeige, texte }) {
+  const knopf = element(knopfId);
   knopf.disabled = true;
   verbergeMeldung();
   const angenommen = await nimmtServerAn(sende);
@@ -89,6 +91,7 @@ element("aboKuendigenOeffnen").addEventListener("click", () => {
   verbergeMeldung();
   oeffneBereich();
 });
-element("jetztKuendigen").addEventListener("click", ({ currentTarget }) => fuehreAus(KUENDIGEN, currentTarget));
-element("zuruecknehmen").addEventListener("click", ({ currentTarget }) => fuehreAus(ZURUECKNEHMEN, currentTarget));
+for (const auftrag of [KUENDIGEN, ZURUECKNEHMEN]) {
+  element(auftrag.knopfId).addEventListener("click", () => fuehreAusUndGlaubeDemFrischenStand(auftrag));
+}
 element("kuendigenAnmelden").addEventListener("click", () => rememberCancelIntent(intentStorage(), Date.now(), BILLING_PORTAL_CANCEL_PATH));
