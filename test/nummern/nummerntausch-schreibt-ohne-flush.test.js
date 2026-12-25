@@ -10,8 +10,7 @@ const ersatzNummer = (nr) => `+1202555${String(nr).padStart(4, "0")}`;
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
 const { config } = await import("../../src/config.ts");
 const store = await import("../../src/store.js");
-const { hindernisFuerDenFlush } = await import("../gemeinsam/flush-verhalten-hilfe.mjs");
-const { legeNummernAn } = await import("../pg-helpers.js");
+const { legeMandantAn, legeNummernAn } = await import("../pg-helpers.js");
 const { runNummerntausch } = await import("../../src/nummern/eingang.ts");
 
 Object.assign(config.provisioning, {
@@ -31,9 +30,7 @@ afterEach(async () => {
 async function mandantMitDeutscherNummer() {
   zaehler += 1;
   const tenantId = `t_tausch_direkt_${zaehler}`;
-  store.load().tenants.push({ id: tenantId, status: "active", kycLevel: "card", ownerName: "Tausch Tester" });
-  store.save();
-  await store.drainFlushes();
+  await legeMandantAn(laufendesHermes().db, tenantId, { status: "active", kycLevel: "card", ownerName: "Tausch Tester" });
   const nummer = { id: `num_alt_${zaehler}`, tenantId, e164: alteNummer(zaehler), provider: "telnyx", status: "active", providerNumberId: `pnum_alt_${zaehler}`, country: "DE" };
   await laufendesHermes().db.transaction((transaktion) => legeNummernAn(transaktion, { numbers: [nummer] }));
   return tenantId;
@@ -120,14 +117,12 @@ async function sperre(name, tenantId, bedingung) {
   return () => laufendesHermes().db.exec(`DROP TRIGGER ${name} ON number;`);
 }
 
-test("K11: scheitert der Gesamt-Flush an einer fremden Tabelle, steht der Anspruch trotzdem geschrieben und der Ersatz wird gekauft", async () => {
+test("K11: nach dem Nummerntausch steht der Anspruch geschrieben und der Ersatz ist gekauft", async () => {
   const tenantId = await mandantMitDeutscherNummer();
-  const hindernisEntfernen = hindernisFuerDenFlush(store);
   const gegenstelle = anbieter();
 
   const zeilen = await tausche(gegenstelle);
-  hindernisEntfernen();
-  await store.drainFlushes().catch(() => {});
+  await store.schreibvorgaengeAbwarten();
 
   assert.match(zeilen[0], /ergebnis=ersatz_aktiv$/);
   assert.equal(gegenstelle.spur.bestellungen, 1);

@@ -1,29 +1,16 @@
 import assert from "node:assert/strict";
-import { afterEach, test } from "node:test";
+import { test } from "node:test";
 import { starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
 
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
 const store = await import("../../src/store.js");
-const { hindernisFuerDenFlush } = await import("../gemeinsam/flush-verhalten-hilfe.mjs");
 
 let zaehler = 0;
-
-afterEach(() => {
-  const zustand = store.load();
-  zustand.tenants = zustand.tenants.filter(({ id }) => !id.startsWith("t_boot_direkt_"));
-});
 
 function naechsterMandant() {
   zaehler += 1;
   return { tenantId: `t_boot_direkt_${zaehler}`, e164: `+1202557${String(zaehler).padStart(4, "0")}` };
-}
-
-async function mitFlushHindernis(arbeit) {
-  const hindernisEntfernen = hindernisFuerDenFlush(store);
-  await arbeit();
-  await store.drainFlushes().catch(() => {});
-  hindernisEntfernen();
 }
 
 const inDatenbank = (tenantId) =>
@@ -34,10 +21,10 @@ const inDatenbank = (tenantId) =>
     return { mandanten: mandanten.rows, nummern: nummern.rows };
   });
 
-test("K13: scheitert der Gesamt-Flush an einer fremden Tabelle, stehen Mandant und Nummer der Boot-Anlage trotzdem in der Datenbank", async () => {
+test("K13: nach der Boot-Anlage stehen Mandant und Nummer in der Datenbank", async () => {
   const { tenantId, e164 } = naechsterMandant();
 
-  await mitFlushHindernis(() => store.bootstrapTenant(e164, tenantId, "telnyx"));
+  await store.bootstrapTenant(e164, tenantId, "telnyx");
 
   assert.deepEqual(await inDatenbank(tenantId), {
     mandanten: [{ id: tenantId, status: "active" }],
@@ -45,12 +32,12 @@ test("K13: scheitert der Gesamt-Flush an einer fremden Tabelle, stehen Mandant u
   });
 });
 
-test("K13: scheitert der Gesamt-Flush an einer fremden Tabelle, steht die eingetragene Eigentuemer-Nummer trotzdem in der Datenbank", async () => {
+test("K13: die eingetragene Eigentuemer-Nummer steht in der Datenbank", async () => {
   const { tenantId, e164 } = naechsterMandant();
   await laufendesHermes().db.query("INSERT INTO tenant (id, status, kyc_level, owner_name) VALUES ($1, 'active', 'card', 'Boot Tester')", [tenantId]);
   assert.equal(await store.ensureTenant(tenantId), true);
 
-  await mitFlushHindernis(() => store.seedBootstrapNumber(e164, tenantId, "telnyx"));
+  await store.seedBootstrapNumber(e164, tenantId, "telnyx");
 
   assert.deepEqual((await inDatenbank(tenantId)).nummern, [{ e164, status: "active", provider: "telnyx" }]);
 });
