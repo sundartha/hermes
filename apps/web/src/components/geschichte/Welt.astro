@@ -12,6 +12,11 @@ import zimmer from "./welt/zimmer.html?raw";
 import zimmerVorn from "./welt/zimmer-vorn.html?raw";
 import taverne from "./welt/taverne.html?raw";
 import taverneVorn from "./welt/taverne-vorn.html?raw";
+import senat from "./welt/senat.html?raw";
+import senatVorn from "./welt/senat-vorn.html?raw";
+import garten from "./welt/garten.html?raw";
+import gartenVorn from "./welt/garten-vorn.html?raw";
+import sterne from "./welt/sterne.html?raw";
 
 const { fassung } = Astro.props;
 const eigen = (roh) => roh.replace(/\b(fPu|fPh|fZg|fMae|fMos|fRau|fStr|fBo|fGem)\b/g, `${fassung}-$1`);
@@ -19,8 +24,10 @@ const eigen = (roh) => roh.replace(/\b(fPu|fPh|fZg|fMae|fMos|fRau|fStr|fBo|fGem)
 
 <div class="fa-welt">
   <Fragment set:html={eigen(defs)} />
-  <div class="f-himmel"><i data-teil="himmel-tag"></i></div>
+  <div class="f-himmel"><i data-teil="himmel-tag"></i><i data-teil="himmel-abend"></i><i data-teil="himmel-nacht"></i></div>
   <div class="f-r">
+    <svg class="f-svg f-sterne" data-teil="sterne" viewBox="0 0 160 100"><Fragment set:html={sterne} /></svg>
+    <i class="f-so" data-teil="sonne"></i><i class="f-mo" data-teil="mond"></i>
     <div class="f-lay" data-teil="ferne"><svg class="f-svg" viewBox="0 0 160 100"><Fragment set:html={fern} /></svg></div>
     <div class="f-lay" data-teil="nahe"><svg class="f-svg" viewBox="0 0 160 100"><Fragment set:html={mittel} /></svg></div>
     <div class="f-lay" data-teil="welt">
@@ -29,6 +36,10 @@ const eigen = (roh) => roh.replace(/\b(fPu|fPh|fZg|fMae|fMos|fRau|fStr|fBo|fGem)
         <span class="f-zzz">z<i>z</i><em>Z</em></span>
       </Ort>
       <Ort teil="ort-taverne" x={270} hinten={eigen(taverne)} vorn={eigen(taverneVorn)} />
+      <Ort teil="ort-senat" x={540} hinten={eigen(senat)} vorn={eigen(senatVorn)}>
+        <span class="f-zzz f-zk" style="left:9.6em;top:15.4em">z<i>z</i><em>z</em></span>
+      </Ort>
+      <Ort teil="ort-garten" x={810} hinten={eigen(garten)} vorn={eigen(gartenVorn)} />
     </div>
   </div>
 </div>

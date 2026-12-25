@@ -272,13 +272,16 @@ test(
   async (t) => {
     if (!postgresVorhanden()) return;
     await mitZweiInstanzen(t, [["call_kp_12", M0, "active"]], async ({ a, sql, anzahlBis }) => {
+      const abbruch = new AbortController();
       const frage = abrufMitFrist(`${a.localUrl}/api/calls/call_kp_12/consult`, {
+        signal: abbruch.signal,
         headers: { "X-Internal-Identity": M0.sub },
       }).catch(() => null);
       await anzahlBis("call_kp_12", 1);
       await sql("BEGIN");
       await sql("LOCK TABLE konsult_platz IN ACCESS EXCLUSIVE MODE");
       try {
+        abbruch.abort();
         await bisAusgabe(t, a, MELDUNG_FREIGEBEN);
         assert.ok(a.stdout.includes(MELDUNG_FREIGEBEN), a.stdout);
       } finally {

@@ -9,7 +9,7 @@ import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri
 import { EL_INBOUND_ACCESS_BOOT_ENV, OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
-import { ANTWORTFRIST_MS, abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { CONVERSATION_DONE_WITH_ANALYSIS } from "../fixtures/elevenlabs-conversations.js";
 import { geschriebeneZeilen, protokolliereTranskript, transkriptGeschlossen } from "./transkript-protokoll.js";
 import { MINUTENTAKT_AUF_SIGNAL, starteMinutenlauf } from "./transkript-lauf-hilfen.js";
@@ -136,7 +136,7 @@ const anbieterAnfragen = () => umgebung.attrappe.anfragen;
 const elAnrufe = () => anbieterAnfragen().filter((anfrage) => anfrage.path === "/v2/calls" && istEl(anfrage));
 const abrufe = () => anbieterAnfragen().filter((anfrage) => anfrage.path.startsWith("/v1/convai/conversations/"));
 
-function sende(callId, typ, { bein = calleeVon(callId), status, wartezeitMs } = {}) {
+function sende(callId, typ, { bein = calleeVon(callId), status, signal } = {}) {
   const payload = { call_control_id: bein, ...(status ? { status } : {}) };
   const roh = JSON.stringify({ data: { id: `evt-3603-${(zaehler += EINMAL)}`, event_type: typ, payload } });
   const zeit = String(nowSeconds());
@@ -144,7 +144,8 @@ function sende(callId, typ, { bein = calleeVon(callId), status, wartezeitMs } = 
     method: "POST",
     headers: { "content-type": "application/json", "telnyx-timestamp": zeit, "telnyx-signature-ed25519": umgebung.signer.sign(zeit, roh) },
     body: roh,
-  }, { wartezeitMs });
+    signal,
+  });
 }
 
 async function binde(callId) {
@@ -292,7 +293,7 @@ test("7219-K4: haengt der Ergebnisabruf beim Auflegen, kommt die 200 innerhalb d
   let freigeben;
   attrappe.steuerung.abrufWartet = new Promise((fertig) => (freigeben = fertig));
   try {
-    const antwort = await sende(callId, "call.hangup", { wartezeitMs: PROVIDER_WEBHOOK_HARDCUT_MS - ANTWORTFRIST_MS });
+    const antwort = await sende(callId, "call.hangup", { signal: AbortSignal.timeout(PROVIDER_WEBHOOK_HARDCUT_MS) });
     assert.equal(antwort.status, HTTP_OK);
     await warteAuf(t, () => aktionen(attrappe, elVon(callId), "hangup").length >= EINMAL);
     await warteAuf(t, () => abrufe().length >= EINMAL);

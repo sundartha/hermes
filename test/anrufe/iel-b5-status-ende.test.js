@@ -41,6 +41,7 @@ import {
 } from "../_iel-inbound-harness.js";
 import { abrufMitFrist, fristSignal } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannDiAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
+import { auflegenUeber } from "./auflegen-ueber-attrappe.js";
 
 const echterFetch = globalThis.fetch;
 const ZEITGRENZE_MS = 120_000;
@@ -109,6 +110,11 @@ function haltAbrufFest(anbieter) {
 const fertig = async () => okAntwort(CONVERSATION_DONE_WITH_ANALYSIS);
 const laeuftNoch = async () => okAntwort(CONVERSATION_IN_PROGRESS);
 
+const steuerungMitFolge = (folge) => () => ({
+  endCall: async (sid) => folge.push(["endCall", sid]),
+  endCallViaCallControl: async () => {},
+});
+
 function baueLifecycle({ harness, folge }) {
   const budgetTimers = [];
   const lifecycle = makeCallLifecycle({
@@ -116,10 +122,7 @@ function baueLifecycle({ harness, folge }) {
     config: withConfigNamespaces({ billing: {} }),
     finishCall: harness.callFinish.finishCall,
     releaseReserve: () => {},
-    voiceControl: () => ({
-      endCall: async (sid) => folge.push(["endCall", sid]),
-      endCallViaCallControl: async () => {},
-    }),
+    auflegen: auflegenUeber(steuerungMitFolge(folge)),
     terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     hangUpAction,
     billThunk,
@@ -157,10 +160,8 @@ function baueCancelRoutes({ harness, folge }) {
     store: harness.store,
     config: withConfigNamespaces({ multiTenant: false, elevenLabsOutbound: { enabled: false } }),
     outboundGates: [],
-    voiceControl: () => ({
-      endCall: async (sid) => folge.push(["endCall", sid]),
-      endCallViaCallControl: async () => {},
-    }),
+    voiceControl: steuerungMitFolge(folge),
+    auflegen: auflegenUeber(steuerungMitFolge(folge)),
     terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     hangUpAction,
     elevenLabsHangUpAction,

@@ -5,6 +5,7 @@ import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { cappedEndedAtMs, classifyCallTime } from "../../src/store/state-ops.js";
 import { VOICE_ENGINE } from "../../src/config.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
+import { auflegenUeber } from "../anrufe/auflegen-ueber-attrappe.js";
 
 const MAX_DURATION_S = 60;
 const LONG_AGO_MS = 60 * 60 * 1000;
@@ -48,11 +49,11 @@ test("Cap-Grund: terminateCappedCall persistiert das Cap-Token gemeinsam mit dem
       settled();
     },
     releaseReserve: () => {},
-    voiceControl: () => ({
+    auflegen: auflegenUeber(() => ({
       async endCall() {
         order.push("endCall");
       },
-    }),
+    })),
     terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     hangUpAction,
     billThunk,
