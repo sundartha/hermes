@@ -4,19 +4,60 @@
 }
 
 [data-fassung="desktop"] .fa-titel {
-  top: calc(var(--voll) * 0.22);
+  top: 20em;
 }
 
 [data-fassung="desktop"] .fa-titel p {
-  font-size: clamp(0.9rem, 1.4vw, 1.4rem);
+  margin-right: -0.24em;
+  font-size: 3.3em;
+  letter-spacing: 0.24em;
 }
 
 [data-fassung="desktop"] .fa-titel h2 {
-  font-size: clamp(3rem, 8vw, 8rem);
+  margin-top: 0.2em;
+  font-size: 12.6em;
+  white-space: nowrap;
+}
+
+/* #5e574f ist die Tinte mit 70 % Deckkraft auf dem Morgenhimmel. */
+[data-fassung="desktop"] .fa-scrollen {
+  display: block;
+  margin-top: 1.7em;
+  font: 600 1.5em/1 var(--sans);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #5e574f;
 }
 
 [data-fassung="desktop"] .fa-uhr {
-  top: 1.6rem;
+  left: 4em;
+  top: 4em;
+  gap: 1.6em;
+  padding: 1em 2.2em 1.1em 1.8em;
+}
+
+[data-fassung="desktop"] .fa-uhr b {
+  font-size: 5.6em;
+}
+
+[data-fassung="desktop"] .fa-uhr span {
+  font-size: 1.4em;
+  letter-spacing: 0.14em;
+  white-space: nowrap;
+}
+
+/* Der Satz der Szene: ein eigener Papierstreifen neben dem Schild. */
+[data-fassung="desktop"] .fa-satz {
+  position: absolute;
+  left: 10.4em;
+  top: 1.06em;
+  margin: 0;
+  padding: 0.1em 0.34em 0.2em;
+  background: #fdf9f0;
+  box-shadow: 0.1em 0.12em 0 rgb(20 8 4 / 26%);
+  font: 400 4.4em/1 var(--serif);
+  letter-spacing: -0.015em;
+  white-space: nowrap;
 }
 
 [data-fassung="desktop"] .fa-chat {
@@ -29,17 +70,35 @@
 }
 
 [data-fassung="desktop"] .fa-schluss {
-  font-size: clamp(2rem, 4.4vw, 4.6rem);
+  left: 0.5em;
+  top: 1.5em;
+  font-size: 10em;
+  line-height: 0.96;
+}
+
+/* Die beiden goldenen Stücke stehen nebeneinander in der dritten Zeile. */
+[data-fassung="desktop"] .fa-schluss > em {
+  display: inline-block;
+}
+
+[data-fassung="desktop"] .fa-schluss > em:first-of-type {
+  margin-right: 0.16em;
 }
 
 /* Hochkant ist die Welt breiter als das Fenster: Der Rahmen füllt das Bild, die Kamera (hoch.halte in desktop.json) fährt hinein.
    Dieselbe Bedingung steht in scripts/geschichte/ablauf.js. */
 @media (max-aspect-ratio: 1/1) {
-  [data-fassung="desktop"] .fa-welt {
+  [data-fassung="desktop"] .fahrt {
+    --o: min(2.564vw, calc(var(--voll) * 0.0133), 14px);
+  }
+
+  [data-fassung="desktop"] .fa-welt,
+  [data-fassung="desktop"] .fa-rahmen {
     font-size: calc(var(--voll) * 0.0056);
   }
 
-  [data-fassung="desktop"] .f-r {
+  [data-fassung="desktop"] .f-r,
+  [data-fassung="desktop"] .fa-rahmen {
     inset: 0;
     width: auto;
     height: auto;
@@ -65,20 +124,58 @@
     height: 130em;
   }
 
-  /* Rechts oben hängt der Zettel (hoch.zettel in desktop.json, 45.9em der Welt ab dem rechten Rand). Uhr und Satz stehen links daneben. */
-  [data-fassung="desktop"] .fa-uhr,
-  [data-fassung="desktop"] .fa-satz {
-    left: 1.6rem;
-    right: calc(var(--voll) * 0.0056 * 45.9 + 1.2rem);
-    text-align: left;
+  /* Titel, Schild, Satz und Schlusssatz haben hochkant eine eigene Einheit: --o ist 10 px eines 390 px breiten Entwurfs. */
+  [data-fassung="desktop"] .fa-titel {
+    top: 5em;
+    font-size: var(--o);
+  }
+
+  [data-fassung="desktop"] .fa-titel p {
+    font-size: 1.9em;
+  }
+
+  [data-fassung="desktop"] .fa-titel h2 {
+    font-size: 6.2em;
+  }
+
+  [data-fassung="desktop"] .fa-titel h2 > span {
+    display: block;
+  }
+
+  [data-fassung="desktop"] .fa-scrollen {
+    margin-top: 1.1em;
+    font-size: 1.3em;
   }
 
   [data-fassung="desktop"] .fa-uhr {
-    align-items: flex-start;
+    left: 1.2em;
+    top: max(1em, env(safe-area-inset-top, 0px));
+    gap: 1em;
+    padding: 0.7em 1.4em 0.8em 1.2em;
+    font-size: var(--o);
+  }
+
+  [data-fassung="desktop"] .fa-uhr b {
+    font-size: 3.2em;
+  }
+
+  [data-fassung="desktop"] .fa-uhr span {
+    max-width: 15em;
+    font-size: 1.3em;
+    letter-spacing: 0.1em;
+    white-space: normal;
   }
 
   [data-fassung="desktop"] .fa-satz {
-    width: auto;
-    transform: none;
+    left: 0.55em;
+    top: 2.8em;
+    font-size: calc(var(--o) * 2.2);
+  }
+
+  [data-fassung="desktop"] .fa-schluss {
+    left: 0.42em;
+    top: 0.38em;
+    font-size: calc(var(--o) * 3.3);
+    line-height: 1;
   }
 }
