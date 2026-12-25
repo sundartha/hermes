@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
-import { findChrome, isShown, serveSite, shownText, startBrowser } from "./neue-seite-im-browser.js";
+import { findChrome, headingInWindow, isShown, serveSite, shownText, startBrowser } from "./neue-seite-im-browser.js";
 import { STRINGS } from "../src/lib/i18n.js";
 
 const HOME = "/neu/";
@@ -33,14 +33,6 @@ const INPUTS = Object.freeze({
   "auf dem Tablet gewischt": (tab) => tab.swipe(SMALL_DISTANCE_PX),
   "eine Taste gedrückt": (tab) => tab.press("Tab"),
 });
-
-function headingInWindow(wording) {
-  const heading = [...document.querySelectorAll("h2")].find((candidate) => isShown(candidate) && shownText(candidate) === wording);
-  if (!heading) return false;
-  const box = heading.getBoundingClientRect();
-  const hit = document.elementFromPoint(box.left + box.width / HALF, box.top + box.height / HALF);
-  return box.top >= 0 && box.bottom <= innerHeight && heading.contains(hit);
-}
 
 function jumpIntoStory() {
   const story = [...document.querySelectorAll("[data-geschichte]")].find((candidate) => candidate.checkVisibility()).getBoundingClientRect();
