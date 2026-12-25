@@ -23,7 +23,7 @@ interface Abhaengigkeiten {
   abgleichDienste: (req: Request) => AbgleichAbhaengigkeiten["deps"] & { billing: AboSchreiber };
 }
 
-const OHNE_EINGABE = ["cancel", "resume"] as const;
+const OHNE_EINGABE = ["cancel", "resume", "downgrade"] as const;
 const PRO_AUFTRAG = z.object({ prorationDate: z.number().int() });
 
 const ANGEMELDET = z.object({ tenant: z.object({ tenantId: z.string() }) });

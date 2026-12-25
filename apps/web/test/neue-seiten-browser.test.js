@@ -3,7 +3,7 @@ import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { AA_NORMAL_TEXT, RATIO_DECIMALS, contrastOf } from "./kontrast.js";
-import { assertClean as assertCleanPage, findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
+import { assertClean as assertCleanPage, clickByText, findChrome, isShown, serveSite, shownText, startBrowser } from "./neue-seite-im-browser.js";
 import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN } from "../src/lib/subscribe.js";
 import { WIDERRUF_LABEL } from "../src/lib/widerruf.js";
 
@@ -62,16 +62,6 @@ const TEXT = {
     necessaryOnly: "Nur notwendige",
   },
 };
-
-function isShown(element) {
-  if (!element?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
-  const box = element.getBoundingClientRect();
-  return box.width > 0 && box.height > 0;
-}
-
-function shownText(element) {
-  return element.innerText.replace(/\s+/g, " ").trim();
-}
 
 function shownLinks(root) {
   return root ? [...root.querySelectorAll("a")].filter(isShown) : [];
@@ -167,15 +157,6 @@ const SHOWN = `(() => {
   ${[...IN_PAGE_FUNCTIONS, ...IN_PAGE_DESCRIBERS].map(String).join("\n")}
   return whatIsShown();
 })()`;
-
-function clickByText(scope, label) {
-  return `(() => {
-    const wanted = ${JSON.stringify(label.toLowerCase())};
-    const target = [...document.querySelectorAll(${JSON.stringify(scope)})].find((candidate) => candidate.checkVisibility() && candidate.innerText.trim().toLowerCase() === wanted);
-    target?.click();
-    return Boolean(target);
-  })()`;
-}
 
 function sameWords(shown, label) {
   return shown.toLowerCase() === label.toLowerCase();

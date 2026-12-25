@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
 import { STRIPE_KENNZAHLEN_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS } from "./erfundene-geheimnisse.js";
-import { fristSignal } from "./antwortfrist.mjs";
 import { wertVon, zeitpunkt } from "./kennzahlen-anrufe.js";
 
 const ROLLE = "kennzahlen_leser";
@@ -68,7 +67,7 @@ async function mitStripe(ablauf) {
   globalThis.fetch = async (ziel, init) => {
     const adresse = new URL(String(ziel));
     if (adresse.origin === STRIPE_BASIS) return stripeAntwort(adresse);
-    return echtesFetch(ziel, { ...init, signal: AbortSignal.any([fristSignal(), ...(init?.signal ? [init.signal] : [])]) });
+    return echtesFetch(ziel, init);
   };
   try {
     return await ablauf();

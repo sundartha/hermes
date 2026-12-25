@@ -7,7 +7,6 @@ import {
   numberBusyReason,
   tenantNumbersForErase,
   findNumber,
-  eraseTenantData,
   openPlatformBindingByPurpose,
 } from "../../src/store/state-ops.js";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
@@ -144,16 +143,23 @@ test("T8: Kuendigung bleibt offen (numberReleasePending=true) bei gebundener DID
   assert.equal(await vertragsende(await datenbankMitNummer({ bound: false })), false);
 });
 
-test("T9 (DSGVO): Loeschung entfernt die Anrufe des Kunden, die Nummer wird trotzdem gehalten (Bindung bleibt offen)", () => {
-  const state = seedTenantWithNumber({ bound: true });
-  state.calls.push({ id: "c1", tenantId: "t1", status: "completed", transcript: [] });
+test("T9 (DSGVO): Loeschung entfernt die Anrufe des Kunden, die Nummer wird trotzdem gehalten (Bindung bleibt offen)", async () => {
+  const welt = await datenbankMitNummer({ bound: true });
+  await welt.db.query("SELECT set_config('app.current_tenant', 't1', false)");
+  await welt.db.query(
+    `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at) VALUES ('c1', 't1', 'tok_c1', 'outbound', 'completed', now()::text)`,
+  );
 
-  eraseTenantData(state, "t1");
+  const removed = await welt.store.eraseTenantData("t1");
 
-  assert.equal(state.calls.filter((call) => call.tenantId === "t1").length, 0);
-  assert.equal(findNumber(state, "n1").status, NUMBER_STATUS.ACTIVE);
-  assert.equal(platformNumberBindings(state, ANI).length, 0);
-  assert.equal(platformNumberBindings(state, findNumber(state, "n1").e164).length, 1, "Bindung bleibt offen");
+  assert.equal(removed.calls, 1, "der Anruf des Kunden ist geloescht");
+  assert.deepEqual((await welt.db.query("SELECT id FROM call WHERE tenant_id = 't1'")).rows, []);
+  assert.equal(await nummernStatus(welt), NUMBER_STATUS.ACTIVE, "die Nummer bleibt aktiv");
+  assert.deepEqual(
+    (await bindungenIn(welt.db)).map((zeile) => [zeile.e164, zeile.offen]),
+    [[CUSTOMER_DID, true]],
+    "Bindung bleibt offen",
+  );
 });
 
 test("T10: Unbind - eine Bindung, die dem freigebenden Tenant selbst gehoert, darf mit ihm gehen; die geteilte Plattform-ANI nicht", async () => {

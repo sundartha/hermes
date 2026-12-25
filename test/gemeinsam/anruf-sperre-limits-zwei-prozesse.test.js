@@ -8,7 +8,6 @@ import { sperrAenderungen } from "./sperr-aenderungen.js";
 import { ANRUF_SPERREN_SQL, mitZweiHermesAufPostgres, postgresVorhanden, rufeAnMit } from "../anrufe/hermes-mit-postgres.js";
 
 const ZEITGRENZE_MS = 240_000;
-const SPERRZEIT_MS = 30_000;
 const HTTP_OK = 200;
 const HTTP_TOO_MANY = 429;
 const HTTP_UNAVAILABLE = 503;
@@ -38,7 +37,6 @@ const rufeAnUnterSperre = (srv, auftrag) =>
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ objective: `Auftrag ${auftrag.to}`, opening_sentence: `Es geht um Folgendes: Auftrag ${auftrag.to}.`, ...auftrag }),
     },
-    { wartezeitMs: SPERRZEIT_MS },
   );
 
 const antwort = async (aufruf) => {

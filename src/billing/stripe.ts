@@ -472,6 +472,19 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     await stripeSchreiben("setSubscriptionCancellation", pfad, felder);
   },
 
+  async createSubscriptionSchedule(subscriptionId: string): Promise<unknown> {
+    return stripeSchreiben("createSubscriptionSchedule", SCHEDULES_PATH, { from_subscription: subscriptionId });
+  },
+
+  async updateSubscriptionSchedule(scheduleId: string, felder: Record<string, string>): Promise<void> {
+    await stripeSchreiben("updateSubscriptionSchedule", `${SCHEDULES_PATH}/${encodeURIComponent(scheduleId)}`, felder);
+  },
+
+  async setSubscriptionMetadata(subscriptionId: string, merkmale: Record<string, string>): Promise<void> {
+    const felder = Object.fromEntries(Object.entries(merkmale).map(([name, wert]) => [`metadata[${name}]`, wert]));
+    await stripeSchreiben("setSubscriptionMetadata", `${SUBSCRIPTIONS_PATH}/${encodeURIComponent(subscriptionId)}`, felder);
+  },
+
   async releaseSubscriptionSchedule(scheduleId: string): Promise<void> {
     await stripeSchreiben("releaseSubscriptionSchedule", `${SCHEDULES_PATH}/${encodeURIComponent(scheduleId)}/release`);
   },

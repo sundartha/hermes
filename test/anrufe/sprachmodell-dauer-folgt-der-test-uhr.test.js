@@ -12,7 +12,6 @@ import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
 const ZEITGRENZE_MS = 120_000;
-const ANFRAGE_WARTEZEIT_MS = 20_000;
 
 const ANTWORTZEIT_DES_MODELLS_MS = 4321;
 const BIS_ZUM_FEHLER_VERSTRICHEN_MS = 2345;
@@ -98,7 +97,6 @@ async function briefingMitAngehaltenerUhr(t, { vorstellenMs, antworte }) {
       const anruf = abrufMitFrist(
         `${srv.localUrl}/api/calls`,
         { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to: "+4915112349001", objective: "Zahnreinigung", opening_sentence: satzAusAuftrag("Zahnreinigung") }) },
-        { wartezeitMs: ANFRAGE_WARTEZEIT_MS },
       );
       const anfrage = await srv.warteBis(t, modell.naechste, [modell.ereignisse]);
       assert.match(anfrage.body, /hintergrund/, "die erste Anfrage an das Sprachmodell ist das Vorab-Briefing, und ihre Zeitmessung hat begonnen");
