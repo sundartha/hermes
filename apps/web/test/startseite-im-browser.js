@@ -73,7 +73,7 @@ function whatIsShown() {
   };
 }
 
-function focusLook(element) {
+export function focusLook(element) {
   const { outlineStyle, boxShadow } = getComputedStyle(element);
   return `${outlineStyle} ${boxShadow}`;
 }

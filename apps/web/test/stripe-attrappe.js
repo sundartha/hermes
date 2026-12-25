@@ -91,7 +91,7 @@ function stripeSessionActions({ seen, handlers, clientSecret, confirmationUrl, s
 }
 
 function installStripe({ record, frameUrl, confirmationUrl, sessionUrl, longestName, cardIncomplete }) {
-  const seen = { keys: [], clientSecrets: [], paymentElements: [], confirmations: [], confirmedSecrets: [], endedSecrets: [], serverUpdates: [], cardComplete: true, declineMessage: null, change: null, failToLoad: null };
+  const seen = { keys: [], clientSecrets: [], elementsOptions: [], paymentElements: [], confirmations: [], confirmedSecrets: [], endedSecrets: [], serverUpdates: [], cardComplete: true, declineMessage: null, change: null, failToLoad: null };
   window[record] = seen;
 
   function makePaymentElement(options) {
@@ -123,7 +123,8 @@ function installStripe({ record, frameUrl, confirmationUrl, sessionUrl, longestN
     return element;
   }
 
-  function initCheckoutElementsSdk({ clientSecret }) {
+  function initCheckoutElementsSdk({ clientSecret, elementsOptions = {} }) {
+    seen.elementsOptions.push(elementsOptions);
     const handlers = [];
     let hasPaymentElement = false;
     const { load, change, actions } = stripeSessionActions({ seen, handlers, clientSecret, confirmationUrl, sessionUrl, longestName, cardIncomplete });
@@ -178,7 +179,7 @@ export function answerAsStripe({ url }, session) {
 
 export function seenByStripe(tab) {
   return tab.evaluate(
-    `(({ keys, clientSecrets, paymentElements, confirmations, confirmedSecrets, serverUpdates } = {}) => ({ keys, clientSecrets, paymentElements, confirmations, confirmedSecrets, serverUpdates }))(window.${RECORD})`,
+    `(({ keys, clientSecrets, elementsOptions, paymentElements, confirmations, confirmedSecrets, serverUpdates } = {}) => ({ keys, clientSecrets, elementsOptions, paymentElements, confirmations, confirmedSecrets, serverUpdates }))(window.${RECORD})`,
   );
 }
 

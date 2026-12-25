@@ -19,7 +19,7 @@ export const EMAIL = "max@kunde.example";
 export const CONSENT = Object.freeze({ text: "Ich will, dass es sofort losgeht (Wortlaut vom Server).", fassung: "0123456789abcdef" });
 export const PHONE = Object.freeze({ width: 320, height: 640 });
 export const RETURN_URL = `${APP}/api/self-service/billing/return?session_id=${KASSE}`;
-const DESKTOP = Object.freeze({ width: 1280, height: 800 });
+export const DESKTOP = Object.freeze({ width: 1280, height: 800 });
 const CHROME = findChrome();
 export const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 export const BUY = Object.freeze({ de: "Zahlungspflichtig abonnieren", en: "Subscribe with obligation to pay" });
@@ -128,7 +128,7 @@ export function paymentPage(buildName) {
     removeBuild(site?.workDir);
   });
 
-  return async function visit({ search = "", page = PAGE, size = DESKTOP, browserLanguage = "de-DE", ...given }, check) {
+  return async function visit({ search = "", page = PAGE, size = DESKTOP, browserLanguage = "de-DE", reducedMotion = false, ...given }, check) {
     const answers = { subscription: ANONYMOUS, checkout: checkoutReady(), ready: READY_TO_PAY, session: sessionOf(STARTER), ...given };
     const answerWith = (next) => Object.assign(answers, next);
     const orders = [];
@@ -148,7 +148,7 @@ export function paymentPage(buildName) {
       readyRequests.push({ method: request.method, body });
       return answerFrom(answers.ready, body);
     };
-    const tab = await browser.openTab({ ...size, browserLanguage, answer });
+    const tab = await browser.openTab({ ...size, browserLanguage, reducedMotion, answer });
     try {
       assert.equal(await tab.open(`${page}${search}`), HTTP.ok, `Die gebaute Website hat keine Seite ${page}`);
       await check({ tab, orders, readyRequests, answerWith });
