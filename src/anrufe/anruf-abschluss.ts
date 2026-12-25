@@ -93,11 +93,9 @@ const mitZeitpunkt = (zeitpunkt: string | undefined) => (zeitpunkt === undefined
 
 function vermerkSchritt(call: Anruf, vermerk: Endevermerk, store: Endespeicher): EndeSchritt {
   const { endstatus, zeitpunkt, fehlergrund } = vermerk;
-  const endCall = async () => {
-    if (vermerk.nurWennNochAktiv && call.status !== ANRUF_AKTIV) return undefined;
-    return await endeSchreiben(call.id, { endstatus, ...mitZeitpunkt(await zeitpunktAufloesen(zeitpunkt)), grund: fehlergrund }, store);
-  };
-  const schreibe = fehlergrund === undefined ? endCall : persistEndMitErgebnis({ store, callId: call.id, reason: fehlergrund, endCall });
+  const endCall = async () => await endeSchreiben(call.id, { endstatus, ...mitZeitpunkt(await zeitpunktAufloesen(zeitpunkt)), grund: fehlergrund }, store);
+  const schreibeImmer = fehlergrund === undefined ? endCall : persistEndMitErgebnis({ store, callId: call.id, reason: fehlergrund, endCall });
+  const schreibe: EndeSchritt = () => (vermerk.nurWennNochAktiv && call.status !== ANRUF_AKTIV ? undefined : schreibeImmer());
   const { nachEnde } = vermerk;
   if (!nachEnde) return schreibe;
   return async (): Promise<BeendetesErgebnis> => {

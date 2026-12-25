@@ -48,7 +48,7 @@ import {
   upcomingCalendar,
 } from "../../store.js";
 import { EINRICHTUNG_RUFNUMMER, isKnownPlanSlug } from "../../begriffe/plans.ts";
-import { CHECKOUT_RETURN, PORTAL_RETURN } from "../portal-paths.js";
+import { CHECKOUT_RETURN, PORTAL_RETURN, rueckkehrZiel } from "../portal-paths.js";
 import {
   HTTP_BAD_GATEWAY,
   HTTP_BAD_REQUEST,
@@ -538,7 +538,8 @@ async function beendeRueckkehr(dienste, req, res) {
     `tenant=${tenant} plan=${abfrage.plan} outcome=${aktiv ? "ok" : (abgleich.ergebnis ?? "stripe_error")}` +
       (aktiv ? ` ${profileAuditDetail(abgleich.aktivierung.profile)} ${provisionAuditDetail(abgleich.aktivierung.provisioned)}` : ""),
   );
-  res.redirect(await zielNachAbgleich(abgleich, () => eigenerKaufAbgeschlossen(dienste, tenant, abfrage.session_id)));
+  const ziel = await zielNachAbgleich(abgleich, () => eigenerKaufAbgeschlossen(dienste, tenant, abfrage.session_id));
+  res.redirect(rueckkehrZiel(ziel, abfrage.plan));
 }
 
 const ZUSTAENDE_MIT_SITZUNG = Object.freeze([KUNDENZUSTAND.AKTIV, KUNDENZUSTAND.ZAHLUNG_OFFEN]);
@@ -563,18 +564,20 @@ async function kaufRueckkehr(dienste, { req, res, next }) {
   const { billing, config, sessions, accounts } = dienste;
   const secret = config.auth.sessionSecret;
   const sessionId = readSignedCookie(req, KAUF_COOKIE, secret);
-  if (!sessionId || RUECKKEHR_ABFRAGE.safeParse(req.query).data?.session_id !== sessionId) return next();
+  const abfrage = RUECKKEHR_ABFRAGE.safeParse(req.query).data;
+  if (!sessionId || abfrage?.session_id !== sessionId) return next();
+  const leiteWeiter = (ziel) => res.redirect(ziel === LOGIN_ROUTE ? ziel : rueckkehrZiel(ziel, abfrage.plan));
   try {
     const angemeldet = await resolveWebSession({ secret, sessions, accounts }, req);
     const kasse = await leseKaufSitzung(billing, sessionId);
     if (!kasse || !istKaufOhneKonto(kasse)) return next();
-    if (kasse.status !== "complete" || !kasse.customerId) return res.redirect(CHECKOUT_RETURN.SUB_FAILED);
+    if (kasse.status !== "complete" || !kasse.customerId) return leiteWeiter(CHECKOUT_RETURN.SUB_FAILED);
     const { ziel, sitzung } = await kaufEinloesen(dienste, req, { customerId: kasse.customerId, angemeldet });
     if (sitzung) setzeSitzungsCookie(res, { id: sitzung.id, secret, ttlSeconds: config.auth.sessionTtlSeconds });
-    res.redirect(ziel);
+    leiteWeiter(ziel);
   } catch (fehler) {
     console.error("[self-service] Rueckkehr nach Kauf ohne Anmeldung:", fehler.message);
-    res.redirect(CHECKOUT_RETURN.SUB_PENDING);
+    leiteWeiter(CHECKOUT_RETURN.SUB_PENDING);
   }
 }
 
@@ -679,7 +682,7 @@ export function makeSelfServiceRoutes({
     webAuthPendingMw,
     asyncBilling(
       (req, res) => beendeRueckkehr({ bereiche, billing, audit, abgleichDienste }, req, res),
-      (res) => res.redirect(CHECKOUT_RETURN.SUB_PENDING),
+      (res, req) => res.redirect(rueckkehrZiel(CHECKOUT_RETURN.SUB_PENDING, RUECKKEHR_ABFRAGE.safeParse(req.query).data?.plan)),
     ),
   );
 

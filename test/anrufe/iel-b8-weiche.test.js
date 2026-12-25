@@ -718,7 +718,7 @@ test("IEL-B8-22: Neustart waehrend WARTET, abgelaufene Frist - Umleitung scheite
   try {
     await mitNeustart({ env: env2, vorbereiten: (srv) => incomingText(srv), bearbeiten }, async (srv) => {
       const { id } = await einzigerCall(srv, t);
-      const callAnfragen = () => telnyx.anfragen.filter((anfrage) => anfrage.pfad === `/v2/texml/Accounts/acc_b8/Calls/${CALL_SID}`);
+      const callAnfragen = () => telnyx.anfragen.filter((anfrage) => anfrage.method === "POST" && anfrage.pfad === `/v2/texml/Accounts/acc_b8/Calls/${CALL_SID}`);
       await srv.warteBis(t, () => callAnfragen().length >= ZWEIMAL, [telnyx.ereignisse]);
       const [umleitung, auflegen] = callAnfragen();
       assert.deepEqual(umleitung.form, { Url: `${PUBLIC_URL}${elRueckfallUrl({ callId: id, quelle: EL_RUECKFALL_QUELLE.FRIST })}`, Method: "POST" });

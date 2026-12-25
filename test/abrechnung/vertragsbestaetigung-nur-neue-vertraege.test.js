@@ -2,11 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { KAUF, aboAngelegt, aboBeendet, aboGeaendert, gekauftesAbo, mitHermes } from "../helpers/vertragsbestaetigung-ablauf.js";
+import { fuehrtAuf, mitTarif, ZIEL } from "../helpers/rueckkehr-ziel.js";
 
 const ZEITGRENZE_MS = 180_000;
 const HTTP_OK = 200;
 const HTTP_FOUND = 302;
-const ERFOLG = "/app?sub=ok";
 const ERSTER_KAUF_S = Date.UTC(2026, 11, 24, 23, 30) / 1000;
 const ERSTER_KAUF_IN_BERLIN = "25.12.2026";
 const ZWEITER_KAUF_S = Date.UTC(2027, 2, 10, 12, 0) / 1000;
@@ -64,7 +64,7 @@ const WEGE_ZUM_AKTIVWERDEN = [
       hermes.stripeMeldet([bezahlterKauf()]);
       const rueckkehr = await hermes.kehreZurueck("starter");
       assert.equal(rueckkehr.status, HTTP_FOUND, "die Rückkehr leitet weiter");
-      assert.equal(rueckkehr.ziel, ERFOLG, "die Rückkehr meldet dem Kunden den gelungenen Kauf");
+      fuehrtAuf(rueckkehr.ziel, mitTarif(ZIEL.FERTIG, "starter"), "die Rückkehr meldet dem Kunden den gelungenen Kauf");
     },
   },
 ];

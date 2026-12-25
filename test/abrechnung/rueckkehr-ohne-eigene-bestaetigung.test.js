@@ -6,6 +6,7 @@ import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { fuehrtAuf, mitTarif, ZIEL } from "../helpers/rueckkehr-ziel.js";
 
 const SUB = "sub-ohne-bestaetigung";
 const MANDANT = "t_sub-ohne-bestaetigung";
@@ -111,7 +112,7 @@ test("Rückkehr von der Bezahlseite bei gespeicherter alter Zustimmung: keine ei
       { cookie: hermes.cookie },
     );
 
-    assert.equal(antwort.location, "/app?sub=ok", "die Rückkehr führt wie bisher auf den Erfolgsweg");
+    fuehrtAuf(antwort.location, mitTarif(ZIEL.FERTIG, "starter"), "die Rückkehr führt auf den Erfolgsweg");
     assert.deepEqual(hermes.mails, [], "nach der Rückkehr verschickt Hermes keine eigene Bestätigungsmail");
     assert.deepEqual(
       hermes.nachweise.filter((aktion) => aktion.startsWith("abo_bestaetigung")),

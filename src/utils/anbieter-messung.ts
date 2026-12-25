@@ -36,6 +36,7 @@ const ANBIETER: Readonly<Record<Anbietername, Readonly<Beschreibung>>> = Object.
       endCall: "anruf-beenden",
       endCallViaCallControl: "anruf-beenden-callcontrol",
       leitungsstand: "leitung-abfragen",
+      texmlStand: "leitung-abfragen-texml",
       redirectCall: "anruf-umleiten",
       sendSms: "sms-senden",
       searchNumbers: "nummern-suchen",

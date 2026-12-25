@@ -16,6 +16,7 @@ import { KYC_OUTBOUND_MIN } from "../../src/begriffe/mandant.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 import { stripeAboFuer } from "../helpers/abo-ueber-abgleich.js";
+import { fuehrtAuf, mitTarif, ZIEL } from "../helpers/rueckkehr-ziel.js";
 
 const SECRET = "p5-onboarding-secret-0123456789";
 const SUB = "sub-p5";
@@ -109,7 +110,7 @@ test("(1) suspended + Karte -> Rueckkehr von der Bezahlseite aktiviert voll: act
   try {
     const res = await bezahltUndZurueck(s, "starter");
     assert.equal(res.status, 302);
-    assert.equal(res.location, "/app?sub=ok");
+    fuehrtAuf(res.location, mitTarif(ZIEL.FERTIG, "starter"), "das Abo ist aktiv");
     const acct = await s.accounts.resolve(SUB);
     assert.equal(acct.status, "active", "PG-Account ueber accounts.setStatus aktiviert");
     assert.equal((await s.store.aboGelesen(TENANT)).felder.kycLevel, "card", "KYC auf CARD gehoben");

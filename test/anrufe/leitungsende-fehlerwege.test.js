@@ -130,7 +130,9 @@ async function beantworte(anfrage, antwort) {
   }
   if (anfrage.url === WAHL_PFAD) return beantworteWahl(antwort, rumpf);
   if (anfrage.url.endsWith("/actions/hangup")) return beantworteAuflegen(antwort, anfrage.url);
-  if (anfrage.url.includes(TEXML_ANRUF)) return beantworteTexml(antwort, anfrage.url);
+  const texml = anfrage.url.includes(TEXML_ANRUF);
+  if (texml && anfrage.method === "GET") return json(antwort, HTTP_OK, { status: "in-progress" });
+  if (texml) return beantworteTexml(antwort, anfrage.url);
   return json(antwort, HTTP_OK, { data: { result: "ok" } });
 }
 
