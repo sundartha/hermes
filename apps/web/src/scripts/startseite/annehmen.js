@@ -28,6 +28,7 @@ function wort(text, nummer) {
 function gespraechsBild(ebene) {
   const uhr = ebene.querySelector(".hg-zeit");
   const satz = ebene.querySelector(".hg-satz");
+  const ganzerSatz = ebene.querySelector(".hg-vorlesen");
   let takt;
   const schweige = () => ebene.classList.remove("spricht");
 
@@ -35,13 +36,15 @@ function gespraechsBild(ebene) {
     schweige,
     beginne() {
       const beginn = Date.now();
+      ebene.classList.remove("beendet");
       delete uhr.dataset.i18n;
       uhr.textContent = alsUhrzeit(0);
       takt = setInterval(() => (uhr.textContent = alsUhrzeit(Date.now() - beginn)), UHR_TAKT_MS);
     },
     sage(schluessel) {
       const worte = t(schluessel).split(" ");
-      satz.dataset.i18n = schluessel;
+      for (const teil of [satz, ganzerSatz]) teil.dataset.i18n = schluessel;
+      ganzerSatz.textContent = t(schluessel);
       satz.replaceChildren(...worte.flatMap((text, nummer) => [wort(text, nummer), " "]));
       ebene.classList.add("spricht");
       return worte.length * WORT_MS + NACHLAUF_MS;
@@ -49,15 +52,18 @@ function gespraechsBild(ebene) {
     beende() {
       clearInterval(takt);
       schweige();
-      delete satz.dataset.i18n;
-      satz.replaceChildren();
+      for (const teil of [satz, ganzerSatz]) {
+        delete teil.dataset.i18n;
+        teil.replaceChildren();
+      }
+      ebene.classList.add("beendet");
       uhr.dataset.i18n = "ruf.beendet";
       uhr.textContent = t("ruf.beendet");
     },
   };
 }
 
-const stelle = (schieber, anteil) => schieber.style.setProperty("--p", anteil);
+const stelle = (telefon, anteil) => telefon.style.setProperty("--p", anteil);
 const zwischenNullUndEins = (zahl) => Math.max(0, Math.min(1, zahl));
 
 function mitte(element) {
@@ -65,30 +71,31 @@ function mitte(element) {
   return { quer: (box.left + box.right) * HAELFTE, hoch: (box.top + box.bottom) * HAELFTE };
 }
 
-function messeZugAufDemBildschirm(schieber, knopf, ereignis) {
+function messeZugAufDemBildschirm(telefon, knopf, ereignis) {
   const jetzt = mitte(knopf);
-  schieber.classList.add("zieht");
-  stelle(schieber, 0);
+  knopf.parentElement.classList.add("zieht");
+  stelle(telefon, 0);
   const anfang = mitte(knopf);
-  stelle(schieber, 1);
+  stelle(telefon, 1);
   const ende = mitte(knopf);
   const weg = { quer: ende.quer - anfang.quer, hoch: ende.hoch - anfang.hoch };
   const laenge = weg.quer * weg.quer + weg.hoch * weg.hoch || 1;
   const anteilVon = (quer, hoch) => (quer * weg.quer + hoch * weg.hoch) / laenge;
   const start = zwischenNullUndEins(anteilVon(jetzt.quer - anfang.quer, jetzt.hoch - anfang.hoch));
-  stelle(schieber, start);
+  stelle(telefon, start);
   return {
     finger: ereignis.pointerId,
     anteil: start,
     folge({ clientX, clientY }) {
       this.anteil = zwischenNullUndEins(start + anteilVon(clientX - ereignis.clientX, clientY - ereignis.clientY));
-      stelle(schieber, this.anteil);
+      stelle(telefon, this.anteil);
     },
   };
 }
 
-function lassZiehen(knopf, { beginne, angenommen, abgebrochen }) {
-  const schieber = knopf.parentElement;
+function lassZiehen(telefon, { beginne, angenommen, abgebrochen }) {
+  const schieber = telefon.querySelector(".hy-schieber");
+  const knopf = schieber.querySelector(".hy-knopf");
   let zug = null;
   let anfang;
   let gezogen = false;
@@ -101,25 +108,25 @@ function lassZiehen(knopf, { beginne, angenommen, abgebrochen }) {
     const weitGenug = ereignis.type === "pointerup" && zug.anteil >= ANNEHMEN_AB;
     beende();
     if (weitGenug) return angenommen();
-    stelle(schieber, 0);
+    stelle(telefon, 0);
     abgebrochen();
   };
 
-  knopf.addEventListener("pointerdown", (ereignis) => {
+  schieber.addEventListener("pointerdown", (ereignis) => {
     if (zug || ereignis.button !== 0 || !beginne()) return;
     ereignis.preventDefault();
-    zug = messeZugAufDemBildschirm(schieber, knopf, ereignis);
+    zug = messeZugAufDemBildschirm(telefon, knopf, ereignis);
     anfang = ereignis;
     gezogen = false;
-    knopf.setPointerCapture(ereignis.pointerId);
+    schieber.setPointerCapture(ereignis.pointerId);
   });
-  knopf.addEventListener("pointermove", (ereignis) => {
+  schieber.addEventListener("pointermove", (ereignis) => {
     if (zug?.finger !== ereignis.pointerId) return;
     gezogen ||= Math.hypot(ereignis.clientX - anfang.clientX, ereignis.clientY - anfang.clientY) > ZIEHEN_AB_PX;
     zug.folge(ereignis);
   });
-  knopf.addEventListener("pointerup", loslassen);
-  knopf.addEventListener("pointercancel", loslassen);
+  schieber.addEventListener("pointerup", loslassen);
+  schieber.addEventListener("pointercancel", loslassen);
   return { beende, warGezogen: () => gezogen };
 }
 
@@ -127,23 +134,24 @@ function zaehleGehalteneEingabeNurEinmal(ereignis) {
   if (ereignis.repeat && ereignis.key === "Enter") ereignis.preventDefault();
 }
 
-export function lassAnnehmen(telefon) {
+export function lassAnnehmen(telefon, { gleitMs = 0, nachAuflegen = () => {} } = {}) {
   const handy = telefon.querySelector(".hy");
-  const knopf = handy.querySelector(".hy-knopf");
+  const schieber = handy.querySelector(".hy-schieber");
+  const knopf = schieber.querySelector(".hy-knopf");
   const rot = handy.querySelector(".hg-auflegen");
   const bild = gespraechsBild(handy.querySelector(".hy-gespraech"));
   let stoppe = null;
 
-  const klingeltBereit = () => !handy.classList.contains("aus") && !handy.classList.contains("im-gespraech");
+  const klingeltBereit = () => !["aus", "nimmt-an", "im-gespraech"].some((stand) => handy.classList.contains(stand));
 
   const klingle = () => {
     const hatFokus = document.activeElement === rot;
-    const schieber = knopf.parentElement;
     schieber.classList.add("zieht");
-    stelle(schieber, 0);
-    handy.classList.remove("im-gespraech", "hy-ruht");
+    stelle(telefon, 0);
     schieber.getBoundingClientRect();
     schieber.classList.remove("zieht");
+    handy.classList.remove("im-gespraech", "hy-ruht");
+    nachAuflegen();
     if (hatFokus) knopf.focus({ preventScroll: true });
   };
   const legeAuf = () => {
@@ -154,19 +162,24 @@ export function lassAnnehmen(telefon) {
     setTimeout(klingle, BEENDET_MS);
   };
   const nimmAn = () => {
-    zug.beende();
-    stelle(knopf.parentElement, 1);
+    stelle(telefon, 1);
+    handy.classList.remove("nimmt-an");
     handy.classList.add("hy-ruht", "im-gespraech");
     bild.beginne();
     stoppe = starteVorschau({ sage: bild.sage, schweige: bild.schweige, ende: legeAuf });
   };
-  const nimmOhneZiehenAn = () => {
+  const nimmOhneZiehenAn = ({ angetippt }) => {
     if (!klingeltBereit()) return;
-    nimmAn();
-    rot.focus({ preventScroll: true });
+    zug.beende();
+    handy.classList.add("hy-ruht", "nimmt-an");
+    stelle(telefon, 1);
+    setTimeout(() => {
+      nimmAn();
+      rot.focus({ preventScroll: true, focusVisible: !angetippt });
+    }, gleitMs);
   };
 
-  const zug = lassZiehen(knopf, {
+  const zug = lassZiehen(telefon, {
     beginne: () => {
       if (!klingeltBereit()) return false;
       handy.classList.add("hy-ruht");
@@ -175,14 +188,14 @@ export function lassAnnehmen(telefon) {
     angenommen: nimmAn,
     abgebrochen: () => handy.classList.remove("hy-ruht"),
   });
-  knopf.addEventListener("click", (ereignis) => {
-    const nachEinemZug = ereignis.detail > 0 && zug.warGezogen();
-    if (!nachEinemZug) nimmOhneZiehenAn();
+  schieber.addEventListener("click", (ereignis) => {
+    const angetippt = ereignis.detail > 0;
+    if (!(angetippt && zug.warGezogen())) nimmOhneZiehenAn({ angetippt });
   });
   knopf.addEventListener("keydown", (ereignis) => {
     if (ereignis.key !== "ArrowRight") return;
     ereignis.preventDefault();
-    if (!ereignis.repeat) nimmOhneZiehenAn();
+    if (!ereignis.repeat) nimmOhneZiehenAn({ angetippt: false });
   });
   for (const taste of [knopf, rot]) taste.addEventListener("keydown", zaehleGehalteneEingabeNurEinmal);
   rot.addEventListener("click", legeAuf);
