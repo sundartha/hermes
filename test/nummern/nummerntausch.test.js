@@ -80,7 +80,6 @@ async function mandant(tenantId, e164 = null, nummer = {}) {
       ...nummer,
     });
   await store.init();
-  return store.load();
 }
 
 const statusInDatenbank = ({ id, tenantId }, status) => nummerAendern(aktuellerSpeicher.db, { id, tenantId, status });
