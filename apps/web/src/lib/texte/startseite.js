@@ -16,6 +16,8 @@ export default {
   en: {
     "start.dein": "Your",
     "start.ruftAn": "is calling.",
+    "start.ledeLang": "Hermes gives your AI assistant a phone number of its own.",
+    "start.ledeKurz": "A phone number for your AI assistant.",
     "start.ledeBreit": "Hermes gives your AI assistant a phone number of its own. It books tables, makes inquiries and picks up while you’re in the Senate.",
     "start.handyAria": "A phone is ringing: your AI assistant is calling through Hermes.",
     "start.ueberHermes": "via Hermes",
@@ -104,6 +106,8 @@ export default {
   de: {
     "start.dein": "Dein",
     "start.ruftAn": "ruft an.",
+    "start.ledeLang": "Hermes gibt deinem KI-Assistenten eine eigene Telefonnummer.",
+    "start.ledeKurz": "Eine Telefonnummer für deinen KI-Assistenten.",
     "start.ledeBreit": "Hermes gibt deinem KI-Assistenten eine eigene Telefonnummer. Er reserviert, fragt nach und geht ran, wenn du gerade im Senat bist.",
     "start.handyAria": "Ein Handy klingelt: Dein KI-Assistent ruft über Hermes an.",
     "start.ueberHermes": "über Hermes",

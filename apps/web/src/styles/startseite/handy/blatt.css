@@ -13,6 +13,13 @@ body:has([data-fassung="handy"]) {
   --u: min(calc(var(--bw) / 4.02), calc(var(--bh) / 7.14));
 }
 
+/* Ein Wisch führt einen Abschnitt weiter. In der langen Geschichte scrollt man zwischen Anfang und Ende frei. */
+@media (max-width: 559.98px) {
+  html:has([data-fassung="handy"]) {
+    scroll-snap-type: y mandatory;
+  }
+}
+
 /* Ein Blatt füllt genau einen Bildschirm. Passt sein Inhalt auf einem sehr kleinen nicht, wird es höher. */
 .blatt {
   position: relative;
@@ -22,6 +29,7 @@ body:has([data-fassung="handy"]) {
   overflow: hidden;
   min-height: calc(var(--ob) + var(--voll) + var(--un));
   padding: var(--ob) 0 var(--un);
+  scroll-snap-align: start;
   scroll-margin: calc(-1 * var(--ob)) 0 calc(-1 * var(--un));
   font: 400 1.0625rem/1.5 var(--sans);
   -webkit-font-smoothing: antialiased;
