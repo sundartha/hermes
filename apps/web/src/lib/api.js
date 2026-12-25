@@ -208,6 +208,13 @@ export function callCounterparty(call) {
   return value || "";
 }
 
+const DIALABLE = /^\+?[\d\s()./-]*\d[\d\s()./-]*$/;
+
+export function counterpartyNumber(call) {
+  const value = callCounterparty(call);
+  return DIALABLE.test(value) ? shownNumber(value) : "";
+}
+
 export function callSubtitle(call) {
   const c = call || {};
   if (c.goal) return c.goal;

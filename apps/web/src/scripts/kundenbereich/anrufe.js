@@ -1,12 +1,11 @@
 import {
   AUTH_STATE,
   CALL_DIRECTION,
-  callCounterparty,
   callStatusKind,
   callsFrom,
   callSummary,
+  counterpartyNumber,
   isAgentTurn,
-  shownNumber,
   transcriptFrom,
 } from "../../lib/api.js";
 import { t } from "../../lib/i18n.js";
@@ -43,10 +42,20 @@ const drawer = wireSheet({ sheet, handle: byId("kb-zettel-kopf"), closeButton: b
 
 const node = (tag, className, text) => el(document, tag, className, text);
 const isOutbound = (call) => call.direction === CALL_DIRECTION.OUTBOUND;
-const directionText = (call) => t(isOutbound(call) ? "konto.hatAngerufen" : "konto.hatAbgenommen");
-const nameOf = (call) => call.recipientName || call.callerName || shownNumber(callCounterparty(call)) || t("konto.unbekannt");
+const missedByHermes = (call) => !isOutbound(call) && ["failed", "cancelled"].includes(callStatusKind(call));
+const nameOf = (call) => call.recipientName || call.callerName || counterpartyNumber(call) || t("konto.unbekannt");
 const statusText = (call) => (STATUS_KEYS[callStatusKind(call)] ? t(STATUS_KEYS[callStatusKind(call)]) : "");
-const subjectOf = (call) => (isOutbound(call) ? call.goal || "" : call.result?.outcome || t("konto.fuerDich"));
+
+function directionText(call) {
+  if (isOutbound(call)) return t("konto.hatAngerufen");
+  return t(missedByHermes(call) ? "konto.eingehend" : "konto.hatAbgenommen");
+}
+
+function subjectOf(call) {
+  if (isOutbound(call)) return call.goal || "";
+  return call.result?.outcome || (missedByHermes(call) ? "" : t("konto.fuerDich"));
+}
+
 const rowOf = (id) => [...list.children].find((item) => item.dataset.id === id)?.querySelector(".kb-zeile");
 
 function shortLength(call) {
@@ -120,7 +129,7 @@ function story(call) {
   ];
 }
 
-const numberEntry = (call) => ["konto.eckNummer", shownNumber(callCounterparty(call))];
+const numberEntry = (call) => ["konto.eckNummer", counterpartyNumber(call)];
 
 function report(call) {
   const holder = node("div", "kb-bericht");
@@ -259,6 +268,6 @@ inList.addEventListener("change", () => {
 });
 
 section({
-  select: ({ state, data }) => (state === AUTH_STATE.AUTHENTICATED ? callsFrom(data) : null),
-  draw,
+  select: ({ state, data }) => (state === AUTH_STATE.AUTHENTICATED ? { calls: callsFrom(data), today: new Date().toDateString() } : null),
+  draw: (shown) => draw(shown?.calls ?? null),
 });
