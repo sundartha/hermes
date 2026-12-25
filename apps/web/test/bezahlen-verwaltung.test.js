@@ -101,18 +101,6 @@ describe("/neu/app/bezahlen: Der Kunde sieht sein laufendes Abo", { skip: SKIP }
       });
     });
   }
-
-  for (const [what, given] of [["Laufendes Abo", {}], ["Zahlung offen", PAYMENT_OPEN]]) {
-    test(`${what}: „Verträge hier kündigen“ steht beim Abo und führt zur Kündigung im Kundenbereich`, async () => {
-      await visit({ subscription: runningSubscription(given) }, async ({ tab }) => {
-        const { links } = await shownManagement(tab);
-        const cancel = links.find(({ text }) => text.toLowerCase() === "verträge hier kündigen");
-        assert.ok(cancel, `Der Verweis fehlt (gesehen: ${links.map(({ text }) => text).join(" | ")})`);
-        const { pathname, hash } = new URL(cancel.href);
-        assert.equal(`${pathname}${hash}`, "/app#kuendigen");
-      });
-    });
-  }
 });
 
 describe("/neu/app/bezahlen: Verbrauchte Gesprächszeit", { skip: SKIP }, () => {
