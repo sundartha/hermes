@@ -269,7 +269,7 @@ export function makeCallLifecycle({
 
   async function beendeNichtAbgehoben(angebunden: Call): Promise<void> {
     const call = await readCall(store, angebunden.id);
-    if (call?.status !== ANRUF_AKTIV || call.direction !== "outbound" || call.answeredAt) return;
+    if (!call) return;
     await beendeAnruf(
       { id: call.id },
       {
