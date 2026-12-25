@@ -16,12 +16,13 @@ import {
   ZEITPLAN,
   abo,
   mitKunde,
+  mitZweitemPosten,
   rechnung,
   stripeKunde,
   stripeMit,
   zeitplan,
 } from "../helpers/abo-verwalten-bestand.js";
-import { KUNDE, MINUTEN, PREIS_KENNUNG, betreiberLog, pruefeEineRuecknahme } from "../helpers/abo-verwalten-server.js";
+import { KUNDE, MINUTEN, PREIS_KENNUNG, betreiberLog, pruefeEineRuecknahme, pruefeEineZeile } from "../helpers/abo-verwalten-server.js";
 import { STRIPE_AUFRUF, STRIPE_AUFTRAG, phase } from "../helpers/stripe-mit-gedaechtnis.js";
 import { NEUER_ZEITPLAN, OHNE_KUENDIGUNG, jetztS } from "../helpers/stripe-zeitplaene.js";
 
@@ -232,6 +233,26 @@ test("Pro mit Kündigung und einem Zeitplan ohne Starter, die Kündigung wird be
   const stripe = proMitZeitplan([phase(PRO, PERIODE), phase(PRO, FOLGEPERIODE)].map(mitSteuer), { felder: ZUM_MONATSENDE });
   await mitKunde({ stripe, kopie: kopie("business", PERIODE.ende) }, async (h) => {
     Object.assign(stripe.objekt(KUNDE.abo), OHNE_KUENDIGUNG);
+    await stripeMeldetAbo(h, stripe);
+    await proLaeuftWeiter(h);
+    pruefeEineRuecknahme(h);
+  });
+});
+
+test("Pro mit Kündigung und einem Zeitplan ohne Starter, die Kündigung wird zurückgenommen, Stripe gibt das Abo beim ersten Abgleich nicht heraus: die nächste Meldung bringt trotzdem genau eine Rücknahme-Mail", async (t) => {
+  haltUhrAn(t);
+  const stoerung = {};
+  const stripe = stripeMitPro(
+    { schedule: ZEITPLAN, ...ZUM_MONATSENDE },
+    { objekte: [zeitplan([phase(PRO, PERIODE), phase(PRO, FOLGEPERIODE)].map(mitSteuer))], stoerung },
+  );
+  await mitKunde({ stripe, kopie: kopie("business", PERIODE.ende) }, async (h) => {
+    Object.assign(stripe.objekt(KUNDE.abo), OHNE_KUENDIGUNG);
+    stoerung[STRIPE_AUFRUF.ABO] = meldetFehler;
+    await h.melde({ id: "evt_abgleich_scheitert", type: "customer.subscription.updated", created: jetztS(), data: { object: stripe.objekt(KUNDE.abo) } });
+    assert.ok(stripe.aufrufe.some(({ name }) => name === STRIPE_AUFRUF.ABO), "Testaufbau: der Abgleich wollte den Zeitplan lesen");
+    assert.deepEqual(h.mails, [], "ohne den Zeitplan weiß Hermes nicht, ob Pro weiterläuft");
+    delete stoerung[STRIPE_AUFRUF.ABO];
     await stripeMeldetAbo(h, stripe);
     await proLaeuftWeiter(h);
     pruefeEineRuecknahme(h);
@@ -449,6 +470,7 @@ const NICHT_MOEGLICH = [
     kunde: { kopie: { ...PRO_KOPIE, zustand: "zahlung_offen" } },
     error: "downgrade_not_possible",
   })),
+  { fall: "am Pro-Abo hängt ein zweiter Posten, der sonst verloren ginge", abos: [mitZweitemPosten(abo({ preis: PRO }))], kunde: { kopie: PRO_KOPIE }, error: "downgrade_not_possible" },
   { fall: "nie bei Stripe gewesen", abos: [], kunde: { ...GESPERRT, kundeBeiStripe: false }, error: "no_customer" },
   { fall: "kein Abo", abos: [], kunde: GESPERRT, error: "no_subscription" },
   { fall: "zwei laufende Abos", abos: [abo(), abo({ id: "sub_zweites", preis: PRO })], error: "subscription_unclear" },
@@ -522,3 +544,44 @@ for (const { ergebnis, stripe } of ERGEBNISSE) {
     });
   });
 }
+
+for (const status of ["paid", "open"]) {
+  test(`Starter läuft schon, die letzte Monatsrechnung ist ${status} und kein Wechsel offen, Wechsel zu Starter: 409 already_on_plan, die Rechnung bleibt ${status}, bei Stripe ändert sich nichts`, async (t) => {
+    haltUhrAn(t);
+    const monatsrechnung = rechnung({ status });
+    const stripe = stripeMit({ abos: [abo({ latest_invoice: monatsrechnung.id })], rechnungen: [monatsrechnung] });
+    await mitKunde({ stripe }, async (h) => {
+      assert.deepEqual(await h.sende(ZU_STARTER), abgewiesen("already_on_plan"));
+      await starterLaeuftWeiter(h);
+    });
+    assert.equal(stripe.objekt(monatsrechnung.id).status, status, "Hermes storniert keine Monatsrechnung");
+    assert.deepEqual(stripe.schreibzugriffe(), []);
+  });
+}
+
+test("Pro mit einem Zeitplan, in dem danach ein unbekannter Preis steht, Wechsel zu Starter: 409 subscription_unclear, der fremde Zeitplan bleibt, bei Stripe ändert sich nichts", async (t) => {
+  haltUhrAn(t);
+  const unbekannt = { ...STARTER, id: "price_unbekannt" };
+  const phasen = [phase(PRO, PERIODE), phase(unbekannt, FOLGEPERIODE)].map(mitSteuer);
+  const stripe = stripeMitPro({ schedule: ZEITPLAN }, { objekte: [unbekannt, zeitplan(phasen)] });
+  await mitKunde({ stripe, kopie: PRO_KOPIE }, async (h) => {
+    assert.deepEqual(await h.sende(ZU_STARTER), abgewiesen("subscription_unclear"));
+  });
+  assert.deepEqual(stripe.schreibzugriffe(), []);
+  assert.deepEqual(stripe.objekt(ZEITPLAN).phases, phasen, "die Phasen bei Stripe sind dieselben");
+});
+
+test("Pro, Wechsel zu Starter, Stripe nimmt die Phasen an, aber das Abo ist beim Nachlesen beendet: 502, das Log nennt den Grund und den Kunden", async (t) => {
+  haltUhrAn(t);
+  const log = betreiberLog(t);
+  const aboEndetDabei = async (_adresse, _optionen, antworten) => {
+    const antwort = await antworten();
+    stripe.objekt(KUNDE.abo).status = "canceled";
+    return antwort;
+  };
+  const stripe = stripeMitPro({}, { stoerung: { [STRIPE_AUFTRAG.ZEITPLAN_AENDERN]: aboEndetDabei } });
+  await mitKunde({ stripe, kopie: PRO_KOPIE }, async (h) => {
+    assert.deepEqual(await h.sende(ZU_STARTER), NICHT_VERFUEGBAR);
+  });
+  pruefeEineZeile(log, ["nicht vorgemerkt", KUNDE.tenant], "der Betreiber sieht, warum der Wechsel scheiterte und bei wem");
+});

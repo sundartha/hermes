@@ -10,6 +10,7 @@ import { STDIN_FUER_ELTERNWAECHTER } from "./elternwaechter.mjs";
 import { uhrDesKindes } from "./kind-fragen.js";
 import { kindUmgebung } from "./kind-umgebung.mjs";
 import { pgStartUmgebung } from "./pg-start-umgebung.js";
+import { ausgabeSammeln, startAbwarten } from "./serverstart.js";
 import { vorspannFuerStart } from "./vorspann-fahrzeug.js";
 
 const DEPLOY_TOKEN = "s1-zwei-prozesse-deploy-token-mindestens-32";
@@ -35,8 +36,6 @@ export async function beenden(prozess) {
 }
 
 const SERVER_SKRIPT = "test/helpers/server-mit-elternwaechter.mjs";
-const START_FRIST_MS = 30_000;
-const STARTZEILE = /laeuft auf http:\/\/localhost:(\d+)/;
 
 async function starteProzess(adresse, env) {
   const fahrzeug = await vorspannFuerStart(pgStartUmgebung(adresse, { HERMES_DEPLOY_TOKEN: DEPLOY_TOKEN, ...env }));
@@ -45,22 +44,9 @@ async function starteProzess(adresse, env) {
     env: kindUmgebung({ ...BASE_ENV, ...elFakeFuerStart(fahrzeug.env), DATA_DIR: mkdtempSync(path.join(tmpdir(), "hermes-test-")) }),
     stdio: [STDIN_FUER_ELTERNWAECHTER, "pipe", "pipe", "ipc"],
   });
-  const ausgabe = { text: "" };
   const beendet = once(child, "exit");
-  const port = await new Promise((fertig, fehler) => {
-    const frist = AbortSignal.timeout(START_FRIST_MS);
-    const anhaengen = (stueck) => {
-      ausgabe.text += stueck.toString();
-      const treffer = STARTZEILE.exec(ausgabe.text);
-      if (treffer) fertig(Number(treffer[1]));
-    };
-    child.stdout.on("data", anhaengen);
-    child.stderr.on("data", anhaengen);
-    void beendet.then(([code]) => fehler(new Error(`Server vorzeitig beendet (code ${code}). Ausgabe:\n${ausgabe.text}`)));
-    frist.addEventListener("abort", () => fehler(new Error(`Server-Start Timeout. Ausgabe:\n${ausgabe.text}`)));
-  }).catch(async (fehler) => {
-    child.kill("SIGTERM");
-    await beendet;
+  const gesammelt = ausgabeSammeln(child);
+  const port = await startAbwarten(child, gesammelt).catch(async (fehler) => {
     await fahrzeug.close();
     throw fehler;
   });
@@ -70,7 +56,7 @@ async function starteProzess(adresse, env) {
     localUrl: `http://localhost:${port}`,
     uhr: uhrDesKindes(child),
     get stdout() {
-      return ausgabe.text;
+      return gesammelt.ausgabe.text;
     },
     async stop() {
       await fahrzeug.close();
