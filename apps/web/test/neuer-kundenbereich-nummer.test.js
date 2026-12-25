@@ -1,42 +1,17 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
-import { buildSite, removeBuild } from "./gebaute-seite.js";
-import { findChrome, gatewayCsp, serveSite, startBrowser } from "./neue-seite-im-browser.js";
+import {
+  ANSWERS, DESKTOP, EMAIL, HELP_TARGET, IN_PAGE, LOGIN_TARGET, LONG_EMAIL, NUMBER, NUMBER_SHOWN, PAGE, PAYMENT_PATH, PHONE, SIGN_IN, SKIP,
+  SMALLEST_TOUCH_HEIGHT, SMALL_PHONE, account, answerStateWith, assertTranslated, clickLanguage, linkIsShown, lookWhen, notActivated, openPage, openWithNumber,
+  signedOut, siteOrigin, startAccountSite, stopAccountSite, textIsShown, withTab,
+} from "./neuer-kundenbereich-im-browser.js";
 
-const GATEWAY = "https://app.sundartha.com";
-const LOGIN_TARGET = `${GATEWAY}/auth/login`;
-const PAGE = "/neu/app";
 const PAGE_BEFORE = "/neu/404";
-const PAYMENT_PATH = "/app/bezahlen";
-const STATE_PATH = "/api/self-service/state";
-const HELP_TARGET = "mailto:kontakt@sundartha.com";
 const CANCEL_WITHOUT_LOGIN = "/kuendigen";
 const CANCEL_IN_ACCOUNT = `${PAYMENT_PATH}#kuendigen`;
-
-const NUMBER = "+14155550123";
-const NUMBER_SHOWN = "+1 415 555 0123";
-const EMAIL = "kunde@example.com";
-const LONG_EMAIL = "katharina.mustermann-schulze@beispielunternehmen.example";
-
-const SMALL_PHONE = Object.freeze({ width: 320, height: 640 });
-const PHONE = Object.freeze({ width: 390, height: 844 });
-const DESKTOP = Object.freeze({ width: 1280, height: 800 });
-const BROWSER_LANGUAGE = Object.freeze({ de: "de-DE", en: "en-US" });
-const SMALLEST_TOUCH_HEIGHT = 44;
 const HALF = 0.5;
-const PERIOD_END_S = 1_800_000_000;
-const HTTP_OK = 200;
-const HTTP_UNAUTHORIZED = 401;
-const HTTP_FORBIDDEN = 403;
-const HTTP_NOT_FOUND = 404;
-
-const CHROME = findChrome();
-const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
-
-const ANSWERS = "Hermes geht ran, wenn hier jemand anruft.";
+const READING_TIME_MS = 3000;
 const COPIED = "Kopiert";
-const SIGN_IN = "Melde dich an";
 
 const FOOTER = {
   de: {
@@ -54,96 +29,6 @@ const FOOTER = {
     withdraw: "Withdraw from contract",
   },
 };
-
-const SAME_IN_BOTH_LANGUAGES = [NUMBER_SHOWN, EMAIL, "DE", "EN", "Hermes"];
-
-function json(status, body) {
-  return { status, type: "application/json", body: JSON.stringify(body) };
-}
-
-function account({ zustand = "aktiv", number = NUMBER, accountEmail = EMAIL } = {}) {
-  const booked = zustand === "aktiv" || zustand === "zahlung_offen";
-  return json(HTTP_OK, {
-    accountEmail,
-    privateNumber: "",
-    agent: { number, numberStatus: number ? "active" : "none", numberStatusText: "" },
-    subscription: {
-      planSlug: booked ? "business" : null,
-      currentPeriodEnd: booked ? PERIOD_END_S : null,
-      cancelAtPeriodEnd: false,
-      zustand,
-    },
-    quota: booked ? { includedMinutes: 120, usedMinutes: 47, remainingMinutes: 73, exhausted: false } : null,
-    calls: [],
-  });
-}
-
-const signedOut = () => json(HTTP_UNAUTHORIZED, { error: "unauthorized" });
-const notActivated = () => json(HTTP_FORBIDDEN, { error: "tenant_not_active" });
-
-function oneLine(text) {
-  return text.replace(/\s+/g, " ").trim();
-}
-
-function shownTexts() {
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  const texts = [];
-  while (walker.nextNode()) {
-    const text = oneLine(walker.currentNode.data);
-    const parent = walker.currentNode.parentElement;
-    if (text && !parent.closest("script, style, noscript") && isShown(parent)) texts.push(text);
-  }
-  return texts;
-}
-
-function isShown(element) {
-  if (!element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
-  const box = element.getBoundingClientRect();
-  return box.width > 0 && box.height > 0;
-}
-
-function boxOf(element) {
-  const { top, bottom, left, right, height } = element.getBoundingClientRect();
-  return { top, bottom, left, right, height };
-}
-
-function shownElements(selector) {
-  return [...document.querySelectorAll(selector)].filter(isShown).map((element) => ({
-    text: oneLine(element.innerText),
-    href: element.href ?? null,
-    label: element.getAttribute("aria-label"),
-    ...boxOf(element),
-  }));
-}
-
-function boxOfText(wanted) {
-  const holders = [...document.body.querySelectorAll("*")].filter((element) => isShown(element) && oneLine(element.textContent).includes(wanted));
-  return holders.length ? boxOf(holders.at(-1)) : null;
-}
-
-function isAccountAreaShown() {
-  return /\bkopieren\b|\bcopy\b|nummer deines assistenten|your assistant.s number/i.test(shownTexts().join(" "));
-}
-
-function whatIsShown(number) {
-  return {
-    lang: document.documentElement.lang,
-    title: document.title,
-    path: location.pathname,
-    texts: shownTexts(),
-    area: isAccountAreaShown(),
-    number: boxOfText(number),
-    links: shownElements("a[href]"),
-    footerLinks: shownElements("footer a[href]"),
-    buttons: shownElements("button"),
-    scrollWidth: document.documentElement.scrollWidth,
-    viewport: { width: innerWidth, height: innerHeight },
-    robots: document.querySelector('meta[name="robots"]')?.content ?? null,
-  };
-}
-
-const IN_PAGE = [oneLine, shownTexts, isShown, boxOf, shownElements, boxOfText, isAccountAreaShown, whatIsShown].map(String).join("\n");
-const SHOWN = `(() => { ${IN_PAGE}; return whatIsShown(${JSON.stringify(NUMBER_SHOWN)}); })()`;
 
 const AREA_SEEN = "bereichGesehen";
 const WATCH_FOR_ACCOUNT_AREA = `if (location.pathname.startsWith("${PAGE}")) {
@@ -181,21 +66,7 @@ const CLICK_COPY = `(() => {
   return Boolean(button);
 })()`;
 
-function clickLanguage(label) {
-  return `(() => {
-    const button = [...document.querySelectorAll("footer button")].find((candidate) => candidate.checkVisibility() && candidate.innerText.trim() === "${label}");
-    button?.click();
-    return Boolean(button);
-  })()`;
-}
-
-function textIsShown(text) {
-  return `(() => { ${IN_PAGE}; return shownTexts().join(" ").includes(${JSON.stringify(text)}); })()`;
-}
-
-function linkIsShown(href) {
-  return `(() => { ${IN_PAGE}; return shownElements("a[href]").some((link) => link.href === ${JSON.stringify(href)}); })()`;
-}
+const MARKED_HINT_SHOWN = `(() => { ${IN_PAGE}; return /markiert/i.test(shownTexts().join(" ")); })()`;
 
 const VIEWS = [
   { name: "angemeldet mit Nummer", reply: account, ready: textIsShown(NUMBER_SHOWN) },
@@ -234,52 +105,6 @@ function assertFooter(seen, { origin, lang, cancelTarget }) {
     assert.equal(neighbour, undefined, `Fuß: „${right.text}“ steht in einer Zeile mit „${neighbour?.text}“ statt für sich`);
   }
   for (const label of ["DE", "EN"]) assert.ok(linkNamed(seen.buttons, label), `Fuß: kein Knopf „${label}“`);
-}
-
-function assertTranslated(seen, other) {
-  const everything = ({ title, texts, buttons, links }) => [title, ...texts, ...[...buttons, ...links].map(({ label }) => label).filter(Boolean)];
-  const before = new Set(everything(other));
-  const untranslated = everything(seen).filter((text) => /\p{L}/u.test(text) && before.has(text) && !SAME_IN_BOTH_LANGUAGES.includes(text));
-  assert.deepEqual(untranslated, [], `Diese Texte stehen auf „${other.lang}“ und „${seen.lang}“ gleich da, sind also nicht übersetzt`);
-}
-
-let site;
-let server;
-let browser;
-let answerState;
-
-const PAYMENT_PAGE = { status: HTTP_OK, type: "text/html; charset=utf-8", body: "<!doctype html><title>Bezahlen</title><p>Bezahlen</p>" };
-
-function respond({ path }) {
-  if (path === STATE_PATH) return answerState();
-  if (path === PAYMENT_PATH) return PAYMENT_PAGE;
-  if (path.startsWith("/api/") || path.startsWith("/auth/")) return json(HTTP_NOT_FOUND, { error: "not_found" });
-  return null;
-}
-
-async function withTab({ size = DESKTOP, lang = "de", beforeScripts, reply = account }, check) {
-  answerState = reply;
-  const tab = await browser.openTab({ ...size, browserLanguage: BROWSER_LANGUAGE[lang], beforeScripts });
-  try {
-    await check(tab);
-  } finally {
-    await tab.close();
-  }
-}
-
-async function openPage(tab) {
-  assert.equal(await tab.open(PAGE), HTTP_OK, `Die gebaute Website hat keine Seite ${PAGE}`);
-}
-
-async function lookWhen(tab, what, condition) {
-  await tab.until(what, condition);
-  await tab.settle();
-  return tab.evaluate(SHOWN);
-}
-
-async function openWithNumber(tab) {
-  await openPage(tab);
-  return lookWhen(tab, `Die Nummer steht als „${NUMBER_SHOWN}“ da`, textIsShown(NUMBER_SHOWN));
 }
 
 function numberTests() {
@@ -328,9 +153,19 @@ function copyTests() {
     await withTab({ beforeScripts: [CLIPBOARD_REFUSED] }, async (tab) => {
       await openWithNumber(tab);
       assert.ok(await tab.evaluate(CLICK_COPY), "Bei der Nummer ist kein Knopf „Kopieren“ zu sehen");
-      const seen = await lookWhen(tab, "Die Seite sagt, dass die Nummer markiert ist", `(() => { ${IN_PAGE}; return /markiert/i.test(shownTexts().join(" ")); })()`);
+      const seen = await lookWhen(tab, "Die Seite sagt, dass die Nummer markiert ist", MARKED_HINT_SHOWN);
       assert.ok(!seen.texts.join(" ").includes(COPIED), "Die Seite sagt „Kopiert“, obwohl nichts kopiert wurde");
       assert.equal((await tab.evaluate("String(getSelection())")).replace(/\s/g, ""), NUMBER, "Die Nummer ist nicht markiert");
+    });
+  });
+
+  test("Muss der Kunde die Nummer selbst kopieren, bleibt der Hinweis darauf stehen, statt nach einem Moment zu verschwinden", async () => {
+    await withTab({ beforeScripts: [CLIPBOARD_REFUSED] }, async (tab) => {
+      await openWithNumber(tab);
+      assert.ok(await tab.evaluate(CLICK_COPY), "Bei der Nummer ist kein Knopf „Kopieren“ zu sehen");
+      await tab.until("Die Seite sagt, dass die Nummer markiert ist", MARKED_HINT_SHOWN);
+      await new Promise((resolve) => setTimeout(resolve, READING_TIME_MS));
+      assert.ok(await tab.evaluate(MARKED_HINT_SHOWN), "Der Hinweis „markiert“ ist verschwunden, bevor der Kunde kopieren konnte");
     });
   });
 }
@@ -338,23 +173,23 @@ function copyTests() {
 function redirectTests() {
   for (const [name, reply] of [
     ["Konto nicht freigeschaltet (403)", notActivated],
-    ["Abo beendet, keine Nummer", () => account({ zustand: "beendet", number: "" })],
-    ["nie gebucht, keine Nummer", () => account({ zustand: "ohne_abo", number: "" })],
+    ["Abo beendet, keine Nummer", () => account({ zustand: "beendet", numberStatus: "none" })],
+    ["nie gebucht, keine Nummer", () => account({ zustand: "ohne_abo", numberStatus: "none" })],
   ]) {
     test(`${name}: Der Kunde kommt zu /app/bezahlen, ohne einen leeren Bereich zu sehen, und „Zurück“ führt auf die Seite davor`, async () => {
       await withTab({ size: PHONE, beforeScripts: [WATCH_FOR_ACCOUNT_AREA] }, async (tab) => {
         const state = Promise.withResolvers();
-        answerState = () => state.promise;
+        answerStateWith(() => state.promise);
         try {
           await tab.open(PAGE_BEFORE);
           await openPage(tab);
         } finally {
           state.resolve(reply());
         }
-        await tab.until(`Der Browser steht auf ${PAYMENT_PATH}`, `location.href === "${server.origin}${PAYMENT_PATH}" && document.readyState === "complete"`);
+        await tab.until(`Der Browser steht auf ${PAYMENT_PATH}`, `location.href === "${siteOrigin()}${PAYMENT_PATH}" && document.readyState === "complete"`);
         assert.equal(await tab.evaluate(`sessionStorage.getItem("${AREA_SEEN}")`), null, "Vor der Weiterleitung war ein leerer Kundenbereich zu sehen");
         const [, ...visited] = await tab.visited();
-        assert.deepEqual(visited, [`${server.origin}${PAGE_BEFORE}`, `${server.origin}${PAYMENT_PATH}`], "„Zurück“ führt nicht auf die Seite vor dem Kundenbereich");
+        assert.deepEqual(visited, [`${siteOrigin()}${PAGE_BEFORE}`, `${siteOrigin()}${PAYMENT_PATH}`], "„Zurück“ führt nicht auf die Seite vor dem Kundenbereich");
       });
     });
   }
@@ -391,7 +226,7 @@ function footerTests() {
       test(`Fuß (${name}, ${lang}, ${size.width} px): alle Verweise stimmen, Kündigen führt auf ${cancelTarget} und steht wie Widerrufen für sich`, async () => {
         await withTab({ lang, size, reply }, async (tab) => {
           await openPage(tab);
-          assertFooter(await lookWhen(tab, `Ansicht „${name}“ steht da`, ready), { origin: server.origin, lang, cancelTarget });
+          assertFooter(await lookWhen(tab, `Ansicht „${name}“ steht da`, ready), { origin: siteOrigin(), lang, cancelTarget });
         });
       });
     }
@@ -444,17 +279,8 @@ function viewTests() {
 }
 
 describe("Neuer Kundenbereich /neu/app: Nummer, Weiterleitung ohne Abo, Anmelden, Fuß", { skip: SKIP }, () => {
-  before(async () => {
-    site = buildSite("neuer-kundenbereich-nummer-", "dist", { env: { ...isolatedEnvironment(), PUBLIC_GATEWAY_URL: GATEWAY } });
-    server = await serveSite(site.distDir, { csp: gatewayCsp(), respond });
-    browser = await startBrowser(CHROME, server.origin);
-  });
-
-  after(async () => {
-    await browser?.stop();
-    await server?.close();
-    removeBuild(site?.workDir);
-  });
+  before(() => startAccountSite("neuer-kundenbereich-nummer-"));
+  after(stopAccountSite);
 
   numberTests();
   copyTests();

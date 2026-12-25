@@ -66,9 +66,13 @@ function fileFor(distDir, pathname) {
 
 export async function serveSite(distDir, { csp = websiteCsp(), respond = () => null } = {}) {
   const server = createServer(async (request, response) => {
-    const path = new URL(request.url, "http://x").pathname;
+    const { pathname: path, searchParams: query } = new URL(request.url, "http://x");
     const headers = { "Content-Security-Policy": csp, "Cache-Control": "no-store" };
-    const reply = await respond({ method: request.method, path });
+    const reply = await respond({ method: request.method, path, query });
+    if (reply?.abort) {
+      request.socket.destroy();
+      return;
+    }
     if (reply) {
       response.writeHead(reply.status, { ...headers, "Content-Type": reply.type });
       response.end(reply.body);
