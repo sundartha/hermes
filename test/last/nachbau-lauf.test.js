@@ -24,6 +24,9 @@ const ZUFAELLIG_OHNE_MESSWERT = "route_rueckfrage";
 const ZAHLEN = ["anfragen", "httpFehlgeschlagen", "ablaufFehler", "abgelehnt", "fehlerquoteProzent", "verloreneAnrufe", "wartezeitSekunden", "verpassteStarts"];
 const ANBIETER_ADRESSEN = ["ANTHROPIC_BASE_URL", "ELEVENLABS_API_BASE", "EXA_API_BASE", "STRIPE_API_BASE", "TELNYX_API_BASE", "WORKOS_API_BASE"];
 const WEGE_OHNE_ERSATZ = ["BREVO_API_KEY", "DEEPSEEK_API_KEY", "RENDER_API_KEY", "BETTERSTACK_ALERT_URL", "HERZSCHLAG_URL", "METRIKEN_OTLP_URL"];
+const JE_ANRUF = ["serverCpuMs", "datenbankCpuMs", "anweisungen", "datenbankZeitMs"];
+const HOECHSTENS_ABFRAGEN = 10;
+const WERT_EINES_KUNDEN = /@last\.invalid|\d{8,}/;
 const HTTP_ADRESSE = /https?:\/\/[^\s"',;]+/g;
 const COMMIT_AUTOR = ["-c", "user.name=nachbau-test", "-c", "user.email=nachbau-test@last.invalid"];
 
@@ -47,6 +50,16 @@ function pruefeErgebnis(ergebnis, { commit, neueAnrufe }) {
   assert.ok(ergebnis.anrufe > 0, "im Lauf entstehen Anrufe");
   assert.equal(ergebnis.anrufe, neueAnrufe, "anrufe ist die Zahl der Anrufe, die im Lauf in der Datenbank entstanden sind");
   assert.ok(ergebnis.dauerS >= LAST_DAUER_S, `dauerS umfasst die 2 Minuten Last, war ${ergebnis.dauerS}`);
+}
+
+function pruefeKennzahlen({ jeAnruf, serverSpeicherHoechstMb, abfragen }) {
+  for (const feld of JE_ANRUF) assert.ok(jeAnruf?.[feld] > 0, `jeAnruf.${feld} ist gemessen, war ${jeAnruf?.[feld]}`);
+  assert.ok(serverSpeicherHoechstMb >= 1 && serverSpeicherHoechstMb <= HERMES_SPEICHER / MIB, `der höchste Arbeitsspeicher von Hermes liegt zwischen 1 und 512 MB, war ${serverSpeicherHoechstMb}`);
+  assert.ok(abfragen.length > 0 && abfragen.length <= HOECHSTENS_ABFRAGEN, `die Ergebnisdatei nennt höchstens zehn Abfragen, waren ${abfragen.length}`);
+  for (const { text, aufrufe, zeitMs } of abfragen) {
+    assert.ok(aufrufe > 0 && zeitMs > 0, `Aufrufe und Zeit stehen als Zahl da: ${text}`);
+    assert.doesNotMatch(text, WERT_EINES_KUNDEN, "kein Text enthält Werte aus Anfragen");
+  }
 }
 
 function pruefeGrenzen({ nanoCpus, speicher, speicherMitAuslagerung }, name, hoechstens) {
@@ -84,5 +97,7 @@ test("Nachbau: ein Aufruf misst einen fremden Stand in Render-Größe mit eigene
   pruefeGrenzen(beobachtung.container.postgres.grenzen, "Postgres", POSTGRES_SPEICHER);
   pruefeUmgebung(beobachtung);
   assert.deepEqual({ superuser: beobachtung.rolle.superuser, bypassrls: beobachtung.rolle.bypassrls }, { superuser: false, bypassrls: false }, `die Mandantentrennung gilt für die Rolle ${beobachtung.rolle.name}, mit der Hermes verbunden ist`);
-  pruefeErgebnis(JSON.parse(readFileSync(ergebnisDatei, "utf8")), { commit: stand.commit, neueAnrufe: beobachtung.neueAnrufe });
+  const ergebnis = JSON.parse(readFileSync(ergebnisDatei, "utf8"));
+  pruefeErgebnis(ergebnis, { commit: stand.commit, neueAnrufe: beobachtung.neueAnrufe });
+  pruefeKennzahlen(ergebnis);
 });

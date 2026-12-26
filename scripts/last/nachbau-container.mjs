@@ -111,6 +111,11 @@ export function starteHermes({ kennung, verzeichnis, nodeVersion, webQuelle, umg
   });
 }
 
+export async function containerProzess(container) {
+  const { stdout } = await docker(["inspect", "--format", "{{.State.Pid}}", container]);
+  return stdout.trim();
+}
+
 function letzteZeilen(text) {
   const zeilen = text.trimEnd().split("\n");
   return zeilen.slice(-PROTOKOLL_ZEILEN).join("\n");
