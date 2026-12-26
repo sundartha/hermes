@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
-import { BEGRUESSUNG_BESTAND, begruessungAus } from "../../src/i18n/eroeffnung.ts";
+import { BEGRUESSUNG_BESTAND, begruessungAus } from "../../src/i18n/eingang.ts";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { BASIS_ENV, aufbau } from "../helpers/ausgehende-sperren.js";
