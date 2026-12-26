@@ -21,7 +21,7 @@ import { callFailureReason } from "../begriffe/failure-reason.ts";
 import { VERSAEUMTE_FRIST, zaehleFristVersaeumt } from "../utils/betriebsmessung.ts";
 import { CALL_CONTROL_EREIGNIS } from "../telephony/registry.ts";
 import { beendeAnruf } from "./anruf-abschluss.ts";
-import { auflegenNachEnde, hangUpForCall, vermerkeFehlergrund } from "./call-termination.ts";
+import { auflegenNachEnde, vermerkeFehlergrund } from "./call-termination.ts";
 import { EL_DIAL_RING_TIMEOUT_S } from "./inbound-rueckfall.ts";
 import type { LeitungAuflegen } from "./leitung-auflegen.ts";
 import { INBOUND_EL_GRUND, vermerkeUebergabeGescheitert } from "./inbound-uebergabe-gescheitert.ts";
@@ -29,9 +29,8 @@ import { STAND, elBeinVon, makeVorspannBruecke, messeSeit, standAusObjekt, stand
 import { beiVorspannFrist, setzeKlingelfrist, setzeVorspannFristen } from "./vorspann-fristen.ts";
 import { behandleOhneZustand } from "./vorspann-ohne-zustand.ts";
 import type { AnrufZustand } from "../begriffe/anruf-zustand.ts";
-import type { HangUp } from "./call-termination.ts";
 import type { Bein, Stand, VorspannZustand } from "./vorspann-bruecke.ts";
-import type { Abhaengigkeiten, Anfrage, Annahmefehler, Anruf, Aufgelegt, Auftrag, Beine, Bezug, EreignisAuftrag, Ergebnisabruf, Fehlschlag, Konfiguration, LadeZustand, Speicher, Steuerung, TtsAblage, Ursache, VorspannAblauf, Zeile, Zugang, Zustand, ZustandsAblage } from "./vorspann-ablauf-typen.ts";
+import type { Abhaengigkeiten, Anfrage, Annahmefehler, Anruf, Aufgelegt, Auftrag, Beine, Bezug, EreignisAuftrag, Fehlschlag, Konfiguration, LadeZustand, Speicher, Steuerung, TtsAblage, Ursache, VorspannAblauf, Zeile, Zugang, Zustand, ZustandsAblage } from "./vorspann-ablauf-typen.ts";
 
 export const VORSPANN_PFAD = "/voice/vorspann";
 
@@ -249,9 +248,6 @@ const anderesBeinAuflegen = ({ auflegen, call, zustand, vomElBein, aufgelegt }: 
     return () => legeBeinAuf(auflegen, call, bein);
   });
 
-const auflegenFuer = ({ warBereitsGebunden, aufzeichnung, traegerAuflegen, awaitAndPersistInboundElResult }: { warBereitsGebunden: boolean; aufzeichnung: Anruf; traegerAuflegen: HangUp; awaitAndPersistInboundElResult: Ergebnisabruf }) =>
-  warBereitsGebunden ? hangUpForCall({ call: aufzeichnung, hangUp: traegerAuflegen, awaitAndPersistInboundElResult }) : traegerAuflegen;
-
 const elVorBruecke = ({ vomElBein, stand }: { vomElBein: boolean; stand: Stand }) => vomElBein && !stand.has(STAND.BRUECKE) && !stand.has(STAND.ABGEBROCHEN);
 
 const endStatusVon = ({ abgehoben, aufzeichnung }: { abgehoben: boolean | undefined; aufzeichnung: Anruf }): AnrufZustand => (abgehoben && !aufzeichnung.elFallbackAt && !aufzeichnung.failureReason ? "completed" : "failed");
@@ -388,7 +384,6 @@ export function makeVorspannAblauf({
   inboundBridges,
   ausgehendGesperrt,
   terminateAndBillCall,
-  awaitAndPersistInboundElResult,
   billThunk,
   finishCall,
   beiEndefehler, now,
@@ -448,12 +443,8 @@ export function makeVorspannAblauf({
     const elNichtAngenommen = elVorBruecke({ vomElBein, stand: zustand.stand });
     if (elNichtAngenommen) await vermerkeElNichtAngenommen({ call, store, inboundBridges, now, ereignis, stand: zustand.stand });
     const aufzeichnung = await leseVorEnde({ store, call, legeZurueck });
-    const warBereitsGebunden = Boolean(aufzeichnung.bridgedAt);
     const traegerAuflegen = anderesBeinAuflegen({ auflegen, call, zustand, vomElBein, aufgelegt });
-    const auflegenWeg = auflegenFuer({ warBereitsGebunden, aufzeichnung, traegerAuflegen, awaitAndPersistInboundElResult });
-    const beiAuflegefehler = fehlerMelder("nachlauf", call.id);
-    await beendeAnruf(call, { ende: endeAngabe({ abgehoben, endStatus: endStatusVon({ abgehoben, aufzeichnung }), nurEinmal: !elNichtAngenommen, beiEndefehler: endefehlerMitRueckgabe(beiEndefehler, legeZurueck), meldeErledigt, endeUm, auflegenAusser: schonBeendeteLeitungen({ call, zustand, vomElBein, aufgelegt }) }), auflegen: auflegenWeg, beiAuflegefehler }, { store, finishCall, terminateAndBillCall, billThunk });
-    if (!warBereitsGebunden) void awaitAndPersistInboundElResult(call.id).catch(beiAuflegefehler);
+    await beendeAnruf(call, { ende: endeAngabe({ abgehoben, endStatus: endStatusVon({ abgehoben, aufzeichnung }), nurEinmal: !elNichtAngenommen, beiEndefehler: endefehlerMitRueckgabe(beiEndefehler, legeZurueck), meldeErledigt, endeUm, auflegenAusser: schonBeendeteLeitungen({ call, zustand, vomElBein, aufgelegt }) }), auflegen: traegerAuflegen, beiAuflegefehler: fehlerMelder("nachlauf", call.id) }, { store, finishCall, terminateAndBillCall, billThunk });
   }
 
   const BEHANDLER: Readonly<Record<string, (args: EreignisAuftrag) => Promise<void> | undefined>> = Object.freeze({

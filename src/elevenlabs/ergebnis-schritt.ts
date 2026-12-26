@@ -1,10 +1,7 @@
 import { ANBIETER_GESPRAECH_DONE, fertigesAnbieterErgebnis } from "../begriffe/anbieter-gespraech.ts";
 import { AUSWERTUNG, type Auswertung } from "../begriffe/auswertung.ts";
-import { MS_PER_SECOND } from "../utils/timer.ts";
+import { ergebnisWartezeitMs } from "../config.ts";
 import { jetztMs } from "../utils/zeitquelle.ts";
-
-const ERGEBNIS_WARTEZEIT_S = 600;
-const ERGEBNIS_WARTEZEIT_MS = ERGEBNIS_WARTEZEIT_S * MS_PER_SECOND;
 
 interface Anruf {
   id: string;
@@ -34,7 +31,7 @@ type Lage = "auswertbar" | "nicht-auswertbar" | "noch-nicht-da";
 
 const inMs = (ms: number): string => new Date(jetztMs() + ms).toISOString();
 
-const wartezeitUm = (call: Anruf): boolean => jetztMs() - Date.parse(call.endedAt) >= ERGEBNIS_WARTEZEIT_MS;
+const wartezeitUm = (call: Anruf): boolean => jetztMs() - Date.parse(call.endedAt) >= ergebnisWartezeitMs;
 
 async function holeUndSichere<Art extends Gespraech>(wege: ErgebnisWege<Art>, call: Anruf): Promise<Lage> {
   try {

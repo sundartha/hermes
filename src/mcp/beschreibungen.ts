@@ -30,7 +30,8 @@ export const AWAIT_CALL_EVENT_DESCRIPTION =
   "answer carries the complete result (summary, whether the objective was achieved, the result card and " +
   "next_steps (a list of {type, text, at} follow-ups agreed in the call, such as a requested callback; " +
   "\"at\" is an optional date or date-time; Hermes enters nothing into any calendar)), " +
-  'so there is no need to call get_call_result separately. event="none" simply means ' +
+  'so there is no need to call get_call_result separately, unless it says result_pending=true: then the result is still ' +
+  'being evaluated, so call get_call_result until result_pending=false. event="none" simply means ' +
   "nothing happened yet: call it again. This tool NEVER returns audio. Each call also " +
   "writes to the call record: it notes that you polled and marks a pending question as " +
   "delivered. Pass after_event_id so you do not receive the same question twice.";
@@ -45,7 +46,7 @@ export const CALL_RESULT_DESCRIPTION =
   "anywhere, not in the user's customer area either. " +
   "Call this once get_call_status reports a final status - completed, " +
   "failed or cancelled, not only completed. result_pending=true means the result is still being " +
-  "evaluated: call again in a few seconds. result_pending=false with result_summary=null on a completed call " +
+  "evaluated: call again in a few seconds. result_pending=false with result_summary=null on an ended call " +
   "means that no evaluation was possible and none will follow. For a failed call failure_reason names what went wrong " +
   "and result_summary may be null.";
 

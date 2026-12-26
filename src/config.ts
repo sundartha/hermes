@@ -47,7 +47,7 @@ import {
 import { DEFAULT_STT_PROFILE } from "./begriffe/stt-profile.ts";
 import { EL_BEGRUESSUNGSLAUT_PFAD } from "./begriffe/anrufe.ts";
 import { LLM_PROVIDER } from "./begriffe/llm-provider.ts";
-import { MS_PER_MINUTE } from "./utils/timer.ts";
+import { MS_PER_DAY, MS_PER_MINUTE } from "./utils/timer.ts";
 import { merkeLogGeheimnisse } from "./log-maske.ts";
 
 const __dirname = QUELLORDNER;
@@ -69,6 +69,8 @@ if (env.NODE_ENV !== "test") {
 }
 merkeLogGeheimnisse(process.env);
 
+const ERGEBNIS_WARTEZEIT_STANDARD_MIN = 10;
+
 const fatalConfigErrors: string[] = [];
 
 const umgebung = umgebungMit(fatalConfigErrors, process.env);
@@ -84,6 +86,11 @@ export const {
 const { detectProduction, textEnv } = umgebung;
 
 export const fristenEinstellungen = Object.freeze(rohwerteFristen(process.env, umgebung));
+export const ergebnisWartezeitMs = numEnv("ERGEBNIS_WARTEZEIT_MS", process.env["ERGEBNIS_WARTEZEIT_MS"], {
+  fallback: ERGEBNIS_WARTEZEIT_STANDARD_MIN * MS_PER_MINUTE,
+  min: 1,
+  max: MS_PER_DAY,
+});
 export { alarmEingangFindings } from "./konfiguration/alarm-eingang-pruefung.ts";
 export { DEPLOYED_COMMIT_UNKNOWN } from "./konfiguration/rohwerte-server.ts";
 export { TELNYX_API_BASE_STANDARD } from "./konfiguration/rohwerte-telephony.ts";

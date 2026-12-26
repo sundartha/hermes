@@ -1,5 +1,6 @@
 import { makeKonsultPlaetze } from "../utils/konsult-plaetze.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
+import { AUSWERTUNG } from "../begriffe/auswertung.ts";
 import { jetztMs, schlafe } from "../utils/zeitquelle.ts";
 
 interface KonsultPlaetze {
@@ -32,6 +33,7 @@ type RueckfrageLeser = (
 
 interface AnrufSicht {
   status?: string;
+  auswertung?: unknown;
   summary?: unknown;
   transcript?: unknown[];
   tenantId: string;
@@ -142,6 +144,7 @@ export function makeConsultDelivery({
 
   async function awaitsSummary(callId: string) {
     const call = await store.leseCallUngebunden(callId);
+    if (call?.auswertung) return call.auswertung === AUSWERTUNG.OFFEN;
     if (call?.status !== "completed" || call.summary || !call.transcript?.length) return false;
     return (await store.tenantContext(call.tenantId)).settings.allowSummaries === true;
   }

@@ -263,7 +263,6 @@ const vorspannAblauf = makeVorspannAblauf({
   vorspannZustand: store.vorspannZustand,
   inboundBridges,
   terminateAndBillCall,
-  awaitAndPersistInboundElResult: elevenLabsOutbound.awaitAndPersistInboundElResult,
   billThunk,
   finishCall: callFinish.finishCall,
   beiEndefehler: nachholliste.merkeEnde,
