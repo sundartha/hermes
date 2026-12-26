@@ -27,6 +27,9 @@ const ANBIETER_ADRESSEN = ["ANTHROPIC_BASE_URL", "ELEVENLABS_API_BASE", "EXA_API
 const WEGE_OHNE_ERSATZ = ["BREVO_API_KEY", "DEEPSEEK_API_KEY", "RENDER_API_KEY", "BETTERSTACK_ALERT_URL", "HERZSCHLAG_URL", "METRIKEN_OTLP_URL"];
 const JE_ANRUF = ["serverCpuMs", "datenbankCpuMs", "anweisungen", "datenbankZeitMs"];
 const HOECHSTENS_ABFRAGEN = 10;
+const DATENBANK_IM_TAKT = ["verbindungenOffen", "verbindungenAktiv", "verbindungenWartend", "laengsteTransaktionS", "toteZeilen", "groesseBytes"];
+const DATENBANK_ZAEHLER = ["abgebrocheneTransaktionen", "deadlocks", "gescheiterteAblesungen"];
+const MINDESTENS_ABLESUNGEN = 10;
 const WERT_EINES_KUNDEN = /@last\.invalid|\d{8,}/;
 const HTTP_ADRESSE = /https?:\/\/[^\s"',;]+/g;
 const COMMIT_AUTOR = ["-c", "user.name=nachbau-test", "-c", "user.email=nachbau-test@last.invalid"];
@@ -63,6 +66,20 @@ function pruefeKennzahlen({ jeAnruf, serverSpeicherHoechstMb, abfragen }) {
     assert.ok(aufrufe > 0 && zeitMs > 0, `Aufrufe und Zeit stehen als Zahl da: ${text}`);
     assert.doesNotMatch(text, WERT_EINES_KUNDEN, "kein Text enthält Werte aus Anfragen");
   }
+}
+
+function pruefeDatenbankwerte({ ressourcen }) {
+  const datenbank = ressourcen?.datenbank;
+  assert.ok(datenbank, `die Ergebnisdatei nennt unter ressourcen.datenbank Verbindungen, Sperren, Transaktionen und Fehler der Datenbank, war: ${JSON.stringify(ressourcen)}`);
+  for (const name of DATENBANK_IM_TAKT) {
+    const { durchschnitt, hoechst, messungen } = datenbank[name] ?? {};
+    assert.ok(durchschnitt >= 0 && hoechst >= durchschnitt, `${name} hat Durchschnitt und Höchstwert, war: ${JSON.stringify(datenbank[name])}`);
+    assert.ok(messungen >= MINDESTENS_ABLESUNGEN, `${name} wird während der 2 Minuten Last alle 10 Sekunden abgelesen, waren ${messungen} Ablesungen`);
+  }
+  for (const name of DATENBANK_ZAEHLER) assert.ok(datenbank[name]?.wert >= 0, `${name} steht als Zahl da, war: ${JSON.stringify(datenbank[name])}`);
+  assert.equal(datenbank.gescheiterteAblesungen.wert, 0, "jede Ablesung gelingt");
+  assert.ok(datenbank.groesseBytes.hoechst > 0, "die Datenbank hat eine Größe");
+  assert.ok(datenbank.verbindungenOffen.hoechst >= 1, "gemessen wird die Datenbank, mit der Hermes verbunden ist");
 }
 
 function pruefeGrenzen({ nanoCpus, speicher, speicherMitAuslagerung }, name, hoechstens) {
@@ -103,4 +120,5 @@ test("Nachbau: ein Aufruf misst einen fremden Stand in Render-Größe mit eigene
   const ergebnis = JSON.parse(readFileSync(ergebnisDatei, "utf8"));
   pruefeErgebnis(ergebnis, { commit: stand.commit, neueAnrufe: beobachtung.neueAnrufe });
   pruefeKennzahlen(ergebnis);
+  pruefeDatenbankwerte(ergebnis);
 });
