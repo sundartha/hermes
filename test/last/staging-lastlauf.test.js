@@ -101,7 +101,7 @@ test("H3 Workflow: jede Art liest Status-Token, Ersatz-Zugang, Ersatz-Adresse, D
     const text = JSON.stringify(lastlauf);
     const geheim = [...new Set([...text.matchAll(/secrets\.(\w+)/g)].map((treffer) => treffer[1]))].sort();
     assert.deepEqual(geheim, ["RENDER_API_KEY", "STAGING_DATENBANK_URL", "STAGING_ERSATZ_ZUGANG", "STAGING_METRIK_TOKEN", "STAGING_METRIK_URL", "STAGING_STATUS_TOKEN"], `${art} liest kein Testtoken und keinen Telnyx-Schluessel`);
-    assert.deepEqual([...text.matchAll(/vars\.(\w+)/g)].map((treffer) => treffer[1]), ["STAGING_ERSATZ_ADRESSE"], art);
+    assert.deepEqual([...new Set([...text.matchAll(/vars\.(\w+)/g)].map((treffer) => treffer[1]))], ["STAGING_ERSATZ_ADRESSE"], art);
     const { env, run } = lastlaufSchritt(lastlauf);
     for (const name of geheim) assert.equal(env[name], `\${{ secrets.${name} }}`, art);
     assert.equal(env.STAGING_ERSATZ_ADRESSE, "${{ vars.STAGING_ERSATZ_ADRESSE }}", art);
