@@ -10,8 +10,7 @@ import { callLimitMs, cappedEndedAtMs, carrierEndMsOf, classifyCallTime } from "
 import { FROM_SOURCE, openingLineHash } from "../begriffe/ausgehender-anruf.ts";
 import { istKlingelRueckfrage } from "../begriffe/rueckfrage.ts";
 import { ELEVENLABS_HOECHSTDAUER_S } from "../begriffe/anrufe.ts";
-import { BRIDGE_STATE, bridgeStateOf } from "../begriffe/inbound-bridge-state.ts";
-import { BEENDE_VERSUCH, ENDE_ANKER, FRIST_ANKER, nachlaufPolitikFuer, pollDarfWirken } from "./nachlauf-politik.ts";
+import { BEENDE_VERSUCH, ENDE_ANKER, nachlaufPolitikFuer, pollDarfWirken } from "./nachlauf-politik.ts";
 import { BUSY_INVITE_REASON, anbieterAbbruchGrund, POLL_TIMEOUT_REASON, START_UNKLAR_REASON, pollProviderErrorReason, providerErrorReason, reasonWithoutCarrier } from "../begriffe/failure-reason.ts";
 import { besitzerAnlassEroeffnung } from "./besitzer-anlass.ts";
 import { tenantToolToken } from "./tenant-tool-token.ts";
@@ -33,7 +32,7 @@ import { agentTtsModell } from "./agent-stimme.ts";
 import { KlammerImSprechtext, sprechtext } from "./sprechtext.ts";
 import { meldeBegruessung, meldeVorspannEroeffnung } from "./vorspann-erzeugen.ts";
 import { ermittleStimmenAnzahl } from "./wirksame-stimme.ts";
-import { jetztDatum, jetztMs, schlafe } from "../utils/zeitquelle.ts";
+import { jetztDatum, jetztMs } from "../utils/zeitquelle.ts";
 import { resolveProfileFrom } from "../begriffe/profil.ts";
 
 const CALL_COMPLETED = "completed";
@@ -54,17 +53,10 @@ const PERMANENT_FETCH_STATUS = Object.freeze([HTTP_UNAUTHORIZED, HTTP_NOT_FOUND]
 
 export { PERMANENT_ERROR_STREAK_LIMIT } from "./fehlerserie.ts";
 
-const INBOUND_NACHLAUF_FRIST_S = 600;
-
-export const INBOUND_NACHLAUF_FRIST_MS = INBOUND_NACHLAUF_FRIST_S * MS_PER_SECOND;
-
-
 const ABFRAGE_UEBERNAHME_MS = 30_000;
 const ABFRAGE_FRIST_FEHLER = "[fristen] Abfrage-Frist schreiben fehlgeschlagen:";
 
 export const EL_ABORT_PROVIDER_TIMEOUT_MS = 10000;
-
-export const EL_TERMINATION_RESULT_ATTEMPTS = 3;
 
 const AGENT_ROLE = "agent";
 const CALLER_ROLE = "caller";
@@ -537,18 +529,11 @@ const TRAEGER_ANKER_BLEIBT = keepAnchor(null);
 const ankerFuerPolitik = (politik, anbieterAnker) => (politik.ankerNachziehen ? anbieterAnker : TRAEGER_ANKER_BLEIBT);
 
 function pollFristAbgelaufen(call, nowMs, politik) {
-  if (politik.fristAnker === FRIST_ANKER.NACHLAUF_START) return nachlaufFristAbgelaufen(call, nowMs);
-  return classifyCallTime(call, nowMs, ELEVENLABS_HOECHSTDAUER_S).expired;
+  return politik.beendeVersuch === BEENDE_VERSUCH.EL && classifyCallTime(call, nowMs, ELEVENLABS_HOECHSTDAUER_S).expired;
 }
 
 async function fehlerserieBeendet({ store, call, permanent }) {
-  const imGespraech = call.direction === "inbound" && !call.elNachlaufStartedAt;
-  return !imGespraech && permanentErrorStreakExceeded({ store, call, permanent });
-}
-
-function nachlaufFristAbgelaufen(call, nowMs) {
-  if (!call.elNachlaufStartedAt) return false;
-  return nowMs - Date.parse(call.elNachlaufStartedAt) >= INBOUND_NACHLAUF_FRIST_MS;
+  return call.direction !== "inbound" && permanentErrorStreakExceeded({ store, call, permanent });
 }
 
 export function endeZeitpunktFuer({ store, callId, politik, nowMs }) {
@@ -646,33 +631,6 @@ function meldeErgebnisabrufFehler(callId) {
   return (fehler) => {
     console.error(`[el-outbound] Ergebnisabruf unerwartet gescheitert (call=${callId}):`, Reflect.get(Object(fehler), "message"));
   };
-}
-
-async function startInboundNachlauf({ store, laufendeInboundPolls, pollConversationResult, callId, beginnUm = jetztDatum().toISOString() }) {
-  const beanspruchen = store.beanspruecheInboundElNachlauf ?? store.markInboundElNachlaufStarted;
-  const { call, changed } = await beanspruchen(callId, beginnUm);
-  if (!changed) return;
-  console.log(`[el-inbound] nachlauf gestartet (call=${callId})`);
-  if (laufendeInboundPolls.has(callId)) return;
-  laufendeInboundPolls.add(callId);
-  pollConversationResult(callId, call.elevenlabsConversationId).catch(meldeErgebnisabrufFehler(callId));
-}
-
-async function awaitAndPersistInboundElResult({ store, fetchConversationSoft, stimmenAnzahlFuer, pollMs, callId }) {
-  const call = await store.leseCall(callId);
-  const conversationId = call?.elevenlabsConversationId;
-  if (!conversationId) return;
-  for (let versuch = 1; versuch <= EL_TERMINATION_RESULT_ATTEMPTS; versuch += 1) {
-    const { conversation } = await fetchConversationSoft(conversationId, callId, EL_ABORT_PROVIDER_TIMEOUT_MS);
-    const fertig = fertigesAnbieterErgebnis(conversation);
-    if (fertig) {
-      const politik = nachlaufPolitikFuer(await store.leseCall(callId));
-      await persistProviderResult({ store, callId, conversation: fertig, belegNachreifbar: true, politik, stimmenAnzahlFuer });
-      return;
-    }
-    if (versuch < EL_TERMINATION_RESULT_ATTEMPTS) await schlafe(pollMs);
-  }
-  console.warn(`[el-inbound] Ergebnis beim Beenden nicht abrufbar (call=${callId})`);
 }
 
 async function vermerkeAnkerGrund(store, callId, anchor) {
@@ -881,7 +839,6 @@ export function makeElevenLabsOutbound({
     return ausgang;
   }
 
-  const laufendeInboundPolls = new Set();
   const laufendeKetten = new Set();
 
   async function pollConversationResult(callId, conversationId) {
@@ -889,7 +846,6 @@ export function makeElevenLabsOutbound({
     try {
       await pollTakt(callId, conversationId);
     } finally {
-      laufendeInboundPolls.delete(callId);
       laufendeKetten.delete(callId);
     }
   }
@@ -905,7 +861,6 @@ export function makeElevenLabsOutbound({
     }
     const conversationId = call?.elevenlabsConversationId;
     if (!conversationId || laufendeKetten.has(callId)) return;
-    if (bridgeStateOf(call) === BRIDGE_STATE.GEBUNDEN) laufendeInboundPolls.add(callId);
     pollConversationResult(callId, conversationId).catch(meldeErgebnisabrufFehler(callId));
   }
 
@@ -951,8 +906,5 @@ export function makeElevenLabsOutbound({
     initInhaltFor,
     endActiveCall,
     abfrageDurchLauf,
-    startInboundNachlauf: (callId, beginnUm) => startInboundNachlauf({ store, laufendeInboundPolls, pollConversationResult, callId, beginnUm }),
-    awaitAndPersistInboundElResult: (callId) =>
-      awaitAndPersistInboundElResult({ store, fetchConversationSoft, stimmenAnzahlFuer, pollMs: settings().resultPollMs, callId }),
   };
 }

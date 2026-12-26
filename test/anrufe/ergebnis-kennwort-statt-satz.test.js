@@ -48,9 +48,9 @@ const abgeschlossen = (zusatz) => ({
   ...zusatz,
 });
 
-test("Kriterium 1: ein abgeschlossener Anruf ohne ausgewertetes Ergebnis liefert result_pending und keinen Wartetext", async () => {
+test("Kriterium 1: ein abgeschlossener Anruf mit ausstehender Auswertung liefert result_pending und keinen Wartetext", async () => {
   for (const language of ["de", "en", "fr"]) {
-    const ergebnis = await mitGateway(abgeschlossen({ language, objectiveAchieved: null, result: null }), (werkzeuge) =>
+    const ergebnis = await mitGateway(abgeschlossen({ language, auswertung: "offen", objectiveAchieved: null, result: null }), (werkzeuge) =>
       werkzeuge.get("get_call_result")({ call_id: CALL_ID, language: "de" }),
     );
     assert.equal(ergebnis.structuredContent.result_pending, true, `${language}: ohne ausgewertetes Ergebnis meldet get_call_result result_pending`);

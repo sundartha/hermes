@@ -38,7 +38,7 @@ const ABSAGE = LOCALES.en.budgetExhaustedHangup;
 const KONVERSATION_PFAD = `/v1/convai/conversations/${KONVERSATION}`;
 
 const KOPIE_SETZEN_SQL = "UPDATE tenant SET abo_zustand = $2 WHERE id = $1";
-const ANRUF_SQL = "SELECT status, billed_at FROM call WHERE id = $1";
+const ANRUF_SQL = "SELECT status, billed_at, auswertung FROM call WHERE id = $1";
 const ANRUFE_DES_KUNDEN_SQL = "SELECT id FROM call WHERE tenant_id = $1 ORDER BY id";
 const EREIGNISSE_SQL = `SELECT id, kind, quantity::int AS quantity, cost_cents::int AS cost_cents
   FROM usage_event WHERE call_id = $1 ORDER BY id`;
@@ -142,8 +142,8 @@ async function mitBeendetemErstenAnruf(t, lauf, zusatzUmgebung = {}) {
     );
     await lauf({ srv, el, ersterAnruf });
     assert.equal(
-      (await ersterAnruf()).billed_at,
-      null,
+      (await ersterAnruf()).auswertung,
+      "offen",
       "Vorbedingung: das Gesprächsergebnis bei ElevenLabs stand während der Prüfung noch aus",
     );
   } finally {
@@ -368,9 +368,9 @@ async function beendetMitGehaltenemErgebnis(t, srv, el) {
   const beimEnde = (await srv.sql(EREIGNISSE_SQL, [ERSTER_ANRUF])).rows;
   assert.deepEqual(beimEnde, EIN_EREIGNIS_DES_ENDES, "Vorbedingung: das Ende der Wache hat die Minute gebucht");
   assert.equal(
-    (await ersterAnrufBei(srv)).billed_at,
-    null,
-    "Vorbedingung: das Ergebnis bei ElevenLabs steht aus, der Abschluss lief noch nicht",
+    (await ersterAnrufBei(srv)).auswertung,
+    "offen",
+    "Vorbedingung: das Ergebnis bei ElevenLabs steht aus",
   );
 }
 
@@ -425,7 +425,7 @@ test(
 );
 
 test(
-  "Genau einmal gebucht: der Nachbuchlauf beim Start schließt einen Anruf mit gebuchtem Ende und ausstehendem Ergebnis ab, ohne ein zweites Ereignis anzulegen",
+  "Genau einmal gebucht: startet Hermes neu, während das Ergebnis eines gebuchten Anrufs aussteht, ist er abgeschlossen, und es entsteht kein zweites Ereignis",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     const el = await starteElAttrappe();

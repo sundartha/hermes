@@ -264,7 +264,6 @@ export function registerApiRoutes({ app, deps, operatorAuth }) {
       hangUpAction,
       elevenLabsHangUpAction,
       endActiveCall: elevenLabsOutbound?.endActiveCall,
-      awaitAndPersistInboundElResult: elevenLabsOutbound?.awaitAndPersistInboundElResult,
       billThunk,
       finishCall: callFinish.finishCall,
       arm: {
@@ -411,8 +410,6 @@ export async function buildApp(deps) {
       terminateAndBillCall,
       auflegen,
       billThunk,
-      startInboundNachlauf: elevenLabsOutbound?.startInboundNachlauf,
-      awaitAndPersistInboundElResult: elevenLabsOutbound?.awaitAndPersistInboundElResult,
       inboundBridges,
       vorspannAblauf,
     }),

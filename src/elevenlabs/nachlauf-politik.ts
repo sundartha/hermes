@@ -9,20 +9,17 @@ interface NachlaufPolitik {
   ankerNachziehen: boolean;
   naechsteSchritteAlsAufgabe: boolean;
   beendeVersuch: string;
-  fristAnker: string;
   endeAnker: string;
   frischPruefenNachAbruf: boolean;
 }
 
 export const BEENDE_VERSUCH = Object.freeze({ EL: "el", TRAEGER: "traeger" });
-export const FRIST_ANKER = Object.freeze({ ANBIETER_CAP: "anbieter_cap", NACHLAUF_START: "nachlauf_start" });
 export const ENDE_ANKER = Object.freeze({ JETZT: "jetzt", CARRIER_ENDE: "carrier_ende" });
 
 const HEUTIGE_POLITIK = Object.freeze({
   ankerNachziehen: true,
   naechsteSchritteAlsAufgabe: true,
   beendeVersuch: BEENDE_VERSUCH.EL,
-  fristAnker: FRIST_ANKER.ANBIETER_CAP,
   endeAnker: ENDE_ANKER.JETZT,
   frischPruefenNachAbruf: false,
 });
@@ -31,7 +28,6 @@ const INBOUND_EL_POLITIK = Object.freeze({
   ankerNachziehen: false,
   naechsteSchritteAlsAufgabe: false,
   beendeVersuch: BEENDE_VERSUCH.TRAEGER,
-  fristAnker: FRIST_ANKER.NACHLAUF_START,
   endeAnker: ENDE_ANKER.CARRIER_ENDE,
   frischPruefenNachAbruf: true,
 });

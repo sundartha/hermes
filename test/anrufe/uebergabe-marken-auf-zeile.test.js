@@ -17,19 +17,10 @@ const FEHLERTEXT_DER_DATENBANK = "marke gesperrt 6759";
 const UNBEKANNT = "call_gibt_es_nicht_6759";
 const HTTP_OK = 200;
 const ANRUFER = "+4915112346759";
-const ERSTER_ANSPRUCH = "2026-12-08T09:40:00.000Z";
-const ZWEITER_ANSPRUCH = "2026-12-08T09:45:00.000Z";
-const ANSPRUCH_LOG = "nachlauf_anspruch grund=";
 const UEBERGABE_GESCHEITERT = "el_uebergabe_gescheitert";
 const FEHLERTEXT_RUECKFALL_MARKE = "rueckfall-marke gesperrt 6759";
 const GENAU_EINE_ZEILE = 1;
 const ZEITGRENZE_MS = 120_000;
-const LEERES_UPDATE_GESPERRT_SQL = `CREATE FUNCTION leeres_update_gesperrt() RETURNS trigger AS $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM geaendert) THEN RAISE EXCEPTION 'anspruch abgelehnt 6759'; END IF;
-  RETURN NULL; END $$ LANGUAGE plpgsql;
-  CREATE TRIGGER leeres_update_gesperrt AFTER UPDATE ON call REFERENCING NEW TABLE AS geaendert
-  FOR EACH STATEMENT EXECUTE FUNCTION leeres_update_gesperrt()`;
-const LEERES_UPDATE_FREI_SQL = `DROP TRIGGER leeres_update_gesperrt ON call; DROP FUNCTION leeres_update_gesperrt()`;
 const RUECKFALL_MARKE_GESPERRT_SQL = `CREATE FUNCTION rueckfall_marke_gesperrt() RETURNS trigger AS $$ BEGIN
   RAISE EXCEPTION '${FEHLERTEXT_RUECKFALL_MARKE}'; END $$ LANGUAGE plpgsql;
   CREATE TRIGGER rueckfall_marke_gesperrt BEFORE UPDATE ON call FOR EACH ROW
@@ -160,16 +151,6 @@ for (const { name, spalte } of MARKEN) {
   });
 }
 
-async function fassadeMitEingehendemAnruf() {
-  const { db } = laufendesHermes();
-  const speicher = await import("../../src/store.js");
-  await setzeKontext(db, KUNDE);
-  await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1) ON CONFLICT (id) DO NOTHING`, [KUNDE]);
-  const call = speicher.createCall({ direction: "inbound", from: ANRUFER, to: "+4930555006759", goal: "Anruf annehmen", tenantId: KUNDE, provider: "telnyx" });
-  await speicher.persistCall(call.id);
-  return { speicher, db, callId: call.id };
-}
-
 const zeilenGeschrieben = new EventEmitter();
 
 function zeilenVon(t, kanal) {
@@ -180,38 +161,6 @@ function zeilenVon(t, kanal) {
   });
   return zeilen;
 }
-
-test("6759 K1: beanspruecheInboundElNachlauf: hat eine andere Instanz den Nachlauf schon auf der Zeile beansprucht, liefert der Speicher-Eingang den Anruf mit changed false und laesst ihre Marke stehen", async () => {
-  const { speicher, db, callId } = await fassadeMitEingehendemAnruf();
-  await setzeKontext(db, KUNDE);
-  await db.query(`UPDATE call SET el_nachlauf_started_at = $2 WHERE id = $1`, [callId, MARKE_VON_A]);
-
-  const ergebnis = await speicher.beanspruecheInboundElNachlauf(callId, MARKE_VON_B);
-
-  assert.equal(ergebnis?.changed, false, "der Nachlauf, den eine andere Instanz schon beansprucht hat, wird nicht noch einmal gestartet (changed false)");
-  assert.equal(ergebnis?.call?.id, callId, "der Speicher-Eingang liefert beim verlorenen Anspruch den Anruf mit");
-  assert.equal((await markeAufZeile(db, callId, "el_nachlauf_started_at")).marke, MARKE_VON_A, "die Marke der anderen Instanz bleibt auf der Zeile stehen");
-});
-
-test("6759 K20: beanspruecheInboundElNachlauf: ist der Nachlauf auf dieser Instanz schon beansprucht, beansprucht ein zweiter Ausloeser ihn nicht noch einmal in der Datenbank, auch wenn sie den Anspruch ablehnen wuerde", async (t) => {
-  const { speicher, db, callId } = await fassadeMitEingehendemAnruf();
-  const erster = await speicher.beanspruecheInboundElNachlauf(callId, ERSTER_ANSPRUCH);
-  assert.equal(erster?.changed, true, "der erste Nachlauf-Ausloeser gewinnt den Anspruch");
-  await db.exec(LEERES_UPDATE_GESPERRT_SQL);
-  t.after(() => db.exec(LEERES_UPDATE_FREI_SQL));
-  const protokoll = zeilenVon(t, "log");
-
-  const zweiter = {};
-  const fehler = await fehlerVon(async () => {
-    zweiter.ergebnis = await speicher.beanspruecheInboundElNachlauf(callId, ZWEITER_ANSPRUCH);
-  });
-
-  assert.equal(fehler, null, "der zweite Nachlauf-Ausloeser wirft nicht");
-  assert.deepEqual(protokoll.filter((zeile) => zeile.includes(ANSPRUCH_LOG)), [], "der schon beanspruchte Nachlauf wird nicht noch einmal in der Datenbank beansprucht, also kein gescheiterter Anspruch im Log");
-  assert.equal(zweiter.ergebnis?.changed, false, "der zweite Nachlauf-Ausloeser liefert schon beansprucht (changed false) und startet keinen zweiten Nachlauf");
-  assert.equal(zweiter.ergebnis?.call?.elNachlaufStartedAt, ERSTER_ANSPRUCH, "der zweite Ausloeser liefert die bestehende Marke des ersten Anspruchs");
-  assert.equal((await markeAufZeile(db, callId, "el_nachlauf_started_at")).marke, ERSTER_ANSPRUCH, "auf der Zeile bleibt die Marke des ersten Anspruchs");
-});
 
 async function formular(pfad, felder) {
   const antwort = await laufendesHermes().anfrage(pfad, {

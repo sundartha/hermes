@@ -10,7 +10,7 @@ import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { START_UNKLAR_REASON } from "../begriffe/failure-reason.ts";
 import { beendeAnruf } from "./anruf-abschluss.ts";
 import type { Endespeicher } from "./anruf-abschluss.ts";
-import { auflegenNachEnde, elevenLabsHangUpAction, hangUpForCall, vermerkeFehlergrund } from "./call-termination.ts";
+import { auflegenNachEnde, elevenLabsHangUpAction, vermerkeFehlergrund } from "./call-termination.ts";
 import type { Anspruchsspeicher } from "./ende-anspruch.ts";
 import type { AbrechnungsSchritt, EndeSchritt } from "./call-termination.ts";
 import { carrierEndMsOf } from "../begriffe/anrufdauer.ts";
@@ -105,7 +105,6 @@ interface CallLifecycleDeps {
   hangUpAction: (auflegen: LeitungAuflegen, call: Call, providerCallSid?: string) => HangUp;
   billThunk: (finishCall: unknown, store: Store, callId: string) => AbrechnungsSchritt;
   endActiveCall: ((callId: string) => Promise<unknown>) | null | undefined;
-  awaitAndPersistInboundElResult: (callId: string) => Promise<unknown>;
   reattachActiveCallCore: (callId: string, options: Record<string, unknown>) => Promise<ReattachResult>;
   cappedEndedAtMs: (call: Call, carrierEndMs: number, capS: number) => number;
   classifyCallTime: (call: Call, nowMs: number, capS: number) => { remaining: number; expired: boolean };
@@ -211,7 +210,7 @@ async function beendeUeberBudgetOhneWeg(
 
 export function makeCallLifecycle({
   store, config, finishCall, auflegen, terminateAndBillCall, hangUpAction, billThunk,
-  endActiveCall, awaitAndPersistInboundElResult, reattachActiveCallCore, cappedEndedAtMs, classifyCallTime,
+  endActiveCall, reattachActiveCallCore, cappedEndedAtMs, classifyCallTime,
 }: CallLifecycleDeps): CallLifecycle {
   async function terminateActiveCall({ callId, providerCallSid, status, failureReason }: TerminateRequest): Promise<void> {
     try {
@@ -234,13 +233,9 @@ export function makeCallLifecycle({
         { id: callId },
         {
           ende: { endstatus: status, fehlergrund: failureReason, zeitpunkt: endedAtIso, nurEinmal: true, grundVorAnspruch: true, auflegenAusser: [] },
-          auflegen: hangUpForCall({
-            call,
-            hangUp: auflegenNachEnde(call, (mitBeinen) =>
-              hangUpAction(auflegen, mitBeinen, providerCallSid) ?? elevenLabsHangUpAction(endActiveCall, mitBeinen),
-            ),
-            awaitAndPersistInboundElResult,
-          }),
+          auflegen: auflegenNachEnde(call, (mitBeinen) =>
+            hangUpAction(auflegen, mitBeinen, providerCallSid) ?? elevenLabsHangUpAction(endActiveCall, mitBeinen),
+          ),
         },
         { store, finishCall, terminateAndBillCall, billThunk },
       );
