@@ -1,9 +1,9 @@
-/* „Assistenten verbinden“: der Knopf im Kopfband und die Auswahl im Blatt (vorlage/handy/dashboard.css). */
+/* „Assistenten verbinden“: der Knopf in der Karte und die Auswahl im Blatt (vorlage/handy/dashboard.css). */
 .kb .kb-verbinden {
   justify-content: center;
   width: 100%;
   gap: 12px;
-  margin-top: 24px;
+  padding: 0 10px;
 }
 
 .kb-logos {
@@ -14,7 +14,7 @@
   width: 26px;
   height: 26px;
   margin-right: -6px;
-  box-shadow: 0 0 0 2px var(--wandweiss);
+  box-shadow: 0 0 0 2px var(--aubergine);
 }
 
 .kb-logos .lk:last-child {
@@ -172,29 +172,8 @@
   }
 }
 
-/* Ab 1100 px: Knopf oben rechts in der Kopfzeile, die Auswahl zweispaltig mit ganzen Namen. */
+/* Ab 1100 px: die Auswahl zweispaltig mit ganzen Namen. */
 @media (min-width: 1100px) {
-  .kb-innen {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    column-gap: 20px;
-  }
-
-  .kb-innen > * {
-    grid-column: 1 / -1;
-  }
-
-  .kb-innen > .kb-leiste {
-    grid-area: 1 / 1;
-  }
-
-  .kb .kb-innen > .kb-verbinden {
-    grid-area: 1 / 2;
-    width: auto;
-    margin-top: 0;
-  }
-
   .kb-zettel.kb-vb {
     width: min(860px, calc(100vw - 48px));
     max-width: none;
