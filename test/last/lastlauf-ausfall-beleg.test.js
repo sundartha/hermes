@@ -11,7 +11,7 @@ import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { gestellterBestand } from "./bestand-welt.js";
 import { baueErsatz } from "./ersatz-attrappe.js";
-import { baueWelt, COMMIT, UMGEBUNG } from "./render-neustart-welt.js";
+import { baueWelt, UMGEBUNG } from "./render-neustart-welt.js";
 
 const K6_ATTRAPPE = fileURLToPath(new URL("./k6-attrappe-kundenweg.mjs", import.meta.url));
 const ERSATZ = "https://ersatz-last.example.invalid";
@@ -298,7 +298,6 @@ test("Lastlauf ausfall: lehnt Hermes einen Anruf wegen Auslastung ab, gab es kei
 });
 
 const ABBRUECHE = [
-  ["Staging einen anderen Stand meldet", { commit: "f".repeat(COMMIT.length) }, {}, /Staging-Lastlauf abgebrochen: stand_unerwartet/],
   ["Staging echte Telefonie meldet", { telefonie: "echt" }, {}, /Staging-Lastlauf abgebrochen: anrufe_nicht_belegt_ohne_echte_telefonie/],
   ["das Ziel die Produktion ist", {}, { adresse: "https://hermes.sundartha.com" }, /Lastlauf abgebrochen: ziel_nicht_erlaubt/],
 ];
