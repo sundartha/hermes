@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { legeLaufendenAnrufAn } from "../anrufe/laufender-anruf.js";
 import { BOOTSTRAP_TENANT_ID, oeffneFassadeAufPglite } from "../pg-helpers.js";
 
 const BELEGUNGEN = 3;
@@ -8,11 +9,12 @@ const LESUNGEN = 3;
 const HOECHSTDAUER_S = 60;
 const MANDANT = "tenant_wecker";
 
-const { speicher } = await oeffneFassadeAufPglite();
+const { speicher, db } = await oeffneFassadeAufPglite();
 
 const laufendeWecker = () => process.getActiveResourcesInfo().filter((art) => art === "Timeout").length;
 
 async function belegenUndFreigeben(callId) {
+  await legeLaufendenAnrufAn((text, werte) => db.query(text, werte), { callId, tenantId: MANDANT });
   const { entscheidung } = await speicher.leitungsplaetze.belegenAusgehend({
     callId,
     tenantId: MANDANT,

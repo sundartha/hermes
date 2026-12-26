@@ -103,7 +103,7 @@ function starteElAnbieter() {
   }).then((attrappe) => ({ ...attrappe, melde: (id) => fertig.add(id) }));
 }
 
-test("Ende: ein abgeholtes ElevenLabs-Ergebnis gibt den Platz frei, ein noch laufendes Gespraech nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Ende: nach einem abgeholten ElevenLabs-Ergebnis ist der Platz frei, sobald beide Leitungen weg sind, ein noch laufendes Gespraech behaelt seinen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const anbieter = await starteElAnbieter();
   const srv = await starteHermesAufPglite({
     env: {
@@ -132,6 +132,8 @@ test("Ende: ein abgeholtes ElevenLabs-Ergebnis gibt den Platz frei, ein noch lau
     anbieter.melde(gebunden.elevenlabsConversationId);
     await beinLegtAuf(srv, callId);
     await anrufErreicht(warten, callId, (anruf) => anruf.status === "completed" && Boolean(anruf.billedAt) && Boolean(anruf.summary));
+    assert.equal(gewaehlt(await srv.leseSpeicher(), erstesWarten.body.callId), false, "die Leitung zu ElevenLabs besteht noch");
+    await beinLegtAuf(srv, callId, { vomElBein: true });
     await anrufErreicht(warten, erstesWarten.body.callId, (anruf) => Boolean(anruf.callControlId));
     const zweitesWarten = await rufeAn(srv, EL_PLAETZE_NUTZBAR, zielVon(901));
     assert.equal(zweitesWarten.status, HTTP_OK);

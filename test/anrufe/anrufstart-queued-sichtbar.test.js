@@ -13,6 +13,7 @@ import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 import { makeTelnyxSigner, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
+import { legeLaufendenAnrufAn } from "./laufender-anruf.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
 const HTTP_OK = 200;
@@ -234,6 +235,8 @@ test("queued: die Platztabelle wird nur nach Anrufen gefragt, die warten koennen
 test("queued: belegteAnrufe nennt nur Anrufe mit gueltigem Platz, im Speicher und in Postgres", async () => {
   const { db, runner } = await makePgTestStore();
   const anfrage = (callId) => ({ callId, tenantId: MANDANT, weg: "elevenlabs", maxDauerS: 60, hoechstzahlKunde: 2 });
+  const sql = (text, werte) => db.query(text, werte);
+  for (const callId of ["c_mit_platz", "c_frei_gegeben"]) await legeLaufendenAnrufAn(sql, { callId, tenantId: MANDANT });
   for (const plaetze of [speicher.makeLeitungsplaetze(), speicher.makePostgresLeitungsplaetze(runner)]) {
     await plaetze.belegenAusgehend(anfrage("c_mit_platz"));
     await plaetze.belegenAusgehend(anfrage("c_frei_gegeben"));

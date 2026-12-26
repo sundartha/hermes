@@ -4,6 +4,7 @@ import test from "node:test";
 
 import { LEITUNGSPLATZ_DB_FRIST_MS } from "../../src/begriffe/speicher.ts";
 import { makePostgresLeitungsplaetze } from "../../src/store.js";
+import { legeLaufendenAnrufAn } from "../anrufe/laufender-anruf.js";
 import { makePgTestStore, warteBis } from "../pg-helpers.js";
 
 const CALL_ID = "call_eingehend_bleibt";
@@ -14,7 +15,8 @@ const ZEITGRENZE_MS = 120_000;
 const weiter = () => new Promise((fertig) => setImmediate(fertig));
 
 async function runnerMitOffenemCommit() {
-  const { runner: pglite } = await makePgTestStore();
+  const { runner: pglite, db } = await makePgTestStore();
+  await legeLaufendenAnrufAn((text, werte) => db.query(text, werte), BELEGEN);
   const aufrufe = [];
   const zustand = { commitFertig: null, ereignisse: new EventEmitter() };
   const steuere = (echt) => ({

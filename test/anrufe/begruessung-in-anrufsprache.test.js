@@ -91,6 +91,7 @@ async function anrufUndAuflegen(t, srv, auftrag) {
   const callId = await anrufen(srv, auftrag);
   const inhalt = await initInhaltAufPglite(srv, { callId });
   await beinLegtAuf(srv, callId);
+  await beinLegtAuf(srv, callId, { vomElBein: true });
   await srv.warteBis(t, async () => {
     const { calls } = await srv.leseSpeicher();
     return !LAUFENDE_ANRUFE.has(calls.find((call) => call.id === callId)?.status);

@@ -481,7 +481,7 @@ test("3403-B5: Laesst sich eine Ablehnung nicht protokollieren, antwortet die Ro
   });
 });
 
-test("3403-B6: Scheitert das Auflegen beim Abbruch, nennt die Fehlerzeile die Nachricht und der Platz bleibt belegt", async () => {
+test("3403-B6: Scheitert das Auflegen beim Abbruch, nennt die Fehlerzeile die Nachricht, und der Kunde bekommt trotzdem cancelled", async () => {
   const aktiv = {
     id: "call_3403_b6",
     tenantId: TENANT,
@@ -489,11 +489,8 @@ test("3403-B6: Scheitert das Auflegen beim Abbruch, nennt die Fehlerzeile die Na
     direction: "outbound",
     twilioSid: "CA_3403_b6",
   };
-  const freigegeben = [];
-  const leitungsplaetze = { freigeben: (callId) => freigegeben.push(callId) };
   const store = { ...speicher, leseCall: async () => aktiv };
   const abhaengigkeiten = {
-    leitungsplaetze,
     hangUpAction: () => async () => {},
     terminateAndBillCall: async ({ onHangUpError }) => onHangUpError(new Error("auflegen-kaputt")),
   };
@@ -501,7 +498,6 @@ test("3403-B6: Scheitert das Auflegen beim Abbruch, nennt die Fehlerzeile die Na
     const res = await abbrechen(aktiv.id);
     assert.deepEqual(await res.json(), { status: "cancelled" });
     assert.deepEqual(zeileMit(fehlerzeilen, "[cancel]"), ["[cancel]", "auflegen-kaputt"]);
-    assert.deepEqual(freigegeben, []);
   });
 });
 

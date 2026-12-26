@@ -368,6 +368,7 @@ test("7775-K1/K2/K7/K3: scheitert das Ende beim Auflegen am gesperrten Speicher,
     "die nachgeholte Minute traegt den Zeitpunkt des Abhebens, nicht das Ende des Anrufs",
   );
 
+  for (const bein of [calleeVon(callId), elVon(callId)]) await sende(callId, "call.hangup", { bein });
   await abgehobenerAnruf(t);
   umgebung.srv = await srv.neustart();
   await abgehobenerAnruf(t);
