@@ -5,7 +5,7 @@ import { echtesDockerMitEingriff, ohneDocker } from "./nachbau-hilfe.js";
 import { git, standDesLaufs, vergleiche, weitererCommit } from "./vergleich-hilfe.js";
 
 const ZEITGRENZE_MS = 900_000;
-const FEHLERKENNZAHL = /^\| (Fehlerquote|verlorene Anrufe) \|/;
+const FEHLERKENNZAHL = /^\| (Fehler|verlorene Anrufe|abgelehnte Anrufe) \|/;
 
 test("Lasttest: verpasst eine Seite in einer Runde Starts, gibt es kein Urteil zur Leistung, der erste Satz sagt warum, und der Lauf bleibt grün", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (ohneDocker(t)) return;

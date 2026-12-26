@@ -18,7 +18,7 @@ function ergebnis(felder, nummer) {
 
 export function laeufe(felder = {}, anzahl = 3) {
   const nullen = Array.from({ length: anzahl }, () => 0);
-  return nullen.map((_, nummer) => ergebnis({ fehlerquoteProzent: nullen, verloreneAnrufe: nullen, ...felder }, nummer));
+  return nullen.map((_, nummer) => ergebnis({ httpFehlgeschlagen: nullen, ablaufFehler: nullen, abgelehnt: nullen, fehlerquoteProzent: nullen, verloreneAnrufe: nullen, ...felder }, nummer));
 }
 
 export function ersterSatz({ markdown }) {

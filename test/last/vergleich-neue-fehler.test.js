@@ -23,19 +23,19 @@ async function vergleicheStaende(t, last) {
 
 test("Lasttest: verliert der neue Stand einen Anruf, den der alte nicht verliert, endet der Lauf rot, und der ganze Bericht ist trotzdem da", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (ohneDocker(t)) return;
-  const lauf = await vergleicheStaende(t, { [ALT]: { ms: 1000 }, [NEU]: { ms: 500, fehler: { 2: { verloreneAnrufe: 1 } } } });
+  const lauf = await vergleicheStaende(t, { [ALT]: { ms: 1000 }, [NEU]: { ms: 500, fehler: { 2: { anrufe_beendet: 59 } } } });
   assert.equal(lauf.status, EXIT_NEUE_FEHLER, `ein neuer verlorener Anruf macht den Lauf rot:\n${lauf.ausgabe}`);
   assert.match(lauf.satz, /schlechter: verlorene Anrufe/i);
   assert.match(lauf.zusammenfassung, /^\| verlorene Anrufe \| 0 \| 0\.333 \| – \| schlechter \|$/m);
   assert.match(lauf.zusammenfassung, /^\| route_place_call \| 1000 ms \| 500 ms \| -50 % \| besser \|/m);
 });
 
-test("Lasttest: haben beide Stände gleich viele Fehler und ist der neue nur langsamer, steht das im ersten Satz, und der Lauf bleibt grün", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Lasttest: haben beide Stände gleich viele Fehler bei verschieden vielen Anfragen und ist der neue nur langsamer, steht das im ersten Satz, und der Lauf bleibt grün", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (ohneDocker(t)) return;
-  const fehler = { fehlerquoteProzent: 2, verloreneAnrufe: 1 };
-  const lauf = await vergleicheStaende(t, { [ALT]: { ms: 10, fehler: { 1: fehler } }, [NEU]: { ms: 1000, fehler: { 3: fehler } } });
+  const fehler = { ablauf_fehler: 2, anrufe_beendet: 59 };
+  const lauf = await vergleicheStaende(t, { [ALT]: { ms: 10, fehler: { 1: fehler } }, [NEU]: { ms: 1000, fehler: { 3: { ...fehler, http_reqs: 1100 } } } });
   assert.equal(lauf.status, 0, `langsamer allein macht den Lauf nicht rot:\n${lauf.ausgabe}`);
   assert.match(lauf.satz, /schlechter: Durchschnitt route_/i);
-  assert.match(lauf.zusammenfassung, /^\| Fehlerquote \| .* \| kein Unterschied \|$/m);
+  assert.match(lauf.zusammenfassung, /^\| Fehler \| .* \| kein Unterschied \|$/m);
   assert.match(lauf.zusammenfassung, /^\| verlorene Anrufe \| .* \| kein Unterschied \|$/m);
 });
