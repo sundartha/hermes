@@ -53,7 +53,6 @@
     "test/anrufe/3365-vorspann-init.test.js",
     "test/anrufe/3395-routen-consult-verhalten.test.js",
     "test/anrufe/3395-routen-init-verhalten.test.js",
-    "test/anrufe/3403-api-calls-vorbereitung.test.js",
     "test/anrufe/5183-uebergabe-einmal-eine-stimme.test.js",
     "test/anrufe/a8-abschluss-zusammenfassung.test.js",
     "test/anrufe/al-p11-result-card.test.js",

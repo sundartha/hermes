@@ -1,19 +1,14 @@
 ---
-// Abo auf dem hellen Blatt: was gilt und wohin es geht. Alles zum Geld steht in /app/bezahlen.
-import "../../styles/kundenbereich/abo.css";
+// Zeile der Karte: was beim Abo gilt und der eine Weg dorthin. Alles zum Geld steht in /app/bezahlen.
 import { PAYMENT_PAGE_PATH } from "../../lib/routes.js";
 import { t } from "../../lib/i18n.js";
 ---
 
-<section class="kb-abo" id="kb-abo" aria-labelledby="kb-abo-titel" hidden>
+<section class="kb-posten" aria-labelledby="kb-abo-titel">
   <h2 id="kb-abo-titel" data-i18n="konto.aboTitel">{t("konto.aboTitel", "en")}</h2>
-  <p data-i18n="konto.aboText">{t("konto.aboText", "en")}</p>
-  <p id="kb-abo-stand" hidden></p>
-  <p class="kb-abo-knoepfe">
-    <a class="kb-knopf kb-knopf-dunkel" id="kb-zahlung" href={PAYMENT_PAGE_PATH} data-i18n="konto.zahlungKlaeren">{t("konto.zahlungKlaeren", "en")}</a>
-    <a class="kb-knopf kb-knopf-dunkel" id="kb-aufpro" href={PAYMENT_PAGE_PATH} data-i18n="konto.aufPro">{t("konto.aufPro", "en")}</a>
-    <a class="kb-verwalten" id="kb-verwalten" href={PAYMENT_PAGE_PATH} data-i18n="konto.aboVerwalten">{t("konto.aboVerwalten", "en")}</a>
-  </p>
+  <p class="kb-wert" id="kb-abo-wert"></p>
+  <a class="kb-tun" id="kb-abo-weg" href={PAYMENT_PAGE_PATH}></a>
+  <p class="kb-dazu" id="kb-abo-ende"></p>
 </section>
 
 <script>
