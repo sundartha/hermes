@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { register } from "node:module";
 import { test } from "node:test";
 
@@ -14,7 +13,6 @@ import { fuehreMitRenderAus } from "./staging-lauf.js";
 import { statusAntwort } from "./staging-soll.js";
 import { COMMIT, ERSATZ, messwertAntwort, METRIK_ADRESSE, UMGEBUNG } from "./staging-zugaenge.js";
 
-const STAGING = readFileSync(new URL("../../.github/workflows/staging.yml", import.meta.url), "utf8");
 const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
 const SEKUNDEN_JE = Object.freeze({ s: 1, m: 60, h: 3600 });
@@ -112,12 +110,6 @@ async function laufeOhneAbbruch(optionen) {
   }
 }
 
-function job(name) {
-  const treffer = STAGING.match(new RegExp(`^  ${name}:\\n([\\s\\S]*?)(?=^  [a-z]+:\\n|(?![\\s\\S]))`, "m"));
-  assert.ok(treffer, `Job ${name} fehlt in staging.yml`);
-  return treffer[1];
-}
-
 const PROFILE = [
   ["kurz", { executor: "constant-arrival-rate", timeUnitS: 60, preAllocatedVUs: 10, maxVUs: 10, rate: 1, dauerS: 120 }],
   ["last", { executor: "constant-arrival-rate", timeUnitS: 60, preAllocatedVUs: 10, maxVUs: 32, rate: 4, dauerS: 1800 }],
@@ -203,36 +195,6 @@ for (const art of ["kurz", "last", "spitze", "dauer", "ausfall", "grenzen", "ver
   }
 }
 
-test("A2-A4 Workflow: die Eingabe art kennt kurz, last, spitze, dauer, stress, ausfall und grenzen und hat keine Adresse", () => {
-  assert.match(STAGING, /^ {6}art:\n {8}description: .+\n {8}type: choice\n {8}default: kurz\n {8}options:\n {10}- kurz\n {10}- last\n {10}- spitze\n {10}- dauer\n {10}- stress\n {10}- ausfall\n {10}- grenzen\n/m);
-});
-
-test("A2-A4 Workflow: der Lastlauf reicht die Art und die Ersatz-Werte als Umgebungswerte weiter", () => {
-  const text = job("lastlauf");
-  assert.match(text, /^ {10}ART: \$\{\{ inputs\.art \}\}$/m);
-  assert.match(text, /run: node scripts\/last\/staging\.mjs k6$/m);
-  assert.equal(new Set([...text.matchAll(/secrets\.(\w+)/g)].map((treffer) => treffer[1])).size, 6, "Status-Token, Ersatz-Zugang, Metrik-Zugang, Render-Schluessel und Datenbankadresse");
-  assert.deepEqual([...text.matchAll(/vars\.(\w+)/g)].map((treffer) => treffer[1]), ["STAGING_ERSATZ_ADRESSE"]);
-});
-
-function fristFuer(art) {
-  const zeile = job("lastlauf").match(/^ {4}timeout-minutes: \$\{\{ (.+) \}\}$/m);
-  assert.ok(zeile, "timeout-minutes haengt an der Art");
-  const zweige = [...zeile[1].matchAll(/inputs\.art == '(\w+)' && (\d+)/g)];
-  const treffer = zweige.find((zweig) => zweig[1] === art);
-  return treffer ? Number(treffer[2]) : Number(zeile[1].match(/\|\| (\d+)$/)[1]);
-}
-
-for (const [art] of IM_WORKFLOW) {
-  test(`A2 Workflow: die Frist fuer ${art} reicht fuer das Profil, den Auslauf der letzten Kunden, das Ausliefern von Ersatz-Server und Staging und 3 Minuten Reserve fuer Checkout, Installation, Vorabpruefungen und Ergebnis`, async () => {
-    const profil = await kundenProfil(art);
-    const dauerS = profil.stages ? profil.stages.reduce((summe, stufe) => summe + sekunden(stufe.duration), 0) : sekunden(profil.duration);
-    const auslaufS = sekunden(profil.gracefulStop);
-    const noetigS = AUSLIEFERN_HOECHSTENS_S + dauerS + auslaufS + FRIST_RESERVE_MIN * SEKUNDEN_JE.m;
-    assert.ok(fristFuer(art) * SEKUNDEN_JE.m >= noetigS, `Frist ${fristFuer(art)} min fuer ${AUSLIEFERN_HOECHSTENS_S} s Ausliefern, ${dauerS} s Last, ${auslaufS} s Auslauf und ${FRIST_RESERVE_MIN} min Reserve`);
-  });
-}
-
 const AUSLAEUFE = [...["kurz", "last", "spitze", "dauer", "stress", "grenzen", "vergleich"].map((art) => [art, AUSLAUF_MIN]), ["ausfall", AUSLAUF_AUSFALL_MIN]];
 
 for (const [art, minuten] of AUSLAEUFE) {
@@ -242,12 +204,11 @@ for (const [art, minuten] of AUSLAEUFE) {
   });
 }
 
-test("A2 Workflow: die Frist fuer stress reicht fuer das Ausliefern von Ersatz-Server und Staging, alle 13 Stufen (11 steigende, Ueberlast, Erholung) samt Auslauf der letzten Kunden je Stufe, 5 Minuten Nachschau offener Anrufe und 15 Minuten Reserve fuer k6-Start, Metriken und Vorabpruefungen", async () => {
-  const profil = await kundenProfil("stress");
-  const stufeS = sekunden(profil.duration) + sekunden(profil.gracefulStop);
-  const noetigS = AUSLIEFERN_HOECHSTENS_S + STRESS_STUFEN * stufeS + (STRESS_NACHSCHAU_MIN + STRESS_RESERVE_MIN) * SEKUNDEN_JE.m;
-  assert.ok(fristFuer("stress") * SEKUNDEN_JE.m >= noetigS, `Frist ${fristFuer("stress")} min fuer ${AUSLIEFERN_HOECHSTENS_S} s Ausliefern, ${STRESS_STUFEN} Stufen zu je ${stufeS} s, ${STRESS_NACHSCHAU_MIN} min Nachschau und ${STRESS_RESERVE_MIN} min Reserve`);
-});
+function fristFuer(art) {
+  const eintrag = artJobs(ladeLasttest()).find((kandidat) => kandidat.art === art);
+  assert.ok(eintrag, `der Ablauf „Lasttest“ hat einen Job für ${art}`);
+  return eintrag.job["timeout-minutes"];
+}
 
 async function noetigInDerReiheS(art) {
   const profil = await kundenProfil(art);
@@ -259,9 +220,7 @@ async function noetigInDerReiheS(art) {
 
 for (const art of ["kurz", "last", "spitze", "stress", "dauer", "ausfall", "grenzen"]) {
   test(`Lasttest: die Frist des Jobs für ${art} reicht für Ausliefern, Last, Auslauf und Reserve und bleibt unter den 6 Stunden, die GitHub einem Job gibt`, async () => {
-    const eintrag = artJobs(ladeLasttest()).find((kandidat) => kandidat.art === art);
-    assert.ok(eintrag, `der Ablauf „Lasttest“ hat einen Job für ${art}`);
-    const frist = eintrag.job["timeout-minutes"];
+    const frist = fristFuer(art);
     const noetigS = await noetigInDerReiheS(art);
     assert.ok(frist * SEKUNDEN_JE.m >= noetigS, `Frist ${frist} min für ${noetigS} s`);
     assert.ok(frist < GITHUB_HOECHSTENS_MIN, `Frist ${frist} min`);

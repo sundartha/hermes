@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { ladeLasttest, VON_HAND } from "../helpers/lasttest-reihe.js";
 import { EREIGNISSE, brichtAb, gruppe, workflow } from "../helpers/workflow-ausdruck.js";
 
 const STAGING = workflow("staging.yml");
-const LASTLAUF = STAGING.jobs.lastlauf;
-const EINGAENGE_HANDSTART = STAGING.on.workflow_dispatch.inputs;
-const ARTEN = ["kurz", "last", "spitze", "dauer", "stress"];
-const HANDSTART_OHNE_LASTLAUF = { github: { event_name: "workflow_dispatch" }, inputs: { lastlauf: false, art: "kurz", alarmprobe: false, absichtlich_rot: false } };
-const HANDSTART_MIT_LASTLAUF = { github: { event_name: "workflow_dispatch" }, inputs: { lastlauf: true, art: "last", alarmprobe: false, absichtlich_rot: false } };
+const LASTTEST = ladeLasttest();
+const REIHE = VON_HAND("voll");
+const HANDSTART = { github: { event_name: "workflow_dispatch" }, inputs: { alarmprobe: false, absichtlich_rot: false } };
 const PUSH = { github: EREIGNISSE.push, inputs: {} };
 const NACHTLAUF = { github: EREIGNISSE.schedule, inputs: {} };
 
@@ -19,23 +18,24 @@ function stagingGruppe(name, kontext) {
 }
 
 test("Ein Merge deployt Staging erst nach dem laufenden Lastlauf und bricht ihn nicht ab, umgekehrt ebenso", () => {
-  assert.equal(stagingGruppe("staging", PUSH), stagingGruppe("lastlauf", HANDSTART_MIT_LASTLAUF), "Deploy und Lastlauf müssen dieselbe Gruppe belegen, sonst rollt ein Merge Staging mitten in der Messung neu aus");
+  assert.equal(stagingGruppe("staging", PUSH), gruppe(LASTTEST.concurrency, REIHE), "Deploy und Lastlauf müssen dieselbe Gruppe belegen, sonst rollt ein Merge Staging mitten in der Messung neu aus");
   assert.equal(brichtAb(STAGING.jobs.staging.concurrency, PUSH), false, "der Deploy darf den laufenden Lastlauf nicht abbrechen");
-  assert.equal(brichtAb(LASTLAUF.concurrency, HANDSTART_MIT_LASTLAUF), false, "der Lastlauf darf den laufenden Deploy nicht abbrechen");
+  assert.equal(brichtAb(LASTTEST.concurrency, REIHE), false, "der Lastlauf darf den laufenden Deploy nicht abbrechen");
 });
 
-for (const [name, kontext] of [["Nachtlauf", NACHTLAUF], ["Handstart", HANDSTART_OHNE_LASTLAUF]]) {
+for (const [name, kontext] of [["Nachtlauf", NACHTLAUF], ["Handstart", HANDSTART]]) {
   test(`Auch der Deploy im ${name} wartet, bis Staging frei ist, und bricht nichts ab`, () => {
-    assert.equal(stagingGruppe("staging", kontext), stagingGruppe("lastlauf", HANDSTART_MIT_LASTLAUF), `der Deploy im ${name} muss dieselbe Gruppe belegen wie der Lastlauf`);
+    assert.equal(stagingGruppe("staging", kontext), gruppe(LASTTEST.concurrency, REIHE), `der Deploy im ${name} muss dieselbe Gruppe belegen wie der Lastlauf`);
     assert.equal(brichtAb(STAGING.jobs.staging.concurrency, kontext), false);
   });
 }
 
 test("Warten mehrere Deploys und Lastläufe auf Staging, wird keiner davon abgebrochen", () => {
-  const belegt = stagingGruppe("lastlauf", HANDSTART_MIT_LASTLAUF);
+  const belegt = gruppe(LASTTEST.concurrency, REIHE);
   const mitglieder = Object.entries(STAGING.jobs).filter(([, job]) => job.concurrency && gruppe(job.concurrency, PUSH) === belegt);
-  assert.deepEqual(mitglieder.map(([name]) => name).sort(), ["lastlauf", "staging"], "genau Deploy und Lastlauf belegen Staging");
+  assert.deepEqual(mitglieder.map(([name]) => name).sort(), ["staging"], "im Ablauf „staging“ belegt genau der Deploy Staging");
   for (const [name, job] of mitglieder) assert.equal(job.concurrency.queue, "max", `ohne queue: max am Job ${name} bricht GitHub den wartenden Eintrag ab, sobald ein weiterer dazukommt`);
+  assert.equal(LASTTEST.concurrency.queue, "max", "ohne queue: max am Ablauf „Lasttest“ bricht GitHub den wartenden Eintrag ab, sobald ein weiterer dazukommt");
 });
 
 test("Warten mehrere Merges, läuft danach nur der neueste, und der laufende wird nicht abgebrochen", () => {
@@ -46,7 +46,7 @@ test("Warten mehrere Merges, läuft danach nur der neueste, und der laufende wir
 
 test("Ein Merge ohne nötigen Deploy belegt Staging nicht, und kein Lauf wartet auf sich selbst", () => {
   assert.equal(STAGING.jobs.entscheiden.concurrency, undefined, "die Entscheidung, ob gebaut wird, braucht Staging nicht");
-  const kontexte = [PUSH, NACHTLAUF, HANDSTART_OHNE_LASTLAUF, HANDSTART_MIT_LASTLAUF];
+  const kontexte = [PUSH, NACHTLAUF, HANDSTART];
   const workflowGruppen = kontexte.map((kontext) => gruppe(STAGING.concurrency, kontext));
   for (const [name, job] of Object.entries(STAGING.jobs)) {
     if (!job.concurrency) continue;
@@ -54,16 +54,9 @@ test("Ein Merge ohne nötigen Deploy belegt Staging nicht, und kein Lauf wartet 
   }
 });
 
-test("Nachtlauf und Handstart ohne Lastlauf behalten ihre eigene Gruppe und brechen nichts ab", () => {
+test("Nachtlauf und Handstart behalten ihre eigene Gruppe und brechen nichts ab", () => {
   assert.equal(gruppe(STAGING.concurrency, NACHTLAUF), "staging-schedule");
   assert.equal(brichtAb(STAGING.concurrency, NACHTLAUF), false);
-  assert.equal(gruppe(STAGING.concurrency, HANDSTART_OHNE_LASTLAUF), "staging-workflow_dispatch");
-  assert.equal(brichtAb(STAGING.concurrency, HANDSTART_OHNE_LASTLAUF), false);
-});
-
-test("Die Beschreibung der Lastart verweist auf scripts/last/arten.mjs und schreibt keine Raten oder Dauern ab", () => {
-  const beschreibung = EINGAENGE_HANDSTART.art.description;
-  assert.ok(beschreibung.includes("scripts/last/arten.mjs"), "die Beschreibung von art verweist auf scripts/last/arten.mjs");
-  for (const art of ARTEN) assert.ok(beschreibung.includes(art), `die Beschreibung nennt die Art ${art}`);
-  assert.doesNotMatch(beschreibung, /\d/, "die Beschreibung von art enthält keine abgeschriebenen Zahlen");
+  assert.equal(gruppe(STAGING.concurrency, HANDSTART), "staging-workflow_dispatch");
+  assert.equal(brichtAb(STAGING.concurrency, HANDSTART), false);
 });

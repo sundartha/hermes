@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { register } from "node:module";
 import { test } from "node:test";
 
@@ -13,7 +12,6 @@ import { fuehreMitRenderAus } from "./staging-lauf.js";
 import { statusAntwort } from "./staging-soll.js";
 import { COMMIT, ERSATZ, messwertAntwort, UMGEBUNG as ZUGAENGE } from "./staging-zugaenge.js";
 
-const STAGING = readFileSync(new URL("../../.github/workflows/staging.yml", import.meta.url), "utf8");
 const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
 const JETZT_MS = 1_800_000_000_000;
@@ -728,10 +726,3 @@ for (const adresse of ["https://hermes.sundartha.com", "https://vodafone-agent.o
     assert.deepEqual(stand.k6, []);
   });
 }
-
-test("A5 Workflow: art kennt stress, der Lauf reicht den Metrik-Zugang weiter und laedt die Kurve hoch", () => {
-  assert.match(STAGING, /^ {10}- dauer\n {10}- stress\n/m);
-  assert.match(STAGING, /^ {10}STAGING_METRIK_URL: \$\{\{ secrets\.STAGING_METRIK_URL \}\}$/m);
-  assert.match(STAGING, /^ {10}STAGING_METRIK_TOKEN: \$\{\{ secrets\.STAGING_METRIK_TOKEN \}\}$/m);
-  assert.match(STAGING, /if: \$\{\{ always\(\) && inputs\.art == 'stress' \}\}\n {8}uses: actions\/upload-artifact@[0-9a-f]{40}\n {8}with:\n {10}name: kapazitaetskurve\n {10}path: kapazitaetskurve\.json\n {10}if-no-files-found: ignore/);
-});

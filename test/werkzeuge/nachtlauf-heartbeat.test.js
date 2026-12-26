@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { after, test } from "node:test";
 
+import { workflow } from "../helpers/workflow-ausdruck.js";
+
 const WORKFLOW = readFileSync(new URL("../../.github/workflows/staging.yml", import.meta.url), "utf8");
 const NAME = "BETTER_STACK_HEARTBEAT_NACHTLAUF";
 const PRIVILEGIERTER_PORT_OHNE_LAUSCHER = "http://127.0.0.1:2/geheim-pfad";
@@ -116,5 +118,6 @@ test("Workflow: genau ein Schritt Heartbeat Nachtlauf hinter der Prüfung, nur b
   assert.equal(WORKFLOW.match(/- name: Heartbeat/g).length, 1);
   const schritt = WORKFLOW.indexOf("- name: Heartbeat Nachtlauf");
   assert.ok(schritt > WORKFLOW.indexOf("deploy-weg.mjs staging --commit"));
-  assert.ok(schritt < WORKFLOW.indexOf("\n  lastlauf:\n"));
+  const { staging } = workflow("staging.yml").jobs;
+  assert.ok(staging.steps.some(({ name }) => name === "Heartbeat Nachtlauf"), "der Heartbeat gehört zum Job staging");
 });
