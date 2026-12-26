@@ -91,14 +91,25 @@ Vor dem ersten Kunden prüft der Lauf alles, was er braucht (`scripts/last/vorab
 | `abfragen_…` | siehe „Teuerste Datenbankabfragen“ |
 | `ersatz_…` | siehe nächste Tabelle |
 
-Fehlerquote, Rückfrage-Anteil und Gesprächsdauer stellt jeder Staging-Lastlauf, jeder Teil des Bestands und der Nachbau vor dem ersten Kunden selbst ein (`POST /ersatz/einstellungen`) und liest sie über `GET /status` zurück. Von Hand ist nichts zu setzen. Die Werte stehen in `scripts/last/arten.mjs` (`ERSATZ_WERTE_LASTLAUF`, `ERSATZ_WERTE_BESTAND`). Klappt das nicht, startet keine Last:
+Fehlerquote, Rückfrage-Anteil, Gesprächsdauer und Wartezeiten stellt jeder Staging-Lastlauf, jeder Teil des Bestands und der Nachbau vor dem ersten Kunden selbst ein (`POST /ersatz/einstellungen`) und liest sie über `GET /status` zurück. Von Hand ist nichts zu setzen. Die Werte stehen in `scripts/last/arten.mjs` (`ERSATZ_WERTE_LASTLAUF`, `ERSATZ_WERTE_BESTAND`). Klappt das nicht, startet keine Last:
 
 | Grund | Was zu tun ist |
 |---|---|
 | `ersatz_veraltet` | Der Ersatz kennt den Weg noch nicht. `hermes-ersatz` bei Render auf den Stand des Laufs ausliefern. |
-| `ersatz_einstellungen_nicht_bestaetigt` | Die Meldung nennt den HTTP-Status des Setzens oder Name, Soll und Ist. |
+| `ersatz_einstellungen_nicht_bestaetigt` | Die Meldung nennt den HTTP-Status des Setzens oder Name, Soll und Ist. Bei `400` kennt der Ersatz eine der Einstellungen noch nicht: `hermes-ersatz` bei Render auf den Stand des Laufs ausliefern. |
 | `ersatz_zugang_abgelehnt` | `STAGING_ERSATZ_ZUGANG` stimmt nicht mit `ERSATZ_ZUGANG` überein. |
 | `ersatz_nicht_erreichbar` | Prüfen, ob `hermes-ersatz` läuft und `STAGING_ERSATZ_ADRESSE` stimmt. |
+
+### Wartezeiten und Budgets
+
+Jeder Lastlauf und der Nachbau fahren mit `wartezeiten: echt`, der Bestand wird mit `aus` angelegt. Bewertet wird nur der Anteil von Hermes:
+
+- **Budget:** Wartet eine Route auf einen Anbieter, steigt ihr Budget um die hinterlegte p95-Wartezeit dieser Wege. Das betrifft `route_place_call` (Sprachausgabe und Wählen) und `route_app_login` (Anmeldung bei WorkOS). Budgets und Zuordnung stehen in `scripts/last/ergebnis.js`, die Wartezeiten in `scripts/ersatz/wartezeiten.mjs`. `istMs` und `mittelMs` bleiben die vollen Messwerte.
+- **Kapazitätskurve:** `httpP95Ms` ist die höchste p95 der Routen mit Budget, nach Abzug derselben Wartezeit.
+- **Ältere Ergebnisse** von `route_place_call` und `route_app_login` aus Läufen ohne Wartezeiten sind nicht vergleichbar.
+- **Wenige Anrufe:** Die p95 liegt dann fast beim höchsten Wert. Ein kurzer Lauf kann deshalb selten rot werden, ohne dass Hermes langsamer ist.
+- **Leere Datenbank:** Der erste Anruf wartet zusätzlich einmal auf das Sprachmodell, das die Oberflächentexte erzeugt. Im Nachbau trifft das jeden Stand.
+- **Vorab-Briefing:** Das Budget rechnet nicht mit einer Wartezeit auf das Sprachmodell. In `staging-last` darf das Briefing deshalb nicht über den Ersatz laufen (`LLM_PROVIDER=deepseek` wie in `render-staging.yaml`), sonst reißt `route_place_call` sein Budget.
 
 Auf dem Staging-Hermes muss `LOGIN_RATE_LIMIT_PER_MIN` (Quelle: `src/konfiguration/rohwerte-auth.ts`) höher stehen als das Doppelte der höchsten Kundenrate je Minute der gewählten Art (Quelle: `scripts/last/arten.mjs`): Jeder Kunde schickt zwei `/auth`-Anfragen von derselben Adresse (Start und Rückleitung des Logins), jeder Web-Besuch noch einmal zwei (die Besuche steigen mit der Zahl der angelegten Kunden, Anteil: `ANTEILE` in `scripts/last/arten.mjs`), dazu kommt die eine Vorabprüfung. In `spitze` melden sich außerdem die Neukunden der Welle (Szenario `neukunden`) zugleich an. Sonst endet jeder Kunde über der Grenze mit `login_begrenzt`.
 

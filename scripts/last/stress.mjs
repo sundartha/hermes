@@ -1,4 +1,5 @@
 import { ersterEngpass, gerissenerStau, GRENZEN, STAU_SCHLUESSEL } from "./engpass.mjs";
+import { anbieterWartezeitMs } from "./ergebnis.js";
 import { EVENTLOOP_METRIK, fensterSeit, leseEndwertWennGemeldet, leseHoechstwert, leseHoechstwertWennGemeldet } from "./metrik.mjs";
 import { gueltigkeit } from "./ressourcen.mjs";
 import { bewerteLauf } from "./schwellen.mjs";
@@ -24,9 +25,9 @@ async function leseWerte(metriken, lies) {
   return Object.fromEntries(await Promise.all(metriken.map(async ([schluessel, name]) => [schluessel, await lies(name)])));
 }
 
-function hoechsteRoute(routen) {
+function hoechsterAnteilVonHermes(routen, wartezeiten) {
   const bewertet = (routen ?? []).filter((route) => route.budgetMs !== null);
-  return Math.max(...bewertet.map((route) => route.istMs));
+  return Math.max(...bewertet.map((route) => Math.max(0, route.istMs - anbieterWartezeitMs(route.name, wartezeiten))));
 }
 
 async function messeStufe({ rate, nummer, leseHoechst, fuehreAus, k6Befehl, konfiguration, jetztMs, zugang }) {
@@ -39,7 +40,7 @@ async function messeStufe({ rate, nummer, leseHoechst, fuehreAus, k6Befehl, konf
     anrufeJeMinute: rate,
     kundenwege: ergebnis.kundenwege,
     fehlerquoteProzent: ergebnis.fehlerquoteProzent,
-    httpP95Ms: hoechsteRoute(ergebnis.routen),
+    httpP95Ms: hoechsterAnteilVonHermes(ergebnis.routen, konfiguration.wartezeiten),
     ...(await leseWerte(METRIKEN, (name) => leseHoechst(zugang, name, fensterS))),
     ersatzCpuHoechstProzent: ressourcen.ersatz.cpuProzent.hoechst ?? null,
     schwellen: urteil.gruende,

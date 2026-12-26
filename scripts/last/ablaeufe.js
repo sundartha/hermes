@@ -289,7 +289,7 @@ export function grenzeMinuten() {
 }
 
 export function handleSummary(daten) {
-  const ergebnis = baueErgebnis(daten, konfig.kundenweg === true ? STAGING_ROUTEN : CI_ROUTEN);
+  const ergebnis = baueErgebnis(daten, konfig.kundenweg === true ? STAGING_ROUTEN : CI_ROUTEN, konfig.wartezeiten);
   if (Object.hasOwn(szenarien, "kunde")) ergebnis.kundenwege = zaehleKundenwege(daten);
   return { [UMGEBUNG.LAST_ERGEBNIS]: JSON.stringify(ergebnis) };
 }
