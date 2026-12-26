@@ -120,7 +120,7 @@ interface Speicher extends Endespeicher {
   markInboundElFallback: (callId: string, zeitpunkt: string) => unknown;
   recordWebhookAnchors: (callId: unknown, anchors: string[]) => unknown;
   leitungsplaetze: {
-    belegenEingehend: (anfrage: { callId: string; tenantId: string; weg: string; maxDauerS: number }) => unknown;
+    belegenEingehend: (anfrage: { callId: string; tenantId: string; weg: string }) => unknown;
   };
 }
 
@@ -783,7 +783,7 @@ async function nimmEingehendAn(req: Aufruf, res: Antwort, deps: EingangDeps): Pr
     } finally {
       await store.persistCall(angelegt.id);
     }
-    store.leitungsplaetze.belegenEingehend({ callId: angelegt.id, tenantId, weg: pfad.weg, maxDauerS: maxDurationS });
+    store.leitungsplaetze.belegenEingehend({ callId: angelegt.id, tenantId, weg: pfad.weg });
     armiereAbAbheben({ call: angelegt, sid: body.CallSid }, deps);
     await pfad.antworte({ res, call: angelegt, locale }, deps);
   } catch (err) {
