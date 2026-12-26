@@ -26,7 +26,6 @@ export {
   remainingMaxDurationMs,
   classifyCallTime,
   cappedEndedAtMs,
-  carrierEndMsOf,
   FROM_SOURCE,
   openingLineHash,
 } from "../begriffe/eingang.ts";
@@ -172,7 +171,7 @@ export function neuerAnruf(
     consultPolledAtMs: 0,
     telnyxConversationId: null,
     elevenlabsConversationId: null,
-    elBoundAt: null, elFallbackAt: null, elNachlaufStartedAt: null,
+    elBoundAt: null, elFallbackAt: null,
     sipCallId: null, instanz: instanz || null,
     costProfile: null,
     appointmentDate: null,
@@ -263,15 +262,11 @@ function istKanonischerIsoZeitpunkt(wert) {
   return new Date(wert).toISOString() === wert;
 }
 
-const markOnceAt = (fieldName) => (state, callId, atIso) => {
+export function markInboundElFallback(state, callId, atIso) {
   const call = getCall(state, callId);
   if (!istKanonischerIsoZeitpunkt(atIso)) return { call, changed: false };
-  return setOnceTimestamp(call, fieldName, atIso);
-};
-
-export const markInboundElFallback = markOnceAt("elFallbackAt");
-
-export const markInboundElNachlaufStarted = markOnceAt("elNachlaufStartedAt");
+  return setOnceTimestamp(call, "elFallbackAt", atIso);
+}
 
 const BRUECKENFELDER = Object.freeze(["answeredAt", "elevenlabsConversationId", "elBoundAt"]);
 

@@ -34,16 +34,21 @@ Werkzeugliste verlaesst:
 NICHT Teil des Vertrags (bewusst, weil sie kein Kompatibilitaetsmerkmal sind):
 Beschreibungen, Titel, server-instructions, `_meta`-Texte (z.B. die
 Aufruf-Statuszeilen), CSP und `ui.domain` der Widgets, der Inhalt von
-Werkzeug-Ergebnissen. Was davon anderswo gepinnt ist: die Annotations
-(`test/gemeinsam/mcp-tool-annotations.test.js`), die Texte von `place_call`
-(`test/gemeinsam/openai-t2-16-place-call-texte.test.js`) und der Kern der server-instructions
-(`test/gemeinsam/openai-t2-17-instructions-kern.test.js`). Die Code-Verweise der Inventar-Doku
-(`docs/OPENAI-TOOL-INVENTORY.md`) zeigen auf Namen (`datei#name`), nicht auf Zeilen; Titel,
-Annotationen und Werkzeugmengen dort misst weiterhin `tools/openai-doku-pruefen.mjs` (Faelle
-"p10a Anzahl am Draht", "p10a Titel und Hinweise", "p10a Bedingung"; CI-Schritt "OpenAI-Doku" im
-Job `pruefungen`) gegen `tools/list` ueber HTTP und stdio; nur die Code-Verweise selbst prueft
-nichts mehr. Die Beschreibungen von `get_call_status` und `list_action_items` haelt kein Test mehr
-woertlich fest; `test/gemeinsam/openai-t2-01-widget-resource-meta.test.js` prueft nur noch, dass HTTP und
+Werkzeug-Ergebnissen. Was davon trotzdem geprueft wird:
+
+- Annotations: `test/gemeinsam/mcp-tool-annotations.test.js`.
+- Titel, Beschreibungen und Aufruf-Statuszeilen der Werkzeuge: `test/sicherheit/werkzeugtexte.test.js`
+  vergleicht sie woertlich mit `test/sicherheit/werkzeugtexte.json`. Eine gewollte Aenderung zieht
+  diese Datei nach.
+- Inhalt der server-instructions und Werkzeugtexte, ohne festen Wortlaut:
+  `test/gemeinsam/mcp-kompatibilitaetsvertrag.test.js` prueft je Profil, dass sie nur angebotene
+  Werkzeuge nennen, dass die Zweckregel in den Anweisungen und ihre Kurzfassung in `place_call` steht,
+  dass die Ausschluesse und `not-placed` in den ersten 512 Zeichen der Anweisungen stehen und dass
+  kein Text fremde Marken oder Werbewoerter enthaelt.
+
+Die Inventar-Doku (`docs/OPENAI-TOOL-INVENTORY.md`) prueft nichts mehr gegen `tools/list`; Titel,
+Annotationen, Werkzeugmengen und Code-Verweise (`datei#name`) dort zieht man von Hand nach.
+`test/gemeinsam/openai-t2-01-widget-resource-meta.test.js` prueft, dass HTTP und
 stdio denselben vollen Draht (`tools/list`, `resources/list`, jedes `resources/read`, mit
 `MCP_UI_ENABLED`) liefern. Den Text
 von `get_call_status` zitiert ausserdem `docs/OPENAI-POLICY-ABGLEICH.md` ("duration and the

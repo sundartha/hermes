@@ -108,8 +108,9 @@ export function billThunk(
 ): AbrechnungsSchritt {
   return (beendet) => {
     const fertigMit = (gelesen: unknown) => finishCall(mitAbhebezeit(gelesen, beendet));
-    const zeile = store.leseCallUngebunden ? store.leseCallUngebunden(callId) : store.getCall(callId);
-    return zeile instanceof Promise ? zeile.then(fertigMit) : fertigMit(zeile);
+    const lese = () => (store.leseCallUngebunden ? store.leseCallUngebunden(callId) : store.getCall(callId));
+    const zeile = lese();
+    return zeile instanceof Promise ? zeile.catch(lese).then(fertigMit) : fertigMit(zeile);
   };
 }
 

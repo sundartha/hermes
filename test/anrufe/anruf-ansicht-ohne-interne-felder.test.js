@@ -28,7 +28,6 @@ const INTERNE_FELDER = [
   "webhookAnchors",
   "elBoundAt",
   "elFallbackAt",
-  "elNachlaufStartedAt",
 ];
 
 function anrufMitInternenFeldern() {
@@ -65,7 +64,7 @@ async function liesEinzelanruf(anruf) {
   }
 }
 
-test("Anrufansicht: GET /api/calls/:id zeigt keines der 22 internen Felder und lässt den Rest unverändert", async () => {
+test("Anrufansicht: GET /api/calls/:id zeigt keines der 21 internen Felder und lässt den Rest unverändert", async () => {
   const ansicht = await liesEinzelanruf(anrufMitInternenFeldern());
 
   assert.deepEqual(ansicht, {

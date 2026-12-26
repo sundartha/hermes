@@ -105,7 +105,6 @@ async function legeLaufendenAnrufAn(id, { richtung, mitVorspann, sprache }) {
     bridgedAt: mitVorspann ? jetzt : null,
     elevenlabsConversationId: `conv_${id}`,
     elBoundAt: jetzt,
-    elNachlaufStartedAt: eingehend ? jetzt : null,
   };
   await fuegeBestandszeileEin({ query: umgebung.srv.sql }, "calls", { werte, pfad: id });
   await setzeFrist(umgebung.srv.sql, { callId: id, art: "abfrage", um: jetzt });

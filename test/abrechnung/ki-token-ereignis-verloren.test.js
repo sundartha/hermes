@@ -4,6 +4,7 @@ import http from "node:http";
 import { after, test } from "node:test";
 
 import { STRIPE_LESEN_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { nimmAnrufMitGespraechAn, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 
 const EINGABE_TOKEN = 1_000_000;
 const AUSGABE_TOKEN = 200_000;
@@ -46,6 +47,8 @@ async function dienst(antworten) {
 
 const llmAdresse = await dienst(() => LLM_ANTWORT);
 const stripeAdresse = await dienst(() => ({}));
+const gespraeche = await starteFertigeGespraeche();
+after(() => gespraeche.close());
 
 Object.assign(process.env, {
   PAYMENT_ENABLED: "true",
@@ -57,10 +60,12 @@ Object.assign(process.env, {
   NUMBER_SETUP_FEE_CENTS: "500",
   PLATFORM_SPEND_WARN_PERCENT: "0",
   VOICE_TARIFF_DEFAULT_CENTS: "6",
+  ...gespraeche.env,
 });
 
 const { BASE_ENV } = await import("../helpers.js");
 BASE_ENV.ANTHROPIC_BASE_URL = llmAdresse;
+BASE_ENV.ELEVENLABS_API_BASE = gespraeche.env.ELEVENLABS_API_BASE;
 const { starteHermesMitPglite } = await import("./server-mit-testdatenbank.js");
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "postfach@kv2.invalid", ohneStartanruf: true });
 const store = await import("../../src/store.js");
@@ -102,10 +107,12 @@ async function aufbau(t, { ausfall }) {
     });
 
   async function anrufAbschliessen() {
-    const call = store.createCall({ direction: "outbound", from: "+4915112345678", to: "+4915199999999", goal: "Termin", tenantId, provider: "telnyx" });
-    await store.persistCall(call.id);
-    await store.markAnswered(call.id);
-    await store.addTranscript(call.id, "caller", "Dienstag passt.");
+    const call = await nimmAnrufMitGespraechAn({
+      store,
+      gespraeche,
+      angaben: { direction: "outbound", from: "+4915112345678", to: "+4915199999999", goal: "Termin", tenantId },
+      transcript: [{ role: "caller", text: "Dienstag passt." }],
+    });
     const antwort = await hermes.anfrage(`/voice/status?callId=${call.id}`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },

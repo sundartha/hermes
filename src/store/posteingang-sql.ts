@@ -98,7 +98,8 @@ interface AktionspunkteSql {
   benachrichtigen: (eingabe: { title: string; body: string; callId: string; reason?: string | null }) => Promise<void>;
   umschalten: (tenantId: string, id: string) => Promise<Zeile | null>;
   anlegen: (callId: string, eingabe: { text: string; type: string }) => Promise<Angelegt | null>;
-  mandantLesen: (tenantId: string) => Promise<{ actionItems: Zeile[]; notifications: Zeile[] }>;
+  aufgabenLesen: (tenantId: string) => Promise<Zeile[]>;
+  meldungenLesen: (tenantId: string) => Promise<Zeile[]>;
   lesen: (callId: string) => Promise<Zeile[]>;
 }
 
@@ -107,6 +108,8 @@ export function macheAktionspunkteSql({ runner, schreiber, schluesselZu }: Abhae
     const anruf = await schluesselZu(client, callId);
     return anruf ? arbeit(anruf) : null;
   };
+  const amMandanten = (tenantId: string, sql: string): Promise<Zeile[]> =>
+    runner.withClient((client) => inTransaktion(client, tenantId, async () => (await client.query(sql, [tenantId])).rows));
   return {
     benachrichtigen: async ({ title, body, callId, reason }: { title: string; body: string; callId: string; reason?: string | null }) => {
       const meldung = neueBenachrichtigung({ title, body, reason: reason ?? null });
@@ -125,13 +128,8 @@ export function macheAktionspunkteSql({ runner, schreiber, schluesselZu }: Abhae
             if (ergebnis.zeile) return { item: ergebnis.zeile, duplicate: true };
             return ergebnis.angelegt ? { item: neu, duplicate: false } : null;
           }))),
-    mandantLesen: (tenantId: string) =>
-      runner.withClient((client) =>
-        inTransaktion(client, tenantId, async () => {
-          const { rows: actionItems } = await client.query(MANDANT_PUNKTE_SQL, [tenantId]);
-          const { rows: notifications } = await client.query(MANDANT_MELDUNGEN_SQL, [tenantId]);
-          return { actionItems, notifications };
-        })),
+    aufgabenLesen: (tenantId: string) => amMandanten(tenantId, MANDANT_PUNKTE_SQL),
+    meldungenLesen: (tenantId: string) => amMandanten(tenantId, MANDANT_MELDUNGEN_SQL),
     lesen: (callId: string) =>
       runner.withClient(async (client) =>
         (await amAnruf(client, callId, (anruf) =>
