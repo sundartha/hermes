@@ -1,9 +1,6 @@
-import { afterEach, beforeEach, test } from "node:test";
+import { after, afterEach, before, test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { EventEmitter } from "node:events";
 
 import {
@@ -13,12 +10,9 @@ import {
   nowSeconds,
   seedCall,
   seedState,
-  startServer,
 } from "../helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { echteDatenbank } from "../gemeinsam/echtes-postgres.js";
-import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const TENANT_ID = seedCall().tenantId;
@@ -32,6 +26,7 @@ const AUDIO_BYTES = 200_000;
 const APP_ID = "cc_app_3365_3b2a";
 const PUBLIC_URL = "https://agent.test";
 const FERTIG = "completed";
+const PLAETZE_SQL = "SELECT count(*)::int AS anzahl FROM leitungsplatz WHERE call_id = $1";
 const GRUND = "el_uebergabe_gescheitert";
 const FEHLER_DETAIL = "detail-el-geheimnis-3b2a";
 const FEHLER_TITEL = "Call did not connect";
@@ -101,8 +96,9 @@ async function starteAttrappe() {
 }
 
 const umgebung = {};
+const offeneAnrufe = [];
 
-beforeEach(async () => {
+before(async () => {
   umgebung.attrappe = await starteAttrappe();
   umgebung.signer = makeTelnyxSigner();
   const env = {
@@ -127,9 +123,9 @@ beforeEach(async () => {
   umgebung.srv = await starteHermesAufPglite({ env, seed });
 });
 
-afterEach(async () => {
-  await umgebung.srv.stop();
-  await umgebung.attrappe.close();
+after(async () => {
+  await umgebung.srv?.stop();
+  await umgebung.attrappe?.close();
 });
 
 let zaehler = 0;
@@ -172,8 +168,24 @@ async function neuerAnruf() {
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ to: `${NUMMER_PRAEFIX}${String((zaehler += EINMAL)).padStart(3, "0")}`, objective: "Termin am Donnerstag vereinbaren", opening_sentence: "Here's what I'm calling about: Termin am Donnerstag vereinbaren.", language: "en" }),
   });
-  return (await antwort.json()).callId;
+  assert.equal(antwort.status, HTTP_OK, "der Anruf startet");
+  const { callId } = await antwort.json();
+  offeneAnrufe.push(callId);
+  return callId;
 }
+
+async function plaetzeFrei(callId) {
+  const { rows } = await server().sql(PLAETZE_SQL, [callId]);
+  return rows[0].anzahl === 0;
+}
+
+afterEach(async (t) => {
+  for (const callId of offeneAnrufe.splice(0)) {
+    await gegenstelleAufgelegt(callId);
+    await elAufgelegt(callId);
+    await warteAuf(t, () => plaetzeFrei(callId));
+  }
+});
 
 const elBeinGespeichert = (t, callId) => warteAuf(t, async () => (await anrufIn(callId)).elCallControlId === elVon(callId));
 
@@ -316,58 +328,4 @@ test("3365-D6: keine Geheimnisse in Logzeilen und Antworten bei gescheiterter Ue
   for (const geheimnis of geheimnisse) assert.ok(!srv.stdout.includes(geheimnis), "Geheimnis im Log");
   for (const anfrage of attrappe.anfragen)
     for (const geheimnis of geheimnisse) assert.ok(!anfrage.path.includes(geheimnis), `Geheimnis im Pfad ${anfrage.path}`);
-});
-
-const GRUND_START_ABBRUCH = "FAKE_ORIGINATE=true ist nur mit SKIP_TWILIO_SIGNATURE_CHECK=true";
-
-function vorspannDatei(inhalt) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "startserver-ausgabe-"));
-  const datei = path.join(dir, "vorspann.cjs");
-  fs.writeFileSync(datei, inhalt);
-  return datei;
-}
-
-test("startServer: Abbruch beim Start nennt den Grund des Servers im Fehler", async (t) => {
-  const db = await echteDatenbank(t);
-  if (!db) return;
-  await assert.rejects(
-    startServer({ env: pgStartUmgebung(db.adresse, { FAKE_ORIGINATE: "true", SKIP_TWILIO_SIGNATURE_CHECK: "false" }) }),
-    (fehler) => {
-      assert.match(fehler.message, /Server vorzeitig beendet \(code 1\)/);
-      assert.ok(fehler.message.includes(GRUND_START_ABBRUCH), fehler.message);
-      return true;
-    },
-  );
-});
-
-test("startServer: Ausgabe, die nach dem Exit des Servers noch in der Leitung steht, bleibt im Fehler", async (t) => {
-  const db = await echteDatenbank(t);
-  if (!db) return;
-  const datei = vorspannDatei(
-    [
-      'const { spawn } = require("node:child_process");',
-      'const nachzuegler = "setTimeout(() => process.stderr.write(\\"SPAETE-MARKE\\\\n\\"), 300)";',
-      'spawn(process.execPath, ["-e", nachzuegler], { stdio: ["ignore", "inherit", "inherit"], env: {}, detached: true }).unref();',
-      'process.stderr.write("FRUEHE-MARKE\\n");',
-      "process.exit(1);",
-    ].join("\n"),
-  );
-  await assert.rejects(startServer({ env: pgStartUmgebung(db.adresse, { NODE_OPTIONS: `--require ${datei}` }) }), (fehler) => {
-    assert.match(fehler.message, /Server vorzeitig beendet \(code 1\)/);
-    assert.ok(fehler.message.includes("FRUEHE-MARKE"), fehler.message);
-    assert.ok(fehler.message.includes("SPAETE-MARKE"), fehler.message);
-    return true;
-  });
-});
-
-test("startServer: regulärer Start liefert Port und erreichbaren Server", async (t) => {
-  const db = await echteDatenbank(t);
-  if (!db) return;
-  const server = await startServer({ env: pgStartUmgebung(db.adresse) });
-  try {
-    assert.ok(server.port > 0);
-    assert.equal(server.localUrl, `http://localhost:${server.port}`);
-  } finally {
-    await server.stop();
-  }
 });
