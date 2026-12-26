@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 
-import { fuehreStagingLastlaufAus, meldeLauf } from "../../scripts/last/staging.mjs";
+import { meldeLauf } from "../../scripts/last/staging.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { gestellterBestand } from "./bestand-welt.js";
 import { baueErsatz } from "./ersatz-attrappe.js";
+import { fuehreMitRenderAus } from "./staging-lauf.js";
+import { statusAntwort } from "./staging-soll.js";
 import { COMMIT, ERSATZ, messwertAntwort, METRIK_ADRESSE, UMGEBUNG } from "./staging-zugaenge.js";
 
 const JETZT_MS = 1_800_000_000_000;
@@ -62,7 +64,7 @@ function welt(t, { art = "kurz", status = () => ({}), abschnitte = DREI_TAKTE, k
   });
   const wege = {
     [`${STAGING_ADRESSE}/healthz`]: () => json({ ok: true, commit: COMMIT }),
-    [`${STAGING_ADRESSE}/intern/status`]: () => new Response("{}", { status: HTTP_OK, headers: { "x-hermes-anrufe": "attrappe" } }),
+    [`${STAGING_ADRESSE}/intern/status`]: () => statusAntwort({ art }),
     [`${STAGING_ADRESSE}/auth/login`]: () => new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?state=s` } }),
   };
   const notiere = (schritt) => {
@@ -104,7 +106,7 @@ export function melde(lauf) {
   return { code, ergebnis, urteil, kurve, zusammenfassung: dateien[ZUSAMMENFASSUNG] ?? "", ausgabe: [...zeilen, ...Object.values(dateien)].join("\n") };
 }
 
-export const laufe = async (t, fall = {}) => melde(await fuehreStagingLastlaufAus(welt(t, fall)));
+export const laufe = async (t, fall = {}) => melde(await fuehreMitRenderAus(welt(t, fall)));
 
 export function teil({ ergebnis }, name) {
   assert.ok(ergebnis.ressourcen?.[name], `das Ergebnis nennt unter ressourcen den Teil ${name}, war: ${JSON.stringify(ergebnis)}`);

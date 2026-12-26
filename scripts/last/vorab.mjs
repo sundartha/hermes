@@ -1,10 +1,9 @@
 import { fehlercode } from "../anruf-probe/wiederholung.mjs";
 import { setzeAbfragenZurueck } from "./abfragen.mjs";
-import { anrufProfil, INSTANZEN_MINDESTENS, wechselPlan } from "./arten.mjs";
 import { festerGrund } from "./bestand-datenbank.mjs";
-import { pruefeGrenzwerte } from "./grenzen.mjs";
 import { probeMesswerte } from "./metrik.mjs";
-import { pruefeRenderDienst } from "./wechsel.mjs";
+import { abweichungenVomSoll, sollDerArt } from "./soll.mjs";
+import { pruefeRenderDienst, zaehleInstanzen } from "./wechsel.mjs";
 import { abbruch, LastlaufAbbruch } from "./ziel.mjs";
 
 const ANRUFE_KOPF = "x-hermes-anrufe";
@@ -19,6 +18,13 @@ const HTTP_NICHT_UMGESETZT = 501;
 const LOGIN_PFAD = "/auth/login";
 const ERSATZ_EINSTELLUNGEN_PFAD = "/ersatz/einstellungen";
 const INSTANZ_ABFRAGEN = 20;
+const INSTANZ_MUSTER = /^[\w.-]{1,100}$/;
+
+const STAND_UNERWARTET = Object.freeze(["stand_unerwartet", "Staging läuft nicht mit dem Commit des Laufs und muss auf ihn ausgeliefert werden."]);
+const TELEFONIE_NICHT_BELEGT = Object.freeze([
+  "anrufe_nicht_belegt_ohne_echte_telefonie",
+  "Staging belegt nicht, dass es gegen den Ersatz-Server telefoniert. Dessen Adresse und OUTBOUND_FROZEN in staging-last prüfen.",
+]);
 
 const ZUGAENGE = Object.freeze({
   statusToken: "STAGING_STATUS_TOKEN",
@@ -71,16 +77,19 @@ export async function hole(abfrage, url, { methode = "GET", kopf = {}, koerper, 
 export async function pruefeStand({ abfrage, basis, commit }) {
   const antwort = await hole(abfrage, `${basis}/healthz`);
   const koerper = antwort.status === HTTP_OK ? await antwort.json().catch(() => undefined) : undefined;
-  if (koerper?.commit !== commit) abbruch("stand_unerwartet", "Staging läuft nicht mit dem Commit des Laufs und muss auf ihn ausgeliefert werden.");
+  if (koerper?.commit !== commit) abbruch(...STAND_UNERWARTET);
 }
 
-export async function pruefeTelefonie({ abfrage, basis, statusToken }) {
+async function holeStatus({ abfrage, basis, statusToken }) {
   const antwort = await hole(abfrage, `${basis}/intern/status`, { kopf: { authorization: `Bearer ${statusToken}` } });
   if (antwort.status === HTTP_NICHT_ANGEMELDET) abbruch("status_token_abgelehnt", "Staging lehnt den Status-Token ab, STAGING_STATUS_TOKEN prüfen.");
-  if (antwort.headers.get(ANRUFE_KOPF) !== OHNE_ECHTE_TELEFONIE) {
-    abbruch("anrufe_nicht_belegt_ohne_echte_telefonie", "Staging belegt nicht, dass es gegen den Ersatz-Server telefoniert. Dessen Adresse und OUTBOUND_FROZEN in staging-last prüfen.");
-  }
   return antwort;
+}
+
+const telefoniertOhneEchte = (antwort) => antwort.headers.get(ANRUFE_KOPF) === OHNE_ECHTE_TELEFONIE;
+
+export async function pruefeTelefonie(zugang) {
+  if (!telefoniertOhneEchte(await holeStatus(zugang))) abbruch(...TELEFONIE_NICHT_BELEGT);
 }
 
 function zeigtAufUrsprung(antwort, basis, ursprung) {
@@ -127,44 +136,85 @@ export async function mitDatenbankAbhilfe(arbeit) {
   }
 }
 
-async function leseGrenzwerte(statusAntwort) {
-  const status = await statusAntwort.json().catch(() => abbruch("statusroute_nicht_lesbar", "Staging antwortet auf /intern/status ohne lesbares JSON."));
-  return pruefeGrenzwerte(status?.grenzen);
-}
-
-async function pruefeZweiInstanzen({ abfrage, basis }) {
-  const gesehen = new Set();
-  for (let nummer = 0; nummer < INSTANZ_ABFRAGEN && gesehen.size < INSTANZEN_MINDESTENS; nummer += 1) {
-    const antwort = await hole(abfrage, `${basis}/healthz`);
-    const instanz = antwort.status === HTTP_OK ? (await antwort.json().catch(() => undefined))?.instanz : undefined;
-    if (instanz) gesehen.add(instanz);
-  }
-  if (gesehen.size < INSTANZEN_MINDESTENS) abbruch("zweite_instanz_fehlt", `Die Art braucht ${INSTANZEN_MINDESTENS} Instanzen von Staging, geantwortet haben ${gesehen.size}.`);
-}
-
 function alsMangel(fehler) {
   if (fehler instanceof LastlaufAbbruch) return fehler;
   return new LastlaufAbbruch(`vorabpruefung_gescheitert (${fehlercode(fehler)})`, "Eine Prüfung endete mit einem unerwarteten Fehler, der Lauf hat nichts gemessen.");
 }
 
+function meldeMaengel(maengel) {
+  const texte = new Set(maengel.map(({ text }) => text));
+  if (texte.size > 0) abbruch([...texte].join(" | "));
+}
+
 async function pruefeAlle(pruefungen) {
   const ergebnisse = await Promise.allSettled(Object.values(pruefungen));
-  const texte = ergebnisse.filter(({ status }) => status === "rejected").map(({ reason }) => alsMangel(reason).text);
-  if (texte.length > 0) abbruch([...new Set(texte)].join(" | "));
+  meldeMaengel(ergebnisse.filter(({ status }) => status === "rejected").map(({ reason }) => alsMangel(reason)));
   return Object.fromEntries(Object.keys(pruefungen).map((name, stelle) => [name, ergebnisse[stelle].value]));
 }
 
+async function leseInstanz(zugang) {
+  const antwort = await holeStatus(zugang);
+  const ohneEchteTelefonie = telefoniertOhneEchte(antwort);
+  const status = await antwort.json().catch(() => undefined);
+  if (status === undefined || status === null) {
+    abbruch(...(ohneEchteTelefonie ? ["statusroute_nicht_lesbar", "Staging antwortet auf /intern/status ohne lesbares JSON."] : TELEFONIE_NICHT_BELEGT));
+  }
+  const { commit, grenzen, instanz } = status;
+  return { ohneEchteTelefonie, commit, grenzen, instanz: INSTANZ_MUSTER.test(instanz ?? "") ? instanz : undefined };
+}
+
+async function leseInstanzen(zugang, gesucht) {
+  const antworten = new Map();
+  const genannte = () => [...antworten.keys()].filter((instanz) => instanz !== undefined).length;
+  for (let nummer = 0; nummer < INSTANZ_ABFRAGEN && genannte() < gesucht; nummer += 1) {
+    const antwort = await leseInstanz(zugang);
+    if (!antworten.has(antwort.instanz)) antworten.set(antwort.instanz, antwort);
+  }
+  return { antworten: [...antworten.values()], genannt: genannte() };
+}
+
+function maengelDerInstanz({ ohneEchteTelefonie, commit, grenzen, instanz }, soll, sollCommit) {
+  const abweichungen = abweichungenVomSoll(soll, grenzen);
+  return [
+    ohneEchteTelefonie ? undefined : TELEFONIE_NICHT_BELEGT,
+    commit === sollCommit ? undefined : STAND_UNERWARTET,
+    abweichungen.length === 0
+      ? undefined
+      : ["grenzwerte_unerwartet", `${abweichungen.join("; ")} (Instanz ${instanz ?? "nicht genannt"}). Werte in staging-last anpassen und Staging neu ausliefern.`],
+  ]
+    .filter((mangel) => mangel !== undefined)
+    .map((mangel) => new LastlaufAbbruch(...mangel));
+}
+
+async function pruefeAnzahl(zaehlung, soll) {
+  const laufend = await zaehlung;
+  if (laufend !== soll.instanzen) {
+    abbruch("instanzen_unerwartet", `Zahl der Instanzen von hermes-staging bei Render: soll ${soll.instanzen}, ist ${laufend}. Dort anpassen.`);
+  }
+}
+
+async function pruefeInstanzen({ zugang, soll, commit, zaehlung }) {
+  const laufend = await zaehlung.catch(() => undefined);
+  const gesucht = laufend === soll.instanzen ? laufend : 1;
+  const { antworten, genannt } = await leseInstanzen(zugang, gesucht);
+  const maengel = antworten.flatMap((antwort) => maengelDerInstanz(antwort, soll, commit));
+  if (genannt < gesucht) {
+    maengel.push(new LastlaufAbbruch("instanzen_antworten_nicht", `Auf /intern/status sollen sich ${gesucht} Instanzen von Staging melden, genannt haben sich ${genannt}. Prüfen, ob alle bereit sind.`));
+  }
+  meldeMaengel(maengel);
+  return antworten[0].grenzen;
+}
+
 export function pruefeVoraussetzungen({ art, werte, abfrage, basis, ersatz, metrik, zugangRender, datenbank }) {
-  const { grenzen } = anrufProfil(art);
-  const telefonie = pruefeTelefonie({ abfrage, basis, statusToken: werte.statusToken });
+  const soll = sollDerArt(art);
+  const zaehlung = zaehleInstanzen(zugangRender);
   return pruefeAlle({
-    stand: pruefeStand({ abfrage, basis, commit: werte.commit }),
-    grenzwerte: grenzen ? telefonie.then(leseGrenzwerte) : telefonie.then(() => undefined),
-    instanzen: grenzen ? pruefeZweiInstanzen({ abfrage, basis }) : undefined,
+    render: pruefeRenderDienst(zugangRender),
+    anzahl: pruefeAnzahl(zaehlung, soll),
+    grenzwerte: pruefeInstanzen({ zugang: { abfrage, basis, statusToken: werte.statusToken }, soll, commit: werte.commit, zaehlung }),
     login: pruefeLoginAmErsatz({ abfrage, basis, ersatz }),
     ersatz: pruefeErsatzZugang({ abfrage, ersatz, zugang: werte.ersatzZugang }),
     messwerte: probeMesswerte(metrik),
     abfragen: mitDatenbankAbhilfe(() => setzeAbfragenZurueck(datenbank)),
-    render: wechselPlan(art) === undefined ? undefined : pruefeRenderDienst(zugangRender),
   });
 }

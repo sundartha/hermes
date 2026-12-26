@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { fuehreStagingLastlaufAus } from "../../scripts/last/staging.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { gestellterBestand } from "./bestand-welt.js";
 import {
@@ -29,6 +28,7 @@ import {
   ZIEL_GRENZE,
   ZWEI_INSTANZEN,
 } from "./grenzen-welt.js";
+import { fuehreMitRenderAus } from "./staging-lauf.js";
 
 const HTTP_KAPUTT = 500;
 const KUNDEN_EINES_LAUFS = 120;
@@ -311,22 +311,23 @@ test("Lastlauf grenzen: liegt die Grenze je Ziel auf Staging knapp unter dem Stu
     throw gestartet;
   };
   const abfrage = baueAbfrage(mitWerten({ [ZIEL_GRENZE]: JE_STUNDE - 1 }));
-  await assert.rejects(fuehreStagingLastlaufAus({ umgebung: { ...UMGEBUNG, ART: "grenzen" }, abfrage, oeffneDatenbank: gestellterBestand(), fuehreAus }), gestartet);
+  await assert.rejects(fuehreMitRenderAus({ umgebung: { ...UMGEBUNG, ART: "grenzen" }, abfrage, oeffneDatenbank: gestellterBestand(), fuehreAus }), gestartet);
 });
 
 test("Lastlauf grenzen: nennt die Statusroute gar keine Grenzwerte, startet k6 nicht und die Meldung sagt, dass sie fehlen", async () => {
-  assert.match(await abbruchVorK6({ hermes: {} }), /grenz|MAX_CALLS_PER_HOUR/i);
+  assert.match(await abbruchVorK6({ grenzen: null }), /grenz|MAX_CALLS_PER_HOUR/i);
 });
 
 const alleGleichzeitigenAbfragenLaufen = () => new Promise((weiter) => setImmediate(weiter));
 const MIT_ATTRAPPE = Object.freeze({ status: HTTP_OK, headers: { "x-hermes-anrufe": "attrappe" } });
 
-async function koerperBisZurNaechstenAbfrage(gefragt) {
+async function koerperBisZurNaechstenAbfrage(gefragt, antwort) {
+  const koerper = await antwort.bytes();
   await alleGleichzeitigenAbfragenLaufen();
   const beiErhalt = gefragt.length;
   const lies = (strom) => {
     if (gefragt.length > beiErhalt) return strom.error(new DOMException("This operation was aborted", "AbortError"));
-    strom.enqueue(new TextEncoder().encode(JSON.stringify({ grenzen: WIRKSAM })));
+    strom.enqueue(koerper);
     return strom.close();
   };
   return new Response(new ReadableStream({ pull: lies }, { highWaterMark: 0 }), MIT_ATTRAPPE);
@@ -334,7 +335,7 @@ async function koerperBisZurNaechstenAbfrage(gefragt) {
 
 test("Lastlauf grenzen: laeuft die Frist der Statusroute waehrend der naechsten Abfragen ab, sind die Grenzwerte schon gelesen und der Lauf ist gruen", async (t) => {
   const gefragt = [];
-  const lauf = await laufe(t, { antworten: { gefragt, statusroute: () => koerperBisZurNaechstenAbfrage(gefragt) } });
+  const lauf = await laufe(t, { antworten: { gefragt, statusroute: (antwort) => koerperBisZurNaechstenAbfrage(gefragt, antwort) } });
   assert.deepEqual(lauf.urteil, { gruen: true, gruende: [] });
 });
 
@@ -365,7 +366,7 @@ for (const [name, abweichend, grund] of ZU_WENIG_PLAETZE) {
 
 for (const [name, instanzen] of [
   ["immer dieselbe Instanz antwortet", [INSTANZ_A]],
-  ["/healthz keine Instanz nennt", [undefined]],
+  ["Staging in der Statusroute keine Instanz nennt", [undefined]],
   ["neben einer Instanz nur Antworten ohne Instanz kommen", [INSTANZ_A, undefined]],
 ]) {
   test(`Lastlauf grenzen: startet k6 nicht, wenn ${name}`, async () => {
@@ -373,7 +374,7 @@ for (const [name, instanzen] of [
   });
 }
 
-test("Lastlauf grenzen: antwortet die zweite Instanz erst beim fuenften Abruf von /healthz, laeuft der Lauf trotzdem", async (t) => {
+test("Lastlauf grenzen: antwortet die zweite Instanz erst beim fuenften Abruf der Statusroute, laeuft der Lauf trotzdem", async (t) => {
   const lauf = await laufe(t, { antworten: { instanzen: [INSTANZ_A, INSTANZ_A, INSTANZ_A, INSTANZ_A, INSTANZ_B] } });
   assert.deepEqual(lauf.urteil, { gruen: true, gruende: [] });
 });
@@ -419,13 +420,6 @@ test("Lastlauf grenzen: gezaehlt wird je Grenze, nicht je Kunde: jeder Kunde auf
   const lauf = await laufe(t, { faelle: { ...versucheAuf(GRENZ_KUNDEN, INSTANZ_A), ...versucheAuf([BETROFFENER], INSTANZ_B) } });
   assert.deepEqual(lauf.urteil, { gruen: true, gruende: [] });
   assert.deepEqual(instanzenJeZeile(lauf), GRENZ_KUNDEN.map(() => 2));
-});
-
-test("Lastlauf last: laeuft wie bisher mit einer Instanz und ohne Grenzwerte in der Statusroute und fragt /healthz nur einmal", async (t) => {
-  const gefragt = [];
-  const lauf = await laufe(t, { art: "last", antworten: { hermes: {}, instanzen: [INSTANZ_A], gefragt } });
-  assert.deepEqual(lauf.urteil, { gruen: true, gruende: [] });
-  assert.equal(gefragt.filter((pfad) => pfad === "/healthz").length, 1);
 });
 
 const stoesseVon = (lauf, kunde) => Object.values(Object.groupBy(platzierungen(lauf, kunde).filter(({ stapel }) => stapel !== undefined), ({ stapel }) => stapel));

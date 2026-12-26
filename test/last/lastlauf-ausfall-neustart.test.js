@@ -267,11 +267,11 @@ test("Lastlauf ausfall: ohne RENDER_API_URL geht der Neustart an die echte Rende
 });
 
 for (const art of ["kurz", "last", "spitze", "dauer"]) {
-  test(`Lastlauf ${art}: liest bei Render nur Messwerte, aendert dort nichts und braucht kein abgeschaltetes Auto-Deploy`, async (t) => {
-    const welt = baueWelt(t, { dienst: { autoDeployTrigger: "commit" } });
+  test(`Lastlauf ${art}: liest bei Render die Messwerte, aendert dort nichts und nennt weder Q9 noch Q10`, async (t) => {
+    const welt = baueWelt(t);
     const { ergebnis, urteil } = await welt.laufe({ umgebung: { ...UMGEBUNG, ART: art } });
-    assert.notEqual(welt.stand.render.length, 0, "der Lauf liest CPU und Arbeitsspeicher bei Render");
-    for (const { methode, pfad } of welt.stand.render) assert.match(`${methode} ${pfad}`, /^GET \/metrics\//);
+    assert.ok(welt.stand.render.some(({ pfad }) => pfad.startsWith("/metrics/")), "der Lauf liest CPU und Arbeitsspeicher bei Render");
+    assert.deepEqual(welt.geaendert(), []);
     assert.deepEqual(urteil, { gruen: true, gruende: [] });
     assert.deepEqual([Object.hasOwn(ergebnis, "q9"), Object.hasOwn(ergebnis, "q10")], [false, false]);
   });
