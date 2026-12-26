@@ -32,6 +32,7 @@ function imitateElevenLabs() {
   const line = {
     line: "steht sofort",
     permission: "sofort",
+    microphoneError: null,
     questions: [],
     calls: [],
     sockets: [],
@@ -56,6 +57,7 @@ function imitateElevenLabs() {
   MediaDevices.prototype.getUserMedia = async (wanted) => {
     line.questions.push(wanted);
     if (line.permission === "später") await new Promise((allow) => allowed.push(allow));
+    if (line.microphoneError) throw new DOMException("Kein Mikrofon im Test", line.microphoneError);
     return openMicrophone();
   };
 
@@ -94,6 +96,7 @@ function imitateElevenLabs() {
       call.mode("speaking");
       options.onMessage?.({ source: "ai", role: "agent", message });
     };
+    call.hearsVisitor = () => microphone.getTracks().some((track) => track.readyState === "live" && track.enabled);
     call.hears = (message) => options.onMessage?.({ source: "user", role: "user", message });
     line.calls.push(call);
     call.audioWorklet = await loadAudioWorklet(options);
@@ -108,7 +111,7 @@ function imitateElevenLabs() {
     options.onConnect?.({ conversationId: "conv_test" });
     return {
       endSession: async () => call.end({ reason: "user" }),
-      setMicMuted: () => {},
+      setMicMuted: (muted) => microphone.getTracks().forEach((track) => Object.assign(track, { enabled: !muted })),
       setVolume: () => {},
       getInputByteFrequencyData: () => new Uint8Array(FREQUENCIES),
       getOutputByteFrequencyData: () => new Uint8Array(FREQUENCIES),
@@ -137,6 +140,7 @@ function makeTimeSkippable() {
     waiting.set(id, { due, run, running });
   };
   Date.now = () => today() + skipped;
+  window.Date = new Proxy(Date, { construct: (RealDate, given) => (given.length > 0 ? new RealDate(...given) : new RealDate(RealDate.now())) });
   performance.now = now;
   window.setTimeout = (run, ms = 0, ...args) => {
     count += 1;
@@ -156,10 +160,27 @@ function makeTimeSkippable() {
       arm(id, timer);
     }
   };
+  window.skipTo = (localTime) => window.skipSeconds((new Date(localTime).getTime() - Date.now()) / MS_PER_SECOND);
+}
+
+function blockStorage() {
+  Object.defineProperty(window, "localStorage", {
+    get() {
+      throw new DOMException("Access is denied for this document.", "SecurityError");
+    },
+  });
+}
+
+function refuseToStore() {
+  Storage.prototype.setItem = () => {
+    throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+  };
 }
 
 export const ELEVENLABS = `(${imitateElevenLabs})();`;
 export const SKIPPABLE_TIME = `(${makeTimeSkippable})();`;
+export const STORAGE_BLOCKED = `(${blockStorage})();`;
+export const STORAGE_REFUSES = `(${refuseToStore})();`;
 
 export function whatReachesTheAgent() {
   const { agentId, signedUrl, conversationToken, overrides, dynamicVariables, customLlmExtraBody, userId } = window.elevenLabs.lastCall().options;

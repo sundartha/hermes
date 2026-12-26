@@ -1,68 +1,17 @@
-import { readFileSync } from "node:fs";
-
-import { parse } from "yaml";
-
 import { MINUTEN_LESEN_FRIST_MS, MINUTEN_WACHE_TAKT_MS } from "../../src/begriffe/anrufe.ts";
-import { minutenJeTarif } from "../../src/konfiguration/minuten-je-tarif.ts";
-import { rohwerteSafety } from "../../src/konfiguration/rohwerte-safety.ts";
-import { umgebungMit } from "../../src/konfiguration/umgebung.ts";
 import { AUSGEHEND_JE_KUNDE } from "../../src/store/leitungsplaetze.js";
-import { GRENZ_PLATZ_BEDARF, GRENZEN, INSTANZEN_MINDESTENS, KUNDEN_GRENZEN, RESTMINUTEN, vorabAnrufe } from "./arten.mjs";
-import { leseHoechstwert, leseZunahme } from "./metrik.mjs";
+import { GRENZ_INSTANZEN, GRENZEN, KUNDEN_GRENZEN, RESTMINUTEN, vorabAnrufe } from "./arten.mjs";
+import { messeHoechstwert } from "./ressourcen-server.mjs";
 import { bewerteLauf } from "./schwellen.mjs";
-import { abbruch } from "./ziel.mjs";
 
 const OHNE_WERT = "–";
-const BLUEPRINT = new URL("../../render.yaml", import.meta.url);
-const ANBIETER = Object.freeze(["ELEVENLABS", "TELNYX"]);
 const SPALTEN = Object.freeze(["Kunde", "Grenze", "Grenzwert", "Versuche", "zugelassen", "abgewiesen", "Dubletten", "ohne klare Antwort", "angelegt", "Instanzen"]);
 
-const ZIEL_GRENZE = "PER_TARGET_CALL_CAP";
 const MS_JE_SEKUNDE = 1000;
 const SEKUNDEN_JE_MINUTE = 60;
 const MINDEST_REST_S = (RESTMINUTEN.gespraeche + 1) * SEKUNDEN_JE_MINUTE;
 const RUNDE_METRIK = "hermes_deadline_round_max_milliseconds";
 const VERSAEUMT_METRIK = "hermes_call_deadline_missed_total";
-
-function produktionsWerte() {
-  const einstellungen = parse(readFileSync(BLUEPRINT, "utf8")).services.flatMap((dienst) => dienst.envVars ?? []);
-  const env = Object.fromEntries(einstellungen.map(({ key, value }) => [key, value]));
-  const umgebung = umgebungMit([], env);
-  const { maxCallsPerHour, perTargetWindowMs } = rohwerteSafety(env, umgebung);
-  return Object.entries({
-    MAX_CALLS_PER_HOUR: maxCallsPerHour,
-    PER_TARGET_WINDOW_MS: perTargetWindowMs,
-    MINUTEN_STARTER: minutenJeTarif(env, umgebung).starter,
-  });
-}
-
-function pruefeZielGrenzeUnterStundenlimit(grenzwerte) {
-  const zielGrenze = grenzwerte[ZIEL_GRENZE];
-  if (!(zielGrenze > 0 && zielGrenze < grenzwerte.MAX_CALLS_PER_HOUR)) {
-    abbruch(`${ZIEL_GRENZE} ist ${zielGrenze ?? "nicht genannt"}, soll über 0 und unter MAX_CALLS_PER_HOUR liegen`);
-  }
-}
-
-export function pruefeGrenzwerte(grenzwerte) {
-  for (const [name, soll] of produktionsWerte()) {
-    const ist = grenzwerte?.[name];
-    if (ist === undefined || ist !== soll) abbruch(`${name} ist ${ist ?? "nicht genannt"}, soll ${soll}`);
-  }
-  pruefeZielGrenzeUnterStundenlimit(grenzwerte);
-  if (!(grenzwerte.FRISTEN_TAKT_MS > 0)) abbruch("FRISTEN_TAKT_MS ist nicht genannt");
-  pruefePlaetze(grenzwerte);
-  return grenzwerte;
-}
-
-function pruefePlaetze(grenzwerte) {
-  for (const anbieter of ANBIETER) {
-    const plaetze = grenzwerte[`${anbieter}_PLAETZE`];
-    const reserve = grenzwerte[`${anbieter}_PLAETZE_RESERVE`];
-    if (!(plaetze - reserve >= GRENZ_PLATZ_BEDARF)) {
-      abbruch(`${anbieter}_PLAETZE ${plaetze ?? "nicht genannt"} abzüglich Reserve ${reserve ?? "nicht genannt"} unter dem Bedarf ${GRENZ_PLATZ_BEDARF}`);
-    }
-  }
-}
 
 function jeGrund(belege) {
   const anzahl = new Map();
@@ -133,17 +82,7 @@ function werteTabelle(grenzwerte) {
   return ["## Wirksame Grenzwerte", "", "| Einstellung | Wert |", "|---|---|", ...Object.entries(grenzwerte).map(([name, wert]) => `| ${name} | ${wert} |`)];
 }
 
-export async function leseFristenMesswerte(zugang, fensterS) {
-  try {
-    const [rundeMs, versaeumt] = await Promise.all([
-      leseHoechstwert(zugang, RUNDE_METRIK, fensterS),
-      leseZunahme(zugang, VERSAEUMT_METRIK, fensterS),
-    ]);
-    return { rundeMs, versaeumt: Math.round(versaeumt) };
-  } catch (fehler) {
-    return { fehler: fehler.message };
-  }
-}
+export const messeFristenRunde = (zugang, fensterS) => messeHoechstwert(zugang, RUNDE_METRIK, fensterS);
 
 function schrankeS({ FRISTEN_TAKT_MS }) {
   const jeGespraechMs = MINUTEN_WACHE_TAKT_MS + MINUTEN_LESEN_FRIST_MS + FRISTEN_TAKT_MS;
@@ -183,10 +122,13 @@ function restminutenTabelle(zeilen, grenzwerte) {
   ];
 }
 
-function fristenBericht({ rundeMs, versaeumt, fehler }, { FRISTEN_TAKT_MS }) {
-  if (fehler !== undefined) return [`Fristen-Runde und ${VERSAEUMT_METRIK} nicht lesbar: ${fehler}`];
-  const zeilen = [`- Längste Fristen-Runde (${RUNDE_METRIK}): ${rundeMs} ms`, `- Zunahme ${VERSAEUMT_METRIK} im Lauf: ${versaeumt}`];
-  if (rundeMs >= FRISTEN_TAKT_MS) zeilen.push("- Die längste Runde ist nicht kürzer als der Takt: Die Schranke ist für diesen Lauf nicht hergeleitet.");
+function fristenBericht({ runde, versaeumt }, { FRISTEN_TAKT_MS }) {
+  const text = ({ nichtGemessen }, wert) => (nichtGemessen === undefined ? wert : `nicht gemessen (${nichtGemessen})`);
+  const zeilen = [
+    `- Längste Fristen-Runde (${RUNDE_METRIK}): ${text(runde, `${runde.hoechst} ms`)}`,
+    `- Zunahme ${VERSAEUMT_METRIK} im Lauf: ${text(versaeumt, versaeumt.wert)}`,
+  ];
+  if (runde.hoechst >= FRISTEN_TAKT_MS) zeilen.push("- Die längste Runde ist nicht kürzer als der Takt: Die Schranke ist für diesen Lauf nicht hergeleitet.");
   return zeilen;
 }
 
@@ -207,7 +149,8 @@ function bericht({ kunden, instanzen, normale, grenzwerte, restminuten, messwert
   ].join("\n");
 }
 
-export function bewerteGrenzen(ergebnis, grenzwerte, messwerte) {
+export function bewerteGrenzen(ergebnis, grenzwerte, runde) {
+  const messwerte = { runde, versaeumt: ergebnis.ressourcen.server.versaeumteFristen };
   const belege = ergebnis.grenzBelege ?? [];
   const grenzen = mitWerten(grenzwerte);
   const kunden = grenzen.flatMap((grenze) =>
@@ -221,10 +164,10 @@ export function bewerteGrenzen(ergebnis, grenzwerte, messwerte) {
   const gruende = [
     ...bewerteLauf(ergebnis).gruende,
     ...kunden.filter((kunde) => !haeltGrenze(kunde)).map(({ grenze, kunde }) => `${grenze.grund}:${kunde}`),
-    ...grenzen.filter((grenze) => instanzen.get(grenze) < INSTANZEN_MINDESTENS).map(({ grund }) => `${grund}:nur_eine_instanz`),
+    ...grenzen.filter((grenze) => instanzen.get(grenze) < GRENZ_INSTANZEN).map(({ grund }) => `${grund}:nur_eine_instanz`),
     ...[...normale.keys()].map((grund) => `normaler_kunde_abgewiesen:${grund}`),
     ...restminuten.map(restminutenGrund).filter(Boolean),
-    ...(messwerte.fehler === undefined ? [] : ["fristen_metrik_fehlt"]),
+    ...(Object.values(messwerte).some(({ nichtGemessen }) => nichtGemessen !== undefined) ? ["fristen_metrik_fehlt"] : []),
   ];
   return { ergebnis, urteil: { gruen: gruende.length === 0, gruende }, grenzBericht: bericht({ kunden, instanzen, normale, grenzwerte, restminuten, messwerte }) };
 }

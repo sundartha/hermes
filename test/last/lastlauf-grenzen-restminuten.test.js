@@ -224,7 +224,7 @@ for (const [name, fristenTaktMs, rundeMs, hergeleitet] of [
 
 for (const name of ["STAGING_METRIK_URL", "STAGING_METRIK_TOKEN"]) {
   test(`Lastlauf grenzen, Restminuten: fehlt ${name}, startet k6 nicht und die Meldung nennt den Namen`, async () => {
-    assert.match(await abbruchVorK6({}, { ...UMGEBUNG, [name]: " " }), new RegExp(`\\b${name}(?![A-Z])`));
+    assert.match(await abbruchVorK6({}, { umgebung: { ...UMGEBUNG, [name]: " " } }), new RegExp(`\\b${name}(?![A-Z])`));
   });
 }
 

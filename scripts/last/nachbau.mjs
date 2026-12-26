@@ -76,7 +76,7 @@ async function zweiFreiePorts() {
 }
 
 async function meldung(teil, was) {
-  return `${teil.name} ${was}. Letzte Protokollzeilen:\n${await teil.protokoll()}`;
+  return `${teil.name} ${was}.\nLetzte Protokollzeilen:\n${await teil.protokoll()}`;
 }
 
 async function warteBisBereit(teil, { fristMs, pruefe, signal }) {
@@ -248,18 +248,18 @@ async function main(argumente, signal) {
   writeFileSync(ergebnis, `${JSON.stringify(messung, null, JSON_EINRUECKUNG)}\n`);
 }
 
-function abbruchBeiSignal() {
+function abbruchBeiSignal(programm) {
   const abbruch = new AbortController();
   for (const name of ABBRUCH_SIGNALE) {
-    process.on(name, () => abbruch.abort(Object.assign(new Error(`Nachbau durch ${name} abgebrochen`), { exitCode: EXIT_SIGNAL_AB + constants.signals[name] })));
+    process.on(name, () => abbruch.abort(Object.assign(new Error(`${programm} durch ${name} abgebrochen`), { exitCode: EXIT_SIGNAL_AB + constants.signals[name] })));
   }
   return abbruch.signal;
 }
 
-async function starteAlsProgramm() {
-  const signal = abbruchBeiSignal();
+export async function starteAlsProgramm(programm, hauptteil) {
+  const signal = abbruchBeiSignal(programm);
   try {
-    await main(process.argv.slice(ARGUMENTE_AB), signal);
+    await hauptteil(process.argv.slice(ARGUMENTE_AB), signal);
     process.exit(0);
   } catch (fehler) {
     const grund = signal.aborted ? signal.reason : fehler;
@@ -268,4 +268,4 @@ async function starteAlsProgramm() {
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) await starteAlsProgramm();
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) await starteAlsProgramm("Nachbau", main);

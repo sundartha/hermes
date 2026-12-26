@@ -2,16 +2,20 @@ import { cpus } from "node:os";
 
 import { ABLESE_FRIST_MS, fasseAblesungenZusammen, istZahl, nichtGemessen } from "./messwert.mjs";
 import { sammleDatenbank } from "./ressourcen-datenbank.mjs";
+import { sammleDatenbankBeiRender, sammleServerBeiRender } from "./ressourcen-render.mjs";
+import { sammleLeitungsplaetze, sammleServer } from "./ressourcen-server.mjs";
 
 export const ERSATZ_STATUS_PFAD = "/status";
 const TAKT_MS = 10_000;
 const HTTP_OK = 200;
 const PROZENT = 100;
 const ZEHNTEL = 10;
+const ZIFFERN = 3;
 const HOECHSTENS_CPU_PROZENT = 80;
 const EIGENE_ABFRAGE = 1;
 const BYTES_JE_MB = 1_000_000;
 const LEER = "–";
+const OHNE_MESSWERT = `${LEER} (Hermes hat dafür keinen eigenen Messwert)`;
 
 const GRUND = Object.freeze({
   keinTakt: "kein_voller_takt",
@@ -133,10 +137,21 @@ export function gueltigkeit(gruende) {
   return gruende.length === 0 ? { gueltig: true } : { gueltig: false, grund: gruende.join("; ") };
 }
 
-export function mitRessourcen({ abfrage, ersatz, datenbank, fuehreAus, kerne = cpus }) {
+function vereine(...quellen) {
+  return {
+    beginn: () => quellen.forEach((quelle) => quelle.beginn()),
+    takt: () => quellen.forEach((quelle) => quelle.takt()),
+    abbruch: () => Promise.all(quellen.map((quelle) => quelle.abbruch?.())),
+    ende: async (ergebnis) => Object.assign({}, ...(await Promise.all(quellen.map((quelle) => quelle.ende(ergebnis))))),
+  };
+}
+
+export function mitRessourcen({ abfrage, ersatz, datenbank, metrik, render, fuehreAus, kerne = cpus }) {
   return async (befehl, konfiguration) => {
     const sammler = Object.entries({
-      datenbank: sammleDatenbank(datenbank),
+      server: vereine(sammleServerBeiRender(render), sammleServer(metrik)),
+      leitungsplaetze: sammleLeitungsplaetze(metrik),
+      datenbank: vereine(sammleDatenbankBeiRender(render, datenbank.adresse), sammleDatenbank(datenbank)),
       ersatz: sammleErsatz({ abfrage, ersatz }),
       lasttreiber: sammleLasttreiber(kerne),
     });
@@ -155,11 +170,47 @@ export function mitRessourcen({ abfrage, ersatz, datenbank, fuehreAus, kerne = c
   };
 }
 
+const BEI_RENDER = Object.freeze([
+  { text: "CPU", feld: "cpu" },
+  { text: "Arbeitsspeicher", feld: "speicher" },
+]);
+
 const ZEILEN = Object.freeze([
   {
-    name: "Datenbank",
-    teil: "datenbank",
+    name: "Server",
+    lies: ({ server }) => server,
+    auslastung: [...BEI_RENDER, { text: "Verzögerung der Ereignisschleife (p99)", feld: "eventloopP99Ms", einheit: " ms" }],
+    stau: [
+      { text: "wartende Datenbankzugriffe", feld: "dbPoolWartend" },
+      { text: "Alter des ältesten Auftrags", feld: "warteschlangeAlterS", einheit: " s" },
+    ],
+    fehler: [
+      { text: "versäumte Fristen", feld: "versaeumteFristen" },
+      { text: "abgelehnte Anrufe", feld: "abgelehnteAnrufe" },
+    ],
+  },
+  {
+    name: "Leitungsplätze",
+    lies: ({ leitungsplaetze: { telnyx, elevenlabs } }) => ({
+      telnyxBelegt: telnyx.belegt,
+      telnyxMoeglich: telnyx.moeglich,
+      elevenlabsBelegt: elevenlabs.belegt,
+      elevenlabsMoeglich: elevenlabs.moeglich,
+    }),
     auslastung: [
+      { text: "Telnyx belegt", feld: "telnyxBelegt" },
+      { text: "Telnyx möglich", feld: "telnyxMoeglich" },
+      { text: "ElevenLabs belegt", feld: "elevenlabsBelegt" },
+      { text: "ElevenLabs möglich", feld: "elevenlabsMoeglich" },
+    ],
+    stau: OHNE_MESSWERT,
+    fehler: OHNE_MESSWERT,
+  },
+  {
+    name: "Datenbank",
+    lies: ({ datenbank }) => datenbank,
+    auslastung: [
+      ...BEI_RENDER,
       { text: "offene Verbindungen", feld: "verbindungenOffen" },
       { text: "aktive Verbindungen", feld: "verbindungenAktiv" },
       { text: "Größe", feld: "groesseBytes", einheit: " MB", teiler: BYTES_JE_MB },
@@ -177,32 +228,41 @@ const ZEILEN = Object.freeze([
   },
   {
     name: "Ersatz-Server",
-    teil: "ersatz",
+    lies: ({ ersatz }) => ersatz,
     auslastung: [{ text: "CPU", feld: "cpuProzent", einheit: " %" }],
     stau: [{ text: "offene Anfragen", feld: "offeneAnfragen" }],
     fehler: [{ text: "Anfragen an unbekannte Pfade", feld: "unbekanntePfade" }],
   },
   {
     name: "Lasttreiber",
-    teil: "lasttreiber",
+    lies: ({ lasttreiber }) => lasttreiber,
     auslastung: [{ text: "CPU", feld: "cpuProzent", einheit: " %" }],
     stau: [{ text: "verpasste Starts", feld: "verpassteStarts" }],
-    fehler: [],
+    fehler: LEER,
   },
 ]);
+
+function spanneText({ hoechst, durchschnitt }, text) {
+  return durchschnitt === undefined ? `höchstens ${text(hoechst)}` : `höchstens ${text(hoechst)}, im Durchschnitt ${text(durchschnitt)}`;
+}
+
+function verbrauchText(wert) {
+  if (wert.hoechstProzent === undefined) return spanneText(wert, (zahl) => `${Number(zahl.toPrecision(ZIFFERN))} ${wert.einheit}`.trim());
+  return spanneText({ hoechst: wert.hoechstProzent, durchschnitt: wert.durchschnittProzent }, (zahl) => `${aufZehntel(zahl)} %`);
+}
 
 function wertText(wert, { einheit = "", teiler = 1 }) {
   if (wert.nichtGemessen !== undefined) return `nicht gemessen (${wert.nichtGemessen})`;
   if (wert.wert !== undefined) return `${wert.wert}${einheit}`;
-  const [hoechst, durchschnitt] = [wert.hoechst, wert.durchschnitt].map((zahl) => `${aufZehntel(zahl / teiler)}${einheit}`);
-  return `höchstens ${hoechst}, im Durchschnitt ${durchschnitt}`;
+  if (wert.einheit !== undefined) return verbrauchText(wert);
+  return spanneText(wert, (zahl) => `${aufZehntel(zahl / teiler)}${einheit}`);
 }
 
 function zelle(werte, angaben) {
-  return angaben.length === 0 ? LEER : angaben.map((angabe) => `${angabe.text}: ${wertText(werte[angabe.feld], angabe)}`).join("; ");
+  return typeof angaben === "string" ? angaben : angaben.map((angabe) => `${angabe.text}: ${wertText(werte[angabe.feld], angabe)}`).join("; ");
 }
 
 export function ressourcenTabelle(ressourcen) {
-  const reihen = ZEILEN.map(({ name, teil, auslastung, stau, fehler }) => [name, ...[auslastung, stau, fehler].map((angaben) => zelle(ressourcen[teil], angaben))]);
+  const reihen = ZEILEN.map(({ name, lies, auslastung, stau, fehler }) => [name, ...[auslastung, stau, fehler].map((angaben) => zelle(lies(ressourcen), angaben))]);
   return ["| Ressource | Auslastung | Stau | Fehler |", "|---|---|---|---|", ...reihen.map((reihe) => `| ${reihe.join(" | ")} |`)].join("\n");
 }

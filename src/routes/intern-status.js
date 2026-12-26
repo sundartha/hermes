@@ -83,7 +83,7 @@ export function makeInternStatusRoutes({
     const { inboundSignatureVerifier } = await import("../telephony/registry.ts");
     const telnyxSignaturSchluessel = inboundSignatureVerifier().schluesselGueltig(config.telephony?.telnyxPublicKey) ? "ok" : "fehlt";
     const grenzen = await wirksameGrenzen(config);
-    return { datenbank, commit: config.server.deployedCommit, telnyxSignaturSchluessel, grenzen, ...(await Promise.resolve(fruehwarnung())) };
+    return { datenbank, commit: config.server.deployedCommit, instanz: config.telemetry.telemetryInstanceId, telnyxSignaturSchluessel, grenzen, ...(await Promise.resolve(fruehwarnung())) };
   }
 
   router.get(STATUS_PATH, begrenzer, (req, res, next) => {

@@ -21,6 +21,7 @@ const DIENST_ID = /^srv-[a-z0-9]{1,60}$/;
 const EREIGNIS_GROESSE = "100";
 const LOG_GROESSE = "100";
 const LOG_SEITEN_HOECHSTENS = 50;
+const MESSWERT_AUFLOESUNG_S = "30";
 const TOOLS_LIST = Object.freeze({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} });
 
 function datenAus(text) {
@@ -132,6 +133,7 @@ export function renderZugang({ renderUrl, renderSchluessel, serviceId }) {
     lesen: (id) => anfrage(einzeln(id), { kopf }),
     abbrechen: (id) => anfrage(einzeln(id) + "/cancel", { methode: "POST", kopf }),
     dienst: () => anfrage(dienst, { kopf }),
+    instanzen: () => anfrage(dienst + "/instances", { kopf }),
     neustarten: () => anfrage(dienst + "/restart", { methode: "POST", kopf }),
     dienstAendern: (koerper) => anfrage(dienst, { methode: "PATCH", kopf, koerper }),
     zurueckrollen: (deployId) =>
@@ -162,6 +164,10 @@ export function renderKonto({ renderUrl, renderSchluessel }) {
         ausschnitt = { startTime: daten.nextStartTime, endTime: daten.nextEndTime };
       }
       return null;
+    },
+    messwerte(groesse, { resource, startTime, endTime }) {
+      const filter = new URLSearchParams({ resource, startTime, endTime, resolutionSeconds: MESSWERT_AUFLOESUNG_S });
+      return anfrage(renderUrl + "/metrics/" + groesse + "?" + filter.toString(), { kopf });
     },
   });
 }

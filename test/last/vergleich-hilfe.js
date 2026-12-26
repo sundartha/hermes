@@ -1,0 +1,133 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { cpSync, existsSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { delimiter, join } from "node:path";
+
+import { neuerTempOrdner } from "../gemeinsam/temp-ordner.mjs";
+import { ROOT } from "../helpers.js";
+import { nachbauBisZumEnde } from "./nachbau-hilfe.js";
+
+const LAST = join(ROOT, "test/last/vergleich-last.mjs");
+const PRODUKTION = join(ROOT, "test/last/vergleich-produktion.mjs");
+const AUTOR = ["-c", "user.name=vergleich-test", "-c", "user.email=vergleich-test@last.invalid"];
+const AUSFUEHRBAR = 0o755;
+const DATEI_MODUS = "100644";
+const NPM_EIGENER_ZWISCHENSPEICHER = "node-compile-cache";
+const HTTP_OK = 200;
+
+export function git(verzeichnis, ...argumente) {
+  return execFileSync("git", ["-C", verzeichnis, ...argumente], { encoding: "utf8" }).trim();
+}
+
+export const meldet = (commit, status = HTTP_OK) => JSON.stringify({ status, text: JSON.stringify({ ok: true, commit }) });
+
+function nochNichtGespeichert() {
+  const listen = [git(ROOT, "diff", "--name-only", "-z", "HEAD"), git(ROOT, "ls-files", "--others", "--exclude-standard", "-z")];
+  return listen.flatMap((liste) => liste.split("\0")).filter(Boolean);
+}
+
+export function standDesLaufs() {
+  const repo = join(neuerTempOrdner(), "repo");
+  git(ROOT, "clone", "--quiet", "--shared", ROOT, repo);
+  for (const datei of nochNichtGespeichert()) {
+    if (existsSync(join(ROOT, datei))) cpSync(join(ROOT, datei), join(repo, datei));
+    else rmSync(join(repo, datei), { force: true });
+  }
+  git(repo, "add", "--all");
+  git(repo, ...AUTOR, "commit", "--quiet", "--allow-empty", "--message", "Stand des Laufs");
+  symlinkSync(join(ROOT, "node_modules"), join(repo, "node_modules"));
+  return { repo, commit: git(repo, "rev-parse", "HEAD") };
+}
+
+export function weitererCommit(repo, nachricht, baum = "HEAD^{tree}") {
+  return git(repo, ...AUTOR, "commit-tree", baum, "-p", "HEAD", "-m", nachricht);
+}
+
+export function commitMitStartbefehl(repo, nachricht, start) {
+  const ordner = neuerTempOrdner();
+  const paket = JSON.parse(git(repo, "show", "HEAD:package.json"));
+  writeFileSync(join(ordner, "package.json"), JSON.stringify({ ...paket, scripts: { ...paket.scripts, start } }));
+  const inhalt = git(repo, "hash-object", "-w", join(ordner, "package.json"));
+  const mitIndex = (...argumente) => execFileSync("git", ["-C", repo, ...argumente], { encoding: "utf8", env: { ...process.env, GIT_INDEX_FILE: join(ordner, "index") } }).trim();
+  mitIndex("read-tree", "HEAD");
+  mitIndex("update-index", "--cacheinfo", `${DATEI_MODUS},${inhalt},package.json`);
+  return weitererCommit(repo, nachricht, mitIndex("write-tree"));
+}
+
+function befehlImPfad(name, skript, pfad) {
+  const ordner = neuerTempOrdner();
+  writeFileSync(join(ordner, name), `#!/bin/sh\n${skript}\n`, { mode: AUSFUEHRBAR });
+  return `${ordner}${delimiter}${pfad}`;
+}
+
+export function npmOhneInstallation(pfad) {
+  return befehlImPfad("npm", "exit 0", pfad);
+}
+
+export function npmAufBeidenSeiten({ pfad, commit, tut }) {
+  const mitschrift = join(neuerTempOrdner(), "staende");
+  const skript = `stand=$(git rev-parse HEAD)
+sleep 600 &
+schlaf=$!
+trap 'kill "$schlaf"; wait "$schlaf"' EXIT
+beende() {
+  sleep 1
+  mkdir -p "$PWD/node_modules" && echo spaet > "$PWD/node_modules/spaet"
+  exit 1
+}
+trap beende TERM
+echo "$stand" >> '${mitschrift}'
+until [ "$(wc -l < '${mitschrift}')" -ge 2 ]; do sleep 0.1; done
+if [ "$stand" = '${commit}' ]; then
+  ${tut}
+fi
+wait "$schlaf"`;
+  return {
+    pfad: befehlImPfad("npm", skript, pfad),
+    installiert: () => (existsSync(mitschrift) ? readFileSync(mitschrift, "utf8").split("\n").filter(Boolean).sort() : []),
+  };
+}
+
+function gelesen(datei) {
+  return existsSync(datei) ? readFileSync(datei, "utf8") : "";
+}
+
+export async function vergleiche(t, { repo, staende = [], produktion = "antwortet nicht", pfad, last = {} }) {
+  const ordner = neuerTempOrdner();
+  const arbeitsordner = neuerTempOrdner();
+  const ergebnisse = join(ordner, "ergebnisse");
+  const [zusammenfassung, anfragen, protokoll] = ["zusammenfassung.md", "anfragen", "protokoll"].map((name) => join(ordner, name));
+  for (const datei of [zusammenfassung, anfragen, protokoll]) writeFileSync(datei, "");
+  const lauf = await nachbauBisZumEnde(t, [...staende, "--ergebnisse", ergebnisse, "--", process.execPath, LAST, protokoll, JSON.stringify(last)], {
+    pfad,
+    programm: join(repo, "scripts/last/vergleich.mjs"),
+    vorspann: ["--import", PRODUKTION],
+    umgebung: { TMPDIR: arbeitsordner, GITHUB_STEP_SUMMARY: zusammenfassung, TEST_PRODUKTION: produktion, TEST_PRODUKTION_ANFRAGEN: anfragen },
+    cwd: repo,
+  });
+  return {
+    ...lauf,
+    zusammenfassung: gelesen(zusammenfassung),
+    fragtProduktion: gelesen(anfragen).split("\n").filter(Boolean),
+    protokoll: gelesen(protokoll).split("\n").filter(Boolean).map((zeile) => JSON.parse(zeile)),
+    dateien: existsSync(ergebnisse) ? readdirSync(ergebnisse).sort() : [],
+    lies: (name) => gelesen(join(ergebnisse, name)),
+    uebrigeOrdner: readdirSync(arbeitsordner).filter((name) => name !== NPM_EIGENER_ZWISCHENSPEICHER),
+  };
+}
+
+export function pruefeAufgeraeumt(lauf, docker) {
+  assert.deepEqual(lauf.uebrigeProzesse, [], "kein Prozess des Vergleichs läuft weiter");
+  assert.deepEqual(lauf.uebrigeOrdner, [], "kein ausgecheckter Stand bleibt auf der Platte");
+  if (docker) assert.deepEqual(docker.uebrig(), [], "es gibt keinen Container des Vergleichs mehr, auch keinen gestoppten");
+}
+
+export function pruefeGrundBeiSeite(lauf, { seite, andere, grund }) {
+  assert.notEqual(lauf.status, 0, `ein gescheiterter Vergleich ist kein Erfolg:\n${lauf.ausgabe}`);
+  const [nenntSeite, nenntAndere] = [seite, andere].map((name) => new RegExp(`\\b${name}`, "i"));
+  for (const [ort, text] of Object.entries({ Zusammenfassung: lauf.zusammenfassung, Protokoll: lauf.ausgabe })) {
+    const passt = (zeile) => nenntSeite.test(zeile) && grund.test(zeile) && !nenntAndere.test(zeile);
+    assert.ok(text.split("\n").some(passt), `${ort} nennt in einem Satz die Seite ${seite}, nicht die Seite ${andere}, und den Grund ${grund}:\n${text}`);
+  }
+  assert.doesNotMatch(lauf.zusammenfassung, /\| Urteil \|/, "ein gescheiterter Vergleich zeigt keine Tabelle mit Urteilen");
+}

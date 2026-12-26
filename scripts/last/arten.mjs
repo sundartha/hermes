@@ -11,7 +11,7 @@ export const GRENZEN = Object.freeze([
   Object.freeze({ ...JE_GRENZE, name: "stunde", szenario: "grenze_stunde", exec: "grenzeStunde", grund: "stundenlimit", einstellung: "MAX_CALLS_PER_HOUR", stoesse: 1, gespraechMs: KURZES_GESPRAECH_MS }),
   Object.freeze({ ...JE_GRENZE, name: "ziel", szenario: "grenze_ziel", exec: "grenzeZiel", grund: "ziel_limit", einstellung: "PER_TARGET_CALL_CAP", eineNummer: true, stoesse: 2, gespraechMs: KURZES_GESPRAECH_MS }),
 ]);
-export const INSTANZEN_MINDESTENS = 2;
+export const GRENZ_INSTANZEN = 2;
 export const RESTMINUTEN = Object.freeze({
   name: "minuten",
   szenario: "grenze_minuten",
@@ -45,6 +45,8 @@ const ART_GRENZEN = "grenzen";
 const GRENZ_START = "5m";
 const GRENZ_HOECHSTDAUER = "25m";
 const AUSLAUF_JE_ART = Object.freeze({ ausfall: "13m" });
+const NACHSCHAU_GLEICHZEITIG = 10;
+const NACHSCHAU_HOECHSTDAUER = "5m";
 const MIN_VUS = 10;
 const VORAB_FAKTOR = 2;
 const HOECHST_FAKTOR = 8;
@@ -156,6 +158,10 @@ function vusFuer(jeMinute) {
     preAllocatedVUs: Math.max(MIN_VUS, Math.ceil(jeMinute * VORAB_FAKTOR)),
     maxVUs: Math.max(MIN_VUS, Math.ceil(jeMinute * HOECHST_FAKTOR)),
   };
+}
+
+export function nachschauSzenario(anzahl) {
+  return { executor: "shared-iterations", iterations: anzahl, vus: Math.min(NACHSCHAU_GLEICHZEITIG, anzahl), maxDuration: NACHSCHAU_HOECHSTDAUER, exec: "nachschau" };
 }
 
 export function kundenSzenarien(art, rate) {

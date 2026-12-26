@@ -14,7 +14,8 @@ import "../../styles/startseite/gespraech.css";
     <p class="hg-satz"></p>
     <p class="hg-fehler" role="alert"></p>
   </div>
-  <button type="button" class="hg-auflegen">
+  <slot name="stumm" />
+  <button type="button" class="hg-taste hg-auflegen">
     <b><Hoerer /></b>
     <Text schluessel="ruf.auflegen" />
   </button>
