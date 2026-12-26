@@ -6,10 +6,12 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { laufeMitDateien } from "../../scripts/last/lauf.mjs";
-import { fuehreStagingLastlaufAus, meldeLauf } from "../../scripts/last/staging.mjs";
+import { meldeLauf } from "../../scripts/last/staging.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { gestellterBestand } from "./bestand-welt.js";
 import { baueErsatz } from "./ersatz-attrappe.js";
+import { fuehreMitRenderAus } from "./staging-lauf.js";
+import { statusAntwort } from "./staging-soll.js";
 import { COMMIT, ERSATZ, UMGEBUNG as ZUGAENGE } from "./staging-zugaenge.js";
 import { UNKLARE_STARTMELDUNGEN } from "./unklare-startmeldungen.js";
 
@@ -62,7 +64,7 @@ function baueAbfrage(starts) {
     if (adresse.origin === ERSATZ) return ersatz.abfrage(url, optionen);
     if (adresse.pathname === "/healthz") return json({ commit: COMMIT });
     if (adresse.pathname === "/auth/login") return new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?state=s` } });
-    return new Response("{}", { status: HTTP_OK, headers: { "x-hermes-anrufe": "attrappe" } });
+    return statusAntwort();
   };
 }
 
@@ -103,7 +105,7 @@ async function laufe(t, { ueberlast = {}, danach = {}, vorher = [], bestand = []
   });
   const abfrage = baueAbfrage(starts);
   try {
-    const lauf = await fuehreStagingLastlaufAus({ umgebung: UMGEBUNG, abfrage, oeffneDatenbank: gestellterBestand({ bereiche: bestand }), fuehreAus, k6Befehl: ["k6"], jetztMs: () => beginnVon(starts.length) });
+    const lauf = await fuehreMitRenderAus({ umgebung: UMGEBUNG, abfrage, oeffneDatenbank: gestellterBestand({ bereiche: bestand }), fuehreAus, k6Befehl: ["k6"], jetztMs: () => beginnVon(starts.length) });
     return { ...lauf, ...melde(lauf), starts, protokollText: ausgabe.join("") };
   } catch (fehler) {
     return assert.fail(`der Stresslauf endet mit einem Ergebnis, brach aber ab: ${fehler.message}\n${ausgabe.join("")}`);
