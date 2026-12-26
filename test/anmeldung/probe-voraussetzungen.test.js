@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { after, before, test } from "node:test";
 
-import { mcpPost, readToolResult, seedState, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
+import { readToolResult, seedState, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { probeAgentFuerDatei } from "../helpers/probe-agent-attrappe.mjs";
@@ -37,18 +37,61 @@ const BETREIBER_NUMMER = Object.freeze({
 
 const anfrage = (params = SOLL, abweichung = {}) => ({ jsonrpc: "2.0", id: KENNUNG, method: METHODE, params, ...abweichung });
 
-async function mitMandant({ owner = GUT, weitere = [], env = {} }, lauf) {
-  const srv = await starteHermesAufPglite({
+const FREMDER_MANDANT = Object.freeze({ id: "t_probe_fremd", ...GUT });
+
+const aufraeumen = [];
+let standard;
+let ohneWert;
+let zuKurzerWert;
+
+function starte(env = {}) {
+  const start = starteHermesAufPglite({
     env: { HERMES_PROBE_TOKEN: TOKEN, MULTI_TENANT: "true", ...EL_OUTBOUND_BOOT_ENV, ELEVENLABS_API_BASE: PROBE_AGENT.url, ...env },
-    seed: seedState({ tenants: [{ id: "owner", ...owner }, ...weitere], numbers: [BETREIBER_NUMMER] }),
+    seed: seedState({ tenants: [{ id: "owner", ...GUT }, FREMDER_MANDANT], numbers: [BETREIBER_NUMMER] }),
     ownerNumber: null,
   });
-  const senden = (body, token = TOKEN) => mcpPost(`${srv.localUrl}${PFAD}`, token, body);
-  try {
-    await lauf({ srv, senden });
-  } finally {
-    await srv.stop();
-  }
+  aufraeumen.push(() => start.then((srv) => srv.stop(), () => undefined));
+  return start;
+}
+
+before(async () => {
+  [standard, ohneWert, zuKurzerWert] = await Promise.all([
+    starte(),
+    starte({ HERMES_PROBE_TOKEN: "" }),
+    starte({ HERMES_PROBE_TOKEN: ZU_KURZ }),
+  ]);
+});
+
+after(() => Promise.all(aufraeumen.map((beenden) => beenden())));
+
+let letzteAdresse = 0;
+function neueAdresse() {
+  letzteAdresse += 1;
+  return `203.0.113.${letzteAdresse}`;
+}
+
+function zugangZu(srv) {
+  const adresse = neueAdresse();
+  const senden = (body, token = TOKEN, { suche = "", kopf = {} } = {}) =>
+    abrufMitFrist(`${srv.localUrl}${PFAD}${suche}`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        "x-forwarded-for": adresse,
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+        ...kopf,
+      },
+      body: JSON.stringify(body),
+    });
+  return { srv, adresse, senden };
+}
+
+const BETREIBER_SETZEN_SQL = "UPDATE tenant SET status = $1, owner_name = $2, first_name = $3 WHERE id = 'owner'";
+
+async function mitBetreiber({ status, ownerName = null, firstName = null } = GUT) {
+  await standard.sql(BETREIBER_SETZEN_SQL, [status, ownerName, firstName]);
+  return zugangZu(standard);
 }
 
 async function jsonVon(antwort) {
@@ -62,21 +105,18 @@ async function maengelVon(senden, soll = SOLL) {
 }
 
 async function erwarteMaengel(owner, maengel) {
-  await mitMandant({ owner }, async ({ senden }) => {
-    assert.deepEqual(await maengelVon(senden), maengel);
-  });
+  const { senden } = await mitBetreiber(owner);
+  assert.deepEqual(await maengelVon(senden), maengel);
 }
 
 test("Vorab: ein guter Zustand ergibt eine leere Mängelliste mit der Kennung der Anfrage", async () => {
-  await mitMandant({}, async ({ senden }) => {
-    assert.deepEqual(await jsonVon(await senden(anfrage())), { jsonrpc: "2.0", id: KENNUNG, result: { maengel: [] } });
-  });
+  const { senden } = await mitBetreiber();
+  assert.deepEqual(await jsonVon(await senden(anfrage())), { jsonrpc: "2.0", id: KENNUNG, result: { maengel: [] } });
 });
 
 test("Vorab: Leerraum um den Sollwert zählt nicht als Abweichung", async () => {
-  await mitMandant({}, async ({ senden }) => {
-    assert.deepEqual(await maengelVon(senden, { auftraggeber: " Probe GmbH\n", vorname: " Anna " }), []);
-  });
+  const { senden } = await mitBetreiber();
+  assert.deepEqual(await maengelVon(senden, { auftraggeber: " Probe GmbH\n", vorname: " Anna " }), []);
 });
 
 test("Vorab: Leerraum um den hinterlegten Wert zählt nicht als Abweichung", async () => {
@@ -100,10 +140,9 @@ test("Vorab: ein anderer Vorname heißt vorname_weicht_ab", async () => {
 });
 
 test("Vorab: ohne eigenen Vornamen gilt wie in der Begrüßung das erste Wort des Auftraggebers", async () => {
-  await mitMandant({ owner: { status: "active", ownerName: "Anna Beispiel" } }, async ({ senden }) => {
-    assert.deepEqual(await maengelVon(senden, { auftraggeber: "Anna Beispiel", vorname: "Anna" }), []);
-    assert.deepEqual(await maengelVon(senden, { auftraggeber: "Anna Beispiel", vorname: "Beispiel" }), ["vorname_weicht_ab"]);
-  });
+  const { senden } = await mitBetreiber({ status: "active", ownerName: "Anna Beispiel" });
+  assert.deepEqual(await maengelVon(senden, { auftraggeber: "Anna Beispiel", vorname: "Anna" }), []);
+  assert.deepEqual(await maengelVon(senden, { auftraggeber: "Anna Beispiel", vorname: "Beispiel" }), ["vorname_weicht_ab"]);
 });
 
 test("Vorab: ein gesperrter Mandant heißt mandant_nicht_aktiv", async () => {
@@ -113,23 +152,21 @@ test("Vorab: ein gesperrter Mandant heißt mandant_nicht_aktiv", async () => {
 const STATUS_SETZEN_SQL = "UPDATE tenant SET status = $2 WHERE id = $1";
 
 test("Vorab: sperrt eine andere Instanz den Mandanten in der Datenbank, meldet die Probe sofort mandant_nicht_aktiv", async () => {
-  await mitMandant({}, async ({ srv, senden }) => {
-    assert.deepEqual(await maengelVon(senden), [], "Ausgangslage: aktiv");
+  const { srv, senden } = await mitBetreiber();
+  assert.deepEqual(await maengelVon(senden), [], "Ausgangslage: aktiv");
 
-    await srv.sql(STATUS_SETZEN_SQL, ["owner", "suspended"]);
+  await srv.sql(STATUS_SETZEN_SQL, ["owner", "suspended"]);
 
-    assert.deepEqual(await maengelVon(senden), ["mandant_nicht_aktiv"]);
-  });
+  assert.deepEqual(await maengelVon(senden), ["mandant_nicht_aktiv"]);
 });
 
 test("Vorab: schaltet eine andere Instanz den Mandanten in der Datenbank frei, meldet die Probe sofort keinen Mangel", async () => {
-  await mitMandant({ owner: { ...GUT, status: "suspended" } }, async ({ srv, senden }) => {
-    assert.deepEqual(await maengelVon(senden), ["mandant_nicht_aktiv"], "Ausgangslage: gesperrt");
+  const { srv, senden } = await mitBetreiber({ ...GUT, status: "suspended" });
+  assert.deepEqual(await maengelVon(senden), ["mandant_nicht_aktiv"], "Ausgangslage: gesperrt");
 
-    await srv.sql(STATUS_SETZEN_SQL, ["owner", "active"]);
+  await srv.sql(STATUS_SETZEN_SQL, ["owner", "active"]);
 
-    assert.deepEqual(await maengelVon(senden), []);
-  });
+  assert.deepEqual(await maengelVon(senden), []);
 });
 
 test("Vorab: alle Mängel stehen zusammen in fester Reihenfolge", async () => {
@@ -141,25 +178,21 @@ test("Vorab: alle Mängel stehen zusammen in fester Reihenfolge", async () => {
 });
 
 test("Vorab: die Antwort nennt weder Ist- noch Sollwert", async () => {
-  await mitMandant({ owner: { status: "active", ownerName: "Geheim AG", firstName: "Berta" } }, async ({ senden }) => {
-    const text = await (await senden(anfrage())).text();
-    for (const wert of ["Geheim", "Berta", SOLL.auftraggeber, SOLL.vorname]) assert.equal(text.includes(wert), false, wert);
-    assert.match(text, /auftraggeber_weicht_ab/);
-  });
+  const { senden } = await mitBetreiber({ status: "active", ownerName: "Geheim AG", firstName: "Berta" });
+  const text = await (await senden(anfrage())).text();
+  for (const wert of ["Geheim", "Berta", SOLL.auftraggeber, SOLL.vorname]) assert.equal(text.includes(wert), false, wert);
+  assert.match(text, /auftraggeber_weicht_ab/);
 });
 
 test("Vorab: gelesen wird nur der Betreiber-Mandant, kein Parameter und kein Header ändert das", { timeout: ZEITGRENZE_MS }, async () => {
-  const fremd = { id: "t_probe_fremd", ...GUT };
-  await mitMandant({ owner: { ...GUT, ownerName: "Probe AG" }, weitere: [fremd] }, async ({ srv, senden }) => {
-    const mitMandantenParameter = await senden(anfrage({ ...SOLL, tenant: fremd.id }));
-    assert.equal(mitMandantenParameter.status, HTTP_UNGUELTIG);
-    const mitKopf = await abrufMitFrist(`${srv.localUrl}${PFAD}?tenant=${fremd.id}`, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${TOKEN}`, "x-tenant-id": fremd.id },
-      body: JSON.stringify(anfrage()),
-    });
-    assert.deepEqual((await jsonVon(mitKopf)).result.maengel, ["auftraggeber_weicht_ab"]);
+  const { senden } = await mitBetreiber({ ...GUT, ownerName: "Probe AG" });
+  const mitMandantenParameter = await senden(anfrage({ ...SOLL, tenant: FREMDER_MANDANT.id }));
+  assert.equal(mitMandantenParameter.status, HTTP_UNGUELTIG);
+  const mitKopf = await senden(anfrage(), TOKEN, {
+    suche: `?tenant=${FREMDER_MANDANT.id}`,
+    kopf: { "x-tenant-id": FREMDER_MANDANT.id },
   });
+  assert.deepEqual((await jsonVon(mitKopf)).result.maengel, ["auftraggeber_weicht_ab"]);
 });
 
 const AUSSERHALB = [
@@ -177,20 +210,20 @@ const AUSSERHALB = [
 ];
 
 test("Vorab: ein Körper außerhalb des Schemas wird mit 400 abgewiesen, ohne Serverfehler", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitMandant({}, async ({ srv, senden }) => {
-    for (const koerper of AUSSERHALB) {
-      const antwort = await senden(koerper);
-      assert.equal(antwort.status, HTTP_UNGUELTIG, JSON.stringify(koerper));
-      assert.deepEqual(await antwort.json(), { error: "invalid_body" });
-    }
-    assert.deepEqual(await maengelVon(senden, { auftraggeber: "P", vorname: "A" }), [
-      "auftraggeber_weicht_ab",
-      "vorname_weicht_ab",
-    ]);
-    await senden(anfrage(), ABWEICHEND);
-    await srv.warteBis(t, () => /auth_failed.*grund=probe_token/.test(srv.stdout));
-    assert.doesNotMatch(srv.stdout, /\[error\]/);
-  });
+  const { srv, adresse, senden } = await mitBetreiber();
+  const vorher = srv.stdout.length;
+  for (const koerper of AUSSERHALB) {
+    const antwort = await senden(koerper);
+    assert.equal(antwort.status, HTTP_UNGUELTIG, JSON.stringify(koerper));
+    assert.deepEqual(await antwort.json(), { error: "invalid_body" });
+  }
+  assert.deepEqual(await maengelVon(senden, { auftraggeber: "P", vorname: "A" }), [
+    "auftraggeber_weicht_ab",
+    "vorname_weicht_ab",
+  ]);
+  await senden(anfrage(), ABWEICHEND);
+  await srv.warteBis(t, () => srv.stdout.includes(`auth_failed ip=${adresse} path=${PFAD} grund=probe_token`));
+  assert.doesNotMatch(srv.stdout.slice(vorher), /\[error\]/);
 });
 
 async function erwarteAbgewiesen(senden, tokens) {
@@ -202,35 +235,30 @@ async function erwarteAbgewiesen(senden, tokens) {
 }
 
 test("SG-39 Die Vorab-Abfrage verrät ohne gültigen Probe-Wert nichts über den Betreiber-Mandanten", async () => {
-  await mitMandant({}, async ({ senden }) => {
-    await erwarteAbgewiesen(senden, [null, "falsch", ABWEICHEND, TOKEN.slice(0, -1)]);
-    assert.deepEqual(await maengelVon(senden), []);
-  });
+  const { senden } = await mitBetreiber();
+  await erwarteAbgewiesen(senden, [null, "falsch", ABWEICHEND, TOKEN.slice(0, -1)]);
+  assert.deepEqual(await maengelVon(senden), []);
 });
 
 test("Vorab: ohne gesetzten Probe-Wert antwortet die Methode immer mit 401", async () => {
-  await mitMandant({ env: { HERMES_PROBE_TOKEN: "" } }, async ({ senden }) => {
-    await erwarteAbgewiesen(senden, [null, "", TOKEN]);
-  });
+  const { senden } = zugangZu(ohneWert);
+  await erwarteAbgewiesen(senden, [null, "", TOKEN]);
 });
 
 test("Vorab: ein Probe-Wert unter 32 Zeichen schaltet die Methode nicht ein", async () => {
-  await mitMandant({ env: { HERMES_PROBE_TOKEN: ZU_KURZ } }, async ({ senden }) => {
-    await erwarteAbgewiesen(senden, [ZU_KURZ]);
-  });
+  const { senden } = zugangZu(zuKurzerWert);
+  await erwarteAbgewiesen(senden, [ZU_KURZ]);
 });
 
 test("Vorab: ab dem 31. Aufruf je Minute antwortet die Methode mit 429", async () => {
-  await mitMandant({}, async ({ senden }) => {
-    for (let aufruf = 0; aufruf < ABRUFE_JE_MINUTE; aufruf += 1) assert.deepEqual(await maengelVon(senden), []);
-    assert.equal((await senden(anfrage())).status, HTTP_ZU_VIELE);
-  });
+  const { senden } = await mitBetreiber();
+  for (let aufruf = 0; aufruf < ABRUFE_JE_MINUTE; aufruf += 1) assert.deepEqual(await maengelVon(senden), []);
+  assert.equal((await senden(anfrage())).status, HTTP_ZU_VIELE);
 });
 
 test("Vorab: neben der Methode nennt tools/list weiter genau die sechs Werkzeuge", async () => {
-  await mitMandant({}, async ({ senden }) => {
-    assert.deepEqual(await maengelVon(senden), []);
-    const { tools } = await readToolResult(await senden({ jsonrpc: "2.0", id: 1, method: "tools/list" }));
-    assert.deepEqual(tools.map((werkzeug) => werkzeug.name).sort(), SECHS_WERKZEUGE);
-  });
+  const { senden } = await mitBetreiber();
+  assert.deepEqual(await maengelVon(senden), []);
+  const { tools } = await readToolResult(await senden({ jsonrpc: "2.0", id: 1, method: "tools/list" }));
+  assert.deepEqual(tools.map((werkzeug) => werkzeug.name).sort(), SECHS_WERKZEUGE);
 });
