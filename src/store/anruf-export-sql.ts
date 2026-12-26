@@ -34,11 +34,29 @@ interface Abhaengigkeiten {
   zeilenZuAnrufen: ZeilenZuAnrufen;
 }
 
+interface Aufgabe {
+  id: string;
+  callId: unknown;
+  text: unknown;
+  type: unknown;
+  done: unknown;
+  createdAt: unknown;
+}
+
+interface AnrufeMitAufgaben {
+  calls: { id: string }[];
+  actionItems: Aufgabe[];
+}
+
 interface AnrufExport {
-  lies: (tenantId: string) => Promise<{ id: string }[]>;
+  lies: (tenantId: string) => Promise<AnrufeMitAufgaben>;
   berichte: () => Promise<{ id: string }[]>;
   zaehleSeit: (tenantId: string, seitIso: string) => Promise<number>;
-  neueste: (tenantId: string, limit: number) => Promise<{ id: string }[]>;
+  neueste: (tenantId: string, limit: number) => Promise<AnrufeMitAufgaben>;
+}
+
+function zeileZuAufgabe({ id, call_id: callId, text, type, done, created_at: createdAt }: Zeile): Aufgabe {
+  return { id, callId, text, type, done, createdAt };
 }
 
 export function macheAnrufExport({ runner, zeilenZuAnrufen }: Abhaengigkeiten): AnrufExport {
@@ -49,13 +67,17 @@ export function macheAnrufExport({ runner, zeilenZuAnrufen }: Abhaengigkeiten): 
     });
   const imKontext = <T>(tenantId: string, lesen: (client: Client) => Promise<T>): Promise<T> =>
     lesend((client) => imMandantenArbeit(client, { tenantId }, () => lesen(client)));
+  const mitAufgaben = (anrufe: Zeile[], segmente: Zeile[], punkte: Zeile[]): AnrufeMitAufgaben => ({
+    calls: zeilenZuAnrufen(anrufe, segmente, punkte),
+    actionItems: punkte.map(zeileZuAufgabe),
+  });
   return {
     lies: (tenantId: string) =>
       imKontext(tenantId, async (client) => {
         const anrufe = (await client.query(ANRUFE_SQL, [tenantId])).rows;
         const segmente = (await client.query(SEGMENTE_SQL, [tenantId])).rows;
         const punkte = (await client.query(PUNKTE_SQL, [tenantId])).rows;
-        return zeilenZuAnrufen(anrufe, segmente, punkte);
+        return mitAufgaben(anrufe, segmente, punkte);
       }),
     berichte: async () =>
       (
@@ -83,7 +105,7 @@ export function macheAnrufExport({ runner, zeilenZuAnrufen }: Abhaengigkeiten): 
         const ids = anrufe.map((zeile) => zeile.id);
         const segmente = (await client.query(NEUESTE_SEGMENTE_SQL, [tenantId, ids])).rows;
         const punkte = (await client.query(NEUESTE_PUNKTE_SQL, [tenantId, ids])).rows;
-        return zeilenZuAnrufen(anrufe, segmente, punkte);
+        return mitAufgaben(anrufe, segmente, punkte);
       }),
   };
 }

@@ -461,9 +461,9 @@ function anrufStatusMethoden({ wache, attachActiveCallRow, attachActiveCallImMan
     recordWebhookAnchors: (callId, anchors) => anrufe.recordWebhookAnchors(callId, anchors),
     markInboxEntry: (callId, qualifies) => anrufe.markInboxEntry(callId, qualifies),
     async takeInboxEntries(tenantId, options) {
-      const { actionItems } = await posteingang.mandantLesen(tenantId);
+      const aufgaben = await posteingang.aufgabenLesen(tenantId);
       const offeneTexte = (callId) =>
-        actionItems
+        aufgaben
           .filter((punkt) => punkt.callId === callId && !punkt.done)
           .reverse()
           .map((punkt) => punkt.text);
@@ -824,13 +824,13 @@ function verwaltungMethoden({ wache, schreibvorgaenge, runner, anrufe, anrufExpo
     zaehleAnrufeSeit: (tenantId, seitIso) => anrufExport.zaehleSeit(tenantId, seitIso),
     async exportTenantDataGelesen(tenantId, { anrufe, bericht } = {}) {
       if (bericht) return { calls: await anrufExport.berichte() };
-      const gelesen = anrufe ? await anrufExport.neueste(tenantId, anrufe) : await anrufExport.lies(tenantId);
-      const { actionItems, notifications } = await posteingang.mandantLesen(tenantId);
-      const callIds = new Set(gelesen.map((call) => call.id));
+      const { calls, actionItems } = anrufe ? await anrufExport.neueste(tenantId, anrufe) : await anrufExport.lies(tenantId);
+      const notifications = await posteingang.meldungenLesen(tenantId);
+      const callIds = new Set(calls.map((call) => call.id));
       return {
         tenantId,
         exportedAt: jetztDatum().toISOString(),
-        calls: gelesen,
+        calls,
         actionItems: actionItems.filter((punkt) => callIds.has(punkt.callId)),
         notifications: notifications.filter((meldung) => callIds.has(meldung.callId)),
       };
