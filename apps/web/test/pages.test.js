@@ -114,6 +114,16 @@ test("Keine Seite bringt Stile oder Skripte der früheren Website mit", () => {
   assert.deepEqual(leftovers, []);
 });
 
+const STILL_ON_THE_WEBSITE = "Cookie settings";
+const TEXTS_OF_FORMER_WEBSITE = ["Give your AI wings", "My agent settings", "Mein Agent", "Outgoing calls on your behalf", "Priority support", "Bevorzugter Support"];
+
+test("Kein Besucher lädt noch die Texte der früheren Website", () => {
+  const scripts = readdirSync(DIST_DIR, { recursive: true }).filter((name) => name.startsWith("_astro/") && name.endsWith(".js"));
+  const shipped = scripts.map(readDist).join("\n");
+  assert.ok(shipped.includes(STILL_ON_THE_WEBSITE), "Das Wörterbuch der Website steht nicht in den Skripten, die Prüfung sucht nichts");
+  assert.deepEqual(TEXTS_OF_FORMER_WEBSITE.filter((text) => shipped.includes(text)), []);
+});
+
 test("Jedes Skript und jeder Stil, den die Website ausliefert, wird von einer Seite geladen", () => {
   const files = readdirSync(DIST_DIR, { recursive: true });
   const pages = files.filter((name) => name.endsWith(".html")).map(readDist);
