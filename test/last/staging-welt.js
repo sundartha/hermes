@@ -10,7 +10,7 @@ import { COMMIT, ERSATZ, messwertAntwort, METRIK_ADRESSE, RENDER_LOKAL, UMGEBUNG
 
 const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
-export const ARTEN = Object.freeze(["kurz", "last", "spitze", "dauer", "stress", "ausfall", "grenzen"]);
+export const ARTEN = Object.freeze(["kurz", "last", "spitze", "dauer", "stress", "ausfall", "aufraeumen", "grenzen"]);
 export const VOM_LETZTEN_LAUF = Object.freeze({ fehlerquote: 2, rueckfrageAnteil: 0, gespraechMs: 2000, wartezeiten: "aus" });
 export const K6_GESTARTET = new Error("k6 gestartet");
 
