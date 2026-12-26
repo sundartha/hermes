@@ -11,7 +11,7 @@ import { makeLeitungNachfrage } from "./anrufe/leitung-nachfrage.ts";
 import { audit } from "./util.ts";
 import { voiceControl, messaging, numberProvisioning } from "./telephony/registry.ts";
 import { makeVoiceRender } from "./telephony/voice-render.ts";
-import { erzeugeAbrechnungsverfolgung, hangUpAction, billThunk } from "./anrufe/call-termination.ts";
+import { erzeugeAbrechnungsverfolgung, hangUpAction, hangUpForCall, billThunk } from "./anrufe/call-termination.ts";
 import { makeCallFinish } from "./anrufe/call-finish.ts";
 import { metrics } from "./metrics.ts";
 import { makeOutageWatch } from "./anrufe/outage-report.ts";
@@ -57,6 +57,7 @@ import { makeAbschaltweiche } from "./abschaltweiche.js";
 import { bootServer } from "./boot.js";
 import { zaehleAbschluesse } from "./abschalten.js";
 import { anfrage } from "./utils/anfrage.ts";
+import { fehlerText } from "./utils/fehler-text.ts";
 import { setzeKennungInLogzeilen } from "./utils/anfrage-kennung.ts";
 import { starteTelemetrie } from "./utils/telemetrie.ts";
 import { jetztDatum, jetztMs } from "./utils/zeitquelle.ts";
@@ -140,7 +141,30 @@ const gebeFrei = async (call) => {
   store.leitungsplaetze?.freigeben(call.id);
 };
 
-const nachholliste = makeNachholliste({ store, abrechnen: (call) => abschlussKern.settleBilling(call), beende: (callId, ende) => beendeAnruf({ id: callId }, { ende }, { store }), nachAbschluss: gebeFrei });
+const beendeOhneAufErgebnisZuWarten = (call, ende) =>
+  new Promise((gespeichert, gescheitert) => {
+    let abschluss = abschlussKern.settleBilling;
+    beendeAnruf(
+      call,
+      {
+        ende: {
+          ...ende,
+          nurEinmal: true,
+          beiGewonnen: () => {
+            abschluss = callFinish.finishCall;
+          },
+          meldeErledigt: (erledigt) => {
+            if (erledigt) gespeichert();
+          },
+        },
+        auflegen: hangUpForCall({ call, hangUp: null, awaitAndPersistInboundElResult: elevenLabsOutbound.awaitAndPersistInboundElResult }),
+        beiAuflegefehler: (fehler) => console.error(`[nachholen] Ergebnis nicht gesichert call=${call.id}: ${fehlerText(fehler)}`),
+      },
+      { store, finishCall: (beendet) => abschluss(beendet), terminateAndBillCall, billThunk },
+    ).catch(gescheitert);
+  });
+
+const nachholliste = makeNachholliste({ store, abrechnen: (call) => abschlussKern.settleBilling(call), beende: beendeOhneAufErgebnisZuWarten, nachAbschluss: gebeFrei });
 
 const abschlussKern = makeCallFinish({
   store,

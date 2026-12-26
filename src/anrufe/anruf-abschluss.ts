@@ -1,5 +1,4 @@
 import type { AnrufZustand } from "../begriffe/anruf-zustand.ts";
-import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { persistEndMitErgebnis } from "./call-termination.ts";
 import { beanspruchtesEnde } from "./ende-anspruch.ts";
 import type { Anspruchsspeicher, Endefehler, MeldeErledigt } from "./ende-anspruch.ts";
@@ -24,8 +23,8 @@ type Zeitpunkt = string | (() => Promise<string | undefined> | undefined);
 
 type Endevermerk = Endeangabe &
   (
-    | { nurEinmal?: undefined; nachEnde?: (beendet: BeendetesErgebnis) => unknown; nurWennNochAktiv?: boolean }
-    | { nurEinmal: boolean; nachEnde?: never; nurWennNochAktiv?: never }
+    | { nurEinmal?: undefined; nachEnde?: (beendet: BeendetesErgebnis) => unknown }
+    | { nurEinmal: boolean; nachEnde?: never }
   );
 
 interface Endeangabe {
@@ -95,8 +94,7 @@ const mitZeitpunkt = (zeitpunkt: string | undefined) => (zeitpunkt === undefined
 function vermerkSchritt(call: Anruf, vermerk: Endevermerk, store: Endespeicher): EndeSchritt {
   const { endstatus, zeitpunkt, fehlergrund } = vermerk;
   const endCall = async () => await endeSchreiben(call.id, { endstatus, ...mitZeitpunkt(await zeitpunktAufloesen(zeitpunkt)), grund: fehlergrund }, store);
-  const schreibeImmer = fehlergrund === undefined ? endCall : persistEndMitErgebnis({ store, callId: call.id, reason: fehlergrund, endCall });
-  const schreibe: EndeSchritt = () => (vermerk.nurWennNochAktiv && call.status !== ANRUF_AKTIV ? undefined : schreibeImmer());
+  const schreibe: EndeSchritt = fehlergrund === undefined ? endCall : persistEndMitErgebnis({ store, callId: call.id, reason: fehlergrund, endCall });
   const { nachEnde } = vermerk;
   if (!nachEnde) return schreibe;
   return async (): Promise<BeendetesErgebnis> => {
