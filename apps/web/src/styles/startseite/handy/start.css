@@ -144,11 +144,23 @@
   opacity: 1;
 }
 
-/* Die Zeile sagt, dass eine KI anruft, deshalb bleibt sie auch auf kleinen Handys lesbar. */
+/* Die Zeile sagt, dass eine KI anruft, deshalb bleibt sie auch auf kleinen Handys lesbar. Ist die Schrift des
+   Geräts zu breit für eine Zeile, bricht sie nach unten um. Die feste Höhe hält alles andere an seinem Platz. */
 .hs-telefon .hy-ueber {
+  max-width: calc(100% - 1 * var(--e));
+  height: calc(0.7812 * var(--e));
+  display: block;
   margin-top: calc(0.6 * var(--e));
   font-size: max(0.7812 * var(--e), 9.1px);
-  white-space: nowrap;
+  line-height: 1.1;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.hs-telefon .hy-ueber img {
+  display: inline;
+  margin: calc(-0.1875 * var(--e)) calc(0.375 * var(--e)) 0 0;
+  vertical-align: middle;
 }
 
 /* Caesar steht auf der Unterkante der Wand und schaut zum Telefon: Die Nase (27,4 % der Bildbreite) steht

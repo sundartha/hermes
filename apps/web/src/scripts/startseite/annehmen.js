@@ -98,6 +98,10 @@ function messeZugAufDemBildschirm(telefon, knopf, ereignis) {
   };
 }
 
+function verhindereSchwungDerDenNaechstenTippVerschluckt(schieber, wirdGezogen) {
+  schieber.addEventListener("touchmove", (ereignis) => wirdGezogen() && ereignis.preventDefault(), { passive: false });
+}
+
 function lassZiehen(telefon, { beginne, angenommen, abgebrochen }) {
   const schieber = telefon.querySelector(".hy-schieber");
   const knopf = schieber.querySelector(".hy-knopf");
@@ -130,6 +134,7 @@ function lassZiehen(telefon, { beginne, angenommen, abgebrochen }) {
     gezogen ||= Math.hypot(ereignis.clientX - anfang.clientX, ereignis.clientY - anfang.clientY) > ZIEHEN_AB_PX;
     zug.folge(ereignis);
   });
+  verhindereSchwungDerDenNaechstenTippVerschluckt(schieber, () => gezogen);
   schieber.addEventListener("pointerup", loslassen);
   schieber.addEventListener("pointercancel", loslassen);
   return { beende, warGezogen: () => gezogen };
