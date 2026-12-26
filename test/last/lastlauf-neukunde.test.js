@@ -58,6 +58,8 @@ register("./k6-module-attrappe.mjs", import.meta.url);
 const ablaeufe = await import("../../scripts/last/ablaeufe.js");
 globalThis.open = () => JSON.stringify({ ...KONFIG, art: "spitze" });
 const ablaeufeSpitze = await import("../../scripts/last/ablaeufe.js?art=spitze");
+globalThis.open = () => JSON.stringify({ ...KONFIG, wartezeiten: "aus" });
+const ablaeufeOhneWartezeiten = await import("../../scripts/last/ablaeufe.js?wartezeiten=aus");
 globalThis.open = () => JSON.stringify(KONFIG);
 const k6 = globalThis.__k6;
 
@@ -543,18 +545,23 @@ test("Neukunde H1: meldet get_call_status schon failed, zaehlt der Anruf nicht a
 
 const metrik = (werte) => ({ values: werte });
 
-test("Neukunde H1 Ergebnis: der Staging-Lauf meldet genau seine Routen mit Durchschnitt, p95 und Budget, route_app_login wird bewertet", () => {
-  const routen = Object.fromEntries(Object.keys(ERWARTETE_ROUTEN).map((name, stelle) => [name, metrik({ avg: stelle + 1, "p(95)": stelle + 10 })]));
-  const daten = { metrics: { ...routen, dropped_iterations: metrik({ count: 3 }) } };
-  const ergebnis = JSON.parse(Object.values(ablaeufe.handleSummary(daten))[0]);
-  const gemeldet = Object.fromEntries(ergebnis.routen.map((route) => [route.name, route]));
-  assert.deepEqual(Object.keys(gemeldet).sort(), Object.keys(ERWARTETE_ROUTEN).sort());
-  Object.keys(ERWARTETE_ROUTEN).forEach((name, stelle) => {
-    assert.deepEqual(gemeldet[name], { name, budgetMs: ERWARTETE_ROUTEN[name], mittelMs: stelle + 1, istMs: stelle + 10 }, `Route ${name}`);
+for (const [name, treiber] of [
+  ["ohne Angabe zu Wartezeiten", ablaeufe],
+  ["mit ausgeschalteten Wartezeiten", ablaeufeOhneWartezeiten],
+]) {
+  test(`Neukunde H1 Ergebnis: ${name} meldet der Staging-Lauf genau seine Routen mit Durchschnitt, p95 und Budget, route_app_login wird bewertet`, () => {
+    const routen = Object.fromEntries(Object.keys(ERWARTETE_ROUTEN).map((name, stelle) => [name, metrik({ avg: stelle + 1, "p(95)": stelle + 10 })]));
+    const daten = { metrics: { ...routen, dropped_iterations: metrik({ count: 3 }) } };
+    const ergebnis = JSON.parse(Object.values(treiber.handleSummary(daten))[0]);
+    const gemeldet = Object.fromEntries(ergebnis.routen.map((route) => [route.name, route]));
+    assert.deepEqual(Object.keys(gemeldet).sort(), Object.keys(ERWARTETE_ROUTEN).sort());
+    Object.keys(ERWARTETE_ROUTEN).forEach((name, stelle) => {
+      assert.deepEqual(gemeldet[name], { name, budgetMs: ERWARTETE_ROUTEN[name], mittelMs: stelle + 1, istMs: stelle + 10 }, `Route ${name}`);
+    });
+    assert.equal(ergebnis.verpassteStarts, 3, "dropped_iterations steht als verpasste Starts im Ergebnis");
+    assert.equal(ergebnis.ausgelassen, undefined);
   });
-  assert.equal(ergebnis.verpassteStarts, 3, "dropped_iterations steht als verpasste Starts im Ergebnis");
-  assert.equal(ergebnis.ausgelassen, undefined);
-});
+}
 
 test("Neukunde H1 Ergebnis: ohne Login-Messwert wird der Staging-Lauf rot, Routen ohne Budget machen ihn nie rot", () => {
   const mitBudget = Object.keys(ERWARTETE_ROUTEN).filter((name) => ERWARTETE_ROUTEN[name] !== null && name !== "route_app_login");
