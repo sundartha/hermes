@@ -291,9 +291,6 @@ const FESTER_IMPORTPFAD_BESTAND = "tools/basis/fester-importpfad.json";
 const SPEICHER_ATTRAPPE_BESTAND = "tools/basis/keine-speicher-attrappe.json";
 const ECHT_WARTEN_BESTAND = "tools/basis/echte-wartezeiten.json";
 const WACKEL_MUSTER_BESTAND = "tools/basis/wackel-muster.json";
-const WACKEL_MUSTER_ZUSATZ = {
-  "test/anrufe/el-lookup-webhook.test.js": { "feste-wartezeit": 1 },
-};
 const WANDUHR_OBERGRENZE_AUSNAHMEN = {
   "test/ausfallproben/ausfallprobe-deploy-bei-anruf-meldet-gruen-oder-rot.test.js": 1,
   "test/ausfallproben/ausfallprobe-elevenlabs-langsam-meldet-gruen-oder-rot.test.js": 2,
@@ -461,7 +458,7 @@ const testRegelBloecke = [
       "hermes-tests/keine-speicher-attrappe": ["error", { bestand: SPEICHER_ATTRAPPE_BESTAND }],
       "hermes-tests/testdatei-im-bereich": "error",
       "hermes-tests/kein-echt-warten": ["error", { bestand: ECHT_WARTEN_BESTAND, meldung: ZEITGLIEDER_MELDUNG }],
-      "hermes-tests/kein-wackel-muster": ["error", { bestand: WACKEL_MUSTER_BESTAND, zusatz: WACKEL_MUSTER_ZUSATZ }],
+      "hermes-tests/kein-wackel-muster": ["error", { bestand: WACKEL_MUSTER_BESTAND }],
       "hermes-tests/keine-wanduhr-obergrenze": ["error", { ausnahmen: WANDUHR_OBERGRENZE_AUSNAHMEN }],
     },
   },
