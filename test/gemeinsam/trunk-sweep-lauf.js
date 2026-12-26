@@ -18,7 +18,13 @@ export const passendeLeitung = (e164) => ({
 
 export const abweichendeLeitung = (e164) => ({ ...passendeLeitung(e164), inbound_trunk: null });
 
-export async function sweepeLeitungen({ nummern, leitungen, jetztIso }) {
+const ausLeitungen = (leitungen) => ({
+  listPhoneNumbers: () =>
+    Promise.all(Object.entries(leitungen).map(async ([registrierung, leitung]) => ({ phone_number_id: registrierung, ...(await leitung()) }))),
+  fetchPhoneNumber: async (registrierung) => leitungen[registrierung](),
+});
+
+export async function sweepeLeitungen({ nummern, leitungen, elRead = ausLeitungen(leitungen), jetztIso }) {
   const { makeTrunkSweep } = await import("../../src/nummern/eingang.ts");
   const zeilen = [];
   const notiere = (zeile) => zeilen.push(zeile);
@@ -35,11 +41,7 @@ export async function sweepeLeitungen({ nummern, leitungen, jetztIso }) {
         elevenLabsOutbound: { apiKey: "schluessel-trunk-sweep", agentId: AGENT },
       },
     },
-    elRead: {
-      listPhoneNumbers: () =>
-        Promise.all(Object.entries(leitungen).map(async ([registrierung, leitung]) => ({ phone_number_id: registrierung, ...(await leitung()) }))),
-      fetchPhoneNumber: async (registrierung) => leitungen[registrierung](),
-    },
+    elRead,
     logger: { log: notiere, error: notiere },
     jetzt: () => new Date(jetztIso),
   });

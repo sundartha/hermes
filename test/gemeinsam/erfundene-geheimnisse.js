@@ -58,7 +58,6 @@ export const OTLP_MESSWERTE_TOKEN = "t".repeat(20);
 export const STRIPE_MAIL_ZAHLUNG_MESSUNG_SCHLUESSEL = "sk_test_messung_mail_zahlung";
 export const TELNYX_TRUNK_SCHLUESSEL = "KEYtest-trunk-schluessel";
 export const ELEVENLABS_FEHLERSTATUS_SCHLUESSEL = "xi_fehlerstatus_key";
-export const SIP_FEHLERSTATUS_PASSWORT = "fehlerstatus-passwort-".padEnd(40, "x");
 export const INIT_WEBHOOK_FEHLERSTATUS_TOKEN = "t".repeat(40);
 export const TELNYX_PG_EIGENE_NUMMER_SCHLUESSEL = "KEYtest-pg-eigene-nummer-schluessel";
 export const TELNYX_EIGENE_NUMMER_SCHLUESSEL = "KEYtest-eigene-nummer-schluessel";
