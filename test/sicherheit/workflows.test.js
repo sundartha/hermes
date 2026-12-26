@@ -15,7 +15,10 @@ const GEPINNT = /^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/;
 const NPM_INSTALL = /^(?!\s*-?\s*name:).*\bnpm (?:ci|install|i)\b.*$/gm;
 const OHNE_SKRIPTE = /--ignore-scripts/;
 const PR_AUSLOESER = /^\s*(pull_request|pull_request_review|merge_group):/m;
-const GEHEIMNIS = /\$\{\{\s*secrets\.(?!GITHUB_TOKEN\b)/;
+const AUSDRUCK = /\$\{\{((?:'[^']*'|(?!\}\})[^'])*)\}\}/g;
+const TEXT_IM_AUSDRUCK = /'[^']*'/g;
+const GEHEIMNIS = /(?<![\w.-])secrets\b(?!\.GITHUB_TOKEN\b)/i;
+const HOECHSTE_FRIST = 60;
 
 function dateien() {
   return ORDNER.flatMap((ordner) =>
@@ -35,6 +38,10 @@ function treffer(muster, verboten) {
   return funde;
 }
 
+function liestGeheimnis(text) {
+  return [...text.matchAll(AUSDRUCK)].some(([, ausdruck]) => GEHEIMNIS.test(ausdruck.replace(TEXT_IM_AUSDRUCK, "''")));
+}
+
 function schritteIn(text) {
   const { jobs = {}, runs = {} } = parse(text);
   return [...Object.values(jobs), runs].flatMap(({ steps = [] }) => steps);
@@ -43,7 +50,7 @@ function schritteIn(text) {
 test("SG-18 Workflow mit pull_request_target wird abgelehnt: kein Workflow nutzt ihn, PR-Workflows lesen keine Geheimnisse", () => {
   const mitTarget = dateien().filter(({ text }) => text.includes("pull_request_target"));
   assert.deepEqual(mitTarget.map(({ pfad }) => pfad), []);
-  const prMitGeheimnis = dateien().filter(({ text }) => PR_AUSLOESER.test(text) && GEHEIMNIS.test(text));
+  const prMitGeheimnis = dateien().filter(({ text }) => PR_AUSLOESER.test(text) && liestGeheimnis(text));
   assert.deepEqual(prMitGeheimnis.map(({ pfad }) => pfad), []);
 });
 
@@ -63,4 +70,10 @@ test("Checkout mit gespeichertem Token wird abgelehnt: jeder Checkout setzt pers
   );
   assert.ok(checkouts.length > 0, "Kein Checkout gefunden, die Prüfung wäre leer");
   assert.deepEqual(checkouts.filter(({ behaelt }) => behaelt !== false).map(({ ort }) => ort), []);
+});
+
+test("Ein hängender CI-Job wird spätestens nach 60 Minuten rot: ohne eigene Frist blockiert er die Merge-Schlange bis zu 6 Stunden", () => {
+  const { jobs } = parse(readFileSync(join(REPO_ROOT, ".github/workflows/ci.yml"), "utf8"));
+  const ohneFrist = Object.entries(jobs).filter(([, { "timeout-minutes": frist }]) => !(Number.isInteger(frist) && frist > 0 && frist <= HOECHSTE_FRIST));
+  assert.deepEqual(ohneFrist.map(([name]) => name), []);
 });

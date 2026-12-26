@@ -98,6 +98,7 @@ function ladeschritt(aktion) {
   const { runs } = parse(readFileSync(resolve(WURZEL, aktion, "action.yml"), "utf8"));
   const treffer = runs.steps.filter((schritt) => /\bcurl\b/.test(schritt.run ?? ""));
   assert.equal(treffer.length, 1, `Die Aktion ${aktion} hat genau einen Schritt, der das Archiv lädt`);
+  assert.equal(treffer[0].if, undefined, `Der Ladeschritt von ${aktion} prüft die Prüfsumme und läuft deshalb immer, auch bei einem Treffer im Zwischenspeicher`);
   return treffer[0];
 }
 

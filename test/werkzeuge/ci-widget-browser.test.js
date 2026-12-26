@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { parse } from "yaml";
 
-import { EREIGNISSE, bashSchritt, gruppe, laeuft, runnerUmgebung, workflow } from "../helpers/workflow-ausdruck.js";
+import { ABGEBROCHEN, EREIGNISSE, GRUEN, ROT, bashSchritt, gruppe, laeuft, runnerUmgebung, workflow } from "../helpers/workflow-ausdruck.js";
 
 const WURZEL = resolve(import.meta.dirname, "../..");
 const WORKFLOW = workflow("ci.yml");
@@ -45,6 +45,14 @@ test("Einmal täglich laufen auf master nur die Widget-Auswahl und die Widget-Br
 test("Ein Push auf master startet weder den Sammeljob CI noch einen Job, auf den er wartet, denn derselbe Commit lief schon in der Merge-Schlange", () => {
   const pflicht = ["ci", ...job("ci").needs];
   assert.deepEqual(startendeJobs("push").filter((name) => pflicht.includes(name)), []);
+});
+
+test("Der Sammeljob CI läuft am Pull Request und in der Merge-Schlange auch nach einem roten oder abgebrochenen Pflicht-Job, denn übersprungen gilt er bei GitHub als bestanden", () => {
+  for (const ereignis of ["pull_request", "merge_group"]) {
+    for (const [vorher, status] of Object.entries({ gruen: GRUEN, rot: ROT, abgebrochen: ABGEBROCHEN })) {
+      assert.equal(laeuft(job("ci").if, { github: EREIGNISSE[ereignis], inputs: HERMES }, status), true, `${ereignis}, Pflicht-Jobs ${vorher}`);
+    }
+  }
 });
 
 test("Die Widget-Browsertests laufen am Pull Request und in der Merge-Schlange", () => {
