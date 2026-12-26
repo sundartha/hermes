@@ -21,6 +21,7 @@
   ],
   "umgebung": [
     "ABSICHTLICH_ROT",
+    "ART",
     "ELEVENLABS_AGENT_ID",
     "ELEVENLABS_INIT_WEBHOOK_TOKEN",
     "ELEVENLABS_TOOL_TOKEN",
