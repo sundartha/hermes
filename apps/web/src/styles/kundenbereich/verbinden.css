@@ -26,11 +26,6 @@
   text-wrap: balance;
 }
 
-/* Beim Öffnen steht der Fokus auf der Überschrift; sie ist kein Bedienelement. */
-.kb-vb h2:focus {
-  outline: 0;
-}
-
 .kb-vb-liste {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
