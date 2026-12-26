@@ -14,14 +14,14 @@ const KENNZEICHEN = "hermes-nachbau";
 const STAND_ORDNER = "/stand";
 export const WEB_ORDNER = "/nachbau-web";
 
-function docker(argumente, { signal, eingabe = "ignore" } = {}) {
+function docker(argumente, { signal, eingabe = "ignore", ziel = "pipe" } = {}) {
   const umgebung = Object.fromEntries(Object.entries(env).filter(([name]) => FUER_DEN_DOCKER_CLIENT.test(name)));
   return new Promise((fertig, fehler) => {
-    const kind = spawn("docker", argumente, { env: umgebung, signal, ...UNBERUEHRT_VON_STRG_C, stdio: [eingabe, "pipe", "pipe"] });
+    const kind = spawn("docker", argumente, { env: umgebung, signal, ...UNBERUEHRT_VON_STRG_C, stdio: [eingabe, ziel, "pipe"] });
     const ausgabe = { stdout: "", stderr: "" };
     let grund;
     for (const strom of Object.keys(ausgabe)) {
-      kind[strom].setEncoding("utf8").on("data", (teil) => {
+      kind[strom]?.setEncoding("utf8").on("data", (teil) => {
         ausgabe[strom] += teil;
       });
     }
@@ -121,6 +121,15 @@ export async function spieleAbbildEin({ container, datenbank, abbild, signal }) 
     await datei.close();
   }
   await docker(["exec", container, "psql", ...ziel, "--command", "VACUUM ANALYZE"], { signal });
+}
+
+export async function schreibeAbbild({ container, datenbank, abbild, signal }) {
+  const datei = await open(abbild, "wx");
+  try {
+    await docker(["exec", container, "pg_dump", "--username", "postgres", "--format", "custom", datenbank], { signal, ziel: datei.fd });
+  } finally {
+    await datei.close();
+  }
 }
 
 export function weiseContainernKerneZu(container, { kerne, signal }) {

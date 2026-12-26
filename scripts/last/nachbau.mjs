@@ -14,7 +14,7 @@ import { parseArgs, promisify } from "node:util";
 import { mitVerbindung } from "../../test/gemeinsam/echtes-postgres.js";
 import { anrufProfil, ART_STRESS, ERSATZ_WERTE_LASTLAUF, waehleArt, wechselPlan } from "./arten.mjs";
 import { laufeMitDateien } from "./lauf.mjs";
-import { containerNamen, containerTeil, entferneContainer, pruefeDocker, spieleAbbildEin, starteHermes, startePostgres, WEB_ORDNER, weiseContainernKerneZu } from "./nachbau-container.mjs";
+import { containerNamen, containerTeil, entferneContainer, pruefeDocker, schreibeAbbild, spieleAbbildEin, starteHermes, startePostgres, WEB_ORDNER, weiseContainernKerneZu } from "./nachbau-container.mjs";
 import { ERSATZ_ZUGANG, hermesEinstellungen } from "./nachbau-einstellungen.mjs";
 import { starteErsatz } from "./nachbau-ersatz.mjs";
 import { ERWEITERUNG_SQL, messeWaehrend } from "./nachbau-messung.mjs";
@@ -102,7 +102,7 @@ async function starteContainerTeil(teil, starte, bereit) {
   await warteBisBereit(teil, bereit);
 }
 
-async function pruefeObAllesLaeuft(teile) {
+export async function pruefeObAllesLaeuft(teile) {
   for (const teil of teile) {
     if (!(await teil.laeuft())) throw new Error(await meldung(teil, "ist während der Last ausgefallen"));
   }
@@ -121,6 +121,14 @@ async function uebernimmAbbild(container, { abbild, signal }) {
     await spieleAbbildEin({ container, datenbank: DATENBANK, abbild, signal });
   } catch (fehler) {
     throw new Error(`Das Datenbank-Abbild ${abbild} lässt sich nicht einspielen (${fehler.message})`, { cause: fehler });
+  }
+}
+
+export async function legeAbbildAb({ container }, { abbild, signal }) {
+  try {
+    await schreibeAbbild({ container: container.postgres, datenbank: DATENBANK, abbild, signal });
+  } catch (fehler) {
+    throw new Error(`Die Datenbank lässt sich nicht als Abbild ablegen (${fehler.message})`, { cause: fehler });
   }
 }
 
@@ -156,10 +164,9 @@ async function starteDatenbank({ kennung, container }, { port, abbild, ohneCpuGr
   return teil;
 }
 
-async function starteStand({ kennung, container, hermes, ersatz, commit }, { verzeichnis, nodeVersion, postgresPort, ohneCpuGrenze, signal }) {
+async function starteStand({ kennung, container, hermes, ersatz, commit, datenbankAlsHermes }, { verzeichnis, nodeVersion, ohneCpuGrenze, signal }) {
   const telnyxSchluessel = (await hole(`${ersatz}/ersatz/telnyx-schluessel`, signal)).trim();
-  const datenbank = `postgres://${DATENBANK}@127.0.0.1:${postgresPort}/${DATENBANK}`;
-  const umgebung = hermesEinstellungen({ hermes, ersatz, telnyxSchluessel, datenbank, commit, webOrdner: WEB_ORDNER });
+  const umgebung = hermesEinstellungen({ hermes, ersatz, telnyxSchluessel, datenbank: datenbankAlsHermes, commit, webOrdner: WEB_ORDNER });
   const teil = containerTeil("Hermes", container.hermes);
   await starteContainerTeil(teil, () => starteHermes({ kennung, verzeichnis, nodeVersion, webQuelle: WEB_QUELLE, umgebung, ohneCpuGrenze, signal }), {
     fristMs: HERMES_FRIST_MS,
@@ -182,13 +189,14 @@ export async function starteAufbau({ verzeichnis, abbild, ohneCpuGrenze = false,
     hermes: `http://127.0.0.1:${hermesPort}`,
     ersatzZugang: ERSATZ_ZUGANG,
     datenbank: `postgres://postgres@127.0.0.1:${postgresPort}/${DATENBANK}`,
+    datenbankAlsHermes: `postgres://${DATENBANK}@127.0.0.1:${postgresPort}/${DATENBANK}`,
   };
   let ersatzServer;
   try {
     const postgresTeil = await starteDatenbank(grundlage, { port: postgresPort, abbild, ohneCpuGrenze, signal });
     ersatzServer = starteErsatz(grundlage.hermes);
     const ersatz = await warteBisBereit(ersatzServer, { fristMs: ERSATZ_FRIST_MS, pruefe: ersatzServer.adresse, signal });
-    const hermesTeil = await starteStand({ ...grundlage, ersatz }, { verzeichnis: stand, nodeVersion, postgresPort, ohneCpuGrenze, signal });
+    const hermesTeil = await starteStand({ ...grundlage, ersatz }, { verzeichnis: stand, nodeVersion, ohneCpuGrenze, signal });
     return { ...grundlage, ersatz, ersatzServer, teile: [postgresTeil, ersatzServer, hermesTeil] };
   } catch (fehler) {
     await baueNachFehlerAb({ kennung, ersatzServer });
@@ -196,9 +204,24 @@ export async function starteAufbau({ verzeichnis, abbild, ohneCpuGrenze = false,
   }
 }
 
+export async function mitAufbau(angaben, arbeit) {
+  const aufbau = await starteAufbau(angaben);
+  let ergebnis;
+  try {
+    ergebnis = await arbeit(aufbau);
+  } catch (fehler) {
+    await baueNachFehlerAb(aufbau);
+    throw fehler;
+  }
+  await baueAb(aufbau);
+  angaben.signal.throwIfAborted();
+  return ergebnis;
+}
+
 function waehleNachbauArt(art) {
   const name = waehleArt(art);
-  if (name === ART_STRESS || wechselPlan(name) !== undefined || anrufProfil(name).grenzen) {
+  const { grenzen, aufraeumen } = anrufProfil(name);
+  if (name === ART_STRESS || wechselPlan(name) !== undefined || grenzen || aufraeumen) {
     throw new Error(`Die Art ${name} kann nur der Staging-Lastlauf fahren, nicht der Nachbau`);
   }
   return name;
@@ -242,16 +265,7 @@ function leseArgumente(argumente) {
 
 async function main(argumente, signal) {
   const { aufbau: gewuenscht, last, ergebnis } = leseArgumente(argumente);
-  const aufbau = await starteAufbau({ ...gewuenscht, signal });
-  let messung;
-  try {
-    messung = await messeLast(aufbau, { ...last, signal });
-  } catch (fehler) {
-    await baueNachFehlerAb(aufbau);
-    throw fehler;
-  }
-  await baueAb(aufbau);
-  signal.throwIfAborted();
+  const messung = await mitAufbau({ ...gewuenscht, signal }, (aufbau) => messeLast(aufbau, { ...last, signal }));
   writeFileSync(ergebnis, `${JSON.stringify(messung, null, JSON_EINRUECKUNG)}\n`);
 }
 

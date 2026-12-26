@@ -6,7 +6,7 @@ import { b64encode } from "k6/encoding";
 
 import { ANTEILE, niedrigsteKundenRate } from "./arten.mjs";
 import { ANRUFLISTE_TAKT_S, STATUS_TAKT_S, STUFEN } from "./bestand-stufen.mjs";
-import { belegZeile } from "./ergebnis.js";
+import { belegZeile, kundenZeile } from "./ergebnis.js";
 import { bestandAnzahl, bestandsnummerAn, waehleKunde } from "./kundenwahl.mjs";
 
 const HTTP_OK = 200;
@@ -286,6 +286,10 @@ function meldeBeleg(kunde, beleg) {
   if (kunde.konfig.belege) kunde.hilfen.meldeBeleg(belegZeile({ kennung: exec.scenario.iterationInTest, ...beleg }));
 }
 
+function meldeKunden(kunde, beleg) {
+  if (kunde.konfig.aufraeumen) kunde.hilfen.meldeBeleg(kundenZeile(beleg));
+}
+
 function frageBisFertig(kunde, anruf, { frage, fertig }) {
   let antwort = frage();
   while (kunde.konfig.belege && !fertig(antwort) && inDerFrist(kunde, anruf)) {
@@ -330,6 +334,7 @@ function rufeAn(kunde, { email, token }, ziel) {
   const { ergebnis: angelegt, offen } = hilfen.werkzeugAntwort({ ...zugang, route: "route_place_call", name: "place_call", argumente });
   if (angelegt || offen) meldeBeleg(kunde, { richtung: AUSGEHEND, beginn, kunde: email, angenommen: Boolean(angelegt) });
   if (!angelegt) return false;
+  meldeKunden(kunde, { kunde: email, anruf: angelegt.call_id });
   hilfen.gestartet.add(1);
   const anruf = { id: angelegt.call_id, beginn, zugang };
   const status = warteBisGespraech(kunde, anruf);
@@ -433,8 +438,8 @@ export function bestandEmail(index) {
   return `k6-bestand-${index}@last.invalid`;
 }
 
-function wirdAngerufen(nummerInGruppe) {
-  return (nummerInGruppe * ANTEILE.eingehendProzent) % PROZENT < ANTEILE.eingehendProzent;
+function wirdAngerufen(nummerInGruppe, eingehendProzent = ANTEILE.eingehendProzent) {
+  return (nummerInGruppe * eingehendProzent) % PROZENT < eingehendProzent;
 }
 
 export function kundenweg(kunde) {
@@ -445,6 +450,7 @@ export function kundenweg(kunde) {
   if (!anrufer) return;
   const token = holeToken(kunde, anrufer.email);
   if (!token) return;
+  meldeKunden(kunde, { kunde: anrufer.email });
   if (wirdAngerufen(nummerInGruppe)) lasseAnrufen(kunde, { ...anrufer, token }, mobilnummer());
   else rufeAn(kunde, { ...anrufer, token }, mobilnummer());
 }
@@ -464,7 +470,7 @@ export function schaueNach(kunde) {
 }
 
 export function bestandskunde(kunde) {
-  const { stufe, kundenAb } = kunde.konfig.bestand;
+  const { stufe, kundenAb, eingehendProzent } = kunde.konfig.bestand;
   const { anrufe } = STUFEN[stufe];
   const index = kundenAb + exec.scenario.iterationInTest;
   const email = bestandEmail(index);
@@ -473,7 +479,7 @@ export function bestandskunde(kunde) {
   if (!token) return;
   for (let nummer = 0; nummer < anrufe; nummer += 1) {
     const ziel = zielnummer(index * anrufe + nummer);
-    if (wirdAngerufen(nummer)) lasseAnrufen(kunde, { ...neu, token }, ziel);
+    if (wirdAngerufen(nummer, eingehendProzent)) lasseAnrufen(kunde, { ...neu, token }, ziel);
     else rufeAn(kunde, { ...neu, token }, ziel);
   }
 }
