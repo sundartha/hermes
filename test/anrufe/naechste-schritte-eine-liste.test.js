@@ -151,7 +151,7 @@ for (const { fall, id, gespeichert, erwartet } of [
   });
 
 test("der Posteingang nennt je eingehendem Anruf die nächsten Schritte, ohne Schritte eine leere Liste", GRENZE, async (t) => {
-  const mit = await eingehendAusgewertet(t, "call_schritte_posteingang", { next_steps: [RUECKRUF] });
+  const mit = await eingehendAusgewertet(t, "call_schritte_posteingang_voll", { next_steps: [RUECKRUF] });
   const ohne = await eingehendAusgewertet(t, "call_schritte_posteingang_leer", { next_steps: [] });
   assert.deepEqual((await eintragImPosteingang(mit)).next_steps, [RUECKRUF]);
   assert.deepEqual((await eintragImPosteingang(ohne)).next_steps, []);

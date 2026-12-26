@@ -1,7 +1,7 @@
 import { ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { hasWidget, widgetHtml, widgetTitle, widgetKennung, type WidgetId } from "./widget-catalog.ts";
 import { config } from "../config.ts";
-import { normalisierterOrigin } from "../middleware.ts";
+import { normalisierterOrigin } from "../utils/eingang.ts";
 
 export const UI_MIME = "text/html;profile=mcp-app";
 const UI_CAPABILITY_KEY = "io.modelcontextprotocol/ui";

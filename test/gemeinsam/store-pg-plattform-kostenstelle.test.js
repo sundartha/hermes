@@ -51,11 +51,19 @@ test("Kostenstelle platform:play-tts wird nach dem Neustart fortgeschrieben, nic
   assert.equal(await kostenstelleZeichen(db), ERSTE_ZEICHEN + WEITERE_ZEICHEN);
 });
 
-test("Kostenstelle platform:play-tts legt keinen Schein-Mandanten in tenant oder usage an", async () => {
-  const { db } = await mitGebuchtenZeichen();
+test("Kostenstelle platform:play-tts legt keinen Schein-Mandanten an und belastet keinen Kunden", async () => {
+  const { store, db } = await makePgTestStore();
+  const verbrauch = async () => [
+    (await db.query("SELECT * FROM usage ORDER BY tenant_id")).rows,
+    (await db.query("SELECT * FROM usage_event ORDER BY id")).rows,
+  ];
+  const vorher = await verbrauch();
+
+  await store.recordTtsCharacters(ERSTE_ZEICHEN);
 
   assert.equal(await zaehlen(db, "tenant", "id"), 0);
-  assert.equal(await zaehlen(db, "usage", "tenant_id"), 0);
+  assert.equal(await kostenstelleZeichen(db), ERSTE_ZEICHEN, "die Zeichen stehen bei der Plattform");
+  assert.deepEqual(await verbrauch(), vorher, "weder Verbrauch noch Beleg eines Kunden aendert sich");
 });
 
 test("Kostenstelle platform:play-tts steht in platform_tts_usage.kostenstelle_zeichen", async () => {

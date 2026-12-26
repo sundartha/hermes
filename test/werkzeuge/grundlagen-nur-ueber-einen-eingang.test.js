@@ -37,6 +37,10 @@ const UMGESTELLT = [
   "src/conversation/",
   "src/billing/",
   "src/nummern/",
+  "src/elevenlabs/",
+  "src/telephony/",
+  "src/mcp/",
+  "src/ui/",
 ];
 
 const roh = echteKarte();

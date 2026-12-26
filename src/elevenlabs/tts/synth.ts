@@ -1,8 +1,15 @@
 import { z } from "zod";
-import { beginneMessung, ERGEBNIS } from "../../utils/anbieter-messung.ts";
-import { fehler, ok, type Ergebnis } from "../../utils/ergebnis.ts";
-import { HTTP_TOO_MANY_REQUESTS } from "../../utils/http.ts";
-import { jetztMs, loescheWecker, stelleWecker } from "../../utils/zeitquelle.ts";
+import {
+  beginneMessung,
+  ERGEBNIS,
+  fehler,
+  ok,
+  type Ergebnis,
+  HTTP_TOO_MANY_REQUESTS,
+  jetztMs,
+  loescheWecker,
+  stelleWecker,
+} from "../../utils/eingang.ts";
 
 const TTS_PATH = "/v1/text-to-speech/";
 const TTS_STREAM_SUFFIX = "/stream";
