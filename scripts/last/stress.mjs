@@ -1,6 +1,5 @@
-import { ersterEngpass, gerissenerStau, GRENZEN, STAU_SCHLUESSEL } from "./engpass.mjs";
+import { ersterEngpass, GRENZEN, gruendeFuerStau } from "./engpass.mjs";
 import { anbieterWartezeitMs } from "./ergebnis.js";
-import { EVENTLOOP_METRIK, fensterSeit, leseEndwertWennGemeldet, leseHoechstwert, leseHoechstwertWennGemeldet } from "./metrik.mjs";
 import { gueltigkeit } from "./ressourcen.mjs";
 import { bewerteLauf } from "./schwellen.mjs";
 
@@ -11,29 +10,18 @@ const STUFE_SCHRITT = 10;
 const STUFE_ENDE = 100;
 const GROSSE_STUFEN = Array.from({ length: (STUFE_ENDE - STUFE_START) / STUFE_SCHRITT + 1 }, (leer, nummer) => STUFE_START + nummer * STUFE_SCHRITT);
 const STUFEN = Object.freeze([STUFE_KLEIN, STUFE_ZWEITE, ...GROSSE_STUFEN]);
-const METRIKEN = Object.freeze([
-  ["eventloopP99Ms", EVENTLOOP_METRIK],
-  ["dbPoolWartend", "hermes_db_pool_waiting"],
-  ["warteschlangeAlterS", "hermes_queue_oldest_age_seconds"],
-]);
-const STAU_METRIKEN = METRIKEN.filter(([schluessel]) => STAU_SCHLUESSEL.includes(schluessel));
+const K6_OHNE_WERT = "k6_meldet_keinen_wert";
 const STUFENART_UEBERLAST = "ueberlast";
 const STUFENART_ERHOLUNG = "erholung";
 const STUFENART_TEXT = Object.freeze({ [STUFENART_UEBERLAST]: "Überlast", [STUFENART_ERHOLUNG]: "Erholung" });
-
-async function leseWerte(metriken, lies) {
-  return Object.fromEntries(await Promise.all(metriken.map(async ([schluessel, name]) => [schluessel, await lies(name)])));
-}
 
 function hoechsterAnteilVonHermes(routen, wartezeiten) {
   const bewertet = (routen ?? []).filter((route) => route.budgetMs !== null);
   return Math.max(...bewertet.map((route) => Math.max(0, route.istMs - anbieterWartezeitMs(route.name, wartezeiten))));
 }
 
-async function messeStufe({ rate, nummer, leseHoechst, fuehreAus, k6Befehl, konfiguration, jetztMs, zugang }) {
-  const beginn = jetztMs();
-  const ergebnis = await fuehreAus(k6Befehl, { ...konfiguration, rate, aufrufkennung: `${beginn}-${nummer}-${rate}` });
-  const fensterS = fensterSeit(beginn, jetztMs());
+async function messeStufe({ rate, nummer, fuehreAus, k6Befehl, konfiguration, jetztMs }) {
+  const ergebnis = await fuehreAus(k6Befehl, { ...konfiguration, rate, aufrufkennung: `${jetztMs()}-${nummer}-${rate}` });
   const urteil = bewerteLauf(ergebnis);
   const { ressourcen } = ergebnis;
   const punkt = {
@@ -41,7 +29,9 @@ async function messeStufe({ rate, nummer, leseHoechst, fuehreAus, k6Befehl, konf
     kundenwege: ergebnis.kundenwege,
     fehlerquoteProzent: ergebnis.fehlerquoteProzent,
     httpP95Ms: hoechsterAnteilVonHermes(ergebnis.routen, konfiguration.wartezeiten),
-    ...(await leseWerte(METRIKEN, (name) => leseHoechst(zugang, name, fensterS))),
+    eventloopP99Ms: ressourcen.server.eventloopP99Ms.hoechst ?? null,
+    dbPoolWartend: ressourcen.server.dbPoolWartend.hoechst ?? null,
+    warteschlangeAlterS: ressourcen.server.warteschlangeAlterS.hoechst ?? null,
     ersatzCpuHoechstProzent: ressourcen.ersatz.cpuProzent.hoechst ?? null,
     schwellen: urteil.gruende,
     ressourcen,
@@ -52,7 +42,7 @@ async function messeStufe({ rate, nummer, leseHoechst, fuehreAus, k6Befehl, konf
 async function steigereBisZumRiss(umgebung) {
   const stufen = [];
   for (const rate of STUFEN) {
-    const stufe = await messeStufe({ ...umgebung, rate, nummer: stufen.length, leseHoechst: leseHoechstwert });
+    const stufe = await messeStufe({ ...umgebung, rate, nummer: stufen.length });
     stufen.push(stufe);
     const engpass = ersterEngpass([stufe.punkt], GRENZEN);
     if (engpass !== undefined || !stufe.urteil.gruen) return { stufen, engpass, gehalten: stufen.slice(0, -1) };
@@ -62,9 +52,9 @@ async function steigereBisZumRiss(umgebung) {
 
 async function messeErholung(umgebung) {
   const stufe = await messeStufe({ ...umgebung, rate: STUFE_KLEIN });
-  const amEnde = await leseWerte(STAU_METRIKEN, (name) => leseEndwertWennGemeldet(umgebung.zugang, name));
-  const gruende = [...stufe.urteil.gruende, ...gerissenerStau(amEnde, GRENZEN)];
-  const endwerte = Object.fromEntries(Object.entries(amEnde).map(([schluessel, wert]) => [`${schluessel}AmEnde`, wert]));
+  const { dbPoolWartendAmEnde, warteschlangeAlterSAmEnde } = stufe.punkt.ressourcen.server;
+  const gruende = [...stufe.urteil.gruende, ...gruendeFuerStau({ dbPoolWartend: dbPoolWartendAmEnde, warteschlangeAlterS: warteschlangeAlterSAmEnde }, GRENZEN)];
+  const endwerte = { dbPoolWartendAmEnde: dbPoolWartendAmEnde.wert ?? null, warteschlangeAlterSAmEnde: warteschlangeAlterSAmEnde.wert ?? null };
   return {
     ergebnis: stufe.ergebnis,
     punkt: { ...stufe.punkt, ...endwerte, stufenart: STUFENART_ERHOLUNG },
@@ -100,10 +90,9 @@ function mitFortlaufendemBestand(fuehreAus) {
 export async function laufeStufen(optionen) {
   const umgebung = { ...optionen, fuehreAus: mitFortlaufendemBestand(optionen.fuehreAus) };
   const { stufen, engpass, gehalten } = await steigereBisZumRiss(umgebung);
-  const nachDemRiss = { ...umgebung, leseHoechst: leseHoechstwertWennGemeldet };
   const ueberlastRate = STUFEN[stufen.length] ?? STUFE_ENDE;
-  const { ergebnis: unterUeberlast, punkt } = await messeStufe({ ...nachDemRiss, rate: ueberlastRate, nummer: stufen.length });
-  const { erholung, ...letzteStufe } = await messeErholung({ ...nachDemRiss, nummer: stufen.length + 1 });
+  const { ergebnis: unterUeberlast, punkt } = await messeStufe({ ...umgebung, rate: ueberlastRate, nummer: stufen.length });
+  const { erholung, ...letzteStufe } = await messeErholung({ ...umgebung, nummer: stufen.length + 1 });
   const alle = [...stufen, { ergebnis: unterUeberlast, punkt: { ...punkt, stufenart: STUFENART_UEBERLAST } }, letzteStufe];
   return {
     ergebnis: { ...stufen[0].ergebnis, ...gueltigkeitAllerStufen(alle) },
@@ -124,13 +113,20 @@ export function letzteAnsteigendeStufe(kurve) {
   return kurve.findLast((punkt) => punkt.stufenart === undefined);
 }
 
-function beschreibeGrenze({ kurve, engpass }) {
-  if (engpass !== undefined) {
-    return `Erster Engpass: ${engpass.groesse} bei ${engpass.stufe} Anrufen je Minute (Wert ${engpass.wert}, Grenze ${engpass.grenze})`;
+function beschreibeEngpass(engpass) {
+  if (engpass.wert === null) {
+    return `Bei ${engpass.stufe} Anrufen je Minute nicht gemessen: ${engpass.groesse} (${engpass.nichtGemessen ?? K6_OHNE_WERT}). Die Last stieg deshalb nicht weiter.`;
   }
-  const letzte = letzteAnsteigendeStufe(kurve);
-  if (letzte.schwellen.length > 0) return `Schwelle gerissen bei ${letzte.anrufeJeMinute} Anrufen je Minute: ${letzte.schwellen.join(", ")}`;
-  return `Kein Engpass bis ${letzte.anrufeJeMinute} Anrufe je Minute`;
+  return `Erster Engpass: ${engpass.groesse} bei ${engpass.stufe} Anrufen je Minute (Wert ${engpass.wert}, Grenze ${engpass.grenze})`;
+}
+
+function beschreibeGrenze({ kurve, engpass }) {
+  const { anrufeJeMinute, schwellen } = letzteAnsteigendeStufe(kurve);
+  const saetze = [
+    ...(engpass === undefined ? [] : [beschreibeEngpass(engpass)]),
+    ...(schwellen.length === 0 ? [] : [`Schwelle gerissen bei ${anrufeJeMinute} Anrufen je Minute: ${schwellen.join(", ")}`]),
+  ];
+  return saetze.length === 0 ? [`Kein Engpass bis ${anrufeJeMinute} Anrufe je Minute`] : saetze;
 }
 
 function beschreibeUeberlast({ anrufeJeMinute, fehlerquoteProzent, verloreneAnrufe }) {
@@ -141,7 +137,7 @@ function beschreibeUeberlast({ anrufeJeMinute, fehlerquoteProzent, verloreneAnru
 export function fasseZusammen(lauf) {
   const { hoechsteStufeOhneEngpass, ueberlast, erholung } = lauf;
   return [
-    beschreibeGrenze(lauf),
+    ...beschreibeGrenze(lauf),
     `Höchste Stufe ohne Engpass: ${hoechsteStufeOhneEngpass ?? "keine"}`,
     beschreibeUeberlast(ueberlast),
     erholung.erholt ? "Erholt: ja" : `Erholt: nein (${erholung.gruende.join(", ")})`,
