@@ -17,7 +17,7 @@ const visit = paymentPage("bezahlen-telefonat-");
 const ordering = orderingOn(visit);
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-describe("/neu/app/bezahlen: Beim Ausfüllen telefoniert Hermes für König Midas mit der Bank", { skip: SKIP }, () => {
+describe("/app/bezahlen: Beim Ausfüllen telefoniert Hermes für König Midas mit der Bank", { skip: SKIP }, () => {
   for (const [lang, browserLanguage] of Object.entries(LANGUAGES)) {
     test(`Mit der Tastatur (${lang}): Name und E-Mail zeigen Satz 1, das Zahlungsfeld 2 und 3, der Haken 4 und 5, der Kaufknopf 6, mit Sprecher und passendem Stück auf der Säule`, async () => {
       await ordering({ browserLanguage }, async ({ tab }) => {
@@ -121,7 +121,7 @@ describe("/neu/app/bezahlen: Beim Ausfüllen telefoniert Hermes für König Mida
   });
 });
 
-describe("/neu/app/bezahlen: Das Telefonat gibt es nur beim Buchen und nur am Rechner", { skip: SKIP }, () => {
+describe("/app/bezahlen: Das Telefonat gibt es nur beim Buchen und nur am Rechner", { skip: SKIP }, () => {
   for (const size of [WIDEST_STACKED, COMMON_PHONE]) {
     test(`${nameOfSize(size)}: Beim Ausfüllen erscheint kein Satz, das Schild bleibt`, async () => {
       await ordering({ size }, async ({ tab }) => {

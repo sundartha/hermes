@@ -21,7 +21,7 @@ async function throughTheForm(tab, use) {
   }
 }
 
-describe("/neu/app/bezahlen: Beim Buchen fliegt der Flügel aus dem Logo mit", { skip: SKIP }, () => {
+describe("/app/bezahlen: Beim Buchen fliegt der Flügel aus dem Logo mit", { skip: SKIP }, () => {
   for (const size of [DESKTOP, SMALL_DESKTOP, LARGE_DESKTOP]) {
     for (const [lang, browserLanguage] of Object.entries(LANGUAGES)) {
       test(`${nameOfSize(size)} (${lang}), mit der Tastatur: Er landet nacheinander an jedem Feld, am Zahlungsfeld und am Kaufknopf und verdeckt dort nichts`, async () => {
@@ -106,7 +106,7 @@ describe("/neu/app/bezahlen: Beim Buchen fliegt der Flügel aus dem Logo mit", {
   });
 });
 
-describe("/neu/app/bezahlen: Fällt der Flügel aus, geht das Bezahlen trotzdem", { skip: SKIP }, () => {
+describe("/app/bezahlen: Fällt der Flügel aus, geht das Bezahlen trotzdem", { skip: SKIP }, () => {
   const REMOVE_WING = `window.__fluegelEntfernt = 0;
   new MutationObserver(() => {
     for (const image of document.querySelectorAll('main img[src*="fluegel"]')) {

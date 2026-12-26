@@ -160,7 +160,7 @@ function endOfMutedCallTests({ inTab, tools }) {
     }));
 }
 
-describe("Startseite /neu/ am Desktop: Im Gespräch kann man sich stumm schalten", { skip: SKIP }, () => {
+describe("Startseite am Desktop: Im Gespräch kann man sich stumm schalten", { skip: SKIP }, () => {
   const kit = conversationBench(DESKTOP);
   mutingTests(kit);
   endOfMutedCallTests(kit);

@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { after, before } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
-import { findChrome, gatewayCsp, serveSite, startBrowser } from "./neue-seite-im-browser.js";
+import { findChrome, gatewayCsp, serveSite, startBrowser, statusExpectedAt } from "./neue-seite-im-browser.js";
 import { STRIPE_JS, amount, answerAsStripe, lineItem, seenByStripe, stripeSession } from "./stripe-attrappe.js";
 
-const PAGE = "/neu/app/bezahlen";
+const PAGE = "/app/bezahlen";
 const APP = "https://app.sundartha.com";
 const SUBSCRIPTION = "/api/self-service/billing/subscription";
 const CANCEL = `${SUBSCRIPTION}/cancel`;
@@ -32,6 +32,7 @@ export const NAME = "Max Muster";
 export const EMAIL = "max@kunde.example";
 export const CONSENT = Object.freeze({ text: "Ich will, dass es sofort losgeht (Wortlaut vom Server).", fassung: "0123456789abcdef" });
 export const PHONE = Object.freeze({ width: 320, height: 640 });
+export const PAYMENT_PAGE_AT_GATEWAY = `${APP}${PAGE}`;
 export const RETURN_URL = `${APP}/api/self-service/billing/return?session_id=${KASSE}`;
 export const DESKTOP = Object.freeze({ width: 1280, height: 800 });
 const CHROME = findChrome();
@@ -149,7 +150,19 @@ export function assertAmounts(seen, expected, lang = "de") {
   }
 }
 
+async function fetchedFrom(origin, { pathname, search }) {
+  const reply = await fetch(`${origin}${pathname}${search}`);
+  const headers = { "Content-Type": reply.headers.get("content-type"), "Content-Security-Policy": reply.headers.get("content-security-policy") };
+  return { status: reply.status, headers, body: Buffer.from(await reply.arrayBuffer()) };
+}
+
 const answerFrom = (given, body) => (typeof given === "function" ? given(body) : given);
+
+function answerFromElsewhere({ url }, { signIn, returnPage, stripeJs }) {
+  if (new URL(url).pathname === SIGN_IN) return signIn;
+  if (url === RETURN_URL) return returnPage;
+  return url === STRIPE_JS ? stripeJs : null;
+}
 
 export function paymentPage(buildName) {
   let site;
@@ -169,7 +182,7 @@ export function paymentPage(buildName) {
     removeBuild(site?.workDir);
   });
 
-  return async function visit({ search = "", page = PAGE, size = DESKTOP, browserLanguage = "de-DE", reducedMotion = false, contrastTheme = null, cutout = 0, beforeScripts, ...given }, check) {
+  return async function visit({ search = "", page = PAGE, size = DESKTOP, browserLanguage = "de-DE", reducedMotion = false, contrastTheme = null, cutout = 0, beforeScripts, gatewayServesWebsite = false, ...given }, check) {
     const answers = { subscription: ANONYMOUS, signIn: SERVER_PAGE, returnPage: SERVER_PAGE, checkout: checkoutReady(), ready: READY_TO_PAY, cancel: DONE, resume: DONE, session: sessionOf(STARTER), ...given };
     const answerWith = (next) => Object.assign(answers, next);
     const orders = [];
@@ -236,16 +249,18 @@ export function paymentPage(buildName) {
       },
     };
     const answer = (request) => {
-      const { origin, pathname, searchParams } = new URL(request.url);
-      if (pathname === SIGN_IN) return answers.signIn;
-      if (request.url === RETURN_URL) return answers.returnPage;
-      if (request.url === STRIPE_JS && answers.stripeJs) return answers.stripeJs;
-      if (origin !== server.origin) return answerAsStripe(request, answers.session);
-      return own[pathname]?.({ method: request.method, body: JSON.parse(request.postData ?? "null"), language: searchParams.get("sprache") }) ?? null;
+      const address = new URL(request.url);
+      const { origin, pathname, searchParams } = address;
+      const atGateway = gatewayServesWebsite && origin === APP;
+      const elsewhere = answerFromElsewhere(request, answers);
+      if (elsewhere) return elsewhere;
+      if (origin !== server.origin && !atGateway) return answerAsStripe(request, answers.session);
+      const reply = own[pathname]?.({ method: request.method, body: JSON.parse(request.postData ?? "null"), language: searchParams.get("sprache") }) ?? null;
+      return reply ?? (atGateway ? fetchedFrom(server.origin, address) : null);
     };
     const tab = await browser.openTab({ ...size, browserLanguage, reducedMotion, contrastTheme, cutout, beforeScripts, answer });
     try {
-      assert.equal(await tab.open(`${page}${search}`), HTTP.ok, `Die gebaute Website hat keine Seite ${page}`);
+      assert.equal(await tab.open(`${page}${search}`), statusExpectedAt(page), `Die gebaute Website hat keine Seite ${page}`);
       await check({ tab, orders, readyRequests, emailRequests, cancelRequests, resumeRequests, upgradeRequests, downgradeRequests, abortRequests, keepProRequests, setupRequests, methodRequests, answerWith });
     } finally {
       await tab.close();

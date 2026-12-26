@@ -129,10 +129,10 @@ const GESPRAECH_AUF_DER_WEBSITE = Object.freeze({
 });
 
 const DATENSCHUTZSEITEN_JE_SPRACHE = Object.freeze([
-  { sprache: "de", pfad: "datenschutz/index.html", teil: "main" },
-  { sprache: "en", pfad: "legal/privacy/index.html", teil: "main" },
-  { sprache: "de", pfad: "neu/datenschutz/index.html", teil: 'main div[data-lang-only="de"]' },
-  { sprache: "en", pfad: "neu/datenschutz/index.html", teil: 'main div[data-lang-only="en"]' },
+  { sprache: "de", pfad: "datenschutz/index.html", teil: 'main div[data-lang-only="de"]' },
+  { sprache: "en", pfad: "datenschutz/index.html", teil: 'main div[data-lang-only="en"]' },
+  { sprache: "de", pfad: "legal/privacy/index.html", teil: 'main div[data-lang-only="de"]' },
+  { sprache: "en", pfad: "legal/privacy/index.html", teil: 'main div[data-lang-only="en"]' },
 ]);
 
 const SATZGRENZE_NICHT_IN_ABKUERZUNGEN = /(?<=[.;])\s+(?=[A-ZÄÖÜ][a-zäöü])/u;

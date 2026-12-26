@@ -290,7 +290,7 @@ export async function chooseLanguage(tab, lang) {
 }
 
 export async function scrollToSection(tab, id) {
-  assert.ok(await tab.evaluate(`Boolean(document.getElementById(${JSON.stringify(id)})?.checkVisibility())`), `/neu/ hat keinen sichtbaren Abschnitt mit dem Sprungziel #${id}`);
+  assert.ok(await tab.evaluate(`Boolean(document.getElementById(${JSON.stringify(id)})?.checkVisibility())`), `Die Startseite hat keinen sichtbaren Abschnitt mit dem Sprungziel #${id}`);
   await tab.evaluate(`document.getElementById(${JSON.stringify(id)}).scrollIntoView({ behavior: "instant", block: "start" })`);
   await tab.settle();
 }

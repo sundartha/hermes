@@ -3,11 +3,11 @@ import { after, before, describe, test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
-import { clickByText, findChrome, isShown, serveSite, shownText, startBrowser, whenScrollingRests } from "./neue-seite-im-browser.js";
+import { clickByText, findChrome, isShown, serveSite, shownText, startBrowser, whenScrollingRests, UNKNOWN_ADDRESS } from "./neue-seite-im-browser.js";
 import { HALF, inPage, inScope, isCovered, isInWindow, scrollToSection } from "./startseite-im-browser.js";
 
-const HOME = "/neu/";
-const OTHER_PAGE = "/neu/404/";
+const HOME = "/";
+const OTHER_PAGE = UNKNOWN_ADDRESS;
 const HTTP_OK = 200;
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
@@ -33,6 +33,13 @@ const PHONE_MODULE = /\/handy\.[^/]*\.js$/;
 const PHONE_MODULE_RAN = `document.querySelector('${PHONE_VERSION}').hasAttribute("data-geladen")`;
 const PAGE_IS_THERE = `location.pathname === "${HOME}" && document.readyState !== "loading" && Boolean(document.querySelector("footer"))`;
 const EARLY_SWIPE_PX = 250;
+const FLICK_PX = 200;
+const FLICK_STEPS = 5;
+const FLICK_STEP_MS = 16;
+const FLICK_FROM_EDGE_PX = 60;
+const BUSY_FROM_STEP = 1;
+const BUSY_MS = 300;
+const SKIP_BUTTON = `[...document.querySelectorAll('[data-geschichte="handy"] button')].find((button) => button.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && button.innerText.trim() === "Skip")`;
 const FINGER_TOUCHES_MS = 60;
 const HELD_DEADLINE_MS = 15_000;
 const HELD_POLL_MS = 25;
@@ -186,6 +193,54 @@ async function tapOnce(tab) {
   return tab.evaluate("window.recordedTap");
 }
 
+async function flickWhileBusy(tab, distanceDown) {
+  const touch = (type, touchPoints) => tab.cdp("Input.dispatchTouchEvent", { type, touchPoints });
+  const start = { "x": PHONE.width / HALF, "y": PHONE.height - FLICK_FROM_EDGE_PX };
+  const sent = [touch("touchStart", [start])];
+  for (let step = 1; step <= FLICK_STEPS; step += 1) {
+    await pause(FLICK_STEP_MS);
+    if (step === BUSY_FROM_STEP) sent.push(tab.evaluate(`(() => { const end = performance.now() + ${BUSY_MS}; while (performance.now() < end); })()`));
+    sent.push(touch("touchMove", [{ ...start, "y": start.y - (distanceDown * step) / FLICK_STEPS }]));
+  }
+  await pause(FLICK_STEP_MS);
+  sent.push(touch("touchEnd", []));
+  await Promise.all(sent);
+  return ask(tab, "whenScrollingRests()");
+}
+
+function busyPhoneTests(onPhone) {
+  test("Auch ein schneller Wisch endet auf genau einem Abschnitt, wenn das Handy gerade beschäftigt ist", () =>
+    onPhone(PHONE, async (tab) => {
+      await scrollToSection(tab, "preise");
+      const before = await ask(tab, "whenScrollingRests()");
+      const after = await flickWhileBusy(tab, FLICK_PX);
+      assert.notEqual(after, before, "Der Wisch bewegt die Seite nicht, der Test misst nichts");
+      await assertOnePartFillsWindow(tab, "Schnell gewischt, während das Handy beschäftigt ist");
+    }));
+}
+
+async function skipStory(tab) {
+  await tab.until("Der Knopf „Überspringen“ ist zu sehen", `Boolean(${SKIP_BUTTON})`);
+  await tab.settle();
+  await tab.evaluate(`${SKIP_BUTTON}.click()`);
+  await ask(tab, "whenScrollingRests()");
+}
+
+function skipTests(onPhone) {
+  test("Nach dem Neuladen mitten in der Geschichte führt „Überspringen“ genau auf den nächsten Abschnitt", () =>
+    onPhone(PHONE, async (tab) => {
+      const { first, last } = await ask(tab, "storyRange()");
+      await goTo(tab, Math.round((first + last) / HALF));
+      await tab.reload();
+      await skipStory(tab);
+      assert.equal(await assertOnePartFillsWindow(tab, "Nach „Überspringen“"), "Schutz");
+      const place = await tab.evaluate("scrollY");
+      await scrollToSection(tab, "schutz");
+      const right = await ask(tab, "whenScrollingRests()");
+      assert.ok(Math.abs(place - right) <= ROUNDING_PX, `„Überspringen“ endet ${Math.round(right - place)} px über dem Anfang des nächsten Abschnitts`);
+    }));
+}
+
 function slowNetworkTests(onPhone) {
   for (const [where, anchor] of Object.entries(EARLY_PLACES)) {
     test(`Wer ${where} wischt, bevor die Skripte geladen sind, und danach tippt, trifft, worauf der Finger liegt, und die Seite springt nicht weg`, () =>
@@ -311,7 +366,7 @@ function mouseTests(onComputer) {
     }));
 }
 
-describe("Startseite /neu/ auf dem Handy: Einrasten der Abschnitte", { skip: SKIP }, () => {
+describe("Startseite auf dem Handy: Einrasten der Abschnitte", { skip: SKIP }, () => {
   let site;
   let server;
   let browser;
@@ -347,5 +402,7 @@ describe("Startseite /neu/ auf dem Handy: Einrasten der Abschnitte", { skip: SKI
   sectionTests(onPhone);
   freeScrollingTests(onPhone);
   slowNetworkTests(onPhone);
+  busyPhoneTests(onPhone);
+  skipTests(onPhone);
   mouseTests(inTab);
 });

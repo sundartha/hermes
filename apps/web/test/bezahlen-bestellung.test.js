@@ -26,10 +26,10 @@ import {
   shownOrder,
 } from "./bezahlseite.js";
 import { PLAN_CATALOG, findPlan, formatPlanPrice } from "../src/lib/plans.js";
-import { NO_ANSWER } from "./neue-seite-im-browser.js";
+import { NO_ANSWER, UNKNOWN_ADDRESS } from "./neue-seite-im-browser.js";
 import { STRIPE_JS, TAX_READY, amount, changeAtStripe, seenByStripe, stripeSession } from "./stripe-attrappe.js";
 
-const PAGE_WITHOUT_ORDER = "/neu/404";
+const PAGE_WITHOUT_ORDER = UNKNOWN_ADDRESS;
 const FOREIGN_SCRIPT = "https://fremd.example/skript.js";
 const MOST_TAB_STOPS = 30;
 
@@ -50,7 +50,7 @@ function pricesInWindow(prices) {
   return prices.some((price) => inWindow.some((element) => element.innerText.includes(price)));
 }
 
-describe("/neu/app/bezahlen: Bestellung mit Tarif und Beträgen", { skip: SKIP }, () => {
+describe("/app/bezahlen: Bestellung mit Tarif und Beträgen", { skip: SKIP }, () => {
   for (const { search, name, plan, other, amounts } of [
     { search: "?tarif=starter", name: "Starter", plan: "starter", other: "Pro", amounts: STARTER },
     { search: "?tarif=business", name: "Pro", plan: "business", other: "Starter", amounts: PRO },
@@ -126,7 +126,7 @@ describe("/neu/app/bezahlen: Bestellung mit Tarif und Beträgen", { skip: SKIP }
   });
 });
 
-describe("/neu/app/bezahlen: Was der Tarif enthält und der Weg zurück", { skip: SKIP }, () => {
+describe("/app/bezahlen: Was der Tarif enthält und der Weg zurück", { skip: SKIP }, () => {
   for (const { lang, browserLanguage, size, talkTime, back } of [
     { lang: "de", browserLanguage: "de-DE", size: DESKTOP, talkTime: /Gesprächszeit/i, back: /^Zurück zu den Preisen$/ },
     { lang: "en", browserLanguage: "en-US", size: PHONE, talkTime: /talk time/i, back: /^Back to pricing$/ },
@@ -166,7 +166,7 @@ const UNCLEAR_SESSIONS = {
   "kein Setup-Posten": [monthItem(month)],
 };
 
-describe("/neu/app/bezahlen: Beträge sind nicht sicher", { skip: SKIP }, () => {
+describe("/app/bezahlen: Beträge sind nicht sicher", { skip: SKIP }, () => {
   for (const [what, items] of Object.entries(UNCLEAR_SESSIONS)) {
     test(`Stripe-Sitzung mit Fehler (${what}): Meldung mit Kontakt statt Beträgen und Zahlungsfeld`, async () => {
       await visit({ search: "?tarif=starter", session: stripeSession(items, { total: today }) }, async ({ tab }) => {
@@ -210,7 +210,7 @@ function assertNothingOrdered({ tab, orders }) {
   assert.ok(!tab.requests.includes(STRIPE_JS), "Stripe.js wird ohne Zahlungsfeld geladen");
 }
 
-describe("/neu/app/bezahlen: Stand des Abos entscheidet", { skip: SKIP }, () => {
+describe("/app/bezahlen: Stand des Abos entscheidet", { skip: SKIP }, () => {
   for (const [what, given] of [
     ["Bezahlt, aber das Konto gibt es schon", { search: "?tarif=starter&sub=account_exists" }],
     ["Die Zahlung wird geprüft", { search: "?tarif=starter&card=error" }],
@@ -255,7 +255,7 @@ describe("/neu/app/bezahlen: Stand des Abos entscheidet", { skip: SKIP }, () => 
   }
 });
 
-describe("/neu/app/bezahlen: Stripe, Inhaltsrichtlinie und Rahmen", { skip: SKIP }, () => {
+describe("/app/bezahlen: Stripe, Inhaltsrichtlinie und Rahmen", { skip: SKIP }, () => {
   test("Stripe lädt mit der Richtlinie der App ohne Verstoß, und die Seite fragt sonst keine fremde Adresse an", async () => {
     await visit({ search: "?tarif=starter" }, async ({ tab }) => {
       await shownOrder(tab);

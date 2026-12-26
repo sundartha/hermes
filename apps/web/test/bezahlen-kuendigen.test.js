@@ -24,12 +24,10 @@ import {
   visibleControl,
 } from "./bezahlseite.js";
 import { NO_ANSWER } from "./neue-seite-im-browser.js";
-import { account } from "./neuer-kundenbereich-im-browser.js";
 
-const PAGE = "/neu/app/bezahlen";
+const PAGE = "/app/bezahlen";
 const CANCEL_HASH = "#kuendigen";
 const PORTAL_HASH = "#kundenportal";
-const PORTAL_CANCEL = "/api/self-service/billing/portal?ziel=kuendigen";
 const BROWSER_LANGUAGE = Object.freeze({ de: "de-DE", en: "en-US" });
 const RESTORED_FROM_CACHE = `dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))`;
 const TWO_CLICKS = 2;
@@ -114,7 +112,7 @@ function assertNoInvitationToBuy(seen, orders) {
   assert.deepEqual(orders, [], "Wer kündigen will, bekommt eine neue Stripe-Sitzung bestellt");
 }
 
-describe("/neu/app/bezahlen: Der Kunde kündigt", { skip: SKIP }, () => {
+describe("/app/bezahlen: Der Kunde kündigt", { skip: SKIP }, () => {
   for (const { lang, given, name } of [
     { lang: "de", given: {}, name: "Starter" },
     { lang: "en", given: { planSlug: "business", priceCents: 999 }, name: "Pro" },
@@ -180,7 +178,7 @@ describe("/neu/app/bezahlen: Der Kunde kündigt", { skip: SKIP }, () => {
   });
 });
 
-describe("/neu/app/bezahlen#kuendigen: Der Kunde kommt direkt zum Kündigen", { skip: SKIP }, () => {
+describe("/app/bezahlen#kuendigen: Der Kunde kommt direkt zum Kündigen", { skip: SKIP }, () => {
   for (const { what, lang, size, subscription } of [
     { what: "Laufendes Abo", lang: "de", subscription: RUNNING_SUBSCRIPTION },
     { what: "Laufendes Abo, Handy auf Englisch", lang: "en", size: PHONE, subscription: RUNNING_SUBSCRIPTION },
@@ -237,7 +235,7 @@ describe("/neu/app/bezahlen#kuendigen: Der Kunde kommt direkt zum Kündigen", { 
   }
 });
 
-describe("/neu/app/bezahlen#kuendigen: Wer nicht angemeldet ist, meldet sich an und kündigt danach", { skip: SKIP }, () => {
+describe("/app/bezahlen#kuendigen: Wer nicht angemeldet ist, meldet sich an und kündigt danach", { skip: SKIP }, () => {
   const askedToSignIn = (tab, lang = "de") => look(tab, `Der Verweis ${SIGN_IN[lang]} steht da`, isThere(SIGN_IN[lang]));
 
   async function goToSignIn(tab, lang = "de") {
@@ -290,19 +288,10 @@ describe("/neu/app/bezahlen#kuendigen: Wer nicht angemeldet ist, meldet sich an 
       await shownOrder(tab);
     });
   });
-
-  test("Führt die Anmeldung noch in den bisherigen Kundenbereich, öffnet er die Kündigung im Kundenportal", async () => {
-    await visit({ search: CANCEL_HASH, subscription: ANONYMOUS }, async ({ tab, answerWith }) => {
-      await goToSignIn(tab);
-      answerWith({ state: (language) => json(HTTP.ok, { ...JSON.parse(account({ language }).body), hasCard: true }) });
-      await tab.open("/app");
-      await tab.until("Der Browser öffnet die Kündigung im Kundenportal", `location.pathname + location.search === ${JSON.stringify(PORTAL_CANCEL)}`);
-    });
-  });
 });
 
-describe("/neu/app/bezahlen#kundenportal: Alte Links zum Kundenportal führen zu „Dein Abo“", { skip: SKIP }, () => {
-  const BEFORE = "/neu/impressum";
+describe("/app/bezahlen#kundenportal: Alte Links zum Kundenportal führen zu „Dein Abo“", { skip: SKIP }, () => {
+  const BEFORE = "/impressum";
   const atSignIn = (tab, tarif) => tab.until(`Der Browser steht bei der Anmeldung mit Tarif ${tarif}`, `location.pathname + location.search === "/auth/login?tarif=${tarif}"`);
 
   for (const { search, tarif } of [{ search: "", tarif: "business" }, { search: "?tarif=starter", tarif: "starter" }]) {
@@ -348,7 +337,7 @@ describe("/neu/app/bezahlen#kundenportal: Alte Links zum Kundenportal führen zu
   });
 });
 
-describe("/neu/app/bezahlen: Die Kündigung geht schief", { skip: SKIP }, () => {
+describe("/app/bezahlen: Die Kündigung geht schief", { skip: SKIP }, () => {
   async function pressCancelNow(tab, lang = "de") {
     await cancelAreaOpen(tab, lang);
     await pressWithKeyboard(tab, CANCEL_NOW[lang]);
@@ -418,7 +407,7 @@ describe("/neu/app/bezahlen: Die Kündigung geht schief", { skip: SKIP }, () => 
   });
 });
 
-describe("/neu/app/bezahlen: Der Kunde nimmt die Kündigung zurück", { skip: SKIP }, () => {
+describe("/app/bezahlen: Der Kunde nimmt die Kündigung zurück", { skip: SKIP }, () => {
   for (const lang of ["de", "en"]) {
     test(`Nach „Kündigung zurücknehmen“ (${lang}) ist das Abo wieder aktiv, mit nächster Abbuchung und ohne Enddatum`, async () => {
       await visit({ lang, ...resumeLeadsTo(RUNNING_SUBSCRIPTION) }, async ({ tab, resumeRequests, cancelRequests }) => {
@@ -480,7 +469,7 @@ describe("/neu/app/bezahlen: Der Kunde nimmt die Kündigung zurück", { skip: SK
   }
 });
 
-describe("/neu/app/bezahlen: Der Kunde kommt mit „Zurück“ wieder", { skip: SKIP }, () => {
+describe("/app/bezahlen: Der Kunde kommt mit „Zurück“ wieder", { skip: SKIP }, () => {
   test("Er hat inzwischen woanders gekündigt: Die Seite aus dem Zwischenspeicher des Browsers holt den neuen Stand", async () => {
     await visit({}, async ({ tab, answerWith }) => {
       await shownManagement(tab);

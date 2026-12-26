@@ -24,7 +24,7 @@ const COLUMN = `(() => {
   return box;
 })()`;
 
-describe("/neu/app/bezahlen: Der Flügel bleibt an seinem Feld, wenn sich die Seite bewegt", { skip: SKIP }, () => {
+describe("/app/bezahlen: Der Flügel bleibt an seinem Feld, wenn sich die Seite bewegt", { skip: SKIP }, () => {
   const assertFollows = async (tab, which, before) => {
     const now = await tab.evaluate(ofWing(`offsetFrom(${FIELDS[which]})`));
     const off = Math.hypot(now.left - before.left, now.top - before.top);

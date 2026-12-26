@@ -17,7 +17,7 @@ const managing = managingWithWing(visit);
 
 const focusControl = (tab, pattern) => tab.evaluate(`${visibleControl(pattern)}.focus()`);
 
-describe("/neu/app/bezahlen: In „Dein Abo“ fliegt der Flügel zum benutzten Knopf und zum neuen Zahlungsmittel", { skip: SKIP }, () => {
+describe("/app/bezahlen: In „Dein Abo“ fliegt der Flügel zum benutzten Knopf und zum neuen Zahlungsmittel", { skip: SKIP }, () => {
   for (const size of [DESKTOP, SMALL_DESKTOP]) {
     for (const [lang, browserLanguage] of Object.entries(LANGUAGES)) {
       test(`${nameOfSize(size)} (${lang}): Er landet am Wechsel zu Pro, an „Ändern“, an der Rechnung und am Knopf im Kasten zur offenen Zahlung und verdeckt nichts`, async () => {
@@ -76,7 +76,7 @@ describe("/neu/app/bezahlen: In „Dein Abo“ fliegt der Flügel zum benutzten 
   });
 });
 
-describe("/neu/app/bezahlen: Bis 1000 px Breite und bei abgeschalteten Bewegungen bleibt der Flügel im Logo", { skip: SKIP }, () => {
+describe("/app/bezahlen: Bis 1000 px Breite und bei abgeschalteten Bewegungen bleibt der Flügel im Logo", { skip: SKIP }, () => {
   for (const { what, given } of [
     { what: nameOfSize(WIDEST_STACKED), given: { size: WIDEST_STACKED } },
     { what: nameOfSize(COMMON_PHONE), given: { size: COMMON_PHONE } },
