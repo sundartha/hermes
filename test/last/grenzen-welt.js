@@ -105,7 +105,7 @@ export function baueAbfrage({ ersatz = baueErsatz(), hermes = { grenzen: WIRKSAM
   };
 }
 
-export async function laufe(t, { art = "grenzen", kunden = NORMALE_KUNDEN, faelle = {}, antworten } = {}) {
+export async function laufe(t, { art = "grenzen", kunden = NORMALE_KUNDEN, faelle = {}, antworten, umgebung = {} } = {}) {
   const ordner = await mkdtemp(join(tmpdir(), "hermes-grenzen-"));
   t.after(() => rm(ordner, { recursive: true, force: true }));
   const protokoll = join(ordner, "protokoll.json");
@@ -118,7 +118,7 @@ export async function laufe(t, { art = "grenzen", kunden = NORMALE_KUNDEN, faell
   const jetztMs = () => (existsSync(protokoll) ? START_MS + LAUFZEIT_S * MS_JE_SEKUNDE : START_MS);
   try {
     const lauf = await fuehreStagingLastlaufAus({
-      umgebung: { ...UMGEBUNG, ART: art },
+      umgebung: { ...UMGEBUNG, ART: art, ...umgebung },
       oeffneDatenbank: gestellterBestand(),
       abfrage: baueAbfrage({ ...antworten, jetztMs }),
       jetztMs,

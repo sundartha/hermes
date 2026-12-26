@@ -277,6 +277,7 @@ export function baueWelt(t, faelle = {}) {
     const [pfad] = url.href.slice(renderUrl.length).split("?");
     stand.render.push({ um: uhr.jetzt(), methode: method, pfad, koerper: body === undefined ? undefined : JSON.parse(body) });
     if (new Headers(headers).get("authorization") !== `Bearer ${RENDER_SCHLUESSEL_BEISPIEL}`) return json({ message: "unauthorized" }, HTTP_NICHT_ANGEMELDET);
+    if (pfad.startsWith("/metrics/") && faelle.metriken !== undefined) return faelle.metriken(url, { method, headers });
     const wege = {
       "GET /services": () => json(!faelle.dienstFehlt && url.searchParams.get("name") === DIENST_NAME ? [{ cursor: "c1", service: dienst }] : []),
       [`GET /services/${STAGING_DIENST}`]: () => (faelle.dienstFehlt ? json({ message: "not found" }, HTTP_UNBEKANNT) : json(dienst)),
