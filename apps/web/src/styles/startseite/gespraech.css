@@ -98,10 +98,15 @@
 
 .hg-text {
   position: absolute;
-  margin: 0;
   display: grid;
-  align-content: center;
+  align-content: safe center;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   text-align: center;
+}
+
+.hg-text p {
+  margin: 0;
 }
 
 .hg-auflegen {
@@ -133,7 +138,6 @@
 }
 
 /* Nur für Vorleseprogramme. Auf dem Handy trägt der rote Knopf wie in der Vorlage keine sichtbare Schrift. */
-.hg-vorlesen,
 .hs .hg-auflegen > span {
   position: absolute;
   width: 1px;

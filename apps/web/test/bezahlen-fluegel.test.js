@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { DESKTOP, EMAIL, NAME, SKIP, buy, confirmedPurchases, fill, paymentPage, shownOrder } from "./bezahlseite.js";
-import { SMALL_DESKTOP, assertHidesNothing, flightSoFar, ofWing, orderingWithWing, untilAt, untilInLogo } from "./fluegel-beim-bezahlen.js";
+import { LONGER_THAN_THE_WAY_BACK_MS, SMALL_DESKTOP, assertHidesNothing, flightSoFar, ofWing, orderingWithWing, untilAt, untilInLogo, wait } from "./fluegel-beim-bezahlen.js";
 import { SAFARI_GIVES_CLICKED_BUTTONS_NO_FOCUS } from "./startseite-im-browser.js";
-import { FIELDS, LANGUAGES, clickInto, focusOn, leaveForm, nameOfSize, tabTo } from "./telefonat-im-browser.js";
+import { FIELDS, LANGUAGES, REFUSED_FIELDS, clickInto, enterIsRefused, focusOn, leaveForm, nameOfSize, tabTo } from "./telefonat-im-browser.js";
 
 const LARGE_DESKTOP = Object.freeze({ width: 1920, height: 1080 });
 const FEWEST_PLACES_IN_FLIGHT = 3;
@@ -69,6 +69,18 @@ describe("/neu/app/bezahlen: Beim Buchen fliegt der Flügel aus dem Logo mit", {
       });
     }
   });
+
+  for (const refused of REFUSED_FIELDS) {
+    test(`Drückt der Kunde ${refused.what} Enter, bleibt er an diesem Feld und fliegt nicht zum Kaufknopf`, async () => {
+      await ordering({}, async ({ tab }) => {
+        const { which } = refused;
+        await enterIsRefused(tab, refused, () => untilAt(tab, which, FIELDS[which]));
+        await wait(LONGER_THAN_THE_WAY_BACK_MS);
+        await untilAt(tab, `${which}, nach Enter`, FIELDS[which]);
+        await flightSoFar(tab);
+      });
+    });
+  }
 
   for (const which of ["name", "payment"]) {
     test(`Etwa zwei Sekunden nach dem Verlassen des Formulars (${which}) fliegt er ins Logo zurück`, async () => {

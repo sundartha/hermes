@@ -29,9 +29,7 @@ const EINGRIFFE = Object.freeze({
   }),
 });
 
-export function leseRenderZugang(umgebung) {
-  const renderSchluessel = (umgebung.RENDER_API_KEY ?? "").trim();
-  if (renderSchluessel === "") abbruch("RENDER_API_KEY_fehlt");
+export function leseRenderZugang(umgebung, renderSchluessel) {
   const renderUrl = umgebung.RENDER_API_URL || RENDER_API_STANDARD;
   if (!standardOderLoopback(RENDER_API_STANDARD)(renderUrl)) abbruch("RENDER_API_URL_unerlaubt");
   return { renderUrl, renderSchluessel };

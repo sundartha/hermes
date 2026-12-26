@@ -36,7 +36,7 @@ const WORDS = Object.freeze({
     short: "A phone number for your AI assistant.",
     button: "Connect your assistant",
     phone: "A phone is ringing: your AI assistant is calling through Hermes.",
-    onPhone: ["Claude", "via Hermes", "Slide to answer"],
+    onPhone: ["Claude", "AI assistant via Hermes", "Slide to answer"],
     sign: "GAIUS JULIUS CAESAR Hasn’t answered his own phone since 2026.",
   },
   de: {
@@ -46,7 +46,7 @@ const WORDS = Object.freeze({
     short: "Eine Telefonnummer für deinen KI-Assistenten.",
     button: "Assistenten verbinden",
     phone: "Ein Handy klingelt: Dein KI-Assistent ruft über Hermes an.",
-    onPhone: ["Claude", "über Hermes", "Zum Annehmen streichen"],
+    onPhone: ["Claude", "KI-Assistent über Hermes", "Zum Annehmen streichen"],
     sign: "GAIUS JULIUS CAESAR Geht seit 2026 nicht mehr selbst ans Telefon.",
   },
 });
