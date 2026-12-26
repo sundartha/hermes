@@ -119,9 +119,15 @@ function bereiteRunnerVor({ ordner, artefakte, github, fristMs, skriptStuerztAb 
   return { seite, umgebungFuer: (ausDemAblauf) => runnerUmgebung({ ...vomRunner, ...ausDemAblauf, ...vomTest }) };
 }
 
+function jobFuer(ablauf, art) {
+  const eintrag = artJobs(ablauf).find((kandidat) => kandidat.art === art);
+  assert.ok(eintrag, `der Ablauf „Lasttest“ hat einen Job für ${art}`);
+  return eintrag.job;
+}
+
 export async function zeigeVerlauf({ art = "last", vorher = [], andereArten = {}, dieser, lastlauf = GRUEN, github = "antwortet", fristMs, skriptStuerztAb = false }) {
   const ablauf = ladeLasttest();
-  const { job } = artJobs(ablauf).find((eintrag) => eintrag.art === art);
+  const job = jobFuer(ablauf, art);
   const ordner = neuerTempOrdner();
   const start = VON_HAND("voll");
   const lage = { ...start, github: { ...start.github, sha: COMMIT, token: LAUF_TOKEN, server_url: "https://github.com", workspace: ordner }, runner: { temp: ordner } };
