@@ -35,7 +35,11 @@ export async function sweepeLeitungen({ nummern, leitungen, jetztIso }) {
         elevenLabsOutbound: { apiKey: "schluessel-trunk-sweep", agentId: AGENT },
       },
     },
-    elRead: { fetchPhoneNumber: async (registrierung) => leitungen[registrierung]() },
+    elRead: {
+      listPhoneNumbers: () =>
+        Promise.all(Object.entries(leitungen).map(async ([registrierung, leitung]) => ({ phone_number_id: registrierung, ...(await leitung()) }))),
+      fetchPhoneNumber: async (registrierung) => leitungen[registrierung](),
+    },
     logger: { log: notiere, error: notiere },
     jetzt: () => new Date(jetztIso),
   });

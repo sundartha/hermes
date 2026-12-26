@@ -1,4 +1,4 @@
-import test from "node:test";
+import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { startIdp, mcpPost as post, readToolResult, MCP_AUDIENCE as AUDIENCE } from "../helpers.js";
 import { OAUTH_SCOPES, ENFORCED_OAUTH_SCOPES } from "../../src/kundenkonto/auth.js";
@@ -15,87 +15,77 @@ const EXPECTED_CHALLENGE_401 =
   'Bearer resource_metadata="https://agent.test/.well-known/oauth-protected-resource", ' +
   `scope="${SCOPE_PARAM}", error="invalid_token", error_description="Kein Token"`;
 
+const aufraeumen = [];
+let idp;
+let oauthHermes;
+let tokenHermes;
+
+async function starte(env) {
+  const start = starteHermesAufPglite({ env });
+  aufraeumen.push(() => start.then((srv) => srv.stop(), () => undefined));
+  return start;
+}
+
+before(async () => {
+  idp = await startIdp();
+  aufraeumen.push(() => idp.close());
+  [oauthHermes, tokenHermes] = await Promise.all([
+    starte({ MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, OAUTH_AUDIENCE: AUDIENCE, OWNER_IDP_SUBJECT: "user-1" }),
+    starte({ MCP_AUTH: "token", MCP_AUTH_TOKEN: "geheim" }),
+  ]);
+});
+
+after(() => Promise.all(aufraeumen.map((beenden) => beenden())));
+
 test("OpenAI-T2-23-A1: PRM traegt scopes_supported nur mit Authorization-Server", async () => {
-  const idp = await startIdp();
-  const srv = await starteHermesAufPglite({
-    env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, OAUTH_AUDIENCE: AUDIENCE },
-  });
-  try {
-    for (const path of ["/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp"]) {
-      const res = await abrufMitFrist(`${srv.localUrl}${path}`);
-      const doc = await res.json();
-      assert.deepEqual(doc.scopes_supported, [...OAUTH_SCOPES], path);
-    }
-  } finally {
-    await srv.stop();
-    await idp.close();
+  const srv = oauthHermes;
+  for (const path of ["/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp"]) {
+    const res = await abrufMitFrist(`${srv.localUrl}${path}`);
+    const doc = await res.json();
+    assert.deepEqual(doc.scopes_supported, [...OAUTH_SCOPES], path);
   }
 });
 
 test("OpenAI-T2-23-A2: PRM ohne Authorization-Server hat kein scopes_supported-Feld", async () => {
-  const srv = await starteHermesAufPglite({ env: { MCP_AUTH: "token", MCP_AUTH_TOKEN: "geheim" } });
-  try {
-    const res = await abrufMitFrist(`${srv.localUrl}/.well-known/oauth-protected-resource`);
-    const doc = await res.json();
-    assert.deepEqual(doc.authorization_servers, []);
-    assert.equal("scopes_supported" in doc, false);
-  } finally {
-    await srv.stop();
-  }
+  const srv = tokenHermes;
+  const res = await abrufMitFrist(`${srv.localUrl}/.well-known/oauth-protected-resource`);
+  const doc = await res.json();
+  assert.deepEqual(doc.authorization_servers, []);
+  assert.equal("scopes_supported" in doc, false);
 });
 
 test("OpenAI-T2-23-A3: oauth-401-Challenge traegt scope= (kein Token, Muell-Token)", async () => {
-  const idp = await startIdp();
-  const srv = await starteHermesAufPglite({
-    env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, OAUTH_AUDIENCE: AUDIENCE },
-  });
-  try {
-    const ohneToken = await post(`${srv.localUrl}/mcp`, "", TOOLS_LIST_BODY);
-    assert.equal(ohneToken.status, HTTP_UNAUTHORIZED);
-    assert.equal(ohneToken.headers.get("www-authenticate"), EXPECTED_CHALLENGE_401);
+  const srv = oauthHermes;
+  const ohneToken = await post(`${srv.localUrl}/mcp`, "", TOOLS_LIST_BODY);
+  assert.equal(ohneToken.status, HTTP_UNAUTHORIZED);
+  assert.equal(ohneToken.headers.get("www-authenticate"), EXPECTED_CHALLENGE_401);
 
-    const muellToken = await post(`${srv.localUrl}/mcp`, "muell", TOOLS_LIST_BODY);
-    assert.equal(muellToken.status, HTTP_UNAUTHORIZED);
-    const wa = muellToken.headers.get("www-authenticate") || "";
-    assert.match(wa, /resource_metadata="https:\/\/agent\.test\/\.well-known\/oauth-protected-resource"/);
-    assert.match(wa, new RegExp(`scope="${SCOPE_PARAM}"`));
-  } finally {
-    await srv.stop();
-    await idp.close();
-  }
+  const muellToken = await post(`${srv.localUrl}/mcp`, "muell", TOOLS_LIST_BODY);
+  assert.equal(muellToken.status, HTTP_UNAUTHORIZED);
+  const wa = muellToken.headers.get("www-authenticate") || "";
+  assert.match(wa, /resource_metadata="https:\/\/agent\.test\/\.well-known\/oauth-protected-resource"/);
+  assert.match(wa, new RegExp(`scope="${SCOPE_PARAM}"`));
 });
 
 test("OpenAI-T2-23-A4: token- und Legacy-Challenge bleiben byte-gleich (kein scope=)", async () => {
-  const srv = await starteHermesAufPglite({ env: { MCP_AUTH: "token", MCP_AUTH_TOKEN: "geheim" } });
-  try {
-    const res = await post(`${srv.localUrl}/mcp`, "falsch", TOOLS_LIST_BODY);
-    assert.equal(res.status, HTTP_UNAUTHORIZED);
-    const wa = res.headers.get("www-authenticate") || "";
-    assert.equal(wa, 'Bearer error="invalid_token"');
-    assert.doesNotMatch(wa, /scope=/);
-    assert.doesNotMatch(wa, /resource_metadata=/);
-  } finally {
-    await srv.stop();
-  }
+  const srv = tokenHermes;
+  const res = await post(`${srv.localUrl}/mcp`, "falsch", TOOLS_LIST_BODY);
+  assert.equal(res.status, HTTP_UNAUTHORIZED);
+  const wa = res.headers.get("www-authenticate") || "";
+  assert.equal(wa, 'Bearer error="invalid_token"');
+  assert.doesNotMatch(wa, /scope=/);
+  assert.doesNotMatch(wa, /resource_metadata=/);
 });
 
 test("OpenAI-T2-23-A5: securitySchemes traegt S auf jedem Werkzeug (HTTP, echter tools/list)", async () => {
-  const idp = await startIdp();
-  const srv = await starteHermesAufPglite({
-    env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, OAUTH_AUDIENCE: AUDIENCE, OWNER_IDP_SUBJECT: "user-1" },
-  });
-  try {
-    const token = await idp.sign({ email: "t2-23-a5@team.test" });
-    const res = await post(`${srv.localUrl}/mcp`, token, TOOLS_LIST_BODY);
-    assert.equal(res.status, HTTP_OK);
-    const result = await readToolResult(res);
-    assert.ok(result.tools.length > 0);
-    for (const tool of result.tools) {
-      assert.deepEqual(tool.securitySchemes, [{ type: "oauth2", scopes: [...OAUTH_SCOPES] }], tool.name);
-    }
-  } finally {
-    await srv.stop();
-    await idp.close();
+  const srv = oauthHermes;
+  const token = await idp.sign({ email: "t2-23-a5@team.test" });
+  const res = await post(`${srv.localUrl}/mcp`, token, TOOLS_LIST_BODY);
+  assert.equal(res.status, HTTP_OK);
+  const result = await readToolResult(res);
+  assert.ok(result.tools.length > 0);
+  for (const tool of result.tools) {
+    assert.deepEqual(tool.securitySchemes, [{ type: "oauth2", scopes: [...OAUTH_SCOPES] }], tool.name);
   }
 });
 
@@ -112,8 +102,8 @@ function assertInsufficientScopeChallenge(wa) {
 
 const MIN_LEAK_SEGMENT_LEN = 16;
 
-async function assertAuditLoggedWithoutTokenLeak(t, srv, { token, email }) {
-  await srv.warteBis(t, () => /grund=insufficient_scope/.test(srv.stdout));
+async function assertAuditLoggedWithoutTokenLeak(t, srv, { token, email, logVorher }) {
+  await srv.warteBis(t, () => srv.stdout.slice(logVorher).includes("grund=insufficient_scope"));
   for (const segment of token.split(".")) {
     if (segment.length < MIN_LEAK_SEGMENT_LEN) continue;
     assert.equal(srv.stdout.includes(segment), false, "Token-Segment darf nicht im Audit-Log stehen");
@@ -122,90 +112,52 @@ async function assertAuditLoggedWithoutTokenLeak(t, srv, { token, email }) {
 }
 
 test("OpenAI-T2-23-B1: Token mit vollstaendigem scope-String -> 200", async () => {
-  const idp = await startIdp();
-  const srv = await starteHermesAufPglite({
-    env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, OAUTH_AUDIENCE: AUDIENCE, OWNER_IDP_SUBJECT: "user-1" },
-  });
-  try {
-    const token = await idp.sign({ email: "t2-23-b1@team.test", scope: SCOPE_PARAM });
-    const res = await post(`${srv.localUrl}/mcp`, token, TOOLS_LIST_BODY);
-    assert.equal(res.status, HTTP_OK);
-  } finally {
-    await srv.stop();
-    await idp.close();
-  }
+  const srv = oauthHermes;
+  const token = await idp.sign({ email: "t2-23-b1@team.test", scope: SCOPE_PARAM });
+  const res = await post(`${srv.localUrl}/mcp`, token, TOOLS_LIST_BODY);
+  assert.equal(res.status, HTTP_OK);
 });
 
 test("OpenAI-T2-23-B2: Token mit vollstaendigem scp-Array -> 200", async () => {
-  const idp = await startIdp();
-  const srv = await starteHermesAufPglite({
-    env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, OAUTH_AUDIENCE: AUDIENCE, OWNER_IDP_SUBJECT: "user-1" },
-  });
-  try {
-    const token = await idp.sign({ email: "t2-23-b2@team.test", scope: null, scp: [...OAUTH_SCOPES] });
-    const res = await post(`${srv.localUrl}/mcp`, token, TOOLS_LIST_BODY);
-    assert.equal(res.status, HTTP_OK);
-  } finally {
-    await srv.stop();
-    await idp.close();
-  }
+  const srv = oauthHermes;
+  const token = await idp.sign({ email: "t2-23-b2@team.test", scope: null, scp: [...OAUTH_SCOPES] });
+  const res = await post(`${srv.localUrl}/mcp`, token, TOOLS_LIST_BODY);
+  assert.equal(res.status, HTTP_OK);
 });
 
 test("OpenAI-T2-23-B3: Token mit erzwungenen Scopes ohne offline_access -> 200 (Grant-Scope wird nicht erzwungen)", async () => {
-  const idp = await startIdp();
-  const srv = await starteHermesAufPglite({
-    env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, OAUTH_AUDIENCE: AUDIENCE, OWNER_IDP_SUBJECT: "user-1" },
-  });
-  try {
-    const token = await idp.sign({ email: "t2-23-b3@team.test", scope: NUR_ERZWUNGENE_SCOPES });
-    const res = await post(`${srv.localUrl}/mcp`, token, TOOLS_LIST_BODY);
-    assert.equal(
-      res.status,
-      HTTP_OK,
-      "ein Access-Token ohne offline_access ist spec-konform und darf nicht an einem Grant-Scope scheitern",
-    );
-  } finally {
-    await srv.stop();
-    await idp.close();
-  }
+  const srv = oauthHermes;
+  const token = await idp.sign({ email: "t2-23-b3@team.test", scope: NUR_ERZWUNGENE_SCOPES });
+  const res = await post(`${srv.localUrl}/mcp`, token, TOOLS_LIST_BODY);
+  assert.equal(
+    res.status,
+    HTTP_OK,
+    "ein Access-Token ohne offline_access ist spec-konform und darf nicht an einem Grant-Scope scheitern",
+  );
 });
 
 test("OpenAI-T2-23-B3b: Token ohne ein erzwungenes Element (email fehlt) -> 403 insufficient_scope", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const idp = await startIdp();
-  const srv = await starteHermesAufPglite({
-    env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, OAUTH_AUDIENCE: AUDIENCE, OWNER_IDP_SUBJECT: "user-1" },
-  });
-  try {
-    const email = "t2-23-b3b@team.test";
-    const token = await idp.sign({ email, scope: SCOPE_OHNE_ERZWUNGENES_ELEMENT });
-    const res = await post(`${srv.localUrl}/mcp`, token, TOOLS_LIST_BODY);
-    assert.equal(res.status, HTTP_FORBIDDEN);
-    assertInsufficientScopeChallenge(res.headers.get("www-authenticate") || "");
-    const body = await res.json();
-    assert.equal(body.jsonrpc, undefined, "kein jsonrpc-Feld - kein Tool-Aufruf durchgelassen");
-    await assertAuditLoggedWithoutTokenLeak(t, srv, { token, email });
-  } finally {
-    await srv.stop();
-    await idp.close();
-  }
+  const srv = oauthHermes;
+  const logVorher = srv.stdout.length;
+  const email = "t2-23-b3b@team.test";
+  const token = await idp.sign({ email, scope: SCOPE_OHNE_ERZWUNGENES_ELEMENT });
+  const res = await post(`${srv.localUrl}/mcp`, token, TOOLS_LIST_BODY);
+  assert.equal(res.status, HTTP_FORBIDDEN);
+  assertInsufficientScopeChallenge(res.headers.get("www-authenticate") || "");
+  const body = await res.json();
+  assert.equal(body.jsonrpc, undefined, "kein jsonrpc-Feld - kein Tool-Aufruf durchgelassen");
+  await assertAuditLoggedWithoutTokenLeak(t, srv, { token, email, logVorher });
 });
 
 test("OpenAI-T2-23-B4: Token ganz ohne scope/scp -> 403 insufficient_scope (fail-closed, erzwungene Menge nicht leer)", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const idp = await startIdp();
-  const srv = await starteHermesAufPglite({
-    env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, OAUTH_AUDIENCE: AUDIENCE, OWNER_IDP_SUBJECT: "user-1" },
-  });
-  try {
-    const email = "t2-23-b4@team.test";
-    const token = await idp.sign({ email, scope: null });
-    const res = await post(`${srv.localUrl}/mcp`, token, TOOLS_LIST_BODY);
-    assert.equal(res.status, HTTP_FORBIDDEN);
-    assertInsufficientScopeChallenge(res.headers.get("www-authenticate") || "");
-    const body = await res.json();
-    assert.equal(body.jsonrpc, undefined, "kein jsonrpc-Feld - kein Tool-Aufruf durchgelassen");
-    await assertAuditLoggedWithoutTokenLeak(t, srv, { token, email });
-  } finally {
-    await srv.stop();
-    await idp.close();
-  }
+  const srv = oauthHermes;
+  const logVorher = srv.stdout.length;
+  const email = "t2-23-b4@team.test";
+  const token = await idp.sign({ email, scope: null });
+  const res = await post(`${srv.localUrl}/mcp`, token, TOOLS_LIST_BODY);
+  assert.equal(res.status, HTTP_FORBIDDEN);
+  assertInsufficientScopeChallenge(res.headers.get("www-authenticate") || "");
+  const body = await res.json();
+  assert.equal(body.jsonrpc, undefined, "kein jsonrpc-Feld - kein Tool-Aufruf durchgelassen");
+  await assertAuditLoggedWithoutTokenLeak(t, srv, { token, email, logVorher });
 });

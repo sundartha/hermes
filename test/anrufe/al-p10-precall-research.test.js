@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { seedState, makeConfigOverrides } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { MICRO_CENTS_PER_CENT } from "../../src/begriffe/abrechnung.ts";
+import { MICRO_CENTS_PER_CENT, USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { RESEARCH_EGRESS_FIELDS, researchEgressInput } from "../../src/elevenlabs/research/sanitize.ts";
 
 const OWNER = "Jonas Beispiel";
@@ -191,12 +191,24 @@ test("AL-P10-5 Schnittmenge: global AN, Tenant AUS -> Bestandspfad, keine Gebueh
   }
 });
 
-test("AL-P10-6 Gebuehr im Ledger: server_tool_use=1 -> costCents steigt um genau die Suchgebuehr", async () => {
+async function belegeSeit(bekannte) {
+  await store.schreibvorgaengeAbwarten();
+  const { rows } = await db.query("SELECT id, kind, cost_cents::int AS cent FROM usage_event WHERE tenant_id = $1", [BOOTSTRAP_TENANT_ID]);
+  return rows.filter(({ id }) => !bekannte.some((beleg) => beleg.id === id));
+}
+
+test("AL-P10-6: eine Suche erhoeht die Kosten um genau die Suchgebuehr und steht in keinem Beleg", async () => {
   nextUsage = { input_tokens: 0, output_tokens: 0, server_tool_use: { web_search_requests: 1 } };
+  const belegeVorher = await belegeSeit([]);
   const before = (await store.usageOf(BOOTSTRAP_TENANT_ID)).costCents;
   await fetchPrecallBriefing(briefingArgs());
   const after = (await store.usageOf(BOOTSTRAP_TENANT_ID)).costCents;
   assert.equal(after - before, config.research.researchSearchFeeCents);
+  assert.deepEqual(
+    (await belegeSeit(belegeVorher)).map(({ kind, cent }) => [kind, cent]),
+    [[USAGE_EVENT_KIND.AI_TOKEN, 0]],
+    "nur der Beleg der KI-Tokens entsteht, die Suchgebuehr steht nicht darin",
+  );
 });
 
 test("AL-P10-7 Zaehler=0 -> keine Gebuehr", async () => {

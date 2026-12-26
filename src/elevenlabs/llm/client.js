@@ -1,5 +1,5 @@
 import { activeLlmErrors, createLlmProvider } from "./anbieter.ts";
-import { jetztMs, stelleWecker } from "../../utils/zeitquelle.ts";
+import { jetztMs, stelleWecker } from "../../utils/eingang.ts";
 
 const BACKOFF_FACTOR = 2;
 

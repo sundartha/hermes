@@ -6,7 +6,7 @@ import {
 } from "../begriffe/eingang.ts";
 import { jetztDatum, ok, type Ergebnis } from "../utils/eingang.ts";
 import { AUFTRAG_SPALTEN, alsAuftrag } from "./offene-auftraege-sql.js";
-import { NICHT_ZAEHLEND, PLATTFORM_LEBENDE_SQL, PLATTFORM_SPERRE_SQL, SPERRE_SQL, SPUR_SQL } from "./nummern-sql.js";
+import { SPERRE_SQL, SPUR_SQL } from "./nummern-sql.js";
 import { anspruchSetzen, inTransaktion, type Client, type Runner } from "./nummernkauf-anspruch-sql.ts";
 import { ersatzEntscheidung, swapKey, type ErsatzLage } from "./zustand/nummern.ts";
 import { newId } from "./zustand/grundlagen.js";
@@ -18,14 +18,12 @@ const ERSATZ_LESEN_SQL = `SELECT *, coalesce(kauf_anspruch_bis > now(), false) A
 const ERSATZ_ANLEGEN_SQL = `INSERT INTO number (id, tenant_id, provider, status, country) VALUES ($1, $2, $3, '${NUMBER_STATUS.PROVISIONING}', $4)`;
 const ERSATZ_WIEDER_OEFFNEN_SQL = `UPDATE number SET status = '${NUMBER_STATUS.PROVISIONING}' WHERE tenant_id = $1 AND id = $2 AND status IN ('${NUMBER_STATUS.FAILED}', '${NUMBER_STATUS.PROVISIONING}')`;
 const VERSUCH_SQL = `UPDATE provisioning_job SET attempts = attempts + 1 WHERE tenant_id = $1 AND id = $2 RETURNING ${AUFTRAG_SPALTEN}`;
-const OHNE_ERSATZ = "";
 
 type Zeile = Record<string, unknown>;
 
 interface Anspruchseingabe {
   tenantId: string;
   oldNumberId: string;
-  maxNumbers: number;
   lauf: string;
 }
 
@@ -54,10 +52,6 @@ async function erste(client: Client, sql: string, werte: unknown[]): Promise<Zei
   return (await zeilen(client, sql, werte))[0] ?? null;
 }
 
-async function lebendOhne(client: Client, numberId: string): Promise<number> {
-  return Number((await erste(client, PLATTFORM_LEBENDE_SQL, [numberId, NICHT_ZAEHLEND]))?.["anzahl"]);
-}
-
 interface Stand {
   alt: Zeile;
   spur: Zeile | null;
@@ -72,14 +66,12 @@ async function liesStand(client: Client, { tenantId, oldNumberId }: Anspruchsein
   return { alt, spur, ersatz };
 }
 
-function lage({ alt, spur, ersatz }: Stand, maxNumbers: number, lebendOhneErsatz: number): ErsatzLage {
+function lage({ alt, spur, ersatz }: Stand): ErsatzLage {
   return {
     altStatus: text(alt, "status"),
     spur: spur ? { attempts: Number(spur["attempts"]) } : null,
     ersatz: ersatz ? { status: text(ersatz, "status"), e164: textOderNull(ersatz, "e164") } : null,
     anspruchGilt: ersatz?.["anspruch_gilt"] === true,
-    lebendOhneErsatz,
-    maxNumbers,
   };
 }
 
@@ -100,19 +92,13 @@ async function setzeErsatzFort(client: Client, { tenantId, lauf }: Anspruchseing
   return { ersatzId, spur: await erste(client, VERSUCH_SQL, [tenantId, text(spur, "id")]) };
 }
 
-async function sperren(client: Client, tenantId: string): Promise<void> {
-  await client.query(SPERRE_SQL, [tenantId]);
-  await client.query(PLATTFORM_SPERRE_SQL);
-}
-
 export function macheErsatzAnfordern<N>(runner: Runner, zeileZuNummer: (zeile: Zeile) => N): ErsatzAnfordern<N> {
   async function anfordern(client: Client, eingabe: Anspruchseingabe): Promise<Ersatz<N>> {
-    const { tenantId, maxNumbers } = eingabe;
-    await sperren(client, tenantId);
+    const { tenantId } = eingabe;
+    await client.query(SPERRE_SQL, [tenantId]);
     const entscheide = async () => {
       const stand = await liesStand(client, eingabe);
-      const lebend = await lebendOhne(client, stand.ersatz ? text(stand.ersatz, "id") : OHNE_ERSATZ);
-      return { stand, entscheidung: ersatzEntscheidung(lage(stand, maxNumbers, lebend)) };
+      return { stand, entscheidung: ersatzEntscheidung(lage(stand)) };
     };
     const fertig = ({ stand, entscheidung }: Awaited<ReturnType<typeof entscheide>>): Ersatz<N> | null => {
       if (!entscheidung.ok) return { ergebnis: entscheidung };

@@ -7,6 +7,7 @@ const MS_JE_S = 1000;
 const MIN_FENSTER_S = 180;
 const FENSTER_LUFT_S = 30;
 const ENDWERT_FENSTER_S = 120;
+export const SCHRITT_S = 60;
 export const EVENTLOOP_METRIK = "hermes_eventloop_delay_p99_milliseconds";
 export const OHNE_REIHE = "staging_meldet_keinen_wert";
 
@@ -92,9 +93,8 @@ export async function leseZunahme(zugang, name, fensterS) {
 
 export async function leseZuwachsJe(zugang, { name, nach, fensterS, zeitpunktS }) {
   const zaehler = vonDienst(zugang.quelle.dienst, name);
-  const hoechststand = `max_over_time(${zaehler}[${fensterS}s])`;
-  const anfangsstand = `(${zaehler} offset ${fensterS}s or ${hoechststand} * 0)`;
-  const reihen = await frageReihen({ ...zugang, zeitpunktS }, `sum by (${nach.join(", ")}) (clamp_min(${hoechststand} - ${anfangsstand}, 0))`);
+  const standDavor = `(${zaehler} offset ${SCHRITT_S}s <= ${zaehler} or ${zaehler} * 0)`;
+  const reihen = await frageReihen({ ...zugang, zeitpunktS }, `sum by (${nach.join(", ")}) (sum_over_time((${zaehler} - ${standDavor})[${fensterS}s:${SCHRITT_S}s]))`);
   if (reihen.length === 0) return unlesbar(zugang.quelle);
   return reihen.map(({ labels, werte: [wert] }) => ({ labels, wert }));
 }

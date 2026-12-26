@@ -990,7 +990,6 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: ohne Umgebung gelten die St
     elConsultAnswerMs: 30000,
   });
   assert.deepEqual(ist.provisioning, {
-    maxNumbers: 5,
     maxNumbersPerTenant: 1,
     provisioningEnabled: false,
     provisioningRedriveMaxAgeMs: 0,
@@ -1024,7 +1023,6 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: gesetzte Werte werden geles
     EL_CONSULT_DELIVERY_MS: "3333",
     EL_CONSULT_ACK_MS: "4444",
     EL_CONSULT_ANSWER_MS: "5555",
-    MAX_NUMBERS: "7",
     MAX_NUMBERS_PER_TENANT: "2",
     PROVISIONING_ENABLED: "true",
     PROVISIONING_REDRIVE_MAX_AGE_MS: "1000",
@@ -1060,7 +1058,6 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: gesetzte Werte werden geles
     elConsultAnswerMs: 5555,
   });
   assert.deepEqual(ist.provisioning, {
-    maxNumbers: 7,
     maxNumbersPerTenant: 2,
     provisioningEnabled: true,
     provisioningRedriveMaxAgeMs: 1000,
@@ -1079,7 +1076,6 @@ const GROSSE_ROHWERTE_AM_MINIMUM = {
   EL_CONSULT_DELIVERY_MS: "0",
   EL_CONSULT_ACK_MS: "0",
   EL_CONSULT_ANSWER_MS: "0",
-  MAX_NUMBERS: "0",
   MAX_NUMBERS_PER_TENANT: "0",
   PROVISIONING_REDRIVE_MAX_AGE_MS: "0",
 };
@@ -1092,7 +1088,6 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: genau am Minimum gilt der W
   assert.equal(ist.tenancy.elConsultDeliveryMs, 0);
   assert.equal(ist.tenancy.elConsultAckMs, 0);
   assert.equal(ist.tenancy.elConsultAnswerMs, 0);
-  assert.equal(ist.provisioning.maxNumbers, 0);
   assert.equal(ist.provisioning.maxNumbersPerTenant, 0);
 });
 
@@ -1106,10 +1101,9 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: unter dem Minimum gilt der 
   assert.equal(ist.tenancy.elConsultDeliveryMs, 5000);
   assert.equal(ist.tenancy.elConsultAckMs, 5000);
   assert.equal(ist.tenancy.elConsultAnswerMs, 30000);
-  assert.equal(ist.provisioning.maxNumbers, 5);
   assert.equal(ist.provisioning.maxNumbersPerTenant, 1);
   assert.equal(ist.provisioning.provisioningRedriveMaxAgeMs, 0);
-  assert.equal(ist.fehler.length, 8);
+  assert.equal(ist.fehler.length, 7);
   for (const name of Object.keys(GROSSE_ROHWERTE_AM_MINIMUM)) {
     assert.equal(ist.fehler.filter((befund) => befund.startsWith(`${name}=`)).length, 1, name);
   }

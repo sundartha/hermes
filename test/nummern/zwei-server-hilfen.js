@@ -21,11 +21,9 @@ export const AUFTRAG_ID = `job_${NUMMER_ID}`;
 export const E164 = "+12025550167";
 export const NUMMERN = "SELECT id, status FROM number";
 export const AUFTRAEGE = "SELECT id, number_id FROM provisioning_job";
-export const VERMERK = `SELECT number_provision_skip_reason AS grund, number_provision_skip_at IS NOT NULL AS mit_zeitpunkt FROM tenant WHERE id = '${MANDANT}'`;
 export const ABO_LESEN = /^\s*SELECT[\s\S]*\babo_zustand\b[\s\S]*FROM tenant\b/;
 const ANGEHALTENE_SCHREIBWEGE = [
   ["vorNummernanlage", /^\s*INSERT INTO number\b/],
-  ["vorKaufvermerk", /^\s*UPDATE tenant SET number_provision_skip_reason\b/],
   ["vorKaufanspruch", /^\s*UPDATE number\b[\s\S]*\bkauf_anspruch_bis = now\(\) \+/],
 ];
 export const ABO_BEENDEN = "UPDATE tenant SET abo_zustand = 'beendet', status = 'suspended', suspended_at = now(), stand = stand + 1;";
@@ -39,12 +37,12 @@ export const AUFTRAG_SPERREN = `
   CREATE TRIGGER test_sperre BEFORE INSERT ON provisioning_job FOR EACH ROW EXECUTE FUNCTION test_sperre();`;
 export const AUFTRAG_FREIGEBEN = "DROP TRIGGER test_sperre ON provisioning_job";
 
-const konfiguration = ({ maxNumbers, provisioningEnabled }) =>
+const konfiguration = ({ provisioningEnabled }) =>
   withConfigNamespaces({
     ...OHNE_EL_ZUGANG,
     paymentEnabled: false,
     provisioningEnabled,
-    maxNumbers,
+    maxNumbers: 50,
     maxNumbersPerTenant: 1,
     provisioningRedriveMaxAgeMs: 3_600_000,
     geoEnabled: false,
@@ -164,7 +162,7 @@ const abgleiche = (store, orchestrator) => ({
 
 function abfrageMitEingriffen(db) {
   const stoerung = { bei: null, warteschlange: false };
-  const eingriff = { vorNummernanlage: null, beiAnkunft: null, beimLesenDesAbos: null, vorKaufanspruch: null, vorKaufvermerk: null };
+  const eingriff = { vorNummernanlage: null, beiAnkunft: null, beimLesenDesAbos: null, vorKaufanspruch: null };
   const query = async (text, werte) => {
     for (const [name, muster] of ANGEHALTENE_SCHREIBWEGE) {
       if (!muster.test(text)) continue;
@@ -183,11 +181,11 @@ function abfrageMitEingriffen(db) {
   return { stoerung, eingriff, query };
 }
 
-function kaufvermerkAnhalten(eingriff) {
+function nummernanlageAnhalten(eingriff) {
   const { promise: erreicht, resolve: melden } = Promise.withResolvers();
   const { promise: frei, resolve: weiter } = Promise.withResolvers();
   Object.assign(eingriff, {
-    vorKaufvermerk: () => {
+    vorNummernanlage: () => {
       melden();
       return frei;
     },
@@ -195,7 +193,7 @@ function kaufvermerkAnhalten(eingriff) {
   return { erreicht, weiter };
 }
 
-export async function aufbau(t, { maxNumbers = 50, provisioningEnabled = true, mitMiete = false, mitElevenlabs = false } = {}) {
+export async function aufbau(t, { provisioningEnabled = true, mitMiete = false, mitElevenlabs = false } = {}) {
   for (const art of ["log", "warn", "error"]) t.mock.method(console, art, () => {});
   const db = await pgliteAlsRolleOhneSuperuser();
   const allein = nacheinander();
@@ -214,7 +212,7 @@ export async function aufbau(t, { maxNumbers = 50, provisioningEnabled = true, m
     const { stoerung, eingriff, query } = abfrageMitEingriffen(db);
     const store = makePgStoreMitSperre({ withClient: (arbeit) => allein(() => arbeit({ query, exec: (sql) => db.exec(sql) })) });
     await store.init();
-    const config = konfiguration({ maxNumbers, provisioningEnabled });
+    const config = konfiguration({ provisioningEnabled });
     const queue = warteschlange(stoerung);
     const orchestrator = makeProvisioningOrchestrator({
       store,
@@ -281,7 +279,7 @@ export async function aufbau(t, { maxNumbers = 50, provisioningEnabled = true, m
       await orchestrator.settleDueNumberMonthMeters();
       await store.schreibvorgaengeAbwarten();
     };
-    return { store, weiterlaufen, monatslauf, stoerung, ausloesen, anmelden, waehrendDerNummernanlage, ...abgleiche(store, orchestrator), kaufvermerkWaehrendDesLesens, kaufvermerkAnhalten: () => kaufvermerkAnhalten(eingriff), nummerVerschwindetVorDemKaufanspruch, nummern, auftraege, offeneAuftraegeAbgleichen, abarbeiten, gescheiterteAuftraege: queue.gescheiterte };
+    return { store, weiterlaufen, monatslauf, stoerung, ausloesen, anmelden, waehrendDerNummernanlage, ...abgleiche(store, orchestrator), kaufvermerkWaehrendDesLesens, nummernanlageAnhalten: () => nummernanlageAnhalten(eingriff), nummerVerschwindetVorDemKaufanspruch, nummern, auftraege, offeneAuftraegeAbgleichen, abarbeiten, gescheiterteAuftraege: queue.gescheiterte };
   }
 
   return {

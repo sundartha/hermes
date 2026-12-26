@@ -350,7 +350,6 @@ const { makeInboxRoutes } = await import("../../src/routes/api-inbox.ts");
 const { makeStripeWebhookRoute } = await import("../../src/routes/stripe-webhook.ts");
 const HTTP_FORBIDDEN = 403;
 const HTTP_CONFLICT = 409;
-const HTTP_TOO_MANY_REQUESTS = 429;
 const HTTP_SERVER_ERROR = 500;
 const VIELE = 1000;
 const KEINE = 0;
@@ -366,12 +365,10 @@ const OPERATOR_FREI = { webAuthMw: DURCHLASS, adminMw: DURCHLASS };
 const ONBOARD_ABLEHNUNGEN = [
   ["tenant_inactive", { maxNumbers: VIELE, maxNumbersPerTenant: VIELE }, HTTP_FORBIDDEN],
   ["tenant_cap", { maxNumbers: VIELE, maxNumbersPerTenant: KEINE }, HTTP_CONFLICT],
-  ["global_cap", { maxNumbers: KEINE, maxNumbersPerTenant: VIELE }, HTTP_TOO_MANY_REQUESTS],
 ];
 const WIEDERHOLUNG_ABLEHNUNGEN = [
   ["tenant_cap", HTTP_CONFLICT],
   ["already_provisioned", HTTP_CONFLICT],
-  ["global_cap", HTTP_TOO_MANY_REQUESTS],
   ["persist_error", HTTP_SERVICE_UNAVAILABLE],
   ["grund_den_niemand_kennt", HTTP_BAD_REQUEST],
 ];
@@ -576,7 +573,6 @@ test("[NIE3] die Statuscodes der Onboarding-Routen kommen unveraendert an", asyn
   };
   const faelle = [
     [{ nummern: { maxNumbersPerTenant: KEINE } }, "/api/onboard", HTTP_CONFLICT],
-    [{ nummern: { maxNumbers: KEINE } }, "/api/onboard", HTTP_TOO_MANY_REQUESTS],
     [{ provisioning: persistenzKaputt, kaufAn: true }, "/api/onboard", HTTP_SERVICE_UNAVAILABLE],
     [{}, "/api/onboard/retry", HTTP_FORBIDDEN],
   ];

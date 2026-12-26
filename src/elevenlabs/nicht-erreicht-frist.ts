@@ -1,5 +1,8 @@
-import { KOSTENPROFIL, kostenprofilFuerAnruf } from "../begriffe/kostenarten.ts";
-import { NICHT_ERREICHT_FRIST_MS } from "../begriffe/anrufe.ts";
+import {
+  KOSTENPROFIL,
+  kostenprofilFuerAnruf,
+  NICHT_ERREICHT_FRIST_MS,
+} from "../begriffe/eingang.ts";
 
 export { NICHT_ERREICHT_FRIST_MS };
 export const NICHT_ANGENOMMEN_GRUND = "no-answer";

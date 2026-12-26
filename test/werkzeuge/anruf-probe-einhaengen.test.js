@@ -92,6 +92,12 @@ test("Nachtlauf: das Auflegen kommt nach der Anrufprobe", () => {
   assert.ok(probe >= 0 && auflegen > probe, `Anrufprobe an Stelle ${probe}, Auflegen an Stelle ${auflegen}`);
 });
 
+test("Nachtlauf: es gibt genau einen Zeitplan, also höchstens eine geplante Anrufprobe je Nacht", () => {
+  const zeitplaene = WORKFLOW.on.schedule.map(({ cron }) => cron);
+  assert.equal(zeitplaene.length, 1);
+  assert.match(zeitplaene[0], /^\d+ \d+ \* \* \*$/);
+});
+
 test("Eine rote Anrufprobe macht den Staging-Job und den Lauf rot", () => {
   assert.ok(!stagingSchritt("Anrufprobe")["continue-on-error"]);
   assert.ok(!STAGING_JOB["continue-on-error"]);

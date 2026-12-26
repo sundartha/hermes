@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { config } from "../config.ts";
-import { LOG_PREFIX } from "../utils/messzeilen-marke.ts";
-import { jetztMs } from "../utils/zeitquelle.ts";
+import { LOG_PREFIX, jetztMs } from "../utils/eingang.ts";
 
 export { LOG_PREFIX };
 

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { RECIPIENT_NAME_MAX_LENGTH, openingSentenceSchema } from "../begriffe/anrufe.ts";
+import { RECIPIENT_NAME_MAX_LENGTH, openingSentenceSchema } from "../begriffe/eingang.ts";
 import { sprachangabeOf } from "../i18n/eingang.ts";
 
 const CALL_SUBJECT_OUTPUT = {

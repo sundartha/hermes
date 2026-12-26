@@ -9,6 +9,7 @@ import { mitPflichtwertenInDerUmgebung } from "../helpers/pflicht-umgebung.js";
 import { STRIPE_START_LIVE_SCHLUESSEL } from "./erfundene-geheimnisse.js";
 import { fehlerausgabeVon } from "./fehlerausgabe.js";
 import { pgSpeicherKonfiguration } from "./pg-start-umgebung.js";
+import { startpruefungMit } from "./startpruefung-mit.js";
 
 const withConfigOverrides = mitPflichtwertenInDerUmgebung(makeConfigOverrides(config).withConfigOverrides);
 const AUF_POSTGRES = Object.freeze(pgSpeicherKonfiguration("postgres://x"));
@@ -145,6 +146,33 @@ test("T-P0-5-09: assertConfig im Hosting + alles entschaerft -> kein Footgun-Ref
     });
   }));
 });
+
+const HOSTING_STARTFAEHIG = {
+  RENDER_EXTERNAL_URL: "https://agent.onrender.com",
+  PUBLIC_URL: "https://agent.onrender.com",
+  DASHBOARD_PASSWORD: "prod-geheim",
+  SKIP_TWILIO_SIGNATURE_CHECK: "false",
+  STRIPE_SECRET_KEY: STRIPE_START_LIVE_SCHLUESSEL,
+  BETTERSTACK_ALERT_URL: "https://in.logs.betterstack.com/x",
+};
+
+const SPERRGRUENDE_IM_HOSTING = [
+  { umgebung: { MCP_AUTH: "off" }, nennt: ["MCP_AUTH=off"], laden: () => import("../../src/config.ts?sperrgrund-mcp-auth") },
+  { umgebung: { SKIP_TWILIO_SIGNATURE_CHECK: "true" }, nennt: ["SKIP_TWILIO_SIGNATURE_CHECK"], laden: () => import("../../src/config.ts?sperrgrund-signatur") },
+  { umgebung: { OAUTH_ISSUER_URL: "http://idp.example" }, nennt: ["OAUTH_ISSUER_URL"], laden: () => import("../../src/config.ts?sperrgrund-issuer") },
+  { umgebung: { OAUTH_AUDIENCE: "https://fremd.example/mcp" }, nennt: ["OAUTH_AUDIENCE"], laden: () => import("../../src/config.ts?sperrgrund-audience") },
+  { umgebung: { PUBLIC_URL: "" }, nennt: ["PUBLIC_URL", "https://<host>"], laden: () => import("../../src/config.ts?sperrgrund-public-url") },
+];
+
+for (const { umgebung, nennt, laden } of SPERRGRUENDE_IM_HOSTING) {
+  const [[name, wert]] = Object.entries(umgebung);
+  test(`Hosting mit ${name}=${wert || "(leer)"} in der Umgebung: kein Start, genau ein Befund nennt die Variable`, async () => {
+    const { startet, ausgabe, befunde } = await startpruefungMit({ ...HOSTING_STARTFAEHIG, ...umgebung }, laden);
+    assert.equal(startet, false, ausgabe);
+    assert.equal(befunde.length, 1, ausgabe);
+    for (const teil of nennt) assert.ok(befunde[0].includes(teil), ausgabe);
+  });
+}
 
 test("T2-04-01: Produktion + publicUrlExplicit=false -> genau ein Befund, nennt Var + Sollform, kein Wert-Echo", () => {
   const errors = productionFootguns(

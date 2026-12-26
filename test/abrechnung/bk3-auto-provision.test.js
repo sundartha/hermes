@@ -2,7 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { requestNumberForPaidTenant } from "../../src/nummern/eingang.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
-import { GLOBAL_CAP_REASON } from "../../src/begriffe/nummern-vergabe.ts";
 import { legeMandantAn, makePgTestStore, nummernIn } from "../pg-helpers.js";
 import { kundeAnlegen, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
 import { anstossImProbelauf } from "../helpers/anstoss-im-probelauf.js";
@@ -81,16 +80,6 @@ test("BK3-T3 Cap blockt: keine Nummer, Grund tenant_cap", () => {
   assert.equal(r.ok, false);
   assert.equal(r.fehler, "tenant_cap");
   assert.equal(s.numbers.filter((n) => n.tenantId === "t3").length, 0);
-});
-
-test("BK3-T3b global cap -> global_cap mit Vermerk am Mandanten, keine Nummer", async () => {
-  const { store, db } = await makePgTestStore();
-  await legeMandantAn(store, "t3b");
-  assert.deepEqual(await anstossImProbelauf(store, { maxNumbers: 0 })("t3b"), { ok: false, fehler: GLOBAL_CAP_REASON });
-  await store.schreibvorgaengeAbwarten();
-  assert.deepEqual(await nummernIn(db), []);
-  const { rows } = await db.query("SELECT number_provision_skip_reason AS grund FROM tenant WHERE id = 't3b'");
-  assert.equal(rows[0].grund, GLOBAL_CAP_REASON);
 });
 
 test("BK3 Tenant ohne Abo -> fehler tenant_inactive, keine Nummer", () => {

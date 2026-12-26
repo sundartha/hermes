@@ -1,10 +1,11 @@
 import { HERMES_RENDER_SERVICE_ID } from "../../src/elevenlabs/init-webhook-ziel.ts";
 import { alsText, hervorgehoben, tabelle } from "./markdown.mjs";
-import { leseZuwachsJe, METRIK_STAGING } from "./metrik.mjs";
+import { leseZuwachsJe, METRIK_STAGING, SCHRITT_S } from "./metrik.mjs";
 import { leseZugaenge, ZUGAENGE } from "./vorab.mjs";
 
 const MS_JE_S = 1000;
 const S_JE_TAG = 86_400;
+const TAGE_ANBIETER = 7;
 const SENDEVERZUG_S = 90;
 const MINDEST_MESSUNGEN = 20;
 const HOECHSTENS_FACH = 2;
@@ -19,9 +20,21 @@ const TAG_FORMAT = new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeZ
 const UHRZEIT_FORMAT = new Intl.DateTimeFormat("de-DE", { timeStyle: "short", timeZone: "UTC" });
 
 const ANBIETER = Object.freeze({
+  name: "der Anbieter",
+  ueberschrift: "Je Anbieter und Vorgang",
   metrik: "hermes_anbieter_dauer_milliseconds",
   labels: Object.freeze({ anbieter: "Anbieter", vorgang: "Vorgang" }),
-  tageProduktion: 7,
+  produktion: Object.freeze({ text: `${TAGE_ANBIETER} Tage`, fensterS: TAGE_ANBIETER * S_JE_TAG }),
+  nurImTestGemessene: false,
+});
+
+const ROUTEN = Object.freeze({
+  name: "der Routen",
+  ueberschrift: "Je Route",
+  metrik: "hermes_http_server_duration_milliseconds",
+  labels: Object.freeze({ method: "Methode", route: "Route" }),
+  produktion: Object.freeze({ text: "24 Stunden", fensterS: S_JE_TAG }),
+  nurImTestGemessene: true,
 });
 
 const grenzeAus = (le) => (le === "+Inf" ? Infinity : Number(le));
@@ -85,8 +98,8 @@ function p95Zelle(dauer) {
   return ms === undefined ? `über ${von} ms` : alsMs(ms);
 }
 
-function vergleichsTabelle({ labels }, imTest, inProduktion) {
-  const zeilen = [...new Map([...inProduktion, ...imTest])].map(([name, { labels: gruppe }]) => {
+function vergleichsTabelle({ labels, nurImTestGemessene }, imTest, inProduktion) {
+  const zeilen = [...new Map([...(nurImTestGemessene ? [] : inProduktion), ...imTest])].map(([name, { labels: gruppe }]) => {
     const test = imTest.get(name);
     const gemessen = inProduktion.get(name);
     const produktion = gemessen?.anzahl >= MINDEST_MESSUNGEN ? gemessen : undefined;
@@ -100,11 +113,12 @@ function vergleichsTabelle({ labels }, imTest, inProduktion) {
 }
 
 const grundVon = (fehler) => fehler.text ?? fehler.message;
+const aufSchritt = (runde, sekunden) => runde(sekunden / SCHRITT_S) * SCHRITT_S;
 
 async function vergleiche(vergleich, zugang, { beginnMs, endeMs }) {
-  const testEndeS = Math.ceil(endeMs / MS_JE_S) + SENDEVERZUG_S;
+  const testEndeS = aufSchritt(Math.ceil, endeMs / MS_JE_S + SENDEVERZUG_S);
   const test = { zeitpunktS: testEndeS, fensterS: testEndeS - Math.floor(beginnMs / MS_JE_S) };
-  const produktion = { zeitpunktS: Math.floor(Date.now() / MS_JE_S), fensterS: vergleich.tageProduktion * S_JE_TAG };
+  const produktion = { zeitpunktS: aufSchritt(Math.floor, Date.now() / MS_JE_S), fensterS: vergleich.produktion.fensterS };
   const seiten = await Promise.allSettled([
     leseDauern({ ...zugang, quelle: METRIK_STAGING }, vergleich, test),
     leseDauern({ ...zugang, quelle: METRIK_PRODUKTION }, vergleich, produktion),
@@ -116,17 +130,23 @@ async function vergleiche(vergleich, zugang, { beginnMs, endeMs }) {
 
 function einleitung({ art, zeitfenster: { beginnMs, endeMs } }) {
   const [beginn, ende] = [beginnMs, endeMs].map((ms) => UHRZEIT_FORMAT.format(ms));
-  return `Test: \`${art}\` am ${TAG_FORMAT.format(beginnMs)} von ${beginn} bis ${ende} Uhr UTC. Produktion: die letzten ${ANBIETER.tageProduktion} Tage. p95 ist aus Stufen geschätzt.`;
+  return `Test: \`${art}\` am ${TAG_FORMAT.format(beginnMs)} von ${beginn} bis ${ende} Uhr UTC. p95 ist aus Stufen geschätzt.`;
+}
+
+async function teilblock(vergleich, umgebung, zeitfenster) {
+  const ueberschrift = `#### ${vergleich.ueberschrift}`;
+  try {
+    const zugang = { ...leseZugaenge(umgebung, METRIK_ZUGAENGE), abfrage: fetch };
+    return [ueberschrift, `Produktion: die letzten ${vergleich.produktion.text}.`, await vergleiche(vergleich, zugang, zeitfenster)].join("\n\n");
+  } catch (fehler) {
+    return `${ueberschrift}\n\nDer Abgleich ${vergleich.name} fehlt: ${alsText(grundVon(fehler))}`;
+  }
 }
 
 export async function abgleichsblock(gemessen, umgebung) {
   const ueberschrift = "### Abgleich mit der Produktion";
   const messung = gemessen.findLast(({ zeitfenster }) => zeitfenster !== undefined);
   if (messung === undefined) return `${ueberschrift}\n\nDer Abgleich fehlt: Keine Art der Reihe hat ein Ergebnis mit Zeitfenster.`;
-  try {
-    const zugang = { ...leseZugaenge(umgebung, METRIK_ZUGAENGE), abfrage: fetch };
-    return [ueberschrift, einleitung(messung), await vergleiche(ANBIETER, zugang, messung.zeitfenster)].join("\n\n");
-  } catch (fehler) {
-    return `${ueberschrift}\n\nDer Abgleich fehlt: ${alsText(grundVon(fehler))}`;
-  }
+  const teile = await Promise.all([ANBIETER, ROUTEN].map((vergleich) => teilblock(vergleich, umgebung, messung.zeitfenster)));
+  return [ueberschrift, einleitung(messung), ...teile].join("\n\n");
 }

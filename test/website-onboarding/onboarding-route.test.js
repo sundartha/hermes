@@ -5,7 +5,6 @@ import express from "express";
 import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { OWNER_TEST_NUMBER } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { speicherMitNummern, warteBis } from "../pg-helpers.js";
 
@@ -17,8 +16,6 @@ const postJson = (app, path, body) =>
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-
-const FREMDE_NUMMER = { numbers: [{ id: "num_owner_seed", tenantId: "t_fremd", status: "active", e164: OWNER_TEST_NUMBER.e164 }] };
 
 function onboardConfig(overrides = {}) {
   return withConfigNamespaces({
@@ -50,8 +47,8 @@ function fakeProvisioning() {
   };
 }
 
-async function startOnboardApp({ bestand = {}, config = onboardConfig(), provisioning = fakeProvisioning() } = {}) {
-  const { store, db } = await speicherMitNummern(bestand);
+async function startOnboardApp({ config = onboardConfig(), provisioning = fakeProvisioning() } = {}) {
+  const { store, db } = await speicherMitNummern({});
   const app = express();
   app.use(express.json());
   app.use(
@@ -119,16 +116,6 @@ test("Fehlende tenantId -> 400 mit demselben Text wie /api/onboard (POST /api/on
     assert.equal(res.status, 400);
     const json = await res.json();
     assert.equal(json.error, TENANT_ID_REQUIRED_MESSAGE);
-  } finally {
-    await app.close();
-  }
-});
-
-test("Globaler Cap (Kosten-Notbremse) blockt -> 429", async () => {
-  const app = await startOnboardApp({ bestand: FREMDE_NUMMER, config: onboardConfig({ maxNumbers: 1 }) });
-  try {
-    const res = await postJson(app, "/api/onboard", { tenantId: "t_user1" });
-    assert.equal(res.status, 429);
   } finally {
     await app.close();
   }

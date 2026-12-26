@@ -1,5 +1,5 @@
 import { alleAgentDateien, agentKonfiguration, agentStimme } from "./agent-stimme.ts";
-import { pruefeVorlageTts } from "../begriffe/tts-modelle.ts";
+import { pruefeVorlageTts } from "../begriffe/eingang.ts";
 
 function pruefeAgentDatei(datei: string): void {
   try {
