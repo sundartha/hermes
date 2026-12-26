@@ -1,18 +1,13 @@
 ---
-// Verbrauch im Kopfband: Tarif und Gesprächszeit in Prozent, ohne laufendes Abo der Weg zum Tarif.
-import { PAYMENT_PAGE_PATH } from "../../lib/routes.js";
+// Zeile der Karte: wie viel Gesprächszeit übrig ist, nur in Prozent. Kennt der Server sie nicht, fehlt die Zeile.
 import { t } from "../../lib/i18n.js";
 ---
 
-<section class="kb-verbrauch" id="kb-verbrauch" aria-labelledby="kb-verbrauch-titel" hidden>
-  <h2 class="kb-nur-vorlesen" id="kb-verbrauch-titel" data-i18n="konto.verbrauchTitel">{t("konto.verbrauchTitel", "en")}</h2>
-  <p class="kb-klein" id="kb-tarif"></p>
-  <div id="kb-zeit">
-    <p class="kb-anteil"><b id="kb-anteil"></b> <span data-i18n="konto.verbraucht">{t("konto.verbraucht", "en")}</span></p>
-    <div class="kb-mass" id="kb-mass" role="img"></div>
-  </div>
-  <p class="kb-hinweis" id="kb-verbrauch-satz"></p>
-  <a class="kb-knopf" id="kb-tarifwahl" href={PAYMENT_PAGE_PATH} data-i18n="konto.waehlTarif">{t("konto.waehlTarif", "en")}</a>
+<section class="kb-posten" id="kb-verbrauch" aria-labelledby="kb-verbrauch-titel" hidden>
+  <h2 id="kb-verbrauch-titel" data-i18n="konto.uebrigTitel">{t("konto.uebrigTitel", "en")}</h2>
+  <p class="kb-wert" id="kb-anteil"></p>
+  <p class="kb-bis" id="kb-verbrauch-bis"></p>
+  <div class="kb-mass" id="kb-mass" role="img"></div>
 </section>
 
 <script>

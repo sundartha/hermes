@@ -1,0 +1,38 @@
+---
+// Die Karte neben den Anrufen (vorlage/kundenbereich, .karte): Nummer, Gesprächszeit, Assistent und Abo.
+// Ohne geladene Kundendaten ist sie nicht zu sehen. Nummer und Sichtbarkeit füllt karte.js.
+import "../../styles/kundenbereich/karte.css";
+import AssistentLogo from "../startseite/AssistentLogo.astro";
+import Abo from "./Abo.astro";
+import Verbrauch from "./Verbrauch.astro";
+import { t } from "../../lib/i18n.js";
+---
+
+<aside class="kb-karte" id="kb-karte" aria-label={t("konto.karte", "en")} data-i18n-attr="aria-label:konto.karte" hidden>
+  <section class="kb-posten" aria-labelledby="kb-nummer-titel">
+    <h2 id="kb-nummer-titel" data-i18n="konto.nummerTitel">{t("konto.nummerTitel", "en")}</h2>
+    <p class="kb-wert kb-ziffern" id="kb-nummer-ziffern"></p>
+    <button class="kb-tun" id="kb-nummer-kopieren" type="button" hidden></button>
+    <p class="kb-dazu" id="kb-nummer-land" hidden></p>
+    <p class="kb-dazu" id="kb-nummer-hinweis" aria-live="polite"></p>
+    <p class="kb-dazu kb-stand" id="kb-nummer-stand" aria-live="polite" hidden></p>
+    <a class="kb-tun kb-kontakt" id="kb-nummer-kontakt" href="mailto:kontakt@sundartha.com" data-i18n="konto.schreibUns" hidden>{t("konto.schreibUns", "en")}</a>
+  </section>
+  <Verbrauch />
+  <div class="kb-posten">
+    <button class="kb-knopf kb-knopf-dunkel kb-verbinden" id="kb-verbinden" type="button" aria-haspopup="dialog" hidden>
+      <span class="kb-logos">
+        <AssistentLogo name="openai" />
+        <AssistentLogo name="claude" />
+        <AssistentLogo name="gemini" datei="gemini-farbe" />
+        <AssistentLogo name="muse" />
+      </span>
+      <span data-i18n="vb.knopf">{t("vb.knopf", "en")}</span>
+    </button>
+  </div>
+  <Abo />
+</aside>
+
+<script>
+  import "../../scripts/kundenbereich/karte.js";
+</script>
