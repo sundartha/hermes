@@ -42,12 +42,14 @@ test("Haben beide Instanzen beim Auflegen den Anruf als aktiv gelesen, legt gena
     const { callId } = await platziereUndHebeAb(t, srv);
     const { rows: zeile } = await srv.sql(TOKEN_SQL, [callId]);
     const token = zeile[0].token;
+    await srv.warteBis(t, () => istVerarbeitet(srv.b, callId, "abgehoben"));
     await srv.sql("BEGIN");
     const antworten = [];
     try {
       await srv.sql(ZEILE_SPERREN_SQL, [callId]);
       antworten.push(ereignis(srv.signer, srv.a, { callId, art: "call.hangup", kennung: "a" }));
       await bisWartende(t, { sperren: srv.sperren }, 1);
+      await srv.warteBis(t, async () => (await anzahl(srv, ZEILEN_SQL)) === 0);
       antworten.push(ereignis(srv.signer, srv.b, { callId, art: "call.hangup", kennung: "b" }));
       await bisWartende(t, { sperren: srv.sperren }, ZWEI_INSTANZEN);
     } finally {
