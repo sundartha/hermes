@@ -1,15 +1,16 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import path from "node:path";
 import { test } from "node:test";
 
 import { ESLint } from "eslint";
 import tseslint from "typescript-eslint";
 
+import * as begriffeEingang from "../../src/begriffe/eingang.ts";
 import * as fassade from "../../src/store.js";
 import { ROOT } from "../helpers.js";
 
 const ZUSTANDSFUNKTIONEN = "src/store/state-ops.js";
+const EINGANG = "../begriffe/eingang.ts";
 
 const BEGRIFFSDATEIEN = {
   anrufdauer: {
@@ -51,19 +52,18 @@ function befund(art, name) {
   return `${art}:${name}`;
 }
 
-function regelnFuer(datei, namen) {
-  const quelle = `../begriffe/${path.basename(datei)}`;
+function regelnFuer(namen) {
   return namen.flatMap((name) => [
     {
       selector: `:matches(FunctionDeclaration, VariableDeclarator, ClassDeclaration)[id.name="${name}"]`,
       message: befund("definiert", name),
     },
     {
-      selector: `ExportNamedDeclaration[source.value="${quelle}"] > ExportSpecifier[exported.name="${name}"]`,
+      selector: `ExportNamedDeclaration[source.value="${EINGANG}"] > ExportSpecifier[exported.name="${name}"]`,
       message: befund("reicht-weiter", name),
     },
     {
-      selector: `ImportDeclaration[source.value="${quelle}"] > ImportSpecifier[imported.name="${name}"]`,
+      selector: `ImportDeclaration[source.value="${EINGANG}"] > ImportSpecifier[imported.name="${name}"]`,
       message: befund("importiert", name),
     },
     {
@@ -73,7 +73,7 @@ function regelnFuer(datei, namen) {
   ]);
 }
 
-async function befundeInZustandsfunktionen(datei, namen) {
+async function befundeInZustandsfunktionen(namen) {
   const eslint = new ESLint({
     cwd: ROOT,
     overrideConfigFile: true,
@@ -81,7 +81,7 @@ async function befundeInZustandsfunktionen(datei, namen) {
       {
         files: ["**/*.js"],
         languageOptions: { parser: tseslint.parser, sourceType: "module" },
-        rules: { "no-restricted-syntax": ["error", ...regelnFuer(datei, namen)] },
+        rules: { "no-restricted-syntax": ["error", ...regelnFuer(namen)] },
       },
     ],
   });
@@ -102,8 +102,9 @@ for (const [schluessel, { datei, namen }] of Object.entries(BEGRIFFSDATEIEN)) {
     }
   });
 
-  test(`anrufregeln-in-den-begriffen: state-ops.js definiert ${namen.join(", ")} nicht selbst, sondern reicht sie aus ${datei} weiter`, async () => {
-    const befunde = await befundeInZustandsfunktionen(datei, namen);
+  test(`anrufregeln-in-den-begriffen: state-ops.js definiert ${namen.join(", ")} nicht selbst, sondern reicht sie über den Eingang der Begriffe aus ${datei} weiter`, async () => {
+    const modul = await begriffe(schluessel);
+    const befunde = await befundeInZustandsfunktionen(namen);
     for (const name of namen) {
       assert.ok(
         !befunde.includes(befund("definiert", name)),
@@ -115,7 +116,12 @@ for (const [schluessel, { datei, namen }] of Object.entries(BEGRIFFSDATEIEN)) {
         befunde.includes(befund("exportiert", name));
       assert.ok(
         reichtWeiter || importiertUndExportiert,
-        `erwartet: state-ops.js exportiert ${name} als dieselbe Funktion aus ${datei} weiter`,
+        `erwartet: state-ops.js exportiert ${name} aus ${EINGANG} weiter`,
+      );
+      assert.equal(
+        begriffeEingang[name],
+        modul[name],
+        `erwartet: der Eingang der Begriffe liefert ${name} aus ${datei}`,
       );
     }
   });

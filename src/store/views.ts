@@ -1,10 +1,12 @@
-import { NUMBER_DISPLAY_STATUS, NUMBER_STATUS } from "../begriffe/nummern.ts";
-import { GLOBAL_CAP_REASON } from "../begriffe/nummern-vergabe.ts";
+import {
+  NUMBER_DISPLAY_STATUS,
+  NUMBER_STATUS,
+  GLOBAL_CAP_REASON,
+  ANRUF_AKTIV,
+} from "../begriffe/eingang.ts";
 import { findTenant, ersatzZuAlterNummer } from "./state-ops.js";
-import { omitKeys } from "../utils/object.ts";
+import { omitKeys, jetztDatum } from "../utils/eingang.ts";
 import type { MandantZustand } from "./zustand/mandant.ts";
-import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import { jetztDatum } from "../utils/zeitquelle.ts";
 
 interface Nummer {
   id: string;

@@ -458,15 +458,20 @@ export {
   tenantSubscription as tenantSubscriptionImZustand,
 } from "./store/state-ops.js";
 export { ANBIETER, AUSGEHEND_JE_KUNDE, LEITUNGSPLATZ_ENTSCHEIDUNG, WARTENDE_GESAMT, WARTENDE_JE_KUNDE, makeLeitungsplaetze } from "./store/leitungsplaetze.js";
-export { makeKonsultPlaetze } from "./utils/konsult-plaetze.ts";
+export { makeKonsultPlaetze } from "./utils/eingang.ts";
 export { arbeitGehoertLebenderFremder, auftragHaltGrund } from "./store/zustand/besitz.js";
 export { makeKundenmailAblage } from "./store/kundenmail-sql.ts";
 export { kaufBestaetigen } from "./store/mandant-sql.js";
 export { speicherBereiche } from "./store/bereiche.js";
-export { ELEVENLABS_HOECHSTDAUER_S } from "./begriffe/anrufe.ts";
-export { assertKaufbareRufnummer, assertKaufbaresLand, kauflandFuer } from "./begriffe/rufnummern.ts";
-export { TAUSCH_ERGEBNIS } from "./begriffe/nummern-vergabe.ts";
-export { NUMBER_STATUS, NUMBER_DISPLAY_STATUS } from "./begriffe/nummern.ts";
+export {
+  ELEVENLABS_HOECHSTDAUER_S,
+  assertKaufbareRufnummer,
+  assertKaufbaresLand,
+  kauflandFuer,
+  TAUSCH_ERGEBNIS,
+  NUMBER_STATUS,
+  NUMBER_DISPLAY_STATUS,
+} from "./begriffe/eingang.ts";
 export { publicCall, findActiveNumber, hasActiveNumber, activeNumberFor, numberStatusFor, upcomingCalendar } from "./store/views.ts";
 export { makePortalStore, makeLoginBremse } from "./store/portal.js";
 export { DEFAULT_GREETING, defaultSettings, defaultSettingsMap, demoCalendar, emptyUsage } from "./store/leerzustaende.js";

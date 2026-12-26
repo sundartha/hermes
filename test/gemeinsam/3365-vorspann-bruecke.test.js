@@ -1,14 +1,15 @@
-import { afterEach, beforeEach, test } from "node:test";
+import { after, before, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { EventEmitter } from "node:events";
 
-import { OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedState } from "../helpers.js";
+import { OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { vorspannMandanten } from "./vorspann-fahrzeug.js";
 
-const TENANT_ID = seedCall().tenantId;
+const MANDANTEN_ANZAHL = 16;
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const HTTP_NICHT_VERARBEITBAR = 422;
@@ -84,14 +85,14 @@ async function starteAttrappe() {
 
 const umgebung = {};
 
-beforeEach(async () => {
+before(async () => {
+  umgebung.mandanten = vorspannMandanten({ kennung: "bruecke", anzahl: MANDANTEN_ANZAHL, angaben: { ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME } });
   umgebung.attrappe = await starteAttrappe();
   umgebung.signer = makeTelnyxSigner();
   const env = {
     ...elInboundInitSpawnEnv("agent_3365_h3a"),
+    ...umgebung.mandanten.env,
     ELEVENLABS_OUTBOUND_ENABLED: "true",
-    ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true",
-    ELEVENLABS_OUTBOUND_VORSPANN: "true",
     TELNYX_CALL_CONTROL_APP_ID: APP_ID,
     ELEVENLABS_API_KEY: "test-key-3365",
     ELEVENLABS_API_BASE: umgebung.attrappe.url,
@@ -105,14 +106,20 @@ beforeEach(async () => {
     TELNYX_PUBLIC_KEY: umgebung.signer.publicKeyBase64,
     PUBLIC_URL,
   };
-  const seed = seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] });
-  umgebung.srv = await starteHermesAufPglite({ env, seed });
+  umgebung.srv = await starteHermesAufPglite({ env, seed: seedState(umgebung.mandanten.saat) });
 });
 
-afterEach(async () => {
-  await umgebung.srv.stop();
-  await umgebung.attrappe.close();
+beforeEach(() => {
+  umgebung.mandant = umgebung.mandanten.naechster();
+  umgebung.logBeginn = umgebung.srv.stdout.length;
 });
+
+after(async () => {
+  await umgebung.srv?.stop();
+  await umgebung.attrappe?.close();
+});
+
+const logDesFalls = () => umgebung.srv.stdout.slice(umgebung.logBeginn);
 
 let zaehler = 0;
 const server = () => umgebung.srv;
@@ -121,8 +128,16 @@ const anrufIn = async (id) => (await server().leseSpeicher()).calls.find((eintra
 async function fuehreAus(befehle) {
   for (const befehl of befehle) await server().sql(befehl);
 }
-const wahlLogs = () => server().stdout.split("dialCallControl ok").length;
-const abbrechen = (callId) => abrufMitFrist(`${server().localUrl}/api/calls/${callId}/cancel`, { method: "POST" });
+const abbrechen = (callId) => abrufMitFrist(`${server().localUrl}/api/calls/${callId}/cancel`, { method: "POST", headers: umgebung.mandant.kopf });
+
+async function mitSteuerung(werte, run) {
+  Object.assign(umgebung.attrappe.steuerung, werte);
+  try {
+    await run();
+  } finally {
+    for (const schluessel of Object.keys(werte)) delete umgebung.attrappe.steuerung[schluessel];
+  }
+}
 
 function sende(callId, typ, { bein = calleeVon(callId), status } = {}) {
   const payload = { call_control_id: bein, ...(status ? { status } : {}) };
@@ -139,16 +154,29 @@ const elAngenommen = (callId) => sende(callId, "call.answered", { bein: elVon(ca
 
 const elBeinGespeichert = (t, callId) => warteAuf(t, async () => (await anrufIn(callId)).elCallControlId === elVon(callId));
 
-async function angenommenerAnruf(t) {
-  const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls`, {
+const anrufStarten = () =>
+  abrufMitFrist(`${umgebung.srv.localUrl}/api/calls`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...umgebung.mandant.kopf },
     body: JSON.stringify({ to: `${NUMMER_PRAEFIX}${String((zaehler += EINMAL)).padStart(3, "0")}`, objective: "Termin am Donnerstag vereinbaren", opening_sentence: "Es geht um Folgendes: Termin am Donnerstag vereinbaren." }),
   });
-  const { callId } = await antwort.json();
+
+async function neuerAnruf() {
+  const antwort = await anrufStarten();
+  const text = await antwort.text();
+  assert.equal(antwort.status, HTTP_OK, `Der Anruf wurde nicht angenommen: ${text}`);
+  return JSON.parse(text).callId;
+}
+
+async function hebeAb(t, callId) {
   assert.equal((await sende(callId, "call.answered")).status, HTTP_OK);
   await warteAuf(t, () => aktionen(umgebung.attrappe, calleeVon(callId), "playback_start").length === EINMAL);
   await elBeinGespeichert(t, callId);
+}
+
+async function angenommenerAnruf(t) {
+  const callId = await neuerAnruf();
+  await hebeAb(t, callId);
   return callId;
 }
 
@@ -217,22 +245,12 @@ for (const [name, status, logStatus] of [
 }
 
 test("3365-K14: HTTP-Fehler bei playback_start -> keine Bruecke, beide Beine aufgelegt, Logzeile vorspann_nicht_abgespielt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const vorher = wahlLogs();
-  umgebung.attrappe.steuerung.wiedergabeFehler = true;
-  let callId;
-  try {
-    const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ to: `${NUMMER_PRAEFIX}${String((zaehler += EINMAL)).padStart(3, "0")}`, objective: "Termin am Donnerstag vereinbaren", opening_sentence: "Es geht um Folgendes: Termin am Donnerstag vereinbaren." }),
-    });
-    callId = (await antwort.json()).callId;
+  const callId = await neuerAnruf();
+  await mitSteuerung({ wiedergabeFehler: true }, async () => {
     await sende(callId, "call.answered");
     await warteAuf(t, () => aufleger(umgebung.attrappe, callId).join() === "1,1");
-  } finally {
-    delete umgebung.attrappe.steuerung.wiedergabeFehler;
-  }
-  assert.ok(wahlLogs() > vorher);
+  });
+  assert.ok(logDesFalls().includes("dialCallControl ok"), "das EL-Bein wurde gewaehlt");
   await elAngenommen(callId);
   await elAngenommenGemeldet(t, callId);
   await verarbeitet();
@@ -242,32 +260,32 @@ test("3365-K14: HTTP-Fehler bei playback_start -> keine Bruecke, beide Beine auf
 
 test("3365-K14: Bruecke scheitert -> beide Beine aufgelegt, kein bridgedAt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const callId = await angenommenerAnruf(t);
-  umgebung.attrappe.steuerung.bridgeFehler = true;
-  try {
+  await mitSteuerung({ bridgeFehler: true }, async () => {
     await wiedergabeEnde(callId, FERTIG);
     await elAngenommen(callId);
     await warteAuf(t, () => aufleger(umgebung.attrappe, callId).join() === "1,1");
-  } finally {
-    delete umgebung.attrappe.steuerung.bridgeFehler;
-  }
+  });
   assert.equal((await anrufIn(callId)).bridgedAt, null);
   assert.ok(umgebung.srv.stdout.includes(`[el-vorspann] bruecke fehlgeschlagen call=${callId}:`));
 });
 
 test("8783: lehnt Telnyx das Verbinden ab, weil die Leitung schon beendet ist (90018) -> der Fehler steht im Log, beide Beine aufgelegt, kein bridgedAt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const callId = await angenommenerAnruf(t);
-  umgebung.attrappe.steuerung.leitungBeendetBei = "bridge";
-  await wiedergabeEnde(callId, FERTIG);
-  await elAngenommen(callId);
-  await warteAuf(t, () => aufleger(umgebung.attrappe, callId).join() === "1,1");
+  await mitSteuerung({ leitungBeendetBei: "bridge" }, async () => {
+    await wiedergabeEnde(callId, FERTIG);
+    await elAngenommen(callId);
+    await warteAuf(t, () => aufleger(umgebung.attrappe, callId).join() === "1,1");
+  });
   assert.equal((await anrufIn(callId)).bridgedAt, null);
   assert.ok(umgebung.srv.stdout.includes(`[el-vorspann] bruecke fehlgeschlagen call=${callId}:`));
 });
 
 test("8783: lehnt Telnyx die Wiedergabe ab, weil die Leitung schon beendet ist (90018) -> die Offenlegung gilt als nicht abgespielt, beide Beine aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  umgebung.attrappe.steuerung.leitungBeendetBei = "playback_start";
-  const callId = await angenommenerAnruf(t);
-  await warteAuf(t, () => aufleger(umgebung.attrappe, callId).join() === "1,1");
+  const callId = await neuerAnruf();
+  await mitSteuerung({ leitungBeendetBei: "playback_start" }, async () => {
+    await hebeAb(t, callId);
+    await warteAuf(t, () => aufleger(umgebung.attrappe, callId).join() === "1,1");
+  });
   assert.ok(umgebung.srv.stdout.includes(`[el-vorspann] abheben fehlgeschlagen call=${callId}:`), "der abgelehnte Start der Wiedergabe steht im Log");
   assert.ok(umgebung.srv.stdout.includes(`[el-vorspann] rueckfall grund=vorspann_nicht_abgespielt call=${callId}`));
   assert.equal(bruecken(umgebung.attrappe, callId).length, 0);

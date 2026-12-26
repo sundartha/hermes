@@ -1,3 +1,5 @@
+import { messuhrAnhalten, messuhrVorstellen } from "./simulierte-messuhr.js";
+
 export function auftraegeBedienen(auftraege, umfeld) {
   process.on("message", ({ id, art, ...auftrag }) => {
     auftraege[art](umfeld, auftrag).then(
@@ -21,6 +23,8 @@ export const uhrAuftraege = ({ vorDemSprung = async () => {} } = {}) =>
       await vorDemSprung();
       await uhrSteuern(() => ({ art: "vorstellen", ms }));
     },
+    messuhrAnhalten: async () => messuhrAnhalten(),
+    messuhrVorstellen: async (_umfeld, { ms }) => messuhrVorstellen(ms),
     async uhrStellen(_umfeld, { zeitpunkt }) {
       await vorDemSprung();
       await uhrSteuern(anhalten, (jetzt) => ({ art: "vorstellen", ms: Date.parse(zeitpunkt) - jetzt }));
