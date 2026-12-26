@@ -6,8 +6,11 @@ import { argv, env, exit } from "node:process";
 import { api } from "../../tools/github.mjs";
 import { eigeneNeuesteZuerst, ladeArtefakt } from "./artefakte.mjs";
 import { baueBericht } from "./bericht.mjs";
+import { letzteAnsteigendeStufe } from "./stress.mjs";
 
 const ERGEBNIS_NAME = "ergebnis.json";
+const KURVE_NAME = "kapazitaetskurve.json";
+const MESSLUECKE = "messwert_fehlt:";
 const HOECHSTENS_LAEUFE = 5;
 const COMMIT_KURZ = 7;
 const MS_JE_SEKUNDE = 1000;
@@ -15,14 +18,35 @@ const FRIST_STANDARD_MS = 120_000;
 const FRIST_MS = Number(env.VERLAUF_FRIST_MS ?? FRIST_STANDARD_MS);
 const REPO_ADRESSE = `${env.GITHUB_SERVER_URL}/${env.GITHUB_REPOSITORY}`;
 const ARTEFAKT = `lasttest-${env.ART}`;
+const IST_STRESS = env.ART === "stress";
+const HINWEIS_STRESS = "Die höchste Stufe ohne Engpass gilt für den ganzen Lauf, alle übrigen Zahlen gelten für die erste Stufe.";
 
-function leseMessung(ordner) {
+function leseJson(ordner, name) {
   try {
-    const abgelegt = JSON.parse(readFileSync(join(ordner, ERGEBNIS_NAME), "utf8"));
-    return abgelegt?.ergebnis ? abgelegt : undefined;
+    return JSON.parse(readFileSync(join(ordner, name), "utf8"));
   } catch {
     return undefined;
   }
+}
+
+function endeteNurAnMessluecke(engpass, schwellen) {
+  if (Number.isFinite(engpass?.wert)) return false;
+  if (schwellen === undefined) return true;
+  const hieltenAlle = engpass === undefined && schwellen.length === 0;
+  return !hieltenAlle && schwellen.every((grund) => grund.startsWith(MESSLUECKE));
+}
+
+function gemesseneStufe({ engpass, hoechsteStufeOhneEngpass }, kurve) {
+  const letzteStufe = letzteAnsteigendeStufe(kurve ?? []);
+  return endeteNurAnMessluecke(engpass, letzteStufe?.schwellen) ? null : (hoechsteStufeOhneEngpass ?? 0);
+}
+
+function leseMessung(ordner) {
+  const abgelegt = leseJson(ordner, ERGEBNIS_NAME);
+  if (!abgelegt?.ergebnis) return undefined;
+  if (!IST_STRESS) return abgelegt;
+  const hoechsteStufeOhneEngpass = gemesseneStufe(abgelegt, leseJson(ordner, KURVE_NAME));
+  return { ...abgelegt, ergebnis: { ...abgelegt.ergebnis, hoechsteStufeOhneEngpass } };
 }
 
 async function fruehereLaeufe() {
@@ -85,7 +109,8 @@ async function baueVerlauf(dieser, ordner) {
     return `Der Verlauf fehlt: ${fehler.message.replace(/\s+/g, " ")}\n\n${kopfZeile(dieser, [])}\n`;
   }
   const ergebnisse = vorher.map(({ ergebnis }) => ergebnis);
-  return baueBericht({ vorher: ergebnisse, nachher: [dieser.ergebnis], gepaart: false, kopf: ["", kopfZeile(dieser, vorher)] }).markdown;
+  const kopf = ["", kopfZeile(dieser, vorher), ...(IST_STRESS ? ["", HINWEIS_STRESS] : [])];
+  return baueBericht({ vorher: ergebnisse, nachher: [dieser.ergebnis], gepaart: false, kopf }).markdown;
 }
 
 const [, , ergebnisOrdner] = argv;

@@ -6,8 +6,11 @@ import { minutenJeTarif } from "../../src/konfiguration/minuten-je-tarif.ts";
 import { rohwerteSafety } from "../../src/konfiguration/rohwerte-safety.ts";
 import { umgebungMit } from "../../src/konfiguration/umgebung.ts";
 import { anrufProfil, GRENZ_INSTANZEN, GRENZ_PLATZ_BEDARF } from "./arten.mjs";
+import { abbruch } from "./ziel.mjs";
 
 const BLUEPRINT = new URL("../../render.yaml", import.meta.url);
+const BLUEPRINT_STAGING = new URL("../../render-staging.yaml", import.meta.url);
+const DIENST_STAGING = "hermes-staging";
 const ANBIETER = Object.freeze(["ELEVENLABS", "TELNYX"]);
 const ZIEL_GRENZE = "PER_TARGET_CALL_CAP";
 const NICHT_GENANNT = "nicht genannt";
@@ -17,6 +20,15 @@ const SOLL_OHNE_GRENZEN = Object.freeze({
   werte: Object.freeze({ MINUTEN_STARTER: 200, MAX_CALLS_PER_HOUR: 60, LOGIN_RATE_LIMIT_PER_MIN: 1000, RATE_LIMIT_PER_MIN: 20_000 }),
   regeln: () => [],
 });
+
+const NUR_AM_DIENST = Object.freeze({
+  SHUTDOWN_DRAIN_TIMEOUT_MS: 25_000,
+  LLM_PROVIDER: "anthropic",
+  CLAUDE_MODEL: "claude-haiku-4-5",
+  PRECALL_BRIEFING_MODEL: "claude-sonnet-5",
+});
+const ZIEL_GRENZE_LASTMODUS = 3;
+const NORMAL_INSTANZEN = 1;
 
 const zahl = (wert) => (Number.isFinite(wert) ? wert : undefined);
 const genannt = (wert) => zahl(wert) ?? NICHT_GENANNT;
@@ -67,6 +79,38 @@ function sollGrenzen() {
 
 export function sollDerArt(art) {
   return anrufProfil(art).grenzen ? sollGrenzen() : SOLL_OHNE_GRENZEN;
+}
+
+function lastwerteAmDienst({ instanzen, werte }) {
+  const alle = { ...SOLL_OHNE_GRENZEN.werte, ...werte, ...NUR_AM_DIENST, SERVER_INSTANCES: instanzen };
+  return Object.fromEntries(Object.entries(alle).map(([name, wert]) => [name, String(wert)]));
+}
+
+const grenzwerteAmDienst = () => ({ ...lastwerteAmDienst(sollGrenzen()), [ZIEL_GRENZE]: String(ZIEL_GRENZE_LASTMODUS) });
+
+function normalwertAmDienst(eintraege, name) {
+  const eintrag = eintraege.find(({ key }) => key === name);
+  if (eintrag === undefined) return undefined;
+  if (eintrag.value === undefined || eintrag.value === null) {
+    abbruch("normalwert_fehlt", `${name} steht in render-staging.yaml ohne Wert und ließe sich nach dem Lasttest nicht zurückstellen. Den Wert dort eintragen.`);
+  }
+  return String(eintrag.value);
+}
+
+function normalwerteAmDienst() {
+  const { envVars } = parse(readFileSync(BLUEPRINT_STAGING, "utf8")).services.find(({ name }) => name === DIENST_STAGING);
+  const namen = Object.keys(grenzwerteAmDienst());
+  return Object.fromEntries(namen.map((name) => [name, normalwertAmDienst(envVars, name)]));
+}
+
+export function normalmodusAmDienst() {
+  return { instanzen: NORMAL_INSTANZEN, werte: normalwerteAmDienst() };
+}
+
+export function lastmodusAmDienst(art) {
+  const soll = sollDerArt(art);
+  const lastwerte = anrufProfil(art).grenzen ? grenzwerteAmDienst() : lastwerteAmDienst(soll);
+  return { instanzen: soll.instanzen, werte: { ...normalwerteAmDienst(), ...lastwerte } };
 }
 
 export function abweichungenVomSoll({ instanzen, werte, regeln }, gemeldet) {

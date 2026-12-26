@@ -39,19 +39,28 @@ export function leseRenderZugang(umgebung, renderSchluessel) {
 
 export const antwortText = (status) => (status === 0 ? "keine Antwort" : `HTTP ${status}`);
 
-function renderNichtLesbar(status) {
-  return abbruch("render_nicht_lesbar", `Render gibt den Dienst hermes-staging nicht lesbar heraus (${antwortText(status)}). Prüfen, ob RENDER_API_KEY gültig ist und ob Render gestört ist.`);
+export function renderNichtLesbar(status, was = "den Dienst hermes-staging") {
+  return abbruch("render_nicht_lesbar", `Render gibt ${was} nicht lesbar heraus (${antwortText(status)}). Prüfen, ob RENDER_API_KEY gültig ist und ob Render gestört ist.`);
 }
 
-export async function pruefeRenderDienst(zugang) {
+export async function leseRenderDienst(zugang) {
   const { status, daten } = await renderZugang({ ...zugang, serviceId: STAGING_DIENST }).dienst();
   if (status !== HTTP_OK && status !== HTTP_UNBEKANNT) renderNichtLesbar(status);
   if (daten?.serviceDetails?.url !== STAGING_ADRESSE) {
     abbruch("render_dienst_unerwartet", `Der Dienst ${STAGING_DIENST} ist bei Render nicht hermes-staging. Kennung und Adresse in scripts/last/ziel.mjs prüfen.`);
   }
+  return daten;
+}
+
+export function pruefeAutoDeployAus(daten) {
   if (daten.autoDeployTrigger !== "off") {
     abbruch("autodeploy_an", "Bei hermes-staging Auto-Deploy in Render abschalten, sonst wechselt der Stand mitten im Lauf.");
   }
+}
+
+export async function pruefeRenderDienst(zugang) {
+  const daten = await leseRenderDienst(zugang);
+  pruefeAutoDeployAus(daten);
   return { ...zugang, ownerId: daten.ownerId };
 }
 

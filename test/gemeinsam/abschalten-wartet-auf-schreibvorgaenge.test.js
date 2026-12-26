@@ -94,6 +94,9 @@ function pruefeExit1({ exit, protokoll }) {
   assert.ok(!protokoll.includes(ALLES_GESCHRIEBEN), "bei einem Fehler meldet Hermes nicht, alles sei geschrieben");
 }
 
+const nimmEingehendAn = ({ store, tenantId }) =>
+  store.beanspruecheEingehend({ felder: { ...anrufFelder(tenantId), direction: "inbound" }, tenantId, weg: "telnyx" });
+
 const zeileDa = (sql, text, werte) => sql(text, werte).then(({ rowCount }) => rowCount > 0);
 
 const SCHREIBER = [
@@ -131,6 +134,13 @@ const SCHREIBER = [
         pruefe: async () => null,
         messung: { stoppeSperre: () => {}, teil: (_name, lauf) => lauf() },
       }),
+    beweis: ({ sql, tenantId }) => zeileDa(sql, "SELECT 1 FROM call WHERE tenant_id = $1", [tenantId]),
+  },
+  {
+    name: "die Annahme eines eingehenden Anrufs,",
+    schreibt: ANRUF_ANLEGEN,
+    ohneAnruf: true,
+    starte: nimmEingehendAn,
     beweis: ({ sql, tenantId }) => zeileDa(sql, "SELECT 1 FROM call WHERE tenant_id = $1", [tenantId]),
   },
   {
@@ -224,8 +234,9 @@ const NUMMERNKAUF = {
 const LEITUNGSPLATZ_BELEGEN = {
   name: "das Belegen eines Leitungsplatzes für einen eingehenden Anruf,",
   schreibt: /INSERT INTO leitungsplatz/,
-  starte: ({ store, callId, tenantId }) => store.leitungsplaetze.belegenEingehend({ callId, tenantId, weg: "telnyx" }),
-  beweis: ({ sql, callId }) => zeileDa(sql, "SELECT 1 FROM leitungsplatz WHERE call_id = $1", [callId]),
+  ohneAnruf: true,
+  starte: nimmEingehendAn,
+  beweis: ({ sql, tenantId }) => zeileDa(sql, "SELECT 1 FROM leitungsplatz WHERE tenant_id = $1", [tenantId]),
 };
 
 const NUMMERN_SCHREIBER = [

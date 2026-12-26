@@ -24,6 +24,7 @@ const ABRECHNUNGS_GERUEST = pathToFileURL(resolve(import.meta.dirname, "../abrec
 const KIND_FRAGEN = pathToFileURL(resolve(import.meta.dirname, "../gemeinsam/kind-fragen.js")).href;
 const HALTESTELLEN = pathToFileURL(resolve(import.meta.dirname, "../gemeinsam/speicher-mit-haltestellen.js")).href;
 const VORSPANN_FAHRZEUG = pathToFileURL(resolve(import.meta.dirname, "../gemeinsam/vorspann-fahrzeug.js")).href;
+const EL_BEIN_ATTRAPPE = pathToFileURL(resolve(import.meta.dirname, "../anrufe/el-bein-attrappe.js")).href;
 const INIT_INHALT = pathToFileURL(resolve(import.meta.dirname, "../anrufe/init-inhalt-pglite.js")).href;
 const WIDERRUF_HILFEN = pathToFileURL(resolve(import.meta.dirname, "../abrechnung/widerruf-hilfen.js")).href;
 const HERMES_MIT_POSTGRES = pathToFileURL(resolve(import.meta.dirname, "../anrufe/hermes-mit-postgres.js")).href;
@@ -416,7 +417,10 @@ const mail = { ereignisse: new EventEmitter() };
     genannt: /wartet auf: keine Meldung an uns über den Widerruf von erika@kunde\.example \(.*bleibt-aus\.test\.js:\d+\)/,
   },
   "die Annahme eines Anrufs": {
-    vorspann: `import { angerufenerHebtAb } from ${JSON.stringify(VORSPANN_FAHRZEUG)};\n${HERMES_OHNE_ANNAHME}`,
+    vorspann: `import ${JSON.stringify(EL_BEIN_ATTRAPPE)};
+import ${JSON.stringify(ANTWORTFRIST)};
+import { angerufenerHebtAb } from ${JSON.stringify(VORSPANN_FAHRZEUG)};
+${HERMES_OHNE_ANNAHME}`,
     warten: 'angerufenerHebtAb(srv, "call_still")',
     genannt: /wartet auf: Annahme des Anrufs call_still/,
   },
