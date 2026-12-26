@@ -118,6 +118,10 @@ Außer in der Art `grenzen` zählt der Staging-Lastlauf vor der Last den Bestand
 
 Die Einstellungen von Hermes und vom Ersatz stehen in `scripts/last/nachbau-einstellungen.mjs`, alle Schlüssel sind erfunden. Der Exit-Code sagt nur, ob gemessen wurde, nicht ob das Ergebnis gut ist.
 
+Strg+C oder SIGTERM bricht ab und räumt auf (Exit-Code 130 oder 143, keine Ergebnisdatei). Startet ein Teil nicht oder fällt er während der Last aus, nennt die Meldung ihn mit seinen letzten Protokollzeilen. Die Arten `stress`, `grenzen` und `ausfall` brauchen Staging, der Nachbau lehnt sie ab.
+
+Nur in einem vertrauenswürdigen Netz starten: Hermes und der Ersatz-Server sind während des Laufs aus dem Netz des Rechners erreichbar.
+
 ## Art `grenzen`
 
 Die Art prüft die Grenzen je Kunde und braucht in `staging-last` diese Werte. Die wirksamen Werte liest der Lauf aus `GET /intern/status` (Feld `grenzen`) und bricht vor dem ersten Kunden ab, wenn sie nicht passen:
