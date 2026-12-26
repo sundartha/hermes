@@ -1,0 +1,13 @@
+SET lock_timeout = '10s';
+SET statement_timeout = '12s';
+CREATE INDEX CONCURRENTLY IF NOT EXISTS account_tenant_idx ON account (tenant_id);
+CREATE INDEX CONCURRENTLY IF NOT EXISTS anruf_ki_kosten_tenant_idx ON anruf_ki_kosten (tenant_id);
+CREATE INDEX CONCURRENTLY IF NOT EXISTS anruf_ki_offen_tenant_idx ON anruf_ki_offen (tenant_id);
+CREATE INDEX CONCURRENTLY IF NOT EXISTS anruf_kosten_tenant_idx ON anruf_kosten (tenant_id);
+CREATE INDEX CONCURRENTLY IF NOT EXISTS anruf_suche_kosten_tenant_idx ON anruf_suche_kosten (tenant_id);
+CREATE INDEX CONCURRENTLY IF NOT EXISTS calendar_event_tenant_idx ON calendar_event (tenant_id);
+CREATE INDEX CONCURRENTLY IF NOT EXISTS number_assignment_number_idx ON number_assignment (number_id);
+CREATE INDEX CONCURRENTLY IF NOT EXISTS number_assignment_tenant_idx ON number_assignment (tenant_id);
+CREATE INDEX CONCURRENTLY IF NOT EXISTS provisioning_job_number_idx ON provisioning_job (number_id);
+CREATE INDEX CONCURRENTLY IF NOT EXISTS session_sub_idx ON session (sub);
+CREATE INDEX CONCURRENTLY IF NOT EXISTS session_tenant_idx ON session (tenant_id);
