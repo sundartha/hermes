@@ -23,6 +23,7 @@ const UEBRIGE_ANFRAGEN_JE_KUNDE = 10;
 const UEBRIGE_ANFRAGE_BUDGET_S = 1;
 const LAUFENDES_EREIGNIS_WARTEN_S = 20;
 const STRESS_RESERVE_MIN = 15;
+const STRESS_NACHSCHAU_MIN = 5;
 const AUSLAUF_MIN = 10;
 const AUSLAUF_AUSFALL_MIN = 13;
 const FRIST_RESERVE_MIN = 3;
@@ -58,7 +59,7 @@ const TREIBER = Object.freeze({
   ausfall: () => import("../../scripts/last/ablaeufe.js?art=ausfall"),
   grenzen: () => import("../../scripts/last/ablaeufe.js?art=grenzen"),
 });
-const STRESS_STUFEN = 11;
+const STRESS_STUFEN = 13;
 const HOECHSTE_STRESS_RATE = 100;
 
 function treiberFuer(art) {
@@ -227,7 +228,7 @@ const FRISTEN = [
   ["last", 45],
   ["spitze", 30],
   ["dauer", 140],
-  ["stress", 180],
+  ["stress", 200],
   ["ausfall", 60],
   ["grenzen", 45],
 ];
@@ -257,11 +258,11 @@ for (const [art, minuten] of AUSLAEUFE) {
   });
 }
 
-test("A2 Workflow: die Frist fuer stress reicht fuer alle 11 Stufen samt Auslauf der letzten Kunden je Stufe und 15 Minuten Reserve fuer k6-Start, Metriken und Vorabpruefungen", async () => {
+test("A2 Workflow: die Frist fuer stress reicht fuer alle 13 Stufen (11 steigende, Ueberlast, Erholung) samt Auslauf der letzten Kunden je Stufe, 5 Minuten Nachschau offener Anrufe und 15 Minuten Reserve fuer k6-Start, Metriken und Vorabpruefungen", async () => {
   const profil = await kundenProfil("stress");
   const stufeS = sekunden(profil.duration) + sekunden(profil.gracefulStop);
-  const noetigS = STRESS_STUFEN * stufeS + STRESS_RESERVE_MIN * SEKUNDEN_JE.m;
-  assert.ok(fristFuer("stress") * SEKUNDEN_JE.m >= noetigS, `Frist ${fristFuer("stress")} min fuer ${STRESS_STUFEN} Stufen zu je ${stufeS} s und ${STRESS_RESERVE_MIN} min Reserve`);
+  const noetigS = STRESS_STUFEN * stufeS + (STRESS_NACHSCHAU_MIN + STRESS_RESERVE_MIN) * SEKUNDEN_JE.m;
+  assert.ok(fristFuer("stress") * SEKUNDEN_JE.m >= noetigS, `Frist ${fristFuer("stress")} min fuer ${STRESS_STUFEN} Stufen zu je ${stufeS} s, ${STRESS_NACHSCHAU_MIN} min Nachschau und ${STRESS_RESERVE_MIN} min Reserve`);
 });
 
 const ANRUF_FRISTEN = [...["kurz", "last", "spitze", "dauer", "stress", "grenzen"].map((art) => [art, ANRUF_FRIST_S]), ["ausfall", ANRUF_FRIST_AUSFALL_S]];
@@ -276,8 +277,8 @@ for (const [art, anrufFristS] of ANRUF_FRISTEN) {
   });
 }
 
-test("H2 Anteile: eine Stelle nennt 20 Prozent eingehend, 10 Prozent mit Rueckfrage und einen Web-Besuch je Kunde in 10 Minuten", () => {
-  assert.deepEqual({ ...arten.ANTEILE }, { eingehendProzent: 20, rueckfrageProzent: 10, webBesucheJeKundeJe10Min: 1 });
+test("H2 Anteile: eine Stelle nennt 20 Prozent eingehend, 10 Prozent mit Rueckfrage, einen Web-Besuch je Kunde in 10 Minuten und 5 Prozent neue Kunden", () => {
+  assert.deepEqual({ ...arten.ANTEILE }, { eingehendProzent: 20, rueckfrageProzent: 10, webBesucheJeKundeJe10Min: 1, neukundenProzent: 5 });
 });
 
 const ALLE_ARTEN = ["kurz", "last", "spitze", "dauer", "stress", "ausfall", "grenzen"];

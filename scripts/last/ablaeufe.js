@@ -4,7 +4,7 @@ import { sleep } from "k6";
 import { Counter, Trend } from "k6/metrics";
 
 import { GRENZ_VERSUCHE, GRENZEN, KUNDEN_GRENZEN, kundenSzenarien } from "./arten.mjs";
-import { baueErgebnis, CI_ROUTEN, fehlerZeile, grenzZeile, STAGING_ROUTEN, waehleSzenarien } from "./ergebnis.js";
+import { baueErgebnis, CI_ROUTEN, fehlerZeile, grenzZeile, STAGING_ROUTEN, waehleSzenarien, zaehleKundenwege } from "./ergebnis.js";
 import { ueberGrenze, ueberRestminuten } from "./grenzweg.mjs";
 import { szenarioFuer } from "./bestand-stufen.mjs";
 import { ausgangOffen, bestandskunde as bestandskundeWeg, kundenweg, neukunde, webBesuch } from "./kundenweg.js";
@@ -31,6 +31,7 @@ const abgelehnt = new Counter("abgelehnt");
 const gestartet = new Counter("anrufe_gestartet");
 const beendet = new Counter("anrufe_beendet");
 const rueckfragen = new Counter("rueckfragen_beantwortet");
+const kundenwege = { bestandskunden: new Counter("kundenwege_bestandskunden"), neukunden: new Counter("kundenwege_neukunden") };
 const wartezeit = new Trend("anruf_wartezeit", true);
 const routen = Object.fromEntries(Object.keys({ ...CI_ROUTEN, ...STAGING_ROUTEN }).map((name) => [name, new Trend(name, true)]));
 
@@ -248,7 +249,7 @@ export function appLogin() {
 }
 
 function alsKunde() {
-  return { konfig, hilfen: { senden, werkzeugeGleichzeitig, werkzeugOhneZaehlung, werkzeugAntwort, werkzeugErgebnis, meldeFehler, meldeBeleg, gestartet, beendet, wartezeit, rueckfragen } };
+  return { konfig, hilfen: { senden, werkzeugeGleichzeitig, werkzeugOhneZaehlung, werkzeugAntwort, werkzeugErgebnis, meldeFehler, meldeBeleg, gestartet, beendet, wartezeit, rueckfragen, kundenwege } };
 }
 
 export function kunde() {
@@ -288,5 +289,7 @@ export function grenzeMinuten() {
 }
 
 export function handleSummary(daten) {
-  return { [UMGEBUNG.LAST_ERGEBNIS]: JSON.stringify(baueErgebnis(daten, konfig.kundenweg === true ? STAGING_ROUTEN : CI_ROUTEN)) };
+  const ergebnis = baueErgebnis(daten, konfig.kundenweg === true ? STAGING_ROUTEN : CI_ROUTEN);
+  if (Object.hasOwn(szenarien, "kunde")) ergebnis.kundenwege = zaehleKundenwege(daten);
+  return { [UMGEBUNG.LAST_ERGEBNIS]: JSON.stringify(ergebnis) };
 }
