@@ -61,18 +61,20 @@ test("recordVoiceMinuteMeter: 0 Minuten -> kein Event", () => {
   assert.equal(store.usageEvents.length, 0);
 });
 
-test("recordVoiceMinuteMeter: N Minuten -> Event mit kind und quantity", () => {
-  const store = fakeStore();
-  const { recordVoiceMinuteMeter } = makeMetering({ store });
-  const call = makeCall();
-  recordVoiceMinuteMeter(call);
-  assert.equal(store.usageEvents.length, 1);
-  const [ev] = store.usageEvents;
-  assert.equal(ev.tenantId, TENANT_A);
-  assert.equal(ev.callId, call.id);
-  assert.equal(ev.kind, USAGE_EVENT_KIND.VOICE_MINUTE);
-  assert.equal(ev.quantity, 1);
-});
+for (const direction of ["outbound", "inbound"]) {
+  test(`recordVoiceMinuteMeter: N Minuten (${direction}) -> Event mit kind und quantity`, () => {
+    const store = fakeStore();
+    const { recordVoiceMinuteMeter } = makeMetering({ store });
+    const call = makeCall({ direction });
+    recordVoiceMinuteMeter(call);
+    assert.equal(store.usageEvents.length, 1);
+    const [ev] = store.usageEvents;
+    assert.equal(ev.tenantId, TENANT_A);
+    assert.equal(ev.callId, call.id);
+    assert.equal(ev.kind, USAGE_EVENT_KIND.VOICE_MINUTE);
+    assert.equal(ev.quantity, 1);
+  });
+}
 
 function makeNumber({ id = "num_1", tenantId = TENANT_A, monthlyCostCents } = {}) {
   return {
