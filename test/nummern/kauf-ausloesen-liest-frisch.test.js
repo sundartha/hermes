@@ -8,13 +8,11 @@ import {
   AUFTRAG_ID,
   AUFTRAG_SPERREN,
   E164,
-  FREMDER_MANDANT,
   LESEAUSFAELLE,
   MANDANT,
   NUMMER_ID,
   NUMMERN,
   OFFENER_KAUF,
-  VERMERK,
   aufbau,
   eineGekaufteNummer,
 } from "./zwei-server-hilfen.js";
@@ -57,20 +55,6 @@ test("Hat Server A den Kauf aufgegeben, kauft Server B fuer diesen Kunden nicht"
 
   assert.deepEqual(antwort, { status: 400, error: "nummernkauf_aufgegeben" });
   assert.deepEqual(await umgebung.lesen(NUMMERN), [{ id: NUMMER_ID, status: "failed" }]);
-  assert.equal(umgebung.telnyx.anfragen, 0);
-});
-
-test("Ist die Plattformgrenze durch Nummern erreicht, die Server B nicht kennt, antwortet er mit global_cap, vermerkt es am Mandanten und legt keine Nummer an", async (t) => {
-  const umgebung = await aufbau(t, { maxNumbers: 1 });
-  const b = await umgebung.server();
-  await umgebung.anlegen({ numbers: [{ id: "num_fremd", tenantId: FREMDER_MANDANT, status: "active", e164: E164 }] }, FREMDER_MANDANT);
-
-  const antwort = await b.ausloesen();
-  await b.abarbeiten();
-
-  assert.deepEqual(antwort, { status: 429, error: "global_cap" });
-  assert.deepEqual(await umgebung.lesen(VERMERK), [{ grund: "global_cap", mit_zeitpunkt: true }]);
-  assert.deepEqual(await umgebung.lesen(NUMMERN), []);
   assert.equal(umgebung.telnyx.anfragen, 0);
 });
 
@@ -219,4 +203,23 @@ test("Kommt der Anstoss an, waehrend die Anmeldung die Nummer desselben Kunden a
 
   assert.equal(angemeldet.status, 200);
   await eineGekaufteNummer(umgebung, angemeldet);
+});
+
+test("Nach einer Zahlung kehrt der Abo-Abgleich erst zurueck, wenn die Nummer des Kunden in der Datenbank steht", async (t) => {
+  const umgebung = await aufbau(t);
+  const a = await umgebung.server();
+  const nummernanlage = a.nummernanlageAnhalten();
+  let zurueck = false;
+  const abgleich = a.bezahltesAboAbgleichen().finally(() => {
+    zurueck = true;
+  });
+
+  await Promise.race([nummernanlage.erreicht, abgleich]);
+  for (let runde = 0; runde < 50; runde += 1) await new Promise((weiter) => setImmediate(weiter));
+  assert.equal(zurueck, false, "der Abgleich ist zurueckgekehrt, waehrend die Nummer noch geschrieben wird");
+
+  nummernanlage.weiter();
+  const { ergebnis } = await abgleich;
+  assert.equal(ergebnis, "aktiv");
+  assert.equal((await umgebung.lesen(NUMMERN)).length, 1);
 });

@@ -19,7 +19,7 @@ async function speicherMitAktivemMandanten(tenantId) {
 }
 
 const HTTP_OK = 200;
-const HTTP_TOO_MANY_REQUESTS = 429;
+const HTTP_CONFLICT = 409;
 const AUFTRAG = Object.freeze({ reason: "redrive", numberId: "num_ausloeser", jobId: "job_ausloeser" });
 
 async function wiederholung(tenantId, ergebnis) {
@@ -42,7 +42,7 @@ test("Der Ausgang des Nummern-Ausloesers entscheidet ueber Klaerung und Pruefpro
   const faelle = [
     [{ ok: true, wert: { reason: "queued" } }, true, "provision=queued"],
     [{ ok: false, fehler: "already_provisioned" }, true, "provision=already_provisioned"],
-    [{ ok: false, fehler: "global_cap" }, false, "provision=withheld:global_cap"],
+    [{ ok: false, fehler: "tenant_cap" }, false, "provision=withheld:tenant_cap"],
     [{ ok: false, fehler: { reason: "tenant_cap" } }, false, "provision=withheld:tenant_cap"],
     [{ ok: true, wert: {} }, false, "provision=none"],
     [null, false, "provision=none"],
@@ -64,13 +64,13 @@ test("Ein bezahltes Abo mit zurueckgehaltener Nummer bleibt unaktiviert und nenn
     store: speicher,
     abos: [stripeAbo({ id: "sub_ausloeser" })],
     audit: (aktion, _anfrage, detail) => protokoll.push([aktion, detail]),
-    provision: async () => ({ ok: false, fehler: "global_cap" }),
+    provision: async () => ({ ok: false, fehler: "tenant_cap" }),
   });
   await speicher.schreibvorgaengeAbwarten();
   assert.equal(ergebnis.aktivierung.activated, false);
-  assert.equal(provisionAuditDetail(ergebnis.aktivierung.provisioned), "provision=withheld:global_cap");
+  assert.equal(provisionAuditDetail(ergebnis.aktivierung.provisioned), "provision=withheld:tenant_cap");
   const [, zeile] = protokoll.find(([aktion]) => aktion === "stripe_webhook_activate");
-  assert.match(zeile, / provision=withheld:global_cap$/);
+  assert.match(zeile, / provision=withheld:tenant_cap$/);
 });
 
 test("Eine gelungene Wiederholung antwortet mit Nummer, Grund und Auftrag wie bisher", async () => {
@@ -86,8 +86,8 @@ test("Eine gelungene Wiederholung antwortet mit Nummer, Grund und Auftrag wie bi
 
 test("Eine abgelehnte Wiederholung antwortet mit Status wie bisher und dem Grund als Kennung", async () => {
   const tenant = "t_ausloeser_abgelehnt";
-  const antwort = await wiederholung(tenant, { ok: false, fehler: "global_cap" });
-  assert.equal(antwort.status, HTTP_TOO_MANY_REQUESTS);
-  assert.equal(antwort.text, '{"error":"global_cap"}', "error ist der Grund der Ablehnung");
-  assert.deepEqual(antwort.protokoll, [["onboard_retry", `tenant=${tenant} ok=false grund=global_cap`]]);
+  const antwort = await wiederholung(tenant, { ok: false, fehler: "tenant_cap" });
+  assert.equal(antwort.status, HTTP_CONFLICT);
+  assert.equal(antwort.text, '{"error":"tenant_cap"}', "error ist der Grund der Ablehnung");
+  assert.deepEqual(antwort.protokoll, [["onboard_retry", `tenant=${tenant} ok=false grund=tenant_cap`]]);
 });

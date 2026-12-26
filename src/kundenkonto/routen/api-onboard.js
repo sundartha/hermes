@@ -6,7 +6,7 @@ import { validIdentity } from "../../routes/_validation.ts";
 import { checkSubAlreadyMerged } from "../onboard-guard.js";
 import { geoLookupAdapter } from "../geo/registry.ts";
 import { resolveOnboardCountry, tenantGeoForCountry } from "../geo/resolve.ts";
-import { GLOBAL_CAP_REASON, PROVIDER, REQUEST_NUMBER_REASON, kaufSchluessel } from "../../begriffe/nummern-vergabe.ts";
+import { PROVIDER, REQUEST_NUMBER_REASON, kaufSchluessel } from "../../begriffe/nummern-vergabe.ts";
 import { fehler, ok } from "../../utils/ergebnis.ts";
 import { KYC_OUTBOUND_MIN, tenantIdForSubject } from "../../begriffe/mandant.ts";
 import { provisionReason } from "../../billing/eingang.ts";
@@ -18,7 +18,6 @@ import {
   HTTP_CONFLICT,
   HTTP_FORBIDDEN,
   HTTP_SERVICE_UNAVAILABLE,
-  HTTP_TOO_MANY_REQUESTS,
   antworteFehler,
   lehneEingabeAb,
 } from "../../utils/http.ts";
@@ -27,19 +26,16 @@ import { jetztMs } from "../../utils/zeitquelle.ts";
 const ONBOARD_REASON_STATUS = {
   tenant_inactive: HTTP_FORBIDDEN,
   tenant_cap: HTTP_CONFLICT,
-  global_cap: HTTP_TOO_MANY_REQUESTS,
 };
 
 const ABLEHNUNG_JE_GRUND = {
   inaktiv: REQUEST_NUMBER_REASON.TENANT_INACTIVE,
-  plattform: GLOBAL_CAP_REASON,
   mandant: REQUEST_NUMBER_REASON.TENANT_CAP,
 };
 
 const RETRY_REASON_STATUS = {
   already_provisioned: HTTP_CONFLICT,
   tenant_cap: HTTP_CONFLICT,
-  global_cap: HTTP_TOO_MANY_REQUESTS,
   persist_error: HTTP_SERVICE_UNAVAILABLE,
 };
 const KENNUNG_ZEICHEN = "abcdefghijklmnopqrstuvwxyz0123456789_";
@@ -96,14 +92,13 @@ function persistFehler(ursache) {
 }
 
 async function meldeKundenAn({ store, config }, tenantId, { idpSubject, numberCountry, ergaenzung }) {
-  const { maxNumbers, maxNumbersPerTenant, provisioningEnabled } = config.provisioning;
+  const { maxNumbersPerTenant, provisioningEnabled } = config.provisioning;
   const number = kaufNummer({ tenantId, provider: PROVIDER.TELNYX, country: numberCountry });
   const gebucht = await speicherBereiche(store).nummernkauf.meldeKundenAn({
     tenantId,
     idpSubject,
     number,
     hoechstens: maxNumbersPerTenant,
-    plattformHoechstens: maxNumbers,
     ergaenzung,
     auftrag: provisioningEnabled
       ? { idempotencyKey: kaufSchluessel(number.id), jetztIso: new Date(jetztMs()).toISOString() }
