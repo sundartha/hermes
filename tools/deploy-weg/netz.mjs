@@ -18,6 +18,7 @@ const ANRUFPAUSE_PFAD = "/intern/anrufpause";
 const STATUS_PFAD = "/intern/status";
 const LISTE_GROESSE = 20;
 const DIENST_ID = /^srv-[a-z0-9]{1,60}$/;
+const GRUPPEN_ID = /^evg-[a-z0-9]{1,60}$/;
 const EREIGNIS_GROESSE = "100";
 const LOG_GROESSE = "100";
 const LOG_SEITEN_HOECHSTENS = 50;
@@ -127,6 +128,7 @@ export function renderZugang({ renderUrl, renderSchluessel, serviceId }) {
   const dienst = renderUrl + "/services/" + encodeURIComponent(serviceId);
   const basis = dienst + DEPLOY_PFAD;
   const einzeln = (id) => basis + "/" + encodeURIComponent(id);
+  const wert = (name) => dienst + "/env-vars/" + encodeURIComponent(name);
   return Object.freeze({
     ausloesen: (commit) => anfrage(basis, { methode: "POST", kopf, koerper: { commitId: commit } }),
     liste: () => anfrage(basis + "?limit=" + LISTE_GROESSE, { kopf }),
@@ -136,22 +138,41 @@ export function renderZugang({ renderUrl, renderSchluessel, serviceId }) {
     instanzen: () => anfrage(dienst + "/instances", { kopf }),
     neustarten: () => anfrage(dienst + "/restart", { methode: "POST", kopf }),
     dienstAendern: (koerper) => anfrage(dienst, { methode: "PATCH", kopf, koerper }),
+    wertLesen: (name) => anfrage(wert(name), { kopf }),
+    wertSetzen: (name, value) => anfrage(wert(name), { methode: "PUT", kopf, koerper: { value } }),
+    wertEntfernen: (name) => anfrage(wert(name), { methode: "DELETE", kopf }),
+    instanzenSetzen: (numInstances) =>
+      anfrage(dienst + "/scale", { methode: "POST", kopf, koerper: { numInstances } }),
     zurueckrollen: (deployId) =>
       anfrage(dienst + "/rollback", { methode: "POST", kopf, koerper: { deployId } }),
     ereignisse: (seit) => anfrage(dienst + ereignisFilter(seit), { kopf }),
   });
 }
 
+function einzigerTreffer(daten, { art, name, id }) {
+  const treffer = daten.map((eintrag) => eintrag?.[art]).filter((einer) => einer?.name === name);
+  return treffer.length === 1 && id.test(treffer[0].id ?? "") ? treffer[0] : null;
+}
+
 export function renderKonto({ renderUrl, renderSchluessel }) {
   const kopf = { authorization: "Bearer " + renderSchluessel };
+  const verknuepfung = (gruppe, serviceId) =>
+    renderUrl + "/env-groups/" + encodeURIComponent(gruppe) + "/services/" + encodeURIComponent(serviceId);
   return Object.freeze({
     async dienstId(name) {
       const filter = new URLSearchParams({ name, limit: String(LISTE_GROESSE) });
       const { status, daten } = await anfrage(renderUrl + "/services?" + filter.toString(), { kopf });
       if (status !== HTTP_OK || !Array.isArray(daten)) return null;
-      const treffer = daten.map((eintrag) => eintrag?.service).filter((dienst) => dienst?.name === name);
-      return treffer.length === 1 && DIENST_ID.test(treffer[0].id ?? "") ? treffer[0].id : null;
+      return einzigerTreffer(daten, { art: "service", name, id: DIENST_ID })?.id ?? null;
     },
+    async gruppe(name) {
+      const filter = new URLSearchParams({ name, limit: String(LISTE_GROESSE) });
+      const { status, daten } = await anfrage(renderUrl + "/env-groups?" + filter.toString(), { kopf });
+      if (status !== HTTP_OK || !Array.isArray(daten)) return { status, lesbar: false, gruppe: null };
+      return { status, lesbar: true, gruppe: einzigerTreffer(daten, { art: "envGroup", name, id: GRUPPEN_ID }) };
+    },
+    gruppeVerknuepfen: (gruppe, serviceId) => anfrage(verknuepfung(gruppe, serviceId), { methode: "POST", kopf }),
+    gruppeLoesen: (gruppe, serviceId) => anfrage(verknuepfung(gruppe, serviceId), { methode: "DELETE", kopf }),
     async logs({ ownerId, resource, text, startTime, endTime }) {
       const zeilen = [];
       let ausschnitt = { startTime, endTime };
