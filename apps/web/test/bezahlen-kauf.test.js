@@ -8,6 +8,7 @@ import {
   HTTP,
   KASSE,
   NAME,
+  OTHERS_GET_US_NUMBER,
   PHONE,
   PRO,
   SHOWN,
@@ -108,6 +109,25 @@ async function assertTaxClaim(tab, claim, lang) {
   TAX_CLAIMS[claim]({ page, summary }, TAX_WORDS[lang]);
 }
 
+const COUNTRY_NAMES = {
+  de: { US: "USA", CA: "Kanada", GB: "UK" },
+  en: { US: "US", CA: "Canada", GB: "UK" },
+};
+const NO_NUMBER_FREE = {
+  de: /\bkeine\b[^.]*(?:frei|verfügbar)/i,
+  en: /\b(?:no number|none)\b[^.]*(?:free|available)/i,
+};
+
+async function assertNumberCountries(tab, lang, countries) {
+  const texts = await tab.evaluate(`(${textsBeforeBuying})(${JSON.stringify(BUY[lang])})`);
+  const before = texts.map(({ text }) => text).join("\n");
+  assert.match(before, OTHERS_GET_US_NUMBER[lang], "Vor dem Kaufknopf steht nicht, dass alle anderen Kunden eine US-Nummer bekommen");
+  assert.match(before, NO_NUMBER_FREE[lang], "Vor dem Kaufknopf steht nicht, dass es auch dann eine US-Nummer gibt, wenn im eigenen Land keine frei ist");
+  const withoutUsNumber = before.replace(/US-Nummer|US number/gi, "");
+  const named = Object.entries(COUNTRY_NAMES[lang]).filter(([, name]) => new RegExp(`\\b${name}\\b`).test(withoutUsNumber));
+  assert.deepEqual(named.map(([code]) => code), countries, "Vor dem Kaufknopf stehen andere Länder als die, für die der Server eine eigene Landesnummer nennt");
+}
+
 const readyRequest = (sprache) => ({ method: "POST", body: { kasse: KASSE, email: EMAIL, sprache, zustimmung: { fassung: CONSENT.fassung } } });
 const purchase = (more) => ({ email: EMAIL, name: NAME, billingAddress: null, total: STARTER.today.amount, serverUpdates: ["success"], ...more });
 
@@ -198,6 +218,26 @@ describe("/neu/app/bezahlen: Was der Käufer vor dem Klick weiß", { skip: SKIP 
         assert.match(summary.text, TERMS[lang].account, "Der Satz sagt nicht, dass die Buchung ein Konto anlegt");
       });
     });
+  }
+
+  for (const { who, given, email } of [
+    { who: "Besucher ohne Konto", given: {}, email: null },
+    { who: "Angemeldeter Kunde ohne Abo", given: { subscription: WITHOUT_SUBSCRIPTION }, email: ACCOUNT_EMAIL },
+  ]) {
+    for (const { lang, browserLanguage } of [
+      { lang: "de", browserLanguage: "de-DE" },
+      { lang: "en", browserLanguage: "en-US" },
+    ]) {
+      for (const countries of [["US", "CA"], ["US", "CA", "GB"]]) {
+        const names = countries.map((code) => COUNTRY_NAMES[lang][code]).join(", ");
+        test(`${who}, ${lang}: Vor dem Kaufknopf stehen als Länder mit eigener Landesnummer genau ${names}, und dass alle anderen eine US-Nummer bekommen`, async () => {
+          await visit({ ...STARTER_SEARCH, browserLanguage, ...given, checkout: checkoutReady(email, { nummernlaender: countries }) }, async ({ tab }) => {
+            await shownOrder(tab);
+            await assertNumberCountries(tab, lang, countries);
+          });
+        });
+      }
+    }
   }
 
   test("Ändert Stripe die Beträge bei offener Seite, stehen auch vor dem Kaufknopf die neuen", async () => {

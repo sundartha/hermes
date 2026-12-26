@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { bestehendesKonto, KUNDE } from "../helpers/kauf-ohne-anmeldung-faelle.js";
 import { EINRICHTUNG_PREIS, mitHermes, PREIS, VEROEFFENTLICHBARER_SCHLUESSEL } from "../helpers/kauf-ohne-anmeldung.js";
 import { NEUE_EMAIL } from "../helpers/kasse-im-browser.js";
+import { LAENDER_MIT_EIGENER_NUMMER } from "../helpers/laender-mit-eigener-nummer.js";
 import { meldetAn, ZUSTAND } from "../helpers/rueckkehr-nach-kauf.js";
 
 const ZEITGRENZE = { timeout: 120_000 };
@@ -29,15 +30,16 @@ async function nichtsEntstanden(hermes, vorher) {
 }
 
 for (const [plan, sprache] of [["starter", "de"], ["business", "en"]]) {
-  test(`Ein Besucher ohne Konto öffnet ${plan} (${sprache}): Er kann bezahlen, und vor der Zahlung entsteht nirgends etwas über ihn`, ZEITGRENZE, async (t) => {
+  test(`Ein Besucher ohne Konto öffnet ${plan} (${sprache}): Er kann bezahlen, erfährt die Länder mit eigener Landesnummer, und vor der Zahlung entsteht nirgends etwas über ihn`, ZEITGRENZE, async (t) => {
     await mitHermes(t, async (hermes) => {
       const vorher = await hermes.bestand();
 
       const { koerper, setCookie } = await hermes.neuerBrowser().oeffneKasse(plan, { sprache });
 
-      const { zustimmung, ...rest } = koerper;
+      const { zustimmung, nummernlaender, ...rest } = koerper;
       const [kasse] = hermes.anbieter.stripe.sitzungen;
       assert.deepEqual(rest, { kasse: kasse.id, clientSecret: kasse.client_secret, publishableKey: VEROEFFENTLICHBARER_SCHLUESSEL, email: null });
+      assert.deepEqual(nummernlaender?.toSorted(), LAENDER_MIT_EIGENER_NUMMER, "er erfährt vor dem Bezahlen genau die Länder, in denen Hermes eine eigene Landesnummer kauft");
       assert.ok(zustimmung.text, "er bekommt den Zustimmungstext");
       const [felder, ...weitere] = angelegteKassen(hermes);
       assert.deepEqual(weitere, [], "genau eine Kasse bei Stripe");
