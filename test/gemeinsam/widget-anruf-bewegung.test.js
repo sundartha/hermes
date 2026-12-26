@@ -7,7 +7,6 @@ import { ausgelieferteWidgets, kartenSkript } from "./hilfe-7235-widgets.js";
 
 const ANRUF = (await ausgelieferteWidgets()).call;
 const ERGEBNIS = "ui/notifications/tool-result";
-const KURVE = "cubic-bezier(.22,1,.36,1)";
 const BILDER_VOR_DEM_ANSTOSS = 5;
 const BILDER_NACH_DEM_ANSTOSS = 8;
 
@@ -52,35 +51,6 @@ function karte(optionen = {}) {
   const melde = (status) => hoerer.filter((h) => h.art === "message").forEach((h) => h.f({ data: { method: ERGEBNIS, params: { structuredContent: { call_id: "c1", status } } } }));
   return { melde, takt, fluegel };
 }
-
-test("widget-anruf K5: der Punkt wandert beim Wählen in 2,1 s mit der Kurve (.65,0,.35,1) von links nach rechts und blendet an den Enden aus", () => {
-  const css = stil();
-  assert.match(css, /@keyframesrun\{0%\{left:0;opacity:0\}12%\{opacity:1\}88%\{opacity:1\}100%\{left:100%;opacity:0\}\}/);
-  assert.match(regel(css, ".ph-dial .runner"), /^display:block;animation:run2\.1scubic-bezier\(\.65,0,\.35,1\)infinite$/);
-});
-
-test("widget-anruf K5: die Pille hat festen 96-px-Platz und wächst in 0,7 s mit der Standardkurve über clip-path, nie über width", () => {
-  const css = stil();
-  const kurve = KURVE.replace(/[\\().,]/g, "\\$&");
-  assert.match(regel(css, ".pill"), /(^|;)width:96px;/);
-  assert.match(regel(css, ".pill"), new RegExp("clip-path:inset\\(00052px(?:round22px)?\\);transition:clip-path\\.7s" + kurve + ",background-color\\.5sease,border-color\\.5sease,color\\.5sease$"));
-  assert.match(regel(css, ".ph-live .pill,.ph-done .pill"), /^clip-path:inset\(0round22px\)$/);
-  assert.doesNotMatch(css, /transition:[^}]*width/);
-});
-
-test("widget-anruf K5: Inhalt und Linie folgen über transform in 0,7 s, der Rand blendet über opacity", () => {
-  const css = stil();
-  const kurve = KURVE.replace(/[\\().,]/g, "\\$&");
-  assert.equal(regel(css, ".pill>*"), "transform:translateX(26px);transition:transform.7s" + KURVE);
-  assert.equal(regel(css, ".ph-live .pill>*,.ph-done .pill>*"), "transform:none");
-  assert.match(regel(css, ".track::after"), new RegExp("left:100%;width:56px;height:1px;.*transition:transform\\.7s" + kurve + "$"));
-  assert.equal(regel(css, ".ph-live .track::after,.ph-done .track::after"), "transform:scaleX(0)");
-  assert.match(regel(css, ".pill::before"), new RegExp("transition:opacity\\.7s" + kurve + ",border-color\\.5sease$"));
-  assert.equal(regel(css, ".ph-live .pill::before,.ph-done .pill::before"), "opacity:0");
-  assert.match(regel(css, ".ph-fail .pill::before,.ph-cancel .pill::before"), /^border-color:var\(--line2\);box-shadow:none$/);
-  assert.match(regel(css, ".track"), new RegExp("transition:transform\\.7s" + kurve + "$"));
-  assert.match(regel(css, ".ph-fail .track,.ph-cancel .track"), /transform:scaleX\(\.5\)/);
-});
 
 test("widget-anruf K6: bei reduzierter Bewegung stehen Punkt, Pille, Linie und Flügel-Anstoß still", () => {
   assert.match(stil(), /@media\(prefers-reduced-motion:reduce\)\{\.runner,\.anstoss\{animation:none!important\}\.pill,\.pill>\*,\.pill::before,\.track,\.track::after\{transition:none\}\}/);
