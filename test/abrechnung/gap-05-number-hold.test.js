@@ -10,7 +10,7 @@ test("GAP-05 SOLL: allow_promotion_codes darf nicht bedingungslos gesetzt sein (
   await withStripeStub(
     async (url, opts) => {
       captured = { url, opts };
-      return { ok: true, status: 200, json: async () => ({ id: "cs_1", url: "https://stripe.test/c/cs_1" }) };
+      return { ok: true, status: 200, json: async () => ({ id: "cs_1", client_secret: "cs_1_secret_erfunden" }) };
     },
     () =>
       stripeBilling.createSubscriptionCheckoutSession({
@@ -18,7 +18,7 @@ test("GAP-05 SOLL: allow_promotion_codes darf nicht bedingungslos gesetzt sein (
         customerId: "cus_1",
         priceId: "price_starter",
         planSlug: "starter",
-        oberflaeche: { art: "seite", successUrl: "https://agent.test/ok", cancelUrl: "https://agent.test/no" },
+        returnUrl: "https://agent.test/zurueck",
       }),
   );
   assert.notEqual(

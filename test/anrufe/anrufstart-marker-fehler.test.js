@@ -129,7 +129,10 @@ test("Anrufstart ohne Orchestrator: bei voller Plattform antwortet POST /api/cal
   const gruende = [];
   const store = {
     ...speicher,
-    recordFailureReason: (callId, grund) => gruende.push(grund),
+    beendeAnrufEinmal: async (callId, ende) => {
+      gruende.push(ende.grund);
+      return speicher.beendeAnrufEinmal(callId, ende);
+    },
     leitungsplaetze: { ...speicher.leitungsplaetze, pruefenAusgehend: async () => ANBIETER_VOLL },
   };
   const basis = await appAufPglite(t, {

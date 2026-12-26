@@ -414,6 +414,11 @@ export function seedCall(overrides = {}) {
   };
 }
 
+export function seedLaufenderAnruf(overrides = {}) {
+  const anruf = seedCall({ maxDurationS: 600 });
+  return { ...anruf, answeredAt: anruf.startedAt, ...overrides };
+}
+
 export function assertGateAbsent(res) {
   assert.notEqual(res.status, 401, "kein Gate mehr - 401 waere eine Wiederauferstehung");
   assert.equal(
@@ -495,6 +500,10 @@ export function storeOpsFacade(state) {
     recordFailureReason: (id, grund) => stateOps.recordFailureReason(state, id, grund),
     setCallEndedAt: (id, status, iso) => stateOps.setCallEndedAt(state, id, status, iso),
     endCallRecord: (id, status) => stateOps.endCallRecord(state, id, status).call,
+    beendeAnrufEinmal: async (id, ende) => {
+      const { call, changed } = stateOps.endCallRecordMitGrund(state, id, ende);
+      return changed ? call : null;
+    },
   };
 }
 

@@ -5,14 +5,14 @@ import express from "express";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 import anfrageMitFrist from "../gemeinsam/anfrage-mit-frist.mjs";
 import request from "../gemeinsam/testserver-anfrage.mjs";
-import { STRIPE_ABGLEICH_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS, TELNYX_RESERVIERUNG_SCHLUESSEL, WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { STRIPE_ABGLEICH_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS, STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH, TELNYX_RESERVIERUNG_SCHLUESSEL, WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { PREIS_JE_TARIF, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
 
 const KONTO_LOESCHEN = "konto-loeschen";
 const ABGLEICH = "abgleich";
 const WEBHOOK_PFAD = "/webhooks/stripe";
-const BEZAHLSEITE_PFAD = "/api/self-service/billing/setup-checkout";
-const BEZAHLSEITE_URL = "https://checkout.stripe.test/c/wiederzahlung";
+const KASSE_PFAD = "/api/self-service/billing/checkout-session";
+const KASSE = "cs_wiederzahlung";
 const WORKOS_BASIS = "https://api.workos.test";
 const WORKOS_VERWALTUNG = "wm-wiederzahlung";
 const TELNYX_BASIS = "https://api.telnyx.test";
@@ -60,6 +60,7 @@ before(async () => {
   const { makeStripeStub } = await import("../helpers.js");
   Object.assign(config.billing, {
     stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,
+    stripePublishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
     stripeStarterPriceId: PREIS_JE_TARIF.starter,
     stripeBusinessPriceId: PREIS_JE_TARIF.business,
     stripeNumberSetupPriceId: "price_test_einrichtung",
@@ -85,15 +86,15 @@ function verstrichen(ms) {
 
 function anbieterAttrappe() {
   const nichts = async () => {};
-  const stand = { abos: [stripeAbo({ id: ERSTES_ABO })], sitzungen: [], ereignisse: [], anfragen: [], beimAnlegenDerBezahlseite: nichts, beimWorkosLoeschen: nichts };
+  const stand = { abos: [stripeAbo({ id: ERSTES_ABO })], sitzungen: [], ereignisse: [], anfragen: [], beimAnlegenDerKasse: nichts, beimWorkosLoeschen: nichts };
   stand.setzeAbos = (liste) => {
     stand.abos = liste;
   };
   stand.setzeEreignisse = (liste) => {
     stand.ereignisse = liste;
   };
-  stand.waehrendBezahlseiteEntsteht = (arbeit) => {
-    stand.beimAnlegenDerBezahlseite = arbeit;
+  stand.waehrendKasseEntsteht = (arbeit) => {
+    stand.beimAnlegenDerKasse = arbeit;
   };
   stand.waehrendWorkosLoescht = (arbeit) => {
     stand.beimWorkosLoeschen = arbeit;
@@ -101,9 +102,9 @@ function anbieterAttrappe() {
   stand.workosLoeschungen = () =>
     stand.anfragen.filter((a) => a.origin === WORKOS_BASIS && a.methode === "DELETE").map((a) => decodeURIComponent(a.pfad.slice(NUTZER_PFAD.length)));
   const liste = (daten) => Response.json({ object: "list", data: daten, has_more: false });
-  const bezahlseiteAnlegen = async () => {
-    await stand.beimAnlegenDerBezahlseite();
-    const sitzung = { id: "cs_wiederzahlung", object: "checkout.session", status: "open", url: BEZAHLSEITE_URL };
+  const kasseAnlegen = async () => {
+    await stand.beimAnlegenDerKasse();
+    const sitzung = { id: KASSE, object: "checkout.session", status: "open", client_secret: `${KASSE}_secret_erfunden` };
     stand.sitzungen.push(sitzung);
     return Response.json(sitzung);
   };
@@ -114,7 +115,7 @@ function anbieterAttrappe() {
   const wege = [
     { passt: (z, m) => m === "GET" && z.pathname === "/v1/subscriptions", antwort: () => liste(stand.abos) },
     { passt: (z, m) => m === "GET" && z.pathname === "/v1/checkout/sessions", antwort: () => liste(stand.sitzungen) },
-    { passt: (z, m) => m === "POST" && z.pathname === "/v1/checkout/sessions", antwort: bezahlseiteAnlegen },
+    { passt: (z, m) => m === "POST" && z.pathname === "/v1/checkout/sessions", antwort: kasseAnlegen },
     { passt: (z, m) => m === "GET" && z.pathname === "/v1/events", antwort: () => liste(stand.ereignisse) },
     { passt: (z, m) => z.origin === TELNYX_BASIS && m === "DELETE", antwort: () => Response.json({}, { status: HTTP_OK }) },
     { passt: (z, m) => z.origin === WORKOS_BASIS && m === "DELETE", antwort: anmeldungLoeschen },
@@ -173,7 +174,7 @@ const meldung = (typ, objekt) => ({
   data: { object: { customer: STRIPE_KUNDE, metadata: { tenant_ref: TENANT }, ...objekt } },
 });
 const aboEndet = (kennung) => meldung("customer.subscription.deleted", { object: "subscription", id: kennung, status: "canceled" });
-const checkoutBezahlt = () => meldung("checkout.session.completed", { object: "checkout.session", id: "cs_wiederzahlung", subscription: NEUES_ABO, status: "complete" });
+const checkoutBezahlt = () => meldung("checkout.session.completed", { object: "checkout.session", id: KASSE, subscription: NEUES_ABO, status: "complete" });
 
 async function hermesStarten({ db, store, runner }) {
   const app = express();
@@ -331,24 +332,24 @@ async function erstesAboBeenden(h) {
   assert.equal((await mandantszeile(h.db)).suspended_at, ERSTE_SPERRE, "Ausgangslage: die 12 Monate beginnen mit dem Ende des Abos");
 }
 
-test("Öffnet ein Kunde seine Bezahlseite, während der Löschlauf sein abgelaufenes Konto erreicht, bekommt er die Seite, und Konto und WorkOS-Anmeldung bleiben", async () => {
+test("Öffnet ein Kunde seine Kasse, während der Löschlauf sein abgelaufenes Konto erreicht, bekommt er sie, und Konto und WorkOS-Anmeldung bleiben", async () => {
   await mitHermes(async (h) => {
     await erstesAboBeenden(h);
     stelleUhr(ZWOELF_MONATE_NACH_ERSTER_SPERRE);
     const cookie = await h.anmelden();
     let loeschlauf;
-    h.anbieter.waehrendBezahlseiteEntsteht(async () => {
+    h.anbieter.waehrendKasseEntsteht(async () => {
       loeschlauf = h.kontoLoeschLauf(ZWOELF_MONATE_NACH_ERSTER_SPERRE);
       await Promise.race([loeschlauf, verstrichen(GEGENSEITE_DARF_ARBEITEN_MS)]);
     });
 
-    const antwort = await request("POST", `${h.basis}${BEZAHLSEITE_PFAD}`, { cookie, body: { plan: "starter", sprache: "de" } });
-    assert.ok(loeschlauf, `Testaufbau: der Löschlauf startet, während Stripe die Bezahlseite anlegt (Antwort: ${antwort.status} ${antwort.body})`);
+    const antwort = await request("POST", `${h.basis}${KASSE_PFAD}`, { cookie, body: { plan: "starter", sprache: "de" } });
+    assert.ok(loeschlauf, `Testaufbau: der Löschlauf startet, während Stripe die Kasse anlegt (Antwort: ${antwort.status} ${antwort.body})`);
     await loeschlauf;
 
-    assert.equal(antwort.status, HTTP_OK, `der Kunde bekommt seine Bezahlseite: ${antwort.body}`);
-    assert.deepEqual(JSON.parse(antwort.body), { url: BEZAHLSEITE_URL });
-    await bleibtErhalten(h, "nach dem Löschlauf mit offener Bezahlseite");
+    assert.equal(antwort.status, HTTP_OK, `der Kunde bekommt seine Kasse: ${antwort.body}`);
+    assert.equal(JSON.parse(antwort.body).kasse, KASSE);
+    await bleibtErhalten(h, "nach dem Löschlauf mit offener Kasse");
   });
 });
 

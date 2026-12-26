@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { STRIPE_LESEN_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS, WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { STRIPE_LESEN_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS, STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH, WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
 import { stripeAboFuer } from "../helpers/abo-ueber-abgleich.js";
 import { PLAN_PRICE_BOOT_ENV, seedState } from "../helpers.js";
@@ -23,23 +23,25 @@ const KUNDE = "cus_ohne_schalter";
 const KARTE = "pm_ohne_schalter";
 const SITZUNG = "cs_ohne_schalter";
 const ABO = "sub_stripe_ohne_schalter";
-const CHECKOUT_ADRESSE = `https://stripe.test/c/${SITZUNG}`;
+const ZAHLUNGSFELDER = `${SITZUNG}_secret_erfunden`;
 
-const stripeAttrappe = (config) => ({
+const stripeAttrappe = (abos) => ({
   listOpenCheckoutSessions: async () => [],
   expireCheckoutSession: async () => {},
-  createSubscriptionCheckoutSession: async () => ({ url: CHECKOUT_ADRESSE, sessionId: SITZUNG }),
-  listCustomerSubscriptions: async () => [stripeAboFuer({ config, planSlug: "starter", aboKennung: ABO, kunde: KUNDE })],
+  createSubscriptionCheckoutSession: async () => ({ sessionId: SITZUNG, clientSecret: ZAHLUNGSFELDER }),
+  listCustomerSubscriptions: async () => abos,
   retrievePaymentMethodType: async () => null,
 });
 
-async function starteSelbstbedienung() {
+async function starteSelbstbedienung({ laufend } = {}) {
   const { store, runner } = await makePgTestStore();
   await legeMandantAn(store, MANDANT, { firstName: "Kunde", ownerName: "Kunde", idpSubject: IDENTITAET });
   await store.setTenantStripe(MANDANT, { customerId: KUNDE, paymentMethodId: KARTE });
   const config = withConfigNamespaces({
     paymentEnabled: false,
     publicUrl: "https://test.local",
+    sessionSecret: WEB_SITZUNGS_GEHEIMNIS,
+    stripePublishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
     stripeStarterPriceId: "price_starter",
     stripeBusinessPriceId: "price_business",
     stripeNumberSetupPriceId: "price_einrichtung_rufnummer",
@@ -54,33 +56,27 @@ async function starteSelbstbedienung() {
     aktiv: true,
     audit: () => {},
     config,
-    billing: stripeAttrappe(config),
+    billing: stripeAttrappe(laufend ?? [stripeAboFuer({ config, planSlug: "starter", aboKennung: ABO, kunde: KUNDE })]),
     provision: async () => {},
     auditStore: { record: async () => {} },
   });
 }
 
-const SELBSTBEDIENUNG_FAELLE = [
-  { name: "Bezahlseite liefert die Stripe-Adresse", pfad: "setup-checkout", koerper: { plan: "starter" }, antwort: { url: CHECKOUT_ADRESSE } },
-];
-
-for (const fall of SELBSTBEDIENUNG_FAELLE) {
-  test(`Selbstbedienung mit ausgeschaltetem Zahlungsschalter: ${fall.name}`, async () => {
-    const app = await starteSelbstbedienung();
-    try {
-      const res = await abrufMitFrist(`${app.base}/api/self-service/billing/${fall.pfad}`, {
-        method: "POST",
-        headers: { "content-type": "application/json", cookie: app.cookie },
-        body: JSON.stringify(fall.koerper),
-      });
-      const antwort = await res.json();
-      assert.deepEqual(antwort, fall.antwort, `${fall.pfad} antwortet wie mit eingeschalteter Zahlung`);
-      assert.equal(res.status, HTTP_OK);
-    } finally {
-      await app.close();
-    }
-  });
-}
+test("Selbstbedienung mit ausgeschaltetem Zahlungsschalter: die Kasse öffnet und liefert die Zahlungsfelder", async () => {
+  const app = await starteSelbstbedienung({ laufend: [] });
+  try {
+    const res = await abrufMitFrist(`${app.base}/api/self-service/billing/checkout-session`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: app.cookie },
+      body: JSON.stringify({ plan: "starter" }),
+    });
+    const { kasse, clientSecret } = await res.json();
+    assert.equal(res.status, HTTP_OK, "die Kasse antwortet wie mit eingeschalteter Zahlung");
+    assert.deepEqual({ kasse, clientSecret }, { kasse: SITZUNG, clientSecret: ZAHLUNGSFELDER });
+  } finally {
+    await app.close();
+  }
+});
 
 test("Selbstbedienung mit ausgeschaltetem Zahlungsschalter: Rückkehr von Stripe gleicht das Abo ab und leitet ins Portal", async () => {
   const app = await starteSelbstbedienung();

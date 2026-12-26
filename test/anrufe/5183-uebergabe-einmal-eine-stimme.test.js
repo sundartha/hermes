@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, test } from "node:test";
+import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import http from "node:http";
@@ -18,9 +18,13 @@ import {
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const TENANT_ID = seedCall().tenantId;
+const VERWAISTE_TENANT_ID = "tenant_5183_verwaist";
+const HOECHSTDAUER_S = 7200;
+const LEITUNGSPLATZ_SQL = "SELECT 1 FROM leitungsplatz WHERE call_id = $1";
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
 const NUMMER_PRAEFIX = "+4915112392";
@@ -82,6 +86,8 @@ const ABSENDER = "+15005550006";
 const verwaist = (nummer, extra) =>
   seedCall({
     id: `call_5183_${nummer}`,
+    tenantId: VERWAISTE_TENANT_ID,
+    maxDurationS: HOECHSTDAUER_S,
     from: ABSENDER,
     to: extra.to,
     provider: "telnyx",
@@ -96,6 +102,8 @@ const VERWAISTE = {
   gleicheSprache: verwaist(1, { to: "+491737250001", ...begruessungszeile("Es geht um Folgendes: Testziel.") }),
   andereSprache: verwaist(2, { to: "+33142685300", language: "ar", ...begruessungszeile("Here's what I'm calling about: Testziel.") }),
 };
+
+const INHABER = { status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME };
 
 const umgebung = {};
 
@@ -122,20 +130,23 @@ async function starteDienst() {
     PUBLIC_URL,
   };
   const seed = seedState({
-    tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME, privateNumber: EIGENE_NUMMER }],
+    tenants: [
+      { id: TENANT_ID, ...INHABER, privateNumber: EIGENE_NUMMER },
+      { id: VERWAISTE_TENANT_ID, ...INHABER, ...kontingentSaat() },
+    ],
     calls: Object.values(VERWAISTE),
   });
   umgebung.srv = await starteHermesAufPglite({ env, seed });
 }
 
-beforeEach(async () => {
+before(async () => {
   umgebung.attrappe = await starteAttrappe();
   await starteDienst();
 });
 
-afterEach(async () => {
-  await umgebung.srv.stop();
-  await umgebung.attrappe.close();
+after(async () => {
+  await umgebung.srv?.stop();
+  await umgebung.attrappe?.close();
 });
 
 const anrufIn = async (id) => {
@@ -143,8 +154,8 @@ const anrufIn = async (id) => {
   return calls.find((eintrag) => eintrag.id === id);
 };
 
-function sende(callId, typ, extra = {}) {
-  const payload = { call_control_id: calleeVon(callId), ...extra };
+function sende(callId, typ, bein = calleeVon(callId)) {
+  const payload = { call_control_id: bein };
   const roh = JSON.stringify({ data: { id: `evt-5183-${(zaehler += EINMAL)}`, event_type: typ, payload } });
   const zeit = String(nowSeconds());
   return abrufMitFrist(`${umgebung.srv.localUrl}/voice/vorspann?callId=${callId}`, {
@@ -153,8 +164,7 @@ function sende(callId, typ, extra = {}) {
     body: roh,
   });
 }
-const alleAnfragen = () => umgebung.attrappe.anfragen;
-const sprachAnfragen = () => alleAnfragen().filter((anfrage) => anfrage.path.startsWith("/v1/text-to-speech/"));
+const sprachAnfragen = () => umgebung.attrappe.anfragen.filter((anfrage) => anfrage.path.startsWith("/v1/text-to-speech/"));
 
 async function neuerAnruf(extra = {}) {
   const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls`, {
@@ -181,18 +191,28 @@ async function init(call) {
   return antwort.json();
 }
 
-async function angenommenerAnruf(t, extra) {
-  const callId = await neuerAnruf(extra);
+const elBeinGewaehlt = (callId) =>
+  umgebung.attrappe.anfragen.some((anfrage) => anfrage.path === "/v2/calls" && istEl(anfrage) && anfrage.roh.includes(callId));
+
+async function beideLeitungenAuflegen(t, callId) {
   const { srv, attrappe } = umgebung;
-  assert.equal((await sende(callId, "call.answered")).status, HTTP_OK);
-  await srv.warteBis(t, () => aktionen(attrappe, calleeVon(callId), "playback_start").length === EINMAL, [attrappe.ereignisse]);
-  await srv.warteBis(t, () => attrappe.anfragen.some((anfrage) => anfrage.path === "/v2/calls" && istEl(anfrage) && anfrage.roh.includes(callId)), [attrappe.ereignisse]);
-  return callId;
+  await sende(callId, "call.hangup");
+  if (elBeinGewaehlt(callId)) {
+    await srv.warteBis(t, () => aktionen(attrappe, elVon(callId), "hangup").length > 0, [attrappe.ereignisse]);
+    await sende(callId, "call.hangup", elVon(callId));
+  }
+  await srv.warteBis(t, async () => (await srv.sql(LEITUNGSPLATZ_SQL, [callId])).rows.length === 0);
 }
 
-async function beendeAnruf(t, callId) {
-  await sende(callId, "call.hangup");
-  await umgebung.srv.warteBis(t, async () => (await anrufIn(callId)).status !== "active");
+async function angenommenerAnruf(t, extra) {
+  const { srv, attrappe } = umgebung;
+  const bisher = sprachAnfragen().length;
+  const callId = await neuerAnruf(extra);
+  t.after(() => beideLeitungenAuflegen(t, callId));
+  assert.equal((await sende(callId, "call.answered")).status, HTTP_OK);
+  await srv.warteBis(t, () => aktionen(attrappe, calleeVon(callId), "playback_start").length > 0, [attrappe.ereignisse]);
+  await srv.warteBis(t, () => elBeinGewaehlt(callId), [attrappe.ereignisse]);
+  return { callId, ansagen: () => sprachAnfragen().slice(bisher) };
 }
 
 const FAELLE = [
@@ -206,23 +226,21 @@ const FAELLE = [
 const stimmeVon = (anfrage) => anfrage.path.split("/")[3];
 
 for (const [fall, extra] of FAELLE) {
-  test(`5183-K1: ${fall} -> nach dem Vorspann traegt die Init-Antwort keine Eroeffnung, die der Agent sprechen koennte`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const callId = await angenommenerAnruf(t, extra);
-    const { text: gesprochen } = koerper(sprachAnfragen().at(-1));
+  test(`5183-K1/K2: ${fall} -> der Angerufene hoert die Eroeffnung genau einmal, und der Agent spricht mit derselben Stimme weiter`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const { callId, ansagen } = await angenommenerAnruf(t, extra);
     const antwort = await init(await anrufIn(callId));
-    assert.equal(antwort.conversation_config_override.agent.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
-    assert.equal(antwort.dynamic_variables.eroeffnung, "");
-    assert.equal(antwort.dynamic_variables.eroeffnung_gesagt, gesprochen);
-    await beendeAnruf(t, callId);
-  });
-
-  test(`5183-K2: ${fall} -> Vorspann und Agent sprechen mit derselben Stimme`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const callId = await angenommenerAnruf(t, extra);
-    const vorspannStimme = stimmeVon(sprachAnfragen().at(-1));
+    assert.equal(ansagen().length, EINMAL, "die Eroeffnung wird genau einmal vertont");
+    assert.equal(aktionen(umgebung.attrappe, calleeVon(callId), "playback_start").length, EINMAL, "die Eroeffnung wird genau einmal abgespielt");
+    const [ansage] = ansagen();
+    const { text: gesprochen } = koerper(ansage);
+    const { conversation_config_override: override, dynamic_variables: variablen } = antwort;
+    assert.ok(gesprochen.length > 0);
+    assert.equal(override.agent.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
+    assert.equal(variablen.eroeffnung, "", "nach dem Vorspann hat der Agent keine Eroeffnung mehr zu sprechen");
+    assert.equal(variablen.eroeffnung_gesagt, gesprochen, "der Agent kennt den Satz, den der Angerufene gehoert hat");
+    const vorspannStimme = stimmeVon(ansage);
     assert.ok(vorspannStimme.length > 0);
-    const antwort = await init(await anrufIn(callId));
-    assert.equal(antwort.conversation_config_override.tts.voice_id, vorspannStimme);
-    await beendeAnruf(t, callId);
+    assert.equal(override.tts.voice_id, vorspannStimme, "Vorspann und Agent sprechen mit derselben Stimme");
   });
 }
 

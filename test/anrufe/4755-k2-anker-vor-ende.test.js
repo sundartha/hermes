@@ -21,14 +21,12 @@ test("4755 K2: meldet ElevenLabs Dauer 0, behaelt der beendete Anruf den Zeitpun
   const abgehobenUm = call.answeredAt;
   const { el, store, gebucht, ereignisse } = baueHarness(state);
   const ankerBeimEnde = [];
-  for (const schreiber of ["endCallRecord", "setCallEndedAt"]) {
-    const original = store[schreiber];
-    store[schreiber] = (...args) => {
-      const ergebnis = original(...args);
-      ankerBeimEnde.push({ status: call.status, answeredAt: call.answeredAt });
-      return ergebnis;
-    };
-  }
+  const { beendeAnrufEinmal } = store;
+  store.beendeAnrufEinmal = async (...args) => {
+    const ergebnis = await beendeAnrufEinmal(...args);
+    ankerBeimEnde.push({ status: call.status, answeredAt: call.answeredAt });
+    return ergebnis;
+  };
 
   await withFetch(
     async () => ({ ok: true, status: HTTP_OK, json: async () => GESPRAECH_OHNE_ANNAHME }),

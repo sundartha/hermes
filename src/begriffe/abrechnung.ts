@@ -66,6 +66,17 @@ export const MODEL_PRICE_RATE_FIELDS = Object.freeze([
   "outPerMTok",
 ] as const);
 
+export type ModellRaten = Record<(typeof MODEL_PRICE_RATE_FIELDS)[number], number>;
+
+export interface ModellPreis extends ModellRaten {
+  langerPrompt?: ModellRaten & { ueberTokens: number };
+}
+
+export function ratenFuerPrompt(preis: ModellPreis, promptTokens: number): ModellRaten {
+  const langerPrompt = Object.hasOwn(preis, "langerPrompt") ? preis.langerPrompt : undefined;
+  return langerPrompt !== undefined && promptTokens > langerPrompt.ueberTokens ? langerPrompt : preis;
+}
+
 export interface SummierbareZeile {
   reife?: string | undefined;
   betragMikroCents?: number | null | undefined;

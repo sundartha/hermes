@@ -75,6 +75,12 @@ const abgerechneteZeile = (t, callId) =>
     return zeile.abgerechnet && zeile;
   });
 
+const beendeteZeile = (t, callId) =>
+  srv.warteBis(t, async () => {
+    const zeile = await zeileVon(callId);
+    return zeile.status !== "active" && zeile;
+  });
+
 const auflegungen = (callId) => anbieterPfade.filter((pfad) => pfad === auflegePfad(callId)).length;
 
 test("Max-Dauer-Wache: ohne Stoerung endet der abgelaufene Anruf failed mit max-duration-cap und wird genau einmal aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -94,7 +100,9 @@ test("Max-Dauer-Wache: scheitert das Schreiben des Endes, bleibt der Anruf aktiv
 });
 
 test("Max-Dauer-Wache: hat eine andere Instanz den Anruf zuerst beendet, legt die Wache nicht auf und Status und Endezeit bleiben die der anderen Instanz", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { status, ende } = await abgerechneteZeile(t, ANDERE_INSTANZ_ZUERST);
+  const { status, ende } = await beendeteZeile(t, ANDERE_INSTANZ_ZUERST);
+  await srv.warteBis(t, () => auflegungen(OHNE_STOERUNG) > 0);
+  await srv.abschlussAbwarten();
   assert.equal(auflegungen(ANDERE_INSTANZ_ZUERST), 0, "die Wache legt keinen Anruf auf, den eine andere Instanz schon beendet hat");
   assert.deepEqual({ status, ende }, { status: "completed", ende: ENDE_DER_ANDEREN_INSTANZ });
 });

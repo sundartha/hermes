@@ -51,18 +51,6 @@ const cookieFor = (id) => `${SESSION_COOKIE_NAME}=${encodeURIComponent(signValue
 
 function fakeBilling(spy = {}) {
   return {
-    createCustomer: async () => ({ customerId: CUSTOMER }),
-    createSetupCheckoutSession: async (p) => {
-      spy.successUrl = p.successUrl;
-      return { url: "https://stripe.test/c/cs_bk5", sessionId: SESSION };
-    },
-    listOpenCheckoutSessions: async () => [],
-    expireCheckoutSession: async () => {},
-    createSubscriptionCheckoutSession: async (p) => {
-      spy.subCheckoutParams = p;
-      spy.successUrl = p.oberflaeche?.successUrl;
-      return { url: "https://stripe.test/c/cs_bk5", sessionId: SESSION };
-    },
     getCheckoutSessionResult: async () => ({
       customerId: CUSTOMER,
       paymentMethodId: PAYMENT_METHOD,
@@ -156,11 +144,6 @@ async function setup({ activated = false } = {}) {
 }
 
 const getState = (s) => request("GET", `${s.base}/api/self-service/state`, { cookie: s.cookie });
-const setupCheckout = (s, plan) =>
-  request("POST", `${s.base}/api/self-service/billing/setup-checkout`, {
-    cookie: s.cookie,
-    body: { plan },
-  });
 const billingReturn = (s, query) =>
   request("GET", `${s.base}/api/self-service/billing/return?${query}`, { cookie: s.cookie });
 
@@ -216,18 +199,6 @@ test("(2) /state vor Abo -> kein Plan, kein quota, keine Nummer, keine Karte", a
     assert.equal(body.quota, null);
     assert.equal(body.agent.number, "");
     assert.equal(body.hasCard, false);
-  } finally {
-    await s.close();
-  }
-});
-
-test("(3) setup-checkout {plan:starter} -> successUrl traegt &plan=starter, Price im Checkout", async () => {
-  const s = await setup();
-  try {
-    const res = await setupCheckout(s, PLAN);
-    assert.equal(res.status, 200);
-    assert.equal(s.billingSpy.successUrl.includes(`&plan=${PLAN}`), true);
-    assert.equal(s.billingSpy.subCheckoutParams.priceId, "price_starter");
   } finally {
     await s.close();
   }
