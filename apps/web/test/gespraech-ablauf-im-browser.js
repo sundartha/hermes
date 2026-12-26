@@ -711,7 +711,7 @@ function storageAndSizeTests({ inTab, tools, layout }) {
   }
 }
 
-export function conversationTests(layout) {
+function conversationBench(layout) {
   let site;
   let server;
   let browser;
@@ -741,15 +741,23 @@ export function conversationTests(layout) {
     }
   }
 
-  const kit = { inTab, tools, layout, site: () => site };
+  return { inTab, tools, layout, site: () => site };
+}
+
+export function conversationTests(layout) {
+  const kit = conversationBench(layout);
   beforeAnsweringTests(kit);
   talkTests(kit);
   textTests(kit);
   hangUpTests(kit);
   endTests(kit);
   libraryTests(kit);
+  return kit;
+}
+
+export function obstacleAndLimitTests(layout) {
+  const kit = conversationBench(layout);
   obstacleTests(kit);
   dailyLimitTests(kit);
   storageAndSizeTests(kit);
-  return kit;
 }
