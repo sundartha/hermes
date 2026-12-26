@@ -45,3 +45,19 @@ padding: 40px clamp(24px, 3vw, 64px) calc(var(--boden) + 18px) !important;
 @media (max-width: 1023px) {
 & .ak-Header { margin: 0 -16px -24px 0 !important; padding-bottom: 138px !important; background-image: url(https://sundartha.com/mail/bueste-caesar.png), url(https://sundartha.com/mail/bueste-napoleon.png), url(https://sundartha.com/mail/bueste-socrates.png), url(https://sundartha.com/mail/bueste-aphrodite.png), url(https://sundartha.com/mail/bueste-marcus.png) !important; background-position: left -12px bottom -3px, left 83px bottom -3px, left 160px bottom -3px, left 246px bottom -3px, left 332px bottom -3px !important; background-size: auto 136px, auto 114px, auto 136px, auto 136px, auto 136px !important; background-repeat: no-repeat !important; }
 }
+/* Seiten ohne Bildfeld (Code, Passwort, Freigabe): dieselbe Szene im Hintergrund */
+@media (min-width: 1024px) {
+&:not(:has(+ [data-hak-custom-html])) {
+--hoch: clamp(300px, 50vh, 600px) !important;
+justify-content: start !important;
+padding-left: max(24px, calc(50vw - 440px - clamp(24px, 3vw, 64px))) !important;
+background-color: #55222e !important;
+background-image: linear-gradient(#c9993f 0 7px, #efe7d8 7px 10px, #8f3a2c 10px 17px, #efe7d8 17px 19px, transparent 19px), url(https://sundartha.com/mail/bueste-caesar.png), url(https://sundartha.com/mail/bueste-napoleon.png), url(https://sundartha.com/mail/bueste-socrates.png), url(https://sundartha.com/mail/bueste-aphrodite.png), url(https://sundartha.com/mail/bueste-marcus.png), url(https://sundartha.com/mail/bueste-alexander.png), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36'%3E%3Crect width='36' height='36' fill='%232c1118'/%3E%3Cpath d='M18 2 34 18 18 34 2 18z' fill='%23c9a45c'/%3E%3Cpath d='M18 11 25 18 18 25 11 18z' fill='%238f3a2c'/%3E%3Cpath d='M0 0h5v5H0zM31 0h5v5h-5zM0 31h5v5H0zM31 31h5v5h-5z' fill='%23efe6d2'/%3E%3C/svg%3E"), linear-gradient(#2c1118, #2c1118) !important;
+background-position: 0 0, left calc(50vw + var(--hoch) * -0.100) bottom calc(var(--boden) + 18px - var(--hoch) * .023), left calc(50vw + var(--hoch) * 0.582) bottom calc(var(--boden) + 18px - var(--hoch) * .023), left calc(50vw + var(--hoch) * 1.140) bottom calc(var(--boden) + 18px - var(--hoch) * .023), left calc(50vw + var(--hoch) * 1.760) bottom calc(var(--boden) + 18px - var(--hoch) * .023), left calc(50vw + var(--hoch) * 2.380) bottom calc(var(--boden) + 18px - var(--hoch) * .023), left calc(50vw + var(--hoch) * 3.000) bottom calc(var(--boden) + 18px - var(--hoch) * .023), 0 calc(100% - var(--boden)), 0 100% !important;
+background-size: 100% 22px, auto var(--hoch), auto calc(var(--hoch) * .84), auto var(--hoch), auto var(--hoch), auto var(--hoch), auto var(--hoch), 18px 18px, 100% var(--boden) !important;
+background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, repeat-x, no-repeat !important;
+}
+}
+}
+@font-face { font-family: 'Instrument Serif'; font-style: normal; font-weight: 400; font-display: swap; src: url(https://fonts.gstatic.com/s/instrumentserif/v5/jizBRFtNs2ka5fXjeivQ4LroWlx-6zUTjnTLgNs.woff2) format('woff2'); }
+.ak-Background {
