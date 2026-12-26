@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
 import { makeCallFinish } from "../../src/anrufe/eingang.ts";
-import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { legeAnrufeAn, makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 import { bisAngehalten, ohneZuWarten } from "../gemeinsam/speicher-mit-haltestellen.js";
 import { markeSaeen, markenLesen } from "../gemeinsam/ausfall-speicher.js";
 
@@ -79,12 +79,6 @@ function anrufBeenden({ store, call, mailer, messaging }) {
   return finish.finishCall(call);
 }
 
-function mitAnrufen(speicher, calls) {
-  return new Proxy(speicher, {
-    get: (ziel, name) => (name === "exportTenantDataGelesen" ? async () => ({ calls }) : Reflect.get(ziel, name)),
-  });
-}
-
 function runnerMitHaltbaremAnruf(db) {
   let schlange = Promise.resolve();
   const halt = { an: false, angekommen: Promise.withResolvers(), ende: Promise.withResolvers() };
@@ -131,8 +125,9 @@ async function stoerungAufBeidenInstanzen(code) {
   const seit = "2026-08-27T16:00:00.000Z";
   await markeSaeen(db, { code, firstSeenAt: seit, lastSeenAt: seit });
   const calls = gescheiterteAnrufe(code);
+  await legeAnrufeAn(db, calls);
   const { gesendet, mailer, messaging } = versandZaehlen();
-  const beenden = () => Promise.all([a, b].map((instanz) => anrufBeenden({ store: mitAnrufen(instanz, calls), call: calls.at(-1), mailer, messaging })));
+  const beenden = () => Promise.all([a, b].map((instanz) => anrufBeenden({ store: instanz, call: calls.at(-1), mailer, messaging })));
   return { gesendet, beenden };
 }
 

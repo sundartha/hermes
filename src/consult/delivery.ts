@@ -1,7 +1,5 @@
-import { makeKonsultPlaetze } from "../utils/konsult-plaetze.ts";
-import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import { AUSWERTUNG } from "../begriffe/auswertung.ts";
-import { jetztMs, schlafe } from "../utils/zeitquelle.ts";
+import { makeKonsultPlaetze, jetztMs, schlafe } from "../utils/eingang.ts";
+import { ANRUF_AKTIV, AUSWERTUNG } from "../begriffe/eingang.ts";
 
 interface KonsultPlaetze {
   belegen(anfrage: {

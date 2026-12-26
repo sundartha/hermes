@@ -7,7 +7,7 @@ import { parseArgs } from "node:util";
 import { mitVerbindung } from "../../test/gemeinsam/echtes-postgres.js";
 import { ERSATZ_WERTE_BESTAND } from "./arten.mjs";
 import { findeAbbildIn, nurFertigImZiel, schreibeBestandAbbild } from "./bestand-abbild.mjs";
-import { zaehleBestand } from "./bestand-datenbank.mjs";
+import { groesse, zaehleBestand } from "./bestand-datenbank.mjs";
 import { STUFEN, teileVon } from "./bestand-stufen.mjs";
 import { laufeMitDateien } from "./lauf.mjs";
 import { legeAbbildAb, leseSekunden, leseZeile, mitAufbau, pruefeObAllesLaeuft, STARTABGLEICH_FRIST_S, starteAlsProgramm } from "./nachbau.mjs";
@@ -72,9 +72,10 @@ async function fuelleOrdner(ordner, aufbau, { stufe, abschnitt, k6Befehl, fristS
   await warteAufNacharbeit(aufbau, { fristS, signal });
   const gezaehlt = await zaehleGenau(aufbau, { stufe, sollKunden: kundenAb + kunden, wann: `nach Teil ${teil}` });
   const { migration } = await leseZeile(aufbau.datenbank, MIGRATION_SQL);
+  const datenbankBytes = await mitVerbindung(aufbau.datenbankAlsHermes, groesse);
   return schreibeBestandAbbild(ordner, {
     schreibe: (abbild) => legeAbbildAb(aufbau, { abbild, signal }),
-    angaben: { stufe, ...gezaehlt, commit: aufbau.commit, migration },
+    angaben: { stufe, ...gezaehlt, commit: aufbau.commit, migration, datenbankBytes },
   });
 }
 

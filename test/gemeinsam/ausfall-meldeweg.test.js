@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { meldeBetreiberAlarm, meldeVollBefund, reportSystematicOutage, runOutageRecoverySweep } from "../../src/anrufe/eingang.ts";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { PLATFORM_NUMBER_PURPOSE } from "../../src/begriffe/nummern-vergabe.ts";
-import { ausfallSpeicher } from "./ausfall-speicher.js";
+import { ausfallSpeicher, liestAnrufe } from "./ausfall-speicher.js";
 
 const FENSTER_MS = 3600000;
 const EINGANG_URL = "https://eingang.example.test/geheimer-eingang-q7x9";
@@ -324,16 +324,32 @@ function uebergabeGescheitert({ id, tenantId, endedAt }) {
   };
 }
 
-function erstLesenWennAlleDaSind(store, anzahl) {
-  const alleDa = Promise.withResolvers();
-  let angekommen = 0;
-  const lesen = async (...eingabe) => {
-    angekommen += 1;
-    if (angekommen === anzahl) alleDa.resolve();
-    await alleDa.promise;
-    return store.exportTenantDataGelesen(...eingabe);
-  };
-  return Object.create(store, { exportTenantDataGelesen: { value: lesen } });
+async function speicherDerErstWeitermachtWennAlleGelesenHaben({ calls, anzahl }) {
+  const alleFertig = Promise.withResolvers();
+  let zaehlt = false;
+  let gelesen = 0;
+  const umRunner = (runner) => ({
+    withClient: async (arbeit) => {
+      let anrufe = false;
+      const ergebnis = await runner.withClient((client) =>
+        arbeit({
+          ...client,
+          query: (text, werte) => {
+            anrufe ||= zaehlt && liestAnrufe(text);
+            return client.query(text, werte);
+          },
+        }),
+      );
+      if (!anrufe) return ergebnis;
+      gelesen += 1;
+      if (gelesen === anzahl) alleFertig.resolve();
+      await alleFertig.promise;
+      return ergebnis;
+    },
+  });
+  const { store } = await ausfallSpeicher({ calls, umRunner });
+  zaehlt = true;
+  return { store, gelesen: () => gelesen };
 }
 
 for (const { name, anruf, anzahl, erwartet } of [
@@ -347,10 +363,11 @@ for (const { name, anruf, anzahl, erwartet } of [
     const calls = Array.from({ length: anzahl }, (_, i) =>
       anruf({ id: `call_gleich_${i}`, tenantId: "t_user_01ABC", endedAt: `2026-08-27T16:45:00.00${i}Z` }),
     );
-    const store = erstLesenWennAlleDaSind((await makeStore({ calls })).store, anzahl);
+    const { store, gelesen } = await speicherDerErstWeitermachtWennAlleGelesenHaben({ calls, anzahl });
     await Promise.all(calls.map((call) =>
       reportSystematicOutage({ store, config: CONFIG_BEIDE_RICHTUNGEN, call, audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer }),
     ));
+    assert.equal(gelesen(), anzahl, "jeder Melder hat die Anrufe gelesen, bevor einer urteilt");
     assert.deepEqual(spies.vorfaelle.map(({ id }) => id), erwartet);
     assert.ok(spies.auditCalls.length > 0, "der Melder hat die Anrufe beurteilt");
   });

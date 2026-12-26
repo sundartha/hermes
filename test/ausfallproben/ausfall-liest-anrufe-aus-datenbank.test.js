@@ -1,75 +1,65 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { BOOTSTRAP_TENANT_ID, makePgTestStore } from "../pg-helpers.js";
+import { runOutageRecoverySweep } from "../../src/anrufe/eingang.ts";
 import { speicherBereiche } from "../../src/store.js";
+import { anrufLesungenBeobachten, ausfallSpeicher } from "../gemeinsam/ausfall-speicher.js";
+import { BOOTSTRAP_TENANT_ID, legeAnrufeAn, makePgTestStore } from "../pg-helpers.js";
 
-const ZEILEN_LESEN = "FROM call WHERE tenant_id";
 const MINUTE_MS = 60_000;
+const FENSTER_MS = 60 * MINUTE_MS;
+const JETZT_MS = Date.parse("2026-09-11T12:00:00.000Z");
+const VORHIN = new Date(JETZT_MS - MINUTE_MS).toISOString();
 const BUCKET = "not-placed:invite-403";
+const CONFIG = { billing: { outageAlertWindowMs: FENSTER_MS, betterstackAlertUrl: "" } };
 
-const ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, from_e164, to_e164, goal,
-  started_at, ended_at, max_duration_s, provider, failure_reason)
-  VALUES ($1, $2, $3, 'outbound', 'failed', '+4930555000001', '+4915155512345', 'Testziel', $4, $5, 600, 'telnyx', $6)`;
+const anruf = (felder) => ({ id: "call_andere_instanz", tenantId: BOOTSTRAP_TENANT_ID, direction: "outbound", endedAt: VORHIN, ...felder });
 
-async function legeAnrufAnderenInstanzAn(db, id) {
-  const jetzt = new Date(Date.now() - MINUTE_MS).toISOString();
-  await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [BOOTSTRAP_TENANT_ID]);
-  await db.query(ANRUF_SQL, [id, BOOTSTRAP_TENANT_ID, `tok_${id}`, jetzt, jetzt, `${BUCKET}-D51`]);
+async function mitAnrufEinerAnderenInstanz({ call, outageAlerts }) {
+  const beobachtet = anrufLesungenBeobachten((await makePgTestStore()).db);
+  const speicher = await ausfallSpeicher({ db: beobachtet.db, outageAlerts });
+  await legeAnrufeAn(speicher.db, [call]);
+  return { ...speicher, stoeren: beobachtet.stoeren };
 }
 
-async function offeneCodes(db) {
-  const { rows } = await db.query("SELECT code FROM outage_alert WHERE closed_at IS NULL ORDER BY code");
-  return rows.map(({ code }) => code);
-}
+test("AUSFALL-SQL-ERHOLUNG: der erfolgreiche Anruf einer anderen Instanz beendet den Ausfall, bei Lesefehler wirft der Lauf und der Ausfall bleibt offen", async () => {
+  const aufbau = { call: anruf({ answeredAt: VORHIN }), outageAlerts: [{ code: BUCKET, firstSeenAt: VORHIN }] };
+  const lauf = ({ store }) => runOutageRecoverySweep({ store, config: CONFIG, audit: () => {}, nowMs: JETZT_MS });
 
-async function mitZweiteInstanz(lauf) {
-  const { store, db, runner } = await makePgTestStore();
-  let an = false;
-  const client = {
-    query: async (text, params) => {
-      if (an && text.includes(ZEILEN_LESEN)) throw new Error("ausfall-lesen-ausgefallen");
-      return db.query(text, params);
-    },
-    exec: (sql) => db.exec(sql),
-  };
-  runner.withClient = (fn) => fn(client);
-  return lauf({ db, store, lesefehler: (wert) => { an = wert; } });
-}
+  const gestoert = await mitAnrufEinerAnderenInstanz(aufbau);
+  gestoert.stoeren();
+  await assert.rejects(lauf(gestoert), /anrufe-lesen-ausgefallen/);
+  assert.equal((await gestoert.marken())[0].closedAt, null);
 
-test("AUSFALL-SQL-ZUSTAND: der Zustand des Ausfallberichts enthaelt Anrufe einer anderen Instanz und wirft bei Lesefehler", async () => {
-  await mitZweiteInstanz(async ({ db, store, lesefehler }) => {
-    await legeAnrufAnderenInstanzAn(db, "call_ausfall_zustand");
-    const { ausfall } = speicherBereiche(store);
-    const zustand = await ausfall.offeneAusfallZustand();
-    assert.deepEqual(zustand.calls.map((anruf) => anruf.id), ["call_ausfall_zustand"]);
-    assert.deepEqual(zustand.outageAlerts, []);
-    lesefehler(true);
-    await assert.rejects(ausfall.offeneAusfallZustand(), /ausfall-lesen-ausgefallen/);
-  });
+  const lesbar = await mitAnrufEinerAnderenInstanz(aufbau);
+  await lauf(lesbar);
+  assert.ok((await lesbar.marken())[0].closedAt, "der Ausfall ist beendet");
 });
 
 test("AUSFALL-SQL-URTEIL: das Urteil sieht Anrufe einer anderen Instanz, bei Lesefehler wirft es und setzt keinen Marker", async () => {
-  await mitZweiteInstanz(async ({ db, store, lesefehler }) => {
-    await legeAnrufAnderenInstanzAn(db, "call_ausfall_urteil");
-    const { ausfall } = speicherBereiche(store);
-    const gesehen = [];
-    const eingabe = {
+  const aufbau = { call: anruf({ failureReason: `${BUCKET}-D51` }), outageAlerts: [] };
+  const urteilen = async ({ store }, gesehen) =>
+    speicherBereiche(store).ausfall.urteilClaimen({
       bucket: BUCKET,
-      nowMs: Date.now(),
+      nowMs: JETZT_MS,
+      windowMs: FENSTER_MS,
       beurteile: ({ calls }) => {
-        gesehen.push(...calls.map((anruf) => anruf.id));
+        gesehen.push(...calls.map((call) => call.failureReason));
         return "alarm";
       },
       istAlarm: (ergebnis) => ergebnis === "alarm",
-    };
-    lesefehler(true);
-    await assert.rejects(ausfall.urteilClaimen(eingabe), /ausfall-lesen-ausgefallen/);
-    assert.deepEqual(gesehen, []);
-    assert.deepEqual(await offeneCodes(db), []);
-    lesefehler(false);
-    assert.equal(await ausfall.urteilClaimen(eingabe), "alarm");
-    assert.deepEqual(gesehen, ["call_ausfall_urteil"]);
-    assert.deepEqual(await offeneCodes(db), [BUCKET]);
-  });
+    });
+
+  const gestoert = await mitAnrufEinerAnderenInstanz(aufbau);
+  gestoert.stoeren();
+  const ungesehen = [];
+  await assert.rejects(urteilen(gestoert, ungesehen), /anrufe-lesen-ausgefallen/);
+  assert.deepEqual(ungesehen, []);
+  assert.deepEqual(await gestoert.marken(), []);
+
+  const lesbar = await mitAnrufEinerAnderenInstanz(aufbau);
+  const gesehen = [];
+  assert.equal(await urteilen(lesbar, gesehen), "alarm");
+  assert.deepEqual(gesehen, [`${BUCKET}-D51`]);
+  assert.deepEqual((await lesbar.marken()).map(({ code }) => code), [BUCKET]);
 });

@@ -165,6 +165,21 @@ export async function legeNummernAn(speicherOderDb, { numbers = [], provisioning
   }
 }
 
+const OHNE_SPALTE_IN_CALL = new Set(["transcript", "actionItemIds"]);
+const mitMillisekunden = (zeitpunkt) => (zeitpunkt ? new Date(zeitpunkt).toISOString() : null);
+
+export async function legeAnrufeAn(db, calls) {
+  const { fuegeBestandszeileEin } = await import("./gemeinsam/pglite-bestand.js");
+  for (const [index, call] of calls.entries()) {
+    const anruf = Object.fromEntries(Object.entries(call).filter(([feld]) => !OHNE_SPALTE_IN_CALL.has(feld)));
+    const endedAt = mitMillisekunden(anruf.endedAt);
+    const werte = { streamToken: `st_${anruf.id}`, status: "completed", startedAt: endedAt, ...anruf, endedAt };
+    await db.query("INSERT INTO tenant (id, status) VALUES ($1, 'active') ON CONFLICT (id) DO NOTHING", [anruf.tenantId]);
+    await db.query("SELECT set_config('app.current_tenant', $1, false)", [anruf.tenantId]);
+    await fuegeBestandszeileEin(db, "calls", { werte, pfad: `calls.${index}` });
+  }
+}
+
 export const auftraegeIn = async (db) =>
   (await db.query("SELECT id, status, last_error FROM provisioning_job ORDER BY id")).rows.map((zeile) => ({ id: zeile.id, status: zeile.status, lastError: zeile.last_error }));
 

@@ -6,8 +6,7 @@ import { createSecondaryLlmClient, forcedTool, metrics } from "../elevenlabs/reg
 import { texteErzeugt, zusammenfassungUebersetzt } from "../store.js";
 import { maskRestrictedText } from "../sperrdaten/eingang.ts";
 import { spracheVon } from "../i18n/eingang.ts";
-import { fehlerText } from "../utils/fehler-text.ts";
-import { jetztMs } from "../utils/zeitquelle.ts";
+import { fehlerText, jetztMs } from "../utils/eingang.ts";
 
 const UEBERSETZUNG_TOOL = "uebersetzung";
 const UEBERSETZUNG_MAX_TOKENS = 5200;
