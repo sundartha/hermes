@@ -10,6 +10,7 @@ import {
   RUNNING_SUBSCRIPTION,
   SHOWN,
   SKIP,
+  STORAGE_LOCKED,
   assertMessageWithContact,
   json,
   leadsToSignIn,
@@ -552,7 +553,6 @@ describe("/app/bezahlen: Der Kunde ersetzt sein Zahlungsmittel durch eines, das 
 
 const RESTORED_FROM_CACHE = `dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))`;
 const STAYS_ON_PAGE = Object.freeze({ status: 204 });
-const STORAGE_LOCKED = `Object.defineProperty(window, "sessionStorage", { get() { throw new DOMException("gesperrt", "SecurityError"); } });`;
 const CANCEL_NOW = /^Jetzt kündigen$/i;
 const SIGN_IN_TO_CANCEL = /^Zum Kündigen anmelden$/i;
 const RETRY = /erneut/i;

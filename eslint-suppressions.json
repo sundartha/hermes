@@ -26,7 +26,7 @@
   },
   "apps/web/src/lib/api.js": {
     "id-length": {
-      "count": 4
+      "count": 2
     }
   },
   "apps/web/src/lib/i18n.js": {
@@ -43,16 +43,7 @@
     }
   },
   "apps/web/src/lib/render.js": {
-    "id-length": {
-      "count": 3
-    },
     "max-params": {
-      "count": 1
-    },
-    "no-magic-numbers": {
-      "count": 1
-    },
-    "no-param-reassign": {
       "count": 1
     }
   },
@@ -64,17 +55,14 @@
   "apps/web/src/lib/subscribe.js": {
     "no-magic-numbers": {
       "count": 1
-    },
-    "no-param-reassign": {
-      "count": 6
     }
   },
   "apps/web/test/api.test.js": {
     "id-length": {
-      "count": 10
+      "count": 7
     },
     "no-magic-numbers": {
-      "count": 2
+      "count": 1
     }
   },
   "apps/web/test/links.test.js": {
@@ -87,36 +75,8 @@
       "count": 7
     }
   },
-  "apps/web/test/render.test.js": {
-    "id-length": {
-      "count": 4
-    },
-    "no-magic-numbers": {
-      "count": 69
-    },
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "apps/web/test/settings.test.js": {
-    "id-length": {
-      "count": 7
-    },
-    "no-magic-numbers": {
-      "count": 2
-    },
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "apps/web/test/subscribe.test.js": {
-    "id-length": {
-      "count": 21
-    },
     "no-magic-numbers": {
-      "count": 8
-    },
-    "no-restricted-syntax": {
       "count": 3
     }
   },
