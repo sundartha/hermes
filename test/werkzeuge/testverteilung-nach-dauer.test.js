@@ -40,9 +40,10 @@ function dauernDatei(dauern) {
   return pfad;
 }
 
-async function verteilen(dateien, { dauern, teile } = {}) {
+async function verteilen(dateien, { dauern, teile, gleichzeitig } = {}) {
   const argumente = ["verteilen"];
   if (teile !== undefined) argumente.push("--teile", String(teile));
+  if (gleichzeitig !== undefined) argumente.push("--gleichzeitig", String(gleichzeitig));
   if (dauern !== undefined) argumente.push("--dauern", typeof dauern === "string" ? dauern : dauernDatei(dauern));
   const lauf = await werkzeug([...argumente, ...dateien]);
   assert.equal(lauf.status, 0, `node tools/testverteilung.mjs ${argumente.join(" ")} <dateien> endet mit 0 und gibt die Teile als JSON aus; stderr: ${lauf.fehler}`);
@@ -69,6 +70,27 @@ test("Nach Dauer absteigend, jede Datei in den Teil mit der kleinsten Summe: 2 T
   const { teile } = await verteilen([d, c, b, a], { teile: 2, dauern: { [a]: 5, [b]: 4, [c]: 3, [d]: 3 } });
   assert.deepEqual(sortiert(teile), [[a, d], [b, c]], "Teil 1 = a, d; Teil 2 = b, c");
 });
+
+test("Laufen in einem Teil 2 Dateien gleichzeitig, zählt, wann der Teil fertig ist: a=4, b=4, x=6, y=6, z=8 ergeben a+z (fertig nach 8) und b+x+y (fertig nach 10)", { timeout: ZEITGRENZE_MS }, async () => {
+  const [a, b, x, y, z] = dateienVon(["a", "b", "x", "y", "z"]);
+  const dauern = { [a]: 4, [b]: 4, [x]: 6, [y]: 6, [z]: 8 };
+  const { teile } = await verteilen([a, b, x, y, z], { teile: 2, gleichzeitig: 2, dauern });
+  assert.deepEqual(sortiert(teile), [[a, z], [b, x, y]], "Nach gleicher Summe wären es a+b+z und x+y: z startete als letzte Datei erst nach 4, und der Teil wäre erst nach 12 fertig");
+});
+
+for (const [fall, dauerVon] of [
+  ["mit Dauern", (nummer) => nummer + 1],
+  ["ohne Dauern", undefined],
+]) {
+  test(`Laufen in einem Teil 4 Dateien gleichzeitig, ${fall}: Es bleiben 40 Teile, keiner ist leer, jede Datei steht in genau einem`, { timeout: ZEITGRENZE_MS }, async () => {
+    const dateien = Array.from({ length: MEHR_DATEIEN_ALS_TEILE }, (_, nummer) => `test/teil/datei-${nummer}.test.js`);
+    const dauern = dauerVon && Object.fromEntries(dateien.map((datei, nummer) => [datei, dauerVon(nummer)]));
+    const { teile } = await verteilen(dateien, { gleichzeitig: 4, dauern });
+    assert.equal(teile.length, HOECHSTENS_TEILE, `${HOECHSTENS_TEILE} Teile`);
+    assert.ok(teile.every((teil) => teil.length > 0), "kein Teil ist leer");
+    pruefeJedeDateiGenauEinmal(teile, dateien);
+  });
+}
 
 test("Eine Datei ohne Messwert bekommt den Median der übrigen Messwerte, nicht 0, 1 oder den Mittelwert", { timeout: ZEITGRENZE_MS }, async () => {
   const [a, b, c, ohneMesswert] = dateienVon(["a", "b", "c", "n"]);
