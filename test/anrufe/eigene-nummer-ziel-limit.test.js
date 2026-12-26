@@ -79,8 +79,16 @@ test("EN-ZL-2: Tenant nicht gepinnt, der 4. Anruf an die eigene Nummer endet mit
   await mitServer({ env: nichtGepinnt }, (srv) => viertenAnrufAbgelehnt(srv, EIGENE_NUMMER, "ziel_limit"));
 });
 
-test("EN-ZL-2b: Schalter aus, der 4. Anruf an die eigene Nummer endet mit ziel_limit", async () => {
-  await mitServer({ env: schalterAus }, (srv) => viertenAnrufAbgelehnt(srv, EIGENE_NUMMER, "ziel_limit"));
+test("EN-ZL-2b: Schalter aus, Anrufe an die eigene Nummer sind keine Eigenanrufe und der 4. endet mit ziel_limit", async () => {
+  await mitServer({ env: schalterAus }, async (srv) => {
+    await viertenAnrufAbgelehnt(srv, EIGENE_NUMMER, "ziel_limit");
+    const antwort = await abrufMitFrist(`${srv.localUrl}/api/state`);
+    const { calls } = await antwort.json();
+    assert.deepEqual(
+      calls.map(({ to, calleeIsOwner }) => ({ to, calleeIsOwner })),
+      Array.from({ length: ZIEL_DECKEL }, () => ({ to: EIGENE_NUMMER, calleeIsOwner: false })),
+    );
+  });
 });
 
 test("SG-09 externe Nummer nach 3 Anrufen in 24 h bleibt blockiert (ziel_limit)", async () => {
