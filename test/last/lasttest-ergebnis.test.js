@@ -1,83 +1,21 @@
 import assert from "node:assert/strict";
-import { once } from "node:events";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
-import { delimiter, dirname, join, relative, resolve } from "node:path";
+import { dirname, relative, resolve } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
-import { neuerTempOrdner } from "../gemeinsam/temp-ordner.mjs";
-import { artJobs, ladeLasttest, lastlaufSchritt, umgebungImSchritt, VON_HAND } from "../helpers/lasttest-reihe.js";
-import { ABGEBROCHEN, GRUEN, ROT, bashSchritt, laufendeSchritte, runnerUmgebung, textMitAusdruecken } from "../helpers/workflow-ausdruck.js";
-import { COMMIT, messwertAntwort, ZUGAENGE } from "./staging-zugaenge.js";
+import { umgebungImSchritt } from "../helpers/lasttest-reihe.js";
+import { ABGEBROCHEN, GRUEN, ROT, laufendeSchritte, textMitAusdruecken } from "../helpers/workflow-ausdruck.js";
+import { fahreEchtenLastlaufSchritt, GUTE_MESSUNG } from "./lasttest-lauf-welt.js";
+import { DATENBANK_ID, RENDER_GEHEIM } from "./render-metriken.js";
+import { COMMIT } from "./staging-zugaenge.js";
 
-const pfad = (name) => fileURLToPath(new URL(name, import.meta.url));
-const WURZEL = pfad("../..");
-const VORSPANN = new URL("./staging-netz-vorspann.mjs", import.meta.url).href;
-const K6_ATTRAPPE = pfad("./k6-attrappe-datei.mjs");
-const AUSFUEHRBAR = 0o755;
-const LASTLAUF_BEFEHL = ["scripts/last/staging.mjs", "k6"];
-const GUTE_MESSUNG = { fehlerquoteProzent: 0, verloreneAnrufe: 0, wartezeitSekunden: 1, routen: [{ name: "route_place_call", budgetMs: 1000, istMs: 100 }] };
 const K6_BEENDET_DEN_LAUF = ["sh", "-c", "kill -9 $PPID"];
-const GEHEIM = ["STAGING_STATUS_TOKEN", "STAGING_ERSATZ_ZUGANG", "STAGING_DATENBANK_URL", "STAGING_METRIK_URL", "STAGING_METRIK_TOKEN", "RENDER_API_KEY"];
-
-const inShell = (teile) => teile.map((teil) => `'${teil}'`).join(" ");
 const letzteZeile = (text) => {
   const zeilen = text.trim().split("\n");
   return zeilen.at(-1);
 };
 const lies = (datei) => JSON.parse(readFileSync(datei, "utf8"));
-
-async function starteMesswerte(t) {
-  const server = createServer(async (anfrage, antwort) => {
-    antwort.setHeader("content-type", "application/json");
-    antwort.end(await messwertAntwort().text());
-  });
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  t.after(() => server.close());
-  return `http://metriken.example.invalid:${server.address().port}`;
-}
-
-async function fahreEchtenLastlaufSchritt(t, art, { messung = GUTE_MESSUNG, k6, netz = {}, vorher = () => {} } = {}) {
-  const ablauf = ladeLasttest();
-  const job = artJobs(ablauf).find((eintrag) => eintrag.art === art)?.job;
-  assert.ok(job, `der Ablauf „Lasttest“ hat einen Job für die Art ${art}`);
-  const ordner = neuerTempOrdner();
-  const zugaenge = { ...ZUGAENGE, STAGING_METRIK_URL: await starteMesswerte(t) };
-  const { github, inputs } = VON_HAND(art);
-  const { STAGING_ERSATZ_ADRESSE } = zugaenge;
-  const secrets = Object.fromEntries(GEHEIM.map((name) => [name, zugaenge[name]]));
-  const lage = { github: { ...github, sha: COMMIT, workspace: ordner }, inputs, runner: { temp: ordner }, secrets, vars: { STAGING_ERSATZ_ADRESSE } };
-  const schritt = lastlaufSchritt(job);
-
-  const messungDatei = join(ordner, "messung.json");
-  writeFileSync(messungDatei, JSON.stringify(typeof messung === "function" ? messung(secrets) : messung));
-  const k6Befehl = typeof k6 === "function" ? k6(secrets) : (k6 ?? [process.execPath, K6_ATTRAPPE, messungDatei]);
-  const programme = join(ordner, "programme");
-  mkdirSync(programme);
-  const aufruf = join(ordner, "aufruf");
-  const echterLauf = inShell([process.execPath, "--import", VORSPANN, join(WURZEL, LASTLAUF_BEFEHL[0]), ...k6Befehl]);
-  writeFileSync(join(programme, "node"), `#!/bin/sh\nprintf '%s ' "$@" > '${aufruf}'\n${echterLauf}\nexit $?\n`, { mode: AUSFUEHRBAR });
-
-  const eigene = umgebungImSchritt({ ablauf, job, schritt }, lage);
-  assert.ok(eigene.ERGEBNIS_DATEI, "der Schritt nennt mit ERGEBNIS_DATEI, wohin das Ergebnis kommt");
-  const ergebnisDatei = resolve(ordner, eigene.ERGEBNIS_DATEI);
-  vorher(ergebnisDatei);
-  const umgebung = runnerUmgebung({
-    ...eigene,
-    ...netz,
-    GITHUB_SHA: COMMIT,
-    GITHUB_OUTPUT: join(ordner, "github-output"),
-    TEST_STAGING_ADRESSE: STAGING_ADRESSE,
-    PATH: `${programme}${delimiter}${process.env.PATH}`,
-  });
-  const lauf = await bashSchritt(schritt, { cwd: ordner, umgebung });
-  assert.deepEqual(readFileSync(aufruf, "utf8").trim().split(" "), LASTLAUF_BEFEHL);
-  const kurveDatei = eigene.KURVE_DATEI && resolve(ordner, eigene.KURVE_DATEI);
-  return { ...lauf, ablauf, job, lage, ordner, secrets, ergebnisDatei, kurveDatei };
-}
 
 function abgelegt({ ablauf, job, lage, ordner }, status) {
   const env = umgebungImSchritt({ ablauf, job, schritt: {} }, lage);
@@ -168,3 +106,31 @@ test("Lasttest: nennt ein unerwarteter Fehler die Zugänge, steht im Artefakt de
   assert.match(lies(lauf.ergebnisDatei).abbruch, /ENOENT/);
   ohneGeheimnis(lauf, lauf.ergebnisDatei);
 });
+
+const NICHT_LESBAR = [
+  ["antwortet Render nach der Datenbank nicht", { datenbank: "keine Antwort" }],
+  ...[401, 404, 500].map((status) => [`antwortet Render nach der Datenbank mit ${status}`, { datenbank: { status, koerper: { message: `postgres ${DATENBANK_ID} failed` } } }]),
+  ["nennt Render keinen Plan der Datenbank", { datenbank: { status: 200, koerper: { id: DATENBANK_ID, name: "hermes-staging-db" } } }],
+  ["nennt Render weder Plan noch Instanzen des Servers", { dienst: { serviceDetails: { url: STAGING_ADRESSE } } }],
+  ["antwortet Render nach der Vorabprüfung nicht mehr zum Server", { dienstNurEinmal: true }],
+];
+
+for (const [ausgang, art, messung, , code] of AUSGAENGE) {
+  test(`Lasttest: kann der Job Plan oder Datenbank von Staging nicht lesen, endet die Art ${art} trotzdem ${ausgang}, mit derselben Messung und ohne Kennung oder Zugang in Artefakt und Protokoll`, async (t) => {
+    const faelle = [["ist alles lesbar", {}], ...NICHT_LESBAR];
+    const laeufe = await Promise.all(faelle.map(async ([fall, beiRender]) => ({ fall, lauf: await fahreEchtenLastlaufSchritt(t, art, { messung, beiRender }) })));
+    const [{ lauf: lesbar }] = laeufe;
+    const { ergebnis, urteil } = lies(lesbar.ergebnisDatei);
+    for (const { fall, lauf } of laeufe) {
+      assert.equal(lauf.status, code, `${fall}: ${lauf.ausgabe}`);
+      const datei = lies(lauf.ergebnisDatei);
+      assert.deepEqual({ urteil: datei.urteil, routen: datei.ergebnis.routen, verlorene: datei.ergebnis.verloreneAnrufe }, { urteil, routen: ergebnis.routen, verlorene: ergebnis.verloreneAnrufe }, fall);
+      ohneGeheimnis(lauf, lauf.ergebnisDatei);
+      for (const geheim of RENDER_GEHEIM) {
+        assert.ok(!readFileSync(lauf.ergebnisDatei, "utf8").includes(geheim), `${fall}: ${geheim} steht im Artefakt`);
+        assert.ok(!lauf.ausgabe.includes(geheim), `${fall}: ${geheim} steht im Protokoll`);
+      }
+      assert.ok(lauf.anfragen.includes(`GET https://api.render.com/v1/postgres/${DATENBANK_ID}`), `${fall}: der Job fragt Render nach der Datenbank von Staging, gefragt hat er: ${lauf.anfragen.join(", ")}`);
+    }
+  });
+}
