@@ -16,12 +16,14 @@ const STAGING_LAUF = pfad("../../scripts/last/staging.mjs");
 const K6_ATTRAPPE = pfad("./k6-attrappe-gruen.mjs");
 const VORSPANN = new URL("./staging-netz-vorspann.mjs", import.meta.url).href;
 const MESSWERT = 37;
+const OHNE_STAU = 0;
 const PORT_OHNE_SERVER = 2;
 
 async function starteMesswertServerNurIpv4(t) {
   const server = createServer((anfrage, antwort) => {
+    const wert = anfrage.url.includes("hermes_eventloop") ? MESSWERT : OHNE_STAU;
     antwort.setHeader("content-type", "application/json");
-    antwort.end(JSON.stringify({ status: "success", data: { result: [{ value: [0, String(MESSWERT)] }] } }));
+    antwort.end(JSON.stringify({ status: "success", data: { result: [{ value: [0, String(wert)] }] } }));
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
