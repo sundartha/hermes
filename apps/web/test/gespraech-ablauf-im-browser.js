@@ -510,7 +510,7 @@ const OBSTACLES = [
 ];
 
 function obstacleTests({ inTab, tools }) {
-  const { waitForState, waitForText, answerAtOnce, waitUntilRinging } = tools;
+  const { waitForState, waitForText, answerAtOnce, hangUpAtOnce, waitUntilRinging } = tools;
 
   for (const { what, sentence, arises, isSolved } of OBSTACLES) {
     test(`${what}, steht genau das da, auf Englisch und Deutsch, und nichts geht an ElevenLabs. Danach klingelt es wieder, und ist das Hindernis weg, kann man sprechen`, () =>
@@ -530,6 +530,24 @@ function obstacleTests({ inTab, tools }) {
         await isSolved(tab);
         await answerAtOnce(tab, "de");
         await waitForState(tab, "listening", "de");
+      }));
+
+    test(`${what}, und legt man nach dem Satz auf und nimmt ohne das Hindernis gleich wieder an, bleibt „Hang up“ im neuen Gespräch stehen und beendet Gespräch und Mikrofon`, () =>
+      inTab({ beforeScripts: [SKIPPABLE_TIME, ELEVENLABS] }, async (tab) => {
+        await arises(tab);
+        await answerAtOnce(tab);
+        await waitForText(tab, WORDS.en[sentence]);
+        await hangUpAtOnce(tab);
+        await waitUntilRinging(tab);
+        await isSolved(tab);
+        await answerAtOnce(tab);
+        await waitForState(tab, "listening");
+        await tab.evaluate(`window.skipSeconds(${SOME_SECONDS})`);
+        await tab.settle();
+        assert.equal(await tab.evaluate("window.elevenLabs.lastCall().state"), "läuft", "Die Wartezeit des alten Satzes beendet das neue Gespräch");
+        await waitForState(tab, "listening");
+        await hangUpAtOnce(tab);
+        await assertCallEnded(tab);
       }));
   }
 
@@ -576,7 +594,7 @@ function dayTools({ waitForState, waitForText, answerAtOnce, waitUntilRinging })
 }
 
 function dailyLimitTests({ inTab, tools, site }) {
-  const { waitForState, waitForText, answerAtOnce, hangUpAtOnce, waitUntilRinging, reloadRingingPhone } = tools;
+  const { ask, waitForState, waitForText, answerAtOnce, hangUpAtOnce, waitUntilRinging, reloadRingingPhone } = tools;
   const { goTo, talk, assertEnoughForToday } = dayTools(tools);
 
   test("Nach drei Gesprächen an einem Tag sagt die Seite bis Mitternacht freundlich, dass für heute Schluss ist, und es klingelt wieder. Am nächsten Tag des Besuchers kann man wieder sprechen", () =>
@@ -592,6 +610,21 @@ function dailyLimitTests({ inTab, tools, site }) {
       await waitUntilRinging(tab);
       await goTo(tab, JUST_AFTER_MIDNIGHT);
       await talk(tab, 1);
+    }));
+
+  test("Legt man nach dem Satz, dass für heute Schluss ist, auf und nimmt gleich wieder an, steht er wieder etwa 7 Sekunden da", () =>
+    inTab(WITH_SKIPPABLE_TIME, async (tab) => {
+      await goTo(tab, MORNING);
+      await talk(tab, CALLS_PER_DAY);
+      await assertEnoughForToday(tab);
+      await hangUpAtOnce(tab);
+      await waitUntilRinging(tab);
+      await ask(tab, `watchErrorSentence(${JSON.stringify(WORDS.en.enough)})`);
+      await assertEnoughForToday(tab);
+      await waitUntilRinging(tab);
+      const { from, until } = await tab.evaluate("window.errorSeen");
+      const shownMs = until - from;
+      assert.ok(shownMs >= ERROR_STAYS_MS.least && shownMs <= ERROR_STAYS_MS.most, `Der zweite Satz steht ${Math.round(shownMs)} ms da statt etwa 7 Sekunden`);
     }));
 
   test("Auch nach dem Neuladen ist nach drei Gesprächen Schluss, selbst wenn das dritte noch lief. Der Browser merkt sich dafür nur den Eintrag, den die Datenschutzerklärung nennt", () =>
