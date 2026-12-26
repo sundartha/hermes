@@ -1,4 +1,4 @@
-import { MS_PER_MINUTE } from "../utils/timer.ts";
+import { MS_PER_MINUTE } from "../utils/eingang.ts";
 import type { umgebungMit } from "./umgebung.ts";
 
 const WEBHOOK_ZUSTELLUNG_LOESCHTAKT_MAX_MS = MS_PER_MINUTE;

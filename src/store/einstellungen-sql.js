@@ -1,6 +1,6 @@
 import { defaultSettings } from "./leerzustaende.js";
 import { mitRueckfallHinweis } from "../i18n/eingang.ts";
-import { loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
+import { loescheWecker, stelleWecker } from "../utils/eingang.ts";
 
 const SPALTE_JE_SCHLUESSEL = Object.freeze({
   agentName: "agent_name",

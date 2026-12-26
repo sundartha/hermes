@@ -1,14 +1,24 @@
 import * as ops from "./state-ops.js";
-import { USAGE_EVENT_KIND } from "../begriffe/abrechnung.ts";
+import {
+  USAGE_EVENT_KIND,
+  nurTelefonmenue,
+  AUSWERTUNG,
+  KOSTENPROFIL,
+} from "../begriffe/eingang.ts";
 import { MENGE_SQL } from "./nutzungsereignis-sql.ts";
-import { MS_PER_DAY, MS_PER_MINUTE, MS_PER_SECOND } from "../utils/timer.ts";
-import { angehalteneZeit, jetztDatum, jetztMs, loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
+import {
+  MS_PER_DAY,
+  MS_PER_MINUTE,
+  MS_PER_SECOND,
+  angehalteneZeit,
+  jetztDatum,
+  jetztMs,
+  loescheWecker,
+  stelleWecker,
+} from "../utils/eingang.ts";
 import { imMandanten } from "./fristen-sql.js";
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import { jeMandantMitArbeit } from "./mandant-arbeit.ts";
-import { nurTelefonmenue } from "../begriffe/call-result.ts";
-import { AUSWERTUNG } from "../begriffe/auswertung.ts";
-import { KOSTENPROFIL } from "../begriffe/kostenarten.ts";
 import { einfuegen as aktionspunktEinfuegen, neuerAktionspunkt } from "./posteingang-sql.ts";
 
 export const ZAEHLEN_SQL = `SELECT count(*)::int AS anzahl FROM call

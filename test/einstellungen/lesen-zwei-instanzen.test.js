@@ -201,22 +201,29 @@ test("Kriterium 9: scheitert das Lesen, gelten alle Rechte-Felder als false, der
     allowPersonalData: true,
     allowResearch: true,
   });
+  await a.setTenantGeo(BOOTSTRAP_TENANT_ID, { timezone: "Europe/Vienna" });
+  await a.setPrivateNumber(BOOTSTRAP_TENANT_ID, ANRUFER);
   const b = await instanz(runner);
   await a.updateSettings(BOOTSTRAP_TENANT_ID, { agentName: "Neu" });
   const log = fehlerSammeln();
   try {
     lesenKaputt = true;
     const kontext = await b.tenantContext(BOOTSTRAP_TENANT_ID);
+    const eigeneNummer = await b.tenantPrivateNumber(BOOTSTRAP_TENANT_ID);
     lesenKaputt = false;
 
     for (const recht of RECHTE) assert.equal(kontext.settings[recht], false, recht);
     assert.notEqual(kontext.settings.agentName, "Alt", "kein alter Stand aus einer Kopie");
     assert.equal(kontext.ownerName, "", "kein alter Name aus einer Kopie");
+    assert.equal(kontext.timezone, null, "keine Zeitzone, die niemand gelesen hat");
+    assert.equal(eigeneNummer, null, "keine eigene Nummer, die niemand gelesen hat");
     assert.ok(log.meldungen.some((m) => m.includes(KUNDE_LESEN_LOG)), "Fehler wird geloggt");
 
     const danach = await b.tenantContext(BOOTSTRAP_TENANT_ID);
     assert.equal(danach.settings.agentName, "Neu", "naechster Leser heilt");
     assert.equal(danach.settings.allowBankData, true);
+    assert.equal(danach.timezone, "Europe/Vienna");
+    assert.equal(await b.tenantPrivateNumber(BOOTSTRAP_TENANT_ID), ANRUFER);
   } finally {
     log.wiederherstellen();
   }

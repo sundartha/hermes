@@ -1,5 +1,5 @@
-import { jetztDatum } from "../utils/zeitquelle.ts";
-import type { ModellPreis, ModellRaten } from "../begriffe/abrechnung.ts";
+import { jetztDatum } from "../utils/eingang.ts";
+import type { ModellPreis, ModellRaten } from "../begriffe/eingang.ts";
 
 interface Staffel extends ModellPreis {
   validFrom: string;

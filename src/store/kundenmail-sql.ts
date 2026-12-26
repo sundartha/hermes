@@ -1,4 +1,4 @@
-import { MS_PER_MINUTE } from "../utils/timer.ts";
+import { MS_PER_MINUTE } from "../utils/eingang.ts";
 
 const RESERVIERUNG_MINUTEN = 5;
 const RESERVIERUNG_MS = RESERVIERUNG_MINUTEN * MS_PER_MINUTE;

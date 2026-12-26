@@ -1,4 +1,4 @@
-import { jetztMs } from "../../utils/zeitquelle.ts";
+import { jetztMs } from "../../utils/eingang.ts";
 
 const ID_RADIX = 36;
 const ID_RANDOM_START = 2;
