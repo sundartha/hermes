@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { STRIPE_GRUNDUMGEBUNG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import request from "../gemeinsam/testserver-anfrage.mjs";
 import {
-  ALTE_BEZAHLSEITE,
   CUSTOMER,
   EINRICHTUNG_PREIS,
   EMAIL,
@@ -21,8 +21,10 @@ import {
   sende,
   stripeNichtErreichbar,
   stripeStoerung,
+  zahlungsstatus,
 } from "../helpers/eigene-kasse.js";
 import { LAENDER_MIT_EIGENER_NUMMER } from "../helpers/laender-mit-eigener-nummer.js";
+import { fuehrtAuf, mitTarif, ZIEL } from "../helpers/rueckkehr-ziel.js";
 
 const FASSUNG_MUSTER = /^[0-9a-f]{16}$/;
 const EIN_TAG_S = 86_400;
@@ -82,16 +84,6 @@ for (const [plan, tarifpreis] of Object.entries(PREIS)) {
   }
 }
 
-test("die Bezahlseite von Stripe fragt weiter selbst nach der ganzen Rechnungsadresse und bekommt kein zusätzliches Namensfeld", async () => {
-  await mitHermes("ohne_abo", async (hermes, stripe) => {
-    const antwort = await sende(hermes, ALTE_BEZAHLSEITE, { body: { plan: "starter", sprache: "de" } });
-    assert.equal(antwort.status, 200, antwort.roh);
-    const felder = einzigeAngelegte(stripe);
-    assert.equal(felder.get("billing_address_collection"), "required");
-    assert.deepEqual([...felder.keys()].filter((feld) => feld.startsWith("name_collection")), []);
-  });
-});
-
 test("das Öffnen bindet die Sitzung an diesen Browser: Cookie __Host-kauf, 24 Stunden, für Skripte und fremde Seiten nicht nutzbar", async () => {
   await mitHermes("ohne_abo", async (hermes) => {
     const { gesetzt } = await geoeffnet(hermes, "starter");
@@ -117,15 +109,28 @@ test("Kunde öffnet erst Starter, dann Pro: die Starter-Sitzung ist bei Stripe u
   });
 });
 
-test("Kunde öffnet erst die alte Stripe-Bezahlseite, dann unsere Seite: die alte Sitzung ist bei Stripe ungültig", async () => {
+test("Liegt bei Stripe noch eine offene Sitzung der alten Stripe-Bezahlseite und der Kunde öffnet unsere Seite: die alte Sitzung ist ungültig", async () => {
   await mitHermes("ohne_abo", async (hermes, stripe) => {
-    const alt = await sende(hermes, ALTE_BEZAHLSEITE, { body: { plan: "starter", sprache: "de" } });
-    assert.equal(alt.status, 200, alt.roh);
+    stripe.sitzungAnlegen({ kunde: CUSTOMER, preis: PREIS.starter, elements: false });
     await geoeffnet(hermes, "business");
 
     const [bezahlseite, eigene] = stripe.sitzungen();
     assert.equal(bezahlseite.status, "expired", "die Sitzung der alten Bezahlseite lässt sich nicht mehr bezahlen");
     assert.equal(eigene.status, "open");
+  });
+});
+
+test("Bezahlt der Kunde eine vor dem Umstieg geöffnete Stripe-Bezahlseite und kommt zurück: er landet bei seiner Nummer, und sein Abo ist aktiv", async () => {
+  await mitHermes("ohne_abo", async (hermes, stripe) => {
+    const { id } = stripe.sitzungAnlegen({ kunde: CUSTOMER, preis: PREIS.starter, elements: false });
+    stripe.ersteWirdBezahlt();
+
+    const zurueck = await request("GET", `${hermes.base}/api/self-service/billing/return?session_id=${id}&plan=starter`, { cookie: hermes.cookie });
+
+    assert.equal(zurueck.status, 302, zurueck.body);
+    fuehrtAuf(zurueck.location, mitTarif(ZIEL.FERTIG, "starter"), "der bezahlte Kauf ist abgeschlossen");
+    const { planSlug, zustand } = await zahlungsstatus(hermes);
+    assert.deepEqual({ planSlug, zustand }, { planSlug: "starter", zustand: "aktiv" });
   });
 });
 

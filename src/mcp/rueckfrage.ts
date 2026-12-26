@@ -1,6 +1,6 @@
 import { CONSULT_EVENT } from "../consult/delivery.ts";
-import { maskRestrictedText } from "../restricted-data.ts";
-import { MCP_TEXTS } from "../i18n/mcp-texts.ts";
+import { maskRestrictedText } from "../sperrdaten/eingang.ts";
+import { MCP_TEXTS } from "../i18n/eingang.ts";
 import { jsonText, notAccepted } from "./ausgabe.ts";
 import { rejectRestrictedData } from "./eingabe.ts";
 import {

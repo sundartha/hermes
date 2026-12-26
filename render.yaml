@@ -27,7 +27,7 @@ services:
         sync: false
       - key: ASSISTANT_CONTEXT_ENABLED
         value: "true"
-      # Alarm-Eingang (Better Stack oder Slack-Incoming-Webhook); erlaubte Hosts: alarmEingangArt in src/konfiguration/betterstack-alarm.ts
+      # Alarm-Eingang (Better Stack oder Slack-Incoming-Webhook); erlaubte Hosts: alarmEingangArt in src/begriffe/alarm-eingang.ts
       - key: BETTERSTACK_ALERT_URL
         sync: false
       - key: BOOTSTRAP_E164
@@ -37,7 +37,7 @@ services:
       - key: BREVO_API_KEY
         sync: false
       - key: CLAUDE_MODEL
-        value: "deepseek-v4-pro"
+        value: "claude-haiku-5-5"
       - key: CONSULT_ENABLED
         value: "true"
       - key: DASHBOARD_PASSWORD
@@ -93,7 +93,7 @@ services:
       - key: IN_CALL_CONSULT_ENABLED
         value: "true"
       - key: LLM_PROVIDER
-        value: "deepseek"
+        value: "anthropic"
       - key: MAIL_FROM
         sync: false
       - key: MAX_CALLS_PER_HOUR
@@ -141,9 +141,9 @@ services:
       - key: PLATFORM_ALERT_SMS_TO
         sync: false
       - key: PRECALL_BRIEFING_ENABLED
-        value: "true"
+        value: "false"
       - key: PRECALL_BRIEFING_MODEL
-        value: "deepseek-v4-pro"
+        value: "claude-haiku-5-5"
       - key: PROVIDER_TO_BUCKET_RATE_MICRO
         value: "920000"
       - key: PROVISIONING_COUNTRY

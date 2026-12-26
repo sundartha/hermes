@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { neuerTempOrdner } from "../gemeinsam/temp-ordner.mjs";
 import * as reihenlage from "../helpers/lasttest-reihe.js";
-import { EREIGNISSE, GRUEN, ROT, bashSchritt, gruppe, laufendeSchritte, laeuft, runnerUmgebung, textMitAusdruecken, umgebungVon, workflow } from "../helpers/workflow-ausdruck.js";
+import { EREIGNISSE, GRUEN, ROT, bashSchritt, brichtAb, gruppe, laufendeSchritte, laeuft, runnerUmgebung, textMitAusdruecken, umgebungVon, workflow } from "../helpers/workflow-ausdruck.js";
 
 const AUSFUEHRBAR = 0o755;
 const PROGRAMM = "scripts/last/vergleich.mjs";
@@ -18,6 +18,7 @@ const nutztAktion = (name) => ({ uses }) => uses?.startsWith(`actions/${name}@`)
 const ladeAblauf = () => workflow("lasttest.yml");
 const kontext = (inputs, temp = "/tmp") => ({ github: { event_name: "workflow_dispatch", sha: "kopf", ref: "refs/heads/master", repository: "sundartha/hermes", event: { inputs } }, inputs, runner: { temp } });
 const nachts = (temp) => ({ github: EREIGNISSE.schedule, runner: { temp } });
+const BESTAENDE = ["ohne", "S1", "S2", "S3", "S1:S2", "S1:S3", "S2:S3"];
 const VON_HAND = { was: "vergleich", alt: "", neu: "" };
 
 async function startAufruf(inputs, lageBei = (temp) => kontext(inputs, temp)) {
@@ -64,26 +65,29 @@ for (const { fall, alt, neu } of EINGABEN) {
   });
 }
 
-test("Lasttest von Hand: als Bestand stehen ohne, S1, S2 und S3 zur Wahl, vorausgewählt ist ohne", () => {
+test("Lasttest von Hand: als Bestand stehen ohne, eine Stufe und je zwei Stufen zur Wahl, vorausgewählt ist ohne", () => {
   const { bestand } = ladeAblauf().on.workflow_dispatch.inputs;
   assert.equal(bestand?.type, "choice", "es gibt die Auswahl bestand");
-  assert.deepEqual(bestand.options, ["ohne", "S1", "S2", "S3"]);
+  assert.deepEqual(bestand.options, BESTAENDE);
   assert.equal(bestand.default ?? bestand.options[0], "ohne");
 });
 
-for (const bestand of ["ohne", "S1", "S2", "S3"]) {
+for (const bestand of BESTAENDE) {
   test(`Lasttest von Hand: der Bestand ${bestand} kommt unverändert beim Vergleich an`, async () => {
     const { argumente } = await startAufruf({ ...VON_HAND, bestand });
     assert.ok(argumente.includes(`--bestand=${bestand}`), JSON.stringify(argumente));
   });
 }
 
-test("Lasttest: er startet jede Nacht genau einmal von selbst", () => {
-  const termine = (ladeAblauf().on.schedule ?? []).map(({ cron }) => cron);
-  assert.equal(termine.length, 1, `genau ein Termin im Zeitplan, war: ${JSON.stringify(termine)}`);
-  const [, stunde] = /^\d{1,2} (\d{1,2}) \* \* \*$/.exec(termine[0]) ?? [];
-  assert.ok(stunde !== undefined, `der Termin gilt einmal an jedem Tag, war: ${termine[0]}`);
-  assert.ok(Number(stunde) < NACHT_ENDET_UTC, `der Termin liegt in Deutschland in der Nacht, war: ${termine[0]} UTC`);
+test("Lasttest: der Vergleich und die Reihe gegen Staging starten je einmal jede Nacht von selbst", async () => {
+  const starts = await reihenlage.naechtlicheStarts();
+  for (const { termin } of starts) assert.match(termin, /^\d{1,2} \d{1,2} \* \* \*$/, "der Termin gilt einmal an jedem Tag");
+  const vergleiche = starts.filter(({ jobs }) => jobs.includes("vergleich"));
+  assert.equal(vergleiche.length, 1, `genau ein Termin startet den Vergleich, im Zeitplan stehen: ${starts.map(({ termin }) => termin).join("; ")}`);
+  const [, stunde] = vergleiche[0].termin.split(" ");
+  assert.ok(Number(stunde) < NACHT_ENDET_UTC, `der Vergleich liegt in Deutschland in der Nacht, war: ${vergleiche[0].termin} UTC`);
+  const reihe = await reihenlage.reiheNachts();
+  assert.equal(starts.length, 2, `kein weiterer Termin neben „${vergleiche[0].termin}“ und „${reihe.termin}“`);
 });
 
 test("Lasttest: nachts läuft der Vergleich ohne Angaben, also mit Produktion und Stand des Laufs", async () => {
@@ -156,6 +160,19 @@ for (const [start, lage, weiterer] of VERGLEICHE) {
     assert.deepEqual(eigene.filter((name) => belegt.includes(name)), []);
   });
 }
+
+test("Lasttest: nachts belegt die Reihe Staging wie Deploy und Bestand, der Vergleich startet trotzdem ohne zu warten", async () => {
+  const ablauf = ladeAblauf();
+  const reihe = await reihenlage.reiheNachts();
+  const belegt = BELEGEN_STAGING.flatMap((datei) => gruppen(workflow(datei), reihe.lage));
+  const [eigene] = gruppen(ablauf, reihe.lage);
+  assert.equal(eigene, "staging-belegt", "sonst laufen Deploy und Last nachts zugleich auf Staging");
+  assert.ok(belegt.includes(eigene), belegt.join(", "));
+  assert.equal(brichtAb(ablauf.concurrency, reihe.lage), false, "die Reihe darf einen laufenden Deploy nicht abbrechen");
+  const vergleiche = (await reihenlage.naechtlicheStarts()).filter(({ jobs }) => jobs.includes("vergleich"));
+  assert.ok(vergleiche.length > 0, "der Vergleich läuft nachts");
+  for (const { lage } of vergleiche) assert.deepEqual(gruppen(ablauf, lage).filter((name) => [...belegt, eigene].includes(name)), []);
+});
 
 test("Lasttest: kein anderer Ablauf fährt einen Lastlauf gegen Staging", () => {
   const ablaeufe = readdirSync(new URL("../../.github/workflows/", import.meta.url)).filter((datei) => /\.ya?ml$/.test(datei));

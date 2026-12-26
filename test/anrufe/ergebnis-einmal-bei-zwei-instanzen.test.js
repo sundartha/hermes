@@ -8,9 +8,9 @@ import { makeTelnyxSigner, nowSeconds } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
 import {
   AUFGABE, FERTIG, ZUSAMMENFASSUNG,
-  beideLeitungenAufgelegt, folgenVon, legeEingehendenAnrufAn, legeVerbundenenAnrufAn, letzteZeile, meldeEndstatus, starteModell, starteTelnyxUndGespraeche, umgebungNachAuflegen, werkzeug,
+  beideLeitungenAufgelegt, folgenVon, legeEingehendenAnrufAn, legeVerbundenenAnrufAn, letzteZeile, meldeEndstatus, meldeLeitungAufgelegt, starteModell, starteTelnyxUndGespraeche, umgebungNachAuflegen, werkzeug,
 } from "./gespraech-nach-auflegen.js";
-import { ENDE_SQL } from "./leitung-nachfrage-attrappe.js";
+import { ENDE_SQL, calleeVon } from "./leitung-nachfrage-attrappe.js";
 import { postgresAenderungen, starteHermesAufEchtemPostgres } from "./hermes-mit-postgres.js";
 
 const ZEITGRENZE_MS = 180_000;
@@ -20,7 +20,9 @@ const TAKT_MS = 50;
 const ABSTAND_MS = 100;
 const ANRUFE = Array.from({ length: 10 }, (_leer, nr) => `call_zwei_instanzen_${nr}_ende`);
 const EINGEHENDE = Array.from({ length: 10 }, (_leer, nr) => `call_zwei_instanzen_eingehend_${nr}_ende`);
+const NICHT_VERBUNDENE_JE_FALL = 10;
 const WEITERE_ABFRAGEN = 4;
+const NICHT_VERBUNDEN_SQL = "UPDATE call SET bridged_at = NULL, elevenlabs_conversation_id = NULL WHERE id = $1";
 const ZUSAMMENFASSUNGEN_AN_SQL = `INSERT INTO settings (tenant_id, agent_name, greeting, allow_calendar, allow_booking, allow_summaries, allow_personal_data, allow_bank_data)
   VALUES ($1, 'Hermes', 'Guten Tag', false, false, true, false, false)
   ON CONFLICT (tenant_id) DO UPDATE SET allow_summaries = true`;
@@ -136,3 +138,36 @@ test("meldet Telnyx das Ende eingehender Anrufe an zwei Instanzen zugleich, ende
     assert.deepEqual(await endenVon(), enden, "das Ergebnis ändert weder Ende noch Minuten");
   }),
 );
+
+const calleeAufgelegtAn = async (instanz, angaben) =>
+  assert.equal(await meldeLeitungAufgelegt(instanz, { ...angaben, leitung: calleeVon(angaben.callId) }), HTTP_OK);
+const abgebrochenAn = (instanz, { callId }) => werkzeug(instanz, "cancel_call", { call_id: callId });
+
+for (const { fall, kennung, anErster } of [
+  { fall: "meldet Telnyx dasselbe Auflegen eines nicht verbundenen Anrufs an zwei Instanzen zugleich", kennung: "doppelt", anErster: calleeAufgelegtAn },
+  { fall: "bricht der Kunde einen nicht verbundenen Anruf an einer Instanz ab, während Telnyx der anderen das Auflegen meldet", kennung: "abbruch", anErster: abgebrochenAn },
+])
+  test(`${fall}, bekommt der Kunde genau eine Meldung und eine Buchung`, { timeout: ZEITGRENZE_MS }, (t) =>
+    mitZweiInstanzen(t, async (welt) => {
+      const { instanzen: [erste, zweite], sql, signer } = welt;
+      const beende = async (callId) => {
+        const jetztMs = nowSeconds() * MS_JE_S;
+        await legeVerbundenenAnrufAn(sql, { callId, tenantId: BOOTSTRAP_TENANT_ID, jetztMs });
+        await sql(NICHT_VERBUNDEN_SQL, [callId]);
+        const angaben = { callId, signer, jetztMs };
+        await Promise.all([anErster(erste, angaben), calleeAufgelegtAn(zweite, angaben)]);
+      };
+      const anrufe = Array.from({ length: NICHT_VERBUNDENE_JE_FALL }, (_leer, nr) => `call_nicht_verbunden_${kennung}_${nr}_ende`);
+      await Promise.all(anrufe.map(beende));
+      await bisGemeldet(welt, anrufe);
+      const spaeter = `call_nicht_verbunden_${kennung}_spaeter`;
+      await beende(spaeter);
+      await bisGemeldet(welt, [spaeter]);
+
+      for (const callId of [...anrufe, spaeter]) {
+        const { meldungen } = await folgenVon(sql, callId);
+        const { rows: [{ buchungen }] } = await sql(ENDE_SQL, [callId]);
+        assert.deepEqual({ meldungen: meldungen.length, buchungen }, { meldungen: 1, buchungen: 1 }, `${callId}: ${JSON.stringify(meldungen)}`);
+      }
+    }),
+  );

@@ -550,9 +550,12 @@ async function starteLaufMitGespraechsende(db, env, warten) {
   return { srv, anbieter };
 }
 
+const GROSSZUEGIGE_ZUGRIFFSFRIST_MS = "10000";
+
 export async function mitHermesAufPostgresMitMandanten(t, { env: zusatz = {}, mandanten }, lauf) {
   const env = {
     ELEVENLABS_INBOUND_TENANT_IDS: [BOOTSTRAP_TENANT_ID, ...mandanten.map((mandant) => mandant.id)].join(","),
+    WEBHOOK_ZUSTELLUNG_ZUGRIFF_FRIST_MS: GROSSZUEGIGE_ZUGRIFFSFRIST_MS,
     ...zusatz,
   };
   const db = await echteDatenbankMitRolle(t);

@@ -79,7 +79,8 @@ sitzung|POST|/api/self-service/settings|401|webauth|Sitzungs-Cookie fehlt
 sitzung|POST|/api/self-service/private-number|401|webauth|Sitzungs-Cookie fehlt
 sitzung|POST|/api/self-service/konto-email|401|webauth|Sitzungs-Cookie fehlt
 sitzung|GET|/api/self-service/billing/status|401|webauth|Sitzungs-Cookie fehlt
-sitzung|POST|/api/self-service/billing/setup-checkout|401|webauth|Geld-Route, Sitzungs-Cookie fehlt
+fehlt|POST|/api/self-service/billing/setup-checkout|404|keine|in #8690 geloescht (Stripe-Bezahlseite)
+fehlt|GET|/api/self-service/billing/portal|404|keine|in #8690 geloescht (Stripe-Kundenportal)
 fehlt|POST|/api/self-service/billing/subscribe|404|keine|in #7976 geloescht (Direkt-Abo)
 sitzung|GET|/api/self-service/billing/return|401|webauth|Sitzungs-Cookie fehlt
 sitzung|GET|/api/admin/deploy-info|401|webauth|webAuth vor adminOnly - 401 vor 403

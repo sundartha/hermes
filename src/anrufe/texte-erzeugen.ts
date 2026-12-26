@@ -2,16 +2,15 @@ import { createHash } from "node:crypto";
 
 import { kiAntwortErfassen } from "../billing/eingang.ts";
 import { config } from "../config.ts";
-import { createSecondaryLlmClient, forcedTool } from "../elevenlabs/registry.ts";
-import { metrics } from "../metrics.ts";
+import { createSecondaryLlmClient, forcedTool, metrics } from "../elevenlabs/registry.ts";
 import { texteErzeugt, zusammenfassungUebersetzt } from "../store.js";
-import { maskRestrictedText } from "../restricted-data.ts";
-import { spracheVon } from "../i18n/sprache.ts";
+import { maskRestrictedText } from "../sperrdaten/eingang.ts";
+import { spracheVon } from "../i18n/eingang.ts";
 import { fehlerText } from "../utils/fehler-text.ts";
 import { jetztMs } from "../utils/zeitquelle.ts";
 
 const UEBERSETZUNG_TOOL = "uebersetzung";
-const UEBERSETZUNG_MAX_TOKENS = 4000;
+const UEBERSETZUNG_MAX_TOKENS = 5200;
 const UEBERSETZUNG_MAX_RETRIES = 0;
 const TEXT_HOECHSTENS_ZEICHEN = 200;
 const SPERREN_AB_GROESSE = 500;

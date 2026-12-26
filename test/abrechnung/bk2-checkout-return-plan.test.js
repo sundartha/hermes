@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import { makePgTestStore } from "../pg-helpers.js";
-import { CustomerMissingError } from "../../src/billing/errors.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
 import { planProfileFor } from "../../src/begriffe/plans.ts";
@@ -25,7 +24,6 @@ const CHECKOUT_OUTCOME = Object.freeze({
 });
 const PROFILSCHLUESSEL_STARTER = Object.keys(planProfileFor("starter")).length;
 const PROVISIONING_GRUND = "queued";
-const PORTAL_URL = "https://billing.stripe.test/p/session_bk2";
 const KARTE_AUS_DEM_ABO = Object.freeze({ id: "pm_b", object: "payment_method", type: "card" });
 
 function stripeAbo({ id = "sub_new", status = "active", preis = "price_starter" } = {}) {
@@ -53,28 +51,8 @@ const CONFIG = {
   stripeCustomerRetryDelayMs: 0,
 };
 
-function fakeBilling(spy = {}, checkoutOutcome = {}, { staleCustomerHeal = false, stripeAbos = [stripeAbo()], stripeNichtErreichbar = false, kaufSitzung = "complete" } = {}) {
-  let subCheckoutCallCount = 0;
+function fakeBilling(spy = {}, checkoutOutcome = {}, { stripeAbos = [stripeAbo()], stripeNichtErreichbar = false, kaufSitzung = "complete" } = {}) {
   return {
-    createCustomer: async () => ({ customerId: "cus_fresh" }),
-    createSetupCheckoutSession: async (p) => {
-      spy.setupParams = p;
-      spy.successUrl = p.successUrl;
-      return { url: "https://stripe.test/c/cs_b", sessionId: SESSION };
-    },
-    listOpenCheckoutSessions: async () => [],
-    expireCheckoutSession: async () => {},
-    createSubscriptionCheckoutSession: async (p) => {
-      subCheckoutCallCount += 1;
-      spy.subCheckoutParams = p;
-      spy.successUrl = p.oberflaeche?.successUrl;
-      if (staleCustomerHeal && subCheckoutCallCount === 1) {
-        throw new CustomerMissingError(
-          "Stripe createSubscriptionCheckoutSession fehlgeschlagen: HTTP 400 resource_missing",
-        );
-      }
-      return { url: "https://stripe.test/c/cs_b", sessionId: SESSION };
-    },
     getCheckoutSessionResult: async () => ({ customerId: CUSTOMER, paymentMethodId: "pm_b" }),
     getSubscriptionCheckoutResult: async (sessionId) => {
       spy.resultSessionId = sessionId;
@@ -95,26 +73,20 @@ function fakeBilling(spy = {}, checkoutOutcome = {}, { staleCustomerHeal = false
       return stripeAbos;
     },
     retrievePaymentMethodType: async () => "card",
-    createPortalSession: async (p) => {
-      spy.portalAufrufe.push(p);
-      return { url: PORTAL_URL };
-    },
   };
 }
 
 async function setup({
   subscribed = false,
   cardOnFile = false,
-  configPatch = {},
   checkoutOutcome = {},
-  staleCustomerHeal = false,
   stripeAbos,
   stripeNichtErreichbar,
   kaufSitzung,
 } = {}) {
   const { store, runner } = await makePgTestStore();
 
-  const billingSpy = { kundenAbfragen: [], portalAufrufe: [] };
+  const billingSpy = { kundenAbfragen: [] };
   const provisionSpy = [];
   const auditCalls = [];
   const app = await starteSelfServiceApp({
@@ -125,8 +97,8 @@ async function setup({
     tenantId: TENANT,
     email: "bk2@kunde.de",
     audit: (event, _req, detail) => auditCalls.push({ event, detail }),
-    config: withConfigNamespaces({ ...CONFIG, ...configPatch }),
-    billing: fakeBilling(billingSpy, checkoutOutcome, { staleCustomerHeal, stripeAbos, stripeNichtErreichbar, kaufSitzung }),
+    config: withConfigNamespaces(CONFIG),
+    billing: fakeBilling(billingSpy, checkoutOutcome, { stripeAbos, stripeNichtErreichbar, kaufSitzung }),
     provision: async (t) => {
       provisionSpy.push(t);
       return { ok: true, wert: { reason: PROVISIONING_GRUND } };
@@ -146,55 +118,8 @@ async function setup({
   return { ...app, store, billingSpy, provisionSpy, auditCalls };
 }
 
-const setupCheckout = (s, plan) =>
-  request("POST", `${s.base}/api/self-service/billing/setup-checkout`, {
-    cookie: s.cookie,
-    body: { plan },
-  });
 const billingReturn = (s, query) =>
   request("GET", `${s.base}/api/self-service/billing/return?${query}`, { cookie: s.cookie });
-
-test("(1) setup-checkout {plan:starter} -> subscription-Mode-Session, successUrl traegt &plan=starter", async () => {
-  const s = await setup();
-  try {
-    const res = await setupCheckout(s, "starter");
-    assert.equal(res.status, 200);
-    assert.equal(s.billingSpy.successUrl.includes("&plan=starter"), true);
-    const { cancelUrl } = s.billingSpy.subCheckoutParams.oberflaeche;
-    assert.equal(cancelUrl, "https://test.local/app?card=canceled", "wer die Bezahlung abbricht, landet im Kundenbereich");
-    assert.equal(s.billingSpy.subCheckoutParams.priceId, "price_starter");
-    assert.equal(s.billingSpy.subCheckoutParams.planSlug, "starter");
-    assert.equal("setupParams" in s.billingSpy, false, "KEIN setup-Mode bei getragenem Plan");
-  } finally {
-    await s.close();
-  }
-});
-
-test("(2) setup-checkout ohne Plan -> 400 plan_required, keine Session bei Stripe", async () => {
-  const s = await setup();
-  try {
-    const res = await setupCheckout(s);
-    assert.equal(res.status, 400);
-    assert.deepEqual(JSON.parse(res.body), { error: "plan_required" });
-    assert.equal("subCheckoutParams" in s.billingSpy, false, "keine Abo-Session");
-    assert.equal("setupParams" in s.billingSpy, false, "keine Karten-Session");
-  } finally {
-    await s.close();
-  }
-});
-
-test("(3) setup-checkout {plan:gold} (unbekannt) -> 400 plan_required, keine Session bei Stripe (Muell verworfen)", async () => {
-  const s = await setup();
-  try {
-    const res = await setupCheckout(s, "gold");
-    assert.equal(res.status, 400);
-    assert.deepEqual(JSON.parse(res.body), { error: "plan_required" });
-    assert.equal("subCheckoutParams" in s.billingSpy, false, "keine Abo-Session");
-    assert.equal("setupParams" in s.billingSpy, false, "keine Karten-Session");
-  } finally {
-    await s.close();
-  }
-});
 
 test("(4) return ?plan=starter -> 302 sub=ok, Abo aus dem Abgleich bei Stripe aktiviert (KEIN zweiter Geld-Call)", async () => {
   const s = await setup();
@@ -212,33 +137,6 @@ test("(4) return ?plan=starter -> 302 sub=ok, Abo aus dem Abgleich bei Stripe ak
     const acct = await s.accounts.resolve(SUB);
     assert.equal(acct.status, "active", "Tenant ueber accounts.setStatus aktiviert");
     assert.deepEqual(s.provisionSpy, [TENANT], "Provisioning genau 1x");
-  } finally {
-    await s.close();
-  }
-});
-
-test("(9) setup-checkout {plan:starter} ohne Price-Konfig -> 500 plan_unconfigured VOR jedem Stripe-Call", async () => {
-  const s = await setup({ configPatch: { stripeStarterPriceId: "" } });
-  try {
-    const res = await setupCheckout(s, "starter");
-    assert.equal(res.status, 500);
-    assert.equal(JSON.parse(res.body).error, "plan_unconfigured");
-    assert.equal("subCheckoutParams" in s.billingSpy, false);
-    assert.equal("setupParams" in s.billingSpy, false);
-  } finally {
-    await s.close();
-  }
-});
-
-test("(10) setup-checkout {plan:starter} bei bestehendem Abo -> Kundenportal statt Session (kein zweites Stripe-Abo)", async () => {
-  const s = await setup({ subscribed: true });
-  try {
-    const res = await setupCheckout(s, "starter");
-    assert.equal(res.status, 200);
-    assert.deepEqual(JSON.parse(res.body), { url: PORTAL_URL }, "laufendes Abo -> URL des Stripe-Kundenportals");
-    const [portalAufruf] = s.billingSpy.portalAufrufe;
-    assert.equal(portalAufruf?.customerId, CUSTOMER, "Portal fuer den eigenen Stripe-Kunden");
-    assert.equal("subCheckoutParams" in s.billingSpy, false);
   } finally {
     await s.close();
   }
@@ -292,19 +190,6 @@ test("(13) doppelter return derselben Session -> beide sub=ok, die zweite Rueckk
   }
 });
 
-test("(14) zwei setup-checkout-Aufrufe (Doppelklick/zwei Tabs, VOR jeder abgeschlossenen Session) bekommen beide 200", async () => {
-  const s = await setup();
-  try {
-    const first = await setupCheckout(s, "starter");
-    assert.equal(first.status, 200);
-
-    const second = await setupCheckout(s, "starter");
-    assert.equal(second.status, 200, "der Vor-Check erlaubt beide Aufrufe");
-  } finally {
-    await s.close();
-  }
-});
-
 test("(15) return ?plan=business bei bereits (starter-)aboniertem Tenant, Stripe liefert zwei laufende Abos (Cross-Plan-Race) -> 302 sub=pending, KEIN falscher Erfolg, altes Abo unveraendert, kein Provisioning", async () => {
   const s = await setup({
     subscribed: true,
@@ -329,60 +214,7 @@ test("(15) return ?plan=business bei bereits (starter-)aboniertem Tenant, Stripe
   }
 });
 
-test("(17) setup-checkout {plan:starter} bei stale Stripe-Customer (resource_missing) -> Self-Heal: 200 + url, frischer Customer persistiert, Audit stripe_customer_self_heal", async () => {
-  const s = await setup({ staleCustomerHeal: true });
-  try {
-    const res = await setupCheckout(s, "starter");
-    assert.equal(res.status, 200, "Self-Heal liefert die Checkout-URL statt 502");
-    assert.equal(JSON.parse(res.body).url, "https://stripe.test/c/cs_b");
-    const t = (await s.store.aboGelesen(TENANT)).felder;
-    assert.equal(t.stripeCustomerId, "cus_fresh", "stale Customer verworfen, frischer persistiert");
-    assert.ok(
-      s.auditCalls.some((c) => c.event === "stripe_customer_self_heal" && c.detail === `tenant=${TENANT}`),
-      "alarmierbarer Audit-Event fuer den Heal",
-    );
-  } finally {
-    await s.close();
-  }
-});
-
 const auditDetail = (s, event) => s.auditCalls.filter((c) => c.event === event).map((c) => c.detail);
-
-test("(18) setup-checkout ohne oeffentliche URL -> 500 server_unconfigured VOR jedem Stripe-Call", async () => {
-  const s = await setup({ configPatch: { publicUrl: "" } });
-  try {
-    const res = await setupCheckout(s, "starter");
-    assert.equal(res.status, 500);
-    assert.equal(JSON.parse(res.body).error, "server_unconfigured");
-    assert.equal("subCheckoutParams" in s.billingSpy, false);
-    assert.equal("setupParams" in s.billingSpy, false);
-  } finally {
-    await s.close();
-  }
-});
-
-test("(19) setup-checkout mit Plan -> Audit nennt Tenant, Plan und Modus, kein Heal-Audit", async () => {
-  const s = await setup();
-  try {
-    await setupCheckout(s, "starter");
-    assert.deepEqual(auditDetail(s, "self_service_setup_checkout"), [
-      `tenant=${TENANT} plan=starter mode=subscription`,
-    ]);
-    assert.deepEqual(auditDetail(s, "stripe_customer_self_heal"), []);
-  } finally {
-    await s.close();
-  }
-});
-
-test("(20) setup-checkout ohne Plan -> kein Audit einer angelegten Session", async () => {
-  const s = await setup();
-  try {
-    await setupCheckout(s);
-    assert.deepEqual(auditDetail(s, "self_service_setup_checkout"), []);
-  } finally {
-    await s.close();
-  }
-});
 
 async function weistSessionIdAb(query) {
   const s = await setup();
@@ -441,21 +273,6 @@ test("(32) return ohne session_id -> 400 ohne Fehlermeldung im Betriebslog", asy
     assert.equal(fehlerLog.mock.callCount(), 0);
   } finally {
     await s.close();
-  }
-});
-
-test("(32) setup-checkout mit plan als Zahl, Array oder Objekt -> 400 plan_required, keine Session bei Stripe", async () => {
-  for (const plan of [7, ["starter"], { slug: "starter" }]) {
-    const s = await setup();
-    try {
-      const res = await setupCheckout(s, plan);
-      assert.equal(res.status, 400);
-      assert.deepEqual(JSON.parse(res.body), { error: "plan_required" });
-      assert.equal("subCheckoutParams" in s.billingSpy, false);
-      assert.equal("setupParams" in s.billingSpy, false);
-    } finally {
-      await s.close();
-    }
   }
 });
 

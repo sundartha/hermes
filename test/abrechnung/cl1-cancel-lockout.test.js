@@ -6,12 +6,12 @@ import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
 import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
 import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
+import { STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH } from "../gemeinsam/erfundene-geheimnisse.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
 const HTTP_OK = 200;
 const HTTP_CONFLICT = 409;
-const CHECKOUT_URL = "https://stripe.test/c/cs";
-const PORTAL_URL_PRAEFIX = "https://billing.stripe.test/p/";
+const KASSE = "cs_x";
 
 test("Store-Roundtrip: setTenantSubscription(tenantId, {subscriptionId:null}) -> tenantSubscription liefert null, planSlug bleibt", async () => {
   const { store } = await makePgTestStore();
@@ -28,6 +28,8 @@ const CUSTOMER = "cus_cl1";
 const CONFIG = {
   paymentEnabled: true,
   publicUrl: "https://test.local",
+  sessionSecret: SECRET,
+  stripePublishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
   stripeStarterPriceId: "price_starter",
   stripeBusinessPriceId: "price_business",
   stripeNumberSetupPriceId: "price_einrichtung_rufnummer",
@@ -51,11 +53,10 @@ async function setupRoute({ tenantId, priorSubscriptionId = "sub_prior" }) {
   const webAuthMw = webAuth({ secret: SECRET, sessions, accounts });
   const webAuthPendingMw = webAuthAllowPending({ secret: SECRET, sessions, accounts });
   const billing = {
-    createSetupCheckoutSession: async () => ({ url: "https://stripe.test/c/cs", sessionId: "cs_x" }),
     listOpenCheckoutSessions: async () => [],
     expireCheckoutSession: async () => {},
-    createSubscriptionCheckoutSession: async () => ({ url: CHECKOUT_URL, sessionId: "cs_x" }),
-    createPortalSession: async ({ customerId }) => ({ url: `${PORTAL_URL_PRAEFIX}${customerId}` }),
+    listCustomerSubscriptions: async () => [],
+    createSubscriptionCheckoutSession: async () => ({ sessionId: KASSE, clientSecret: "cs_x_secret_erfunden" }),
   };
   const app = express();
   app.use(express.json());
@@ -68,6 +69,7 @@ async function setupRoute({ tenantId, priorSubscriptionId = "sub_prior" }) {
       config: withConfigNamespaces(CONFIG),
       billing,
       accounts,
+      sessions,
       provision: async () => ({ ok: true, wert: { reason: "queued" } }),
     }),
   );
@@ -89,14 +91,14 @@ async function setupRoute({ tenantId, priorSubscriptionId = "sub_prior" }) {
   };
 }
 
-function postSetupCheckout(ctx, plan, cookie) {
-  return request("POST", `${ctx.base}/api/self-service/billing/setup-checkout`, {
+function oeffneKasse(ctx, plan, cookie) {
+  return request("POST", `${ctx.base}/api/self-service/billing/checkout-session`, {
     cookie,
     body: { plan },
   });
 }
 
-test("Spec-Test 3: nach deleted (echter Store) antwortet setup-checkout NICHT mehr mit 409 (der Ausweg existiert)", async () => {
+test("Spec-Test 3: nach deleted (echter Store) öffnet die Kasse wieder statt mit 409 abzulehnen (der Ausweg existiert)", async () => {
   const tenantId = "t_cl1_route_deleted";
   const ctx = await setupRoute({ tenantId });
   try {
@@ -108,16 +110,16 @@ test("Spec-Test 3: nach deleted (echter Store) antwortet setup-checkout NICHT me
       sessions: ctx.sessions,
     });
     const cookie = await ctx.loginAs();
-    const res = await postSetupCheckout(ctx, "starter", cookie);
+    const res = await oeffneKasse(ctx, "starter", cookie);
     assert.notEqual(res.status, HTTP_CONFLICT, "deleted hat die Referenz entwertet - kein Ausweg-los-Zustand mehr");
     assert.equal(res.status, HTTP_OK);
-    assert.equal(JSON.parse(res.body).url, CHECKOUT_URL, "ohne laufendes Abo -> neue Checkout-Session, nicht das Portal");
+    assert.equal(JSON.parse(res.body).kasse, KASSE, "ohne laufendes Abo -> neue Checkout-Session");
   } finally {
     await ctx.close();
   }
 });
 
-test("Spec-Test 4 (Gegenprobe): nach payment_failed antwortet setup-checkout mit dem Kundenportal statt einer Session (Doppelabbuchungs-Schutz bleibt)", async () => {
+test("Spec-Test 4 (Gegenprobe): nach payment_failed antwortet die Kasse 409 subscription_exists statt einer Session (Doppelabbuchungs-Schutz bleibt)", async () => {
   const tenantId = "t_cl1_route_failed";
   const ctx = await setupRoute({ tenantId });
   try {
@@ -129,13 +131,9 @@ test("Spec-Test 4 (Gegenprobe): nach payment_failed antwortet setup-checkout mit
       sessions: ctx.sessions,
     });
     const cookie = await ctx.loginAs();
-    const res = await postSetupCheckout(ctx, "starter", cookie);
-    assert.equal(res.status, HTTP_OK);
-    assert.equal(
-      JSON.parse(res.body).url,
-      `${PORTAL_URL_PRAEFIX}${CUSTOMER}`,
-      "laufendes Abo (zahlung_offen) -> Stripe-Kundenportal, keine zweite Checkout-Session",
-    );
+    const res = await oeffneKasse(ctx, "starter", cookie);
+    assert.equal(res.status, HTTP_CONFLICT, "laufendes Abo (zahlung_offen) -> keine zweite Checkout-Session");
+    assert.deepEqual(JSON.parse(res.body), { error: "subscription_exists", zustand: "zahlung_offen" });
   } finally {
     await ctx.close();
   }

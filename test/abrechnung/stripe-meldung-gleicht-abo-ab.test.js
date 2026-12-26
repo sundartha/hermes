@@ -10,6 +10,7 @@ import {
   STRIPE_ABGLEICH_SCHLUESSEL,
   STRIPE_FALSCHES_GEHEIMNIS,
   STRIPE_ROUTEN_GEHEIMNIS,
+  STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
   WEB_SITZUNGS_GEHEIMNIS,
 } from "../gemeinsam/erfundene-geheimnisse.js";
 
@@ -28,10 +29,8 @@ const WEBHOOK_PFAD = "/webhooks/stripe";
 const ABO_LISTE = "/v1/subscriptions";
 const ABO_EINZELN = "/v1/subscriptions/";
 const ZAHLUNGSARTEN = "/v1/payment_methods/";
-const BEZAHLSEITE_PFAD = "/api/self-service/billing/setup-checkout";
+const KASSE_PFAD = "/api/self-service/billing/checkout-session";
 const CHECKOUT_SITZUNGEN = "/v1/checkout/sessions";
-const PORTAL_SITZUNGEN = "/v1/billing_portal/sessions";
-const PORTAL_ADRESSE = "https://billing.stripe.abgleich.invalid/p/session";
 const LOKAL = "127.0.0.1";
 const SITZUNG_DAUER_S = 3600;
 const MS_PER_S = 1000;
@@ -46,6 +45,7 @@ const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
 const ZEITFENSTER_UEBERSCHRITTEN_S = 301;
 const HTTP_NOT_FOUND = 404;
+const HTTP_CONFLICT = 409;
 const HTTP_UNAVAILABLE = 503;
 const HTTP_SERVER_ERROR = 500;
 const ALT = "sub_abgleich_alt";
@@ -77,6 +77,7 @@ before(async () => {
     stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,
     stripeSecretKey: STRIPE_ABGLEICH_SCHLUESSEL,
     stripeApiBase: STRIPE_BASIS,
+    stripePublishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
     stripeStarterPriceId: STARTER_PREIS,
     stripeBusinessPriceId: BUSINESS_PREIS,
     stripeNumberSetupPriceId: "price_einrichtung_abgleich",
@@ -143,8 +144,7 @@ function stripeAttrappe({ abos = [], liste = null, zahlungsartArt = null }) {
   const WEGE = [
     { methode: "GET", passt: (pfad) => pfad === ABO_LISTE, antwort: (_pfad, adresse, init) => abosAntwort(adresse, init) },
     { methode: "GET", passt: (pfad) => pfad === CHECKOUT_SITZUNGEN, antwort: () => Response.json({ object: "list", data: [], has_more: false }) },
-    { methode: "POST", passt: (pfad) => pfad === CHECKOUT_SITZUNGEN, antwort: () => Response.json({ id: "cs_abgleich", url: "https://checkout.stripe.abgleich.invalid/c" }) },
-    { methode: "POST", passt: (pfad) => pfad === PORTAL_SITZUNGEN, antwort: () => Response.json({ id: "bps_abgleich", url: PORTAL_ADRESSE }) },
+    { methode: "POST", passt: (pfad) => pfad === CHECKOUT_SITZUNGEN, antwort: () => Response.json({ id: "cs_abgleich", client_secret: "cs_abgleich_secret_erfunden" }) },
     { methode: "GET", passt: (pfad) => pfad.startsWith(ABO_EINZELN), antwort: aboAntwort },
     { methode: "GET", passt: (pfad) => pfad.startsWith(ZAHLUNGSARTEN), antwort: zahlungsartAntwort },
   ];
@@ -214,11 +214,11 @@ async function signiertSenden(basis, meldung, { geheimnis = STRIPE_ROUTEN_GEHEIM
   });
 }
 
-function bezahlseiteOeffnen(basis, cookie, plan) {
+function kasseOeffnen(basis, cookie, plan) {
   const rumpf = JSON.stringify({ plan });
   return senden(basis, {
     methode: "POST",
-    pfad: BEZAHLSEITE_PFAD,
+    pfad: KASSE_PFAD,
     kopf: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(rumpf), Cookie: cookie },
     rumpf,
   });
@@ -274,7 +274,7 @@ async function mitHermes(
         anfragen: attrappe.anfragen,
         vorfaelle: attrappe.vorfaelle,
         melde: (meldung, signatur) => signiertSenden(basis, meldung, signatur),
-        oeffneBezahlseite: (plan) => bezahlseiteOeffnen(basis, cookie, plan),
+        oeffneKasse: (plan) => kasseOeffnen(basis, cookie, plan),
       });
     } finally {
       await schliessen();
@@ -608,21 +608,20 @@ test("Kriterium 15: scheitert die Nachfrage nach dem Typ, wird die Zahlungsart o
   });
 });
 
-test("Kriterium 16a: leere Kopie mit Abo-Kennung (Bestand) bekommt das Kundenportal, bei Stripe entsteht keine Checkout-Session", async () => {
+test("Kriterium 16a: leere Kopie mit Abo-Kennung (Bestand) bekommt 409 subscription_exists, bei Stripe entsteht keine Checkout-Session", async () => {
   await mitHermes({ status: "active", zahlungsart: ALTE_KARTE, kopie: { subscriptionId: ALT, planSlug: "starter" } }, async (h) => {
-    const antwort = await h.oeffneBezahlseite("starter");
-    assert.equal(antwort.status, HTTP_OK);
-    assert.deepEqual(antwort.koerper, { url: PORTAL_ADRESSE });
+    const antwort = await h.oeffneKasse("starter");
+    assert.equal(antwort.status, HTTP_CONFLICT);
+    assert.deepEqual(antwort.koerper, { error: "subscription_exists", zustand: null });
     assert.equal(h.anfragen.filter(({ methode, pfad }) => methode === "POST" && pfad === CHECKOUT_SITZUNGEN).length, 0);
   });
 });
 
-test("Kriterium 16a und 12: Kopie beendet bekommt kein Kundenportal, die Bezahlseite für das neue Abo entsteht bei Stripe mit fester API-Version", async () => {
+test("Kriterium 16a und 12: bei Kopie beendet öffnet die Kasse, die Sitzung für das neue Abo entsteht bei Stripe mit fester API-Version", async () => {
   await mitHermes({ status: "suspended", zahlungsart: ALTE_KARTE, kopie: { zustand: "beendet", subscriptionId: ALT, planSlug: "starter" } }, async (h) => {
-    const antwort = await h.oeffneBezahlseite("starter");
+    const antwort = await h.oeffneKasse("starter");
     assert.equal(antwort.status, HTTP_OK, `Kopie beendet heißt kein laufendes Abo (${JSON.stringify(antwort.koerper)})`);
     assert.equal(h.anfragen.filter(({ methode, pfad }) => methode === "POST" && pfad === CHECKOUT_SITZUNGEN).length, 1);
-    assert.equal(h.anfragen.filter(({ methode, pfad }) => methode === "POST" && pfad === PORTAL_SITZUNGEN).length, 0);
     alleMitVersion(h.anfragen);
   });
 });

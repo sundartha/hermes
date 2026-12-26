@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, test } from "node:test";
+import { after, before, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { EventEmitter } from "node:events";
@@ -6,16 +6,16 @@ import { EventEmitter } from "node:events";
 import {
   EL_INBOUND_ACCESS_BOOT_ENV,
   OWNER_TEST_FIRST_NAME,
-  seedCall,
   seedState,
 } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { pruefeUhrVorAnrufstart, vorspannMandanten } from "./vorspann-fahrzeug.js";
 import { serverUhrUmgebung, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
-const TENANT_ID = seedCall().tenantId;
+const MANDANTEN_ANZAHL = 10;
 const HTTP_OK = 200;
 const HTTP_CONFLICT = 409;
 const HTTP_BAD_GATEWAY = 502;
@@ -104,58 +104,64 @@ async function starteAttrappe() {
 
 const umgebung = {};
 
-const serverEinstellungen = (attrappe, env = {}) => ({
-  env: {
-    ...elInboundInitSpawnEnv(AGENT_ID),
-    ELEVENLABS_OUTBOUND_ENABLED: "true",
-    ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true",
-    ELEVENLABS_OUTBOUND_VORSPANN: "true",
-    TELNYX_CALL_CONTROL_APP_ID: APP_ID,
-    ELEVENLABS_API_KEY: EL_KEY,
-    ELEVENLABS_API_BASE: attrappe.url,
-    ELEVENLABS_AGENT_PHONE_NUMBER_ID: "phnum_global_3365",
-    ELEVENLABS_RESULT_POLL_MS: "60000",
-    TELNYX_API_BASE: attrappe.url,
-    TELNYX_API_KEY: TELNYX_KEY,
-    TELNYX_CONNECTION_ID: "conn_3365",
-    TELNYX_ACCOUNT_SID: "acct_3365",
-    PUBLIC_URL,
-    HERMES_DEPLOY_TOKEN: DEPLOY_TOKEN,
-    FRISTEN_TAKT_MS: "40",
-    ELEVENLABS_SYNTH_TIMEOUT_MS: "10000",
-    ...serverUhrUmgebung(NACH_BETREIBER_HOECHSTDAUER_MS),
-    ...env,
-  },
-  seed: seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] }),
-});
-
-beforeEach(async () => {
+before(async () => {
+  umgebung.mandanten = vorspannMandanten({ kennung: "waehlen", anzahl: MANDANTEN_ANZAHL, angaben: { ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME } });
   umgebung.attrappe = await starteAttrappe();
-  umgebung.srv = await starteHermesAufPglite(serverEinstellungen(umgebung.attrappe));
+  umgebung.srv = await starteHermesAufPglite({
+    env: {
+      ...elInboundInitSpawnEnv(AGENT_ID),
+      ...umgebung.mandanten.env,
+      ELEVENLABS_OUTBOUND_ENABLED: "true",
+      TELNYX_CALL_CONTROL_APP_ID: APP_ID,
+      ELEVENLABS_API_KEY: EL_KEY,
+      ELEVENLABS_API_BASE: umgebung.attrappe.url,
+      ELEVENLABS_AGENT_PHONE_NUMBER_ID: "phnum_global_3365",
+      ELEVENLABS_RESULT_POLL_MS: "60000",
+      TELNYX_API_BASE: umgebung.attrappe.url,
+      TELNYX_API_KEY: TELNYX_KEY,
+      TELNYX_CONNECTION_ID: "conn_3365",
+      TELNYX_ACCOUNT_SID: "acct_3365",
+      PUBLIC_URL,
+      HERMES_DEPLOY_TOKEN: DEPLOY_TOKEN,
+      FRISTEN_TAKT_MS: "40",
+      ELEVENLABS_SYNTH_TIMEOUT_MS: "10000",
+      ...serverUhrUmgebung(NACH_BETREIBER_HOECHSTDAUER_MS),
+    },
+    seed: seedState(umgebung.mandanten.saat),
+  });
 });
 
-afterEach(async () => {
-  await umgebung.srv.stop();
-  await umgebung.attrappe.close();
+beforeEach(() => {
+  umgebung.mandant = umgebung.mandanten.naechster();
+  umgebung.logBeginn = umgebung.srv.stdout.length;
 });
+
+after(async () => {
+  await umgebung.srv?.stop();
+  await umgebung.attrappe?.close();
+});
+
+const logDesFalls = () => umgebung.srv.stdout.slice(umgebung.logBeginn);
 
 let anrufZaehler = 0;
 const naechsteNummer = () => `${NUMMER_PRAEFIX}${String((anrufZaehler += EINMAL)).padStart(3, "0")}`;
 
-const anrufStarten = (to = naechsteNummer(), extra = {}, srv = umgebung.srv) =>
-  abrufMitFrist(`${srv.localUrl}/api/calls`, {
+function anrufStarten(to = naechsteNummer()) {
+  pruefeUhrVorAnrufstart(umgebung.srv);
+  return abrufMitFrist(`${umgebung.srv.localUrl}/api/calls`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ to, objective: OBJECTIVE, opening_sentence: satzAusAuftrag(OBJECTIVE, extra.language), ...extra }),
+    headers: { "content-type": "application/json", ...umgebung.mandant.kopf },
+    body: JSON.stringify({ to, objective: OBJECTIVE, opening_sentence: satzAusAuftrag(OBJECTIVE) }),
   });
+}
 const anrufZuIn = (stand, to) => stand.calls.find((eintrag) => eintrag.to === to);
 const anrufAus = (stand, id) => stand.calls.find((eintrag) => eintrag.id === id);
-const anrufZu = async (to, srv = umgebung.srv) => anrufZuIn(await srv.leseSpeicher(), to);
+const anrufZu = async (to) => anrufZuIn(await umgebung.srv.leseSpeicher(), to);
 const anrufIn = async (id) => {
   const { srv } = umgebung;
   return anrufAus(await srv.leseSpeicher(), id);
 };
-const abbrechen = (callId) => abrufMitFrist(`${umgebung.srv.localUrl}/api/calls/${callId}/cancel`, { method: "POST" });
+const abbrechen = (callId) => abrufMitFrist(`${umgebung.srv.localUrl}/api/calls/${callId}/cancel`, { method: "POST", headers: umgebung.mandant.kopf });
 
 async function mitSteuerung(werte, run) {
   Object.assign(umgebung.attrappe.steuerung, werte);
@@ -208,16 +214,6 @@ async function verbundenerAnruf(t) {
   return callId;
 }
 
-test("3365-B2: ueberschreitet ein verbundenes Gespraech die Hoechstdauer, wird das Bein des Angerufenen aufgelegt und der Anruf beendet", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { attrappe, srv } = umgebung;
-  const callId = await verbundenerAnruf(t);
-  stelleServerUhrVor(srv);
-  await warteAuf(t, () => aufleger(attrappe, callId).length === EINMAL);
-  const beendet = await warteAufSpeicher(t, (stand) => anrufAus(stand, callId).status !== "active" && anrufAus(stand, callId));
-  assert.equal(beendet.failureReason, "max-duration-cap", "die Hoechstdauer ab dem Abheben beendet den Anruf");
-  assert.equal(aufleger(attrappe, callId).length, EINMAL);
-});
-
 test("3365-B3: Wahl scheitert (HTTP 422) -> kein TeXML-Versuch, Anruf failed, Fehlerdetail des Anbieters nicht im Log", async () => {
   const { attrappe, srv } = umgebung;
   const to = naechsteNummer();
@@ -243,14 +239,14 @@ test("3365-B3: Wahl bricht ab (Verbindung getrennt) -> kein TeXML-Versuch, Anruf
 });
 
 test("3365-B3: liefert der Anbieter keine Kennung -> Wahl gescheitert, Anruf failed, kein TeXML", async () => {
-  const { attrappe, srv } = umgebung;
+  const { attrappe } = umgebung;
   const to = naechsteNummer();
   const texmlVorher = nachPfad(attrappe, TEXML_PFAD).length;
   await mitSteuerung({ ohneKennung: true }, async () => {
     assert.equal((await anrufStarten(to)).status, HTTP_SERVER_FEHLER);
   });
   assert.equal((await anrufZu(to)).status, "failed");
-  assert.ok(srv.stdout.includes("keine Kennung fuer das neue Bein"), srv.stdout);
+  assert.ok(logDesFalls().includes("keine Kennung fuer das neue Bein"), logDesFalls());
   assert.equal(nachPfad(attrappe, TEXML_PFAD).length, texmlVorher);
 });
 
@@ -309,7 +305,7 @@ test("3365-B4: Anrufpause waehrend des TTS-Wartens -> keine Wahl, kein TeXML, An
   assert.equal(nachPfad(attrappe, TEXML_PFAD).length, texmlVorher);
   assert.equal(call.status, "failed");
   assert.ok(srv.stdout.includes(`[el-vorspann] rueckfall grund=gesperrt_vor_wahl call=${call.id}`), srv.stdout);
-  assert.ok(srv.stdout.includes("Ausgehende Anrufe sind gesperrt"), srv.stdout);
+  assert.ok(logDesFalls().includes("Ausgehende Anrufe sind gesperrt"), logDesFalls());
 });
 
 test("3365-B5: Anruf waehrend der Wahl abgebrochen -> das frisch angelegte Bein wird sofort aufgelegt; scheitert das Auflegen, steht es im Log", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -352,4 +348,14 @@ test("3365-B7: keine Geheimnisse in Anfragepfaden, Webhook-URLs, Rufnummern und 
   for (const url of [feld.webhook_url, feld.to, feld.from])
     for (const geheimnis of geheimnisse) assert.ok(!url.includes(geheimnis), `Geheimnis in ${url}`);
   for (const geheimnis of geheimnisse) assert.ok(!srv.stdout.includes(geheimnis), "Geheimnis im Log");
+});
+
+test("3365-B2: ueberschreitet ein verbundenes Gespraech die Hoechstdauer, wird das Bein des Angerufenen aufgelegt und der Anruf beendet", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { attrappe, srv } = umgebung;
+  const callId = await verbundenerAnruf(t);
+  stelleServerUhrVor(srv);
+  await warteAuf(t, () => aufleger(attrappe, callId).length === EINMAL);
+  const beendet = await warteAufSpeicher(t, (stand) => anrufAus(stand, callId).status !== "active" && anrufAus(stand, callId));
+  assert.equal(beendet.failureReason, "max-duration-cap", "die Hoechstdauer ab dem Abheben beendet den Anruf");
+  assert.equal(aufleger(attrappe, callId).length, EINMAL);
 });

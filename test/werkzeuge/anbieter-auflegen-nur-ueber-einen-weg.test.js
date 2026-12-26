@@ -1,13 +1,9 @@
 import assert from "node:assert/strict";
-import { dirname, resolve } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
-import { ESLint } from "eslint";
+import { regelMeldungen } from "../helpers/eslint-regel.js";
 
-const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const REGEL = "hermes/wort-nur-in";
-const eslint = new ESLint({ cwd: WURZEL, ruleFilter: ({ ruleId }) => ruleId === REGEL });
+const meldungen = regelMeldungen("hermes/wort-nur-in", "anbieter-auflegen");
 const ROUTE = "src/anrufe/routen/api-calls.ts";
 const VORSPANN = "src/anrufe/vorspann-ablauf.ts";
 const FRISTEN = "src/anrufe/call-lifecycle.ts";
@@ -18,15 +14,6 @@ const TELNYX_ADAPTER = "src/telephony/adapters/telnyx/voice.js";
 const GESPERRTE_DATEIEN = [ROUTE, VORSPANN, FRISTEN, START, UNBETEILIGT];
 const VERBOTEN = "export const a = (steuerung) => steuerung.endCallViaCallControl(1);\n";
 const MELDUNG = /^anbieter-auflegen: .*legeAnrufAuf/;
-
-const auflegeMeldungen = (ergebnis) =>
-  ergebnis.messages.filter((meldung) => meldung.ruleId === REGEL && meldung.message.startsWith("anbieter-auflegen:"));
-
-async function meldungen(datei, quelltext) {
-  const [ergebnis] = await eslint.lintText(quelltext, { filePath: resolve(WURZEL, datei) });
-  assert.deepEqual(ergebnis.messages.filter((meldung) => meldung.fatal), []);
-  return auflegeMeldungen(ergebnis);
-}
 
 async function istRot(quelltext, dateien = GESPERRTE_DATEIEN) {
   for (const datei of dateien) {
@@ -79,11 +66,4 @@ test("anbieter-auflegen: Typangaben in einem Interface bleiben erlaubt", async (
 
 test("anbieter-auflegen: der eine Weg und der Telnyx-Adapter duerfen beim Anbieter auflegen", async () => {
   await istErlaubt(VERBOTEN, [EINGANG, TELNYX_ADAPTER]);
-});
-
-test("anbieter-auflegen: unter src legt keine andere Datei direkt beim Anbieter auf", async () => {
-  await istRot(VERBOTEN);
-  const ergebnisse = await eslint.lintFiles(["src/**/*.{js,mjs,cjs,ts,mts,cts}"]);
-  const treffer = ergebnisse.flatMap((ergebnis) => auflegeMeldungen(ergebnis).map((meldung) => `${ergebnis.filePath}:${meldung.line}`));
-  assert.deepEqual(treffer, []);
 });

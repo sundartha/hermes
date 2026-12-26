@@ -55,7 +55,7 @@ jobs:
     needs: entscheiden
     if: needs.entscheiden.outputs.bauen == 'ja'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 55
     concurrency:
       group: staging-belegt
       queue: max
@@ -73,6 +73,13 @@ jobs:
         uses: ./.github/actions/node-npm-ci
         with:
           web: "false"
+
+      - name: Staging in den Normalmodus stellen (liefert nur aus, wenn etwas abweicht)
+        if: github.event_name != 'workflow_dispatch' || !inputs.alarmprobe
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          STAGING_STATUS_TOKEN: ${{ secrets.STAGING_STATUS_TOKEN }}
+        run: node scripts/last/modus.mjs normal
 
       - name: Staging bauen (beide Staging-Dienste, genau dieser Commit)
         if: github.event_name != 'workflow_dispatch' || !inputs.alarmprobe

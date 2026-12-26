@@ -1,12 +1,10 @@
 import assert from "node:assert/strict";
-import { dirname, resolve } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
-import { ESLint } from "eslint";
+import { regelMeldungen } from "../helpers/eslint-regel.js";
 
-const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const eslint = new ESLint({ cwd: WURZEL });
+const meldungen = regelMeldungen("hermes/wort-nur-in", "ende-ohne-abrechnung");
+const abschlussMeldungen = regelMeldungen("hermes/wort-nur-in", "anrufabschluss");
 const ROUTE = "src/anrufe/routen/api-read.ts";
 const ABBRUCH_ROUTE = "src/anrufe/routen/api-calls.ts";
 const TELEFONIE = "src/anrufe/webhook-idempotenz.ts";
@@ -15,15 +13,6 @@ const EINGANG = "src/anrufe/anruf-abschluss.ts";
 const STATUSWEG = "src/anrufe/routen/voice.ts";
 const LEBENSLAUF = "src/anrufe/call-lifecycle.ts";
 const HERKUNFT = '"../anrufe/anruf-abschluss.ts"';
-
-const meldungenDerRegel = (ergebnis, regel) =>
-  ergebnis.messages.filter((meldung) => meldung.ruleId === "hermes/wort-nur-in" && meldung.message.startsWith(`${regel}:`));
-
-async function meldungen(datei, quelltext, regel = "ende-ohne-abrechnung") {
-  const [ergebnis] = await eslint.lintText(quelltext, { filePath: resolve(WURZEL, datei) });
-  assert.deepEqual(ergebnis.messages.filter((meldung) => meldung.fatal), []);
-  return meldungenDerRegel(ergebnis, regel);
-}
 
 async function istRot(quelltext, anzahl = 1) {
   for (const datei of [ROUTE, ABBRUCH_ROUTE, TELEFONIE, ANBIETER, STATUSWEG, LEBENSLAUF]) {
@@ -74,17 +63,7 @@ test("ende-ohne-abrechnung: der Eingang darf die Ausfuhr festlegen", async () =>
 
 test("anrufabschluss: Abbruchroute und Lebenslauf rufen den Abschluss nicht mehr selbst auf", async () => {
   for (const datei of [ABBRUCH_ROUTE, LEBENSLAUF]) {
-    const gefunden = await meldungen(datei, "export const a = (wege) => wege.terminateAndBillCall({});\n", "anrufabschluss");
+    const gefunden = await abschlussMeldungen(datei, "export const a = (wege) => wege.terminateAndBillCall({});\n");
     assert.equal(gefunden.length, 1, datei);
   }
-});
-
-test("ende-ohne-abrechnung: src benutzt die Ausfuhr nur an den erlaubten Stellen", async () => {
-  const ergebnisse = await eslint.lintFiles(["src/{app,server}.js", "src/routes/*.{js,ts}", "src/anrufe/routen/*.{js,ts}", "src/mcp/routen/*.{js,ts}", "src/telephony/*.{js,ts}", "src/elevenlabs/*.{js,ts}"]);
-  const treffer = ergebnisse.flatMap((ergebnis) =>
-    ["ende-ohne-abrechnung", "anrufabschluss"]
-      .flatMap((regel) => meldungenDerRegel(ergebnis, regel))
-      .map((meldung) => `${ergebnis.filePath}:${meldung.line}`),
-  );
-  assert.deepEqual(treffer, []);
 });

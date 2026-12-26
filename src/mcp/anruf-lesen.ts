@@ -1,6 +1,6 @@
 import { WIDGET_CALLS, type WidgetId } from "../ui/widget-catalog.ts";
-import { MCP_TEXTS } from "../i18n/mcp-texts.ts";
-import { maskRestrictedText } from "../restricted-data.ts";
+import { MCP_TEXTS } from "../i18n/eingang.ts";
+import { maskRestrictedText } from "../sperrdaten/eingang.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { jsonText, errText } from "./ausgabe.ts";
 import { requireFields } from "./gateway.ts";

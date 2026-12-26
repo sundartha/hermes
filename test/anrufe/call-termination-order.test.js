@@ -30,6 +30,7 @@ const CARRIER_ABLEHNUNG_STATUS = 403;
 const HTTP_OK = 200;
 const HTTP_BAD_GATEWAY = 502;
 const MANDANT = seedCall().tenantId;
+const endeGespeichert = () => ({ status: "completed" });
 const ABSENDER = "+4930123456";
 let makeCallRoutes;
 let makeVoiceRoutes;
@@ -80,7 +81,7 @@ test("bill wird NICHT awaited (fire-and-forget): terminateAndBillCall loest auf,
   const order = [];
   let billResolved = false;
   await neueAbrechnungsverfolgung().terminateAndBillCall({
-    persistEnd: () => {},
+    persistEnd: endeGespeichert,
     hangUp: async () => order.push("hangUp"),
     bill: async () => {
       order.push("bill-start");
@@ -91,6 +92,24 @@ test("bill wird NICHT awaited (fire-and-forget): terminateAndBillCall loest auf,
   });
   assert.equal(billResolved, false, "bill laeuft nach der Rueckkehr von terminateAndBillCall noch weiter");
   assert.deepEqual(order, ["hangUp", "bill-start"]);
+});
+
+test("das Warten auf offene Abrechnungen kehrt erst zurueck, wenn die eigene laufende Abrechnung fertig ist, eine andere Verfolgung wartet nicht mit", { timeout: ZEITGRENZE_MS }, async () => {
+  const verfolgung = neueAbrechnungsverfolgung();
+  const abrechnung = Promise.withResolvers();
+  const ablauf = [];
+  await verfolgung.terminateAndBillCall({
+    persistEnd: endeGespeichert,
+    bill: () => abrechnung.promise.then(() => ablauf.push("abgerechnet")),
+    callId: "call_verfolgt",
+  });
+  await neueAbrechnungsverfolgung().warteAufOffeneAbrechnungen();
+  const gewartet = verfolgung.warteAufOffeneAbrechnungen().then(() => ablauf.push("gewartet"));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(ablauf, [], "solange die Abrechnung laeuft, kehrt das Warten nicht zurueck");
+  abrechnung.resolve();
+  await gewartet;
+  assert.deepEqual(ablauf, ["abgerechnet", "gewartet"]);
 });
 
 test("bill-Rejection wird abgefangen (kein Crash) und secret-frei mit callId-Kontext geloggt", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -169,7 +188,9 @@ test("doppelte Terminierung ueber terminateAndBillCall ist idempotent (kein Dopp
   let billCount = 0;
   let reserveReleaseCount = 0;
   const persistEnd = () => {
-    if (call.status === "active") call.status = "completed";
+    if (call.status !== "active") return null;
+    call.status = "completed";
+    return call;
   };
   const bill = () => {
     if (!call.billedAt) {
@@ -421,7 +442,7 @@ function faengtConsoleError(lauf) {
 test("Auflegen scheitert ohne Fehlerbehandlung: Abrechnung läuft trotzdem, nichts wird geworfen", async () => {
   let abgerechnet = false;
   await neueAbrechnungsverfolgung().terminateAndBillCall({
-    persistEnd: () => undefined,
+    persistEnd: endeGespeichert,
     hangUp: async () => {
       throw new Error("leitung weg");
     },
@@ -436,7 +457,7 @@ test("Auflegen scheitert mit Fehlerbehandlung: sie bekommt genau den Fehler", as
   const fehler = new Error("leitung weg");
   const gemeldet = [];
   await neueAbrechnungsverfolgung().terminateAndBillCall({
-    persistEnd: () => undefined,
+    persistEnd: endeGespeichert,
     hangUp: async () => {
       throw fehler;
     },
@@ -449,7 +470,7 @@ test("Auflegen scheitert mit Fehlerbehandlung: sie bekommt genau den Fehler", as
 test("Abrechnung scheitert: Logzeile nennt Anruf und Fehlertext", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { zeilen, rest } = await faengtConsoleError(async (fang) => {
     await neueAbrechnungsverfolgung().terminateAndBillCall({
-      persistEnd: () => undefined,
+      persistEnd: endeGespeichert,
       bill: () => Promise.reject(new Error("kasse zu")),
       callId: "call-77",
     });
@@ -462,7 +483,7 @@ test("Abrechnung scheitert: Logzeile nennt Anruf und Fehlertext", { timeout: ZEI
 test("Abrechnung scheitert ohne Anrufnummer: Logzeile sagt unbekannt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { zeilen, rest } = await faengtConsoleError(async (fang) => {
     await neueAbrechnungsverfolgung().terminateAndBillCall({
-      persistEnd: () => undefined,
+      persistEnd: endeGespeichert,
       bill: () => Promise.reject(new Error("kasse zu")),
     });
     await warteBis(t, { quellen: [fang.ereignisse] }, () => fang.zeilen.length > 0);

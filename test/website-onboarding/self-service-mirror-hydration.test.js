@@ -14,6 +14,7 @@ import {
 import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { TENANT_STATUS, tenantIdForSubject } from "../../src/begriffe/mandant.ts";
+import { STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH } from "../gemeinsam/erfundene-geheimnisse.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { anstossImProbelauf } from "../helpers/anstoss-im-probelauf.js";
 import { fuehrtAuf, mitTarif, ZIEL } from "../helpers/rueckkehr-ziel.js";
@@ -33,24 +34,21 @@ const SESSION_TTL_S = 3600;
 const CONFIG = Object.freeze({
   paymentEnabled: true,
   publicUrl: "https://test.local",
+  sessionSecret: SECRET,
+  stripePublishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
   stripeStarterPriceId: "price_starter",
   stripeNumberSetupPriceId: "price_einrichtung_rufnummer",
   stripeBusinessPriceId: "price_business",
 });
 
 function fakeBilling() {
+  const abos = [];
   return {
+    bezahlt: () => abos.push(stripeAbo()),
     createCustomer: async () => ({ customerId: CUSTOMER }),
-    createSetupCheckoutSession: async () => ({
-      url: "https://stripe.test/c/cs_mirror",
-      sessionId: SESSION,
-    }),
     listOpenCheckoutSessions: async () => [],
     expireCheckoutSession: async () => {},
-    createSubscriptionCheckoutSession: async () => ({
-      url: "https://stripe.test/c/cs_mirror",
-      sessionId: SESSION,
-    }),
+    createSubscriptionCheckoutSession: async () => ({ sessionId: SESSION, clientSecret: `${SESSION}_secret_erfunden` }),
     getCheckoutSessionResult: async () => ({
       customerId: CUSTOMER,
       paymentMethodId: PAYMENT_METHOD,
@@ -64,7 +62,7 @@ function fakeBilling() {
       planSlug: PLAN,
     }),
     createSubscription: async () => ({ subscriptionId: "sub_new", currentPeriodEnd: PERIOD_END }),
-    listCustomerSubscriptions: async (customerId) => (customerId === CUSTOMER ? [stripeAbo()] : []),
+    listCustomerSubscriptions: async (customerId) => (customerId === CUSTOMER ? abos : []),
     retrievePaymentMethodType: async () => "card",
   };
 }
@@ -92,6 +90,7 @@ async function setup() {
   const webAuthMw = webAuth({ secret: SECRET, sessions, accounts });
   const webAuthPendingMw = webAuthAllowPending({ secret: SECRET, sessions, accounts });
 
+  const billing = fakeBilling();
   const app = express();
   app.use(express.json());
   app.use(
@@ -111,8 +110,9 @@ async function setup() {
       webAuthPendingMw,
       audit: () => {},
       config: withConfigNamespaces({ ...CONFIG }),
-      billing: fakeBilling(),
+      billing,
       accounts,
+      sessions,
       provision: anstossImProbelauf(store),
     }),
   );
@@ -124,6 +124,7 @@ async function setup() {
     base: `http://127.0.0.1:${server.address().port}`,
     store,
     accounts,
+    bezahlt: billing.bezahlt,
     close: () => new Promise((r) => server.close(r)),
   };
 }
@@ -142,20 +143,20 @@ async function devLogin(s) {
   return cookie;
 }
 
-const setupCheckout = (base, cookie, plan) =>
-  request("POST", `${base}/api/self-service/billing/setup-checkout`, { cookie, body: { plan } });
+const oeffneKasse = (base, cookie, plan) =>
+  request("POST", `${base}/api/self-service/billing/checkout-session`, { cookie, body: { plan } });
 const billingReturn = (base, cookie, query) =>
   request("GET", `${base}/api/self-service/billing/return?${query}`, { cookie });
 const kunden = async (db) => (await db.query("SELECT id, status FROM tenant ORDER BY id")).rows;
 const nummernInEinrichtung = async (store, tenantId) =>
   (await store.nummernbildVon(tenantId)).numbers.filter((n) => n.status === NUMBER_STATUS.PROVISIONING);
 
-test("(1) frischer Signup: setup-checkout -> 200 (kein 502), der Kunde bleibt suspended", async () => {
+test("(1) frischer Signup: Kasse oeffnen -> 200 (kein 502), der Kunde bleibt suspended", async () => {
   const s = await setup();
   try {
     const cookie = await devLogin(s);
-    const res = await setupCheckout(s.base, cookie, PLAN);
-    assert.equal(res.status, 200, "setup-checkout darf nicht mehr 502en (Kunde in der Datenbank)");
+    const res = await oeffneKasse(s.base, cookie, PLAN);
+    assert.equal(res.status, 200, "die Kasse darf nicht 502en (Kunde in der Datenbank)");
     assert.deepEqual(
       (await kunden(s.db)).filter(({ id }) => id === TENANT),
       [{ id: TENANT, status: TENANT_STATUS.SUSPENDED }],
@@ -170,8 +171,9 @@ test("(2) ganze Kette: Rueckkehr bucht+aktiviert+provisioniert auf dem realen Si
   const s = await setup();
   try {
     const cookie = await devLogin(s);
-    const chk = await setupCheckout(s.base, cookie, PLAN);
+    const chk = await oeffneKasse(s.base, cookie, PLAN);
     assert.equal(chk.status, 200);
+    s.bezahlt();
 
     const ret = await billingReturn(s.base, cookie, `session_id=${SESSION}&plan=${PLAN}`);
     assert.equal(ret.status, 302);

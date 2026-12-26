@@ -40,6 +40,7 @@ function makeHarness({ callId = "call_ie2", storeErgaenzung = {} } = {}) {
       order.push("setCallEndedAt");
       call.status = status;
       call.endedAt = endedAtIso;
+      return call;
     },
     recordFailureReason: (id, reason) => {
       order.push("recordFailureReason");
@@ -225,6 +226,7 @@ function fristProzess(betrieb, { elEndeVerdrahtet = true } = {}) {
       Object.assign(call, { status, endedAt: endedAtIso });
       if (betrieb.row.status === "active") Object.assign(betrieb.row, { status, endedAt: endedAtIso });
       melde();
+      return call;
     },
     recordFailureReason: (id, reason) => {
       spiegel.find((eintrag) => eintrag.id === id).failureReason = reason;
@@ -413,6 +415,7 @@ function lesefehlerHarness({ lese, storeErgaenzung = {}, calls = [neuerAnruf("ca
     setCallEndedAt: (_id, status) => {
       order.push("setCallEndedAt");
       call.status = status;
+      return call;
     },
     recordFailureReason: (_id, reason) => {
       order.push("recordFailureReason");

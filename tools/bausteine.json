@@ -40,14 +40,12 @@
     },
     {
       "baustein": "basis",
-      "zweck": "Reine technische Hilfen ohne Fachwissen: Zeit, Text, Sperren, Log-Maske, Metriken. Uhrzeit und Wecker holt der Code nur aus `src/utils/zeitquelle.ts`, getrennt von den Zeiteinheiten in `src/utils/timer.ts`. Zeiteinheiten in Millisekunden (`MS_PER_SECOND`, `MS_PER_MINUTE`, `MS_PER_HOUR`, `MS_PER_DAY`) nur aus `src/utils/timer.ts`, nie als eigene Konstante oder Rohzahl. Monate verschieben und Monatsschlüssel bilden nur über `src/utils/month.ts` (`yearMonthKey`, `monthStart`, `previousMonthStart`, `lastDayOfMonth`, `oneMonthBack`), nie mit `getUTCMonth() ± n`, `setUTCMonth` oder `Date.UTC` mit Monatsrechnung. Anfragen nach außen nur mit `anfrage()` aus `src/utils/anfrage.ts`. Antwort-Statuscodes nur über die Namen `HTTP_…` und `antworteFehler` aus `src/utils/http.ts`, nie als Zahl in `res.status()`. Anbieteraufrufe misst nur `umhuelleAnbieter` aus `src/utils/anbieter-messung.ts`; Anbieter, Vorgänge und Ergebnisse stehen dort in festen Listen, nie ein Wert mit Inhalt oder ID als Label. Innere Rückgaben, die gelingen oder scheitern können, haben den Typ `Ergebnis<T, F>` aus `src/utils/ergebnis.ts` und entstehen nur mit `ok(wert)` und `fehler(grund)`, nie als Objektliteral `{ ok: false, … }`; der Zweig wird mit `ergebnis.ok` verengt.",
+      "zweck": "Reine technische Hilfen ohne Fachwissen: Zeit, Text, Sperren, gemerkte Geheimnisse fürs Log. Uhrzeit und Wecker holt der Code nur aus `src/utils/zeitquelle.ts`, getrennt von den Zeiteinheiten in `src/utils/timer.ts`. Zeiteinheiten in Millisekunden (`MS_PER_SECOND`, `MS_PER_MINUTE`, `MS_PER_HOUR`, `MS_PER_DAY`) nur aus `src/utils/timer.ts`, nie als eigene Konstante oder Rohzahl. Monate verschieben und Monatsschlüssel bilden nur über `src/utils/month.ts` (`yearMonthKey`, `monthStart`, `previousMonthStart`, `lastDayOfMonth`, `oneMonthBack`), nie mit `getUTCMonth() ± n`, `setUTCMonth` oder `Date.UTC` mit Monatsrechnung. Anfragen nach außen nur mit `anfrage()` aus `src/utils/anfrage.ts`. Antwort-Statuscodes nur über die Namen `HTTP_…` und `antworteFehler` aus `src/utils/http.ts`, nie als Zahl in `res.status()`. Anbieteraufrufe misst nur `umhuelleAnbieter` aus `src/utils/anbieter-messung.ts`; Anbieter, Vorgänge und Ergebnisse stehen dort in festen Listen, nie ein Wert mit Inhalt oder ID als Label. Innere Rückgaben, die gelingen oder scheitern können, haben den Typ `Ergebnis<T, F>` aus `src/utils/ergebnis.ts` und entstehen nur mit `ok(wert)` und `fehler(grund)`, nie als Objektliteral `{ ok: false, … }`; der Zweig wird mit `ergebnis.ok` verengt.",
       "quellen": [
         "src/utils/",
         "src/util.ts",
         "src/chain-mutex.ts",
         "src/single-flight.ts",
-        "src/log-maske.ts",
-        "src/metrics.ts",
         "src/middleware.ts",
         "src/config-fingerprint.js",
         "src/brand-icon-data.js",
@@ -77,7 +75,7 @@
       "baustein": "konfiguration",
       "zweck": "Liest Umgebungsvariablen, prüft sie beim Start und liefert config nach Namensräumen.",
       "quellen": ["src/config.ts", "src/konfiguration/", "src/boot-guard.ts"],
-      "eingaenge": ["src/config.ts", "src/boot-guard.ts", "src/konfiguration/betterstack-alarm.ts", "src/konfiguration/minuten-je-tarif.ts"],
+      "eingaenge": ["src/config.ts"],
       "nutzt": []
     },
     {
@@ -107,7 +105,7 @@
       "baustein": "texte",
       "zweck": "Alle Texte und Sprachen.",
       "quellen": ["src/i18n/"],
-      "eingaenge": "alle",
+      "eingaenge": ["src/i18n/eingang.ts"],
       "nutzt": [],
       "fachlogik": [
         "^src/i18n/anruf-eingabe-texte\\.[jt]s$",
@@ -127,9 +125,9 @@
     },
     {
       "baustein": "sperrdaten",
-      "zweck": "Erkennen und Maskieren eingeschränkter Daten.",
-      "quellen": ["src/restricted-data.ts"],
-      "eingaenge": ["src/restricted-data.ts"],
+      "zweck": "Erkennen und Maskieren eingeschränkter Daten, auch in jeder Logzeile (Log-Maske).",
+      "quellen": ["src/restricted-data.ts", "src/sperrdaten/"],
+      "eingaenge": ["src/sperrdaten/eingang.ts"],
       "nutzt": [],
       "fachlogik": [
         "^src/restricted-data\\.[jt]s$"
@@ -255,7 +253,7 @@
     },
     {
       "baustein": "elevenlabs",
-      "zweck": "Sprachagent: Gespräch über ElevenLabs, Sprachmodell (LLM), Sprachausgabe (TTS) und Recherche.",
+      "zweck": "Sprachagent: Gespräch über ElevenLabs, Sprachmodell (LLM), Sprachausgabe (TTS), Recherche und Messzeilen dazu.",
       "quellen": [
         "src/elevenlabs/"
       ],
@@ -288,12 +286,12 @@
     }
   ],
   "altlast": [
-    { "von": "basis", "nach": "konfiguration" },
-    { "von": "basis", "nach": "sperrdaten" },
     { "von": "posteingang", "nach": "anrufe" }
   ],
   "testEingaenge": [
     "^src/utils/zeitquelle\\.ts$",
+    "^src/utils/log-geheimnisse\\.ts$",
+    "^src/sperrdaten/eingang\\.ts$",
     "^src/anrufe/eingang\\.ts$",
     "^src/anrufe/routen/[^_/][^/]*\\.[jt]s$",
     "^src/routes/api-inbox\\.[jt]s$",
@@ -315,6 +313,7 @@
     "^src/config\\.[jt]s$",
     "^src/boot-guard\\.[jt]s$",
     "^src/betrieb/eingang\\.ts$",
+    "^src/i18n/eingang\\.ts$",
     "^src/(telephony|elevenlabs|ui)/registry\\.[jt]s$",
     "^src/elevenlabs/(llm|research)/registry\\.[jt]s$",
     "^src/kundenkonto/geo/registry\\.[jt]s$"

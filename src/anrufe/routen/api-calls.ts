@@ -8,7 +8,13 @@ import { normNum } from "../../begriffe/rufnummern.ts";
 import { ELEVENLABS_HOECHSTDAUER_S, RECIPIENT_NAME_MAX_LENGTH, openingSentenceSchema } from "../../begriffe/anrufe.ts";
 import { ANRUF_AKTIV } from "../../begriffe/anruf-zustand.ts";
 import { CONSULT_ANSWER, CONSULT_ANSWER_MODE } from "../../begriffe/rueckfrage.ts";
-import { eingabefehlerKoerper, validateAssistantContext, type Eingabefehler } from "../../i18n/anruf-eingabe-texte.ts";
+import {
+  eingabefehlerKoerper,
+  validateAssistantContext,
+  type Eingabefehler,
+  RUECKFALL_SPRACHE,
+  sprachangabeOf,
+} from "../../i18n/eingang.ts";
 import { consultAllowedFor } from "../../consult/gate.ts";
 import { CONSULT_OPEN_MS } from "../../consult/in-call.ts";
 import { CONSULT_EVENT } from "../../consult/delivery.ts";
@@ -48,11 +54,10 @@ import {
   ANRUFSTART_SPERR_TORE,
   makeAnrufstartAuftrag,
   ladeSprachdienste,
+  metrics,
 } from "../../elevenlabs/registry.ts";
 import { KOSTENPROFIL_FUER_WEG, meldeOutboundWeg, outboundWegFuer } from "../outbound-weg.ts";
 import { beginneVorlauf, type Vorlauf } from "../anruf-vorlauf.ts";
-import { RUECKFALL_SPRACHE, sprachangabeOf } from "../../i18n/sprache.ts";
-import { metrics } from "../../metrics.ts";
 import { zaehleAnrufAbgelehnt, zaehleAnrufGestartet } from "../../utils/betriebsmessung.ts";
 import { anrufpauseGilt } from "../../utils/anrufpause.ts";
 import { jetztMs, schlafe } from "../../utils/zeitquelle.ts";
@@ -666,7 +671,7 @@ function auflegenOhneWarten({ auflegen: vermerk, hangUpAction }: Werk, call: Anr
 
 async function beendeNachStartFehler(werk: Werk, call: Anruf, err: unknown) {
   const providerStatus = providerStatusOf(err);
-  const ende = { endstatus: "failed", fehlergrund: startRejectionReason(providerStatus), nurEinmal: true, grundVorAnspruch: true, auflegenAusser: [] } as const;
+  const ende = { endstatus: "failed", fehlergrund: startRejectionReason(providerStatus), grundVorAnspruch: true, auflegenAusser: [] } as const;
   await beendeAnruf(call, { ende, auflegen: auflegenOhneWarten(werk, await leseVorDemEnde(werk, call)) }, werk.abschlusswege);
   console.error(`[place_call] originate fehlgeschlagen call=${call.id}:`, beschreibungOf(err));
   return providerStatus;
@@ -1056,7 +1061,6 @@ async function brecheAnrufAb(werk: Werk, req: Request<{ id: string }>, res: Resp
       ende: {
         endstatus: "cancelled",
         fehlergrund: null,
-        nurEinmal: true,
         auflegenAusser: [],
         zeitpunkt: elevenlabsOutbound().endeZeitpunktFuer({ store, callId: call.id, politik, nowMs }),
       },

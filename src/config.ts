@@ -48,7 +48,7 @@ import { DEFAULT_STT_PROFILE } from "./begriffe/stt-profile.ts";
 import { EL_BEGRUESSUNGSLAUT_PFAD } from "./begriffe/anrufe.ts";
 import { LLM_PROVIDER } from "./begriffe/llm-provider.ts";
 import { MS_PER_DAY, MS_PER_MINUTE } from "./utils/timer.ts";
-import { merkeLogGeheimnisse } from "./log-maske.ts";
+import { merkeLogGeheimnisse } from "./utils/log-geheimnisse.ts";
 
 const __dirname = QUELLORDNER;
 const env: {
@@ -92,6 +92,28 @@ export const ergebnisWartezeitMs = numEnv("ERGEBNIS_WARTEZEIT_MS", process.env["
   max: MS_PER_DAY,
 });
 export { alarmEingangFindings } from "./konfiguration/alarm-eingang-pruefung.ts";
+export type { MinutenJeTarif } from "./konfiguration/minuten-je-tarif.ts";
+export {
+  ALARM_KANAL,
+  alertChannelFindings,
+  alertChannelInputs,
+  angekuendigterOriginFindings,
+  BOOTSTRAP_HEAL,
+  bootstrapHealDecision,
+  elInboundAccessFindings,
+  fakeOriginateBootBlocked,
+  guardedBoot,
+  instanzZahlFindings,
+  kostenAlarmFindings,
+  latentCostPathFindings,
+  mailerKonstruierbar,
+  platformAlertSenderFindings,
+  providerRateOutOfBand,
+  stalePriceFindings,
+  sttProfileFindings,
+  unpricedModels,
+  unpricedPlanSlugs,
+} from "./boot-guard.ts";
 export { DEPLOYED_COMMIT_UNKNOWN } from "./konfiguration/rohwerte-server.ts";
 export { TELNYX_API_BASE_STANDARD } from "./konfiguration/rohwerte-telephony.ts";
 export { ELEVENLABS_API_BASE_STANDARD } from "./konfiguration/rohwerte-voice.ts";

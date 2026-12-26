@@ -1,4 +1,4 @@
-import { alarmEingangArt } from "../konfiguration/betterstack-alarm.ts";
+import { alarmEingangArt } from "../begriffe/alarm-eingang.ts";
 
 export const MELDEZEILE_MAX_ZEICHEN = 1000;
 

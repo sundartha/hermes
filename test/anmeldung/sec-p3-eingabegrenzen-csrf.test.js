@@ -46,7 +46,7 @@ function makeBillingSpy() {
       },
       createSubscriptionCheckoutSession: async (params) => {
         calls.push({ op: "createSubscriptionCheckoutSession", params });
-        return { url: "https://checkout.stripe.test/c/p3", sessionId: "cs_p3" };
+        return { sessionId: "cs_p3", clientSecret: "cs_p3_secret_erfunden" };
       },
     },
   };
@@ -112,7 +112,6 @@ const SCHREIBROUTEN = [
   { path: "/api/self-service/settings", body: { agentName: "Neu" } },
   { path: "/api/self-service/private-number", body: { privateNumber: GUELTIGE_NUMMER } },
   { path: "/api/self-service/konto-email", body: { email: "neu@kunde.de" } },
-  { path: "/api/self-service/billing/setup-checkout", body: { plan: "starter" } },
   { path: "/api/self-service/billing/checkout-session", body: { plan: "starter" } },
   { path: "/api/self-service/billing/checkout-bereit", body: { zustimmung: { fassung: "0000000000000000" } } },
 ];

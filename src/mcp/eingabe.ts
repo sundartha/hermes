@@ -1,5 +1,5 @@
-import { MCP_ERROR_CODE } from "../i18n/mcp-texts.ts";
-import { RESTRICTED_CATEGORY, firstRestrictedField } from "../restricted-data.ts";
+import { MCP_ERROR_CODE } from "../i18n/eingang.ts";
+import { RESTRICTED_CATEGORY, firstRestrictedField } from "../sperrdaten/eingang.ts";
 import { ToolError } from "./fehler.ts";
 
 const RESTRICTED_CATEGORY_ERROR_CODE = Object.freeze({

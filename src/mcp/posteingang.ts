@@ -1,5 +1,5 @@
-import { maskRestrictedText } from "../restricted-data.ts";
-import { MCP_TEXTS } from "../i18n/mcp-texts.ts";
+import { maskRestrictedText } from "../sperrdaten/eingang.ts";
+import { MCP_TEXTS } from "../i18n/eingang.ts";
 import { text } from "./ausgabe.ts";
 import { requireFields } from "./gateway.ts";
 import { INBOX_OUTPUT, INCLUDE_SEEN_FIELD } from "./schemata.ts";

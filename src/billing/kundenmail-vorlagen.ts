@@ -1,7 +1,7 @@
 import { KONTAKT_ADRESSE } from "../begriffe/kontakt.ts";
 import { EINRICHTUNG_RUFNUMMER, findPlan } from "../begriffe/plans.ts";
-import { RECHTSTEXTE } from "../i18n/rechtstexte.ts";
-import { widerrufZustimmungText } from "../i18n/widerruf-zustimmung-text.ts";
+import { RECHTSTEXTE } from "./rechtstexte.ts";
+import { widerrufZustimmungText } from "../i18n/eingang.ts";
 import { datumFormat } from "./mail-hilfen.ts";
 import { aboEnde, kuendigung, ruecknahme, tarifwechsel, zahlungsproblem } from "./kundenmail-abo-vorlagen.ts";
 import { KUNDENBEREICH, absatz, betrag, gestalteKundenmail, type Baustein, type Mailtext, type Sprache } from "./kundenmail-gestaltung.ts";

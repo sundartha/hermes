@@ -3,6 +3,7 @@ name: Lasttest
 on:
   schedule:
     - cron: "23 1 * * *"
+    - cron: "41 22 * * *"
   workflow_dispatch:
     inputs:
       was:
@@ -30,7 +31,7 @@ on:
         type: string
         required: false
       bestand:
-        description: Nur für vergleich, Datenbestand auf beiden Seiten (Stufen in scripts/last/bestand-stufen.mjs, das Abbild legt der Ablauf „Bestand“ ab)
+        description: Nur für vergleich, Datenbestand auf beiden Seiten; zwei Stufen wie S1:S3 messen nur den neuen Stand, links mit der ersten und rechts mit der zweiten, alt bleibt dann leer (Stufen in scripts/last/bestand-stufen.mjs, das Abbild legt der Ablauf „Bestand“ ab)
         type: choice
         default: ohne
         options:
@@ -38,19 +39,22 @@ on:
           - S1
           - S2
           - S3
+          - S1:S2
+          - S1:S3
+          - S2:S3
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ (github.event_name == 'schedule' || inputs.was == 'vergleich') && format('lasttest-vergleich-{0}', github.run_id) || 'staging-belegt' }}
+  group: ${{ ((github.event_name == 'schedule' && github.event.schedule != '41 22 * * *') || inputs.was == 'vergleich') && format('lasttest-vergleich-{0}', github.run_id) || 'staging-belegt' }}
   queue: max
   cancel-in-progress: false
 
 jobs:
   vergleich:
     name: Zwei Stände vergleichen
-    if: github.event_name == 'schedule' || inputs.was == 'vergleich'
+    if: (github.event_name == 'schedule' && github.event.schedule != '41 22 * * *') || inputs.was == 'vergleich'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
@@ -90,7 +94,7 @@ jobs:
 
   reihe:
     name: Reihe festlegen
-    if: github.event_name == 'workflow_dispatch' && inputs.was != 'vergleich'
+    if: github.event.schedule == '41 22 * * *' || (github.event_name == 'workflow_dispatch' && inputs.was != 'vergleich')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
@@ -109,7 +113,7 @@ jobs:
       - name: Arten der Reihe bestimmen (Reihen in scripts/last/reihe.mjs)
         id: reihe
         env:
-          WAS: ${{ inputs.was }}
+          WAS: ${{ github.event.schedule == '41 22 * * *' && 'nacht' || inputs.was }}
         run: node scripts/last/reihe.mjs
 
   kurz:
@@ -138,9 +142,8 @@ jobs:
         with:
           k6-version: "1.8.2"
 
-      - name: Lastlauf gegen Staging, Abbruch ohne Last bei jedem Zweifel
-        id: lastlauf
-        env:
+      - name: Staging in den Lastmodus der Art stellen (Soll in scripts/last/soll.mjs)
+        env: &zugaenge_lastlauf
           ERGEBNIS_DATEI: lasttest-ergebnis/ergebnis.json
           KURVE_DATEI: lasttest-ergebnis/kapazitaetskurve.json
           STAGING_STATUS_TOKEN: ${{ secrets.STAGING_STATUS_TOKEN }}
@@ -150,6 +153,11 @@ jobs:
           STAGING_METRIK_URL: ${{ secrets.STAGING_METRIK_URL }}
           STAGING_METRIK_TOKEN: ${{ secrets.STAGING_METRIK_TOKEN }}
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+        run: node scripts/last/modus.mjs last
+
+      - name: Lastlauf gegen Staging, Abbruch ohne Last bei jedem Zweifel
+        id: lastlauf
+        env: *zugaenge_lastlauf
         run: node scripts/last/staging.mjs k6
 
       - name: Teuerste Datenbankabfragen melden
@@ -264,6 +272,29 @@ jobs:
     env:
       ART: grenzen
     steps: *art_fahren
+
+  zurueckstellen:
+    name: Staging in den Normalmodus zurückstellen
+    needs: [reihe, kurz, last, spitze, stress, dauer, ausfall, aufraeumen, grenzen]
+    if: ${{ always() && needs.reihe.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Node 22 und npm ci
+        uses: ./.github/actions/node-npm-ci
+        with:
+          web: "false"
+
+      - name: Staging in den Normalmodus stellen und ausliefern
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          STAGING_STATUS_TOKEN: ${{ secrets.STAGING_STATUS_TOKEN }}
+        run: node scripts/last/modus.mjs normal
 
   zusammenfassung:
     name: Ergebnis der Reihe zusammenfassen

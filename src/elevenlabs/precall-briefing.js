@@ -7,9 +7,9 @@ import {
   bookResearchSearchFee,
 } from "../billing/eingang.ts";
 import { config } from "../config.ts";
-import { metrics } from "../metrics.ts";
+import { metrics } from "./metrics.ts";
 import { LLM_TOOL_CHOICE, forcedTool } from "./llm/tool-choice.ts";
-import { validateAssistantContext, validateMandate } from "../i18n/anruf-eingabe-texte.ts";
+import { validateAssistantContext, validateMandate } from "../i18n/eingang.ts";
 import * as store from "../store.js";
 import { speicherBereiche } from "../store.js";
 import { fehlerText } from "../utils/fehler-text.ts";
@@ -18,7 +18,7 @@ import { LOOK_UP_TOOL_NAME } from "./research/in-call.ts";
 import { researchEgressInput } from "./research/sanitize.ts";
 
 const bereiche = speicherBereiche(store);
-const BRIEFING_MAX_TOKENS = 700;
+const BRIEFING_MAX_TOKENS = 1000;
 const BRIEFING_MAX_RETRIES = 0;
 const BRIEFING_TOOL_NAME = "hintergrund";
 const GESPRAECHS_WERKZEUGE = Object.freeze(["end_call", "take_message"]);

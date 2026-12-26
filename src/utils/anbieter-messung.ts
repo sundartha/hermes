@@ -67,7 +67,6 @@ const ANBIETER: Readonly<Record<Anbietername, Readonly<Beschreibung>>> = Object.
       expireCheckoutSession: "checkout-ungueltig-machen",
       retrieveCheckoutSession: "checkout-sitzung-lesen",
       setCheckoutSessionMetadata: "checkout-sitzung-festhalten",
-      createPortalSession: "kundenportal-oeffnen",
       retrieveSubscription: "abo-lesen",
       retrieveSubscriptionDetails: "abo-stand-lesen",
       listCustomerInvoices: "rechnungen-lesen",

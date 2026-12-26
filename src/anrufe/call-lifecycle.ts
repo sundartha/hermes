@@ -1,7 +1,7 @@
 import { liesRestsekunden } from "../billing/eingang.ts";
 import type { RestminutenSpeicher } from "../billing/eingang.ts";
 import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
-import type { MinutenJeTarif } from "../konfiguration/minuten-je-tarif.ts";
+import type { MinutenJeTarif } from "../config.ts";
 import { ergebnisOderNull } from "../utils/ergebnis-oder-null.ts";
 import { callMaxDurationMs as computeMaxDurationMs } from "./call-duration.ts";
 import { ELEVENLABS_HOECHSTDAUER_S, MINUTEN_LESEN_FRIST_MS } from "../begriffe/anrufe.ts";
@@ -232,7 +232,7 @@ export function makeCallLifecycle({
       await beendeAnruf(
         { id: callId },
         {
-          ende: { endstatus: status, fehlergrund: failureReason, zeitpunkt: endedAtIso, nurEinmal: true, grundVorAnspruch: true, auflegenAusser: [] },
+          ende: { endstatus: status, fehlergrund: failureReason, zeitpunkt: endedAtIso, grundVorAnspruch: true, auflegenAusser: [] },
           auflegen: auflegenNachEnde(call, (mitBeinen) =>
             hangUpAction(auflegen, mitBeinen, providerCallSid) ?? elevenLabsHangUpAction(endActiveCall, mitBeinen),
           ),
@@ -272,7 +272,6 @@ export function makeCallLifecycle({
           endstatus: "failed",
           fehlergrund: call.callControlId ? NICHT_ERREICHT_REASON : START_UNKLAR_REASON,
           zeitpunkt: jetztDatum().toISOString(),
-          nurEinmal: true,
           grundVorAnspruch: true,
           auflegenAusser: [],
         },

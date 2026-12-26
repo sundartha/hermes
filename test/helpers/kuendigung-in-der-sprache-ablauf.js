@@ -8,7 +8,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { makePgStoreMitSperre, makePgTestStore, warteBis } from "../pg-helpers.js";
 import { makeStripeStub } from "../helpers.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
-import { BREVO_ABO_MESSUNG_SCHLUESSEL, STRIPE_LESEN_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { BREVO_ABO_MESSUNG_SCHLUESSEL, STRIPE_LESEN_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS, STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH } from "../gemeinsam/erfundene-geheimnisse.js";
 import { PERIODE, stripeAbo } from "./abo-abgleich-mit-liste.js";
 import { config } from "../../src/config.ts";
 import { SESSION_COOKIE_NAME, makeAccounts } from "../../src/kundenkonto/web-auth.js";
@@ -50,6 +50,7 @@ function konfiguration() {
     billing: {
       paymentEnabled: true,
       stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,
+      stripePublishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
       stripeStarterPriceId: "price_starter",
       stripeBusinessPriceId: "price_business",
       paymentCurrency: "eur",
@@ -82,7 +83,7 @@ function stripeAntwort(zustand, ziel, optionen) {
   if (methode === "GET" && ziel.pathname === "/v1/checkout/sessions") return Response.json({ object: "list", data: [], has_more: false });
   if (methode === "POST" && ziel.pathname === "/v1/checkout/sessions") {
     zustand.checkouts.push(new URLSearchParams(String(optionen.body)));
-    return Response.json({ id: "cs_kuendigung_sprache", url: "https://stripe.test/c/cs_kuendigung_sprache" });
+    return Response.json({ id: "cs_kuendigung_sprache", client_secret: "cs_kuendigung_sprache_secret_erfunden" });
   }
   return Response.json({}, { status: HTTP_NICHT_GEFUNDEN });
 }
@@ -213,7 +214,7 @@ export async function mitHermes(t, lauf) {
       },
       abschliessen: async (koerper) => {
         await store.setTenantSubscription(TENANT, { subscriptionId: null, planSlug: null, currentPeriodEnd: null });
-        const antwort = await request("POST", `${base}/api/self-service/billing/setup-checkout`, { cookie, body: koerper });
+        const antwort = await request("POST", `${base}/api/self-service/billing/checkout-session`, { cookie, body: koerper });
         assert.equal(antwort.status, HTTP_OK, `Testaufbau: Checkout gescheitert (${antwort.status} ${antwort.body})`);
         assert.equal(stripe.checkouts.length, 1, "genau eine Checkout-Session bei Stripe");
         await kopieMitAbo();

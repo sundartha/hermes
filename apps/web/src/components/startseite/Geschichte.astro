@@ -23,7 +23,7 @@ const lage = fassung === "handy" ? handy : desktop;
   data-geschichte={fassung}
   aria-label="A day in the life of Julius Caesar"
   data-i18n-attr="aria-label:tag.titelAria"
-  style={`--lang:${ablauf.lang}`}
+  style={`--lang:${lage.lang}`}
 >
   <ol class="lies">
     <li><Text schluessel="tag.titelOben" /> Julius Caesar</li>
@@ -55,7 +55,7 @@ const lage = fassung === "handy" ? handy : desktop;
           {ablauf.blasen.map((blase) => <Blase blase={blase} />)}
         </div>
         <p class="fa-schluss" data-teil="schluss">
-          <Text schluessel="tag.schluss1" /><Text schluessel="tag.schluss2" /><Text tag="em" schluessel="tag.schluss3" /><em><Text schluessel="tag.schluss4" />.</em>
+          <Text schluessel="tag.schluss1" /><Text schluessel="tag.schluss2" /><Text tag="em" schluessel="tag.schluss3" /><em><Text schluessel="tag.schluss4" /><span data-teil="schlusspunkt">.</span></em>
         </p>
       </div>
       {fassung === "handy" && <Text tag="p" class="fa-weiter" data-teil="weiter" schluessel="tag.weiter" />}

@@ -313,19 +313,14 @@
       "count": 1
     }
   },
-  "test/abrechnung/b2-quota-gate.test.js": {
-    "max-params": {
-      "count": 1
-    }
-  },
   "test/abrechnung/bk2-checkout-return-plan.test.js": {
     "no-param-reassign": {
-      "count": 6
+      "count": 2
     }
   },
   "test/abrechnung/bk5-smoke-e2e.test.js": {
     "no-param-reassign": {
-      "count": 5
+      "count": 2
     }
   },
   "test/abrechnung/prov01-boot-reconcile.test.js": {

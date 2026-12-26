@@ -3,9 +3,18 @@ import { ANBIETER_GESPRAECH_DONE, fertigesAnbieterErgebnis } from "../begriffe/a
 import { AUSWERTUNG } from "../begriffe/auswertung.ts";
 import { anrufStart, eroeffnungsVariablen, offenlegungssatz, providerVoicemailMessage } from "../begriffe/anrufstart.ts";
 import { callLocaleOf } from "./call-locale.ts";
-import { BEGRUESSUNG_BESTAND, PLACEHOLDER_OPENER, begruessungAus, besitzerEroeffnung, sprachwahlAus, drittEroeffnung as drittEroeffnungText } from "../i18n/eroeffnung.ts";
-import { RUECKFALL_SPRACHE } from "../i18n/sprache.ts";
-import { LOCALES, afterGreeting } from "../i18n/locales.ts";
+import {
+  BEGRUESSUNG_BESTAND,
+  PLACEHOLDER_OPENER,
+  begruessungAus,
+  besitzerEroeffnung,
+  sprachwahlAus,
+  drittEroeffnung as drittEroeffnungText,
+  RUECKFALL_SPRACHE,
+  LOCALES,
+  afterGreeting,
+  entferneKlammern,
+} from "../i18n/eingang.ts";
 import { callLimitMs, cappedEndedAtMs, carrierEndMsOf, classifyCallTime } from "../begriffe/anrufdauer.ts";
 import { FROM_SOURCE, openingLineHash } from "../begriffe/ausgehender-anruf.ts";
 import { istKlingelRueckfrage } from "../begriffe/rueckfrage.ts";
@@ -23,7 +32,6 @@ import { AUDIO_TAG, findeB1Treffer } from "./b1-doppelankaendigung.ts";
 import { medienwegZeilen } from "./medienweg.ts";
 import { spokenTimezoneName } from "./nanp-area-codes.ts";
 import { callTimeContext } from "./time-context.ts";
-import { entferneKlammern } from "../i18n/audio-tags.ts";
 import { ergebnisSchritt } from "./ergebnis-schritt.ts";
 import { permanentErrorStreakExceeded } from "./fehlerserie.ts";
 import { NICHT_ANGENOMMEN_GRUND, nichtErreichtNachFrist } from "./nicht-erreicht-frist.ts";

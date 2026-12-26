@@ -18,6 +18,8 @@ const STAND_IM_CONTAINER = "/stand";
 const ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, ended_at, billed_at)
   SELECT $1, id, $1, 'inbound', 'completed', now()::text, now()::text, now()::text FROM tenant ORDER BY id LIMIT 1`;
 
+const NUMMERN_MIT_BELEG_SQL = "SELECT count(*)::int AS anzahl FROM number WHERE el_inbound_trunk_belegt_at IS NOT NULL";
+
 const [, , protokollDatei, auftragText, ...k6Argumente] = process.argv;
 const auftrag = JSON.parse(auftragText);
 
@@ -78,15 +80,17 @@ function zaehleKundenwege(bestandskunden) {
 const { art, ziele, ersatz, bestandskunden } = JSON.parse(readFileSync(dateiAus("LAST_KONFIG"), "utf8"));
 const hermes = hermesUnter(ziele[0]);
 const { commit } = hermes;
-const runde = protokoll().filter((eintrag) => eintrag.was === "beginn" && eintrag.commit === commit).length + 1;
-const { ms, verhalten = {}, verpassteStarts = {}, fehler = {}, meldetBeginnAn } = auftrag[commit];
+const inhalt = await inDatenbank(hermes, leseInhalt);
+const seite = Object.hasOwn(auftrag, commit) ? commit : String(inhalt.kunden);
+const runde = protokoll().filter((eintrag) => eintrag.was === "beginn" && eintrag.seite === seite).length + 1;
+const { ms, verhalten = {}, verpassteStarts = {}, fehler = {}, meldetBeginnAn } = auftrag[seite];
 if (meldetBeginnAn) await abrufMitFrist(meldetBeginnAn);
 
 const kerne = kerneJeTeil({ hermes: hermes.id, postgres: containerMit("PGPORT", hermes.umgebung.DATABASE_URL).Id, ersatz });
 const mailversand = Boolean(hermes.umgebung.BREVO_API_KEY || hermes.umgebung.SMTP_HOST);
-const inhalt = await inDatenbank(hermes, leseInhalt);
-halteFest({ was: "beginn", runde, commit, art, treiber: k6Argumente.at(-1), kerne, bestandskunden, inhalt, mailversand });
-await warteAufEintrag((eintrag) => eintrag.was === "beginn" && eintrag.runde === runde && eintrag.commit !== commit, HOECHSTENS_AUF_DIE_ANDERE_SEITE_MS);
+const { anzahl: nummernMitBeleg } = await inDatenbank(hermes, async (verbindung) => (await verbindung.query(NUMMERN_MIT_BELEG_SQL)).rows[0]);
+halteFest({ was: "beginn", runde, commit, seite, art, treiber: k6Argumente.at(-1), kerne, bestandskunden, inhalt, nummernMitBeleg, mailversand, kenntToken: Boolean(process.env.GH_TOKEN) });
+await warteAufEintrag((eintrag) => eintrag.was === "beginn" && eintrag.runde === runde && eintrag.seite !== seite, HOECHSTENS_AUF_DIE_ANDERE_SEITE_MS);
 
 const jetzt = verhalten[runde];
 if (jetzt === "haengt") await haengt();
@@ -104,4 +108,4 @@ writeFileSync(
   dateiAus("LAST_ERGEBNIS"),
   JSON.stringify({ ...ergebnisAusZahlen({ zahlen: { dropped_iterations: verpassteStarts[runde] ?? 0, ...fehler[runde] }, routen: STAGING_ROUTEN, ms }), kundenwege: zaehleKundenwege(bestandskunden) }),
 );
-halteFest({ was: "ende", runde, commit });
+halteFest({ was: "ende", runde, commit, seite });

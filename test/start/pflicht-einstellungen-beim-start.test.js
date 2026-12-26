@@ -1,12 +1,21 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { assertConfig, config } from "../../src/config.ts";
 import { STRIPE_START_LIVE_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
-import { PFLICHT_IN_JEDER_UMGEBUNG, PFLICHT_NUR_STAGING, PFLICHT_PRODUKTION_UND_STAGING, PFLICHT_SCHLUESSEL_GESETZT } from "../helpers/pflicht-umgebung.js";
+import { fehlerausgabeVon } from "../gemeinsam/fehlerausgabe.js";
+import { CONFIG_REQUIRED_OK, makeConfigOverrides } from "../helpers.js";
+import {
+  mitUmgebung,
+  PFLICHT_IN_JEDER_UMGEBUNG,
+  PFLICHT_NUR_STAGING,
+  PFLICHT_PRODUKTION_UND_STAGING,
+  PFLICHT_SCHLUESSEL_GESETZT,
+  PFLICHT_UMGEBUNG_GESETZT,
+} from "../helpers/pflicht-umgebung.js";
 import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
-const KOPFZEILE = "[Konfiguration fatal] Boot wird verweigert:";
 const KUERZESTER_VERRATENER_TEIL = 8;
 
 const ATTRAPPEN = {
@@ -33,13 +42,39 @@ const UMGEBUNGEN = {
   lokal: { ...ATTRAPPEN, ...PFLICHT_SCHLUESSEL_GESETZT },
 };
 
-const DATENBANK_DER_TESTHILFE = "DATABASE_URL";
-const PFLICHT_OHNE_DATENBANK = PFLICHT_IN_JEDER_UMGEBUNG.filter((name) => name !== DATENBANK_DER_TESTHILFE);
-
 const PFLICHT_JE_UMGEBUNG = {
-  staging: [...PFLICHT_OHNE_DATENBANK, ...PFLICHT_NUR_STAGING, ...PFLICHT_PRODUKTION_UND_STAGING],
-  produktion: [...PFLICHT_OHNE_DATENBANK, ...PFLICHT_PRODUKTION_UND_STAGING],
-  lokal: PFLICHT_OHNE_DATENBANK,
+  staging: [...PFLICHT_IN_JEDER_UMGEBUNG, ...PFLICHT_NUR_STAGING, ...PFLICHT_PRODUKTION_UND_STAGING],
+  produktion: [...PFLICHT_IN_JEDER_UMGEBUNG, ...PFLICHT_PRODUKTION_UND_STAGING],
+  lokal: PFLICHT_IN_JEDER_UMGEBUNG,
+};
+
+const ALLE_PFLICHTNAMEN = PFLICHT_JE_UMGEBUNG.staging;
+
+const { withConfigOverrides } = makeConfigOverrides(config);
+
+function startpruefung(umgebungName, geaendert = {}) {
+  const { RENDER_EXTERNAL_URL, ELEVENLABS_ENVIRONMENT } = UMGEBUNGEN[umgebungName];
+  const umgebung = { ...PFLICHT_UMGEBUNG_GESETZT, RENDER_EXTERNAL_URL, ELEVENLABS_ENVIRONMENT, ...geaendert };
+  const uebrigeKonfiguration = {
+    ...CONFIG_REQUIRED_OK,
+    dashboardPassword: HOSTING.DASHBOARD_PASSWORD,
+    skipTwilioSignatureCheck: false,
+    publicUrlExplicit: true,
+    betterstackAlertUrl: HOSTING.BETTERSTACK_ALERT_URL,
+    stripeSecretKey: UMGEBUNGEN[umgebungName].STRIPE_SECRET_KEY,
+    elevenLabsOutbound: { ...config.voice.elevenLabsOutbound, environment: ELEVENLABS_ENVIRONMENT },
+  };
+  let erlaubt;
+  const ausgabe = fehlerausgabeVon(() => {
+    erlaubt = mitUmgebung(umgebung, () => withConfigOverrides(uebrigeKonfiguration, assertConfig));
+  }).join("\n");
+  return { erlaubt, genannt: ALLE_PFLICHTNAMEN.filter((name) => ausgabe.includes(name)) };
+}
+
+const ABBRUCH_JE_UMGEBUNG = {
+  staging: "ELEVENLABS_API_KEY",
+  produktion: "MINUTEN_PRO",
+  lokal: "STRIPE_WEBHOOK_SECRET",
 };
 
 function verrateneTeile(ausgabe, werte) {
@@ -53,7 +88,7 @@ function verrateneTeile(ausgabe, werte) {
   return verraten;
 }
 
-async function startetUnd(env) {
+async function ausgabeNachStart(env) {
   const srv = await starteHermesAufPglite({ env });
   try {
     return srv.stdout;
@@ -64,38 +99,37 @@ async function startetUnd(env) {
 
 for (const [umgebungName, pflichtnamen] of Object.entries(PFLICHT_JE_UMGEBUNG)) {
   for (const name of pflichtnamen) {
-    test(`Start ${umgebungName} mit leerem ${name}: Boot verweigert mit Exit 1, nennt nur den Namen`, { timeout: ZEITGRENZE_MS }, async () => {
-      const env = { ...UMGEBUNGEN[umgebungName], [name]: "" };
-      const { code, output } = await starteHermesAufPgliteBisAbbruch({ env });
-      assert.equal(code, 1, `erwartet: ohne ${name} endet der Start in ${umgebungName} mit Exit 1, Ausgabe:\n${output}`);
-      const zeilen = output.split("\n");
-      assert.ok(zeilen.includes(KOPFZEILE), `erwartet: Kopfzeile genau "${KOPFZEILE}", Ausgabe:\n${output}`);
-      assert.ok(zeilen.includes(`  - fehlt/ungueltig: ${name}`), `erwartet: Zeile "  - fehlt/ungueltig: ${name}", Ausgabe:\n${output}`);
-      const uebrigeWerte = Object.entries(env)
-        .filter(([schluessel]) => schluessel !== name && pflichtnamen.includes(schluessel))
-        .map(([, wert]) => wert);
-      assert.deepEqual(verrateneTeile(output, uebrigeWerte), [], "kein Pflichtwert und kein Teil davon steht in der Ausgabe");
+    test(`Startprüfung ${umgebungName}: ist nur ${name} leer, wird der Start verweigert und genau dieser Name genannt`, () => {
+      assert.deepEqual(startpruefung(umgebungName, { [name]: "" }), { erlaubt: false, genannt: [name] });
     });
   }
+
+  test(`Startprüfung ${umgebungName}: ist alles gesetzt, ist der Start erlaubt und kein Name wird genannt`, () => {
+    assert.deepEqual(startpruefung(umgebungName), { erlaubt: true, genannt: [] });
+  });
+}
+
+for (const [umgebungName, name] of Object.entries(ABBRUCH_JE_UMGEBUNG)) {
+  test(`Start ${umgebungName} mit leerem ${name}: Hermes endet mit Exit 1, nennt den Namen und verrät keinen Wert`, { timeout: ZEITGRENZE_MS }, async () => {
+    const env = { ...UMGEBUNGEN[umgebungName], [name]: "" };
+    const { code, output } = await starteHermesAufPgliteBisAbbruch({ env });
+    assert.equal(code, 1, `erwartet: ohne ${name} endet der Start in ${umgebungName} mit Exit 1, Ausgabe:\n${output}`);
+    assert.ok(output.includes(name), `erwartet: die Ausgabe nennt ${name}, Ausgabe:\n${output}`);
+    const uebrigeWerte = Object.keys(PFLICHT_SCHLUESSEL_GESETZT).map((schluessel) => env[schluessel]);
+    assert.deepEqual(verrateneTeile(output, uebrigeWerte), [], "kein Pflichtwert und kein Teil davon steht in der Ausgabe");
+  });
 }
 
 for (const umgebungName of Object.keys(UMGEBUNGEN)) {
   test(`Start ${umgebungName} mit allen Pflichtwerten: der Server meldet sich bereit`, { timeout: ZEITGRENZE_MS }, async () => {
-    const ausgabe = await startetUnd(UMGEBUNGEN[umgebungName]);
-    assert.doesNotMatch(ausgabe, /Boot wird verweigert/);
+    await ausgabeNachStart(UMGEBUNGEN[umgebungName]);
   });
 }
 
 for (const umgebungName of ["produktion", "lokal"]) {
-  test(`Start ${umgebungName} mit leerem TELNYX_API_KEY: der Server startet wie bisher mit Warnung`, { timeout: ZEITGRENZE_MS }, async () => {
-    const ausgabe = await startetUnd({ ...UMGEBUNGEN[umgebungName], TELNYX_API_KEY: "" });
-    assert.doesNotMatch(ausgabe, /Boot wird verweigert/);
-    assert.match(ausgabe, /TELNYX_API_KEY/, "die bestehende Warnung zum leeren Telnyx-Schluessel bleibt");
-  });
-
-  test(`Start ${umgebungName} ohne jeden reinen Staging-Pflichtwert: der Server startet wie bisher`, { timeout: ZEITGRENZE_MS }, async () => {
+  test(`Start ${umgebungName} ohne jeden reinen Staging-Pflichtwert: der Server startet und warnt vor dem leeren TELNYX_API_KEY`, { timeout: ZEITGRENZE_MS }, async () => {
     const ohneStagingWerte = Object.fromEntries(PFLICHT_NUR_STAGING.map((name) => [name, ""]));
-    const ausgabe = await startetUnd({ ...UMGEBUNGEN[umgebungName], ...ohneStagingWerte });
-    assert.doesNotMatch(ausgabe, /Boot wird verweigert/);
+    const ausgabe = await ausgabeNachStart({ ...UMGEBUNGEN[umgebungName], ...ohneStagingWerte });
+    assert.match(ausgabe, /TELNYX_API_KEY/, "die Warnung zum leeren Telnyx-Schluessel steht in der Ausgabe");
   });
 }

@@ -14,6 +14,7 @@ import {
 import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
 import { KUNDENZUSTAND } from "../../src/begriffe/abrechnung.ts";
 import { KYC_OUTBOUND_MIN } from "../../src/begriffe/mandant.ts";
+import { STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH } from "../gemeinsam/erfundene-geheimnisse.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 import { stripeAboFuer } from "../helpers/abo-ueber-abgleich.js";
@@ -27,12 +28,13 @@ const CONFIG = {
   paymentEnabled: true,
   minutenJeTarif: KONTINGENT_JE_TARIF,
   publicUrl: "https://test.local",
+  sessionSecret: SECRET,
+  stripePublishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
   stripeStarterPriceId: "price_starter",
   stripeBusinessPriceId: "price_business",
   stripeNumberSetupPriceId: "price_einrichtung_rufnummer",
   paymentCurrency: "eur",
 };
-const PORTAL_URL = "https://billing.stripe.test/p/session/p5";
 
 function fakeBilling(checkoutSessions) {
   const angelegt = [];
@@ -44,9 +46,8 @@ function fakeBilling(checkoutSessions) {
     expireCheckoutSession: async () => {},
     createSubscriptionCheckoutSession: async (params) => {
       checkoutSessions.push(params);
-      return { url: "https://stripe.test/checkout", sessionId: "cs_p5" };
+      return { sessionId: "cs_p5", clientSecret: "cs_p5_secret_erfunden" };
     },
-    createPortalSession: async () => ({ url: PORTAL_URL }),
   };
 }
 
@@ -80,6 +81,7 @@ async function setup({ card = true, configOverride = {} } = {}) {
       config: withConfigNamespaces({ ...CONFIG, ...configOverride }),
       billing,
       accounts,
+      sessions,
       provision: async (t) => {
         provisionSpy.push(t);
         return { ok: true, wert: { reason: "queued" } };
@@ -139,15 +141,15 @@ test("(2) suspended -> GET /state 403 (kein Daten-Leak: kein calls/settings)", a
   }
 });
 
-test("(4) suspended -> POST /billing/setup-checkout 200 {url} (nicht 403)", async () => {
+test("(4) suspended -> die Kasse oeffnet mit Zahlungsfeldern (nicht 403)", async () => {
   const s = await setup();
   try {
-    const res = await request("POST", `${s.base}/api/self-service/billing/setup-checkout`, {
+    const res = await request("POST", `${s.base}/api/self-service/billing/checkout-session`, {
       cookie: s.cookie,
       body: { plan: "starter" },
     });
     assert.equal(res.status, 200);
-    assert.equal(typeof JSON.parse(res.body).url, "string");
+    assert.equal(typeof JSON.parse(res.body).clientSecret, "string");
   } finally {
     await s.close();
   }
@@ -200,16 +202,16 @@ test("(6) closed -> Rueckkehr 403 (pending-mw Hard-Block, kein Reaktivieren)", a
   }
 });
 
-test("(7) idempotent: zweiter Abschluss mit laufendem Abo -> Kundenportal statt zweiter Session, provision bleibt bei 1", async () => {
+test("(7) idempotent: zweiter Abschluss mit laufendem Abo -> 409 subscription_exists statt zweiter Session, provision bleibt bei 1", async () => {
   const s = await setup();
   try {
     assert.equal((await bezahltUndZurueck(s, "starter")).status, 302);
-    const second = await request("POST", `${s.base}/api/self-service/billing/setup-checkout`, {
+    const second = await request("POST", `${s.base}/api/self-service/billing/checkout-session`, {
       cookie: s.cookie,
       body: { plan: "business" },
     });
-    assert.equal(second.status, 200);
-    assert.deepEqual(JSON.parse(second.body), { url: PORTAL_URL });
+    assert.equal(second.status, 409);
+    assert.deepEqual(JSON.parse(second.body), { error: "subscription_exists", zustand: "aktiv" });
     assert.deepEqual(s.checkoutSessions, [], "kein zweites Abo ueber eine neue Checkout-Session");
     assert.deepEqual(s.provisionSpy, [TENANT], "kein zweites Provisioning (Invariante 4)");
   } finally {

@@ -8,11 +8,14 @@ import {
   ERSATZ_STRIPE_TESTGEHEIMNIS,
   ERSATZ_WERKZEUG_TOKEN,
   ERSATZ_ZUGANG_TESTWERT,
+  STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
   WEB_SITZUNGS_GEHEIMNIS,
 } from "../gemeinsam/erfundene-geheimnisse.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { BASE_ENV, mcpPost, PLAN_PRICE_BOOT_ENV, readRpcMessage, toolCall } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
+import { ZUGANGS_KOPF } from "./ersatz-starten.js";
+import { KASSE_BEREIT, KASSE_BEZAHLEN, KASSE_OEFFNEN, KASSE_RUECKKEHR } from "./kasse-attrappe.mjs";
 
 export const HTTP_OK = 200;
 export const HTTP_WEITERLEITUNG = 302;
@@ -35,7 +38,6 @@ const NUMMER_AKTIV = "active";
 const SITZUNGS_COOKIE = "__Host-session";
 const LOGIN_PFAD = "/auth/login";
 const ZUSTAND_PFAD = "/api/self-service/state";
-const CHECKOUT_START_PFAD = "/api/self-service/billing/setup-checkout";
 const DISCOVERY_PFAD = "/.well-known/openid-configuration";
 
 export function hermesUmgebung(ersatz, telnyxSchluessel) {
@@ -51,6 +53,7 @@ export function hermesUmgebung(ersatz, telnyxSchluessel) {
     OAUTH_ISSUER_URL: ersatz.url,
     STRIPE_API_BASE: ersatz.url,
     STRIPE_SECRET_KEY: ERSATZ_ZUGANG_TESTWERT,
+    STRIPE_PUBLISHABLE_KEY: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
     STRIPE_WEBHOOK_SECRET: ERSATZ_STRIPE_TESTGEHEIMNIS,
     ...PLAN_PRICE_BOOT_ENV,
     STRIPE_NUMBER_SETUP_PRICE_ID: EINRICHTUNG_PREIS,
@@ -108,14 +111,22 @@ export async function meldeBeiHermesAn(hermes, ersatz, email) {
   return sitzung;
 }
 
-export async function bezahleUeberStripe(hermes, sitzung) {
-  const checkout = await hermes(CHECKOUT_START_PFAD, {
-    method: "POST",
-    headers: { cookie: sitzung, "content-type": "application/json" },
-    body: JSON.stringify({ plan: TARIF }),
-  });
-  const text = await checkout.text();
-  assert.equal(checkout.status, HTTP_OK, `${CHECKOUT_START_PFAD} soll über den Stripe-Ersatz 200 antworten, war ${checkout.status}: ${text.slice(0, 200)}`);
+async function gelesen(antwort, status, schritt) {
+  const text = await antwort.text();
+  assert.equal(antwort.status, status, `${schritt} soll ${status} antworten, war ${antwort.status}: ${text.slice(0, 200)}`);
+  return text;
+}
+
+export async function bezahleUeberStripe(hermes, ersatz, sitzung) {
+  const alsJson = (koerper, kopf) => ({ method: "POST", headers: { "content-type": "application/json", ...kopf }, body: JSON.stringify(koerper) });
+  const geoeffnet = await hermes(KASSE_OEFFNEN, alsJson({ plan: TARIF, sprache: SPRACHE }, { cookie: sitzung }));
+  const { kasse, zustimmung } = JSON.parse(await gelesen(geoeffnet, HTTP_OK, "die Kasse auf unserer Seite öffnen"));
+  const cookie = [sitzung, ...cookiePaare(geoeffnet)].join("; ");
+  const freigabe = await hermes(KASSE_BEREIT, alsJson({ kasse, sprache: SPRACHE, zustimmung: { fassung: zustimmung.fassung } }, { cookie }));
+  await gelesen(freigabe, HTTP_OK, "der Bestellknopf");
+  await gelesen(await ersatz.hole(KASSE_BEZAHLEN, alsJson({ kasse }, ZUGANGS_KOPF)), HTTP_OK, "das Bezahlen beim Stripe-Ersatz");
+  const rueckkehr = await hermes(`${KASSE_RUECKKEHR}?${new URLSearchParams({ session_id: kasse, plan: TARIF })}`, { headers: { cookie } });
+  await gelesen(rueckkehr, HTTP_WEITERLEITUNG, "die Rückkehr vom Bezahlen");
 }
 
 export async function zustand(hermes, sitzung) {

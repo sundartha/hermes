@@ -29,7 +29,7 @@ services:
       - key: CALL_SUMMARY_TIMEOUT_MS
         value: "20000"
       - key: CLAUDE_MODEL
-        value: "deepseek-v4-pro"
+        value: "claude-haiku-5-5"
       - key: CONSULT_ENABLED
         value: "true"
       - key: CONSULT_OPEN_MS
@@ -115,7 +115,7 @@ services:
       - key: LLM_MAX_RETRIES
         value: "2"
       - key: LLM_PROVIDER
-        value: "deepseek"
+        value: "anthropic"
       - key: LLM_REQUEST_TIMEOUT_MS
         value: "3500"
       - key: LOGIN_COOKIE_TTL_SECONDS
@@ -175,9 +175,9 @@ services:
       - key: PLATFORM_HOLD_ESCALATION_MAX_AGE_MS
         value: "86400000"
       - key: PRECALL_BRIEFING_ENABLED
-        value: "true"
+        value: "false"
       - key: PRECALL_BRIEFING_MODEL
-        value: "deepseek-v4-pro"
+        value: "claude-haiku-5-5"
       - key: PRECALL_BRIEFING_TIMEOUT_MS
         value: "6000"
       - key: PRICE_DRIFT_MIN_INTERVAL_MS

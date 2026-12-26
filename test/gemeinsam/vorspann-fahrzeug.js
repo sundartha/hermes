@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 
+import { ANRUF_BEGINN_FRIST_MS } from "../../src/begriffe/anrufe.ts";
+import { serverUhrVersatzMs } from "../helpers/server-uhr.mjs";
 import { warteAuf } from "./instanz-ausgabe.js";
+import { kontingentSaat } from "./kontingent-saat.js";
 
 const SCHALTER = ["ELEVENLABS_OUTBOUND_ENABLED", "ELEVENLABS_OUTBOUND_UEBER_TELNYX", "ELEVENLABS_OUTBOUND_VORSPANN"];
 const SIGNATUR = ["SKIP_TWILIO_SIGNATURE_CHECK", "TELNYX_PUBLIC_KEY", "PUBLIC_URL"];
@@ -139,6 +142,36 @@ export const vorspannMandantenUmgebung = (tenantIds) => ({
   ELEVENLABS_OUTBOUND_VORSPANN: "true",
   ELEVENLABS_INBOUND_TENANT_IDS: tenantIds.join(","),
 });
+
+const GENUG_ELEVENLABS_PLAETZE = "100";
+const ERSTE_MANDANTENNUMMER = 12_025_553_000;
+
+export function vorspannMandanten({ kennung, anzahl, angaben = {} }) {
+  const ids = Array.from({ length: anzahl }, (_, index) => `t_${kennung}_${index}`);
+  let vergeben = 0;
+  return {
+    env: { ...vorspannMandantenUmgebung(ids), ELEVENLABS_PLAETZE: GENUG_ELEVENLABS_PLAETZE },
+    saat: {
+      tenants: ids.map((id) => ({ id, status: "active", kycLevel: "card", ...kontingentSaat(), ...angaben })),
+      numbers: ids.map((tenantId, index) => vorspannSeedNummer({ tenantId, nummer: `+${ERSTE_MANDANTENNUMMER + index}` })),
+      profiles: Object.fromEntries(ids.map((id) => [id, { maxCallsPerHour: null }])),
+    },
+    naechster: () => {
+      assert.ok(vergeben < anzahl, `Nur ${anzahl} Mandanten angelegt: anzahl in vorspannMandanten erhoehen`);
+      const id = ids[vergeben];
+      vergeben += 1;
+      return { id, kopf: { "X-Internal-Tenant": id } };
+    },
+  };
+}
+
+export function pruefeUhrVorAnrufstart(srv) {
+  const versatzMs = serverUhrVersatzMs(srv);
+  assert.ok(
+    versatzMs < ANRUF_BEGINN_FRIST_MS,
+    `Die Testuhr dieses Hermes geht ${versatzMs} ms vor. Ab ${ANRUF_BEGINN_FRIST_MS} ms gilt jeder neue Anruf sofort als nicht begonnen: weniger Spruenge je Hermes oder den Fall ans Ende stellen`,
+  );
+}
 
 const SIP_LAENGE = 32;
 

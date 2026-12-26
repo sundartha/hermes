@@ -4,16 +4,15 @@ import * as store from "../store.js";
 import { speicherBereiche } from "../store.js";
 import { resolveTimezone } from "../begriffe/sprache-zeit.ts";
 import { bookTokenUsage, kiAntwortErfassen } from "../billing/eingang.ts";
-import { spracheVon } from "../i18n/sprache.ts";
-import { kundentext } from "../i18n/kundentext.ts";
-import { metrics } from "../metrics.ts";
+import { spracheVon, kundentext } from "../i18n/eingang.ts";
+import { metrics } from "./metrics.ts";
 import { evidenceRetentionEnabled, normalizeCallResult } from "../begriffe/call-result.ts";
 import { anbieterAbbruchAus } from "../begriffe/failure-reason.ts";
 import { BESTAETIGUNGS_KLAUSEL, gegenseitenUrteil } from "./llm/gegenseiten-urteil.ts";
 
 const bereiche = speicherBereiche(store);
 
-const SUMMARY_MAX_TOKENS = 1500;
+const SUMMARY_MAX_TOKENS = 2000;
 
 const SUMMARY_MAX_RETRIES = 0;
 

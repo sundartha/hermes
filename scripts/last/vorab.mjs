@@ -31,6 +31,7 @@ const STAGING_OHNE_DATENBANK = Object.freeze([
   "staging_ohne_datenbank",
   "Eine Instanz von Staging erreicht ihre Datenbank nicht. DATABASE_URL in staging-last prüfen und ob die Datenbank läuft.",
 ]);
+const UMSTELLEN = "Staging mit ART=<art> node scripts/last/modus.mjs last umstellen.";
 const TELEFONIE_NICHT_BELEGT = Object.freeze([
   "anrufe_nicht_belegt_ohne_echte_telefonie",
   "Staging belegt nicht, dass es gegen den Ersatz-Server telefoniert. Dessen Adresse und OUTBOUND_FROZEN in staging-last prüfen.",
@@ -211,7 +212,7 @@ function maengelDerInstanz({ ohneEchteTelefonie, ohneDatenbank, grenzen, instanz
     ohneDatenbank ? STAGING_OHNE_DATENBANK : undefined,
     abweichungen.length === 0
       ? undefined
-      : ["grenzwerte_unerwartet", `${abweichungen.join("; ")} (Instanz ${instanz ?? "nicht genannt"}). Werte in staging-last anpassen und Staging neu ausliefern.`],
+      : ["grenzwerte_unerwartet", `${abweichungen.join("; ")} (Instanz ${instanz ?? "nicht genannt"}). ${UMSTELLEN} Was der Befehl nicht setzt, in staging-last anpassen und Staging neu ausliefern.`],
   ]
     .filter((mangel) => mangel !== undefined)
     .map((mangel) => new LastlaufAbbruch(...mangel));
@@ -220,7 +221,7 @@ function maengelDerInstanz({ ohneEchteTelefonie, ohneDatenbank, grenzen, instanz
 async function pruefeAnzahl(zaehlung, soll) {
   const laufend = await zaehlung;
   if (laufend !== soll.instanzen) {
-    abbruch("instanzen_unerwartet", `Zahl der Instanzen von hermes-staging bei Render: soll ${soll.instanzen}, ist ${laufend}. Dort anpassen.`);
+    abbruch("instanzen_unerwartet", `Zahl der Instanzen von hermes-staging bei Render: soll ${soll.instanzen}, ist ${laufend}. ${UMSTELLEN}`);
   }
 }
 

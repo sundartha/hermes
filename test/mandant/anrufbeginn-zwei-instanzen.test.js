@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/begriffe/anrufe.ts";
 import { DEFAULT_TIMEZONE } from "../../src/begriffe/sprache-zeit.ts";
-import { DOMESTIC_TEST_NUMBER, EL_INBOUND_ACCESS_BOOT_ENV, postTelnyxIncoming, seedCall, seedState, seedWithTelnyxNumber } from "../helpers.js";
+import { DOMESTIC_TEST_NUMBER, EL_INBOUND_ACCESS_BOOT_ENV, postTelnyxIncoming, seedState, seedWithTelnyxNumber, seedLaufenderAnruf } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { initInhaltFuer, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { elInboundInitSpawnEnv, initBindungsKoerper, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
@@ -164,7 +164,6 @@ test("aendert A Namen und Zeitzone des Kunden, nennt der Gespraechsagent eines A
 });
 
 const ANGENOMMEN = "2026-01-01T00:00:00.000Z";
-const BEENDET = "2026-01-01T00:05:00.000Z";
 const ANRUFER_ZEILEN = [
   { role: "caller", text: "Guten Tag, ich moechte gerne einen Termin vereinbaren.", at: ANGENOMMEN },
   { role: "caller", text: "Am Donnerstag um zehn Uhr waere mir recht.", at: ANGENOMMEN },
@@ -173,14 +172,11 @@ const ERSTER = "posteingang_erster";
 const ZWEITER = "posteingang_zweiter";
 
 const eingangMitInhalt = (id) =>
-  seedCall({
+  seedLaufenderAnruf({
     id,
     direction: "inbound",
     from: "+4915112345678",
     to: DOMESTIC_TEST_NUMBER.e164,
-    status: "completed",
-    answeredAt: ANGENOMMEN,
-    endedAt: BEENDET,
     transcript: ANRUFER_ZEILEN,
   });
 
