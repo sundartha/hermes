@@ -74,22 +74,15 @@ function maskPrivateNumber(e164) {
   return `${e164.slice(0, MASKE_VORNE)}…${e164.slice(-MASKE_HINTEN)}`;
 }
 
-async function statuszeileFuer({ bereiche, config, store }, tenant, sprache) {
-  return statuszeileAusKopie({
-    sprache,
-    abo: await bereiche.konto.tenantSubscription(tenant),
-    agent: await bereiche.nummern.nummernsicht(tenant),
-    quota: await tenantQuotaView(store, tenant, config.billing.minutenJeTarif),
-  });
-}
-
-async function paymentView({ bereiche, config, store }, { tenant, sprache }) {
-  const { planSlug, currentPeriodEnd, cancelAtPeriodEnd, zustand } = await bereiche.konto.tenantSubscription(tenant);
+async function paymentView({ config, store }, { tenant, sprache, aboLesung, nummernsicht }) {
+  const { abo, stripe } = aboLesung;
+  const { planSlug, currentPeriodEnd, cancelAtPeriodEnd, zustand } = abo;
+  const quota = await tenantQuotaView(store, tenant, { abo, minutenJeTarif: config.billing.minutenJeTarif });
   return {
-    statusLine: await statuszeileFuer({ bereiche, config, store }, tenant, sprache),
-    hasCard: hasCardOnFile(await bereiche.konto.tenantStripe(tenant)),
+    statusLine: statuszeileAusKopie({ sprache, abo, agent: nummernsicht, quota }),
+    hasCard: hasCardOnFile(stripe),
     subscription: { planSlug, currentPeriodEnd, cancelAtPeriodEnd, zustand },
-    quota: await tenantQuotaView(store, tenant, config.billing.minutenJeTarif),
+    quota,
   };
 }
 
@@ -174,12 +167,17 @@ async function zeigeBillingStatus({ bereiche, config, store }, req, res) {
   const abfrage = pruefeAbfrage(res, { schema: ZUSTAND_ABFRAGE }, req.query);
   if (!abfrage) return;
   const tenant = req.tenant.tenantId;
-  const { planSlug, zustand } = await bereiche.konto.tenantSubscription(tenant);
+  const aboLesung = await store.aboGelesen(tenant);
+  const nummernsicht = await bereiche.nummern.nummernsicht(tenant, aboLesung.felder);
+  const { statusLine, hasCard, subscription } = await paymentView(
+    { config, store },
+    { tenant, sprache: abfrage.sprache, aboLesung, nummernsicht },
+  );
   res.json({
-    statusLine: await statuszeileFuer({ bereiche, config, store }, tenant, abfrage.sprache),
-    hasCard: hasCardOnFile(await bereiche.konto.tenantStripe(tenant)),
-    planSlug,
-    zustand,
+    statusLine,
+    hasCard,
+    planSlug: subscription.planSlug,
+    zustand: subscription.zustand,
     status: req.tenant.status,
     numberSetupFeeCents: EINRICHTUNG_RUFNUMMER.amountCents,
     currency: config.billing.paymentCurrency,
@@ -193,11 +191,11 @@ async function zeigeZustand(dienste, req, res) {
   const { tenantId: tenant, kaufUnbestaetigt } = req.tenant;
   const data = await bereiche.konto.exportTenantDataGelesen(tenant);
   const kunde = await bereiche.mandant.kunde(tenant);
-  const nummernsicht = await bereiche.nummern.nummernsicht(tenant);
+  const nummernsicht = await bereiche.nummern.nummernsicht(tenant, kunde.aboLesung.felder);
   await zustandAntworten(dienste, { res, tenant, abfrage, data, kunde, nummernsicht, emailBerichtigbar: Boolean(kaufUnbestaetigt) });
 }
 
-async function zustandAntworten({ bereiche, accounts, config, store }, ergebnis) {
+async function zustandAntworten({ accounts, config, store }, ergebnis) {
   const { res, tenant, abfrage, data, kunde, nummernsicht, emailBerichtigbar } = ergebnis;
   const ctx = { settings: kunde.settings, ownerName: kunde.ownerName ?? "" };
   const language = localeFor(abfrage.sprache).language;
@@ -219,7 +217,7 @@ async function zustandAntworten({ bereiche, accounts, config, store }, ergebnis)
     privateNumber: maskPrivateNumber(kunde.privateNumber),
     accountEmail,
     emailBerichtigbar,
-    ...(await paymentView({ bereiche, config, store }, { tenant, sprache: language })),
+    ...(await paymentView({ config, store }, { tenant, sprache: language, aboLesung: kunde.aboLesung, nummernsicht })),
     numberSetupFeeCents: EINRICHTUNG_RUFNUMMER.amountCents,
     currency: config.billing.paymentCurrency,
     calls: data.calls.map(publicCall),
