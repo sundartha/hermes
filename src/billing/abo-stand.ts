@@ -1,7 +1,5 @@
 import { z } from "zod";
-import { MS_PER_SECOND } from "../utils/timer.ts";
-import { fehler, ok, type Ergebnis } from "../utils/ergebnis.ts";
-import { jetztMs } from "../utils/zeitquelle.ts";
+import { MS_PER_SECOND, fehler, ok, type Ergebnis, jetztMs } from "../utils/eingang.ts";
 import { KUNDENZUSTAND, kundenzustandAus, type Kundenzustand } from "./kundenzustand.ts";
 import { tarifZuPreis } from "./subscribe.ts";
 

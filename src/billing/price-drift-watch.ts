@@ -1,7 +1,7 @@
-import { PLAN_CATALOG } from "../begriffe/plans.ts";
+import { PLAN_CATALOG } from "../begriffe/eingang.ts";
 import { speicherBereiche } from "../store.js";
 import { priceIdForPlan } from "./subscribe.ts";
-import { jetztMs } from "../utils/zeitquelle.ts";
+import { jetztMs } from "../utils/eingang.ts";
 
 interface Alert {
   code: string;

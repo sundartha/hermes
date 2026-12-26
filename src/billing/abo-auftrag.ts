@@ -1,7 +1,11 @@
-import { HTTP_BAD_REQUEST, HTTP_PAYMENT_REQUIRED } from "../utils/http.ts";
-import { MS_PER_SECOND } from "../utils/timer.ts";
-import { fehler, ok } from "../utils/ergebnis.ts";
-import { jetztMs } from "../utils/zeitquelle.ts";
+import {
+  HTTP_BAD_REQUEST,
+  HTTP_PAYMENT_REQUIRED,
+  MS_PER_SECOND,
+  fehler,
+  ok,
+  jetztMs,
+} from "../utils/eingang.ts";
 import { aboAbgleichen, type AbgleichAbhaengigkeiten } from "./abo-abgleich.ts";
 import {
   endetMitDerPeriode,

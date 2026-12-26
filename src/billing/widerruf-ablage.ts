@@ -1,4 +1,4 @@
-import { MS_PER_DAY, MS_PER_MINUTE } from "../utils/timer.ts";
+import { MS_PER_DAY, MS_PER_MINUTE } from "../utils/eingang.ts";
 import type { Erklaerung, Widerruf } from "./widerruf-erklaerung.ts";
 
 const WIDERRUFE_JE_ADRESSE_UND_TAG = 5;

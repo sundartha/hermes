@@ -1,12 +1,12 @@
-import { HTTP_NOT_FOUND } from "../utils/http.ts";
+import { HTTP_NOT_FOUND } from "../utils/eingang.ts";
 import { isDeepStrictEqual } from "node:util";
-import { START_ROUTINE } from "../begriffe/speicher.ts";
 import {
+  START_ROUTINE,
   e164Endung,
   inboundElAccessDefects,
   istNichtLeererString,
   zugangsFingerabdruck,
-} from "../begriffe/inbound-path-decision.ts";
+} from "../begriffe/eingang.ts";
 
 interface Trunk {
   has_auth_credentials?: unknown;

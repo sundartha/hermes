@@ -1,10 +1,6 @@
-import {
-  PROVISION_NUMBER_JOB,
-  kaufSchluessel,
-} from "../begriffe/nummern-vergabe.ts";
+import { PROVISION_NUMBER_JOB, kaufSchluessel } from "../begriffe/eingang.ts";
 import { PROVISION_REASON } from "../billing/eingang.ts";
-import { makeKeyedChainMutex } from "../chain-mutex.ts";
-import { fehler as ablehnung, ok, type Ergebnis } from "../utils/ergebnis.ts";
+import { makeKeyedChainMutex, fehler as ablehnung, ok, type Ergebnis } from "../utils/eingang.ts";
 import type { Bereitstellung, Nummer, Zustand } from "./provisioning-abgleich.ts";
 
 export interface Auftrag {

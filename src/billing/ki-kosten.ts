@@ -1,12 +1,15 @@
 import { randomUUID } from "node:crypto";
 
 import { konfiguration } from "./konfiguration-bei-bedarf.ts";
-import { ratenFuerPrompt, type ModellPreis } from "../begriffe/abrechnung.ts";
+import { ratenFuerPrompt, type ModellPreis } from "../begriffe/eingang.ts";
 import { anrufkosten } from "../store.js";
-import { KOSTEN_QUELLE, zaehleKostenFehlend } from "../utils/betriebsmessung.ts";
-import { fehlerText } from "../utils/fehler-text.ts";
-import { MS_PER_MINUTE } from "../utils/timer.ts";
-import { zeitplanImProzess } from "../utils/zeitplan-im-prozess.ts";
+import {
+  KOSTEN_QUELLE,
+  zaehleKostenFehlend,
+  fehlerText,
+  MS_PER_MINUTE,
+  zeitplanImProzess,
+} from "../utils/eingang.ts";
 
 type KiAntwort = Parameters<typeof anrufkosten.kiAntwortAblegen>[0];
 type KiGrund = Parameters<typeof anrufkosten.kiAntwortVormerken>[1];

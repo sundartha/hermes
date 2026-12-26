@@ -1,7 +1,5 @@
-import {
-  REQUEST_NUMBER_REASON,
-} from "../begriffe/nummern-vergabe.ts";
-import type { Ergebnis } from "../utils/ergebnis.ts";
+import { REQUEST_NUMBER_REASON } from "../begriffe/eingang.ts";
+import type { Ergebnis } from "../utils/eingang.ts";
 
 interface Grund {
   reason?: string;

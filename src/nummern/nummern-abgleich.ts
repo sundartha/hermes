@@ -1,7 +1,5 @@
-import { jetztMs } from "../utils/zeitquelle.ts";
-import { MS_PER_DAY } from "../utils/timer.ts";
-import { fehlerText } from "../utils/fehler-text.ts";
-import { kundenreferenz } from "../begriffe/nummern-vergabe.ts";
+import { jetztMs, MS_PER_DAY, fehlerText } from "../utils/eingang.ts";
+import { kundenreferenz } from "../begriffe/eingang.ts";
 
 const MINDESTALTER_MS = MS_PER_DAY;
 const HOECHSTENS_LOESCHEN_JE_LAUF = 3;
