@@ -111,8 +111,8 @@ if (last !== LAST_K6) process.exit(EXIT_ROT);
 
 beobachtung.appStatus = (await abrufMitFrist(`${ziele[0]}/app/`, { redirect: "manual" })).status;
 beobachtung.rolle = await ersteZeile(rollenAdresse, ROLLE_SQL);
-const { fehlerquote, rueckfrageAnteil, gespraechMs: ersatzGespraechMs } = await (await abrufMitFrist(`${ersatz}/status`)).json();
-beobachtung.ersatzWerte = { fehlerquote, rueckfrageAnteil, gespraechMs: ersatzGespraechMs };
+const { fehlerquote, rueckfrageAnteil, gespraechMs: ersatzGespraechMs, wartezeiten } = await (await abrufMitFrist(`${ersatz}/status`)).json();
+beobachtung.ersatzWerte = { fehlerquote, rueckfrageAnteil, gespraechMs: ersatzGespraechMs, wartezeiten };
 const vorher = await ersteZeile(verwaltung, ANRUFE_SQL);
 const status = fahreK6();
 const nachher = await ersteZeile(verwaltung, ANRUFE_SQL);

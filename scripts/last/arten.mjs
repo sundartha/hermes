@@ -28,8 +28,8 @@ export const KUNDEN_GRENZEN = Object.freeze(["stundenlimit", "ziel_limit", "glei
 const NEUKUNDEN_PROZENT_ANNAHME_OHNE_NUTZUNGSDATEN = 5;
 export const ANTEILE = Object.freeze({ neukundenProzent: NEUKUNDEN_PROZENT_ANNAHME_OHNE_NUTZUNGSDATEN, eingehendProzent: 20, rueckfrageProzent: 10, webBesucheJeKundeJe10Min: 1 });
 
-export const ERSATZ_WERTE_LASTLAUF = Object.freeze({ fehlerquote: 0, rueckfrageAnteil: ANTEILE.rueckfrageProzent, gespraechMs: 50_000 });
-export const ERSATZ_WERTE_BESTAND = Object.freeze({ ...ERSATZ_WERTE_LASTLAUF, gespraechMs: GESPRAECH_MS_HOECHSTENS });
+export const ERSATZ_WERTE_LASTLAUF = Object.freeze({ fehlerquote: 0, rueckfrageAnteil: ANTEILE.rueckfrageProzent, gespraechMs: 50_000, wartezeiten: "echt" });
+export const ERSATZ_WERTE_BESTAND = Object.freeze({ ...ERSATZ_WERTE_LASTLAUF, gespraechMs: GESPRAECH_MS_HOECHSTENS, wartezeiten: "aus" });
 
 const KUNDE = "kunde";
 const WEB = "web";
