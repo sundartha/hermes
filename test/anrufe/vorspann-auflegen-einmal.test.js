@@ -103,7 +103,6 @@ test("Verliert die Instanz ohne Zustandszeile das Beenden, meldet sie keinen Rue
     }
     assert.equal((await antwort).status, HTTP_OK);
     await srv.warteBis(t, () => istVerarbeitet(srv.b, callId, "aufgelegt"));
-    await srv.warteBis(t, async () => (await ersteZeile(srv, ABRECHNUNG_SQL, callId)).billed_at !== null);
     assert.equal(zaehleMarke([srv.a, srv.b], ZUSTAND_FEHLT), 0);
     assert.equal(elAuflegen(srv.aufrufe).length, 0);
     assert.deepEqual((await srv.sql(ENDE_SQL, [callId])).rows[0], { status: "completed", failure_reason: null });

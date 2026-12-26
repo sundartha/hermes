@@ -21,8 +21,7 @@ import { kindAnbinden } from "./nachbuchlauf-hilfen.js";
 const MANDANT = "tenant_sprachminute";
 const ZIEL = "+4915199999999";
 const ABSENDER = "+4915112345678";
-const ANGENOMMEN = "2026-09-15T07:55:00.000Z";
-const BEENDET = "2026-09-15T08:00:00.000Z";
+const GESPRAECH_KNAPP_UEBER_4_MINUTEN_S = 241;
 const MINUTEN = 5;
 const KEINE_CENT = 0;
 const ZEITGRENZE_MS = 120_000;
@@ -55,23 +54,21 @@ const STATUS_SQL = "SELECT status FROM call WHERE tenant_id = $1 AND id = $2";
 const NUTZUNG_SQL = "SELECT COALESCE(sum(spend_month_cost_cents), 0)::int AS cent FROM usage WHERE tenant_id = $1";
 const MELDUNGEN_SQL = "SELECT count(*)::int AS anzahl FROM notification WHERE tenant_id = $1 AND call_id = $2";
 const GESPRAECH_S = 61;
-const ALTBESTAND_ENDE_SQL = "UPDATE call SET status = 'completed', ended_at = $2 WHERE id = $1";
 const MANDANT_SQL = `INSERT INTO tenant (id, status, owner_name, first_name, kyc_level)
   VALUES ($1, 'active', 'Mandant Test', 'Mandant', 'card')`;
 
-async function anrufAnlegen({ speicher, db }, { angenommen, beendet }) {
+async function anrufAnlegen({ speicher, db }, angenommen) {
   const nummer = { id: "num_sprachminute", ...OWNER_TEST_NUMBER, tenantId: BOOTSTRAP_TENANT_ID, status: "active", providerNumberId: null };
   await db.transaction((transaktion) => legeNummernAn(transaktion, { numbers: [nummer] }));
   const call = speicher.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: MANDANT, provider: "telnyx" });
   call.answeredAt = angenommen;
   await speicher.persistCall(call.id);
   await db.query("SELECT set_config('app.current_tenant', $1, false)", [MANDANT]);
-  if (beendet) await db.query(ALTBESTAND_ENDE_SQL, [call.id, BEENDET]);
-  else await setzeFrist((text, werte) => db.query(text, werte), { callId: call.id, art: "geld", inZeit: "1 day" });
+  await setzeFrist((text, werte) => db.query(text, werte), { callId: call.id, art: "geld", inZeit: "1 day" });
   return call.id;
 }
 
-async function abzugMitAnruf({ angenommen = ANGENOMMEN, beendet = true } = {}) {
+async function abzugMitAnruf({ angenommen = isoVor(GESPRAECH_KNAPP_UEBER_4_MINUTEN_S) } = {}) {
   const db = await neuePglite();
   await db.exec(`CREATE ROLE migrations_rolle NOLOGIN NOSUPERUSER NOBYPASSRLS;
     GRANT CREATE ON SCHEMA public TO migrations_rolle;
@@ -82,7 +79,7 @@ async function abzugMitAnruf({ angenommen = ANGENOMMEN, beendet = true } = {}) {
   await db.query(MANDANT_SQL, [MANDANT]);
   const speicher = makePgStoreMitSperre(runner);
   await speicher.init();
-  const callId = await anrufAnlegen({ speicher, db }, { angenommen, beendet });
+  const callId = await anrufAnlegen({ speicher, db }, angenommen);
   await db.exec(FEHLER_FUNKTION_SQL);
   const ordner = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-sprachminute-"));
   const abzug = path.join(ordner, "datenbank.tar");
@@ -182,10 +179,10 @@ async function ersterAbschluss(t, { stoerung, zahlung, angenommen } = {}) {
 }
 
 async function zweiterAbschluss(t, lauf, stoerung) {
+  await lauf.hermes.auftrag({ art: "fuehreAus", text: stoerung.aus });
   await lauf.hermes.auftrag({ art: "zieheAb", ziel: lauf.abzug });
   await lauf.hermes.hartBeenden();
   const neu = await instanz(t, lauf);
-  await neu.auftrag({ art: "fuehreAus", text: stoerung.aus });
   const antwort = await statusCompleted(neu, lauf.callId);
   const gelesen = { status: antwort.status, text: await antwort.text() };
   const danach = { ...lauf, hermes: neu, antwort: gelesen };
@@ -203,7 +200,7 @@ test("Gutfall: das Minuten-Ereignis steht unter fester Id in der Tabelle und der
 });
 
 test("Scheitert das Schreiben des Ereignisses, bekommt der Anbieter 503, und es ist keine Cent-Schätzung gebucht und der Anruf weder beendet noch abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const lauf = await abzugMitAnruf({ angenommen: isoVor(GESPRAECH_S), beendet: false });
+  const lauf = await abzugMitAnruf({ angenommen: isoVor(GESPRAECH_S) });
   lauf.hermes = await instanz(t, lauf);
   await lauf.hermes.auftrag({ art: "fuehreAus", text: STOERUNG.ereignis.an });
   const { status } = await statusCompleted(lauf.hermes, lauf.callId);
@@ -218,8 +215,11 @@ test("Scheitert das Schreiben des Ereignisses, bekommt der Anbieter 503, und es 
   assert.ok(!text.split("\n").includes(abrechnungLog(lauf.callId)), `ohne gespeichertes Ende läuft keine Abrechnung:\n${text}`);
 });
 
-test("Der zweite Abschluss nach hartem Neustart holt das Ereignis nach, ohne eine Cent-Schätzung zu buchen", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const lauf = await ersterAbschluss(t, { stoerung: STOERUNG.ereignis });
+test("Scheiterte das Beenden am Ereignis, beendet und bucht die wiederholte Meldung nach hartem Neustart, ohne eine Cent-Schätzung zu buchen", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const lauf = await abzugMitAnruf();
+  lauf.hermes = await instanz(t, lauf);
+  await lauf.hermes.auftrag({ art: "fuehreAus", text: STOERUNG.ereignis.an });
+  assert.equal((await statusCompleted(lauf.hermes, lauf.callId)).status, HTTP_NICHT_ERREICHBAR);
 
   const danach = await zweiterAbschluss(t, lauf, STOERUNG.ereignis);
 
@@ -229,7 +229,7 @@ test("Der zweite Abschluss nach hartem Neustart holt das Ereignis nach, ohne ein
   assert.equal(await gebucht(danach), KEINE_CENT, "beim Auflegen wird keine Cent-Schätzung gebucht");
 });
 
-test("Scheitert nur billed_at, legt der zweite Abschluss kein zweites Ereignis an und bucht nichts nach", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Scheitert nur billed_at, gilt der Anruf nach hartem Neustart als abgerechnet, ohne zweites Ereignis und ohne Buchung", { timeout: ZEITGRENZE_MS }, async (t) => {
   const lauf = await ersterAbschluss(t, { stoerung: STOERUNG.abgerechnet });
   assert.deepEqual(await zeilen(lauf), [minutenZeile(lauf)]);
   assert.deepEqual(await anrufZeile(lauf), abgerechnet(false));
@@ -249,8 +249,8 @@ test("Bei abgeschalteter Zahlung entsteht das Sprachminuten-Ereignis, keine Cent
   assert.equal(await gebucht(lauf), KEINE_CENT, "beim Auflegen wird keine Cent-Schätzung gebucht");
 });
 
-test("Ein Gespräch ohne Dauer erzeugt kein Ereignis und keine Buchung und gilt als abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const lauf = await ersterAbschluss(t, { angenommen: BEENDET });
+test("Ein nie abgehobener Anruf erzeugt kein Ereignis und keine Buchung und gilt als abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const lauf = await ersterAbschluss(t, { angenommen: null });
 
   assert.deepEqual(await zeilen(lauf), []);
   assert.deepEqual(await anrufZeile(lauf), { beendet: true, abgerechnet: true, kosten: null });

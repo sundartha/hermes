@@ -1,6 +1,6 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { EL_OUTBOUND_BOOT_ENV, seedState, seedCall } from "../helpers.js";
+import { EL_OUTBOUND_BOOT_ENV, seedState, seedLaufenderAnruf } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAttrappe } from "./attrappen-server.js";
@@ -204,12 +204,9 @@ test("R7b-6: Vorspann nur bei beiden Schaltern - sonst keine Anfrage", async () 
 });
 
 const ENDE_ZUSTAND = (zusatz = {}) =>
-  seedCall({
+  seedLaufenderAnruf({
     id: "ende_7b",
-    status: "completed",
     startedAt: "2026-01-01T00:00:00.000Z",
-    answeredAt: "2026-01-01T00:00:00.000Z",
-    endedAt: "2026-01-01T00:05:00.000Z",
     goal: "Tisch reservieren",
     transcript: [
       { role: "agent", text: "Guten Tag", at: "2026-01-01T00:00:01.000Z" },

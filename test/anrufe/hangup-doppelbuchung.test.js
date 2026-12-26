@@ -1,130 +1,70 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { neuePglite } from "../pglite-helfer.js";
-import { makePgStore, BOOTSTRAP_TENANT_ID } from "../../src/store/pg.js";
-import { makeCallFinish, billThunk } from "../../src/anrufe/eingang.ts";
-import { makeMetering } from "../../src/billing/eingang.ts";
-import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
+import { after, before, test } from "node:test";
 
-const ANSWERED_AT = "2026-01-01T00:00:00.000Z";
-const ENDED_AT = "2026-01-01T00:05:00.000Z";
-const DOMESTIC_FROM = "+4915112345678";
-const DOMESTIC_TO = "+4915199999999";
+import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
+import { meldeLeitungAufgelegt } from "./gespraech-nach-auflegen.js";
+import { calleeVon, elVon } from "./leitung-nachfrage-attrappe.js";
+import { aufgelegt, endeVon, starteWelt, verbunden, warte } from "./welt-nach-auflegen.js";
 
-async function oeffneStore(db) {
-  const runner = {
-    withClient: (fn) =>
-      fn({ query: (sql, params) => db.query(sql, params), exec: (sql) => db.exec(sql) }),
-  };
-  const store = makePgStore(runner);
-  await store.init();
-  return store;
+const START = { timeout: 120_000 };
+const GRENZE = { timeout: 60_000 };
+const HTTP_OK = 200;
+const GEFUEHRTE_MINUTEN = 1;
+const KEINE_CENT = 0;
+const ABGERECHNET_SQL = "SELECT billed_at IS NOT NULL AS abgerechnet FROM call WHERE id = $1";
+
+let welt;
+
+before(async () => {
+  welt = await starteWelt();
+}, START);
+
+after(() => welt?.stop());
+
+async function legtAuf(callId, leitung) {
+  assert.equal(await meldeLeitungAufgelegt(welt.srv, { callId, leitung, signer: welt.signer, jetztMs: welt.jetztMs }), HTTP_OK);
 }
 
-function throwing(label) {
-  return () => {
-    throw new Error(`${label} haette im Fruehe-Return-Zweig nicht laufen duerfen`);
-  };
+const abgerechnet = (t, callId) =>
+  warte(t, welt, { worauf: `${callId} ist abgerechnet`, bis: async () => {
+    const { rows: [zeile] } = await welt.srv.sql(ABGERECHNET_SQL, [callId]);
+    return zeile.abgerechnet;
+  } });
+
+async function erwarteEineBuchung(t, callId) {
+  await abgerechnet(t, callId);
+  await abgerechnet(t, await aufgelegt(welt, `${callId}_danach`));
+  await welt.srv.abschlussAbwarten();
+  const { status, minuten, buchungen } = await endeVon(welt, callId);
+  assert.deepEqual({ status, minuten, buchungen }, { status: "completed", minuten: GEFUEHRTE_MINUTEN, buchungen: 1 });
+  const { usage } = await welt.srv.leseSpeicher();
+  assert.equal(usage[BOOTSTRAP_TENANT_ID]?.costCents ?? KEINE_CENT, KEINE_CENT, "beim Auflegen wird keine Cent-Schätzung gebucht");
 }
 
-function verdrahteFinishCall(pgStore) {
-  const store = { ...pgStore, withStoreLock: async (fn) => fn() };
-  const callFinish = makeCallFinish({
-    store,
-    config: { billing: { paymentEnabled: true, smsCostCents: 0 }, privacy: {} },
-    metering: makeMetering({ store }),
-    messaging: throwing("messaging"),
-    summarizeCall: throwing("summarizeCall"),
-    planSummarySms: throwing("planSummarySms"),
-    audit: throwing("audit"),
+for (const { fall, id, beende } of [
+  { fall: "wird ein Gespräch einmal als aufgelegt gemeldet", id: "call_bucht_einmal", beende: (callId) => legtAuf(callId, calleeVon(callId)) },
+  {
+    fall: "kommen die Meldungen beider Leitungen nacheinander",
+    id: "call_bucht_nacheinander",
+    beende: async (callId) => {
+      await legtAuf(callId, calleeVon(callId));
+      await legtAuf(callId, elVon(callId));
+    },
+  },
+  { fall: "kommen die Meldungen beider Leitungen gleichzeitig", id: "call_bucht_gleichzeitig", beende: (callId) => Promise.all([calleeVon(callId), elVon(callId)].map((leitung) => legtAuf(callId, leitung))) },
+])
+  test(`${fall}, werden seine Minuten genau einmal gebucht`, GRENZE, async (t) => {
+    await verbunden(welt, id);
+    await beende(id);
+    await erwarteEineBuchung(t, id);
   });
-  return { store, finishCall: callFinish.finishCall };
-}
 
-async function seedeBeendetenCall(store) {
-  const call = store.createCall({
-    direction: "outbound",
-    from: DOMESTIC_FROM,
-    to: DOMESTIC_TO,
-    tenantId: BOOTSTRAP_TENANT_ID,
-  });
-  call.answeredAt = ANSWERED_AT;
-  await store.setCallEndedAt(call.id, "completed", ENDED_AT);
-  return call;
-}
-
-const EINMAL_GEBUCHT = Object.freeze({ budgetCents: 0, meterBelege: 1 });
-
-const SPRACHMINUTEN_BELEGE_SQL = "SELECT count(*)::int AS anzahl FROM usage_event WHERE call_id = $1 AND kind = $2";
-
-async function buchungsachsen(db, store, callId) {
-  const [{ anzahl }] = (await db.query(SPRACHMINUTEN_BELEGE_SQL, [callId, USAGE_EVENT_KIND.VOICE_MINUTE])).rows;
-  return {
-    budgetCents: (await store.usageOf(BOOTSTRAP_TENANT_ID)).costCents,
-    meterBelege: anzahl,
-  };
-}
-
-const auflegeEreignis = (store, finishCall, callId) => billThunk(finishCall, store, callId);
-
-test("Positiv-Kontrolle: EIN Auflege-Ereignis bucht auf beiden Wegen genau einmal", async () => {
-  const db = await neuePglite();
-  const store0 = await oeffneStore(db);
-  const { store, finishCall } = verdrahteFinishCall(store0);
-  const call = await seedeBeendetenCall(store);
-
-  await auflegeEreignis(store, finishCall, call.id)();
-
-  assert.deepEqual(
-    await buchungsachsen(db, store, call.id),
-    EINMAL_GEBUCHT,
-    "genau ein Beleg voice_minute und beim Auflegen keine Cent-Schätzung auf den Kosten des Mandanten",
-  );
-  assert.ok((await store.leseCall(call.id)).billedAt, "der Bucht-Riegel steht nach der Buchung");
-});
-
-test("(a) sequenziell: dasselbe Auflege-Ereignis zweimal nacheinander bucht nicht doppelt", async () => {
-  const db = await neuePglite();
-  const store0 = await oeffneStore(db);
-  const { store, finishCall } = verdrahteFinishCall(store0);
-  const call = await seedeBeendetenCall(store);
-
-  await auflegeEreignis(store, finishCall, call.id)();
-  await auflegeEreignis(store, finishCall, call.id)();
-
-  assert.deepEqual(await buchungsachsen(db, store, call.id), EINMAL_GEBUCHT);
-});
-
-test("(b) nebenlaeufig: zwei gleichzeitige Auflege-Ereignisse buchen nicht doppelt", async () => {
-  const db = await neuePglite();
-  const store0 = await oeffneStore(db);
-  const { store, finishCall } = verdrahteFinishCall(store0);
-  const call = await seedeBeendetenCall(store);
-
-  await Promise.all([
-    auflegeEreignis(store, finishCall, call.id)(),
-    auflegeEreignis(store, finishCall, call.id)(),
-  ]);
-
-  assert.deepEqual(await buchungsachsen(db, store, call.id), EINMAL_GEBUCHT);
-});
-
-test("(c) ueber Prozessgrenzen: nach einem Neustart bucht dasselbe Auflege-Ereignis nicht erneut", async () => {
-  const db = await neuePglite();
-  const ersterProzess = verdrahteFinishCall(await oeffneStore(db));
-  const call = await seedeBeendetenCall(ersterProzess.store);
-
-  await auflegeEreignis(ersterProzess.store, ersterProzess.finishCall, call.id)();
-  await ersterProzess.store.schreibvorgaengeAbwarten();
-
-  const zweiterProzess = verdrahteFinishCall(await oeffneStore(db));
-  assert.equal(
-    (await zweiterProzess.store.leseCall(call.id))._finished,
-    undefined,
-    "der In-Prozess-Marker ueberlebt den Neustart nicht - nur billedAt kann hier riegeln",
-  );
-
-  await auflegeEreignis(zweiterProzess.store, zweiterProzess.finishCall, call.id)();
-
-  assert.deepEqual(await buchungsachsen(db, zweiterProzess.store, call.id), EINMAL_GEBUCHT);
+test("kommt die Meldung der zweiten Leitung erst nach einem Neustart, werden die Minuten nicht noch einmal gebucht", START, async (t) => {
+  const id = await verbunden(welt, "call_bucht_nach_neustart");
+  await legtAuf(id, calleeVon(id));
+  await abgerechnet(t, id);
+  welt.srv = await welt.srv.neustart();
+  await welt.vergehen(0);
+  await legtAuf(id, elVon(id));
+  await erwarteEineBuchung(t, id);
 });

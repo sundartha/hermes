@@ -63,7 +63,7 @@ function abschlussAuf(store) {
     audit: () => {},
     metrics: { logCallCapacity: () => {} },
   });
-  return { zaehler, finishCall: abschluss.finishCall, abschluss };
+  return { zaehler, finishCall: abschluss.finishCall };
 }
 
 const meldungenZu = async (db, callId) => (await db.query(`SELECT id FROM notification WHERE call_id = $1`, [callId])).rows;
@@ -79,37 +79,4 @@ test("zwei Ende-Ausloeser eines beendeten ausgehenden EL-Anrufs mit jeweils fris
   assert.equal(zaehler.buchungen, 1);
   assert.equal(zaehler.zusammenfassungen, 1, "der zweite Ausloeser desselben ausgehenden EL-Anrufs darf keine zweite Zusammenfassung ausloesen");
   assert.equal((await meldungenZu(db, callId)).length, 1, "der zweite Ausloeser desselben Anrufs darf keine zweite Meldung schicken");
-});
-
-const ABGESCHLOSSENE_ANRUFE_HOECHSTENS_LAUT_PLAN = 10_000;
-const UNBEKANNTER_ZUSTAND = "zustand-unbekannt";
-
-async function abschlussNachWeiterenAnrufen(t, weitereAnrufe) {
-  t.mock.method(console, "error", () => {});
-  const { db, callId } = await beendeterElAnrufVonA();
-  const b = await frischGestarteteInstanz(db);
-  const { zaehler, abschluss } = abschlussAuf(b);
-  const anrufA = await b.leseCallUngebunden(callId);
-  await abschluss.finishCall(anrufA);
-  for (let nummer = 0; nummer < weitereAnrufe; nummer += 1) {
-    await abschluss.finishCall({ id: `weiterer-anruf-${nummer}`, status: UNBEKANNTER_ZUSTAND });
-  }
-  await abschluss.finishCall(anrufA);
-  return { zaehler, meldungen: (await meldungenZu(db, callId)).length };
-}
-
-test("Dedup-Obergrenze: nach 10 000 weiteren abgeschlossenen Kennungen ist der aelteste Anruf verdraengt und wird erneut abgeschlossen", async (t) => {
-  const { zaehler, meldungen } = await abschlussNachWeiterenAnrufen(t, ABGESCHLOSSENE_ANRUFE_HOECHSTENS_LAUT_PLAN);
-
-  assert.equal(zaehler.buchungen, 2, "ist die Menge mit 10 000 Kennungen voll, verdraengt die naechste den aeltesten Anruf, der dann erneut abgeschlossen wird");
-  assert.equal(zaehler.zusammenfassungen, 1, "die Zusammenfassung ist schon endgueltig gespeichert, der erneute Abschluss fragt das Modell nicht");
-  assert.equal(meldungen, 1, "die schon gemeldete Zusammenfassung wird beim erneuten Abschluss nicht ein zweites Mal gemeldet");
-});
-
-test("Dedup-Obergrenze: nach nur 9 999 weiteren abgeschlossenen Kennungen schliesst ein erneuter Ausloeser denselben Anruf nicht noch einmal ab", async (t) => {
-  const { zaehler, meldungen } = await abschlussNachWeiterenAnrufen(t, ABGESCHLOSSENE_ANRUFE_HOECHSTENS_LAUT_PLAN - 1);
-
-  assert.equal(zaehler.buchungen, 1, "solange die Menge die Obergrenze von 10 000 nicht erreicht, bleibt jeder abgeschlossene Anruf gemerkt");
-  assert.equal(zaehler.zusammenfassungen, 1);
-  assert.equal(meldungen, 1);
 });

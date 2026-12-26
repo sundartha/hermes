@@ -2,7 +2,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
-import { seedState, seedCall, DOMESTIC_TEST_NUMBER } from "../helpers.js";
+import { seedState, DOMESTIC_TEST_NUMBER, seedLaufenderAnruf } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
@@ -18,7 +18,6 @@ const HTTP_OK = 200;
 const BESTEHEND = "Bestehende Zusammenfassung aus dem Anruf.";
 const NEU = "Neue Zusammenfassung vom Modell.";
 const ANSWERED_AT = "2026-01-01T00:00:00.000Z";
-const ENDED_AT = "2026-01-01T00:05:00.000Z";
 
 let modellText = "{}";
 let modellAnfragen = 0;
@@ -63,15 +62,12 @@ async function beendeElOutbound(t, modell, fertig = zusammenfassungGespeichert) 
       },
     ],
     calls: [
-      seedCall({
+      seedLaufenderAnruf({
         id: "el_zus",
         direction: "outbound",
         provider: "telnyx",
         costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI,
         from: DOMESTIC_TEST_NUMBER.e164,
-        status: "completed",
-        answeredAt: ANSWERED_AT,
-        endedAt: ENDED_AT,
         summary: BESTEHEND,
         transcript: [{ role: "caller", text: "Guten Tag, ich moechte einen Termin.", at: ANSWERED_AT }],
       }),

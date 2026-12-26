@@ -413,7 +413,7 @@ test("Anrufe-Eingang: erzeugeAbrechnungsverfolgung aus dem Eingang baut je Aufru
   const abrechnung = Promise.withResolvers();
   const stand = { abgerechnet: false };
   await verfolgung.terminateAndBillCall({
-    persistEnd: () => null,
+    persistEnd: () => ({ status: "completed" }),
     bill: () => abrechnung.promise.then(() => {
       stand.abgerechnet = true;
     }),

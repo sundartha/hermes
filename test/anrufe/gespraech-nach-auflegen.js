@@ -9,6 +9,8 @@ const HTTP_NICHT_GEFUNDEN = 404;
 const HTTP_SERVERFEHLER = 500;
 const MS_JE_S = 1_000;
 const GESPRAECH_PFAD = "/v1/convai/conversations/";
+const VORSPANN_PFAD = "/v1/text-to-speech/";
+const AUFLEGEN_PFAD = /^\/v2\/calls\/([^/?]+)\/actions\/hangup$/;
 const HOECHSTDAUER_S = 3_600;
 const ABGEHOBEN_VOR_MS = 60_000;
 const VERBUNDEN_VOR_MS = 55_000;
@@ -80,8 +82,12 @@ async function leseRumpf(anfrage) {
 export async function starteTelnyxUndGespraeche() {
   const antworten = new Map();
   const anfragen = [];
+  const auflegebefehle = [];
+  let vorspann = null;
   const attrappe = await starteAttrappe(async (anfrage, antwort) => {
     await leseRumpf(anfrage);
+    if (vorspann && anfrage.url.startsWith(VORSPANN_PFAD)) return sende(antwort, await vorspann());
+    if (AUFLEGEN_PFAD.test(anfrage.url)) auflegebefehle.push(decodeURIComponent(AUFLEGEN_PFAD.exec(anfrage.url)[1]));
     if (!anfrage.url.startsWith(GESPRAECH_PFAD)) return sende(antwort, { status: HTTP_OK, rumpf: { data: { result: "ok" } } });
     const [kennung] = anfrage.url.slice(GESPRAECH_PFAD.length).split("?");
     const callId = decodeURIComponent(kennung).replace(/^conv_/, "");
@@ -93,6 +99,10 @@ export async function starteTelnyxUndGespraeche() {
   return {
     ...attrappe,
     gespraechIst: (callId, antwort) => antworten.set(callId, antwort),
+    vorspannIst: (antwort) => {
+      vorspann = antwort;
+    },
+    aufgelegt: (leitung) => auflegebefehle.filter((eintrag) => eintrag === leitung).length,
     gefragt: (callId) => zaehle("GET", callId),
     geloescht: (callId) => zaehle("DELETE", callId),
   };
@@ -168,10 +178,10 @@ export async function legeEingehendenAnrufAn(sql, { callId, tenantId, jetztMs, m
   await sql(ZEILE_ANLEGEN_SQL, [callId, tenantId, "agent", begruessung(callId), abgehoben]);
 }
 
-export async function meldeEndstatus(srv, { callId, signer, jetztMs, status = "completed", nummer = 1 }) {
-  const roh = new URLSearchParams({ CallSid: sidVon(callId), CallStatus: status, SequenceNumber: String(nummer) }).toString();
+async function sendeTexml(srv, pfad, { felder, signer, jetztMs }) {
+  const roh = new URLSearchParams(felder).toString();
   const zeit = String(Math.floor(jetztMs / MS_JE_S));
-  const antwort = await abrufMitFrist(`${srv.localUrl}/voice/status?callId=${callId}`, {
+  const antwort = await abrufMitFrist(`${srv.localUrl}${pfad}`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded", "telnyx-timestamp": zeit, "telnyx-signature-ed25519": signer.sign(zeit, roh) },
     body: roh,
@@ -179,23 +189,28 @@ export async function meldeEndstatus(srv, { callId, signer, jetztMs, status = "c
   return antwort.status;
 }
 
-function meldeAufgelegt(srv, { callId, leitung, signer, jetztMs }) {
+export const meldeEndstatus = (srv, { callId, signer, jetztMs, status = "completed", nummer = 1 }) =>
+  sendeTexml(srv, `/voice/status?callId=${callId}`, { felder: { CallSid: sidVon(callId), CallStatus: status, SequenceNumber: String(nummer) }, signer, jetztMs });
+
+export const meldeRueckfall = (srv, { callId, signer, jetztMs }) =>
+  sendeTexml(srv, `/voice/el-rueckfall?callId=${callId}&quelle=frist`, { felder: { CallSid: sidVon(callId) }, signer, jetztMs });
+
+export async function meldeLeitungAufgelegt(srv, { callId, leitung, signer, jetztMs }) {
   const roh = JSON.stringify({ data: { id: `evt_${leitung}`, event_type: "call.hangup", payload: { call_control_id: leitung, hangup_cause: "normal_clearing" } } });
   const zeit = String(Math.floor(jetztMs / MS_JE_S));
-  return abrufMitFrist(`${srv.localUrl}/voice/vorspann?callId=${callId}`, {
+  const antwort = await abrufMitFrist(`${srv.localUrl}/voice/vorspann?callId=${callId}`, {
     method: "POST",
     headers: { "content-type": "application/json", "telnyx-timestamp": zeit, "telnyx-signature-ed25519": signer.sign(zeit, roh) },
     body: roh,
   });
+  return antwort.status;
 }
 
-export async function beideLeitungenAufgelegt([fuerErste, fuerZweite], angaben) {
-  const antworten = await Promise.all([
-    meldeAufgelegt(fuerErste, { ...angaben, leitung: calleeVon(angaben.callId) }),
-    meldeAufgelegt(fuerZweite, { ...angaben, leitung: elVon(angaben.callId) }),
+export const beideLeitungenAufgelegt = ([fuerErste, fuerZweite], angaben) =>
+  Promise.all([
+    meldeLeitungAufgelegt(fuerErste, { ...angaben, leitung: calleeVon(angaben.callId) }),
+    meldeLeitungAufgelegt(fuerZweite, { ...angaben, leitung: elVon(angaben.callId) }),
   ]);
-  return antworten.map(({ status }) => status);
-}
 
 export async function werkzeug(srv, name, argumente = {}) {
   const antwort = await readToolResult(await mcpPost(`${srv.localUrl}/mcp`, null, toolCall(name, { language: "de", ...argumente })));
