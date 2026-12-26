@@ -197,6 +197,7 @@ export async function beinLegtAuf(srv, callId, { vomElBein = false, angaben } = 
 }
 
 const TTS_PFAD = "/v1/text-to-speech/";
+const WAHL_PFAD = "/v2/calls";
 const AUDIO_BYTES = 200_000;
 const ABGELEHNT_KOERPER = JSON.stringify({ errors: [{ code: "10000", title: "abgelehnt" }] });
 
@@ -229,15 +230,20 @@ async function starteVorspannAnbieter(behandeln, kennung, tenantIds) {
   return { env, close: attrappe.close };
 }
 
-export const starteAbbrechendeAttrappe = (kennung, tenantIds) =>
-  starteVorspannAnbieter((anfrage, antwort) => {
-    anfrage.resume();
+export async function starteAbbrechendeAttrappe(kennung, tenantIds) {
+  const waehlaufrufe = [];
+  const behandeln = (anfrage, antwort) => {
+    let roh = "";
+    anfrage.on("data", (teil) => (roh += teil));
     anfrage.on("end", () => {
+      if (anfrage.url === WAHL_PFAD) waehlaufrufe.push(JSON.parse(roh));
       if (!anfrage.url.startsWith(TTS_PFAD)) return antwort.destroy();
       antwort.writeHead(HTTP_OK, { "content-type": AUDIO_TYP });
       antwort.end(Buffer.alloc(AUDIO_BYTES, 1));
     });
-  }, kennung, tenantIds);
+  };
+  return { ...(await starteVorspannAnbieter(behandeln, kennung, tenantIds)), waehlaufrufe };
+}
 
 export async function starteErfolgreicheAttrappe(kennung, tenantIds) {
   const { makeTelnyxSigner, starteAttrappe, vorspannUmgebung } = await import("../anrufe/el-bein-attrappe.js");

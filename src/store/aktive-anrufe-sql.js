@@ -1,4 +1,4 @@
-import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
+import { ANRUF_AKTIV } from "../begriffe/eingang.ts";
 import { SCHLUESSEL_SUCHEN_SQL, schluesselHash } from "./anruf-schluessel.ts";
 import { imMandanten } from "./fristen-sql.js";
 

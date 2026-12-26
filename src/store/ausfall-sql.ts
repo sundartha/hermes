@@ -1,5 +1,5 @@
 import { newId } from "./zustand/grundlagen.js";
-import { fehlerText } from "../utils/fehler-text.ts";
+import { fehlerText } from "../utils/eingang.ts";
 import { ANRUFE_NAECHSTES_SQL } from "./anruf-export-sql.ts";
 import { jeMandantMitArbeit } from "./mandant-arbeit.ts";
 

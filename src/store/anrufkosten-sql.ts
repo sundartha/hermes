@@ -1,5 +1,4 @@
-import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import { AUSWERTUNG } from "../begriffe/auswertung.ts";
+import { ANRUF_AKTIV, AUSWERTUNG } from "../begriffe/eingang.ts";
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import { jeMandantMitArbeit } from "./mandant-arbeit.ts";
 

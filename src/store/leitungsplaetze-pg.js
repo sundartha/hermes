@@ -1,4 +1,4 @@
-import { LEITUNGSPLATZ_DB_FRIST_MS } from "../begriffe/speicher.ts";
+import { LEITUNGSPLATZ_DB_FRIST_MS } from "../begriffe/eingang.ts";
 import {
   BEDARF,
   LEITUNGSPLATZ_ENTSCHEIDUNG,
@@ -11,7 +11,7 @@ import {
   entscheideWartendeAus,
   ladeGrenzen,
 } from "./leitungsplaetze.js";
-import { loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
+import { loescheWecker, stelleWecker } from "../utils/eingang.ts";
 
 const FRIST_SQL = `SELECT set_config('statement_timeout', $1, true), set_config('lock_timeout', $1, true)`;
 const SPERRE_SQL = `SELECT pg_advisory_xact_lock(2665, 1)`;
