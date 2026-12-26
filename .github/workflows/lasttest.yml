@@ -99,6 +99,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       arten: ${{ steps.reihe.outputs.arten }}
+      reihe: ${{ steps.reihe.outputs.reihe }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -329,4 +330,6 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           JOBS: ${{ toJSON(needs) }}
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          STAGING_METRIK_URL: ${{ secrets.STAGING_METRIK_URL }}
+          STAGING_METRIK_TOKEN: ${{ secrets.STAGING_METRIK_TOKEN }}
         run: node scripts/last/reihe-zusammenfassung.mjs lasttest-ergebnisse
