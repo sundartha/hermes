@@ -126,7 +126,7 @@ const SCHREIBER = [
       store.beanspruecheAnruf({
         felder: anrufFelder(tenantId),
         tenantId,
-        platz: { tenantId, weg: "telnyx", hoechstzahlKunde: 5, maxDauerS: 600 },
+        platz: { tenantId, weg: "telnyx", hoechstzahlKunde: 5 },
         wartet: false,
         pruefe: async () => null,
         messung: { stoppeSperre: () => {}, teil: (_name, lauf) => lauf() },
@@ -221,15 +221,11 @@ const NUMMERNKAUF = {
   beweis: ({ sql, numberId }) => zeileDa(sql, "SELECT 1 FROM number WHERE id = $1 AND status = 'active' AND provider_number_id = 'anbieter_' || id", [numberId]),
 };
 
-const LEITUNGSPLATZ_FREIGEBEN = {
-  name: "das Freigeben eines Leitungsplatzes,",
-  schreibt: /^DELETE FROM leitungsplatz WHERE call_id = \$1$/,
-  vorher: async ({ store, sql, callId, tenantId }) => {
-    await store.leitungsplaetze.belegenEingehend({ callId, tenantId, weg: "telnyx", maxDauerS: 600 });
-    assert.equal(await zeileDa(sql, "SELECT 1 FROM leitungsplatz WHERE call_id = $1", [callId]), true, "Testaufbau: der Platz ist belegt");
-  },
-  starte: ({ store, callId }) => store.leitungsplaetze.freigeben(callId),
-  beweis: async ({ sql, callId }) => !(await zeileDa(sql, "SELECT 1 FROM leitungsplatz WHERE call_id = $1", [callId])),
+const LEITUNGSPLATZ_BELEGEN = {
+  name: "das Belegen eines Leitungsplatzes für einen eingehenden Anruf,",
+  schreibt: /INSERT INTO leitungsplatz/,
+  starte: ({ store, callId, tenantId }) => store.leitungsplaetze.belegenEingehend({ callId, tenantId, weg: "telnyx" }),
+  beweis: ({ sql, callId }) => zeileDa(sql, "SELECT 1 FROM leitungsplatz WHERE call_id = $1", [callId]),
 };
 
 const NUMMERN_SCHREIBER = [
@@ -369,7 +365,7 @@ const BETRIEBS_SCHREIBER = [
 ];
 
 const ANRUF_SCHREIBER = [
-  LEITUNGSPLATZ_FREIGEBEN,
+  LEITUNGSPLATZ_BELEGEN,
   {
     name: "das Freigeben eines Rückfrageplatzes,",
     schreibt: /DELETE FROM konsult_platz WHERE platz_id/,
@@ -649,15 +645,15 @@ async function aufeinanderfolgendeBuchungen(t, lage) {
 }
 
 async function verschluckterFehler(t, lage) {
-  await t.test("scheitert nach dem SIGTERM das Freigeben eines Leitungsplatzes, sieht der Aufrufer keinen Fehler, Hermes endet aber mit Exit 1", FALL_GRENZE, async () => {
-    const { halt, ende } = await starteSchreiber(lage, LEITUNGSPLATZ_FREIGEBEN, LEITUNGSPLATZ_FREIGEBEN.schreibt);
+  await t.test("scheitert nach dem SIGTERM das Belegen eines Leitungsplatzes, sieht der Aufrufer keinen Fehler, Hermes endet aber mit Exit 1", FALL_GRENZE, async () => {
+    const { halt, ende } = await starteSchreiber(lage, LEITUNGSPLATZ_BELEGEN, LEITUNGSPLATZ_BELEGEN.schreibt);
     const lauf = abschalten(lage);
     await lauf.wartetAufSchreiben;
     halt.scheitern();
     const [{ status }] = await ende;
     await lauf.beendet;
 
-    assert.equal(status, "fulfilled", "das Auflegen bricht nicht am gescheiterten Freigeben ab");
+    assert.equal(status, "fulfilled", "die Annahme des eingehenden Anrufs bricht nicht am gescheiterten Belegen ab");
     pruefeExit1(lauf);
   });
 }

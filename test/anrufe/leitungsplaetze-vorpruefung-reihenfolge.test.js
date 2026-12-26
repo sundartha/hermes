@@ -205,7 +205,7 @@ const pruefenMeldetVoll = (platz) => ({
 
 async function belegeAllePlaetze(platz) {
   for (let index = 0; index < TELNYX_PLAETZE; index += 1)
-    await platz.belegenAusgehend({ callId: `vorbelegt_${index}`, tenantId: "x", weg: "telnyx", maxDauerS: 100000 });
+    await platz.belegenAusgehend({ callId: `vorbelegt_${index}`, tenantId: "x", weg: "telnyx" });
 }
 
 test("T2: die Ablehnung an der Kunden-Hoechstzahl kommt nach den Gates mit 429 gleichzeitig_limit", async () => {

@@ -37,7 +37,7 @@ const jeKunde = () => speicher.WARTENDE_JE_KUNDE;
 const gesamt = () => speicher.WARTENDE_GESAMT;
 const kunden = (anzahl) => Array.from({ length: anzahl }, (_, index) => `kunde_${index}`);
 const fremderAnruf = (index) => `${FREMD}_${runde}_${index}`;
-const platzAnfrage = (callId, tenantId) => ({ callId, tenantId, weg: ANBIETER.ELEVENLABS, maxDauerS: MAX_DAUER_S, hoechstzahlKunde: 2 });
+const platzAnfrage = (callId, tenantId) => ({ callId, tenantId, weg: ANBIETER.ELEVENLABS, hoechstzahlKunde: 2 });
 
 let runde = 0;
 
@@ -45,7 +45,7 @@ async function fuelleAnbieter(plaetze, sql) {
   runde += 1;
   for (let index = 0; index < 6; index += 1) {
     await legeLaufendenAnrufAn(sql, { callId: fremderAnruf(index), tenantId: FREMD, richtung: "inbound" });
-    await plaetze.belegenEingehend({ callId: fremderAnruf(index), tenantId: FREMD, weg: ANBIETER.ELEVENLABS, maxDauerS: MAX_DAUER_S });
+    await plaetze.belegenEingehend({ callId: fremderAnruf(index), tenantId: FREMD, weg: ANBIETER.ELEVENLABS });
   }
 }
 

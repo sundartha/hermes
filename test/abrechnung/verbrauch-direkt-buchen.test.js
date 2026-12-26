@@ -314,7 +314,6 @@ const ANRUF_FELDER = Object.freeze({
   provider: "telnyx",
 });
 const HOECHSTZAHL_JE_KUNDE = 5;
-const MAX_DAUER_S = 600;
 
 async function anrufAnlegen(store) {
   const call = store.createCall({ ...ANRUF_FELDER });
@@ -326,7 +325,7 @@ async function anrufBeanspruchen(store) {
   const ergebnis = await store.beanspruecheAnruf({
     felder: { ...ANRUF_FELDER },
     tenantId: KUNDE,
-    platz: { tenantId: KUNDE, weg: ANRUF_FELDER.provider, hoechstzahlKunde: HOECHSTZAHL_JE_KUNDE, maxDauerS: MAX_DAUER_S },
+    platz: { tenantId: KUNDE, weg: ANRUF_FELDER.provider, hoechstzahlKunde: HOECHSTZAHL_JE_KUNDE },
     wartet: false,
     pruefe: async () => null,
     messung: { stoppeSperre: () => {}, teil: (_name, lauf) => lauf() },
