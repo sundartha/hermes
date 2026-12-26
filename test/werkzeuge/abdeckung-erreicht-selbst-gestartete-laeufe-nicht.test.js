@@ -1,15 +1,16 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
 
+import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 import { eintrag, saubereUmgebung } from "../helpers/abdeckung-im-plan.mjs";
 
 const TESTLAUF = resolve(import.meta.dirname, "../../test/testbaenke-run.mjs");
-const PROZESS_FRIST_MS = 240_000;
+const ZEITGRENZE_MS = 240_000;
 const EIGENE_MESSVARIABLEN = ["TESTABDECKUNG_ARBEIT", "TESTABDECKUNG_TESTDATEI"];
 const VORLADEN_DER_MESSUNG = "abdeckung-vorladen.mjs";
 
@@ -92,7 +93,7 @@ function repoMitGeaenderterQuelle(repo, testdateien) {
 
 const lesen = (pfad) => (existsSync(pfad) ? JSON.parse(readFileSync(pfad, "utf8")) : undefined);
 
-function gemessenerAeussererLauf() {
+async function gemessenerAeussererLauf() {
   const arbeit = realpathSync(mkdtempSync(join(tmpdir(), "abdeckung-eigene-laeufe-")));
   ordner.push(arbeit);
   const innen = { repo: join(arbeit, "innen"), dateien: Object.keys(INNERE_TESTDATEIEN), ziel: join(arbeit, "innen-ablage/abdeckung-1.json") };
@@ -107,7 +108,7 @@ function gemessenerAeussererLauf() {
   mkdirSync(dirname(ziel), { recursive: true });
   const anderesEintrag = `--import=${pathToFileURL(anderesVorladen).href}`;
   const umgebung = saubereUmgebung({ NODE_ENV: "test", BASIS: basis, TESTABDECKUNG_DATEI: ziel, NODE_OPTIONS: anderesEintrag });
-  const lauf = spawnSync(process.execPath, [TESTLAUF, "regression", ...Object.keys(AEUSSERE_TESTDATEIEN)], { cwd: repo, env: umgebung, encoding: "utf8", timeout: PROZESS_FRIST_MS });
+  const lauf = await skriptLauf("testbaenke-run.mjs regression", [process.execPath, TESTLAUF, "regression", ...Object.keys(AEUSSERE_TESTDATEIEN)], { cwd: repo, env: umgebung });
   const protokoll = join(repo, ".pruefung/regression.log");
   const innenAusgabe = join(repo, "innen-ausgabe.txt");
   const ausgabe = [lauf.stdout, lauf.stderr, existsSync(protokoll) ? readFileSync(protokoll, "utf8") : "", existsSync(innenAusgabe) ? readFileSync(innenAusgabe, "utf8") : ""].join("");
@@ -122,8 +123,8 @@ const hatMessung = (abdeckung, datei) => {
   return wert !== undefined && wert !== null;
 };
 
-test("Startet eine gemessene Testdatei selbst einen gemessenen Testlauf, hat dessen Abdeckungsdatei eine Messung je grüner innerer Testdatei und die äußere eine für die startende Testdatei", () => {
-  const { innen, aussen, ausgabe } = gemessen();
+test("Startet eine gemessene Testdatei selbst einen gemessenen Testlauf, hat dessen Abdeckungsdatei eine Messung je grüner innerer Testdatei und die äußere eine für die startende Testdatei", { timeout: ZEITGRENZE_MS }, async () => {
+  const { innen, aussen, ausgabe } = await gemessen();
   assert.ok(innen !== undefined, `Der innere Testlauf schreibt seine Abdeckungsdatei: ${ausgabe.slice(-2000)}`);
   for (const datei of Object.keys(INNERE_TESTDATEIEN)) {
     assert.ok(hatMessung(innen, datei), `Die grüne innere Testdatei ${datei} hat in der inneren Abdeckungsdatei eine Messung, die äußere Messung erreicht den inneren Lauf nicht: ${ausgabe.slice(-2000)}`);
@@ -132,8 +133,8 @@ test("Startet eine gemessene Testdatei selbst einen gemessenen Testlauf, hat des
   assert.ok(hatMessung(aussen, "test/startet-testlauf.test.js"), `Die startende Testdatei hat in der äußeren Abdeckungsdatei eine Messung: ${ausgabe.slice(-2000)}`);
 });
 
-test("Ein Kind, das eine gemessene Testdatei mit ihrer Umgebung startet, erbt keine Messvariable und nicht das Vorladen der Messung; andere NODE_OPTIONS und NODE_V8_COVERAGE für die Messung der Kinder bleiben", () => {
-  const { kind, aussen, anderesEintrag, ausgabe } = gemessen();
+test("Ein Kind, das eine gemessene Testdatei mit ihrer Umgebung startet, erbt keine Messvariable und nicht das Vorladen der Messung; andere NODE_OPTIONS und NODE_V8_COVERAGE für die Messung der Kinder bleiben", { timeout: ZEITGRENZE_MS }, async () => {
+  const { kind, aussen, anderesEintrag, ausgabe } = await gemessen();
   assert.ok(kind !== undefined, `Die Testdatei hat die Umgebung ihres Kindes festgehalten: ${ausgabe.slice(-2000)}`);
   for (const name of EIGENE_MESSVARIABLEN) {
     assert.equal(kind[name], undefined, `Das Kind der Testdatei erbt die Messvariable ${name} nicht`);

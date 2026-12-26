@@ -1,8 +1,8 @@
 ---
 // Die Welt der Geschichte: Himmel, ferne und nahe Stadt, Boden und die Orte. Alles ist gezeichnetes Papier,
-// ein Ort ist 160 × 100 em groß (1em = ein Hundertstel der Bildhöhe). Die Zeichnungen liegen als Markup in welt/,
-// die Zahlen der Kamera in lib/geschichte/ablauf.json. Muster-ids tragen die Fassung, damit zwei Fassungen auf
-// einer Seite einander nicht ihre Muster wegnehmen.
+// ein Ort ist 160 × 100 em groß. Die Zeichnungen liegen als Markup in welt/,
+// die Zahlen der Kamera je Fassung in lib/geschichte/{handy,desktop}.json. Muster-ids tragen die Fassung,
+// damit zwei Fassungen auf einer Seite einander nicht ihre Muster wegnehmen.
 import defs from "./welt/defs.html?raw";
 import fern from "./welt/fern.html?raw";
 import mittel from "./welt/mittel.html?raw";
@@ -25,8 +25,9 @@ import gartenVorn from "./welt/garten-vorn.html?raw";
 import sterne from "./welt/sterne.html?raw";
 
 const { fassung, lage } = Astro.props;
-const { telefone } = lage;
+const { telefone, daecher } = lage;
 const eigen = (roh) => roh.replace(/\b(fPu|fPh|fZg|fMae|fMos|fRau|fStr|fBo|fGem)\b/g, `${fassung}-$1`);
+const dachVon = (ort) => ({ ...daecher[ort], ziegel: eigen("fZg") });
 ---
 
 <div class="fa-welt">
@@ -39,20 +40,20 @@ const eigen = (roh) => roh.replace(/\b(fPu|fPh|fZg|fMae|fMos|fRau|fStr|fBo|fGem)
     <div class="f-lay" data-teil="nahe"><svg class="f-svg" viewBox="0 0 160 100"><Fragment set:html={mittel} /></svg></div>
     <div class="f-lay" data-teil="welt">
       <svg class="f-svg" viewBox="0 0 160 100"><Fragment set:html={eigen(boden)} /></svg>
-      <Ort teil="ort-zimmer" x={0} hinten={eigen(zimmer)} vorn={eigen(zimmerVorn)}>
+      <Ort teil="ort-zimmer" x={0} hinten={eigen(zimmer)} vorn={eigen(zimmerVorn)} dach={dachVon("ort-zimmer")}>
         {figuren.orte["ort-zimmer"].map((figur) => <Figur figur={figur} />)}
         <span class="f-zzz">z<i>z</i><em>Z</em></span>
         {telefone["ort-zimmer"].art === "karte" ? (
-          <div class="f-karte" data-teil="tagesplan" style={`left:${telefone["ort-zimmer"].x}em;top:${telefone["ort-zimmer"].y}em;width:${telefone["ort-zimmer"].breite}em`}><Tagesplan /></div>
+          <div class="f-karte" data-teil="tagesplan" style={`left:${telefone["ort-zimmer"].x}em;bottom:${telefone["ort-zimmer"].boden}em`}><Tagesplan alsKarte /></div>
         ) : (
           <Telefon teil="tagesplan" lage={telefone["ort-zimmer"]} nameSchluessel="tag.assistentKurz" unterSchluessel="tag.ueberHermes" live="tag.verbunden" bild="reel-fluegel.png" ton="#4d4335" uhr="07:00"><Tagesplan slot="plan" /></Telefon>
         )}
       </Ort>
-      <Ort teil="ort-taverne" x={270} hinten={eigen(taverne)} vorn={eigen(taverneVorn)}>
+      <Ort teil="ort-taverne" x={270} hinten={eigen(taverne)} vorn={eigen(taverneVorn)} dach={dachVon("ort-taverne")}>
         {figuren.orte["ort-taverne"].map((figur) => <Figur figur={figur} />)}
         <Telefon teil="telefon-koch" lage={telefone["ort-taverne"]} name="Hermes" unterSchluessel="tag.fuerCaesar" live="tag.verbunden" bild="reel-fluegel.png" ton="#6b5326" uhr="10:30" />
       </Ort>
-      <Ort teil="ort-senat" x={540} hinten={eigen(senat)} vorn={eigen(senatVorn)} vornHinter>
+      <Ort teil="ort-senat" x={540} hinten={eigen(senat)} vorn={eigen(senatVorn)} dach={dachVon("ort-senat")} vornHinter>
         {figuren.orte["ort-senat"].map((figur) => <Figur figur={figur} />)}
         <span class="f-zzz f-zk" style="left:9.6em;top:15.4em">z<i>z</i><em>z</em></span>
         <Telefon teil="telefon-kleopatra" lage={telefone["ort-senat"]} nameSchluessel="tag.kleopatra" unter="Alexandria" live="tag.sprichtFuerDich" bild="bueste-cleopatra.png" rund ton="#1f5a5c" uhr="14:20" />
@@ -61,9 +62,10 @@ const eigen = (roh) => roh.replace(/\b(fPu|fPh|fZg|fMae|fMos|fRau|fStr|fBo|fGem)
         {figuren.orte["ort-garten"].map((figur) => <Figur figur={figur} />)}
       </Ort>
     </div>
+    <div class="f-bote" data-teil="bote"><i class="f-muenze"></i><svg class="f-rolle" viewBox="0 0 30 14" aria-hidden="true"><path d="M3,3h24v8H3z" fill="#fdf9f0"/><ellipse cx="3" cy="7" rx="1.6" ry="4" fill="#e6d6b8"/><ellipse cx="27" cy="7" rx="1.6" ry="4" fill="#e6d6b8"/><path d="M13,3h4v8h-4z" fill="#c9532f"/><circle cx="15" cy="10" r="3.4" fill="#c9532f"/><circle cx="15" cy="10" r="1.5" fill="#8f3b2e"/></svg><img data-teil="fluegel" src="/assets/gestaltung/geschichte/reel-fluegel.png" width="434" height="657" alt="" loading="lazy" /></div>
     <div class="f-fest">
-      <HermesFenster lage={lage.fenster} />
-      <Gastmahl lage={lage.zettel} />
+      <HermesFenster />
+      <Gastmahl />
     </div>
   </div>
 </div>

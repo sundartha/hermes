@@ -1,6 +1,7 @@
 export { aboAbgleichen } from "./abo-abgleich.ts";
 export type { AbgleichAbhaengigkeiten } from "./abo-abgleich.ts";
-export { aboAuftragAusfuehren, ZAHLUNG_GESCHEITERT } from "./abo-auftrag.ts";
+export { aboAuftragAusfuehren } from "./abo-auftrag.ts";
+export { ZAHLUNG_GESCHEITERT } from "./rechnung-ergebnis.ts";
 export type { AboAuftrag, AboSchreiber } from "./abo-auftrag.ts";
 export { einrichtungBeginnen, EINRICHTUNG_NICHT_GEFUNDEN } from "./zahlungsmittel-wechsel.ts";
 export { aboStandFuer } from "./abo-stand.ts";
@@ -8,7 +9,7 @@ export type { AboLeser } from "./abo-stand.ts";
 export { profileAuditDetail } from "./activation.ts";
 export { hasCardOnFile } from "./card-setup.ts";
 export { machUngueltig, neueCheckoutSitzung } from "./checkout-sitzung.ts";
-export { kundenzustandAus, laeuftEinAbo } from "./kundenzustand.ts";
+export { ABGLEICH_ERGEBNIS, kundenzustandAus, laeuftEinAbo } from "./kundenzustand.ts";
 export { nacheinanderJeSchluessel } from "./abrechnungs-sperre.ts";
 export type { SperreStore } from "./abrechnungs-sperre.ts";
 export { fristAbgelaufen, runKontoLoeschLauf } from "./konto-loeschen.ts";

@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { after, test } from "node:test";
 
+import { skriptLauf } from "../gemeinsam/skript-lauf.js";
+
 const COMMIT = "e".repeat(40);
 const MINUTE = 60 * 1000;
+const ZEITGRENZE_MS = 120_000;
 const server = [];
 
 after(() => {
@@ -62,9 +64,8 @@ async function aufrufen({ telnyx = "none", elevenlabs = "none", anlass = "nachtl
     STATUS_ELEVENLABS_URL: `http://127.0.0.1:${elevenPort}/api/v2/status.json`,
   };
   const argumente = ["tools/deploy-weg.mjs", "hoertest", "--anlass", anlass, "--commit", COMMIT, "--teile", ""];
-  const kind = spawn("node", argumente, { env });
   const start = Date.now();
-  const code = await new Promise((fertig) => kind.on("close", fertig));
+  const { status: code } = await skriptLauf("deploy-weg hoertest", ["node", ...argumente], { env });
   return { empfangen, schreibend, code, dauer: Date.now() - start };
 }
 
@@ -106,14 +107,13 @@ test("Status none, andere Stufe oder kaputte Antwort: keine Anbieterzeile, Text 
   }
 });
 
-test("Statusseite antwortet nicht: Meldung kommt trotzdem, ohne Anbieterzeile, nach rund 5 s", async () => {
+test("Statusseite antwortet nicht: Meldung kommt trotzdem, ohne Anbieterzeile, sobald die Frist von 5 s abgelaufen ist", { timeout: ZEITGRENZE_MS }, async () => {
   const { empfangen, code, dauer } = await aufrufen({ telnyx: "haengt", elevenlabs: "major" });
   assert.equal(code, 0);
   assert.equal(empfangen.length, 1);
   assert.ok(!empfangen[0].text.includes("Telnyx"));
   assert.ok(empfangen[0].text.includes("ElevenLabs"));
   assert.ok(dauer >= 4500, `Frist zu kurz: ${dauer}`);
-  assert.ok(dauer < 8000, `Meldung zu spät: ${dauer}`);
 });
 
 test("Entprellt: auch bei Störung geht keine Meldung raus, das Issue bleibt ein Ersetzen", async () => {

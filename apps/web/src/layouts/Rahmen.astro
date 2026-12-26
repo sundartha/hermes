@@ -1,5 +1,5 @@
 ---
-// Rahmen der neuen Seiten (/neu/): Kopf, Inhalt, Fuß in der neuen Gestaltung. Das Layout ist englisch
+// Rahmen der Seiten: Kopf, Inhalt, Fuß. Das Layout ist englisch
 // ausgeliefert; scripts/gestaltung/rahmen.js schaltet über den vorhandenen Sprachweg (lib/i18n.js,
 // scripts/sprachwahl.js) auf Deutsch. Kündigen (§ 312k BGB) und Widerruf kommen aus den benannten Konstanten.
 // `schmal` (Bezahlen): ohne Kopf, Sprachschalter, Cookie-Karte und Analyse, damit nichts vom Bezahlen ablenkt.
@@ -16,17 +16,20 @@ import { WIDERRUF_LABEL } from "../lib/widerruf.js";
 import CookieConsent from "../components/site/CookieConsent.astro";
 import AnalyticsSlot from "../components/site/AnalyticsSlot.astro";
 import BiText from "../components/site/BiText.astro";
+import Marke from "../components/site/Marke.astro";
 
-// noindex gilt, solange die Seiten unter /neu/ liegen; das Umschalten ändert nur die Seiten.
+// noindex: für Seiten, die Suchmaschinen nicht aufnehmen sollen.
 // randlos: Die Seite füllt die ganze Breite und bringt Grund, Abstände und Schrift selbst mit.
+// grosserFluegel: siehe components/site/Marke.astro.
 const {
   title,
   titleKey,
   description,
   descriptionKey,
-  noindex = true,
+  noindex = false,
   schmal = false,
   randlos = false,
+  grosserFluegel = false,
   statistik = true,
 } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
@@ -53,19 +56,22 @@ const legal = [
     <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" sizes="180x180" />
     {noindex && <meta name="robots" content="noindex" />}
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Sundartha" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:locale" content="en_US" />
+    <meta name="twitter:card" content="summary" />
+    <slot name="head" />
   </head>
   <body class="neu">
     <a class="skip" href="#main" data-i18n="skip">{t("skip", "en")}</a>
     {!schmal && (
       <header class="kopf">
-        <a class="marke" href="/" aria-label="Hermes by Sundartha, to the homepage" data-i18n-attr="aria-label:kopf.startAria">
-          <picture>
-            <source srcset="/assets/home/wing-128.webp" type="image/webp" />
-            <img src="/assets/hermes-wing.png" alt="" width="24" height="24" />
-          </picture>
-          <span data-i18n="kopf.marke">Hermes <small>by Sundartha</small></span>
-        </a>
+        <Marke grosserFluegel={grosserFluegel} />
         <a class="k-text" href={LOGIN_URL} data-i18n="kopf.anmelden">Sign in</a>
+        <slot name="kopf" />
       </header>
     )}
 
@@ -102,7 +108,7 @@ const legal = [
       </div>
     </footer>
 
-    {!schmal && <CookieConsent lang="en" />}
+    {!schmal && <CookieConsent />}
     {!schmal && statistik && <AnalyticsSlot />}
     <script>
       import "../scripts/gestaltung/rahmen.js";

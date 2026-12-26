@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 
 import pg from "pg";
 
+import { stelleZu } from "../../scripts/ersatz/hilfe.mjs";
 import { initBindungsKoerper } from "../_iel-inbound-harness.js";
 import { startCountingAnthropicMock } from "../_outbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -81,6 +82,10 @@ export async function mitZweiInstanzenUndGespraechsende(t, lauf) {
     RETENTION_DAYS: "30",
   };
   const gestartet = [];
+  const zustellungen = [];
+  const beendeGespraech = (konversation, zeilen) => {
+    zustellungen.push(anbieter.beendeGespraech(konversation, zeilen));
+  };
   const starte = async () => {
     gestartet.push(await starteAnAnbieter({ ...db, t }, anbieter, env));
     return gestartet.at(-1);
@@ -103,8 +108,10 @@ export async function mitZweiInstanzenUndGespraechsende(t, lauf) {
       assert.equal(antwort.status, HTTP_OK);
       return (await antwort.json()).transcript.map((zeile) => zeile.text);
     };
-    await lauf({ a, b, sql, rufeAn, transkriptVon, beendeGespraech: anbieter.beendeGespraech, aenderungen });
+    await lauf({ a, b, sql, rufeAn, transkriptVon, beendeGespraech, aenderungen });
+    await Promise.all(zustellungen);
   } finally {
+    await Promise.allSettled(zustellungen);
     await Promise.all(gestartet.map((instanz) => instanz.stop()));
     await anbieter.schliessen();
     await modell.close();
@@ -114,13 +121,15 @@ export async function mitZweiInstanzenUndGespraechsende(t, lauf) {
 }
 
 export async function sendeEnde(instanz, callId) {
-  const antwort = await abrufMitFrist(`${instanz.localUrl}/voice/vorspann?callId=${callId}`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      data: { id: `evt-ende-${callId}`, event_type: ENDE_EREIGNIS, payload: { call_control_id: `cc_callee_${callId}`, status: "ok" } },
+  const antwort = await stelleZu(() =>
+    abrufMitFrist(`${instanz.localUrl}/voice/vorspann?callId=${callId}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        data: { id: `evt-ende-${callId}`, event_type: ENDE_EREIGNIS, payload: { call_control_id: `cc_callee_${callId}`, status: "ok" } },
+      }),
     }),
-  });
+  );
   assert.equal(antwort.status, HTTP_OK);
 }
 

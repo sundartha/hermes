@@ -8,13 +8,13 @@ das notwendige Sitzungs-Cookie.
 ## Was heute laeuft
 
 - `components/site/CookieConsent.astro` + `scripts/consent.js` (+ die reinen
-  Entscheidungen in `scripts/consent-core.js`) + `styles/consent.css`: Banner auf der
-  Startseite und allen `Hermes.astro`-Seiten. Entscheidung in
+  Entscheidungen in `scripts/consent-core.js`) + `styles/consent.css`: Banner auf allen
+  Seiten mit `layouts/Rahmen.astro`, außer mit `schmal` (Bezahlen). Entscheidung in
   `localStorage["hermes.consent"]` = `{version, id, ts, necessary, statistics, marketing}`
   (`id` = Zufalls-UUID des Browsers, bleibt ueber Aenderung und Widerruf gleich).
 - Der Banner erscheint **ungefragt, solange noch keine Entscheidung vorliegt** - beim
   ersten Besuch also immer, auch wenn heute nur Notwendiges laeuft (Owner-Entscheidung
-  2026-09-27). Danach oeffnet ihn "Cookie-Einstellungen" (Fussband, Rechts-Blatt).
+  2026-09-27). Danach oeffnet ihn "Cookie-Einstellungen" (Fussband).
 - **Widerruf:** wird eine Kategorie abgewaehlt, deren Skript auf der Seite schon laeuft,
   laedt die Seite neu (ein geladenes Skript laesst sich nicht entladen).
 - Notwendig (ohne Einwilligung, § 25 Abs. 2 Nr. 2 TDDDG): `hermes.lang.v2`
@@ -31,13 +31,13 @@ Karte, Quelle `lib/routes.js`). Der Gateway (`src/kundenkonto/cookie-consent-log
 pg-Block `src/wiring/web-login.js`) schreibt eine append-only Zeile in
 `cookie_consent_log`: `at, consent_id, version, statistics, marketing, site`.
 **Keine IP, kein User-Agent, kein Account/Tenant.** `site` = Host aus dem Origin-Header
-(unterscheidet sundartha.com vom Labor, das denselben Gateway nutzt). Aufbewahrung
+(das Labor schreibt an den Staging-Gateway, nicht an die Produktion). Aufbewahrung
 3 Jahre (§ 195 BGB), taeglicher Sweep + Boot-Lauf.
 
 Voraussetzung: die CSP der Static Site muss den Gateway-Origin in `connect-src` fuehren,
 sonst blockiert der Browser den Beacon still. Die Static-Services sind dashboard-managed:
-den Wert aus `render.yaml` (hermes-web, Header `Content-Security-Policy`) im
-Render-Dashboard bei **hermes-web und hermes-web-staging** eintragen
+den Header `Content-Security-Policy` im Render-Dashboard eintragen, bei **hermes-web**
+aus `render.yaml`, bei **hermes-web-staging** aus `render-staging.yaml`
 (`test/website-onboarding/cookie-consent-client.test.js` haelt render.yaml und PUBLIC_GATEWAY_URL gleich).
 
 Nachweis im Streitfall (die Kennung steht im localStorage des Besuchers,
@@ -70,8 +70,8 @@ Build-Zeit-Variablen (Astro inlinet `PUBLIC_*`). Ohne sie wird nichts gerendert.
 
 1. Konto beim Anbieter anlegen (datenschutzfreundlich, kein Cookie: Plausible
    oder Umami; beide EU-Hosting-Optionen). Website-Kennung notieren.
-2. In `render.yaml` beim Static-Service (erst `hermes-web-staging`, dann `hermes-web`)
-   unter `envVars` ergaenzen:
+2. Beim Static-Service (erst `hermes-web-staging` in `render-staging.yaml`, dann
+   `hermes-web` in `render.yaml`) unter `envVars` ergaenzen:
    ```yaml
    - key: PUBLIC_ANALYTICS_PROVIDER
      value: plausible            # oder umami
@@ -81,11 +81,9 @@ Build-Zeit-Variablen (Astro inlinet `PUBLIC_*`). Ohne sie wird nichts gerendert.
      value: sundartha.com        # Plausible: data-domain; Umami: Website-ID
    ```
 3. **CSP nachziehen** (sonst blockiert der Browser das Skript still): im selben
-   Service unter `headers` den Host in `script-src` UND `connect-src` aufnehmen:
-   ```
-   default-src 'self'; script-src 'self' https://plausible.io; connect-src 'self' https://app.sundartha.com https://plausible.io; frame-ancestors 'none'; base-uri 'self'; object-src 'none'
-   ```
-   (`https://app.sundartha.com` bleibt fuer das Einwilligungs-Protokoll drin.)
+   Service unter `headers` den Host (z. B. `https://plausible.io`) in `script-src`
+   UND `connect-src` anhaengen. Alle vorhandenen Adressen bleiben stehen: der Gateway
+   fuer das Einwilligungs-Protokoll, ElevenLabs fuer das Gespraech auf der Startseite.
 4. Datenschutzerklaerung (`src/data/legal/privacy.de.json`, Abschnitt "Cookies und
    lokale Speicherung"): den Satz "Statistik- oder Marketing-Dienste ... setzen wir
    derzeit nicht ein" durch den konkreten Anbieter ersetzen (Name, Sitz, Zweck,

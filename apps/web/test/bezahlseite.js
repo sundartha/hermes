@@ -2,24 +2,49 @@ import assert from "node:assert/strict";
 import { after, before } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
-import { findChrome, gatewayCsp, serveSite, startBrowser } from "./neue-seite-im-browser.js";
-import { amount, answerAsStripe, lineItem, stripeSession } from "./stripe-attrappe.js";
+import { findChrome, gatewayCsp, serveSite, startBrowser, statusExpectedAt } from "./neue-seite-im-browser.js";
+import { STRIPE_JS, amount, answerAsStripe, lineItem, seenByStripe, stripeSession } from "./stripe-attrappe.js";
 
-const PAGE = "/neu/app/bezahlen";
+const PAGE = "/app/bezahlen";
 const APP = "https://app.sundartha.com";
 const SUBSCRIPTION = "/api/self-service/billing/subscription";
+const CANCEL = `${SUBSCRIPTION}/cancel`;
+const RESUME = `${SUBSCRIPTION}/resume`;
+export const UPGRADE_PREVIEW = `${SUBSCRIPTION}/upgrade-preview`;
+const UPGRADE = `${SUBSCRIPTION}/upgrade`;
+const DOWNGRADE = `${SUBSCRIPTION}/downgrade`;
+const ABORT_UPGRADE = `${SUBSCRIPTION}/abort-upgrade`;
+const KEEP_PRO = `${SUBSCRIPTION}/keep-pro`;
+const PAYMENT_METHOD = "/api/self-service/billing/payment-method";
+const CONFIRM_PAYMENT_METHOD = `${PAYMENT_METHOD}/confirm`;
+export const PLANS = "/api/plans";
 const CHECKOUT = "/api/self-service/billing/checkout-session";
+const SIGN_IN = "/auth/login";
 const READY = "/api/self-service/billing/checkout-bereit";
+const STATE = "/api/self-service/state";
+const BILLING_STATUS = "/api/self-service/billing/status";
+const CHANGE_EMAIL = "/api/self-service/konto-email";
 export const PUBLISHABLE_KEY = "pk_test_attrappe";
-export const CLIENT_SECRET = "cs_test_attrappe_secret_attrappe";
+export const KASSE = "cs_test_attrappe";
+export const CLIENT_SECRET = `${KASSE}_secret_attrappe`;
+const MOST_TAB_STOPS = 40;
+export const NAME = "Max Muster";
+export const EMAIL = "max@kunde.example";
 export const CONSENT = Object.freeze({ text: "Ich will, dass es sofort losgeht (Wortlaut vom Server).", fassung: "0123456789abcdef" });
 export const PHONE = Object.freeze({ width: 320, height: 640 });
-const DESKTOP = Object.freeze({ width: 1280, height: 800 });
+export const PAYMENT_PAGE_AT_GATEWAY = `${APP}${PAGE}`;
+export const RETURN_URL = `${APP}/api/self-service/billing/return?session_id=${KASSE}`;
+export const DESKTOP = Object.freeze({ width: 1280, height: 800 });
 const CHROME = findChrome();
 export const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 export const BUY = Object.freeze({ de: "Zahlungspflichtig abonnieren", en: "Subscribe with obligation to pay" });
 
-export const HTTP = Object.freeze({ ok: 200, unauthorized: 401, forbidden: 403, conflict: 409, serverError: 500, badGateway: 502, unavailable: 503 });
+export const OTHERS_GET_US_NUMBER = Object.freeze({
+  de: /(?:alle anderen|alle übrigen|sonst)[^.]*US-Nummer/i,
+  en: /(?:everyone else|all others|otherwise)[^.]*US number/i,
+});
+
+export const HTTP = Object.freeze({ ok: 200, badRequest: 400, unauthorized: 401, paymentRequired: 402, forbidden: 403, notFound: 404, conflict: 409, tooMany: 429, serverError: 500, badGateway: 502, unavailable: 503 });
 
 const LABELS = {
   de: { month: /monat/i, setup: /setup/i, today: /heute/i },
@@ -32,13 +57,52 @@ export const STARTER_EN = { month: amount("€5.11"), setup: amount("€2.22"), 
 
 export const monthItem = (net, more) => lineItem({ name: "Abo", net, recurring: true, ...more });
 export const setupItem = (net, more) => lineItem({ name: "Einrichtung", net, ...more });
-export const sessionOf = ({ month, setup, today }) => stripeSession([monthItem(month), setupItem(setup)], { total: today });
+export const sessionOf = ({ month, setup, today }, tax) => stripeSession([monthItem(month), setupItem(setup)], { total: today, ...tax });
 
 export const json = (status, body) => ({ status, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-export const ANONYMOUS = json(HTTP.unauthorized, { error: "unauthenticated" });
-export const WITHOUT_SUBSCRIPTION = json(HTTP.ok, { subscription: null, paymentMethod: null, invoices: [] });
-export const checkoutReady = (email = null) => json(HTTP.ok, { clientSecret: CLIENT_SECRET, publishableKey: PUBLISHABLE_KEY, email, zustimmung: CONSENT });
-const READY_TO_PAY = json(HTTP.ok, { bereit: true });
+export const ANONYMOUS = json(HTTP.unauthorized, { error: "unauthorized" });
+export const WITHOUT_SUBSCRIPTION = json(HTTP.ok, { subscription: null, paymentMethod: null, invoices: [], publishableKey: PUBLISHABLE_KEY });
+export const checkoutReady = (email = null, { kasse = KASSE, zustimmung = CONSENT, nummernlaender = ["US", "CA"] } = {}) =>
+  json(HTTP.ok, { kasse, clientSecret: `${kasse}_secret_attrappe`, publishableKey: PUBLISHABLE_KEY, email, zustimmung, nummernlaender });
+const PERIOD_END = 1_800_000_000;
+export const PERIOD_END_DAY = Object.freeze({ de: "15. Januar", en: "January 15" });
+export const runningSubscription = ({ paymentMethod = { id: "pm_bisher", type: "card", last4: "4242" }, invoices = [], publishableKey = PUBLISHABLE_KEY, ...subscription } = {}) =>
+  json(HTTP.ok, {
+    subscription: {
+      planSlug: "starter",
+      zustand: "aktiv",
+      priceCents: 499,
+      currency: "eur",
+      currentPeriodEnd: PERIOD_END,
+      cancelAt: null,
+      scheduledChange: null,
+      nextCharge: { amountCents: 594, currency: "eur", at: PERIOD_END },
+      ...subscription,
+    },
+    paymentMethod,
+    invoices,
+    publishableKey,
+  });
+export const RUNNING_SUBSCRIPTION = runningSubscription();
+export const CANCELLED = Object.freeze({ cancelAt: PERIOD_END, nextCharge: null });
+export const PRO_UNTIL_STARTER = Object.freeze({ planSlug: "business", priceCents: 999, scheduledChange: { planSlug: "starter", at: PERIOD_END } });
+const MS_PER_SECOND = 1000;
+const invoice = (day, more) => Object.freeze({ createdAt: Date.parse(`${day}T12:00:00Z`) / MS_PER_SECOND, currency: "eur", status: "paid", dueCents: null, ...more });
+export const PAID_INVOICES = Object.freeze([
+  invoice("2026-12-15", { amountCents: 612, pdfUrl: "https://pay.stripe.test/dezember/pdf" }),
+  invoice("2026-11-15", { amountCents: 831, pdfUrl: "https://pay.stripe.test/november/pdf" }),
+]);
+const [LATEST_INVOICE, ...EARLIER_INVOICES] = PAID_INVOICES;
+export const PAYMENT_OPEN = Object.freeze({ zustand: "zahlung_offen", nextCharge: null, invoices: [{ ...LATEST_INVOICE, status: "open", dueCents: LATEST_INVOICE.amountCents }, ...EARLIER_INVOICES] });
+export const STORAGE_LOCKED = `Object.defineProperty(window, "sessionStorage", { get() { throw new DOMException("gesperrt", "SecurityError"); } });`;
+const SERVER_PAGE = Object.freeze({ headers: { "Content-Type": "text/html; charset=utf-8" }, body: "<!doctype html><title>Seite vom Server</title>" });
+export const READY_TO_PAY = json(HTTP.ok, { bereit: true });
+export const DONE = json(HTTP.ok, { status: "done" });
+export const PLAN_PRICES = json(HTTP.ok, [
+  { slug: "starter", name: "Starter", amountCents: 511, currency: "eur", cadence: "month", includedMinutes: 30 },
+  { slug: "business", name: "Pro", amountCents: 1031, currency: "eur", cadence: "month", includedMinutes: 120 },
+]);
+export const upgradePreview = (amountCents, prorationDate) => json(HTTP.ok, { amountCents, currency: "eur", prorationDate });
 
 function whatIsShown() {
   const shown = (element) => element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && element.getClientRects().length > 0;
@@ -87,6 +151,20 @@ export function assertAmounts(seen, expected, lang = "de") {
   }
 }
 
+async function fetchedFrom(origin, { pathname, search }) {
+  const reply = await fetch(`${origin}${pathname}${search}`);
+  const headers = { "Content-Type": reply.headers.get("content-type"), "Content-Security-Policy": reply.headers.get("content-security-policy") };
+  return { status: reply.status, headers, body: Buffer.from(await reply.arrayBuffer()) };
+}
+
+const answerFrom = (given, body) => (typeof given === "function" ? given(body) : given);
+
+function answerFromElsewhere({ url }, { signIn, returnPage, stripeJs }) {
+  if (new URL(url).pathname === SIGN_IN) return signIn;
+  if (url === RETURN_URL) return returnPage;
+  return url === STRIPE_JS ? stripeJs : null;
+}
+
 export function paymentPage(buildName) {
   let site;
   let server;
@@ -105,28 +183,86 @@ export function paymentPage(buildName) {
     removeBuild(site?.workDir);
   });
 
-  return async function visit({ search = "", page = PAGE, size = DESKTOP, browserLanguage = "de-DE", ...given }, check) {
-    const answers = { subscription: ANONYMOUS, checkout: checkoutReady(), ready: READY_TO_PAY, session: sessionOf(STARTER), ...given };
+  return async function visit({ search = "", page = PAGE, size = DESKTOP, browserLanguage = "de-DE", reducedMotion = false, contrastTheme = null, cutout = 0, beforeScripts, gatewayServesWebsite = false, ...given }, check) {
+    const answers = { subscription: ANONYMOUS, signIn: SERVER_PAGE, returnPage: SERVER_PAGE, checkout: checkoutReady(), ready: READY_TO_PAY, cancel: DONE, resume: DONE, session: sessionOf(STARTER), ...given };
     const answerWith = (next) => Object.assign(answers, next);
     const orders = [];
     const readyRequests = [];
-    const answer = (request) => {
-      const { origin, pathname } = new URL(request.url);
-      if (origin !== server.origin) return answerAsStripe(request, answers.session);
-      if (pathname === SUBSCRIPTION) return answers.subscription;
-      const body = JSON.parse(request.postData ?? "null");
-      if (pathname === CHECKOUT) {
-        orders.push({ method: request.method, body });
+    const emailRequests = [];
+    const cancelRequests = [];
+    const resumeRequests = [];
+    const upgradeRequests = [];
+    const downgradeRequests = [];
+    const abortRequests = [];
+    const keepProRequests = [];
+    const setupRequests = [];
+    const methodRequests = [];
+    const recordIn = (list, { method, body }) => list.push({ method, body });
+    const own = {
+      [SUBSCRIPTION]: () => answerFrom(answers.subscription),
+      [CANCEL](sent) {
+        recordIn(cancelRequests, sent);
+        return answerFrom(answers.cancel);
+      },
+      [RESUME](sent) {
+        recordIn(resumeRequests, sent);
+        return answerFrom(answers.resume);
+      },
+      [PLANS]: () => answerFrom(answers.plans),
+      [UPGRADE_PREVIEW]: () => answerFrom(answers.preview),
+      [UPGRADE](sent) {
+        recordIn(upgradeRequests, sent);
+        return answerFrom(answers.upgrade, sent.body);
+      },
+      [DOWNGRADE](sent) {
+        recordIn(downgradeRequests, sent);
+        return answerFrom(answers.downgrade, sent.body);
+      },
+      [ABORT_UPGRADE](sent) {
+        recordIn(abortRequests, sent);
+        return answerFrom(answers.abortUpgrade);
+      },
+      [KEEP_PRO](sent) {
+        recordIn(keepProRequests, sent);
+        return answerFrom(answers.keepPro);
+      },
+      [PAYMENT_METHOD](sent) {
+        recordIn(setupRequests, sent);
+        return answerFrom(answers.setup);
+      },
+      [CONFIRM_PAYMENT_METHOD](sent) {
+        recordIn(methodRequests, sent);
+        return answerFrom(answers.confirmMethod, sent.body);
+      },
+      [STATE]: ({ language }) => answerFrom(answers.state, language),
+      [BILLING_STATUS]: () => answerFrom(answers.billingStatus),
+      [CHECKOUT](sent) {
+        recordIn(orders, sent);
         return answers.checkout;
-      }
-      if (pathname !== READY) return null;
-      readyRequests.push({ method: request.method, body });
-      return answers.ready;
+      },
+      [READY](sent) {
+        recordIn(readyRequests, sent);
+        return answerFrom(answers.ready, sent.body);
+      },
+      [CHANGE_EMAIL](sent) {
+        recordIn(emailRequests, sent);
+        return answerFrom(answers.changeEmail, sent.body);
+      },
     };
-    const tab = await browser.openTab({ ...size, browserLanguage, answer });
+    const answer = (request) => {
+      const address = new URL(request.url);
+      const { origin, pathname, searchParams } = address;
+      const atGateway = gatewayServesWebsite && origin === APP;
+      const elsewhere = answerFromElsewhere(request, answers);
+      if (elsewhere) return elsewhere;
+      if (origin !== server.origin && !atGateway) return answerAsStripe(request, answers.session);
+      const reply = own[pathname]?.({ method: request.method, body: JSON.parse(request.postData ?? "null"), language: searchParams.get("sprache") }) ?? null;
+      return reply ?? (atGateway ? fetchedFrom(server.origin, address) : null);
+    };
+    const tab = await browser.openTab({ ...size, browserLanguage, reducedMotion, contrastTheme, cutout, beforeScripts, answer });
     try {
-      assert.equal(await tab.open(`${page}${search}`), HTTP.ok, `Die gebaute Website hat keine Seite ${page}`);
-      await check({ tab, orders, readyRequests, answerWith });
+      assert.equal(await tab.open(`${page}${search}`), statusExpectedAt(page), `Die gebaute Website hat keine Seite ${page}`);
+      await check({ tab, orders, readyRequests, emailRequests, cancelRequests, resumeRequests, upgradeRequests, downgradeRequests, abortRequests, keepProRequests, setupRequests, methodRequests, answerWith });
     } finally {
       await tab.close();
     }
@@ -136,4 +272,96 @@ export function paymentPage(buildName) {
 export async function shownOrder(tab) {
   await tab.until("Die Bestellung mit Beträgen und dem Zahlungsfeld von Stripe steht da", `(({ amounts, paymentFields }) => amounts.length > 0 && paymentFields > 0)(${SHOWN})`);
   return tab.evaluate(SHOWN);
+}
+
+export function assertNoOrder(seen) {
+  assert.doesNotMatch(seen.text, /€/, "Die Seite nennt einen Betrag, obwohl sie keinen sicheren hat");
+  assert.equal(seen.paymentFields, 0, "Die Seite zeigt ein Zahlungsfeld");
+  assert.ok(!Object.values(BUY).some((label) => seen.buttons.includes(label)), "Die Seite zeigt den Kaufknopf");
+}
+
+export function assertMessageWithContact(seen) {
+  assert.ok(seen.messages.length > 0, `Keine Meldung, die auch ein Vorleseprogramm ansagt (Inhalt der Seite: „${seen.text}“)`);
+  assert.ok(seen.links.some(({ href }) => href.startsWith("mailto:kontakt@sundartha.com")), "Bei der Meldung fehlt der Kontakt");
+}
+
+export async function leadsToSignIn(tab, orders) {
+  await tab.until("Der Browser ist bei der Anmeldung, oder ein Verweis führt dorthin", `location.pathname === "/auth/login" || ${SHOWN}.links.some(({ href }) => new URL(href).pathname === "/auth/login")`);
+  await tab.settle();
+  if (await tab.evaluate(`Boolean(document.querySelector("main"))`)) assertNoOrder(await tab.evaluate(SHOWN));
+  assert.deepEqual(orders, []);
+}
+
+const leadsToPrices = ({ href }) => /^#(?:preise|pricing)$/.test(new URL(href).hash) || new URL(href).pathname === "/preise";
+const LEADS_BACK = `links.some(({ href }) => { const { pathname, hash } = new URL(href); return pathname === "/app" && hash === ""; })`;
+
+export async function shownManagement(tab) {
+  await tab.until("Das laufende Abo steht da: sein Preis und der Weg zurück in den Kundenbereich (/app)", `(({ text, links }) => text.includes("€") && ${LEADS_BACK})(${SHOWN})`);
+  await tab.settle();
+  const seen = await tab.evaluate(SHOWN);
+  assert.equal(seen.paymentFields, 0, "Ein Kunde mit laufendem Abo sieht ein Zahlungsfeld");
+  assert.ok(!Object.values(BUY).some((label) => seen.buttons.includes(label)), "Ein Kunde mit laufendem Abo sieht den Kaufknopf");
+  assert.doesNotMatch(seen.text, /Konto anlegen|verlängert sich|Sign up/i, "Ein Kunde mit laufendem Abo wird zu einem zweiten Kauf eingeladen");
+  assert.deepEqual(seen.links.filter(leadsToPrices), [], "Ein Kunde mit laufendem Abo wird zu den Preisen geschickt");
+  assert.doesNotMatch(seen.text, /undefined|null|NaN|Invalid|1970|\{\w+\}/, "Statt einer Angabe steht ein Platzhalter da");
+  return seen;
+}
+
+export async function shownMessage(tab) {
+  const messageWithNextStep = `(({ messages, links, buttons }) => messages.length > 0 && (links.some(({ href }) => href.startsWith("mailto:")) || buttons.length > 0))(${SHOWN})`;
+  await tab.until("Eine Meldung (role=alert, role=status oder aria-live) mit Kontakt oder Knopf steht da", messageWithNextStep);
+  return tab.evaluate(SHOWN);
+}
+
+function findField(which) {
+  const labels = { name: /^name/i, email: /^e-?mail/i };
+  const inputs = [...document.querySelectorAll("main input")];
+  const candidates = inputs.filter((input) => input.checkVisibility());
+  const labelOf = (input) => input.ariaLabel ?? input.labels[0]?.innerText ?? "";
+  if (which === "consent") return candidates.find((input) => input.type === "checkbox");
+  return candidates.find((input) => labels[which].test(labelOf(input).trim()));
+}
+export const field = (which) => `(${findField})(${JSON.stringify(which)})`;
+export const buyButton = (lang) => `[...document.querySelectorAll("main button")].find((button) => button.checkVisibility() && button.innerText.trim() === ${JSON.stringify(BUY[lang])})`;
+
+function wordsAt(input) {
+  const ids = ["aria-describedby", "aria-errormessage"].flatMap((name) => (input.getAttribute(name) ?? "").split(/\s+/));
+  const texts = [...input.labels, ...ids.map((id) => document.getElementById(id))];
+  const visible = texts.filter((element) => element?.checkVisibility());
+  return visible.map((element) => element.innerText.trim()).join(" ");
+}
+export const wordsAtField = (which) => `(${wordsAt})(${field(which)})`;
+
+export const visibleControl = (pattern) => `[...document.querySelectorAll("main a, main button")].find((control) => control.checkVisibility() && ${pattern}.test(control.innerText.trim()))`;
+
+export async function pressWithKeyboard(tab, pattern) {
+  const focused = `(() => { const wanted = ${visibleControl(pattern)}; return Boolean(wanted) && wanted === document.activeElement; })()`;
+  for (let stops = 0; stops < MOST_TAB_STOPS && !(await tab.evaluate(focused)); stops += 1) await tab.press("Tab");
+  assert.ok(await tab.evaluate(focused), `Mit der Tabulatortaste nicht erreichbar: ${pattern}`);
+  await tab.press("Enter");
+}
+
+export async function fill(tab, { name, email, consent }) {
+  for (const [which, text] of Object.entries({ name, email })) {
+    if (text === undefined) continue;
+    assert.equal(await tab.evaluate(`(() => { const input = ${field(which)}; input?.focus(); input?.select(); return Boolean(input); })()`), true, `Das Feld ${which} mit sichtbarer Beschriftung fehlt`);
+    await tab.type(text);
+  }
+  if (consent) assert.equal(await tab.evaluate(`(() => { const box = ${field("consent")}; box?.click(); return box?.checked ?? false; })()`), true, "Der Haken für die Zustimmung fehlt oder lässt sich nicht setzen");
+}
+
+export async function buy(tab, lang = "de") {
+  assert.equal(await tab.evaluate(`(() => { const button = ${buyButton(lang)}; button?.click(); return Boolean(button); })()`), true, `Der Knopf „${BUY[lang]}“ fehlt`);
+}
+
+export async function confirmedPurchases(tab) {
+  await tab.until("Stripe bekommt die Bestätigung", `window.__stripeAttrappe.confirmations.length > 0`);
+  await tab.settle();
+  return (await seenByStripe(tab)).confirmations;
+}
+
+export async function assertNothingSent({ tab, readyRequests }) {
+  await tab.settle();
+  assert.deepEqual(readyRequests, [], "Der Server bekommt trotzdem checkout-bereit");
+  assert.deepEqual((await seenByStripe(tab)).confirmations, [], "Bei Stripe wird trotzdem bezahlt");
 }

@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import {
   chmodSync,
   copyFileSync,
@@ -14,6 +13,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 
+import { skriptLauf } from "../gemeinsam/skript-lauf.js";
+import { gestreuteDauern, gleichzeitigeDateien, verteilungFuer } from "../helpers/testverteilung.js";
 import {
   AUFRUF_EINGABEN,
   EREIGNISSE,
@@ -31,7 +32,7 @@ const AUSWAHL = "widget-auswahl";
 const BROWSER = "widget-browser";
 const HOECHSTENS_TEILE = 5;
 const HERMES = {};
-const PROZESS_FRIST_MS = 60_000;
+const ZEITGRENZE = { timeout: 120_000 };
 const UPLOAD = "actions/upload-artifact@";
 const WIDGET_EREIGNISSE = ["pull_request", "merge_group", "schedule"];
 
@@ -124,20 +125,14 @@ function umgebungFuer(schritt, jobName, kontext) {
   );
 }
 
-function bash(skript, { cwd, umgebung }) {
-  const lauf = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", skript], {
-    cwd,
-    env: umgebung,
-    encoding: "utf8",
-    timeout: PROZESS_FRIST_MS,
-  });
-  return { status: lauf.status, ausgabe: `${lauf.stdout ?? ""}${lauf.stderr ?? ""}` };
+function bash(name, skript, { cwd, umgebung }) {
+  return skriptLauf(name, ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", skript], { cwd, env: umgebung });
 }
 
 const NUR_REMOTE = /\b(?:gh|curl)\b/;
 const WERKZEUG_SCHRITT = /tools\/(?:pruefen|testverteilung)\.mjs|\bgh\b/;
 
-function auswahlSchrittLaufen(schritt, { probe, ereignis, kontext, nummer }) {
+async function auswahlSchrittLaufen(schritt, { probe, ereignis, kontext, nummer }) {
   const ausgabeDatei = join(probe.ordner, `ausgabe-${nummer}`);
   const umgebung = runnerUmgebung({
     ...umgebungFuer(schritt, AUSWAHL, kontext),
@@ -149,7 +144,7 @@ function auswahlSchrittLaufen(schritt, { probe, ereignis, kontext, nummer }) {
     GITHUB_REPOSITORY: "sundartha/hermes",
     BASIS: ereignis === "schedule" ? "" : "basis-sha",
   });
-  const { status, ausgabe } = bash(schritt.run, { cwd: probe.arbeit, umgebung });
+  const { status, ausgabe } = await bash(schritt.name, schritt.run, { cwd: probe.arbeit, umgebung });
   const gruen =
     status === 0 || (schritt["continue-on-error"] === true && NUR_REMOTE.test(schritt.run));
   assert.ok(
@@ -165,7 +160,7 @@ function auswahlSchrittLaufen(schritt, { probe, ereignis, kontext, nummer }) {
   };
 }
 
-function auswahlLaufen(ereignis, auswahl, { ghSkript = "exit 1\n" } = {}) {
+async function auswahlLaufen(ereignis, auswahl, { ghSkript = "exit 1\n" } = {}) {
   const probe = probeOrdner(auswahl);
   try {
     ausfuehrbar(join(probe.bin, "gh"), `#!/usr/bin/env bash\n${ghSkript}`);
@@ -177,7 +172,7 @@ function auswahlLaufen(ereignis, auswahl, { ghSkript = "exit 1\n" } = {}) {
     );
     for (const schritt of werkzeugSchritte) {
       if (!laeuft(schritt.if, kontext)) continue;
-      const { ausgabe, ergebnis } = auswahlSchrittLaufen(schritt, {
+      const { ausgabe, ergebnis } = await auswahlSchrittLaufen(schritt, {
         probe,
         ereignis,
         kontext,
@@ -247,14 +242,14 @@ test("Die Widget-Auswahl läuft je CI-Lauf genau einmal bei PR, Merge-Schlange u
 });
 
 for (const ereignis of WIDGET_EREIGNISSE) {
-  test(`Ist die Änderung betroffen (${ereignis}), verteilt die Widget-Auswahl genau die ausgewählten Dateien auf höchstens ${HOECHSTENS_TEILE} Teile, jede genau einmal`, () => {
+  test(`Ist die Änderung betroffen (${ereignis}), verteilt die Widget-Auswahl genau die ausgewählten Dateien auf höchstens ${HOECHSTENS_TEILE} Teile, jede genau einmal`, ZEITGRENZE, async () => {
     for (const anzahlDateien of [25, 7, 1]) {
       const dateien = widgetDateien(anzahlDateien);
       const {
         ausgaben,
         aufrufe: gerufen,
         protokoll,
-      } = auswahlLaufen(ereignis, { betroffen: true, dateien });
+      } = await auswahlLaufen(ereignis, { betroffen: true, dateien });
       const { betroffen, teile, anzahl, verteilung } = teileAus(ausgaben);
       assert.equal(betroffen, "true", `betroffen=true bei ${anzahlDateien} Dateien`);
       const vereinigt = verteilung.flat();
@@ -301,9 +296,9 @@ for (const ereignis of WIDGET_EREIGNISSE) {
   });
 }
 
-test("Ist die Änderung nicht betroffen, gibt die Widget-Auswahl genau einen leeren Teil aus und verteilt nie ohne Dateien", () => {
+test("Ist die Änderung nicht betroffen, gibt die Widget-Auswahl genau einen leeren Teil aus und verteilt nie ohne Dateien", ZEITGRENZE, async () => {
   for (const ereignis of ["pull_request", "merge_group"]) {
-    const { ausgaben, aufrufe: gerufen } = auswahlLaufen(ereignis, {
+    const { ausgaben, aufrufe: gerufen } = await auswahlLaufen(ereignis, {
       betroffen: false,
       dateien: [],
     });
@@ -322,11 +317,8 @@ test("Ist die Änderung nicht betroffen, gibt die Widget-Auswahl genau einen lee
   }
 });
 
-test("Die Widget-Auswahl holt die Dauern widget-dauer-* aus dem letzten erfolgreichen Lauf der Merge-Schlange und verteilt nach ihnen", () => {
-  const dateien = widgetDateien(10);
-  const [lang] = dateien;
-  const dauern = Object.fromEntries(dateien.map((datei) => [datei, datei === lang ? 100000 : 10]));
-  const ghSkript = `set -e
+function ghMitDauern(dauern) {
+  return `set -e
 if [ "$1" = "api" ]; then echo 4711; exit 0; fi
 if [ "$1" = "run" ] && [ "$2" = "download" ]; then
   ziel=""
@@ -337,7 +329,13 @@ if [ "$1" = "run" ] && [ "$2" = "download" ]; then
 fi
 exit 1
 `;
-  const { ausgaben } = auswahlLaufen("merge_group", { betroffen: true, dateien }, { ghSkript });
+}
+
+test("Die Widget-Auswahl holt die Dauern widget-dauer-* aus dem letzten erfolgreichen Lauf der Merge-Schlange und verteilt nach ihnen", ZEITGRENZE, async () => {
+  const dateien = widgetDateien(10);
+  const [lang] = dateien;
+  const dauern = Object.fromEntries(dateien.map((datei) => [datei, datei === lang ? 100000 : 10]));
+  const { ausgaben } = await auswahlLaufen("merge_group", { betroffen: true, dateien }, { ghSkript: ghMitDauern(dauern) });
   const { verteilung } = teileAus(ausgaben);
   const teilMitLanger = verteilung.find((teil) => teil.includes(lang));
   assert.deepEqual(
@@ -347,9 +345,9 @@ exit 1
   );
 });
 
-test("Fehlen die Dauern des letzten Laufs, verteilt die Widget-Auswahl mit Warnung und gleichen Gewichten, ohne rot zu werden", () => {
+test("Fehlen die Dauern des letzten Laufs, verteilt die Widget-Auswahl mit Warnung und gleichen Gewichten, ohne rot zu werden", ZEITGRENZE, async () => {
   const dateien = widgetDateien(10);
-  const { ausgaben, protokoll } = auswahlLaufen(
+  const { ausgaben, protokoll } = await auswahlLaufen(
     "merge_group",
     { betroffen: true, dateien },
     { ghSkript: "echo 'HTTP 404' >&2\nexit 1\n" },
@@ -412,7 +410,7 @@ function testSchritt() {
   return schritt;
 }
 
-function teilStarten(verteilung, index) {
+async function teilStarten(verteilung, index) {
   const kontext = browserKontext(verteilung, index);
   const ordner = mkdtempSync(join(tmpdir(), "widget-teil-"));
   try {
@@ -431,7 +429,7 @@ function teilStarten(verteilung, index) {
       GITHUB_OUTPUT: join(ordner, "ausgabe"),
       GITHUB_ENV: join(ordner, "env"),
     });
-    const { status, ausgabe } = bash(schritt.run, { cwd: ordner, umgebung });
+    const { status, ausgabe } = await bash(schritt.name, schritt.run, { cwd: ordner, umgebung });
     const argumente = existsSync(protokoll)
       ? readFileSync(protokoll, "utf8").split("\n").filter(Boolean)
       : undefined;
@@ -443,6 +441,24 @@ function teilStarten(verteilung, index) {
     rmSync(ordner, { recursive: true, force: true });
   }
 }
+
+test("Die Verteilung der Widget-Browsertests rechnet mit so vielen gleichzeitigen Dateien, wie ihre Teile wirklich laufen lassen", ZEITGRENZE, async () => {
+  const dateien = widgetDateien(25);
+  const dauern = gestreuteDauern(dateien);
+  const { ausgaben } = await auswahlLaufen(
+    "merge_group",
+    { betroffen: true, dateien },
+    { ghSkript: ghMitDauern(dauern) },
+  );
+  const { verteilung } = teileAus(ausgaben);
+  const { argumente } = await teilStarten(verteilung, 0);
+  const gleichzeitig = gleichzeitigeDateien(argumente);
+  assert.deepEqual(
+    verteilung,
+    await verteilungFuer(dateien, { dauern, teile: verteilung.length, gleichzeitig }),
+    `Jeder Teil startet ${gleichzeitig} Dateien gleichzeitig. Rechnet die Verteilung mit einer anderen Zahl, sind die Teile verschieden lange beschäftigt`,
+  );
+});
 
 test("Die Widget-Browsertests laufen als Matrix über die Teile der Widget-Auswahl, ein roter Teil bricht die anderen nicht ab", () => {
   const browser = job(BROWSER);
@@ -477,14 +493,14 @@ test("Die Widget-Browsertests laufen als Matrix über die Teile der Widget-Auswa
   );
 });
 
-test("Jeder Teil startet genau seine Dateien mit --ohne-ueberspringen --chrome-pruefen und schreibt seine Dauern nach dauer-<teil>.json", () => {
+test("Jeder Teil startet genau seine Dateien mit --ohne-ueberspringen --chrome-pruefen und schreibt seine Dauern nach dauer-<teil>.json", ZEITGRENZE, async () => {
   const verteilung = [
     ["test/gemeinsam/a.test.js", "test/gemeinsam/b.test.js"],
     ["test/gemeinsam/c.test.js"],
     ["test/gemeinsam/d.test.js"],
   ];
   for (const [index, dateien] of verteilung.entries()) {
-    const { status, ausgabe, argumente, dauerDatei, kontext } = teilStarten(verteilung, index);
+    const { status, ausgabe, argumente, dauerDatei, kontext } = await teilStarten(verteilung, index);
     assert.ok(
       laufendeSchritte(job(BROWSER), kontext).includes(testSchritt()),
       `Teil ${index + 1} startet die Tests, wenn die Änderung betroffen ist`,
@@ -511,9 +527,9 @@ test("Jeder Teil startet genau seine Dateien mit --ohne-ueberspringen --chrome-p
   }
 });
 
-test("Ist die Liste eines Teils leer, obwohl die Änderung betroffen ist, ist der Teil rot und startet keine Tests", () => {
+test("Ist die Liste eines Teils leer, obwohl die Änderung betroffen ist, ist der Teil rot und startet keine Tests", ZEITGRENZE, async () => {
   const verteilung = [["test/gemeinsam/a.test.js"], []];
-  const { status, argumente } = teilStarten(verteilung, 1);
+  const { status, argumente } = await teilStarten(verteilung, 1);
   assert.notEqual(status, 0, "Ein leerer Teil eines betroffenen Laufs ist rot");
   assert.equal(argumente, undefined, "Ein leerer Teil startet npm test nicht");
 });
@@ -594,45 +610,47 @@ function sammelSchritt() {
   return schritt;
 }
 
-function pflichtCheck(ereignis, ergebnisse) {
+async function pflichtCheck(ereignis, ergebnisse) {
   const needs = [job("ci").needs].flat();
   const alle = Object.fromEntries(
     needs.map((name) => [name, { result: ergebnisse[name] ?? "success", outputs: {} }]),
   );
   const kontext = { github: EREIGNISSE[ereignis], inputs: HERMES, needs: alle };
   const umgebung = runnerUmgebung(umgebungFuer(sammelSchritt(), "ci", kontext));
-  return bash(sammelSchritt().run, { cwd: WURZEL, umgebung }).status;
+  const { name, run } = sammelSchritt();
+  const { status } = await bash(name, run, { cwd: WURZEL, umgebung });
+  return status;
 }
 
-test("Der Pflicht-Check CI ist rot, wenn die Widget-Auswahl oder ein Teil der Widget-Browsertests rot, abgebrochen oder übersprungen ist", () => {
+test("Der Pflicht-Check CI ist rot, wenn die Widget-Auswahl oder ein Teil der Widget-Browsertests rot, abgebrochen oder übersprungen ist", ZEITGRENZE, async () => {
   const needs = [job("ci").needs].flat();
   assert.ok(needs.includes(AUSWAHL), "CI wartet auf die Widget-Auswahl");
   assert.ok(needs.includes(BROWSER), "CI wartet auf die Widget-Browsertests");
   for (const ereignis of ["pull_request", "merge_group"]) {
     assert.equal(
-      pflichtCheck(ereignis, { lastlauf: "skipped", "nachgestellter-anruf": "skipped" }),
+      await pflichtCheck(ereignis, { lastlauf: "skipped", "nachgestellter-anruf": "skipped" }),
       0,
       `Bei ${ereignis} ist CI grün, wenn alle Widget-Jobs grün sind`,
     );
     for (const ergebnis of ["failure", "cancelled", "skipped"]) {
       assert.notEqual(
-        pflichtCheck(ereignis, { [AUSWAHL]: ergebnis }),
+        await pflichtCheck(ereignis, { [AUSWAHL]: ergebnis }),
         0,
         `Bei ${ereignis} ist CI rot, wenn die Widget-Auswahl ${ergebnis} ist`,
       );
       assert.notEqual(
-        pflichtCheck(ereignis, { [BROWSER]: ergebnis }),
+        await pflichtCheck(ereignis, { [BROWSER]: ergebnis }),
         0,
         `Bei ${ereignis} ist CI rot, wenn die Widget-Browsertests ${ergebnis} sind`,
       );
     }
     assert.notEqual(
-      pflichtCheck(ereignis, { [AUSWAHL]: "failure", [BROWSER]: "skipped" }),
+      await pflichtCheck(ereignis, { [AUSWAHL]: "failure", [BROWSER]: "skipped" }),
       0,
       `Bei ${ereignis} ist CI rot, wenn die Widget-Auswahl rot ist und die Widget-Browsertests deshalb übersprungen werden`,
     );
     assert.notEqual(
-      pflichtCheck(ereignis, { [AUSWAHL]: "failure", [BROWSER]: "skipped", wiederholung: "skipped" }),
+      await pflichtCheck(ereignis, { [AUSWAHL]: "failure", [BROWSER]: "skipped", wiederholung: "skipped" }),
       0,
       `Bei ${ereignis} ist CI rot, wenn die Widget-Auswahl rot ist und deshalb Widget-Browsertests und Wiederholung übersprungen werden`,
     );

@@ -13,7 +13,7 @@ const STATUS_NIE_GEKAUFT = "incomplete";
 const GEZEIGTE_RECHNUNGEN: ReadonlySet<string> = new Set(["paid", "open", "uncollectible"]);
 
 const STATUS = z.object({ status: z.string() });
-const ZAHLUNGSMITTEL = z.object({ type: z.string() }).passthrough();
+const ZAHLUNGSMITTEL = z.object({ id: z.string(), type: z.string() }).passthrough();
 const MIT_LETZTEN_VIER = z.object({ last4: z.string() });
 const PHASE = z.object({ start_date: z.number(), items: z.array(z.object({ price: z.string() })).min(1) }).passthrough();
 const ZEITPLAN = z.object({ id: z.string(), phases: z.array(PHASE) }).passthrough();
@@ -31,23 +31,30 @@ const ABO_EINZELN = z.object({
   customer: z.object({ invoice_settings: z.object({ default_payment_method: ZAHLUNGSMITTEL.nullable() }) }),
 });
 const RECHNUNG = z.object({
+  id: z.string(),
   created: z.number(),
   total: z.number().int(),
+  amount_remaining: z.number().int(),
   currency: z.string(),
   status: z.string(),
   invoice_pdf: z.string().nullish(),
+  parent: z.object({ subscription_details: z.object({ subscription: z.string() }).nullish() }).nullish(),
 });
 const RECHNUNGEN = z.array(RECHNUNG);
 const VORSCHAU = z.object({ amount_due: z.number().int(), currency: z.string() });
 
 type AboEinzeln = z.infer<typeof ABO_EINZELN>;
+export type Rechnung = z.infer<typeof RECHNUNG>;
 type Tarife = Readonly<Record<string, string>>;
 type Config = Parameters<typeof tarifZuPreis>[0];
 
 export interface AboLeser {
   listCustomerSubscriptions: (customerId: string) => Promise<unknown[]>;
   retrieveSubscriptionDetails: (subscriptionId: string) => Promise<unknown>;
-  listCustomerInvoices: (customerId: string) => Promise<unknown>;
+  listCustomerInvoices: (
+    customerId: string,
+    nur?: { subscription: string; status: "open" },
+  ) => Promise<unknown>;
   previewNextInvoice: (quelle: { subscription: string } | { schedule: string }) => Promise<unknown>;
   previewPlanChange: (wechsel: { abo: string; posten: string; preis: string; prorationDate: number }) => Promise<unknown>;
 }
@@ -81,8 +88,8 @@ export interface AboStand {
     scheduledChange: null | { planSlug: string; at: number };
     nextCharge: null | (Betrag & { at: number });
   };
-  paymentMethod: null | { type: string; last4: string | null };
-  invoices: (Betrag & { createdAt: number; status: string; pdfUrl: string | null })[];
+  paymentMethod: null | { id: string; type: string; last4: string | null };
+  invoices: (Betrag & { createdAt: number; status: string; pdfUrl: string | null; dueCents: number | null })[];
 }
 
 export async function laufenderStand({
@@ -157,10 +164,35 @@ function zahlungsmittelVon({ default_payment_method, customer }: AboEinzeln): Ab
   const mittel = default_payment_method ?? customer.invoice_settings.default_payment_method;
   if (!mittel) return null;
   const angaben = MIT_LETZTEN_VIER.safeParse(mittel[mittel.type]);
-  return { type: mittel.type, last4: angaben.success ? angaben.data.last4 : null };
+  return { id: mittel.id, type: mittel.type, last4: angaben.success ? angaben.data.last4 : null };
 }
 
-async function rechnungenVon(billing: AboLeser, customerId: string): Promise<AboStand["invoices"]> {
+export function unbezahlteWechselrechnung({ abo }: LaufendesAbo): string | null {
+  return abo.pending_update ? abo.latest_invoice : null;
+}
+
+function bezahltEinNeuesMittel(rechnung: Rechnung, laufend: LaufendesAbo | null): boolean {
+  if (laufend?.stand.ergebnis !== KUNDENZUSTAND.ZAHLUNG_OFFEN || rechnung.status !== "open") return false;
+  const gehoertZumAbo = rechnung.parent?.subscription_details?.subscription === laufend.stand.aboKennung;
+  return gehoertZumAbo && rechnung.id !== unbezahlteWechselrechnung(laufend);
+}
+
+export async function faelligeRechnungen(
+  billing: Pick<AboLeser, "listCustomerInvoices">,
+  customerId: string,
+  laufend: LaufendesAbo,
+): Promise<Rechnung[]> {
+  if (laufend.stand.ergebnis !== KUNDENZUSTAND.ZAHLUNG_OFFEN) return [];
+  const nur = { subscription: laufend.stand.aboKennung, status: "open" } as const;
+  const offene = RECHNUNGEN.parse(await billing.listCustomerInvoices(customerId, nur));
+  return offene.filter((rechnung) => bezahltEinNeuesMittel(rechnung, laufend));
+}
+
+async function rechnungenVon(
+  billing: AboLeser,
+  customerId: string,
+  laufend: LaufendesAbo | null,
+): Promise<AboStand["invoices"]> {
   const rechnungen = RECHNUNGEN.parse(await billing.listCustomerInvoices(customerId));
   return rechnungen
     .filter((rechnung) => GEZEIGTE_RECHNUNGEN.has(rechnung.status))
@@ -170,6 +202,7 @@ async function rechnungenVon(billing: AboLeser, customerId: string): Promise<Abo
       currency: rechnung.currency,
       status: rechnung.status,
       pdfUrl: rechnung.invoice_pdf ?? null,
+      dueCents: bezahltEinNeuesMittel(rechnung, laufend) ? rechnung.amount_remaining : null,
     }));
 }
 
@@ -179,14 +212,14 @@ export async function aboStandFuer(auftrag: Auftrag): Promise<Ergebnis<AboStand>
   const gelesen = await laufendesAbo({ billing, config, customerId });
   if (!gelesen.ok) return gelesen;
   const laufend = gelesen.wert;
-  if (!laufend) return ok({ subscription: null, paymentMethod: null, invoices: await rechnungenVon(billing, customerId) });
+  if (!laufend) return ok({ subscription: null, paymentMethod: null, invoices: await rechnungenVon(billing, customerId, null) });
   const wechsel = vorgemerkterWechsel(laufend, tarifZuPreis(config));
   if (!wechsel.ok) return wechsel;
   const { stand, abo } = laufend;
   const [{ price: preis }] = abo.items.data;
   const [nextCharge, invoices] = await Promise.all([
     naechsteAbbuchung(billing, laufend),
-    rechnungenVon(billing, customerId),
+    rechnungenVon(billing, customerId, laufend),
   ]);
   return ok({
     subscription: {

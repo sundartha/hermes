@@ -6,10 +6,12 @@ import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { skriptLauf } from "../gemeinsam/skript-lauf.js";
+
 const WURZEL = fileURLToPath(new URL("../../", import.meta.url));
 const PRUEFEN = join(WURZEL, "tools/pruefen.mjs");
 const PROJEKTKONFIGURATION = pathToFileURL(join(WURZEL, "eslint.config.js")).href;
-const FRIST_MS = 240_000;
+const ZEITGRENZE = { timeout: 240_000 };
 const KARTE = "tools/bausteine.json";
 const arbeitsbaeume = [];
 
@@ -77,18 +79,18 @@ function baumOhneOrdnerHinweise(dateien = {}) {
 }
 
 function architektur(ordner) {
-  return spawnSync("node", [PRUEFEN, "architektur"], { cwd: ordner, encoding: "utf8", timeout: FRIST_MS, env: ohneGitUmgebung() });
+  return skriptLauf("pruefen.mjs architektur", ["node", PRUEFEN, "architektur"], { cwd: ordner, env: ohneGitUmgebung() });
 }
 
-test("ohne jede CLAUDE.md unter src nennt die Architekturprüfung keine CLAUDE.md und ist grün", () => {
-  const lauf = architektur(baumOhneOrdnerHinweise());
+test("ohne jede CLAUDE.md unter src nennt die Architekturprüfung keine CLAUDE.md und ist grün", ZEITGRENZE, async () => {
+  const lauf = await architektur(baumOhneOrdnerHinweise());
   assert.doesNotMatch(lauf.stdout + lauf.stderr, /CLAUDE\.md/, "ohne Ordner-Hinweise darf die Architekturprüfung keine CLAUDE.md verlangen");
   assert.equal(lauf.status, 0, lauf.stdout + lauf.stderr);
 });
 
-test("ohne CLAUDE.md unter src wird eine Datei ohne Baustein weiter als gehört zu keinem Baustein gemeldet", () => {
+test("ohne CLAUDE.md unter src wird eine Datei ohne Baustein weiter als gehört zu keinem Baustein gemeldet", ZEITGRENZE, async () => {
   const karteMitLoserDatei = { ...KARTE_PROBE, javascriptBestand: [...KARTE_PROBE.javascriptBestand, "src/lose.js"] };
-  const lauf = architektur(baumOhneOrdnerHinweise({ [KARTE]: JSON.stringify(karteMitLoserDatei), "src/lose.js": "export const LOSE = 1;\n" }));
+  const lauf = await architektur(baumOhneOrdnerHinweise({ [KARTE]: JSON.stringify(karteMitLoserDatei), "src/lose.js": "export const LOSE = 1;\n" }));
   assert.equal(lauf.status, 1, lauf.stdout + lauf.stderr);
   assert.match(lauf.stdout, /src\/lose\.js gehört zu keinem Baustein in tools\/bausteine\.json/);
   assert.doesNotMatch(lauf.stdout + lauf.stderr, /CLAUDE\.md/, "neben dem Zuordnungsbefund darf keine CLAUDE.md verlangt werden");

@@ -34,7 +34,6 @@ import { makeBillingRoutes } from "./routes/api-billing.ts";
 import { makeCallRoutes } from "./anrufe/routen/api-calls.ts";
 import { makeOnboardRoutes } from "./kundenkonto/routen/api-onboard.js";
 import { makeDeployInfoRoutes } from "./routes/api-deploy-info.js";
-import { anrufeAbgleichen } from "./anrufe/anruf-abgleich.ts";
 import { sendBootstrapAlertSms, sendeVorfall } from "./anrufe/eingang.ts";
 import { makeInternAnrufeLaufendRoutes } from "./routes/intern-anrufe-laufend.js";
 import { makeInternAnrufpauseRoutes } from "./routes/intern-anrufpause.js";
@@ -184,6 +183,7 @@ export function registerPathRedirects({ app }) {
 
 const ASTRO_ASSET_DIR = "_astro";
 const HTML_SUFFIX = ".html";
+const FONT_SUFFIX = ".woff2";
 const IMMUTABLE_MAX_AGE_SECONDS = 31_536_000;
 const IMMUTABLE_CACHE_CONTROL = `public, max-age=${IMMUTABLE_MAX_AGE_SECONDS}, immutable`;
 const HTML_CACHE_CONTROL = "no-cache";
@@ -208,11 +208,13 @@ export function registerStaticServing({ app, config }) {
         setHeaders: (res, filePath) => {
           const cacheControl = cacheControlForStaticFile(filePath, astroDirPrefix);
           if (cacheControl) res.set("Cache-Control", cacheControl);
+          if (filePath.endsWith(FONT_SUFFIX)) res.set("Access-Control-Allow-Origin", "*");
         },
       }),
     );
     app.get("/app/*", (_req, res) => res.sendFile(path.join(config.server.webDistDir, "app", "index.html")));
   }
+  app.use(express.static(config.server.publicDir));
 }
 
 export function registerApiRoutes({ app, deps, operatorAuth }) {
@@ -262,7 +264,6 @@ export function registerApiRoutes({ app, deps, operatorAuth }) {
       hangUpAction,
       elevenLabsHangUpAction,
       endActiveCall: elevenLabsOutbound?.endActiveCall,
-      awaitAndPersistInboundElResult: elevenLabsOutbound?.awaitAndPersistInboundElResult,
       billThunk,
       finishCall: callFinish.finishCall,
       arm: {
@@ -337,7 +338,6 @@ export async function buildApp(deps) {
     store,
     audit,
     callFinish,
-    leseGespraech,
     lifecycle,
     provisioning,
     ttsStore,
@@ -350,6 +350,7 @@ export async function buildApp(deps) {
     consultDelivery,
     durableAuditFor,
     telemetrie,
+    auflegen,
     abschaltweiche,
     createPortalRunner,
     healthzOptionen,
@@ -387,13 +388,11 @@ export async function buildApp(deps) {
         messaging,
         sendeAlarm: sendBootstrapAlertSms,
         sendeVorfall,
-        anrufAbschluss: { abgleichen: anrufeAbgleichen, leseGespraech, wege: { finishCall: callFinish.finishCall, terminateAndBillCall, billThunk } },
       });
     });
   }
 
   registerStaticServing({ app, config });
-  app.use(express.static(config.server.publicDir));
 
   app.use(
     makeVoiceRoutes({
@@ -409,8 +408,8 @@ export async function buildApp(deps) {
       providerFromHeaders,
       inboundSignatureVerifier,
       terminateAndBillCall,
+      auflegen,
       billThunk,
-      startInboundNachlauf: elevenLabsOutbound?.startInboundNachlauf,
       inboundBridges,
       vorspannAblauf,
     }),

@@ -1,0 +1,190 @@
+/* Gesprächsbild am Desktop, nach vorlage/desktop (probe.css). Das Gemeinsame beider Fassungen steht in
+   styles/startseite/gespraech.css. Bewegung steht nur im letzten Block. */
+[data-fassung="desktop"] .hy.summt.hy-ruht {
+  animation: none;
+}
+
+[data-fassung="desktop"] .hy.im-gespraech .hy-wer {
+  transform: translateY(calc(-0.875 * var(--e)));
+}
+
+[data-fassung="desktop"] .hg-zeit {
+  top: calc(11.375 * var(--e));
+  font:
+    500 calc(0.9375 * var(--e))/1 Inter,
+    var(--sans);
+}
+
+[data-fassung="desktop"] .hg-pegel {
+  position: absolute;
+  top: calc(14.125 * var(--e));
+  left: 0;
+  right: 0;
+  height: calc(2.375 * var(--e));
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: calc(0.25 * var(--e));
+}
+
+[data-fassung="desktop"] .hg-pegel i {
+  width: calc(0.1875 * var(--e));
+  height: 100%;
+  border-radius: calc(0.125 * var(--e));
+  background: #fff;
+  opacity: 0.9;
+  transform: scaleY(0.12);
+}
+
+[data-fassung="desktop"] .hg-stand {
+  top: calc(17.375 * var(--e));
+  font:
+    600 max(0.5938 * var(--e), 9.1px / var(--z)) / 1 Inter,
+    var(--sans);
+  letter-spacing: 0.14em;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+[data-fassung="desktop"] .hg-text {
+  top: calc(19 * var(--e));
+  left: calc(1.5 * var(--e));
+  right: calc(1.5 * var(--e));
+  height: calc(8 * var(--e));
+  font:
+    500 calc(0.9375 * var(--e))/1.42 Inter,
+    var(--sans);
+  text-wrap: balance;
+}
+
+[data-fassung="desktop"] .hg-taste {
+  bottom: calc(2.25 * var(--e));
+  gap: calc(0.5 * var(--e));
+  white-space: nowrap;
+  font:
+    500 max(0.6562 * var(--e), 9.1px / var(--z)) / 1 Inter,
+    var(--sans);
+}
+
+[data-fassung="desktop"] .hg-taste b {
+  width: calc(3.875 * var(--e));
+  height: calc(3.875 * var(--e));
+}
+
+[data-fassung="desktop"] .hg-auflegen {
+  margin-left: calc(3.375 * var(--e));
+}
+
+.hg-stumm {
+  margin-left: calc(-3.375 * var(--e));
+}
+
+.hg-stumm:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.hg-stumm b {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.hg-stumm svg {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.hg-stumm rect {
+  fill: #fff;
+  stroke: none;
+}
+
+.hg-stumm .hg-strich {
+  opacity: 0;
+}
+
+.hg-stumm[aria-pressed="true"] b {
+  background: #fff;
+}
+
+.hg-stumm[aria-pressed="true"] svg {
+  stroke: #1a1816;
+}
+
+.hg-stumm[aria-pressed="true"] rect {
+  fill: #1a1816;
+}
+
+.hg-stumm[aria-pressed="true"] .hg-strich {
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  [data-fassung="desktop"] .hy-schieber:not(.zieht):hover .hy-knopf {
+    animation: none;
+    transform: translateX(calc(1 * var(--e)));
+  }
+
+  [data-fassung="desktop"] .hg-auflegen:hover b {
+    filter: brightness(1.1);
+  }
+
+  .hg-stumm:enabled[aria-pressed="false"]:hover b {
+    background: rgba(255, 255, 255, 0.24);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-fassung="desktop"] .hy-knopf {
+    transition:
+      left 0.55s cubic-bezier(0.3, 1.45, 0.45, 1),
+      transform 0.35s var(--weich);
+  }
+
+  [data-fassung="desktop"] .hy-wer {
+    transition:
+      transform 0.7s var(--weich),
+      opacity 0.7s ease;
+  }
+
+  [data-fassung="desktop"] .hy-unten {
+    transition:
+      opacity 0.35s ease,
+      transform 0.5s var(--weich),
+      visibility 0s;
+  }
+
+  [data-fassung="desktop"] .hy.im-gespraech .hy-unten {
+    transition:
+      opacity 0.35s ease,
+      transform 0.5s var(--weich),
+      visibility 0s 0.5s;
+  }
+
+  [data-fassung="desktop"] .hy-gespraech {
+    transition:
+      opacity 0.4s ease,
+      visibility 0s 0.4s;
+  }
+
+  [data-fassung="desktop"] .hy.im-gespraech .hy-gespraech {
+    transition:
+      opacity 0.6s ease 0.2s,
+      visibility 0s;
+  }
+
+  .hg-stumm {
+    transition: opacity 0.4s ease;
+  }
+
+  [data-fassung="desktop"] .hy-gespraech.spricht .hg-pegel i {
+    animation: desktop-pegel 0.45s ease-in-out calc(var(--i) * -0.13s) infinite alternate;
+  }
+
+  @keyframes desktop-pegel {
+    to {
+      transform: scaleY(calc(0.3 + 0.7 * var(--m)));
+    }
+  }
+}

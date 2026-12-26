@@ -9,6 +9,8 @@ const HEALTHZ_FRIST_MS = 5000;
 const HTTP_OK = 200;
 const HTTP_ANGELEGT = 201;
 const HTTP_ANGENOMMEN = 202;
+const HTTP_UNBEKANNT = 404;
+const INSTANZ_LAEUFT = "RUNNING";
 const LOG_SUCHE = "shutdown";
 const ZEILE_SIGTERM = "[shutdown] Signal SIGTERM";
 const ZEILE_ENDE = "[shutdown] Alle Schreibvorgänge abgeschlossen";
@@ -29,22 +31,48 @@ const EINGRIFFE = Object.freeze({
   }),
 });
 
-export function leseRenderZugang(umgebung) {
-  const renderSchluessel = (umgebung.RENDER_API_KEY ?? "").trim();
-  if (renderSchluessel === "") abbruch("RENDER_API_KEY_fehlt");
+export function leseRenderZugang(umgebung, renderSchluessel) {
   const renderUrl = umgebung.RENDER_API_URL || RENDER_API_STANDARD;
-  if (!standardOderLoopback(RENDER_API_STANDARD)(renderUrl)) abbruch("RENDER_API_URL_unerlaubt");
+  if (!standardOderLoopback(RENDER_API_STANDARD)(renderUrl)) abbruch("RENDER_API_URL_unerlaubt", "RENDER_API_URL muss leer sein oder auf den eigenen Rechner zeigen.");
   return { renderUrl, renderSchluessel };
 }
 
-export async function pruefeRenderDienst(zugang) {
+export const antwortText = (status) => (status === 0 ? "keine Antwort" : `HTTP ${status}`);
+
+export function renderNichtLesbar(status, was = "den Dienst hermes-staging") {
+  return abbruch("render_nicht_lesbar", `Render gibt ${was} nicht lesbar heraus (${antwortText(status)}). Prüfen, ob RENDER_API_KEY gültig ist und ob Render gestört ist.`);
+}
+
+export async function leseRenderDienst(zugang) {
   const { status, daten } = await renderZugang({ ...zugang, serviceId: STAGING_DIENST }).dienst();
-  if (status !== HTTP_OK || daten?.serviceDetails?.url !== STAGING_ADRESSE) abbruch("render_dienst_unerwartet");
-  if (daten.autoDeployTrigger !== "off") abbruch("autodeploy_an");
+  if (status !== HTTP_OK && status !== HTTP_UNBEKANNT) renderNichtLesbar(status);
+  if (daten?.serviceDetails?.url !== STAGING_ADRESSE) {
+    abbruch("render_dienst_unerwartet", `Der Dienst ${STAGING_DIENST} ist bei Render nicht hermes-staging. Kennung und Adresse in scripts/last/ziel.mjs prüfen.`);
+  }
+  return daten;
+}
+
+export function pruefeAutoDeployAus(daten) {
+  if (daten.autoDeployTrigger !== "off") {
+    abbruch("autodeploy_an", "Bei hermes-staging Auto-Deploy in Render abschalten, sonst wechselt der Stand mitten im Lauf.");
+  }
+}
+
+export async function pruefeRenderDienst(zugang) {
+  const daten = await leseRenderDienst(zugang);
+  pruefeAutoDeployAus(daten);
   return { ...zugang, ownerId: daten.ownerId };
 }
 
-async function leseHealthz({ abfrage, basis }) {
+export async function laufendeInstanzen(zugang) {
+  const { status, daten } = await renderZugang({ ...zugang, serviceId: STAGING_DIENST }).instanzen();
+  if (status !== HTTP_OK || !Array.isArray(daten)) renderNichtLesbar(status, "die laufenden Instanzen von hermes-staging");
+  return daten.filter((instanz) => (instanz?.status ?? INSTANZ_LAEUFT) === INSTANZ_LAEUFT).map((instanz) => instanz?.id);
+}
+
+export const zaehleInstanzen = async (zugang) => (await laufendeInstanzen(zugang)).length;
+
+export async function leseHealthz({ abfrage, basis }) {
   try {
     const antwort = await abfrage(`${basis}/healthz`, { redirect: "error", signal: AbortSignal.timeout(HEALTHZ_FRIST_MS) });
     return antwort.status === HTTP_OK ? await antwort.json() : undefined;

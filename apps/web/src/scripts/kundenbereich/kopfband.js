@@ -1,15 +1,12 @@
-import { AUTH_STATE, NUMBER_STATUS, agentInfo, quotaFrom } from "../../lib/api.js";
-import { t } from "../../lib/i18n.js";
-import { copyText } from "../gestaltung/kopieren.js";
+import { AUTH_STATE, agentInfo, quotaFrom, shownNumber } from "../../lib/api.js";
+import { fuelleText, t } from "../../lib/i18n.js";
+import { landName } from "../../lib/subscribe.js";
+import { nummernstand } from "../gestaltung/nummernstand.js";
+import { copyButton } from "./kopierknopf.js";
 import { reload, section, signOut } from "./sitzung.js";
 
-const FEEDBACK_MS = 1800;
-const US_NUMBER = /^\+1(\d{3})(\d{3})(\d{4})$/;
-const OWN_STATUS_TEXT = Object.freeze({
-  [NUMBER_STATUS.BLOCKED]: "konto.nummerHaengt",
-  [NUMBER_STATUS.NONE]: "konto.nummerFehlt",
-});
-const NEEDS_CONTACT = Object.freeze([NUMBER_STATUS.FAILED, NUMBER_STATUS.BLOCKED, NUMBER_STATUS.NONE]);
+const NOBODY_ANSWERS = Object.freeze(["konto.niemandZahlung", "konto.niemandZeit"]);
+export const nobodyAnswers = (data) => NOBODY_ANSWERS.includes(answerKey(data));
 
 const byId = (id) => document.getElementById(id);
 const signIn = byId("kb-anmelden");
@@ -23,29 +20,11 @@ const signOutFailed = byId("kb-abmelden-fehler");
 const area = byId("kb-nummer");
 const row = byId("kb-nummer-zeile");
 const digits = byId("kb-nummer-ziffern");
+const country = byId("kb-nummer-land");
 const button = byId("kb-nummer-kopieren");
-const hint = byId("kb-nummer-hinweis");
+const copy = copyButton({ button, hint: byId("kb-nummer-hinweis"), shown: digits, done: "konto.inAblage", marked: "konto.markiert" });
 const status = byId("kb-nummer-stand");
 const contact = byId("kb-nummer-kontakt");
-
-let number = "";
-let restingHint = "";
-let feedbackTimer = null;
-
-function showResting() {
-  clearTimeout(feedbackTimer);
-  button.textContent = t("konto.kopieren");
-  hint.textContent = restingHint;
-}
-
-async function copyNumber() {
-  const copied = await copyText(number, digits);
-  showResting();
-  hint.textContent = t(copied ? "konto.inAblage" : "konto.markiert");
-  if (!copied) return;
-  button.textContent = t("konto.kopiert");
-  feedbackTimer = setTimeout(showResting, FEEDBACK_MS);
-}
 
 function answerKey(data) {
   const zustand = data.subscription?.zustand;
@@ -56,15 +35,10 @@ function answerKey(data) {
 }
 
 function numberView(data) {
-  const { number: active, numberStatus, numberStatusText } = agentInfo(data);
-  if (active) return { number: active, hint: answerKey(data), status: "", ownStatus: "", contact: false };
-  return {
-    number: "",
-    hint: "",
-    status: numberStatusText,
-    ownStatus: OWN_STATUS_TEXT[numberStatus] ?? "",
-    contact: NEEDS_CONTACT.includes(numberStatus),
-  };
+  const { number: active, numberCountry } = agentInfo(data);
+  if (active) return { number: active, country: numberCountry, hint: answerKey(data), status: "", contact: false };
+  const stand = nummernstand(data);
+  return { number: "", country: "", hint: "", status: stand.text, contact: stand.kontakt };
 }
 
 function select({ state, data, expired }) {
@@ -84,13 +58,19 @@ function setText(element, key) {
   element.replaceChildren(t(key));
 }
 
+function drawCountry(code) {
+  country.hidden = !code;
+  if (code) fuelleText(country, "konto.nummerLand", { land: landName(code) });
+  else country.textContent = "";
+}
+
 function drawNumber(view) {
-  number = view.number;
-  digits.textContent = number.replace(US_NUMBER, "+1 $1 $2 $3");
+  const { number } = view;
+  digits.textContent = shownNumber(number);
   row.hidden = !number;
-  restingHint = view.hint ? t(view.hint) : "";
-  showResting();
-  status.textContent = view.ownStatus ? t(view.ownStatus) : view.status;
+  drawCountry(view.country);
+  copy.offer(number, view.hint ? t(view.hint) : "");
+  status.textContent = view.status;
   status.hidden = Boolean(number);
   contact.hidden = !view.contact;
 }
@@ -105,7 +85,10 @@ function draw(view) {
   if (!view.signedIn) signOutFailed.hidden = true;
   email.textContent = view.email;
   if (view.numberView) drawNumber(view.numberView);
-  else digits.textContent = "";
+  else {
+    digits.textContent = "";
+    drawCountry("");
+  }
 }
 
 async function whileDisabled(pressed, action) {
@@ -117,7 +100,6 @@ async function whileDisabled(pressed, action) {
   }
 }
 
-button.addEventListener("click", copyNumber);
 retry.addEventListener("click", () => whileDisabled(retry, reload));
 signOutButton.addEventListener("click", async () => {
   signOutFailed.hidden = true;

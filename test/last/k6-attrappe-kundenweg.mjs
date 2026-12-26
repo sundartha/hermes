@@ -2,7 +2,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { register } from "node:module";
 import { mock } from "node:test";
 
-const START_MS = 1_800_000_000_123;
+import { kassenWege } from "./kasse-attrappe.mjs";
+
 const KUNDEN_ABSTAND_MS = 15_000;
 const MS_JE_SEKUNDE = 1000;
 const WEB_AB_MS = 60_000;
@@ -24,13 +25,19 @@ const HTTP_WEITERLEITUNG = 302;
 const HTTP_UNBEKANNT = 404;
 const HTTP_GATEWAY = 502;
 const WELT_STELLE = 2;
+const BESTAND_EMAIL = /^k6-bestand-(\d+)@last\.invalid$/;
+const BESTAND_VORWAHL = "+4930";
+const BESTAND_STELLEN = 8;
+const SITZUNG = "sitzung-ausfall.";
 const INSTANZEN = Object.freeze(["srv-last-a", "srv-last-b"]);
 const ERLEDIGT = Object.freeze({ objective_achieved: true, result_state: "done_confirmed", result_reason: null });
 const NOCH_OFFEN = Object.freeze({ objective_achieved: "unclear", result_state: "unconfirmed", result_reason: null });
 
 const welt = JSON.parse(process.argv[WELT_STELLE]);
+const START_MS = welt.startMs ?? 1_800_000_000_123;
 const werte = Object.fromEntries(process.argv.flatMap((argument, stelle) => (process.argv[stelle - 1] === "-e" ? [argument.split(/=(.*)/s).slice(0, 2)] : [])));
 const konfig = JSON.parse(readFileSync(werte.LAST_KONFIG, "utf8"));
+if (welt.zufall !== undefined) mock.method(Math, "random", () => welt.zufall);
 const staging = new URL(konfig.ziele[0]).origin;
 const ersatz = new URL(konfig.ersatz).origin;
 
@@ -47,9 +54,10 @@ const schreibe = (stufe) => (...teile) => zeilen.push({ ms: uhr.ms, stufe, text:
 Object.assign(console, { error: schreibe("error"), warn: schreibe("warning"), log: schreibe("info"), info: schreibe("info") });
 
 const anfragen = [];
-const anrufe = [];
+const anrufe = [...(welt.fruehereAnrufe ?? [])];
 const gemeldeteDauer = new Map();
-const messwerte = { gesendet: 0, fehlgeschlagen: 0, iteration: undefined, versuche: 0, stapel: undefined, stapelZahl: 0, kundenStapel: 0, mcpAnfragen: 0 };
+const inhaber = new Map();
+const messwerte = { gesendet: 0, fehlgeschlagen: 0, iteration: undefined, versuche: 0, stapel: undefined, stapelZahl: 0, kundenStapel: 0, mcpAnfragen: 0, gestoerteListen: 0 };
 const fall = () => welt.faelle?.[messwerte.iteration] ?? {};
 
 const antwort = (status, { body = "", headers = {}, cookies = {} } = {}) => ({ status, body, headers, cookies, timings: { duration: 1 } });
@@ -57,6 +65,22 @@ const json = (wert, status = HTTP_OK) => antwort(status, { body: JSON.stringify(
 const weiter = (ziel, cookies) => antwort(HTTP_WEITERLEITUNG, { headers: { Location: ziel }, cookies });
 const werkzeugAntwort = (structuredContent) => json({ jsonrpc: "2.0", id: 1, result: { structuredContent, content: [{ type: "text", text: JSON.stringify(structuredContent) }] } });
 const werkzeugFehler = (text) => json({ jsonrpc: "2.0", id: 1, result: { isError: true, content: [{ type: "text", text }] } });
+
+const verpackt = (email) => Buffer.from(email ?? "").toString("base64url");
+function nachMarke(text, marke) {
+  const [, rest] = text?.split(marke) ?? [];
+  if (rest === undefined) return undefined;
+  const [wert] = rest.split(";");
+  return Buffer.from(wert, "base64url").toString();
+}
+const angemeldetMit = (kopf = {}) => nachMarke(kopf.Cookie, SITZUNG) ?? nachMarke(kopf.Authorization, `${welt.token}.`);
+
+function agentVon(email) {
+  const bestand = BESTAND_EMAIL.exec(email ?? "")?.[1];
+  if (bestand === undefined) return { numberStatus: "active", number: welt.eigeneNummer };
+  if (welt.ohneNummer?.includes(Number(bestand))) return { numberStatus: "none", number: null };
+  return { numberStatus: "active", number: `${BESTAND_VORWAHL}${bestand.padStart(BESTAND_STELLEN, "0")}` };
+}
 
 const auslastung = () => werkzeugFehler(konfig.ablehnungstexte[0]);
 const STOERUNGEN = {
@@ -69,7 +93,7 @@ const STOERUNGEN = {
 
 const eigeneAnrufe = () => anrufe.filter((anruf) => anruf.iteration === messwerte.iteration);
 
-function beginneAnruf(richtung, nummer) {
+function beginneAnruf(richtung, nummer, kunde) {
   const fruehere = eigeneAnrufe().length;
   const eigener = { ...fall(), ...fall().jeAnruf?.[fruehere] };
   const gemeldet = gemeldeteDauer.get(nummer);
@@ -79,7 +103,7 @@ function beginneAnruf(richtung, nummer) {
   const id = `call_ausfall_${messwerte.iteration}${fruehere === 0 ? "" : `_${fruehere}`}`;
   const rueckfrage = eigener.rueckfrage ? { ab: beginn + dauer / HALB, danachMs: dauer / HALB } : null;
   const ende = eigener.haengt || rueckfrage ? null : beginn + dauer;
-  const anruf = { iteration: messwerte.iteration, id, nummer, richtung, ausgeloest: uhr.ms, beginn, ende, dauerMs: dauer, regulaeresEnde: ende, rueckfrage, gestoerteAbfragen: 0, fall: eigener };
+  const anruf = { iteration: messwerte.iteration, kunde, id, nummer, richtung, ausgeloest: uhr.ms, beginn, ende, dauerMs: dauer, regulaeresEnde: ende, rueckfrage, gestoerteAbfragen: 0, fall: eigener };
   anrufe.push(anruf);
   if (welt.grenzen) beendeWieDieMinutenWache();
   return anruf;
@@ -194,14 +218,15 @@ function grenzAntwort(to) {
   return text && werkzeugFehler(text);
 }
 
-function waehle({ to }) {
+function waehle({ to }, kunde) {
   const besondere = sonderantwort();
   if (besondere) return besondere;
   const begrenzt = grenzAntwort(to);
   if (begrenzt) return begrenzt;
   if (fall().ausgelastet) return auslastung();
   if (fall().abgelehnt) return werkzeugFehler("This number cannot be called.");
-  const { id } = beginneAnruf("ausgehend", to);
+  const { id } = beginneAnruf("ausgehend", to, kunde);
+  if (fall().startFehlertext) return werkzeugFehler(fall().startFehlertext);
   return STOERUNGEN[fall().startAntwort]?.() ?? werkzeugAntwort({ call_id: id, status: "dialing", deduplicated: false });
 }
 
@@ -210,15 +235,19 @@ const mitAnruf = (arbeit) => ({ call_id: id }) => {
   return anruf ? arbeit(anruf) : werkzeugFehler("Unknown call_id");
 };
 const WERKZEUGE = {
-  place_call: (argumente) => ({ ...waehle(argumente), timings: { duration: fall().waehlenMs ?? 1 } }),
+  place_call: (argumente, kunde) => ({ ...waehle(argumente, kunde), timings: { duration: fall().waehlenMs ?? 1 } }),
   answer_consult: mitAnruf(nimmAntwortAn),
   get_call_status: mitAnruf(standAntwort),
   await_call_event: mitAnruf(naechstesEreignis),
   get_call_result: mitAnruf(ergebnisAnsicht),
-  list_calls: () => {
+  list_calls: (argumente, kunde) => {
+    if (welt.listeGestoert && messwerte.gestoerteListen < welt.listeGestoert.anzahl) {
+      messwerte.gestoerteListen += 1;
+      return STOERUNGEN[welt.listeGestoert.art]();
+    }
     if (fall().listeStoerung) return STOERUNGEN[fall().listeStoerung]();
-    const sichtbar = eigeneAnrufe().filter((anruf) => !anruf.fall.nieInListe).slice(0, fall().inListeHoechstens);
-    const calls = sichtbar.map((anruf) => ({ id: anruf.id, direction: anruf.richtung === "eingehend" ? "inbound" : "outbound", status: statusVon(anruf), startedAt: new Date(anruf.ausgeloest).toISOString() }));
+    const sichtbar = anrufe.filter((anruf) => anruf.kunde === kunde && !anruf.fall.nieInListe).slice(0, fall().inListeHoechstens);
+    const calls = sichtbar.map((anruf) => ({ id: anruf.id, direction: anruf.richtung === "eingehend" ? "inbound" : "outbound", counterparty: anruf.nummer, status: statusVon(anruf), startedAt: new Date(anruf.ausgeloest).toISOString() }));
     return werkzeugAntwort({ calls: [...calls, ...(fall().zusaetzlichInListe ?? [])] });
   },
 };
@@ -236,17 +265,22 @@ function mitInstanz(name, ergebnis) {
 
 const WEGE = {
   [`GET ${staging}/auth/login`]: () => (fall().loginStatus ? antwort(fall().loginStatus) : weiter(`${ersatz}/user_management/authorize?state=s`)),
-  [`GET ${ersatz}/user_management/authorize`]: () => weiter(`${staging}/auth/callback?code=c&state=s`),
-  [`GET ${staging}/auth/callback`]: () => weiter("/app/", { "__Host-session": [{ name: "__Host-session", value: "sitzung-ausfall" }] }),
-  [`POST ${staging}/api/self-service/billing/setup-checkout`]: () => json({ url: `${ersatz}/checkout` }),
-  [`GET ${staging}/api/self-service/state`]: () => json({ agent: { numberStatus: "active", number: welt.eigeneNummer }, quota: kontingentAnsicht() }),
+  [`GET ${ersatz}/user_management/authorize`]: ({ url }) => weiter(`${staging}/auth/callback?code=${verpackt(url.searchParams.get("login_hint"))}&state=s`),
+  [`GET ${staging}/auth/callback`]: ({ url }) => weiter("/app/", { "__Host-session": [{ name: "__Host-session", value: `${SITZUNG}${url.searchParams.get("code")}` }] }),
+  ...kassenWege({ staging, ersatz, zugang: konfig.ersatzZugang, istAngemeldet: (kopf) => angemeldetMit(kopf) !== undefined }),
+  [`GET ${staging}/api/self-service/state`]: ({ kopf }) => {
+    if (welt.kontostandStatus !== undefined) return antwort(welt.kontostandStatus);
+    const agent = agentVon(angemeldetMit(kopf));
+    inhaber.set(agent.number, angemeldetMit(kopf));
+    return json({ agent, quota: kontingentAnsicht() });
+  },
   [`GET ${staging}/.well-known/oauth-protected-resource`]: () => json({ resource: `${staging}/mcp` }),
   [`GET ${ersatz}/.well-known/openid-configuration`]: () => json({ authorization_endpoint: `${ersatz}/oauth/authorize`, token_endpoint: `${ersatz}/oauth/token` }),
-  [`GET ${ersatz}/oauth/authorize`]: ({ url }) => weiter(`${url.searchParams.get("redirect_uri")}?code=m`),
-  [`POST ${ersatz}/oauth/token`]: () => json({ access_token: welt.token }),
-  [`POST ${staging}/mcp`]: ({ koerper }) => {
+  [`GET ${ersatz}/oauth/authorize`]: ({ url }) => weiter(`${url.searchParams.get("redirect_uri")}?code=${verpackt(url.searchParams.get("login_hint"))}`),
+  [`POST ${ersatz}/oauth/token`]: ({ koerper }) => json({ access_token: `${welt.token}.${new URLSearchParams(koerper).get("code")}` }),
+  [`POST ${staging}/mcp`]: ({ koerper, kopf }) => {
     const { name, arguments: argumente } = JSON.parse(koerper).params;
-    return mitInstanz(name, WERKZEUGE[name](argumente));
+    return mitInstanz(name, WERKZEUGE[name](argumente, angemeldetMit(kopf)));
   },
   [`POST ${ersatz}/ersatz/gespraechsdauer`]: ({ koerper }) => {
     if (fall().meldungStatus) return json({ errors: [] }, fall().meldungStatus);
@@ -256,7 +290,8 @@ const WEGE = {
   },
   [`POST ${ersatz}/ersatz/eingehend`]: ({ koerper }) => {
     if (fall().eingehendStatus) return json({ errors: [] }, fall().eingehendStatus);
-    beginneAnruf("eingehend", JSON.parse(koerper).from);
+    const { from, to } = JSON.parse(koerper);
+    beginneAnruf("eingehend", from, inhaber.get(to));
     return STOERUNGEN[fall().startAntwort]?.() ?? json({ data: { call_sid: "sid" } });
   },
   [`GET ${staging}/app/`]: () => antwort(HTTP_OK),
@@ -272,8 +307,11 @@ const k6 = {
   antwort: (...argumente) => {
     const [methode, adresse, koerper, optionen] = argumente;
     const url = new URL(adresse);
-    anfragen.push({ ms: uhr.ms, iteration: messwerte.iteration, stapel: messwerte.stapel, methode, ursprung: url.origin, pfad: url.pathname, kopf: optionen?.headers ?? {}, koerper });
-    const ergebnis = WEGE[`${methode} ${url.origin}${url.pathname}`]?.({ url, koerper }) ?? antwort(HTTP_UNBEKANNT);
+    const kopf = optionen?.headers ?? {};
+    const loginHinweis = url.searchParams.get("login_hint") ?? undefined;
+    const kunde = loginHinweis ?? angemeldetMit(kopf);
+    anfragen.push({ ms: uhr.ms, iteration: messwerte.iteration, stapel: messwerte.stapel, methode, ursprung: url.origin, pfad: url.pathname, kopf, koerper, szenario: k6.exec.scenario.name, loginHinweis, kunde });
+    const ergebnis = WEGE[`${methode} ${url.origin}${url.pathname}`]?.({ url, kopf, koerper }) ?? antwort(HTTP_UNBEKANNT);
     messwerte.gesendet += 1;
     if (!optionen.responseCallback.erwarteteStatus.includes(ergebnis.status)) messwerte.fehlgeschlagen += 1;
     return ergebnis;
@@ -316,8 +354,12 @@ function fuehreSzenarioAus(szenario, nummer, abMs) {
 }
 
 treiber.setup?.();
-for (const nummer of welt.kunden) fuehreSzenarioAus("kunde", nummer, nummer * KUNDEN_ABSTAND_MS);
-fuehreSzenarioAus("web", 0, WEB_AB_MS);
+const { nachschau } = treiber.options.scenarios;
+if (nachschau && nachschau.iterations < nachschau.vus) throw new Error("k6: the number of iterations can't be less than the number of VUs");
+for (let nummer = 0; nummer < (nachschau?.iterations ?? 0); nummer += 1) fuehreSzenarioAus("nachschau", nummer, 0);
+for (const nummer of treiber.options.scenarios.kunde ? welt.kunden : []) fuehreSzenarioAus("kunde", nummer, nummer * KUNDEN_ABSTAND_MS);
+if (treiber.options.scenarios.web) fuehreSzenarioAus("web", 0, WEB_AB_MS);
+for (let nummer = 0; nummer < (welt.neukundenWelle ?? 0); nummer += 1) fuehreSzenarioAus("neukunden", nummer, WEB_AB_MS);
 for (const [name, { vus, startTime }] of Object.entries(treiber.options.scenarios).filter(([szenario]) => istGrenze(szenario))) {
   for (let nummer = 0; nummer < vus; nummer += 1) {
     k6.exec.vu.idInTest = ERSTE_GRENZ_VU + nummer;
@@ -342,7 +384,7 @@ const metrics = {
   http_req_failed: { values: { passes: messwerte.fehlgeschlagen } },
 };
 for (const [pfad, inhalt] of Object.entries(treiber.handleSummary({ metrics }))) writeFileSync(pfad, inhalt);
-writeFileSync(welt.protokoll, JSON.stringify({ anfragen, anrufe }));
+writeFileSync(welt.protokoll, JSON.stringify({ anfragen, anrufe, szenarien: treiber.options.scenarios }));
 
 const gleichzeitigeKundenDurcheinander = zeilen.toSorted((links, rechts) => links.ms - rechts.ms);
 for (const { ms, stufe, text } of gleichzeitigeKundenDurcheinander) {

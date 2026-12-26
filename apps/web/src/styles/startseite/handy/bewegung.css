@@ -1,0 +1,301 @@
+/* Das Handy klingelt (vorlage/handy/start.css und start.js). Den Takt gibt scripts/startseite/handy/klingeln.js:
+   „aus“ vor dem ersten Klingeln, danach „summt“ und ab dem zweiten Anrufer zusätzlich „wieder“. „hy-ruht“ gilt, solange
+   jemand am Schieber zieht oder telefoniert. Nach dem Auflegen ist es „aus wieder“, bis der Nächste anruft. */
+.hs {
+  /* Caesar holt aus, schwingt über und kommt zur Ruhe: Anteile des Wegs aus caesarZu() der Vorlage. */
+  --holt-aus: linear(-3.79e-31 0%, -0.0166 3.2%, -0.0719 6.4%, -0.126 9.6%, -0.153 12.8%, -0.16 16%, -0.0186 24%, 0.451 32%, 0.915 40%, 1.14 48%, 1.2 56%, 1.17 60%, 1.08 64%, 0.987 68%, 0.942 72%, 0.93 76%, 0.94 78.8%, 0.975 81.6%, 1.01 84.4%, 1.03 87.2%, 1.03 90%, 1.03 92%, 1.02 94%, 1.01 96%, 1 98%, 1 100%);
+  --weicht: linear(2.48e-30 0%, 0.0525 8.57%, 0.239 17.1%, 0.532 25.7%, 0.79 34.3%, 0.949 42.9%, 1.03 51.4%, 1.05 60%, 1.05 63.1%, 1.04 66.3%, 1.02 69.4%, 1 72.6%, 0.991 75.7%, 0.986 78.9%, 0.985 82%, 0.986 84.6%, 0.988 87.1%, 0.993 89.7%, 0.996 92.3%, 0.999 94.9%, 1 97.4%, 1 100%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hs .hy-schirm > * {
+    transition: opacity 0.7s ease;
+  }
+
+  .hs .hy-schirm > .hy-grund {
+    transition-duration: 0.8s;
+  }
+
+  .hs .hy.aus .hy-schirm > * {
+    opacity: 0;
+    transition: none;
+  }
+
+  /* Nach dem Auflegen verblasst erst das Gespräch an seinem Platz, dann springt der Kopf unsichtbar zurück. */
+  .hs .hy.aus.wieder .hy-schirm > * {
+    transition:
+      opacity 0.34s cubic-bezier(0.5, 0, 0.75, 0),
+      transform 0s 0.34s,
+      visibility 0s 0.34s;
+  }
+
+  .hs .hy.aus.wieder .hy-schirm > .hy-unten {
+    transition: none;
+  }
+
+  .hs .hy.aus.wieder .hy-wer :is(img, span) {
+    transition: all 0s 0.34s;
+  }
+
+  .hs .hy.aus .hy-logos::before,
+  .hs .hy.aus .hy-logos::after {
+    opacity: 0;
+  }
+
+  .hs .hy:not(.aus, .im-gespraech) .hy-logos::before,
+  .hs .hy:not(.aus, .im-gespraech) .hy-logos::after {
+    animation: hs-ring 2.6s ease-out infinite;
+  }
+
+  .hs .hy:not(.aus, .im-gespraech) .hy-logos::after {
+    animation-delay: 1.3s;
+  }
+
+  /* Der alte Anrufer geht zugleich mit dem Namen in der Überschrift, der neue kommt mit dem neuen Namen. */
+  .hs .hy-namen span:not(.an) {
+    transform: translateY(calc(0.25 * var(--e)));
+  }
+
+  .hs :is(.hy-logos img, .hy-namen span).an {
+    transition:
+      opacity 0.72s cubic-bezier(0.16, 1, 0.3, 1),
+      transform 0.72s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .hs:has(.ki.geht) :is(.hy-logos img, .hy-namen span).an {
+    opacity: 0;
+    transition:
+      opacity 0.34s cubic-bezier(0.5, 0, 0.75, 0),
+      transform 0.34s cubic-bezier(0.5, 0, 0.75, 0);
+  }
+
+  .hs:has(.ki.geht) .hy-logos img.an {
+    transform: scale(0.82);
+  }
+
+  .hs:has(.ki.geht) .hy-namen span.an {
+    transform: translateY(calc(0.25 * var(--e)));
+  }
+
+  .hs .hy.summt:not(.hy-ruht, .aus) {
+    animation: hs-summen 0.95s linear;
+  }
+
+  /* Ab dem zweiten Anrufer summt das Handy erst, wenn der neue Name steht. */
+  .hs .hy.summt.wieder:not(.hy-ruht, .aus) {
+    animation-delay: 1.3s;
+  }
+
+  .hs .hy.summt:not(.hy-ruht, .aus) .hy-knopf {
+    animation: hs-locken 1.1s cubic-bezier(0.3, 0, 0.2, 1) 2.75s;
+  }
+
+  /* Caesar steht gerade, bis das Handy klingelt. Dann holt er aus, neigt sich zu ihm und schwingt nach. */
+  .hs .hs-caesar {
+    transition: transform 1s var(--holt-aus) 0.25s;
+  }
+
+  .hs:has(.hy.aus:not(.wieder)) .hs-caesar {
+    transform: none;
+    transition: none;
+  }
+
+  .hs:has(.hy.aus.wieder) .hs-caesar {
+    transition: transform 0.95s var(--holt-aus);
+  }
+
+  .hs:has(.im-gespraech) .hs-caesar {
+    transition: transform 0.76s var(--weicht);
+  }
+
+  /* Der Knopf springt nach dem Loslassen zurück. Tippt man nur an, fährt er selbst hinüber. */
+  .hs .hy-knopf {
+    transition: left 0.55s cubic-bezier(0.3, 1.45, 0.45, 1);
+  }
+
+  .hs .nimmt-an .hy-knopf {
+    transition: left 0.42s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  /* Abheben federt leicht über. Zurück geht es ohne Federn, das Papier setzt auf. */
+  .hs .hs-telefon,
+  .hs .hs-telefon .hy {
+    transition:
+      transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1),
+      box-shadow 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .hs:has(.im-gespraech) .hs-telefon,
+  .hs .hs-telefon .hy.im-gespraech {
+    transition-duration: 0.62s;
+    transition-timing-function: cubic-bezier(0.3, 1.3, 0.5, 1);
+  }
+
+  .hs:has(.hy.aus) .hs-telefon,
+  .hs .hs-telefon .hy.aus {
+    transition-duration: 0.52s;
+    transition-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
+  }
+
+  .hs:has(.hy:not(.im-gespraech) .zieht) .hs-telefon,
+  .hs .hs-telefon .hy:not(.im-gespraech):has(.zieht) {
+    transition: none;
+  }
+
+  /* Satz, Knopf und Schild sind weg, bevor das Handy über sie kommt, und erst wieder da, wenn es fast aufsitzt. */
+  .hs :is(.hs-lede, .hs-schild) {
+    transition:
+      opacity 0.2s ease 0.3s,
+      visibility 0s 0.3s;
+  }
+
+  .hs .hs-sicht > .verbinden:not(:active) {
+    transition:
+      transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1),
+      box-shadow 0.24s cubic-bezier(0.2, 0.8, 0.2, 1),
+      opacity 0.2s ease 0.3s,
+      visibility 0s 0.3s;
+  }
+
+  .hs:has(.im-gespraech) .hs-sicht :is(.hs-lede, .hs-schild, .verbinden) {
+    transition:
+      opacity 0.12s ease,
+      visibility 0s 0.12s;
+  }
+
+  /* Im Telefon geht erst der Assistent, dann kommt Hermes. */
+  .hs .im-gespraech .hy-schirm > .hy-wer {
+    transition: transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .hs .im-gespraech .hy-wer :is(img, .hy-namen span, .hy-ueber) {
+    transition:
+      opacity 0.34s cubic-bezier(0.5, 0, 0.75, 0),
+      transform 0.34s cubic-bezier(0.5, 0, 0.75, 0);
+  }
+
+  .hs .im-gespraech .hy-logos img.an {
+    transform: scale(0.82);
+  }
+
+  .hs .im-gespraech .hy-namen span.an {
+    transform: translateY(calc(0.25 * var(--e)));
+  }
+
+  .hs .im-gespraech .hy-wer :is(img.hy-hermes, .hy-namen .hy-hermes, .hy-fuer) {
+    transform: none;
+    transition:
+      opacity 0.72s cubic-bezier(0.16, 1, 0.3, 1) 0.34s,
+      transform 0.72s cubic-bezier(0.16, 1, 0.3, 1) 0.34s;
+  }
+
+  .hs .im-gespraech .hy-schirm > .hy-unten {
+    transition:
+      opacity 0.35s ease,
+      transform 0.5s cubic-bezier(0.5, 0, 0.75, 0),
+      visibility 0s 0.5s;
+  }
+
+  .hs .im-gespraech .hy-schirm > .hy-gespraech {
+    transition:
+      opacity 0.6s ease 0.2s,
+      visibility 0s;
+  }
+
+  .hs .hg-auflegen b {
+    transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  /* Nach dem ersten Gespräch fächern die vier Logos im Knopf einmal auf: Der Blick geht zum Knopf. */
+  .hs .wink .lk {
+    transform-origin: 50% 120%;
+    animation: hs-winken 1.42s cubic-bezier(0.2, 0.8, 0.2, 1) 0.69s;
+  }
+
+  .hs .wink .lk:nth-child(1) {
+    --gefaechert: rotate(-9deg) translate(-0.125rem, -0.0625rem);
+  }
+
+  .hs .wink .lk:nth-child(2) {
+    --gefaechert: rotate(-3deg) translateY(-0.1875rem);
+  }
+
+  .hs .wink .lk:nth-child(3) {
+    --gefaechert: rotate(3deg) translateY(-0.1875rem);
+  }
+
+  .hs .wink .lk:nth-child(4) {
+    --gefaechert: rotate(9deg) translate(0.125rem, -0.0625rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hs .hy-logos::before,
+  .hs .hy-logos::after {
+    opacity: 0.35;
+  }
+
+  .hs .hy-logos img {
+    transition: none;
+  }
+}
+
+@keyframes hs-ring {
+  0% {
+    transform: scale(0.78);
+    opacity: 0.8;
+  }
+  100% {
+    transform: scale(1.25);
+    opacity: 0;
+  }
+}
+
+@keyframes hs-summen {
+  0%,
+  34%,
+  50%,
+  84%,
+  100% {
+    transform: none;
+  }
+  4%,
+  14%,
+  24%,
+  54%,
+  64%,
+  74% {
+    transform: translateX(calc(-0.1875 * var(--e))) rotate(-0.7deg);
+  }
+  9%,
+  19%,
+  29%,
+  59%,
+  69%,
+  79% {
+    transform: translateX(calc(0.1875 * var(--e))) rotate(0.7deg);
+  }
+}
+
+@keyframes hs-locken {
+  0%,
+  100% {
+    transform: none;
+  }
+  38% {
+    transform: translateX(calc(2.375 * var(--e)));
+  }
+  66% {
+    transform: translateX(calc(-0.25 * var(--e)));
+  }
+  82% {
+    transform: translateX(calc(0.125 * var(--e)));
+  }
+}
+
+@keyframes hs-winken {
+  23%,
+  77% {
+    transform: var(--gefaechert);
+  }
+}

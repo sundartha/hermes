@@ -1,0 +1,19 @@
+---
+// Überschrift des Startbildschirms, für beide Fassungen: Sie nennt den Assistenten, der gerade anruft.
+import Text from "../geschichte/Text.astro";
+import logos from "../../lib/startseite/logos.json";
+import "../../styles/startseite/ueberschrift.css";
+---
+
+<h1>
+  <span class="z">
+    <Text schluessel="start.dein" />{" "}
+    <span class="ki" data-anrufer="claude">
+      {Object.entries(logos).map(([ki, datei]) => (
+        <img class={ki === "claude" ? "an" : undefined} data-ki={ki} src={`/assets/gestaltung/geschichte/logo-${datei}.svg`} alt="" loading="lazy" />
+      ))}
+      <span class="ki-name">Claude</span>
+    </span>
+  </span>
+  <Text class="z" schluessel="start.ruftAn" />
+</h1>

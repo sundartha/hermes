@@ -1,10 +1,14 @@
-/* Die Welt der Geschichte: Papier-Schnitt, klare Flächen, harter Schatten. Ein Ort ist 160 × 100 groß,
-   1em ist ein Hundertstel der Bildhöhe, und die Welt sitzt mittig unten in der Bühne. */
+/* Die Welt der Geschichte: Papier-Schnitt, klare Flächen, harter Schatten. Ein Ort ist 160 × 100 groß
+   und steht unten im Rahmen .f-r. Am Desktop ist 1em ein Hundertstel der Bildhöhe, am Handy größer (handy.css). */
 .fa-welt {
   position: absolute;
   inset: 0;
-  font-size: min(calc(var(--voll) / 100), 0.625vw);
   line-height: 1;
+}
+
+.fa-welt,
+.fa-rahmen {
+  font-size: min(calc(var(--voll) / 100), 0.625vw);
 }
 
 .f-defs {
@@ -64,7 +68,8 @@
   visibility: hidden;
 }
 
-.f-r {
+.f-r,
+.fa-rahmen {
   position: absolute;
   left: 50%;
   bottom: 0;
@@ -76,10 +81,14 @@
 .f-lay {
   position: absolute;
   left: 0;
-  top: 0;
+  bottom: 0;
   width: 160em;
   height: 100em;
   will-change: transform;
+}
+
+.f-lay[data-teil="welt"] {
+  transform-origin: 0 100%;
 }
 
 .f-ort {
@@ -96,6 +105,12 @@
   width: 160em;
   height: 100em;
   overflow: visible;
+}
+
+/* Der Boden geht unter dem Rahmen weiter, so weit wie der Rand der Bühne (--bu). Eine Einheit der Zeichnung ist größer als 1px,
+   --bu Einheiten decken den Rand also immer. */
+.f-boden {
+  height: calc(10px + var(--bu, 0px));
 }
 
 .f-vorn {
@@ -203,6 +218,70 @@
   .f-zzz i,
   .f-zzz em,
   .f-wasser {
+    animation: none !important;
+  }
+}
+
+.f-bote {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  z-index: 9;
+  visibility: hidden;
+  will-change: transform;
+}
+
+.f-muenze {
+  position: absolute;
+  left: -6.5em;
+  top: -13em;
+  width: 13em;
+  height: 13em;
+  border-radius: 50%;
+  background: #d2ab6a;
+  box-shadow: inset 0 0 0 0.5em #d2ab6a, inset 0 0 0 0.8em #b08a4f, -1em 1em 0 rgb(30 8 8 / 26%);
+  transform: scale(var(--fr, 1));
+}
+
+.f-bote img {
+  position: absolute;
+  left: -4.4em;
+  top: -14.1em;
+  height: 15em;
+  width: auto;
+  max-width: none;
+  filter: drop-shadow(-0.5em 0.5em 0 rgb(30 8 8 / 30%));
+}
+
+.flug-an .f-bote img {
+  display: none;
+}
+
+.f-rolle {
+  position: absolute;
+  left: -5.2em;
+  top: -0.9em;
+  width: 10.4em;
+  height: 4.85em;
+  opacity: var(--fr, 1);
+  transform-origin: 50% 0;
+  animation: f-pendel 1.7s ease-in-out infinite alternate;
+  filter: drop-shadow(-0.5em 0.5em 0 rgb(30 8 8 / 28%));
+}
+
+.f-bote.leer .f-rolle {
+  visibility: hidden;
+}
+
+@keyframes f-pendel {
+  from { transform: rotate(-13deg); }
+  to { transform: rotate(-3deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .f-rolle {
     animation: none !important;
   }
 }

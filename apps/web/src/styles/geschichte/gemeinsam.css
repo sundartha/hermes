@@ -42,152 +42,249 @@
   inset: 0;
 }
 
+/* Dieselbe Lage und Schriftgröße wie der Bildrahmen .f-r (welt.css, handy.css, desktop.css): 1em ist hier und dort gleich groß. */
+.fa-rahmen {
+  line-height: 1;
+}
+
 .fa-titel {
   position: absolute;
   left: 0;
   right: 0;
-  top: 15%;
   text-align: center;
-  font-family: Cinzel, var(--serif);
-  font-weight: 700;
-  text-transform: uppercase;
 }
 
 .fa-titel p {
   margin: 0;
-  letter-spacing: 0.2em;
-  margin-right: -0.2em;
+  font: 700 1em/1 Cinzel, var(--serif);
+  text-transform: uppercase;
 }
 
 .fa-titel h2 {
-  margin: 0.16em 0 0;
-  font-weight: 700;
-  line-height: 0.98;
+  margin: 0;
+  font: 700 1em/1 Cinzel, var(--serif);
   letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #8f3b2e;
 }
 
+/* Das Schild oben links: ein Papieranhänger mit Uhrzeit und Ort. */
 .fa-uhr {
   position: absolute;
-  top: 1rem;
-  left: 0;
-  right: 0;
   margin: 0;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  text-align: center;
+  background: #fdf9f0;
+  clip-path: polygon(0 6%, 98.6% 0, 100% 94%, 1.2% 100%);
+  transform: rotate(-1deg);
   pointer-events: none;
 }
 
 .fa-uhr b {
-  font: 700 1.6rem/1 Cinzel, var(--serif);
+  min-width: 2.5em;
+  font: 400 1em/0.9 var(--serif);
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
 }
 
+/* #5c5954 ist die Tinte mit 72 % Deckkraft auf dem Papier. */
 .fa-uhr span {
-  margin-top: 0.3rem;
-  font-size: 0.85rem;
-  letter-spacing: 0.04em;
+  font: 600 1em/1.2 var(--sans);
+  text-transform: uppercase;
+  color: #5c5954;
 }
 
 .fa-chat {
   position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  gap: 0.7rem;
 }
 
+/* Sprechblasen: handgeschnittene Papierzettel, die Spitze zeigt zu dem, der spricht. Im Verlauf (Handy, hochkant) gibt eine Blase
+   ihren Platz über --nachruecken frei, solange sie kommt oder geht: Die andere rückt nach, statt zu springen. */
 .fa-bl {
-  display: flex;
-  flex-direction: column;
-  max-width: 88%;
-  padding: 0.7rem 1rem 0.85rem;
-  border-radius: 1rem;
-  background: #fffaf0;
-  box-shadow: 0.25rem 0.3rem 0 rgba(30, 12, 6, 0.22);
-  font-size: 1rem;
-  line-height: 1.35;
+  --papier: #fdf9f0;
+  --name: #5c5954;
+  box-sizing: border-box;
+  min-width: min-content;
+  color: #1e1b17;
+  filter: drop-shadow(0.4em 0.45em 0 rgb(30 12 6 / 26%));
+  will-change: transform;
 }
 
-.fa-bl[hidden],
-.fa-bl p[hidden] {
+.fa-bl[hidden] {
   display: none;
 }
 
-.fa-bl[data-seite="l"] {
-  align-self: flex-start;
+.fa-bl:is([data-sprecher="assistent"], [data-sprecher="hermes"]) {
+  --papier: #1e1b17;
+  --name: #bab3a7;
+  color: #f6eedf;
 }
 
-.fa-bl[data-seite="r"] {
-  align-self: flex-end;
-  background: #f4e7c8;
+.fa-bl::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: var(--papier);
+  clip-path: polygon(0.8% 5%, 3% 0.6%, 97.4% 0, 100% 4.4%, 99.2% 95%, 96.6% 100%, 2.4% 99%, 0 94.6%);
 }
 
+.fa-spitze {
+  position: absolute;
+  z-index: -1;
+  background: var(--papier);
+}
+
+/* --name ist die Schriftfarbe mit 72 % Deckkraft auf dem Papier. */
 .fa-wer {
-  margin-bottom: 0.2rem;
-  font-size: 0.72rem;
-  letter-spacing: 0.08em;
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+  font: 700 1em/1 var(--sans);
+  letter-spacing: 0.15em;
   text-transform: uppercase;
-  color: var(--messing-tief);
+  white-space: nowrap;
+  color: var(--name);
+}
+
+.fa-wer .lk {
+  width: 1.9em;
+  height: 1.9em;
+  border-radius: 0.5em;
+  overflow: hidden;
+}
+
+.fa-wer .fa-fl {
+  background: #d2ab6a;
+}
+
+.fa-wer .fa-fl img {
+  width: auto;
+  height: 1.4em;
+}
+
+.fa-wer .fa-kopfbild {
+  border-radius: 50%;
+  background: #e7dccb;
+}
+
+.fa-wer .fa-kopfbild img {
+  width: 150%;
+  height: 150%;
+  object-fit: cover;
+  object-position: 50% 10%;
+}
+
+.fa-kis {
+  display: inline-flex;
+  margin-right: 0.3em;
+}
+
+.fa-kis .lk {
+  margin-right: -0.42em;
+  box-shadow: 0 0 0 0.13em var(--papier);
+}
+
+/* Hat eine Blase mehrere Fassungen ihres Textes, liegen sie übereinander, damit sie ihre Größe behält. */
+.fa-tx {
+  display: grid;
 }
 
 .fa-bl p {
+  grid-area: 1 / 1;
   margin: 0;
+  font: 400 1em/1.06 var(--serif);
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+.fa-bl p[hidden] {
+  display: block;
+  visibility: hidden;
 }
 
 .fa-schluss {
   position: absolute;
-  inset: 0;
   margin: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  text-align: center;
-  text-wrap: balance;
-  font-family: Cinzel, var(--serif);
-  font-weight: 700;
-  line-height: 1.15;
+  font: 400 1em/1 var(--serif);
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+  color: #f6eedf;
 }
 
-.fa-schluss > span {
+.fa-schluss > * {
   display: block;
+  padding-top: 0.04em;
 }
 
+.fa-schluss > em {
+  color: #d2ab6a;
+}
+
+/* Überspringen: ein Papieranhänger unten rechts. Der Halter ist eine Linie an der Unterkante des Fensters. */
 .fa-skip-halter {
   position: sticky;
-  top: calc(var(--voll) - 3.6rem);
+  top: var(--voll);
   height: 0;
   z-index: 3;
 }
 
 .fa-skip {
   position: absolute;
-  right: 1rem;
-  top: 0;
-  min-height: 2.5rem;
-  padding: 0.4rem 1rem;
-  border: 0.0625rem solid #1e1b17;
-  border-radius: 1.25rem;
-  background: #fffaf0;
+  display: flex;
+  align-items: center;
+  margin: 0;
+  border: 0;
+  background: #fdf9f0;
+  box-shadow: var(--schatten, 0.35em 0.4em 0 rgb(20 8 4 / 26%));
   color: #1e1b17;
-  font: 600 0.85rem/1 var(--handy);
+  font: 600 1em/1 var(--sans);
   cursor: pointer;
+  opacity: 0;
   visibility: hidden;
+  transform: translateY(0.6em);
 }
 
 .fa-skip.da {
+  opacity: 1;
   visibility: visible;
+  transform: none;
 }
 
-.fa-satz {
-  position: absolute;
-  left: 50%;
-  top: 4.6rem;
-  transform: translateX(-50%);
-  width: min(36rem, 90%);
-  margin: 0;
-  text-align: center;
-  font: italic 400 1.1rem/1.25 var(--serif);
+.fa-skip svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.fa-skip.rauf svg {
+  transform: rotate(180deg);
+}
+
+.fa-skip:hover {
+  box-shadow: 0.15em 0.2em 0 rgb(20 8 4 / 26%);
+  transform: translate(0.2em, 0.2em);
+}
+
+/* Gold allein ist auf hellem Grund kaum zu sehen, deshalb liegt ein dunkler Ring darunter. */
+.fa-skip:focus-visible {
+  outline: 0.1875rem solid #d2ab6a;
+  outline-offset: 0.1875rem;
+  box-shadow: 0 0 0 0.1875rem #1e1b17;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fa-skip {
+    transition: opacity 0.3s, transform 0.3s, visibility 0s 0.3s, box-shadow 0.15s;
+  }
+
+  .fa-skip.da {
+    transition: opacity 0.3s, transform 0.3s, box-shadow 0.15s;
+  }
+
+  .fa-skip svg {
+    transition: transform 0.25s;
+  }
 }

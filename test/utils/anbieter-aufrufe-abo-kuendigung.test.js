@@ -56,7 +56,7 @@ const KONFIGURATION = {
     numberSetupFeeCents: 0,
   },
   provisioning: { provisioningCountry: "DE" },
-  mail: { smtpHost: "", brevoApiKey: BREVO_ABO_MESSUNG_SCHLUESSEL, mailFrom: "absender@example.test" },
+  mail: { smtpHost: "", brevoApiBase: BREVO_ORIGIN, brevoApiKey: BREVO_ABO_MESSUNG_SCHLUESSEL, mailFrom: "absender@example.test" },
 };
 
 const ERFOLG = {

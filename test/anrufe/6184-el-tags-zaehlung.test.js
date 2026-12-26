@@ -38,7 +38,7 @@ async function polle(t, transcript, analysis = null) {
   await speicherDb.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [mandant]);
   const pgStore = makePgStoreMitSperre(runnerFuer(speicherDb));
   await pgStore.init();
-  const store = { ...pgStore, leitungsplaetze: { freigeben: () => {} }, releaseOutboundReserve: async () => {}, recordUsageEventBestaetigt: async () => {} };
+  const store = { ...pgStore, releaseOutboundReserve: async () => {}, recordUsageEventBestaetigt: async () => {} };
   const call = store.createCall({ direction: "outbound", from: "+4930555006184", to: "+4915112346184", goal: "Test", tenantId: mandant });
   call.elevenlabsConversationId = `conv_eltags_${nummer}`;
   await store.persistCall(call.id);
@@ -77,7 +77,7 @@ async function polle(t, transcript, analysis = null) {
   return {
     zeilen: zeilen.filter((zeile) => zeile.startsWith("[el-tags]")),
     zaehlung: gespeichert.elDetectorCounts,
-    gespeicherteTexte: [...gespeichert.transcript.map((eintrag) => eintrag.text), gespeichert.summary],
+    gespeicherteTexte: [...gespeichert.transcript.map((eintrag) => eintrag.text), gespeichert.summary].filter(Boolean),
   };
 }
 
@@ -86,7 +86,7 @@ const GESPRAECH_MIT_BETONUNG = [
   { role: "agent", message: "Guten Tag. [warmly] Ich rufe an." },
   { role: "user", message: "Ja bitte." },
 ];
-const ZUSAMMENFASSUNG_MIT_BETONUNG = { transcript_summary: "[warmly] Der Termin ist bestaetigt." };
+const KURZFASSUNG_MIT_BETONUNG = { transcript_summary: "[warmly] Der Termin ist bestaetigt." };
 
 const AGENTEN = [
   ["produktion.json", "Produktions-Agent"],
@@ -96,11 +96,11 @@ const AGENTEN = [
 
 for (const [datei, name] of AGENTEN) {
   test(`${name}: eine gesprochene Betonung wird gezaehlt, aber nicht als [el-tags]-Fehler gemeldet, gespeichert wird ohne Klammer`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const lauf = () => polle(t, GESPRAECH_MIT_BETONUNG, ZUSAMMENFASSUNG_MIT_BETONUNG);
+    const lauf = () => polle(t, GESPRAECH_MIT_BETONUNG, KURZFASSUNG_MIT_BETONUNG);
     const { zeilen, zaehlung, gespeicherteTexte } = datei ? await mitAgentDatei(datei, lauf) : await lauf();
     assert.deepEqual(zeilen, []);
     assert.equal(zaehlung.elTags, 1);
-    assert.equal(gespeicherteTexte.length, 3);
+    assert.equal(gespeicherteTexte.length, GESPRAECH_MIT_BETONUNG.length, "gespeichert sind die Zeilen des Gespraechs, nicht die Kurzfassung von ElevenLabs");
     for (const text of gespeicherteTexte) assert.doesNotMatch(text, KLAMMER_AUSDRUCK);
   });
 }

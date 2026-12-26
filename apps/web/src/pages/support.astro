@@ -1,23 +1,17 @@
 ---
-// Oeffentliche Support-Seite (Englisch, Marketing-Regel). Zweck: die Support-URL, die
-// OpenAI fuer eine eingereichte App verlangt - woertlich: "Privacy policy, terms,
-// support, and website URLs are public and match the publisher identity."
-// (https://developers.openai.com/plugins/deploy/submission, "Final checklist").
-// Deshalb OHNE noindex (Produktion muss indexierbar sein; das Labor setzt noindex per
-// Header), in der Sitemap und im Fussband jeder Seite verlinkt.
-//
-// Der Inhalt - und welcher Beleg hinter jeder Aussage steht - liegt in
-// components/site/SupportInfo.astro. Kein Inline-Style, kein Script, keine externe Quelle (Produktions-CSP
-// default-src 'self').
-import Hermes from "../layouts/Hermes.astro";
+import Unterseite from "../layouts/Unterseite.astro";
 import SupportInfo from "../components/site/SupportInfo.astro";
+import "../styles/lang-only.css";
+import { t } from "../lib/i18n.js";
 ---
 
-<Hermes
-  lang="en"
-  title="Support — Hermes by Sundartha"
-  description="How to get help with Hermes: contact, your calls, disconnecting Hermes from your AI assistant, access to and deletion of your data, and cancelling your contract."
+<Unterseite
+  title={t("hilfe.titel", "en")}
+  titleKey="hilfe.titel"
+  description={t("hilfe.beschreibung", "en")}
+  descriptionKey="hilfe.beschreibung"
 >
-  <h1 class="doc-title" slot="head">How can we <em>help</em>?</h1>
-  <SupportInfo />
-</Hermes>
+  <h1 slot="titel" data-i18n="hilfe.ueberschrift">{t("hilfe.ueberschrift", "en")}</h1>
+  <div data-lang-only="en"><SupportInfo lang="en" /></div>
+  <div data-lang-only="de"><SupportInfo lang="de" /></div>
+</Unterseite>

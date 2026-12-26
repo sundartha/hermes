@@ -7,6 +7,7 @@ import { legeMandantAn, makePgTestStore, oeffneFassadeAufPglite } from "../pg-he
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
+import { beendeAnrufOhneLeitung } from "./laufender-anruf.js";
 import * as speicher from "../../src/store.js";
 
 const { ANBIETER, LEITUNGSPLATZ_ENTSCHEIDUNG } = speicher;
@@ -14,9 +15,11 @@ const HTTP_OK = 200;
 const HTTP_SERVICE_UNAVAILABLE = 503;
 const HTTP_TOO_MANY = 429;
 const FREMD = "fremd";
+const FREMDE_KUNDEN = [0, 1, 2].map((index) => `${FREMD}_${index}`);
+const EINGEHENDE_JE_FREMDEM = 2;
 const MAX_DAUER_S = 300;
 const WARTE_ABLAUF_S = 150;
-const ANRUFE_SQL = "SELECT count(*)::int AS anzahl FROM call";
+const ANRUFE_SQL = "SELECT count(*)::int AS anzahl FROM call WHERE direction = 'outbound'";
 const WARTEPLATZ_SQL = `INSERT INTO leitungsplatz (call_id, anbieter, tenant_id, ablauf_um, richtung)
   VALUES ($1, 'warteschlange', $2, now() + interval '1 hour', 'wartend')`;
 const WARTEPLATZ_DEFEKT_SQL = `CREATE OR REPLACE FUNCTION warteplatz_defekt() RETURNS trigger AS $$ BEGIN
@@ -35,20 +38,26 @@ before(async () => {
 const jeKunde = () => speicher.WARTENDE_JE_KUNDE;
 const gesamt = () => speicher.WARTENDE_GESAMT;
 const kunden = (anzahl) => Array.from({ length: anzahl }, (_, index) => `kunde_${index}`);
-const platzAnfrage = (callId, tenantId) => ({ callId, tenantId, weg: ANBIETER.ELEVENLABS, maxDauerS: MAX_DAUER_S, hoechstzahlKunde: 2 });
+const platzAnfrage = (callId, tenantId) => ({ callId, tenantId, weg: ANBIETER.ELEVENLABS, hoechstzahlKunde: 2 });
 
-async function fuelleAnbieter(plaetze) {
-  for (let index = 0; index < 6; index += 1)
-    await plaetze.belegenEingehend({ callId: `${FREMD}_${index}`, tenantId: FREMD, weg: ANBIETER.ELEVENLABS, maxDauerS: MAX_DAUER_S });
+let fremdeAnrufe = [];
+
+async function fuelleAnbieter(store) {
+  fremdeAnrufe = [];
+  for (const tenantId of FREMDE_KUNDEN)
+    for (let nummer = 0; nummer < EINGEHENDE_JE_FREMDEM; nummer += 1) {
+      const felder = { direction: "inbound", from: "+4915112340000", to: "+4930555000100", tenantId, provider: "telnyx" };
+      fremdeAnrufe.push((await store.beanspruecheEingehend({ felder, tenantId, weg: ANBIETER.ELEVENLABS })).id);
+    }
 }
 
-async function leereAnbieter(plaetze) {
-  for (let index = 0; index < 6; index += 1) await plaetze.freigeben(`${FREMD}_${index}`);
+async function leereAnbieter(sql) {
+  for (const callId of fremdeAnrufe) await beendeAnrufOhneLeitung(sql, callId);
 }
 
 async function baueStore() {
   const { store: echt, runner, db } = await makePgTestStore();
-  for (const kunde of ["kunde_a", "kunde_b", "kunde_neu", ...kunden(gesamt())]) await legeMandantAn(echt, kunde);
+  for (const kunde of ["kunde_a", "kunde_b", "kunde_neu", ...FREMDE_KUNDEN, ...kunden(gesamt())]) await legeMandantAn(echt, kunde);
   const basis = {
     countOutboundCallsSince: () => 0,
     tenantPrivateNumber: () => null,
@@ -111,7 +120,8 @@ async function mitRoute({ wandle = (plaetze) => plaetze, vorbereiten = async () 
   const attrappe = vorspannDiAttrappe();
   const { store, runner, db } = await baueStore();
   const plaetze = speicher.makePostgresLeitungsplaetze(runner);
-  await fuelleAnbieter(plaetze);
+  const sql = (text, werte) => db.query(text, werte);
+  await fuelleAnbieter(store);
   await vorbereiten(db);
   const leitungsplaetze = wandle(plaetze);
   const app = express();
@@ -178,7 +188,7 @@ async function mitRoute({ wandle = (plaetze) => plaetze, vorbereiten = async () 
     return rows[0].anzahl;
   };
   try {
-    return await lauf({ rufe, protokoll, attrappe, plaetze, angelegt, db });
+    return await lauf({ rufe, protokoll, attrappe, store, plaetze, angelegt, db, sql });
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
@@ -239,10 +249,10 @@ test("Gesamt: sind WARTENDE_GESAMT Anrufe eingereiht, lehnt die Route den naechs
 
 test("Ein beendeter Wartender gibt seinen Warteplatz frei, der naechste Anruf desselben Kunden wird wieder eingereiht", async () => {
   await mitRoute({
-    lauf: async ({ rufe, protokoll, plaetze }) => {
+    lauf: async ({ rufe, protokoll, sql }) => {
       for (let index = 0; index < jeKunde(); index += 1) await rufe("kunde_a");
       assert.equal((await rufe("kunde_a")).status, HTTP_TOO_MANY);
-      await plaetze.freigeben(protokoll.angerufen[0]);
+      await beendeAnrufOhneLeitung(sql, protokoll.angerufen[0]);
       assert.equal((await rufe("kunde_a")).status, HTTP_OK);
     },
   });
@@ -250,14 +260,14 @@ test("Ein beendeter Wartender gibt seinen Warteplatz frei, der naechste Anruf de
 
 test("Ein Wartender, der einen Platz bekommt, zaehlt nicht mehr als wartend", async () => {
   await mitRoute({
-    lauf: async ({ rufe, protokoll, plaetze }) => {
+    lauf: async ({ rufe, protokoll, store, plaetze, sql }) => {
       for (let index = 0; index < jeKunde(); index += 1) await rufe("kunde_a");
       assert.equal((await rufe("kunde_a")).status, HTTP_TOO_MANY);
-      await leereAnbieter(plaetze);
+      await leereAnbieter(sql);
       const [erster] = protokoll.angerufen;
       const belegt = await plaetze.belegenAusgehend(platzAnfrage(erster, "kunde_a"));
       assert.equal(belegt.entscheidung, LEITUNGSPLATZ_ENTSCHEIDUNG.FREI);
-      await fuelleAnbieter(plaetze);
+      await fuelleAnbieter(store);
       assert.equal((await rufe("kunde_a")).status, HTTP_OK);
     },
   });
@@ -325,9 +335,9 @@ test("Ein Warteplatz aus der Route laeuft nach WARTE_ABLAUF_S ab, damit ein verg
 
 test("Wartende aus der Route halten keinen Leitungsplatz und zaehlen weder gegen die Anbieter noch gegen laufende Anrufe des Kunden", async () => {
   await mitRoute({
-    lauf: async ({ rufe, protokoll, plaetze }) => {
+    lauf: async ({ rufe, protokoll, plaetze, sql }) => {
       for (let index = 0; index < jeKunde(); index += 1) assert.equal((await rufe("kunde_a")).status, HTTP_OK);
-      await leereAnbieter(plaetze);
+      await leereAnbieter(sql);
       assert.deepEqual([...(await plaetze.belegteAnrufe(protokoll.angerufen))], []);
       assert.deepEqual(await plaetze.belegung(), [
         { anbieter: ANBIETER.TELNYX, belegt: 0, kapazitaet: 100 },

@@ -229,28 +229,3 @@ test("S5: das Belegen wartet auf die Sperre eines anderen Prozesses und geht dan
     assert.equal((await wartend).status, HTTP_OK);
   });
 });
-
-test("S5: scheitert das Freigeben in der Datenbank, bleibt der Platz bis zum Ablauf belegt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  if (!postgresVorhanden()) return;
-  await mitZweiProzessen(
-    t,
-    async ({ a, b, anbieter, sql, aenderungen }) => {
-      assert.equal((await rufeAn(a, MANDANTEN[0])).status, HTTP_OK);
-      await startsBis(t, anbieter, 1);
-      const id = await konversationBis(sql, { t, aenderungen });
-      await aufgebautBis(sql, id, { t, aenderungen });
-      await sql("BEGIN");
-      await sql("LOCK TABLE leitungsplatz IN ACCESS EXCLUSIVE MODE");
-      try {
-        anbieter.beendeGespraech(id, GESPRAECH_ENDE);
-        await warteBis(t, { quellen: [a.ereignisse, b.ereignisse], kind: a.child, ausgabe: () => a.stdout }, () =>
-          [a, b].some((instanz) => /\[leitungsplaetze\] Platz nicht freigegeben, bleibt bis zum Ablauf belegt:/.test(instanz.stdout)),
-        );
-      } finally {
-        await sql("COMMIT");
-      }
-      assert.equal((await sql(PLATZ_ZEILEN_SQL)).rows[0].anzahl, 1);
-    },
-    { abholTaktMs: "200" },
-  );
-});

@@ -1,0 +1,196 @@
+---
+// „Dein Abo“ (/app/bezahlen). Alle Zustände stehen fertig im HTML, scripts/bezahlen/ansicht.js zeigt einen.
+// Beträge stehen nie hier, sie kommen aus der Stripe-Sitzung. Texte: lib/texte/bezahlen.js.
+import Rahmen from "../../layouts/Rahmen.astro";
+import Mengenbalken from "../../components/bezahlen/Mengenbalken.astro";
+import Fluegel from "../../components/bezahlen/Fluegel.astro";
+import Midas from "../../components/bezahlen/Midas.astro";
+import Verwaltung from "../../components/bezahlen/Verwaltung.astro";
+import BiText from "../../components/site/BiText.astro";
+import Marke from "../../components/site/Marke.astro";
+import { t } from "../../lib/i18n.js";
+import { CANCEL_PAGE_PATH } from "../../lib/routes.js";
+import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN } from "../../lib/subscribe.js";
+import "../../styles/bezahlen/bezahlen.css";
+
+const CONTACT = "kontakt@sundartha.com";
+---
+
+<Rahmen
+  noindex
+  title={t("buchen.seitentitel", "en")}
+  titleKey="buchen.seitentitel"
+  description={t("buchen.beschreibung", "en")}
+  descriptionKey="buchen.beschreibung"
+  schmal
+  randlos
+>
+<div class="kasse">
+  <div class="streifen" aria-hidden="true"></div>
+  <section class="saal" aria-label={t("buchen.bestellungAria", "en")} data-i18n-attr="aria-label:buchen.bestellungAria">
+    <div class="saal-kopf">
+      <Marke><img slot="fluegel" src="/assets/gestaltung/fluegel.png" alt="" width="159" height="240" /></Marke>
+      <a class="zurueck zurueck-oben" data-ansicht="bestellung" href="/#preise" data-i18n="buchen.zurueckPreise" hidden>{t("buchen.zurueckPreise", "en")}</a>
+      <a class="zurueck zurueck-oben" data-ansicht="abo" href="/app" data-i18n="buchen.zurueckKonto" hidden>{t("buchen.zurueckKonto", "en")}</a>
+    </div>
+    <div class="karte">
+      <div class="szene" aria-hidden="true"><span class="glow glow-gold"></span><span class="glow glow-rosa"></span><span class="glow glow-weiss"></span></div>
+      <h1>Hermes <em id="tarifName"></em></h1>
+      <p class="menge" data-ansicht="bestellung abo" hidden>
+        <Mengenbalken id="mengeBalken" />
+        <span id="menge"></span>
+        <span id="aboAbzeichen" class="abzeichen" data-ansicht="abo"></span>
+      </p>
+      <dl class="bestellung" data-ansicht="bestellung" hidden>
+        <div>
+          <dt data-i18n="buchen.jedenMonat">{t("buchen.jedenMonat", "en")}</dt>
+          <dd id="betragMonat"></dd>
+        </div>
+        <div>
+          <dt data-i18n="buchen.setupZeile">{t("buchen.setupZeile", "en")}</dt>
+          <dd id="betragSetup"></dd>
+        </div>
+        <div class="bestellung-heute">
+          <dt data-i18n="buchen.heute">{t("buchen.heute", "en")}</dt>
+          <dd id="betragHeute"></dd>
+        </div>
+      </dl>
+      <dl class="bestellung" data-ansicht="abo" hidden>
+        <div>
+          <dt data-i18n="buchen.jedenMonat">{t("buchen.jedenMonat", "en")}</dt>
+          <dd id="aboMonat"></dd>
+        </div>
+        <div id="aboZeit" hidden>
+          <dt>
+            <span data-i18n="buchen.gespraechszeit">{t("buchen.gespraechszeit", "en")}</span>
+            <span id="aboMass" class="mass" aria-hidden="true"><i /></span>
+          </dt>
+          <dd id="aboAnteil"></dd>
+        </div>
+        <div id="aboAbbuchung" class="bestellung-heute" hidden>
+          <dt></dt>
+          <dd></dd>
+        </div>
+        <div id="aboEndtag" class="bestellung-heute" hidden>
+          <dt data-i18n="buchen.endetAm">{t("buchen.endetAm", "en")}</dt>
+          <dd></dd>
+        </div>
+        <div id="aboOffenZeile" class="bestellung-heute" hidden>
+          <dt data-i18n="buchen.offen">{t("buchen.offen", "en")}</dt>
+          <dd></dd>
+        </div>
+      </dl>
+      <span class="rim" aria-hidden="true"></span>
+    </div>
+  </section>
+
+  <div class="zahlen">
+  <a class="zurueck zurueck-seite" data-ansicht="bestellung" href="/#preise" data-i18n="buchen.zurueckPreise" hidden>{t("buchen.zurueckPreise", "en")}</a>
+  <a class="zurueck zurueck-seite" data-ansicht="abo" href="/app" data-i18n="buchen.zurueckKonto" hidden>{t("buchen.zurueckKonto", "en")}</a>
+  <div id="aboMeldung" class="meldung" role="alert" tabindex="-1" hidden>
+    <p id="aboMeldungText"></p>
+    <p id="aboMeldungKontakt" hidden><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
+  </div>
+  <p data-ansicht="laden" role="status" data-i18n="buchen.laden">{t("buchen.laden", "en")}</p>
+
+    <form id="kauf" class="kauf" data-ansicht="bestellung" novalidate hidden>
+      <p id="zahlungGescheitert" class="hinweis" role="alert" data-i18n="buchen.zahlungGescheitert" hidden>{t("buchen.zahlungGescheitert", "en")}</p>
+      <div id="neukunde" hidden>
+        <h2 data-i18n="buchen.titel">{t("buchen.titel", "en")}</h2>
+        <p>
+          <span data-i18n="buchen.schonKonto">{t("buchen.schonKonto", "en")}</span>{" "}
+          <a data-anmelden href="/auth/login" data-i18n="buchen.anmelden">{t("buchen.anmelden", "en")}</a>
+        </p>
+      </div>
+      <div id="angaben" hidden>
+        <p>
+          <label for="name" data-i18n="buchen.name">{t("buchen.name", "en")}</label>
+          <input id="name" autocomplete="name" maxlength="150" aria-describedby="nameFehler" />
+          <span id="nameFehler" class="hinweis" data-i18n="buchen.nameFehlt" hidden>{t("buchen.nameFehlt", "en")}</span>
+        </p>
+        <p>
+          <label for="email" data-i18n="buchen.mail">{t("buchen.mail", "en")}</label>
+          <input id="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" aria-describedby="emailFehler" />
+          <span id="emailFehler" class="hinweis" data-i18n="buchen.mailFehlt" hidden>{t("buchen.mailFehlt", "en")}</span>
+        </p>
+      </div>
+      <div id="zahlungsfeld"></div>
+      <p id="zahlungsHinweis" class="hinweis" role="alert"></p>
+      <p id="nummernland" class="nummernland"></p>
+      <p id="kurz" class="kurz"></p>
+      <p class="haken">
+        <label>
+          <input id="zustimmung" type="checkbox" autocomplete="off" aria-describedby="zustimmungFehler" />
+          <span>
+            <span data-i18n="buchen.agb">I accept the <a href="/legal/terms">terms</a>.</span>{" "}
+            <span id="zustimmungText"></span>
+          </span>
+        </label>
+        <span id="zustimmungFehler" class="hinweis" data-i18n="buchen.hakenFehlt" hidden>{t("buchen.hakenFehlt", "en")}</span>
+      </p>
+      <p id="kaufMeldung" class="hinweis" role="alert"></p>
+      <div id="kontoHindernis" role="alert" hidden>
+        <p class="hinweis" data-i18n="buchen.kontoDa">{t("buchen.kontoDa", "en")}</p>
+        <p><a class="knopf" data-anmelden href="/auth/login" data-i18n="buchen.anmeldenWeiter">{t("buchen.anmeldenWeiter", "en")}</a></p>
+      </div>
+      <button id="kaufen" type="submit" data-i18n="buchen.kaufen">{t("buchen.kaufen", "en")}</button>
+    </form>
+
+  <div data-ansicht="nichtMoeglich" role="alert" hidden>
+    <p data-i18n="buchen.nichtMoeglich">{t("buchen.nichtMoeglich", "en")}</p>
+    <p><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
+  </div>
+
+  <div data-ansicht="unklar" role="alert" hidden>
+    <p data-i18n="buchen.unklar">{t("buchen.unklar", "en")}</p>
+    <p><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
+    <p><a href={CANCEL_PAGE_PATH}><BiText en={CANCEL_BUTTON_LABEL_EN} de={CANCEL_BUTTON_LABEL} /></a></p>
+  </div>
+
+  <div data-ansicht="standFehlt" role="alert" hidden>
+    <p data-i18n="buchen.standFehlt">{t("buchen.standFehlt", "en")}</p>
+    <p><button data-erneut type="button" data-i18n="buchen.erneut">{t("buchen.erneut", "en")}</button></p>
+    <p><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
+  </div>
+
+  <div data-ansicht="zahlungLaedtNicht" role="alert" hidden>
+    <p data-i18n="buchen.zahlungLaedtNicht">{t("buchen.zahlungLaedtNicht", "en")}</p>
+    <p><button data-erneut type="button" data-i18n="buchen.erneut">{t("buchen.erneut", "en")}</button></p>
+    <p><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
+  </div>
+
+  <div data-ansicht="kontoVorhanden" role="alert" hidden>
+    <p data-i18n="buchen.kontoNachZahlung">{t("buchen.kontoNachZahlung", "en")}</p>
+    <p><a href="/auth/login" data-i18n="buchen.anmelden">{t("buchen.anmelden", "en")}</a></p>
+    <p><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
+  </div>
+
+  <div data-ansicht="zahlungWirdGeprueft" role="status" hidden>
+    <p data-i18n="buchen.zahlungWirdGeprueft">{t("buchen.zahlungWirdGeprueft", "en")}</p>
+    <p><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
+  </div>
+
+  <div data-ansicht="kuendigenAnmelden" role="status" hidden>
+    <p data-i18n="buchen.kuendigenAngemeldet">{t("buchen.kuendigenAngemeldet", "en")}</p>
+    <p><a id="kuendigenAnmelden" class="knopf" href="/auth/login" data-i18n="buchen.kuendigenAnmelden">{t("buchen.kuendigenAnmelden", "en")}</a></p>
+    <p data-i18n="buchen.kuendigenOhneAnmeldung">{t("buchen.kuendigenOhneAnmeldung", "en")}</p>
+    <p><a href={CANCEL_PAGE_PATH}><BiText en={CANCEL_BUTTON_LABEL_EN} de={CANCEL_BUTTON_LABEL} /></a></p>
+  </div>
+
+  <div data-ansicht="keinAbo" role="status" hidden>
+    <p data-i18n="buchen.keinAbo">{t("buchen.keinAbo", "en")}</p>
+    <p><a href={CANCEL_PAGE_PATH}><BiText en={CANCEL_BUTTON_LABEL_EN} de={CANCEL_BUTTON_LABEL} /></a></p>
+    <p><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
+  </div>
+
+  <Verwaltung />
+  </div>
+
+  <Midas />
+  <Fluegel />
+</div>
+
+  <script>
+    import "../../scripts/bezahlen/ansicht.js";
+  </script>
+</Rahmen>

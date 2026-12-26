@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -36,11 +37,20 @@ function kontext(verteilung, eingaben = {}) {
   };
 }
 
-function testlauf(verteilung, eingaben) {
+function alsRepoMitElternteil(ordner) {
+  const git = (...argumente) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...argumente], { cwd: ordner });
+  git("init", "-q");
+  git("commit", "-q", "--allow-empty", "-m", "Basis");
+  git("add", ".");
+  git("commit", "-qm", "Testdateien");
+}
+
+async function testlauf(verteilung, eingaben) {
   const platz = arbeitsplatz("ci-aufruf-tests");
   plaetze.push(platz);
   schreibeDateien(platz.arbeit, DATEIEN);
-  const lauf = jobAusfuehren(WORKFLOW, "tests", { kontext: kontext(verteilung, eingaben), platz });
+  alsRepoMitElternteil(platz.arbeit);
+  const lauf = await jobAusfuehren(WORKFLOW, "tests", { kontext: kontext(verteilung, eingaben), platz });
   const dauerPfad = join(platz.arbeit, DAUER_DATEI);
   const dauern = existsSync(dauerPfad) ? JSON.parse(readFileSync(dauerPfad, "utf8")) : undefined;
   const protokoll = lauf.gelaufen.map(({ schritt, ausgabe }) => `${schritt.name}: ${ausgabe}`).join("\n");
@@ -51,8 +61,8 @@ function testSchritt(lauf) {
   return lauf.gelaufen.find(({ schritt }) => String(schritt.run ?? "").includes("$TEST_BEFEHL"));
 }
 
-test("Im Aufruf startet tests inputs.test_befehl mit den Dateien des eigenen Teils und schreibt die Dauern nach dauer-<teil>.json", () => {
-  const lauf = testlauf([["maschine/rot.test.mjs"], ["maschine/gruen-1.test.mjs", "maschine/gruen-2.test.mjs"]]);
+test("Im Aufruf startet tests inputs.test_befehl mit den Dateien des eigenen Teils und schreibt die Dauern nach dauer-<teil>.json", async () => {
+  const lauf = await testlauf([["maschine/rot.test.mjs"], ["maschine/gruen-1.test.mjs", "maschine/gruen-2.test.mjs"]]);
   assert.ok(lauf.gelaufen.some(({ schritt }) => istHermesCheckout(schritt)), "tests checkt im Aufruf hermes ein zweites Mal aus");
   assert.ok(testSchritt(lauf), `Im Aufruf läuft ein Schritt mit $TEST_BEFEHL:\n${lauf.protokoll}`);
   assert.equal(lauf.rot, false, `Teil 2 mit zwei grünen Dateien ist grün, die rote Datei aus Teil 1 läuft nicht:\n${lauf.protokoll}`);
@@ -60,15 +70,15 @@ test("Im Aufruf startet tests inputs.test_befehl mit den Dateien des eigenen Tei
   for (const dauer of Object.values(lauf.dauern)) assert.ok(Number.isFinite(dauer) && dauer >= 0, `Jede Dauer ist eine Zahl ≥ 0 in Millisekunden, erhalten ${dauer}`);
 });
 
-test("Im Aufruf ist tests rot, wenn eine Testdatei des Teils rot ist", () => {
-  const lauf = testlauf([["maschine/gruen-1.test.mjs"], ["maschine/gruen-2.test.mjs", "maschine/rot.test.mjs"]]);
+test("Im Aufruf ist tests rot, wenn eine Testdatei des Teils rot ist", async () => {
+  const lauf = await testlauf([["maschine/gruen-1.test.mjs"], ["maschine/gruen-2.test.mjs", "maschine/rot.test.mjs"]]);
   assert.ok(testSchritt(lauf), `Im Aufruf läuft ein Schritt mit $TEST_BEFEHL:\n${lauf.protokoll}`);
   assert.equal(testSchritt(lauf).status === 0, false, "Der Testschritt ist rot");
   assert.equal(lauf.rot, true, "Eine rote Testdatei macht den Job tests rot");
 });
 
-test("Im Aufruf nimmt tests den Befehl aus inputs.test_befehl", () => {
-  const lauf = testlauf([["maschine/rot.test.mjs"], ["maschine/gemischt.test.mjs"]], { test_befehl: "node --test --test-name-pattern=gruen" });
+test("Im Aufruf nimmt tests den Befehl aus inputs.test_befehl", async () => {
+  const lauf = await testlauf([["maschine/rot.test.mjs"], ["maschine/gemischt.test.mjs"]], { test_befehl: "node --test --test-name-pattern=gruen" });
   assert.ok(testSchritt(lauf), `Im Aufruf läuft ein Schritt mit $TEST_BEFEHL:\n${lauf.protokoll}`);
   assert.equal(lauf.rot, false, `Mit dem Befehl aus inputs.test_befehl läuft nur der grüne Test:\n${lauf.protokoll}`);
   assert.equal(umgebungVon(testSchritt(lauf).schritt, kontext([[], []], { test_befehl: "x" })).TEST_BEFEHL, "x", "TEST_BEFEHL kommt über env aus inputs.test_befehl");

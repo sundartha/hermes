@@ -1,6 +1,7 @@
 ---
 // Kopfband des Kundenbereichs (vorlage/handy/dashboard.html). Alles mit Kundendaten füllt kopfband.js.
 import "../../styles/kundenbereich/kopfband.css";
+import AssistentLogo from "../startseite/AssistentLogo.astro";
 import { LOGIN_URL } from "../../lib/routes.js";
 import { t } from "../../lib/i18n.js";
 ---
@@ -27,12 +28,23 @@ import { t } from "../../lib/i18n.js";
           <span class="kb-ziffern-nr" id="kb-nummer-ziffern"></span>
           <button class="kb-kopieren" id="kb-nummer-kopieren" type="button"></button>
         </div>
+        <p class="kb-land" id="kb-nummer-land" hidden></p>
         <p class="kb-hinweis" id="kb-nummer-hinweis" aria-live="polite"></p>
         <p class="kb-stand" id="kb-nummer-stand" aria-live="polite" hidden></p>
         <a class="kb-kontakt" id="kb-nummer-kontakt" href="mailto:kontakt@sundartha.com" data-i18n="konto.schreibUns" hidden>{t("konto.schreibUns", "en")}</a>
       </section>
       <slot />
     </div>
+
+    <button class="kb-knopf kb-verbinden" id="kb-verbinden" type="button" aria-haspopup="dialog" hidden>
+      <span class="kb-logos">
+        <AssistentLogo name="openai" />
+        <AssistentLogo name="claude" />
+        <AssistentLogo name="gemini" datei="gemini-farbe" />
+        <AssistentLogo name="muse" />
+      </span>
+      <span data-i18n="vb.knopf">{t("vb.knopf", "en")}</span>
+    </button>
 
     <section class="kb-anmelden" id="kb-anmelden" hidden>
       <h1 id="kb-anmelden-titel" data-i18n="konto.anmeldenTitel">{t("konto.anmeldenTitel", "en")}</h1>

@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { test } from "node:test";
+import { after, before, test } from "node:test";
 
 import { vorabBauen } from "../../scripts/anruf-probe/vorab.mjs";
-import { ROOT, mcpPost, seedState, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
+import { ROOT, seedState, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import {
   agentAntwort,
@@ -23,6 +22,8 @@ import {
   PROBE_ZUGANG_SCHLUESSEL as TOKEN,
   PROBE_ZUGANG_SCHLUESSEL_ABWEICHEND as ABWEICHEND,
 } from "../gemeinsam/erfundene-geheimnisse.js";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 import { starteAttrappe } from "./attrappen-server.js";
 
 const PFAD = "/intern/probe/mcp";
@@ -36,7 +37,7 @@ const GUT = Object.freeze({ status: "active", ownerName: "Probe GmbH", firstName
 const SOLL = Object.freeze({ auftraggeber: "Probe GmbH", vorname: "Anna" });
 const NICHT_LESBAR = ["agent_nicht_lesbar"];
 const ELEVENLABS_HOECHSTDAUER_S = 7200;
-const LAUF_FRIST_MS = 60_000;
+const ZEITGRENZE_MS = 120_000;
 const ABWEICHUNGEN = Object.freeze([
   ["agent.language", "de"],
   ["agent.first_message", "Ist-Eroeffnung-vom-Dashboard"],
@@ -68,25 +69,81 @@ function abweichend(paare) {
   return konfiguration;
 }
 
-async function mitDienst({ antworten, owner = GUT, env = {} }, lauf) {
+async function starteDienst({ antworten, env = {} }) {
   const agent = await starteProbeAgent(antworten);
-  const srv = await starteHermesAufPglite({
-    env: { HERMES_PROBE_TOKEN: TOKEN, MULTI_TENANT: "true", ...EL_OUTBOUND_BOOT_ENV, ELEVENLABS_API_BASE: agent.url, ...env },
-    seed: seedState({ tenants: [{ id: "owner", ...owner }], numbers: [BETREIBER_NUMMER] }),
-    ownerNumber: null,
-  });
+  try {
+    const srv = await starteHermesAufPglite({
+      env: { HERMES_PROBE_TOKEN: TOKEN, MULTI_TENANT: "true", ...EL_OUTBOUND_BOOT_ENV, ELEVENLABS_API_BASE: agent.url, ...env },
+      seed: seedState({ tenants: [{ id: "owner", ...GUT }], numbers: [BETREIBER_NUMMER] }),
+      ownerNumber: null,
+    });
+    const stop = async () => {
+      await srv.stop();
+      await agent.close();
+    };
+    return { srv, agent, stop };
+  } catch (fehler) {
+    await agent.close();
+    throw fehler;
+  }
+}
+
+function anfragenAn(srv, adresse) {
   const senden = (params = SOLL, token = TOKEN) =>
-    mcpPost(`${srv.localUrl}${PFAD}`, token, { jsonrpc: "2.0", id: 3, method: "probe/voraussetzungen", params });
+    abrufMitFrist(`${srv.localUrl}${PFAD}`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        authorization: `Bearer ${token}`,
+        "x-forwarded-for": adresse,
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 3, method: "probe/voraussetzungen", params }),
+    });
   const maengel = async () => {
     const antwort = await senden();
     assert.equal(antwort.status, HTTP_OK);
     return (await antwort.json()).result.maengel;
   };
+  return { senden, maengel };
+}
+
+let dienst;
+let fall;
+let fallNummer = 0;
+
+function antwortDesFalls() {
+  fall.abrufe.push(dienst.agent.abrufe.at(-1));
+  return fall.antworten(fall.abrufe.length);
+}
+
+before(async () => {
+  dienst = await starteDienst({ antworten: antwortDesFalls });
+});
+after(() => dienst?.stop());
+
+const benenneBetreiber = ({ ownerName = null, firstName = null }) =>
+  dienst.srv.sql("UPDATE tenant SET owner_name = $1, first_name = $2 WHERE id = 'owner'", [ownerName, firstName]);
+
+const eigeneAdresseGegenDasAbrufLimit = (nummer) => `203.0.113.${nummer}`;
+
+async function mitDienst({ antworten = () => agentAntwort(), owner = GUT }, lauf) {
+  fallNummer += 1;
+  fall = { antworten, abrufe: [] };
+  await benenneBetreiber(owner);
   try {
-    await lauf({ srv, senden, maengel, abrufe: agent.abrufe });
+    await lauf({ srv: dienst.srv, ...anfragenAn(dienst.srv, eigeneAdresseGegenDasAbrufLimit(fallNummer)), abrufe: fall.abrufe });
   } finally {
-    await srv.stop();
-    await agent.close();
+    await benenneBetreiber(GUT);
+  }
+}
+
+async function mitEigenemDienst({ antworten, env }, lauf) {
+  const { srv, agent, stop } = await starteDienst({ antworten, env });
+  try {
+    await lauf({ ...anfragenAn(srv, eigeneAdresseGegenDasAbrufLimit(1)), abrufe: agent.abrufe });
+  } finally {
+    await stop();
   }
 }
 
@@ -118,14 +175,14 @@ const produktionsAgent = () => agentAntwort(agentDateiKonfiguration("produktion.
 
 test("Agent-Einstellung: der Produktions-Agent wird gegen produktion.json geprüft, auch wenn staging.json ein anderes Modell trägt", async () => {
   assert.notEqual(agentDateiKonfiguration("produktion.json").tts.model_id, NUR_STAGING_MODELL);
-  await mitDienst({ antworten: produktionsAgent, env: mitAndererStagingStimme(PRODUKTION_ID) }, async ({ maengel, abrufe }) => {
+  await mitEigenemDienst({ antworten: produktionsAgent, env: mitAndererStagingStimme(PRODUKTION_ID) }, async ({ maengel, abrufe }) => {
     assert.deepEqual(await maengel(), []);
     assert.equal(abrufe[0].pfad, `/v1/convai/agents/${PRODUKTION_ID}`);
   });
 });
 
 test("Agent-Einstellung: der Staging-Agent wird gegen staging.json geprüft, nicht gegen produktion.json", async () => {
-  await mitDienst({ antworten: produktionsAgent, env: mitAndererStagingStimme(STAGING_ID) }, async ({ maengel }) => {
+  await mitEigenemDienst({ antworten: produktionsAgent, env: mitAndererStagingStimme(STAGING_ID) }, async ({ maengel }) => {
     assert.deepEqual(await maengel(), ["agent_weicht_ab:tts.model_id"]);
   });
 });
@@ -182,7 +239,7 @@ test("Agent-Einstellung: Felder außerhalb der Liste dürfen abweichen", async (
 
 test("Agent-Einstellung: Mängel von Mandant und Agent stehen zusammen in einer Antwort", async () => {
   const konfiguration = abweichend([ABWEICHUNGEN[0], ABWEICHUNGEN.at(-1)]);
-  await mitDienst({ antworten: () => agentAntwort(konfiguration), owner: { status: "active" } }, async ({ maengel }) => {
+  await mitDienst({ antworten: () => agentAntwort(konfiguration), owner: {} }, async ({ maengel }) => {
     assert.deepEqual(await maengel(), [
       "auftraggeber_fehlt",
       "vorname_weicht_ab",
@@ -252,12 +309,9 @@ async function starteAlarmweg(status, antwort) {
   return { ...attrappe, empfangen };
 }
 
-function probeProzess(env) {
-  return new Promise((fertig) => {
-    execFile("node", ["scripts/anruf-probe/probe.mjs"], { env, timeout: LAUF_FRIST_MS }, (fehler, stdout, stderr) =>
-      fertig({ code: fehler?.code ?? 0, ausgabe: stdout + stderr }),
-    );
-  });
+async function probeProzess(env) {
+  const { status: code, stdout, stderr } = await skriptLauf("probe.mjs", ["node", "scripts/anruf-probe/probe.mjs"], { env });
+  return { code, ausgabe: stdout + stderr };
 }
 
 async function probeAmDienst(antworten) {
@@ -303,13 +357,13 @@ function erwarteRotOhneAnruf(lauf, namen) {
   assert.ok(body.includes(`ist nicht gelaufen: ${namen} (Commit `), body);
 }
 
-test("Probe: weicht der Staging-Agent ab, ist sie rot, nennt jedes Feld, ruft nicht an und meldet einmal", async () => {
+test("Probe: weicht der Staging-Agent ab, ist sie rot, nennt jedes Feld, ruft nicht an und meldet einmal", { timeout: ZEITGRENZE_MS }, async () => {
   const lauf = await probeAmDienst(() => agentAntwort(abweichend(ABWEICHUNGEN)));
   erwarteRotOhneAnruf(lauf, ALLE_NAMEN.join(","));
   assert.equal(JSON.stringify([lauf.slack, lauf.github, lauf.ausgabe]).includes("ist_stimme"), false);
 });
 
-test("Probe: antwortet der Anbieter auch beim zweiten Versuch nicht, heißt es innerhalb der Abfrage-Frist agent_nicht_lesbar", async () => {
+test("Probe: antwortet der Anbieter auch beim zweiten Versuch nicht, heißt es innerhalb der Abfrage-Frist agent_nicht_lesbar", { timeout: ZEITGRENZE_MS }, async () => {
   const lauf = await probeAmDienst(() => null);
   erwarteRotOhneAnruf(lauf, "agent_nicht_lesbar");
   assert.equal(lauf.abrufe, 2);

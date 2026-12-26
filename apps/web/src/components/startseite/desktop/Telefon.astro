@@ -1,0 +1,44 @@
+---
+// Das klingelnde Telefon, nach vorlage/desktop. Annehmen und das Gesprächsbild bedient
+// scripts/startseite/annehmen.js. Alles außer den beiden Knöpfen und dem Gespräch ist Schmuck.
+import Geraet from "../Geraet.astro";
+import Gespraech from "../Gespraech.astro";
+import Schieber from "../Schieber.astro";
+import Text from "../../geschichte/Text.astro";
+import { t } from "../../../lib/i18n.js";
+import "../../../styles/startseite/desktop/telefon.css";
+import "../../../styles/startseite/desktop/gespraech.css";
+
+const PEGEL = 13;
+const mitte = (PEGEL - 1) / 2;
+const balken = Array.from({ length: PEGEL }, (_, i) => `--m: ${(1 - Math.abs(i - mitte) / mitte).toFixed(2)}; --i: ${i}`);
+---
+
+<div class="telefon" role="group" aria-label={t("start.handyAria", "en")} data-i18n-attr="aria-label:start.handyAria">
+  <div class="hy-ort">
+    <Geraet>
+      <div class="hy-unten">
+        <div class="hy-mini" aria-hidden="true">
+          <div>
+            <b><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7"/><path d="M12 9.5V13l2.2 1.6M5 4.5 2.8 6.5M19 4.5l2.2 2"/></svg></b>
+            <Text schluessel="start.erinnern" />
+          </div>
+          <div>
+            <b><svg viewBox="0 0 24 24"><path d="M12 4c4.7 0 8.5 3.1 8.5 7s-3.8 7-8.5 7c-1 0-2-.1-2.9-.4L4.5 19.5l1.2-3.6C4.3 14.6 3.5 12.9 3.5 11c0-3.9 3.8-7 8.5-7z"/></svg></b>
+            <Text schluessel="start.nachricht" />
+          </div>
+        </div>
+        <Schieber />
+      </div>
+      <Gespraech>
+        <div class="hg-pegel" aria-hidden="true">
+          {balken.map((stil) => <i style={stil}></i>)}
+        </div>
+        <button type="button" class="hg-taste hg-stumm" slot="stumm" aria-pressed="false" disabled>
+          <b><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/><path class="hg-strich" d="M4.5 4.5l15 15"/></svg></b>
+          <Text schluessel="ruf.stumm" />
+        </button>
+      </Gespraech>
+    </Geraet>
+  </div>
+</div>

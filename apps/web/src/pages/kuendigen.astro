@@ -1,21 +1,17 @@
 ---
-// § 312k BGB verlangt eine staendig verfuegbare, unmittelbar und leicht zugaengliche
-// Kuendigungsmoeglichkeit - im eingeloggten Kundenbereich allein waere das strittig.
-// Diese Seite ist deshalb OEFFENTLICH (kein Login noetig, um sie zu ERREICHEN) und
-// erklaert den Weg; der eigentliche Kuendigungsvorgang selbst braucht weiterhin eine
-// Identitaet (Direktlink ins Kundenportal, GET /api/self-service/billing/portal hinter Anmeldung) - OHNE
-// Identitaetspruefung koennte sonst jeder fremde Vertraege kuendigen. Ruhende Fassung
-// im Stil von so-funktionierts.astro/impressum.astro (Hermes-Huelle, KEIN eigener
-// Login-Flow hier). Der Inhalt steht in components/site/CancelInfo.astro - derselbe
-// Text erscheint als Reiter im Rechts-Blatt der Startseite.
-import Hermes from "../layouts/Hermes.astro";
+import Unterseite from "../layouts/Unterseite.astro";
 import CancelInfo from "../components/site/CancelInfo.astro";
+import "../styles/lang-only.css";
+import { t } from "../lib/i18n.js";
 ---
 
-<Hermes
-  title="Verträge kündigen — Hermes von Sundartha"
-  description="So kündigst du deinen Hermes-Vertrag: über die Schaltfläche im Kundenbereich oder formlos per E-Mail."
+<Unterseite
+  title={t("kuendigen.titel", "en")}
+  titleKey="kuendigen.titel"
+  description={t("kuendigen.beschreibung", "en")}
+  descriptionKey="kuendigen.beschreibung"
 >
-  <h1 class="doc-title" slot="head">Verträge <em>kündigen</em>.</h1>
-  <CancelInfo />
-</Hermes>
+  <h1 slot="titel" data-i18n="kuendigen.ueberschrift">{t("kuendigen.ueberschrift", "en")}</h1>
+  <div data-lang-only="en"><CancelInfo lang="en" /></div>
+  <div data-lang-only="de"><CancelInfo lang="de" /></div>
+</Unterseite>

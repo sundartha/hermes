@@ -1,4 +1,5 @@
 import { STIMMEN_ANZAHL_META_KEY } from "../ui/widgets/gemeinsam/woerterbuch.ts";
+import { AUSWERTUNG } from "../begriffe/auswertung.ts";
 import { anrufAusgewertet, mapStatus, resultCardView } from "../begriffe/call-result.ts";
 import { maskRestrictedText } from "../restricted-data.ts";
 import { failureReasonBase } from "../begriffe/failure-reason.ts";
@@ -40,7 +41,10 @@ function maskedOrNull(text: string | null): string | null {
   return text === null ? null : maskRestrictedText(text);
 }
 
-const ausgewertet = (call: AnrufAnsicht): boolean => anrufAusgewertet(call);
+const ergebnisSteht = (call: AnrufAnsicht): boolean =>
+  call.auswertung ? call.auswertung !== AUSWERTUNG.OFFEN : anrufAusgewertet(call);
+
+const ergebnisKommtNoch = (call: AnrufAnsicht): boolean => call.auswertung === AUSWERTUNG.OFFEN;
 
 interface TerminDaten { confirmed: boolean; at: string | null; confirmed_by: string | null }
 
@@ -51,11 +55,10 @@ export function terminAlsDaten(call: AnrufAnsicht): TerminDaten | null {
 }
 
 export function pickTranscript(callId: string, call: AnrufAnsicht): ReturnType<typeof ergebnisZustand> & MaskierteKarte & { call_id: string; result_summary: string | null; result_pending: boolean; objective_achieved: unknown; appointment: TerminDaten | null } {
-  const ergebnisDa = ausgewertet(call);
   return {
     call_id: callId,
-    result_summary: ergebnisDa && typeof call.summary === "string" && call.summary !== "" ? maskRestrictedText(call.summary) : null,
-    result_pending: !ergebnisDa && mapStatus(call) !== "failed",
+    result_summary: ergebnisSteht(call) && typeof call.summary === "string" && call.summary !== "" ? maskRestrictedText(call.summary) : null,
+    result_pending: ergebnisKommtNoch(call),
     objective_achieved: call.objectiveAchieved ?? "unclear",
     appointment: terminAlsDaten(call),
     ...ergebnisZustand(call),

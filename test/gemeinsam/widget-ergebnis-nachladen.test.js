@@ -96,7 +96,7 @@ function widgetImBrowser(sprache) {
 async function wartendesErgebnisAusMcp(sprache) {
   const gateway = http.createServer((_anfrage, antwort) => {
     antwort.setHeader("content-type", "application/json");
-    antwort.end(JSON.stringify({ status: "completed", summary: null, transcript: [], language: sprache }));
+    antwort.end(JSON.stringify({ status: "completed", auswertung: "offen", summary: null, transcript: [], language: sprache }));
   });
   await new Promise((fertig) => gateway.listen(0, "127.0.0.1", fertig));
   const vorher = process.env.GATEWAY_URL;

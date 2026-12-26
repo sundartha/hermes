@@ -60,6 +60,8 @@ services:
         sync: false
       - key: ELEVENLABS_MODEL
         value: "eleven_v3_conversational"
+      - key: ELEVENLABS_PLAETZE
+        value: "10"
       - key: ELEVENLABS_PLAY_TTS_ENABLED
         value: "true"
       - key: ELEVENLABS_SYNTH_TIMEOUT_MS
@@ -94,6 +96,8 @@ services:
         value: "deepseek"
       - key: MAIL_FROM
         sync: false
+      - key: MAX_CALLS_PER_HOUR
+        value: "20"
       - key: MAX_NUMBERS
         value: "999999999"
       - key: MCP_AUTH
@@ -222,10 +226,7 @@ services:
         value: "max-age=15552000; includeSubDomains"
       - path: /*
         name: Content-Security-Policy
-        value: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://app.sundartha.com; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
-      - path: /assets/hermes_olymp_v2.mp4
-        name: Cache-Control
-        value: "public, max-age=31536000, immutable"
+        value: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://app.sundartha.com https://api.elevenlabs.io https://livekit.rtc.elevenlabs.io wss://livekit.rtc.elevenlabs.io; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
 
 databases:
   - name: hermes-db

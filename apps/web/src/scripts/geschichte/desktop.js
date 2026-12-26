@@ -1,3 +1,6 @@
 import { starte } from "./ablauf.js";
 
-starte("desktop");
+const geschichte = starte("desktop");
+
+export const fuehrung = () => geschichte?.fuehrung() ?? null;
+export const zeigeErneut = () => geschichte?.zeige(geschichte.stand);

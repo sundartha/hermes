@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -8,10 +7,15 @@ import { fileURLToPath } from "node:url";
 import pg from "pg";
 
 import { adresseFuer, mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { eineZeile, tabelle } from "../helpers/abfragen-tabelle.js";
-import { GRUEN, laeuft, laufendeSchritte, ROT, runnerUmgebung, workflow } from "../helpers/workflow-ausdruck.js";
+import { artJobs, ladeLasttest, VON_HAND } from "../helpers/lasttest-reihe.js";
+import { GRUEN, laeuft, ROT, runnerUmgebung } from "../helpers/workflow-ausdruck.js";
 import { datenbankAdresse, neuePgliteMitAbfragestatistik } from "../pglite-helfer.js";
+import { STAGING_ARTEN } from "../../scripts/last/arten.mjs";
+import { zaehleBestand } from "../../scripts/last/bestand-datenbank.mjs";
+import { K6_GESTARTET, starteLauf } from "./staging-welt.js";
 
 const SKRIPT = "scripts/last/abfragen.mjs";
 const WURZEL = fileURLToPath(new URL("../../", import.meta.url));
@@ -29,7 +33,7 @@ const HOECHSTENS_ZEICHEN = 200;
 const LEBENSZEICHEN_MS = 10_000;
 const LESERECHT_FRIST_MS = 20_000;
 const RUNDUNG_MS = 0.51;
-const PROZESS_FRIST_MS = 60_000;
+const ZEITGRENZE_MS = 120_000;
 const VERBORGEN = "<insufficient privilege>";
 const IN_DIESER_DATENBANK = "dbid = (SELECT oid FROM pg_database WHERE datname = current_database())";
 
@@ -64,7 +68,7 @@ async function laufe(t, modus, { oeffneDatenbank, warte = async () => undefined 
   return { ...lauf, grund: ziel.grund(), zusammenfassung: ziel.zusammenfassung(), alles: [lauf.meldung, ...gesagt, ziel.dateien()].join("\n") };
 }
 
-function oeffnerFuer(adresse, { rolle, stoere, liefere = (antwort) => antwort } = {}) {
+function oeffnerFuer(adresse, { rolle, stoere, liefere = (antwort) => antwort, mitBestand = false } = {}) {
   return async () => {
     const verbindung = new pg.Client({ connectionString: adresse });
     verbindung.on("error", () => undefined);
@@ -75,6 +79,7 @@ function oeffnerFuer(adresse, { rolle, stoere, liefere = (antwort) => antwort } 
         stoere?.(text);
         return liefere(await verbindung.query(text, werte));
       },
+      ...(mitBestand && { zaehleBestand: () => zaehleBestand(verbindung) }),
       schliessen: () => verbindung.end().catch(() => undefined),
     };
   };
@@ -392,12 +397,12 @@ test("Scheitert das Lesen nach dem Lauf, nennt die Zusammenfassung den Grund, un
   ohneAdresse(lauf.alles);
 });
 
-function starte(t, modus, adresse) {
+async function starte(t, modus, adresse) {
   const ziel = ablage(t);
   const umgebung = { ...ziel.umgebung, STAGING_DATENBANK_URL: adresse };
   if (adresse === undefined) delete umgebung.STAGING_DATENBANK_URL;
-  const lauf = spawnSync(process.execPath, [SKRIPT, modus], { cwd: WURZEL, env: runnerUmgebung(umgebung), encoding: "utf8", timeout: PROZESS_FRIST_MS });
-  return { code: lauf.status, meldung: lauf.stderr, grund: ziel.grund(), zusammenfassung: ziel.zusammenfassung(), alles: lauf.stdout + lauf.stderr + ziel.dateien() };
+  const lauf = await skriptLauf(`${SKRIPT} ${modus}`, [process.execPath, SKRIPT, modus], { cwd: WURZEL, env: runnerUmgebung(umgebung) });
+  return { code: lauf.status, meldung: lauf.stderr, grund: ziel.grund(), zusammenfassung: ziel.zusammenfassung(), alles: lauf.ausgabe + ziel.dateien() };
 }
 
 for (const [name, adresse, grund] of [
@@ -405,67 +410,102 @@ for (const [name, adresse, grund] of [
   ["Ist die Datenbank nicht erreichbar", UNERREICHBAR, "datenbank_nicht_erreichbar"],
   ["Schwächt die Adresse TLS ab", `${UNERREICHBAR}?sslmode=disable`, "datenbank_ohne_tls"],
 ]) {
-  test(`${name}, bricht der Schritt vor dem Lastlauf ab und verrät die Adresse nicht`, (t) => {
-    const lauf = starte(t, "zuruecksetzen", adresse);
+  test(`${name}, bricht der Schritt vor dem Lastlauf ab und verrät die Adresse nicht`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const lauf = await starte(t, "zuruecksetzen", adresse);
     pruefeAbbruch(lauf, grund);
     ohneAdresse(lauf.alles);
   });
 }
 
-test("Ist die Datenbank nach dem Lastlauf nicht erreichbar, endet der Schritt grün, nennt den Grund und verrät die Adresse nicht", (t) => {
-  const lauf = starte(t, "melden", UNERREICHBAR);
+test("Ist die Datenbank nach dem Lastlauf nicht erreichbar, endet der Schritt grün, nennt den Grund und verrät die Adresse nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const lauf = await starte(t, "melden", UNERREICHBAR);
   assert.equal(lauf.code, 0, lauf.meldung);
   assert.match(lauf.zusammenfassung, /Datenbankabfragen nicht gemessen: datenbank_nicht_erreichbar/);
   ohneAdresse(lauf.alles);
 });
 
-const STAGING = workflow("staging.yml");
-const LASTLAUF = STAGING.jobs.lastlauf;
-const HANDSTART = STAGING.on.workflow_dispatch;
+const LASTLAEUFE = artJobs(ladeLasttest());
 const ABGEBROCHEN = { always: () => true, success: () => false, failure: () => false, cancelled: () => true };
-const K6 = "node scripts/last/staging.mjs k6";
 
-function schrittMit(befehl) {
-  const stelle = LASTLAUF.steps.findIndex(({ run }) => String(run ?? "").includes(befehl));
-  assert.notEqual(stelle, -1, `der Job lastlauf in staging.yml führt ${befehl} aus`);
-  return { stelle, schritt: LASTLAUF.steps[stelle] };
+function schrittMit(art, befehl) {
+  const { job } = LASTLAEUFE.find((lastlauf) => lastlauf.art === art) ?? assert.fail(`der Ablauf „Lasttest“ hat einen Job für ${art}`);
+  const stelle = job.steps.findIndex(({ run }) => String(run ?? "").includes(befehl));
+  assert.notEqual(stelle, -1, `der Job für ${art} in lasttest.yml führt ${befehl} aus`);
+  return { job, stelle, schritt: job.steps[stelle] };
 }
 
-function schritteDesLastlaufs() {
-  const vorher = schrittMit(`node ${SKRIPT} zuruecksetzen`);
-  const k6 = schrittMit(K6);
-  const nachher = schrittMit(`node ${SKRIPT} melden`);
-  return { vorher, k6, nachher };
+const k6Schritt = (art) => schrittMit(art, "node scripts/last/staging.mjs k6");
+const umstellSchritt = (art) => schrittMit(art, "node scripts/last/modus.mjs last");
+const zugaengeVon = ({ env }) => Object.fromEntries(Object.entries(env).filter(([, wert]) => /\b(?:secrets|vars)\./.test(wert)));
+const meldeSchritt = (art) => schrittMit(art, `node ${SKRIPT} melden`);
+
+function jobAusgaben(text) {
+  const paare = [...text.matchAll(/^(\w+)=(.*)$/gm)];
+  return Object.fromEntries(paare.map(([, name, wert]) => [name, wert]));
 }
 
-const kontext = (art, id, outcome) => ({ inputs: { lastlauf: true, art }, steps: { [id]: { outcome, conclusion: outcome } } });
+function meldenLaeuft(art, { ausgaben, outcome, status }) {
+  const { id } = k6Schritt(art).schritt;
+  assert.ok(id, "der Schritt des Lastlaufs hat eine id, damit das Melden seine Ausgabe lesen kann");
+  const steps = { [id]: { outcome, conclusion: outcome, outputs: jobAusgaben(ausgaben) } };
+  return laeuft(meldeSchritt(art).schritt.if, { ...VON_HAND(art), steps }, status);
+}
 
-test("Jede Art von Lastlauf setzt die Statistik vorher zurück und meldet nachher, auch wenn er rot endet oder abbricht", () => {
-  const { vorher, k6, nachher } = schritteDesLastlaufs();
-  assert.ok(vorher.stelle < k6.stelle && k6.stelle < nachher.stelle, "erst zurücksetzen, dann k6, dann melden");
-  for (const art of HANDSTART.inputs.art.options) {
-    assert.ok(laeuft(vorher.schritt.if, kontext(art), GRUEN), `${art}: zurücksetzen`);
-    for (const [ende, status] of Object.entries({ grün: GRUEN, rot: ROT, abgebrochen: ABGEBROCHEN })) {
-      assert.ok(laeuft(nachher.schritt.if, kontext(art, vorher.schritt.id, "success"), status), `${art} endet ${ende}: melden läuft`);
-    }
-  }
+async function lastlaufMitAusgaben(t, art, fall) {
+  const { umgebung } = ablage(t);
+  const lies = () => (existsSync(umgebung.GITHUB_OUTPUT) ? readFileSync(umgebung.GITHUB_OUTPUT, "utf8") : "");
+  let beimStart;
+  const lauf = await starteLauf(t, { art, umgebung: { GITHUB_OUTPUT: umgebung.GITHUB_OUTPUT }, beiK6: () => (beimStart = lies()), ...fall });
+  return { ...lauf, beimStart, amEnde: lies() };
+}
+
+for (const art of STAGING_ARTEN) {
+  test(`Lastlauf ${art}: ist k6 gestartet, werden die teuersten Abfragen gemeldet, auch wenn k6 rot endet oder der Lauf abgebrochen wird`, async (t) => {
+    const { beimStart, amEnde } = await lastlaufMitAusgaben(t, art);
+    assert.ok(k6Schritt(art).stelle < meldeSchritt(art).stelle, "gemeldet wird nach dem Lastlauf");
+    assert.ok(meldenLaeuft(art, { ausgaben: beimStart, outcome: "success", status: GRUEN }), "grün");
+    assert.ok(meldenLaeuft(art, { ausgaben: amEnde, outcome: "failure", status: ROT }), "rot");
+    assert.ok(meldenLaeuft(art, { ausgaben: beimStart, outcome: "cancelled", status: ABGEBROCHEN }), "während k6 abgebrochen");
+  });
+
+  test(`Lastlauf ${art}: endet er in der Vorabprüfung, ist nichts gemessen und nichts zu melden`, async (t) => {
+    const { k6, amEnde } = await lastlaufMitAusgaben(t, art, { staging: { anrufe: "echt" } });
+    assert.deepEqual(k6, []);
+    assert.ok(!meldenLaeuft(art, { ausgaben: amEnde, outcome: "failure", status: ROT }), "rot");
+    assert.ok(!meldenLaeuft(art, { ausgaben: "", outcome: "cancelled", status: ABGEBROCHEN }), "während der Vorabprüfung abgebrochen");
+    assert.ok(!meldenLaeuft(art, { ausgaben: "", outcome: "skipped", status: ROT }), "ein früherer Schritt scheitert");
+  });
+}
+
+test("Lastlauf gegen Staging: die teuersten Abfragen nennen, was während k6 lief, aber nicht das Zählen des Bestands davor", async (t) => {
+  const { db, adresse } = await mitStatistik(t);
+  await db.exec("CREATE TABLE account (tenant_id text, email text); CREATE TABLE call (id text)");
+  await db.exec("INSERT INTO account VALUES ('mandant-0', 'k6-bestand-0@last.invalid'); INSERT INTO call VALUES ('anruf-0')");
+  const { meldung, k6 } = await starteLauf(t, {
+    art: "last",
+    oeffneDatenbank: oeffnerFuer(adresse, { mitBestand: true }),
+    beiK6: () => db.query("SELECT 1 AS im_lauf"),
+  });
+  assert.equal(meldung, K6_GESTARTET.message);
+  assert.deepEqual(k6[0].bestandskunden.bereiche, [{ ab: 0, kunden: 1 }], "der Bestand wurde gezählt");
+
+  const { zeilen } = await gemeldet(t, adresse);
+
+  assert.equal(eineZeile(zeilen, "im_lauf").aufrufe, 1);
+  const texte = zeilen.map(({ text }) => text).join("\n");
+  assert.doesNotMatch(texte, /\bFROM (?:account|call)\b/i);
 });
 
-test("Scheitert das Zurücksetzen, laufen weder k6 noch das Melden", () => {
-  const { vorher, k6, nachher } = schritteDesLastlaufs();
-  assert.ok(!vorher.schritt["continue-on-error"], "ein gescheitertes Zurücksetzen macht den Job rot");
-  for (const outcome of ["failure", "cancelled", "skipped"]) {
-    const danach = laufendeSchritte(LASTLAUF, kontext("last", vorher.schritt.id, outcome), ROT);
-    assert.ok(!danach.includes(k6.schritt), `${outcome}: k6 startet nicht`);
-    assert.ok(!danach.includes(nachher.schritt), `${outcome}: es gibt nichts zu melden`);
-  }
-});
-
-test("Die Datenbankadresse bekommen nur die beiden Schritte der Messung", () => {
-  const { vorher, nachher } = schritteDesLastlaufs();
-  const nurAdresse = { STAGING_DATENBANK_URL: "${{ secrets.STAGING_DATENBANK_URL }}" };
-  assert.deepEqual(vorher.schritt.env, nurAdresse);
-  assert.deepEqual(nachher.schritt.env, nurAdresse);
-  const uebrige = { ...LASTLAUF, steps: LASTLAUF.steps.filter((schritt) => schritt !== vorher.schritt && schritt !== nachher.schritt) };
-  assert.ok(!JSON.stringify(uebrige).includes("STAGING_DATENBANK_URL"), "weder der Job noch k6 kennen die Adresse");
-});
+for (const art of STAGING_ARTEN) {
+  test(`Lastlauf ${art}: die Datenbankadresse bekommen nur das Umstellen, der Lastlauf und das Melden danach`, () => {
+    const nurAdresse = { STAGING_DATENBANK_URL: "${{ secrets.STAGING_DATENBANK_URL }}" };
+    const { job, schritt: k6 } = k6Schritt(art);
+    const { schritt: melden } = meldeSchritt(art);
+    assert.equal(k6.env.STAGING_DATENBANK_URL, nurAdresse.STAGING_DATENBANK_URL);
+    assert.deepEqual(melden.env, nurAdresse);
+    const { schritt: umstellen } = umstellSchritt(art);
+    assert.deepEqual(zugaengeVon(umstellen), zugaengeVon(k6), "das Umstellen kennt dieselben Zugänge wie der Lastlauf, sonst nennt es nicht alle fehlenden auf einmal");
+    const uebrige = { ...job, steps: job.steps.filter((schritt) => ![umstellen, k6, melden].includes(schritt)) };
+    assert.ok(!JSON.stringify(uebrige).includes("STAGING_DATENBANK_URL"), "weder der Job noch ein anderer Schritt kennt die Adresse, sonst nennt ein früherer Schritt nur diesen einen fehlenden Zugang");
+  });
+}

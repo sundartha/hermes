@@ -3,7 +3,8 @@ import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { AA_NORMAL_TEXT, RATIO_DECIMALS, contrastOf } from "./kontrast.js";
-import { assertClean as assertCleanPage, clickByText, findChrome, isShown, serveSite, shownText, startBrowser } from "./neue-seite-im-browser.js";
+import { flyingWing } from "./fluegel-im-browser.js";
+import { assertClean as assertCleanPage, clickByText, findChrome, isShown, serveSite, shownText, startBrowser, UNKNOWN_ADDRESS, statusExpectedAt } from "./neue-seite-im-browser.js";
 import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN } from "../src/lib/subscribe.js";
 import { WIDERRUF_LABEL } from "../src/lib/widerruf.js";
 
@@ -14,8 +15,10 @@ const CANCEL_PATH = "/kuendigen";
 const WITHDRAW_PATH = "/widerruf";
 const LEGAL_PATHS = Object.freeze({ imprint: "/impressum", privacy: "/datenschutz", terms: "/agb" });
 
-const PAGE = "/neu/404";
-const HOME = "/neu/";
+const PAGE = UNKNOWN_ADDRESS;
+const HOME = "/";
+const PREVIEW_ADDRESSES = ["/neu/", "/neu/agb", "/neu/app/bezahlen?tarif=starter"];
+const HTTP_NOT_FOUND = 404;
 const VERSIONS = Object.freeze({ phone: "handy", desktop: "desktop" });
 const PICTURES_OF = Object.freeze({ handy: "/assets/gestaltung/handy/", desktop: "/assets/gestaltung/desktop/" });
 const PHONE = Object.freeze({ width: 320, height: 640 });
@@ -28,7 +31,6 @@ const ALPHA_INDEX = 3;
 const BYTE_MAX = 255;
 const HEX_RADIX = 16;
 const HEX_DIGITS = 2;
-const HTTP_OK = 200;
 
 const TEXT = {
   en: {
@@ -44,6 +46,7 @@ const TEXT = {
     withdraw: WIDERRUF_LABEL.en,
     cookieSettings: "Cookie settings",
     cookieTitle: "Cookies & privacy",
+    cookiePrivacyPath: "/legal/privacy",
     necessaryOnly: "Necessary only",
   },
   de: {
@@ -59,6 +62,7 @@ const TEXT = {
     withdraw: WIDERRUF_LABEL.de,
     cookieSettings: "Cookie-Einstellungen",
     cookieTitle: "Cookies & Datenschutz",
+    cookiePrivacyPath: "/datenschutz",
     necessaryOnly: "Nur notwendige",
   },
 };
@@ -127,6 +131,7 @@ function describeCard(dialog) {
     background: getComputedStyle(dialog).backgroundColor,
     titleLook: lookOf(title, dialog),
     bodyLook: lookOf(dialog.querySelector("p"), dialog),
+    links: shownLinks(dialog).map((link) => new URL(link.href).pathname),
     inside: box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
   };
 }
@@ -141,6 +146,7 @@ function whatIsShown() {
     lang: document.documentElement.lang,
     scrollWidth: document.documentElement.scrollWidth,
     viewportWidth: innerWidth,
+    wingFlies: Boolean(flyingWing()),
     header: describeHeader(document.querySelector("header")),
     main: describeMain(document.querySelector("main")),
     footer: describeFooter(document.querySelector("footer")),
@@ -150,7 +156,7 @@ function whatIsShown() {
 }
 
 const IN_PAGE_CONSTANTS = { OPAQUE, BYTE_MAX, HEX_RADIX, HEX_DIGITS };
-const IN_PAGE_FUNCTIONS = [isShown, shownText, shownLinks, describeLinks, byteHex, hexOf, lookOf, rowWithPricingAndTerms];
+const IN_PAGE_FUNCTIONS = [flyingWing, isShown, shownText, shownLinks, describeLinks, byteHex, hexOf, lookOf, rowWithPricingAndTerms];
 const IN_PAGE_DESCRIBERS = [describeHeader, describeMain, describeFooter, describeCard, describeVersion, whatIsShown];
 const SHOWN = `(() => {
   ${Object.entries(IN_PAGE_CONSTANTS).map(([name, value]) => `const ${name} = ${value};`).join("\n")}
@@ -185,7 +191,7 @@ function assertHeader(seen, { origin, lang }) {
   const { header } = seen;
   assert.equal(seen.lang, lang, `<html lang> ist „${seen.lang}“ statt „${lang}“`);
   assert.ok(header.shown, "Kopf fehlt");
-  assert.ok(header.images.length > 0, "Kopf: kein sichtbarer Flügel");
+  assert.ok(header.images.length > 0 || seen.wingFlies, "Kopf: kein sichtbarer Flügel, und es fliegt auch keiner über die Seite");
   assert.ok(header.images.every((image) => image.loaded), "Kopf: Flügel nicht geladen");
   assertLink(header.links, { label: words.brand, href: `${origin}/`, where: "Kopf" });
   assertLink(header.links, { label: words.signIn, href: LOGIN_TARGET, where: "Kopf" });
@@ -244,6 +250,7 @@ function assertCard(seen, lang) {
   const { card } = seen;
   assert.ok(card, "Die Cookie-Karte ist nicht offen");
   assert.ok(sameWords(card.title, TEXT[lang].cookieTitle), `Cookie-Karte: Titel „${card.title}“ statt „${TEXT[lang].cookieTitle}“`);
+  assert.deepEqual(card.links, [TEXT[lang].cookiePrivacyPath], "Cookie-Karte: Der Verweis führt nicht zum Datenschutztext in der Sprache der Seite");
   const channels = card.background.match(/[\d.]+/g);
   const alpha = Number(channels[ALPHA_INDEX] ?? OPAQUE);
   assert.equal(alpha, OPAQUE, `Cookie-Karte: Hintergrund ${card.background} ist durchsichtig`);
@@ -259,7 +266,7 @@ function assertClean(tab) {
 
 async function openNewPage(tab, page = PAGE) {
   const status = await tab.open(page);
-  assert.equal(status, HTTP_OK, `Die gebaute Website hat keine Seite ${page}`);
+  assert.equal(status, statusExpectedAt(page), `Die gebaute Website hat keine Seite ${page}`);
 }
 
 function ownScripts(tab, origin) {
@@ -305,7 +312,7 @@ function homePageTests(context) {
     [{ name: "390 px (Handy)", size: PHONE_HOME, shown: VERSIONS.phone }, { size: DESKTOP, shown: VERSIONS.desktop }],
     [{ name: "1280 px (Rechner)", size: DESKTOP, shown: VERSIONS.desktop }, { size: PHONE_HOME, shown: VERSIONS.phone }],
   ]) {
-    test(`Startseite /neu/ bei ${start.name}: nur die Fassung „${start.shown}“ ist zu sehen und geladen, über die Grenze kommt die andere einmal nach`, async () => {
+    test(`Startseite bei ${start.name}: nur die Fassung „${start.shown}“ ist zu sehen und geladen, über die Grenze kommt die andere einmal nach`, async () => {
       const tab = await context().browser.openTab(start.size);
       try {
         await openNewPage(tab, HOME);
@@ -341,7 +348,7 @@ function homePageTests(context) {
   }
 
   for (const [name, size] of [["390 px (Handy)", PHONE_HOME], ["1280 px (Rechner)", DESKTOP]]) {
-    test(`Startseite /neu/ bei ${name}: Kopf und Fuß englisch im neuen Rahmen, ohne CSP-Verstoß und fremde Anfragen`, async () => {
+    test(`Startseite bei ${name}: Kopf und Fuß englisch im neuen Rahmen, ohne CSP-Verstoß und fremde Anfragen`, async () => {
       const tab = await context().browser.openTab(size);
       try {
         await openNewPage(tab, HOME);
@@ -355,7 +362,7 @@ function homePageTests(context) {
     });
   }
 
-  test("Startseite /neu/, Browser spricht Deutsch: Kopf, Fuß und Cookie-Karte stehen auf Deutsch", async () => {
+  test("Startseite, Browser spricht Deutsch: Kopf, Fuß und Cookie-Karte stehen auf Deutsch", async () => {
     const tab = await context().browser.openTab({ ...PHONE_HOME, browserLanguage: "de-DE" });
     try {
       await openNewPage(tab, HOME);
@@ -368,7 +375,7 @@ function homePageTests(context) {
   });
 }
 
-describe("Neue Seiten /neu/404 und /neu/ im Browser", { skip: SKIP }, () => {
+describe("Rahmen der Website: Seite für unbekannte Adressen und Startseite im Browser", { skip: SKIP }, () => {
   let site;
   let server;
   let browser;
@@ -432,6 +439,18 @@ describe("Neue Seiten /neu/404 und /neu/ im Browser", { skip: SKIP }, () => {
     }
   });
 
+  for (const address of PREVIEW_ADDRESSES) {
+    test(`${address} gibt es nicht mehr: Status 404 mit der Seite für unbekannte Adressen, ohne Weiterleitung`, async () => {
+      const tab = await browser.openTab(DESKTOP);
+      try {
+        assert.equal(await tab.open(address), HTTP_NOT_FOUND, `${address} antwortet nicht mit 404`);
+        assertNotFoundText(await tab.evaluate(SHOWN), { origin: server.origin, lang: "en" });
+        assert.equal(await tab.evaluate("location.href"), `${server.origin}${address}`, `${address} leitet weiter`);
+      } finally {
+        await tab.close();
+      }
+    });
+  }
 
   homePageTests(() => ({ browser, server }));
 });

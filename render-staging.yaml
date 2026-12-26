@@ -265,7 +265,7 @@ services:
     staticPublishPath: dist
     envVars:
       - key: PUBLIC_GATEWAY_URL
-        value: "https://app.sundartha.com"
+        value: "https://hermes-staging-erpv.onrender.com"
     headers:
       - path: /*
         name: X-Robots-Tag
@@ -275,7 +275,7 @@ services:
         value: DENY
       - path: /*
         name: Content-Security-Policy
-        value: "default-src 'self'; script-src 'self'; connect-src 'self' https://app.sundartha.com; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+        value: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://hermes-staging-erpv.onrender.com https://api.elevenlabs.io https://livekit.rtc.elevenlabs.io wss://livekit.rtc.elevenlabs.io; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
   - type: web
     name: hermes-ersatz
     region: frankfurt
@@ -295,8 +295,6 @@ services:
         sync: false
       - key: ERSATZ_ADRESSE
         sync: false
-      - key: ERSATZ_RUECKFRAGE_ANTEIL
-        value: "10"
       - key: ERSATZ_STRIPE_GEHEIMNIS
         sync: false
       - key: ERSATZ_TELNYX_SCHLUESSEL

@@ -1,0 +1,99 @@
+/* Das Gespräch auf dem Handy (vorlage/handy/start.css): Das Telefon hebt von der Wand ab und kommt nach vorn, Satz, Knopf
+   und Schild treten zurück, Caesar macht Platz. Im Telefon steht dann Hermes. Das Gemeinsame beider Fassungen steht in
+   styles/startseite/gespraech.css, die Bewegung in bewegung.css. */
+.hs:has(.im-gespraech) .hs-telefon {
+  --hub: 1;
+  --zug: 0;
+}
+
+/* Unsichtbar heißt hier auch: nicht mit Tab erreichbar. */
+.hs:has(.im-gespraech) :is(.hs-lede, .hs-schild, .verbinden) {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.hs:has(.im-gespraech) .hs-caesar {
+  transform: translateX(var(--beiseite, 0px)) rotate(-5.5deg);
+}
+
+.hs .hy-wer {
+  transform-origin: 50% 0;
+}
+
+.hs .im-gespraech .hy-wer {
+  transform: translateY(calc(-3.5 * var(--e))) scale(0.74);
+}
+
+.hs .hy-logos .hy-hermes {
+  object-fit: contain;
+}
+
+.hs .hy-fuer {
+  position: absolute;
+  bottom: 0;
+  opacity: 0;
+  font: 500 calc(1.02 * var(--e)) / 1 var(--handy);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.hs .hy-fuer b {
+  font-weight: inherit;
+}
+
+.hs .hy-fuer b:not(.an) {
+  display: none;
+}
+
+.hs .im-gespraech :is(.hy-logos img, .hy-namen span).an,
+.hs .im-gespraech .hy-ueber {
+  opacity: 0;
+}
+
+.hs .im-gespraech :is(.hy-hermes, .hy-fuer) {
+  opacity: 1;
+  transform: none;
+}
+
+/* Auch auf schmalen Handys sind Uhr und Stand mindestens 9 px groß. */
+.hs .hg-zeit {
+  top: calc(11 * var(--e));
+  font: 500 max(0.9375 * var(--e), 9.1px / var(--rs, 1)) / 1 var(--handy);
+  letter-spacing: 0.01em;
+}
+
+.hs .hg-stand {
+  top: calc(12.45 * var(--e));
+  font: 600 max(0.625 * var(--e), 9.1px / var(--rs, 1)) / 1 var(--handy);
+  letter-spacing: 0.12em;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.hs .hg-text {
+  top: calc(13.5 * var(--e));
+  bottom: calc(5.9 * var(--e));
+  left: calc(1.375 * var(--e));
+  right: calc(1.375 * var(--e));
+  font: 500 calc(1.25 * var(--e)) / 1.34 var(--handy);
+  letter-spacing: -0.005em;
+}
+
+.hs .hg-auflegen {
+  bottom: calc(1.7 * var(--e));
+}
+
+.hs .hg-auflegen::before {
+  content: "";
+  position: absolute;
+  inset: calc(-0.5 * var(--e));
+}
+
+.hs .hg-auflegen b {
+  width: calc(3.75 * var(--e));
+  height: calc(3.75 * var(--e));
+}
+
+.hs .hg-auflegen:active b {
+  transform: scale(0.93);
+}

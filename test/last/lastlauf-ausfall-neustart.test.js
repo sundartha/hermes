@@ -232,14 +232,13 @@ test("Lastlauf ausfall: bricht k6 vor Minute 5 ab, endet der Lauf mit dessen Feh
 
 const ohneSchluessel = (wert) => ({ umgebung: { ...UMGEBUNG, RENDER_API_KEY: wert } });
 const ABBRUECHE = [
-  ["RENDER_API_KEY fehlt", {}, ohneSchluessel(undefined), /Staging-Lastlauf abgebrochen: RENDER_API_KEY_fehlt/],
-  ["RENDER_API_KEY leer ist", {}, ohneSchluessel("  "), /Staging-Lastlauf abgebrochen: RENDER_API_KEY_fehlt/],
+  ["RENDER_API_KEY fehlt", {}, ohneSchluessel(undefined), /Staging-Lastlauf abgebrochen: .*RENDER_API_KEY/],
+  ["RENDER_API_KEY leer ist", {}, ohneSchluessel("  "), /Staging-Lastlauf abgebrochen: .*RENDER_API_KEY/],
   ["der Dienst bei Render die Adresse der Produktion hat", { dienst: { serviceDetails: { url: "https://vodafone-agent.onrender.com" } } }, {}, /Staging-Lastlauf abgebrochen: render_dienst_unerwartet/],
   ["der Dienst bei Render keine Adresse nennt", { dienst: { serviceDetails: undefined } }, {}, /Staging-Lastlauf abgebrochen: render_dienst_unerwartet/],
   ["Render den Dienst nicht kennt", { dienstFehlt: true }, {}, /Staging-Lastlauf abgebrochen: render_dienst_unerwartet/],
   ["Auto-Deploy auf commit steht", { dienst: { autoDeploy: "yes", autoDeployTrigger: "commit" } }, {}, /Staging-Lastlauf abgebrochen: autodeploy_an/],
   ["Auto-Deploy auf checksPass steht", { dienst: { autoDeploy: "yes", autoDeployTrigger: "checksPass" } }, {}, /Staging-Lastlauf abgebrochen: autodeploy_an/],
-  ["der Ersatz 2 Prozent Fehler erfindet", { fehlerquote: 2 }, {}, /Staging-Lastlauf abgebrochen: ersatz_fehlerquote/],
   ["Render den Auto-Deploy nicht nennt", { dienst: { autoDeployTrigger: undefined } }, {}, /Staging-Lastlauf abgebrochen: autodeploy_an/],
 ];
 
@@ -266,15 +265,14 @@ test("Lastlauf ausfall: ohne RENDER_API_URL geht der Neustart an die echte Rende
 });
 
 for (const art of ["kurz", "last", "spitze", "dauer"]) {
-  for (const [name, schluessel] of [["ohne", undefined], ["mit", UMGEBUNG.RENDER_API_KEY]]) {
-    test(`Lastlauf ${art}: laeuft ${name} RENDER_API_KEY, fragt Render nie und braucht kein abgeschaltetes Auto-Deploy`, async (t) => {
-      const welt = baueWelt(t, { dienst: { autoDeployTrigger: "commit" } });
-      const { ergebnis, urteil } = await welt.laufe({ umgebung: { ...UMGEBUNG, ART: art, RENDER_API_KEY: schluessel } });
-      assert.deepEqual(welt.stand.render, []);
-      assert.deepEqual(urteil, { gruen: true, gruende: [] });
-      assert.deepEqual([Object.hasOwn(ergebnis, "q9"), Object.hasOwn(ergebnis, "q10")], [false, false]);
-    });
-  }
+  test(`Lastlauf ${art}: liest bei Render die Messwerte, aendert dort nichts und nennt weder Q9 noch Q10`, async (t) => {
+    const welt = baueWelt(t);
+    const { ergebnis, urteil } = await welt.laufe({ umgebung: { ...UMGEBUNG, ART: art } });
+    assert.ok(welt.stand.render.some(({ pfad }) => pfad.startsWith("/metrics/")), "der Lauf liest CPU und Arbeitsspeicher bei Render");
+    assert.deepEqual(welt.geaendert(), []);
+    assert.deepEqual(urteil, { gruen: true, gruende: [] });
+    assert.deepEqual([Object.hasOwn(ergebnis, "q9"), Object.hasOwn(ergebnis, "q10")], [false, false]);
+  });
 }
 
 test("Lastlauf ausfall: die Zusammenfassung des Laufs nennt in einer Zeile fuer Q9 die ueberstandenen Anrufe und gruen", async (t) => {

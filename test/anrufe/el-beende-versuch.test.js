@@ -41,7 +41,7 @@ function spyStore(call) {
     leseCall: async () => call,
     addTranscript: () => order.push("addTranscript"),
     recordProviderCallResult: () => order.push("recordProviderCallResult"),
-    recordProviderCollectedFields: () => {},
+    recordProviderCollectedFields: () => order.push("recordProviderCollectedFields"),
     recordCalleeConfirmedTimezone: () => {},
     recordSipCallId: () => {},
     recordElDetectorCounts: () => {},
@@ -92,8 +92,8 @@ test("endActiveCall: Ergebnisabruf (GET) wird ZUERST geholt und persistiert, ERS
   assert.deepEqual(methods, ["GET", "DELETE"], "Reihenfolge: Ergebnisabruf VOR dem Loeschversuch");
   assert.deepEqual(
     store.order,
-    ["addTranscript", "recordProviderCallResult"],
-    "Transkript und Ergebnis sind PERSISTIERT, bevor der Loeschversuch laeuft; die Dauer von ElevenLabs zieht answeredAt nicht nach",
+    ["addTranscript", "recordProviderCollectedFields"],
+    "Transkript und erhobene Angaben sind PERSISTIERT, bevor der Loeschversuch laeuft; die Dauer von ElevenLabs zieht answeredAt nicht nach",
   );
 });
 
@@ -721,3 +721,10 @@ test("F3: ein ungemessener Fehlerstatus (500) bleibt VORUEBERGEHEND - der Poll h
   );
   assert.equal(call.status, "completed", "das ECHTE Ergebnis kommt an, sobald der Anbieter antwortet");
 });
+
+for (const fehlend of ["beendeAnruf", "ergebnisSchreiben"]) {
+  test(`Der Anrufstart lässt sich ohne ${fehlend} nicht aufbauen und nennt die fehlende Funktion, statt erst am Ende eines Anrufs zu scheitern`, () => {
+    const abschluss = { beendeAnruf, ergebnisSchreiben, [fehlend]: undefined };
+    assert.throws(() => makeElevenLabsOutbound({ store: {}, config: elConfig(), ...abschluss }), new RegExp(`\\b${fehlend}\\b`));
+  });
+}

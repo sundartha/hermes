@@ -199,6 +199,9 @@ function sende(callId, typ, { bein = calleeVon(callId), status = "completed" } =
   });
 }
 
+const elBeinGespeichert = (t, callId) =>
+  warteAuf(t, async () => (await anrufIn(callId)).elCallControlId === elVon(callId));
+
 async function abgehobenerAnruf(t) {
   const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls`, {
     method: "POST",
@@ -218,6 +221,7 @@ async function abgehobenerAnruf(t) {
     ),
   );
   await warteAuf(t, () => aktionen(attrappe, calleeVon(callId), "playback_start").length === EINMAL);
+  await elBeinGespeichert(t, callId);
   return callId;
 }
 

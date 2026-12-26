@@ -29,3 +29,11 @@ test("Fristen-Einstellungen: ein ungueltiges FRISTEN_LIMIT_JE_MANDANT wird beim 
     liste.some((b) => b.startsWith('FRISTEN_LIMIT_JE_MANDANT="abc" ist keine gueltige Zahl')),
   );
 });
+
+test("Fristen-Einstellungen: ein ungueltiger ERGEBNIS_WARTEZEIT_MS wird beim Namen genannt", () => {
+  const liste = befunde({ ERGEBNIS_WARTEZEIT_MS: "abc" });
+  assert.ok(
+    liste.some((b) => b.startsWith('ERGEBNIS_WARTEZEIT_MS="abc" ist keine gueltige Zahl')),
+    `Kein Startfehler nennt ERGEBNIS_WARTEZEIT_MS: ${JSON.stringify(liste)}`,
+  );
+});

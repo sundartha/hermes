@@ -1,0 +1,51 @@
+/* Handy-Fassung: Wie dein Assistent zum Hörer greift (vorlage/handy/seite.css, Teil 5). Überschrift und ein Bild, das die
+   Höhe füllt. Wand und Boden des Bildes sind die des Blatts: Die Wand trägt die Überschrift, der Boden läuft bis zur
+   Unterkante weiter. --ab-h ist die Höhe des Bildes: was unter der Überschrift bleibt, höchstens die volle Breite,
+   mindestens so groß, dass seine Schrift lesbar bleibt. --ab-boden ist die Oberkante des Bodens, von unten gemessen. */
+.ab {
+  --ab-kopf: calc(96 * var(--u));
+  --ab-h: max(calc(120 * var(--bw)), min(calc(100 * var(--bh) - var(--ab-kopf)), calc(100 * var(--bw) * 732 / 360)));
+  --ab-boden: calc(var(--un) + var(--voll) - 100 * var(--bh) + var(--ab-h) * 0.0574);
+  background:
+    linear-gradient(to top, #0000 calc(var(--ab-boden) - var(--ab-h) * 0.0027), rgba(227, 185, 106, 0.45) calc(var(--ab-boden) - var(--ab-h) * 0.0027) var(--ab-boden), #0000 var(--ab-boden)),
+    linear-gradient(to top, var(--aubergine-tief) var(--ab-boden), var(--aubergine) 0);
+  color: var(--wandweiss);
+}
+
+.ab h2 {
+  box-sizing: border-box;
+  flex: none;
+  height: var(--ab-kopf);
+  margin: 0 calc(22 * var(--u));
+  padding-top: calc(20 * var(--u));
+  font: 400 calc(33 * var(--u)) / 1.02 var(--serif);
+  letter-spacing: -0.02em;
+}
+
+.ab h2 em {
+  display: block;
+  font-style: italic;
+  color: #e3b96a;
+}
+
+.ab .ab-hoch {
+  flex: none;
+  width: auto;
+  height: var(--ab-h);
+  margin: auto auto 0;
+  overflow: hidden;
+}
+
+.ab-logos {
+  position: absolute;
+  left: 12.78%;
+  top: 18.37%;
+}
+
+.ab-logos.vb-logos .lk {
+  width: 6.67cqw;
+  height: 6.67cqw;
+  border-radius: 1.9cqw;
+  margin-right: -1.7cqw;
+  box-shadow: 0 0 0 0.5cqw #fbf6ea;
+}

@@ -1,0 +1,22 @@
+---
+// Das Bild während des Gesprächs, für beide Fassungen. Bedient von scripts/startseite/annehmen.js.
+// Vorleseprogramme sagen nur den Fehlersatz von selbst an. Hermes' Worte hört man schon.
+import Hoerer from "./Hoerer.astro";
+import Text from "../geschichte/Text.astro";
+import "../../styles/startseite/gespraech.css";
+---
+
+<div class="hy-gespraech">
+  <div class="hg-zeit" role="timer"></div>
+  <slot />
+  <Text tag="div" class="hg-stand" schluessel="ruf.verbindet" />
+  <div class="hg-text">
+    <p class="hg-satz"></p>
+    <p class="hg-fehler" role="alert"></p>
+  </div>
+  <slot name="stumm" />
+  <button type="button" class="hg-taste hg-auflegen">
+    <b><Hoerer /></b>
+    <Text schluessel="ruf.auflegen" />
+  </button>
+</div>

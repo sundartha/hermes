@@ -1,0 +1,25 @@
+---
+// Ablauf der Desktop-Fassung, nach vorlage/desktop (ablauf.css): ab 1260 px das quere Bild, darunter das hohe. Beide
+// liegen in einer Figur, damit der Auftritt beim Ziehen des Fensters nicht von vorn beginnt.
+import Text from "../../geschichte/Text.astro";
+import BildHoch from "../ablauf/BildHoch.astro";
+import BildQuer from "../ablauf/BildQuer.astro";
+import AnruferLogo from "./AnruferLogo.astro";
+import Loslegen from "./Loslegen.astro";
+import "../../../styles/startseite/desktop/ablauf.css";
+---
+
+<div class="band" aria-hidden="true"></div>
+<section class="ablauf" data-anker="loslegen">
+  <div class="wrap">
+    <div class="ablauf-kopf">
+      <Text tag="h2" schluessel="ablauf.titel" />
+      <Text tag="p" class="ablauf-lede" schluessel="ablauf.lede" />
+    </div>
+    <figure class="ablauf-bild" data-einmal="0.35">
+      <BildQuer vorsilbe="desktop-quer-"><AnruferLogo /></BildQuer>
+      <BildHoch vorsilbe="desktop-hoch-" kopfX="50"><AnruferLogo /></BildHoch>
+    </figure>
+    <Loslegen />
+  </div>
+</section>

@@ -1,0 +1,49 @@
+---
+// Startbildschirm der Handy-Fassung. Der Kopf aus dem Rahmen liegt darüber (start.css).
+// Wer im Telefon steht, wechselt beim Annehmen: beim Klingeln der Assistent („KI-Assistent über Hermes“), im Gespräch
+// Hermes („für Claude“). Bedient wird es von scripts/startseite/handy/klingeln.js.
+import Geraet from "../Geraet.astro";
+import Gespraech from "../Gespraech.astro";
+import Schieber from "../Schieber.astro";
+import Ueberschrift from "../Ueberschrift.astro";
+import VerbindenKnopf from "../VerbindenKnopf.astro";
+import Text from "../../geschichte/Text.astro";
+import { t } from "../../../lib/i18n.js";
+import { assistenten } from "../../../scripts/startseite/assistenten.json";
+import "../../../styles/startseite/handy/start.css";
+import "../../../styles/startseite/handy/gespraech.css";
+import "../../../styles/startseite/handy/bewegung.css";
+---
+
+<section class="hs" data-anker="top" id="top">
+  <div class="hs-sicht">
+    <Ueberschrift />
+    <p class="hs-lede">
+      <Text class="hs-lang" schluessel="start.ledeLang" /><Text class="hs-kurz" schluessel="start.ledeKurz" />
+    </p>
+    <VerbindenKnopf class="k k-hell verbinden" logos />
+    <div class="hs-buehne">
+      <div class="hs-caesar" aria-hidden="true">
+        <img src="/assets/gestaltung/geschichte/bueste-caesar.png" alt="" loading="lazy" />
+      </div>
+      <div class="hs-telefon" role="group" aria-label={t("start.handyAria", "en")} data-i18n-attr="aria-label:start.handyAria">
+        <Geraet>
+          <div class="hy-namen" slot="name">
+            {assistenten.map(({ id, name }) => <span class={id === "claude" ? "an" : undefined} data-ki={id}>{name}</span>)}
+            <span class="hy-hermes">Hermes</span>
+          </div>
+          <img class="hy-hermes" slot="logo" src="/assets/gestaltung/geschichte/reel-fluegel.png" alt="" loading="lazy" />
+          <span class="hy-fuer" slot="auftrag">
+            <Text schluessel="start.fuer" />{" "}
+            {assistenten.map(({ id, name }) => <b class={id === "claude" ? "an" : undefined} data-ki={id}>{name}</b>)}
+          </span>
+          <div class="hy-unten">
+            <Schieber />
+          </div>
+          <Gespraech />
+        </Geraet>
+      </div>
+      <Text tag="p" class="hs-schild" schluessel="start.schild" />
+    </div>
+  </div>
+</section>

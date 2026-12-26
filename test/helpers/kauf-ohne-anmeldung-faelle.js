@@ -51,12 +51,28 @@ export const KONTEN_FREIGEBEN = "DROP TRIGGER test_sperre ON account";
 
 const EIGENER_MANDANT = "SELECT tenant_id FROM account WHERE sub = $1";
 
-export async function bestehendesKonto(hermes, { stripeKunde = null, kennung = null } = {}) {
-  const nutzer = hermes.anbieter.workos.anlegen({ email: EMAIL, vorname: "Maxi", nachname: "Bestand", kennung });
+export async function bestehendesKonto(hermes, { stripeKunde = null, kennung = null, email = EMAIL } = {}) {
+  const nutzer = hermes.anbieter.workos.anlegen({ email, vorname: "Maxi", nachname: "Bestand", kennung });
   await hermes.anmelden(nutzer);
   const { rows } = await hermes.db.query(EIGENER_MANDANT, [nutzer.id]);
   if (stripeKunde) await hermes.store.setTenantStripe(rows[0].tenant_id, { customerId: stripeKunde });
   return { nutzer, mandant: rows[0].tenant_id };
+}
+
+export const MANDANT_SPERREN = `
+  CREATE FUNCTION test_sperre() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Testaufbau: gesperrt'; END $$;
+  CREATE TRIGGER test_sperre BEFORE UPDATE ON tenant FOR EACH ROW EXECUTE FUNCTION test_sperre();`;
+
+export const ersetze = (liste, inhalt) => liste.splice(0, liste.length, ...inhalt);
+
+export async function angemeldetGekauft(hermes, { kauf: angaben = {}, stripeKunde = KUNDE, gespeichert = null, abos = null } = {}) {
+  const { stripe } = hermes.anbieter;
+  const { nutzer, mandant } = await bestehendesKonto(hermes, { stripeKunde });
+  const angemeldet = await hermes.anmelden(nutzer);
+  const kauf = kaufe(hermes, { metadata: ZUSTIMMUNG, ...angaben });
+  if (gespeichert) await hermes.store.setTenantSubscription(mandant, { planSlug: "starter", ...gespeichert });
+  if (abos) ersetze(stripe.abos, abos(kauf.abo));
+  return { kauf, kommtZurueck: (angaben = {}) => hermes.zurueck({ ...kauf, ...angaben }, [angemeldet]) };
 }
 
 export const mandantOhneKonto = ({ db }, { nutzer }) => db.query("DELETE FROM account WHERE sub = $1", [nutzer.id]);

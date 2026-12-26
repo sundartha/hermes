@@ -4,14 +4,15 @@ import { nummerStatusText } from "../../../src/i18n/nummer-status-text.ts";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { findChrome, gatewayCsp, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 
-const GATEWAY = "https://app.sundartha.com";
+export const GATEWAY = "https://app.sundartha.com";
 export const LOGIN_TARGET = `${GATEWAY}/auth/login`;
-export const PAGE = "/neu/app";
+export const PAGE = "/app";
 export const PAYMENT_PATH = "/app/bezahlen";
 export const HELP_TARGET = "mailto:kontakt@sundartha.com";
 export const SIGNED_OUT_PATH = "/abgemeldet-beim-anbieter";
 const STATE_PATH = "/api/self-service/state";
 const LOGOUT_PATH = "/auth/logout";
+const PRIVATE_NUMBER_PATH = "/api/self-service/private-number";
 
 export const NUMBER = "+14155550123";
 export const NUMBER_SHOWN = "+1 415 555 0123";
@@ -35,6 +36,25 @@ const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
 const HTTP_SERVER_ERROR = 500;
+
+export const ONE_MINUTE_MS = 60_000;
+export const TAB_AND_CLOCK = `(() => {
+  let ahead = 0;
+  let hidden = false;
+  for (const clock of [Date, performance]) {
+    const now = clock.now.bind(clock);
+    clock.now = () => now() + ahead;
+  }
+  Object.defineProperty(Document.prototype, "hidden", { configurable: true, get: () => hidden });
+  Object.defineProperty(Document.prototype, "visibilityState", { configurable: true, get: () => (hidden ? "hidden" : "visible") });
+  window.__spaeter = (ms) => { ahead += ms; };
+  window.__verbergen = (value) => {
+    hidden = value;
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+  };
+})();`;
+export const LEAVE_TAB = "__verbergen(true)";
+export const RETURN_TO_TAB = "__verbergen(false)";
 
 const CHROME = findChrome();
 export const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
@@ -62,24 +82,28 @@ const ACCOUNT = Object.freeze({
   zustand: "aktiv",
   numberStatus: "active",
   accountEmail: EMAIL,
+  privateNumber: null,
   planSlug: "business",
   includedMinutes: INCLUDED_MINUTES,
   remainingMinutes: REMAINING_MINUTES,
   currentPeriodEnd: PERIOD_END_S,
   cancelAtPeriodEnd: false,
+  calls: [],
 });
 
 export function account(options) {
   const customer = { ...ACCOUNT, ...options };
-  const { language, zustand, numberStatus, accountEmail } = customer;
+  const { language, zustand, numberStatus, accountEmail, privateNumber, calls } = customer;
+  const active = numberStatus === "active";
+  const { numberCountry = active ? "US" : null } = customer;
   const booked = zustand === "aktiv" || zustand === "zahlung_offen";
   return json(HTTP_OK, {
     accountEmail,
-    privateNumber: "",
-    agent: { number: numberStatus === "active" ? NUMBER : "", numberStatus, numberStatusText: nummerStatusText(language, numberStatus) },
+    privateNumber,
+    agent: { number: active ? NUMBER : "", numberCountry, numberStatus, numberStatusText: nummerStatusText(language, numberStatus) },
     subscription: subscriptionPart(customer, booked),
     quota: booked ? quotaPart(customer) : null,
-    calls: [],
+    calls,
   });
 }
 
@@ -90,12 +114,12 @@ export const noConnection = () => ({ abort: true });
 export const loggedOut = () => ({ status: HTTP_NO_CONTENT, type: "text/plain" });
 export const loggedOutVia = (logoutUrl) => json(HTTP_OK, { logoutUrl });
 
-function oneLine(text) {
+export function oneLine(text) {
   return text.replace(/\s+/g, " ").trim();
 }
 
-function shownTexts() {
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+function shownTexts(root = document.body) {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const texts = [];
   while (walker.nextNode()) {
     const text = oneLine(walker.currentNode.data);
@@ -105,13 +129,13 @@ function shownTexts() {
   return texts;
 }
 
-function isShown(element) {
+export function isShown(element) {
   if (!element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
   const box = element.getBoundingClientRect();
   return box.width > 0 && box.height > 0;
 }
 
-function boxOf(element) {
+export function boxOf(element) {
   const { top, bottom, left, right, height } = element.getBoundingClientRect();
   return { top, bottom, left, right, height };
 }
@@ -134,6 +158,22 @@ function isAccountAreaShown() {
   return /\bkopieren\b|\bcopy\b|nummer deines assistenten|your assistant.s number/i.test(shownTexts().join(" "));
 }
 
+function shownButton(name, { exact = true, scope = document } = {}) {
+  const hits = (text) => (exact ? text === name : text.includes(name));
+  return [...scope.querySelectorAll("button")].find((button) => isShown(button) && [button.getAttribute("aria-label") ?? "", oneLine(button.textContent)].some(hits));
+}
+
+function callRow(name) {
+  return shownButton(name, { exact: false, scope: document.querySelector("main") });
+}
+
+function openSheet() {
+  const sheet = document.querySelector("dialog[open]");
+  if (!sheet || !isShown(sheet)) return null;
+  const buttons = [...sheet.querySelectorAll("button")].filter(isShown).map((button) => ({ text: oneLine(button.textContent), ...boxOf(button) }));
+  return { ...boxOf(sheet), texts: shownTexts(sheet), buttons };
+}
+
 function whatIsShown(number) {
   return {
     lang: document.documentElement.lang,
@@ -151,11 +191,22 @@ function whatIsShown(number) {
   };
 }
 
-export const IN_PAGE = [oneLine, shownTexts, isShown, boxOf, shownElements, boxOfText, isAccountAreaShown, whatIsShown].map(String).join("\n");
+export const IN_PAGE = [oneLine, shownTexts, isShown, boxOf, shownElements, boxOfText, isAccountAreaShown, shownButton, callRow, openSheet, whatIsShown].map(String).join("\n");
 const SHOWN = `(() => { ${IN_PAGE}; return whatIsShown(${JSON.stringify(NUMBER_SHOWN)}); })()`;
 
 export function textIsShown(text) {
   return `(() => { ${IN_PAGE}; return shownTexts().join(" ").includes(${JSON.stringify(text)}); })()`;
+}
+
+export const TEXT_BESIDE_NUMBER = `(() => { ${IN_PAGE}; return shownTexts(document.querySelector("header")).join(" "); })()`;
+export const COUNTRY_LABEL = /\bLand\b|\b[Cc]ountry\b/;
+const COUNTRY_LINE = Object.freeze({
+  de: { US: /\bLand\b.*\bUSA\b/, CA: /\bLand\b.*\bKanada\b/ },
+  en: { US: /\b[Cc]ountry\b.*\bUS\b/, CA: /\b[Cc]ountry\b.*\bCanada\b/ },
+});
+
+export function countryIsShown(lang, country) {
+  return `${COUNTRY_LINE[lang][country]}.test(${TEXT_BESIDE_NUMBER})`;
 }
 
 export function linkIsShown(href) {
@@ -172,15 +223,17 @@ export function clickLanguage(label) {
 
 const SAME_IN_BOTH_LANGUAGES = [NUMBER_SHOWN, EMAIL, "DE", "EN", "Hermes", "Starter", "Pro", "GAIUS JULIUS CAESAR"];
 
-export function assertTranslated(seen, other) {
+export function assertTranslated(seen, other, customerData = []) {
   const everything = ({ title, texts, buttons, links }) => [title, ...texts, ...[...buttons, ...links].map(({ label }) => label).filter(Boolean)];
+  const expected = [...SAME_IN_BOTH_LANGUAGES, ...customerData];
   const before = new Set(everything(other));
-  const untranslated = everything(seen).filter((text) => /\p{L}/u.test(text) && before.has(text) && !SAME_IN_BOTH_LANGUAGES.includes(text));
+  const untranslated = everything(seen).filter((text) => /\p{L}/u.test(text) && before.has(text) && !expected.includes(text));
   assert.deepEqual(untranslated, [], `Diese Texte stehen auf „${other.lang}“ und „${seen.lang}“ gleich da, sind also nicht übersetzt`);
 }
 
 const plainPage = (title) => ({ status: HTTP_OK, type: "text/html; charset=utf-8", body: `<!doctype html><title>${title}</title><p>${title}</p>` });
-const PAGES = { [PAYMENT_PATH]: plainPage("Bezahlen"), [SIGNED_OUT_PATH]: plainPage("Abgemeldet") };
+export const WEBSITE = "https://sundartha.com";
+const PAGES = { [SIGNED_OUT_PATH]: plainPage("Abgemeldet") };
 const notFound = () => json(HTTP_NOT_FOUND, { error: "not_found" });
 
 let site;
@@ -189,12 +242,19 @@ let browser;
 let answerState;
 let answerLogout;
 let logouts = 0;
+let answerPrivateNumber;
+let privateNumberBodies = [];
 
-function respond({ method, path, query }) {
+function respond({ method, path, query, body }) {
   if (path === STATE_PATH) return answerState({ language: query.get("sprache") });
   if (path === LOGOUT_PATH && method === "POST") {
     logouts += 1;
     return answerLogout();
+  }
+  if (path === PRIVATE_NUMBER_PATH && method === "POST") {
+    const sent = JSON.parse(body);
+    privateNumberBodies.push(sent);
+    return answerPrivateNumber(sent);
   }
   if (PAGES[path]) return PAGES[path];
   return path.startsWith("/api/") || path.startsWith("/auth/") ? notFound() : null;
@@ -212,8 +272,21 @@ export async function stopAccountSite() {
   removeBuild(site?.workDir);
 }
 
+function answerAsWebsiteOrGateway({ url }) {
+  const { origin, pathname } = new URL(url);
+  if (origin === GATEWAY) return { headers: { "Content-Type": "text/html; charset=utf-8" }, body: "<!doctype html><title>Gateway</title>" };
+  if (origin !== WEBSITE) return null;
+  if (pathname.startsWith("/api/")) return { status: HTTP_NOT_FOUND };
+  return fetch(`${server.origin}${pathname}`).then(async (file) => ({
+    status: file.status,
+    headers: { "Content-Type": file.headers.get("content-type") },
+    body: await file.arrayBuffer(),
+  }));
+}
+
 export const siteOrigin = () => server.origin;
 export const logoutCount = () => logouts;
+export const sentPrivateNumbers = () => privateNumberBodies;
 
 export function answerStateWith(reply) {
   answerState = reply;
@@ -223,15 +296,21 @@ export function answerLogoutWith(reply) {
   answerLogout = reply;
 }
 
+export function answerPrivateNumberWith(reply) {
+  answerPrivateNumber = reply;
+}
+
 export function stateRequests(tab) {
   return tab.requests.filter((url) => new URL(url).pathname === STATE_PATH).length;
 }
 
-export async function withTab({ size = DESKTOP, lang = "de", beforeScripts, reply = account }, check) {
+export async function withTab({ size = DESKTOP, lang = "de", beforeScripts, userAgent, reply = account, onWebsite = false }, check) {
   answerStateWith(reply);
   answerLogoutWith(notFound);
   logouts = 0;
-  const tab = await browser.openTab({ ...size, browserLanguage: BROWSER_LANGUAGE[lang], beforeScripts });
+  answerPrivateNumberWith(notFound);
+  privateNumberBodies = [];
+  const tab = await browser.openTab({ ...size, browserLanguage: BROWSER_LANGUAGE[lang], beforeScripts, userAgent, answer: onWebsite ? answerAsWebsiteOrGateway : undefined });
   try {
     await check(tab);
   } finally {
@@ -252,4 +331,10 @@ export async function lookWhen(tab, what, condition) {
 export async function openWithNumber(tab) {
   await openPage(tab);
   return lookWhen(tab, `Die Nummer steht als „${NUMBER_SHOWN}“ da`, textIsShown(NUMBER_SHOWN));
+}
+
+export async function comeBackAfterAMinute(tab) {
+  await tab.evaluate(LEAVE_TAB);
+  await tab.evaluate(`__spaeter(${ONE_MINUTE_MS})`);
+  await tab.evaluate(RETURN_TO_TAB);
 }

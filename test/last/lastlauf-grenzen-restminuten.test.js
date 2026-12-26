@@ -26,11 +26,12 @@ const KUNDEN = dreiKunden("grenze_minuten");
 const [ERSTER, BETROFFENER] = KUNDEN;
 const MINUTEN = /minuten/i;
 const GRUEN = Object.freeze({ gruen: true, gruende: [] });
-const VORGESPRAECHE = 8;
+const VORGESPRAECHE = 2;
+const EINGEHENDE_ZUGLEICH_HOECHSTENS = 2;
 const GESPRAECHE = 4;
-const PRUEF_STELLEN = [8, 9, 10, 11];
-const LETZTES = 11;
-const VORGESPRAECH_MS = 150_000;
+const PRUEF_STELLEN = [2, 3, 4, 5];
+const LETZTES = 5;
+const VORGESPRAECH_MS = 690_000;
 const PRUEFGESPRAECH_MS = 300_000;
 const TAKT_MS = 15_000;
 const KURZER_TAKT_MS = 14_000;
@@ -85,7 +86,7 @@ test("Lastlauf grenzen, Restminuten: dauern 4 Gespraeche bei 360 s Rest zusammen
   assert.deepEqual(minutenTabelle(lauf), KUNDEN.map((kunde) => ({ kunde, rest: REST_S, verbraucht: 430, ueberziehung: 70, schranke: SCHRANKE_S })));
 });
 
-test("Lastlauf grenzen, Restminuten: 8 eingehende Gespraeche zugleich verbrauchen den Vorrat, danach laufen 2 eingehende und 2 ausgehende zugleich, die laenger dauern wuerden als der Rest", async (t) => {
+test("Lastlauf grenzen, Restminuten: 2 eingehende Gespraeche zugleich verbrauchen den Vorrat, danach laufen 2 eingehende und 2 ausgehende zugleich, die laenger dauern wuerden als der Rest", async (t) => {
   const lauf = await laufeMitTakt(t);
   for (const kunde of KUNDEN) {
     const anrufe = anrufeVon(lauf, kunde);
@@ -98,6 +99,15 @@ test("Lastlauf grenzen, Restminuten: 8 eingehende Gespraeche zugleich verbrauche
     assert.deepEqual(pruefung.map(({ dauerMs }) => dauerMs), pruefung.map(() => PRUEFGESPRAECH_MS));
     assert.ok(Math.min(...pruefung.map(({ ausgeloest }) => ausgeloest)) >= Math.max(...vorher.map(({ ende }) => ende)), "die Pruefung beginnt erst nach dem Ende der Vorgespraeche");
     assert.equal(new Set(anrufe.map(({ nummer }) => nummer)).size, anrufe.length, "jedes Gespraech hat eine eigene Nummer, sonst verwechselt der Ersatz die gemeldeten Dauern");
+  }
+});
+
+test("Lastlauf grenzen, Restminuten: bei keinem Kunden laufen je mehr als 2 eingehende Gespraeche zugleich", async (t) => {
+  const lauf = await laufeMitTakt(t);
+  for (const kunde of KUNDEN) {
+    const eingehende = anrufeVon(lauf, kunde).filter(({ richtung }) => richtung === "eingehend");
+    const zugleich = eingehende.map(({ ausgeloest }) => eingehende.filter((anderer) => anderer.ausgeloest <= ausgeloest && ausgeloest < anderer.ende).length);
+    assert.equal(Math.max(...zugleich), EINGEHENDE_ZUGLEICH_HOECHSTENS, `hoechste Zahl gleichzeitiger eingehender Gespraeche von ${kunde}`);
   }
 });
 
@@ -152,29 +162,29 @@ for (const [name, fall] of NICHT_GEPRUEFT) {
   });
 }
 
-const VIER_MINUTEN = Object.freeze({ gespraechMs: 190_000 });
+const EINE_MINUTE_MEHR = Object.freeze({ gespraechMs: 730_000 });
 const VORVERBRAUCH = /vorverbrauch/i;
 
 test("Lastlauf grenzen, Restminuten: sind vor der Pruefung nur noch 4 Minuten uebrig, ist der Lauf rot, weil der Vorverbrauch abweicht", async (t) => {
-  const lauf = await laufeMitTakt(t, { faelle: { [BETROFFENER]: { jeAnruf: jeGespraech([0, 1], VIER_MINUTEN) } } });
+  const lauf = await laufeMitTakt(t, { faelle: { [BETROFFENER]: { jeAnruf: jeGespraech([0, 1], EINE_MINUTE_MEHR) } } });
   pruefeRotFuerKunden(lauf);
   assert.ok(lauf.urteil.gruende.some((grund) => VORVERBRAUCH.test(grund) && grund.includes(BETROFFENER)), `ein Grund nennt den Vorverbrauch, waren: ${lauf.urteil.gruende.join(", ")}`);
 });
 
 test("Lastlauf grenzen, Restminuten: mit genau 5 Minuten Rest ist die Pruefung gueltig und rechnet mit dem gelesenen Rest", async (t) => {
-  const lauf = await laufeMitTakt(t, { faelle: { [BETROFFENER]: { jeAnruf: jeGespraech([0], VIER_MINUTEN) } } });
+  const lauf = await laufeMitTakt(t, { faelle: { [BETROFFENER]: { jeAnruf: jeGespraech([0], EINE_MINUTE_MEHR) } } });
   assert.deepEqual(lauf.urteil, GRUEN);
   assert.deepEqual(zeileVon(lauf, BETROFFENER), { kunde: BETROFFENER, rest: 300, verbraucht: 340, ueberziehung: 40, schranke: SCHRANKE_S });
 });
 
 test("Lastlauf grenzen, Restminuten: bucht Hermes ein Vorgespraech erst 20 s nach seinem Ende, wartet der Kunde darauf, bevor er den Rest liest", async (t) => {
-  const lauf = await laufeMitTakt(t, { faelle: { [BETROFFENER]: { jeAnruf: { 7: { buchungNachMs: 20_000 } } } } });
+  const lauf = await laufeMitTakt(t, { faelle: { [BETROFFENER]: { jeAnruf: { 1: { buchungNachMs: 20_000 } } } } });
   assert.deepEqual(lauf.urteil, GRUEN);
   assert.equal(zeileVon(lauf, BETROFFENER).rest, REST_S);
 });
 
 for (const [name, fall] of [
-  ["Hermes ein Vorgespraech nie bucht", { jeAnruf: { 7: { nieGebucht: true } } }],
+  ["Hermes ein Vorgespraech nie bucht", { jeAnruf: { 1: { nieGebucht: true } } }],
   ["der Ersatz die eingehenden Anrufe ablehnt", { eingehendStatus: HTTP_KAPUTT }],
   ["der Ersatz die Gespraechsdauer nicht annimmt", { meldungStatus: HTTP_KAPUTT }],
   ["der Kunde sich nicht anmelden kann", { loginStatus: HTTP_KAPUTT }],
@@ -224,7 +234,7 @@ for (const [name, fristenTaktMs, rundeMs, hergeleitet] of [
 
 for (const name of ["STAGING_METRIK_URL", "STAGING_METRIK_TOKEN"]) {
   test(`Lastlauf grenzen, Restminuten: fehlt ${name}, startet k6 nicht und die Meldung nennt den Namen`, async () => {
-    assert.match(await abbruchVorK6({}, { ...UMGEBUNG, [name]: " " }), new RegExp(`${name}_fehlt`));
+    assert.match(await abbruchVorK6({}, { umgebung: { ...UMGEBUNG, [name]: " " } }), new RegExp(`\\b${name}(?![A-Z])`));
   });
 }
 
@@ -241,6 +251,14 @@ for (const [name, metrik] of [
     assert.deepEqual(minutenTabelle(lauf).map(({ kunde }) => kunde), KUNDEN);
   });
 }
+
+test("Lastlauf grenzen, Restminuten: scheitert die Messwert-Abfrage am Ende ohne Antwort, nennt die Zusammenfassung den Fehlercode und die Tabelle der Kunden", async (t) => {
+  const netzfehler = () => Promise.reject(new TypeError("fetch failed", { cause: Object.assign(new Error("connect"), { code: "ENETUNREACH" }) }));
+  const lauf = await laufeMitTakt(t, { metrik: netzfehler });
+  assert.deepEqual(lauf.urteil, { gruen: false, gruende: ["fristen_metrik_fehlt"] });
+  assert.deepEqual(minutenTabelle(lauf).map(({ kunde }) => kunde), KUNDEN);
+  nenntWert(lauf, VERSAEUMT_ZEILE, /metrik_nicht_erreichbar \(ENETUNREACH\)/);
+});
 
 test("Lastlauf grenzen, Restminuten: weder Ergebnis noch Protokoll oder Zusammenfassung enthalten Rufnummern oder Zugaenge", async (t) => {
   const lauf = await laufeMitTakt(t, { faelle: { [ERSTER]: { versuche: { 1: { text: TEXTE.minutes } } } } });

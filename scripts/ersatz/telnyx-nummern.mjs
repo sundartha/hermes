@@ -1,4 +1,4 @@
-import { randomInt, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 
 import { antworteJson, HOECHSTENS_EINTRAEGE, HOECHSTENS_KUNDEN, HTTP_NICHT_GEFUNDEN, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE, jsonVon, musterVon, weg } from "./hilfe.mjs";
 
@@ -7,12 +7,12 @@ const STANDARD_LAND = "DE";
 const NUMMERNART = "local";
 const STANDARD_SEITENGROESSE = 250;
 const NUMMER_UNTEN = 100_000_000;
-const NUMMER_OBEN = 1_000_000_000;
-const NANP_ANFANG_UNTEN = 2;
-const NANP_ANFANG_OBEN = 10;
-const NANP_STELLEN = 100;
-const LEITUNG_OBEN = 10_000;
+const NUMMERN_JE_LAND = 900_000_000;
+const NANP_BLOCK_UNTEN = 200;
+const NANP_BLOECKE = 800;
+const LEITUNGEN_JE_BLOCK = 10_000;
 const LEITUNG_STELLEN = 4;
+const NUMMERN_JE_MS = 5;
 const SUCHE_HOECHSTENS = 50;
 const ERFOLG = "success";
 const FEHLER = "failure";
@@ -37,9 +37,15 @@ function seite(liste, abfrage) {
   return { data: liste.slice((nummer - 1) * groesse, nummer * groesse), meta };
 }
 
-const nanpBlock = () => String(randomInt(NANP_ANFANG_UNTEN, NANP_ANFANG_OBEN) * NANP_STELLEN + randomInt(0, NANP_STELLEN));
-const nanpLeitung = () => String(randomInt(0, LEITUNG_OBEN)).padStart(LEITUNG_STELLEN, "0");
-const teilnehmer = (land) => (land === "US" ? `${nanpBlock()}${nanpBlock()}${nanpLeitung()}` : String(randomInt(NUMMER_UNTEN, NUMMER_OBEN)));
+const nanpBlock = (stelle) => String(NANP_BLOCK_UNTEN + (stelle % NANP_BLOECKE));
+
+function nanpTeilnehmer(stelle) {
+  const block = Math.floor(stelle / LEITUNGEN_JE_BLOCK);
+  const leitung = String(stelle % LEITUNGEN_JE_BLOCK).padStart(LEITUNG_STELLEN, "0");
+  return `${nanpBlock(Math.floor(block / NANP_BLOECKE))}${nanpBlock(block)}${leitung}`;
+}
+
+const teilnehmer = (land, stelle) => (land === "US" ? nanpTeilnehmer(stelle) : String(NUMMER_UNTEN + (stelle % NUMMERN_JE_LAND)));
 
 const landVon = (e164) => Object.keys(VORWAHLEN).find((land) => e164.startsWith(VORWAHLEN[land])) ?? STANDARD_LAND;
 
@@ -61,12 +67,18 @@ const nummernSatz = ({ id, e164, verbindung, jetzt }) => ({
 export function erzeugeNummern() {
   const nummern = new Map();
   const bestellungen = new Map();
+  let naechsteStelle = Date.now() * NUMMERN_JE_MS;
+
+  const freieNummer = (land) => {
+    const stelle = naechsteStelle;
+    naechsteStelle += 1;
+    return `${VORWAHLEN[land] ?? VORWAHLEN[STANDARD_LAND]}${teilnehmer(land, stelle)}`;
+  };
 
   const suche = (abfrage, antwort) => {
     const land = abfrage.get("filter[country_code]") ?? STANDARD_LAND;
     const anzahl = Math.min(Math.max(Number(abfrage.get("filter[limit]")) || 1, 1), SUCHE_HOECHSTENS);
-    const vorwahl = VORWAHLEN[land] ?? VORWAHLEN[STANDARD_LAND];
-    const data = Array.from({ length: anzahl }, () => ({ phone_number: `${vorwahl}${teilnehmer(land)}`, record_type: "available_phone_number" }));
+    const data = Array.from({ length: anzahl }, () => ({ phone_number: freieNummer(land), record_type: "available_phone_number" }));
     antworteJson(antwort, HTTP_OK, { data, meta: { total_results: anzahl } });
   };
 

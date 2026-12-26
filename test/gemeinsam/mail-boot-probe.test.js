@@ -43,6 +43,7 @@ function fakeFetch(response) {
 
 function mailConfig(over = {}) {
   return withConfigNamespaces({
+    brevoApiBase: "https://api.brevo.com",
     brevoApiKey: "",
     smtpHost: "",
     smtpPort: 465,
@@ -328,6 +329,6 @@ const MAIL_PROBE_FRIST_MS = 5_000;
 test("Mail-Startprobe: ohne eingereichtes fetch geht die Anfrage mit Frist hinaus", () =>
   pruefeNaht(
     () =>
-      probeMailBoot(withConfigNamespaces({ brevoApiKey: "k", mailFrom: "a@b.test" }), { log() {}, logError() {} }),
+      probeMailBoot(mailConfig({ brevoApiKey: "k", mailFrom: "a@b.test" }), { log() {}, logError() {} }),
     [MAIL_PROBE_FRIST_MS],
   ));

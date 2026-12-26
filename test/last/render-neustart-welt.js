@@ -1,8 +1,12 @@
 import { fuehreStagingLastlaufAus } from "../../scripts/last/staging.mjs";
 import { STAGING_ADRESSE, STAGING_DIENST } from "../../scripts/last/ziel.mjs";
-import { ERSATZ_ZUGANG_TESTWERT, RENDER_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { RENDER_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { gestellterBestand } from "./bestand-welt.js";
+import { baueErsatz } from "./ersatz-attrappe.js";
+import { laufend, statusAntwort } from "./staging-soll.js";
+import { COMMIT, ERSATZ, messwertAntwort, METRIK_ADRESSE, RENDER_LOKAL, UMGEBUNG as ALLE_ZUGAENGE } from "./staging-zugaenge.js";
 
-export const COMMIT = "0123456789abcdef0123456789abcdef01234567";
+export { COMMIT };
 export const FREMDER_COMMIT = "f".repeat(COMMIT.length);
 export const RENDER_STANDARD = "https://api.render.com/v1";
 export const START_MS = 1_800_000_000_000;
@@ -14,8 +18,6 @@ export const ZWEITE_NEUE_INSTANZ = `${STAGING_DIENST}-neu-zwei-2`;
 export const FREMDE_INSTANZ = `${STAGING_DIENST}-fremd-3`;
 const DEPLOY_INSTANZ = `${STAGING_DIENST}-deploy-4`;
 const FRUEHERE_INSTANZ = `${STAGING_DIENST}-frueher-0`;
-const RENDER_LOKAL = "http://127.0.0.1:9";
-const ERSATZ = "https://ersatz-last.example.invalid";
 const DIENST_NAME = "hermes-staging";
 const EIGENTUEMER = "tea-erfunden";
 const HTTP_OK = 200;
@@ -42,15 +44,7 @@ const RUHIGE_RUNDEN = 8;
 const RUNDEN_OHNE_WECKER = 5000;
 const LAUF_HOECHSTENS_MS = 10_800_000;
 
-export const UMGEBUNG = Object.freeze({
-  ART: "ausfall",
-  STAGING_STATUS_TOKEN: "status-token-nur-im-test-0123456789abcdef",
-  STAGING_ERSATZ_ZUGANG: ERSATZ_ZUGANG_TESTWERT,
-  STAGING_ERSATZ_ADRESSE: ERSATZ,
-  GITHUB_SHA: COMMIT,
-  RENDER_API_KEY: RENDER_SCHLUESSEL_BEISPIEL,
-  RENDER_API_URL: RENDER_LOKAL,
-});
+export const UMGEBUNG = Object.freeze({ ...ALLE_ZUGAENGE, ART: "ausfall" });
 
 const MESSWERTE = Object.freeze({
   fehlerquoteProzent: 0.1,
@@ -182,16 +176,15 @@ function logSeite(zeilen, { suche, jetzt }) {
   });
 }
 
-function wegeAusserhalbVonRender({ sonst, fehlerquote = 0 }) {
+function wegeAusserhalbVonRender({ sonst, ersatz: ersatzFall }) {
+  const ersatz = baueErsatz(ersatzFall);
   return (
     sonst ??
-    (async (adresse) => {
+    (async (adresse, optionen) => {
       const { origin, pathname } = new URL(adresse);
+      if (origin === ERSATZ) return ersatz.abfrage(adresse, optionen);
       const wege = {
-        [`${STAGING_ADRESSE}/intern/status`]: () => new Response("{}", { status: HTTP_OK, headers: { "x-hermes-anrufe": "attrappe" } }),
         [`${STAGING_ADRESSE}/auth/login`]: () => new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?state=s` } }),
-        [`${ERSATZ}/status`]: () => json({ cpu: 5, rueckfrageAnteil: 10, fehlerquote }),
-        [`${ERSATZ}/ersatz/pfade`]: () => json([{ dienst: "elevenlabs", methode: "POST", vorlage: "/ersatz/gespraechsdauer" }]),
       };
       return wege[`${origin}${pathname}`]?.() ?? new Response("", { status: HTTP_UNBEKANNT });
     })
@@ -284,9 +277,11 @@ export function baueWelt(t, faelle = {}) {
     const [pfad] = url.href.slice(renderUrl.length).split("?");
     stand.render.push({ um: uhr.jetzt(), methode: method, pfad, koerper: body === undefined ? undefined : JSON.parse(body) });
     if (new Headers(headers).get("authorization") !== `Bearer ${RENDER_SCHLUESSEL_BEISPIEL}`) return json({ message: "unauthorized" }, HTTP_NICHT_ANGEMELDET);
+    if (pfad.startsWith("/metrics/") && faelle.metriken !== undefined) return faelle.metriken(url, { method, headers });
     const wege = {
       "GET /services": () => json(!faelle.dienstFehlt && url.searchParams.get("name") === DIENST_NAME ? [{ cursor: "c1", service: dienst }] : []),
       [`GET /services/${STAGING_DIENST}`]: () => (faelle.dienstFehlt ? json({ message: "not found" }, HTTP_UNBEKANNT) : json(dienst)),
+      [`GET /services/${STAGING_DIENST}/instances`]: () => json(laufend(1)),
       [`POST /services/${STAGING_DIENST}/restart`]: starteNeu,
       [`POST /services/${STAGING_DIENST}/deploys`]: deploye,
       "GET /logs": () => logs(url.searchParams),
@@ -298,6 +293,8 @@ export function baueWelt(t, faelle = {}) {
     const url = new URL(adresse);
     if (url.href.startsWith(renderUrl)) return render(url, optionen);
     if (url.origin === STAGING_ADRESSE && url.pathname === "/healthz") return healthz();
+    if (url.origin === STAGING_ADRESSE && url.pathname === "/intern/status") return statusAntwort({ commit, instanz: ALTE_INSTANZ, anrufe: faelle.telefonie });
+    if (url.origin === METRIK_ADRESSE) return messwertAntwort();
     return sonst(adresse, optionen);
   };
   const k6 = async (befehl, konfiguration) => {
@@ -326,6 +323,6 @@ export function baueWelt(t, faelle = {}) {
     zeiten,
     geaendert: () => stand.render.filter(({ methode }) => methode !== "GET"),
     laufe: ({ echtesK6, ...optionen } = {}) =>
-      treibe(fuehreStagingLastlaufAus({ umgebung: UMGEBUNG, abfrage, uhr, jetztMs: uhr.jetzt, fuehreAus: echtesK6 ? mitEchtemProzess(echtesK6) : k6, ...optionen }), gestellt, stand),
+      treibe(fuehreStagingLastlaufAus({ umgebung: UMGEBUNG, abfrage, oeffneDatenbank: gestellterBestand(), uhr, jetztMs: uhr.jetzt, fuehreAus: echtesK6 ? mitEchtemProzess(echtesK6) : k6, ...optionen }), gestellt, stand),
   };
 }

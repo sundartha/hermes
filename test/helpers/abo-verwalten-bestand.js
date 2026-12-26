@@ -42,10 +42,11 @@ export const mitZweitemPosten = (grundlage) => {
   return { ...grundlage, items: { ...grundlage.items, data: [erster, { ...erster, id: "si_zusatz", price: ZUSATZPREIS }] } };
 };
 
-export const rechnung = (felder) => ({
+const vollstaendigeRechnung = (felder) => ({
   id: "in_bezahlt",
   object: "invoice",
   customer: KUNDE.stripe,
+  parent: { type: "subscription_details", subscription_details: { subscription: KUNDE.abo } },
   created: PERIODE.beginn,
   total: STARTER_MIT_STEUER,
   amount_due: STARTER_MIT_STEUER,
@@ -54,6 +55,14 @@ export const rechnung = (felder) => ({
   invoice_pdf: "https://pay.stripe.test/in_bezahlt/pdf",
   ...felder,
 });
+
+const NOCH_ZU_ZAHLEN = new Set(["draft", "open", "uncollectible"]);
+
+export function rechnung(felder) {
+  const angaben = vollstaendigeRechnung(felder);
+  const rest = NOCH_ZU_ZAHLEN.has(angaben.status) ? angaben.amount_due : 0;
+  return { amount_remaining: rest, ...angaben };
+}
 
 export const zeitplan = (phasen, laufende = 0) => ({
   id: ZEITPLAN,

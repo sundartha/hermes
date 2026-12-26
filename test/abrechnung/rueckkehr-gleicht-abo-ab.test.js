@@ -4,6 +4,7 @@ import express from "express";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
 import anfrageMitFrist from "../gemeinsam/anfrage-mit-frist.mjs";
 import { STRIPE_ABGLEICH_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS, WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { fuehrtAuf, mitTarif, ZIEL } from "../helpers/rueckkehr-ziel.js";
 
 const KUNDE_SUB = "rueckkehr-kunde";
 const MANDANT = `t_${KUNDE_SUB}`;
@@ -16,8 +17,6 @@ const ABO_LISTE = "/v1/subscriptions";
 const ZAHLUNGSARTEN = "/v1/payment_methods/";
 const RUECKKEHR_PFAD = "/api/self-service/billing/return";
 const BEZAHLSEITE = "cs_test_1";
-const ERFOLG = "/app?sub=ok";
-const FEHLSCHLAG = "/app?sub=failed";
 const LOKAL = "127.0.0.1";
 const SITZUNG_DAUER_S = 3600;
 const PERIODENBEGINN = 1767225600;
@@ -213,7 +212,7 @@ test("Kriterium 10: Rückkehr ohne jede Stripe-Meldung, Stripe liefert active, d
   await mitHermes({ stripe: { abos: [abo({})] } }, async (h) => {
     const antwort = await h.kehreZurueck();
     assert.equal(antwort.status, HTTP_FOUND);
-    assert.equal(antwort.kopf.location, ERFOLG, "die Rückkehr leitet auf den Erfolgsweg");
+    fuehrtAuf(antwort.kopf.location, mitTarif(ZIEL.FERTIG, "starter"), "die Rückkehr leitet auf den Erfolgsweg");
     istAktivWieBeiStripe((await h.store.tenantSubscription(MANDANT)));
     assert.equal(await mandantenstatus(h), "active");
     assert.ok(
@@ -227,12 +226,12 @@ for (const [fall, liste] of [
   ["Status 500", stripeFehler],
   ["keiner Antwort innerhalb der Frist", fristAbgelaufen],
 ]) {
-  test(`Kriterium 10: antwortet Stripe mit ${fall}, bleibt alles feldgleich und die Weiterleitung geht auf den Fehlschlag-Weg`, async () => {
+  test(`Kriterium 10: antwortet Stripe mit ${fall}, bleibt alles feldgleich und die Weiterleitung fordert nicht zum erneuten Kauf auf`, async () => {
     await mitHermes({ stripe: { liste } }, async (h) => {
       const vorher = await stand(h);
       const antwort = await h.kehreZurueck();
       assert.equal(antwort.status, HTTP_FOUND);
-      assert.equal(antwort.kopf.location, FEHLSCHLAG, "die Rückkehr leitet auf den Fehlschlag-Weg");
+      fuehrtAuf(antwort.kopf.location, mitTarif(ZIEL.GLEICH, "starter"), "der Kunde hat vielleicht bezahlt, die Rückkehr meldet die Zahlung als in Arbeit");
       assert.deepEqual(await stand(h), vorher);
     });
   });
@@ -241,7 +240,7 @@ for (const [fall, liste] of [
 test("Kriterium 10: ein Tarif im Parameter plan, der nicht zum Abo bei Stripe passt, ändert nichts, es gilt der Tarif von Stripe", async () => {
   await mitHermes({ stripe: { abos: [abo({})] } }, async (h) => {
     const antwort = await h.kehreZurueck("business");
-    assert.equal(antwort.kopf.location, ERFOLG, "die Rückkehr leitet auf den Erfolgsweg");
+    fuehrtAuf(antwort.kopf.location, mitTarif(ZIEL.FERTIG, "business"), "die Rückkehr leitet auf den Erfolgsweg");
     istAktivWieBeiStripe((await h.store.tenantSubscription(MANDANT)));
   });
 });
@@ -250,33 +249,33 @@ test("Kriterium 10: liefert Stripe keine Abos (weiß nicht), bleibt alles feldgl
   await mitHermes({ stripe: { abos: [] } }, async (h) => {
     const vorher = await stand(h);
     const antwort = await h.kehreZurueck();
-    assert.equal(antwort.kopf.location, FEHLSCHLAG, "ohne Abo bei Stripe leitet die Rückkehr auf den Fehlschlag-Weg");
+    fuehrtAuf(antwort.kopf.location, mitTarif(ZIEL.FEHLGESCHLAGEN, "starter"), "ohne Abo bei Stripe leitet die Rückkehr auf den Fehlschlag-Weg");
     assert.deepEqual(await stand(h), vorher);
   });
 });
 
 test("Szenario: die Rückkehr nach einer schon abgeglichenen Rückkehr ändert die Kopie nicht mehr und leitet auf Erfolg", async () => {
   await mitHermes({ stripe: { abos: [abo({ zahlungsart: karte() })] } }, async (h) => {
-    assert.equal((await h.kehreZurueck()).kopf.location, ERFOLG, "die erste Rückkehr leitet auf den Erfolgsweg");
+    fuehrtAuf((await h.kehreZurueck()).kopf.location, mitTarif(ZIEL.FERTIG, "starter"), "die erste Rückkehr leitet auf den Erfolgsweg");
     const nachErster = await stand(h);
-    assert.equal((await h.kehreZurueck()).kopf.location, ERFOLG, "die zweite Rückkehr leitet auf den Erfolgsweg");
+    fuehrtAuf((await h.kehreZurueck()).kopf.location, mitTarif(ZIEL.FERTIG, "starter"), "die zweite Rückkehr leitet auf den Erfolgsweg");
     assert.deepEqual(await stand(h), nachErster);
   });
 });
 
 test("Kriterium 15: die Rückkehr bindet die Zahlungsart aus dem Abo", async () => {
   await mitHermes({ stripe: { abos: [abo({ zahlungsart: karte() })] } }, async (h) => {
-    assert.equal((await h.kehreZurueck()).kopf.location, ERFOLG, "die Rückkehr leitet auf den Erfolgsweg");
+    fuehrtAuf((await h.kehreZurueck()).kopf.location, mitTarif(ZIEL.FERTIG, "starter"), "die Rückkehr leitet auf den Erfolgsweg");
     const { paymentMethodId, paymentMethodType } = (await gebundeneZahlart(h));
     assert.equal(paymentMethodId, KARTE, `${KARTE} ist nach der Rückkehr am Mandanten gebunden`);
     assert.equal(paymentMethodType, "card");
   });
 });
 
-test("Kriterium 15: bei zahlung_offen bindet die Rückkehr die Zahlungsart und leitet auf den Fehlschlag-Weg", async () => {
+test("Kriterium 15: bei zahlung_offen bindet die Rückkehr die Zahlungsart und fordert nicht zum erneuten Kauf auf", async () => {
   await mitHermes({ stripe: { abos: [abo({ status: "past_due", zahlungsart: karte() })] } }, async (h) => {
     const antwort = await h.kehreZurueck();
-    assert.equal(antwort.kopf.location, FEHLSCHLAG, "nur aktiv leitet auf den Erfolgsweg");
+    fuehrtAuf(antwort.kopf.location, mitTarif(ZIEL.GLEICH, "starter"), "eine offene Zahlung ist weder Erfolg noch Fehlschlag");
     assert.equal((await h.store.tenantSubscription(MANDANT)).zustand, "zahlung_offen");
     assert.equal((await gebundeneZahlart(h)).paymentMethodId, KARTE, `${KARTE} ist am Mandanten gebunden`);
   });
@@ -285,7 +284,7 @@ test("Kriterium 15: bei zahlung_offen bindet die Rückkehr die Zahlungsart und l
 test("Kriterium 15: eine schon gebundene Zahlungsart bleibt bei der Rückkehr, auch wenn Stripe eine andere liefert", async () => {
   await mitHermes({ stripe: { abos: [abo({ zahlungsart: karte() })] }, zahlungsart: ALTE_KARTE }, async (h) => {
     const vorher = (await gebundeneZahlart(h));
-    assert.equal((await h.kehreZurueck()).kopf.location, ERFOLG, "die Rückkehr leitet auf den Erfolgsweg");
+    fuehrtAuf((await h.kehreZurueck()).kopf.location, mitTarif(ZIEL.FERTIG, "starter"), "die Rückkehr leitet auf den Erfolgsweg");
     assert.equal((await h.store.tenantSubscription(MANDANT)).zustand, "aktiv", "Kopie hat den Zustand aktiv");
     assert.deepEqual((await gebundeneZahlart(h)), vorher, "die gebundene Zahlungsart bleibt");
   });

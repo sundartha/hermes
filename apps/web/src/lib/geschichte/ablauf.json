@@ -1,24 +1,22 @@
 {
-  "lang": 9.288,
   "gleiten": 8,
   "maxDt": 0.05,
   "rampe": 0.008,
   "titel": [0.03, 0.06],
+  "scrollen": [0.003, 0.009],
   "uhrEin": [0.04, 0.075],
   "uhrAus": [0.955, 0.96],
   "schluss": [0.957, 0.965],
   "skip": [0.004, 0.952],
+  "weiter": [0.06, 0.1],
   "tag": [0.1, 0.3],
   "tagAus": [0.72, 0.8],
   "abend": [0.7, 0.79],
   "nacht": [0.8, 0.875],
   "sterne": [0.82, 0.9],
-  "sonne": { "lauf": [0, 0.84], "bis": 0.86, "x": [98, 40], "y": [84, 66], "start": 0.1, "bogen": 0.9 },
-  "mond": { "auf": [0.83, 0.93], "ab": 0.83, "x": 90, "y": [70, 50], "dreh": -24 },
+  "sonne": { "lauf": [0, 0.84], "bis": 0.86 },
+  "mond": { "auf": [0.83, 0.93], "ab": 0.83, "dreh": -24 },
   "sichtweite": 310,
-  "kamera": [
-    [0, -170], [0.03, -170], [0.1, 0], [0.28, 5], [0.35, 270], [0.5, 275], [0.585, 540], [0.78, 545], [0.85, 810], [1, 815]
-  ],
   "tiefe": [
     {
       "teil": "ferne", "faktor": 0.2,
@@ -40,7 +38,7 @@
     [0.798, 0.5], [0.814, 0.2], [0.85, 0.56],
     [0.886, 0.3], [0.9, 0.2], [0.918, 0.22], [0.934, 0.2], [0.948, 0.24], [1, 0.56]
   ],
-  "ruhig": [0, 0.1, 0.146, 0.19, 0.216, 0.254, 0.31, 0.385, 0.398, 0.44, 0.48, 0.502, 0.55, 0.6, 0.62, 0.672, 0.697, 0.726, 0.76, 0.806, 0.872, 0.91, 0.942, 1],
+  "ruhig": [0, 0.1, 0.15, 0.192, 0.216, 0.254, 0.31, 0.385, 0.398, 0.44, 0.48, 0.512, 0.55, 0.6, 0.62, 0.672, 0.697, 0.728, 0.76, 0.806, 0.872, 0.91, 0.942, 1],
   "uhr": [
     [0, 6.5], [0.1, 7], [0.19, 7.0833], [0.216, 7.1667], [0.254, 7.25], [0.28, 7.25], [0.31, 8.5], [0.32, 8.5],
     [0.385, 10.5], [0.398, 10.5], [0.44, 10.6667], [0.48, 10.75], [0.5, 10.75], [0.55, 12.8333], [0.585, 14], [0.62, 14],
@@ -55,30 +53,31 @@
     [0.118, 0.246, "tag.satz1"], [0.348, 0.5, "tag.satz2"], [0.512, 0.556, "tag.satz3"], [0.688, 0.776, "tag.satz4"]
   ],
   "blasen": [
-    { "id": "a1", "seite": "l", "wer": "tag.assistent", "texte": ["tag.a1"], "ab": [0], "da": 0.15, "weg": 0.216 },
-    { "id": "a2", "seite": "r", "name": "Caesar", "texte": ["tag.a2"], "ab": [0], "da": 0.192, "weg": 0.274 },
-    { "id": "a3", "seite": "l", "wer": "tag.assistent", "texte": ["tag.a3"], "ab": [0], "da": 0.224, "weg": 0.274 },
-    { "id": "b1", "seite": "l", "name": "Hermes", "texte": ["tag.b1"], "ab": [0], "da": 0.408, "weg": 0.456 },
-    { "id": "b2", "seite": "r", "wer": "tag.derKoch", "texte": ["tag.b2", "tag.b3"], "ab": [0, 0.457], "da": 0.44, "weg": 0.497 },
-    { "id": "c1", "seite": "l", "name": "Caesar", "texte": ["tag.c1", "tag.c2", "tag.c3"], "ab": [0, 0.644, 0.686], "da": 0.592, "weg": 0.701 },
-    { "id": "c4", "seite": "l", "wer": "tag.kleopatra", "texte": ["tag.c4"], "ab": [0], "da": 0.707, "weg": 0.781 },
-    { "id": "c5", "seite": "l", "name": "Hermes", "texte": ["tag.c5"], "ab": [0], "da": 0.728, "weg": 0.781 },
-    { "id": "d1", "seite": "l", "wer": "tag.kleopatra", "texte": ["tag.d1"], "ab": [0], "da": 0.886, "weg": 0.91 },
-    { "id": "d2", "seite": "r", "name": "Caesar", "texte": ["tag.d2"], "ab": [0], "da": 0.9, "weg": 0.918 },
-    { "id": "d3", "seite": "l", "wer": "tag.kleopatra", "texte": ["tag.d3"], "ab": [0], "da": 0.918, "weg": 0.951 },
-    { "id": "d4", "seite": "r", "name": "Caesar", "texte": ["tag.d4"], "ab": [0], "da": 0.934, "weg": 0.951 }
+    { "id": "a1", "sprecher": "assistent", "texte": ["tag.a1"], "ab": [0], "da": 0.15, "weg": 0.208 },
+    { "id": "a2", "sprecher": "caesar", "texte": ["tag.a2"], "ab": [0], "da": 0.192, "weg": 0.274 },
+    { "id": "a3", "sprecher": "assistent", "texte": ["tag.a3"], "ab": [0], "da": 0.224, "weg": 0.274 },
+    { "id": "b1", "sprecher": "hermes", "texte": ["tag.b1"], "ab": [0], "da": 0.408, "weg": 0.456 },
+    { "id": "b2", "sprecher": "koch", "texte": ["tag.b2", "tag.b3"], "ab": [0, 0.457], "da": 0.44, "weg": 0.497 },
+    { "id": "c1", "sprecher": "caesar", "texte": ["tag.c1", "tag.c2", "tag.c3"], "ab": [0, 0.644, 0.686], "da": 0.592, "weg": 0.701 },
+    { "id": "c4", "sprecher": "kleopatra", "texte": ["tag.c4"], "ab": [0], "da": 0.707, "weg": 0.781 },
+    { "id": "c5", "sprecher": "hermes", "texte": ["tag.c5"], "ab": [0], "da": 0.728, "weg": 0.781 },
+    { "id": "d1", "sprecher": "kleopatra", "texte": ["tag.d1"], "ab": [0], "da": 0.886, "weg": 0.91 },
+    { "id": "d2", "sprecher": "caesar", "texte": ["tag.d2"], "ab": [0], "da": 0.9, "weg": 0.918 },
+    { "id": "d3", "sprecher": "kleopatra", "texte": ["tag.d3"], "ab": [0], "da": 0.918, "weg": 0.951 },
+    { "id": "d4", "sprecher": "caesar", "texte": ["tag.d4"], "ab": [0], "da": 0.934, "weg": 0.951 }
   ],
   "staende": [
     {"teil": "tagesplan", "zeiten": {"da": [0.112, 1.1], "mahl": [0.216, 1.1], "erledigt": [0.216, 0.256], "ruft": [0.256, 1.1]}},
     {"teil": "telefon-koch", "zeiten": {"tipp": [0.39, 0.397], "klingelt": [0.366, 0.397], "verbunden": [0.397, 0.478]}},
-    {"teil": "hermes-fenster", "zeiten": {"waehlt": [0, 0.397], "gespraech": [0.397, 0.47], "ergebnis": [0.47, 1.1]}},
+    {"teil": "hermes-fenster", "zeiten": {"waehlt": [0.34, 0.397], "gespraech": [0.397, 0.47], "ergebnis": [0.47, 1.1]}},
     {"teil": "telefon-kleopatra", "zeiten": {"tipp": [0.676, 0.686], "klingelt": [0.644, 0.686], "verbunden": [0.686, 0.772]}},
     {"teil": "gastmahl", "zeiten": {"um40": [0, 0.764], "um52": [0.764, 0.862], "fertig": [0.862, 1.1]}},
     {"teil": "zeile-koch", "zeiten": {"lf": [0.364, 0.478], "ok": [0.478, 1.1]}},
     {"teil": "zeile-wein", "zeiten": {"lf": [0.505, 0.546], "ok": [0.546, 1.1]}},
     {"teil": "zeile-gaeste", "zeiten": {"da": [0.722, 1.1], "lf": [0.731, 0.764], "ok": [0.764, 1.1]}}
   ],
-  "zettel": {"ein": [0.24, 0.256], "hoch": 40, "dreh": 1.2, "kipp": 5},
+  "fenster": {"weg": 160, "kipp": -4},
+  "zettel": {"dreh": 1.2},
   "figuren": [
     {"ort": "ort-zimmer", "teil": "figur-caesar", "wach": [0.128, 0.146, 0.264, 0.278], "nick": [[0.194, 0.21]]},
     {"ort": "ort-taverne", "teil": "figur-koch", "nick": [[0.442, 0.456], [0.462, 0.476]]},
@@ -87,5 +86,14 @@
     {"ort": "ort-garten", "teil": "figur-caesar", "nick": [[0.902, 0.912], [0.936, 0.946]]}
   ],
   "hoert": [0.642, 0.66, 0.684, 0.702],
-  "wachen": {"seite": -9, "tiefe": 3, "dreh": 30, "nick": -2.2, "wellen": 3}
+  "wachen": {"seite": -9, "tiefe": 3, "dreh": 30, "nick": -2.2, "wellen": 3},
+  "bote": {
+    "fuss": 0.8,
+    "an": [0.055, 0.08],
+    "leerAb": 0.868,
+    "ruhe": [[-1, 0.02], [0.868, 0.972], [0.994, 2]],
+    "teiler": 0.007,
+    "frachtRampe": [0.012, 0.008],
+    "fracht": [[0.256, 0.36], [0.49, 0.546], [0.774, 0.972]]
+  }
 }

@@ -16,6 +16,7 @@ import { zweiProzesseAnAdresse } from "../gemeinsam/zwei-prozesse-an-adresse.js"
 import { PLAN_PRICE_BOOT_ENV, startTelnyxProvisioningMock } from "../helpers.js";
 import { ALARM_PFAD, anbieterMitKaeufen } from "./kauf-ohne-anmeldung-anbieter.js";
 import { signiertSenden } from "./stripe-meldung-senden.js";
+import request from "../gemeinsam/testserver-anfrage.mjs";
 
 const LAENGER_ALS_AUF_DIE_SPERRE_GEWARTET_WIRD_MS = 11_000;
 export const KUNDE = "cus_zwei_instanzen";
@@ -86,7 +87,10 @@ const WARTENDE_SQL = `WITH RECURSIVE wartend AS (
     WHERE andere.datname = current_database()
   ) SELECT count(*)::int AS anzahl, pg_sleep(0.02) FROM wartend`;
 
-export function bisHinterDerSperreGewartetWird({ verwaltung }, { halter, anfrage, anzahl = 1 }) {
+const BLOCKIERTE_SQL = `SELECT count(*)::int AS anzahl, pg_sleep(0.02) FROM pg_stat_activity
+  WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0`;
+
+function bisGewartetWird({ verwaltung }, { sql, werte = [], anfrage, anzahl = 1 }) {
   let beantwortet = false;
   const merken = () => {
     beantwortet = true;
@@ -95,12 +99,17 @@ export function bisHinterDerSperreGewartetWird({ verwaltung }, { halter, anfrage
   return mitVerbindung(verwaltung, async (beobachter) => {
     let wartende = 0;
     while (wartende < anzahl && !beantwortet) {
-      const { rows } = await beobachter.query(WARTENDE_SQL, [halter.processID]);
+      const { rows } = await beobachter.query(sql, werte);
       wartende = rows[0].anzahl;
     }
     return wartende >= anzahl;
   });
 }
+
+export const bisHinterDerSperreGewartetWird = (welt, { halter, ...weiteres }) =>
+  bisGewartetWird(welt, { sql: WARTENDE_SQL, werte: [halter.processID], ...weiteres });
+
+export const bisEineAnfrageBlockiertIst = (welt, anfrage) => bisGewartetWird(welt, { sql: BLOCKIERTE_SQL, anfrage });
 
 export function wartetVergeblichAufDieSperre(welt, anfragen) {
   return mitVerbindung(welt.verwaltung, async (halter) => {
@@ -112,4 +121,11 @@ export function wartetVergeblichAufDieSperre(welt, anfragen) {
     await halter.query("COMMIT");
     return antwort;
   });
+}
+
+export const berichtige = (instanz, sitzung, email) => request("POST", `${instanz.localUrl}/api/self-service/konto-email`, { cookie: sitzung, body: { email } });
+
+export async function bisAngehalten(halt, berichtigung) {
+  const erreicht = await Promise.race([halt.angekommen.then(() => true), berichtigung.then(() => false)]);
+  assert.ok(erreicht, `das Berichtigen kommt beim Anbieter an: ${erreicht ? "" : JSON.stringify(await berichtigung)}`);
 }

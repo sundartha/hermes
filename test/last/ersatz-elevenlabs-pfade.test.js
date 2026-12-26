@@ -140,7 +140,7 @@ async function starteGespraechsUmgebung(t, initVariablen = {}) {
   const empfaenger = await starteEmpfaenger(t, (meldung, antwort) =>
     antworteMit(antwort, HTTP_OK, meldung.pfad === INIT_PFAD ? { type: "conversation_initiation_client_data", dynamic_variables: initVariablen } : {}),
   );
-  const ersatz = await starteErsatz(t, { HERMES_ADRESSE: empfaenger.url, ELEVENLABS_AGENT_ID: AGENT_ID, ERSATZ_GESPRAECH_MS: String(LAUFENDES_GESPRAECH_MS) });
+  const ersatz = await starteErsatz(t, { HERMES_ADRESSE: empfaenger.url, ELEVENLABS_AGENT_ID: AGENT_ID }, { gespraechMs: LAUFENDES_GESPRAECH_MS });
   return { ersatz, empfaenger };
 }
 

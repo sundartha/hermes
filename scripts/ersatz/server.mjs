@@ -1,22 +1,22 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import http from "node:http";
-import { availableParallelism } from "node:os";
 import { exit } from "node:process";
 
 import { erzeugeAnthropic } from "./anthropic.mjs";
+import { erzeugeBrevo } from "./brevo.mjs";
 import { erzeugeElevenlabs } from "./elevenlabs.mjs";
 import { erzeugeExa } from "./exa.mjs";
-import { liesEinstellungen, ungueltigeNamen, wirksameWerte } from "./einstellungen.mjs";
-import { antworteJson, HTTP_FEHLER, HTTP_NICHT_BERECHTIGT, HTTP_NICHT_UMGESETZT, HTTP_OK, HTTP_ZU_GROSS, passtAufWege } from "./hilfe.mjs";
+import { einstellbareWerte, erzeugeEinstellungsWeg, liesEinstellungen, wirksameWerte } from "./einstellungen.mjs";
+import { antworteJson, HTTP_FEHLER, HTTP_NICHT_BERECHTIGT, HTTP_NICHT_UMGESETZT, HTTP_OK, HTTP_ZU_GROSS, passtAufWege, wartePause } from "./hilfe.mjs";
 import { erzeugeStripe } from "./stripe.mjs";
 import { erzeugeTelnyx } from "./telnyx.mjs";
+import { erzeugeVerzoegerung } from "./verzoegerung.mjs";
 import { erzeugeWorkos } from "./workos.mjs";
 
 const STATUS_PFAD = "/status";
 const HILFSVORSATZ = "/ersatz/";
 const PFADE_PFAD = "/ersatz/pfade";
 const EIGENE_WEGE = [STATUS_PFAD, PFADE_PFAD].map((vorlage) => ({ dienst: "ersatz", methode: "GET", vorlage }));
-const STANDARD_GESPRAECH_MS = 50_000;
 const BYTES_JE_KIB = 1024;
 const KOERPER_HOECHSTENS_BYTES = BYTES_JE_KIB * BYTES_JE_KIB;
 
@@ -83,29 +83,39 @@ function erzeugeZaehlung() {
   };
 }
 
-function messeCpu() {
+function erzeugeZaehler() {
+  let anzahl = 0;
+  return {
+    zaehle: () => (anzahl += 1),
+    beginneVonVorn: () => (anzahl = 0),
+    anzahl: () => anzahl,
+  };
+}
+
+function messeCpu(cpuAnzahl) {
   const messung = { wert: 0, zeit: process.hrtime.bigint(), cpu: process.cpuUsage() };
   const takt = setInterval(() => {
     const jetzt = process.hrtime.bigint();
     const cpu = process.cpuUsage();
     const wandMs = Number((jetzt - messung.zeit) / NANOSEKUNDEN_JE_MS);
     const cpuMs = (cpu.user + cpu.system - messung.cpu.user - messung.cpu.system) / MIKROSEKUNDEN_JE_MS;
-    messung.wert = Number(((cpuMs / (wandMs * availableParallelism())) * PROZENT).toFixed(1));
+    messung.wert = Number(((cpuMs / (wandMs * cpuAnzahl)) * PROZENT).toFixed(1));
     Object.assign(messung, { zeit: jetzt, cpu });
   }, CPU_FENSTER_MS);
   takt.unref();
   return () => messung.wert;
 }
 
-const wartePause = (ms) => new Promise((fertig) => setTimeout(fertig, ms).unref());
-
 function erzeugeBehandlung(umgebung) {
   const werte = wirksameWerte(umgebung);
-  const elevenlabs = erzeugeElevenlabs(umgebung);
-  const DIENSTE = [erzeugeTelnyx(umgebung, elevenlabs), elevenlabs, erzeugeAnthropic(umgebung), erzeugeWorkos(umgebung), erzeugeStripe(umgebung), erzeugeExa()].map((dienst) => ({ ...dienst, passt: passtAufWege(dienst.wege) }));
+  const verzoegerung = erzeugeVerzoegerung(werte);
+  const nummernabfragen = erzeugeZaehler();
+  const elevenlabs = erzeugeElevenlabs(umgebung, { werte, nummernabfragen });
+  const gescheitertesAuflegen = erzeugeZaehler();
+  const DIENSTE = [erzeugeEinstellungsWeg(werte, { verzoegerung, gescheitertesAuflegen }), erzeugeTelnyx(umgebung, { elevenlabs, werte, gescheitertesAuflegen }), elevenlabs, erzeugeAnthropic(umgebung), erzeugeWorkos(umgebung), erzeugeStripe(umgebung), erzeugeExa(), erzeugeBrevo()].map((dienst) => ({ ...dienst, passt: passtAufWege(dienst.wege) }));
   const unbekannt = erzeugeZaehlung();
   const offen = { anzahl: 0 };
-  const cpu = messeCpu();
+  const cpu = messeCpu(werte.cpuAnzahl);
 
   const nichtUmgesetzt = ({ anfrage, antwort, pfad }) => {
     unbekannt.zaehle(anfrage.method, pfad);
@@ -115,10 +125,12 @@ function erzeugeBehandlung(umgebung) {
   const zeigeStatus = (antwort) =>
     antworteJson(antwort, HTTP_OK, {
       cpu: cpu(),
+      cpuAnzahl: werte.cpuAnzahl,
       offeneAnfragen: offen.anzahl,
-      fehlerquote: werte.fehlerquote,
-      rueckfrageAnteil: werte.rueckfrageAnteil,
-      gespraechMs: Number(umgebung.ERSATZ_GESPRAECH_MS ?? STANDARD_GESPRAECH_MS),
+      ...einstellbareWerte(werte),
+      gescheiterteAuflegebefehle: gescheitertesAuflegen.anzahl(),
+      nummernabfragen: nummernabfragen.anzahl(),
+      commit: umgebung.RENDER_GIT_COMMIT,
       unbekanntePfade: unbekannt.liste(),
     });
 
@@ -133,14 +145,15 @@ function erzeugeBehandlung(umgebung) {
     const zugangsArt = dienst.zugang?.(anfrage.method, pfad);
     if (zugangsArt && !zugangGueltig(zugangsArt, anfrage.headers, umgebung.ERSATZ_ZUGANG))
       return antworteJson(antwort, HTTP_NICHT_BERECHTIGT, { fehler: "Zugang fehlt oder ist falsch" });
-    const behandle = (roh) => dienst.behandle({ methode: anfrage.method, anfrage, antwort, pfad, abfrage: new URL(anfrage.url, "http://ersatz").searchParams, roh, nichtUmgesetzt: () => nichtUmgesetzt({ anfrage, antwort, pfad }) });
+    const behandle = (roh, restMs) => dienst.behandle({ methode: anfrage.method, anfrage, antwort, pfad, abfrage: new URL(anfrage.url, "http://ersatz").searchParams, roh, restMs, nichtUmgesetzt: () => nichtUmgesetzt({ anfrage, antwort, pfad }) });
     const nachWartezeit = async (roh) => {
-      if (!pfad.startsWith(HILFSVORSATZ)) {
-        await wartePause(werte.wartezeitMs[dienst.name]);
-        if (antwort.destroyed) return;
-        if (Math.random() * PROZENT < werte.fehlerquote) return dienst.fehler(antwort);
-      }
-      behandle(roh);
+      if (pfad.startsWith(HILFSVORSATZ)) return behandle(roh);
+      const wartezeitMs = verzoegerung.naechsteMs(dienst.name, anfrage.method, pfad);
+      const scheitert = Math.random() * PROZENT < werte.fehlerquote;
+      if (!scheitert && dienst.beginntSofort?.(pfad)) return behandle(roh, wartezeitMs);
+      await wartePause(wartezeitMs);
+      if (antwort.destroyed) return;
+      return scheitert ? dienst.fehler(antwort, { methode: anfrage.method, pfad, roh }) : behandle(roh);
     };
     return liesKoerper(anfrage, {
       zuGross: () => {
@@ -170,13 +183,10 @@ const bricheAb = (name) => {
   console.error(`[ersatz] Einstellung fehlt oder ist ungueltig: ${name}`);
   exit(1);
 };
-const istPositiveZahl = (wert) => Number.isFinite(wert) && wert > 0;
 if (!einstellungen.ERSATZ_ZUGANG) bricheAb("ERSATZ_ZUGANG");
 if (!einstellungen.ERSATZ_STRIPE_GEHEIMNIS) bricheAb("ERSATZ_STRIPE_GEHEIMNIS");
 const port = einstellungen.PORT ? Number(einstellungen.PORT) : Number.NaN;
 if (!Number.isInteger(port) || port < 0) bricheAb("PORT");
-if (einstellungen.ERSATZ_GESPRAECH_MS !== undefined && !istPositiveZahl(Number(einstellungen.ERSATZ_GESPRAECH_MS))) bricheAb("ERSATZ_GESPRAECH_MS");
-for (const name of ungueltigeNamen(einstellungen)) bricheAb(name);
 const server = http.createServer();
 server.listen(port, () => {
   const belegt = server.address().port;

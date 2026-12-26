@@ -3,6 +3,8 @@ import { provisionAuditDetail } from "./provision-outcome.ts";
 import { bindPaymentMethodOnTenant, hasCardOnFile } from "./card-setup.ts";
 import { attemptContractEndCleanup } from "./contract-end-cleanup.ts";
 import { ABGLEICH_ERGEBNIS, KUNDENZUSTAND, kundenzustandAus, type Kundenzustand } from "./kundenzustand.ts";
+import { tenantGeoForCountry } from "../begriffe/sprache-zeit.ts";
+import { tenantHasLiveNumber } from "../store.js";
 import { tarifZuPreis } from "./subscribe.ts";
 import { mitEinzelheiten, vorgemerkterWechsel } from "./abo-stand.ts";
 import { nacheinanderJeSchluessel, type SperreStore } from "./abrechnungs-sperre.ts";
@@ -41,6 +43,8 @@ type Store = {
   aboGelesen: (tenant: string) => Promise<Gelesen>;
   ensureTenant: (tenant: string) => Promise<boolean>;
   setTenantSubscription: (tenant: string, patch: AboPatch) => unknown;
+  nummernbildVon: (tenant: string) => Promise<Parameters<typeof tenantHasLiveNumber>[0]>;
+  setTenantGeo: (tenant: string, geo: ReturnType<typeof tenantGeoForCountry>) => Promise<unknown>;
   setSuspendedAtIfAbsent: (tenant: string) => Promise<unknown>;
   kundenmailVormerken: (auftrag: KundenmailAuftrag) => Promise<unknown>;
   kundenmailVerwerfen: (verwurf: { thema: string; aboKennung: string; jetzt: Date }) => Promise<unknown>;
@@ -356,6 +360,10 @@ async function zahlungsproblemVormerken(
 async function laufendAnwenden(auftrag: AbgleichAbhaengigkeiten, zustand: Kundenzustand, gelesen: Gelesen): Promise<AbgleichErgebnis> {
   const davor = gelesen.abo;
   const { zustand: vorher } = davor;
+  const neuesAbo = zustand.aboKennung !== davor.subscriptionId;
+  if (neuesAbo && zustand.rechnungsland && !tenantHasLiveNumber(await auftrag.deps.store.nummernbildVon(auftrag.tenant), auftrag.tenant)) {
+    await auftrag.deps.store.setTenantGeo(auftrag.tenant, tenantGeoForCountry(zustand.rechnungsland));
+  }
   if (zustand.aboKennung !== davor.subscriptionId) await vertragVormerken(auftrag, zustand);
   await kuendigungNachfuehren(auftrag, zustand, davor);
   await vertragFreigeben(auftrag, zustand);

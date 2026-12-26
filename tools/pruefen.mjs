@@ -925,7 +925,7 @@ function textIgnorierer() {
 
 export const strykerPlugins = [{ kind: "Ignore", name: TEXT_IGNORIERER, value: textIgnorierer() }];
 
-export function strykerKonfiguration(mutate, bericht) {
+function strykerKonfiguration(mutate, bericht) {
   return { appendPlugins: [fileURLToPath(import.meta.url)], ignorers: [TEXT_IGNORIERER], testRunner: "command", commandRunner: { command: "node tools/pruefen.mjs mutant" }, inPlace: true, disableTypeChecks: false, concurrency: 1, coverageAnalysis: "off", timeoutMS: MUTATION_FRIST_MS, dryRunTimeoutMinutes: FRIST_MINUTEN, mutate, reporters: ["json"], jsonReporter: { fileName: bericht }, logLevel: "warn" };
 }
 

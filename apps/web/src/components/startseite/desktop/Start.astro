@@ -1,0 +1,31 @@
+---
+// Startbildschirm der Desktop-Fassung. Wer gerade anruft, wechselt scripts/startseite/assistenten.js:
+// Jedes [data-ki] der Fassung trägt dann beim Anrufer die Klasse "an".
+import Telefon from "./Telefon.astro";
+import Stimmen from "./Stimmen.astro";
+import Ueberschrift from "../Ueberschrift.astro";
+import VerbindenKnopf from "../VerbindenKnopf.astro";
+import Text from "../../geschichte/Text.astro";
+import { t } from "../../../lib/i18n.js";
+import "../../../styles/startseite/desktop/start.css";
+---
+
+<section class="start" data-anker="top">
+  <div class="wrap start-innen">
+    <div class="start-text">
+      <Ueberschrift />
+      <Text tag="p" class="start-lede" schluessel="start.ledeBreit" />
+      <VerbindenKnopf class="k k-hell verbinden" logos />
+    </div>
+    <img
+      class="start-bueste"
+      src="/assets/gestaltung/geschichte/bueste-caesar.png"
+      alt={t("konto.bueste", "en")}
+      data-i18n-attr="alt:konto.bueste"
+      loading="lazy"
+    />
+    <Telefon />
+    <Text tag="div" class="start-schild" schluessel="start.schild" />
+  </div>
+  <Stimmen />
+</section>

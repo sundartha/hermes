@@ -1,5 +1,3 @@
-import { lastDayOfMonth } from "../utils/month.ts";
-
 export const USAGE_EVENT_KIND = Object.freeze({
   VOICE_MINUTE: "voice_minute",
   AI_TOKEN: "ai_token",
@@ -37,13 +35,6 @@ export const EUR_DECIMALS = 2;
 
 export function eurText(cents: number): string {
   return (cents / CENTS_PER_EUR).toFixed(EUR_DECIMALS);
-}
-
-const ISO_DATE_LENGTH = 10;
-
-export function spendMonthEndDate(nowMs: number): string {
-  const at = new Date(nowMs);
-  return lastDayOfMonth(at).toISOString().slice(0, ISO_DATE_LENGTH);
 }
 
 export const MICRO_CENTS_PER_CENT = 1_000_000;
@@ -109,3 +100,5 @@ export function providerMicroCentsToBucketCents(providerMicroCents: number, rate
 }
 
 export const KAUF_OHNE_KONTO_MERKMAL = "kauf_ohne_konto";
+
+export const EMAIL_HINDERNIS = Object.freeze({ BESTAETIGT: "email_confirmed", VERGEBEN: "account_exists" } as const);

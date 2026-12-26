@@ -15,9 +15,8 @@ import { aenderungAnEltern, meldeNachSchreiben } from "../helpers/speicher-aende
 
 const ROLLE = "hermes_dienst";
 const AUF_POSTGRES = process.env.HERMES_TESTDATENBANK === "postgres";
-const ZUGRIFF_FRIST_AUF_POSTGRES_MS = 120_000;
+const ZUGRIFF_FRIST_IM_TEST_MS = 120_000;
 const POOL_GETEILT = process.env.HERMES_PGLITE_POOL_GETEILT === "1";
-const KOPIE_FRIST_MS = 10_000;
 const ABBILD_KENNUNG = "hermes-testdatenbank-auf-postgres:";
 
 const ROLLE_ANLEGEN = `CREATE ROLE ${ROLLE} NOLOGIN NOSUPERUSER NOBYPASSRLS;
@@ -44,13 +43,13 @@ async function alsEigentuemer(db, arbeit) {
 }
 
 async function kopieren({ db, pool }, kopie) {
-  const frist = AbortSignal.timeout(KOPIE_FRIST_MS);
   for (;;) {
     try {
       return await inEigenerSitzung(pool, () => alsEigentuemer(db, kopie));
     } catch (fehler) {
       const hermesArbeitetInDerGeteiltenSitzung = POOL_GETEILT && fehler.code === SITZUNG_BELEGT;
-      if (!hermesArbeitetInDerGeteiltenSitzung || frist.aborted) throw fehler;
+      if (!hermesArbeitetInDerGeteiltenSitzung) throw fehler;
+      await naechsteRunde();
     }
   }
 }
@@ -70,7 +69,7 @@ const melden = aenderungAnEltern(process);
 const gezaehlteAnfrageMelden = aenderungAnEltern(process, Object.freeze({ art: "aenderung", quelle: "anfragen" }));
 const stoerung = { muster: null, weise: null, haengt: null, freigeben: null, gehalten: 0 };
 const speicherHalt = { kontext: new AsyncLocalStorage(), tor: null, erreicht: null, freigeben: null, gespeichert: null };
-const zugriffe = Object.assign(new EventEmitter(), { offen: 0 });
+const zugriffe = Object.assign(new EventEmitter(), { offen: new Set() });
 const start = Object.assign(new EventEmitter(), { laeuft: true, abfragen: 0, offen: 0 });
 let bereitGemeldet = false;
 const nachBereitMelden = () => {
@@ -78,20 +77,18 @@ const nachBereitMelden = () => {
 };
 
 function zaehlen(text, werte) {
-  const treffer = [...beobachter.values()].filter(({ muster, wert }) => muster.test(String(text)) && (werte ?? []).includes(wert));
+  const treffer = [...beobachter.values()].filter(({ muster, wert }) => muster.test(String(text)) && (wert === undefined || (werte ?? []).includes(wert)));
   for (const eintrag of treffer) eintrag.anzahl += 1;
   if (treffer.length > 0) gezaehlteAnfrageMelden();
 }
 
 function zugriffBeginnen() {
   const imStart = start.laeuft;
-  zugriffe.offen += 1;
+  const zugriff = Symbol("zugriff");
+  zugriffe.offen.add(zugriff);
   if (imStart) start.offen += 1;
-  let beendet = false;
   const beenden = () => {
-    if (beendet) return;
-    beendet = true;
-    zugriffe.offen -= 1;
+    if (!zugriffe.offen.delete(zugriff)) return;
     zugriffe.emit("geaendert");
     if (!imStart) return;
     start.offen -= 1;
@@ -109,7 +106,8 @@ const testHaeltAnfragenFest = () => stoerung.gehalten > 0;
 
 async function keineLesefristDurchUhrsprungAusloesen() {
   await naechsteRunde();
-  while (zugriffe.offen > 0 && !testHaeltAnfragenFest()) {
+  const vorDemSprungBegonnen = [...zugriffe.offen];
+  while (vorDemSprungBegonnen.some((zugriff) => zugriffe.offen.has(zugriff)) && !testHaeltAnfragenFest()) {
     await once(zugriffe, "geaendert");
     await naechsteRunde();
   }
@@ -282,7 +280,12 @@ async function hermesAufDieTestdatenbankLenken(db) {
   process.env.DATABASE_URL = adresse.href;
   const { config } = await import("../../src/config.ts");
   config.store.databaseUrl = adresse.href;
-  if (!process.env.WEBHOOK_ZUSTELLUNG_ZUGRIFF_FRIST_MS) config.store.webhookZustellungZugriffFristMs = ZUGRIFF_FRIST_AUF_POSTGRES_MS;
+}
+
+async function echteDatenbankfristAusschalten() {
+  if (process.env.WEBHOOK_ZUSTELLUNG_ZUGRIFF_FRIST_MS) return;
+  const { config } = await import("../../src/config.ts");
+  config.store.webhookZustellungZugriffFristMs = ZUGRIFF_FRIST_IM_TEST_MS;
 }
 
 const AUF_POSTGRES_WEG = Object.freeze({
@@ -304,6 +307,7 @@ async function starten() {
   for (const { text, werte } of vorStart) await db.query(text, werte);
   const { auftraege, verbinden } = AUF_POSTGRES ? AUF_POSTGRES_WEG : AUF_PGLITE_WEG;
   const datenbank = await verbinden(db);
+  await echteDatenbankfristAusschalten();
   const { server, startabfragen } = await serverMitStartabfragen();
   auftraegeBedienen({ ...GEMEINSAME_AUFTRAEGE, ...auftraege }, datenbank);
   process.send({ art: "bereit", port: server.address().port, startabfragen });

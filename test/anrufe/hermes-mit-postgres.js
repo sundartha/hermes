@@ -5,7 +5,7 @@ import { afterEach } from "node:test";
 import pg from "pg";
 
 import { ANRUF_SPERRE_NAMENSRAUM } from "../../src/begriffe/speicher.ts";
-import { entnimmAufgehobeneAusgaben, hebeAusgabenAuf } from "../gemeinsam/instanz-ausgabe.js";
+import { entnimmAufgehobeneAusgaben, hebeAusgabenAuf, warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { BASE_ENV, OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, ROOT, startServer, startServerExpectExit, tempDataDir } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
@@ -21,7 +21,7 @@ import { starteAnrufstartAttrappe } from "./elevenlabs-anrufstart-attrappe.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { starteAttrappe } from "./attrappen-server.js";
 
-const TRENNEN_FRIST_MS = 30_000;
+const TRENNEN_JE_RUNDE_MS = 1_000;
 const ZIEL_VORWAHL = "+49151123401";
 const ZIEL_STELLEN = 3;
 const ANRUFE_SQL = "SELECT id, status, failure_reason, to_e164 FROM call ORDER BY seq";
@@ -49,19 +49,39 @@ const mitPinnung = (env, mandantGepinnt = true) =>
   mandantGepinnt ? env : { ELEVENLABS_INBOUND_TENANT_IDS: "", ...env };
 
 const AENDERUNG_KANAL = "hermes_test_aenderung";
-const AENDERUNG_TRIGGER_SQL = `CREATE OR REPLACE FUNCTION ${AENDERUNG_KANAL}() RETURNS trigger LANGUAGE plpgsql AS $f$
-  BEGIN PERFORM pg_notify('${AENDERUNG_KANAL}', TG_TABLE_NAME); RETURN NULL; END $f$;
-DO $d$ DECLARE tabelle text; BEGIN
+const AENDERUNG_FUNKTION_SQL = `CREATE OR REPLACE FUNCTION ${AENDERUNG_KANAL}() RETURNS trigger LANGUAGE plpgsql AS $f$
+  BEGIN PERFORM pg_notify('${AENDERUNG_KANAL}', TG_TABLE_NAME); RETURN NULL; END $f$`;
+
+const jeTabelleEineTransaktion = (befehle) => `DO $d$ DECLARE tabelle text; BEGIN
   FOR tabelle IN SELECT tablename FROM pg_tables WHERE schemaname = current_schema() LOOP
-    EXECUTE format('CREATE OR REPLACE TRIGGER ${AENDERUNG_KANAL}_zeile AFTER INSERT OR UPDATE OR DELETE ON %I
-      FOR EACH ROW EXECUTE FUNCTION ${AENDERUNG_KANAL}()', tabelle);
-    EXECUTE format('CREATE OR REPLACE TRIGGER ${AENDERUNG_KANAL}_leeren AFTER TRUNCATE ON %I
-      FOR EACH STATEMENT EXECUTE FUNCTION ${AENDERUNG_KANAL}()', tabelle);
+    ${befehle.map((befehl) => `EXECUTE format('${befehl}', tabelle);`).join("\n    ")}
+    COMMIT;
   END LOOP; END $d$`;
+
+const AENDERUNG_TRIGGER_SQL = jeTabelleEineTransaktion([
+  `CREATE OR REPLACE TRIGGER ${AENDERUNG_KANAL}_zeile AFTER INSERT OR UPDATE OR DELETE ON %I
+      FOR EACH ROW EXECUTE FUNCTION ${AENDERUNG_KANAL}()`,
+  `CREATE OR REPLACE TRIGGER ${AENDERUNG_KANAL}_leeren AFTER TRUNCATE ON %I
+      FOR EACH STATEMENT EXECUTE FUNCTION ${AENDERUNG_KANAL}()`,
+]);
+const AENDERUNG_TRIGGER_WEG_SQL = jeTabelleEineTransaktion([
+  `DROP TRIGGER IF EXISTS ${AENDERUNG_KANAL}_zeile ON %I`,
+  `DROP TRIGGER IF EXISTS ${AENDERUNG_KANAL}_leeren ON %I`,
+]);
+
+export async function entfernePostgresAenderungen(adresse) {
+  await mitVerbindung(adminAdresse(adresse), async (verwaltung) => {
+    await verwaltung.query(AENDERUNG_TRIGGER_WEG_SQL);
+    await verwaltung.query(`DROP FUNCTION ${AENDERUNG_KANAL}()`);
+  });
+}
 
 export async function postgresAenderungen(t, adresse) {
   const ziel = adminAdresse(adresse);
-  await mitVerbindung(ziel, (verwaltung) => verwaltung.query(AENDERUNG_TRIGGER_SQL));
+  await mitVerbindung(ziel, async (verwaltung) => {
+    await verwaltung.query(AENDERUNG_FUNKTION_SQL);
+    await verwaltung.query(AENDERUNG_TRIGGER_SQL);
+  });
   const quelle = new EventEmitter();
   const hoerer = new pg.Client({ connectionString: ziel });
   const zustand = { offen: true };
@@ -224,7 +244,7 @@ export function postgresVorhanden() {
   return false;
 }
 
-function adminAdresse(rollenAdresse) {
+export function adminAdresse(rollenAdresse) {
   const url = new URL(process.env[POSTGRES_VARIABLE]);
   url.pathname = new URL(rollenAdresse).pathname;
   return url.href;
@@ -579,11 +599,23 @@ async function rolleKommtNichtRein(db) {
   );
 }
 
+async function trenneAlleSitzungen(sql) {
+  let offen = [];
+  await warteAuf(
+    () => `Ende der Datenbanksitzungen, noch offen: ${JSON.stringify(offen)}`,
+    async (abbruch) => {
+      do {
+        abbruch.throwIfAborted();
+        const { rows } = await sql(TRENNEN_SQL, [TRENNEN_JE_RUNDE_MS]);
+        offen = rows.filter((zeile) => !zeile.beendet);
+      } while (offen.length > 0);
+    },
+  );
+}
+
 export async function sperreDatenbank(sql, db) {
   await setzeZugang(db, false);
-  const { rows } = await sql(TRENNEN_SQL, [TRENNEN_FRIST_MS]);
-  const offen = rows.filter((zeile) => !zeile.beendet);
-  if (offen.length > 0) throw new Error(`Sitzungen nach ${TRENNEN_FRIST_MS} ms nicht beendet: ${JSON.stringify(offen)}`);
+  await trenneAlleSitzungen(sql);
   await rolleKommtNichtRein(db);
 }
 

@@ -1,0 +1,329 @@
+name: Lasttest
+
+on:
+  schedule:
+    - cron: "23 1 * * *"
+    - cron: "41 22 * * *"
+  workflow_dispatch:
+    inputs:
+      was:
+        description: Was gemessen wird (vergleich misst zwei Stände im Nachbau, alles andere fährt gegen Staging und hält es belegt; nacht und voll sind Reihen, eine einzelne Art läuft nach kurz)
+        type: choice
+        default: vergleich
+        options:
+          - vergleich
+          - nacht
+          - voll
+          - kurz
+          - last
+          - spitze
+          - stress
+          - dauer
+          - ausfall
+          - aufraeumen
+          - grenzen
+      alt:
+        description: Nur für vergleich, alter Stand als Commit, Zweig oder Tag (leer ist der Commit der Produktion)
+        type: string
+        required: false
+      neu:
+        description: Nur für vergleich, neuer Stand als Commit, Zweig oder Tag (leer ist der Commit dieses Laufs)
+        type: string
+        required: false
+      bestand:
+        description: Nur für vergleich, Datenbestand auf beiden Seiten (Stufen in scripts/last/bestand-stufen.mjs, das Abbild legt der Ablauf „Bestand“ ab)
+        type: choice
+        default: ohne
+        options:
+          - ohne
+          - S1
+          - S2
+          - S3
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ ((github.event_name == 'schedule' && github.event.schedule != '41 22 * * *') || inputs.was == 'vergleich') && format('lasttest-vergleich-{0}', github.run_id) || 'staging-belegt' }}
+  queue: max
+  cancel-in-progress: false
+
+jobs:
+  vergleich:
+    name: Zwei Stände vergleichen
+    if: (github.event_name == 'schedule' && github.event.schedule != '41 22 * * *') || inputs.was == 'vergleich'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout mit allen Zweigen und Tags
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Node 22 und npm ci
+        uses: ./.github/actions/node-npm-ci
+        with:
+          web: "false"
+
+      - name: k6 installieren
+        uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece
+        with:
+          k6-version: "1.8.2"
+
+      - name: Beide Stände messen und den Bericht schreiben
+        env:
+          ALT: ${{ inputs.alt }}
+          NEU: ${{ inputs.neu }}
+          BESTAND: ${{ inputs.bestand }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/last/vergleich.mjs --alt="$ALT" --neu="$NEU" --bestand="$BESTAND" --ergebnisse lasttest-ergebnisse
+
+      - name: Ergebnisse aller Runden ablegen
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: lasttest-vergleich
+          path: lasttest-ergebnisse
+
+  reihe:
+    name: Reihe festlegen
+    if: github.event.schedule == '41 22 * * *' || (github.event_name == 'workflow_dispatch' && inputs.was != 'vergleich')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      arten: ${{ steps.reihe.outputs.arten }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Node 22 und npm ci
+        uses: ./.github/actions/node-npm-ci
+        with:
+          web: "false"
+
+      - name: Arten der Reihe bestimmen (Reihen in scripts/last/reihe.mjs)
+        id: reihe
+        env:
+          WAS: ${{ github.event.schedule == '41 22 * * *' && 'nacht' || inputs.was }}
+        run: node scripts/last/reihe.mjs
+
+  kurz:
+    name: Kurze Probe (kurz)
+    needs: reihe
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    permissions:
+      contents: read
+      actions: read
+    env:
+      ART: kurz
+    steps: &art_fahren
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Node 22 und npm ci
+        uses: ./.github/actions/node-npm-ci
+        with:
+          web: "false"
+
+      - name: k6 installieren
+        uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece
+        with:
+          k6-version: "1.8.2"
+
+      - name: Staging in den Lastmodus der Art stellen (Soll in scripts/last/soll.mjs)
+        env: &zugaenge_lastlauf
+          ERGEBNIS_DATEI: lasttest-ergebnis/ergebnis.json
+          KURVE_DATEI: lasttest-ergebnis/kapazitaetskurve.json
+          STAGING_STATUS_TOKEN: ${{ secrets.STAGING_STATUS_TOKEN }}
+          STAGING_ERSATZ_ZUGANG: ${{ secrets.STAGING_ERSATZ_ZUGANG }}
+          STAGING_ERSATZ_ADRESSE: ${{ vars.STAGING_ERSATZ_ADRESSE }}
+          STAGING_DATENBANK_URL: ${{ secrets.STAGING_DATENBANK_URL }}
+          STAGING_METRIK_URL: ${{ secrets.STAGING_METRIK_URL }}
+          STAGING_METRIK_TOKEN: ${{ secrets.STAGING_METRIK_TOKEN }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+        run: node scripts/last/modus.mjs last
+
+      - name: Lastlauf gegen Staging, Abbruch ohne Last bei jedem Zweifel
+        id: lastlauf
+        env: *zugaenge_lastlauf
+        run: node scripts/last/staging.mjs k6
+
+      - name: Teuerste Datenbankabfragen melden
+        if: ${{ always() && steps.lastlauf.outputs.abfragen == 'zurueckgesetzt' }}
+        env:
+          STAGING_DATENBANK_URL: ${{ secrets.STAGING_DATENBANK_URL }}
+        run: node scripts/last/abfragen.mjs melden
+
+      - name: Verlauf gegen die letzten Läufe der Art auf die Seite des Jobs schreiben
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/last/verlauf.mjs lasttest-ergebnis
+
+      - name: Ergebnis der Art ablegen
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: lasttest-${{ env.ART }}
+          path: lasttest-ergebnis
+          overwrite: true
+          if-no-files-found: ignore
+
+  last:
+    name: Normallast (last)
+    needs: [reihe, kurz]
+    if: ${{ !cancelled() && needs.kurz.result == 'success' && contains(fromJSON(needs.reihe.outputs.arten), 'last') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 85
+    permissions:
+      contents: read
+      actions: read
+    env:
+      ART: last
+    steps: *art_fahren
+
+  spitze:
+    name: Spitze (spitze)
+    needs: [reihe, kurz, last]
+    if: ${{ !cancelled() && needs.kurz.result == 'success' && contains(fromJSON(needs.reihe.outputs.arten), 'spitze') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    permissions:
+      contents: read
+      actions: read
+    env:
+      ART: spitze
+    steps: *art_fahren
+
+  stress:
+    name: Stress (stress)
+    needs: [reihe, kurz, spitze]
+    if: ${{ !cancelled() && needs.kurz.result == 'success' && contains(fromJSON(needs.reihe.outputs.arten), 'stress') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    permissions:
+      contents: read
+      actions: read
+    env:
+      ART: stress
+    steps: *art_fahren
+
+  dauer:
+    name: Dauer (dauer)
+    needs: [reihe, kurz, stress]
+    if: ${{ !cancelled() && needs.kurz.result == 'success' && contains(fromJSON(needs.reihe.outputs.arten), 'dauer') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      actions: read
+    env:
+      ART: dauer
+    steps: *art_fahren
+
+  ausfall:
+    name: Ausfall (ausfall)
+    needs: [reihe, kurz, dauer]
+    if: ${{ !cancelled() && needs.kurz.result == 'success' && contains(fromJSON(needs.reihe.outputs.arten), 'ausfall') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    permissions:
+      contents: read
+      actions: read
+    env:
+      ART: ausfall
+    steps: *art_fahren
+
+  aufraeumen:
+    name: Aufräumen (aufraeumen)
+    needs: [reihe, kurz, ausfall]
+    if: ${{ !cancelled() && needs.kurz.result == 'success' && contains(fromJSON(needs.reihe.outputs.arten), 'aufraeumen') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read
+    env:
+      ART: aufraeumen
+    steps: *art_fahren
+
+  grenzen:
+    name: Grenzen (grenzen)
+    needs: [reihe, kurz, aufraeumen]
+    if: ${{ !cancelled() && needs.kurz.result == 'success' && contains(fromJSON(needs.reihe.outputs.arten), 'grenzen') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 85
+    permissions:
+      contents: read
+      actions: read
+    env:
+      ART: grenzen
+    steps: *art_fahren
+
+  zurueckstellen:
+    name: Staging in den Normalmodus zurückstellen
+    needs: [reihe, kurz, last, spitze, stress, dauer, ausfall, aufraeumen, grenzen]
+    if: ${{ always() && needs.reihe.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Node 22 und npm ci
+        uses: ./.github/actions/node-npm-ci
+        with:
+          web: "false"
+
+      - name: Staging in den Normalmodus stellen und ausliefern
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          STAGING_STATUS_TOKEN: ${{ secrets.STAGING_STATUS_TOKEN }}
+        run: node scripts/last/modus.mjs normal
+
+  zusammenfassung:
+    name: Ergebnis der Reihe zusammenfassen
+    needs: [reihe, kurz, last, spitze, stress, dauer, ausfall, aufraeumen, grenzen]
+    if: ${{ always() && needs.reihe.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    continue-on-error: true
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Node 22 und npm ci
+        uses: ./.github/actions/node-npm-ci
+        with:
+          web: "false"
+
+      - name: Ergebnisse der Arten laden
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: lasttest-*
+          path: lasttest-ergebnisse
+
+      - name: Urteile, Kennzahlen und Links auf die Seite des Laufs schreiben
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          JOBS: ${{ toJSON(needs) }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+        run: node scripts/last/reihe-zusammenfassung.mjs lasttest-ergebnisse

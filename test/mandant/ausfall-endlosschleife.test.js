@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { test } from "node:test";
+
+import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 
 const HELFER = new URL("../pg-helpers.js", import.meta.url).href;
 const QUELLE = new URL("../../src/store.js", import.meta.url).href;
-const KIND_FRIST_MS = 60000;
+const ZEITGRENZE_MS = 120_000;
 const KIND = `import { pgliteAlsRolleOhneSuperuser, makePgStoreMitSperre } from ${JSON.stringify(HELFER)};
 import { speicherBereiche } from ${JSON.stringify(QUELLE)};
 const db = await pgliteAlsRolleOhneSuperuser();
@@ -18,14 +19,9 @@ const marker = await ausfall.offenerMarker({ code });
 process.stdout.write(JSON.stringify({ code: marker.code, geschlossen: marker.closedAt }));
 process.exit(0);`;
 
-test("ausfall-endlosschleife: das Anlegen eines Markers endet in der Frist und liefert die offene Zeile", () => {
-  const lauf = spawnSync(process.execPath, ["--input-type=module", "-e", KIND], {
-    encoding: "utf8",
-    timeout: KIND_FRIST_MS,
-    killSignal: "SIGKILL",
-  });
+test("ausfall-endlosschleife: das Anlegen eines Markers endet und liefert die offene Zeile", { timeout: ZEITGRENZE_MS }, async () => {
+  const lauf = await skriptLauf("Anlegen eines Markers", [process.execPath, "--input-type=module", "-e", KIND]);
 
-  assert.equal(lauf.error, undefined, "das Anlegen endet nicht von selbst");
   assert.equal(lauf.status, 0, lauf.stderr);
   assert.deepEqual(JSON.parse(lauf.stdout), {
     code: "not-placed:endlosschleife",

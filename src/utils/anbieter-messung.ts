@@ -35,6 +35,8 @@ const ANBIETER: Readonly<Record<Anbietername, Readonly<Beschreibung>>> = Object.
     vorgaenge: Object.freeze({
       endCall: "anruf-beenden",
       endCallViaCallControl: "anruf-beenden-callcontrol",
+      leitungsstand: "leitung-abfragen",
+      texmlStand: "leitung-abfragen-texml",
       redirectCall: "anruf-umleiten",
       sendSms: "sms-senden",
       searchNumbers: "nummern-suchen",
@@ -54,6 +56,7 @@ const ANBIETER: Readonly<Record<Anbietername, Readonly<Beschreibung>>> = Object.
   stripe: Object.freeze({
     vorgaenge: Object.freeze({
       createCustomer: "kunde-anlegen",
+      updateCustomerEmail: "kunde-email-aendern",
       createSubscriptionCheckoutSession: "checkout-abo-anlegen",
       listOpenCheckoutSessions: "checkout-offene-lesen",
       listCompletedCheckoutSessions: "checkout-abgeschlossene-lesen",
@@ -72,6 +75,7 @@ const ANBIETER: Readonly<Record<Anbietername, Readonly<Beschreibung>>> = Object.
       updateSubscriptionSchedule: "zeitplan-aendern",
       setSubscriptionMetadata: "abo-merkmal-setzen",
       voidInvoice: "rechnung-stornieren",
+      payInvoice: "rechnung-bezahlen",
       createSetupIntent: "zahlungsmittel-einrichtung-anlegen",
       retrieveSetupIntent: "zahlungsmittel-einrichtung-lesen",
       setSubscriptionPaymentMethod: "abo-zahlungsmittel-setzen",
@@ -90,6 +94,7 @@ const ANBIETER: Readonly<Record<Anbietername, Readonly<Beschreibung>>> = Object.
       createUser: "nutzer-anlegen",
       userByExternalId: "nutzer-nach-kennung-suchen",
       usersByEmail: "nutzer-nach-email-suchen",
+      updateUserEmail: "nutzer-email-aendern",
     }),
     istDrosselung: () => false,
   }),

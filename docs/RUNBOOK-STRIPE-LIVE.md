@@ -81,7 +81,7 @@ Rutsch setzen, dann EIN Deploy (sonst Boot-Refusal wegen halber Konfiguration):
 | Env-Var | Wert |
 |---|---|
 | `STRIPE_SECRET_KEY` | `sk_live_...` (Schritt 5) |
-| `STRIPE_PUBLISHABLE_KEY` | `pk_live_...` (Stripe-Dashboard, Entwickler, API-Schlüssel); ohne ihn antwortet der Kauf auf unserer Seite mit 503, mit einem unpassenden Wert startet der Server nicht. Vor Live einmal im Testmodus eine Sitzung mit `ui_mode=elements` kaufen und prüfen: Nimmt Stripe alle Felder an (`locale`, `billing_address_collection`, `tax_id_collection`, `allow_promotion_codes`)? Berechnet es bei Name und Land die Steuer für Deutschland? Bleibt nach abgelehnter Karte ein Abo `incomplete` zurück (das würde einen neuen Versuch sperren)? Nimmt Stripe Metadaten an einer abgeschlossenen Sitzung an (sonst kommt der Alarm aus Abschnitt 13 mehrfach)? Lehnt Stripe die Liste der Sitzungen für einen gelöschten Kunden ab (dann bekämen seine Meldungen dauerhaft 503)? Kommt der Name aus `updateIndividualName` in `customer_details.individual_name` und auf der Rechnung an? Nimmt Stripe `name_collection` zusammen mit `tax_id_collection` an, auch für einen vorhandenen Kunden ohne Namen? Erhebt das Stripe-Feld bei `billing_address_collection=auto` das Land für jede Zahlungsart, auch für PayPal und Klarna? Bleibt die Browserkonsole ohne Verstoß gegen die Inhaltsrichtlinie, auch bei PayPal, Klarna und Bankfreigabe (`https://maps.googleapis.com` ist nicht erlaubt, weil wir kein Adressfeld zeigen)? Lädt das Stripe-Feld unsere Schrift? |
+| `STRIPE_PUBLISHABLE_KEY` | `pk_live_...` (Stripe-Dashboard, Entwickler, API-Schlüssel); ohne ihn antwortet der Kauf auf unserer Seite mit 503, mit einem unpassenden Wert startet der Server nicht. Vor Live einmal im Testmodus eine Sitzung mit `ui_mode=elements` kaufen und prüfen: Nimmt Stripe alle Felder an (`locale`, `billing_address_collection`, `tax_id_collection`, `allow_promotion_codes`)? Berechnet es bei Name und Land die Steuer für Deutschland? Bleibt nach abgelehnter Karte ein Abo `incomplete` zurück (das würde einen neuen Versuch sperren)? Nimmt Stripe Metadaten an einer abgeschlossenen Sitzung an (sonst kommt der Alarm aus Abschnitt 13 mehrfach)? Lehnt Stripe die Liste der Sitzungen für einen gelöschten Kunden ab (dann bekämen seine Meldungen dauerhaft 503)? Kommt der Name aus `updateIndividualName` in `customer_details.individual_name` und auf der Rechnung an? Nimmt Stripe `name_collection` zusammen mit `tax_id_collection` an, auch für einen vorhandenen Kunden ohne Namen? Erhebt das Stripe-Feld bei `billing_address_collection=auto` das Land für jede Zahlungsart, auch für PayPal und Klarna? Hermes übernimmt dieses Land (`customer.address.country`) beim ersten Abgleich eines neuen Abos eines Kunden ohne Nummer als Land des Kunden; fehlt es, bleibt das bisherige. Bleibt die Browserkonsole ohne Verstoß gegen die Inhaltsrichtlinie, auch bei PayPal, Klarna und Bankfreigabe (`https://maps.googleapis.com` ist nicht erlaubt, weil wir kein Adressfeld zeigen)? Lädt das Stripe-Feld unsere Schrift? Nimmt Stripe `confirm({ email })` bei einem vorhandenen Kunden mit hinterlegter E-Mail an? Außerdem ohne Konto die Bezahlseite in zwei Tabs öffnen und im ersten kaufen (seine Sitzung hat der zweite beendet): Kommt dort eine neue Sitzung mit neuem Zahlungsfeld? |
 | `STRIPE_WEBHOOK_SECRET` | `whsec_...` (Schritt 4, Live!) |
 | `STRIPE_STARTER_PRICE_ID` | `price_...` Starter (Schritt 2, Live!) |
 | `STRIPE_BUSINESS_PRICE_ID` | `price_...` Business (Schritt 2, Live!) |
@@ -162,21 +162,34 @@ Erst-Abschluss geloest (Checkout ist on-session); fuer den Plan-Wechsel ueber
 
 ## 11. Kundenportal (Tarif, Karte, Rechnungen, Kündigung)
 
-Tarifwechsel, Kartenwechsel und Rechnungen laufen in der App über das
-Stripe-Kundenportal. Kündigen und Zurücknehmen kann Hermes zusätzlich selbst
+Abo, Kündigung und Zahlungsmittel verwaltet der Kunde auf unserer Seite `/app/bezahlen`.
+Die Website verlinkt das Stripe-Kundenportal nicht mehr, sein Endpunkt
+`/api/self-service/billing/portal` besteht noch. Kündigen und Zurücknehmen kann Hermes selbst
 (`POST /api/self-service/billing/subscription/cancel` und `/resume`,
 `src/billing/abo-auftrag.ts`), den Betrag für den Wechsel zu Pro anzeigen
 (`GET /api/self-service/billing/subscription/upgrade-preview`,
 `src/billing/pro-wechsel.ts`), zu Pro wechseln
-(`POST /api/self-service/billing/subscription/upgrade`) und Starter zum Periodenende
+(`POST /api/self-service/billing/subscription/upgrade`), einen noch unbezahlten Wechsel
+zu Pro abbrechen (`POST /api/self-service/billing/subscription/abort-upgrade`, storniert
+die Wechselrechnung und merkt nie Starter vor) und Starter zum Periodenende
 vormerken (`POST /api/self-service/billing/subscription/downgrade`, Zeitplan in
-`src/billing/starter-vormerken.ts`). Auch das Zahlungsmittel kann Hermes selbst
+`src/billing/starter-vormerken.ts`). Das hebt eine Kündigung nur auf, wenn der Körper
+`liftsCancellation: true` enthält, sonst antwortet Hermes 409 `cancellation_pending`.
+Bei Pro bleiben (`POST /api/self-service/billing/subscription/keep-pro`) löst nur den
+vorgemerkten Starter, bucht nie ab und lässt eine Kündigung stehen. Auch das Zahlungsmittel kann Hermes selbst
 wechseln (`POST /api/self-service/billing/payment-method` und `/payment-method/confirm`,
 `src/billing/zahlungsmittel-wechsel.ts`): Stripe richtet es per SetupIntent ein, Hermes
 setzt es am Abo und schreibt einen Zeitplan mit vorgemerktem Starter neu. Ein offener
-Wechsel zu Pro wird dabei storniert, sofort abgebucht wird nichts. Der Auftrag zu Pro (`/upgrade`) hebt einen
+Wechsel zu Pro wird dabei storniert. Ist die Zahlung des Abos offen, bezahlt Hermes
+dessen offene Rechnungen sofort mit dem neuen Mittel (älteste zuerst, bis zum ersten
+Misserfolg), sonst wird nichts abgebucht. `/payment-method/confirm` nennt in
+`announcedCents`, welchen Betrag der Kunde vor dem Klick gesehen hat (fehlt er, gilt 0).
+Ist mehr fällig, antwortet Hermes 409 `amount_not_announced` und ändert bei Stripe nichts. Der Auftrag zu Pro (`/upgrade`) hebt einen
 vorgemerkten Starter und eine Kündigung auf, bei laufendem Starter erst nach der
-Zahlung. Den Stand liest Hermes aus Stripe ab (`src/billing/abo-abgleich.ts`). Die Einstellungen unten setzt Antonio im
+Zahlung. Auch er hebt eine Kündigung nur mit `liftsCancellation: true` auf, sonst antwortet
+Hermes 409 `cancellation_pending` und ändert bei Stripe nichts. Kommt derselbe Auftrag
+(gleiches `prorationDate`) noch einmal und Pro läuft schon, hebt er nur die Kündigung auf,
+die schon beim ersten Mal stand. Den Stand liest Hermes aus Stripe ab (`src/billing/abo-abgleich.ts`). Die Einstellungen unten setzt Antonio im
 Stripe-Dashboard, zuerst im Testmodus mit je einem Prüfschritt, danach im Live-Konto.
 Hermes legt das Portal nicht per API an.
 
@@ -205,6 +218,15 @@ alten Portal wechseln und prüfen, welche Karte im Starter-Monat gilt, und bei
 angehängtem Zeitplan prüfen, ob Stripe die Portal-Links `ziel=kuendigen` und `ziel=pro`
 annimmt.
 
+Pflichtprüfung zum Bezahlen offener Rechnungen: Im Testmodus ein Abo auf Zahlung offen
+bringen und nacheinander eine Karte mit Ablehnung (`402`, Rechnung bleibt offen), mit
+Bankfreigabe und eine funktionierende hinterlegen. Danach ist das Abo aktiv. iDEAL,
+Bancontact und ähnliche entweder prüfen oder im Dashboard auslassen: Stripe legt für
+spätere Abbuchungen vermutlich eine eigene SEPA-Lastschrift an, Hermes nimmt aber das
+Mittel der Einrichtung. Außerdem die Karte wechseln, während eine Wechselzahlung läuft,
+diese scheitern lassen und prüfen, ob Stripe die Rechnung mit der neuen Karte erneut
+versucht.
+
 Pflichtprüfung zum Wechsel auf Pro: Im Testmodus Vorschau abrufen und wechseln.
 Der abgebuchte Betrag muss gleich dem angezeigten sein. Kommt schon bei der
 Vorschau `502`, nicht live gehen. Außerdem mit den Testkarten für Ablehnung
@@ -212,14 +234,25 @@ Vorschau `502`, nicht live gehen. Außerdem mit den Testkarten für Ablehnung
 Wechselaufträge mit verschiedenen Zeitpunkten schicken: Es darf nur eine
 Zahlung entstehen.
 
+Pflichtprüfung zur Bezahlseite (`/app/bezahlen`): Die Tests nutzen eine Attrappe des
+Zahlungsfelds, deshalb im Testmodus am echten Feld von Stripe prüfen:
+- Beim Betreten und Verlassen des Zahlungsfelds gehen am Rechner der Flügel und die Sätze
+  des Telefonats mit. Sonst meldet Stripe `focus` und `blur` anders als die Attrappe.
+- Das Zahlungsfeld lässt sich in der rollenden rechten Spalte gut bedienen, auch auf einem
+  iPad im Querformat.
+- Beim Wechsel zu Pro und beim Begleichen einer offenen Rechnung mit Bankfreigabe bleibt
+  unsere Seite offen. Verlässt die Freigabe sie, fehlt nach der Rückkehr der zweite
+  Auftrag an Hermes.
+
 1. **Standard-Konfiguration speichern** (Settings -> Billing -> Customer portal).
    Ohne gespeicherte Konfiguration lehnt Stripe `POST /v1/billing_portal/sessions` ab,
    und die App antwortet auf `/api/self-service/billing/portal` mit `502`.
-   Prüfschritt: In der App „Abo verwalten“ öffnen; das Portal erscheint.
+   Prüfschritt: Angemeldet mit Abo `/api/self-service/billing/portal` im Browser öffnen;
+   das Portal erscheint.
 2. **Kündigung einschalten, nur zum Periodenende** („Cancel subscriptions“,
    Kündigungszeitpunkt: am Ende des Abrechnungszeitraums, nicht sofort).
-   Prüfschritt: „Verträge hier kündigen“ öffnet direkt die Kündigungsseite des
-   Portals; nach dem Kündigen zeigt das Abo bei Stripe `cancel_at_period_end=true`,
+   Prüfschritt: `/api/self-service/billing/portal?ziel=kuendigen` öffnet direkt die
+   Kündigungsseite des Portals; nach dem Kündigen zeigt das Abo bei Stripe `cancel_at_period_end=true`,
    Hermes schickt genau eine Bestätigungsmail, und das Abo bleibt bis zum
    Periodenende aktiv.
 3. **Tarifwechsel zwischen den Katalogpreisen** („Customers can switch plans“, Produkte
@@ -232,12 +265,10 @@ Zahlung entstehen.
    fehl): Das Abo zeigt bei Stripe weiter den alten Preis und `pending_update`;
    in Hermes bleibt der alte Tarif. Mit einer funktionierenden Karte gilt der neue
    Tarif mit der nächsten Meldung sofort.
-   Prüfschritt: In der App öffnet „Auf Pro wechseln“
-   (`/api/self-service/billing/portal?ziel=pro`) bei laufendem Starter-Abo direkt die
+   Prüfschritt: `/api/self-service/billing/portal?ziel=pro` öffnet bei laufendem Starter-Abo direkt die
    Bestätigungsseite mit anteiligem Betrag und führt danach zu `/app#abrechnung`.
    Nach der fehlgeschlagenen Nachzahlung oben den Link noch einmal öffnen: Lehnt
-   Stripe die Sitzung ab, antwortet die App mit `502`, und „Abo verwalten“ bleibt
-   der Weg.
+   Stripe die Sitzung ab, antwortet die App mit `502`.
 4. **Zahlungsmethode ändern und Rechnungen** („Update payment methods“,
    „Invoice history“) einschalten.
    Prüfschritt: Karte wechseln, alte Rechnung öffnen.
@@ -249,10 +280,10 @@ Zahlung entstehen.
    prüfen, dass Stripe das Abo nach den Versuchen auf `canceled` setzt; Hermes gibt
    dann die Nummer frei, das Login bleibt.
 
-**Live-Bedingung:** Der Kündigungslink der App darf erst live gehen, wenn die
-Live-Konfiguration gespeichert ist. Prüfschritt: Im Live-Konto zeigt
+**Live-Bedingung:** Solange der Portal-Endpunkt besteht, muss die Live-Konfiguration
+gespeichert sein. Prüfschritt: Im Live-Konto zeigt
 Settings -> Billing -> Customer portal eine gespeicherte Konfiguration mit
-„Cancel subscriptions“ an. Dasselbe gilt für „Auf Pro wechseln“: Die
+„Cancel subscriptions“ an. Für `ziel=pro` gilt: Die
 Live-Konfiguration muss den Tarifwechsel eingeschaltet haben und den Pro-Preis zur
 Auswahl anbieten, sonst antwortet die App mit `502`. Die Live-Einstellungen setzt
 Antonio selbst.

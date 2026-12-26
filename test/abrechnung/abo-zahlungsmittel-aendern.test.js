@@ -49,8 +49,8 @@ const RABATT = Object.freeze({ id: "di_treue", object: "discount" });
 const EINRICHTUNG = "seti_kunde";
 const MONATSRECHNUNG = "in_monat";
 
-const ALTE_KARTE = Object.freeze({ type: "card", last4: "4242" });
-const NEUE_KARTE = Object.freeze({ type: "card", last4: "5555" });
+const ALTE_KARTE = Object.freeze({ id: VISA.id, type: "card", last4: "4242" });
+const NEUE_KARTE = Object.freeze({ id: MASTERCARD.id, type: "card", last4: "5555" });
 const STARTER_AB_MONATSENDE = Object.freeze({ planSlug: "starter", at: PERIODE.ende });
 const ZUM_MONATSENDE = Object.freeze({ cancel_at_period_end: true, cancel_at: PERIODE.ende, canceled_at: PERIODE.beginn });
 
@@ -112,8 +112,8 @@ const antwortGehtVerloren = async (_adresse, _optionen, antworten) => {
 
 const ZAHLUNGSMITTEL = [
   { art: "Karte", mittel: MASTERCARD, gezeigt: NEUE_KARTE },
-  { art: "SEPA-Lastschrift", mittel: LASTSCHRIFT, gezeigt: { type: "sepa_debit", last4: "3000" } },
-  { art: "PayPal", mittel: PAYPAL, gezeigt: { type: "paypal", last4: null } },
+  { art: "SEPA-Lastschrift", mittel: LASTSCHRIFT, gezeigt: { id: LASTSCHRIFT.id, type: "sepa_debit", last4: "3000" } },
+  { art: "PayPal", mittel: PAYPAL, gezeigt: { id: PAYPAL.id, type: "paypal", last4: null } },
 ];
 
 for (const { art, mittel, gezeigt } of ZAHLUNGSMITTEL) {
@@ -234,6 +234,53 @@ test("Starter ist vorgemerkt, Stripe nimmt die Phasen mit der neuen Karte nicht 
   });
 });
 
+const PHASENWECHSEL_WAEHREND_DER_UEBERNAHME = [
+  { fall: "bevor die neue Karte am Abo steht", beimHinterlegen: async (wechsle, antworten) => (wechsle(), antworten()) },
+  { fall: "nachdem die neue Karte am Abo steht", beimHinterlegen: async (wechsle, antworten) => {
+    const antwort = await antworten();
+    wechsle();
+    return antwort;
+  } },
+];
+
+for (const { fall, beimHinterlegen } of PHASENWECHSEL_WAEHREND_DER_UEBERNAHME) {
+  test(`Starter ist vorgemerkt, der bezahlte Pro-Monat endet während der Übernahme der neuen Karte (${fall}): Starter gilt ab jetzt, nicht noch ein Monat Pro, und läuft mit der neuen Karte`, async (t) => {
+    haltUhrAn(t);
+    const stoerung = {};
+    const { stripe, vormerken } = vomKunden({}, { stoerung });
+    const monatEndet = () => {
+      delete stoerung[STRIPE_AUFTRAG.ZAHLUNGSMITTEL_HINTERLEGEN];
+      t.mock.timers.setTime((PERIODE.ende + 1) * 1000);
+      stripe.naechstePeriode();
+    };
+    await mitKunde({ stripe, kopie: PRO_KOPIE }, async (h) => {
+      await vormerken(h);
+      stoerung[STRIPE_AUFTRAG.ZAHLUNGSMITTEL_HINTERLEGEN] = (_adresse, _optionen, antworten) => beimHinterlegen(monatEndet, antworten);
+      assert.deepEqual(await uebernehme(h), ERLEDIGT);
+      await pruefeStand(h, { mittel: NEUE_KARTE });
+    });
+    pruefeKostenfrei(stripe);
+  });
+}
+
+test("Starter ist vorgemerkt, der Kunde hebt das während der Übernahme der neuen Karte im Stripe-Kundenportal auf: Pro läuft mit der neuen Karte weiter, Starter wird nicht wieder vorgemerkt", async (t) => {
+  haltUhrAn(t);
+  const stoerung = {
+    [STRIPE_AUFTRAG.ZAHLUNGSMITTEL_HINTERLEGEN]: async (_adresse, _optionen, antworten) => {
+      const antwort = await antworten();
+      Object.assign(stripe.objekt(ZEITPLAN), { status: "released", subscription: null });
+      Object.assign(stripe.objekt(KUNDE.abo), { schedule: null });
+      return antwort;
+    },
+  };
+  const stripe = stripeMitAbo(abo({ preis: PRO, schedule: ZEITPLAN }), { stoerung, objekte: [zeitplan([phase(PRO, PERIODE), phase(STARTER, FOLGEPERIODE)])] });
+  await mitKunde({ stripe, kopie: PRO_KOPIE }, async (h) => {
+    assert.deepEqual(await uebernehme(h), ERLEDIGT);
+    await pruefeStand(h, { tarif: "business", mittel: NEUE_KARTE });
+  });
+  assert.deepEqual(stripe.angelegteZeitplaene(), []);
+});
+
 const PRO_DANN_STARTER = [phase(PRO, PERIODE), phase(STARTER, FOLGEPERIODE)].map(mitAlterKarte);
 const NICHT_UMSCHREIBBAR = [
   { fall: "am Abo hängt ein zweiter Posten, der sonst verloren ginge", laufendes: mitZweitemPosten(abo({ preis: PRO, schedule: ZEITPLAN })), phasen: PRO_DANN_STARTER },
@@ -346,7 +393,7 @@ for (const status of ["past_due", "unpaid"]) {
     const offene = rechnung({ id: MONATSRECHNUNG, status: "open" });
     const stripe = stripeMitAbo(abo({ status, latest_invoice: MONATSRECHNUNG }), { rechnungen: [offene] });
     await mitKunde({ stripe, kopie: { ...LAUFENDE_KOPIE, zustand: "zahlung_offen" } }, async (h) => {
-      await uebernehme(h);
+      await h.sende(UEBERNEHMEN, { body: { setupIntentId: EINRICHTUNG, announcedCents: STARTER_MIT_STEUER } });
       await pruefeStand(h, { mittel: NEUE_KARTE });
     });
     assert.notEqual(stripe.objekt(MONATSRECHNUNG).status, "void");

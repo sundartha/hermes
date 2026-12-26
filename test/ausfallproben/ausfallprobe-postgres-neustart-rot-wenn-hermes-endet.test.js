@@ -4,11 +4,12 @@ import { execFile, spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
+import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const OHNE_POSTGRES = `kein Postgres, uebersprungen (${POSTGRES_VARIABLE} fehlt)`;
-const GEKAPPT_FRIST_MS = 10_000;
+const ZEITGRENZE = { timeout: 180_000 };
 const PORT_AM_ENDE = /:(\d+)$/;
 const ZIELPORT = /->.*:(\d+)$/;
 const HOERER_BEI_STOERUNG = 3;
@@ -49,12 +50,14 @@ async function verbundenMit(pid, ports) {
   return ziele.filter((ziel) => ports.includes(ziel));
 }
 
-async function wartePassiv(bedingung, frist) {
-  const grenze = AbortSignal.timeout(frist);
-  while (!(await bedingung())) {
-    assert.ok(!grenze.aborted, "Bedingung nicht innerhalb der Frist erreicht");
-    await abgeben();
-  }
+async function bisGekappt(kind, zurDatenbank) {
+  const kappen = async (abbruch) => {
+    while ((await verbundenMit(kind, zurDatenbank)).length > 0) {
+      abbruch.throwIfAborted();
+      await abgeben();
+    }
+  };
+  await warteAuf(() => `Ende der Datenbankverbindungen von Hermes (Prozess ${kind})`, kappen);
 }
 
 async function beendeKindSobaldStoerungLaeuft(elternPid, laeuft) {
@@ -63,10 +66,7 @@ async function beendeKindSobaldStoerungLaeuft(elternPid, laeuft) {
     const hoerer = kind ? await hoererPorts(elternPid) : [];
     if (kind && hoerer.length >= HOERER_BEI_STOERUNG) {
       const zurDatenbank = await verbundenMit(kind, hoerer);
-      await wartePassiv(
-        async () => (await verbundenMit(kind, zurDatenbank)).length === 0,
-        GEKAPPT_FRIST_MS,
-      );
+      await bisGekappt(kind, zurDatenbank);
       process.kill(kind, "SIGTERM");
       return;
     }
@@ -92,9 +92,10 @@ function starteProbe() {
   return { prozess, ausgabe, ende };
 }
 
-test("postgres-neustart: endet Hermes waehrend der Stoerung, ist die Probe rot mit Grund, Exit 1", async (t) => {
+test("postgres-neustart: endet Hermes waehrend der Stoerung, ist die Probe rot mit Grund, Exit 1", ZEITGRENZE, async (t) => {
   if (!process.env[POSTGRES_VARIABLE]) return t.skip(OHNE_POSTGRES);
   const { prozess, ausgabe, ende } = starteProbe();
+  t.after(() => prozess.kill());
   let fertig = false;
   const beender = beendeKindSobaldStoerungLaeuft(prozess.pid, () => !fertig);
   const code = await ende;

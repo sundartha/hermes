@@ -44,12 +44,15 @@ function uebernehme(eintrag, koerper) {
   return eintrag;
 }
 
-export function erzeugeConvaiPfade() {
+export function erzeugeConvaiPfade(nummernabfragen) {
   const nummern = new Map();
   const geheimnisse = new Map();
   const angelegt = Math.floor(Date.now() / MS_JE_SEKUNDE);
 
-  const nummerLesen = ({ antwort, treffer }) => (nummern.has(treffer[1]) ? ok(antwort, nummern.get(treffer[1])) : unbekannt(antwort));
+  const nummerLesen = ({ antwort, treffer }) => {
+    nummernabfragen.zaehle();
+    return nummern.has(treffer[1]) ? ok(antwort, nummern.get(treffer[1])) : unbekannt(antwort);
+  };
   const nummerAendern = ({ antwort, treffer, koerper }) => {
     const eintrag = nummern.get(treffer[1]);
     if (!eintrag) return unbekannt(antwort);

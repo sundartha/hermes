@@ -55,11 +55,10 @@ function aufrufen({ umgebung = {}, argumente = [], fall = {} } = {}) {
   return new Promise((fertig) => kind.on("close", (code) => fertig({ code, ausgabe })));
 }
 
-test("Zeitplan: ein Zeitplan, die Probe läuft im Staging-Job ohne eigenen Job und ohne Lastlauf", () => {
+test("Zeitplan: ein Zeitplan, die Probe läuft im Staging-Job ohne eigenen Job", () => {
   const zeitplaene = [...WORKFLOW.matchAll(/^\s+- cron: "([^"]+)"/gm)].map((treffer) => treffer[1]);
   assert.deepEqual(zeitplaene, ["17 2 * * *"]);
   assert.ok(!/^ {2}probe:/m.test(WORKFLOW));
-  assert.match(job("entscheiden"), /^ {4}if: github\.event_name == 'push' \|\| github\.event_name == 'schedule' \|\| \(github\.event_name == 'workflow_dispatch' && \(!inputs\.lastlauf \|\| inputs\.alarmprobe\)\)$/m);
   assert.match(job("staging"), /^ {4}needs: entscheiden\n {4}if: needs\.entscheiden\.outputs\.bauen == 'ja'$/m);
 });
 

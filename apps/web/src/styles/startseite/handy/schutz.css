@@ -1,0 +1,45 @@
+/* Schutz: Überschrift, ein Satz, eine einzige Handlung (vorlage/handy/seite.css, Teil 3).
+   Unter dem Bild läuft der Boden bis zur Unterkante weiter. */
+.sz {
+  background: linear-gradient(to top, #3b1620 calc(var(--un) + var(--voll) - 100 * var(--bh) + 1px), var(--aubergine-tief) 0);
+  color: var(--wandweiss);
+}
+
+.sz h2 {
+  margin: calc(26 * var(--u)) calc(22 * var(--u)) 0;
+  font: 400 calc(34.5 * var(--u)) / 1.04 var(--serif);
+  letter-spacing: -0.02em;
+}
+
+.sz h2 em {
+  display: block;
+  font-style: italic;
+  color: #e3b96a;
+}
+
+.sz .sz-lede {
+  margin: calc(10 * var(--u)) calc(22 * var(--u)) 0;
+  font-size: max(0.8125rem, calc(16.5 * var(--u)));
+  line-height: 1.42;
+  color: #d8c6bb;
+  text-wrap: pretty;
+}
+
+/* Das Bild nimmt die Höhe, die bleibt, und steht mit dem Boden auf der Unterkante des sichtbaren Teils. */
+.sz .sw-szene {
+  position: relative;
+  flex: 1 1 0;
+  min-height: calc(98 * var(--bw));
+  margin-top: calc(6 * var(--u));
+  container-type: size;
+}
+
+/* Die Bühne hat das Seitenverhältnis der Zeichnung; so liegt der Flügel darüber an derselben Stelle. */
+.sz .sw-buehne {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: min(100cqw, 100cqh * 800 / 980);
+  aspect-ratio: 800 / 980;
+  translate: -50%;
+}

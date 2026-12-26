@@ -123,7 +123,6 @@ function anrufApp({ store, gehalten }) {
       leitungsplaetze: {
         pruefenAusgehend: async () => "frei",
         belegenAusgehend: async () => ({ entscheidung: "frei" }),
-        freigeben: () => {},
       },
       config: routenKonfig(),
       audit: () => {},

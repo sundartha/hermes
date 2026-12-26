@@ -1,12 +1,14 @@
 import { createPrivateKey, createPublicKey, generateKeyPairSync, randomUUID, sign } from "node:crypto";
 
 import { erzeugeEingehend } from "./eingehend.mjs";
-import { antworteJson, HTTP_FEHLER, HTTP_NICHT_VERARBEITBAR, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE, jsonVon, musterVon, pfadMitAbfrage, sendeAnHermes, sendeAnHermesMitText, weg } from "./hilfe.mjs";
+import { antworteJson, HTTP_FEHLER, HTTP_NICHT_GEFUNDEN, HTTP_NICHT_VERARBEITBAR, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE, jsonVon, musterVon, pfadMitAbfrage, sendeAnHermes, sendeAnHermesMitText, stelleZu, weg } from "./hilfe.mjs";
 import { erzeugeNummern } from "./telnyx-nummern.mjs";
 
 const SCHLUESSEL_PFAD = "/ersatz/telnyx-schluessel";
 const WAHL_PFAD = "/v2/calls";
 const EINGEHEND_PFAD = "/ersatz/eingehend";
+const LEITUNG_VORLAGE = "/v2/calls/{call_control_id}";
+const LEITUNG_MUSTER = musterVon(LEITUNG_VORLAGE);
 const TEXML_VORLAGE = "/v2/texml/Accounts/{account_sid}/Calls/{call_sid}";
 const TEXML_MUSTER = musterVon(TEXML_VORLAGE);
 const AKTION = /^\/v2\/calls\/cc_(?:callee|el)_[^/]+\/actions\/[a-z_]+$/;
@@ -56,7 +58,7 @@ async function sendeAnrufEreignis(sendeSigniert, anruf, { bein, typ, status }) {
   const roh = JSON.stringify({
     data: { id: randomUUID(), event_type: typ, payload: { call_control_id: callControlId(bein, anruf.callId), ...(status ? { status } : {}) } },
   });
-  const { status: antwortStatus } = await sendeSigniert(anruf.webhookPfad, roh);
+  const { status: antwortStatus } = await stelleZu(() => sendeSigniert(anruf.webhookPfad, roh));
   if (antwortStatus !== HTTP_OK) console.error(`[ersatz] Hermes lehnte ${typ} fuer ${anruf.callId} mit ${antwortStatus} ab`);
 }
 
@@ -65,10 +67,29 @@ function zeigeSchluessel(antwort, oeffentlich) {
   antwort.end(oeffentlich);
 }
 
+const beendetTexml = (formular) => formular.Status === "completed";
+
+const istAuflegebefehl = ({ methode, pfad, roh }) =>
+  methode === "POST" && (AUFLEGEN.test(pfad) || (TEXML_MUSTER.test(pfad) && beendetTexml(Object.fromEntries(new URLSearchParams(roh)))));
+
+function erfindeFehler(gescheitertesAuflegen, anfrage, antwort) {
+  if (istAuflegebefehl(anfrage)) gescheitertesAuflegen.zaehle();
+  return antworteJson(antwort, HTTP_FEHLER, { errors: [{ code: "ersatz", title: "Ersatz: erfundener Fehler" }] });
+}
+
 function aktualisiereTexml(eingehend, { konto, sid, roh }, antwort) {
   const formular = Object.fromEntries(new URLSearchParams(roh));
   eingehend.aktualisiere(sid, formular);
-  return antworteJson(antwort, HTTP_OK, { account_sid: konto, sid, status: formular.Status === "completed" ? "completed" : "in-progress" });
+  return antworteJson(antwort, HTTP_OK, { account_sid: konto, sid, status: beendetTexml(formular) ? "completed" : "in-progress" });
+}
+
+const texmlZeit = (ms) => new Date(ms).toUTCString().replace("GMT", "+0000");
+
+function zeigeTexml(eingehend, { konto, sid }, antwort) {
+  const anruf = eingehend.finde(sid);
+  if (!anruf) return antworteJson(antwort, HTTP_NICHT_GEFUNDEN, { errors: [{ detail: "Call not found" }] });
+  const stand = anruf.beendetUm ? { status: "completed", end_time: texmlZeit(anruf.beendetUm) } : { status: "in-progress" };
+  return antworteJson(antwort, HTTP_OK, { account_sid: konto, sid, ...stand });
 }
 
 function meldeEingehend(eingehend, roh, antwort) {
@@ -83,12 +104,12 @@ const nummern = erzeugeNummern();
 
 const callControlId = (bein, callId) => `cc_${bein}_${callId}`;
 
-const gewaehlterAnruf = (bein, callId) => ({
+const leitungsDaten = (bein, callId, stand) => ({
   call_control_id: callControlId(bein, callId),
   call_leg_id: `leg_${bein}_${callId}`,
   call_session_id: `sess_${callId}`,
-  is_alive: true,
   record_type: "call",
+  ...stand,
 });
 
 function warteAufEl() {
@@ -116,7 +137,8 @@ function neuerAnruf(callId, koerper, dauerMs) {
     webhookPfad: pfadMitAbfrage(koerper.webhook_url ?? `http://x${VORSPANN_PFAD}?callId=${callId}`),
     el: warteAufEl(),
     gewaehlt: new Set(["callee"]),
-    aufgelegt: new Set(),
+    abgehoben: new Set(),
+    aufgelegt: new Map(),
   };
 }
 
@@ -168,28 +190,45 @@ function planeGespraech({ timer, anruf, dauerMs, legeAuf }, rueckfrage) {
 const eigeneWege = [
   weg("GET", SCHLUESSEL_PFAD),
   weg("POST", EINGEHEND_PFAD),
+  weg("GET", TEXML_VORLAGE),
   weg("POST", TEXML_VORLAGE),
   weg("POST", WAHL_PFAD),
+  weg("GET", LEITUNG_VORLAGE),
   ...AKTIONEN.map((aktion) => weg("POST", `/v2/calls/{call_control_id}/actions/${aktion}`)),
 ];
 
 const meldeFehler = (fehler) => console.error("[ersatz] telnyx:", fehler.message);
 
-function beantworteAuflegen({ anrufe, legeAuf }, kennung, antwort) {
+function findeLeitung(anrufe, kennung) {
   const [, bein, callId] = LEITUNG.exec(kennung) ?? [];
   const anruf = anrufe.get(callId);
-  if (!anruf?.gewaehlt.has(bein)) return antworteJson(antwort, HTTP_NICHT_VERARBEITBAR, { errors: [UNBEKANNTE_KENNUNG] });
+  return anruf?.gewaehlt.has(bein) ? { anruf, bein } : null;
+}
+
+const meldeUnbekannt = (antwort) => antworteJson(antwort, HTTP_NICHT_VERARBEITBAR, { errors: [UNBEKANNTE_KENNUNG] });
+
+function zeigeLeitung(anrufe, kennung, antwort) {
+  const leitung = findeLeitung(anrufe, kennung);
+  if (!leitung) return meldeUnbekannt(antwort);
+  const { anruf, bein } = leitung;
+  const beendetUm = anruf.aufgelegt.get(bein);
+  const stand = beendetUm ? { is_alive: false, end_time: new Date(beendetUm).toISOString() } : { is_alive: anruf.abgehoben.has(bein) };
+  return antworteJson(antwort, HTTP_OK, { data: leitungsDaten(bein, anruf.callId, stand) });
+}
+
+function beantworteAuflegen({ anrufe, legeAuf }, kennung, antwort) {
+  const leitung = findeLeitung(anrufe, kennung);
+  if (!leitung) return meldeUnbekannt(antwort);
+  const { anruf, bein } = leitung;
   if (anruf.aufgelegt.has(bein)) return antworteJson(antwort, HTTP_NICHT_VERARBEITBAR, { errors: [BEREITS_BEENDET] });
   legeAuf(anruf, bein).catch(meldeFehler);
   return antworteJson(antwort, HTTP_OK, { data: { result: "ok" } });
 }
 
-export function erzeugeTelnyx(umgebung, elevenlabs) {
+export function erzeugeTelnyx(umgebung, { elevenlabs, werte, gescheitertesAuflegen }) {
   const privat = privaterSchluessel(umgebung.ERSATZ_TELNYX_SCHLUESSEL);
   const oeffentlich = oeffentlichBase64(privat);
   const hermes = (umgebung.HERMES_ADRESSE ?? "").replace(/\/+$/, "");
-  const elFristMs = elevenlabs.dauerMs * EL_FRIST_FAKTOR + EL_FRIST_ZUSCHLAG_MS;
-  const rueckfrageAnteil = Number(umgebung.ERSATZ_RUECKFRAGE_ANTEIL ?? 0);
   const anrufe = new Map();
   const timer = new Map();
 
@@ -209,14 +248,20 @@ export function erzeugeTelnyx(umgebung, elevenlabs) {
     elevenlabs.beende(anruf.konversation);
     anruf.el.fertig();
     if (anruf.aufgelegt.has(bein)) return;
-    anruf.aufgelegt.add(bein);
+    anruf.aufgelegt.set(bein, Date.now());
     vergiss(anruf);
     await sendeEreignis(anruf, { bein, typ: "call.hangup" });
   }
 
+  async function hebeAb(anruf, bein) {
+    anruf.abgehoben.add(bein);
+    await sendeEreignis(anruf, { bein, typ: "call.answered" });
+  }
+
   async function nimmAn(anruf) {
+    const elFristMs = werte.gespraechMs * EL_FRIST_FAKTOR + EL_FRIST_ZUSCHLAG_MS;
     const abgebrochen = () => anruf.aufgelegt.size > 0;
-    await sendeEreignis(anruf, { bein: "callee", typ: "call.answered" });
+    await hebeAb(anruf, "callee");
     if (abgebrochen()) return;
     if (!(await warteBefristet(anruf.el.versprechen, elFristMs))) return legeAuf(anruf, "callee");
     if (abgebrochen()) return;
@@ -230,9 +275,9 @@ export function erzeugeTelnyx(umgebung, elevenlabs) {
     if (abgebrochen()) return;
     await sendeEreignis(anruf, { bein: "callee", typ: "call.playback.ended", status: "completed" });
     if (abgebrochen()) return;
-    await sendeEreignis(anruf, { bein: "el", typ: "call.answered" });
+    await hebeAb(anruf, "el");
     if (abgebrochen()) return;
-    const mitRueckfrage = Math.random() * PROZENT < rueckfrageAnteil;
+    const mitRueckfrage = Math.random() * PROZENT < werte.rueckfrageAnteil;
     planeGespraech({ timer, anruf, dauerMs: anruf.dauerMs, legeAuf: () => legeAuf(anruf, "callee") }, mitRueckfrage ? () => stelleRueckfrage({ umgebung, hermes }, anruf, bindung.variablen?.tenant_token) : undefined);
   }
 
@@ -257,28 +302,31 @@ export function erzeugeTelnyx(umgebung, elevenlabs) {
       anrufe.set(callId, anruf);
       nimmAn(anruf).catch((fehler) => brichAb(anruf, fehler));
     }
-    antworteJson(antwort, HTTP_OK, { data: gewaehlterAnruf(el ? "el" : "callee", callId) });
+    antworteJson(antwort, HTTP_OK, { data: leitungsDaten(el ? "el" : "callee", callId, { is_alive: false }) });
   }
 
   const beendeVonAussen = (konversation) => {
     const anruf = [...anrufe.values()].find((kandidat) => kandidat.konversation === konversation);
-    if (anruf) legeAuf(anruf, "el").then(() => legeAuf(anruf, "callee")).catch(meldeFehler);
-    else eingehend.beendeKonversation(konversation);
+    if (!anruf) return eingehend.beendeKonversation(konversation);
+    for (const bein of ["el", "callee"]) legeAuf(anruf, bein).catch(meldeFehler);
+    return undefined;
   };
   elevenlabs.beiBeendigung(beendeVonAussen);
 
   return {
     name: "telnyx",
-    fehler: (antwort) => antworteJson(antwort, HTTP_FEHLER, { errors: [{ code: "ersatz", title: "Ersatz: erfundener Fehler" }] }),
+    fehler: (antwort, anfrage) => erfindeFehler(gescheitertesAuflegen, anfrage, antwort),
     zugang: (methode, pfad) => (pfad.startsWith("/v2/") || pfad === EINGEHEND_PFAD ? "bearer" : null),
     wege: eigeneWege.concat(nummern.wege),
     behandle({ methode, pfad, anfrage, roh, antwort, nichtUmgesetzt }) {
       if (pfad === SCHLUESSEL_PFAD) return zeigeSchluessel(antwort, oeffentlich);
       if (pfad === EINGEHEND_PFAD) return meldeEingehend(eingehend, roh, antwort);
       const texml = TEXML_MUSTER.exec(pfad);
-      if (texml) return aktualisiereTexml(eingehend, { konto: texml[1], sid: texml[2], roh }, antwort);
+      if (texml) return (methode === "GET" ? zeigeTexml : aktualisiereTexml)(eingehend, { konto: texml[1], sid: texml[2], roh }, antwort);
       if (pfad === WAHL_PFAD) return waehle(jsonVon(roh), antwort);
       if (!pfad.startsWith(`${WAHL_PFAD}/`)) return nummern.behandle({ methode, pfad, abfrage: new URL(anfrage.url, "http://ersatz").searchParams, roh, antwort });
+      const abgefragt = LEITUNG_MUSTER.exec(pfad);
+      if (abgefragt) return zeigeLeitung(anrufe, abgefragt[1], antwort);
       const aufzulegen = AUFLEGEN.exec(pfad);
       if (aufzulegen) return beantworteAuflegen({ anrufe, legeAuf }, aufzulegen[1], antwort);
       return AKTION.test(pfad) ? antworteJson(antwort, HTTP_OK, { data: { result: "ok" } }) : nichtUmgesetzt();

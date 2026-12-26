@@ -1,0 +1,8 @@
+---
+// Logo eines Assistenten als Kachel in seiner Farbe. Lazy: Versteckte Fassungen und die zue Karte laden nichts.
+import "../../styles/gestaltung/assistent-logo.css";
+
+const { name, datei = name, class: klasse, ...rest } = Astro.props;
+---
+
+<span class:list={["lk", `lk-${name}`, klasse]} {...rest}><img src={`/assets/gestaltung/geschichte/logo-${datei}.svg`} alt="" width="20" height="20" loading="lazy" /></span>

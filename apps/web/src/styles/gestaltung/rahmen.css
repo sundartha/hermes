@@ -1,4 +1,4 @@
-/* Kopf, Fuß und Seitenrahmen der neuen Seiten (/neu/), nach vorlage/handy/seite.css (unter 560 px)
+/* Kopf, Fuß und Seitenrahmen der Seiten, nach vorlage/handy/seite.css (unter 560 px)
    und dem Desktop-Fuß (ab 560 px). Die Grenze von 560 px steht nur hier. */
 *,
 *::before,
@@ -39,9 +39,13 @@ body.neu {
 .kopf {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 0.625rem;
   min-height: 2.75rem;
   padding: 0.125rem max(1.5rem, env(safe-area-inset-right)) 0 max(1.5rem, env(safe-area-inset-left));
+}
+
+.kopf > .marke {
+  margin-inline-end: auto;
 }
 
 .marke {

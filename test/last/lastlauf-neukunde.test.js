@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { bewerteLauf } from "../../scripts/last/schwellen.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
+import { FASSUNG, jsonAntwort, KASSE, KASSE_BEREIT, KASSE_BEZAHLEN, KASSE_OEFFNEN, KASSE_RUECKKEHR, kassenWege, KAUF, KAUF_COOKIE } from "./kasse-attrappe.mjs";
 
 const STAGING = new URL(STAGING_ADRESSE).origin;
 const ERSATZ = "https://ersatz-last.example.invalid";
@@ -32,6 +33,8 @@ const HTTP_NICHT_ERLAUBT = 401;
 const HTTP_ABGELEHNT = 403;
 const HTTP_FALSCH = 400;
 const HTTP_UNBEKANNT = 404;
+const HTTP_KONFLIKT = 409;
+const HTTP_NICHT_VERFUEGBAR = 503;
 const SITZUNGS_COOKIE = "__Host-session";
 const SITZUNG = "sitzung-kundenweg-wert";
 const MCP_ZUGRIFF = "mcp-zugriff-kundenweg-wert";
@@ -58,6 +61,8 @@ register("./k6-module-attrappe.mjs", import.meta.url);
 const ablaeufe = await import("../../scripts/last/ablaeufe.js");
 globalThis.open = () => JSON.stringify({ ...KONFIG, art: "spitze" });
 const ablaeufeSpitze = await import("../../scripts/last/ablaeufe.js?art=spitze");
+globalThis.open = () => JSON.stringify({ ...KONFIG, wartezeiten: "aus" });
+const ablaeufeOhneWartezeiten = await import("../../scripts/last/ablaeufe.js?wartezeiten=aus");
 globalThis.open = () => JSON.stringify(KONFIG);
 const k6 = globalThis.__k6;
 
@@ -113,7 +118,8 @@ function standardAnrufStatus({ msSeitStart }) {
   return msSeitStart < KLINGELN_MS ? "dialing" : "in_progress";
 }
 
-const mitSitzung = (kopf, arbeit) => (cookieWerte(kopf)[SITZUNGS_COOKIE] === SITZUNG ? arbeit() : antwortK6(HTTP_NICHT_ERLAUBT));
+const istAngemeldet = (kopf) => cookieWerte(kopf)[SITZUNGS_COOKIE] === SITZUNG;
+const mitSitzung = (kopf, arbeit) => (istAngemeldet(kopf) ? arbeit() : antwortK6(HTTP_NICHT_ERLAUBT));
 
 function standardWelt() {
   return {
@@ -122,7 +128,7 @@ function standardWelt() {
     nummerAktivAb: 2,
     nummerVerbotenBis: 0,
     nummerBegrenzt: false,
-    aboStatus: HTTP_OK,
+    kaufAntworten: {},
     rueckleitungStatus: HTTP_WEITERLEITUNG,
     oidc: { authorization_endpoint: OAUTH_AUTHORIZE, token_endpoint: OAUTH_TOKEN },
     anrufStatus: standardAnrufStatus,
@@ -220,7 +226,7 @@ function baueWelt(t, abweichung = {}) {
     [`GET ${STAGING}/auth/login`]: loginStart,
     [`GET ${ERSATZ}/user_management/authorize`]: () => weiter(`${STAGING}/auth/callback?code=${WORKOS_CODE}&state=zustand-login`),
     [`GET ${STAGING}/auth/callback`]: rueckleitung,
-    [`POST ${STAGING}/api/self-service/billing/setup-checkout`]: ({ kopf }) => mitSitzung(kopf, () => (welt.aboStatus === HTTP_OK ? json({ url: `${ERSATZ}/checkout/sitzung` }) : antwortK6(welt.aboStatus))),
+    ...kassenWege({ staging: STAGING, ersatz: ERSATZ, zugang: ERSATZ_ZUGANG_TESTWERT, istAngemeldet }),
     [`GET ${STAGING}/api/self-service/state`]: ({ kopf }) => mitSitzung(kopf, zustand),
     [`GET ${STAGING}/.well-known/oauth-protected-resource`]: () => json({ resource: `${STAGING}/mcp`, authorization_servers: [ERSATZ] }),
     [`GET ${STAGING}/.well-known/oauth-protected-resource/mcp`]: () => json({ resource: `${STAGING}/mcp`, authorization_servers: [ERSATZ] }),
@@ -241,6 +247,8 @@ function baueWelt(t, abweichung = {}) {
     const url = new URL(adresse);
     const anfrage = { methode, url, koerper, kopf: kleinKopf(optionen?.headers), erwartet: optionen?.responseCallback?.erwarteteStatus };
     stand.anfragen.push(anfrage);
+    const stoerung = welt.kaufAntworten[url.pathname];
+    if (stoerung) return stoerung;
     const weg = wege[`${methode} ${url.origin}${url.pathname}`];
     return weg ? weg(anfrage) : antwortK6(HTTP_UNBEKANNT);
   };
@@ -290,6 +298,16 @@ function pruefeReihenfolge(stand, schritte) {
   }
 }
 
+const KAUF_SCHRITTE = [`POST ${STAGING}${KASSE_OEFFNEN}`, `POST ${STAGING}${KASSE_BEREIT}`, `POST ${ERSATZ}${KASSE_BEZAHLEN}`, `GET ${STAGING}${KASSE_RUECKKEHR}`];
+const anfrageAn = (stand, pfad) => stand.anfragen.find(({ url }) => url.pathname === pfad);
+const koerperAn = (stand, pfad) => JSON.parse(anfrageAn(stand, pfad).koerper);
+
+function kaufSchritte(stand) {
+  const nachLogin = pfade(stand).slice(pfade(stand).indexOf(`GET ${STAGING}/auth/callback`) + 1);
+  const ersteAbfrage = nachLogin.indexOf(`GET ${STAGING}/api/self-service/state`);
+  return ersteAbfrage === -1 ? nachLogin : nachLogin.slice(0, ersteAbfrage);
+}
+
 test("Neukunde H1: ein Kunde meldet sich beim WorkOS-Ersatz an, zahlt das Abo, wartet auf die Nummer, holt das MCP-Token und ruft bis zum Ergebnis an", (t) => {
   const { stand, zeilen, zaehler } = laufeKunde(t);
   assert.deepEqual(zeilen, [], "der Gutfall schreibt keine Fehlerzeile");
@@ -297,19 +315,37 @@ test("Neukunde H1: ein Kunde meldet sich beim WorkOS-Ersatz an, zahlt das Abo, w
     `GET ${STAGING}/auth/login`,
     `GET ${ERSATZ}/user_management/authorize`,
     `GET ${STAGING}/auth/callback`,
-    `POST ${STAGING}/api/self-service/billing/setup-checkout`,
+    ...KAUF_SCHRITTE,
     `GET ${STAGING}/api/self-service/state`,
     `GET ${ERSATZ}/oauth/authorize`,
     `POST ${ERSATZ}/oauth/token`,
     `POST ${STAGING}/mcp`,
   ]);
-  const checkout = stand.anfragen.find((anfrage) => anfrage.url.pathname === "/api/self-service/billing/setup-checkout");
-  assert.deepEqual(JSON.parse(checkout.koerper), { plan: "starter" }, "das Abo wird mit dem Tarif starter abgeschlossen");
   assert.equal(stand.zustandAbfragen, 3, "der Kunde fragt den Kontostand ab, bis die Nummer aktiv ist, und dann nicht mehr");
   assert.deepEqual(werkzeugNamen(stand).filter((name) => name === "place_call" || name === "get_call_result"), ["place_call", "get_call_result"]);
   assert.equal(zaehler("anrufe_gestartet"), 1, "place_call zaehlt einen gestarteten Anruf");
   assert.equal(zaehler("anrufe_beendet"), 1, "ein abgeschlossener Anruf mit lesbarem Ergebnis zaehlt als beendet");
   assert.equal(zaehler("ablauf_fehler"), 0);
+});
+
+test("Neukunde H1: ein Kunde kauft über die Kasse auf unserer Seite: öffnen, zustimmen, beim Ersatz bezahlen, zurückkommen, und nichts anderes", (t) => {
+  const { stand } = laufeKunde(t);
+  assert.deepEqual(kaufSchritte(stand), KAUF_SCHRITTE);
+  assert.deepEqual(koerperAn(stand, KASSE_OEFFNEN), { plan: "starter", sprache: "de" });
+  assert.deepEqual(koerperAn(stand, KASSE_BEREIT), { kasse: KASSE, sprache: "de", zustimmung: { fassung: FASSUNG } }, "er stimmt der Fassung zu, die die Kasse ihm gezeigt hat");
+  assert.equal(koerperAn(stand, KASSE_BEZAHLEN).kasse, KASSE, "er bezahlt die geöffnete Kasse");
+  assert.deepEqual(Object.fromEntries(anfrageAn(stand, KASSE_RUECKKEHR).url.searchParams), { session_id: KASSE, plan: "starter" });
+});
+
+test("Neukunde H1: beim Kauf ist der Kunde bei jeder Anfrage an Hermes angemeldet, und nach dem Öffnen weist er sich als Käufer dieser Kasse aus", (t) => {
+  const { stand } = laufeKunde(t);
+  const cookiesBei = (pfad) => {
+    const anfrage = anfrageAn(stand, pfad);
+    assert.ok(anfrage, `der Kunde ruft ${pfad} auf`);
+    return cookieWerte(anfrage.kopf);
+  };
+  assert.equal(cookiesBei(KASSE_OEFFNEN)[SITZUNGS_COOKIE], SITZUNG);
+  for (const pfad of [KASSE_BEREIT, KASSE_RUECKKEHR]) assert.deepEqual(cookiesBei(pfad), { [SITZUNGS_COOKIE]: SITZUNG, [KAUF_COOKIE]: KAUF }, pfad);
 });
 
 test("Neukunde H1: der Kunde fragt den Kontostand wie die Seite /app alle 4 Sekunden ab", (t) => {
@@ -355,7 +391,7 @@ test("Neukunde H1: keine zwei Iterationen eines k6-Aufrufs teilen sich eine E-Ma
 test("Neukunde H1: die beiden Login-Anfragen an Hermes zaehlen zur Route route_app_login, Abo und Kontostand haben eigene Routen", (t) => {
   const { trend } = laufeKunde(t);
   assert.equal(trend("route_app_login").length, 2, "Start des Logins und Rueckleitung bei Hermes");
-  assert.equal(trend("route_abo").length, 1);
+  assert.equal(trend("route_abo").length, 3, "Kasse öffnen, zustimmen und zurückkommen bei Hermes, ohne das Bezahlen beim Ersatz");
   assert.equal(trend("route_kontostand").length, 3);
   assert.equal(trend("route_place_call").length, 1);
   assert.equal(trend("route_anruf_ergebnis").length, 1);
@@ -366,7 +402,7 @@ test("SG-30 Neukunde H1: Sitzung und MCP-Token gehen nur an Staging, Zugang und 
   const { stand } = laufeKunde(t, { welt: { ereignisse: [{ event: "consult", event_id: "ev-1", questions: ["Uhrzeit?"] }, { event: "done", event_id: null, questions: [] }] } });
   for (const anfrage of stand.anfragen) {
     const text = `${anfrage.url.href} ${JSON.stringify(anfrage.kopf)} ${typeof anfrage.koerper === "string" ? anfrage.koerper : JSON.stringify(anfrage.koerper ?? "")}`;
-    if (text.includes(SITZUNG) || text.includes(MCP_ZUGRIFF)) assert.equal(anfrage.url.origin, STAGING, `Sitzung oder MCP-Token an ${anfrage.url.origin}`);
+    if ([SITZUNG, KAUF, MCP_ZUGRIFF].some((geheim) => text.includes(geheim))) assert.equal(anfrage.url.origin, STAGING, `Sitzung, Kauf-Cookie oder MCP-Token an ${anfrage.url.origin}`);
     if (text.includes(ERSATZ_ZUGANG_TESTWERT) || anfrage.url.searchParams.has("login_hint")) assert.equal(anfrage.url.origin, ERSATZ, `Zugang oder login_hint an ${anfrage.url.origin}`);
   }
 });
@@ -485,12 +521,38 @@ test("Neukunde H1: steht ein Anruf nur in der Warteschlange (queued), zaehlt sch
   assert.ok(wartezeit >= WARTESCHLANGE_MS, `anruf_wartezeit mindestens 3000 ms, war ${wartezeit}`);
 });
 
-test("Neukunde H1: antwortet Hermes beim Abo mit 429, endet die Iteration ohne Kontostand-Abfrage mit abo_begrenzt", (t) => {
-  const { stand, zeilen, zaehler } = laufeKunde(t, { welt: { aboStatus: HTTP_BEGRENZT } });
-  assert.equal(pfade(stand).at(-1), `POST ${STAGING}/api/self-service/billing/setup-checkout`, "die Iteration endet nach dem Abo");
-  assert.equal(stand.zustandAbfragen, 0);
-  assert.equal(zaehler("ablauf_fehler"), 1);
-  assert.ok(zeilen.some((zeile) => zeile.includes("abo_begrenzt")), `die Fehlerzeile nennt abo_begrenzt, war ${zeilen.join(" / ")}`);
+const KAUF_ABBRUECHE = [
+  ["Hermes bremst beim Öffnen der Kasse", KASSE_OEFFNEN, antwortK6(HTTP_BEGRENZT), "abo_begrenzt"],
+  ["Hermes bremst beim Zustimmen", KASSE_BEREIT, antwortK6(HTTP_BEGRENZT), "abo_begrenzt"],
+  ["Hermes bremst bei der Rückkehr", KASSE_RUECKKEHR, antwortK6(HTTP_BEGRENZT), "abo_begrenzt"],
+  ["Hermes kann keine Kasse öffnen", KASSE_OEFFNEN, jsonAntwort({ error: "publishable_key_unconfigured" }, HTTP_NICHT_VERFUEGBAR), "HTTP 503"],
+  ["Hermes lehnt das Öffnen mit 409 ab, ohne dass ein Abo besteht", KASSE_OEFFNEN, jsonAntwort({ error: "already_paid" }, HTTP_KONFLIKT), "HTTP 409"],
+  ["Hermes gibt die Zahlung nicht frei", KASSE_BEREIT, jsonAntwort({ error: "checkout_expired" }, HTTP_KONFLIKT), "HTTP 409"],
+  ["der Ersatz nimmt die Zahlung nicht an", KASSE_BEZAHLEN, jsonAntwort({ error: { message: "Kasse unbekannt oder nicht offen" } }, HTTP_FALSCH), "HTTP 400"],
+  ["der Ersatz ist voll", KASSE_BEZAHLEN, antwortK6(HTTP_BEGRENZT), "HTTP 429"],
+  ["Hermes ist bei der Rückkehr gestört", KASSE_RUECKKEHR, antwortK6(HTTP_NICHT_VERFUEGBAR), "HTTP 503"],
+];
+
+for (const [name, pfad, antwort, grund] of KAUF_ABBRUECHE) {
+  test(`Neukunde H1: ${name}, dann endet der Kunde dort mit ${grund} und fragt keinen Kontostand ab`, (t) => {
+    const { stand, zeilen, zaehler } = laufeKunde(t, { welt: { kaufAntworten: { [pfad]: antwort } } });
+    const letzte = stand.anfragen.at(-1);
+    assert.equal(letzte.url.pathname, pfad, "nach der Ablehnung kommt keine Anfrage mehr");
+    assert.equal(stand.zustandAbfragen, 0);
+    assert.equal(zaehler("ablauf_fehler"), 1);
+    assert.equal(zeilen.length, 1);
+    assert.ok(zeilen[0].endsWith(`| route_abo | ${grund}`), `die Fehlerzeile nennt route_abo und ${grund}, war ${zeilen[0]}`);
+  });
+}
+
+test("Neukunde H1: hat der Kunde schon ein Abo, zahlt er nicht noch einmal, wartet ohne Fehler auf die Nummer und ruft an", (t) => {
+  const aboVorhanden = jsonAntwort({ error: "subscription_exists", zustand: "aktiv" }, HTTP_KONFLIKT);
+  const { stand, zeilen, zaehler } = laufeKunde(t, { welt: { kaufAntworten: { [KASSE_OEFFNEN]: aboVorhanden } } });
+  assert.deepEqual(zeilen, []);
+  assert.deepEqual(kaufSchritte(stand), [`POST ${STAGING}${KASSE_OEFFNEN}`], "nach der Auskunft kein weiterer Kaufschritt");
+  assert.ok(anfrageAn(stand, KASSE_OEFFNEN).erwartet.includes(HTTP_KONFLIKT), "k6 zählt die Auskunft nicht als fehlgeschlagene Anfrage");
+  assert.equal(zaehler("ablauf_fehler"), 0);
+  assert.equal(zaehler("anrufe_beendet"), 1);
 });
 
 test("Neukunde H1: antwortet Hermes beim Kontostand nur mit 429, endet der Kunde ohne Anruf mit kontostand_begrenzt statt nummer_fehlt", (t) => {
@@ -543,18 +605,23 @@ test("Neukunde H1: meldet get_call_status schon failed, zaehlt der Anruf nicht a
 
 const metrik = (werte) => ({ values: werte });
 
-test("Neukunde H1 Ergebnis: der Staging-Lauf meldet genau seine Routen mit Durchschnitt, p95 und Budget, route_app_login wird bewertet", () => {
-  const routen = Object.fromEntries(Object.keys(ERWARTETE_ROUTEN).map((name, stelle) => [name, metrik({ avg: stelle + 1, "p(95)": stelle + 10 })]));
-  const daten = { metrics: { ...routen, dropped_iterations: metrik({ count: 3 }) } };
-  const ergebnis = JSON.parse(Object.values(ablaeufe.handleSummary(daten))[0]);
-  const gemeldet = Object.fromEntries(ergebnis.routen.map((route) => [route.name, route]));
-  assert.deepEqual(Object.keys(gemeldet).sort(), Object.keys(ERWARTETE_ROUTEN).sort());
-  Object.keys(ERWARTETE_ROUTEN).forEach((name, stelle) => {
-    assert.deepEqual(gemeldet[name], { name, budgetMs: ERWARTETE_ROUTEN[name], mittelMs: stelle + 1, istMs: stelle + 10 }, `Route ${name}`);
+for (const [name, treiber] of [
+  ["ohne Angabe zu Wartezeiten", ablaeufe],
+  ["mit ausgeschalteten Wartezeiten", ablaeufeOhneWartezeiten],
+]) {
+  test(`Neukunde H1 Ergebnis: ${name} meldet der Staging-Lauf genau seine Routen mit Durchschnitt, p95 und Budget, route_app_login wird bewertet`, () => {
+    const routen = Object.fromEntries(Object.keys(ERWARTETE_ROUTEN).map((name, stelle) => [name, metrik({ avg: stelle + 1, "p(95)": stelle + 10 })]));
+    const daten = { metrics: { ...routen, dropped_iterations: metrik({ count: 3 }) } };
+    const ergebnis = JSON.parse(Object.values(treiber.handleSummary(daten))[0]);
+    const gemeldet = Object.fromEntries(ergebnis.routen.map((route) => [route.name, route]));
+    assert.deepEqual(Object.keys(gemeldet).sort(), Object.keys(ERWARTETE_ROUTEN).sort());
+    Object.keys(ERWARTETE_ROUTEN).forEach((name, stelle) => {
+      assert.deepEqual(gemeldet[name], { name, budgetMs: ERWARTETE_ROUTEN[name], mittelMs: stelle + 1, istMs: stelle + 10 }, `Route ${name}`);
+    });
+    assert.equal(ergebnis.verpassteStarts, 3, "dropped_iterations steht als verpasste Starts im Ergebnis");
+    assert.equal(ergebnis.ausgelassen, undefined);
   });
-  assert.equal(ergebnis.verpassteStarts, 3, "dropped_iterations steht als verpasste Starts im Ergebnis");
-  assert.equal(ergebnis.ausgelassen, undefined);
-});
+}
 
 test("Neukunde H1 Ergebnis: ohne Login-Messwert wird der Staging-Lauf rot, Routen ohne Budget machen ihn nie rot", () => {
   const mitBudget = Object.keys(ERWARTETE_ROUTEN).filter((name) => ERWARTETE_ROUTEN[name] !== null && name !== "route_app_login");
@@ -633,7 +700,7 @@ test("SG-30 Neukunde H2: beim eingehenden Anruf gehen Zugang und login_hint nur 
   assert.ok(stand.anfragen.some(istEingehend), "der Kunde wurde angerufen");
   for (const anfrage of stand.anfragen) {
     const text = `${anfrage.url.href} ${JSON.stringify(anfrage.kopf)} ${typeof anfrage.koerper === "string" ? anfrage.koerper : JSON.stringify(anfrage.koerper ?? "")}`;
-    if (text.includes(SITZUNG) || text.includes(MCP_ZUGRIFF)) assert.equal(anfrage.url.origin, STAGING, `Sitzung oder MCP-Token an ${anfrage.url.origin}`);
+    if ([SITZUNG, KAUF, MCP_ZUGRIFF].some((geheim) => text.includes(geheim))) assert.equal(anfrage.url.origin, STAGING, `Sitzung, Kauf-Cookie oder MCP-Token an ${anfrage.url.origin}`);
     if (text.includes(ERSATZ_ZUGANG_TESTWERT) || anfrage.url.searchParams.has("login_hint")) assert.equal(anfrage.url.origin, ERSATZ, `Zugang oder login_hint an ${anfrage.url.origin}`);
   }
 });
@@ -701,7 +768,7 @@ test("Neukunde H2: ein Web-Besuch meldet einen angelegten Kunden an und ruft /ap
 
 test("Neukunde H2: ein Web-Besuch schliesst kein Abo ab, ruft nicht an und meldet keinen eingehenden Anruf", (t) => {
   const { stand, zaehler } = laufeBesuch(t, { minuten: 1 });
-  assert.ok(!pfade(stand).includes(`POST ${STAGING}/api/self-service/billing/setup-checkout`), "kein Abo beim Besuch");
+  assert.deepEqual(pfade(stand).filter((pfad) => KAUF_SCHRITTE.includes(pfad)), [], "kein Abo beim Besuch");
   assert.deepEqual(mcpAufrufe(stand), [], "kein MCP beim Besuch");
   assert.ok(!stand.anfragen.some(istEingehend), "kein eingehender Anruf beim Besuch");
   assert.equal(zaehler("anrufe_gestartet"), 0);
@@ -754,7 +821,7 @@ function laufeNeukunde(t, { nummer = 0, welt = {} } = {}) {
 test("Neukunde H2: ein Neukunde der Welle in spitze meldet sich an, zahlt das Abo und wartet auf die Nummer, ohne Token und ohne Anruf", (t) => {
   const { stand, zeilen, zaehler } = laufeNeukunde(t, { nummer: 0 });
   assert.deepEqual(zeilen, []);
-  pruefeReihenfolge(stand, [`GET ${STAGING}/auth/login`, `GET ${ERSATZ}/user_management/authorize`, `GET ${STAGING}/auth/callback`, `POST ${STAGING}/api/self-service/billing/setup-checkout`, `GET ${STAGING}/api/self-service/state`]);
+  pruefeReihenfolge(stand, [`GET ${STAGING}/auth/login`, `GET ${ERSATZ}/user_management/authorize`, `GET ${STAGING}/auth/callback`, ...KAUF_SCHRITTE, `GET ${STAGING}/api/self-service/state`]);
   assert.equal(stand.zustandAbfragen, 3, "der Neukunde wartet, bis die Nummer aktiv ist, und dann nicht mehr");
   assert.deepEqual(mcpAufrufe(stand), [], "kein Anruf");
   assert.ok(!pfade(stand).some((pfad) => pfad.includes("/oauth/")), "kein MCP-Token");

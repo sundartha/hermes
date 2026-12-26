@@ -1,9 +1,23 @@
 import { z } from "zod";
+import { HTTP_BAD_REQUEST, HTTP_PAYMENT_REQUIRED } from "../utils/http.ts";
 import { MS_PER_SECOND } from "../utils/timer.ts";
 import { fehler, ok, type Ergebnis } from "../utils/ergebnis.ts";
 import { jetztMs } from "../utils/zeitquelle.ts";
-import { gebuchtesAbo, type AboLeser, type LaufendesAbo } from "./abo-stand.ts";
-import { rechnungsBefund, type RechnungsLeser } from "./rechnung-ergebnis.ts";
+import {
+  faelligeRechnungen,
+  gebuchtesAbo,
+  unbezahlteWechselrechnung,
+  type AboLeser,
+  type LaufendesAbo,
+  type Rechnung,
+} from "./abo-stand.ts";
+import {
+  antwortZurZahlung,
+  rechnungsBefund,
+  type AuftragsErgebnis,
+  type RechnungsBefund,
+  type RechnungsLeser,
+} from "./rechnung-ergebnis.ts";
 import {
   schreibeStarterZeitplan,
   starterVorgemerkt,
@@ -11,6 +25,7 @@ import {
 } from "./starter-vormerken.ts";
 
 const ZEITPLAN_NICHT_UMSCHREIBBAR = "subscription_unclear";
+const BETRAG_NICHT_ANGEKUENDIGT = "amount_not_announced";
 const EINRICHTUNG_UNVOLLSTAENDIG = "setup_incomplete";
 export const EINRICHTUNG_NICHT_GEFUNDEN = "setup_not_found";
 
@@ -31,9 +46,12 @@ export interface ZahlungsmittelSchreiber extends RechnungsLeser, ZeitplanSchreib
     paymentMethodId: string,
   ) => Promise<unknown>;
   voidInvoice: (invoiceId: string) => Promise<unknown>;
+  listCustomerInvoices: AboLeser["listCustomerInvoices"];
+  payInvoice: (invoiceId: string, paymentMethodId: string) => Promise<unknown>;
 }
 
 interface Uebernahme {
+  tenant: string;
   billing: ZahlungsmittelSchreiber;
   config: Config;
   kunde: string;
@@ -57,8 +75,8 @@ export async function einrichtungBeginnen({
 }
 
 async function offenenWechselStornieren({ billing, laufend }: Uebernahme): Promise<void> {
-  const { pending_update: offen, latest_invoice: rechnung } = laufend.abo;
-  if (!offen || !rechnung) return;
+  const rechnung = unbezahlteWechselrechnung(laufend);
+  if (!rechnung) return;
   try {
     await billing.voidInvoice(rechnung);
   } catch (err) {
@@ -67,7 +85,7 @@ async function offenenWechselStornieren({ billing, laufend }: Uebernahme): Promi
   }
 }
 
-function zeitplanMitZukunft({ laufend, config }: Uebernahme): Ergebnis<boolean> {
+function zeitplanMitZukunft(laufend: LaufendesAbo, config: Config): Ergebnis<boolean> {
   const jetzt = jetztMs() / MS_PER_SECOND;
   const phasen = laufend.abo.schedule?.phases ?? [];
   if (!phasen.some(({ start_date }) => start_date > jetzt)) return ok(false);
@@ -78,24 +96,67 @@ function zeitplanMitZukunft({ laufend, config }: Uebernahme): Ergebnis<boolean> 
     : fehler(ZEITPLAN_NICHT_UMSCHREIBBAR);
 }
 
+async function zeitplanNeuSchreiben(
+  { billing, config, neuLesen }: Uebernahme,
+  zahlungsmittel: string,
+): Promise<Ergebnis<null>> {
+  const frisch = await neuLesen();
+  if (!frisch) throw new Error("Abo nach dem Zahlungsmittelwechsel nicht lesbar");
+  const zeitplan = zeitplanMitZukunft(frisch, config);
+  if (!zeitplan.ok) return zeitplan;
+  if (zeitplan.wert) await schreibeStarterZeitplan({ billing, config, laufend: frisch });
+  else await billing.setSubscriptionPaymentMethod(frisch.stand.aboKennung, zahlungsmittel);
+  return ok(null);
+}
+
+async function rechnungBezahlen(
+  { tenant, billing }: Uebernahme,
+  rechnung: string,
+  zahlungsmittel: string,
+): Promise<RechnungsBefund> {
+  try {
+    await billing.payInvoice(rechnung, zahlungsmittel);
+  } catch (err) {
+    const status: unknown = Reflect.get(Object(err), "providerStatus");
+    if (status !== HTTP_PAYMENT_REQUIRED && status !== HTTP_BAD_REQUEST) throw err;
+    const grund = err instanceof Error ? err.message : String(err);
+    console.error(`[abo-auftrag] Zahlung abgelehnt tenant=${tenant}: ${grund}`);
+  }
+  return rechnungsBefund(billing, rechnung);
+}
+
+async function rechnungenBezahlen(
+  uebernahme: Uebernahme,
+  faellige: Rechnung[],
+  zahlungsmittel: string,
+): Promise<AuftragsErgebnis> {
+  for (const { id } of faellige.toSorted((links, rechts) => links.created - rechts.created)) {
+    const befund = await rechnungBezahlen(uebernahme, id, zahlungsmittel);
+    if (befund.art !== "bezahlt" && befund.art !== "storniert") return antwortZurZahlung(befund);
+  }
+  return ok({ status: "done" });
+}
+
 export async function zahlungsmittelUebernehmen(
   uebernahme: Uebernahme,
-  setupIntentId: string,
-): Promise<Ergebnis<{ status: "done" }>> {
-  const { billing, config, kunde, laufend, neuLesen } = uebernahme;
+  { setupIntentId, announcedCents }: { setupIntentId: string; announcedCents: number },
+): Promise<AuftragsErgebnis> {
+  const { billing, config, kunde, laufend } = uebernahme;
   const gelesen = await billing.retrieveSetupIntent(setupIntentId);
   const einrichtung = gelesen === null ? null : EINRICHTUNG.parse(gelesen);
   if (einrichtung?.customer !== kunde) return fehler(EINRICHTUNG_NICHT_GEFUNDEN);
   const { status, payment_method: zahlungsmittel } = einrichtung;
   if (status !== "succeeded" || !zahlungsmittel) return fehler(EINRICHTUNG_UNVOLLSTAENDIG);
-  const zeitplan = zeitplanMitZukunft(uebernahme);
+  const zeitplan = zeitplanMitZukunft(laufend, config);
   if (!zeitplan.ok) return zeitplan;
+  const faellige = await faelligeRechnungen(billing, kunde, laufend);
+  const faelligeCents = faellige.reduce((summe, rechnung) => summe + rechnung.amount_remaining, 0);
+  if (faelligeCents > announcedCents) return fehler(BETRAG_NICHT_ANGEKUENDIGT);
   await offenenWechselStornieren(uebernahme);
   await billing.setSubscriptionPaymentMethod(laufend.stand.aboKennung, zahlungsmittel);
   if (zeitplan.wert) {
-    const frisch = await neuLesen();
-    if (!frisch) throw new Error("Abo nach dem Zahlungsmittelwechsel nicht lesbar");
-    await schreibeStarterZeitplan({ billing, config, laufend: frisch });
+    const geschrieben = await zeitplanNeuSchreiben(uebernahme, zahlungsmittel);
+    if (!geschrieben.ok) return geschrieben;
   }
-  return ok({ status: "done" });
+  return rechnungenBezahlen(uebernahme, faellige, zahlungsmittel);
 }

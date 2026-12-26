@@ -8,7 +8,7 @@ import { monthStart } from "../../utils/month.ts";
 import { anrufAusgewertet } from "../../begriffe/call-result.ts";
 import { pruefeAbfrage } from "../../utils/eingabe-pruefen.ts";
 import { z } from "zod";
-import { nummerStatusText } from "../../i18n/nummer-status-text.ts";
+import { nummerStatusText } from "../../i18n/eingang.ts";
 import { publicCall, speicherBereiche, upcomingCalendar } from "../../store.js";
 import { KUNDENPORTAL_PFAD } from "../../begriffe/app-pfad.ts";
 import { jetztDatum } from "../../utils/zeitquelle.ts";
@@ -222,8 +222,7 @@ async function zeigeAnruf({
     antworteFehler(res, HTTP_NOT_FOUND, "not_found");
     return;
   }
-  const sichtbar = call["status"] === ANRUF_AKTIV && call["elNachlaufStartedAt"] ? { ...call, status: "completed" } : call;
-  const [antwort] = await markiereWartende(store, [publicCall(sichtbar)]);
+  const [antwort] = await markiereWartende(store, [publicCall(call)]);
   const uebersetzt = await uebersetzteZusammenfassung({ bereiche, uebersetzen, call, tenantId, language });
   res.json(uebersetzt === null ? antwort : { ...antwort, summary: uebersetzt });
 }

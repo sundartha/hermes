@@ -93,6 +93,24 @@ test("bill wird NICHT awaited (fire-and-forget): terminateAndBillCall loest auf,
   assert.deepEqual(order, ["hangUp", "bill-start"]);
 });
 
+test("das Warten auf offene Abrechnungen kehrt erst zurueck, wenn die eigene laufende Abrechnung fertig ist, eine andere Verfolgung wartet nicht mit", { timeout: ZEITGRENZE_MS }, async () => {
+  const verfolgung = neueAbrechnungsverfolgung();
+  const abrechnung = Promise.withResolvers();
+  const ablauf = [];
+  await verfolgung.terminateAndBillCall({
+    persistEnd: () => null,
+    bill: () => abrechnung.promise.then(() => ablauf.push("abgerechnet")),
+    callId: "call_verfolgt",
+  });
+  await neueAbrechnungsverfolgung().warteAufOffeneAbrechnungen();
+  const gewartet = verfolgung.warteAufOffeneAbrechnungen().then(() => ablauf.push("gewartet"));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(ablauf, [], "solange die Abrechnung laeuft, kehrt das Warten nicht zurueck");
+  abrechnung.resolve();
+  await gewartet;
+  assert.deepEqual(ablauf, ["abgerechnet", "gewartet"]);
+});
+
 test("bill-Rejection wird abgefangen (kein Crash) und secret-frei mit callId-Kontext geloggt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const order = [];
   const logs = [];
@@ -266,6 +284,7 @@ function endpfadBank() {
       terminateAndBillCall: gatewayMitAuflegeprotokoll,
       billThunk,
       startInboundNachlauf: () => {},
+      auflegen: auflegenUeber(voiceControl),
     }),
   );
   app.use(

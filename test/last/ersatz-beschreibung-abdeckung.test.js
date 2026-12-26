@@ -14,6 +14,7 @@ import {
   ERSATZ_OIDC_CLIENT_GEHEIMNIS,
   ERSATZ_STRIPE_TESTGEHEIMNIS,
   ERSATZ_ZUGANG_TESTWERT,
+  STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
   WEB_SITZUNGS_GEHEIMNIS,
 } from "../gemeinsam/erfundene-geheimnisse.js";
 import { PLAN_PRICE_BOOT_ENV } from "../helpers.js";
@@ -31,22 +32,22 @@ import {
   pruefeAntwort,
 } from "./anbieter-pruefung.js";
 import { starteErsatz, ZUGANGS_KOPF } from "./ersatz-starten.js";
+import { bezahleUeberStripe } from "./kundenweg-gegen-ersatz.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HERMES_ZEITGRENZE_MS = 180_000;
 const HTTP_WEITERLEITUNG = 302;
 const HTTP_NICHT_ERREICHBAR = 502;
 const SITZUNGS_COOKIE = "__Host-session";
-const CHECKOUT_START_PFAD = "/api/self-service/billing/setup-checkout";
 const NICHT_DURCHGELEITET = new Set(["host", "content-length", "connection", "transfer-encoding"]);
 const HTTP_OK = 200;
 const HTTP_NICHT_UMGESETZT = 501;
 const PKCE_BYTES = 32;
 const PFADE_PFAD = "/ersatz/pfade";
 const DISCOVERY_PFAD = "/.well-known/openid-configuration";
-const DIENSTE = Object.freeze(["telnyx", "elevenlabs", "anthropic", "workos", "stripe", "exa"]);
+const DIENSTE = Object.freeze(["telnyx", "elevenlabs", "anthropic", "workos", "stripe", "exa", "brevo"]);
 const HILFSDIENST = "ersatz";
-const EIGENE_WEGE = Object.freeze(["GET /status", "GET /ersatz/pfade"]);
+const EIGENE_WEGE = Object.freeze(["GET /status", "GET /ersatz/pfade", "POST /ersatz/kasse-bezahlen", "POST /ersatz/einstellungen"]);
 const METHODEN = Object.freeze(["GET", "POST", "PUT", "PATCH", "DELETE"]);
 const UEBER_BIBLIOTHEK = new Set(["anthropic"]);
 const ANTHROPIC_TEST = new URL("./ersatz-anthropic.test.js", import.meta.url);
@@ -73,12 +74,13 @@ const WOERTLICH = new Set(["enum", "const", "required", "mapping"]);
 const PLATZHALTER = /\{[^/{}]+\}/g;
 const RUECKRUF = "http://127.0.0.1:9/rueckruf";
 const CLIENT_ID = "client_ersatz_beschreibung";
+const BREVO_KOPF = Object.freeze({ "api-key": ERSATZ_ZUGANG_TESTWERT, "content-type": "application/json" });
 const KUNDEN_MAIL = "kundin.beschreibung@last.invalid";
 const ZUSTAND = "zustand-beschreibung";
 const ERFUNDENER_WEG = Object.freeze({
   dienst: "telnyx",
   methode: "GET",
-  vorlage: "/v2/calls/{call_control_id}",
+  vorlage: "/v2/calls/{call_control_id}/erfunden",
 });
 const ERFUNDENER_DIENST = Object.freeze({
   dienst: "erfunden",
@@ -137,6 +139,7 @@ function fassungenFuer(discovery) {
     elevenlabs: [fassungen.elevenlabs],
     stripe: [fassungen.stripe],
     exa: [fassungen.exa],
+    brevo: [fassungen.brevo],
     workos: [fassungen.workos, oauthFassung(discovery)],
   };
 }
@@ -208,6 +211,22 @@ async function ausstellerToken(ersatz, discovery) {
   });
 }
 
+let angelegteNutzer = 0;
+
+function legeNutzerAn(ersatz) {
+  angelegteNutzer += 1;
+  return ersatz.hole("/user_management/users", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      email: `nutzer-${angelegteNutzer}@last.invalid`,
+      first_name: "Max",
+      last_name: "Muster",
+      external_id: `cus_beschreibung_${angelegteNutzer}`,
+    }),
+  });
+}
+
 const AUFRUFE = Object.freeze({
   "POST /search": (ersatz) =>
     ersatz.hole("/search", {
@@ -220,6 +239,18 @@ const AUFRUFE = Object.freeze({
         contents: { highlights: true },
       }),
     }),
+  "POST /v3/smtp/email": (ersatz) =>
+    ersatz.hole("/v3/smtp/email", {
+      method: "POST",
+      headers: BREVO_KOPF,
+      body: JSON.stringify({
+        sender: { email: "absender@last.invalid" },
+        to: [{ email: KUNDEN_MAIL }],
+        subject: "Willkommen",
+        textContent: "Ihr Konto ist angelegt.",
+      }),
+    }),
+  "GET /v3/account": (ersatz) => ersatz.hole("/v3/account", { headers: BREVO_KOPF }),
   "GET /user_management/authorize": (ersatz) =>
     ersatz.hole(
       `/user_management/authorize?${anmeldeAbfrage(neuesPkce(), { provider: "authkit" })}`,
@@ -233,6 +264,23 @@ const AUFRUFE = Object.freeze({
   "GET /user_management/users/{id}": async (ersatz) => {
     const { user } = await (await workosAnmeldung(ersatz)).json();
     return ersatz.hole(`/user_management/users/${encodeURIComponent(user.id)}`);
+  },
+  "POST /user_management/users": (ersatz) => legeNutzerAn(ersatz),
+  "GET /user_management/users": async (ersatz) => {
+    const { email } = await (await legeNutzerAn(ersatz)).json();
+    return ersatz.hole(`/user_management/users?${new URLSearchParams({ email })}`);
+  },
+  "GET /user_management/users/external_id/{external_id}": async (ersatz) => {
+    const { external_id: kennung } = await (await legeNutzerAn(ersatz)).json();
+    return ersatz.hole(`/user_management/users/external_id/${encodeURIComponent(kennung)}`);
+  },
+  "PUT /user_management/users/{id}": async (ersatz) => {
+    const { id, email } = await (await legeNutzerAn(ersatz)).json();
+    return ersatz.hole(`/user_management/users/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: `neu-${email}`, email_verified: false }),
+    });
   },
   "GET /.well-known/openid-configuration": (ersatz) =>
     ersatz.hole("/.well-known/openid-configuration"),
@@ -254,7 +302,12 @@ async function pruefeAntwortenDesDiensts(ersatz, dienst) {
   assert.ok(eintraege.length > 0, `GET ${PFADE_PFAD} nennt Wege des Diensts ${dienst}`);
   const discovery = await holeDiscovery(ersatz);
   const kandidaten = fassungenFuer(discovery)[dienst];
-  const befunde = [];
+  const befunde = Object.keys(AUFRUFE)
+    .filter((schluessel) => {
+      const [methode, vorlage] = schluessel.split(" ");
+      return findeOperation(kandidaten[0], methode, vorlage) && !eintraege.some((eintrag) => schluesselVon(eintrag) === schluessel);
+    })
+    .map((schluessel) => `${dienst} ${schluessel}: Weg fehlt in GET ${PFADE_PFAD} des Ersatz`);
   for (const eintrag of eintraege) {
     const aufruf = AUFRUFE[schluesselVon(eintrag)];
     if (!aufruf) {
@@ -409,7 +462,7 @@ test(
     assert.deepEqual(
       EIGENE_WEGE.filter((weg) => !schluessel.includes(weg)),
       [],
-      "auch GET /status und GET /ersatz/pfade stehen in der Liste, die Weiche hat keinen Weg ausserhalb",
+      "auch die eigenen Wege des Ersatzes stehen in der Liste, die Weiche hat keinen Weg ausserhalb",
     );
     for (const eintrag of liste) {
       const antwort = await ersatz.hole(konkret(eintrag.vorlage), {
@@ -590,6 +643,20 @@ test(
   },
 );
 
+test(
+  "ERSATZ-BESCHREIBUNG-8: brevo antwortet auf jedem Weg so, wie die Beschreibung von Brevo es sagt",
+  { timeout: ZEITGRENZE_MS },
+  async (t) => {
+    const ersatz = await starteErsatz(t);
+    const befunde = await pruefeAntwortenDesDiensts(ersatz, "brevo");
+    assert.deepEqual(
+      befunde,
+      [],
+      `Abweichungen von der Beschreibung:\n${beschreibeBefunde(befunde)}`,
+    );
+  },
+);
+
 const ohneFeld = (eintrag, name) =>
   Object.fromEntries(Object.entries(eintrag).filter(([schluessel]) => schluessel !== name));
 const mitErstemEintrag = (wert, liste, aendere) => ({
@@ -660,7 +727,7 @@ test(
       ueberBibliothek: UEBER_BIBLIOTHEK,
     });
     assert.ok(
-      wegBefunde.some((befund) => befund.startsWith("telnyx GET /v2/calls/{call_control_id}")),
+      wegBefunde.some((befund) => befund.startsWith("telnyx GET /v2/calls/{call_control_id}/erfunden")),
       `ein erfundener Weg ergibt einen Befund mit Dienst, Methode und Pfad:\n${beschreibeBefunde(wegBefunde)}`,
     );
     assert.ok(
@@ -741,6 +808,7 @@ function hermesUmgebung({ ersatz, stripe }) {
     DEV_LOGIN_ENABLED: "false",
     STRIPE_API_BASE: stripe.url,
     STRIPE_SECRET_KEY: ERSATZ_ZUGANG_TESTWERT,
+    STRIPE_PUBLISHABLE_KEY: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
     STRIPE_WEBHOOK_SECRET: ERSATZ_STRIPE_TESTGEHEIMNIS,
     ...PLAN_PRICE_BOOT_ENV,
     STRIPE_NUMBER_SETUP_PRICE_ID: "price_test_einrichtung_beschreibung",
@@ -793,22 +861,12 @@ test(
       const hermes = (pfad, optionen = {}) =>
         abrufMitFrist(`${srv.localUrl}${pfad}`, { redirect: "manual", ...optionen });
       const sitzung = await meldeBeiHermesAn(hermes);
-      const checkout = await hermes(CHECKOUT_START_PFAD, {
-        method: "POST",
-        headers: { cookie: sitzung, "content-type": "application/json" },
-        body: JSON.stringify({ plan: "starter" }),
-      });
-      const text = await checkout.text();
-      assert.equal(
-        checkout.status,
-        HTTP_OK,
-        `${CHECKOUT_START_PFAD} soll über den Stripe-Ersatz 200 antworten, war ${checkout.status}: ${text.slice(0, 200)}`,
-      );
+      await bezahleUeberStripe(hermes, ersatz, sitzung);
     } finally {
       await srv.stop();
     }
     const anfragen = stripe.anfragen();
-    assert.ok(anfragen.length > 0, "Hermes hat beim Checkout-Start Stripe angefragt");
+    assert.ok(anfragen.length > 0, "Hermes hat beim Kauf Stripe angefragt");
     const ohneWeg = anfragen.filter(
       ({ methode, pfad }) =>
         !stripeWege.some(

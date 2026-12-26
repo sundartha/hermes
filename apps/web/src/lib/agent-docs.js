@@ -1,5 +1,4 @@
-import { PLAN_CATALOG, formatPlanPrice } from "./plans.js";
-import { planBenefitsText } from "./plan-benefits.js";
+import { PLAN_CATALOG, SETUP_FEE_CENTS, formatPlanPrice } from "./plans.js";
 
 export const SITE_URL = "https://sundartha.com";
 export const MCP_URL = "https://app.sundartha.com/mcp";
@@ -14,10 +13,7 @@ export const AGENT_LINE = {
   de: "Richte Hermes by Sundartha für mich ein:",
 };
 export const AGENT_PROMPT = `${AGENT_LINE.en} ${AGENT_GUIDE_URL}`;
-export const SITE_AGENT_LINE = { en: "Set up Hermes for me:", de: "Richte Hermes für mich ein:" };
-export const SITE_AGENT_PROMPT = `${SITE_AGENT_LINE.en} ${AGENT_GUIDE_URL}`;
 export const CONTACT_EMAIL = "kontakt@sundartha.com";
-export const DASHBOARD_URL = "https://app.sundartha.com";
 
 export const SKILL_NAME = "hermes-by-sundartha";
 export const SKILL_CMD = `npx skills add ${SITE_URL}`;
@@ -28,17 +24,13 @@ export const CURSOR_INSTALL_URL = `cursor://anysphere.cursor-deeplink/mcp/instal
 export const VSCODE_INSTALL_URL = `vscode:mcp/install?${encodeURIComponent(JSON.stringify(VSCODE_CONFIG))}`;
 
 export const CLAUDE_CONNECTOR_NAME = "Hermes";
-function claudeConnectUrl(page) {
-  const query = `modal=add-custom-connector&connectorName=${encodeURIComponent(CLAUDE_CONNECTOR_NAME)}&connectorUrl=${encodeURIComponent(MCP_URL)}`;
-  return `https://claude.ai/${page}/connectors?${query}`;
-}
-export const CLAUDE_CONNECT_URL = claudeConnectUrl("customize");
-export const CLAUDE_ADMIN_CONNECT_URL = claudeConnectUrl("admin-settings");
+const CLAUDE_CONNECT_QUERY = `modal=add-custom-connector&connectorName=${encodeURIComponent(CLAUDE_CONNECTOR_NAME)}&connectorUrl=${encodeURIComponent(MCP_URL)}`;
+export const CLAUDE_CONNECT_URL = `https://claude.ai/customize/connectors?${CLAUDE_CONNECT_QUERY}`;
 const CHATGPT_KEINE_APP_UEBERGABE = "#no_universal_links";
 export const CHATGPT_PLUGINS_URL = `https://chatgpt.com/plugins${CHATGPT_KEINE_APP_UEBERGABE}`;
 
 const SUMMARY =
-  "Hermes gives your AI a real phone number. It answers incoming calls, places outgoing calls on the user's behalf (Pro plan) and reports back. " +
+  "Hermes gives your AI assistant a phone number of its own. In both plans it places outgoing calls on the user's behalf, answers incoming calls and reports back what came of them. " +
   `One remote MCP server (Streamable HTTP, OAuth 2.1): ${MCP_URL}`;
 
 const LEGAL_LINKS = [
@@ -52,21 +44,24 @@ const LEGAL_LINKS = [
   ["Support", "/support"],
 ];
 
-function planFacts() {
+const SETUP_FEE = `one-time setup fee of ${formatPlanPrice(SETUP_FEE_CENTS, "eur", "en")}`;
+const OUT_OF_MINUTES = "When the minutes are used up, Hermes stops making and answering calls until they renew. There is never an automatic surcharge.";
+
+function planFacts(checkoutUrl) {
   return PLAN_CATALOG.map((plan) => ({
     name: plan.name,
     price: formatPlanPrice(plan.amountCents, plan.currency, "en"),
     minutes: plan.includedMinutes,
-    benefits: planBenefitsText(plan.slug, "en"),
+    url: checkoutUrl(plan.slug),
   }));
 }
 
-function pricingTable() {
-  const rows = planFacts().map(
+function pricingTable(checkoutUrl) {
+  const rows = planFacts(checkoutUrl).map(
     (plan) =>
-      `| ${plan.name} | ${plan.price} / month | ${plan.minutes} minutes of calls per month | ${plan.benefits.join("; ")} |`,
+      `| ${plan.name} | ${plan.price} / month | ${plan.minutes} minutes of calls per month | [Choose ${plan.name}](${plan.url}) |`,
   );
-  return ["| Plan | Price | Included | What you get |", "|---|---|---|---|", ...rows].join("\n");
+  return ["| Plan | Price | Included | Checkout |", "|---|---|---|---|", ...rows].join("\n");
 }
 
 function linkList(links) {
@@ -82,30 +77,31 @@ function installSection() {
 - Agent Skill (Claude Code, Codex, Cursor, OpenClaw and other agents): \`${SKILL_CMD}\` installs the skill \`${SKILL_NAME}\`.`;
 }
 
-export function buildHomeMarkdown({ loginUrl }) {
+export function buildHomeMarkdown({ checkoutUrl }) {
   return `# Hermes by Sundartha: give your AI a phone number
 
-> Hermes answers calls and handles them for you, so your AI finally has a voice.
+> Hermes gives your AI assistant a phone number of its own. It makes calls on your behalf, answers your calls and tells you afterwards what came of them.
 
 This is the Markdown version of ${SITE_URL}/ for AI agents. The page itself switches between English and German.
 
 ## How it works
 
-One connection over MCP, no setup. Your AI is reachable on a real number in under two minutes.
+Hermes is a tool your assistant uses on its own.
 
-1. **Get a number.** A real phone number. Active in two minutes. No contract, no hardware.
-2. **Connect your AI.** One connection over MCP. Claude, Codex or any MCP client. Your AI knows who called.
-3. **Let it answer.** Talks and listens. Books appointments. Your 24/7 personal assistant.
+1. **You say what you need.** For example: "Table for four, Friday, 8 pm."
+2. **Your assistant hands over the task.** It is connected to Hermes over MCP.
+3. **Hermes makes the call** from a real number. In the first sentence it says that an AI is calling.
+4. **The summary appears in the chat.** The same goes for calls Hermes answers for you.
 
 ## Pricing
 
-Two plans, no surprises. Cancel monthly, no hidden costs.
+Two plans, plus a ${SETUP_FEE}. Cancel any month.
 
-${pricingTable()}
+${pricingTable(checkoutUrl)}
 
-Out of minutes? You get a heads-up, never an automatic surcharge.
+Both plans include a phone number for your assistant. In both plans Hermes makes calls on your assistant's behalf, answers your calls and summarizes every call. The plans differ only in the minutes.
 
-Choose a plan after signing in: ${loginUrl}
+${OUT_OF_MINUTES}
 
 ## For developers
 
@@ -132,11 +128,11 @@ ${linkList(LEGAL_LINKS)}
 `;
 }
 
-export function buildLlmsTxt() {
-  const plans = planFacts()
+export function buildLlmsTxt({ checkoutUrl }) {
+  const plans = planFacts(checkoutUrl)
     .map(
       (plan) =>
-        `  - ${plan.name}: ${plan.price} per month, ${plan.minutes} minutes of calls per month. ${plan.benefits.join(". ")}.`,
+        `  - ${plan.name}: ${plan.price} per month, ${plan.minutes} minutes of calls per month. Checkout: ${plan.url}`,
     )
     .join("\n");
   return `# Hermes by Sundartha
@@ -145,9 +141,12 @@ export function buildLlmsTxt() {
 
 Key facts:
 
-- Plans (monthly, cancel any time, never an automatic surcharge):
+- Plans (monthly, cancel any month):
 ${plans}
-- Setup: add the MCP server to the AI client. The user signs in once in the browser (this creates the account) and picks a plan in the dashboard (${DASHBOARD_URL}). The phone number comes with the plan. Plans cannot be bought through MCP.
+- Both plans include a phone number, outgoing calls, answering incoming calls and a summary of every call. They differ only in the minutes.
+- On top of the monthly price there is a ${SETUP_FEE}.
+- ${OUT_OF_MINUTES}
+- Setup: add the MCP server to the AI client. The user signs in once in the browser (this creates the account) and picks a plan on its checkout page (links above). The phone number comes with the plan. Plans cannot be bought through MCP.
 - Clients: any MCP client that can add a remote MCP server over Streamable HTTP with OAuth, for example Claude, Claude Code, ChatGPT, Codex, Cursor or VS Code.
 - Name: the product is "Hermes by Sundartha". It is not related to other software called Hermes.
 
@@ -170,13 +169,13 @@ ${plans}
 ## Pages
 
 - [Home](${SITE_URL}/): what Hermes does, pricing, developer setup (English, German toggle).
-- [How it works](${SITE_URL}/#so-funktionierts): section of the home page.
+- [How it works](${SITE_URL}/#loslegen): section of the home page.
 - [Pricing](${SITE_URL}/#preise): section of the home page.
 ${linkList(LEGAL_LINKS)}
 `;
 }
 
-export function buildLlmsFull({ loginUrl, agentGuide }) {
-  const home = buildHomeMarkdown({ loginUrl });
+export function buildLlmsFull({ checkoutUrl, agentGuide }) {
+  const home = buildHomeMarkdown({ checkoutUrl });
   return `${home}\n---\n\n${agentGuide.trim()}\n`;
 }

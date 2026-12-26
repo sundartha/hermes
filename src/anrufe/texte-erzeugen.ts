@@ -6,7 +6,7 @@ import { createSecondaryLlmClient, forcedTool } from "../elevenlabs/registry.ts"
 import { metrics } from "../metrics.ts";
 import { texteErzeugt, zusammenfassungUebersetzt } from "../store.js";
 import { maskRestrictedText } from "../restricted-data.ts";
-import { spracheVon } from "../i18n/sprache.ts";
+import { spracheVon } from "../i18n/eingang.ts";
 import { fehlerText } from "../utils/fehler-text.ts";
 import { jetztMs } from "../utils/zeitquelle.ts";
 

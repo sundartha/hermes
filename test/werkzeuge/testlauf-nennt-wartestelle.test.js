@@ -21,6 +21,20 @@ const ZWEI_PROZESSE = pathToFileURL(resolve(import.meta.dirname, "../gemeinsam/z
 const VORGAENGER = pathToFileURL(resolve(import.meta.dirname, "../gemeinsam/vorgaenger.js")).href;
 const START_ANHALTEN = pathToFileURL(resolve(import.meta.dirname, "../gemeinsam/start-anhalten.js")).href;
 const ABRECHNUNGS_GERUEST = pathToFileURL(resolve(import.meta.dirname, "../abrechnung/server-mit-testdatenbank.js")).href;
+const KIND_FRAGEN = pathToFileURL(resolve(import.meta.dirname, "../gemeinsam/kind-fragen.js")).href;
+const HALTESTELLEN = pathToFileURL(resolve(import.meta.dirname, "../gemeinsam/speicher-mit-haltestellen.js")).href;
+const VORSPANN_FAHRZEUG = pathToFileURL(resolve(import.meta.dirname, "../gemeinsam/vorspann-fahrzeug.js")).href;
+const EL_BEIN_ATTRAPPE = pathToFileURL(resolve(import.meta.dirname, "../anrufe/el-bein-attrappe.js")).href;
+const INIT_INHALT = pathToFileURL(resolve(import.meta.dirname, "../anrufe/init-inhalt-pglite.js")).href;
+const WIDERRUF_HILFEN = pathToFileURL(resolve(import.meta.dirname, "../abrechnung/widerruf-hilfen.js")).href;
+const HERMES_MIT_POSTGRES = pathToFileURL(resolve(import.meta.dirname, "../anrufe/hermes-mit-postgres.js")).href;
+const ECHTES_POSTGRES = pathToFileURL(resolve(import.meta.dirname, "../gemeinsam/echtes-postgres.js")).href;
+const SKRIPT_LAUF = pathToFileURL(resolve(import.meta.dirname, "../gemeinsam/skript-lauf.js")).href;
+const SKRIPT_LAUF_PG = pathToFileURL(resolve(import.meta.dirname, "../gemeinsam/skript-lauf-pg.js")).href;
+const PGLITE_HELFER = pathToFileURL(resolve(import.meta.dirname, "../pglite-helfer.js")).href;
+const MESSBAUM = pathToFileURL(resolve(import.meta.dirname, "../_iel-messbaum.mjs")).href;
+const WORKFLOW_AUSDRUCK = pathToFileURL(resolve(import.meta.dirname, "../helpers/workflow-ausdruck.js")).href;
+const ABDECKUNG_IM_PLAN = pathToFileURL(resolve(import.meta.dirname, "../helpers/abdeckung-im-plan.mjs")).href;
 const TESTFRIST = { timeout: 180_000 };
 const ABSCHNITT = "Worauf gewartet wurde:";
 const LAUFGRENZE_MINUTEN = "0.2";
@@ -370,3 +384,182 @@ test("Hermes antwortet", async () => {
   }, LAUFGRENZE_FALLS_HERMES_WEITERLAEUFT);
   assert.equal(status, 0, ausgabe);
 });
+
+const HERMES_OHNE_ANNAHME = `import { createServer } from "node:http";
+const server = createServer((req, res) => { req.resume(); res.end("{}"); });
+before(() => new Promise((fertig) => server.listen(0, "127.0.0.1", fertig)));
+after(() => new Promise((fertig) => { server.close(fertig); server.closeAllConnections(); }));
+const srv = {
+  get localUrl() { return "http://127.0.0.1:" + server.address().port; },
+  sql: async () => ({ rows: [{ status: "active", answered_at: null }] }),
+  leseSpeicher: async () => ({ calls: [{ id: "call_still", status: "active", answeredAt: null }] }),
+  warteBis: (t, bedingung) => warteBis(t, {}, bedingung),
+};
+`;
+
+const BLEIBT_AUS = {
+  "die Antwort eines Kindprozesses": {
+    vorspann: `import { spawn } from "node:child_process";
+import { frageKind } from ${JSON.stringify(KIND_FRAGEN)};
+const kind = spawn(process.execPath, ["-e", "process.on('message', () => {})"], { stdio: ["ignore", "ignore", "ignore", "ipc"] });
+after(() => kind.kill("SIGTERM"));
+`,
+    warten: 'frageKind(kind, { art: "leseSpeicher" })',
+    genannt: /wartet auf: Antwort des Kindprozesses auf den Auftrag „leseSpeicher“ \(.*bleibt-aus\.test\.js:\d+\)/,
+  },
+  "eine Mail zum Widerruf": {
+    vorspann: `import { EventEmitter } from "node:events";
+import { warteAufMail } from ${JSON.stringify(WIDERRUF_HILFEN)};
+const srv = { warteBis: (t, bedingung, quellen) => warteBis(t, { quellen }, bedingung) };
+const mail = { ereignisse: new EventEmitter() };
+`,
+    warten: 'warteAufMail({ srv, mail }, t, { bedingung: () => 0, fehlt: "keine Meldung an uns über den Widerruf von erika@kunde.example" })',
+    genannt: /wartet auf: keine Meldung an uns über den Widerruf von erika@kunde\.example \(.*bleibt-aus\.test\.js:\d+\)/,
+  },
+  "die Annahme eines Anrufs": {
+    vorspann: `import ${JSON.stringify(EL_BEIN_ATTRAPPE)};
+import ${JSON.stringify(ANTWORTFRIST)};
+import { angerufenerHebtAb } from ${JSON.stringify(VORSPANN_FAHRZEUG)};
+${HERMES_OHNE_ANNAHME}`,
+    warten: 'angerufenerHebtAb(srv, "call_still")',
+    genannt: /wartet auf: Annahme des Anrufs call_still/,
+  },
+  "die Annahme eines Anrufs auf pglite": {
+    vorspann: `import { initInhaltAufPglite } from ${JSON.stringify(INIT_INHALT)};\n${HERMES_OHNE_ANNAHME}`,
+    warten: 'initInhaltAufPglite(srv, { callId: "call_still" })',
+    genannt: /wartet auf: Annahme des Anrufs call_still/,
+  },
+  "ein Schreibvorgang neben einem hängenden Anruf": {
+    vorspann: `import { ohneZuWarten } from ${JSON.stringify(HALTESTELLEN)};\n`,
+    warten: 'ohneZuWarten(new Promise(() => {}), "Die Transkriptzeile wartet auf einen fremden Anruf")',
+    genannt: /wartet auf: Die Transkriptzeile wartet auf einen fremden Anruf \(.*bleibt-aus\.test\.js:\d+\)/,
+  },
+};
+
+for (const [name, { vorspann, warten, genannt }] of Object.entries(BLEIBT_AUS)) {
+  test(`Bleibt ${name} aus, endet das Warten erst an der Zeitgrenze des Tests, und die Ausgabe nennt es`, TESTFRIST, async (t) => {
+    const { status, ausgabe } = await testlauf(t, {
+      "bleibt-aus.test.js": `${LADEN}${vorspann}test("wartet vergeblich", { timeout: 1000 }, (t) => ${warten});\n`,
+    }, LAUFGRENZE_FALLS_HERMES_WEITERLAEUFT);
+    assert.notEqual(status, 0, ausgabe);
+    assert.match(ausgabe, /0 bestanden, 1 rot/, ausgabe);
+    assert.match(abschnitt(ausgabe), genannt, ausgabe);
+  });
+}
+
+test("Endet eine Datenbanksitzung nie, nennt die Ausgabe an der Zeitgrenze die noch offene Sitzung", TESTFRIST, async (t) => {
+  if (!process.env.HERMES_TEST_POSTGRES_URL) return t.skip("kein Postgres");
+  const { status, ausgabe } = await testlauf(t, {
+    "sitzung.test.js": `${LADEN}import { gibDatenbankFrei, sperreDatenbank } from ${JSON.stringify(HERMES_MIT_POSTGRES)};
+import { echteDatenbank } from ${JSON.stringify(ECHTES_POSTGRES)};
+const aufraeumen = [];
+let db;
+before(async () => { db = await echteDatenbank({ after: (haken) => aufraeumen.push(haken) }); });
+after(async () => { for (const haken of aufraeumen) await haken(); });
+test("sperrt vergeblich", { timeout: 3000 }, async () => {
+  const sql = () => new Promise((fertig) => setTimeout(fertig, 50, { rows: [{ pid: 4711, beendet: false }] }));
+  try { await sperreDatenbank(sql, db); } finally { await gibDatenbankFrei(db); }
+});
+`,
+  }, LAUFGRENZE_FALLS_HERMES_WEITERLAEUFT);
+  assert.notEqual(status, 0, ausgabe);
+  assert.match(ausgabe, /0 bestanden, 1 rot/, ausgabe);
+  assert.match(abschnitt(ausgabe), /wartet auf: Ende der Datenbanksitzungen, noch offen: .*4711/, ausgabe);
+});
+
+test("Stirbt Hermes nach dem Start von selbst, während ein Test wartet, nennt die Ausgabe an der Zeitgrenze sein Ende und seine letzten Zeilen", TESTFRIST, async (t) => {
+  const { status, ausgabe } = await testlauf(t, {
+    "gestorben.test.js": `${LADEN}import { once } from "node:events";
+import { starteHermesAufPglite } from ${JSON.stringify(PG_HELFER)};
+let srv;
+before(async () => { srv = await starteHermesAufPglite(); });
+after(() => srv.stop());
+test("wartet auf einen toten Hermes", { timeout: 5000 }, async (t) => {
+  const beendet = once(srv.child, "exit");
+  process.kill(srv.child.pid, "SIGKILL");
+  await beendet;
+  await warteBis(t, {}, () => 0);
+});
+`,
+  }, LAUFGRENZE_FALLS_HERMES_WEITERLAEUFT);
+  assert.notEqual(status, 0, ausgabe);
+  assert.match(abschnitt(ausgabe), /Hermes 1 ist von selbst beendet \(Signal SIGKILL\)/, ausgabe);
+  assert.match(abschnitt(ausgabe), /laeuft auf http:\/\/localhost:\d+/, ausgabe);
+});
+
+const SKRIPTWEGE = {
+  "Skript aus scripts/ gegen die Testdatenbank": {
+    vorspann: `import { skriptLaufGegenPglite } from ${JSON.stringify(SKRIPT_LAUF_PG)};
+import { neuePglite } from ${JSON.stringify(PGLITE_HELFER)};
+`,
+    starten: "skriptLaufGegenPglite(await neuePglite(), [haenger])",
+    genannt: /wartet auf: Ende von Skript .*haenger\.mjs, bisherige Ausgabe: \(.*skript\.test\.js:\d+\)\n\s+hallo-haenger/,
+  },
+  "Messwerkzeug iel-mess.mjs": {
+    vorspann: `import { copyFileSync } from "node:fs";
+import { bauMessBaum, spawnDry } from ${JSON.stringify(MESSBAUM)};
+const baum = bauMessBaum();
+copyFileSync(haenger, join(baum, "scripts", "iel-mess.mjs"));
+`,
+    starten: 'spawnDry(baum, ["N-D"])',
+    genannt: /wartet auf: Ende von iel-mess\.mjs N-D --dry-run, bisherige Ausgabe: \(.*skript\.test\.js:\d+\)\n\s+hallo-haenger/,
+  },
+  "Schritt eines Workflows, dessen Befehl hängt": {
+    vorspann: `import { bashSchritt } from ${JSON.stringify(WORKFLOW_AUSDRUCK)};\n`,
+    starten: 'bashSchritt({ name: "Prüfen", run: \'"$NODE" "$HAENGER"; echo danach\' }, { cwd: ordner, umgebung: { ...process.env, NODE: process.execPath, HAENGER: haenger } })',
+    genannt: /wartet auf: Ende von Schritt „Prüfen“, bisherige Ausgabe: \(.*skript\.test\.js:\d+\)\n\s+hallo-haenger/,
+  },
+  "eigener Testlauf mit einer hängenden Datei": {
+    vorspann: `import { copyFileSync } from "node:fs";
+import { testlaufMessen } from ${JSON.stringify(ABDECKUNG_IM_PLAN)};
+copyFileSync(haenger, join(ordner, "innen.test.js"));
+`,
+    starten: 'testlaufMessen({ repo: ordner, basis: "HEAD", dateien: ["innen.test.js"], ablage: join(ordner, "ablage") })',
+    genannt: /wartet auf: Ende von testbaenke-run\.mjs regression innen\.test\.js, .* \(.*skript\.test\.js:\d+\)/,
+  },
+  "Skript, das noch nichts ausgegeben hat": {
+    vorspann: `import { skriptLauf } from ${JSON.stringify(SKRIPT_LAUF)};\n`,
+    starten: 'skriptLauf("stilles.mjs", [process.execPath, haenger], { env: { ...process.env, STILL: "1" } })',
+    genannt: /wartet auf: Ende von stilles\.mjs, bisher ohne Ausgabe \(.*skript\.test\.js:\d+\)/,
+  },
+};
+
+const haengendesSkript = (port) => `import { connect } from "node:net";
+if (!process.env.STILL) console.log("hallo-haenger");
+connect(${port}, "127.0.0.1").on("error", () => process.exit(1));
+`;
+
+for (const [name, { vorspann, starten, genannt }] of Object.entries(SKRIPTWEGE)) {
+  test(`${name}: endet es nie, nennt die Ausgabe an der Zeitgrenze das Skript und was es bisher ausgegeben hat, und der Prozess ist beendet`, TESTFRIST, async (t) => {
+    const { status, ausgabe } = await testlauf(t, {
+      "skript.test.js": `import { after, before, test } from "node:test";
+import { once } from "node:events";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+const server = createServer().listen(0, "127.0.0.1");
+await once(server, "listening");
+const ordner = mkdtempSync(join(tmpdir(), "haenger-"));
+const haenger = join(ordner, "haenger.mjs");
+writeFileSync(haenger, (${haengendesSkript.toString()})(server.address().port));
+after(() => { server.close(); rmSync(ordner, { recursive: true, force: true }); });
+${vorspann}let lauf;
+let beendet;
+before(async () => {
+  const gestartet = once(server, "connection");
+  lauf = (async () => { await ${starten}; })();
+  lauf.catch(() => {});
+  const [leitung] = await gestartet;
+  beendet = new Promise((fertig) => leitung.on("error", () => {}).once("close", fertig).resume());
+});
+test("wartet auf das Skript", { timeout: 1000 }, () => lauf);
+test("das Skript ist beendet", { timeout: 20000 }, () => beendet);
+`,
+    }, LAUFGRENZE_FALLS_HERMES_WEITERLAEUFT);
+    assert.notEqual(status, 0, ausgabe);
+    assert.match(ausgabe, /1 bestanden, 1 rot/, `Nur der wartende Test ist rot, das Skript ist danach beendet:\n${ausgabe}`);
+    assert.match(abschnitt(ausgabe), genannt, ausgabe);
+    assert.doesNotMatch(ausgabe, /Prozess nach dem Testlauf übrig/, ausgabe);
+  });
+}

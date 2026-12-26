@@ -6,6 +6,7 @@ import { basename } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { skriptLauf } from "./skript-lauf.js";
 import { adresseFuer, adresseOderUeberspringen, hauptversionLautSquawk, mitVerbindung, POSTGRES_VARIABLE } from "./echtes-postgres.js";
 
 const SCHALTER = "HERMES_TESTDATENBANK";
@@ -15,7 +16,7 @@ const PGLITE_TESTS = fileURLToPath(new URL("./pglite-helfer.test.js", import.met
 const ZEITGRENZE_MS = 120_000;
 const VERSIONSTEILER = 10_000;
 const NUR_POSTGRES = { [SCHALTER]: "postgres" };
-const TESTS_MIT_KOPIEN = ["hermes-auf-pglite-neustart", "pglite-bestand", "retention"].map((name) => fileURLToPath(new URL(`./${name}.test.js`, import.meta.url)));
+const TESTS_MIT_KOPIEN = ["testhelfer-proben", "retention"].map((name) => fileURLToPath(new URL(`./${name}.test.js`, import.meta.url)));
 const ECHTES_POSTGRES_TESTS = fileURLToPath(new URL("./postgres-echt.test.js", import.meta.url));
 const LAEUFE = { "mit HERMES_TESTDATENBANK=postgres": NUR_POSTGRES, "ohne den Schalter": { [SCHALTER]: undefined } };
 const ALTER_NAME_BYTES = 6;
@@ -85,15 +86,7 @@ async function testprozess(t, zusatz = NUR_POSTGRES) {
 }
 
 async function testdateiLaufenLassen(datei, zusatz, optionen = []) {
-  const kind = spawn(process.execPath, ["--test", "--test-reporter=tap", ...optionen, datei], { env: umgebungMit(zusatz), timeout: ZEITGRENZE_MS });
-  let ausgabe = "";
-  for (const strom of [kind.stdout, kind.stderr]) {
-    strom.setEncoding("utf8");
-    strom.on("data", (stueck) => {
-      ausgabe += stueck;
-    });
-  }
-  const [code] = await once(kind, "close");
+  const { status: code, ausgabe } = await skriptLauf(`Testlauf ${basename(datei)}`, [process.execPath, "--test", "--test-reporter=tap", ...optionen, datei], { env: umgebungMit(zusatz) });
   const anzahl = (art) => Number(new RegExp(`^# ${art} (\\d+)$`, "m").exec(ausgabe)?.[1]);
   return { code, ausgabe, bestanden: anzahl("pass"), uebersprungen: anzahl("skipped") };
 }

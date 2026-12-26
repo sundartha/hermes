@@ -4,10 +4,10 @@ import * as store from "../store.js";
 import { speicherBereiche } from "../store.js";
 import { resolveTimezone } from "../begriffe/sprache-zeit.ts";
 import { bookTokenUsage, kiAntwortErfassen } from "../billing/eingang.ts";
-import { spracheVon } from "../i18n/sprache.ts";
-import { kundentext } from "../i18n/kundentext.ts";
+import { spracheVon, kundentext } from "../i18n/eingang.ts";
 import { metrics } from "../metrics.ts";
 import { evidenceRetentionEnabled, normalizeCallResult } from "../begriffe/call-result.ts";
+import { anbieterAbbruchAus } from "../begriffe/failure-reason.ts";
 import { BESTAETIGUNGS_KLAUSEL, gegenseitenUrteil } from "./llm/gegenseiten-urteil.ts";
 
 const bereiche = speicherBereiche(store);
@@ -78,6 +78,8 @@ function modellAntwort(text) {
   }
 }
 
+const zielUrteil = (call, parsed) => (anbieterAbbruchAus(call.failureReason) ? false : (parsed.objective_achieved ?? "unclear"));
+
 export async function summarizeCall(call, kunde) {
   const ctx = kunde ?? (await store.tenantContext(call.tenantId));
   const settings = ctx.settings;
@@ -108,13 +110,14 @@ export async function summarizeCall(call, kunde) {
   const parsed = modellAntwort(turn.text);
   if (typeof parsed.summary !== "string" || !parsed.summary.trim()) throw new Error("Modellantwort ohne Zusammenfassung");
 
-  const objectiveAchieved = parsed.objective_achieved ?? "unclear";
+  const objectiveAchieved = zielUrteil(call, parsed);
   const result = normalizeCallResult(parsed, {
     evidenceAllowed,
     counterparty: gegenseitenUrteil(parsed, call.transcript),
   });
+  let gespeichert;
   try {
-    await store.zusammenfassungAbschliessen(call.id, {
+    gespeichert = await store.zusammenfassungAbschliessen(call.id, {
       summary: parsed.summary,
       objectiveAchieved,
       result,
@@ -123,5 +126,5 @@ export async function summarizeCall(call, kunde) {
   } catch (fehler) {
     throw new Error(`Zusammenfassung und Ergebnis speichern fehlgeschlagen: ${fehler.message}`, { cause: fehler });
   }
-  return { ...parsed, objectiveAchieved, result };
+  return gespeichert ? { ...parsed, objectiveAchieved, result } : null;
 }

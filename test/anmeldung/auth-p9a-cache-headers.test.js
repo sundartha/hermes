@@ -24,6 +24,11 @@ fs.mkdirSync(path.join(WEB_DIST, "_astrophysik"));
 fs.writeFileSync(path.join(WEB_DIST, "_astrophysik", "hinweis.js"), "console.log('kein chunk');");
 fs.mkdirSync(path.join(WEB_DIST, "assets"));
 fs.writeFileSync(path.join(WEB_DIST, "assets", "hero.js"), "console.log('hero');");
+const FONTS = ["/assets/fonts/space-grotesk.woff2", "/assets/gestaltung/schriften/inter.woff2"];
+for (const font of FONTS) {
+  fs.mkdirSync(path.join(WEB_DIST, path.dirname(font)), { recursive: true });
+  fs.writeFileSync(path.join(WEB_DIST, font), "wOF2");
+}
 
 let srv;
 before(async () => {
@@ -69,4 +74,22 @@ test("AUTH-P9A-5 - /api/plans traegt weiterhin no-store (middleware.js unberuehr
   const res = await abrufMitFrist(`${srv.localUrl}/api/plans`);
   assert.equal(res.status, HTTP_OK);
   assert.equal(res.headers.get("cache-control"), "no-store");
+});
+
+const fromStripe = (address) => abrufMitFrist(`${srv.localUrl}${address}`, { headers: { Origin: "https://js.stripe.com" } });
+
+test("Das Zahlungsfeld von Stripe darf unsere Schriften (.woff2) von seiner fremden Adresse laden", async () => {
+  for (const font of FONTS) {
+    const res = await fromStripe(font);
+    assert.equal(res.status, HTTP_OK);
+    assert.equal(res.headers.get("access-control-allow-origin"), "*", `${font} ist für fremde Adressen gesperrt, das Zahlungsfeld zeigt dann eine andere Schrift`);
+  }
+});
+
+test("Seiten, Skripte und Schnittstellen darf eine fremde Adresse nicht lesen", async () => {
+  for (const address of ["/", "/app/", "/app/unbekannt", "/_astro/chunk.AbC12345.js", "/assets/hero.js", "/api/plans"]) {
+    const res = await fromStripe(address);
+    assert.equal(res.status, HTTP_OK, address);
+    assert.equal(res.headers.get("access-control-allow-origin"), null, `${address} ist für fremde Adressen freigegeben`);
+  }
 });

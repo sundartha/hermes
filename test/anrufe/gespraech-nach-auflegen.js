@@ -1,0 +1,214 @@
+import { calleeVon, EINGEHEND_SQL, elVon, nachfrageUmgebung, sidVon, VERBUNDEN_SQL } from "./leitung-nachfrage-attrappe.js";
+import { starteAttrappe } from "./attrappen-server.js";
+import { ZEILE_ANLEGEN_SQL } from "./transkript-lauf-hilfen.js";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { mcpPost, readToolResult, toolCall } from "../helpers.js";
+
+const HTTP_OK = 200;
+const HTTP_NICHT_GEFUNDEN = 404;
+const HTTP_SERVERFEHLER = 500;
+const MS_JE_S = 1_000;
+const GESPRAECH_PFAD = "/v1/convai/conversations/";
+const HOECHSTDAUER_S = 3_600;
+const ABGEHOBEN_VOR_MS = 60_000;
+const VERBUNDEN_VOR_MS = 55_000;
+const EINGEHEND_ABGEHOBEN_VOR_MS = 90_000;
+
+export const ZUSAMMENFASSUNG = "Termin am Dienstag um 14 Uhr vereinbart.";
+export const AUFGABE = "Termin am Dienstag in den Kalender eintragen";
+export const TEXT_VON_ELEVENLABS = "The assistant hung up right after the greeting.";
+
+const URTEIL = {
+  summary: ZUSAMMENFASSUNG,
+  actionItems: [AUFGABE],
+  objective_achieved: true,
+  outcome: "Termin am Dienstag um 14 Uhr.",
+  commitments: [],
+  counterparty_commitments: [],
+  open_points: [],
+  next_step: null,
+  facts: [],
+};
+
+export const begruessung = (callId) => `Guten Tag, hier spricht ein KI-Assistent im Auftrag von Jonas Beispiel, Vorgang ${callId}.`;
+export const letzteZeile = (callId) => `Dann bis Dienstag um 14 Uhr, auf Wiederhören, Vorgang ${callId}.`;
+const gespraechVon = (callId) => `conv_${callId}`;
+
+const gesprochen = (callId) => [
+  { role: "agent", message: begruessung(callId) },
+  { role: "user", message: "Dienstag um 14 Uhr passt gut." },
+  { role: "agent", message: letzteZeile(callId) },
+];
+
+const gespraech = (callId, felder) => ({
+  status: HTTP_OK,
+  rumpf: {
+    conversation_id: gespraechVon(callId),
+    analysis: null,
+    metadata: {
+      call_duration_secs: 60,
+      cost_fiat: 0.12,
+      deletion_settings: { delete_transcript_and_pii: true },
+      phone_call: { direction: "outbound", call_id: `sip_${callId}` },
+    },
+    ...felder,
+  },
+});
+
+export const LAEUFT_NOCH = (callId) => gespraech(callId, { status: "in-progress", transcript: gesprochen(callId).slice(0, 1) });
+export const FERTIG = (callId) => gespraech(callId, { status: "done", transcript: gesprochen(callId), analysis: { transcript_summary: TEXT_VON_ELEVENLABS } });
+export const OHNE_GESPROCHENE_ZEILE = (callId) => gespraech(callId, { status: "done", transcript: [], analysis: { transcript_summary: TEXT_VON_ELEVENLABS } });
+export const NUR_AGENT = (callId) => gespraech(callId, { status: "done", transcript: gesprochen(callId).filter(({ role }) => role === "agent"), analysis: { transcript_summary: TEXT_VON_ELEVENLABS } });
+export const VON_SCHUTZREGEL_BEENDET = (callId) => {
+  const { status, rumpf } = FERTIG(callId);
+  return { status, rumpf: { ...rumpf, metadata: { ...rumpf.metadata, termination_reason: "Conversation was stopped because the 'Religion and Politics' guardrail was triggered" } } };
+};
+export const GESCHEITERT = (callId) => gespraech(callId, { status: "failed", transcript: gesprochen(callId).slice(0, 1) });
+export const NICHT_MEHR_DA = () => ({ status: HTTP_NICHT_GEFUNDEN, rumpf: { detail: { status: "not_found" } } });
+
+function sende(antwort, { status, rumpf }) {
+  antwort.writeHead(status, { "content-type": "application/json" });
+  antwort.end(JSON.stringify(rumpf));
+}
+
+async function leseRumpf(anfrage) {
+  const teile = [];
+  for await (const teil of anfrage) teile.push(teil);
+  return Buffer.concat(teile).toString();
+}
+
+export async function starteTelnyxUndGespraeche() {
+  const antworten = new Map();
+  const anfragen = [];
+  const attrappe = await starteAttrappe(async (anfrage, antwort) => {
+    await leseRumpf(anfrage);
+    if (!anfrage.url.startsWith(GESPRAECH_PFAD)) return sende(antwort, { status: HTTP_OK, rumpf: { data: { result: "ok" } } });
+    const [kennung] = anfrage.url.slice(GESPRAECH_PFAD.length).split("?");
+    const callId = decodeURIComponent(kennung).replace(/^conv_/, "");
+    anfragen.push({ methode: anfrage.method, callId });
+    if (anfrage.method === "DELETE") return sende(antwort, { status: HTTP_OK, rumpf: {} });
+    return sende(antwort, await (antworten.get(callId) ?? LAEUFT_NOCH)(callId));
+  });
+  const zaehle = (methode, callId) => anfragen.filter((eintrag) => eintrag.methode === methode && eintrag.callId === callId).length;
+  return {
+    ...attrappe,
+    gespraechIst: (callId, antwort) => antworten.set(callId, antwort),
+    gefragt: (callId) => zaehle("GET", callId),
+    geloescht: (callId) => zaehle("DELETE", callId),
+  };
+}
+
+export async function starteModell() {
+  const gelesen = [];
+  const gestoert = new Set();
+  const festzuhalten = new Set();
+  const wartende = [];
+  const attrappe = await starteAttrappe(async (anfrage, antwort) => {
+    const rumpf = await leseRumpf(anfrage);
+    gelesen.push(rumpf);
+    attrappe.ereignisse.emit("aenderung", "modell");
+    if ([...festzuhalten].some((callId) => rumpf.includes(callId))) await new Promise((weiter) => wartende.push(weiter));
+    if ([...gestoert].some((callId) => rumpf.includes(callId)))
+      return sende(antwort, { status: HTTP_SERVERFEHLER, rumpf: { type: "error", error: { type: "api_error", message: "Modell gestört" } } });
+    return sende(antwort, {
+      status: HTTP_OK,
+      rumpf: {
+        id: "msg_nach_auflegen",
+        type: "message",
+        role: "assistant",
+        model: "claude-haiku-4-5",
+        content: [{ type: "text", text: JSON.stringify(URTEIL) }],
+        stop_reason: "end_turn",
+        stop_sequence: null,
+        usage: { input_tokens: 20, output_tokens: 30 },
+      },
+    });
+  });
+  const gibFrei = () => {
+    for (const weiter of wartende.splice(0)) weiter();
+  };
+  return {
+    ...attrappe,
+    close: () => {
+      festzuhalten.clear();
+      gibFrei();
+      return attrappe.close();
+    },
+    halteFest: (callId) => festzuhalten.add(callId),
+    antworteWieder: (callId) => festzuhalten.delete(callId),
+    gibFrei,
+    aufrufe: (callId) => gelesen.filter((rumpf) => rumpf.includes(callId)),
+    stoere: (callId) => gestoert.add(callId),
+    behebe: (callId) => gestoert.delete(callId),
+  };
+}
+
+export const umgebungNachAuflegen = ({ anbieter, modell, signer, taktMs, pollMs }) => ({
+  ...nachfrageUmgebung({ attrappe: anbieter, signer, kennung: "nach_auflegen", taktMs }),
+  ELEVENLABS_RESULT_POLL_MS: String(pollMs),
+  ANTHROPIC_BASE_URL: modell.url,
+  LLM_MAX_RETRIES: "0",
+  LLM_BREAKER_THRESHOLD: "1000",
+});
+
+const GESPRAECH_BINDEN_SQL = "UPDATE call SET elevenlabs_conversation_id = $2 WHERE id = $1";
+
+export async function legeVerbundenenAnrufAn(sql, { callId, tenantId, jetztMs }) {
+  const vor = (ms) => new Date(jetztMs - ms).toISOString();
+  const anruf = { id: callId, tenant_id: tenantId, begonnen: vor(ABGEHOBEN_VOR_MS), abgehoben: vor(ABGEHOBEN_VOR_MS), verbunden: vor(VERBUNDEN_VOR_MS), dauer: HOECHSTDAUER_S };
+  await sql(VERBUNDEN_SQL, [JSON.stringify([anruf])]);
+  await sql(GESPRAECH_BINDEN_SQL, [callId, gespraechVon(callId)]);
+  await sql(ZEILE_ANLEGEN_SQL, [callId, tenantId, "agent", begruessung(callId), vor(VERBUNDEN_VOR_MS)]);
+}
+
+export async function legeEingehendenAnrufAn(sql, { callId, tenantId, jetztMs, mitGespraech = true }) {
+  const abgehoben = new Date(jetztMs - EINGEHEND_ABGEHOBEN_VOR_MS).toISOString();
+  const anruf = { id: callId, tenant_id: tenantId, gespraech: mitGespraech ? gespraechVon(callId) : null, nachlauf: null, begonnen: abgehoben, abgehoben, dauer: HOECHSTDAUER_S };
+  await sql(EINGEHEND_SQL, [JSON.stringify([anruf])]);
+  await sql(ZEILE_ANLEGEN_SQL, [callId, tenantId, "agent", begruessung(callId), abgehoben]);
+}
+
+export async function meldeEndstatus(srv, { callId, signer, jetztMs, status = "completed", nummer = 1 }) {
+  const roh = new URLSearchParams({ CallSid: sidVon(callId), CallStatus: status, SequenceNumber: String(nummer) }).toString();
+  const zeit = String(Math.floor(jetztMs / MS_JE_S));
+  const antwort = await abrufMitFrist(`${srv.localUrl}/voice/status?callId=${callId}`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded", "telnyx-timestamp": zeit, "telnyx-signature-ed25519": signer.sign(zeit, roh) },
+    body: roh,
+  });
+  return antwort.status;
+}
+
+function meldeAufgelegt(srv, { callId, leitung, signer, jetztMs }) {
+  const roh = JSON.stringify({ data: { id: `evt_${leitung}`, event_type: "call.hangup", payload: { call_control_id: leitung, hangup_cause: "normal_clearing" } } });
+  const zeit = String(Math.floor(jetztMs / MS_JE_S));
+  return abrufMitFrist(`${srv.localUrl}/voice/vorspann?callId=${callId}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "telnyx-timestamp": zeit, "telnyx-signature-ed25519": signer.sign(zeit, roh) },
+    body: roh,
+  });
+}
+
+export async function beideLeitungenAufgelegt([fuerErste, fuerZweite], angaben) {
+  const antworten = await Promise.all([
+    meldeAufgelegt(fuerErste, { ...angaben, leitung: calleeVon(angaben.callId) }),
+    meldeAufgelegt(fuerZweite, { ...angaben, leitung: elVon(angaben.callId) }),
+  ]);
+  return antworten.map(({ status }) => status);
+}
+
+export async function werkzeug(srv, name, argumente = {}) {
+  const antwort = await readToolResult(await mcpPost(`${srv.localUrl}/mcp`, null, toolCall(name, { language: "de", ...argumente })));
+  if (antwort.isError) throw new Error(`${name}: ${JSON.stringify(antwort)}`);
+  return antwort.structuredContent;
+}
+
+const FOLGEN_SQL = `SELECT
+    (SELECT COALESCE(json_agg(body ORDER BY seq), '[]') FROM notification WHERE call_id = $1) AS meldungen,
+    (SELECT COALESCE(json_agg(reason ORDER BY seq), '[]') FROM notification WHERE call_id = $1) AS gruende,
+    (SELECT COALESCE(json_agg(text), '[]') FROM action_item WHERE call_id = $1) AS aufgaben,
+    (SELECT count(*)::int FROM transcript_segment WHERE call_id = $1) AS zeilen`;
+
+export async function folgenVon(sql, callId) {
+  return (await sql(FOLGEN_SQL, [callId])).rows[0];
+}

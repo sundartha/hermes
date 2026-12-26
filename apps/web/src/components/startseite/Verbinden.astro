@@ -1,0 +1,42 @@
+---
+// Karte „Assistenten verbinden“, einmal je Seite und für beide Fassungen (scripts/startseite/verbinden.js).
+// Der Innenabstand liegt auf .vb-innen: Ein Klick auf den <dialog> selbst ist damit ein Klick daneben.
+import AssistentLogo from "./AssistentLogo.astro";
+import Text from "../geschichte/Text.astro";
+import { t } from "../../lib/i18n.js";
+import "../../styles/startseite/verbinden.css";
+
+const assistenten = [
+  { name: "Claude", logo: "claude" },
+  { name: "ChatGPT", logo: "openai" },
+];
+---
+
+<div class="schleier" aria-hidden="true"></div>
+<dialog class="vb" aria-labelledby="vb-titel">
+  <div class="vb-innen">
+    <button type="button" class="vb-zu" data-zu aria-label={t("vb.schliessen", "en")} data-i18n-attr="aria-label:vb.schliessen">×</button>
+    <Text tag="p" class="vb-marke" schluessel="vb.marke" />
+    <Text tag="h2" id="vb-titel" schluessel="vb.titel" tabindex="-1" autofocus />
+    <div class="vb-liste">
+      {assistenten.map(({ name, logo }) => (
+        <a href="#preise" data-zu data-wahl>
+          <AssistentLogo name={logo} />
+          <b>{name}</b>
+          <Text schluessel="vb.einKlick" />
+          <i>→</i>
+        </a>
+      ))}
+    </div>
+    <div class="vb-andere">
+      <Text tag="p" schluessel="vb.andere" />
+      <div class="vb-zeile">
+        <Text tag="blockquote" schluessel="vb.auftrag" />
+        <Text tag="button" type="button" class="vb-kopie" schluessel="vb.kopieren" />
+      </div>
+    </div>
+  </div>
+</dialog>
+<script>
+  import "../../scripts/startseite/verbinden.js";
+</script>

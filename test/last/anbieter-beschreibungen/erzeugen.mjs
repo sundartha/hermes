@@ -8,8 +8,10 @@ import { parse } from "yaml";
 const AUSWAHL = Object.freeze({
   telnyx: {
     operationen: [
+      ["get", "/texml/Accounts/{account_sid}/Calls/{call_sid}"],
       ["post", "/texml/Accounts/{account_sid}/Calls/{call_sid}"],
       ["post", "/calls"],
+      ["get", "/calls/{call_control_id}"],
       ["post", "/calls/{call_control_id}/actions/hangup"],
       ["post", "/calls/{call_control_id}/actions/playback_start"],
       ["post", "/calls/{call_control_id}/actions/bridge"],
@@ -55,9 +57,11 @@ const AUSWAHL = Object.freeze({
   stripe: {
     operationen: [
       ["post", "/v1/customers"],
+      ["post", "/v1/customers/{customer}"],
       ["get", "/v1/checkout/sessions"],
       ["post", "/v1/checkout/sessions"],
       ["get", "/v1/checkout/sessions/{session}"],
+      ["post", "/v1/checkout/sessions/{session}"],
       ["post", "/v1/checkout/sessions/{session}/expire"],
       ["post", "/v1/billing_portal/sessions"],
       ["get", "/v1/subscriptions"],
@@ -74,13 +78,25 @@ const AUSWAHL = Object.freeze({
       ["get", "/user_management/authorize"],
       ["post", "/user_management/authenticate"],
       ["get", "/user_management/sessions/logout"],
+      ["get", "/user_management/users"],
+      ["post", "/user_management/users"],
       ["get", "/user_management/users/{id}"],
+      ["put", "/user_management/users/{id}"],
+      ["get", "/user_management/users/external_id/{external_id}"],
     ],
     webhooks: [],
     schemas: [],
   },
   exa: {
     operationen: [["post", "/search"]],
+    webhooks: [],
+    schemas: [],
+  },
+  brevo: {
+    operationen: [
+      ["post", "/smtp/email"],
+      ["get", "/account"],
+    ],
     webhooks: [],
     schemas: [],
   },

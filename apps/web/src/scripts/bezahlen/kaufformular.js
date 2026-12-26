@@ -3,19 +3,22 @@ import { t } from "../../lib/i18n.js";
 const element = (id) => document.getElementById(id);
 
 const PFLICHT = [
-  { id: "name", erfuellt: (eingabe) => eingabe.value.trim() !== "" },
-  { id: "email", erfuellt: (eingabe) => eingabe.value !== "" && eingabe.validity.valid },
+  { id: "name", nurOhneKonto: true, erfuellt: (eingabe) => eingabe.value.trim() !== "" },
+  { id: "email", nurOhneKonto: true, erfuellt: (eingabe) => eingabe.value !== "" && eingabe.validity.valid },
   { id: "zustimmung", erfuellt: (eingabe) => eingabe.checked },
 ];
 
-function ersteLuecke() {
+export function markiere(id, fehlt) {
+  element(`${id}Fehler`).hidden = !fehlt;
+  element(id).setAttribute("aria-invalid", String(fehlt));
+}
+
+function ersteLuecke(mitKonto) {
   let erste = null;
-  for (const { id, erfuellt } of PFLICHT) {
-    const eingabe = element(id);
-    const fehlt = eingabe.checkVisibility() && !erfuellt(eingabe);
-    element(`${id}Fehler`).hidden = !fehlt;
-    eingabe.setAttribute("aria-invalid", String(fehlt));
-    if (fehlt) erste ??= eingabe;
+  for (const { id, nurOhneKonto, erfuellt } of PFLICHT) {
+    const fehlt = !(mitKonto && nurOhneKonto) && !erfuellt(element(id));
+    markiere(id, fehlt);
+    if (fehlt) erste ??= element(id);
   }
   return erste;
 }
@@ -25,16 +28,35 @@ export function melde(id, text) {
   return false;
 }
 
+export function setzeZustimmung(text) {
+  if (element("zustimmungText").textContent === text) return;
+  element("zustimmung").checked = false;
+  element("zustimmungText").textContent = text;
+}
+
+function raeumeMeldungenAb() {
+  melde("zahlungsHinweis", "");
+  melde("kaufMeldung", "");
+  element("kontoHindernis").hidden = true;
+}
+
 export function bereiteFormularVor({ kontoEmail, zustimmungText, bezahle }) {
   const knopf = element("kaufen");
+  knopf.disabled = false;
+  raeumeMeldungenAb();
+  element("neukunde").hidden = Boolean(kontoEmail);
   element("angaben").hidden = Boolean(kontoEmail);
-  element("zustimmungText").textContent = zustimmungText;
-  element("kauf").onsubmit = async (ereignis) => {
+  setzeZustimmung(zustimmungText);
+  element("email").oninput = () => {
+    element("kontoHindernis").hidden = true;
+  };
+  const formular = element("kauf");
+  const absenden = async (ereignis) => {
     ereignis.preventDefault();
     if (knopf.disabled) return;
-    melde("zahlungsHinweis", "");
-    melde("kaufMeldung", "");
-    const luecke = ersteLuecke();
+    raeumeMeldungenAb();
+    element("zahlungGescheitert").hidden = true;
+    const luecke = ersteLuecke(Boolean(kontoEmail));
     if (luecke) {
       luecke.focus();
       return;
@@ -48,8 +70,9 @@ export function bereiteFormularVor({ kontoEmail, zustimmungText, bezahle }) {
       });
     } catch (fehler) {
       console.error("[bezahlen]", fehler);
-      melde("kaufMeldung", t("buchen.nichtGeklappt"));
+      if (formular.onsubmit === absenden) melde("kaufMeldung", t("buchen.nichtGeklappt"));
     }
-    knopf.disabled = bezahlt;
+    if (formular.onsubmit === absenden) knopf.disabled = bezahlt;
   };
+  formular.onsubmit = absenden;
 }

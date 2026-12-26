@@ -75,6 +75,66 @@ const ZWECKE = Object.freeze({
     ["legal basis (f)", /6\(1\)\(f\)|\(f\)/],
   ],
 });
+
+const FREIGEGEBENER_TEXT_ZU_STRIPE = Object.freeze({
+  de: {
+    abschnitt: "Cookies und lokale Speicherung",
+    text: "Wenn du ein Abo buchst oder dein Zahlungsmittel änderst, lädt die Seite das Zahlungsfeld unseres Zahlungsdienstleisters Stripe. Stripe erhält dabei deine Zahlungsangaben, deine IP-Adresse und Angaben zu deinem Gerät und deiner Nutzung der Bezahlseite, um die Zahlung abzuwickeln und Betrug zu erkennen, und kann dafür Cookies auf deinem Gerät speichern. Auf anderen Seiten laden wir Stripe nicht.",
+    ohneAusnahme: "Die Website selbst bindet keine",
+    sonstNichtsFremdes:
+      "Darüber hinaus bindet die Website keine Schriften, Skripte oder Bilder von fremden Servern ein.",
+    ohneEinwilligung:
+      "Im Kundenbereich kommt ein Sitzungs-Cookie hinzu, das dich nach der Anmeldung angemeldet hält. Diese Speicherung ist für die von dir ausdrücklich gewünschten Funktionen erforderlich und bedarf keiner Einwilligung",
+  },
+  en: {
+    abschnitt: "Cookies and local storage",
+    text: "When you subscribe or change your payment method, the page loads the payment field of our payment provider Stripe. Stripe receives your payment details, your IP address and information about your device and how you use the payment page in order to process the payment and detect fraud, and may store cookies on your device for this. We do not load Stripe on any other page.",
+    ohneAusnahme: "The website itself does not embed",
+    sonstNichtsFremdes:
+      "Beyond that, the website does not embed any fonts, scripts or images from third-party servers.",
+    ohneEinwilligung:
+      "In the customer area, a session cookie is added that keeps you signed in after you sign in. This storage is necessary for the functions you have expressly requested and does not require consent",
+  },
+});
+
+const GESPRAECH_AUF_DER_WEBSITE = Object.freeze({
+  de: {
+    abschnitt: "Wenn du auf der Website mit Hermes sprichst",
+    text: "Auf der Startseite kannst du einen Anruf annehmen und mit Hermes sprechen. Erst wenn du annimmst, fragt dein Browser nach dem Mikrofon, und erst dann wird eine Verbindung zu ElevenLabs (USA) aufgebaut, dem Dienst, der das Gespräch technisch führt. Dabei werden deine Stimme während des Gesprächs, das Wortprotokoll und deine IP-Adresse verarbeitet. Wir zeichnen den Ton nicht auf. Das Wortprotokoll wird nach 30 Tagen gelöscht. In deinem Browser merken wir uns nur, wie viele Gespräche du heute geführt hast (Eintrag „hermes-gespraeche“ im lokalen Speicher, ohne Bezug zu deiner Person). Grundlage ist deine Einwilligung (Art. 6 Abs. 1 Buchst. a DSGVO), die du mit dem Annehmen und der Freigabe des Mikrofons gibst; du kannst jederzeit auflegen. Bitte nenne im Gespräch keine persönlichen Daten.",
+    verweise: [
+      {
+        in: "Cookies und lokale Speicherung",
+        satz: "Zum Eintrag „hermes-gespraeche“ siehe den Abschnitt „Wenn du auf der Website mit Hermes sprichst“.",
+      },
+      {
+        in: "Speicherdauer",
+        satz: "Für Gespräche auf der Website gilt der Abschnitt „Wenn du auf der Website mit Hermes sprichst“.",
+      },
+    ],
+  },
+  en: {
+    abschnitt: "When you talk to Hermes on the website",
+    text: "On the home page you can pick up a call and talk to Hermes. Only when you pick up does your browser ask for the microphone, and only then is a connection made to ElevenLabs (USA), the service that technically runs the conversation. Your voice during the conversation, the transcript and your IP address are processed. We do not record the audio. The transcript is deleted after 30 days. In your browser we only remember how many conversations you have had today (entry “hermes-gespraeche” in local storage, not linked to you). The legal basis is your consent (Art. 6(1)(a) GDPR), which you give by picking up and allowing the microphone; you can hang up at any time. Please do not share personal data in the conversation.",
+    verweise: [
+      {
+        in: "Cookies and local storage",
+        satz: "For the entry “hermes-gespraeche”, see the section “When you talk to Hermes on the website”.",
+      },
+      {
+        in: "Retention period",
+        satz: "For conversations on the website, see the section “When you talk to Hermes on the website”.",
+      },
+    ],
+  },
+});
+
+const DATENSCHUTZSEITEN_JE_SPRACHE = Object.freeze([
+  { sprache: "de", pfad: "datenschutz/index.html", teil: 'main div[data-lang-only="de"]' },
+  { sprache: "en", pfad: "datenschutz/index.html", teil: 'main div[data-lang-only="en"]' },
+  { sprache: "de", pfad: "legal/privacy/index.html", teil: 'main div[data-lang-only="de"]' },
+  { sprache: "en", pfad: "legal/privacy/index.html", teil: 'main div[data-lang-only="en"]' },
+]);
+
 const SATZGRENZE_NICHT_IN_ABKUERZUNGEN = /(?<=[.;])\s+(?=[A-ZÄÖÜ][a-zäöü])/u;
 const saetze = (text) => text.split(SATZGRENZE_NICHT_IN_ABKUERZUNGEN);
 
@@ -103,8 +163,8 @@ function seite(pfad) {
   );
 }
 
-function abschnitt(pfad, ueberschrift) {
-  const ueberschriften = [...seite(pfad).querySelectorAll("main h2")];
+function abschnitt(pfad, ueberschrift, teil = "main") {
+  const ueberschriften = [...seite(pfad).querySelectorAll(`${teil} h2`)];
   const h2 = ueberschriften.find((node) => node.textContent.trim() === ueberschrift);
   assert.ok(h2, `Testaufbau: ${pfad} hat den Abschnitt „${ueberschrift}“`);
   return ohneUmbruch(h2.nextElementSibling?.textContent ?? "");
@@ -199,4 +259,63 @@ for (const sprache of ["de", "en"]) {
       `der Eintrag zu Brevo nennt die Eingangsbestätigung nicht: „${brevo}“`,
     );
   });
+}
+
+const anzahl = (text, gesucht) => text.split(gesucht).length - 1;
+
+for (const { sprache, pfad, teil } of DATENSCHUTZSEITEN_JE_SPRACHE) {
+  const stripe = FREIGEGEBENER_TEXT_ZU_STRIPE[sprache];
+
+  test(`${sprache}: ${pfad} sagt genau einmal und im freigegebenen Wortlaut, wann die Seite das Zahlungsfeld von Stripe lädt und welche Daten Stripe dabei erhält`, () => {
+    assert.equal(
+      anzahl(abschnitt(pfad, stripe.abschnitt, teil), stripe.text),
+      1,
+      `unter „${stripe.abschnitt}“ fehlt der freigegebene Text zu Stripe oder steht dort mehrfach: „${stripe.text}“`,
+    );
+    assert.equal(
+      anzahl(ohneUmbruch(seite(pfad).body.textContent), stripe.text),
+      1,
+      "der Text zu Stripe steht auf der ganzen Seite nur einmal",
+    );
+  });
+
+  test(`${sprache}: ${pfad} behauptet nicht mehr, die Website lade gar nichts von fremden Servern, sondern nimmt das Zahlungsfeld von Stripe davon aus`, () => {
+    const text = abschnitt(pfad, stripe.abschnitt, teil);
+    assert.ok(
+      !ohneUmbruch(seite(pfad).body.textContent).includes(stripe.ohneAusnahme),
+      `die Seite widerspricht dem Zahlungsfeld von Stripe: „${stripe.ohneAusnahme} …“`,
+    );
+    assert.ok(
+      text.includes(`${stripe.text} ${stripe.sonstNichtsFremdes}`),
+      `direkt nach dem Text zu Stripe fehlt: „${stripe.sonstNichtsFremdes}“`,
+    );
+  });
+
+  test(`${sprache}: ${pfad} sagt „ohne Einwilligung“ nur über das Sitzungs-Cookie der Anmeldung, nicht über Cookies von Stripe`, () => {
+    assert.ok(
+      abschnitt(pfad, stripe.abschnitt, teil).includes(stripe.ohneEinwilligung),
+      `der Satz zur Einwilligung folgt nicht mehr direkt auf den zum Sitzungs-Cookie: „${stripe.ohneEinwilligung}“`,
+    );
+  });
+}
+
+for (const { sprache, pfad, teil } of DATENSCHUTZSEITEN_JE_SPRACHE) {
+  const gespraech = GESPRAECH_AUF_DER_WEBSITE[sprache];
+
+  test(`${sprache}: ${pfad} erklärt im freigegebenen Wortlaut, was beim Gespräch mit Hermes auf der Website mit Mikrofon, Stimme und Wortprotokoll geschieht`, () => {
+    const ueberschriften = [...seite(pfad).querySelectorAll(`${teil} h2`)].map((h2) => h2.textContent.trim());
+    assert.equal(
+      ueberschriften.filter((ueberschrift) => ueberschrift === gespraech.abschnitt).length,
+      1,
+      `der Abschnitt „${gespraech.abschnitt}“ fehlt oder steht mehrfach da`,
+    );
+    assert.equal(abschnitt(pfad, gespraech.abschnitt, teil), gespraech.text);
+  });
+
+  for (const verweis of gespraech.verweise) {
+    test(`${sprache}: ${pfad} verweist am Ende von „${verweis.in}“ auf den Abschnitt zum Gespräch auf der Website, für das andere Angaben gelten`, () => {
+      const text = abschnitt(pfad, verweis.in, teil);
+      assert.ok(text.endsWith(` ${verweis.satz}`), `am Ende fehlt „${verweis.satz}“`);
+    });
+  }
 }

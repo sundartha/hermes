@@ -62,7 +62,9 @@
   color: var(--tinte);
 }
 
+/* Der Innenabstand macht einen Verweis in der Zeile mindestens 24 px hoch, ohne die Zeilen zu verschieben. */
 .lesespalte a {
+  padding-block: 0.125rem;
   text-underline-offset: 0.1875rem;
 }
 

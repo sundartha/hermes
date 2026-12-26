@@ -1,0 +1,15 @@
+---
+// Fragen der Handy-Fassung: Überschrift, Liste und Adresse für alles andere.
+import Text from "../../geschichte/Text.astro";
+import FragenListe from "../FragenListe.astro";
+import "../../../styles/startseite/handy/fragen.css";
+---
+
+<div class="borte" aria-hidden="true"></div>
+<section class="fr blatt" id="fragen" data-anker="fragen">
+  <div class="blatt-in">
+    <Text tag="h2" schluessel="fragen.titel" />
+    <FragenListe name="handy-frage" />
+    <Text tag="p" class="fr-mehr" schluessel="fragen.mehr" />
+  </div>
+</section>

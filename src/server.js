@@ -1,12 +1,13 @@
 import "./process-guards.js";
 import { config, fristenEinstellungen } from "./config.ts";
-import { beendeAnruf, ergebnisSchreiben, erzeugeTexte } from "./anrufe/eingang.ts";
+import { beendeAnruf, erzeugeTexte } from "./anrufe/eingang.ts";
 import * as store from "./store.js";
 import { macheFruehwarnung } from "./routes/intern-anrufe-laufend.js";
 import { qualifiesAsInboxEntry } from "./inbox-entry.ts";
 import { makeNachholliste } from "./billing/abrechnung-nachholen.ts";
 import { makeVorspannAblauf } from "./anrufe/vorspann-ablauf.ts";
 import { makeLeitungAuflegen } from "./anrufe/leitung-auflegen.ts";
+import { makeLeitungNachfrage } from "./anrufe/leitung-nachfrage.ts";
 import { audit } from "./util.ts";
 import { voiceControl, messaging, numberProvisioning } from "./telephony/registry.ts";
 import { makeVoiceRender } from "./telephony/voice-render.ts";
@@ -87,9 +88,6 @@ const durableAudit = makeDurableAudit({ audit, auditStoreRef });
 
 const durableAuditFor = (tenantId) => makeDurableAudit({ audit, auditStoreRef, tenantId });
 
-const leseGespraech = (conversationId) =>
-  elevenlabsConvai().fetchConversation({ fetchImpl: anfrage, account: config.voice.elevenLabsOutbound, conversationId });
-
 const ANRUFKOSTEN_ABRUF_FRIST_MS = 10_000;
 
 const anrufkostenLauf = macheAnrufkostenLauf({
@@ -135,11 +133,19 @@ const priceDriftWatch = makePriceDriftWatch({
   meldeVollBefund,
 });
 
-const gebeFrei = async (call) => {
-  store.leitungsplaetze?.freigeben(call.id);
+const beendeNachgeholt = async (call, ende) => {
+  let abschluss = abschlussKern.settleBilling;
+  const beiGewonnen = () => {
+    abschluss = callFinish.finishCall;
+  };
+  await beendeAnruf(
+    call,
+    { ende: { ...ende, nurEinmal: true, beiGewonnen } },
+    { store, finishCall: (beendet) => abschluss(beendet), terminateAndBillCall, billThunk },
+  );
 };
 
-const nachholliste = makeNachholliste({ store, abrechnen: (call) => abschlussKern.settleBilling(call), beende: (callId, ende) => beendeAnruf({ id: callId }, { ende }, { store }), nachAbschluss: gebeFrei });
+const nachholliste = makeNachholliste({ store, abrechnen: (call) => abschlussKern.settleBilling(call), beende: beendeNachgeholt });
 
 const abschlussKern = makeCallFinish({
   store,
@@ -151,7 +157,6 @@ const abschlussKern = makeCallFinish({
   mailer,
   qualifiesAsInboxEntry,
   metrics,
-  leitungsplaetze: store.leitungsplaetze,
   nachholliste,
 });
 
@@ -163,6 +168,7 @@ const callFinish = { ...abschlussKern, finishCall: abschluesse.umhuelle(abschlus
 const nachbuchlauf = makeNachbuchlauf({ store, abrechnen: callFinish.settleBilling, now: jetztMs });
 
 const auflegen = makeLeitungAuflegen({ store, voiceControl, taktMs: fristenEinstellungen.fristenTaktMs, erneutMs: fristenEinstellungen.auflegenErneutMs });
+const leitungNachfrage = makeLeitungNachfrage({ store, voiceControl, auflegen });
 
 const endCarrierCall = async (callId, gelesen) => {
   const call = (await store.leseCall(callId)) ?? gelesen;
@@ -175,7 +181,8 @@ const elevenLabsOutbound = elevenlabsOutbound().makeElevenLabsOutbound({
   texte,
   config,
   beendeAnruf,
-  ergebnisSchreiben,
+  ergebnisSchreiben: abschlussKern.ergebnisErstellen,
+  umhuelleAbschluss: abschluesse.umhuelle,
   terminateAndBillCall,
   billThunk,
   finishCall: callFinish.finishCall,
@@ -192,7 +199,6 @@ const lifecycle = makeCallLifecycle({
   terminateAndBillCall,
   hangUpAction,
   billThunk, endActiveCall: elevenLabsOutbound.endActiveCall,
-  awaitAndPersistInboundElResult: elevenLabsOutbound.awaitAndPersistInboundElResult,
   reattachActiveCallCore,
   cappedEndedAtMs,
   classifyCallTime,
@@ -244,7 +250,6 @@ const vorspannAblauf = makeVorspannAblauf({
   vorspannZustand: store.vorspannZustand,
   inboundBridges,
   terminateAndBillCall,
-  awaitAndPersistInboundElResult: elevenLabsOutbound.awaitAndPersistInboundElResult,
   billThunk,
   finishCall: callFinish.finishCall,
   beiEndefehler: nachholliste.merkeEnde,
@@ -278,7 +283,6 @@ const deps = {
   store,
   audit,
   callFinish,
-  leseGespraech,
   lifecycle,
   provisioning,
   outboundGates,
@@ -303,6 +307,7 @@ const deps = {
   vorspannErzeuger,
   vorspannAblauf,
   auflegen,
+  leitungNachfrage,
   inboundBridges,
   inboundTrunkSweep,
   telemetrie,

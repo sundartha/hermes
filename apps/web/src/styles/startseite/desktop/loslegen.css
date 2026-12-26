@@ -1,0 +1,101 @@
+/* Einrichten und Fragen der Desktop-Fassung, nach vorlage/desktop (ablauf.css, ab-unten). Die Liste selbst:
+   styles/startseite/fragen.css. */
+[data-fassung="desktop"] .loslegen {
+  display: grid;
+  gap: calc(2.125 * var(--e));
+  margin-top: calc(2.25 * var(--e));
+}
+
+[data-fassung="desktop"] .ein-text {
+  font: 400 clamp(1.4375 * var(--e), 2.05vw, 1.8125 * var(--e)) / 1.16 var(--serif);
+  letter-spacing: -0.005em;
+  text-wrap: pretty;
+}
+
+[data-fassung="desktop"] .ein-text em {
+  font-style: italic;
+  color: var(--aubergine);
+}
+
+[data-fassung="desktop"] .ein-zeile {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(0.875 * var(--e)) var(--e);
+  margin-top: calc(1.125 * var(--e));
+}
+
+[data-fassung="desktop"] .ein-adresse {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(0.625 * var(--e));
+  min-height: calc(3.25 * var(--e));
+  padding: calc(0.25 * var(--e)) calc(0.3125 * var(--e)) calc(0.25 * var(--e)) calc(0.875 * var(--e));
+  background: #fbf6ea;
+  box-shadow: inset 0 0 0 max(1px, 0.0625rem) rgba(30, 27, 23, 0.2);
+}
+
+[data-fassung="desktop"] .ein-adresse code {
+  font: 500 calc(0.8438 * var(--e)) / 1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: nowrap;
+}
+
+[data-fassung="desktop"] .ein-kopie {
+  min-height: max(2.625rem, 2.625 * var(--e));
+  padding: 0 calc(0.8125 * var(--e));
+  border: 0;
+  border-radius: 0.125rem;
+  background: var(--wandweiss);
+  color: var(--tinte);
+  font: 600 calc(0.8438 * var(--e)) / 1 var(--sans);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+[data-fassung="desktop"] .ein-kopie[data-i18n="vb.kopiert"] {
+  background: var(--aubergine);
+  color: var(--wandweiss);
+}
+
+[data-fassung="desktop"] .loslegen :is(.ein-kopie, summary):focus-visible {
+  outline: 0.125rem solid var(--aubergine);
+  outline-offset: 0.125rem;
+}
+
+[data-fassung="desktop"] .loslegen summary {
+  padding: calc(0.9375 * var(--e)) calc(2.75 * var(--e)) var(--e) 0;
+  font: 400 calc(1.3125 * var(--e)) / 1.18 var(--serif);
+}
+
+[data-fassung="desktop"] .loslegen details p {
+  max-width: 58ch;
+  padding: 0 calc(2.75 * var(--e)) calc(1.125 * var(--e)) 0;
+  font-size: var(--e);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-fassung="desktop"] .ein-kopie:hover {
+    background: var(--aubergine);
+    color: var(--wandweiss);
+  }
+
+  [data-fassung="desktop"] .loslegen summary:hover {
+    color: var(--aubergine);
+  }
+}
+
+@media (min-width: 1260px) {
+  [data-fassung="desktop"] .loslegen {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    align-items: start;
+    gap: clamp(2.25 * var(--e), 5vw, 4.5 * var(--e));
+    margin-top: calc(1.5 * var(--e));
+  }
+
+  [data-fassung="desktop"] .loslegen summary {
+    padding-top: calc(0.4375 * var(--e));
+    padding-bottom: calc(0.5 * var(--e));
+    font-size: calc(1.25 * var(--e));
+  }
+}

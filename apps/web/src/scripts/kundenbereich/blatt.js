@@ -1,0 +1,53 @@
+const PULL_TO_CLOSE_PX = 90;
+const CLOSING = "geht";
+
+export function wireSheet(elements) {
+  const { sheet, handle, closeButton } = elements;
+  let startY = null;
+  let pulled = 0;
+
+  function shut() {
+    sheet.classList.remove(CLOSING);
+    sheet.close();
+  }
+
+  async function close() {
+    if (!sheet.open || sheet.classList.contains(CLOSING)) return;
+    sheet.classList.add(CLOSING);
+    await Promise.allSettled(sheet.getAnimations().map((animation) => animation.finished));
+    shut();
+  }
+
+  function letGo() {
+    if (startY === null) return;
+    startY = null;
+    sheet.style.transition = "";
+    if (pulled > PULL_TO_CLOSE_PX) close();
+    else sheet.style.transform = "";
+  }
+
+  sheet.addEventListener("close", () => {
+    startY = null;
+    sheet.style.transition = "";
+    sheet.style.transform = "";
+  });
+  closeButton.addEventListener("click", close);
+  sheet.addEventListener("click", (event) => {
+    if (event.target === sheet) close();
+  });
+  handle.addEventListener("touchstart", (event) => {
+    if (sheet.classList.contains(CLOSING) || event.touches.length !== 1 || event.target.closest("button")) return;
+    startY = event.touches[0].clientY;
+    pulled = 0;
+    sheet.style.transition = "none";
+  }, { passive: true });
+  handle.addEventListener("touchmove", (event) => {
+    if (startY === null) return;
+    pulled = Math.max(0, event.touches[0].clientY - startY);
+    sheet.style.transform = `translateY(${pulled}px)`;
+  }, { passive: true });
+  handle.addEventListener("touchend", letGo);
+  handle.addEventListener("touchcancel", letGo);
+
+  return { shut, open: () => sheet.showModal() };
+}

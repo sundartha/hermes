@@ -1,6 +1,7 @@
 import { STUFEN } from "../last/bestand-stufen.mjs";
 
 export const HTTP_OK = 200;
+export const HTTP_ANGELEGT = 201;
 export const HTTP_UNGUELTIG = 400;
 export const HTTP_FEHLER = 500;
 export const HTTP_NICHT_BERECHTIGT = 401;
@@ -8,8 +9,13 @@ export const HTTP_NICHT_GEFUNDEN = 404;
 export const HTTP_ZU_GROSS = 413;
 export const HTTP_NICHT_VERARBEITBAR = 422;
 export const HTTP_NICHT_UMGESETZT = 501;
+const HTTP_NICHT_VERFUEGBAR = 503;
 
 const HERMES_FRIST_MS = 30_000;
+const ZUSTELLUNGEN_HOECHSTENS = 4;
+const ZUSTELL_PAUSE_MS = 1000;
+
+export const wartePause = (ms) => new Promise((fertig) => setTimeout(fertig, ms).unref());
 
 export function antworteJson(antwort, status, koerper) {
   antwort.writeHead(status, { "content-type": "application/json" });
@@ -37,6 +43,13 @@ export async function sendeAnHermesMitText(hermes, { pfad, kopf = {}, roh, frist
 
 export async function sendeAnHermes(hermes, optionen) {
   return (await sendeAnHermesMitText(hermes, optionen)).status;
+}
+
+export async function stelleZu(sende, uebrig = ZUSTELLUNGEN_HOECHSTENS) {
+  const ergebnis = await sende();
+  if (ergebnis.status !== HTTP_NICHT_VERFUEGBAR || uebrig <= 1) return ergebnis;
+  await wartePause(ZUSTELL_PAUSE_MS);
+  return stelleZu(sende, uebrig - 1);
 }
 
 export function pfadMitAbfrage(adresse) {

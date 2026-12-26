@@ -123,12 +123,8 @@ test("Fixture FAILED (SIP-404 ungueltiges Ziel): analysis:null ueberlebt, answer
 
   assert.equal(call.status, "failed", "Anbieter-Status 'failed' -> unser Status 'failed'");
   assert.deepEqual(captured.transcript, [], "kein gesprochener Inhalt (agent kam nie zu Wort)");
-  assert.equal(captured.summary, null, "analysis:null -> keine Zusammenfassung, kein Wurf (Pflicht d)");
-  assert.equal(
-    captured.objectiveAchieved,
-    "unclear",
-    "analysis:null -> objectiveAchievedOf faellt auf 'unclear' zurueck, statt zu werfen (Pflicht d)",
-  );
+  assert.equal(captured.summary ?? null, null, "analysis:null -> keine Zusammenfassung, kein Wurf (Pflicht d)");
+  assert.equal(captured.objectiveAchieved ?? null, null, "ElevenLabs urteilt nicht ueber das Ziel des Auftrags");
   assert.equal(call.answeredAt, call.startedAt, "answeredAt kommt allein aus call.answered, die Meldung von ElevenLabs aendert es nicht");
   assert.deepEqual(
     captured.failureReasons,
@@ -142,10 +138,7 @@ test("Fixture FAILED (SIP-404 ungueltiges Ziel): analysis:null ueberlebt, answer
   );
 });
 
-const ERWARTETE_ZUSAMMENFASSUNG =
-  'The AI assistant conducted a test call for Jonas Beispiel. The user provided feedback, noting clear audio but slightly off quality, slow pace, and an "American" sounding voice. The user also asked if the AI could perform internet lookups (e.g., weather), to which the AI replied it currently lacks browsing capabilities, its role being limited to the test. The user considered the test a success, finding this version an improvement over the live one, specifically praising the ability to converse indefinitely without interruption. Future enhancements, such as internet browsing tools, were suggested for upcoming tests.';
-
-test("Fixture DONE (149s, call_successful:failure): Transkript+Zusammenfassung kommen WOERTLICH (maskiert) an, answeredAt bleibt aus call.answered", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Fixture DONE (149s, call_successful:failure): das Transkript kommt WOERTLICH (maskiert) an, die Kurzfassung von ElevenLabs nicht, answeredAt bleibt aus call.answered", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { call, captured } = await pollFixtureConversation(t, CONVERSATION_DONE_WITH_ANALYSIS);
 
   assert.equal(call.status, "completed", "Anbieter-Status 'done' -> unser Status 'completed'");
@@ -161,12 +154,8 @@ test("Fixture DONE (149s, call_successful:failure): Transkript+Zusammenfassung k
     ],
     "die ECHTEN (maskierten) Transkriptzeilen kommen woertlich am Store an, Rolle uebersetzt",
   );
-  assert.equal(captured.summary, ERWARTETE_ZUSAMMENFASSUNG, "die ECHTE Anbieter-Zusammenfassung kommt woertlich an");
-  assert.equal(
-    captured.objectiveAchieved,
-    "unclear",
-    "call_successful:'failure' -> objectiveAchieved unclear (das Sammelurteil des Anbieters bestimmt das Auftragsziel nicht)",
-  );
+  assert.equal(captured.summary ?? null, null, "die Kurzfassung von ElevenLabs wird nicht zur Zusammenfassung des Anrufs");
+  assert.equal(captured.objectiveAchieved ?? null, null, "das Sammelurteil von ElevenLabs bestimmt das Ziel des Auftrags nicht");
   assert.equal(call.answeredAt, call.startedAt, "call_duration_secs=149 von ElevenLabs zieht answeredAt nicht nach, es bleibt der Zeitpunkt aus call.answered");
   assert.deepEqual(captured.unclearReasons, [], "ein brauchbarer Anker braucht keinen Unklar-Grund");
 });
@@ -176,8 +165,8 @@ test("Fixture CLOSE-1008 (fehlende dynamische Variable): die gemeldete Dauer von
 
   assert.equal(call.status, "completed");
   assert.deepEqual(captured.transcript, [], "agent_redet:false (gemessen) - kein gesprochener Inhalt");
-  assert.equal(captured.summary, null, "analysis:null (plausibel abgeleitet) -> keine Zusammenfassung");
-  assert.equal(captured.objectiveAchieved, "unclear");
+  assert.equal(captured.summary ?? null, null, "analysis:null (plausibel abgeleitet) -> keine Zusammenfassung");
+  assert.equal(captured.objectiveAchieved ?? null, null);
   assert.equal(call.answeredAt, call.startedAt, "die gemeldete Dauer von ElevenLabs zieht answeredAt nicht nach, es bleibt der Zeitpunkt aus call.answered");
   assert.deepEqual(captured.unclearReasons, []);
 });

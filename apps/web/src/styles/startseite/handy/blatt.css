@@ -1,5 +1,6 @@
-/* Handy-Fassung: Grundmaße und das Blatt (vorlage/handy/start.css und seite.css). */
-[data-fassung="handy"] {
+/* Handy-Fassung: Grundmaße und das Blatt (vorlage/handy/start.css und seite.css).
+   Die Maße stehen am <body>, weil auch der Fuß aus dem Rahmen sie braucht (schluss.css). */
+body:has([data-fassung="handy"]) {
   --bw: 1vw;
   --bh: 1svh;
   /* Höhe des Bildschirms, wenn Safaris Leiste eingefahren ist */
@@ -12,6 +13,19 @@
   --u: min(calc(var(--bw) / 4.02), calc(var(--bh) / 7.14));
 }
 
+/* Ein Wisch führt einen Abschnitt weiter. In der langen Geschichte scrollt man zwischen Anfang und Ende frei.
+   Nur bei Touch: Ein Mausrad dreht so kurze Stücke, dass die Seite jedes Mal zurückspränge.
+   Erst ab dem ersten Wisch (scripts/startseite/handy/einrasten.js): Rastet die Seite schon beim Laden ein,
+   springt sie nach Neuladen und „Zurück“ von der alten Stelle weg zum Abschnitt, der zuerst im Bild war.
+   Rastet sie schon beim Aufsetzen des Fingers ein, springt sie beim Tippen unter ihm weg.
+   Das Skript wartet nach dem Loslassen noch ein Bild lang: Ist das Handy beschäftigt, meldet der Browser
+   das Scrollen erst danach. */
+@media (max-width: 559.98px) and (pointer: coarse) {
+  html[data-rastet-ein] {
+    scroll-snap-type: y mandatory;
+  }
+}
+
 /* Ein Blatt füllt genau einen Bildschirm. Passt sein Inhalt auf einem sehr kleinen nicht, wird es höher. */
 .blatt {
   position: relative;
@@ -21,6 +35,7 @@
   overflow: hidden;
   min-height: calc(var(--ob) + var(--voll) + var(--un));
   padding: var(--ob) 0 var(--un);
+  scroll-snap-align: start;
   scroll-margin: calc(-1 * var(--ob)) 0 calc(-1 * var(--un));
   font: 400 1.0625rem/1.5 var(--sans);
   -webkit-font-smoothing: antialiased;

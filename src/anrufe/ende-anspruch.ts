@@ -3,8 +3,7 @@ import { jetztDatum } from "../utils/zeitquelle.ts";
 import type { BeendetesErgebnis, HangUp } from "./call-termination.ts";
 
 export interface Anspruchsspeicher {
-  beendeAnrufEinmal: ((callId: string, status: AnrufZustand, grund: string | null) => Promise<BeendeterAnruf | null>) &
-    ((callId: string, ende: { status: AnrufZustand; grund: string | null; endedAt: string }) => Promise<BeendeterAnruf | null>);
+  beendeAnrufEinmal: (callId: string, ende: { status: AnrufZustand; grund: string | null; endedAt?: string; auflegenAusser?: readonly string[] }) => Promise<BeendeterAnruf | null>;
 }
 
 export interface Endefehler {
@@ -12,7 +11,10 @@ export interface Endefehler {
   endstatus: AnrufZustand;
   grund: string | null;
   zeitpunkt: string;
+  auflegenAusser?: readonly string[];
 }
+
+export type MeldeErledigt = (erledigt: boolean) => void;
 
 interface Auftrag {
   store: Anspruchsspeicher;
@@ -20,24 +22,30 @@ interface Auftrag {
   endstatus: AnrufZustand;
   grund: string | null;
   auflegen: HangUp;
+  auflegenAusser?: readonly string[] | undefined;
   zeitpunkt?: (() => Promise<string | undefined>) | undefined;
   beiGewonnen?: () => void;
-  beiEndefehler?: ((fehler: Endefehler) => void) | undefined;
+  beiEndefehler?: ((fehler: Endefehler) => void | Promise<void>) | undefined;
+  meldeErledigt?: MeldeErledigt | undefined;
   nurEinmal: boolean;
 }
 
-export function beanspruchtesEnde({ store, callId, endstatus, grund, auflegen, zeitpunkt: endeZeitpunkt, beiGewonnen, beiEndefehler, nurEinmal }: Auftrag): { ende: () => Promise<BeendeterAnruf | null>; auflegen: HangUp } {
+export function beanspruchtesEnde({ store, callId, endstatus, grund, auflegen, auflegenAusser, zeitpunkt: endeZeitpunkt, beiGewonnen, beiEndefehler, meldeErledigt, nurEinmal }: Auftrag): { ende: () => Promise<BeendeterAnruf | null>; auflegen: HangUp } {
   let verloren = false;
+  const leitungen = auflegenAusser ? { auflegenAusser } : {};
   const ende = async () => {
-    const zeitpunkt = jetztDatum().toISOString();
+    let zeitpunkt = jetztDatum().toISOString();
     const beanspruche = async () => {
       const endedAt = await endeZeitpunkt?.();
-      return endedAt === undefined ? store.beendeAnrufEinmal(callId, endstatus, grund) : store.beendeAnrufEinmal(callId, { status: endstatus, grund, endedAt });
+      if (endedAt !== undefined) zeitpunkt = endedAt;
+      return store.beendeAnrufEinmal(callId, { status: endstatus, grund, ...(endedAt === undefined ? {} : { endedAt }), ...leitungen });
     };
-    const gewonnen = await beanspruche().catch((fehler: unknown) => {
-      beiEndefehler?.({ callId, endstatus, grund, zeitpunkt });
+    const gewonnen = await beanspruche().catch(async (fehler: unknown) => {
+      await beiEndefehler?.({ callId, endstatus, grund, zeitpunkt, ...leitungen });
+      meldeErledigt?.(false);
       throw fehler;
     });
+    meldeErledigt?.(true);
     verloren = nurEinmal && !gewonnen;
     if (!verloren) beiGewonnen?.();
     return gewonnen;

@@ -12,13 +12,13 @@ import { INIT_WEBHOOK_TOKEN_MIN_LENGTH } from "../../src/begriffe/inbound-path-d
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { makeElevenLabsInitWebhookRoutes } from "../../src/anrufe/routen/webhooks-elevenlabs-init.ts";
 import { EL_INBOUND_ACCESS_BOOT_ENV, begruessungszeile, mcpPost, readToolResult, seedCall, toolCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { starteHermesAufPglite, warteBis } from "../pg-helpers.js";
 import { TRAEGER_SID, baueInitZustand, elInboundInitSpawnEnv, initBindungsKoerper, isoVor, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { TELNYX_FEHLERSERIE_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const ZEITGRENZE_MS = 120_000;
-const SICHTBAR_FRIST_MS = 15_000;
 const POLL_TAKT_MS = 100;
 const FRISTEN_TAKT_MS = 40;
 const ANBIETER_VERZOEGERUNG_MS = 150;
@@ -155,24 +155,26 @@ async function anrufStatus(srv, callId = EINGEHEND_ID) {
   return ergebnis.structuredContent;
 }
 
-const begrenzt = (t) => ({ signal: AbortSignal.any([t.signal, AbortSignal.timeout(SICHTBAR_FRIST_MS)]) });
-
 async function statusSobald(t, { srv, el }, bedingung) {
-  try {
-    return await srv.warteBis(begrenzt(t), async () => {
-      const status = await anrufStatus(srv);
-      return bedingung(status) && status;
-    }, [el.ereignisse]);
-  } catch {
-    return anrufStatus(srv);
-  }
+  let status;
+  const lesen = async () => {
+    status = await anrufStatus(srv);
+    return bedingung(status) && status;
+  };
+  return warteAuf(
+    () => `neue Zeilen in get_call_status, zuletzt ${JSON.stringify(status?.last_transcript_lines)}`,
+    (signal) => srv.warteBis({ signal }, lesen, [el.ereignisse]),
+    t.signal,
+  );
 }
 
 async function weitereAbrufe(t, el, anzahl = WEITERE_ABRUFE) {
   const ziel = el.gets + anzahl;
-  const { warteBis } = await import("../pg-helpers.js");
-  await warteBis(begrenzt(t), { quellen: [el.ereignisse] }, () => el.gets >= ziel).catch(() => {});
-  assert.ok(el.gets >= ziel, `Hermes fragt das Gespraech weiter beim Anbieter ab (${el.gets} Abrufe, erwartet mindestens ${ziel})`);
+  await warteAuf(
+    () => `weitere Abrufe des Gespraechs beim Anbieter (${el.gets} Abrufe, erwartet mindestens ${ziel})`,
+    (signal) => warteBis({ signal }, { quellen: [el.ereignisse] }, () => el.gets >= ziel),
+    t.signal,
+  );
 }
 
 async function anrufIn(srv, id = EINGEHEND_ID) {
@@ -244,16 +246,13 @@ test("Eingehend live K4: Telnyx-Ende und danach done vom Anbieter: genau ein Abs
     const meldung = await postTelnyxEnde(srv);
     assert.equal(meldung.status, HTTP_OK);
     await meldung.text();
-    await srv.warteBis(t, async () => Boolean((await anrufIn(srv)).elNachlaufStartedAt));
-    const traegerEnde = (await anrufIn(srv)).elNachlaufStartedAt;
-
-    el.setzeAntwort(gespraech("done", ZEILEN, 30));
     await srv.warteBis(t, async () => Boolean((await anrufIn(srv)).billedAt));
     const call = await anrufIn(srv);
-    assert.equal(call.status, "completed");
-    assert.equal(call.endedAt, traegerEnde, "Ende ist der Zeitpunkt der Telnyx-Endemeldung");
+    assert.equal(call.status, "completed", "der Anruf endet mit der Telnyx-Endemeldung, obwohl der Anbieter noch in-progress meldet");
     assert.equal(await buchungen(srv), EINMAL, "genau eine Buchung");
-    assert.equal(srv.stdout.split("[el-inbound] nachlauf gestartet").length - 1, EINMAL, "genau ein Nachlauf");
+
+    el.setzeAntwort(gespraech("done", ZEILEN, 30));
+    await srv.warteBis(t, async () => (await anrufIn(srv)).transcript.length === 0);
 
     const zweiteMeldung = await postTelnyxEnde(srv);
     await zweiteMeldung.text();
@@ -369,12 +368,16 @@ const traegerEnv = (el) => ({
   TELNYX_ACCOUNT_SID: "acct_fehlerserie",
   TELNYX_API_BASE: el.url,
 });
-const auflegeAnfragen = (el) => el.fremdeAnfragen.filter((anfrage) => anfrage.includes(TRAEGER_SID) || anfrage.includes("hangup"));
+const auflegeAnfragen = (el) => el.fremdeAnfragen.filter((anfrage) => !anfrage.startsWith("GET ") && (anfrage.includes(TRAEGER_SID) || anfrage.includes("hangup")));
 
-async function abrufeOhneUrteil(t, el, anzahl) {
+async function abrufeOderEnde(t, { srv, el }, anzahl) {
   const ziel = el.gets + anzahl;
-  const { warteBis } = await import("../pg-helpers.js");
-  await warteBis(begrenzt(t), { quellen: [el.ereignisse] }, () => el.gets >= ziel).catch(() => {});
+  const genugOderBeendet = async () => el.gets >= ziel || (await anrufIn(srv)).status !== "active";
+  await warteAuf(
+    () => `weitere Abrufe des Gespraechs trotz Fehlern (${el.gets} Abrufe, erwartet mindestens ${ziel})`,
+    (signal) => srv.warteBis({ signal }, genugOderBeendet, [el.ereignisse]),
+    t.signal,
+  );
   return ziel;
 }
 
@@ -393,7 +396,7 @@ for (const { fall, httpStatus } of DAUERHAFTE_FEHLER) {
     await mitHermes({ seed, env: traegerEnv }, async ({ srv, el }) => {
       el.setzeFehler(httpStatus);
       await initPost(srv, seed.calls[0]);
-      const ziel = await abrufeOhneUrteil(t, el, FEHLANTWORTEN_WEIT_UEBER_JEDER_FEHLERSERIE);
+      const ziel = await abrufeOderEnde(t, { srv, el }, FEHLANTWORTEN_WEIT_UEBER_JEDER_FEHLERSERIE);
       await laeuftWeiter(srv, el, `nach ${el.gets} Abrufen mit ${httpStatus}, Telnyx hat kein Ende gemeldet`);
       assert.ok(el.gets >= ziel, `Hermes fragt trotz der Fehler weiter ab (${el.gets} Abrufe, erwartet mindestens ${ziel})`);
 
@@ -405,12 +408,12 @@ for (const { fall, httpStatus } of DAUERHAFTE_FEHLER) {
   });
 }
 
-test("Eingehend live K7: Abruffehler vor der Telnyx-Endemeldung zaehlen im Nachlauf nicht mit, ein einzelner 404 danach beendet den Anruf nicht als gescheitert", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Eingehend live K7: Abruffehler vor und nach der Telnyx-Endemeldung lassen den Anruf nicht als gescheitert enden", { timeout: ZEITGRENZE_MS }, async (t) => {
   const seed = wartenderEingehenderAnruf(2);
   await mitHermes({ seed, env: traegerEnv }, async ({ srv, el }) => {
     el.setzeFehler(HTTP_NOT_FOUND);
     await initPost(srv, seed.calls[0]);
-    await abrufeOhneUrteil(t, el, FEHLANTWORTEN_WEIT_UEBER_JEDER_FEHLERSERIE);
+    await abrufeOderEnde(t, { srv, el }, FEHLANTWORTEN_WEIT_UEBER_JEDER_FEHLERSERIE);
     await laeuftWeiter(srv, el, `Vorbedingung: nach ${el.gets} Abrufen mit 404 waehrend des Gespraechs`);
 
     const meldung = await postTelnyxEnde(srv);
@@ -420,8 +423,7 @@ test("Eingehend live K7: Abruffehler vor der Telnyx-Endemeldung zaehlen im Nachl
     el.setzeAntwort(gespraech("done", ZEILEN, 30));
     await srv.warteBis(t, async () => Boolean((await anrufIn(srv)).endedAt));
     const call = await anrufIn(srv);
-    assert.equal(call.status, "completed", `nach dem Telnyx-Ende beginnt die Fehlerserie neu, der Anruf endet regulaer, nicht ${call.status} (${call.failureReason ?? "ohne Grund"})`);
-    assert.equal(call.endedAt, call.elNachlaufStartedAt, "Ende ist die Telnyx-Endemeldung");
+    assert.equal(call.status, "completed", `der Anruf endet regulaer, nicht ${call.status} (${call.failureReason ?? "ohne Grund"})`);
     assert.equal(await buchungen(srv), EINMAL, "genau eine Buchung");
   });
 });

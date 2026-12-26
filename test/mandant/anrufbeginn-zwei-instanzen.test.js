@@ -106,33 +106,33 @@ const EIGENTUEMER_BEGRUESSUNG = Object.freeze({
 });
 
 let anrufNr = 0;
-async function eingehenderAnrufVon(srv, from) {
+async function eingehenderAnrufVon(t, srv, from) {
   anrufNr += 1;
   const callSid = `CAanrufbeginn${anrufNr}`;
   const antwort = await postTelnyxIncoming(srv, { from, callSid });
   assert.equal(antwort.status, HTTP_OK, `/voice/incoming von ${from}`);
-  return srv.warteBis({ signal: AbortSignal.timeout(ZEITGRENZE_MS) }, async () => (await srv.leseSpeicher()).calls.find((call) => call.twilioSid === callSid));
+  return srv.warteBis(t, async () => (await srv.leseSpeicher()).calls.find((call) => call.twilioSid === callSid));
 }
 
 const eingangUeberTelnyx = (lauf) => mitInstanzB({ env: EIGENTUEMER_BEGRUESSUNG, seed: seedWithTelnyxNumber() }, lauf);
 
-test("aendert A die eigene Nummer des Kunden, erkennt B beim naechsten eingehenden Anruf die neue Nummer als Kunden und die alte nicht mehr", { timeout: ZEITGRENZE_MS }, async () => {
+test("aendert A die eigene Nummer des Kunden, erkennt B beim naechsten eingehenden Anruf die neue Nummer als Kunden und die alte nicht mehr", { timeout: ZEITGRENZE_MS }, async (t) => {
   await eingangUeberTelnyx(async (srv) => {
     await stammdatenAufA(srv, { ...ALT, nummer: NEU.nummer });
 
-    const vonAlt = await eingehenderAnrufVon(srv, ALT.nummer);
-    const vonNeu = await eingehenderAnrufVon(srv, NEU.nummer);
+    const vonAlt = await eingehenderAnrufVon(t, srv, ALT.nummer);
+    const vonNeu = await eingehenderAnrufVon(t, srv, NEU.nummer);
 
     assert.equal(vonAlt.callerIsOwner, false, "von der alten Nummer ruft nicht mehr der Kunde an");
     assert.equal(vonNeu.callerIsOwner, true, "von der neuen Nummer ruft der Kunde an");
   });
 });
 
-test("ist die Kundenzeile auf B nicht lesbar, behandelt B auch einen Anruf von der eigenen Nummer wie einen fremden", { timeout: ZEITGRENZE_MS }, async () => {
+test("ist die Kundenzeile auf B nicht lesbar, behandelt B auch einen Anruf von der eigenen Nummer wie einen fremden", { timeout: ZEITGRENZE_MS }, async (t) => {
   await eingangUeberTelnyx(async (srv) => {
     await srv.stoeren.mitFehler(KUNDE_LESEN);
 
-    const anruf = await eingehenderAnrufVon(srv, ALT.nummer);
+    const anruf = await eingehenderAnrufVon(t, srv, ALT.nummer);
 
     assert.equal(anruf.callerIsOwner, false, "ohne frisch gelesene eigene Nummer keine Eigentuemer-Begruessung");
   });
@@ -193,16 +193,15 @@ async function anrufEndet(srv, callId) {
 }
 
 const anrufImSpeicher = async (srv, callId) => (await srv.leseSpeicher()).calls.find((call) => call.id === callId);
-const signal = () => ({ signal: AbortSignal.timeout(ZEITGRENZE_MS) });
 
-async function ersterAbgeschlossen(srv) {
+async function ersterAbgeschlossen(t, srv) {
   await anrufEndet(srv, ERSTER);
-  await srv.warteBis(signal(), () => transkriptGeschlossen(srv.sql, ERSTER));
+  await srv.warteBis(t, () => transkriptGeschlossen(srv.sql, ERSTER));
 }
 
-async function zweiterImPosteingang(srv) {
+async function zweiterImPosteingang(t, srv) {
   await anrufEndet(srv, ZWEITER);
-  await srv.warteBis(signal(), async () => (await anrufImSpeicher(srv, ZWEITER))?.inboxEntryAt);
+  await srv.warteBis(t, async () => (await anrufImSpeicher(srv, ZWEITER))?.inboxEntryAt);
 }
 
 async function nachDemGespraech(lauf) {
@@ -214,26 +213,26 @@ async function nachDemGespraech(lauf) {
   }
 }
 
-test("schaltet A die Zusammenfassungen ab, legt B fuer einen danach beendeten eingehenden Anruf keinen Posteingangs-Eintrag an", { timeout: ZEITGRENZE_MS }, async () => {
+test("schaltet A die Zusammenfassungen ab, legt B fuer einen danach beendeten eingehenden Anruf keinen Posteingangs-Eintrag an", { timeout: ZEITGRENZE_MS }, async (t) => {
   await nachDemGespraech(async (srv) => {
     await zusammenfassungenAufA(srv, false);
-    await ersterAbgeschlossen(srv);
+    await ersterAbgeschlossen(t, srv);
 
     await zusammenfassungenAufA(srv, true);
-    await zweiterImPosteingang(srv);
+    await zweiterImPosteingang(t, srv);
 
     assert.ok((await anrufImSpeicher(srv, ZWEITER)).inboxEntryAt, "Gegenprobe: mit dem Recht entsteht der Eintrag");
     assert.equal((await anrufImSpeicher(srv, ERSTER)).inboxEntryAt ?? null, null, "B hat das abgeschaltete Recht aus seiner alten Kopie angewandt");
   });
 });
 
-test("ist die Kundenzeile auf B nicht lesbar, legt B fuer einen beendeten eingehenden Anruf keinen Posteingangs-Eintrag an", { timeout: ZEITGRENZE_MS }, async () => {
+test("ist die Kundenzeile auf B nicht lesbar, legt B fuer einen beendeten eingehenden Anruf keinen Posteingangs-Eintrag an", { timeout: ZEITGRENZE_MS }, async (t) => {
   await nachDemGespraech(async (srv) => {
     await srv.stoeren.mitFehler(KUNDE_LESEN);
-    await ersterAbgeschlossen(srv);
+    await ersterAbgeschlossen(t, srv);
 
     await srv.stoeren.aufheben();
-    await zweiterImPosteingang(srv);
+    await zweiterImPosteingang(t, srv);
 
     assert.ok((await anrufImSpeicher(srv, ZWEITER)).inboxEntryAt, "Gegenprobe: lesbar und mit dem Recht entsteht der Eintrag");
     assert.equal((await anrufImSpeicher(srv, ERSTER)).inboxEntryAt ?? null, null, "ohne lesbaren Kunden gilt das Recht auf Zusammenfassung als aus");

@@ -1,0 +1,19 @@
+---
+// grosserFluegel (Startseite): ab 560 px der große, hochkant gezeichnete Flügel der Desktop-Fassung.
+// Dafür gibt es eine kleine Datei: Kopf und Fuß laden sofort und hielten mit dem Bild der Geschichte die ganze Seite auf.
+// Slot „fluegel“ (Bezahlen): ersetzt das Bild ganz, dort ist es bei jeder Breite dasselbe.
+const { grosserFluegel = false } = Astro.props;
+---
+
+<a class="marke" href="/" aria-label="Hermes by Sundartha, to the homepage" data-i18n-attr="aria-label:kopf.startAria">
+  <slot name="fluegel">
+    <picture>
+      {grosserFluegel && (
+        <source media="(min-width: 560px)" srcset="/assets/home/reel-fluegel-klein.webp" type="image/webp" width="434" height="657" />
+      )}
+      <source srcset="/assets/home/wing-128.webp" type="image/webp" />
+      <img src="/assets/hermes-wing.png" alt="" width="24" height="24" />
+    </picture>
+  </slot>
+  <span data-i18n="kopf.marke">Hermes <small>by Sundartha</small></span>
+</a>

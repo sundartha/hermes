@@ -3,7 +3,7 @@ import { env } from "node:process";
 import { setTimeout as pause } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
-import { festerGrund, oeffneBestandDatenbank } from "./bestand-datenbank.mjs";
+import { festerGrund, mitDatenbank, oeffneBestandDatenbank } from "./bestand-datenbank.mjs";
 import { abbruch } from "./ziel.mjs";
 
 const ADRESSE_NAME = "STAGING_DATENBANK_URL";
@@ -11,7 +11,7 @@ const EXIT_ROT = 1;
 const EXIT_GRUEN = 0;
 const ARGUMENTE_AB = 2;
 
-const HOECHSTENS_ZEILEN = 20;
+export const HOECHSTENS_ZEILEN = 20;
 const HOECHSTENS_ZEICHEN = 200;
 const LESERECHT_PAUSE_MS = 1000;
 const LESERECHT_PAUSEN = 20;
@@ -144,7 +144,11 @@ function zaehleZusammen(zeilen) {
   return [...jeText.values()].sort((erste, zweite) => zweite.gesamt - erste.gesamt);
 }
 
-function zelle(text) {
+export function geschwaerztUndSummiert(zeilen) {
+  return zaehleZusammen(zeilen.map(({ query, ...zahlen }) => ({ text: anzeigeText(query), ...zahlen })));
+}
+
+export function zelle(text) {
   const zeile = text.replace(/\s+/g, " ").replaceAll("`", "'");
   const gekuerzt = zeile.length > HOECHSTENS_ZEICHEN ? `${zeile.slice(0, HOECHSTENS_ZEICHEN)}…` : zeile;
   return `\`${gekuerzt.replaceAll("|", "\\|")}\``;
@@ -165,15 +169,10 @@ function tabelle(abfragen) {
   ].join("\n");
 }
 
-async function mitDatenbank(kontext, arbeit) {
-  const adresse = (kontext.umgebung[ADRESSE_NAME] ?? "").trim();
+function leseAdresse({ umgebung }) {
+  const adresse = (umgebung[ADRESSE_NAME] ?? "").trim();
   if (adresse === "") abbruch(`${ADRESSE_NAME}_fehlt`);
-  const datenbank = await kontext.oeffneDatenbank(adresse);
-  try {
-    return await arbeit(datenbank);
-  } finally {
-    await datenbank.schliessen();
-  }
+  return adresse;
 }
 
 async function frageOhneTreibertext(datenbank, sql, gruende = {}) {
@@ -194,9 +193,9 @@ async function pruefeLeserecht(datenbank, warte) {
   }
 }
 
-function zuruecksetzen(kontext) {
-  return mitDatenbank(kontext, async (datenbank) => {
-    await pruefeLeserecht(datenbank, kontext.warte);
+export function setzeAbfragenZurueck({ oeffneDatenbank, adresse, warte }) {
+  return mitDatenbank(oeffneDatenbank, adresse, async (datenbank) => {
+    await pruefeLeserecht(datenbank, warte);
     await frageOhneTreibertext(datenbank, ANLEGEN_SQL, ERWEITERUNG_FEHLT);
     await frageOhneTreibertext(datenbank, PROBE_SQL, ERWEITERUNG_FEHLT);
     await frageOhneTreibertext(datenbank, RUECKSETZEN_SQL, RUECKSETZRECHT_FEHLT);
@@ -204,10 +203,9 @@ function zuruecksetzen(kontext) {
 }
 
 function gemesseneAbfragen(kontext) {
-  return mitDatenbank(kontext, async (datenbank) => {
-    const zeilen = await frageOhneTreibertext(datenbank, LESEN_SQL);
-    return zaehleZusammen(zeilen.map(({ query, ...zahlen }) => ({ text: anzeigeText(query), ...zahlen })));
-  });
+  return mitDatenbank(kontext.oeffneDatenbank, leseAdresse(kontext), async (datenbank) =>
+    geschwaerztUndSummiert(await frageOhneTreibertext(datenbank, LESEN_SQL)),
+  );
 }
 
 const teilDatei = (teil) => `${ABLAGE}/teil-${teil}.json`;
@@ -245,7 +243,7 @@ function schreibe(kontext, ziel, text) {
 }
 
 function grundAus(fehler) {
-  return fehler.message.replace(/^Staging-Lastlauf abgebrochen: /, "");
+  return fehler.grund ?? fehler.message;
 }
 
 function ohneFarbwechsel(arbeit) {
@@ -264,7 +262,7 @@ function ohneFarbwechsel(arbeit) {
 const MODI = Object.freeze({
   zuruecksetzen: async (kontext) => {
     try {
-      await zuruecksetzen(kontext);
+      await setzeAbfragenZurueck({ ...kontext, adresse: leseAdresse(kontext) });
     } catch (fehler) {
       const grund = grundAus(fehler);
       schreibe(kontext, "GITHUB_OUTPUT", `grund=${grund}\n`);

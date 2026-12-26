@@ -18,9 +18,12 @@ const ANRUFPAUSE_PFAD = "/intern/anrufpause";
 const STATUS_PFAD = "/intern/status";
 const LISTE_GROESSE = 20;
 const DIENST_ID = /^srv-[a-z0-9]{1,60}$/;
+const GRUPPEN_ID = /^evg-[a-z0-9]{1,60}$/;
+export const DATENBANK_ID = /^dpg-[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const EREIGNIS_GROESSE = "100";
 const LOG_GROESSE = "100";
 const LOG_SEITEN_HOECHSTENS = 50;
+const MESSWERT_AUFLOESUNG_S = "30";
 const TOOLS_LIST = Object.freeze({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} });
 
 function datenAus(text) {
@@ -126,30 +129,58 @@ export function renderZugang({ renderUrl, renderSchluessel, serviceId }) {
   const dienst = renderUrl + "/services/" + encodeURIComponent(serviceId);
   const basis = dienst + DEPLOY_PFAD;
   const einzeln = (id) => basis + "/" + encodeURIComponent(id);
+  const wert = (name) => dienst + "/env-vars/" + encodeURIComponent(name);
   return Object.freeze({
     ausloesen: (commit) => anfrage(basis, { methode: "POST", kopf, koerper: { commitId: commit } }),
     liste: () => anfrage(basis + "?limit=" + LISTE_GROESSE, { kopf }),
     lesen: (id) => anfrage(einzeln(id), { kopf }),
     abbrechen: (id) => anfrage(einzeln(id) + "/cancel", { methode: "POST", kopf }),
     dienst: () => anfrage(dienst, { kopf }),
+    instanzen: () => anfrage(dienst + "/instances", { kopf }),
     neustarten: () => anfrage(dienst + "/restart", { methode: "POST", kopf }),
     dienstAendern: (koerper) => anfrage(dienst, { methode: "PATCH", kopf, koerper }),
+    wertLesen: (name) => anfrage(wert(name), { kopf }),
+    wertSetzen: (name, value) => anfrage(wert(name), { methode: "PUT", kopf, koerper: { value } }),
+    wertEntfernen: (name) => anfrage(wert(name), { methode: "DELETE", kopf }),
+    instanzenSetzen: (numInstances) =>
+      anfrage(dienst + "/scale", { methode: "POST", kopf, koerper: { numInstances } }),
     zurueckrollen: (deployId) =>
       anfrage(dienst + "/rollback", { methode: "POST", kopf, koerper: { deployId } }),
     ereignisse: (seit) => anfrage(dienst + ereignisFilter(seit), { kopf }),
   });
 }
 
+function einzigerTreffer(daten, { art, name, id }) {
+  const treffer = daten.map((eintrag) => eintrag?.[art]).filter((einer) => einer?.name === name);
+  return treffer.length === 1 && id.test(treffer[0].id ?? "") ? treffer[0] : null;
+}
+
 export function renderKonto({ renderUrl, renderSchluessel }) {
   const kopf = { authorization: "Bearer " + renderSchluessel };
+  const verknuepfung = (gruppe, serviceId) =>
+    renderUrl + "/env-groups/" + encodeURIComponent(gruppe) + "/services/" + encodeURIComponent(serviceId);
+  const sucheNamen = async (pfad, { art, name, id }) => {
+    const filter = new URLSearchParams({ name, limit: String(LISTE_GROESSE) });
+    const { status, daten } = await anfrage(renderUrl + pfad + "?" + filter.toString(), { kopf });
+    if (status !== HTTP_OK || !Array.isArray(daten)) return { status, lesbar: false, treffer: null };
+    return { status, lesbar: true, treffer: einzigerTreffer(daten, { art, name, id }) };
+  };
   return Object.freeze({
     async dienstId(name) {
-      const filter = new URLSearchParams({ name, limit: String(LISTE_GROESSE) });
-      const { status, daten } = await anfrage(renderUrl + "/services?" + filter.toString(), { kopf });
-      if (status !== HTTP_OK || !Array.isArray(daten)) return null;
-      const treffer = daten.map((eintrag) => eintrag?.service).filter((dienst) => dienst?.name === name);
-      return treffer.length === 1 && DIENST_ID.test(treffer[0].id ?? "") ? treffer[0].id : null;
+      const { treffer } = await sucheNamen("/services", { art: "service", name, id: DIENST_ID });
+      return treffer?.id ?? null;
     },
+    async gruppe(name) {
+      const { treffer, ...antwort } = await sucheNamen("/env-groups", { art: "envGroup", name, id: GRUPPEN_ID });
+      return { ...antwort, gruppe: treffer };
+    },
+    datenbank: (id) => anfrage(renderUrl + "/postgres/" + encodeURIComponent(id), { kopf }),
+    async datenbankNamens(name) {
+      const { treffer, ...antwort } = await sucheNamen("/postgres", { art: "postgres", name, id: DATENBANK_ID });
+      return { ...antwort, datenbank: treffer };
+    },
+    gruppeVerknuepfen: (gruppe, serviceId) => anfrage(verknuepfung(gruppe, serviceId), { methode: "POST", kopf }),
+    gruppeLoesen: (gruppe, serviceId) => anfrage(verknuepfung(gruppe, serviceId), { methode: "DELETE", kopf }),
     async logs({ ownerId, resource, text, startTime, endTime }) {
       const zeilen = [];
       let ausschnitt = { startTime, endTime };
@@ -162,6 +193,10 @@ export function renderKonto({ renderUrl, renderSchluessel }) {
         ausschnitt = { startTime: daten.nextStartTime, endTime: daten.nextEndTime };
       }
       return null;
+    },
+    messwerte(groesse, { resource, startTime, endTime }) {
+      const filter = new URLSearchParams({ resource, startTime, endTime, resolutionSeconds: MESSWERT_AUFLOESUNG_S });
+      return anfrage(renderUrl + "/metrics/" + groesse + "?" + filter.toString(), { kopf });
     },
   });
 }

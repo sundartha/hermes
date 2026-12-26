@@ -1,6 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
 
 import { withFetch } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
@@ -33,9 +32,7 @@ const GESPRAECH = {
 async function laufeMitSchreibfehler(t, ausfall) {
   const state = leererZustand();
   const call = seedAusgehenderElCall(state, { answeredVorS: LAUFZEIT_S, mitGespraech: true });
-  const freigegeben = [];
-  const freigaben = new EventEmitter();
-  const { el, store } = baueHarness(state);
+  const { el, store, gebucht, ereignisse } = baueHarness(state);
   const belege = [];
   const sipKennungen = [];
   store.recordCallCostEvidence = (eingabe) => belege.push(eingabe);
@@ -43,18 +40,12 @@ async function laufeMitSchreibfehler(t, ausfall) {
   store[ausfall] = () => {
     throw new Error("db weg 5747");
   };
-  store.leitungsplaetze = {
-    freigeben: (id) => {
-      freigegeben.push(id);
-      freigaben.emit("aenderung");
-    },
-  };
   const zeilen = await fehlerausgabeVonAsync(() =>
     withFetch(
       async () => ({ ok: true, status: HTTP_OK, json: async () => GESPRAECH }),
       async () => {
         await el.abfrageDurchLauf(call.id);
-        await warteBis(t, { quellen: [freigaben] }, () => freigegeben.length > 0);
+        await warteBis(t, { quellen: [ereignisse] }, () => gebucht.length > 0);
       },
     ),
   );
@@ -68,8 +59,8 @@ test("addActionItem scheitert im Abfrage-Weg: EL-Kostenbeleg ist trotzdem gebuch
   assert.equal(call.status, "completed");
 });
 
-test("recordProviderCallResult scheitert im Abfrage-Weg: SIP-Kennung und Absender sind trotzdem gespeichert, Fehler wird gemeldet, Anruf beendet", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { call, zeilen, belege, sipKennungen } = await laufeMitSchreibfehler(t, "recordProviderCallResult");
+test("recordProviderCollectedFields scheitert im Abfrage-Weg: SIP-Kennung und Absender sind trotzdem gespeichert, Fehler wird gemeldet, Anruf beendet", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { call, zeilen, belege, sipKennungen } = await laufeMitSchreibfehler(t, "recordProviderCollectedFields");
   assert.deepEqual(sipKennungen, [[call.id, SIP_KENNUNG]]);
   assert.equal(call.fromActualE164, ABSENDER);
   assert.ok(belege.some((beleg) => beleg.traeger === "elevenlabs_convai"));

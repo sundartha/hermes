@@ -7,6 +7,7 @@ import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSe
 import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
 import { withConfigNamespaces } from ".././config-namespaces-helper.js";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
+import { fuehrtAuf, mitTarif, ZIEL } from "../helpers/rueckkehr-ziel.js";
 
 const SECRET = "subscribe-web-secret-0123456789";
 const SUB_B = "sub-b";
@@ -106,7 +107,7 @@ test("(a) Happy: Rueckkehr von der Bezahlseite mit Abo bei Stripe -> Abo persist
   try {
     const res = await bezahltUndZurueck(s, "starter");
     assert.equal(res.status, 302);
-    assert.equal(res.location, "/app?sub=ok");
+    fuehrtAuf(res.location, mitTarif(ZIEL.FERTIG, "starter"), "das Abo ist aktiv");
     const gelesen = await s.store.aboGelesen(TENANT_B);
     assert.equal(gelesen.abo.subscriptionId, "sub_new");
     assert.equal(gelesen.abo.planSlug, "starter");
@@ -161,14 +162,14 @@ test("(h) setup-checkout: unerwarteter Stripe-Wurf -> 502 billing_unavailable (k
   }
 });
 
-test("(j) billing/return: unerwarteter Stripe-Wurf -> 302 Redirect sub=failed (kein Hang)", async () => {
+test("(j) billing/return: unerwarteter Stripe-Wurf -> 302 Redirect sub=pending, keine Aufforderung zum zweiten Kauf (kein Hang)", async () => {
   const s = await setup({ billing: throwingBilling() });
   try {
     const res = await request("GET", `${s.base}/api/self-service/billing/return?session_id=cs_x&plan=starter`, {
       cookie: s.cookieB,
     });
     assert.equal(res.status, 302);
-    assert.match(res.headers.location, /sub=failed/);
+    fuehrtAuf(res.headers.location, mitTarif(ZIEL.GLEICH, "starter"), "Stripe antwortet nicht wie erwartet");
   } finally {
     await s.close();
   }

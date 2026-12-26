@@ -1,13 +1,31 @@
 export const STAGING_ADRESSE = "https://hermes-staging-erpv.onrender.com";
 export const STAGING_DIENST = "srv-db1322psrm7s739r1ed0";
+export const STAGING_GRUPPEN = Object.freeze({ last: "staging-last", normal: "staging-echt" });
 
 const UMGEBUNG_CI = "ci";
 const UMGEBUNG_STAGING = "staging";
 const LOKALE_NAMEN = Object.freeze(["127.0.0.1", "localhost"]);
 const KEIN_PORT = "";
 
-export function abbruch(grund) {
-  throw new Error(`Staging-Lastlauf abgebrochen: ${grund}`);
+export class LastlaufAbbruch extends Error {
+  constructor(grund, satz) {
+    const text = satz === undefined ? grund : `${grund}: ${satz}`;
+    super(`Staging-Lastlauf abgebrochen: ${text}`);
+    this.name = "LastlaufAbbruch";
+    this.grund = grund;
+    this.text = text;
+  }
+}
+
+export function abbruch(grund, satz) {
+  throw new LastlaufAbbruch(grund, satz);
+}
+
+export function pruefeUmstellZiel({ dienst, gruppen }) {
+  const gruppenFest = Object.entries(STAGING_GRUPPEN).every(([modus, name]) => gruppen?.[modus] === name);
+  if (dienst !== STAGING_DIENST || !gruppenFest) {
+    abbruch("umstellziel_unerlaubt", `Umgestellt wird nur hermes-staging mit den Gruppen ${Object.values(STAGING_GRUPPEN).join(" und ")}.`);
+  }
 }
 
 function zerlege(adresse) {

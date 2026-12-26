@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
+import { availableParallelism } from "node:os";
 import test from "node:test";
 
 import { ERSATZ_ZUGANG_FALSCH } from "../gemeinsam/erfundene-geheimnisse.js";
 import { warteBis } from "../pg-helpers.js";
-import { antworteMit, starteEmpfaenger, starteErsatz, waehleAngerufenen, waehleElBein, ZUGANGS_KOPF } from "./ersatz-starten.js";
+import { antworteMit, starteEmpfaenger, starteErsatz, waehleAngerufenen, waehleElBein } from "./ersatz-starten.js";
 
 const ZEITGRENZE_MS = 60_000;
 const HTTP_OK = 200;
@@ -11,15 +12,14 @@ const HTTP_FEHLER = 500;
 const HTTP_NICHT_BERECHTIGT = 401;
 const HTTP_NICHT_UMGESETZT = 501;
 const NACHRICHTEN_PFAD = "/v1/messages";
+const SPRACHAUSGABE_PFAD = "/v1/text-to-speech/stimme_ersatz/stream";
 const SCHLUESSEL_PFAD = "/ersatz/telnyx-schluessel";
 const STATUS_PFAD = "/status";
 const AUFRUFE = 100;
-const STANDARD_FEHLERQUOTE = 2;
 const HALBE_FEHLERQUOTE = 50;
+const VOLL_AUSGELASTET_PROZENT = 100;
 const FEHLER_HALB_MINDESTENS = 30;
 const FEHLER_HALB_HOECHSTENS = 70;
-const TELNYX_WARTEZEIT_MS = 300;
-const GEHALTENE_WARTEZEIT_MS = 600_000;
 const STANDARD_GESPRAECH_MS = 50_000;
 const RUECKFRAGE_ANTEIL_PROZENT = 10;
 const GESPRAECH_MS = 2000;
@@ -43,15 +43,15 @@ const NACHRICHT = JSON.stringify({ model: "claude-haiku-4-5", max_tokens: 64, me
 
 const zweiRunden = () => new Promise((weiter) => setImmediate(() => setImmediate(weiter)));
 
-function frageClaude(ersatz) {
-  return ersatz.hole(NACHRICHTEN_PFAD, { method: "POST", headers: { "content-type": "application/json", "x-api-key": "erfunden" }, body: NACHRICHT });
+function frageClaude(ersatz, optionen = {}) {
+  return ersatz.hole(NACHRICHTEN_PFAD, { method: "POST", headers: { "content-type": "application/json", "x-api-key": "erfunden" }, body: NACHRICHT, ...optionen });
+}
+
+function sprich(ersatz, optionen) {
+  return ersatz.hole(SPRACHAUSGABE_PFAD, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "Guten Tag" }), ...optionen });
 }
 
 const aktionsPfad = (callId) => `/v2/calls/cc_callee_${callId}/actions/playback_start`;
-
-function steuereTelnyx(ersatz, callId, optionen = {}) {
-  return ersatz.hole(aktionsPfad(callId), { method: "POST", headers: { "content-type": "application/json", ...ZUGANGS_KOPF }, body: "{}", ...optionen });
-}
 
 async function zaehleAntworten(anfrage) {
   const stati = [];
@@ -68,22 +68,53 @@ test("ERSATZ-STATUS-1: GET /status nennt cpu, offeneAnfragen und fehlerquote als
   const status = await ersatz.status();
   assert.ok(Number.isFinite(status.cpu) && status.cpu >= 0, `/status nennt cpu als Zahl, bekam ${JSON.stringify(status)}`);
   assert.ok(Number.isInteger(status.offeneAnfragen) && status.offeneAnfragen >= 0, `/status nennt offeneAnfragen als ganze Zahl, bekam ${JSON.stringify(status)}`);
-  assert.equal(status.fehlerquote, 0, "mit ERSATZ_FEHLERQUOTE=0 zeigt /status fehlerquote 0");
-  assert.equal(status.gespraechMs, STANDARD_GESPRAECH_MS, `ohne ERSATZ_GESPRAECH_MS zeigt /status gespraechMs ${STANDARD_GESPRAECH_MS}`);
+  assert.equal(status.fehlerquote, 0, "ohne Einstellung zeigt /status fehlerquote 0");
+  assert.equal(status.gespraechMs, STANDARD_GESPRAECH_MS, `ohne Einstellung zeigt /status gespraechMs ${STANDARD_GESPRAECH_MS}`);
   assert.deepEqual(status.unbekanntePfade, []);
-  const mitDauer = await starteErsatz(t, { ERSATZ_GESPRAECH_MS: String(GESPRAECH_MS) });
-  assert.equal((await mitDauer.status()).gespraechMs, GESPRAECH_MS, `mit ERSATZ_GESPRAECH_MS=${GESPRAECH_MS} zeigt /status gespraechMs ${GESPRAECH_MS}`);
+  const mitDauer = await starteErsatz(t, {}, { gespraechMs: GESPRAECH_MS });
+  assert.equal((await mitDauer.status()).gespraechMs, GESPRAECH_MS, `mit eingestellten ${GESPRAECH_MS} ms zeigt /status gespraechMs ${GESPRAECH_MS}`);
 });
 
-test("ERSATZ-STATUS-3: GET /status nennt den wirksamen Rueckfrage-Anteil rueckfrageAnteil in Prozent, ohne Einstellung 0, mit ERSATZ_RUECKFRAGE_ANTEIL=10 genau 10", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const ohne = await starteErsatz(t, { ERSATZ_RUECKFRAGE_ANTEIL: undefined });
+test("ERSATZ-STATUS-3: GET /status nennt den wirksamen Rueckfrage-Anteil rueckfrageAnteil in Prozent, ohne Einstellung 0, auf 10 eingestellt genau 10", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ohne = await starteErsatz(t);
   const ohneStatus = await ohne.status();
-  assert.equal(ohneStatus.rueckfrageAnteil, 0, `ohne ERSATZ_RUECKFRAGE_ANTEIL zeigt /status rueckfrageAnteil 0, bekam ${JSON.stringify(ohneStatus)}`);
-  const mit = await starteErsatz(t, { ERSATZ_RUECKFRAGE_ANTEIL: String(RUECKFRAGE_ANTEIL_PROZENT) });
+  assert.equal(ohneStatus.rueckfrageAnteil, 0, `ohne Einstellung zeigt /status rueckfrageAnteil 0, bekam ${JSON.stringify(ohneStatus)}`);
+  const mit = await starteErsatz(t, {}, { rueckfrageAnteil: RUECKFRAGE_ANTEIL_PROZENT });
   const mitStatus = await mit.status();
-  assert.equal(mitStatus.rueckfrageAnteil, RUECKFRAGE_ANTEIL_PROZENT, `mit ERSATZ_RUECKFRAGE_ANTEIL=${RUECKFRAGE_ANTEIL_PROZENT} zeigt /status rueckfrageAnteil ${RUECKFRAGE_ANTEIL_PROZENT}, bekam ${JSON.stringify(mitStatus)}`);
+  assert.equal(mitStatus.rueckfrageAnteil, RUECKFRAGE_ANTEIL_PROZENT, `mit eingestelltem Anteil ${RUECKFRAGE_ANTEIL_PROZENT} zeigt /status rueckfrageAnteil ${RUECKFRAGE_ANTEIL_PROZENT}, bekam ${JSON.stringify(mitStatus)}`);
   assert.ok(Number.isFinite(mitStatus.cpu), "die bisherigen Felder bleiben");
 });
+
+async function gemesseneCpu(ersatz) {
+  let zuletzt = await ersatz.status();
+  while (zuletzt.cpu === 0) {
+    await zweiRunden();
+    zuletzt = await ersatz.status();
+  }
+  return zuletzt.cpu;
+}
+
+test("ERSATZ-CPU-1: mit RENDER_CPU_COUNT=0.5 nennt GET /status cpuAnzahl 0.5, also die CPU, die Render dem Dienst wirklich gibt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ersatz = await starteErsatz(t, { RENDER_CPU_COUNT: "0.5" });
+  const status = await ersatz.status();
+  assert.equal(status.cpuAnzahl, 0.5, `mit RENDER_CPU_COUNT=0.5 zeigt /status cpuAnzahl 0.5, bekam ${JSON.stringify(status)}`);
+});
+
+test("ERSATZ-CPU-2: cpu ist der Anteil an der CPU aus RENDER_CPU_COUNT, ein Tausendstel Kern ist schon durch die Statusabfragen weit ueber 100 Prozent ausgelastet", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ersatz = await starteErsatz(t, { RENDER_CPU_COUNT: "0.001" });
+  const cpu = await gemesseneCpu(ersatz);
+  assert.ok(cpu > VOLL_AUSGELASTET_PROZENT, `gemessen am Tausendstel Kern liegt cpu ueber ${VOLL_AUSGELASTET_PROZENT}, bekam ${cpu}; ein kleiner Wert heisst, der Ersatz rechnet mit den Kernen des Rechners und meldet sich nie als ausgelastet`);
+});
+
+for (const [fall, wert] of [["fehlt", undefined], ["leer ist", ""], ["0 ist", "0"], ["negativ ist", "-1"], ["keine Zahl ist", "viele"]]) {
+  test(`ERSATZ-CPU-3: wenn RENDER_CPU_COUNT ${fall}, startet der Ersatz und rechnet cpu mit den Kernen des Rechners`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const ersatz = await starteErsatz(t, { RENDER_CPU_COUNT: wert });
+    const status = await ersatz.status();
+    assert.equal(status.cpuAnzahl, availableParallelism(), `/status zeigt als cpuAnzahl die Kerne des Rechners, bekam ${JSON.stringify(status)}`);
+    const cpu = await gemesseneCpu(ersatz);
+    assert.ok(Number.isFinite(cpu) && cpu > 0 && cpu <= VOLL_AUSGELASTET_PROZENT, `cpu bleibt ein Anteil zwischen 0 und ${VOLL_AUSGELASTET_PROZENT} Prozent, bekam ${cpu}`);
+  });
+}
 
 async function offeneAnfragenBis(ersatz, erwartet) {
   let zuletzt = await ersatz.status();
@@ -94,41 +125,36 @@ async function offeneAnfragenBis(ersatz, erwartet) {
   return zuletzt.offeneAnfragen;
 }
 
-test("ERSATZ-STATUS-2: eine gehaltene Anfrage zaehlt in offeneAnfragen, nach ihrem Abbruch genau einmal nicht mehr", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const ersatz = await starteErsatz(t, { ERSATZ_WARTEZEIT_MS_TELNYX: String(GEHALTENE_WARTEZEIT_MS) });
-  const ruhe = (await ersatz.status()).offeneAnfragen;
-  assert.ok(Number.isInteger(ruhe), `/status nennt offeneAnfragen als ganze Zahl, bekam ${ruhe}`);
-  const abbruch = new AbortController();
-  const gehalten = steuereTelnyx(ersatz, "gehalten", { signal: abbruch.signal }).catch(() => null);
-  assert.equal(await offeneAnfragenBis(ersatz, ruhe + 1), ruhe + 1, "waehrend die Telnyx-Anfrage gehalten wird, zeigt /status eine offene Anfrage mehr");
-  abbruch.abort();
-  await gehalten;
-  assert.equal(await offeneAnfragenBis(ersatz, ruhe), ruhe, "nach dem Abbruch der gehaltenen Anfrage zeigt /status wieder den Ruhewert");
-  const claude = await frageClaude(ersatz);
-  await claude.arrayBuffer();
-  assert.equal(claude.status, HTTP_OK);
-  assert.equal((await ersatz.status()).offeneAnfragen, ruhe, "eine abgebrochene und eine fertige Anfrage senken offeneAnfragen je genau einmal, nie unter den Ruhewert");
-});
+for (const [anbieter, frage] of [["das Sprachmodell", frageClaude], ["die Sprachausgabe", sprich]]) {
+  test(`ERSATZ-STATUS-2: eine gehaltene Anfrage an ${anbieter} zaehlt in offeneAnfragen, nach ihrem Abbruch genau einmal nicht mehr`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const ersatz = await starteErsatz(t, {}, { wartezeiten: "echt" });
+    const ruhe = (await ersatz.status()).offeneAnfragen;
+    assert.ok(Number.isInteger(ruhe), `/status nennt offeneAnfragen als ganze Zahl, bekam ${ruhe}`);
+    const abbruch = new AbortController();
+    const gehalten = frage(ersatz, { signal: abbruch.signal }).then((antwort) => antwort.arrayBuffer()).catch(() => null);
+    assert.equal(await offeneAnfragenBis(ersatz, ruhe + 1), ruhe + 1, "waehrend die Anfrage gehalten wird, zeigt /status eine offene Anfrage mehr");
+    abbruch.abort();
+    await gehalten;
+    assert.equal(await offeneAnfragenBis(ersatz, ruhe), ruhe, "nach dem Abbruch der gehaltenen Anfrage zeigt /status wieder den Ruhewert");
+    const claude = await frageClaude(ersatz);
+    await claude.arrayBuffer();
+    assert.equal(claude.status, HTTP_OK);
+    assert.equal((await ersatz.status()).offeneAnfragen, ruhe, "eine abgebrochene und eine fertige Anfrage senken offeneAnfragen je genau einmal, nie unter den Ruhewert");
+  });
+}
 
-test("ERSATZ-FEHLERQUOTE-1: ohne ERSATZ_FEHLERQUOTE ist die wirksame Fehlerquote 2, mit 50 ist sie 50", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const standard = await starteErsatz(t, { ERSATZ_FEHLERQUOTE: undefined });
-  assert.equal((await standard.status()).fehlerquote, STANDARD_FEHLERQUOTE, `ohne ERSATZ_FEHLERQUOTE zeigt /status fehlerquote ${STANDARD_FEHLERQUOTE}`);
-  const halb = await starteErsatz(t, { ERSATZ_FEHLERQUOTE: String(HALBE_FEHLERQUOTE) });
-  assert.equal((await halb.status()).fehlerquote, HALBE_FEHLERQUOTE, `mit ERSATZ_FEHLERQUOTE=${HALBE_FEHLERQUOTE} zeigt /status fehlerquote ${HALBE_FEHLERQUOTE}`);
-});
-
-test("ERSATZ-FEHLERQUOTE-2: mit ERSATZ_FEHLERQUOTE=50 antworten von 100 Aufrufen an einen bekannten Pfad zwischen 30 und 70 mit 500, mit 0 alle erfolgreich", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const halb = await starteErsatz(t, { ERSATZ_FEHLERQUOTE: String(HALBE_FEHLERQUOTE) });
+test("ERSATZ-FEHLERQUOTE-2: mit Fehlerquote 50 antworten von 100 Aufrufen an einen bekannten Pfad zwischen 30 und 70 mit 500, mit 0 alle erfolgreich", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const halb = await starteErsatz(t, {}, { fehlerquote: HALBE_FEHLERQUOTE });
   const { fehler, erfolg, stati } = await zaehleAntworten(() => frageClaude(halb));
   assert.ok(fehler >= FEHLER_HALB_MINDESTENS && fehler <= FEHLER_HALB_HOECHSTENS, `mit Fehlerquote ${HALBE_FEHLERQUOTE} antworten zwischen ${FEHLER_HALB_MINDESTENS} und ${FEHLER_HALB_HOECHSTENS} von ${AUFRUFE} mit 500, bekam ${fehler}`);
   assert.equal(fehler + erfolg, AUFRUFE, `jeder Aufruf antwortet 500 oder erfolgreich, bekam ${JSON.stringify(stati)}`);
-  const ohne = await starteErsatz(t, { ERSATZ_FEHLERQUOTE: "0" });
+  const ohne = await starteErsatz(t, {}, { fehlerquote: 0 });
   const ohneFehler = await zaehleAntworten(() => frageClaude(ohne));
   assert.equal(ohneFehler.erfolg, AUFRUFE, `mit Fehlerquote 0 antworten alle ${AUFRUFE} Aufrufe erfolgreich, bekam ${JSON.stringify(ohneFehler.stati)}`);
 });
 
-test("ERSATZ-FEHLERQUOTE-3: mit ERSATZ_FEHLERQUOTE=100 scheitern alle Aufrufe mit 500, /status und /ersatz/* antworten weiter 200, ein fehlender Zugang bleibt 401", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const ersatz = await starteErsatz(t, { ERSATZ_FEHLERQUOTE: "100" });
+test("ERSATZ-FEHLERQUOTE-3: mit Fehlerquote 100 scheitern alle Aufrufe mit 500, /status und /ersatz/* antworten weiter 200, ein fehlender Zugang bleibt 401", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ersatz = await starteErsatz(t, {}, { fehlerquote: 100 });
   const { fehler, stati } = await zaehleAntworten(() => frageClaude(ersatz));
   assert.equal(fehler, AUFRUFE, `mit Fehlerquote 100 scheitern alle ${AUFRUFE} Aufrufe mit 500, bekam ${JSON.stringify(stati)}`);
   const gescheitert = await frageClaude(ersatz);
@@ -144,33 +170,6 @@ test("ERSATZ-FEHLERQUOTE-3: mit ERSATZ_FEHLERQUOTE=100 scheitern alle Aufrufe mi
     await antwort.arrayBuffer();
     assert.equal(antwort.status, HTTP_NICHT_BERECHTIGT, `ein Telnyx-Aufruf ${fall} antwortet auch mit Fehlerquote 100 mit 401`);
   }
-});
-
-async function antwortMitFrist(fristMs, anfrage) {
-  const frist = AbortSignal.timeout(fristMs);
-  const antwort = await anfrage();
-  await antwort.arrayBuffer();
-  await zweiRunden();
-  return { status: antwort.status, fristVorbei: frist.aborted };
-}
-
-test("ERSATZ-WARTEZEIT-1: mit ERSATZ_WARTEZEIT_MS_TELNYX=300 braucht ein Telnyx-Pfad mindestens 300 ms, Anthropic und /ersatz/telnyx-schluessel antworten vorher", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const ersatz = await starteErsatz(t, { ERSATZ_WARTEZEIT_MS_TELNYX: String(TELNYX_WARTEZEIT_MS) });
-  const reihenfolge = [];
-  const merke = (name, versprechen) =>
-    versprechen.then((ergebnis) => {
-      reihenfolge.push(name);
-      return ergebnis;
-    });
-  const [telnyx] = await Promise.all([
-    merke("telnyx", antwortMitFrist(TELNYX_WARTEZEIT_MS, () => steuereTelnyx(ersatz, "wartezeit"))),
-    merke("anthropic", antwortMitFrist(0, () => frageClaude(ersatz))),
-    merke("schluessel", antwortMitFrist(0, () => ersatz.hole(SCHLUESSEL_PFAD))),
-    merke("status", antwortMitFrist(0, () => ersatz.hole(STATUS_PFAD))),
-  ]);
-  assert.equal(telnyx.status, HTTP_OK, "der Telnyx-Pfad antwortet trotz Wartezeit 200");
-  assert.equal(telnyx.fristVorbei, true, `der Telnyx-Pfad antwortet erst nach mindestens ${TELNYX_WARTEZEIT_MS} ms`);
-  assert.equal(reihenfolge.at(-1), "telnyx", `Anthropic ohne eigene Einstellung, /ersatz/telnyx-schluessel und /status antworten vor dem Telnyx-Pfad, also unter ${TELNYX_WARTEZEIT_MS} ms; Reihenfolge ${JSON.stringify(reihenfolge)}`);
 });
 
 test("ERSATZ-UNBEKANNT-1: ein unbekannter Pfad ueber 200 Zeichen steht abgeschnitten auf 200 Zeichen in unbekanntePfade", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -230,9 +229,9 @@ async function fuehreAnrufDurch(t, { ersatz, empfaenger, dauern }, callId) {
   return dauern.get(`conv_${callId}`)?.ms;
 }
 
-test("ERSATZ-GESPRAECH-2: mit ERSATZ_GESPRAECH_MS=2000 liegt die mittlere Dauer von Bindung bis call.hangup ueber 20 gleichzeitige Anrufe zwischen 1500 und 2500 ms und streut", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("ERSATZ-GESPRAECH-2: mit eingestellten 2000 ms liegt die mittlere Dauer von Bindung bis call.hangup ueber 20 gleichzeitige Anrufe zwischen 1500 und 2500 ms und streut", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { empfaenger, dauern } = await starteDauerMessung(t);
-  const ersatz = await starteErsatz(t, { HERMES_ADRESSE: empfaenger.url, ELEVENLABS_AGENT_ID: AGENT_ID, ERSATZ_GESPRAECH_MS: String(GESPRAECH_MS) });
+  const ersatz = await starteErsatz(t, { HERMES_ADRESSE: empfaenger.url, ELEVENLABS_AGENT_ID: AGENT_ID }, { gespraechMs: GESPRAECH_MS });
   const kennungen = Array.from({ length: GLEICHZEITIGE_ANRUFE }, (leer, nummer) => `streuung${nummer}`);
   const gemessen = await Promise.all(kennungen.map((callId) => fuehreAnrufDurch(t, { ersatz, empfaenger, dauern }, callId)));
   assert.ok(gemessen.every(Number.isFinite), `fuer jeden der ${GLEICHZEITIGE_ANRUFE} Anrufe kamen Bindung und call.hangup, gemessen ${JSON.stringify(gemessen)}`);
@@ -240,5 +239,5 @@ test("ERSATZ-GESPRAECH-2: mit ERSATZ_GESPRAECH_MS=2000 liegt die mittlere Dauer 
   assert.ok(mittel >= MITTEL_MINDESTENS_MS && mittel <= MITTEL_HOECHSTENS_MS, `die mittlere Gespraechsdauer liegt zwischen ${MITTEL_MINDESTENS_MS} und ${MITTEL_HOECHSTENS_MS} ms, gemessen ${mittel} ms aus ${JSON.stringify(gemessen)}`);
   const spanne = Math.max(...gemessen) - Math.min(...gemessen);
   assert.ok(spanne >= STREUUNG_MINDESTENS_MS, `die Gespraechsdauern streuen und sind nicht alle gleich (Spanne mindestens ${STREUUNG_MINDESTENS_MS} ms), gemessen ${JSON.stringify(gemessen)}`);
-  assert.deepEqual(empfaenger.meldungen().filter((meldung) => meldung.pfad === RUECKFRAGE_PFAD), [], "ohne ERSATZ_RUECKFRAGE_ANTEIL schickt der Ersatz keine Rueckfrage");
+  assert.deepEqual(empfaenger.meldungen().filter((meldung) => meldung.pfad === RUECKFRAGE_PFAD), [], "ohne eingestellten Rueckfrage-Anteil schickt der Ersatz keine Rueckfrage");
 });

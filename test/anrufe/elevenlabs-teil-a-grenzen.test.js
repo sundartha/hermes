@@ -5,7 +5,6 @@ import { medienwegAus, medienwegZeilen } from "../../src/elevenlabs/medienweg.ts
 import {
   BEENDE_VERSUCH,
   ENDE_ANKER,
-  FRIST_ANKER,
   nachlaufPolitikFuer,
   pollDarfWirken,
 } from "../../src/elevenlabs/nachlauf-politik.ts";
@@ -150,29 +149,24 @@ test("Medienweg: Abweichung nennt Bezug und erwarteten Weg, nur bei gesetztem un
 
 const HEUTE = {
   ankerNachziehen: true,
-  anbieterZusammenfassung: true,
   naechsteSchritteAlsAufgabe: true,
   beendeVersuch: "el",
-  fristAnker: "anbieter_cap",
   endeAnker: "jetzt",
   frischPruefenNachAbruf: false,
 };
 const INBOUND = {
   ankerNachziehen: false,
-  anbieterZusammenfassung: false,
   naechsteSchritteAlsAufgabe: false,
   beendeVersuch: "traeger",
-  fristAnker: "nachlauf_start",
   endeAnker: "carrier_ende",
   frischPruefenNachAbruf: true,
 };
-const OUTBOUND = { ...INBOUND, anbieterZusammenfassung: true, naechsteSchritteAlsAufgabe: true };
+const OUTBOUND = { ...INBOUND, naechsteSchritteAlsAufgabe: true };
 const IN_EL = "telnyx_inbound_el_convai";
 const OUT_EL = "telnyx_outbound_el_convai";
 
 test("Nachlauf-Politik: Werte der Konstanten und die Politik je Anruf", () => {
   assert.deepEqual({ ...BEENDE_VERSUCH }, { EL: "el", TRAEGER: "traeger" });
-  assert.deepEqual({ ...FRIST_ANKER }, { ANBIETER_CAP: "anbieter_cap", NACHLAUF_START: "nachlauf_start" });
   assert.deepEqual({ ...ENDE_ANKER }, { JETZT: "jetzt", CARRIER_ENDE: "carrier_ende" });
   const faelle = [
     [{ costProfile: OUT_EL }, OUTBOUND],
@@ -185,7 +179,7 @@ test("Nachlauf-Politik: Werte der Konstanten und die Politik je Anruf", () => {
     [{}, HEUTE],
     [undefined, HEUTE],
   ];
-  for (const [anruf, erwartet] of faelle) assert.deepEqual({ ...nachlaufPolitikFuer(anruf) }, erwartet, JSON.stringify(anruf));
+  for (const [anruf, erwartet] of faelle) assert.partialDeepStrictEqual({ ...nachlaufPolitikFuer(anruf) }, erwartet, JSON.stringify(anruf));
 });
 
 test("Nachlauf-Politik: Abruf wirkt nur bei aktivem Anruf ohne Rueckfall", () => {

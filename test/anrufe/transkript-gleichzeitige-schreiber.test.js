@@ -134,20 +134,6 @@ test("transkript-gleichzeitige-schreiber: ein dritter Abruf wartet auf den zweit
   assert.deepEqual(gespeichert(state, call), ["Guten Tag.", "Hallo.", "Wie geht es Ihnen?"]);
 });
 
-test("transkript-gleichzeitige-schreiber: das Ergebnis eines eingehenden Anrufs wird als nachreifbarer Kostenbeleg gespeichert", async () => {
-  const { call, state } = seedLaufenden();
-  const fertig = {
-    ...gespraech(2, { cost_fiat: 0.5 }),
-    status: "done",
-    analysis: CONVERSATION_DONE_WITH_ANALYSIS.analysis,
-  };
-  const anbieter = makeAnbieter(async () => okAntwort(fertig));
-  const { el, belege } = baueAsyncEl(state, { gesperrt: false });
-  await mitAnbieter({ state, anbieter }, () => el.awaitAndPersistInboundElResult(call.id));
-  assert.deepEqual(gespeichert(state, call), ["Guten Tag.", "Hallo."]);
-  assert.equal(elBeleg(belege).nachreifbar, true);
-});
-
 test("transkript-gleichzeitige-schreiber: beim Beenden eines Anrufs wird das Gespraech gespeichert und der Kostenbeleg ist nicht nachreifbar", async () => {
   const { call, state } = seedLaufenden();
   const anbieter = makeAnbieter(async () => okAntwort(gespraech(2, { cost_fiat: 0.5 })));

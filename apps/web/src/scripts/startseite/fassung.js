@@ -1,3 +1,5 @@
+import { currentAnchor } from "../../lib/home-anchors.js";
+import "./handy/einrasten.js";
 import { halteSprungmarke } from "./sprungmarke.js";
 
 const module = {
@@ -15,6 +17,11 @@ function verteileSprungziele() {
   }
 }
 
+function uebersetzeAltesSprungziel() {
+  const anker = currentAnchor(location.hash);
+  if (anker) history.replaceState(history.state, "", `#${anker}`);
+}
+
 function laden() {
   for (const [name, importieren] of Object.entries(module)) {
     const behaelter = document.querySelector(`[data-fassung="${name}"]`);
@@ -30,6 +37,7 @@ function einrichten() {
 }
 
 verteileSprungziele();
+uebersetzeAltesSprungziel();
 halteSprungmarke();
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", einrichten);
 else laden();

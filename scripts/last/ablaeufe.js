@@ -3,11 +3,11 @@ import exec from "k6/execution";
 import { sleep } from "k6";
 import { Counter, Trend } from "k6/metrics";
 
-import { GRENZ_VERSUCHE, GRENZEN, KUNDEN_GRENZEN, kundenSzenarien } from "./arten.mjs";
-import { baueErgebnis, CI_ROUTEN, fehlerZeile, grenzZeile, STAGING_ROUTEN, waehleSzenarien } from "./ergebnis.js";
+import { GRENZ_VERSUCHE, GRENZEN, KUNDEN_GRENZEN, kundenSzenarien, nachschauSzenario } from "./arten.mjs";
+import { baueErgebnis, CI_ROUTEN, fehlerZeile, grenzZeile, STAGING_ROUTEN, waehleSzenarien, zaehleKundenwege, zaehleNachschau } from "./ergebnis.js";
 import { ueberGrenze, ueberRestminuten } from "./grenzweg.mjs";
 import { szenarioFuer } from "./bestand-stufen.mjs";
-import { ausgangOffen, bestandskunde as bestandskundeWeg, kundenweg, neukunde, webBesuch } from "./kundenweg.js";
+import { ausgangOffen, bestandskunde as bestandskundeWeg, kundenweg, neukunde, schaueNach, webBesuch } from "./kundenweg.js";
 
 const UMGEBUNG = globalThis.__ENV;
 const konfig = JSON.parse(globalThis.open(UMGEBUNG.LAST_KONFIG));
@@ -31,6 +31,8 @@ const abgelehnt = new Counter("abgelehnt");
 const gestartet = new Counter("anrufe_gestartet");
 const beendet = new Counter("anrufe_beendet");
 const rueckfragen = new Counter("rueckfragen_beantwortet");
+const kundenwege = { bestandskunden: new Counter("kundenwege_bestandskunden"), neukunden: new Counter("kundenwege_neukunden") };
+const nachschauErledigt = new Counter("nachschau_erledigt");
 const wartezeit = new Trend("anruf_wartezeit", true);
 const routen = Object.fromEntries(Object.keys({ ...CI_ROUTEN, ...STAGING_ROUTEN }).map((name) => [name, new Trend(name, true)]));
 
@@ -48,7 +50,13 @@ const SZENARIEN = {
   app_login: { executor: "per-vu-iterations", vus: 2, iterations: 5, maxDuration: "60s", exec: "appLogin" },
 };
 
-const szenarien = konfig.bestand ? { bestand: szenarioFuer(konfig.bestand) } : konfig.kundenweg === true ? kundenSzenarien(konfig.art, konfig.rate) : waehleSzenarien(SZENARIEN, konfig.szenarien);
+function szenarienFuerLauf() {
+  if (konfig.nachschau) return { nachschau: nachschauSzenario(konfig.nachschau.length) };
+  if (konfig.bestand) return { bestand: szenarioFuer(konfig.bestand) };
+  return konfig.kundenweg === true ? kundenSzenarien(konfig.art, konfig.rate) : waehleSzenarien(SZENARIEN, konfig.szenarien);
+}
+
+const szenarien = szenarienFuerLauf();
 
 export const options = { scenarios: szenarien, batchPerHost: GRENZ_VERSUCHE };
 
@@ -111,6 +119,11 @@ function istBegrenzerAblehnung(ergebnis) {
   return Boolean(ergebnis?.isError && konfig.ablehnungstexte?.includes(ergebnis.content?.[0]?.text));
 }
 
+function istAusgangOffen(antwort, ergebnis) {
+  if (ergebnis) return Boolean(konfig.unklarTexte?.includes(ergebnis.content?.[0]?.text));
+  return antwort.status === HTTP_OK || ausgangOffen(antwort.status);
+}
+
 function werkzeugNachricht(name, argumente) {
   return { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: argumente } };
 }
@@ -151,7 +164,7 @@ function werkzeugAntwort({ route, ziel, token, name, argumente }) {
   }
   if (!ergebnis || ergebnis.isError) {
     meldeFehler(route, werkzeugFehlertext(antwort, ergebnis));
-    return { offen: !ergebnis && (antwort.status === HTTP_OK || ausgangOffen(antwort.status)) };
+    return { offen: istAusgangOffen(antwort, ergebnis) };
   }
   return { ergebnis: ergebnis.structuredContent, offen: false };
 }
@@ -248,7 +261,7 @@ export function appLogin() {
 }
 
 function alsKunde() {
-  return { konfig, hilfen: { senden, werkzeugeGleichzeitig, werkzeugOhneZaehlung, werkzeugAntwort, werkzeugErgebnis, meldeFehler, meldeBeleg, gestartet, beendet, wartezeit, rueckfragen } };
+  return { konfig, hilfen: { senden, werkzeugeGleichzeitig, werkzeugOhneZaehlung, werkzeugAntwort, werkzeugErgebnis, meldeFehler, meldeBeleg, gestartet, beendet, wartezeit, rueckfragen, kundenwege, nachschauErledigt } };
 }
 
 export function kunde() {
@@ -261,6 +274,10 @@ export function web() {
 
 export function bestandskunde() {
   bestandskundeWeg(alsKunde());
+}
+
+export function nachschau() {
+  schaueNach(alsKunde());
 }
 
 export function neukunden() {
@@ -287,6 +304,13 @@ export function grenzeMinuten() {
   ueberRestminuten(alsKunde());
 }
 
+function ergebnisAus(daten) {
+  if (konfig.nachschau) return zaehleNachschau(daten);
+  const ergebnis = baueErgebnis(daten, konfig.kundenweg === true ? STAGING_ROUTEN : CI_ROUTEN, konfig.wartezeiten);
+  if (Object.hasOwn(szenarien, "kunde")) ergebnis.kundenwege = zaehleKundenwege(daten);
+  return ergebnis;
+}
+
 export function handleSummary(daten) {
-  return { [UMGEBUNG.LAST_ERGEBNIS]: JSON.stringify(baueErgebnis(daten, konfig.kundenweg === true ? STAGING_ROUTEN : CI_ROUTEN)) };
+  return { [UMGEBUNG.LAST_ERGEBNIS]: JSON.stringify(ergebnisAus(daten)) };
 }

@@ -723,6 +723,7 @@ test("Rohwerte kleine Namensraeume: ohne Umgebung gelten die Standardwerte", () 
   });
   assert.deepEqual(ist.privacy, { retentionDays: 30, evidenceRetentionDays: 0 });
   assert.deepEqual(ist.mail, {
+    brevoApiBase: "https://api.brevo.com",
     brevoApiKey: "",
     smtpHost: "",
     smtpPort: 465,
@@ -767,6 +768,7 @@ test("Rohwerte kleine Namensraeume: gesetzte Werte werden gelesen, gekuerzt und 
     RETENTION_DAYS: "11",
     DIAGNOSTIC_RETENTION_DAYS: "12",
     EVIDENCE_RETENTION_DAYS: "13",
+    BREVO_API_BASE: "https://brevo.test/",
     BREVO_API_KEY: "brevo-key",
     SMTP_HOST: "smtp.test",
     SMTP_PORT: "587",
@@ -811,6 +813,7 @@ test("Rohwerte kleine Namensraeume: gesetzte Werte werden gelesen, gekuerzt und 
   });
   assert.deepEqual(ist.privacy, { retentionDays: 11, evidenceRetentionDays: 13 }, "DIAGNOSTIC_RETENTION_DAYS wird nicht mehr gelesen");
   assert.deepEqual(ist.mail, {
+    brevoApiBase: "https://brevo.test",
     brevoApiKey: "brevo-key",
     smtpHost: "smtp.test",
     smtpPort: 587,
@@ -1786,8 +1789,9 @@ test("Rohwerte Abrechnung: PAYMENT_ENABLED aendert nichts, gleich welcher Wert i
   }
 });
 
-test("Rohwerte: leere Werte für EXA_API_BASE, QUEUE_BACKEND und TELNYX_API_BASE ergeben den Standardwert", () => {
-  const klein = ladeRohwerte({ EXA_API_BASE: "", QUEUE_BACKEND: "" });
+test("Rohwerte: leere Werte für BREVO_API_BASE, EXA_API_BASE, QUEUE_BACKEND und TELNYX_API_BASE ergeben den Standardwert", () => {
+  const klein = ladeRohwerte({ BREVO_API_BASE: "", EXA_API_BASE: "", QUEUE_BACKEND: "" });
+  assert.equal(klein.mail.brevoApiBase, "https://api.brevo.com");
   assert.equal(klein.research.exaApiBase, "https://api.exa.ai");
   assert.equal(klein.store.queueBackend, "memory");
   const gross = ladeGrosseRohwerte({ TELNYX_API_BASE: "" });

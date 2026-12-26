@@ -1,0 +1,105 @@
+---
+// Die Seite nach dem Bezahlen (/app/nummer). Alle Zustände stehen fertig im HTML,
+// scripts/bezahlen/nummer.js zeigt einen. Texte: lib/texte/bezahlen.js.
+import Rahmen from "../../layouts/Rahmen.astro";
+import Marke from "../../components/site/Marke.astro";
+import AssistentLogos from "../../components/startseite/AssistentLogos.astro";
+import { t } from "../../lib/i18n.js";
+import { LOGIN_URL } from "../../lib/routes.js";
+import "../../styles/bezahlen/nummer.css";
+
+const CONTACT = "kontakt@sundartha.com";
+---
+
+<Rahmen
+  noindex
+  title={t("nummer.seitentitel", "en")}
+  titleKey="nummer.seitentitel"
+  description={t("nummer.beschreibung", "en")}
+  descriptionKey="nummer.beschreibung"
+  schmal
+  randlos
+>
+<div class="nr">
+  <div class="nr-kopf"><Marke /></div>
+  <div class="nr-kern">
+    <p data-ansicht="laden" role="status" data-i18n="buchen.laden">{t("buchen.laden", "en")}</p>
+
+    <div data-ansicht="nummer" hidden>
+      <p id="nrGebucht" class="nr-gebucht"></p>
+      <h1 id="nrTitel"></h1>
+      <div id="nrSchild" hidden>
+        <p class="nr-schild">
+          <span id="nrNummer" class="nr-nummer"></span>
+          <button id="nrKopie" class="nr-kopie" type="button"></button>
+        </p>
+        <p id="nrKopiert" class="nr-leise" role="status"></p>
+        <a class="nr-knopf nr-verbinden" href="/app#verbinden">
+          <span class="nr-logos">
+            <AssistentLogos />
+          </span>
+          <span data-i18n="vb.knopf">{t("vb.knopf", "en")}</span>
+        </a>
+      </div>
+      <p id="nrDann" class="nr-leise"></p>
+      <p id="nrStand" class="nr-stand" role="status"></p>
+      <p id="nrKontakt" hidden><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
+
+      <div id="nrKonto" class="nr-konto" hidden>
+        <p>
+          <span data-i18n="nummer.anmeldenMit">{t("nummer.anmeldenMit", "en")}</span>{" "}
+          <span class="nr-adresse"><b id="nrMail"></b> <button id="nrAendern" class="nr-link" type="button" data-i18n="nummer.aendern" hidden>{t("nummer.aendern", "en")}</button></span>
+        </p>
+        <form id="nrForm" novalidate hidden>
+          <label for="nrEingabe" data-i18n="nummer.feld">{t("nummer.feld", "en")}</label>
+          <div>
+            <input id="nrEingabe" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" aria-describedby="nrFehler" />
+            <button id="nrSpeichern" class="nr-link" type="submit" data-i18n="nummer.speichern">{t("nummer.speichern", "en")}</button>
+          </div>
+          <p id="nrFehler" class="nr-fehler" role="alert"></p>
+        </form>
+      </div>
+    </div>
+
+    <div data-ansicht="bezahlt" role="status" hidden>
+      <h1 data-i18n="nummer.zahlungDa">{t("nummer.zahlungDa", "en")}</h1>
+      <div id="nrNochNicht" hidden>
+        <p data-i18n="nummer.nochNicht">{t("nummer.nochNicht", "en")}</p>
+        <p><a href={LOGIN_URL} data-i18n="buchen.anmelden">{t("buchen.anmelden", "en")}</a></p>
+      </div>
+      <button id="nrPruefen" class="nr-knopf" type="button" data-i18n="nummer.pruefen">{t("nummer.pruefen", "en")}</button>
+      <p><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
+    </div>
+
+    <div data-ansicht="laeuft" role="status" hidden>
+      <h1 data-i18n="nummer.zahlungLaeuft">{t("nummer.zahlungLaeuft", "en")}</h1>
+      <p><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
+    </div>
+
+    <div data-ansicht="beendet" role="status" hidden>
+      <h1 data-i18n="nummer.keinAbo">{t("nummer.keinAbo", "en")}</h1>
+      <p><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
+    </div>
+
+    <div data-ansicht="anmelden" role="status" hidden>
+      <h1 data-i18n="nummer.anmeldenTitel">{t("nummer.anmeldenTitel", "en")}</h1>
+      <a class="nr-knopf" href={LOGIN_URL} data-i18n="buchen.anmelden">{t("buchen.anmelden", "en")}</a>
+    </div>
+
+    <div data-ansicht="nichtFrei" role="alert" hidden>
+      <h1 data-i18n="nummer.nichtFrei">{t("nummer.nichtFrei", "en")}</h1>
+      <p><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
+    </div>
+
+    <div data-ansicht="fehler" role="alert" hidden>
+      <h1 data-i18n="nummer.fehler">{t("nummer.fehler", "en")}</h1>
+      <button id="nrErneut" class="nr-knopf" type="button" data-i18n="buchen.erneut">{t("buchen.erneut", "en")}</button>
+      <p><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
+    </div>
+  </div>
+</div>
+
+  <script>
+    import "../../scripts/bezahlen/nummer.js";
+  </script>
+</Rahmen>

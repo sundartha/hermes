@@ -1,0 +1,78 @@
+{
+  "zeichnung": {
+    "rand": 170,
+    "fuss": [0.5, 0.96],
+    "spalten": 8,
+    "zeilen": 12,
+    "wurzel": [0.23, 0.88],
+    "reichweite": 0.85,
+    "steife": 1.7,
+    "spitzeAb": 0.45,
+    "winkel": { "schlag": 0.26, "biegung": 0.24, "spitzen": 0.22 },
+    "stauchung": 0.28,
+    "stauchungMin": 0.55,
+    "naht": 1.6,
+    "bildrand": 3
+  },
+  "schlag": {
+    "takt": [
+      [0, 0, 0, 0, 0, 0],
+      [0.12, -0.34, 0.12, 0, 0, -0.08],
+      [0.24, 1, 0.64, 0.5, 0.2, 0.3],
+      [0.36, 0.45, 0.42, 0.3, 0.55, 0.62],
+      [0.48, -0.1, 0.2, 0.08, -0.1, 0.7],
+      [0.56, 0.2, 0.27, 0.15, -0.26, 0.55],
+      [0.64, 0.5, 0.34, 0.22, 0.22, 0.4],
+      [1, 0, 0, 0, 0, 0]
+    ],
+    "luftAb": 0.02,
+    "jeSekunde": 1.05,
+    "tempoFuerDoppelt": 700,
+    "ausklangJeSekunde": 1.7,
+    "ausklangStaerke": 0.6,
+    "atem": { "dauer": 3600, "schlag": 0.07, "biegung": 0.06 },
+    "wippen": { "dauer": 1100, "abklingen": 200, "schwingung": 64, "schlag": 0.34, "biegung": 0.12, "spitzen": -0.2 }
+  },
+  "bahn": {
+    "name": { "quer": 0.985, "hoch": { "claude": 0.37, "openai": 0.2, "gemini": 0.2, "muse": 0.37 }, "breiteJeSchrift": 0.5333, "dreh": 12, "nachfuehren": 6 },
+    "knoechel": { "quer": 0.713, "hoch": 0.8836, "breite": 0.1, "dreh": 22 },
+    "abflug": 34,
+    "ankunft": { "anteil": 0.74, "unten": 70 },
+    "gleiten": 5.5,
+    "gleich": 0.0006,
+    "fenster": { "oben": 14, "unten": 24, "luft": 3 },
+    "bogen": { "min": 18, "max": 110, "anteil": 0.16 },
+    "wechsel": { "dauer": 1050, "nurBis": 0.04, "hoehe": 0.42, "luft": 0.75 },
+    "auftakt": { "logoDreh": -8, "warteMs": 900, "scrollPx": 6, "dauer": 1.7, "bogen": 70 }
+  },
+  "handy": {
+    "name": { "ueberDerSchrift": 3, "aufDemBuchstaben": 0.66, "breiteJeSchrift": 0.47, "dreh": 12, "nachfuehren": 6 },
+    "auftakt": { "logoDreh": -8, "warteMs": 180, "scrollPx": 6, "dauer": 1.1, "bogen": -6 },
+    "wechsel": { "dauer": 1050, "hoehe": 0.3, "luft": 0.75 },
+    "decke": { "hoeheUeberFuss": 0.94, "seitenrand": 2, "abstand": [2, 4], "breite": 0.8, "links": 10, "uebergang": 14 },
+    "schutz": { "abflug": 34, "ankunft": 90 },
+    "teiler": 2
+  },
+  "flug": {
+    "maxDt": 0.05,
+    "traegheit": 8,
+    "tempoMax": 1600,
+    "querMax": 1200,
+    "neigungJeTempo": 0.035,
+    "neigungMax": 17,
+    "neigungWippen": 9,
+    "schweben": { "dauer": 520, "hoehe": 3.5 },
+    "groesser": 0.2,
+    "auftrieb": 0.11,
+    "ruheBilder": 4,
+    "schatten": {
+      "quer": [5, 12],
+      "tief": [6, 22],
+      "breite": 64,
+      "min": 0.5,
+      "max": 3.2,
+      "unschaerfe": 4,
+      "deckkraft": [0.24, -0.09]
+    }
+  }
+}

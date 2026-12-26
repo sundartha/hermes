@@ -1,12 +1,24 @@
 ---
 // Fassung "desktop" der Startseite. Sichtbar nur im passenden @media-Block (styles/startseite/fassungen.css);
 // scripts/startseite/fassung.js lädt das Modul erst, wenn dieser Behälter sichtbar ist.
+import Start from "./desktop/Start.astro";
+import Schutz from "./desktop/Schutz.astro";
 import Geschichte from "./Geschichte.astro";
 import Tarife from "./desktop/Tarife.astro";
+import Ablauf from "./desktop/Ablauf.astro";
+import Schluss from "./desktop/Schluss.astro";
 import "../../styles/startseite/desktop/grund.css";
+import "../../styles/startseite/fluegel.css";
+import "../../styles/startseite/desktop/rahmen.css";
+import "../../styles/startseite/desktop/fluegel.css";
 ---
 
 <div data-fassung="desktop">
+  <Start />
+  <div class="band" aria-hidden="true"></div>
   <Geschichte fassung="desktop" />
+  <Schutz />
   <Tarife />
+  <Ablauf />
+  <Schluss />
 </div>

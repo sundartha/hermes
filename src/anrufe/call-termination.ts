@@ -138,14 +138,13 @@ export function wirfAuflegefehler(ergebnis: Auflegeergebnis): void {
 
 export function hangUpAction(auflegen: LeitungAuflegen, call: Call, providerCallSid?: string | null): HangUp {
   const beine = [call.callControlId, call.elCallControlId].flatMap((bein) => (bein ? [bein] : []));
-  if (beine.length) {
-    const bezug = { id: call.id, tenantId: call.tenantId, provider: call.provider };
+  const bezug = { id: call.id, tenantId: call.tenantId, provider: call.provider };
+  if (beine.length)
     return async () => {
       const ergebnis = await Promise.allSettled(beine.map((leitung) => auflegen.legeAuf({ call: bezug, leitung, weg: "callControl" })));
       wirfAuflegefehler(ergebnis);
     };
-  }
-  if (providerCallSid) return async () => auflegen.endeUeberSid(call.provider, providerCallSid);
+  if (providerCallSid) return async () => auflegen.legeAuf({ call: bezug, leitung: providerCallSid, weg: "texml" });
   return null;
 }
 
@@ -166,35 +165,6 @@ export function elevenLabsHangUpAction(
   if (!call.elevenlabsConversationId || typeof endActiveCall !== "function") return null;
   if (bridgeStateOf(call) !== BRIDGE_STATE.KEIN_EL_INBOUND) return null;
   return () => endActiveCall(call.id);
-}
-
-interface BridgedHangUpRequest {
-  call: CallRef;
-  hangUp: HangUp;
-  awaitAndPersistInboundElResult: (callId: string) => Promise<unknown>;
-}
-
-export function hangUpForCall({ call, hangUp, awaitAndPersistInboundElResult }: BridgedHangUpRequest): HangUp {
-  if (bridgeStateOf(call) !== BRIDGE_STATE.GEBUNDEN) return hangUp;
-  return bridgedInboundHangUp({ carrierHangUp: hangUp, awaitAndPersistInboundElResult, callId: call.id });
-}
-
-function bridgedInboundHangUp({
-  carrierHangUp,
-  awaitAndPersistInboundElResult,
-  callId,
-}: {
-  carrierHangUp: HangUp;
-  awaitAndPersistInboundElResult: (callId: string) => Promise<unknown>;
-  callId: string;
-}): NonNullable<HangUp> {
-  return async (beendet) => {
-    try {
-      await carrierHangUp?.(beendet);
-    } finally {
-      await awaitAndPersistInboundElResult(callId);
-    }
-  };
 }
 
 interface Grundvermerk<Grund extends string | null> {

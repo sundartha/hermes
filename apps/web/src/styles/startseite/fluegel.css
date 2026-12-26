@@ -1,0 +1,28 @@
+/* Der fliegende Flügel, für beide Fassungen (scripts/startseite/fluegel/flug.js). Die Klassen am <html>: „-an“, solange er
+   fliegt, „-los“, sobald er vom Logo abgehoben hat; „flug“ am Desktop, „handyflug“ auf dem Handy. */
+.flug {
+  position: absolute;
+  left: 0;
+  top: 0;
+  max-width: none;
+  pointer-events: none;
+  will-change: transform;
+}
+
+/* Es ist immer nur ein Flügel zu sehen. */
+:is(.flug-an, .handyflug-an) .kopf .marke img {
+  visibility: hidden;
+}
+
+:is(.flug-an, .handyflug-an) .kopf .marke :is(picture, img) {
+  transition: width 0.7s cubic-bezier(0.3, 0.7, 0.2, 1), margin 0.7s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+
+/* Der Name rückt an die Stelle des Flügels. */
+:is(.flug-los, .handyflug-los) .kopf .marke img {
+  width: 0;
+}
+
+:is(.flug-los, .handyflug-los) .kopf .marke picture {
+  margin-right: -0.5rem;
+}

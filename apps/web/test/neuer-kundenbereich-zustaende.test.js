@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import * as api from "../src/lib/api.js";
 import {
-  ANSWERS, DESKTOP, EMAIL, HELP_TARGET, IN_PAGE, LOGIN_TARGET, LONG_EMAIL, NUMBER, NUMBER_SHOWN, PHONE, SIGNED_OUT_PATH, SIGN_IN, SKIP,
-  SMALLEST_TOUCH_HEIGHT, SMALL_PHONE, account, answerLogoutWith, answerStateWith, assertTranslated, clickLanguage, linkIsShown, loggedOut,
-  loggedOutVia, logoutCount, lookWhen, noConnection, openPage, serverError, signedOut, siteOrigin, startAccountSite, stateRequests,
-  stopAccountSite, textIsShown, withTab,
+  ANSWERS, COUNTRY_LABEL, DESKTOP, EMAIL, GATEWAY, HELP_TARGET, IN_PAGE, LEAVE_TAB, LOGIN_TARGET, LONG_EMAIL, NUMBER, NUMBER_SHOWN, ONE_MINUTE_MS, PAGE,
+  PAYMENT_PATH, PHONE, WEBSITE,
+  RETURN_TO_TAB, SIGNED_OUT_PATH, SIGN_IN, SKIP, SMALLEST_TOUCH_HEIGHT, SMALL_PHONE, TAB_AND_CLOCK, TEXT_BESIDE_NUMBER, account, answerLogoutWith,
+  answerStateWith, assertTranslated, clickLanguage, comeBackAfterAMinute, countryIsShown, linkIsShown, loggedOut, loggedOutVia, logoutCount, lookWhen,
+  noConnection, notActivated, openPage, serverError, signedOut, siteOrigin, startAccountSite, stateRequests, stopAccountSite, textIsShown, withTab,
 } from "./neuer-kundenbereich-im-browser.js";
 
 const SETTING_UP = "Deine Nummer wird eingerichtet.";
@@ -28,7 +29,6 @@ const LONGER_THAN_ONE_POLL_MS = 5500;
 const AT_ONCE_MS = 2000;
 const SHORT_WAIT_MS = 400;
 const CHECK_EVERY_MS = 40;
-const ONE_MINUTE_MS = 60_000;
 const SHORTEST_SENTENCE = 20;
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -36,23 +36,6 @@ const having = (options) => ({ language } = {}) => account({ language, ...option
 const provisioning = having({ numberStatus: "provisioning" });
 const failed = having({ numberStatus: "failed" });
 
-const TAB_AND_CLOCK = `(() => {
-  let ahead = 0;
-  let hidden = false;
-  for (const clock of [Date, performance]) {
-    const now = clock.now.bind(clock);
-    clock.now = () => now() + ahead;
-  }
-  Object.defineProperty(Document.prototype, "hidden", { configurable: true, get: () => hidden });
-  Object.defineProperty(Document.prototype, "visibilityState", { configurable: true, get: () => (hidden ? "hidden" : "visible") });
-  window.__spaeter = (ms) => { ahead += ms; };
-  window.__verbergen = (value) => {
-    hidden = value;
-    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
-  };
-})();`;
-const LEAVE_TAB = "__verbergen(true)";
-const RETURN_TO_TAB = "__verbergen(false)";
 const RESTORED_FROM_CACHE = `dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))`;
 
 const usableButton = (label) => `[...document.querySelectorAll("button")].find((one) => one.checkVisibility() && !one.disabled && one.innerText.trim() === ${JSON.stringify(label)})`;
@@ -94,12 +77,6 @@ async function untilNextStateRequest(tab, action) {
   await pause(SHORT_WAIT_MS);
 }
 
-async function comeBackAfterAMinute(tab) {
-  await tab.evaluate(LEAVE_TAB);
-  await tab.evaluate(`__spaeter(${ONE_MINUTE_MS})`);
-  await tab.evaluate(RETURN_TO_TAB);
-}
-
 function pollDelayTests() {
   const running = ["aktiv", "zahlung_offen"];
   const withoutNumber = ["provisioning", "failed", "blocked", "none"];
@@ -137,9 +114,26 @@ function arrivalTests() {
 
       answerStateWith(account);
       const arrived = await lookWhen(tab, "Die Nummer erscheint von selbst", textIsShown(NUMBER_SHOWN));
-      assert.equal(copyButtons(arrived).length, 1, "Zur Nummer fehlt der Kopierknopf");
+      const besideNumber = await tab.evaluate(`(() => { ${IN_PAGE}; return shownElements("header button"); })()`);
+      assert.equal(copyButtons({ buttons: besideNumber }).length, 1, "Zur Nummer fehlt der Kopierknopf");
       assert.ok(!allTexts(arrived).includes(SETTING_UP), `„${SETTING_UP}“ steht noch neben der fertigen Nummer`);
       assert.equal(tab.loads(), 1, "Die Seite wurde neu geladen");
+    });
+  });
+
+  test("Trifft die Nummer ein, erscheint ihr Land ohne Neuladen mit. Läuft danach die Anmeldung ab, ist es weg", async () => {
+    await withTab({ reply: provisioning, beforeScripts: [TAB_AND_CLOCK] }, async (tab) => {
+      await openUntil(tab, `„${SETTING_UP}“ steht da`, textIsShown(SETTING_UP));
+      assert.doesNotMatch(await tab.evaluate(TEXT_BESIDE_NUMBER), COUNTRY_LABEL, "Ohne Nummer steht schon etwas zu ihrem Land da");
+
+      answerStateWith(account);
+      await tab.until("Mit der Nummer erscheint ihr Land", `${textIsShown(NUMBER_SHOWN)} && ${countryIsShown("de", "US")}`);
+      assert.equal(tab.loads(), 1, "Die Seite wurde neu geladen");
+
+      answerStateWith(signedOut);
+      await comeBackAfterAMinute(tab);
+      await lookWhen(tab, `„${EXPIRED}“ steht da`, textIsShown(EXPIRED));
+      assert.doesNotMatch(await tab.evaluate(`document.querySelector("header").textContent`), /\bUSA\b/, "Das Land der Nummer steht ohne Anmeldung noch im Dokument");
     });
   });
 
@@ -433,9 +427,42 @@ function viewTests() {
   }
 }
 
+function oldLinkTests() {
+  const visitors = [["angemeldet", account], ["abgemeldet", signedOut], ["noch nicht freigeschaltet", notActivated]];
+  for (const [address, target] of [
+    [`${PAGE}#kuendigen`, `${PAYMENT_PATH}#kuendigen`],
+    [`${PAGE}#abrechnung`, `${PAYMENT_PATH}#kundenportal`],
+    [`${PAGE}#kundenportal`, `${PAYMENT_PATH}#kundenportal`],
+  ]) {
+    for (const [who, reply] of visitors) {
+      test(`Alter Link ${address}, ${who}: Er führt auf ${target}, und „Zurück“ führt dahin, wo der Besucher vorher war`, async () => {
+        await withTab({ reply }, async (tab) => {
+          await tab.open(SIGNED_OUT_PATH);
+          await tab.open(address);
+          await tab.until(`Der Browser steht auf ${target}`, `location.pathname + location.hash === ${JSON.stringify(target)}`);
+          await tab.back(SIGNED_OUT_PATH);
+          await pause(SHORT_WAIT_MS);
+          assert.equal(await tab.evaluate("location.pathname"), SIGNED_OUT_PATH, "„Zurück“ führt wieder in die Weiterleitung");
+        });
+      });
+    }
+  }
+}
+
+function wrongOriginTests() {
+  for (const address of [`${PAGE}?quelle=mail#verbinden`, `${PAGE}/bezahlen?tarif=starter#kuendigen`, `${PAGE}/nummer?sub=pending&tarif=starter#oben`]) {
+    test(`${WEBSITE}${address}: Dort gibt es keine Anmeldung, also wechselt der Browser auf dieselbe Adresse unter ${GATEWAY}`, async () => {
+      await withTab({ onWebsite: true }, async (tab) => {
+        await tab.cdp("Page.navigate", { url: `${WEBSITE}${address}` });
+        await tab.until(`Der Browser steht auf ${GATEWAY}${address}`, `location.href === ${JSON.stringify(`${GATEWAY}${address}`)}`);
+      });
+    });
+  }
+}
+
 describe("Neuer Kundenbereich: Abstand beim Nachladen der Nummer", pollDelayTests);
 
-describe("Neuer Kundenbereich /neu/app: Nummer ohne Neuladen, übrige Zustände, Fehler, Abmelden", { skip: SKIP }, () => {
+describe("Neuer Kundenbereich /app: Nummer ohne Neuladen, übrige Zustände, Fehler, Abmelden", { skip: SKIP }, () => {
   before(() => startAccountSite("neuer-kundenbereich-zustaende-"));
   after(stopAccountSite);
 
@@ -446,4 +473,6 @@ describe("Neuer Kundenbereich /neu/app: Nummer ohne Neuladen, übrige Zustände,
   failureTests();
   signOutTests();
   viewTests();
+  oldLinkTests();
+  wrongOriginTests();
 });

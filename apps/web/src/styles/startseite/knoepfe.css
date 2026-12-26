@@ -80,7 +80,69 @@
   outline-color: var(--aubergine);
 }
 
+/* Umriss auf dunklem Grund. */
+.k.k-glas {
+  --k-flaeche: transparent;
+  --k-text: var(--wandweiss);
+  --k-schatten: transparent;
+  box-shadow: inset 0 0 0 max(1px, 0.0938rem) rgba(239, 231, 216, 0.6);
+}
+
+/* Kopfzeile */
+.k.k-klein {
+  --k-tief: 0.1875rem;
+  min-height: 2.5rem;
+  padding: 0 1rem;
+  font-size: 0.9375rem;
+}
+
+/* Der große Knopf mit den Logos der Assistenten */
+.k.verbinden {
+  gap: var(--e, 1rem);
+  min-height: max(2.75rem, 3.625 * var(--e, 1rem));
+  padding: 0 calc(1.75 * var(--e, 1rem)) 0 calc(1.25 * var(--e, 1rem));
+  font-size: calc(1.0625 * var(--e, 1rem));
+}
+
+@media (max-width: 559.98px) {
+  .k.verbinden {
+    gap: 0.75rem;
+    min-height: 3.375rem;
+    padding: 0 1.25rem 0 0.875rem;
+    font-size: 1rem;
+  }
+
+  .k.verbinden .vb-logos .lk {
+    width: 1.625rem;
+    height: 1.625rem;
+    margin-right: -0.4375rem;
+  }
+
+  .k.verbinden .vb-logos .lk:last-child {
+    margin-right: 0;
+  }
+}
+
+@media (max-width: 350px) {
+  .k.verbinden {
+    gap: 0.625rem;
+    padding: 0 1rem 0 0.75rem;
+    font-size: 0.9375rem;
+  }
+
+  .k.verbinden .vb-logos .lk {
+    width: 1.5rem;
+    height: 1.5rem;
+    margin-right: -0.5rem;
+  }
+}
+
 @media (hover: hover) and (pointer: fine) {
+  .k.k-glas:hover {
+    --k-flaeche: var(--wandweiss);
+    --k-text: var(--tinte);
+  }
+
   .k.k-hell:hover {
     transform: translate(-1px, -1px);
   }

@@ -3,6 +3,7 @@ import { assertTelnyxOk } from "./errors.ts";
 import { parseDecimalToMicroCents, parseNonNegativeInteger } from "../../../begriffe/kosten-umrechnung.ts";
 import { createMinuteWindowThrottle } from "./rate-limit.ts";
 import { MS_PER_SECOND } from "../../../utils/timer.ts";
+import { HTTP_NOT_FOUND } from "../../../utils/http.ts";
 import { anfrage } from "../../../utils/anfrage.ts";
 import { ANRUF_STEUERN_FRIST_MS } from "../../../begriffe/anrufe.ts";
 
@@ -17,6 +18,8 @@ const CALL_ALREADY_ENDED_CODE = "90018";
 const CALL_UNKNOWN_CODE = "90015";
 
 const TEXML_STATUS_COMPLETED = "completed";
+const TEXML_STATUS_LEBT = Object.freeze(["ringing", "in-progress"]);
+const TEXML_STATUS_BEENDET = Object.freeze([TEXML_STATUS_COMPLETED, "failed", "busy", "no-answer", "canceled"]);
 const REDIRECT_URL_METHOD = "POST";
 
 const DETAIL_RECORDS_BASE = "/v2/detail_records";
@@ -119,20 +122,23 @@ function dialCallControlBody(wahl) {
   };
 }
 
-async function updateTexmlCall(callSid, { form, op }) {
+async function texmlAnfrage(callSid, { op, ...optionen }) {
   if (!config.telephony.telnyxApiKey) throw new Error(`Telnyx ${op}: TELNYX_API_KEY fehlt`);
   if (!config.telephony.telnyxAccountSid)
     throw new Error(`Telnyx ${op}: TELNYX_ACCOUNT_SID fehlt`);
   const res = await anfrage(
     `${config.telephony.telnyxApiBase}${TEXML_BASE}/Accounts/${config.telephony.telnyxAccountSid}/Calls/${callSid}`,
-    {
-      method: "POST",
-      headers: headers(),
-      body: form,
-      fristMs: ANRUF_STEUERN_FRIST_MS,
-    },
+    { headers: headers(), fristMs: ANRUF_STEUERN_FRIST_MS, ...optionen },
   );
   await assertTelnyxOk(res, op, ATTACH_STATUS);
+  return res;
+}
+
+const updateTexmlCall = (callSid, { form, op }) => texmlAnfrage(callSid, { op, method: "POST", body: form });
+
+function standNachEnde(endeText) {
+  const endeMs = Date.parse(endeText);
+  return Number.isNaN(endeMs) ? { stand: "unbekannt" } : { stand: "beendet", endeUm: new Date(endeMs).toISOString() };
 }
 
 function recordSessionRefs(raw) {
@@ -333,10 +339,16 @@ function parseSinceMs(since) {
 
 export const telnyxVoice = {
   async endCall(callSid) {
-    await updateTexmlCall(callSid, {
-      form: new URLSearchParams({ Status: TEXML_STATUS_COMPLETED }),
-      op: "endCall",
-    });
+    try {
+      await updateTexmlCall(callSid, {
+        form: new URLSearchParams({ Status: TEXML_STATUS_COMPLETED }),
+        op: "endCall",
+      });
+      return "angenommen";
+    } catch (err) {
+      if (err.providerStatus === HTTP_NOT_FOUND) return "unbekannt";
+      throw err;
+    }
   },
 
   async redirectCall(callSid, url) {
@@ -363,6 +375,37 @@ export const telnyxVoice = {
       if (err.providerCode === CALL_UNKNOWN_CODE) return "unbekannt";
       throw err;
     }
+  },
+
+  async leitungsstand(callControlId) {
+    if (!config.telephony.telnyxApiKey) throw new Error("Telnyx leitungsstand: TELNYX_API_KEY fehlt");
+    const res = await anfrage(`${config.telephony.telnyxApiBase}${CALL_CONTROL_BASE}/${callControlId}`, {
+      headers: headers(JSON_HEADERS_TYPE),
+      fristMs: ANRUF_STEUERN_FRIST_MS,
+    });
+    try {
+      await assertTelnyxOk(res, "leitungsstand", ATTACH_STATUS);
+    } catch (err) {
+      if ([CALL_ALREADY_ENDED_CODE, CALL_UNKNOWN_CODE].includes(err.providerCode)) return { stand: "unbekannt" };
+      throw err;
+    }
+    const { is_alive: lebt, end_time: ende } = await parseTelnyxResource(res);
+    if (typeof lebt !== "boolean") throw new Error("Telnyx leitungsstand: Antwort ohne is_alive");
+    return lebt ? { stand: "lebt" } : standNachEnde(ende);
+  },
+
+  async texmlStand(callSid) {
+    let res;
+    try {
+      res = await texmlAnfrage(callSid, { op: "texmlStand" });
+    } catch (err) {
+      if (err.providerStatus === HTTP_NOT_FOUND) return { stand: "unbekannt" };
+      throw err;
+    }
+    const { status, end_time: ende } = await parseTelnyxResource(res);
+    if (TEXML_STATUS_LEBT.includes(status)) return { stand: "lebt" };
+    if (!TEXML_STATUS_BEENDET.includes(status)) throw new Error("Telnyx texmlStand: Antwort ohne bekannten Status");
+    return { ...standNachEnde(ende), status };
   },
 
   async dialCallControl(wahl) {

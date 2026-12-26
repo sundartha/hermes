@@ -1,0 +1,412 @@
+/* „Assistenten verbinden“: Knopf und Karte, für beide Fassungen (vorlage/desktop/saal.css). */
+.vb-logos {
+  display: flex;
+}
+
+.vb-logos .lk {
+  margin-right: -0.375rem;
+  box-shadow: 0 0 0 0.125rem var(--wandweiss);
+}
+
+.vb-logos .lk:last-child {
+  margin-right: 0;
+}
+
+/* Im Kopf erst ab 641 px: daneben ist für mehr als „Anmelden“ kein Platz. */
+@media (max-width: 640.98px) {
+  .kopf .k[data-verbinden] {
+    display: none;
+  }
+}
+
+.vb {
+  width: min(27.5rem, 100vw - 2rem);
+  padding: 0;
+  border: 0;
+  border-radius: 2.25rem;
+  background:
+    radial-gradient(90% 60% at 100% 0, rgba(196, 140, 128, 0.4), transparent 70%),
+    radial-gradient(90% 70% at 100% 100%, rgba(200, 166, 115, 0.6), transparent 70%),
+    #e8e0d4;
+  color: var(--tinte);
+  font-family: var(--sans);
+  box-shadow: 0 2.5rem 5rem rgba(0, 0, 0, 0.45);
+}
+
+.vb::backdrop {
+  background: rgba(28, 10, 15, 0.6);
+}
+
+.vb-innen {
+  padding: 1.5rem 1.5rem 1.375rem;
+}
+
+.vb-zu {
+  position: absolute;
+  right: 1.125rem;
+  top: 1rem;
+  width: 2.125rem;
+  height: 2.125rem;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.5);
+  font: 400 1.375rem / 1 var(--sans);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.vb-zu::after {
+  content: "";
+  position: absolute;
+  inset: -0.3125rem;
+}
+
+.vb-marke {
+  margin: 0;
+  font: 600 0.75rem / 1 var(--sans);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.vb-marke span {
+  font-weight: 500;
+  opacity: 0.7;
+}
+
+/* Beim Öffnen steht der Fokus auf der Überschrift; sie ist kein Bedienelement. */
+.vb h2:focus {
+  outline: 0;
+}
+
+.vb h2 {
+  margin: 1.375rem 0 0;
+  font: 400 2.25rem / 1.04 var(--serif);
+  letter-spacing: -0.01em;
+}
+
+.vb-liste,
+.vb-andere {
+  border-radius: 1.375rem;
+  background: rgba(255, 255, 255, 0.5);
+  box-shadow: 0 0 0 max(1px, 0.0625rem) rgba(255, 255, 255, 0.9) inset;
+}
+
+.vb-liste {
+  margin-top: 1.25rem;
+  overflow: hidden;
+}
+
+.vb-liste a {
+  display: grid;
+  grid-template-columns: 1.875rem auto 1fr auto;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3.75rem;
+  padding: 0.9375rem 1.125rem;
+  color: inherit;
+  text-decoration: none;
+  font-size: 0.875rem;
+  line-height: 1.2;
+}
+
+.vb-liste a + a {
+  border-top: max(1px, 0.0625rem) solid var(--linie);
+}
+
+.vb-liste a:hover {
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.vb-liste b {
+  font: 600 1.0625rem / 1 var(--sans);
+}
+
+.vb-liste a > span:not(.lk) {
+  color: var(--text);
+}
+
+.vb-liste i {
+  font-style: normal;
+  font-size: 1.125rem;
+}
+
+.vb-andere {
+  margin-top: 0.75rem;
+  padding: 1rem 1.125rem 1.125rem;
+}
+
+.vb-andere p {
+  margin: 0;
+  font-size: 0.9062rem;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.vb-andere p b {
+  color: var(--tinte);
+}
+
+.vb-zeile {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  margin-top: 0.875rem;
+  padding: 0.3125rem 0.3125rem 0.3125rem 1rem;
+  border-radius: 62.4375rem;
+  background: rgba(30, 27, 23, 0.08);
+}
+
+.vb-andere blockquote {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 0.9062rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.vb-kopie {
+  flex: none;
+  min-height: 2.75rem;
+  padding: 0 1.25rem;
+  border: 0;
+  border-radius: 62.4375rem;
+  background: var(--tinte);
+  color: var(--wandweiss);
+  font: 600 0.9062rem / 1 var(--sans);
+  cursor: pointer;
+}
+
+/* Kopieren verweigert: Der ganze Auftrag steht da, zum Selbstkopieren. */
+.vb-zeile.ganz {
+  display: block;
+  padding: 1rem;
+  border-radius: 1rem;
+}
+
+.vb-zeile.ganz blockquote {
+  white-space: normal;
+}
+
+.vb-zeile.ganz .vb-kopie {
+  width: 100%;
+  margin-top: 0.875rem;
+}
+
+.vb .vb-zu:focus-visible,
+.vb .vb-kopie:focus-visible {
+  outline: 0.125rem solid var(--tinte);
+  outline-offset: 0.1875rem;
+}
+
+.vb .vb-liste a:focus-visible {
+  outline: 0.125rem solid var(--tinte);
+  outline-offset: -0.1875rem;
+  border-radius: 1.25rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .vb[open] {
+    animation: vb-auf 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .vb-logos .lk {
+    transform-origin: 50% 120%;
+    transition: transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+  .k.verbinden:hover .lk:nth-child(1) {
+    transform: translate(-0.25rem, 0) rotate(-8deg);
+  }
+
+  .k.verbinden:hover .lk:nth-child(2) {
+    transform: translate(-1.5px, -1px) rotate(-3deg);
+  }
+
+  .k.verbinden:hover .lk:nth-child(3) {
+    transform: translate(1px, -1px) rotate(2deg);
+  }
+
+  .k.verbinden:hover .lk:nth-child(4) {
+    transform: translate(0.2188rem, 0) rotate(7deg);
+  }
+}
+
+@keyframes vb-auf {
+  from {
+    opacity: 0;
+    transform: translateY(1rem) scale(0.97);
+  }
+}
+
+.schleier {
+  display: none;
+}
+
+/* Am Handy ist die Karte ein Blatt von unten (vorlage/handy/start.css). */
+@media (max-width: 559.98px) {
+  .vb {
+    inset: 0;
+    width: 100%;
+    max-width: 30rem;
+    max-height: calc(100dvh - 1.5rem);
+    margin: auto auto 0;
+    overflow: hidden;
+    border-radius: 1.75rem 1.75rem 0 0;
+    background: #e8e0d4;
+  }
+
+  .vb[open] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Safari färbt die Flächen hinter Uhr und Adressleiste nach einer deckenden Fläche über den ganzen
+     Bildschirm und behält davon einen Rest. Deshalb kein gefärbter Hintergrund, sondern ein Schleier in der
+     Seite, der nach oben ausläuft. */
+  .vb::backdrop {
+    background: transparent;
+  }
+
+  body:has(.schleier) {
+    position: relative;
+  }
+
+  .schleier {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 6;
+    pointer-events: none;
+    opacity: 0;
+    background: linear-gradient(to bottom, rgba(24, 9, 13, 0) var(--so, 0px), rgba(24, 9, 13, 0.64) calc(var(--so, 0px) + 7rem));
+  }
+
+  .schleier:has(+ .vb[open]) {
+    opacity: 1;
+  }
+
+  .vb-innen {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 1.5rem max(1.25rem, env(safe-area-inset-right)) calc(1.25rem + env(safe-area-inset-bottom))
+      max(1.25rem, env(safe-area-inset-left));
+    background:
+      radial-gradient(90% 60% at 100% 0, rgba(196, 140, 128, 0.4), transparent 70%),
+      radial-gradient(90% 46% at 100% 52%, rgba(200, 166, 115, 0.6), transparent 70%);
+  }
+
+  .vb-zu {
+    right: 1rem;
+    top: 0.875rem;
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .vb h2 {
+    max-width: 15ch;
+    margin-top: 1.25rem;
+    font-size: 2rem;
+  }
+
+  .vb-liste a {
+    grid-template-columns: 1.875rem 1fr auto;
+    gap: 0.25rem 0.875rem;
+    min-height: 4.25rem;
+    padding: 0.875rem 1.125rem;
+  }
+
+  .vb-liste .lk,
+  .vb-liste i {
+    grid-row: 1 / 3;
+  }
+
+  .vb-liste i {
+    grid-column: 3;
+  }
+
+  .vb-liste b {
+    align-self: end;
+  }
+
+  .vb-liste a > span:not(.lk) {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: start;
+  }
+
+  .vb-andere p {
+    font-size: 1rem;
+  }
+
+  .vb-zeile,
+  .vb-zeile.ganz {
+    display: block;
+    margin: 0;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  .vb-andere blockquote {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    margin: 1.5rem 0.75rem 0.75rem;
+    white-space: normal;
+    background: #e2dbd0;
+    box-shadow: 0 0 0 0.75rem #e2dbd0;
+    font-size: 0.875rem;
+  }
+
+  .vb-zeile.ganz blockquote {
+    display: block;
+  }
+
+  .vb-zeile .vb-kopie,
+  .vb-zeile.ganz .vb-kopie {
+    width: 100%;
+    min-height: 3rem;
+    margin-top: 1.375rem;
+  }
+}
+
+/* iPhone: Das Blatt reicht bis zum unteren Bildschirmrand, auch hinter der schwebenden Adressleiste. */
+@media (max-width: 559.98px) {
+  @supports (-webkit-touch-callout: none) and (height: 1lvh) {
+    .vb {
+      --unter: max(0px, calc(100lvh - 100dvh));
+      max-height: calc(100dvh - 1.5rem + var(--unter));
+      margin-bottom: calc(-1 * var(--unter));
+    }
+
+    .vb-innen {
+      padding-bottom: calc(1.25rem + env(safe-area-inset-bottom) + var(--unter));
+    }
+  }
+}
+
+@media (max-width: 559.98px) and (prefers-reduced-motion: no-preference) {
+  .vb[open] {
+    animation-name: vb-blatt;
+  }
+
+  .schleier {
+    transition: opacity 0.34s ease;
+  }
+}
+
+/* translate, nicht transform: Das Blatt kommt ganz von unten. */
+@keyframes vb-blatt {
+  from {
+    translate: 0 100%;
+  }
+}

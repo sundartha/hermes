@@ -11,6 +11,7 @@ import {
   type AboAuftrag,
   type AboSchreiber,
 } from "../../billing/eingang.ts";
+import { ok } from "../../utils/ergebnis.ts";
 import { pruefeKoerper } from "../../utils/eingabe-pruefen.ts";
 import {
   HTTP_CONFLICT,
@@ -27,14 +28,25 @@ interface Abhaengigkeiten {
   webAuthPendingMw: RequestHandler;
   konto: { tenantStripe: (tenant: string) => Promise<{ customerId?: string | null | undefined }> };
   billing: AboSchreiber;
-  config: Parameters<typeof aboStandFuer>[0]["config"];
+  config: Parameters<typeof aboStandFuer>[0]["config"] & { billing: { stripePublishableKey: string } };
   abgleichDienste: (req: Request) => AbgleichAbhaengigkeiten["deps"] & { billing: AboSchreiber };
 }
 
-const OHNE_EINGABE = ["cancel", "resume", "downgrade"] as const;
-const PRO_AUFTRAG = z.object({ prorationDate: z.number().int() });
+const OHNE_EINGABE = [
+  { pfad: "cancel", art: "cancel" },
+  { pfad: "resume", art: "resume" },
+  { pfad: "keep-pro", art: "keep_pro" },
+  { pfad: "abort-upgrade", art: "abort_upgrade" },
+] as const;
+const HEBT_KUENDIGUNG_AUF = z.boolean().default(false);
+const STARTER_AUFTRAG = z.object({ liftsCancellation: HEBT_KUENDIGUNG_AUF }).default({});
+const PRO_AUFTRAG = z.object({ prorationDate: z.number().int(), liftsCancellation: HEBT_KUENDIGUNG_AUF });
 
-const ZAHLUNGSMITTEL_AUFTRAG = z.object({ setupIntentId: z.string().regex(/^seti_\w+$/) });
+const CENTS = z.number().int().nonnegative();
+const ZAHLUNGSMITTEL_AUFTRAG = z.object({
+  setupIntentId: z.string().regex(/^seti_\w+$/),
+  announcedCents: CENTS.default(0),
+});
 
 const STATUS_JE_FEHLER: Readonly<Record<string, number>> = {
   [ZAHLUNG_GESCHEITERT]: HTTP_PAYMENT_REQUIRED,
@@ -62,7 +74,9 @@ function antworte(res: Response, ergebnis: Antwortbar): void {
 async function zeigeAboStand(abhaengigkeiten: Abhaengigkeiten, req: Request, res: Response): Promise<void> {
   const { billing, config } = abhaengigkeiten;
   const { customerId } = await stripeKunde(abhaengigkeiten, req);
-  antworte(res, await aboStandFuer({ billing, config, customerId }));
+  const stand = await aboStandFuer({ billing, config, customerId });
+  const publishableKey = config.billing.stripePublishableKey || null;
+  antworte(res, stand.ok ? ok({ ...stand.wert, publishableKey }) : stand);
 }
 
 async function zeigeProVorschau(abhaengigkeiten: Abhaengigkeiten, req: Request, res: Response): Promise<void> {
@@ -97,13 +111,22 @@ export function makeAboVerwaltenRoutes(abhaengigkeiten: Abhaengigkeiten): Router
     asyncBilling((req, res) => zeigeProVorschau(abhaengigkeiten, req, res), billingUnavailable),
   );
 
-  for (const art of OHNE_EINGABE) {
+  for (const { pfad, art } of OHNE_EINGABE) {
     router.post(
-      `${ABO_STAND_PATH}/${art}`,
+      `${ABO_STAND_PATH}/${pfad}`,
       abhaengigkeiten.webAuthPendingMw,
       asyncBilling((req, res) => beauftrage(abhaengigkeiten, { art }, { req, res }), billingUnavailable),
     );
   }
+
+  router.post(
+    `${ABO_STAND_PATH}/downgrade`,
+    abhaengigkeiten.webAuthPendingMw,
+    asyncBilling(async (req, res) => {
+      const eingabe = pruefeKoerper(res, { schema: STARTER_AUFTRAG }, req.body);
+      if (eingabe) await beauftrage(abhaengigkeiten, { art: "downgrade", ...eingabe }, { req, res });
+    }, billingUnavailable),
+  );
 
   router.post(
     `${ABO_STAND_PATH}/upgrade`,

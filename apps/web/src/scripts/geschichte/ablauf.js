@@ -2,8 +2,15 @@ import { LANG_EVENT, t } from "../../lib/i18n.js";
 import daten from "../../lib/geschichte/ablauf.json";
 import handy from "../../lib/geschichte/handy.json";
 import desktop from "../../lib/geschichte/desktop.json";
+import { ausklang, glatt, klemme, spur, strecke } from "./rechnen.js";
+import { neueBlasen } from "./blasen.js";
+import { zeigeFenster, zeigeZettel } from "./einblendungen.js";
+import { neuerBote } from "./bote.js";
+import { neueKamera } from "./kamera.js";
+import { neuerHimmel } from "./himmel.js";
 
 const LAGEN = { handy, desktop };
+const HOCHKANT_WIE_IN_DESKTOP_CSS = "(max-aspect-ratio: 1/1)";
 
 const RUHIG_MEDIUM = "(prefers-reduced-motion: reduce)";
 const SEKUNDE_MS = 1000;
@@ -16,14 +23,14 @@ const FUENFERSCHRITTE_JE_STUNDE = 12;
 const FUENF = 5;
 const ZIFFERN = 2;
 const AUS_PX = 4;
-const DREI = 3;
-const ZWEI = 2;
 const LAGE_STELLEN = 3;
-const AUS_STUFE = 4;
+const ZOOM_STELLEN = 4;
+const FUEHRUNG_AUS_ANFANG = 0.45;
+const FUEHRUNG_AUS_LAENGE = 0.55;
+const FRACHT_MIN = 0.01;
+const IM_BILD = 0.999;
+const FUEHRUNG = { fuss: 10, ein: 0.5, aus: [FUEHRUNG_AUS_ANFANG, FUEHRUNG_AUS_LAENGE] };
 
-const klemme = (wert) => Math.min(1, Math.max(0, wert));
-const strecke = (wert, von, bis) => klemme((wert - von) / (bis - von));
-const glatt = (wert) => wert * wert * (DREI - ZWEI * wert);
 const klappe = (element, an) => element.classList.toggle("da", an);
 
 function wegTabelle(stuecke) {
@@ -46,13 +53,6 @@ function rastein(liste, roh) {
   let nummer = liste.length - 1;
   while (nummer > 0 && liste[nummer] > roh + RUHIG_SPIELRAUM) nummer -= 1;
   return liste[nummer];
-}
-
-function spur(liste, stand) {
-  let nummer = 1;
-  while (nummer < liste.length - 1 && liste[nummer][0] < stand) nummer += 1;
-  const [von, bis] = [liste[nummer - 1], liste[nummer]];
-  return von[1] + (bis[1] - von[1]) * glatt(strecke(stand, von[0], bis[0]));
 }
 
 function farbe(liste, stand) {
@@ -81,15 +81,6 @@ function setzeDeckkraft(element, wert) {
   element.style.setProperty("visibility", wert > SICHTBAR_AB ? "visible" : "hidden");
 }
 
-function zeigeBlase(blase, stand) {
-  const rampe = daten.rampe;
-  const deckkraft = strecke(stand, blase.da - rampe, blase.da) * (1 - strecke(stand, blase.weg, blase.weg + rampe));
-  blase.element.toggleAttribute("hidden", deckkraft <= SICHTBAR_AB);
-  blende(blase.element, deckkraft);
-  const fassung = blase.ab.findLastIndex((ab) => stand >= ab);
-  blase.texte.forEach((text, nummer) => text.toggleAttribute("hidden", nummer !== fassung));
-}
-
 function zeigeUhr(teile, stand) {
   const minuten = Math.round(spur(daten.uhr, stand) * FUENFERSCHRITTE_JE_STUNDE) * FUENF;
   const ziffern = (zahl) => String(zahl).padStart(ZIFFERN, "0");
@@ -100,43 +91,41 @@ function zeigeUhr(teile, stand) {
 function zeigeOrt(teile, stand) {
   const satz = daten.saetze.find(([von, bis]) => stand >= von && stand < bis);
   const ort = daten.orte.findLast(([ab]) => stand >= ab);
-  setzeText(teile.ort, ort[1]);
+  const satzImSchild = Boolean(satz) && !teile.satz;
+  setzeText(teile.ort, satzImSchild ? satz[2] : ort[1]);
+  teile.ort.classList.toggle("satz", satzImSchild);
+  if (!teile.satz) return;
   if (satz) setzeText(teile.satz, satz[2]);
   setzeDeckkraft(teile.satz, satz ? 1 : 0);
 }
 
-function verschiebe(element, em) {
-  element.style.setProperty("transform", `translateX(${(-em).toFixed(LAGE_STELLEN)}em)`);
-}
-
-const ausklang = (wert) => 1 - (1 - wert) ** AUS_STUFE;
 const setzeSichtbar = (element, an) => element.style.setProperty("visibility", an ? "inherit" : "hidden");
 
-function zeigeHimmel(teile, stand) {
+function zeigeHimmel(teile, himmel, stand) {
   blende(teile["himmel-tag"], strecke(stand, ...daten.tag) * (1 - strecke(stand, ...daten.tagAus)));
   blende(teile["himmel-abend"], strecke(stand, ...daten.abend));
   blende(teile["himmel-nacht"], strecke(stand, ...daten.nacht));
   blende(teile.sterne, strecke(stand, ...daten.sterne));
   const { sonne, mond } = daten;
-  const lauf = strecke(stand, ...sonne.lauf);
-  const bahn = Math.sin(Math.PI * (sonne.start + sonne.bogen * lauf));
-  teile.sonne.style.setProperty("transform", `translate(${(sonne.x[0] + sonne.x[1] * lauf).toFixed(ZIFFERN)}em,${(sonne.y[0] - bahn * sonne.y[1]).toFixed(ZIFFERN)}em)`);
-  const auf = ausklang(strecke(stand, ...mond.auf));
-  teile.mond.style.setProperty("transform", `translate(${mond.x}em,${(mond.y[0] - mond.y[1] * auf).toFixed(ZIFFERN)}em) rotate(${mond.dreh}deg)`);
+  const [sonneX, sonneY] = himmel.sonneBei(strecke(stand, ...sonne.lauf));
+  teile.sonne.style.setProperty("transform", `translate(${sonneX.toFixed(ZIFFERN)}em,${sonneY.toFixed(ZIFFERN)}em)`);
+  const [mondX, mondY] = himmel.mondBei(ausklang(strecke(stand, ...mond.auf)));
+  teile.mond.style.setProperty("transform", `translate(${mondX.toFixed(ZIFFERN)}em,${mondY.toFixed(ZIFFERN)}em) rotate(${mond.dreh}deg)`);
   setzeSichtbar(teile.sonne, stand < sonne.bis);
   setzeSichtbar(teile.mond, stand > mond.ab);
 }
 
-function zeigeWelt(teile, orte, stand) {
-  const lage = spur(daten.kamera, stand);
-  verschiebe(teile.welt, lage);
+function zeigeWelt({ teile, orte, kamera, himmel }, stand) {
+  const { quer, tief, zoom } = kamera.weltBei(stand);
+  teile.welt.style.setProperty("transform", `translate(${quer.toFixed(LAGE_STELLEN)}em,${tief.toFixed(LAGE_STELLEN)}em) scale(${zoom.toFixed(ZOOM_STELLEN)})`);
   daten.tiefe.forEach((ebene) => {
     const element = teile[ebene.teil];
-    verschiebe(element, lage * ebene.faktor);
+    element.style.setProperty("transform", `translateX(${(kamera.querBei(stand) * ebene.faktor).toFixed(LAGE_STELLEN)}em)`);
     element.style.setProperty("color", farbe(ebene.farben, stand));
   });
-  orte.forEach((ort) => ort.style.setProperty("visibility", Math.abs(lage - Number(ort.dataset.x)) < daten.sichtweite ? "inherit" : "hidden"));
-  zeigeHimmel(teile, stand);
+  const links = kamera.linksBei(stand);
+  orte.forEach((ort) => ort.style.setProperty("visibility", Math.abs(links - Number(ort.dataset.x)) < daten.sichtweite ? "inherit" : "hidden"));
+  zeigeHimmel(teile, himmel, stand);
 }
 
 function standNamen(zeiten, stand) {
@@ -147,7 +136,9 @@ function standNamen(zeiten, stand) {
 function zeigeStaende(liste, stand) {
   liste.forEach(({ element, zeiten }) => {
     const namen = standNamen(zeiten, stand);
-    if (element.dataset.stand !== namen) element.setAttribute("data-stand", namen);
+    if ((element.dataset.stand ?? "") === namen) return;
+    if (namen) element.setAttribute("data-stand", namen);
+    else element.removeAttribute("data-stand");
   });
 }
 
@@ -174,31 +165,18 @@ function zeigeStatisten(statisten, stand) {
   statisten.forEach((element) => element.style.setProperty("transform", `rotate(${(Number(element.dataset.neigung) * hoert).toFixed(ZIFFERN)}deg)`));
 }
 
-function zeigeFenster(element, lage, stand) {
-  const offen = ausklang(strecke(stand, ...lage.ein)) * (1 - glatt(strecke(stand, ...lage.aus)));
-  element.style.setProperty("visibility", offen > SICHTBAR_AB ? "visible" : "hidden");
-  element.style.setProperty("transform", `translateX(${(-(1 - offen) * lage.weg).toFixed(ZIFFERN)}em) rotate(${((1 - offen) * lage.kipp).toFixed(ZIFFERN)}deg)`);
+function lageFuer(fassung) {
+  const { hoch, ...lage } = LAGEN[fassung];
+  return hoch && matchMedia(HOCHKANT_WIE_IN_DESKTOP_CSS).matches ? { ...lage, ...hoch } : lage;
 }
 
-function zeigeZettel(element, stand) {
-  const { ein, hoch, dreh, kipp } = daten.zettel;
-  const unten = ausklang(strecke(stand, ...ein));
-  element.style.setProperty("visibility", unten > SICHTBAR_AB ? "visible" : "hidden");
-  element.style.setProperty("transform", `translateY(${(-(1 - unten) * hoch).toFixed(ZIFFERN)}em) rotate(${(dreh + (1 - unten) * kipp).toFixed(ZIFFERN)}deg)`);
-}
-
-function setzeKlassen(fest, anteil) {
+function setzeKlassen(box) {
   const kopf = document.documentElement;
-  kopf.classList.toggle("fahrt-an", fest);
-  kopf.classList.toggle("fahrt-durch", anteil >= 0);
-  kopf.classList.toggle("fahrt-zu", anteil >= 1);
-}
-
-function blasenDerSection(section) {
-  return [...section.querySelectorAll('[data-teil="blase"]')].map((element) => {
-    const eintrag = daten.blasen.find((blase) => blase.id === element.dataset.blase);
-    return { ...eintrag, element, texte: [...element.querySelectorAll("p")] };
-  });
+  const oben = box.top <= 0;
+  const unten = box.bottom <= innerHeight;
+  kopf.classList.toggle("fahrt-an", oben && !unten);
+  kopf.classList.toggle("fahrt-durch", oben);
+  kopf.classList.toggle("fahrt-zu", unten);
 }
 
 function teileDerSection(section) {
@@ -220,14 +198,19 @@ function dieFiguren(section) {
 class Geschichte {
   constructor(section, fassung) {
     this.section = section;
-    this.lage = LAGEN[fassung];
+    this.fassung = fassung;
     this.staende = dieStaende(section);
     this.figuren = dieFiguren(section);
     this.statisten = [...section.querySelectorAll("[data-neigung]")];
     this.teile = teileDerSection(section);
-    this.buehne = this.teile.buehne;
-    this.blasen = blasenDerSection(section);
+    this.vorn = this.teile.vorn;
     this.orte = [...section.querySelectorAll("[data-x]")];
+    this.rahmen = section.querySelector(".f-r");
+    this.kamera = neueKamera(this.rahmen, this.teile.welt);
+    this.blasen = neueBlasen(section, this.kamera);
+    this.himmel = neuerHimmel({ "mass": this.kamera.mass, "uhr": this.teile.uhr, "sterne": [...this.teile.sterne.children], "schluss": this.teile.schluss });
+    this.bote = neuerBote(this.teile.bote, this);
+    this.fuehrungsdaten = { "g": 0, "x": 0, "y": 0, "w": 0, "rot": 0, "luft": 0, "nach": () => {} };
     this.weg = wegTabelle(daten.stuecke);
     this.medium = matchMedia(RUHIG_MEDIUM);
     this.ruhig = this.medium.matches;
@@ -242,80 +225,127 @@ class Geschichte {
 
   zeige(stand) {
     this.stand = stand;
-    this.blasen.forEach((blase) => zeigeBlase(blase, stand));
+    this.blasen.zeige(stand);
     zeigeUhr(this.teile, stand);
     zeigeOrt(this.teile, stand);
-    zeigeWelt(this.teile, this.orte, stand);
+    zeigeWelt(this, stand);
     zeigeStaende(this.staende, stand);
     zeigeFiguren(this.figuren, stand);
     zeigeStatisten(this.statisten, stand);
-    zeigeFenster(this.teile["hermes-fenster"], this.lage.fenster, stand);
-    zeigeZettel(this.teile.gastmahl, stand);
+    zeigeFenster(this.teile, this.lage.fenster, stand);
+    zeigeZettel(this.teile, this.lage.zettel, stand);
+    this.bote.zeige(stand);
+    if (this.teile.weiter) setzeDeckkraft(this.teile.weiter, 1 - strecke(stand, ...daten.weiter));
+    if (this.teile.scrollen) setzeDeckkraft(this.teile.scrollen, 1 - strecke(stand, ...daten.scrollen));
     setzeDeckkraft(this.teile.titel, 1 - strecke(stand, ...daten.titel));
     setzeDeckkraft(this.teile.schluss, strecke(stand, ...daten.schluss));
     klappe(this.teile.skip, this.fest && stand > daten.skip[0] && stand < daten.skip[1]);
   }
 
   schritt(jetzt) {
-    this.laeuft = false;
     const dt = Math.max(0, Math.min(daten.maxDt, (jetzt - this.zuletzt) / SEKUNDE_MS));
     this.zuletzt = jetzt;
     const neu = this.stand < 0 ? this.ziel : this.stand + (this.ziel - this.stand) * (1 - Math.exp(-dt * daten.gleiten));
     const stand = Math.abs(neu - this.ziel) < GLEICH ? this.ziel : neu;
     this.zeige(stand);
-    if (stand !== this.ziel) this.anfordern();
+    this.laeuft = stand !== this.ziel;
+    if (this.laeuft) this.naechstesBild();
+  }
+
+  naechstesBild() {
+    requestAnimationFrame((jetzt) => this.schritt(jetzt));
   }
 
   anfordern() {
     if (this.laeuft) return;
     this.laeuft = true;
     this.zuletzt = performance.now();
-    requestAnimationFrame((jetzt) => this.schritt(jetzt));
+    this.naechstesBild();
   }
 
   merkeRichtung() {
     if (Math.abs(scrollY - this.letzterStand) <= RICHTUNG_PX) return;
     this.rauf = scrollY < this.letzterStand;
     this.letzterStand = scrollY;
+    const { skip } = this.teile;
+    skip.classList.toggle("rauf", this.rauf);
+  }
+
+  messe() {
+    const { section, vorn } = this;
+    section.style.setProperty("--pa", `${section.getBoundingClientRect().top + scrollY + vorn.offsetTop}px`);
+    section.style.setProperty("--pl", `${Math.max(1, section.offsetHeight - this.teile.buehne.offsetHeight)}px`);
+    this.lage = lageFuer(this.fassung);
+    this.kamera.messe(this.lage);
+    this.blasen.messe(this.lage);
+    this.himmel.messe(this.lage);
+    this.bote.messe(this.lage);
   }
 
   lies() {
     const box = this.section.getBoundingClientRect();
     if (box.height === 0) return;
-    const anteil = -box.top / Math.max(1, box.height - this.buehne.offsetHeight);
+    const anteil = (-box.top - this.vorn.offsetTop) / Math.max(1, box.height - this.teile.buehne.offsetHeight);
     this.fest = anteil >= 0 && anteil < 1;
     const roh = standBei(this.weg, klemme(anteil));
     this.ziel = this.ruhig ? rastein(daten.ruhig, roh) : roh;
     this.merkeRichtung();
-    setzeKlassen(this.fest, anteil);
-    const drueber = Math.max(0, -this.buehne.getBoundingClientRect().top);
+    setzeKlassen(box);
+    const drueber = Math.max(0, -box.top - this.vorn.offsetTop - (box.height - this.teile.buehne.offsetHeight));
     blende(this.teile.vorn, 1 - strecke(drueber, 0, AUS_PX));
     if (this.ruhig || this.stand < 0) this.zeige(this.ziel);
     else this.anfordern();
   }
 
+  fuehrung() {
+    const bild = this.rahmen.getBoundingClientRect();
+    const section = this.section.getBoundingClientRect();
+    const { em } = this.kamera.mass;
+    const [links, oben, dreh, groesse] = this.bote.lageBei(this.stand);
+    const hoehe = innerHeight;
+    const von = klemme(1 - section.top / (FUEHRUNG.ein * hoehe));
+    const bis = klemme((section.bottom - FUEHRUNG.aus[0] * hoehe) / (FUEHRUNG.aus[1] * hoehe));
+    const fracht = this.bote.frachtBei(this.stand);
+    const ergebnis = Object.assign(this.fuehrungsdaten, { "g": von * bis, "x": bild.left + links * em, "y": bild.top + oben * em, "w": FUEHRUNG.fuss * em * groesse, "rot": dreh, "luft": this.bote.luftBei(this.stand) });
+    ergebnis.nach = (...ziel) => {
+      if (fracht <= FRACHT_MIN) return;
+      const [zielX, zielY, zielDreh, zielBreite] = ergebnis.g < IM_BILD ? [ergebnis.x, ergebnis.y, ergebnis.rot, ergebnis.w] : ziel;
+      this.bote.setze([(zielX - bild.left) / em, (zielY - bild.top) / em, zielDreh, zielBreite / (FUEHRUNG.fuss * em) * fracht]);
+    };
+    return ergebnis;
+  }
+
   ueberspringen() {
-    const box = this.section.getBoundingClientRect();
-    const ziel = this.rauf ? box.top + scrollY - innerHeight : box.bottom + scrollY;
-    scrollTo({ top: Math.max(0, ziel), behavior: "instant" });
+    const abschnitte = [...this.section.parentElement.querySelectorAll(":scope > section")];
+    const nachbar = abschnitte[abschnitte.indexOf(this.section) + (this.rauf ? -1 : 1)];
+    nachbar.scrollIntoView({ block: this.rauf ? "end" : "start", behavior: "instant" });
   }
 
   starte() {
     const neuLesen = () => this.lies();
+    const neuMessen = () => {
+      this.messe();
+      this.lies();
+    };
     document.addEventListener("scroll", neuLesen, { passive: true });
-    addEventListener("resize", neuLesen);
-    document.addEventListener(LANG_EVENT, () => this.zeige(this.stand));
+    addEventListener("resize", neuMessen);
+    document.fonts?.ready.then(neuMessen);
+    document.addEventListener(LANG_EVENT, () => {
+      this.messe();
+      this.zeige(this.stand);
+    });
     this.medium.addEventListener("change", () => {
       this.ruhig = this.medium.matches;
       this.lies();
     });
     this.teile.skip.addEventListener("click", () => this.ueberspringen());
+    this.messe();
     this.lies();
   }
 }
 
 export function starte(fassung) {
-  const section = document.querySelector(`[data-fassung="${fassung}"] section`);
+  const section = document.querySelector(`[data-geschichte="${fassung}"]`);
   if (!section) return null;
   const geschichte = new Geschichte(section, fassung);
   geschichte.starte();

@@ -15,6 +15,7 @@ import { zahlungsUmgebung } from "./nachbuchlauf-hilfen.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
+const HTTP_NICHT_ERREICHBAR = 503;
 const ANRUF = "call_nachholen7775";
 const CALLEE_BEIN = "cc_callee_nachholen7775";
 const EL_BEIN = "cc_el_nachholen7775";
@@ -66,15 +67,18 @@ END $$`;
 const SPERRE_ABRECHNUNG_ANHAENGEN = `CREATE TRIGGER test_speicher_gesperrt BEFORE INSERT OR UPDATE OR DELETE ON usage FOR EACH ROW EXECUTE FUNCTION test_speicher_gesperrt();
   CREATE TRIGGER test_speicher_gesperrt BEFORE INSERT OR UPDATE OR DELETE ON usage_event FOR EACH ROW EXECUTE FUNCTION test_speicher_gesperrt();
   CREATE TRIGGER test_speicher_gesperrt BEFORE UPDATE ON call FOR EACH ROW EXECUTE FUNCTION test_speicher_gesperrt()`;
-const SPERRE_ENDE_ANLEGEN = `CREATE FUNCTION test_speicher_gesperrt() RETURNS trigger LANGUAGE plpgsql AS $$
+const SPERRE_ENDE_ANLEGEN = `CREATE SEQUENCE test_ende_versuche;
+CREATE FUNCTION test_speicher_gesperrt() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path FROM CURRENT AS $$
 BEGIN
   IF (OLD.status = 'active' AND NEW.status IS DISTINCT FROM OLD.status) OR NEW.ended_at IS DISTINCT FROM OLD.ended_at THEN
+    PERFORM nextval('test_ende_versuche');
     RAISE EXCEPTION 'speicher gesperrt';
   END IF;
   RETURN NEW;
 END $$`;
 const SPERRE_ENDE_ANHAENGEN =
   "CREATE TRIGGER test_speicher_gesperrt BEFORE UPDATE ON call FOR EACH ROW EXECUTE FUNCTION test_speicher_gesperrt()";
+const ENDE_VERSUCHT_SQL = "SELECT is_called AS versucht FROM test_ende_versuche";
 const SPERRE_DURCHLASSEN = `CREATE OR REPLACE FUNCTION test_speicher_gesperrt() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   RETURN COALESCE(NEW, OLD);
@@ -84,7 +88,6 @@ const SPERRE_ENTFERNEN = `DROP TRIGGER IF EXISTS test_speicher_gesperrt ON usage
   DROP TRIGGER IF EXISTS test_speicher_gesperrt ON call;
   DROP FUNCTION IF EXISTS test_speicher_gesperrt()`;
 
-const abrechnungLog = (callId) => `[terminateAndBillCall] Settlement fehlgeschlagen (call=${callId}):`;
 const vorkommen = (text, teil) => text.split(teil).length - EINMAL;
 
 async function eigeneAdresse(sql) {
@@ -155,6 +158,7 @@ async function mitNachholAufbau(t, lauf) {
       sql,
       starte,
       stand: () => erste(ANRUF_STAND_SQL, [ANRUF]),
+      endeVersucht: async () => (await erste(ENDE_VERSUCHT_SQL, [])).versucht,
       kosten: async () => (await erste(KOSTEN_SQL, [BOOTSTRAP_TENANT_ID]))?.cent ?? 0,
       minuten: async () => (await sql(MINUTEN_SQL, [ANRUF])).rows.map((zeile) => zeile.minuten),
       auflegen: async (instanz) => {
@@ -242,8 +246,9 @@ test("7775-K8: scheitert beim Auflegen nur das Speichern des Endes, wird nichts 
     await lage.sql(SPERRE_ENDE_ANLEGEN);
     await lage.sql(SPERRE_ENDE_ANHAENGEN);
     try {
-      assert.equal(await lage.auflegen(a), HTTP_OK);
-      await lage.warte([a], async () => a.stdout.includes(abrechnungLog(ANRUF)) || Boolean((await lage.stand()).abgerechnet));
+      assert.equal(await lage.auflegen(a), HTTP_NICHT_ERREICHBAR);
+      await lage.warte([a], lage.endeVersucht);
+      await abgerechnetOderTakteVorbei(lage, a);
       const stand = await lage.stand();
       assert.equal(stand.status, "active", "das Ende ist nicht gespeichert");
       assert.equal(stand.abgerechnet, null, "ohne gespeichertes Ende wird der abgehobene Anruf nicht als abgerechnet markiert");

@@ -12,6 +12,8 @@ import {
 import { LANG_EVENT } from "../../lib/i18n.js";
 import { PAYMENT_PAGE_PATH } from "../../lib/routes.js";
 import { wireSprachwahl } from "../sprachwahl.js";
+import { ziehtUm } from "../umzug.js";
+import { beiRueckkehrAusZwischenspeicher } from "../zurueck-taste.js";
 
 const RECHECK_MIN_MS = 30_000;
 
@@ -38,7 +40,7 @@ function drawer({ select, draw }) {
   };
 }
 
-function drawAll() {
+export function drawAll() {
   if (lastResult) sections.forEach((drawSection) => drawSection(lastResult));
 }
 
@@ -124,11 +126,12 @@ function checkOnReturn() {
   reload();
 }
 
-document.addEventListener("visibilitychange", checkOnReturn);
-window.addEventListener("pageshow", (event) => {
-  if (event.persisted) checkOnReturn();
-});
+function start() {
+  document.addEventListener("visibilitychange", checkOnReturn);
+  beiRueckkehrAusZwischenspeicher(checkOnReturn);
+  wireSprachwahl(drawAll);
+  document.addEventListener(LANG_EVENT, reload);
+  reload();
+}
 
-wireSprachwahl(drawAll);
-document.addEventListener(LANG_EVENT, reload);
-reload();
+if (!ziehtUm()) start();

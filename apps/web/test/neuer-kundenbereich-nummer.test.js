@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
+import { CLIPBOARD_ALLOWED, CLIPBOARD_MISSING, CLIPBOARD_REFUSED, UNKNOWN_ADDRESS } from "./neue-seite-im-browser.js";
 import {
-  ANSWERS, DESKTOP, EMAIL, HELP_TARGET, IN_PAGE, LOGIN_TARGET, LONG_EMAIL, NUMBER, NUMBER_SHOWN, PAGE, PAYMENT_PATH, PHONE, SIGN_IN, SKIP,
-  SMALLEST_TOUCH_HEIGHT, SMALL_PHONE, account, answerStateWith, assertTranslated, clickLanguage, linkIsShown, lookWhen, notActivated, openPage, openWithNumber,
+  ANSWERS, COUNTRY_LABEL, DESKTOP, EMAIL, HELP_TARGET, IN_PAGE, LOGIN_TARGET, LONG_EMAIL, NUMBER, NUMBER_SHOWN, PAGE, PAYMENT_PATH, PHONE, SIGN_IN, SKIP,
+  SMALLEST_TOUCH_HEIGHT, SMALL_PHONE, TAB_AND_CLOCK, TEXT_BESIDE_NUMBER, account, answerStateWith, assertTranslated, clickLanguage,
+  comeBackAfterAMinute, countryIsShown, linkIsShown, lookWhen, notActivated, openPage, openWithNumber,
   signedOut, siteOrigin, startAccountSite, stopAccountSite, textIsShown, withTab,
 } from "./neuer-kundenbereich-im-browser.js";
 
-const PAGE_BEFORE = "/neu/404";
+const PAGE_BEFORE = UNKNOWN_ADDRESS;
 const CANCEL_WITHOUT_LOGIN = "/kuendigen";
 const CANCEL_IN_ACCOUNT = `${PAYMENT_PATH}#kuendigen`;
 const HALF = 0.5;
@@ -43,22 +45,6 @@ const WATCH_FOR_ACCOUNT_AREA = `if (location.pathname.startsWith("${PAGE}")) {
   requestAnimationFrame(lookEveryFrame);
   addEventListener("pagehide", look);
 }`;
-
-const RECORD_COPIED = `window.__kopiert = [];
-const copiedBySelection = () => {
-  const field = document.activeElement;
-  if (field && typeof field.selectionStart === "number") return field.value.slice(field.selectionStart, field.selectionEnd);
-  return String(getSelection());
-};`;
-const setClipboard = (value) => `Object.defineProperty(Navigator.prototype, "clipboard", { configurable: true, get: () => (${value}) });`;
-const CLIPBOARD_ALLOWED = `${RECORD_COPIED}
-${setClipboard("{ writeText: async (text) => { window.__kopiert.push(text); } }")}`;
-const CLIPBOARD_MISSING = `${RECORD_COPIED}
-${setClipboard("undefined")}
-document.execCommand = () => { window.__kopiert.push(copiedBySelection()); return true; };`;
-const CLIPBOARD_REFUSED = `${RECORD_COPIED}
-${setClipboard('{ writeText: async () => { throw new DOMException("denied", "NotAllowedError"); } }')}
-document.execCommand = () => false;`;
 
 const CLICK_COPY = `(() => {
   const button = [...document.querySelectorAll("button")].find((candidate) => candidate.checkVisibility() && /kopieren/i.test(candidate.innerText));
@@ -133,6 +119,43 @@ function numberTests() {
     await withTab({ reply: () => account({ accountEmail: null }) }, async (tab) => {
       const { texts } = await openWithNumber(tab);
       assert.deepEqual(texts.filter((text) => /@|\bnull\b|undefined/.test(text)), []);
+    });
+  });
+}
+
+function countryTests() {
+  for (const [country, german, english] of [["US", "USA", "US"], ["CA", "Kanada", "Canada"]]) {
+    test(`Bei der Nummer steht ihr Land: „${german}“, nach dem Umschalten auf Englisch „${english}“`, async () => {
+      await withTab({ reply: ({ language }) => account({ language, numberCountry: country }) }, async (tab) => {
+        await openWithNumber(tab);
+        await tab.until(`Bei der Nummer steht als Land „${german}“`, countryIsShown("de", country));
+
+        assert.ok(await tab.evaluate(clickLanguage("EN")), "Im Fuß ist kein Knopf „EN“ zu sehen");
+        await tab.until(`Bei der Nummer steht als Land „${english}“`, countryIsShown("en", country));
+        await tab.settle();
+        assert.doesNotMatch(await tab.evaluate(TEXT_BESIDE_NUMBER), new RegExp(`\\bLand\\b|\\b(USA|Kanada)\\b`), "Auf der englischen Seite steht das Land noch auf Deutsch");
+      });
+    });
+  }
+
+  test("Ist das Land der Nummer nicht bekannt, steht dazu nichts da, auch keine leere Zeile und kein Rest des vorigen Landes", async () => {
+    const unknown = ({ language }) => account({ language, numberCountry: null });
+    const assertNothingAboutCountry = async (tab) => {
+      const text = await tab.evaluate(TEXT_BESIDE_NUMBER);
+      for (const wrong of [COUNTRY_LABEL, /\bUSA?\b/, /\bnull\b|undefined/]) assert.doesNotMatch(text, wrong);
+    };
+    await withTab({ reply: unknown, beforeScripts: [TAB_AND_CLOCK] }, async (tab) => {
+      await openWithNumber(tab);
+      await assertNothingAboutCountry(tab);
+
+      answerStateWith(account);
+      await comeBackAfterAMinute(tab);
+      await tab.until("Sobald der Server das Land nennt, steht es da", countryIsShown("de", "US"));
+
+      answerStateWith(unknown);
+      await comeBackAfterAMinute(tab);
+      await tab.until("Nennt der Server kein Land mehr, ist die Zeile weg", `!${countryIsShown("de", "US")}`);
+      await assertNothingAboutCountry(tab);
     });
   });
 }
@@ -278,11 +301,12 @@ function viewTests() {
   }
 }
 
-describe("Neuer Kundenbereich /neu/app: Nummer, Weiterleitung ohne Abo, Anmelden, Fuß", { skip: SKIP }, () => {
+describe("Neuer Kundenbereich /app: Nummer, Weiterleitung ohne Abo, Anmelden, Fuß", { skip: SKIP }, () => {
   before(() => startAccountSite("neuer-kundenbereich-nummer-"));
   after(stopAccountSite);
 
   numberTests();
+  countryTests();
   copyTests();
   redirectTests();
   accessTests();

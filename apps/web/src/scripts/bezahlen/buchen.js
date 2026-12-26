@@ -1,16 +1,13 @@
-import { confirmCheckoutReady, startCheckoutSession } from "../../lib/api.js";
-import { t } from "../../lib/i18n.js";
-import { PLAN_CATALOG } from "../../lib/plans.js";
-import { ladeStripe } from "../../lib/stripe-laden.js";
+import { ApiError, HTTP_FORBIDDEN, HTTP_UNAUTHORIZED, confirmCheckoutReady, startCheckoutSession } from "../../lib/api.js";
+import { fuelleText, t } from "../../lib/i18n.js";
+import { ladeStripe, stripeAussehen } from "../../lib/stripe-laden.js";
+import { landNamen } from "../../lib/subscribe.js";
+import { meldeFokusWieEinEigenesFeld } from "./benutzung.js";
+import { fuehrtVomKaufWeg, nachAblehnung } from "./hindernisse.js";
 import { bereiteFormularVor, melde } from "./kaufformular.js";
+import { anmeldeAdresse, gewaehlterTarif, zeichneTarif } from "./seite.js";
 
-const STANDARD_TARIF = "business";
-
-function gewaehlterTarif() {
-  const slug = new URLSearchParams(location.search).get("tarif");
-  const finde = (gesucht) => PLAN_CATALOG.find((plan) => plan.slug === gesucht);
-  return finde(slug) ?? finde(STANDARD_TARIF);
-}
+const DAUERHAFT_ABGELEHNT = [HTTP_UNAUTHORIZED, HTTP_FORBIDDEN];
 
 function betraege({ lineItems, total }) {
   const monat = lineItems.filter((posten) => posten.recurring);
@@ -21,6 +18,27 @@ function betraege({ lineItems, total }) {
 
 function trageEin(werte) {
   for (const [id, betrag] of Object.entries(werte)) document.getElementById(id).textContent = betrag;
+}
+
+function steuerZusatz({ tax, total }) {
+  if (tax.status !== "ready") return t("buchen.steuerOffen");
+  const steuer = total.taxExclusive.minorUnitsAmount + total.taxInclusive.minorUnitsAmount;
+  return steuer > 0 ? t("buchen.steuerEnthalten") : "";
+}
+
+function trageKurzsatzEin({ plan, kontoEmail, werte: { betragMonat, betragSetup, betragHeute }, steuer }) {
+  const schluessel = kontoEmail ? "buchen.kurzAngemeldet" : "buchen.kurz";
+  fuelleText(document.getElementById("kurz"), schluessel, { tarif: plan.name, preis: betragMonat, setup: betragSetup, heute: betragHeute, steuer });
+}
+
+function trageNummernlandEin(nummernlaender) {
+  fuelleText(document.getElementById("nummernland"), "buchen.nummernland", { laender: landNamen(nummernlaender) });
+}
+
+function trageTarifEin(plan) {
+  zeichneTarif(plan);
+  document.getElementById("menge").textContent = t(plan.featured ? "tarif.proMenge" : "tarif.starterMenge");
+  for (const verweis of document.querySelectorAll("[data-anmelden]")) verweis.href = anmeldeAdresse(plan);
 }
 
 const gezeigteBetraege = () => ["betragMonat", "betragSetup", "betragHeute"].map((id) => document.getElementById(id).textContent).join();
@@ -36,66 +54,119 @@ async function haltZustimmungFest(actions, angaben) {
       throw fehler;
     }
   });
-  if (ergebnis.type !== "error") return true;
-  console.error("[bezahlen]", serverFehler ?? ergebnis.error);
-  return false;
+  if (ergebnis.type !== "error") return null;
+  const fehler = serverFehler ?? ergebnis.error;
+  console.error("[bezahlen]", fehler);
+  return fehler;
 }
 
-async function bezahle({ actions, zeige, fassung }, { name, email }) {
-  const gezeigt = gezeigteBetraege();
-  const karte = await actions.validateElements();
-  if (karte.type === "error") return melde("zahlungsHinweis", karte.error.message);
+const meldeAktuell = (kauf, id, text) => !kauf.verworfen() && melde(id, text);
+
+async function bestaetige(kauf, { name, email }, gezeigt) {
+  const { actions, zeige } = kauf;
   if (name !== null) {
     const benannt = await actions.updateIndividualName(name);
-    if (benannt.type === "error") return melde("kaufMeldung", benannt.error.message);
+    if (benannt.type === "error") return meldeAktuell(kauf, "kaufMeldung", benannt.error.message);
   }
-  if (!(await haltZustimmungFest(actions, { email, fassung }))) return melde("kaufMeldung", t("buchen.nichtGeklappt"));
   if (!zeige(actions.getSession())) return false;
   if (gezeigteBetraege() !== gezeigt) return melde("kaufMeldung", t("buchen.betragGeaendert"));
   const ergebnis = await actions.confirm({ email });
-  if (ergebnis.type === "error") return melde("zahlungsHinweis", ergebnis.error.message);
+  if (ergebnis.type === "error") return meldeAktuell(kauf, "zahlungsHinweis", ergebnis.error.message);
   return true;
 }
 
-async function oeffneKasse(plan, zeigeAnsicht) {
-  const { clientSecret, publishableKey, email, zustimmung } = await startCheckoutSession(plan.slug);
+async function bezahle(kauf, angaben) {
+  const { actions } = kauf;
+  const gezeigt = gezeigteBetraege();
+  const karte = await actions.validateElements();
+  if (kauf.verworfen()) return false;
+  if (karte.type === "error") return melde("zahlungsHinweis", karte.error.message);
+  const ablehnung = await haltZustimmungFest(actions, { kasse: kauf.kasse, email: angaben.email, fassung: kauf.fassung() });
+  if (kauf.verworfen()) return false;
+  if (ablehnung) return nachAblehnung(ablehnung, { kauf, ansicht: kauf.ansicht, neueKasse: () => buchen(kauf.ansicht) });
+  return bestaetige(kauf, angaben, gezeigt);
+}
+
+let verwerfeKasse = () => {};
+
+async function zeigeBestellung(plan, sitzung, ansicht) {
+  const { kasse, clientSecret, publishableKey, email, zustimmung, nummernlaender } = sitzung;
   const Stripe = await ladeStripe();
-  const kasse = Stripe(publishableKey).initCheckoutElementsSdk({ clientSecret });
-  const geladen = await kasse.loadActions();
+  const checkout = Stripe(publishableKey).initCheckoutElementsSdk({ clientSecret, elementsOptions: stripeAussehen() });
+  const geladen = await checkout.loadActions();
   if (geladen.type !== "success") throw new Error(geladen.error.message);
 
   let zahlungsfeld = null;
-  let abgebrochen = false;
-  const zeige = (sitzung) => {
-    if (abgebrochen) return false;
-    const werte = betraege(sitzung);
+  let verworfen = false;
+  verwerfeKasse = () => {
+    verworfen = true;
+    zahlungsfeld?.destroy();
+    zahlungsfeld = null;
+  };
+  const gibAuf = (grund) => {
+    verwerfeKasse();
+    ansicht.zeige(grund);
+  };
+  const zeige = (stand) => {
+    if (verworfen) return false;
+    const werte = betraege(stand);
     if (!werte) {
-      abgebrochen = true;
-      zahlungsfeld?.destroy();
       trageEin({ betragMonat: "", betragSetup: "", betragHeute: "" });
       document.getElementById("tarifName").textContent = "";
-      zeigeAnsicht("nichtMoeglich");
+      gibAuf("nichtMoeglich");
       return false;
     }
     trageEin(werte);
+    trageKurzsatzEin({ plan, kontoEmail: email, werte, steuer: steuerZusatz(stand) });
     return true;
   };
-  kasse.on("change", zeige);
+  checkout.on("change", zeige);
   if (!zeige(geladen.actions.getSession())) return;
 
-  const kauf = { actions: geladen.actions, zeige, fassung: zustimmung.fassung };
+  let { fassung } = zustimmung;
+  const kauf = {
+    actions: geladen.actions,
+    zeige,
+    verworfen: () => verworfen,
+    ansicht,
+    kasse,
+    fassung: () => fassung,
+    merkeFassung: (neue) => {
+      fassung = neue;
+    },
+  };
   bereiteFormularVor({ kontoEmail: email, zustimmungText: zustimmung.text, bezahle: (angaben) => bezahle(kauf, angaben) });
-  document.getElementById("tarifName").textContent = plan.name;
-  zeigeAnsicht("bestellung");
-  zahlungsfeld = kasse.createPaymentElement({ wallets: { link: "never" } });
-  zahlungsfeld.mount("#zahlungsfeld");
+  trageNummernlandEin(nummernlaender);
+  trageTarifEin(plan);
+  ansicht.zeige("bestellung");
+  zahlungsfeld = checkout.createPaymentElement({ wallets: { link: "never" } });
+  zahlungsfeld.on("loaderror", ({ error }) => {
+    console.error("[bezahlen]", error);
+    gibAuf("zahlungLaedtNicht");
+  });
+  const ort = document.getElementById("zahlungsfeld");
+  meldeFokusWieEinEigenesFeld(zahlungsfeld, ort);
+  zahlungsfeld.mount(ort);
 }
 
-export async function buchen(zeigeAnsicht) {
+export async function buchen(ansicht) {
+  verwerfeKasse();
+  ansicht.zeige("laden");
+  const plan = gewaehlterTarif();
+  let sitzung;
   try {
-    await oeffneKasse(gewaehlterTarif(), zeigeAnsicht);
+    sitzung = await startCheckoutSession(plan.slug);
+  } catch (fehler) {
+    if (await fuehrtVomKaufWeg(fehler, ansicht)) return;
+    console.error("[bezahlen]", fehler);
+    const dauerhaft = fehler instanceof ApiError && DAUERHAFT_ABGELEHNT.includes(fehler.status);
+    ansicht.zeige(dauerhaft ? "nichtMoeglich" : "zahlungLaedtNicht");
+    return;
+  }
+  try {
+    await zeigeBestellung(plan, sitzung, ansicht);
   } catch (fehler) {
     console.error("[bezahlen]", fehler);
-    zeigeAnsicht("nichtMoeglich");
+    ansicht.zeige("zahlungLaedtNicht");
   }
 }

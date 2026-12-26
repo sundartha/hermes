@@ -41,6 +41,19 @@ function textTeile(wert) {
   return [];
 }
 
+test("Wörterbuch: Englisch und Deutsch haben genau dieselben Schlüssel, und kein Eintrag ist leer", () => {
+  assert.deepEqual(Object.keys(STRINGS.de).sort(), Object.keys(STRINGS.en).sort());
+  for (const sprache of SPRACHEN) {
+    const leere = Object.entries(STRINGS[sprache]).filter(([, wert]) => textTeile(wert).join("").trim() === "");
+    assert.deepEqual(leere, [], `STRINGS.${sprache} hat leere Einträge`);
+  }
+});
+
+test("§ 312k: Der Wortlaut des Kündigungsknopfs steht in keinem deutschen Text des Wörterbuchs", () => {
+  const treffer = Object.entries(STRINGS.de).filter(([, wert]) => textTeile(wert).some((teil) => teil.includes(CANCEL_BUTTON_LABEL)));
+  assert.deepEqual(treffer, [], "Der gesetzlich vorgegebene Wortlaut darf nicht übersetzbar im Wörterbuch stehen");
+});
+
 function schluesselDesAltenWoerterbuchsInI18n() {
   const quelltext = readFileSync(I18N_SOURCE, "utf8");
   return new Set([...quelltext.matchAll(SCHLUESSEL_IM_QUELLTEXT)].map((treffer) => treffer[1] ?? treffer[2] ?? treffer[3]));
@@ -86,6 +99,6 @@ test("Kopf, Fuß und Seite für unbekannte Adressen haben ihre Texte in rahmen.j
   const unterseiten = datei("unterseiten");
   for (const sprache of SPRACHEN) {
     assert.ok(Object.keys(rahmen[sprache]).length > 0, `texte/rahmen.js hat keine ${sprache}-Texte für Kopf und Fuß`);
-    assert.ok(Object.keys(unterseiten[sprache]).length > 0, `texte/unterseiten.js hat keine ${sprache}-Texte für /neu/404`);
+    assert.ok(Object.keys(unterseiten[sprache]).length > 0, `texte/unterseiten.js hat keine ${sprache}-Texte für die Seite unbekannter Adressen`);
   }
 });

@@ -23,7 +23,6 @@ const CALL_ID = "call_boot_rearm";
 const FRISTEN_TAKT_MS = 40;
 
 const CONV_ID = CONVERSATION_DONE_WITH_ANALYSIS.conversation_id;
-const PROVIDER_SUMMARY = CONVERSATION_DONE_WITH_ANALYSIS.analysis.transcript_summary;
 
 async function startResultMock() {
   const requests = [];
@@ -64,7 +63,7 @@ function activeElCallSeed() {
   });
 }
 
-test("EL-BOOT-REARM: ein aktiver EL-Call mit conversation_id wird nach dem Boot fertiggestellt (Transkript+Zusammenfassung, Status verlaesst 'active')", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("EL-BOOT-REARM: ein aktiver EL-Call mit conversation_id wird nach dem Boot als gefuehrtes Gespraech beendet, ohne den Text von ElevenLabs zu uebernehmen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const mock = await startResultMock();
   const srv = await starteHermesAufPglite({
     env: { ELEVENLABS_API_BASE: mock.url, ELEVENLABS_API_KEY: "test-key", FRISTEN_TAKT_MS: String(FRISTEN_TAKT_MS) },
@@ -82,12 +81,9 @@ test("EL-BOOT-REARM: ein aktiver EL-Call mit conversation_id wird nach dem Boot 
       mock.requests.some((anfrage) => anfrage.url.includes(CONV_ID)),
       "der Anbieter wurde nach dem Boot ueberhaupt nach dem Ergebnis gefragt - ohne Re-Arm bleibt die Attrappe unberuehrt",
     );
-    assert.notEqual(call.status, "active", "der Boot-Re-Arm muss den liegen gebliebenen Anruf terminalisieren");
-    assert.equal(
-      call.summary,
-      PROVIDER_SUMMARY,
-      "die ECHTE Zusammenfassung des Anbieters muss ankommen, nicht nur irgendein Status-Wechsel (Max-Dauer-Cap allein wuerde das NICHT liefern)",
-    );
+    assert.equal(call.status, "completed", "ElevenLabs meldet das Gespraech als fertig, also endet der liegen gebliebene Anruf als gefuehrt");
+    assert.equal(call.failureReason ?? null, null);
+    assert.equal(call.summary, null, "die Kurzfassung von ElevenLabs steht nicht am Anruf");
   } finally {
     await srv.stop();
     await mock.close();

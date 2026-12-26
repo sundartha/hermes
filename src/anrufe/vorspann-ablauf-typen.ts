@@ -1,7 +1,7 @@
 import type { setzeHoechstdauerAbAbheben } from "../billing/eingang.ts";
 import type { MinutenJeTarif } from "../konfiguration/minuten-je-tarif.ts";
 import type { Endespeicher } from "./anruf-abschluss.ts";
-import type { hangUpForCall } from "./call-termination.ts";
+import type { MeldeErledigt } from "./ende-anspruch.ts";
 import type { LeitungAuflegen } from "./leitung-auflegen.ts";
 import type { vermerkeUebergabeGescheitert } from "./inbound-uebergabe-gescheitert.ts";
 import type { Bein, VorspannZustand, makeVorspannBruecke } from "./vorspann-bruecke.ts";
@@ -33,6 +33,7 @@ export interface Zustand extends VorspannZustand {
 }
 
 export interface Zeile extends Omit<Zustand, "stand" | "aufgelegt"> {
+  text: string;
   stand: Record<string, number>;
   aufgelegt: string[];
 }
@@ -98,7 +99,7 @@ export interface BeinRef extends ZustandsRef {
 }
 
 export interface ZustandsAblage {
-  anlegen: (zeile: ZustandsRef & { token: string; text: string; ttlMs: number }) => Promise<unknown>;
+  anlegen: (zeile: ZustandsRef & Partial<Zeile> & { token: string; text: string; ttlMs: number }) => Promise<unknown>;
   loesche: (ref: ZustandsRef) => Promise<unknown>;
   lade: (ref: ZustandsRef) => Promise<Zeile | null | undefined>;
   entnimm: (ref: ZustandsRef) => Promise<Zeile | null | undefined>;
@@ -112,8 +113,6 @@ export interface ZustandsAblage {
 
 export type Uebergabe = Parameters<typeof vermerkeUebergabeGescheitert>[1]["inboundBridges"];
 
-export type Ergebnisabruf = Parameters<typeof hangUpForCall>[0]["awaitAndPersistInboundElResult"];
-
 export type Abhaengigkeiten = Omit<Behandlung, "voiceControl" | "store" | "logFehler" | "call" | "beiAufgelegt" | "ereignis" | "vomElBein" | "now"> & {
   voiceControl: (provider: string | undefined) => Steuerung;
   store: Speicher;
@@ -123,7 +122,6 @@ export type Abhaengigkeiten = Omit<Behandlung, "voiceControl" | "store" | "logFe
   inboundBridges: Uebergabe;
   auflegen: LeitungAuflegen;
   ausgehendGesperrt: () => boolean | Promise<boolean>;
-  awaitAndPersistInboundElResult: Ergebnisabruf;
   now: () => number;
 };
 
@@ -154,6 +152,8 @@ export interface EreignisAuftrag extends Auftrag {
   zugang: Zugang;
   ereignis: Ereignis;
   vomElBein: boolean;
+  endeUm?: string | undefined;
+  meldeErledigt?: MeldeErledigt | undefined;
 }
 
 export interface Aufgelegt {
@@ -163,13 +163,17 @@ export interface Aufgelegt {
   ereignis?: Ereignis;
   abgehoben?: boolean;
   aufgelegt?: Set<Bein>;
+  legeZurueck?: (() => Promise<void>) | undefined;
+  endeUm?: string | undefined;
+  meldeErledigt?: MeldeErledigt | undefined;
 }
 
 export interface Anfrage {
   call: Anruf;
   ereignis: Ereignis;
   zugang: Zugang;
-  nachLesen?: () => void;
+  meldeErledigt?: MeldeErledigt | undefined;
+  endeUm?: string | undefined;
 }
 
 export type LadeZustand = (call: Bezug) => Promise<Zustand | null | undefined>;

@@ -1,21 +1,26 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { bausteinPruefung, karteAus, zuordnung } from "../../tools/bausteine.mjs";
+import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 import { KARTE, echteKarte } from "../helpers/bausteinkarte.js";
 
 const WURZEL = fileURLToPath(new URL("../../", import.meta.url));
 const SPEICHER = "speicher";
 const EINGANG = "src/store.js";
-const AUDIT_DATEIEN = ["src/audit-store.js", "src/durable-audit.js"];
+const AUDIT_UMZUG = [
+  { frueher: "src/audit-store.js", jetzt: "src/store/audit-store.js" },
+  { frueher: "src/durable-audit.js", jetzt: "src/store/durable-audit.js" },
+];
+const AUDIT_DATEIEN = AUDIT_UMZUG.map(({ jetzt }) => jetzt);
+const FRUEHERE_AUDIT_DATEIEN = AUDIT_UMZUG.map(({ frueher }) => frueher);
+const QUELLEN = ["src/store/", "src/store.js", "src/db/"];
 const NUTZER = "src/anrufe/eingang.ts";
 const UNTERDRUECKUNGEN = "eslint-suppressions.json";
-const KIND_FRIST_MS = 60_000;
-const GROSSE_AUSGABE = 268_435_456;
+const ZEITGRENZE = { timeout: 120_000 };
 
 const roh = echteKarte();
 const karte = karteAus(roh);
@@ -27,11 +32,11 @@ function importBefunde(von, nach) {
   return [...eingaenge, ...richtung];
 }
 
-function importeAmEingangVorbei() {
-  const lauf = spawnSync(
-    join(WURZEL, "node_modules/.bin/depcruise"),
-    ["src", "--no-config", "--include-only", "^src", "--output-type", "json"],
-    { cwd: WURZEL, encoding: "utf8", maxBuffer: GROSSE_AUSGABE, timeout: KIND_FRIST_MS },
+async function importeAmEingangVorbei() {
+  const lauf = await skriptLauf(
+    "depcruise",
+    [join(WURZEL, "node_modules/.bin/depcruise"), "src", "--no-config", "--include-only", "^src", "--output-type", "json"],
+    { cwd: WURZEL },
   );
   assert.equal(lauf.status, 0, `depcruise lief nicht durch:\n${lauf.stderr}`);
   const { modules } = JSON.parse(lauf.stdout);
@@ -61,8 +66,8 @@ test("Speicher-Eingang: importiert ein Bereich src/store.js, meldet die Prüfung
   assert.deepEqual(importBefunde(NUTZER, EINGANG), []);
 });
 
-test("Speicher-Eingang: keine Datei in src/ außerhalb des Speichers, auch nicht der Start, importiert eine Speicherdatei außer src/store.js", () => {
-  assert.deepEqual(importeAmEingangVorbei(), [], `diese Importe müssen über ${EINGANG} laufen`);
+test("Speicher-Eingang: keine Datei in src/ außerhalb des Speichers, auch nicht der Start, importiert eine Speicherdatei außer src/store.js", ZEITGRENZE, async () => {
+  assert.deepEqual(await importeAmEingangVorbei(), [], `diese Importe müssen über ${EINGANG} laufen`);
 });
 
 test("Speicher-Eingang: src/store.js reicht makeAuditStore und makeDurableAudit als Funktionen weiter", async () => {
@@ -71,7 +76,25 @@ test("Speicher-Eingang: src/store.js reicht makeAuditStore und makeDurableAudit 
   assert.equal(typeof fassade.makeDurableAudit, "function", "src/store.js liefert makeDurableAudit nicht");
 });
 
-test("Speicher-Eingang: src/audit-store.js braucht keine ESLint-Unterdrückung mehr", () => {
+test("Speicher-Eingang: die Audit-Dateien brauchen weder am alten noch am neuen Ort eine ESLint-Unterdrückung", () => {
   const unterdrueckt = JSON.parse(readFileSync(join(WURZEL, UNTERDRUECKUNGEN), "utf8"));
-  assert.deepEqual(Object.keys(unterdrueckt).filter((datei) => AUDIT_DATEIEN.includes(datei)), []);
+  const audit = [...FRUEHERE_AUDIT_DATEIEN, ...AUDIT_DATEIEN];
+  assert.deepEqual(Object.keys(unterdrueckt).filter((datei) => audit.includes(datei)), []);
+});
+
+for (const { frueher, jetzt } of AUDIT_UMZUG) {
+  test(`Speicher-Umzug: ${frueher} liegt jetzt in ${jetzt}`, () => {
+    assert.ok(existsSync(join(WURZEL, jetzt)), `${jetzt} fehlt`);
+    assert.ok(!existsSync(join(WURZEL, frueher)), `${frueher} gibt es noch, die Datei gehört nach ${jetzt}`);
+  });
+}
+
+test("Speicher-Umzug: speicher.quellen sind genau src/store/, src/store.js und src/db/", () => {
+  assert.deepEqual(speicher.quellen, QUELLEN);
+});
+
+test("Speicher-Umzug: javascriptBestand nennt die Audit-Dateien am neuen Ort", () => {
+  const bestand = roh.javascriptBestand;
+  assert.deepEqual(AUDIT_DATEIEN.filter((pfad) => !bestand.includes(pfad)), [], "javascriptBestand muss die neuen Pfade nennen");
+  assert.deepEqual(FRUEHERE_AUDIT_DATEIEN.filter((pfad) => bestand.includes(pfad)), [], "javascriptBestand nennt noch die alten Pfade");
 });

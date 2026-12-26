@@ -1,0 +1,15 @@
+/* Der fliegende Flügel der Desktop-Fassung, nach vorlage/desktop (saal.css). Er liegt unter der Cookie-Karte und über
+   allem anderen. */
+body > .flug {
+  position: fixed;
+  z-index: 20;
+}
+
+.flug-an [data-fassung="desktop"] .sw-fluegel {
+  visibility: hidden;
+}
+
+/* Der Flügel im Logo ist hier größer (rahmen.css), also auch die Lücke, die der Name schließt. */
+.flug-los .kopf .marke picture {
+  margin-right: calc(-0.625 * var(--e));
+}

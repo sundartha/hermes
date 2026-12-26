@@ -1,5 +1,5 @@
 ---
-// Ein Telefon mit Ruhebild, Anruf (Ablehnen/Annehmen) und Gespräch. Es ist 14,5 × 30 groß, h ist seine Höhe in em des Ortes.
+// Ein Telefon mit Ruhebild, Anruf (Ablehnen/Annehmen) und Gespräch (Stumm, Tastatur, Lautsprecher, Auflegen). Es ist 14,5 × 30 groß, h ist seine Höhe in em des Ortes.
 import Text from "./Text.astro";
 
 const { teil, lage, name, nameSchluessel, unter, unterSchluessel, live, bild, rund, ton, uhr } = Astro.props;
@@ -8,7 +8,16 @@ const schritt = h / 30;
 const halter = `left:${x}em;top:${y}em;width:${(schritt * 14.5).toFixed(3)}em;height:${h}em`;
 const telefon = `font-size:${schritt.toFixed(4)}em;--ton:${ton}`;
 const bilder = "/assets/gestaltung/geschichte/";
+const masse = {
+  "reel-fluegel.png": { width: 434, height: 657 },
+  "bueste-cleopatra.png": { width: 930, height: 1140 },
+};
 const hoerer = "M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z";
+const knoepfe = [
+  "M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z",
+  [6, 12, 18].flatMap((oben) => [6, 12, 18].map((links) => `M${links - 1.9},${oben}a1.9,1.9 0 1 0 3.8,0a1.9,1.9 0 1 0 -3.8,0z`)).join(""),
+  "M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z",
+];
 ---
 
 <div class="fp-halter" data-teil={teil} style={halter}>
@@ -21,14 +30,17 @@ const hoerer = "M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36
         <div class="fp-ruf">
           <b>{nameSchluessel ? <Text schluessel={nameSchluessel} /> : name}</b>
           <p class="fp-unter">{unterSchluessel ? <Text schluessel={unterSchluessel} /> : unter}</p>
-          <p class="fp-live"><img src={`${bilder}reel-fluegel.png`} alt="" loading="lazy" /><Text schluessel={live} /></p>
-          <span class:list={["fp-bild", { "fp-rund": rund }]}><img src={`${bilder}${bild}`} alt="" loading="lazy" /></span>
+          <p class="fp-live"><img src={`${bilder}reel-fluegel.png`} {...masse["reel-fluegel.png"]} alt="" loading="lazy" /><Text schluessel={live} /></p>
+          <span class:list={["fp-bild", { "fp-rund": rund }]}><img src={`${bilder}${bild}`} {...masse[bild]} alt="" loading="lazy" /></span>
           <p class="fp-pegel"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></p>
           <div class="fp-ein">
             <span><i class="rot"><svg viewBox="0 0 24 24"><path d={hoerer} /></svg></i><Text schluessel="tag.ablehnen" /></span>
             <span><i class="gruen"><svg viewBox="0 0 24 24"><path d={hoerer} /></svg></i><Text schluessel="tag.annehmen" /></span>
           </div>
-          <div class="fp-akt"><i class="rot"><svg viewBox="0 0 24 24"><path d={hoerer} /></svg></i></div>
+          <div class="fp-akt">
+            <p>{knoepfe.map((zeichen) => <i><svg viewBox="0 0 24 24"><path d={zeichen} /></svg></i>)}</p>
+            <i class="rot"><svg viewBox="0 0 24 24"><path d={hoerer} /></svg></i>
+          </div>
         </div>
         <p class="fp-st"><span>{uhr}</span></p>
         <i class="fp-insel"></i><i class="fp-strich"></i>

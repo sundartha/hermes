@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
+import { STRIPE_GRUNDUMGEBUNG_SCHLUESSEL, STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH } from "../gemeinsam/erfundene-geheimnisse.js";
 import { mitTelemetrie, zaehlerPunkte } from "../gemeinsam/anbieter-messung-export.mjs";
 import { antwortetNie, mitKurzerFrist } from "../gemeinsam/kurze-antwortfrist.mjs";
 import {
@@ -36,6 +37,7 @@ const RECHNUNG_ANGEZEIGT = Object.freeze({
   currency: "eur",
   status: "paid",
   pdfUrl: "https://pay.stripe.test/in_bezahlt/pdf",
+  dueCents: null,
 });
 
 async function standBei(stripe, optionen = {}) {
@@ -67,15 +69,28 @@ test("Laufendes Starter-Abo: Tarif, Preis, nächste Abbuchung, Karte und Rechnun
       scheduledChange: null,
       nextCharge: { amountCents: STARTER_MIT_STEUER, currency: "eur", at: PERIODE.ende },
     },
-    paymentMethod: { type: "card", last4: "4242" },
+    paymentMethod: { id: "pm_visa", type: "card", last4: "4242" },
     invoices: [
       RECHNUNG_ANGEZEIGT,
       { ...RECHNUNG_ANGEZEIGT, createdAt: VORPERIODE, pdfUrl: "https://pay.stripe.test/in_guthaben/pdf" },
     ],
+    publishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
   });
   const schreibend = stripe.aufrufe.filter(({ methode, name }) => methode !== "GET" && name !== STRIPE_AUFRUF.VORSCHAU);
   assert.deepEqual(schreibend, [], "Ansehen ändert bei Stripe nichts");
 });
+
+for (const { fall, veroeffentlichbarerSchluessel, erwartet } of [
+  { fall: "ist eingestellt", veroeffentlichbarerSchluessel: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH, erwartet: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH },
+  { fall: "fehlt", veroeffentlichbarerSchluessel: "", erwartet: null },
+]) {
+  test(`Der veröffentlichbare Schlüssel für Stripe.js ${fall}: der Stand nennt ${erwartet ? "ihn" : "null und kommt trotzdem"}, den geheimen Schlüssel nie`, async () => {
+    const stand = await gelesenerStand(stripeMit({ abos: [abo()] }), { veroeffentlichbarerSchluessel });
+    assert.equal(stand.publishableKey, erwartet);
+    assert.equal(stand.subscription.planSlug, "starter");
+    assert.ok(!JSON.stringify(stand).includes(STRIPE_GRUNDUMGEBUNG_SCHLUESSEL), "der geheime Schlüssel steht in der Antwort");
+  });
+}
 
 test("Rechnungen: Entwürfe und stornierte fehlen, bezahlte, offene und uneinbringliche stehen in der Liste", async () => {
   const rechnungen = ["draft", "open", "paid", "uncollectible", "void"].map((status) => rechnung({ id: `in_${status}`, status }));
@@ -144,14 +159,41 @@ test("Zahlung offen: der Stand kommt mit zahlung_offen und der offenen Rechnung,
   assert.equal(subscription.zustand, "zahlung_offen");
   assert.equal(subscription.planSlug, "starter");
   assert.equal(subscription.nextCharge, null, "den fälligen Betrag zeigt die offene Rechnung");
-  assert.deepEqual(invoices, [{ ...RECHNUNG_ANGEZEIGT, status: "open", pdfUrl: "https://pay.stripe.test/in_offen/pdf" }]);
+  assert.deepEqual(invoices, [{ ...RECHNUNG_ANGEZEIGT, status: "open", pdfUrl: "https://pay.stripe.test/in_offen/pdf", dueCents: STARTER_MIT_STEUER }]);
 });
 
+test("Zahlung offen, ein Teil der Rechnung ist schon bezahlt: dueCents nennt nur den Rest, denn nur den bucht Stripe noch ab", async () => {
+  const REST = 394;
+  const teilweise = rechnung({ status: "open", amount_paid: STARTER_MIT_STEUER - REST, amount_remaining: REST });
+  const { invoices } = await gelesenerStand(stripeMit({ abos: [abo({ status: "past_due" })], rechnungen: [teilweise] }));
+  assert.deepEqual(invoices.map(({ amountCents, dueCents }) => ({ amountCents, dueCents })), [{ amountCents: STARTER_MIT_STEUER, dueCents: REST }]);
+});
+
+const vomAbo = (subscription) => ({ type: "subscription_details", subscription_details: { subscription } });
+const NICHT_FAELLIG = [
+  { fall: "die Rechnung gehört zu einem früheren Abo", abo: { status: "past_due" }, rechnung: { status: "open", parent: vomAbo("sub_frueher") } },
+  { fall: "die Rechnung gehört zu keinem Abo", abo: { status: "past_due" }, rechnung: { status: "open", parent: null } },
+  { fall: "die Rechnung gilt als uneinbringlich", abo: { status: "past_due" }, rechnung: { status: "uncollectible" } },
+  { fall: "das Abo ist aktiv, die Lastschrift ist noch unterwegs", abo: { status: "active" }, rechnung: { status: "open" } },
+  {
+    fall: "es ist die Rechnung eines unbezahlten Wechsels zu Pro, die ein neues Zahlungsmittel storniert",
+    abo: { status: "past_due", latest_invoice: "in_wechsel", pending_update: { expires_at: FOLGEPERIODE.beginn } },
+    rechnung: { id: "in_wechsel", status: "open" },
+  },
+];
+
+for (const { fall, abo: felder, rechnung: angaben } of NICHT_FAELLIG) {
+  test(`Unbezahlte Rechnung, aber ${fall}: sie steht in der Liste ohne dueCents, denn ein neues Zahlungsmittel bezahlt sie nicht`, async () => {
+    const { invoices } = await gelesenerStand(stripeMit({ abos: [abo(felder)], rechnungen: [rechnung(angaben)] }));
+    assert.deepEqual(invoices.map(({ status, dueCents }) => ({ status, dueCents })), [{ status: angaben.status, dueCents: null }]);
+  });
+}
+
 const ZAHLUNGSMITTEL = [
-  { fall: "Karte am Abo geht vor Karte am Kunden", amAbo: VISA.id, amKunden: MASTERCARD.id, erwartet: { type: "card", last4: "4242" } },
-  { fall: "ohne Karte am Abo gilt die des Kunden", amAbo: null, amKunden: MASTERCARD.id, erwartet: { type: "card", last4: "5555" } },
-  { fall: "Lastschrift", amAbo: LASTSCHRIFT.id, erwartet: { type: "sepa_debit", last4: "3000" } },
-  { fall: "PayPal hat keine letzten vier Stellen", amAbo: PAYPAL.id, erwartet: { type: "paypal", last4: null } },
+  { fall: "Karte am Abo geht vor Karte am Kunden", amAbo: VISA.id, amKunden: MASTERCARD.id, erwartet: { id: "pm_visa", type: "card", last4: "4242" } },
+  { fall: "ohne Karte am Abo gilt die des Kunden", amAbo: null, amKunden: MASTERCARD.id, erwartet: { id: "pm_mastercard", type: "card", last4: "5555" } },
+  { fall: "Lastschrift", amAbo: LASTSCHRIFT.id, erwartet: { id: "pm_sepa", type: "sepa_debit", last4: "3000" } },
+  { fall: "PayPal hat keine letzten vier Stellen", amAbo: PAYPAL.id, erwartet: { id: "pm_paypal", type: "paypal", last4: null } },
   { fall: "keines hinterlegt", amAbo: null, erwartet: null },
 ];
 
@@ -189,7 +231,7 @@ test("Fremde Kennungen in der Anfrage haben keine Wirkung: gleiche Antwort, Stri
 test("Noch nie gekauft, kein Stripe-Kunde: leerer Stand ohne Stripe-Aufruf", async () => {
   const stripe = stripeMit({});
   const stand = await gelesenerStand(stripe, { kundeBeiStripe: false, kontoStatus: "suspended", kopie: { zustand: "ohne_abo" } });
-  assert.deepEqual(stand, { subscription: null, paymentMethod: null, invoices: [] });
+  assert.deepEqual(stand, { subscription: null, paymentMethod: null, invoices: [], publishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH });
   assert.equal(stripe.aufrufe.length, 0);
 });
 
@@ -218,7 +260,7 @@ const OHNE_LAUFENDES_ABO = [
 for (const { fall, abos, rechnungen, kontoStatus, kopie, erwartet = [] } of OHNE_LAUFENDES_ABO) {
   test(`Kein laufendes Abo, ${fall}: 200 mit subscription null`, async () => {
     const stand = await gelesenerStand(stripeMit({ abos, rechnungen, kundenkarte: MASTERCARD.id }), { kontoStatus, kopie });
-    assert.deepEqual(stand, { subscription: null, paymentMethod: null, invoices: erwartet });
+    assert.deepEqual(stand, { subscription: null, paymentMethod: null, invoices: erwartet, publishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH });
   });
 }
 
@@ -306,7 +348,7 @@ test("Stripe nennt beim Zahlungsmittel keine Art: 502 statt eines lückenhaften 
   const stripeMitZahlungsmittel = (mittel) => stripeMit({ abos: [abo({ default_payment_method: mittel.id })], objekte: [mittel] });
 
   const { paymentMethod } = await gelesenerStand(stripeMitZahlungsmittel({ ...ohneArt, type: "link" }));
-  assert.deepEqual(paymentMethod, { type: "link", last4: null }, "mit Art kommt der Stand, nur die Art macht den Unterschied");
+  assert.deepEqual(paymentMethod, { id: "pm_ohne_art", type: "link", last4: null }, "mit Art kommt der Stand, nur die Art macht den Unterschied");
 
   assert.deepEqual(await standBei(stripeMitZahlungsmittel(ohneArt)), NICHT_VERFUEGBAR);
 });

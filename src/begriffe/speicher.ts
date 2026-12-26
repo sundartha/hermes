@@ -24,6 +24,8 @@ export const LEBENSZEICHEN_LOESCHALTER_MIN = 10;
 
 export const LEITUNGSPLATZ_DB_FRIST_MS = 5_000;
 
+export const EINGEHEND_PLATZ_FRIST_MS = 1_000;
+
 export const ANRUF_SPERRE_NAMENSRAUM = 2_667;
 
 export const ANRUF_SPERRE_FRIST_MS = 5_000;
@@ -53,7 +55,12 @@ export interface Platzanfrage {
   tenantId: string;
   weg: string;
   hoechstzahlKunde: number;
-  maxDauerS: number | undefined;
+}
+
+export interface EingehendAnfrage {
+  felder: object;
+  tenantId: string;
+  weg: string;
 }
 
 export interface AnspruchAnfrage<A = unknown, V = object> {

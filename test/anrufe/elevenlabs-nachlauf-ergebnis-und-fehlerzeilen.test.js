@@ -39,18 +39,14 @@ function aufbau({ eingehend = false } = {}) {
   const state = leererZustand();
   const call = eingehend ? seedInboundElCall(state, { answeredVorS: LAUFZEIT_S }) : seedAusgehenderElCall(state, { answeredVorS: LAUFZEIT_S, mitGespraech: true });
   const { store } = baueHarness(state);
-  const gespeichert = { ergebnisse: [], zaehlungen: [], anker: [], aufgaben: [], belege: [], fristen: [] };
-  const { recordProviderCallResult, addActionItem, endCallRecord, setCallEndedAt } = store;
+  const gespeichert = { zaehlungen: [], anker: [], aufgaben: [], belege: [], fristen: [] };
+  const { addActionItem, endCallRecord, setCallEndedAt } = store;
   const abfrage = new EventEmitter();
   const melde = (ergebnis) => {
     abfrage.emit("aenderung");
     return ergebnis;
   };
   Object.assign(store, {
-    recordProviderCallResult: (id, ergebnis) => {
-      gespeichert.ergebnisse.push(ergebnis);
-      return recordProviderCallResult(id, ergebnis);
-    },
     addActionItem: (id, text, typ) => {
       gespeichert.aufgaben.push([text, typ]);
       return addActionItem(id, text, typ);
@@ -102,47 +98,28 @@ async function beendeUeberAnbieter(gespraech, aufbauten = aufbau()) {
   return { ...aufbauten, ...protokoll };
 }
 
-test("Beim Beenden zieht die Anbieter-Dauer den Beginn der Buchung nicht nach, ohne Stimmenzahl zu melden", async () => {
-  const { gespeichert } = await beendeUeberAnbieter(fertigesGespraech({ analysis: { transcript_summary: "Kurz besprochen." } }));
+test("Beim Beenden zieht die Anbieter-Dauer den Beginn der Buchung nicht nach, ohne Stimmenzahl zu melden, und die Kurzfassung von ElevenLabs wird nicht uebernommen", async () => {
+  const { call, gespeichert } = await beendeUeberAnbieter(fertigesGespraech({ analysis: { transcript_summary: "Kurz besprochen." } }));
 
   assert.deepEqual(gespeichert.anker, [], "answeredAt kommt allein aus call.answered, die Dauer von ElevenLabs schreibt keinen Anker");
   assert.deepEqual(gespeichert.zaehlungen, [{ elTags: 0, elB1: 0 }]);
-  assert.deepEqual(gespeichert.ergebnisse, [{ summary: "Kurz besprochen.", objectiveAchieved: "unclear" }]);
+  assert.equal(call.summary, null);
+  assert.equal(call.objectiveAchieved ?? null, null);
 });
 
-test("Eine leere Anbieter-Zusammenfassung und eine fehlende Auswertung werden als keine Zusammenfassung gesichert", async () => {
-  for (const analysis of [{ transcript_summary: "" }, undefined]) {
-    const { gespeichert } = await beendeUeberAnbieter(fertigesGespraech({ analysis }));
-
-    assert.deepEqual(gespeichert.ergebnisse, [{ summary: null, objectiveAchieved: "unclear" }]);
-  }
-});
-
-test("Ein eingehender Anruf uebernimmt keine Anbieter-Zusammenfassung und reift den Kostenbeleg nach", async () => {
+test("Ein eingehender Anruf uebernimmt keine Anbieter-Zusammenfassung und reift den Kostenbeleg nach", { timeout: ZEITGRENZE_MS }, async (t) => {
   const gespraech = fertigesGespraech({
     transcript: [{ role: "user", message: "Auf Wiederhoeren" }],
     analysis: { transcript_summary: "Nicht uebernehmen." },
     metadata: { call_duration_secs: ANBIETER_DAUER_S, cost_fiat: KOSTEN_USD },
   });
-  const { call, el, gespeichert } = aufbau({ eingehend: true });
+  const { call, el, gespeichert, abfrage } = aufbau({ eingehend: true });
 
-  await beimAnbieter({ gespraech }, () => el.awaitAndPersistInboundElResult(call.id));
+  await beimAnbieter({ gespraech }, () => abfragenBis(t, { el, abfrage, callId: call.id }, () => call.status !== "active"));
 
-  assert.deepEqual(gespeichert.ergebnisse, [{ summary: null, objectiveAchieved: "unclear" }]);
+  assert.equal(call.summary, null);
   assert.deepEqual(zeilenDes(call), [["caller", "Auf Wiederhoeren"]]);
   assert.deepEqual(gespeichert.belege.filter(({ betragMikroCents }) => betragMikroCents > 0).map(({ nachreifbar }) => nachreifbar), [true]);
-});
-
-test("Ein noch laufendes Gespraech wird beim Beenden eines eingehenden Anrufs nicht gesichert, sondern gemeldet", async () => {
-  const { call, el, gespeichert } = aufbau({ eingehend: true });
-  const gespraech = laufendesGespraech({ transcript: [{ role: "user", message: "Moment" }] });
-
-  const { abrufe, meldungen } = await beimAnbieter({ gespraech }, () => el.awaitAndPersistInboundElResult(call.id));
-
-  assert.equal(abrufe.length, ABRUFE_BIS_AUFGABE);
-  assert.deepEqual(gespeichert.ergebnisse, []);
-  assert.deepEqual(zeilenDes(call), []);
-  assert.deepEqual(meldungen, [`[el-inbound] Ergebnis beim Beenden nicht abrufbar (call=${call.id})`]);
 });
 
 test("Naechste Schritte werden mit Datum oder Uhrzeit ein Termin, sonst eine Aufgabe", async () => {
@@ -175,7 +152,6 @@ test("Ohne Transkript oder mit leerem Transkript entsteht keine Zeile und das Er
 
     assert.deepEqual(zeilenDes(call), []);
     assert.deepEqual(gespeichert.zaehlungen, [{ elTags: 0, elB1: 0 }]);
-    assert.equal(gespeichert.ergebnisse.length, 1);
     assert.deepEqual(fehler, []);
   }
 });
@@ -257,14 +233,14 @@ test("Die Abfrage laesst ein laufendes Gespraech offen und beendet es erst mit d
   const { fehler } = await beimAnbieter({ gespraech: () => okAntwort(antwort) }, async () => {
     await abfragenBis(t, { ...aufbauten, callId: call.id }, () => gespeichert.fristen.length > ABRUFE_BIS_AUFGABE);
     assert.equal(call.status, "active");
-    assert.deepEqual(gespeichert.ergebnisse, []);
+    assert.deepEqual(gespeichert.zaehlungen, []);
     assert.deepEqual(zeilenDes(call), [["agent", "Guten Tag"]]);
     antwort = fertigesGespraech({ transcript: antwort.transcript });
     await abfragenBis(t, { ...aufbauten, callId: call.id }, () => call.status !== "active");
   });
 
   assert.equal(call.status, "completed");
-  assert.equal(gespeichert.ergebnisse.length, 1);
+  assert.equal(gespeichert.zaehlungen.length, 1);
   assert.deepEqual(fehler.filter((zeile) => zeile.includes("nicht gesichert")), []);
 });
 
@@ -395,6 +371,6 @@ test("Scheitert die Wache des Medienwegs, nennt die Zeile den Anruf und den Grun
   const { fehler } = await beimAnbieter({ gespraech: fertigesGespraech() }, () => el.endActiveCall(call.id));
 
   assert.deepEqual(fehler.filter((zeile) => zeile.startsWith("[el-medienweg]")), [`[el-medienweg] Wache gescheitert (call=${call.id}): Weg unlesbar`]);
-  assert.equal(gespeichert.ergebnisse.length, 1);
+  assert.equal(gespeichert.zaehlungen.length, 1);
 });
 

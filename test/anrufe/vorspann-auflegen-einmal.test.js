@@ -15,9 +15,12 @@ import {
   zaehleMarke,
 } from "./vorspann-zwei-instanzen-hilfen.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { echteDatenbank } from "../gemeinsam/echtes-postgres.js";
+import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_NOT_FOUND = 404;
+const HTTP_NICHT_ERREICHBAR = 503;
 const ZEILE_SPERREN_SQL = "SELECT id FROM call WHERE id = $1 FOR UPDATE";
 const ENDE_SQL = "SELECT status, failure_reason FROM call WHERE id = $1";
 const ZEILEN_SQL = "SELECT count(*)::int AS anzahl FROM vorspann_zustand";
@@ -73,7 +76,7 @@ test("Scheitert das Beenden in der Datenbank beim Auflegen, legt Hermes das EL-B
   await mitAnbieter(t, async (srv) => {
     const { callId } = await platziereUndHebeAb(t, srv);
     await srv.sql(ENDE_SPERRE_SQL);
-    assert.equal((await ereignis(srv.signer, srv.a, { callId, art: "call.hangup", kennung: "a" })).status, HTTP_OK);
+    assert.equal((await ereignis(srv.signer, srv.a, { callId, art: "call.hangup", kennung: "a" })).status, HTTP_NICHT_ERREICHBAR);
     await srv.warteBis(t, () => elAuflegen(srv.aufrufe).length >= 1);
     assert.equal(elAuflegen(srv.aufrufe).length, 1);
     const { rows } = await srv.sql(ENDE_SQL, [callId]);
@@ -118,4 +121,39 @@ test("Ein einzelnes Auflegen mit Zustandszeile beendet den Anruf ohne Fehlerzeil
     assert.equal(elAuflegen(srv.aufrufe).length, 1);
     assert.equal(zaehleMarke([srv.a], "[el-vorspann] ende fehlgeschlagen"), 0);
   });
+});
+
+const SPERRE = 7619;
+const WECHSEL_DER_WARTENDEN = 30;
+const SPERRE_NEHMEN_SQL = "SELECT pg_advisory_lock($1)";
+const SPERRE_GEBEN_SQL = "SELECT pg_advisory_unlock($1)";
+const WARTENDE_SQL = "SELECT count(*)::int AS anzahl FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'";
+
+async function wechselDerWartenden(t, { sperren, leser, halter, wartender }) {
+  const wartet = wartender.query(SPERRE_NEHMEN_SQL, [SPERRE]);
+  await bisWartende(t, { sperren }, 1);
+  await halter.query(SPERRE_GEBEN_SQL, [SPERRE]);
+  await wartet;
+  let wiederWartend = false;
+  const geendet = bisWartende(t, { sperren }, 1).then(() => wiederWartend);
+  assert.equal(await anzahl(leser, WARTENDE_SQL), 0, "nach dem Verlassen wartet niemand");
+  wiederWartend = true;
+  const neuWartet = halter.query(SPERRE_NEHMEN_SQL, [SPERRE]);
+  assert.equal(await geendet, true, "bisWartende endet nicht aus dem alten Stand, sondern erst, wenn wieder jemand wartet");
+  await wartender.query(SPERRE_GEBEN_SQL, [SPERRE]);
+  await neuWartet;
+}
+
+test("Kontrolle der Wartehilfe: Hat ein Wartender die Sperre gerade verlassen, endet bisWartende erst, wenn wieder jemand wartet", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const datenbank = await echteDatenbank(t);
+  if (!datenbank) return;
+  const halter = await datenbank.verbinden();
+  const wartender = await datenbank.verbinden();
+  const beobachter = await datenbank.verbinden();
+  const leser = { sql: (abfrage) => beobachter.query(abfrage) };
+  const sperren = await sperrAenderungen(t, datenbank.adresse);
+  await halter.query(SPERRE_NEHMEN_SQL, [SPERRE]);
+  for (let wechsel = 0; wechsel < WECHSEL_DER_WARTENDEN; wechsel += 1) {
+    await wechselDerWartenden(t, { sperren, leser, halter, wartender });
+  }
 });

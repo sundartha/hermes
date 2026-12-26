@@ -1,0 +1,15 @@
+---
+// Schutz der Handy-Fassung: Überschrift, ein Satz und das Bild.
+import Text from "../../geschichte/Text.astro";
+import SchutzBild from "../SchutzBild.astro";
+import "../../../styles/startseite/handy/schutz.css";
+---
+
+<div class="borte" aria-hidden="true"></div>
+<section class="sz blatt" id="schutz" data-anker="schutz">
+  <div class="blatt-in">
+    <Text tag="h2" schluessel="schutz.titel" />
+    <Text tag="p" class="sz-lede" schluessel="schutz.lede" />
+    <SchutzBild vorsilbe="handy-" schwelle="0.7" />
+  </div>
+</section>

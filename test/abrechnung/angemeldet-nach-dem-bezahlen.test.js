@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { mitHermes, PREIS } from "../helpers/kauf-ohne-anmeldung.js";
 import { HTTP_STOERUNG, kaufGemeldet, ZUSTIMMUNG } from "../helpers/kauf-ohne-anmeldung-anbieter.js";
-import { bestehendesKonto, EMAIL, FREMDE_KONTEN, kaufe, KUNDE, UNKLARE_ABOS, WORKOS_AUSFAELLE } from "../helpers/kauf-ohne-anmeldung-faelle.js";
+import { bestehendesKonto, EMAIL, ersetze, FREMDE_KONTEN, kaufe, KUNDE, UNKLARE_ABOS, WORKOS_AUSFAELLE } from "../helpers/kauf-ohne-anmeldung-faelle.js";
 import { KAUF_COOKIE, leitetWeiter, meldetAn, meldetNichtAn, ZAHLUNGSSTATUS, ZIEL, ZUSTAND } from "../helpers/rueckkehr-nach-kauf.js";
 
 const ZEITGRENZE = { timeout: 120_000 };
@@ -21,10 +21,15 @@ async function siehtSeinAbo(hermes, sitzung) {
   );
 }
 
-for (const [wann, vorher] of [
+const ZEITPUNKTE = [
   ["bevor Stripe den Kauf gemeldet hat", async () => {}],
-  ["nachdem Stripe den Kauf gemeldet hat", (hermes, kauf) => hermes.stripeMeldet(kaufGemeldet(kauf))],
-]) {
+  [
+    "nachdem Stripe den Kauf gemeldet hat",
+    async (hermes, kauf) => assert.equal((await hermes.stripeMeldet(kaufGemeldet(kauf))).status, HTTP_OK, "Hermes nimmt die Kaufmeldung an"),
+  ],
+];
+
+for (const [wann, vorher] of ZEITPUNKTE) {
   test(`Kommt der Käufer vom Bezahlen zurück, ${wann}, ist er angemeldet und sieht Abo und E-Mail, und seine Nummer ist bestellt`, ZEITGRENZE, async (t) => {
     await mitHermes(t, async (hermes) => {
       const kauf = kaufe(hermes);
@@ -143,19 +148,32 @@ for (const [wer, vorbereiten] of ANGEMELDETE_KAEUFER) {
 }
 
 for (const [grund, abosBeiStripe] of UNKLARE_ABOS) {
-  test(`Bezahlt, aber ${grund}: Die Seite sagt, dass die Nummer gleich kommt, und sobald das Abo eindeutig ist, meldet erneutes Laden den Käufer an`, ZEITGRENZE, async (t) => {
-    await mitHermes(t, async (hermes) => {
-      const kauf = kaufe(hermes);
-      const { abos } = hermes.anbieter.stripe;
-      abos.splice(0, abos.length, ...abosBeiStripe(kauf.abo));
+  for (const [wann, vorher] of ZEITPUNKTE) {
+    test(`Bezahlt, aber ${grund}, und der Käufer kommt zurück, ${wann}: Die Seite sagt, dass die Nummer gleich kommt, und sobald das Abo eindeutig ist, meldet erneutes Laden den Käufer an`, ZEITGRENZE, async (t) => {
+      await mitHermes(t, async (hermes) => {
+        const kauf = kaufe(hermes);
+        await vorher(hermes, kauf);
+        const { abos } = hermes.anbieter.stripe;
+        abos.splice(0, abos.length, ...abosBeiStripe(kauf.abo));
 
-      meldetNichtAn(await hermes.zurueck(kauf), ZIEL.GLEICH, "bei unklarem Abo wird der Käufer vertröstet");
+        meldetNichtAn(await hermes.zurueck(kauf), ZIEL.GLEICH, "bei unklarem Abo wird der Käufer vertröstet");
 
-      abos.splice(0, abos.length, kauf.abo);
-      await siehtSeinAbo(hermes, meldetAn(await hermes.zurueck(kauf)));
+        abos.splice(0, abos.length, kauf.abo);
+        await siehtSeinAbo(hermes, meldetAn(await hermes.zurueck(kauf)));
+      });
     });
-  });
+  }
 }
+
+test("Hat der Käufer schon sein Konto und Stripe zeigt sein Abo gerade nicht, wird er nicht zu einem zweiten Kauf aufgefordert", ZEITGRENZE, async (t) => {
+  await mitHermes(t, async (hermes) => {
+    const kauf = kaufe(hermes);
+    meldetAn(await hermes.zurueck(kauf));
+    ersetze(hermes.anbieter.stripe.abos, []);
+
+    meldetNichtAn(await hermes.zurueck(kauf), ZIEL.GLEICH, "der Kauf ist bezahlt, nur das Abo ist nicht zu erkennen");
+  });
+});
 
 for (const [wem, vorbereiten] of FREMDE_KONTEN) {
   test(`Gehört die bezahlte E-Mail ${wem}, bekommt der Käufer keine Sitzung, sondern den Hinweis auf das vorhandene Konto`, ZEITGRENZE, async (t) => {
@@ -196,8 +214,8 @@ for (const aboStatus of ["incomplete", "past_due"]) {
   });
 }
 
-for (const [aboStatus, ziel] of [["active", ZIEL.FERTIG], ["past_due", ZIEL.FEHLGESCHLAGEN]]) {
-  test(`Ein Kunde, der angemeldet gekauft hat, kommt wie bisher zurück (Abo ${aboStatus}), und ohne seine Anmeldung öffnet das Kauf-Cookie nichts`, ZEITGRENZE, async (t) => {
+for (const [aboStatus, ziel] of [["active", ZIEL.FERTIG], ["past_due", ZIEL.GLEICH]]) {
+  test(`Ein Kunde, der angemeldet gekauft hat, kommt in seiner Sitzung zurück (Abo ${aboStatus}), und ohne seine Anmeldung öffnet das Kauf-Cookie nichts`, ZEITGRENZE, async (t) => {
     await mitHermes(t, async (hermes) => {
       const { nutzer } = await bestehendesKonto(hermes, { stripeKunde: KUNDE });
       const angemeldet = await hermes.anmelden(nutzer);

@@ -1,17 +1,19 @@
-import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parse } from "yaml";
 
+import { skriptLauf } from "../gemeinsam/skript-lauf.js";
+
 const WURZEL = resolve(import.meta.dirname, "../..");
-const PROZESS_FRIST_MS = 120_000;
-const KONTEXT_NAMEN = ["github", "inputs", "needs", "steps", "matrix", "strategy", "runner", "env"];
+const KONTEXT_NAMEN = ["github", "inputs", "needs", "steps", "matrix", "strategy", "runner", "env", "secrets", "vars"];
 const STATUSFUNKTION = /\b(?:always|success|failure|cancelled)\(\)/;
 const PR_NUMMER = 7;
 const KOPF = "kopf";
+const REPO_IM_EREIGNIS = { default_branch: "master" };
 
 export const GRUEN = { always: () => true, success: () => true, failure: () => false, cancelled: () => false };
 export const ROT = { always: () => true, success: () => false, failure: () => true, cancelled: () => false };
+export const ABGEBROCHEN = { always: () => true, success: () => false, failure: () => false, cancelled: () => true };
 
 export const AUFRUF_EINGABEN = {
   hermes_ref: "master",
@@ -22,10 +24,10 @@ export const AUFRUF_EINGABEN = {
 };
 
 export const EREIGNISSE = {
-  pull_request: { event_name: "pull_request", sha: KOPF, run_attempt: "1", repository: "sundartha/hermes", event: { action: "synchronize", pull_request: { number: PR_NUMMER, title: "Titel", head: { sha: KOPF }, base: { sha: "basis" } } } },
-  merge_group: { event_name: "merge_group", sha: KOPF, run_attempt: "1", repository: "sundartha/hermes", event: { action: "checks_requested", merge_group: { base_sha: "basis", head_commit: { message: "Titel" } } } },
-  push: { event_name: "push", sha: KOPF, run_attempt: "1", repository: "sundartha/hermes", ref: "refs/heads/master", event: { before: "vorher", after: KOPF } },
-  schedule: { event_name: "schedule", sha: KOPF, run_attempt: "1", repository: "sundartha/hermes", ref: "refs/heads/master", event: { schedule: "41 3 * * *" } },
+  pull_request: { event_name: "pull_request", sha: KOPF, run_attempt: "1", repository: "sundartha/hermes", event: { repository: REPO_IM_EREIGNIS, action: "synchronize", pull_request: { number: PR_NUMMER, title: "Titel", head: { sha: KOPF }, base: { sha: "basis" } } } },
+  merge_group: { event_name: "merge_group", sha: KOPF, run_attempt: "1", repository: "sundartha/hermes", event: { repository: REPO_IM_EREIGNIS, action: "checks_requested", merge_group: { base_sha: "basis", head_commit: { message: "Titel" } } } },
+  push: { event_name: "push", sha: KOPF, run_attempt: "1", repository: "sundartha/hermes", ref: "refs/heads/master", event: { repository: REPO_IM_EREIGNIS, before: "vorher", after: KOPF } },
+  schedule: { event_name: "schedule", sha: KOPF, run_attempt: "1", repository: "sundartha/hermes", ref: "refs/heads/master", event: { repository: REPO_IM_EREIGNIS, schedule: "41 3 * * *" } },
 };
 
 export const PR = PR_NUMMER;
@@ -109,6 +111,5 @@ export function laufendeSchritte(job, kontext, status = GRUEN) {
 }
 
 export function bashSchritt(schritt, { cwd, umgebung }) {
-  const lauf = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", schritt.run], { cwd, env: umgebung, encoding: "utf8", timeout: PROZESS_FRIST_MS });
-  return { status: lauf.status, ausgabe: `${lauf.stdout ?? ""}${lauf.stderr ?? ""}` };
+  return skriptLauf(`Schritt „${schritt.name}“`, ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", schritt.run], { cwd, env: umgebung });
 }

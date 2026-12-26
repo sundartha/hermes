@@ -1,159 +1,121 @@
-import { test } from "node:test";
+import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { seedState, PLAN_PRICE_BOOT_ENV } from "../helpers.js";
+import { seedState } from "../helpers.js";
 import { starteHermesAufPgliteMitNutzungsereignissen } from "../pg-helpers.js";
-import { findPlan } from "../../src/begriffe/plans.ts";
-import { periodStartFromEnd } from "../../src/begriffe/period.ts";
+import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
+import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAbbrechendeAttrappe, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 
-const ZIEL = "+4915112345678";
-const TENANT = "tenant-monatsende";
-const LOGIN = "sub-monatsende";
-const NUMMER = "+4915110000077";
-const BOOTSTRAP_TENANT = "owner";
-const SPRACHMINUTE = "voice_minute";
-const STARTER_MINUTEN = findPlan("starter").includedMinutes;
-const ANBIETERSTART_OFFLINE = 500;
+const KONTINGENT = 30;
+const GESPERRT = 402;
+const ANBIETER_BRICHT_AB = 500;
 const MS_JE_SEKUNDE = 1000;
 
-const PAY_ENV = {
-  MULTI_TENANT: "true",
-  ALLOWED_NUMBERS: ZIEL,
-  PAYMENT_ENABLED: "true",
-  STRIPE_SECRET_KEY: "sk_test_x",
-  STRIPE_WEBHOOK_SECRET: "whsec_test_x",
-  STRIPE_API_BASE: "http://127.0.0.1:9",
-  NUMBER_SETUP_FEE_CENTS: "500",
-  ...PLAN_PRICE_BOOT_ENV,
-};
+const IM_MAERZ = "2027-03-20T10:00:00.000Z";
+const IM_JUNI = "2027-06-20T10:00:00.000Z";
 
 const sekunden = (iso) => Date.parse(iso) / MS_JE_SEKUNDE;
+const endetAm = (iso) => ({ stripeCurrentPeriodEnd: sekunden(iso) });
 
-const sprachminuten = (occurredAt) => ({
-  id: `ue_${TENANT}_${occurredAt}`,
-  tenantId: TENANT,
-  callId: null,
-  kind: SPRACHMINUTE,
-  quantity: STARTER_MINUTEN,
-  costCents: 0,
-  occurredAt,
-  stripeMeterSent: false,
-});
+const FAELLE = [
+  {
+    fall: "Ende am 31.03. ohne Beginn: Minuten vom 01.03. sperren",
+    jetzt: IM_MAERZ,
+    abo: endetAm("2027-03-31T00:00:00.000Z"),
+    gebuchtAm: "2027-03-01T00:00:00.000Z",
+    status: GESPERRT,
+  },
+  {
+    fall: "Ende am 31.03. ohne Beginn und ohne gebuchte Minuten: durchgelassen",
+    jetzt: IM_MAERZ,
+    abo: endetAm("2027-03-31T00:00:00.000Z"),
+    status: ANBIETER_BRICHT_AB,
+  },
+  {
+    fall: "Gespeicherter Beginn am 10.03. gilt vor dem Ende am 31.03.: Minuten vom 05.03. sperren nicht",
+    jetzt: IM_MAERZ,
+    abo: { ...endetAm("2027-03-31T00:00:00.000Z"), stripeCurrentPeriodStart: sekunden("2027-03-10T00:00:00.000Z") },
+    gebuchtAm: "2027-03-05T00:00:00.000Z",
+    status: ANBIETER_BRICHT_AB,
+  },
+  { fall: "Abo ohne Beginn und ohne Ende: gesperrt", jetzt: IM_MAERZ, abo: {}, status: GESPERRT },
+  {
+    fall: "Ende am 15.07. ohne Beginn: Minuten vom 15.06. sperren",
+    jetzt: IM_JUNI,
+    abo: endetAm("2027-07-15T00:00:00.000Z"),
+    gebuchtAm: "2027-06-15T00:00:00.000Z",
+    status: GESPERRT,
+  },
+  {
+    fall: "Ende am 15.07. ohne Beginn: Minuten vom 14.06. sperren nicht",
+    jetzt: IM_JUNI,
+    abo: endetAm("2027-07-15T00:00:00.000Z"),
+    gebuchtAm: "2027-06-14T00:00:00.000Z",
+    status: ANBIETER_BRICHT_AB,
+  },
+].map((eintrag, index) => ({ ...eintrag, kunde: `kunde-${index}`, ziel: `+4915112345${index}78`, nummer: `+4915110000${index}77` }));
 
-function abrechnungsStand({ abo, usageEvents = [] }) {
-  const s = seedState({
+function bestand() {
+  const saat = seedState({
     tenants: [
-      { id: BOOTSTRAP_TENANT, status: "active" },
-      {
-        id: TENANT,
+      { id: BOOTSTRAP_TENANT_ID, status: "active" },
+      ...FAELLE.map(({ kunde, abo }) => ({
+        id: kunde,
         status: "active",
-        idpSubject: LOGIN,
+        idpSubject: `sub-${kunde}`,
         ownerName: "Mara",
         kycLevel: "card",
         stripePlanSlug: "starter",
         ...abo,
-      },
+      })),
     ],
-    numbers: [vorspannSeedNummer({ tenantId: TENANT, nummer: NUMMER, id: "num_monatsende" })],
-    profiles: { [TENANT]: { maxCallsPerHour: null } },
+    numbers: FAELLE.map(({ kunde, nummer }) => vorspannSeedNummer({ tenantId: kunde, nummer })),
+    profiles: Object.fromEntries(FAELLE.map(({ kunde }) => [kunde, { maxCallsPerHour: null }])),
   });
-  s.usageEvents = usageEvents;
-  return s;
+  saat.usageEvents = FAELLE.filter(({ gebuchtAm }) => gebuchtAm).map(({ kunde, gebuchtAm }) => ({
+    id: `ue_${kunde}`,
+    tenantId: kunde,
+    callId: null,
+    kind: USAGE_EVENT_KIND.VOICE_MINUTE,
+    quantity: KONTINGENT,
+    costCents: 0,
+    occurredAt: gebuchtAm,
+    stripeMeterSent: false,
+  }));
+  return saat;
 }
 
-async function anrufStarten(seed) {
-  const attrappe = await starteAbbrechendeAttrappe("monatsende", [BOOTSTRAP_TENANT, TENANT]);
-  const srv = await starteHermesAufPgliteMitNutzungsereignissen({ env: { ...attrappe.env, ...PAY_ENV }, seed });
-  try {
-    const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
+let attrappe;
+let srv;
+
+before(async () => {
+  const kunden = FAELLE.map(({ kunde }) => kunde);
+  attrappe = await starteAbbrechendeAttrappe("monatsende", [BOOTSTRAP_TENANT_ID, ...kunden]);
+  srv = await starteHermesAufPgliteMitNutzungsereignissen({
+    env: { ...attrappe.env, MULTI_TENANT: "true", MINUTEN_STARTER: String(KONTINGENT) },
+    seed: bestand(),
+  });
+  await srv.sql("UPDATE tenant SET abo_zustand = 'aktiv' WHERE id = ANY($1)", [kunden]);
+});
+
+after(async () => {
+  await srv?.stop();
+  await attrappe?.close();
+});
+
+for (const { fall, jetzt, kunde, ziel, status } of FAELLE) {
+  test(fall, async () => {
+    await srv.uhr.stellen(jetzt);
+    const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-Internal-Identity": LOGIN },
-      body: JSON.stringify({ to: ZIEL, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren." }),
+      headers: { "Content-Type": "application/json", "X-Internal-Identity": `sub-${kunde}` },
+      body: JSON.stringify({ to: ziel, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren." }),
     });
-    return { status: res.status, body: await res.text() };
-  } finally {
-    await srv.stop();
-    await attrappe.close();
-  }
+    const body = await antwort.text();
+    assert.equal(antwort.status, status, `${GESPERRT} heisst gesperrt, ${ANBIETER_BRICHT_AB} heisst bis zum abbrechenden Anbieter durchgelassen, bekommen ${antwort.status} ${body}`);
+    if (status === GESPERRT) assert.equal(JSON.parse(body).error, "minutes", "die Antwort nennt die Minuten als Grund");
+    const { rows } = await srv.sql("SELECT id FROM call WHERE tenant_id = $1 AND direction = 'outbound'", [kunde]);
+    assert.equal(rows.length, status === GESPERRT ? 0 : 1, "nur ein durchgelassener Anruf wird angelegt");
+  });
 }
-
-const ENDE_ZU_BEGINN = [
-  ["2027-03-29T00:00:00.000Z", "2027-02-28T00:00:00.000Z"],
-  ["2027-03-30T00:00:00.000Z", "2027-02-28T00:00:00.000Z"],
-  ["2027-03-31T00:00:00.000Z", "2027-02-28T00:00:00.000Z"],
-  ["2028-03-31T00:00:00.000Z", "2028-02-29T00:00:00.000Z"],
-  ["2028-03-30T00:00:00.000Z", "2028-02-29T00:00:00.000Z"],
-  ["2027-12-31T00:00:00.000Z", "2027-11-30T00:00:00.000Z"],
-  ["2027-01-31T00:00:00.000Z", "2026-12-31T00:00:00.000Z"],
-  ["2027-05-31T00:00:00.000Z", "2027-04-30T00:00:00.000Z"],
-  ["2027-07-15T00:00:00.000Z", "2027-06-15T00:00:00.000Z"],
-];
-
-test("periodStartFromEnd: Beginn ist derselbe Tag im Vormonat, hoechstens dessen Letzter", () => {
-  for (const [ende, beginn] of ENDE_ZU_BEGINN) {
-    assert.equal(periodStartFromEnd(sekunden(ende)).toISOString(), beginn, `Ende ${ende}`);
-  }
-});
-
-test("periodStartFromEnd rechnet in UTC, auch unter TZ=Europe/Berlin", () => {
-  const vorher = process.env.TZ;
-  process.env.TZ = "Europe/Berlin";
-  try {
-    const beginnMs = periodStartFromEnd(sekunden("2027-03-31T23:30:00.000Z")).getTime();
-    assert.ok(beginnMs <= Date.parse("2027-02-28T23:30:00.000Z"), "Beginn nicht spaeter als 28.02. 23:30Z");
-    assert.ok(beginnMs >= Date.parse("2027-02-28T00:00:00.000Z"), "Beginn nicht frueher als 28.02. 00:00Z");
-  } finally {
-    if (vorher === undefined) delete process.env.TZ;
-    else process.env.TZ = vorher;
-  }
-});
-
-test("Ende am Monatsletzten ohne Beginn: Minuten vom 01.03. sperren den Anruf (402 Plan-Minuten)", async () => {
-  const { status, body } = await anrufStarten(
-    abrechnungsStand({
-      abo: { stripeCurrentPeriodEnd: sekunden("2027-03-31T00:00:00.000Z") },
-      usageEvents: [sprachminuten("2027-03-01T00:00:00.000Z")],
-    }),
-  );
-  assert.equal(status, 402, "Minuten ab Periodenbeginn zählen nicht");
-  assert.equal(JSON.parse(body).error, "minutes", "error ist die Kennung der Minuten-Sperre");
-});
-
-test("Ende in der Monatsmitte ohne Beginn: Minuten vom 15.06. sperren, vom 14.06. nicht", async () => {
-  const abo = { stripeCurrentPeriodEnd: sekunden("2027-07-15T00:00:00.000Z") };
-  const amBeginn = await anrufStarten(
-    abrechnungsStand({ abo, usageEvents: [sprachminuten("2027-06-15T00:00:00.000Z")] }),
-  );
-  assert.equal(amBeginn.status, 402, "Minuten am Periodenbeginn zaehlen");
-  assert.equal(JSON.parse(amBeginn.body).error, "minutes", "error ist die Kennung der Minuten-Sperre");
-
-  const davor = await anrufStarten(
-    abrechnungsStand({ abo, usageEvents: [sprachminuten("2027-06-14T00:00:00.000Z")] }),
-  );
-  assert.equal(davor.status, ANBIETERSTART_OFFLINE, "Minuten vor dem Beginn zaehlen nicht -> Anbieterstart");
-});
-
-test("gespeicherter Beginn hat Vorrang, auch wenn das Ende auf einen Monatsletzten faellt", async () => {
-  const abo = {
-    stripeCurrentPeriodStart: sekunden("2027-03-10T00:00:00.000Z"),
-    stripeCurrentPeriodEnd: sekunden("2027-03-31T00:00:00.000Z"),
-  };
-  const { status } = await anrufStarten(
-    abrechnungsStand({ abo, usageEvents: [sprachminuten("2027-03-05T00:00:00.000Z")] }),
-  );
-  assert.equal(status, ANBIETERSTART_OFFLINE, "Minuten vor dem gespeicherten Beginn zaehlen nicht");
-});
-
-test("Abo ohne Periodenbeginn und ohne Periodenende sperrt fail-closed (402 Plan-Minuten)", async () => {
-  const { status, body } = await anrufStarten(abrechnungsStand({ abo: {} }));
-  assert.equal(status, 402, "ohne Periodenanker gesperrt");
-  assert.equal(JSON.parse(body).error, "minutes", "error ist die Kennung der Minuten-Sperre");
-});
-
-test("Ende am Monatsletzten ohne Beginn und ohne Sprachminuten erreicht den Anbieterstart", async () => {
-  const { status } = await anrufStarten(
-    abrechnungsStand({ abo: { stripeCurrentPeriodEnd: sekunden("2027-03-31T00:00:00.000Z") } }),
-  );
-  assert.equal(status, ANBIETERSTART_OFFLINE, "freies Kontingent -> Anbieterstart");
-});

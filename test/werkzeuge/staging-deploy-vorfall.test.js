@@ -300,7 +300,6 @@ test("Workflow: alarmprobe ist eine Eingabe mit Vorgabe false und der Schritt al
     /- name: Alarmweg-Probe nach Slack\n {8}if: github\.event_name == 'workflow_dispatch' && inputs\.alarmprobe\n {8}env:\n {10}SLACK_ALERT_URL: \$\{\{ secrets\.SLACK_ALERT_URL \}\}\n {8}run: node tools\/deploy-weg\.mjs alarmprobe\n/,
   );
   assert.match(WORKFLOW, /- name: Staging abwarten und prüfen[^\n]*\n {8}if: github\.event_name != 'workflow_dispatch' \|\| !inputs\.alarmprobe\n/);
-  assert.match(WORKFLOW, /\n {4}if: github\.event_name == 'workflow_dispatch' && inputs\.lastlauf && !inputs\.alarmprobe\n/);
 });
 
 test("Workflow: mit alarmprobe laufen weder die Anrufprobe noch das Beenden offener Probe-Anrufe", () => {
@@ -313,41 +312,30 @@ test("Workflow: mit alarmprobe laufen weder die Anrufprobe noch das Beenden offe
   }
 });
 
-function jobBedingung(name, ereignis, { eingaben, needs = { entscheiden: { outputs: { bauen: "ja" } } } }) {
-  const treffer = WORKFLOW.match(new RegExp(`\\n {2}${name}:\\n(?: {4}[^\\n]*\\n)*? {4}if: ([^\\n]+)\\n`));
-  assert.ok(treffer, `Job ${name} hat eine Bedingung`);
-  const github = { event_name: ereignis };
-  return new Function("github", "inputs", "needs", `return Boolean(${treffer[1]});`)(github, eingaben, needs);
+const { jobs: JOBS, on: AUSLOESER } = workflow("staging.yml");
+
+function stagingLaeuft(ereignis, inputs, bauen) {
+  const lage = { github: { event_name: ereignis }, inputs };
+  if (!laeuft(JOBS.entscheiden.if, lage)) return "nicht einmal die Entscheidung läuft";
+  return laeuft(JOBS.staging.if, { ...lage, needs: { entscheiden: { result: "success", outputs: { bauen } } } });
 }
 
-function stagingLaeuft(ereignis, eingaben, bauen = "ja") {
-  const needs = { entscheiden: { outputs: { bauen } } };
-  return jobBedingung("entscheiden", ereignis, { eingaben, needs }) && jobBedingung("staging", ereignis, { eingaben, needs });
+function alleHandstarts() {
+  return Object.entries(AUSLOESER.workflow_dispatch.inputs).reduce(
+    (bisher, [name, { type, options }]) => bisher.flatMap((eingaben) => (type === "boolean" ? [true, false] : options).map((wert) => ({ ...eingaben, [name]: wert }))),
+    [{}],
+  );
 }
 
-const DISPATCH_TABELLE = [
-  { alarmprobe: true, lastlauf: true, staging: true, lastlauf_job: false },
-  { alarmprobe: true, lastlauf: false, staging: true, lastlauf_job: false },
-  { alarmprobe: false, lastlauf: true, staging: false, lastlauf_job: true },
-  { alarmprobe: false, lastlauf: false, staging: true, lastlauf_job: false },
-];
-
-for (const zeile of DISPATCH_TABELLE) {
-  test(`Workflow: workflow_dispatch mit alarmprobe=${zeile.alarmprobe} und lastlauf=${zeile.lastlauf} startet staging=${zeile.staging}, lastlauf=${zeile.lastlauf_job}`, () => {
-    const eingaben = { alarmprobe: zeile.alarmprobe, lastlauf: zeile.lastlauf };
-    assert.equal(stagingLaeuft("workflow_dispatch", eingaben), zeile.staging);
-    assert.equal(jobBedingung("lastlauf", "workflow_dispatch", { eingaben }), zeile.lastlauf_job);
-  });
-}
-
-test("Workflow: push und schedule starten staging, nicht lastlauf", () => {
-  for (const ereignis of ["push", "schedule"]) {
-    assert.equal(stagingLaeuft(ereignis, {}), true);
-    assert.equal(jobBedingung("lastlauf", ereignis, { eingaben: {} }), false);
+test("Workflow: Push, Zeitplan und jeder Handstart, den die Eingaben erlauben, prüfen Staging genau dann, wenn entscheiden bauen=ja sagt", () => {
+  const starts = [["push", {}], ["schedule", {}], ...alleHandstarts().map((eingaben) => ["workflow_dispatch", eingaben])];
+  for (const [ereignis, eingaben] of starts) {
+    const start = `${ereignis} mit ${JSON.stringify(eingaben)}`;
+    assert.equal(stagingLaeuft(ereignis, eingaben, "ja"), true, start);
+    assert.equal(stagingLaeuft(ereignis, eingaben, "nein"), false, start);
   }
 });
 
-test("Workflow: sagt entscheiden bauen=nein, startet staging auch bei push nicht", () => {
-  assert.equal(stagingLaeuft("push", {}, "nein"), false);
-  assert.equal(stagingLaeuft("workflow_dispatch", { alarmprobe: false, lastlauf: false }, "nein"), false);
+test("Workflow: von Hand lassen sich nur die Alarmprobe und der absichtlich rote Lauf wählen, ein Lastlauf nicht", () => {
+  assert.deepEqual(Object.keys(AUSLOESER.workflow_dispatch.inputs).sort(), ["absichtlich_rot", "alarmprobe"]);
 });

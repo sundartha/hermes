@@ -1,4 +1,5 @@
 import { nurTelefonmenue, type GegenseitenUrteil, type TerminBeleg } from "../begriffe/call-result.ts";
+import { AUSWERTUNG } from "../begriffe/auswertung.ts";
 import { CONTENT_GUARDRAIL, PROVIDER_ERROR, anbieterAbbruchAus, failureReasonBase } from "../begriffe/failure-reason.ts";
 
 export const RESULT_STATE = Object.freeze({
@@ -23,6 +24,7 @@ export interface ErgebnisZustand {
 
 interface AnrufSicht {
   answeredAt?: string | null;
+  auswertung?: string | null;
   failureReason?: string | null;
   menuOnly?: boolean | null;
   objectiveAchieved?: boolean | string | null;
@@ -33,6 +35,8 @@ interface AnrufSicht {
 function nichtErledigt(grund: string): ErgebnisZustand {
   return { result_state: RESULT_STATE.NOT_DONE, result_reason: grund };
 }
+
+const gespraechUnvollstaendig = ({ auswertung }: AnrufSicht): boolean => auswertung === AUSWERTUNG.OFFEN || auswertung === AUSWERTUNG.NICHT_MOEGLICH;
 
 function urteilZustand(call: AnrufSicht): ErgebnisZustand {
   const gegenseite = call.result?.counterparty;
@@ -50,7 +54,7 @@ export function ergebnisZustand(call: AnrufSicht): ErgebnisZustand {
     return nichtErledigt(RESULT_REASON.NO_ANSWER);
   }
   if (call.result?.counterparty?.mailbox) return nichtErledigt(RESULT_REASON.MAILBOX);
-  if (call.menuOnly === true || nurTelefonmenue(call.transcript)) return nichtErledigt(RESULT_REASON.MENU_ONLY);
+  if (!gespraechUnvollstaendig(call) && (call.menuOnly === true || nurTelefonmenue(call.transcript))) return nichtErledigt(RESULT_REASON.MENU_ONLY);
   return urteilZustand(call);
 }
 

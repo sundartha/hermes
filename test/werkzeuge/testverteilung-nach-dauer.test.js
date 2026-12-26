@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { after, test } from "node:test";
+
+import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 
 const WURZEL = resolve(import.meta.dirname, "../..");
 const WERKZEUG = resolve(WURZEL, "tools/testverteilung.mjs");
@@ -12,7 +14,7 @@ const DAUER_VARIABLE = "TESTDAUER_DATEI";
 const HOECHSTENS_TEILE = 40;
 const MEHR_DATEIEN_ALS_TEILE = 45;
 const WARTEZEIT_DER_LANGSAMEN_DATEI_MS = 300;
-const PROZESS_FRIST_MS = 120_000;
+const ZEITGRENZE_MS = 120_000;
 const TESTDATEI_HEUTE = /^test\/.*\.test\.[cm]?[jt]s$/;
 const SZENARIO_ORDNER = "test/anrufe/nachgestellter-anruf/";
 
@@ -27,9 +29,9 @@ function neuerOrdner(name) {
   return pfad;
 }
 
-function werkzeug(argumente, { cwd = WURZEL, env = process.env } = {}) {
-  const lauf = spawnSync(process.execPath, [WERKZEUG, ...argumente], { cwd, env, encoding: "utf8", timeout: PROZESS_FRIST_MS });
-  return { status: lauf.status, ausgabe: lauf.stdout ?? "", fehler: lauf.stderr ?? "" };
+async function werkzeug(argumente, { cwd = WURZEL, env = process.env } = {}) {
+  const lauf = await skriptLauf(`testverteilung.mjs ${argumente[0]}`, [process.execPath, WERKZEUG, ...argumente], { cwd, env });
+  return { status: lauf.status, ausgabe: lauf.stdout, fehler: lauf.stderr };
 }
 
 function dauernDatei(dauern) {
@@ -38,11 +40,12 @@ function dauernDatei(dauern) {
   return pfad;
 }
 
-function verteilen(dateien, { dauern, teile } = {}) {
+async function verteilen(dateien, { dauern, teile, gleichzeitig } = {}) {
   const argumente = ["verteilen"];
   if (teile !== undefined) argumente.push("--teile", String(teile));
+  if (gleichzeitig !== undefined) argumente.push("--gleichzeitig", String(gleichzeitig));
   if (dauern !== undefined) argumente.push("--dauern", typeof dauern === "string" ? dauern : dauernDatei(dauern));
-  const lauf = werkzeug([...argumente, ...dateien]);
+  const lauf = await werkzeug([...argumente, ...dateien]);
   assert.equal(lauf.status, 0, `node tools/testverteilung.mjs ${argumente.join(" ")} <dateien> endet mit 0 und gibt die Teile als JSON aus; stderr: ${lauf.fehler}`);
   return { teile: JSON.parse(lauf.ausgabe), fehler: lauf.fehler };
 }
@@ -62,44 +65,72 @@ function dateienVon(namen) {
   return namen.map((name) => `test/${name}.test.js`);
 }
 
-test("Nach Dauer absteigend, jede Datei in den Teil mit der kleinsten Summe: 2 Teile mit a=5, b=4, c=3, d=3 ergeben a+d und b+c", () => {
+test("Nach Dauer absteigend, jede Datei in den Teil mit der kleinsten Summe: 2 Teile mit a=5, b=4, c=3, d=3 ergeben a+d und b+c", { timeout: ZEITGRENZE_MS }, async () => {
   const [a, b, c, d] = dateienVon(["a", "b", "c", "d"]);
-  const { teile } = verteilen([d, c, b, a], { teile: 2, dauern: { [a]: 5, [b]: 4, [c]: 3, [d]: 3 } });
+  const { teile } = await verteilen([d, c, b, a], { teile: 2, dauern: { [a]: 5, [b]: 4, [c]: 3, [d]: 3 } });
   assert.deepEqual(sortiert(teile), [[a, d], [b, c]], "Teil 1 = a, d; Teil 2 = b, c");
 });
 
-test("Eine Datei ohne Messwert bekommt den Median der übrigen Messwerte, nicht 0, 1 oder den Mittelwert", () => {
+test("Laufen in einem Teil 2 Dateien gleichzeitig, zählt, wann der Teil fertig ist: a=4, b=4, x=6, y=6, z=8 ergeben a+z (fertig nach 8) und b+x+y (fertig nach 10)", { timeout: ZEITGRENZE_MS }, async () => {
+  const [a, b, x, y, z] = dateienVon(["a", "b", "x", "y", "z"]);
+  const dauern = { [a]: 4, [b]: 4, [x]: 6, [y]: 6, [z]: 8 };
+  const { teile } = await verteilen([a, b, x, y, z], { teile: 2, gleichzeitig: 2, dauern });
+  assert.deepEqual(sortiert(teile), [[a, z], [b, x, y]], "Nach gleicher Summe wären es a+b+z und x+y: z startete als letzte Datei erst nach 4, und der Teil wäre erst nach 12 fertig");
+});
+
+for (const [fall, dauerVon] of [
+  ["mit Dauern", (nummer) => nummer + 1],
+  ["ohne Dauern", undefined],
+]) {
+  test(`Laufen in einem Teil 4 Dateien gleichzeitig, ${fall}: Es bleiben 40 Teile, keiner ist leer, jede Datei steht in genau einem`, { timeout: ZEITGRENZE_MS }, async () => {
+    const dateien = Array.from({ length: MEHR_DATEIEN_ALS_TEILE }, (_, nummer) => `test/teil/datei-${nummer}.test.js`);
+    const dauern = dauerVon && Object.fromEntries(dateien.map((datei, nummer) => [datei, dauerVon(nummer)]));
+    const { teile } = await verteilen(dateien, { gleichzeitig: 4, dauern });
+    assert.equal(teile.length, HOECHSTENS_TEILE, `${HOECHSTENS_TEILE} Teile`);
+    assert.ok(teile.every((teil) => teil.length > 0), "kein Teil ist leer");
+    pruefeJedeDateiGenauEinmal(teile, dateien);
+  });
+}
+
+test("Eine Datei ohne Messwert bekommt den Median der übrigen Messwerte, nicht 0, 1 oder den Mittelwert", { timeout: ZEITGRENZE_MS }, async () => {
   const [a, b, c, ohneMesswert] = dateienVon(["a", "b", "c", "n"]);
-  const { teile } = verteilen([a, b, c, ohneMesswert], { teile: 3, dauern: { [a]: 9, [b]: 1, [c]: 4 } });
+  const { teile } = await verteilen([a, b, c, ohneMesswert], { teile: 3, dauern: { [a]: 9, [b]: 1, [c]: 4 } });
   assert.deepEqual(sortiert(teile), [[a], [b, c], [ohneMesswert]], "n zählt mit dem Median 4: Reihenfolge a, c, n, b; b geht bei Gleichstand in den Teil mit der kleineren Nummer");
 });
 
-test("Hat keine Datei einen Messwert, zählt jede gleich und die Reihenfolge folgt dem Pfad", () => {
+test("Hat keine Datei einen Messwert, warnt das Werkzeug, zählt jede gleich und die Reihenfolge folgt dem Pfad", { timeout: ZEITGRENZE_MS }, async () => {
   const [x, y, z] = dateienVon(["x", "y", "z"]);
-  const { teile } = verteilen([z, y, x], { teile: 2, dauern: { "test/anders.test.js": 7 } });
+  const { teile, fehler } = await verteilen([z, y, x], { teile: 2, dauern: { "test/anders.test.js": 7 } });
   assert.deepEqual(sortiert(teile), [[x, z], [y]], "x in Teil 1, y in Teil 2, z bei Gleichstand in Teil 1");
+  assert.match(fehler, /::warning::/, "Dauern, die keine der verteilten Dateien betreffen, helfen so wenig wie gar keine, das steht als Warnung im Protokoll");
 });
 
-test("Fehlt die Datei mit den Dauern, warnt das Werkzeug, endet mit 0 und verteilt mit gleichen Gewichten", () => {
+test("Hat mindestens eine Datei einen Messwert, warnt das Werkzeug nicht, denn neue Dateien ohne Dauer sind normal", { timeout: ZEITGRENZE_MS }, async () => {
+  const [gemessen, neu] = dateienVon(["gemessen", "neu"]);
+  const { fehler } = await verteilen([gemessen, neu], { teile: 2, dauern: { [gemessen]: 7 } });
+  assert.doesNotMatch(fehler, /::warning::/, "Keine Warnung, wenn nur eine neue Datei keine Dauer hat");
+});
+
+test("Fehlt die Datei mit den Dauern, warnt das Werkzeug, endet mit 0 und verteilt mit gleichen Gewichten", { timeout: ZEITGRENZE_MS }, async () => {
   const [x, y, z] = dateienVon(["x", "y", "z"]);
   const fehlt = join(neuerOrdner("ohne-dauern"), "gibt-es-nicht.json");
-  const { teile, fehler } = verteilen([x, y, z], { teile: 2, dauern: fehlt });
+  const { teile, fehler } = await verteilen([x, y, z], { teile: 2, dauern: fehlt });
   assert.match(fehler, /warn/i, "Fehlende Dauern stehen als Warnung im Protokoll");
   assert.deepEqual(sortiert(teile), [[x, z], [y]], "Ohne Dauern zählt jede Datei gleich");
 });
 
-test("Bei mehr als 40 Dateien entstehen genau 40 Teile, keiner leer, jede Datei in genau einem Teil", () => {
+test("Bei mehr als 40 Dateien entstehen genau 40 Teile, keiner leer, jede Datei in genau einem Teil", { timeout: ZEITGRENZE_MS }, async () => {
   const dateien = Array.from({ length: MEHR_DATEIEN_ALS_TEILE }, (_, nummer) => `test/teil/datei-${nummer}.test.js`);
   const dauern = Object.fromEntries(dateien.map((datei, nummer) => [datei, nummer + 1]));
-  const { teile } = verteilen(dateien, { dauern });
+  const { teile } = await verteilen(dateien, { dauern });
   assert.equal(teile.length, HOECHSTENS_TEILE, `höchstens ${HOECHSTENS_TEILE} Teile`);
   assert.ok(teile.every((teil) => teil.length > 0), "kein Teil ist leer");
   pruefeJedeDateiGenauEinmal(teile, dateien);
 });
 
-test("Bei weniger als 40 Dateien entstehen genau so viele Teile wie Dateien", () => {
+test("Bei weniger als 40 Dateien entstehen genau so viele Teile wie Dateien", { timeout: ZEITGRENZE_MS }, async () => {
   const dateien = dateienVon(["eins", "zwei", "drei"]);
-  const { teile } = verteilen(dateien);
+  const { teile } = await verteilen(dateien);
   assert.equal(teile.length, dateien.length, "3 Dateien ergeben 3 Teile");
   assert.ok(teile.every((teil) => teil.length === 1), "jeder Teil hat genau eine Datei");
   pruefeJedeDateiGenauEinmal(teile, dateien);
@@ -119,7 +150,7 @@ function zeilen(text) {
   return text.split("\n").filter(Boolean);
 }
 
-test("Die Liste für die CI ist jede Testdatei aus git ls-files test ohne die Widget-Browserdateien und ohne die Szenario-Dateien des nachgestellten Anrufs, auch .test.mts und .test.cts", () => {
+test("Die Liste für die CI ist jede Testdatei aus git ls-files test ohne die Widget-Browserdateien und ohne die Szenario-Dateien des nachgestellten Anrufs, auch .test.mts und .test.cts", { timeout: ZEITGRENZE_MS }, async () => {
   const neu = ["test/verteilung-probe/neu.test.mts", "test/verteilung-probe/neu.test.cts"];
   const keinTest = "test/verteilung-probe/hilfe.mjs";
   const szenarioProbe = `${SZENARIO_ORDNER}verteilung-probe.test.js`;
@@ -129,7 +160,7 @@ test("Die Liste für die CI ist jede Testdatei aus git ls-files test ohne die Wi
   const erwartet = zeilen(execFileSync("git", ["ls-files", "test"], { cwd: WURZEL, env, encoding: "utf8" })).filter((pfad) => TESTDATEI_HEUTE.test(pfad) && !browser.includes(pfad) && !pfad.startsWith(SZENARIO_ORDNER)).sort();
   const szenario = zeilen(execFileSync("git", ["ls-files", SZENARIO_ORDNER], { cwd: WURZEL, env, encoding: "utf8" })).filter((pfad) => TESTDATEI_HEUTE.test(pfad));
   assert.ok(szenario.length > 0, `Es gibt Szenario-Dateien unter ${SZENARIO_ORDNER}`);
-  const lauf = werkzeug(["liste"], { env });
+  const lauf = await werkzeug(["liste"], { env });
   assert.equal(lauf.status, 0, `node tools/testverteilung.mjs liste endet mit 0; stderr: ${lauf.fehler}`);
   const liste = zeilen(lauf.ausgabe);
   assert.deepEqual([...liste].sort(), erwartet, "Die Liste ist genau die Menge, die heute über alle 12 Teile läuft");
@@ -137,7 +168,7 @@ test("Die Liste für die CI ist jede Testdatei aus git ls-files test ohne die Wi
   assert.ok(!liste.includes(keinTest), `${keinTest} ist keine Testdatei`);
   assert.ok(!browser.some((pfad) => liste.includes(pfad)), "Keine Widget-Browserdatei steht in der Liste");
   assert.ok(!szenario.some((pfad) => liste.includes(pfad)), "Keine Szenario-Datei des nachgestellten Anrufs steht in der Liste");
-  const { teile } = verteilen(liste);
+  const { teile } = await verteilen(liste);
   assert.equal(teile.length, HOECHSTENS_TEILE, `Der Bestand verteilt sich auf ${HOECHSTENS_TEILE} Teile`);
   pruefeJedeDateiGenauEinmal(teile, liste);
 });
@@ -149,16 +180,14 @@ const FIXTURES = {
   "test/dauer/abbruch.test.js": 'throw new Error("bricht beim Laden ab");\n',
 };
 
-function testlauf(env) {
+async function testlauf(env) {
   const projekt = neuerOrdner("testlauf-dauer");
   for (const [pfad, text] of Object.entries(FIXTURES)) {
     mkdirSync(dirname(join(projekt, pfad)), { recursive: true });
     writeFileSync(join(projekt, pfad), text);
   }
-  const lauf = spawnSync(process.execPath, [TESTLAUF, "regression", ...Object.keys(FIXTURES), "--", "--test-concurrency=4"], {
+  const lauf = await skriptLauf("testbaenke-run.mjs regression", [process.execPath, TESTLAUF, "regression", ...Object.keys(FIXTURES), "--", "--test-concurrency=4"], {
     cwd: projekt,
-    encoding: "utf8",
-    timeout: PROZESS_FRIST_MS,
     env: { ...process.env, NODE_TEST_CONTEXT: undefined, NODE_ENV: "test", ...env },
   });
   const protokoll = join(projekt, ".pruefung/regression.log");
@@ -173,10 +202,10 @@ function subtestZeilen(protokoll) {
   return protokoll.split("\n").filter((zeile) => zeile.trimStart().startsWith("# Subtest:")).sort();
 }
 
-test("Ein Testlauf schreibt je gelaufener Testdatei ihre Dauer in Millisekunden, auch für rote Dateien, und die Ausgabe bleibt gleich", () => {
+test("Ein Testlauf schreibt je gelaufener Testdatei ihre Dauer in Millisekunden, auch für rote Dateien, und die Ausgabe bleibt gleich", { timeout: ZEITGRENZE_MS }, async () => {
   const ziel = join(neuerOrdner("dauer-ziel"), "dauer.json");
-  const mit = testlauf({ [DAUER_VARIABLE]: ziel });
-  const ohne = testlauf({});
+  const mit = await testlauf({ [DAUER_VARIABLE]: ziel });
+  const ohne = await testlauf({});
   assert.equal(mit.status, ohne.status, "Der Testlauf endet gleich");
   assert.notEqual(mit.status, 0, "Rote Dateien machen den Lauf rot");
   assert.ok(existsSync(ziel), `Mit ${DAUER_VARIABLE} schreibt der Testlauf die Dauern nach ${DAUER_VARIABLE}`);

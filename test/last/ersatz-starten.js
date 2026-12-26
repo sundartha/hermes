@@ -13,11 +13,11 @@ import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 
 const WURZEL = fileURLToPath(new URL("../..", import.meta.url));
 const STATUS_PFAD = "/status";
+const EINSTELLUNGEN_PFAD = "/ersatz/einstellungen";
 const UNERREICHBARE_HERMES_ADRESSE = "http://127.0.0.1:9";
 const STARTZEILE = /^\[ersatz\] lauscht auf (\d+)\r?\n/m;
 
 export const ERSATZ_VORGABEN = Object.freeze({
-  ERSATZ_FEHLERQUOTE: "0",
   ERSATZ_STRIPE_GEHEIMNIS: ERSATZ_STRIPE_TESTGEHEIMNIS,
   ERSATZ_ZUGANG: ERSATZ_ZUGANG_TESTWERT,
   HERMES_ADRESSE: UNERREICHBARE_HERMES_ADRESSE,
@@ -105,12 +105,18 @@ export function unfertigeAnfrage(url, { pfad, kopf, teile }) {
   });
 }
 
-export async function starteErsatz(t, umgebung = {}) {
+async function stelleEin(url, einstellungen) {
+  const antwort = await abrufMitFrist(`${url}${EINSTELLUNGEN_PFAD}`, { method: "POST", headers: { "content-type": "application/json", ...ZUGANGS_KOPF }, body: JSON.stringify(einstellungen) });
+  assert.equal(antwort.status, HTTP_OK, `der Ersatz-Server nimmt nach dem Start die Einstellungen ${JSON.stringify(einstellungen)} an, bekam: ${await antwort.text()}`);
+}
+
+export async function starteErsatz(t, umgebung = {}, einstellungen = undefined) {
   const { kind, ereignisse, ausgabe, stoppe, lauschtOderEndet } = starteKind(t, umgebung);
   const { port, code } = await lauschtOderEndet;
   if (port === undefined) assert.fail(`der Ersatz-Server soll lauschen, endet aber mit code ${code}. Ausgabe:\n${ausgabe()}`);
   assert.ok(port > 0, `der Ersatz-Server soll in der Startzeile den Port nennen, auf dem er wirklich lauscht. Ausgabe:\n${ausgabe()}`);
   const url = `http://127.0.0.1:${port}`;
+  if (einstellungen !== undefined) await stelleEin(url, einstellungen);
   return {
     url,
     port,
@@ -125,12 +131,12 @@ export async function starteErsatz(t, umgebung = {}) {
 
 const GLEICHZEITIGE_ANFRAGEN = 50;
 
-export async function legeVieleAn(anzahl, legeAn) {
+export async function legeVieleAn(anzahl, legeAn, gleichzeitig = GLEICHZEITIGE_ANFRAGEN) {
   let naechste = 0;
   const arbeite = async () => {
     while (naechste < anzahl) await legeAn(naechste++);
   };
-  await Promise.all(Array.from({ length: GLEICHZEITIGE_ANFRAGEN }, arbeite));
+  await Promise.all(Array.from({ length: gleichzeitig }, arbeite));
 }
 
 const HTTP_OK = 200;
@@ -185,8 +191,9 @@ export function antworteMit(antwort, status, koerper = {}) {
 
 async function waehleMitZugang(ersatz, koerper) {
   const antwort = await ersatz.hole(WAHL_PFAD, { method: "POST", headers: { "content-type": "application/json", ...ZUGANGS_KOPF }, body: JSON.stringify(koerper) });
-  await antwort.arrayBuffer();
+  const text = await antwort.text();
   assert.equal(antwort.status, HTTP_OK, `POST ${WAHL_PFAD} mit Zugang antwortet 200 fuer ${koerper.command_id}`);
+  return JSON.parse(text);
 }
 
 export function waehleAngerufenen(ersatz, { callId, von, ziel }) {

@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 
-import { seedState } from "../helpers.js";
-import { baueElMitStore, baueStore, makeAnbieter, mitAnbieter, okAntwort } from "../_iel-inbound-harness.js";
 import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_luecke_kunde";
@@ -52,13 +50,3 @@ test("lesen-sql-luecken: ein Lesefehler wird mit dem Meldungstext des Lesewegs g
   assert.match(meldung, /^\[pg\] leseCall fehlgeschlagen:$/);
 });
 
-test("lesen-sql-luecken: das Ergebnis eines unbekannten eingehenden Anrufs abzuholen endet still ohne Anbieter-Abruf", async () => {
-  const state = seedState({ calls: [] });
-  const anbieter = makeAnbieter(async () => okAntwort({}));
-  const store = { ...baueStore(state, { detektorZaehlungen: [] }), leseCall: async (id) => state.calls.find((c) => c.id === id) ?? null };
-  const el = baueElMitStore(store);
-  await mitAnbieter({ state, anbieter }, async () => {
-    assert.equal(await el.awaitAndPersistInboundElResult("call_gibt_es_nicht"), undefined);
-  });
-  assert.equal(anbieter.gets, 0);
-});

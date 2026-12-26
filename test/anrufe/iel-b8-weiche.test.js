@@ -619,7 +619,7 @@ function systemTextDer(anfrage) {
   return typeof system === "string" ? system : system.map((block) => block.text).join("");
 }
 
-test("IEL-B8-19: Ende-zu-Ende - Uebergabe, Bindung, Carrier-Ende, Nachlauf, Zusammenfassung ueber die Anbieter-Zeilen auf Englisch, ohne serverseitige Hinweis-Zeile", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("IEL-B8-19: Ende-zu-Ende - Uebergabe, Bindung, Carrier-Ende, Zusammenfassung ueber die Anbieter-Zeilen auf Englisch, ohne serverseitige Hinweis-Zeile", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitAttrappen({ modellText: MODELL_ZUSAMMENFASSUNG, conversation: CONVERSATION_DONE_WITH_ANALYSIS }, async ({ env, modell }) => {
     await mitServer({ env, seed: seedWithTelnyxNumber() }, async (srv) => {
       await bindeUeberInit(srv);
@@ -647,7 +647,6 @@ test("IEL-B8-19: Ende-zu-Ende - Uebergabe, Bindung, Carrier-Ende, Nachlauf, Zusa
       );
       assert.equal(call.summary, "B8 ok");
       assert.ok(call.inboxEntryAt);
-      assert.equal(zeilenMit(srv, "[el-inbound] nachlauf gestartet"), EINMAL);
 
       await postStatus(srv, id);
       await srv.warteBis(t, () => zeilenMit(srv, "[voice/status]") >= ZWEIMAL);
@@ -718,7 +717,7 @@ test("IEL-B8-22: Neustart waehrend WARTET, abgelaufene Frist - Umleitung scheite
   try {
     await mitNeustart({ env: env2, vorbereiten: (srv) => incomingText(srv), bearbeiten }, async (srv) => {
       const { id } = await einzigerCall(srv, t);
-      const callAnfragen = () => telnyx.anfragen.filter((anfrage) => anfrage.pfad === `/v2/texml/Accounts/acc_b8/Calls/${CALL_SID}`);
+      const callAnfragen = () => telnyx.anfragen.filter((anfrage) => anfrage.method === "POST" && anfrage.pfad === `/v2/texml/Accounts/acc_b8/Calls/${CALL_SID}`);
       await srv.warteBis(t, () => callAnfragen().length >= ZWEIMAL, [telnyx.ereignisse]);
       const [umleitung, auflegen] = callAnfragen();
       assert.deepEqual(umleitung.form, { Url: `${PUBLIC_URL}${elRueckfallUrl({ callId: id, quelle: EL_RUECKFALL_QUELLE.FRIST })}`, Method: "POST" });

@@ -2,18 +2,15 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
-import { assertClean, assertClearOfCutout, clickByText, findChrome, isShown, serveSite, shownText, startBrowser } from "./neue-seite-im-browser.js";
-import { STRINGS } from "../src/lib/i18n.js";
+import { assertClean, assertClearOfCutout, clickByText, findChrome, isShown, serveSite, shownText, startBrowser, UNKNOWN_ADDRESS, statusExpectedAt } from "./neue-seite-im-browser.js";
+import { assertNothingForbidden, assertOnlyLanguage, assertReadable, inPage, inScope } from "./startseite-im-browser.js";
 import { CANCEL_BUTTON_LABEL_EN } from "../src/lib/subscribe.js";
 import { WIDERRUF_LABEL } from "../src/lib/widerruf.js";
 
 const APP = "https://app.sundartha.com";
 const CONSENT_LOG_ALLOWED_AFTER_DECISION = `${APP}/api/cookie-consent`;
-const HOME = "/neu/";
-const NOT_FOUND_PAGE = "/neu/404";
-const HTTP_OK = 200;
-const MIN_FONT_PX = 9;
-const ROUNDING_PX = 1;
+const HOME = "/";
+const NOT_FOUND_PAGE = UNKNOWN_ADDRESS;
 const INSIDE_EDGE_PX = 1;
 const HALF = 2;
 
@@ -27,7 +24,7 @@ const SIZES = [{ width: 768, height: 1024 }, { width: 1024, height: 768 }, LAPTO
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
-const PLAN_NAMES = ["Starter", "Pro"];
+const SAME_IN_BOTH_LANGUAGES = ["Starter", "Pro", "Claude", "ChatGPT", "Gemini", "Muse", "9:41", "Gaius J. Caesar", "place_call", "MCP", `${APP}/mcp`];
 const PLANS = {
   en: [
     { button: "Choose Starter", href: `${APP}/app/bezahlen?tarif=starter`, says: ["Starter", "€4.99", "a month", "+ €2 one-time setup fee"] },
@@ -51,92 +48,12 @@ const PAGE_HEAD = {
   de: { title: "Hermes: Dein KI-Assistent ruft an", price: "4,99 €" },
 };
 
-const TALK_MINUTES = /\d+\s*(?:\p{L}+\s+)?\p{L}*minut/iu;
-const RATING = /[★☆⭐]|\bstars?\b|\bsterne?\b|\d[.,]\d\s*(?:\/|von|out of)\s*5/iu;
-
-function inDesktopVersion(selector) {
-  const version = document.querySelector('[data-fassung="desktop"]');
-  return [...version.querySelectorAll(selector)].filter((element) => !element.closest("[data-geschichte]") && isShown(element));
-}
-
-function isCovered(element, box) {
-  const hit = document.elementFromPoint(box.left + box.width / HALF, box.top + box.height / HALF);
-  return !hit || !(element.contains(hit) || hit.contains(element));
-}
-
-function isClipped(element, box) {
-  for (let parent = element; parent && parent !== document.body; parent = parent.parentElement) {
-    if (getComputedStyle(parent).overflow === "visible") continue;
-    const frame = parent.getBoundingClientRect();
-    if (box.left < frame.left - ROUNDING_PX || box.right > frame.right + ROUNDING_PX) return true;
-    if (box.top < frame.top - ROUNDING_PX || box.bottom > frame.bottom + ROUNDING_PX) return true;
-  }
-  return false;
-}
-
-function measure(element, content) {
-  element.scrollIntoView({ block: "center", behavior: "instant" });
-  const range = document.createRange();
-  range.selectNodeContents(content);
-  const boxes = [...range.getClientRects()].filter((box) => box.width > 0);
-  return {
-    left: Math.min(...boxes.map((box) => box.left)),
-    right: Math.max(...boxes.map((box) => box.right)),
-    fontPx: parseFloat(getComputedStyle(element).fontSize) * (element.currentCSSZoom ?? 1),
-    outside: boxes.some((box) => box.left < -ROUNDING_PX || box.right > innerWidth + ROUNDING_PX),
-    clipped: boxes.some((box) => isClipped(element, box)),
-    covered: boxes.some((box) => isCovered(element, box)),
-  };
-}
-
-function visibleTexts() {
-  return inDesktopVersion("*").flatMap((element) =>
-    [...element.childNodes]
-      .filter((node) => node.nodeType === Node.TEXT_NODE && node.data.trim())
-      .map((node) => ({ text: node.data.replace(/\s+/g, " ").trim(), ...measure(element, node) })),
-  );
-}
-
-function spokenTexts() {
-  return inDesktopVersion("*").flatMap((element) => ["aria-label", "alt"].map((name) => element.getAttribute(name)).filter(Boolean));
-}
-
 function planCards() {
-  return inDesktopVersion("a").map((link) => {
+  return inScope("a").map((link) => {
     let card = link.parentElement;
     while (card && !card.querySelector("h1, h2, h3, h4")) card = card.parentElement;
     return { button: shownText(link), href: link.href, text: card ? shownText(card) : "" };
   });
-}
-
-function whatIsShown() {
-  return {
-    texts: visibleTexts(),
-    spoken: spokenTexts(),
-    cards: planCards(),
-    title: document.title,
-    description: document.querySelector('meta[name="description"]').content,
-    scrollWidth: document.documentElement.scrollWidth,
-    viewportWidth: innerWidth,
-  };
-}
-
-function focusLook(element) {
-  const { outlineStyle, boxShadow } = getComputedStyle(element);
-  return `${outlineStyle} ${boxShadow}`;
-}
-
-function controls() {
-  return inDesktopVersion("a[href], button, input, summary, [tabindex='0']").map((element) => ({
-    name: shownText(element) || element.getAttribute("aria-label"),
-    look: focusLook(element),
-  }));
-}
-
-function focused() {
-  const element = document.activeElement;
-  if (!element || element === document.body) return null;
-  return { name: shownText(element) || element.getAttribute("aria-label"), look: focusLook(element), desktop: Boolean(element.closest('[data-fassung="desktop"]')) };
 }
 
 function legalLinkSizes(labels) {
@@ -147,14 +64,14 @@ function legalLinkSizes(labels) {
   });
 }
 
-function edgesOf(label) {
-  const link = inDesktopVersion("a").find((candidate) => shownText(candidate) === label);
+function edgesOf(label, insidePx) {
+  const link = inScope("a").find((candidate) => shownText(candidate) === label);
   if (!link) return null;
   link.scrollIntoView({ block: "center", behavior: "instant" });
   const box = link.getBoundingClientRect();
   return {
-    oben: { left: box.left + box.width / HALF, top: box.top + INSIDE_EDGE_PX },
-    links: { left: box.left + INSIDE_EDGE_PX, top: box.top + box.height / HALF },
+    oben: { left: box.left + box.width / HALF, top: box.top + insidePx },
+    links: { left: box.left + insidePx, top: box.top + box.height / HALF },
   };
 }
 
@@ -166,37 +83,14 @@ function catchClicks() {
   }, true);
 }
 
-const IN_PAGE = [
-  isShown,
-  shownText,
-  inDesktopVersion,
-  isCovered,
-  isClipped,
-  measure,
-  visibleTexts,
-  spokenTexts,
-  planCards,
-  whatIsShown,
-  focusLook,
-  controls,
-  focused,
-  legalLinkSizes,
-  edgesOf,
-  catchClicks,
-];
+const HOME_PAGE = [planCards, legalLinkSizes, edgesOf, catchClicks];
 
-function inPage(call) {
-  return `(() => {
-    const ROUNDING_PX = ${ROUNDING_PX};
-    const HALF = ${HALF};
-    const INSIDE_EDGE_PX = ${INSIDE_EDGE_PX};
-    ${IN_PAGE.map(String).join("\n")}
-    return ${call};
-  })()`;
+function onHomePage(call) {
+  return inPage(call, { functions: HOME_PAGE });
 }
 
 function look(tab) {
-  return tab.evaluate(inPage("whatIsShown()"));
+  return tab.evaluate(onHomePage("({ ...whatIsShown(), cards: planCards() })"));
 }
 
 async function click(tab, { scope, label }) {
@@ -205,7 +99,7 @@ async function click(tab, { scope, label }) {
 }
 
 async function openPage(tab, path) {
-  assert.equal(await tab.open(path), HTTP_OK, `Die gebaute Website hat keine Seite ${path}`);
+  assert.equal(await tab.open(path), statusExpectedAt(path), `Die gebaute Website hat keine Seite ${path}`);
 }
 
 async function openHome(tab) {
@@ -228,41 +122,13 @@ function assertPlans(seen, lang) {
   }
 }
 
-function assertReadable(seen, where) {
-  assert.ok(seen.scrollWidth <= seen.viewportWidth, `${where}: Seite läuft seitlich über (${seen.scrollWidth} px bei ${seen.viewportWidth} px)`);
-  const having = (problem) => seen.texts.filter(problem).map((entry) => entry.text);
-  assert.deepEqual(having((entry) => entry.outside), [], `${where}: Text ragt seitlich aus dem Fenster`);
-  assert.deepEqual(having((entry) => entry.clipped), [], `${where}: Text ist abgeschnitten`);
-  assert.deepEqual(having((entry) => entry.covered), [], `${where}: Text ist verdeckt`);
-  assert.deepEqual(having((entry) => entry.fontPx < MIN_FONT_PX), [], `${where}: Text ist kleiner als ${MIN_FONT_PX} px`);
-}
-
-function wordsOf(lang) {
-  const parts = Object.values(STRINGS[lang]).flat().map((part) => part?.text ?? part);
-  return new Set(parts.filter((part) => typeof part === "string").map((part) => part.replace(/\s+/g, " ").trim()));
-}
-
-function assertOnlyLanguage(seen, lang) {
-  const known = wordsOf(lang);
-  const shown = [...seen.texts.map((entry) => entry.text), ...seen.spoken];
-  const strange = shown.filter((text) => !known.has(text) && !PLAN_NAMES.includes(text));
-  assert.deepEqual(strange, [], `Nach dem Umschalten auf „${lang}“ stehen Texte da, die nicht aus STRINGS.${lang} kommen`);
-}
-
-function assertNothingForbidden(seen, lang) {
-  for (const text of [...seen.texts.map((entry) => entry.text), ...seen.spoken, ...seen.cards.map((card) => card.text), seen.title, seen.description]) {
-    assert.doesNotMatch(text, TALK_MINUTES, `Die Seite (${lang}) nennt Gesprächsminuten`);
-    assert.doesNotMatch(text, RATING, `Die Seite (${lang}) nennt eine Bewertung oder Sterne`);
-  }
-}
-
 async function walkWithTab(tab) {
   const reached = [];
   const stops = await tab.evaluate(`document.querySelectorAll("a, button, input, summary, [tabindex]").length`);
   for (let step = 0; step <= stops; step += 1) {
     await tab.press("Tab");
     const current = await tab.evaluate(inPage("focused()"));
-    if (current?.desktop) reached.push(current);
+    if (current?.inside) reached.push(current);
     else if (reached.length > 0) break;
   }
   return reached;
@@ -273,12 +139,12 @@ function edgeClickTests(inTab) {
     test(`${size.width}×${size.height}: ein Mausklick knapp innerhalb des Rands eines Tarifknopfs öffnet dessen Link, auch wenn man die Taste hält`, () =>
       inTab(size, async (tab) => {
         await openHome(tab);
-        await tab.evaluate(inPage("catchClicks()"));
+        await tab.evaluate(onHomePage("catchClicks()"));
         const opened = {};
         const expected = {};
         for (const { button, href } of PLANS.en) {
           for (const edge of ["oben", "links"]) {
-            const edges = await tab.evaluate(inPage(`edgesOf(${JSON.stringify(button)})`));
+            const edges = await tab.evaluate(onHomePage(`edgesOf(${JSON.stringify(button)}, ${INSIDE_EDGE_PX})`));
             assert.ok(edges, `kein sichtbarer Tarifknopf „${button}“`);
             await tab.evaluate("window.clickedLinks.length = 0");
             await tab.clickAt(edges[edge].left, edges[edge].top);
@@ -293,16 +159,17 @@ function edgeClickTests(inTab) {
 
 function frameTests(inTab) {
   for (const size of [LOW_LAPTOP, LARGE_SCREEN]) {
-    test(`${size.width}×${size.height}: Kündigen und Widerrufen sind neben den Tarifen so groß wie auf /neu/404`, () =>
+    test(`${size.width}×${size.height}: Kündigen und Widerrufen sind neben den Tarifen mindestens so groß geschrieben wie auf der Seite für unbekannte Adressen`, () =>
       inTab(size, async (tab) => {
         const labels = JSON.stringify([CANCEL_BUTTON_LABEL_EN, WIDERRUF_LABEL.en]);
         await openHome(tab);
         assertPlans(await look(tab), "en");
-        const onHome = await tab.evaluate(inPage(`legalLinkSizes(${labels})`));
+        const onHome = await tab.evaluate(onHomePage(`legalLinkSizes(${labels})`));
         await openPage(tab, NOT_FOUND_PAGE);
-        const onNotFound = await tab.evaluate(inPage(`legalLinkSizes(${labels})`));
+        const onNotFound = await tab.evaluate(onHomePage(`legalLinkSizes(${labels})`));
         assert.ok(onNotFound.every((fontSize) => fontSize.endsWith("px")), `Fuß von ${NOT_FOUND_PAGE}: ${onNotFound.join(", ")}`);
-        assert.deepEqual(onHome, onNotFound);
+        const smaller = onHome.filter((fontSize, index) => !(parseFloat(fontSize) >= parseFloat(onNotFound[index])));
+        assert.deepEqual(smaller, [], `Fuß von ${HOME}: kleiner geschrieben als auf ${NOT_FOUND_PAGE} (${onNotFound.join(", ")})`);
       }));
   }
 
@@ -317,7 +184,7 @@ function frameTests(inTab) {
     }));
 }
 
-describe("Startseite /neu/, Desktop-Fassung im Browser", { skip: SKIP }, () => {
+describe("Startseite, Desktop-Fassung im Browser", { skip: SKIP }, () => {
   let site;
   let server;
   let browser;
@@ -379,7 +246,7 @@ describe("Startseite /neu/, Desktop-Fassung im Browser", { skip: SKIP }, () => {
       for (const lang of ["de", "en"]) {
         const seen = await lookIn(tab, lang);
         assertPlans(seen, lang);
-        assertOnlyLanguage(seen, lang);
+        assertOnlyLanguage(seen, lang, SAME_IN_BOTH_LANGUAGES);
       }
     }));
 

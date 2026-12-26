@@ -6,11 +6,12 @@ import { antwortetNie, mitKurzerFrist } from "../gemeinsam/kurze-antwortfrist.mj
 import { pruefeNaht } from "./naht-frist.mjs";
 
 const API_KEY = "xkeysib-should-never-leak-9f8a7b6c5d4e";
+const BREVO = "https://api.brevo.com";
 const FROM = "kuendigung@sundartha.example";
 const TO = "kunde@example.test";
 
 function mailConfig(over = {}) {
-  return withConfigNamespaces({ brevoApiKey: API_KEY, mailFrom: FROM, ...over });
+  return withConfigNamespaces({ brevoApiBase: BREVO, brevoApiKey: API_KEY, mailFrom: FROM, ...over });
 }
 
 function fakeFetch(responses) {

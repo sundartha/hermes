@@ -1,0 +1,257 @@
+/* Die Nummer nach dem Bezahlen (/app/nummer), nach vorlage/handy/weg.css. */
+.nr {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  padding: 0.875rem max(1.25rem, env(safe-area-inset-right)) 2rem max(1.25rem, env(safe-area-inset-left));
+  background: var(--aubergine);
+  color: var(--wandweiss);
+  overflow-wrap: break-word;
+}
+
+.nr::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--korn);
+  mix-blend-mode: multiply;
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.nr-kopf,
+.nr-kern {
+  width: 100%;
+  max-width: 30rem;
+  margin-inline: auto;
+}
+
+.nr-kern {
+  margin-block: auto;
+  padding: 1.5rem 0 2.5rem;
+}
+
+.nr .marke small {
+  font-size: 0.6875rem;
+}
+
+.nr :is(h1, p) {
+  margin: 0;
+}
+
+.nr p + p,
+.nr h1 + p,
+.nr h1 + div,
+.nr div + p {
+  margin-top: 1.125rem;
+}
+
+.nr h1 {
+  margin-top: 1.125rem;
+  font: 400 clamp(2.25rem, 11vw, 3.375rem) / 1 var(--serif);
+  letter-spacing: -0.02em;
+}
+
+.nr h1 em {
+  display: block;
+  color: #f2a688;
+}
+
+.nr a {
+  color: var(--wandweiss);
+  text-underline-offset: 0.2em;
+}
+
+.nr :is(a, button, input):focus-visible {
+  outline: 0.125rem solid var(--ocker);
+  outline-offset: 0.1875rem;
+}
+
+.nr-gebucht,
+.nr-leise {
+  font-size: 0.9375rem;
+  color: #e2d2c6;
+}
+
+.nr .nr-schild {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  margin-top: 1.75rem;
+  padding: 0.875rem 0.5rem 0.875rem 1.125rem;
+  background: var(--wandweiss);
+  color: var(--tinte);
+  box-shadow: 0.5rem 0.5rem 0 rgba(0, 0, 0, 0.26);
+}
+
+.nr-nummer {
+  font: 400 clamp(1.5rem, 7.7vw, 2.125rem) / 1 var(--serif);
+  font-variant-numeric: tabular-nums lining-nums;
+  white-space: nowrap;
+  user-select: all;
+}
+
+.nr-kopie,
+.nr-link {
+  min-height: 2.75rem;
+  padding: 0 0.625rem;
+  border: 0;
+  background: none;
+  color: var(--wandweiss);
+  font: 600 0.9375rem/1 var(--sans);
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+  cursor: pointer;
+}
+
+.nr-kopie {
+  color: var(--aubergine);
+}
+
+.nr .nr-kopie:focus-visible {
+  outline-color: var(--aubergine);
+}
+
+.nr-knopf {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  min-height: 3.375rem;
+  margin-top: 1.75rem;
+  padding: 0.5rem 1.25rem;
+  border: 1px solid transparent;
+  border-radius: 0.125rem;
+  background: var(--wandweiss);
+  box-shadow: 0.25rem 0.25rem 0 rgba(0, 0, 0, 0.42);
+  font: 600 1rem/1.2 var(--sans);
+  text-align: center;
+  cursor: pointer;
+}
+
+.nr .nr-knopf {
+  color: var(--tinte);
+  text-decoration: none;
+}
+
+.nr button:disabled {
+  cursor: progress;
+  box-shadow: none;
+}
+
+.nr-logos {
+  display: flex;
+}
+
+.nr-logos .lk {
+  display: inline-grid;
+  place-items: center;
+  width: 1.625rem;
+  height: 1.625rem;
+  margin-right: -0.4375rem;
+  border-radius: 0.5rem;
+  background: #fff;
+  box-shadow: 0 0 0 0.125rem var(--wandweiss);
+}
+
+.nr-logos .lk:last-child {
+  margin-right: 0;
+}
+
+.nr-logos .lk-claude {
+  background: var(--claude);
+}
+
+.nr-logos .lk-openai {
+  background: #131313;
+}
+
+.nr-logos img {
+  width: 62%;
+  height: 62%;
+}
+
+.nr-konto {
+  margin-top: 1.75rem;
+  padding-top: 1rem;
+  border-top: 1px solid rgba(239, 231, 216, 0.22);
+  font-size: 0.9375rem;
+  color: #e2d2c6;
+}
+
+.nr-adresse {
+  display: inline-block;
+}
+
+.nr-adresse b {
+  font-weight: 500;
+  color: var(--wandweiss);
+  overflow-wrap: anywhere;
+}
+
+.nr-konto label {
+  display: block;
+  margin-block: 0.75rem 0.375rem;
+}
+
+.nr-konto form div {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.nr-konto input {
+  flex: 1;
+  min-width: 0;
+  height: 2.875rem;
+  padding: 0 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 0.125rem;
+  background: var(--wandweiss);
+  color: var(--tinte);
+  font: 400 1rem/1 var(--sans);
+}
+
+.nr .nr-fehler {
+  margin-top: 0.375rem;
+  font-weight: 600;
+  color: #f2a688;
+}
+
+.nr .nr-fehler:empty {
+  margin: 0;
+}
+
+.nr [hidden] {
+  display: none;
+}
+
+@media (max-width: 359px) {
+  .nr-verbinden {
+    gap: 0.5rem;
+    padding-inline: 0.625rem;
+    font-size: 0.9375rem;
+  }
+}
+
+@media (forced-colors: active) {
+  .nr::before {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nr-knopf {
+    transition: transform 0.15s, box-shadow 0.15s;
+  }
+
+  .nr-knopf:active {
+    transform: translate(0.25rem, 0.25rem);
+    box-shadow: none;
+  }
+}

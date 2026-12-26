@@ -7,9 +7,10 @@ import { callMaxDurationMs as computeMaxDurationMs } from "./call-duration.ts";
 import { ELEVENLABS_HOECHSTDAUER_S, MINUTEN_LESEN_FRIST_MS } from "../begriffe/anrufe.ts";
 import type { AnrufZustand } from "../begriffe/anruf-zustand.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
+import { START_UNKLAR_REASON } from "../begriffe/failure-reason.ts";
 import { beendeAnruf } from "./anruf-abschluss.ts";
 import type { Endespeicher } from "./anruf-abschluss.ts";
-import { auflegenNachEnde, elevenLabsHangUpAction, hangUpForCall, vermerkeFehlergrund } from "./call-termination.ts";
+import { auflegenNachEnde, elevenLabsHangUpAction, vermerkeFehlergrund } from "./call-termination.ts";
 import type { Anspruchsspeicher } from "./ende-anspruch.ts";
 import type { AbrechnungsSchritt, EndeSchritt } from "./call-termination.ts";
 import { carrierEndMsOf } from "../begriffe/anrufdauer.ts";
@@ -21,9 +22,11 @@ import type { LeitungAuflegen } from "./leitung-auflegen.ts";
 
 export const CAP_FAILURE_REASON = "max-duration-cap";
 
+const NICHT_ERREICHT_REASON = "no-answer";
+
 const ZOMBIE_ALTER_MINUTEN = 10;
 
-export const ZOMBIE_ALTER_MS = ZOMBIE_ALTER_MINUTEN * MS_PER_MINUTE;
+const ZOMBIE_ALTER_MS = ZOMBIE_ALTER_MINUTEN * MS_PER_MINUTE;
 
 export const BUDGET_FAILURE_REASON = "budget-exhausted";
 
@@ -50,6 +53,7 @@ interface Call {
   tenantId: string;
   twilioSid: string;
   maxDurationS?: number;
+  direction?: string;
   callControlId?: string | null;
   elCallControlId?: string | null;
 }
@@ -98,10 +102,9 @@ interface CallLifecycleDeps {
     bill: AbrechnungsSchritt;
     callId: string;
   }) => Promise<void>;
-  hangUpAction: (auflegen: LeitungAuflegen, call: Call, providerCallSid: string) => HangUp;
+  hangUpAction: (auflegen: LeitungAuflegen, call: Call, providerCallSid?: string) => HangUp;
   billThunk: (finishCall: unknown, store: Store, callId: string) => AbrechnungsSchritt;
   endActiveCall: ((callId: string) => Promise<unknown>) | null | undefined;
-  awaitAndPersistInboundElResult: (callId: string) => Promise<unknown>;
   reattachActiveCallCore: (callId: string, options: Record<string, unknown>) => Promise<ReattachResult>;
   cappedEndedAtMs: (call: Call, carrierEndMs: number, capS: number) => number;
   classifyCallTime: (call: Call, nowMs: number, capS: number) => { remaining: number; expired: boolean };
@@ -111,6 +114,7 @@ interface CallLifecycle {
   armMaxDurationTimer: (call: Call, providerCallSid: string) => void;
   reattachActiveCall: (callId: string) => Promise<ReattachResult>;
   terminateExpiredCall: (call: Call) => Promise<void>;
+  beendeNichtAbgehoben: (call: Call) => Promise<void>;
   terminateOverBudgetExpired: (call: Call) => Promise<void>;
   minutenErschoepft: (mandant: { tenantId: string }) => Promise<boolean>;
   abgelaufeneAktive: () => Call[];
@@ -206,7 +210,7 @@ async function beendeUeberBudgetOhneWeg(
 
 export function makeCallLifecycle({
   store, config, finishCall, auflegen, terminateAndBillCall, hangUpAction, billThunk,
-  endActiveCall, awaitAndPersistInboundElResult, reattachActiveCallCore, cappedEndedAtMs, classifyCallTime,
+  endActiveCall, reattachActiveCallCore, cappedEndedAtMs, classifyCallTime,
 }: CallLifecycleDeps): CallLifecycle {
   async function terminateActiveCall({ callId, providerCallSid, status, failureReason }: TerminateRequest): Promise<void> {
     try {
@@ -228,14 +232,10 @@ export function makeCallLifecycle({
       await beendeAnruf(
         { id: callId },
         {
-          ende: { endstatus: status, fehlergrund: failureReason, zeitpunkt: endedAtIso, nurEinmal: true, grundVorAnspruch: true },
-          auflegen: hangUpForCall({
-            call,
-            hangUp: auflegenNachEnde(call, (mitBeinen) =>
-              hangUpAction(auflegen, mitBeinen, providerCallSid) ?? elevenLabsHangUpAction(endActiveCall, mitBeinen),
-            ),
-            awaitAndPersistInboundElResult,
-          }),
+          ende: { endstatus: status, fehlergrund: failureReason, zeitpunkt: endedAtIso, nurEinmal: true, grundVorAnspruch: true, auflegenAusser: [] },
+          auflegen: auflegenNachEnde(call, (mitBeinen) =>
+            hangUpAction(auflegen, mitBeinen, providerCallSid) ?? elevenLabsHangUpAction(endActiveCall, mitBeinen),
+          ),
         },
         { store, finishCall, terminateAndBillCall, billThunk },
       );
@@ -260,6 +260,26 @@ export function makeCallLifecycle({
     await ohneWeg(call, CAP_FAILURE_REASON);
     const zombie = classifyCallTime(call, jetztMs() - ZOMBIE_ALTER_MS, ELEVENLABS_HOECHSTDAUER_S).expired;
     await terminateCappedCall(call.id, call.twilioSid, zombie ? "failed" : "completed");
+  }
+
+  async function beendeNichtAbgehoben(angebunden: Call): Promise<void> {
+    const call = await readCall(store, angebunden.id);
+    if (!call) return;
+    await beendeAnruf(
+      { id: call.id },
+      {
+        ende: {
+          endstatus: "failed",
+          fehlergrund: call.callControlId ? NICHT_ERREICHT_REASON : START_UNKLAR_REASON,
+          zeitpunkt: jetztDatum().toISOString(),
+          nurEinmal: true,
+          grundVorAnspruch: true,
+          auflegenAusser: [],
+        },
+        auflegen: auflegenNachEnde(call, (mitBeinen) => hangUpAction(auflegen, mitBeinen, undefined)),
+      },
+      { store, finishCall, terminateAndBillCall, billThunk },
+    );
   }
 
   const terminateOverBudgetExpired = (call: Call) => beendeUeberBudgetOhneWeg(call, ohneWeg, minuten);
@@ -288,7 +308,7 @@ export function makeCallLifecycle({
 
   return {
     abgelaufeneAktive: () => abgelaufeneVon(store, classifyCallTime), armMaxDurationTimer, reattachActiveCall,
-    terminateExpiredCall, terminateOverBudgetExpired,
+    terminateExpiredCall, beendeNichtAbgehoben, terminateOverBudgetExpired,
     minutenErschoepft: minuten.minutenErschoepft,
   };
 }

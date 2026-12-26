@@ -1,8 +1,12 @@
-/* Grundmaße der Desktop-Fassung. --e ersetzt das rem der Vorlage: Kopf, Fuß und Cookie-Karte bleiben
-   in rem. Ab 1260 px wächst --e mit dem Fenster, nie unter 0.875rem. Zoom wirkt dort erst, wenn er diese Grenze
-   erreicht oder das Fenster unter 1260 px bringt. */
-[data-fassung="desktop"] {
+/* Grundmaße der Desktop-Fassung. --e ersetzt das rem der Vorlage, auch in Kopf, Band und Fuß (rahmen.css).
+   Die Karte „Assistenten verbinden“ und die Cookie-Karte bleiben in rem. Ab 1260 px wächst --e mit dem
+   Fenster, nie unter 0.875rem. Zoom wirkt dort erst, wenn er diese Grenze erreicht oder das Fenster unter 1260 px bringt. */
+[data-fassung="desktop"],
+body:where(:has([data-fassung="desktop"])) > :is(.kopf, .borte, .fu) {
   --e: 1rem;
+}
+
+[data-fassung="desktop"] {
   font-size: calc(1.0625 * var(--e));
   line-height: 1.5;
 }
@@ -34,7 +38,8 @@
 }
 
 @media (min-width: 1260px) {
-  [data-fassung="desktop"] {
+  [data-fassung="desktop"],
+  body:where(:has([data-fassung="desktop"])) > :is(.kopf, .borte, .fu) {
     --e: clamp(0.875rem, min(1.7778vh, 1.1111vw), 4.5rem);
   }
 

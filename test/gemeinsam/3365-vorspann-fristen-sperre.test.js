@@ -308,7 +308,7 @@ test("3365-F7a: scheitert das Speichern des Vermerks bei der EL-Frist, bleibt es
   assert.equal(vorkommen(srv.stdout, logZeileMit(callId, "vermerk")), EINMAL);
 });
 
-test("3365-F7: scheitert das Speichern des Endes nach der Wiedergabe-Frist, bleibt es beim Auflegen und einem Fehler ende im Log", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("3365-F7: scheitert das Speichern des Endes nach der Wiedergabe-Frist, steht der Fehler im Log, und abgerechnet wird erst nach dem gespeicherten Ende genau einmal", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe, srv } = umgebung;
   const callId = await abgehobenerAnruf(t);
   await wiedergabeFristAblaufen();
@@ -318,18 +318,17 @@ test("3365-F7: scheitert das Speichern des Endes nach der Wiedergabe-Frist, blei
   let ende;
   await mitGesperrtemSpeicher(async () => {
     ende = sende(callId, "call.hangup");
-    await warteAuf(t, () => srv.stdout.includes(logZeileMit(callId, "ende")));
-    await warteAuf(t, () => srv.stdout.includes(abrechnungLog(callId)));
+    await warteAuf(t, () => srv.stdout.includes(logZeileMit(callId, "ereignis")));
   });
   await ende;
   assert.deepEqual(aufleger(attrappe, callId), [EINMAL, EINMAL]);
-  assert.equal(vorkommen(srv.stdout, logZeileMit(callId, "ende")), EINMAL);
   assert.equal(vorkommen(srv.stdout, rueckfallLog("vorspann_nicht_abgespielt", callId)), EINMAL);
-  assert.equal(vorkommen(srv.stdout, abrechnungLog(callId)), EINMAL);
+  assert.equal(vorkommen(srv.stdout, abrechnungLog(callId)), NIE, "ohne gespeichertes Ende versucht Hermes keine Abrechnung");
   await abgehobenerAnruf(t);
   await warteAuf(t, () => abgerechnet(callId));
   assert.deepEqual(await minutenVon(callId), [EINE_MINUTE]);
   assert.equal((await kostenCents()) - vorher, KEINE_CENT, "beim Auflegen wird keine Cent-Schätzung gebucht");
+  for (const bein of [calleeVon(callId), elVon(callId)]) await sende(callId, "call.hangup", { bein });
   umgebung.srv = await umgebung.srv.neustart();
   await abgehobenerAnruf(t);
   assert.deepEqual(await minutenVon(callId), [EINE_MINUTE], "nach dem Neustart nicht ein zweites Mal gebucht");

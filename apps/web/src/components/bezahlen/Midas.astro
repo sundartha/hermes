@@ -1,0 +1,133 @@
+---
+// König Midas als Büste, daneben auf der Säule, was er gerade vergoldet hat, mit Schild (aus vorlage/handy/midas.js).
+// Beim Buchen telefoniert Hermes am Rechner für ihn mit der Bank (scripts/bezahlen/telefonat.js), dann fehlt das Schild.
+// Alle Stücke liegen in der Zeichnung, scripts/bezahlen/ausstellung.js zeigt das passende. Beides ist ein
+// eigener Skriptblock: Fällt er aus, bleibt der Hörer liegen und das Bezahlen läuft weiter. Wann das Schild sonst
+// fehlt, regeln allein data-ansicht und das CSS.
+import { t } from "../../lib/i18n.js";
+---
+
+<div class="schau">
+  <div class="exponat" role="img" aria-label={t("buchen.ariaHoerer", "en")} data-i18n-attr="aria-label:buchen.ariaHoerer">
+    <svg viewBox="0 0 704 528" preserveAspectRatio="xMaxYMax meet">
+    <defs>
+    <filter id="sh" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="5" dy="8" stdDeviation="6" flood-color="#000" flood-opacity=".34" /></filter>
+    <filter id="shF" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="-5" dy="8" stdDeviation="6" flood-color="#000" flood-opacity=".34" /></filter>
+    <filter id="marble" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.012 0.03" numOctaves="4" seed="7" result="n" /><feColorMatrix in="n" type="matrix" values="0 0 0 0 0.42 0 0 0 0 0.42 0 0 0 0 0.46 0 0 0 1.7 -0.78" result="veins" /><feComposite in="veins" in2="SourceGraphic" operator="in" result="v" /><feMerge><feMergeNode in="SourceGraphic" /><feMergeNode in="v" /></feMerge></filter>
+    <pattern id="dotsK" width="11" height="11" patternUnits="userSpaceOnUse" patternTransform="rotate(30)">
+    <circle cx="5.5" cy="5.5" r="2.1" fill="#15130F" /></pattern>
+    <pattern id="dotsG" width="13" height="13" patternUnits="userSpaceOnUse" patternTransform="rotate(30)">
+    <circle cx="6.5" cy="6.5" r="2.5" fill="#8E6F45" /></pattern>
+    </defs>
+    <g transform="translate(358 292) scale(0.6) translate(-270 -470)"><g filter="url(#sh)"><g filter="url(#marble)" fill="#F1EEE7">
+    <rect x="200" y="520" width="140" height="400" />
+    <polygon points="200,520 340,520 364,496 176,496" />
+    <rect x="168" y="470" width="204" height="26" /></g></g>
+    <line x1="220" y1="526" x2="220" y2="880" stroke="#B7B1A6" stroke-width="3" opacity=".8" />
+    <line x1="240" y1="526" x2="240" y2="880" stroke="#B7B1A6" stroke-width="3" opacity=".8" />
+    <line x1="260" y1="526" x2="260" y2="880" stroke="#B7B1A6" stroke-width="3" opacity=".8" />
+    <line x1="280" y1="526" x2="280" y2="880" stroke="#B7B1A6" stroke-width="3" opacity=".8" />
+    <line x1="300" y1="526" x2="300" y2="880" stroke="#B7B1A6" stroke-width="3" opacity=".8" />
+    <line x1="320" y1="526" x2="320" y2="880" stroke="#B7B1A6" stroke-width="3" opacity=".8" />
+    <rect x="308" y="520" width="32" height="400" fill="#000" opacity=".1" />
+    <rect x="168" y="492" width="204" height="4" fill="#000" opacity=".12" /></g>
+    <rect x="296.8" y="292" width="122.4" height="15.6" fill="#C8A673" />
+    <polygon points="316,322 400,322 414.4,307.6 301.6,307.6" fill="#A98A58" />
+    <g class="stueck an" data-stueck="hoerer"><g filter="url(#sh)">
+    <g transform="translate(358 262) scale(0.72) translate(-270 -430)"><g><g filter="url(#sh)">
+    <path d="M204,424 Q270,380 336,424" fill="none" stroke="#C8A673" stroke-width="24" stroke-linecap="round" />
+    <circle cx="196" cy="438" r="34" fill="#C8A673" />
+    <circle cx="344" cy="438" r="34" fill="#C8A673" />
+    <circle cx="196" cy="438" r="2.6" fill="#8E6F45" opacity=".9" />
+    <circle cx="207" cy="438" r="2.6" fill="#8E6F45" opacity=".9" />
+    <circle cx="185" cy="438" r="2.6" fill="#8E6F45" opacity=".9" />
+    <circle cx="196" cy="449" r="2.6" fill="#8E6F45" opacity=".9" />
+    <circle cx="196" cy="427" r="2.6" fill="#8E6F45" opacity=".9" />
+    <circle cx="344" cy="438" r="2.6" fill="#8E6F45" opacity=".9" />
+    <circle cx="355" cy="438" r="2.6" fill="#8E6F45" opacity=".9" />
+    <circle cx="333" cy="438" r="2.6" fill="#8E6F45" opacity=".9" />
+    <circle cx="344" cy="449" r="2.6" fill="#8E6F45" opacity=".9" />
+    <circle cx="344" cy="427" r="2.6" fill="#8E6F45" opacity=".9" />
+    <path d="M214,410 Q270,374 326,410" fill="none" stroke="#DCC393" stroke-width="3" opacity=".9" stroke-linecap="round" /></g></g></g></g></g>
+    <g class="stueck" data-stueck="karte"><g filter="url(#sh)">
+    <g transform="translate(358 249) rotate(-9)">
+    <rect x="-64" y="-41" width="128" height="82" rx="9" fill="#C8A673" />
+    <rect x="-64" y="-41" width="128" height="82" rx="9" fill="url(#dotsG)" opacity=".16" />
+    <rect x="-47" y="-14" width="27" height="20" rx="4" fill="#DCC393" />
+    <path d="M-47,-4 h27 M-38,-14 v20 M-29,-14 v20" stroke="#8E6F45" stroke-width="1.5" fill="none" />
+    <rect x="-47" y="19" width="19" height="6" rx="3" fill="#8E6F45" />
+    <rect x="-20" y="19" width="19" height="6" rx="3" fill="#8E6F45" />
+    <rect x="7" y="19" width="19" height="6" rx="3" fill="#8E6F45" />
+    <rect x="34" y="19" width="19" height="6" rx="3" fill="#8E6F45" />
+    <circle cx="38" cy="-20" r="10" fill="#A98A58" />
+    <circle cx="48" cy="-20" r="10" fill="#DCC393" opacity=".85" /></g></g></g>
+    <g class="stueck" data-stueck="feder"><g filter="url(#sh)">
+    <g transform="translate(358 292) scale(.76) translate(-358 -292)">
+    <path d="M356,266 Q366,206 424,150 Q434,214 378,262Z" fill="#C8A673" />
+    <path d="M357,268 L420,158" stroke="#8E6F45" stroke-width="2.5" fill="none" />
+    <path d="M376,226 l-12,-6 M388,206 l-13,-7 M400,188 l-12,-7 M392,224 l14,2 M402,204 l14,1" stroke="#8E6F45" stroke-width="2" fill="none" opacity=".8" />
+    <rect x="343" y="258" width="30" height="10" fill="#DCC393" />
+    <path d="M336,292 L340,268 H376 L380,292Z" fill="#A98A58" /></g></g></g>
+    <g class="stueck" data-stueck="rolle"><g filter="url(#sh)">
+    <rect x="316" y="226" width="84" height="66" fill="#C8A673" />
+    <rect x="309" y="218" width="98" height="16" rx="8" fill="#DCC393" />
+    <path d="M330,250 h40 M330,262 h56 M330,274 h56" stroke="#8E6F45" stroke-width="3" fill="none" />
+    <path d="M374,250 h12" stroke="#8F3A2C" stroke-width="3" /></g></g>
+    <g class="bueste"><g filter="url(#sh)">
+    <rect x="463" y="460" width="214" height="82" fill="#15130F" /></g><g filter="url(#sh)">
+    <rect x="454" y="444" width="232" height="16" fill="#15130F" /></g>
+    <rect x="454" y="457" width="232" height="3" fill="#000" opacity=".35" /><g filter="url(#sh)">
+    <rect x="533" y="479.2" width="74" height="32" fill="#C8A673" /></g>
+    <text x="570" y="499.57" text-anchor="middle" font-family="Space Grotesk, Arial, sans-serif" font-size="14" font-weight="600" letter-spacing="1.68" fill="#15130F">MIDAS</text>
+    <g transform="translate(560.4 205.92) scale(-0.64 0.64) translate(-262 -504)">
+    <defs>
+    <clipPath id="umriss">
+    <path d="M296.99,329.84 L320.99,386.31 L330.36,405.7 L337.19,417.25 L382.99,470.19 Q400.21,487.03 391,498.7 L378.31,503.6 Q372.05,500.02 367.41,505.36 L364.69,509.56 L373.09,514.99 L382.63,522.34 L375.99,527.82 L359.24,531.99 L372.56,536.08 L379.1,543.64 Q378.6,550.69 367.69,552.46 L359.06,558.07 Q377.86,568.79 373.13,587.16 Q367.05,600.62 344.32,605.21 L314.88,614.29 Q303.49,652.18 312.55,695.65 Q318,724 350,738 Q394,758 398,802 L394,828 L96,828 Q80,786 102,750 Q114,728 132,716 Q147.45,657.07 156.58,558.2 Q44.84,479.8 117.67,374.46 C130.36,269.32 259.63,254.27 296.71,325.85Z" /></clipPath>
+    </defs><g><g filter="url(#shF)"><g filter="url(#marble)">
+    <path d="M190,826 L304,826 L304,836 L282,836 L282,856 L312,856 L312,876 L182,876 L182,856 L212,856 L212,836 L190,836Z" fill="#E4DFD5" /></g></g><g filter="url(#shF)"><g filter="url(#marble)">
+    <path d="M296.99,329.84 L320.99,386.31 L330.36,405.7 L337.19,417.25 L382.99,470.19 Q400.21,487.03 391,498.7 L378.31,503.6 Q372.05,500.02 367.41,505.36 L364.69,509.56 L373.09,514.99 L382.63,522.34 L375.99,527.82 L359.24,531.99 L372.56,536.08 L379.1,543.64 Q378.6,550.69 367.69,552.46 L359.06,558.07 Q377.86,568.79 373.13,587.16 Q367.05,600.62 344.32,605.21 L314.88,614.29 Q303.49,652.18 312.55,695.65 Q318,724 350,738 Q394,758 398,802 L394,828 L96,828 Q80,786 102,750 Q114,728 132,716 Q147.45,657.07 156.58,558.2 Q44.84,479.8 117.67,374.46 C130.36,269.32 259.63,254.27 296.71,325.85Z" fill="#F1EEE7" /></g></g><g clip-path="url(#umriss)">
+    <rect x="40" y="300" width="200" height="540" fill="url(#dotsK)" opacity=".24" />
+    <polygon points="320,619 350,612 362,700 398,790 398,828 300,828 312,700" fill="#000" opacity=".07" /><g transform="rotate(-4 250 690)">
+    <polygon points="350,612 320,619 308,668 236,612 262,580" fill="#000" opacity=".14" />
+    <path d="M401,509 Q382,514 379,500 Q380,487 395,487 Q387,494 389,502 Q392,508 401,509Z" fill="#97907F" opacity=".75" /></g></g><g transform="rotate(-4 250 690)"><g filter="url(#shF)"><g filter="url(#marble)">
+    <path d="M244,446 Q226,434 213,448 Q203,470 214,494 Q222,512 240,510 L242,498 Q229,494 227,478 Q226,461 242,459Z" fill="#DAD4C9" /></g></g>
+    <path d="M232,466 Q222,474 228,490 L234,488 Q230,478 236,470Z" fill="#A39C90" opacity=".6" /><g filter="url(#shF)">
+    <path d="M332,376 Q351.44,365.04 344,344 Q354.12,321.8 334,308 Q333.6,282.08 308,278 Q299.24,251.88 272,256 Q255.36,235.2 232,248 Q210.48,235.04 194,254 Q170.28,247.72 160,270 Q134.08,270.4 130,296 Q104.72,303.76 108,330 Q85.2,344.96 96,370 Q77.36,390.16 94,412 Q81.2,435.36 102,452 Q94.04,477.72 118,490 Q117.4,515.08 142,520 L172,506 L190,466 L222,434 L262,414 L300,400 L332,376Z" fill="#15130F" />
+    <path d="M368,568 Q373.44,587.92 394,586 Q386.56,607.04 406,618 Q388.88,634.32 402,654 Q379.56,662.44 384,686 Q360.6,683.4 354,706 Q335.16,691.88 318,708 Q307.72,685.72 284,692 Q282.6,665.24 256,662 Q263.64,632.6 236,620 L224,560 L228,506 L244,462 L254,434 L272,446 L288,490 L314,528 L344,552 L368,568Z" fill="#15130F" />
+    <path d="M368,522 Q388,520 398,534 Q384,540 368,534Z" fill="#15130F" /></g>
+    <path d="M140,340 q12,-10 24,0 q-2.4,8 -10.8,5" fill="none" stroke="#3A342C" stroke-width="3" stroke-linecap="round" />
+    <path d="M124,400 q12,-10 24,0 q-2.4,8 -10.8,5" fill="none" stroke="#3A342C" stroke-width="3" stroke-linecap="round" />
+    <path d="M130,460 q12,-10 24,0 q-2.4,8 -10.8,5" fill="none" stroke="#3A342C" stroke-width="3" stroke-linecap="round" />
+    <path d="M186,420 q12,-10 24,0 q-2.4,8 -10.8,5" fill="none" stroke="#3A342C" stroke-width="3" stroke-linecap="round" />
+    <path d="M300,610 q12,-10 24,0 q-2.4,8 -10.8,5" fill="none" stroke="#3A342C" stroke-width="3" stroke-linecap="round" />
+    <path d="M344,640 q12,-10 24,0 q-2.4,8 -10.8,5" fill="none" stroke="#3A342C" stroke-width="3" stroke-linecap="round" />
+    <path d="M262,596 q12,-10 24,0 q-2.4,8 -10.8,5" fill="none" stroke="#3A342C" stroke-width="3" stroke-linecap="round" />
+    <path d="M326,572 q10,-8 20,0 q-2,6.4 -9,4" fill="none" stroke="#3A342C" stroke-width="3" stroke-linecap="round" />
+    <path d="M300,668 q12,-10 24,0 q-2.4,8 -10.8,5" fill="none" stroke="#3A342C" stroke-width="3" stroke-linecap="round" />
+    <path d="M240,440 q10,-8 20,0 q-2,6.4 -9,4" fill="none" stroke="#3A342C" stroke-width="3" stroke-linecap="round" /><g filter="url(#shF)">
+    <path d="M112,304 L98,206 L131,262 L162,196 L193,262 L224,186 L255,262 L286,196 L317,262 L350,206 L336,304 Q224,322 112,304Z" fill="#C8A673" />
+    <path d="M112,304 L108,276 Q224,294 340,276 L336,304 Q224,322 112,304Z" fill="#A98A58" />
+    <path d="M162,196 L193,262 L176,262Z M224,186 L255,262 L238,262Z M286,196 L317,262 L300,262Z M350,206 L338,290 L326,290Z" fill="#000" opacity=".1" />
+    <circle cx="98" cy="206" r="9" fill="#DCC393" />
+    <circle cx="162" cy="196" r="9" fill="#DCC393" />
+    <circle cx="224" cy="186" r="9" fill="#DCC393" />
+    <circle cx="286" cy="196" r="9" fill="#DCC393" />
+    <circle cx="350" cy="206" r="9" fill="#DCC393" />
+    <path d="M162,277 L171,288 L162,299 L153,288Z" fill="#8F3A2C" />
+    <path d="M224,282 L233,293 L224,304 L215,293Z" fill="#8F3A2C" />
+    <path d="M286,277 L295,288 L286,299 L277,288Z" fill="#8F3A2C" /></g></g></g></g></g>
+    </svg>
+  </div>
+  <div class="anruf" data-ansicht="bestellung" hidden>
+    <span class="wer wer-hermes">Hermes</span>
+    <span class="wer wer-bank" data-i18n="buchen.bank">{t("buchen.bank", "en")}</span>
+    <p></p>
+  </div>
+  <p class="etikett" data-ansicht="bestellung abo" data-i18n="buchen.stueckHoerer" hidden><b>RECEIVER, GILDED</b>On loan from King Midas.<br />He just wanted to pick up.</p>
+  <div class="sockelband" aria-hidden="true"></div>
+</div>
+
+<script>
+  import "../../scripts/bezahlen/ausstellung.js";
+  import "../../scripts/bezahlen/telefonat.js";
+</script>

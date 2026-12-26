@@ -1,33 +1,412 @@
-/* Desktop-Fassung der Geschichte: das Gespräch steht oben im Bild, die Schrift ist größer. */
+/* Desktop-Fassung der Geschichte. Maße in em sind Hundertstel der Bildhöhe (welt.css). */
 [data-fassung="desktop"] .fahrt {
   --voll: 100vh;
 }
 
+/* Die Räume enden am Dach, darüber ist Himmel. Die Schnittkante liegt hinter dem Dachbalken, nach unten und zur Seite ist sie offen. */
+[data-fassung="desktop"] .f-raum {
+  clip-path: inset(9% -300% -300%);
+}
+
 [data-fassung="desktop"] .fa-titel {
-  top: calc(var(--voll) * 0.22);
+  top: 20em;
 }
 
 [data-fassung="desktop"] .fa-titel p {
-  font-size: clamp(0.9rem, 1.4vw, 1.4rem);
+  margin-right: -0.24em;
+  font-size: 3.3em;
+  letter-spacing: 0.24em;
 }
 
 [data-fassung="desktop"] .fa-titel h2 {
-  font-size: clamp(3rem, 8vw, 8rem);
+  margin-top: 0.2em;
+  font-size: 12.6em;
+  white-space: nowrap;
 }
 
+/* #5e574f ist die Tinte mit 70 % Deckkraft auf dem Morgenhimmel. */
+[data-fassung="desktop"] .fa-scrollen {
+  display: block;
+  margin-top: 1.7em;
+  font: 600 max(12px, 1.5em)/1 var(--sans);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #5e574f;
+}
+
+/* Das Schild endet vor dem Papierstreifen daneben: Ist der Ortsname zu lang, bricht er um. In niedrigen Fenstern ist seine
+   Mindestschrift im Verhältnis größer, dann wachsen Schild (max-width) und Platz des Streifens (left) um die 102px des längsten Wortes mit. */
 [data-fassung="desktop"] .fa-uhr {
-  top: 1.6rem;
+  left: 4em;
+  top: 4em;
+  gap: 1.6em;
+  max-width: max(41em, 19.6em + 102px);
+  padding: 1em 2.2em 1.1em 1.8em;
 }
 
+[data-fassung="desktop"] .fa-uhr b {
+  font-size: 5.6em;
+}
+
+[data-fassung="desktop"] .fa-uhr span {
+  font-size: max(12px, 1.4em);
+  letter-spacing: 0.08em;
+}
+
+/* Der Satz der Szene: ein eigener Papierstreifen neben dem Schild. */
+[data-fassung="desktop"] .fa-satz {
+  position: absolute;
+  left: max(10.4em, 5.6em + 102px);
+  top: 1.06em;
+  margin: 0;
+  padding: 0.1em 0.34em 0.2em;
+  background: #fdf9f0;
+  box-shadow: 0.1em 0.12em 0 rgb(20 8 4 / 26%);
+  font: 400 4.4em/1 var(--serif);
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+}
+
+/* Im Querformat steht jede Blase neben dem, der spricht. Ihr Ort in der Welt steht in desktop.json. */
 [data-fassung="desktop"] .fa-chat {
-  top: 18%;
-  width: min(36rem, 60%);
+  inset: 0;
 }
 
 [data-fassung="desktop"] .fa-bl {
-  font-size: 1.15rem;
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 2.4em 3em 2.8em;
+  filter: drop-shadow(0.7em 0.8em 0 rgb(30 12 6 / 26%));
+}
+
+[data-fassung="desktop"] .fa-spitze {
+  bottom: 1.8em;
+  width: 4em;
+  height: 4em;
+}
+
+[data-fassung="desktop"] [data-spitze="l"] .fa-spitze {
+  left: -3.7em;
+  clip-path: polygon(101% 0, 0 100%, 101% 66%);
+}
+
+[data-fassung="desktop"] [data-spitze="r"] .fa-spitze {
+  right: -3.7em;
+  clip-path: polygon(-1% 0, 100% 100%, -1% 66%);
+}
+
+[data-fassung="desktop"] .fa-wer {
+  margin-bottom: 0.9em;
+  font-size: max(12px, 1.5em);
+}
+
+[data-fassung="desktop"] .fa-bl p {
+  font-size: 3.7em;
+}
+
+[data-fassung="desktop"] [data-blase="c1"] p {
+  font-size: 4.5em;
+}
+
+[data-fassung="desktop"] :is([data-blase="c4"], [data-blase="c5"]) {
+  padding: 1.9em 2.6em 2.2em;
+}
+
+[data-fassung="desktop"] :is([data-blase="c4"], [data-blase="c5"]) p {
+  font-size: 3.3em;
+}
+
+[data-fassung="desktop"] .ff {
+  left: 8em;
+  top: 30em;
+}
+
+[data-fassung="desktop"] .zt {
+  left: 113em;
+  top: 4.6em;
+  width: 43.4em;
+}
+
+[data-fassung="desktop"] .fa-skip-halter {
+  font-size: min(calc(var(--voll) / 100), 0.625vw);
+}
+
+[data-fassung="desktop"] .fa-skip {
+  right: 2.07em;
+  bottom: 2.07em;
+  gap: 0.7em;
+  padding: 0.85em 1.15em 0.9em 1.3em;
+  font-size: max(12px, 1.45em);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+[data-fassung="desktop"] .fa-skip svg {
+  width: 1em;
+  height: 1em;
 }
 
 [data-fassung="desktop"] .fa-schluss {
-  font-size: clamp(2rem, 4.4vw, 4.6rem);
+  left: 0.5em;
+  top: 1.5em;
+  font-size: 10em;
+  line-height: 0.96;
+}
+
+/* Die beiden goldenen Stücke stehen nebeneinander in der dritten Zeile. */
+[data-fassung="desktop"] .fa-schluss > em {
+  display: inline-block;
+}
+
+[data-fassung="desktop"] .fa-schluss > em:first-of-type {
+  margin-right: 0.16em;
+}
+
+/* Hochkant ist die Welt breiter als das Fenster: Der Rahmen füllt das Bild, die Kamera (hoch.halte in desktop.json) fährt hinein.
+   Dieselbe Bedingung steht in scripts/geschichte/ablauf.js. */
+@media (max-aspect-ratio: 1/1) {
+  [data-fassung="desktop"] .fahrt {
+    --o: min(2.564vw, calc(var(--voll) * 0.0133), 14px);
+  }
+
+  [data-fassung="desktop"] .fa-welt,
+  [data-fassung="desktop"] .fa-rahmen {
+    font-size: calc(var(--voll) * 0.0056);
+  }
+
+  [data-fassung="desktop"] .f-r,
+  [data-fassung="desktop"] .fa-rahmen {
+    inset: 0;
+    width: auto;
+    height: auto;
+    margin: 0;
+  }
+
+  /* Die ferne Stadt ist größer, damit Pinien, Tempel und Aquädukt über die Dächer schauen. Die Sterne füllen das Hochformat. */
+  [data-fassung="desktop"] [data-teil="ferne"] .f-svg {
+    top: -165.6em;
+    width: 448em;
+    height: 280em;
+  }
+
+  [data-fassung="desktop"] [data-teil="nahe"] .f-svg {
+    top: -147.2em;
+    width: 416em;
+    height: 260em;
+  }
+
+  [data-fassung="desktop"] .f-sterne {
+    left: -24em;
+    width: 208em;
+    height: 130em;
+  }
+
+  /* Titel, Schild, Satz und Schlusssatz haben hochkant eine eigene Einheit: --o ist 10 px eines 390 px breiten Entwurfs. */
+  [data-fassung="desktop"] .fa-titel {
+    top: 5em;
+    font-size: var(--o);
+  }
+
+  [data-fassung="desktop"] .fa-titel p {
+    font-size: 1.9em;
+  }
+
+  [data-fassung="desktop"] .fa-titel h2 {
+    font-size: 6.2em;
+  }
+
+  [data-fassung="desktop"] .fa-titel h2 > span {
+    display: block;
+  }
+
+  [data-fassung="desktop"] .fa-scrollen {
+    margin-top: 1.1em;
+    font-size: 1.3em;
+  }
+
+  [data-fassung="desktop"] .fa-uhr {
+    left: 1.2em;
+    top: max(1em, env(safe-area-inset-top, 0px));
+    gap: 1em;
+    max-width: none;
+    padding: 0.7em 1.4em 0.8em 1.2em;
+    font-size: var(--o);
+  }
+
+  [data-fassung="desktop"] .fa-uhr b {
+    font-size: 3.2em;
+  }
+
+  [data-fassung="desktop"] .fa-uhr span {
+    max-width: 15em;
+    font-size: 1.3em;
+    letter-spacing: 0.1em;
+  }
+
+  [data-fassung="desktop"] .fa-satz {
+    left: 0.55em;
+    top: 2.8em;
+    font-size: calc(var(--o) * 2.2);
+  }
+
+  [data-fassung="desktop"] .fa-schluss {
+    left: 0.42em;
+    top: 0.38em;
+    font-size: calc(var(--o) * 3.3);
+    line-height: 1;
+  }
+
+  /* Hochkant steht das Gespräch als Verlauf über den Köpfen, die neueste Blase unten. blasen.js senkt es je Szene unter die Dachkante. */
+  [data-fassung="desktop"] .fa-chat {
+    inset: auto calc(1.2 * var(--o)) 100em;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: var(--o);
+  }
+
+  [data-fassung="desktop"] .fa-bl {
+    position: relative;
+    flex: none;
+    width: min(30em, calc(100vw - 5em));
+    margin-top: var(--nachruecken, 0);
+    padding: 1.1em 1.6em 1.3em;
+    font-size: var(--o);
+    filter: drop-shadow(0.4em 0.45em 0 rgb(30 12 6 / 26%));
+  }
+
+  [data-fassung="desktop"] [data-seite="r"] {
+    align-self: flex-end;
+  }
+
+  [data-fassung="desktop"] .fa-spitze {
+    bottom: -1.5em;
+    width: 2.2em;
+    height: 1.7em;
+  }
+
+  [data-fassung="desktop"] [data-spitze="l"] .fa-spitze {
+    left: var(--spitze-ab, 2em);
+    clip-path: polygon(0 0, 100% 0, 0 100%);
+  }
+
+  [data-fassung="desktop"] [data-spitze="r"] .fa-spitze {
+    right: var(--spitze-ab, 2em);
+    clip-path: polygon(0 0, 100% 0, 100% 100%);
+  }
+
+  [data-fassung="desktop"] .fa-bl:has(~ .fa-bl:not([hidden])) .fa-spitze {
+    visibility: hidden;
+  }
+
+  [data-fassung="desktop"] .fa-wer {
+    margin-bottom: 0.5em;
+    font-size: max(12px, 1.3em);
+  }
+
+  [data-fassung="desktop"] .fa-bl .fa-tx p {
+    font-size: 1.9em;
+    line-height: 1.12;
+  }
+
+  /* Das Fenster ist hochkant 29 Einheiten breit. */
+  [data-fassung="desktop"] .ff {
+    left: calc(1.2 * var(--o));
+    top: calc(23.8 * var(--o));
+    font-size: calc(0.659 * var(--o));
+  }
+
+  [data-fassung="desktop"] .zt {
+    left: auto;
+    right: 1.2em;
+    top: 9.7em;
+    width: 29.6em;
+    padding: 1.3em 1.5em 0.3em;
+    font-size: var(--o);
+    box-shadow: 0.4em 0.5em 0 rgb(20 8 4 / 30%);
+  }
+
+  [data-fassung="desktop"] .zt-nadel {
+    top: -0.6em;
+    width: 1.4em;
+    height: 1.4em;
+    margin-left: -0.7em;
+  }
+
+  [data-fassung="desktop"] .zt-kopf {
+    gap: 0.4em;
+    margin-bottom: 0.55em;
+    font-size: max(var(--klein), 1.3em);
+    white-space: nowrap;
+  }
+
+  [data-fassung="desktop"] .zt-kopf .lk {
+    width: 1.6em;
+    height: 1.6em;
+    border-radius: 0.4em;
+  }
+
+  [data-fassung="desktop"] .zt-titel {
+    gap: 0.8em;
+    margin-bottom: 0.6em;
+  }
+
+  [data-fassung="desktop"] .zt-titel b {
+    font-size: 2.7em;
+  }
+
+  [data-fassung="desktop"] .zt-um {
+    font-size: max(var(--klein), 1.4em);
+  }
+
+  [data-fassung="desktop"] .zt-zeile {
+    gap: 0.9em;
+    height: 3em;
+    border-top-width: 0.1em;
+  }
+
+  [data-fassung="desktop"] .zt-zeile > span {
+    font-size: 1.6em;
+  }
+
+  [data-fassung="desktop"] .zt-zeile i {
+    width: 1.7em;
+    height: 1.7em;
+    border-width: 0.2em;
+  }
+
+  [data-fassung="desktop"] .zt-zeile em {
+    font-size: max(var(--klein), 1.3em);
+  }
+
+  [data-fassung="desktop"] .fa-skip-halter {
+    font-size: var(--o);
+  }
+
+  [data-fassung="desktop"] .fa-skip {
+    right: 1.2em;
+    bottom: calc(1.2em + env(safe-area-inset-bottom, 0px));
+    height: 4.4em;
+    gap: 0.7em;
+    padding: 0 1.2em 0 1.4em;
+    font-size: 1em;
+    --schatten: 0.3em 0.35em 0 rgb(20 8 4 / 26%);
+  }
+
+  /* Mit eingeblendeter Leiste ist das Fenster in Safari niedriger als --voll. */
+  @supports (height: 1dvh) {
+    [data-fassung="desktop"] .fa-skip {
+      bottom: calc(100lvh - 100dvh + 1.2em + env(safe-area-inset-bottom, 0px));
+    }
+  }
+
+  [data-fassung="desktop"] .fa-skip span {
+    font-size: 1.3em;
+  }
+
+  [data-fassung="desktop"] .fa-skip svg {
+    width: 1.4em;
+    height: 1.4em;
+  }
 }

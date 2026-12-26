@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ausgelieferteWidgets } from "./hilfe-7235-widgets.js";
 import { findChrome } from "./widget-im-rahmen.js";
-import { CALL_ID, DONE_BINDING, bedieneAnruffolge } from "./widget-anruffolge-attrappe.mjs";
+import { CALL_ID, DONE_BINDING, SZENARIEN, bedieneAnruffolge, spieleAnruffolge } from "./widget-anruffolge-attrappe.mjs";
 import { connect, launch } from "./widget-ladezeit-messen.mjs";
 
 const SKIP = findChrome() ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
@@ -11,6 +11,8 @@ const OPTIONS = { skip: SKIP, timeout: 120000 };
 const BREITEN = [280, 360, 598];
 const SPRACHEN = ["de", "fr", "en"];
 const TEMPO = 0.05;
+const LANGSAME_ANTWORT_MS = 400;
+const UHR_TOLERANZ_MS = 5;
 const RAND_TOLERANZ = 0.5;
 const SUMMARY_ZEICHEN = 600;
 const SATZ_ZEICHEN = 200;
@@ -177,4 +179,14 @@ test("Ist das Ergebnis gleich der Zusammenfassung, erscheint der Satz nur einmal
 
 test("Die Wörter für den Umbruchtest haben je Sprache genau 40 Zeichen", () => {
   for (const sprache of SPRACHEN) assert.equal([...WORT[sprache]].length, WORT_ZEICHEN, sprache);
+});
+
+test("Kontrolle der Attrappe: Antwortet der Host erst nach 400 ms, meldet sie fertig erst, wenn die Karte Ergebnistext und Status zeigt", OPTIONS, async () => {
+  const { call } = await ausgelieferteWidgets();
+  const { karte, protokoll } = await spieleAnruffolge(chrome, call, { szenario: "fehler_de", tempo: TEMPO, antwortVerzugMs: LANGSAME_ANTWORT_MS });
+  assert.equal(karte.ergebnis, SZENARIEN.fehler_de.ergebnis.result_summary);
+  assert.equal(karte.status, "failed");
+  const anfrage = protokoll.find(({ werkzeug }) => werkzeug === "get_call_result");
+  const antwort = protokoll.find(({ von, methode, id }) => von === "host" && methode === "antwort" && id === anfrage.id);
+  assert.ok(antwort.t_ms - anfrage.t_ms >= LANGSAME_ANTWORT_MS - UHR_TOLERANZ_MS, "der Host hat wirklich langsam geantwortet");
 });

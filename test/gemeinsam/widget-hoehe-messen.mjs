@@ -1,9 +1,9 @@
 import { createServer } from "node:http";
+import { warteAufErgebnis } from "./instanz-ausgabe.js";
 import { connect, launch } from "./widget-ladezeit-messen.mjs";
 import { bedieneAnruffolge, CALL_ID, mitAnruffolge, SZENARIEN } from "./widget-anruffolge-attrappe.mjs";
 
 const RUHE_MS = 700;
-const SUCHE_MAX_MS = 30000;
 const LISTE_BREITE_PX = 420;
 const LISTE_HOEHE_PX = 640;
 
@@ -26,7 +26,6 @@ const WARTE_LIVE = `new Promise((fertig) => {
     const treffer = protokoll.filter((eintrag) => eintrag.von === "host" && eintrag.inhalt && eintrag.inhalt.status === "in_progress");
     const letzter = treffer[treffer.length - 1];
     if (letzter && jetzt() - letzter.t_ms > ${RUHE_MS}) fertig(true);
-    else if (jetzt() > ${SUCHE_MAX_MS}) fertig(false);
     else setTimeout(pruefe, 50);
   };
   pruefe();
@@ -46,12 +45,10 @@ frame.src = "/widget";
 </script></body></html>`;
 
 const WARTE_LISTE = (anzahl) => `new Promise((fertig) => {
-  const start = performance.now();
   const pruefe = () => {
     const rahmen = document.getElementById("f");
     const liste = rahmen && rahmen.contentDocument && rahmen.contentDocument.querySelector(".liste");
     if (liste && liste.querySelectorAll(".row").length === ${anzahl}) setTimeout(() => fertig(true), ${RUHE_MS});
-    else if (performance.now() - start > ${SUCHE_MAX_MS}) fertig(false);
     else setTimeout(pruefe, 50);
   };
   pruefe();
@@ -63,7 +60,7 @@ async function auswerten(client, sessionId, ausdruck) {
   return result.value;
 }
 
-async function imBrowser(chrome, server, { warte, messe, viewport }) {
+async function imBrowser(chrome, server, { zustand, warte, messe, viewport }) {
   const port = await server.listening;
   const browser = launch(chrome);
   let client;
@@ -75,7 +72,7 @@ async function imBrowser(chrome, server, { warte, messe, viewport }) {
     await client.send("Runtime.enable", {}, sessionId);
     await client.send("Emulation.setDeviceMetricsOverride", { ...viewport, deviceScaleFactor: 1, mobile: false }, sessionId);
     await client.send("Page.navigate", { url: `http://127.0.0.1:${port}/` }, sessionId);
-    if (!(await auswerten(client, sessionId, warte))) throw new Error("Zustand nicht erreicht");
+    await warteAufErgebnis(() => zustand, () => auswerten(client, sessionId, warte));
     return await auswerten(client, sessionId, messe);
   } finally {
     await browser.stop(client && client.send);
@@ -94,7 +91,7 @@ export function messeKarteEnde(chrome, html, szenario) {
 export function messeKarteLive(chrome, html, zeilen) {
   const szenario = { ...SZENARIEN.voll_de, waehlenS: 0, gespraechS: 3600, zeilen };
   const server = bedieneAnruffolge(html, { szenario, tempo: 1, uhrNachAbgehoben: "weiter", callId: CALL_ID });
-  return imBrowser(chrome, server, { warte: WARTE_LIVE, messe: MESSE_KARTE, viewport: { width: szenario.breite, height: LISTE_HOEHE_PX } });
+  return imBrowser(chrome, server, { zustand: "Karte im laufenden Gespräch", warte: WARTE_LIVE, messe: MESSE_KARTE, viewport: { width: szenario.breite, height: LISTE_HOEHE_PX } });
 }
 
 export function messeListe(chrome, html, anrufe) {
@@ -106,5 +103,5 @@ export function messeListe(chrome, html, anrufe) {
   });
   const listening = new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server.address().port)));
   const bedient = { listening, close: () => { server.close(); server.closeAllConnections(); } };
-  return imBrowser(chrome, bedient, { warte: WARTE_LISTE(anrufe.length), messe: MESSE_LISTE, viewport: { width: LISTE_BREITE_PX, height: LISTE_HOEHE_PX } });
+  return imBrowser(chrome, bedient, { zustand: `Liste mit ${anrufe.length} Anrufen`, warte: WARTE_LISTE(anrufe.length), messe: MESSE_LISTE, viewport: { width: LISTE_BREITE_PX, height: LISTE_HOEHE_PX } });
 }

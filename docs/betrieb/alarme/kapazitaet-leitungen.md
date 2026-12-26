@@ -10,7 +10,7 @@ Die Leitungsplätze eines Anbieters werden knapp; weitere Anrufe warten oder wer
 
 1. Am Attribut `anbieter` ablesen, wo es eng wird, und im Panel Belegung und Kapazität ansehen.
 2. Prüfen, ob die Last von echten Anrufen kommt: `hermes.call.started` und `hermes.call.denied`.
-3. Sinkt die Belegung nach Ende der Anrufe nicht, in den Render-Logs nach Anrufen ohne Abschluss suchen.
+3. Sinkt die Belegung nach Ende der Anrufe nicht, die Tabelle `leitung_auflegen` ansehen: Jede Zeile ist eine Leitung, deren Ende Telnyx noch nicht bestätigt hat, und hält den Platz ihres Anrufs. Steht dort nichts, in den Render-Logs nach Anrufen ohne Abschluss suchen.
 
 ## Beheben
 

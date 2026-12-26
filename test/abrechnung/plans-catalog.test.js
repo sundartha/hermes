@@ -56,9 +56,6 @@ test("Die Website nennt dieselbe einmalige Setup-Gebühr, die der Server berechn
   assert.equal(website.SETUP_FEE_CENTS, EINRICHTUNG_RUFNUMMER.amountCents);
 });
 
-test("Katalog traegt die Kachel-Render-Daten: features[] nichtleer, genau ein featured", () => {
-  for (const plan of PLAN_CATALOG) {
-    assert.ok(Array.isArray(plan.features) && plan.features.length > 0, `${plan.slug}: features leer`);
-  }
-  assert.equal(PLAN_CATALOG.filter((p) => p.featured).length, 1, "genau ein featured (Popular)");
+test("Genau ein Tarif ist hervorgehoben", () => {
+  assert.equal(PLAN_CATALOG.filter((p) => p.featured).length, 1);
 });

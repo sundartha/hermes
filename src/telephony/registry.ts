@@ -20,6 +20,8 @@ const fakeVoice = {
   endCall: () => Promise.resolve(),
   endCallViaCallControl: () => Promise.resolve(),
   dialCallControl: () => Promise.resolve({ callControlId: `fake_cc_${crypto.randomUUID()}` }),
+  leitungsstand: () => Promise.resolve({ stand: "lebt" as const }),
+  texmlStand: () => Promise.resolve({ stand: "lebt" as const }),
   playbackStart: () => Promise.resolve(),
   bridge: () => Promise.resolve(),
 };

@@ -10,6 +10,7 @@ const GELD = "geld";
 const ABFRAGE = "abfrage";
 const UEBERGABE = "uebergabe";
 const VORSPANN = "vorspann";
+const BEGINN = "beginn";
 const MAX_VERSUCHE = 3;
 const LESEFEHLER_BIS_ENDE = 2;
 const TAKT_SPIEL_MS = 1000;
@@ -18,6 +19,8 @@ interface Anruf {
   id: string;
   twilioSid: string;
   status?: string;
+  direction?: string;
+  answeredAt?: string | null;
 }
 
 interface Treffer {
@@ -38,6 +41,10 @@ interface AbfrageAbhaengigkeiten {
 
 interface UebergabeAbhaengigkeiten {
   umleiten: (callId: string) => Promise<unknown>;
+}
+
+interface BeginnAbhaengigkeiten {
+  beende: (call: Anruf) => Promise<unknown>;
 }
 
 interface VorspannAbhaengigkeiten {
@@ -68,7 +75,9 @@ interface FristenLaufAbhaengigkeiten {
   abfrage?: AbfrageAbhaengigkeiten;
   uebergabe?: UebergabeAbhaengigkeiten;
   vorspann?: VorspannAbhaengigkeiten;
+  beginn?: BeginnAbhaengigkeiten;
   auflegen?: () => Promise<unknown>;
+  nachfragen?: () => Promise<unknown>;
   nachholen?: () => Promise<unknown>;
   abgelaufeneHier?: () => Anruf[];
   limitJeMandant: number;
@@ -124,13 +133,14 @@ async function behandleVorspannFrist(
 }
 
 export function makeFristenLauf({
-  store, beende, limitJeMandant, leaseMs, minuten, abfrage, uebergabe, vorspann, abgelaufeneHier,
+  store, beende, limitJeMandant, leaseMs, minuten, abfrage, uebergabe, vorspann, beginn, abgelaufeneHier,
 }: FristenLaufAbhaengigkeiten): {
   takt: () => Promise<TaktErgebnis>;
   minutenTakt: () => Promise<TaktErgebnis>;
   abfrageTakt: () => Promise<TaktErgebnis>;
   uebergabeTakt: () => Promise<TaktErgebnis>;
   vorspannTakt: () => Promise<TaktErgebnis>;
+  beginnTakt: () => Promise<TaktErgebnis>;
 } {
   const hoechstdauerFaellig = (): Promise<boolean> => Promise.resolve(true);
 
@@ -160,6 +170,11 @@ export function makeFristenLauf({
     }
     return "beendet";
   }
+
+  const nichtAbgehobenAusgehend = async ({ callId }: Treffer): Promise<boolean> => {
+    const call = await leseAnruf(store, callId);
+    return call?.direction === "outbound" && !call.answeredAt;
+  };
 
   async function starteAbfrage(wache: AbfrageAbhaengigkeiten, { callId, versuche }: Treffer): Promise<"weg" | "offen"> {
     try {
@@ -218,6 +233,7 @@ export function makeFristenLauf({
     minutenTakt: async () => (minuten ? runde(GELD, async (treffer) => bearbeite(treffer, minutenAufgebraucht(minuten), minuten.beende)) : nichts),
     abfrageTakt: async () => (abfrage ? runde(ABFRAGE, async (treffer) => starteAbfrage(abfrage, treffer)) : nichts),
     uebergabeTakt: async () => (uebergabe ? runde(UEBERGABE, async (treffer) => leiteUm(uebergabe, treffer)) : nichts),
+    beginnTakt: async () => (beginn ? runde(BEGINN, async (treffer) => bearbeite(treffer, nichtAbgehobenAusgehend, beginn.beende)) : nichts),
     vorspannTakt: async () => (vorspann ? runde(VORSPANN, async (treffer) => behandleVorspannFrist(store, vorspann, treffer)) : nichts),
   };
 }
@@ -232,11 +248,12 @@ interface FristenTaktAbhaengigkeiten<Takt extends { unref: () => unknown }> exte
   uhr: Uhr<Takt>;
 }
 
-function starteAbfrageRunde(abfrageTakt: () => Promise<unknown>): void {
-  abfrageTakt().catch((fehler: unknown) => {
-    console.error(`[fristen] Abfrage-Runde abgebrochen: ${String(fehler)}`);
+const losgeloest = (name: string, takt: () => Promise<unknown>) => (): Promise<void> => {
+  takt().catch((fehler: unknown) => {
+    console.error(`[fristen] ${name}-Runde abgebrochen: ${String(fehler)}`);
   });
-}
+  return Promise.resolve();
+};
 
 async function alleRunden(lauf: {
   takt: () => Promise<unknown>;
@@ -244,14 +261,16 @@ async function alleRunden(lauf: {
   abfrageTakt: () => Promise<unknown>;
   uebergabeTakt: () => Promise<unknown>;
   vorspannTakt: () => Promise<unknown>;
+  beginnTakt: () => Promise<unknown>;
   auflegenTakt: () => Promise<unknown>;
+  nachfrageTakt: () => Promise<unknown>;
   nachholenTakt: () => Promise<unknown>;
 }): Promise<void> {
-  const abfrage = (): Promise<void> => {
-    starteAbfrageRunde(lauf.abfrageTakt);
-    return Promise.resolve();
-  };
-  const runden = [lauf.takt, lauf.minutenTakt, abfrage, lauf.uebergabeTakt, lauf.vorspannTakt, lauf.auflegenTakt, lauf.nachholenTakt];
+  const abfrage = losgeloest("Abfrage", lauf.abfrageTakt);
+  const nachfrage = losgeloest("Nachfrage", lauf.nachfrageTakt);
+  const auflegen = losgeloest("Auflegen", lauf.auflegenTakt);
+  const nachholen = losgeloest("Nachholen", lauf.nachholenTakt);
+  const runden = [lauf.takt, lauf.minutenTakt, abfrage, nachfrage, lauf.uebergabeTakt, lauf.vorspannTakt, lauf.beginnTakt, auflegen, nachholen];
   const fehler: unknown[] = [];
   for (const runde of runden) {
     try {
@@ -273,7 +292,7 @@ export function starteFristenTakt<Takt extends { unref: () => unknown }>({
   const takt = uhr.setzeTakt(() => {
     if (laeuft) return;
     laeuft = true;
-    messeFristenRunde(() => alleRunden({ ...lauf, auflegenTakt: async () => abhaengigkeiten.auflegen?.(), nachholenTakt: async () => abhaengigkeiten.nachholen?.() }))
+    messeFristenRunde(() => alleRunden({ ...lauf, auflegenTakt: async () => abhaengigkeiten.auflegen?.(), nachfrageTakt: async () => abhaengigkeiten.nachfragen?.(), nachholenTakt: async () => abhaengigkeiten.nachholen?.() }))
       .catch((fehler: unknown) => {
         console.error(`[fristen] Takt abgebrochen: ${String(fehler)}`);
       })

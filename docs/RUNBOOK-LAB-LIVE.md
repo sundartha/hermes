@@ -149,9 +149,6 @@ Kommentar davor. Ohne Grund oder mit abgelaufenem Datum wird der Test rot
 **Rueckgaengig machen.** Jeder Baustein dieser Automatik ist ein eigener
 Merge-Commit; `git revert` des Commits als neuer PR nimmt ihn zurueck.
 
-**Beleg.** Die Gesamtprobe `test/werkzeuge/update-automatik-runbook.test.js`
-nennt je Zeile oben die Tests, die sie belegen.
-
 ## Leitplanken
 
 - Der Branch `staging` wird nicht mehr benutzt: keine Pushes, keine Merges
@@ -260,8 +257,7 @@ Auto-Deploy steht bei Render seit dem 2026-12-24 auf "Off", wie `autoDeploy` in
 **Website live bringen:**
 
 1. Im Labor pruefen. Ist der Stand dort noch nicht gebaut: GitHub -> Actions ->
-   Workflow `staging` -> "Run workflow" auf `master`, ohne Lastlauf und ohne
-   Alarmprobe.
+   Workflow `staging` -> "Run workflow" auf `master`, ohne Alarmprobe.
 2. Render-Dashboard -> `hermes-web` -> "Deploys" -> "Manual Deploy" -> "Deploy a
    specific commit" und den im Labor geprueften Commit waehlen.
 
@@ -353,6 +349,10 @@ Stunden. Schritt 4 und 5 gelten fuer Staging so:
   Gruppe zurueckstellen: Dann ist `staging-last` statt `staging-echt`
   verknuepft, die Datei nennt aber `staging-echt`. Solange ein Lasttest laeuft
   oder `staging-last` verknuepft ist, nichts freigeben.
+- Die Gruppe im Dashboard nicht von Hand wechseln: Der Ablauf „Lasttest“ stellt
+  um und am Ende zurueck. Ist `staging-last` noch verknuepft, obwohl weder ein
+  Lasttest noch ein Bestand auf Staging laeuft, den Ablauf „staging“ auf
+  `master` starten. Er stellt vor dem Bauen den Normalmodus her.
 - Vor jeder Freigabe muss der Plan ohne geaenderte Werte sein. Weicht ein Wert
   ab, weil er bei Render inzwischen anders steht, zuerst die Datei per Pull
   Request nachziehen.

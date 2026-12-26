@@ -1,0 +1,57 @@
+/* Fragen der Handy-Fassung (vorlage/handy/seite.css, Teil 6). Die Liste selbst: styles/startseite/fragen.css. */
+.fr {
+  background: var(--wandweiss);
+  color: var(--tinte);
+}
+
+.fr .blatt-in {
+  padding-left: calc(22 * var(--u));
+  padding-right: calc(22 * var(--u));
+}
+
+.fr h2 {
+  margin-top: calc(24 * var(--u));
+  font: 400 calc(40 * var(--u)) / 1 var(--serif);
+  letter-spacing: -0.02em;
+}
+
+.fr h2 em {
+  display: block;
+  font-style: italic;
+  color: var(--aubergine);
+}
+
+.fr .fr-liste {
+  margin-top: calc(18 * var(--u));
+}
+
+.fr summary {
+  display: flex;
+  align-items: center;
+  min-height: calc(58 * var(--u));
+  padding: calc(13 * var(--u)) 44px calc(14 * var(--u)) 0;
+  font: 400 calc(21.5 * var(--u)) / 1.16 var(--serif);
+  text-wrap: balance;
+}
+
+.fr details p {
+  margin-top: -2px;
+  padding: 0 8px calc(20 * var(--u)) 0;
+  font-size: max(0.8125rem, calc(16.5 * var(--u)));
+  line-height: 1.48;
+}
+
+.fr .fr-mehr {
+  margin-top: auto;
+  padding-top: calc(18 * var(--u));
+  font-size: max(0.8125rem, calc(15.5 * var(--u)));
+  line-height: 1.4;
+  color: var(--leise);
+}
+
+.fr-mehr a {
+  color: var(--tinte);
+  font-weight: 600;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}

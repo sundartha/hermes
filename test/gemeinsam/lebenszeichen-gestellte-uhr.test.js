@@ -1,9 +1,12 @@
+import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { starteLebenszeichen } from "../../src/betrieb/eingang.ts";
+import { warteBis } from "../pg-helpers.js";
 import { datenbankAdresse, neuePglite, pgliteSocketServer } from "../pglite-helfer.js";
 import { pgSpeicherKonfiguration } from "./pg-start-umgebung.js";
 
+const ZEITGRENZE_MS = 120_000;
 const TAKT_MS = 20;
 const GRENZE_MS = 20;
 const MESSTAKT_MS = 10;
@@ -13,7 +16,17 @@ const HOEHERE_GRENZE_MS = 30;
 const ANHALTEN_MS = 50;
 const ADRESSE = "http://127.0.0.1:9/herzschlag";
 const GLEICHZEITIGE_PRUEFVERBINDUNGEN = 10;
-const MELDEFRIST_MS = 10_000;
+const DATENBANKFRIST_MS = 1000;
+const KURZE_MELDEFRIST_MS = 50;
+const GESUNDE_TAKTE = 5;
+const HTTP_OK = 200;
+const HTTP_FEHLER = 500;
+
+const antwortetMit = (status) => async () => new Response(null, { status });
+const antwortetNie = (_adresse, { signal }) =>
+  new Promise((_fertig, scheitern) => {
+    signal.addEventListener("abort", () => scheitern(signal.reason), { once: true });
+  });
 
 function gestellteUhr() {
   const uhr = { jetztMs: 1000, geplant: [] };
@@ -36,25 +49,98 @@ async function pgSpeicher(t) {
   return pgSpeicherKonfiguration(zugang.adresse);
 }
 
-async function starteMitUhr(t, uhr, { taktMs, grenzeMs } = { taktMs: TAKT_MS, grenzeMs: GRENZE_MS }) {
-  const speicher = await pgSpeicher(t);
+function meldungenAufzeichnen(t, antworte) {
   const meldungen = [];
-  t.mock.method(globalThis, "fetch", async (adresse) => {
+  t.mock.method(globalThis, "fetch", (adresse, optionen) => {
     meldungen.push(String(adresse));
-    return new Response(null, { status: 200 });
+    return antworte(adresse, optionen);
   });
+  return meldungen;
+}
+
+function warnungenAufzeichnen(t) {
+  const warnungen = Object.assign(new EventEmitter(), { zeilen: [] });
+  t.mock.method(console, "warn", (...teile) => {
+    warnungen.zeilen.push(teile.join(" "));
+    warnungen.emit("aenderung");
+  });
+  warnungen.bis = (anzahl) => warteBis(t, { quellen: [warnungen] }, () => warnungen.zeilen.length >= anzahl);
+  return warnungen;
+}
+
+function datenbankfristAnhalten(t) {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+}
+
+async function starteMitUhr(
+  t,
+  uhr,
+  { taktMs = TAKT_MS, grenzeMs = GRENZE_MS, fristMs = DATENBANKFRIST_MS, antworte = antwortetMit(HTTP_OK) } = {},
+) {
+  const speicher = await pgSpeicher(t);
+  const meldungen = meldungenAufzeichnen(t, antworte);
+  datenbankfristAnhalten(t);
   starteLebenszeichen(
     {
       herzschlagUrl: ADRESSE,
       herzschlagTaktMs: taktMs,
       herzschlagVerzugGrenzeMs: grenzeMs,
-      herzschlagFristMs: 1000,
+      herzschlagFristMs: fristMs,
     },
     speicher,
     uhr.zeit,
   );
   return meldungen;
 }
+
+function assertOhneAdresse(zeilen) {
+  const { host, pathname } = new URL(ADRESSE);
+  for (const teil of [host, pathname]) {
+    assert.equal(zeilen.join("\n").includes(teil), false, "Lebenszeichen: ein Teil der Herzschlag-Adresse steht im Log");
+  }
+}
+
+test("Lebenszeichen: vor dem ersten Takt geht keine Meldung hinaus, danach je gesundem Takt genau eine", async (t) => {
+  const uhr = gestellteUhr();
+  const meldungen = await starteMitUhr(t, uhr);
+  const herzschlag = uhr.takt(TAKT_MS);
+  assert.deepEqual(meldungen, [], "Lebenszeichen: Meldung schon vor dem ersten Takt");
+  for (let takt = 1; takt <= GESUNDE_TAKTE; takt += 1) {
+    uhr.stelle(TAKT_MS);
+    await herzschlag();
+    assert.deepEqual(meldungen, Array(takt).fill(ADRESSE), `Lebenszeichen: nach Takt ${takt} nicht genau ${takt} Meldungen`);
+  }
+});
+
+test("Lebenszeichen: antwortet das Ziel mit 500, kommt je Takt genau eine Meldung und eine Warnung ohne Adresse", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const warnungen = warnungenAufzeichnen(t);
+  const uhr = gestellteUhr();
+  const meldungen = await starteMitUhr(t, uhr, { antworte: antwortetMit(HTTP_FEHLER) });
+  const herzschlag = uhr.takt(TAKT_MS);
+  for (const takt of [1, 2]) {
+    uhr.stelle(TAKT_MS);
+    await herzschlag();
+    await warnungen.bis(takt);
+    t.mock.timers.tick(TAKT_MS - 1);
+    assert.equal(meldungen.length, takt, "Lebenszeichen: gescheiterte Meldung wurde vor dem nächsten Takt wiederholt");
+    assert.equal(warnungen.zeilen.length, takt, "Lebenszeichen: nicht genau eine Warnung je gescheiterter Meldung");
+    assert.match(warnungen.zeilen.at(-1), /500/);
+  }
+  assertOhneAdresse(warnungen.zeilen);
+});
+
+test("Lebenszeichen: antwortet das Ziel nie, bricht die Meldung nach ihrer Frist ohne weiteren Takt ab und nennt TimeoutError", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const warnungen = warnungenAufzeichnen(t);
+  const uhr = gestellteUhr();
+  const meldungen = await starteMitUhr(t, uhr, { fristMs: KURZE_MELDEFRIST_MS, antworte: antwortetNie });
+  uhr.stelle(TAKT_MS);
+  await uhr.takt(TAKT_MS)();
+  await warnungen.bis(1);
+  assert.equal(meldungen.length, 1);
+  assert.equal(warnungen.zeilen.length, 1);
+  assert.match(warnungen.zeilen[0], /TimeoutError/);
+  assertOhneAdresse(warnungen.zeilen);
+});
 
 test("Lebenszeichen: ein Sprung der Uhr über der Grenze verhindert die Meldung, im nächsten Takt kommt sie wieder", async (t) => {
   const uhr = gestellteUhr();
@@ -87,22 +173,20 @@ test("Lebenszeichen: ein Verzug nur im Messtakt verhindert die nächste Meldung"
   assert.equal(meldungen.length, 1, "Lebenszeichen: nach dem Messverzug kommt keine Meldung mehr");
 });
 
-test("Lebenszeichen: ohne eingespeiste Uhr läuft die echte Uhr und der Takt meldet", { timeout: MELDEFRIST_MS }, async (t) => {
+test("Lebenszeichen: ohne eingespeiste Uhr läuft die echte Uhr und der Takt meldet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const speicher = await pgSpeicher(t);
-  const meldungen = [];
   const gemeldet = Promise.withResolvers();
-  t.mock.method(globalThis, "fetch", async (adresse) => {
-    meldungen.push(String(adresse));
+  const meldungen = meldungenAufzeichnen(t, (adresse) => {
     gemeldet.resolve();
-    return new Response(null, { status: 200 });
+    return antwortetMit(HTTP_OK)(adresse);
   });
-  t.mock.timers.enable({ apis: ["setInterval"] });
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
   starteLebenszeichen(
     {
       herzschlagUrl: ADRESSE,
       herzschlagTaktMs: TAKT_MS,
       herzschlagVerzugGrenzeMs: 60000,
-      herzschlagFristMs: 1000,
+      herzschlagFristMs: DATENBANKFRIST_MS,
     },
     speicher,
   );

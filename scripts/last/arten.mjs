@@ -1,5 +1,10 @@
+import { GESPRAECH_MS_HOECHSTENS } from "./bestand-stufen.mjs";
+
 export const ART_KURZ = "kurz";
 export const ART_STRESS = "stress";
+const ART_AUFRAEUMEN = "aufraeumen";
+export const STAGING_ARTEN = Object.freeze([ART_KURZ, "last", "spitze", ART_STRESS, "dauer", "ausfall", ART_AUFRAEUMEN, "grenzen"]);
+const ART_NACHBAU = "vergleich";
 export const STUFE_DAUER = "3m";
 export const GRENZ_VERSUCHE = 10;
 const JE_GRENZE = Object.freeze({ kunden: 3, versuche: GRENZ_VERSUCHE });
@@ -9,7 +14,7 @@ export const GRENZEN = Object.freeze([
   Object.freeze({ ...JE_GRENZE, name: "stunde", szenario: "grenze_stunde", exec: "grenzeStunde", grund: "stundenlimit", einstellung: "MAX_CALLS_PER_HOUR", stoesse: 1, gespraechMs: KURZES_GESPRAECH_MS }),
   Object.freeze({ ...JE_GRENZE, name: "ziel", szenario: "grenze_ziel", exec: "grenzeZiel", grund: "ziel_limit", einstellung: "PER_TARGET_CALL_CAP", eineNummer: true, stoesse: 2, gespraechMs: KURZES_GESPRAECH_MS }),
 ]);
-export const INSTANZEN_MINDESTENS = 2;
+export const GRENZ_INSTANZEN = 2;
 export const RESTMINUTEN = Object.freeze({
   name: "minuten",
   szenario: "grenze_minuten",
@@ -17,13 +22,17 @@ export const RESTMINUTEN = Object.freeze({
   kunden: 3,
   gespraeche: 4,
   eingehende: 2,
-  vorgespraechMs: 150_000,
   gespraechMs: 300_000,
 });
 export const GRENZ_PLATZ_BEDARF = 60;
 export const KUNDEN_GRENZEN = Object.freeze(["stundenlimit", "ziel_limit", "gleichzeitig_limit", "minutes"]);
 
-export const ANTEILE = Object.freeze({ eingehendProzent: 20, rueckfrageProzent: 10, webBesucheJeKundeJe10Min: 1 });
+const NEUKUNDEN_PROZENT_ANNAHME_OHNE_NUTZUNGSDATEN = 5;
+export const ANTEILE = Object.freeze({ neukundenProzent: NEUKUNDEN_PROZENT_ANNAHME_OHNE_NUTZUNGSDATEN, eingehendProzent: 20, rueckfrageProzent: 10, webBesucheJeKundeJe10Min: 1 });
+
+export const ERSATZ_WERTE_LASTLAUF = Object.freeze({ fehlerquote: 0, rueckfrageAnteil: ANTEILE.rueckfrageProzent, gespraechMs: 50_000, wartezeiten: "echt" });
+const ERSATZ_WERTE_AUFRAEUMEN = Object.freeze({ ...ERSATZ_WERTE_LASTLAUF, fehlerquote: 5 });
+export const ERSATZ_WERTE_BESTAND = Object.freeze({ ...ERSATZ_WERTE_LASTLAUF, gespraechMs: GESPRAECH_MS_HOECHSTENS, wartezeiten: "aus" });
 
 const KUNDE = "kunde";
 const WEB = "web";
@@ -37,8 +46,10 @@ const JE_MINUTE = "1m";
 const AUSLAUF = "10m";
 const ART_GRENZEN = "grenzen";
 const GRENZ_START = "5m";
-const GRENZ_HOECHSTDAUER = "25m";
+const GRENZ_HOECHSTDAUER = "26m";
 const AUSLAUF_JE_ART = Object.freeze({ ausfall: "13m" });
+const NACHSCHAU_GLEICHZEITIG = 10;
+const NACHSCHAU_HOECHSTDAUER = "5m";
 const MIN_VUS = 10;
 const VORAB_FAKTOR = 2;
 const HOECHST_FAKTOR = 8;
@@ -48,12 +59,16 @@ const KONSTANT = Object.freeze({
   last: { rate: 4, duration: "30m" },
   dauer: { rate: 4, duration: "120m" },
   ausfall: { rate: 4, duration: "35m" },
+  aufraeumen: { rate: 15, duration: "15m" },
   grenzen: { rate: 4, duration: "30m" },
+  vergleich: { rate: 30, duration: "2m" },
 });
 
 const ANRUF_PROFILE = Object.freeze({
   ausfall: Object.freeze({ gespraechMs: 150000, anrufFristMs: 240000, belege: true }),
+  aufraeumen: Object.freeze({ aufraeumen: true }),
   grenzen: Object.freeze({ grenzen: true }),
+  vergleich: Object.freeze({ gespraechMs: 5000 }),
 });
 
 const MINUTE_MS = 60_000;
@@ -83,8 +98,7 @@ const SPITZE = Object.freeze({
 
 export function waehleArt(art) {
   const name = art === undefined || art === "" ? ART_KURZ : art;
-  const bekannt = name === ART_STRESS || name === "spitze" || Object.hasOwn(KONSTANT, name);
-  if (!bekannt) throw new Error("Staging-Lastlauf abgebrochen: art_unbekannt");
+  if (name !== ART_NACHBAU && !STAGING_ARTEN.includes(name)) throw new Error("Staging-Lastlauf abgebrochen: art_unbekannt");
   return name;
 }
 
@@ -94,6 +108,10 @@ export function vorabAnrufe({ einstellung }, grenzwerte) {
 
 export function anrufProfil(art) {
   return ANRUF_PROFILE[art] ?? {};
+}
+
+export function ersatzWerte(art) {
+  return art === ART_AUFRAEUMEN ? ERSATZ_WERTE_AUFRAEUMEN : ERSATZ_WERTE_LASTLAUF;
 }
 
 export function wechselPlan(art) {
@@ -148,6 +166,10 @@ function vusFuer(jeMinute) {
     preAllocatedVUs: Math.max(MIN_VUS, Math.ceil(jeMinute * VORAB_FAKTOR)),
     maxVUs: Math.max(MIN_VUS, Math.ceil(jeMinute * HOECHST_FAKTOR)),
   };
+}
+
+export function nachschauSzenario(anzahl) {
+  return { executor: "shared-iterations", iterations: anzahl, vus: Math.min(NACHSCHAU_GLEICHZEITIG, anzahl), maxDuration: NACHSCHAU_HOECHSTDAUER, exec: "nachschau" };
 }
 
 export function kundenSzenarien(art, rate) {

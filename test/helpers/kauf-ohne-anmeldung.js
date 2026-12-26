@@ -1,5 +1,3 @@
-import { EventEmitter } from "node:events";
-
 import express from "express";
 
 import { config } from "../../src/config.ts";
@@ -11,7 +9,7 @@ import { STRIPE_GRUNDUMGEBUNG_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS, WORKOS_VERWAL
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { makeStripeStub } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, bisDatenbankRuhig, makePgTestStore, warteBis } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, bisDatenbankRuhig, makePgTestStore } from "../pg-helpers.js";
 import { neuerBrowser } from "./kasse-im-browser.js";
 import { ALARM_PFAD, anbieterMitKaeufen } from "./kauf-ohne-anmeldung-anbieter.js";
 import { abmelden, kaufCookie, ueberWorkosAnmelden, zurueckkehren } from "./rueckkehr-nach-kauf.js";
@@ -20,6 +18,7 @@ import { signiertSenden } from "./stripe-meldung-senden.js";
 const WORKOS_BASIS = "https://api.workos.test";
 const STRIPE_PFAD = "/webhooks/stripe";
 const LOKAL = "127.0.0.1";
+const FREMDE_SEITE = "https://fremd.example";
 const ALARM_EINGANG = `http://${LOKAL}:9${ALARM_PFAD}`;
 
 const PUBLIC_URL = "https://hermes.ohne-anmeldung.test";
@@ -30,7 +29,7 @@ export const PREIS = Object.freeze({ starter: "price_starter_ohne_anmeldung", bu
 
 const withStripeStub = makeStripeStub(config, STRIPE_GRUNDUMGEBUNG_SCHLUESSEL);
 
-function konfiguration({ adminEmails = [], workosSchluessel = WORKOS_VERWALTUNG_SCHLUESSEL } = {}) {
+function konfiguration({ adminEmails = [], workosSchluessel = WORKOS_VERWALTUNG_SCHLUESSEL, provisioningCountry = config.provisioning.provisioningCountry } = {}) {
   const basis = webLoginBasisKonfiguration(WORKOS_BASIS);
   return {
     ...config,
@@ -48,6 +47,7 @@ function konfiguration({ adminEmails = [], workosSchluessel = WORKOS_VERWALTUNG_
       betterstackAlertUrl: ALARM_EINGANG,
     },
     safety: { ...config.safety, ...basis.safety },
+    provisioning: { ...config.provisioning, provisioningCountry },
   };
 }
 
@@ -63,13 +63,15 @@ async function bestandLesen(db, anbieter) {
   return { ...zeilen, workosNutzer: structuredClone(anbieter.workos.nutzer) };
 }
 
+const LAND_DES_MANDANTEN = "SELECT country, timezone FROM tenant WHERE id = $1";
+
 async function starten(t, anbieter, einstellungen) {
   const eigene = konfiguration(einstellungen);
   const { store, db, runner } = await makePgTestStore();
   const bestellt = [];
+  const landBeimBestellen = [];
   const audits = [];
   const plaene = new Map();
-  const abgleich = Object.assign(new EventEmitter(), { beendet: 0 });
   const protokollieren = (aktion, _req, einzelheit) => audits.push(`${aktion} ${einzelheit}`);
   const app = express();
   app.set("trust proxy", 1);
@@ -81,6 +83,7 @@ async function starten(t, anbieter, einstellungen) {
     audit: protokollieren,
     provision: async (mandant) => {
       bestellt.push(mandant);
+      landBeimBestellen.push({ mandant, ...(await db.query(LAND_DES_MANDANTEN, [mandant])).rows[0] });
       return { ok: true, wert: { reason: "queued" } };
     },
     createPortalRunner: () => runner,
@@ -89,18 +92,11 @@ async function starten(t, anbieter, einstellungen) {
     sendeAlarm: () => {},
     sendeVorfall,
     zeitplan: { plane: async (name, _intervallMs, { lauf }) => void plaene.set(name, lauf) },
-    anrufAbschluss: {
-      abgleichen: async () => {
-        abgleich.beendet += 1;
-        abgleich.emit("aenderung");
-      },
-    },
   });
   app.use(makeBillingRoutes({ config: eigene, store, operatorAuth: betreiberzugang }));
   const provisioning = { queueProvisioning: async () => ({ ok: true, wert: { jobId: "job_test" } }), runProvisioningDrainExclusive: async () => {} };
   app.use(makeOnboardRoutes({ store, config: eigene, audit: protokollieren, provisioning, operatorAuth: betreiberzugang }));
   await betreiberzugang.zeitplaeneAnmelden();
-  await warteBis(t, { quellen: [abgleich] }, () => abgleich.beendet > 0);
   await bisDatenbankRuhig(runner);
   const server = await new Promise((fertig) => {
     const laufend = app.listen(0, LOKAL, () => fertig(laufend));
@@ -115,6 +111,7 @@ async function starten(t, anbieter, einstellungen) {
     store,
     db,
     bestellt,
+    landBeimBestellen,
     audits,
     anbieter,
     bestand: () => bestandLesen(db, anbieter),
@@ -127,6 +124,7 @@ async function starten(t, anbieter, einstellungen) {
     zurueck: (kauf, cookies = [kaufCookie(kauf, eigene.auth.sessionSecret)]) => danachRuhig(() => zurueckkehren(basis, kauf, cookies)),
     hole: (pfad, cookie) => request("GET", `${basis}${pfad}`, { cookie }),
     sende: (pfad, cookie, body) => danachRuhig(() => request("POST", `${basis}${pfad}`, { cookie, body })),
+    sendeVonFremderSeite: (pfad, cookie, body) => danachRuhig(() => request("POST", `${basis}${pfad}`, { cookie, body, origin: FREMDE_SEITE })),
     schliessen: () => new Promise((zu) => server.close(zu)),
   };
 }

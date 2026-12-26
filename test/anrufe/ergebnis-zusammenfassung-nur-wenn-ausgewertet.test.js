@@ -52,7 +52,7 @@ const FAELLE = [
   },
   {
     name: "ein noch nicht ausgewerteter Anruf haelt die schon gespeicherte Zusammenfassung zurueck",
-    zusatz: { objectiveAchieved: null, result: null, summary: GESPEICHERTE_ZUSAMMENFASSUNG },
+    zusatz: { auswertung: "offen", objectiveAchieved: null, result: null, summary: GESPEICHERTE_ZUSAMMENFASSUNG },
     wartetAufErgebnis: true,
   },
   {

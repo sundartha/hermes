@@ -6,23 +6,25 @@ export const LEGACY_PORTAL_PATH = "/tenant.html";
 
 export const PORTAL_RETURN = `${APP_PATH}#abrechnung`;
 
+const NUMMER_PFAD = `${APP_PATH}/nummer`;
+const BEZAHL_PFAD = `${APP_PATH}/bezahlen`;
+
 export const CHECKOUT_RETURN = Object.freeze({
   CARD_OK: `${APP_PATH}?card=ok`,
   CARD_CANCELED: `${APP_PATH}?card=canceled`,
   CARD_ERROR: `${APP_PATH}?card=error`,
-  SUB_OK: `${APP_PATH}?sub=ok`,
-  SUB_FAILED: `${APP_PATH}?sub=failed`,
-  SUB_PENDING: `${APP_PATH}?sub=pending`,
-  SUB_ACCOUNT_EXISTS: `${APP_PATH}?sub=account_exists`,
+  SUB_OK: `${NUMMER_PFAD}?sub=ok`,
+  SUB_FAILED: `${BEZAHL_PFAD}?sub=failed`,
+  SUB_PENDING: `${NUMMER_PFAD}?sub=pending`,
+  SUB_ACCOUNT_EXISTS: `${BEZAHL_PFAD}?sub=account_exists`,
 });
 
 export function bezahlseitenPfad(tarif) {
-  return `${APP_PATH}/bezahlen?${new URLSearchParams({ tarif })}`;
+  return `${BEZAHL_PFAD}?${new URLSearchParams({ tarif })}`;
 }
 
-export function subscriptionReturnPath(result) {
-  const succeeded = result.ok || result.reason === "already_subscribed";
-  return succeeded ? CHECKOUT_RETURN.SUB_OK : CHECKOUT_RETURN.SUB_FAILED;
+export function rueckkehrZiel(ziel, tarif) {
+  return tarif ? `${ziel}&${new URLSearchParams({ tarif })}` : ziel;
 }
 
 export const LOGIN_ALIAS_PATHS = Object.freeze(["/login", "/signin", "/sign-in"]);

@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
   ANONYMOUS,
-  BUY,
   CLIENT_SECRET,
+  DESKTOP,
   HTTP,
+  OTHERS_GET_US_NUMBER,
   PHONE,
   PUBLISHABLE_KEY,
   SHOWN,
@@ -13,57 +14,43 @@ import {
   STARTER_EN,
   WITHOUT_SUBSCRIPTION,
   assertAmounts,
+  assertMessageWithContact,
+  assertNoOrder,
   inOneLine,
   json,
   monthItem,
   paymentPage,
   sessionOf,
   setupItem,
+  shownMessage,
   shownOrder,
 } from "./bezahlseite.js";
-import { NO_ANSWER } from "./neue-seite-im-browser.js";
-import { STRIPE_JS, amount, changeAtStripe, seenByStripe, stripeSession } from "./stripe-attrappe.js";
+import { PLAN_CATALOG, findPlan, formatPlanPrice } from "../src/lib/plans.js";
+import { NO_ANSWER, UNKNOWN_ADDRESS } from "./neue-seite-im-browser.js";
+import { STRIPE_JS, TAX_READY, amount, changeAtStripe, seenByStripe, stripeSession } from "./stripe-attrappe.js";
 
-const PAGE_WITHOUT_ORDER = "/neu/404";
+const PAGE_WITHOUT_ORDER = UNKNOWN_ADDRESS;
 const FOREIGN_SCRIPT = "https://fremd.example/skript.js";
 const MOST_TAB_STOPS = 30;
 
 const PRO = { month: amount("10,31 €"), setup: amount("2,22 €"), today: amount("12,53 €") };
-const RUNNING_SUBSCRIPTION = json(HTTP.ok, {
-  subscription: {
-    planSlug: "starter",
-    zustand: "aktiv",
-    priceCents: 499,
-    currency: "eur",
-    currentPeriodEnd: 1_800_000_000,
-    cancelAt: null,
-    scheduledChange: null,
-    nextCharge: { amountCents: 499, currency: "eur", at: 1_800_000_000 },
-  },
-  paymentMethod: { type: "card", last4: "4242" },
-  invoices: [],
-});
-
-function assertNoOrder(seen) {
-  assert.doesNotMatch(seen.text, /€/, "Die Seite nennt einen Betrag, obwohl sie keinen sicheren hat");
-  assert.equal(seen.paymentFields, 0, "Die Seite zeigt ein Zahlungsfeld");
-  assert.ok(!seen.buttons.includes(BUY.de), "Die Seite zeigt den Kaufknopf");
-}
-
-function assertMessageWithContact(seen) {
-  assert.ok(seen.messages.length > 0, `Keine Meldung, die auch ein Vorleseprogramm ansagt (Inhalt der Seite: „${seen.text}“)`);
-  assert.ok(seen.links.some(({ href }) => href.startsWith("mailto:kontakt@sundartha.com")), "Bei der Meldung fehlt der Kontakt");
-}
-
+const PUBLIC_SITES = ["https://sundartha.com", "https://app.sundartha.com"];
+const TALK_TIME_FACTOR = findPlan("business").includedMinutes / findPlan("starter").includedMinutes;
+const MORE_TALK_TIME = new RegExp(`\\b${TALK_TIME_FACTOR}\\s?(?:×|x|mal|times)`, "i");
 const visit = paymentPage("bezahlen-bestellung-");
 
-async function shownMessage(tab) {
-  const messageWithNextStep = `(({ messages, links, buttons }) => messages.length > 0 && (links.some(({ href }) => href.startsWith("mailto:")) || buttons.length > 0))(${SHOWN})`;
-  await tab.until("Eine Meldung (role=alert, role=status oder aria-live) mit Kontakt oder Knopf steht da", messageWithNextStep);
-  return tab.evaluate(SHOWN);
+const leadsToPrices = ({ href }) => /^#(?:preise|pricing)$/.test(new URL(href).hash) || new URL(href).pathname === "/preise";
+
+function pricesInWindow(prices) {
+  const texts = [...document.querySelectorAll("body *")].filter((element) => element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.data.trim()));
+  const inWindow = texts.filter((element) => {
+    const box = element.getBoundingClientRect();
+    return box.width > 0 && box.top >= 0 && box.bottom <= innerHeight;
+  });
+  return prices.some((price) => inWindow.some((element) => element.innerText.includes(price)));
 }
 
-describe("/neu/app/bezahlen: Bestellung mit Tarif und Beträgen", { skip: SKIP }, () => {
+describe("/app/bezahlen: Bestellung mit Tarif und Beträgen", { skip: SKIP }, () => {
   for (const { search, name, plan, other, amounts } of [
     { search: "?tarif=starter", name: "Starter", plan: "starter", other: "Pro", amounts: STARTER },
     { search: "?tarif=business", name: "Pro", plan: "business", other: "Starter", amounts: PRO },
@@ -92,20 +79,22 @@ describe("/neu/app/bezahlen: Bestellung mit Tarif und Beträgen", { skip: SKIP }
     });
   });
 
-  test("Englischer Browser auf dem Handy (320 px): Bestellung auf Englisch, nichts ragt über den Rand", async () => {
+  test("Englischer Browser auf dem Handy (320 px): Bestellung auf Englisch mit dem Hinweis zum Land der Nummer, nichts ragt über den Rand", async () => {
     await visit({ search: "?tarif=starter", size: PHONE, browserLanguage: "en-US", session: sessionOf(STARTER_EN) }, async ({ tab, orders }) => {
       const seen = await shownOrder(tab);
       assertAmounts(seen, STARTER_EN, "en");
       assert.equal(seen.lang, "en");
       assert.equal(orders[0].body.sprache, "en", "Der Server legt die Sitzung auf Englisch an");
+      assert.match(seen.text, OTHERS_GET_US_NUMBER.en, "Der Hinweis zum Land der Nummer fehlt");
       assert.ok(seen.overflow <= 0, `waagrechter Überlauf von ${seen.overflow} px`);
     });
   });
 
-  test("Deutsch auf dem Handy (320 px): nichts ragt über den Rand", async () => {
+  test("Deutsch auf dem Handy (320 px): Der Hinweis zum Land der Nummer steht da, und nichts ragt über den Rand", async () => {
     await visit({ size: PHONE, session: sessionOf(PRO) }, async ({ tab }) => {
       const seen = await shownOrder(tab);
       assert.equal(seen.lang, "de");
+      assert.match(seen.text, OTHERS_GET_US_NUMBER.de, "Der Hinweis zum Land der Nummer fehlt");
       assert.ok(seen.overflow <= 0, `waagrechter Überlauf von ${seen.overflow} px`);
     });
   });
@@ -116,7 +105,7 @@ describe("/neu/app/bezahlen: Bestellung mit Tarif und Beträgen", { skip: SKIP }
         setupItem(amount("2,00 €"), { tax: amount("0,38 €"), gross: amount("2,38 €") }),
         monthItem(amount("5,00 €"), { tax: amount("0,95 €"), gross: amount("5,95 €") }),
       ],
-      { subtotal: amount("7,00 €"), total: amount("8,33 €") },
+      { subtotal: amount("7,00 €"), total: amount("8,33 €"), taxStatus: TAX_READY, taxExclusive: amount("1,33 €") },
     );
     await visit({ search: "?tarif=starter", session }, async ({ tab }) => {
       assertAmounts(await shownOrder(tab), { month: amount("5,95 €"), setup: amount("2,38 €"), today: amount("8,33 €") });
@@ -137,6 +126,38 @@ describe("/neu/app/bezahlen: Bestellung mit Tarif und Beträgen", { skip: SKIP }
   });
 });
 
+describe("/app/bezahlen: Was der Tarif enthält und der Weg zurück", { skip: SKIP }, () => {
+  for (const { lang, browserLanguage, size, talkTime, back } of [
+    { lang: "de", browserLanguage: "de-DE", size: DESKTOP, talkTime: /Gesprächszeit/i, back: /^Zurück zu den Preisen$/ },
+    { lang: "en", browserLanguage: "en-US", size: PHONE, talkTime: /talk time/i, back: /^Back to pricing$/ },
+  ]) {
+    test(`${lang}, ${size.width} px: Bei Starter und Pro steht die passende Gesprächszeit, Pro nennt ${TALK_TIME_FACTOR}-mal so viel`, async () => {
+      for (const [tarif, isPro] of [["starter", false], ["business", true]]) {
+        await visit({ search: `?tarif=${tarif}`, browserLanguage, size }, async ({ tab }) => {
+          const { text } = await shownOrder(tab);
+          assert.match(text, talkTime, `${tarif}: Die Bestellung sagt nichts zur Gesprächszeit`);
+          assert.equal(MORE_TALK_TIME.test(text), isPro, `${tarif}: Die genannte Gesprächszeit gehört zum anderen Tarif (gesehen: „${text}“)`);
+        });
+      }
+    });
+
+    test(`${lang}, ${size.width} px: Wer den falschen Tarif gewählt hat, kommt mit einem Verweis zurück zu den Preisen der Startseite`, async () => {
+      await visit({ search: "?tarif=starter", browserLanguage, size }, async ({ tab }) => {
+        const { links } = await shownOrder(tab);
+        const found = links.filter(({ text }) => back.test(text));
+        assert.equal(found.length, 1, `Es gibt nicht genau einen Verweis ${back} (gesehen: ${links.map(({ text }) => text).join(" | ")})`);
+        const target = new URL(found[0].href);
+        const here = await tab.evaluate("location.origin");
+        assert.ok([here, ...PUBLIC_SITES].includes(target.origin), `Der Verweis führt auf eine fremde Adresse: ${target}`);
+
+        await tab.evaluate(`void location.assign(${JSON.stringify(target.pathname + target.search + target.hash)})`);
+        const prices = PLAN_CATALOG.map(({ amountCents, currency }) => formatPlanPrice(amountCents, currency, lang).replace(/[^\d.,]/g, ""));
+        await tab.until(`Unter ${target} stehen die Preise im Fenster`, `(${pricesInWindow})(${JSON.stringify(prices)})`);
+      });
+    });
+  }
+});
+
 const { month, setup, today } = STARTER;
 const UNCLEAR_SESSIONS = {
   "zwei Monatsposten": [monthItem(month), monthItem(month), setupItem(setup)],
@@ -145,7 +166,7 @@ const UNCLEAR_SESSIONS = {
   "kein Setup-Posten": [monthItem(month)],
 };
 
-describe("/neu/app/bezahlen: Beträge sind nicht sicher", { skip: SKIP }, () => {
+describe("/app/bezahlen: Beträge sind nicht sicher", { skip: SKIP }, () => {
   for (const [what, items] of Object.entries(UNCLEAR_SESSIONS)) {
     test(`Stripe-Sitzung mit Fehler (${what}): Meldung mit Kontakt statt Beträgen und Zahlungsfeld`, async () => {
       await visit({ search: "?tarif=starter", session: stripeSession(items, { total: today }) }, async ({ tab }) => {
@@ -168,7 +189,7 @@ describe("/neu/app/bezahlen: Beträge sind nicht sicher", { skip: SKIP }, () => 
   });
 
   for (const [what, checkout] of [
-    ["401", json(HTTP.unauthorized, { error: "unauthenticated" })],
+    ["401", json(HTTP.unauthorized, { error: "unauthorized" })],
     ["403", json(HTTP.forbidden, { error: "forbidden" })],
     ["502", json(HTTP.badGateway, { error: "billing_unavailable" })],
     ["503", json(HTTP.unavailable, { error: "publishable_key_unconfigured" })],
@@ -189,16 +210,20 @@ function assertNothingOrdered({ tab, orders }) {
   assert.ok(!tab.requests.includes(STRIPE_JS), "Stripe.js wird ohne Zahlungsfeld geladen");
 }
 
-describe("/neu/app/bezahlen: Stand des Abos entscheidet", { skip: SKIP }, () => {
-  test("Mit laufendem Abo steht „Du hast schon ein Abo“ mit Verweis auf den Kundenbereich da, auch mit Tarif in der Adresse", async () => {
-    await visit({ search: "?tarif=business", subscription: RUNNING_SUBSCRIPTION }, async ({ tab, orders }) => {
-      await tab.until("„Du hast schon ein Abo“ steht da", `/schon ein Abo/i.test(${SHOWN}.text)`);
-      const seen = await tab.evaluate(SHOWN);
-      assert.ok(seen.links.some(({ href }) => new URL(href).pathname === "/app"), "Der Verweis auf /app fehlt");
-      assertNoOrder(seen);
-      assertNothingOrdered({ tab, orders });
+describe("/app/bezahlen: Stand des Abos entscheidet", { skip: SKIP }, () => {
+  for (const [what, given] of [
+    ["Bezahlt, aber das Konto gibt es schon", { search: "?tarif=starter&sub=account_exists" }],
+    ["Die Zahlung wird geprüft", { search: "?tarif=starter&card=error" }],
+  ]) {
+    test(`${what}: Nichts lädt zu einem zweiten Kauf ein, weder der Weg zu den Preisen noch „Konto anlegen“`, async () => {
+      await visit(given, async ({ tab }) => {
+        await tab.until("Die Meldung steht da", `/schon ein Konto|Wir prüfen/i.test(${SHOWN}.messages.join(" "))`);
+        const { links, text } = await tab.evaluate(SHOWN);
+        assert.deepEqual(links.filter(leadsToPrices), []);
+        assert.doesNotMatch(text, /Konto anlegen|verlängert sich/i);
+      });
     });
-  });
+  }
 
   test("Ist unklar, welches Abo gilt, gibt es Kontakt und den Weg zum Kündigen, aber keine Bestellung", async () => {
     const subscription = json(HTTP.conflict, { error: "subscription_unclear" });
@@ -230,7 +255,7 @@ describe("/neu/app/bezahlen: Stand des Abos entscheidet", { skip: SKIP }, () => 
   }
 });
 
-describe("/neu/app/bezahlen: Stripe, Inhaltsrichtlinie und Rahmen", { skip: SKIP }, () => {
+describe("/app/bezahlen: Stripe, Inhaltsrichtlinie und Rahmen", { skip: SKIP }, () => {
   test("Stripe lädt mit der Richtlinie der App ohne Verstoß, und die Seite fragt sonst keine fremde Adresse an", async () => {
     await visit({ search: "?tarif=starter" }, async ({ tab }) => {
       await shownOrder(tab);

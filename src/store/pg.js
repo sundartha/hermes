@@ -172,7 +172,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
     anrufpauseSetzen: anrufpause.schreiben,
     newId: ops.newId,
     ...anrufStatusMethoden({ ...kontext, anrufAnlegen, anlegenZuruecknehmen: macheAnrufAnlegenZuruecknehmen(schreiber) }),
-    beanspruecheAnruf: macheAnspruch({ runner: schreiber, wache, schreibvorgaenge }),
+    ...macheAnspruch({ runner: schreiber, wache, schreibvorgaenge, schreibeJeAnruf }),
     ...anrufBelegMethoden({ ...kontext, anrufZeileAendern, bindungSchreiben }),
     ...rueckfrageRechercheMethoden({ ...kontext, anrufZeileAendern }),
     ...aktionKalenderMethoden(kontext),
@@ -210,8 +210,8 @@ async function mitLeseFristWarten(vorgang, meldung) {
   }
 }
 
-function macheAnspruch({ runner, wache, schreibvorgaenge }) {
-  const beanspruchen = macheAnrufAnspruch({
+function macheAnspruch({ runner, wache, schreibvorgaenge, schreibeJeAnruf }) {
+  const { beanspruecheAnruf, beanspruecheEingehend } = macheAnrufAnspruch({
     runner,
     wache,
     zeilenZuAnrufen,
@@ -222,8 +222,13 @@ function macheAnspruch({ runner, wache, schreibvorgaenge }) {
       await anrufZaehlen(runner, call.tenantId);
     },
     zuruecknehmen: macheAnrufAnlegenZuruecknehmen(runner),
+    schreibeJeAnruf,
+    meldeVerlust: schreibvorgaenge.meldeVerlust,
   });
-  return (anfrage) => schreibvorgaenge.merke(beanspruchen(anfrage));
+  return {
+    beanspruecheAnruf: (anfrage) => schreibvorgaenge.merke(beanspruecheAnruf(anfrage)),
+    beanspruecheEingehend,
+  };
 }
 
 function macheAnrufSuche({ runner, wache, anrufAnlegen }) {
@@ -423,6 +428,9 @@ function anrufStatusMethoden({ wache, attachActiveCallRow, attachActiveCallImMan
         result: result ? JSON.stringify(result) : null,
         actionItems,
       }),
+    ergebnisBeanspruchen: (call, bis) => anrufe.ergebnisBeanspruchen(call, bis),
+    ergebnisVerschieben: (call, faelligAt) => anrufe.ergebnisVerschieben(call, faelligAt),
+    ergebnisSchliessen: (call, auswertung) => anrufe.ergebnisSchliessen(call, auswertung),
     async markAnswered(callId) {
       const abgehoben = jetztDatum().toISOString();
       try {
@@ -1086,6 +1094,7 @@ function rowToCall(zeile, segmentsByCall, itemIdsByCall) {
     ...anrufVerlaufFelder(zeile),
     endedAt: zeile.ended_at,
     menuOnly: zeile.menu_only ?? null,
+    auswertung: zeile.auswertung ?? null,
     transcript: segmentsByCall.get(zeile.id) || [],
     ...anrufAbschlussFelder(zeile),
     ...anrufKostenFelder(zeile),

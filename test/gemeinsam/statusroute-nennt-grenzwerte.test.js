@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { abrufen, bearer, FALSCHER_SCHLUESSEL, HTTP_OK, pruefeAbgelehnt, SCHLUESSEL } from "./statusroute-hilfe.mjs";
+import { abrufen, bearer, FALSCHER_SCHLUESSEL, HTTP_OK, INSTANZ, pruefeAbgelehnt, SCHLUESSEL } from "./statusroute-hilfe.mjs";
 
 const AUSGEHEND_JE_KUNDE = 2;
 const EINGESTELLT = Object.freeze({
@@ -22,13 +22,18 @@ const EINGESTELLT = Object.freeze({
 });
 const alsUmgebung = Object.fromEntries(Object.entries(EINGESTELLT).map(([name, wert]) => [name, String(wert)]));
 
-const server = await starteHermesAufPglite({ env: { HERMES_STATUS_TOKEN: SCHLUESSEL, ...alsUmgebung } });
+const server = await starteHermesAufPglite({ env: { HERMES_STATUS_TOKEN: SCHLUESSEL, RENDER_INSTANCE_ID: INSTANZ, ...alsUmgebung } });
 after(() => server.stop());
 
 test("Statusroute: nennt unter grenzen jeden wirksamen Grenzwert unter dem Namen seiner Einstellung", async () => {
   const antwort = await abrufen(server.localUrl);
   assert.equal(antwort.status, HTTP_OK);
   assert.deepEqual(JSON.parse(antwort.text).grenzen, { ...EINGESTELLT, AUSGEHEND_JE_KUNDE });
+});
+
+test("Statusroute: nennt unter instanz dieselbe Instanz wie /healthz, damit sich Grenzwerte einer Instanz zuordnen lassen", async () => {
+  const [status, healthz] = [await abrufen(server.localUrl), await abrufen(server.localUrl, { pfad: "/healthz" })].map(({ text }) => JSON.parse(text).instanz);
+  assert.deepEqual({ status, healthz }, { status: INSTANZ, healthz: INSTANZ });
 });
 
 for (const [name, authorization] of [

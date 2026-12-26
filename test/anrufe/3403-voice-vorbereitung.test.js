@@ -38,7 +38,6 @@ function baueApp({ store, lifecycle, optionen = {} }) {
       inboundSignatureVerifier: () => ({ verifyInboundSignature: optionen.verifiziere ?? (() => false) }),
       terminateAndBillCall: optionen.beende ?? (async () => {}),
       billThunk: () => () => {},
-      startInboundNachlauf: optionen.nachlauf ?? (() => {}),
     }),
   );
   return app;
@@ -114,21 +113,6 @@ test("3403 Statusereignis mit callId im Abfragetext und unbekanntem Anruf: Wiede
     await warteBis(t, { quellen: [quelle] }, () => aufrufe.length > 0);
   });
   assert.deepEqual(aufrufe, ["unbekannt_3403"]);
-});
-
-test("3403 Statusereignis fuer gebundenen Anruf: Nachlauf startet, Beenden und Abrechnen laufen nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const call = seedCall({ id: CALL_ID, status: "active", provider: "telnyx", costProfile: "telnyx_inbound_el_convai", elevenlabsConversationId: "conv_3403" });
-  const { liste: nachlaeufe, quelle, fuege } = meldendeListe();
-  const beendet = [];
-  const optionen = { nachlauf: async (id) => fuege(id), beende: async () => beendet.push("beendet") };
-  const store = { ...statusStore(call), anrufHierBewacht: () => true };
-  await mitApp(baueApp({ store, lifecycle: { reattachActiveCall: async () => ({ call }) }, optionen }), async (basis) => {
-    await (await postStatus(basis, `?callId=${CALL_ID}`, { CallStatus: "completed" })).text();
-    await warteBis(t, { quellen: [quelle] }, () => nachlaeufe.length > 0);
-    await rundeVorNegativprobe();
-  });
-  assert.deepEqual(nachlaeufe, [CALL_ID]);
-  assert.deepEqual(beendet, []);
 });
 
 test("3403 Statusereignis angenommen: kein markAnswered, das Abheben zaehlt nur aus call.answered bzw. der Annahme durch Hermes, kein Beenden", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -462,8 +446,8 @@ test("3403 Eingehender Anruf des Betreibers ohne EL-Zugang: die Hoechstdauer ist
     numberRecordByE164: async () => ({ tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx" }),
     budgetExceeded: () => false,
     tenantBudgetSnapshot: () => ({ remainingCents: 60 }),
-    createCall: (leg) => {
-      angelegt.push(leg);
+    beanspruecheEingehend: async ({ felder }) => {
+      angelegt.push(felder);
       throw new Error("Abbruch nach dem Anlegen");
     },
     getCall: () => null,
@@ -486,7 +470,6 @@ test("3403 Eingehender Anruf des Betreibers ohne EL-Zugang: die Hoechstdauer ist
       inboundSignatureVerifier: () => ({ verifyInboundSignature: () => true }),
       terminateAndBillCall: async () => {},
       billThunk: () => () => {},
-      startInboundNachlauf: () => {},
     }),
   );
   const fehler = mock.method(console, "error", () => {});

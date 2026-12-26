@@ -1,0 +1,108 @@
+/* Schutz der Desktop-Fassung, nach vorlage/desktop (schutz.css und saal.css). Bis 760 px zeigt das Bild den hohen
+   Ausschnitt der Zeichnung (800 × 980), darüber den breiten (1700 × 730) mit der Mauer. */
+[data-fassung="desktop"] .schutz {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  padding-top: clamp(1.875 * var(--e), 5.4vh, 3.75 * var(--e));
+  background: var(--aubergine-tief);
+  color: var(--wandweiss);
+}
+
+[data-fassung="desktop"] .schutz::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--korn);
+  mix-blend-mode: multiply;
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+/* Die Zeichnung ragt unsichtbar über ihren Rahmen hinaus; der Text liegt darüber. */
+[data-fassung="desktop"] .schutz .wrap {
+  position: relative;
+  z-index: 1;
+}
+
+[data-fassung="desktop"] .schutz h2 {
+  font-size: clamp(2 * var(--e), 3.75vw, 3.5 * var(--e));
+  line-height: 1.04;
+}
+
+[data-fassung="desktop"] .schutz h2 em {
+  font-style: italic;
+  color: #e3b96a;
+}
+
+[data-fassung="desktop"] .schutz-lede {
+  margin-top: calc(0.75 * var(--e));
+  font-size: clamp(var(--e), 1.25vw, 1.125 * var(--e));
+  color: #d8c6bb;
+}
+
+[data-fassung="desktop"] .sw-szene {
+  margin: clamp(0.375 * var(--e), 1.4vh, var(--e)) auto 0;
+  width: min(100%, max(20 * var(--e), 100vh - 12.8125 * var(--e)) * 1700 / 730);
+}
+
+[data-fassung="desktop"] .sw-buehne {
+  position: relative;
+  aspect-ratio: 800 / 980;
+}
+
+@media (max-width: 760px) {
+  [data-fassung="desktop"] .schutz {
+    padding-top: calc(3.25 * var(--e));
+  }
+
+  [data-fassung="desktop"] .schutz h2 {
+    font-size: min(8.3vw, 2.75 * var(--e));
+  }
+
+  [data-fassung="desktop"] .schutz h2 em {
+    display: block;
+  }
+
+  [data-fassung="desktop"] .schutz-lede {
+    font-size: calc(1.0625 * var(--e));
+    text-wrap: pretty;
+  }
+
+  [data-fassung="desktop"] .sw-szene {
+    width: 100%;
+    margin-top: calc(1.125 * var(--e));
+  }
+}
+
+@media (min-width: 760.02px) {
+  [data-fassung="desktop"] .sw-szene {
+    position: relative;
+    aspect-ratio: 1700 / 730;
+  }
+
+  [data-fassung="desktop"] .sw-buehne {
+    position: absolute;
+    bottom: 0;
+    left: calc(450 / 1700 * 100%);
+    width: calc(800 / 1700 * 100%);
+  }
+
+  [data-fassung="desktop"] .sw-quer {
+    display: inline;
+  }
+
+  [data-fassung="desktop"] .sw-hochkant {
+    display: none;
+  }
+
+  /* Die Frage steht auf der Mauer, die Antwort neben Hermes. */
+  [data-fassung="desktop"] .sw-frage {
+    transform: translate(-328px, 320px);
+  }
+
+  [data-fassung="desktop"] .sw-antwort {
+    transform: translate(440px, 168px);
+  }
+}

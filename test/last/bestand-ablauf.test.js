@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { ANTEILE } from "../../scripts/last/arten.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
+import { jsonAntwort, KASSE_BEZAHLEN, KASSE_OEFFNEN, kassenWege } from "./kasse-attrappe.mjs";
 
 const STAGING = new URL(STAGING_ADRESSE).origin;
 const ERSATZ = "https://ersatz-bestand.example.invalid";
@@ -19,6 +20,7 @@ const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
 const HTTP_NICHT_ERLAUBT = 401;
 const HTTP_UNBEKANNT = 404;
+const HTTP_KONFLIKT = 409;
 const SITZUNGS_COOKIE = "__Host-session";
 const SITZUNG = "sitzung-bestand-wert";
 const MCP_ZUGRIFF = "mcp-zugriff-bestand-wert";
@@ -31,7 +33,7 @@ const DRITTE_ITERATION = 3;
 
 function bestandKonfig(stufe, eintrag) {
   return {
-    bestand: { stufe, teil: eintrag.teil, kundenAb: eintrag.kundenAb, kunden: eintrag.kunden, anrufe: SOLL[stufe].anrufe },
+    bestand: { stufe, anrufe: SOLL[stufe].anrufe, ...eintrag },
     ziele: [STAGING_ADRESSE],
     ersatz: ERSATZ,
     ersatzZugang: ERSATZ_ZUGANG_TESTWERT,
@@ -72,6 +74,7 @@ const LETZTER_TEIL_S3 = typeof stufenModul.teileVon === "function" ? teileVon("S
 const ABLAUF_S3_LETZTER = await ladeAblauf("S3", LETZTER_TEIL_S3, () => import("../../scripts/last/ablaeufe.js?bestand=S3-letzter"));
 const ERSTER_TEIL_NACH_S1 = Object.freeze({ teil: 0, kundenAb: SOLL.S1.kunden, kunden: 40 });
 const ABLAUF_S2_NACH_S1 = await ladeEintrag("S2", ERSTER_TEIL_NACH_S1, () => import("../../scripts/last/ablaeufe.js?bestand=S2-nach-S1"));
+const ABLAUF_S1_NUR_AUSGEHEND = await ladeEintrag("S1", { teil: 0, kundenAb: 0, kunden: SOLL.S1.kunden, eingehendProzent: 0 }, () => import("../../scripts/last/ablaeufe.js?bestand=S1-nur-ausgehend"));
 const kundenwegModul = await import("../../scripts/last/kundenweg.js");
 
 function bestandEmail(nummer) {
@@ -94,7 +97,8 @@ const weiter = (ziel, cookies = {}) => antwortK6(HTTP_WEITERLEITUNG, { headers: 
 const alsCookies = (paare) => Object.fromEntries(Object.entries(paare).map(([name, value]) => [name, [{ name, value }]]));
 const kleinKopf = (kopf) => Object.fromEntries(Object.entries(kopf ?? {}).map(([name, wert]) => [name.toLowerCase(), String(wert)]));
 const rpc = (structuredContent) => json({ jsonrpc: "2.0", id: 1, result: { structuredContent, content: [{ type: "text", text: JSON.stringify(structuredContent) }] } });
-const mitSitzung = (kopf, arbeit) => (String(kopf.cookie ?? "").includes(`${SITZUNGS_COOKIE}=${SITZUNG}`) ? arbeit() : antwortK6(HTTP_NICHT_ERLAUBT));
+const istAngemeldet = (kopf) => String(kopf.cookie ?? "").includes(`${SITZUNGS_COOKIE}=${SITZUNG}`);
+const mitSitzung = (kopf, arbeit) => (istAngemeldet(kopf) ? arbeit() : antwortK6(HTTP_NICHT_ERLAUBT));
 
 function anrufListe(welt, stand, jetztMs) {
   const eingehend = stand.eingehend.map((anruf, stelle) => ({
@@ -148,7 +152,7 @@ function anmeldeWege() {
     [`GET ${STAGING}/auth/login`]: () => weiter(`${ERSATZ}/user_management/authorize?client_id=client_staging`, alsCookies({ oauth_state: "zustand" })),
     [`GET ${ERSATZ}/user_management/authorize`]: () => weiter(`${STAGING}/auth/callback?code=workos-code&state=zustand`),
     [`GET ${STAGING}/auth/callback`]: () => weiter("/app/", alsCookies({ [SITZUNGS_COOKIE]: SITZUNG })),
-    [`POST ${STAGING}/api/self-service/billing/setup-checkout`]: ({ kopf }) => mitSitzung(kopf, () => json({ url: `${ERSATZ}/checkout/sitzung` })),
+    ...kassenWege({ staging: STAGING, ersatz: ERSATZ, zugang: ERSATZ_ZUGANG_TESTWERT, istAngemeldet }),
     [`GET ${STAGING}/api/self-service/state`]: ({ kopf }) => mitSitzung(kopf, () => json({ agent: { numberStatus: "active", number: EIGENE_NUMMER } })),
     [`GET ${STAGING}/.well-known/oauth-protected-resource`]: () => json({ resource: `${STAGING}/mcp`, authorization_servers: [ERSATZ] }),
     [`GET ${ERSATZ}/.well-known/openid-configuration`]: () => json(oidc),
@@ -164,6 +168,7 @@ function baueWelt(t, welt, stand) {
     ...anmeldeWege(),
     [`POST ${STAGING}/mcp`]: mcpWeg(mcpWerkzeuge(welt, stand, jetzt)),
     [`POST ${ERSATZ}/ersatz/eingehend`]: eingehendWeg(stand, jetzt),
+    ...welt.andereWege,
   };
   k6.antwort = (...argumente) => {
     const [methode, adresse, koerper, optionen] = argumente;
@@ -278,8 +283,17 @@ test("Bestand H1: ein Bestandskunde meldet sich mit k6-bestand-<kundenAb + Itera
   const hinweise = loginHinweise(stand);
   assert.ok(hinweise.length >= 2, "Login bei Hermes und MCP-Anmeldung nennen beide die E-Mail");
   assert.deepEqual([...new Set(hinweise)], [email], `der Kunde meldet sich als ${email} an`);
-  assert.ok(stand.anfragen.some(({ url }) => url.pathname === "/api/self-service/billing/setup-checkout"), "der Kunde schliesst das Abo ab");
+  assert.ok(stand.anfragen.some(({ url }) => url.pathname === KASSE_BEZAHLEN), "der Kunde bezahlt das Abo");
   assert.ok(stand.anfragen.some(({ url }) => url.pathname === "/oauth/token"), "der Kunde holt das MCP-Token");
+  assert.equal(zaehler("ablauf_fehler"), 0);
+});
+
+test("Bestand: hat ein Kunde sein Abo schon, weil der Teil neu gestartet wurde, zahlt er nicht noch einmal und ruft ohne Fehlerzeile weiter an", (t) => {
+  const aboVorhanden = { [`POST ${STAGING}${KASSE_OEFFNEN}`]: () => jsonAntwort({ error: "subscription_exists", zustand: "aktiv" }, HTTP_KONFLIKT) };
+  const { stand, zeilen, zaehler } = laufeBestandskunde(t, { ablauf: ABLAUF_S2_ZWEITER, iteration: 0, welt: { ...STANDARD_WELT, andereWege: aboVorhanden } });
+  assert.deepEqual(zeilen, []);
+  assert.ok(!stand.anfragen.some(({ url }) => url.pathname === KASSE_BEZAHLEN), "kein zweiter Kauf");
+  assert.equal(zielnummern(stand).length, SOLL.S2.anrufe, "der Kunde macht alle seine Anrufe");
   assert.equal(zaehler("ablauf_fehler"), 0);
 });
 
@@ -308,6 +322,12 @@ for (const ablauf of [ABLAUF_S1, ABLAUF_S3_LETZTER]) {
     assert.equal(zaehler("anrufe_beendet"), anrufe, "jeder abgeschlossene Anruf zaehlt als beendet");
   });
 }
+
+test("Bestand im Nachbau: mit einem Anteil von 0 Prozent eingehend ruft ein Kunde von S1 genau 50-mal selbst an und wird nie angerufen", (t) => {
+  const { stand, zeilen } = laufeBestandskunde(t, { ablauf: ABLAUF_S1_NUR_AUSGEHEND, iteration: 0 });
+  assert.deepEqual(zeilen, [], "der Gutfall schreibt keine Fehlerzeile");
+  assert.deepEqual({ ausgehend: stand.ausgehend.length, eingehend: stand.eingehend.length }, { ausgehend: SOLL.S1.anrufe, eingehend: 0 });
+});
 
 test("Bestand H1: jeder Anruf geht an eine eigene Zielnummer, ueber alle Anrufe eines Kunden und ueber Kunden und Teile hinweg", (t) => {
   const laeufe = [

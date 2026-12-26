@@ -157,7 +157,6 @@ const abgleiche = (store, orchestrator) => ({
       store,
       bereiche: speicherBereiche(store),
       provision: orchestrator.triggerTenantProvisioning,
-      anrufe: async () => {},
       billing: { listEvents: async () => [] },
       abgleichDeps: {},
     }),

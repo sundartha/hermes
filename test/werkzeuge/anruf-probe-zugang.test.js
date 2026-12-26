@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, test } from "node:test";
 
 import { PROBE_STAGING_TEST_TOKEN, PROBE_ZUGANG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { artJobs, ladeLasttest, lastlaufSchritt } from "../helpers/lasttest-reihe.js";
 
 const WORKFLOW = readFileSync(new URL("../../.github/workflows/staging.yml", import.meta.url), "utf8");
 const MODUL = fileURLToPath(new URL("../helpers/anruf-probe-anrufer.mjs", import.meta.url));
@@ -84,11 +85,15 @@ test("Workflow: beide Probe-Schritte reichen STAGING_PROBE_TOKEN durch und nicht
   }
 });
 
-test("Workflow: der Lastlauf reicht die Werte des Ersatzes durch und nicht STAGING_TEST_TOKEN", () => {
-  const text = schritt("Lastlauf");
-  assert.ok(text.includes("STAGING_ERSATZ_ZUGANG: ${{ secrets.STAGING_ERSATZ_ZUGANG }}"));
-  assert.ok(text.includes("STAGING_ERSATZ_ADRESSE: ${{ vars.STAGING_ERSATZ_ADRESSE }}"));
-  assert.ok(!text.includes("STAGING_TEST_TOKEN"));
+test("Workflow: jede Art des Lasttests reicht die Werte des Ersatzes durch und nicht STAGING_TEST_TOKEN", () => {
+  const jobs = artJobs(ladeLasttest());
+  assert.ok(jobs.length > 0, "der Ablauf „Lasttest“ kennt die Arten gegen Staging");
+  for (const { art, job } of jobs) {
+    const { env } = lastlaufSchritt(job);
+    assert.equal(env.STAGING_ERSATZ_ZUGANG, "${{ secrets.STAGING_ERSATZ_ZUGANG }}", art);
+    assert.equal(env.STAGING_ERSATZ_ADRESSE, "${{ vars.STAGING_ERSATZ_ADRESSE }}", art);
+    assert.ok(!JSON.stringify(job).includes("STAGING_TEST_TOKEN"), art);
+  }
 });
 
 test("Anrufer schickt in keinem Minutenfenster mehr als 29 Aufrufe an die enge Probe-Schnittstelle", async () => {

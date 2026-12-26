@@ -30,6 +30,7 @@ function konfiguration(mailversand) {
     server: { ...basis.server, webDistDir: "website" },
     mail: {
       smtpHost: "",
+      brevoApiBase: BREVO,
       brevoApiKey: mailversand ? BREVO_ABO_MESSUNG_SCHLUESSEL : "",
       mailFrom: "absender@willkommen.invalid",
     },

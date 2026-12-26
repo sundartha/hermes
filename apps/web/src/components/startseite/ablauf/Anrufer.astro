@@ -1,0 +1,17 @@
+---
+// Hermes mit dem Hörer am Ohr. Maße wie in HermesFigur.astro; schnur verbindet den Hörer mit der Schnur des Bildes.
+const { vorsilbe, transform, schnur } = Astro.props;
+---
+
+<g transform={transform}>
+  <g filter={`url(#${vorsilbe}s)`}>
+    <path d="M615 330Q578 350 563 390" stroke="#ddd0b8" stroke-width="11" stroke-linecap="round" fill="none"/>
+    <use href={`#${vorsilbe}hm-figur`}/>
+    <path d="M668 331Q702 352 680 324Q666 306 650 300" stroke="#e9dfcd" stroke-width="11" stroke-linecap="round" fill="none"/>
+  </g>
+  <path class="ab-schnur ab-c2" style="stroke-width:3.4" d={schnur}/>
+  <g class="ab-hoerer" transform="rotate(-28 646 297)">
+    <rect x="641" y="271" width="10" height="52" rx="5" fill="#e3b96a"/><rect x="633" y="269" width="16" height="12" rx="4" fill="#e3b96a"/><rect x="633" y="313" width="16" height="12" rx="4" fill="#e3b96a"/>
+  </g>
+  <circle cx="559" cy="396" r="8" fill="#e9dfcd"/><circle cx="649" cy="299" r="7.5" fill="#e9dfcd"/>
+</g>

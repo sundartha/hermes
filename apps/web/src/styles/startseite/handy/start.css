@@ -1,0 +1,255 @@
+/* Startbildschirm der Handy-Fassung (vorlage/handy/start.css, Aufteilung A): oben die Schrift, darunter
+   Telefon und Caesar vor der Wand. */
+.hs {
+  --seite: max(1.5rem, env(safe-area-inset-left), env(safe-area-inset-right));
+  /* Höhe des Teils zwischen Uhr und Adressleiste. Darunter geht die Wand weiter. */
+  --sicht: max(100 * var(--bh), 30rem);
+  --hoch: calc(max(var(--voll), var(--sicht)) + var(--un));
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  height: var(--hoch);
+  background: var(--aubergine);
+  color: var(--wandweiss);
+  scroll-snap-align: start;
+  scroll-margin-bottom: calc(-1 * var(--un));
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Das Korn läuft nach oben in die Farbe aus, mit der Safari die Fläche hinter der Uhr füllt. */
+.hs::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--korn);
+  mix-blend-mode: multiply;
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.hs::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: 3rem;
+  background: linear-gradient(var(--wand), rgba(75, 30, 41, 0));
+  pointer-events: none;
+}
+
+.hs-sicht {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  height: var(--sicht);
+  padding-top: 2.875rem;
+}
+
+.hs-sicht > * {
+  flex: none;
+  margin-inline: var(--seite);
+}
+
+/* So groß, dass „Dein ChatGPT“ noch in die Zeile passt, auf niedrigen Bildschirmen kleiner */
+.hs h1 {
+  margin: clamp(1rem, 3.5 * var(--bh), 1.625rem) var(--seite) 0 calc(var(--seite) - 0.03em);
+  font: 400 clamp(2.5rem, min(15.4 * var(--bw), 9 * var(--bh)), 4.5rem) / 0.94 var(--serif);
+  letter-spacing: -0.025em;
+  white-space: nowrap;
+}
+
+/* Raum für den Überhang der schrägen Schrift, sonst schneidet Safari ihn ab */
+.hs .ki-name {
+  padding-right: 0.2em;
+}
+
+.hs-lede {
+  max-width: 20em;
+  margin-block: clamp(0.5rem, 1.6 * var(--bh), 0.75rem) 0;
+  font: 400 1.0313rem/1.4 var(--sans);
+  color: #ecdfd2;
+  text-wrap: balance;
+}
+
+.hs-kurz {
+  display: none;
+}
+
+.hs-sicht > .k {
+  margin: clamp(0.875rem, 2.4 * var(--bh), 1.125rem) var(--seite) 0;
+}
+
+/* Die Bühne ist der Rest des sichtbaren Teils. Telefon und Caesar rechnen mit ihrer Größe (cqh, cqw). */
+.hs-buehne {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  align-self: stretch;
+  min-height: 0;
+  margin: clamp(0.625rem, 2 * var(--bh), 0.875rem) 0 0;
+  container-type: size;
+}
+
+/* --e ist die Einheit des Telefons: so hoch, wie die Bühne erlaubt, und höchstens 46 % so breit wie sie. */
+.hs-buehne > * {
+  --e: calc(min(100cqh - 1.5rem, 46cqw * 2.049) / 36.625);
+  --links: calc(var(--seite) - 0.125rem);
+}
+
+/* --hub (0 oder 1) hebt es von der Wand (gespraech.css, Maße aus handy/abheben.js), --zug (0 bis 1) ist der Weg des
+   Fingers am Schieber: Schon beim Ziehen richtet es sich ein wenig auf. */
+.hs-telefon {
+  --hub: 0;
+  --zug: var(--p, 0);
+  position: absolute;
+  left: var(--links);
+  bottom: 0.75rem;
+  z-index: 2;
+  transform: translate(calc(var(--rx, 0px) * var(--hub)), calc(var(--ry, 0px) * var(--hub)))
+    rotate(calc(-6deg * (1 - var(--hub)) * (1 - 0.5 * var(--zug))))
+    scale(calc(1 + (var(--rs, 1) - 1) * var(--hub) + 0.02 * var(--zug)));
+}
+
+.hs-telefon .hy {
+  box-shadow:
+    calc(0.3125 * var(--e)) calc(0.125 * var(--e)) 0 -1px #2c2a26,
+    calc(0.4375 * var(--e)) calc(0.1875 * var(--e)) 0 -1px #77716a,
+    calc((1.875 + 0.9 * var(--hub) + 0.45 * var(--zug)) * var(--e)) calc((1.5 + 0.75 * var(--hub) + 0.35 * var(--zug)) * var(--e)) 0
+      rgba(0, 0, 0, calc(0.26 - 0.06 * var(--hub)));
+}
+
+.hs-telefon .hy-wer {
+  top: calc(6.2 * var(--e));
+}
+
+.hy-namen {
+  position: relative;
+  width: 100%;
+  height: calc(2 * var(--e));
+  margin-top: calc(1.9 * var(--e));
+}
+
+.hy-namen span {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  text-align: center;
+  font: 600 calc(1.75 * var(--e)) / calc(2 * var(--e)) var(--handy);
+  letter-spacing: -0.018em;
+}
+
+.hy-namen span.an {
+  opacity: 1;
+}
+
+/* Die Zeile sagt, dass eine KI anruft, deshalb bleibt sie auch auf kleinen Handys lesbar. Ist die Schrift des
+   Geräts zu breit für eine Zeile, bricht sie nach unten um. Die feste Höhe hält alles andere an seinem Platz. */
+.hs-telefon .hy-ueber {
+  max-width: calc(100% - 1 * var(--e));
+  height: calc(0.7812 * var(--e));
+  display: block;
+  margin-top: calc(0.6 * var(--e));
+  font-size: max(0.7812 * var(--e), 9.1px);
+  line-height: 1.1;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.hs-telefon .hy-ueber img {
+  display: inline;
+  margin: calc(-0.1875 * var(--e)) calc(0.375 * var(--e)) 0 0;
+  vertical-align: middle;
+}
+
+/* Caesar steht auf der Unterkante der Wand und schaut zum Telefon: Die Nase (27,4 % der Bildbreite) steht
+   knapp daneben, der Kopf (79,8 % der Bildhöhe) beginnt unter dem Knopf. Er wird kleiner, wenn sonst das
+   Ohr (66 % der Bildbreite) aus dem Bild ragte. */
+.hs-caesar {
+  --unter: calc(var(--hoch) - var(--sicht));
+  --nase: calc(var(--links) + 17.875 * var(--e) + 0.5625rem);
+  --breit: min((100cqh + var(--unter) - 0.125rem) / 0.798 * 930 / 1140, (100cqw - 0.625rem - var(--nase)) / 0.386);
+  position: absolute;
+  bottom: calc(-1 * var(--unter));
+  /* Um 3,5° geneigt rückt die Nase um sin(3,5°) der halben Höhe nach links. */
+  left: calc(var(--nase) + var(--breit) * (sin(3.5deg) * 0.5 * 1140 / 930 - 0.274));
+  z-index: 0;
+  width: var(--breit);
+  aspect-ratio: 930 / 1140;
+  pointer-events: none;
+  transform: rotate(-3.5deg);
+  transform-origin: 46% 93%;
+}
+
+.hs-caesar img {
+  position: absolute;
+  left: 0;
+  bottom: -7%;
+  width: 100%;
+  height: 100%;
+  transform: scaleX(-1);
+  filter: drop-shadow(-0.75rem 0.625rem 0 rgba(0, 0, 0, 0.24));
+}
+
+.hs-schild {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.875rem;
+  z-index: 3;
+  width: 10.5rem;
+  margin: 0;
+  padding: 0.5625rem 0.75rem 0.625rem;
+  background: var(--wandweiss);
+  color: #4a4138;
+  font: 400 0.75rem/1.4 var(--sans);
+  box-shadow: 0.375rem 0.375rem 0 rgba(0, 0, 0, 0.24);
+}
+
+.hs-schild b {
+  display: block;
+  font: 700 0.6875rem/1.35 var(--sans);
+  letter-spacing: 0.07em;
+  color: var(--tinte);
+}
+
+@media (max-width: 559.98px) {
+  body.neu:has(.hs) > .kopf {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 2;
+  }
+}
+
+@media (max-height: 680px) {
+  .hs-lang {
+    display: none;
+  }
+
+  .hs-kurz {
+    display: inline;
+  }
+}
+
+@media (max-height: 520px) {
+  .hs-lede {
+    display: none;
+  }
+}
+
+/* Kopf und Startbildschirm erscheinen gemeinsam, sobald Bilder und Schriften da sind (handy/auftritt.js),
+   spätestens aber nach dieser Wartezeit. */
+@media (max-width: 559.98px) and (prefers-reduced-motion: no-preference) {
+  body:not([data-aufgetreten]):has(.hs) > .kopf,
+  body:not([data-aufgetreten]) .hs-sicht {
+    animation: hs-auftritt 0.4s ease 1.2s backwards;
+  }
+}
+
+@keyframes hs-auftritt {
+  from {
+    opacity: 0;
+  }
+}
