@@ -14,6 +14,8 @@ export const WORDS = Object.freeze({
   en: {
     answer: "Answer call",
     hangUp: "Hang up",
+    mute: "Mute",
+    muted: "You’re muted",
     slide: "Slide to answer",
     caller: "AI assistant via Hermes",
     connecting: "connecting …",
@@ -34,6 +36,8 @@ export const WORDS = Object.freeze({
   de: {
     answer: "Anruf annehmen",
     hangUp: "Auflegen",
+    mute: "Stumm",
+    muted: "Du bist stumm",
     slide: "Zum Annehmen streichen",
     caller: "KI-Assistent über Hermes",
     connecting: "verbindet …",
