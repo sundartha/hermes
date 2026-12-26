@@ -20,14 +20,13 @@ const AKTUELLE_ZEILEN_SQL = `${ZEILEN_SQL} WHERE ablauf_um > now()`;
 const BELEGEN_SQL = `
   INSERT INTO leitungsplatz (call_id, anbieter, tenant_id, ablauf_um, richtung)
   SELECT $1, anbieter, $2, COALESCE(now() + make_interval(secs => $4), 'infinity'), $5 FROM unnest($3::text[]) AS anbieter`;
-const BELEGEN_EINGEHEND_SQL = `${BELEGEN_SQL} ON CONFLICT DO NOTHING`;
 const OHNE_ABLAUF = null;
 const LAUFENDEN_ANRUF_HALTEN_SQL = `SELECT 1 FROM anruf_frist WHERE call_id = $1 AND art = 'beginn' FOR KEY SHARE`;
 const BELEGTE_ANRUFE_SQL = `SELECT DISTINCT call_id AS "callId" FROM leitungsplatz WHERE ablauf_um > now() AND richtung <> $2 AND call_id = ANY($1::text[])`;
 const WARTEPLATZ_LOESCHEN_SQL = `DELETE FROM leitungsplatz WHERE call_id = $1 AND richtung = $2`;
 const FREIGEBEN_SQL = `DELETE FROM leitungsplatz WHERE call_id = $1`;
 
-export const PLATZART = Object.freeze({ AUSGEHEND: "ausgehend", WARTEND: "wartend" });
+export const PLATZART = Object.freeze({ AUSGEHEND: "ausgehend", EINGEHEND: "eingehend", WARTEND: "wartend" });
 
 async function verhindereEndeFallsAnrufLaeuft(client, callId) {
   const { rows } = await client.query(LAUFENDEN_ANRUF_HALTEN_SQL, [callId]);
@@ -45,6 +44,10 @@ export async function belegeAufVerbindung({ client, art, anfrage, grenzen }) {
     if (entscheidung === LEITUNGSPLATZ_ENTSCHEIDUNG.FREI)
       await client.query(BELEGEN_SQL, [callId, tenantId, [WARTE_ANBIETER], WARTE_ABLAUF_S, RICHTUNG.WARTEND]);
     return entscheidung;
+  }
+  if (art === PLATZART.EINGEHEND) {
+    await client.query(BELEGEN_SQL, [callId, tenantId, BEDARF[weg], OHNE_ABLAUF, RICHTUNG.EINGEHEND]);
+    return LEITUNGSPLATZ_ENTSCHEIDUNG.FREI;
   }
   const entscheidung = entscheideAus(rows, { tenantId, weg, hoechstzahlKunde }, grenzen);
   if (entscheidung === LEITUNGSPLATZ_ENTSCHEIDUNG.FREI) {
@@ -123,17 +126,6 @@ export function makePostgresLeitungsplaetze(runner) {
     }
   }
 
-  async function belegenEingehend({ callId, tenantId, weg }) {
-    try {
-      await inTransaktion(async (client) => {
-        if (!(await verhindereEndeFallsAnrufLaeuft(client, callId))) return;
-        await client.query(BELEGEN_EINGEHEND_SQL, [callId, tenantId, BEDARF[weg], OHNE_ABLAUF, RICHTUNG.EINGEHEND]);
-      });
-    } catch (fehler) {
-      console.error("[leitungsplaetze] Eingehend nicht gezaehlt:", fehler.message);
-    }
-  }
-
   async function belegung() {
     const { rows } = await inTransaktion((client) => client.query(AKTUELLE_ZEILEN_SQL));
     return belegungAus(rows, await ladeGrenzen());
@@ -144,5 +136,5 @@ export function makePostgresLeitungsplaetze(runner) {
     return new Set(rows.map((zeile) => zeile.callId));
   }
 
-  return { pruefenAusgehend, belegenAusgehend, belegenEingehend, belegung, belegteAnrufe };
+  return { pruefenAusgehend, belegenAusgehend, belegung, belegteAnrufe };
 }
