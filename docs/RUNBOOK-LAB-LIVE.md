@@ -257,8 +257,7 @@ Auto-Deploy steht bei Render seit dem 2026-12-24 auf "Off", wie `autoDeploy` in
 **Website live bringen:**
 
 1. Im Labor pruefen. Ist der Stand dort noch nicht gebaut: GitHub -> Actions ->
-   Workflow `staging` -> "Run workflow" auf `master`, ohne Lastlauf und ohne
-   Alarmprobe.
+   Workflow `staging` -> "Run workflow" auf `master`, ohne Alarmprobe.
 2. Render-Dashboard -> `hermes-web` -> "Deploys" -> "Manual Deploy" -> "Deploy a
    specific commit" und den im Labor geprueften Commit waehlen.
 
