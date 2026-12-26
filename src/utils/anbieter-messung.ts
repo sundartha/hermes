@@ -15,14 +15,17 @@ interface Beschreibung {
   istDrosselung: (fehler: unknown) => boolean;
 }
 
-interface Messung {
-  anbieter: Anbietername;
+interface Messpunkt {
+  anbieter: Anbietername | "elevenlabs";
   vorgang: string;
+}
+
+interface Messung extends Messpunkt {
   ergebnis: string;
   dauerMs: number;
 }
 
-const ERGEBNIS = Object.freeze({
+export const ERGEBNIS = Object.freeze({
   OK: "ok",
   FEHLER: "fehler",
   ZEITUEBERSCHREITUNG: "zeitueberschreitung",
@@ -33,6 +36,7 @@ const ERGEBNIS = Object.freeze({
 const ANBIETER: Readonly<Record<Anbietername, Readonly<Beschreibung>>> = Object.freeze({
   telnyx: Object.freeze({
     vorgaenge: Object.freeze({
+      dialCallControl: "anruf-waehlen",
       endCall: "anruf-beenden",
       endCallViaCallControl: "anruf-beenden-callcontrol",
       leitungsstand: "leitung-abfragen",
@@ -119,22 +123,28 @@ function erfasse(aufruf: Messung) {
   }
 }
 
+export function beginneMessung(messpunkt: Messpunkt): (ergebnis: string) => void {
+  const beginn = monotonNs();
+  return (ergebnis) => {
+    erfasse({ ...messpunkt, ergebnis, dauerMs: Number(monotonNs() - beginn) / NANOSEKUNDEN_JE_MS });
+  };
+}
+
 function gemessen<F extends (...argumente: unknown[]) => unknown>(
   { anbieter, vorgang }: { anbieter: Anbietername; vorgang: string },
   objekt: object,
   original: F,
 ) {
   return async function gemessenerAufruf(...argumente: Parameters<F>) {
-    const beginn = monotonNs();
-    const dauerMs = () => Number(monotonNs() - beginn) / NANOSEKUNDEN_JE_MS;
+    const beende = beginneMessung({ anbieter, vorgang });
     let ergebnis;
     try {
       ergebnis = await Reflect.apply(original, objekt, argumente);
     } catch (fehler) {
-      erfasse({ anbieter, vorgang, ergebnis: ergebnisVon(anbieter, fehler), dauerMs: dauerMs() });
+      beende(ergebnisVon(anbieter, fehler));
       throw fehler;
     }
-    erfasse({ anbieter, vorgang, ergebnis: ERGEBNIS.OK, dauerMs: dauerMs() });
+    beende(ERGEBNIS.OK);
     return ergebnis;
   };
 }
