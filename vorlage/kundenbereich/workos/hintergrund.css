@@ -1,0 +1,47 @@
+
+--boden: clamp(40px, 9vh, 90px) !important;
+--default-font-family: "Space Grotesk", system-ui, sans-serif !important;
+--heading-font-family: "Instrument Serif", Georgia, serif !important;
+--color-panel-solid: #fbf6ea !important;
+--color-panel-translucent: #fbf6ea !important;
+font-family: "Space Grotesk", system-ui, sans-serif !important;
+color: #efe7d8 !important;
+background: linear-gradient(#c9993f 0 7px, #efe7d8 7px 10px, #8f3a2c 10px 17px, #efe7d8 17px 19px, transparent 19px) 0 0 / 100% 22px no-repeat, #55222e !important;
+
+& .ak-Header { align-items: flex-start !important; }
+& .ak-Logo { filter: drop-shadow(2px 4px 4px rgba(0, 0, 0, .45)) !important; transform: rotate(-8deg) !important; }
+& .ak-Heading { font: 400 clamp(40px, 11vw, 56px)/1 "Instrument Serif", Georgia, serif !important; letter-spacing: -.015em !important; text-align: left !important; color: #efe7d8 !important; }
+& .ak-Header p { color: #e2d2c6 !important; font-size: 15px !important; line-height: 1.45 !important; text-align: left !important; }
+& .ak-Card { --card-border-radius: 0px !important; border: 0 !important; border-top: 6px solid #c9993f !important; border-radius: 0 !important; background: #fbf6ea !important; color: #1e1b17 !important; box-shadow: 8px 8px 0 rgba(0, 0, 0, .26) !important; overflow: visible !important; contain: none !important; }
+& .ak-Card::before, & .ak-Card::after { display: none !important; }
+& .ak-Card p, & .ak-Card .rt-Text { color: #4a433b !important; }
+& .ak-Card .ak-Label { font: 500 14px/1.2 "Space Grotesk", system-ui, sans-serif !important; color: #1e1b17 !important; }
+& .rt-TextFieldRoot { min-height: 50px !important; border-radius: 2px !important; background: #fff !important; box-shadow: 0 0 0 1px rgba(30, 27, 23, .55) !important; outline: 0 !important; }
+& .rt-TextFieldRoot:focus-within { box-shadow: 0 0 0 2px #55222e !important; }
+& .rt-TextFieldRoot:has(input[aria-invalid="true"]) { box-shadow: 0 0 0 2px #9b2c1f !important; }
+& .rt-TextFieldInput { min-height: 50px !important; font-size: 16px !important; color: #1e1b17 !important; }
+& .rt-TextFieldInput::placeholder { color: #6e655a !important; opacity: 1 !important; }
+& input[autocomplete="one-time-code"], & input[inputmode="numeric"] { font: 500 22px/1 "Space Grotesk", system-ui, sans-serif !important; text-align: center !important; }
+& .ak-Card [role="alert"], & .ak-Card .rt-Text[data-accent-color="red"] { color: #9b2c1f !important; font-weight: 500 !important; }
+& .ak-Card .rt-Button { min-height: 54px !important; border-radius: 2px !important; font: 600 16px/1 "Space Grotesk", system-ui, sans-serif !important; cursor: pointer !important; }
+& .ak-Card .ak-PrimaryButton { background: #55222e !important; color: #efe7d8 !important; box-shadow: 0 4px 0 #2c1118 !important; }
+& .ak-Card .ak-PrimaryButton:hover { background: #64303c !important; }
+& .ak-Card .ak-PrimaryButton:active { transform: translateY(4px) !important; box-shadow: none !important; }
+& .ak-Card .ak-AuthButton { background: transparent !important; box-shadow: inset 0 0 0 1px rgba(30, 27, 23, .4) !important; }
+& .ak-Card .ak-AuthButton:hover { background: rgba(30, 27, 23, .05) !important; }
+& .ak-Card .ak-AuthButtonLabel { font: 500 15px/1 "Space Grotesk", system-ui, sans-serif !important; color: #1e1b17 !important; }
+& .ak-Card .ak-AuthButtonIcon { width: 18px !important; height: 18px !important; }
+& .ak-Card .ak-TextSeparator { font: 500 12px/1 "Space Grotesk", system-ui, sans-serif !important; color: #6e655a !important; }
+& .ak-Card a.rt-Text { color: #55222e !important; font-weight: 600 !important; text-decoration: underline !important; text-underline-offset: .25em !important; }
+& a:focus-visible, & button:focus-visible { outline: 2px solid #c9993f !important; outline-offset: 3px !important; }
+@media (min-width: 1024px) {
+background: linear-gradient(#c9993f 0 7px, #efe7d8 7px 10px, #8f3a2c 10px 17px, #efe7d8 17px 19px, transparent 19px) 0 0 / 100% 22px no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36'%3E%3Crect width='36' height='36' fill='%232c1118'/%3E%3Cpath d='M18 2 34 18 18 34 2 18z' fill='%23c9a45c'/%3E%3Cpath d='M18 11 25 18 18 25 11 18z' fill='%238f3a2c'/%3E%3Cpath d='M0 0h5v5H0zM31 0h5v5h-5zM0 31h5v5H0zM31 31h5v5h-5z' fill='%23efe6d2'/%3E%3C/svg%3E") 0 calc(100% - var(--boden)) / 18px 18px repeat-x, linear-gradient(#2c1118, #2c1118) 0 100% / 100% var(--boden) no-repeat, #55222e !important;
+grid-template-rows: auto auto 0 !important;
+align-content: end !important;
+justify-content: end !important;
+padding: 40px clamp(24px, 3vw, 64px) calc(var(--boden) + 18px) !important;
+& .ak-Content { padding-bottom: 0 !important; }
+}
+@media (max-width: 1023px) {
+& .ak-Header { margin: 0 -16px -24px 0 !important; padding-bottom: 138px !important; background-image: url(https://sundartha.com/mail/bueste-caesar.png), url(https://sundartha.com/mail/bueste-napoleon.png), url(https://sundartha.com/mail/bueste-socrates.png), url(https://sundartha.com/mail/bueste-aphrodite.png), url(https://sundartha.com/mail/bueste-marcus.png) !important; background-position: left -12px bottom -3px, left 83px bottom -3px, left 160px bottom -3px, left 246px bottom -3px, left 332px bottom -3px !important; background-size: auto 136px, auto 114px, auto 136px, auto 136px, auto 136px !important; background-repeat: no-repeat !important; }
+}
