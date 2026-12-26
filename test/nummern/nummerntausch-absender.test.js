@@ -4,7 +4,6 @@ import { starteHermesMitPglite, vorspannBelegFelder, LOGIN_SUB } from "../abrech
 
 const HTTP_OK = 200;
 const HTTP_BAD_GATEWAY = 502;
-const NUMMERN_OBERGRENZE = 100;
 const MONATSMIETE_CENTS = 120;
 const ZIEL = "+4917312345679";
 const JSON_KOPF = { "content-type": "application/json" };
@@ -92,7 +91,6 @@ async function tauschen() {
   await mandantenMitDeutscherNummer();
   Object.assign(config.provisioning, {
     provisioningEnabled: true,
-    maxNumbers: NUMMERN_OBERGRENZE,
     maxNumbersPerTenant: 1,
   });
   const ergebnisse = await runNummerntausch({

@@ -1,4 +1,4 @@
-import { GLOBAL_CAP_REASON, PROVISION_NUMBER_JOB, kaufSchluessel } from "../begriffe/eingang.ts";
+import { PROVISION_NUMBER_JOB, kaufSchluessel } from "../begriffe/eingang.ts";
 import { PROVISION_REASON } from "../billing/eingang.ts";
 import { makeKeyedChainMutex, fehler as ablehnung, ok, type Ergebnis } from "../utils/eingang.ts";
 import type { Bereitstellung, Nummer, Zustand } from "./provisioning-abgleich.ts";
@@ -139,13 +139,12 @@ interface Anlage {
   tenantId: string;
   number: Nummer;
   hoechstens: number;
-  plattformHoechstens: number;
   auftrag: { idempotencyKey: string; jetztIso: string } | null;
 }
 
 export interface AusloeserNummernkauf {
   kaufbild: (tenantId: string) => Promise<Zustand>;
-  legeNummerAn: (eingabe: Anlage) => Promise<{ ok: boolean; grund?: "mandant" | "plattform"; job?: Bereitstellung }>;
+  legeNummerAn: (eingabe: Anlage) => Promise<{ ok: boolean; grund?: "mandant"; job?: Bereitstellung }>;
 }
 
 export interface Ausloeser {
@@ -155,7 +154,6 @@ export interface Ausloeser {
 export interface AusloeserDeps extends Pick<Vergabe, "settleDueNumberMonthMeters"> {
   config: {
     provisioning: {
-      maxNumbers: number;
       maxNumbersPerTenant: number;
       provisioningEnabled: boolean;
       provisioningRedriveMaxAgeMs: number;
@@ -195,11 +193,9 @@ export function makeProvisioningAusloeser({
       tenantId,
       number,
       hoechstens: Math.min(1, config.provisioning.maxNumbersPerTenant),
-      plattformHoechstens: config.provisioning.maxNumbers,
       auftrag,
     });
     if (gebucht.grund === "mandant") return ablehnung(PROVISION_REASON.ALREADY_PROVISIONED);
-    if (gebucht.grund === "plattform") return ablehnung(GLOBAL_CAP_REASON);
     return ok({ numberId: number.id, job: gebucht.job, wiederaufnahme: false });
   }
 

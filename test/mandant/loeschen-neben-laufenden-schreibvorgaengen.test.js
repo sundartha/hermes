@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
 import {
@@ -9,6 +10,8 @@ import {
   ohneZuWarten,
   vergissHaltestellen,
 } from "../gemeinsam/speicher-mit-haltestellen.js";
+import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
+import { makePgStore, warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE = { timeout: 180_000 };
 const FALL_GRENZE = { timeout: 40_000 };
@@ -83,6 +86,11 @@ const LAUFENDE = [
   { ...TRANSKRIPTZEILE, name: "eine späte Transkriptzeile eines beendeten Anrufs", vorher: beendeterAnruf },
 ];
 
+const IM_POSTEINGANG = [
+  { name: "einen Aktionspunkt", starte: ({ store }, callId) => store.addActionItem(callId, "Rueckruf bei Meier", "todo") },
+  { name: "eine Benachrichtigung", starte: ({ store }, callId) => store.addNotification("Anruf beendet", "Text", { callId }) },
+];
+
 const LOESCHWEGE = [
   { name: "seiner Daten", loesche: ({ store }, tenantId) => store.eraseTenantData(tenantId) },
   { name: "seines Kontos", loesche: ({ store }, tenantId) => store.kontoLoeschen(tenantId, GESPERRT_SEIT) },
@@ -98,10 +106,39 @@ async function haltenderSchreibvorgang(lage, { schreibt, vorher, starte }) {
   return { tenantId, halt, vorgang };
 }
 
+async function andereInstanz({ db }) {
+  const verbindung = await db.verbinden();
+  const client = { query: (text, werte) => verbindung.query(text, werte), exec: (text) => verbindung.query(text) };
+  const store = makePgStore({ withClient: (arbeit) => arbeit(client) }, { prepareSchema: async () => {} });
+  await store.init();
+  return { store };
+}
+
+async function geschriebenUndNichtAbgeschlossen(lage, tenantId, starte) {
+  const callId = await gespeicherterAnruf(lage, tenantId);
+  const halt = halteAn(/^COMMIT$/);
+  const vorgang = starte(lage, callId);
+  await bisAngehalten(halt, vorgang);
+  return { halt, vorgang };
+}
+
+async function fertigOderAnSperre(t, sperren, vorgang) {
+  const ende = new EventEmitter();
+  let fertig = false;
+  const beendet = () => {
+    fertig = true;
+    ende.emit("aenderung");
+  };
+  vorgang.then(beendet, beendet);
+  await warteBis(t, { quellen: [sperren, ende] }, async () => fertig || (await sperren.lesen()).sitzungen.some(({ wartet }) => wartet));
+}
+
 test("Löschen eines Kunden neben laufenden Schreibvorgängen", ZEITGRENZE, async (t) => {
   const lage = await oeffneSpeicherMitHaltestellen(t);
   if (!lage) return;
   t.beforeEach(vergissHaltestellen);
+  const loeschende = await andereInstanz(lage);
+  const sperren = await sperrAenderungen(t, lage.db.adresse);
 
   await t.test("Speichert ein Kunde gerade seine private Nummer, während er seine Daten löschen lässt, ist die Nummer danach gelöscht", FALL_GRENZE, async () => {
     const tenantId = await neuerKunde(lage);
@@ -144,5 +181,20 @@ test("Löschen eines Kunden neben laufenden Schreibvorgängen", ZEITGRENZE, asyn
       }
       assert.equal((await zeilenVon(lage, fremder.tenantId)).transcript_segment, 1, "der andere Kunde behält seinen Anruf samt der verspäteten Zeile");
     });
+
+    for (const { name, starte } of IM_POSTEINGANG) {
+      await t.test(`Schreibt eine Instanz gerade ${name} und läuft auf einer anderen das Löschen ${weg.name}, bleibt danach keine Zeile des Kunden zurück`, FALL_GRENZE, async (unterfall) => {
+        const tenantId = await neuerKunde(lage);
+        const { halt, vorgang } = await geschriebenUndNichtAbgeschlossen(lage, tenantId, starte);
+        const geloescht = weg.loesche(loeschende, tenantId);
+        try {
+          await fertigOderAnSperre(unterfall, sperren, geloescht);
+        } finally {
+          halt.weiter();
+        }
+        await Promise.all([vorgang, geloescht]);
+        assert.deepEqual(await zeilenVon(lage, tenantId), {});
+      });
+    }
   }
 });

@@ -8,7 +8,7 @@ const SCHRITT_S = 60;
 const JETZT_S = 1_800_000_000;
 const RANDLUFT = 1.1;
 const SEKUNDEN_JE = Object.freeze({ s: 1, m: 60, h: 3600, d: 86_400 });
-const TEIL = /\s*(?:(?<dauer>\d+[smhd])|(?<zahl>\d+(?:\.\d+)?)|(?<wort>[a-zA-Z_]\w*)|(?<text>"(?:[^"\\]|\\.)*")|(?<zeichen>=~|!~|!=|[-+*/(){}[\],=:]))\s*/y;
+const TEIL = /\s*(?:(?<dauer>\d+[smhd])|(?<zahl>\d+(?:\.\d+)?)|(?<wort>[a-zA-Z_]\w*)|(?<text>"(?:[^"\\]|\\.)*")|(?<zeichen>=~|!~|!=|==|<=|>=|[-+*/(){}[\],=:<>]))\s*/y;
 const PRUEFE = {
   "=": (wert, soll) => wert === soll,
   "!=": (wert, soll) => wert !== soll,
@@ -16,6 +16,7 @@ const PRUEFE = {
   "!~": (wert, soll) => !new RegExp(`^(?:${soll})$`).test(wert),
 };
 const RECHNE = { "+": (a, b) => a + b, "-": (a, b) => a - b, "*": (a, b) => a * b, "/": (a, b) => a / b };
+const VERGLEICHE = { "==": (a, b) => a === b, "!=": (a, b) => a !== b, "<=": (a, b) => a <= b, ">=": (a, b) => a >= b, "<": (a, b) => a < b, ">": (a, b) => a > b };
 const FASSE_ZUSAMMEN = {
   sum: (werte) => werte.reduce((summe, wert) => summe + wert, 0),
   max: (werte) => Math.max(...werte),
@@ -41,6 +42,8 @@ const UEBER_ZEIT = {
   min_over_time: ausWerten((werte) => Math.min(...werte)),
   last_over_time: ausWerten((werte) => werte.at(-1)),
   count_over_time: ausWerten((werte) => werte.length),
+  sum_over_time: ausWerten(FASSE_ZUSAMMEN.sum),
+  resets: ausWerten((werte) => werte.filter((wert, stelle) => wert < werte[stelle - 1]).length),
   increase: hochgerechneteZunahme,
 };
 
@@ -57,7 +60,12 @@ function zerlege(frage) {
   return teile;
 }
 
-const schluessel = (labels) => JSON.stringify(Object.entries(labels).toSorted(([a], [b]) => a.localeCompare(b)));
+const bekannteSchluessel = new WeakMap();
+function schluessel(labels) {
+  const bekannt = bekannteSchluessel.get(labels) ?? JSON.stringify(Object.entries(labels).toSorted(([a], [b]) => a.localeCompare(b)));
+  bekannteSchluessel.set(labels, bekannt);
+  return bekannt;
+}
 const istZahl = (wert) => typeof wert === "number";
 const sekunden = (dauer) => Number(dauer.slice(0, -1)) * SEKUNDEN_JE[dauer.at(-1)];
 
@@ -68,6 +76,14 @@ function verrechne(zeichen, links, rechts) {
   if (istZahl(links)) return rechts.map(({ labels, wert }) => ({ labels, wert: rechne(links, wert) }));
   const partner = new Map(rechts.map(({ labels, wert }) => [schluessel(labels), wert]));
   return links.filter(({ labels }) => partner.has(schluessel(labels))).map(({ labels, wert }) => ({ labels, wert: rechne(wert, partner.get(schluessel(labels))) }));
+}
+
+function filtere(zeichen, links, rechts) {
+  const gilt = VERGLEICHE[zeichen];
+  if (istZahl(links)) throw new Error(`links von ${zeichen} braucht der Nachbau eine Reihe`);
+  if (istZahl(rechts)) return links.filter(({ wert }) => gilt(wert, rechts));
+  const partner = new Map(rechts.map(({ labels, wert }) => [schluessel(labels), wert]));
+  return links.filter(({ labels, wert }) => partner.has(schluessel(labels)) && gilt(wert, partner.get(schluessel(labels))));
 }
 
 function oder(links, rechts) {
@@ -86,11 +102,25 @@ function gruppiere(art, reihen, nach) {
   return [...gruppen.values()].map(({ labels, werte }) => ({ labels, wert: FASSE_ZUSAMMEN[art](werte) }));
 }
 
+function ersteStelleNach(punkte, vorS) {
+  let [von, bis] = [0, punkte.length];
+  while (von < bis) {
+    const mitte = Math.floor((von + bis) / 2);
+    if (punkte[mitte].vorS >= vorS) von = mitte + 1;
+    else bis = mitte;
+  }
+  return von;
+}
+
 function auswahl(alleReihen, name, matcher) {
   const passend = alleReihen.filter((reihe) => reihe.name === name && matcher.every(([label, art, soll]) => PRUEFE[art](reihe.labels[label] ?? "", soll)));
-  const punkte = (reihe, vonS, dauerS) => reihe.punkte.filter(({ vorS }) => vorS >= vonS && vorS < vonS + dauerS);
+  const punkte = (reihe, vonS, dauerS) => reihe.punkte.slice(ersteStelleNach(reihe.punkte, vonS + dauerS), ersteStelleNach(reihe.punkte, vonS));
   return {
-    um: (vorS) => passend.map((reihe) => ({ labels: reihe.labels, wert: punkte(reihe, vorS, RUECKSCHAU_S).at(-1)?.wert })).filter(({ wert }) => wert !== undefined),
+    um: (vorS) => {
+      const lebend = passend.filter((reihe) => reihe.punkte.length > 0 && reihe.punkte[0].vorS >= vorS && reihe.punkte.at(-1).vorS < vorS + RUECKSCHAU_S);
+      const juengste = lebend.map(({ labels, punkte: eigene }) => ({ labels, punkt: eigene[ersteStelleNach(eigene, vorS) - 1] }));
+      return juengste.filter(({ punkt }) => punkt.vorS < vorS + RUECKSCHAU_S).map(({ labels, punkt }) => ({ labels, wert: punkt.wert }));
+    },
     bereich: (vorS, dauerS) => passend.map((reihe) => ({ labels: reihe.labels, punkte: punkte(reihe, vorS, dauerS) })).filter((reihe) => reihe.punkte.length > 0),
   };
 }
@@ -206,8 +236,9 @@ function lese(frage, alleReihen) {
 
   const punktrechnung = () => kette(["*", "/"], einzeln, verrechne);
   const strichrechnung = () => kette(["+", "-"], punktrechnung, verrechne);
+  const vergleich = () => kette(Object.keys(VERGLEICHE), strichrechnung, filtere);
   function veroderung() {
-    return kette(["or"], strichrechnung, (_art, links, rechts) => oder(links, rechts));
+    return kette(["or"], vergleich, (_art, links, rechts) => oder(links, rechts));
   }
 
   const ausdruck = veroderung();

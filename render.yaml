@@ -98,8 +98,6 @@ services:
         sync: false
       - key: MAX_CALLS_PER_HOUR
         value: "20"
-      - key: MAX_NUMBERS
-        value: "999999999"
       - key: MCP_AUTH
         sync: false
       - key: MCP_AUTH_TOKEN

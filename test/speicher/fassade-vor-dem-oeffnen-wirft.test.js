@@ -22,21 +22,24 @@ const AUFRUFE = [
   ["speicherBereiche(fassade).ausfall.offeneMarkerListe", "fassade.speicherBereiche(fassade).ausfall.offeneMarkerListe()"],
 ];
 
-function kindCode(aufruf) {
-  return `const fassade = await import("./src/store.js");
-let ergebnis;
-try {
-  const wert = await ${aufruf};
-  ergebnis = { wert: wert === undefined ? "undefined" : wert };
-} catch (fehler) {
-  ergebnis = { fehler: String(fehler?.message ?? fehler) };
+const KIND_CODE = `const fassade = await import("./src/store.js");
+const aufrufe = {
+${AUFRUFE.map(([name, aufruf]) => `  ${JSON.stringify(name)}: () => ${aufruf},`).join("\n")}
+};
+const ergebnisse = {};
+for (const [name, rufeAuf] of Object.entries(aufrufe)) {
+  try {
+    const wert = await rufeAuf();
+    ergebnisse[name] = { wert: wert === undefined ? "undefined" : wert };
+  } catch (fehler) {
+    ergebnisse[name] = { fehler: String(fehler?.message ?? fehler) };
+  }
 }
-console.log(${JSON.stringify(ERGEBNIS_ZEILE)} + JSON.stringify(ergebnis));
+console.log(${JSON.stringify(ERGEBNIS_ZEILE)} + JSON.stringify(ergebnisse));
 process.exit(0);`;
-}
 
-async function rufeVorDemOeffnenAuf(name, aufruf) {
-  const lauf = await skriptLauf(`Aufruf von ${name}`, [process.execPath, "--input-type=module", "-e", kindCode(aufruf)], {
+async function rufeAlleVorDemOeffnenAuf() {
+  const lauf = await skriptLauf("Aufrufe der Fassade vor dem Oeffnen", [process.execPath, "--input-type=module", "-e", KIND_CODE], {
     cwd: ROOT,
     env: kindUmgebung({ ...BASE_ENV, DATA_DIR: tempDataDir() }),
   });
@@ -45,13 +48,15 @@ async function rufeVorDemOeffnenAuf(name, aufruf) {
   return JSON.parse(zeile.slice(ERGEBNIS_ZEILE.length));
 }
 
-for (const [name, aufruf] of AUFRUFE) {
-  test(`Fassade vor oeffneSpeicher(): ${name} wirft einen Fehler, der oeffneSpeicher nennt, statt einen Wert zu liefern`, { timeout: ZEITGRENZE_MS }, async () => {
-    const ergebnis = await rufeVorDemOeffnenAuf(name, aufruf);
-    assert.match(
-      ergebnis.fehler ?? "",
-      /oeffneSpeicher/,
-      `erwartet: ${name} vor dem Oeffnen wirft mit Hinweis auf oeffneSpeicher, erhalten: ${JSON.stringify(ergebnis)}`,
-    );
-  });
-}
+test("Fassade vor oeffneSpeicher()", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ergebnisse = await rufeAlleVorDemOeffnenAuf();
+  for (const [name] of AUFRUFE) {
+    await t.test(`${name} wirft einen Fehler, der oeffneSpeicher nennt, statt einen Wert zu liefern`, () => {
+      assert.match(
+        ergebnisse[name].fehler ?? "",
+        /oeffneSpeicher/,
+        `erwartet: ${name} vor dem Oeffnen wirft mit Hinweis auf oeffneSpeicher, erhalten: ${JSON.stringify(ergebnisse[name])}`,
+      );
+    });
+  }
+});

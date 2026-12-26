@@ -22,7 +22,7 @@ export {
 export { leseRenderDienst, leseRenderEnvVar, renderAnfrage, renderDienstPfad } from "../render-api.ts";
 export { makeKeyedSingleFlight, makeSingleFlight } from "../single-flight.ts";
 export { AUTH_FAILED_GRUND, audit, auditAuthFailed, hashEmail, maskNumbersInText, safeEqual } from "../util.ts";
-export { umhuelleAnbieter } from "./anbieter-messung.ts";
+export { ERGEBNIS, beginneMessung, umhuelleAnbieter } from "./anbieter-messung.ts";
 export { anfrageKennungMiddleware, mitAnfrageKennung, mitKennung, setzeKennungInLogzeilen } from "./anfrage-kennung.ts";
 export { anfrageMessung } from "./anfrage-messung.ts";
 export { anfrage } from "./anfrage.ts";

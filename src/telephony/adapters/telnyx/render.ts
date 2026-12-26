@@ -1,5 +1,5 @@
-import { DIRECTIVE, VOICE_PROFILE } from "../../../begriffe/directives.ts";
-import { escapeXml } from "../../../utils/text.ts";
+import { DIRECTIVE, VOICE_PROFILE } from "../../../begriffe/eingang.ts";
+import { escapeXml } from "../../../utils/eingang.ts";
 import { sttLocaleForVoiceProfile } from "../../voice-locale.ts";
 import { sttAttrs } from "./stt-model.ts";
 

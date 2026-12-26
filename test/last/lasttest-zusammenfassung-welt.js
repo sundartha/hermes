@@ -165,12 +165,21 @@ function liesUmgebungen(tabelle) {
   }));
 }
 
-function liesAbgleich(zeilen) {
+const ABGLEICH_TEILE = { anbieter: /Anbieter/, routen: /Route/ };
+
+function fehltFuer(teil, zeile) {
+  const [, davor] = /(.*Abgleich.*?)fehlt/.exec(zeile) ?? [];
+  if (davor === undefined) return false;
+  return ABGLEICH_TEILE[teil].test(davor) || !Object.values(ABGLEICH_TEILE).some((name) => name.test(davor));
+}
+
+function liesAbgleich(zeilen, teil) {
   const anfang = zeilen.findIndex((zeile) => /^#+\s.*\bAbgleich\b/.test(zeile));
   assert.notEqual(anfang, -1, `auf der Seite steht ein Abschnitt mit der Überschrift „Abgleich“: ${zeilen.join("\n")}`);
-  const laenge = zeilen.slice(anfang + 1).findIndex((zeile) => /^#+\s/.test(zeile));
+  const [ebene] = /^#+/.exec(zeilen[anfang]);
+  const laenge = zeilen.slice(anfang + 1).findIndex((zeile) => /^#+\s/.test(zeile) && !zeile.startsWith(`${ebene}#`) && !zeile.includes("Abgleich"));
   const abschnitt = zeilen.slice(anfang, laenge === -1 ? undefined : anfang + 1 + laenge);
-  const tabelle = liesTabellen(abschnitt).find(({ spalten }) => ["Durchschnitt", "p95"].every((wert) => spalten.some((spalte) => spalte.includes(wert))));
+  const tabelle = liesTabellen(abschnitt).find(({ spalten }) => ["Durchschnitt", "p95", ABGLEICH_TEILE[teil]].every((wert) => spalten.some((spalte) => spalte.match(wert))));
   const spalte = (wert, seite) => tabelle.spalten.findIndex((name) => name.includes(wert) && seite.test(name));
   const zeilenDerTabelle = (tabelle?.inhalt ?? []).map((roh) => {
     const werte = zellen(roh);
@@ -183,7 +192,7 @@ function liesAbgleich(zeilen) {
   });
   return {
     text: ohneAuszeichnung(abschnitt.join("\n")),
-    fehlt: abschnitt.map(ohneAuszeichnung).filter((zeile) => /Abgleich.*fehlt/.test(zeile)),
+    fehlt: abschnitt.map(ohneAuszeichnung).filter((zeile) => fehltFuer(teil, zeile)),
     zeilen: zeilenDerTabelle,
   };
 }
@@ -201,7 +210,7 @@ function liesSeite(roh) {
   const ausserhalb = zeilen.filter((_zeile, stelle) => !inTabelle(stelle)).map(ohneAuszeichnung);
   return {
     text: ohneAuszeichnung(roh),
-    abgleich: () => liesAbgleich(zeilen),
+    abgleich: (teil = "anbieter") => liesAbgleich(zeilen, teil),
     kopf: zeilen.slice(0, tabelle.anfang).join("\n"),
     umgebungen: () => liesUmgebungen(umgebungen),
     ausserhalb,

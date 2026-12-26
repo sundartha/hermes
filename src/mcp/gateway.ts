@@ -4,8 +4,7 @@ import { placeCallHopFristMs } from "../anrufe/eingang.ts";
 import { MCP_ERROR_CODE } from "../i18n/eingang.ts";
 import { ToolError, feld } from "./fehler.ts";
 import { CALL_ARGS_EXEMPT_KEYS, rejectRestrictedData } from "./eingabe.ts";
-import { anfrage as anfrageJs } from "../utils/anfrage.ts";
-import { MS_PER_MINUTE } from "../utils/timer.ts";
+import { anfrage as anfrageJs, MS_PER_MINUTE } from "../utils/eingang.ts";
 
 const BAD_REQUEST_STATUS = 400;
 

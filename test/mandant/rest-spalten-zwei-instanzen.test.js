@@ -37,14 +37,14 @@ const gemeinsam = await pgliteAlsRolleOhneSuperuser();
 await instanz(runnerFuer(gemeinsam));
 let laufendeNummer = 0;
 
-const konfiguration = (maxNumbers) =>
+const konfiguration = () =>
   withConfigNamespaces({
     ...OHNE_EL_ZUGANG,
     provisioningEnabled: false,
     geoEnabled: false,
     provisioningCountry: "DE",
     forceNumberCountry: "",
-    maxNumbers,
+    maxNumbers: 10,
     maxNumbersPerTenant: 5,
   });
 
@@ -59,13 +59,13 @@ async function zweiInstanzen(vorQuery, zeilenSpalten = "") {
   return { a, b, tenant, sub };
 }
 
-async function onboard(speicher, koerper, maxNumbers) {
+async function onboard(speicher, koerper) {
   const app = express();
   app.use(express.json());
   app.use(
     makeOnboardRoutes({
       store: speicher,
-      config: konfiguration(maxNumbers),
+      config: konfiguration(),
       audit: () => {},
       provisioning: {},
       operatorAuth: operatorAuthPassThrough(),
@@ -121,40 +121,18 @@ test("Kriterium 1+2: der Freigabe-Vermerk von A steht in der Zeile, und B liest 
   assert.deepEqual(await b.contractEndCleanupPending(tenant), { numberReleasePending: true });
 });
 
-test("Kriterium 1+2: der Ueberspringgrund der globalen Decke samt Zeitpunkt aus dem Onboarding steht in der Zeile", async () => {
-  const { a, tenant, sub } = await zweiInstanzen();
-
-  await onboard(a, { idpSubject: sub }, 0);
-  await a.schreibvorgaengeAbwarten();
-
-  const zeile = await gespeichert(tenant);
-  assert.equal(zeile.number_provision_skip_reason, GLOBALE_DECKE);
-  assert.ok(zeile.number_provision_skip_at);
-});
-
 test("Kriterium 1: ein erfolgreiches Onboarding loescht den Ueberspringgrund in der Zeile", async () => {
   const { a, tenant, sub } = await zweiInstanzen(
     undefined,
     "number_provision_skip_reason = 'global_cap', number_provision_skip_at = now()",
   );
 
-  assert.equal((await onboard(a, { idpSubject: sub }, 10)).status, 200);
+  assert.equal((await onboard(a, { idpSubject: sub })).status, 200);
   await a.schreibvorgaengeAbwarten();
 
   const zeile = await gespeichert(tenant);
   assert.equal(zeile.number_provision_skip_reason, null);
   assert.equal(zeile.number_provision_skip_at, null);
-});
-
-test("Kriterium 1+2: der Ueberspringgrund der Plattformgrenze aus dem Webhook-Nummernkauf von A steht in der Zeile", async () => {
-  const { a, tenant } = await zweiInstanzen();
-
-  assert.deepEqual(await anstossImProbelauf(a, { maxNumbers: 0 })(tenant), { ok: false, fehler: GLOBALE_DECKE });
-  await a.schreibvorgaengeAbwarten();
-
-  const zeile = await gespeichert(tenant);
-  assert.equal(zeile.number_provision_skip_reason, GLOBALE_DECKE);
-  assert.ok(zeile.number_provision_skip_at);
 });
 
 test("Kriterium 2: eine Instanz, die vor den Vermerken gestartet ist, liest sie aus der Zeile und setzt sie nicht auf NULL oder false zurueck", async () => {
@@ -249,20 +227,6 @@ test("Kriterium 1+2: lehnt der Webhook-Nummernkauf aus einem anderen Grund ab, b
   const zeile = await gespeichert(tenant);
   assert.equal(zeile.number_provision_skip_reason, null);
   assert.equal(zeile.number_provision_skip_at, null);
-});
-
-test("lehnt der Nummernkauf wegen der Plattformgrenze ab und scheitert das Schreiben des Grundes, meldet der Anstoss persist_error und der naechste holt den Grund nach", async (t) => {
-  const { datenbank, speicher, tenant, nurGemeldet } = await mitScheiterndemKaufvermerk(t);
-  const kaufAnstossen = anstossImProbelauf(speicher, { maxNumbers: 0 });
-
-  assert.deepEqual(await kaufAnstossen(tenant), NICHT_GESPEICHERT);
-  await nurGemeldet();
-  assert.equal((await gespeichert(tenant)).number_provision_skip_reason, null);
-
-  datenbank.kaputt = false;
-  assert.deepEqual(await kaufAnstossen(tenant), { ok: false, fehler: GLOBALE_DECKE });
-  await speicher.schreibvorgaengeAbwarten();
-  assert.equal((await gespeichert(tenant)).number_provision_skip_reason, GLOBALE_DECKE);
 });
 
 test("scheitert beim Nummernkauf das Loeschen des Ueberspringgrundes, entsteht keine Nummer und der naechste Anstoss legt genau eine an", async (t) => {
