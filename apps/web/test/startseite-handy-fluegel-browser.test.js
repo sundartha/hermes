@@ -10,7 +10,7 @@ import { HALF, inPage, isCovered, scrollToSection, wingOnAnkle } from "./startse
 
 const APP = "https://app.sundartha.com";
 const CONSENT_LOG_ALLOWED_AFTER_DECISION = `${APP}/api/cookie-consent`;
-const HOME = "/neu/";
+const HOME = "/";
 const HTTP_OK = 200;
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
@@ -235,7 +235,7 @@ function flyingAlongTests(onPhone) {
       await untilWingSitsOnAnkle(tab, "Zurück im Schutz");
     }));
 
-  test("Ein Link auf /neu/#preise zeigt nie einen Flügel über den Tarifen; scrollt man von dort zum Schutz, sitzt er an Hermes’ Knöchel", () =>
+  test("Ein Link auf /#preise zeigt nie einen Flügel über den Tarifen; scrollt man von dort zum Schutz, sitzt er an Hermes’ Knöchel", () =>
     onPhone({ path: `${HOME}#preise` }, async (tab) => {
       await tab.until("Die Zeit zum Abheben ist verstrichen", `performance.now() > ${LONGER_THAN_TAKEOFF_MS}`);
       assert.ok(await tab.evaluate(`document.getElementById("preise").contains(document.elementFromPoint(innerWidth / ${HALF}, innerHeight / ${HALF}))`), "Der Link führt nicht zu den Tarifen");
@@ -244,7 +244,7 @@ function flyingAlongTests(onPhone) {
       await untilWingSitsOnAnkle(tab, "Von den Tarifen zurückgescrollt,");
     }));
 
-  test("Ein Link auf /neu/#schutz zeigt den fliegenden Flügel an Hermes’ Knöchel", () =>
+  test("Ein Link auf /#schutz zeigt den fliegenden Flügel an Hermes’ Knöchel", () =>
     onPhone({ path: `${HOME}#schutz` }, (tab) => untilWingSitsOnAnkle(tab, "Nach dem Sprung")));
 }
 
@@ -264,7 +264,7 @@ function restingTests(onPhone) {
     }));
 }
 
-describe("Startseite /neu/ auf dem Handy: Der Flügel landet auf dem Namen und fliegt beim Scrollen mit", { skip: SKIP, concurrency: TABS_AT_ONCE }, () => {
+describe("Startseite auf dem Handy: Der Flügel landet auf dem Namen und fliegt beim Scrollen mit", { skip: SKIP, concurrency: TABS_AT_ONCE }, () => {
   let site;
   let server;
   let browser;

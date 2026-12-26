@@ -2,16 +2,15 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
-import { assertClean, assertClearOfCutout, clickByText, findChrome, isShown, serveSite, shownText, startBrowser } from "./neue-seite-im-browser.js";
+import { assertClean, assertClearOfCutout, clickByText, findChrome, isShown, serveSite, shownText, startBrowser, UNKNOWN_ADDRESS, statusExpectedAt } from "./neue-seite-im-browser.js";
 import { assertNothingForbidden, assertOnlyLanguage, assertReadable, inPage, inScope } from "./startseite-im-browser.js";
 import { CANCEL_BUTTON_LABEL_EN } from "../src/lib/subscribe.js";
 import { WIDERRUF_LABEL } from "../src/lib/widerruf.js";
 
 const APP = "https://app.sundartha.com";
 const CONSENT_LOG_ALLOWED_AFTER_DECISION = `${APP}/api/cookie-consent`;
-const HOME = "/neu/";
-const NOT_FOUND_PAGE = "/neu/404";
-const HTTP_OK = 200;
+const HOME = "/";
+const NOT_FOUND_PAGE = UNKNOWN_ADDRESS;
 const INSIDE_EDGE_PX = 1;
 const HALF = 2;
 
@@ -100,7 +99,7 @@ async function click(tab, { scope, label }) {
 }
 
 async function openPage(tab, path) {
-  assert.equal(await tab.open(path), HTTP_OK, `Die gebaute Website hat keine Seite ${path}`);
+  assert.equal(await tab.open(path), statusExpectedAt(path), `Die gebaute Website hat keine Seite ${path}`);
 }
 
 async function openHome(tab) {
@@ -160,7 +159,7 @@ function edgeClickTests(inTab) {
 
 function frameTests(inTab) {
   for (const size of [LOW_LAPTOP, LARGE_SCREEN]) {
-    test(`${size.width}×${size.height}: Kündigen und Widerrufen sind neben den Tarifen mindestens so groß geschrieben wie auf /neu/404`, () =>
+    test(`${size.width}×${size.height}: Kündigen und Widerrufen sind neben den Tarifen mindestens so groß geschrieben wie auf der Seite für unbekannte Adressen`, () =>
       inTab(size, async (tab) => {
         const labels = JSON.stringify([CANCEL_BUTTON_LABEL_EN, WIDERRUF_LABEL.en]);
         await openHome(tab);
@@ -185,7 +184,7 @@ function frameTests(inTab) {
     }));
 }
 
-describe("Startseite /neu/, Desktop-Fassung im Browser", { skip: SKIP }, () => {
+describe("Startseite, Desktop-Fassung im Browser", { skip: SKIP }, () => {
   let site;
   let server;
   let browser;

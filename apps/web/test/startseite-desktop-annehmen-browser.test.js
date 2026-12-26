@@ -251,7 +251,7 @@ function readableTests(inTab) {
   }
 }
 
-describe("Startseite /neu/ am Desktop: Annehmen und Auflegen", { skip: SKIP }, () => {
+describe("Startseite am Desktop: Annehmen und Auflegen", { skip: SKIP }, () => {
   let site;
   let server;
   let browser;

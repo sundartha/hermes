@@ -86,6 +86,6 @@ test("Kopf, Fuß und Seite für unbekannte Adressen haben ihre Texte in rahmen.j
   const unterseiten = datei("unterseiten");
   for (const sprache of SPRACHEN) {
     assert.ok(Object.keys(rahmen[sprache]).length > 0, `texte/rahmen.js hat keine ${sprache}-Texte für Kopf und Fuß`);
-    assert.ok(Object.keys(unterseiten[sprache]).length > 0, `texte/unterseiten.js hat keine ${sprache}-Texte für /neu/404`);
+    assert.ok(Object.keys(unterseiten[sprache]).length > 0, `texte/unterseiten.js hat keine ${sprache}-Texte für die Seite unbekannter Adressen`);
   }
 });

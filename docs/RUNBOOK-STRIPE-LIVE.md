@@ -233,7 +233,7 @@ Vorschau `502`, nicht live gehen. Außerdem mit den Testkarten für Ablehnung
 Wechselaufträge mit verschiedenen Zeitpunkten schicken: Es darf nur eine
 Zahlung entstehen.
 
-Pflichtprüfung zur Bezahlseite (`/neu/app/bezahlen`): Die Tests nutzen eine Attrappe des
+Pflichtprüfung zur Bezahlseite (`/app/bezahlen`): Die Tests nutzen eine Attrappe des
 Zahlungsfelds, deshalb im Testmodus am echten Feld von Stripe prüfen:
 - Beim Betreten und Verlassen des Zahlungsfelds gehen am Rechner der Flügel und die Sätze
   des Telefonats mit. Sonst meldet Stripe `focus` und `blur` anders als die Attrappe.

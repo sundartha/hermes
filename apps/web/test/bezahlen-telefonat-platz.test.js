@@ -16,7 +16,7 @@ const DECLINED = "Deine Karte wurde abgelehnt.";
 
 const ordering = orderingOn(paymentPage("bezahlen-telefonat-platz-"));
 
-describe("/neu/app/bezahlen: Die Sätze des Telefonats verdecken nichts", { skip: SKIP }, () => {
+describe("/app/bezahlen: Die Sätze des Telefonats verdecken nichts", { skip: SKIP }, () => {
   for (const size of [DESKTOP, SMALL_DESKTOP, LAPTOP, LARGE_DESKTOP]) {
     for (const [lang, browserLanguage] of Object.entries(LANGUAGES)) {
       test(`${nameOfSize(size)} (${lang}): Kein Satz liegt auf der Bestellkarte, jeder ist ganz zu sehen und lesbar`, async () => {

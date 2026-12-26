@@ -6,7 +6,7 @@ import { assertClean, findChrome, serveSite, startBrowser } from "./neue-seite-i
 
 const GATEWAY = "https://app.sundartha.com";
 const CONSENT_LOG = `${GATEWAY}/api/cookie-consent`;
-const HOME = "/neu/";
+const HOME = "/";
 const HTTP_OK = 200;
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
@@ -88,7 +88,7 @@ async function look(tab) {
 }
 
 async function goToPlans(tab) {
-  assert.ok(await tab.evaluate(`Boolean(${PLANS}?.checkVisibility())`), "Auf dem Handy hat /neu/ keinen sichtbaren Abschnitt mit den Tarifen (Sprungziel #preise)");
+  assert.ok(await tab.evaluate(`Boolean(${PLANS}?.checkVisibility())`), "Auf dem Handy hat die Startseite keinen sichtbaren Abschnitt mit den Tarifen (Sprungziel #preise)");
   await tab.evaluate(`${PLANS}.scrollIntoView({ behavior: "instant", block: "start" })`);
   return look(tab);
 }
@@ -229,7 +229,7 @@ function windowSizeTests(onPhone) {
   }
 }
 
-describe("Startseite /neu/ auf dem Handy: Tarife", { skip: SKIP }, () => {
+describe("Startseite auf dem Handy: Tarife", { skip: SKIP }, () => {
   let site;
   let server;
   let browser;

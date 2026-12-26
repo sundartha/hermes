@@ -11,12 +11,9 @@ import {
   indexLegalContent,
   legalFooterLinks,
 } from "../src/lib/legal.js";
-import { CLAUDE_CONNECT_URL } from "../src/lib/agent-docs.js";
-import { PLAN_CATALOG } from "../src/lib/plans.js";
-import { CANCEL_URL, LOGIN_URL } from "../src/lib/routes.js";
-import { homeHref } from "../src/lib/home-anchors.js";
-import { HOME_GERMAN } from "../src/lib/home-german.js";
-import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN } from "../src/lib/subscribe.js";
+import { STRINGS } from "../src/lib/i18n.js";
+import { PLAN_CATALOG, formatPlanPrice } from "../src/lib/plans.js";
+import { LOGIN_URL } from "../src/lib/routes.js";
 import { entwurfsvermerkeIn } from "../../../test/helpers/entwurfsvermerke.js";
 
 const WEB_ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -28,7 +25,6 @@ const BRAND_RED = "#e60000";
 const SITE_CHROME_MARKERS = ["by Sundartha", "hermes-wing.png"];
 
 const MARKETING_PAGES = [
-  "registrieren/index.html",
   "404.html",
   "kuendigen/index.html",
   "widerruf/index.html",
@@ -41,8 +37,18 @@ const LEGAL_PAGES = [
   "agb/index.html",
 ];
 
-const DE_PAGES = ["kuendigen/index.html", "widerruf/index.html", "widerruf/rueckgaengig/index.html", ...LEGAL_PAGES];
-const EN_PAGES = ["registrieren/index.html", "404.html", "support/index.html"];
+const TRANSLATED_LEGAL_PAGES = ["legal/terms/index.html", "legal/privacy/index.html", "legal/imprint/index.html"];
+const CUSTOMER_AREA = ["app/index.html", "app/bezahlen/index.html", "app/nummer/index.html"];
+const REDIRECTS = {
+  "so-funktionierts/index.html": "/#loslegen",
+  "preise/index.html": "/#preise",
+  "registrieren/index.html": "/#preise",
+};
+const SIGN_IN_REDIRECT = "auth/login/index.html";
+const SEARCH_ENGINE_PROOF = /^google[0-9a-f]+\.html$/;
+const FOR_SEARCH_ENGINES = ["index.html", ...LEGAL_PAGES, "support/index.html", "kuendigen/index.html", "widerruf/index.html"];
+const NOT_FOR_SEARCH_ENGINES = ["404.html", "widerruf/rueckgaengig/index.html", ...CUSTOMER_AREA, ...TRANSLATED_LEGAL_PAGES, ...Object.keys(REDIRECTS)];
+const ALL_PAGES = ["index.html", ...MARKETING_PAGES, ...LEGAL_PAGES, ...TRANSLATED_LEGAL_PAGES, ...CUSTOMER_AREA];
 
 function readDist(relativePath) {
   return readFileSync(join(DIST_DIR, relativePath), "utf8");
@@ -85,33 +91,63 @@ test("jede Unterseite nutzt das geteilte Site-Chrome", () => {
   }
 });
 
-test("Sprachen: DE-Seiten lang=de, die EN-Seiten lang=en", () => {
-  for (const page of DE_PAGES) {
-    assert.match(readDist(page), /<html lang="de"/, `${page} sollte lang=de sein`);
-  }
-  for (const page of EN_PAGES) {
-    assert.match(readDist(page), /<html lang="en"/, `${page} sollte lang=en sein`);
+test("Der Build enthält genau die Seiten der Website, keine unter /neu/", () => {
+  const built = readdirSync(DIST_DIR, { recursive: true }).filter((name) => name.endsWith(".html") && !SEARCH_ENGINE_PROOF.test(name));
+  assert.deepEqual(built.sort(), [...ALL_PAGES, ...Object.keys(REDIRECTS), SIGN_IN_REDIRECT].sort());
+});
+
+const NEW_DESIGN_VARIABLES = ["--korn:", "--fliese:"];
+const ONLY_IN_FORMER_WEBSITE = ["nbrand", "navmenu", "navlogin", "sdots", "sub-head", "--app-error"];
+
+test("Jede Seite trägt die Gestaltung mit Korn und Fliese", () => {
+  for (const page of ALL_PAGES) {
+    const css = linkedStylesheets(readDist(page)).join("\n");
+    const missing = NEW_DESIGN_VARIABLES.filter((variable) => !css.includes(variable));
+    assert.deepEqual(missing, [], `${page} lädt kein Stylesheet, das diese Variablen festlegt`);
   }
 });
 
-function priceParts(amountCents) {
-  const CENTS_PER_MAJOR = 100;
-  const MINOR_DIGITS = 2;
-  return {
-    major: Math.floor(amountCents / CENTS_PER_MAJOR),
-    minor: String(amountCents % CENTS_PER_MAJOR).padStart(MINOR_DIGITS, "0"),
-  };
+test("Keine Seite bringt Stile oder Skripte der früheren Website mit", () => {
+  const files = readdirSync(DIST_DIR, { recursive: true }).filter((name) => name.startsWith("_astro/") && /\.(css|js)$/.test(name));
+  assert.ok(files.length > 0, "Keine Stile und Skripte im Build gefunden, die Prüfung sucht nichts");
+  const leftovers = files.flatMap((name) => ONLY_IN_FORMER_WEBSITE.filter((marker) => readDist(name).includes(marker)).map((marker) => `${name}: ${marker}`));
+  assert.deepEqual(leftovers, []);
+});
+
+test("Alle Seiten sind im HTML englisch, bevor ein Skript die Sprache wählt", () => {
+  for (const page of ALL_PAGES) assert.match(readDist(page), /<html lang="en"/, `${page} sollte lang=en sein`);
+});
+
+test("Der Marken-Link nennt Vorleseprogrammen zuerst den sichtbaren Namen", () => {
+  for (const page of ["index.html", ...MARKETING_PAGES, ...LEGAL_PAGES, ...TRANSLATED_LEGAL_PAGES]) {
+    const brand = pageDocument(page).querySelector("header a.marke");
+    assert.ok(brand, `${page}: kein Marken-Link im Kopf`);
+    const visible = brand.textContent.replace(/\s+/g, " ").trim();
+    const label = brand.getAttribute("aria-label");
+    assert.ok(visible && label.startsWith(visible), `${page}: „${label}“ beginnt nicht mit „${visible}“`);
+  }
+});
+
+const robotsOf = (page) => pageDocument(page).querySelector('meta[name="robots"]')?.getAttribute("content") ?? "";
+
+for (const page of FOR_SEARCH_ENGINES) {
+  test(`Suchmaschinen dürfen ${page} aufnehmen`, () => assert.equal(robotsOf(page), ""));
 }
 
-const HOME_REDIRECTS = [
-  { page: "so-funktionierts/index.html", anchor: "so-funktionierts" },
-  { page: "preise/index.html", anchor: "preise" },
-];
+for (const page of NOT_FOR_SEARCH_ENGINES) {
+  test(`Suchmaschinen sollen ${page} nicht aufnehmen`, () => assert.match(robotsOf(page), /\bnoindex\b/));
+}
 
-test("Weichen: /so-funktionierts und /preise fuehren zur Sektion der Startseite", () => {
-  for (const { page, anchor } of HOME_REDIRECTS) {
+test("sitemap.xml nennt nur Seiten, die es gibt und die Suchmaschinen aufnehmen dürfen", () => {
+  const sitemap = readFileSync(join(WEB_ROOT, "public/sitemap.xml"), "utf8");
+  const listed = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, address]) => join(new URL(address).pathname, "index.html").slice(1));
+  assert.ok(listed.includes("index.html"), "sitemap.xml nennt die Startseite nicht");
+  assert.deepEqual(listed.filter((page) => !FOR_SEARCH_ENGINES.includes(page)), []);
+});
+
+test("Weichen: /so-funktionierts führt zu „Loslegen“, /preise und /registrieren führen zu den Preisen der Startseite", () => {
+  for (const [page, target] of Object.entries(REDIRECTS)) {
     const html = readDist(page);
-    const target = homeHref(anchor);
     assert.ok(
       html.includes(`<meta http-equiv="refresh" content="0; url=${target}">`),
       `${page}: Meta-Refresh auf ${target} fehlt`,
@@ -120,129 +156,42 @@ test("Weichen: /so-funktionierts und /preise fuehren zur Sektion der Startseite"
       html.includes(`<a href="${target}">`),
       `${page}: sichtbarer Rueckfall-Link auf ${target} fehlt`,
     );
-    assert.ok(html.includes('<meta name="robots" content="noindex">'), `${page}: noindex fehlt`);
     assert.ok(
       html.includes('<link rel="canonical" href="https://sundartha.com/">'),
       `${page}: canonical auf die Startseite fehlt`,
     );
     assert.ok(!/<script(?![^>]*\bsrc=)[^>]*>/.test(html), `${page}: Inline-Script (CSP)`);
     assert.ok(!/\sstyle=/.test(html), `${page}: style-Attribut (CSP)`);
-    assert.ok(!html.includes("doc-title"), `${page}: traegt noch den alten Seiteninhalt`);
-  }
-  const sitemap = readFileSync(join(WEB_ROOT, "public/sitemap.xml"), "utf8");
-  for (const { page } of HOME_REDIRECTS) {
-    const url = `https://sundartha.com/${page.replace("/index.html", "")}<`;
-    assert.ok(!sitemap.includes(url), `sitemap.xml fuehrt die Weiche ${url} noch als Seite`);
   }
 });
 
-function pricingSection(html) {
-  const start = html.indexOf('<section id="pricing"');
-  assert.ok(start >= 0, "Startseite: Sektion #pricing fehlt");
-  return html.slice(start, html.indexOf("</section>", start));
-}
-
-test("Startseite: Preise in beiden Sprachen aus dem Katalog, je in der richtigen Notation", () => {
-  const pricing = pricingSection(readDist("index.html"));
+test("Die Startseite nennt jeden Tarif mit dem Preis aus dem Katalog", () => {
+  const text = homeDocument().body.textContent;
   for (const plan of PLAN_CATALOG) {
-    const { major, minor } = priceParts(plan.amountCents);
-    assert.ok(
-      pricing.includes(
-        `<span data-lang-only="en">€${major}.${minor}</span><span data-lang-only="de">${major},${minor} €</span>`,
-      ),
-      `Startseite: Katalogpreis ${plan.slug} fehlt als €${major}.${minor} (EN) / ${major},${minor} € (DE)`,
-    );
+    const price = formatPlanPrice(plan.amountCents, plan.currency, "en");
+    assert.ok(text.includes(plan.name), `Startseite: Tarif ${plan.name} fehlt`);
+    assert.ok(text.includes(price), `Startseite: Preis ${price} für ${plan.name} fehlt`);
   }
 });
 
-test("Startseite: Minuten und Nummer je Tarif aus dem Katalog", () => {
-  const doc = homeDocument();
-  const headers = [...doc.querySelectorAll("#pricing thead th[scope=col]")].map((node) => node.textContent.trim());
-  assert.equal(headers.length, PLAN_CATALOG.length, "je Tarif eine Spalte");
-  const columns = PLAN_CATALOG.map((plan) => headers.findIndex((text) => text.startsWith(plan.name)));
-  assert.ok(!columns.includes(-1), "Tarif-Spalte fehlt");
-  const cells = (key) => {
-    const row = doc.querySelector(`#pricing tbody th[data-i18n="${key}"]`);
-    assert.ok(row, `Zeile ${key} fehlt`);
-    return [...row.parentElement.querySelectorAll("td")].map((cell) => cell.textContent.trim());
-  };
-  const minutes = cells("rowMinutes");
-  const numbers = cells("rowNumber");
-  for (const [index, plan] of PLAN_CATALOG.entries()) {
-    const column = columns[index];
-    assert.equal(minutes[column], String(plan.includedMinutes), `${plan.name}: Minuten`);
-    assert.equal(numbers[column], String(plan.numberCount), `${plan.name}: Nummern`);
-  }
-});
-
-test("Startseite: kein Inline-Style, Kuendigungs-Link je Sprache aus den Konstanten", () => {
-  const html = readDist("index.html");
-  assert.ok(!/\sstyle=/.test(html), "style-Attribut auf der Startseite (CSP)");
-  assert.ok(!/\son[a-z]+=/i.test(html), "Inline-Handler auf der Startseite (CSP)");
-  assert.ok(
-    html.includes(
-      `<a class="f-cancel" href="${CANCEL_URL}"><span data-lang-only="en">${CANCEL_BUTTON_LABEL_EN}</span><span data-lang-only="de">${CANCEL_BUTTON_LABEL}</span></a>`,
-    ),
-    "Kuendigungs-Link im Fuss fehlt oder traegt eine Uebersetzung",
-  );
-  const index = readFileSync(join(WEB_ROOT, "src/pages/index.astro"), "utf8");
-  assert.ok(
-    index.includes("<BiText en={CANCEL_BUTTON_LABEL_EN} de={CANCEL_BUTTON_LABEL} />"),
-    "Kuendigungs-Wortlaut kommt nicht aus den benannten Konstanten",
-  );
-  assert.ok(!index.includes(`>${CANCEL_BUTTON_LABEL}<`), "fest verdrahteter deutscher Wortlaut auf der Startseite");
-  const germanTexts = [...germanDictionary().values()];
-  assert.ok(!germanTexts.some((text) => text.includes(CANCEL_BUTTON_LABEL)), "§ 312k-Wortlaut im DE-Woerterbuch");
-  assert.ok(index.includes('import "../styles/lang-only.css";'), "Startseite blendet die zweite Sprache nicht aus");
-  assert.match(
-    readFileSync(join(WEB_ROOT, "src/styles/lang-only.css"), "utf8"),
-    /html\[lang="de"\] \[data-lang-only="en"\],\s*html:not\(\[lang="de"\]\) \[data-lang-only="de"\] \{\s*display: none !important;/,
-  );
-});
-
-function germanText(value) {
-  if (typeof value === "string") return value;
-  return value.map((part) => (typeof part === "string" ? part : part.text)).join("");
-}
-
-function germanDictionary() {
-  return new Map(Object.entries(HOME_GERMAN).map(([key, value]) => [key, germanText(value)]));
-}
-
-function missingGermanKeys(html, dictionary) {
-  const keys = [
+function textKeysOf(html) {
+  return [
     ...[...html.matchAll(/data-i18n="([^"]+)"/g)].map((match) => match[1]),
     ...[...html.matchAll(/data-i18n-attr="([^"]+)"/g)].flatMap((match) =>
       match[1].split(";").map((pair) => (pair.split(":")[1] ?? "").trim()),
     ),
   ];
-  return [...new Set(keys.filter((key) => !dictionary.has(key)))];
 }
 
-test("DE-Woerterbuch (home.js) kennt jeden data-i18n-Key der Startseite, keiner ist leer", () => {
-  const sample = '<p data-i18n="known">x</p><p data-i18n="nope">y</p><img data-i18n-attr="alt:known;title:nope2">';
-  assert.deepEqual(missingGermanKeys(sample, new Map([["known", "bekannt"]])), ["nope", "nope2"]);
-  const dictionary = germanDictionary();
-  assert.ok(dictionary.has("addClaude") && dictionary.has("ckTitle"), "Woerterbuch nicht gelesen");
-  const missing = missingGermanKeys(readDist("index.html"), dictionary);
-  assert.deepEqual(missing, [], `DE-Woerterbuch: Keys ohne deutsche Fassung: ${missing.join(", ")}`);
-  const empty = [...dictionary].filter(([, text]) => text.trim() === "").map(([key]) => key);
-  assert.deepEqual(empty, [], `DE-Woerterbuch: leere deutsche Fassung: ${empty.join(", ")}`);
-});
-
-test("Startseite: Rechtslinks im Fuss je Sprache (EN /legal/*, DE die verbindlichen Seiten)", () => {
-  const html = readDist("index.html");
-  const content = legalContent();
-  const english = legalFooterLinks(content, "en");
-  const german = legalFooterLinks(content, "de");
-  for (const link of english) {
-    const de = german.find(({ slug }) => slug === link.slug);
-    assert.ok(
-      new RegExp(`<a [^>]*href="${link.href}" data-href-de="${de.href}"`).test(html),
-      `Fuss: ${link.slug} fuehrt nicht auf ${link.href} (EN) / ${de.href} (DE)`,
-    );
-    for (const href of [link.href, de.href]) {
-      assert.ok(existsSync(join(DIST_DIR, href.slice(1), "index.html")), `${href} wird nicht gebaut`);
+test("Jeder Text, den eine Seite übersetzt, steht auf Englisch und Deutsch im Wörterbuch", () => {
+  const sample = '<p data-i18n="one">x</p><img data-i18n-attr="alt:two;title:three">';
+  assert.deepEqual(textKeysOf(sample), ["one", "two", "three"]);
+  for (const page of ALL_PAGES) {
+    const keys = textKeysOf(readDist(page));
+    assert.ok(keys.length > 0, `${page} übersetzt keinen Text`);
+    for (const lang of ["en", "de"]) {
+      const missing = keys.filter((key) => !STRINGS[lang][key]?.length);
+      assert.deepEqual([...new Set(missing)], [], `${page}: Texte ohne Fassung in der Sprache ${lang}`);
     }
   }
 });
@@ -261,30 +210,17 @@ test("EN-Rechtsseiten: gebaute Menge entspricht genau den gelieferten *.en.json"
   );
 });
 
-test("EN-Rechtsseiten tragen noindex + Vorrangklausel, DE-Rechtsseiten kein noindex", () => {
+test("EN-Rechtsseiten tragen die Vorrangklausel", () => {
   const deliveredEnSlugs = LEGAL_SLUGS.filter((slug) =>
     existsSync(join(LEGAL_CONTENT_DIR, `${slug}.en.json`)),
   );
   for (const slug of deliveredEnSlugs) {
     const html = readDist(`legal/${slug}/index.html`);
-    assert.match(html, /<html lang="en"/, `legal/${slug} sollte lang=en sein`);
-    assert.ok(
-      html.includes('<meta name="robots" content="noindex">') ||
-        html.includes('<meta content="noindex" name="robots">'),
-      `legal/${slug} fehlt <meta name="robots" content="noindex">`,
-    );
     assert.ok(html.includes(LEGAL_TRANSLATION_NOTICE), `legal/${slug} fehlt die Vorrangklausel`);
-  }
-
-  for (const page of LEGAL_PAGES) {
-    const html = readDist(page);
-    assert.ok(!html.includes('content="noindex"'), `${page} darf kein noindex tragen`);
   }
 });
 
-const EN_LEGAL_PAGES = ["legal/terms/index.html", "legal/privacy/index.html", "legal/imprint/index.html"];
-
-for (const page of [...LEGAL_PAGES, ...EN_LEGAL_PAGES]) {
+for (const page of [...LEGAL_PAGES, ...TRANSLATED_LEGAL_PAGES]) {
   test(`Rechtstexte: /${page.replace("/index.html", "")} zeigt keinen Entwurfsvermerk ([OFFEN], [OPEN], "Dieser Entwurf") und nennt die Gesellschaft nicht "in Gründung"`, () => {
     const text = pageDocument(page).body.textContent.replace(/\s+/g, " ");
     assert.ok(text.includes("Sundartha UG (haftungsbeschränkt)"), "Testaufbau: der Rechtstext steht auf der Seite");
@@ -292,21 +228,23 @@ for (const page of [...LEGAL_PAGES, ...EN_LEGAL_PAGES]) {
   });
 }
 
-for (const { page, heading, court } of [
-  { page: "impressum/index.html", heading: "Handelsregister", court: /Amtsgericht Neuss/ },
-  { page: "legal/imprint/index.html", heading: "Commercial register", court: /Amtsgericht\)? of Neuss/ },
-]) {
-  test(`Impressum: /${page.replace("/index.html", "")} nennt unter "${heading}" das Amtsgericht Neuss und HRB 25796`, () => {
-    const title = [...pageDocument(page).querySelectorAll("main h2")].find((node) => node.textContent.trim() === heading);
-    assert.ok(title, `Abschnitt "${heading}" fehlt`);
-    const text = title.parentElement.textContent;
-    assert.match(text, court);
-    assert.match(text, /HRB 25796\b/);
-  });
+for (const page of ["impressum/index.html", "legal/imprint/index.html"]) {
+  for (const { heading, court } of [
+    { heading: "Handelsregister", court: /Amtsgericht Neuss/ },
+    { heading: "Commercial register", court: /Amtsgericht\)? of Neuss/ },
+  ]) {
+    test(`Impressum: /${page.replace("/index.html", "")} nennt unter "${heading}" das Amtsgericht Neuss und HRB 25796`, () => {
+      const title = [...pageDocument(page).querySelectorAll("main h2")].find((node) => node.textContent.trim() === heading);
+      assert.ok(title, `Abschnitt "${heading}" fehlt`);
+      const text = title.nextElementSibling.textContent;
+      assert.match(text, court);
+      assert.match(text, /HRB 25796\b/);
+    });
+  }
 }
 
 test("AGB: /agb endet mit dem Abschnitt Schlussbestimmungen, danach steht weder ein Hinweis noch ein leerer Absatz", () => {
-  const blocks = [...pageDocument("agb/index.html").querySelectorAll("main h2, main p")];
+  const blocks = [...pageDocument("agb/index.html").querySelectorAll('main [data-lang-only="de"] h2, main [data-lang-only="de"] p')];
   const last = blocks.findLastIndex((node) => node.tagName === "H2");
   assert.equal(blocks[last]?.textContent.trim(), "Schlussbestimmungen");
   const after = blocks.slice(last + 1).map((node) => node.textContent.trim());
@@ -337,9 +275,6 @@ test("Datenschutz nennt die lokale Speicherung (Sprachwahl, Cookie-Entscheidung)
   const i18n = readFileSync(join(WEB_ROOT, "src/lib/i18n.js"), "utf8");
   const langKey = (i18n.match(/const LANG_KEY = "([^"]+)"/) || [])[1];
   assert.ok(langKey, "LANG_KEY in lib/i18n.js nicht gefunden");
-  const home = readFileSync(join(WEB_ROOT, "src/scripts/home.js"), "utf8");
-  assert.ok(home.includes('from "../lib/i18n.js"'), "Startseite speichert die Sprachwahl nicht ueber lib/i18n.js");
-  assert.ok(!/\b(localStorage|sessionStorage)\s*\./.test(home), "home.js speichert am Sprach-Modul vorbei");
   const html = readDist("datenschutz/index.html");
   assert.ok(html.includes(langKey), `${langKey} fehlt im Datenschutztext`);
   assert.ok(html.includes("hermes.consent"), "hermes.consent fehlt im Datenschutztext");
@@ -391,10 +326,6 @@ function absoluteLinkHosts(html) {
   );
 }
 
-function englishLegalTargets() {
-  return legalFooterLinks(legalContent(), "en").map((link) => link.href);
-}
-
 test("Support-Seite: Positiv-Kontrolle - die Verbots-Regexe schlagen an", () => {
   for (const sample of ["We answer 24/7.", "Our SLA", "within 24 hours", "3 business days", "+49 176 1234567"]) {
     assert.match(sample, UNBACKED_PROMISE, `Regex verfehlt "${sample}"`);
@@ -419,8 +350,8 @@ test("Support-Seite: indexierbar, kanonisch, Kontakt aus dem Bestand, keine erfu
   assert.match(html, SUPPORT_CANONICAL_LINK, `Support-Seite fehlt canonical ${SUPPORT_CANONICAL}`);
   assert.ok(html.includes(`href="mailto:${PUBLIC_CONTACT}"`), "Support-Seite fehlt der mailto-Kontakt");
   assert.ok(html.includes('href="/kuendigen"'), "Support-Seite fehlt der Link auf /kuendigen");
-  for (const target of englishLegalTargets()) {
-    assert.ok(html.includes(`href="${target}"`), `Support-Seite fehlt der Rechtslink ${target}`);
+  for (const { href } of legalFooterLinks(legalContent(), "de")) {
+    assert.ok(html.includes(`href="${href}"`), `Support-Seite fehlt der Rechtslink ${href}`);
   }
   const text = `${visibleText(html)} ${metaDescription(html)}`;
   assert.doesNotMatch(text, UNBACKED_PROMISE, "Support-Seite verspricht etwas ohne Beleg");
@@ -457,9 +388,9 @@ test("Support-Seite: keine Quelle oder kein Link auf einen fremden Host", () => 
   }
 });
 
-test("jede oeffentliche Seite verlinkt /support", () => {
+test("Auf jeder öffentlichen Seite steht im Fuß, wie man uns erreicht", () => {
   for (const page of PUBLIC_PAGES) {
-    assert.ok(readDist(page).includes('href="/support"'), `${page} fehlt der Link auf /support`);
+    assert.ok(pageDocument(page).querySelector(`footer a[href="mailto:${PUBLIC_CONTACT}"]`), `${page}: Kontakt fehlt im Fuß`);
   }
 });
 
@@ -481,23 +412,12 @@ test("Demo: Positiv-Kontrolle - die Verbots-Regex schlaegt an", () => {
 test("Startseite und agents.md nennen nur heutige Werkzeuge, keinen Kalender und kein Dashboard-Transkript", () => {
   for (const page of DEMO_PAGES) {
     const html = readDist(page);
-    if (html.includes("hd-toolcall")) assert.ok(html.includes("place_call"), `${page}: Demo zeigt place_call nicht`);
     assert.doesNotMatch(html, RETIRED_DEMO_CLAIMS, `${page}: Seite nennt ein altes Werkzeug, den Kalender oder ein Dashboard-Transkript`);
   }
   const agents = readFileSync(join(WEB_ROOT, "public/agents.md"), "utf8");
   assert.ok(agents.includes("place_call"), "agents.md: place_call fehlt");
   assert.doesNotMatch(agents, RETIRED_DEMO_CLAIMS, "agents.md nennt ein altes Werkzeug oder den Kalender");
-  for (const source of ["src/scripts/home.js", "src/lib/home-german.js"]) {
-    const text = readFileSync(join(WEB_ROOT, source), "utf8");
-    assert.doesNotMatch(text, RETIRED_DEMO_CLAIMS, `${source} nennt ein altes Werkzeug, den Kalender oder ein Dashboard-Transkript`);
-  }
 });
-
-const CLAUDE_USER_BUTTONS = {
-  Hero: "#top .hbtns",
-  Setup: "#setup .obtns",
-  Abschluss: ".close .cbtns",
-};
 
 function pageDocument(page) {
   const window = new Window({
@@ -511,48 +431,3 @@ function pageDocument(page) {
 }
 
 const homeDocument = () => pageDocument("index.html");
-
-function assertExternalClaudeLink(link, href, where) {
-  assert.ok(link, `${where}: Link fehlt`);
-  assert.equal(link.tagName, "A", `${where}: kein <a>`);
-  assert.equal(link.getAttribute("href"), href, `${where}: falsches Ziel`);
-  assert.equal(link.getAttribute("target"), "_blank", `${where}: target=_blank fehlt`);
-  const rel = (link.getAttribute("rel") ?? "").split(/\s+/);
-  assert.ok(rel.includes("noopener") && rel.includes("noreferrer"), `${where}: rel ohne noopener noreferrer`);
-  assert.ok(
-    ![...link.attributes].some((attr) => /^on/i.test(attr.name) || attr.name === "style"),
-    `${where}: Inline-Handler oder style (CSP)`,
-  );
-}
-
-test("Mit Claude verbinden: Nutzer-Link an allen Orten (Hero, Setup, Abschluss), sonst kein claude.ai-Link", () => {
-  const doc = homeDocument();
-  for (const [where, selector] of Object.entries(CLAUDE_USER_BUTTONS)) {
-    const links = [...doc.querySelectorAll(`${selector} a[href*="claude.ai"]`)];
-    assert.equal(links.length, 1, `${where}: genau ein Claude-Link`);
-    assertExternalClaudeLink(links[0], CLAUDE_CONNECT_URL, where);
-  }
-  const links = [...doc.querySelectorAll('a[href*="claude.ai"]')];
-  assert.equal(links.length, Object.keys(CLAUDE_USER_BUTTONS).length);
-});
-
-test("Mit Claude verbinden: EN im Markup, DE im Woerterbuch", () => {
-  const doc = homeDocument();
-  const expected = {
-    addClaude: "Add to Claude",
-    newTab: " (opens in new tab)",
-  };
-  for (const [where, selector] of Object.entries(CLAUDE_USER_BUTTONS)) {
-    const link = doc.querySelector(`${selector} a[href*="claude.ai"]`);
-    assert.ok(link.querySelector('[data-i18n="newTab"]'), `${where}: Hinweis auf neuen Tab fehlt`);
-  }
-  for (const where of ["Hero", "Abschluss"]) {
-    const link = doc.querySelector(`${CLAUDE_USER_BUTTONS[where]} a[href*="claude.ai"]`);
-    assert.ok(link.querySelector('[data-i18n="addClaude"]'), `${where}: data-i18n="addClaude" fehlt`);
-  }
-  for (const [key, text] of Object.entries(expected)) {
-    const nodes = [...doc.querySelectorAll(`[data-i18n="${key}"]`)];
-    assert.ok(nodes.length > 0, `data-i18n="${key}" fehlt`);
-    for (const node of nodes) assert.equal(node.textContent.trimEnd(), text.trimEnd());
-  }
-});
