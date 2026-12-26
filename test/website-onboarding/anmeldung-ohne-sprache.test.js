@@ -32,7 +32,6 @@ async function onboarden({ provisioningEnabled, tenantId }) {
     makeOnboardRoutes({
       store,
       config: withConfigNamespaces({
-        maxNumbers: 20,
         maxNumbersPerTenant: 5,
         provisioningEnabled,
         provisioningCountry: "DE",

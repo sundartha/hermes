@@ -90,7 +90,6 @@ const konfig = (aenderung = {}) => withConfigNamespaces({
   ...OHNE_EL_ZUGANG,
   paymentEnabled: false,
   provisioningEnabled: true,
-  maxNumbers: 50,
   maxNumbersPerTenant: 1,
   provisioningRedriveMaxAgeMs: 3_600_000,
   geoEnabled: false,

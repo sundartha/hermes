@@ -13,8 +13,6 @@ const TENANT = "t_user1";
 const aktivieren = (s, numberId, { e164, providerNumberId }) =>
   Object.assign(findNumber(s, numberId), { status: "active", e164, providerNumberId });
 const scheitern = (s, numberId) => Object.assign(findNumber(s, numberId), { status: "failed" });
-const alsAbgelehntVermerken = (s, tenantId) =>
-  Object.assign(s.tenants.find((tenant) => tenant.id === tenantId), { numberProvisionSkipReason: "global_cap" });
 const IN_EINRICHTUNG = "eine angeforderte Nummer wird sofort als provisioning angezeigt";
 
 function seedInEinrichtung(tenantId = TENANT) {
@@ -50,23 +48,6 @@ test("numberStatusFor: fremde aktive Nummer -> 'none' (fail-closed, kein Leck)",
   assert.equal(activeNumberFor(s, "t_stranger"), "");
 });
 
-test("numberStatusFor: globaler Cap-Skip -> 'blocked' (Fix B)", () => {
-  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
-  registerTenant(s, "b");
-  alsAbgelehntVermerken(s, "b");
-  assert.equal(numberStatusFor(s, "b"), "blocked");
-});
-
-test("numberStatusFor: eine spaeter aktive Nummer ueberlagert den Skip-Marker (Invariante 3)", () => {
-  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
-  registerTenant(s, "b");
-  const { number } = requestNumber(s, { tenantId: "b", ...CAPS }).wert;
-  alsAbgelehntVermerken(s, "b");
-  assert.equal(number.status, "provisioning", IN_EINRICHTUNG);
-  aktivieren(s, number.id, { e164: "+4915799990003", providerNumberId: "num_b" });
-  assert.equal(numberStatusFor(s, "b"), "active");
-});
-
 test("numberStatusFor: failed -> 'failed' (Fix C, statt stillem Rueckfall auf 'none')", () => {
   const { s, numberId } = seedInEinrichtung();
   scheitern(s, numberId);
@@ -78,16 +59,6 @@ test("numberStatusFor: Retry nach 'failed' legt eine frische Nummer an, die 'fai
   scheitern(s, numberId);
   requestNumber(s, { tenantId: TENANT, ...CAPS });
   assert.equal(numberStatusFor(s, TENANT), "provisioning", IN_EINRICHTUNG);
-});
-
-test("numberStatusFor: 'failed' hat Vorrang vor gleichzeitigem globalem Cap-Skip (reale Nummer schlaegt den Skip-Marker)", () => {
-  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
-  registerTenant(s, "b");
-  const { number } = requestNumber(s, { tenantId: "b", ...CAPS }).wert;
-  assert.equal(number.status, "provisioning", IN_EINRICHTUNG);
-  scheitern(s, number.id);
-  alsAbgelehntVermerken(s, "b");
-  assert.equal(numberStatusFor(s, "b"), "failed");
 });
 
 function zustandMitTausch() {
@@ -128,14 +99,6 @@ test("numberStatusFor: eigene freigegebene Nummer -> 'none', nicht 'failed'", ()
   registerTenant(s, TENANT);
   s.numbers.push({ id: "n_rel", tenantId: TENANT, status: "released", e164: "+4915700000010" });
   assert.equal(numberStatusFor(s, TENANT), "none");
-});
-
-test("numberStatusFor: eigene freigegebene Nummer bei globalem Cap-Skip -> 'blocked', nicht 'failed'", () => {
-  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
-  registerTenant(s, TENANT);
-  s.numbers.push({ id: "n_rel", tenantId: TENANT, status: "released", e164: "+4915700000010" });
-  alsAbgelehntVermerken(s, TENANT);
-  assert.equal(numberStatusFor(s, TENANT), "blocked");
 });
 
 test("activeNumberFor: Ersatznummer eines anderen Tenants wird nicht ausgeliefert", () => {

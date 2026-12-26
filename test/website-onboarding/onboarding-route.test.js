@@ -19,7 +19,6 @@ const postJson = (app, path, body) =>
 
 function onboardConfig(overrides = {}) {
   return withConfigNamespaces({
-    maxNumbers: 5,
     maxNumbersPerTenant: 1,
     provisioningEnabled: false,
     provisioningCountry: "DE",
@@ -122,7 +121,7 @@ test("Fehlende tenantId -> 400 mit demselben Text wie /api/onboard (POST /api/on
 });
 
 test("Per-Tenant-Cap blockt die zweite Nummer desselben Tenants -> 409", async () => {
-  const app = await startOnboardApp({ config: onboardConfig({ maxNumbers: 10, maxNumbersPerTenant: 1 }) });
+  const app = await startOnboardApp({ config: onboardConfig({ maxNumbersPerTenant: 1 }) });
   try {
     assert.equal((await postJson(app, "/api/onboard", { tenantId: "t_user1" })).status, 200);
     const second = await postJson(app, "/api/onboard", { tenantId: "t_user1" });
@@ -159,7 +158,7 @@ test("S1-9b: gueltige privateNumber -> 200 (Dry-Run), Nummer wird am Tenant pers
 });
 
 test("PROVISIONING_ENABLED: Route antwortet SOFORT 'queued', queueProvisioning bekommt numberId+tenantId, Drain angestossen", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const app = await startOnboardApp({ config: onboardConfig({ provisioningEnabled: true, maxNumbers: 10 }) });
+  const app = await startOnboardApp({ config: onboardConfig({ provisioningEnabled: true }) });
   try {
     const res = await postJson(app, "/api/onboard", { tenantId: "t_user1" });
     assert.equal(res.status, 200);

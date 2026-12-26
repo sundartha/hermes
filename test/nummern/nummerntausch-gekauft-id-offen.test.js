@@ -40,7 +40,7 @@ async function lauf(store, telnyx) {
   const logger = { log: (zeile) => zeilen.push(zeile), warn() {}, error() {} };
   await runNummerntausch({
     store,
-    config: withConfigNamespaces({ provisioningEnabled: true, maxNumbers: 50, maxNumbersPerTenant: 1, paymentEnabled: true }),
+    config: withConfigNamespaces({ provisioningEnabled: true, maxNumbersPerTenant: 1, paymentEnabled: true }),
     numberProvisioning: () => telnyx,
     sipRegistrar: { ensureRegistration: async ({ numberId }) => ({ phoneNumberId: `phnum_${numberId}`, angelegt: true }) },
     inboundTrunkSchreiber: null,
