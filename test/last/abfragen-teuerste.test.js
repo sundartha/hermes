@@ -435,6 +435,8 @@ function schrittMit(art, befehl) {
 }
 
 const k6Schritt = (art) => schrittMit(art, "node scripts/last/staging.mjs k6");
+const umstellSchritt = (art) => schrittMit(art, "node scripts/last/modus.mjs last");
+const zugaengeVon = ({ env }) => Object.fromEntries(Object.entries(env).filter(([, wert]) => /\b(?:secrets|vars)\./.test(wert)));
 const meldeSchritt = (art) => schrittMit(art, `node ${SKRIPT} melden`);
 
 function jobAusgaben(text) {
@@ -495,13 +497,15 @@ test("Lastlauf gegen Staging: die teuersten Abfragen nennen, was während k6 lie
 });
 
 for (const art of STAGING_ARTEN) {
-  test(`Lastlauf ${art}: die Datenbankadresse bekommen nur der Lastlauf und das Melden danach`, () => {
+  test(`Lastlauf ${art}: die Datenbankadresse bekommen nur das Umstellen, der Lastlauf und das Melden danach`, () => {
     const nurAdresse = { STAGING_DATENBANK_URL: "${{ secrets.STAGING_DATENBANK_URL }}" };
     const { job, schritt: k6 } = k6Schritt(art);
     const { schritt: melden } = meldeSchritt(art);
     assert.equal(k6.env.STAGING_DATENBANK_URL, nurAdresse.STAGING_DATENBANK_URL);
     assert.deepEqual(melden.env, nurAdresse);
-    const uebrige = { ...job, steps: job.steps.filter((schritt) => ![k6, melden].includes(schritt)) };
+    const { schritt: umstellen } = umstellSchritt(art);
+    assert.deepEqual(zugaengeVon(umstellen), zugaengeVon(k6), "das Umstellen kennt dieselben Zugänge wie der Lastlauf, sonst nennt es nicht alle fehlenden auf einmal");
+    const uebrige = { ...job, steps: job.steps.filter((schritt) => ![umstellen, k6, melden].includes(schritt)) };
     assert.ok(!JSON.stringify(uebrige).includes("STAGING_DATENBANK_URL"), "weder der Job noch ein anderer Schritt kennt die Adresse, sonst nennt ein früherer Schritt nur diesen einen fehlenden Zugang");
   });
 }

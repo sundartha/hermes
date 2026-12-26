@@ -138,9 +138,8 @@ jobs:
         with:
           k6-version: "1.8.2"
 
-      - name: Lastlauf gegen Staging, Abbruch ohne Last bei jedem Zweifel
-        id: lastlauf
-        env:
+      - name: Staging in den Lastmodus der Art stellen (Soll in scripts/last/soll.mjs)
+        env: &zugaenge_lastlauf
           ERGEBNIS_DATEI: lasttest-ergebnis/ergebnis.json
           KURVE_DATEI: lasttest-ergebnis/kapazitaetskurve.json
           STAGING_STATUS_TOKEN: ${{ secrets.STAGING_STATUS_TOKEN }}
@@ -150,6 +149,11 @@ jobs:
           STAGING_METRIK_URL: ${{ secrets.STAGING_METRIK_URL }}
           STAGING_METRIK_TOKEN: ${{ secrets.STAGING_METRIK_TOKEN }}
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+        run: node scripts/last/modus.mjs last
+
+      - name: Lastlauf gegen Staging, Abbruch ohne Last bei jedem Zweifel
+        id: lastlauf
+        env: *zugaenge_lastlauf
         run: node scripts/last/staging.mjs k6
 
       - name: Teuerste Datenbankabfragen melden
@@ -264,6 +268,29 @@ jobs:
     env:
       ART: grenzen
     steps: *art_fahren
+
+  zurueckstellen:
+    name: Staging in den Normalmodus zurückstellen
+    needs: [reihe, kurz, last, spitze, stress, dauer, ausfall, aufraeumen, grenzen]
+    if: ${{ always() && needs.reihe.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Node 22 und npm ci
+        uses: ./.github/actions/node-npm-ci
+        with:
+          web: "false"
+
+      - name: Staging in den Normalmodus stellen und ausliefern
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          STAGING_STATUS_TOKEN: ${{ secrets.STAGING_STATUS_TOKEN }}
+        run: node scripts/last/modus.mjs normal
 
   zusammenfassung:
     name: Ergebnis der Reihe zusammenfassen

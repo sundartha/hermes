@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -6,6 +7,7 @@ import { bashSchritt, laeuft, runnerUmgebung, textMitAusdruecken, umgebungVon, w
 
 const WURZEL = resolve(import.meta.dirname, "../..");
 const LASTLAUF = "scripts/last/staging.mjs";
+const ZURUECKSTELLEN = "scripts/last/modus.mjs normal";
 const LAUF_NUMMER = 4711;
 
 export const VON_HAND = (was, runId = LAUF_NUMMER) => {
@@ -33,9 +35,16 @@ export function zusammenfassungJob({ jobs }) {
   return job && { name, job };
 }
 
+export function zurueckstellJob({ jobs }) {
+  const treffer = Object.entries(jobs).filter(([, { steps }]) => steps?.some(({ run }) => run?.includes(ZURUECKSTELLEN)));
+  assert.equal(treffer.length, 1, "der Ablauf „Lasttest“ hat genau einen Job, der Staging wieder in den Normalmodus stellt");
+  const [[name, job]] = treffer;
+  return { name, job };
+}
+
 const benoetigt = (job) => [job.needs ?? []].flat();
 
-function vorfahren(jobs, name) {
+export function vorfahren(jobs, name) {
   const alle = new Set(benoetigt(jobs[name]));
   for (const vorfahr of alle) for (const weiterer of benoetigt(jobs[vorfahr])) alle.add(weiterer);
   return alle;
