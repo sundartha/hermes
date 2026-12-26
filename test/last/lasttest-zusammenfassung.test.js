@@ -42,7 +42,7 @@ for (const [was, arten] of [["nacht", ["kurz", "last"]], ["voll", VOLL], ["grenz
 test("Lasttest: bei jeder roten Art stehen ihre eigenen Gründe, die anderen Arten bleiben grün", async () => {
   const ergebnisse = { ...alleGruen(VOLL), last: rot(["fehlerquote", "route_ueber_budget:route_app"]), dauer: rot(["verlorene_anrufe"], { verloreneAnrufe: 3 }) };
   const seite = await fasseZusammen("voll", { ergebnisse, ausgaenge: { last: "failure", dauer: "failure" } });
-  assert.deepEqual(urteilsworte(seite), ["grün", "rot", "grün", "grün", "rot", "grün", "grün"]);
+  assert.deepEqual(urteilsworte(seite), ["grün", "rot", "grün", "grün", "rot", "grün", "grün", "grün"]);
   nenntBei(seite, "last", "fehlerquote");
   nenntBei(seite, "last", "route_ueber_budget:route_app");
   nenntBei(seite, "dauer", "verlorene_anrufe");
@@ -99,7 +99,7 @@ for (const [ausgang, ergebnis, urteil] of [["failure", rot(["fehlerquote"]), /^r
 
 test("Lasttest: bricht jemand die Reihe von Hand ab, zeigt die Seite den Stand bis dahin und schiebt es nicht auf die kurze Probe", async () => {
   const seite = await fasseZusammen("voll", { ergebnisse: { ...alleGruen(["kurz", "last"]), spitze: abbruch("Der Lauf wurde ohne Ergebnis beendet") }, vonHandAbgebrochenBei: "spitze" });
-  assert.deepEqual(urteilsworte(seite), ["grün", "grün", "abgebrochen", ...Array(4).fill("nicht gestartet")]);
+  assert.deepEqual(urteilsworte(seite), ["grün", "grün", "abgebrochen", ...Array(5).fill("nicht gestartet")]);
   assert.ok(!sagtKurzWarNichtGruen(seite), seite.text);
 });
 
