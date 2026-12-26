@@ -66,7 +66,7 @@ import {
   rueckfallQuelleFuerLog,
 } from "../inbound-rueckfall.ts";
 import { CALL_CONTROL_EREIGNIS } from "../../telephony/registry.ts";
-import { VORSPANN_PFAD } from "../vorspann-ablauf.ts";
+import { EL_BEIN_ABFRAGE, VORSPANN_PFAD } from "../vorspann-ablauf.ts";
 import { INBOUND_EL_GRUND, vermerkeUebergabeGescheitert } from "../inbound-uebergabe-gescheitert.ts";
 import { callerIsOwnerGranted } from "../callee-is-owner.ts";
 import { ANBIETER, speicherBereiche } from "../../store.js";
@@ -163,7 +163,7 @@ interface Synthese {
 }
 
 interface VorspannAblauf {
-  behandle: (anfrage: { call: Anruf; ereignis: object; zugang: Zugang; meldeErledigt?: MeldeErledigt; endeUm?: string | undefined }) => Promise<unknown>;
+  behandle: (anfrage: { call: Anruf; ereignis: object; anElAdresse?: boolean; zugang: Zugang; meldeErledigt?: MeldeErledigt; endeUm?: string | undefined }) => Promise<unknown>;
 }
 
 interface Zugang {
@@ -174,7 +174,7 @@ interface Zugang {
 type Render = (directives: unknown[], provider: string | undefined) => string;
 type SendeXml = (res: Antwort, call: Anruf, directives: unknown[]) => Promise<void>;
 interface Aufruf {
-  query: { callId?: unknown; quelle?: unknown };
+  query: { callId?: unknown; quelle?: unknown; bein?: unknown };
   body: unknown;
   headers: Request["headers"];
 }
@@ -258,7 +258,7 @@ const queryText = (wert: unknown): string => z.string().catch("").parse(wert);
 const TTS_TOKEN_MAX = 128;
 const TTS_TOKEN = z.string().max(TTS_TOKEN_MAX).regex(/^[A-Za-z0-9_-]+$/);
 const TEXT_FELD = z.string().optional();
-const VOICE_ABFRAGE = z.object({ callId: TEXT_FELD });
+const VOICE_ABFRAGE = z.object({ callId: TEXT_FELD, bein: TEXT_FELD });
 const ZAHL_ODER_TEXT = z.union([z.string(), z.number()]).optional();
 const STATUS_FELDER = {
   CallSid: TEXT_FELD,
@@ -637,7 +637,7 @@ async function antworteAufVorspannEreignis(
   }
   try {
     const meldeErledigt = await bestaetigeEnde(beendeteLeitung, antworte, auflegen);
-    await vorspannAblauf.behandle({ call, ereignis, zugang: elZugangVon(config), meldeErledigt, endeUm: endeUmAus(call, ereignis.gemeldetUm) });
+    await vorspannAblauf.behandle({ call, ereignis, anElAdresse: req.query.bein === EL_BEIN_ABFRAGE.bein, zugang: elZugangVon(config), meldeErledigt, endeUm: endeUmAus(call, ereignis.gemeldetUm) });
     if (!res.headersSent) meldeErledigt((await leseCall(store, call.id))?.status !== ANRUF_AKTIV);
   } catch (fehler) {
     antworte(false);
