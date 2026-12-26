@@ -192,6 +192,7 @@ before(async (t) => {
     status: "completed",
     answeredAt: ANGENOMMEN_UM,
     endedAt: BEENDET_UM,
+    auswertung: "offen",
     summary: VORLAEUFIGE_ZUSAMMENFASSUNG,
     result: null,
     objectiveAchieved: null,

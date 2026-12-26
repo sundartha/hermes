@@ -101,8 +101,9 @@ const standWenn = (srv, passt) => async () => {
 const abgerechnet = (srv, id) => standWenn(srv, (stand) => Boolean(anrufIn(stand, id)?.billedAt));
 const abgeschlossen = (srv, ids) => standWenn(srv, (stand) => ids.every((id) => anrufIn(stand, id)?.billedAt && meldungenFuer(stand, id).length > 0));
 const geschlossenUndAbgerechnet = (srv, id) => async () => {
+  if (!(await transkriptGeschlossen(srv.sql, id)) || (await traegerFuer(srv, id)).length === 0) return false;
   const stand = await srv.leseSpeicher();
-  return Boolean(anrufIn(stand, id)?.billedAt) && (await transkriptGeschlossen(srv.sql, id)) && (await traegerFuer(srv, id)).length > 0 && stand;
+  return Boolean(anrufIn(stand, id)?.billedAt) && stand;
 };
 const KEINE_MELDUNG_OHNE_ZUSAMMENFASSUNG = "Zusammenfassungen aus: keine Meldung, auch nicht mit der Kurzfassung von ElevenLabs";
 

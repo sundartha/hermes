@@ -127,6 +127,17 @@ test("erreicht ein eingehendes Gespräch seine Höchstdauer, ist es sofort beend
   assert.deepEqual(await endeVon(welt, id), ende);
 });
 
+test("fehlt an einem eingehenden Gespräch die Abhebezeit, weil ihr Speichern scheiterte, kommt das Ergebnis nach dem Auflegen trotzdem", GRENZE, async (t) => {
+  const id = await eingehend(welt, "call_eingehend_ohne_abhebezeit");
+  await welt.srv.sql("UPDATE call SET answered_at = NULL WHERE id = $1", [id]);
+  assert.equal(await endstatus(welt, id), HTTP_OK);
+  assert.equal((await endeVon(welt, id)).status, "completed");
+  await gefragtOhneErgebnis(t, welt, id);
+  welt.anbieter.gespraechIst(id, FERTIG);
+  await welt.vergehen(ABSTAND_MS);
+  await erwarteErgebnisUndPosteingang(t, welt, { callId: id });
+});
+
 test("scheitert die Bewertung eines eingehenden Gesprächs, steht der Anruf trotzdem im Posteingang", GRENZE, async (t) => {
   const id = "call_eingehend_bewertung_scheitert";
   welt.anbieter.gespraechIst(id, FERTIG);
