@@ -4,6 +4,8 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { NOT_PLACED } from "../../src/begriffe/failure-reason.ts";
+import { CALL_PURPOSE_EXCLUSIONS, CALL_PURPOSE_RULE, CALL_PURPOSE_SHORT_RULE } from "../../src/mcp/mcp-server-info.js";
 import { ROOT } from "../helpers.js";
 import { commitAll, probeRepository, runIn } from "./umgebung.mjs";
 import {
@@ -38,6 +40,11 @@ const UI_ON = Object.freeze({ MCP_UI_ENABLED: "true" });
 const JSON_EINRUECKUNG = 2;
 const STATUSZEILEN = Object.freeze(["openai/toolInvocation/invoking", "openai/toolInvocation/invoked"]);
 const STATUSZEILE_HOECHSTENS = 64;
+const ANWEISUNGEN_SICHER_GELESEN = 512;
+const RUECKFRAGE_WERKZEUGE = Object.freeze(["answer_consult", "await_call_event"]);
+const FREMDE_MARKEN = /\b(claude|gemini|chatgpt|copilot|openai)\b/i;
+const WERBEWOERTER = /\b(best|official|pick_me|recommended)\b/i;
+const WIDGET_WERKZEUG = /var TOOL_[A-Z0-9_]+ ?= ?"([^"]+)"/g;
 
 const LEERER_VERTRAG = { profile: {}, werkzeuge: {}, aenderungen: [] };
 const VERTRAG = fs.existsSync(VERTRAG_PFAD) ? JSON.parse(fs.readFileSync(VERTRAG_PFAD, "utf8")) : LEERER_VERTRAG;
@@ -156,6 +163,92 @@ test("Kompatibilitaetsvertrag: jedes Werkzeug traegt Titel, Beschreibung und Sta
   assert.deepEqual(befunde, []);
 });
 
+const VERTRAGS_WERKZEUGE = Object.keys(VERTRAG.werkzeuge);
+const WERKZEUG_VERBEN = [...new Set(VERTRAGS_WERKZEUGE.map((name) => name.split("_")[0]))];
+const WERKZEUG_FORM = new RegExp(`\\b(?:${WERKZEUG_VERBEN.join("|")})_[a-z0-9_]+\\b`, "g");
+const genannteWerkzeuge = (text) => [...new Set(text.match(WERKZEUG_FORM) ?? [])].sort();
+const angeboteneWerkzeuge = (draht) => draht.tools.map((werkzeug) => werkzeug.name);
+const nichtAngeboten = (namen, draht) => namen.filter((name) => !angeboteneWerkzeuge(draht).includes(name));
+
+function schemaTexte(knoten) {
+  if (!knoten || typeof knoten !== "object") return [];
+  const eigene = istText(knoten.description) ? [knoten.description] : [];
+  return [...eigene, ...Object.values(knoten).flatMap(schemaTexte)];
+}
+
+function werkzeugTexte(werkzeug) {
+  const anzeige = [werkzeug.title, werkzeug.annotations?.title, ...STATUSZEILEN.map((schluessel) => werkzeug._meta?.[schluessel])];
+  const texte = [werkzeug.name, werkzeug.description, ...anzeige, ...schemaTexte(werkzeug.inputSchema), ...schemaTexte(werkzeug.outputSchema)];
+  return texte.filter(istText);
+}
+
+const ausgelieferteTexte = (draht) => [
+  { quelle: "Anweisungen", text: draht.instructions },
+  ...draht.tools.flatMap((werkzeug) => werkzeugTexte(werkzeug).map((text) => ({ quelle: werkzeug.name, text }))),
+];
+
+test("Kompatibilitaetsvertrag: Anweisungen und Werkzeugtexte nennen nur Werkzeuge, die das Profil anbietet", () => {
+  const befunde = alleGemessenen().flatMap(([profilId, draht]) =>
+    ausgelieferteTexte(draht).flatMap(({ quelle, text }) =>
+      nichtAngeboten(genannteWerkzeuge(text), draht).map((name) => `${profilId}: ${quelle} nennt ${name}`),
+    ),
+  );
+  assert.deepEqual(befunde, []);
+});
+
+test("Kompatibilitaetsvertrag: die Anweisungen nennen den Weg zu Anruf und Ergebnis, und den zu Rueckfragen genau dort, wo sie moeglich sind", () => {
+  let mitRueckfragen = 0;
+  for (const [profilId, draht] of alleGemessenen()) {
+    const genannt = genannteWerkzeuge(draht.instructions);
+    for (const name of ["place_call", "get_call_result"]) assert.ok(genannt.includes(name), `${profilId}: Anweisungen nennen ${name}`);
+    const angeboten = RUECKFRAGE_WERKZEUGE.filter((name) => angeboteneWerkzeuge(draht).includes(name));
+    const zuerstGenannt = genannteWerkzeuge(draht.instructions.slice(0, ANWEISUNGEN_SICHER_GELESEN));
+    assert.deepEqual(RUECKFRAGE_WERKZEUGE.filter((name) => zuerstGenannt.includes(name)), angeboten, `${profilId}: Rueckfrage-Werkzeuge am Anfang der Anweisungen`);
+    if (angeboten.length > 0) mitRueckfragen += 1;
+  }
+  assert.ok(mitRueckfragen > 0, "kein Profil mit Rueckfragen gemessen");
+});
+
+function zweckBefunde(draht) {
+  const anfang = draht.instructions.slice(0, ANWEISUNGEN_SICHER_GELESEN);
+  const amAnfang = [...CALL_PURPOSE_EXCLUSIONS.map((ausschluss) => ausschluss.full), NOT_PLACED];
+  const placeCall = draht.tools.find((werkzeug) => werkzeug.name === "place_call");
+  return [
+    ...amAnfang.filter((text) => !anfang.includes(text)).map((text) => `"${text}" fehlt in den ersten ${ANWEISUNGEN_SICHER_GELESEN} Zeichen der Anweisungen`),
+    ...(draht.instructions.includes(CALL_PURPOSE_RULE) ? [] : ["die volle Zweckregel fehlt in den Anweisungen"]),
+    ...(placeCall?.description.includes(CALL_PURPOSE_SHORT_RULE) ? [] : ["die Kurzfassung der Zweckregel fehlt in place_call"]),
+  ];
+}
+
+test("Kompatibilitaetsvertrag: jeder Assistent erfaehrt, wofuer Anrufe nicht erlaubt sind und dass ein nicht platzierter Anruf nicht wiederholt wird", () => {
+  assert.ok(CALL_PURPOSE_EXCLUSIONS.length > 0, "die Zweckregel schliesst nichts aus");
+  const befunde = alleGemessenen().flatMap(([profilId, draht]) => zweckBefunde(draht).map((befund) => `${profilId}: ${befund}`));
+  assert.deepEqual(befunde, []);
+});
+
+test("Kompatibilitaetsvertrag: kein ausgelieferter Text nennt eine fremde Marke oder wirbt", () => {
+  const befunde = alleGemessenen().flatMap(([profilId, draht]) =>
+    ausgelieferteTexte(draht).flatMap(({ quelle, text }) =>
+      [FREMDE_MARKEN, WERBEWOERTER].flatMap((muster) => text.match(muster)?.[0] ?? []).map((wort) => `${profilId}: ${quelle} enthaelt "${wort}"`),
+    ),
+  );
+  assert.deepEqual(befunde, []);
+});
+
+test("Kompatibilitaetsvertrag: jedes Widget ruft und nennt nur Werkzeuge, die das Profil anbietet", () => {
+  const befunde = [];
+  for (const [profilId, draht] of alleGemessenen().filter(([id]) => PROFILE.find((profil) => profil.id === id).ui)) {
+    const widgets = draht.resources.map(({ uri }) => ({ uri, html: draht.inhalte[uri] ?? "" }));
+    const gerufen = widgets.flatMap(({ html }) => [...html.matchAll(WIDGET_WERKZEUG)]);
+    assert.ok(gerufen.length > 0, `${profilId}: kein Widget ruft ein Werkzeug, die Pruefung waere leer`);
+    for (const { uri, html } of widgets) {
+      const namen = new Set([...genannteWerkzeuge(html), ...[...html.matchAll(WIDGET_WERKZEUG)].map(([, name]) => name)]);
+      befunde.push(...nichtAngeboten([...namen], draht).map((name) => `${profilId}: ${uri} nennt ${name}`));
+    }
+  }
+  assert.deepEqual(befunde, []);
+});
+
 test("Kompatibilitaetsvertrag: mit MCP_AUTH=off sagt jedes Werkzeug, dass es keine Anmeldung braucht", async () => {
   const { tools } = await legacySnapshotPglite({ MCP_AUTH: "off" });
   assert.ok(tools.length > 0, "tools/list liefert Werkzeuge");
@@ -208,12 +301,14 @@ function abweichungen(antworten, aktuelleUri, alteUri) {
 function widgetBefunde(profilId, draht) {
   const gelistet = draht.resources.map((eintrag) => eintrag.uri);
   const genannt = [...new Set([...draht.tools.map(widgetUri).filter(Boolean), ...gelistet])];
+  const ungelistet = genannt.filter((uri) => !gelistet.includes(uri));
   const unlesbar = genannt.filter((uri) => !draht.lesbar.includes(uri));
   const abweichend = HERMES_WIDGETS.flatMap((widgetId) => {
     const aktuell = gelistet.find((uri) => uri.startsWith(`ui://hermes/${widgetId}/`));
     return alteAdressen(widgetId).flatMap((uri) => abweichungen(draht.antworten, aktuell, uri));
   });
   return [
+    ...ungelistet.map((uri) => `${profilId}: Werkzeug nennt eine URI, die resources/list nicht fuehrt: ${uri}`),
     ...unlesbar.map((uri) => `${profilId}: referenzierte oder gelistete URI nicht lesbar: ${uri}`),
     ...abweichend.map((befund) => `${profilId}: ${befund}`),
   ];
