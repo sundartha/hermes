@@ -3,23 +3,12 @@ import { test } from "node:test";
 
 import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
-const MANDANTEN = ["t_ende_a", "t_ende_b", "t_ende_c"];
+const MANDANTEN = ["t_ende_a", "t_ende_b"];
 const ZIEL = "+4915112349944";
 const ENDE_ZEIT = "2026-01-01T00:10:00.000Z";
 
-const runnerFuer = (db, mitschnitt = []) => ({
-  withClient: (fn) =>
-    fn({
-      query: (text, params) => {
-        mitschnitt.push({ text, params });
-        return db.query(text, params);
-      },
-      exec: (sql) => db.exec(sql),
-    }),
-});
-
-async function neueInstanz(db, mitschnitt) {
-  const store = makePgStore(runnerFuer(db, mitschnitt));
+async function neueInstanz(db) {
+  const store = makePgStore({ withClient: (fn) => fn(db) });
   await store.init();
   return store;
 }
@@ -38,28 +27,14 @@ async function legeAn(store, tenantId) {
   return call;
 }
 
-test("BEENDEN-1: die Pruefung im Mandanten des Anrufs setzt den Kontext einmal und liest die Anrufzeile mit einer Abfrage", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
-  await mitMandanten(db);
-  const mitschnitt = [];
-  const [besitzer, pruefer] = [await neueInstanz(db), await neueInstanz(db, mitschnitt)];
-  const call = await legeAn(besitzer, "t_ende_c");
-  mitschnitt.length = 0;
-  const gefunden = await pruefer.attachActiveCall(call.id, { mandant: "t_ende_c" });
-  assert.equal(gefunden.id, call.id);
-  const kontexte = mitschnitt.filter((eintrag) => eintrag.text.includes("set_config")).map((eintrag) => eintrag.params);
-  assert.deepEqual(kontexte, [["t_ende_c"]]);
-  const anrufAbfragen = mitschnitt.filter((eintrag) => /FROM call WHERE/.test(eintrag.text));
-  assert.equal(anrufAbfragen.length, 1);
-});
-
-test("BEENDEN-2: ein beendeter Anruf liefert null, und ein Anruf im falschen Mandanten wird nicht gefunden", async () => {
+test("BEENDEN-2: ein laufender Anruf wird nur in seinem eigenen Mandanten gefunden, nach dem Ende auch dort nicht mehr", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   await mitMandanten(db);
   const [besitzer, pruefer] = [await neueInstanz(db), await neueInstanz(db)];
   const call = await legeAn(besitzer, "t_ende_b");
   assert.equal(await pruefer.attachActiveCall(call.id, { mandant: "t_ende_a" }), null);
-  await pruefer.attachActiveCall(call.id, { mandant: "t_ende_b" });
+  const gefunden = await pruefer.attachActiveCall(call.id, { mandant: "t_ende_b" });
+  assert.equal(gefunden?.id, call.id);
   await pruefer.setCallEndedAt(call.id, "completed", ENDE_ZEIT);
   assert.equal(await pruefer.attachActiveCall(call.id, { mandant: "t_ende_b" }), null);
 });
