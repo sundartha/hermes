@@ -13,18 +13,24 @@ const { echterKunde, danach = [], bricht } = JSON.parse(auftragText);
 const dateiAus = (name) => k6Argumente.find((argument) => argument.startsWith(`${name}=`)).slice(name.length + 1);
 const docker = (...argumente) => spawnSync("docker", argumente, { encoding: "utf8" }).stdout;
 
-function datenbankVon(hermes) {
+function umgebungVon(hermes) {
   const container = JSON.parse(docker("inspect", ...docker("ps", "--quiet", "--no-trunc").split("\n").filter(Boolean)));
   const { Config } = container.find(({ Config: { Env } }) => Env.includes(`PORT=${new URL(hermes).port}`));
-  const adresse = new URL(Config.Env.find((eintrag) => eintrag.startsWith("DATABASE_URL=")).slice("DATABASE_URL=".length));
+  return Object.fromEntries(Config.Env.map((eintrag) => eintrag.split(/=(.*)/s).slice(0, 2)));
+}
+
+function alsVerwaltung(rollenAdresse) {
+  const adresse = new URL(rollenAdresse);
   adresse.username = "postgres";
   return adresse.href;
 }
 
 const { bestand, ziele, ersatz } = JSON.parse(readFileSync(dateiAus("LAST_KONFIG"), "utf8"));
-const datenbank = datenbankVon(ziele[0]);
+const umgebung = umgebungVon(ziele[0]);
+const datenbank = alsVerwaltung(umgebung.DATABASE_URL);
+const mailversand = { eingerichtet: Boolean(umgebung.BREVO_API_KEY && umgebung.MAIL_FROM), anErsatz: umgebung.BREVO_API_BASE === ersatz };
 const { gespraechMs, wartezeiten } = await (await abrufMitFrist(`${ersatz}/status`)).json();
-const beobachtung = { bestand, ersatzWerte: { gespraechMs, wartezeiten } };
+const beobachtung = { bestand, ersatzWerte: { gespraechMs, wartezeiten }, mailversand };
 const halteFest = () => writeFileSync(beobachtungsDatei, JSON.stringify(beobachtung));
 halteFest();
 

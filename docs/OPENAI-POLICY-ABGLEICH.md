@@ -575,7 +575,7 @@ Reproduzierbar mit
 | Exa | Nachschlag waehrend ein- und ausgehender Anrufe (nur wenn eingeschaltet): vom Gespraechsmodell formulierte Suchanfragen aus dem laufenden Gespraech, auch aus Aussagen des Angerufenen | `src/config.ts#rawConfig.exaApiBase` |
 | Stripe | Zahlungen | `src/config.ts#rawConfig.stripeApiBase` |
 | WorkOS | Anmeldung | `src/config.ts#rawConfig.workosApiBase` |
-| Brevo, eigenes SMTP-Postfach | E-Mail (Kuendigungsbestaetigung) | `src/betrieb/brevo-mail.js#BREVO_API_BASE`, `src/betrieb/smtp-mail.js#buildTransporter` |
+| Brevo, eigenes SMTP-Postfach | E-Mail (Kuendigungsbestaetigung) | `src/config.ts#rawConfig.brevoApiBase`, `src/betrieb/smtp-mail.js#buildTransporter` |
 | OpenAI / ChatGPT | Quelle der Werkzeug-Aufrufe und der Antworten auf Rueckfragen; Empfaenger aller Werkzeug-Antworten: Zusammenfassungen und Ergebnis-Karten, Nummern der Gegenseite, Eingangs-Eintraege, letzte Gespraechszeilen, Rueckfragen des Agenten, Aufgaben, Name des Auftraggebers, Rufnummer des Assistenten, Zahl der Anrufe und Monatsnutzung in Prozent, Freigaben aus den Einstellungen (Zuordnung Feld fuer Feld im naechsten Abschnitt) | Werkzeuge in `src/mcp/mcp-tools.js` |
 
 Nicht Empfaenger personenbezogener Daten des Servers: die Render-API (nur Werkzeuge nutzen sie,
@@ -868,7 +868,7 @@ src/elevenlabs/llm/adapters/anthropic.ts#createAnthropicProvider | import Anthro
 src/config.ts#rawConfig.exaApiBase | https://api.exa.ai
 src/config.ts#rawConfig.stripeApiBase | https://api.stripe.com
 src/config.ts#rawConfig.workosApiBase | https://api.workos.com
-src/betrieb/brevo-mail.js#BREVO_API_BASE | https://api.brevo.com
+src/config.ts#rawConfig.brevoApiBase | https://api.brevo.com
 src/betrieb/smtp-mail.js#buildTransporter | import nodemailer from "nodemailer";
 src/render-api.ts | der Server spricht nie mit Render
 src/mcp/mcp-tools.js#uiTool("cancel_call") | "cancel_call"

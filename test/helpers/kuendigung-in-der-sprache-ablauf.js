@@ -57,7 +57,7 @@ function konfiguration() {
       stripeNumberSetupPriceId: "price_einrichtung_rufnummer",
     },
     provisioning: { provisioningCountry: "DE" },
-    mail: { smtpHost: "", brevoApiKey: BREVO_ABO_MESSUNG_SCHLUESSEL, mailFrom: "absender@example.test" },
+    mail: { smtpHost: "", brevoApiBase: BREVO_ORIGIN, brevoApiKey: BREVO_ABO_MESSUNG_SCHLUESSEL, mailFrom: "absender@example.test" },
   };
 }
 
