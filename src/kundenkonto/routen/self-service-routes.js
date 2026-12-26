@@ -104,21 +104,13 @@ function returnSuccessUrl(publicUrl, planSlug) {
   return `${rueckkehrUrl(publicUrl, "{CHECKOUT_SESSION_ID}")}&plan=${planSlug}`;
 }
 
-function seitenOberflaeche(config, planSlug) {
-  return {
-    art: "seite",
-    successUrl: returnSuccessUrl(config.server.publicUrl, planSlug),
-    cancelUrl: `${config.server.publicUrl}${CHECKOUT_RETURN.CARD_CANCELED}`,
-  };
-}
-
-function createCheckoutSession({ billing, config, tenant, customerId, planSlug, priceId, locale, oberflaeche }) {
+function createCheckoutSession({ billing, config, tenant, customerId, planSlug, priceId, locale }) {
   return billing.createSubscriptionCheckoutSession({
     tenantRef: tenant,
     customerId,
     priceId,
     planSlug,
-    oberflaeche: oberflaeche ?? seitenOberflaeche(config, planSlug),
+    returnUrl: returnSuccessUrl(config.server.publicUrl, planSlug),
     einrichtungPriceId: config.billing.stripeNumberSetupPriceId,
     locale,
   });
@@ -309,38 +301,6 @@ async function speichereEinstellungen({ bereiche, audit }, req, res) {
   res.json(settings);
 }
 
-async function starteSetupCheckout({ bereiche, billing, config, store, audit }, req, res) {
-  if (!requirePublicUrl(res, config)) return;
-  const tenant = req.tenant.tenantId;
-  const { plan: planSlug, sprache } = pruefeKoerper(res, { schema: CHECKOUT_KOERPER }, req.body);
-  const locale = seitenSprache(sprache);
-  if (!planSlug) return res.status(HTTP_BAD_REQUEST).json({ error: "plan_required" });
-  const zumPortal = async () => {
-    const portal = await legePortalSitzungAn({ bereiche, billing, config }, tenant);
-    if (!portal) return res.status(HTTP_CONFLICT).json({ error: "no_customer" });
-    audit("self_service_setup_checkout", req, `tenant=${tenant} plan=${planSlug} mode=portal`);
-    return res.json({ url: portal.url });
-  };
-  if (await hasActiveSubscription(store, tenant)) return zumPortal();
-  const voraussetzungen = checkoutVoraussetzungen({ config, planSlug });
-  if (voraussetzungen.fehler) return res.status(voraussetzungen.fehler.status).json({ error: voraussetzungen.fehler.error });
-  const { priceId } = voraussetzungen;
-  const neu = await neueCheckoutSitzung(
-    { store, billing, tenant, retryDelayMs: config.billing.stripeCustomerRetryDelayMs },
-    (customerId) =>
-      createCheckoutSession({ billing, config, tenant, customerId, planSlug, priceId, locale }),
-  );
-  if (neu.bezahlt) return zumPortal();
-  const { session, healed } = neu;
-  if (healed) audit("stripe_customer_self_heal", req, `tenant=${tenant}`);
-  audit(
-    "self_service_setup_checkout",
-    req,
-    `tenant=${tenant} plan=${planSlug} mode=subscription`,
-  );
-  res.json({ url: session.url });
-}
-
 const KAUF_COOKIE_TTL_S = 86_400;
 const LAEUFT_SCHON = Symbol("abo läuft schon");
 
@@ -431,9 +391,8 @@ async function starteEigeneKasse(dienste, req, res) {
   const { fehler, priceId } = eigeneKasseVoraussetzungen(config, { planSlug, tenant });
   if (fehler) return res.status(fehler.status).json({ error: fehler.error });
   if (await kaufSperrt(dienste, req, res)) return;
-  const oberflaeche = { art: "elements", returnUrl: returnSuccessUrl(config.server.publicUrl, planSlug) };
   const legeAn = (customerId) =>
-    createCheckoutSession({ billing, config, tenant, customerId, planSlug, priceId, locale, oberflaeche });
+    createCheckoutSession({ billing, config, tenant, customerId, planSlug, priceId, locale });
   const neu = tenant ? await kasseFuerKunden(dienste, tenant, legeAn) : { session: await legeAn() };
   if (neu.bezahlt) return aboVonStripeUebernehmen(dienste, req, res);
   const { session, healed } = neu;
@@ -656,15 +615,6 @@ export function makeSelfServiceRoutes({
     "/api/self-service/billing/portal",
     webAuthPendingMw,
     asyncBilling((req, res) => oeffneKundenportal({ bereiche, billing, config }, req, res), billingUnavailable),
-  );
-
-  router.post(
-    "/api/self-service/billing/setup-checkout",
-    webAuthPendingMw,
-    asyncBilling(
-      (req, res) => starteSetupCheckout({ bereiche, billing, config, store, audit }, req, res),
-      billingUnavailable,
-    ),
   );
 
   const kassenDienste = { bereiche, billing, config, store, audit, abgleichDienste, emailHatKonto };
