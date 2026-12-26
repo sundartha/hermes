@@ -136,7 +136,6 @@ const bewertungenVon = (name) => modell.anfragen.filter((anfrage) => anfrage.inc
 function istAbgeschlossen(st, name) {
   const call = st.calls.find((eintrag) => eintrag.id === callIdVon(name));
   if (!call || call.status === "active" || !call.billedAt) return false;
-  if (FAELLE[name].direction === "inbound") return true;
   return (st.notifications ?? []).some((eintrag) => eintrag.callId === call.id);
 }
 
