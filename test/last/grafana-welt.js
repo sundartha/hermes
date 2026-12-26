@@ -9,28 +9,40 @@ import { ZUGAENGE } from "./staging-zugaenge.js";
 const MS_JE_S = 1000;
 const LEBT_DANACH_MS = 3_600_000;
 const PFAD = "/erfundener-mandant";
-const DAUER = "hermes_anbieter_dauer_milliseconds";
+export const ANBIETER_DAUER = "hermes_anbieter_dauer_milliseconds";
+export const ROUTEN_DAUER = "hermes_http_server_duration_milliseconds";
 const GRENZEN_MS = [10, 50, 100, 250, 500, 1000, 2500, 10_000];
+const ROUTEN_GRENZEN_MS = [10, 20, 30, ...GRENZEN_MS.slice(1)];
 const FREMDER_DIENST = "srv-fremd0123456789abcdef";
 export const JETZT_MS = 1_800_000_000_000;
 export const DIENSTE = Object.freeze({ test: STAGING_DIENST, produktion: PRODUKTION_DIENST, fremd: FREMDER_DIENST });
 export const UNERREICHBAR = "keine Antwort";
 
-export function anbieterReihen({ dienst, instanz = "a", anbieter = "telnyx", vorgang, aufrufe, lebtBisMs }) {
-  const labels = { instance: `${dienst}-68f8bd56b6-${instanz}`, job: "hermes", anbieter, vorgang };
+function dauerReihen({ metrik, grenzen, labels: eigene, dienst, instanz = "a", aufrufe, neustartMs, lebtBisMs }) {
+  const labels = { instance: `${dienst}-68f8bd56b6-${instanz}`, job: "hermes", ...eigene };
   const zeiten = aufrufe.map(({ umMs }) => umMs);
   const [ersterMs, endeMs] = [Math.min(...zeiten), lebtBisMs ?? Math.max(...zeiten) + LEBT_DANACH_MS];
   const zaehler = (wertVon) => (vorS) => {
     const umMs = JETZT_MS - vorS * MS_JE_S;
     if (umMs < ersterMs || umMs > endeMs) return undefined;
-    return aufrufe.reduce((summe, aufruf) => (aufruf.umMs <= umMs ? summe + aufruf.anzahl * wertVon(aufruf) : summe), 0);
+    const abMs = umMs >= neustartMs ? neustartMs : ersterMs;
+    return aufrufe.reduce((summe, aufruf) => (aufruf.umMs >= abMs && aufruf.umMs <= umMs ? summe + aufruf.anzahl * wertVon(aufruf) : summe), 0);
   };
-  const neu = (name, weitere, wertVon) => reiheSeit((JETZT_MS - ersterMs) / MS_JE_S, { name: `${DAUER}_${name}`, labels: { ...labels, ...weitere }, wertVor: zaehler(wertVon) });
+  const neu = (name, weitere, wertVon) => reiheSeit((JETZT_MS - ersterMs) / MS_JE_S, { name: `${metrik}_${name}`, labels: { ...labels, ...weitere }, wertVor: zaehler(wertVon) });
   return [
     neu("sum", {}, ({ ms }) => ms),
     neu("count", {}, () => 1),
-    ...[...GRENZEN_MS, Infinity].map((grenze) => neu("bucket", { le: grenze === Infinity ? "+Inf" : String(grenze) }, ({ ms }) => (ms <= grenze ? 1 : 0))),
+    ...[...grenzen, Infinity].map((grenze) => neu("bucket", { le: grenze === Infinity ? "+Inf" : String(grenze) }, ({ ms }) => (ms <= grenze ? 1 : 0))),
   ];
+}
+
+export function anbieterReihen({ anbieter = "telnyx", vorgang, ...angaben }) {
+  return dauerReihen({ ...angaben, metrik: ANBIETER_DAUER, grenzen: GRENZEN_MS, labels: { anbieter, vorgang } });
+}
+
+export function routenReihen({ aufruf, statusklasse = "2xx", ...angaben }) {
+  const [method, route] = aufruf.split(" ");
+  return dauerReihen({ ...angaben, metrik: ROUTEN_DAUER, grenzen: ROUTEN_GRENZEN_MS, labels: { method, route, status_class: statusklasse } });
 }
 
 export async function starteGrafana(t, reihen, stoerung = () => undefined) {
