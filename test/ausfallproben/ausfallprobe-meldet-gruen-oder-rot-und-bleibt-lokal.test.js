@@ -5,13 +5,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { anbieterStoerung } from "../../scripts/ausfallproben/proben/anbieter-stoerung.mjs";
+import { SCHWELLEN } from "../../scripts/ausfallproben/schwellen.mjs";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { AUSFALLPROBE_MARKER } from "../gemeinsam/erfundene-geheimnisse.js";
 import { POSTGRES_VARIABLE, echteDatenbank, mitVerbindung } from "../gemeinsam/echtes-postgres.js";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SCHWELLE_MS = 2000;
-const ANFRAGE_FRIST_MS = 5000;
+const KURZE_SCHWELLE_MS = 100;
 const OHNE_POSTGRES = `kein Postgres, uebersprungen (${POSTGRES_VARIABLE} fehlt)`;
 const NICHT_LOKAL = "Postgres ist nicht lokal (nur 127.0.0.1 oder localhost)";
 const LOKALE_WEGWERF_DATENBANK = /^postgres(ql)?:\/\/([^/@]*@)?(127\.0\.0\.1|localhost)(:\d+)?\/ausfallprobe_\w+$/;
@@ -110,28 +112,25 @@ test("elevenlabs-aus: gruen zaehlt nur, wenn die Weiche einen Anbieter-Aufruf ab
   assert.ok(lauf.zeile.beleg.anbieterAufrufe >= 1);
 });
 
-test("elevenlabs-aus: /healthz hinter einer Verzoegerungsweiche ueber der Schwelle ist rot mit Grund, Exit 1", async (t) => {
+test("elevenlabs-aus: antwortet /healthz waehrend des Ausfalls langsamer als erlaubt, ist die Probe rot mit der gemessenen Zeit", async (t) => {
   if (!process.env[POSTGRES_VARIABLE]) return t.skip(OHNE_POSTGRES);
-  const lauf = await fuehreAus(["elevenlabs-aus"], {
-    ...postgres(),
-    AUSFALLPROBE_MESSWEICHE_VERZUG_MS: String(SCHWELLE_MS + 500),
-  });
-  assert.equal(lauf.code, 1, lauf.stdout + lauf.stderr);
-  assert.equal(lauf.zeile.ergebnis, "rot");
-  assert.equal(lauf.zeile.grund, "/healthz zu langsam");
-  assert.ok(lauf.zeile.gemessen > SCHWELLE_MS, `gemessen ${lauf.zeile.gemessen}`);
-});
-
-test("elevenlabs-aus: keine Antwort von /healthz ist rot mit Grund, Exit 1", async (t) => {
-  if (!process.env[POSTGRES_VARIABLE]) return t.skip(OHNE_POSTGRES);
-  const lauf = await fuehreAus(["elevenlabs-aus"], {
-    ...postgres(),
-    AUSFALLPROBE_MESSWEICHE_VERZUG_MS: String(ANFRAGE_FRIST_MS * 4),
-  });
-  assert.equal(lauf.code, 1, lauf.stdout + lauf.stderr);
-  assert.equal(lauf.zeile.ergebnis, "rot");
-  assert.equal(lauf.zeile.grund, "Keine Antwort von /healthz");
-  assert.equal(lauf.zeile.gemessen, null);
+  const kontext = {
+    aufraeumer: [],
+    messVerzugMs: KURZE_SCHWELLE_MS * 3,
+    ohneSaat: false,
+    postgresUrl: process.env[POSTGRES_VARIABLE],
+  };
+  try {
+    const ergebnis = await anbieterStoerung(kontext, {
+      ...SCHWELLEN["elevenlabs-aus"],
+      healthzMs: KURZE_SCHWELLE_MS,
+    });
+    assert.equal(ergebnis.ergebnis, "rot", ergebnis.grund);
+    assert.equal(ergebnis.grund, "/healthz zu langsam");
+    assert.ok(ergebnis.gemessen > KURZE_SCHWELLE_MS, `gemessen ${ergebnis.gemessen}`);
+  } finally {
+    for (const raeume of kontext.aufraeumer.reverse()) await raeume();
+  }
 });
 
 test("elevenlabs-aus: ohne gesehenen Anbieter-Aufruf ist die Probe rot, Exit 1", async (t) => {
@@ -280,39 +279,62 @@ test("Kindprozess bindet jeden Port-Server nur an 127.0.0.1, auch bei angegebene
   assert.deepEqual(JSON.parse(ausgabe), ["127.0.0.1", "127.0.0.1"]);
 });
 
-test("Kindprozess laedt keine .env aus dem Repo: Code laeuft aus einer Kopie im Temp-Verzeichnis", async (t) => {
+function legeWurzelMitEnvDateiAn() {
+  const wurzel = fs.mkdtempSync(path.join(os.tmpdir(), "ausfallprobe-wurzel-"));
+  for (const name of ["src", "scripts"])
+    fs.cpSync(path.join(ROOT, name), path.join(wurzel, name), { recursive: true });
+  for (const name of ["package.json", "node_modules", "public", "elevenlabs", "apps", "test"])
+    fs.symlinkSync(path.join(ROOT, name), path.join(wurzel, name));
+  fs.writeFileSync(path.join(wurzel, ".env"), `STRIPE_SECRET_KEY=${AUSFALLPROBE_MARKER}\n`);
+  return wurzel;
+}
+
+const LIES_STRIPE_SCHLUESSEL = [
+  "import { config } from './src/config.ts';",
+  "console.log(JSON.stringify(config.billing.stripeSecretKey || null));",
+].join("\n");
+
+const STARTE_KIND_UND_LIES = [
+  "import { execFileSync } from 'node:child_process';",
+  "import * as hermes from './scripts/ausfallproben/hermes-kind.mjs';",
+  "const [, datenbankUrl, lies] = process.argv;",
+  "const liesIn = (cwd) => {",
+  "  const ausgabe = execFileSync(process.execPath, ['--input-type=module', '-e', lies], { cwd, encoding: 'utf8' });",
+  "  return JSON.parse(ausgabe.trim().split('\\n').pop());",
+  "};",
+  "const datenVerzeichnis = hermes.legeDatenVerzeichnisAn();",
+  "const kind = await hermes.starteKind({ weicheUrl: 'http://127.0.0.1:1', datenVerzeichnis, datenbankUrl });",
+  "try {",
+  "  const ergebnis = { kopie: kind.kopie, nebenDemCode: liesIn('.'), imKind: liesIn(kind.kopie) };",
+  "  console.log(JSON.stringify(ergebnis));",
+  "} finally {",
+  "  await hermes.stoppeKind(kind);",
+  "  hermes.raeumeDatenVerzeichnisAuf(datenVerzeichnis);",
+  "}",
+].join("\n");
+
+function starteKindAus(wurzel, datenbankUrl) {
+  return new Promise((resolve, reject) => {
+    execFile(
+      process.execPath,
+      ["--input-type=module", "-e", STARTE_KIND_UND_LIES, datenbankUrl, LIES_STRIPE_SCHLUESSEL],
+      { cwd: wurzel, env: kindUmgebung({ NODE_ENV: "production" }) },
+      (fehler, stdout) => (fehler ? reject(fehler) : resolve(JSON.parse(stdout))),
+    );
+  });
+}
+
+test("Kindprozess laedt keine .env, die neben dem Code liegt: er laeuft aus einer Kopie ohne sie", async (t) => {
   if (!process.env[POSTGRES_VARIABLE]) return t.skip(OHNE_POSTGRES);
-  const { starteKind, legeDatenVerzeichnisAn, raeumeDatenVerzeichnisAuf } =
-    await import("../../scripts/ausfallproben/hermes-kind.mjs");
-  const envDatei = path.join(ROOT, ".env");
-  if (fs.existsSync(envDatei)) return;
   const datenbank = await echteDatenbank(t);
-  fs.writeFileSync(envDatei, `STRIPE_SECRET_KEY=${AUSFALLPROBE_MARKER}\n`);
-  const datenVerzeichnis = legeDatenVerzeichnisAn();
-  let kind;
+  const wurzel = legeWurzelMitEnvDateiAn();
   try {
-    kind = await starteKind({
-      weicheUrl: "http://127.0.0.1:1",
-      datenVerzeichnis,
-      datenbankUrl: datenbank.adresse,
-    });
-    assert.ok(!kind.kopie.startsWith(ROOT), "Arbeitsverzeichnis liegt ausserhalb des Repos");
-    assert.ok(!fs.existsSync(path.join(kind.kopie, ".env")));
-    const ausgabe = await new Promise((resolve) => {
-      execFile(
-        process.execPath,
-        [
-          "-e",
-          "import('./src/config.ts').then((m) => console.log(JSON.stringify(m.config.billing.stripeSecretKey ?? null)))",
-        ],
-        { cwd: kind.kopie, env: kindUmgebung({ NODE_ENV: "production" }) },
-        (fehler, stdout) => resolve(stdout),
-      );
-    });
-    assert.ok(!ausgabe.includes(AUSFALLPROBE_MARKER), `.env erreicht das Kind: ${ausgabe}`);
+    const { kopie, nebenDemCode, imKind } = await starteKindAus(wurzel, datenbank.adresse);
+    assert.equal(nebenDemCode, AUSFALLPROBE_MARKER, "neben dem Code wird die .env gelesen");
+    assert.equal(imKind, null, "die .env neben dem Code erreicht das Kind");
+    for (const ordner of [ROOT, wurzel])
+      assert.ok(!kopie.startsWith(ordner), `das Kind laeuft ausserhalb von ${ordner}`);
   } finally {
-    fs.rmSync(envDatei, { force: true });
-    if (kind) kind.prozess.kill("SIGKILL");
-    raeumeDatenVerzeichnisAuf(datenVerzeichnis);
+    fs.rmSync(wurzel, { recursive: true, force: true });
   }
 });

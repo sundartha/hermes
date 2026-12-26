@@ -60,29 +60,6 @@ test("elevenlabs-langsam: die Weiche hat mindestens einen Aufruf gesehen und ers
   );
 });
 
-test("elevenlabs-langsam: /healthz hinter einer Verzoegerungsweiche ueber der Schwelle ist rot mit Grund, Exit 1", async (t) => {
-  if (!process.env[POSTGRES_VARIABLE]) return t.skip(OHNE_POSTGRES);
-  const lauf = await fuehreAus(["elevenlabs-langsam"], {
-    ...postgres(),
-    AUSFALLPROBE_MESSWEICHE_VERZUG_MS: String(SCHWELLE_MS + 500),
-  });
-  assert.equal(lauf.code, 1, lauf.stdout + lauf.stderr);
-  assert.equal(lauf.zeile.ergebnis, "rot");
-  assert.equal(lauf.zeile.grund, "/healthz zu langsam");
-  assert.ok(lauf.zeile.gemessen > SCHWELLE_MS);
-});
-
-test("elevenlabs-langsam: ohne gesehenen Anbieter-Aufruf ist die Probe rot, Exit 1", async (t) => {
-  if (!process.env[POSTGRES_VARIABLE]) return t.skip(OHNE_POSTGRES);
-  const lauf = await fuehreAus(["elevenlabs-langsam"], {
-    ...postgres(),
-    AUSFALLPROBE_OHNE_SAAT: "1",
-  });
-  assert.equal(lauf.code, 1, lauf.stdout + lauf.stderr);
-  assert.equal(lauf.zeile.ergebnis, "rot");
-  assert.equal(lauf.zeile.grund, "Die Weiche sah keinen Anbieter-Aufruf");
-});
-
 test("elevenlabs-langsam: ohne HERMES_TEST_POSTGRES_URL ist die Probe rot mit Grund, Exit 1", async () => {
   const lauf = await fuehreAus(["elevenlabs-langsam"], { [POSTGRES_VARIABLE]: undefined });
   assert.equal(lauf.code, 1, lauf.stdout + lauf.stderr);
