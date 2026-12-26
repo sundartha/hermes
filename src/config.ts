@@ -48,7 +48,7 @@ import { DEFAULT_STT_PROFILE } from "./begriffe/stt-profile.ts";
 import { EL_BEGRUESSUNGSLAUT_PFAD } from "./begriffe/anrufe.ts";
 import { LLM_PROVIDER } from "./begriffe/llm-provider.ts";
 import { MS_PER_DAY, MS_PER_MINUTE } from "./utils/timer.ts";
-import { merkeLogGeheimnisse } from "./log-maske.ts";
+import { merkeLogGeheimnisse } from "./utils/log-geheimnisse.ts";
 
 const __dirname = QUELLORDNER;
 const env: {

@@ -14,28 +14,100 @@ const VIELE = 200;
 const MIT_ANRUFEN = 12;
 const MIT_ANRUFEN_VIELE = 60;
 
-const kunde = (nr) => `t_8322_${String(nr).padStart(4, "0")}`;
+const KUNDE_BEGINN = "t_8322_";
+const kunde = (nr) => `${KUNDE_BEGINN}${String(nr).padStart(4, "0")}`;
 const absender = (nr) => `+49305558${String(nr).padStart(5, "0")}`;
 
-async function datenbankMitKunden(anzahl) {
+async function datenbankOeffnen() {
   const db = await pgliteAlsRolleOhneSuperuser();
   const runner = { withClient: (arbeit) => arbeit({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }) };
   await makePgStore(runner).init();
-  for (let nr = 0; nr < anzahl; nr += 1) {
-    await db.query("BEGIN");
-    await db.query("SELECT set_config('app.current_tenant', $1, true)", [kunde(nr)]);
-    await db.query("INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)", [kunde(nr)]);
-    await db.query("COMMIT");
-  }
-  const messend = zaehlend(runner);
+  const { rows } = await db.query(
+    `SELECT current_user AS rolle, string_agg(quote_ident(tablename), ', ') AS tabellen FROM pg_tables
+      WHERE schemaname = 'public' AND tablename NOT IN ('schema_migrations', 'nummer_lebend_zahl')`,
+  );
+  return { db, runner, ...rows[0] };
+}
+
+const datenbankFuerViele = await datenbankOeffnen();
+const datenbankFuerWenige = await datenbankOeffnen();
+const datenbankFuer = (anzahl) => (anzahl === VIELE ? datenbankFuerViele : datenbankFuerWenige);
+
+const dienstVerbindung = { db: datenbankFuerWenige.db, zaehler: { abfragen: 0 }, nachAbfrage: null };
+async function gezaehlt(abfrage) {
+  dienstVerbindung.zaehler.abfragen += 1;
+  const ergebnis = await abfrage();
+  if (dienstVerbindung.nachAbfrage) await dienstVerbindung.nachAbfrage();
+  return ergebnis;
+}
+poolAufPglite({
+  query: (text, werte) => gezaehlt(() => dienstVerbindung.db.query(text, werte)),
+  exec: (sql) => gezaehlt(() => dienstVerbindung.db.exec(sql)),
+});
+const { config } = await import("../../src/config.ts");
+Object.assign(config.store, pgSpeicherKonfiguration("postgres://hintergrundlaeufe.invalid/hermes"));
+const speicher = await import("../../src/store.js").then(oeffneSpeicherAn);
+
+async function alsBetreiber(db, sql, werte) {
+  const { rows } = await db.query("SELECT current_user AS rolle");
+  await db.query("RESET ROLE");
+  const ergebnis = await db.query(sql, werte);
+  await db.query(`SET ROLE ${rows[0].rolle}`);
+  return ergebnis.rows;
+}
+
+async function datenbankLeeren({ db, rolle, tabellen }) {
+  await db.exec("ROLLBACK");
+  await db.exec(`SET ROLE ${rolle};
+    TRUNCATE ${tabellen};
+    UPDATE nummer_lebend_zahl SET anzahl = 0;`);
+}
+
+async function datenbankMitKunden(anzahl) {
+  const datenbank = datenbankFuer(anzahl);
+  const { db } = datenbank;
+  await datenbankLeeren(datenbank);
+  const messend = zaehlend(datenbank.runner);
   const store = makePgStore(messend.runner);
   await store.init();
+  const kunden = Array.from({ length: anzahl }, (_, nr) => kunde(nr));
+  await alsBetreiber(db, "INSERT INTO tenant (id, status, idp_subject) SELECT id, 'active', id FROM unnest($1::text[]) AS id", [kunden]);
   const vergeben = { nr: 0 };
   const naechsterAbsender = () => {
     vergeben.nr += 1;
     return absender(vergeben.nr);
   };
-  return { db, store, runner: messend.runner, zaehler: messend.zaehler, naechsterAbsender };
+  return { db, store, anzahl, zaehler: messend.zaehler, naechsterAbsender };
+}
+
+async function kundenzahlPruefen(welt) {
+  const [{ zahl }] = await alsBetreiber(welt.db, "SELECT count(*)::int AS zahl FROM tenant WHERE starts_with(id, $1)", [KUNDE_BEGINN]);
+  assert.equal(zahl, welt.anzahl, "die Welt hat nicht die Kundenzahl, für die gemessen wird");
+}
+
+const NEUE_KENNUNG = "to_jsonb((zeile ->> 'id') || '_' || nr)";
+const BESTAND = {
+  call: NEUE_KENNUNG,
+  usage: NEUE_KENNUNG,
+  usage_event: NEUE_KENNUNG,
+  anruf_kosten: NEUE_KENNUNG,
+  action_item: NEUE_KENNUNG,
+  notification: NEUE_KENNUNG,
+  transcript_segment: "to_jsonb(nextval(pg_get_serial_sequence('transcript_segment', 'id')))",
+};
+
+async function bestandVomErstenKundenAufAlleKopieren(welt, bestandAnlegen) {
+  const { id: callId } = await bestandAnlegen(kunde(0));
+  for (const [tabelle, neueKennung] of Object.entries(BESTAND))
+    await alsBetreiber(
+      welt.db,
+      `INSERT INTO ${tabelle}
+        SELECT kopie.* FROM (SELECT to_jsonb(t) AS zeile FROM ${tabelle} t WHERE tenant_id = $1) AS vorlage
+        CROSS JOIN unnest($3::text[]) WITH ORDINALITY AS ziel (kunde, nr)
+        CROSS JOIN LATERAL jsonb_populate_record(NULL::${tabelle},
+          replace(zeile::text, $2, $2 || '_' || nr)::jsonb || jsonb_build_object('id', ${neueKennung}, 'tenant_id', kunde, 'stream_token', (zeile ->> 'stream_token') || '_' || nr)) AS kopie`,
+      [kunde(0), callId, Array.from({ length: welt.anzahl - 1 }, (_, nr) => kunde(nr + 1))],
+    );
 }
 
 async function anrufAnlegen(welt, tenantId) {
@@ -54,6 +126,7 @@ async function sichtbareAnrufeOhneKontext(db) {
 }
 
 async function laufendeAnrufeLesen(welt) {
+  await kundenzahlPruefen(welt);
   await ohneKontext(welt.db);
   return abfragenWaehrend(welt.zaehler, () => welt.store.aktiveAnrufeAlle());
 }
@@ -65,8 +138,7 @@ async function vierLaufendeAnrufe(kundenZahl) {
   erwartet.push(await anrufAnlegen(welt, kunde(5)));
   erwartet.push(await anrufAnlegen(welt, kunde(5)));
   erwartet.push(await anrufAnlegen(welt, kunde(9)));
-  const beendet = await anrufAnlegen(welt, kunde(7));
-  await welt.store.endCallRecord(beendet.id);
+  for (const nr of [5, 7]) await welt.store.endCallRecord((await anrufAnlegen(welt, kunde(nr))).id);
   return { welt, erwartet };
 }
 
@@ -153,25 +225,21 @@ const vorspannAnlegen = (welt, { tenantId, callId, ablauf }) =>
 const vorspannZeilen = async (welt, tenantId) =>
   (await imKunden(welt.db, tenantId, ["SELECT call_id FROM vorspann_zustand ORDER BY call_id"])).map((zeile) => zeile.call_id);
 
-const dienstVerbindung = { db: await pgliteAlsRolleOhneSuperuser(), zaehler: { abfragen: 0 }, nachAbfrage: null };
-async function gezaehlt(abfrage) {
-  dienstVerbindung.zaehler.abfragen += 1;
-  const ergebnis = await abfrage();
-  if (dienstVerbindung.nachAbfrage) await dienstVerbindung.nachAbfrage();
-  return ergebnis;
-}
-poolAufPglite({
-  query: (text, werte) => gezaehlt(() => dienstVerbindung.db.query(text, werte)),
-  exec: (sql) => gezaehlt(() => dienstVerbindung.db.exec(sql)),
-});
-const { config } = await import("../../src/config.ts");
-Object.assign(config.store, pgSpeicherKonfiguration("postgres://hintergrundlaeufe.invalid/hermes"));
-const speicher = await import("../../src/store.js").then(oeffneSpeicherAn);
-
 async function imDienst(welt, lauf) {
   await ohneKontext(welt.db);
   dienstVerbindung.db = welt.db;
   return abfragenWaehrend(dienstVerbindung.zaehler, lauf);
+}
+
+const beideWelten = async (aufbauen) => [await aufbauen(WENIGE), await aufbauen(VIELE)];
+
+async function gleichVieleAbfragen(welten, lauf, womit) {
+  const ersterLaufBesuchtJedenKunden = lauf;
+  for (const welt of welten) await ersterLaufBesuchtJedenKunden(welt);
+  for (const welt of welten) await kundenzahlPruefen(welt);
+  const [wenige, viele] = [await lauf(welten[0]), await lauf(welten[1])];
+  assert.equal(viele.abfragen, wenige.abfragen, `${womit}: bei ${WENIGE} und bei ${VIELE} Kunden`);
+  return [wenige.ergebnis, viele.ergebnis];
 }
 
 const vorspannAufraeumen = (welt) => imDienst(welt, () => speicher.vorspannZustand.raeumeAbgelaufene());
@@ -185,26 +253,15 @@ const nummerAnlegen = (welt, { tenantId, e164, status }) =>
 const nummernPruefen = (welt) => imDienst(welt, () => speicher.nummernVorhanden());
 
 test("Vorspann-Aufräumen: ohne Vorspann-Zeile braucht der Lauf bei 10 und bei 200 Kunden gleich viele Abfragen", async () => {
-  const wenigeWelt = await datenbankWieNachStartAufBestand(WENIGE);
-  const vieleWelt = await datenbankWieNachStartAufBestand(VIELE);
-  await vorspannAufraeumen(wenigeWelt);
-  await vorspannAufraeumen(vieleWelt);
-  const wenige = await vorspannAufraeumen(wenigeWelt);
-  const viele = await vorspannAufraeumen(vieleWelt);
-  assert.equal(viele.abfragen, wenige.abfragen, `bei ${WENIGE} und bei ${VIELE} Kunden ohne Vorspann-Zeile`);
+  await gleichVieleAbfragen(await beideWelten(datenbankWieNachStartAufBestand), vorspannAufraeumen, "ohne Vorspann-Zeile");
 });
 
 test("Vorspann-Aufräumen: Kunden, deren Vorspann noch nicht abgelaufen ist, kosten den Lauf keine Abfrage", async () => {
-  const wenigeWelt = await datenbankWieNachStartAufBestand(WENIGE);
-  const vieleWelt = await datenbankWieNachStartAufBestand(VIELE);
-  for (const welt of [wenigeWelt, vieleWelt]) {
+  const welten = await beideWelten(datenbankWieNachStartAufBestand);
+  for (const welt of welten)
     for (const nr of [1, 4, 8]) await vorspannAnlegen(welt, { tenantId: kunde(nr), callId: `vs_kuenftig_${nr}`, ablauf: "1 hour" });
-    await vorspannAufraeumen(welt);
-  }
-  const wenige = await vorspannAufraeumen(wenigeWelt);
-  const viele = await vorspannAufraeumen(vieleWelt);
-  assert.equal(viele.abfragen, wenige.abfragen, `bei ${WENIGE} und bei ${VIELE} Kunden, von denen 3 einen künftigen Vorspann haben`);
-  for (const nr of [1, 4, 8]) assert.deepEqual(await vorspannZeilen(vieleWelt, kunde(nr)), [`vs_kuenftig_${nr}`]);
+  await gleichVieleAbfragen(welten, vorspannAufraeumen, "3 Kunden mit künftigem Vorspann");
+  for (const nr of [1, 4, 8]) assert.deepEqual(await vorspannZeilen(welten[1], kunde(nr)), [`vs_kuenftig_${nr}`]);
 });
 
 test("Vorspann-Aufräumen: der Lauf löscht nur Abgelaufenes und später die künftige Zeile, ohne dass der Kunde noch etwas tut", async () => {
@@ -230,30 +287,19 @@ test("Vorspann-Aufräumen: der Lauf löscht nur Abgelaufenes und später die kü
 });
 
 test("Startprüfung: ohne Nummer antwortet sie bei 10 und bei 200 Kunden mit gleich vielen Abfragen und false", async () => {
-  const wenigeWelt = await datenbankWieNachStartAufBestand(WENIGE);
-  const vieleWelt = await datenbankWieNachStartAufBestand(VIELE);
-  await nummernPruefen(wenigeWelt);
-  await nummernPruefen(vieleWelt);
-  const wenige = await nummernPruefen(wenigeWelt);
-  const viele = await nummernPruefen(vieleWelt);
-  assert.equal(wenige.ergebnis, false);
-  assert.equal(viele.ergebnis, false);
-  assert.equal(viele.abfragen, wenige.abfragen, `bei ${WENIGE} und bei ${VIELE} Kunden ohne Nummer`);
+  const antworten = await gleichVieleAbfragen(await beideWelten(datenbankWieNachStartAufBestand), nummernPruefen, "ohne Nummer");
+  assert.deepEqual(antworten, [false, false]);
 });
 
 test("Startprüfung: hat ein Kunde eine Nummer, auch eine freigegebene, ist die Antwort true, egal wie viele Kunden es gibt", async () => {
   for (const status of ["active", "released"]) {
-    const wenigeWelt = await datenbankWieNachStartAufBestand(WENIGE);
-    const vieleWelt = await datenbankWieNachStartAufBestand(VIELE);
-    for (const welt of [wenigeWelt, vieleWelt]) {
+    const welten = await beideWelten(datenbankWieNachStartAufBestand);
+    for (const welt of welten) {
       await nummernPruefen(welt);
       await nummerAnlegen(welt, { tenantId: kunde(7), e164: "+4930555800777", status });
     }
-    const wenige = await nummernPruefen(wenigeWelt);
-    const viele = await nummernPruefen(vieleWelt);
-    assert.equal(wenige.ergebnis, true, `Nummer mit Status ${status} bei ${WENIGE} Kunden`);
-    assert.equal(viele.ergebnis, true, `Nummer mit Status ${status} bei ${VIELE} Kunden`);
-    assert.equal(viele.abfragen, wenige.abfragen, `Nummer mit Status ${status}: bei ${WENIGE} und bei ${VIELE} Kunden`);
+    const antworten = await gleichVieleAbfragen(welten, nummernPruefen, `Nummer mit Status ${status}`);
+    assert.deepEqual(antworten, [true, true], `Nummer mit Status ${status}`);
   }
 });
 
@@ -298,32 +344,26 @@ async function kostenLaeufeAufwaermen(welt, jetzt) {
 
 async function welteMitErledigtenAnrufen(anzahl) {
   const welt = await datenbankWieNachStartAufBestand(anzahl);
-  for (let nr = 0; nr < anzahl; nr += 1) await kostenAblegen(welt, await beendeterAnruf(welt, kunde(nr), iso(T - STUNDE_MS)));
+  await bestandVomErstenKundenAufAlleKopieren(welt, async (tenantId) => {
+    const call = await beendeterAnruf(welt, tenantId, iso(T - STUNDE_MS));
+    await kostenAblegen(welt, call);
+    return call;
+  });
   return welt;
 }
 
 const offen = (zeilen) => zeilen.map((zeile) => [zeile.tenantId, zeile.id]);
 
 test("Anrufkosten und KI-Kosten: bei 10 und bei 200 Kunden mit je einem erledigten Anruf brauchen beide Läufe gleich viele Abfragen", async (t) => {
-  const wenigeWelt = await welteMitErledigtenAnrufen(WENIGE);
-  const vieleWelt = await welteMitErledigtenAnrufen(VIELE);
+  const welten = await beideWelten(welteMitErledigtenAnrufen);
 
   await t.test("offene KI-Kosten: ohne Vermerk gleich viele Abfragen", async () => {
-    await offeneKiLesen(wenigeWelt);
-    await offeneKiLesen(vieleWelt);
-    const wenige = await offeneKiLesen(wenigeWelt);
-    const viele = await offeneKiLesen(vieleWelt);
-    assert.deepEqual([wenige.ergebnis, viele.ergebnis], [[], []]);
-    assert.equal(viele.abfragen, wenige.abfragen, `offene KI-Kosten bei ${WENIGE} und bei ${VIELE} Kunden ohne Vermerk`);
+    assert.deepEqual(await gleichVieleAbfragen(welten, offeneKiLesen, "offene KI-Kosten ohne Vermerk"), [[], []]);
   });
 
   await t.test("offene Anrufkosten: mit erledigtem Anruf gleich viele Abfragen", async () => {
-    await offeneKostenLesen(wenigeWelt, T);
-    await offeneKostenLesen(vieleWelt, T);
-    const wenige = await offeneKostenLesen(wenigeWelt, T);
-    const viele = await offeneKostenLesen(vieleWelt, T);
-    assert.deepEqual([wenige.ergebnis, viele.ergebnis], [[], []]);
-    assert.equal(viele.abfragen, wenige.abfragen, `offene Anrufkosten bei ${WENIGE} und bei ${VIELE} Kunden mit erledigtem Anruf`);
+    const offeneKosten = (welt) => offeneKostenLesen(welt, T);
+    assert.deepEqual(await gleichVieleAbfragen(welten, offeneKosten, "offene Anrufkosten mit erledigtem Anruf"), [[], []]);
   });
 });
 
@@ -415,13 +455,6 @@ test("KI-Kosten: ein Vermerk kommt wie heute im Lauf, nach dem Ablegen nicht meh
   assert.deepEqual(danach.ergebnis, []);
   assert.equal(danach.abfragen, leer.abfragen, "der Kunde wird nicht mehr besucht");
 });
-
-async function alsBetreiber(db, sql, werte) {
-  const { rows } = await db.query("SELECT current_user AS rolle");
-  await db.query("RESET ROLE");
-  await db.query(sql, werte);
-  await db.query(`SET ROLE ${rows[0].rolle}`);
-}
 
 async function laufMitEinschub({ welt, lauf, nachAbfrage, einschub }) {
   const stand = { abfragen: 0, eingeschoben: nachAbfrage === 0 };
@@ -524,26 +557,18 @@ async function gesprochenerAnruf(welt, { tenantId, endeIso, ereignis = true }) {
 
 async function welteMitAbgerechnetenAnrufen(anzahl) {
   const welt = await datenbankWieNachStartAufBestand(anzahl);
-  for (let nr = 0; nr < anzahl; nr += 1)
-    await welt.store.markBilled(
-      (await gesprochenerAnruf(welt, { tenantId: kunde(nr), endeIso: iso(T - STUNDE_MS) })).id,
-    );
+  await bestandVomErstenKundenAufAlleKopieren(welt, async (tenantId) => {
+    const call = await gesprochenerAnruf(welt, { tenantId, endeIso: iso(T - STUNDE_MS) });
+    await welt.store.markBilled(call.id);
+    return call;
+  });
   return welt;
 }
 
 test("Sprachminuten: bei 10 und bei 200 Kunden mit je einem abgerechneten Anruf braucht der Nachbuchlauf gleich viele Abfragen", async () => {
-  const wenigeWelt = await welteMitAbgerechnetenAnrufen(WENIGE);
-  const vieleWelt = await welteMitAbgerechnetenAnrufen(VIELE);
-  await offeneSprachminutenLesen(wenigeWelt, T);
-  await offeneSprachminutenLesen(vieleWelt, T);
-  const wenige = await offeneSprachminutenLesen(wenigeWelt, T);
-  const viele = await offeneSprachminutenLesen(vieleWelt, T);
-  assert.deepEqual([wenige.ergebnis, viele.ergebnis], [[], []]);
-  assert.equal(
-    viele.abfragen,
-    wenige.abfragen,
-    `offene Sprachminuten bei ${WENIGE} und bei ${VIELE} Kunden mit abgerechnetem Anruf`,
-  );
+  const sprachminuten = (welt) => offeneSprachminutenLesen(welt, T);
+  const offene = await gleichVieleAbfragen(await beideWelten(welteMitAbgerechnetenAnrufen), sprachminuten, "offene Sprachminuten mit abgerechnetem Anruf");
+  assert.deepEqual(offene, [[], []]);
 });
 
 test("Sprachminuten: der Lauf liefert offene Anrufe wie heute, nach markBilled nicht mehr, und lässt die Kunden los", async () => {
@@ -651,18 +676,8 @@ const berichtLesen = (welt) =>
 const berichtAnrufe = (calls) => calls.map((call) => [call.tenantId, call.id]);
 
 test("Bericht: ohne Anruf braucht der Bericht bei 10 und bei 200 Kunden gleich viele Abfragen", async () => {
-  const wenigeWelt = await datenbankWieNachStartAufBestand(WENIGE);
-  const vieleWelt = await datenbankWieNachStartAufBestand(VIELE);
-  await berichtLesen(wenigeWelt);
-  await berichtLesen(vieleWelt);
-  const wenige = await berichtLesen(wenigeWelt);
-  const viele = await berichtLesen(vieleWelt);
-  assert.deepEqual([wenige.ergebnis, viele.ergebnis], [[], []]);
-  assert.equal(
-    viele.abfragen,
-    wenige.abfragen,
-    `Bericht bei ${WENIGE} und bei ${VIELE} Kunden ohne Anruf`,
-  );
+  const berichte = await gleichVieleAbfragen(await beideWelten(datenbankWieNachStartAufBestand), berichtLesen, "Bericht ohne Anruf");
+  assert.deepEqual(berichte, [[], []]);
 });
 
 test("Bericht: er liefert alle Anrufe nach Kunde und neueste zuerst, und nach der Aufbewahrung wird ein Kunde ohne Anruf nicht mehr besucht", async () => {
@@ -781,21 +796,20 @@ const bestandVon = async (welt, tenantId) => {
 
 async function welteMitFrischemBestand(anzahl) {
   const welt = await datenbankWieNachStartAufBestand(anzahl);
-  for (let nr = 0; nr < anzahl; nr += 1) await postfachAmAnruf(welt, await jetztBeendeterAnruf(welt, kunde(nr)));
+  await bestandVomErstenKundenAufAlleKopieren(welt, async (tenantId) => {
+    const call = await jetztBeendeterAnruf(welt, tenantId);
+    await postfachAmAnruf(welt, call);
+    return call;
+  });
   return welt;
 }
 
 test("Aufbewahrung: bei 10 und bei 200 Kunden mit je einem frischen Anruf, Aktionspunkt und einer Meldung braucht der Lauf gleich viele Abfragen", async () => {
   steuereTestUhr({ art: "anhalten" });
-  const wenigeWelt = await welteMitFrischemBestand(WENIGE);
-  const vieleWelt = await welteMitFrischemBestand(VIELE);
-  await aufbewahren(wenigeWelt);
-  await aufbewahren(vieleWelt);
-  const wenige = await aufbewahren(wenigeWelt);
-  const viele = await aufbewahren(vieleWelt);
-  assert.deepEqual([geloescht(wenige.ergebnis), geloescht(viele.ergebnis)], [nichtsGeloescht, nichtsGeloescht]);
-  assert.equal(viele.abfragen, wenige.abfragen, `Aufbewahrung bei ${WENIGE} und bei ${VIELE} Kunden mit frischem Bestand`);
-  const { anrufe, ...rest } = await bestandVon(vieleWelt, kunde(VIELE - 1));
+  const welten = await beideWelten(welteMitFrischemBestand);
+  const ergebnisse = await gleichVieleAbfragen(welten, aufbewahren, "Aufbewahrung mit frischem Bestand");
+  assert.deepEqual(ergebnisse.map(geloescht), [nichtsGeloescht, nichtsGeloescht]);
+  const { anrufe, ...rest } = await bestandVon(welten[1], kunde(VIELE - 1));
   assert.equal(anrufe.length, 1, "der frische Anruf bleibt");
   assert.deepEqual(rest, { punkte: 1, meldungen: 1, transkripte: 0, belege: 0 }, "frischer Punkt und frische Meldung bleiben");
 });
@@ -914,22 +928,18 @@ const transkripteAufraeumen = (welt) => imDienst(welt, () => speicher.transkript
 
 async function welteMitFrischemTranskript(anzahl) {
   const welt = await datenbankWieNachStartAufBestand(anzahl);
-  for (let nr = 0; nr < anzahl; nr += 1) {
-    const call = await laufenderAnruf(welt, kunde(nr));
+  await bestandVomErstenKundenAufAlleKopieren(welt, async (tenantId) => {
+    const call = await laufenderAnruf(welt, tenantId);
     await welt.store.addTranscript(call.id, "agent", "Guten Tag, hier spricht ein KI-Assistent.");
     await welt.store.endCallRecord(call.id);
-  }
+    return call;
+  });
   return welt;
 }
 
 test("Transkript-Lauf: bei 10 und bei 200 Kunden mit je einem frisch beendeten Anruf, dessen Transkript noch nicht fällig ist, braucht der Lauf gleich viele Abfragen und löscht nichts", async () => {
   steuereTestUhr({ art: "anhalten" });
-  const wenigeWelt = await welteMitFrischemTranskript(WENIGE);
-  const vieleWelt = await welteMitFrischemTranskript(VIELE);
-  await transkripteAufraeumen(wenigeWelt);
-  await transkripteAufraeumen(vieleWelt);
-  const wenige = await transkripteAufraeumen(wenigeWelt);
-  const viele = await transkripteAufraeumen(vieleWelt);
-  assert.equal(viele.abfragen, wenige.abfragen, `Transkript-Lauf bei ${WENIGE} und bei ${VIELE} Kunden mit nicht fälligem Transkript`);
-  assert.equal((await bestandVon(vieleWelt, kunde(VIELE - 1))).transkripte, 1, "das noch nicht fällige Transkript bleibt");
+  const welten = await beideWelten(welteMitFrischemTranskript);
+  await gleichVieleAbfragen(welten, transkripteAufraeumen, "Transkript-Lauf mit nicht fälligem Transkript");
+  assert.equal((await bestandVon(welten[1], kunde(VIELE - 1))).transkripte, 1, "das noch nicht fällige Transkript bleibt");
 });

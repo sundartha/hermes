@@ -37,7 +37,7 @@ services:
       - key: BREVO_API_KEY
         sync: false
       - key: CLAUDE_MODEL
-        value: "claude-haiku-4-5"
+        value: "claude-haiku-5-5"
       - key: CONSULT_ENABLED
         value: "true"
       - key: DASHBOARD_PASSWORD
@@ -143,7 +143,7 @@ services:
       - key: PRECALL_BRIEFING_ENABLED
         value: "false"
       - key: PRECALL_BRIEFING_MODEL
-        value: "claude-haiku-4-5"
+        value: "claude-haiku-5-5"
       - key: PROVIDER_TO_BUCKET_RATE_MICRO
         value: "920000"
       - key: PROVISIONING_COUNTRY
