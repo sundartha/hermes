@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { fuehreStagingLastlaufAus, meldeLauf } from "../../scripts/last/staging.mjs";
 import { STAGING_ADRESSE, STAGING_DIENST } from "../../scripts/last/ziel.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
+import { DATENBANK_ADRESSE, gestellterBestand } from "./bestand-welt.js";
 import { baueErsatz } from "./ersatz-attrappe.js";
 
 const K6_ATTRAPPE = fileURLToPath(new URL("./k6-attrappe-kundenweg.mjs", import.meta.url));
@@ -150,7 +151,8 @@ export async function laufe(t, { art = "grenzen", kunden = NORMALE_KUNDEN, faell
   });
   try {
     const lauf = await fuehreStagingLastlaufAus({
-      umgebung: { ...UMGEBUNG, ART: art },
+      umgebung: { ...UMGEBUNG, ...(art === "grenzen" ? {} : { STAGING_DATENBANK_URL: DATENBANK_ADRESSE }), ART: art },
+      oeffneDatenbank: gestellterBestand(),
       abfrage: baueAbfrage(antworten),
       jetztMs: () => (existsSync(protokoll) ? START_MS + LAUFZEIT_S * MS_JE_SEKUNDE : START_MS),
       k6Befehl: [process.execPath, K6_ATTRAPPE, JSON.stringify(welt)],

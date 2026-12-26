@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
+import { DATENBANK_ADRESSE } from "./bestand-welt.js";
 import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 
 const pfad = (name) => fileURLToPath(new URL(name, import.meta.url));
@@ -41,6 +42,7 @@ async function stresslauf(t, metrikPort) {
     STAGING_STATUS_TOKEN: "status-token-nur-im-test-0123456789abcdef",
     STAGING_ERSATZ_ZUGANG: ERSATZ_ZUGANG_TESTWERT,
     STAGING_ERSATZ_ADRESSE: "https://ersatz-last.example.invalid",
+    STAGING_DATENBANK_URL: DATENBANK_ADRESSE,
     STAGING_METRIK_URL: `http://metriken.example.invalid:${metrikPort}`,
     STAGING_METRIK_TOKEN: "metrik-token-nur-im-test",
     GITHUB_SHA: "0123456789abcdef0123456789abcdef01234567",

@@ -84,6 +84,42 @@
   font-size: max(0.4em, 9px);
 }
 
+.saal .marke img.unterwegs {
+  visibility: hidden;
+}
+
+/* Der Flügel unterwegs, so groß wie im Logo am Rechner. scripts/bezahlen/fluegel.js setzt ihn an seinen Platz. */
+.flieger {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 9;
+  width: 2.2rem;
+  pointer-events: none;
+}
+
+.flieger img {
+  display: block;
+  width: 100%;
+  height: auto;
+  transform-origin: 20% 90%;
+  filter: drop-shadow(0.0625rem 0.1875rem 0.1875rem rgba(44, 17, 24, 0.6));
+}
+
+.flieger.fliegt img {
+  animation: fluegelschlag 0.17s ease-in-out infinite alternate;
+}
+
+@keyframes fluegelschlag {
+  from {
+    transform: rotate(-20deg);
+  }
+
+  to {
+    transform: rotate(16deg) scaleX(0.78);
+  }
+}
+
 @media (max-width: 479px) {
   .saal .marke small {
     display: none;

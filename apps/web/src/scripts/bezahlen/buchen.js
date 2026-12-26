@@ -1,6 +1,7 @@
 import { ApiError, HTTP_FORBIDDEN, HTTP_UNAUTHORIZED, confirmCheckoutReady, startCheckoutSession } from "../../lib/api.js";
 import { fuelleText, t } from "../../lib/i18n.js";
 import { ladeStripe, stripeAussehen } from "../../lib/stripe-laden.js";
+import { meldeFokusWieEinEigenesFeld } from "./benutzung.js";
 import { fuehrtVomKaufWeg, nachAblehnung } from "./hindernisse.js";
 import { bereiteFormularVor, melde } from "./kaufformular.js";
 import { anmeldeAdresse, gewaehlterTarif, zeichneTarif } from "./seite.js";
@@ -79,11 +80,6 @@ async function bezahle(kauf, angaben) {
   if (kauf.verworfen()) return false;
   if (ablehnung) return nachAblehnung(ablehnung, { kauf, ansicht: kauf.ansicht, neueKasse: () => buchen(kauf.ansicht) });
   return bestaetige(kauf, angaben, gezeigt);
-}
-
-function meldeFokusWieEinEigenesFeld(zahlungsfeld, ort) {
-  zahlungsfeld.on("focus", () => ort.dispatchEvent(new FocusEvent("focusin", { bubbles: true })));
-  zahlungsfeld.on("blur", () => ort.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
 }
 
 let verwerfeKasse = () => {};
