@@ -8,16 +8,18 @@ import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { vorspannMandantenUmgebung, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
-import { mcpPost, postTelnyxIncoming, readToolResult, seedState, startIdp, toolCall } from "../helpers.js";
+import { initBindungsKoerper } from "../_iel-inbound-harness.js";
+import { EL_INBOUND_ACCESS_BOOT_ENV, mcpPost, postTelnyxIncoming, readToolResult, seedState, startIdp, toolCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const GRENZE = { timeout: 120_000 };
 const HTTP_OK = 200;
 const AUFTRAG = "Tisch fuer zwei reservieren (hoechstens zwei eingehend)";
 const ABWEISUNG = /<Say [^>]*>This line is currently unavailable\. Please try again later\. Goodbye\.<\/Say>\s*<Hangup\/>\s*<\/Response>\s*$/;
-const KUNDEN_ANZAHL = 9;
+const KUNDEN_ANZAHL = 10;
 const OHNE_MINUTEN = "t_zwei_ohne_minuten";
 const GENUG_PLAETZE = "80";
+const AGENT_ID = "agent_zwei_je_kunde";
 
 const kundeVon = (index) => `t_zwei_${index}`;
 const KUNDEN = Array.from({ length: KUNDEN_ANZAHL }, (_, index) => kundeVon(index));
@@ -52,6 +54,7 @@ before(async () => {
       MCP_AUTH: "oauth",
       OAUTH_ISSUER_URL: umgebung.idp.issuer,
       ELEVENLABS_PLAETZE: GENUG_PLAETZE,
+      ELEVENLABS_AGENT_ID: AGENT_ID,
       METRIKEN_OTLP_URL: umgebung.empfaenger.url,
       METRIKEN_OTLP_TOKEN: OTLP_MESSWERTE_TOKEN,
       METRIKEN_INTERVALL_MS: "50",
@@ -108,6 +111,24 @@ async function telnyxMeldetEnde(callSid) {
   return antwort.status;
 }
 
+const ANRUF_SQL = "SELECT stream_token, elevenlabs_conversation_id FROM call WHERE twilio_sid = $1";
+
+async function elevenLabsVerbindet(kunde, callSid) {
+  const anruf = async () => {
+    const { rows } = await umgebung.srv.sql(ANRUF_SQL, [callSid]);
+    return rows[0];
+  };
+  const conversationId = `conv_${callSid}`;
+  const { stream_token: bindung } = await anruf();
+  const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}/webhooks/elevenlabs/init`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-hermes-init-token": EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INIT_WEBHOOK_TOKEN },
+    body: JSON.stringify({ ...initBindungsKoerper({ bindung, agentId: AGENT_ID, conversationId }), called_number: nummerVon(kunde) }),
+  });
+  assert.equal(antwort.status, HTTP_OK, `Vorbedingung: ElevenLabs verbindet das Gespraech: ${await antwort.text()}`);
+  assert.equal((await anruf()).elevenlabs_conversation_id, conversationId, "Vorbedingung: der Anruf ist mit dem Gespraech verbunden");
+}
+
 const rufeAusgehendAn = async (kunde, to) => {
   const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls`, {
     method: "POST",
@@ -144,6 +165,16 @@ test("Endet einer der zwei Anrufe, wird genau ein weiterer eingehender Anruf ang
   await wirdAbgewiesen(kunde, "solange beide laufen");
   assert.equal(await telnyxMeldetEnde(erster), HTTP_OK);
   await wirdAngenommen(kunde, "nach dem Ende des ersten Anrufs ist ein Platz frei");
+  await wirdAbgewiesen(kunde, "danach laufen wieder zwei");
+});
+
+test("Legt einer von zwei Anrufern auf, die mit dem ElevenLabs-Agenten sprechen, wird sofort genau ein weiterer Anruf angenommen, auch ohne Ergebnis von ElevenLabs", GRENZE, async () => {
+  const kunde = neuerKunde();
+  const laufende = await mitZweiLaufenden(kunde);
+  for (const callSid of laufende) await elevenLabsVerbindet(kunde, callSid);
+  await wirdAbgewiesen(kunde, "solange beide sprechen");
+  assert.equal(await telnyxMeldetEnde(laufende[0]), HTTP_OK);
+  await wirdAngenommen(kunde, "nach dem Auflegen des ersten Anrufers ist ein Platz frei");
   await wirdAbgewiesen(kunde, "danach laufen wieder zwei");
 });
 
