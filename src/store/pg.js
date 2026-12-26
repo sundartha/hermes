@@ -42,7 +42,7 @@ import { macheAnrufePosteingangSql } from "./posteingang-anrufe-sql.ts";
 import { macheAktionspunkteSql } from "./posteingang-sql.ts";
 import { macheRueckfrageSql } from "./rueckfrage-sql.js";
 import { macheMandantAnleger } from "./mandant-anlegen-sql.ts";
-import { macheMandantSql, SPALTE_JE_SCHLUESSEL } from "./mandant-sql.js";
+import { ABO_SPALTEN, aboLesungAus, macheMandantSql, SPALTE_JE_SCHLUESSEL } from "./mandant-sql.js";
 import { assertKnownPlanSlugIfSet } from "./zustand/mandant.ts";
 import { macheKundeSql, kontextAusKunde } from "./kunde-sql.ts";
 import { macheKalenderSql } from "./kalender-sql.js";
@@ -142,7 +142,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
   const optionen = { runner, schreiber, fristMs: einstellungenFristMs };
   const anrufpause = macheAnrufpauseSql(optionen);
   const mandant = macheMandantSql(optionen);
-  const kunde = macheKundeSql({ runner, schreiber, spalteJeFeld: STAMMDATEN_SPALTEN, fristMs: einstellungenFristMs });
+  const kunde = macheKundeSql({ runner, schreiber, spalteJeFeld: STAMMDATEN_SPALTEN, aboSpalten: ABO_SPALTEN, aboLesungAus, fristMs: einstellungenFristMs });
   const ausfallSql = macheAusfallSql(optionen);
   const nummernSql = macheNummernSql({ freigabeSql: NUMMER_FREIGEBEN_SQL, ...optionen, belegSql: TRUNK_BELEG_SQL, stammdatenSpalten: STAMMDATEN_SPALTEN, kennung, anleger });
   const nummernkaufSql = { ...macheNummernkaufAnspruch(schreiber), ...macheNummernkaufSchreiben(schreiber, zeileZuNummer), ...macheErsatzAnfordern(schreiber, zeileZuNummer) };
@@ -761,6 +761,7 @@ function mandantEinstellungenMethoden(kontext) {
     identitaetSetzenFallsLeer: (tenantId, identitaet) => kunde.identitaetSetzenFallsLeer(tenantId, identitaet),
 
     kunde: (tenantId) => kunde.lesen(tenantId),
+    kundeMitAbo: (tenantId) => kunde.lesenMitAbo(tenantId),
     kundeOderRueckfall: (tenantId) => kunde.lesenOderRueckfall(tenantId),
 
     setPrivateNumber: (tenantId, raw) => kunde.privateNummerSetzen(tenantId, raw),
@@ -830,7 +831,6 @@ function verwaltungMethoden({ wache, schreibvorgaenge, runner, anrufe, anrufExpo
         tenantId,
         exportedAt: jetztDatum().toISOString(),
         calls: gelesen,
-        privateNumber: (await kunde.lesen(tenantId)).privateNumber,
         actionItems: actionItems.filter((punkt) => callIds.has(punkt.callId)),
         notifications: notifications.filter((meldung) => callIds.has(meldung.callId)),
       };

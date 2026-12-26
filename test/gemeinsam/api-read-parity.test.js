@@ -25,6 +25,7 @@ const FUTURE = "2999-01-01T00:00:00.000Z";
 const PAST = "2000-01-01T00:00:00.000Z";
 const MOCK_RESERVATION_CENTS = 60;
 const MOCK_USAGE_CALLS = 3;
+const PRIVATE_NUMMER = "+4915112345678";
 const SLICE_OVERFLOW = 20;
 
 function makeCall(id, tenantId) {
@@ -59,6 +60,7 @@ function makeMockStore({ listSize = 1 } = {}) {
     gebuchteSprachminuten: async () => 0,
     tenantContext: () => ({ settings: { greeting: "hi" }, ownerName: "Jonas" }),
     kundeOderRueckfall: async () => kundeAttrappe({ settings: { greeting: "hi" }, ownerName: "Jonas" }),
+    kunde: async () => kundeAttrappe({ ownerName: "Jonas", privateNumber: PRIVATE_NUMMER }),
     tenantSubscription: () => ({
       planSlug: null,
       currentPeriodStart: null,
@@ -260,6 +262,7 @@ test("GET /api/tenant-data/export: Owner-Export, Calls gestrippt (R3.1) + audit"
     const body = await res.json();
     assert.ok(body.calls.some((call) => call.id === "call_owner"));
     assertNoStreamToken(body, "/api/tenant-data/export");
+    assert.equal(body.privateNumber, PRIVATE_NUMMER, "die Auskunft nennt die eigene Nummer ungekürzt");
     assert.ok(Array.isArray(body.actionItems));
     assert.ok(Array.isArray(body.notifications));
     assert.equal(srv.audits.length, 1);

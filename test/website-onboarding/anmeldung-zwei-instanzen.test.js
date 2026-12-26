@@ -128,7 +128,10 @@ function zugang(t, runner) {
         });
         return { ...(await antwort.json()), status: antwort.status };
       },
-      nummernanzeige: async (tenantId) => (await speicherBereiche(store).nummern.nummernsicht(tenantId)).numberStatus,
+      nummernanzeige: async (tenantId) => {
+        const { felder } = await store.aboGelesen(tenantId);
+        return (await speicherBereiche(store).nummern.nummernsicht(tenantId, felder)).numberStatus;
+      },
       nummernkennungen: async (kunde) => (await store.nummernbildVon(kunde)).numbers.map(({ id }) => id),
     };
   }

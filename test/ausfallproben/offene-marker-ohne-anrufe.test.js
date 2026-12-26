@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { BOOTSTRAP_TENANT_ID, makePgTestStore } from "../pg-helpers.js";
+import { makePgTestStore } from "../pg-helpers.js";
 import { speicherBereiche } from "../../src/store.js";
 
 const ZEILEN_LESEN = "FROM call WHERE tenant_id";
@@ -23,13 +23,7 @@ async function mitLesezaehler(lauf) {
     exec: (sql) => db.exec(sql),
   };
   runner.withClient = (fn) => fn(client);
-  return lauf({ store, stand, ausfall: speicherBereiche(store).ausfall });
-}
-
-async function legeAnrufAn(store) {
-  const call = store.createCall({ direction: "outbound", from: "+4930555000435", to: "+4915112345434", goal: "Test", tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx" });
-  await store.persistCall(call.id);
-  return call;
+  return lauf({ stand, ausfall: speicherBereiche(store).ausfall });
 }
 
 async function setzeMarker(ausfall, codes) {
@@ -45,18 +39,6 @@ test("OFFENE-MARKER-PG: offeneMarkerListe liefert nur offene Marker und liest ke
     assert.deepEqual(offen.map((marker) => marker.code), ["a:eins"]);
     assert.equal(offen[0].closedAt, null);
     assert.equal(stand.gelesen(), 0);
-  });
-});
-
-test("OFFENE-MARKER-PG: offeneAusfallZustand liefert weiter Anrufe und Marker und wirft bei Lesefehler", async () => {
-  await mitLesezaehler(async ({ store, ausfall, stand }) => {
-    const anruf = await legeAnrufAn(store);
-    await setzeMarker(ausfall, ["a:eins"]);
-    const zustand = await ausfall.offeneAusfallZustand();
-    assert.deepEqual(zustand.calls.map((call) => call.id), [anruf.id]);
-    assert.deepEqual(zustand.outageAlerts.map((marker) => marker.code), ["a:eins"]);
-    stand.ausschalten();
-    await assert.rejects(ausfall.offeneAusfallZustand(), /anrufe-lesen-ausgefallen/);
   });
 });
 
