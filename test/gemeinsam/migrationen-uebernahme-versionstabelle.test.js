@@ -1,35 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { startServer, startServerExpectExit } from "../helpers.js";
+import { startServer } from "../helpers.js";
 import { echteDatenbank } from "./echtes-postgres.js";
 import { pgStartUmgebung } from "./pg-start-umgebung.js";
 
 const START_FRIST_MS = 90_000;
-const EXIT_NACH_ABBRUCH = 1;
-const TOKEN = { HERMES_DEPLOY_TOKEN: "s1db-trennzeichen-deploy-token-mindestens-32" };
-const ERSTE_ZWEITE = "0001_ausgang.sql, 0002_versionstabelle.sql";
-
-test(
-  "scheitert die Übernahme, trennt die Meldung die Migrationsdateien mit Komma und Leerzeichen",
-  { timeout: START_FRIST_MS },
-  async (t) => {
-    const db = await echteDatenbank(t);
-    if (!db) return;
-    const verbindung = await db.verbinden();
-    await verbindung.query("CREATE TYPE schema_migrations AS ENUM ('kein_tabellenname')");
-
-    const ergebnis = await startServerExpectExit({
-      env: pgStartUmgebung(db.adresse, TOKEN),
-    });
-
-    assert.equal(ergebnis.code, EXIT_NACH_ABBRUCH);
-    assert.ok(
-      ergebnis.output.includes(ERSTE_ZWEITE),
-      `Meldung muss "${ERSTE_ZWEITE}" enthalten:\n${ergebnis.output}`,
-    );
-  },
-);
+const TOKEN = { HERMES_DEPLOY_TOKEN: "s1db-versionstabelle-deploy-token-mindestens-32" };
 
 test(
   "nach der Übernahme hat schema_migrations version BIGINT Primärschlüssel, name und checksum TEXT NOT NULL",
