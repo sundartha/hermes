@@ -189,15 +189,18 @@ Die Art prüft die Grenzen je Kunde und braucht in `staging-last` diese Werte (s
 
 ## Art `aufraeumen`
 
-Die Art lässt 5 % der Anfragen an die Anbieter scheitern und prüft danach in der Datenbank, ob trotzdem jeder Anruf endet. Antwortzeiten, Fehlerquote und verlorene Anrufe stehen im Ergebnis, machen den Lauf aber nicht rot. Sie läuft über `ART=aufraeumen` und ist noch in keinem Ablauf wählbar.
+Die Art lässt 5 % der Anfragen an die Anbieter scheitern und prüft danach in der Datenbank, ob trotzdem jeder Anruf endet und ein Ergebnis bekommt. Antwortzeiten, Fehlerquote und verlorene Anrufe stehen im Ergebnis, machen den Lauf aber nicht rot. Sie läuft über `ART=aufraeumen` und ist noch in keinem Ablauf wählbar.
 
 Nach der Last sieht der Lauf jede Minute nach, höchstens 45 Minuten lang, und nur bei den Kunden dieses Laufs (`scripts/last/aufraeumen.mjs`). Rot ist er, wenn
 
 - danach noch ein Anruf auf „laufend“ steht,
+- ein Anruf beendet ist, der Kunde in `get_call_result` aber noch `result_pending: true` sähe,
 - Hermes einen Anruf nicht kennt, den der Kunde bestätigt bekam,
 - ein Kunde des Laufs kein Konto hat,
 - nichts geprüft wurde: kein Kunde, kein Anruf oder kein gescheiterter Auflegebefehl (`gescheiterteAuflegebefehle` in `GET /status`),
 - sich die Datenbank zuletzt nicht lesen ließ oder die Fehlerquote am Ende nicht wieder auf 0 steht.
+
+Steht fest, dass ein Ergebnis nicht möglich ist (`auswertung = 'nicht_moeglich'`), wartet der Kunde auf nichts mehr. Solche Anrufe machen den Lauf nicht rot, die Zusammenfassung nennt ihre Zahl.
 
 Bricht jemand den Job hart ab, bleibt die Fehlerquote auf 5 stehen. Das stört keinen anderen Lauf, denn jeder stellt seine Werte selbst ein.
 
