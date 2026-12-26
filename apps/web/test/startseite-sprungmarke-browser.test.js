@@ -2,14 +2,23 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
+import { setTimeout as pause } from "node:timers/promises";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
-import { findChrome, serveSite, startBrowser, whenScrollingRests } from "./neue-seite-im-browser.js";
+import { findChrome, headingInWindow, isShown, serveSite, shownText, startBrowser, whenScrollingRests } from "./neue-seite-im-browser.js";
 import { inPage } from "./startseite-im-browser.js";
+import { STRINGS } from "../src/lib/i18n.js";
 
 const HOME = "/neu/";
 const HOME_AT_PLANS = "/neu/#preise";
+const IN_TWO_PARTS = "in-zwei-teilen";
+const PAUSE_BETWEEN_PARTS_MS = 400;
+const SECOND_PART_STARTS_AT = '<section class="fahrt" data-geschichte="handy"';
 const OTHER_PAGE = "/neu/404/";
+const DELIVERIES = Object.freeze({
+  "": HOME_AT_PLANS,
+  ", auch wenn der Startbildschirm vor dem Rest der Seite ankommt": `${HOME}?${IN_TWO_PARTS}#preise`,
+});
 const HTTP_OK = 200;
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
@@ -25,6 +34,17 @@ const NEXT_FRAMES = "new Promise((done) => requestAnimationFrame(() => requestAn
 
 const PLANS_FILL_WINDOW = `[0, innerHeight - 1].every((y) => document.getElementById("preise").contains(document.elementFromPoint(innerWidth / 2, y)))`;
 
+const PLANS = Object.freeze({ name: "bei den Tarifen", heading: "tarif.titel" });
+const GET_STARTED = Object.freeze({ name: "bei „Loslegen“", heading: "ablauf.titel" });
+const SECTIONS_OF_FORMER_HOME = Object.freeze({
+  "#pricing": PLANS,
+  "#so-funktionierts": GET_STARTED,
+  "#idea": GET_STARTED,
+  "#uses": GET_STARTED,
+  "#setup": GET_STARTED,
+  "#chatgpt": GET_STARTED,
+});
+
 const INPUTS = Object.freeze({
   "auf den Bildschirm getippt und gewischt": (tab) => tab.swipe(SMALL_DISTANCE_PX),
   "das Mausrad gedreht": (tab) => tab.turnWheel(SMALL_DISTANCE_PX),
@@ -33,6 +53,22 @@ const INPUTS = Object.freeze({
     await tab.cdp("Input.dispatchKeyEvent", { ...TAB_KEY, type: "keyUp" });
   },
 });
+
+const wordingOf = (parts) => parts.map((part) => part.text ?? part).join("");
+const headingSeen = (key) => `(() => {
+  const HALF = 2;
+  ${isShown}
+  ${shownText}
+  return (${headingInWindow})(${JSON.stringify(wordingOf(STRINGS.en[key]))});
+})()`;
+
+async function* startScreenFirst(html) {
+  const cut = html.indexOf(SECOND_PART_STARTS_AT);
+  assert.ok(cut > 0, "Die Stelle nach dem Startbildschirm fehlt im HTML, der Test misst nichts");
+  yield html.slice(0, cut);
+  await pause(PAUSE_BETWEEN_PARTS_MS);
+  yield html.slice(cut);
+}
 
 async function openPage(tab, path) {
   assert.equal(await tab.open(path), HTTP_OK, `Die gebaute Website hat keine Seite ${path}`);
@@ -110,7 +146,9 @@ describe("Ein Link auf einen Abschnitt der Startseite /neu/ landet auf dem Handy
 
   before(async () => {
     site = buildSite("startseite-sprungmarke-browser-", "dist", { env: { ...isolatedEnvironment(), PUBLIC_GATEWAY_URL: "https://app.sundartha.com" } });
-    server = await serveSite(site.distDir);
+    const html = readFileSync(join(site.distDir, HOME, "index.html"), "utf8");
+    const respond = ({ path, query }) => (path === HOME && query.has(IN_TWO_PARTS) ? { status: HTTP_OK, type: "text/html; charset=utf-8", parts: startScreenFirst(html) } : null);
+    server = await serveSite(site.distDir, { respond });
     browser = await startBrowser(CHROME, server.origin);
   });
 
@@ -158,21 +196,35 @@ describe("Ein Link auf einen Abschnitt der Startseite /neu/ landet auf dem Handy
     });
   });
 
+  for (const [anchor, { name, heading }] of Object.entries(SECTIONS_OF_FORMER_HOME)) {
+    test(`Ein alter Link auf ${anchor} der früheren Startseite landet ${name}`, () =>
+      onPhone(async (tab) => {
+        await openPage(tab, `${HOME}${anchor}`);
+        await tab.until(`Nach dem Öffnen von ${HOME}${anchor} ist die Überschrift ${name} im Fenster zu sehen`, headingSeen(heading));
+        await tab.until("Das Handy-Modul ist geladen", PHONE_MODULE_RAN);
+        await tab.settle();
+        await tab.until(`Auch fertig geladen ist die Überschrift ${name} im Fenster zu sehen`, headingSeen(heading));
+        assert.deepEqual(tab.scriptErrors, [], `Mit ${anchor} bricht ein Skript ab`);
+      }));
+  }
+
   inputTests(onPhoneMissingAnchor);
 
-  test("Nach Neuladen und nach „Zurück“ steht die Seite dort, wo man zuletzt war, nicht wieder auf den Tarifen", () =>
-    onPhone(async (tab) => {
-      await openPage(tab, HOME_AT_PLANS);
-      await waitForPlans(tab, "Nach dem Öffnen von /neu/#preise");
-      await tab.swipe(SMALL_DISTANCE_PX);
-      await waitForRest(tab);
-      const position = await jumpIntoStory(tab);
-      await tab.reload();
-      await assertStaysAt(tab, position, "Nach dem Neuladen");
-      await openPage(tab, OTHER_PAGE);
-      await tab.back(HOME_AT_PLANS);
-      await assertStaysAt(tab, position, "Nach „Zurück“");
-    }));
+  for (const [delivery, address] of Object.entries(DELIVERIES)) {
+    test(`Nach Neuladen und nach „Zurück“ steht die Seite dort, wo man zuletzt war, nicht wieder auf den Tarifen${delivery}`, () =>
+      onPhone(async (tab) => {
+        await openPage(tab, address);
+        await waitForPlans(tab, "Nach dem Öffnen von /neu/#preise");
+        await tab.swipe(SMALL_DISTANCE_PX);
+        await waitForRest(tab);
+        const position = await jumpIntoStory(tab);
+        await tab.reload();
+        await assertStaysAt(tab, position, "Nach dem Neuladen");
+        await openPage(tab, OTHER_PAGE);
+        await tab.back(HOME_AT_PLANS);
+        await assertStaysAt(tab, position, "Nach „Zurück“");
+      }));
+  }
 
   test("Ohne oder mit unbekannter Sprungmarke bleibt die Seite oben, niemand wird zurückgeholt, kein Skript bricht ab", async () => {
     await onPhone(async (tab) => {

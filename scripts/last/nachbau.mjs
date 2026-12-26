@@ -14,7 +14,7 @@ import { parseArgs, promisify } from "node:util";
 import { mitVerbindung } from "../../test/gemeinsam/echtes-postgres.js";
 import { anrufProfil, ART_STRESS, ERSATZ_WERTE_LASTLAUF, waehleArt, wechselPlan } from "./arten.mjs";
 import { laufeMitDateien } from "./lauf.mjs";
-import { containerNamen, containerTeil, entferneContainer, pruefeDocker, spieleAbbildEin, starteHermes, startePostgres, WEB_ORDNER } from "./nachbau-container.mjs";
+import { containerNamen, containerTeil, entferneContainer, pruefeDocker, spieleAbbildEin, starteHermes, startePostgres, WEB_ORDNER, weiseContainernKerneZu } from "./nachbau-container.mjs";
 import { ERSATZ_ZUGANG, hermesEinstellungen } from "./nachbau-einstellungen.mjs";
 import { starteErsatz } from "./nachbau-ersatz.mjs";
 import { ERWEITERUNG_SQL, messeWaehrend } from "./nachbau-messung.mjs";
@@ -204,11 +204,18 @@ function waehleNachbauArt(art) {
   return name;
 }
 
-export async function messeLast(aufbau, { art, k6Befehl = ["k6"], signal = new AbortController().signal }) {
+async function weiseKerneZu({ container, ersatzServer }, zuweisung) {
+  await weiseContainernKerneZu(Object.values(container), zuweisung);
+  await ersatzServer.weiseKerneZu(zuweisung);
+}
+
+export async function messeLast(aufbau, { art, k6Befehl = ["k6"], kerne, signal = new AbortController().signal }) {
   const { hermes, ersatz, ersatzZugang, commit, teile } = aufbau;
   const konfiguration = baueKonfiguration({ basis: hermes, werte: { ersatzZugang }, art: waehleNachbauArt(art), ersatz });
   await stelleErsatzEin({ abfrage: fetch, ersatz, zugang: ersatzZugang, werte: ERSATZ_WERTE_LASTLAUF });
-  const last = () => laufeMitDateien(k6Befehl, { ...konfiguration, aufrufkennung: String(Date.now()) }, { signal });
+  if (kerne !== undefined) await weiseKerneZu(aufbau, { kerne, signal });
+  const lastBefehl = kerne === undefined ? k6Befehl : ["taskset", "--cpu-list", kerne, ...k6Befehl];
+  const last = () => laufeMitDateien(lastBefehl, { ...konfiguration, aufrufkennung: String(Date.now()) }, { signal });
   let messung;
   try {
     messung = await messeWaehrend(aufbau, last);

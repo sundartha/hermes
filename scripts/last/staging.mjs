@@ -12,9 +12,9 @@ import { bestandAnzahl } from "./kundenwahl.mjs";
 import { laufeMitDateien } from "./lauf.mjs";
 import { bewerteLauf } from "./schwellen.mjs";
 import { fensterSeit } from "./metrik.mjs";
-import { ERSATZ_STATUS_PFAD, mitRessourcen, ressourcenTabelle } from "./ressourcen.mjs";
+import { mitRessourcen, ressourcenTabelle } from "./ressourcen.mjs";
 import { fasseZusammen, laufeStufen, letzteAnsteigendeStufe } from "./stress.mjs";
-import { hole, leseErsatzUrsprung, leseZugaenge, mitDatenbankAbhilfe, pruefeVoraussetzungen, sendeErsatzWerte } from "./vorab.mjs";
+import { leseErsatzStatus, leseErsatzUrsprung, leseZugaenge, mitDatenbankAbhilfe, pruefeVoraussetzungen, sendeErsatzWerte } from "./vorab.mjs";
 import { leseRenderZugang, mitInstanzwechseln } from "./wechsel.mjs";
 import { abbruch, fuehreAusWennErlaubt, STAGING_ADRESSE } from "./ziel.mjs";
 
@@ -25,15 +25,6 @@ const ARGUMENTE_AB = 2;
 const KURZLAUF_STUFE = 0;
 const KURVE_STANDARD = "kapazitaetskurve.json";
 const ABFRAGEN_BEREIT = "abfragen=zurueckgesetzt\n";
-
-async function leseErsatzStatus({ abfrage, ersatz }) {
-  const antwort = await hole(abfrage, `${ersatz}${ERSATZ_STATUS_PFAD}`, { dienst: "ersatz" });
-  const koerper = antwort.status === HTTP_OK ? await antwort.json().catch(() => undefined) : undefined;
-  if (koerper === undefined || koerper === null || typeof koerper !== "object") {
-    abbruch("ersatz_nicht_erreichbar", `Der Ersatz-Server nennt unter ${ERSATZ_STATUS_PFAD} keinen lesbaren Stand (HTTP ${antwort.status}).`);
-  }
-  return koerper;
-}
 
 export async function stelleErsatzEin({ abfrage, ersatz, zugang, werte }) {
   const gesetzt = await sendeErsatzWerte({ abfrage, ersatz, zugang, werte });
@@ -75,7 +66,7 @@ export async function fuehreStagingLastlaufAus({
   const zugang = { abfrage, adresse: werte.metrikUrl, token: werte.metrikToken };
   const datenbank = { oeffneDatenbank, adresse: werte.datenbank, warte: uhr.warten };
   return fuehreAusWennErlaubt(adresse, UMGEBUNG_STAGING, async (basis) => {
-    const { grenzwerte, render } = await pruefeVoraussetzungen({ art, werte, abfrage, basis, ersatz, metrik: zugang, zugangRender, datenbank });
+    const { grenzwerte, render } = await pruefeVoraussetzungen({ art, werte, abfrage, basis, ersatz, metrik: zugang, zugangRender, datenbank, uhr });
     await stelleErsatzEin({ abfrage, ersatz, zugang: werte.ersatzZugang, werte: ERSATZ_WERTE_LASTLAUF });
     const profil = baueKonfiguration({ basis, werte, art, ersatz });
     const bestandskunden = await mitDatenbankAbhilfe(async () => {

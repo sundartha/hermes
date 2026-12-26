@@ -147,6 +147,7 @@ export async function serveSite(distDir, { csp = websiteCsp(), respond = () => n
     }
     if (reply) {
       response.writeHead(reply.status, { ...headers, "Content-Type": reply.type });
+      for await (const part of reply.parts ?? []) response.write(part);
       response.end(reply.body);
       return;
     }

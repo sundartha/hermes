@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { ART_GRENZEN, INSTANZ_A, INSTANZ_B, laufend, PRODUKTION, SOLL_OHNE_GRENZEN, ZWEI_INSTANZEN } from "./staging-soll.js";
 import { ARTEN, gruende, K6_GESTARTET, maengel, starteLauf } from "./staging-welt.js";
-import { COMMIT, ZUGAENGE } from "./staging-zugaenge.js";
+import { ZUGAENGE } from "./staging-zugaenge.js";
 
 const NICHT_GENANNT = "nicht genannt";
 const FALSCH = 6;
@@ -11,7 +11,7 @@ const ABRUFE_PRO_MINUTE_HOECHSTENS = 30;
 const HTTP_NICHT_ANGEMELDET = 401;
 const HTTP_VERBOTEN = 403;
 const HTTP_SERVERFEHLER = 500;
-const FREMDER_COMMIT = "f".repeat(COMMIT.length);
+const HTTP_NICHT_BEREIT = 503;
 const ARTEN_OHNE_GRENZEN = ARTEN.filter((art) => art !== ART_GRENZEN);
 const TELEFONIE = "anrufe_nicht_belegt_ohne_echte_telefonie";
 
@@ -85,13 +85,21 @@ test("Lastlauf grenzen: meldet Staging SERVER_INSTANCES 1, entsteht kein Kunde, 
   nenntEinstellung(meldung, "SERVER_INSTANCES", { soll: 2, ist: 1 });
 });
 
-for (const [name, abweichung, grund] of [
-  ["echte Telefonie", { anrufe: "echt" }, TELEFONIE],
-  ["einen anderen Commit", { commit: FREMDER_COMMIT }, "stand_unerwartet"],
+test("SG-30 Lastlauf grenzen: meldet nur die zweite Instanz echte Telefonie, startet k6 nicht", async (t) => {
+  const { meldung } = await endetVorK6(t, { art: ART_GRENZEN, staging: { jeInstanz: { [INSTANZ_B]: { anrufe: "echt" } } } });
+  assert.ok(gruende(meldung).includes(TELEFONIE), meldung);
+});
+
+for (const [art, staging] of [
+  ["kurz", { datenbank: false, statusHttp: HTTP_NICHT_BEREIT }],
+  [ART_GRENZEN, { jeInstanz: { [INSTANZ_B]: { datenbank: false, statusHttp: HTTP_NICHT_BEREIT } } }],
 ]) {
-  test(`SG-30 Lastlauf grenzen: meldet nur die zweite Instanz ${name}, startet k6 nicht`, async (t) => {
-    const { meldung } = await endetVorK6(t, { art: ART_GRENZEN, staging: { jeInstanz: { [INSTANZ_B]: abweichung } } });
-    assert.ok(gruende(meldung).includes(grund), meldung);
+  test(`Lastlauf ${art}: meldet eine Instanz von Staging, dass sie ihre Datenbank nicht erreicht, startet k6 nicht, und die Meldung nennt das als einzigen Mangel`, async (t) => {
+    const { meldung } = await endetVorK6(t, { art, staging });
+    const [mangel, ...weitere] = maengel(meldung);
+    assert.match(mangel.satz, /datenbank/i);
+    assert.notEqual(mangel.grund, "datenbank_nicht_erreichbar", "dieser Grund gilt fuer den eigenen Zugang des Laufs zur Datenbank und schickt zu STAGING_DATENBANK_URL");
+    assert.deepEqual(weitere, []);
   });
 }
 

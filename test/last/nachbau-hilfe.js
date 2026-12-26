@@ -111,10 +111,11 @@ function prozesseDer(gruppe) {
   return zeilen.map((zeile) => zeile.trim()).filter((zeile) => zeile.startsWith(`${gruppe} `));
 }
 
-export async function nachbauBisZumEnde(t, argumente, { pfad = process.env.PATH, programm = PROGRAMM, vorspann = [], umgebung = {}, cwd = ROOT } = {}) {
+export async function nachbauBisZumEnde(t, argumente, { pfad = process.env.PATH, programm = PROGRAMM, davor = [], vorspann = [], umgebung = {}, cwd = ROOT } = {}) {
   const ausgabeDatei = join(neuerTempOrdner(), "ausgabe");
   const ziel = openSync(ausgabeDatei, "w");
-  const kind = spawn(process.execPath, [...vorspann, programm, ...argumente], { cwd, env: kindUmgebung({ ...umgebung, PATH: pfad }), stdio: ["ignore", ziel, ziel], detached: true });
+  const [befehl, ...rest] = [...davor, process.execPath, ...vorspann, programm, ...argumente];
+  const kind = spawn(befehl, rest, { cwd, env: kindUmgebung({ ...umgebung, PATH: pfad }), stdio: ["ignore", ziel, ziel], detached: true });
   closeSync(ziel);
   t.after(() => beendeGruppe(kind.pid));
   const wartestelle = () => ["Ende von Nachbau, bisherige Ausgabe:", ...letzteZeilen(gelesen(ausgabeDatei))].join("\n");

@@ -61,9 +61,16 @@ const headingSeen = (key) => `(() => {
   return (${headingInWindow})(${JSON.stringify(wordingOf(STRINGS.en[key]))});
 })()`;
 const PLANS_HEADING_SEEN = headingSeen("tarif.titel");
-const SECTIONS = Object.freeze({
-  "#preise": { name: "der Tarife", seen: PLANS_HEADING_SEEN },
-  "#loslegen": { name: "von „Wie dein Assistent zum Hörer greift“", seen: headingSeen("ablauf.titel") },
+const PLANS = Object.freeze({ name: "der Tarife", seen: PLANS_HEADING_SEEN });
+const GET_STARTED = Object.freeze({ name: "von „Wie dein Assistent zum Hörer greift“", seen: headingSeen("ablauf.titel") });
+const SECTIONS = Object.freeze({ "#preise": PLANS, "#loslegen": GET_STARTED });
+const SECTIONS_OF_FORMER_HOME = Object.freeze({
+  "#pricing": PLANS,
+  "#so-funktionierts": GET_STARTED,
+  "#idea": GET_STARTED,
+  "#uses": GET_STARTED,
+  "#setup": GET_STARTED,
+  "#chatgpt": GET_STARTED,
 });
 
 async function openPage(tab, path) {
@@ -222,7 +229,7 @@ describe("Ein Link auf die Tarife der Startseite /neu/ landet am Desktop dort", 
     }
   }
 
-  for (const [anchor, { name, seen }] of Object.entries(SECTIONS)) {
+  for (const [anchor, { name, seen }] of Object.entries({ ...SECTIONS, ...SECTIONS_OF_FORMER_HOME })) {
     test(`${HOME}${anchor} zeigt die Überschrift ${name}, auch wenn die Seite darüber vor oder nach dem Laden des Desktop-Moduls noch wächst`, () =>
       inTab(LAPTOP, async (tab) => {
         const waitForHeading = (when) => tab.until(`${when}: Die Überschrift ${name} ist im Fenster zu sehen`, seen);

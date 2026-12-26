@@ -359,10 +359,10 @@ export async function stagingEntscheiden({ einstellungen, commit, ausgabe }) {
   return true;
 }
 
-async function stagingDienste(einstellungen) {
+async function stagingDienste(einstellungen, namen = STAGING_DIENSTE) {
   const konto = renderKonto(einstellungen);
   const dienste = [];
-  for (const name of STAGING_DIENSTE) {
+  for (const name of namen) {
     const serviceId = await konto.dienstId(name);
     if (serviceId === null) throw new Abbruch("staging_dienst");
     dienste.push({ name, render: renderZugang({ ...einstellungen, serviceId }) });
@@ -370,8 +370,8 @@ async function stagingDienste(einstellungen) {
   return dienste;
 }
 
-export async function stagingBauenAusloesen({ einstellungen, commit, ausgabe }) {
-  const dienste = await stagingDienste(einstellungen);
+export async function stagingBauenAusloesen({ einstellungen, commit, ausgabe, namen }) {
+  const dienste = await stagingDienste(einstellungen, namen);
   for (const { name, render } of dienste) {
     const { status } = await render.ausloesen(commit);
     if (status !== HTTP_ANGELEGT && status !== HTTP_ANGENOMMEN) throw new Abbruch("staging_bauen", status);

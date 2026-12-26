@@ -102,7 +102,7 @@ const EINSTELLUNGEN = new Set([
   "SLACK_ALERT_URL",
   "GITHUB_ACTIONS",
 ]);
-const STAGING_DIENSTE = new Set(["hermes-staging", "hermes-web-staging"]);
+const STAGING_DIENSTE = new Set(["hermes-staging", "hermes-web-staging", "hermes-ersatz"]);
 const AUTODEPLOY_ZUSTAENDE = new Set(["off", "commit"]);
 const BAUARTEN = new Set(["anlass", "pfade", "schwelle", "unklar"]);
 const AUSLIEFERN = new Set(["commit", "checksPass", "off"]);

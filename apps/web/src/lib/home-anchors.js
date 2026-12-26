@@ -17,3 +17,17 @@ export function anchorFromHash(hash) {
   if (Object.hasOwn(HOME_ANCHORS, key)) return HOME_ANCHORS[key];
   return HOME_SECTIONS.includes(key) ? Object.freeze({ id: key }) : null;
 }
+
+const FORMER_ANCHORS = Object.freeze({
+  "so-funktionierts": "loslegen",
+  idea: "loslegen",
+  uses: "loslegen",
+  setup: "loslegen",
+  chatgpt: "loslegen",
+  pricing: "preise",
+});
+
+export function currentAnchor(hash) {
+  const key = hash.replace(/^#/, "");
+  return Object.hasOwn(FORMER_ANCHORS, key) ? FORMER_ANCHORS[key] : null;
+}

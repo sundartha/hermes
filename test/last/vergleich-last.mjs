@@ -5,6 +5,7 @@ import { createServer } from "node:net";
 
 import { STAGING_ROUTEN } from "../../scripts/last/ergebnis.js";
 import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { kerneJeTeil } from "./nachbau-kerne.mjs";
 
 const HOECHSTENS_AUF_DIE_ANDERE_SEITE_MS = 60_000;
 const HOECHSTENS_AUF_EINE_ZU_FRUEHE_RUNDE_MS = 5000;
@@ -21,13 +22,16 @@ const docker = (...argumente) => spawnSync("docker", argumente, { encoding: "utf
 const protokoll = () => readFileSync(protokollDatei, "utf8").split("\n").filter(Boolean).map((zeile) => JSON.parse(zeile));
 const halteFest = (eintrag) => appendFileSync(protokollDatei, `${JSON.stringify(eintrag)}\n`);
 
-function hermesUnter(adresse) {
-  const { port } = new URL(adresse);
+function containerMit(variable, adresse) {
   const kennungen = docker("ps", "--quiet", "--no-trunc").split("\n").filter(Boolean);
-  const container = JSON.parse(docker("inspect", ...kennungen)).find(({ Config }) => Config.Env.includes(`PORT=${port}`));
+  return JSON.parse(docker("inspect", ...kennungen)).find(({ Config }) => Config.Env.includes(`${variable}=${new URL(adresse).port}`));
+}
+
+function hermesUnter(adresse) {
+  const container = containerMit("PORT", adresse);
   const umgebung = Object.fromEntries(container.Config.Env.map((eintrag) => eintrag.split(/=(.*)/s).slice(0, 2)));
   const quelle = container.Mounts.find(({ Destination }) => Destination === STAND_IM_CONTAINER).Source;
-  return { umgebung, commit: execFileSync("git", ["-C", quelle, "rev-parse", "HEAD"], { encoding: "utf8" }).trim() };
+  return { id: container.Id, umgebung, commit: execFileSync("git", ["-C", quelle, "rev-parse", "HEAD"], { encoding: "utf8" }).trim() };
 }
 
 function warteAufEintrag(passt, hoechstensMs) {
@@ -57,13 +61,14 @@ async function legeAnrufAn({ umgebung }, kennung) {
   if (rowCount !== 1) throw new Error("kein Mandant in der Datenbank, der Anruf ist nicht entstanden");
 }
 
-const { art, ziele } = JSON.parse(readFileSync(dateiAus("LAST_KONFIG"), "utf8"));
+const { art, ziele, ersatz } = JSON.parse(readFileSync(dateiAus("LAST_KONFIG"), "utf8"));
 const hermes = hermesUnter(ziele[0]);
 const { commit } = hermes;
 const runde = protokoll().filter((eintrag) => eintrag.was === "beginn" && eintrag.commit === commit).length + 1;
 const { ms, verhalten = {}, verpassteStarts = {} } = auftrag[commit];
 
-halteFest({ was: "beginn", runde, commit, art, treiber: k6Argumente.at(-1) });
+const kerne = kerneJeTeil({ hermes: hermes.id, postgres: containerMit("PGPORT", hermes.umgebung.DATABASE_URL).Id, ersatz });
+halteFest({ was: "beginn", runde, commit, art, treiber: k6Argumente.at(-1), kerne });
 await warteAufEintrag((eintrag) => eintrag.was === "beginn" && eintrag.runde === runde && eintrag.commit !== commit, HOECHSTENS_AUF_DIE_ANDERE_SEITE_MS);
 
 const jetzt = verhalten[runde];

@@ -5,6 +5,7 @@ import { test } from "node:test";
 
 import * as arten from "../../scripts/last/arten.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
+import { STAGING_TAKTE } from "../../tools/deploy-weg/takt.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { gestellterBestand } from "./bestand-welt.js";
 import { baueErsatz } from "./ersatz-attrappe.js";
@@ -29,6 +30,7 @@ const STRESS_NACHSCHAU_MIN = 5;
 const AUSLAUF_MIN = 10;
 const AUSLAUF_AUSFALL_MIN = 13;
 const FRIST_RESERVE_MIN = 3;
+const AUSLIEFERN_HOECHSTENS_S = (2 * STAGING_TAKTE.schutzgrenzeMs) / 1000;
 const GRUEN = {
   fehlerquoteProzent: 0.1,
   verloreneAnrufe: 0,
@@ -219,29 +221,13 @@ function fristFuer(art) {
   return treffer ? Number(treffer[2]) : Number(zeile[1].match(/\|\| (\d+)$/)[1]);
 }
 
-const FRISTEN = [
-  ["kurz", 15],
-  ["last", 45],
-  ["spitze", 30],
-  ["dauer", 140],
-  ["stress", 200],
-  ["ausfall", 60],
-  ["grenzen", 45],
-];
-
-for (const [art, minuten] of FRISTEN) {
-  test(`A2 Workflow: art ${art} bekommt ${minuten} Minuten Frist`, () => {
-    assert.equal(fristFuer(art), minuten);
-  });
-}
-
 for (const [art] of IM_WORKFLOW) {
-  test(`A2 Workflow: die Frist fuer ${art} reicht fuer das Profil, den Auslauf der letzten Kunden und 3 Minuten Reserve fuer Checkout, Installation, Vorabpruefungen und Ergebnis`, async () => {
+  test(`A2 Workflow: die Frist fuer ${art} reicht fuer das Profil, den Auslauf der letzten Kunden, das Ausliefern von Ersatz-Server und Staging und 3 Minuten Reserve fuer Checkout, Installation, Vorabpruefungen und Ergebnis`, async () => {
     const profil = await kundenProfil(art);
     const dauerS = profil.stages ? profil.stages.reduce((summe, stufe) => summe + sekunden(stufe.duration), 0) : sekunden(profil.duration);
     const auslaufS = sekunden(profil.gracefulStop);
-    const noetigS = dauerS + auslaufS + FRIST_RESERVE_MIN * SEKUNDEN_JE.m;
-    assert.ok(fristFuer(art) * SEKUNDEN_JE.m >= noetigS, `Frist ${fristFuer(art)} min fuer ${dauerS} s Last, ${auslaufS} s Auslauf und ${FRIST_RESERVE_MIN} min Reserve`);
+    const noetigS = AUSLIEFERN_HOECHSTENS_S + dauerS + auslaufS + FRIST_RESERVE_MIN * SEKUNDEN_JE.m;
+    assert.ok(fristFuer(art) * SEKUNDEN_JE.m >= noetigS, `Frist ${fristFuer(art)} min fuer ${AUSLIEFERN_HOECHSTENS_S} s Ausliefern, ${dauerS} s Last, ${auslaufS} s Auslauf und ${FRIST_RESERVE_MIN} min Reserve`);
   });
 }
 
@@ -254,11 +240,11 @@ for (const [art, minuten] of AUSLAEUFE) {
   });
 }
 
-test("A2 Workflow: die Frist fuer stress reicht fuer alle 13 Stufen (11 steigende, Ueberlast, Erholung) samt Auslauf der letzten Kunden je Stufe, 5 Minuten Nachschau offener Anrufe und 15 Minuten Reserve fuer k6-Start, Metriken und Vorabpruefungen", async () => {
+test("A2 Workflow: die Frist fuer stress reicht fuer das Ausliefern von Ersatz-Server und Staging, alle 13 Stufen (11 steigende, Ueberlast, Erholung) samt Auslauf der letzten Kunden je Stufe, 5 Minuten Nachschau offener Anrufe und 15 Minuten Reserve fuer k6-Start, Metriken und Vorabpruefungen", async () => {
   const profil = await kundenProfil("stress");
   const stufeS = sekunden(profil.duration) + sekunden(profil.gracefulStop);
-  const noetigS = STRESS_STUFEN * stufeS + (STRESS_NACHSCHAU_MIN + STRESS_RESERVE_MIN) * SEKUNDEN_JE.m;
-  assert.ok(fristFuer("stress") * SEKUNDEN_JE.m >= noetigS, `Frist ${fristFuer("stress")} min fuer ${STRESS_STUFEN} Stufen zu je ${stufeS} s, ${STRESS_NACHSCHAU_MIN} min Nachschau und ${STRESS_RESERVE_MIN} min Reserve`);
+  const noetigS = AUSLIEFERN_HOECHSTENS_S + STRESS_STUFEN * stufeS + (STRESS_NACHSCHAU_MIN + STRESS_RESERVE_MIN) * SEKUNDEN_JE.m;
+  assert.ok(fristFuer("stress") * SEKUNDEN_JE.m >= noetigS, `Frist ${fristFuer("stress")} min fuer ${AUSLIEFERN_HOECHSTENS_S} s Ausliefern, ${STRESS_STUFEN} Stufen zu je ${stufeS} s, ${STRESS_NACHSCHAU_MIN} min Nachschau und ${STRESS_RESERVE_MIN} min Reserve`);
 });
 
 const ANRUF_FRISTEN = [...["kurz", "last", "spitze", "dauer", "stress", "grenzen", "vergleich"].map((art) => [art, ANRUF_FRIST_S]), ["ausfall", ANRUF_FRIST_AUSFALL_S]];

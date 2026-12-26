@@ -23,6 +23,7 @@ import "../styles/home-proof.css";
 import "../styles/lang-only.css";
 import CookieConsent from "../components/site/CookieConsent.astro";
 import AnalyticsSlot from "../components/site/AnalyticsSlot.astro";
+import HomeHeadData from "../components/site/HomeHeadData.astro";
 import BiText from "../components/site/BiText.astro";
 import Sprachknoepfe from "../components/site/Sprachknoepfe.astro";
 import WiderrufLink from "../components/site/WiderrufLink.astro";
@@ -42,38 +43,11 @@ import {
   MCP_URL,
   SITE_AGENT_LINE,
   SITE_AGENT_PROMPT,
-  SITE_URL,
 } from "../lib/agent-docs.js";
 
 const title = "Hermes — Give your AI a phone number";
 const description =
   "Hermes answers calls and handles them for you — so your AI finally has a voice.";
-
-// Strukturierte Daten (schema.org) fuer Suchmaschinen und KI-Suche: Firma + Produkt
-// mit den Tarifen aus dem Katalog. Reiner Datenblock (application/ld+json), kein Skript.
-const CENTS_PER_EURO = 100;
-const structuredData = {
-  "@context": "https://schema.org",
-  "@graph": [
-    { "@type": "Organization", "@id": `${SITE_URL}/#org`, name: "Sundartha", url: `${SITE_URL}/`, email: CONTACT_EMAIL, logo: `${SITE_URL}/apple-touch-icon.png` },
-    {
-      "@type": "SoftwareApplication",
-      name: "Hermes by Sundartha",
-      url: `${SITE_URL}/`,
-      description,
-      applicationCategory: "BusinessApplication",
-      operatingSystem: "Web",
-      publisher: { "@id": `${SITE_URL}/#org` },
-      offers: PLAN_CATALOG.map((plan) => ({
-        "@type": "Offer",
-        name: plan.name,
-        price: (plan.amountCents / CENTS_PER_EURO).toFixed(2),
-        priceCurrency: plan.currency.toUpperCase(),
-        description: `${plan.includedMinutes} minutes of calls per month`,
-      })),
-    },
-  ],
-};
 
 // Tarife: Preis (EN/DE-Notation), Minuten und Nummern aus dem Katalog, nie hart codiert.
 const plans = PLAN_CATALOG.map((plan) => ({
@@ -239,9 +213,7 @@ const sectionDots = [
     <link rel="icon" href="/favicon.ico?v=2" sizes="32x32" />
     <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" sizes="180x180" />
-    <link rel="alternate" type="text/markdown" href={new URL("/index.md", Astro.site)} title="This page as Markdown" />
-    <script type="application/ld+json" set:html={JSON.stringify(structuredData)}></script>
-    <link rel="alternate" type="text/markdown" href={new URL("/agents.md", Astro.site)} title="Setup guide for AI agents" />
+    <HomeHeadData description={description} />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Sundartha" />
     <meta property="og:title" content={title} />
