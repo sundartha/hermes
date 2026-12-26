@@ -125,7 +125,9 @@ function messePaare(vorher, nachher) {
 function messeVerlauf(alle, neue) {
   const alte = alle.filter(istVorhanden);
   const [vorher, nachher] = [mittel(alte), mittel(neue)];
+  const letzter = alle.at(-1);
   const zahlen = {
+    letzter: istVorhanden(letzter) ? letzter : null,
     vorher,
     nachher,
     unterschiedProzent: istVollstaendig([vorher, nachher]) ? unterschied(vorher, nachher) : null,
@@ -221,7 +223,7 @@ function spannenText(spanne, einheit) {
 
 function zahlenImSatz({ vorher, nachher, unterschiedProzent, urteil }, einheit) {
   if (urteil === URTEIL.unvergleichbar) return [];
-  if (urteil === URTEIL.ohneVerlauf) return [nachher === null ? "nachher nicht gemessen" : `nachher ${wertText(nachher, einheit)}`];
+  if (urteil === URTEIL.ohneVerlauf) return [nachher === null ? "dieser Lauf nicht gemessen" : `dieser Lauf ${wertText(nachher, einheit)}`];
   return [unterschiedProzent === null ? `${wertText(vorher, einheit)} → ${wertText(nachher, einheit)}` : unterschiedText(unterschiedProzent)];
 }
 
@@ -276,11 +278,18 @@ function ersterSatz({ eintraege, maengel, ungemessen }, gesamt) {
 
 const SPALTE = Object.freeze({
   vorher: { kopf: "Vorher", zelle: ({ vorher }, einheit) => wertText(vorher, einheit) },
-  spanne: { kopf: "Spanne vorher", zelle: ({ spanne }, einheit) => spannenText(spanne, einheit) },
   nachher: { kopf: "Nachher", zelle: ({ nachher }, einheit) => wertText(nachher, einheit) },
   unterschied: { kopf: "Unterschied", zelle: ({ unterschiedProzent }) => unterschiedText(unterschiedProzent) },
   urteil: { kopf: "Urteil", zelle: ({ urteil }) => urteil },
 });
+const SPALTEN_VERLAUF = Object.freeze([
+  { kopf: "letzter Lauf", zelle: ({ letzter }, einheit) => wertText(letzter, einheit) },
+  { ...SPALTE.vorher, kopf: "Durchschnitt der letzten Läufe" },
+  { kopf: "Spanne", zelle: ({ spanne }, einheit) => spannenText(spanne, einheit) },
+  { ...SPALTE.nachher, kopf: "dieser Lauf" },
+  { ...SPALTE.unterschied, kopf: "Unterschied zum Durchschnitt" },
+  SPALTE.urteil,
+]);
 
 const VERGLEICH = Object.freeze({
   kennzahlen: [FEHLERZAHL, ...GEMEINSAME_KENNZAHLEN],
@@ -288,13 +297,15 @@ const VERGLEICH = Object.freeze({
   urteilFehler: urteilFehlerPaare,
   urteilLeistung: urteilLeistungPaare,
   spalten: [SPALTE.vorher, SPALTE.nachher, SPALTE.unterschied, SPALTE.urteil],
+  neueSeite: "nachher",
 });
 const VERLAUF = Object.freeze({
   kennzahlen: [FEHLERQUOTE, ...GEMEINSAME_KENNZAHLEN],
   messe: messeVerlauf,
   urteilFehler: urteilFehlerVerlauf,
   urteilLeistung: urteilLeistungVerlauf,
-  spalten: [SPALTE.vorher, SPALTE.spanne, SPALTE.nachher, SPALTE.unterschied, SPALTE.urteil],
+  spalten: SPALTEN_VERLAUF,
+  neueSeite: "dieser Lauf",
 });
 
 function zellen(eintrag, spalten) {
@@ -350,7 +361,7 @@ function pruefeLaeufe({ vorher, nachher, gepaart }) {
 export function baueBericht({ vorher, nachher, gepaart, schwellen = SCHWELLEN_PROZENT, kopf = [] }) {
   pruefeLaeufe({ vorher, nachher, gepaart });
   const modus = gepaart ? VERGLEICH : VERLAUF;
-  const maengel = [...maengelEinerSeite(vorher, "vorher"), ...maengelEinerSeite(nachher, "nachher")];
+  const maengel = [...maengelEinerSeite(vorher, "vorher"), ...maengelEinerSeite(nachher, modus.neueSeite)];
   const umfeld = { vorher, nachher, modus, schwellen: { ...SCHWELLEN_PROZENT, ...schwellen }, hatMangel: maengel.length > 0 };
   const eintraege = messreihen([...vorher, ...nachher], modus.kennzahlen).flatMap((reihe) => beurteileKennzahl(reihe, umfeld));
   const befund = { eintraege, maengel, ungemessen: ungemesseneFehler(eintraege, modus.kennzahlen) };
