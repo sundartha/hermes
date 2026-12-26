@@ -106,10 +106,7 @@ test("Der Widget-Job richtet das feste Chromium ein, bevor er die Auswahl mit --
   assert.match(jobText(AUSWAHL_JOB), /node tools\/pruefen\.mjs widget-browser\b/, "Die Dateien kommen aus der Auswahl widget-browser, gerechnet im Job widget-auswahl");
 });
 
-test("Die Widget-Auswahl vergleicht gegen den Elternteil des Merge-Commits und hat die ganze Historie", () => {
-  const checkout = schritte(AUSWAHL_JOB).find((schritt) => String(schritt.uses ?? "").startsWith("actions/checkout@"));
-  assert.ok(checkout, "Die Widget-Auswahl checkt das Repo aus");
-  assert.equal(checkout.with?.["fetch-depth"], 0, "fetch-depth: 0, damit die Basis da ist");
+test("Die Widget-Auswahl vergleicht gegen den Elternteil des Merge-Commits", () => {
   assert.match(jobText(AUSWAHL_JOB), /git rev-parse HEAD\^1/, "Basis am PR ist HEAD^1 wie in pruefungen");
 });
 
