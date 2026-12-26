@@ -31,7 +31,7 @@ const PHONE_VERSION = '[data-fassung="handy"]';
 const ALL_SCRIPTS = /\.js$/;
 const PHONE_MODULE = /\/handy\.[^/]*\.js$/;
 const PHONE_MODULE_RAN = `document.querySelector('${PHONE_VERSION}').hasAttribute("data-geladen")`;
-const PAGE_IS_THERE = `location.pathname === "${HOME}" && document.readyState === "interactive" && Boolean(document.querySelector("footer"))`;
+const PAGE_IS_THERE = `location.pathname === "${HOME}" && document.readyState !== "loading" && Boolean(document.querySelector("footer"))`;
 const EARLY_SWIPE_PX = 250;
 const FINGER_TOUCHES_MS = 60;
 const HELD_DEADLINE_MS = 15_000;
