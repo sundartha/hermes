@@ -1,7 +1,7 @@
 import { STIMMEN_ANZAHL_META_KEY } from "../ui/widgets/gemeinsam/woerterbuch.ts";
 import { AUSWERTUNG } from "../begriffe/auswertung.ts";
 import { anrufAusgewertet, mapStatus, resultCardView } from "../begriffe/call-result.ts";
-import { maskRestrictedText } from "../restricted-data.ts";
+import { maskRestrictedText } from "../sperrdaten/eingang.ts";
 import { failureReasonBase } from "../begriffe/failure-reason.ts";
 import { ergebnisZustand, terminLage } from "../anrufe/eingang.ts";
 

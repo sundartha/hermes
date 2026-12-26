@@ -4,7 +4,7 @@ import { kiAntwortErfassen } from "../billing/eingang.ts";
 import { config } from "../config.ts";
 import { createSecondaryLlmClient, forcedTool, metrics } from "../elevenlabs/registry.ts";
 import { texteErzeugt, zusammenfassungUebersetzt } from "../store.js";
-import { maskRestrictedText } from "../restricted-data.ts";
+import { maskRestrictedText } from "../sperrdaten/eingang.ts";
 import { spracheVon } from "../i18n/eingang.ts";
 import { fehlerText } from "../utils/fehler-text.ts";
 import { jetztMs } from "../utils/zeitquelle.ts";
