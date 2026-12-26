@@ -244,7 +244,7 @@ async function orchestratorMitBeleg(t, { ablehnung } = {}) {
   const abgelehnt = ablehnung && { status: "rejected", reason: ablehnung };
   const orchestrator = makeProvisioningOrchestrator({
     store,
-    config: withConfigNamespaces({ ...OHNE_EL_ZUGANG, paymentEnabled: true, maxNumbers: 5, maxNumbersPerTenant: 5 }),
+    config: withConfigNamespaces({ ...OHNE_EL_ZUGANG, paymentEnabled: true, maxNumbersPerTenant: 5 }),
     queue,
     billing: {},
     metering: {

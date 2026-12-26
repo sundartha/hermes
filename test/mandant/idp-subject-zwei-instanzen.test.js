@@ -38,7 +38,6 @@ const konfiguration = withConfigNamespaces({
   geoEnabled: false,
   provisioningCountry: "DE",
   forceNumberCountry: "",
-  maxNumbers: 10,
   maxNumbersPerTenant: 5,
 });
 

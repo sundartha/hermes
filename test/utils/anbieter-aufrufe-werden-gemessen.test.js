@@ -128,7 +128,6 @@ async function einrichtungStarten() {
     makeOnboardRoutes({
       store,
       config: withConfigNamespaces({
-        maxNumbers: 10,
         maxNumbersPerTenant: 1,
         provisioningEnabled: true,
         provisioningCountry: "DE",

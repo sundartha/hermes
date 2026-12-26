@@ -11,12 +11,11 @@ const ALT_ID = `num_${TENANT}`;
 const ALT_ANBIETER_ID = `pnum_alt_${TENANT}`;
 const ALT_E164 = "+4915799990010";
 const NEU_E164 = "+12025550300";
-const GROSSE_DECKE = 50;
 const NOT_FOUND = 404;
 const NUMMER_AKTIV = "active";
 
 const konfiguration = () =>
-  withConfigNamespaces({ provisioningEnabled: true, maxNumbers: GROSSE_DECKE, maxNumbersPerTenant: 1, paymentEnabled: true });
+  withConfigNamespaces({ provisioningEnabled: true, maxNumbersPerTenant: 1, paymentEnabled: true });
 
 function attrappe(beiFreigabe) {
   return {

@@ -55,7 +55,6 @@ function kaufen({ nummer, auftrag, tenantId }, { provisioner, bezahlt = false, b
     numberSetupFeeCents: 500,
     paymentCurrency: "eur",
     provisioningEnabled: true,
-    maxNumbers: 50,
     maxNumbersPerTenant: 1,
     provisioningRedriveMaxAgeMs: 3_600_000,
     geoEnabled: false,

@@ -16,7 +16,7 @@ const bildMitKunde = (id, status = "active") => ({ tenants: [{ id, status }], nu
 
 test("BK3-T1 Aktivierung fragt genau eine Dry-Run-Nummer an", () => {
   const s = bildMitKunde("t1");
-  const r = requestNumberForPaidTenant(s, { tenantId: "t1", tenantCountry: null, maxNumbers: HIGH, maxNumbersPerTenant: HIGH });
+  const r = requestNumberForPaidTenant(s, { tenantId: "t1", tenantCountry: null, maxNumbersPerTenant: HIGH });
   assert.equal(r.ok, true);
   assert.equal(r.wert.number.status, NUMBER_STATUS.PROVISIONING);
   assert.equal(r.wert.number.tenantId, "t1");
@@ -24,7 +24,7 @@ test("BK3-T1 Aktivierung fragt genau eine Dry-Run-Nummer an", () => {
 
 test("BK3 Tenant ohne Geo -> Kaufland immer US ueber kauflandFuer", () => {
   const s = bildMitKunde("t_us");
-  const r = requestNumberForPaidTenant(s, { tenantId: "t_us", tenantCountry: null, maxNumbers: HIGH, maxNumbersPerTenant: HIGH });
+  const r = requestNumberForPaidTenant(s, { tenantId: "t_us", tenantCountry: null, maxNumbersPerTenant: HIGH });
   assert.equal(r.ok, true);
   assert.equal(r.wert.number.country, "US");
 });
@@ -34,7 +34,6 @@ test("BK3 Webhook-/Aktivierungspfad legt die Nummer ohne Sprache an (ex DID-03)"
   const r = requestNumberForPaidTenant(s, {
     tenantId: "t_us_lang",
     tenantCountry: null,
-    maxNumbers: HIGH,
     maxNumbersPerTenant: HIGH,
   });
   assert.equal(r.ok, true);
@@ -46,7 +45,6 @@ test("BK3 Tenant mit Geo DE -> Kaufland immer US ueber kauflandFuer, Sprache ble
   const r = requestNumberForPaidTenant(s, {
     tenantId: "t_force",
     tenantCountry: "DE",
-    maxNumbers: HIGH,
     maxNumbersPerTenant: HIGH,
   });
   assert.equal(r.ok, true);
@@ -59,7 +57,6 @@ test("requestNumberForPaidTenant: Tenant MIT Geo DE -> Sprache 'de'", () => {
   const r = requestNumberForPaidTenant(s, {
     tenantId: "t_geo_de",
     tenantCountry: "DE",
-    maxNumbers: HIGH,
     maxNumbersPerTenant: HIGH,
   });
   assert.equal(r.ok, true);
@@ -68,7 +65,7 @@ test("requestNumberForPaidTenant: Tenant MIT Geo DE -> Sprache 'de'", () => {
 
 test("BK3-T2 zweiter Trigger -> already_provisioned", () => {
   const s = bildMitKunde("t2");
-  const opts = { tenantId: "t2", tenantCountry: null, maxNumbers: HIGH, maxNumbersPerTenant: HIGH };
+  const opts = { tenantId: "t2", tenantCountry: null, maxNumbersPerTenant: HIGH };
   const erster = requestNumberForPaidTenant(s, opts);
   assert.equal(erster.ok, true);
   assert.deepEqual(requestNumberForPaidTenant({ ...s, numbers: [erster.wert.number] }, opts), { ok: false, fehler: "already_provisioned" });
@@ -76,7 +73,7 @@ test("BK3-T2 zweiter Trigger -> already_provisioned", () => {
 
 test("BK3-T3 Cap blockt: keine Nummer, Grund tenant_cap", () => {
   const s = bildMitKunde("t3");
-  const r = requestNumberForPaidTenant(s, { tenantId: "t3", tenantCountry: null, maxNumbers: HIGH, maxNumbersPerTenant: 0 });
+  const r = requestNumberForPaidTenant(s, { tenantId: "t3", tenantCountry: null, maxNumbersPerTenant: 0 });
   assert.equal(r.ok, false);
   assert.equal(r.fehler, "tenant_cap");
   assert.equal(s.numbers.filter((n) => n.tenantId === "t3").length, 0);
@@ -84,7 +81,7 @@ test("BK3-T3 Cap blockt: keine Nummer, Grund tenant_cap", () => {
 
 test("BK3 Tenant ohne Abo -> fehler tenant_inactive, keine Nummer", () => {
   const s = bildMitKunde("t_ohne_abo", "suspended");
-  const r = requestNumberForPaidTenant(s, { tenantId: "t_ohne_abo", tenantCountry: null, maxNumbers: HIGH, maxNumbersPerTenant: HIGH });
+  const r = requestNumberForPaidTenant(s, { tenantId: "t_ohne_abo", tenantCountry: null, maxNumbersPerTenant: HIGH });
   assert.deepEqual(r, { ok: false, fehler: "tenant_inactive" });
   assert.deepEqual(s.numbers, []);
 });
