@@ -137,6 +137,20 @@ describe("Lasttest: konnte der Job einer Art eine Angabe von Staging nicht lesen
   }
 });
 
+for (const [unlesbar, gelesen] of [["kurz", "last"], ["last", "kurz"]]) {
+  test(`Lasttest: konnte nur ${unlesbar} den Datenbank-Plan von Staging nicht lesen, steht der bei ${gelesen} gelesene Plan da und dahinter „nicht lesbar“ mit ${unlesbar}`, async (t) => {
+    const [ohnePlan, mitPlan] = await Promise.all([miss(t, [unlesbar], { datenbank: { status: 500, koerper: { message: "failed" } } }), miss(t, [gelesen])]);
+    const umgebungen = (await fasseZusammen("nacht", { ergebnisse: { ...ohnePlan, ...mitPlan } })).umgebungen();
+    const { datenbankPlan, ...uebrige } = GLEICH;
+    pruefeSpalte(umgebungen, "staging", uebrige);
+    const zelle = umgebungen.datenbankPlan.staging;
+    assert.ok(zelle.startsWith(datenbankPlan), `der gelesene Plan steht vorn: ${zelle}`);
+    assert.match(zelle.slice(datenbankPlan.length), new RegExp(`nicht lesbar.*\\b${unlesbar}\\b`));
+    assert.doesNotMatch(zelle, new RegExp(`\\b${gelesen}\\b`), "nur die Art ohne lesbaren Plan ist genannt");
+    pruefeHervorgehoben(umgebungen, []);
+  });
+}
+
 for (const [fall, ergebnisse] of [
   ["kein Ergebnis abgelegt", {}],
   ["vor der Messung abgebrochen", { kurz: { abbruch: "Staging-Lastlauf abgebrochen: autodeploy_an: Auto-Deploy abschalten" } }],
