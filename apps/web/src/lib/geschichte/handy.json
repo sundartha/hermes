@@ -21,7 +21,7 @@
     "ort-senat": { "von": -18, "bis": 178 }
   },
   "telefone": {
-    "ort-zimmer": { "art": "karte", "teil": "tagesplan", "x": 51, "y": 44, "breite": 29.6 },
+    "ort-zimmer": { "art": "karte", "teil": "tagesplan", "x": 51, "boden": 16 },
     "ort-taverne": { "x": 63, "y": 29.7, "h": 50.3 },
     "ort-senat": { "x": 102.4, "y": 38.3, "h": 43.3 }
   },
