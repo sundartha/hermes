@@ -14,7 +14,6 @@ import {
   CURSOR_INSTALL_URL,
   MCP_CMD,
   MCP_URL,
-  SITE_AGENT_PROMPT,
   SITE_URL,
   SKILL_NAME,
   VSCODE_INSTALL_URL,
@@ -23,8 +22,8 @@ import {
 const WEB_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const DIST_DIR = mkdtempSync(join(tmpdir(), "dist-test-agent-"));
 
-const NEW_HOME = "neu/index.html";
-const NEW_SUBPAGES = ["agb", "datenschutz", "impressum", "support", "kuendigen", "widerruf"].map((name) => `neu/${name}/index.html`);
+const HOME = "index.html";
+const SUBPAGES = ["agb", "datenschutz", "impressum", "support", "kuendigen", "widerruf"].map((name) => `${name}/index.html`);
 
 function parseHtml(html) {
   const window = new Window({
@@ -35,11 +34,6 @@ function parseHtml(html) {
     },
   });
   return new window.DOMParser().parseFromString(html, "text/html");
-}
-
-function textStartsWith(html, prefix) {
-  const { body } = parseHtml(html);
-  return body.textContent.trim().startsWith(prefix);
 }
 
 function readDist(relativePath) {
@@ -106,42 +100,10 @@ test("Agenten-Fassungen: index.md, llms.txt, llms-full.txt werden gebaut", () =>
   );
 });
 
-test("Agenten-Fassungen: MCP-URL, Befehl und Prompt gleichen der Startseite", () => {
-  const html = readDist("index.html");
+test("Agenten-Fassungen: index.md nennt MCP-URL, Befehl und Prompt, die Startseite dieselbe MCP-URL", () => {
   const home = readDist("index.md");
-  for (const value of [MCP_URL, MCP_CMD]) {
-    assert.ok(
-      html.includes(value),
-      `Startseite nennt "${value}" nicht (Drift zu lib/agent-docs.js)`,
-    );
-    assert.ok(home.includes(value), `index.md nennt "${value}" nicht`);
-  }
-  assert.ok(html.includes(SITE_AGENT_PROMPT), "Startseite: sichtbarer Kopier-Satz fehlt");
-  assert.ok(home.includes(AGENT_PROMPT), "index.md: Prompt fuer Agenten fehlt");
-  assert.match(
-    html,
-    /<link rel="alternate" type="text\/markdown" href="https:\/\/sundartha\.com\/index\.md"/,
-    "Startseite verlinkt ihre Markdown-Fassung nicht",
-  );
-});
-
-test("Preise: je Tarif ein vorlesbarer Spaltenkopf (Name, Preis EN/DE, pro Monat), nichts aria-hidden", () => {
-  const html = readDist("index.html");
-  const start = html.indexOf('<table class="ptable"');
-  assert.ok(start >= 0, "Preistabelle fehlt");
-  const head = html.slice(start, html.indexOf("</thead>", start));
-  const columns = [...head.matchAll(/<th scope="col"[^>]*>([\s\S]*?)<\/th>/g)].map(([, cell]) => cell);
-  assert.equal(columns.length, PLAN_CATALOG.length, "je Tarif ein Spaltenkopf");
-  for (const plan of PLAN_CATALOG) {
-    const column = columns.find((cell) => textStartsWith(cell, plan.name));
-    assert.ok(column, `Spaltenkopf ${plan.name} fehlt`);
-    const en = formatPlanPrice(plan.amountCents, plan.currency, "en");
-    const de = formatPlanPrice(plan.amountCents, plan.currency, "de");
-    assert.ok(column.includes(`<span data-lang-only="en">${en}</span>`), `${plan.name}: Preis EN fehlt: ${en}`);
-    assert.ok(column.includes(`<span data-lang-only="de">${de}</span>`), `${plan.name}: Preis DE fehlt: ${de}`);
-    assert.ok(column.includes('data-i18n="perMonth">per month'), `${plan.name}: "per month" fehlt`);
-    assert.ok(!column.includes("aria-hidden"), `${plan.name}: Preis ist vor dem Screenreader versteckt`);
-  }
+  for (const value of [MCP_URL, MCP_CMD, AGENT_PROMPT]) assert.ok(home.includes(value), `index.md nennt "${value}" nicht`);
+  assert.ok(readDist("index.html").includes(MCP_URL), `Startseite nennt "${MCP_URL}" nicht (Drift zu lib/agent-docs.js)`);
 });
 
 test("robots.txt: Content-Signal erlaubt Suche, KI-Antworten und Training", () => {
@@ -220,9 +182,9 @@ test("Startseite: nichts Sichtbares fuer Agenten, strukturierte Daten aus dem Ka
   }
 });
 
-test("Neue Startseite: Suchmaschinen finden Firma und Produkt mit den Preisen aus dem Katalog", () => {
-  const block = parseHtml(readDist(NEW_HOME)).querySelector('script[type="application/ld+json"]');
-  assert.ok(block, "Die neue Startseite trägt keine strukturierten Daten (JSON-LD)");
+test("Startseite: Suchmaschinen finden Firma und Produkt mit den Preisen aus dem Katalog", () => {
+  const block = parseHtml(readDist(HOME)).querySelector('script[type="application/ld+json"]');
+  assert.ok(block, "Die Startseite trägt keine strukturierten Daten (JSON-LD)");
   const graph = JSON.parse(block.textContent)["@graph"];
   const company = graph.find((node) => node["@type"] === "Organization");
   assert.equal(company?.name, "Sundartha");
@@ -239,17 +201,17 @@ test("Neue Startseite: Suchmaschinen finden Firma und Produkt mit den Preisen au
   );
 });
 
-test("Neue Startseite: KI-Assistenten finden im Kopf die Markdown-Fassung und die Anleitung", () => {
-  const links = [...parseHtml(readDist(NEW_HOME)).querySelectorAll('link[rel="alternate"][type="text/markdown"]')];
+test("Startseite: KI-Assistenten finden im Kopf die Markdown-Fassung und die Anleitung", () => {
+  const links = [...parseHtml(readDist(HOME)).querySelectorAll('link[rel="alternate"][type="text/markdown"]')];
   assert.deepEqual(links.map((link) => link.getAttribute("href")).sort(), [`${SITE_URL}/agents.md`, `${SITE_URL}/index.md`]);
 });
 
-test("Neue Startseite: Ein geteilter Link zeigt Titel, Beschreibung und Adresse, auch auf Twitter", () => {
-  assertLinkPreview(NEW_HOME);
-  assert.equal(metaContent(parseHtml(readDist(NEW_HOME)), "twitter:card"), "summary");
+test("Startseite: Ein geteilter Link zeigt Titel, Beschreibung und Adresse, auch auf Twitter", () => {
+  assertLinkPreview(HOME);
+  assert.equal(metaContent(parseHtml(readDist(HOME)), "twitter:card"), "summary");
 });
 
-for (const file of NEW_SUBPAGES) {
+for (const file of SUBPAGES) {
   test(`Ein geteilter Link auf ${file} zeigt Titel, Beschreibung und Adresse dieser Seite`, () => assertLinkPreview(file));
 }
 

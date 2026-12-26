@@ -10,7 +10,7 @@ import {
 
 const APP = "https://app.sundartha.com";
 const CONSENT_LOG_ALLOWED_AFTER_DECISION = `${APP}/api/cookie-consent`;
-const HOME = "/neu/";
+const HOME = "/";
 const HTTP_OK = 200;
 const ROUNDING_PX = 1;
 const SCAN_STEP_PX = 8;
@@ -158,7 +158,7 @@ function questionTests(onPhone) {
       await assertMailLink(tab, "de");
     }));
 
-  test("Ein Link auf /neu/#fragen landet bei der Überschrift der Fragen", () =>
+  test("Ein Link auf /#fragen landet bei der Überschrift der Fragen", () =>
     onPhone({ path: `${HOME}${QUESTIONS}` }, async (tab) => {
       const seen = condition(`headingInWindow(${JSON.stringify(WORDS.en.questions)})`);
       await tab.until(`Die Überschrift „${WORDS.en.questions}“ steht im Fenster`, seen);
@@ -249,7 +249,7 @@ function wordingTests(onPhone) {
     }));
 }
 
-describe("Startseite /neu/ auf dem Handy: Fragen und Schluss", { skip: SKIP }, () => {
+describe("Startseite auf dem Handy: Fragen und Schluss", { skip: SKIP }, () => {
   let site;
   let server;
   let browser;

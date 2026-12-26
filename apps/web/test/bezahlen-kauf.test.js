@@ -131,7 +131,7 @@ async function assertNumberCountries(tab, lang, countries) {
 const readyRequest = (sprache) => ({ method: "POST", body: { kasse: KASSE, email: EMAIL, sprache, zustimmung: { fassung: CONSENT.fassung } } });
 const purchase = (more) => ({ email: EMAIL, name: NAME, billingAddress: null, total: STARTER.today.amount, serverUpdates: ["success"], ...more });
 
-describe("/neu/app/bezahlen: Kaufen ohne Anmeldung", { skip: SKIP }, () => {
+describe("/app/bezahlen: Kaufen ohne Anmeldung", { skip: SKIP }, () => {
   test("Der Haken ist nicht vorausgewählt, daneben steht der Zustimmungstext vom Server und der Verweis auf die AGB", async () => {
     await visit(STARTER_SEARCH, async ({ tab }) => {
       const { footerLinks } = await shownOrder(tab);
@@ -204,7 +204,7 @@ describe("/neu/app/bezahlen: Kaufen ohne Anmeldung", { skip: SKIP }, () => {
   });
 });
 
-describe("/neu/app/bezahlen: Was der Käufer vor dem Klick weiß", { skip: SKIP }, () => {
+describe("/app/bezahlen: Was der Käufer vor dem Klick weiß", { skip: SKIP }, () => {
   for (const { what, search, browserLanguage, lang, size, plan, amounts } of [
     { what: "Starter, Deutsch am Rechner", search: "?tarif=starter", lang: "de", browserLanguage: "de-DE", size: DESKTOP, plan: "Starter", amounts: STARTER },
     { what: "Pro, Deutsch auf dem Handy", search: "", lang: "de", browserLanguage: "de-DE", size: PHONE, plan: "Pro", amounts: PRO },
@@ -306,7 +306,7 @@ describe("/neu/app/bezahlen: Was der Käufer vor dem Klick weiß", { skip: SKIP 
   }
 });
 
-describe("/neu/app/bezahlen: Es wird noch nicht bezahlt", { skip: SKIP }, () => {
+describe("/app/bezahlen: Es wird noch nicht bezahlt", { skip: SKIP }, () => {
   for (const { what, given, missing, then } of [
     { what: "Alles fehlt", given: {}, missing: "name", then: { name: NAME, email: EMAIL, consent: true } },
     { what: "Der Name besteht nur aus Leerzeichen", given: { name: "   ", email: EMAIL, consent: true }, missing: "name", then: { name: NAME } },
@@ -377,7 +377,7 @@ describe("/neu/app/bezahlen: Es wird noch nicht bezahlt", { skip: SKIP }, () => 
   });
 });
 
-describe("/neu/app/bezahlen: Kaufen als angemeldeter Kunde ohne Abo", { skip: SKIP }, () => {
+describe("/app/bezahlen: Kaufen als angemeldeter Kunde ohne Abo", { skip: SKIP }, () => {
   test("Er sieht Tarif, Beträge, Verlängerung und Kündbarkeit, aber nichts vom Anlegen eines Kontos und keine Anmeldung", async () => {
     await visit({ ...STARTER_SEARCH, subscription: WITHOUT_SUBSCRIPTION, checkout: checkoutReady(ACCOUNT_EMAIL) }, async ({ tab }) => {
       const { text, links } = await shownOrder(tab);

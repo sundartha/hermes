@@ -21,6 +21,7 @@
   ],
   "umgebung": [
     "ABSICHTLICH_ROT",
+    "ART",
     "ELEVENLABS_AGENT_ID",
     "ELEVENLABS_INIT_WEBHOOK_TOKEN",
     "ELEVENLABS_TOOL_TOKEN",
@@ -53,6 +54,7 @@
     "STRIPE_STARTER_PRICE_ID",
     "TELNYX_API_BASE",
     "TELNYX_API_KEY",
+    "VERLAUF_FRIST_MS",
     "WAS"
   ],
   "anrufprobe": [

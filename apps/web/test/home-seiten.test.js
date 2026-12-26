@@ -6,7 +6,6 @@ import { join } from "node:path";
 
 const WEB_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const CSS = readFileSync(join(WEB_ROOT, "src/styles/home.css"), "utf8");
-const PAGE = readFileSync(join(WEB_ROOT, "src/pages/index.astro"), "utf8");
 const PHONE = "max-width: 760px";
 
 function cssRules(css) {
@@ -65,13 +64,6 @@ test("Startseite mobil quer oder sehr niedrig: kein festes Einrasten, Inhalt ble
   assert.ok(strict.every((rule) => rule.media.length > 0), "festes Einrasten ohne Bildschirmbedingung");
 });
 
-test("Startseite mobil: Ueberschrift und Preise stehen auf einer Seite ueber dem Foto", () => {
-  const pricing = PAGE.slice(PAGE.indexOf('<section id="pricing"'), PAGE.indexOf('<section id="setup"'));
-  assert.doesNotMatch(pricing, /snap-page/, "Preise sind wieder in zwei Seiten geteilt");
-  assert.ok(!RULES.some((rule) => phoneWithHeight(rule) && rule.selector === ".pwrap" && rule.decls.some((decl) => decl.startsWith("grid-template-rows"))), "Preise haben wieder ein zweiseitiges Raster");
-  assert.ok(!RULES.some((rule) => phoneWithHeight(rule) && rule.selector === ".pricing img.bg" && rule.decls.some((decl) => decl.startsWith("height"))), "Foto bedeckt nicht die ganze Preisseite");
-});
-
 test("Startseite mobil: Idee-Seite zeigt das Bild zuerst und laesst ihm den freien Platz", () => {
   const image = RULES.filter((rule) => rule.selector === ".idea-img" && phoneWithHeight(rule));
   assert.ok(image.some((rule) => rule.decls.includes("order: 0") && rule.decls.includes("flex: 1 1 0")), "Bild der Idee-Seite nicht oben mit freiem Platz");
@@ -92,15 +84,6 @@ test("Startseite mobil: die Schritte aller Karten teilen sich dieselben Zeilen",
   assert.ok(declared(RULES, ".ucs .flow", "grid-template-rows: subgrid").some(phoneWithHeight), "Schritte haben eigene Zeilen");
 });
 
-test("Startseite: die Balken des Browsers nehmen die Farbe der sichtbaren Seite an", () => {
-  assert.match(PAGE, /class="edge edge-top"/);
-  assert.match(PAGE, /class="edge edge-bottom"/);
-  assert.match(PAGE, /<meta name="theme-color"/);
-  for (const page of ["idea", "uses", "pricing", "close"]) {
-    assert.ok(RULES.some((rule) => rule.selector.includes(`html[data-page="${page}"]`) && rule.decls.some((decl) => decl.startsWith("--edge-top"))), `keine Balkenfarbe fuer ${page}`);
-  }
-});
-
 test("Startseite: seitliche Abstaende weichen der Kamera-Aussparung im Querformat aus", () => {
   assert.match(CSS, /--gut: max\([^;]*env\(safe-area-inset-left\), env\(safe-area-inset-right\)\)/);
 });
@@ -113,9 +96,4 @@ test("Kopfzeile: beginnt unter dem oberen Farbbalken, damit Logo und Navigation 
   assert.ok(hasDecl(".site-head", "top: var(--edge)"), "Kopfzeile beginnt nicht unter dem Balken");
   assert.ok(hasDecl(":root", "--edge: 12px", "pointer: coarse"), "Balkenhöhe fehlt auf Touch-Geräten");
   assert.ok(hasDecl(".edge", "height: var(--edge)", "pointer: coarse"), "Balken und Kopfzeile nutzen nicht dieselbe Höhe");
-});
-
-test("Szenen-Videos: ein Poster liegt über dem Video, bis ein Bild ab der Startzeit läuft", () => {
-  assert.match(PAGE, /class="bg vposter"/);
-  assert.ok(hasDecl(".vslot.is-live .vposter", "opacity: 0"), "Poster blendet nicht aus, wenn das Video läuft");
 });

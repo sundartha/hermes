@@ -21,7 +21,7 @@ import { CLIPBOARD_ALLOWED, CLIPBOARD_REFUSED, NO_ANSWER, assertClearOfCutout } 
 import { EMAIL, LEAVE_TAB, LONG_EMAIL, NUMBER, NUMBER_SHOWN, RETURN_TO_TAB, SMALLEST_TOUCH_HEIGHT, TAB_AND_CLOCK, account, comeBackAfterAMinute } from "./neuer-kundenbereich-im-browser.js";
 import { assertReadable, inPage } from "./startseite-im-browser.js";
 
-const PAGE = "/neu/app/nummer";
+const PAGE = "/app/nummer";
 const PENDING = "?sub=pending&tarif=starter";
 const STATE_PATH = "/api/self-service/state";
 const TYPED_EMAIL = "Richtig@Kunde.DE";
@@ -139,7 +139,7 @@ async function changeEmail(tab, email) {
   await click(tab, /^Speichern$/);
 }
 
-describe("/neu/app/nummer: Der Käufer sieht seine Nummer", { skip: SKIP }, () => {
+describe("/app/nummer: Der Käufer sieht seine Nummer", { skip: SKIP }, () => {
   for (const { planSlug, lang, connect, signIn } of [
     { planSlug: "business", lang: "de", connect: "Assistenten verbinden", signIn: /Du meldest dich an mit/i },
     { planSlug: "starter", lang: "en", connect: "Connect your assistant", signIn: /You sign in with/i },
@@ -188,7 +188,7 @@ describe("/neu/app/nummer: Der Käufer sieht seine Nummer", { skip: SKIP }, () =
   });
 });
 
-describe("/neu/app/nummer: Die Nummer ist da, aber eine Zahlung ist offen", { skip: SKIP }, () => {
+describe("/app/nummer: Die Nummer ist da, aber eine Zahlung ist offen", { skip: SKIP }, () => {
   for (const lang of ["de", "en"]) {
     test(`Die Seite (${lang}) zeigt die Nummer und nennt die offene Zahlung, statt Anrufe zu versprechen, die der Server ablehnt`, async () => {
       await visit({ lang, state: PAYMENT_OPEN, billingStatus: PAYMENT_RUNNING }, async ({ tab }) => {
@@ -204,7 +204,7 @@ const visitOldTab = (given, check) => visit({ beforeScripts: [TAB_AND_CLOCK], ..
 const paymentOpen = { state: correctable({ zustand: "zahlung_offen" }), billingStatus: PAYMENT_RUNNING };
 const settled = { state: correctable(), billingStatus: PAID };
 
-describe("/neu/app/nummer: Der Kunde kehrt in einen alten Tab zurück", { skip: SKIP }, () => {
+describe("/app/nummer: Der Kunde kehrt in einen alten Tab zurück", { skip: SKIP }, () => {
   for (const [how, comeBack] of [
     ["in den Tab", leaveAndReturn],
     ["mit „Zurück“ aus dem Zwischenspeicher", (tab) => tab.evaluate(RESTORED_FROM_CACHE)],
@@ -281,7 +281,7 @@ describe("/neu/app/nummer: Der Kunde kehrt in einen alten Tab zurück", { skip: 
   });
 });
 
-describe("/neu/app/nummer: Der Kunde kehrt zweimal zurück, und die Antworten kommen verspätet an", { skip: SKIP }, () => {
+describe("/app/nummer: Der Kunde kehrt zweimal zurück, und die Antworten kommen verspätet an", { skip: SKIP }, () => {
   for (const { what, given, before, late } of [
     { what: "der Stand des Kontos", given: paymentOpen, before: PAYMENT_IS_OPEN, late: { request: "state", answer: PAYMENT_OPEN("de") } },
     { what: "der Stand der Zahlung", given: { ...paymentOpen, search: PENDING }, before: PAYMENT_STILL_RUNNING, late: { request: "billingStatus", answer: PAYMENT_RUNNING } },
@@ -335,7 +335,7 @@ describe("/neu/app/nummer: Der Kunde kehrt zweimal zurück, und die Antworten ko
   });
 });
 
-describe("/neu/app/nummer: Eine Zahlung ist offen, und es gibt noch keine Nummer", { skip: SKIP }, () => {
+describe("/app/nummer: Eine Zahlung ist offen, und es gibt noch keine Nummer", { skip: SKIP }, () => {
   for (const { lang, numberStatus, what } of [
     { lang: "de", numberStatus: "none", what: "keine zugeteilt" },
     { lang: "en", numberStatus: "none", what: "keine zugeteilt" },
@@ -352,7 +352,7 @@ describe("/neu/app/nummer: Eine Zahlung ist offen, und es gibt noch keine Nummer
   }
 });
 
-describe("/neu/app/nummer: Der Server meldet den Käufer ab, während die Seite wartet", { skip: SKIP }, () => {
+describe("/app/nummer: Der Server meldet den Käufer ab, während die Seite wartet", { skip: SKIP }, () => {
   for (const { what, waiting, given } of [
     { what: "Zahlung läuft noch, Konto nicht freigeschaltet", waiting: /Zahlung läuft noch/i, given: { search: PENDING, state: NOT_ACTIVATED, billingStatus: PAYMENT_RUNNING } },
     { what: "Zahlung läuft noch, Konto freigeschaltet", waiting: /Zahlung läuft noch/i, given: { search: PENDING, state: PAYMENT_OPEN_WITHOUT_NUMBER, billingStatus: PAYMENT_RUNNING } },
@@ -381,7 +381,7 @@ describe("/neu/app/nummer: Der Server meldet den Käufer ab, während die Seite 
   }
 });
 
-describe("/neu/app/nummer: Die Nummer ist noch nicht da", { skip: SKIP }, () => {
+describe("/app/nummer: Die Nummer ist noch nicht da", { skip: SKIP }, () => {
   test("Wird sie eingerichtet, sagt die Seite das und zeigt sie ohne Neuladen, auch wenn der Server zwischendurch einmal ausfällt", async () => {
     await visit({ state: customer({ numberStatus: "provisioning" }) }, async ({ tab, answerWith }) => {
       assertNoNumber(await shownPattern(tab, /Deine Nummer wird eingerichtet/));
@@ -440,7 +440,7 @@ describe("/neu/app/nummer: Die Nummer ist noch nicht da", { skip: SKIP }, () => 
   }
 });
 
-describe("/neu/app/nummer: Der Käufer berichtigt seine E-Mail", { skip: SKIP }, () => {
+describe("/app/nummer: Der Käufer berichtigt seine E-Mail", { skip: SKIP }, () => {
   test("„Ändern“ und „Speichern“ gehen mit der Tastatur, danach steht die Adresse da, die der Server bestätigt, und sie lässt sich noch einmal ändern", async () => {
     await visit({ state: correctable(), changeEmail: json(HTTP.ok, { email: SAVED_EMAIL }) }, async ({ tab, emailRequests, answerWith }) => {
       await shownNumber(tab);
@@ -548,7 +548,7 @@ describe("/neu/app/nummer: Der Käufer berichtigt seine E-Mail", { skip: SKIP },
   }
 });
 
-describe("/neu/app/nummer: Bezahlt, aber das Konto oder die Zahlung ist noch nicht fertig (?sub=pending)", { skip: SKIP }, () => {
+describe("/app/nummer: Bezahlt, aber das Konto oder die Zahlung ist noch nicht fertig (?sub=pending)", { skip: SKIP }, () => {
   for (const { lang, paid, again } of [
     { lang: "de", paid: /Deine Zahlung ist da.*Nummer kommt gleich/i, again: /^Noch einmal prüfen$/ },
     { lang: "en", paid: /payment.*number/i, again: /check again/i },
@@ -632,7 +632,7 @@ describe("/neu/app/nummer: Bezahlt, aber das Konto oder die Zahlung ist noch nic
   }
 });
 
-describe("/neu/app/nummer: Zurück von der Zahlung, aber der Server kennt das Abo nur als beendet (?sub=pending)", { skip: SKIP }, () => {
+describe("/app/nummer: Zurück von der Zahlung, aber der Server kennt das Abo nur als beendet (?sub=pending)", { skip: SKIP }, () => {
   const ENDED_VIEWS = [
     { what: "Konto nicht freigeschaltet", state: NOT_ACTIVATED },
     { what: "Konto freigeschaltet", state: ENDED_WITHOUT_NUMBER },
@@ -698,7 +698,7 @@ describe("/neu/app/nummer: Zurück von der Zahlung, aber der Server kennt das Ab
   }
 });
 
-describe("/neu/app/nummer: „Noch einmal prüfen“ nach dem Bezahlen (?sub=pending)", { skip: SKIP }, () => {
+describe("/app/nummer: „Noch einmal prüfen“ nach dem Bezahlen (?sub=pending)", { skip: SKIP }, () => {
   const isUsable = `${visibleControl(/^Noch einmal prüfen$/)}?.disabled === false`;
 
   async function leaveViaCheckAgain(tab) {
@@ -805,7 +805,7 @@ function assertTranslated(german, english) {
   assert.deepEqual(same, [], "Diese Texte stehen auf Deutsch und Englisch gleich da, sind also nicht übersetzt");
 }
 
-describe("/neu/app/nummer: Lesbar und bedienbar auf Handy und Desktop, Deutsch und Englisch", { skip: SKIP }, () => {
+describe("/app/nummer: Lesbar und bedienbar auf Handy und Desktop, Deutsch und Englisch", { skip: SKIP }, () => {
   for (const { what, given, reach } of VIEWS) {
     test(`${what}: Kein Text ist abgeschnitten, blass oder unübersetzt, und die Seite fragt nichts Fremdes an`, async () => {
       const seen = {};
@@ -865,7 +865,7 @@ describe("/neu/app/nummer: Lesbar und bedienbar auf Handy und Desktop, Deutsch u
   });
 });
 
-describe("/neu/app/nummer: Kontrastdesign von Windows", { skip: SKIP }, () => {
+describe("/app/nummer: Kontrastdesign von Windows", { skip: SKIP }, () => {
   for (const [what, contrastTheme] of [["helles", "light"], ["dunkles", "dark"]]) {
     test(`${what} Design: Das E-Mail-Feld und die Hauptknöpfe haben einen sichtbaren Rand`, async () => {
       const faint = [];

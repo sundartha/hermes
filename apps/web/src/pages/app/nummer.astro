@@ -1,17 +1,18 @@
 ---
-// Die Seite nach dem Bezahlen (/neu/app/nummer). Alle Zustände stehen fertig im HTML,
+// Die Seite nach dem Bezahlen (/app/nummer). Alle Zustände stehen fertig im HTML,
 // scripts/bezahlen/nummer.js zeigt einen. Texte: lib/texte/bezahlen.js.
-import Rahmen from "../../../layouts/Rahmen.astro";
-import Marke from "../../../components/site/Marke.astro";
-import AssistentLogos from "../../../components/startseite/AssistentLogos.astro";
-import { t } from "../../../lib/i18n.js";
-import { LOGIN_URL } from "../../../lib/routes.js";
-import "../../../styles/bezahlen/nummer.css";
+import Rahmen from "../../layouts/Rahmen.astro";
+import Marke from "../../components/site/Marke.astro";
+import AssistentLogos from "../../components/startseite/AssistentLogos.astro";
+import { t } from "../../lib/i18n.js";
+import { LOGIN_URL } from "../../lib/routes.js";
+import "../../styles/bezahlen/nummer.css";
 
 const CONTACT = "kontakt@sundartha.com";
 ---
 
 <Rahmen
+  noindex
   title={t("nummer.seitentitel", "en")}
   titleKey="nummer.seitentitel"
   description={t("nummer.beschreibung", "en")}
@@ -99,6 +100,6 @@ const CONTACT = "kontakt@sundartha.com";
 </div>
 
   <script>
-    import "../../../scripts/bezahlen/nummer.js";
+    import "../../scripts/bezahlen/nummer.js";
   </script>
 </Rahmen>

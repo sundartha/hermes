@@ -143,7 +143,7 @@ const inTheCheckout = (call) =>
   });
 const backLink = (label) => `[...document.querySelectorAll("main a")].find((link) => isShown(link) && shownText(link) === ${JSON.stringify(label)})`;
 
-describe("/neu/app/bezahlen am Rechner: Ist das Formular höher als das Fenster, rollt nur die rechte Spalte", { skip: SKIP }, () => {
+describe("/app/bezahlen am Rechner: Ist das Formular höher als das Fenster, rollt nur die rechte Spalte", { skip: SKIP }, () => {
   async function shownWithTallPaymentField(tab) {
     await shownOrder(tab);
     await tab.evaluate(`void (document.querySelector("main iframe").style.height = "${TALL_PAYMENT_FIELD_PX}px")`);
@@ -215,7 +215,7 @@ describe("/neu/app/bezahlen am Rechner: Ist das Formular höher als das Fenster,
   }
 });
 
-describe("/neu/app/bezahlen: Der Rückverweis passt zur Ansicht und steht am richtigen Platz", { skip: SKIP }, () => {
+describe("/app/bezahlen: Der Rückverweis passt zur Ansicht und steht am richtigen Platz", { skip: SKIP }, () => {
   const VIEWS = [
     { what: "Beim Buchen", labels: BACK.prices, given: {}, reach: shownOrder },
     { what: "In „Dein Abo“", labels: BACK.overview, given: managed(), reach: shownManagement },
@@ -283,7 +283,7 @@ describe("/neu/app/bezahlen: Der Rückverweis passt zur Ansicht und steht am ric
   });
 });
 
-describe("/neu/app/bezahlen am Rechner: Die Schrift wächst mit dem Fenster, wird aber nie zu klein", { skip: SKIP }, () => {
+describe("/app/bezahlen am Rechner: Die Schrift wächst mit dem Fenster, wird aber nie zu klein", { skip: SKIP }, () => {
   for (const size of [SMALL_DESKTOP, DESKTOP]) {
     test(`${nameOfSize(size)}: Bestellkarte, Formular mit Fehlermeldungen, Störung und Fuß haben mindestens ${MIN_TEXT_PX} px Schrift, nur der Logo-Zusatz darf kleiner sein`, async () => {
       await visit({ size }, async ({ tab }) => {
@@ -312,7 +312,7 @@ describe("/neu/app/bezahlen am Rechner: Die Schrift wächst mit dem Fenster, wir
   }
 });
 
-describe("/neu/app/bezahlen: Felder und Knöpfe sind auf jeder Breite groß genug für den Finger", { skip: SKIP }, () => {
+describe("/app/bezahlen: Felder und Knöpfe sind auf jeder Breite groß genug für den Finger", { skip: SKIP }, () => {
   for (const size of [TABLET_SIDEWAYS, SMALL_DESKTOP, PHONE]) {
     test(`${nameOfSize(size)}: Name und E-Mail haben mindestens ${MIN_FIELD_FONT_PX} px Schrift, beide Felder, Kaufknopf und Rückverweis sind mindestens ${MIN_TOUCH_PX} px hoch`, async () => {
       await visit({ size }, async ({ tab }) => {
@@ -328,7 +328,7 @@ describe("/neu/app/bezahlen: Felder und Knöpfe sind auf jeder Breite groß genu
   }
 });
 
-describe("/neu/app/bezahlen: Auf der Bestellkarte ist jeder Text auch über dem Schimmer lesbar", { skip: SKIP }, () => {
+describe("/app/bezahlen: Auf der Bestellkarte ist jeder Text auch über dem Schimmer lesbar", { skip: SKIP }, () => {
   const MOMENTS = { "am Anfang der Bewegung": 0, "in der Mitte der Bewegung": 0.5, "am Ende der Bewegung": 1 };
 
   function weakestContrast({ pixels, width }, { color, left, right, top, bottom }) {

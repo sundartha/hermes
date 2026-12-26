@@ -127,7 +127,7 @@ async function plansWereAsked(tab) {
   await tab.settle();
 }
 
-describe("/neu/app/bezahlen: Ein Pro-Kunde wechselt zum Monatsende zu Starter", { skip: SKIP }, () => {
+describe("/app/bezahlen: Ein Pro-Kunde wechselt zum Monatsende zu Starter", { skip: SKIP }, () => {
   for (const { lang, size } of [{ lang: "de" }, { lang: "en", size: PHONE }]) {
     test(`${lang}, nur mit der Tastatur: Vor dem Klick stehen der Preis von Starter und das Ende des bezahlten Monats da, danach, ab wann Starter gilt und dass Pro bis dahin bleibt`, async () => {
       await visit({ lang, size, ...downgradeLeadsTo(STARTER_NEXT) }, async ({ tab, downgradeRequests, keepProRequests, upgradeRequests, orders }) => {
@@ -202,7 +202,7 @@ describe("/neu/app/bezahlen: Ein Pro-Kunde wechselt zum Monatsende zu Starter", 
   }
 });
 
-describe("/neu/app/bezahlen: Der Wechsel zu Starter klappt nicht", { skip: SKIP }, () => {
+describe("/app/bezahlen: Der Wechsel zu Starter klappt nicht", { skip: SKIP }, () => {
   test("Der Kunde hat inzwischen in einem anderen Tab gekündigt (409 cancellation_pending): Die Kündigung bleibt, das Angebot sagt jetzt, dass der Wechsel sie aufhebt, und erst ein neuer Klick hebt sie auf", async () => {
     await visit(downgradeLeadsTo(PRO_CANCELLED, { answer: conflict("cancellation_pending") }), async ({ tab, downgradeRequests, answerWith }) => {
       await press(tab, TO_STARTER.de);
@@ -290,7 +290,7 @@ describe("/neu/app/bezahlen: Der Wechsel zu Starter klappt nicht", { skip: SKIP 
   });
 });
 
-describe("/neu/app/bezahlen: Starter ist vorgemerkt, der Kunde bleibt doch bei Pro", { skip: SKIP }, () => {
+describe("/app/bezahlen: Starter ist vorgemerkt, der Kunde bleibt doch bei Pro", { skip: SKIP }, () => {
   for (const { lang, size } of [{ lang: "de" }, { lang: "en", size: PHONE }]) {
     test(`${lang}, nur mit der Tastatur: Nach „Bei Pro bleiben“ ist die Vormerkung weg, und Pro läuft ohne Abbuchung weiter`, async () => {
       await visit({ lang, size, ...stayingLeadsTo(PRO) }, async ({ tab, keepProRequests, upgradeRequests, downgradeRequests, orders }) => {
@@ -382,7 +382,7 @@ describe("/neu/app/bezahlen: Starter ist vorgemerkt, der Kunde bleibt doch bei P
   });
 });
 
-describe("/neu/app/bezahlen: Solange ein Auftrag läuft, lässt sich kein zweiter auslösen", { skip: SKIP }, () => {
+describe("/app/bezahlen: Solange ein Auftrag läuft, lässt sich kein zweiter auslösen", { skip: SKIP }, () => {
   for (const { what, button, subscription, held, request } of [
     { what: "Bei Pro bleiben", button: STAY_ON_PRO.de, subscription: STARTER_NEXT, held: { keepPro: null }, request: /\/keep-pro$/ },
     { what: "Zu Starter wechseln", button: TO_STARTER.de, subscription: PRO, held: { downgrade: null }, request: /\/downgrade$/ },

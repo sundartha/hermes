@@ -11,7 +11,7 @@ import {
 
 const APP = "https://app.sundartha.com";
 const CONSENT_LOG_ALLOWED_AFTER_DECISION = `${APP}/api/cookie-consent`;
-const HOME = "/neu/";
+const HOME = "/";
 const HTTP_OK = 200;
 const ROUNDING_PX = 1;
 const CHROME = findChrome();
@@ -303,7 +303,7 @@ async function assertReadOnce(tab, { lang, shown, where }) {
   assert.deepEqual(twice, [], `${where}: Zeilen aus dem Bild werden zusätzlich zur Bildbeschreibung vorgelesen`);
 }
 
-describe("Startseite /neu/ ab 560 px Breite: Wie dein Assistent zum Hörer greift", { skip: SKIP }, () => {
+describe("Startseite ab 560 px Breite: Wie dein Assistent zum Hörer greift", { skip: SKIP }, () => {
   let site;
   let server;
   let browser;

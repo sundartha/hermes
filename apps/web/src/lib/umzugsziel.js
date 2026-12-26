@@ -1,7 +1,7 @@
 import { CANCEL_INTENT_HASH, PORTAL_INTENT_HASH } from "./cancel-intent.js";
 import { PAYMENT_PAGE_PATH } from "./routes.js";
 
-const KUNDENBEREICH = /^(?:\/neu)?\/app\/?$/;
+const KUNDENBEREICH = /^\/app\/?$/;
 const NEUER_ANKER = new Map([
   [CANCEL_INTENT_HASH, CANCEL_INTENT_HASH],
   [PORTAL_INTENT_HASH, PORTAL_INTENT_HASH],

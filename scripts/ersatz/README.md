@@ -156,6 +156,8 @@ Jede Nacht um 1:23 Uhr UTC startet der Ablauf von selbst ohne Angaben. Rot endet
 
 Jede Art legt ihr Ergebnis als Artefakt `lasttest-<art>` ab: `ergebnis.json` mit Art, Commit und den Werten aus dem Protokoll oder dem Grund des Abbruchs (`abbruch`), bei `stress` dazu `kapazitaetskurve.json`. Die Werte der Zugänge sind darin geschwärzt, weil Artefakte öffentlich sind.
 
+Auf der Seite jedes Jobs steht der Verlauf (`scripts/last/verlauf.mjs`): jede Kennzahl neben dem letzten Lauf derselben Art und neben Durchschnitt und Spanne der letzten fünf gültigen Läufe, dazu der Link zum Vergleich der Commits. `auffällig` heißt eine Kennzahl außerhalb der Spanne und deutlich neben dem Durchschnitt. Der Verlauf ändert die Farbe des Jobs nicht, auch nicht, wenn sich die früheren Ergebnisse nicht laden lassen.
+
 Am Ende steht auf der Seite des Laufs eine Tabelle: je Art Urteil, Fehlerquote, verlorene Anrufe, die Route mit dem höchsten Anteil an ihrem Budget und der Link zum Job, darunter die Gründe (`scripts/last/reihe-zusammenfassung.mjs`). `grün` steht dort nur, wenn Job und Ergebnis grün sind. `abgebrochen` heißt, dass es kein Ergebnis gibt, `nicht gestartet`, dass die Reihe vorher endete. Die Zusammenfassung ändert die Farbe des Laufs nicht.
 
 Die Reihe belegt Staging vom ersten bis zum letzten Job (Gruppe `staging-belegt`) und wartet selbst, bis es frei ist. So lange warten Deploys, der Bestand und der Nachtlauf von „staging“; Better Stack kann den Nachtlauf dann als ausbleibend melden. `voll` dauert rund 5 Stunden, nach den Fristen der Jobs höchstens etwa 14. Auch eine Freigabe für die Produktion wartet, weil sie einen grünen Lauf von „staging“ braucht: Ist sie dringend, die Reihe abbrechen, danach läuft der wartende Ablauf. Ein Vergleich wartet nie auf Staging.
@@ -189,15 +191,18 @@ Die Art prüft die Grenzen je Kunde und braucht in `staging-last` diese Werte (s
 
 ## Art `aufraeumen`
 
-Die Art lässt 5 % der Anfragen an die Anbieter scheitern und prüft danach in der Datenbank, ob trotzdem jeder Anruf endet. Antwortzeiten, Fehlerquote und verlorene Anrufe stehen im Ergebnis, machen den Lauf aber nicht rot. Sie läuft über `ART=aufraeumen` und ist noch in keinem Ablauf wählbar.
+Die Art lässt 5 % der Anfragen an die Anbieter scheitern und prüft danach in der Datenbank, ob trotzdem jeder Anruf endet und ein Ergebnis bekommt. Antwortzeiten, Fehlerquote und verlorene Anrufe stehen im Ergebnis, machen den Lauf aber nicht rot. Sie läuft über `ART=aufraeumen` und ist noch in keinem Ablauf wählbar.
 
 Nach der Last sieht der Lauf jede Minute nach, höchstens 45 Minuten lang, und nur bei den Kunden dieses Laufs (`scripts/last/aufraeumen.mjs`). Rot ist er, wenn
 
 - danach noch ein Anruf auf „laufend“ steht,
+- ein Anruf beendet ist, der Kunde in `get_call_result` aber noch `result_pending: true` sähe,
 - Hermes einen Anruf nicht kennt, den der Kunde bestätigt bekam,
 - ein Kunde des Laufs kein Konto hat,
 - nichts geprüft wurde: kein Kunde, kein Anruf oder kein gescheiterter Auflegebefehl (`gescheiterteAuflegebefehle` in `GET /status`),
 - sich die Datenbank zuletzt nicht lesen ließ oder die Fehlerquote am Ende nicht wieder auf 0 steht.
+
+Steht fest, dass ein Ergebnis nicht möglich ist (`auswertung = 'nicht_moeglich'`), wartet der Kunde auf nichts mehr. Solche Anrufe machen den Lauf nicht rot, die Zusammenfassung nennt ihre Zahl.
 
 Bricht jemand den Job hart ab, bleibt die Fehlerquote auf 5 stehen. Das stört keinen anderen Lauf, denn jeder stellt seine Werte selbst ein.
 

@@ -10,7 +10,7 @@ import { assertReadOnce, SCENE_FUNCTIONS, withWords, WORDS } from "./schutz-im-b
 
 const APP = "https://app.sundartha.com";
 const CONSENT_LOG_ALLOWED_AFTER_DECISION = `${APP}/api/cookie-consent`;
-const HOME = "/neu/";
+const HOME = "/";
 const HTTP_OK = 200;
 const ROUNDING_PX = 1;
 const CHROME = findChrome();
@@ -124,7 +124,7 @@ function sceneTests(onDesktop) {
       await waitForAnswer(tab);
     }));
 
-  test("Ein Link auf /neu/#schutz landet bei der Überschrift, und Frage und Antwort erscheinen auch dann", () =>
+  test("Ein Link auf /#schutz landet bei der Überschrift, und Frage und Antwort erscheinen auch dann", () =>
     onDesktop({ path: `${HOME}#schutz` }, async (tab) => {
       const seen = condition(`headingInWindow(${JSON.stringify(WORDS.en.heading)})`);
       await tab.until(`Die Überschrift „${WORDS.en.heading}“ steht im Fenster`, seen);
@@ -204,7 +204,7 @@ function lookTests(onDesktop) {
   }
 }
 
-describe("Startseite /neu/ ab 560 px Breite: Schutz", { skip: SKIP }, () => {
+describe("Startseite ab 560 px Breite: Schutz", { skip: SKIP }, () => {
   let site;
   let server;
   let browser;

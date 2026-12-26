@@ -276,7 +276,7 @@ function readableTests(onPhone) {
   }
 }
 
-describe("Startseite /neu/ auf dem Handy: Annehmen und Auflegen", { skip: SKIP }, () => {
+describe("Startseite auf dem Handy: Annehmen und Auflegen", { skip: SKIP }, () => {
   let site;
   let server;
   let browser;

@@ -7,7 +7,7 @@ import { assertNothingForbidden, assertOnlyLanguage, assertReadable, chooseLangu
 
 const APP = "https://app.sundartha.com";
 const CONSENT_LOG_ALLOWED_AFTER_DECISION = `${APP}/api/cookie-consent`;
-const HOME = "/neu/";
+const HOME = "/";
 const HTTP_OK = 200;
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
@@ -314,7 +314,7 @@ function appearanceTests(openTab) {
   }
 }
 
-describe("Startseite /neu/ auf dem Handy: Startbildschirm", { skip: SKIP }, () => {
+describe("Startseite auf dem Handy: Startbildschirm", { skip: SKIP }, () => {
   let site;
   let server;
   let browser;
