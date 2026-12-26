@@ -2,14 +2,16 @@ import {
   AT_CAPACITY,
   NOT_PLACED,
   meldetAlsNichtGestartet,
-} from "../begriffe/failure-reason.ts";
+  BRIDGE_STATE,
+  bridgeStateOf,
+  istOutboundElProfil,
+  NUMBER_HOLD_REASON,
+} from "../begriffe/eingang.ts";
 import { outageBucket, outageWindow, beurteileAusfall, alarmZeile, meldeErlaubt, OUTAGE_VERDICT } from "./outage-detection.ts";
 import type { AusfallFenster, Zaehlweise } from "./outage-detection.ts";
 import { AUSFALL_KLASSE, INBOUND_EL_OUTAGE_CODE, OUTBOUND_EL_OUTAGE_CODE } from "./outage-classes.ts";
-import { BRIDGE_STATE, bridgeStateOf, istOutboundElProfil } from "../begriffe/inbound-bridge-state.ts";
 import { sendeVorfall } from "./alert-sms.ts";
-import { NUMBER_HOLD_REASON } from "../begriffe/nummern-vergabe.ts";
-import { jetztMs } from "../utils/zeitquelle.ts";
+import { jetztMs } from "../utils/eingang.ts";
 
 type Speicher = unknown;
 type Audit = (event: string, actor: null, detail: string) => unknown;
