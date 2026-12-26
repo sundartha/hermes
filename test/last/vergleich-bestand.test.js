@@ -1,15 +1,13 @@
 import assert from "node:assert/strict";
-import { statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import test from "node:test";
 
-import { baueAb, legeAbbildAb, starteAufbau } from "../../scripts/last/nachbau.mjs";
+import { baueAb, starteAufbau } from "../../scripts/last/nachbau.mjs";
 import { starteAttrappe } from "../anrufe/attrappen-server.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
-import { neuerTempOrdner } from "../gemeinsam/temp-ordner.mjs";
 import { ROOT } from "../helpers.js";
-import { fuelleBestand, gibJedemKundenEineNummer, leseInhalt } from "./bestand-fuellen.mjs";
+import { legeBestandAb } from "./bestand-ablegen.js";
+import { fuelleBestand, gibJedemKundenEineNummer } from "./bestand-fuellen.mjs";
 import { artefakt } from "./github-artefakte.js";
 import { echtesDockerMitEingriff, ohneDocker } from "./nachbau-hilfe.js";
 import { commitMitStartbefehl, pruefeAufgeraeumt, pruefeGrundBeiSeite, standDesLaufs, vergleiche, weitererCommit } from "./vergleich-hilfe.js";
@@ -24,7 +22,6 @@ const LAST_BEGINNT = "/last-beginnt";
 const AUS_WELCHEM_HERMES = /^\/(?<commit>[0-9a-f]+)\/(?<port>\d+)(?<pfad>\/.*)$/;
 const NUMMER_AUS_DEM_ABBILD = /^\/v1\/convai\/phone-numbers\/(phnum_bestand_\d+)$/;
 const WEITERGELEITETE_KOEPFE = ["xi-api-key", "content-type"];
-const MIGRATION_UND_ALTER_SQL = "SELECT max(name) AS migration, now() - interval '3 days 2 hours' AS zeitpunkt FROM schema_migrations";
 const JEDE_KUNDENNUMMER_HAT_EINEN_BELEG_SQL = "UPDATE number SET el_inbound_trunk_belegt_at = now(), el_inbound_trunk_zugang_fp = 'beim Aufbau des Abbilds' WHERE provider_agent_phone_number_id IS NOT NULL";
 const EIN_BELEG_BRAUCHT_LANGE_SQL = `CREATE FUNCTION probe_langsam() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(25); RETURN NEW; END $$;
   CREATE TRIGGER probe_langsam BEFORE UPDATE OF el_inbound_trunk_belegt_at ON number FOR EACH ROW WHEN (OLD.id = 'nummer-999') EXECUTE FUNCTION probe_langsam()`;
@@ -35,22 +32,15 @@ const HERMES_GLEICHT_ENDLOS_AB = `node -e "
 "`.replaceAll("\n", " ");
 
 async function legeBestandAn(t) {
-  const ordner = neuerTempOrdner();
-  const abbild = join(ordner, "bestand.dump");
   const aufbau = await starteAufbau({ verzeichnis: ROOT, ohneCpuGrenze: true });
   t.after(() => baueAb(aufbau));
-  const { inhalt, migration, zeitpunkt } = await mitVerbindung(aufbau.datenbank, async (verbindung) => {
+  await mitVerbindung(aufbau.datenbank, async (verbindung) => {
     await fuelleBestand(verbindung);
     await gibJedemKundenEineNummer(verbindung);
     await verbindung.query(JEDE_KUNDENNUMMER_HAT_EINEN_BELEG_SQL);
     await verbindung.query(EIN_BELEG_BRAUCHT_LANGE_SQL);
-    const { rows } = await verbindung.query(MIGRATION_UND_ALTER_SQL);
-    return { inhalt: await leseInhalt(verbindung), ...rows[0] };
   });
-  await legeAbbildAb(aufbau, { abbild, signal: new AbortController().signal });
-  const erstellt = zeitpunkt.toISOString();
-  const beschreibung = { stufe: "S1", kunden: KUNDEN, anrufe: inhalt.anrufe, commit: COMMIT_DES_ABBILDS, migration, zeitpunkt: erstellt, groesseBytes: statSync(abbild).size };
-  writeFileSync(join(ordner, "beschreibung.json"), JSON.stringify(beschreibung));
+  const { inhalt, ordner, erstellt } = await legeBestandAb(aufbau, { stufe: "S1", commit: COMMIT_DES_ABBILDS, alterTage: 3 });
   return { inhalt, github: { artefakte: [artefakt({ lauf: 1, erstellt })], ordner } };
 }
 
