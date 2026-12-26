@@ -136,7 +136,7 @@ const lokalerPfad = (adresse) => {
   return `${url.pathname}${url.search}`;
 };
 
-export async function meldeMcpClientAn(ersatz, email) {
+export async function meldeMcpClientAn(ersatz, email, ressource = MCP_RESSOURCE) {
   const dokument = await (await ersatz.hole(DISCOVERY_PFAD)).json();
   const pkce = neuesPkce();
   const abfrage = new URLSearchParams({
@@ -147,7 +147,7 @@ export async function meldeMcpClientAn(ersatz, email) {
     code_challenge_method: "S256",
     state: "zustand-kundenweg",
     scope: MCP_SCOPES,
-    resource: MCP_RESSOURCE,
+    resource: ressource,
     login_hint: email,
   });
   const weiter = await ersatz.hole(`${new URL(dokument.authorization_endpoint).pathname}?${abfrage}`, { redirect: "manual" });
@@ -158,7 +158,7 @@ export async function meldeMcpClientAn(ersatz, email) {
   const antwort = await ersatz.hole(lokalerPfad(dokument.token_endpoint), {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ grant_type: "authorization_code", code, code_verifier: pkce.pruefwert, redirect_uri: RUECKRUF, client_id: CLIENT_ID, resource: MCP_RESSOURCE }),
+    body: new URLSearchParams({ grant_type: "authorization_code", code, code_verifier: pkce.pruefwert, redirect_uri: RUECKRUF, client_id: CLIENT_ID, resource: ressource }),
   });
   assert.equal(antwort.status, HTTP_OK, "der token_endpoint gibt dem MCP-Client ein Token");
   return (await antwort.json()).access_token;
