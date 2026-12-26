@@ -21,6 +21,7 @@ import {
   FALSCHER_SCHLUESSEL,
   ZU_KURZ,
   COMMIT,
+  INSTANZ,
   STANDARD_FRIST_MS,
   FRIST_UNSCHAERFE_MS,
   ABRUFE_PRO_MINUTE,
@@ -51,6 +52,7 @@ Object.assign(config.server, {
   webDistDir: path.join(DATENORDNER, "web"),
   deployedCommit: COMMIT,
 });
+config.telemetry.telemetryInstanceId = INSTANZ;
 Object.assign(config.auth, {
   deployToken: DEPLOY_TOKEN,
   statusToken: SCHLUESSEL,
@@ -97,6 +99,7 @@ function pruefeZustand(antwort, status, datenbankAntwortet) {
   assert.deepEqual(ohneGrenzwerte(JSON.parse(antwort.text)), {
     datenbank: datenbankAntwortet,
     commit: COMMIT,
+    instanz: INSTANZ,
     telnyxSignaturSchluessel: "fehlt",
     webhooksAbgewiesen: 0,
     anrufeUeberHoechstdauer: 0,
@@ -112,7 +115,7 @@ test("Statusroute: Datenbank antwortet -> 200 mit datenbank true und commit, no-
 });
 
 test("Statusroute: der gestartete Server meldet mit Schluessel 200, datenbank true und den Commit aus RENDER_GIT_COMMIT", async (t) => {
-  const server = await starteHermesAufPglite({ env: { HERMES_STATUS_TOKEN: SCHLUESSEL, RENDER_GIT_COMMIT: COMMIT } });
+  const server = await starteHermesAufPglite({ env: { HERMES_STATUS_TOKEN: SCHLUESSEL, RENDER_GIT_COMMIT: COMMIT, RENDER_INSTANCE_ID: INSTANZ } });
   t.after(() => server.stop());
   pruefeZustand(await abrufen(server.localUrl), HTTP_OK, true);
 });
