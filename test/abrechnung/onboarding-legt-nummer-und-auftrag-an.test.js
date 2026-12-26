@@ -17,7 +17,6 @@ const { withConfigOverrides } = makeConfigOverrides(basisKonfiguration);
 const HTTP_OK = 200;
 const HTTP_CONFLICT = 409;
 const HTTP_SERVICE_UNAVAILABLE = 503;
-const PLATZ_FUER_VIELE = 5;
 const BESTAND = "t_bestand";
 const NEU = "t_neu";
 const BELEGT = { error: "tenant_cap" };
@@ -58,7 +57,6 @@ function konfiguration({ provisioningEnabled }) {
     provisioningCountry: "DE",
     forceNumberCountry: "",
     geoEnabled: false,
-    maxNumbers: PLATZ_FUER_VIELE,
     maxNumbersPerTenant: 1,
   });
 }

@@ -32,7 +32,6 @@ const umgebung = () => ({
   WORKOS_API_BASE: "https://workos.begruessung.invalid",
   ADMIN_EMAILS: BETREIBER.email,
   MAX_NUMBERS_PER_TENANT: "3",
-  MAX_NUMBERS: "9",
   INBOUND_OWNER_GREETING_ENABLED: "true",
   INBOUND_OWNER_GREETING_TENANT_IDS: BOOTSTRAP_TENANT_ID,
 });

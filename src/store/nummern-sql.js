@@ -20,7 +20,6 @@ import { registerTenant, tenantMayRequestNumber } from "./zustand/mandant.ts";
 const FEHLER = "[pg] Nummern schreiben fehlgeschlagen:";
 export const SPERRE_SQL = `SELECT status, suspended_at, abo_zustand FROM tenant WHERE id = $1 FOR UPDATE`;
 const LOGIN_SETZEN_SQL = `UPDATE tenant SET idp_subject = COALESCE(idp_subject, $2) WHERE id = $1`;
-const KAUFVERMERK_SQL = `UPDATE tenant SET number_provision_skip_reason = $2, number_provision_skip_at = $3 WHERE id = $1`;
 const LEBENDE_SQL = `SELECT count(*)::int AS anzahl FROM number WHERE tenant_id = $1 AND status <> ALL($2) AND id <> $3`;
 const NUMMER_SQL = `INSERT INTO number (id, tenant_id, provider, status, country)
   VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING`;
@@ -94,7 +93,6 @@ async function nummerAnlegen(client, { kennung, stammdatenSpalten }, eingabe) {
   if (rows[0].anzahl >= hoechstens) return { ok: false, grund: "mandant" };
   if (ergaenzung) await onboardingSchreiben(client, { spalteJeFeld: stammdatenSpalten, tenantId, werte: ergaenzung });
   await nummerEinfuegen(client, tenantId, number);
-  await client.query(KAUFVERMERK_SQL, [tenantId, null, null]);
   const job = auftrag && (await auftragSchreiben(client, kennung, { ...auftrag, tenantId, numberId: number.id }));
   return { ok: true, ...(job && { job }) };
 }

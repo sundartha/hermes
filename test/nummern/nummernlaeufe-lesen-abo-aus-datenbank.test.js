@@ -258,7 +258,7 @@ test("7f: ist die Kundentabelle nicht lesbar, tauscht der Nummerntausch nichts u
   const { zeilen, logger } = logSpion();
   const ergebnis = await starteNummerntausch({
     store: a.store,
-    config: { provisioning: { provisioningEnabled: true, maxNumbers: 100, maxNumbersPerTenant: 1 } },
+    config: { provisioning: { provisioningEnabled: true, maxNumbersPerTenant: 1 } },
     numberProvisioning,
     sipRegistrar: null,
     inboundTrunkSchreiber: null,

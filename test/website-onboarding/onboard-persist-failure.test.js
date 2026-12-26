@@ -31,7 +31,6 @@ test("T-P1-05: Datenbank nimmt die Nummer beim Onboarding nicht an -> 503, Reque
     makeOnboardRoutes({
       store,
       config: withConfigNamespaces({
-        maxNumbers: 5,
         maxNumbersPerTenant: 1,
         provisioningEnabled: false,
         provisioningCountry: "DE",
@@ -90,7 +89,6 @@ test("Onboarding mit Anmeldung: kann die Kundensuche nicht lesen -> 503 persiste
     makeOnboardRoutes({
       store,
       config: withConfigNamespaces({
-        maxNumbers: 5,
         maxNumbersPerTenant: 1,
         provisioningEnabled: false,
         provisioningCountry: "DE",

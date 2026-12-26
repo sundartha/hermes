@@ -13,6 +13,7 @@ import {
 } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
+import { calleeVon, elVon, meldePfad } from "../anrufe/el-bein-attrappe.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { serverUhrUmgebung, serverUhrVersatzMs, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
 
@@ -92,8 +93,6 @@ const elFristAblaufen = async () => {
 };
 const koerper = (anfrage) => JSON.parse(anfrage.roh);
 const istEl = (anfrage) => koerper(anfrage).command_id.endsWith("-el");
-const calleeVon = (callId) => `cc_callee_${callId}`;
-const elVon = (callId) => `cc_el_${callId}`;
 const aktionen = (attrappe, bein, aktion) =>
   attrappe.anfragen.filter((anfrage) => anfrage.path === `/v2/calls/${bein}/actions/${aktion}`);
 const aufleger = (attrappe, callId) => [
@@ -226,7 +225,7 @@ function sende(callId, typ, { bein = calleeVon(callId), status = "completed" } =
     },
   });
   const zeit = String(nowSeconds() + serverUhrVersatzMs(umgebung.srv) / MS_PRO_SEKUNDE);
-  return abrufMitFrist(`${umgebung.srv.localUrl}/voice/vorspann?callId=${callId}`, {
+  return abrufMitFrist(`${umgebung.srv.localUrl}${meldePfad(callId, bein)}`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -236,6 +235,9 @@ function sende(callId, typ, { bein = calleeVon(callId), status = "completed" } =
     body: roh,
   });
 }
+
+const elBeinGespeichert = (t, callId) =>
+  warteAuf(t, async () => (await anrufIn(callId)).elCallControlId === elVon(callId));
 
 async function abgehobenerAnruf(t) {
   const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls`, {
@@ -256,6 +258,7 @@ async function abgehobenerAnruf(t) {
     ),
   );
   await warteAuf(t, () => aktionen(attrappe, calleeVon(callId), "playback_start").length === EINMAL);
+  await elBeinGespeichert(t, callId);
   return callId;
 }
 

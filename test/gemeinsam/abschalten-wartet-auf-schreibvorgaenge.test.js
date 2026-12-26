@@ -254,7 +254,7 @@ const NUMMERN_SCHREIBER = [
     schreibt: /INSERT INTO number \(/,
     ohneAnruf: true,
     vorher: NUMMER_AKTIV,
-    starte: ({ store, tenantId, numberId }) => store.ersatzAnfordern({ tenantId, oldNumberId: numberId, maxNumbers: 1_000, lauf: "lauf_1" }),
+    starte: ({ store, tenantId, numberId }) => store.ersatzAnfordern({ tenantId, oldNumberId: numberId, lauf: "lauf_1" }),
     beweis: ({ sql, tenantId }) => zeileDa(sql, "SELECT 1 FROM number WHERE tenant_id = $1 AND status = 'provisioning'", [tenantId]),
   },
   {

@@ -183,7 +183,6 @@ for (const { was, haengt } of [
           geoEnabled: false,
           provisioningCountry: "US",
           forceNumberCountry: "",
-          maxNumbers: 50,
           maxNumbersPerTenant: 1,
         }),
         audit: () => {},

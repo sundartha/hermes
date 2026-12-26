@@ -138,7 +138,6 @@ export const STRINGS = {
     dashNumNone: "No number assigned yet",
     dashNumSettingUp: "Your number is being set up.",
     dashNumFailed: "We couldn't set up your number. We're on it and will get back to you.",
-    dashNumBlocked: "Number setup delayed — capacity limit reached",
 
     widerrufTitle: "Withdraw from contract — Hermes by Sundartha",
     widerrufIntro: "You hereby withdraw from your contract with Sundartha UG (haftungsbeschränkt).",
@@ -189,7 +188,6 @@ export const STRINGS = {
     dashNumNone: "Noch keine Nummer zugewiesen",
     dashNumSettingUp: "Deine Nummer wird eingerichtet.",
     dashNumFailed: "Wir konnten deine Nummer nicht einrichten. Wir kümmern uns darum und melden uns bei dir.",
-    dashNumBlocked: "Einrichtung verzögert — Kapazitätsgrenze erreicht",
 
     widerrufTitle: "Vertrag widerrufen — Hermes von Sundartha",
     widerrufIntro: "Hiermit widerrufst du deinen Vertrag mit der Sundartha UG (haftungsbeschränkt).",

@@ -99,6 +99,8 @@ export const neueAnrufe = async (srv) => (await srv.leseSpeicher()).calls.filter
 export const gewaehlteAbsender = ({ vorspannAttrappe: { pfade, rohkoerper } }) =>
   pfade.flatMap((pfad, stelle) => (pfad === "/v2/calls" ? [JSON.parse(rohkoerper[stelle]).from] : []));
 
+export const wahlenBeimAnbieter = (srv) => gewaehlteAbsender(srv).length;
+
 export async function nurErlaubteWerdenGewaehlt(t, srv, erlaubte) {
   for (const name of erlaubte) {
     const antwort = await rufe(srv, name);

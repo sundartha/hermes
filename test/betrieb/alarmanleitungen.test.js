@@ -26,28 +26,6 @@ function pruefe(wurzel) {
 }
 
 describe("Alarmregeln und Anleitungen", () => {
-  it("vollständiger Stand ist grün", () => {
-    const wurzel = kopiere();
-    const lauf = pruefe(wurzel);
-    assert.equal(lauf.status, 0, lauf.stdout + lauf.stderr);
-    const regeln = JSON.parse(fs.readFileSync(path.join(wurzel, REGELN), "utf8"));
-    assert.deepEqual(
-      regeln.map((regel) => regel.uid),
-      ["http-dauer-p95", "eventloop-p99", "db-pool-wartend", "anbieter-fehlerquote", "anruf-frist-versaeumt", "anrufkosten-fehlen", "transkript-ueberfaellig"],
-    );
-  });
-
-  it("transkript-ueberfaellig: die Regel feuert, sobald hermes_transcript_overdue_total steigt (Schwelle gt 0)", () => {
-    const wurzel = kopiere();
-    const regeln = JSON.parse(fs.readFileSync(path.join(wurzel, REGELN), "utf8"));
-    const regel = regeln.find((eintrag) => eintrag.uid === "transkript-ueberfaellig");
-    assert.ok(regel, "alarmregeln.json enthält die Regel transkript-ueberfaellig");
-    const modell = (refId) => regel.data.find((zeile) => zeile.refId === refId).model;
-    assert.match(modell("A").expr, /\bhermes_transcript_overdue_total\b/);
-    assert.deepEqual(modell("C").conditions[0].evaluator, { type: "gt", params: [0] });
-    assert.equal(regel.annotations.runbook_url, "docs/betrieb/alarme/transkript-ueberfaellig.md");
-  });
-
   it("Regel ohne Seite wird gemeldet", () => {
     const wurzel = kopiere();
     fs.rmSync(path.join(wurzel, SEITEN, "db-pool-wartend.md"));

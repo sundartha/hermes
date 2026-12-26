@@ -1,10 +1,9 @@
 import {
   NUMBER_DISPLAY_STATUS,
   NUMBER_STATUS,
-  GLOBAL_CAP_REASON,
   ANRUF_AKTIV,
 } from "../begriffe/eingang.ts";
-import { findTenant, ersatzZuAlterNummer } from "./state-ops.js";
+import { ersatzZuAlterNummer } from "./state-ops.js";
 import { omitKeys, jetztDatum } from "../utils/eingang.ts";
 import type { MandantZustand } from "./zustand/mandant.ts";
 
@@ -99,8 +98,6 @@ export function numberStatusFor(state: Zustand, tenantId: string): string {
     return NUMBER_DISPLAY_STATUS.PROVISIONING;
   if (own.some((number) => number.status === NUMBER_STATUS.FAILED))
     return NUMBER_DISPLAY_STATUS.FAILED;
-  if (findTenant(state, tenantId)?.numberProvisionSkipReason === GLOBAL_CAP_REASON)
-    return NUMBER_DISPLAY_STATUS.BLOCKED;
   return NUMBER_DISPLAY_STATUS.NONE;
 }
 

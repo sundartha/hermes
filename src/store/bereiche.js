@@ -191,9 +191,8 @@ function nummernBereich(speicher) {
     nummerntauschKandidaten: async () => nummerntauschKandidatenGelesen(speicher),
     ersatzAnfordern: async (eingabe) => speicher.ersatzAnfordern(eingabe),
     aktiveNummerVon: async (tenantId) => speicher.aktiveNummerVon(tenantId),
-    nummernsicht: async (tenantId, felder) => {
-      const bild = await speicher.nummernbildVon(tenantId);
-      const zustand = { ...bild, tenants: [{ id: tenantId, ...felder }] };
+    nummernsicht: async (tenantId) => {
+      const zustand = await speicher.nummernbildVon(tenantId);
       return {
         number: activeNumberFor(zustand, tenantId),
         numberStatus: numberStatusFor(zustand, tenantId),

@@ -20,6 +20,7 @@ import {
   neueAnrufe,
   nurErlaubteWerdenGewaehlt,
   abgelehnt,
+  wahlenBeimAnbieter,
 } from "../helpers/ausgehende-sperren.js";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
@@ -64,6 +65,7 @@ test("3395-R4: Plan-Minuten - verbraucht, ohne Tarif oder ohne Periode gesperrt 
       abgelehnt(await rufe(srv, name), [HTTP_PAYMENT_REQUIRED, "minutes"], "minutes");
       assert.deepEqual(await neueAnrufe(srv), [], name);
     }
+    assert.equal(wahlenBeimAnbieter(srv), 0, "ohne Minuten wird beim Anbieter nicht gewaehlt");
     await nurErlaubteWerdenGewaehlt(t, srv, ["gueltig", null]);
   });
   await mitServer({ seed: aufbau([{ name: "ohneplan" }, { name: "gueltig", tenant: periode }]), env: ANBIETER_WIRD_GEWAEHLT }, async (srv) => {
