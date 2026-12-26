@@ -23,6 +23,7 @@ const MS_JE_SEKUNDE = 1000;
 const STUFE_LAST_S = 180;
 const STUFE_MIT_AUSLAUF_S = 540;
 const VORAB_CPU_PROZENT = 99;
+const CPU_ANZAHL = 0.5;
 const CPU_TAKT_MS = 10_000;
 const K6_TAKTE = 3;
 const RUHE_RUNDEN = 20;
@@ -116,6 +117,7 @@ const ruhe = async () => {
   for (let runde = 0; runde < RUHE_RUNDEN; runde += 1) await new Promise((weiter) => setImmediate(weiter));
 };
 
+const RUHENDER_RECHNER = () => [{ model: "erfunden", speed: 1, times: { user: 0, nice: 0, sys: 0, idle: 0, irq: 0 } }];
 const RUHIG = Object.freeze({ eventloop: 20, pool: 0, alter: 1 });
 const istErholung = (stufe, nummer) => stufe === STUFEN_JE_MINUTE[0] && nummer > 0;
 const istHoechstwert = (frage) => frage.startsWith("max_over_time(");
@@ -130,7 +132,10 @@ function aufbau({ ergebnisJeStufe = () => ergebnis(), metrik = () => RUHIG, k6Da
   t?.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
   const stand = { urls: [], k6: [], vorabFragen: [], metrikUrls: [], imK6: false };
   const uhr = { ms: JETZT_MS };
-  const ersatz = baueErsatz({ cpu: () => (stand.imK6 ? cpuJeStufe(stand.k6.at(-1).rate) : VORAB_CPU_PROZENT) });
+  const ersatz = baueErsatz({
+    cpu: () => (stand.imK6 ? cpuJeStufe(stand.k6.at(-1).rate) : VORAB_CPU_PROZENT),
+    status: (koerper) => new Response(JSON.stringify({ ...koerper, cpuAnzahl: CPU_ANZAHL }), { status: HTTP_OK }),
+  });
   const abfrage = async (url, optionen) => {
     const adresse = new URL(url);
     if (adresse.origin === UMGEBUNG.STAGING_METRIK_URL) {
@@ -162,7 +167,7 @@ function aufbau({ ergebnisJeStufe = () => ergebnis(), metrik = () => RUHIG, k6Da
     uhr.ms += k6DauerS * MS_JE_SEKUNDE;
     return ergebnisJeStufe(konfiguration.rate, stand.k6.length - 1);
   };
-  return { stand, optionen: { umgebung: UMGEBUNG, abfrage, oeffneDatenbank: gestellterBestand(), fuehreAus, k6Befehl: ["k6"], jetztMs: () => uhr.ms } };
+  return { stand, optionen: { umgebung: UMGEBUNG, abfrage, oeffneDatenbank: gestellterBestand(), fuehreAus, k6Befehl: ["k6"], jetztMs: () => uhr.ms, kerne: RUHENDER_RECHNER } };
 }
 
 const ergebnis = ({ fehler = 0.1, p95 = 200, wartezeit = 3, verloren = 0 } = {}) => ({
@@ -392,7 +397,9 @@ test("A6 Kurve: je Stufe Anrufe je Minute, Kundenwege, Fehlerquote, http p95, Ev
     cpuJeStufe: (stufe) => stufe * CPU_JE_ANRUF_JE_MINUTE,
   });
   const lauf = await laufeOhneAbbruch(optionen);
-  assert.deepEqual(lauf.kurve[1], {
+  const { ressourcen, ...punktDerStufe } = lauf.kurve[1];
+  assert.deepEqual(ressourcen?.ersatz.cpuProzent, { durchschnitt: 20, hoechst: 20, messungen: K6_TAKTE });
+  assert.deepEqual(punktDerStufe, {
     anrufeJeMinute: 10,
     kundenwege: { bestandskunden: 29, neukunden: 1 },
     fehlerquoteProzent: 0.01,
