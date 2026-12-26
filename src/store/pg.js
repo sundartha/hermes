@@ -731,7 +731,7 @@ function aboAbrechnungMethoden({ mandant }) {
       return schreibeAbo(tenantId, patch);
     },
     aboGelesen: (tenantId) => mandant.aboLesen(tenantId),
-    mandantenSperren: () => mandant.mandantenSperren(),
+    mandantenSperren: (optionen) => mandant.mandantenSperren(optionen),
     mandantZuAnmeldung: (sub, optionen) => mandant.mandantZuAnmeldung(sub, optionen),
     async stripeKundeSetzenFallsLeer(tenantId, customerId) {
       const felder = await mandant.stripeKundeSetzenFallsLeer(tenantId, customerId);
