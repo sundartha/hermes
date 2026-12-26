@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { lastDayOfMonth } from "../utils/month.ts";
+import { lastDayOfMonth } from "../utils/eingang.ts";
 import { ANRUF_AKTIV } from "./anruf-zustand.ts";
 
 export const RESULT_LIST_MAX_ITEMS = 3;

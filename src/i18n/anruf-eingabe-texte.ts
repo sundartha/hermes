@@ -1,5 +1,4 @@
-import { KEY_FACTS_LIMITS } from "../begriffe/anrufe.ts";
-import { TEXT_LIMITS, type TextName } from "../begriffe/anruf-pruefung.ts";
+import { KEY_FACTS_LIMITS, TEXT_LIMITS, type TextName } from "../begriffe/eingang.ts";
 
 interface Grenzen {
   maxItems: number;

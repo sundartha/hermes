@@ -59,10 +59,7 @@ const vorspannInit = async (kunde, optionen) => initInhaltAufPglite(srv, { callI
 const anrufeVon = async (kunde) => (await srv.leseSpeicher()).calls.filter(({ tenantId }) => tenantId === kunde.id);
 const sprachenDerAnrufe = async (kunde) => (await anrufeVon(kunde)).map(({ language }) => language);
 
-function wahlenVon(kunde) {
-  const { e164 } = mandanten.saat.numbers.find(({ tenantId }) => tenantId === kunde.id);
-  return srv.vorspannAttrappe.waehlaufrufe.filter(({ from }) => from === e164);
-}
+const wahlenVon = (kunde) => srv.vorspannAttrappe.waehlaufrufe.filter(({ from }) => from === kunde.e164);
 
 describe("P4a-A: der Sprachwunsch ueber die echte HTTP-Route", () => {
   it("P4a-A1: language:'fr' auf ein DE-Ziel -> 200, call.language=fr, agent.language=fr", async () => {

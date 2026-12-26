@@ -1,9 +1,11 @@
-import { EINSTELLUNGEN_NACHLADEN_FRIST_MS } from "../begriffe/speicher.ts";
+import {
+  EINSTELLUNGEN_NACHLADEN_FRIST_MS,
+  sanitizeProfile,
+  TENANT_STATUS,
+} from "../begriffe/eingang.ts";
 import { einstellungenUpsert, innerhalbFrist, rowToSettings } from "./einstellungen-sql.js";
 import { einstellungenPatch } from "./zustand/einstellungen.ts";
-import { sanitizeProfile } from "../begriffe/profil.ts";
 import { defaultSettings } from "./leerzustaende.js";
-import { TENANT_STATUS } from "../begriffe/mandant.ts";
 import { applyOwnerIdentity, normalizePrivateNumber, type Mandant } from "./zustand/mandant.ts";
 
 const ERSTER_WERT_PLATZHALTER = 2;

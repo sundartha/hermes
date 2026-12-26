@@ -1,18 +1,21 @@
-import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../begriffe/nummern.ts";
-import { NUMBER_SWAP_JOB, PROVISION_NUMBER_JOB } from "../begriffe/nummern-vergabe.ts";
-import { normNum } from "../begriffe/rufnummern.ts";
-import { jetztDatum } from "../utils/zeitquelle.ts";
+import {
+  NUMBER_STATUS,
+  PROVISIONING_JOB_STATUS,
+  NUMBER_SWAP_JOB,
+  PROVISION_NUMBER_JOB,
+  normNum,
+  EINSTELLUNGEN_NACHLADEN_FRIST_MS,
+  GLOBAL_CAP_REASON,
+} from "../begriffe/eingang.ts";
+import { jetztDatum, POOL_GRENZEN } from "../utils/eingang.ts";
 import { newId } from "./zustand/grundlagen.js";
 import { startnummer, swapKey } from "./zustand/nummern.ts";
-import { EINSTELLUNGEN_NACHLADEN_FRIST_MS } from "../begriffe/speicher.ts";
 import { innerhalbFrist } from "./einstellungen-sql.js";
 import { EIGENE_KENNUNG } from "./eigene-kennung.ts";
-import { POOL_GRENZEN } from "../utils/pg-pool.ts";
 import { findActiveNumber } from "./views.ts";
 import { AUFTRAG_SPALTEN, KONTEXT_SQL, alsAuftrag, offeneLesen } from "./offene-auftraege-sql.js";
 import { innerhalbSchreibfrist } from "./schreibfrist.ts";
 import { onboardingSchreiben } from "./kunde-sql.ts";
-import { GLOBAL_CAP_REASON } from "../begriffe/nummern-vergabe.ts";
 import { registerTenant, tenantMayRequestNumber } from "./zustand/mandant.ts";
 
 const FEHLER = "[pg] Nummern schreiben fehlgeschlagen:";

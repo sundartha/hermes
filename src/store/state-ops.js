@@ -1,18 +1,25 @@
 import crypto from "crypto";
-import { jetztDatum, jetztMs } from "../utils/zeitquelle.ts";
-import { BOOTSTRAP_TENANT_ID, TENANT_STATUS } from "../begriffe/mandant.ts";
-import { WEBHOOK_ANCHOR_HISTORY } from "../begriffe/speicher.ts";
-import { DEFAULT_PROVIDER } from "../begriffe/nummern-vergabe.ts";
-import { E164 } from "../begriffe/rufnummern.ts";
+import { jetztDatum, jetztMs } from "../utils/eingang.ts";
+import {
+  BOOTSTRAP_TENANT_ID,
+  TENANT_STATUS,
+  WEBHOOK_ANCHOR_HISTORY,
+  DEFAULT_PROVIDER,
+  E164,
+  ANRUF_AKTIV,
+  CONSULT_STATUS,
+  CONSULT_ANSWER,
+  CONSULT_WAIT,
+  istKlingelRueckfrage,
+  openingLineHash,
+  istBekanntesKostenprofil,
+  BRIDGE_STATE,
+  bridgeStateOf,
+  isTelnyxSipCallId,
+  resultCardView,
+  MEMORY_MAX_CALLS,
+} from "../begriffe/eingang.ts";
 import { RUECKFALL_SPRACHE, entferneKlammern } from "../i18n/eingang.ts";
-import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import { CONSULT_STATUS, CONSULT_ANSWER, CONSULT_WAIT, istKlingelRueckfrage } from "../begriffe/rueckfrage.ts";
-import { openingLineHash } from "../begriffe/ausgehender-anruf.ts";
-import { istBekanntesKostenprofil } from "../begriffe/kostenarten.ts";
-import { BRIDGE_STATE, bridgeStateOf } from "../begriffe/inbound-bridge-state.ts";
-import { isTelnyxSipCallId } from "../begriffe/sip-call-id.ts";
-import { resultCardView } from "../begriffe/call-result.ts";
-import { MEMORY_MAX_CALLS } from "../begriffe/call-memory.ts";
 import { setzeEnde, setzeZusammenfassung } from "./anruf-ende.ts";
 export {
   callStartAnchorMs,
@@ -20,8 +27,9 @@ export {
   classifyCallTime,
   cappedEndedAtMs,
   carrierEndMsOf,
-} from "../begriffe/anrufdauer.ts";
-export { FROM_SOURCE, openingLineHash } from "../begriffe/ausgehender-anruf.ts";
+  FROM_SOURCE,
+  openingLineHash,
+} from "../begriffe/eingang.ts";
 export { istKlingelRueckfrage };
 import { newId, getCall } from "./zustand/grundlagen.js";
 export { newId, tenantsOf, getCall } from "./zustand/grundlagen.js";

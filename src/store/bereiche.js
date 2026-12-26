@@ -1,17 +1,19 @@
-import { NUMBER_STATUS } from "../begriffe/nummern.ts";
-import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
-import { hatKaufbareVorwahl } from "../begriffe/rufnummern.ts";
+import {
+  NUMBER_STATUS,
+  BOOTSTRAP_TENANT_ID,
+  hatKaufbareVorwahl,
+  resolveProfileFrom,
+} from "../begriffe/eingang.ts";
 import { activeNumberFor, findActiveNumber, numberStatusFor } from "./views.ts";
 import * as ausfall from "./zustand/ausfall.ts";
 import { bestandsKundennummern } from "./zustand/mandant.ts";
-import { resolveProfileFrom } from "../begriffe/profil.ts";
 import { kontextAusKunde } from "./kunde-sql.ts";
 import {
   aktiveKundenOhneNummer,
   mandantenMitHaengenderNummer,
   nummerntauschKandidaten,
 } from "./zustand/nummern.ts";
-import { loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
+import { loescheWecker, stelleWecker } from "../utils/eingang.ts";
 
 const TRANSKRIPT_FRIST_MS = 500;
 

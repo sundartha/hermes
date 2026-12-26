@@ -1,4 +1,4 @@
-import { MS_PER_SECOND } from "../utils/timer.ts";
+import { MS_PER_SECOND } from "../utils/eingang.ts";
 import { jeMandantMitArbeit } from "./mandant-arbeit.ts";
 
 const KONTEXT_SQL = `SELECT set_config('app.current_tenant', $1, true)`;

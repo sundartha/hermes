@@ -1,4 +1,4 @@
-import { MS_PER_SECOND } from "../utils/timer.ts";
+import { MS_PER_SECOND } from "../utils/eingang.ts";
 
 export const PROVIDER = Object.freeze({ TELNYX: "telnyx" });
 export const DEFAULT_PROVIDER = PROVIDER.TELNYX;

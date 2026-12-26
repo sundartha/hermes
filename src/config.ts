@@ -1,7 +1,13 @@
 import dotenv from "dotenv";
 import os from "os";
 import path from "path";
-import { CENTS_PER_EUR, MODEL_PRICE_RATE_FIELDS } from "./begriffe/abrechnung.ts";
+import {
+  CENTS_PER_EUR,
+  MODEL_PRICE_RATE_FIELDS,
+  DEFAULT_STT_PROFILE,
+  EL_BEGRUESSUNGSLAUT_PFAD,
+  LLM_PROVIDER,
+} from "./begriffe/eingang.ts";
 import {
   EXCHANGE_RATE_DEFAULTS,
   FX_MICRO_PER_UNIT,
@@ -44,11 +50,7 @@ import {
   kanonischeAudience,
   stripeSchluesselModusFindings,
 } from "./boot-guard.ts";
-import { DEFAULT_STT_PROFILE } from "./begriffe/stt-profile.ts";
-import { EL_BEGRUESSUNGSLAUT_PFAD } from "./begriffe/anrufe.ts";
-import { LLM_PROVIDER } from "./begriffe/llm-provider.ts";
-import { MS_PER_DAY, MS_PER_MINUTE } from "./utils/timer.ts";
-import { merkeLogGeheimnisse } from "./utils/log-geheimnisse.ts";
+import { MS_PER_DAY, MS_PER_MINUTE, merkeLogGeheimnisse } from "./utils/eingang.ts";
 
 const __dirname = QUELLORDNER;
 const env: {

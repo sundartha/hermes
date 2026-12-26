@@ -1,4 +1,4 @@
-import { schlafe } from "../utils/zeitquelle.ts";
+import { schlafe } from "../utils/eingang.ts";
 import { PruefFehler } from "./kunde-sql.ts";
 
 export interface Runner<Argumente extends unknown[]> {
