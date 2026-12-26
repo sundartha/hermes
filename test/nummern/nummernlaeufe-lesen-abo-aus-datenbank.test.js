@@ -119,7 +119,6 @@ const stuendlicherAbgleich = (bereiche, provision, logger) =>
     store: { findTenantByCustomer: async () => null },
     bereiche,
     provision,
-    anrufe: async () => {},
     billing: { listEvents: async () => [] },
     abgleichDeps: {},
     logger,
