@@ -1,5 +1,4 @@
 import { spawn } from "node:child_process";
-import { env } from "node:process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,13 +7,13 @@ import { pathToFileURL } from "node:url";
 import { MCP_DENIAL_TEXTS } from "../../src/i18n/mcp-denial-texts.ts";
 import { MCP_ERROR_CODE, MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
 import { KUNDEN_GRENZEN } from "./arten.mjs";
+import { umgebungOhneZugaenge } from "./befehl.mjs";
 import { fasseFehlerZusammen, leseAnrufBelege, leseGrenzBelege, leseKundenBelege } from "./ergebnis.js";
 import { bewerteLauf, nurFehlerquoteUeberGrenze } from "./schwellen.mjs";
 import { fuehreAusWennErlaubt } from "./ziel.mjs";
 import { zeitpunktS } from "./webhooks.mjs";
 
 const ABLAEUFE = new URL("./ablaeufe.js", import.meta.url).pathname;
-const NICHT_FUER_K6 = "STAGING_DATENBANK_URL";
 const UMGEBUNG_CI = "ci";
 const EXIT_ROT = 1;
 const ARGUMENTE_AB = 2;
@@ -30,15 +29,11 @@ const UNKLARER_START = Object.freeze([
 ]);
 const ROTPROBEN = Object.freeze(["fehler", "verwerfen"]);
 
-function umgebungFuerK6() {
-  return Object.fromEntries(Object.entries(env).filter(([name]) => name !== NICHT_FUER_K6));
-}
-
 function fuehreK6Aus(k6Befehl, dateien, signal) {
   const [programm, ...argumente] = k6Befehl;
   const werte = Object.entries(dateien).flatMap(([name, pfad]) => ["-e", `${name}=${pfad}`]);
   return new Promise((fertig, fehler) => {
-    const kind = spawn(programm, [...argumente, "run", "--quiet", ...werte, ABLAEUFE], { env: umgebungFuerK6(), stdio: ["inherit", "inherit", "pipe"], signal });
+    const kind = spawn(programm, [...argumente, "run", "--quiet", ...werte, ABLAEUFE], { env: umgebungOhneZugaenge(), stdio: ["inherit", "inherit", "pipe"], signal });
     let ausgabe = "";
     let grund;
     kind.stderr.setEncoding("utf8");

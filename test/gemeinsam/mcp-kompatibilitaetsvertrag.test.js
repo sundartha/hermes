@@ -36,6 +36,8 @@ const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
 const UI_ON = Object.freeze({ MCP_UI_ENABLED: "true" });
 const JSON_EINRUECKUNG = 2;
+const STATUSZEILEN = Object.freeze(["openai/toolInvocation/invoking", "openai/toolInvocation/invoked"]);
+const STATUSZEILE_HOECHSTENS = 64;
 
 const LEERER_VERTRAG = { profile: {}, werkzeuge: {}, aenderungen: [] };
 const VERTRAG = fs.existsSync(VERTRAG_PFAD) ? JSON.parse(fs.readFileSync(VERTRAG_PFAD, "utf8")) : LEERER_VERTRAG;
@@ -118,12 +120,48 @@ for (const profil of PROFILE) {
   });
 }
 
-test("Kompatibilitaetsvertrag D1: Gesamtstand aller Profile ist pfad-konsistent und gleich dem Vertrag", () => {
+function alleGemessenen() {
   const fehlend = PROFILE.map((profil) => profil.id).filter((id) => !gemessen[id]);
   assert.deepEqual(fehlend, [], "Profile ohne Messung (deren D1-Fall ist vorher gescheitert)");
-  const ist = standAusDraht(gemessen);
+  return Object.entries(gemessen);
+}
+
+test("Kompatibilitaetsvertrag D1: Gesamtstand aller Profile ist pfad-konsistent und gleich dem Vertrag", () => {
+  const ist = standAusDraht(Object.fromEntries(alleGemessenen()));
   if (standSha256(ist) === standSha256(VERTRAG)) return;
   assert.fail(vertragsMeldung(klassifiziere(VERTRAG, ist), schreibeIstStand("gesamt", ist)));
+});
+
+const istText = (wert) => typeof wert === "string" && wert.trim().length > 0;
+
+function anzeigeBefunde(werkzeug) {
+  const leer = ["title", "description"].filter((feld) => !istText(werkzeug[feld])).map((feld) => `${feld} fehlt oder ist leer`);
+  const zeilen = STATUSZEILEN.flatMap((schluessel) => {
+    const zeile = werkzeug._meta?.[schluessel];
+    if (!istText(zeile)) return [`${schluessel} fehlt oder ist leer`];
+    return zeile.length > STATUSZEILE_HOECHSTENS ? [`${schluessel} ist laenger als ${STATUSZEILE_HOECHSTENS} Zeichen`] : [];
+  });
+  return [...leer, ...zeilen];
+}
+
+test("Kompatibilitaetsvertrag: jedes Profil liefert beim Verbinden Anweisungen fuer den Assistenten", () => {
+  const ohne = alleGemessenen().filter(([, draht]) => !istText(draht.instructions)).map(([profilId]) => profilId);
+  assert.deepEqual(ohne, [], "Profile ohne Anweisungen");
+});
+
+test("Kompatibilitaetsvertrag: jedes Werkzeug traegt Titel, Beschreibung und Statuszeilen von hoechstens 64 Zeichen", () => {
+  const befunde = alleGemessenen().flatMap(([profilId, draht]) =>
+    draht.tools.flatMap((werkzeug) => anzeigeBefunde(werkzeug).map((befund) => `${profilId}: ${werkzeug.name}: ${befund}`)),
+  );
+  assert.deepEqual(befunde, []);
+});
+
+test("Kompatibilitaetsvertrag: mit MCP_AUTH=off sagt jedes Werkzeug, dass es keine Anmeldung braucht", async () => {
+  const { tools } = await legacySnapshotPglite({ MCP_AUTH: "off" });
+  assert.ok(tools.length > 0, "tools/list liefert Werkzeuge");
+  for (const werkzeug of tools) {
+    assert.deepEqual(werkzeug.securitySchemes, [{ type: "noauth" }], `${werkzeug.name}: securitySchemes`);
+  }
 });
 
 test("Kompatibilitaetsvertrag: get_agent_status liefert statusLine und portalUrl als Pflichtfelder der Ausgabe", () => {

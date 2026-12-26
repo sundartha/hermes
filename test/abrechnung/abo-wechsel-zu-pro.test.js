@@ -26,7 +26,7 @@ const STAND = "/api/self-service/billing/subscription";
 const VORSCHAU = `${STAND}/upgrade-preview`;
 const AUFTRAG = `${STAND}/upgrade`;
 const KUENDIGEN = `${STAND}/cancel`;
-const KAUF = "/api/self-service/billing/setup-checkout";
+const KAUF = "/api/self-service/billing/checkout-session";
 const UEBERSICHT = "/api/self-service/state";
 
 const ERLEDIGT = { status: 200, body: { status: "done" } };

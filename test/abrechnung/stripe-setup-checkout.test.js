@@ -55,7 +55,7 @@ test("createSubscriptionCheckoutSession: mode=subscription + line_items + allow_
   const result = await withStripeStub(
     async (url, opts) => {
       captured = { url, opts };
-      return okJson({ id: "cs_sub_1", url: "https://stripe.test/c/cs_sub_1" });
+      return okJson({ id: "cs_sub_1", client_secret: "cs_sub_1_secret_erfunden" });
     },
     () =>
       stripeBilling.createSubscriptionCheckoutSession({
@@ -63,7 +63,7 @@ test("createSubscriptionCheckoutSession: mode=subscription + line_items + allow_
         customerId: "cus_new1",
         priceId: "price_starter",
         planSlug: "starter",
-        oberflaeche: { art: "seite", successUrl: "https://agent.test/ok", cancelUrl: "https://agent.test/no" },
+        returnUrl: "https://agent.test/zurueck",
       }),
   );
   assert.ok(captured.url.endsWith("/v1/checkout/sessions"));
@@ -76,13 +76,12 @@ test("createSubscriptionCheckoutSession: mode=subscription + line_items + allow_
   assert.equal(captured.opts.body.get("line_items[0][price]"), "price_starter");
   assert.equal(captured.opts.body.get("line_items[0][quantity]"), "1");
   assert.equal(captured.opts.body.get("allow_promotion_codes"), "true");
-  assert.equal(captured.opts.body.get("success_url"), "https://agent.test/ok");
-  assert.equal(captured.opts.body.get("cancel_url"), "https://agent.test/no");
+  assert.equal(captured.opts.body.get("return_url"), "https://agent.test/zurueck");
   assert.equal(captured.opts.body.get("metadata[tenant_ref]"), "tenant_a");
   assert.equal(captured.opts.body.get("subscription_data[metadata][tenant_ref]"), "tenant_a");
   assert.equal(captured.opts.body.get("subscription_data[metadata][plan_slug]"), "starter");
   assert.equal(captured.opts.body.get("currency"), null, "subscription-Mode: Price bestimmt Waehrung");
-  assert.deepEqual(result, { url: "https://stripe.test/c/cs_sub_1", sessionId: "cs_sub_1" });
+  assert.deepEqual(result, { sessionId: "cs_sub_1", clientSecret: "cs_sub_1_secret_erfunden" });
 });
 
 test("createSubscriptionCheckoutSession: Nicht-2xx -> wirft HTTP-Status, OHNE Secret-Key", async () => {
@@ -96,7 +95,7 @@ test("createSubscriptionCheckoutSession: Nicht-2xx -> wirft HTTP-Status, OHNE Se
             customerId: "cus_new1",
             priceId: "price_starter",
             planSlug: "starter",
-            oberflaeche: { art: "seite", successUrl: "https://agent.test/ok", cancelUrl: "https://agent.test/no" },
+            returnUrl: "https://agent.test/zurueck",
           }),
         (err) => {
           assert.match(err.message, /HTTP 402/);
@@ -121,7 +120,7 @@ test("createSubscriptionCheckoutSession: Stripe resource_missing/customer -> Cus
             customerId: "cus_x",
             priceId: "price_starter",
             planSlug: "starter",
-            oberflaeche: { art: "seite", successUrl: "https://agent.test/ok", cancelUrl: "https://agent.test/no" },
+            returnUrl: "https://agent.test/zurueck",
           }),
         (err) => {
           assert.ok(err instanceof CustomerMissingError);
@@ -144,7 +143,7 @@ test("createSubscriptionCheckoutSession: resource_missing auf einem ANDEREN para
             customerId: "cus_x",
             priceId: "price_gone",
             planSlug: "starter",
-            oberflaeche: { art: "seite", successUrl: "https://agent.test/ok", cancelUrl: "https://agent.test/no" },
+            returnUrl: "https://agent.test/zurueck",
           }),
         (err) => {
           assert.equal(err instanceof CustomerMissingError, false, "nur code+param=customer heilt");
@@ -207,7 +206,7 @@ test("createSubscriptionCheckoutSession: Fehlerkoerper null -> Fehler mit Status
         customerId: "cus_raender",
         priceId: "price_raender",
         planSlug: "starter",
-        oberflaeche: { art: "seite", successUrl: "https://example.test/ok", cancelUrl: "https://example.test/no" },
+        returnUrl: "https://example.test/zurueck",
       }),
     ),
     (err) => {
@@ -242,7 +241,7 @@ const SITZUNG_ARGUMENTE = {
   customerId: "cus_1",
   priceId: "price_1",
   planSlug: "starter",
-  oberflaeche: { art: "seite", successUrl: "https://agent.test/ok", cancelUrl: "https://agent.test/no" },
+  returnUrl: "https://agent.test/zurueck",
 };
 
 test("Konfiguration: ein Schluessel ohne Zeichenkette gilt als fehlend und es geht keine Anfrage raus", async () => {
@@ -289,8 +288,8 @@ const unlesbar = () => ({
 const MIT_UNLESBARER_ANTWORT = [
   ["createCustomer", () => stripeBilling.createCustomer({ tenantRef: "tenant_a" }), { customerId: undefined }],
   ["createSubscriptionCheckoutSession", () => stripeBilling.createSubscriptionCheckoutSession(SITZUNG_ARGUMENTE), {
-    url: undefined,
     sessionId: undefined,
+    clientSecret: undefined,
   }],
   ["retrievePriceAmount", () => stripeBilling.retrievePriceAmount("price_1"), { unitAmountCents: null, currency: null }],
   ["retrieveSubscription", () => stripeBilling.retrieveSubscription("sub_1"), {
@@ -332,7 +331,7 @@ const WIDERRUF_SESSION = {
   customerId: "cus_1",
   priceId: "price_starter",
   planSlug: "starter",
-  oberflaeche: { art: "seite", successUrl: "https://agent.test/ok", cancelUrl: "https://agent.test/no" },
+  returnUrl: "https://agent.test/zurueck",
 };
 
 async function widerrufBody(extra) {
@@ -340,7 +339,7 @@ async function widerrufBody(extra) {
   await withStripeStub(
     async (_url, opts) => {
       captured = opts.body;
-      return okJson({ id: "cs_1", url: "https://stripe.test/c/cs_1" });
+      return okJson({ id: "cs_1", client_secret: "cs_1_secret_erfunden" });
     },
     () => stripeBilling.createSubscriptionCheckoutSession({ ...WIDERRUF_SESSION, ...extra }),
   );
@@ -361,17 +360,9 @@ test("Stripe-Anfrage: direkte Aufrufe ohne locale schicken weder locale noch pre
   assert.deepEqual([...abo.keys()].filter((feld) => feld.startsWith("preferred_locales")), []);
 });
 
-test("Stripe-Anfrage: Bezahlseite ohne locale zeigt neben dem Zustimmungshaken den englischen Widerrufs-Wortlaut", async () => {
-  const feld = "custom_text[terms_of_service_acceptance][message]";
-  const ohneLocale = (await widerrufBody({})).get(feld);
-  const englisch = (await widerrufBody({ locale: "en" })).get(feld);
-  assert.match(englisch, /withdrawal/, "der englische Wortlaut spricht vom Widerrufsrecht");
-  assert.equal(ohneLocale, englisch);
-});
-
 const STEUERFELDER = {
   "automatic_tax[enabled]": "true",
-  billing_address_collection: "required",
+  billing_address_collection: "auto",
   "customer_update[address]": "auto",
   "customer_update[name]": "auto",
 };
@@ -385,7 +376,7 @@ test("Stripe-Anfrage: Buchung ohne Einrichtungsposition und ohne locale lässt S
   assert.deepEqual(
     werteVon(body, STEUERFELDER),
     STEUERFELDER,
-    "Stripe berechnet die Steuer, fragt die Rechnungsadresse ab und speichert Adresse und Name am Kunden",
+    "Stripe berechnet die Steuer, fragt nur die dafür nötigen Adressfelder ab und speichert Adresse und Name am Kunden",
   );
 });
 

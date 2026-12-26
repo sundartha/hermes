@@ -37,8 +37,8 @@ test("Flags an, aber ohne SESSION_SECRET (kein Web-Login): Self-Service-Routen s
       });
       assert.equal(res.status, HTTP_NOT_FOUND);
     });
-    await testlauf.test("POST /api/self-service/billing/setup-checkout -> 404", async () => {
-      const res = await abrufMitFrist(`${srv.localUrl}/api/self-service/billing/setup-checkout`, {
+    await testlauf.test("POST /api/self-service/billing/checkout-session -> 404", async () => {
+      const res = await abrufMitFrist(`${srv.localUrl}/api/self-service/billing/checkout-session`, {
         method: "POST",
         headers: asTenant("sub-b"),
       });

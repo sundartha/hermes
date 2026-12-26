@@ -23,5 +23,4 @@ export { nummerStatusText } from "./nummer-status-text.ts";
 export { RUECKFALL_SPRACHE, sprachangabeOf, spracheVon } from "./sprache.ts";
 export { STATUSZEILE_TEXTE } from "./statuszeile-texte.ts";
 export type { StatuszeilenTexte } from "./statuszeile-texte.ts";
-export { bezahlseiteZustimmungText } from "./bezahlseite-zustimmung-text.ts";
 export { widerrufZustimmung, widerrufZustimmungText } from "./widerruf-zustimmung-text.ts";

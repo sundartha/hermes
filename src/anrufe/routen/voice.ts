@@ -50,7 +50,7 @@ import { BOOTSTRAP_TENANT_ID } from "../../begriffe/mandant.ts";
 import { cappedEndedAtMs, carrierEndMsOf, endeZwischenBeginnUndJetzt } from "../../begriffe/anrufdauer.ts";
 import { KUNDENZUSTAND } from "../../begriffe/abrechnung.ts";
 import { abgehobenAtVon, liesRestminuten as liesRestminutenAusSpeicher } from "../../billing/eingang.ts";
-import type { MinutenJeTarif } from "../../konfiguration/minuten-je-tarif.ts";
+import type { MinutenJeTarif } from "../../config.ts";
 import { jetztMs, schlafe } from "../../utils/zeitquelle.ts";
 
 type Gesetzt<T> = { [Schluessel in keyof T]-?: NonNullable<T[Schluessel]> };

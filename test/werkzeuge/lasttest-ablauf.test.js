@@ -18,6 +18,7 @@ const nutztAktion = (name) => ({ uses }) => uses?.startsWith(`actions/${name}@`)
 const ladeAblauf = () => workflow("lasttest.yml");
 const kontext = (inputs, temp = "/tmp") => ({ github: { event_name: "workflow_dispatch", sha: "kopf", ref: "refs/heads/master", repository: "sundartha/hermes", event: { inputs } }, inputs, runner: { temp } });
 const nachts = (temp) => ({ github: EREIGNISSE.schedule, runner: { temp } });
+const BESTAENDE = ["ohne", "S1", "S2", "S3", "S1:S2", "S1:S3", "S2:S3"];
 const VON_HAND = { was: "vergleich", alt: "", neu: "" };
 
 async function startAufruf(inputs, lageBei = (temp) => kontext(inputs, temp)) {
@@ -64,14 +65,14 @@ for (const { fall, alt, neu } of EINGABEN) {
   });
 }
 
-test("Lasttest von Hand: als Bestand stehen ohne, S1, S2 und S3 zur Wahl, vorausgewählt ist ohne", () => {
+test("Lasttest von Hand: als Bestand stehen ohne, eine Stufe und je zwei Stufen zur Wahl, vorausgewählt ist ohne", () => {
   const { bestand } = ladeAblauf().on.workflow_dispatch.inputs;
   assert.equal(bestand?.type, "choice", "es gibt die Auswahl bestand");
-  assert.deepEqual(bestand.options, ["ohne", "S1", "S2", "S3"]);
+  assert.deepEqual(bestand.options, BESTAENDE);
   assert.equal(bestand.default ?? bestand.options[0], "ohne");
 });
 
-for (const bestand of ["ohne", "S1", "S2", "S3"]) {
+for (const bestand of BESTAENDE) {
   test(`Lasttest von Hand: der Bestand ${bestand} kommt unverändert beim Vergleich an`, async () => {
     const { argumente } = await startAufruf({ ...VON_HAND, bestand });
     assert.ok(argumente.includes(`--bestand=${bestand}`), JSON.stringify(argumente));

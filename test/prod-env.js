@@ -36,14 +36,9 @@ export const PROD_DUMMY_SECRETS = Object.freeze({
   ...PLAN_PRICE_BOOT_ENV,
 });
 
-const DEEPSEEK_GRUND = "der DeepSeek-Adapter hat eine feste Adresse, ein Test erreichte den echten Anbieter";
-
 export const PROD_ENV_EXEMPTIONS = Object.freeze({
   DATABASE_URL: "die Adresse kommt vom Speicher der Testhilfe (pglite) oder vom Aufrufer, nie aus dem Blueprint",
   WEB_DIST_DIR: "setzt einen apps/web-Build voraus, der in der Suite nicht existiert",
-  LLM_PROVIDER: DEEPSEEK_GRUND,
-  CLAUDE_MODEL: DEEPSEEK_GRUND,
-  PRECALL_BRIEFING_MODEL: DEEPSEEK_GRUND,
 });
 
 export function prodEnv(overrides = {}) {

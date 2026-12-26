@@ -65,6 +65,22 @@ test("postgres-neustart: eine rechtzeitige 200-Antwort liefert die gemessene Zei
   assert.equal(gemessen, 2500);
 });
 
+test("postgres-neustart: endet Hermes waehrend des Wartens, zaehlt keine spaetere 200-Antwort und es wird nicht weiter gemessen", async () => {
+  const kind = { prozess: { exitCode: null } };
+  let messungen = 0;
+  const gemessen = await warteAufWiederkehr(kind, "x", {
+    schwelle: SCHWELLE,
+    messe: async () => {
+      messungen += 1;
+      return { status: messungen === 1 ? 503 : 200 };
+    },
+    jetzt: () => 0,
+    pause: async () => void (kind.prozess.exitCode = 1),
+  });
+  assert.equal(gemessen, null);
+  assert.equal(messungen, 1);
+});
+
 test("postgres-neustart: eine Postgres-Adresse mit Abfrageteil gilt nicht als lokal", () => {
   assert.equal(lokaleDatenbank("postgres://u@127.0.0.1:5432/postgres?host=db.example.com"), null);
   assert.equal(lokaleDatenbank("postgres://u@localhost:5432/postgres?sslmode=disable"), null);

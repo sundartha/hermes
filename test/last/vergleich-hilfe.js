@@ -16,6 +16,7 @@ const DATEI_MODUS = "100644";
 const NPM_EIGENER_ZWISCHENSPEICHER = "node-compile-cache";
 const HTTP_OK = 200;
 const REPOSITORY = "sundartha/hermes";
+const LAUF_TOKEN = "lauf-token-nur-im-test";
 const GITHUB_ANTWORTET_NICHT = Object.freeze({ verhalten: "antwortet nicht" });
 export const STARTET_CONTAINER = /^(run|create|start)\b/m;
 export const PAKET_FEHLT = "echo 'npm error Probe: Paket fehlt' >&2; exit 1";
@@ -101,7 +102,7 @@ const zeilenAus = (datei) => gelesen(datei).split("\n").filter(Boolean).map((zei
 
 function ghImPfad(github, pfad) {
   const [auftrag, mitschrift] = ["auftrag.json", "mitschrift"].map((name) => join(neuerTempOrdner(), name));
-  writeFileSync(auftrag, JSON.stringify({ ...github, mitschrift }));
+  writeFileSync(auftrag, JSON.stringify({ ...github, mitschrift, token: LAUF_TOKEN }));
   const eintraege = (was) => zeilenAus(mitschrift).filter((eintrag) => eintrag.was === was);
   return {
     pfad: befehlImPfad("gh", `exec '${process.execPath}' '${GH}' '${auftrag}' "$@"`, pfad),
@@ -122,7 +123,7 @@ export async function vergleiche(t, { repo, staende = [], produktion = "antworte
     davor,
     programm: join(repo, "scripts/last/vergleich.mjs"),
     vorspann: ["--import", PRODUKTION],
-    umgebung: { TMPDIR: arbeitsordner, GITHUB_STEP_SUMMARY: zusammenfassung, GITHUB_REPOSITORY: REPOSITORY, TEST_PRODUKTION: produktion, TEST_PRODUKTION_ANFRAGEN: anfragen },
+    umgebung: { TMPDIR: arbeitsordner, GITHUB_STEP_SUMMARY: zusammenfassung, GITHUB_REPOSITORY: REPOSITORY, GH_TOKEN: LAUF_TOKEN, TEST_PRODUKTION: produktion, TEST_PRODUKTION_ANFRAGEN: anfragen },
     cwd: repo,
   });
   return {

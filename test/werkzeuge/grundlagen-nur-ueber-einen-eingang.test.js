@@ -10,7 +10,14 @@ import { KARTE, echteKarte } from "../helpers/bausteinkarte.js";
 const WURZEL = fileURLToPath(new URL("../../", import.meta.url));
 const NUTZER = "src/anrufe/eingang.ts";
 const ZEITGRENZE = { timeout: 120_000 };
-const GRUNDLAGEN = [{ baustein: "texte", eingang: "src/i18n/eingang.ts", innen: ["src/i18n/locales.ts"] }];
+const GRUNDLAGEN = [
+  { baustein: "texte", eingang: "src/i18n/eingang.ts", innen: ["src/i18n/locales.ts"] },
+  {
+    baustein: "konfiguration",
+    eingang: "src/config.ts",
+    innen: ["src/boot-guard.ts", "src/konfiguration/betterstack-alarm.ts", "src/konfiguration/minuten-je-tarif.ts"],
+  },
+];
 
 const roh = echteKarte();
 const karte = karteAus(roh);

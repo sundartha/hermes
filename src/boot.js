@@ -5,9 +5,6 @@ import {
   gatewayUrlForPort,
   setBoundGatewayPort,
   todayIsoDate,
-} from "./config.ts";
-import { configFingerprint } from "./config-fingerprint.js";
-import {
   fakeOriginateBootBlocked,
   unpricedModels,
   unpricedPlanSlugs,
@@ -25,7 +22,8 @@ import {
   elInboundAccessFindings,
   angekuendigterOriginFindings,
   instanzZahlFindings,
-} from "./boot-guard.ts";
+} from "./config.ts";
+import { configFingerprint } from "./config-fingerprint.js";
 import { sleep } from "./utils/uhr-warten.ts";
 import { arbeitGehoertLebenderFremder } from "./store.js";
 import { sendBootstrapAlertSms, resolveBootstrapAlertSender } from "./anrufe/alert-sms.ts";
