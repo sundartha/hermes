@@ -23,7 +23,7 @@ export function isInSight(element) {
 }
 
 export function fixedWingsInSight() {
-  const PLACES_WITH_HERMES_ICON = '.telefon, .hs-telefon, [data-teil="tagesplan"], [data-teil^="telefon-"], [data-teil="hermes-fenster"], [data-teil="blase"]';
+  const PLACES_WITH_HERMES_ICON = '.telefon, .hs-telefon, [data-teil="tagesplan"], [data-teil^="telefon-"], [data-teil="hermes-fenster"], [data-teil="blase"], [data-teil="gastmahl"]';
   const wings = [logoWing(), ...document.querySelectorAll('img[src*="reel-fluegel"]')];
   return wings.filter((wing) => !wing.closest(PLACES_WITH_HERMES_ICON) && isInSight(wing)).map((wing) => (wing === logoWing() ? "Logo" : wing.className || wing.dataset.teil));
 }

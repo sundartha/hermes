@@ -93,12 +93,15 @@ async function starteHermesAttrappe(t) {
 
 async function starteMitAttrappe(t) {
   const hermes = await starteHermesAttrappe(t);
-  const ersatz = await starteErsatz(t, {
-    HERMES_ADRESSE: hermes.url,
-    ELEVENLABS_AGENT_ID: AGENT_ID,
-    ELEVENLABS_INIT_WEBHOOK_TOKEN: INIT_TOKEN,
-    ERSATZ_GESPRAECH_MS: String(LAUFENDES_GESPRAECH_MS),
-  });
+  const ersatz = await starteErsatz(
+    t,
+    {
+      HERMES_ADRESSE: hermes.url,
+      ELEVENLABS_AGENT_ID: AGENT_ID,
+      ELEVENLABS_INIT_WEBHOOK_TOKEN: INIT_TOKEN,
+    },
+    { gespraechMs: LAUFENDES_GESPRAECH_MS },
+  );
   return { hermes, ersatz };
 }
 

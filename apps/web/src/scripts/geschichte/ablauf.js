@@ -2,8 +2,9 @@ import { LANG_EVENT, t } from "../../lib/i18n.js";
 import daten from "../../lib/geschichte/ablauf.json";
 import handy from "../../lib/geschichte/handy.json";
 import desktop from "../../lib/geschichte/desktop.json";
-import { glatt, imRahmen, klemme, spur, strecke } from "./rechnen.js";
+import { ausklang, glatt, klemme, spur, strecke } from "./rechnen.js";
 import { neueBlasen } from "./blasen.js";
+import { zeigeFenster, zeigeZettel } from "./einblendungen.js";
 import { neuerBote } from "./bote.js";
 import { neueKamera } from "./kamera.js";
 import { neuerHimmel } from "./himmel.js";
@@ -24,7 +25,6 @@ const ZIFFERN = 2;
 const AUS_PX = 4;
 const LAGE_STELLEN = 3;
 const ZOOM_STELLEN = 4;
-const AUS_STUFE = 4;
 const FUEHRUNG_AUS_ANFANG = 0.45;
 const FUEHRUNG_AUS_LAENGE = 0.55;
 const FRACHT_MIN = 0.01;
@@ -99,7 +99,6 @@ function zeigeOrt(teile, stand) {
   setzeDeckkraft(teile.satz, satz ? 1 : 0);
 }
 
-const ausklang = (wert) => 1 - (1 - wert) ** AUS_STUFE;
 const setzeSichtbar = (element, an) => element.style.setProperty("visibility", an ? "inherit" : "hidden");
 
 function zeigeHimmel(teile, himmel, stand) {
@@ -171,25 +170,6 @@ function lageFuer(fassung) {
   return hoch && matchMedia(HOCHKANT_WIE_IN_DESKTOP_CSS).matches ? { ...lage, ...hoch } : lage;
 }
 
-function setzeLage(element, lage, rahmenBreite) {
-  element.style.setProperty("left", `${imRahmen(lage.x, rahmenBreite).toFixed(LAGE_STELLEN)}em`);
-  element.style.setProperty("top", `${lage.y}em`);
-  element.style.setProperty("width", `${lage.breite}em`);
-}
-
-function zeigeFenster(element, lage, stand) {
-  const offen = ausklang(strecke(stand, ...lage.ein)) * (1 - glatt(strecke(stand, ...lage.aus)));
-  element.style.setProperty("visibility", offen > SICHTBAR_AB ? "visible" : "hidden");
-  element.style.setProperty("transform", `translateX(${(-(1 - offen) * lage.weg).toFixed(ZIFFERN)}em) rotate(${((1 - offen) * lage.kipp).toFixed(ZIFFERN)}deg)`);
-}
-
-function zeigeZettel(element, { hoch, zeigt }, stand) {
-  const { dreh, kipp } = daten.zettel;
-  const unten = Math.max(...zeigt.map(([von, voll, leer, bis]) => ausklang(strecke(stand, von, voll)) * (1 - glatt(strecke(stand, leer, bis)))));
-  element.style.setProperty("visibility", unten > SICHTBAR_AB ? "visible" : "hidden");
-  element.style.setProperty("transform", `translateY(${(-(1 - unten) * hoch).toFixed(ZIFFERN)}em) rotate(${(dreh + (1 - unten) * kipp).toFixed(ZIFFERN)}deg)`);
-}
-
 function setzeKlassen(box) {
   const kopf = document.documentElement;
   const oben = box.top <= 0;
@@ -251,8 +231,8 @@ class Geschichte {
     zeigeStaende(this.staende, stand);
     zeigeFiguren(this.figuren, stand);
     zeigeStatisten(this.statisten, stand);
-    zeigeFenster(this.teile["hermes-fenster"], this.lage.fenster, stand);
-    zeigeZettel(this.teile.gastmahl, this.lage.zettel, stand);
+    zeigeFenster(this.teile, this.lage.fenster, stand);
+    zeigeZettel(this.teile, this.lage.zettel, stand);
     this.bote.zeige(stand);
     if (this.teile.weiter) setzeDeckkraft(this.teile.weiter, 1 - strecke(stand, ...daten.weiter));
     if (this.teile.scrollen) setzeDeckkraft(this.teile.scrollen, 1 - strecke(stand, ...daten.scrollen));
@@ -299,9 +279,6 @@ class Geschichte {
     this.blasen.messe(this.lage);
     this.himmel.messe(this.lage);
     this.bote.messe(this.lage);
-    const rahmenBreite = this.kamera.mass.breite;
-    setzeLage(this.teile["hermes-fenster"], this.lage.fenster, rahmenBreite);
-    setzeLage(this.teile.gastmahl, this.lage.zettel, rahmenBreite);
   }
 
   lies() {
