@@ -7,9 +7,9 @@ import { fileURLToPath } from "node:url";
 
 import { laufeMitDateien } from "../../scripts/last/lauf.mjs";
 import { fuehreStagingLastlaufAus, meldeLauf } from "../../scripts/last/staging.mjs";
-import { MCP_ERROR_CODE, MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { baueErsatz } from "./ersatz-attrappe.js";
+import { UNKLARE_STARTMELDUNGEN } from "./unklare-startmeldungen.js";
 
 const K6_ATTRAPPE = fileURLToPath(new URL("./k6-attrappe-kundenweg.mjs", import.meta.url));
 const K6_SCHEITERT = Object.freeze([process.execPath, "--eval", "process.exit(1)", "--"]);
@@ -194,17 +194,17 @@ for (const endstatus of GESCHEITERT) {
   });
 }
 
-const meldetHermes = (code) => ({ startFehlertext: MCP_TEXTS.en.errors[code] });
+const meldetHermes = (startFehlertext) => ({ startFehlertext });
 
 const UNKLARE_STARTS = [
   ["ausgehender", AUSGEHEND, "mit 502 beantwortet wird", { startAntwort: "gateway" }],
   ["ausgehender", AUSGEHEND, "keine Antwort bekommt", { startAntwort: "verbindungWeg" }],
   ["ausgehender", AUSGEHEND, "eine unlesbare Antwort bekommt", { startAntwort: "abgeschnitten" }],
-  ["ausgehender", AUSGEHEND, "laut Hermes nicht rechtzeitig bestaetigt wurde", meldetHermes(MCP_ERROR_CODE.CALL_START_UNCONFIRMED)],
-  ["ausgehender", AUSGEHEND, "in Hermes an einem Serverfehler scheitert", meldetHermes(MCP_ERROR_CODE.CALL_START_REJECTED)],
-  ["ausgehender", AUSGEHEND, "in Hermes an einer abgerissenen Verbindung scheitert", meldetHermes(MCP_ERROR_CODE.UPSTREAM_UNREACHABLE)],
-  ["ausgehender", AUSGEHEND, "in Hermes eine unvollstaendige Antwort ergibt", meldetHermes(MCP_ERROR_CODE.UPSTREAM_INCOMPLETE)],
-  ["ausgehender", AUSGEHEND, "in Hermes eine ungueltige Antwort ergibt", meldetHermes(MCP_ERROR_CODE.UPSTREAM_INVALID)],
+  ["ausgehender", AUSGEHEND, "laut Hermes nicht rechtzeitig bestaetigt wurde", meldetHermes(UNKLARE_STARTMELDUNGEN.nichtBestaetigt)],
+  ["ausgehender", AUSGEHEND, "in Hermes an einem Serverfehler scheitert", meldetHermes(UNKLARE_STARTMELDUNGEN.serverfehler)],
+  ["ausgehender", AUSGEHEND, "in Hermes an einer abgerissenen Verbindung scheitert", meldetHermes(UNKLARE_STARTMELDUNGEN.verbindungWeg)],
+  ["ausgehender", AUSGEHEND, "in Hermes eine unvollstaendige Antwort ergibt", meldetHermes(UNKLARE_STARTMELDUNGEN.unvollstaendig)],
+  ["ausgehender", AUSGEHEND, "in Hermes eine ungueltige Antwort ergibt", meldetHermes(UNKLARE_STARTMELDUNGEN.ungueltig)],
   ["eingehender", EINGEHEND, "mit 502 beantwortet wird", { startAntwort: "gateway" }],
   ["eingehender", EINGEHEND, "keine Antwort bekommt", { startAntwort: "verbindungWeg" }],
 ];

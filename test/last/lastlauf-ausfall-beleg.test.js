@@ -8,10 +8,10 @@ import { fileURLToPath } from "node:url";
 import { laufeMitDateien } from "../../scripts/last/lauf.mjs";
 import { fuehreStagingLastlaufAus } from "../../scripts/last/staging.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
-import { MCP_ERROR_CODE, MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { baueErsatz } from "./ersatz-attrappe.js";
 import { baueWelt, COMMIT, UMGEBUNG as UMGEBUNG_AUSFALL } from "./render-neustart-welt.js";
+import { UNKLARE_STARTMELDUNGEN } from "./unklare-startmeldungen.js";
 
 const K6_ATTRAPPE = fileURLToPath(new URL("./k6-attrappe-kundenweg.mjs", import.meta.url));
 const ERSATZ = "https://ersatz-last.example.invalid";
@@ -201,7 +201,7 @@ const VERLORENE_ANTWORTEN = [
   ["ausgehender", AUSGEHEND, "wegen abgerissener Verbindung keine Antwort bekommt", { startAntwort: "verbindungWeg" }],
   ["ausgehender", AUSGEHEND, "mit 200 ohne Inhalt beantwortet wird", { startAntwort: "leer" }],
   ["ausgehender", AUSGEHEND, "mit 200 und abgeschnittenem Inhalt beantwortet wird", { startAntwort: "abgeschnitten" }],
-  ["ausgehender", AUSGEHEND, "laut Hermes nicht rechtzeitig bestaetigt wurde", { startFehlertext: MCP_TEXTS.en.errors[MCP_ERROR_CODE.CALL_START_UNCONFIRMED] }],
+  ["ausgehender", AUSGEHEND, "laut Hermes nicht rechtzeitig bestaetigt wurde", { startFehlertext: UNKLARE_STARTMELDUNGEN.nichtBestaetigt }],
   ["eingehender", EINGEHEND, "mit 502 beantwortet wird", { startAntwort: "gateway" }],
   ["eingehender", EINGEHEND, "wegen abgerissener Verbindung keine Antwort bekommt", { startAntwort: "verbindungWeg" }],
 ];
