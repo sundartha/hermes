@@ -403,7 +403,7 @@
   visibility: visible;
 }
 
-.tk {
+.tz {
   position: relative;
   box-sizing: border-box;
   padding: 1.2em 0.8em 0.8em;
@@ -414,7 +414,7 @@
   white-space: nowrap;
 }
 
-.tk-nadel {
+.tz-nadel {
   position: absolute;
   left: 50%;
   top: -0.5em;
@@ -426,12 +426,12 @@
   box-shadow: 0.16em 0.22em 0 rgb(20 8 4 / 30%), inset -0.22em -0.22em 0 rgb(0 0 0 / 18%);
 }
 
-.tk p,
+.tz p,
 .tp p {
   margin: 0;
 }
 
-.tk .tk-kopf {
+.tz .tz-kopf {
   --papier: #1e1b17;
   display: flex;
   align-items: center;
@@ -443,46 +443,46 @@
   color: #cbc4b7;
 }
 
-.tk-kopf .fa-kis {
+.tz-kopf .fa-kis {
   margin-right: 0.5em;
 }
 
-.tk-kopf .lk {
+.tz-kopf .lk {
   width: 1.6em;
   height: 1.6em;
   border-radius: 0.4em;
 }
 
-.tk .tk-zeile {
+.tz .tz-zeile {
   margin-top: 0.4em;
   padding: 0.45em 0.5em 0.5em;
   background: rgb(255 255 255 / 10%);
 }
 
-.tk-zeile em {
+.tz-zeile em {
   display: block;
   font: 500 1.25em/1.1 var(--sans);
   font-style: normal;
   color: #cfc7b9;
 }
 
-.tk-zeile b {
+.tz-zeile b {
   display: block;
   margin-top: 0.2em;
   font: 600 1.5em/1.15 var(--sans);
 }
 
-.tk .tk-gold {
+.tz .tz-gold {
   display: none;
   background: #d2ab6a;
   color: #1e1b17;
 }
 
-[data-stand~="mahl"] .tk-gold {
+[data-stand~="mahl"] .tz-gold {
   display: block;
 }
 
-.tk-gold em {
+.tz-gold em {
   color: #3a3226;
   font-weight: 600;
 }
