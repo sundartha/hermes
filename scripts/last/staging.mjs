@@ -14,8 +14,8 @@ import { bewerteLauf } from "./schwellen.mjs";
 import { fensterSeit } from "./metrik.mjs";
 import { mitRessourcen, ressourcenTabelle } from "./ressourcen.mjs";
 import { fasseZusammen, laufeStufen, letzteAnsteigendeStufe } from "./stress.mjs";
-import { leseErsatzStatus, leseErsatzUrsprung, leseZugaenge, mitDatenbankAbhilfe, pruefeVoraussetzungen, sendeErsatzWerte } from "./vorab.mjs";
-import { leseRenderZugang, mitInstanzwechseln } from "./wechsel.mjs";
+import { leseErsatzStatus, leseVorabKontext, mitDatenbankAbhilfe, pruefeVoraussetzungen, sendeErsatzWerte } from "./vorab.mjs";
+import { mitInstanzwechseln } from "./wechsel.mjs";
 import { abbruch, fuehreAusWennErlaubt, STAGING_ADRESSE } from "./ziel.mjs";
 
 const UMGEBUNG_STAGING = "staging";
@@ -59,14 +59,11 @@ export async function fuehreStagingLastlaufAus({
   kerne,
 } = {}) {
   const art = waehleArt(umgebung.ART);
-  const werte = leseZugaenge(umgebung);
-  const ersatz = leseErsatzUrsprung(werte.ersatzAdresse);
-  const zugangRender = leseRenderZugang(umgebung, werte.renderSchluessel);
+  const vorab = leseVorabKontext({ art, umgebung, abfrage, oeffneDatenbank, uhr });
+  const { werte, ersatz, zugangRender, metrik: zugang, datenbank } = vorab;
   const plan = wechselPlan(art);
-  const zugang = { abfrage, adresse: werte.metrikUrl, token: werte.metrikToken };
-  const datenbank = { oeffneDatenbank, adresse: werte.datenbank, warte: uhr.warten };
   return fuehreAusWennErlaubt(adresse, UMGEBUNG_STAGING, async (basis) => {
-    const { grenzwerte, render } = await pruefeVoraussetzungen({ art, werte, abfrage, basis, ersatz, metrik: zugang, zugangRender, datenbank, uhr });
+    const { grenzwerte, render } = await pruefeVoraussetzungen({ ...vorab, basis });
     await stelleErsatzEin({ abfrage, ersatz, zugang: werte.ersatzZugang, werte: ERSATZ_WERTE_LASTLAUF });
     const profil = baueKonfiguration({ basis, werte, art, ersatz });
     const bestandskunden = await mitDatenbankAbhilfe(async () => {

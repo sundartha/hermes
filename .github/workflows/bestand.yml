@@ -24,7 +24,11 @@ jobs:
   vorbereiten:
     name: Bestand vorbereiten
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 55
+    concurrency:
+      group: staging-belegt
+      queue: max
+      cancel-in-progress: false
     outputs:
       teile: ${{ steps.vorbereiten.outputs.teile }}
       groesse_vorher: ${{ steps.vorbereiten.outputs.groesse_vorher }}
@@ -51,6 +55,9 @@ jobs:
           STAGING_ERSATZ_ZUGANG: ${{ secrets.STAGING_ERSATZ_ZUGANG }}
           STAGING_ERSATZ_ADRESSE: ${{ vars.STAGING_ERSATZ_ADRESSE }}
           STAGING_DATENBANK_URL: ${{ secrets.STAGING_DATENBANK_URL }}
+          STAGING_METRIK_URL: ${{ secrets.STAGING_METRIK_URL }}
+          STAGING_METRIK_TOKEN: ${{ secrets.STAGING_METRIK_TOKEN }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
         run: node scripts/last/bestand.mjs vorbereiten
 
   anlegen:
