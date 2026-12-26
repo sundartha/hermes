@@ -115,7 +115,7 @@ interface Speicher extends Endespeicher {
   tenantSubscription: (tenantId: string) => Promise<{ planSlug?: string | null; currentPeriodStart?: number | null; currentPeriodEnd?: number | null }>;
   activeCallsForSql: (tenantId: string) => Promise<Anruf[]>;
   gebuchteSprachminuten: (tenantId: string, abIso: string) => Promise<number>;
-  beanspruecheEingehend: (anfrage: EingehendAnfrage) => Promise<Anruf>;
+  beanspruecheEingehend: (anfrage: EingehendAnfrage) => Promise<Anruf | null>;
   markAnswered: (callId: string) => unknown;
   markInboundElFallback: (callId: string, zeitpunkt: string) => unknown;
   recordWebhookAnchors: (callId: unknown, anchors: string[]) => unknown;
@@ -327,14 +327,22 @@ function inboundPfadFuer({ config, tenantId, numberRecord }: { config: Konfigura
   return pfad;
 }
 
-const ABWEISUNG_GRUND = "minutes";
+interface Abweisungsgrund {
+  kennzahl: string;
+  log: string;
+}
 
-function sendKostendeckeAbweisung(
-  { res, provider, locale, to }: { res: Antwort; provider: string; locale: Sprachtexte; to: string },
+const ABWEISUNG_GRUND = Object.freeze({
+  MINUTEN: { kennzahl: "minutes", log: "kostendecke" },
+  GLEICHZEITIG: { kennzahl: "gleichzeitig_eingehend", log: "gleichzeitig_eingehend" },
+});
+
+function sendNichtErreichbarAnsage(
+  { res, provider, locale, to, grund }: { res: Antwort; provider: string; locale: Sprachtexte; to: string; grund: Abweisungsgrund },
   { render }: VoiceDeps,
 ): void {
-  console.log(`${INBOUND_LOG_PREFIX} kostendecke to=${e164Endung(to)}`);
-  zaehleAnrufAbgelehnt(ABWEISUNG_GRUND);
+  console.log(`${INBOUND_LOG_PREFIX} ${grund.log} to=${e164Endung(to)}`);
+  zaehleAnrufAbgelehnt(grund.kennzahl);
   const ansage = sayD(locale.budgetExhaustedHangup, locale.voiceProfile);
   res.type("text/xml").send(render([ansage, hangupD()], provider));
 }
@@ -629,10 +637,10 @@ async function ownerTonFuer({ from, tenantId }: { from: string; tenantId: string
   });
 }
 
-async function erzeugeInboundCall({ leg, maxDurationS, weg }: { leg: InboundLeg; maxDurationS: number; weg: string }, deps: VoiceDeps): Promise<Anruf> {
+async function erzeugeInboundCall({ leg, maxDurationS, weg }: { leg: InboundLeg; maxDurationS: number; weg: string }, deps: VoiceDeps): Promise<Anruf | null> {
   const callerIsOwner = await ownerTonFuer({ from: leg.from, tenantId: leg.tenantId }, deps);
   const call = await deps.store.beanspruecheEingehend({ felder: { ...leg, maxDurationS, callerIsOwner }, tenantId: leg.tenantId, weg });
-  zaehleAnrufGestartet("inbound");
+  if (call) zaehleAnrufGestartet("inbound");
   return call;
 }
 
@@ -755,7 +763,7 @@ async function nimmEingehendAn(req: Aufruf, res: Antwort, deps: EingangDeps): Pr
 
     const maxDurationS = await eingehendeHoechstdauerS(tenantId, deps);
     if (maxDurationS <= 0) {
-      sendKostendeckeAbweisung({ res, provider, locale, to }, deps);
+      sendNichtErreichbarAnsage({ res, provider, locale, to, grund: ABWEISUNG_GRUND.MINUTEN }, deps);
       return;
     }
 
@@ -771,6 +779,10 @@ async function nimmEingehendAn(req: Aufruf, res: Antwort, deps: EingangDeps): Pr
       costProfile: pfad.kostenprofil,
     };
     const angelegt = await erzeugeInboundCall({ leg: inboundLeg, maxDurationS, weg: pfad.weg }, deps);
+    if (!angelegt) {
+      sendNichtErreichbarAnsage({ res, provider, locale, to, grund: ABWEISUNG_GRUND.GLEICHZEITIG }, deps);
+      return;
+    }
     call = angelegt;
     await bereiche.einstellungen.recordCostProfile(angelegt.id, pfad.kostenprofil);
     armiereAbAbheben({ call: angelegt, sid: body.CallSid }, deps);

@@ -102,7 +102,7 @@ async function belegePlatz({ client, callId, platz, wartet }: { client: Verbindu
 
 interface AnrufAnspruch {
   beanspruecheAnruf: (anfrage: AnspruchAnfrage) => Promise<AnspruchErgebnis>;
-  beanspruecheEingehend: (anfrage: EingehendAnfrage) => Promise<Anruf>;
+  beanspruecheEingehend: (anfrage: EingehendAnfrage) => Promise<Anruf | null>;
 }
 
 export function macheAnrufAnspruch(abh: Abhaengigkeiten): AnrufAnspruch {
@@ -161,22 +161,23 @@ export function macheAnrufAnspruch(abh: Abhaengigkeiten): AnrufAnspruch {
     return LEITUNGSPLATZ_ENTSCHEIDUNG.FREI;
   }
 
-  async function beanspruecheEingehend({ felder, tenantId, weg }: EingehendAnfrage): Promise<Anruf> {
+  async function beanspruecheEingehend({ felder, tenantId, weg }: EingehendAnfrage): Promise<Anruf | null> {
     const call = abh.baueAnruf(felder);
-    await abh.schreibeJeAnruf(call.id, () =>
-      inTransaktion({ call, tenantId }, async ({ client, bestaetige }) => {
+    return abh.schreibeJeAnruf(call.id, () =>
+      inTransaktion({ call, tenantId }, async ({ client, bestaetige }): Promise<Anruf | null> => {
         await schreibeAnrufZeile(client, tenantId, call);
-        await versuchePlatz({
+        const entscheidung = await versuchePlatz({
           client,
           art: PLATZART.EINGEHEND,
           anfrage: { callId: call.id, tenantId, weg },
           fristMs: EINGEHEND_PLATZ_FRIST_MS,
           beiFehler: trotzdemAnnehmen,
         });
+        if (entscheidung === LEITUNGSPLATZ_ENTSCHEIDUNG.KUNDE_VOLL) return null;
         await bestaetige();
+        return call;
       }),
     );
-    return call;
   }
 
   return { beanspruecheAnruf, beanspruecheEingehend };
