@@ -49,7 +49,7 @@ function stagingLauf(t, art) {
   const k6 = [];
   const fuehreAus = async (_befehl, konfiguration) => {
     k6.push(konfiguration);
-    return { ...GRUEN, kundenwege: kundenwegeBei(konfiguration.rate) };
+    return { ...GRUEN, kundenwege: kundenwegeBei(konfiguration.rate), ...(konfiguration.belege && { anrufe: [] }) };
   };
   const umgebung = { ...UMGEBUNG, ART: art };
   if (art === "ausfall") return { welt, k6: welt.stand.k6, laufe: (optionen) => welt.laufe({ umgebung, ...optionen }) };

@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { laufeMitDateien } from "../../scripts/last/lauf.mjs";
 import { fuehreStagingLastlaufAus, meldeLauf } from "../../scripts/last/staging.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
+import { DATENBANK_ADRESSE, gestellterBestand } from "./bestand-welt.js";
 import { baueErsatz } from "./ersatz-attrappe.js";
 import { UNKLARE_STARTMELDUNGEN } from "./unklare-startmeldungen.js";
 
@@ -36,7 +37,7 @@ const RICHTUNGEN = [
   ["ausgehender", AUSGEHEND],
   ["eingehender", EINGEHEND],
 ];
-const BESTAND = Object.freeze({ bereiche: [{ ab: 0, kunden: 1000 }], start: 0 });
+const BESTAND = Object.freeze([{ ab: 0, kunden: 1000 }]);
 const GRUENE_STUFE = Object.freeze({
   fehlerquoteProzent: 0,
   verloreneAnrufe: 0,
@@ -51,6 +52,7 @@ const UMGEBUNG = Object.freeze({
   STAGING_ERSATZ_ZUGANG: ERSATZ_ZUGANG_TESTWERT,
   STAGING_ERSATZ_ADRESSE: ERSATZ,
   GITHUB_SHA: COMMIT,
+  STAGING_DATENBANK_URL: DATENBANK_ADRESSE,
   STAGING_METRIK_URL: "https://metriken.example.invalid",
   STAGING_METRIK_TOKEN: "metrik-token-nur-im-test",
 });
@@ -87,7 +89,7 @@ function nachDerErholung(anrufe, danach) {
     });
 }
 
-async function laufe(t, { ueberlast = {}, danach = {}, vorher = [], bestandskunden, nachschau = {}, nachschauScheitert = false } = {}) {
+async function laufe(t, { ueberlast = {}, danach = {}, vorher = [], bestand = [], nachschau = {}, nachschauScheitert = false } = {}) {
   const ordner = await mkdtemp(join(tmpdir(), "hermes-endstatus-"));
   t.after(() => rm(ordner, { recursive: true, force: true }));
   const starts = [];
@@ -103,7 +105,7 @@ async function laufe(t, { ueberlast = {}, danach = {}, vorher = [], bestandskund
     const protokoll = join(ordner, `protokoll-${nummer}.json`);
     const welt = { kunden: KUNDEN, protokoll, token: MCP_TOKEN, eigeneNummer: EIGENE_NUMMER, zusammenfassung: "Tisch reserviert", startMs: beginnVon(nummer), ...welten[nummer]() };
     const k6 = nachschauScheitert && nummer === NACHSCHAU ? K6_SCHEITERT : [process.execPath, K6_ATTRAPPE, JSON.stringify(welt)];
-    const ergebnis = await laufeMitDateien(k6, { ...konfiguration, bestandskunden });
+    const ergebnis = await laufeMitDateien(k6, konfiguration);
     Object.assign(start, JSON.parse(await readFile(protokoll, "utf8")));
     return ergebnis;
   };
@@ -114,7 +116,7 @@ async function laufe(t, { ueberlast = {}, danach = {}, vorher = [], bestandskund
   });
   const { abfrage, endwerteNach } = baueAbfrage(starts);
   try {
-    const lauf = await fuehreStagingLastlaufAus({ umgebung: UMGEBUNG, abfrage, fuehreAus, k6Befehl: ["k6"], jetztMs: () => beginnVon(starts.length) });
+    const lauf = await fuehreStagingLastlaufAus({ umgebung: UMGEBUNG, abfrage, oeffneDatenbank: gestellterBestand({ bereiche: bestand }), fuehreAus, k6Befehl: ["k6"], jetztMs: () => beginnVon(starts.length) });
     return { ...lauf, ...melde(lauf), starts, endwerteNach, protokollText: ausgabe.join("") };
   } catch (fehler) {
     return assert.fail(`der Stresslauf endet mit einem Ergebnis, brach aber ab: ${fehler.message}\n${ausgabe.join("")}`);
@@ -244,27 +246,35 @@ function frueherAnruf(index, richtung, ende) {
   return { kunde: `k6-bestand-${index}@last.invalid`, id: `call_frueher_${index}`, nummer: "+4915199999999", richtung, ausgeloest: beginn, beginn, ende, dauerMs: EINE_MINUTE_MS, rueckfrage: null, gestoerteAbfragen: 0, fall: {} };
 }
 
+function pruefeSelberKunde(lauf, kunde) {
+  const { anrufe } = lauf.starts[UEBERLAST];
+  const neuer = anrufe.find(({ iteration }) => iteration === kunde);
+  assert.equal(neuer?.kunde, anrufe[0].kunde, "der aeltere Anruf und der aus der Ueberlast gehoeren demselben Kunden");
+}
+
 for (const [richtung, kunde, wert] of [
   ["ausgehender", AUSGEHEND, "ausgehend"],
   ["eingehender", EINGEHEND, "eingehend"],
 ]) {
   test(`Stresslauf: ein ${richtung} Anruf eines Bestandskunden, der in der Ueberlast verloren geht, zaehlt, auch wenn ein aelterer Anruf desselben Kunden beendet in der Liste steht`, async (t) => {
     const lauf = await laufe(t, {
-      bestandskunden: BESTAND,
+      bestand: BESTAND,
       vorher: [frueherAnruf(kunde, wert, JETZT_MS)],
       ueberlast: { [kunde]: { haengt: true, nieInListe: true } },
       danach: { [kunde]: NICHT_DA },
     });
+    pruefeSelberKunde(lauf, kunde);
     pruefeAnrufeOhneEndstatus(lauf, 1);
   });
 
   test(`Stresslauf: ein aelterer haengender Anruf eines Bestandskunden zaehlt nicht, wenn sein ${richtung} Anruf aus der Ueberlast beendet ist`, async (t) => {
     const lauf = await laufe(t, {
-      bestandskunden: BESTAND,
+      bestand: BESTAND,
       vorher: [frueherAnruf(kunde, wert, null)],
       ueberlast: { [kunde]: { haengt: true } },
       danach: { [kunde]: "completed" },
     });
+    pruefeSelberKunde(lauf, kunde);
     pruefeAnrufeOhneEndstatus(lauf, 0);
   });
 }
