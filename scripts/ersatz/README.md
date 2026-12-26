@@ -179,7 +179,8 @@ Die festen Fassungen liegen unter `test/last/anbieter-beschreibungen/`; Quelle u
 
 | Feld | Bedeutung |
 |---|---|
-| `cpu` | CPU-Last des Ersatzes in Prozent aller Kerne, gemessen über das letzte Zeitfenster; dauerhaft hoch heißt, der Dienst ist zu klein |
+| `cpu` | CPU-Last des Ersatzes in Prozent der CPU aus `cpuAnzahl`, gemessen über das letzte Zeitfenster; dauerhaft hoch heißt, der Dienst ist zu klein |
+| `cpuAnzahl` | CPU, die der Ersatz hat, auch unter 1: `RENDER_CPU_COUNT` (setzt Render selbst), ohne gültigen Wert die Kerne des Rechners |
 | `offeneAnfragen` | gerade offene Anfragen, die Status-Abfrage eingeschlossen |
 | `fehlerquote` | wirksamer Anteil erfundener Fehler in Prozent; Staging-Lastlauf und Anlegen des Bestands starten nur bei 0 |
 | `rueckfrageAnteil` | wirksamer Anteil der Anrufe mit Rückfrage in Prozent (`ERSATZ_RUECKFRAGE_ANTEIL`); der Staging-Lastlauf startet nur, wenn er `ANTEILE.rueckfrageProzent` (Quelle: `scripts/last/arten.mjs`) gleicht |
