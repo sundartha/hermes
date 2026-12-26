@@ -1,6 +1,8 @@
 import pg from "pg";
 
+import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { AUSWERTUNG } from "../../src/begriffe/auswertung.ts";
+import { voiceMinutesOf } from "../../src/billing/metering.ts";
 import { abwarten } from "../../tools/deploy-weg/takt.mjs";
 import { festerGrund, leseJeMandant, mitDatenbank } from "./bestand-datenbank.mjs";
 import { leseErsatzStatus, mitDatenbankAbhilfe } from "./vorab.mjs";
@@ -15,8 +17,18 @@ const LAUFEND = "active";
 
 const BEGINN_SQL = "SELECT now()::text AS beginn";
 const KONTEN_SQL = "SELECT email, tenant_id FROM account WHERE email = ANY($1)";
-const anrufeSeitSql = (beginn) =>
-  `SELECT id, status, auswertung, result, objective_achieved FROM call WHERE started_at::timestamptz >= ${pg.escapeLiteral(beginn)}::timestamptz ORDER BY id`;
+const PLAETZE_SQL =
+  "SELECT DISTINCT call_id FROM leitungsplatz WHERE tenant_id = ANY($1) AND ablauf_um > now() ORDER BY call_id";
+const anrufeUndMinutenSeitSql = (beginn) => {
+  const ab = `${pg.escapeLiteral(beginn)}::timestamptz`;
+  return `WITH gebucht AS (
+    SELECT call_id, sum(quantity) AS minuten, bool_or(occurred_at::timestamptz >= ${ab}) AS im_lauf
+    FROM usage_event WHERE kind = ${pg.escapeLiteral(USAGE_EVENT_KIND.VOICE_MINUTE)} GROUP BY call_id)
+  SELECT call.id, status, auswertung, result, objective_achieved, answered_at, ended_at,
+    call.started_at::timestamptz >= ${ab} AS im_lauf, gebucht.call_id AS beleg_anruf, gebucht.minuten AS gebucht
+  FROM call FULL JOIN gebucht ON gebucht.call_id = call.id
+  WHERE call.started_at::timestamptz >= ${ab} OR gebucht.im_lauf ORDER BY call.id, gebucht.call_id`;
+};
 
 async function ladeErgebnisRegelSamtLokalerEnv() {
   const { pickTranscript } = await import("../../src/mcp/anruf-ergebnis.ts");
@@ -36,24 +48,56 @@ async function leseBeginn({ abfrage }) {
   return rows[0].beginn;
 }
 
-async function leseAnrufe({ abfrage }, { emails, beginn }) {
+async function leseStand({ abfrage }, { emails, beginn }) {
   const { rows: konten } = await abfrage(KONTEN_SQL, [emails]);
-  const mandanten = [...new Set(konten.map((konto) => konto.tenant_id))];
-  const anrufe = await leseJeMandant(abfrage, mandanten, anrufeSeitSql(beginn));
-  return { bekannt: new Set(konten.map(({ email }) => email)), anrufe: anrufe.flat() };
+  const kundeJeMandant = new Map(konten.map(({ tenant_id: mandant, email }) => [mandant, email]));
+  const mandanten = [...kundeJeMandant.keys()];
+  const jeMandant = await leseJeMandant(abfrage, mandanten, anrufeUndMinutenSeitSql(beginn));
+  const { rows: plaetze } = await abfrage(PLAETZE_SQL, [mandanten]);
+  return {
+    bekannt: new Set(konten.map(({ email }) => email)),
+    anrufe: jeMandant.flat().filter((zeile) => zeile.im_lauf),
+    abweichungen: jeMandant.flatMap((zeilen, stelle) =>
+      minutenAbweichung(kundeJeMandant.get(mandanten[stelle]), zeilen),
+    ),
+    belegt: plaetze.map((platz) => platz.call_id),
+  };
+}
+
+function minutenAbweichung(kunde, zeilen) {
+  const anrufe = zeilen
+    .map((zeile) => ({
+      anruf: zeile.id ?? zeile.beleg_anruf ?? "ohne Kennung",
+      gebucht: Number(zeile.gebucht ?? 0),
+      erwartet: Math.max(
+        0,
+        voiceMinutesOf({ answeredAt: zeile.answered_at, endedAt: zeile.ended_at }),
+      ),
+    }))
+    .filter(({ gebucht, erwartet }) => gebucht !== erwartet)
+    .map(
+      ({ anruf, gebucht, erwartet }) =>
+        `Anruf ${anruf} gebucht ${gebucht}, erwartet ${erwartet}, Unterschied ${gebucht - erwartet}`,
+    );
+  return anrufe.length === 0 ? [] : [`${kunde}: ${anrufe.join("; ")}`];
 }
 
 async function seheNach({ oeffneDatenbank, adresse }, gesucht) {
   try {
-    const { bekannt, anrufe } = await mitDatenbank(oeffneDatenbank, adresse, (datenbank) =>
-      leseAnrufe(datenbank, gesucht),
+    const { bekannt, anrufe, abweichungen, belegt } = await mitDatenbank(
+      oeffneDatenbank,
+      adresse,
+      (datenbank) => leseStand(datenbank, gesucht),
     );
     const kennungen = new Set(anrufe.map(({ id }) => id));
+    const laufend = anrufe.filter(({ status }) => status === LAUFEND).map(({ id }) => id);
     const beendet = anrufe.filter(({ status }) => status !== LAUFEND);
     return {
       anrufe: anrufe.length,
-      laufend: anrufe.filter(({ status }) => status === LAUFEND).map(({ id }) => id),
+      laufend,
       ohneErgebnis: beendet.filter(gesucht.ergebnisKommtNoch).map(({ id }) => id),
+      belegt: belegt.filter((id) => !laufend.includes(id)),
+      abweichungen,
       ergebnisNichtMoeglich: beendet.filter(
         ({ auswertung }) => auswertung === AUSWERTUNG.NICHT_MOEGLICH,
       ).length,
@@ -65,8 +109,9 @@ async function seheNach({ oeffneDatenbank, adresse }, gesucht) {
   }
 }
 
-const allesFertig = ({ laufend, ohneErgebnis }) =>
-  laufend?.length === 0 && ohneErgebnis.length === 0;
+const allesFertig = ({ gescheitert, laufend, ohneErgebnis, belegt, abweichungen }) =>
+  gescheitert === undefined &&
+  [laufend, ohneErgebnis, belegt, abweichungen].every((maengel) => maengel.length === 0);
 
 async function warteAufEnde({ datenbank, uhr }, lauf) {
   const gesucht = { ...lauf, ergebnisKommtNoch: await ladeErgebnisRegelSamtLokalerEnv() };
@@ -82,7 +127,8 @@ const mitZahl = (satz, namen) =>
   namen.length === 0 ? undefined : `${satz}: ${namen.length} (${namen.join(", ")})`;
 
 function gruendeDerNachschau(stand) {
-  const { gescheitert, anrufe, laufend, ohneErgebnis, verschwunden, ohneKonto } = stand;
+  const { gescheitert, anrufe, laufend, ohneErgebnis, belegt, abweichungen } = stand;
+  const { verschwunden, ohneKonto } = stand;
   if (gescheitert !== undefined)
     return [`Die letzte Nachschau in der Datenbank ist gescheitert (${gescheitert})`];
   return [
@@ -94,6 +140,11 @@ function gruendeDerNachschau(stand) {
       `Beendete Anrufe, auf deren Ergebnis der Kunde ${OBERGRENZE_MIN} Minuten nach der Last noch wartet`,
       ohneErgebnis,
     ),
+    mitZahl(
+      `Nicht mehr laufende Anrufe, die ${OBERGRENZE_MIN} Minuten nach der Last noch einen Leitungsplatz belegen`,
+      belegt,
+    ),
+    mitZahl("Kunden, deren gebuchte Minuten nicht zu ihren Gesprächen passen", abweichungen),
     mitZahl("Anrufe, die der Kunde bestätigt bekam, die Hermes aber nicht kennt", verschwunden),
     mitZahl("Kunden des Laufs ohne Konto in Hermes", ohneKonto),
     anrufe === 0 ? "Nichts geprüft: Hermes kennt keinen Anruf aus diesem Lauf" : undefined,
@@ -121,7 +172,9 @@ function berichte(aufraeumen, gruende) {
   ].join(", ");
   const befunde =
     gruende.length === 0
-      ? ["Alle Anrufe sind beendet, auf kein Ergebnis wartet noch ein Kunde."]
+      ? [
+          "Alle Anrufe sind beendet, auf kein Ergebnis wartet noch ein Kunde, kein Leitungsplatz ist mehr belegt, und die gebuchten Minuten passen zu den Gesprächen.",
+        ]
       : gruende;
   return ["## Aufräumen", zahlen, befunde.map((befund) => `- ${befund}`).join("\n")].join("\n\n");
 }
