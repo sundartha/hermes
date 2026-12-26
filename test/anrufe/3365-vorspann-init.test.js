@@ -20,6 +20,7 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
+import { calleeVon, elVon, meldePfad } from "./el-bein-attrappe.js";
 
 const TENANT_ID = seedCall().tenantId;
 const VERWAISTE_TENANT_ID = "tenant_3365_h4_verwaist";
@@ -46,8 +47,6 @@ const KENNUNG_MENGE = 6;
 
 const koerper = (anfrage) => JSON.parse(anfrage.roh);
 const istEl = (anfrage) => koerper(anfrage).command_id.endsWith("-el");
-const calleeVon = (callId) => `cc_callee_${callId}`;
-const elVon = (callId) => `cc_el_${callId}`;
 const aktionen = (attrappe, bein, aktion) => attrappe.anfragen.filter((anfrage) => anfrage.path === `/v2/calls/${bein}/actions/${aktion}`);
 const bruecken = (attrappe, callId) => aktionen(attrappe, calleeVon(callId), "bridge");
 const aufleger = (attrappe, callId) => [aktionen(attrappe, calleeVon(callId), "hangup").length, aktionen(attrappe, elVon(callId), "hangup").length];
@@ -169,11 +168,11 @@ let zaehler = 0;
 const server = () => umgebung.srv;
 const anrufIn = async (id) => (await server().leseSpeicher()).calls.find((eintrag) => eintrag.id === id);
 
-function sende(callId, typ, { bein = calleeVon(callId), status } = {}) {
+function sende(callId, typ, { bein = calleeVon(callId), status, pfad = meldePfad(callId, bein) } = {}) {
   const payload = { call_control_id: bein, ...(status ? { status } : {}) };
   const roh = JSON.stringify({ data: { id: `evt-h4-${(zaehler += EINMAL)}`, event_type: typ, payload } });
   const zeit = String(nowSeconds());
-  return abrufMitFrist(`${umgebung.srv.localUrl}/voice/vorspann?callId=${callId}`, {
+  return abrufMitFrist(`${umgebung.srv.localUrl}${pfad}`, {
     method: "POST",
     headers: { "content-type": "application/json", "telnyx-timestamp": zeit, "telnyx-signature-ed25519": umgebung.signer.sign(zeit, roh) },
     body: roh,
@@ -225,6 +224,7 @@ async function angenommenerAnruf(t, extra) {
   assert.equal((await sende(callId, "call.answered")).status, HTTP_OK);
   await srv.warteBis(t, () => aktionen(attrappe, calleeVon(callId), "playback_start").length === EINMAL, [attrappe.ereignisse]);
   await srv.warteBis(t, () => attrappe.anfragen.some((anfrage) => anfrage.path === "/v2/calls" && istEl(anfrage) && anfrage.roh.includes(callId)), [attrappe.ereignisse]);
+  await srv.warteBis(t, async () => (await anrufIn(callId)).elCallControlId === elVon(callId));
   return callId;
 }
 
@@ -280,7 +280,7 @@ test("3365-K20: Aufbauphase ohne Prozesszustand -> beide bekannten Beine aufgele
 test("3365-K20: Aufbauphase mit nur einem bekannten Bein -> nur dieses aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe, srv } = umgebung;
   const callId = VERWAISTE.aufbauNurCallee.id;
-  await sende(callId, "call.hangup", { bein: elVon(callId) });
+  await sende(callId, "call.hangup", { bein: elVon(callId), pfad: meldePfad(callId, calleeVon(callId)) });
   await verarbeitet();
   assert.deepEqual(aufleger(attrappe, callId), [0, 0]);
   assert.equal((await anrufIn(callId)).status, "active");
