@@ -22,6 +22,7 @@ export const E164 = "+12025550167";
 export const NUMMERN = "SELECT id, status FROM number";
 export const AUFTRAEGE = "SELECT id, number_id FROM provisioning_job";
 export const ABO_LESEN = /^\s*SELECT[\s\S]*\babo_zustand\b[\s\S]*FROM tenant\b/;
+const LIEST_KUNDEN = /^\s*(?:SELECT|WITH)\b[\s\S]*\b(?:FROM|JOIN)\s+tenant\b/i;
 const ANGEHALTENE_SCHREIBWEGE = [
   ["vorNummernanlage", /^\s*INSERT INTO number\b/],
   ["vorKaufanspruch", /^\s*UPDATE number\b[\s\S]*\bkauf_anspruch_bis = now\(\) \+/],
@@ -180,6 +181,25 @@ function abfrageMitEingriffen(db) {
   return { stoerung, eingriff, query };
 }
 
+function kundenLesungenBeobachten(db) {
+  let abfragen = 0;
+  let kunden = new Set();
+  const query = async (text, werte) => {
+    const ergebnis = await db.query(text, werte);
+    if (!LIEST_KUNDEN.test(text)) return ergebnis;
+    abfragen += 1;
+    for (const { id } of ergebnis.rows) if (id) kunden.add(id);
+    return ergebnis;
+  };
+  const kundenLesungenWaehrend = async (arbeit) => {
+    abfragen = 0;
+    kunden = new Set();
+    await arbeit();
+    return { abfragen, gelieferteKunden: [...kunden].toSorted() };
+  };
+  return { query, kundenLesungenWaehrend };
+}
+
 function nummernanlageAnhalten(eingriff) {
   const { promise: erreicht, resolve: melden } = Promise.withResolvers();
   const { promise: frei, resolve: weiter } = Promise.withResolvers();
@@ -208,7 +228,8 @@ export async function aufbau(t, { provisioningEnabled = true, mitMiete = false, 
   const el = elevenlabs();
 
   async function server() {
-    const { stoerung, eingriff, query } = abfrageMitEingriffen(db);
+    const beobachtet = kundenLesungenBeobachten(db);
+    const { stoerung, eingriff, query } = abfrageMitEingriffen(beobachtet);
     const store = makePgStoreMitSperre({ withClient: (arbeit) => allein(() => arbeit({ query, exec: (sql) => db.exec(sql) })) });
     await store.init();
     const config = konfiguration({ provisioningEnabled });
@@ -278,7 +299,7 @@ export async function aufbau(t, { provisioningEnabled = true, mitMiete = false, 
       await orchestrator.settleDueNumberMonthMeters();
       await store.schreibvorgaengeAbwarten();
     };
-    return { store, weiterlaufen, monatslauf, stoerung, ausloesen, anmelden, waehrendDerNummernanlage, ...abgleiche(store, orchestrator), kaufvermerkWaehrendDesLesens, nummernanlageAnhalten: () => nummernanlageAnhalten(eingriff), nummerVerschwindetVorDemKaufanspruch, nummern, auftraege, offeneAuftraegeAbgleichen, abarbeiten, gescheiterteAuftraege: queue.gescheiterte };
+    return { store, weiterlaufen, monatslauf, stoerung, ausloesen, anmelden, waehrendDerNummernanlage, ...abgleiche(store, orchestrator), kaufvermerkWaehrendDesLesens, nummernanlageAnhalten: () => nummernanlageAnhalten(eingriff), nummerVerschwindetVorDemKaufanspruch, nummern, auftraege, offeneAuftraegeAbgleichen, kundenLesungenWaehrend: beobachtet.kundenLesungenWaehrend, abarbeiten, gescheiterteAuftraege: queue.gescheiterte };
   }
 
   return {
