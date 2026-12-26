@@ -178,12 +178,13 @@ Am Ende steht auf der Seite des Laufs eine Tabelle: je Art Urteil, Fehlerquote, 
 
 Über dieser Tabelle stehen Server-Plan, Instanzen, Datenbank-Plan und Commit von Staging und Produktion nebeneinander (`scripts/last/umgebungsstand.mjs`), Unterschiede fett und mit „weicht ab“. Staging steht dort so, wie es bei der Messung war; hatte eine Art einen anderen Stand, steht er mit ihrem Namen dahinter. Die Produktion wird beim Schreiben der Seite nur gelesen: bei Render und mit einer Anfrage an `/healthz`. „nicht lesbar“ nennt den Grund und zählt nie als Unterschied.
 
-Nach `nacht` steht darunter der Abgleich (`scripts/last/abgleich.mjs`): je Anbieter und Vorgang Durchschnitt und p95 des Tests neben denen der Produktion aus den letzten 7 Tagen, beides aus Grafana. Für den Test gilt das Zeitfenster von `last`, ohne Ergebnis von `last` das von `kurz`.
+Nach `nacht` steht darunter der Abgleich (`scripts/last/abgleich.mjs`): Durchschnitt und p95 des Tests neben denen der Produktion, beides aus Grafana. Je Anbieter und Vorgang gelten für die Produktion die letzten 7 Tage, je Route (Methode und Pfad) die letzten 24 Stunden. Für den Test gilt das Zeitfenster von `last`, ohne Ergebnis von `last` das von `kurz`.
 
 - `weicht ab` heißt, dass der größere Durchschnitt mehr als das Doppelte des kleineren ist oder dass die p95 so weit auseinanderliegen. p95 ist nur aus Stufen geschätzt und zählt deshalb erst, wenn die Grenzen der Stufen das Doppelte belegen.
 - `zu wenige Messungen` heißt: Die Produktion hat im Zeitraum weniger als 20. Dann stehen dort keine Zahlen. Die Zahl der Messungen nennt die Seite nie, weil sie öffentlich ist.
-- `im Test nicht gemessen` heißt: Der Vorgang kam nur in der Produktion vor.
-- Fehlt der Abgleich, nennt ein Satz den Grund. Urteil und Farbe des Laufs ändert er nie.
+- `im Test nicht gemessen` heißt: Der Vorgang kam nur in der Produktion vor. Routen, die der Test nicht aufrief, stehen nicht da, weil fremde Suchprogramme in der Produktion beliebige Pfade aufrufen.
+- Neue Instanzen und Neustarts zählen mit. Meldet eine Instanz länger als 5 Minuten nichts und danach wieder, zählen ihre früheren Messungen noch einmal.
+- Fehlt der Abgleich der Anbieter oder der Routen, nennt ein Satz den Grund, und der andere steht trotzdem da. Urteil und Farbe des Laufs ändert er nie.
 
 Die Reihe belegt Staging vom ersten bis zum letzten Job (Gruppe `staging-belegt`) und wartet selbst, bis es frei ist. So lange warten Deploys, der Bestand und der Nachtlauf von „staging“; Better Stack kann den Nachtlauf dann als ausbleibend melden. `voll` dauert rund 6 Stunden, nach den Fristen der Jobs höchstens etwa 16,5. Auch eine Freigabe für die Produktion wartet, weil sie einen grünen Lauf von „staging“ braucht: Ist sie dringend, die Reihe abbrechen, danach läuft der wartende Ablauf. Ein Vergleich wartet nie auf Staging.
 
