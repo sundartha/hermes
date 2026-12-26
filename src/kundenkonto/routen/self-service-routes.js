@@ -61,12 +61,13 @@ import {
 } from "../../utils/http.ts";
 import { MS_PER_MINUTE } from "../../utils/timer.ts";
 
-function agentView({ number, numberStatus }, { ownerName, sprache }) {
+function agentView({ number, numberStatus, numberCountry }, { ownerName, sprache }) {
   return {
     number,
     owner: ownerName,
     numberStatus,
     numberStatusText: nummerStatusText(sprache, numberStatus),
+    numberCountry,
   };
 }
 

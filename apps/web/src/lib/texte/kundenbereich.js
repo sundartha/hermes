@@ -2,6 +2,7 @@ export default {
   en: {
     "konto.seitentitel": "Hermes · Your account",
     "konto.nummerTitel": "Your assistant’s number",
+    "konto.nummerLand": "Number’s country: {land}",
     "konto.gehtRan": "Hermes answers when someone calls this number.",
     "konto.niemandZahlung": "Nobody is answering here right now. A payment is outstanding.",
     "konto.niemandZeit": "Nobody is answering here right now. Your talk time is used up.",
@@ -93,7 +94,7 @@ export default {
     "konto.umEinrichten": "Set up on this phone",
     "konto.umIphone": "Copy the code, paste it into your Phone app and call it.",
     "konto.umAus": "To turn it off, dial ##61#. If your carrier doesn’t accept the code (this happens with Vodafone), set “Forward when unanswered” to Hermes’s number in your phone app.",
-    "konto.umGebuehr": "This is a US number. Your carrier may charge you for forwarding calls abroad.",
+    "konto.umGebuehr": "If this number is abroad for you, your carrier may charge you for forwarding calls.",
     "konto.codeInAblage": "The code is on your clipboard.",
     "konto.codeMarkiert": "The code is selected. Please copy it yourself.",
     "konto.vbWahl": "Assistant",
@@ -129,6 +130,7 @@ export default {
   de: {
     "konto.seitentitel": "Hermes · Dein Bereich",
     "konto.nummerTitel": "Die Nummer deines Assistenten",
+    "konto.nummerLand": "Land der Nummer: {land}",
     "konto.gehtRan": "Hermes geht ran, wenn hier jemand anruft.",
     "konto.niemandZahlung": "Gerade geht hier niemand ran. Eine Zahlung ist offen.",
     "konto.niemandZeit": "Gerade geht hier niemand ran. Deine Gesprächszeit ist aufgebraucht.",
@@ -220,7 +222,7 @@ export default {
     "konto.umEinrichten": "Auf diesem Handy einrichten",
     "konto.umIphone": "Kopier den Code, füg ihn in der Telefon-App ein und ruf ihn an.",
     "konto.umAus": "Ausschalten: ##61# wählen. Nimmt dein Anbieter den Code nicht an (bei Vodafone kommt das vor), stell in der Telefon-App „Rufumleitung, wenn keine Antwort“ auf Hermes’ Nummer.",
-    "konto.umGebuehr": "Die Nummer ist eine US-Nummer. Dein Anbieter kann für die Weiterleitung ins Ausland Gebühren berechnen.",
+    "konto.umGebuehr": "Liegt die Nummer für dich im Ausland, kann dein Anbieter für die Weiterleitung Gebühren berechnen.",
     "konto.codeInAblage": "Der Code liegt in deiner Zwischenablage.",
     "konto.codeMarkiert": "Der Code ist markiert. Kopier ihn bitte selbst.",
     "konto.vbWahl": "Assistent",
