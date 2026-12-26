@@ -205,7 +205,8 @@ class Geschichte {
     this.teile = teileDerSection(section);
     this.vorn = this.teile.vorn;
     this.orte = [...section.querySelectorAll("[data-x]")];
-    this.kamera = neueKamera(section.querySelector(".f-r"), this.teile.welt);
+    this.rahmen = section.querySelector(".f-r");
+    this.kamera = neueKamera(this.rahmen, this.teile.welt);
     this.blasen = neueBlasen(section, this.kamera);
     this.himmel = neuerHimmel({ "mass": this.kamera.mass, "uhr": this.teile.uhr, "sterne": [...this.teile.sterne.children], "schluss": this.teile.schluss });
     this.bote = neuerBote(this.teile.bote, this);
@@ -297,7 +298,7 @@ class Geschichte {
   }
 
   fuehrung() {
-    const bild = this.section.querySelector(".f-r").getBoundingClientRect();
+    const bild = this.rahmen.getBoundingClientRect();
     const section = this.section.getBoundingClientRect();
     const { em } = this.kamera.mass;
     const [links, oben, dreh, groesse] = this.bote.lageBei(this.stand);
