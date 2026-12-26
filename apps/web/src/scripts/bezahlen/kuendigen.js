@@ -1,5 +1,5 @@
-import { BILLING_PORTAL_CANCEL_PATH, BILLING_PORTAL_PATH, cancelSubscription, resumeSubscription } from "../../lib/api.js";
-import { clearCancelIntent, intentStorage, pendingCancelIntent, rememberCancelIntent } from "../../lib/cancel-intent.js";
+import { cancelSubscription, resumeSubscription } from "../../lib/api.js";
+import { clearCancelIntent, intentStorage, pendingIntent, rememberCancelIntent } from "../../lib/cancel-intent.js";
 import { verbinde } from "./auftrag.js";
 import { verbergeMeldung } from "./meldung.js";
 import { anmeldeAdresse, gewaehlterTarif, zeichneTarif, zeigeAnsicht } from "./seite.js";
@@ -8,12 +8,8 @@ import { zeigeStand, zeigeStandNachAuftrag } from "./stand.js";
 const element = (id) => document.getElementById(id);
 
 export function gemerkteAbsicht() {
-  const { pending, viaLogin, target } = pendingCancelIntent({ hash: location.hash, storage: intentStorage(), now: Date.now() });
-  return {
-    kuendigen: pending && target === BILLING_PORTAL_CANCEL_PATH,
-    kundenportal: !viaLogin && target === BILLING_PORTAL_PATH,
-    nachAnmeldung: viaLogin,
-  };
+  const { cancel, portal, viaLogin } = pendingIntent({ hash: location.hash, storage: intentStorage(), now: Date.now() });
+  return { kuendigen: cancel, kundenportal: portal, nachAnmeldung: viaLogin };
 }
 
 export const vergissAbsicht = () => clearCancelIntent(intentStorage());
@@ -58,4 +54,4 @@ element("aboKuendigenOeffnen").addEventListener("click", () => {
 });
 verbinde(KUENDIGEN);
 verbinde(ZURUECKNEHMEN);
-element("kuendigenAnmelden").addEventListener("click", () => rememberCancelIntent(intentStorage(), Date.now(), BILLING_PORTAL_CANCEL_PATH));
+element("kuendigenAnmelden").addEventListener("click", () => rememberCancelIntent(intentStorage(), Date.now()));

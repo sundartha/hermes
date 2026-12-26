@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import { CHATGPT_PLUGINS_URL, CLAUDE_CONNECT_URL } from "../src/lib/agent-docs.js";
 import { CLIPBOARD_ALLOWED, CLIPBOARD_MISSING, CLIPBOARD_REFUSED } from "./neue-seite-im-browser.js";
 import {
   NO_SHEET, ROUNDING, SHEET, WAYS_TO_CLOSE_SHEET, assertAtBottom, assertPageScrolls, assertSheetUsable, assertTouchable, tabUntil, tapClose, tapInto,
@@ -18,6 +17,9 @@ const TRY_AGAIN = "Noch einmal versuchen";
 const ASK_YOUR_ASSISTANT = "Wer hat heute angerufen?";
 const COPIED = "Kopiert";
 const MCP_ADDRESS = "https://app.sundartha.com/mcp";
+const CLAUDE_CONNECT_URL =
+  "https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Hermes&connectorUrl=https%3A%2F%2Fapp.sundartha.com%2Fmcp";
+const CHATGPT_PLUGINS_URL = "https://chatgpt.com/plugins#no_universal_links";
 const DIRECT_LINK = `${PAGE}#verbinden`;
 const HTTP_OK = 200;
 const HALF = 0.5;

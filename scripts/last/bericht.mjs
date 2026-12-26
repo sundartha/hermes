@@ -296,6 +296,15 @@ function ersterSatz({ eintraege, maengel, ungemessen }, gesamt) {
   return `${satz[0].toUpperCase()}${satz.slice(1)}.`;
 }
 
+function fasseKurz({ eintraege, maengel }, gesamt) {
+  const teile = [URTEIL.schlechter, URTEIL.auffaellig].flatMap((urteil) => {
+    const genannt = eintraege.filter(({ zeile }) => zeile.urteil === urteil).map(benenne);
+    return genannt.length === 0 ? [] : [`${urteil}: ${genannt.join(", ")}`];
+  });
+  if (teile.length === 0) return gesamt;
+  return [...(maengel.length > 0 ? [`${URTEIL.keines} zur Leistung`] : []), ...teile].join("; ");
+}
+
 const SPALTE = Object.freeze({
   vorher: { kopf: "Vorher", zelle: ({ vorher }, einheit) => wertText(vorher, einheit) },
   nachher: { kopf: "Nachher", zelle: ({ nachher }, einheit) => wertText(nachher, einheit) },
@@ -387,5 +396,5 @@ export function baueBericht({ vorher, nachher, gepaart, schwellen = SCHWELLEN_PR
   const befund = { eintraege, maengel, ungemessen: ungemesseneFehler(eintraege, modus.kennzahlen) };
   const urteil = gesamturteil(befund);
   const markdown = [ersterSatz(befund, urteil), ...kopf, ...kennzahlenTabellen(eintraege, modus.spalten), ...abfragenTabelle(vorher, nachher), ""].join("\n");
-  return { urteil, ohneNeueFehler: istOhneNeueFehler(befund), zeilen: eintraege.map(({ zeile }) => zeile), markdown };
+  return { urteil, kurzfassung: fasseKurz(befund, urteil), ohneNeueFehler: istOhneNeueFehler(befund), zeilen: eintraege.map(({ zeile }) => zeile), markdown };
 }

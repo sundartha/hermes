@@ -1,4 +1,4 @@
-import { appendFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { argv, env, exit } from "node:process";
@@ -10,6 +10,7 @@ import { letzteAnsteigendeStufe } from "./stress.mjs";
 
 const ERGEBNIS_NAME = "ergebnis.json";
 const KURVE_NAME = "kapazitaetskurve.json";
+const VERLAUF_NAME = "verlauf.json";
 const MESSLUECKE = "messwert_fehlt:";
 const HOECHSTENS_LAEUFE = 5;
 const COMMIT_KURZ = 7;
@@ -106,11 +107,13 @@ async function baueVerlauf(dieser, ordner) {
     vorher = await innerhalbDerFrist((signal) => ladeVorgeschichte(ordner, signal));
   } catch (fehler) {
     console.error(`Verlauf nicht geladen: ${fehler.message}`);
-    return `Der Verlauf fehlt: ${fehler.message.replace(/\s+/g, " ")}\n\n${kopfZeile(dieser, [])}\n`;
+    const fehlt = fehler.message.replace(/\s+/g, " ");
+    return { seite: `Der Verlauf fehlt: ${fehlt}\n\n${kopfZeile(dieser, [])}\n`, fuerDieReihe: { fehlt } };
   }
   const ergebnisse = vorher.map(({ ergebnis }) => ergebnis);
   const kopf = ["", kopfZeile(dieser, vorher), ...(IST_STRESS ? ["", HINWEIS_STRESS] : [])];
-  return baueBericht({ vorher: ergebnisse, nachher: [dieser.ergebnis], gepaart: false, kopf }).markdown;
+  const { markdown, kurzfassung } = baueBericht({ vorher: ergebnisse, nachher: [dieser.ergebnis], gepaart: false, kopf });
+  return { seite: markdown, fuerDieReihe: { kurzfassung } };
 }
 
 const [, , ergebnisOrdner] = argv;
@@ -119,7 +122,9 @@ if (dieser === undefined) {
   console.log("Kein Verlauf, weil dieser Lauf kein Ergebnis hat.");
 } else {
   const ordner = mkdtempSync(join(tmpdir(), "hermes-verlauf-"));
-  appendFileSync(env.GITHUB_STEP_SUMMARY, `## Verlauf\n\n${await baueVerlauf(dieser, ordner)}`);
+  const { seite, fuerDieReihe } = await baueVerlauf(dieser, ordner);
+  appendFileSync(env.GITHUB_STEP_SUMMARY, `## Verlauf\n\n${seite}`);
+  writeFileSync(join(ergebnisOrdner, VERLAUF_NAME), JSON.stringify(fuerDieReihe));
   rmSync(ordner, { recursive: true, force: true });
 }
 exit(0);
