@@ -775,6 +775,11 @@
   max-width: 100%;
 }
 
+.kauf .nummernland {
+  margin-top: 1.25rem;
+  font-size: max(0.9375rem, 12px);
+}
+
 .kauf .kurz {
   margin-top: 1.25rem;
   padding-top: 1.125rem;
