@@ -50,7 +50,6 @@ function beendeAufbau({ auflegen, store, terminateAndBillCall, billThunk, finish
         endstatus: "failed",
         ...(endeUm === undefined ? {} : { zeitpunkt: endeUm }),
         fehlergrund: VORSPANN_WAHL_GRUND.ZUSTAND_FEHLT,
-        nurEinmal: true,
         auflegenAusser: [],
         beiEndefehler,
         meldeErledigt,

@@ -133,17 +133,8 @@ const priceDriftWatch = makePriceDriftWatch({
   meldeVollBefund,
 });
 
-const beendeNachgeholt = async (call, ende) => {
-  let abschluss = abschlussKern.settleBilling;
-  const beiGewonnen = () => {
-    abschluss = callFinish.finishCall;
-  };
-  await beendeAnruf(
-    call,
-    { ende: { ...ende, nurEinmal: true, beiGewonnen } },
-    { store, finishCall: (beendet) => abschluss(beendet), terminateAndBillCall, billThunk },
-  );
-};
+const beendeNachgeholt = (call, ende) =>
+  beendeAnruf(call, { ende }, { store, finishCall: callFinish.finishCall, terminateAndBillCall, billThunk });
 
 const nachholliste = makeNachholliste({ store, abrechnen: (call) => abschlussKern.settleBilling(call), beende: beendeNachgeholt });
 

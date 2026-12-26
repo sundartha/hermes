@@ -232,7 +232,7 @@ export function makeCallLifecycle({
       await beendeAnruf(
         { id: callId },
         {
-          ende: { endstatus: status, fehlergrund: failureReason, zeitpunkt: endedAtIso, nurEinmal: true, grundVorAnspruch: true, auflegenAusser: [] },
+          ende: { endstatus: status, fehlergrund: failureReason, zeitpunkt: endedAtIso, grundVorAnspruch: true, auflegenAusser: [] },
           auflegen: auflegenNachEnde(call, (mitBeinen) =>
             hangUpAction(auflegen, mitBeinen, providerCallSid) ?? elevenLabsHangUpAction(endActiveCall, mitBeinen),
           ),
@@ -272,7 +272,6 @@ export function makeCallLifecycle({
           endstatus: "failed",
           fehlergrund: call.callControlId ? NICHT_ERREICHT_REASON : START_UNKLAR_REASON,
           zeitpunkt: jetztDatum().toISOString(),
-          nurEinmal: true,
           grundVorAnspruch: true,
           auflegenAusser: [],
         },
