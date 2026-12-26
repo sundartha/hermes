@@ -1,17 +1,25 @@
 import { env } from "node:process";
 import { pathToFileURL } from "node:url";
 
+import { zeileBauen } from "../../tools/deploy-weg/ausgabe.mjs";
+import { statusBeobachter } from "../../tools/deploy-weg/deploy.mjs";
 import { renderKonto, renderZugang } from "../../tools/deploy-weg/netz.mjs";
+import { abwarten, ECHTE_UHR, STAGING_TAKTE, wiederholenBisFrist } from "../../tools/deploy-weg/takt.mjs";
 import { LASTMODUS_ARTEN } from "./arten.mjs";
-import { lastmodusAmDienst, normalmodusAmDienst } from "./soll.mjs";
-import { antwortText, leseRenderDienst, leseRenderZugang, pruefeAutoDeployAus, renderNichtLesbar } from "./wechsel.mjs";
-import { abbruch, pruefeUmstellZiel, STAGING_DIENST, STAGING_GRUPPEN } from "./ziel.mjs";
+import { abweichendeWerte, lastmodusAmDienst, normalmodusAmDienst } from "./soll.mjs";
+import { beauftrage, bringeErsatzAufStand, DIENST_STAGING, leseInstanz, leseVorabKontext, leseZugaenge, ZUGAENGE } from "./vorab.mjs";
+import { antwortText, leseRenderDienst, leseRenderZugang, pruefeAutoDeployAus, renderNichtLesbar, zaehleInstanzen } from "./wechsel.mjs";
+import { abbruch, pruefeUmstellZiel, STAGING_ADRESSE, STAGING_DIENST, STAGING_GRUPPEN } from "./ziel.mjs";
 
 const ARGUMENTE_AB = 2;
 const EXIT_ROT = 1;
 const HTTP_OK = 200;
 const HTTP_ERFOLG_BIS = 300;
 const HTTP_UNBEKANNT = 404;
+const HTTP_NICHT_BEREIT = 503;
+const STATUS_LESBAR = Object.freeze([HTTP_OK, HTTP_NICHT_BEREIT]);
+const STATUS_TAKTE = Object.freeze({ taktMs: 20_000, fristMs: 80_000 });
+const ZUGAENGE_NORMAL = Object.freeze({ statusToken: ZUGAENGE.statusToken, renderSchluessel: ZUGAENGE.renderSchluessel, commit: ZUGAENGE.commit });
 const LAST = "last";
 const NORMAL = "normal";
 const AUFRUF = "Aufruf: ART=<art> node scripts/last/modus.mjs last oder node scripts/last/modus.mjs normal.";
@@ -23,10 +31,10 @@ function leseSoll(modus, art) {
   return lastmodusAmDienst(art);
 }
 
-function leseZugang(umgebung) {
-  const schluessel = (umgebung.RENDER_API_KEY ?? "").trim();
-  if (schluessel === "") abbruch("zugaenge_fehlen", "Nicht gesetzt: RENDER_API_KEY.");
-  return leseRenderZugang(umgebung, schluessel);
+function leseKontext({ modus, art, umgebung, abfrage, uhr }) {
+  if (modus === LAST) return leseVorabKontext({ art, umgebung, abfrage, uhr });
+  const werte = leseZugaenge(umgebung, ZUGAENGE_NORMAL);
+  return { werte, abfrage, uhr, zugangRender: leseRenderZugang(umgebung, werte.renderSchluessel) };
 }
 
 async function leseGruppe(konto, name, dienst) {
@@ -81,19 +89,96 @@ async function fuehreAus({ text, aendere }) {
   abbruch("umstellen_gescheitert", `Schritt „${text}“ bei Render: ${antwortText(status)}. Prüfen, ob RENDER_API_KEY hermes-staging ändern darf und ob Render gestört ist.`);
 }
 
-export async function stelleModusHer({ modus, art, umgebung, dienst = STAGING_DIENST, gruppen = STAGING_GRUPPEN, ausgabe = console.log }) {
+async function leseGemeldet({ abfrage, werte }) {
+  const { http, grenzen } = await leseInstanz({ abfrage, basis: STAGING_ADRESSE, statusToken: werte.statusToken }).catch(() => ({}));
+  const lesbar = STATUS_LESBAR.includes(http);
+  return { fertig: lesbar, abweichend: (soll) => (lesbar ? abweichendeWerte(soll.gemeldet, grenzen).map(([name]) => name) : undefined) };
+}
+
+async function meldetSoll(kontext, soll) {
+  const gelesen = await wiederholenBisFrist({ uhr: kontext.uhr, ...STATUS_TAKTE }, () => leseGemeldet(kontext));
+  return gelesen.abweichend(soll)?.length === 0;
+}
+
+async function leseDeploys(render) {
+  const { status, daten } = await render.liste();
+  const lesbar = status === HTTP_OK && Array.isArray(daten);
+  return { status, lesbar, deploys: lesbar ? daten.map((eintrag) => eintrag?.deploy).filter(Boolean) : [] };
+}
+
+async function leseBekannteDeploys(render) {
+  const { status, lesbar, deploys } = await leseDeploys(render);
+  if (!lesbar) renderNichtLesbar(status, "die Liste der Deploys von hermes-staging");
+  return new Set(deploys.map(({ id }) => id));
+}
+
+function deployBeobachter({ render, bekannte, commit, ausgabe }) {
+  const melder = { melde: (schluessel, werte) => ausgabe(`Render, hermes-staging: ${zeileBauen(schluessel, werte)}`) };
+  let beobachte;
+  return async () => {
+    if (beobachte === undefined) {
+      const { deploys } = await leseDeploys(render);
+      const eigener = deploys.find((deploy) => !bekannte.has(deploy.id) && deploy.commit?.id === commit);
+      if (eigener === undefined) return false;
+      beobachte = statusBeobachter({ render, ausgabe: melder }, { id: eigener.id });
+    }
+    const ende = await beobachte();
+    if (ende?.live === false) abbruch("deploy_gescheitert", `Der Deploy von hermes-staging endet mit ${ende.endzustand}. Den Deploy bei Render ansehen.`);
+    return ende?.live === true;
+  };
+}
+
+async function fehltNochAufStaging(kontext, soll) {
+  const laufend = await zaehleInstanzen(kontext.zugangRender).catch(() => undefined);
+  if (laufend !== soll.instanzen) return "bei Render läuft nicht die verlangte Zahl an Instanzen";
+  const abweichend = (await leseGemeldet(kontext)).abweichend(soll);
+  if (abweichend === undefined) return "/intern/status antwortet nicht lesbar";
+  return abweichend.length === 0 ? undefined : `/intern/status meldet andere Werte für ${abweichend.join(", ")}`;
+}
+
+async function liefereAus(kontext, { render, soll, bekannte, ausgabe }) {
+  await beauftrage(DIENST_STAGING, kontext);
+  const istLive = deployBeobachter({ render, bekannte, commit: kontext.werte.commit, ausgabe });
+  let live = false;
+  let fehlt = "der Deploy ist nicht live";
+  const { schutzgrenze, minuten } = await abwarten({ uhr: kontext.uhr, ...STAGING_TAKTE }, async () => {
+    live ||= await istLive();
+    if (live) fehlt = await fehltNochAufStaging(kontext, soll);
+    return fehlt === undefined ? true : undefined;
+  });
+  if (schutzgrenze) abbruch("modus_nicht_erreicht", `hermes-staging ist ${minuten} Minuten nach dem Ausliefern nicht im verlangten Modus: ${fehlt}. Den Deploy bei Render ansehen.`);
+}
+
+export async function stelleModusHer({
+  modus,
+  art,
+  umgebung,
+  dienst = STAGING_DIENST,
+  gruppen = STAGING_GRUPPEN,
+  abfrage = fetch,
+  uhr = ECHTE_UHR,
+  ausgabe = console.log,
+}) {
   pruefeUmstellZiel({ dienst, gruppen });
   const soll = leseSoll(modus, art);
-  const zugang = leseZugang(umgebung);
+  const kontext = leseKontext({ modus, art, umgebung, abfrage, uhr });
+  const zugang = kontext.zugangRender;
   const render = renderZugang({ ...zugang, serviceId: dienst });
   const konto = renderKonto(zugang);
   const ist = await leseIst({ zugang, render, konto, dienst, gruppen, modus, namen: Object.keys(soll.werte) });
   const schritte = planeSchritte({ ist, soll, modus, dienst, render, konto });
+  if (schritte.length === 0 && (await meldetSoll(kontext, soll))) {
+    ausgabe(`Render, hermes-staging: Modus ${modus} ist schon eingestellt`);
+    return;
+  }
+  const bekannte = await leseBekannteDeploys(render);
+  if (modus === LAST) await bringeErsatzAufStand(kontext);
   for (const schritt of schritte) {
     await fuehreAus(schritt);
     ausgabe(`Render, hermes-staging: ${schritt.text}: erledigt`);
   }
-  if (schritte.length === 0) ausgabe(`Render, hermes-staging: Modus ${modus} ist schon eingestellt`);
+  await liefereAus(kontext, { render, soll, bekannte, ausgabe });
+  ausgabe(`hermes-staging läuft im Modus ${modus}`);
 }
 
 async function main(argumente) {
