@@ -12,7 +12,7 @@ import { COMMIT, ERSATZ, ZUGAENGE } from "./staging-zugaenge.js";
 const WURZEL = fileURLToPath(new URL("../..", import.meta.url));
 const VORSPANN = new URL("./modus-netz-vorspann.mjs", import.meta.url).href;
 const AUSFUEHRBAR = 0o755;
-const EIGENES_PROGRAMM = /\bscripts\/last\//;
+const EIGENES_PROGRAMM = /^node /m;
 const NPM_CI = "./.github/actions/node-npm-ci";
 const { STAGING_ERSATZ_ADRESSE, GITHUB_SHA, ...SECRETS } = ZUGAENGE;
 
@@ -39,16 +39,17 @@ function pruefeVorbereitet(job, schritt) {
 
 const alsFehlerAnmerkung = (ausgabe) => ausgabe.split("\n").filter((zeile) => zeile.startsWith("::error"));
 
-function stelleRunner(render, job) {
-  const ablauf = ladeLasttest();
+function stelleRunner(render, job, { ablauf, start }) {
   const ordner = neuerTempOrdner();
   const seite = join(ordner, "seite.md");
   writeFileSync(seite, "");
-  const start = VON_HAND("voll");
-  const lage = { ...start, github: { ...start.github, sha: COMMIT, workspace: ordner }, runner: { temp: ordner }, secrets: SECRETS, vars: { STAGING_ERSATZ_ADRESSE } };
+  const lage = { ...start, github: { ...start.github, sha: COMMIT, workspace: ordner }, runner: { temp: ordner }, steps: {}, secrets: SECRETS, vars: { STAGING_ERSATZ_ADRESSE } };
   const vomRunner = { GITHUB_SHA, GITHUB_STEP_SUMMARY: seite, GITHUB_OUTPUT: join(ordner, "ausgaben"), PATH: `${legeNodeAn(ordner, render)}${delimiter}${process.env.PATH}` };
   const lageIm = (schritt) => ({ ...lage, env: umgebungImSchritt({ ablauf, job, schritt }, lage) });
   return {
+    merke: ({ id }, outcome) => {
+      if (id !== undefined) lage.steps[id] = { outcome, conclusion: outcome, outputs: {} };
+    },
     startet: (schritt, status) => laeuft(schritt.if, lageIm(schritt), status),
     fuehreAus: (schritt) => bashSchritt(schritt, { cwd: ordner, umgebung: runnerUmgebung({ ...lageIm(schritt).env, ...vomRunner }) }),
     legeAb: (schritt) => leseAblage(resolve(ordner, textMitAusdruecken(schritt.with.path, lageIm(schritt)).trim())),
@@ -56,20 +57,28 @@ function stelleRunner(render, job) {
   };
 }
 
-export async function fahreJob(render, job) {
-  const runner = stelleRunner(render, job);
+const inDerReihe = () => ({ ablauf: ladeLasttest(), start: VON_HAND("voll"), vorSchritt: () => undefined });
+
+export async function fahreJob(render, job, lauf = {}) {
+  const { ablauf, start, vorSchritt } = { ...inDerReihe(), ...lauf };
+  const runner = stelleRunner(render, job, { ablauf, start });
   const lastlauf = lastlaufSchritt(job);
   const ergebnis = { ausgabe: "", beimLastlauf: undefined, artefakt: {} };
   let status = GRUEN;
   const starteProgramm = async (schritt) => {
     pruefeVorbereitet(job, schritt);
     if (schritt === lastlauf) ergebnis.beimLastlauf = render.stand();
-    const lauf = await runner.fuehreAus(schritt);
-    ergebnis.ausgabe += lauf.ausgabe;
-    if (lauf.status !== 0 && !schritt["continue-on-error"]) status = ROT;
+    await vorSchritt(schritt);
+    const ende = await runner.fuehreAus(schritt);
+    runner.merke(schritt, ende.status === 0 ? "success" : "failure");
+    ergebnis.ausgabe += ende.ausgabe;
+    if (ende.status !== 0 && !schritt["continue-on-error"]) status = ROT;
   };
   for (const schritt of job.steps) {
-    if (!runner.startet(schritt, status)) continue;
+    if (!runner.startet(schritt, status)) {
+      runner.merke(schritt, "skipped");
+      continue;
+    }
     if (schritt.uses?.startsWith("actions/upload-artifact@")) Object.assign(ergebnis.artefakt, runner.legeAb(schritt));
     if (EIGENES_PROGRAMM.test(schritt.run ?? "")) await starteProgramm(schritt);
   }
