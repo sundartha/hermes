@@ -1,0 +1,9 @@
+---
+import { homeStructuredData } from "../../lib/structured-data.js";
+
+const { description } = Astro.props;
+---
+
+<link rel="alternate" type="text/markdown" href={new URL("/index.md", Astro.site)} title="This page as Markdown" />
+<link rel="alternate" type="text/markdown" href={new URL("/agents.md", Astro.site)} title="Setup guide for AI agents" />
+<script is:inline type="application/ld+json" set:html={JSON.stringify(homeStructuredData(description))}></script>
