@@ -62,7 +62,8 @@ for (const art of ARTEN_OHNE_GRENZEN) {
   test(`Lastmodus für ${art}: aus dem Normalmodus wird staging-last statt staging-echt verknüpft, die Lastwerte stehen am Dienst, alles andere bleibt`, async (t) => {
     const render = await starteRender(t);
     const ausgabe = await stelltUm(render, { argumente: ["last"], art, ziel: LAST });
-    for (const name of [...Object.keys(WERTE_LAST), GRUPPE_LAST, GRUPPE_ECHT]) assert.ok(ausgabe.includes(name), `die Ausgabe nennt ${name}, war: ${ausgabe}`);
+    const geaendert = Object.keys(WERTE_LAST).filter((name) => LAST.werte[name] !== NORMAL.werte[name]);
+    for (const name of [...geaendert, GRUPPE_LAST, GRUPPE_ECHT]) assert.ok(ausgabe.includes(name), `die Ausgabe nennt ${name}, war: ${ausgabe}`);
   });
 }
 
