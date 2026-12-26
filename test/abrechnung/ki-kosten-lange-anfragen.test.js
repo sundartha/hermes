@@ -4,6 +4,7 @@ import { after, test } from "node:test";
 import { makeJsonMessage, text } from "../anthropic-sse-fixtures.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { TELNYX_TEST_SIGNATURE_HEADERS, seedCall, seedState, seedWithTelnyxNumber } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 
@@ -50,15 +51,17 @@ const anbieter = await starteAnbieterServer(({ body, res, vermerke }) => {
 after(() => anbieter.close());
 
 const laufenderAnruf = ({ id }) =>
-  seedCall({
-    id,
-    direction: "outbound",
-    twilioSid: `CA${id}`,
-    from: "+4915255555555",
-    to: "+4915112345678",
-    maxDurationS: 600,
-    transcript: [{ role: "user", text: "Donnerstag um zehn Uhr passt gut.", at: GESPRAECH_VOM }],
-  });
+  mitGespraech(
+    seedCall({
+      id,
+      direction: "outbound",
+      twilioSid: `CA${id}`,
+      from: "+4915255555555",
+      to: "+4915112345678",
+      maxDurationS: 600,
+      transcript: [{ role: "user", text: "Donnerstag um zehn Uhr passt gut.", at: GESPRAECH_VOM }],
+    }),
+  );
 
 async function beendeAnruf(srv, id) {
   await srv.sql(
@@ -83,12 +86,15 @@ const zeilenVon = (srv, abfrage, id) => async () => {
 
 for (const { modell, regel, faelle } of MODELLE) {
   test(`KI-Kosten eines Anrufs mit ${modell}: ${regel}`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const gespraeche = await starteFertigeGespraeche(faelle.map(laufenderAnruf));
+    t.after(() => gespraeche.close());
     const srv = await starteHermesAufPglite({
       seed: {
         ...seedState({ ...seedWithTelnyxNumber(), calls: faelle.map(laufenderAnruf) }),
         settings: { [BOOTSTRAP_TENANT_ID]: { allowSummaries: true } },
       },
       env: {
+        ...gespraeche.env,
         ANTHROPIC_BASE_URL: anbieter.url,
         ANTHROPIC_API_KEY: "test-lange-anfragen-key",
         CLAUDE_MODEL: modell,
