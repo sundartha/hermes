@@ -1,34 +1,20 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { basename } from "node:path";
 import { before, describe, test } from "node:test";
 
 import { reiheNachts } from "../helpers/lasttest-reihe.js";
+import { IM_KURZ, IM_LAST, missKurzUndLast, STUNDE_MS, TAG_MS, um, WEICHT_AB, zeigtKeineZahl, zeigtWerte, ZU_WENIGE, zur } from "./abgleich-welt.js";
 import { anbieterReihen, DIENSTE, JETZT_MS, starteGrafana, UNERREICHBAR } from "./grafana-welt.js";
-import { fahreEchtenLastlaufSchritt } from "./lasttest-lauf-welt.js";
 import { fasseZusammen, VOLL } from "./lasttest-zusammenfassung-welt.js";
 
 const ZUGLEICH = Object.freeze({ concurrency: 4 });
-const MINUTE_MS = 60_000;
-const STUNDE_MS = 60 * MINUTE_MS;
-const TAG_MS = 24 * STUNDE_MS;
-const um = (uhrzeit) => Date.parse(`2027-01-15T${uhrzeit}Z`);
-const KURZ = { beginnMs: um("04:30:05"), dauerMs: 5 * MINUTE_MS };
-const LAST = { beginnMs: um("06:00:05"), dauerMs: 15 * MINUTE_MS };
 const FENSTER_KURZ = [["04:30", "04:35"], ["05:30", "05:35"]];
 const FENSTER_LAST = [["06:00", "06:15"], ["07:00", "07:15"]];
-const IM_KURZ = um("04:32:00");
-const IM_LAST = um("06:05:00");
 const KURZ_VOR_ENDE = um("06:15:00");
 const NACH_DEM_LAST = um("06:30:00");
 const VOR_ZWEI_TAGEN = JETZT_MS - 2 * TAG_MS;
 const VOR_DEM_ZEITRAUM = JETZT_MS - 7 * TAG_MS - 12 * STUNDE_MS;
-const WEICHT_AB = "weicht ab";
-const ZU_WENIGE = "zu wenige Messungen";
 const NICHT_IM_TEST = "im Test nicht gemessen";
-const RUNDUNG_MS = 1;
 
-const zur = (umMs, ...gruppen) => gruppen.map(([anzahl, ms]) => ({ umMs, anzahl, ms }));
 const imTest = (vorgang, ...gruppen) => anbieterReihen({ dienst: DIENSTE.test, vorgang, aufrufe: zur(IM_LAST, ...gruppen) });
 const inProduktion = (vorgang, ...gruppen) => anbieterReihen({ dienst: DIENSTE.produktion, vorgang, aufrufe: zur(VOR_ZWEI_TAGEN, ...gruppen) });
 const aufInstanzen = (vorgang, anzahlen, ms) =>
@@ -36,21 +22,9 @@ const aufInstanzen = (vorgang, anzahlen, ms) =>
 const mitAltbestand = (vorgang, anzahl) =>
   anbieterReihen({ dienst: DIENSTE.produktion, vorgang, aufrufe: [...zur(VOR_DEM_ZEITRAUM, [40, 9000]), ...zur(VOR_ZWEI_TAGEN, [anzahl, 100])], lebtBisMs: JETZT_MS });
 
-async function miss(art, uhr) {
-  const aufraeumen = [];
-  try {
-    const lauf = await fahreEchtenLastlaufSchritt({ after: (raeumeAuf) => aufraeumen.push(raeumeAuf) }, art, { uhr });
-    assert.equal(lauf.status, 0, lauf.ausgabe);
-    return { hochgeladen: { [basename(lauf.ergebnisDatei)]: readFileSync(lauf.ergebnisDatei, "utf8") } };
-  } finally {
-    for (const raeumeAuf of aufraeumen) raeumeAuf();
-  }
-}
-
 let gemessen;
 before(async () => {
-  const [kurz, last] = await Promise.all([miss("kurz", KURZ), miss("last", LAST)]);
-  gemessen = { kurz, last };
+  gemessen = await missKurzUndLast();
 });
 
 function mitUrteil({ hochgeladen }, urteil) {
@@ -63,21 +37,6 @@ function zeileFuer({ zeilen, text }, vorgang) {
   return passende[0];
 }
 
-function zeigtMs(zelle, soll, was) {
-  if (typeof soll === "string") return assert.ok(zelle?.includes(soll), `${was} ist ${soll}, da steht „${zelle}“`);
-  const [, zahl] = /(\d+(?:[.,]\d+)?) ms/.exec(zelle ?? "") ?? [];
-  return assert.ok(Math.abs(Number(zahl?.replace(",", ".")) - soll) <= RUNDUNG_MS, `${was} ist ${soll} ms, da steht „${zelle}“`);
-}
-
-function zeigtWerte(zeile, { test: imTestlauf, produktion }) {
-  for (const [seite, werte] of Object.entries({ test: imTestlauf, produktion })) {
-    if (werte === undefined) continue;
-    zeigtMs(zeile[seite].durchschnitt, werte[0], `Durchschnitt, ${seite}, in „${zeile.text}“`);
-    zeigtMs(zeile[seite].p95, werte[1], `p95, ${seite}, in „${zeile.text}“`);
-  }
-}
-
-const zeigtKeineZahl = ({ durchschnitt, p95 }) => assert.doesNotMatch(`${durchschnitt} ${p95.replace("p95", "")}`, /\d/, "ein fehlender Wert ist nie 0 ms");
 const nenntFenster = (text, fenster) => fenster.some((zeiten) => zeiten.every((zeit) => text.includes(zeit)));
 const ohneGeheimnis = ({ veroeffentlicht }, { geheim }) => {
   for (const wert of geheim) assert.ok(!veroeffentlicht.includes(wert), `${wert} steht auf der Seite oder im Protokoll`);
@@ -154,6 +113,8 @@ describe("Lasttest: der Abgleich zählt genau die Messungen im Zeitraum und urte
       ...mitAltbestand("altbestand-19", 19),
       ...mitAltbestand("altbestand-20", 20),
       ...anbieterReihen({ dienst: DIENSTE.produktion, vorgang: "nur-frueher", aufrufe: zur(VOR_DEM_ZEITRAUM, [40, 9000]), lebtBisMs: JETZT_MS }),
+      ...imTest("neustart", [20, 300]),
+      ...anbieterReihen({ dienst: DIENSTE.produktion, vorgang: "neustart", aufrufe: [...zur(VOR_ZWEI_TAGEN, [100, 100]), ...zur(VOR_ZWEI_TAGEN + 6 * STUNDE_MS, [30, 1000])], neustartMs: VOR_ZWEI_TAGEN + 5 * STUNDE_MS }),
       ...inProduktion("nur-produktion", [20, 1500]),
       ...anbieterReihen({ dienst: DIENSTE.test, vorgang: "vor-dem-fenster", aufrufe: zur(IM_KURZ, [20, 1500]), lebtBisMs: JETZT_MS }),
       ...inProduktion("vor-dem-fenster", [20, 1500]),
@@ -183,6 +144,12 @@ describe("Lasttest: der Abgleich zählt genau die Messungen im Zeitraum und urte
   test("langsame Messungen der Produktion von vor den 7 Tagen verändern die Werte nicht", () => {
     const zeile = zeileFuer(abgleich, "altbestand-20");
     zeigtWerte(zeile, { test: [100, 97.5], produktion: [100, 97.5] });
+    assert.ok(!zeile.text.includes(WEICHT_AB) && !zeile.text.includes(ZU_WENIGE), zeile.text);
+  });
+
+  test("startet die Produktion auf derselben Instanz neu, zählen die Messungen davor und danach", () => {
+    const zeile = zeileFuer(abgleich, "neustart");
+    zeigtWerte(zeile, { test: [300, 487.5], produktion: [307.7, 891.7] });
     assert.ok(!zeile.text.includes(WEICHT_AB) && !zeile.text.includes(ZU_WENIGE), zeile.text);
   });
 
