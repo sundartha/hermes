@@ -36,7 +36,8 @@ const GEHEIMNISSE = Object.freeze({
   commit: "GITHUB_SHA",
 });
 const GEHEIMNISSE_METRIK = Object.freeze({ metrikUrl: "STAGING_METRIK_URL", metrikToken: "STAGING_METRIK_TOKEN" });
-const GEHEIMNISSE_BESTAND = Object.freeze({ datenbank: "STAGING_DATENBANK_URL" });
+const DATENBANK_NAME = "STAGING_DATENBANK_URL";
+const GEHEIMNISSE_BESTAND = Object.freeze({ datenbank: DATENBANK_NAME });
 const KURVE_STANDARD = "kapazitaetskurve.json";
 
 function leseGeheimnisse(umgebung, art) {
@@ -46,13 +47,14 @@ function leseGeheimnisse(umgebung, art) {
     ...((art === ART_STRESS || grenzen) && GEHEIMNISSE_METRIK),
     ...(!grenzen && GEHEIMNISSE_BESTAND),
   };
-  return Object.fromEntries(
+  const gelesen = Object.fromEntries(
     Object.entries(benoetigt).map(([schluessel, name]) => {
       const wert = (umgebung[name] ?? "").trim();
       if (wert === "") abbruch(`${name}_fehlt`);
       return [schluessel, wert];
     }),
   );
+  return { datenbank: (umgebung[DATENBANK_NAME] ?? "").trim(), ...gelesen };
 }
 
 export function leseErsatzUrsprung(adresse) {
@@ -182,7 +184,7 @@ export async function fuehreStagingLastlaufAus({
     const render = plan === undefined ? undefined : await pruefeRenderDienst(zugangRender);
     const bestandskunden = profil.grenzen ? undefined : await waehleBestandskunden({ oeffneDatenbank, adresse: werte.datenbank, jetztMs });
     const konfiguration = { ...profil, bestandskunden };
-    const messeAus = mitRessourcen({ abfrage, ersatz, fuehreAus, kerne });
+    const messeAus = mitRessourcen({ abfrage, ersatz, datenbank: { oeffneDatenbank, adresse: werte.datenbank }, fuehreAus, kerne });
     const zugang = { abfrage, adresse: werte.metrikUrl, token: werte.metrikToken };
     if (art === ART_STRESS) {
       return laufeStufen({ fuehreAus: messeAus, k6Befehl, konfiguration, jetztMs, zugang });
