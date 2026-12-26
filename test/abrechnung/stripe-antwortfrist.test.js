@@ -8,6 +8,7 @@ import { makePgTestStore } from "../pg-helpers.js";
 import { makeStripeStub } from "../helpers.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH } from "../gemeinsam/erfundene-geheimnisse.js";
 import { devLoginCookie } from "../gemeinsam/dev-login-cookie.mjs";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import { antwortetNie, mitKurzerFrist } from "../gemeinsam/kurze-antwortfrist.mjs";
@@ -23,7 +24,6 @@ const KUNDE = "cus_koerper";
 const KARTE = "pm_koerper";
 const ABO = "sub_koerper";
 const SITZUNG = "cs_koerper";
-const CHECKOUT_URL = "https://checkout.stripe.test/cs_koerper";
 const PERIODE_START = 1890777600;
 const PERIODE_ENDE = 1893456000;
 
@@ -35,6 +35,7 @@ const KONFIGURATION = {
   billing: {
     paymentEnabled: true,
     stripeWebhookSecret: "whsec_koerper",
+    stripePublishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
     stripeStarterPriceId: "price_starter",
     stripeBusinessPriceId: "price_business",
     paymentCurrency: "eur",
@@ -45,14 +46,10 @@ const KONFIGURATION = {
   provisioning: { provisioningCountry: "DE" },
 };
 
-const KEINE_OFFENEN_SITZUNGEN = { object: "list", data: [], has_more: false };
+const LEERE_LISTE = { object: "list", data: [], has_more: false };
 
-function offeneSitzungenKlappen(stoerung) {
-  return async (url, init = {}) => {
-    if ((init.method ?? "GET") === "GET" && new URL(url).pathname === "/v1/checkout/sessions")
-      return Response.json(KEINE_OFFENEN_SITZUNGEN);
-    return stoerung(url, init);
-  };
+function nurBeimAnlegenDerSitzung(stoerung) {
+  return async (url, init = {}) => ((init.method ?? "GET") === "GET" ? Response.json(LEERE_LISTE) : stoerung(url, init));
 }
 
 const ABO_POSITIONEN = { data: [{ current_period_start: PERIODE_START, current_period_end: PERIODE_ENDE }] };
@@ -67,8 +64,6 @@ const ABO_BEI_STRIPE = stripeAboFuer({
 const STRIPE_GUTFALL_ANTWORTEN = {
   "GET /v1/subscriptions": { object: "list", data: [ABO_BEI_STRIPE], has_more: false },
   [`GET /v1/subscriptions/${ABO}`]: { id: ABO, status: "active" },
-  "GET /v1/checkout/sessions": KEINE_OFFENEN_SITZUNGEN,
-  "POST /v1/checkout/sessions": { id: SITZUNG, url: CHECKOUT_URL },
   [`GET /v1/checkout/sessions/${SITZUNG}`]: {
     customer: KUNDE,
     subscription: {
@@ -85,15 +80,13 @@ function stripeGutfall(url, init) {
   return antwort ? Response.json(antwort) : Response.json({}, { status: 404 });
 }
 
-const koerperBleibtAus = offeneSitzungenKlappen(async (url, init) => ({ ok: true, status: 200, json: () => antwortetNie(url, init) }));
+const koerperBleibtAus = async (url, init) => ({ ok: true, status: 200, json: () => antwortetNie(url, init) });
 
-const verbindungReisstAb = offeneSitzungenKlappen(async () => ({
+const verbindungReisstAb = async () => ({
   ok: true,
   status: 200,
   json: () => Promise.reject(new TypeError("terminated")),
-}));
-
-const keinGueltigesJson = offeneSitzungenKlappen(async () => new Response("<html>kein json</html>", { status: 200 }));
+});
 
 async function starteServer() {
   const { store, runner } = await makePgTestStore();
@@ -142,7 +135,7 @@ async function mitMandant(abo, pruefung) {
 }
 
 const ABRECHNUNG = "/api/self-service/billing";
-const CHECKOUT = { method: "POST", pfad: `${ABRECHNUNG}/setup-checkout`, body: { plan: "starter" } };
+const CHECKOUT = { method: "POST", pfad: `${ABRECHNUNG}/checkout-session`, body: { plan: "starter" } };
 const RUECKKEHR = { method: "GET", pfad: `${ABRECHNUNG}/return?session_id=${SITZUNG}&plan=starter` };
 const STATUS = { method: "GET", pfad: `${ABRECHNUNG}/status` };
 
@@ -172,9 +165,9 @@ const NICHT_FREIGESCHALTET = { status: "suspended", planSlug: null, aboReferenz:
 const FREIGESCHALTET = { status: "active", planSlug: "starter", aboReferenz: ABO };
 const ABRECHNUNG_NICHT_ERREICHBAR = { error: "billing_unavailable" };
 
-test("Stripe-Körperfrist: bleibt der Körper der Checkout-Sitzung aus, antwortet setup-checkout mit 502 statt einer leeren Adresse", () =>
+test("Stripe-Körperfrist: bleibt der Körper der Checkout-Sitzung aus, antwortet die Kasse mit 502 statt ohne Zahlungsfelder", () =>
   mitMandant(null, async (s) => {
-    const res = await mitStripe(koerperBleibtAus, s, CHECKOUT);
+    const res = await mitStripe(nurBeimAnlegenDerSitzung(koerperBleibtAus), s, CHECKOUT);
     assert.equal(res.status, 502, ERWARTETER_FEHLER);
     assert.deepEqual(res.body, ABRECHNUNG_NICHT_ERREICHBAR);
   }));
@@ -192,12 +185,6 @@ test("[NIE1] nach Körperabbruch bei der Rückkehr bleibt der Mandant gesperrt, 
   }
 });
 
-test("[NIE2] rechtzeitige Antwort mit gültigem JSON: setup-checkout liefert die Checkout-Adresse", () =>
-  mitMandant(null, async (s) => {
-    const res = await mitStripe(stripeGutfall, s, CHECKOUT);
-    assert.deepEqual({ status: res.status, body: res.body }, { status: 200, body: { url: CHECKOUT_URL } });
-  }));
-
 test("[NIE2] rechtzeitige Antwort mit gültigem JSON: die Rückkehr bindet das Abo und leitet auf sub=ok", () =>
   mitMandant(null, async (s) => {
     const res = await mitStripe(stripeGutfall, s, RUECKKEHR);
@@ -206,20 +193,14 @@ test("[NIE2] rechtzeitige Antwort mit gültigem JSON: die Rückkehr bindet das A
     assert.deepEqual(await abrechnungsstand(s), FREIGESCHALTET);
   }));
 
-test("[NIE3] Körper einer rechtzeitigen 200-Antwort ist kein JSON: setup-checkout antwortet wie heute mit leerem Ergebnis", () =>
-  mitMandant(null, async (s) => {
-    const checkout = await mitStripe(keinGueltigesJson, s, CHECKOUT);
-    assert.deepEqual({ status: checkout.status, body: checkout.body }, { status: 200, body: {} });
-  }));
-
 const ROUTENFEHLER = "self-service billing route failed:";
 
 test("Stripe-Körperfrist: das Protokoll der Route nennt bei Körperabbruch den echten Abbruchfehler statt eines Folgefehlers", (t) =>
   mitMandant(null, async (s) => {
     const fehler = [];
     t.mock.method(console, "error", (...args) => fehler.push(args.join(" ")));
-    await mitStripe(koerperBleibtAus, s, CHECKOUT);
-    await mitStripe(verbindungReisstAb, s, CHECKOUT);
+    await mitStripe(nurBeimAnlegenDerSitzung(koerperBleibtAus), s, CHECKOUT);
+    await mitStripe(nurBeimAnlegenDerSitzung(verbindungReisstAb), s, CHECKOUT);
     assert.deepEqual(
       fehler.filter((zeile) => zeile.startsWith(ROUTENFEHLER)),
       [`${ROUTENFEHLER} Die Frist ist abgelaufen`, `${ROUTENFEHLER} terminated`],
