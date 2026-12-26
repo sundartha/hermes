@@ -1,6 +1,6 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { seedState, seedCall, DOMESTIC_TEST_NUMBER } from "../helpers.js";
+import { seedState, seedCall, DOMESTIC_TEST_NUMBER, seedLaufenderAnruf } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
@@ -12,7 +12,6 @@ const ZEITGRENZE_MS = 120_000;
 const EIGENE_NUMMER = "+4915199998888";
 const ZIEL = "+4915112345678";
 const ANGENOMMEN_UM = "2026-01-01T00:00:00.000Z";
-const BEENDET_UM = "2026-01-01T00:05:00.000Z";
 
 const geoeffnet = [];
 after(async () => {
@@ -47,13 +46,10 @@ const zustand = (calls, actionItems = []) =>
   });
 
 const beendeterAnruf = (id, zusatz = {}) =>
-  seedCall({
+  seedLaufenderAnruf({
     id,
     from: DOMESTIC_TEST_NUMBER.e164,
     to: ZIEL,
-    status: "completed",
-    answeredAt: ANGENOMMEN_UM,
-    endedAt: BEENDET_UM,
     transcript: [{ role: "caller", text: "Guten Tag", at: ANGENOMMEN_UM }],
     ...zusatz,
   });

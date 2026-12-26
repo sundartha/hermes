@@ -15,6 +15,7 @@ import {
   BREVO_ABO_MESSUNG_SCHLUESSEL,
   STRIPE_ABO_MESSUNG_GEHEIMNIS,
   STRIPE_MAIL_ZAHLUNG_MESSUNG_SCHLUESSEL,
+  STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
 } from "../gemeinsam/erfundene-geheimnisse.js";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import { dauerPunkte, mitTelemetrie, zaehlerPunkte } from "../gemeinsam/anbieter-messung-export.mjs";
@@ -62,6 +63,7 @@ const KONFIGURATION = {
   billing: {
     paymentEnabled: true,
     stripeWebhookSecret: STRIPE_ABO_MESSUNG_GEHEIMNIS,
+    stripePublishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
     stripeStarterPriceId: "price_starter",
     stripeNumberSetupPriceId: "price_einrichtung_rufnummer",
     stripeBusinessPriceId: "price_business",
@@ -79,11 +81,11 @@ const brevoFrist = () => Promise.reject(new DOMException("Frist", "TimeoutError"
 const stripeMit = (checkout) => (ziel, init) => {
   const pfad = new URL(ziel).pathname;
   if (pfad === "/v1/customers") return Response.json({ id: KUNDE });
-  if (pfad === "/v1/checkout/sessions" && (init.method ?? "GET") === "GET") return Response.json({ object: "list", data: [], has_more: false });
+  if (["/v1/checkout/sessions", "/v1/subscriptions"].includes(pfad) && (init.method ?? "GET") === "GET") return Response.json({ object: "list", data: [], has_more: false });
   if (pfad === "/v1/checkout/sessions") return checkout();
   return Response.json({}, { status: 404 });
 };
-const checkoutOk = () => Response.json({ id: "cs_messung", url: "https://checkout.stripe.test/cs_messung" });
+const checkoutOk = () => Response.json({ id: "cs_messung", client_secret: "cs_messung_secret_erfunden" });
 const stripeFehler = (status, text) => () => Response.json({ error: { message: text } }, { status });
 
 function workosAntwort({ exchange = HTTP_OK, loeschen = HTTP_OK } = {}) {
@@ -149,8 +151,8 @@ async function mitServer(lauf, optionen = {}) {
   }
 }
 
-const karteEinrichten = (s, cookie) =>
-  request("POST", `http://127.0.0.1:${s.port}/api/self-service/billing/setup-checkout`, { cookie, body: { plan: "starter" } });
+const oeffneKasse = (s, cookie) =>
+  request("POST", `http://127.0.0.1:${s.port}/api/self-service/billing/checkout-session`, { cookie, body: { plan: "starter" } });
 
 async function kundenmail(brevo) {
   attrappe.brevo = brevo;
@@ -177,7 +179,7 @@ const karteMitStripe = (checkout) => karteMitAttrappe(stripeMit(checkout));
 async function karteMitAttrappe(stripe) {
   attrappe.stripe = stripe;
   return mitServer((s, runner) =>
-    meldeAn(s, runner).then((cookie) => mitStripe(globalThis.fetch, () => karteEinrichten(s, cookie))),
+    meldeAn(s, runner).then((cookie) => mitStripe(globalThis.fetch, () => oeffneKasse(s, cookie))),
   );
 }
 
@@ -260,7 +262,7 @@ test("S9: Stripe 429 zaehlt 429 beim Checkout und beim Kunden, die Antwort der R
     new URL(ziel).pathname === "/v1/customers" ? stripeFehler(HTTP_ZU_VIELE, "zu viele")() : checkoutOk();
   const kunde = await gemessen(() =>
     mitServer((s, runner) =>
-      meldeAn(s, runner).then((cookie) => mitStripe(globalThis.fetch, () => karteEinrichten(s, cookie))),
+      meldeAn(s, runner).then((cookie) => mitStripe(globalThis.fetch, () => oeffneKasse(s, cookie))),
     ),
   );
   assert.deepEqual(zaehlerPunkte(kunde.exporte), [

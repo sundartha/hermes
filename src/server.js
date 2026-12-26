@@ -13,7 +13,6 @@ import { voiceControl, messaging, numberProvisioning } from "./telephony/registr
 import { makeVoiceRender } from "./telephony/voice-render.ts";
 import { erzeugeAbrechnungsverfolgung, hangUpAction, billThunk } from "./anrufe/call-termination.ts";
 import { makeCallFinish } from "./anrufe/call-finish.ts";
-import { metrics } from "./metrics.ts";
 import { makeOutageWatch } from "./anrufe/outage-report.ts";
 import { meldeBetreiberNotiz, meldeVollBefund } from "./anrufe/eingang.ts";
 import { makePriceDriftWatch } from "./billing/price-drift-watch.ts";
@@ -43,6 +42,7 @@ import {
   elevenlabsConvai,
   elevenlabsOutbound,
   ladeSprachdienste,
+  metrics,
 } from "./elevenlabs/registry.ts";
 import {
   makeRequestTenant,
@@ -133,17 +133,8 @@ const priceDriftWatch = makePriceDriftWatch({
   meldeVollBefund,
 });
 
-const beendeNachgeholt = async (call, ende) => {
-  let abschluss = abschlussKern.settleBilling;
-  const beiGewonnen = () => {
-    abschluss = callFinish.finishCall;
-  };
-  await beendeAnruf(
-    call,
-    { ende: { ...ende, nurEinmal: true, beiGewonnen } },
-    { store, finishCall: (beendet) => abschluss(beendet), terminateAndBillCall, billThunk },
-  );
-};
+const beendeNachgeholt = (call, ende) =>
+  beendeAnruf(call, { ende }, { store, finishCall: callFinish.finishCall, terminateAndBillCall, billThunk });
 
 const nachholliste = makeNachholliste({ store, abrechnen: (call) => abschlussKern.settleBilling(call), beende: beendeNachgeholt });
 

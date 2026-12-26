@@ -5,19 +5,20 @@ import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH, WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 
 const HTTP_OK = 200;
+const HTTP_CONFLICT = 409;
 const HTTP_SERVER_ERROR = 500;
-const PORTAL_URL = "https://billing.stripe.test/p/session/frisch";
-const CHECKOUT_URL = "https://checkout.stripe.test/c/";
 const PERIODENENDE = 1_896_134_400;
 const WARTEN_AUF_ZWEITEN_MS = 500;
 const ABO_LESEN = /^\s*SELECT\b[\s\S]*\babo_zustand\b[\s\S]*\bFROM\s+tenant\s+WHERE\s+id\s*=/i;
 const KONFIG = withConfigNamespaces({
   publicUrl: "https://agent.bezahlseite-frisch.test",
   paymentCurrency: "eur",
+  sessionSecret: WEB_SITZUNGS_GEHEIMNIS,
+  stripePublishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
   stripeStarterPriceId: "price_starter_frisch",
   stripeBusinessPriceId: "price_business_frisch",
   stripeNumberSetupPriceId: "price_einrichtung_frisch",
@@ -79,7 +80,6 @@ function fristAbgelaufen(ms) {
 function stripeAttrappe({ erwarteteKundenanlagen = 1 } = {}) {
   const kundenanlagen = [];
   const checkouts = [];
-  const portale = [];
   let alleDa;
   const alleAngekommen = new Promise((fertig) => {
     alleDa = fertig;
@@ -87,7 +87,6 @@ function stripeAttrappe({ erwarteteKundenanlagen = 1 } = {}) {
   return {
     kundenanlagen,
     checkouts,
-    portale,
     async createCustomer({ tenantRef }) {
       kundenanlagen.push(tenantRef);
       const customerId = `cus_${tenantRef}_${kundenanlagen.length}`;
@@ -101,11 +100,11 @@ function stripeAttrappe({ erwarteteKundenanlagen = 1 } = {}) {
     async expireCheckoutSession() {},
     async createSubscriptionCheckoutSession(args) {
       checkouts.push(args);
-      return { id: `cs_${checkouts.length}`, url: `${CHECKOUT_URL}${checkouts.length}` };
+      const sessionId = `cs_${checkouts.length}`;
+      return { sessionId, clientSecret: `${sessionId}_secret_erfunden` };
     },
-    async createPortalSession(args) {
-      portale.push(args);
-      return { id: "bps_frisch", url: PORTAL_URL };
+    async listCustomerSubscriptions() {
+      return [];
     },
   };
 }
@@ -138,7 +137,7 @@ async function mitPortal({ store, mandant, billing }, arbeit) {
 const abrufen = (app, pfad) => abrufMitFrist(`${app.base}${pfad}`, { headers: { Cookie: app.cookie } });
 
 const checkoutStarten = (app) =>
-  abrufMitFrist(`${app.base}/api/self-service/billing/setup-checkout`, {
+  abrufMitFrist(`${app.base}/api/self-service/billing/checkout-session`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Cookie: app.cookie },
     body: JSON.stringify({ plan: "starter", sprache: "de" }),
@@ -213,21 +212,19 @@ test("2b: hat A eine Karte gebunden und das Abo aktiviert, zeigt B in der Kontoa
   });
 });
 
-test("2c: ist das Abo auf A aktiv geworden, lehnt der Checkout auf B einen zweiten Abschluss ab und öffnet das Kundenportal", async () => {
+test("2c: ist das Abo auf A aktiv geworden, lehnt der Checkout auf B einen zweiten Abschluss mit 409 subscription_exists ab", async () => {
   const mandant = await zweiInstanzen();
   await aufAAktivieren(mandant.a, mandant.tenant);
   const billing = stripeAttrappe();
 
   await mitPortal({ store: mandant.b, mandant, billing }, async (app) => {
     const antwort = await checkoutStarten(app);
-    assert.equal(antwort.status, HTTP_OK, await antwort.clone().text());
-    assert.deepEqual(await antwort.json(), { url: PORTAL_URL });
+    assert.equal(antwort.status, HTTP_CONFLICT, await antwort.clone().text());
+    assert.deepEqual(await antwort.json(), { error: "subscription_exists", zustand: "aktiv" });
   });
 
   assert.deepEqual(billing.checkouts, [], "kein zweites Abo bei Stripe");
   assert.deepEqual(billing.kundenanlagen, [], "kein neuer Stripe-Kunde");
-  assert.equal(billing.portale.length, 1);
-  assert.equal(billing.portale[0].customerId, `cus_aktiv_${mandant.tenant}`, "das Portal gehört zum Stripe-Kunden aus der Datenbank");
 });
 
 test("2d: ist das Abo nicht lesbar, antwortet der Checkout mit einem Serverfehler und legt weder Stripe-Kunden noch Checkout-Sitzung an", async (t) => {

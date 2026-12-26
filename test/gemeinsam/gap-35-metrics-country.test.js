@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import { createMetrics } from "../../src/metrics.ts";
+import { createMetrics } from "../../src/elevenlabs/registry.ts";
 import { makeOutboundGates } from "../../src/anrufe/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { seedState, placeCall } from "../helpers.js";

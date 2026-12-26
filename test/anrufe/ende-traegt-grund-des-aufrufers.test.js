@@ -202,9 +202,8 @@ async function postMitNichtErreichbarerWarteschlange(store) {
   }
 }
 
-test("Ende-Grund: POST /api/calls bricht ohne Anbieter mit 503 ab und das Grund-Schreiben wird abgelehnt, die Zeile endet failed mit dem not-placed-Grund und ist abgerechnet", async (t) => {
-  const fehlerzeilen = [];
-  t.mock.method(console, "error", (...teile) => fehlerzeilen.push(teile.join(" ")));
+test("Ende-Grund: POST /api/calls bricht ohne Anbieter mit 503 ab, die Datenbank lehnt ein getrenntes Schreiben des Grunds ab, trotzdem endet die Zeile failed mit dem not-placed-Grund und ist abgerechnet", async (t) => {
+  t.mock.method(console, "error", () => {});
   const db = await datenbankMitKunde();
   const store = gatesOhneAnrufzeile(await neueInstanz(db, makePgStoreMitSperre));
   await db.exec(GRUND_GESPERRT_SQL);
@@ -213,7 +212,6 @@ test("Ende-Grund: POST /api/calls bricht ohne Anbieter mit 503 ab und das Grund-
   const [callId] = ergebnis.abgerechnet;
   assert.deepEqual(ergebnis.abgerechnet, [callId]);
   assert.deepEqual(await zeileVon(db, callId), { status: "failed", failure_reason: "not-placed:warteschlange" });
-  assert.ok(fehlerzeilen.includes(`${GRUND_LOG}${callId}: grund gesperrt`), fehlerzeilen.join("\n"));
 });
 
 const HOECHSTDAUER_S = 2;

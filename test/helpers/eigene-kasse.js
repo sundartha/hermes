@@ -40,7 +40,6 @@ export const ABOS_PFAD = "/v1/subscriptions";
 export const STRIPE_METADATEN_HOECHSTLAENGE = 500;
 export const KASSE = "/api/self-service/billing/checkout-session";
 export const BEREIT = "/api/self-service/billing/checkout-bereit";
-export const ALTE_BEZAHLSEITE = "/api/self-service/billing/setup-checkout";
 
 const withStripeStub = makeStripeStub(config, STRIPE_GRUNDUMGEBUNG_SCHLUESSEL);
 

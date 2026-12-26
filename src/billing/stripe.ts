@@ -8,7 +8,6 @@ import { declineOf, declineDetail, attachProviderDecline } from "./decline.ts";
 import { anfrage as anfrageJs } from "../utils/anfrage.ts";
 import { umhuelleAnbieter } from "../utils/anbieter-messung.ts";
 import { HTTP_NOT_FOUND } from "../utils/http.ts";
-import { widerrufZustimmungText } from "../i18n/eingang.ts";
 
 const paymentMethodTypeVon: (paymentMethod: unknown) => string | null = paymentMethodTypeOf;
 const anfrage: (
@@ -47,7 +46,6 @@ interface StripeAntwort extends FehlerKoerper {
   id?: string;
   data?: unknown;
   has_more?: unknown;
-  url?: string;
   client_secret?: string;
   unit_amount?: unknown;
   currency?: unknown;
@@ -78,9 +76,7 @@ const SCHEDULES_PATH = "/v1/subscription_schedules";
 const SETUP_INTENTS_PATH = "/v1/setup_intents";
 const CHECKOUT_SUBSCRIPTION_MODE = "subscription";
 const PAYMENT_METHOD_COLLECTION_ALWAYS = "always";
-const CONSENT_REQUIRED = "required";
 const AUTOMATIC_TAX_ENABLED = "true";
-const BILLING_ADDRESS_REQUIRED = "required";
 const BILLING_ADDRESS_AUTO = "auto";
 const CUSTOMER_UPDATE_AUTO = "auto";
 const TAX_ID_COLLECTION_ENABLED = "true";
@@ -240,10 +236,6 @@ function setzeAblauf(body: URLSearchParams, ablauf: PortalAblauf, returnUrl: str
   body.set("flow_data[after_completion][redirect][return_url]", returnUrl);
 }
 
-export type CheckoutOberflaeche =
-  | { art: "seite"; successUrl: string; cancelUrl: string }
-  | { art: "elements"; returnUrl: string };
-
 export const stripeBilling = umhuelleAnbieter("stripe", {
   async createCustomer({ tenantRef }: { tenantRef: string }) {
     const body = new URLSearchParams();
@@ -268,13 +260,13 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     customerId,
     priceId,
     planSlug,
-    oberflaeche,
+    returnUrl,
     einrichtungPriceId,
     locale,
   }: ({ tenantRef: string; customerId: string } | { tenantRef?: undefined; customerId?: undefined }) & {
     priceId: string;
     planSlug: string;
-    oberflaeche: CheckoutOberflaeche;
+    returnUrl: string;
     einrichtungPriceId?: string | undefined;
     locale?: "de" | "en" | undefined;
   }) {
@@ -285,7 +277,7 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
       allow_promotion_codes: "true",
       payment_method_collection: PAYMENT_METHOD_COLLECTION_ALWAYS,
       "automatic_tax[enabled]": AUTOMATIC_TAX_ENABLED,
-      billing_address_collection: oberflaeche.art === "elements" ? BILLING_ADDRESS_AUTO : BILLING_ADDRESS_REQUIRED,
+      billing_address_collection: BILLING_ADDRESS_AUTO,
       "tax_id_collection[enabled]": TAX_ID_COLLECTION_ENABLED,
     });
     if (customerId) {
@@ -297,17 +289,10 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     } else {
       body.set(`metadata[${KAUF_OHNE_KONTO_MERKMAL}]`, "1");
     }
-    if (oberflaeche.art === "seite") {
-      body.set("success_url", oberflaeche.successUrl);
-      body.set("cancel_url", oberflaeche.cancelUrl);
-      body.set("consent_collection[terms_of_service]", CONSENT_REQUIRED);
-      body.set("custom_text[terms_of_service_acceptance][message]", widerrufZustimmungText(locale ?? "en"));
-    } else {
-      body.set("ui_mode", "elements");
-      body.set("return_url", oberflaeche.returnUrl);
-      body.set("name_collection[individual][enabled]", "true");
-      body.set("name_collection[individual][optional]", "true");
-    }
+    body.set("ui_mode", "elements");
+    body.set("return_url", returnUrl);
+    body.set("name_collection[individual][enabled]", "true");
+    body.set("name_collection[individual][optional]", "true");
     if (einrichtungPriceId) {
       body.set("line_items[1][price]", einrichtungPriceId);
       body.set("line_items[1][quantity]", "1");
@@ -325,8 +310,7 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     });
     await assertOkWithDetail(res, "createSubscriptionCheckoutSession");
     const json = await leseJsonKoerper(res);
-    if (oberflaeche.art === "elements") return { url: json.url, sessionId: json.id, clientSecret: json.client_secret };
-    return { url: json.url, sessionId: json.id };
+    return { sessionId: json.id, clientSecret: json.client_secret };
   },
 
   async listOpenCheckoutSessions(customerId: string): Promise<{ id: string }[]> {

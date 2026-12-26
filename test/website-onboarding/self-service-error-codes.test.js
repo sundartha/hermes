@@ -11,7 +11,7 @@ const SECRET = "web-09-web-secret-0123456789";
 const SUB = "sub-web09";
 const TENANT_ID = "t_sub-web09";
 
-async function setup({ paymentEnabled = false, publicUrl = "https://agent.test" } = {}) {
+async function setup() {
   const { store, runner } = await makePgTestStore();
   const accounts = makeAccounts(runner);
   const sessions = makeSessions(runner);
@@ -31,7 +31,7 @@ async function setup({ paymentEnabled = false, publicUrl = "https://agent.test" 
       webAuthMw,
       webAuthPendingMw: webAuthMw,
       audit: () => {},
-      config: withConfigNamespaces({ paymentEnabled, publicUrl }),
+      config: withConfigNamespaces({ publicUrl: "https://agent.test" }),
       billing: {},
       provision: async () => {},
     }),
@@ -57,23 +57,6 @@ test("private-number: ungueltiger Wert liefert 400 + stabilen Code invalid_priva
     assert.equal(res.status, 400);
     const json = await res.json();
     assert.equal(json.error, "invalid_private_number");
-  } finally {
-    await srv.close();
-  }
-});
-
-test("WEB-10 (SOLL, rot) - fehlende PUBLIC_URL liefert einen sprachneutralen Code, keinen deutschen Klartext", async () => {
-  const srv = await setup({ paymentEnabled: true, publicUrl: "" });
-  try {
-    const res = await abrufMitFrist(`${srv.base}/api/self-service/billing/setup-checkout`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Cookie: srv.cookie },
-      body: JSON.stringify({ plan: "starter" }),
-    });
-    assert.equal(res.status, 500);
-    const json = await res.json();
-    assert.doesNotMatch(json.error, /\s/, "Code darf kein Satz sein (Leerzeichen), heute 'PUBLIC_URL fehlt'");
-    assert.doesNotMatch(json.error, /fehlt/, "kein deutsches Wort im Code");
   } finally {
     await srv.close();
   }
