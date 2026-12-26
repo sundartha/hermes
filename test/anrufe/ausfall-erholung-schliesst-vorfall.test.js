@@ -7,6 +7,7 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
 import { starteEingangOhneAnnahme } from "../gemeinsam/better-stack-attrappe.mjs";
 import { PLATFORM_ALERT_SMS_TO_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { laufeRunde, sendeRunde, sweepTaktVonHand, zeile } from "../gemeinsam/sweep-takt-von-hand.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -129,6 +130,25 @@ test("Erholung nach angenommener Meldung: genau ein resolved mit demselben incid
     assert.equal(meldung.status, "resolved");
     assert.ok(meldung.text.includes(`klasse=${GRUND}`), meldung.text);
   });
+});
+
+test("Erholung am Anrufende: ein angenommener Anruf mit demselben Grund beendet den eben gemeldeten Ausfall sofort, ohne auf den stündlichen Lauf zu warten", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const eingang = await starteEingang([]);
+  const stand = erholterStand({ gemeldet: true });
+  const angenommen = new Date(Date.now() - VORHIN_MS).toISOString();
+  stand.calls = [seedCall({ id: "call_angenommen", to: ZIEL, startedAt: angenommen, answeredAt: angenommen })];
+  const srv = await starteMitMarkern(umgebung(eingang.url), stand);
+  try {
+    const antwort = await abrufMitFrist(`${srv.localUrl}/voice/status?callId=call_angenommen`, {
+      method: "POST",
+      body: new URLSearchParams({ CallStatus: "failed", SipHangupCause: "403" }),
+    });
+    assert.equal(antwort.status, HTTP_OK, srv.stdout);
+    await warteBisGeschlossen(t, srv);
+    assert.deepEqual(eingang.meldungen.map(({ id, status }) => [id, status]), [[GRUND, "resolved"]]);
+  } finally {
+    await srv.stop();
+  }
 });
 
 test("Erholung ohne je versuchte Meldung: kein resolved, Marker wird sofort geschlossen", { timeout: ZEITGRENZE_MS }, async (t) => {

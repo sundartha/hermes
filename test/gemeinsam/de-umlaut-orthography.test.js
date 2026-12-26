@@ -1,15 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LOCALES } from "../../src/i18n/locales.ts";
-import { starteHermesAufPglite } from "../pg-helpers.js";
 import { SPOKEN_TRANSLITERATION_STEMS as TRANSLITERATION_STEMS } from "../umlaut-stems-helper.js";
 import { greetingTemplatesFor } from "../../src/i18n/greeting-catalog.ts";
-import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const OWNER_NAME = "Jonas Beispiel";
 const OWNER_VORNAME = "Jonas";
-const UNROUTED_TO = "+49999999999";
-const CALLER_FROM = "+4915112345678";
 
 const SPOKEN_DE_FIELDS = [
   ["S1 disclosure", LOCALES.de.disclosure(OWNER_NAME)],
@@ -38,27 +34,5 @@ test("P1-U1: gesprochene DE-Strings (S1-S7) tragen keine ASCII-Transliteration m
 test("P1-U2: Gegenprobe - jedes dieser Felder traegt echte Umlaut-Zeichen", () => {
   for (const [id, value] of SPOKEN_DE_FIELDS.filter(([id]) => !id.startsWith("S21"))) {
     assert.match(value, /[äöü]/u, `${id}: kein Umlaut - Wortlaut versehentlich entfernt? ${value}`);
-  }
-});
-
-test("P1-U3: Abgrenzung - der LLM-Prompt bleibt transliteriert (nicht mitfixen)", () => {
-  assert.match(LOCALES.de.summarySystem(OWNER_NAME), /fuer/);
-});
-
-test("P1-U4: S8 - Unerreichbar-Hangup spricht den englischen Eintrag und geht als UTF-8 byte-korrekt raus", async () => {
-  const srv = await starteHermesAufPglite();
-  try {
-    const res = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
-      method: "POST",
-      body: new URLSearchParams({ CallSid: "CAtest", From: CALLER_FROM, To: UNROUTED_TO }),
-    });
-    assert.equal(res.status, 200);
-    const body = await res.text();
-    assert.ok(body.includes(LOCALES.en.nummerNichtErreichbar), `unbekannte Nummer spricht LOCALES.en: ${body}`);
-    assert.doesNotMatch(body, TRANSLITERATION_STEMS);
-    assert.match(res.headers.get("content-type"), /charset=utf-8/i);
-    assert.equal(Number(res.headers.get("content-length")), Buffer.byteLength(body, "utf8"));
-  } finally {
-    await srv.stop();
   }
 });

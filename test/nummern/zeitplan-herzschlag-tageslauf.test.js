@@ -1,10 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import express from "express";
 
-import { registerPublicRoutes } from "../../src/app.js";
-import { mitRoutenServer } from "../anrufe/routen-server.js";
-import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { GESUND, healthz } from "../gemeinsam/healthz-zeitplan-abruf.js";
 import { neueUhr, pgBossUmgebung } from "../gemeinsam/pgboss-umgebung.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -14,25 +11,8 @@ const RESERVE_MS = 15 * MINUTE_MS;
 const KURZ_VOR_MITTERNACHT_MS = Date.UTC(2026, 10, 1, 23, 58);
 const SCHRITTE_BIS_NACH_DEM_LAUF = 6;
 const HTTP_OK = 200;
-const COMMIT = "b8c0ffee";
-const GESUND = { ok: true, commit: COMMIT };
 const NAME = "tageslauf";
 const ZEITPLAN_JOB = `zeitplan_${NAME}`;
-const OHNE_POOL = { poolZustand: () => null };
-
-async function healthz(queue) {
-  const router = express.Router();
-  registerPublicRoutes({
-    app: router,
-    config: { server: { deployedCommit: COMMIT, webDistDir: "kein-web" } },
-    store: OHNE_POOL,
-    healthzOptionen: { zeitplaene: queue.ueberfaellige },
-  });
-  return mitRoutenServer(router, async (basis) => {
-    const antwort = await abrufMitFrist(`${basis}/healthz`);
-    return { status: antwort.status, koerper: await antwort.json() };
-  });
-}
 
 async function minutenweise(clock, vorJedemSchritt = async () => undefined) {
   for (let schritt = 0; schritt < SCHRITTE_BIS_NACH_DEM_LAUF; schritt++) {
