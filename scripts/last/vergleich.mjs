@@ -1,4 +1,4 @@
-import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { availableParallelism, tmpdir } from "node:os";
@@ -7,8 +7,11 @@ import { env } from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
+import { fuehreBefehlAus } from "./befehl.mjs";
 import { baueBericht } from "./bericht.mjs";
-import { baueAb, messeLast, starteAlsProgramm, starteAufbau } from "./nachbau.mjs";
+import { holeBestandAbbild } from "./bestand-abbild.mjs";
+import { STUFEN } from "./bestand-stufen.mjs";
+import { baueAb, leseSekunden, messeLast, starteAlsProgramm, starteAufbau } from "./nachbau.mjs";
 
 const WURZEL = fileURLToPath(new URL("../..", import.meta.url));
 const PRODUKTION = "https://app.sundartha.com/healthz";
@@ -24,20 +27,11 @@ const MINDESTENS_KERNE = 4;
 const KERNLISTE_AM_ENDE = /[\d,-]+$/;
 const AUSGECHECKTER_STAND = /^HEAD(?:[~^@]|$)/;
 const JSON_EINRUECKUNG = 2;
-
-function fuehreAus(programm, argumente, { ordner, signal }) {
-  return new Promise((fertig, fehler) => {
-    const kind = spawn(programm, argumente, { cwd: ordner, signal, stdio: ["ignore", "inherit", "inherit"] });
-    let grund;
-    kind.once("error", (ausloeser) => {
-      grund = ausloeser;
-    });
-    kind.once("close", (code) => {
-      if (code === 0 && grund === undefined) fertig();
-      else fehler(new Error(`${programm} ${argumente[0]}: ${grund?.message ?? `endete mit ${code}`}`, { cause: grund }));
-    });
-  });
-}
+const OHNE_BESTAND = "ohne";
+const BESTAENDE = [OHNE_BESTAND, ...Object.keys(STUFEN)];
+const STARTABGLEICH_FRIST = "startabgleich-frist-s";
+const STARTABGLEICH_FRIST_S = 900;
+const TAG_MS = 86_400_000;
 
 function pruefeKerne() {
   const vorhanden = availableParallelism();
@@ -113,22 +107,31 @@ async function aufBeidenSeiten(seiten, { wobei, signal }, arbeit) {
 }
 
 async function installiere({ commit, verzeichnis }, signal) {
-  await fuehreAus("git", ["clone", "--quiet", "--shared", "--no-checkout", WURZEL, verzeichnis], { ordner: WURZEL, signal });
-  await fuehreAus("git", ["checkout", "--quiet", "--detach", commit], { ordner: verzeichnis, signal });
-  await fuehreAus("npm", ["ci", "--ignore-scripts"], { ordner: verzeichnis, signal });
+  const stdio = ["ignore", "inherit", "inherit"];
+  await fuehreBefehlAus("git", ["clone", "--quiet", "--shared", "--no-checkout", WURZEL, verzeichnis], { cwd: WURZEL, signal, stdio });
+  await fuehreBefehlAus("git", ["checkout", "--quiet", "--detach", commit], { cwd: verzeichnis, signal, stdio });
+  await fuehreBefehlAus("npm", ["ci", "--ignore-scripts"], { cwd: verzeichnis, signal, stdio });
 }
 
-async function messeRunden(seiten, aufbauten, { ergebnisse, k6Befehl, signal }) {
+function waehleBestandskunden(bestand, runde) {
+  if (bestand === undefined) return undefined;
+  const { kunden } = bestand;
+  return { bereiche: [{ ab: 0, kunden }], start: Math.floor(((runde - 1) * kunden) / RUNDEN) };
+}
+
+async function messeRunden(seiten, aufbauten, { bestand, startabgleichFristS, ergebnisse, k6Befehl, signal }) {
   await aufBeidenSeiten(seiten, { wobei: "beim Installieren", signal }, installiere);
   await aufBeidenSeiten(seiten, { wobei: "beim Start", signal }, async (seite, gemeinsam) => {
-    aufbauten.set(seite, await starteAufbau({ verzeichnis: seite.verzeichnis, signal: gemeinsam }));
+    const mitBestand = bestand && { abbild: bestand.abbild, startabgleichFristS };
+    aufbauten.set(seite, await starteAufbau({ verzeichnis: seite.verzeichnis, ...mitBestand, signal: gemeinsam }));
   });
   const plaetze = bildePlaetze();
   const runden = [];
   for (let runde = 1; runde <= RUNDEN; runde += 1) {
     const kerneJeSeite = new Map(seiten.map((seite, nummer) => [seite, plaetze[(nummer + runde - 1) % SEITEN]]));
+    const bestandskunden = waehleBestandskunden(bestand, runde);
     const messungen = await aufBeidenSeiten(seiten, { wobei: `in Runde ${runde}`, signal }, (seite, gemeinsam) =>
-      messeLast(aufbauten.get(seite), { art: ART, k6Befehl, kerne: kerneJeSeite.get(seite), signal: gemeinsam }),
+      messeLast(aufbauten.get(seite), { art: ART, k6Befehl, kerne: kerneJeSeite.get(seite), bestandskunden, signal: gemeinsam }),
     );
     for (const [nummer, { name }] of seiten.entries()) {
       writeFileSync(join(ergebnisse, `runde-${runde}-${name}.json`), `${JSON.stringify(messungen[nummer], null, JSON_EINRUECKUNG)}\n`);
@@ -146,36 +149,56 @@ async function raeumeAuf(aufbauten, ordner) {
   if (gescheitert) throw new Error(`Abbau gescheitert: ${gescheitert.reason.message}`, { cause: gescheitert.reason });
 }
 
-async function messe(staende, auftrag) {
+async function messe(staende, { stufe, ...auftrag }) {
   const ordner = await mkdtemp(join(tmpdir(), "hermes-vergleich-"));
   const seiten = [
     { name: "alt", bezeichnung: "alte", commit: staende.alt, verzeichnis: join(ordner, "alt") },
     { name: "neu", bezeichnung: "neue", commit: staende.neu, verzeichnis: join(ordner, "neu") },
   ];
   const aufbauten = new Map();
+  let bestand;
   let messungen;
   try {
-    messungen = await messeRunden(seiten, aufbauten, auftrag);
+    if (stufe !== OHNE_BESTAND) bestand = await holeBestandAbbild(stufe, { ordner: join(ordner, "bestand"), signal: auftrag.signal });
+    messungen = await messeRunden(seiten, aufbauten, { ...auftrag, bestand });
   } catch (fehler) {
     await raeumeAuf(aufbauten, ordner).catch((beimAbbau) => console.error(beimAbbau.message));
     throw fehler;
   }
   await raeumeAuf(aufbauten, ordner);
   auftrag.signal.throwIfAborted();
-  return messungen;
+  return { ...messungen, bestand };
 }
 
-function kopfZeilen({ alt, neu }) {
-  const verlinkt = (commit) => `[${commit}](${COMMIT_LINK}${commit})`;
-  return ["", `- alt (Vorher): ${verlinkt(alt)}`, `- neu (Nachher): ${verlinkt(neu)}`, "", HINWEIS];
+const verlinkt = (commit) => `[${commit}](${COMMIT_LINK}${commit})`;
+
+function alterVon(zeitpunkt) {
+  const tage = Math.floor((Date.now() - Date.parse(zeitpunkt)) / TAG_MS);
+  if (tage < 1) return "weniger als 1 Tag alt";
+  return tage === 1 ? "1 Tag alt" : `${tage} Tage alt`;
 }
 
-async function vergleiche({ alt, neu, ergebnisse, k6Befehl }, signal) {
+function bestandsZeile({ stufe, kunden, anrufe, commit, zeitpunkt }) {
+  return `- Bestand: ${stufe} (${kunden} Kunden, ${anrufe} Anrufe), ${alterVon(zeitpunkt)}, Commit ${verlinkt(commit)}`;
+}
+
+function kopfZeilen({ alt, neu }, bestand) {
+  return ["", `- alt (Vorher): ${verlinkt(alt)}`, `- neu (Nachher): ${verlinkt(neu)}`, ...(bestand ? [bestandsZeile(bestand)] : []), "", HINWEIS];
+}
+
+function waehleStufe(angabe) {
+  const stufe = angabe || OHNE_BESTAND;
+  if (!BESTAENDE.includes(stufe)) throw new Error(`Den Bestand „${angabe}“ gibt es nicht, erlaubt sind ${BESTAENDE.join(", ")}`);
+  return stufe;
+}
+
+async function vergleiche({ alt, neu, bestand: angabe, ...auftrag }, signal) {
+  const stufe = waehleStufe(angabe);
   pruefeKerne();
   const staende = await bestimmeStaende({ alt, neu }, signal);
   console.log(`Vergleich von ${staende.alt} (alt) mit ${staende.neu} (neu)`);
-  const messungen = await messe(staende, { ergebnisse, k6Befehl, signal });
-  return baueBericht({ ...messungen, gepaart: true, kopf: kopfZeilen(staende) });
+  const { bestand, ...messungen } = await messe(staende, { ...auftrag, stufe, signal });
+  return baueBericht({ ...messungen, gepaart: true, kopf: kopfZeilen(staende, bestand) });
 }
 
 function veroeffentliche(ergebnisse, markdown) {
@@ -185,9 +208,11 @@ function veroeffentliche(ergebnisse, markdown) {
 
 function leseArgumente(argumente) {
   const text = { type: "string" };
-  const { values, positionals } = parseArgs({ args: argumente, options: { alt: text, neu: text, ergebnisse: text }, allowPositionals: true });
-  if (!values.ergebnisse) throw new Error("--ergebnisse fehlt. Aufruf: vergleich.mjs [--alt=<Stand>] [--neu=<Stand>] --ergebnisse <Ordner> [-- <k6-Befehl>]");
-  return { ...values, k6Befehl: positionals.length > 0 ? positionals : undefined };
+  const options = { alt: text, neu: text, bestand: text, ergebnisse: text, [STARTABGLEICH_FRIST]: { ...text, default: String(STARTABGLEICH_FRIST_S) } };
+  const { values, positionals } = parseArgs({ args: argumente, options, allowPositionals: true });
+  if (!values.ergebnisse) throw new Error("--ergebnisse fehlt. Aufruf: vergleich.mjs [--alt=<Stand>] [--neu=<Stand>] [--bestand=<ohne|Stufe>] [--startabgleich-frist-s=<Sekunden>] --ergebnisse <Ordner> [-- <k6-Befehl>]");
+  const { [STARTABGLEICH_FRIST]: frist, ...angaben } = values;
+  return { ...angaben, startabgleichFristS: leseSekunden(STARTABGLEICH_FRIST, frist), k6Befehl: positionals.length > 0 ? positionals : undefined };
 }
 
 async function main(argumente, signal) {

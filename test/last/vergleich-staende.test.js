@@ -2,19 +2,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { dockerMitschrift } from "./nachbau-hilfe.js";
-import { git, meldet, npmAufBeidenSeiten, pruefeAufgeraeumt, pruefeGrundBeiSeite, standDesLaufs, vergleiche, weitererCommit } from "./vergleich-hilfe.js";
+import { git, meldet, npmAufBeidenSeiten, PAKET_FEHLT, pruefeAufgeraeumt, pruefeEndeVorDemAufbau, pruefeGrundBeiSeite, standDesLaufs, STARTET_CONTAINER, vergleiche, weitererCommit } from "./vergleich-hilfe.js";
 
 const ZEITGRENZE_MS = 120_000;
 const KURZ = 10;
 const HTTP_UMLEITUNG = 302;
 const HTTP_SERVERFEHLER = 500;
 const PRODUKTION_HEALTHZ = "https://app.sundartha.com/healthz";
-const STARTET_CONTAINER = /^(run|create|start)\b/m;
 const ZWEIG = "probe/nur-auf-github";
 const TAG = "probe-tag";
 const UNBEKANNT = "0123456789abcdef0123456789abcdef01234567";
 const NICHT_GEFUNDEN = /auffindbar|gefunden|gibt es nicht/i;
-const PAKET_FEHLT = "echo 'npm error Probe: Paket fehlt' >&2; exit 1";
 
 const { repo, commit: LAUF } = standDesLaufs();
 const ALT = weitererCommit(repo, "alter Stand");
@@ -39,24 +37,12 @@ for (const { fall, staende, alt, neu, fragt } of ANGABEN) {
     const lauf = await vergleiche(t, { repo, staende, produktion: meldet(ALT), pfad: npm.pfad });
     assert.deepEqual(npm.installiert(), [alt, neu].sort(), `installiert werden genau die beiden gewünschten Stände:\n${lauf.ausgabe}`);
     assert.deepEqual(lauf.fragtProduktion, fragt, "die Produktion wird nur gefragt, wenn der alte Stand nicht angegeben ist");
+    assert.deepEqual(lauf.fragtGithub, [], "ohne Angabe zum Bestand sucht der Vergleich bei GitHub kein Abbild");
     pruefeGrundBeiSeite(lauf, { seite: "alt", andere: "neu", grund: /npm|install/i });
     assert.ok(lauf.ausgabe.includes("Probe: Paket fehlt"), `das Protokoll zeigt die Meldung von npm:\n${lauf.ausgabe}`);
     assert.doesNotMatch(docker.aufrufe(), STARTET_CONTAINER, "Docker startet keinen Container");
     pruefeAufgeraeumt(lauf);
   });
-}
-
-async function pruefeEndeVorDemAufbau(t, { staende, produktion, nennt, davor }) {
-  const docker = dockerMitschrift();
-  const npm = npmAufBeidenSeiten({ pfad: docker.pfad, commit: ALT, tut: PAKET_FEHLT });
-  const lauf = await vergleiche(t, { repo, staende, produktion, pfad: npm.pfad, davor });
-  assert.notEqual(lauf.status, 0, lauf.ausgabe);
-  for (const [ort, text] of Object.entries({ Zusammenfassung: lauf.zusammenfassung, Protokoll: lauf.ausgabe })) {
-    assert.ok(text.split("\n").some((zeile) => nennt.every((muster) => muster.test(zeile))), `${ort} nennt in einem Satz ${nennt.join(" und ")}:\n${text}`);
-  }
-  assert.deepEqual(npm.installiert(), [], "nichts wird installiert");
-  assert.doesNotMatch(docker.aufrufe(), STARTET_CONTAINER, "Docker startet keinen Container");
-  pruefeAufgeraeumt(lauf);
 }
 
 const NICHT_AUFFINDBAR = [
@@ -69,13 +55,13 @@ const NICHT_AUFFINDBAR = [
 
 for (const { fall, staende, produktion, eingabe } of NICHT_AUFFINDBAR) {
   test(`Lasttest: ${fall}, der Lauf endet vor dem ersten Aufbau und nennt Eingabe und Grund`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    await pruefeEndeVorDemAufbau(t, { staende, produktion, nennt: [eingabe, NICHT_GEFUNDEN] });
+    await pruefeEndeVorDemAufbau(t, { repo, commit: ALT, staende, produktion, nennt: [eingabe, NICHT_GEFUNDEN] });
   });
 }
 
 test("Lasttest: der Rechner hat nur 3 Kerne, der Lauf endet vor dem ersten Aufbau und sagt, dass er 4 braucht", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (process.platform !== "linux") return t.skip("Kerne zuweisen kann nur Linux, das prüft die CI");
-  await pruefeEndeVorDemAufbau(t, { staende: [`--alt=${ALT}`, `--neu=${NEU}`], davor: ["taskset", "--cpu-list", "0-2"], nennt: [/\bKerne?n?\b/, /\b(4|vier)\b/i] });
+  await pruefeEndeVorDemAufbau(t, { repo, commit: ALT, staende: [`--alt=${ALT}`, `--neu=${NEU}`], davor: ["taskset", "--cpu-list", "0-2"], nennt: [/\bKerne?n?\b/, /\b(4|vier)\b/i] });
 });
 
 const PRODUKTION_UNLESBAR = [
@@ -91,6 +77,6 @@ const PRODUKTION_UNLESBAR = [
 
 for (const { fall, produktion } of PRODUKTION_UNLESBAR) {
   test(`Lasttest: die Produktion ${fall}, der Lauf endet vor dem ersten Aufbau und nennt die Produktion`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    await pruefeEndeVorDemAufbau(t, { staende: [], produktion, nennt: [/Produktion/] });
+    await pruefeEndeVorDemAufbau(t, { repo, commit: ALT, staende: [], produktion, nennt: [/Produktion/] });
   });
 }
