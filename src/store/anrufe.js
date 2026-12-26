@@ -52,7 +52,13 @@ const ENDE_SQL = `WITH beendet AS (
       CASE WHEN eintrag.value->>'status' = 'open' THEN eintrag.value || jsonb_build_object('status', 'expired') ELSE eintrag.value END
       ORDER BY eintrag.ordinality)
     FROM jsonb_array_elements(consults) WITH ORDINALITY AS eintrag(value, ordinality)), consults) ELSE consults END
-  WHERE tenant_id = $1 AND id = $2 AND status = 'active' RETURNING id, tenant_id, answered_at, ended_at, call_control_id, el_call_control_id),
+  WHERE tenant_id = $1 AND id = $2 AND status = 'active' RETURNING id, tenant_id, answered_at, ended_at, call_control_id, el_call_control_id, twilio_sid, provider),
+auflegen AS (INSERT INTO leitung_auflegen (leitung, weg, provider, call_id, tenant_id, faellig_um)
+  SELECT offen.leitung, offen.weg, provider, id, tenant_id, now() FROM beendet CROSS JOIN LATERAL (VALUES
+    (call_control_id, 'callControl'), (el_call_control_id, 'callControl'),
+    (CASE WHEN COALESCE(call_control_id, el_call_control_id) IS NULL THEN twilio_sid END, 'texml')) AS offen(leitung, weg)
+  WHERE offen.leitung <> '' AND offen.leitung <> ALL($9::text[])
+  ON CONFLICT (leitung) DO NOTHING),
 minuten AS (SELECT id, tenant_id, answered_at, ${MENGE_SQL("$8")} AS menge FROM beendet),
 buchung AS (INSERT INTO usage_event (${EREIGNIS_SPALTEN})
   SELECT 'ue_voice_' || id, tenant_id, id, NULL, $7::text, menge, 0, NULL, answered_at, false FROM minuten WHERE menge > 0
@@ -66,7 +72,7 @@ INSERT INTO usage_event (${EREIGNIS_SPALTEN})
 SELECT 'ue_voice_' || id, tenant_id, id, NULL, $3::text, menge, 0, NULL, answered_at, false FROM minuten WHERE menge > 0
 ON CONFLICT (id) DO NOTHING RETURNING ${EREIGNIS_SPALTEN}`;
 export const ENDE_NACHTRAG_WERTE = (call) => [call.tenantId, call.id, USAGE_EVENT_KIND.VOICE_MINUTE, MS_PER_MINUTE / MS_PER_SECOND];
-const ENDE_WERTE = (call, kontext) => [call.status, call.endedAt, call.failureReason ?? null, kontext?.abgehoben ?? null, USAGE_EVENT_KIND.VOICE_MINUTE, MS_PER_MINUTE / MS_PER_SECOND];
+const ENDE_WERTE = (call, kontext, args) => [call.status, call.endedAt, call.failureReason ?? null, kontext?.abgehoben ?? null, USAGE_EVENT_KIND.VOICE_MINUTE, MS_PER_MINUTE / MS_PER_SECOND, args.at(-1)?.auflegenAusser ?? null];
 const grundDerOptionen = (args) => args.at(-1)?.grund;
 
 const ZAEHLER = {
@@ -311,7 +317,7 @@ export function macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMit
     if (!ergebnis) return { call: null, geschrieben: false };
     const { call, changed } = ergebnis;
     if (!changed) return { call, geschrieben: false };
-    const auftrag = { sql, werte: werte(call, kontext), bucht: tabelle[art].bucht, call, callId };
+    const auftrag = { sql, werte: werte(call, kontext, args), bucht: tabelle[art].bucht, call, callId };
     const { vorhanden, ...ergebnisDerZeile } = await runner.withClient((client) =>
       imMandantenArbeit(client, { tenantId: call.tenantId }, (verbindung) => zeileSchreiben(verbindung, auftrag)),
     );

@@ -588,11 +588,12 @@ async function finishWithoutProviderResult({
   if (!call) return;
   const politik = nachlaufPolitikFuer(call);
   const endedAtIso = endeOhneErgebnisIso({ call, nowMs, politik });
-  const beenden = politik.beendeVersuch === BEENDE_VERSUCH.TRAEGER ? endCarrierCall : endActiveCall;
+  const ueberTraeger = politik.beendeVersuch === BEENDE_VERSUCH.TRAEGER;
+  const beenden = ueberTraeger ? endCarrierCall : endActiveCall;
   await beendeAnruf(
     { id: callId },
     {
-      ende: { endstatus: CALL_FAILED, zeitpunkt: endedAtIso, fehlergrund: failureReason },
+      ende: { endstatus: CALL_FAILED, zeitpunkt: endedAtIso, fehlergrund: failureReason, ...(ueberTraeger ? { auflegenAusser: [] } : {}) },
       auflegen: () => beenden(callId),
     },
     { store, finishCall, terminateAndBillCall, billThunk },
