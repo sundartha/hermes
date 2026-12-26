@@ -27,7 +27,6 @@ for (const zustand of ["aktiv", "zahlung_offen"]) {
       assert.deepEqual(kurz(await oeffne(hermes, "business", { kauf: offen.kauf })), laeuftSchon(zustand));
       assert.deepEqual(kurz(await meldeBereit(hermes, offen)), laeuftSchon(zustand));
       assert.deepEqual(stripe.anSitzungen(), [], "Stripe wird nach keiner Checkout-Sitzung gefragt");
-      assert.deepEqual(stripe.vorgaenge("portal"), [], "keine Umleitung ins Kundenportal");
     });
   });
 }

@@ -7,19 +7,24 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const HTTP_NOT_FOUND = 404;
 
+const STARTER = { plan: "starter" };
+
 const GELOESCHT = [
-  ["die alte Stripe-Bezahlseite", "/api/self-service/billing/setup-checkout"],
-  ["das Direkt-Abo", "/api/self-service/billing/subscribe"],
+  { weg: "die alte Stripe-Bezahlseite", methode: "POST", pfad: "/api/self-service/billing/setup-checkout", body: STARTER },
+  { weg: "das Direkt-Abo", methode: "POST", pfad: "/api/self-service/billing/subscribe", body: STARTER },
+  { weg: "das Stripe-Kundenportal", methode: "GET", pfad: "/api/self-service/billing/portal" },
+  { weg: "das Stripe-Kundenportal zum Kündigen", methode: "GET", pfad: "/api/self-service/billing/portal?ziel=kuendigen" },
+  { weg: "das Stripe-Kundenportal zum Wechsel auf Pro", methode: "GET", pfad: "/api/self-service/billing/portal?ziel=pro" },
 ];
 
-for (const [weg, pfad] of GELOESCHT) {
+for (const { weg, methode, pfad, body } of GELOESCHT) {
   for (const zustand of ["ohne_abo", "aktiv"]) {
     test(`Angemeldeter Kunde (${zustand}) ruft ${weg} auf: den Weg gibt es nicht mehr (404), Stripe wird nicht gefragt, sein Abo-Zustand bleibt`, async () => {
       await mitHermes(zustand, async (hermes, stripe) => {
-        const antwort = await sende(hermes, pfad, { body: { plan: "starter" } });
+        const antwort = await sende(hermes, pfad, { methode, body });
 
-        assert.equal(antwort.status, HTTP_NOT_FOUND, `POST ${pfad} ist gelöscht, antwortet aber ${antwort.status} ${antwort.roh}`);
-        assert.deepEqual(stripe.aufrufe, [], "gekauft wird nur über die Kasse auf unserer Seite");
+        assert.equal(antwort.status, HTTP_NOT_FOUND, `${methode} ${pfad} ist gelöscht, antwortet aber ${antwort.status} ${antwort.roh}`);
+        assert.deepEqual(stripe.aufrufe, [], "gekauft und verwaltet wird nur auf unserer Seite");
         assert.equal((await zahlungsstatus(hermes)).zustand, zustand);
       });
     });
@@ -27,9 +32,9 @@ for (const [weg, pfad] of GELOESCHT) {
 
   test(`Ohne Anmeldung antwortet ${weg} ebenfalls 404, statt eine Anmeldung zu verlangen`, async () => {
     await mitHermes("ohne_abo", async (hermes, stripe) => {
-      const antwort = await sende(hermes, pfad, { body: { plan: "starter" }, cookies: [] });
+      const antwort = await sende(hermes, pfad, { methode, body, cookies: [] });
 
-      assert.equal(antwort.status, HTTP_NOT_FOUND, `POST ${pfad} ist gelöscht, antwortet aber ${antwort.status} ${antwort.roh}`);
+      assert.equal(antwort.status, HTTP_NOT_FOUND, `${methode} ${pfad} ist gelöscht, antwortet aber ${antwort.status} ${antwort.roh}`);
       assert.deepEqual(stripe.aufrufe, []);
     });
   });
