@@ -19,7 +19,7 @@ const HTTP_WEITERLEITUNG = 302;
 const JETZT_MS = 1_800_000_000_000;
 const STUFEN_JE_MINUTE = Object.freeze([5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]);
 const GEFAHRENE_STUFEN = Object.freeze([...STUFEN_JE_MINUTE, 100, 5]);
-const METRIKEN_JE_STUFE = 3;
+const KURVEN_METRIKEN = Object.freeze(["hermes_eventloop_delay_p99_milliseconds", "hermes_db_pool_waiting", "hermes_queue_oldest_age_seconds"]);
 const MESSTAKT_S = 60;
 const MS_JE_SEKUNDE = 1000;
 const STUFE_LAST_S = 180;
@@ -127,7 +127,8 @@ const istHoechstwert = (frage) => frage.startsWith("max_over_time(");
 function messwert(frage, { eventloop, pool, alter, poolAmEnde = pool, alterAmEnde = alter }) {
   if (frage.includes("eventloop")) return eventloop;
   if (frage.includes("pool")) return istHoechstwert(frage) ? pool : poolAmEnde;
-  return istHoechstwert(frage) ? alter : alterAmEnde;
+  if (frage.includes("queue_oldest_age")) return istHoechstwert(frage) ? alter : alterAmEnde;
+  return null;
 }
 
 function aufbau({ ergebnisJeStufe = () => ergebnis(), metrik = () => RUHIG, k6DauerS = 0, t, cpuJeStufe = () => VORAB_CPU_PROZENT }) {
@@ -291,6 +292,7 @@ test("Stresslauf: reisst erst die Wiederholung von 100, gibt es keinen Engpass, 
   assert.match(zusammenfassung, /Kein Engpass bis 100 Anrufe je Minute/);
 });
 
+const MIT_RISS_BEI_30 = Object.freeze([5, 10, 20, 30, 40, 5]);
 const reisstBei30 = (inErholung = {}, inUeberlast = {}) => (stufe, nummer) => {
   if (istErholung(stufe, nummer)) return ergebnis(inErholung);
   if (stufe === 40) return ergebnis(inUeberlast);
@@ -378,12 +380,6 @@ test("Stresslauf: meldet Hermes nach der Ueberlast gar keine Messwerte mehr, bri
   assert.equal(melde(lauf).code, 1);
 });
 
-test("Stresslauf: fehlen die Messwerte schon beim Steigern der Last, bricht der Lauf mit metrik_unlesbar ab", async () => {
-  const { stand, optionen } = aufbau({ metrik: (stufe) => (stufe === 20 ? OHNE_REIHE : RUHIG) });
-  await assert.rejects(fuehreMitRenderAus(optionen), /Staging-Lastlauf abgebrochen: metrik_unlesbar/);
-  assert.deepEqual(raten(stand), [5, 10, 20]);
-});
-
 test("Stresslauf: die Kurvendatei enthaelt alle Stufen in Fahrreihenfolge und kennzeichnet nur Ueberlast und Erholung", async () => {
   const { optionen } = aufbau({ ergebnisJeStufe: reisstBei30() });
   const kurve = JSON.parse(melde(await laufeOhneAbbruch(optionen)).dateien["kurve.json"]);
@@ -456,43 +452,40 @@ test("H2 Kurve: jeder Kurvenpunkt traegt die hoechste CPU des Ersatzes waehrend 
   );
 });
 
-const hoechstwertFragen = (stand) => stand.metrikUrls.filter(({ frage }) => istHoechstwert(frage));
+const hoechstwertFragen = (stand, name) => stand.metrikUrls.filter(({ frage }) => istHoechstwert(frage) && frage.includes(name));
+const istEndwert = (frage) => frage.startsWith("max(last_over_time(") && !frage.includes("eventloop");
 const fensterS = ({ frage }) => {
   const treffer = frage.match(/^max_over_time\(max\(\w+(?:\{[^}]*\})?\)\[(\d+)s:\]\)$/);
   assert.ok(treffer, `Fenster in Sekunden, Abfrage war ${frage}`);
   return Number(treffer[1]);
 };
 
-test("A6 Metriken: je Stufe eine Abfrage je Groesse mit Token und dem Maximum ueber mindestens die 3 Minuten Last der Stufe", async () => {
-  const { stand, optionen } = aufbau({ ergebnisJeStufe: () => ergebnis() });
-  await laufeOhneAbbruch({ ...optionen });
-  assert.equal(hoechstwertFragen(stand).length, GEFAHRENE_STUFEN.length * METRIKEN_JE_STUFE);
-  const [erste, zweite, dritte] = stand.metrikUrls;
-  assert.equal(erste.umleitung, "error");
-  assert.equal(erste.frist, true);
-  assert.equal(erste.adresse.pathname, "/api/v1/query");
-  assert.deepEqual(erste.kopf, { authorization: "Bearer metrik-token-nur-im-test" });
-  assert.match(erste.adresse.searchParams.get("query"), /^max_over_time\(max\(hermes_eventloop_delay_p99_milliseconds(?:\{[^}]*\})?\)\[\d+s:\]\)$/, "Lastlauf fragt den Namen mit Einheiten-Endung ab");
-  assert.match(zweite.adresse.searchParams.get("query"), /^max_over_time\(max\(hermes_db_pool_waiting(?:\{[^}]*\})?\)\[\d+s:\]\)$/);
-  assert.match(dritte.adresse.searchParams.get("query"), /^max_over_time\(max\(hermes_queue_oldest_age_seconds(?:\{[^}]*\})?\)\[\d+s:\]\)$/, "Lastlauf fragt den Namen mit Einheiten-Endung ab");
-  for (const eintrag of hoechstwertFragen(stand)) {
-    assert.ok(fensterS(eintrag) >= STUFE_LAST_S, `das Fenster deckt mindestens die 3 Minuten Last, war ${fensterS(eintrag)} s`);
-  }
-});
+for (const name of KURVEN_METRIKEN) {
+  test(`A6 Metriken: ${name} wird je Stufe einmal mit Token gefragt, als Maximum ueber mindestens die 3 Minuten Last der Stufe`, async () => {
+    const { stand, optionen } = aufbau({ ergebnisJeStufe: () => ergebnis() });
+    await laufeOhneAbbruch(optionen);
+    const fragen = hoechstwertFragen(stand, name);
+    assert.deepEqual(fragen.map(({ nummer }) => nummer), GEFAHRENE_STUFEN.map((stufe, nummer) => nummer));
+    for (const eintrag of fragen) {
+      const { adresse, kopf, umleitung, frist } = eintrag;
+      assert.deepEqual({ pfad: adresse.pathname, kopf, umleitung, frist }, { pfad: "/api/v1/query", kopf: { authorization: "Bearer metrik-token-nur-im-test" }, umleitung: "error", frist: true });
+      assert.ok(fensterS(eintrag) >= STUFE_LAST_S, `das Fenster deckt mindestens die 3 Minuten Last, war ${fensterS(eintrag)} s`);
+    }
+  });
 
-test("A6 Metriken: dauert eine Stufe samt Auslauf 9 Minuten, deckt das Fenster der Abfrage die ganze Stufe ab dem Start von k6", async () => {
-  const { stand, optionen } = aufbau({ ergebnisJeStufe: () => ergebnis(), k6DauerS: STUFE_MIT_AUSLAUF_S });
-  await laufeOhneAbbruch({ ...optionen });
-  assert.equal(hoechstwertFragen(stand).length, GEFAHRENE_STUFEN.length * METRIKEN_JE_STUFE);
-  for (const eintrag of hoechstwertFragen(stand)) {
-    assert.ok(fensterS(eintrag) >= STUFE_MIT_AUSLAUF_S, `die Lastphase am Anfang der Stufe liegt im Fenster, war ${fensterS(eintrag)} s fuer ${STUFE_MIT_AUSLAUF_S} s Stufe`);
-  }
-});
+  test(`A6 Metriken: dauert eine Stufe samt Auslauf 9 Minuten, deckt das Fenster von ${name} die ganze Stufe ab dem Start von k6`, async () => {
+    const { stand, optionen } = aufbau({ ergebnisJeStufe: () => ergebnis(), k6DauerS: STUFE_MIT_AUSLAUF_S });
+    await laufeOhneAbbruch(optionen);
+    const fragen = hoechstwertFragen(stand, name);
+    assert.equal(fragen.length, GEFAHRENE_STUFEN.length);
+    for (const eintrag of fragen) assert.ok(fensterS(eintrag) >= STUFE_MIT_AUSLAUF_S, `die Lastphase am Anfang der Stufe liegt im Fenster, war ${fensterS(eintrag)} s fuer ${STUFE_MIT_AUSLAUF_S} s Stufe`);
+  });
+}
 
 test("Stresslauf: die Endwerte der Erholungsstufe werden nach ihrem Ende gefragt, und das Fenster reicht nicht in die Ueberlast zurueck", async () => {
   const { stand, optionen } = aufbau({ ergebnisJeStufe: reisstBei30() });
   await laufeOhneAbbruch(optionen);
-  const fragen = stand.metrikUrls.filter(({ frage, nummer }) => !istHoechstwert(frage) && nummer === stand.k6.length - 1);
+  const fragen = stand.metrikUrls.filter(({ frage, nummer }) => istEndwert(frage) && nummer === stand.k6.length - 1);
   const gelesen = fragen.map(({ frage }) => frage.match(/^max\(last_over_time\((\w+)\{instance=~"[^"]+"\}\[(\d+)s\]\)\)$/) ?? assert.fail(`letzter Wert je Instanz, davon der hoechste, Abfrage war ${frage}`));
   assert.deepEqual(gelesen.map(([, name]) => name).toSorted(), ["hermes_db_pool_waiting", "hermes_queue_oldest_age_seconds"]);
   for (const [, , fenster] of gelesen) {
@@ -501,6 +494,20 @@ test("Stresslauf: die Endwerte der Erholungsstufe werden nach ihrem Ende gefragt
   for (const { imK6, kopf, umleitung, frist } of fragen) {
     assert.deepEqual({ imK6, kopf, umleitung, frist }, { imK6: false, kopf: { authorization: "Bearer metrik-token-nur-im-test" }, umleitung: "error", frist: true });
   }
+});
+
+test("Stresslauf: der Stau am Ende der Erholungsstufe wird gleich nach der Last gelesen, nicht erst nach einer langsamen Antwort des Ersatz-Servers", async () => {
+  const { stand, optionen } = aufbau({ ergebnisJeStufe: reisstBei30() });
+  let gefragtBeiAntwort;
+  const abfrage = async (url, anfrage) => {
+    if (url === `${ERSATZ}/status` && !stand.imK6 && raten(stand).length === MIT_RISS_BEI_30.length) {
+      await ruhe();
+      gefragtBeiAntwort = stand.metrikUrls.filter(({ frage, nummer }) => istEndwert(frage) && nummer === MIT_RISS_BEI_30.length - 1).length;
+    }
+    return optionen.abfrage(url, anfrage);
+  };
+  await laufeOhneAbbruch({ ...optionen, abfrage });
+  assert.equal(gefragtBeiAntwort, 2, "wartende Datenbankzugriffe und Warteschlangenalter sind gefragt, waehrend der Ersatz-Server noch nicht geantwortet hat");
 });
 
 test("A6 Ausgabe: Kurve als JSON-Artefakt, Engpass samt Stufe in der Zusammenfassung", async () => {
@@ -575,19 +582,102 @@ for (const [name, antwort, grund] of METRIK_FEHLER) {
 }
 
 const GRAFANA_AUSFALL = METRIK_FEHLER.filter(([name]) => name !== "Antwort ohne Reihe");
-const SPAETE_STUFEN = [
-  ["Ueberlaststufe", [5, 10, 20, 30, 40]],
-  ["Erholungsstufe", [5, 10, 20, 30, 40, 5]],
+const mitAusfall = ({ stand, optionen }, faelltAus, antwort) => ({
+  ...optionen,
+  abfrage: async (url, anfrage) => (new URL(url).origin === UMGEBUNG.STAGING_METRIK_URL && faelltAus(raten(stand)) ? antwort() : optionen.abfrage(url, anfrage)),
+});
+const nurInStufe = (gesucht) => (gefahren) => gefahren.at(-1) === gesucht;
+const serverwerte = ({ eventloopP99Ms, dbPoolWartend, warteschlangeAlterS }) => [eventloopP99Ms, dbPoolWartend, warteschlangeAlterS];
+const OHNE_WERTE = [null, null, null];
+
+function fehlenderWert({ ressourcen }, name) {
+  const wert = ressourcen.server?.[name];
+  return wert?.nichtGemessen ?? assert.fail(`ressourcen.server nennt, warum ${name} nicht gemessen ist, war: ${JSON.stringify(wert)}`);
+}
+
+function nenntFehlendenWert(zusammenfassung, { groesse, stufe, grund }) {
+  const kurvenTeil = zusammenfassung.split("## Ressourcen")[0];
+  assert.doesNotMatch(kurvenTeil, /Erster Engpass|\bnull\b/, "ein fehlender Messwert ist kein Engpass");
+  const zeile = zeileMit(kurvenTeil, "nicht gemessen");
+  for (const teil of [groesse, String(stufe), grund]) assert.ok(zeile.includes(teil), `${teil} steht in: ${zeile}`);
+}
+
+for (const [name, antwort, grund] of METRIK_FEHLER) {
+  test(`Stresslauf: liefert Grafana nach Stufe 20 keine Messwerte (${name}), steigt die Last nicht weiter, der Lauf endet mit Urteil und nennt den fehlenden Wert statt eines Engpasses`, async () => {
+    const welt = aufbau({});
+    const lauf = await laufeOhneAbbruch(mitAusfall(welt, nurInStufe(20), antwort));
+    assert.deepEqual(raten(welt.stand), [5, 10, 20, 30, 5]);
+    assert.equal(lauf.hoechsteStufeOhneEngpass, 10);
+    assert.deepEqual(lauf.kurve.map(serverwerte), [5, 10, 20, 30, 5].map((stufe) => (stufe === 20 ? OHNE_WERTE : [RUHIG.eventloop, RUHIG.pool, RUHIG.alter])));
+    const { code, zusammenfassung } = melde(lauf);
+    assert.deepEqual([lauf.urteil, code], [{ gruen: true, gruende: [] }, 0]);
+    const nichtGemessen = fehlenderWert(lauf.kurve[2], "eventloopP99Ms");
+    if (name !== "Antwort ohne Reihe") assert.ok(nichtGemessen.startsWith(grund), nichtGemessen);
+    nenntFehlendenWert(zusammenfassung, { groesse: "eventloop_p99", stufe: 20, grund: nichtGemessen });
+  });
+}
+
+test("Stresslauf: fehlen in Stufe 20 nur die wartenden Datenbankzugriffe, nennt die Zusammenfassung genau diese Groesse", async () => {
+  const { stand, optionen } = aufbau({ metrik: (stufe) => (stufe === 20 ? { ...RUHIG, pool: null } : RUHIG) });
+  const lauf = await laufeOhneAbbruch(optionen);
+  assert.deepEqual(raten(stand), [5, 10, 20, 30, 5]);
+  assert.deepEqual(serverwerte(lauf.kurve[2]), [RUHIG.eventloop, null, RUHIG.alter]);
+  nenntFehlendenWert(melde(lauf).zusammenfassung, { groesse: "db_pool_wartend", stufe: 20, grund: fehlenderWert(lauf.kurve[2], "dbPoolWartend") });
+});
+
+const SCHWELLE_OHNE_MESSWERT = [
+  ["geht ein Anruf verloren", { verloren: 1 }, "verlorene_anrufe"],
+  ["ist die Statusabfrage zu langsam", { statusP95: 600 }, "route_ueber_budget:route_anruf_status"],
 ];
 
-for (const [stufenname, gefahren] of SPAETE_STUFEN) {
+for (const [name, werte, schwelle] of SCHWELLE_OHNE_MESSWERT) {
+  test(`Stresslauf: ${name} und fehlt in derselben Stufe ein Messwert, nennt die Zusammenfassung beides`, async () => {
+    const { optionen } = aufbau({
+      ergebnisJeStufe: (stufe) => ergebnis(stufe === 20 ? werte : {}),
+      metrik: (stufe) => (stufe === 20 ? { ...RUHIG, eventloop: null } : RUHIG),
+    });
+    const lauf = await laufeOhneAbbruch(optionen);
+    const { zusammenfassung } = melde(lauf);
+    nenntFehlendenWert(zusammenfassung, { groesse: "eventloop_p99", stufe: 20, grund: fehlenderWert(lauf.kurve[2], "eventloopP99Ms") });
+    assert.match(zeileMit(zusammenfassung.split("## Ressourcen")[0], schwelle), /\b20\b/, "die gerissene Schwelle steht mit ihrer Stufe da");
+  });
+}
+
+test("Stresslauf: fehlt ein Messwert und reisst in derselben Stufe eine andere Groesse, nennt die Zusammenfassung die gemessene als Engpass", async () => {
+  const { stand, optionen } = aufbau({ metrik: (stufe) => (stufe === 20 ? { ...RUHIG, eventloop: null, pool: 3 } : RUHIG) });
+  const lauf = await laufeOhneAbbruch(optionen);
+  assert.deepEqual(raten(stand), [5, 10, 20, 30, 5]);
+  assert.match(melde(lauf).zusammenfassung, /Erster Engpass: db_pool_wartend bei 20 Anrufen je Minute \(Wert 3, Grenze 0\)/);
+});
+
+for (const [name, antwort] of GRAFANA_AUSFALL) {
+  test(`Stresslauf: faellt Grafana nur nach der Ueberlaststufe aus (${name}), wird die Erholung trotzdem festgestellt`, async () => {
+    const welt = aufbau({ ergebnisJeStufe: reisstBei30() });
+    const lauf = await laufeOhneAbbruch(mitAusfall(welt, nurInStufe(40), antwort));
+    assert.deepEqual(raten(welt.stand), MIT_RISS_BEI_30);
+    assert.deepEqual(serverwerte(lauf.kurve.at(-2)), OHNE_WERTE);
+    assert.deepEqual([lauf.erholung, melde(lauf).code], [{ erholt: true, gruende: [] }, 0]);
+  });
+}
+
+const OHNE_BELEG = [
+  ["erst nach der Erholungsstufe", MIT_RISS_BEI_30, (gefahren) => gefahren.length === MIT_RISS_BEI_30.length, reisstBei30()],
+  ["ab der ersten Stufe", [5, 10, 5], (gefahren) => gefahren.length > 0, () => ergebnis()],
+];
+
+for (const [wann, erwarteteRaten, faelltAus, ergebnisJeStufe] of OHNE_BELEG) {
   for (const [name, antwort, grund] of GRAFANA_AUSFALL) {
-    test(`Stresslauf: faellt Grafana erst nach der ${stufenname} aus (${name}), bricht der Lauf mit ${grund} ab statt Hermes die Schuld zu geben`, async () => {
-      const { stand, optionen } = aufbau({ ergebnisJeStufe: reisstBei30() });
-      const abfrage = async (url, kopf) =>
-        new URL(url).origin === UMGEBUNG.STAGING_METRIK_URL && stand.k6.length === gefahren.length ? antwort() : optionen.abfrage(url, kopf);
-      await assert.rejects(fuehreMitRenderAus({ ...optionen, abfrage }), new RegExp(`Staging-Lastlauf abgebrochen: ${grund}`));
-      assert.deepEqual(raten(stand), gefahren);
+    test(`Stresslauf: faellt Grafana ${wann} aus (${name}), bleibt die Kurve erhalten, und der Lauf ist rot wegen ${grund} statt Hermes die Schuld zu geben`, async () => {
+      const welt = aufbau({ ergebnisJeStufe });
+      const lauf = await laufeOhneAbbruch(mitAusfall(welt, faelltAus, antwort));
+      assert.deepEqual(raten(welt.stand), erwarteteRaten);
+      assert.equal(lauf.kurve.length, erwarteteRaten.length);
+      assert.equal(lauf.erholung.erholt, false, "erholt steht nur da, wenn es belegt ist");
+      assert.ok(lauf.erholung.gruende.length > 0);
+      for (const eines of lauf.erholung.gruende) assert.ok(eines.includes(grund), `der Grund nennt den Ausfall der Messung, war: ${eines}`);
+      const { code, zusammenfassung } = melde(lauf);
+      assert.deepEqual([lauf.urteil.gruen, code], [false, 1]);
+      assert.ok(zeileMit(zusammenfassung, "Erholt: nein").includes(grund), zusammenfassung);
     });
   }
 }
@@ -613,6 +703,17 @@ for (const [name, fehler, code] of FEHLERCODES) {
       for (const geheim of [UMGEBUNG.STAGING_METRIK_URL, "authorization", UMGEBUNG.STAGING_METRIK_TOKEN]) assert.ok(!message.includes(geheim), `${geheim} steht in: ${message}`);
       return true;
     });
+  });
+}
+
+for (const [name, fehler, code] of FEHLERCODES) {
+  test(`Stresslauf: scheitert die Messwert-Abfrage waehrend des Laufs, weil ${name}, steht der Fehlercode ${code} im Ergebnis, aber weder Adresse noch Token`, async () => {
+    const welt = aufbau({});
+    const lauf = await laufeOhneAbbruch(mitAusfall(welt, (gefahren) => gefahren.length > 0, () => Promise.reject(fehler())));
+    assert.match(fehlenderWert(lauf.ergebnis, "eventloopP99Ms"), new RegExp(`^metrik_nicht_erreichbar\\b.*\\b${code}\\b`));
+    const { zeilen, dateien } = melde(lauf);
+    const ausgabe = [...zeilen, ...Object.values(dateien)].join("\n");
+    for (const geheim of [UMGEBUNG.STAGING_METRIK_URL, "authorization", UMGEBUNG.STAGING_METRIK_TOKEN]) assert.ok(!ausgabe.includes(geheim), `${geheim} steht in der Ausgabe`);
   });
 }
 

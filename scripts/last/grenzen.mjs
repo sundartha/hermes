@@ -1,7 +1,7 @@
 import { MINUTEN_LESEN_FRIST_MS, MINUTEN_WACHE_TAKT_MS } from "../../src/begriffe/anrufe.ts";
 import { AUSGEHEND_JE_KUNDE } from "../../src/store/leitungsplaetze.js";
 import { GRENZ_INSTANZEN, GRENZEN, KUNDEN_GRENZEN, RESTMINUTEN, vorabAnrufe } from "./arten.mjs";
-import { leseHoechstwert, leseZunahme } from "./metrik.mjs";
+import { messeHoechstwert } from "./ressourcen-server.mjs";
 import { bewerteLauf } from "./schwellen.mjs";
 
 const OHNE_WERT = "–";
@@ -82,17 +82,7 @@ function werteTabelle(grenzwerte) {
   return ["## Wirksame Grenzwerte", "", "| Einstellung | Wert |", "|---|---|", ...Object.entries(grenzwerte).map(([name, wert]) => `| ${name} | ${wert} |`)];
 }
 
-export async function leseFristenMesswerte(zugang, fensterS) {
-  try {
-    const [rundeMs, versaeumt] = await Promise.all([
-      leseHoechstwert(zugang, RUNDE_METRIK, fensterS),
-      leseZunahme(zugang, VERSAEUMT_METRIK, fensterS),
-    ]);
-    return { rundeMs, versaeumt: Math.round(versaeumt) };
-  } catch (fehler) {
-    return { fehler: fehler.message };
-  }
-}
+export const messeFristenRunde = (zugang, fensterS) => messeHoechstwert(zugang, RUNDE_METRIK, fensterS);
 
 function schrankeS({ FRISTEN_TAKT_MS }) {
   const jeGespraechMs = MINUTEN_WACHE_TAKT_MS + MINUTEN_LESEN_FRIST_MS + FRISTEN_TAKT_MS;
@@ -132,10 +122,13 @@ function restminutenTabelle(zeilen, grenzwerte) {
   ];
 }
 
-function fristenBericht({ rundeMs, versaeumt, fehler }, { FRISTEN_TAKT_MS }) {
-  if (fehler !== undefined) return [`Fristen-Runde und ${VERSAEUMT_METRIK} nicht lesbar: ${fehler}`];
-  const zeilen = [`- Längste Fristen-Runde (${RUNDE_METRIK}): ${rundeMs} ms`, `- Zunahme ${VERSAEUMT_METRIK} im Lauf: ${versaeumt}`];
-  if (rundeMs >= FRISTEN_TAKT_MS) zeilen.push("- Die längste Runde ist nicht kürzer als der Takt: Die Schranke ist für diesen Lauf nicht hergeleitet.");
+function fristenBericht({ runde, versaeumt }, { FRISTEN_TAKT_MS }) {
+  const text = ({ nichtGemessen }, wert) => (nichtGemessen === undefined ? wert : `nicht gemessen (${nichtGemessen})`);
+  const zeilen = [
+    `- Längste Fristen-Runde (${RUNDE_METRIK}): ${text(runde, `${runde.hoechst} ms`)}`,
+    `- Zunahme ${VERSAEUMT_METRIK} im Lauf: ${text(versaeumt, versaeumt.wert)}`,
+  ];
+  if (runde.hoechst >= FRISTEN_TAKT_MS) zeilen.push("- Die längste Runde ist nicht kürzer als der Takt: Die Schranke ist für diesen Lauf nicht hergeleitet.");
   return zeilen;
 }
 
@@ -156,7 +149,8 @@ function bericht({ kunden, instanzen, normale, grenzwerte, restminuten, messwert
   ].join("\n");
 }
 
-export function bewerteGrenzen(ergebnis, grenzwerte, messwerte) {
+export function bewerteGrenzen(ergebnis, grenzwerte, runde) {
+  const messwerte = { runde, versaeumt: ergebnis.ressourcen.server.versaeumteFristen };
   const belege = ergebnis.grenzBelege ?? [];
   const grenzen = mitWerten(grenzwerte);
   const kunden = grenzen.flatMap((grenze) =>
@@ -173,7 +167,7 @@ export function bewerteGrenzen(ergebnis, grenzwerte, messwerte) {
     ...grenzen.filter((grenze) => instanzen.get(grenze) < GRENZ_INSTANZEN).map(({ grund }) => `${grund}:nur_eine_instanz`),
     ...[...normale.keys()].map((grund) => `normaler_kunde_abgewiesen:${grund}`),
     ...restminuten.map(restminutenGrund).filter(Boolean),
-    ...(messwerte.fehler === undefined ? [] : ["fristen_metrik_fehlt"]),
+    ...(Object.values(messwerte).some(({ nichtGemessen }) => nichtGemessen !== undefined) ? ["fristen_metrik_fehlt"] : []),
   ];
   return { ergebnis, urteil: { gruen: gruende.length === 0, gruende }, grenzBericht: bericht({ kunden, instanzen, normale, grenzwerte, restminuten, messwerte }) };
 }

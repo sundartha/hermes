@@ -229,13 +229,17 @@ const beiVorspannFristVon = ({ store, inboundBridges, now, ladeZustand, beineAuf
   await beiVorspannFrist({ frist, call, ladeZustand, melde, beineAuf: (zustand) => beineAuf(call, zustand) });
 };
 
-const endeAngabe = ({ abgehoben, endStatus, nurEinmal, beiEndefehler, meldeErledigt, endeUm }: { abgehoben: boolean | undefined; endStatus: AnrufZustand; nurEinmal: boolean; beiEndefehler: Abhaengigkeiten["beiEndefehler"]; meldeErledigt: Aufgelegt["meldeErledigt"]; endeUm?: string | undefined }) => ({
+const schonBeendeteLeitungen = ({ call, zustand, vomElBein, aufgelegt }: { call: Bezug; zustand: VorspannZustand; vomElBein: boolean; aufgelegt: Set<Bein> }) =>
+  [vomElBein ? elBeinVon(call, zustand) : zustand.calleeId, ...aufgelegt].flatMap((bein) => (bein ? [bein] : []));
+
+const endeAngabe = ({ abgehoben, endStatus, nurEinmal, beiEndefehler, meldeErledigt, endeUm, auflegenAusser }: { abgehoben: boolean | undefined; endStatus: AnrufZustand; nurEinmal: boolean; beiEndefehler: Abhaengigkeiten["beiEndefehler"]; meldeErledigt: Aufgelegt["meldeErledigt"]; endeUm?: string | undefined; auflegenAusser: readonly string[] }) => ({
   endstatus: endStatus,
   ...(endeUm === undefined ? {} : { zeitpunkt: endeUm }),
   fehlergrund: abgehoben ? null : callFailureReason({ status: "no-answer" }),
   nurEinmal,
   beiEndefehler,
   meldeErledigt,
+  auflegenAusser,
 });
 
 const anderesBeinAuflegen = ({ auflegen, call, zustand, vomElBein, aufgelegt }: { auflegen: LeitungAuflegen; call: Bezug; zustand: VorspannZustand; vomElBein: boolean; aufgelegt: Set<Bein> }) =>
@@ -448,7 +452,7 @@ export function makeVorspannAblauf({
     const traegerAuflegen = anderesBeinAuflegen({ auflegen, call, zustand, vomElBein, aufgelegt });
     const auflegenWeg = auflegenFuer({ warBereitsGebunden, aufzeichnung, traegerAuflegen, awaitAndPersistInboundElResult });
     const beiAuflegefehler = fehlerMelder("nachlauf", call.id);
-    await beendeAnruf(call, { ende: endeAngabe({ abgehoben, endStatus: endStatusVon({ abgehoben, aufzeichnung }), nurEinmal: !elNichtAngenommen, beiEndefehler: endefehlerMitRueckgabe(beiEndefehler, legeZurueck), meldeErledigt, endeUm }), auflegen: auflegenWeg, beiAuflegefehler }, { store, finishCall, terminateAndBillCall, billThunk });
+    await beendeAnruf(call, { ende: endeAngabe({ abgehoben, endStatus: endStatusVon({ abgehoben, aufzeichnung }), nurEinmal: !elNichtAngenommen, beiEndefehler: endefehlerMitRueckgabe(beiEndefehler, legeZurueck), meldeErledigt, endeUm, auflegenAusser: schonBeendeteLeitungen({ call, zustand, vomElBein, aufgelegt }) }), auflegen: auflegenWeg, beiAuflegefehler }, { store, finishCall, terminateAndBillCall, billThunk });
     if (!warBereitsGebunden) void awaitAndPersistInboundElResult(call.id).catch(beiAuflegefehler);
   }
 
