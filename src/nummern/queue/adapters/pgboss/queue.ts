@@ -67,6 +67,7 @@ const DEAD_LETTER_RETENTION_SECONDS = 2592000;
 const FETCH_BATCH_SIZE = 5;
 const STOP_TIMEOUT_MS = 20000;
 const ZEITPLAN_ABFRAGE_FRIST_MS = 2000;
+const ZEITPLAN_MERKDAUER_MS = MS_PER_MINUTE;
 const ID_SEPARATOR = "/";
 const MS_JE_SEKUNDE = MS_PER_SECOND;
 const MINUTEN_JE_STUNDE = 60;
@@ -259,13 +260,30 @@ async function mitAbfrageFrist<T>(abfrage: Promise<T>): Promise<T> {
   }
 }
 
-async function ueberfaelligeZeitplaene(geplant: GeplanteZeitplaene, abfrage: ZeitplanAbfrage): Promise<string[]> {
-  if (geplant.size === 0) return [];
-  try {
-    return await mitAbfrageFrist(pruefeZeitplaene(geplant, abfrage));
-  } catch {
-    return [...geplant.keys()];
-  }
+function gemerktePruefung({ pruefe, jetzt }: { pruefe: () => Promise<string[]>; jetzt: () => number }): () => Promise<string[]> {
+  let gemerkt: { beginnMs: number; ergebnis: Promise<string[]> } | null = null;
+  return () => {
+    const beginnMs = jetzt();
+    if (gemerkt && beginnMs - gemerkt.beginnMs < ZEITPLAN_MERKDAUER_MS) return gemerkt.ergebnis;
+    const eintrag = { beginnMs, ergebnis: pruefe() };
+    gemerkt = eintrag;
+    eintrag.ergebnis.catch(() => {
+      if (gemerkt === eintrag) gemerkt = null;
+    });
+    return eintrag.ergebnis;
+  };
+}
+
+function makeUeberfaellige(geplant: GeplanteZeitplaene, abfrage: ZeitplanAbfrage): () => Promise<string[]> {
+  const pruefung = gemerktePruefung({ pruefe: () => mitAbfrageFrist(pruefeZeitplaene(geplant, abfrage)), jetzt: abfrage.jetzt });
+  return async () => {
+    if (geplant.size === 0) return [];
+    try {
+      return await pruefung();
+    } catch {
+      return [...geplant.keys()];
+    }
+  };
 }
 
 export function makePgBossQueue({
@@ -372,5 +390,5 @@ export function makePgBossQueue({
     if (instance) await instance.stop({ graceful: true, timeout: STOP_TIMEOUT_MS, close: true });
   }
 
-  return { enqueue, drain, plane, ueberfaellige: () => ueberfaelligeZeitplaene(geplant, { schema, start, jetzt }), jobStatus, warteschlangeZustand, start, stop };
+  return { enqueue, drain, plane, ueberfaellige: makeUeberfaellige(geplant, { schema, start, jetzt }), jobStatus, warteschlangeZustand, start, stop };
 }
