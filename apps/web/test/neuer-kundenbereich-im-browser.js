@@ -4,7 +4,7 @@ import { nummerStatusText } from "../../../src/i18n/nummer-status-text.ts";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { findChrome, gatewayCsp, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 
-const GATEWAY = "https://app.sundartha.com";
+export const GATEWAY = "https://app.sundartha.com";
 export const LOGIN_TARGET = `${GATEWAY}/auth/login`;
 export const PAGE = "/neu/app";
 export const PAYMENT_PATH = "/app/bezahlen";
@@ -232,6 +232,7 @@ export function assertTranslated(seen, other, customerData = []) {
 }
 
 const plainPage = (title) => ({ status: HTTP_OK, type: "text/html; charset=utf-8", body: `<!doctype html><title>${title}</title><p>${title}</p>` });
+export const WEBSITE = "https://sundartha.com";
 const PAGES = { [PAYMENT_PATH]: plainPage("Bezahlen"), [SIGNED_OUT_PATH]: plainPage("Abgemeldet") };
 const notFound = () => json(HTTP_NOT_FOUND, { error: "not_found" });
 
@@ -271,6 +272,18 @@ export async function stopAccountSite() {
   removeBuild(site?.workDir);
 }
 
+function answerAsWebsiteOrGateway({ url }) {
+  const { origin, pathname } = new URL(url);
+  if (origin === GATEWAY) return { headers: { "Content-Type": "text/html; charset=utf-8" }, body: "<!doctype html><title>Gateway</title>" };
+  if (origin !== WEBSITE) return null;
+  if (pathname.startsWith("/api/")) return { status: HTTP_NOT_FOUND };
+  return fetch(`${server.origin}${pathname}`).then(async (file) => ({
+    status: file.status,
+    headers: { "Content-Type": file.headers.get("content-type") },
+    body: await file.arrayBuffer(),
+  }));
+}
+
 export const siteOrigin = () => server.origin;
 export const logoutCount = () => logouts;
 export const sentPrivateNumbers = () => privateNumberBodies;
@@ -291,13 +304,13 @@ export function stateRequests(tab) {
   return tab.requests.filter((url) => new URL(url).pathname === STATE_PATH).length;
 }
 
-export async function withTab({ size = DESKTOP, lang = "de", beforeScripts, userAgent, reply = account }, check) {
+export async function withTab({ size = DESKTOP, lang = "de", beforeScripts, userAgent, reply = account, onWebsite = false }, check) {
   answerStateWith(reply);
   answerLogoutWith(notFound);
   logouts = 0;
   answerPrivateNumberWith(notFound);
   privateNumberBodies = [];
-  const tab = await browser.openTab({ ...size, browserLanguage: BROWSER_LANGUAGE[lang], beforeScripts, userAgent });
+  const tab = await browser.openTab({ ...size, browserLanguage: BROWSER_LANGUAGE[lang], beforeScripts, userAgent, answer: onWebsite ? answerAsWebsiteOrGateway : undefined });
   try {
     await check(tab);
   } finally {

@@ -14,6 +14,7 @@ import {
 import { fuelleText, t } from "../../lib/i18n.js";
 import { PLAN_CATALOG } from "../../lib/plans.js";
 import { nummernstand } from "../gestaltung/nummernstand.js";
+import { ziehtUm } from "../umzug.js";
 import { beiRueckkehrAusZwischenspeicher } from "../zurueck-taste.js";
 import { copyButton } from "../kundenbereich/kopierknopf.js";
 import { fuehrtVomKaufWeg } from "./hindernisse.js";
@@ -209,10 +210,13 @@ element("nrErneut").addEventListener("click", () => {
   lade();
 });
 
-document.addEventListener("visibilitychange", pruefeBeiRueckkehr);
-beiRueckkehrAusZwischenspeicher(() => {
-  element("nrPruefen").disabled = false;
-  pruefeBeiRueckkehr();
-});
+function starte() {
+  document.addEventListener("visibilitychange", pruefeBeiRueckkehr);
+  beiRueckkehrAusZwischenspeicher(() => {
+    element("nrPruefen").disabled = false;
+    pruefeBeiRueckkehr();
+  });
+  lade();
+}
 
-lade();
+if (!ziehtUm()) starte();

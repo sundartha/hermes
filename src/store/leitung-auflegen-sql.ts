@@ -21,7 +21,7 @@ const inMs = (parameter: string) => `now() + ${parameter}::double precision * in
 const VERMERKEN_SQL = `INSERT INTO leitung_auflegen (leitung, weg, provider, call_id, tenant_id, faellig_um, lease_bis, versuche)
   VALUES ($1, $2, $3, $4, $5, now(), ${inMs("$6")}, 1)
   ON CONFLICT (leitung) DO UPDATE SET lease_bis = ${inMs("$6")}, versuche = leitung_auflegen.versuche + 1
-  WHERE $7::boolean AND (leitung_auflegen.lease_bis IS NULL OR leitung_auflegen.lease_bis <= now())
+  WHERE ($7::boolean OR leitung_auflegen.versuche = 0) AND (leitung_auflegen.lease_bis IS NULL OR leitung_auflegen.lease_bis <= now())
   RETURNING ${SPALTEN}`;
 const FAELLIG_SQL = `WITH faellig AS (
   SELECT leitung FROM leitung_auflegen

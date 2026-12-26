@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import * as api from "../src/lib/api.js";
 import {
-  ANSWERS, COUNTRY_LABEL, DESKTOP, EMAIL, HELP_TARGET, IN_PAGE, LEAVE_TAB, LOGIN_TARGET, LONG_EMAIL, NUMBER, NUMBER_SHOWN, ONE_MINUTE_MS, PHONE,
+  ANSWERS, COUNTRY_LABEL, DESKTOP, EMAIL, GATEWAY, HELP_TARGET, IN_PAGE, LEAVE_TAB, LOGIN_TARGET, LONG_EMAIL, NUMBER, NUMBER_SHOWN, ONE_MINUTE_MS, PAGE,
+  PAYMENT_PATH, PHONE, WEBSITE,
   RETURN_TO_TAB, SIGNED_OUT_PATH, SIGN_IN, SKIP, SMALLEST_TOUCH_HEIGHT, SMALL_PHONE, TAB_AND_CLOCK, TEXT_BESIDE_NUMBER, account, answerLogoutWith,
-  countryIsShown, answerStateWith, assertTranslated, clickLanguage, comeBackAfterAMinute, linkIsShown, loggedOut, loggedOutVia, logoutCount, lookWhen,
-  noConnection, openPage, serverError, signedOut, siteOrigin, startAccountSite, stateRequests, stopAccountSite, textIsShown, withTab,
+  answerStateWith, assertTranslated, clickLanguage, comeBackAfterAMinute, countryIsShown, linkIsShown, loggedOut, loggedOutVia, logoutCount, lookWhen,
+  noConnection, notActivated, openPage, serverError, signedOut, siteOrigin, startAccountSite, stateRequests, stopAccountSite, textIsShown, withTab,
 } from "./neuer-kundenbereich-im-browser.js";
 
 const SETTING_UP = "Deine Nummer wird eingerichtet.";
@@ -426,6 +427,39 @@ function viewTests() {
   }
 }
 
+function oldLinkTests() {
+  const visitors = [["angemeldet", account], ["abgemeldet", signedOut], ["noch nicht freigeschaltet", notActivated]];
+  for (const [address, target] of [
+    [`${PAGE}#kuendigen`, `${PAYMENT_PATH}#kuendigen`],
+    [`${PAGE}#abrechnung`, `${PAYMENT_PATH}#kundenportal`],
+    [`${PAGE}#kundenportal`, `${PAYMENT_PATH}#kundenportal`],
+  ]) {
+    for (const [who, reply] of visitors) {
+      test(`Alter Link ${address}, ${who}: Er führt auf ${target}, und „Zurück“ führt dahin, wo der Besucher vorher war`, async () => {
+        await withTab({ reply }, async (tab) => {
+          await tab.open(SIGNED_OUT_PATH);
+          await tab.open(address);
+          await tab.until(`Der Browser steht auf ${target}`, `location.pathname + location.hash === ${JSON.stringify(target)}`);
+          await tab.back(SIGNED_OUT_PATH);
+          await pause(SHORT_WAIT_MS);
+          assert.equal(await tab.evaluate("location.pathname"), SIGNED_OUT_PATH, "„Zurück“ führt wieder in die Weiterleitung");
+        });
+      });
+    }
+  }
+}
+
+function wrongOriginTests() {
+  for (const address of [`${PAGE}?quelle=mail#verbinden`, `${PAGE}/bezahlen?tarif=starter#kuendigen`, `${PAGE}/nummer?sub=pending&tarif=starter#oben`]) {
+    test(`${WEBSITE}${address}: Dort gibt es keine Anmeldung, also wechselt der Browser auf dieselbe Adresse unter ${GATEWAY}`, async () => {
+      await withTab({ onWebsite: true }, async (tab) => {
+        await tab.cdp("Page.navigate", { url: `${WEBSITE}${address}` });
+        await tab.until(`Der Browser steht auf ${GATEWAY}${address}`, `location.href === ${JSON.stringify(`${GATEWAY}${address}`)}`);
+      });
+    });
+  }
+}
+
 describe("Neuer Kundenbereich: Abstand beim Nachladen der Nummer", pollDelayTests);
 
 describe("Neuer Kundenbereich /neu/app: Nummer ohne Neuladen, übrige Zustände, Fehler, Abmelden", { skip: SKIP }, () => {
@@ -439,4 +473,6 @@ describe("Neuer Kundenbereich /neu/app: Nummer ohne Neuladen, übrige Zustände,
   failureTests();
   signOutTests();
   viewTests();
+  oldLinkTests();
+  wrongOriginTests();
 });
