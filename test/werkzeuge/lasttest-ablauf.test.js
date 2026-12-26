@@ -4,6 +4,7 @@ import { delimiter, join, resolve } from "node:path";
 import { test } from "node:test";
 
 import { neuerTempOrdner } from "../gemeinsam/temp-ordner.mjs";
+import * as reihenlage from "../helpers/lasttest-reihe.js";
 import { EREIGNISSE, GRUEN, ROT, bashSchritt, gruppe, laufendeSchritte, laeuft, runnerUmgebung, textMitAusdruecken, umgebungVon, workflow } from "../helpers/workflow-ausdruck.js";
 
 const AUSFUEHRBAR = 0o755;
@@ -95,9 +96,9 @@ test("Lasttest: er findet jeden Zweig und jeden Tag, weil der Checkout die ganze
   assert.equal(checkout.with["persist-credentials"], false, "der gemessene Code findet kein Token im ausgecheckten Repo");
 });
 
-test("Lasttest: er nutzt kein Geheimnis und keine Variable und darf im Repo nur lesen", () => {
+test("Lasttest: der Vergleich nutzt kein Geheimnis und keine Variable, und der Ablauf darf im Repo nur lesen", () => {
   const ablauf = ladeAblauf();
-  assert.doesNotMatch(JSON.stringify(ablauf), NUTZT_GEHEIMNIS_ODER_VARIABLE);
+  assert.doesNotMatch(JSON.stringify(ablauf.jobs.vergleich), NUTZT_GEHEIMNIS_ODER_VARIABLE);
   assert.deepEqual(ablauf.permissions, { contents: "read" });
   for (const job of Object.values(ablauf.jobs)) {
     assert.deepEqual(job.permissions ?? ablauf.permissions, { contents: "read" });
@@ -110,10 +111,16 @@ function gruppen(ablauf, lage) {
   return alle.map((eintrag) => gruppe(typeof eintrag === "string" ? { group: eintrag } : eintrag, lage));
 }
 
-test("Lasttest: er startet sofort, auch während ein anderer Ablauf Staging belegt", () => {
-  const lage = kontext(VON_HAND);
-  const belegt = BELEGEN_STAGING.flatMap((datei) => gruppen(workflow(datei), lage));
-  assert.ok(belegt.includes("staging-belegt"), "die Abläufe für Staging belegen eine Gruppe");
-  const eigene = gruppen(ladeAblauf(), lage);
-  assert.deepEqual(eigene.filter((name) => belegt.includes(name)), []);
-});
+const VERGLEICHE = [
+  ["von Hand", reihenlage.VON_HAND("vergleich", 1), reihenlage.VON_HAND("vergleich", 2)],
+  ["nachts", reihenlage.NACHTS(1), reihenlage.NACHTS(2)],
+];
+
+for (const [start, lage, weiterer] of VERGLEICHE) {
+  test(`Lasttest: der Vergleich ${start} startet sofort, auch während ein anderer Ablauf oder eine Reihe Staging belegt oder ein zweiter Vergleich läuft`, () => {
+    const belegt = [...BELEGEN_STAGING.flatMap((datei) => gruppen(workflow(datei), lage)), ...gruppen(ladeAblauf(), reihenlage.VON_HAND("voll")), ...gruppen(ladeAblauf(), weiterer)];
+    assert.ok(belegt.includes("staging-belegt"), "die Abläufe für Staging belegen eine Gruppe");
+    const eigene = gruppen(ladeAblauf(), lage);
+    assert.deepEqual(eigene.filter((name) => belegt.includes(name)), []);
+  });
+}
