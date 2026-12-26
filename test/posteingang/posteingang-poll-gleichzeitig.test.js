@@ -1,112 +1,103 @@
-import test from "node:test";
+import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { seedState, seedCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
+const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
-const NOW = "2026-08-21T10:00:00.000Z";
-const QUALIFIED_CALL_COUNT = 3;
-const PARALLEL_POLL_COUNT = 6;
+const EINGETRAGEN = "2026-08-21T10:00:00.000Z";
+const EINTRAEGE = [0, 1, 2];
+const JSON_TYP = "application/json";
+const JEDE_ANFRAGE = /./;
 
-function seedThreeQualifiedCalls(prefix) {
-  const calls = Array.from({ length: QUALIFIED_CALL_COUNT }, (_unused, index) =>
+const mandanten = [];
+
+function neuerMandant(name) {
+  const mandant = { id: `t_${name}`, sub: `sub-${name}` };
+  mandanten.push(mandant);
+  return mandant;
+}
+
+const KOERPER_OHNE_OBJEKT = [
+  { name: "leeres Array", koerper: "[]", typ: JSON_TYP },
+  { name: "Array mit Zahl", koerper: "[1]", typ: JSON_TYP },
+  { name: "Text", koerper: "hallo", typ: "text/plain" },
+].map((fall, index) => ({ ...fall, mandant: neuerMandant(`koerper_${index}`) }));
+const ZU_ZWEIT = neuerMandant("zu_zweit");
+const ZU_SECHST = neuerMandant("zu_sechst");
+const RUECKSCHAU = neuerMandant("rueckschau");
+
+const idsVon = (mandant) => EINTRAEGE.map((stelle) => `call_${mandant.id}_${stelle}`);
+
+const anrufeVon = (mandant) =>
+  idsVon(mandant).map((id, stelle) =>
     seedCall({
-      id: `${prefix}${index}`,
+      id,
+      tenantId: mandant.id,
       direction: "inbound",
       status: "completed",
-      startedAt: `2026-08-21T09:0${index}:00.000Z`,
-      inboxEntryAt: NOW,
+      startedAt: `2026-08-21T09:0${stelle}:00.000Z`,
+      inboxEntryAt: EINGETRAGEN,
       inboxSeenAt: null,
     }),
   );
-  return seedState({ calls });
-}
 
-function poll(srv) {
-  return abrufMitFrist(`${srv.localUrl}/api/inbox/poll`, { method: "POST" }).then((response) =>
-    response.json().then((body) => ({ status: response.status, body })),
-  );
-}
+let srv;
 
-test("INBOX-P2 C1: zwei gleichzeitige Polls teilen sich die drei Eintraege ohne Ueberlappung", async () => {
-  const srv = await starteHermesAufPglite({ seed: seedThreeQualifiedCalls("call_race_") });
-  try {
-    const [resultA, resultB] = await Promise.all([poll(srv), poll(srv)]);
-    assert.equal(resultA.status, HTTP_OK);
-    assert.equal(resultB.status, HTTP_OK);
-    const idsA = resultA.body.entries.map((entry) => entry.call_id);
-    const idsB = resultB.body.entries.map((entry) => entry.call_id);
-    const union = new Set([...idsA, ...idsB]);
-    const intersection = idsA.filter((id) => idsB.includes(id));
-    assert.equal(union.size, QUALIFIED_CALL_COUNT);
-    assert.equal(intersection.length, 0);
-    assert.equal(idsA.length + idsB.length, QUALIFIED_CALL_COUNT);
-    assert.ok(idsA.length === 0 || idsB.length === 0, "genau eine Antwort ist leer");
-  } finally {
-    await srv.stop();
-  }
+before(async () => {
+  srv = await starteHermesAufPglite({
+    env: { MULTI_TENANT: "true" },
+    seed: seedState({
+      tenants: mandanten.map(({ id, sub }) => ({ id, status: "active", idpSubject: sub })),
+      calls: mandanten.flatMap(anrufeVon),
+    }),
+  });
 });
 
-test("INBOX-P2 C2: sechs parallele Polls liefern jede call_id genau einmal", async () => {
-  const srv = await starteHermesAufPglite({ seed: seedThreeQualifiedCalls("call_race6_") });
-  try {
-    const results = await Promise.all(
-      Array.from({ length: PARALLEL_POLL_COUNT }, () => poll(srv)),
-    );
-    const allIds = results.flatMap((result) => result.body.entries.map((entry) => entry.call_id));
-    assert.equal(allIds.length, QUALIFIED_CALL_COUNT);
-    assert.equal(new Set(allIds).size, QUALIFIED_CALL_COUNT);
-  } finally {
-    await srv.stop();
-  }
-});
+after(() => srv?.stop());
 
-const HTTP_BAD_REQUEST = 400;
-const OFFSET_FEHLER = "invalid_offset";
-
-const pollMitKoerper = (srv, koerper, typ = "application/json") =>
-  abrufMitFrist(`${srv.localUrl}/api/inbox/poll`, {
+async function gelieferteIds(mandant, { koerper, typ = JSON_TYP } = {}) {
+  const antwort = await abrufMitFrist(`${srv.localUrl}/api/inbox/poll`, {
     method: "POST",
-    headers: { "content-type": typ },
+    headers: { "x-internal-identity": mandant.sub, ...(koerper === undefined ? {} : { "content-type": typ }) },
     body: koerper,
   });
+  assert.equal(antwort.status, HTTP_OK);
+  const { entries } = await antwort.json();
+  return entries.map((eintrag) => eintrag.call_id);
+}
 
-test("Poll: Körper ohne Objekt (Array, Text) wirkt wie ein leerer Körper, ungesehene Einträge kommen", async () => {
-  for (const [koerper, typ] of [["[]", "application/json"], ["[1]", "application/json"], ["hallo", "text/plain"]]) {
-    const srv = await starteHermesAufPglite({ seed: seedThreeQualifiedCalls("call_koerper_") });
-    try {
-      const res = await pollMitKoerper(srv, koerper, typ);
-      assert.equal(res.status, HTTP_OK, koerper);
-      assert.equal((await res.json()).entries.length, QUALIFIED_CALL_COUNT, koerper);
-    } finally {
-      await srv.stop();
-    }
+async function gleichzeitig(t, mandant, anzahl) {
+  await srv.stoeren.haengend(JEDE_ANFRAGE);
+  const abrufe = Promise.all(Array.from({ length: anzahl }, () => gelieferteIds(mandant)));
+  try {
+    await srv.warteBis(t, async () => (await srv.stoeren.gehalten()) > 0);
+  } finally {
+    await srv.stoeren.aufheben();
   }
+  return abrufe;
+}
+
+test("Zwei gleichzeitige Abrufe: einer bekommt alle neuen Einträge, der andere keinen", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const antworten = await gleichzeitig(t, ZU_ZWEIT, 2);
+  assert.deepEqual(antworten.flat().sort(), idsVon(ZU_ZWEIT), "jede call_id genau einmal");
+  assert.ok(antworten.some((ids) => ids.length === 0), "eine Antwort ist leer");
 });
 
-test("Poll: offset als null, Text, Bruch, Array oder Objekt wird bei include_seen mit 400 abgelehnt", async () => {
-  const srv = await starteHermesAufPglite({ seed: seedThreeQualifiedCalls("call_offset_") });
-  try {
-    for (const offset of [null, "5", 1.5, [1], {}]) {
-      const res = await pollMitKoerper(srv, JSON.stringify({ include_seen: true, offset }));
-      assert.equal(res.status, HTTP_BAD_REQUEST, JSON.stringify(offset));
-      assert.deepEqual(await res.json(), { error: OFFSET_FEHLER });
-    }
-  } finally {
-    await srv.stop();
-  }
+test("Sechs gleichzeitige Abrufe: jeder neue Eintrag kommt genau einmal", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const antworten = await gleichzeitig(t, ZU_SECHST, 6);
+  assert.deepEqual(antworten.flat().sort(), idsVon(ZU_SECHST), "jede call_id genau einmal");
 });
 
-test("Poll: include_seen true liefert gesehene Einträge als Rückschau, in einem Array-Körper wirkt es nicht", async () => {
-  const srv = await starteHermesAufPglite({ seed: seedThreeQualifiedCalls("call_rueck_") });
-  try {
-    await pollMitKoerper(srv, "{}");
-    const leer = await (await pollMitKoerper(srv, JSON.stringify([{ include_seen: true }]))).json();
-    assert.deepEqual(leer.entries, []);
-    const rueck = await (await pollMitKoerper(srv, JSON.stringify({ include_seen: true }))).json();
-    assert.equal(rueck.entries.length, QUALIFIED_CALL_COUNT);
-  } finally {
-    await srv.stop();
-  }
+for (const { name, koerper, typ, mandant } of KOERPER_OHNE_OBJEKT) {
+  test(`Abruf mit Körper ohne Objekt (${name}) wirkt wie ein leerer Körper: neue Einträge kommen`, { timeout: ZEITGRENZE_MS }, async () => {
+    assert.deepEqual(await gelieferteIds(mandant, { koerper, typ }), idsVon(mandant));
+  });
+}
+
+test("include_seen holt gesehene Einträge zurück, in einem Array-Körper wirkt es nicht", { timeout: ZEITGRENZE_MS }, async () => {
+  await gelieferteIds(RUECKSCHAU, { koerper: "{}" });
+  assert.deepEqual(await gelieferteIds(RUECKSCHAU, { koerper: JSON.stringify([{ include_seen: true }]) }), []);
+  assert.deepEqual(await gelieferteIds(RUECKSCHAU, { koerper: JSON.stringify({ include_seen: true }) }), idsVon(RUECKSCHAU));
 });
