@@ -5,10 +5,11 @@ import { exit } from "node:process";
 import { erzeugeAnthropic } from "./anthropic.mjs";
 import { erzeugeElevenlabs } from "./elevenlabs.mjs";
 import { erzeugeExa } from "./exa.mjs";
-import { einstellbareWerte, erzeugeEinstellungsWeg, liesEinstellungen, ungueltigeNamen, wirksameWerte } from "./einstellungen.mjs";
+import { einstellbareWerte, erzeugeEinstellungsWeg, liesEinstellungen, wirksameWerte } from "./einstellungen.mjs";
 import { antworteJson, HTTP_FEHLER, HTTP_NICHT_BERECHTIGT, HTTP_NICHT_UMGESETZT, HTTP_OK, HTTP_ZU_GROSS, passtAufWege, wartePause } from "./hilfe.mjs";
 import { erzeugeStripe } from "./stripe.mjs";
 import { erzeugeTelnyx } from "./telnyx.mjs";
+import { erzeugeVerzoegerung } from "./verzoegerung.mjs";
 import { erzeugeWorkos } from "./workos.mjs";
 
 const STATUS_PFAD = "/status";
@@ -97,8 +98,9 @@ function messeCpu(cpuAnzahl) {
 
 function erzeugeBehandlung(umgebung) {
   const werte = wirksameWerte(umgebung);
+  const verzoegerung = erzeugeVerzoegerung(werte);
   const elevenlabs = erzeugeElevenlabs(umgebung, werte);
-  const DIENSTE = [erzeugeEinstellungsWeg(werte), erzeugeTelnyx(umgebung, { elevenlabs, werte }), elevenlabs, erzeugeAnthropic(umgebung), erzeugeWorkos(umgebung), erzeugeStripe(umgebung), erzeugeExa()].map((dienst) => ({ ...dienst, passt: passtAufWege(dienst.wege) }));
+  const DIENSTE = [erzeugeEinstellungsWeg(werte, verzoegerung), erzeugeTelnyx(umgebung, { elevenlabs, werte }), elevenlabs, erzeugeAnthropic(umgebung), erzeugeWorkos(umgebung), erzeugeStripe(umgebung), erzeugeExa()].map((dienst) => ({ ...dienst, passt: passtAufWege(dienst.wege) }));
   const unbekannt = erzeugeZaehlung();
   const offen = { anzahl: 0 };
   const cpu = messeCpu(werte.cpuAnzahl);
@@ -129,14 +131,15 @@ function erzeugeBehandlung(umgebung) {
     const zugangsArt = dienst.zugang?.(anfrage.method, pfad);
     if (zugangsArt && !zugangGueltig(zugangsArt, anfrage.headers, umgebung.ERSATZ_ZUGANG))
       return antworteJson(antwort, HTTP_NICHT_BERECHTIGT, { fehler: "Zugang fehlt oder ist falsch" });
-    const behandle = (roh) => dienst.behandle({ methode: anfrage.method, anfrage, antwort, pfad, abfrage: new URL(anfrage.url, "http://ersatz").searchParams, roh, nichtUmgesetzt: () => nichtUmgesetzt({ anfrage, antwort, pfad }) });
+    const behandle = (roh, restMs) => dienst.behandle({ methode: anfrage.method, anfrage, antwort, pfad, abfrage: new URL(anfrage.url, "http://ersatz").searchParams, roh, restMs, nichtUmgesetzt: () => nichtUmgesetzt({ anfrage, antwort, pfad }) });
     const nachWartezeit = async (roh) => {
-      if (!pfad.startsWith(HILFSVORSATZ)) {
-        await wartePause(werte.wartezeitMs[dienst.name]);
-        if (antwort.destroyed) return;
-        if (Math.random() * PROZENT < werte.fehlerquote) return dienst.fehler(antwort);
-      }
-      behandle(roh);
+      if (pfad.startsWith(HILFSVORSATZ)) return behandle(roh);
+      const wartezeitMs = verzoegerung.naechsteMs(dienst.name, anfrage.method, pfad);
+      const scheitert = Math.random() * PROZENT < werte.fehlerquote;
+      if (!scheitert && dienst.beginntSofort?.(pfad)) return behandle(roh, wartezeitMs);
+      await wartePause(wartezeitMs);
+      if (antwort.destroyed) return;
+      return scheitert ? dienst.fehler(antwort) : behandle(roh);
     };
     return liesKoerper(anfrage, {
       zuGross: () => {
@@ -170,7 +173,6 @@ if (!einstellungen.ERSATZ_ZUGANG) bricheAb("ERSATZ_ZUGANG");
 if (!einstellungen.ERSATZ_STRIPE_GEHEIMNIS) bricheAb("ERSATZ_STRIPE_GEHEIMNIS");
 const port = einstellungen.PORT ? Number(einstellungen.PORT) : Number.NaN;
 if (!Number.isInteger(port) || port < 0) bricheAb("PORT");
-for (const name of ungueltigeNamen(einstellungen)) bricheAb(name);
 const server = http.createServer();
 server.listen(port, () => {
   const belegt = server.address().port;

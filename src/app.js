@@ -34,7 +34,6 @@ import { makeBillingRoutes } from "./routes/api-billing.ts";
 import { makeCallRoutes } from "./anrufe/routen/api-calls.ts";
 import { makeOnboardRoutes } from "./kundenkonto/routen/api-onboard.js";
 import { makeDeployInfoRoutes } from "./routes/api-deploy-info.js";
-import { anrufeAbgleichen } from "./anrufe/anruf-abgleich.ts";
 import { sendBootstrapAlertSms, sendeVorfall } from "./anrufe/eingang.ts";
 import { makeInternAnrufeLaufendRoutes } from "./routes/intern-anrufe-laufend.js";
 import { makeInternAnrufpauseRoutes } from "./routes/intern-anrufpause.js";
@@ -340,7 +339,6 @@ export async function buildApp(deps) {
     store,
     audit,
     callFinish,
-    leseGespraech,
     lifecycle,
     provisioning,
     ttsStore,
@@ -391,7 +389,6 @@ export async function buildApp(deps) {
         messaging,
         sendeAlarm: sendBootstrapAlertSms,
         sendeVorfall,
-        anrufAbschluss: { abgleichen: anrufeAbgleichen, leseGespraech, wege: { finishCall: callFinish.finishCall, terminateAndBillCall, billThunk } },
       });
     });
   }

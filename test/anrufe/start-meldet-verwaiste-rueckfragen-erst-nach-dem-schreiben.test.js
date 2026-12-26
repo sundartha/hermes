@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { FREMDER_ANRUF, LESEN_VOR_DEN_RUECKFRAGEN, MANDANT, startMitDatenbank } from "./2973-h7b-start-helfer.js";
+import { FREMDER_ANRUF, MANDANT, startMitDatenbank } from "./2973-h7b-start-helfer.js";
 
 const BOOT_MELDUNG = "[boot] verwaiste Rueckfragen geschlossen:";
 const ZEILE_IM_MOMENT_DER_MELDUNG_SQL = `SELECT set_config('app.current_tenant', '${MANDANT}', false);
@@ -13,7 +13,7 @@ test("6759 Boot: eine noch lebende Rueckfrage eines Anrufs, den nur die Datenban
     if (text.startsWith(BOOT_MELDUNG)) zeileBeiDerMeldung = db.exec(ZEILE_IM_MOMENT_DER_MELDUNG_SQL);
   };
 
-  const { fehler, meldungen } = await startMitDatenbank(Infinity, LESEN_VOR_DEN_RUECKFRAGEN + 1, { rueckfrageImGespraech: true, beiMeldung });
+  const { fehler, meldungen } = await startMitDatenbank({ neuerAnruf: true, rueckfrageImGespraech: true, beiMeldung });
 
   assert.equal(fehler, undefined);
   assert.ok(

@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { GESPRAECH_HOECHSTENS_MS } from "./einstellungen.mjs";
 import { erzeugeConvaiPfade } from "./elevenlabs-pfade.mjs";
-import { antworteJson, HOECHSTENS_EINTRAEGE, HTTP_FEHLER, HTTP_NICHT_GEFUNDEN, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE, jsonVon, musterVon, weg } from "./hilfe.mjs";
+import { antworteJson, HOECHSTENS_EINTRAEGE, HTTP_FEHLER, HTTP_NICHT_GEFUNDEN, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE, jsonVon, musterVon, wartePause, weg } from "./hilfe.mjs";
 
 const TTS_VORSATZ = "/v1/text-to-speech/";
 const CONVAI_VORSATZ = "/v1/convai/";
@@ -13,6 +13,8 @@ const KONVERSATIONEN_PFAD = "/v1/convai/conversations";
 const STANDARD_SEITE = 30;
 const BEHALTEN_MS = 600_000;
 const AUDIO_BYTES = 200_000;
+const TON = Buffer.alloc(AUDIO_BYTES, 1);
+const ERSTES_TONSTUECK_BYTES = 4096;
 const MS_JE_SEKUNDE = 1000;
 const STREUUNG_UNTEN = 0.5;
 const STREUUNG_SPANNE = 1;
@@ -109,9 +111,11 @@ export function erzeugeElevenlabs(umgebung, werte) {
     if (gespraech && variablen && typeof variablen === "object") Object.assign(gespraech, { variablen });
   };
   const verwirf = (kennung) => gespraeche.delete(kennung);
-  const tts = (antwort) => {
+  const tts = async (antwort, restMs) => {
     antwort.writeHead(HTTP_OK, { "content-type": "audio/mpeg" });
-    antwort.end(Buffer.alloc(AUDIO_BYTES, 1));
+    antwort.write(TON.subarray(0, ERSTES_TONSTUECK_BYTES));
+    await wartePause(restMs);
+    if (!antwort.destroyed) antwort.end(TON.subarray(ERSTES_TONSTUECK_BYTES));
   };
   const liesGespraech = (pfad, antwort, anfrage) => {
     const schluessel = anfrage.headers["xi-api-key"];
@@ -154,6 +158,7 @@ export function erzeugeElevenlabs(umgebung, werte) {
   const gespraechsPfad = (methode, pfad) => KONVERSATION_MUSTER.test(pfad) && (methode === "GET" || methode === "DELETE");
   return {
     name: "elevenlabs",
+    beginntSofort: (pfad) => pfad.startsWith(TTS_VORSATZ),
     dauerFuerGespraech: dauern.verbrauche,
     fehler: (antwort) => antworteJson(antwort, HTTP_FEHLER, { detail: { status: "ersatz_fehler", message: "Ersatz: erfundener Fehler" } }),
     starteGespraech,
@@ -170,7 +175,7 @@ export function erzeugeElevenlabs(umgebung, werte) {
     behandle(aufruf) {
       const { methode, pfad, abfrage, antwort } = aufruf;
       if (pfad === DAUER_PFAD) return meldeDauer(dauern, aufruf.roh, antwort);
-      if (pfad.startsWith(TTS_VORSATZ)) return tts(antwort);
+      if (pfad.startsWith(TTS_VORSATZ)) return tts(antwort, aufruf.restMs);
       if (pfad === KONVERSATIONEN_PFAD) return liste(abfrage, antwort);
       if (!gespraechsPfad(methode, pfad)) return convai.behandle(aufruf);
       return methode === "DELETE" ? loesche(pfad, antwort) : liesGespraech(pfad, antwort, aufruf.anfrage);
