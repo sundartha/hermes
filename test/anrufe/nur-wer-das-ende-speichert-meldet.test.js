@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
-import { andereInstanzSpeichertEndeZuerst } from "./datenbank-stoerung.js";
+import { andereInstanzSpeichertEndeZuerst, erstesLesenNachDemEndeScheitert } from "./datenbank-stoerung.js";
 import { GESCHEITERT, LAEUFT_NOCH, folgenVon, meldeLeitungAufgelegt, meldeRueckfall, werkzeug } from "./gespraech-nach-auflegen.js";
 import { VORSPANN_ZUSTAND_SQL, calleeVon, elVon } from "./leitung-nachfrage-attrappe.js";
 import { eingehend, endeVon, endstatus, starteWelt, verbunden, warte } from "./welt-nach-auflegen.js";
@@ -244,5 +244,14 @@ test("beendet Hermes einen Anruf, weil die Übergabe an ElevenLabs scheiterte, m
   const { status, grund } = await endeVon(welt, id);
   assert.deepEqual({ status, grund }, { status: "failed", grund: UEBERGABE_GESCHEITERT });
   assert.equal(await endstatus(welt, id), HTTP_OK);
+  await erwarteEinmalAbgeschlossen(t, id);
+});
+
+test("kann Hermes einen Anruf gleich nach dem gespeicherten Ende einmal nicht lesen, bekommt der Kunde seine Meldung trotzdem, denn kein anderer Auslöser holt sie nach", GRENZE, async (t) => {
+  const id = await nichtVerbunden("call_nach_ende_nicht_lesbar");
+  const stoerung = await erstesLesenNachDemEndeScheitert(welt.srv.sql, id);
+  t.after(() => stoerung.beheben());
+  await legtAuf(calleeVon)(id);
+  await warte(t, welt, { worauf: `das Lesen von ${id} nach dem Ende ist gescheitert`, bis: async () => (await stoerung.versuche()) > 0 });
   await erwarteEinmalAbgeschlossen(t, id);
 });

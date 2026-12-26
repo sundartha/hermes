@@ -6,6 +6,7 @@ import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/begriffe/anru
 import { DOMESTIC_TEST_NUMBER, EL_INBOUND_ACCESS_BOOT_ENV, seedCall, seedState, seedLaufenderAnruf } from "../helpers.js";
 import { makeJsonMessage, text } from "../anthropic-sse-fixtures.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
+import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { initInhaltFuer, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { elInboundInitSpawnEnv, initBindungsKoerper, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
@@ -91,8 +92,8 @@ const ANGENOMMEN = "2026-01-01T00:00:00.000Z";
 const BEENDETER_ANRUF = "anrufende_eine_lesung";
 const AUFBEWAHRUNG = Object.freeze({ RETENTION_DAYS: "3650" });
 
-const beendeterEingang = (summary) =>
-  seedLaufenderAnruf({
+const laufenderEingang = (summary) =>
+  mitGespraech(seedLaufenderAnruf({
     id: BEENDETER_ANRUF,
     direction: "inbound",
     from: "+4915112345678",
@@ -102,7 +103,7 @@ const beendeterEingang = (summary) =>
       { role: "caller", text: "Guten Tag, ich moechte gerne einen Termin vereinbaren.", at: ANGENOMMEN },
       { role: "caller", text: "Am Donnerstag um zehn Uhr waere mir recht.", at: ANGENOMMEN },
     ],
-  });
+  }));
 
 const beendeterAnrufImSpeicher = async (srv) => (await srv.leseSpeicher()).calls.find((call) => call.id === BEENDETER_ANRUF);
 
@@ -136,9 +137,11 @@ for (const [fall, vorlaeufig] of ENDE_MIT_ZUSAMMENFASSUNG) {
       res.setHeader("content-type", "application/json");
       res.end(JSON.stringify(makeJsonMessage("msg_eine_lesung")([text(JSON.stringify({ summary: "Termin am Donnerstag.", actionItems: [] }))])));
     });
+    const anruf = laufenderEingang(vorlaeufig);
+    const gespraeche = await starteFertigeGespraeche([anruf]);
     try {
       await mitHermes(
-        { env: { ...AUFBEWAHRUNG, ANTHROPIC_BASE_URL: modell.url, ANTHROPIC_API_KEY: "test-eine-lesung-key" }, seed: seedState({ calls: [beendeterEingang(vorlaeufig)] }) },
+        { env: { ...AUFBEWAHRUNG, ...gespraeche.env, ANTHROPIC_BASE_URL: modell.url, ANTHROPIC_API_KEY: "test-eine-lesung-key" }, seed: seedState({ calls: [anruf] }) },
         async (srv) => {
           assert.equal(await kundenlesungenBeimAnrufEnde(t, srv), 1, WEITERE_LESUNG);
           assert.equal((await beendeterAnrufImSpeicher(srv)).summary, "Termin am Donnerstag.", "Gegenprobe: das Sprachmodell hat die Zusammenfassung geschrieben");
@@ -146,6 +149,7 @@ for (const [fall, vorlaeufig] of ENDE_MIT_ZUSAMMENFASSUNG) {
       );
     } finally {
       await modell.close();
+      await gespraeche.close();
     }
   });
 }

@@ -83,7 +83,9 @@ function modellAntwort(text) {
 
 const zielUrteil = (call, parsed) => (anbieterAbbruchAus(call.failureReason) ? false : (parsed.objective_achieved ?? "unclear"));
 
-export async function summarizeCall(call, kunde) {
+const aufgabenAus = ({ actionItems }) => (Array.isArray(actionItems) ? actionItems.filter((text) => typeof text === "string" && text.trim()) : []);
+
+export async function summarizeCall(call, kunde, { imPosteingang = false } = {}) {
   const ctx = kunde ?? (await store.tenantContext(call.tenantId));
   const settings = ctx.settings;
   const owner = ctx.ownerName;
@@ -124,7 +126,8 @@ export async function summarizeCall(call, kunde) {
       summary: parsed.summary,
       objectiveAchieved,
       result,
-      actionItems: Array.isArray(parsed.actionItems) ? parsed.actionItems.filter((text) => typeof text === "string" && text.trim()) : [],
+      actionItems: aufgabenAus(parsed),
+      imPosteingang,
     });
   } catch (fehler) {
     throw new Error(`Zusammenfassung und Ergebnis speichern fehlgeschlagen: ${fehler.message}`, { cause: fehler });

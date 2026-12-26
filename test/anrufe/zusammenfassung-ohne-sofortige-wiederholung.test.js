@@ -3,6 +3,8 @@ import { EventEmitter, once } from "node:events";
 import http from "node:http";
 import { after, test } from "node:test";
 
+import { nimmAnrufMitGespraechAn, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
+
 const HTTP_OK = 200;
 const HTTP_SERVICE_UNAVAILABLE = 503;
 const ZEITGRENZE_MS = 120_000;
@@ -43,15 +45,19 @@ function antworteVoruebergehendGestoert(res) {
 }
 
 const modell = await starteHaltendeAttrappe();
+const gespraeche = await starteFertigeGespraeche();
+after(() => gespraeche.close());
 
 Object.assign(process.env, {
   ELEVENLABS_OUTBOUND_ENABLED: "false",
   PRECALL_BRIEFING_ENABLED: "false",
   LLM_BACKOFF_MS: String(GRUNDWARTEZEIT_MS),
+  ...gespraeche.env,
 });
 
 const { BASE_ENV } = await import("../helpers.js");
 BASE_ENV.ANTHROPIC_BASE_URL = modell.url;
+BASE_ENV.ELEVENLABS_API_BASE = gespraeche.env.ELEVENLABS_API_BASE;
 BASE_ENV.METRICS_ENABLED = "true";
 const { starteHermesMitPglite } = await import("../abrechnung/server-mit-testdatenbank.js");
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "", ohneStartanruf: true });
@@ -74,15 +80,19 @@ function protokollMitschreiben(t) {
 async function beendeterAnruf(hermes) {
   await hermes.anmelden();
   const tenantId = await hermes.betreiberDarfAnrufen();
-  const call = store.createCall({ direction: "outbound", from: "+4915112345678", to: "+4915199999999", goal: "Termin", tenantId, provider: "telnyx" });
-  await store.persistCall(call.id);
-  await store.markAnswered(call.id);
-  await store.addTranscript(call.id, "agent", "Guten Tag, ich rufe wegen eines Termins an.");
-  await store.addTranscript(call.id, "caller", "Donnerstag um zehn passt.");
+  const call = await nimmAnrufMitGespraechAn({
+    store,
+    gespraeche,
+    angaben: { direction: "outbound", from: "+4915112345678", to: "+4915199999999", goal: "Termin", tenantId },
+    transcript: [
+      { role: "agent", text: "Guten Tag, ich rufe wegen eines Termins an." },
+      { role: "caller", text: "Donnerstag um zehn passt." },
+    ],
+  });
   return call.id;
 }
 
-test("#8555 K4.4: nach einem voruebergehenden Fehler bei der Zusammenfassung stellt Hermes beim Abschluss keinen Wecker fuer einen zweiten Versuch, sondern laesst das Nachholen dem Minutenlauf: genau eine Modellanfrage, das Transkript bleibt", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("#8555 K4.4: nach einem voruebergehenden Fehler bei der Zusammenfassung fragt Hermes das Sprachmodell nicht sofort noch einmal: genau eine Modellanfrage, das Transkript bleibt fuer den spaeteren Versuch", { timeout: ZEITGRENZE_MS }, async (t) => {
   const hermes = laufendesHermes();
   const callId = await beendeterAnruf(hermes);
   const protokoll = protokollMitschreiben(t);
@@ -102,12 +112,12 @@ test("#8555 K4.4: nach einem voruebergehenden Fehler bei der Zusammenfassung ste
   await antwort.arrayBuffer();
   await warteBis(t, { quellen: [protokoll.neu] }, () => protokoll.zeilen.some((zeile) => zeile.startsWith("[summary]")));
 
-  assert.equal(anfragen + modell.offen(), 1, "beim Abschluss fragt Hermes das Sprachmodell genau einmal");
+  assert.equal(anfragen + modell.offen(), 1, "nach dem Auflegen fragt Hermes das Sprachmodell genau einmal");
   const gestellteWecker = wecker.mock.calls.map((aufruf) => aufruf.arguments[1]);
   assert.deepEqual(
     gestellteWecker.filter((ms) => ms === WARTEZEIT_VOR_DEM_ZWEITEN_VERSUCH_MS),
     [],
-    "kein Wecker fuer einen zweiten Versuch (Math.floor(0.5 * 2746) = 1373 ms); den naechsten Versuch macht der Minutenlauf",
+    "kein Wecker fuer einen zweiten Versuch (Math.floor(0.5 * 2746) = 1373 ms); der naechste Versuch kommt fruehestens nach Minuten",
   );
   const zeilen = await store.leseCallUngebunden(callId);
   assert.equal(zeilen.transcript.length, 2, "das Transkript bleibt fuer den naechsten Versuch");

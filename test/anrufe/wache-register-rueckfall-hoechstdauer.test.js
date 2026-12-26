@@ -276,7 +276,6 @@ test("Wache-Register (2): ein eigener Anruf, der nach dem Eintragen abgehoben wi
 const EL_EINGANG_PROFIL = "telnyx_inbound_el_convai";
 const GEBUNDEN_AM = "2026-12-10T12:00:00.000Z";
 const BRUECKE_AM = "2026-12-10T12:00:01.000Z";
-const NACHLAUF_AM = "2026-12-10T12:00:02.000Z";
 const RUECKFALL_AM = "2026-12-10T12:00:03.000Z";
 const BEENDET_AM = "2026-12-10T12:00:04.000Z";
 
@@ -341,7 +340,7 @@ test("Wache-Register (7): ein bestätigter Schreiber an einem nur gelesenen frem
   assert.equal(bewachteKennungen().includes(id), false);
 });
 
-test("Wache-Register (8): das Register führt Kostenprofil, Bindung, Brücke, Nachlauf und Rückfall nach bestätigtem Schreiben nach und hält nur Felder der Feldliste", async () => {
+test("Wache-Register (8): das Register führt Kostenprofil, Bindung, Brücke und Rückfall nach bestätigtem Schreiben nach und hält nur Felder der Feldliste", async () => {
   const call = await bestaetigterEigenerAnruf();
   const konversation = "conv_wache_nachgefuehrt";
   await store.recordCostProfile(call.id, EL_EINGANG_PROFIL);
@@ -351,12 +350,10 @@ test("Wache-Register (8): das Register führt Kostenprofil, Bindung, Brücke, Na
   const eintragNachBindung = () => store.bewachteAnrufe().find((eintrag) => eintrag.id === call.id);
   assert.equal(eintragNachBindung().elevenlabsConversationId, konversation, "die bestätigte Bindung steht im Register");
   await store.recordBridgedAt(call.id, BRUECKE_AM);
-  await store.markInboundElNachlaufStarted(call.id, NACHLAUF_AM);
   await store.markInboundElFallback(call.id, RUECKFALL_AM);
   const eintrag = eintragNachBindung();
   assert.equal(eintrag.costProfile, EL_EINGANG_PROFIL);
   assert.equal(eintrag.bridgedAt, BRUECKE_AM);
-  assert.equal(eintrag.elNachlaufStartedAt, NACHLAUF_AM);
   assert.equal(eintrag.elFallbackAt, RUECKFALL_AM);
   assert.equal(eintrag.tenantId, MANDANT);
   assert.equal(eintrag.to, ZIEL);

@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
 import { ergebnisZustand } from "../../src/anrufe/ergebnis-zustand.ts";
+import { LOCALES } from "../../src/i18n/locales.ts";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { makeJsonMessage, text } from "../anthropic-sse-fixtures.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { seedState, seedLaufenderAnruf } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
@@ -110,7 +112,7 @@ const modellAntwort = makeJsonMessage("msg_4059");
 const marke = (name) => `Auftrag ${name}.`;
 
 function anrufZu(name, fall) {
-  return seedLaufenderAnruf({
+  return mitGespraech(seedLaufenderAnruf({
     id: `call_${name}`,
     tenantId: TENANT,
     goal: marke(name),
@@ -119,10 +121,11 @@ function anrufZu(name, fall) {
     from: ANRUFER,
     to: ZIEL,
     transcript: fall.transcript.map((zeile) => ({ ...zeile, at: ANGENOMMEN_UM })),
-  });
+  }));
 }
 
 let modell;
+let gespraeche;
 let srv;
 let stand;
 
@@ -139,14 +142,17 @@ before(async (t) => {
   });
   const abbruch = {
     ...anrufZu(ABBRUCH, { transcript: NUR_AGENT }),
+    elevenlabsConversationId: null,
     status: "active",
     answeredAt: isoVor(ANRUF_VOR_S),
     endedAt: null,
   };
   const ohneText = anrufZu(OHNE_MODELL_TEXT, OHNE_TEXT_FALL);
   const calls = [...Object.entries(FAELLE).map(([name, fall]) => anrufZu(name, fall)), abbruch, ohneText];
+  gespraeche = await starteFertigeGespraeche(calls);
   srv = await starteHermesAufPglite({
     env: {
+      ...gespraeche.env,
       ANTHROPIC_BASE_URL: modell.url,
       ANTHROPIC_API_KEY: "test-4059-key",
     },
@@ -175,6 +181,7 @@ before(async (t) => {
 after(async () => {
   await srv?.stop();
   await modell?.close();
+  await gespraeche?.close();
 });
 
 const anrufVon = (name) => stand.calls.find((c) => c.id === `call_${name}`);
@@ -189,7 +196,9 @@ for (const [name, fall] of Object.entries(FAELLE)) {
     assert.equal(anrufVon(name).summary ?? null, zusammenfassung, `die gespeicherte Zusammenfassung traegt keinen angehaengten Satz: ${anrufVon(name).summary}`);
     const ergebnis = ergebnisZustand({ ...anrufVon(name), transcript: fall.transcript });
     assert.deepEqual([ergebnis.result_state, ergebnis.result_reason], fall.zustand);
-    const meldung = hinweisVon(name).body;
+    const { title: titel, body: meldung } = hinweisVon(name);
+    const texte = LOCALES[fall.sprache ?? "de"] ?? LOCALES.en;
+    assert.equal(titel, texte.postCall.summaryTitle, "der Titel steht in der Sprache des Anrufs");
     if (zusammenfassung !== null) assert.equal(meldung, `${kopf}: ${zusammenfassung}`, `die Benachrichtigung traegt keinen angehaengten Satz: ${meldung}`);
     assert.ok(meldung.startsWith(kopf), meldung);
     if (fall.satz) assert.ok(!meldung.includes(fall.satz), `die Benachrichtigung traegt keinen angehaengten Grundsatz: ${meldung}`);
