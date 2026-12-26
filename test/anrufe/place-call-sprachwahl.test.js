@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
-import { test } from "node:test";
+import { after, before, describe, it, test } from "node:test";
 
 import { assertEroeffnungGeprueft } from "../../src/elevenlabs/eroeffnungs-waechter.ts";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { disclosurePrefixFor } from "../../src/i18n/locales.ts";
-import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { TELNYX_TEST_OWNER_NUMBER, TELNYX_TEST_PEER_NUMBER, seedState } from "../helpers.js";
+import { TELNYX_TEST_PEER_NUMBER, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
 const { callLocaleOf } = elevenlabsOutbound();
@@ -19,39 +18,26 @@ const HTTP_BAD_REQUEST = 400;
 const OBJECTIVE = "Termin vereinbaren (P4a)";
 const FR_TARGET = "+33612345678";
 
-const VORSPANN_ENV = Object.freeze({
-  ELEVENLABS_OUTBOUND_ENABLED: "true",
-  ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true",
-  ELEVENLABS_OUTBOUND_VORSPANN: "true",
-  ELEVENLABS_RESULT_POLL_MS: "150",
+const ANZAHL_ANRUFE = 8;
+const mandanten = vorspannMandanten({ kennung: "sprachwahl", anzahl: ANZAHL_ANRUFE, angaben: { ownerName: "Erika Beispiel" } });
+let srv;
+
+before(async () => {
+  srv = await starteHermesAufPglite({
+    env: { ELEVENLABS_OUTBOUND_ENABLED: "true", ...mandanten.env },
+    seed: seedState(mandanten.saat),
+  });
 });
 
-function seedOwnerDe() {
-  return seedState({
-    tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }],
-  });
-}
-
-async function withVorspann(run) {
-  const srv = await starteHermesAufPglite({
-    env: { ...VORSPANN_ENV },
-    seed: seedOwnerDe(),
-    ownerNumber: TELNYX_TEST_OWNER_NUMBER,
-  });
-  try {
-    return await run({ srv });
-  } finally {
-    await srv.stop();
-  }
-}
+after(() => srv?.stop());
 
 const eroeffnungssatzFuer = (language) =>
   language === "fr" ? `Voici l'objet de mon appel : ${OBJECTIVE}.` : `Es geht um Folgendes: ${OBJECTIVE}.`;
 
-function placeCall(srv, { to = TELNYX_TEST_PEER_NUMBER, language } = {}) {
+function placeCall(kunde, { to = TELNYX_TEST_PEER_NUMBER, language } = {}) {
   return abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...kunde.kopf },
     body: JSON.stringify({
       to,
       objective: OBJECTIVE,
@@ -61,103 +47,93 @@ function placeCall(srv, { to = TELNYX_TEST_PEER_NUMBER, language } = {}) {
   });
 }
 
-async function vorspannInit(srv, optionen) {
-  const res = await placeCall(srv, optionen);
+async function rufeAn(kunde, optionen) {
+  const res = await placeCall(kunde, optionen);
   const antwort = await res.text();
   assert.equal(res.status, HTTP_OK, antwort);
-  return initInhaltAufPglite(srv, { callId: JSON.parse(antwort).callId });
+  return JSON.parse(antwort).callId;
 }
 
-const outboundCall = async (srv) => (await srv.leseSpeicher()).calls.find((call) => call.direction === "outbound");
-const wahlen = (srv) => srv.vorspannAttrappe.pfade.filter((pfad) => pfad === "/v2/calls");
+const vorspannInit = async (kunde, optionen) => initInhaltAufPglite(srv, { callId: await rufeAn(kunde, optionen) });
+
+const anrufeVon = async (kunde) => (await srv.leseSpeicher()).calls.filter(({ tenantId }) => tenantId === kunde.id);
+const sprachenDerAnrufe = async (kunde) => (await anrufeVon(kunde)).map(({ language }) => language);
+
+function wahlenVon(kunde) {
+  const { e164 } = mandanten.saat.numbers.find(({ tenantId }) => tenantId === kunde.id);
+  return srv.vorspannAttrappe.waehlaufrufe.filter(({ from }) => from === e164);
+}
 
 describe("P4a-A: der Sprachwunsch ueber die echte HTTP-Route", () => {
   it("P4a-A1: language:'fr' auf ein DE-Ziel -> 200, call.language=fr, agent.language=fr", async () => {
-    await withVorspann(async ({ srv }) => {
-      const res = await placeCall(srv, { language: "fr" });
-      const antwort = await res.text();
-      assert.equal(res.status, HTTP_OK, antwort);
-      assert.equal(wahlen(srv).length, 1);
-      const inhalt = await initInhaltAufPglite(srv, { callId: JSON.parse(antwort).callId });
-      assert.equal((await outboundCall(srv)).language, "fr");
-      assert.equal(inhalt.conversation_config_override.agent.language, "fr");
-    });
+    const kunde = mandanten.naechster();
+    const callId = await rufeAn(kunde, { language: "fr" });
+    assert.equal(wahlenVon(kunde).length, 1);
+    const inhalt = await initInhaltAufPglite(srv, { callId });
+    assert.deepEqual(await sprachenDerAnrufe(kunde), ["fr"]);
+    assert.equal(inhalt.conversation_config_override.agent.language, "fr");
   });
 
-  it("P4a-A2: derselbe Anruf spricht die Offenlegung DEUTSCH, nicht franzoesisch (Abnahme 2)", async () => {
-    await withVorspann(async ({ srv }) => {
-      const inhalt = await vorspannInit(srv, { language: "fr" });
-      const eroeffnung = inhalt.dynamic_variables.eroeffnung_gesagt;
-      assert.equal(inhalt.conversation_config_override.agent.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
-      assert.equal(typeof eroeffnung, "string");
-      assert.match(eroeffnung, /assistant IA/, `eroeffnung_gesagt nennt die KI nicht auf franzoesisch: ${JSON.stringify(eroeffnung)}`);
-      assert.ok(!eroeffnung.includes("KI-Assistent"), "die Eroeffnung darf kein deutsches Offenlegungs-Fragment tragen");
-    });
+  it("P4a-A2: derselbe Anruf spricht die Offenlegung FRANZOESISCH, nicht deutsch", async () => {
+    const inhalt = await vorspannInit(mandanten.naechster(), { language: "fr" });
+    const eroeffnung = inhalt.dynamic_variables.eroeffnung_gesagt;
+    assert.equal(inhalt.conversation_config_override.agent.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
+    assert.equal(typeof eroeffnung, "string");
+    assert.match(eroeffnung, /assistant IA/, `eroeffnung_gesagt nennt die KI nicht auf franzoesisch: ${JSON.stringify(eroeffnung)}`);
+    assert.ok(!eroeffnung.includes("KI-Assistent"), "die Eroeffnung darf kein deutsches Offenlegungs-Fragment tragen");
   });
 
-  it("P4a-A3: 'zz' und 'pt' werden mit 400 unsupported_language abgelehnt - kein Anruf, kein Datensatz", async () => {
-    await withVorspann(async ({ srv }) => {
-      const vorAnzahl = (await srv.leseSpeicher()).calls.length;
-      for (const code of ["zz9", "p"]) {
-        const res = await placeCall(srv, { language: code });
-        assert.equal(res.status, HTTP_BAD_REQUEST, `code=${code}`);
-        const json = await res.json();
-        assert.equal(json.code, "invalid_language");
-      }
-      assert.equal((await srv.leseSpeicher()).calls.length, vorAnzahl);
-      assert.equal(wahlen(srv).length, 0);
-    });
+  it("P4a-A3: 'zz9' und 'p' werden mit 400 invalid_language abgelehnt - kein Datensatz, keine Wahl", async () => {
+    const kunde = mandanten.naechster();
+    for (const code of ["zz9", "p"]) {
+      const res = await placeCall(kunde, { language: code });
+      assert.equal(res.status, HTTP_BAD_REQUEST, `code=${code}`);
+      assert.equal((await res.json()).code, "invalid_language");
+    }
+    assert.equal((await anrufeVon(kunde)).length, 0);
+    assert.equal(wahlenVon(kunde).length, 0);
   });
 
-  it("P4a-A4: 'DE' wird als 'de' akzeptiert (Gross-/Kleinschreibung), 'de-DE' wird abgelehnt (kein Regions-Kuerzen)", async () => {
-    await withVorspann(async ({ srv }) => {
-      const gross = await placeCall(srv, { language: "DE" });
-      assert.equal(gross.status, HTTP_OK, JSON.stringify(await gross.json()));
-      assert.equal((await outboundCall(srv)).language, "de");
-
-      const region = await placeCall(srv, { to: FR_TARGET, language: "de_DE" });
-      assert.equal(region.status, HTTP_BAD_REQUEST);
-      assert.equal((await region.json()).code, "invalid_language");
-    });
+  it("P4a-A4: 'DE' wird als 'de' akzeptiert (Gross-/Kleinschreibung), 'de_DE' wird abgelehnt (Unterstrich statt Bindestrich)", async () => {
+    const kunde = mandanten.naechster();
+    await rufeAn(kunde, { language: "DE" });
+    const region = await placeCall(kunde, { to: FR_TARGET, language: "de_DE" });
+    assert.equal(region.status, HTTP_BAD_REQUEST);
+    assert.equal((await region.json()).code, "invalid_language");
+    assert.deepEqual(await sprachenDerAnrufe(kunde), ["de"], "nur der angenommene Anruf ist angelegt");
   });
 
-  it("P4a-A5: ohne language, DE-Ziel -> call.language=en, agent.language=en UND first_message leer, die Eroeffnung steht in eroeffnung_gesagt (I-3/Abnahme 4)", async () => {
-    await withVorspann(async ({ srv }) => {
-      const inhalt = await vorspannInit(srv);
-      assert.equal((await outboundCall(srv)).language, "en", "ein Anruf ohne language wird auf Englisch angelegt");
-      assert.equal(inhalt.conversation_config_override.agent.language, "en", "ein Anruf ohne language startet an ElevenLabs auf Englisch");
-      assert.equal(inhalt.conversation_config_override.agent.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
-      assert.equal(inhalt.dynamic_variables.eroeffnung, "", "nach dem Vorspann traegt die Eroeffnungsvariable keinen Satz");
-    });
+  it("P4a-A5: ohne language, DE-Ziel -> call.language=en, agent.language=en, der Agent wiederholt die Eroeffnung nicht", async () => {
+    const kunde = mandanten.naechster();
+    const inhalt = await vorspannInit(kunde);
+    assert.deepEqual(await sprachenDerAnrufe(kunde), ["en"], "ein Anruf ohne language wird auf Englisch angelegt");
+    assert.equal(inhalt.conversation_config_override.agent.language, "en", "ein Anruf ohne language startet an ElevenLabs auf Englisch");
+    assert.equal(inhalt.conversation_config_override.agent.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
+    assert.equal(inhalt.dynamic_variables.eroeffnung, "", "nach dem Vorspann traegt die Eroeffnungsvariable keinen Satz");
   });
 
   it("P4a-A6: ohne language, FR-Ziel -> Gespraech ENGLISCH, Offenlegung ENGLISCH (eine Sprache je Anruf)", async () => {
-    await withVorspann(async ({ srv }) => {
-      const inhalt = await vorspannInit(srv, { to: FR_TARGET });
-      assert.equal(inhalt.conversation_config_override.agent.language, "en", "ohne language gilt der Rueckfall Englisch, nicht das Land des Angerufenen");
-      assert.equal(inhalt.conversation_config_override.agent.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
-      const eroeffnung = inhalt.dynamic_variables.eroeffnung_gesagt;
-      assert.match(eroeffnung, /AI assistant/, `eroeffnung_gesagt traegt nicht den englischen Pflichtsatz: ${JSON.stringify(eroeffnung)}`);
-      assert.ok(!eroeffnung.includes("KI-Assistent"), "die Eroeffnung darf kein deutsches Offenlegungs-Fragment tragen");
-    });
+    const inhalt = await vorspannInit(mandanten.naechster(), { to: FR_TARGET });
+    assert.equal(inhalt.conversation_config_override.agent.language, "en", "ohne language gilt der Rueckfall Englisch, nicht das Land des Angerufenen");
+    assert.equal(inhalt.conversation_config_override.agent.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
+    const eroeffnung = inhalt.dynamic_variables.eroeffnung_gesagt;
+    assert.match(eroeffnung, /AI assistant/, `eroeffnung_gesagt traegt nicht den englischen Pflichtsatz: ${JSON.stringify(eroeffnung)}`);
+    assert.ok(!eroeffnung.includes("KI-Assistent"), "die Eroeffnung darf kein deutsches Offenlegungs-Fragment tragen");
   });
 });
 
 describe("Anrufabfrage: gewaehlte Sprache und Rueckfall sind unterscheidbar", () => {
   it("GET /api/calls/:id meldet languageExplicit nur, wenn der Auftrag eine Sprache nannte", async () => {
-    await withVorspann(async ({ srv }) => {
-      const spracheDesAnrufs = async (optionen) => {
-        const res = await placeCall(srv, optionen);
-        const antwort = await res.text();
-        assert.equal(res.status, HTTP_OK, antwort);
-        const abfrage = await abrufMitFrist(`${srv.localUrl}/api/calls/${JSON.parse(antwort).callId}`);
-        assert.equal(abfrage.status, HTTP_OK);
-        const { language, languageExplicit } = await abfrage.json();
-        return { language, languageExplicit };
-      };
-      assert.deepEqual(await spracheDesAnrufs({ language: "de" }), { language: "de", languageExplicit: true }, "Auftrag mit language");
-      assert.deepEqual(await spracheDesAnrufs({ to: FR_TARGET }), { language: "en", languageExplicit: false }, "Auftrag ohne language");
-    });
+    const spracheDesAnrufs = async (optionen) => {
+      const kunde = mandanten.naechster();
+      const callId = await rufeAn(kunde, optionen);
+      const abfrage = await abrufMitFrist(`${srv.localUrl}/api/calls/${callId}`, { headers: kunde.kopf });
+      assert.equal(abfrage.status, HTTP_OK);
+      const { language, languageExplicit } = await abfrage.json();
+      return { language, languageExplicit };
+    };
+    assert.deepEqual(await spracheDesAnrufs({ language: "de" }), { language: "de", languageExplicit: true }, "Auftrag mit language");
+    assert.deepEqual(await spracheDesAnrufs({ to: FR_TARGET }), { language: "en", languageExplicit: false }, "Auftrag ohne language");
   });
 });
 
