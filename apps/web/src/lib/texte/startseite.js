@@ -1,4 +1,4 @@
-import { MCP_URL } from "../agent-docs.js";
+import { CHATGPT_VERBINDUNG, MCP_URL } from "../agent-docs.js";
 import { PLAN_CATALOG, SETUP_FEE_CENTS, findPlan, formatPlanPrice } from "../plans.js";
 
 const DAYS_PER_MONTH = 30;
@@ -11,6 +11,14 @@ const price = (cents, lang) => formatPlanPrice(cents, "eur", lang);
 const setupEuros = SETUP_FEE_CENTS / CENTS_PER_EURO;
 const centsPerDay = Math.round(pro.amountCents / DAYS_PER_MONTH);
 const talkTimeFactor = pro.includedMinutes / starter.includedMinutes;
+
+const chatgptSchritte = (lang) =>
+  Object.fromEntries(
+    CHATGPT_VERBINDUNG.schritte.flatMap(({ [lang]: text, wennKopiert }, index) => [
+      [`vb.schritt.${index}`, text],
+      ...(wennKopiert ? [[`vb.schritt.${index}.kopiert`, wennKopiert[lang]]] : []),
+    ]),
+  );
 
 export default {
   en: {
@@ -108,6 +116,10 @@ export default {
     "vb.marke": ["Hermes ", { tag: "span", text: "by Sundartha" }],
     "vb.titel": "Which assistant do you use?",
     "vb.einKlick": "One click to connect",
+    "vb.einfuegen": "Paste address",
+    "vb.chatgptTitel": "Connect ChatGPT",
+    "vb.chatgptOeffnen": "Open ChatGPT",
+    ...chatgptSchritte("en"),
     "vb.andere": [{ tag: "b", text: "A different AI?" }, " Gemini, Muse, Copilot or something else entirely: give it this prompt."],
     "vb.auftrag": `Please set up Hermes for me. Hermes is an MCP server that gives you a phone number of your own. Its address is ${MCP_URL}. Connect to it and tell me step by step what I need to do.`,
     "vb.kopieren": "Copy prompt",
@@ -209,6 +221,10 @@ export default {
     "vb.marke": ["Hermes ", { tag: "span", text: "von Sundartha" }],
     "vb.titel": "Welchen Assistenten nutzt du?",
     "vb.einKlick": "Ein Klick, dann verbunden",
+    "vb.einfuegen": "Adresse einfügen",
+    "vb.chatgptTitel": "ChatGPT verbinden",
+    "vb.chatgptOeffnen": "ChatGPT öffnen",
+    ...chatgptSchritte("de"),
     "vb.andere": [{ tag: "b", text: "Eine andere KI?" }, " Gemini, Muse, Copilot oder eine ganz andere: Gib ihr diesen Auftrag."],
     "vb.auftrag": `Richte bitte Hermes für mich ein. Hermes ist ein MCP-Server, der dir eine eigene Telefonnummer gibt. Seine Adresse ist ${MCP_URL}. Verbinde dich damit und sag mir Schritt für Schritt, was ich dafür tun muss.`,
     "vb.kopieren": "Auftrag kopieren",
