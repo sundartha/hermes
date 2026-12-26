@@ -2,6 +2,7 @@ import { cpus } from "node:os";
 
 import { ABLESE_FRIST_MS, fasseAblesungenZusammen, istZahl, nichtGemessen } from "./messwert.mjs";
 import { sammleDatenbank } from "./ressourcen-datenbank.mjs";
+import { sammleLeitungsplaetze, sammleServer } from "./ressourcen-server.mjs";
 
 export const ERSATZ_STATUS_PFAD = "/status";
 const TAKT_MS = 10_000;
@@ -12,6 +13,7 @@ const HOECHSTENS_CPU_PROZENT = 80;
 const EIGENE_ABFRAGE = 1;
 const BYTES_JE_MB = 1_000_000;
 const LEER = "–";
+const OHNE_MESSWERT = `${LEER} (Hermes hat dafür keinen eigenen Messwert)`;
 
 const GRUND = Object.freeze({
   keinTakt: "kein_voller_takt",
@@ -133,9 +135,11 @@ export function gueltigkeit(gruende) {
   return gruende.length === 0 ? { gueltig: true } : { gueltig: false, grund: gruende.join("; ") };
 }
 
-export function mitRessourcen({ abfrage, ersatz, datenbank, fuehreAus, kerne = cpus }) {
+export function mitRessourcen({ abfrage, ersatz, datenbank, metrik, fuehreAus, kerne = cpus }) {
   return async (befehl, konfiguration) => {
     const sammler = Object.entries({
+      server: sammleServer(metrik),
+      leitungsplaetze: sammleLeitungsplaetze(metrik),
       datenbank: sammleDatenbank(datenbank),
       ersatz: sammleErsatz({ abfrage, ersatz }),
       lasttreiber: sammleLasttreiber(kerne),
@@ -157,8 +161,38 @@ export function mitRessourcen({ abfrage, ersatz, datenbank, fuehreAus, kerne = c
 
 const ZEILEN = Object.freeze([
   {
+    name: "Server",
+    lies: ({ server }) => server,
+    auslastung: [{ text: "Verzögerung der Ereignisschleife (p99)", feld: "eventloopP99Ms", einheit: " ms" }],
+    stau: [
+      { text: "wartende Datenbankzugriffe", feld: "dbPoolWartend" },
+      { text: "Alter des ältesten Auftrags", feld: "warteschlangeAlterS", einheit: " s" },
+    ],
+    fehler: [
+      { text: "versäumte Fristen", feld: "versaeumteFristen" },
+      { text: "abgelehnte Anrufe", feld: "abgelehnteAnrufe" },
+    ],
+  },
+  {
+    name: "Leitungsplätze",
+    lies: ({ leitungsplaetze: { telnyx, elevenlabs } }) => ({
+      telnyxBelegt: telnyx.belegt,
+      telnyxMoeglich: telnyx.moeglich,
+      elevenlabsBelegt: elevenlabs.belegt,
+      elevenlabsMoeglich: elevenlabs.moeglich,
+    }),
+    auslastung: [
+      { text: "Telnyx belegt", feld: "telnyxBelegt" },
+      { text: "Telnyx möglich", feld: "telnyxMoeglich" },
+      { text: "ElevenLabs belegt", feld: "elevenlabsBelegt" },
+      { text: "ElevenLabs möglich", feld: "elevenlabsMoeglich" },
+    ],
+    stau: OHNE_MESSWERT,
+    fehler: OHNE_MESSWERT,
+  },
+  {
     name: "Datenbank",
-    teil: "datenbank",
+    lies: ({ datenbank }) => datenbank,
     auslastung: [
       { text: "offene Verbindungen", feld: "verbindungenOffen" },
       { text: "aktive Verbindungen", feld: "verbindungenAktiv" },
@@ -177,32 +211,33 @@ const ZEILEN = Object.freeze([
   },
   {
     name: "Ersatz-Server",
-    teil: "ersatz",
+    lies: ({ ersatz }) => ersatz,
     auslastung: [{ text: "CPU", feld: "cpuProzent", einheit: " %" }],
     stau: [{ text: "offene Anfragen", feld: "offeneAnfragen" }],
     fehler: [{ text: "Anfragen an unbekannte Pfade", feld: "unbekanntePfade" }],
   },
   {
     name: "Lasttreiber",
-    teil: "lasttreiber",
+    lies: ({ lasttreiber }) => lasttreiber,
     auslastung: [{ text: "CPU", feld: "cpuProzent", einheit: " %" }],
     stau: [{ text: "verpasste Starts", feld: "verpassteStarts" }],
-    fehler: [],
+    fehler: LEER,
   },
 ]);
 
 function wertText(wert, { einheit = "", teiler = 1 }) {
   if (wert.nichtGemessen !== undefined) return `nicht gemessen (${wert.nichtGemessen})`;
   if (wert.wert !== undefined) return `${wert.wert}${einheit}`;
-  const [hoechst, durchschnitt] = [wert.hoechst, wert.durchschnitt].map((zahl) => `${aufZehntel(zahl / teiler)}${einheit}`);
-  return `höchstens ${hoechst}, im Durchschnitt ${durchschnitt}`;
+  const text = (zahl) => `${aufZehntel(zahl / teiler)}${einheit}`;
+  const hoechst = `höchstens ${text(wert.hoechst)}`;
+  return wert.durchschnitt === undefined ? hoechst : `${hoechst}, im Durchschnitt ${text(wert.durchschnitt)}`;
 }
 
 function zelle(werte, angaben) {
-  return angaben.length === 0 ? LEER : angaben.map((angabe) => `${angabe.text}: ${wertText(werte[angabe.feld], angabe)}`).join("; ");
+  return typeof angaben === "string" ? angaben : angaben.map((angabe) => `${angabe.text}: ${wertText(werte[angabe.feld], angabe)}`).join("; ");
 }
 
 export function ressourcenTabelle(ressourcen) {
-  const reihen = ZEILEN.map(({ name, teil, auslastung, stau, fehler }) => [name, ...[auslastung, stau, fehler].map((angaben) => zelle(ressourcen[teil], angaben))]);
+  const reihen = ZEILEN.map(({ name, lies, auslastung, stau, fehler }) => [name, ...[auslastung, stau, fehler].map((angaben) => zelle(lies(ressourcen), angaben))]);
   return ["| Ressource | Auslastung | Stau | Fehler |", "|---|---|---|---|", ...reihen.map((reihe) => `| ${reihe.join(" | ")} |`)].join("\n");
 }

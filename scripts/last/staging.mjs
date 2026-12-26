@@ -7,7 +7,7 @@ import { setzeAbfragenZurueck } from "./abfragen.mjs";
 import { anrufProfil, ART_STRESS, ERSATZ_WERTE_LASTLAUF, waehleArt, wechselPlan } from "./arten.mjs";
 import { bewerteAusfall } from "./ausfall.mjs";
 import { mitDatenbank, oeffneBestandDatenbank } from "./bestand-datenbank.mjs";
-import { bewerteGrenzen, leseFristenMesswerte } from "./grenzen.mjs";
+import { bewerteGrenzen, messeFristenRunde } from "./grenzen.mjs";
 import { bestandAnzahl } from "./kundenwahl.mjs";
 import { laufeMitDateien } from "./lauf.mjs";
 import { bewerteLauf } from "./schwellen.mjs";
@@ -84,9 +84,9 @@ export async function fuehreStagingLastlaufAus({
     });
     if (umgebung.GITHUB_OUTPUT) appendFileSync(umgebung.GITHUB_OUTPUT, ABFRAGEN_BEREIT);
     const konfiguration = { ...profil, bestandskunden };
-    const messeAus = mitRessourcen({ abfrage, ersatz, datenbank, fuehreAus, kerne });
+    const messeAus = mitRessourcen({ abfrage, ersatz, datenbank, metrik: { zugang, jetztMs }, fuehreAus, kerne });
     if (art === ART_STRESS) {
-      return laufeStufen({ fuehreAus: messeAus, k6Befehl, konfiguration, jetztMs, zugang });
+      return laufeStufen({ fuehreAus: messeAus, k6Befehl, konfiguration, jetztMs });
     }
     const lastlauf = () => messeAus(k6Befehl, { ...konfiguration, grenzwerte, aufrufkennung: `${jetztMs()}-${KURZLAUF_STUFE}` });
     if (plan !== undefined) {
@@ -96,8 +96,8 @@ export async function fuehreStagingLastlaufAus({
     const beginn = jetztMs();
     const ergebnis = await lastlauf();
     if (konfiguration.grenzen) {
-      const messwerte = await leseFristenMesswerte(zugang, fensterSeit(beginn, jetztMs()));
-      return bewerteGrenzen(ergebnis, grenzwerte, messwerte);
+      const runde = await messeFristenRunde(zugang, fensterSeit(beginn, jetztMs()));
+      return bewerteGrenzen(ergebnis, grenzwerte, runde);
     }
     return { ergebnis, urteil: bewerteLauf(ergebnis) };
   });
