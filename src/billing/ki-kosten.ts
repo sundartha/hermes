@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { konfiguration } from "./konfiguration-bei-bedarf.ts";
+import { ratenFuerPrompt, type ModellPreis } from "../begriffe/abrechnung.ts";
 import { anrufkosten } from "../store.js";
 import { KOSTEN_QUELLE, zaehleKostenFehlend } from "../utils/betriebsmessung.ts";
 import { fehlerText } from "../utils/fehler-text.ts";
@@ -15,13 +16,6 @@ const NACHHOL_TAKT_MS = MS_PER_MINUTE;
 const FREMDSCHLUESSEL_FEHLER = "23503";
 const GRUND = Object.freeze({ SPEICHER: "speicher", PREIS: "preis", NUTZUNG: "nutzung" } satisfies Record<string, KiGrund>);
 
-interface Preis {
-  inPerMTok: number;
-  cacheWritePerMTok: number;
-  cacheReadPerMTok: number;
-  outPerMTok: number;
-}
-
 interface Erfassung {
   tenantId: string | undefined;
   callId: string | null | undefined;
@@ -35,8 +29,8 @@ const zahlOderNull = (wert: unknown): number | null => (typeof wert === "number"
 
 const fehlercode = (err: unknown): unknown => (err !== null && typeof err === "object" ? Reflect.get(err, "code") : undefined);
 
-function eigenerPreis(modell: string): Preis | null {
-  const preise: Record<string, Preis> = konfiguration().llm.modelPricesUsd;
+function eigenerPreis(modell: string): ModellPreis | null {
+  const preise: Record<string, ModellPreis> = konfiguration().llm.modelPricesUsd;
   const preis = Object.hasOwn(preise, modell) ? preise[modell] : undefined;
   return preis ?? null;
 }
@@ -44,11 +38,12 @@ function eigenerPreis(modell: string): Preis | null {
 export function kiKostenMikroUsd(antwort: KiAntwort): number | null {
   const preis = eigenerPreis(antwort.modell);
   if (preis === null) return null;
+  const raten = ratenFuerPrompt(preis, antwort.eingabeTokens + antwort.cacheSchreibTokens + antwort.cacheLeseTokens);
   const summe =
-    antwort.eingabeTokens * preis.inPerMTok +
-    antwort.cacheSchreibTokens * preis.cacheWritePerMTok +
-    antwort.cacheLeseTokens * preis.cacheReadPerMTok +
-    antwort.ausgabeTokens * preis.outPerMTok;
+    antwort.eingabeTokens * raten.inPerMTok +
+    antwort.cacheSchreibTokens * raten.cacheWritePerMTok +
+    antwort.cacheLeseTokens * raten.cacheReadPerMTok +
+    antwort.ausgabeTokens * raten.outPerMTok;
   return Math.round(summe);
 }
 
