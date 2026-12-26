@@ -2,8 +2,7 @@ import { createHash } from "node:crypto";
 
 import { kiAntwortErfassen } from "../billing/eingang.ts";
 import { config } from "../config.ts";
-import { createSecondaryLlmClient, forcedTool } from "../elevenlabs/registry.ts";
-import { metrics } from "../metrics.ts";
+import { createSecondaryLlmClient, forcedTool, metrics } from "../elevenlabs/registry.ts";
 import { texteErzeugt, zusammenfassungUebersetzt } from "../store.js";
 import { maskRestrictedText } from "../restricted-data.ts";
 import { spracheVon } from "../i18n/eingang.ts";
