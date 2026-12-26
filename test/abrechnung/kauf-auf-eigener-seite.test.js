@@ -191,6 +191,19 @@ test("ist kein veröffentlichbarer Schlüssel eingestellt: 503 publishable_key_u
   );
 });
 
+const NUR_PRIVAT = { de: /privat.*nicht für ein Unternehmen/, en: /private.*not for a business/ };
+
+for (const [sprache, nurPrivat] of Object.entries(NUR_PRIVAT)) {
+  test(`Hermes ist nur für Privatkunden (${sprache}): auf unserer Kaufseite bestätigt der Kunde die private Nutzung, und nach USt-IdNr. fragt Stripe nicht`, async () => {
+    await mitHermes("ohne_abo", async (hermes, stripe) => {
+      const { koerper } = await oeffne(hermes, "starter", { sprache });
+      assert.match(koerper.zustimmung.text, nurPrivat);
+      const steuerfelder = [...einzigeAngelegte(stripe).keys()].filter((feld) => feld.startsWith("tax_id_collection"));
+      assert.deepEqual(steuerfelder, [], "kein Feld lädt Firmen zum Kauf ein");
+    });
+  });
+}
+
 test(`der Widerrufs-Wortlaut passt in jeder Sprache in ein Metadatenfeld von Stripe (höchstens ${STRIPE_METADATEN_HOECHSTLAENGE} Zeichen)`, async () => {
   await mitHermes("ohne_abo", async (hermes) => {
     for (const sprache of ["de", "en"]) {
