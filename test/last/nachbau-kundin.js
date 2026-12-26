@@ -36,7 +36,7 @@ export async function kundinRuftAn({ hermes: hermesAdresse, ersatz: ersatzAdress
   await stelleGespraecheEin(ersatzAdresse);
   const sitzung = await meldeBeiHermesAn(hermes, ersatz, email);
   const hatteNummer = Boolean((await zustand(hermes, sitzung))?.agent?.number);
-  if (!hatteNummer) await bezahleUeberStripe(hermes, sitzung);
+  if (!hatteNummer) await bezahleUeberStripe(hermes, ersatz, sitzung);
   return mitAenderungen(t, datenbank, async (quellen) => {
     const { agent } = await warteAufNummer(t, quellen, { hermes, sitzung });
     const token = await meldeMcpClientAn(ersatz, email, `${hermesAdresse}/mcp`);

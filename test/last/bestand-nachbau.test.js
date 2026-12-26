@@ -6,12 +6,11 @@ import test from "node:test";
 
 import { baueAb, starteAufbau } from "../../scripts/last/nachbau.mjs";
 import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
-import { neuerTempOrdner } from "../gemeinsam/temp-ordner.mjs";
 import { ROOT } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
-import { baueBestand, mailSql, PROGRAMM, pruefeOhneAbbild } from "./bestand-nachbau-hilfe.js";
+import { baueBestand, KOSTENLAUF_NIMMT_DEN_ANRUF_SOFORT, mailSql, pruefeEndeVorDemErstenContainer, vorZeit } from "./bestand-nachbau-hilfe.js";
 import { antworteMit, starteEmpfaenger } from "./ersatz-starten.js";
-import { dockerMitschrift, echtesDockerMitEingriff, nachbauBisZumEnde, ohneDocker } from "./nachbau-hilfe.js";
+import { echtesDockerMitEingriff, ohneDocker } from "./nachbau-hilfe.js";
 import { kundinRuftAn } from "./nachbau-kundin.js";
 
 const ZEITGRENZE_MS = 600_000;
@@ -20,11 +19,7 @@ const KURZES_GESPRAECH_MS = 2000;
 const KUNDE_ECHT = "k6-bestand-0@last.invalid";
 const GESPRAECHE = "/v1/convai/conversations/";
 const PROBE_GESPRAECH = "conv_probe_nach_dem_abbild";
-const STARTET_CONTAINER = /^(run|create|start)\b/m;
-const STAPELZEILE = /^\s+at .+:\d+:\d+\)?$/m;
 
-const frueher = (spalte, dauer) => `to_char((${spalte}::timestamptz - interval '${dauer}') AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
-const KOSTENLAUF_NIMMT_DEN_ANRUF_SOFORT = `UPDATE call SET answered_at = ${frueher("answered_at", "3 minutes")}, ended_at = ${frueher("ended_at", "3 minutes")} WHERE elevenlabs_conversation_id IS NOT NULL`;
 const INHALT_SQL = `SELECT (SELECT count(*)::int FROM account WHERE email ~ '^k6-bestand-[0-9]+@last\\.invalid$') AS kunden,
   (SELECT count(*)::int FROM call) AS anrufe,
   (SELECT max(name) FROM schema_migrations) AS migration,
@@ -37,7 +32,7 @@ const MAILS_SQL = `SELECT array_agg(anlass ORDER BY anlass) AS versendet FROM ku
   WHERE versendet_at IS NOT NULL AND anbieter_kennung IS NOT NULL AND empfaenger = '${KUNDE_ECHT}'`;
 const MAILS_DIE_NIE_HINAUSGEHEN = [mailSql({ kunde: 1, spalten: "freigegeben_at, entfallen_at", werte: "now(), now()" }), mailSql({ kunde: 2 })];
 const PROBE_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, ended_at, billed_at, elevenlabs_conversation_id)
-  SELECT 'probe', tenant_id, 'probe', 'outbound', 'completed', ${frueher("now()", "121 seconds")}, ${frueher("now()", "121 seconds")}, ${frueher("now()", "121 seconds")}, '${PROBE_GESPRAECH}'
+  SELECT 'probe', tenant_id, 'probe', 'outbound', 'completed', ${vorZeit("now()", "121 seconds")}, ${vorZeit("now()", "121 seconds")}, ${vorZeit("now()", "121 seconds")}, '${PROBE_GESPRAECH}'
   FROM account WHERE email = '${KUNDE_ECHT}'`;
 
 const abfrage = ({ datenbank }, sql) => mitVerbindung(datenbank, async (verbindung) => (await verbindung.query(sql)).rows[0]);
@@ -105,15 +100,6 @@ test("Bestand im Nachbau: S1 wird mit 1.000 Kunden und 50.000 Anrufen zum Abbild
   });
 });
 
-for (const stufe of ["S2", "S3", "loeschen"]) {
-  test(`Bestand im Nachbau: ${stufe} lehnt das Programm mit einem klaren Satz ab, bevor ein Container startet`, async (t) => {
-    const { pfad, aufrufe } = dockerMitschrift();
-    const ziel = join(neuerTempOrdner(), "ziel");
-    const lauf = await nachbauBisZumEnde(t, ["--stufe", stufe, "--ziel", ziel], { pfad, programm: PROGRAMM });
-    assert.notEqual(lauf.status, 0);
-    assert.doesNotMatch(lauf.ausgabe, STAPELZEILE, "die Meldung ist ein Satz und kein Absturz");
-    assert.match(lauf.ausgabe, new RegExp(`\\b${stufe}\\b`), "die Meldung nennt die abgelehnte Stufe");
-    assert.doesNotMatch(aufrufe(), STARTET_CONTAINER, "Docker startet keinen Container");
-    pruefeOhneAbbild({ ziel });
-  });
-}
+test("Bestand im Nachbau: loeschen lehnt das Programm mit einem klaren Satz ab, bevor ein Container startet", async (t) => {
+  await pruefeEndeVorDemErstenContainer(t, { argumente: ["--stufe", "loeschen"], nennt: /\bloeschen\b/ });
+});

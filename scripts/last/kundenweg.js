@@ -13,9 +13,11 @@ const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
 const HTTP_BEGRENZT = 429;
 const HTTP_VERBOTEN = 403;
+const HTTP_KONFLIKT = 409;
 const HTTP_SERVERFEHLER = 500;
 const HTTP_OHNE_ANTWORT = 0;
 const SITZUNGS_COOKIE = "__Host-session";
+const KAUF_COOKIE = "__Host-kauf";
 const JSON_KOPF = { "Content-Type": "application/json" };
 const FORMULAR = { "Content-Type": "application/x-www-form-urlencoded" };
 const NUMMER_TAKT_S = 4;
@@ -44,6 +46,7 @@ const RUECKFRAGE_ANTWORT = "Ja, das passt so, bitte genau so umsetzen.";
 const URSPRUNG = /^(https?):\/\/([^/?#]+)/i;
 const STANDARD_PORT = Object.freeze({ http: /:80$/, https: /:443$/ });
 const ROUTE_LOGIN = "route_app_login";
+const ROUTE_ABO = "route_abo";
 
 export function emailFuer(aufrufkennung, szenario, nummer) {
   return `k6-${aufrufkennung}-${szenario}-${nummer}@last.invalid`;
@@ -121,13 +124,38 @@ function loginBeiHermes(kunde, email) {
   return sitzung ? `${SITZUNGS_COOKIE}=${sitzung}` : fehler(kunde, ROUTE_LOGIN, "sitzung_fehlt");
 }
 
+function sendeKaufschritt(kunde, { pfad, werte, ...anfrage }) {
+  const url = `${kunde.konfig.ziele[0]}/api/self-service/billing/${pfad}`;
+  return kunde.hilfen.senden({ route: ROUTE_ABO, url, koerper: werte && JSON.stringify(werte), ...anfrage });
+}
+
+function kaufAbbruch(kunde, { status }) {
+  return fehler(kunde, ROUTE_ABO, status === HTTP_BEGRENZT ? "abo_begrenzt" : `HTTP ${status}`);
+}
+
+function hatSchonEinAbo(antwort) {
+  return antwort.status === HTTP_KONFLIKT && lesJson(antwort)?.error === "subscription_exists";
+}
+
+function bezahleKasse(kunde, sitzung, geoeffnet) {
+  const { kasse, zustimmung } = lesJson(geoeffnet) ?? {};
+  const kopf = { ...JSON_KOPF, Cookie: `${sitzung}; ${KAUF_COOKIE}=${cookieWert(geoeffnet, KAUF_COOKIE)}` };
+  const werte = { kasse, sprache: SPRACHE, zustimmung: { fassung: zustimmung?.fassung } };
+  const bereit = sendeKaufschritt(kunde, { pfad: "checkout-bereit", werte, kopf, erwartet: HTTP_OK });
+  if (bereit.status !== HTTP_OK) return kaufAbbruch(kunde, bereit);
+  const bezahlt = sendeAnErsatz(kunde, { pfad: "/ersatz/kasse-bezahlen", werte: { kasse } });
+  if (bezahlt.status !== HTTP_OK) return fehler(kunde, ROUTE_ABO, `HTTP ${bezahlt.status}`);
+  const pfad = mitParametern("return", { session_id: kasse, plan: TARIF });
+  const zurueck = sendeKaufschritt(kunde, { methode: "GET", pfad, kopf: { Cookie: kopf.Cookie }, erwartet: HTTP_WEITERLEITUNG });
+  return zurueck.status === HTTP_WEITERLEITUNG ? true : kaufAbbruch(kunde, zurueck);
+}
+
 function schliesseAboAb(kunde, sitzung) {
-  const { konfig, hilfen } = kunde;
-  const koerper = JSON.stringify({ plan: TARIF });
-  const url = `${konfig.ziele[0]}/api/self-service/billing/setup-checkout`;
-  const antwort = hilfen.senden({ route: "route_abo", url, koerper, kopf: { ...JSON_KOPF, Cookie: sitzung }, erwartet: HTTP_OK });
-  if (antwort.status === HTTP_BEGRENZT) return fehler(kunde, "route_abo", "abo_begrenzt");
-  return antwort.status === HTTP_OK ? true : fehler(kunde, "route_abo", `HTTP ${antwort.status}`);
+  const werte = { plan: TARIF, sprache: SPRACHE };
+  const kopf = { ...JSON_KOPF, Cookie: sitzung };
+  const geoeffnet = sendeKaufschritt(kunde, { pfad: "checkout-session", werte, kopf, erwartet: [HTTP_OK, HTTP_KONFLIKT] });
+  if (hatSchonEinAbo(geoeffnet)) return true;
+  return geoeffnet.status === HTTP_OK ? bezahleKasse(kunde, sitzung, geoeffnet) : kaufAbbruch(kunde, geoeffnet);
 }
 
 function aktiveNummer(antwort) {

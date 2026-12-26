@@ -51,7 +51,7 @@ for (const { name, hermesNeu } of [
       durchleitung.zeigeAuf(srv.localUrl);
 
       const sitzungVorher = await meldeBeiHermesAn(hermes, ersatzVorher, BESTANDSKUNDE);
-      await bezahleUeberStripe(hermes, sitzungVorher);
+      await bezahleUeberStripe(hermes, ersatzVorher, sitzungVorher);
       const { number: nummer } = (await warteAufNummer(t, quellen(), { hermes, sitzung: sitzungVorher })).agent;
       await lasseAnrufen(ersatzVorher, ANRUFER_VORHER, nummer);
       await warteBis(t, quellen(), async () => {

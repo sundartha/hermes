@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 import { eigeneNeuesteZuerst, ladeArtefakt, REPO } from "./artefakte.mjs";
@@ -21,6 +21,16 @@ export async function schreibeBestandAbbild(ordner, { schreibe, angaben }) {
   const beschreibung = { ...angaben, zeitpunkt, groesseBytes };
   await writeFile(join(ordner, BESCHREIBUNG), `${JSON.stringify(beschreibung, null, JSON_EINRUECKUNG)}\n`);
   return beschreibung;
+}
+
+export async function findeAbbildIn(ordner) {
+  const abbild = join(ordner, ABBILD);
+  try {
+    await access(abbild);
+  } catch (fehler) {
+    throw new Error(`In ${ordner} fehlt ${ABBILD}`, { cause: fehler });
+  }
+  return abbild;
 }
 
 export async function nurFertigImZiel(angabe, fuelle) {
