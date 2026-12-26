@@ -154,8 +154,17 @@ function boxOfText(wanted) {
   return holders.length ? boxOf(holders.at(-1)) : null;
 }
 
+function shownCard() {
+  return [...document.querySelectorAll("aside")].find(isShown) ?? null;
+}
+
+function cardText() {
+  const card = shownCard();
+  return card ? shownTexts(card).join(" ") : "";
+}
+
 function isAccountAreaShown() {
-  return /\bkopieren\b|\bcopy\b|nummer deines assistenten|your assistant.s number/i.test(shownTexts().join(" "));
+  return Boolean(shownCard()) || /\bkopieren\b|\bcopy\b|nummer von hermes|hermes.s number/i.test(shownTexts().join(" "));
 }
 
 function shownButton(name, { exact = true, scope = document } = {}) {
@@ -174,31 +183,36 @@ function openSheet() {
   return { ...boxOf(sheet), texts: shownTexts(sheet), buttons };
 }
 
-function whatIsShown(number) {
+function whatIsShown() {
   return {
     lang: document.documentElement.lang,
     title: document.title,
     path: location.pathname,
     texts: shownTexts(),
     area: isAccountAreaShown(),
-    number: boxOfText(number),
+    card: cardText(),
     links: shownElements("a[href]"),
+    cardLinks: shownElements("aside a[href]"),
     footerLinks: shownElements("footer a[href]"),
     buttons: shownElements("button"),
     scrollWidth: document.documentElement.scrollWidth,
-    viewport: { width: innerWidth, height: innerHeight },
     robots: document.querySelector('meta[name="robots"]')?.content ?? null,
   };
 }
 
-export const IN_PAGE = [oneLine, shownTexts, isShown, boxOf, shownElements, boxOfText, isAccountAreaShown, shownButton, callRow, openSheet, whatIsShown].map(String).join("\n");
-const SHOWN = `(() => { ${IN_PAGE}; return whatIsShown(${JSON.stringify(NUMBER_SHOWN)}); })()`;
+export const IN_PAGE = [oneLine, shownTexts, isShown, boxOf, shownElements, boxOfText, shownCard, cardText, isAccountAreaShown, shownButton, callRow, openSheet, whatIsShown].map(String).join("\n");
+const SHOWN = `(() => { ${IN_PAGE}; return whatIsShown(); })()`;
 
 export function textIsShown(text) {
   return `(() => { ${IN_PAGE}; return shownTexts().join(" ").includes(${JSON.stringify(text)}); })()`;
 }
 
-export const TEXT_BESIDE_NUMBER = `(() => { ${IN_PAGE}; return shownTexts(document.querySelector("header")).join(" "); })()`;
+export const CARD_TEXT = `(() => { ${IN_PAGE}; return cardText(); })()`;
+
+export function cardSays(text) {
+  return `${CARD_TEXT}.includes(${JSON.stringify(text)})`;
+}
+
 export const COUNTRY_LABEL = /\bLand\b|\b[Cc]ountry\b/;
 const COUNTRY_LINE = Object.freeze({
   de: { US: /\bLand\b.*\bUSA\b/, CA: /\bLand\b.*\bKanada\b/ },
@@ -206,7 +220,7 @@ const COUNTRY_LINE = Object.freeze({
 });
 
 export function countryIsShown(lang, country) {
-  return `${COUNTRY_LINE[lang][country]}.test(${TEXT_BESIDE_NUMBER})`;
+  return `${COUNTRY_LINE[lang][country]}.test(${CARD_TEXT})`;
 }
 
 export function linkIsShown(href) {
@@ -221,7 +235,7 @@ export function clickLanguage(label) {
   })()`;
 }
 
-const SAME_IN_BOTH_LANGUAGES = [NUMBER_SHOWN, EMAIL, "DE", "EN", "Hermes", "Starter", "Pro", "GAIUS JULIUS CAESAR"];
+const SAME_IN_BOTH_LANGUAGES = [NUMBER_SHOWN, EMAIL, "DE", "EN", "Hermes", "Starter", "Pro"];
 
 export function assertTranslated(seen, other, customerData = []) {
   const everything = ({ title, texts, buttons, links }) => [title, ...texts, ...[...buttons, ...links].map(({ label }) => label).filter(Boolean)];
