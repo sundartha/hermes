@@ -10,7 +10,7 @@ import { adresseFuer, mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echt
 import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { eineZeile, tabelle } from "../helpers/abfragen-tabelle.js";
-import { artJobs, ladeLasttest, VON_HAND } from "../helpers/lasttest-reihe.js";
+import { artJobs, ladeLasttest, spieltEin, VON_HAND } from "../helpers/lasttest-reihe.js";
 import { GRUEN, laeuft, ROT, runnerUmgebung } from "../helpers/workflow-ausdruck.js";
 import { datenbankAdresse, neuePgliteMitAbfragestatistik } from "../pglite-helfer.js";
 import { STAGING_ARTEN } from "../../scripts/last/arten.mjs";
@@ -497,7 +497,7 @@ test("Lastlauf gegen Staging: die teuersten Abfragen nennen, was während k6 lie
 });
 
 for (const art of STAGING_ARTEN) {
-  test(`Lastlauf ${art}: die Datenbankadresse bekommen nur das Umstellen, der Lastlauf und das Melden danach`, () => {
+  test(`Lastlauf ${art}: die Datenbankadresse bekommen nur das Einspielen des Bestands, das Umstellen, der Lastlauf und das Melden danach`, () => {
     const nurAdresse = { STAGING_DATENBANK_URL: "${{ secrets.STAGING_DATENBANK_URL }}" };
     const { job, schritt: k6 } = k6Schritt(art);
     const { schritt: melden } = meldeSchritt(art);
@@ -505,7 +505,7 @@ for (const art of STAGING_ARTEN) {
     assert.deepEqual(melden.env, nurAdresse);
     const { schritt: umstellen } = umstellSchritt(art);
     assert.deepEqual(zugaengeVon(umstellen), zugaengeVon(k6), "das Umstellen kennt dieselben Zugänge wie der Lastlauf, sonst nennt es nicht alle fehlenden auf einmal");
-    const uebrige = { ...job, steps: job.steps.filter((schritt) => ![umstellen, k6, melden].includes(schritt)) };
+    const uebrige = { ...job, steps: job.steps.filter((schritt) => !spieltEin(schritt) && ![umstellen, k6, melden].includes(schritt)) };
     assert.ok(!JSON.stringify(uebrige).includes("STAGING_DATENBANK_URL"), "weder der Job noch ein anderer Schritt kennt die Adresse, sonst nennt ein früherer Schritt nur diesen einen fehlenden Zugang");
   });
 }

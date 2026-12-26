@@ -66,6 +66,7 @@ const DATENBANK_ABHILFE = Object.freeze({
   datenbank_nicht_erreichbar: "Prüfen, ob die Staging-Datenbank läuft und STAGING_DATENBANK_URL ihre externe Adresse mit gültigem Kennwort ist.",
   datenbank_fehler: "Prüfen, ob STAGING_DATENBANK_URL eine lesbare Adresse ist und die Staging-Datenbank Abfragen beantwortet.",
   datenbank_ohne_tls: "In STAGING_DATENBANK_URL sslmode=require setzen und andere TLS-Angaben entfernen.",
+  lastdatenbank_recht_fehlt: "Der Rolle aus STAGING_DATENBANK_URL erlauben, die Datenbank für Lasttests anzulegen und zu löschen (CREATEDB).",
   abfragen_leserecht_fehlt: "STAGING_DATENBANK_URL auf die Rolle umstellen, mit der Hermes verbunden ist, und prüfen, dass Hermes läuft.",
   abfragen_erweiterung_fehlt: "Auf der Staging-Datenbank die Erweiterung pg_stat_statements anlegen oder bei Render vorladen lassen.",
   abfragen_ruecksetzrecht_fehlt: "Der Rolle aus STAGING_DATENBANK_URL das Ausführen von pg_stat_statements_reset erlauben.",

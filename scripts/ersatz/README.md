@@ -168,7 +168,7 @@ Jede Nacht um 1:23 Uhr UTC startet der Vergleich von selbst ohne Angaben, also a
 
 ### Reihe gegen Staging
 
-`nacht` und `voll` fahren mehrere Arten nacheinander (`scripts/last/reihe.mjs`), eine einzelne Art läuft nach `kurz`. Alle messen den Commit des Laufs. `nacht` startet jede Nacht um 22:41 Uhr UTC von selbst, damit sie auch mit ausgeschöpften Fristen vor dem Nachtlauf von „staging“ fertig ist. Endet `kurz` nicht grün, startet keine weitere Art; nach jeder anderen Art geht es weiter, auch wenn sie rot ist.
+`nacht` und `voll` fahren mehrere Arten nacheinander (`scripts/last/reihe.mjs`), eine einzelne Art läuft nach `kurz`. Alle messen den Commit des Laufs. `nacht` startet jede Nacht um 21:41 Uhr UTC von selbst, damit sie auch mit ausgeschöpften Fristen vor dem Nachtlauf von „staging“ fertig ist. Endet `kurz` nicht grün, startet keine weitere Art; nach jeder anderen Art geht es weiter, auch wenn sie rot ist.
 
 Jede Art legt ihr Ergebnis als Artefakt `lasttest-<art>` ab: `ergebnis.json` mit Art, Commit und den Werten aus dem Protokoll (darunter `stand`: Server-Plan, Instanzen und Datenbank-Plan von Staging vor der Messung, und `zeitfenster`: Beginn und Ende der Messung) oder dem Grund des Abbruchs (`abbruch`), bei `stress` dazu `kapazitaetskurve.json`. Hat die Art ein Ergebnis, liegt daneben `verlauf.json` mit der Kurzfassung des Verlaufs oder dem Grund, warum er fehlt. Die Werte der Zugänge sind darin geschwärzt, weil Artefakte öffentlich sind.
 
@@ -185,7 +185,14 @@ Nach `nacht` steht darunter der Abgleich (`scripts/last/abgleich.mjs`): je Anbie
 - `im Test nicht gemessen` heißt: Der Vorgang kam nur in der Produktion vor.
 - Fehlt der Abgleich, nennt ein Satz den Grund. Urteil und Farbe des Laufs ändert er nie.
 
-Die Reihe belegt Staging vom ersten bis zum letzten Job (Gruppe `staging-belegt`) und wartet selbst, bis es frei ist. So lange warten Deploys, der Bestand und der Nachtlauf von „staging“; Better Stack kann den Nachtlauf dann als ausbleibend melden. `voll` dauert rund 6 Stunden, nach den Fristen der Jobs höchstens etwa 16,5. Auch eine Freigabe für die Produktion wartet, weil sie einen grünen Lauf von „staging“ braucht: Ist sie dringend, die Reihe abbrechen, danach läuft der wartende Ablauf. Ein Vergleich wartet nie auf Staging.
+Die Reihe belegt Staging vom ersten bis zum letzten Job (Gruppe `staging-belegt`) und wartet selbst, bis es frei ist. So lange warten Deploys, der Bestand und der Nachtlauf von „staging“; Better Stack kann den Nachtlauf dann als ausbleibend melden. `voll` dauert rund 6 Stunden, nach den Fristen der Jobs höchstens etwa 17. Auch eine Freigabe für die Produktion wartet, weil sie einen grünen Lauf von „staging“ braucht: Ist sie dringend, die Reihe abbrechen, danach läuft der wartende Ablauf. Ein Vergleich wartet nie auf Staging.
+
+Vor dem Umstellen baut `kurz` die Datenbank `hermes_last` neu auf (`scripts/last/bestand-einspielen.mjs`), in derselben Postgres-Instanz wie die normale Datenbank von Staging. Das neueste Abbild der Stufe aus `bestand` (`S1`, `S2` oder `S3`, ohne Angabe `S1`) legt der Ablauf „Bestand“ ab. Noch läuft die Last auf der normalen Datenbank.
+
+- Gelöscht und angelegt wird nur `hermes_last` (`scripts/last/lastdatenbank.mjs`). Nennt `STAGING_DATENBANK_URL` selbst diesen Namen, fehlt das Abbild oder passt es neben der normalen Datenbank nicht unter `GROESSE_GRENZE_BYTES` (`scripts/last/bestand-stufen.mjs`), endet `kurz` vor jeder Änderung mit dem Grund.
+- Die Rolle aus `STAGING_DATENBANK_URL` braucht das Recht, Datenbanken anzulegen (`CREATEDB`).
+- Nach dem Einspielen müssen Kunden und Anrufe genau den Zahlen in der Beschreibung des Abbilds entsprechen, sonst ist `kurz` rot und keine Last startet.
+- Wird `kurz` wiederholt, baut es `hermes_last` wieder neu auf. Wird nur eine spätere Art wiederholt, bleibt `hermes_last`, wie sie ist: Für einen frischen Bestand die ganze Reihe neu starten.
 
 Jede Art stellt Staging vor ihrer Last selbst in ihren Lastmodus (siehe „Soll je Art“). Stimmt er schon, wird nichts geändert und nicht ausgeliefert. Scheitert das Umstellen, startet keine Last, und der Grund steht als Abbruch der Art in der Zusammenfassung. Auch „Re-run failed jobs“ stellt deshalb selbst wieder um.
 
