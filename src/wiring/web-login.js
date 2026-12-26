@@ -216,7 +216,6 @@ export async function wireWebLogin({
   messaging,
   sendeAlarm,
   sendeVorfall,
-  anrufAbschluss,
   nummern,
 }) {
   const portalRunner = await createPortalRunner();
@@ -296,9 +295,6 @@ export async function wireWebLogin({
     bereiche: speicherBereiche(store),
     mandantFuerStripeKunde,
     provision,
-    anrufe: async () => {
-      if (anrufAbschluss) await anrufAbschluss.abgleichen({ logger: console, leseGespraech: anrufAbschluss.leseGespraech, wege: { ...anrufAbschluss.wege, store } });
-    },
   };
   const zeitplaeneAnmelden = () =>
     anmeldenZeitplaene({
