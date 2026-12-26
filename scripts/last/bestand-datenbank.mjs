@@ -52,14 +52,19 @@ export function testmandanten(verbindung) {
   return fest(async () => (await leseTestkunden(verbindung)).map(({ mandant }) => mandant));
 }
 
-async function zaehleGruppe(verbindung, mandanten) {
-  const anweisungen = mandanten.flatMap((mandant) => [
-    `SELECT set_config('app.current_tenant', ${verbindung.escapeLiteral(String(mandant))}, true)`,
-    "SELECT count(*)::text AS zahl FROM call",
-  ]);
-  const ergebnisse = [].concat(await verbindung.query(`BEGIN READ ONLY; ${anweisungen.join("; ")}; ROLLBACK`));
-  const zaehlungen = ergebnisse.filter((ergebnis) => ergebnis.fields[0]?.name === "zahl");
-  return zaehlungen.map((ergebnis) => Number(ergebnis.rows[0].zahl));
+async function leseGruppe(abfrage, mandanten, sql) {
+  const anweisungen = mandanten.flatMap((mandant) => [`SELECT set_config('app.current_tenant', ${pg.escapeLiteral(String(mandant))}, true) AS mandant`, sql]);
+  const ergebnisse = await abfrage(`BEGIN READ ONLY; ${anweisungen.join("; ")}; ROLLBACK`);
+  const gelesene = ergebnisse.filter(({ command, fields }) => command === "SELECT" && fields[0].name !== "mandant");
+  return gelesene.map(({ rows }) => rows);
+}
+
+export async function leseJeMandant(abfrage, mandanten, sql) {
+  const zeilenJeMandant = [];
+  for (let ab = 0; ab < mandanten.length; ab += GRUPPE_GROESSE) {
+    zeilenJeMandant.push(...(await leseGruppe(abfrage, mandanten.slice(ab, ab + GRUPPE_GROESSE), sql)));
+  }
+  return zeilenJeMandant;
 }
 
 function lueckenloseBereiche(nummern) {
@@ -76,10 +81,8 @@ export function zaehleBestand(verbindung) {
   return fest(async () => {
     const testkunden = await leseTestkunden(verbindung);
     const mandanten = testkunden.map(({ mandant }) => mandant);
-    const anrufeJeMandant = [];
-    for (let ab = 0; ab < mandanten.length; ab += GRUPPE_GROESSE) {
-      anrufeJeMandant.push(...(await zaehleGruppe(verbindung, mandanten.slice(ab, ab + GRUPPE_GROESSE))));
-    }
+    const gezaehlt = await leseJeMandant((text) => verbindung.query(text), mandanten, "SELECT count(*)::text AS zahl FROM call");
+    const anrufeJeMandant = gezaehlt.map(([{ zahl }]) => Number(zahl));
     const anrufe = anrufeJeMandant.reduce((summe, zahl) => summe + zahl, 0);
     const ohneAnruf = anrufeJeMandant.filter((zahl) => zahl === 0).length;
     const bereiche = lueckenloseBereiche(testkunden.filter((_kunde, stelle) => anrufeJeMandant[stelle] > 0).map(({ nummer }) => nummer));

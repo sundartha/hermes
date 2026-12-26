@@ -220,7 +220,8 @@ export async function mitAufbau(angaben, arbeit) {
 
 function waehleNachbauArt(art) {
   const name = waehleArt(art);
-  if (name === ART_STRESS || wechselPlan(name) !== undefined || anrufProfil(name).grenzen) {
+  const { grenzen, aufraeumen } = anrufProfil(name);
+  if (name === ART_STRESS || wechselPlan(name) !== undefined || grenzen || aufraeumen) {
     throw new Error(`Die Art ${name} kann nur der Staging-Lastlauf fahren, nicht der Nachbau`);
   }
   return name;

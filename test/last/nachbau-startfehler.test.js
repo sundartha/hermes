@@ -11,7 +11,7 @@ import { dockerMitschrift, echtesDockerMitEingriff, nachbauBisZumEnde, ohneDocke
 const ZEITGRENZE_MS = 150_000;
 const KUERZER_ALS_DIE_STARTFRIST_VON_HERMES_MS = 110_000;
 const KUERZER_ALS_DIE_STARTFRIST_VON_POSTGRES_MS = 55_000;
-const NUR_IM_STAGING_LASTLAUF = ["ausfall", "grenzen", "stress"];
+const NUR_IM_STAGING_LASTLAUF = ["aufraeumen", "ausfall", "grenzen", "stress"];
 const ERSATZ_SERVER = "scripts/ersatz/server.mjs";
 const TEILE = ["Hermes", "Postgres", "Ersatz-Server"];
 const STARTET_CONTAINER = /^(run|create|start)\b/m;
