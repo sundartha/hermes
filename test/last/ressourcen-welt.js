@@ -51,10 +51,10 @@ function stelleRechner() {
 export const takte = (...lasten) => lasten.map((lastProzent) => ({ ms: TAKT_MS, lastProzent }));
 const DREI_TAKTE = takte(RUHIGE_LAST, RUHIGE_LAST, RUHIGE_LAST);
 
-function welt(t, { art = "kurz", status = () => ({}), abschnitte = DREI_TAKTE, k6 = () => GRUEN, metrik = () => messwertAntwort(), dauerMs = 0, oeffneDatenbank, waehrend = () => {}, beruhigt = ruhe }) {
+function welt(t, { art = "kurz", status = () => ({}), abschnitte = DREI_TAKTE, k6 = () => GRUEN, metrik = () => messwertAntwort(), dauerMs = 0, oeffneDatenbank, waehrend = () => {}, beruhigt = ruhe, umgebung }) {
   t.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
   const rechner = stelleRechner();
-  const jetztMs = () => (stand.phase === "ende" ? JETZT_MS + dauerMs : JETZT_MS);
+  const jetztMs = () => JETZT_MS + dauerMs * Math.max(0, stand.phase === "ende" ? stand.k6Starts : stand.k6Starts - 1);
   const stand = { phase: "vorab", takt: 0, rate: undefined, k6Starts: 0 };
   const ersatz = baueErsatz({
     status: async (koerper) => {
@@ -76,7 +76,7 @@ function welt(t, { art = "kurz", status = () => ({}), abschnitte = DREI_TAKTE, k
     if (origin === ERSATZ) return ersatz.abfrage(adresse, optionen);
     return wege[`${origin}${pathname}`]();
   };
-  const fuehreAus = async (_befehl, { rate }) => {
+  const fuehreAus = async (_befehl, { rate, belege }) => {
     Object.assign(stand, { phase: "anfang", takt: 0, rate, k6Starts: stand.k6Starts + 1 });
     await beruhigt();
     for (const { ms, lastProzent } of abschnitte) {
@@ -87,9 +87,10 @@ function welt(t, { art = "kurz", status = () => ({}), abschnitte = DREI_TAKTE, k
       await beruhigt();
     }
     stand.phase = "ende";
-    return k6(stand);
+    const ergebnis = k6(stand);
+    return belege ? { ...ergebnis, anrufe: [] } : ergebnis;
   };
-  return { umgebung: { ...UMGEBUNG, ART: art }, abfrage, oeffneDatenbank: oeffneDatenbank ?? gestellterBestand({ notiere }), fuehreAus, k6Befehl: ["k6"], jetztMs, kerne: rechner.lies };
+  return { umgebung: { ...UMGEBUNG, ART: art, ...umgebung }, abfrage, oeffneDatenbank: oeffneDatenbank ?? gestellterBestand({ notiere }), fuehreAus, k6Befehl: ["k6"], jetztMs, kerne: rechner.lies };
 }
 
 export function melde(lauf) {
