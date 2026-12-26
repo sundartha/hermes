@@ -59,8 +59,10 @@ function startstelle({ bestandskunden }) {
 }
 
 function ruecksetzenVorK6Geprueft(schritte) {
-  assert.ok(schritte.every(([, k6Laeufe]) => k6Laeufe === 0), "nach dem Start von k6 spricht der Lauf die Datenbank nicht mehr an");
-  const namen = schritte.map(([schritt]) => schritt);
+  const zurueckgesetzt = schritte.findLastIndex(([schritt]) => schritt === "zurückgesetzt");
+  const vorDerMessung = schritte.slice(0, zurueckgesetzt + 2);
+  assert.ok(vorDerMessung.every(([, k6Laeufe]) => k6Laeufe === 0), "nach dem Start von k6 spricht nur noch die Messung die Datenbank an");
+  const namen = vorDerMessung.map(([schritt]) => schritt);
   const geoeffnet = namen.filter((schritt) => schritt.startsWith("geöffnet"));
   assert.deepEqual([...new Set(geoeffnet)], [`geöffnet: ${DATENBANK_ADRESSE}`]);
   assert.equal(namen.filter((schritt) => schritt === "geschlossen").length, geoeffnet.length, "jede Datenbankverbindung ist vor dem ersten k6-Aufruf wieder zu");
@@ -72,7 +74,7 @@ for (const art of ARTEN_MIT_BESTAND) {
     const { k6, laufe } = stagingLauf(t, art);
     const schritte = [];
     await laufe({ oeffneDatenbank: gestellterBestand({ bereiche: BEREICHE, notiere: (schritt) => schritte.push([schritt, k6.length]) }) });
-    assert.equal(schritte.filter(([schritt]) => schritt === "gezählt").length, 1, "der Bestand wird einmal gezählt");
+    assert.equal(schritte.filter(([schritt]) => schritt === "gezählt").length, 1, "der Bestand wird einmal gezählt, später öffnet nur noch die Messung die Datenbank");
     ruecksetzenVorK6Geprueft(schritte);
     assert.ok(k6.length > 0, "k6 startet");
     for (const konfiguration of k6) {

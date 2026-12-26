@@ -46,7 +46,8 @@ export async function stelleErsatzEin({ abfrage, ersatz, zugang, werte }) {
 }
 
 export function baueKonfiguration({ basis, werte, art, ersatz }) {
-  return { art, kundenweg: true, ziele: [basis], ersatz, ersatzZugang: werte.ersatzZugang, ...anrufProfil(art) };
+  const { wartezeiten } = ERSATZ_WERTE_LASTLAUF;
+  return { art, kundenweg: true, ziele: [basis], ersatz, ersatzZugang: werte.ersatzZugang, wartezeiten, ...anrufProfil(art) };
 }
 
 async function waehleBestandskunden({ oeffneDatenbank, adresse, jetztMs }) {
@@ -84,7 +85,7 @@ export async function fuehreStagingLastlaufAus({
     });
     if (umgebung.GITHUB_OUTPUT) appendFileSync(umgebung.GITHUB_OUTPUT, ABFRAGEN_BEREIT);
     const konfiguration = { ...profil, bestandskunden };
-    const messeAus = mitRessourcen({ abfrage, ersatz, fuehreAus, kerne });
+    const messeAus = mitRessourcen({ abfrage, ersatz, datenbank, fuehreAus, kerne });
     if (art === ART_STRESS) {
       return laufeStufen({ fuehreAus: messeAus, k6Befehl, konfiguration, jetztMs, zugang });
     }

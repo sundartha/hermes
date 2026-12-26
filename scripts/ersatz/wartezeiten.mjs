@@ -19,7 +19,10 @@ export const WARTEZEITEN = Object.freeze({
     ],
   },
   anthropic: { standard: { medianMs: 1500, p95Ms: 4000, quelle: ANNAHME }, wege: [] },
-  workos: { standard: { medianMs: 200, p95Ms: 500, quelle: ANNAHME }, wege: [] },
+  workos: {
+    standard: { medianMs: 200, p95Ms: 500, quelle: ANNAHME },
+    wege: [{ methode: "POST", vorlage: "/user_management/authenticate", medianMs: 200, p95Ms: 500, quelle: ANNAHME }],
+  },
   stripe: { standard: { medianMs: 300, p95Ms: 800, quelle: ANNAHME }, wege: [] },
   exa: { standard: { medianMs: 1000, p95Ms: 2500, quelle: ANNAHME }, wege: [] },
 });
