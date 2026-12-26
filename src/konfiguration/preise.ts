@@ -1,11 +1,7 @@
 import { jetztDatum } from "../utils/zeitquelle.ts";
-interface Raten {
-  inPerMTok: number;
-  cacheWritePerMTok: number;
-  cacheReadPerMTok: number;
-  outPerMTok: number;
-}
-interface Staffel extends Raten {
+import type { ModellPreis, ModellRaten } from "../begriffe/abrechnung.ts";
+
+interface Staffel extends ModellPreis {
   validFrom: string;
   asOf: string;
   source: string;
@@ -32,6 +28,24 @@ export const MODEL_PRICE_SCHEDULES: Readonly<Record<string, readonly Staffel[]>>
       cacheReadPerMTok: 0.1,
       outPerMTok: 5.0,
       asOf: "2026-08-08",
+      source: ANTHROPIC_PRICING_SOURCE,
+    },
+  ],
+  "claude-haiku-5-5": [
+    {
+      validFrom: "2026-08-08",
+      inPerMTok: 0.1,
+      cacheWritePerMTok: 0.125,
+      cacheReadPerMTok: 0.01,
+      outPerMTok: 0.5,
+      langerPrompt: {
+        ueberTokens: 100_000,
+        inPerMTok: 0.5,
+        cacheWritePerMTok: 0.625,
+        cacheReadPerMTok: 0.05,
+        outPerMTok: 2.5,
+      },
+      asOf: "2026-12-26",
       source: ANTHROPIC_PRICING_SOURCE,
     },
   ],
@@ -75,21 +89,31 @@ export function todayIsoDate(): string {
   return jetztDatum().toISOString().slice(0, ISO_DATE_LENGTH);
 }
 
-function assertScheduleEntry(
-  modelId: string,
-  entry: Staffel | null | undefined,
-  rateFields: readonly (keyof Raten)[],
-): void {
-  if (entry === null || entry === undefined || !ISO_DATE_PATTERN.test(entry.validFrom))
-    throw new Error(`modelPricesUsd: Staffel '${modelId}' ohne gueltiges validFrom (YYYY-MM-DD)`);
+function assertRaten(staffel: string, raten: ModellRaten, rateFields: readonly (keyof ModellRaten)[]): void {
   for (const field of rateFields) {
-    const rate = entry[field];
+    const rate = raten[field];
     if (!Number.isFinite(rate) || rate < 0)
       throw new Error(
-        `modelPricesUsd: Staffel '${modelId}' ab ${entry.validFrom} hat keine gueltige Rate ` +
+        `modelPricesUsd: Staffel ${staffel} hat keine gueltige Rate ` +
           `${field} (${String(rate)}) - vier Raten sind Pflicht`,
       );
   }
+}
+
+function assertScheduleEntry(
+  modelId: string,
+  entry: Staffel | null | undefined,
+  rateFields: readonly (keyof ModellRaten)[],
+): void {
+  if (entry === null || entry === undefined || !ISO_DATE_PATTERN.test(entry.validFrom))
+    throw new Error(`modelPricesUsd: Staffel '${modelId}' ohne gueltiges validFrom (YYYY-MM-DD)`);
+  const staffel = `'${modelId}' ab ${entry.validFrom}`;
+  assertRaten(staffel, entry, rateFields);
+  if (entry.langerPrompt === undefined) return;
+  const { ueberTokens } = entry.langerPrompt;
+  if (!Number.isSafeInteger(ueberTokens) || ueberTokens <= 0)
+    throw new Error(`modelPricesUsd: Staffel ${staffel} hat keine gueltige Schwelle ueberTokens (${String(ueberTokens)})`);
+  assertRaten(`${staffel} (langer Prompt)`, entry.langerPrompt, rateFields);
 }
 
 function activeSchedule(entries: readonly Staffel[], todayIso: string): Staffel | null {
@@ -104,7 +128,7 @@ function nextValidFrom(entries: readonly Staffel[], todayIso: string): string | 
 }
 
 function resolveModelPricesMit(
-  rateFields: readonly (keyof Raten)[],
+  rateFields: readonly (keyof ModellRaten)[],
   schedules: Readonly<Record<string, readonly Staffel[]>>,
   todayIso: string,
 ): Record<string, AktiveStaffel> {
@@ -127,7 +151,7 @@ function resolveModelPricesMit(
   return resolved;
 }
 
-export function preiseMit(rateFields: readonly (keyof Raten)[]): {
+export function preiseMit(rateFields: readonly (keyof ModellRaten)[]): {
   resolveModelPrices: (
     schedules: Readonly<Record<string, readonly Staffel[]>>,
     todayIso: string,
