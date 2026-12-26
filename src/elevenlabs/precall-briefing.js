@@ -18,7 +18,7 @@ import { LOOK_UP_TOOL_NAME } from "./research/in-call.ts";
 import { researchEgressInput } from "./research/sanitize.ts";
 
 const bereiche = speicherBereiche(store);
-const BRIEFING_MAX_TOKENS = 700;
+const BRIEFING_MAX_TOKENS = 1000;
 const BRIEFING_MAX_RETRIES = 0;
 const BRIEFING_TOOL_NAME = "hintergrund";
 const GESPRAECHS_WERKZEUGE = Object.freeze(["end_call", "take_message"]);

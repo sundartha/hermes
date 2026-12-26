@@ -53,6 +53,7 @@ interface AnthropicBody {
   [key: string]: unknown;
   model?: string;
   max_tokens?: number | undefined;
+  thinking?: typeof THINKING_DISABLED;
   tools?: ToolUnion[];
   tool_choice?: ToolChoice;
   messages?: MessageParam[];
@@ -76,6 +77,8 @@ const CACHE_CONTROL_EPHEMERAL = Object.freeze({ type: "ephemeral" });
 const TOOL_CHOICE_ANY = Object.freeze({ type: "any" });
 const TOOL_CHOICE_AUTO = Object.freeze({ type: "auto" });
 const TOOL_CHOICE_NAMED = "tool";
+
+const THINKING_DISABLED = Object.freeze({ type: "disabled" });
 
 const isTransient = makeTransientClassifier((err) => err instanceof Anthropic.APIConnectionError);
 
@@ -201,6 +204,7 @@ function toAnthropicRequest({ cachePrefix, ...request }: LlmRequest): AnthropicB
         out[key] = value;
     }
   }
+  out.thinking = THINKING_DISABLED;
   return out;
 }
 
