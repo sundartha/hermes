@@ -1,14 +1,12 @@
 import { festerGrund } from "./bestand-datenbank.mjs";
 import { ABLESE_FRIST_MS, fasseAblesungenZusammen, nichtGemessen } from "./messwert.mjs";
 
-const GRUND = Object.freeze({
-  zuWenige: "weniger_als_zwei_ablesungen",
-  vonVorn: "statistik_begann_von_vorn",
-});
-const ABLESUNGEN_FUER_DIFFERENZ = 2;
+const STATISTIK_BEGANN_VON_VORN = "statistik_begann_von_vorn";
+const MESSUNG_NAME = "lastlauf-messung";
 const IM_TAKT = Object.freeze(["verbindungenOffen", "verbindungenAktiv", "verbindungenWartend", "laengsteTransaktionS", "toteZeilen", "groesseBytes"]);
 const ZAEHLER = Object.freeze(["abgebrocheneTransaktionen", "deadlocks"]);
 
+const NAME_SQL = `SET application_name = '${MESSUNG_NAME}'`;
 const ABLESUNG_SQL = `SELECT verbindungen.*, statistik.*,
     (SELECT COALESCE(sum(n_dead_tup), 0)::float8 FROM pg_stat_user_tables) AS "toteZeilen",
     pg_database_size(current_database())::float8 AS "groesseBytes"
@@ -18,7 +16,7 @@ const ABLESUNG_SQL = `SELECT verbindungen.*, statistik.*,
       count(*) FILTER (WHERE wait_event_type = 'Lock')::float8 AS "verbindungenWartend",
       COALESCE(extract(epoch FROM clock_timestamp() - min(xact_start)), 0)::float8 AS "laengsteTransaktionS"
     FROM pg_stat_activity
-    WHERE datname = current_database() AND backend_type = 'client backend' AND pid <> pg_backend_pid()
+    WHERE datname = current_database() AND backend_type = 'client backend' AND application_name IS DISTINCT FROM '${MESSUNG_NAME}'
   ) AS verbindungen, (
     SELECT xact_rollback::float8 AS "abgebrocheneTransaktionen", deadlocks::float8 AS deadlocks, stats_reset::text AS "zaehltSeit"
     FROM pg_stat_database WHERE datname = current_database()
@@ -36,17 +34,20 @@ async function innerhalbDerFrist(arbeit) {
   }
 }
 
-function zunahme(name, ablesungen, grund) {
-  if (ablesungen.length < ABLESUNGEN_FUER_DIFFERENZ) return nichtGemessen(grund ?? GRUND.zuWenige);
-  const [erste, letzte] = [ablesungen[0], ablesungen.at(-1)];
-  const wert = letzte[name] - erste[name];
-  return wert < 0 || letzte.zaehltSeit !== erste.zaehltSeit ? nichtGemessen(GRUND.vonVorn) : { wert };
+function zunahme(name, erste, letzte) {
+  const grund = erste.grund ?? letzte.grund;
+  if (grund !== undefined) return nichtGemessen(grund);
+  const wert = letzte.werte[name] - erste.werte[name];
+  return wert < 0 || letzte.werte.zaehltSeit !== erste.werte.zaehltSeit ? nichtGemessen(STATISTIK_BEGANN_VON_VORN) : { wert };
 }
 
-function fasseZusammen(ablesungen, grund) {
+function fasseZusammen(ablesungen) {
+  const gelungene = ablesungen.filter(({ werte }) => werte !== undefined);
+  const grund = ablesungen.findLast((ablesung) => ablesung.grund !== undefined)?.grund;
   return Object.fromEntries([
-    ...IM_TAKT.map((name) => [name, fasseAblesungenZusammen(ablesungen.map((ablesung) => ablesung[name]), grund)]),
-    ...ZAEHLER.map((name) => [name, zunahme(name, ablesungen, grund)]),
+    ...IM_TAKT.map((name) => [name, fasseAblesungenZusammen(gelungene.map(({ werte }) => werte[name]), grund)]),
+    ...ZAEHLER.map((name) => [name, zunahme(name, ablesungen[0], ablesungen.at(-1))]),
+    ["gescheiterteAblesungen", { wert: ablesungen.length - gelungene.length }],
   ]);
 }
 
@@ -54,7 +55,6 @@ export function sammleDatenbank({ oeffneDatenbank, adresse }) {
   const ablesungen = [];
   let verbindung;
   let laufend;
-  let grund;
 
   const trenne = async () => {
     const offene = verbindung;
@@ -66,11 +66,13 @@ export function sammleDatenbank({ oeffneDatenbank, adresse }) {
     try {
       const { rows } = await innerhalbDerFrist(async () => {
         verbindung ??= oeffneDatenbank(adresse);
-        return (await verbindung).abfrage(ABLESUNG_SQL);
+        const datenbank = await verbindung;
+        await datenbank.abfrage(NAME_SQL);
+        return datenbank.abfrage(ABLESUNG_SQL);
       });
-      ablesungen.push(rows[0]);
+      ablesungen.push({ werte: rows[0] });
     } catch (fehler) {
-      grund = festerGrund(fehler).message;
+      ablesungen.push({ grund: festerGrund(fehler).message });
       void trenne();
     }
   };
@@ -90,7 +92,7 @@ export function sammleDatenbank({ oeffneDatenbank, adresse }) {
       await laufend;
       await lies();
       await schliesse();
-      return fasseZusammen(ablesungen, grund);
+      return fasseZusammen(ablesungen);
     },
   };
 }

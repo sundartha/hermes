@@ -172,6 +172,7 @@ const ZEILEN = Object.freeze([
     fehler: [
       { text: "abgebrochene Transaktionen", feld: "abgebrocheneTransaktionen" },
       { text: "Deadlocks", feld: "deadlocks" },
+      { text: "gescheiterte Ablesungen", feld: "gescheiterteAblesungen" },
     ],
   },
   {
