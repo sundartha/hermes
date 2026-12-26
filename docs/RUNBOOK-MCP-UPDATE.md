@@ -36,7 +36,8 @@ Beschreibungen, Titel, server-instructions, `_meta`-Texte (z.B. die
 Aufruf-Statuszeilen), CSP und `ui.domain` der Widgets, der Inhalt von
 Werkzeug-Ergebnissen. Was davon trotzdem geprueft wird:
 
-- Annotations: `test/gemeinsam/mcp-tool-annotations.test.js`.
+- `title` und `annotations.title` jedes Werkzeugs: `test/gemeinsam/mcp-kompatibilitaetsvertrag.test.js`
+  prueft je Profil, dass sie nicht leer sind.
 - Titel, Beschreibungen und Aufruf-Statuszeilen der Werkzeuge: `test/sicherheit/werkzeugtexte.test.js`
   vergleicht sie woertlich mit `test/sicherheit/werkzeugtexte.json`. Eine gewollte Aenderung zieht
   diese Datei nach.
