@@ -419,11 +419,6 @@
       "count": 1
     }
   },
-  "test/gemeinsam/dial-target-normalization.test.js": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "test/gemeinsam/l0-metrics.test.js": {
     "no-restricted-syntax": {
       "count": 1
