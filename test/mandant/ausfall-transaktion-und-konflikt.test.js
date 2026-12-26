@@ -123,9 +123,9 @@ test("Ausfall-SQL: Zeitstempel, die als Text aus der Datenbank kommen, erscheine
     /FROM outage_alert/.test(text) ? { rows: [zeile] } : undefined,
   );
 
-  const zustand = await ausfall.offeneAusfallZustand();
+  const marken = await ausfall.offeneMarkerListe();
 
-  assert.deepEqual(zustand.outageAlerts, [
+  assert.deepEqual(marken, [
     {
       id: "otg_text",
       code: "c",

@@ -2,25 +2,54 @@ import { Router } from "express";
 import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
 import { RUECKFALL_SPRACHE, kundentext } from "../../i18n/eingang.ts";
-import { normNum } from "../../begriffe/rufnummern.ts";
-import { ANRUF_AKTIV } from "../../begriffe/anruf-zustand.ts";
-import { DEFAULT_PROVIDER } from "../../begriffe/nummern-vergabe.ts";
-import { ELEVENLABS_HOECHSTDAUER_S, MINUTEN_LESEN_FRIST_MS } from "../../begriffe/anrufe.ts";
-import { say as sayD, hangup as hangupD, type VoiceProfile } from "../../begriffe/directives.ts";
+import {
+  normNum,
+  ANRUF_AKTIV,
+  DEFAULT_PROVIDER,
+  ELEVENLABS_HOECHSTDAUER_S,
+  MINUTEN_LESEN_FRIST_MS,
+  say as sayD,
+  hangup as hangupD,
+  type VoiceProfile,
+  callFailureReason,
+  INBOUND_PATH,
+  KOSTENPROFIL,
+  BRIDGE_STATE,
+  bridgeStateOf,
+  inboundAbgewiesen,
+  istOutboundElProfil,
+  e164Endung,
+  inboundPfadEntscheidung,
+  type EingehendAnfrage,
+  BOOTSTRAP_TENANT_ID,
+  cappedEndedAtMs,
+  endeZwischenBeginnUndJetzt,
+  KUNDENZUSTAND,
+} from "../../begriffe/eingang.ts";
 import { SPEAK_OUTCOME } from "../../telephony/registry.ts";
-import { callFailureReason } from "../../begriffe/failure-reason.ts";
-import { zaehleAnrufAbgelehnt, zaehleAnrufGestartet } from "../../utils/betriebsmessung.ts";
+import {
+  zaehleAnrufAbgelehnt,
+  zaehleAnrufGestartet,
+  HTTP_FORBIDDEN,
+  HTTP_NOT_FOUND,
+  HTTP_OK,
+  HTTP_SERVICE_UNAVAILABLE,
+  ergebnisOderNull,
+  pruefeAbfrage,
+  pruefeKoerper,
+  zaehleAbgewiesenenWebhook,
+  fehlerText,
+  jetztDatum,
+  jetztMs,
+  schlafe,
+} from "../../utils/eingang.ts";
 import { logInboundPath } from "../inbound-path.ts";
-import { INBOUND_PATH } from "../../begriffe/anrufe.ts";
 import { beendeAnruf } from "../anruf-abschluss.ts";
 import type { Endespeicher } from "../anruf-abschluss.ts";
 import type { MeldeErledigt } from "../ende-anspruch.ts";
 import type { BeendeUndRechneAb, billThunk } from "../call-termination.ts";
 import type { Leitungsende, LeitungAuflegen } from "../leitung-auflegen.ts";
-import { KOSTENPROFIL } from "../../begriffe/kostenarten.ts";
 import { makeWebhookIdempotenz } from "../webhook-idempotenz.ts";
-import { BRIDGE_STATE, bridgeStateOf, inboundAbgewiesen, istOutboundElProfil } from "../../begriffe/inbound-bridge-state.ts";
-import { e164Endung, inboundPfadEntscheidung } from "../../begriffe/inbound-path-decision.ts";
 import { elevenlabsOutbound } from "../../elevenlabs/registry.ts";
 import { EL_RUECKFALL_PFAD } from "../inbound-bridges.ts";
 import {
@@ -39,19 +68,9 @@ import { CALL_CONTROL_EREIGNIS } from "../../telephony/registry.ts";
 import { VORSPANN_PFAD } from "../vorspann-ablauf.ts";
 import { INBOUND_EL_GRUND, vermerkeUebergabeGescheitert } from "../inbound-uebergabe-gescheitert.ts";
 import { callerIsOwnerGranted } from "../callee-is-owner.ts";
-import { HTTP_FORBIDDEN, HTTP_NOT_FOUND, HTTP_OK, HTTP_SERVICE_UNAVAILABLE } from "../../utils/http.ts";
-import { ergebnisOderNull } from "../../utils/ergebnis-oder-null.ts";
-import { pruefeAbfrage, pruefeKoerper } from "../../utils/eingabe-pruefen.ts";
-import { zaehleAbgewiesenenWebhook } from "../../utils/webhook-abweisungen.ts";
-import { fehlerText } from "../../utils/fehler-text.ts";
 import { ANBIETER, speicherBereiche } from "../../store.js";
-import type { EingehendAnfrage } from "../../begriffe/speicher.ts";
-import { BOOTSTRAP_TENANT_ID } from "../../begriffe/mandant.ts";
-import { cappedEndedAtMs, endeZwischenBeginnUndJetzt } from "../../begriffe/anrufdauer.ts";
-import { KUNDENZUSTAND } from "../../begriffe/abrechnung.ts";
 import { abgehobenAtVon, liesRestminuten as liesRestminutenAusSpeicher } from "../../billing/eingang.ts";
 import type { MinutenJeTarif } from "../../config.ts";
-import { jetztDatum, jetztMs, schlafe } from "../../utils/zeitquelle.ts";
 
 type Gesetzt<T> = { [Schluessel in keyof T]-?: NonNullable<T[Schluessel]> };
 type InboundKonfiguration = Parameters<typeof inboundPfadEntscheidung>[0]["config"]["voice"]["elevenLabsInbound"];

@@ -102,6 +102,8 @@ test("Ein erfolgreicher Vorgang schliesst mit COMMIT ab", async () => {
 test("Ohne Anrufkennung wird abgelehnt, zu einem unbekannten Anruf entsteht nichts", async () => {
   const { store, db } = await makePgTestStore();
   await assert.rejects(async () => store.addNotification("Ohne Anruf", "b", null));
+  await assert.rejects(async () => store.addNotification("Ohne Anruf", "b"));
+  await assert.rejects(async () => store.addNotification("Ohne Anruf", "b", { reason: "mailbox" }));
   await store.addNotification("Unbekannt", "b", "call_unbekannt");
   assert.deepEqual(await titel(db), []);
 });

@@ -1,7 +1,8 @@
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
-import { makePgStore, BOOTSTRAP_TENANT_ID, makePgTestStore } from "../pg-helpers.js";
+import { makePgStore, BOOTSTRAP_TENANT_ID, makePgTestStore, legeMandantAn } from "../pg-helpers.js";
 
+const FREMDER_KUNDE = "t_fremd_aufgaben";
 const FRIST_TAGE = 30;
 const MS_JE_TAG = 86_400_000;
 
@@ -94,6 +95,20 @@ test("Ein Aktionspunkt gehoert dem Mandanten der Anrufzeile", async () => {
   await a.addActionItem(callId, "Eigener", "todo");
   const rows = (await db.query(`SELECT a.tenant_id AS punkt, c.tenant_id AS anruf FROM action_item a JOIN call c ON c.id = a.call_id`)).rows;
   assert.deepEqual(rows, [{ punkt: BOOTSTRAP_TENANT_ID, anruf: BOOTSTRAP_TENANT_ID }]);
+});
+
+test("Ein fremder Kunde und eine unbekannte Kennung haken keine Aufgabe ab, der eigene Kunde schon", async () => {
+  const { a, b, db, callId } = await zweiInstanzen();
+  await legeMandantAn(a, FREMDER_KUNDE);
+  const { item } = await a.addActionItem(callId, "Unterlagen schicken", "todo");
+  const erledigt = async () => (await zeilen(db, callId)).map((zeile) => zeile.done);
+
+  assert.equal(await b.toggleActionItem(FREMDER_KUNDE, item.id), null);
+  assert.equal(await b.toggleActionItem(BOOTSTRAP_TENANT_ID, "ai_gibt_es_nicht"), null);
+  assert.deepEqual(await erledigt(), [false]);
+
+  assert.equal((await b.toggleActionItem(BOOTSTRAP_TENANT_ID, item.id))?.id, item.id);
+  assert.deepEqual(await erledigt(), [true]);
 });
 
 test("Ein Schreibfehler wirft, laesst den Speicher unveraendert und rollt die Transaktion zurueck", async () => {

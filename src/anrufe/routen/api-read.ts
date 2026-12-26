@@ -1,22 +1,36 @@
 import { Router } from "express";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
-import { ANRUF_AKTIV } from "../../begriffe/anruf-zustand.ts";
+import { ANRUF_AKTIV, anrufAusgewertet, KUNDENPORTAL_PFAD } from "../../begriffe/eingang.ts";
 import { statuszeileAusKopie, tenantQuotaView, planUsagePercent } from "../../billing/eingang.ts";
-import { internalOnly } from "../../utils/vertrauter-aufruf.ts";
-import { antworteFehler, HTTP_NOT_FOUND } from "../../utils/http.ts";
-import { monthStart } from "../../utils/month.ts";
-import { anrufAusgewertet } from "../../begriffe/call-result.ts";
-import { pruefeAbfrage } from "../../utils/eingabe-pruefen.ts";
+import {
+  internalOnly,
+  antworteFehler,
+  HTTP_NOT_FOUND,
+  monthStart,
+  pruefeAbfrage,
+  jetztDatum,
+} from "../../utils/eingang.ts";
 import { z } from "zod";
 import { nummerStatusText } from "../../i18n/eingang.ts";
 import { publicCall, speicherBereiche, upcomingCalendar } from "../../store.js";
-import { KUNDENPORTAL_PFAD } from "../../begriffe/app-pfad.ts";
-import { jetztDatum } from "../../utils/zeitquelle.ts";
 import type { MinutenJeTarif } from "../../config.ts";
 
 type AnrufSicht = Parameters<typeof publicCall>[0];
 
+interface AboLesung {
+  abo: {
+    planSlug?: string | null;
+    zustand?: string | null;
+    cancelAtPeriodEnd?: boolean | null;
+    endetAm?: number | null;
+    currentPeriodStart?: number | null;
+    currentPeriodEnd?: number | null;
+  };
+  felder?: Record<string, unknown>;
+}
+
 interface Speicher {
+  aboGelesen: (tenantId: string) => Promise<AboLesung>;
   getCalendar: (tenantId: string) => { end: string }[] | Promise<{ end: string }[]>;
   usageOf: (tenantId: string) => Promise<{ inputTokens: number; outputTokens: number; calls: number }>;
   getCall: (id: string | undefined) => unknown;
@@ -40,14 +54,9 @@ interface Bereiche {
     auszugFuerZustand: (tenantId: string, limit: number) => Promise<AnrufAuszug>;
     anzahlSeit: (tenantId: string, seitIso: string) => Promise<number>;
   };
-  nummern: { nummernsicht: (tenantId: string) => Promise<{ number: string | null; numberStatus: string }> };
+  nummern: { nummernsicht: (tenantId: string, felder: AboLesung["felder"]) => Promise<{ number: string | null; numberStatus: string }> };
   konto: {
-    tenantSubscription: (tenantId: string) => Promise<{
-      zustand?: string | null;
-      cancelAtPeriodEnd?: boolean | null;
-      endetAm?: number | null;
-      currentPeriodEnd?: number | null;
-    }>;
+    tenantPrivateNumber: (tenantId: string) => Promise<unknown>;
     exportTenantDataGelesen: (tenantId: string) => Promise<AnrufAuszug>;
   };
 }
@@ -140,13 +149,14 @@ async function zeigeZustand({
   const jetzt = jetztDatum();
   const monatsanfang = monthStart(jetzt);
   const callsThisMonth = await bereiche.zustandAnrufe.anzahlSeit(tenantId, monatsanfang.toISOString());
-  const quota = await tenantQuotaView(store, tenantId, config.billing.minutenJeTarif);
-  const agentNummer = await bereiche.nummern.nummernsicht(tenantId);
+  const { abo, felder } = await store.aboGelesen(tenantId);
+  const quota = await tenantQuotaView(store, tenantId, { abo, minutenJeTarif: config.billing.minutenJeTarif });
+  const agentNummer = await bereiche.nummern.nummernsicht(tenantId, felder);
   const { numberStatus } = agentNummer;
   res.json({
     statusLine: statuszeileAusKopie({
       sprache: language,
-      abo: await bereiche.konto.tenantSubscription(tenantId),
+      abo,
       agent: agentNummer,
       quota,
     }),
@@ -241,12 +251,13 @@ async function zeigeExport({
   tenantId: string;
 }): Promise<void> {
   const data = await bereiche.konto.exportTenantDataGelesen(tenantId);
+  const privateNumber = await bereiche.konto.tenantPrivateNumber(tenantId);
   audit(
     "data_export",
     req,
     `calls=${String(data.calls.length)} actionItems=${String(data.actionItems.length)} notifications=${String(data.notifications.length)}`,
   );
-  res.json({ ...data, calls: data.calls.map(publicCall) });
+  res.json({ ...data, privateNumber, calls: data.calls.map(publicCall) });
 }
 
 export function makeReadRoutes({

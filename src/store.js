@@ -348,6 +348,7 @@ export const {
   deleteProfile,
   tenantContext,
   kunde,
+  kundeMitAbo,
   kundeOderRueckfall,
   mandantZuAnmeldung,
   ensureTenant,

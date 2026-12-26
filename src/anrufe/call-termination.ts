@@ -1,6 +1,5 @@
-import type { BeendeterAnruf } from "../begriffe/anruf-zustand.ts";
+import { type BeendeterAnruf, BRIDGE_STATE, bridgeStateOf } from "../begriffe/eingang.ts";
 import type { LeitungAuflegen } from "./leitung-auflegen.ts";
-import { BRIDGE_STATE, bridgeStateOf } from "../begriffe/inbound-bridge-state.ts";
 
 interface CallRef {
   id: string;

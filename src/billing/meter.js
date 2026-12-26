@@ -13,8 +13,8 @@ export function quotaView({ usedMinutes, planSlug, currentPeriodStart, currentPe
   return { includedMinutes, usedMinutes: periodStartIso ? usedMinutes : 0, remainingMinutes, exhausted: remainingMinutes === 0 };
 }
 
-export async function tenantQuotaView(store, tenantId, minutenJeTarif) {
-  const { planSlug, currentPeriodStart, currentPeriodEnd } = await store.tenantSubscription(tenantId);
+export async function tenantQuotaView(store, tenantId, { abo, minutenJeTarif }) {
+  const { planSlug, currentPeriodStart, currentPeriodEnd } = abo;
   const periodStartIso = resolvePeriodStartIso({ currentPeriodStart, currentPeriodEnd });
   const usedMinutes = periodStartIso && planSlug ? await store.gebuchteSprachminuten(tenantId, periodStartIso) : 0;
   return quotaView({

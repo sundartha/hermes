@@ -19,7 +19,7 @@ const AUFRUFE = [
   ["anrufstartMarker.lies", 'fassade.anrufstartMarker.lies("x")'],
   ["vorspannZustand.lade", 'fassade.vorspannZustand.lade({ tenantId: "t", callId: "x" })'],
   ["konsultPlaetze.offenJeAnruf", 'fassade.konsultPlaetze.offenJeAnruf("x")'],
-  ["speicherBereiche(fassade).ausfall.offeneAusfallZustand", "fassade.speicherBereiche(fassade).ausfall.offeneAusfallZustand()"],
+  ["speicherBereiche(fassade).ausfall.offeneMarkerListe", "fassade.speicherBereiche(fassade).ausfall.offeneMarkerListe()"],
 ];
 
 function kindCode(aufruf) {

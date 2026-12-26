@@ -7,6 +7,7 @@ import { makePgStoreMitSperre, makePgTestStore } from "../pg-helpers.js";
 
 const BUCKET = "not-placed:invite-403";
 const NOW_MS = Date.parse("2026-08-27T16:45:00Z");
+const FENSTER_MS = 3_600_000;
 const NOW_ISO = new Date(NOW_MS).toISOString();
 const ZEILEN_SQL = `SELECT code, last_seen_at, last_attempt_at, reported_at, delivered_channels, closed_at
   FROM outage_alert ORDER BY first_seen_at, code`;
@@ -64,7 +65,7 @@ test("ausfall: Bereichsfunktionen sind Promises und schreiben erst beim Aufruf i
   assert.ok(ausfall.sendeplatzReserviert({ bucket: BUCKET, nowMs: NOW_MS }) instanceof Promise);
   const { zustand, ausfall: kaputt } = await kaputterAusfall();
   zustand.kaputt = true;
-  await assert.rejects(kaputt.offeneAusfallZustand(), /kaputt/);
+  await assert.rejects(kaputt.offeneMarkerListe(), /kaputt/);
 });
 
 test("ausfall: Sendeplatz ist nur beim gleichen Marker und gleichen Versandzeitpunkt reserviert", async () => {
@@ -94,12 +95,12 @@ test("ausfall: Urteil sieht Anrufe und Marker und reserviert nur bei Alarm", asy
     gesehen.push(eingabe);
     return { urteil: "x" };
   };
-  assert.deepEqual(await ausfall.urteilClaimen({ bucket: BUCKET, nowMs: NOW_MS, beurteile, istAlarm: () => false }), { urteil: "x" });
+  assert.deepEqual(await ausfall.urteilClaimen({ bucket: BUCKET, nowMs: NOW_MS, windowMs: FENSTER_MS, beurteile, istAlarm: () => false }), { urteil: "x" });
   assert.deepEqual(gesehen[0].calls, []);
   assert.equal(gesehen[0].marker.id, `otg_${BUCKET}`);
   assert.equal(gesehen[0].marker.code, BUCKET);
   assert.equal((await zeilen())[0].last_attempt_at, null);
-  await ausfall.urteilClaimen({ bucket: BUCKET, nowMs: NOW_MS, beurteile, istAlarm: () => true });
+  await ausfall.urteilClaimen({ bucket: BUCKET, nowMs: NOW_MS, windowMs: FENSTER_MS, beurteile, istAlarm: () => true });
   assert.equal(zeit((await zeilen())[0].last_attempt_at), NOW_ISO);
 });
 
@@ -132,13 +133,12 @@ test("ausfall: Hold-Eskalation und Selbsttest werden je Platz genau einmal beans
   assert.equal(zeit(selbsttest.last_attempt_at), NOW_ISO);
 });
 
-test("ausfall: offener Zustand enthaelt nur offene Marker, Hold-Kandidaten kommen aus dem Zustand", async () => {
+test("ausfall: die Liste offener Marker enthaelt nur offene, Hold-Kandidaten kommen aus dem Zustand", async () => {
   await leeren();
   await marker("a");
   await marker("b", { closedAt: NOW_ISO });
-  const offen = await ausfall.offeneAusfallZustand();
-  assert.deepEqual(offen.calls, []);
-  assert.deepEqual(offen.outageAlerts.map((m) => m.code), ["a"]);
+  const offen = await ausfall.offeneMarkerListe();
+  assert.deepEqual(offen.map((m) => m.code), ["a"]);
   assert.deepEqual(await ausfall.holdKandidaten({ nowMs: NOW_MS, maxAgeMs: 1 }), []);
 });
 

@@ -1,4 +1,4 @@
-import { ANRUF_AKTIV } from "../../begriffe/anruf-zustand.ts";
+import { ANRUF_AKTIV } from "../../begriffe/eingang.ts";
 import { Router } from "express";
 import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
@@ -18,17 +18,17 @@ import {
   klingelRueckfrageWartbar,
   zustellbareKlingelAntwort,
 } from "../../store.js";
-import { safeEqual } from "../../util.ts";
 import {
+  safeEqual,
   HTTP_BAD_REQUEST,
   HTTP_FORBIDDEN,
   HTTP_NOT_FOUND,
   HTTP_SERVER_ERROR,
   antworteFehler,
-} from "../../utils/http.ts";
-import { pruefeKoerper } from "../../utils/eingabe-pruefen.ts";
-import type { TranscriptLine } from "../../utils/text.ts";
-import { jetztMs } from "../../utils/zeitquelle.ts";
+  pruefeKoerper,
+  type TranscriptLine,
+  jetztMs,
+} from "../../utils/eingang.ts";
 
 export const ELEVENLABS_CONSULT_PATH = "/webhooks/elevenlabs/consult";
 export const ELEVENLABS_LOOKUP_PATH = "/webhooks/elevenlabs/lookup";

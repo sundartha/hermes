@@ -51,15 +51,15 @@ async function fremdenMandantAnlegen(db, callIdFuerPunkt) {
 test("Eine zweite Instanz exportiert Aktionspunkt und Benachrichtigung der ersten ohne Neustart", async () => {
   const { a, b, callId } = await zweiInstanzen();
   await a.addActionItem(callId, "Rueckruf bei Meier", "todo");
-  await a.addNotification("Zusammenfassung", "Meier ruft zurueck", callId);
+  await a.addNotification("Zusammenfassung", "Meier ruft zurueck", { callId, reason: "mailbox" });
   const auszug = await b.exportTenantDataGelesen(BOOTSTRAP_TENANT_ID);
   assert.deepEqual(
     auszug.actionItems.map((punkt) => [punkt.callId, punkt.text, punkt.type, punkt.done]),
     [[callId, "Rueckruf bei Meier", "todo", false]],
   );
   assert.deepEqual(
-    auszug.notifications.map((meldung) => [meldung.callId, meldung.title, meldung.body]),
-    [[callId, "Zusammenfassung", "Meier ruft zurueck"]],
+    auszug.notifications.map((meldung) => [meldung.callId, meldung.title, meldung.body, meldung.reason]),
+    [[callId, "Zusammenfassung", "Meier ruft zurueck", "mailbox"]],
   );
 });
 

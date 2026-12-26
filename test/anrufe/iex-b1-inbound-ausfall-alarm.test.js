@@ -205,7 +205,6 @@ async function makeFinishStore(state, spies) {
     state,
     marken: ausfall.marken,
     ausfallSql: () => ausfall.store.ausfallSql(),
-    exportTenantDataGelesen: () => ausfall.store.exportTenantDataGelesen(),
     load: () => state,
     withStoreLock: (fn) => Promise.resolve().then(fn),
     releaseOutboundReserve: async () => {},
