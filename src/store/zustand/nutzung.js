@@ -4,6 +4,7 @@ import {
   CENTS_PER_EUR,
   TOKENS_PER_M_TOK,
   MODEL_PRICE_RATE_FIELDS,
+  ratenFuerPrompt,
   USAGE_CORRUPT_REASON,
   isBookableCents,
   PROVIDER_RATE_SCALE,
@@ -48,8 +49,8 @@ export function baueUsageEvent(
 
 export const PLATFORM_TTS_COST_CENTER_ID = "platform:play-tts";
 
-function worstCasePrice(prices) {
-  const rates = Object.values(prices);
+function worstCasePrice(prices, promptTokens) {
+  const rates = Object.values(prices).map((price) => ratenFuerPrompt(price, promptTokens));
   if (!rates.length)
     throw new Error("modelPricesUsd ist leer - keine Preisquelle fuer den Budget-Guard (Regel 1)");
   const worst = {};
@@ -58,12 +59,14 @@ function worstCasePrice(prices) {
   return worst;
 }
 
-function priceForModel(model, prices) {
-  return Object.hasOwn(prices, model) ? prices[model] : worstCasePrice(prices);
+function priceForModel(model, prices, promptTokens) {
+  return Object.hasOwn(prices, model)
+    ? ratenFuerPrompt(prices[model], promptTokens)
+    : worstCasePrice(prices, promptTokens);
 }
 
 export function tokenCostUsd(tokens, cfg) {
-  const price = priceForModel(tokens.model, cfg.modelPricesUsd);
+  const price = priceForModel(tokens.model, cfg.modelPricesUsd, inputTokensOf(tokens));
   return (
     (tokens.inputUncachedTokens / TOKENS_PER_M_TOK) * price.inPerMTok +
     (tokens.inputCacheWriteTokens / TOKENS_PER_M_TOK) * price.cacheWritePerMTok +
