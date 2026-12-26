@@ -62,7 +62,7 @@ function browserMitSprache(language) {
 test("Erster Besuch mit Browsersprache de-AT ohne gespeicherte Wahl startet deutsch", async (t) => {
   const { modul } = await besuch(t, () => import("../../apps/web/src/lib/i18n.js?besuch-1"), { fenster: browserMitSprache("de-AT") });
   assert.equal(modul.getLang(), "de", "Browsersprache de-AT soll ohne gespeicherte Wahl Deutsch ergeben");
-  assert.equal(modul.t("signIn"), modul.STRINGS.de.signIn, "t() soll den deutschen Wortlaut liefern");
+  assert.equal(modul.t("cookieSettings"), "Cookie-Einstellungen", "t() soll den deutschen Wortlaut liefern");
 });
 
 test("Browsersprache in Großbuchstaben DE ergibt Deutsch", async (t) => {
@@ -101,7 +101,7 @@ test("Ohne window gilt Englisch, auch wenn Node selbst Deutsch als Sprache melde
 test("Bloßes Öffnen speichert keine Sprache, auch nicht nach getLang und t", async (t) => {
   const { modul, speicher } = await besuch(t, () => import("../../apps/web/src/lib/i18n.js?besuch-8"), { fenster: browserMitSprache("de-AT") });
   modul.getLang();
-  modul.t("signIn");
+  modul.t("cookieSettings");
   assert.equal(modul.getLang(), "de", "Browsersprache de-AT soll Deutsch ergeben");
   assert.equal(speicher.daten.has(SPEICHER_SCHLUESSEL), false, "ohne Umschalten darf hermes.lang.v2 nicht entstehen");
   assert.deepEqual(speicher.schreibzugriffe, []);
