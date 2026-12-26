@@ -121,7 +121,7 @@ async function fehlerVon(schreiben) {
 
 function traegtWerte(anruf, eigenschaften, meldung) {
   assert.ok(anruf, meldung);
-  for (const [eigenschaft, wert] of Object.entries(eigenschaften)) assert.equal(anruf[eigenschaft], wert, `${meldung}: ${eigenschaft}`);
+  for (const [eigenschaft, wert] of Object.entries(eigenschaften)) assert.deepEqual(anruf[eigenschaft], wert, `${meldung}: ${eigenschaft}`);
 }
 
 function felderVon(anruf, eigenschaften) {
@@ -141,9 +141,9 @@ const SCHREIBER = [
   },
   {
     name: "recordCallAssessment",
-    schreibe: (store, id) => store.recordCallAssessment(id, { objectiveAchieved: false, result: "Kein Termin frei." }),
-    erwartet: { objective_achieved: "false", result: "Kein Termin frei." },
-    eigenschaften: { objectiveAchieved: false, result: "Kein Termin frei." },
+    schreibe: (store, id) => store.recordCallAssessment(id, { objectiveAchieved: false, result: { outcome: "Kein Termin frei.", nextSteps: [] } }),
+    erwartet: { objective_achieved: "false", result: { outcome: "Kein Termin frei.", nextSteps: [] } },
+    eigenschaften: { objectiveAchieved: false, result: { outcome: "Kein Termin frei.", nextSteps: [] } },
   },
   {
     name: "recordProviderCollectedFields",
