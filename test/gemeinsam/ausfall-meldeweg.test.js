@@ -545,15 +545,24 @@ const SPEICHER_FEHLER = [
 ];
 
 for (const [art, wurf, text] of SPEICHER_FEHLER) {
-  test("Ausfall-Melder: ein Speicherfehler (" + art + ") steht mit seinem Text im Betreiber-Log", async (t) => {
+  test("Ausfall-Melder: ein Speicherfehler (" + art + ") steht mit seinem Text im Betreiber-Log, und gemeldet wird erst, wenn die Stoerungsmarke wieder lesbar ist", async (t) => {
     const zeilen = [];
     t.mock.method(console, "error", (...teile) => zeilen.push(teile));
-    const { store } = await makeStore({ calls: alarmCalls() });
+    const spies = makeSpies();
+    const { store } = await makeStore({ calls: alarmCalls(), outageAlerts: withOpenMarker(), platformNumberUse: boundSender() });
+    const melden = () =>
+      reportSystematicOutage({ store, config: CONFIG, call: alarmCalls()[2], audit: spies.audit, messaging: spies.messaging, mailer: spies.mailer });
+    const { ausfallSql } = store;
     store.ausfallSql = () => {
       throw wurf;
     };
-    await reportSystematicOutage({ store, config: CONFIG, call: alarmCalls()[2], audit: () => {} });
+    await melden();
     assert.deepEqual(zeilen, [["[outage] Ausfall-Melder fehlgeschlagen:", text]]);
+    assert.deepEqual([spies.vorfaelle, spies.mailCalls, spies.smsCalls], [[], [], []], "ohne lesbare Stoerungsmarke geht nichts hinaus");
+
+    store.ausfallSql = ausfallSql;
+    await melden();
+    assert.equal(spies.vorfaelle.length, 1, "danach wird dieselbe Stoerung gemeldet");
   });
 }
 

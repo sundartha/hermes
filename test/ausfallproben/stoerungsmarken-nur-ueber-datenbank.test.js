@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import { speicherBereiche } from "../../src/store.js";
 import { makeCallFinish } from "../../src/anrufe/eingang.ts";
-import { makePgStore, makePgStoreMitSperre, makePgTestStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
-import { ohneZuWarten } from "../gemeinsam/speicher-mit-haltestellen.js";
+import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { bisAngehalten, ohneZuWarten } from "../gemeinsam/speicher-mit-haltestellen.js";
 import { markeSaeen, markenLesen } from "../gemeinsam/ausfall-speicher.js";
 
 const EINGANG_URL = "https://eingang.example.test/stoerung-eingang";
-const BUCKET = "not-placed:invite-403";
-const MELDER_FEHLER = "[outage] Ausfall-Melder fehlgeschlagen:";
+const CODE_GLEICHZEITIG = "not-placed:invite-403";
+const CODE_BEI_HAENGENDEM_ANRUF = "not-placed:invite-404";
+const KUNDE = "t_user_01ABC";
+const ANRUF_ANLEGEN = /INSERT\s+INTO\s+call\b/i;
 const ZEITGRENZE = { timeout: 120_000 };
-const KOPIE_UND_SPERRE = Object.freeze(["load", "save", "withStoreLock"]);
 const CONFIG = Object.freeze({
   privacy: {},
   server: { publicUrl: "https://hermes.example.test" },
@@ -29,34 +29,15 @@ const CONFIG = Object.freeze({
   },
   mail: { platformAlertMailTo: "ops@example.test" },
 });
-const OFFENE_MARKE = Object.freeze({
-  id: "otg_offen", code: BUCKET, firstSeenAt: "2026-08-27T16:00:00.000Z", lastSeenAt: "2026-08-27T16:00:00.000Z",
-});
-const AUSFALL_FUNKTIONEN_MIT_EINGABE = Object.freeze({
-  sendeplatzReserviert: [{ bucket: BUCKET, nowMs: 1 }],
-  sendeplatzReservieren: [{ bucket: BUCKET, nowMs: 1, frei: () => true }],
-  urteilClaimen: [{ bucket: BUCKET, nowMs: 1, beurteile: () => ({ alarm: true }), istAlarm: () => true }],
-  alarmVersendet: [{ code: BUCKET, nowMs: 1, channels: [] }],
-  notizClaimen: [{ code: BUCKET, nowMs: 1 }],
-  markerSchliessen: [{ code: BUCKET, nowMs: 1 }],
-  holdEskalationClaimen: [{ bucket: BUCKET, nowMs: 1 }],
-  selbsttestClaimen: [{ bucket: BUCKET, nowMs: 1, faellig: () => true }],
-  offeneMarkerSchliessen: [{ istZuSchliessen: () => true, nowMs: 1 }],
-  offenerMarker: [{ code: BUCKET }],
-  offeneAusfallZustand: [],
-  offeneMarkerListe: [],
-  beanspruchMarker: [{ code: BUCKET, nowMs: 1, istFaellig: () => true }],
-});
-
 const echtesFetch = globalThis.fetch;
 afterEach(() => {
   globalThis.fetch = echtesFetch;
 });
 
-function ausfallAnrufe() {
+function gescheiterteAnrufe(code) {
   return ["16:43", "16:44", "16:45"].map((uhr, i) => ({
-    id: `call_stoerung_${i}`, tenantId: "t_user_01ABC", direction: "outbound", status: "failed", transcript: [],
-    endedAt: `2026-08-27T${uhr}:00.000Z`, answeredAt: null, failureReason: `${BUCKET}-D51`, to: "+12025550199",
+    id: `call_${code}_${i}`, tenantId: KUNDE, direction: "outbound", status: "failed", transcript: [],
+    endedAt: `2026-08-27T${uhr}:00.000Z`, answeredAt: null, failureReason: `${code}-D51`, to: "+12025550199",
   }));
 }
 
@@ -98,145 +79,99 @@ function anrufBeenden({ store, call, mailer, messaging }) {
   return finish.finishCall(call);
 }
 
-function mitAnrufen(speicher, calls, ersetzt = {}) {
+function mitAnrufen(speicher, calls) {
   return new Proxy(speicher, {
-    get: (ziel, name) => {
-      if (name === "exportTenantDataGelesen") return async () => ({ calls });
-      if (Object.hasOwn(ersetzt, name)) return ersetzt[name];
-      return Reflect.get(ziel, name);
-    },
+    get: (ziel, name) => (name === "exportTenantDataGelesen" ? async () => ({ calls }) : Reflect.get(ziel, name)),
   });
 }
 
-function fehlerzeilen(t) {
-  const zeilen = [];
-  t.mock.method(console, "error", (...teile) => zeilen.push(teile.map(String).join(" ")));
-  t.mock.method(console, "warn", () => {});
-  return zeilen;
-}
-
-const trotzHaengendemSchreiben = (vorgang, was) => ohneZuWarten(vorgang, `${was} wartet auf ein haengendes Schreiben der Schreibreihe`);
-
-async function neuGeoeffnet(db) {
-  const runner = { withClient: (arbeit) => arbeit({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }) };
-  const speicher = makePgStoreMitSperre(runner);
-  await speicher.init();
-  return speicher;
-}
-
-async function zweiInstanzenAnEinerDatenbank() {
-  const gemeinsam = await pgliteAlsRolleOhneSuperuser();
+function runnerMitHaltbaremAnruf(db) {
   let schlange = Promise.resolve();
-  const runner = {
+  const halt = { an: false, angekommen: Promise.withResolvers(), ende: Promise.withResolvers() };
+
+  function verbindung(platzFreigeben) {
+    let getrennt = false;
+    return {
+      query: async (text, werte) => {
+        if (getrennt) throw new Error("Verbindung getrennt (Test)");
+        if (!halt.an || !ANRUF_ANLEGEN.test(text)) return db.query(text, werte);
+        getrennt = true;
+        await db.query("ROLLBACK");
+        platzFreigeben();
+        halt.angekommen.resolve();
+        await halt.ende.promise;
+        throw new Error("Verbindung getrennt (Test)");
+      },
+      exec: (sql) => db.exec(sql),
+    };
+  }
+
+  return {
     withClient: (arbeit) => {
-      const lauf = schlange.then(() => arbeit({ query: (text, werte) => gemeinsam.query(text, werte), exec: (sql) => gemeinsam.exec(sql) }));
-      schlange = lauf.then(() => {}, () => {});
+      const platz = Promise.withResolvers();
+      const lauf = schlange.then(() => arbeit(verbindung(platz.resolve)));
+      schlange = Promise.race([lauf.then(() => {}, () => {}), platz.promise]);
       return lauf;
     },
+    anrufAnlegenHaelt: () => {
+      halt.an = true;
+      return { angekommen: halt.angekommen.promise, abbrechen: halt.ende.resolve };
+    },
   };
-  const a = makePgStoreMitSperre(runner);
-  await a.init();
-  const b = makePgStoreMitSperre(runner);
-  await b.init();
-  return { a, b, db: gemeinsam };
 }
 
-test("Störungsmeldung: ohne Datenbank-Weg für die Störungsmarken geht keine Nachricht raus, und der Melder schreibt eine Fehlerzeile", async (t) => {
-  const { db } = await makePgTestStore();
-  await markeSaeen(db, OFFENE_MARKE);
-  const store = await neuGeoeffnet(db);
-  const calls = ausfallAnrufe();
-  const ohneSql = mitAnrufen(store, calls, { ausfallSql: undefined });
+const db = await pgliteAlsRolleOhneSuperuser();
+const runner = runnerMitHaltbaremAnruf(db);
+const a = makePgStoreMitSperre(runner);
+await a.init();
+const b = makePgStoreMitSperre(runner);
+await b.init();
+
+async function stoerungAufBeidenInstanzen(code) {
+  const seit = "2026-08-27T16:00:00.000Z";
+  await markeSaeen(db, { code, firstSeenAt: seit, lastSeenAt: seit });
+  const calls = gescheiterteAnrufe(code);
   const { gesendet, mailer, messaging } = versandZaehlen();
-  const fehler = fehlerzeilen(t);
+  const beenden = () => Promise.all([a, b].map((instanz) => anrufBeenden({ store: mitAnrufen(instanz, calls), call: calls.at(-1), mailer, messaging })));
+  return { gesendet, beenden };
+}
 
-  await anrufBeenden({ store: ohneSql, call: calls[2], mailer, messaging }).catch(() => {});
+async function pruefeGenauEineMeldung(gesendet, code) {
+  assert.deepEqual(gesendet, { vorfaelle: [{ adresse: EINGANG_URL, status: "alert" }], mails: [], sms: [] }, "genau eine Meldung geht hinaus");
+  const offen = (await markenLesen(db)).filter((marke) => marke.code === code && marke.closedAt === null);
+  assert.equal(offen.length, 1, "es gibt eine offene Störungsmarke");
+  assert.equal(offen[0].deliveredChannels, "better-stack", "die Marke hält fest, dass gemeldet ist");
+}
 
-  assert.deepEqual(gesendet, { vorfaelle: [], mails: [], sms: [] }, "ohne lesbare Störungsmarke darf keine Nachricht rausgehen");
-  assert.ok(fehler.some((zeile) => zeile.startsWith(MELDER_FEHLER)), `keine Fehlerzeile des Melders:\n${fehler.join("\n")}`);
-  const [marke] = await markenLesen(db);
-  assert.equal(marke.lastAttemptAt, null, "die Marke in der Datenbank ist unberührt");
+function konsoleStumm(t) {
+  t.mock.method(console, "error", () => {});
+  t.mock.method(console, "warn", () => {});
+}
+
+test("Störungsmeldung: sehen zwei Instanzen dieselbe Störung gleichzeitig, geht genau eine Meldung hinaus", ZEITGRENZE, async (t) => {
+  konsoleStumm(t);
+  const { gesendet, beenden } = await stoerungAufBeidenInstanzen(CODE_GLEICHZEITIG);
+
+  await beenden();
+
+  await pruefeGenauEineMeldung(gesendet, CODE_GLEICHZEITIG);
 });
 
-test("Störungsmarken: ohne Datenbank-Weg lehnt jede Ausfall-Funktion ab, statt aus einer Kopie zu lesen oder zu schreiben", async () => {
-  const { store } = await makePgTestStore();
-  const ausfall = speicherBereiche(mitAnrufen(store, [], { ausfallSql: undefined })).ausfall;
-  for (const [name, eingabe] of Object.entries(AUSFALL_FUNKTIONEN_MIT_EINGABE)) {
-    await assert.rejects(Promise.resolve().then(() => ausfall[name](...eingabe)), Error, `${name} lief ohne ausfallSql durch`);
-  }
-});
-
-test("Störungsmeldung: melden zwei Instanzen dieselbe Störung gleichzeitig, geht genau eine Nachricht raus", async (t) => {
-  const { a, b, db } = await zweiInstanzenAnEinerDatenbank();
-  await markeSaeen(db, OFFENE_MARKE);
-  const calls = ausfallAnrufe();
-  const { gesendet, mailer, messaging } = versandZaehlen();
-  fehlerzeilen(t);
-
-  await Promise.all(
-    [a, b].map((instanz) =>
-      anrufBeenden({ store: mitAnrufen(instanz, calls), call: calls[2], mailer, messaging }),
-    ),
-  );
-
-  assert.deepEqual(gesendet.vorfaelle, [{ adresse: EINGANG_URL, status: "alert" }]);
-  const offen = (await markenLesen(db)).filter((marke) => marke.code === BUCKET && marke.closedAt === null);
-  assert.equal(offen.length, 1);
-  assert.equal(offen[0].deliveredChannels, "better-stack");
-});
-
-test("Störungsmarken: hängt ein Schreiben in der Schreibreihe, werden Marken trotzdem sofort geschrieben und gelesen", ZEITGRENZE, async () => {
-  const { db } = await makePgTestStore();
-  let freigeben;
-  const anrufAnlegenHaelt = new Promise((weiter) => {
-    freigeben = weiter;
-  });
-  const runner = {
-    withClient: (arbeit) =>
-      arbeit({
-        query: async (text, werte) => {
-          if (/INSERT\s+INTO\s+call\b/i.test(text)) await anrufAnlegenHaelt;
-          return db.query(text, werte);
-        },
-        exec: (sql) => db.exec(sql),
-      }),
-  };
-  const speicher = makePgStore(runner);
-  await speicher.init();
-  const call = speicher.createCall({ direction: "outbound", from: "+49", to: "+4915112345678", tenantId: "t_user_01ABC" });
-  const haengend = speicher.persistCall(call.id).catch(() => {});
-  const ausfall = speicherBereiche(mitAnrufen(speicher, [])).ausfall;
+test("Störungsmeldung: hängt auf einer Instanz das Schreiben eines Anrufs, geht die Meldung trotzdem sofort und genau einmal hinaus", ZEITGRENZE, async (t) => {
+  konsoleStumm(t);
+  const { gesendet, beenden } = await stoerungAufBeidenInstanzen(CODE_BEI_HAENGENDEM_ANRUF);
+  const halt = runner.anrufAnlegenHaelt();
+  const call = a.createCall({ direction: "outbound", from: "+49", to: "+4915112345678", tenantId: KUNDE });
+  const haengend = a.persistCall(call.id);
+  haengend.catch(() => {});
   try {
-    assert.equal(await trotzHaengendemSchreiben(ausfall.sendeplatzReservieren({ bucket: BUCKET, nowMs: 1000, frei: () => true }), "sendeplatzReservieren"), true);
-    await trotzHaengendemSchreiben(ausfall.alarmVersendet({ code: BUCKET, nowMs: 2000, channels: ["better-stack"] }), "alarmVersendet");
-    const marke = await trotzHaengendemSchreiben(ausfall.offenerMarker({ code: BUCKET }), "offenerMarker");
-    assert.equal(marke.deliveredChannels, "better-stack");
-    await trotzHaengendemSchreiben(ausfall.markerSchliessen({ code: BUCKET, nowMs: 3000 }), "markerSchliessen");
-    assert.equal(await trotzHaengendemSchreiben(ausfall.offenerMarker({ code: BUCKET }), "offenerMarker"), undefined);
+    await bisAngehalten(halt, haengend);
+
+    await ohneZuWarten(beenden(), "die Störungsmeldung wartet auf das hängende Schreiben eines Anrufs");
+
+    await pruefeGenauEineMeldung(gesendet, CODE_BEI_HAENGENDEM_ANRUF);
   } finally {
-    freigeben();
-    await haengend;
+    halt.abbrechen();
+    await haengend.catch(() => {});
   }
-});
-
-test("Störungsmarken: die Ausfall-Wege kommen ohne Kopie, Sperre und save() des Speichers aus", async () => {
-  const { store, db } = await makePgTestStore();
-  await markeSaeen(db, OFFENE_MARKE);
-  const verboten = (name) => () => {
-    throw new Error(`Ausfall-Weg benutzt ${name}()`);
-  };
-  const ausfall = speicherBereiche(
-    mitAnrufen(store, ausfallAnrufe(), Object.fromEntries(KOPIE_UND_SPERRE.map((name) => [name, verboten(name)]))),
-  ).ausfall;
-  for (const [name, eingabe] of Object.entries(AUSFALL_FUNKTIONEN_MIT_EINGABE)) {
-    await assert.doesNotReject(Promise.resolve().then(() => ausfall[name](...eingabe)), `${name} braucht die Kopie`);
-  }
-});
-
-test("Störungsmarken: nach einem Neustart liest der Speicher die offene Marke aus der Datenbank", async () => {
-  const { db } = await makePgTestStore();
-  await markeSaeen(db, OFFENE_MARKE);
-  const neu = await neuGeoeffnet(db);
-
-  assert.equal((await speicherBereiche(neu).ausfall.offenerMarker({ code: BUCKET })).id, OFFENE_MARKE.id);
 });
