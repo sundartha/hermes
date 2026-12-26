@@ -9,6 +9,7 @@ import { laufeMitDateien } from "../../scripts/last/lauf.mjs";
 import { fuehreStagingLastlaufAus } from "../../scripts/last/staging.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
+import { baueErsatz } from "./ersatz-attrappe.js";
 import { baueWelt, COMMIT, UMGEBUNG as UMGEBUNG_AUSFALL } from "./render-neustart-welt.js";
 
 const K6_ATTRAPPE = fileURLToPath(new URL("./k6-attrappe-kundenweg.mjs", import.meta.url));
@@ -17,10 +18,8 @@ const STATUS_TOKEN = "status-token-nur-im-test-0123456789abcdef";
 const MCP_TOKEN = "mcp-zugriff-ausfall-wert";
 const EIGENE_NUMMER = "+493012345678";
 const ZUSAMMENFASSUNG = "Tisch fuer zwei am Freitag reserviert";
-const RUECKFRAGE_ANTEIL_PROZENT = 10;
 const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
-const HTTP_UNBEKANNT = 404;
 const HTTP_ZU_VIELE = 429;
 const GESPRAECH_MS = 150_000;
 const ANRUF_FRIST_MS = 240_000;
@@ -38,11 +37,6 @@ const RICHTUNGEN = [
   ["ausgehender", AUSGEHEND],
   ["eingehender", EINGEHEND],
 ];
-const DAUER_WEG = { dienst: "elevenlabs", methode: "POST", vorlage: "/ersatz/gespraechsdauer" };
-const ANDERE_WEGE = [
-  { dienst: "ersatz", methode: "GET", vorlage: "/ersatz/pfade" },
-  { dienst: "telnyx", methode: "POST", vorlage: "/ersatz/eingehend" },
-];
 const UMGEBUNG = Object.freeze({
   STAGING_STATUS_TOKEN: STATUS_TOKEN,
   STAGING_ERSATZ_ZUGANG: ERSATZ_ZUGANG_TESTWERT,
@@ -55,18 +49,17 @@ const UMGEBUNG = Object.freeze({
 });
 
 const json = (wert, status = HTTP_OK) => new Response(JSON.stringify(wert), { status });
-const pfadeAktuell = () => json([...ANDERE_WEGE, DAUER_WEG]);
 
-function baueAbfrage({ anrufe = "attrappe", pfade = pfadeAktuell } = {}) {
+function baueAbfrage({ anrufe = "attrappe" } = {}) {
+  const ersatz = baueErsatz();
   const wege = {
     [`${STAGING_ADRESSE}/intern/status`]: () => new Response("{}", { status: HTTP_OK, headers: { "x-hermes-anrufe": anrufe } }),
     [`${STAGING_ADRESSE}/auth/login`]: () => new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?state=s` } }),
-    [`${ERSATZ}/status`]: () => json({ cpu: 5, rueckfrageAnteil: RUECKFRAGE_ANTEIL_PROZENT, fehlerquote: 0 }),
-    [`${ERSATZ}/ersatz/pfade`]: pfade,
     [`${UMGEBUNG.STAGING_METRIK_URL}/api/v1/query`]: () => json({ data: { result: [{ value: [0, "9999"] }] } }),
   };
-  return async (adresse) => {
+  return async (adresse, optionen) => {
     const { origin, pathname } = new URL(adresse);
+    if (origin === ERSATZ) return ersatz.abfrage(adresse, optionen);
     return wege[`${origin}${pathname}`]();
   };
 }
@@ -319,11 +312,7 @@ test("Lastlauf ausfall: lehnt Hermes einen Anruf wegen Auslastung ab, gab es kei
   assert.deepEqual(anrufGruende(lauf), []);
 });
 
-const VERALTET = /Staging-Lastlauf abgebrochen: ersatz_veraltet/;
 const ABBRUECHE = [
-  ["der Ersatz den Weg fuer die Gespraechsdauer nicht nennt", { pfade: () => json(ANDERE_WEGE) }, {}, VERALTET],
-  ["der Ersatz den Weg nur mit anderer Methode nennt", { pfade: () => json([...ANDERE_WEGE, { ...DAUER_WEG, methode: "GET" }]) }, {}, VERALTET],
-  ["der Ersatz seine Wege noch gar nicht nennen kann", { pfade: () => json({ fehler: "nicht umgesetzt" }, HTTP_UNBEKANNT) }, {}, VERALTET],
   ["Staging einen anderen Stand meldet", { commit: "f".repeat(COMMIT.length) }, {}, /Staging-Lastlauf abgebrochen: stand_unerwartet/],
   ["Staging echte Telefonie meldet", { anrufe: "echt" }, {}, /Staging-Lastlauf abgebrochen: anrufe_nicht_belegt_ohne_echte_telefonie/],
   ["das Ziel die Produktion ist", {}, { adresse: "https://hermes.sundartha.com" }, /Lastlauf abgebrochen: ziel_nicht_erlaubt/],

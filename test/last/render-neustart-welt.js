@@ -1,6 +1,7 @@
 import { fuehreStagingLastlaufAus } from "../../scripts/last/staging.mjs";
 import { STAGING_ADRESSE, STAGING_DIENST } from "../../scripts/last/ziel.mjs";
 import { ERSATZ_ZUGANG_TESTWERT, RENDER_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { baueErsatz } from "./ersatz-attrappe.js";
 
 export const COMMIT = "0123456789abcdef0123456789abcdef01234567";
 export const FREMDER_COMMIT = "f".repeat(COMMIT.length);
@@ -182,16 +183,16 @@ function logSeite(zeilen, { suche, jetzt }) {
   });
 }
 
-function wegeAusserhalbVonRender({ sonst, fehlerquote = 0 }) {
+function wegeAusserhalbVonRender({ sonst, ersatz: ersatzFall }) {
+  const ersatz = baueErsatz(ersatzFall);
   return (
     sonst ??
-    (async (adresse) => {
+    (async (adresse, optionen) => {
       const { origin, pathname } = new URL(adresse);
+      if (origin === ERSATZ) return ersatz.abfrage(adresse, optionen);
       const wege = {
         [`${STAGING_ADRESSE}/intern/status`]: () => new Response("{}", { status: HTTP_OK, headers: { "x-hermes-anrufe": "attrappe" } }),
         [`${STAGING_ADRESSE}/auth/login`]: () => new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?state=s` } }),
-        [`${ERSATZ}/status`]: () => json({ cpu: 5, rueckfrageAnteil: 10, fehlerquote }),
-        [`${ERSATZ}/ersatz/pfade`]: () => json([{ dienst: "elevenlabs", methode: "POST", vorlage: "/ersatz/gespraechsdauer" }]),
       };
       return wege[`${origin}${pathname}`]?.() ?? new Response("", { status: HTTP_UNBEKANNT });
     })
