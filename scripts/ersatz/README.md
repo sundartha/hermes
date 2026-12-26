@@ -191,18 +191,22 @@ Die Art prüft die Grenzen je Kunde und braucht in `staging-last` diese Werte (s
 
 ## Art `aufraeumen`
 
-Die Art lässt 5 % der Anfragen an die Anbieter scheitern und prüft danach in der Datenbank, ob trotzdem jeder Anruf endet und ein Ergebnis bekommt. Antwortzeiten, Fehlerquote und verlorene Anrufe stehen im Ergebnis, machen den Lauf aber nicht rot. Sie läuft über `ART=aufraeumen` und ist noch in keinem Ablauf wählbar.
+Die Art lässt 5 % der Anfragen an die Anbieter scheitern und prüft danach in der Datenbank, ob trotzdem jeder Anruf endet und ein Ergebnis bekommt, jeder Leitungsplatz frei wird und die gebuchten Minuten stimmen. Antwortzeiten, Fehlerquote und verlorene Anrufe stehen im Ergebnis, machen den Lauf aber nicht rot. Sie läuft über `ART=aufraeumen` und ist noch in keinem Ablauf wählbar.
 
 Nach der Last sieht der Lauf jede Minute nach, höchstens 45 Minuten lang, und nur bei den Kunden dieses Laufs (`scripts/last/aufraeumen.mjs`). Rot ist er, wenn
 
 - danach noch ein Anruf auf „laufend“ steht,
 - ein Anruf beendet ist, der Kunde in `get_call_result` aber noch `result_pending: true` sähe,
+- ein Kunde des Laufs noch einen Leitungsplatz belegt, obwohl der Anruf dazu nicht mehr läuft,
+- die gebuchten Minuten eines Anrufs nicht zu seiner Dauer vom Abheben bis zum Ende passen (jede angefangene Minute zählt voll) oder es zu gebuchten Minuten keinen Anruf dieses Kunden gibt,
 - Hermes einen Anruf nicht kennt, den der Kunde bestätigt bekam,
 - ein Kunde des Laufs kein Konto hat,
 - nichts geprüft wurde: kein Kunde, kein Anruf oder kein gescheiterter Auflegebefehl (`gescheiterteAuflegebefehle` in `GET /status`),
 - sich die Datenbank zuletzt nicht lesen ließ oder die Fehlerquote am Ende nicht wieder auf 0 steht.
 
 Steht fest, dass ein Ergebnis nicht möglich ist (`auswertung = 'nicht_moeglich'`), wartet der Kunde auf nichts mehr. Solche Anrufe machen den Lauf nicht rot, die Zusammenfassung nennt ihre Zahl.
+
+Verglichen werden die Minuten je Anruf, damit sich zu viel und zu wenig nicht aufheben. Der Grund nennt je Kunde die Anrufe mit gebuchten und erwarteten Minuten und dem Unterschied. Belege aus früheren Läufen zählen nicht mit. Ein Leitungsplatz zählt auch dann, wenn er noch aus einem früheren Lauf stammt, sofern der Anruf dazu nicht mehr läuft.
 
 Bricht jemand den Job hart ab, bleibt die Fehlerquote auf 5 stehen. Das stört keinen anderen Lauf, denn jeder stellt seine Werte selbst ein.
 
