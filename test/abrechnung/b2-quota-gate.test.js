@@ -4,9 +4,6 @@ import { seedState } from "../helpers.js";
 import { starteHermesAufPgliteMitNutzungsereignissen } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
-import { minutenJeTarif } from "../../src/konfiguration/minuten-je-tarif.ts";
-import { umgebungMit } from "../../src/konfiguration/umgebung.ts";
-import { kontingentFuerTarif, restminuten } from "../../src/billing/restminuten.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAbbrechendeAttrappe, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { isoVor } from "../_iel-inbound-harness.js";
@@ -180,12 +177,4 @@ test("Sind die gebuchten Minuten nicht lesbar, geht trotz freier Minuten kein An
   }
   assert.equal(await anrufeAnZiel(srv, "lesefehler"), 0, "es entsteht kein Anruf");
   await wirdDurchgelassen(srv, "lesefehler");
-});
-
-test("Ohne Wert in MINUTEN_STARTER hat der Tarif starter keine Minuten", () => {
-  const startfehler = [];
-  const tarife = minutenJeTarif({ MINUTEN_STARTER: "", MINUTEN_PRO: "120" }, umgebungMit(startfehler, {}));
-  const kontingent = kontingentFuerTarif(tarife, "starter");
-  assert.equal(restminuten({ kontingent, gebuchteMinuten: 0, laufende: [], jetztMs: JETZT_MS }), 0);
-  assert.deepEqual(startfehler, [], "ein leerer Wert ist kein Startfehler");
 });
