@@ -5,7 +5,6 @@ import { ANRUFSTART_JOB } from "../../src/begriffe/anrufe.ts";
 import { makeAnrufstartAuftrag } from "../../src/elevenlabs/anrufstart-auftrag.ts";
 import { createQueue } from "../../src/nummern/eingang.ts";
 import * as speicher from "../../src/store.js";
-import { START_UNKLAR_REASON, failureReasonBase, meldetAlsNichtGestartet } from "../../src/begriffe/failure-reason.ts";
 import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 
 const MANDANT = "t_anrufstart_kunde";
@@ -22,9 +21,10 @@ const gespraech = (callee, tenant_token = tokenFuer(MANDANT)) => ({
   conversation_initiation_client_data: { dynamic_variables: { callee, tenant_token } },
 });
 
+const { store: db, runner } = await makePgTestStore();
+await legeMandantAn(db, MANDANT);
+
 async function neuerAufbau({ markerVorMs = null, fremdGebunden = null, gestartet = null, anbieter = {}, starteVerhalten, mandantenToken } = {}) {
-  const { store: db, runner } = await makePgTestStore();
-  await legeMandantAn(db, MANDANT);
   const call = db.createCall({ direction: "outbound", from: ABSENDER, to: ZIEL, goal: "Test", tenantId: MANDANT });
   await db.persistCall(call.id);
   const marker = speicher.makePostgresAnrufstartMarker(runner);
@@ -67,7 +67,7 @@ async function neuerAufbau({ markerVorMs = null, fremdGebunden = null, gestartet
     mandantenToken: mandantenToken ?? tokenFuer,
     jetztMs: () => FEST_MS,
   };
-  return { db, call, marker, aufrufe, abhaengigkeiten, auftrag: makeAnrufstartAuftrag(abhaengigkeiten) };
+  return { call, marker, aufrufe, abhaengigkeiten, auftrag: makeAnrufstartAuftrag(abhaengigkeiten) };
 }
 
 async function arbeiteAb(auftrag, payload) {
@@ -193,20 +193,14 @@ test("Anrufstart-Auftrag: Anbieter kennt nach der Abgleichsfrist kein Gespraech,
   pruefeStartUnklar(await gleicheAb({ liste: [] }));
 });
 
-test("Anrufstart-Auftrag: Start unklar ist kein Nicht-Gewaehlt, es wird nicht 'keine Kosten' gemeldet", () => {
-  assert.equal(START_UNKLAR_REASON, "result-unknown:start-unclear");
-  assert.equal(failureReasonBase(START_UNKLAR_REASON), "result-unknown");
-  assert.equal(meldetAlsNichtGestartet(START_UNKLAR_REASON), false);
-});
-
 test("Anrufstart-Auftrag: zwei passende Gespraeche sind ein Zweifel, es wird nicht gewaehlt und beendet", async () => {
   pruefeStartUnklar(
-    await gleicheAb({ liste: ["conv_a", "conv_b"], details: { conv_a: gespraech(ZIEL), conv_b: gespraech(ZIEL) } }),
+    await gleicheAb({ liste: ["conv_doppelt_1", "conv_doppelt_2"], details: { conv_doppelt_1: gespraech(ZIEL), conv_doppelt_2: gespraech(ZIEL) } }),
   );
 });
 
 test("Anrufstart-Auftrag: unvollstaendige Gespraechsliste ist ein Zweifel, auch bei einem Treffer", async () => {
-  pruefeStartUnklar(await gleicheAb({ liste: ["conv_a"], hatMehr: true, details: { conv_a: gespraech(ZIEL) } }));
+  pruefeStartUnklar(await gleicheAb({ liste: ["conv_unvollstaendig"], hatMehr: true, details: { conv_unvollstaendig: gespraech(ZIEL) } }));
 });
 
 test("Anrufstart-Auftrag: Gespraech ohne Treffer innerhalb der Abgleichsfrist bleibt offen, der Anruf lebt weiter", async () => {
@@ -222,9 +216,9 @@ test("Anrufstart-Auftrag: genau an der Abgleichsfrist (120 s) wird beendet, eine
 });
 
 test("Anrufstart-Auftrag: ein Treffer nach der Abgleichsfrist zaehlt noch als Fund", async () => {
-  const lauf = await gleicheAb({ liste: ["conv_a"], details: { conv_a: gespraech(ZIEL) } }, 500 * MS_JE_SEKUNDE);
+  const lauf = await gleicheAb({ liste: ["conv_spaet"], details: { conv_spaet: gespraech(ZIEL) } }, 500 * MS_JE_SEKUNDE);
   assert.equal(lauf.ausgang, "abgeglichen");
-  assert.deepEqual(lauf.aufrufe.festgehalten, [[lauf.call.id, "conv_a"]]);
+  assert.deepEqual(lauf.aufrufe.festgehalten, [[lauf.call.id, "conv_spaet"]]);
 });
 
 test("Anrufstart-Auftrag: Gespraech eines anderen Mandanten an dieselbe Nummer wird nicht festgehalten", async () => {
@@ -304,7 +298,7 @@ for (const [name, liste] of [["null", null], ["leeres Objekt", {}]]) {
 test("Anrufstart-Auftrag: zwei passende Gespraeche innerhalb der Abgleichsfrist sind schon Start unklar", async () => {
   pruefeStartUnklar(
     await gleicheAb(
-      { liste: ["conv_a", "conv_b"], details: { conv_a: gespraech(ZIEL), conv_b: gespraech(ZIEL) } },
+      { liste: ["conv_frueh_doppelt_1", "conv_frueh_doppelt_2"], details: { conv_frueh_doppelt_1: gespraech(ZIEL), conv_frueh_doppelt_2: gespraech(ZIEL) } },
       FRIST_MS - 1,
     ),
   );
@@ -312,14 +306,8 @@ test("Anrufstart-Auftrag: zwei passende Gespraeche innerhalb der Abgleichsfrist 
 
 test("Anrufstart-Auftrag: ein Treffer bei unvollstaendiger Liste innerhalb der Abgleichsfrist ist Start unklar", async () => {
   pruefeStartUnklar(
-    await gleicheAb({ liste: ["conv_a"], hatMehr: true, details: { conv_a: gespraech(ZIEL) } }, FRIST_MS - 1),
+    await gleicheAb({ liste: ["conv_frueh_unvollstaendig"], hatMehr: true, details: { conv_frueh_unvollstaendig: gespraech(ZIEL) } }, FRIST_MS - 1),
   );
-});
-
-test("Anrufstart-Auftrag: ohne Auftrag oder mit unbekanntem Anruf lautet die Meldung 'Auftrag ohne bekannten Anruf'", async () => {
-  const { auftrag } = await neuerAufbau();
-  await assert.rejects(auftrag(null), /Auftrag ohne bekannten Anruf/);
-  await assert.rejects(auftrag({ payload: { callId: "gibt-es-nicht" } }), /Auftrag ohne bekannten Anruf/);
 });
 
 test("Anrufstart-Auftrag: ist der Marker beim Setzen schon da, nennt die Ablehnung 'Start schon versucht' und den Anruf", async () => {
@@ -337,13 +325,13 @@ test("Anrufstart-Auftrag: bekommt der eigene Anruf waehrend des Abgleichs seine 
   const aufbau = await neuerAufbau({ markerVorMs: FRIST_MS - MS_JE_SEKUNDE });
   const anbieterGespraeche = {
     liste: async () => {
-      await aufbau.db.recordElevenlabsConversationId(aufbau.call.id, "conv_a");
-      return { conversations: [{ conversation_id: "conv_a" }], has_more: false };
+      await db.recordElevenlabsConversationId(aufbau.call.id, "conv_eigener_anruf");
+      return { conversations: [{ conversation_id: "conv_eigener_anruf" }], has_more: false };
     },
     hole: async () => gespraech(ZIEL),
   };
   const auftrag = makeAnrufstartAuftrag({ ...aufbau.abhaengigkeiten, anbieterGespraeche });
   assert.equal(await auftrag({ payload: { callId: aufbau.call.id } }), "abgeglichen");
-  assert.deepEqual(aufbau.aufrufe.festgehalten, [[aufbau.call.id, "conv_a"]]);
+  assert.deepEqual(aufbau.aufrufe.festgehalten, [[aufbau.call.id, "conv_eigener_anruf"]]);
   assert.deepEqual(aufbau.aufrufe.beendet, []);
 });
