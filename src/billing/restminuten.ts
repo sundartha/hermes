@@ -1,4 +1,4 @@
-import type { MinutenJeTarif } from "../konfiguration/minuten-je-tarif.ts";
+import type { MinutenJeTarif } from "../config.ts";
 import { MS_PER_MINUTE, MS_PER_SECOND } from "../utils/timer.ts";
 
 export interface LaufenderAnruf {

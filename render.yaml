@@ -27,7 +27,7 @@ services:
         sync: false
       - key: ASSISTANT_CONTEXT_ENABLED
         value: "true"
-      # Alarm-Eingang (Better Stack oder Slack-Incoming-Webhook); erlaubte Hosts: alarmEingangArt in src/konfiguration/betterstack-alarm.ts
+      # Alarm-Eingang (Better Stack oder Slack-Incoming-Webhook); erlaubte Hosts: alarmEingangArt in src/begriffe/alarm-eingang.ts
       - key: BETTERSTACK_ALERT_URL
         sync: false
       - key: BOOTSTRAP_E164

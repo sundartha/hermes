@@ -1,7 +1,7 @@
 import { liesRestsekunden } from "../billing/eingang.ts";
 import type { RestminutenSpeicher } from "../billing/eingang.ts";
 import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
-import type { MinutenJeTarif } from "../konfiguration/minuten-je-tarif.ts";
+import type { MinutenJeTarif } from "../config.ts";
 import { ergebnisOderNull } from "../utils/ergebnis-oder-null.ts";
 import { callMaxDurationMs as computeMaxDurationMs } from "./call-duration.ts";
 import { ELEVENLABS_HOECHSTDAUER_S, MINUTEN_LESEN_FRIST_MS } from "../begriffe/anrufe.ts";
