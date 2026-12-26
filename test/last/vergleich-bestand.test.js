@@ -1,16 +1,18 @@
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import test from "node:test";
 
 import { baueAb, starteAufbau } from "../../scripts/last/nachbau.mjs";
 import { starteAttrappe } from "../anrufe/attrappen-server.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { neuerTempOrdner } from "../gemeinsam/temp-ordner.mjs";
 import { ROOT } from "../helpers.js";
 import { legeBestandAb } from "./bestand-ablegen.js";
 import { fuelleBestand, gibJedemKundenEineNummer } from "./bestand-fuellen.mjs";
 import { artefakt } from "./github-artefakte.js";
 import { echtesDockerMitEingriff, ohneDocker } from "./nachbau-hilfe.js";
-import { commitMitStartbefehl, pruefeAufgeraeumt, pruefeGrundBeiSeite, standDesLaufs, vergleiche, weitererCommit } from "./vergleich-hilfe.js";
+import { commitMitStartbefehl, git, pruefeAufgeraeumt, pruefeGrundBeiSeite, standDesLaufs, vergleiche, weitererCommit } from "./vergleich-hilfe.js";
 
 const ZEITGRENZE_MS = 1_200_000;
 const RUNDEN = [1, 2, 3];
@@ -29,6 +31,10 @@ const HERMES_GLEICHT_NIE_AB = `node -e "require('node:http').createServer((anfra
 const HERMES_GLEICHT_ENDLOS_AB = `node -e "
   require('node:http').createServer((anfrage, antwort) => antwort.end('ok')).listen(process.env.PORT, '127.0.0.1');
   setInterval(() => fetch(process.env.ELEVENLABS_API_BASE + '/v1/convai/phone-numbers/phnum_bestand_1').catch(() => undefined), 500);
+"`.replaceAll("\n", " ");
+const HERMES_GLEICHT_MIT_EINER_LISTE_AB = `node -e "
+  require('node:http').createServer((anfrage, antwort) => antwort.end('ok')).listen(process.env.PORT, '127.0.0.1');
+  fetch(process.env.ELEVENLABS_API_BASE + '/v1/convai/phone-numbers');
 "`.replaceAll("\n", " ");
 
 async function legeBestandAn(t) {
@@ -85,6 +91,12 @@ function pruefeAbgleichVorDerLast(verlauf, commits) {
   }
 }
 
+function checkeAus(repo, commit) {
+  const verzeichnis = join(neuerTempOrdner(), "stand");
+  git(repo, "worktree", "add", "--quiet", "--detach", verzeichnis, commit);
+  return verzeichnis;
+}
+
 test("Lasttest mit Bestand S1", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (ohneDocker(t)) return;
   const { repo } = standDesLaufs();
@@ -119,6 +131,15 @@ test("Lasttest mit Bestand S1", { timeout: ZEITGRENZE_MS }, async (t) => {
     const nenntAbbild = [/Bestand/, /\bS1\b/, /\b3 Tage\b/, new RegExp(`${LINK}${COMMIT_DES_ABBILDS}`)];
     assert.ok(kopf.some((zeile) => nenntAbbild.every((muster) => muster.test(zeile))), `der Kopf nennt Stufe, Alter und verlinkten Commit des Abbilds:\n${kopf.join("\n")}`);
     pruefeAufgeraeumt(lauf, docker);
+  });
+
+  await t.test("ist bereit für die Last, wenn Hermes alle Nummern mit einer einzigen Listenabfrage abgleicht", async (t2) => {
+    const verzeichnis = checkeAus(repo, commitMitStartbefehl(repo, "gleicht mit einer Liste ab", HERMES_GLEICHT_MIT_EINER_LISTE_AB));
+    const abbild = join(github.ordner, "bestand.dump");
+    await assert.doesNotReject(async () => {
+      const aufbau = await starteAufbau({ verzeichnis, abbild, ohneCpuGrenze: true, startabgleichFristS: FRIST_S });
+      t2.after(() => baueAb(aufbau));
+    }, "nach der einen Abfrage und der Ruhezeit gilt der Abgleich als fertig");
   });
 
   for (const [fall, startbefehl] of Object.entries({ "nicht aufhört, Nummern abzugleichen": HERMES_GLEICHT_ENDLOS_AB, "keine einzige Nummer abgleicht": HERMES_GLEICHT_NIE_AB })) {

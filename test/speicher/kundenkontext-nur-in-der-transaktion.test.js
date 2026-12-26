@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
+import { speicherBereiche } from "../../src/store.js";
 import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { makePgStore, pgliteAlsRolleOhneSuperuser, schemaMitStartdatenAnlegen } from "../pg-helpers.js";
 
@@ -78,6 +79,7 @@ async function danach(w, weg) {
 }
 
 const KEIN_KONTEXT = "ohne Kontext darf nach dem Weg keine Anrufzeile sichtbar sein";
+const gemeinsameWelt = await welt();
 
 test("kundenkontext: die Gegenprobe sieht einen Kontext, der an der Verbindung hängen bleibt", async () => {
   const w = await welt();
@@ -173,6 +175,89 @@ test("kundenkontext: nach der Aufbewahrung hängt kein Kundenkontext an der Verb
   assert.equal(ergebnis.calls, 0);
   assert.equal(sichtbar, 0, KEIN_KONTEXT);
 });
+
+const POSTEINGANG_SEITE = 5;
+const PUNKT = "Rueckruf bei Meier";
+const eintraege = (seite) => seite.entries.map((eintrag) => [eintrag.call_id, eintrag.action_items]);
+const kundenspalte = (spalte) => async (w, { kunde }) =>
+  (await alsKunde(w.db, kunde, { text: `SELECT ${spalte} AS wert FROM tenant WHERE id = $1`, werte: [kunde] }))[0].wert;
+const imPosteingang = async ({ store }, { anruf }) => {
+  await store.markInboxEntry(anruf.id, true);
+  await store.addActionItem(anruf.id, PUNKT, "todo");
+};
+
+const WEGE_OHNE_REST = [
+  {
+    name: "Lesen des Kunden",
+    vorher: ({ store }, { kunde }) => store.updateSettings(kunde, { agentName: "Iris" }),
+    weg: ({ store }, { kunde }) => store.kunde(kunde),
+    wirkung: (_w, _daten, gelesen) => gelesen.settings.agentName,
+    erwartet: () => "Iris",
+  },
+  {
+    name: "Speichern der eigenen Nummer",
+    weg: ({ store }, { kunde }) => store.setPrivateNumber(kunde, ZIEL),
+    wirkung: kundenspalte("private_number"),
+    erwartet: () => ZIEL,
+  },
+  {
+    name: "Speichern der Zeitzone",
+    weg: ({ store }, { kunde }) => store.setTenantGeo(kunde, { timezone: "Europe/Vienna" }),
+    wirkung: kundenspalte("timezone"),
+    erwartet: () => "Europe/Vienna",
+  },
+  {
+    name: "Speichern des Namens",
+    weg: ({ store }, { kunde }) => speicherBereiche(store).mandantProfil.identitaetSetzen(kunde, { firstName: "Grace", lastName: "Hopper" }),
+    wirkung: kundenspalte("owner_name"),
+    erwartet: () => "Grace Hopper",
+  },
+  {
+    name: "Anlegen einer Aufgabe",
+    weg: ({ store }, { anruf }) => store.addActionItem(anruf.id, PUNKT, "todo"),
+    wirkung: (w, { kunde }) => alsKunde(w.db, kunde, { text: "SELECT text FROM action_item WHERE tenant_id = $1", werte: [kunde] }),
+    erwartet: () => [{ text: PUNKT }],
+  },
+  {
+    name: "Lesen der Aufgaben eines Anrufs",
+    vorher: ({ store }, { anruf }) => store.addActionItem(anruf.id, PUNKT, "todo"),
+    weg: ({ store }, { anruf }) => store.callActionItems(anruf.id),
+    wirkung: (_w, _daten, gelesen) => gelesen.map((punkt) => punkt.text),
+    erwartet: () => [PUNKT],
+  },
+  {
+    name: "Abruf des Posteingangs",
+    vorher: imPosteingang,
+    weg: ({ store }, { kunde }) => store.takeInboxEntries(kunde, { limit: POSTEINGANG_SEITE, includeSeen: false }),
+    wirkung: (_w, _daten, seite) => [eintraege(seite), seite.marked],
+    erwartet: ({ anruf }) => [[[anruf.id, [PUNKT]]], 1],
+  },
+  {
+    name: "Abruf des Posteingangs mit Rückschau",
+    vorher: imPosteingang,
+    weg: ({ store }, { kunde }) => store.takeInboxEntries(kunde, { limit: POSTEINGANG_SEITE, includeSeen: true }),
+    wirkung: (_w, _daten, seite) => eintraege(seite),
+    erwartet: ({ anruf }) => [[anruf.id, [PUNKT]]],
+  },
+  {
+    name: "Anlegen einer Meldung",
+    weg: ({ store }, { anruf }) => store.addNotification("Anruf beendet", "Text", { callId: anruf.id, reason: "mailbox" }),
+    wirkung: (w, { kunde }) => alsKunde(w.db, kunde, { text: "SELECT title, reason FROM notification WHERE tenant_id = $1", werte: [kunde] }),
+    erwartet: () => [{ title: "Anruf beendet", reason: "mailbox" }],
+  },
+];
+
+for (const [nummer, { name, vorher = async () => {}, weg, wirkung, erwartet }] of WEGE_OHNE_REST.entries()) {
+  test(`kundenkontext: ${name} wirkt für den Kunden, danach hängt kein Kundenkontext an der Verbindung`, async () => {
+    const kunde = `t_9043_weg_${nummer}`;
+    await kundeAnlegen(gemeinsameWelt.db, kunde);
+    const daten = { kunde, anruf: await anrufAnlegen(gemeinsameWelt.store, kunde, `+49305558100${nummer}`) };
+    await vorher(gemeinsameWelt, daten);
+    const { ergebnis, sichtbar } = await danach(gemeinsameWelt, () => weg(gemeinsameWelt, daten));
+    assert.equal(sichtbar, 0, KEIN_KONTEXT);
+    assert.deepEqual(await wirkung(gemeinsameWelt, daten, ergebnis), erwartet(daten));
+  });
+}
 
 async function kundeAnDerVerbindung(db) {
   const { rows } = await db.query("SELECT coalesce(current_setting('app.current_tenant', true), '') AS kunde");
