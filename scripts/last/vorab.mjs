@@ -24,7 +24,7 @@ const LOGIN_PFAD = "/auth/login";
 const ERSATZ_EINSTELLUNGEN_PFAD = "/ersatz/einstellungen";
 const INSTANZ_ABFRAGEN = 20;
 const INSTANZ_MUSTER = /^[\w.-]{1,100}$/;
-const DIENST_STAGING = "hermes-staging";
+export const DIENST_STAGING = "hermes-staging";
 const DIENST_ERSATZ = "hermes-ersatz";
 
 const STAGING_OHNE_DATENBANK = Object.freeze([
@@ -70,9 +70,9 @@ const DATENBANK_ABHILFE = Object.freeze({
   abfragen_ruecksetzrecht_fehlt: "Der Rolle aus STAGING_DATENBANK_URL das Ausführen von pg_stat_statements_reset erlauben.",
 });
 
-function leseZugaenge(umgebung) {
-  const werte = Object.fromEntries(Object.entries(ZUGAENGE).map(([schluessel, name]) => [schluessel, (umgebung[name] ?? "").trim()]));
-  const fehlend = Object.entries(ZUGAENGE).filter(([schluessel]) => werte[schluessel] === "").map(([, name]) => name);
+export function leseZugaenge(umgebung, verlangt = ZUGAENGE) {
+  const werte = Object.fromEntries(Object.entries(verlangt).map(([schluessel, name]) => [schluessel, (umgebung[name] ?? "").trim()]));
+  const fehlend = Object.entries(verlangt).filter(([schluessel]) => werte[schluessel] === "").map(([, name]) => name);
   if (fehlend.length > 0) abbruch("zugaenge_fehlen", `Nicht gesetzt: ${fehlend.join(", ")}. Im Repository als Secret anlegen, die Ersatz-Adresse als Variable.`);
   return werte;
 }
@@ -183,7 +183,7 @@ async function pruefeAlle(pruefungen) {
   return Object.fromEntries(Object.keys(pruefungen).map((name, stelle) => [name, ergebnisse[stelle].value]));
 }
 
-async function leseInstanz(zugang) {
+export async function leseInstanz(zugang) {
   const antwort = await holeStatus(zugang);
   const ohneEchteTelefonie = telefoniertOhneEchte(antwort);
   const status = await antwort.json().catch(() => undefined);
@@ -191,7 +191,7 @@ async function leseInstanz(zugang) {
     abbruch(...(ohneEchteTelefonie ? ["statusroute_nicht_lesbar", "Staging antwortet auf /intern/status ohne lesbares JSON."] : TELEFONIE_NICHT_BELEGT));
   }
   const { commit, datenbank, grenzen, instanz } = status;
-  return { ohneEchteTelefonie, ohneDatenbank: datenbank === false, commit, grenzen, instanz: INSTANZ_MUSTER.test(instanz ?? "") ? instanz : undefined };
+  return { http: antwort.status, ohneEchteTelefonie, ohneDatenbank: datenbank === false, commit, grenzen, instanz: INSTANZ_MUSTER.test(instanz ?? "") ? instanz : undefined };
 }
 
 async function leseInstanzen(liesEine, gesucht) {
@@ -267,8 +267,9 @@ async function leseStandVonStaging({ art, abfrage, basis, werte, zugangRender })
   return { fertig: laufend === soll && genannt === soll, gemeldet: werte.commit, zusatz: ` Instanzen: soll ${soll}, bei Render laufen ${laufend}, gemeldet haben sich ${genannt}.` };
 }
 
+const ERSATZ_AUSLIEFERN = Object.freeze({ name: DIENST_ERSATZ, stand: ({ ersatz }) => ersatz, lies: leseStandAmErsatz });
 const AUSLIEFERUNGEN = Object.freeze([
-  { name: DIENST_ERSATZ, stand: ({ ersatz }) => ersatz, lies: leseStandAmErsatz },
+  ERSATZ_AUSLIEFERN,
   { name: DIENST_STAGING, stand: ({ staging }) => staging, lies: leseStandVonStaging },
 ]);
 
@@ -278,7 +279,7 @@ function standNichtErreicht(name, soll, { gemeldet, zusatz = "" }) {
   return new LastlaufAbbruch("stand_nicht_erreicht", `${name} soll mit dem Commit ${soll} laufen, meldet nach dem Ausliefern aber ${commitText(gemeldet)}.${zusatz} Den Deploy bei Render ansehen.`);
 }
 
-async function beauftrage(name, { werte, zugangRender }) {
+export async function beauftrage(name, { werte, zugangRender }) {
   try {
     await stagingBauenAusloesen({ einstellungen: zugangRender, commit: werte.commit, ausgabe: ausgabeAnlegen(), namen: [name] });
   } catch (fehler) {
@@ -296,6 +297,11 @@ async function liefereAus({ name, stand, lies }, kontext, staende) {
     return letzter.fertig ? true : undefined;
   });
   if (schutzgrenze) throw standNichtErreicht(name, kontext.werte.commit, letzter);
+}
+
+export async function bringeErsatzAufStand(kontext) {
+  const ersatz = await leseStandAmErsatz(kontext);
+  if (!ersatz.fertig) await liefereAus(ERSATZ_AUSLIEFERN, kontext, { ersatz });
 }
 
 const veraltete = (staende) => AUSLIEFERUNGEN.filter(({ stand }) => stand(staende).veraltet);
