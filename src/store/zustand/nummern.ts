@@ -177,8 +177,6 @@ export interface ErsatzLage {
   spur: { attempts: number } | null;
   ersatz: { status: string; e164: string | null } | null;
   anspruchGilt: boolean;
-  lebendOhneErsatz: number;
-  maxNumbers: number;
 }
 
 export type ErsatzSchritt = "neu" | "fertig" | "fortsetzen";
@@ -187,19 +185,17 @@ function ersatzKaufBestaetigt(ersatz: { status: string; e164: string | null }): 
   return ersatz.status === NUMBER_STATUS.PROVISIONING && Boolean(ersatz.e164);
 }
 
-function ersatzFortsetzen({ spur, ersatz, anspruchGilt, lebendOhneErsatz, maxNumbers }: ErsatzLage & { spur: { attempts: number } }): Ergebnis<ErsatzSchritt> {
+function ersatzFortsetzen({ spur, ersatz, anspruchGilt }: ErsatzLage & { spur: { attempts: number } }): Ergebnis<ErsatzSchritt> {
   if (ersatz?.status === NUMBER_STATUS.ACTIVE) return ok("fertig");
   if (!ersatz || ersatz.status === NUMBER_STATUS.RELEASED || spur.attempts >= SWAP_ATTEMPTS_MAX || ersatzKaufBestaetigt(ersatz))
     return fehler(TAUSCH_ERGEBNIS.MANUELL);
   if (anspruchGilt) return fehler(TAUSCH_ERGEBNIS.KAUF_FEHLGESCHLAGEN);
-  if (lebendOhneErsatz >= maxNumbers) return fehler(TAUSCH_ERGEBNIS.PLATTFORMDECKE);
   return ok("fortsetzen");
 }
 
 export function ersatzEntscheidung(lage: ErsatzLage): Ergebnis<ErsatzSchritt> {
   if (lage.spur) return ersatzFortsetzen({ ...lage, spur: lage.spur });
   if (lage.altStatus !== NUMBER_STATUS.ACTIVE) return fehler(TAUSCH_ERGEBNIS.KAUF_FEHLGESCHLAGEN);
-  if (lage.lebendOhneErsatz >= lage.maxNumbers) return fehler(TAUSCH_ERGEBNIS.PLATTFORMDECKE);
   return ok("neu");
 }
 

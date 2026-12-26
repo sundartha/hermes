@@ -6,7 +6,7 @@ import { OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, TELNYX_TEST_OWNER_NUMBER, 
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
-import { beinLegtAuf } from "../gemeinsam/vorspann-fahrzeug.js";
+import { beinLegtAuf, elGewaehlt } from "../gemeinsam/vorspann-fahrzeug.js";
 import { ENGLISCHE_SAETZE, JAPANISCH, JAPANISCH_NAME_VOR_OWNER, PORTUGIESISCH, UEBERSETZER, starteBegruessungsUebersetzer, wahlenAn } from "../helpers/begruessung-uebersetzer.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
@@ -90,6 +90,7 @@ const LAUFENDE_ANRUFE = new Set(["queued", "dialing", "ringing", "active"]);
 async function anrufUndAuflegen(t, srv, auftrag) {
   const callId = await anrufen(srv, auftrag);
   const inhalt = await initInhaltAufPglite(srv, { callId });
+  await elGewaehlt(srv, callId);
   await beinLegtAuf(srv, callId);
   await beinLegtAuf(srv, callId, { vomElBein: true });
   await srv.warteBis(t, async () => {

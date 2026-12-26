@@ -16,13 +16,11 @@ const { withConfigOverrides } = makeConfigOverrides(basisKonfiguration);
 
 const HTTP_OK = 200;
 const HTTP_CONFLICT = 409;
-const HTTP_TOO_MANY_REQUESTS = 429;
 const HTTP_SERVICE_UNAVAILABLE = 503;
 const PLATZ_FUER_VIELE = 5;
 const BESTAND = "t_bestand";
 const NEU = "t_neu";
 const BELEGT = { error: "tenant_cap" };
-const VOLL = { error: "global_cap" };
 const NUMMER_SCHREIBEN = "INSERT INTO number";
 const NUMMERN_SQL = "SELECT id, status FROM number WHERE tenant_id = $1 ORDER BY id";
 const AUFTRAEGE_SQL = "SELECT number_id, status FROM provisioning_job WHERE tenant_id = $1 ORDER BY id";
@@ -51,7 +49,7 @@ function stoerbar(runner, stoerung) {
 
 const nummerMitKennung = (zustand, id) => zustand.numbers.find((nummer) => nummer.id === id) ?? null;
 
-function konfiguration({ provisioningEnabled, maxNumbers }) {
+function konfiguration({ provisioningEnabled }) {
   return withConfigNamespaces({
     ...basisKonfiguration.billing,
     ...OHNE_EL_ZUGANG,
@@ -60,19 +58,19 @@ function konfiguration({ provisioningEnabled, maxNumbers }) {
     provisioningCountry: "DE",
     forceNumberCountry: "",
     geoEnabled: false,
-    maxNumbers,
+    maxNumbers: PLATZ_FUER_VIELE,
     maxNumbersPerTenant: 1,
   });
 }
 
-async function instanz(t, runner, { provisioningEnabled = true, maxNumbers = PLATZ_FUER_VIELE } = {}) {
+async function instanz(t, runner, { provisioningEnabled = true } = {}) {
   const stoerung = { anweisungen: [], beendet: false };
   const store = makePgStoreMitSperre(stoerbar(runner, stoerung));
   await store.init();
   const eingereiht = [];
   const queue = withConfigOverrides({ queueBackend: "memory" }, () => createQueue());
   t.mock.method(queue, "enqueue", async (auftrag) => void eingereiht.push(auftrag.payload.numberId));
-  const config = konfiguration({ provisioningEnabled, maxNumbers });
+  const config = konfiguration({ provisioningEnabled });
   const orchestrator = makeProvisioningOrchestrator({
     store,
     config,
@@ -168,17 +166,6 @@ test("Absicherung: eine Nummer aus einem früheren Aufruf bleibt samt Auftrag st
   assert.deepEqual(antwort, { status: HTTP_CONFLICT, inhalt: BELEGT });
   assert.equal(await hermes.imSpeicher(BESTAND), 1);
   assert.deepEqual(await bestand(BESTAND), genauEine(angelegt.inhalt.numberId));
-});
-
-test("An der plattformweiten Grenze bleibt es bei 429, und für den abgewiesenen Kunden entsteht weder Nummer noch Auftrag", async (t) => {
-  const { hermes, bestand } = await aufbau(t, { maxNumbers: 1 });
-  assert.equal((await hermes.onboard(BESTAND)).status, HTTP_OK);
-
-  const antwort = await hermes.onboard(NEU);
-
-  assert.deepEqual(antwort, { status: HTTP_TOO_MANY_REQUESTS, inhalt: VOLL });
-  assert.deepEqual(await bestand(NEU), { nummern: [], auftraege: [] });
-  assert.equal(await hermes.imSpeicher(BESTAND), 1);
 });
 
 test("Absicherung: scheitert schon das Schreiben der Nummer, antwortet die Route 503 und es bleibt keine Nummer im Speicher", async (t) => {

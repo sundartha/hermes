@@ -7,7 +7,6 @@ import { STRIPE_ROUTEN_GEHEIMNIS, STRIPE_TAUSCH_WEGE_SCHLUESSEL } from "../gemei
 const HTTP_OK = 200;
 const HTTP_CONFLICT = 409;
 const MS_PER_S = 1000;
-const NUMMERN_OBERGRENZE = 100;
 const TENANT = "t_tausch_wege";
 const ALTE_NUMMER = "+4915799990003";
 const ERSATZ_NUMMER = "+12025550133";
@@ -29,7 +28,6 @@ async function mandantMitDeutscherNummer() {
   await laufendesHermes().db.transaction((transaktion) => legeNummernAn(transaktion, { numbers: [nummer] }));
   Object.assign(config.provisioning, {
     provisioningEnabled: true,
-    maxNumbers: NUMMERN_OBERGRENZE,
     maxNumbersPerTenant: 1,
   });
   Object.assign(config.billing, {

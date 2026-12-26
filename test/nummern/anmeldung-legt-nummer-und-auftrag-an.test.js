@@ -7,12 +7,10 @@ import {
   AUFTRAG_FREIGEBEN,
   AUFTRAG_SPERREN,
   E164,
-  FREMDER_MANDANT,
   MANDANT,
   LESEAUSFAELLE,
   NUMMERN,
   NUMMER_ID,
-  VERMERK,
   aufbau,
   eineGekaufteNummer,
 } from "./zwei-server-hilfen.js";
@@ -96,19 +94,6 @@ test("Kommt die Anmeldung desselben Kunden auf zwei Servern gleichzeitig an, gel
   await eineGekaufteNummer(umgebung, angemeldet);
 });
 
-test("Ist die Plattformgrenze durch Nummern erreicht, die Server B nicht kennt, antwortet die Anmeldung mit global_cap, vermerkt es am Mandanten und legt keine Nummer an", async (t) => {
-  const umgebung = await aufbau(t, { maxNumbers: 1 });
-  const b = await umgebung.server();
-  await umgebung.anlegen({ numbers: [{ id: "num_fremd", tenantId: FREMDER_MANDANT, status: "active", e164: E164 }] }, FREMDER_MANDANT);
-
-  const antwort = await b.anmelden();
-  await b.abarbeiten();
-
-  assert.deepEqual(antwort, { status: 429, error: "global_cap" });
-  assert.deepEqual(await umgebung.lesen(VERMERK), [{ grund: "global_cap", mit_zeitpunkt: true }]);
-  await nichtsAngelegt(umgebung);
-});
-
 test("Meldet sich ein ganz neuer Kunde an, wird fuer ihn genau eine Nummer gekauft", async (t) => {
   const umgebung = await aufbau(t);
   const a = await umgebung.server();
@@ -173,20 +158,19 @@ const KUNDE_IN_DEUTSCHLAND = {
 };
 const ZEITZONE_USA = `UPDATE tenant SET timezone = 'America/New_York' WHERE id = '${MANDANT}'`;
 
-const nummerVon = (tenantId) => (umgebung) =>
-  umgebung.anlegen({ numbers: [{ id: NUMMER_ID, tenantId, status: "active", e164: E164 }] }, tenantId);
+const nummerDesKunden = (umgebung) =>
+  umgebung.anlegen({ numbers: [{ id: NUMMER_ID, tenantId: MANDANT, status: "active", e164: E164 }] });
 const mandantIst = (status) => (umgebung) => umgebung.ausfuehren(`UPDATE tenant SET status = '${status}' WHERE id = '${MANDANT}'`);
 
 const ABLEHNUNGEN = [
-  ["der Kunde schon seine Nummer hat", nummerVon(MANDANT), { status: 409, error: "tenant_cap" }, 50],
-  ["der Kunde gesperrt ist", mandantIst("suspended"), { status: 403, error: "tenant_inactive" }, 50],
-  ["der Kunde geschlossen ist", mandantIst("closed"), { status: 403, error: "tenant_inactive" }, 50],
-  ["die Plattformgrenze erreicht ist", nummerVon(FREMDER_MANDANT), { status: 429, error: "global_cap" }, 1],
+  ["der Kunde schon seine Nummer hat", nummerDesKunden, { status: 409, error: "tenant_cap" }],
+  ["der Kunde gesperrt ist", mandantIst("suspended"), { status: 403, error: "tenant_inactive" }],
+  ["der Kunde geschlossen ist", mandantIst("closed"), { status: 403, error: "tenant_inactive" }],
 ];
 
-for (const [grund, vorbereiten, abgelehnt, maxNumbers] of ABLEHNUNGEN) {
+for (const [grund, vorbereiten, abgelehnt] of ABLEHNUNGEN) {
   test(`Wird eine Anmeldung abgelehnt, weil ${grund}, bleiben Land, Zeitzone, Name und private Nummer des Kunden unveraendert`, async (t) => {
-    const umgebung = await aufbau(t, { maxNumbers });
+    const umgebung = await aufbau(t);
     await umgebung.ausfuehren(ZEITZONE_USA);
     await vorbereiten(umgebung);
     const a = await umgebung.server();

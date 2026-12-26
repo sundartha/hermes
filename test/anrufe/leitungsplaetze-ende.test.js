@@ -9,7 +9,7 @@ import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { beinLegtAuf, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 import { anrufErreicht, anrufVonKundeErreicht } from "./anrufzeile-pglite.js";
-import { calleeVon, elVon, makeTelnyxSigner, vorspannUmgebung } from "./el-bein-attrappe.js";
+import { calleeVon, elVon, meldePfad, makeTelnyxSigner, vorspannUmgebung } from "./el-bein-attrappe.js";
 import { CONVERSATION_IN_PROGRESS } from "../fixtures/elevenlabs-conversations.js";
 import { starteAttrappe } from "./attrappen-server.js";
 
@@ -70,7 +70,7 @@ async function startePlaetze(srv, anzahl, kundeJeAnruf) {
 let ereignisZaehler = 0;
 async function meldeBein(srv, callId, { typ, bein = calleeVon(callId), status }) {
   const payload = { call_control_id: bein, ...(status ? { status } : {}) };
-  const antwort = await abrufMitFrist(`${srv.localUrl}/voice/vorspann?callId=${callId}`, {
+  const antwort = await abrufMitFrist(`${srv.localUrl}${meldePfad(callId, bein)}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ data: { id: `evt-ende-${(ereignisZaehler += 1)}`, event_type: typ, payload } }),

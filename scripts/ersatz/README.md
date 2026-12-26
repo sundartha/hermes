@@ -162,7 +162,7 @@ Mit zwei Stufen (`S1:S2`, `S1:S3` oder `S2:S3`) läuft auf beiden Seiten derselb
 
 - Genommen wird das neueste Artefakt `bestand-<Stufe>`, das nicht abgelaufen ist und aus einem Lauf dieses Repos auf `master` stammt. Andere zählen nicht, weil das Repo öffentlich ist und sonst ein fremder Pull Request den Bestand unterschieben könnte.
 - Gibt es keines, endet der Vergleich vor dem ersten Aufbau: Zuerst muss der Ablauf „Bestand“ für diese Stufe laufen. Antwortet GitHub nicht, nennt er diesen Grund. Geladen wird mit `gh`, auf dem eigenen Rechner also mit der eigenen Anmeldung.
-- Nach dem Start gleicht Hermes jede Nummer einzeln bei ElevenLabs ab. Die Last beginnt erst, wenn der Ersatz-Server auf beiden Seiten mindestens eine Abfrage bekam (`nummernabfragen` in `GET /status`), falls das Abbild registrierte aktive Nummern hat, und danach 10 Sekunden lang keine weitere kam und niemand in die Tabelle `number` schrieb. Dauert das länger als 15 Minuten, endet der Vergleich rot und nennt die Seite.
+- Nach dem Start gleicht Hermes seine Nummern mit einer Abfrage der Nummernliste bei ElevenLabs ab und fragt nur auffällige einzeln nach; ältere Stände fragen jede Nummer einzeln ab. Die Last beginnt erst, wenn der Ersatz-Server auf beiden Seiten mindestens eine Abfrage bekam (`nummernabfragen` in `GET /status`), falls das Abbild registrierte aktive Nummern hat, und danach 10 Sekunden lang keine weitere kam und niemand in die Tabelle `number` schrieb. Dauert das länger als 15 Minuten, endet der Vergleich rot und nennt die Seite.
 
 Jede Nacht um 1:23 Uhr UTC startet der Vergleich von selbst ohne Angaben, also auf dem Bestand `S1`. Rot endet er, wenn der neue Stand mehr Fehler, verlorene oder abgelehnte Anrufe hat als der alte (es zählt die Anzahl, nicht die Quote), wenn sich das nicht vergleichen lässt oder wenn der Vergleich selbst scheitert. Ist der neue Stand nur langsamer, steht das im ersten Satz des Berichts, und der Lauf bleibt grün.
 
@@ -178,12 +178,13 @@ Am Ende steht auf der Seite des Laufs eine Tabelle: je Art Urteil, Fehlerquote, 
 
 Über dieser Tabelle stehen Server-Plan, Instanzen, Datenbank-Plan und Commit von Staging und Produktion nebeneinander (`scripts/last/umgebungsstand.mjs`), Unterschiede fett und mit „weicht ab“. Staging steht dort so, wie es bei der Messung war; hatte eine Art einen anderen Stand, steht er mit ihrem Namen dahinter. Die Produktion wird beim Schreiben der Seite nur gelesen: bei Render und mit einer Anfrage an `/healthz`. „nicht lesbar“ nennt den Grund und zählt nie als Unterschied.
 
-Nach `nacht` steht darunter der Abgleich (`scripts/last/abgleich.mjs`): je Anbieter und Vorgang Durchschnitt und p95 des Tests neben denen der Produktion aus den letzten 7 Tagen, beides aus Grafana. Für den Test gilt das Zeitfenster von `last`, ohne Ergebnis von `last` das von `kurz`.
+Nach `nacht` steht darunter der Abgleich (`scripts/last/abgleich.mjs`): Durchschnitt und p95 des Tests neben denen der Produktion, beides aus Grafana. Je Anbieter und Vorgang gelten für die Produktion die letzten 7 Tage, je Route (Methode und Pfad) die letzten 24 Stunden. Für den Test gilt das Zeitfenster von `last`, ohne Ergebnis von `last` das von `kurz`.
 
 - `weicht ab` heißt, dass der größere Durchschnitt mehr als das Doppelte des kleineren ist oder dass die p95 so weit auseinanderliegen. p95 ist nur aus Stufen geschätzt und zählt deshalb erst, wenn die Grenzen der Stufen das Doppelte belegen.
 - `zu wenige Messungen` heißt: Die Produktion hat im Zeitraum weniger als 20. Dann stehen dort keine Zahlen. Die Zahl der Messungen nennt die Seite nie, weil sie öffentlich ist.
-- `im Test nicht gemessen` heißt: Der Vorgang kam nur in der Produktion vor.
-- Fehlt der Abgleich, nennt ein Satz den Grund. Urteil und Farbe des Laufs ändert er nie.
+- `im Test nicht gemessen` heißt: Der Vorgang kam nur in der Produktion vor. Routen, die der Test nicht aufrief, stehen nicht da, weil fremde Suchprogramme in der Produktion beliebige Pfade aufrufen.
+- Neue Instanzen und Neustarts zählen mit. Meldet eine Instanz länger als 5 Minuten nichts und danach wieder, zählen ihre früheren Messungen noch einmal.
+- Fehlt der Abgleich der Anbieter oder der Routen, nennt ein Satz den Grund, und der andere steht trotzdem da. Urteil und Farbe des Laufs ändert er nie.
 
 Die Reihe belegt Staging vom ersten bis zum letzten Job (Gruppe `staging-belegt`) und wartet selbst, bis es frei ist. So lange warten Deploys, der Bestand und der Nachtlauf von „staging“; Better Stack kann den Nachtlauf dann als ausbleibend melden. `voll` dauert rund 6 Stunden, nach den Fristen der Jobs höchstens etwa 16,5. Auch eine Freigabe für die Produktion wartet, weil sie einen grünen Lauf von „staging“ braucht: Ist sie dringend, die Reihe abbrechen, danach läuft der wartende Ablauf. Ein Vergleich wartet nie auf Staging.
 
@@ -270,7 +271,7 @@ Der Workflow `bestand` (`.github/workflows/bestand.yml`) legt Testkunden samt An
 Mit `ort: staging` füllt der Workflow die Staging-Datenbank. Er braucht den Lastmodus (`ART=kurz node scripts/last/modus.mjs last`, danach `normal`, siehe „Soll je Art“) und diese Werte:
 
 - Die Speichergröße der Staging-Datenbank (`STAGING_SPEICHER_BYTES`) muss der im Render-Dashboard entsprechen; der Bestand legt bis 80 % davon an.
-- In `staging-last` `MAX_NUMBERS` mindestens die Kunden der Stufe und `MAX_NUMBERS_PER_TENANT` (Quelle: `src/konfiguration/rohwerte-provisioning.ts`). Diese Werte prüft niemand vorab. Die übrigen Grenzwerte und die Zahl der Instanzen stehen unter „Soll je Art“.
+- In `staging-last` `MAX_NUMBERS_PER_TENANT` (Quelle: `src/konfiguration/rohwerte-provisioning.ts`). Diesen Wert prüft niemand vorab. Die übrigen Grenzwerte und die Zahl der Instanzen stehen unter „Soll je Art“.
 - In `staging-last` `RETENTION_DAYS=0` (Quelle: `src/konfiguration/rohwerte-privacy.ts`): Sonst löscht Hermes beendete Anrufe nach Ablauf der Frist, und ein fertiger Bestand gilt als halb angelegt.
 - Das Secret `STAGING_DATENBANK_URL`: die externe Adresse der Datenbank von `staging-last` (im Render-Dashboard „External Database URL“, nicht die interne `DATABASE_URL`, die ein GitHub-Runner nicht erreicht), mit `?sslmode=require`; ohne verifizierte TLS-Verbindung öffnet das Skript sie nicht. Sie erscheint in keiner Ausgabe.
 

@@ -13,7 +13,6 @@ export const PROVISION_REASON = Object.freeze({
   DRY_RUN: "dry_run",
   ALREADY_PROVISIONED: "already_provisioned",
   TENANT_CAP: REQUEST_NUMBER_REASON.TENANT_CAP,
-  GLOBAL_CAP: REQUEST_NUMBER_REASON.GLOBAL_CAP,
   PERSIST_ERROR: "persist_error",
 });
 

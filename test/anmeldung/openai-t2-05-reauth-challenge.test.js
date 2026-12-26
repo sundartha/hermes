@@ -1,4 +1,4 @@
-import test from "node:test";
+import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -14,6 +14,7 @@ import {
 } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { OAUTH_SCOPES } from "../../src/kundenkonto/auth.js";
+import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const ZEITGRENZE_MS = 120_000;
 const TEXT_OHNE_HERMES_KONTO =
@@ -98,29 +99,44 @@ async function startSpyGateway() {
   };
 }
 
-const oauthEnv = (idp, spy, extra = {}) => ({
-  MCP_AUTH: "oauth",
-  OAUTH_ISSUER_URL: idp.issuer,
-  GATEWAY_URL: spy.url,
-  ...extra,
+const BETREIBER_SUB = "sub-betreiber";
+const GEBUNDENER_SUB = "sub-schon-gebunden";
+const ABWEICHENDER_SUB = "sub-aus-der-umgebung";
+const MCP_TOKEN = "tok-t05-6";
+
+const seedGebundenerBetreiber = () =>
+  seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", idpSubject: GEBUNDENER_SUB }] });
+
+const aufraeumen = [];
+let idp;
+let spy;
+let oauthHermes;
+let tokenHermes;
+let legacyHermes;
+let betreiberHermes;
+
+const oauthEnv = () => ({ MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer });
+
+function starte(env, seed) {
+  const start = starteHermesAufPglite({ env, seed, ownerNumber: { e164: OWNER_NUM, provider: "telnyx" } });
+  aufraeumen.push(() => start.then((srv) => srv.stop(), () => undefined));
+  return start;
+}
+
+before(async () => {
+  idp = await startIdp();
+  aufraeumen.push(() => idp.close());
+  spy = await startSpyGateway();
+  aufraeumen.push(() => spy.close());
+  [oauthHermes, tokenHermes, legacyHermes, betreiberHermes] = await Promise.all([
+    starte({ ...oauthEnv(), GATEWAY_URL: spy.url }, seedTenantC()),
+    starte({ MCP_AUTH: "token", MCP_AUTH_TOKEN: MCP_TOKEN }, seedTenantC()),
+    starte({ MCP_AUTH: "" }, seedTenantC()),
+    starte({ ...oauthEnv(), OWNER_IDP_SUBJECT: BETREIBER_SUB }),
+  ]);
 });
 
-async function withOauthFixture(run) {
-  const idp = await startIdp();
-  const spy = await startSpyGateway();
-  const srv = await starteHermesAufPglite({
-    env: oauthEnv(idp, spy),
-    seed: seedTenantC(),
-    ownerNumber: { e164: OWNER_NUM, provider: "telnyx" },
-  });
-  try {
-    await run({ idp, spy, srv });
-  } finally {
-    await srv.stop();
-    await spy.close();
-    await idp.close();
-  }
-}
+after(() => Promise.all(aufraeumen.map((beenden) => beenden())));
 
 async function callAsUrl(srv, token, { name, args = {} }) {
   const res = await mcpPost(`${srv.localUrl}/mcp`, token, toolCall(name, args));
@@ -129,159 +145,146 @@ async function callAsUrl(srv, token, { name, args = {} }) {
 }
 
 test("T05-1 (unbekannter sub, localhost): initialize/tools/list unveraendert, place_call -> Challenge, Spion 0, kein Anruf im Store", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await withOauthFixture(async ({ idp, spy, srv }) => {
-    const ghostToken = await idp.sign({ sub: "sub-unbekannt-t05" });
-    const realToken = await idp.sign({ sub: SUB_C });
+  const srv = oauthHermes;
+  const spyVorher = spy.count;
+  const logVorher = srv.stdout.length;
+  const ghostToken = await idp.sign({ sub: "sub-unbekannt-t05" });
+  const realToken = await idp.sign({ sub: SUB_C });
 
-    const initRes = await mcpPost(`${srv.localUrl}/mcp`, ghostToken, INITIALIZE_BODY);
-    assert.equal(initRes.status, HTTP_OK);
-    const initResult = await readToolResult(initRes);
-    assert.ok(initResult.serverInfo);
+  const initRes = await mcpPost(`${srv.localUrl}/mcp`, ghostToken, INITIALIZE_BODY);
+  assert.equal(initRes.status, HTTP_OK);
+  const initResult = await readToolResult(initRes);
+  assert.ok(initResult.serverInfo);
 
-    const listRes = await mcpPost(`${srv.localUrl}/mcp`, ghostToken, {
-      jsonrpc: "2.0",
-      id: 1,
-      method: "tools/list",
-    });
-    assert.equal(listRes.status, HTTP_OK);
-    const ghostTools = (await readToolResult(listRes)).tools;
-    const realListRes = await mcpPost(`${srv.localUrl}/mcp`, realToken, {
-      jsonrpc: "2.0",
-      id: 1,
-      method: "tools/list",
-    });
-    const realTools = (await readToolResult(realListRes)).tools;
-    assert.deepEqual(werkzeugNamen(ghostTools), werkzeugNamen(realTools), "dieselben Werkzeuge wie mit Hermes-Konto");
-    assert.ok(ghostTools.length > 0, "die Tool-Liste ist NICHT leer (sichtbar, nur der Aufruf ist gesperrt)");
-    for (const toolDesc of ghostTools) {
-      assert.deepEqual(toolDesc.securitySchemes, ERWARTETE_SECURITY_SCHEMES, toolDesc.name);
-    }
-
-    const callRes = await mcpPost(
-      `${srv.localUrl}/mcp`,
-      ghostToken,
-      toolCall("place_call", PLACE_CALL_ARGS),
-    );
-    assert.equal(callRes.status, HTTP_OK);
-    const result = await readToolResult(callRes);
-    assertReauthChallenge(result);
-    assert.deepEqual(
-      result.content,
-      [{ type: "text", text: TEXT_OHNE_HERMES_KONTO }],
-      "genau der englische Hinweis, ohne Link und ohne Auskunft ueber Mandanten",
-    );
-    assert.ok(!JSON.stringify(result).includes(OWNER_NUM), "NIE die Owner-Nummer");
-
-    assert.equal(spy.count, 0, "der Stub ruft NIE den internen REST-Hop");
-    assert.equal((await srv.leseSpeicher()).calls.length, 0, "kein neuer Anruf im Store");
-    await srv.warteBis(t, () => /\[audit\] auth_failed .*path=\/mcp grund=kein_tenant/.test(srv.stdout));
-    assert.ok(!/requestedBy=owner/.test(srv.stdout));
+  const listRes = await mcpPost(`${srv.localUrl}/mcp`, ghostToken, {
+    jsonrpc: "2.0",
+    id: 1,
+    method: "tools/list",
   });
+  assert.equal(listRes.status, HTTP_OK);
+  const ghostTools = (await readToolResult(listRes)).tools;
+  const realListRes = await mcpPost(`${srv.localUrl}/mcp`, realToken, {
+    jsonrpc: "2.0",
+    id: 1,
+    method: "tools/list",
+  });
+  const realTools = (await readToolResult(realListRes)).tools;
+  assert.deepEqual(werkzeugNamen(ghostTools), werkzeugNamen(realTools), "dieselben Werkzeuge wie mit Hermes-Konto");
+  assert.ok(ghostTools.length > 0, "die Tool-Liste ist NICHT leer (sichtbar, nur der Aufruf ist gesperrt)");
+  for (const toolDesc of ghostTools) {
+    assert.deepEqual(toolDesc.securitySchemes, ERWARTETE_SECURITY_SCHEMES, toolDesc.name);
+  }
+
+  const callRes = await mcpPost(
+    `${srv.localUrl}/mcp`,
+    ghostToken,
+    toolCall("place_call", PLACE_CALL_ARGS),
+  );
+  assert.equal(callRes.status, HTTP_OK);
+  const result = await readToolResult(callRes);
+  assertReauthChallenge(result);
+  assert.deepEqual(
+    result.content,
+    [{ type: "text", text: TEXT_OHNE_HERMES_KONTO }],
+    "genau der englische Hinweis, ohne Link und ohne Auskunft ueber Mandanten",
+  );
+  assert.ok(!JSON.stringify(result).includes(OWNER_NUM), "NIE die Owner-Nummer");
+
+  assert.equal(spy.count - spyVorher, 0, "der Stub ruft NIE den internen REST-Hop");
+  assert.equal((await srv.leseSpeicher()).calls.length, 0, "kein neuer Anruf im Store");
+  await srv.warteBis(t, () => /\[audit\] auth_failed .*path=\/mcp grund=kein_tenant/.test(srv.stdout.slice(logVorher)));
+  assert.ok(!/requestedBy=owner/.test(srv.stdout.slice(logVorher)));
 });
 
-test("T05-2 (verifiziertes Token OHNE sub): place_call und get_agent_number -> Challenge, Spion 0", async () => {
-  await withOauthFixture(async ({ idp, spy, srv }) => {
-    const noSubToken = await idp.sign({ email: "ghost@team.test" }, { noSubject: true });
-    for (const [name, args] of [
-      ["place_call", PLACE_CALL_ARGS],
-      ["get_agent_number", { language: "en" }],
-    ]) {
-      const result = await callAsUrl(srv, noSubToken, { name, args });
-      assertReauthChallenge(result);
-    }
-    assert.equal(spy.count, 0);
-  });
+test("T05-2 (verifiziertes Token OHNE sub): place_call und get_agent_number -> Challenge, Spion 0", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const srv = oauthHermes;
+  const spyVorher = spy.count;
+  const logVorher = srv.stdout.length;
+  const noSubToken = await idp.sign({ email: "ghost@team.test" }, { noSubject: true });
+  for (const [name, args] of [
+    ["place_call", PLACE_CALL_ARGS],
+    ["get_agent_number", { language: "en" }],
+  ]) {
+    const result = await callAsUrl(srv, noSubToken, { name, args });
+    assertReauthChallenge(result);
+    assert.ok(!JSON.stringify(result).includes(OWNER_NUM), "NIE die Owner-Nummer");
+  }
+  assert.equal(spy.count - spyVorher, 0);
+  await srv.warteBis(t, () => /\[audit\] auth_failed .*path=\/mcp grund=kein_tenant/.test(srv.stdout.slice(logVorher)));
 });
 
 test("T05-3 (jedes Werkzeug): ohne Hermes-Konto antwortet jedes gelistete Werkzeug mit demselben Hinweis und derselben Challenge, Spion 0", async () => {
-  await withOauthFixture(async ({ idp, spy, srv }) => {
-    const ghostToken = await idp.sign({ sub: "sub-unbekannt-t05-3" });
-    const listRes = await mcpPost(`${srv.localUrl}/mcp`, ghostToken, { jsonrpc: "2.0", id: 1, method: "tools/list" });
-    const namen = werkzeugNamen((await readToolResult(listRes)).tools);
-    assert.deepEqual(
-      namen,
-      Object.keys(GUELTIGE_ARGUMENTE).sort(),
-      "jedes gelistete Werkzeug braucht gueltige Argumente in GUELTIGE_ARGUMENTE, sonst bleibt es hier ungeprueft",
-    );
+  const srv = oauthHermes;
+  const spyVorher = spy.count;
+  const ghostToken = await idp.sign({ sub: "sub-unbekannt-t05-3" });
+  const listRes = await mcpPost(`${srv.localUrl}/mcp`, ghostToken, { jsonrpc: "2.0", id: 1, method: "tools/list" });
+  const namen = werkzeugNamen((await readToolResult(listRes)).tools);
+  assert.deepEqual(
+    namen,
+    Object.keys(GUELTIGE_ARGUMENTE).sort(),
+    "jedes gelistete Werkzeug braucht gueltige Argumente in GUELTIGE_ARGUMENTE, sonst bleibt es hier ungeprueft",
+  );
 
-    const ergebnisse = new Map();
-    for (const name of namen) {
-      ergebnisse.set(name, await callAsUrl(srv, ghostToken, { name, args: GUELTIGE_ARGUMENTE[name] }));
-    }
-    const erwartet = ergebnisse.get("place_call");
-    assertReauthChallenge(erwartet);
-    for (const [name, ergebnis] of ergebnisse) {
-      assert.deepEqual(ergebnis, erwartet, `${name}: dieselbe Antwort wie place_call`);
-    }
-    assert.equal(spy.count, 0, "kein Werkzeug ruft den internen REST-Hop");
-    assert.equal((await srv.leseSpeicher()).calls.length, 0, "kein Anruf im Speicher");
-  });
+  const ergebnisse = new Map();
+  for (const name of namen) {
+    ergebnisse.set(name, await callAsUrl(srv, ghostToken, { name, args: GUELTIGE_ARGUMENTE[name] }));
+  }
+  const erwartet = ergebnisse.get("place_call");
+  assertReauthChallenge(erwartet);
+  for (const [name, ergebnis] of ergebnisse) {
+    assert.deepEqual(ergebnis, erwartet, `${name}: dieselbe Antwort wie place_call`);
+  }
+  assert.equal(spy.count - spyVorher, 0, "kein Werkzeug ruft den internen REST-Hop");
+  assert.equal((await srv.leseSpeicher()).calls.length, 0, "kein Anruf im Speicher");
 });
 
 test("T05-4 POSITIV-KONTROLLE: Mandant C (echtes Token) -> get_agent_number erreicht den echten Handler, Spion >= 1, KEINE Challenge", async () => {
-  await withOauthFixture(async ({ idp, spy, srv }) => {
-    const realToken = await idp.sign({ sub: SUB_C });
-    const result = await callAsUrl(srv, realToken, { name: "get_agent_number", args: { language: "en" } });
-    assert.equal(result._meta?.[MCP_WWW_AUTHENTICATE], undefined, "kein Challenge-Feld im echten Ergebnis");
-    assert.ok(spy.count >= 1, "der echte Handler ruft den internen REST-Hop auf - sonst beweist Spion=0 nichts");
-  });
+  const srv = oauthHermes;
+  const spyVorher = spy.count;
+  const realToken = await idp.sign({ sub: SUB_C });
+  const result = await callAsUrl(srv, realToken, { name: "get_agent_number", args: { language: "en" } });
+  assert.equal(result._meta?.[MCP_WWW_AUTHENTICATE], undefined, "kein Challenge-Feld im echten Ergebnis");
+  assert.ok(spy.count - spyVorher >= 1, "der echte Handler ruft den internen REST-Hop auf - sonst beweist Spion=0 nichts");
 });
 
 test("T05-5: dieselben resource_metadata/scope-Parameter wie der HTTP-401-Header", async () => {
-  await withOauthFixture(async ({ idp, srv }) => {
-    const ghostToken = await idp.sign({ sub: "sub-unbekannt-t05-5" });
-    const challengeResult = await callAsUrl(srv, ghostToken, { name: "get_agent_number", args: { language: "en" } });
-    const challenge = challengeResult._meta[MCP_WWW_AUTHENTICATE][0];
+  const srv = oauthHermes;
+  const ghostToken = await idp.sign({ sub: "sub-unbekannt-t05-5" });
+  const challengeResult = await callAsUrl(srv, ghostToken, { name: "get_agent_number", args: { language: "en" } });
+  const challenge = challengeResult._meta[MCP_WWW_AUTHENTICATE][0];
 
-    const noTokenRes = await mcpPost(`${srv.localUrl}/mcp`, null);
-    assert.equal(noTokenRes.status, HTTP_UNAUTHORIZED);
-    const header = noTokenRes.headers.get("www-authenticate");
+  const noTokenRes = await mcpPost(`${srv.localUrl}/mcp`, null);
+  assert.equal(noTokenRes.status, HTTP_UNAUTHORIZED);
+  const header = noTokenRes.headers.get("www-authenticate");
 
-    const paramOf = (str, key) => str.match(new RegExp(`${key}="([^"]*)"`))?.[1];
-    assert.equal(paramOf(challenge, "resource_metadata"), paramOf(header, "resource_metadata"));
-    assert.equal(paramOf(challenge, "scope"), paramOf(header, "scope"));
-  });
+  const paramOf = (str, key) => str.match(new RegExp(`${key}="([^"]*)"`))?.[1];
+  assert.equal(paramOf(challenge, "resource_metadata"), paramOf(header, "resource_metadata"));
+  assert.equal(paramOf(challenge, "scope"), paramOf(header, "scope"));
 });
 
 test("T05-6: Token-Modus unveraendert - HTTP 403, kein mcp/www_authenticate im Body", async () => {
-  const srv = await starteHermesAufPglite({
-    env: { MCP_AUTH: "token", MCP_AUTH_TOKEN: "tok-t05-6" },
-    seed: seedTenantC(),
-    ownerNumber: { e164: OWNER_NUM, provider: "telnyx" },
-  });
-  try {
-    const res = await mcpPost(`${srv.externalUrl || srv.localUrl}/mcp`, "tok-t05-6", toolCall("get_agent_number", { language: "en" }));
-    assert.equal(res.status, HTTP_FORBIDDEN);
-    const body = await res.json();
-    assert.deepEqual(body, { error: "no_tenant_linked" });
-    assert.ok(!JSON.stringify(body).includes("www_authenticate"));
-  } finally {
-    await srv.stop();
-  }
+  const srv = tokenHermes;
+  const res = await mcpPost(`${srv.externalUrl || srv.localUrl}/mcp`, MCP_TOKEN, toolCall("get_agent_number", { language: "en" }));
+  assert.equal(res.status, HTTP_FORBIDDEN);
+  const body = await res.json();
+  assert.deepEqual(body, { error: "no_tenant_linked" });
+  assert.ok(!JSON.stringify(body).includes("www_authenticate"));
 });
 
 test("T05-7: Legacy-Modus unveraendert - 401 ohne resource_metadata, kein JSON-RPC-Ergebnis", async () => {
-  const srv = await starteHermesAufPglite({
-    env: { MCP_AUTH: "" },
-    seed: seedTenantC(),
-    ownerNumber: { e164: OWNER_NUM, provider: "telnyx" },
-  });
-  try {
-    const res = await mcpPost(`${srv.externalUrl || srv.localUrl}/mcp`, null, toolCall("get_agent_number", { language: "en" }));
-    assert.equal(res.status, HTTP_UNAUTHORIZED);
-    const header = res.headers.get("www-authenticate") || "";
-    assert.ok(header.startsWith('Bearer error="invalid_token"'));
-    assert.ok(!header.includes("resource_metadata"));
-    const body = await res.json();
-    assert.ok(!("jsonrpc" in body), "kein JSON-RPC-Ergebnis, nur der Auth-Fehler");
-  } finally {
-    await srv.stop();
-  }
+  const srv = legacyHermes;
+  const res = await mcpPost(`${srv.externalUrl || srv.localUrl}/mcp`, null, toolCall("get_agent_number", { language: "en" }));
+  assert.equal(res.status, HTTP_UNAUTHORIZED);
+  const header = res.headers.get("www-authenticate") || "";
+  assert.ok(header.startsWith('Bearer error="invalid_token"'));
+  assert.ok(!header.includes("resource_metadata"));
+  const body = await res.json();
+  assert.ok(!("jsonrpc" in body), "kein JSON-RPC-Ergebnis, nur der Auth-Fehler");
 });
 
 test("T05-8: stdio unveraendert - echter Handler laeuft, KEINE Challenge, tools/list = TOOL_COUNT_WITHOUT_CONSULT", async () => {
-  const spy = await startSpyGateway();
-  const { transport } = stdioServerTransport({ GATEWAY_URL: spy.url });
+  const stdioSpy = await startSpyGateway();
+  const { transport } = stdioServerTransport({ GATEWAY_URL: stdioSpy.url });
   const client = new Client({ name: "hermes-t2-05-stdio-client", version: "0.0.0" });
   try {
     await client.connect(transport);
@@ -289,21 +292,38 @@ test("T05-8: stdio unveraendert - echter Handler laeuft, KEINE Challenge, tools/
     assert.equal(list.tools.length, TOOL_COUNT_WITHOUT_CONSULT);
     const result = await client.callTool({ name: "get_agent_number", arguments: { language: "en" } });
     assert.equal(result._meta?.[MCP_WWW_AUTHENTICATE], undefined);
-    assert.ok(spy.count >= 1, "stdio ruft den echten Handler auf, nie den Stub");
+    assert.ok(stdioSpy.count >= 1, "stdio ruft den echten Handler auf, nie den Stub");
   } finally {
     await client.close();
-    await spy.close();
+    await stdioSpy.close();
   }
 });
 
 test("T05-9: ungueltiges Token (falsche Signatur) -> weiterhin HTTP 401 mit oauth-Challenge, kein Tool-Ergebnis", async () => {
-  await withOauthFixture(async ({ idp, srv }) => {
-    const badToken = await idp.sign({ sub: SUB_C }, { key: idp.wrongKey });
-    const res = await mcpPost(`${srv.localUrl}/mcp`, badToken, toolCall("get_agent_number", { language: "en" }));
-    assert.equal(res.status, HTTP_UNAUTHORIZED);
-    const header = res.headers.get("www-authenticate") || "";
-    assert.ok(header.startsWith(CHALLENGE_PREFIX));
-    const body = await res.json();
-    assert.ok(!("jsonrpc" in body), "kein JSON-RPC-Ergebnis bei ungueltiger Signatur");
-  });
+  const srv = oauthHermes;
+  const badToken = await idp.sign({ sub: SUB_C }, { key: idp.wrongKey });
+  const res = await mcpPost(`${srv.localUrl}/mcp`, badToken, toolCall("get_agent_number", { language: "en" }));
+  assert.equal(res.status, HTTP_UNAUTHORIZED);
+  const header = res.headers.get("www-authenticate") || "";
+  assert.ok(header.startsWith(CHALLENGE_PREFIX));
+  const body = await res.json();
+  assert.ok(!("jsonrpc" in body), "kein JSON-RPC-Ergebnis bei ungueltiger Signatur");
+});
+
+test("Der Betreiber bekommt mit seiner hinterlegten Anmeldung seine Nummer genannt, mit und ohne E-Mail im Token", async () => {
+  for (const angaben of [{ sub: BETREIBER_SUB }, { sub: BETREIBER_SUB, email: "owner@team.test" }]) {
+    const result = await callAsUrl(betreiberHermes, await idp.sign(angaben), { name: "get_agent_number", args: { language: "en" } });
+    assert.equal(result.structuredContent?.number, OWNER_NUM, `Token mit ${Object.keys(angaben).join(" und ")}`);
+  }
+});
+
+test("Ist der Betreiber schon an eine Anmeldung gebunden, gilt diese weiter und eine abweichende OWNER_IDP_SUBJECT nicht", async () => {
+  const srv = await starte({ ...oauthEnv(), OWNER_IDP_SUBJECT: ABWEICHENDER_SUB }, seedGebundenerBetreiber());
+  const aufruf = { name: "get_agent_number", args: { language: "en" } };
+  const gebunden = await callAsUrl(srv, await idp.sign({ sub: GEBUNDENER_SUB }), aufruf);
+  assert.equal(gebunden.structuredContent?.number, OWNER_NUM, "die bestehende Anmeldung gilt weiter");
+
+  const abweichend = await callAsUrl(srv, await idp.sign({ sub: ABWEICHENDER_SUB }), aufruf);
+  assertReauthChallenge(abweichend);
+  assert.ok(!JSON.stringify(abweichend).includes(OWNER_NUM), "NIE die Owner-Nummer");
 });

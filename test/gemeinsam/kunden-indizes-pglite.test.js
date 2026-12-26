@@ -1,14 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { reportSystematicOutage, runOutageRecoverySweep } from "../../src/anrufe/eingang.ts";
 import { makePgStore, neueHermesDatenbank, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
+import { markeSaeen } from "./ausfall-speicher.js";
 import {
   indizesSindAngelegt,
   keineGleichwertigenIndizes,
   kundenIndizes,
   migrationEinmalEingetragen,
 } from "./kunden-indizes.js";
+import { EINGANG_URL, fangeVorfaelle } from "./vorfall-fang.js";
 
 const ZEITGRENZE_MS = 180_000;
 const HTTP_OK = 200;
@@ -248,5 +251,107 @@ test(
     assert.equal(offene.ergebnis.length, (NEBEN_KUNDEN + 1) * OFFENE_MINUTEN, "die offenen Sprachminuten aller Kunden");
     const offeneDesLesers = offene.abfragen.filter(({ text, werte }) => !/FROM usage_event/.test(text) || werte?.[0] === LESER);
     liestUeber(await zugriffeDerAbfragen(db, offeneDesLesers, "usage_event"), "usage_event_call_idx", "Nutzungsereignis je offenem Anruf");
+  },
+);
+
+const ANRUFENDE_INDEX = "call_tenant_ended_at_idx";
+const ANRUFENDE_MIGRATION_ENDUNG = "_anruf_ende_index_ohne_transaktion";
+const ANRUFENDE_INDEX_SQL = `SELECT c.oid::text AS oid, x.indisvalid AS gueltig, pg_get_indexdef(c.oid) AS definition
+  FROM pg_class c JOIN pg_index x ON x.indexrelid = c.oid
+  WHERE c.relnamespace = 'public'::regnamespace AND c.relname = $1`;
+const EINTRAEGE_SQL = "SELECT count(*)::int AS anzahl FROM schema_migrations WHERE right(name, length($1::text)) = $1::text";
+
+const GEMELDETER_GRUND = "not-placed:invite-503";
+const NEUER_GRUND = "not-placed:invite-403";
+const WAECHTER_KUNDEN = 5;
+const ALTE_ANRUFE_JE_KUNDE = 2_000;
+const WAECHTER_CONFIG = {
+  billing: {
+    outageAlertWindowMs: STUNDE_MS,
+    outageAlertMinFailures: WAECHTER_KUNDEN + 1,
+    outageAlertMinAttempts: 20,
+    outageAlertFailSharePercent: 20,
+    outageAlertDebounceMs: 6 * STUNDE_MS,
+    outageAlertRetryMs: STUNDE_MS / 4,
+    betterstackAlertUrl: EINGANG_URL,
+  },
+};
+const VIELE_ALTE_ANRUFE_SAEEN = [
+  `INSERT INTO tenant (id, status) SELECT 'k-waechter-' || k, 'active' FROM generate_series(1, ${WAECHTER_KUNDEN}) AS k`,
+  `INSERT INTO call (id, tenant_id, stream_token, direction, status, failure_reason, started_at, ended_at)
+     SELECT 'kw-' || k || '-' || n, 'k-waechter-' || k, 'kw-strom-' || k || '-' || n, 'outbound', 'failed', '${NEUER_GRUND}', zeit.punkt, zeit.punkt
+     FROM generate_series(1, ${WAECHTER_KUNDEN}) AS k, generate_series(0, ${ALTE_ANRUFE_JE_KUNDE}) AS n,
+       LATERAL (SELECT to_char(($1::timestamptz - make_interval(hours => 2 * n)) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS punkt) AS zeit`,
+  "ANALYZE",
+];
+
+async function indexbedingungen(db, { text, werte }) {
+  const { rows } = await db.query(`EXPLAIN (FORMAT JSON) ${text}`, werte);
+  const [{ Plan: plan }] = rows[0]["QUERY PLAN"];
+  return knoten(plan)
+    .filter((eintrag) => eintrag["Index Name"] === ANRUFENDE_INDEX)
+    .map((eintrag) => eintrag["Index Cond"] ?? "");
+}
+
+test(
+  "Ausfall-Wächter bei vielen alten Anrufen: am Anrufende und im stündlichen Lauf findet die Datenbank die Anrufe des Zeitfensters über den Index auf Kunde und Anrufende",
+  { timeout: ZEITGRENZE_MS },
+  async (t) => {
+    t.mock.method(console, "warn", () => {});
+    const vorfaelle = fangeVorfaelle();
+    const db = await neueHermesDatenbank();
+    const { runner, gesendeteAbfragen } = mitschreibenderRunner(db);
+    const store = makePgStore(runner);
+    await store.init();
+    for (const text of VIELE_ALTE_ANRUFE_SAEEN) await db.query(text, text.includes("$1") ? [JETZT] : []);
+    await markeSaeen(db, { code: GEMELDETER_GRUND, firstSeenAt: JETZT, lastAttemptAt: JETZT, reportedAt: JETZT, deliveredChannels: "better-stack" });
+
+    const nowMs = Date.parse(JETZT);
+    const grenzen = [nowMs - STUNDE_MS, nowMs + STUNDE_MS].map((ms) => new Date(ms).toISOString());
+    const call = { id: "kw-1-0", tenantId: "k-waechter-1", direction: "outbound", failureReason: NEUER_GRUND, startedAt: JETZT, endedAt: JETZT };
+    const gemeinsam = { store, config: WAECHTER_CONFIG, audit: () => {} };
+    for (const [leseweg, lesen] of [
+      ["Anrufende", () => reportSystematicOutage({ ...gemeinsam, call })],
+      ["stündlicher Lauf", () => runOutageRecoverySweep({ ...gemeinsam, nowMs })],
+    ]) {
+      const { abfragen } = await gesendeteAbfragen(lesen);
+      const lesungen = abfragen.filter(({ text }) => /^\s*SELECT\b[\s\S]*\bFROM\s+call\b/i.test(text));
+      assert.equal(lesungen.length, WAECHTER_KUNDEN, `${leseweg}: eine Abfrage auf die Anrufe je Kunde`);
+      liestUeber(await zugriffeDerAbfragen(db, lesungen, "call"), ANRUFENDE_INDEX, leseweg);
+      for (const lesung of lesungen) {
+        const bedingungen = await indexbedingungen(db, lesung);
+        assert.ok(
+          bedingungen.length > 0 && bedingungen.every((bedingung) => grenzen.every((grenze) => bedingung.includes(grenze))),
+          `${leseweg}: Beginn und Ende des Fensters (${grenzen.join(", ")}) grenzen die Suche im Index ein: ${bedingungen.join(" | ")}`,
+        );
+      }
+    }
+    assert.deepEqual(vorfaelle, [], "unter der Schwelle und ohne Erfolg geht keine Meldung raus");
+  },
+);
+
+test(
+  "der Index auf Kunde und Anrufende steht nach dem Start gültig da, ein zweiter Start baut ihn nicht neu, und kein anderer Index deckt dieselben Spalten",
+  { timeout: ZEITGRENZE_MS },
+  async (t) => {
+    let hermes = await starteHermesAufPglite();
+    t.after(() => hermes.stop());
+    const abfrage = (text, werte) => hermes.sql(text, werte);
+    const indexLesen = async () => (await abfrage(ANRUFENDE_INDEX_SQL, [ANRUFENDE_INDEX])).rows;
+    const eintraege = async () => (await abfrage(EINTRAEGE_SQL, [ANRUFENDE_MIGRATION_ENDUNG])).rows[0].anzahl;
+
+    const vorher = await indexLesen();
+    assert.deepEqual(
+      vorher.map(({ gueltig, definition }) => ({ gueltig, definition })),
+      [{ gueltig: true, definition: `CREATE INDEX ${ANRUFENDE_INDEX} ON public.call USING btree (tenant_id, ended_at COLLATE "C")` }],
+      "der erste Start legt den Index auf Kunde und Anrufende an",
+    );
+    assert.equal(await eintraege(), 1, "schema_migrations trägt die Migration genau einmal");
+
+    hermes = await hermes.neustart();
+    assert.equal((await abrufMitFrist(`${hermes.localUrl}/healthz`)).status, HTTP_OK);
+    assert.deepEqual(await indexLesen(), vorher, "der zweite Start baut den Index nicht neu (gleiche oid)");
+    assert.equal(await eintraege(), 1, "schema_migrations trägt die Migration auch nach dem zweiten Start genau einmal");
+    await keineGleichwertigenIndizes(abfrage);
   },
 );

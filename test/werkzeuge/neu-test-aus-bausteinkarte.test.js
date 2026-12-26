@@ -49,7 +49,7 @@ for (const baustein of ["abrechnung", "nummern"]) {
   });
 }
 
-for (const ordnerName of ["gemeinsam", "werkzeuge", "betrieb"]) {
+for (const ordnerName of ["anrufpause", "ausfallproben", "betrieb", "einstellungen", "gemeinsam", "last", "mandant", "sicherheit", "start", "utils", "werkzeuge"]) {
   test(`neu test ${ordnerName} probe legt eine Datei mit der Querschnittsvorlage an`, () => {
     const { root, ergebnis } = neu(ordnerName, "probe");
     assert.equal(ergebnis.status, 0, `${ordnerName} bekommt die Querschnittsvorlage: ${ergebnis.stderr}`);

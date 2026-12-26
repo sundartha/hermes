@@ -22,7 +22,6 @@ export const NUMMERNKAUF_AUFGEGEBEN_REASON = "nummernkauf_aufgegeben";
 export const REQUEST_NUMBER_REASON = Object.freeze({
   TENANT_INACTIVE: "tenant_inactive",
   TENANT_CAP: "tenant_cap",
-  GLOBAL_CAP: GLOBAL_CAP_REASON,
 });
 
 export const kaufSchluessel = (numberId: string): string => `provision_${numberId}`;
@@ -38,7 +37,6 @@ export const TAUSCH_ERGEBNIS = Object.freeze({
   FREIGABE_FEHLGESCHLAGEN: "freigabe_fehlgeschlagen",
   REGISTRIERUNG_FEHLGESCHLAGEN: "registrierung_fehlgeschlagen",
   DRY_RUN: "dry_run",
-  PLATTFORMDECKE: "plattformdecke",
   KAUF_FEHLGESCHLAGEN: "kauf_fehlgeschlagen",
   MANUELL: "manuell",
 });

@@ -9,14 +9,10 @@ import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
-const HTTP_TOO_MANY_REQUESTS = 429;
 const KUNDE = "t_kaufvermerk";
-const ANDERER_KUNDE = "t_kaufvermerk_anderer";
+const NEUER_KUNDE = "t_kaufvermerk_neu";
 const BETREIBER_MAIL = "betreiber@kaufvermerk.invalid";
-const VERMERK_LESEN = "SELECT number_provision_skip_reason AS grund, number_provision_skip_at IS NOT NULL AS mit_zeitpunkt FROM tenant WHERE id = $1";
 const VERMERK_SETZEN = "UPDATE tenant SET number_provision_skip_reason = $2, number_provision_skip_at = CASE WHEN $2::text IS NULL THEN NULL ELSE now() END WHERE id = $1";
-const LETZTE_FREIE_NUMMER_BELEGEN = "INSERT INTO number (id, tenant_id, e164, provider, status) VALUES ('num_anderer', $1, '+4930555000777', 'telnyx', 'active')";
-const NUMMER_FREIGEBEN = "UPDATE number SET status = 'released', e164 = NULL WHERE tenant_id = $1";
 
 async function sitzungFuer(srv, { tenantId, email, rolle }) {
   const sub = `sub-${tenantId}`;
@@ -34,13 +30,13 @@ async function mitHermes(lauf) {
       SESSION_SECRET: WEB_SITZUNGS_GEHEIMNIS,
       WORKOS_API_BASE: "https://workos.kaufvermerk.invalid",
       ADMIN_EMAILS: BETREIBER_MAIL,
-      MAX_NUMBERS: "2",
+      MAX_NUMBERS: "0",
       MAX_NUMBERS_PER_TENANT: "1",
     },
     seed: seedWithTelnyxNumber(),
   });
   try {
-    await srv.sql("INSERT INTO tenant (id, status, kyc_level, country) VALUES ($1, 'active', 'card', 'DE'), ($2, 'active', 'card', 'DE')", [KUNDE, ANDERER_KUNDE]);
+    await srv.sql("INSERT INTO tenant (id, status, kyc_level, country) VALUES ($1, 'active', 'card', 'DE')", [KUNDE]);
     await lauf(srv);
   } finally {
     await srv.stop();
@@ -66,29 +62,20 @@ test("Nummernstatus: traegt ein anderer Server nach dem Start von B die erreicht
   }),
 );
 
-test("Kaufvermerk: scheitert der Nummernkauf an der Plattformgrenze, steht der Grund mit Zeitpunkt in der Datenbank, und der naechste gelungene Kauf loescht ihn", { timeout: ZEITGRENZE_MS }, () =>
+test("Bei der Zahl der Nummern gibt es keine Grenze ueber alle Kunden: Auch mit MAX_NUMBERS=0 bekommt ein neuer Kunde bei der Anmeldung seine Nummer", { timeout: ZEITGRENZE_MS }, () =>
   mitHermes(async (srv) => {
     const cookie = await sitzungFuer(srv, { tenantId: BOOTSTRAP_TENANT_ID, email: BETREIBER_MAIL, rolle: "admin" });
-    const kaufAnstossen = async () => {
-      const antwort = await abrufMitFrist(`${srv.localUrl}/api/onboard/retry`, {
-        method: "POST",
-        headers: { "content-type": "application/json", cookie },
-        body: JSON.stringify({ tenantId: KUNDE }),
-      });
-      return { status: antwort.status, ...(await antwort.json()) };
-    };
-    const vermerk = async () => {
-      await srv.leseSpeicher();
-      return { ...(await srv.sql(VERMERK_LESEN, [KUNDE])).rows[0] };
-    };
 
-    await srv.sql(LETZTE_FREIE_NUMMER_BELEGEN, [ANDERER_KUNDE]);
-    assert.deepEqual(await kaufAnstossen(), { status: HTTP_TOO_MANY_REQUESTS, error: "global_cap" });
-    assert.deepEqual(await vermerk(), { grund: "global_cap", mit_zeitpunkt: true });
+    const antwort = await abrufMitFrist(`${srv.localUrl}/api/onboard`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ tenantId: NEUER_KUNDE }),
+    });
 
-    await srv.sql(NUMMER_FREIGEBEN, [ANDERER_KUNDE]);
-    const gelungen = await kaufAnstossen();
-    assert.equal(gelungen.status, HTTP_OK, JSON.stringify(gelungen));
-    assert.deepEqual(await vermerk(), { grund: null, mit_zeitpunkt: false });
+    const text = await antwort.text();
+    assert.equal(antwort.status, HTTP_OK, text);
+    const { numberId } = JSON.parse(text);
+    const { rows } = await srv.sql("SELECT id, status FROM number WHERE tenant_id = $1", [NEUER_KUNDE]);
+    assert.deepEqual(rows.map((zeile) => ({ ...zeile })), [{ id: numberId, status: "provisioning" }]);
   }),
 );

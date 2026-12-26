@@ -11,7 +11,7 @@ const store = await import("../../src/store.js");
 const { runNummerntausch } = await import("../../src/nummern/eingang.ts");
 const { legeNummernAn } = await import("../pg-helpers.js");
 
-Object.assign(config.provisioning, { provisioningEnabled: true, maxNumbers: 100, maxNumbersPerTenant: 1 });
+Object.assign(config.provisioning, { provisioningEnabled: true, maxNumbersPerTenant: 1 });
 
 let zaehler = 0;
 

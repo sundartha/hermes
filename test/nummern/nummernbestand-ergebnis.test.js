@@ -19,7 +19,6 @@ const WEIT = 50;
 const ERSATZ_LESEN = `SELECT n.id, n.status, j.attempts FROM number n
   JOIN provisioning_job j ON j.number_id = n.id AND j.kind = 'number_swap'
   WHERE n.tenant_id = $1 AND n.id <> $2`;
-const NUMMERN_ZAEHLEN = "SELECT count(*)::int AS anzahl FROM number WHERE tenant_id = $1";
 const ERSATZ_AKTIVIEREN = "UPDATE number SET status = 'active', e164 = $2, provider_agent_phone_number_id = 'phnum_ersatz' WHERE id = $1";
 
 async function tauschbestand() {
@@ -31,7 +30,6 @@ async function tauschbestand() {
     return (await db.query(sql, werte)).rows.map((zeile) => ({ ...zeile }));
   };
   const ersatzInDatenbank = () => alsMandant(ERSATZ_LESEN, [MANDANT, ALT]);
-  const nummernzahl = async () => (await alsMandant(NUMMERN_ZAEHLEN, [MANDANT]))[0].anzahl;
   async function ersatzAktivieren() {
     const [{ id }] = await ersatzInDatenbank();
     await alsMandant(ERSATZ_AKTIVIEREN, [id, NEU]);
@@ -42,15 +40,15 @@ async function tauschbestand() {
     await nummerAendern(db, { id, tenantId: MANDANT, status: "released" });
     await store.init();
   }
-  return { store, ersatzInDatenbank, nummernzahl, ersatzAktivieren, ersatzFreigeben };
+  return { store, ersatzInDatenbank, ersatzAktivieren, ersatzFreigeben };
 }
 
-async function tauschlauf(store, maxNumbers) {
+async function tauschlauf(store) {
   const zeilen = [];
   let bestellungen = 0;
   await runNummerntausch({
     store,
-    config: withConfigNamespaces({ provisioningEnabled: true, maxNumbers, maxNumbersPerTenant: 1, paymentEnabled: true }),
+    config: withConfigNamespaces({ provisioningEnabled: true, maxNumbers: WEIT, maxNumbersPerTenant: 1, paymentEnabled: true }),
     numberProvisioning: () => ({
       searchNumbers: async () => [{ e164: NEU }],
       bestellungenZurReferenz: async () => [],
@@ -72,8 +70,8 @@ const protokoll = (neu, ergebnis) => `[nummerntausch] tenant=${MANDANT} alt=…0
 test("ersatzanspruch: ein neuer und ein offener Ersatz werden bestellt, es bleibt bei einer Ersatznummer", async () => {
   const { store, ersatzInDatenbank } = await tauschbestand();
 
-  const neu = await tauschlauf(store, WEIT);
-  const offen = await tauschlauf(store, WEIT);
+  const neu = await tauschlauf(store);
+  const offen = await tauschlauf(store);
 
   assert.deepEqual([neu.bestellungen, offen.bestellungen], [1, 1]);
   assert.equal((await ersatzInDatenbank()).length, 1);
@@ -82,43 +80,34 @@ test("ersatzanspruch: ein neuer und ein offener Ersatz werden bestellt, es bleib
 test("ersatzanspruch: in der Datenbank steht nur nach einem Kaufauftrag ein neuer Versuch, ein aktiver Ersatz aendert nichts", async () => {
   const { store, ersatzInDatenbank, ersatzAktivieren } = await tauschbestand();
 
-  assert.equal((await tauschlauf(store, WEIT)).bestellungen, 1);
+  assert.equal((await tauschlauf(store)).bestellungen, 1);
   const [erster] = await ersatzInDatenbank();
   assert.equal(erster.attempts, 1);
-  assert.equal((await tauschlauf(store, WEIT)).bestellungen, 1);
+  assert.equal((await tauschlauf(store)).bestellungen, 1);
   assert.deepEqual((await ersatzInDatenbank()).map(({ id, attempts }) => [id, attempts]), [[erster.id, 2]]);
   await ersatzAktivieren();
-  const ohneKauf = await tauschlauf(store, WEIT);
+  const ohneKauf = await tauschlauf(store);
   assert.equal(ohneKauf.bestellungen, 0);
   assert.deepEqual(await ersatzInDatenbank(), [{ id: erster.id, status: "active", attempts: 2 }]);
 });
 
-test("ersatzanspruch: eine volle Plattform liefert beim ersten und beim wiederholten Anspruch plattformdecke", async () => {
-  const { store, nummernzahl } = await tauschbestand();
-
-  assert.deepEqual(await tauschlauf(store, 1), { bestellungen: 0, zeile: protokoll("-", "plattformdecke") });
-  assert.equal(await nummernzahl(), 1, "an der Decke wird keine Ersatznummer angelegt");
-  await tauschlauf(store, WEIT);
-  assert.deepEqual(await tauschlauf(store, 1), { bestellungen: 0, zeile: protokoll("-", "plattformdecke") });
-});
-
 test("ersatzanspruch: ein freigegebener Ersatz liefert manuell und wird nicht bestellt", async () => {
   const { store, ersatzFreigeben } = await tauschbestand();
-  await tauschlauf(store, WEIT);
+  await tauschlauf(store);
   await ersatzFreigeben();
 
-  assert.deepEqual(await tauschlauf(store, WEIT), { bestellungen: 0, zeile: protokoll("-", "manuell") });
+  assert.deepEqual(await tauschlauf(store), { bestellungen: 0, zeile: protokoll("-", "manuell") });
 });
 
 test("nummerntausch: ein bereits aktiver Ersatz wird nicht erneut bestellt", async () => {
   const { store, ersatzAktivieren } = await tauschbestand();
-  await tauschlauf(store, WEIT);
+  await tauschlauf(store);
   await ersatzAktivieren();
 
-  assert.deepEqual(await tauschlauf(store, WEIT), { bestellungen: 0, zeile: protokoll("…0188", "ersatz_aktiv") });
+  assert.deepEqual(await tauschlauf(store), { bestellungen: 0, zeile: protokoll("…0188", "ersatz_aktiv") });
 });
 
-async function aufnehmen(t, { maxNumbers = 5, maxNumbersPerTenant = 1, sperre } = {}) {
+async function aufnehmen(t, { maxNumbersPerTenant = 1, sperre } = {}) {
   t.mock.method(console, "error", () => {});
   const { store, db } = await makePgTestStore();
   if (sperre) await db.exec(sperre);
@@ -128,7 +117,7 @@ async function aufnehmen(t, { maxNumbers = 5, maxNumbersPerTenant = 1, sperre } 
     makeOnboardRoutes({
       store,
       config: withConfigNamespaces({
-        maxNumbers,
+        maxNumbers: WEIT,
         maxNumbersPerTenant,
         provisioningEnabled: false,
         provisioningCountry: "DE",
@@ -171,10 +160,6 @@ async function pruefeAblehnung(t, decken, { status, grund, vermerk }) {
   assert.equal(antwort.vermerk, vermerk);
   assert.deepEqual(antwort.pruefprotokoll, [["onboard_denied", `tenant=${MANDANT} grund=${grund}`]]);
 }
-
-test("aufnahme: an der Plattformdecke bleibt die 429-Antwort gleich und der Vermerk wird gespeichert", async (t) => {
-  await pruefeAblehnung(t, { maxNumbers: 0 }, { status: 429, grund: "global_cap", vermerk: "global_cap" });
-});
 
 test("aufnahme: an der Mandantendecke bleibt die 409-Antwort gleich, ohne Nummer und ohne Vermerk", async (t) => {
   await pruefeAblehnung(t, { maxNumbersPerTenant: 0 }, { status: 409, grund: "tenant_cap", vermerk: null });

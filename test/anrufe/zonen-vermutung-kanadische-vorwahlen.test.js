@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { TELNYX_TEST_OWNER_NUMBER, seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
-import { beinLegtAuf, initInhaltFuer, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { beinLegtAuf, elGewaehlt, initInhaltFuer, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
 const HTTP_OK = 200;
@@ -71,6 +71,7 @@ async function zoneBeimAnrufstart({ srv, anbieter }, nummer) {
   } = await srv.sql(JUENGSTER_ANRUF_AN_SQL, [nummer]);
   assert.ok(anruf, "Vorbedingung: gewaehlt wurde die Zielnummer");
   const daten = await initInhaltFuer(srv, { callId: anruf.id, agentId: EL_WEG.ELEVENLABS_AGENT_ID });
+  await elGewaehlt(srv, anruf.id);
   await beinLegtAuf(srv, anruf.id);
   await beinLegtAuf(srv, anruf.id, { vomElBein: true });
   return daten.dynamic_variables.callee_timezone;
