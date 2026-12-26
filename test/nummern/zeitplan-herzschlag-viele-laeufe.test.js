@@ -1,10 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import express from "express";
 
-import { registerPublicRoutes } from "../../src/app.js";
-import { mitRoutenServer } from "../anrufe/routen-server.js";
-import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { GESUND, healthz } from "../gemeinsam/healthz-zeitplan-abruf.js";
 import { neueUhr, pgBossUmgebung, verzoegerteWarteschlange } from "../gemeinsam/pgboss-umgebung.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -12,24 +9,7 @@ const MINUTE_MS = 60_000;
 const MINUTEN_JE_TAG = 1440;
 const UEBER_DER_RESERVE_MINUTEN = 17;
 const HTTP_OK = 200;
-const COMMIT = "b8c0ffee";
-const GESUND = { ok: true, commit: COMMIT };
 const LOGZEILE = "[zeitplan] Herzschlag überfällig:";
-const OHNE_POOL = { poolZustand: () => null };
-
-async function healthz(queue) {
-  const router = express.Router();
-  registerPublicRoutes({
-    app: router,
-    config: { server: { deployedCommit: COMMIT, webDistDir: "kein-web" } },
-    store: OHNE_POOL,
-    healthzOptionen: { zeitplaene: queue.ueberfaellige },
-  });
-  return mitRoutenServer(router, async (basis) => {
-    const antwort = await abrufMitFrist(`${basis}/healthz`);
-    return { status: antwort.status, koerper: await antwort.json() };
-  });
-}
 
 async function seitEinemTagAngemeldet(t, namen) {
   const clock = neueUhr();
