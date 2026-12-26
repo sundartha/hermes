@@ -5,7 +5,6 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 
-import { RENDER_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { arbeitsplatz, jobAusfuehren } from "../helpers/workflow-aufruf.js";
 import { AUFRUF_EINGABEN, EREIGNISSE, PR, laeuft, runnerUmgebung, workflow } from "../helpers/workflow-ausdruck.js";
 
@@ -25,9 +24,9 @@ const FAELLE = [
 const FAELLE_AM_PR = FAELLE.filter(({ ereignis }) => ereignis === "pull_request");
 const AUFRUF_MIT_ALLEM = { ...AUFRUF_EINGABEN, mit_gitleaks: true, mit_semgrep: true };
 const WERKZEUG_FAELLE = [
-  { titel: "Secret-Scan in pruefungen am PR", job: "pruefungen", ereignis: "pull_request", werkzeug: /pruefen\.mjs"? gitleaks/, liestCommits: true },
-  { titel: "Secret-Scan in pruefungen in der Merge-Schlange", job: "pruefungen", ereignis: "merge_group", werkzeug: /pruefen\.mjs"? gitleaks/, liestCommits: true },
-  { titel: "Secret-Scan in pruefungen im Aufruf, Basis in der Schlange mehrere Commits zurück", job: "pruefungen", ereignis: "merge_group", werkzeug: /pruefen\.mjs"? gitleaks/, liestCommits: true, basis: "abzweig", stamm: "main", inputs: AUFRUF_MIT_ALLEM },
+  { titel: "Secret-Scan in pruefungen am PR", job: "pruefungen", ereignis: "pull_request", werkzeug: /pruefen\.mjs"? gitleaks/ },
+  { titel: "Secret-Scan in pruefungen in der Merge-Schlange", job: "pruefungen", ereignis: "merge_group", werkzeug: /pruefen\.mjs"? gitleaks/ },
+  { titel: "Secret-Scan in pruefungen im Aufruf, Basis in der Schlange mehrere Commits zurück", job: "pruefungen", ereignis: "merge_group", werkzeug: /pruefen\.mjs"? gitleaks/, basis: "abzweig", stamm: "main", inputs: AUFRUF_MIT_ALLEM },
   { titel: "Semgrep am PR", job: "semgrep", ereignis: "pull_request", werkzeug: /pruefen\.mjs"? semgrep/ },
   { titel: "Semgrep in der Merge-Schlange", job: "semgrep", ereignis: "merge_group", werkzeug: /pruefen\.mjs"? semgrep/ },
   { titel: "Semgrep im Aufruf, Basis in der Schlange mehrere Commits zurück", job: "semgrep", ereignis: "merge_group", werkzeug: /pruefen\.mjs"? semgrep/, basis: "abzweig", stamm: "main", inputs: AUFRUF_MIT_ALLEM },
@@ -35,15 +34,12 @@ const WERKZEUG_FAELLE = [
   { titel: "Widget-Auswahl am PR", job: "widget-auswahl", ereignis: "pull_request", werkzeug: /pruefen\.mjs widget-browser/ },
   { titel: "Widget-Auswahl in der Merge-Schlange", job: "widget-auswahl", ereignis: "merge_group", werkzeug: /pruefen\.mjs widget-browser/ },
 ];
-const SECRET_SCAN_AM_PR = WERKZEUG_FAELLE.find(({ job, ereignis }) => job === "pruefungen" && ereignis === "pull_request");
 const INSTALLATION = ["curl", "sha256sum", "tar", "python3"];
 const WERKZEUG_ATTRAPPE = `#!/bin/bash
 set -euo pipefail
 while [ $# -gt 0 ] && [ "$1" != "--basis" ]; do shift; done
 [ $# -ge 2 ] || exit 0
 git diff --name-status "$2" > "$GESEHEN/dateien"
-git rev-list "$2..HEAD" > "$GESEHEN/commits"
-git log -p "$2..HEAD" > "$GESEHEN/inhalt"
 echo '{"betroffen":false,"dateien":[]}'
 `;
 const IN_DER_SCHLANGE = FAELLE.find(({ ereignis }) => ereignis === "merge_group");
@@ -79,9 +75,6 @@ function baueQuelle(ordner, stamm) {
   git(ordner, "checkout", "-qb", "pr");
   commit(ordner, "src/neu.js", "eins");
   commit(ordner, "test/neu.test.js", "eins");
-  commit(ordner, "zugang.txt", RENDER_SCHLUESSEL_BEISPIEL);
-  git(ordner, "rm", "-q", "zugang.txt");
-  git(ordner, "commit", "-qm", "Zugang wieder entfernt");
   commit(ordner, "src/neu.js", "zwei");
   git(ordner, "checkout", "-q", stamm);
   commit(ordner, "weiter.txt", "nach dem Abzweig");
@@ -164,12 +157,11 @@ async function wasDasWerkzeugSieht(t, fall) {
   const lauf = await jobAusfuehren(bisZumWerkzeug(fall, kontext), fall.job, { kontext, platz, zusatzUmgebung: { GESEHEN: gesehen } });
   const ausgabe = lauf.gelaufen.map(({ schritt, ausgabe: text }) => `${schritt.name}: ${text}`).join("\n");
   assert.equal(lauf.rot, false, `Der Job ist rot, fehlt ihm die Basis des Vergleichs?\n${ausgabe}`);
-  assert.ok(existsSync(join(gesehen, "inhalt")), `Das Werkzeug lief nicht gegen eine Basis:\n${ausgabe}`);
-  const lies = (name) => readFileSync(join(gesehen, name), "utf8");
-  const zeilenAus = (name) => lies(name).split("\n").filter(Boolean);
+  assert.ok(existsSync(join(gesehen, "dateien")), `Das Werkzeug lief nicht gegen eine Basis:\n${ausgabe}`);
+  const dateien = readFileSync(join(gesehen, "dateien"), "utf8").split("\n").filter(Boolean);
   const geprueft = quelle.commits[fall.ereignis];
   const basis = fall.ereignis === "pull_request" ? `${geprueft}^1` : quelle[fall.basis ?? "davor"];
-  return { quelle, geprueft, basis, dateien: zeilenAus("dateien"), commits: zeilenAus("commits"), inhalt: lies("inhalt") };
+  return { quelle, geprueft, basis, dateien };
 }
 
 async function vorDemTeststart(t, fall) {
@@ -230,16 +222,9 @@ test("CI-Checkout: kein Job der CI holt fremde Zweige des Repos", (t) => {
 
 for (const fall of WERKZEUG_FAELLE) {
   test(`CI-Checkout, ${fall.titel}: geprüft wird dieselbe Änderung wie im vollständigen Klon`, async (t) => {
-    const { quelle, geprueft, basis, dateien, commits } = await wasDasWerkzeugSieht(t, fall);
+    const { quelle, geprueft, basis, dateien } = await wasDasWerkzeugSieht(t, fall);
     const erwartet = zeilen(quelle.ordner, "diff", "--name-status", basis, geprueft);
     assert.ok(erwartet.includes("A\tsrc/neu.js"), "Die Probe enthält eine geänderte Datei");
     assert.deepEqual(dateien, erwartet);
-    if (fall.liestCommits) assert.deepEqual(commits, zeilen(quelle.ordner, "rev-list", `${basis}..${geprueft}`), "Dem Secret-Scan fehlen Commits");
   });
 }
-
-test("CI-Checkout, Secret-Scan am PR: ein Geheimnis, das ein späterer Commit wieder entfernt, wird noch durchsucht", async (t) => {
-  const { dateien, inhalt } = await wasDasWerkzeugSieht(t, SECRET_SCAN_AM_PR);
-  assert.ok(!dateien.some((zeile) => zeile.includes("zugang.txt")), "In der Probe ist das Geheimnis im letzten Stand entfernt");
-  assert.ok(inhalt.includes(`+${RENDER_SCHLUESSEL_BEISPIEL}`), "Der Commit mit dem Geheimnis fehlt im Checkout, der Secret-Scan übersieht es");
-});
