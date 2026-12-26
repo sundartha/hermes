@@ -138,7 +138,7 @@ Der Ablauf „Lasttest“ ruft beides selbst auf (siehe „Reihe gegen Staging�
 
 Auf dem Staging-Hermes muss `LOGIN_RATE_LIMIT_PER_MIN` (Quelle: `src/konfiguration/rohwerte-auth.ts`) höher stehen als das Doppelte der höchsten Kundenrate je Minute der gewählten Art (Quelle: `scripts/last/arten.mjs`): Jeder Kunde schickt zwei `/auth`-Anfragen von derselben Adresse (Start und Rückleitung des Logins), jeder Web-Besuch noch einmal zwei (die Besuche steigen mit der Zahl der angelegten Kunden, Anteil: `ANTEILE` in `scripts/last/arten.mjs`), dazu kommt die eine Vorabprüfung. In `spitze` melden sich außerdem die Neukunden der Welle (Szenario `neukunden`) zugleich an. Sonst endet jeder Kunde über der Grenze mit `login_begrenzt`.
 
-Alle Kunden kommen von einer Adresse. Darum zählt auch die allgemeine Drossel je Adresse: `RATE_LIMIT_PER_MIN` (Quelle: `src/app.js`, gilt je Instanz, bei mehreren Instanzen `SERVER_INSTANCES` beachten) muss über den Anfragen je Minute liegen, die der Lauf schickt. Das sind die höchste Kundenrate je Minute mal rund 15 Kontostand-Abfragen je Minute (eine alle 4 s) mal die Minuten bis zur Nummer, dazu Login, Abo und Token je Kunde. Wird sie überschritten, melden die Kunden `kontostand_begrenzt`, `abo_begrenzt` oder `login_begrenzt`.
+Alle Kunden kommen von einer Adresse. Darum zählt auch die allgemeine Drossel je Adresse: `RATE_LIMIT_PER_MIN` (Quelle: `src/app.js`, gilt je Instanz, bei mehreren Instanzen `SERVER_INSTANCES` beachten) muss über den Anfragen je Minute liegen, die der Lauf schickt. Das sind die höchste Kundenrate je Minute mal rund 15 Kontostand-Abfragen je Minute (eine alle 4 s) mal die Minuten bis zur Nummer, dazu Login und Token je Kunde und bei neuen Kunden drei Anfragen für das Abo (Kasse öffnen, zustimmen, zurückkommen). Wird sie überschritten, melden die Kunden `kontostand_begrenzt`, `abo_begrenzt` oder `login_begrenzt`.
 
 ## Bestandskunden im Staging-Lastlauf
 
@@ -323,7 +323,7 @@ Legt mit `{"nummer", "dauerMs"}` und `Authorization: Bearer <ERSATZ_ZUGANG>` fes
 
 ## `POST /ersatz/kasse-bezahlen`
 
-Eine Kasse auf der eigenen Seite (`ui_mode=elements`) bleibt offen, weil im echten Betrieb der Browser gegen Stripe bezahlt. Diesen Schritt ersetzt `{"kasse", "email", "name"}` mit `Authorization: Bearer <ERSATZ_ZUGANG>`; `kasse` ist die Kennung aus der Antwort von `checkout-session`. Hat die Kasse noch keinen Kunden, legt der Ersatz ihn an (`email` Pflicht), dann Abo und Meldung an Hermes. Die Antwort ist die bezahlte Sitzung samt `return_url`. Unbekannte oder nicht offene Kasse: `400`.
+Eine Kasse auf der eigenen Seite (`ui_mode=elements`) bleibt offen, weil im echten Betrieb der Browser gegen Stripe bezahlt. Diesen Schritt ersetzt `{"kasse", "email", "name"}` mit `Authorization: Bearer <ERSATZ_ZUGANG>`; `kasse` ist die Kennung aus der Antwort von `checkout-session`. Hat die Kasse noch keinen Kunden, legt der Ersatz ihn an (`email` Pflicht), dann Abo und Meldung an Hermes. Die Antwort ist die bezahlte Sitzung samt `return_url`. Unbekannte oder nicht offene Kasse: `400`. So kauft auch jeder neue Kunde im Lasttest: `checkout-session`, `checkout-bereit`, dieser Schritt, `return` (Quelle: `schliesseAboAb` in `scripts/last/kundenweg.js`).
 
 ## `GET /ersatz/pfade`
 

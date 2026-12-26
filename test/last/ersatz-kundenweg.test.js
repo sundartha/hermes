@@ -50,7 +50,7 @@ test("ERSATZ-KUNDENWEG-1: ein neuer Kunde kommt gegen den Ersatz vom Login über
     const hermes = (pfad, optionen = {}) => abrufMitFrist(`${srv.localUrl}${pfad}`, { redirect: "manual", ...optionen });
 
     const sitzung = await meldeBeiHermesAn(hermes, ersatz, KUNDEN_MAIL);
-    await bezahleUeberStripe(hermes, sitzung);
+    await bezahleUeberStripe(hermes, ersatz, sitzung);
     const meldung = await warteBis(t, quellen, () => durchleitung.meldungen().find((eintrag) => eintrag.pfad === STRIPE_MELDUNG_PFAD && eintrag.status !== null));
     assert.equal(meldung.status, HTTP_OK, `Hermes nimmt die Checkout-Meldung des Ersatzes mit 200 an, war ${meldung.status}`);
 

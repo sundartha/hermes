@@ -388,6 +388,8 @@ test("3365-F3: spaetes completed nach der Frist ergibt keine Bruecke und kein zw
   await sende(callId, "call.playback.ended");
   await sende(callId, "call.answered", { bein: elVon(callId) });
   await elAngenommenGemeldet(t, callId);
+  await sende(callId, "call.hangup", { bein: elVon(callId) });
+  await sende(callId, "call.hangup");
   await nachElFrist(t);
   assert.equal(bruecken(attrappe, callId), NIE);
   assert.deepEqual(aufleger(attrappe, callId), [EINMAL, EINMAL]);

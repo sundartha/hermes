@@ -39,7 +39,7 @@ test("ERSATZ-KUNDENMAIL-1: schließt ein Kunde ein Abo ab, nimmt der Ersatz-Serv
     const hermes = (pfad, optionen = {}) => abrufMitFrist(`${srv.localUrl}${pfad}`, { redirect: "manual", ...optionen });
     const mails = () => mitVerbindung(db.adresse, async (verbindung) => (await verbindung.query(FREIGEGEBEN_SQL)).rows);
 
-    await bezahleUeberStripe(hermes, await meldeBeiHermesAn(hermes, ersatz, KUNDIN));
+    await bezahleUeberStripe(hermes, ersatz, await meldeBeiHermesAn(hermes, ersatz, KUNDIN));
     await warteBis(t, quellen, async () => (await mails()).length === ANLAESSE.length);
     starteMinutenlauf(srv);
     const verschickt = await warteBis(t, quellen, async () => {
