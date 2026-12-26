@@ -1,4 +1,5 @@
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
+import { COMMIT } from "./staging-zugaenge.js";
 
 const HTTP_OK = 200;
 const HTTP_UNGUELTIG = 400;
@@ -12,7 +13,7 @@ const json = (wert, status = HTTP_OK) => new Response(JSON.stringify(wert), { st
 
 export const kenntDenWegNicht = () => json({ fehler: "vom Ersatz nicht umgesetzt" }, HTTP_NICHT_UMGESETZT);
 
-export function baueErsatz({ vorher = {}, cpu = () => CPU_PROZENT, setzen, status = json } = {}) {
+export function baueErsatz({ vorher = {}, cpu = () => CPU_PROZENT, setzen, status = json, commit = COMMIT } = {}) {
   const werte = { ...WERTE_DER_LASTLAEUFE, ...vorher };
   const aufrufe = [];
   const setze = ({ headers, body }) => {
@@ -23,7 +24,7 @@ export function baueErsatz({ vorher = {}, cpu = () => CPU_PROZENT, setzen, statu
   };
   const wege = {
     [`POST ${SETZEN_PFAD}`]: setzen ?? setze,
-    "GET /status": () => status({ cpu: cpu(), offeneAnfragen: 0, ...werte, commit: "", unbekanntePfade: [] }),
+    "GET /status": () => status({ cpu: cpu(), offeneAnfragen: 0, ...werte, commit, unbekanntePfade: [] }),
   };
   return {
     aufrufe,

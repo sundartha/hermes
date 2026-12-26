@@ -1,9 +1,13 @@
+import { Abbruch, ausgabeAnlegen, COMMIT_MUSTER } from "../../tools/deploy-weg/ausgabe.mjs";
+import { stagingBauenAusloesen } from "../../tools/deploy-weg/staging.mjs";
+import { abwarten, STAGING_TAKTE } from "../../tools/deploy-weg/takt.mjs";
 import { fehlercode } from "../anruf-probe/wiederholung.mjs";
 import { setzeAbfragenZurueck } from "./abfragen.mjs";
 import { festerGrund } from "./bestand-datenbank.mjs";
 import { probeMesswerte } from "./metrik.mjs";
+import { ERSATZ_STATUS_PFAD } from "./ressourcen.mjs";
 import { abweichungenVomSoll, sollDerArt } from "./soll.mjs";
-import { pruefeRenderDienst, zaehleInstanzen } from "./wechsel.mjs";
+import { antwortText, leseHealthz, pruefeRenderDienst, zaehleInstanzen } from "./wechsel.mjs";
 import { abbruch, LastlaufAbbruch } from "./ziel.mjs";
 
 const ANRUFE_KOPF = "x-hermes-anrufe";
@@ -15,12 +19,18 @@ const HTTP_WEITERLEITUNG_BIS = 400;
 const HTTP_UNGUELTIG = 400;
 const HTTP_NICHT_ANGEMELDET = 401;
 const HTTP_NICHT_UMGESETZT = 501;
+const ERSATZ_VERALTET = "ersatz_veraltet";
 const LOGIN_PFAD = "/auth/login";
 const ERSATZ_EINSTELLUNGEN_PFAD = "/ersatz/einstellungen";
 const INSTANZ_ABFRAGEN = 20;
 const INSTANZ_MUSTER = /^[\w.-]{1,100}$/;
+const DIENST_STAGING = "hermes-staging";
+const DIENST_ERSATZ = "hermes-ersatz";
 
-const STAND_UNERWARTET = Object.freeze(["stand_unerwartet", "Staging läuft nicht mit dem Commit des Laufs und muss auf ihn ausgeliefert werden."]);
+const STAGING_OHNE_DATENBANK = Object.freeze([
+  "staging_ohne_datenbank",
+  "Eine Instanz von Staging erreicht ihre Datenbank nicht. DATABASE_URL in staging-last prüfen und ob die Datenbank läuft.",
+]);
 const TELEFONIE_NICHT_BELEGT = Object.freeze([
   "anrufe_nicht_belegt_ohne_echte_telefonie",
   "Staging belegt nicht, dass es gegen den Ersatz-Server telefoniert. Dessen Adresse und OUTBOUND_FROZEN in staging-last prüfen.",
@@ -77,7 +87,9 @@ export async function hole(abfrage, url, { methode = "GET", kopf = {}, koerper, 
 export async function pruefeStand({ abfrage, basis, commit }) {
   const antwort = await hole(abfrage, `${basis}/healthz`);
   const koerper = antwort.status === HTTP_OK ? await antwort.json().catch(() => undefined) : undefined;
-  if (koerper?.commit !== commit) abbruch(...STAND_UNERWARTET);
+  if (koerper?.commit !== commit) {
+    abbruch("stand_unerwartet", "Staging läuft nicht mit dem Commit des Laufs und muss auf ihn ausgeliefert werden.");
+  }
 }
 
 async function holeStatus({ abfrage, basis, statusToken }) {
@@ -115,9 +127,18 @@ export async function sendeErsatzWerte({ abfrage, ersatz, zugang, werte }) {
     abbruch("ersatz_zugang_abgelehnt", "Der Ersatz-Server lehnt den Zugang ab. Prüfen, ob STAGING_ERSATZ_ZUGANG mit seinem ERSATZ_ZUGANG übereinstimmt.");
   }
   if (antwort.status === HTTP_NICHT_UMGESETZT) {
-    abbruch("ersatz_veraltet", "Der Ersatz-Server kennt das Setzen der Einstellungen nicht und muss auf den Stand des Laufs ausgeliefert werden.");
+    abbruch(ERSATZ_VERALTET, "Der Ersatz-Server kennt das Setzen der Einstellungen nicht. Es muss ein Stand ausgeliefert werden, der es kennt.");
   }
   return antwort.status;
+}
+
+export async function leseErsatzStatus({ abfrage, ersatz }) {
+  const antwort = await hole(abfrage, `${ersatz}${ERSATZ_STATUS_PFAD}`, { dienst: "ersatz" });
+  const koerper = antwort.status === HTTP_OK ? await antwort.json().catch(() => undefined) : undefined;
+  if (koerper === undefined || koerper === null || typeof koerper !== "object") {
+    abbruch("ersatz_nicht_erreichbar", `Der Ersatz-Server nennt unter ${ERSATZ_STATUS_PFAD} keinen lesbaren Stand (HTTP ${antwort.status}).`);
+  }
+  return koerper;
 }
 
 async function pruefeErsatzZugang(ziel) {
@@ -125,6 +146,15 @@ async function pruefeErsatzZugang(ziel) {
   if (status === HTTP_UNGUELTIG) return;
   const [grund, satz] = NICHT_ERREICHBAR.ersatz;
   abbruch(grund, `Der Ersatz-Server antwortet auf die Probe mit HTTP ${status}. ${satz}`);
+}
+
+async function pruefeErsatz({ commit: soll, ...ziel }) {
+  const { commit } = await leseErsatzStatus(ziel);
+  const veraltet = commit !== soll;
+  await pruefeErsatzZugang(ziel).catch((fehler) => {
+    if (!(veraltet && fehler.grund === ERSATZ_VERALTET)) throw fehler;
+  });
+  return { veraltet, gemeldet: commit };
 }
 
 export async function mitDatenbankAbhilfe(arbeit) {
@@ -159,25 +189,25 @@ async function leseInstanz(zugang) {
   if (status === undefined || status === null) {
     abbruch(...(ohneEchteTelefonie ? ["statusroute_nicht_lesbar", "Staging antwortet auf /intern/status ohne lesbares JSON."] : TELEFONIE_NICHT_BELEGT));
   }
-  const { commit, grenzen, instanz } = status;
-  return { ohneEchteTelefonie, commit, grenzen, instanz: INSTANZ_MUSTER.test(instanz ?? "") ? instanz : undefined };
+  const { commit, datenbank, grenzen, instanz } = status;
+  return { ohneEchteTelefonie, ohneDatenbank: datenbank === false, commit, grenzen, instanz: INSTANZ_MUSTER.test(instanz ?? "") ? instanz : undefined };
 }
 
-async function leseInstanzen(zugang, gesucht) {
+async function leseInstanzen(liesEine, gesucht) {
   const antworten = new Map();
   const genannte = () => [...antworten.keys()].filter((instanz) => instanz !== undefined).length;
   for (let nummer = 0; nummer < INSTANZ_ABFRAGEN && genannte() < gesucht; nummer += 1) {
-    const antwort = await leseInstanz(zugang);
+    const antwort = await liesEine();
     if (!antworten.has(antwort.instanz)) antworten.set(antwort.instanz, antwort);
   }
   return { antworten: [...antworten.values()], genannt: genannte() };
 }
 
-function maengelDerInstanz({ ohneEchteTelefonie, commit, grenzen, instanz }, soll, sollCommit) {
-  const abweichungen = abweichungenVomSoll(soll, grenzen);
+function maengelDerInstanz({ ohneEchteTelefonie, ohneDatenbank, grenzen, instanz }, soll, veraltet) {
+  const abweichungen = veraltet ? [] : abweichungenVomSoll(soll, grenzen);
   return [
     ohneEchteTelefonie ? undefined : TELEFONIE_NICHT_BELEGT,
-    commit === sollCommit ? undefined : STAND_UNERWARTET,
+    ohneDatenbank ? STAGING_OHNE_DATENBANK : undefined,
     abweichungen.length === 0
       ? undefined
       : ["grenzwerte_unerwartet", `${abweichungen.join("; ")} (Instanz ${instanz ?? "nicht genannt"}). Werte in staging-last anpassen und Staging neu ausliefern.`],
@@ -196,25 +226,88 @@ async function pruefeAnzahl(zaehlung, soll) {
 async function pruefeInstanzen({ zugang, soll, commit, zaehlung }) {
   const laufend = await zaehlung.catch(() => undefined);
   const gesucht = laufend === soll.instanzen ? laufend : 1;
-  const { antworten, genannt } = await leseInstanzen(zugang, gesucht);
-  const maengel = antworten.flatMap((antwort) => maengelDerInstanz(antwort, soll, commit));
-  if (genannt < gesucht) {
+  const { antworten, genannt } = await leseInstanzen(() => leseInstanz(zugang), gesucht);
+  const alte = antworten.find((antwort) => antwort.commit !== commit);
+  const veraltet = alte !== undefined;
+  const maengel = antworten.flatMap((antwort) => maengelDerInstanz(antwort, soll, veraltet));
+  if (!veraltet && genannt < gesucht) {
     maengel.push(new LastlaufAbbruch("instanzen_antworten_nicht", `Auf /intern/status sollen sich ${gesucht} Instanzen von Staging melden, genannt haben sich ${genannt}. Prüfen, ob alle bereit sind.`));
   }
   meldeMaengel(maengel);
-  return antworten[0].grenzen;
+  return { veraltet, gemeldet: alte?.commit, grenzwerte: antworten[0].grenzen };
 }
 
-export function pruefeVoraussetzungen({ art, werte, abfrage, basis, ersatz, metrik, zugangRender, datenbank }) {
+function pruefeStaende({ art, werte, abfrage, basis, ersatz, metrik, zugangRender, datenbank }) {
   const soll = sollDerArt(art);
   const zaehlung = zaehleInstanzen(zugangRender);
   return pruefeAlle({
     render: pruefeRenderDienst(zugangRender),
     anzahl: pruefeAnzahl(zaehlung, soll),
-    grenzwerte: pruefeInstanzen({ zugang: { abfrage, basis, statusToken: werte.statusToken }, soll, commit: werte.commit, zaehlung }),
+    staging: pruefeInstanzen({ zugang: { abfrage, basis, statusToken: werte.statusToken }, soll, commit: werte.commit, zaehlung }),
     login: pruefeLoginAmErsatz({ abfrage, basis, ersatz }),
-    ersatz: pruefeErsatzZugang({ abfrage, ersatz, zugang: werte.ersatzZugang }),
+    ersatz: pruefeErsatz({ abfrage, ersatz, zugang: werte.ersatzZugang, commit: werte.commit }),
     messwerte: probeMesswerte(metrik),
     abfragen: mitDatenbankAbhilfe(() => setzeAbfragenZurueck(datenbank)),
   });
+}
+
+async function leseStandAmErsatz({ abfrage, ersatz, werte }) {
+  const { commit } = await leseErsatzStatus({ abfrage, ersatz });
+  return { fertig: commit === werte.commit, gemeldet: commit };
+}
+
+async function leseStandVonStaging({ art, abfrage, basis, werte, zugangRender }) {
+  const { instanzen: soll } = sollDerArt(art);
+  const liesEine = async () => (await leseHealthz({ abfrage, basis })) ?? abbruch(...NICHT_ERREICHBAR.staging);
+  const { antworten, genannt } = await leseInstanzen(liesEine, soll);
+  const alte = antworten.find(({ commit }) => commit !== werte.commit);
+  if (alte !== undefined) return { fertig: false, gemeldet: alte.commit };
+  const laufend = await zaehleInstanzen(zugangRender);
+  return { fertig: laufend === soll && genannt === soll, gemeldet: werte.commit, zusatz: ` Instanzen: soll ${soll}, bei Render laufen ${laufend}, gemeldet haben sich ${genannt}.` };
+}
+
+const AUSLIEFERUNGEN = Object.freeze([
+  { name: DIENST_ERSATZ, stand: ({ ersatz }) => ersatz, lies: leseStandAmErsatz },
+  { name: DIENST_STAGING, stand: ({ staging }) => staging, lies: leseStandVonStaging },
+]);
+
+const commitText = (commit) => (COMMIT_MUSTER.test(commit ?? "") ? commit : "keinen lesbaren Commit");
+
+function standNichtErreicht(name, soll, { gemeldet, zusatz = "" }) {
+  return new LastlaufAbbruch("stand_nicht_erreicht", `${name} soll mit dem Commit ${soll} laufen, meldet nach dem Ausliefern aber ${commitText(gemeldet)}.${zusatz} Den Deploy bei Render ansehen.`);
+}
+
+async function beauftrage(name, { werte, zugangRender }) {
+  try {
+    await stagingBauenAusloesen({ einstellungen: zugangRender, commit: werte.commit, ausgabe: ausgabeAnlegen(), namen: [name] });
+  } catch (fehler) {
+    if (!(fehler instanceof Abbruch)) throw alsMangel(fehler);
+    if (fehler.http === null) abbruch("render_dienst_unbekannt", `Render nennt keinen Dienst ${name}. Prüfen, ob es ihn gibt und ob RENDER_API_KEY ihn sehen darf.`);
+    abbruch("ausliefern_abgelehnt", `Render nimmt das Ausliefern von ${name} nicht an (${antwortText(fehler.http)}). Prüfen, ob RENDER_API_KEY ausliefern darf und ob Render gestört ist.`);
+  }
+}
+
+async function liefereAus({ name, stand, lies }, kontext, staende) {
+  let letzter = stand(staende);
+  await beauftrage(name, kontext);
+  const { schutzgrenze } = await abwarten({ uhr: kontext.uhr, ...STAGING_TAKTE }, async () => {
+    letzter = await lies(kontext).catch(() => letzter);
+    return letzter.fertig ? true : undefined;
+  });
+  if (schutzgrenze) throw standNichtErreicht(name, kontext.werte.commit, letzter);
+}
+
+const veraltete = (staende) => AUSLIEFERUNGEN.filter(({ stand }) => stand(staende).veraltet);
+
+async function bringeAufStand(kontext, staende) {
+  for (const auslieferung of veraltete(staende)) await liefereAus(auslieferung, kontext, staende);
+  const danach = await pruefeStaende(kontext);
+  meldeMaengel(veraltete(danach).map(({ name, stand }) => standNichtErreicht(name, kontext.werte.commit, stand(danach))));
+  return danach;
+}
+
+export async function pruefeVoraussetzungen(kontext) {
+  const vorher = await pruefeStaende(kontext);
+  const { staging, render } = veraltete(vorher).length === 0 ? vorher : await bringeAufStand(kontext, vorher);
+  return { grenzwerte: staging.grenzwerte, render };
 }

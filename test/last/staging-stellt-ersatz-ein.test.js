@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { fuehreBestandAus } from "../../scripts/last/bestand.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
-import { baueErsatz, kenntDenWegNicht, WERTE_DER_LASTLAEUFE } from "./ersatz-attrappe.js";
+import { baueErsatz, WERTE_DER_LASTLAEUFE } from "./ersatz-attrappe.js";
 import { ARTEN as ALLE_ARTEN, baueStaging, echterErsatzNachLetztemLauf, K6_GESTARTET, starteLauf, VOM_LETZTEN_LAUF } from "./staging-welt.js";
 import { UMGEBUNG } from "./staging-zugaenge.js";
 
@@ -11,9 +11,9 @@ const HTTP_UNGUELTIG = 400;
 const HTTP_SERVERFEHLER = 500;
 const ARTEN = [undefined, ...ALLE_ARTEN];
 
-async function abbruchVorDerLast(t, { art, fall, staging }) {
+async function abbruchVorDerLast(t, { fall, staging }) {
   const ersatz = baueErsatz({ vorher: VOM_LETZTEN_LAUF, ...fall });
-  const { meldung, k6, render } = await starteLauf(t, { art, ersatz: ersatz.abfrage, staging });
+  const { meldung, k6, render } = await starteLauf(t, { ersatz: ersatz.abfrage, staging });
   assert.deepEqual(k6, [], "k6 startet nicht, es entsteht kein Kunde und kein Anruf");
   assert.deepEqual(render, [], "Staging wird nicht neu gestartet");
   assert.match(meldung, /^Staging-Lastlauf abgebrochen: [^\n]+$/);
@@ -31,11 +31,6 @@ for (const art of ARTEN) {
     const { meldung } = await starteLauf(t, { art, ersatz: ersatz.abfrage, beiK6 });
     assert.equal(meldung, K6_GESTARTET.message, "der Lauf erreicht k6");
     assert.deepEqual(beimStart, { fehlerquote: 0, rueckfrageAnteil: 10, gespraechMs: 50_000, wartezeiten: "echt" }, "diese Werte gelten am Ersatz-Server, wenn k6 startet");
-  });
-
-  test(`Lastlauf ${art ?? "ohne Art"}: kennt der Ersatz-Server das Setzen der Werte nicht, endet der Lauf vor der Last und sagt, dass er ausgeliefert werden muss`, async (t) => {
-    const { meldung } = await abbruchVorDerLast(t, { art, fall: { setzen: kenntDenWegNicht } });
-    assert.match(meldung, /abgebrochen: ersatz_veraltet: .*Ersatz-Server.*Stand des Laufs.*ausgeliefert/);
   });
 }
 
@@ -104,13 +99,8 @@ test("Lastlauf: ist der Ersatz-Server beim Setzen nicht erreichbar, endet der La
   assert.match(meldung, /abgebrochen: ersatz_nicht_erreichbar/);
 });
 
-for (const [name, staging, grund] of [
-  ["echte Telefonie", { anrufe: "echt" }, /anrufe_nicht_belegt_ohne_echte_telefonie/],
-  ["einen anderen Stand", { commit: "f".repeat(UMGEBUNG.GITHUB_SHA.length) }, /stand_unerwartet/],
-]) {
-  test(`SG-30 Lastlauf: meldet Staging ${name}, veraendert der Lauf am Ersatz-Server nichts`, async (t) => {
-    const { meldung, ersatz } = await abbruchVorDerLast(t, { staging });
-    assert.match(meldung, grund);
-    assert.deepEqual(ersatz.werte(), VOM_LETZTEN_LAUF);
-  });
-}
+test("SG-30 Lastlauf: meldet Staging echte Telefonie, veraendert der Lauf am Ersatz-Server nichts", async (t) => {
+  const { meldung, ersatz } = await abbruchVorDerLast(t, { staging: { anrufe: "echt" } });
+  assert.match(meldung, /anrufe_nicht_belegt_ohne_echte_telefonie/);
+  assert.deepEqual(ersatz.werte(), VOM_LETZTEN_LAUF);
+});
