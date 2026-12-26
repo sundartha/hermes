@@ -76,10 +76,17 @@ test("Eine Datei ohne Messwert bekommt den Median der übrigen Messwerte, nicht 
   assert.deepEqual(sortiert(teile), [[a], [b, c], [ohneMesswert]], "n zählt mit dem Median 4: Reihenfolge a, c, n, b; b geht bei Gleichstand in den Teil mit der kleineren Nummer");
 });
 
-test("Hat keine Datei einen Messwert, zählt jede gleich und die Reihenfolge folgt dem Pfad", { timeout: ZEITGRENZE_MS }, async () => {
+test("Hat keine Datei einen Messwert, warnt das Werkzeug, zählt jede gleich und die Reihenfolge folgt dem Pfad", { timeout: ZEITGRENZE_MS }, async () => {
   const [x, y, z] = dateienVon(["x", "y", "z"]);
-  const { teile } = await verteilen([z, y, x], { teile: 2, dauern: { "test/anders.test.js": 7 } });
+  const { teile, fehler } = await verteilen([z, y, x], { teile: 2, dauern: { "test/anders.test.js": 7 } });
   assert.deepEqual(sortiert(teile), [[x, z], [y]], "x in Teil 1, y in Teil 2, z bei Gleichstand in Teil 1");
+  assert.match(fehler, /::warning::/, "Dauern, die keine der verteilten Dateien betreffen, helfen so wenig wie gar keine, das steht als Warnung im Protokoll");
+});
+
+test("Hat mindestens eine Datei einen Messwert, warnt das Werkzeug nicht, denn neue Dateien ohne Dauer sind normal", { timeout: ZEITGRENZE_MS }, async () => {
+  const [gemessen, neu] = dateienVon(["gemessen", "neu"]);
+  const { fehler } = await verteilen([gemessen, neu], { teile: 2, dauern: { [gemessen]: 7 } });
+  assert.doesNotMatch(fehler, /::warning::/, "Keine Warnung, wenn nur eine neue Datei keine Dauer hat");
 });
 
 test("Fehlt die Datei mit den Dauern, warnt das Werkzeug, endet mit 0 und verteilt mit gleichen Gewichten", { timeout: ZEITGRENZE_MS }, async () => {

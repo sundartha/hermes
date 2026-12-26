@@ -16,6 +16,7 @@ import {
 } from "./vorspann-zwei-instanzen-hilfen.js";
 
 const ZEITGRENZE_MS = 120_000;
+const HTTP_NICHT_ERREICHBAR = 503;
 const ersteZeile = async (srv, abfrage, callId) => (await srv.sql(abfrage, [callId])).rows[0];
 
 test("Ein spätes zweites Auflegen auf der anderen Instanz löst weder Rückfall noch zweites Auflegen noch zweite Buchung aus", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -37,7 +38,7 @@ test("Ein spätes zweites Auflegen auf der anderen Instanz löst weder Rückfall
 });
 
 
-test("Ein spätes zweites Auflegen auf einer Instanz, die den Anrufstatus nicht lesen kann, protokolliert den Lesefehler und tut nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Ein spätes zweites Auflegen auf einer Instanz, die den Anrufstatus nicht lesen kann, protokolliert den Lesefehler, bekommt 503 und tut nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
   await mitAnbieter(t, async (srv) => {
     const { callId } = await platziereUndHebeAb(t, srv);
@@ -49,12 +50,13 @@ test("Ein spätes zweites Auflegen auf einer Instanz, die den Anrufstatus nicht 
     await srv.sql("BEGIN");
     try {
       await srv.sql(SCHLUESSEL_SPERRE_SQL);
-      assert.equal((await ereignis(srv.signer, srv.b, { callId, art: "call.hangup", kennung: "b" })).status, HTTP_OK);
+      assert.equal((await ereignis(srv.signer, srv.b, { callId, art: "call.hangup", kennung: "b" })).status, HTTP_NICHT_ERREICHBAR);
       await srv.warteBis(t, () => zaehleMarke([srv.b], lesefehler) === 1);
     } finally {
       await srv.sql("ROLLBACK");
     }
     assert.equal(zaehleMarke([srv.b], lesefehler), 1, "die Instanz B protokolliert den Lesefehler genau einmal");
+    assert.equal((await ereignis(srv.signer, srv.b, { callId, art: "call.hangup", kennung: "c" })).status, HTTP_OK, "ist der Anruf wieder lesbar, bekommt die naechste Zustellung 200");
     assert.equal(zaehleMarke([srv.a, srv.b], ZUSTAND_FEHLT), 0);
     assert.equal(elAuflegen(srv.aufrufe).length, 1);
     assert.deepEqual((await srv.sql(NUTZUNG_SQL)).rows, nutzungVorher);

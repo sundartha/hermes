@@ -9,6 +9,7 @@ const KONTEXT_NAMEN = ["github", "inputs", "needs", "steps", "matrix", "strategy
 const STATUSFUNKTION = /\b(?:always|success|failure|cancelled)\(\)/;
 const PR_NUMMER = 7;
 const KOPF = "kopf";
+const REPO_IM_EREIGNIS = { default_branch: "master" };
 
 export const GRUEN = { always: () => true, success: () => true, failure: () => false, cancelled: () => false };
 export const ROT = { always: () => true, success: () => false, failure: () => true, cancelled: () => false };
@@ -22,10 +23,10 @@ export const AUFRUF_EINGABEN = {
 };
 
 export const EREIGNISSE = {
-  pull_request: { event_name: "pull_request", sha: KOPF, run_attempt: "1", repository: "sundartha/hermes", event: { action: "synchronize", pull_request: { number: PR_NUMMER, title: "Titel", head: { sha: KOPF }, base: { sha: "basis" } } } },
-  merge_group: { event_name: "merge_group", sha: KOPF, run_attempt: "1", repository: "sundartha/hermes", event: { action: "checks_requested", merge_group: { base_sha: "basis", head_commit: { message: "Titel" } } } },
-  push: { event_name: "push", sha: KOPF, run_attempt: "1", repository: "sundartha/hermes", ref: "refs/heads/master", event: { before: "vorher", after: KOPF } },
-  schedule: { event_name: "schedule", sha: KOPF, run_attempt: "1", repository: "sundartha/hermes", ref: "refs/heads/master", event: { schedule: "41 3 * * *" } },
+  pull_request: { event_name: "pull_request", sha: KOPF, run_attempt: "1", repository: "sundartha/hermes", event: { repository: REPO_IM_EREIGNIS, action: "synchronize", pull_request: { number: PR_NUMMER, title: "Titel", head: { sha: KOPF }, base: { sha: "basis" } } } },
+  merge_group: { event_name: "merge_group", sha: KOPF, run_attempt: "1", repository: "sundartha/hermes", event: { repository: REPO_IM_EREIGNIS, action: "checks_requested", merge_group: { base_sha: "basis", head_commit: { message: "Titel" } } } },
+  push: { event_name: "push", sha: KOPF, run_attempt: "1", repository: "sundartha/hermes", ref: "refs/heads/master", event: { repository: REPO_IM_EREIGNIS, before: "vorher", after: KOPF } },
+  schedule: { event_name: "schedule", sha: KOPF, run_attempt: "1", repository: "sundartha/hermes", ref: "refs/heads/master", event: { repository: REPO_IM_EREIGNIS, schedule: "41 3 * * *" } },
 };
 
 export const PR = PR_NUMMER;
