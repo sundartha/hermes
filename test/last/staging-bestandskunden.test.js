@@ -66,7 +66,8 @@ for (const art of ARTEN_MIT_BESTAND) {
     const { k6, laufe } = stagingLauf(t, art);
     const schritte = [];
     await laufe({ oeffneDatenbank: gestellterBestand({ bereiche: BEREICHE, notiere: (schritt) => schritte.push([schritt, k6.length]) }) });
-    assert.deepEqual(schritte, [[`geöffnet: ${DATENBANK_ADRESSE}`, 0], ["gezählt", 0], ["geschlossen", 0]], "die Datenbankverbindung ist vor dem ersten k6-Aufruf wieder zu");
+    assert.deepEqual(schritte.slice(0, 3), [[`geöffnet: ${DATENBANK_ADRESSE}`, 0], ["gezählt", 0], ["geschlossen", 0]], "die Verbindung der Zählung ist vor dem ersten k6-Aufruf wieder zu");
+    assert.equal(schritte.filter(([schritt]) => schritt === "gezählt").length, 1, "später öffnet nur noch die Messung die Datenbank, gezählt wird nicht noch einmal");
     assert.ok(k6.length > 0, "k6 startet");
     for (const konfiguration of k6) {
       assert.deepEqual(konfiguration.bestandskunden?.bereiche, BEREICHE);

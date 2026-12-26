@@ -23,6 +23,7 @@ export function gestellterBestand({ bereiche = [], notiere = () => {}, zaehlung 
         notiere("gezählt");
         return zaehlung ? zaehlung() : bestand;
       },
+      abfrage: () => Promise.reject(new Error("der gestellte Bestand beantwortet keine Abfragen")),
       schliessen: async () => notiere("geschlossen"),
     };
   };
