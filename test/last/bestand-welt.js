@@ -50,10 +50,8 @@ export async function verbunden(adresse) {
   return verbindung;
 }
 
-export async function befuellteDatenbank(t, datenbestand) {
-  const db = await echteDatenbankMitRolle(t);
-  if (!db) return null;
-  const verbindung = await verbunden(db.adresse);
+export async function befuelle(adresse, datenbestand) {
+  const verbindung = await verbunden(adresse);
   try {
     const runner = { withClient: (arbeit) => arbeit({ query: (text, werte) => verbindung.query(text, werte), exec: (sql) => verbindung.query(sql) }) };
     await makePgStoreMitSperre(runner).init();
@@ -66,5 +64,11 @@ export async function befuellteDatenbank(t, datenbestand) {
   } finally {
     await verbindung.end();
   }
+}
+
+export async function befuellteDatenbank(t, datenbestand) {
+  const db = await echteDatenbankMitRolle(t);
+  if (!db) return null;
+  await befuelle(db.adresse, datenbestand);
   return db;
 }

@@ -7,17 +7,20 @@ import { bashSchritt, laeuft, runnerUmgebung, textMitAusdruecken, umgebungVon, w
 
 const WURZEL = resolve(import.meta.dirname, "../..");
 const LASTLAUF = "scripts/last/staging.mjs";
+const EINSPIELEN = "scripts/last/bestand-einspielen.mjs";
 const ZURUECKSTELLEN = "scripts/last/modus.mjs normal";
 const LAUF_NUMMER = 4711;
 
-export const VON_HAND = (was, runId = LAUF_NUMMER) => {
-  const inputs = { was, alt: "", neu: "" };
+export const VON_HAND = (was, runId = LAUF_NUMMER, bestand = "S1") => {
+  const inputs = { was, alt: "", neu: "", bestand };
   return { github: { event_name: "workflow_dispatch", sha: "kopf", ref: "refs/heads/master", repository: "sundartha/hermes", run_id: runId, run_attempt: "1", event: { inputs } }, inputs };
 };
 export const NACHTS = (runId = LAUF_NUMMER, termin) => ({ github: { event_name: "schedule", sha: "kopf", ref: "refs/heads/master", repository: "sundartha/hermes", run_id: runId, run_attempt: "1", event: termin === undefined ? {} : { schedule: termin } } });
 
 export const ladeLasttest = () => workflow("lasttest.yml");
 export const lastlaufSchritt = (job) => (job.steps ?? []).find(({ run }) => run?.includes(LASTLAUF));
+
+export const spieltEin = ({ run }) => run?.includes(EINSPIELEN) === true;
 
 export function umgebungImSchritt({ ablauf, job, schritt }, lage) {
   const mitAblauf = { ...lage, env: umgebungVon(ablauf, lage) };
