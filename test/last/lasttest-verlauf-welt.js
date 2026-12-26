@@ -36,6 +36,17 @@ export function gemessen(istMs, { gruende = [], ...felder } = {}) {
   return { ergebnis, urteil: { gruen: gruende.length === 0, gruende } };
 }
 
+const UNBEACHTET = { durchschnitt: 7, hoechst: 9 };
+const nichtGemessen = { nichtGemessen: "render_nicht_erreichbar" };
+const alsHoechstwert = (hoechst) => (hoechst === undefined ? nichtGemessen : { hoechst });
+const cpu = (prozent) => (prozent === undefined ? nichtGemessen : { ...UNBEACHTET, einheit: "cpu", durchschnittProzent: prozent, hoechstProzent: 98 });
+const speicher = (prozent) => (prozent === undefined ? nichtGemessen : { ...UNBEACHTET, einheit: "bytes", durchschnittProzent: 3, hoechstProzent: prozent });
+
+export function mitRessourcen({ serverCpu, serverSpeicher, datenbankCpu, datenbankSpeicher, wartend, ereignisschleife }) {
+  const server = { cpu: cpu(serverCpu), speicher: speicher(serverSpeicher), dbPoolWartend: alsHoechstwert(wartend), eventloopP99Ms: alsHoechstwert(ereignisschleife) };
+  return gemessen(150, { ressourcen: { server, datenbank: { cpu: cpu(datenbankCpu), speicher: speicher(datenbankSpeicher) } } });
+}
+
 export const ungueltig = (istMs, felder) => gemessen(istMs, { gueltig: false, grund: UNGUELTIG, ...felder });
 export const abbruch = (text) => ({ abbruch: text });
 
@@ -43,6 +54,10 @@ export const frueher = (inhalt, angaben = {}) => ({ inhalt, ...angaben });
 export const ausDiesemLauf = (inhalt) => frueher(inhalt, { laufId: DIESER_LAUF });
 export const abgelaufen = (inhalt) => frueher(inhalt, { expired: true });
 export const ausEinemFork = (inhalt) => frueher(inhalt, { herkunft: FORK });
+
+function dateienDesLaufs({ art, commit }, { kurve, ...inhalt }) {
+  return { "ergebnis.json": JSON.stringify({ art, commit, ...inhalt }), ...(kurve === undefined ? {} : { "kapazitaetskurve.json": kurve }) };
+}
 
 function alsArtefakt({ inhalt, dateien, download, laufId, expired = false, herkunft = HERMES }, stelle, art) {
   const commit = commitVon(stelle);
@@ -54,7 +69,7 @@ function alsArtefakt({ inhalt, dateien, download, laufId, expired = false, herku
       created_at: new Date(Date.UTC(2026, 11, 1 + stelle)).toISOString(),
       workflow_run: { id: laufId ?? 100 + ((stelle * 37) % 100), repository_id: HERMES, head_repository_id: herkunft, head_branch: "master", head_sha: commit },
     },
-    dateien: dateien ?? { "ergebnis.json": JSON.stringify({ art, commit, ...inhalt }) },
+    dateien: dateien ?? dateienDesLaufs({ art, commit }, inhalt),
     download,
   };
 }
@@ -75,9 +90,9 @@ function legeProgrammeAn(ordner, { skriptStuerztAb }) {
 
 function legeErgebnisDiesesLaufsAb({ ordner, datei, art, dieser }) {
   if (dieser === undefined) return;
-  const ziel = join(ordner, datei);
-  mkdirSync(dirname(ziel), { recursive: true });
-  writeFileSync(ziel, JSON.stringify({ art, commit: COMMIT, ...dieser }));
+  const ziel = dirname(join(ordner, datei));
+  mkdirSync(ziel, { recursive: true });
+  for (const [name, inhalt] of Object.entries(dateienDesLaufs({ art, commit: COMMIT }, dieser))) writeFileSync(join(ziel, name), inhalt);
 }
 
 function bereiteRunnerVor({ ordner, artefakte, github, fristMs, skriptStuerztAb }) {
@@ -149,5 +164,6 @@ function liesSeite(roh) {
     vergleich: /https:\/\/github\.com\/sundartha\/hermes\/compare\/([0-9a-f]+)\.\.\.([0-9a-f]+)/.exec(roh)?.slice(1),
     p95: (route) => zeile(route, "p95"),
     kennzahl: (name) => zeile(name),
+    zeilenZu: (muster) => tabellenzeilen.map(([erste]) => erste).filter((name) => muster.test(name)).map((name) => zeile(name)),
   };
 }
