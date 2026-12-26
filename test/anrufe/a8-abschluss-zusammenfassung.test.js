@@ -91,11 +91,7 @@ test("[abgenommen D1] Datum, Uhrzeit und Betrag kommen als eigene Angaben im Erg
     },
   );
 
-  assert.equal(
-    captured.summary,
-    CONVERSATION_DONE_WITH_DATA_COLLECTION.analysis.transcript_summary,
-    "die Zusammenfassung bleibt der unveraenderte Anbieter-Freitext",
-  );
+  assert.equal(captured.summary ?? null, null, "die Kurzfassung von ElevenLabs wird nicht zur Zusammenfassung des Anrufs");
 
   const ownValues = ownValuesOf({
     appointment_date: call.appointmentDate,
@@ -113,7 +109,7 @@ test("[abgenommen D1] Datum, Uhrzeit und Betrag kommen als eigene Angaben im Erg
     assert.ok(
       ownValues.includes(value),
       `${label} ("${value}") ist im Ergebnis als eigene Angabe lesbar (call.appointmentDate/` +
-        "appointmentTime/amount/currency) - additiv neben result_summary, kein Ersatz dafuer",
+        "appointmentTime/amount/currency)",
     );
   }
 });

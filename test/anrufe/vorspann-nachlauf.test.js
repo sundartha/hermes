@@ -12,7 +12,6 @@ import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { CONVERSATION_DONE_WITH_ANALYSIS } from "../fixtures/elevenlabs-conversations.js";
 import { geschriebeneZeilen, protokolliereTranskript, transkriptGeschlossen } from "./transkript-protokoll.js";
-import { MINUTENTAKT_AUF_SIGNAL, starteMinutenlauf } from "./transkript-lauf-hilfen.js";
 import { starteGelingendesZusammenfassungsModell } from "../helpers/zusammenfassungs-modell.js";
 
 const TENANT_ID = seedCall().tenantId;
@@ -116,7 +115,7 @@ beforeEach(async () => {
     TELNYX_PUBLIC_KEY: umgebung.signer.publicKeyBase64,
     PUBLIC_URL,
     ANTHROPIC_BASE_URL: umgebung.modell.url,
-    ...MINUTENTAKT_AUF_SIGNAL,
+    FRISTEN_TAKT_MS: "40",
   };
   const seed = seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME, privateNumber: EIGENE_NUMMER }] });
   umgebung.srv = await starteHermesAufPglite({ env, seed });
@@ -200,34 +199,39 @@ async function pruefeNachlauf(t, callId) {
   assert.equal(call.summary, EIGENE_ZUSAMMENFASSUNG, "die Zusammenfassung stammt von Hermes, nicht die Kurzfassung von ElevenLabs");
 }
 
-async function wartenAufAbrechnung(t, callId) {
-  await warteAufAnruf(t, callId, (anruf) => anruf.billedAt);
-  assert.equal(await geschriebeneZeilenZahl(callId), MIT_VORSPANN_ZEILE, "die Gespraechszeilen sind geschrieben, bevor abgerechnet wird");
+const wartenAufAbrechnung = (t, callId) => warteAufAnruf(t, callId, (anruf) => anruf.billedAt);
+
+const nenntGescheitertenAbruf = (callId) => new RegExp(`(gescheitert|fehlgeschlagen)[^\\n]*call=${callId}`).test(umgebung.srv.stdout);
+
+async function legtAufBevorElevenLabsFertigIst(t, callId, bein) {
+  umgebung.attrappe.steuerung.ergebnis = "offen";
+  await sende(callId, "call.hangup", { bein });
+  await wartenAufAbrechnung(t, callId);
+  const abrufeBisher = abrufe().length;
+  await warteAuf(t, () => umgebung.modell.anfragen() > 0 || abrufe().length > abrufeBisher);
+  assert.equal(umgebung.modell.anfragen(), 0, "solange ElevenLabs das Gespraech nicht fertig meldet, bewertet Hermes nichts");
 }
 
-test("3603-K1/K3: Angerufener legt nach der Bruecke auf -> Gespraechszeilen und Zusammenfassung stehen, bevor abgerechnet wird", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("3603-K1/K3: Angerufener legt nach der Bruecke auf -> sofort abgerechnet, Gespraechszeilen und Zusammenfassung folgen, sobald ElevenLabs fertig ist", { timeout: ZEITGRENZE_MS }, async (t) => {
   const callId = await gebrueckterAnruf(t);
-  await sende(callId, "call.hangup");
-  await wartenAufAbrechnung(t, callId);
+  await legtAufBevorElevenLabsFertigIst(t, callId, calleeVon(callId));
+  umgebung.attrappe.steuerung.ergebnis = "fertig";
   await pruefeNachlauf(t, callId);
 });
 
-test("3603-K2: EL-Bein legt zuerst auf -> Gespraechszeilen und Zusammenfassung stehen, Anruf completed", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("3603-K2: EL-Bein legt zuerst auf -> sofort abgerechnet, Gespraechszeilen und Zusammenfassung folgen, Anruf completed", { timeout: ZEITGRENZE_MS }, async (t) => {
   const callId = await gebrueckterAnruf(t);
-  await sende(callId, "call.hangup", { bein: elVon(callId) });
-  await wartenAufAbrechnung(t, callId);
+  await legtAufBevorElevenLabsFertigIst(t, callId, elVon(callId));
+  umgebung.attrappe.steuerung.ergebnis = "fertig";
   await pruefeNachlauf(t, callId);
 });
 
-test("3603-K4: Ergebnis beim Anbieter nicht abrufbar -> trotzdem abgerechnet, Logzeile nennt den Anruf", { timeout: ZEITGRENZE_MS }, async (t) => {
-  umgebung.attrappe.steuerung.ergebnis = "offen";
+test("3603-K4: Ergebnis beim Anbieter noch nicht fertig -> trotzdem abgerechnet, Anruf completed und noch ohne Zusammenfassung", { timeout: ZEITGRENZE_MS }, async (t) => {
   try {
     const callId = await gebrueckterAnruf(t);
-    await sende(callId, "call.hangup");
-    const logzeile = `[el-inbound] Ergebnis beim Beenden nicht abrufbar (call=${callId})`;
-    await warteAuf(t, () => umgebung.srv.stdout.includes(logzeile));
-    await warteAufAnruf(t, callId, (anruf) => anruf.billedAt);
-    assert.equal((await aktuellerAnruf(callId)).status, "completed");
+    await legtAufBevorElevenLabsFertigIst(t, callId, calleeVon(callId));
+    const { status, summary } = await aktuellerAnruf(callId);
+    assert.deepEqual({ status, summary }, { status: "completed", summary: null });
   } finally {
     umgebung.attrappe.steuerung.ergebnis = "fertig";
   }
@@ -240,23 +244,22 @@ test("3603-K5: Angerufener legt waehrend des Vorspanns auf -> trotzdem abgerechn
   assert.equal((await aktuellerAnruf(callId)).status, "completed");
 });
 
-test("5137: Ende vor Bruecke mit ID speichert die Zusammenfassung, die nachgetragenen Zeilen loescht der naechste Minutenlauf", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("5137: Ende vor Bruecke mit ID -> Hermes fasst das Gespraech selbst zusammen und loescht danach die Zeilen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const callId = await gebundenerAnruf(t);
   assert.equal((await aktuellerAnruf(callId)).bridgedAt ?? null, null);
   await sende(callId, "call.hangup");
   await warteAufAnruf(t, callId, (anruf) => anruf.billedAt);
   await warteAufAnruf(t, callId, (anruf) => anruf.summary);
-  await warteAuf(t, async () => (await geschriebeneZeilenZahl(callId)) >= GESPRAECHSZEILEN);
-  starteMinutenlauf(umgebung.srv);
   await warteAuf(t, () => transkriptGeschlossen(umgebung.srv.sql, callId));
-  assert.deepEqual((await aktuellerAnruf(callId)).transcript, [], "nach dem Minutenlauf hat der Anruf keine Zeile mehr");
-  assert.equal((await aktuellerAnruf(callId)).summary, CONVERSATION_DONE_WITH_ANALYSIS.analysis.transcript_summary);
+  assert.ok((await geschriebeneZeilenZahl(callId)) >= GESPRAECHSZEILEN, "die Zeilen des Gespraechs sind gespeichert worden");
+  assert.deepEqual((await aktuellerAnruf(callId)).transcript, [], "nach der Zusammenfassung hat der Anruf keine Zeile mehr");
+  assert.equal((await aktuellerAnruf(callId)).summary, EIGENE_ZUSAMMENFASSUNG, "die Zusammenfassung stammt von Hermes, nicht die Kurzfassung von ElevenLabs");
 });
 
 test("5137: Ende nach der Bruecke ruft das Ergebnis genau einmal ab", { timeout: ZEITGRENZE_MS }, async (t) => {
   const callId = await gebrueckterAnruf(t);
   await sende(callId, "call.hangup");
-  await wartenAufAbrechnung(t, callId);
+  await pruefeNachlauf(t, callId);
   await sende(callId, "call.hangup", { bein: elVon(callId) });
   assert.equal(abrufe().length, EINMAL);
 });
@@ -268,7 +271,7 @@ test("5137: Ergebnis nach Ende vor der Bruecke nicht speicherbar -> Logzeile nen
     await sende(callId, "call.hangup");
     await warteAufAnruf(t, callId, (anruf) => anruf.billedAt);
     assert.equal((await aktuellerAnruf(callId)).status, "completed");
-    await warteAuf(t, () => umgebung.srv.stdout.includes(`[el-vorspann] nachlauf fehlgeschlagen call=${callId}`));
+    await warteAuf(t, () => nenntGescheitertenAbruf(callId));
   } finally {
     umgebung.attrappe.steuerung.ergebnis = "fertig";
   }
@@ -281,7 +284,7 @@ test("3603-K6: Speichern des EL-Ergebnisses scheitert -> Logzeile nennt den Anru
     await sende(callId, "call.hangup");
     await warteAufAnruf(t, callId, (anruf) => anruf.billedAt);
     assert.equal((await aktuellerAnruf(callId)).status, "completed");
-    await warteAuf(t, () => umgebung.srv.stdout.includes(`[el-vorspann] nachlauf fehlgeschlagen call=${callId}`));
+    await warteAuf(t, () => nenntGescheitertenAbruf(callId));
   } finally {
     umgebung.attrappe.steuerung.ergebnis = "fertig";
   }
@@ -297,11 +300,11 @@ test("7219-K4: haengt der Ergebnisabruf beim Auflegen, kommt die 200 innerhalb d
     assert.equal(antwort.status, HTTP_OK);
     await warteAuf(t, () => aktionen(attrappe, elVon(callId), "hangup").length >= EINMAL);
     await warteAuf(t, () => abrufe().length >= EINMAL);
-    assert.ok(!(await aktuellerAnruf(callId)).billedAt, "der Ergebnisabruf haengt noch, die 200 hat nicht auf ihn gewartet");
+    await warteAufAnruf(t, callId, (anruf) => anruf.billedAt);
+    assert.equal((await aktuellerAnruf(callId)).summary, null, "abgerechnet wird, waehrend der Ergebnisabruf noch haengt");
   } finally {
     freigeben();
   }
-  await warteAufAnruf(t, callId, (anruf) => anruf.billedAt);
   assert.equal(aktionen(attrappe, elVon(callId), "hangup").length, EINMAL);
   assert.equal(aktionen(attrappe, calleeVon(callId), "hangup").length, 0);
 });
