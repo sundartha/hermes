@@ -106,7 +106,6 @@ for (const { land, kaufland } of KUNDENLAENDER) {
       });
       Object.assign(config.provisioning, {
         provisioningEnabled: false,
-        maxNumbers: NUMMERN_OBERGRENZE,
         maxNumbersPerTenant: NUMMERN_OBERGRENZE,
         provisioningCountry: PLATTFORMLAND,
       });

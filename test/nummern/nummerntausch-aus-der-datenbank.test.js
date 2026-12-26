@@ -19,7 +19,6 @@ const ERSATZ_E164 = "+12025550177";
 const ERSATZ_E164_VON_A = "+12025550199";
 const ANGELEGT_AM = "2026-12-01T10:00:00.000Z";
 const VIEL_PLATZ = 50;
-const DREI_PLAETZE = 3;
 const KANDIDATEN_GEFUNDEN = "[kundennummern]";
 
 const MANDANT_SETZEN = "SELECT set_config('app.current_tenant', $1, false)";
@@ -33,8 +32,8 @@ const ERSATZ_AKTIVIEREN = "UPDATE number SET status = 'active', e164 = $2, provi
 const ANSPRUCH_SETZEN = "UPDATE number SET kauf_lauf = 'lauf_server_a', kauf_anspruch_bis = now() + make_interval(secs => $2) WHERE id = $1";
 const NUMMERN_LESEN = /^\s*SELECT[\s\S]*\bFROM\s+(number|nummern_aller_mandanten)\b/i;
 
-const konfiguration = (maxNumbers = VIEL_PLATZ) =>
-  withConfigNamespaces({ provisioningEnabled: true, maxNumbers, maxNumbersPerTenant: 1, paymentEnabled: true });
+const konfiguration = () =>
+  withConfigNamespaces({ provisioningEnabled: true, maxNumbers: VIEL_PLATZ, maxNumbersPerTenant: 1, paymentEnabled: true });
 
 function anbieter() {
   const spur = { anfragen: 0, bestellungen: [] };
@@ -121,9 +120,9 @@ async function serverStarten(runner) {
     warn: () => {},
     error: (zeile) => zeilen.push(zeile),
   };
-  const optionen = (provisioner, maxNumbers) => ({
+  const optionen = (provisioner) => ({
     store,
-    config: konfiguration(maxNumbers),
+    config: konfiguration(),
     numberProvisioning: () => provisioner,
     sipRegistrar: registrierer,
     inboundTrunkSchreiber: null,
@@ -131,8 +130,8 @@ async function serverStarten(runner) {
   });
   return {
     stoerung,
-    tausche: (provisioner, maxNumbers) => runNummerntausch(optionen(provisioner, maxNumbers)),
-    starte: (provisioner, maxNumbers) => starteNummerntausch(optionen(provisioner, maxNumbers)),
+    tausche: (provisioner) => runNummerntausch(optionen(provisioner)),
+    starte: (provisioner) => starteNummerntausch(optionen(provisioner)),
     ergebnisse: () => zeilen.filter((zeile) => zeile.startsWith("[nummerntausch] tenant=")).map((zeile) => zeile.split("ergebnis=")[1]),
   };
 }
@@ -227,21 +226,6 @@ test("Kriterium 3: Tauschen zwei Server gleichzeitig, gibt es eine Ersatznummer,
   assert.equal(ersatz.length, 1, `genau eine Ersatzzeile, bekommen: ${JSON.stringify(ersatz)}`);
   assert.deepEqual(spur.bestellungen, [kundenreferenz(ersatz[0].id)], "genau eine Bestellung beim Anbieter");
   assert.deepEqual(await welt.spuren(), [{ number_id: ersatz[0].id, attempts: 1 }]);
-});
-
-test("Kriterium 4: Ist die Plattformgrenze nur durch Nummern erreicht, die B nicht kennt, endet der Tausch mit plattformdecke ohne Ersatz und ohne Bestellung", GRENZE, async (t) => {
-  const welt = await datenbankMitAlterNummer(t);
-  const serverB = await welt.starten();
-  for (const nr of [1, 2])
-    await nummerEinfuegen(welt.db, { id: `num_fremd_${nr}`, tenantId: ANDERER_KUNDE, e164: `+1202555020${nr}`, country: "US", providerNumberId: `pn_fremd_${nr}` });
-  const { spur, provisioner } = anbieter();
-
-  await serverB.tausche(provisioner, DREI_PLAETZE);
-
-  assert.deepEqual(serverB.ergebnisse(), ["plattformdecke"]);
-  ohneAnbieter(spur);
-  assert.deepEqual(await welt.ersatzNummern(), []);
-  assert.deepEqual(await welt.spuren(), []);
 });
 
 test("Kriterium 5: Antwortet die Datenbank beim Suchen der Kandidaten nicht, fragt der Tausch den Anbieter nichts und die alte Nummer bleibt aktiv", GRENZE, async (t) => {

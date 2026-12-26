@@ -5,9 +5,9 @@ import pg from "pg";
 
 import { tenantIdForSubject } from "../../src/begriffe/mandant.ts";
 import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
-import { speicherBereiche } from "../../src/store.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { neben, nummerVorDemCommitAnhalten } from "../gemeinsam/offene-transaktion.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { operatorAuthPassThrough, startRouterApp } from "../operator-route-app.js";
@@ -18,7 +18,6 @@ const SUB = "sub-anmeldung";
 const KUNDE = tenantIdForSubject(SUB);
 const ANDERER_SUB = "sub-anmeldung-anderer";
 const ANDERER_KUNDE = tenantIdForSubject(ANDERER_SUB);
-const FREMDER = "t_anmeldung_fremd";
 const ANGABEN = { idpSubject: SUB, firstName: "Ada", lastName: "Lovelace", privateNumber: "+49 151 1234-5678", country: "DE" };
 const GESPEICHERTE_ANGABEN = {
   ownerName: "Ada Lovelace",
@@ -89,7 +88,7 @@ function zugang(t, runner) {
       }
     });
 
-  async function server({ laeufer = runner, maxNumbers = 50 } = {}) {
+  async function server({ laeufer = runner } = {}) {
     const stoerung = {
       nachDemSpeichern: false,
       ausgefallen: false,
@@ -108,7 +107,7 @@ function zugang(t, runner) {
           geoEnabled: false,
           provisioningCountry: "US",
           forceNumberCountry: "",
-          maxNumbers,
+          maxNumbers: 50,
           maxNumbersPerTenant: 1,
         }),
         audit: () => {},
@@ -128,7 +127,6 @@ function zugang(t, runner) {
         });
         return { ...(await antwort.json()), status: antwort.status };
       },
-      nummernanzeige: async (tenantId) => (await speicherBereiche(store).nummern.nummernsicht(tenantId)).numberStatus,
       nummernkennungen: async (kunde) => (await store.nummernbildVon(kunde)).numbers.map(({ id }) => id),
     };
   }
@@ -290,8 +288,8 @@ test("Meldet sich ein Kunde an, der nach dem Start von A dazukam, führt A danac
   assert.deepEqual({ kyc_level, stripe_customer_id, status }, { kyc_level: "card", stripe_customer_id: "cus_anmeldung", status: "active" });
 });
 
-async function gleichzeitigAnmelden(t, umgebung, { maxNumbers, angaben }) {
-  const neuerServer = () => umgebung.server({ laeufer: umgebung.neuerRunner(), maxNumbers });
+async function gleichzeitigAnmelden(t, umgebung, angaben) {
+  const neuerServer = () => umgebung.server({ laeufer: umgebung.neuerRunner() });
   const instanzen = [await neuerServer(), await neuerServer()];
   const quelle = await sperrAenderungen(t, umgebung.adresse);
   const beendet = new EventEmitter();
@@ -323,7 +321,7 @@ test("Meldet sich derselbe neue Kunde gleichzeitig auf zwei Servern an, gelingt 
   const umgebung = await echteDatenbank(t);
   if (!umgebung) return;
 
-  const antworten = await gleichzeitigAnmelden(t, umgebung, { maxNumbers: 50, angaben: [ANGABEN, ANGABEN] });
+  const antworten = await gleichzeitigAnmelden(t, umgebung, [ANGABEN, ANGABEN]);
 
   const [gelungen, abgelehnt] = antworten.sort((eine, andere) => eine.status - andere.status);
   assert.equal(gelungen.status, 200, JSON.stringify(gelungen));
@@ -331,61 +329,42 @@ test("Meldet sich derselbe neue Kunde gleichzeitig auf zwei Servern an, gelingt 
   assert.deepEqual(await umgebung.nummern(KUNDE), [{ id: gelungen.numberId, status: "provisioning" }]);
 });
 
-test("Melden sich zwei neue Kunden gleichzeitig auf zwei Servern an und ist nur noch eine Nummer frei, bekommt einer sie und der andere global_cap", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Meldet sich ein Kunde an, waehrend die Anmeldung eines anderen auf einem anderen Server noch nicht abgeschlossen ist, bekommt er seine Nummer, ohne auf ihn zu warten", { timeout: ZEITGRENZE_MS }, async (t) => {
   const umgebung = await echteDatenbank(t);
   if (!umgebung) return;
+  const halt = nummerVorDemCommitAnhalten(umgebung.neuerRunner());
+  const a = await umgebung.server({ laeufer: halt.runner });
+  const b = await umgebung.server({ laeufer: umgebung.neuerRunner() });
 
-  const antworten = await gleichzeitigAnmelden(t, umgebung, {
-    maxNumbers: 1,
-    angaben: [ANGABEN, { ...ANGABEN, idpSubject: ANDERER_SUB }],
+  const antworten = await neben(t, {
+    adresse: umgebung.adresse,
+    halt,
+    offen: () => a.anmelden(),
+    daneben: () => b.anmelden({ ...ANGABEN, idpSubject: ANDERER_SUB }),
   });
 
-  const gelungen = antworten.find(({ status }) => status === 200);
-  const abgelehnt = antworten.find(({ status }) => status !== 200);
-  assert.ok(gelungen, JSON.stringify(antworten));
-  assert.deepEqual(abgelehnt, { status: 429, error: "global_cap" });
-  const nummern = [...(await umgebung.nummern(KUNDE)), ...(await umgebung.nummern(ANDERER_KUNDE))];
-  assert.deepEqual(nummern, [{ id: gelungen.numberId, status: "provisioning" }]);
+  assert.equal(antworten.daneben.status, 200, JSON.stringify(antworten.daneben));
+  assert.equal(antworten.offen.status, 200, JSON.stringify(antworten.offen));
+  assert.deepEqual(await umgebung.nummern(ANDERER_KUNDE), [{ id: antworten.daneben.numberId, status: "provisioning" }]);
+  assert.deepEqual(await umgebung.nummern(KUNDE), [{ id: antworten.offen.numberId, status: "provisioning" }]);
 });
 
-test("Hat der Kunde seine Nummer schon und ist auch die Plattform voll, nennt die Anmeldung global_cap", async (t) => {
-  const db = await datenbank(t);
-  await db.kundeAnlegen(KUNDE);
-  await db.nummerAnlegen(KUNDE, "num_anmeldung_eigen");
-  await db.kundeAnlegen(FREMDER);
-  await db.nummerAnlegen(FREMDER, "num_anmeldung_fremd");
-  const a = await db.server({ maxNumbers: 2 });
+const HAENGENDE_TRANSAKTIONEN = "SELECT count(*)::int AS anzahl FROM pg_stat_activity WHERE datname = current_database() AND state = 'idle in transaction'";
 
-  assert.deepEqual(await a.anmelden(), { status: 429, error: "global_cap" });
-  assert.deepEqual(await db.nummern(KUNDE), [{ id: "num_anmeldung_eigen", status: "active" }]);
-});
+test("Lehnt Server A eine Anmeldung mit tenant_cap ab, bleibt keine Transaktion offen, und nach der Freigabe der Nummer gelingt die Anmeldung auf Server B", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const umgebung = await echteDatenbank(t);
+  if (!umgebung) return;
+  await umgebung.kundeAnlegen(KUNDE);
+  await umgebung.nummerAnlegen(KUNDE, "num_anmeldung_eigen");
+  const a = await umgebung.server({ laeufer: umgebung.neuerRunner() });
+  const b = await umgebung.server({ laeufer: umgebung.neuerRunner() });
 
-test("Ist die Plattform voll, bleibt ein neuer Kunde mit seinen Angaben und dem Vermerk gespeichert, und sobald eine Nummer frei wird, löscht seine Anmeldung den Vermerk", async (t) => {
-  const db = await datenbank(t);
-  await db.kundeAnlegen(FREMDER);
-  await db.nummerAnlegen(FREMDER, "num_anmeldung_fremd");
-  const a = await db.server({ maxNumbers: 1 });
-  const vermerk = async () => {
-    const { number_provision_skip_reason: grund, number_provision_skip_at: zeitpunkt } = await db.kundenzeile(KUNDE);
-    return { grund, mitZeitpunkt: zeitpunkt !== null };
-  };
+  assert.deepEqual(await a.anmelden(), { status: 409, error: "tenant_cap" });
+  assert.deepEqual(await umgebung.alsMandant(KUNDE, HAENGENDE_TRANSAKTIONEN, []), [{ anzahl: 0 }]);
 
-  assert.deepEqual(await a.anmelden(), { status: 429, error: "global_cap" });
-  await a.store.schreibvorgaengeAbwarten();
-  const abgelehnt = await db.kundenzeile(KUNDE);
-  assert.deepEqual(
-    { status: abgelehnt.status, name: abgelehnt.owner_name, login: abgelehnt.idp_subject, land: abgelehnt.country },
-    { status: "active", name: "Ada Lovelace", login: SUB, land: "DE" },
-  );
-  assert.deepEqual(await vermerk(), { grund: "global_cap", mitZeitpunkt: true });
-  assert.deepEqual(await db.nummern(KUNDE), []);
-  assert.equal(await a.nummernanzeige(KUNDE), "blocked", "der Kunde sieht, dass gerade keine Nummer frei ist");
-
-  await db.alsMandant(FREMDER, "UPDATE number SET status = 'released' WHERE tenant_id = $1");
-  assert.equal((await a.anmelden()).status, 200);
-  await a.store.schreibvorgaengeAbwarten();
-  assert.deepEqual(await vermerk(), { grund: null, mitZeitpunkt: false });
-  assert.equal(await a.nummernanzeige(KUNDE), "provisioning");
+  await umgebung.alsMandant(KUNDE, "UPDATE number SET status = 'released' WHERE tenant_id = $1");
+  const gelungen = await b.anmelden();
+  assert.equal(gelungen.status, 200, JSON.stringify(gelungen));
 });
 
 for (const { grund, vorbereiten, abgelehnt } of [
