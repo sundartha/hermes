@@ -202,7 +202,7 @@ test("Bestand H2 Vorbereiten: bei einem fremden Ziel wird weder Staging noch der
 });
 
 test("Bestand Vorbereiten: am Ersatz gelten 50 s Gespraechsdauer eines laufenden Lastlaufs, das Vorbereiten laesst sie stehen und gibt die Teile trotzdem aus", async () => {
-  const vorher = { fehlerquote: 2, rueckfrageAnteil: 0, gespraechMs: STANDARD_GESPRAECH_MS };
+  const vorher = { fehlerquote: 2, rueckfrageAnteil: 0, gespraechMs: STANDARD_GESPRAECH_MS, wartezeiten: "echt" };
   const { stand, optionen } = aufbau({ ersatz: { vorher }, umgebung: { BESTAND: "S1" } });
   await fuehreBestandAus("vorbereiten", optionen);
   assert.deepEqual(stand.ersatz.werte(), vorher, "die Werte des laufenden Lastlaufs gelten weiter");
@@ -364,10 +364,10 @@ test("Bestand Teil: bestaetigt der Ersatz die Werte nicht, nennt die Job-Ausgabe
   for (const teil of ["gespraechMs", "2000", String(STANDARD_GESPRAECH_MS)]) assert.ok(text.includes(teil), `${teil} fehlt in: ${text}`);
 });
 
-test("Bestand Teil: jeder Teil stellt den Ersatz auf 2 s Gespraechsdauer zurueck, auch wenn zwischen zwei Teilen ein Lastlauf lief", async () => {
-  const { stand, optionen } = aufbau({ ersatz: { vorher: { fehlerquote: 2, rueckfrageAnteil: 0, gespraechMs: STANDARD_GESPRAECH_MS } }, umgebung: { BESTAND: "S2", TEIL: String(ZWEITER_TEIL) } });
+test("Bestand Teil: jeder Teil stellt den Ersatz auf 2 s Gespraechsdauer ohne Wartezeiten zurueck, auch wenn zwischen zwei Teilen ein Lastlauf lief", async () => {
+  const { stand, optionen } = aufbau({ ersatz: { vorher: { fehlerquote: 2, rueckfrageAnteil: 0, gespraechMs: STANDARD_GESPRAECH_MS, wartezeiten: "echt" } }, umgebung: { BESTAND: "S2", TEIL: String(ZWEITER_TEIL) } });
   await fuehreBestandAus("teil", optionen).catch((fehler) => assert.fail(`der Teil stellt den Ersatz selbst ein, brach aber ab: ${fehler.message}`));
-  assert.deepEqual(stand.k6.map(({ werte }) => werte), [{ fehlerquote: 0, rueckfrageAnteil: 10, gespraechMs: 2000 }], "diese Werte gelten, wenn k6 startet");
+  assert.deepEqual(stand.k6.map(({ werte }) => werte), [{ fehlerquote: 0, rueckfrageAnteil: 10, gespraechMs: 2000, wartezeiten: "aus" }], "diese Werte gelten, wenn k6 startet");
 });
 
 test("Bestand Teil: meldet Staging echte Telefonie, wird am Ersatz nichts veraendert", async () => {
