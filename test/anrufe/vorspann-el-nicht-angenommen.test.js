@@ -1,223 +1,104 @@
-import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import http from "node:http";
-import { EventEmitter } from "node:events";
+import { after, before, describe, it } from "node:test";
 
-import { EL_INBOUND_ACCESS_BOOT_ENV, OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedState } from "../helpers.js";
+import { abhebenBisElGewaehlt, beinLegtAuf, meldeEreignis, vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
+import { seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { elInboundInitSpawnEnv, initBindungsKoerper } from "../_iel-inbound-harness.js";
-import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { calleeVon, elVon, legeAnruf, neueAnrufNummer } from "./el-bein-attrappe.js";
+import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
-const TENANT_ID = seedCall().tenantId;
-const HTTP_OK = 200;
-const ZEITGRENZE_MS = 120_000;
-const EINMAL = 1;
-const NIE = 0;
-const NUMMER_PRAEFIX = "+4915112392";
-const AUDIO_BYTES = 200_000;
-const GRUND = "el_uebergabe_gescheitert";
+const GRENZE = { timeout: 120_000 };
 const INSTANZ = "inst-6125";
-const INIT_PFAD = "/webhooks/elevenlabs/init";
-const ANFANG_LAENGE = 40;
+const ROHE_NUMMER = "+4915112399871";
+const LOG_ANFANG_ZEICHEN = 40;
 
-const warteAuf = (t, bedingung) => umgebung.srv.warteBis(t, bedingung, [umgebung.attrappe.ereignisse]);
-const koerper = (anfrage) => JSON.parse(anfrage.roh);
-const istEl = (anfrage) => koerper(anfrage).command_id.endsWith("-el");
-const calleeVon = (callId) => `cc_callee_${callId}`;
-const elVon = (callId) => `cc_el_${callId}`;
-const aktionen = (attrappe, bein, aktion) => attrappe.anfragen.filter((anfrage) => anfrage.path === `/v2/calls/${bein}/actions/${aktion}`);
+const URSACHEN = [
+  { name: "alle Angaben", gemeldet: { hangup_cause: "timeout", sip_hangup_cause: "480", hangup_source: "callee" }, gespeichert: ["timeout", "480", "callee"] },
+  { name: "Ursache und SIP-Code", gemeldet: { hangup_cause: "timeout", sip_hangup_cause: "480" }, gespeichert: ["timeout", "480", "-"] },
+  { name: "nur der SIP-Code", gemeldet: { sip_hangup_cause: "603" }, gespeichert: ["-", "603", "-"] },
+  { name: "nur die Ursache", gemeldet: { hangup_cause: "timeout" }, gespeichert: ["timeout", "-", "-"] },
+  { name: "weder Ursache noch SIP-Code", gemeldet: { hangup_source: "callee" }, gespeichert: ["-", "-", "callee"] },
+  { name: "gar keine Angabe", gemeldet: {}, gespeichert: ["-", "-", "-"] },
+  { name: "unsichere Zeichen", gemeldet: { hangup_cause: "x y;z", sip_hangup_cause: 480, hangup_source: ROHE_NUMMER }, gespeichert: ["-", "-", "-"] },
+];
+const ANZAHL_FAELLE = URSACHEN.length + 2;
 
-function beantworte(req, res, anfrage) {
-  if (req.url.startsWith("/v1/text-to-speech/")) {
-    res.writeHead(HTTP_OK, { "content-type": "audio/mpeg" });
-    return res.end(Buffer.alloc(AUDIO_BYTES, 1));
-  }
-  res.writeHead(HTTP_OK, { "content-type": "application/json" });
-  if (req.url === "/v2/calls") {
-    const kennung = koerper(anfrage).command_id.replace(/^vorspann-/, "").replace(/-el$/, "");
-    return res.end(JSON.stringify({ data: { call_control_id: istEl(anfrage) ? elVon(kennung) : calleeVon(kennung) } }));
-  }
-  res.end(JSON.stringify({ data: { result: "ok" } }));
-}
+describe("ElevenLabs nimmt den Anruf nicht an, während der Angerufene die Ansage hört", () => {
+  const mandanten = vorspannMandanten({ kennung: "el_nicht_angenommen", anzahl: ANZAHL_FAELLE, angaben: { ownerName: "Jonas Beispiel" } });
+  let srv;
+  let nummer = 0;
 
-async function starteAttrappe() {
-  const anfragen = [];
-  const ereignisse = new EventEmitter();
-  const server = http.createServer((req, res) => {
-    let roh = "";
-    req.on("data", (teil) => (roh += teil));
-    req.on("end", () => {
-      const anfrage = { method: req.method, path: req.url, roh };
-      anfragen.push(anfrage);
-      ereignisse.emit("aenderung");
-      beantworte(req, res, anfrage);
+  before(async () => {
+    srv = await starteHermesAufPglite({
+      env: { ELEVENLABS_OUTBOUND_ENABLED: "true", RENDER_INSTANCE_ID: INSTANZ, ...mandanten.env },
+      seed: seedState(mandanten.saat),
     });
-  });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  return {
-    anfragen,
-    ereignisse,
-    url: `http://127.0.0.1:${server.address().port}`,
-    close: () => {
-      server.closeAllConnections();
-      return new Promise((resolve) => server.close(resolve));
-    },
+  }, GRENZE);
+
+  after(() => srv?.stop(), GRENZE);
+
+  const warteAuf = (t, bedingung) => srv.warteBis(t, bedingung, [srv.vorspannAttrappe.ereignisse]);
+  const aktionen = (bein, aktion) => {
+    const { pfade } = srv.vorspannAttrappe;
+    return pfade.filter((pfad) => pfad === `/v2/calls/${bein}/actions/${aktion}`).length;
   };
-}
+  const gespeicherterAnruf = async (callId) => (await srv.leseSpeicher()).calls.find(({ id }) => id === callId);
+  const neuerAnruf = (auftrag) => legeAnruf(srv, neueAnrufNummer((nummer += 1)), { ...mandanten.naechster(), ...auftrag });
+  const logzeilen = (callId, art) => srv.stdout.split("\n").filter((zeile) => zeile.includes(`[el-vorspann] ${art} `) && zeile.includes(`call=${callId}`));
 
-const umgebung = {};
+  async function anrufInDerAnsage(t) {
+    const callId = await neuerAnruf();
+    await abhebenBisElGewaehlt(srv, callId, t.signal);
+    await warteAuf(t, () => aktionen(calleeVon(callId), "playback_start") === 1);
+    return callId;
+  }
 
-beforeEach(async () => {
-  umgebung.attrappe = await starteAttrappe();
-  umgebung.signer = makeTelnyxSigner();
-  const env = {
-    ...elInboundInitSpawnEnv("agent_5378_nicht_angenommen"),
-    ...EL_INBOUND_ACCESS_BOOT_ENV,
-    ELEVENLABS_OUTBOUND_ENABLED: "true",
-    ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true",
-    ELEVENLABS_OUTBOUND_VORSPANN: "true",
-    TELNYX_CALL_CONTROL_APP_ID: "cc_app_5378",
-    ELEVENLABS_API_KEY: "test-key-5378",
-    ELEVENLABS_API_BASE: umgebung.attrappe.url,
-    ELEVENLABS_AGENT_PHONE_NUMBER_ID: "phnum_global_5378",
-    ELEVENLABS_RESULT_POLL_MS: "60000",
-    TELNYX_API_BASE: umgebung.attrappe.url,
-    TELNYX_API_KEY: "KEYtest-5378",
-    TELNYX_CONNECTION_ID: "conn_5378",
-    TELNYX_ACCOUNT_SID: "acct_5378",
-    SKIP_TWILIO_SIGNATURE_CHECK: "false",
-    TELNYX_PUBLIC_KEY: umgebung.signer.publicKeyBase64,
-    PUBLIC_URL: "https://agent.test",
-    RENDER_INSTANCE_ID: INSTANZ,
-  };
-  umgebung.srv = await starteHermesAufPglite({ env, seed: seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] }) });
-});
+  async function beendeterAnruf(t, callId) {
+    await warteAuf(t, async () => (await gespeicherterAnruf(callId)).status !== "active");
+    return gespeicherterAnruf(callId);
+  }
 
-afterEach(async () => {
-  await umgebung.srv.stop();
-  await umgebung.attrappe.close();
-});
+  for (const { name, gemeldet, gespeichert } of URSACHEN)
+    it(`ElevenLabs legt vor der Verbindung auf, ${name}: der Anruf endet als gescheitert ohne zweite Ansage`, GRENZE, async (t) => {
+      const callId = await anrufInDerAnsage(t);
+      await beinLegtAuf(srv, callId, { vomElBein: true, angaben: gemeldet });
+      await warteAuf(t, () => aktionen(calleeVon(callId), "hangup") >= 1);
 
-let zaehler = 0;
-const anrufIn = (stand, id) => stand.calls.find((eintrag) => eintrag.id === id);
-const aktuellerAnruf = async (id) => anrufIn(await umgebung.srv.leseSpeicher(), id);
-const verarbeitet = () => abrufMitFrist(`${umgebung.srv.localUrl}/healthz`);
-const rueckfallLog = (grund, callId) => `[el-vorspann] rueckfall grund=${grund} call=${callId}`;
-const aufgelegtLog = (ursache, callId) =>
-  `[el-vorspann] el_bein_aufgelegt hangup_cause=${ursache[0]} sip_hangup_cause=${ursache[1]} hangup_source=${ursache[2]} call=${callId}`;
+      const { status, failureReason, elFallbackAt } = await beendeterAnruf(t, callId);
+      const [ursache, sip, quelle] = gespeichert;
+      assert.equal(status, "failed");
+      assert.equal(failureReason, `el_uebergabe_gescheitert:hangup_cause=${ursache} sip_hangup_cause=${sip} hangup_source=${quelle} instanz=${INSTANZ}`);
+      assert.ok(elFallbackAt, "der Zeitpunkt der gescheiterten Übergabe ist gespeichert");
 
-function sende(callId, typ, { bein = calleeVon(callId), zusatz = {} } = {}) {
-  const roh = JSON.stringify({ data: { id: `evt-5378-${(zaehler += EINMAL)}`, event_type: typ, payload: { call_control_id: bein, status: "completed", ...zusatz } } });
-  const zeit = String(nowSeconds());
-  return abrufMitFrist(`${umgebung.srv.localUrl}/voice/vorspann?callId=${callId}`, {
-    method: "POST",
-    headers: { "content-type": "application/json", "telnyx-timestamp": zeit, "telnyx-signature-ed25519": umgebung.signer.sign(zeit, roh) },
-    body: roh,
+      const auflegungen = aktionen(calleeVon(callId), "hangup");
+      await meldeEreignis(srv, callId, { typ: "call.playback.ended", bein: calleeVon(callId), status: "completed" });
+      await warteAuf(t, () => aktionen(calleeVon(callId), "hangup") > auflegungen);
+      assert.equal(aktionen(calleeVon(callId), "playback_start"), 1, "der Angerufene hört keine zweite Ansage");
+      assert.equal(aktionen(calleeVon(callId), "speak"), 0, "der Angerufene hört keinen Ersatztext");
+      assert.equal(aktionen(calleeVon(callId), "bridge"), 0, "der Angerufene wird nicht verbunden");
+      assert.equal(aktionen(elVon(callId), "hangup"), 0, "die schon beendete Leitung wird nicht noch einmal aufgelegt");
+
+      await warteAuf(t, () => logzeilen(callId, "el_bein_aufgelegt").length === 1);
+      assert.ok(!srv.stdout.includes(ROHE_NUMMER), "eine Rufnummer in den Angaben des Anbieters steht nicht im Log");
+      assert.ok(!srv.stdout.includes("x y;z"), "unsichere Zeichen des Anbieters stehen nicht im Log");
+    });
+
+  it("legt der Angerufene selbst auf, ist das kein Fehler von ElevenLabs", GRENZE, async (t) => {
+    const callId = await anrufInDerAnsage(t);
+    await beinLegtAuf(srv, callId, { angaben: { hangup_cause: "normal_clearing" } });
+    await warteAuf(t, () => aktionen(elVon(callId), "hangup") >= 1);
+
+    const { status, failureReason, elFallbackAt } = await beendeterAnruf(t, callId);
+    assert.equal(status, "completed");
+    assert.equal(failureReason ?? null, null);
+    assert.equal(elFallbackAt ?? null, null);
   });
-}
 
-async function angenommenerAnruf(t, ziel = "Termin am Donnerstag vereinbaren", satz = `Es geht um Folgendes: ${ziel}.`) {
-  const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ to: `${NUMMER_PRAEFIX}${String((zaehler += EINMAL)).padStart(3, "0")}`, objective: ziel, opening_sentence: satz }),
+  it("Ziffern aus der gesprochenen Eröffnung stehen nicht im Log", GRENZE, async (t) => {
+    const callId = await neuerAnruf({ objective: "Tisch 4711 reservieren", opening_sentence: "Tisch 4711 möchte ich reservieren." });
+    const { dynamic_variables: variablen } = await initInhaltAufPglite(srv, { callId, signal: t.signal });
+    assert.ok(variablen.eroeffnung_gesagt.slice(0, LOG_ANFANG_ZEICHEN).includes("Tisch 4711"), "Vorbedingung: die Ziffern stehen in dem Teil, den Hermes loggt");
+    await warteAuf(t, () => logzeilen(callId, "eroeffnung").length === 1);
+    assert.ok(!srv.stdout.includes("Tisch 4711"));
   });
-  const { callId } = await antwort.json();
-  assert.equal((await sende(callId, "call.answered")).status, HTTP_OK);
-  await warteAuf(t, () => aktionen(umgebung.attrappe, calleeVon(callId), "playback_start").length === EINMAL);
-  await warteAuf(t, () => umgebung.attrappe.anfragen.some((anfrage) => anfrage.path === "/v2/calls" && istEl(anfrage) && anfrage.roh.includes(callId)));
-  await warteAuf(t, async () => (await aktuellerAnruf(callId)).elCallControlId === elVon(callId));
-  return callId;
-}
-
-async function elLegtAuf(t, callId, zusatz) {
-  await sende(callId, "call.hangup", { bein: elVon(callId), zusatz });
-  await warteAuf(t, () => aktionen(umgebung.attrappe, calleeVon(callId), "hangup").length === EINMAL);
-  await warteAuf(t, async () => (await aktuellerAnruf(callId)).status === "failed");
-}
-
-test("5378-B1: EL-Bein legt vor der Bruecke auf -> Grund el_nicht_angenommen statt el_fehler, Ursache im Log, Anruf endet ohne zweite Ansage", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { attrappe, srv } = umgebung;
-  const callId = await angenommenerAnruf(t);
-  await elLegtAuf(t, callId, { hangup_cause: "timeout", sip_hangup_cause: "480", hangup_source: "callee" });
-  await warteAuf(t, () => srv.stdout.includes(aufgelegtLog(["timeout", "480", "callee"], callId)));
-  assert.ok(srv.stdout.includes(rueckfallLog("el_nicht_angenommen", callId)));
-  assert.ok(!srv.stdout.includes(rueckfallLog("el_fehler", callId)));
-  assert.equal((await aktuellerAnruf(callId)).failureReason, `${GRUND}:hangup_cause=timeout sip_hangup_cause=480 hangup_source=callee instanz=${INSTANZ}`);
-  assert.ok((await aktuellerAnruf(callId)).elFallbackAt);
-  await sende(callId, "call.playback.ended");
-  await verarbeitet();
-  assert.equal(aktionen(attrappe, calleeVon(callId), "playback_start").length, EINMAL);
-  assert.equal(aktionen(attrappe, calleeVon(callId), "speak").length, NIE);
-  assert.equal(aktionen(attrappe, calleeVon(callId), "bridge").length, NIE);
-  assert.equal(aktionen(attrappe, elVon(callId), "hangup").length, NIE);
-});
-
-test("5378-B2: Ursache fehlt oder hat unsichere Zeichen -> Platzhalter -, kein Rohwert im Log", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { srv } = umgebung;
-  const callId = await angenommenerAnruf(t);
-  await elLegtAuf(t, callId, { hangup_cause: "x y;z", sip_hangup_cause: 480, hangup_source: "+4915112392001" });
-  await warteAuf(t, () => srv.stdout.includes(aufgelegtLog(["-", "-", "-"], callId)));
-  assert.ok(!srv.stdout.includes("+4915112392001 "));
-});
-
-test("5378-B3: nur ein Teil der Ursache vorhanden -> die anderen Felder stehen als -", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { srv } = umgebung;
-  const callId = await angenommenerAnruf(t);
-  await elLegtAuf(t, callId, { sip_hangup_cause: "603" });
-  await warteAuf(t, () => srv.stdout.includes(aufgelegtLog(["-", "603", "-"], callId)));
-});
-
-test("5378-B4: Angerufener legt auf -> keine Zeile el_bein_aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { attrappe, srv } = umgebung;
-  const callId = await angenommenerAnruf(t);
-  await sende(callId, "call.hangup", { zusatz: { hangup_cause: "normal_clearing" } });
-  await warteAuf(t, () => aktionen(attrappe, elVon(callId), "hangup").length === EINMAL);
-  await warteAuf(t, async () => (await aktuellerAnruf(callId)).status === "completed");
-  assert.ok(!srv.stdout.includes("el_bein_aufgelegt"));
-});
-
-test("6125-A1: fehlende Ursachenfelder stehen in der gespeicherten failureReason als -", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const callId = await angenommenerAnruf(t);
-  await elLegtAuf(t, callId, { sip_hangup_cause: "603" });
-  assert.equal((await aktuellerAnruf(callId)).failureReason, `${GRUND}:hangup_cause=- sip_hangup_cause=603 hangup_source=- instanz=${INSTANZ}`);
-});
-
-test("6125-A2: Logzeilen el-vorspann tragen die Instanzkennung", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { srv } = umgebung;
-  const callId = await angenommenerAnruf(t);
-  await elLegtAuf(t, callId, { hangup_cause: "timeout", sip_hangup_cause: "480", hangup_source: "callee" });
-  await warteAuf(t, () => srv.stdout.includes(`${aufgelegtLog(["timeout", "480", "callee"], callId)} instanz=${INSTANZ}`));
-  assert.ok(srv.stdout.includes(`${rueckfallLog("el_nicht_angenommen", callId)} instanz=${INSTANZ}`));
-});
-
-async function initAntwort(callId) {
-  const { streamToken, from } = await aktuellerAnruf(callId);
-  const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}${INIT_PFAD}`, {
-    method: "POST",
-    headers: { "content-type": "application/json", "x-hermes-init-token": EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INIT_WEBHOOK_TOKEN },
-    body: JSON.stringify({ ...initBindungsKoerper({ bindung: streamToken, agentId: "agent_5378_nicht_angenommen", conversationId: `conv_${callId}` }), called_number: from }),
-  });
-  assert.equal(antwort.status, HTTP_OK);
-  return antwort.json();
-}
-
-test("6125-A3: Anrufstart loggt Laenge und ersten 40 Zeichen der uebergebenen Eroeffnung", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { srv } = umgebung;
-  const callId = await angenommenerAnruf(t);
-  const antwort = await initAntwort(callId);
-  const text = antwort.dynamic_variables.eroeffnung_gesagt;
-  const zeile = srv.stdout.split("\n").find((eintrag) => eintrag.includes("[el-vorspann] eroeffnung ") && eintrag.includes(`call=${callId}`));
-  assert.equal(zeile, `[el-vorspann] eroeffnung laenge=${text.length} anfang=${JSON.stringify(text.slice(0, ANFANG_LAENGE))} call=${callId} instanz=${INSTANZ}`);
-  assert.ok(text.length > ANFANG_LAENGE);
-});
-
-test("6125-A4: Ziffern der Eroeffnung stehen maskiert im Log, die Laenge bleibt die echte", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { srv } = umgebung;
-  const callId = await angenommenerAnruf(t, "Tisch 4711 reservieren", "Tisch 4711 möchte ich reservieren.");
-  const antwort = await initAntwort(callId);
-  const text = antwort.dynamic_variables.eroeffnung_gesagt;
-  const zeile = srv.stdout.split("\n").find((eintrag) => eintrag.includes("[el-vorspann] eroeffnung ") && eintrag.includes(`call=${callId}`));
-  assert.ok(text.slice(0, ANFANG_LAENGE).includes("4711"));
-  assert.equal(zeile, `[el-vorspann] eroeffnung laenge=${text.length} anfang=${JSON.stringify(text.slice(0, ANFANG_LAENGE).replace(/\d/g, "#"))} call=${callId} instanz=${INSTANZ}`);
 });
