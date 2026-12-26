@@ -1,4 +1,4 @@
-import { after, afterEach, before, test } from "node:test";
+import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { EventEmitter } from "node:events";
@@ -174,18 +174,34 @@ async function neuerAnruf() {
   return callId;
 }
 
-async function plaetzeFrei(callId) {
-  const { rows } = await server().sql(PLAETZE_SQL, [callId]);
-  return rows[0].anzahl === 0;
+function leitungsplaetzeWerdenFrei(t, callId) {
+  const frei = async () => {
+    const { rows } = await server().sql(PLAETZE_SQL, [callId]);
+    return rows[0].anzahl === 0;
+  };
+  return server().warteBis(t, frei, [umgebung.attrappe.ereignisse]);
 }
 
-afterEach(async (t) => {
-  for (const callId of offeneAnrufe.splice(0)) {
-    await gegenstelleAufgelegt(callId);
-    await elAufgelegt(callId);
-    await warteAuf(t, () => plaetzeFrei(callId));
+async function legeAlleAuf() {
+  const callIds = offeneAnrufe.splice(0);
+  for (const callId of callIds) {
+    assert.equal((await gegenstelleAufgelegt(callId)).status, HTTP_OK, "das Auflegen des Angerufenen kommt an");
+    assert.equal((await elAufgelegt(callId)).status, HTTP_OK, "das Auflegen des EL-Beins kommt an");
   }
-});
+  return callIds;
+}
+
+function uebergabeTest(name, pruefe) {
+  test(name, { timeout: ZEITGRENZE_MS }, async (t) => {
+    try {
+      await pruefe(t);
+    } catch (fehler) {
+      await legeAlleAuf().catch((beimAuflegen) => t.diagnostic(`Aufraeumen: ${beimAuflegen.message}`));
+      throw fehler;
+    }
+    for (const callId of await legeAlleAuf()) await leitungsplaetzeWerdenFrei(t, callId);
+  });
+}
 
 const elBeinGespeichert = (t, callId) => warteAuf(t, async () => (await anrufIn(callId)).elCallControlId === elVon(callId));
 
@@ -216,7 +232,7 @@ async function gescheitertDurchBrueckenfehler(t) {
   return callId;
 }
 
-test("3365-D1: HTTP-Fehler beim EL-dial -> Uebergabe vermerkt, Angerufener aufgelegt, keine Bruecke, Logzeile el_fehler", { timeout: ZEITGRENZE_MS }, async (t) => {
+uebergabeTest("3365-D1: HTTP-Fehler beim EL-dial -> Uebergabe vermerkt, Angerufener aufgelegt, keine Bruecke, Logzeile el_fehler", async (t) => {
   const { attrappe, srv } = umgebung;
   let callId;
   await mitSteuerung({ elFehler: true }, async () => {
@@ -233,7 +249,7 @@ test("3365-D1: HTTP-Fehler beim EL-dial -> Uebergabe vermerkt, Angerufener aufge
   assert.ok((await anrufIn(callId)).elFallbackAt);
 });
 
-test("3365-D1: EL-Bein legt vor der Bruecke auf -> Uebergabe vermerkt, Angerufener aufgelegt, keine Bruecke, Logzeile el_nicht_angenommen", { timeout: ZEITGRENZE_MS }, async (t) => {
+uebergabeTest("3365-D1: EL-Bein legt vor der Bruecke auf -> Uebergabe vermerkt, Angerufener aufgelegt, keine Bruecke, Logzeile el_nicht_angenommen", async (t) => {
   const { attrappe, srv } = umgebung;
   const callId = await angenommenerAnruf(t);
   await elAufgelegt(callId);
@@ -249,7 +265,7 @@ test("3365-D1: EL-Bein legt vor der Bruecke auf -> Uebergabe vermerkt, Angerufen
   assert.equal((await anrufIn(callId)).failureReason.split(":")[0], GRUND);
 });
 
-test("3365-D1: EL-Bein legt nach der Bruecke auf -> nichts vermerkt, Anruf completed", { timeout: ZEITGRENZE_MS }, async (t) => {
+uebergabeTest("3365-D1: EL-Bein legt nach der Bruecke auf -> nichts vermerkt, Anruf completed", async (t) => {
   const { attrappe, srv } = umgebung;
   const callId = await angenommenerAnruf(t);
   await wiedergabeEnde(callId);
@@ -262,14 +278,14 @@ test("3365-D1: EL-Bein legt nach der Bruecke auf -> nichts vermerkt, Anruf compl
   assert.ok(!srv.stdout.includes(logZeile("el_fehler", callId)));
 });
 
-test("3365-D2: Fehler beim bridge -> Uebergabe vermerkt, beide Beine aufgelegt, Logzeile el_fehler", { timeout: ZEITGRENZE_MS }, async (t) => {
+uebergabeTest("3365-D2: Fehler beim bridge -> Uebergabe vermerkt, beide Beine aufgelegt, Logzeile el_fehler", async (t) => {
   const callId = await gescheitertDurchBrueckenfehler(t);
   await warteAuf(t, () => umgebung.srv.stdout.includes(logZeile("el_fehler", callId)));
   await warteAuf(t, async () => (await anrufIn(callId)).failureReason === GRUND);
   assert.equal((await anrufIn(callId)).bridgedAt, null);
 });
 
-test("3365-D3: nach gescheiterter Uebergabe schickt das Auflegen die Fehlermeldung statt einer Zusammenfassung", { timeout: ZEITGRENZE_MS }, async (t) => {
+uebergabeTest("3365-D3: nach gescheiterter Uebergabe schickt das Auflegen die Fehlermeldung statt einer Zusammenfassung", async (t) => {
   const callId = await gescheitertDurchBrueckenfehler(t);
   await warteAuf(t, async () => (await anrufIn(callId)).failureReason === GRUND);
   await gegenstelleAufgelegt(callId);
@@ -279,7 +295,7 @@ test("3365-D3: nach gescheiterter Uebergabe schickt das Auflegen die Fehlermeldu
   assert.equal((await anrufIn(callId)).failureReason, GRUND);
 });
 
-test("3365-D4: cancel_call und danach Auflegen des EL-Beins -> Status bleibt cancelled, keine gescheiterte Uebergabe", { timeout: ZEITGRENZE_MS }, async (t) => {
+uebergabeTest("3365-D4: cancel_call und danach Auflegen des EL-Beins -> Status bleibt cancelled, keine gescheiterte Uebergabe", async (t) => {
   const { attrappe, srv } = umgebung;
   const callId = await angenommenerAnruf(t);
   assert.equal((await abbrechen(callId)).status, HTTP_OK);
@@ -293,7 +309,7 @@ test("3365-D4: cancel_call und danach Auflegen des EL-Beins -> Status bleibt can
   assert.ok(!srv.stdout.includes(logZeile("el_fehler", callId)));
 });
 
-test("3365-D5: scheitert das Speichern des Vermerks zur Bruecken-Uebergabe -> Fehler im Log, beide Beine trotzdem aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
+uebergabeTest("3365-D5: scheitert das Speichern des Vermerks zur Bruecken-Uebergabe -> Fehler im Log, beide Beine trotzdem aufgelegt", async (t) => {
   const { attrappe, srv } = umgebung;
   const callId = await angenommenerAnruf(t);
   await mitSteuerung({ bridgeFehler: true }, async () => {
@@ -311,7 +327,7 @@ test("3365-D5: scheitert das Speichern des Vermerks zur Bruecken-Uebergabe -> Fe
   assert.equal(bruecken(attrappe, callId).length, EINMAL);
 });
 
-test("3365-D6: keine Geheimnisse in Logzeilen und Antworten bei gescheiterter Uebergabe", { timeout: ZEITGRENZE_MS }, async (t) => {
+uebergabeTest("3365-D6: keine Geheimnisse in Logzeilen und Antworten bei gescheiterter Uebergabe", async (t) => {
   const { attrappe, srv } = umgebung;
   let antworten;
   let callId;
