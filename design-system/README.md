@@ -29,9 +29,9 @@ both.
 
 - **Codebase:** `web/` (Astro SSG + islands frontend). Canonical tokens live in
   `web/src/styles/tokens/{primitives,semantic,hero}.css`; component styles in
-  `web/src/styles/{app,site}.css`; the hero is `web/src/pages/index.astro`;
-  marketing copy in `web/src/pages/*.astro` + `web/src/lib/plans.js`; app islands
-  in `web/src/components/app/*.astro`. Fonts in `web/public/assets/fonts/`.
+  `web/src/styles/site.css`; the hero is `web/src/pages/index.astro`;
+  marketing copy in `web/src/pages/*.astro` + `web/src/lib/plans.js`; account area
+  in `web/src/components/kundenbereich/*.astro`. Fonts in `web/public/assets/fonts/`.
 - All tokens, copy, pricing, and the hero composition in this system are lifted
   verbatim from that codebase. Where this system mirrors a codebase file, the
   source path is named in a comment at the top of the file.
