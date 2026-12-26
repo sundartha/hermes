@@ -116,7 +116,8 @@ test("H3 Lauf: Staging gleicher Stand, ohne echte Telefonie und am Ersatz angebu
   assert.equal(gueltig, true);
   assert.ok(ressourcen?.ersatz?.cpuProzent, "das Ergebnis nennt die CPU des Ersatzes, auch wenn sie nicht gemessen ist");
   const waehrendK6 = stand.anfragen.filter((anfrage) => anfrage.waehrendK6).map(({ url }) => url);
-  assert.deepEqual(waehrendK6.filter((url) => url !== `${ERSATZ}/status`), [], "nach den Vorabpruefungen fragt der Lauf hoechstens noch /status des Ersatzes ab");
+  const fuerDieMessung = (url) => url === `${ERSATZ}/status` || new URL(url).origin === UMGEBUNG.STAGING_METRIK_URL;
+  assert.deepEqual(waehrendK6.filter((url) => !fuerDieMessung(url)), [], "nach den Vorabpruefungen fragt der Lauf nur noch /status des Ersatzes und die Servermesswerte ab");
   const istLogin = ({ url }) => url === `${STAGING_ADRESSE}/auth/login`;
   const statusAnfrage = stand.anfragen.find(({ url }) => url === `${STAGING_ADRESSE}/intern/status`);
   assert.equal(statusAnfrage.headers.authorization, `Bearer ${STATUS_TOKEN}`);
