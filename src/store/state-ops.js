@@ -4,7 +4,7 @@ import { BOOTSTRAP_TENANT_ID, TENANT_STATUS } from "../begriffe/mandant.ts";
 import { WEBHOOK_ANCHOR_HISTORY } from "../begriffe/speicher.ts";
 import { DEFAULT_PROVIDER } from "../begriffe/nummern-vergabe.ts";
 import { E164 } from "../begriffe/rufnummern.ts";
-import { RUECKFALL_SPRACHE } from "../i18n/sprache.ts";
+import { RUECKFALL_SPRACHE, entferneKlammern } from "../i18n/eingang.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { CONSULT_STATUS, CONSULT_ANSWER, CONSULT_WAIT, istKlingelRueckfrage } from "../begriffe/rueckfrage.ts";
 import { openingLineHash } from "../begriffe/ausgehender-anruf.ts";
@@ -13,7 +13,6 @@ import { BRIDGE_STATE, bridgeStateOf } from "../begriffe/inbound-bridge-state.ts
 import { isTelnyxSipCallId } from "../begriffe/sip-call-id.ts";
 import { resultCardView } from "../begriffe/call-result.ts";
 import { MEMORY_MAX_CALLS } from "../begriffe/call-memory.ts";
-import { entferneKlammern } from "../i18n/audio-tags.ts";
 import { setzeEnde, setzeZusammenfassung } from "./anruf-ende.ts";
 export {
   callStartAnchorMs,

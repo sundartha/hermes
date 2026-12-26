@@ -1,4 +1,4 @@
-import { LOCALES } from "../i18n/locales.ts";
+import { LOCALES } from "../i18n/eingang.ts";
 import { countryForE164 } from "../begriffe/rufnummern.ts";
 import { TIMEZONE_FOR_COUNTRY, resolveTimezone } from "../begriffe/sprache-zeit.ts";
 import { timezoneHypothesisForNumber } from "./nanp-area-codes.ts";

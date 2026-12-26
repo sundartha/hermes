@@ -11,7 +11,7 @@ import {
   lookupFactsFrom,
   sanitizeLookupQuery,
 } from "../../elevenlabs/registry.ts";
-import { kundentext } from "../../i18n/kundentext.ts";
+import { kundentext } from "../../i18n/eingang.ts";
 import { bookLookupSearchFee, sucheKostenErfassen } from "../../billing/eingang.ts";
 import { speicherBereiche } from "../../store.js";
 import {
