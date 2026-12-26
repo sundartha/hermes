@@ -1,4 +1,4 @@
-import { calleeVon, elVon, nachfrageUmgebung, VERBUNDEN_SQL } from "./leitung-nachfrage-attrappe.js";
+import { calleeVon, EINGEHEND_SQL, elVon, nachfrageUmgebung, sidVon, VERBUNDEN_SQL } from "./leitung-nachfrage-attrappe.js";
 import { starteAttrappe } from "./attrappen-server.js";
 import { ZEILE_ANLEGEN_SQL } from "./transkript-lauf-hilfen.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -12,6 +12,7 @@ const GESPRAECH_PFAD = "/v1/convai/conversations/";
 const HOECHSTDAUER_S = 3_600;
 const ABGEHOBEN_VOR_MS = 60_000;
 const VERBUNDEN_VOR_MS = 55_000;
+const EINGEHEND_ABGEHOBEN_VOR_MS = 90_000;
 
 export const ZUSAMMENFASSUNG = "Termin am Dienstag um 14 Uhr vereinbart.";
 export const AUFGABE = "Termin am Dienstag in den Kalender eintragen";
@@ -142,6 +143,24 @@ export async function legeVerbundenenAnrufAn(sql, { callId, tenantId, jetztMs })
   await sql(VERBUNDEN_SQL, [JSON.stringify([anruf])]);
   await sql(GESPRAECH_BINDEN_SQL, [callId, gespraechVon(callId)]);
   await sql(ZEILE_ANLEGEN_SQL, [callId, tenantId, "agent", begruessung(callId), vor(VERBUNDEN_VOR_MS)]);
+}
+
+export async function legeEingehendenAnrufAn(sql, { callId, tenantId, jetztMs, mitGespraech = true }) {
+  const abgehoben = new Date(jetztMs - EINGEHEND_ABGEHOBEN_VOR_MS).toISOString();
+  const anruf = { id: callId, tenant_id: tenantId, gespraech: mitGespraech ? gespraechVon(callId) : null, nachlauf: null, begonnen: abgehoben, abgehoben, dauer: HOECHSTDAUER_S };
+  await sql(EINGEHEND_SQL, [JSON.stringify([anruf])]);
+  await sql(ZEILE_ANLEGEN_SQL, [callId, tenantId, "agent", begruessung(callId), abgehoben]);
+}
+
+export async function meldeEndstatus(srv, { callId, signer, jetztMs, status = "completed", nummer = 1 }) {
+  const roh = new URLSearchParams({ CallSid: sidVon(callId), CallStatus: status, SequenceNumber: String(nummer) }).toString();
+  const zeit = String(Math.floor(jetztMs / MS_JE_S));
+  const antwort = await abrufMitFrist(`${srv.localUrl}/voice/status?callId=${callId}`, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded", "telnyx-timestamp": zeit, "telnyx-signature-ed25519": signer.sign(zeit, roh) },
+    body: roh,
+  });
+  return antwort.status;
 }
 
 function meldeAufgelegt(srv, { callId, leitung, signer, jetztMs }) {

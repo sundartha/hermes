@@ -161,8 +161,8 @@ test("7: MCP_CONSULT_INSTRUCTIONS traegt den not-placed-Wiederhol-Riegel (mit Po
   );
 });
 
-test("8: abgeschlossener Anruf ohne Zusammenfassung meldet result_pending statt eines Warte-Platzhalters", () => {
-  const completedCall = finishedCall({ status: "completed", summary: null, failureReason: null });
+test("8: abgeschlossener Anruf mit ausstehender Auswertung meldet result_pending statt eines Warte-Platzhalters", () => {
+  const completedCall = finishedCall({ status: "completed", auswertung: "offen", summary: null, failureReason: null });
 
   const result = pickTranscript(CALL_ID, completedCall);
 
@@ -170,8 +170,8 @@ test("8: abgeschlossener Anruf ohne Zusammenfassung meldet result_pending statt 
   assert.equal(result.result_pending, true, "ein abgeschlossener Anruf ohne ausgewertetes Ergebnis wartet auf die Auswertung");
 });
 
-test("8b: abgeschlossener Anruf mit Fehlergrund ohne Zusammenfassung meldet result_pending statt eines Satzes", () => {
-  const budgetEndedCall = finishedCall({ status: "completed", summary: null, failureReason: "budget-exhausted" });
+test("8b: abgeschlossener Anruf mit Fehlergrund und ausstehender Auswertung meldet result_pending statt eines Satzes", () => {
+  const budgetEndedCall = finishedCall({ status: "completed", auswertung: "offen", summary: null, failureReason: "budget-exhausted" });
 
   const result = pickTranscript(CALL_ID, budgetEndedCall);
 

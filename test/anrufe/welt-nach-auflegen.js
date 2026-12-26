@@ -5,8 +5,9 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import {
   AUFGABE, ZUSAMMENFASSUNG,
-  beideLeitungenAufgelegt, folgenVon, legeVerbundenenAnrufAn, letzteZeile, starteModell, starteTelnyxUndGespraeche, umgebungNachAuflegen, werkzeug,
+  beideLeitungenAufgelegt, folgenVon, legeVerbundenenAnrufAn, legeEingehendenAnrufAn, letzteZeile, meldeEndstatus, starteModell, starteTelnyxUndGespraeche, umgebungNachAuflegen, werkzeug,
 } from "./gespraech-nach-auflegen.js";
+import { ENDE_SQL } from "./leitung-nachfrage-attrappe.js";
 import { ANRUF_ANLEGEN_SQL, MINUTENTAKT_AUF_SIGNAL, MINUTE_MS, ZEILE_ANLEGEN_SQL, starteMinutenlauf } from "./transkript-lauf-hilfen.js";
 import { transkriptGeschlossen } from "./transkript-protokoll.js";
 
@@ -23,7 +24,7 @@ const NAECHSTE_ABFRAGE_SQL = `SELECT (extract(epoch FROM faellig_um) * 1000)::fl
 const KOSTEN_SQL = "SELECT count(*)::int AS anzahl FROM anruf_kosten WHERE call_id = $1";
 const SCHEITERN_SQL = "UPDATE call SET status = 'failed', ended_at = $2 WHERE id = $1";
 
-export async function starteWelt({ allowSummaries = true, uhrVorMs = 0, env = {} } = {}) {
+export async function starteWelt({ allowSummaries = true, uhrVorMs = 0, env = {}, weitereMandanten = [] } = {}) {
   const anbieter = await starteTelnyxUndGespraeche();
   const modell = await starteModell();
   const signer = makeTelnyxSigner();
@@ -36,7 +37,7 @@ export async function starteWelt({ allowSummaries = true, uhrVorMs = 0, env = {}
       env: { ...umgebungNachAuflegen({ anbieter, modell, signer, taktMs: TAKT_MS, pollMs: ABSTAND_MS }), ...MINUTENTAKT_AUF_SIGNAL, ...env },
       seed: seedState({
         settings: { allowSummaries },
-        tenants: [{ id: BETREIBER, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }],
+        tenants: [{ id: BETREIBER, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }, ...weitereMandanten],
       }),
     });
     const neu = {
@@ -82,6 +83,29 @@ export async function aufgelegt(welt, callId) {
   await verbunden(welt, callId);
   await legeAuf(welt, callId);
   return callId;
+}
+
+export async function eingehend({ srv, jetztMs }, callId, { tenantId = BETREIBER, mitGespraech = true } = {}) {
+  await legeEingehendenAnrufAn(srv.sql, { callId, tenantId, jetztMs, mitGespraech });
+  return callId;
+}
+
+export const endstatus = ({ srv, signer, jetztMs }, callId, angaben = {}) => meldeEndstatus(srv, { callId, signer, jetztMs, ...angaben });
+
+export async function eingehendAufgelegt(welt, callId, angaben) {
+  await eingehend(welt, callId, angaben);
+  assert.equal(await endstatus(welt, callId), HTTP_OK);
+  return callId;
+}
+
+export async function endeVon({ srv }, callId) {
+  const { rows: [zeile] } = await srv.sql(ENDE_SQL, [callId]);
+  return { status: zeile.status, grund: zeile.failure_reason, ende: zeile.ended_at && new Date(zeile.ended_at).toISOString(), minuten: zeile.minuten, buchungen: zeile.buchungen };
+}
+
+export async function posteingang({ srv }, callId) {
+  const { entries } = await werkzeug(srv, "check_inbox", { include_seen: true });
+  return entries.filter((eintrag) => eintrag.call_id === callId).map(({ summary }) => summary);
 }
 
 export async function gefragtOhneErgebnis(t, welt, callId) {

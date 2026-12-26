@@ -410,12 +410,6 @@ const ANRUF_SCHREIBER = [
     beweis: ({ sql, callId }) => zeileDa(sql, "SELECT 1 FROM anruf_kosten WHERE call_id = $1 AND NOT elevenlabs_loeschen_offen", [callId]),
   },
   {
-    name: "der Anspruch auf den Nachlauf eines Anrufs,",
-    schreibt: /UPDATE call SET el_nachlauf_started_at/,
-    starte: ({ store, callId }) => store.beanspruecheInboundElNachlauf(callId, ZEITPUNKT),
-    beweis: ({ sql, callId }) => zeileDa(sql, "SELECT 1 FROM call WHERE id = $1 AND el_nachlauf_started_at IS NOT NULL", [callId]),
-  },
-  {
     name: "die Übernahme eines Anrufs von einer anderen Instanz,",
     schreibt: /UPDATE call SET instanz/,
     vorher: ({ sql, callId }) => sql("UPDATE call SET instanz = 'andere' WHERE id = $1", [callId]).then(() => ({})),

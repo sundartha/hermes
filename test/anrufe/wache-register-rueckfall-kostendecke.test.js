@@ -182,24 +182,17 @@ test("Rückfall Kostendecke (1): hängt das Lesen der laufenden Anrufe, zählt d
   await store.endCallRecord(call.id);
 });
 
-test("Rückfall Kostendecke (2): nach dem Nachlauf-Anspruch über beanspruecheInboundElNachlauf und nach markInboundElNachlaufStarted trägt der Rückfall elNachlaufStartedAt, sodass keine Sprechminute darüber hinaus zählt", async () => {
-  const beansprucht = await eigenerAngenommenerAnruf(MANDANTEN.nachlauf, { direction: "inbound" });
+test("Rückfall Kostendecke (2): nach markInboundElNachlaufStarted trägt der Rückfall elNachlaufStartedAt, sodass keine Sprechminute darüber hinaus zählt", async () => {
   const markiert = await eigenerAngenommenerAnruf(MANDANTEN.nachlauf, { direction: "inbound" });
-  await store.beanspruecheInboundElNachlauf(beansprucht.id, NACHLAUF_AM);
   await store.markInboundElNachlaufStarted(markiert.id, NACHLAUF_AM);
-  const ohneAnspruchsfeld = (felder) => ({ ...felder, elNachlaufStartedAt: NACHLAUF_AM });
-  const erwartetBeansprucht = ohneAnspruchsfeld(await geschriebeneFelder(beansprucht.id));
-  const erwartetMarkiert = ohneAnspruchsfeld(await geschriebeneFelder(markiert.id));
+  const erwartetMarkiert = { ...(await geschriebeneFelder(markiert.id)), elNachlaufStartedAt: NACHLAUF_AM };
   await mitStoerung("wirft", async () => {
     await assert.rejects(store.activeCallsForSql(MANDANTEN.nachlauf.id));
     const imRueckfall = store.activeCallsFor(MANDANTEN.nachlauf.id);
     const nachlaufImRueckfall = (id) => imRueckfall.find((call) => call.id === id)?.elNachlaufStartedAt;
-    assert.equal(nachlaufImRueckfall(beansprucht.id), NACHLAUF_AM, "nach gewonnenem Nachlauf-Anspruch endet die gezählte Sprechzeit im Rückfall bei elNachlaufStartedAt");
     assert.equal(nachlaufImRueckfall(markiert.id), NACHLAUF_AM, "nach markInboundElNachlaufStarted endet die gezählte Sprechzeit im Rückfall bei elNachlaufStartedAt");
-    await pruefeRueckfallWieZeile(MANDANTEN.nachlauf.id, beansprucht.id, erwartetBeansprucht);
     await pruefeRueckfallWieZeile(MANDANTEN.nachlauf.id, markiert.id, erwartetMarkiert);
   });
-  await store.endCallRecord(beansprucht.id);
   await store.endCallRecord(markiert.id);
 });
 

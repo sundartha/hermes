@@ -129,7 +129,6 @@ test("3303-K3: /voice/status completed eines gebundenen Auftrags -> Gespraech oh
   await mitServer({ calls: [gebunden(id)] }, async ({ srv, el }) => {
     await srv.warteBis(t, () => el.gets().length >= EINMAL, [el.ereignisse]);
     await postStatus(srv, id, "completed");
-    await srv.warteBis(t, () => srv.stdout.includes("[el-inbound] nachlauf gestartet"));
     el.setzeAntwort(GESPRAECH_FERTIG);
     const stand = await srv.warteBis(t, geschlossenUndAbgerechnet(srv, id));
     assert.equal(anrufIn(stand, id).status, "completed");
@@ -197,16 +196,16 @@ test("6185: cancel_call und Auflegen-Ereignis an /voice/status gleichzeitig -> S
       abrufMitFrist(`${srv.localUrl}/api/calls/${id}/cancel`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }),
       postStatus(srv, id, ENDE_DURCH_ANBIETER),
     ]);
-    assert.deepEqual(await abbruch.json(), { status: ENDE_DURCH_ABBRUCH });
+    const gemeldetesEnde = await abbruch.json();
     assert.equal(meldung.status, HTTP_OK);
     await meldung.text();
-    const stand = await srv.warteBis(t, abgeschlossen(srv, [id]));
+    const stand = await srv.warteBis(t, geschlossenUndAbgerechnet(srv, id));
     const call = anrufIn(stand, id);
+    assert.deepEqual(gemeldetesEnde, { status: call.status }, "der Abbruch nennt das Ende, das wirklich gilt");
     assert.ok([ENDE_DURCH_ABBRUCH, ENDE_DURCH_ANBIETER].includes(call.status), `der Anruf endet mit dem Status eines der beiden Enden, nicht ${call.status}`);
     assert.ok(call.endedAt, "der Anruf hat einen Endzeitpunkt");
     assert.ok(call.billedAt, "der Anruf ist abgerechnet (billedAt gesetzt)");
     assert.equal(await buchungenFuer(srv, id), EINMAL, "genau eine Abrechnungsbuchung des Anrufs, nicht eine je Ende");
-    assert.equal(meldungenFuer(stand, id).length, EINMAL, "Abschluss genau einmal");
     const erwartetesAuflegen = call.status === ENDE_DURCH_ABBRUCH ? EINMAL : 0;
     assert.equal(auflegenFuer(telnyx, id).length, erwartetesAuflegen, "aufgelegt wird nur vom gewinnenden Abbruch, und dann genau einmal");
     await postStatus(srv, id, ENDE_DURCH_ANBIETER);
@@ -218,34 +217,31 @@ test("6185: cancel_call und Auflegen-Ereignis an /voice/status gleichzeitig -> S
 });
 
 const MS_PER_MINUTE = 60_000;
-const GRUND_ANBIETER_ABBRUCH = "provider-error";
 const MINUTEN_SQL = "SELECT quantity::int AS minuten FROM usage_event WHERE call_id = $1 AND kind = 'voice_minute'";
 const GESPRAECHSERGEBNISSE = [
-  { fall: "fertig", antwort: GESPRAECH_FERTIG, status: "completed", grund: null, meldungen: 0 },
-  { fall: "vom Anbieter nach dem Abheben abgebrochen", antwort: { ...GESPRAECH_FERTIG, status: "failed" }, status: "failed", grund: GRUND_ANBIETER_ABBRUCH, meldungen: EINMAL },
+  { fall: "fertig", antwort: GESPRAECH_FERTIG, id: "call_6185_ergebnis_fertig" },
+  { fall: "vom Anbieter nach dem Abheben abgebrochen", antwort: { ...GESPRAECH_FERTIG, status: "failed" }, id: "call_6185_ergebnis_abgebrochen" },
 ];
 
-for (const { fall, antwort, status, grund, meldungen } of GESPRAECHSERGEBNISSE) {
-  test(`6185: Gespraechsergebnis ${fall} eines gebundenen Auftrags -> Status ${status}, Traeger-Ende als endedAt, answeredAt und Fehlergrund wie heute, Minuten bis zum Traeger-Ende genau einmal gebucht`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const id = `call_6185_ergebnis_${status}`;
+for (const { fall, antwort, id } of GESPRAECHSERGEBNISSE) {
+  test(`6185: Gespraechsergebnis ${fall} nach dem Auflegen eines gebundenen Auftrags -> der Anruf bleibt completed mit dem Traeger-Ende als endedAt, Minuten bis zum Traeger-Ende genau einmal gebucht`, { timeout: ZEITGRENZE_MS }, async (t) => {
     await mitServer({ calls: [gebunden(id)] }, async ({ srv, el }) => {
       await srv.warteBis(t, () => el.gets().length >= EINMAL, [el.ereignisse]);
       const answeredAt = anrufIn(await srv.leseSpeicher(), id).answeredAt;
       await postStatus(srv, id, "completed");
-      await srv.warteBis(t, () => srv.stdout.includes("[el-inbound] nachlauf gestartet"));
-      const traegerEnde = anrufIn(await srv.leseSpeicher(), id).elNachlaufStartedAt;
-      assert.ok(traegerEnde, "der Nachlauf hat begonnen");
+      const beendet = await srv.warteBis(t, abgerechnet(srv, id));
+      const traegerEnde = anrufIn(beendet, id).endedAt;
       el.setzeAntwort(antwort);
-      const stand = await srv.warteBis(t, meldungen > 0 ? abgeschlossen(srv, [id]) : geschlossenUndAbgerechnet(srv, id));
+      const stand = await srv.warteBis(t, geschlossenUndAbgerechnet(srv, id));
       const call = anrufIn(stand, id);
       assert.deepEqual(
         { status: call.status, endedAt: call.endedAt, answeredAt: call.answeredAt, grund: call.failureReason ?? null },
-        { status, endedAt: traegerEnde, answeredAt, grund },
-        "Endstatus, Traeger-Ende, Annahmezeit und Fehlergrund wie heute",
+        { status: "completed", endedAt: traegerEnde, answeredAt, grund: null },
+        "das Gespraechsergebnis aendert nichts am schon gespeicherten Ende",
       );
       const minutenBisTraegerEnde = Math.ceil((Date.parse(traegerEnde) - Date.parse(answeredAt)) / MS_PER_MINUTE);
       assert.deepEqual((await srv.sql(MINUTEN_SQL, [id])).rows.map((zeile) => zeile.minuten), [minutenBisTraegerEnde], "genau eine Abrechnungsbuchung mit den Minuten bis zum Traeger-Ende");
-      assert.equal(meldungenFuer(stand, id).length, meldungen, meldungen > 0 ? "Abschluss genau einmal" : KEINE_MELDUNG_OHNE_ZUSAMMENFASSUNG);
+      assert.equal(meldungenFuer(stand, id).length, 0, KEINE_MELDUNG_OHNE_ZUSAMMENFASSUNG);
     });
   });
 }

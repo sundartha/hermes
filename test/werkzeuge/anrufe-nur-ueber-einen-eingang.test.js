@@ -61,7 +61,6 @@ const NAMEN_DES_EINGANGS = [
   "erzeugeAbrechnungsverfolgung",
   "erzeugeTexte",
   "hangUpAction",
-  "hangUpForCall",
   "incomingAnchors",
   "isSubstantialCallerText",
   "isTrunkZeroFormatError",
