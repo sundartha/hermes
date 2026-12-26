@@ -46,6 +46,7 @@ import { pruefeAbfrage, pruefeKoerper } from "../../utils/eingabe-pruefen.ts";
 import { zaehleAbgewiesenenWebhook } from "../../utils/webhook-abweisungen.ts";
 import { fehlerText } from "../../utils/fehler-text.ts";
 import { ANBIETER, speicherBereiche } from "../../store.js";
+import type { EingehendAnfrage } from "../../begriffe/speicher.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../begriffe/mandant.ts";
 import { cappedEndedAtMs, carrierEndMsOf, endeZwischenBeginnUndJetzt } from "../../begriffe/anrufdauer.ts";
 import { KUNDENZUSTAND } from "../../begriffe/abrechnung.ts";
@@ -111,14 +112,10 @@ interface Speicher extends Endespeicher {
   tenantSubscription: (tenantId: string) => Promise<{ planSlug?: string | null; currentPeriodStart?: number | null; currentPeriodEnd?: number | null }>;
   activeCallsForSql: (tenantId: string) => Promise<Anruf[]>;
   gebuchteSprachminuten: (tenantId: string, abIso: string) => Promise<number>;
-  createCall: (felder: object) => Anruf;
-  persistCall: (callId: string) => Promise<unknown>;
+  beanspruecheEingehend: (anfrage: EingehendAnfrage) => Promise<Anruf>;
   markAnswered: (callId: string) => unknown;
   markInboundElFallback: (callId: string, zeitpunkt: string) => unknown;
   recordWebhookAnchors: (callId: unknown, anchors: string[]) => unknown;
-  leitungsplaetze: {
-    belegenEingehend: (anfrage: { callId: string; tenantId: string; weg: string }) => unknown;
-  };
 }
 
 interface Bereiche {
@@ -629,12 +626,9 @@ async function ownerTonFuer({ from, tenantId }: { from: string; tenantId: string
   });
 }
 
-async function erzeugeInboundCall({ leg, maxDurationS }: { leg: InboundLeg; maxDurationS: number }, deps: VoiceDeps): Promise<Anruf> {
-  const call = deps.store.createCall({
-    ...leg,
-    maxDurationS,
-    callerIsOwner: await ownerTonFuer({ from: leg.from, tenantId: leg.tenantId }, deps),
-  });
+async function erzeugeInboundCall({ leg, maxDurationS, weg }: { leg: InboundLeg; maxDurationS: number; weg: string }, deps: VoiceDeps): Promise<Anruf> {
+  const callerIsOwner = await ownerTonFuer({ from: leg.from, tenantId: leg.tenantId }, deps);
+  const call = await deps.store.beanspruecheEingehend({ felder: { ...leg, maxDurationS, callerIsOwner }, tenantId: leg.tenantId, weg });
   zaehleAnrufGestartet("inbound");
   return call;
 }
@@ -735,7 +729,7 @@ function armiereAbAbheben({ call, sid }: { call: Anruf; sid: string | undefined 
 }
 
 async function nimmEingehendAn(req: Aufruf, res: Antwort, deps: EingangDeps): Promise<void> {
-  const { store, bereiche, config, audit, render, providerFromHeaders } = deps;
+  const { bereiche, config, audit, render, providerFromHeaders } = deps;
   const provider = providerFromHeaders(req.headers) ?? DEFAULT_PROVIDER;
   let call: Anruf | undefined;
   try {
@@ -769,14 +763,9 @@ async function nimmEingehendAn(req: Aufruf, res: Antwort, deps: EingangDeps): Pr
       language,
       costProfile: pfad.kostenprofil,
     };
-    const angelegt = await erzeugeInboundCall({ leg: inboundLeg, maxDurationS }, deps);
+    const angelegt = await erzeugeInboundCall({ leg: inboundLeg, maxDurationS, weg: pfad.weg }, deps);
     call = angelegt;
-    try {
-      await bereiche.einstellungen.recordCostProfile(angelegt.id, pfad.kostenprofil);
-    } finally {
-      await store.persistCall(angelegt.id);
-    }
-    store.leitungsplaetze.belegenEingehend({ callId: angelegt.id, tenantId, weg: pfad.weg });
+    await bereiche.einstellungen.recordCostProfile(angelegt.id, pfad.kostenprofil);
     armiereAbAbheben({ call: angelegt, sid: body.CallSid }, deps);
     await pfad.antworte({ res, call: angelegt, locale }, deps);
   } catch (err) {

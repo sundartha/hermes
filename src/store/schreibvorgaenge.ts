@@ -7,6 +7,7 @@ export interface Runner<Argumente extends unknown[]> {
 
 export interface Schreibvorgaenge {
   merke: <T>(vorgang: Promise<T>, callId?: string) => Promise<T>;
+  meldeVerlust: (fehler: unknown) => void;
   laeufer: <Argumente extends unknown[]>(runner: Runner<Argumente>) => Runner<Argumente>;
   momentaufnahme: (betrifft?: (callId: string | undefined) => boolean) => Promise<void>;
   abwarten: (bis?: Promise<unknown>) => Promise<void>;
@@ -16,14 +17,18 @@ export function macheSchreibvorgaenge(): Schreibvorgaenge {
   const laufende = new Map<Promise<unknown>, string | undefined>();
   const beobachter = new Set<(fehler: unknown) => void>();
 
+  function meldeVerlust(fehler: unknown): void {
+    if (fehler instanceof PruefFehler) return;
+    for (const melden of beobachter) melden(fehler);
+  }
+
   function merke<T>(vorgang: Promise<T>, callId?: string): Promise<T> {
     laufende.set(vorgang, callId);
     vorgang.then(
       () => laufende.delete(vorgang),
       (fehler: unknown) => {
         laufende.delete(vorgang);
-        if (fehler instanceof PruefFehler) return;
-        for (const melden of beobachter) melden(fehler);
+        meldeVerlust(fehler);
       },
     );
     return vorgang;
@@ -31,6 +36,7 @@ export function macheSchreibvorgaenge(): Schreibvorgaenge {
 
   return {
     merke,
+    meldeVerlust,
     laeufer: (runner) => ({ withClient: (arbeit) => merke(runner.withClient(arbeit)) }),
     async momentaufnahme(betrifft = () => true) {
       await Promise.allSettled([...laufende].filter(([, callId]) => betrifft(callId)).map(([vorgang]) => vorgang));

@@ -1,6 +1,5 @@
 import express from "express";
 import * as ops from "../../src/store/state-ops.js";
-import { makeLeitungsplaetze } from "../../src/store.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { kundenkontextAusZustand } from "../gemeinsam/kundenkontext-aus-zustand.js";
 import { kundeAusZustand } from "../helpers.js";
@@ -23,8 +22,7 @@ function makeHarnessConfig() {
 function makeHarnessStore(state) {
   return {
     numberRecordByE164: async (e164) => state.numbers.find((nummer) => nummer.e164 === e164 && nummer.status === "active") ?? null,
-    createCall: (input) => ops.createCall(state, input),
-    persistCall: async () => {},
+    beanspruecheEingehend: async ({ felder }) => ops.createCall(state, felder),
     markAnswered: (callId) => ops.markAnswered(state, callId),
     tenantContext: (tenantId) => kundenkontextAusZustand(state, tenantId),
     tenantPrivateNumber: (tenantId) => kundeAusZustand(state, tenantId).privateNumber,
@@ -32,7 +30,6 @@ function makeHarnessStore(state) {
     getCall: (id) => ops.getCall(state, id),
     anrufHierBewacht: (id) => ops.getCall(state, id)?.status === "active",
     recordCostProfile: (callId, profil) => ops.recordCostProfile(state, callId, profil).call,
-    leitungsplaetze: makeLeitungsplaetze(),
     load: () => state,
   };
 }

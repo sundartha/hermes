@@ -111,7 +111,6 @@ const aktiveLeitungsplaetze = () => geoeffnetesBackend().leitungsplaetze;
 export const leitungsplaetze = {
   pruefenAusgehend: (anfrage) => aktiveLeitungsplaetze().pruefenAusgehend(anfrage),
   belegenAusgehend: (anfrage) => aktiveLeitungsplaetze().belegenAusgehend(anfrage),
-  belegenEingehend: (anfrage) => aktiveLeitungsplaetze().belegenEingehend(anfrage),
   belegung: () => aktiveLeitungsplaetze().belegung(),
   belegteAnrufe: (callIds) => aktiveLeitungsplaetze().belegteAnrufe(callIds),
 };
@@ -256,6 +255,7 @@ export const {
   createCall,
   persistCall,
   beanspruecheAnruf,
+  beanspruecheEingehend,
   anrufHierBewacht,
   bewachteAnrufe,
   leseCall,

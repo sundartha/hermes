@@ -5,6 +5,7 @@ export const ART_STRESS = "stress";
 export const STAGING_ARTEN = Object.freeze([ART_KURZ, "last", "spitze", ART_STRESS, "dauer", "ausfall", "grenzen"]);
 const ART_NACHBAU = "vergleich";
 const ART_AUFRAEUMEN = "aufraeumen";
+export const LASTMODUS_ARTEN = Object.freeze([...STAGING_ARTEN, ART_AUFRAEUMEN]);
 const NICHT_IM_ABLAUF = Object.freeze([ART_NACHBAU, ART_AUFRAEUMEN]);
 export const STUFE_DAUER = "3m";
 export const GRENZ_VERSUCHE = 10;

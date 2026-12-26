@@ -6,7 +6,7 @@
       "type": "skill-md",
       "description": "Give the AI a real phone number with Hermes by Sundartha. Use when the user wants their AI to make or answer phone calls, book or reschedule by phone, check who called, read call summaries, or set up or troubleshoot the Hermes MCP server (https://app.sundartha.com/mcp).",
       "url": "/.well-known/agent-skills/hermes-by-sundartha/SKILL.md",
-      "digest": "sha256:fce25ae8dcee249ea6f99973c002a24930f32e8b4bccda0a670766641ce39655"
+      "digest": "sha256:5805feedee44d3fb087d5f429912e6af93974080554fa2f5283a7db73c533fea"
     }
   ]
 }
