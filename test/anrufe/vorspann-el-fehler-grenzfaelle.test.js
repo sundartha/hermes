@@ -364,7 +364,8 @@ test("3365-C1: Bruecke steht, Angerufener legt auf -> completed und keine Fehler
   await warteAuf(t, async () => (await anrufIn(callId)).status === "completed");
   assert.equal((await anrufIn(callId)).elFallbackAt, null);
   await warteAuf(t, () => verarbeitet(callId, "aufgelegt") === EINMAL);
-  assert.ok(!(await benachrichtigungen(callId)).includes("Call did not connect"));
+  await umgebung.srv.abschlussAbwarten();
+  assert.ok(!(await benachrichtigungen(callId)).includes("Call did not connect"), "der Angerufene war verbunden, also darf der Kunde nicht lesen, der Anruf sei nicht zustande gekommen");
 });
 
 test("3365-C3: Auflegen ohne vorheriges Abheben -> failed mit Grund no-answer, kein Vermerk", GRENZE, async (t) => {

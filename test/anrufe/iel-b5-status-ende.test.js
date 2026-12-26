@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 
-import { voiceMinutesOf } from "../../src/billing/eingang.ts";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { makeCallRoutes } from "../../src/anrufe/routen/api-calls.ts";
 import { makeVoiceRoutes } from "../../src/anrufe/routen/voice.ts";
@@ -47,8 +46,6 @@ const EL_INBOUND = KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI;
 const GESPRAECH_S = 240;
 const ENDE_NACH_S = 90;
 const CAP_S = 400;
-const NACHLAUF_VOR_CAP_S = 300;
-const MINUTEN_BIS_MARKER = 2;
 const EINMAL = 1;
 const ZWEIMAL = 2;
 
@@ -83,12 +80,6 @@ function seedOutboundElCall(state) {
   call.elevenlabsConversationId = CONV_ID;
   call.startedAt = isoVor(GESPRAECH_S);
   call.answeredAt = call.startedAt;
-  return call;
-}
-
-function seedZombie(state, { nachlaufVorS = null } = {}) {
-  const call = seedInboundElCall(state, { answeredVorS: CAP_S, nachlaufVorS });
-  call.maxDurationS = CAP_S;
   return call;
 }
 
@@ -227,7 +218,6 @@ test("IEL-B5-5P: Positiv-Kontrolle - derselbe Status-Callback schliesst einen Bu
   });
 
   assert.equal(anbieter.gets, 0);
-  assert.equal(call.elNachlaufStartedAt, null);
 });
 
 test("IEL-B5-7: Poll -> Status - ein nach dem Abschluss eintreffender Status-Callback bucht und schreibt nichts mehr", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -246,12 +236,11 @@ test("IEL-B5-7: Poll -> Status - ein nach dem Abschluss eintreffender Status-Cal
   });
 
   assert.equal(bank.harness.gebucht.length, EINMAL);
-  assert.equal(bank.harness.zusammenfassungen.length, EINMAL);
   assert.notEqual(call.status, "active");
   assert.equal(call.transcript.length, 0);
 });
 
-test("IEL-B5-9: Negativ-Tabelle - WARTET, RUECKFALL und Outbound-EL schliessen wie heute ab, ohne Marker und ohne Abruf", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("IEL-B5-9: Negativ-Tabelle - WARTET, RUECKFALL und Outbound-EL schliessen wie heute ab, ohne Abruf", { timeout: ZEITGRENZE_MS }, async (t) => {
   for (const seed of [seedWartenderInboundCall, seedRueckfallCall, seedOutboundElCall]) {
     const state = ops.makeDefaultState();
     const call = seed(state);
@@ -262,27 +251,11 @@ test("IEL-B5-9: Negativ-Tabelle - WARTET, RUECKFALL und Outbound-EL schliessen w
       await warteBis(t, { quellen: [bank.harness.ereignisse] }, () => Boolean(call.billedAt));
     });
 
-    assert.equal(call.elNachlaufStartedAt, null, seed.name);
     assert.equal(anbieter.gets, 0, seed.name);
   }
 });
 
-test("IEL-B5-11: Cap waehrend des Nachlaufs - Ende-Anker ist der Marker, gebucht wird nur die Carrier-Dauer", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const state = ops.makeDefaultState();
-  const call = seedZombie(state, { nachlaufVorS: NACHLAUF_VOR_CAP_S });
-  const anbieter = makeAnbieter(fertig);
-
-  const bank = await mitBank({ state, anbieter }, async (laufend) => {
-    laufend.lifecycle.terminateExpiredCall(call).catch(() => undefined);
-    await warteBis(t, { quellen: [laufend.harness.ereignisse] }, einmalGebucht(laufend));
-  });
-
-  assert.equal(call.endedAt, call.elNachlaufStartedAt);
-  assert.equal(voiceMinutesOf(call), MINUTEN_BIS_MARKER);
-  assert.deepEqual(bank.traegerAuflegen(), [TRAEGER_SID]);
-});
-
-test("IEL-B5-11P: Positiv-Kontrolle - Budget-Inbound mit denselben Ankern behaelt den heutigen Cap-Anker", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("IEL-B5-11P: Budget-Inbound endet am Cap-Anker", { timeout: ZEITGRENZE_MS }, async (t) => {
   const state = ops.makeDefaultState();
   const call = seedBudgetInboundCall(state, { answeredVorS: CAP_S });
   call.maxDurationS = CAP_S;
@@ -296,20 +269,6 @@ test("IEL-B5-11P: Positiv-Kontrolle - Budget-Inbound mit denselben Ankern behael
   assert.equal(call.endedAt, new Date(Date.parse(call.answeredAt) + CAP_S * MS_PER_SECOND).toISOString());
   assert.equal(anbieter.gets, 0);
   assert.deepEqual(bank.traegerAuflegen(), [TRAEGER_SID]);
-});
-
-test("IEL-B5-14: cancel_call im Nachlauf - Ende-Anker ist der Marker", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const state = ops.makeDefaultState();
-  const call = seedInboundElCall(state, { answeredVorS: GESPRAECH_S, nachlaufVorS: ENDE_NACH_S });
-  const anbieter = makeAnbieter(fertig);
-
-  const bank = await mitBank({ state, anbieter }, async (laufend) => {
-    await laufend.postCancel(call.id);
-    await warteBis(t, { quellen: [laufend.harness.ereignisse] }, einmalGebucht(laufend));
-  });
-
-  assert.deepEqual(bank.traegerAuflegen(), [TRAEGER_SID]);
-  assert.equal(call.endedAt, call.elNachlaufStartedAt);
 });
 
 test("IEL-B5-15: cancel_call WARTET - Traeger aufgelegt, kein Ergebnisabruf, Ende = jetzt", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -425,7 +384,6 @@ test("IEL-B5-18: Neustart waehrend RUECKFALL - Status-Callback schliesst wie heu
     assert.equal(attrappe.gets().length, 0);
     assert.equal(call.status, "completed");
     assert.equal(call.billedAt, erster.billedAt);
-    assert.equal(call.elNachlaufStartedAt, null);
   });
 });
 

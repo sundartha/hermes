@@ -9,6 +9,7 @@ import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { neuerTempOrdner } from "../gemeinsam/temp-ordner.mjs";
 import { artJobs, ladeLasttest, lastlaufSchritt, umgebungImSchritt, VON_HAND } from "../helpers/lasttest-reihe.js";
 import { bashSchritt, runnerUmgebung } from "../helpers/workflow-ausdruck.js";
+import { MESSUNG_FERTIG } from "./gestellte-uhr.js";
 import { DATENBANK_BEI_RENDER } from "./render-metriken.js";
 import { COMMIT, messwertAntwort, ZUGAENGE } from "./staging-zugaenge.js";
 
@@ -21,6 +22,7 @@ const LASTLAUF_BEFEHL = ["scripts/last/staging.mjs", "k6"];
 export const GUTE_MESSUNG = { fehlerquoteProzent: 0, verloreneAnrufe: 0, wartezeitSekunden: 1, routen: [{ name: "route_place_call", budgetMs: 1000, istMs: 100 }] };
 const GEHEIM = ["STAGING_STATUS_TOKEN", "STAGING_ERSATZ_ZUGANG", "STAGING_DATENBANK_URL", "STAGING_METRIK_URL", "STAGING_METRIK_TOKEN", "RENDER_API_KEY"];
 
+const messungsdatei = (ordner) => join(ordner, "messung.json");
 const inShell = (teile) => teile.map((teil) => `'${teil}'`).join(" ");
 const zeilenAus = (datei) => (existsSync(datei) ? readFileSync(datei, "utf8").trim().split("\n") : []);
 
@@ -36,12 +38,12 @@ async function starteMesswerte(t) {
 }
 
 function befehlFuerK6({ messung, k6, secrets, ordner }) {
-  const messungDatei = join(ordner, "messung.json");
+  const messungDatei = messungsdatei(ordner);
   writeFileSync(messungDatei, JSON.stringify(typeof messung === "function" ? messung(secrets) : messung));
   return typeof k6 === "function" ? k6(secrets) : (k6 ?? [process.execPath, K6_ATTRAPPE, messungDatei]);
 }
 
-export async function fahreEchtenLastlaufSchritt(t, art, { messung = GUTE_MESSUNG, k6, netz = {}, beiRender = {}, vorher = () => {} } = {}) {
+export async function fahreEchtenLastlaufSchritt(t, art, { messung = GUTE_MESSUNG, k6, netz = {}, beiRender = {}, vorher = () => {}, uhr } = {}) {
   const ablauf = ladeLasttest();
   const job = artJobs(ablauf).find((eintrag) => eintrag.art === art)?.job;
   assert.ok(job, `der Ablauf „Lasttest“ hat einen Job für die Art ${art}`);
@@ -73,6 +75,7 @@ export async function fahreEchtenLastlaufSchritt(t, art, { messung = GUTE_MESSUN
     TEST_STAGING_ADRESSE: STAGING_ADRESSE,
     TEST_RENDER: JSON.stringify(beiRender),
     TEST_ANFRAGEN_DATEI: anfragenDatei,
+    ...(uhr && { TEST_UHR: JSON.stringify({ ...uhr, fertigDatei: `${messungsdatei(ordner)}${MESSUNG_FERTIG}` }) }),
     PATH: `${programme}${delimiter}${process.env.PATH}`,
   });
   const lauf = await bashSchritt(schritt, { cwd: ordner, umgebung });

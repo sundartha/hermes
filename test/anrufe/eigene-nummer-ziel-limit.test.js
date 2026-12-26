@@ -97,8 +97,15 @@ test("EN-ZL-1: freigeschalteter Kunde, der 4. und 5. Anruf an die eigene Nummer 
 test("EN-ZL-2: Kunde nicht freigeschaltet, der 4. Anruf an die eigene Nummer endet mit ziel_limit", GRENZE, () =>
   vierterAnrufAbgelehnt(umgebung.normal, KUNDE_NICHT_FREIGESCHALTET, EIGENE_NUMMER));
 
-test("EN-ZL-2b: Schalter aus, der 4. Anruf an die eigene Nummer endet mit ziel_limit", GRENZE, () =>
-  vierterAnrufAbgelehnt(umgebung.schalterAus, KUNDE_SCHALTER_AUS, EIGENE_NUMMER));
+test("EN-ZL-2b: Schalter aus, Anrufe an die eigene Nummer sind keine Eigenanrufe und der 4. endet mit ziel_limit", GRENZE, async () => {
+  await vierterAnrufAbgelehnt(umgebung.schalterAus, KUNDE_SCHALTER_AUS, EIGENE_NUMMER);
+  const antwort = await abrufMitFrist(`${umgebung.schalterAus.localUrl}/api/state`, { headers: KUNDE_SCHALTER_AUS.kopf });
+  const { calls } = await antwort.json();
+  assert.deepEqual(
+    calls.map(({ to, calleeIsOwner }) => ({ to, calleeIsOwner })),
+    Array.from({ length: ZIEL_DECKEL }, () => ({ to: EIGENE_NUMMER, calleeIsOwner: false })),
+  );
+});
 
 test("SG-09 freigeschalteter Kunde, der 4. Anruf an eine fremde Nummer in 24 h endet mit ziel_limit", GRENZE, () =>
   vierterAnrufAbgelehnt(umgebung.normal, KUNDE_FREMDE_NUMMER, EXTERNE_NUMMER));

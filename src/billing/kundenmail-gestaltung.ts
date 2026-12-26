@@ -1,5 +1,5 @@
-import { KONTAKT_ADRESSE } from "../begriffe/kontakt.ts";
-import { escapeXml } from "../utils/text.ts";
+import { KONTAKT_ADRESSE } from "../begriffe/eingang.ts";
+import { escapeXml } from "../utils/eingang.ts";
 
 export type Sprache = "de" | "en";
 

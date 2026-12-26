@@ -539,7 +539,7 @@ export async function bootServer({
   durableAudit,
   outageWatch,
   priceDriftWatch,
-  nachbuchlauf, anrufkostenLauf, nachholliste, callFinish,
+  nachbuchlauf, anrufkostenLauf, nachholliste,
   messaging,
   consultDelivery,
   elevenLabsOutbound,
@@ -579,7 +579,7 @@ export async function bootServer({
 
   await store.starteZustellungsLoeschtakt(provisioning);
   await starteAufbewahrung(() => runRetention(store, config), provisioning);
-  await starteTranskriptLauf(store.transkripteAufraeumen, provisioning, callFinish.abschlussNachholen);
+  await starteTranskriptLauf(store.transkripteAufraeumen, provisioning);
   await starteAnrufkosten(anrufkostenLauf, provisioning);
   await starteKiNachholen();
 

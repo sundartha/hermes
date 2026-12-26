@@ -73,7 +73,7 @@ export type Speicher = Behandlung["store"] &
     leseCall: (callId: string) => Promise<Anruf>;
     markAnswered: (callId: string) => Promise<unknown>;
     recordCallControlId: (callId: string, callControlId: string) => Promise<Pick<Anruf, "status"> | null>;
-    recordElCallControlId: (callId: string, callControlId: string) => Promise<Pick<Anruf, "status"> | null>;
+    recordElCallControlId: (callId: string, callControlId: string) => Promise<Pick<Anruf, "status" | "elCallControlId"> | null>;
     markInboundElFallback: (callId: string, zeitpunkt: string) => unknown;
   } & Parameters<typeof setzeHoechstdauerAbAbheben>[0]["store"];
 
@@ -171,6 +171,7 @@ export interface Aufgelegt {
 export interface Anfrage {
   call: Anruf;
   ereignis: Ereignis;
+  anElAdresse?: boolean;
   zugang: Zugang;
   meldeErledigt?: MeldeErledigt | undefined;
   endeUm?: string | undefined;

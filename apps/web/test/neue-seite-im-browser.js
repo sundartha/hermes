@@ -519,7 +519,9 @@ export async function startBrowser(chrome, origin) {
         await waitForLoad(before);
       },
       async back(path) {
-        await evaluate("history.back()");
+        const { currentIndex, entries } = await send("Page.getNavigationHistory", {}, sessionId);
+        assert.ok(currentIndex > 0, `Vor dieser Seite war keine andere, „Zurück“ auf ${path} geht nicht`);
+        await send("Page.navigateToHistoryEntry", { entryId: entries[currentIndex - 1].id }, sessionId);
         await until(`Zurück auf ${path}`, `location.pathname + location.hash === ${JSON.stringify(path)}`);
         await settle();
       },

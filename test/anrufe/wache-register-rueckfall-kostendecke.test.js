@@ -7,14 +7,13 @@ import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
 
 const ANGENOMMEN_AM = "2026-12-10T12:00:00.000Z";
-const NACHLAUF_AM = "2026-12-10T12:05:00.000Z";
 const FRUEHWARNUNG_UM = "2026-12-10T13:00:00.000Z";
 const HOECHSTDAUER_S = 3600;
 const ZIEL = "+4915799990172";
 const ANRUFER = "+4915799990173";
 const AKTIVE_ANRUFE_SQL = ["status = 'active' ORDER BY seq ASC", "FROM anruf_frist WHERE art = 'beginn'"];
 const EINGANGSTARIF_CENT_JE_MINUTE = 20;
-const TARIF_UND_SPRECHZEIT_FELDER = ["direction", "to", "from", "costProfile", "startedAt", "answeredAt", "elNachlaufStartedAt"];
+const TARIF_UND_SPRECHZEIT_FELDER = ["direction", "to", "from", "costProfile", "startedAt", "answeredAt"];
 
 function umgebungSetzen() {
   Object.assign(process.env, BASE_ENV, pgSpeicherUmgebung("postgres://rueckfall-kostendecke-attrappe.invalid/hermes"), {
@@ -180,20 +179,6 @@ test("Rückfall Kostendecke (1): hängt das Lesen der laufenden Anrufe, zählt d
   }
   await laufendesLesen.lesen;
   await store.endCallRecord(call.id);
-});
-
-test("Rückfall Kostendecke (2): nach markInboundElNachlaufStarted trägt der Rückfall elNachlaufStartedAt, sodass keine Sprechminute darüber hinaus zählt", async () => {
-  const markiert = await eigenerAngenommenerAnruf(MANDANTEN.nachlauf, { direction: "inbound" });
-  await store.markInboundElNachlaufStarted(markiert.id, NACHLAUF_AM);
-  const erwartetMarkiert = { ...(await geschriebeneFelder(markiert.id)), elNachlaufStartedAt: NACHLAUF_AM };
-  await mitStoerung("wirft", async () => {
-    await assert.rejects(store.activeCallsForSql(MANDANTEN.nachlauf.id));
-    const imRueckfall = store.activeCallsFor(MANDANTEN.nachlauf.id);
-    const nachlaufImRueckfall = (id) => imRueckfall.find((call) => call.id === id)?.elNachlaufStartedAt;
-    assert.equal(nachlaufImRueckfall(markiert.id), NACHLAUF_AM, "nach markInboundElNachlaufStarted endet die gezählte Sprechzeit im Rückfall bei elNachlaufStartedAt");
-    await pruefeRueckfallWieZeile(MANDANTEN.nachlauf.id, markiert.id, erwartetMarkiert);
-  });
-  await store.endCallRecord(markiert.id);
 });
 
 test("Rückfall Kostendecke (3): ein eingehender eigener Anruf zählt im Rückfall als eingehend mit seinem Kostenprofil, also mit dem Eingangstarif", async () => {

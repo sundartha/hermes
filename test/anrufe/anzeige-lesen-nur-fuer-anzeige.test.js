@@ -119,20 +119,6 @@ test("leseCallUngebunden liest einen fremden Anruf aus der Datenbank", async () 
   assert.ok(zustand.abfragen > 0);
 });
 
-test("Anzeige: trägt der Spiegel den Nachlauf schon, liest die Route trotzdem die Datenbank und antwortet bei Lesefehler mit 500", async () => {
-  const { a, zustand, id } = await zweiInstanzen();
-  await a.markInboundElNachlaufStarted(id, JETZT);
-  const log = mock.method(console, "error", () => {});
-  zustand.fehler = true;
-  const antwort = await abfrage(a, id);
-  zustand.fehler = false;
-  const zeilen = log.mock.calls.map((aufruf) => String(aufruf.arguments[0]));
-  log.mock.restore();
-  assert.equal(antwort.status, 500, "auch mit Nachlauf in der Kopie zeigt die Route nur die Zeile");
-  assert.equal(antwort.body.status, undefined);
-  assert.ok(zeilen.includes("[pg] leseCall fehlgeschlagen:"), zeilen.join("|"));
-});
-
 test("Anzeige: unbekannter Anruf ergibt 404", async () => {
   const { a } = await zweiInstanzen();
   const antwort = await abfrage(a, "gibt-es-nicht");

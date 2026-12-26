@@ -7,7 +7,6 @@ import { anruferBauen, STIMMEN_NACHLAUF_QUELLEN } from "../../scripts/anruf-prob
 const JETZT = Date.parse("2026-11-17T10:00:00.000Z");
 const ZIEL = "+12722205602";
 const SCHLUESSEL = "hermes/stimmen_anzahl";
-const TAKT_MS = 2000;
 const { versuche, abrufFristMs, pauseMs, stimmenFristMs } = STIMMEN_NACHLAUF_QUELLEN;
 const ERWARTET_MS = versuche * abrufFristMs + (versuche - 1) * pauseMs + stimmenFristMs;
 
@@ -84,18 +83,19 @@ test("Frist-Quelle: die Quellen sind die Server-Werte 3, 10000, 5000 und 10000",
   assert.equal(ERWARTET_MS, 50_000);
 });
 
-test("Frist-Quelle: Zahl nie geliefert gibt nach der aus den Server-Konstanten berechneten Frist undefined", async () => {
-  const { wert, wartezeiten } = await gelesen(Number.POSITIVE_INFINITY);
-  assert.equal(wert, undefined);
-  assert.equal(summe(wartezeiten), ERWARTET_MS);
-});
+const ABRUFE = [
+  { zahlAbAbruf: 1, wert: 1, gewartetMs: 0 },
+  { zahlAbAbruf: 2, wert: 1, gewartetMs: 2000 },
+  { zahlAbAbruf: 11, wert: 1, gewartetMs: 20_000 },
+  { zahlAbAbruf: 25, wert: 1, gewartetMs: 48_000 },
+  { zahlAbAbruf: 27, wert: undefined, gewartetMs: 50_000 },
+  { zahlAbAbruf: Number.POSITIVE_INFINITY, wert: undefined, gewartetMs: 50_000 },
+];
 
-test("Frist-Quelle: Zahl im letzten Abruf vor Fristablauf zählt noch", async () => {
-  const { wert } = await gelesen(ERWARTET_MS / TAKT_MS);
-  assert.equal(wert, 1);
-});
-
-test("Frist-Quelle: Zahl im ersten Abruf nach Fristablauf zählt nicht mehr", async () => {
-  const { wert } = await gelesen(ERWARTET_MS / TAKT_MS + 2);
-  assert.equal(wert, undefined);
-});
+for (const { zahlAbAbruf, wert, gewartetMs } of ABRUFE) {
+  test(`Stimmenzahl ab Abruf ${zahlAbAbruf}: ${wert === undefined ? "keine Zahl" : "gelesen"} nach ${gewartetMs} ms`, async () => {
+    const ergebnis = await gelesen(zahlAbAbruf);
+    assert.equal(ergebnis.wert, wert);
+    assert.equal(summe(ergebnis.wartezeiten), gewartetMs);
+  });
+}

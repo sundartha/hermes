@@ -48,7 +48,6 @@ const CALL_FIELDS_HIDDEN_FROM_VIEW = [
   "webhookAnchors",
   "elBoundAt",
   "elFallbackAt",
-  "elNachlaufStartedAt",
   "instanz",
 ];
 

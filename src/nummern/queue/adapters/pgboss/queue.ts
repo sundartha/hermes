@@ -1,10 +1,19 @@
 import type { Clock, ConstructorOptions, Job, PgBoss } from "pg-boss";
-import { ANRUFSTART_JOB } from "../../../../begriffe/anrufe.ts";
-import { MS_PER_HOUR, MS_PER_MINUTE, MS_PER_SECOND } from "../../../../utils/timer.ts";
-import { jetztMs, loescheWecker, stelleWecker } from "../../../../utils/zeitquelle.ts";
+import { ANRUFSTART_JOB } from "../../../../begriffe/eingang.ts";
+import {
+  MS_PER_HOUR,
+  MS_PER_MINUTE,
+  MS_PER_SECOND,
+  jetztMs,
+  loescheWecker,
+  stelleWecker,
+  fuehreLaufAus,
+  normalisiereLauf,
+  type Lauf,
+  type LaufMitMeldung,
+} from "../../../../utils/eingang.ts";
 import { requireIdempotencyKey } from "../../idempotency-key.ts";
 import { herzschlagUeberfaellig } from "../../zeitplan-frist.ts";
-import { fuehreLaufAus, normalisiereLauf, type Lauf, type LaufMitMeldung } from "../../../../utils/zeitplan-im-prozess.ts";
 
 interface JobDaten {
   payload: unknown;
@@ -62,6 +71,7 @@ const RETRY_DELAY_MAX_SECONDS = 600;
 const EXPIRE_SECONDS = 300;
 const RETENTION_SECONDS = 604800;
 const DELETE_AFTER_SECONDS = 86400;
+const ZEITPLAN_DELETE_AFTER_SECONDS = 172800;
 const DEAD_LETTER_RETENTION_SECONDS = 2592000;
 const FETCH_BATCH_SIZE = 5;
 const STOP_TIMEOUT_MS = 20000;
@@ -157,7 +167,7 @@ async function ensureZeitplanQueue(instance: PgBoss, queueName: string): Promise
     expireInSeconds: ZEITPLAN_FRIST_MAX_SEKUNDEN,
     heartbeatSeconds: ZEITPLAN_HERZSCHLAG_SEKUNDEN,
     retentionSeconds: RETENTION_SECONDS,
-    deleteAfterSeconds: DELETE_AFTER_SECONDS,
+    deleteAfterSeconds: ZEITPLAN_DELETE_AFTER_SECONDS,
   };
   await instance.createQueue(queueName, { policy: "exclusive", ...optionen });
   await instance.updateQueue(queueName, optionen);
