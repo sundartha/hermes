@@ -3,8 +3,8 @@ import { test } from "node:test";
 
 import { adresseFuer, mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { DATENBANK_ADRESSE, DATENBANK_KENNWORT, gestellterBestand, verbunden } from "./bestand-welt.js";
-import { GRUEN, istNichtGemessen, laufe, nenntZahl, ressourcenTabelle, ruhe, teil } from "./ressourcen-welt.js";
+import { DATENBANK_ADRESSE, DATENBANK_KENNWORT, gestellterBestand, MESSUNG, verbunden } from "./bestand-welt.js";
+import { GRUEN, istNichtGemessen, laufe, nenntZahl, ressourcenTabelle, ruhe, TAKT_MS, teil } from "./ressourcen-welt.js";
 
 const { hostname: RECHNER, username: NUTZER } = new URL(DATENBANK_ADRESSE);
 const IM_TAKT = ["verbindungenOffen", "verbindungenAktiv", "verbindungenWartend", "laengsteTransaktionS", "toteZeilen", "groesseBytes"];
@@ -14,19 +14,23 @@ const HOECHSTENS_LAENGER_MS = 12_000;
 const UHR_SCHRITT_MS = 100;
 const CACHE_DATEI_VON_POSTGRES_BYTES = 200_000;
 const OFFEN_S = 1.2;
+const LANGSAME_ABFRAGE = "SELECT pg_sleep(30)";
+const LANGSAME_LAEUFT = `(SELECT count(*) FROM pg_stat_activity WHERE state = 'active' AND query = '${LANGSAME_ABFRAGE}')`;
 const WARTENDE = "(SELECT count(*) FROM pg_locks WHERE NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database()))";
 const ALTER_DER_TRANSAKTION_S = "extract(epoch FROM clock_timestamp() - now())";
 const NOTBREMSE = Object.freeze({ timeout: 20_000 });
 const GRUENES_URTEIL = Object.freeze({ gruen: true, gruende: [] });
 
 const haengt = (stand, _weiter, bis = new Promise(() => {})) => {
-  stand.haenger.push(bis);
+  const vorbei = () => stand.haenger.delete(bis);
+  stand.haenger.add(bis);
+  bis.then(vorbei, vorbei);
   return bis;
 };
 const naechsteRunde = () => new Promise((weiter) => setImmediate(weiter));
 
 function messzugang(t, adresse, stoerung = {}) {
-  const stand = { unterwegs: 0, haenger: [], geoeffnet: 0, geschlossen: 0, abfragen: 0, adressen: new Set() };
+  const stand = { unterwegs: 0, haenger: new Set(), geoeffnet: 0, geschlossen: 0, abfragen: 0, adressen: new Set() };
   const verbindungen = [];
   t.after(() => Promise.allSettled(verbindungen.map((verbindung) => verbindung.end())));
   let gezaehlt = false;
@@ -54,9 +58,10 @@ function messzugang(t, adresse, stoerung = {}) {
     const nummer = stand.geoeffnet;
     return {
       abfrage: (text, werte) => {
+        if (!MESSUNG.test(text)) return verfolge(() => verbindung.query(text, werte));
         stand.abfragen += 1;
         stand.verbindung = nummer;
-        return gestoert("abfrage", () => verbindung.query(text, werte));
+        return gestoert("abfrage", (stattdessen) => (stattdessen === undefined ? verbindung.query(text, werte) : verbindung.query(stattdessen)));
       },
       schliessen: () =>
         gestoert("schliessen", async () => {
@@ -69,11 +74,12 @@ function messzugang(t, adresse, stoerung = {}) {
     stand.adressen.add(ziel);
     return vorabFertig ? gestoert("oeffnen", oeffneMessung) : vorab(ziel);
   };
+  const arbeitet = () => stand.unterwegs > stand.haenger.size;
   const beruhigt = async () => {
     do {
-      while (stand.unterwegs > 0) await naechsteRunde();
+      while (arbeitet()) await naechsteRunde();
       await ruhe();
-    } while (stand.unterwegs > 0);
+    } while (arbeitet());
   };
   return { stand, optionen: { oeffneDatenbank, beruhigt } };
 }
@@ -170,7 +176,7 @@ test("Lastlauf Datenbank: in einer ruhigen Datenbank sind wartende Verbindungen,
   });
   const datenbank = teil(lauf, "datenbank");
   for (const name of ["verbindungenOffen", "verbindungenAktiv", "verbindungenWartend", "laengsteTransaktionS"]) assert.deepEqual(datenbank[name], inJederAblesung(0), name);
-  for (const name of ZAEHLER) assert.deepEqual(datenbank[name], { wert: 0 }, name);
+  for (const name of [...ZAEHLER, "gescheiterteAblesungen"]) assert.deepEqual(datenbank[name], { wert: 0 }, name);
   assert.deepEqual([lauf.ergebnis.gueltig, lauf.urteil], [true, GRUENES_URTEIL]);
 });
 
@@ -277,7 +283,53 @@ test("Lastlauf Datenbank: bricht die Verbindung mitten im Lauf ab, misst die nae
   const datenbank = teil(lauf, "datenbank");
   assert.deepEqual(datenbank.verbindungenOffen, { durchschnitt: 0, hoechst: 0, messungen: ABLESUNGEN - 1 });
   assert.deepEqual(datenbank.abgebrocheneTransaktionen, { wert: 2 });
+  assert.deepEqual(datenbank.gescheiterteAblesungen, { wert: 1 });
   assert.deepEqual(lauf.urteil, GRUENES_URTEIL);
+});
+
+for (const [name, scheitert, gescheitert] of [
+  ["am Ende des Laufs nicht mehr", ({ takt }) => takt >= 2, 3],
+  ["am Anfang des Laufs noch nicht", ({ takt }) => takt === 0, 1],
+]) {
+  test(`Lastlauf Datenbank: antwortet die Datenbank ${name}, sind Abbrueche und Deadlocks nicht gemessen statt zu niedrig, und Ergebnis und Tabelle nennen die gescheiterten Ablesungen`, async (t) => {
+    const adresse = await mitTabellen(t);
+    if (!adresse) return;
+    let lage = { takt: 0 };
+    const abfrage = async (_stand, weiter) => {
+      if (!scheitert(lage)) return weiter();
+      await brichAb(adresse, 1);
+      throw treiberfehler("ETIMEDOUT");
+    };
+    const waehrend = ({ takt }) => {
+      lage = { takt };
+    };
+    const lauf = await laufe(t, { ...messzugang(t, adresse, { abfrage }).optionen, waehrend });
+    const datenbank = teil(lauf, "datenbank");
+    nichtsGemessen(datenbank, ZAEHLER);
+    for (const zaehler of ZAEHLER) assert.equal(datenbank[zaehler].nichtGemessen, "datenbank_nicht_erreichbar", zaehler);
+    assert.deepEqual(datenbank.verbindungenOffen, { durchschnitt: 0, hoechst: 0, messungen: ABLESUNGEN - gescheitert }, "die gelungenen Ablesungen bleiben");
+    assert.deepEqual(datenbank.gescheiterteAblesungen, { wert: gescheitert });
+    nenntZahl(ressourcenTabelle(lauf.zusammenfassung).datenbank().fehler, gescheitert);
+    assert.deepEqual([lauf.ergebnis.gueltig, lauf.urteil], [true, GRUENES_URTEIL]);
+  });
+}
+
+test("Lastlauf Datenbank: laeuft eine zu langsame Abfrage der Messung auf dem Server weiter, zaehlt die naechste Ablesung sie nicht als Verbindung oder Transaktion der Anwendung", NOTBREMSE, async (t) => {
+  const adresse = await mitTabellen(t);
+  if (!adresse) return;
+  await mitAnderen(adresse, 1, async (anwendung) => {
+    const abfrage = (stand, weiter) => (stand.abfragen === 2 ? haengt(stand, weiter, weiter(LANGSAME_ABFRAGE)) : weiter());
+    const waehrend = async ({ takt }) => {
+      if (takt === 2) while ((await lies(anwendung, LANGSAME_LAEUFT)) === 0 && !t.signal.aborted) await naechsteRunde();
+    };
+    const fristLaeuftZwischenDenTaktenAb = [{ ms: TAKT_MS }, { ms: TAKT_MS / 2 }, { ms: TAKT_MS / 2 }];
+    const datenbank = teil(await laufe(t, { ...messzugang(t, adresse, { abfrage }).optionen, waehrend, abschnitte: fristLaeuftZwischenDenTaktenAb }), "datenbank");
+    const inDenDreiGelungenen = (wert) => ({ durchschnitt: wert, hoechst: wert, messungen: 3 });
+    assert.deepEqual(datenbank.verbindungenOffen, inDenDreiGelungenen(1), "nur die Verbindung der Anwendung ist offen");
+    assert.deepEqual(datenbank.verbindungenAktiv, inDenDreiGelungenen(0), "die Anwendung arbeitet nicht");
+    assert.deepEqual(datenbank.laengsteTransaktionS, inDenDreiGelungenen(0), "die Anwendung hat keine Transaktion offen");
+    assert.deepEqual(datenbank.gescheiterteAblesungen, { wert: 1 });
+  });
 });
 
 for (const [name, schritt, code] of [
@@ -293,6 +345,7 @@ for (const [name, schritt, code] of [
     const lauf = await laufe(t, messzugang(t, adresse, { [schritt]: () => Promise.reject(treiberfehler(code)) }).optionen);
     const datenbank = teil(lauf, "datenbank");
     nichtsGemessen(datenbank);
+    assert.deepEqual(datenbank.gescheiterteAblesungen, { wert: ABLESUNGEN });
     assert.deepEqual([lauf.ergebnis.gueltig, lauf.urteil, lauf.code], [true, GRUENES_URTEIL, 0]);
     const { nichtGemessen } = datenbank.verbindungenOffen;
     assert.match(nichtGemessen, /^datenbank_(nicht_erreichbar|fehler)$/);
@@ -325,7 +378,7 @@ async function laufeMitHaenger(t, { stand, optionen }) {
   const gestartet = laufe(t, { ...optionen, abschnitte: [], k6 }).then((ergebnis) => (lauf = ergebnis));
   while (!k6Fertig && !t.signal.aborted) await naechsteRunde();
   for (let vergangenMs = 0; lauf === undefined && !t.signal.aborted; ) {
-    if (vergangenMs < HOECHSTENS_LAENGER_MS && stand.haenger.length > 0) {
+    if (vergangenMs < HOECHSTENS_LAENGER_MS && stand.haenger.size > 0) {
       vergangenMs += UHR_SCHRITT_MS;
       t.mock.timers.tick(UHR_SCHRITT_MS);
     }
