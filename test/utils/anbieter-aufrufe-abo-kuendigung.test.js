@@ -11,6 +11,7 @@ import {
   BREVO_ABO_MESSUNG_SCHLUESSEL,
   STRIPE_ABO_MESSUNG_GEHEIMNIS,
   STRIPE_ABO_MESSUNG_SCHLUESSEL,
+  STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
 } from "../gemeinsam/erfundene-geheimnisse.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -48,6 +49,7 @@ const KONFIGURATION = {
   billing: {
     paymentEnabled: true,
     stripeWebhookSecret: STRIPE_ABO_MESSUNG_GEHEIMNIS,
+    stripePublishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
     stripeStarterPriceId: "price_starter",
     stripeNumberSetupPriceId: "price_einrichtung_rufnummer",
     stripeBusinessPriceId: "price_business",
@@ -62,7 +64,8 @@ const KONFIGURATION = {
 const ERFOLG = {
   "POST /v1/customers": { id: KUNDE },
   "GET /v1/checkout/sessions": { object: "list", data: [], has_more: false },
-  "POST /v1/checkout/sessions": { id: SITZUNG, url: "https://checkout.stripe.test/cs_abo" },
+  "POST /v1/checkout/sessions": { id: SITZUNG, client_secret: `${SITZUNG}_secret_erfunden` },
+  "GET /v1/subscriptions": { object: "list", data: [], has_more: false },
   "POST /v1/billing_portal/sessions": { url: "https://billing.stripe.test/p/session/test_portal" },
 };
 
@@ -71,7 +74,7 @@ const VORGAENGE = [
     vorgang: "checkout-abo-anlegen",
     ziel: "POST /v1/checkout/sessions",
     vorbereitung: {},
-    aufruf: ["POST", "/api/self-service/billing/setup-checkout", { plan: "starter" }],
+    aufruf: ["POST", "/api/self-service/billing/checkout-session", { plan: "starter" }],
   },
   {
     vorgang: "kundenportal-oeffnen",
@@ -83,7 +86,7 @@ const VORGAENGE = [
     vorgang: "checkout-offene-lesen",
     ziel: "GET /v1/checkout/sessions",
     vorbereitung: {},
-    aufruf: ["POST", "/api/self-service/billing/setup-checkout", { plan: "starter" }],
+    aufruf: ["POST", "/api/self-service/billing/checkout-session", { plan: "starter" }],
   },
 ];
 
