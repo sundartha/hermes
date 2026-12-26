@@ -10,14 +10,16 @@ export async function starteGelingendesZusammenfassungsModell(zusammenfassung) {
     anfrage.on("data", (teil) => teile.push(teil));
     anfrage.on("end", () => {
       anfragen += 1;
-      gelesen.push(Buffer.concat(teile).toString());
+      const rumpf = Buffer.concat(teile).toString();
+      gelesen.push(rumpf);
+      const summary = typeof zusammenfassung === "function" ? zusammenfassung(rumpf) : zusammenfassung;
       antwort.writeHead(HTTP_OK, { "content-type": "application/json" });
       antwort.end(JSON.stringify({
         id: "msg_zusammenfassung",
         type: "message",
         role: "assistant",
         model: "claude-haiku-4-5",
-        content: [{ type: "text", text: JSON.stringify({ summary: zusammenfassung, actionItems: [], objective_achieved: true }) }],
+        content: [{ type: "text", text: JSON.stringify({ summary, actionItems: [], objective_achieved: true }) }],
         stop_reason: "end_turn",
         stop_sequence: null,
         usage: { input_tokens: 5, output_tokens: 5 },

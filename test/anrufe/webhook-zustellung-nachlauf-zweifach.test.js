@@ -16,6 +16,7 @@ import { WEBHOOK_ZUSTELLUNG_SECRET } from "./zwei-instanzen-postgres.js";
 import { BOOTSTRAP_TENANT_ID, warteBis } from "../pg-helpers.js";
 
 const HTTP_OK = 200;
+const HTTP_NICHT_ERREICHBAR = 503;
 const ANRUF = "call_nachlauf1";
 const ANRUF_OFFEN = "call_nachlauf2";
 const KONVERSATION = "conv_nachlauf1";
@@ -38,7 +39,6 @@ const OFFENE_TRANSAKTIONEN_SQL = `SELECT count(*)::int AS anzahl FROM pg_stat_ac
   WHERE datname = current_database() AND state LIKE 'idle in transaction%'`;
 const ANSPRUCH_SPERRE_SQL = `CREATE FUNCTION anspruch_sperre() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'gesperrt'; END $$ LANGUAGE plpgsql;
   CREATE TRIGGER anspruch_sperre BEFORE UPDATE ON call FOR EACH STATEMENT EXECUTE FUNCTION anspruch_sperre()`;
-const GRUND_FRIST = "[webhook-zustellung] nachlauf_anspruch grund=frist";
 const GRUND_FEHLER = "[webhook-zustellung] nachlauf_anspruch grund=fehler";
 const EL_UMGEBUNG = {
   ELEVENLABS_OUTBOUND_ENABLED: "true",
@@ -203,7 +203,7 @@ test("Zweite Zustellung nach dem Start auf der anderen Instanz startet keinen zw
   });
 });
 
-test("Hängt die Datenbank beim Beanspruchen, startet der Nachlauf trotzdem und der Anruf bricht nicht ab", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Hängt die Datenbank beim Beanspruchen, bekommt Telnyx 503, und die nächste Zustellung startet den Nachlauf genau einmal", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitGebundenemAnruf(t, { ueberRelais: true }, async ({ signer, relais }) => {
     const anspruch = anspruchAnhalten(relais);
     const mitschnitt = await starteAnweisungsMitschnitt(relais.adresse, anspruch);
@@ -211,10 +211,13 @@ test("Hängt die Datenbank beim Beanspruchen, startet der Nachlauf trotzdem und 
     const a = await starteHermesAufEchtemPostgres(mitschnitt.adresse, anspruchsUmgebung(signer, anbieter));
     try {
       anspruch.scharf();
-      assert.equal(await senden(a, signierterEndstatus(signer, "a")), HTTP_OK);
+      assert.equal(await senden(a, signierterEndstatus(signer, "a")), HTTP_NICHT_ERREICHBAR);
+      assert.deepEqual(nachlaufZeilen(a), []);
+      relais.fortsetzen();
+      await relais.abwarten();
+      assert.equal(await senden(a, signierterEndstatus(signer, "b")), HTTP_OK);
       const zaehle = await nachlaufImLog(t, [a]);
       assert.equal(zaehle(), EINMAL);
-      assert.ok(a.stdout.includes(GRUND_FRIST), a.stdout);
     } finally {
       relais.fortsetzen();
       await a.stop();
@@ -224,14 +227,16 @@ test("Hängt die Datenbank beim Beanspruchen, startet der Nachlauf trotzdem und 
   });
 });
 
-test("Schlägt das Beanspruchen in der Datenbank fehl, startet der Nachlauf trotzdem", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Schlägt das Beanspruchen in der Datenbank fehl, bekommt Telnyx 503, und die nächste Zustellung startet den Nachlauf genau einmal", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitGebundenemAnruf(t, {}, async ({ sql, signer, starte }) => {
     const a = await starte();
     await sql(SPERRE_SQL);
-    assert.equal(await senden(a, signierterEndstatus(signer, "a")), HTTP_OK);
+    assert.equal(await senden(a, signierterEndstatus(signer, "a")), HTTP_NICHT_ERREICHBAR);
+    assert.deepEqual(nachlaufZeilen(a), []);
+    await sql("DROP TRIGGER nachlauf_sperre ON call");
+    assert.equal(await senden(a, signierterEndstatus(signer, "b")), HTTP_OK);
     const zaehle = await nachlaufImLog(t, [a]);
     assert.equal(zaehle(), EINMAL);
-    assert.ok(a.stdout.includes(GRUND_FEHLER), a.stdout);
   });
 });
 
@@ -253,9 +258,7 @@ test("Nach fehlgeschlagenem Beanspruchen bleibt keine offene Transaktion zurück
   await mitGebundenemAnruf(t, {}, async ({ sql, signer, starte, warten }) => {
     const a = await starte();
     await sql(SPERRE_SQL);
-    await senden(a, signierterEndstatus(signer, "a"));
-    await nachlaufImLog(t, [a]);
-    assert.ok(a.stdout.includes(GRUND_FEHLER), a.stdout);
+    assert.equal(await senden(a, signierterEndstatus(signer, "a")), HTTP_NICHT_ERREICHBAR);
     assert.ok(await keineOffeneTransaktion(warten, a, sql));
   });
 });
@@ -330,9 +333,7 @@ test("Bekommt das Beanspruchen die Verbindung erst nach Ablauf der Frist, setzt 
     const a = await starteHermesAufEchtemPostgres(mitschnitt.adresse, anspruchsUmgebung(signer, anbieter));
     try {
       anspruch.scharf();
-      assert.equal(await senden(a, signierterEndstatus(signer, "a")), HTTP_OK);
-      await nachlaufImLog(t, [a]);
-      assert.ok(a.stdout.includes(GRUND_FRIST), a.stdout);
+      assert.equal(await senden(a, signierterEndstatus(signer, "a")), HTTP_NICHT_ERREICHBAR);
       relais.fortsetzen();
       await relais.abwarten();
       await zaun({ warten, sql, signer }, [a]);
@@ -369,10 +370,7 @@ async function nachFristEingeordnet(t, { sql, signer, relais, warten }, pruefe) 
     schritt(t, "Vorwärmen");
     await poolVorwaermen({ warten, sql, signer }, a);
     anspruch.scharf();
-    assert.equal(await senden(a, signierterEndstatus(signer, "a")), HTTP_OK);
-    schritt(t, "Nachlauf im Log");
-    await nachlaufImLog(t, [a]);
-    assert.ok(a.stdout.includes(GRUND_FRIST), a.stdout);
+    assert.equal(await senden(a, signierterEndstatus(signer, "a")), HTTP_NICHT_ERREICHBAR);
     const vorher = mitschnitt.verbindungen().map((anweisungen) => anweisungen.length);
     const gehalten = gehalteneBeginne(mitschnitt);
     schritt(t, "Fortsetzen/Abwarten");
