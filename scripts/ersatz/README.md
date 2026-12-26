@@ -134,7 +134,7 @@ Vor jeder Art und vor dem Bestand liest der Lauf die Zahl der laufenden Instanze
 - `ART=<art> node scripts/last/modus.mjs last` stellt den Lastmodus der Art her: Gruppe `staging-last` und das Soll der Art. Es braucht dieselben Zugänge wie der Lastlauf.
 - `node scripts/last/modus.mjs normal` stellt den Normalmodus her: Gruppe `staging-echt`, eine Instanz und die Werte aus `render-staging.yaml`. Es braucht `RENDER_API_KEY`, `STAGING_STATUS_TOKEN` und `GITHUB_SHA`.
 
-Der Ablauf „Lasttest“ ruft beides selbst auf (siehe „Reihe gegen Staging“), der Ablauf „staging“ ruft `normal` auf, bevor er baut und prüft. Vor dem Bestand auf Staging und vor einer Art, die von Hand läuft, startet es jemand selbst, danach `normal`.
+Der Ablauf „Lasttest“ ruft beides selbst auf (siehe „Reihe gegen Staging“), der Ablauf „staging“ ruft `normal` auf, bevor er baut und prüft. Last gegen Staging startet nur über den Ablauf „Lasttest“, weil nur er Staging belegt: Sonst kann „staging“ mitten in der Last auf echte Telefonie umstellen. Nur vor dem Bestand auf Staging startet jemand `last` selbst, danach `normal`.
 
 Auf dem Staging-Hermes muss `LOGIN_RATE_LIMIT_PER_MIN` (Quelle: `src/konfiguration/rohwerte-auth.ts`) höher stehen als das Doppelte der höchsten Kundenrate je Minute der gewählten Art (Quelle: `scripts/last/arten.mjs`): Jeder Kunde schickt zwei `/auth`-Anfragen von derselben Adresse (Start und Rückleitung des Logins), jeder Web-Besuch noch einmal zwei (die Besuche steigen mit der Zahl der angelegten Kunden, Anteil: `ANTEILE` in `scripts/last/arten.mjs`), dazu kommt die eine Vorabprüfung. In `spitze` melden sich außerdem die Neukunden der Welle (Szenario `neukunden`) zugleich an. Sonst endet jeder Kunde über der Grenze mit `login_begrenzt`.
 
@@ -163,11 +163,11 @@ Mit `bestand` (`S1`, `S2` oder `S3`, ohne Angabe `ohne`) beginnen beide Seiten m
 - Gibt es keines, endet der Vergleich vor dem ersten Aufbau: Zuerst muss der Ablauf „Bestand“ für diese Stufe laufen. Antwortet GitHub nicht, nennt er diesen Grund. Geladen wird mit `gh`, auf dem eigenen Rechner also mit der eigenen Anmeldung.
 - Nach dem Start gleicht Hermes jede Nummer einzeln bei ElevenLabs ab. Die Last beginnt erst, wenn der Ersatz-Server auf beiden Seiten 10 Sekunden lang keine solche Abfrage mehr bekam (`nummernabfragen` in `GET /status`). Dauert das länger als 15 Minuten, endet der Vergleich rot und nennt die Seite.
 
-Jede Nacht um 1:23 Uhr UTC startet der Ablauf von selbst ohne Angaben. Rot endet er, wenn der neue Stand mehr Fehler, verlorene oder abgelehnte Anrufe hat als der alte (es zählt die Anzahl, nicht die Quote), wenn sich das nicht vergleichen lässt oder wenn der Vergleich selbst scheitert. Ist der neue Stand nur langsamer, steht das im ersten Satz des Berichts, und der Lauf bleibt grün.
+Jede Nacht um 1:23 Uhr UTC startet der Vergleich von selbst ohne Angaben. Rot endet er, wenn der neue Stand mehr Fehler, verlorene oder abgelehnte Anrufe hat als der alte (es zählt die Anzahl, nicht die Quote), wenn sich das nicht vergleichen lässt oder wenn der Vergleich selbst scheitert. Ist der neue Stand nur langsamer, steht das im ersten Satz des Berichts, und der Lauf bleibt grün.
 
 ### Reihe gegen Staging
 
-`nacht` und `voll` fahren mehrere Arten nacheinander (`scripts/last/reihe.mjs`), eine einzelne Art läuft nach `kurz`. Alle messen den Commit des Laufs. Endet `kurz` nicht grün, startet keine weitere Art; nach jeder anderen Art geht es weiter, auch wenn sie rot ist.
+`nacht` und `voll` fahren mehrere Arten nacheinander (`scripts/last/reihe.mjs`), eine einzelne Art läuft nach `kurz`. Alle messen den Commit des Laufs. `nacht` startet jede Nacht um 22:41 Uhr UTC von selbst, damit sie auch mit ausgeschöpften Fristen vor dem Nachtlauf von „staging“ fertig ist. Endet `kurz` nicht grün, startet keine weitere Art; nach jeder anderen Art geht es weiter, auch wenn sie rot ist.
 
 Jede Art legt ihr Ergebnis als Artefakt `lasttest-<art>` ab: `ergebnis.json` mit Art, Commit und den Werten aus dem Protokoll (darunter `stand`: Server-Plan, Instanzen und Datenbank-Plan von Staging vor der Messung) oder dem Grund des Abbruchs (`abbruch`), bei `stress` dazu `kapazitaetskurve.json`. Hat die Art ein Ergebnis, liegt daneben `verlauf.json` mit der Kurzfassung des Verlaufs oder dem Grund, warum er fehlt. Die Werte der Zugänge sind darin geschwärzt, weil Artefakte öffentlich sind.
 
