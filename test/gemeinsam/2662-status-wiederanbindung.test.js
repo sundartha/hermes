@@ -14,9 +14,8 @@ const UNBEKANNTE_CALL_ID = "call_gibt_es_nicht_2662";
 const IMMER = Number.POSITIVE_INFINITY;
 const KEINMAL = 0;
 const EINMAL = 1;
-const ZWEIMAL = 2;
-const DREIMAL = 3;
 const HTTP_OK = 200;
+const HTTP_NICHT_ERREICHBAR = 503;
 const ZEITGRENZE_MS = 120_000;
 const RUHE_DURCHLAEUFE = 5;
 const KURZE_HOECHSTDAUER_S = 8;
@@ -114,43 +113,33 @@ const ruhe = async () => {
   for (let i = 0; i < RUHE_DURCHLAEUFE; i += 1) await new Promise((resolve) => setImmediate(resolve));
 };
 
-test("2662 Kriterium 1: Pool weist einmal ab, dann gelingt es -> 200 und Anruf ist beendet", { timeout: ZEITGRENZE_MS }, async (t) => {
+async function beendetDieNaechsteZustellung(callId) {
+  assert.equal((await postStatus(callId, "completed")).status, HTTP_OK);
+  const zeile = await zeileVon(callId);
+  assert.equal(zeile.status, "completed", "mit der 200 ist das Ende gespeichert");
+  assert.ok(zeile.ended_at, "endedAt gesetzt");
+}
+
+test("2662 Kriterium 1: Pool weist einmal ab -> 200 nur mit gespeichertem Ende, sonst 503, und die naechste Zustellung beendet den Anruf", { timeout: ZEITGRENZE_MS }, async () => {
   const callId = await aktiverAnrufDerAnderenInstanz();
   poolWeistAb(EINMAL);
-  const antwort = await postStatus(callId, "completed");
-  assert.equal(antwort.status, HTTP_OK);
-  await warteBisZustand(t, async () => (await zeileVon(callId))?.status === "completed");
-  assert.ok((await zeileVon(callId)).ended_at, "endedAt gesetzt");
+  const { status } = await postStatus(callId, "completed");
+  const beendet = (await zeileVon(callId)).status === "completed";
+  assert.equal(status, beendet ? HTTP_OK : HTTP_NICHT_ERREICHBAR);
+  await beendetDieNaechsteZustellung(callId);
 });
 
-test("2662 Kriterium 2: genau eine Fehlschlag-Zeile mit versuch=1, kein Verwerfen", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("2662 Kriterium 3: Pool weist immer ab -> 503, der Anruf laeuft weiter, und die naechste Zustellung beendet ihn", { timeout: ZEITGRENZE_MS }, async () => {
   const callId = await aktiverAnrufDerAnderenInstanz();
-  const zeilen = neueZeilen();
-  poolWeistAb(ZWEIMAL);
-  await postStatus(callId, "completed");
-  await warteBisZustand(t, async () => (await zeileVon(callId))?.status === "completed");
-  const fehlschlaege = zeilen(FEHLGESCHLAGEN_LOG);
-  assert.equal(fehlschlaege.length, EINMAL);
-  assert.match(fehlschlaege[0], new RegExp(`callId=${callId}, versuch=1/3`));
-  assert.equal(zeilen(VERWORFEN_LOG).length, KEINMAL);
-});
-
-test("2662 Kriterium 3: Pool weist immer ab -> 200, genau 3 Versuche, genau eine Verwerfen-Zeile mit callId", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const callId = await aktiverAnrufDerAnderenInstanz();
-  const zeilen = neueZeilen();
   poolWeistAb(IMMER);
   try {
-    const antwort = await postStatus(callId, "completed");
-    assert.equal(antwort.status, HTTP_OK);
-    await warteBisZustand(t, () => zeilen(VERWORFEN_LOG).length > 0);
+    assert.equal((await postStatus(callId, "completed")).status, HTTP_NICHT_ERREICHBAR);
   } finally {
     poolWeistAb(KEINMAL);
   }
-  await ruhe();
-  assert.equal(zeilen(ANBINDEN_FEHLER_LOG).length, DREIMAL);
-  assert.equal(zeilen(FEHLGESCHLAGEN_LOG).length, DREIMAL);
-  assert.deepEqual(zeilen(VERWORFEN_LOG), [`${VERWORFEN_LOG} (callId=${callId})`]);
+  assert.equal((await zeileVon(callId)).status, "active");
   assert.equal(store.anrufHierBewacht(callId), false, "der Anruf wurde nicht angebunden");
+  await beendetDieNaechsteZustellung(callId);
 });
 
 test("2662 Kriterium 4: unbekannte callId bei gesundem Pool -> genau 1 Versuch, keine Wiederholung", { timeout: ZEITGRENZE_MS }, async (t) => {

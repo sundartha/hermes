@@ -360,11 +360,6 @@ function behandleNachArt({ args, behandle, auflegen, vorspannZustand, now }: { a
   return undefined;
 }
 
-async function bestaetigeAufgelegt(auflegen: LeitungAuflegen, { call, ereignis }: Anfrage): Promise<void> {
-  if (ereignis.ereignis !== CALL_CONTROL_EREIGNIS.AUFGELEGT || !ereignis.callControlId) return;
-  await auflegen.bestaetige(ereignis.callControlId).catch(fehlerMelder("bestaetigung", call.id));
-}
-
 const gelesenOder = <T>(gelesen: Anruf | null, ersatz: T): Anruf | T => gelesen ?? ersatz;
 
 async function zumAuflegen(store: Speicher, call: Bezug): Promise<Bezug> {
@@ -484,5 +479,5 @@ export function makeVorspannAblauf({
     }
   }
 
-  return { pruefe: async ({ call }) => pruefeWahl({ call: await aktuellFuerWahl(store, call), ausgehendGesperrt }), waehle, beiFrist: beiVorspannFristVon({ store, inboundBridges, now, ladeZustand, beineAuf: (call, zustand) => legeBeideBeineAufMitUhr({ call, zustand }), beiKlingel: klingelfrist }), behandle: (args) => (args.endeUm === undefined ? bestaetigeAufgelegt(auflegen, args) : Promise.resolve()).then(() => behandleNachArt({ args, behandle, auflegen, vorspannZustand, now })), gesagterText: (callId, tenantId) => vorspannZustand.leseText({ tenantId, callId }) };
+  return { pruefe: async ({ call }) => pruefeWahl({ call: await aktuellFuerWahl(store, call), ausgehendGesperrt }), waehle, beiFrist: beiVorspannFristVon({ store, inboundBridges, now, ladeZustand, beineAuf: (call, zustand) => legeBeideBeineAufMitUhr({ call, zustand }), beiKlingel: klingelfrist }), behandle: async (args) => behandleNachArt({ args, behandle, auflegen, vorspannZustand, now }), gesagterText: (callId, tenantId) => vorspannZustand.leseText({ tenantId, callId }) };
 }

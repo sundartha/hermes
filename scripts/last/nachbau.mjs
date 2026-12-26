@@ -1,9 +1,10 @@
-import { execFile, spawn } from "node:child_process";
+import { execFile } from "node:child_process";
 import { randomBytes, randomInt } from "node:crypto";
 import { once } from "node:events";
-import { existsSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { existsSync, writeFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { createServer } from "node:net";
+import { constants } from "node:os";
 import { join, resolve } from "node:path";
 import { platform } from "node:process";
 import { setTimeout as warte } from "node:timers/promises";
@@ -11,13 +12,13 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs, promisify } from "node:util";
 
 import { mitVerbindung } from "../../test/gemeinsam/echtes-postgres.js";
-import { ERSATZ_WERTE_LASTLAUF, waehleArt } from "./arten.mjs";
+import { anrufProfil, ART_STRESS, ERSATZ_WERTE_LASTLAUF, waehleArt, wechselPlan } from "./arten.mjs";
 import { laufeMitDateien } from "./lauf.mjs";
-import { containerNamen, entferneContainer, letzteZeilen, pruefeDocker, starteHermes, startePostgres, WEB_ORDNER } from "./nachbau-container.mjs";
-import { ERSATZ_ZUGANG, ersatzEinstellungen, hermesEinstellungen } from "./nachbau-einstellungen.mjs";
+import { containerNamen, containerTeil, entferneContainer, pruefeDocker, starteHermes, startePostgres, WEB_ORDNER } from "./nachbau-container.mjs";
+import { ERSATZ_ZUGANG, hermesEinstellungen } from "./nachbau-einstellungen.mjs";
+import { starteErsatz } from "./nachbau-ersatz.mjs";
 import { baueKonfiguration, stelleErsatzEin } from "./staging.mjs";
 
-const WURZEL = fileURLToPath(new URL("../..", import.meta.url));
 const WEB_QUELLE = fileURLToPath(new URL("./nachbau-web", import.meta.url));
 const CGROUP_V2 = "/sys/fs/cgroup/cgroup.controllers";
 const ERSTER_PORT = 20_000;
@@ -26,26 +27,32 @@ const PORT_BELEGT = "EADDRINUSE";
 const KENNUNG_BYTES = 6;
 const POSTGRES_FRIST_MS = 60_000;
 const HERMES_FRIST_MS = 120_000;
+const ERSATZ_FRIST_MS = 30_000;
 const ABFRAGE_FRIST_MS = 5000;
 const TAKT_MS = 500;
 const MS_JE_SEKUNDE = 1000;
 const EXIT_ROT = 1;
+const EXIT_SIGNAL_AB = 128;
+const ABBRUCH_SIGNALE = ["SIGINT", "SIGTERM"];
 const ARGUMENTE_AB = 2;
 const JSON_EINRUECKUNG = 2;
-const ERSATZ_LAUSCHT = /^\[ersatz\] lauscht auf (\d+)\r?\n/m;
 const DATENBANK = "hermes";
 const ANRUFE_SQL = "SELECT count(*)::int AS zahl FROM call";
 
 const fuehreAus = promisify(execFile);
 
-async function pruefeRechner() {
+async function pruefeRechner(signal) {
   if (platform !== "linux" || !existsSync(CGROUP_V2)) throw new Error("Der Nachbau läuft nur unter Linux mit Docker und cgroup v2");
-  await pruefeDocker();
+  await pruefeDocker({ signal });
 }
 
 async function leseStand(verzeichnis) {
-  const { stdout } = await fuehreAus("git", ["-C", verzeichnis, "rev-parse", "HEAD"]);
-  const nodeVersion = await readFile(join(verzeichnis, ".nvmrc"), "utf8");
+  const { stdout } = await fuehreAus("git", ["-C", verzeichnis, "rev-parse", "HEAD"]).catch((fehler) => {
+    throw new Error(`${verzeichnis} ist kein Git-Stand (${fehler.stderr?.trim() || fehler.message})`, { cause: fehler });
+  });
+  const nodeVersion = await readFile(join(verzeichnis, ".nvmrc"), "utf8").catch((fehler) => {
+    throw new Error(`In ${verzeichnis} lässt sich .nvmrc nicht lesen (${fehler.message})`, { cause: fehler });
+  });
   return { commit: stdout.trim(), nodeVersion: nodeVersion.trim() };
 }
 
@@ -68,17 +75,36 @@ async function zweiFreiePorts() {
   return ports;
 }
 
-async function warteBisBereit({ teil, container, fristMs, pruefe }) {
+async function meldung(teil, was) {
+  return `${teil.name} ${was}. Letzte Protokollzeilen:\n${await teil.protokoll()}`;
+}
+
+async function warteBisBereit(teil, { fristMs, pruefe, signal }) {
   const frist = Date.now() + fristMs;
   for (;;) {
+    signal.throwIfAborted();
+    if (!(await teil.laeuft())) throw new Error(await meldung(teil, "ist beim Start ausgefallen"));
     try {
       return await pruefe();
     } catch (fehler) {
-      if (Date.now() > frist) {
-        throw new Error(`${teil} ist nach ${fristMs / MS_JE_SEKUNDE} s nicht bereit (${fehler.message}). Letzte Protokollzeilen:\n${await letzteZeilen(container)}`, { cause: fehler });
-      }
+      if (Date.now() > frist) throw new Error(await meldung(teil, `ist nach ${fristMs / MS_JE_SEKUNDE} s nicht bereit (${fehler.message})`), { cause: fehler });
     }
-    await warte(TAKT_MS);
+    await warte(TAKT_MS, undefined, { signal });
+  }
+}
+
+async function starteContainerTeil(teil, starte, bereit) {
+  try {
+    await starte();
+  } catch (fehler) {
+    throw new Error(`${teil.name} startet nicht (${fehler.message})`, { cause: fehler });
+  }
+  await warteBisBereit(teil, bereit);
+}
+
+async function pruefeObAllesLaeuft(teile) {
+  for (const teil of teile) {
+    if (!(await teil.laeuft())) throw new Error(await meldung(teil, "ist während der Last ausgefallen"));
   }
 }
 
@@ -89,68 +115,52 @@ function legeDatenbankAn(postgres) {
   });
 }
 
-async function hole(adresse) {
-  const antwort = await fetch(adresse, { signal: AbortSignal.timeout(ABFRAGE_FRIST_MS) });
+async function hole(adresse, signal) {
+  const antwort = await fetch(adresse, { signal: AbortSignal.any([signal, AbortSignal.timeout(ABFRAGE_FRIST_MS)]) });
   const text = await antwort.text();
   if (!antwort.ok) throw new Error(`${adresse} antwortet mit HTTP ${antwort.status}`);
   return text;
 }
 
-function starteErsatz(hermes) {
-  return spawn(process.execPath, [join(WURZEL, "scripts/ersatz/server.mjs")], {
-    cwd: WURZEL,
-    env: ersatzEinstellungen({ hermes }),
-    stdio: ["ignore", "pipe", "inherit"],
-  });
-}
-
-function adresseVomErsatz(prozess) {
-  return new Promise((fertig, fehler) => {
-    let ausgabe = "";
-    prozess.stdout.setEncoding("utf8").on("data", (teil) => {
-      ausgabe += teil;
-      const port = ERSATZ_LAUSCHT.exec(ausgabe)?.[1];
-      if (port === undefined) return;
-      prozess.stdout.removeAllListeners("data").resume();
-      fertig(`http://127.0.0.1:${port}`);
-    });
-    prozess.once("error", fehler);
-    prozess.once("close", (code) => fehler(new Error(`Der Ersatz-Server endete beim Start mit ${code}`)));
-  });
-}
-
-async function beendeProzess(prozess) {
-  if (prozess === undefined || prozess.exitCode !== null || prozess.signalCode !== null) return;
-  const ende = once(prozess, "close");
-  prozess.kill();
-  await ende;
-}
-
-export async function baueAb({ kennung, ersatzProzess }) {
+export async function baueAb({ kennung, ersatzServer }) {
   try {
     await entferneContainer(kennung);
   } finally {
-    await beendeProzess(ersatzProzess);
+    await ersatzServer?.beende();
   }
 }
 
-async function starteDatenbank({ kennung, container }, port) {
-  const postgres = `postgres://postgres@127.0.0.1:${port}/postgres`;
-  await startePostgres({ kennung, port });
-  await warteBisBereit({ teil: "Postgres", container: container.postgres, fristMs: POSTGRES_FRIST_MS, pruefe: () => mitVerbindung(postgres, () => undefined) });
-  await legeDatenbankAn(postgres);
+async function baueNachFehlerAb(aufbau) {
+  await baueAb(aufbau).catch((fehler) => console.error(`Abbau des Nachbaus gescheitert: ${fehler.message}`));
 }
 
-async function starteStand({ kennung, container, hermes, ersatz, commit }, { verzeichnis, nodeVersion, postgresPort }) {
-  const telnyxSchluessel = (await hole(`${ersatz}/ersatz/telnyx-schluessel`)).trim();
+async function starteDatenbank({ kennung, container }, { port, signal }) {
+  const postgres = `postgres://postgres@127.0.0.1:${port}/postgres`;
+  const teil = containerTeil("Postgres", container.postgres);
+  await starteContainerTeil(teil, () => startePostgres({ kennung, port, signal }), {
+    fristMs: POSTGRES_FRIST_MS,
+    pruefe: () => mitVerbindung(postgres, () => undefined),
+    signal,
+  });
+  await legeDatenbankAn(postgres);
+  return teil;
+}
+
+async function starteStand({ kennung, container, hermes, ersatz, commit }, { verzeichnis, nodeVersion, postgresPort, signal }) {
+  const telnyxSchluessel = (await hole(`${ersatz}/ersatz/telnyx-schluessel`, signal)).trim();
   const datenbank = `postgres://${DATENBANK}@127.0.0.1:${postgresPort}/${DATENBANK}`;
   const umgebung = hermesEinstellungen({ hermes, ersatz, telnyxSchluessel, datenbank, commit, webOrdner: WEB_ORDNER });
-  await starteHermes({ kennung, verzeichnis, nodeVersion, webQuelle: WEB_QUELLE, umgebung });
-  await warteBisBereit({ teil: "Hermes", container: container.hermes, fristMs: HERMES_FRIST_MS, pruefe: () => hole(`${hermes}/healthz`) });
+  const teil = containerTeil("Hermes", container.hermes);
+  await starteContainerTeil(teil, () => starteHermes({ kennung, verzeichnis, nodeVersion, webQuelle: WEB_QUELLE, umgebung, signal }), {
+    fristMs: HERMES_FRIST_MS,
+    pruefe: () => hole(`${hermes}/healthz`, signal),
+    signal,
+  });
+  return teil;
 }
 
-export async function starteAufbau({ verzeichnis }) {
-  await pruefeRechner();
+export async function starteAufbau({ verzeichnis, signal = new AbortController().signal }) {
+  await pruefeRechner(signal);
   const stand = resolve(verzeichnis);
   const { commit, nodeVersion } = await leseStand(stand);
   const [hermesPort, postgresPort] = await zweiFreiePorts();
@@ -163,15 +173,15 @@ export async function starteAufbau({ verzeichnis }) {
     ersatzZugang: ERSATZ_ZUGANG,
     datenbank: `postgres://postgres@127.0.0.1:${postgresPort}/${DATENBANK}`,
   };
-  let ersatzProzess;
+  let ersatzServer;
   try {
-    await starteDatenbank(grundlage, postgresPort);
-    ersatzProzess = starteErsatz(grundlage.hermes);
-    const aufbau = { ...grundlage, ersatzProzess, ersatz: await adresseVomErsatz(ersatzProzess) };
-    await starteStand(aufbau, { verzeichnis: stand, nodeVersion, postgresPort });
-    return aufbau;
+    const postgresTeil = await starteDatenbank(grundlage, { port: postgresPort, signal });
+    ersatzServer = starteErsatz(grundlage.hermes);
+    const ersatz = await warteBisBereit(ersatzServer, { fristMs: ERSATZ_FRIST_MS, pruefe: ersatzServer.adresse, signal });
+    const hermesTeil = await starteStand({ ...grundlage, ersatz }, { verzeichnis: stand, nodeVersion, postgresPort, signal });
+    return { ...grundlage, ersatz, ersatzServer, teile: [postgresTeil, ersatzServer, hermesTeil] };
   } catch (fehler) {
-    await baueAb({ kennung, ersatzProzess }).catch((beimAbbau) => console.error(`Abbau des Nachbaus gescheitert: ${beimAbbau.message}`));
+    await baueNachFehlerAb({ kennung, ersatzServer });
     throw fehler;
   }
 }
@@ -181,15 +191,30 @@ async function zaehleAnrufe({ datenbank }) {
   return rows[0].zahl;
 }
 
-export async function messeLast(aufbau, { art, k6Befehl = ["k6"] }) {
-  const { hermes, ersatz, ersatzZugang, commit } = aufbau;
-  const konfiguration = baueKonfiguration({ basis: hermes, werte: { ersatzZugang }, art: waehleArt(art), ersatz });
+function waehleNachbauArt(art) {
+  const name = waehleArt(art);
+  if (name === ART_STRESS || wechselPlan(name) !== undefined || anrufProfil(name).grenzen) {
+    throw new Error(`Die Art ${name} kann nur der Staging-Lastlauf fahren, nicht der Nachbau`);
+  }
+  return name;
+}
+
+export async function messeLast(aufbau, { art, k6Befehl = ["k6"], signal = new AbortController().signal }) {
+  const { hermes, ersatz, ersatzZugang, commit, teile } = aufbau;
+  const konfiguration = baueKonfiguration({ basis: hermes, werte: { ersatzZugang }, art: waehleNachbauArt(art), ersatz });
   await stelleErsatzEin({ abfrage: fetch, ersatz, zugang: ersatzZugang, werte: ERSATZ_WERTE_LASTLAUF });
   const anrufeVorher = await zaehleAnrufe(aufbau);
   const beginn = Date.now();
-  const ergebnis = await laufeMitDateien(k6Befehl, { ...konfiguration, aufrufkennung: String(beginn) });
+  let ergebnis;
+  try {
+    ergebnis = await laufeMitDateien(k6Befehl, { ...konfiguration, aufrufkennung: String(beginn) }, { signal });
+  } finally {
+    await pruefeObAllesLaeuft(teile);
+  }
   const dauerS = (Date.now() - beginn) / MS_JE_SEKUNDE;
-  return { ...ergebnis, commit, anrufe: (await zaehleAnrufe(aufbau)) - anrufeVorher, dauerS };
+  const anrufe = (await zaehleAnrufe(aufbau)) - anrufeVorher;
+  signal.throwIfAborted();
+  return { ...ergebnis, commit, anrufe, dauerS };
 }
 
 function leseArgumente(argumente) {
@@ -198,25 +223,42 @@ function leseArgumente(argumente) {
   for (const name of ["verzeichnis", "art", "ergebnis"]) {
     if (!values[name]) throw new Error(`--${name} fehlt. Aufruf: nachbau.mjs --verzeichnis <Stand> --art vergleich --ergebnis <Datei> [-- <k6-Befehl>]`);
   }
-  return { ...values, art: waehleArt(values.art), k6Befehl: positionals.length > 0 ? positionals : undefined };
+  return { ...values, art: waehleNachbauArt(values.art), k6Befehl: positionals.length > 0 ? positionals : undefined };
 }
 
-async function main(argumente) {
+async function main(argumente, signal) {
   const { verzeichnis, art, ergebnis, k6Befehl } = leseArgumente(argumente);
-  const aufbau = await starteAufbau({ verzeichnis });
+  const aufbau = await starteAufbau({ verzeichnis, signal });
+  let messung;
   try {
-    await writeFile(ergebnis, `${JSON.stringify(await messeLast(aufbau, { art, k6Befehl }), null, JSON_EINRUECKUNG)}\n`);
-  } finally {
-    await baueAb(aufbau);
+    messung = await messeLast(aufbau, { art, k6Befehl, signal });
+  } catch (fehler) {
+    await baueNachFehlerAb(aufbau);
+    throw fehler;
+  }
+  await baueAb(aufbau);
+  signal.throwIfAborted();
+  writeFileSync(ergebnis, `${JSON.stringify(messung, null, JSON_EINRUECKUNG)}\n`);
+}
+
+function abbruchBeiSignal() {
+  const abbruch = new AbortController();
+  for (const name of ABBRUCH_SIGNALE) {
+    process.on(name, () => abbruch.abort(Object.assign(new Error(`Nachbau durch ${name} abgebrochen`), { exitCode: EXIT_SIGNAL_AB + constants.signals[name] })));
+  }
+  return abbruch.signal;
+}
+
+async function starteAlsProgramm() {
+  const signal = abbruchBeiSignal();
+  try {
+    await main(process.argv.slice(ARGUMENTE_AB), signal);
+    process.exit(0);
+  } catch (fehler) {
+    const grund = signal.aborted ? signal.reason : fehler;
+    console.error(grund.message);
+    process.exit(grund.exitCode ?? EXIT_ROT);
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  main(process.argv.slice(ARGUMENTE_AB)).then(
-    () => process.exit(0),
-    (fehler) => {
-      console.error(fehler.message);
-      process.exit(EXIT_ROT);
-    },
-  );
-}
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) await starteAlsProgramm();
