@@ -1,6 +1,6 @@
 import "./process-guards.js";
 import { config, fristenEinstellungen } from "./config.ts";
-import { beendeAnruf, ergebnisSchreiben, erzeugeTexte } from "./anrufe/eingang.ts";
+import { beendeAnruf, erzeugeTexte } from "./anrufe/eingang.ts";
 import * as store from "./store.js";
 import { macheFruehwarnung } from "./routes/intern-anrufe-laufend.js";
 import { qualifiesAsInboxEntry } from "./inbox-entry.ts";
@@ -198,7 +198,8 @@ const elevenLabsOutbound = elevenlabsOutbound().makeElevenLabsOutbound({
   texte,
   config,
   beendeAnruf,
-  ergebnisSchreiben,
+  ergebnisSchreiben: abschlussKern.ergebnisErstellen,
+  umhuelleAbschluss: abschluesse.umhuelle,
   terminateAndBillCall,
   billThunk,
   finishCall: callFinish.finishCall,

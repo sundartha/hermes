@@ -423,6 +423,9 @@ function anrufStatusMethoden({ wache, attachActiveCallRow, attachActiveCallImMan
         result: result ? JSON.stringify(result) : null,
         actionItems,
       }),
+    ergebnisBeanspruchen: (call, bis) => anrufe.ergebnisBeanspruchen(call, bis),
+    ergebnisVerschieben: (call, faelligAt) => anrufe.ergebnisVerschieben(call, faelligAt),
+    ergebnisSchliessen: (call, auswertung) => anrufe.ergebnisSchliessen(call, auswertung),
     async markAnswered(callId) {
       const abgehoben = jetztDatum().toISOString();
       try {
@@ -1086,6 +1089,7 @@ function rowToCall(zeile, segmentsByCall, itemIdsByCall) {
     ...anrufVerlaufFelder(zeile),
     endedAt: zeile.ended_at,
     menuOnly: zeile.menu_only ?? null,
+    auswertung: zeile.auswertung ?? null,
     transcript: segmentsByCall.get(zeile.id) || [],
     ...anrufAbschlussFelder(zeile),
     ...anrufKostenFelder(zeile),

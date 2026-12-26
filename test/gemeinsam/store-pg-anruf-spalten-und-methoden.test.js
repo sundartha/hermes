@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { makePgStore, makePgTestStore, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 
 const ANRUF_FELDER_OHNE_SPALTE = ["transcript", "actionItemIds"];
-const ANRUF_FELDER_NUR_VOM_SCHLIESSEN_DES_TRANSKRIPTS = ["menuOnly"];
+const ANRUF_FELDER_NUR_VOM_ABSCHLUSS = ["auswertung", "menuOnly"];
 
 const EINDEUTIGE_ANRUFWERTE = {
   tenantId: BOOTSTRAP_TENANT_ID, twilioSid: "sid-eindeutig-01", provider: "provider-eindeutig-02",
@@ -75,7 +75,7 @@ test("Anruf-Spalten: nach dem Neuladen gibt es keine Felder ausser den gepruefte
 
   assert.deepStrictEqual(
     Object.keys(geladen).sort(),
-    [...Object.keys(EINDEUTIGE_ANRUFWERTE), "id", "streamToken", ...ANRUF_FELDER_OHNE_SPALTE, ...ANRUF_FELDER_NUR_VOM_SCHLIESSEN_DES_TRANSKRIPTS].sort(),
+    [...Object.keys(EINDEUTIGE_ANRUFWERTE), "id", "streamToken", ...ANRUF_FELDER_OHNE_SPALTE, ...ANRUF_FELDER_NUR_VOM_ABSCHLUSS].sort(),
     "nach dem Neuladen traegt der Anruf genau die geprueften Felder, auch recipientName",
   );
 });

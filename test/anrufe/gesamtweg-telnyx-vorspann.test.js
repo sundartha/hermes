@@ -183,8 +183,8 @@ test("Gesamtweg Telnyx-Vorspann: place_call, Annahme, Init-Bindung, Gespraech un
       const stand = await anruf();
       return stand.status === "completed" && stand.billedAt;
     });
-    assert.deepEqual((await geschriebeneZeilen(srv.sql, callId)).map((zeile) => zeile.text).slice(-ZEILEN.length), ZEILEN);
     await warteAuf(() => transkriptGeschlossen(srv.sql, callId));
+    assert.deepEqual((await geschriebeneZeilen(srv.sql, callId)).map((zeile) => zeile.text).slice(-ZEILEN.length), ZEILEN);
     assert.deepEqual((await anruf()).transcript, []);
     assert.equal((await anruf()).summary, ZUSAMMENFASSUNG, "die Zusammenfassung stammt von Hermes, nicht die Kurzfassung von ElevenLabs");
   });

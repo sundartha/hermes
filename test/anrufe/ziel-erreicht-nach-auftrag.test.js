@@ -203,15 +203,15 @@ test("Verbindungstest ohne Ziel, Anbieter meldet failure: nie false", () => {
   assert.notEqual(callOf("test").objectiveAchieved, false);
 });
 
-test("Zusammenfassungen aus: kein Modellaufruf, failure allein erzeugt kein false, Anbieter-Text bleibt", () => {
+test("Zusammenfassungen aus: kein Modellaufruf, kein Ziel und kein Text vom Anbieter", () => {
   assert.equal(modelCallsOfOtherTenant, 0);
-  assert.equal(callOf("aus").objectiveAchieved, "unclear");
-  assert.equal(callOf("aus").summary, PROVIDER_SUMMARY);
+  assert.equal(callOf("aus").objectiveAchieved, null);
+  assert.equal(callOf("aus").summary, null);
 });
 
-test("Modell faellt aus: Anbieter-Text bleibt vorlaeufig stehen, Ziel unclear, keine Meldung traegt ihn als Zusammenfassung", () => {
-  assert.equal(callOf("fehler").objectiveAchieved, "unclear");
-  assert.equal(callOf("fehler").summary, PROVIDER_SUMMARY);
+test("Modell faellt aus: kein Ziel, und der Anbieter-Text steht weder am Anruf noch in einer Meldung", () => {
+  assert.equal(callOf("fehler").objectiveAchieved, null);
+  assert.equal(callOf("fehler").summary, null);
   assert.deepEqual(stand.notifications.filter((m) => m.callId === "call_3491_fehler" && String(m.body).includes(PROVIDER_SUMMARY)), []);
 });
 

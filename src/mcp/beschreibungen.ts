@@ -45,7 +45,8 @@ export const CALL_RESULT_DESCRIPTION =
   "anywhere, not in the user's customer area either. " +
   "Call this once get_call_status reports a final status - completed, " +
   "failed or cancelled, not only completed. result_pending=true means the result is still being " +
-  "evaluated: call again in a few seconds. For a failed call failure_reason names what went wrong " +
+  "evaluated: call again in a few seconds. result_pending=false with result_summary=null on a completed call " +
+  "means that no evaluation was possible and none will follow. For a failed call failure_reason names what went wrong " +
   "and result_summary may be null.";
 
 export const AGENT_STATUS_DESCRIPTION =

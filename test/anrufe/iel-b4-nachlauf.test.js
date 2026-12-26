@@ -77,7 +77,6 @@ function seedOutboundElCall(state, { answeredVorS }) {
 
 const ERWARTET_HEUTE = {
   ankerNachziehen: true,
-  anbieterZusammenfassung: true,
   naechsteSchritteAlsAufgabe: true,
   beendeVersuch: "el",
   fristAnker: "anbieter_cap",
@@ -86,7 +85,6 @@ const ERWARTET_HEUTE = {
 };
 const ERWARTET_INBOUND_EL = {
   ankerNachziehen: false,
-  anbieterZusammenfassung: false,
   naechsteSchritteAlsAufgabe: false,
   beendeVersuch: "traeger",
   fristAnker: "nachlauf_start",
@@ -134,7 +132,7 @@ test("IEL-B4-2: Inbound done -> summarizeCall laeuft auf dem EL-Transkript, kein
   assert.deepEqual(harness.traegerAuflegen, []);
 });
 
-test("IEL-B4-2P: Positiv-Kontrolle - dieselbe Fixture als Outbound-EL-Call schreibt Anbieter-Zusammenfassung und next_steps-Item", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("IEL-B4-2P: Positiv-Kontrolle - dieselbe Fixture als Outbound-EL-Call schreibt das next_steps-Item, aber keine Anbieter-Zusammenfassung", { timeout: ZEITGRENZE_MS }, async (t) => {
   schleifeWachHalten(t);
   const state = ops.makeDefaultState();
   const call = seedOutboundElCall(state, { answeredVorS: GESPRAECH_S });
@@ -146,7 +144,7 @@ test("IEL-B4-2P: Positiv-Kontrolle - dieselbe Fixture als Outbound-EL-Call schre
     await warteBis(t, { quellen: [harness.ereignisse] }, () => harness.gebucht.length === 1);
   });
 
-  assert.equal(call.summary, CONVERSATION_DONE_WITH_ANALYSIS.analysis.transcript_summary);
+  assert.equal(call.summary, null);
   assert.deepEqual((await harness.store.callActionItems(call.id)).map((item) => item.text), [NEXT_STEP_TEXT]);
 });
 
