@@ -14,6 +14,8 @@ const AUSFUEHRBAR = 0o755;
 const LAUF_TOKEN = "lauf-token-nur-im-test";
 const ERSTER_ART_JOB = 100;
 const ERSTER_ANDERER_JOB = 900;
+const { STAGING_METRIK_URL, STAGING_METRIK_TOKEN } = ZUGAENGE;
+const METRIK_ZUGAENGE = { STAGING_METRIK_URL, STAGING_METRIK_TOKEN };
 const SPALTEN = 6;
 const ANGABEN = { serverPlan: /server/i, instanzen: /instanz/i, datenbankPlan: /datenbank/i, commit: /commit/i };
 const FETT = /\*\*|__|<(strong|b)>/;
@@ -56,7 +58,7 @@ function nameDerErgebnisdatei(ablauf, lage) {
   return basename(umgebungImSchritt({ ablauf, job, schritt: lastlaufSchritt(job) }, lage).ERGEBNIS_DATEI);
 }
 
-function bereiteRunnerVor({ ablauf, lage, ordner, github, produktion }) {
+function bereiteRunnerVor({ ablauf, lage, ordner, github, produktion, grafana }) {
   const programme = join(ordner, "programme");
   mkdirSync(programme);
   writeFileSync(join(programme, "node"), `#!/bin/sh\nskript="$1"\nshift\nexec '${process.execPath}' --import '${VORSPANN}' "${WURZEL}/$skript" "$@"\n`, { mode: AUSFUEHRBAR });
@@ -73,7 +75,7 @@ function bereiteRunnerVor({ ablauf, lage, ordner, github, produktion }) {
     GITHUB_SHA: COMMIT,
     GITHUB_STEP_SUMMARY: seite,
   };
-  const vomTest = { TEST_JOBS_DATEI: jobsDatei, TEST_GITHUB: github, TEST_LAUF_TOKEN: LAUF_TOKEN, TEST_PRODUKTION: JSON.stringify(produktion), TEST_ANFRAGEN_DATEI: anfragenDatei, PATH: `${programme}${delimiter}${process.env.PATH}` };
+  const vomTest = { TEST_JOBS_DATEI: jobsDatei, TEST_GITHUB: github, TEST_LAUF_TOKEN: LAUF_TOKEN, TEST_PRODUKTION: JSON.stringify(produktion), TEST_ANFRAGEN_DATEI: anfragenDatei, ...(grafana && { TEST_GRAFANA: new URL(grafana.adresse).origin, TEST_JETZT_MS: String(grafana.jetztMs) }), PATH: `${programme}${delimiter}${process.env.PATH}` };
   return { seite, anfragenDatei, umgebungFuer: (schritt, job) => runnerUmgebung({ ...vomRunner, ...umgebungImSchritt({ ablauf, job, schritt }, lage), ...vomTest }) };
 }
 
@@ -88,23 +90,22 @@ async function fuehreSchritteAus({ job, lage, lade, starte }) {
   return status;
 }
 
-async function fahreReiheBisZurZusammenfassung(was, optionen) {
+async function fahreReiheBisZurZusammenfassung(start, optionen) {
   const ablauf = ladeLasttest();
   const { name, job } = zusammenfassungJob(ablauf) ?? {};
   assert.ok(job, "der Ablauf „Lasttest“ hat einen Job, der die Ergebnisse der Reihe lädt und zusammenfasst");
-  const start = VON_HAND(was);
   const reihe = await fahreAblauf(start, optionen);
   assert.ok(reihe.jobs.includes(name), `nach der Reihe läuft die Zusammenfassung, gelaufen sind: ${reihe.jobs.join(", ")}`);
   const needs = Object.fromEntries([job.needs].flat().map((davor) => [davor, reihe.ergebnisse[davor]]));
   for (const eintrag of artJobs(ablauf)) assert.ok(needs[eintrag.name], `die Zusammenfassung wartet auf ${eintrag.art}`);
-  return { ablauf, job, start, needs };
+  return { ablauf, job, needs };
 }
 
-export async function fasseZusammen(was, { ergebnisse = {}, github = "antwortet", ladenScheitert = false, produktion = {}, renderSchluessel = ZUGAENGE.RENDER_API_KEY, ...optionen } = {}) {
-  const { ablauf, job, start, needs } = await fahreReiheBisZurZusammenfassung(was, optionen);
+export async function fasseZusammen(was, { ergebnisse = {}, github = "antwortet", ladenScheitert = false, produktion = {}, renderSchluessel = ZUGAENGE.RENDER_API_KEY, grafana, start = VON_HAND(was), ...optionen } = {}) {
+  const { ablauf, job, needs } = await fahreReiheBisZurZusammenfassung(start, optionen);
   const ordner = neuerTempOrdner();
-  const lage = { ...start, github: { ...start.github, sha: COMMIT, token: LAUF_TOKEN, server_url: "https://github.com", workspace: ordner }, needs, runner: { temp: ordner }, secrets: { RENDER_API_KEY: renderSchluessel } };
-  const { seite, anfragenDatei, umgebungFuer } = bereiteRunnerVor({ ablauf, lage, ordner, github, produktion });
+  const lage = { ...start, github: { ...start.github, sha: COMMIT, token: LAUF_TOKEN, server_url: "https://github.com", workspace: ordner }, needs, runner: { temp: ordner }, secrets: { ...METRIK_ZUGAENGE, RENDER_API_KEY: renderSchluessel, ...(grafana && { STAGING_METRIK_URL: grafana.adresse }) } };
+  const { seite, anfragenDatei, umgebungFuer } = bereiteRunnerVor({ ablauf, lage, ordner, github, produktion, grafana });
   const ausgaben = [];
   const lade = (angaben) => {
     if (!ladenScheitert) legeArtefakteAb({ ergebnisse, angaben, ordner, ergebnisName: nameDerErgebnisdatei(ablauf, lage) });
@@ -164,6 +165,29 @@ function liesUmgebungen(tabelle) {
   }));
 }
 
+function liesAbgleich(zeilen) {
+  const anfang = zeilen.findIndex((zeile) => /^#+\s.*\bAbgleich\b/.test(zeile));
+  assert.notEqual(anfang, -1, `auf der Seite steht ein Abschnitt mit der Überschrift „Abgleich“: ${zeilen.join("\n")}`);
+  const laenge = zeilen.slice(anfang + 1).findIndex((zeile) => /^#+\s/.test(zeile));
+  const abschnitt = zeilen.slice(anfang, laenge === -1 ? undefined : anfang + 1 + laenge);
+  const tabelle = liesTabellen(abschnitt).find(({ spalten }) => ["Durchschnitt", "p95"].every((wert) => spalten.some((spalte) => spalte.includes(wert))));
+  const spalte = (wert, seite) => tabelle.spalten.findIndex((name) => name.includes(wert) && seite.test(name));
+  const zeilenDerTabelle = (tabelle?.inhalt ?? []).map((roh) => {
+    const werte = zellen(roh);
+    const lies = (wert, seite) => werte[spalte(wert, seite)];
+    return {
+      text: ohneAuszeichnung(roh),
+      test: { durchschnitt: lies("Durchschnitt", /Test/), p95: lies("p95", /Test/) },
+      produktion: { durchschnitt: lies("Durchschnitt", /Produktion/), p95: lies("p95", /Produktion/) },
+    };
+  });
+  return {
+    text: ohneAuszeichnung(abschnitt.join("\n")),
+    fehlt: abschnitt.map(ohneAuszeichnung).filter((zeile) => /Abgleich.*fehlt/.test(zeile)),
+    zeilen: zeilenDerTabelle,
+  };
+}
+
 function liesSeite(roh) {
   const zeilen = roh.split("\n");
   const tabellen = liesTabellen(zeilen);
@@ -177,6 +201,7 @@ function liesSeite(roh) {
   const ausserhalb = zeilen.filter((_zeile, stelle) => !inTabelle(stelle)).map(ohneAuszeichnung);
   return {
     text: ohneAuszeichnung(roh),
+    abgleich: () => liesAbgleich(zeilen),
     kopf: zeilen.slice(0, tabelle.anfang).join("\n"),
     umgebungen: () => liesUmgebungen(umgebungen),
     ausserhalb,
