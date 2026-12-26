@@ -65,7 +65,7 @@ const { art, ziele, ersatz } = JSON.parse(readFileSync(dateiAus("LAST_KONFIG"), 
 const hermes = hermesUnter(ziele[0]);
 const { commit } = hermes;
 const runde = protokoll().filter((eintrag) => eintrag.was === "beginn" && eintrag.commit === commit).length + 1;
-const { ms, verhalten = {}, verpassteStarts = {} } = auftrag[commit];
+const { ms, verhalten = {}, verpassteStarts = {}, fehler = {} } = auftrag[commit];
 
 const kerne = kerneJeTeil({ hermes: hermes.id, postgres: containerMit("PGPORT", hermes.umgebung.DATABASE_URL).Id, ersatz });
 halteFest({ was: "beginn", runde, commit, art, treiber: k6Argumente.at(-1), kerne });
@@ -94,6 +94,7 @@ writeFileSync(
     verloreneAnrufe: 0,
     wartezeitSekunden: 1,
     verpassteStarts: verpassteStarts[runde] ?? 0,
+    ...fehler[runde],
     routen: Object.entries(STAGING_ROUTEN).map(([name, budgetMs]) => ({ name, budgetMs, mittelMs: ms, istMs: ms })),
   }),
 );
