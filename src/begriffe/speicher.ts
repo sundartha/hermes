@@ -53,7 +53,6 @@ export interface Platzanfrage {
   tenantId: string;
   weg: string;
   hoechstzahlKunde: number;
-  maxDauerS: number | undefined;
 }
 
 export interface AnspruchAnfrage<A = unknown, V = object> {

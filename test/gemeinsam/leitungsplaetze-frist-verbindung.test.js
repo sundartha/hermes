@@ -4,14 +4,16 @@ import { spawn } from "node:child_process";
 import test from "node:test";
 
 import { LEITUNGSPLATZ_DB_FRIST_MS } from "../../src/begriffe/speicher.ts";
+import { mitVerbindung } from "./echtes-postgres.js";
 import { pgStartUmgebung } from "./pg-start-umgebung.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";
-import { postgresVorhanden, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
+import { legeLaufendenAnrufAn } from "../anrufe/laufender-anruf.js";
+import { adminAdresse, postgresVorhanden, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 
 const ZEITGRENZE_MS = 120_000;
 const PUFFER_MS = 1_500;
 const ANFRAGE = Object.freeze({ tenantId: "tenant_frist", weg: "elevenlabs", hoechstzahlKunde: 2 });
-const BELEGEN = Object.freeze({ callId: "call_frist", tenantId: "tenant_frist", weg: "elevenlabs", maxDauerS: 60, hoechstzahlKunde: 2 });
+const BELEGEN = Object.freeze({ callId: "call_frist", tenantId: "tenant_frist", weg: "elevenlabs", hoechstzahlKunde: 2 });
 const STORE_URL = new URL("../../src/store.js", import.meta.url).href;
 const KIND_SKRIPT = `
 const speicher = await import(${JSON.stringify(STORE_URL)});
@@ -72,6 +74,7 @@ async function starteWeiche(ziel) {
 async function frageBeiEingefrorenerDatenbank(t, { aktion, anfrage, abreissen }) {
   const db = await echteDatenbankMitRolle(t);
   await (await starteHermesAufEchtemPostgres(db.adresse)).stop();
+  await mitVerbindung(adminAdresse(db.adresse), (verbindung) => legeLaufendenAnrufAn((text, werte) => verbindung.query(text, werte), BELEGEN));
   const ziel = new URL(db.adresse);
   const weiche = await starteWeiche(ziel);
   t.after(() => weiche.schliessen());

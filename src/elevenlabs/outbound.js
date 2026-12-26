@@ -1,5 +1,6 @@
 import { HTTP_NOT_FOUND, HTTP_UNAUTHORIZED } from "../utils/http.ts";
 import { ANBIETER_GESPRAECH_DONE, fertigesAnbieterErgebnis } from "../begriffe/anbieter-gespraech.ts";
+import { AUSWERTUNG } from "../begriffe/auswertung.ts";
 import { anrufStart, eroeffnungsVariablen, offenlegungssatz, providerVoicemailMessage } from "../begriffe/anrufstart.ts";
 import { callLocaleOf } from "./call-locale.ts";
 import { BEGRUESSUNG_BESTAND, PLACEHOLDER_OPENER, begruessungAus, besitzerEroeffnung, sprachwahlAus, drittEroeffnung as drittEroeffnungText } from "../i18n/eroeffnung.ts";
@@ -24,6 +25,7 @@ import { medienwegZeilen } from "./medienweg.ts";
 import { spokenTimezoneName } from "./nanp-area-codes.ts";
 import { callTimeContext } from "./time-context.ts";
 import { entferneKlammern } from "../i18n/audio-tags.ts";
+import { ergebnisSchritt } from "./ergebnis-schritt.ts";
 import { permanentErrorStreakExceeded } from "./fehlerserie.ts";
 import { NICHT_ANGENOMMEN_GRUND, nichtErreichtNachFrist } from "./nicht-erreicht-frist.ts";
 import { meldeAgentErsteRede } from "./anrufstart-messung.ts";
@@ -66,8 +68,6 @@ export const EL_TERMINATION_RESULT_ATTEMPTS = 3;
 
 const AGENT_ROLE = "agent";
 const CALLER_ROLE = "caller";
-
-const OBJECTIVE_ACHIEVED_UNKNOWN = "unclear";
 
 const DATA_COLLECTION_ID = Object.freeze({
   APPOINTMENT_DATE: "appointment_date",
@@ -143,15 +143,6 @@ const roleOf = (role) => (role === AGENT_ROLE ? AGENT_ROLE : CALLER_ROLE);
 
 const endStatusOf = (conversation) =>
   conversation.status === ANBIETER_GESPRAECH_DONE ? CALL_COMPLETED : CALL_FAILED;
-
-const objectiveAchievedOf = () => OBJECTIVE_ACHIEVED_UNKNOWN;
-
-const providerSummaryOf = (conversation, politik) => {
-  if (!politik.anbieterZusammenfassung) return null;
-  const zusammenfassung = conversation.analysis?.transcript_summary;
-  if (zusammenfassung) return zusammenfassung;
-  return null;
-};
 
 const anchorFromProviderDuration = (answeredAtIso) => ({
   answeredAtIso,
@@ -375,10 +366,8 @@ function schreibeNeueAnbieterZeilen(store, callId, zeilen) {
   return ergebnis;
 }
 
-async function sichereErgebnisUndFelder({ store, ergebnisSchreiben, callId, conversation, politik }) {
+async function sichereFelder({ store, callId, conversation, politik }) {
   try {
-    const ergebnis = { summary: providerSummaryOf(conversation, politik), objectiveAchieved: objectiveAchievedOf() };
-    await ergebnisSchreiben(callId, ergebnis, store);
     await persistCollectedFields({ store, callId, conversation, politik });
     return null;
   } catch (fehler) {
@@ -396,7 +385,7 @@ async function sichereAnbieterKennungen({ store, callId, conversation, fuehrtTel
   }
 }
 
-async function persistProviderResult({ store, ergebnisSchreiben, callId, conversation, belegNachreifbar, politik, stimmenAnzahlFuer }) {
+async function persistProviderResult({ store, callId, conversation, belegNachreifbar, politik, stimmenAnzahlFuer }) {
   const zeilen = spokenLines(conversation);
   const marken = audioTagMarken(zeilen);
   const b1Treffer = reportDoubleAnnouncements(callId, zeilen);
@@ -407,7 +396,7 @@ async function persistProviderResult({ store, ergebnisSchreiben, callId, convers
     ...(stimmenAnzahl === null ? {} : { stimmenAnzahl }),
   });
   await schreibeNeueAnbieterZeilen(store, callId, zeilen);
-  const speicherFehler = await sichereErgebnisUndFelder({ store, ergebnisSchreiben, callId, conversation, politik });
+  const speicherFehler = await sichereFelder({ store, callId, conversation, politik });
   const call = await store.leseCall(callId);
   if (call) meldeAgentErsteRede({ call, conversation });
   const { anrufFuehrtTelnyxSip, recordElevenLabsKostenBelege } = await import("../billing/eingang.ts");
@@ -637,11 +626,11 @@ function endeEntscheidung(call, vorlaeufig, conversation) {
   return { grund, status: grund ? CALL_FAILED : endStatusOf(conversation) };
 }
 
-async function finishFromConversationOnce({ store, beendeAnruf, ergebnisSchreiben, terminateAndBillCall, billThunk, finishCall, stimmenAnzahlFuer, callId, nowMs, conversation }) {
+async function finishFromConversationOnce({ store, beendeAnruf, terminateAndBillCall, billThunk, finishCall, stimmenAnzahlFuer, callId, nowMs, conversation }) {
   const call = await store.leseCall(callId);
   const politik = nachlaufPolitikFuer(call);
   try {
-    await persistProviderResult({ store, ergebnisSchreiben, callId, conversation, belegNachreifbar: true, politik, stimmenAnzahlFuer });
+    await persistProviderResult({ store, callId, conversation, belegNachreifbar: true, politik, stimmenAnzahlFuer });
   } catch (fehler) {
     if (Reflect.get(Object(fehler), "frist")) throw fehler;
     console.error(ERGEBNIS_SICHERN_FEHLER, `(call=${callId})`, String(fehler));
@@ -651,7 +640,6 @@ async function finishFromConversationOnce({ store, beendeAnruf, ergebnisSchreibe
   await vermerkeAnkerGrund(store, callId, vorlaeufig);
   const ende = { endstatus: status, zeitpunkt: endeZeitpunktFuer({ store, callId, politik, nowMs }), fehlergrund: grund };
   await beendeAnruf({ id: callId }, { ende, auflegen: null }, { store, finishCall, terminateAndBillCall, billThunk });
-  store.leitungsplaetze?.freigeben(callId);
 }
 
 function meldeErgebnisabrufFehler(callId) {
@@ -670,15 +658,16 @@ async function startInboundNachlauf({ store, laufendeInboundPolls, pollConversat
   pollConversationResult(callId, call.elevenlabsConversationId).catch(meldeErgebnisabrufFehler(callId));
 }
 
-async function awaitAndPersistInboundElResult({ store, ergebnisSchreiben, fetchConversationSoft, stimmenAnzahlFuer, pollMs, callId }) {
-  const conversationId = (await store.leseCall(callId))?.elevenlabsConversationId;
+async function awaitAndPersistInboundElResult({ store, fetchConversationSoft, stimmenAnzahlFuer, pollMs, callId }) {
+  const call = await store.leseCall(callId);
+  const conversationId = call?.elevenlabsConversationId;
   if (!conversationId) return;
   for (let versuch = 1; versuch <= EL_TERMINATION_RESULT_ATTEMPTS; versuch += 1) {
     const { conversation } = await fetchConversationSoft(conversationId, callId, EL_ABORT_PROVIDER_TIMEOUT_MS);
     const fertig = fertigesAnbieterErgebnis(conversation);
     if (fertig) {
       const politik = nachlaufPolitikFuer(await store.leseCall(callId));
-      await persistProviderResult({ store, ergebnisSchreiben, callId, conversation: fertig, belegNachreifbar: true, politik, stimmenAnzahlFuer });
+      await persistProviderResult({ store, callId, conversation: fertig, belegNachreifbar: true, politik, stimmenAnzahlFuer });
       return;
     }
     if (versuch < EL_TERMINATION_RESULT_ATTEMPTS) await schlafe(pollMs);
@@ -707,14 +696,14 @@ async function fetchConversationOutcome({ account, conversationId, callId, timeo
   }
 }
 
-async function saveProviderResultIfFetched({ store, ergebnisSchreiben, fetchConversationSoft, stimmenAnzahlFuer, callId }) {
+async function saveProviderResultIfFetched({ store, fetchConversationSoft, stimmenAnzahlFuer, callId }) {
   const call = await store.leseCall(callId);
   const conversationId = call?.elevenlabsConversationId;
   if (!conversationId) return null;
   const { conversation } = await fetchConversationSoft(conversationId, callId, EL_ABORT_PROVIDER_TIMEOUT_MS);
   if (conversation) {
     const politik = nachlaufPolitikFuer(call);
-    await persistProviderResult({ store, ergebnisSchreiben, callId, conversation, belegNachreifbar: false, politik, stimmenAnzahlFuer });
+    await persistProviderResult({ store, callId, conversation, belegNachreifbar: false, politik, stimmenAnzahlFuer });
     await vermerkeAnkerGrund(store, callId, ankerFuerPolitik(politik, answeredAnchorOutcome(call.endedAt, conversation)));
   }
   return { callId, conversationId };
@@ -836,6 +825,31 @@ function macheAnrufstartAuftragMit(verbindung, { store, config, settings, schrei
   });
 }
 
+function makeAbfrageFrist(store) {
+  return async function schreibeAbfrageFrist(call, abstandMs) {
+    const faelligAt = new Date(jetztMs() + abstandMs).toISOString();
+    try {
+      await store.setzeAbfrageFrist({ callId: call.id, tenantId: call.tenantId, faelligAt });
+    } catch (fehler) {
+      console.error(ABFRAGE_FRIST_FEHLER, call.id, String(fehler));
+    }
+  };
+}
+
+function makeErgebnisSchritt({ store, ergebnisSchreiben, fetchConversationSoft, stimmenAnzahlFuer, resultPollMs }) {
+  const wege = {
+    store,
+    ergebnisSchreiben,
+    holeGespraech: async (call) => (await fetchConversationSoft(call.elevenlabsConversationId, call.id, EL_ABORT_PROVIDER_TIMEOUT_MS)).conversation,
+    sichereGespraech: (call, conversation) =>
+      persistProviderResult({ store, callId: call.id, conversation, belegNachreifbar: true, politik: nachlaufPolitikFuer(call), stimmenAnzahlFuer }),
+    hatGesprocheneZeile: (conversation) => spokenLines(conversation).length > 0,
+    schrittMs: EL_ABORT_PROVIDER_TIMEOUT_MS + ABFRAGE_UEBERNAHME_MS,
+    abstandMs: resultPollMs,
+  };
+  return (call) => ergebnisSchritt(wege, call);
+}
+
 export function makeElevenLabsOutbound({
   store,
   texte,
@@ -848,6 +862,7 @@ export function makeElevenLabsOutbound({
   consultAllowedForCall = ohneRueckfrageTor,
   lookupAvailableFor = ohneRechercheTor,
   endCarrierCall,
+  umhuelleAbschluss = (abschluss) => abschluss,
 }) {
   for (const [name, funktion] of Object.entries({ beendeAnruf, ergebnisSchreiben }))
     if (typeof funktion !== "function") throw new TypeError(`makeElevenLabsOutbound: ${name} fehlt`);
@@ -879,17 +894,15 @@ export function makeElevenLabsOutbound({
     }
   }
 
-  async function schreibeAbfrageFrist(call, abstandMs) {
-    const faelligAt = new Date(jetztMs() + abstandMs).toISOString();
-    try {
-      await store.setzeAbfrageFrist({ callId: call.id, tenantId: call.tenantId, faelligAt });
-    } catch (fehler) {
-      console.error(ABFRAGE_FRIST_FEHLER, call.id, String(fehler));
-    }
-  }
+  const schreibeAbfrageFrist = makeAbfrageFrist(store);
+  const schreibeErgebnis = umhuelleAbschluss(makeErgebnisSchritt({ store, ergebnisSchreiben, fetchConversationSoft, stimmenAnzahlFuer, resultPollMs }));
 
   async function abfrageDurchLauf(callId) {
     const call = await store.leseCall(callId);
+    if (call?.auswertung === AUSWERTUNG.OFFEN) {
+      schreibeErgebnis(call).catch(meldeErgebnisabrufFehler(callId));
+      return;
+    }
     const conversationId = call?.elevenlabsConversationId;
     if (!conversationId || laufendeKetten.has(callId)) return;
     if (bridgeStateOf(call) === BRIDGE_STATE.GEBUNDEN) laufendeInboundPolls.add(callId);
@@ -901,7 +914,7 @@ export function makeElevenLabsOutbound({
     if (!call) return;
     const politik = nachlaufPolitikFuer(call);
     const nowMs = jetztMs();
-    const finishDeps = { store, beendeAnruf, ergebnisSchreiben, terminateAndBillCall, billThunk, finishCall, stimmenAnzahlFuer, endActiveCall, endCarrierCall, callId, nowMs };
+    const finishDeps = { store, beendeAnruf, terminateAndBillCall, billThunk, finishCall, stimmenAnzahlFuer, endActiveCall, endCarrierCall, callId, nowMs };
     if (pollFristAbgelaufen(call, nowMs, politik)) return finishExpiredPoll(finishDeps);
     await schreibeAbfrageFrist(call, REQUEST_TIMEOUT_MS + ABFRAGE_UEBERNAHME_MS);
     const { conversation, permanent, providerStatus } = await fetchConversationSoft(conversationId, callId);
@@ -921,7 +934,6 @@ export function makeElevenLabsOutbound({
   async function endActiveCall(callId) {
     const conversationRef = await saveProviderResultIfFetched({
       store,
-      ergebnisSchreiben,
       fetchConversationSoft,
       stimmenAnzahlFuer: () => Promise.resolve(null),
       callId,
@@ -941,6 +953,6 @@ export function makeElevenLabsOutbound({
     abfrageDurchLauf,
     startInboundNachlauf: (callId, beginnUm) => startInboundNachlauf({ store, laufendeInboundPolls, pollConversationResult, callId, beginnUm }),
     awaitAndPersistInboundElResult: (callId) =>
-      awaitAndPersistInboundElResult({ store, ergebnisSchreiben, fetchConversationSoft, stimmenAnzahlFuer, pollMs: settings().resultPollMs, callId }),
+      awaitAndPersistInboundElResult({ store, fetchConversationSoft, stimmenAnzahlFuer, pollMs: settings().resultPollMs, callId }),
   };
 }

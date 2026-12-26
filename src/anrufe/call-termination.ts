@@ -1,6 +1,6 @@
 import type { BeendeterAnruf } from "../begriffe/anruf-zustand.ts";
 import type { LeitungAuflegen } from "./leitung-auflegen.ts";
-import { BRIDGE_STATE, bridgeStateOf } from "../begriffe/inbound-bridge-state.ts";
+import { BRIDGE_STATE, bridgeStateOf, istOutboundElProfil } from "../begriffe/inbound-bridge-state.ts";
 
 interface CallRef {
   id: string;
@@ -174,7 +174,7 @@ interface BridgedHangUpRequest {
 }
 
 export function hangUpForCall({ call, hangUp, awaitAndPersistInboundElResult }: BridgedHangUpRequest): HangUp {
-  if (bridgeStateOf(call) !== BRIDGE_STATE.GEBUNDEN) return hangUp;
+  if (istOutboundElProfil(call) || bridgeStateOf(call) !== BRIDGE_STATE.GEBUNDEN) return hangUp;
   return bridgedInboundHangUp({ carrierHangUp: hangUp, awaitAndPersistInboundElResult, callId: call.id });
 }
 

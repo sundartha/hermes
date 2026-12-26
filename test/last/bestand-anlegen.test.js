@@ -6,12 +6,14 @@ import { parse } from "yaml";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { laeuft, textMitAusdruecken } from "../helpers/workflow-ausdruck.js";
-import { befuellteDatenbank, DATENBANK_ADRESSE, DATENBANK_KENNWORT, UNERREICHBARE_DATENBANK, verbunden } from "./bestand-welt.js";
+import { befuellteDatenbank, DATENBANK_ADRESSE, DATENBANK_KENNWORT, statistikErlaubt, UNERREICHBARE_DATENBANK, verbunden } from "./bestand-welt.js";
 import { baueErsatz, kenntDenWegNicht } from "./ersatz-attrappe.js";
+import { mitGestelltemRender } from "./staging-lauf.js";
+import { INSTANZ_A, statusAntwort } from "./staging-soll.js";
+import { stelleUhr } from "./staging-welt.js";
+import { COMMIT, ERSATZ, messwertAntwort, METRIK_ADRESSE, UMGEBUNG as ZUGAENGE_UND_RENDER, ZUGAENGE } from "./staging-zugaenge.js";
 
-const COMMIT = "0123456789abcdef0123456789abcdef01234567";
-const STATUS_TOKEN = "status-token-nur-im-test-0123456789abcdef";
-const ERSATZ = "https://ersatz-bestand.example.invalid";
+const STATUS_TOKEN = ZUGAENGE.STAGING_STATUS_TOKEN;
 const AUSGABE_DATEI = "/tmp/github-output-bestand";
 const ZUSAMMENFASSUNG_DATEI = "/tmp/github-summary-bestand";
 const START_MS = 1_800_000_000_000;
@@ -33,11 +35,7 @@ const S1_ANRUFE_GEZAEHLT = 48_000;
 const KEINE_TESTKUNDEN = Object.freeze({ kunden: 0, anrufe: 0, ohneAnruf: 0, naechsteNummer: 0 });
 
 const UMGEBUNG = Object.freeze({
-  STAGING_STATUS_TOKEN: STATUS_TOKEN,
-  STAGING_ERSATZ_ZUGANG: ERSATZ_ZUGANG_TESTWERT,
-  STAGING_ERSATZ_ADRESSE: ERSATZ,
-  STAGING_DATENBANK_URL: DATENBANK_ADRESSE,
-  GITHUB_SHA: COMMIT,
+  ...ZUGAENGE_UND_RENDER,
   KUNDEN_VORHER: "0",
   ANRUFE_VORHER: "0",
   NUMMER_AB: "0",
@@ -62,7 +60,7 @@ function funktion(modul, datei, name) {
   return modul[name];
 }
 
-const fuehreBestandAus = (modus, optionen) => funktion(bestandModul, "scripts/last/bestand.mjs", "fuehreBestandAus")(modus, optionen);
+const fuehreBestandAus = (modus, optionen) => mitGestelltemRender({}, () => funktion(bestandModul, "scripts/last/bestand.mjs", "fuehreBestandAus")(modus, optionen));
 const teileVon = (stufe) => funktion(stufenModul, "scripts/last/bestand-stufen.mjs", "teileVon")(stufe);
 
 function grenzeBytes() {
@@ -76,7 +74,6 @@ const loginNach = (ursprung) => new Response(null, { status: HTTP_WEITERLEITUNG,
 const STANDARD_AUFBAU = Object.freeze({
   anrufe: "attrappe",
   statusHttp: HTTP_OK,
-  commit: COMMIT,
   ersatz: {},
   loginZiel: ERSATZ,
   adresse: undefined,
@@ -90,14 +87,14 @@ const loginAntwort = (loginZiel) => (loginZiel === null ? new Response("<html></
 const mitAdresse = (adresse) => (adresse === undefined ? {} : { adresse });
 
 function aufbau(einstellungen = {}) {
-  const { anrufe, statusHttp, commit, ersatz: ersatzFall, loginZiel, adresse, bestand, groesse, umgebung, jetztMs } = { ...STANDARD_AUFBAU, ...einstellungen };
+  const { anrufe, statusHttp, ersatz: ersatzFall, loginZiel, adresse, bestand, groesse, umgebung, jetztMs } = { ...STANDARD_AUFBAU, ...einstellungen };
   const ersatz = baueErsatz(ersatzFall);
   const stand = { ersatz, urls: [], k6: [], datenbanken: [], datenbankAufrufe: [], angehaengt: [], ausgabe: [] };
   const staging = {
-    "/healthz": () => new Response(JSON.stringify({ ok: true, commit }), { status: HTTP_OK }),
+    "/healthz": () => new Response(JSON.stringify({ ok: true, commit: COMMIT, instanz: INSTANZ_A }), { status: HTTP_OK }),
     "/intern/status": (anfrage) => {
-      const kopf = anrufe === null || anfrage.headers.authorization !== `Bearer ${STATUS_TOKEN}` ? {} : { "x-hermes-anrufe": anrufe };
-      return new Response("{}", { status: statusHttp, headers: kopf });
+      const angemeldet = anfrage.headers.authorization === `Bearer ${STATUS_TOKEN}`;
+      return statusAntwort({ status: statusHttp, anrufe: angemeldet ? anrufe : null });
     },
     "/auth/login": () => loginAntwort(loginZiel),
   };
@@ -105,11 +102,13 @@ function aufbau(einstellungen = {}) {
     stand.urls.push(url);
     const adresse = new URL(url);
     if (adresse.origin === ERSATZ) return ersatz.abfrage(url, anfrage);
+    if (adresse.origin === METRIK_ADRESSE) return messwertAntwort();
     return staging[adresse.pathname](anfrage);
   };
   const oeffneDatenbank = async (adresse) => {
     stand.datenbanken.push(adresse);
     return {
+      abfrage: statistikErlaubt,
       groesse: async () => {
         stand.datenbankAufrufe.push("groesse");
         return groesse;
@@ -134,6 +133,7 @@ function aufbau(einstellungen = {}) {
     fuehreAus,
     k6Befehl: ["k6"],
     jetztMs: () => jetztMs,
+    uhr: stelleUhr(),
     haengeAn: (datei, text) => stand.angehaengt.push({ datei, text }),
     ausgabe: (zeile) => stand.ausgabe.push(zeile),
     ...mitAdresse(adresse),
@@ -157,9 +157,8 @@ const pfade = (stand) => stand.urls.map((url) => new URL(url).pathname);
 test("Bestand H2 Vorbereiten: Staging gleicher Stand, ohne echte Telefonie, am Ersatz angebunden und ohne Testkunden, die Teile der Stufe, die Groesse vorher und der Beginn gehen in die Job-Ausgabe", async () => {
   const { stand, optionen } = aufbau({ umgebung: { BESTAND: "S2" } });
   await fuehreBestandAus("vorbereiten", optionen);
-  assert.deepEqual(pfade(stand), ["/healthz", "/intern/status", "/auth/login"], "dieselben Pruefungen von Staging wie der Staging-Lastlauf, in derselben Reihenfolge");
-  assert.ok(stand.urls.every((url) => [new URL(STAGING_ADRESSE).origin, ERSATZ].includes(new URL(url).origin)), "angefragt werden nur Staging und der Ersatz");
-  assert.deepEqual(stand.datenbanken, [DATENBANK_ADRESSE], "die Datenbank kommt nur aus STAGING_DATENBANK_URL");
+  assert.ok(stand.urls.every((url) => [new URL(STAGING_ADRESSE).origin, ERSATZ, METRIK_ADRESSE].includes(new URL(url).origin)), "angefragt werden nur Staging, der Ersatz und die Servermesswerte");
+  assert.deepEqual([...new Set(stand.datenbanken)], [DATENBANK_ADRESSE], "die Datenbank kommt nur aus STAGING_DATENBANK_URL");
   assert.deepEqual(stand.k6, [], "die Vorbereitung startet kein k6");
   const werte = ausgabeWerte(stand);
   assert.deepEqual(JSON.parse(werte.teile ?? "null"), teileVon("S2").map(({ teil }) => teil), "teile nennt die Teilnummern der Stufe S2 als JSON-Liste");
@@ -179,46 +178,34 @@ const VORBEREITEN_ABBRUECHE = [
   TOKEN_ABGELEHNT,
   ["Staging meldet echte Telefonie", { anrufe: "echt" }, /anrufe_nicht_belegt_ohne_echte_telefonie/],
   ["Staging meldet die Anruflage gar nicht", { anrufe: null }, /anrufe_nicht_belegt_ohne_echte_telefonie/],
-  ["Staging meldet einen anderen Stand", { commit: "f".repeat(40) }, /stand_unerwartet/],
   ZIEL_ABBRUCH,
   ["der Login von Staging leitet nicht zum Ersatz weiter", { loginZiel: FREMDES_ZIEL }, /ersatz_nicht_angebunden/],
   ["der Login von Staging leitet gar nicht weiter", { loginZiel: null }, /ersatz_nicht_angebunden/],
 ];
 
 for (const [name, abweichung, grund] of VORBEREITEN_ABBRUECHE) {
-  test(`Bestand H2 Vorbereiten bricht vor dem ersten Kunden ab, ohne k6 und ohne Datenbankzugriff: ${name}`, async () => {
+  test(`Bestand H2 Vorbereiten bricht vor dem ersten Kunden ab, ohne k6 und ohne den Bestand zu zaehlen: ${name}`, async () => {
     const { stand, optionen } = aufbau({ ...abweichung, umgebung: { BESTAND: "S1" } });
     await assert.rejects(fuehreBestandAus("vorbereiten", optionen), grund);
     assert.deepEqual(stand.k6, [], "k6 startet nicht");
-    assert.deepEqual(stand.datenbanken, [], "die Datenbank wird nicht geoeffnet");
+    assert.ok(!stand.datenbankAufrufe.includes("zaehleBestand"), "der Bestand wird nicht gezaehlt");
     assert.equal(ausgabeWerte(stand).teile, undefined, "ohne bestandene Pruefung gibt es keine Teile fuer das Anlegen");
   });
 }
 
-test("Bestand H2 Vorbereiten: bei einem fremden Ziel wird weder Staging noch der Ersatz angefragt", async () => {
+test("Bestand H2 Vorbereiten: bei einem fremden Ziel wird weder Staging noch der Ersatz noch die Datenbank angefragt", async () => {
   const { stand, optionen } = aufbau({ adresse: FREMDES_ZIEL, umgebung: { BESTAND: "S1" } });
   await assert.rejects(fuehreBestandAus("vorbereiten", optionen), /ziel_nicht_erlaubt/);
-  assert.deepEqual(stand.urls, [], "die Ziel-Sperre greift vor der ersten Anfrage");
+  assert.deepEqual([stand.urls, stand.datenbanken], [[], []], "die Ziel-Sperre greift vor der ersten Anfrage");
 });
 
-test("Bestand Vorbereiten: am Ersatz gelten 50 s Gespraechsdauer eines laufenden Lastlaufs, das Vorbereiten laesst sie stehen und gibt die Teile trotzdem aus", async () => {
+test("Bestand Vorbereiten: am Ersatz gelten noch die Werte eines Lastlaufs, das Vorbereiten laesst sie stehen und gibt die Teile trotzdem aus", async () => {
   const vorher = { fehlerquote: 2, rueckfrageAnteil: 0, gespraechMs: STANDARD_GESPRAECH_MS, wartezeiten: "echt" };
   const { stand, optionen } = aufbau({ ersatz: { vorher }, umgebung: { BESTAND: "S1" } });
   await fuehreBestandAus("vorbereiten", optionen);
-  assert.deepEqual(stand.ersatz.werte(), vorher, "die Werte des laufenden Lastlaufs gelten weiter");
-  assert.deepEqual(stand.ersatz.aufrufe.filter((weg) => !weg.startsWith("GET ")), [], "das Vorbereiten aendert am Ersatz nichts");
+  assert.deepEqual(stand.ersatz.werte(), vorher, "das Vorbereiten aendert am Ersatz nichts");
   assert.deepEqual(JSON.parse(ausgabeWerte(stand).teile ?? "null"), teileVon("S1").map(({ teil }) => teil));
 });
-
-for (const name of ["STAGING_STATUS_TOKEN", "STAGING_ERSATZ_ZUGANG", "STAGING_ERSATZ_ADRESSE", "STAGING_DATENBANK_URL", "GITHUB_SHA"]) {
-  test(`Bestand H2 Vorbereiten: fehlt ${name}, bricht es vor jeder Wirkung ab und nennt nur den Namen`, async () => {
-    const { stand, optionen } = aufbau({ umgebung: { BESTAND: "S1", [name]: "  " } });
-    await assert.rejects(fuehreBestandAus("vorbereiten", optionen), new RegExp(`${name}_fehlt`));
-    assert.deepEqual(stand.urls, [], "Staging und Ersatz werden nicht angefragt");
-    assert.deepEqual(stand.datenbanken, [], "die Datenbank wird nicht geoeffnet");
-    assert.deepEqual(stand.k6, []);
-  });
-}
 
 const vorhandene = (stufe, kunden) => ({ kunden, anrufe: kunden * SOLL[stufe].anrufe, ohneAnruf: 0, naechsteNummer: kunden });
 
@@ -328,6 +315,13 @@ test("Bestand H2 Teil: nach erneuter Pruefung von Ziel und Telefonie und dem Ein
     ersatz: ERSATZ,
     ersatzZugang: ERSATZ_ZUGANG_TESTWERT,
   });
+});
+
+test("Bestand Teil: ohne die Zugaenge fuer Servermesswerte und Render startet k6, denn nur das Vorbereiten braucht sie", async () => {
+  const ohne = { STAGING_METRIK_URL: "", STAGING_METRIK_TOKEN: "", RENDER_API_KEY: "" };
+  const { stand, optionen } = aufbau({ umgebung: { BESTAND: "S1", TEIL: "0", ...ohne } });
+  await fuehreBestandAus("teil", optionen);
+  assert.equal(stand.k6.length, 1);
 });
 
 const TEIL_ABBRUECHE = [
@@ -877,10 +871,11 @@ test("Bestand Stufen Workflow: die Zahl der vorhandenen Kunden kommt aus der Vor
 });
 
 test("Bestand H2 Workflow: jeder Job liest nur die Secrets und Variablen, die er braucht, die Datenbankadresse nur aus dem Secret STAGING_DATENBANK_URL", () => {
-  const pruefend = { secrets: ["STAGING_DATENBANK_URL", "STAGING_ERSATZ_ZUGANG", "STAGING_STATUS_TOKEN"], vars: ["STAGING_ERSATZ_ADRESSE"] };
-  for (const name of ["vorbereiten", "anlegen"]) {
+  const teil = ["STAGING_DATENBANK_URL", "STAGING_ERSATZ_ZUGANG", "STAGING_STATUS_TOKEN"];
+  const vorabpruefung = [...teil, "RENDER_API_KEY", "STAGING_METRIK_TOKEN", "STAGING_METRIK_URL"].sort();
+  for (const [name, secrets] of [["vorbereiten", vorabpruefung], ["anlegen", teil]]) {
     const inhalt = job(name);
-    assert.deepEqual({ secrets: namenIn(inhalt, /secrets\.(\w+)/g), vars: namenIn(inhalt, /vars\.(\w+)/g) }, pruefend, `${name} liest Status-Token, Ersatz und Datenbank`);
+    assert.deepEqual({ secrets: namenIn(inhalt, /secrets\.(\w+)/g), vars: namenIn(inhalt, /vars\.(\w+)/g) }, { secrets, vars: ["STAGING_ERSATZ_ADRESSE"] }, `${name} liest genau seine Zugaenge`);
   }
   const abschliessen = job("abschliessen");
   assert.deepEqual({ secrets: namenIn(abschliessen, /secrets\.(\w+)/g), vars: namenIn(abschliessen, /vars\.(\w+)/g) }, { secrets: ["STAGING_DATENBANK_URL"], vars: [] }, "der Abschluss braucht nur die Datenbank");

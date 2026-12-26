@@ -1,4 +1,5 @@
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
+import { AUSWERTUNG } from "../begriffe/auswertung.ts";
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import { jeMandantMitArbeit } from "./mandant-arbeit.ts";
 
@@ -6,6 +7,7 @@ const OFFENE_SQL = `SELECT call.id, call.tenant_id, call.direction, call.to_e164
     call.answered_unclear_reason, call.ended_at, call.elevenlabs_conversation_id, anruf_kosten.elevenlabs_loeschen_offen
   FROM call LEFT JOIN anruf_kosten ON anruf_kosten.call_id = call.id
   WHERE call.tenant_id = $1 AND call.status <> $2 AND call.ended_at >= $3 COLLATE "C" AND call.ended_at <= $4 COLLATE "C"
+    AND call.auswertung IS DISTINCT FROM '${AUSWERTUNG.OFFEN}'
     AND (anruf_kosten.call_id IS NULL OR anruf_kosten.elevenlabs_loeschen_offen)
   ORDER BY call.ended_at ASC`;
 const ABLEGEN_SQL = `INSERT INTO anruf_kosten (call_id, tenant_id, elevenlabs_mikro_usd, telnyx_minuten, telnyx_mikro_usd, elevenlabs_loeschen_offen)

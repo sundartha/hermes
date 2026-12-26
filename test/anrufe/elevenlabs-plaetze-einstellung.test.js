@@ -7,7 +7,6 @@ import { makeConfigOverrides } from "../helpers.js";
 
 const FREI = "frei";
 const VOLL = "anbieter_voll";
-const MAX_DAUER_S = 600;
 const STANDARD_PLAETZE = 6;
 const STANDARD_RESERVE = 2;
 const TELNYX_KAPAZITAET = 100;
@@ -16,7 +15,6 @@ const anruf = (art, nummer) => ({
   callId: `call_${art}_${nummer}`,
   tenantId: `tenant_${art}_${nummer}`,
   weg: "elevenlabs",
-  maxDauerS: MAX_DAUER_S,
 });
 
 function einstellungVorhanden() {

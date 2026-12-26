@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 import { POSTGRES_VARIABLE } from "./echtes-postgres.js";
 import { pgStartUmgebung } from "./pg-start-umgebung.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";
+import { legeLaufendenAnrufAn } from "../anrufe/laufender-anruf.js";
 import { postgresVorhanden, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 
 const execFileAsync = promisify(execFile);
@@ -70,10 +71,11 @@ test("Pruefen liest die Tabelle: volle ElevenLabs-Plaetze lehnen ab, abgelaufene
 test("Belegen: antwortet die Datenbank nicht, lautet die Entscheidung Anbieter voll und kein Platz wird belegt", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
   await mitKindProzess(t, async ({ frage, sql }) => {
+    await legeLaufendenAnrufAn(sql, { callId: "call_pg_entscheidung", tenantId: ANFRAGE.tenantId });
     await sql(SPERRE_NEHMEN_SQL);
     let ergebnis;
     try {
-      ergebnis = await frage("belegenAusgehend", { ...ANFRAGE, callId: "call_pg_entscheidung", maxDauerS: 600 });
+      ergebnis = await frage("belegenAusgehend", { ...ANFRAGE, callId: "call_pg_entscheidung" });
     } finally {
       await sql(SPERRE_GEBEN_SQL);
     }

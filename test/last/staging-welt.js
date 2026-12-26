@@ -57,7 +57,7 @@ export function baueStaging({
   };
 }
 
-function stelleRenderNach(t, angefragt, fall) {
+export function stelleRenderNach(t, angefragt, fall) {
   const echtesFetch = globalThis.fetch;
   const aenderungen = [];
   t.mock.method(globalThis, "fetch", async (adresse, optionen = {}) => {

@@ -58,7 +58,6 @@ async function neueInstanz(db, ueberschreibung = {}) {
       zaehler.fristen += 1;
       ereignisse.emit("aenderung", "fristen");
     },
-    leitungsplaetze: { freigeben: () => {} },
     releaseOutboundReserve: async () => {},
     recordUsageEventBestaetigt: async () => {},
     ...ueberschreibung,

@@ -13,6 +13,7 @@ import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 import { makeTelnyxSigner, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
+import { beendeAnrufOhneLeitung, legeLaufendenAnrufAn } from "./laufender-anruf.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 
 const HTTP_OK = 200;
@@ -233,11 +234,18 @@ test("queued: die Platztabelle wird nur nach Anrufen gefragt, die warten koennen
 
 test("queued: belegteAnrufe nennt nur Anrufe mit gueltigem Platz, im Speicher und in Postgres", async () => {
   const { db, runner } = await makePgTestStore();
-  const anfrage = (callId) => ({ callId, tenantId: MANDANT, weg: "elevenlabs", maxDauerS: 60, hoechstzahlKunde: 2 });
-  for (const plaetze of [speicher.makeLeitungsplaetze(), speicher.makePostgresLeitungsplaetze(runner)]) {
+  const anfrage = (callId) => ({ callId, tenantId: MANDANT, weg: "elevenlabs", hoechstzahlKunde: 2 });
+  const sql = (text, werte) => db.query(text, werte);
+  for (const callId of ["c_mit_platz", "c_frei_gegeben"]) await legeLaufendenAnrufAn(sql, { callId, tenantId: MANDANT });
+  const imSpeicher = speicher.makeLeitungsplaetze();
+  const faelle = [
+    { plaetze: imSpeicher, gibFrei: (callId) => imSpeicher.freigeben(callId) },
+    { plaetze: speicher.makePostgresLeitungsplaetze(runner), gibFrei: (callId) => beendeAnrufOhneLeitung(sql, callId) },
+  ];
+  for (const { plaetze, gibFrei } of faelle) {
     await plaetze.belegenAusgehend(anfrage("c_mit_platz"));
     await plaetze.belegenAusgehend(anfrage("c_frei_gegeben"));
-    await plaetze.freigeben("c_frei_gegeben");
+    await gibFrei("c_frei_gegeben");
     const belegt = await plaetze.belegteAnrufe(["c_mit_platz", "c_frei_gegeben", "c_unbekannt"]);
     assert.deepEqual([...belegt], ["c_mit_platz"]);
     assert.deepEqual([...(await plaetze.belegteAnrufe([]))], []);

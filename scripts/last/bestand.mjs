@@ -2,12 +2,13 @@ import { appendFileSync } from "node:fs";
 import { env } from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { ERSATZ_WERTE_BESTAND } from "./arten.mjs";
+import { ECHTE_UHR } from "../../tools/deploy-weg/takt.mjs";
+import { ART_KURZ, ERSATZ_WERTE_BESTAND } from "./arten.mjs";
 import { laufeMitDateien } from "./lauf.mjs";
 import { mitDatenbank, oeffneBestandDatenbank } from "./bestand-datenbank.mjs";
 import { GROESSE_GRENZE_BYTES, sollAnrufe, STUFEN, teileVon, vorigeStufe } from "./bestand-stufen.mjs";
 import { stelleErsatzEin } from "./staging.mjs";
-import { leseErsatzUrsprung, pruefeLoginAmErsatz, pruefeStand, pruefeTelefonie } from "./vorab.mjs";
+import { leseErsatzUrsprung, leseVorabKontext, pruefeTelefonie, pruefeVoraussetzungen, ZUGAENGE } from "./vorab.mjs";
 import { abbruch, fuehreAusWennErlaubt, STAGING_ADRESSE } from "./ziel.mjs";
 
 const UMGEBUNG_STAGING = "staging";
@@ -16,18 +17,13 @@ const EXIT_GRUEN = 0;
 const ARGUMENTE_AB = 2;
 const MS_JE_SEKUNDE = 1000;
 const ZEICHEN_WEG = Object.freeze({ loeschen: "loeschen_noch_nicht_gebaut" });
-const GEHEIMNISSE = Object.freeze({
-  statusToken: "STAGING_STATUS_TOKEN",
-  ersatzZugang: "STAGING_ERSATZ_ZUGANG",
-  ersatzAdresse: "STAGING_ERSATZ_ADRESSE",
-  datenbank: "STAGING_DATENBANK_URL",
-  commit: "GITHUB_SHA",
-});
-const NUR_DATENBANK = Object.freeze({ datenbank: GEHEIMNISSE.datenbank });
+const ZUGAENGE_TEIL = Object.freeze(["statusToken", "ersatzZugang", "ersatzAdresse", "datenbank"]);
+const ZUGAENGE_ABSCHLUSS = Object.freeze(["datenbank"]);
 
-function leseWerte(umgebung, namen) {
+function leseWerte(umgebung, zugaenge) {
   return Object.fromEntries(
-    Object.entries(namen).map(([schluessel, name]) => {
+    zugaenge.map((schluessel) => {
+      const name = ZUGAENGE[schluessel];
       const wert = (umgebung[name] ?? "").trim();
       if (wert === "") abbruch(`${name}_fehlt`);
       return [schluessel, wert];
@@ -63,13 +59,10 @@ function pruefeAusgangsbestand(stufe, bestand) {
 }
 
 function vorbereiten(stufe, kontext) {
-  const werte = leseWerte(kontext.umgebung, GEHEIMNISSE);
-  const ersatz = leseErsatzUrsprung(werte.ersatzAdresse);
+  const vorab = leseVorabKontext({ ...kontext, art: ART_KURZ });
   return fuehreAusWennErlaubt(kontext.adresse, UMGEBUNG_STAGING, async (basis) => {
-    await pruefeStand({ abfrage: kontext.abfrage, basis, commit: werte.commit });
-    await pruefeTelefonie({ abfrage: kontext.abfrage, basis, statusToken: werte.statusToken });
-    await pruefeLoginAmErsatz({ abfrage: kontext.abfrage, basis, ersatz });
-    return mitDatenbank(kontext.oeffneDatenbank, werte.datenbank, async (datenbank) => {
+    await pruefeVoraussetzungen({ ...vorab, basis });
+    return mitDatenbank(kontext.oeffneDatenbank, vorab.werte.datenbank, async (datenbank) => {
       const bestand = await datenbank.zaehleBestand();
       pruefeAusgangsbestand(stufe, bestand);
       const groesse = await datenbank.groesse();
@@ -81,7 +74,7 @@ function vorbereiten(stufe, kontext) {
 }
 
 function teil(stufe, kontext) {
-  const werte = leseWerte(kontext.umgebung, GEHEIMNISSE);
+  const werte = leseWerte(kontext.umgebung, ZUGAENGE_TEIL);
   const ersatz = leseErsatzUrsprung(werte.ersatzAdresse);
   const nummer = leseZahl(kontext.umgebung, "TEIL");
   const eintrag = teileVon(stufe, leseZahl(kontext.umgebung, "KUNDEN_VORHER"), leseZahl(kontext.umgebung, "NUMMER_AB"))[nummer];
@@ -128,7 +121,7 @@ function fasseZusammen(ergebnis) {
 }
 
 async function abschliessen(stufe, kontext) {
-  const { datenbank: adresse } = leseWerte(kontext.umgebung, NUR_DATENBANK);
+  const { datenbank: adresse } = leseWerte(kontext.umgebung, ZUGAENGE_ABSCHLUSS);
   const vorher = leseZahl(kontext.umgebung, "GROESSE_VORHER");
   const beginn = leseZahl(kontext.umgebung, "BEGINN_MS");
   const kundenVorher = leseZahl(kontext.umgebung, "KUNDEN_VORHER");
@@ -171,6 +164,7 @@ function standardWerkzeuge() {
     haengeAn: appendFileSync,
     ausgabe: console.log,
     adresse: STAGING_ADRESSE,
+    uhr: ECHTE_UHR,
   };
 }
 

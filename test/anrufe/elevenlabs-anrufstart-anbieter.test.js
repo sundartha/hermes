@@ -137,7 +137,7 @@ async function gebrueckterAnruf(t, { srv, befehle, wahlen }) {
   return callId;
 }
 
-test("EL-START T3: beendetes Anbieter-Gespraech -> Transkript und Zusammenfassung so im Store, dass get_call_result sie liefert", { timeout: ZEITGRENZE_MS }, async (ctx) => {
+test("EL-START T3: beendetes Anbieter-Gespraech ohne Ergebnis von Hermes -> get_call_result meldet es als offen und zeigt keinen Text von ElevenLabs", { timeout: ZEITGRENZE_MS }, async (ctx) => {
   await withAnbieter(
     {
       env: { VOICE_TARIFF_DOMESTIC_CENTS: DOMESTIC_TARIFF_CENTS },
@@ -161,11 +161,11 @@ test("EL-START T3: beendetes Anbieter-Gespraech -> Transkript und Zusammenfassun
       await ctx.test("Bedingung 2: transcript ist ein Array", () => {
         assert.ok(Array.isArray(call.transcript), `transcript=${JSON.stringify(call.transcript)}`);
       });
-      await ctx.test("die Zusammenfassung des Anbieters steht am Call", () => {
-        assert.equal(call.summary, PROVIDER_SUMMARY);
+      await ctx.test("die Zusammenfassung des Anbieters steht nicht am Call", () => {
+        assert.equal(call.summary, null);
       });
 
-      await ctx.test("get_call_result liefert sie - und NICHT das Roh-Transkript", async () => {
+      await ctx.test("get_call_result meldet das Ergebnis als offen - und zeigt NICHT das Roh-Transkript", async () => {
         const antwort = await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("get_call_result", { call_id: callId, language: "de" }));
         const text = (await readToolResult(antwort)).content[0].text;
         const ergebnis = JSON.parse(text);

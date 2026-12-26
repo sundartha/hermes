@@ -97,7 +97,7 @@ before(async (t) => {
   });
   stand = await srv.warteBis(t, async () => {
     const s = await srv.leseSpeicher();
-    return s.calls.every((c) => c.billedAt && c.objectiveAchieved !== OFFEN) && s;
+    return s.calls.every((c) => c.billedAt && (c.objectiveAchieved ?? OFFEN) !== OFFEN) && s;
   });
 }, { timeout: ZEITGRENZE_MS });
 

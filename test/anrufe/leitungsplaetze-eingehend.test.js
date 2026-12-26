@@ -97,7 +97,7 @@ const ANFRAGE_EL = Object.freeze({ tenantId: "t_le_tabelle", weg: "elevenlabs", 
 const ANFRAGE_TELNYX = Object.freeze({ ...ANFRAGE_EL, weg: "telnyx" });
 const belegeEingehend = async (plaetze, anzahl, weg) => {
   for (let nummer = 0; nummer < anzahl; nummer += 1)
-    await plaetze.belegenEingehend({ callId: `call_${weg}_${nummer}`, tenantId: "t_fremd", weg, maxDauerS: 300 });
+    await plaetze.belegenEingehend({ callId: `call_${weg}_${nummer}`, tenantId: "t_fremd", weg });
 };
 
 test("Eingehend 6: ein eingehender ElevenLabs-Anruf belegt einen ElevenLabs- und einen Telnyx-Platz, ein eingehender Telnyx-Anruf nur Telnyx", async () => {
@@ -115,10 +115,10 @@ test("Eingehend 6: ein eingehender ElevenLabs-Anruf belegt einen ElevenLabs- und
 
 test("Eingehend 7: eingehende Anrufe zaehlen nicht gegen die Hoechstzahl des Kunden, bis der Anbieter voll ist", async () => {
   const plaetze = makeLeitungsplaetze();
-  await plaetze.belegenEingehend({ callId: "call_ein", tenantId: ANFRAGE_TELNYX.tenantId, weg: "telnyx", maxDauerS: 300 });
-  await plaetze.belegenEingehend({ callId: "call_ein_2", tenantId: ANFRAGE_TELNYX.tenantId, weg: "telnyx", maxDauerS: 300 });
+  await plaetze.belegenEingehend({ callId: "call_ein", tenantId: ANFRAGE_TELNYX.tenantId, weg: "telnyx" });
+  await plaetze.belegenEingehend({ callId: "call_ein_2", tenantId: ANFRAGE_TELNYX.tenantId, weg: "telnyx" });
   assert.equal(await plaetze.pruefenAusgehend({ ...ANFRAGE_TELNYX, hoechstzahlKunde: 1 }), "frei");
-  await plaetze.belegenAusgehend({ ...ANFRAGE_TELNYX, callId: "call_aus", maxDauerS: 300 });
+  await plaetze.belegenAusgehend({ ...ANFRAGE_TELNYX, callId: "call_aus" });
   assert.equal(await plaetze.pruefenAusgehend({ ...ANFRAGE_TELNYX, hoechstzahlKunde: 1 }), "kunde_voll");
   plaetze.freigeben("call_ein");
   plaetze.freigeben("call_ein_2");

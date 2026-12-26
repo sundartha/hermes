@@ -115,7 +115,6 @@ export const leitungsplaetze = {
   pruefenAusgehend: (anfrage) => aktiveLeitungsplaetze().pruefenAusgehend(anfrage),
   belegenAusgehend: (anfrage) => aktiveLeitungsplaetze().belegenAusgehend(anfrage),
   belegenEingehend: (anfrage) => aktiveLeitungsplaetze().belegenEingehend(anfrage),
-  freigeben: (callId) => aktiveLeitungsplaetze().freigeben(callId),
   belegung: () => aktiveLeitungsplaetze().belegung(),
   belegteAnrufe: (callIds) => aktiveLeitungsplaetze().belegteAnrufe(callIds),
 };
@@ -414,6 +413,18 @@ export function zusammenfassungVerbraucht(callId) {
 
 export function zusammenfassungAbschliessen(callId, ergebnis) {
   return backend.zusammenfassungAbschliessen(callId, ergebnis);
+}
+
+export function ergebnisBeanspruchen(call, bis) {
+  return backend.ergebnisBeanspruchen(call, bis);
+}
+
+export function ergebnisVerschieben(call, faelligAt) {
+  return backend.ergebnisVerschieben(call, faelligAt);
+}
+
+export function ergebnisSchliessen(call, auswertung) {
+  return backend.ergebnisSchliessen(call, auswertung);
 }
 
 export function setzeZusammenfassung(callId, summary) {

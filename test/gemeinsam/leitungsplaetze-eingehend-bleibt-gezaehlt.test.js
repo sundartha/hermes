@@ -4,17 +4,19 @@ import test from "node:test";
 
 import { LEITUNGSPLATZ_DB_FRIST_MS } from "../../src/begriffe/speicher.ts";
 import { makePostgresLeitungsplaetze } from "../../src/store.js";
+import { legeLaufendenAnrufAn } from "../anrufe/laufender-anruf.js";
 import { makePgTestStore, warteBis } from "../pg-helpers.js";
 
 const CALL_ID = "call_eingehend_bleibt";
-const BELEGEN = Object.freeze({ callId: CALL_ID, tenantId: "tenant_ebg", weg: "elevenlabs", maxDauerS: 60, hoechstzahlKunde: 2 });
+const BELEGEN = Object.freeze({ callId: CALL_ID, tenantId: "tenant_ebg", weg: "elevenlabs", hoechstzahlKunde: 2 });
 const FREIGEBEN = "DELETE FROM leitungsplatz WHERE call_id = $1";
 const ZEITGRENZE_MS = 120_000;
 
 const weiter = () => new Promise((fertig) => setImmediate(fertig));
 
 async function runnerMitOffenemCommit() {
-  const { runner: pglite } = await makePgTestStore();
+  const { runner: pglite, db } = await makePgTestStore();
+  await legeLaufendenAnrufAn((text, werte) => db.query(text, werte), BELEGEN);
   const aufrufe = [];
   const zustand = { commitFertig: null, ereignisse: new EventEmitter() };
   const steuere = (echt) => ({

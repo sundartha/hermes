@@ -27,7 +27,6 @@ interface Abhaengigkeiten<Anruf extends Gelesen> {
   store: {
     leseCallUngebunden: (callId: string) => Promise<Anruf | null | undefined>;
   };
-  nachAbschluss: (call: Anruf) => Promise<unknown>;
   beende: (call: Anruf, ende: Omit<Ende, "grund"> & { fehlergrund?: string }) => Promise<void>;
   abrechnen: (call: Anruf) => Promise<void>;
 }
@@ -40,7 +39,7 @@ export interface Nachholliste {
 
 const beendet = (call: Gelesen): boolean => call.status !== ANRUF_AKTIV && Boolean(call.endedAt);
 
-export function makeNachholliste<Anruf extends Gelesen>({ store, abrechnen, beende, nachAbschluss }: Abhaengigkeiten<Anruf>): Nachholliste {
+export function makeNachholliste<Anruf extends Gelesen>({ store, abrechnen, beende }: Abhaengigkeiten<Anruf>): Nachholliste {
   const vermerke = new Map<string, Vermerk>();
   const gemeldet = new Set<string>();
   let laeuft = false;
@@ -63,7 +62,6 @@ export function makeNachholliste<Anruf extends Gelesen>({ store, abrechnen, been
     const call = gelesen.answeredAt && gelesen.status === ANRUF_AKTIV ? await beendeNach(gelesen, ende) : gelesen;
     if (!call || (call.answeredAt && !beendet(call))) return false;
     await abrechnen(call);
-    await nachAbschluss(call);
     return true;
   }
 

@@ -1,6 +1,6 @@
 import "./process-guards.js";
 import { config, fristenEinstellungen } from "./config.ts";
-import { beendeAnruf, ergebnisSchreiben, erzeugeTexte } from "./anrufe/eingang.ts";
+import { beendeAnruf, erzeugeTexte } from "./anrufe/eingang.ts";
 import * as store from "./store.js";
 import { macheFruehwarnung } from "./routes/intern-anrufe-laufend.js";
 import { qualifiesAsInboxEntry } from "./inbox-entry.ts";
@@ -134,10 +134,6 @@ const priceDriftWatch = makePriceDriftWatch({
   meldeVollBefund,
 });
 
-const gebeFrei = async (call) => {
-  store.leitungsplaetze?.freigeben(call.id);
-};
-
 const beendeOhneAufErgebnisZuWarten = (call, ende) =>
   new Promise((gespeichert, gescheitert) => {
     let abschluss = abschlussKern.settleBilling;
@@ -161,7 +157,7 @@ const beendeOhneAufErgebnisZuWarten = (call, ende) =>
     ).catch(gescheitert);
   });
 
-const nachholliste = makeNachholliste({ store, abrechnen: (call) => abschlussKern.settleBilling(call), beende: beendeOhneAufErgebnisZuWarten, nachAbschluss: gebeFrei });
+const nachholliste = makeNachholliste({ store, abrechnen: (call) => abschlussKern.settleBilling(call), beende: beendeOhneAufErgebnisZuWarten });
 
 const abschlussKern = makeCallFinish({
   store,
@@ -173,7 +169,6 @@ const abschlussKern = makeCallFinish({
   mailer,
   qualifiesAsInboxEntry,
   metrics,
-  leitungsplaetze: store.leitungsplaetze,
   nachholliste,
 });
 
@@ -198,7 +193,8 @@ const elevenLabsOutbound = elevenlabsOutbound().makeElevenLabsOutbound({
   texte,
   config,
   beendeAnruf,
-  ergebnisSchreiben,
+  ergebnisSchreiben: abschlussKern.ergebnisErstellen,
+  umhuelleAbschluss: abschluesse.umhuelle,
   terminateAndBillCall,
   billThunk,
   finishCall: callFinish.finishCall,
@@ -267,7 +263,6 @@ const vorspannAblauf = makeVorspannAblauf({
   vorspannZustand: store.vorspannZustand,
   inboundBridges,
   terminateAndBillCall,
-  awaitAndPersistInboundElResult: elevenLabsOutbound.awaitAndPersistInboundElResult,
   billThunk,
   finishCall: callFinish.finishCall,
   beiEndefehler: nachholliste.merkeEnde,

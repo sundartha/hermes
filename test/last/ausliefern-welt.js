@@ -74,14 +74,14 @@ function stelleErsatzServer({ uhr, render, vorher = {}, nachher = {}, bauMs = BA
   return { abfrage, werte: () => laeuft().werte(), fertigUm };
 }
 
-export async function laufeMitAusliefern(t, { art = "kurz", staging = {}, ersatz = {}, beiRender = {}, metrik, ...fall } = {}) {
+export async function laufeMitAusliefern(t, { starte = starteLauf, art = "kurz", staging = {}, ersatz = {}, beiRender = {}, metrik, ...fall } = {}) {
   const uhr = stelleUhr();
   const render = stelleRender(uhr, beiRender);
   const stagingServer = stelleStaging({ uhr, render, art, ...staging });
   const ersatzServer = stelleErsatzServer({ uhr, render, ...ersatz });
   const { anzahl = () => stagingServer.lage().instanzen.length, dienst } = beiRender;
   const beimStart = {};
-  const lauf = await starteLauf(t, {
+  const lauf = await starte(t, {
     ...fall,
     art,
     uhr,

@@ -231,6 +231,7 @@ async function anrufBeendet(srv, callId) {
 
 async function legeAuf(srv, callId, t) {
   await beinLegtAuf(srv, callId);
+  await beinLegtAuf(srv, callId, { vomElBein: true });
   await srv.warteBis(t, () => anrufBeendet(srv, callId));
 }
 
