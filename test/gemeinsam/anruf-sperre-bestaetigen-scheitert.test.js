@@ -6,8 +6,10 @@ import pg from "pg";
 
 import { ANRUF_SPERRE_NAMENSRAUM } from "../../src/begriffe/speicher.ts";
 import { starteAnrufstartAttrappe } from "../anrufe/elevenlabs-anrufstart-attrappe.js";
+import { LOCALES } from "../../src/i18n/locales.ts";
 import { mandantenAbruf, postgresVorhanden, seedeMandant, starteAnAnbieter } from "../anrufe/hermes-mit-postgres.js";
 import { warteBis } from "../pg-helpers.js";
+import { abrufMitFrist } from "./antwortfrist.mjs";
 import { POSTGRES_VARIABLE } from "./echtes-postgres.js";
 import { sperrAenderungen } from "./sperr-aenderungen.js";
 import { echteDatenbankMitRolle } from "./test-rolle.js";
@@ -18,7 +20,9 @@ const HTTP_UNAVAILABLE = 503;
 const ZIEL = "+4930000000002";
 const NICHT_GEWAEHLT = "call_not_created";
 const KUNDE = Object.freeze({ id: "tenant_bestaetigen", sub: "sub-bestaetigen", e164: "+4930555000301" });
+const ANRUFER = "+4915112340000";
 const ANRUFE_SQL = "SELECT id, status FROM call WHERE to_e164 = $1 ORDER BY seq";
+const ABO_AKTIV_SQL = "UPDATE tenant SET abo_zustand = 'aktiv' WHERE id = $1";
 const BEENDEN_SQL = "UPDATE call SET status = 'completed' WHERE to_e164 = $1";
 const ZURUECKSETZEN_SPERREN_SQL = `CREATE FUNCTION zuruecksetzen_sperren() RETURNS trigger LANGUAGE plpgsql AS $$
   BEGIN RAISE EXCEPTION 'zuruecksetzen gesperrt'; END $$;
@@ -140,6 +144,14 @@ const antwort = async (aufruf) => {
 const anrufe = async (sql) => (await sql(ANRUFE_SQL, [ZIEL])).rows;
 const plaetze = async (sql) => (await sql(PLAETZE_SQL, [KUNDE.id])).rows;
 
+async function rufeKundenAn(srv, sid) {
+  const res = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
+    method: "POST",
+    body: new URLSearchParams({ CallSid: sid, From: ANRUFER, To: KUNDE.e164 }),
+  });
+  return { status: res.status, xml: await res.text() };
+}
+
 async function scheitertNichtGewaehlt(kunde) {
   const erste = await antwort(kunde.rufeAn(ZIEL));
   assert.deepEqual([erste.status, erste.body.error], [HTTP_UNAVAILABLE, NICHT_GEWAEHLT]);
@@ -253,6 +265,28 @@ test(
       assert.deepEqual(await anrufe(sql), [{ id: zweite.body.callId, status: "active" }]);
       assert.deepEqual([...new Set((await plaetze(sql)).map((zeile) => zeile.call_id))], [zweite.body.callId]);
       assert.equal(anbieter.starts().length, 1);
+    });
+  },
+);
+
+test(
+  "Bestaetigen scheitert bei einem eingehenden Anruf: der Anrufer hoert die technische Ansage, der Anruf steht auf failed und belegt keinen Leitungsplatz, der naechste wird angenommen",
+  { timeout: ZEITGRENZE_MS },
+  async (t) => {
+    if (!postgresVorhanden()) return;
+    await mitKundeHinterRelais(t, async ({ srv, relais, sql }) => {
+      await sql(ABO_AKTIV_SQL, [KUNDE.id]);
+      relais.brichtBestaetigung();
+      const erste = await rufeKundenAn(srv, "CAbestaetigen1");
+      relais.normal();
+      assert.equal(erste.status, HTTP_OK);
+      assert.ok(erste.xml.includes(LOCALES.en.turnErrorSpeech), erste.xml);
+      assert.doesNotMatch(erste.xml, /<Dial/);
+      const zeilen = (await sql(ANRUFE_SQL, [KUNDE.e164])).rows;
+      assert.deepEqual(zeilen.map((zeile) => zeile.status), ["failed"]);
+      assert.deepEqual(await plaetze(sql), []);
+      const zweite = await rufeKundenAn(srv, "CAbestaetigen2");
+      assert.match(zweite.xml, /<Dial/);
     });
   },
 );
