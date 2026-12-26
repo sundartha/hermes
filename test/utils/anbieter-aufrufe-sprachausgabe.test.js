@@ -5,6 +5,7 @@ import { after, mock, test } from "node:test";
 import { starteAttrappe } from "../anrufe/attrappen-server.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { labelNamen, messungenVon, mitTelemetrie } from "../gemeinsam/anbieter-messung-export.mjs";
+import { ELEVENLABS_FEHLERSTATUS_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { messuhrAnhalten, messuhrVorstellen } from "../gemeinsam/simulierte-messuhr.js";
 import { sayWithVoiceId, VOICE_PROFILE } from "../../src/begriffe/directives.ts";
 import { ladeSprachdienste } from "../../src/elevenlabs/registry.ts";
@@ -56,7 +57,7 @@ function synth(ttsStore) {
       publicUrl: "https://agent.test",
       elevenLabsPlayTts: {
         enabled: true,
-        apiKey: "sk_test_sprachausgabe",
+        apiKey: ELEVENLABS_FEHLERSTATUS_SCHLUESSEL,
         voiceId: STIMME,
         model: "eleven_flash_v2_5",
         apiBase: server.url,
