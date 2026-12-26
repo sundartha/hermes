@@ -22,3 +22,7 @@ Den Umschalter gibt es im Fuß von Startseite und Kundenbereich, beim Buchen und
 - `handy/bezahlen.html`: Das Zahlungsfeld (`#kartenblock`) ist nur nachgestellt, dort sitzt im Betrieb das Element von Stripe. `kontoVorhanden()` in `bezahlen.js` hängt an der Antwort des Servers (#8687). Den Zustand „Konto gibt es schon“ zeigt die Vorlage unter `bezahlen.html?tarif=pro#konto` beim Absenden.
 - `handy/nummer.html`: Die E-Mail kommt in der Vorlage aus dem `sessionStorage`, im Betrieb nennt sie der Server.
 - Die Rahmen-Ansicht der Handy-Startseite für breite Fenster dient nur der Vorschau.
+
+## Kundenbereich
+
+`kundenbereich/index.html` zeigt den Kundenbereich unter /app: `#alltag`, `#neu` (direkt nach dem Kauf) und `#anmeldung`. Die weiße Leiste ganz oben schaltet nur zwischen den Ansichten um und gehört nicht zur Seite. Alle Daten sind erfunden.
