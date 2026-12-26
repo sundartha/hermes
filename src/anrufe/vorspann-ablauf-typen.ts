@@ -1,6 +1,7 @@
 import type { setzeHoechstdauerAbAbheben } from "../billing/eingang.ts";
 import type { MinutenJeTarif } from "../konfiguration/minuten-je-tarif.ts";
 import type { Endespeicher } from "./anruf-abschluss.ts";
+import type { MeldeErledigt } from "./ende-anspruch.ts";
 import type { hangUpForCall } from "./call-termination.ts";
 import type { LeitungAuflegen } from "./leitung-auflegen.ts";
 import type { vermerkeUebergabeGescheitert } from "./inbound-uebergabe-gescheitert.ts";
@@ -156,6 +157,7 @@ export interface EreignisAuftrag extends Auftrag {
   ereignis: Ereignis;
   vomElBein: boolean;
   endeUm?: string | undefined;
+  meldeErledigt?: MeldeErledigt | undefined;
 }
 
 export interface Aufgelegt {
@@ -167,13 +169,14 @@ export interface Aufgelegt {
   aufgelegt?: Set<Bein>;
   legeZurueck?: (() => Promise<void>) | undefined;
   endeUm?: string | undefined;
+  meldeErledigt?: MeldeErledigt | undefined;
 }
 
 export interface Anfrage {
   call: Anruf;
   ereignis: Ereignis;
   zugang: Zugang;
-  nachLesen?: () => void;
+  meldeErledigt?: MeldeErledigt | undefined;
   endeUm?: string | undefined;
 }
 

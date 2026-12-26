@@ -26,12 +26,12 @@ function zeigeIn(buehne) {
 }
 
 export function lassAnrufen(buehne, { pausiert = () => false } = {}) {
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return { rufeNaechsten: () => {}, erstesKlingeln: new Promise(() => {}) };
+  const ruhig = window.matchMedia("(prefers-reduced-motion: reduce)");
   zeigeIn(buehne);
   const handy = buehne.querySelector(".hy");
   let runde = 0;
   let uhr;
-  const ruht = () => document.hidden || ["aus", "hy-ruht"].some((stand) => handy.classList.contains(stand)) || pausiert();
+  const ruht = () => document.hidden || ruhig.matches || ["aus", "hy-ruht"].some((stand) => handy.classList.contains(stand)) || pausiert();
   const rufe = () => {
     runde += 1;
     const detail = takt.assistenten[runde % takt.assistenten.length];
@@ -41,6 +41,11 @@ export function lassAnrufen(buehne, { pausiert = () => false } = {}) {
     clearInterval(uhr);
     uhr = setInterval(() => ruht() || rufe(), takt.wechselMs);
   };
+  const rufeNaechsten = () => {
+    rufe();
+    starteTakt();
+  };
+  if (ruhig.matches) return { rufeNaechsten, erstesKlingeln: new Promise(() => {}) };
   handy.classList.add("aus");
   const erstesKlingeln = new Promise((klingelt) => {
     setTimeout(() => {
@@ -49,11 +54,5 @@ export function lassAnrufen(buehne, { pausiert = () => false } = {}) {
       klingelt();
     }, takt.erstNachMs);
   });
-  return {
-    erstesKlingeln,
-    rufeNaechsten() {
-      rufe();
-      starteTakt();
-    },
-  };
+  return { rufeNaechsten, erstesKlingeln };
 }

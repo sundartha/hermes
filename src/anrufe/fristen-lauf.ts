@@ -268,7 +268,8 @@ async function alleRunden(lauf: {
 }): Promise<void> {
   const abfrage = losgeloest("Abfrage", lauf.abfrageTakt);
   const nachfrage = losgeloest("Nachfrage", lauf.nachfrageTakt);
-  const runden = [lauf.takt, lauf.minutenTakt, abfrage, nachfrage, lauf.uebergabeTakt, lauf.vorspannTakt, lauf.beginnTakt, lauf.auflegenTakt, lauf.nachholenTakt];
+  const auflegen = losgeloest("Auflegen", lauf.auflegenTakt);
+  const runden = [lauf.takt, lauf.minutenTakt, abfrage, nachfrage, lauf.uebergabeTakt, lauf.vorspannTakt, lauf.beginnTakt, auflegen, lauf.nachholenTakt];
   const fehler: unknown[] = [];
   for (const runde of runden) {
     try {

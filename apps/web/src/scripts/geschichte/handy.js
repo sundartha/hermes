@@ -1,3 +1,5 @@
 import { starte } from "./ablauf.js";
 
-starte("handy");
+const geschichte = starte("handy");
+
+export const fuehrung = () => geschichte.fuehrung();

@@ -1,4 +1,4 @@
-/* Der fliegende Flügel der Handy-Fassung (vorlage/handy/start.css). Er liegt in der Seite, über dem Startbildschirm und unter
+/* Der fliegende Flügel der Handy-Fassung (vorlage/handy/start.css). Er liegt in der Seite, über den Abschnitten und unter
    dem Kopf. Am Fenster festgeklebt färbte er in Safari die Flächen hinter Uhr und Adressleiste ein. */
 [data-fassung="handy"] {
   position: relative;
@@ -6,7 +6,15 @@
 }
 
 [data-fassung="handy"] > .flug {
-  z-index: 1;
+  z-index: 2;
+}
+
+/* data-flug nennt den Abschnitt, in dem er zu sehen ist (scripts/startseite/handy/fluegel.js). Füllt die Geschichte das
+   Fenster, zeigt sie ihren eigenen Flügel; danach übernimmt dieser an derselben Stelle und fliegt an Hermes' Knöchel. */
+[data-flug="keiner"] > .flug,
+[data-flug="schutz"] .f-bote img,
+.handyflug-an [data-fassung="handy"] .sw-fluegel {
+  visibility: hidden;
 }
 
 /* Die Wortmarke rückt erst nach, wenn der Flügel weg ist. */
