@@ -86,17 +86,26 @@ test("Lasttest mit Bestand S1: SIGTERM während des Ladens endet mit 143 und lä
   pruefeAufgeraeumt(lauf);
 });
 
-for (const [fall, bestand] of [
-  ["ohne", "ohne"],
-  ["mit leerer Angabe, wie GitHub sie nachts übergibt,", ""],
+test("Lasttest: Bestand ohne misst ohne Abbild und fragt GitHub nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const docker = dockerMitschrift();
+  const npm = npmAufBeidenSeiten({ pfad: docker.pfad, commit: ALT, tut: PAKET_FEHLT });
+  const lauf = await vergleiche(t, { repo, staende: mitBestand("ohne"), pfad: npm.pfad });
+  assert.deepEqual(npm.installiert(), [ALT, NEU].sort(), `beide Stände werden installiert:\n${lauf.ausgabe}`);
+  assert.deepEqual(lauf.fragtGithub, [], "GitHub wird nicht gefragt");
+  assert.doesNotMatch(docker.aufrufe(), STARTET_CONTAINER, "Docker startet keinen Container");
+});
+
+for (const [fall, staende] of [
+  ["ohne Angabe zum Bestand", STAENDE],
+  ["mit leerer Angabe zum Bestand, wie GitHub sie nachts übergibt,", mitBestand("")],
 ]) {
-  test(`Lasttest: Bestand ${fall} misst wie bisher ohne Abbild und fragt GitHub nicht`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const docker = dockerMitschrift();
-    const npm = npmAufBeidenSeiten({ pfad: docker.pfad, commit: ALT, tut: PAKET_FEHLT });
-    const lauf = await vergleiche(t, { repo, staende: mitBestand(bestand), pfad: npm.pfad });
-    assert.deepEqual(npm.installiert(), [ALT, NEU].sort(), `beide Stände werden installiert:\n${lauf.ausgabe}`);
-    assert.deepEqual(lauf.fragtGithub, [], "GitHub wird nicht gefragt");
-    assert.doesNotMatch(docker.aufrufe(), STARTET_CONTAINER, "Docker startet keinen Container");
+  test(`Lasttest ${fall} misst beide Stände auf dem Bestand S1`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const npm = npmAufBeidenSeiten({ pfad: dockerMitschrift().pfad, commit: ALT, tut: PAKET_FEHLT });
+    const github = { artefakte: [artefakt({ lauf: RICHTIG })], ordner: abgelegterBestand() };
+    const lauf = await vergleiche(t, { repo, vorgaben: [], staende, pfad: npm.pfad, github });
+    assert.deepEqual(lauf.geladen, [{ lauf: RICHTIG, name: "bestand-S1" }], `geladen wird das Abbild von S1:\n${lauf.ausgabe}`);
+    assert.deepEqual(npm.installiert(), [ALT, NEU].sort(), `mit dem Abbild geht es weiter zum Aufbau beider Stände:\n${lauf.ausgabe}`);
+    pruefeAufgeraeumt(lauf);
   });
 }
 

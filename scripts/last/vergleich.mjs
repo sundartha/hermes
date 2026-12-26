@@ -28,6 +28,7 @@ const KERNLISTE_AM_ENDE = /[\d,-]+$/;
 const AUSGECHECKTER_STAND = /^HEAD(?:[~^@]|$)/;
 const JSON_EINRUECKUNG = 2;
 const OHNE_BESTAND = "ohne";
+const STANDARD_BESTAND = "S1";
 const STUFENNAMEN = Object.keys(STUFEN);
 const STUFENPAARE = STUFENNAMEN.flatMap((links, stelle) => STUFENNAMEN.slice(stelle + 1).map((rechts) => [links, rechts]));
 const STUFEN_JE_BESTAND = new Map([[OHNE_BESTAND, []], ...[...STUFENNAMEN.map((stufe) => [stufe]), ...STUFENPAARE].map((stufen) => [stufen.join(":"), stufen])]);
@@ -202,7 +203,7 @@ function kopfZeilen([links, rechts], bestaende) {
 }
 
 function waehleStufen({ alt, bestand }) {
-  const stufen = STUFEN_JE_BESTAND.get(bestand || OHNE_BESTAND);
+  const stufen = STUFEN_JE_BESTAND.get(bestand || STANDARD_BESTAND);
   if (stufen === undefined) throw new Error(`Den Bestand „${bestand}“ gibt es nicht, erlaubt sind ${[...STUFEN_JE_BESTAND.keys()].join(", ")}`);
   if (stufen.length === SEITEN && alt) throw new Error(`Bei zwei Stufen (${bestand}) wird nur ein Stand gemessen: „alt“ muss leer bleiben, der Stand steht in „neu“`);
   return stufen;
