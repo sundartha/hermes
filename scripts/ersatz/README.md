@@ -263,7 +263,7 @@ Der Workflow `bestand` (`.github/workflows/bestand.yml`) legt Testkunden samt An
 Mit `ort: staging` füllt der Workflow die Staging-Datenbank. Er braucht den Lastmodus (`ART=kurz node scripts/last/modus.mjs last`, danach `normal`, siehe „Soll je Art“) und diese Werte:
 
 - Die Speichergröße der Staging-Datenbank (`STAGING_SPEICHER_BYTES`) muss der im Render-Dashboard entsprechen; der Bestand legt bis 80 % davon an.
-- In `staging-last` `MAX_NUMBERS` mindestens die Kunden der Stufe und `MAX_NUMBERS_PER_TENANT` (Quelle: `src/konfiguration/rohwerte-provisioning.ts`). Diese Werte prüft niemand vorab. Die übrigen Grenzwerte und die Zahl der Instanzen stehen unter „Soll je Art“.
+- In `staging-last` `MAX_NUMBERS_PER_TENANT` (Quelle: `src/konfiguration/rohwerte-provisioning.ts`). Diesen Wert prüft niemand vorab. Die übrigen Grenzwerte und die Zahl der Instanzen stehen unter „Soll je Art“.
 - In `staging-last` `RETENTION_DAYS=0` (Quelle: `src/konfiguration/rohwerte-privacy.ts`): Sonst löscht Hermes beendete Anrufe nach Ablauf der Frist, und ein fertiger Bestand gilt als halb angelegt.
 - Das Secret `STAGING_DATENBANK_URL`: die externe Adresse der Datenbank von `staging-last` (im Render-Dashboard „External Database URL“, nicht die interne `DATABASE_URL`, die ein GitHub-Runner nicht erreicht), mit `?sslmode=require`; ohne verifizierte TLS-Verbindung öffnet das Skript sie nicht. Sie erscheint in keiner Ausgabe.
 

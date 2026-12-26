@@ -5,7 +5,6 @@ export function rohwerteProvisioning(
   env: {
     BOOTSTRAP_E164?: string | undefined;
     BOOTSTRAP_PROVIDER?: string | undefined;
-    MAX_NUMBERS?: string | undefined;
     MAX_NUMBERS_PER_TENANT?: string | undefined;
     PROVISIONING_ENABLED?: string | undefined;
     PROVISIONING_REDRIVE_MAX_AGE_MS?: string | undefined;
@@ -22,7 +21,6 @@ export function rohwerteProvisioning(
 ): {
   bootstrapE164: string;
   bootstrapProvider: string;
-  maxNumbers: number | undefined;
   maxNumbersPerTenant: number | undefined;
   provisioningEnabled: boolean;
   provisioningRedriveMaxAgeMs: number | undefined;
@@ -34,7 +32,6 @@ export function rohwerteProvisioning(
   return {
     bootstrapE164: env.BOOTSTRAP_E164 ?? "",
     bootstrapProvider: env.BOOTSTRAP_PROVIDER ?? "",
-    maxNumbers: numEnv("MAX_NUMBERS", env.MAX_NUMBERS, { fallback: 5, min: 0 }),
     maxNumbersPerTenant: numEnv("MAX_NUMBERS_PER_TENANT", env.MAX_NUMBERS_PER_TENANT, {
       fallback: 1,
       min: 0,

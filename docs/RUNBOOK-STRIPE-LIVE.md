@@ -121,7 +121,8 @@ Keys/Preise/Webhook bleiben stehen. Abos in Stripe laufen weiter.
 ## 9. Bekannte Risiken (Pre-Mortem, bewusst akzeptiert oder offen)
 
 1. **Echte Nummernkaeufe:** `PROVISIONING_ENABLED=true` kauft echte Nummern
-   (gedeckelt durch maxNumbers + Auth + Gates). Kosten laufen beim Provider auf.
+   (gedeckelt je Kunde durch `MAX_NUMBERS_PER_TENANT` + Auth + Gates, Not-Aus ist
+   `PROVISIONING_ENABLED=false`). Kosten laufen beim Provider auf.
 2. **Falsches whsec:** Webhook ist fail-closed — mit Test-Secret werden ALLE
    Live-Events abgelehnt, Abos aktivieren nie. Symptom: 4xx in der
    Webhook-Zustellliste (Schritt 7.3).

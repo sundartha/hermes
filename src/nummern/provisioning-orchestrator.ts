@@ -29,7 +29,6 @@ import {
 
 type Konfiguration = LaufAbhaengigkeiten["config"] & {
   provisioning: {
-    maxNumbers: number;
     maxNumbersPerTenant: number;
     provisioningEnabled: boolean;
     provisioningRedriveMaxAgeMs: number;
