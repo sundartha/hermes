@@ -510,10 +510,5 @@
     "no-restricted-syntax": {
       "count": 2
     }
-  },
-  "test/start/gap-38-plan-free-predeploy.test.js": {
-    "no-sparse-arrays": {
-      "count": 1
-    }
   }
 }
