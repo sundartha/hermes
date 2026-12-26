@@ -18,6 +18,7 @@ export class BestandDatenbankFehler extends Error {
   constructor(grund) {
     super(grund);
     this.name = "BestandDatenbankFehler";
+    this.grund = grund;
   }
 }
 

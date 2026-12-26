@@ -1,10 +1,11 @@
 import { fuehreStagingLastlaufAus } from "../../scripts/last/staging.mjs";
 import { STAGING_ADRESSE, STAGING_DIENST } from "../../scripts/last/ziel.mjs";
-import { ERSATZ_ZUGANG_TESTWERT, RENDER_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
-import { DATENBANK_ADRESSE, gestellterBestand } from "./bestand-welt.js";
+import { RENDER_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { gestellterBestand } from "./bestand-welt.js";
 import { baueErsatz } from "./ersatz-attrappe.js";
+import { COMMIT, ERSATZ, messwertAntwort, METRIK_ADRESSE, RENDER_LOKAL, UMGEBUNG as ALLE_ZUGAENGE } from "./staging-zugaenge.js";
 
-export const COMMIT = "0123456789abcdef0123456789abcdef01234567";
+export { COMMIT };
 export const FREMDER_COMMIT = "f".repeat(COMMIT.length);
 export const RENDER_STANDARD = "https://api.render.com/v1";
 export const START_MS = 1_800_000_000_000;
@@ -16,8 +17,6 @@ export const ZWEITE_NEUE_INSTANZ = `${STAGING_DIENST}-neu-zwei-2`;
 export const FREMDE_INSTANZ = `${STAGING_DIENST}-fremd-3`;
 const DEPLOY_INSTANZ = `${STAGING_DIENST}-deploy-4`;
 const FRUEHERE_INSTANZ = `${STAGING_DIENST}-frueher-0`;
-const RENDER_LOKAL = "http://127.0.0.1:9";
-const ERSATZ = "https://ersatz-last.example.invalid";
 const DIENST_NAME = "hermes-staging";
 const EIGENTUEMER = "tea-erfunden";
 const HTTP_OK = 200;
@@ -44,16 +43,7 @@ const RUHIGE_RUNDEN = 8;
 const RUNDEN_OHNE_WECKER = 5000;
 const LAUF_HOECHSTENS_MS = 10_800_000;
 
-export const UMGEBUNG = Object.freeze({
-  ART: "ausfall",
-  STAGING_STATUS_TOKEN: "status-token-nur-im-test-0123456789abcdef",
-  STAGING_ERSATZ_ZUGANG: ERSATZ_ZUGANG_TESTWERT,
-  STAGING_ERSATZ_ADRESSE: ERSATZ,
-  STAGING_DATENBANK_URL: DATENBANK_ADRESSE,
-  GITHUB_SHA: COMMIT,
-  RENDER_API_KEY: RENDER_SCHLUESSEL_BEISPIEL,
-  RENDER_API_URL: RENDER_LOKAL,
-});
+export const UMGEBUNG = Object.freeze({ ...ALLE_ZUGAENGE, ART: "ausfall" });
 
 const MESSWERTE = Object.freeze({
   fehlerquoteProzent: 0.1,
@@ -301,6 +291,7 @@ export function baueWelt(t, faelle = {}) {
     const url = new URL(adresse);
     if (url.href.startsWith(renderUrl)) return render(url, optionen);
     if (url.origin === STAGING_ADRESSE && url.pathname === "/healthz") return healthz();
+    if (url.origin === METRIK_ADRESSE) return messwertAntwort();
     return sonst(adresse, optionen);
   };
   const k6 = async (befehl, konfiguration) => {

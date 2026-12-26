@@ -9,15 +9,13 @@ import { zaehleBestand } from "../../scripts/last/bestand-datenbank.mjs";
 import { laufeMitDateien } from "../../scripts/last/lauf.mjs";
 import { fuehreStagingLastlaufAus } from "../../scripts/last/staging.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
-import { befuellteDatenbank, DATENBANK_ADRESSE, DATENBANK_KENNWORT, gestellterBestand, UNERREICHBARE_DATENBANK, verbunden } from "./bestand-welt.js";
+import { befuellteDatenbank, DATENBANK_ADRESSE, DATENBANK_KENNWORT, gestellterBestand, statistikErlaubt, UNERREICHBARE_DATENBANK, verbunden } from "./bestand-welt.js";
 import { baueErsatz } from "./ersatz-attrappe.js";
 import { baueAbfrage as baueGrenzAbfrage, UMGEBUNG as UMGEBUNG_GRENZEN } from "./grenzen-welt.js";
-import { baueWelt, json, START_MS, UMGEBUNG as UMGEBUNG_AUSFALL } from "./render-neustart-welt.js";
+import { baueWelt, START_MS, UMGEBUNG } from "./render-neustart-welt.js";
 
 const K6_ATTRAPPE = fileURLToPath(new URL("./k6-attrappe-kundenweg.mjs", import.meta.url));
 const K6_ATTRAPPE_UMGEBUNG = fileURLToPath(new URL("./k6-attrappe-umgebung.mjs", import.meta.url));
-const METRIK_ADRESSE = "https://metriken.example.invalid";
-const UMGEBUNG = Object.freeze({ ...UMGEBUNG_AUSFALL, STAGING_METRIK_URL: METRIK_ADRESSE, STAGING_METRIK_TOKEN: "metrik-token-nur-im-test" });
 const ERSATZ = UMGEBUNG.STAGING_ERSATZ_ADRESSE;
 const HTTP_WEITERLEITUNG = 302;
 const MINUTEN_JE_STUFE = 3;
@@ -34,7 +32,6 @@ const GRUEN = Object.freeze({ fehlerquoteProzent: 0.1, verloreneAnrufe: 0, warte
 const WEGE = {
   [`${STAGING_ADRESSE}/intern/status`]: () => new Response("{}", { headers: { "x-hermes-anrufe": "attrappe" } }),
   [`${STAGING_ADRESSE}/auth/login`]: () => new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?state=s` } }),
-  [`${METRIK_ADRESSE}/api/v1/query`]: () => json({ status: "success", data: { result: [{ value: [0, "0"] }] } }),
 };
 const baueSonst = (ersatz) => async (adresse, optionen) => {
   const { origin, pathname } = new URL(adresse);
@@ -61,25 +58,29 @@ function startstelle({ bestandskunden }) {
   return bestandskunden.start % BESTANDSKUNDEN;
 }
 
+function ruecksetzenVorK6Geprueft(schritte) {
+  const zurueckgesetzt = schritte.findLastIndex(([schritt]) => schritt === "zurückgesetzt");
+  const vorDerMessung = schritte.slice(0, zurueckgesetzt + 2);
+  assert.ok(vorDerMessung.every(([, k6Laeufe]) => k6Laeufe === 0), "nach dem Start von k6 spricht nur noch die Messung die Datenbank an");
+  const namen = vorDerMessung.map(([schritt]) => schritt);
+  const geoeffnet = namen.filter((schritt) => schritt.startsWith("geöffnet"));
+  assert.deepEqual([...new Set(geoeffnet)], [`geöffnet: ${DATENBANK_ADRESSE}`]);
+  assert.equal(namen.filter((schritt) => schritt === "geschlossen").length, geoeffnet.length, "jede Datenbankverbindung ist vor dem ersten k6-Aufruf wieder zu");
+  assert.deepEqual(namen.slice(-2), ["zurückgesetzt", "geschlossen"], "die Abfragestatistik wird als letzter Datenbankschritt vor k6 zurückgesetzt");
+}
+
 for (const art of ARTEN_MIT_BESTAND) {
   test(`Lastlauf ${art} gegen Staging: vor der Last wird der Bestand einmal gezählt, und jeder k6-Aufruf bekommt genau diese Kunden`, async (t) => {
     const { k6, laufe } = stagingLauf(t, art);
     const schritte = [];
     await laufe({ oeffneDatenbank: gestellterBestand({ bereiche: BEREICHE, notiere: (schritt) => schritte.push([schritt, k6.length]) }) });
-    assert.deepEqual(schritte.slice(0, 3), [[`geöffnet: ${DATENBANK_ADRESSE}`, 0], ["gezählt", 0], ["geschlossen", 0]], "die Verbindung der Zählung ist vor dem ersten k6-Aufruf wieder zu");
-    assert.equal(schritte.filter(([schritt]) => schritt === "gezählt").length, 1, "später öffnet nur noch die Messung die Datenbank, gezählt wird nicht noch einmal");
+    assert.equal(schritte.filter(([schritt]) => schritt === "gezählt").length, 1, "der Bestand wird einmal gezählt, später öffnet nur noch die Messung die Datenbank");
+    ruecksetzenVorK6Geprueft(schritte);
     assert.ok(k6.length > 0, "k6 startet");
     for (const konfiguration of k6) {
       assert.deepEqual(konfiguration.bestandskunden?.bereiche, BEREICHE);
       startstelle(konfiguration);
     }
-  });
-
-  test(`Lastlauf ${art} gegen Staging: ohne STAGING_DATENBANK_URL endet er vor jeder Anfrage`, async (t) => {
-    const { welt, k6, laufe } = stagingLauf(t, art);
-    await assert.rejects(laufe({ umgebung: { ...UMGEBUNG, ART: art, STAGING_DATENBANK_URL: " " } }), /Staging-Lastlauf abgebrochen: STAGING_DATENBANK_URL_fehlt/);
-    assert.equal(welt.stand.healthzAbrufe, 0);
-    assert.deepEqual(k6, []);
   });
 }
 
@@ -107,7 +108,7 @@ test("Lastlauf gegen Staging: aus den Nummern 0, 1, 2, 5 und 10, Nummer 1 ohne A
   if (!db) return;
   const oeffneDatenbank = async () => {
     const verbindung = await verbunden(db.adresse);
-    return { zaehleBestand: () => zaehleBestand(verbindung), schliessen: () => verbindung.end() };
+    return { abfrage: statistikErlaubt, zaehleBestand: () => zaehleBestand(verbindung), schliessen: () => verbindung.end() };
   };
   const { ergebnis, emails } = await laufeMitKundenwegen(t, { kunden: 8, oeffneDatenbank });
   const nummern = emails.map((email) => Number(BESTAND_EMAIL.exec(email)?.[1] ?? assert.fail(`${email} ist kein Bestandskunde`)));
@@ -143,7 +144,7 @@ test("Lastlauf gegen Staging: scheitert die Zählung, startet k6 nicht, und die 
   assert.deepEqual(k6, []);
 });
 
-test("Lastlauf grenzen gegen Staging: er braucht keine Datenbankadresse, öffnet die Datenbank nicht und bekommt keine Bestandskunden", async () => {
+test("Lastlauf grenzen gegen Staging: der Bestand wird nicht gezählt, k6 bekommt keine Bestandskunden, und die Abfragestatistik wird trotzdem vor k6 zurückgesetzt", async () => {
   const schritte = [];
   const k6 = [];
   const gestartet = new Error("k6 gestartet");
@@ -151,9 +152,10 @@ test("Lastlauf grenzen gegen Staging: er braucht keine Datenbankadresse, öffnet
     k6.push(konfiguration);
     throw gestartet;
   };
-  const oeffneDatenbank = gestellterBestand({ bereiche: BEREICHE, notiere: (schritt) => schritte.push(schritt) });
+  const oeffneDatenbank = gestellterBestand({ bereiche: BEREICHE, notiere: (schritt) => schritte.push([schritt, k6.length]) });
   await assert.rejects(fuehreStagingLastlaufAus({ umgebung: { ...UMGEBUNG_GRENZEN, ART: "grenzen" }, abfrage: baueGrenzAbfrage(), oeffneDatenbank, fuehreAus }), gestartet);
-  assert.deepEqual(schritte, []);
+  assert.ok(!schritte.some(([schritt]) => schritt === "gezählt"));
+  ruecksetzenVorK6Geprueft(schritte);
   assert.equal(k6[0].bestandskunden, undefined);
 });
 

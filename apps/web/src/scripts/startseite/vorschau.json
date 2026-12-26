@@ -1,6 +1,0 @@
-{
-  "saetze": ["ruf.vorschau1", "ruf.vorschau2", "ruf.vorschau3", "ruf.vorschau4", "ruf.vorschau5"],
-  "mindestMs": 1200,
-  "pauseMs": 1300,
-  "schlussMs": 3200
-}

@@ -2,7 +2,6 @@ import { festerGrund } from "./bestand-datenbank.mjs";
 import { ABLESE_FRIST_MS, fasseAblesungenZusammen, nichtGemessen } from "./messwert.mjs";
 
 const GRUND = Object.freeze({
-  ohneAdresse: "STAGING_DATENBANK_URL_fehlt",
   zuWenige: "weniger_als_zwei_ablesungen",
   vonVorn: "statistik_begann_von_vorn",
 });
@@ -52,7 +51,6 @@ function fasseZusammen(ablesungen, grund) {
 }
 
 export function sammleDatenbank({ oeffneDatenbank, adresse }) {
-  if (adresse === "") return { beginn: () => {}, takt: () => {}, ende: () => fasseZusammen([], GRUND.ohneAdresse) };
   const ablesungen = [];
   let verbindung;
   let laufend;
@@ -63,6 +61,7 @@ export function sammleDatenbank({ oeffneDatenbank, adresse }) {
     verbindung = undefined;
     await offene?.then((datenbank) => datenbank.schliessen()).catch(() => undefined);
   };
+  const schliesse = () => innerhalbDerFrist(trenne).catch(() => undefined);
   const lies = async () => {
     try {
       const { rows } = await innerhalbDerFrist(async () => {
@@ -83,11 +82,14 @@ export function sammleDatenbank({ oeffneDatenbank, adresse }) {
   return {
     beginn: liesWennFrei,
     takt: liesWennFrei,
-    abbruch: () => void trenne(),
+    abbruch: async () => {
+      await laufend;
+      await schliesse();
+    },
     ende: async () => {
       await laufend;
       await lies();
-      await innerhalbDerFrist(trenne).catch(() => undefined);
+      await schliesse();
       return fasseZusammen(ablesungen, grund);
     },
   };

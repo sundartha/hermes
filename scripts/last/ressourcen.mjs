@@ -146,8 +146,8 @@ export function mitRessourcen({ abfrage, ersatz, datenbank, fuehreAus, kerne = c
     }, TAKT_MS);
     const ergebnis = await fuehreAus(befehl, konfiguration)
       .finally(() => clearInterval(takt))
-      .catch((fehler) => {
-        for (const [, quelle] of sammler) quelle.abbruch?.();
+      .catch(async (fehler) => {
+        await Promise.all(sammler.map(([, quelle]) => quelle.abbruch?.()));
         throw fehler;
       });
     const ressourcen = Object.fromEntries(await Promise.all(sammler.map(async ([name, quelle]) => [name, await quelle.ende(ergebnis)])));
