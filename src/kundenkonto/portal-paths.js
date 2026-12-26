@@ -4,8 +4,6 @@ export { APP_PATH };
 
 export const LEGACY_PORTAL_PATH = "/tenant.html";
 
-export const PORTAL_RETURN = `${APP_PATH}#abrechnung`;
-
 const NUMMER_PFAD = `${APP_PATH}/nummer`;
 const BEZAHL_PFAD = `${APP_PATH}/bezahlen`;
 
