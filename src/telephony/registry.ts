@@ -7,10 +7,9 @@ import { telnyxNumberProvisioning } from "./adapters/telnyx/numbers.js";
 import { telnyxConfigRead } from "./adapters/telnyx/config-read.js";
 import { telnyxWebhookEvents } from "./adapters/telnyx/webhook-events.js";
 import { SPEAK_OUTCOME } from "./adapters/telnyx/speak-events.ts";
-import { DEFAULT_PROVIDER, PROVIDER } from "../begriffe/nummern-vergabe.ts";
+import { DEFAULT_PROVIDER, PROVIDER } from "../begriffe/eingang.ts";
 import { config } from "../config.ts";
-import { umhuelleAnbieter } from "../utils/anbieter-messung.ts";
-import { escapeXml } from "../utils/text.ts";
+import { umhuelleAnbieter, escapeXml } from "../utils/eingang.ts";
 import crypto from "node:crypto";
 
 export { CALL_CONTROL_EREIGNIS } from "./call-control-ereignis.ts";

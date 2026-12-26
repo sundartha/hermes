@@ -1,6 +1,6 @@
-import { ANBIETER_GESPRAECH_DONE, fertigesAnbieterErgebnis } from "../begriffe/anbieter-gespraech.ts";
+import { ANBIETER_GESPRAECH_DONE, fertigesAnbieterErgebnis } from "../begriffe/eingang.ts";
 import { ergebnisWartezeitMs } from "../config.ts";
-import { jetztMs } from "../utils/zeitquelle.ts";
+import { jetztMs } from "../utils/eingang.ts";
 
 interface Anruf {
   id: string;

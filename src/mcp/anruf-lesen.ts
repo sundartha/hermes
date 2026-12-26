@@ -1,7 +1,7 @@
 import { WIDGET_CALLS, type WidgetId } from "../ui/widget-catalog.ts";
 import { MCP_TEXTS } from "../i18n/eingang.ts";
 import { maskRestrictedText } from "../sperrdaten/eingang.ts";
-import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
+import { ANRUF_AKTIV } from "../begriffe/eingang.ts";
 import { jsonText, errText } from "./ausgabe.ts";
 import { requireFields } from "./gateway.ts";
 import {
@@ -17,9 +17,8 @@ import {
   LIST_CALLS_DESCRIPTION,
 } from "./beschreibungen.ts";
 import { TOOL_ANNOTATIONS } from "./metadaten.ts";
-import { MS_PER_SECOND } from "../utils/timer.ts";
+import { MS_PER_SECOND, jetztDatum } from "../utils/eingang.ts";
 import { mapStatus, callOutcomeView, pickTranscript, maskedNextSteps, maskedTranscript, stimmenMeta } from "./anruf-ergebnis.ts";
-import { jetztDatum } from "../utils/zeitquelle.ts";
 import type { Texterzeugung } from "../anrufe/eingang.ts";
 import { anzeigeSpracheMeta } from "./widget-beschriftungen.ts";
 

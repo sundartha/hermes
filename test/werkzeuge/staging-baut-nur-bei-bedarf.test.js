@@ -6,6 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
+import { stagingBauen } from "../../tools/deploy-weg/staging.mjs";
+
 const BASIS = "a".repeat(40);
 const UEBERSPRUNGEN = "b".repeat(40);
 const KOPF = "c".repeat(40);
@@ -116,6 +118,31 @@ for (const pfad of [
     assert.ok(zeilen.includes("Staging wird gebaut: pfade"));
   });
 }
+
+for (const pfad of [
+  "src/telephony/adapters/telnyx/voice.js",
+  "src/routes/stripe-webhook.ts",
+  "src/mcp/routen/mcp.js",
+  "src/kundenkonto/routen/api-onboard.js",
+  "src/kundenkonto/request-tenant.js",
+  "src/elevenlabs/convai.ts",
+  "src/conversation/turn.ts",
+  "src/anrufe/routen/voice.ts",
+  "src/begriffe/sip-call-id.ts",
+  "src/utils/ergebnis-oder-null.ts",
+  "src/nummern/inbound-trunk-beleg.ts",
+  "src/nummern/nummern-port.ts",
+  "src/nummern/nummern-registrierung.ts",
+  "scripts/anruf-probe/anrufer.mjs",
+]) {
+  test(`Sofortbau: ein einzelner Merge nur an ${pfad} baut Staging sofort`, () => {
+    assert.deepEqual(stagingBauen({ ereignis: "push", merges: [[pfad]] }), { bauen: true, bauart: "pfade" });
+  });
+}
+
+test("Sofortbau: ein einzelner Merge nur an einem anderen Kleinhelfer unter src/utils/ baut nicht sofort", () => {
+  assert.deepEqual(stagingBauen({ ereignis: "push", merges: [["src/utils/zeitquelle.ts"]] }), { bauen: false, anzahl: 1 });
+});
 
 test("Merges nur an ausgenommenen Pfaden zaehlen nicht", async () => {
   const nurAusgenommen = [
