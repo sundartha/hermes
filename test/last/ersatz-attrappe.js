@@ -1,6 +1,7 @@
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const HTTP_OK = 200;
+const HTTP_UNGUELTIG = 400;
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_NICHT_UMGESETZT = 501;
 const CPU_PROZENT = 5;
@@ -16,7 +17,9 @@ export function baueErsatz({ vorher = {}, cpu = () => CPU_PROZENT, setzen, statu
   const aufrufe = [];
   const setze = ({ headers, body }) => {
     if (new Headers(headers).get("authorization") !== `Bearer ${ERSATZ_ZUGANG_TESTWERT}`) return json({ fehler: "Zugang fehlt oder ist falsch" }, HTTP_UNAUTHORIZED);
-    return json(Object.assign(werte, JSON.parse(body)));
+    const aenderungen = JSON.parse(body);
+    if (Object.keys(aenderungen).length === 0) return json({ fehler: "erlaubt sind nur gueltige Werte" }, HTTP_UNGUELTIG);
+    return json(Object.assign(werte, aenderungen));
   };
   const wege = {
     [`POST ${SETZEN_PFAD}`]: setzen ?? setze,

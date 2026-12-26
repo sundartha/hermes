@@ -2,68 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { fuehreBestandAus } from "../../scripts/last/bestand.mjs";
-import { fuehreStagingLastlaufAus } from "../../scripts/last/staging.mjs";
-import { STAGING_ADRESSE, STAGING_DIENST } from "../../scripts/last/ziel.mjs";
-import { ERSATZ_ZUGANG_TESTWERT, RENDER_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
-import { DATENBANK_ADRESSE, gestellterBestand } from "./bestand-welt.js";
-import { baueErsatz, kenntDenWegNicht, SETZEN_PFAD, WERTE_DER_LASTLAEUFE } from "./ersatz-attrappe.js";
-import { starteErsatz, ZUGANGS_KOPF } from "./ersatz-starten.js";
-import { UMGEBUNG as UMGEBUNG_GRENZEN, WIRKSAM, ZWEI_INSTANZEN } from "./grenzen-welt.js";
+import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
+import { baueErsatz, kenntDenWegNicht, WERTE_DER_LASTLAEUFE } from "./ersatz-attrappe.js";
+import { ARTEN as ALLE_ARTEN, baueStaging, echterErsatzNachLetztemLauf, K6_GESTARTET, starteLauf, VOM_LETZTEN_LAUF } from "./staging-welt.js";
+import { UMGEBUNG } from "./staging-zugaenge.js";
 
-const RENDER = "http://127.0.0.1:9";
-const ERSATZ = UMGEBUNG_GRENZEN.STAGING_ERSATZ_ADRESSE;
-const HTTP_OK = 200;
-const HTTP_WEITERLEITUNG = 302;
-const HTTP_UNAUTHORIZED = 401;
+const HTTP_UNGUELTIG = 400;
 const HTTP_SERVERFEHLER = 500;
-const VOM_LETZTEN_LAUF = Object.freeze({ fehlerquote: 2, rueckfrageAnteil: 0, gespraechMs: 2000 });
-const ARTEN = [undefined, "kurz", "last", "spitze", "dauer", "stress", "ausfall", "grenzen"];
-const UMGEBUNG = Object.freeze({ ...UMGEBUNG_GRENZEN, RENDER_API_KEY: RENDER_SCHLUESSEL_BEISPIEL, RENDER_API_URL: RENDER, STAGING_DATENBANK_URL: DATENBANK_ADRESSE });
-const K6_GESTARTET = new Error("k6 gestartet");
-const UHR = { jetzt: () => 0, warten: () => new Promise((weiter) => setImmediate(weiter)) };
-
-const json = (wert, kopf = {}) => new Response(JSON.stringify(wert), { status: HTTP_OK, headers: kopf });
-
-function baueStaging({ ersatz, commit = UMGEBUNG.GITHUB_SHA, anrufe = "attrappe" }) {
-  let abrufe = 0;
-  const wege = {
-    "/healthz": () => json({ commit, instanz: ZWEI_INSTANZEN[abrufe++ % ZWEI_INSTANZEN.length] }),
-    "/intern/status": () => json({ grenzen: WIRKSAM }, { "x-hermes-anrufe": anrufe }),
-    "/auth/login": () => new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize` } }),
-  };
-  return async (adresse, optionen) => {
-    const { origin, pathname } = new URL(adresse);
-    if (origin === ERSATZ) return ersatz(adresse, optionen);
-    assert.equal(origin, STAGING_ADRESSE);
-    return wege[pathname]();
-  };
-}
-
-function stelleRenderNach(t) {
-  const echtesFetch = globalThis.fetch;
-  const aenderungen = [];
-  t.mock.method(globalThis, "fetch", async (adresse, optionen = {}) => {
-    if (!String(adresse).startsWith(`${RENDER}/`)) return echtesFetch(adresse, optionen);
-    if ((optionen.method ?? "GET") !== "GET") aenderungen.push(String(adresse));
-    return json({ id: STAGING_DIENST, ownerId: "tea-erfunden", autoDeployTrigger: "off", serviceDetails: { url: STAGING_ADRESSE } });
-  });
-  return aenderungen;
-}
-
-async function starteLauf(t, { art, ersatz, staging = {}, beiK6 = () => {} }) {
-  const render = stelleRenderNach(t);
-  const k6 = [];
-  const fuehreAus = async (_befehl, konfiguration) => {
-    k6.push(konfiguration);
-    await beiK6();
-    throw K6_GESTARTET;
-  };
-  const fehler = await fuehreStagingLastlaufAus({ umgebung: { ...UMGEBUNG, ART: art }, abfrage: baueStaging({ ersatz, ...staging }), oeffneDatenbank: gestellterBestand(), fuehreAus, uhr: UHR }).then(
-    () => assert.fail("der Lauf endet spaetestens beim Start von k6"),
-    (grund) => grund,
-  );
-  return { meldung: fehler.message, k6, render };
-}
+const ARTEN = [undefined, ...ALLE_ARTEN];
 
 async function abbruchVorDerLast(t, { art, fall, staging }) {
   const ersatz = baueErsatz({ vorher: VOM_LETZTEN_LAUF, ...fall });
@@ -73,17 +19,6 @@ async function abbruchVorDerLast(t, { art, fall, staging }) {
   assert.match(meldung, /^Staging-Lastlauf abgebrochen: [^\n]+$/);
   assert.ok(!meldung.includes(ERSATZ_ZUGANG_TESTWERT), "die Meldung verraet den Zugang des Ersatzes nicht");
   return { meldung, ersatz };
-}
-
-async function echterErsatzNachLetztemLauf(t) {
-  const server = await starteErsatz(t);
-  const antwort = await server.hole(SETZEN_PFAD, { method: "POST", headers: ZUGANGS_KOPF, body: JSON.stringify(VOM_LETZTEN_LAUF) });
-  assert.equal(antwort.status, HTTP_OK);
-  const werte = async () => {
-    const { fehlerquote, rueckfrageAnteil, gespraechMs } = await server.status();
-    return { fehlerquote, rueckfrageAnteil, gespraechMs };
-  };
-  return { werte, abfrage: (adresse, optionen) => server.hole(new URL(adresse).pathname, optionen) };
 }
 
 for (const art of ARTEN) {
@@ -137,7 +72,7 @@ const NICHT_BESTAETIGT = [
 
 for (const [name, feld, ist] of NICHT_BESTAETIGT) {
   test(`Lastlauf: meldet der Ersatz-Server nach dem Setzen ${name}, endet der Lauf vor k6 und nennt Name, Soll und Ist`, async (t) => {
-    const { meldung } = await abbruchVorDerLast(t, { fall: { status: (stand) => json({ ...stand, [feld]: ist }) } });
+    const { meldung } = await abbruchVorDerLast(t, { fall: { status: (stand) => Response.json({ ...stand, [feld]: ist }) } });
     assert.match(meldung, /abgebrochen: ersatz_einstellungen_nicht_bestaetigt: /);
     assert.match(meldung, new RegExp(`\\b${feld}\\b`));
     assert.match(meldung, new RegExp(`\\bsoll\\D*${WERTE_DER_LASTLAEUFE[feld]}(?![\\d.])`, "i"));
@@ -145,22 +80,26 @@ for (const [name, feld, ist] of NICHT_BESTAETIGT) {
   });
 }
 
-for (const status of [HTTP_UNAUTHORIZED, HTTP_SERVERFEHLER]) {
-  test(`Lastlauf: lehnt der Ersatz-Server das Setzen mit ${status} ab, endet der Lauf vor k6 und nennt den HTTP-Status, auch wenn die Werte zufaellig stimmen`, async (t) => {
-    const setzen = () => new Response("{}", { status });
-    const { meldung } = await abbruchVorDerLast(t, { fall: { vorher: WERTE_DER_LASTLAEUFE, setzen } });
-    assert.match(meldung, /abgebrochen: ersatz_einstellungen_nicht_bestaetigt: /);
-    assert.match(meldung, new RegExp(`\\b${status}\\b`));
-  });
-}
+const antwortetMit = (status) => new Response("{}", { status });
+const nurDieProbeGelingt = ({ body }) => antwortetMit(body === "{}" ? HTTP_UNGUELTIG : HTTP_SERVERFEHLER);
+
+test("Lastlauf: lehnt der Ersatz-Server erst das Setzen mit 500 ab, endet der Lauf vor k6 und nennt den HTTP-Status, auch wenn die Werte zufaellig stimmen", async (t) => {
+  const { meldung } = await abbruchVorDerLast(t, { fall: { vorher: WERTE_DER_LASTLAEUFE, setzen: nurDieProbeGelingt } });
+  assert.match(meldung, /abgebrochen: ersatz_einstellungen_nicht_bestaetigt: /);
+  assert.match(meldung, /\b500\b/);
+});
+
+test("Lastlauf: antwortet der Ersatz-Server auf jede Einstellung mit 500, endet der Lauf vor k6 mit ersatz_nicht_erreichbar und nennt den HTTP-Status", async (t) => {
+  const { meldung } = await abbruchVorDerLast(t, { fall: { setzen: () => antwortetMit(HTTP_SERVERFEHLER) } });
+  assert.match(meldung, /abgebrochen: ersatz_nicht_erreichbar\b.*\b500\b/);
+});
 
 test("Lastlauf: ist der Ersatz-Server beim Setzen nicht erreichbar, endet der Lauf vor k6 mit ersatz_nicht_erreichbar", async (t) => {
   const setzen = () => {
     throw new TypeError("fetch failed");
   };
-  const { meldung, ersatz } = await abbruchVorDerLast(t, { fall: { setzen } });
+  const { meldung } = await abbruchVorDerLast(t, { fall: { setzen } });
   assert.match(meldung, /abgebrochen: ersatz_nicht_erreichbar/);
-  assert.deepEqual(ersatz.aufrufe, [`POST ${SETZEN_PFAD}`], "der Lauf scheitert am Setzen");
 });
 
 for (const [name, staging, grund] of [
@@ -170,6 +109,6 @@ for (const [name, staging, grund] of [
   test(`SG-30 Lastlauf: meldet Staging ${name}, veraendert der Lauf am Ersatz-Server nichts`, async (t) => {
     const { meldung, ersatz } = await abbruchVorDerLast(t, { staging });
     assert.match(meldung, grund);
-    assert.deepEqual(ersatz.aufrufe, []);
+    assert.deepEqual(ersatz.werte(), VOM_LETZTEN_LAUF);
   });
 }

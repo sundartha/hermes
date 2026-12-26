@@ -233,6 +233,16 @@ Vorschau `502`, nicht live gehen. Außerdem mit den Testkarten für Ablehnung
 Wechselaufträge mit verschiedenen Zeitpunkten schicken: Es darf nur eine
 Zahlung entstehen.
 
+Pflichtprüfung zur Bezahlseite (`/neu/app/bezahlen`): Die Tests nutzen eine Attrappe des
+Zahlungsfelds, deshalb im Testmodus am echten Feld von Stripe prüfen:
+- Beim Betreten und Verlassen des Zahlungsfelds gehen am Rechner der Flügel und die Sätze
+  des Telefonats mit. Sonst meldet Stripe `focus` und `blur` anders als die Attrappe.
+- Das Zahlungsfeld lässt sich in der rollenden rechten Spalte gut bedienen, auch auf einem
+  iPad im Querformat.
+- Beim Wechsel zu Pro und beim Begleichen einer offenen Rechnung mit Bankfreigabe bleibt
+  unsere Seite offen. Verlässt die Freigabe sie, fehlt nach der Rückkehr der zweite
+  Auftrag an Hermes.
+
 1. **Standard-Konfiguration speichern** (Settings -> Billing -> Customer portal).
    Ohne gespeicherte Konfiguration lehnt Stripe `POST /v1/billing_portal/sessions` ab,
    und die App antwortet auf `/api/self-service/billing/portal` mit `502`.

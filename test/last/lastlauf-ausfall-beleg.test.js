@@ -9,14 +9,13 @@ import { laufeMitDateien } from "../../scripts/last/lauf.mjs";
 import { fuehreStagingLastlaufAus } from "../../scripts/last/staging.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
-import { DATENBANK_ADRESSE, gestellterBestand } from "./bestand-welt.js";
+import { gestellterBestand } from "./bestand-welt.js";
 import { baueErsatz } from "./ersatz-attrappe.js";
-import { baueWelt, COMMIT, UMGEBUNG as UMGEBUNG_AUSFALL } from "./render-neustart-welt.js";
+import { baueWelt, COMMIT, UMGEBUNG } from "./render-neustart-welt.js";
 import { UNKLARE_STARTMELDUNGEN } from "./unklare-startmeldungen.js";
 
 const K6_ATTRAPPE = fileURLToPath(new URL("./k6-attrappe-kundenweg.mjs", import.meta.url));
 const ERSATZ = "https://ersatz-last.example.invalid";
-const STATUS_TOKEN = "status-token-nur-im-test-0123456789abcdef";
 const MCP_TOKEN = "mcp-zugriff-ausfall-wert";
 const EIGENE_NUMMER = "+493012345678";
 const ZUSAMMENFASSUNG = "Tisch fuer zwei am Freitag reserviert";
@@ -39,26 +38,12 @@ const RICHTUNGEN = [
   ["ausgehender", AUSGEHEND],
   ["eingehender", EINGEHEND],
 ];
-const UMGEBUNG = Object.freeze({
-  STAGING_STATUS_TOKEN: STATUS_TOKEN,
-  STAGING_ERSATZ_ZUGANG: ERSATZ_ZUGANG_TESTWERT,
-  STAGING_ERSATZ_ADRESSE: ERSATZ,
-  STAGING_DATENBANK_URL: DATENBANK_ADRESSE,
-  STAGING_METRIK_URL: "https://metriken.example.invalid",
-  STAGING_METRIK_TOKEN: "metrik-token-nur-im-test",
-  GITHUB_SHA: COMMIT,
-  RENDER_API_KEY: UMGEBUNG_AUSFALL.RENDER_API_KEY,
-  RENDER_API_URL: UMGEBUNG_AUSFALL.RENDER_API_URL,
-});
-
-const json = (wert, status = HTTP_OK) => new Response(JSON.stringify(wert), { status });
 
 function baueAbfrage({ anrufe = "attrappe" } = {}) {
   const ersatz = baueErsatz();
   const wege = {
     [`${STAGING_ADRESSE}/intern/status`]: () => new Response("{}", { status: HTTP_OK, headers: { "x-hermes-anrufe": anrufe } }),
     [`${STAGING_ADRESSE}/auth/login`]: () => new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?state=s` } }),
-    [`${UMGEBUNG.STAGING_METRIK_URL}/api/v1/query`]: () => json({ data: { result: [{ value: [0, "9999"] }] } }),
   };
   return async (adresse, optionen) => {
     const { origin, pathname } = new URL(adresse);

@@ -6,29 +6,18 @@ import { fileURLToPath } from "node:url";
 
 import { fuehreStagingLastlaufAus } from "../../scripts/last/staging.mjs";
 import * as ziel from "../../scripts/last/ziel.mjs";
-import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
-import { DATENBANK_ADRESSE, gestellterBestand } from "./bestand-welt.js";
+import { gestellterBestand } from "./bestand-welt.js";
 import { baueErsatz } from "./ersatz-attrappe.js";
+import { COMMIT, ERSATZ, UMGEBUNG as ZUGAENGE } from "./staging-zugaenge.js";
 
 const WURZEL = fileURLToPath(new URL("../..", import.meta.url));
-const COMMIT = "0123456789abcdef0123456789abcdef01234567";
 const HTTP_OK = 200;
 const HTTP_UNGUELTIG = 400;
 const HTTP_WEITERLEITUNG = 302;
 const JETZT_MS = 1_800_000_000_000;
-const ERSATZ = "https://ersatz-last.example.invalid";
 const STUFEN_JE_MINUTE = Object.freeze([5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 100, 5]);
 const PRODUKTION = "srv-d8m0fhflk1mc73bno570-68f8bd56b6-hb8jm";
-const UMGEBUNG = Object.freeze({
-  ART: "stress",
-  STAGING_STATUS_TOKEN: "status-token-nur-im-test-0123456789abcdef",
-  STAGING_ERSATZ_ZUGANG: ERSATZ_ZUGANG_TESTWERT,
-  STAGING_ERSATZ_ADRESSE: ERSATZ,
-  STAGING_DATENBANK_URL: DATENBANK_ADRESSE,
-  GITHUB_SHA: COMMIT,
-  STAGING_METRIK_URL: "https://metriken.example.invalid",
-  STAGING_METRIK_TOKEN: "metrik-token-nur-im-test",
-});
+const UMGEBUNG = Object.freeze({ ...ZUGAENGE, ART: "stress" });
 const EVENTLOOP = "hermes_eventloop_delay_p99_milliseconds";
 const POOL = "hermes_db_pool_waiting";
 const ALTER = "hermes_queue_oldest_age_seconds";
@@ -113,7 +102,7 @@ test("Stresslauf: hat eine Metrik nur Reihen der Produktion, bricht der Lauf mit
   const ohneStagingEventloop = reihen(staging(), STAGING_WERTE).filter((reihe) => reihe.name !== EVENTLOOP);
   const { stand, optionen } = aufbau([...ohneStagingEventloop, ...reihen(PRODUKTION, PRODUKTION_WERTE)]);
   await assert.rejects(fuehreStagingLastlaufAus(optionen), /Staging-Lastlauf abgebrochen: metrik_unlesbar/);
-  assert.equal(stand.k6.length, 1, "der Lauf endet nach der ersten Stufe, ohne einen Punkt mit dem Produktionswert");
+  assert.equal(stand.k6.length, 0, "der Lauf endet, bevor ein Kunde entsteht");
 });
 
 test("Stresslauf: bei mehreren Staging-Instanzen zaehlt der hoechste Staging-Wert", async () => {

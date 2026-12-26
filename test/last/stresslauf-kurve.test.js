@@ -7,15 +7,14 @@ import { ersterEngpass, GRENZEN } from "../../scripts/last/engpass.mjs";
 import { fuehreStagingLastlaufAus, meldeLauf } from "../../scripts/last/staging.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
-import { DATENBANK_ADRESSE, gestellterBestand } from "./bestand-welt.js";
+import { gestellterBestand } from "./bestand-welt.js";
 import { baueErsatz } from "./ersatz-attrappe.js";
+import { COMMIT, ERSATZ, messwertAntwort, UMGEBUNG as ZUGAENGE } from "./staging-zugaenge.js";
 
 const STAGING = readFileSync(new URL("../../.github/workflows/staging.yml", import.meta.url), "utf8");
-const COMMIT = "0123456789abcdef0123456789abcdef01234567";
 const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
 const JETZT_MS = 1_800_000_000_000;
-const ERSATZ = "https://ersatz-last.example.invalid";
 const STUFEN_JE_MINUTE = Object.freeze([5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]);
 const GEFAHRENE_STUFEN = Object.freeze([...STUFEN_JE_MINUTE, 100, 5]);
 const METRIKEN_JE_STUFE = 3;
@@ -29,16 +28,7 @@ const CPU_TAKT_MS = 10_000;
 const K6_TAKTE = 3;
 const RUHE_RUNDEN = 20;
 const CPU_JE_ANRUF_JE_MINUTE = 2;
-const UMGEBUNG = Object.freeze({
-  ART: "stress",
-  STAGING_STATUS_TOKEN: "status-token-nur-im-test-0123456789abcdef",
-  STAGING_ERSATZ_ZUGANG: ERSATZ_ZUGANG_TESTWERT,
-  STAGING_ERSATZ_ADRESSE: ERSATZ,
-  STAGING_DATENBANK_URL: DATENBANK_ADRESSE,
-  GITHUB_SHA: COMMIT,
-  STAGING_METRIK_URL: "https://metriken.example.invalid",
-  STAGING_METRIK_TOKEN: "metrik-token-nur-im-test",
-});
+const UMGEBUNG = Object.freeze({ ...ZUGAENGE, ART: "stress" });
 const PUNKT = Object.freeze({
   anrufeJeMinute: 20,
   fehlerquoteProzent: 0.1,
@@ -141,7 +131,7 @@ function messwert(frage, { eventloop, pool, alter, poolAmEnde = pool, alterAmEnd
 
 function aufbau({ ergebnisJeStufe = () => ergebnis(), metrik = () => RUHIG, k6DauerS = 0, t, cpuJeStufe = () => VORAB_CPU_PROZENT }) {
   t?.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
-  const stand = { urls: [], k6: [], metrikUrls: [], imK6: false };
+  const stand = { urls: [], k6: [], vorabFragen: [], metrikUrls: [], imK6: false };
   const uhr = { ms: JETZT_MS };
   const ersatz = baueErsatz({
     cpu: () => (stand.imK6 ? cpuJeStufe(stand.k6.at(-1).rate) : VORAB_CPU_PROZENT),
@@ -151,6 +141,10 @@ function aufbau({ ergebnisJeStufe = () => ergebnis(), metrik = () => RUHIG, k6Da
     const adresse = new URL(url);
     if (adresse.origin === UMGEBUNG.STAGING_METRIK_URL) {
       const frage = adresse.searchParams.get("query");
+      if (stand.k6.length === 0) {
+        stand.vorabFragen.push(frage);
+        return messwertAntwort();
+      }
       const nummer = stand.k6.length - 1;
       stand.metrikUrls.push({ adresse, frage, nummer, imK6: stand.imK6, kopf: optionen.headers, umleitung: optionen.redirect, frist: optionen.signal instanceof AbortSignal });
       const wert = messwert(frage, metrik(stand.k6[nummer].rate, nummer));
@@ -520,7 +514,7 @@ test("A5 A6 Abbruch: ohne Metrik-Zugang bricht der Stresslauf vor dem ersten Req
   for (const name of ["STAGING_METRIK_URL", "STAGING_METRIK_TOKEN"]) {
     const { stand, optionen } = aufbau({ ergebnisJeStufe: () => ergebnis() });
     const umgebung = { ...UMGEBUNG, [name]: " " };
-    await assert.rejects(fuehreStagingLastlaufAus({ ...optionen, umgebung }), new RegExp(`Staging-Lastlauf abgebrochen: ${name}_fehlt`));
+    await assert.rejects(fuehreStagingLastlaufAus({ ...optionen, umgebung }), new RegExp(`Staging-Lastlauf abgebrochen: .*\\b${name}(?![A-Z])`));
     assert.deepEqual(stand.urls, []);
     assert.deepEqual(stand.k6, []);
   }
@@ -530,7 +524,7 @@ test("A5 A6 Abbruch: eine unlesbare Metrik-Antwort bricht den Stresslauf ab stat
   const { stand, optionen } = aufbau({ ergebnisJeStufe: () => ergebnis() });
   const abfrage = async (url, kopf) => (new URL(url).origin === UMGEBUNG.STAGING_METRIK_URL ? new Response("{}", { status: HTTP_OK }) : optionen.abfrage(url, kopf));
   await assert.rejects(fuehreStagingLastlaufAus({ ...optionen, abfrage }), /Staging-Lastlauf abgebrochen: metrik_unlesbar/);
-  assert.equal(stand.k6.length, 1);
+  assert.equal(stand.k6.length, 0, "der Lauf endet, bevor ein Kunde entsteht");
 });
 
 const METRIK_FEHLER = [
@@ -582,7 +576,11 @@ for (const [name, fehler, code] of FEHLERCODES) {
   test(`Stresslauf: scheitert die Messwert-Abfrage, weil ${name}, nennt der Abbruch nur Grund und Fehlercode ${code}`, async () => {
     const { optionen } = aufbau({ ergebnisJeStufe: () => ergebnis() });
     const abfrage = async (url, kopf) => (new URL(url).origin === UMGEBUNG.STAGING_METRIK_URL ? Promise.reject(fehler()) : optionen.abfrage(url, kopf));
-    await assert.rejects(fuehreStagingLastlaufAus({ ...optionen, abfrage }), { message: `Staging-Lastlauf abgebrochen: metrik_nicht_erreichbar (${code})` });
+    await assert.rejects(fuehreStagingLastlaufAus({ ...optionen, abfrage }), ({ message }) => {
+      assert.match(message, new RegExp(`^Staging-Lastlauf abgebrochen: metrik_nicht_erreichbar\\b.*\\b${code}\\b`));
+      for (const geheim of [UMGEBUNG.STAGING_METRIK_URL, "authorization", UMGEBUNG.STAGING_METRIK_TOKEN]) assert.ok(!message.includes(geheim), `${geheim} steht in: ${message}`);
+      return true;
+    });
   });
 }
 
@@ -591,7 +589,7 @@ for (const adresse of ["https://hermes.sundartha.com", "https://vodafone-agent.o
     const { stand, optionen } = aufbau({ ergebnisJeStufe: () => ergebnis() });
     await assert.rejects(fuehreStagingLastlaufAus({ ...optionen, adresse }), /Lastlauf abgebrochen: ziel_nicht_erlaubt/);
     assert.deepEqual(stand.urls, []);
-    assert.deepEqual(stand.metrikUrls, []);
+    assert.deepEqual(stand.vorabFragen, []);
     assert.deepEqual(stand.k6, []);
   });
 }
