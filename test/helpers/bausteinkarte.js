@@ -36,15 +36,3 @@ export function schreibeFixtureKarte(wurzel) {
 export function echteKarte() {
   return JSON.parse(readFileSync(fileURLToPath(new URL(`../../${KARTE}`, import.meta.url)), "utf8"));
 }
-
-function alsMuster(liste) {
-  return (liste ?? []).map((muster) => new RegExp(muster));
-}
-
-export function testZugangsMuster(karte) {
-  return alsMuster(karte.testEingaenge);
-}
-
-export function fachlogikMuster(karte, baustein) {
-  return alsMuster(karte.bausteine.find((eintrag) => eintrag.baustein === baustein)?.fachlogik);
-}
