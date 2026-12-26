@@ -486,6 +486,22 @@ test("9011 Nachfrage: nennt Telnyx eine Endezeit vor dem Abheben, endet der Anru
   assert.equal(ende.minuten, 0);
 });
 
+const hoechstdauerVorbeiOhneFaelligeFrist = (callId) => umgebung.srv.sql("UPDATE call SET max_duration_s = 60 WHERE id = $1", [callId]);
+
+test("9428 Nachfrage: nennt Telnyx eine Endezeit nach der Hoechstdauer, endet und bucht der Anruf nur bis zur Hoechstdauer", GRENZE, async () => {
+  const id = await verbundenerAnruf({ abgehobenVor: 90, antwort: KEINE_ANTWORT });
+  await gefragt(id);
+  await hoechstdauerVorbeiOhneFaelligeFrist(id);
+  const nachDerHoechstdauer = beendetUm(vor(0));
+  umgebung.attrappe.antworte(calleeVon(id), nachDerHoechstdauer);
+  umgebung.attrappe.gibFrei(nachDerHoechstdauer);
+
+  await beendet(id);
+  await umgebung.srv.abschlussAbwarten();
+  const { status, ende, buchungen, minuten } = await anrufende(id);
+  assert.deepEqual({ status, ende, buchungen, minuten }, { status: "completed", ende: vor(30), buchungen: 1, minuten: 1 }, "die Zeit nach der Hoechstdauer zahlt der Kunde nicht");
+});
+
 test("9011 Aufgelegt K8: bekommt Telnyx auf call.hangup 503, weil der Anruf nicht lesbar ist, und stellt nie erneut zu, beendet die Nachfrage den Anruf mit der Endezeit von Telnyx", GRENZE, async () => {
   const id = await verbundenerAnruf({ abgehobenVor: 90, antwort: LEBT });
   await gefragt(id);
