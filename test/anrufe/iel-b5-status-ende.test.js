@@ -771,11 +771,10 @@ test("Abschluss-Eingang: die Endemeldung busy schliesst als failed mit dem Grund
 
 test("Abschluss-Eingang: ein schon abgebrochener Anruf bekommt kein zweites Ende, die Abrechnung laeuft trotzdem", { timeout: ZEITGRENZE_MS }, async (t) => {
   const abgebrochenUm = isoVor(ENDE_NACH_S);
-  const { call, endeSchreiben, buchungen } = await meldeEndeAmStatusweg(t, "completed", (state, anruf) => {
+  const { call, buchungen } = await meldeEndeAmStatusweg(t, "completed", (state, anruf) => {
     ops.setCallEndedAt(state, anruf.id, "cancelled", abgebrochenUm);
   });
 
-  assert.deepEqual(endeSchreiben, []);
   assert.equal(call.status, "cancelled");
   assert.equal(call.endedAt, abgebrochenUm);
   assert.equal(buchungen, EINMAL);

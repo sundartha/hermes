@@ -1,4 +1,5 @@
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
+import { endeZwischenBeginnUndJetzt } from "../begriffe/anrufdauer.ts";
 import { fehlerText } from "../utils/fehler-text.ts";
 import { HTTP_TOO_MANY_REQUESTS } from "../utils/http.ts";
 import { MS_PER_MINUTE } from "../utils/timer.ts";
@@ -47,10 +48,6 @@ interface GefragteLeitung extends Pick<Leitungsende, "leitung" | "weg"> {
   lebteUm: string | null;
 }
 
-function endeZwischenBeginnUndJetzt({ seit }: GefragteLeitung, endeUm: string): string {
-  return new Date(Math.max(Date.parse(seit), Math.min(Date.parse(endeUm), jetztMs()))).toISOString();
-}
-
 const istGedrosselt = (fehler: unknown): boolean => Reflect.get(Object(fehler), "providerStatus") === HTTP_TOO_MANY_REQUESTS;
 
 const kannTelnyxNochUnbekanntSein = ({ seit }: GefragteLeitung): boolean => jetztMs() - Date.parse(seit) < SCHONFRIST_MS;
@@ -73,8 +70,8 @@ export function makeLeitungNachfrage({ store, voiceControl, auflegen }: Abhaengi
   }
 
   async function beende(gefragt: GefragteLeitung, endeUm: string, status: string | undefined): Promise<void> {
-    const { call, leitung, weg } = gefragt;
-    await auflegen.meldeLeitungsende({ leitung, weg, callId: call.id, endeUm: endeZwischenBeginnUndJetzt(gefragt, endeUm), status });
+    const { call, leitung, weg, seit } = gefragt;
+    await auflegen.meldeLeitungsende({ leitung, weg, callId: call.id, endeUm: endeZwischenBeginnUndJetzt(seit, endeUm), status });
   }
 
   async function beendeUndLegeDanachAuf(gefragt: GefragteLeitung, status: string | undefined): Promise<void> {
