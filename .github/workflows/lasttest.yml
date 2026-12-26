@@ -33,7 +33,7 @@ on:
       bestand:
         description: Nur für vergleich, Datenbestand auf beiden Seiten; zwei Stufen wie S1:S3 messen nur den neuen Stand, links mit der ersten und rechts mit der zweiten, alt bleibt dann leer (Stufen in scripts/last/bestand-stufen.mjs, das Abbild legt der Ablauf „Bestand“ ab)
         type: choice
-        default: ohne
+        default: S1
         options:
           - ohne
           - S1

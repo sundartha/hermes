@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import { EventEmitter } from "node:events";
+import { after, before, test } from "node:test";
 
-import { seedState, withFetch, EL_OUTBOUND_BOOT_ENV } from "../helpers.js";
+import { seedState, withFetch } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { RENDER_ENV } from "../prod-env.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -9,241 +10,227 @@ import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
 import * as speicher from "../../src/store.js";
-import { beinLegtAuf, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
-import { makeTelnyxSigner, vorspannUmgebung } from "./el-bein-attrappe.js";
-import { starteAttrappe } from "./attrappen-server.js";
+import { beinLegtAuf, starteSchaltbarenAnbieter, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
+import { calleeVon, elVon } from "./el-bein-attrappe.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
 const HTTP_OK = 200;
 const HTTP_TOO_MANY_REQUESTS = 429;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_UNAVAILABLE = 503;
-const ZEITGRENZE_MS = 120_000;
-const KEINE_WARTESCHLANGE = "Anruf konnte nicht angelegt werden. Es wurde nicht gewaehlt, es entstehen keine Kosten.";
+const GRENZE = { timeout: 120_000 };
 const WAHL_PFAD = "/v2/calls";
+const AUFLEGEN_PFAD = /^\/v2\/calls\/([^/]+)\/actions\/hangup$/;
 const TTS_PFAD = "/v1/text-to-speech/";
 const AUFTRAG = "Tisch fuer zwei reservieren (Leitungsplatz)";
-const EL_WEG = Object.freeze({
-  ...EL_OUTBOUND_BOOT_ENV,
-  ELEVENLABS_AGENT_ID: "agent_lp",
-  ELEVENLABS_API_KEY: "el-lp-schluessel",
-  ELEVENLABS_RESULT_POLL_MS: "60000",
-});
+const AUDIO_BYTES = 200_000;
+const KENNUNG = "lp";
+const KUNDEN_ANZAHL = 28;
 
 const kundeVon = (index) => `t_lp_${index}`;
 const absenderVon = (index) => `+1202555${String(2000 + index).padStart(4, "0")}`;
-const zielVon = (nummer) => `+1202555${String(5000 + nummer).padStart(4, "0")}`;
+const KUNDEN = Array.from({ length: KUNDEN_ANZAHL }, (_, index) => kundeVon(index));
 
-const WARTENDER_KUNDE = 3;
+let zielZaehler = 0;
+const neuesZiel = () => `+1202555${String(5000 + (zielZaehler += 1)).padStart(4, "0")}`;
 
-function seedKunden(anzahl) {
-  const indizes = Array.from({ length: anzahl }, (_, index) => index);
-  return seedState({
-    tenants: indizes.map((index) => ({
-      id: kundeVon(index),
-      status: "active",
-      kycLevel: "card",
-      ownerName: "Eve Example",
-      country: "US",
-      ...kontingentSaat(),
-    })),
-    numbers: indizes.map((index) => ({
-      id: `num_lp_${index}`,
-      e164: absenderVon(index),
-      tenantId: kundeVon(index),
-      provider: "telnyx",
-      status: "active",
-      providerNumberId: null,
-      providerAgentPhoneNumberId: `phnum_lp_${index}`,
-    })),
-    profiles: Object.fromEntries(indizes.map((index) => [kundeVon(index), { maxCallsPerHour: 100 }])),
-  });
+let kundenZaehler = 0;
+function neueKunden(anzahl) {
+  const kunden = KUNDEN.slice(kundenZaehler, kundenZaehler + anzahl);
+  assert.equal(kunden.length, anzahl, "KUNDEN_ANZAHL erhoehen: jeder Fall braucht eigene Kunden");
+  kundenZaehler += anzahl;
+  return kunden;
 }
 
-async function rufeAnMit(srv, index, zusatz) {
-  const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Internal-Tenant": kundeVon(index) },
-    body: JSON.stringify({ objective: AUFTRAG, opening_sentence: satzAusAuftrag(AUFTRAG, zusatz.language), ...zusatz }),
-  });
-  return { status: res.status, body: await res.json() };
-}
+const anbieter = { ereignisse: new EventEmitter(), gewaehlt: [], leitungen: [], auflegebefehle: new Set(), beendet: new Set(), abgelehnteZiele: new Set() };
 
-const rufeAn = (srv, index, ziel) => rufeAnMit(srv, index, { to: ziel });
-
-function starteKunden({ env, anzahl }) {
-  return starteHermesAufPglite({ env, seed: seedKunden(anzahl) });
-}
-
-async function mitElWeg(anzahlKunden, lauf, env = {}) {
-  const indizes = Array.from({ length: anzahlKunden }, (_, index) => kundeVon(index));
-  const srv = await starteKunden({
-    env: { ...EL_WEG, ...vorspannMandantenUmgebung(indizes), ...env },
-    anzahl: anzahlKunden,
-  });
-  const anbieter = { starts: () => srv.vorspannAttrappe.pfade.filter((pfad) => pfad === WAHL_PFAD) };
-  try {
-    return await lauf({ srv, anbieter });
-  } finally {
-    await srv.stop();
-  }
-}
-
-const standWenn = (srv, pruefung) => async () => {
-  const gelesen = await srv.leseSpeicher();
-  return pruefung(gelesen) && gelesen;
+const json = (antwort, status, rumpf) => {
+  antwort.writeHead(status, { "content-type": "application/json" });
+  antwort.end(JSON.stringify(rumpf));
 };
 
-async function startePlaetze(srv, belegung) {
-  let nummer = 0;
-  for (const [index, anzahl] of belegung.entries())
-    for (let k = 0; k < anzahl; k++) {
-      const antwort = await rufeAn(srv, index, zielVon((nummer += 1)));
-      assert.equal(antwort.status, HTTP_OK, `Anruf ${nummer} von Kunde ${index} muss angenommen werden`);
-    }
-  return nummer;
+function beantworteWahl(antwort, rumpf) {
+  const { command_id: befehl, to } = JSON.parse(rumpf);
+  const callId = befehl.replace(/^vorspann-/, "").replace(/-el$/, "");
+  const vomElBein = befehl.endsWith("-el");
+  if (!vomElBein) anbieter.gewaehlt.push({ callId, to });
+  if (anbieter.abgelehnteZiele.has(to)) return json(antwort, HTTP_BAD_REQUEST, { errors: [{ code: "10000", title: "abgelehnt" }] });
+  const leitung = vomElBein ? elVon(callId) : calleeVon(callId);
+  anbieter.leitungen.push({ callId, vomElBein, leitung });
+  return json(antwort, HTTP_OK, { data: { call_control_id: leitung, result: "ok" } });
 }
 
+async function beantworte(anfrage, antwort) {
+  const teile = [];
+  for await (const teil of anfrage) teile.push(teil);
+  antwort.on("finish", () => anbieter.ereignisse.emit("aenderung", "anbieter"));
+  if (anfrage.url.startsWith(TTS_PFAD)) {
+    antwort.writeHead(HTTP_OK, { "content-type": "audio/mpeg" });
+    return antwort.end(Buffer.alloc(AUDIO_BYTES, 1));
+  }
+  if (anfrage.url === WAHL_PFAD) return beantworteWahl(antwort, Buffer.concat(teile).toString());
+  const auflegen = AUFLEGEN_PFAD.exec(anfrage.url);
+  if (auflegen) anbieter.auflegebefehle.add(decodeURIComponent(auflegen[1]));
+  return json(antwort, HTTP_OK, { data: { result: "ok" } });
+}
 
-test("S1: vier laufende ElevenLabs-Anrufe fuellen die Plaetze, der fuenfte Start erreicht ElevenLabs nie", async () => {
-  await mitElWeg(4, async ({ srv, anbieter }) => {
-    await startePlaetze(srv, [2, 1, 1]);
-    const wartend = await rufeAn(srv, 3, zielVon(900));
-    assert.equal(wartend.status, HTTP_OK);
-    assert.equal(wartend.body.status, "dialing");
-    assert.equal(wartend.body.deduplicated, false);
-    assert.equal(anbieter.starts().length, 4, "ElevenLabs sieht 4 Starts, nicht 5");
+const seed = () =>
+  seedState({
+    tenants: KUNDEN.map((id) => ({ id, status: "active", kycLevel: "card", ownerName: "Eve Example", country: "US", ...kontingentSaat() })),
+    numbers: KUNDEN.map((tenantId, index) => vorspannSeedNummer({ tenantId, nummer: absenderVon(index) })),
+    profiles: Object.fromEntries(KUNDEN.map((id) => [id, { maxCallsPerHour: 100 }])),
   });
+
+const umgebung = {};
+const starteHermes = (env) => starteHermesAufPglite({ env: { ...umgebung.anbieter.env, ...env }, seed: seed() });
+
+before(async () => {
+  umgebung.anbieter = await starteSchaltbarenAnbieter(beantworte, KENNUNG, KUNDEN);
+  [umgebung.srv, umgebung.produktion] = await Promise.all([starteHermes(), starteHermes({ ELEVENLABS_PLAETZE: RENDER_ENV.ELEVENLABS_PLAETZE })]);
+}, GRENZE);
+
+after(async () => {
+  await Promise.all([umgebung.srv?.stop(), umgebung.produktion?.stop()]);
+  await umgebung.anbieter?.close();
+}, GRENZE);
+
+async function rufeAn(srv, kunde, { to = neuesZiel(), ...zusatz } = {}) {
+  const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Internal-Tenant": kunde },
+    body: JSON.stringify({ to, objective: AUFTRAG, opening_sentence: satzAusAuftrag(AUFTRAG, zusatz.language), ...zusatz }),
+  });
+  return { status: res.status, body: await res.json(), to };
+}
+
+const wurdeGewaehlt = (to) => anbieter.gewaehlt.some((wahl) => wahl.to === to);
+
+async function anrufzeile(srv, callId) {
+  const { rows } = await srv.sql("SELECT status, call_control_id, el_call_control_id FROM call WHERE id = $1", [callId]);
+  return rows[0];
+}
+
+async function leitungEndet(t, srv, { callId, vomElBein, leitung }) {
+  if ((await anrufzeile(srv, callId)).status !== "active")
+    await srv.warteBis(t, () => anbieter.auflegebefehle.has(leitung), [anbieter.ereignisse]);
+  await beinLegtAuf(srv, callId, { vomElBein });
+  anbieter.beendet.add(leitung);
+}
+
+const LAUFENDE_SQL = `SELECT id, tenant_id FROM call WHERE tenant_id = ANY($1) AND status = 'active' ORDER BY call_control_id IS NOT NULL`;
+
+async function gibAllePlaetzeFrei(t, srv, kunden) {
+  const { rows: laufende } = await srv.sql(LAUFENDE_SQL, [kunden]);
+  for (const { id, tenant_id: kunde } of laufende) {
+    const abbruch = await abrufMitFrist(`${srv.localUrl}/api/calls/${id}/cancel`, { method: "POST", headers: { "X-Internal-Tenant": kunde } });
+    assert.equal(abbruch.status, HTTP_OK, `Aufraeumen: Anruf ${id} laesst sich abbrechen`);
+  }
+  const { rows: anrufe } = await srv.sql("SELECT id FROM call WHERE tenant_id = ANY($1)", [kunden]);
+  const eigene = new Set(anrufe.map(({ id }) => id));
+  for (const leitung of anbieter.leitungen.filter((eintrag) => eigene.has(eintrag.callId) && !anbieter.beendet.has(eintrag.leitung)))
+    await leitungEndet(t, srv, leitung);
+  await srv.warteBis(t, async () => (await srv.sql("SELECT 1 FROM leitungsplatz WHERE tenant_id = ANY($1)", [kunden])).rows.length === 0);
+}
+
+async function mitLaufendenAnrufen(t, belegung, { srv = umgebung.srv, weitereKunden = 0 } = {}) {
+  const kunden = neueKunden(belegung.length + weitereKunden);
+  t.after((haken) => gibAllePlaetzeFrei(haken, srv, kunden), GRENZE);
+  const laufende = [];
+  for (const [index, anzahl] of belegung.entries())
+    for (let k = 0; k < anzahl; k += 1) {
+      const { status, body, to } = await rufeAn(srv, kunden[index]);
+      assert.equal(status, HTTP_OK, `Vorbedingung: ein Anruf von ${kunden[index]} wird angenommen: ${JSON.stringify(body)}`);
+      assert.ok(wurdeGewaehlt(to), `Anruf ${laufende.length + 1} wird sofort gewaehlt`);
+      laufende.push({ kunde: kunden[index], callId: body.callId, to });
+    }
+  return { srv, laufende, weitere: kunden.slice(belegung.length) };
+}
+
+async function wartetUngewaehlt(srv, { status, body, to }) {
+  assert.equal(status, HTTP_OK, JSON.stringify(body));
+  assert.equal(body.status, "dialing");
+  assert.equal(body.deduplicated, false);
+  const zeile = await anrufzeile(srv, body.callId);
+  assert.deepEqual([zeile.status, zeile.call_control_id], ["active", null], "der Anruf wartet, ohne gewaehlt zu sein");
+  assert.ok(!wurdeGewaehlt(to), "beim Anbieter kommt keine weitere Wahl an");
+}
+
+const wirdGewaehlt = (t, srv, callId) => srv.warteBis(t, async () => (await anrufzeile(srv, callId)).call_control_id);
+
+test("Anbieter voll: laufen vier ausgehende ElevenLabs-Anrufe, wird der fuenfte angenommen und wartet ungewaehlt", GRENZE, async (t) => {
+  const { srv, weitere: [kunde] } = await mitLaufendenAnrufen(t, [2, 1, 1], { weitereKunden: 1 });
+  await wartetUngewaehlt(srv, await rufeAn(srv, kunde));
 });
 
-test("Produktion: acht ausgehende ElevenLabs-Anrufe laufen gleichzeitig, der neunte wird angenommen und wartet ungewaehlt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitElWeg(
-    5,
-    async ({ srv, anbieter }) => {
-      await startePlaetze(srv, [2, 2, 2, 2]);
-      assert.equal(anbieter.starts().length, 8, "mit den Plaetzen aus render.yaml waehlt Hermes acht Anrufe gleichzeitig");
-      const neunter = await rufeAn(srv, 4, zielVon(900));
-      assert.equal(neunter.status, HTTP_OK);
-      const stand = await srv.warteBis(t, standWenn(srv, (s) => s.calls.length >= 9));
-      const wartend = stand.calls.find((call) => call.id === neunter.body.callId);
-      assert.deepEqual([wartend.status, wartend.callControlId ?? null], ["active", null], "der neunte Anruf wartet, ohne gewaehlt zu sein");
-      assert.equal(anbieter.starts().length, 8, "zwei der zehn Plaetze bleiben fuer eingehende Anrufe frei");
-    },
-    { ELEVENLABS_PLAETZE: RENDER_ENV.ELEVENLABS_PLAETZE },
-  );
+test("Anbieter voll in Produktion: acht ausgehende ElevenLabs-Anrufe laufen gleichzeitig, der neunte wird angenommen und wartet ungewaehlt", GRENZE, async (t) => {
+  const { srv, weitere: [kunde] } = await mitLaufendenAnrufen(t, [2, 2, 2, 2], { srv: umgebung.produktion, weitereKunden: 1 });
+  await wartetUngewaehlt(srv, await rufeAn(srv, kunde));
 });
-
-test("S9: der wartende Anruf haelt seinen Platz ohne zu waehlen", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitElWeg(
-    4,
-    async ({ srv, anbieter }) => {
-      await startePlaetze(srv, [2, 1, 1]);
-      const wartend = await rufeAn(srv, WARTENDER_KUNDE, zielVon(900));
-      assert.equal(wartend.status, HTTP_OK);
-      assert.equal(wartend.body.status, "dialing");
-      const stand = await srv.warteBis(t, standWenn(srv, (s) => s.calls.length >= 5));
-      const anrufeDesKunden = stand.calls.filter((call) => call.tenantId === kundeVon(WARTENDER_KUNDE));
-      assert.deepEqual(
-        anrufeDesKunden.map((call) => [call.status, Boolean(call.callControlId), call.failureReason]),
-        [["active", false, null]],
-        "der wartende Anruf ist aktiv, aber nicht gewaehlt",
-      );
-      assert.equal(anbieter.starts().length, 4);
-    },
-  );
-});
-
-const HTTP_KENNUNG = "gleichzeitig_limit";
 
 for (const sprache of ["de", "fr"])
-  test(`S6: die HTTP-Ablehnung nennt auch bei Anrufsprache ${sprache} die Kennung gleichzeitig_limit`, async () => {
-    await mitElWeg(4, async ({ srv, anbieter }) => {
-      await startePlaetze(srv, [0, 0, 0, 2]);
-      const abgelehnt = await rufeAnMit(srv, WARTENDER_KUNDE, { to: zielVon(900), language: sprache });
-      assert.equal(abgelehnt.status, HTTP_TOO_MANY_REQUESTS);
-      assert.equal(abgelehnt.body.error, HTTP_KENNUNG, `${sprache}: error ist die Kennung gleichzeitig_limit, kein Satz`);
-      assert.equal(anbieter.starts().length, 2);
-    });
+  test(`Kunde voll: der dritte gleichzeitige Anruf eines Kunden wird bei Anrufsprache ${sprache} mit 429 gleichzeitig_limit abgelehnt und nicht gewaehlt`, GRENZE, async (t) => {
+    const { srv, laufende: [{ kunde }] } = await mitLaufendenAnrufen(t, [2]);
+    const { status, body, to } = await rufeAn(srv, kunde, { language: sprache });
+    assert.equal(status, HTTP_TOO_MANY_REQUESTS);
+    assert.equal(body.error, "gleichzeitig_limit", "error ist die Kennung, kein Satz");
+    assert.ok(!wurdeGewaehlt(to), "der abgelehnte Anruf wird nicht gewaehlt");
   });
 
-test("B4: ein erneuter Start desselben Ziels bei voller Plattform meldet weiter den laufenden Anruf", async () => {
-  await mitElWeg(4, async ({ srv, anbieter }) => {
-    await startePlaetze(srv, [2, 1, 1]);
-    const wieder = await rufeAn(srv, 1, zielVon(3));
-    assert.equal(wieder.status, HTTP_OK);
-    assert.equal(wieder.body.deduplicated, true);
-    assert.equal(anbieter.starts().length, 4);
-  });
+test("Anbieter voll: ein erneuter Start desselben Ziels meldet den laufenden Anruf", GRENZE, async (t) => {
+  const { srv, laufende } = await mitLaufendenAnrufen(t, [2, 1, 1]);
+  const { kunde, callId, to } = laufende[2];
+  const wieder = await rufeAn(srv, kunde, { to });
+  assert.equal(wieder.status, HTTP_OK);
+  assert.equal(wieder.body.deduplicated, true);
+  assert.equal(wieder.body.callId, callId);
+  assert.equal(anbieter.gewaehlt.filter((wahl) => wahl.to === to).length, 1, "das Ziel wird kein zweites Mal gewaehlt");
 });
 
-async function ersterAnrufNach4(t, srv) {
-  const zustand = await srv.warteBis(t, standWenn(srv, (s) => s.calls.length >= 4));
-  return zustand.calls[0].id;
+async function gespraechMitSitzung(t, srv, callId) {
+  await initInhaltAufPglite(srv, { callId, agentId: `agent_${KENNUNG}`, signal: t.signal });
+  await srv.warteBis(t, async () => (await anrufzeile(srv, callId)).el_call_control_id);
+  return {
+    angerufener: { callId, vomElBein: false, leitung: calleeVon(callId) },
+    elevenLabs: { callId, vomElBein: true, leitung: elVon(callId) },
+  };
 }
 
-test("S22: das vom Anbieter gemeldete Ende beider Leitungen gibt den Platz eines ElevenLabs-Anrufs frei", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitElWeg(4, async ({ srv, anbieter }) => {
-    await startePlaetze(srv, [2, 1, 1]);
-    const callId = await ersterAnrufNach4(t, srv);
-    await initInhaltAufPglite(srv, { callId, agentId: EL_WEG.ELEVENLABS_AGENT_ID });
-    await beinLegtAuf(srv, callId);
-    await beinLegtAuf(srv, callId, { vomElBein: true });
-    await srv.warteBis(t, standWenn(srv, (s) => Boolean(s.calls.find((call) => call.id === callId).billedAt)));
-    const startsVorher = anbieter.starts().length;
-    const neu = await rufeAn(srv, 3, zielVon(900));
-    assert.equal(neu.status, HTTP_OK);
-    await srv.warteBis(t, standWenn(srv, (s) => Boolean(s.calls.find((call) => call.id === neu.body.callId).callControlId)));
-    assert.equal(anbieter.starts().length, startsVorher + 1, "der frei gewordene Platz wird genutzt");
-  });
+const istBeendet = (t, srv, callId) => srv.warteBis(t, async () => (await anrufzeile(srv, callId)).status !== "active");
+
+test("Ende: sind beide Leitungen eines ElevenLabs-Anrufs weg, wird der naechste Anruf gewaehlt", GRENZE, async (t) => {
+  const { srv, laufende: [{ callId }], weitere: [kunde] } = await mitLaufendenAnrufen(t, [2, 1, 1], { weitereKunden: 1 });
+  const { angerufener, elevenLabs } = await gespraechMitSitzung(t, srv, callId);
+  await leitungEndet(t, srv, angerufener);
+  await istBeendet(t, srv, callId);
+  await leitungEndet(t, srv, elevenLabs);
+  const neu = await rufeAn(srv, kunde);
+  assert.equal(neu.status, HTTP_OK);
+  await wirdGewaehlt(t, srv, neu.body.callId);
 });
 
-test("Ende: ein ElevenLabs-Anruf mit gestarteter Sitzung bleibt nach dem gemeldeten Ende der ElevenLabs-Leitung belegt, bis auch die Leitung des Angerufenen weg ist", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitElWeg(4, async ({ srv, anbieter }) => {
-    await startePlaetze(srv, [2, 1, 1]);
-    const callId = await ersterAnrufNach4(t, srv);
-    await initInhaltAufPglite(srv, { callId, agentId: EL_WEG.ELEVENLABS_AGENT_ID });
-    await beinLegtAuf(srv, callId, { vomElBein: true });
-    await srv.warteBis(t, standWenn(srv, (s) => Boolean(s.calls.find((call) => call.id === callId).billedAt)));
-    const startsVorher = anbieter.starts().length;
-    const wartend = await rufeAn(srv, 3, zielVon(900));
-    assert.equal(wartend.status, HTTP_OK);
-    assert.equal(wartend.body.status, "dialing");
-    assert.equal(anbieter.starts().length, startsVorher, "der Platz ist belegt: es wird nicht gewaehlt");
-    const stand = await srv.leseSpeicher();
-    assert.equal(stand.calls.find((call) => call.id === wartend.body.callId).callControlId, null);
-    await beinLegtAuf(srv, callId);
-    await srv.warteBis(t, standWenn(srv, (s) => Boolean(s.calls.find((call) => call.id === wartend.body.callId).callControlId)));
-    assert.equal(anbieter.starts().length, startsVorher + 1, "sind beide Leitungen weg, wird der Wartende gewaehlt");
-  });
+test("Ende: ist erst die ElevenLabs-Leitung weg, wartet der naechste Anruf; ist auch der Angerufene weg, wird er gewaehlt", GRENZE, async (t) => {
+  const { srv, laufende: [{ callId }], weitere: [kunde] } = await mitLaufendenAnrufen(t, [2, 1, 1], { weitereKunden: 1 });
+  const { angerufener, elevenLabs } = await gespraechMitSitzung(t, srv, callId);
+  await leitungEndet(t, srv, elevenLabs);
+  await istBeendet(t, srv, callId);
+  const wartend = await rufeAn(srv, kunde);
+  await wartetUngewaehlt(srv, wartend);
+  await leitungEndet(t, srv, angerufener);
+  await wirdGewaehlt(t, srv, wartend.body.callId);
 });
 
-test("Ende: scheitert der ElevenLabs-Start, bevor eine Sitzung entstand, ist der Platz sofort wieder frei", async () => {
-  const abgelehnt = await starteAttrappe((anfrage, antwort) => {
-    anfrage.resume();
-    anfrage.on("end", () => {
-      const sprachsynthese = anfrage.url.startsWith(TTS_PFAD);
-      antwort.writeHead(sprachsynthese ? HTTP_OK : HTTP_BAD_REQUEST, { "content-type": sprachsynthese ? "audio/mpeg" : "application/json" });
-      antwort.end(sprachsynthese ? Buffer.alloc(1, 1) : JSON.stringify({ detail: "abgelehnt" }));
-    });
-  });
-  const vorspann = vorspannUmgebung({ attrappe: abgelehnt, signer: makeTelnyxSigner(), publicUrl: "https://agent.test", kennung: "lp" });
-  const srv = await starteKunden({
-    env: {
-      ...vorspann,
-      ...vorspannMandantenUmgebung(Array.from({ length: 6 }, (_, index) => kundeVon(index))),
-      ELEVENLABS_RESULT_POLL_MS: "60000",
-    },
-    anzahl: 6,
-  });
-  try {
-    for (let index = 0; index < 6; index += 1) {
-      const antwort = await rufeAn(srv, index, zielVon(index));
-      assert.notEqual(antwort.status, HTTP_UNAVAILABLE, `Versuch ${index} darf nicht an belegten Plaetzen scheitern`);
-    }
-  } finally {
-    await srv.stop();
-    await abgelehnt.close();
+test("Ende: lehnt der Anbieter Anrufe beim Start ab, halten sie keinen Platz, und jeder weitere wird sofort gewaehlt", GRENZE, async (t) => {
+  const { srv, weitere: kunden } = await mitLaufendenAnrufen(t, [], { weitereKunden: 6 });
+  for (const kunde of kunden) {
+    const to = neuesZiel();
+    anbieter.abgelehnteZiele.add(to);
+    const { body } = await rufeAn(srv, kunde, { to });
+    assert.equal(body.error, "provider_rejected", JSON.stringify(body));
+    assert.ok(wurdeGewaehlt(to), "der Versuch scheitert beim Anbieter, nicht an belegten Plaetzen");
   }
+  const erlaubt = await rufeAn(srv, kunden[0]);
+  assert.equal(erlaubt.status, HTTP_OK);
+  assert.ok(wurdeGewaehlt(erlaubt.to), "nach den gescheiterten Starts ist ein Platz frei");
 });
 
 const TELNYX_KANAELE = 100;
@@ -295,7 +282,7 @@ for (const sprache of ["de", "en", "fr"])
   test(`S6: place_call meldet ausgelastet bei Auftrag auf ${sprache} mit dem englischen Text`, async () => {
     const aufruf = captureToolHandlers({ scopedTenant: "t_lp", language: sprache, consultAllowed: true }).get("place_call");
     const stub = async () => new Response(JSON.stringify({ reason: "ausgelastet" }), { status: HTTP_UNAVAILABLE });
-    const ergebnis = await withFetch(stub, () => aufruf({ to: zielVon(1), objective: AUFTRAG, opening_sentence: satzAusAuftrag(AUFTRAG, sprache), language: sprache }));
+    const ergebnis = await withFetch(stub, () => aufruf({ to: neuesZiel(), objective: AUFTRAG, opening_sentence: satzAusAuftrag(AUFTRAG, sprache), language: sprache }));
     assert.equal(ergebnis.isError, true);
     assert.equal(ergebnis.content.map((teil) => teil.text).join("\n"), GATEWAY_ABLEHNUNG, `${sprache}: der Sperrtext an die KI ist englisch`);
   });

@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import http from "node:http";
 
 import { makeTelnyxSigner, nowSeconds } from "../helpers.js";
@@ -5,6 +6,7 @@ import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
+const HTTP_SERVER_FEHLER = 500;
 const AUDIO_BYTES = 200_000;
 const NUMMER_PRAEFIX = "+4915112377";
 const EINMAL = 1;
@@ -20,12 +22,26 @@ export function setzeVorAuflegenHaken(haken) {
 
 const vorHangupAntwort = (url) => (url.endsWith("/actions/hangup") ? vorAuflegenHaken(url) : undefined);
 
+function ohneWahlBeantwortet(url, res, abgelehnteWiedergaben) {
+  if (abgelehnteWiedergaben.has(url)) {
+    res.writeHead(HTTP_SERVER_FEHLER, { "content-type": "application/json" });
+    res.end(JSON.stringify({ errors: [{ code: "99", title: "Fehler" }] }));
+    return true;
+  }
+  if (!url.startsWith("/v1/text-to-speech/")) return false;
+  res.writeHead(HTTP_OK, { "content-type": "audio/mpeg" });
+  res.end(Buffer.alloc(AUDIO_BYTES, 1));
+  return true;
+}
+
 export async function starteAttrappe(vorElAntwort = async () => {}, wahlAblehnung = null, vorWahlAntwort = async () => {}) {
   const pfade = [];
   const anfragen = [];
   const waehlbefehle = [];
   const waehlaufrufe = [];
   const rohkoerper = [];
+  const ereignisse = new EventEmitter();
+  const abgelehnteWiedergaben = new Set();
   const vorCalleeWahl = (befehl, res) =>
     befehl && !befehl.endsWith("-el") ? vorWahlAntwort(befehl.replace(/^vorspann-/, ""), res) : undefined;
   const server = http.createServer((req, res) => {
@@ -35,10 +51,8 @@ export async function starteAttrappe(vorElAntwort = async () => {}, wahlAblehnun
       pfade.push(req.url);
       rohkoerper.push(roh);
       anfragen.push({ methode: req.method, pfad: req.url });
-      if (req.url.startsWith("/v1/text-to-speech/")) {
-        res.writeHead(HTTP_OK, { "content-type": "audio/mpeg" });
-        return res.end(Buffer.alloc(AUDIO_BYTES, 1));
-      }
+      ereignisse.emit("aenderung");
+      if (ohneWahlBeantwortet(req.url, res, abgelehnteWiedergaben)) return;
       await vorHangupAntwort(req.url);
       const waehlaufruf = req.url === "/v2/calls" ? JSON.parse(roh) : null;
       if (waehlaufruf) waehlaufrufe.push(waehlaufruf);
@@ -64,6 +78,8 @@ export async function starteAttrappe(vorElAntwort = async () => {}, wahlAblehnun
     waehlbefehle,
     waehlaufrufe,
     rohkoerper,
+    ereignisse,
+    lehneWiedergabeAb: (callId) => abgelehnteWiedergaben.add(`/v2/calls/${calleeVon(callId)}/actions/playback_start`),
     url: `http://127.0.0.1:${server.address().port}`,
     close: () => {
       server.closeAllConnections();
@@ -97,22 +113,23 @@ export function neueAnrufNummer(zaehler) {
   return `${NUMMER_PRAEFIX}${String(zaehler + EINMAL).padStart(NUMMER_STELLEN, "0")}`;
 }
 
-export async function starteAnruf(srv, nummer) {
+export async function starteAnruf(srv, nummer, { kopf = {}, ...auftrag } = {}) {
   const anfrage = {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...kopf },
     body: JSON.stringify({
       to: nummer,
       objective: "Termin am Donnerstag vereinbaren",
       opening_sentence: "Es geht um Folgendes: Termin am Donnerstag vereinbaren.",
+      ...auftrag,
     }),
   };
   const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, anfrage);
   return { status: antwort.status, koerper: await antwort.json() };
 }
 
-export async function legeAnruf(srv, nummer) {
-  return (await starteAnruf(srv, nummer)).koerper.callId;
+export async function legeAnruf(srv, nummer, angaben) {
+  return (await starteAnruf(srv, nummer, angaben)).koerper.callId;
 }
 
 export function hebeAb(srv, signer, callId) {
