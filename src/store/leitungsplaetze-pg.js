@@ -7,6 +7,7 @@ import {
   WARTE_ANBIETER,
   belegungAus,
   entscheideAus,
+  entscheideEingehendAus,
   entscheideWartendeAus,
   ladeGrenzen,
 } from "./leitungsplaetze.js";
@@ -46,8 +47,10 @@ export async function belegeAufVerbindung({ client, art, anfrage, grenzen }) {
     return entscheidung;
   }
   if (art === PLATZART.EINGEHEND) {
-    await client.query(BELEGEN_SQL, [callId, tenantId, BEDARF[weg], OHNE_ABLAUF, RICHTUNG.EINGEHEND]);
-    return LEITUNGSPLATZ_ENTSCHEIDUNG.FREI;
+    const entscheidung = entscheideEingehendAus(rows, { tenantId });
+    if (entscheidung === LEITUNGSPLATZ_ENTSCHEIDUNG.FREI)
+      await client.query(BELEGEN_SQL, [callId, tenantId, BEDARF[weg], OHNE_ABLAUF, RICHTUNG.EINGEHEND]);
+    return entscheidung;
   }
   const entscheidung = entscheideAus(rows, { tenantId, weg, hoechstzahlKunde }, grenzen);
   if (entscheidung === LEITUNGSPLATZ_ENTSCHEIDUNG.FREI) {
