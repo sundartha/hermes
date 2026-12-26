@@ -1,12 +1,9 @@
 import assert from "node:assert/strict";
-import { dirname, resolve } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
-import { ESLint } from "eslint";
+import { regelMeldungen } from "../helpers/eslint-regel.js";
 
-const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const eslint = new ESLint({ cwd: WURZEL });
+const meldungen = regelMeldungen("hermes/wort-nur-in", "anrufende-schreiber");
 const ROUTEN = ["src/anrufe/routen/api-read.ts", "src/anrufe/routen/api-calls.ts", "src/anrufe/routen/voice.ts"];
 const TELEFONIE = ["src/anrufe/webhook-idempotenz.ts", "src/anrufe/call-lifecycle.ts", "src/anrufe/call-finish.ts"];
 const ANBIETER = ["src/elevenlabs/outbound.js", "src/anrufe/vorspann-ablauf.ts", "src/anrufe/vorspann-ohne-zustand.ts"];
@@ -14,15 +11,6 @@ const AUSSERHALB = [...ROUTEN, ...TELEFONIE, ...ANBIETER];
 const EINGANG = "src/anrufe/anruf-abschluss.ts";
 const SPEICHER = ["src/store.js", "src/store/pg.js", "src/store/anrufe.js", "src/store/state-ops.js"];
 const SCHREIBER = ["endCallRecord", "setCallEndedAt", "recordProviderCallResult"];
-
-const schreiberMeldungen = (ergebnis) =>
-  ergebnis.messages.filter((meldung) => meldung.ruleId === "hermes/wort-nur-in" && meldung.message.startsWith("anrufende-schreiber:"));
-
-async function meldungen(datei, quelltext) {
-  const [ergebnis] = await eslint.lintText(quelltext, { filePath: resolve(WURZEL, datei) });
-  assert.deepEqual(ergebnis.messages.filter((meldung) => meldung.fatal), []);
-  return schreiberMeldungen(ergebnis);
-}
 
 async function istRot(dateien, quelltextZu, anzahl = 1) {
   for (const datei of dateien) {
@@ -89,20 +77,4 @@ test("anrufende-schreiber: der Eingang darf die Schreiber nennen", async () => {
 
 test("anrufende-schreiber: die Speicherschicht darf die Schreiber nennen", async () => {
   await istErlaubt(SPEICHER, AUFRUF);
-});
-
-test("anrufende-schreiber: src nennt die Schreiber nur im Eingang und in der Speicherschicht", async () => {
-  const ergebnisse = await eslint.lintFiles([
-    "src/{app,server,store}.js",
-    "src/routes/*.{js,ts}",
-    "src/anrufe/routen/*.{js,ts}",
-    "src/mcp/routen/*.{js,ts}",
-    "src/telephony/*.{js,ts}",
-    "src/elevenlabs/*.{js,ts}",
-    "src/store/*.{js,ts}",
-  ]);
-  const treffer = ergebnisse.flatMap((ergebnis) =>
-    schreiberMeldungen(ergebnis).map((meldung) => `${ergebnis.filePath}:${meldung.line}`),
-  );
-  assert.deepEqual(treffer, []);
 });

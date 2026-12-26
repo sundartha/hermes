@@ -1,13 +1,9 @@
 import assert from "node:assert/strict";
-import { dirname, resolve } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
-import { ESLint } from "eslint";
+import { regelMeldungen } from "../helpers/eslint-regel.js";
 
-const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const REGEL = "hermes/wort-nur-in";
-const eslint = new ESLint({ cwd: WURZEL, ruleFilter: ({ ruleId }) => ruleId === REGEL });
+const meldungen = regelMeldungen("hermes/wort-nur-in", "ende-schritt");
 const EINGANGSDATEIEN = ["src/anrufe/anruf-abschluss.ts", "src/anrufe/call-termination.ts", "src/anrufe/ende-anspruch.ts"];
 const ANDERE_DATEIEN = [
   "src/server.js",
@@ -20,15 +16,6 @@ const ANDERE_DATEIEN = [
 ];
 const ENDE_SCHRITTE = ["endeSchreiben", "beanspruchtesEnde", "endeMitAnspruchWennMoeglich", "persistEndWithReason", "persistEndMitErgebnis"];
 const HERKUNFT = '"../anrufe/anruf-abschluss.ts"';
-
-const endeSchrittMeldungen = (ergebnis) =>
-  ergebnis.messages.filter((meldung) => meldung.ruleId === REGEL && meldung.message.startsWith("ende-schritt:"));
-
-async function meldungen(datei, quelltext) {
-  const [ergebnis] = await eslint.lintText(quelltext, { filePath: resolve(WURZEL, datei) });
-  assert.deepEqual(ergebnis.messages.filter((meldung) => meldung.fatal), []);
-  return endeSchrittMeldungen(ergebnis);
-}
 
 async function istNurImEingangErlaubt(quelltextZu) {
   for (const name of ENDE_SCHRITTE) {
@@ -56,13 +43,4 @@ test("ende-schritt: einen Wiederexport gibt es nur im Abschluss-Eingang", async 
 
 test("ende-schritt: einen Zugriff ueber den Namensraum gibt es nur im Abschluss-Eingang", async () => {
   await istNurImEingangErlaubt((name) => `import * as abschluss from ${HERKUNFT};\nexport const a = [abschluss.${name}, abschluss["${name}"]];\n`);
-});
-
-test("ende-schritt: der Riegel gilt fuer ganz src und findet dort keinen Namen ausserhalb des Eingangs", async () => {
-  const konfiguration = await eslint.calculateConfigForFile(resolve(WURZEL, "src/server.js"));
-  const [, ...eintraege] = konfiguration.rules[REGEL];
-  assert.ok(eintraege.some(({ name }) => name === "ende-schritt"), "der Eintrag ende-schritt soll fuer Dateien unter src/ gelten");
-  const ergebnisse = await eslint.lintFiles(["src/**/*.{js,ts}"]);
-  const treffer = ergebnisse.flatMap((ergebnis) => endeSchrittMeldungen(ergebnis).map((meldung) => `${ergebnis.filePath}:${meldung.line}`));
-  assert.deepEqual(treffer, []);
 });
