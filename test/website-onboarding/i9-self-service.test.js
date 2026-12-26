@@ -9,6 +9,7 @@ import { greetingTemplatesFor } from "../../src/i18n/greeting-catalog.ts";
 import { PERSONA_STYLE_IDS } from "../../src/i18n/locales.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { defaultSettings } from "../../src/store.js";
+import { STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH } from "../gemeinsam/erfundene-geheimnisse.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
 const SECRET = "self-service-web-secret-0123456789";
@@ -25,10 +26,8 @@ function fakeBilling() {
     createCustomer: async () => ({ customerId: FAKE_CUST }),
     listOpenCheckoutSessions: async () => [],
     expireCheckoutSession: async () => {},
-    createSubscriptionCheckoutSession: async () => ({
-      url: `https://stripe.test/c/${FAKE_SESSION}`,
-      sessionId: FAKE_SESSION,
-    }),
+    listCustomerSubscriptions: async () => [],
+    createSubscriptionCheckoutSession: async () => ({ sessionId: FAKE_SESSION, clientSecret: `${FAKE_SESSION}_secret_erfunden` }),
   };
 }
 
@@ -101,6 +100,8 @@ async function setup({ bankData } = {}) {
   const cfg = withConfigNamespaces({
     paymentEnabled: true,
     publicUrl: PUBLIC_URL,
+    sessionSecret: SECRET,
+    stripePublishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
     stripeStarterPriceId: "price_starter",
     stripeNumberSetupPriceId: "price_einrichtung_rufnummer",
   });
@@ -112,6 +113,8 @@ async function setup({ bankData } = {}) {
       audit: () => {},
       config: cfg,
       billing: fakeBilling(),
+      accounts,
+      sessions,
       provision: async () => {},
     }),
   );
@@ -135,8 +138,8 @@ async function setup({ bankData } = {}) {
 const getState = (s) => request("GET", `${s.base}/api/self-service/state`, { cookie: s.cookieB });
 const postSettings = (s, body, cookie = s.cookieB) =>
   request("POST", `${s.base}/api/self-service/settings`, { cookie, body });
-const postSetupCheckout = (s, cookie = s.cookieB) =>
-  request("POST", `${s.base}/api/self-service/billing/setup-checkout`, { cookie, body: { plan: "starter" } });
+const oeffneKasse = (s, cookie = s.cookieB) =>
+  request("POST", `${s.base}/api/self-service/billing/checkout-session`, { cookie, body: { plan: "starter" } });
 
 test("(a) Lese-Sicht: B sieht nur B's Daten, kein Owner-Call, kein streamToken, mit greetingTemplates", async () => {
   const s = await setup();
@@ -330,16 +333,12 @@ test("(f3) Fail-closed: POST als suspendierter Tenant -> 403, kein Write", async
   }
 });
 
-test("(g2) setup-checkout liefert Stripe-URL + legt Customer im B-Bucket an", async () => {
+test("(g2) Kasse oeffnen liefert die Stripe-Sitzung + legt Customer im B-Bucket an", async () => {
   const s = await setup();
   try {
-    const res = await postSetupCheckout(s);
+    const res = await oeffneKasse(s);
     assert.equal(res.status, 200);
-    assert.equal(
-      JSON.parse(res.body).url,
-      `https://stripe.test/c/${FAKE_SESSION}`,
-      "Stripe-URL durchgereicht",
-    );
+    assert.equal(JSON.parse(res.body).kasse, FAKE_SESSION, "Stripe-Sitzung durchgereicht");
     const { stripe } = await s.store.aboGelesen(TENANT_B);
     assert.equal(stripe.customerId, FAKE_CUST, "Customer im B-Bucket");
   } finally {
@@ -347,11 +346,9 @@ test("(g2) setup-checkout liefert Stripe-URL + legt Customer im B-Bucket an", as
   }
 });
 
-test("(g5) Fail-closed: ohne Session-Cookie -> 401 auf beiden Pay3-Routen", async () => {
+test("(g5) Fail-closed: ohne Session-Cookie -> 401 bei der Rueckkehr von der Zahlung", async () => {
   const s = await setup();
   try {
-    const post = await request("POST", `${s.base}/api/self-service/billing/setup-checkout`);
-    assert.equal(post.status, 401, "setup-checkout ohne Session -> 401");
     const get = await request(
       "GET",
       `${s.base}/api/self-service/billing/return?session_id=${FAKE_SESSION}`,
@@ -362,11 +359,11 @@ test("(g5) Fail-closed: ohne Session-Cookie -> 401 auf beiden Pay3-Routen", asyn
   }
 });
 
-test("(g6) Fail-closed: GESCHLOSSENER Tenant -> 403 auf setup-checkout (P5: suspended darf, closed nicht)", async () => {
+test("(g6) Fail-closed: GESCHLOSSENER Tenant -> 403 an der Kasse (P5: suspended darf, closed nicht)", async () => {
   const s = await setup();
   try {
     await s.accounts.setStatus(TENANT_SUSPENDED, "closed");
-    const res = await postSetupCheckout(s, s.cookieSuspended);
+    const res = await oeffneKasse(s, s.cookieSuspended);
     assert.equal(res.status, 403);
   } finally {
     await s.close();

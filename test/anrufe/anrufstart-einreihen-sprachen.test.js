@@ -31,6 +31,7 @@ before(async () => {
 async function baueStore(protokoll) {
   const { store: echt, db: datenbank } = await makePgTestStore();
   await legeMandantAn(echt, TENANT);
+  const beendeInDatenbank = echt.beendeAnrufEinmal;
   const nummer = (e164) => ({ e164, tenantId: TENANT, providerAgentPhoneNumberId: "phnum_einr" });
   const frei = { unrestricted: true, allowedCountryCodes: null, maxCallsPerHour: null, allowedNumbers: [], allowConsult: false };
   const basis = {
@@ -59,8 +60,10 @@ async function baueStore(protokoll) {
     leseCall: async (id) => protokoll.angelegt.find((call) => call.id === id) ?? null,
     getCall: (id) => protokoll.angelegt.find((call) => call.id === id) ?? null,
     anrufpauseGelesen: async () => false,
-    recordFailureReason: (callId, grund) => protokoll.gruende.push([callId, grund]),
-    endCallRecord: () => {},
+    beendeAnrufEinmal: async (callId, ende) => {
+      protokoll.gruende.push([callId, ende.grund]);
+      return beendeInDatenbank(callId, ende);
+    },
   };
   return { store: mitSperreGelesen(Object.assign(echt, basis)), datenbank };
 }

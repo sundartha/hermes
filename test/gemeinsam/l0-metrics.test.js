@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createMetrics } from "../../src/metrics.ts";
-import { LOG_PREFIX } from "../../src/metrics.ts";
+import { LOG_PREFIX, createMetrics } from "../../src/elevenlabs/registry.ts";
 
 function collector() {
   const entries = [];

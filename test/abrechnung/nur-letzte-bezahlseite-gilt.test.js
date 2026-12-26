@@ -7,11 +7,11 @@ import request from "../gemeinsam/testserver-anfrage.mjs";
 import {
   STRIPE_ABGLEICH_SCHLUESSEL,
   STRIPE_ROUTEN_GEHEIMNIS,
+  STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
   WEB_SITZUNGS_GEHEIMNIS,
 } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const KUNDE_SUB = "letzte-bezahlseite";
-const MANDANT = `t_${KUNDE_SUB}`;
 const STRIPE_KUNDE = "cus_letzte_bezahlseite";
 const ZWEITER_KUNDE_SUB = "letzte-bezahlseite-zweiter";
 const ZWEITER_STRIPE_KUNDE = "cus_letzte_bezahlseite_zweiter";
@@ -20,8 +20,7 @@ const STRIPE_BASIS = "https://stripe.letzte-bezahlseite.invalid";
 const STARTER_PREIS = "price_starter_letzte";
 const BUSINESS_PREIS = "price_business_letzte";
 const SITZUNGEN = "/v1/checkout/sessions";
-const PORTAL_ADRESSE = "https://billing.stripe.test/p/letzte-bezahlseite";
-const SETUP_CHECKOUT = "/api/self-service/billing/setup-checkout";
+const KASSE = "/api/self-service/billing/checkout-session";
 const LOKAL = "127.0.0.1";
 const SITZUNG_TTL_S = 3600;
 const STRIPE_DENKT_MS = 30;
@@ -49,6 +48,7 @@ Object.assign(config.billing, {
   stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,
   stripeSecretKey: STRIPE_ABGLEICH_SCHLUESSEL,
   stripeApiBase: STRIPE_BASIS,
+  stripePublishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
   stripeStarterPriceId: STARTER_PREIS,
   stripeBusinessPriceId: BUSINESS_PREIS,
   stripeNumberSetupPriceId: "price_einrichtung_letzte",
@@ -75,7 +75,7 @@ function stripeAttrappe() {
   function sitzungAnlegen({ kunde, preis, status = "open" }) {
     laufnummer += 1;
     const id = `cs_letzte_${laufnummer}`;
-    const sitzung = { id, object: "checkout.session", customer: kunde, preis, status, url: `https://checkout.stripe.test/c/${id}` };
+    const sitzung = { id, object: "checkout.session", customer: kunde, preis, status, client_secret: `${id}_secret_erfunden` };
     sitzungen.set(id, sitzung);
     return sitzung;
   }
@@ -109,11 +109,6 @@ function stripeAttrappe() {
     return Response.json(sitzung);
   }
 
-  function portalOeffnen(koerper) {
-    verlauf.push({ vorgang: "portal", kunde: koerper.get("customer") });
-    return Response.json({ id: "bps_letzte", object: "billing_portal.session", customer: koerper.get("customer"), url: PORTAL_ADRESSE });
-  }
-
   const schonBeantwortet = new Map();
 
   function anlegen(koerper, schluessel) {
@@ -131,7 +126,7 @@ function stripeAttrappe() {
       anlegen(koerperVon(init), new Headers(init.headers).get("idempotency-key"))],
     ["GET", /^\/v1\/checkout\/sessions\/([^/]+)$/, (_adresse, _init, id) => lesen(id)],
     ["POST", /^\/v1\/checkout\/sessions\/([^/]+)\/expire$/, (_adresse, _init, id) => ungueltigMachen(id)],
-    ["POST", /^\/v1\/billing_portal\/sessions$/, (_adresse, init) => portalOeffnen(koerperVon(init))],
+    ["GET", /^\/v1\/subscriptions$/, () => Response.json({ object: "list", data: [], has_more: false, url: "/v1/subscriptions" })],
   ];
 
   async function fetchAttrappe(ziel, init = {}) {
@@ -151,9 +146,6 @@ function stripeAttrappe() {
     verlauf,
     stoere: (vorgang, antwort) => {
       stoerung[vorgang] = antwort;
-    },
-    bezahlt: (id) => {
-      sitzungen.get(id).status = "complete";
     },
     abgelaufen: (id) => {
       sitzungen.get(id).status = "expired";
@@ -237,28 +229,31 @@ async function mitStripe(ablauf) {
 }
 
 async function bezahlfensterOeffnen(plan, cookie = hermes.cookie) {
-  const antwort = await request("POST", `${hermes.basis}${SETUP_CHECKOUT}`, {
+  const antwort = await request("POST", `${hermes.basis}${KASSE}`, {
     cookie,
     body: { plan, sprache: "de" },
   });
   return { status: antwort.status, koerper: JSON.parse(antwort.body) };
 }
 
+const zahltIn = ({ status, koerper }) => ({ status, kasse: koerper.kasse, clientSecret: koerper.clientSecret });
+const fenster = (sitzung) => ({ status: HTTP_OK, kasse: sitzung?.id, clientSecret: sitzung?.client_secret });
+
 const stripeAntwortetNicht = () => Promise.reject(new DOMException("Die Frist ist abgelaufen", "TimeoutError"));
 const stripeStoerung = () => stripeFehler(HTTP_SERVER_ERROR, "api_error");
 
-test("Kunde ohne offenes Bezahlfenster öffnet Starter: 200 mit der Adresse der neuen Stripe-Sitzung, nichts wird ungültig gemacht", async () => {
+test("Kunde ohne offenes Bezahlfenster öffnet Starter: 200 mit den Zahlungsfeldern der neuen Stripe-Sitzung, nichts wird ungültig gemacht", async () => {
   await mitStripe(async (stripe) => {
     const antwort = await bezahlfensterOeffnen("starter");
     const [neu] = stripe.angelegt();
     assert.equal(antwort.status, HTTP_OK, JSON.stringify(antwort.koerper));
-    assert.deepEqual(antwort.koerper, { url: stripe.sitzung(neu.sitzung).url });
+    assert.deepEqual(zahltIn(antwort), fenster(stripe.sitzung(neu.sitzung)));
     assert.equal(neu.preis, STARTER_PREIS);
     assert.deepEqual(stripe.verlauf.filter((schritt) => schritt.vorgang === "ungueltig"), []);
   });
 });
 
-test("Kunde öffnet erst Starter, dann Business: die Starter-Sitzung ist bei Stripe ungültig, bevor die Business-Sitzung entsteht, und er bekommt deren Adresse", async () => {
+test("Kunde öffnet erst Starter, dann Business: die Starter-Sitzung ist bei Stripe ungültig, bevor die Business-Sitzung entsteht, und er bekommt deren Zahlungsfelder", async () => {
   await mitStripe(async (stripe) => {
     await bezahlfensterOeffnen("starter");
     const [starter] = stripe.angelegt();
@@ -268,7 +263,7 @@ test("Kunde öffnet erst Starter, dann Business: die Starter-Sitzung ist bei Str
     assert.equal(antwort.status, HTTP_OK, JSON.stringify(antwort.koerper));
     assert.ok(business, "für Business entsteht eine neue Sitzung bei Stripe");
     assert.equal(business.preis, BUSINESS_PREIS);
-    assert.deepEqual(antwort.koerper, { url: stripe.sitzung(business.sitzung).url });
+    assert.deepEqual(zahltIn(antwort), fenster(stripe.sitzung(business.sitzung)));
     assert.equal(stripe.sitzung(starter.sitzung).status, "expired", "das Starter-Fenster lässt sich nicht mehr bezahlen");
     const ungueltigBei = stripe.verlauf.findIndex((s) => s.vorgang === "ungueltig" && s.sitzung === starter.sitzung);
     const anlegenBei = stripe.verlauf.findIndex((s) => s.vorgang === "anlegen" && s.sitzung === business.sitzung);
@@ -290,7 +285,7 @@ test("Kunde öffnet Starter, Business und wieder Starter: er bekommt eine neue, 
     assert.equal(antwort.status, HTTP_OK, JSON.stringify(antwort.koerper));
     assert.ok(zweiteStarter, "für den zweiten Starter-Versuch entsteht eine neue Sitzung");
     assert.notEqual(zweiteStarter.sitzung, ersteStarter.sitzung, "nicht die alte, schon ungültige Starter-Sitzung");
-    assert.deepEqual(antwort.koerper, { url: stripe.sitzung(zweiteStarter.sitzung).url });
+    assert.deepEqual(zahltIn(antwort), fenster(stripe.sitzung(zweiteStarter.sitzung)));
     assert.equal(stripe.sitzung(business.sitzung).status, "expired", "das Business-Fenster lässt sich nicht mehr bezahlen");
     assert.deepEqual(
       stripe.offeneVon(STRIPE_KUNDE).map((sitzung) => sitzung.id),
@@ -346,31 +341,6 @@ for (const [fall, vorgang, stoerung] of STRIPE_SCHEITERT) {
   });
 }
 
-test("ist das alte Fenster inzwischen bezahlt und lehnt Stripe das Ungültigmachen ab, landet der Kunde wie bei laufendem Abo im Kundenportal, und es entsteht keine neue Sitzung", async () => {
-  await mitStripe(async (stripe) => {
-    const alt = stripe.sitzungAnlegen({ kunde: STRIPE_KUNDE, preis: STARTER_PREIS });
-    stripe.stoere("ungueltigMachen", () => {
-      stripe.bezahlt(alt.id);
-      return stripeFehler(HTTP_BAD_REQUEST, "checkout_session_not_open");
-    });
-
-    const antwort = await bezahlfensterOeffnen("business");
-    assert.equal(antwort.status, HTTP_OK, JSON.stringify(antwort.koerper));
-    assert.deepEqual(antwort.koerper, { url: PORTAL_ADRESSE }, "der Kunde bekommt die Adresse des Kundenportals");
-    assert.deepEqual(stripe.angelegt(), [], "kein zweites Abo-Fenster neben dem bezahlten");
-    assert.deepEqual(
-      stripe.verlauf.filter((s) => s.vorgang === "portal").map((s) => s.kunde),
-      [STRIPE_KUNDE],
-      "das Kundenportal gehört dem eigenen Stripe-Kunden",
-    );
-    assert.deepEqual(
-      protokoll.filter((eintrag) => eintrag.ereignis === "self_service_setup_checkout").map((eintrag) => eintrag.angaben),
-      [`tenant=${MANDANT} plan=business mode=portal`],
-      "das Audit hält fest, dass der Kunde ins Portal geschickt wurde",
-    );
-  });
-});
-
 test("ist das alte Fenster inzwischen schon abgelaufen und lehnt Stripe das Ungültigmachen deshalb ab, bekommt der Kunde eine neue Sitzung, und nur sie ist offen", async () => {
   await mitStripe(async (stripe) => {
     const alt = stripe.sitzungAnlegen({ kunde: STRIPE_KUNDE, preis: STARTER_PREIS });
@@ -384,13 +354,12 @@ test("ist das alte Fenster inzwischen schon abgelaufen und lehnt Stripe das Ung�
     assert.equal(antwort.status, HTTP_OK, JSON.stringify(antwort.koerper));
     assert.ok(neu, "für Business entsteht eine neue Sitzung bei Stripe");
     assert.equal(neu.preis, BUSINESS_PREIS);
-    assert.deepEqual(antwort.koerper, { url: stripe.sitzung(neu.sitzung).url });
+    assert.deepEqual(zahltIn(antwort), fenster(stripe.sitzung(neu.sitzung)));
     assert.deepEqual(
       stripe.offeneVon(STRIPE_KUNDE).map((sitzung) => sitzung.id),
       [neu.sitzung],
       "nur das zuletzt geöffnete Fenster ist bezahlbar",
     );
-    assert.deepEqual(stripe.verlauf.filter((s) => s.vorgang === "portal"), [], "kein Umweg über das Kundenportal");
   });
 });
 
@@ -414,7 +383,7 @@ const ZUSTAND_UNKLAR = [
 ];
 
 for (const [fall, stoerungen] of ZUSTAND_UNKLAR) {
-  test(`${fall}: der Kunde bekommt 502 billing_unavailable, kein zweites Fenster und kein Kundenportal`, async () => {
+  test(`${fall}: der Kunde bekommt 502 billing_unavailable und kein zweites Fenster`, async () => {
     await mitStripe(async (stripe) => {
       const alt = stripe.sitzungAnlegen({ kunde: STRIPE_KUNDE, preis: STARTER_PREIS });
       for (const [vorgang, stoerung] of Object.entries(stoerungen)) stripe.stoere(vorgang, stoerung);
@@ -425,7 +394,6 @@ for (const [fall, stoerungen] of ZUSTAND_UNKLAR) {
         { status: HTTP_BAD_GATEWAY, koerper: ABRECHNUNG_NICHT_ERREICHBAR },
       );
       assert.deepEqual(stripe.angelegt(), [], "Hermes legt keine neue Sitzung an");
-      assert.deepEqual(stripe.verlauf.filter((s) => s.vorgang === "portal"), [], "kein Kundenportal ohne bezahltes Abo");
       assert.equal(stripe.sitzung(alt.id).status, "open", "es bleibt beim einen alten Fenster");
     });
   });
@@ -482,12 +450,12 @@ test("hängt Stripe beim Bezahlfenster eines Kunden, bekommt ein anderer Kunde s
 
     const [fensterZweiter] = stripe.offeneVon(ZWEITER_STRIPE_KUNDE);
     assert.deepEqual(
-      waehrendErsterWartet,
-      { status: HTTP_OK, koerper: { url: fensterZweiter?.url } },
+      zahltIn(waehrendErsterWartet),
+      fenster(fensterZweiter),
       "der zweite Kunde bekommt sein eigenes Fenster, während der erste noch auf Stripe wartet",
     );
     assert.deepEqual(offenBeimErsten, [], "der erste Kunde wartete zu diesem Zeitpunkt noch");
     const [fensterErster] = stripe.offeneVon(STRIPE_KUNDE);
-    assert.deepEqual(antwortErster, { status: HTTP_OK, koerper: { url: fensterErster?.url } });
+    assert.deepEqual(zahltIn(antwortErster), fenster(fensterErster));
   });
 });

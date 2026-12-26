@@ -267,7 +267,7 @@
   {
     "name": "STRIPE_PUBLISHABLE_KEY",
     "pflicht": [],
-    "zweck": "Veröffentlichbarer Stripe-Schlüssel (pk_…) für die Zahlungsfelder auf unserer Seite; ohne ihn kann dort nicht gekauft werden, die Stripe-Bezahlseite läuft weiter."
+    "zweck": "Veröffentlichbarer Stripe-Schlüssel (pk_…) für die Zahlungsfelder auf unserer Seite; ohne ihn kann niemand ein Abo kaufen."
   },
   {
     "name": "TELNYX_ACCOUNT_SID",

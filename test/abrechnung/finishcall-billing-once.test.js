@@ -1,12 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { seedState, seedCall, DOMESTIC_TEST_NUMBER } from "../helpers.js";
+import { seedState, DOMESTIC_TEST_NUMBER, seedLaufenderAnruf } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
-const ANSWERED_AT = "2026-01-01T00:00:00.000Z";
-const ENDED_AT = "2026-01-01T00:05:00.000Z";
+const VOR_250_SEKUNDEN_ABGEHOBEN_SQL = "UPDATE call SET answered_at = now() - interval '250 seconds' WHERE id = $1";
 const BILLED_MINUTES = 5;
 const DOMESTIC_TARIFF_CENTS = 20;
 const DEFAULT_TARIFF_CENTS = 300;
@@ -24,15 +23,12 @@ const TARIFF_ENV = {
   VOICE_TARIFF_DEFAULT_CENTS: String(DEFAULT_TARIFF_CENTS),
 };
 
-const beendeterAnruf = (id) =>
-  seedCall({
+const laufenderAnruf = (id) =>
+  seedLaufenderAnruf({
     id,
     direction: "outbound",
     to: DOMESTIC_TO,
     from: DOMESTIC_TEST_NUMBER.e164,
-    status: "completed",
-    answeredAt: ANSWERED_AT,
-    endedAt: ENDED_AT,
   });
 
 const postStatus = (srv, callId, fields) =>
@@ -64,11 +60,12 @@ async function gebuchteMinuten(srv) {
 }
 
 test("finishCall bucht Voice-Minuten genau einmal ueber einen Prozess-Neustart hinweg", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const seed = seedState({ calls: [CALL_ID, KONTROLLANRUF_ID].map(beendeterAnruf) });
+  const seed = seedState({ calls: [CALL_ID, KONTROLLANRUF_ID].map(laufenderAnruf) });
 
   const srv1 = await starteHermesAufPglite({ env: TARIFF_ENV, seed });
   let laufend = srv1;
   try {
+    await srv1.sql(VOR_250_SEKUNDEN_ABGEHOBEN_SQL, [CALL_ID]);
     await completeCall(srv1, CALL_ID);
     await bisAbgerechnet(t, srv1, CALL_ID);
     assert.deepEqual(await gebuchteMinuten(srv1), [BILLED_MINUTES], "erste Buchung: alle Minuten in einem Ereignis voice_minute");

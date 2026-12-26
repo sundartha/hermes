@@ -6,7 +6,7 @@ import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { ausgelieferteWidgets } from "../gemeinsam/hilfe-7235-widgets.js";
 import { ergebniszeileDerKarte } from "../helpers/anrufkarte-ergebniszeile.js";
-import { mcpPost, readToolResult, seedCall, seedState, toolCall } from "../helpers.js";
+import { mcpPost, readToolResult, seedCall, seedState, toolCall, seedLaufenderAnruf } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -14,7 +14,6 @@ const HTTP_OK = 200;
 const TENANT = seedCall().tenantId;
 const ANRUF = "call_7892_ohne_sprache";
 const ANGENOMMEN_UM = "2026-01-01T00:00:00.000Z";
-const BEENDET_UM = "2026-01-01T00:05:00.000Z";
 const LEERE_SPRACHANGABE = "";
 const ZUSAMMENFASSUNG = "Kurz.";
 
@@ -55,7 +54,7 @@ before(async (t) => {
       tenants: [{ id: TENANT, status: "active", ownerName: "Jonas Beispiel" }],
       settings: { allowSummaries: true },
       calls: [
-        seedCall({
+        seedLaufenderAnruf({
           id: ANRUF,
           tenantId: TENANT,
           goal: "Termin vereinbaren.",
@@ -63,9 +62,6 @@ before(async (t) => {
           language: LEERE_SPRACHANGABE,
           from: "+4915187654321",
           to: "+4915112345678",
-          status: "completed",
-          answeredAt: ANGENOMMEN_UM,
-          endedAt: BEENDET_UM,
           transcript: AUF_BAND,
         }),
       ],

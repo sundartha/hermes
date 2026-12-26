@@ -23,6 +23,11 @@ const BEENDET = "hermes.call.ended";
 const DAUER = "hermes.call.duration";
 const ANNAHMEZEIT = "hermes.call.answer_time";
 const TRANSKRIPT_SQL = "INSERT INTO transcript_segment (call_id, tenant_id, role, text, at) VALUES ($1, $2, 'caller', $3, $4)";
+const ENDE_GLEICH_ANNAHME_FUNKTION_SQL = `CREATE FUNCTION ende_gleich_annahme() RETURNS trigger AS $$ BEGIN
+  IF NEW.ended_at IS NOT NULL THEN NEW.ended_at := NEW.answered_at; END IF;
+  RETURN NEW; END $$ LANGUAGE plpgsql`;
+const ENDE_GLEICH_ANNAHME_TRIGGER_SQL =
+  "CREATE TRIGGER ende_gleich_annahme BEFORE UPDATE ON call FOR EACH ROW WHEN (NEW.id = 'mess_null') EXECUTE FUNCTION ende_gleich_annahme()";
 
 const umgebung = {};
 let nummer = 0;
@@ -173,10 +178,10 @@ test("Liegt die Annahme vor dem Start, zählt der Anruf als beendet, ohne Annahm
 });
 
 test("Eine Dauer und eine Annahmezeit von 0 Sekunden werden als 0 gemessen, nicht weggelassen", GRENZE, async (t) => {
+  await umgebung.srv.sql(ENDE_GLEICH_ANNAHME_FUNKTION_SQL);
+  await umgebung.srv.sql(ENDE_GLEICH_ANNAHME_TRIGGER_SQL);
   const zugleich = isoVor(ANGENOMMEN_VOR_S);
-  const gemessen = await messeAnruf(t, "mess_null", {
-    felder: { direction: "outbound", status: "completed", startedAt: zugleich, answeredAt: zugleich, endedAt: zugleich },
-  });
+  const gemessen = await messeAnruf(t, "mess_null", { felder: { direction: "outbound", startedAt: zugleich, answeredAt: zugleich } });
   pruefeEinenWert(gemessen.dauer, "outbound", 0);
   pruefeEinenWert(gemessen.annahmezeit, "outbound", 0);
 });

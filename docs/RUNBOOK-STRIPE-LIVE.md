@@ -103,8 +103,8 @@ Im Render-Log KEINE `[Konfiguration]`/Boot-Refusal-Zeilen zu Payment.
 > eigenen Karte, danach Storno/Refund. Ablauf wie der Test-Mode-Smoke in Schritt 7,
 > nur eben live.
 
-1. Onboarding-Flow als neuer Tenant durchlaufen: Karte im Checkout (setup-Mode) speichern.
-2. Abo buchen (Starter reicht). Erwartung: Abbuchung ueber den Live-Price, Tenant-Plan aktiv.
+1. Als neuer Kunde `/app/bezahlen?tarif=starter` oeffnen: Das Zahlungsfeld erscheint auf unserer Seite.
+2. Starter mit der eigenen Karte kaufen. Erwartung: Abbuchung ueber den Live-Price, danach `/app/nummer?sub=ok`, Tenant-Plan aktiv.
 3. Stripe-Dashboard -> Webhook-Endpoint -> Ereignisse: `customer.subscription.created` mit **HTTP 2xx** zugestellt (nicht "Fehlgeschlagen"). Ein 4xx heisst fast immer: Test-`whsec` statt Live-`whsec` in Render.
 4. Nummern-Onboarding: Hermes reserviert und bucht nichts ueber PaymentIntents; die Nummer wird nach aktivem Abo gekauft.
 5. Nummer existiert real beim Provider (Telnyx-Portal) — echter Kauf, echte Kosten.
@@ -129,36 +129,7 @@ Keys/Preise/Webhook bleiben stehen. Abos in Stripe laufen weiter.
    automatisch ab. Bei jeder Preisaenderung BEIDE Stellen pflegen (+ Spiegel
    `apps/web/src/lib/plans.js`).
 
-## 10. Rabattcode fuer den Owner-Smoke (Coupon + Promotion Code)
-
-Seit dem Discount-Umbau laeuft der Erst-Abschluss (Kachel-Flow MIT Plan) ueber
-Stripe-Checkout im **subscription-Mode**: Karte + Abo entstehen in EINEM gehosteten
-Schritt, und Stripe zeigt dort ein natives Rabattcode-Feld. Damit laesst sich
-Schritt 7 ohne echte Belastung fahren. Alles Folgende ist NUR Stripe-Dashboard
-(Live-Modus), kein Code:
-
-1. Dashboard -> Produktkatalog -> **Coupons** -> "+ Neuer Coupon":
-   - Typ: Prozentrabatt, **100 %**
-   - Dauer (duration): **Einmalig (once)** — rabattiert NUR die erste Rechnung.
-     Das Abo verlaengert sich danach zum vollen Preis (fuer den Smoke egal:
-     Abo wird in Schritt 7.7 sowieso gekuendigt).
-2. Im Coupon -> **"Promotion Code hinzufuegen"**:
-   - Code: z.B. `OWNER100`
-   - **Maximale Einloesungen: 1** (oder den Code an den eigenen Stripe-Customer
-     binden), optional Ablaufdatum (z.B. +7 Tage).
-3. Smoke (Schritt 7): im Stripe-Checkout unter dem Kartenformular
-   "Gutscheincode hinzufuegen" -> `OWNER100` -> erste Rechnung 0,00 EUR;
-   Karte wird trotzdem gespeichert, Abo + Webhook-Events laufen normal.
-4. Restriktion lebt KOMPLETT in Stripe (Design-Entscheidung 2026-07-03):
-   die App validiert keine Codes. Leakt ein Code, begrenzen NUR
-   max_redemptions/Ablauf/Customer-Bindung den Schaden -> Codes knapp halten.
-
-Hinweis zu 7.1/7.2: mit getragenem Plan speichert der Checkout die Karte UND legt
-das Abo direkt an (subscription-Mode) — Schritt 7.2 ("Abo buchen") passiert also
-schon im Checkout selbst. Der reine "Karte hinzufuegen"-Flow ohne Plan bleibt
-setup-Mode wie beschrieben. Das SCA/3DS-Risiko aus 9.1 ist damit NUR fuer den
-Erst-Abschluss geloest (Checkout ist on-session); fuer den Plan-Wechsel ueber
-`/subscribe` (Karte on-file) bleibt es offen.
+## 10. (entfaellt)
 
 ## 11. Kundenportal (Tarif, Karte, Rechnungen, Kündigung)
 
@@ -316,12 +287,6 @@ alles abgehakt:
 
 Fuer Staging gelten die ersten beiden Punkte im Testmodus des Stripe-Kontos; bis
 dahin koennen Probebuchungen dort scheitern.
-
-**Uebergang beim Deploy:** Der Idempotency-Key der Checkout-Sitzung haengt nur an
-Mandant, Tarif, Preis und Kunde. Wer kurz vor dem Deploy eine Bezahlseite
-geoeffnet hat und danach denselben Tarif erneut oeffnet, wird von Stripe
-abgewiesen, bis der Schluessel verfaellt (fruehestens nach 24 Stunden). Das ist
-einmalig und wird hingenommen.
 
 ## 13. Alarm „bezahlter Kauf ohne Konto“
 

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   seedState,
   seedCall,
+  seedLaufenderAnruf,
   makeTelnyxSigner,
   nowSeconds,
   DOMESTIC_TEST_NUMBER,
@@ -18,7 +19,6 @@ const ZEITGRENZE_MS = 120_000;
 const EIGENE_NUMMER = "+4915199998888";
 const ZIEL = "+4915112345678";
 const ANGENOMMEN_UM = "2026-01-01T00:00:00.000Z";
-const BEENDET_UM = "2026-01-01T00:05:00.000Z";
 
 const signer = makeTelnyxSigner();
 const geoeffnet = [];
@@ -53,14 +53,11 @@ const zustand = (calls, actionItems = []) =>
     calls,
   });
 
-const beendeterAnruf = (id, zusatz = {}) =>
-  seedCall({
+const laufenderAnruf = (id, zusatz = {}) =>
+  seedLaufenderAnruf({
     id,
     from: DOMESTIC_TEST_NUMBER.e164,
     to: ZIEL,
-    status: "completed",
-    answeredAt: ANGENOMMEN_UM,
-    endedAt: BEENDET_UM,
     transcript: [{ role: "caller", text: "Guten Tag", at: ANGENOMMEN_UM }],
     ...zusatz,
   });
@@ -107,7 +104,7 @@ async function mitAnruf({ calls, actionItems = [], env = {} }, pruefe) {
 test("3974-1: signierte Endemeldung eines gefuehrten Anrufs liefert 200, Hinweis, keine SMS und eine Buchung", { timeout: ZEITGRENZE_MS }, async (t) => {
   const modell = await starteGelingendesZusammenfassungsModell("Termin steht.");
   t.after(() => modell.close());
-  await mitAnruf({ calls: [beendeterAnruf("sig_ok")], env: { ANTHROPIC_BASE_URL: modell.url } }, async (srv, telnyx) => {
+  await mitAnruf({ calls: [laufenderAnruf("sig_ok")], env: { ANTHROPIC_BASE_URL: modell.url } }, async (srv, telnyx) => {
     assert.equal((await meldeStatus(srv, "sig_ok", "completed")).status, HTTP_OK);
     await hinweiseBis(t, srv, (hinweise) => hinweise.length > 0);
     const hinweis = (await hinweiseVon(srv)).find((n) => n.title === "Neue Call Summary");
@@ -121,7 +118,7 @@ test("3974-1: signierte Endemeldung eines gefuehrten Anrufs liefert 200, Hinweis
 });
 
 test("3974-2: Endemeldung ohne Signatur wird mit 403 abgelehnt, ohne Hinweis und ohne SMS", { timeout: ZEITGRENZE_MS }, async () => {
-  await mitAnruf({ calls: [beendeterAnruf("sig_keine", { summary: "Termin steht." })] }, async (srv, telnyx) => {
+  await mitAnruf({ calls: [laufenderAnruf("sig_keine", { summary: "Termin steht." })] }, async (srv, telnyx) => {
     assert.equal((await meldeMit(srv, "sig_keine", { status: "completed", signatur: "keine" })).status, HTTP_FORBIDDEN);
     assert.equal((await hinweiseVon(srv)).length, 0);
     assert.equal(telnyx.anfragen.length, 0);
@@ -130,7 +127,7 @@ test("3974-2: Endemeldung ohne Signatur wird mit 403 abgelehnt, ohne Hinweis und
 });
 
 test("3974-3: Endemeldung mit ungueltiger Signatur wird mit 403 abgelehnt, ohne Hinweis und ohne SMS", { timeout: ZEITGRENZE_MS }, async () => {
-  await mitAnruf({ calls: [beendeterAnruf("sig_falsch", { summary: "Termin steht." })] }, async (srv, telnyx) => {
+  await mitAnruf({ calls: [laufenderAnruf("sig_falsch", { summary: "Termin steht." })] }, async (srv, telnyx) => {
     assert.equal((await meldeMit(srv, "sig_falsch", { status: "completed", signatur: "falsch" })).status, HTTP_FORBIDDEN);
     assert.equal((await hinweiseVon(srv)).length, 0);
     assert.equal(telnyx.anfragen.length, 0);
@@ -152,7 +149,7 @@ test("3974-4: signierte Meldung eines eingehenden Anrufs ohne Gespraech nennt di
 });
 
 test("3974-5: signierte Meldungen ausgehender Anrufe ohne Abheben oder ohne Mitschnitt nennen das Ziel", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const ohneText = beendeterAnruf("sig_still", { transcript: [], summary: "Nichts." });
+  const ohneText = laufenderAnruf("sig_still", { transcript: [], summary: "Nichts." });
   const besetzt = seedCall({ id: "sig_busy", from: DOMESTIC_TEST_NUMBER.e164, to: ZIEL });
   await mitAnruf({ calls: [besetzt, ohneText] }, async (srv, telnyx) => {
     assert.equal((await meldeStatus(srv, "sig_busy", "busy")).status, HTTP_OK);

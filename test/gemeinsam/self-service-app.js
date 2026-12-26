@@ -41,6 +41,7 @@ export async function starteSelfServiceApp({
       config,
       billing,
       accounts,
+      sessions,
       provision,
       auditStore,
       mailer,

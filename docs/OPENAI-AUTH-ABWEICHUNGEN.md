@@ -849,5 +849,5 @@ sie verlangen einen abgeschlossenen Login (Owner-Only).
 
 T-13 (Bearer-Challenge auf allen 401-Pfaden) und T-5 (dasselbe) sind **P6-Leistung**
 (`test/openai-p6-challenge.test.js`); T-15 (`securitySchemes` am echten `tools/list`) ist
-**P3-Leistung** (`test/openai-p3-security-schemes.test.js`). Alle drei werden hier nur
+**P3-Leistung** (`test/gemeinsam/mcp-kompatibilitaetsvertrag.test.js`). Alle drei werden hier nur
 referenziert, nicht als P7-Ergebnis gefuehrt.
