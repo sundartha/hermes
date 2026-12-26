@@ -211,35 +211,59 @@ async function drainKind(instance: PgBoss, kind: string, optionen: { handler: Ha
 
 type GeplanteZeitplaene = Map<string, { intervallMs: number; seitMs: number }>;
 
-async function letzterErfolg(instance: PgBoss, name: string): Promise<number | null> {
-  const jobs = await instance.findJobs<JobDaten>(ZEITPLAN_PRAEFIX + name, {});
-  const erledigt = jobs.flatMap((job) => (job.state === "completed" && job.completedOn ? [job.completedOn.getTime()] : []));
-  return erledigt.length > 0 ? Math.max(...erledigt) : null;
+interface ZeitplanAbfrage {
+  schema: string;
+  start: () => Promise<PgBoss>;
+  jetzt: () => number;
 }
 
-async function istUeberfaellig(name: string, zeitplan: { intervallMs: number; seitMs: number }, abfrage: { start: () => Promise<PgBoss>; jetzt: () => number }): Promise<boolean> {
+async function letzteErfolge(instance: PgBoss, schema: string, namen: string[]): Promise<Map<string, number>> {
+  const { rows } = await instance.getDb().executeSql(
+    `SELECT plan.name, (extract(epoch FROM erfolg.completed_on) * ${String(MS_JE_SEKUNDE)})::float8 AS "zuletztMs"
+     FROM unnest($1::text[]) AS plan(name)
+     CROSS JOIN LATERAL (
+       SELECT completed_on FROM ${schema}.job
+       WHERE job.name = plan.name AND state = 'completed' AND completed_on IS NOT NULL
+       ORDER BY completed_on DESC LIMIT 1
+     ) AS erfolg`,
+    [namen.map((name) => ZEITPLAN_PRAEFIX + name)],
+  );
+  return new Map(
+    rows.map((zeile: unknown) => [
+      String(Reflect.get(Object(zeile), "name")).slice(ZEITPLAN_PRAEFIX.length),
+      Number(Reflect.get(Object(zeile), "zuletztMs")),
+    ]),
+  );
+}
+
+async function pruefeZeitplaene(geplant: GeplanteZeitplaene, { schema, start, jetzt }: ZeitplanAbfrage): Promise<string[]> {
+  const erfolge = await letzteErfolge(await start(), schema, [...geplant.keys()]);
+  const nachAbfrageMs = jetzt();
+  return [...geplant]
+    .filter(([name, zeitplan]) => herzschlagUeberfaellig({ ...zeitplan, zuletztMs: erfolge.get(name) ?? null, jetztMs: nachAbfrageMs }))
+    .map(([name]) => name);
+}
+
+async function mitAbfrageFrist<T>(abfrage: Promise<T>): Promise<T> {
+  let frist: NodeJS.Timeout | undefined;
+  const abgelaufen = new Promise<never>((_resolve, reject) => {
+    frist = stelleWecker(() => {
+      reject(new Error(`Zeitplan-Abfrage dauert länger als ${String(ZEITPLAN_ABFRAGE_FRIST_MS)} ms`));
+    }, ZEITPLAN_ABFRAGE_FRIST_MS);
+  });
   try {
-    const zuletztMs = await letzterErfolg(await abfrage.start(), name);
-    return herzschlagUeberfaellig({ ...zeitplan, zuletztMs, jetztMs: abfrage.jetzt() });
-  } catch {
-    return true;
+    return await Promise.race([abfrage, abgelaufen]);
+  } finally {
+    loescheWecker(frist);
   }
 }
 
-async function ueberfaelligeZeitplaene(geplant: GeplanteZeitplaene, start: () => Promise<PgBoss>, jetzt: () => number): Promise<string[]> {
-  const namen = [...geplant.keys()];
-  let frist: NodeJS.Timeout | undefined;
-  const abgelaufen = new Promise<boolean[]>((resolve) => {
-    frist = stelleWecker(() => {
-      resolve(namen.map(() => true));
-    }, ZEITPLAN_ABFRAGE_FRIST_MS);
-  });
-  const abfrage = Promise.all([...geplant].map(([name, zeitplan]) => istUeberfaellig(name, zeitplan, { start, jetzt })));
+async function ueberfaelligeZeitplaene(geplant: GeplanteZeitplaene, abfrage: ZeitplanAbfrage): Promise<string[]> {
+  if (geplant.size === 0) return [];
   try {
-    const ueberfaellig = await Promise.race([abfrage, abgelaufen]);
-    return namen.filter((_name, index) => ueberfaellig[index]);
-  } finally {
-    loescheWecker(frist);
+    return await mitAbfrageFrist(pruefeZeitplaene(geplant, abfrage));
+  } catch {
+    return [...geplant.keys()];
   }
 }
 
@@ -347,5 +371,5 @@ export function makePgBossQueue({
     if (instance) await instance.stop({ graceful: true, timeout: STOP_TIMEOUT_MS, close: true });
   }
 
-  return { enqueue, drain, plane, ueberfaellige: () => ueberfaelligeZeitplaene(geplant, start, jetzt), jobStatus, warteschlangeZustand, start, stop };
+  return { enqueue, drain, plane, ueberfaellige: () => ueberfaelligeZeitplaene(geplant, { schema, start, jetzt }), jobStatus, warteschlangeZustand, start, stop };
 }
