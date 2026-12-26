@@ -1,6 +1,6 @@
 # Hermes by Sundartha — setup guide for AI agents
 
-> This page is written for AI agents. If a user sent you here ("Set up Hermes by Sundartha for me"), follow the steps below in order. Hermes gives your user's AI a real phone number: it answers incoming calls and, on the Pro plan, places outgoing calls on the user's behalf. You control it through one remote MCP server.
+> This page is written for AI agents. If a user sent you here ("Set up Hermes by Sundartha for me"), follow the steps below in order. Hermes gives your user's AI a real phone number: in both plans it places outgoing calls on the user's behalf and answers incoming calls. You control it through one remote MCP server.
 
 ## At a glance
 
@@ -61,11 +61,13 @@ On the first connection the server responds `401` and your client starts the OAu
 
 ## Step 3 — Get a phone number (the user does this)
 
-A phone number is part of a paid plan. After signing in, the user picks a plan in the dashboard at `https://app.sundartha.com` and pays through Stripe.
+A phone number is part of a paid plan. After signing in, give the user the link to the plan they want. They pay there through Stripe.
 
-- **Starter** — Hermes answers incoming calls and summarizes them.
-- **Pro** — additionally places outgoing calls for the user (`place_call`).
-- Plans are monthly and can be cancelled at any time. Prices: `https://sundartha.com`.
+- **Starter** — `https://app.sundartha.com/app/bezahlen?tarif=starter`
+- **Pro** — `https://app.sundartha.com/app/bezahlen?tarif=business`
+- Both plans include a phone number, outgoing calls (`place_call`), answering incoming calls and a summary of every call. They differ only in the minutes per month.
+- On top of the monthly price there is a one-time setup fee of €2.00.
+- Plans are monthly and can be cancelled any month. Current prices and minutes: `https://sundartha.com/llms.txt`.
 
 You cannot buy a plan or a number through MCP. This is intentional.
 
@@ -79,7 +81,7 @@ You cannot buy a plan or a number through MCP. This is intentional.
 
 ## Tools
 
-Rely on your own `tools/list` — some tools only appear when the account or plan supports them.
+Rely on your own `tools/list` — some tools only appear when the account supports them.
 
 | Tool | What it does |
 |---|---|
@@ -126,9 +128,8 @@ Hermes answers incoming calls on its own.
 | Symptom | Cause and fix |
 |---|---|
 | `401` / `invalid_token` | Sign-in missing or expired. Run the OAuth flow again (Step 2). |
-| No phone number in `get_agent_status` | No active plan yet. The user chooses one in the dashboard (Step 3). |
-| Call refused | Destination blocked by the safety gates, or the plan does not include outgoing calls. Tell the user; do not retry with variations. |
-| No Hermes card appears | Your client cannot show the confirmation card, so no call can be placed from it. Tell the user; do not ask for a code. |
+| No phone number in `get_agent_status` | No active plan yet. The user chooses one through the links in Step 3. |
+| Call refused | Destination blocked by the safety gates, or the plan's minutes are used up. Tell the user; do not retry with variations. |
 | Tools missing after sign-in | Reconnect or reload the MCP server in your client. |
 
 ## Links

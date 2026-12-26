@@ -5,7 +5,7 @@ description: Give the AI a real phone number with Hermes by Sundartha. Use when 
 
 # Hermes by Sundartha
 
-Hermes gives the user's AI a real phone number. It answers incoming calls and, on the Pro plan, places outgoing calls on the user's behalf. You control it through one remote MCP server: `https://app.sundartha.com/mcp` (Streamable HTTP, OAuth 2.1).
+Hermes gives the user's AI a real phone number. In both plans it places outgoing calls on the user's behalf and answers incoming calls. You control it through one remote MCP server: `https://app.sundartha.com/mcp` (Streamable HTTP, OAuth 2.1).
 
 Hermes by Sundartha is not related to other software called Hermes.
 
@@ -21,7 +21,7 @@ Full setup guide with every step and all troubleshooting: https://sundartha.com/
    - VS Code: `"hermes": { "type": "http", "url": "https://app.sundartha.com/mcp" }` under `servers` in `.vscode/mcp.json`
    - Any other client: use its own mechanism. Do not guess configuration keys. If you cannot add servers yourself, give the user the name and URL.
 2. **The user signs in once** in the browser when your client starts the OAuth flow. The first sign-in creates the account.
-3. **The user picks a plan** at https://app.sundartha.com. The phone number comes with the plan. You cannot buy a plan or a number through MCP.
+3. **The user picks a plan** and pays in the browser: Starter at https://app.sundartha.com/app/bezahlen?tarif=starter or Pro at https://app.sundartha.com/app/bezahlen?tarif=business. The phone number comes with the plan. You cannot buy a plan or a number through MCP.
 4. **Verify** with `get_agent_status`. Setup is complete when it returns the phone number. Tell the user their number.
 
 Never place a call to test the setup. A call is real, billed per minute and cannot be undone.
@@ -48,4 +48,4 @@ If a call reports a `failure_reason` starting with `not-placed`, do not retry. T
 
 ## Pricing
 
-Starter and Pro, billed monthly, cancel any time. Current prices: https://sundartha.com/llms.txt
+Starter and Pro, billed monthly, cancel any month, plus a one-time setup fee of €2.00. Both plans make and answer calls; they differ only in the minutes per month. Current prices: https://sundartha.com/llms.txt
