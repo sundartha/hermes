@@ -419,10 +419,8 @@ describe("/app/bezahlen: Browser, die sich anders verhalten", { skip: SKIP }, ()
       answerWith({ checkout: checkoutReady(null, { zustimmung: NEW_CONSENT }) });
       await tab.open(UNKNOWN_ADDRESS);
       const before = tab.loads();
-      await tab.evaluate("history.back()");
-      await tab.until("Die Bezahlseite ist wieder da", `location.pathname.startsWith("/app/bezahlen")`);
+      await tab.back("/app/bezahlen");
       await shownOrder(tab);
-      await tab.settle();
       assert.ok(tab.loads() > before, "Der Browser hat die Seite nicht neu geladen, der Test misst nichts");
       assert.equal(orders.length, TWO_VISITS, "Die Seite hat den Text nicht neu geholt, der Test misst nichts");
       const words = await tab.evaluate(wordsAtField("consent"));
