@@ -208,3 +208,37 @@ jobs:
     env:
       ART: grenzen
     steps: *art_fahren
+
+  zusammenfassung:
+    name: Ergebnis der Reihe zusammenfassen
+    needs: [reihe, kurz, last, spitze, stress, dauer, ausfall, grenzen]
+    if: ${{ always() && needs.reihe.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    continue-on-error: true
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Node 22 und npm ci
+        uses: ./.github/actions/node-npm-ci
+        with:
+          web: "false"
+
+      - name: Ergebnisse der Arten laden
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: lasttest-*
+          path: lasttest-ergebnisse
+
+      - name: Urteile, Kennzahlen und Links auf die Seite des Laufs schreiben
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          JOBS: ${{ toJSON(needs) }}
+        run: node scripts/last/reihe-zusammenfassung.mjs lasttest-ergebnisse

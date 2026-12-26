@@ -27,7 +27,7 @@ const MS_JE_MINUTE = 60_000;
 const SEKUNDEN_JE_MINUTE = 60;
 const ZIEL_REST_UEBER_GESPRAECHE = 2;
 const ZIEL_REST_MINUTEN = RESTMINUTEN.gespraeche + ZIEL_REST_UEBER_GESPRAECHE;
-const VORGESPRAECH_MINUTEN = Math.ceil(RESTMINUTEN.vorgespraechMs / MS_JE_MINUTE);
+const ABSTAND_ZUR_MINUTENGRENZE_MS = 30_000;
 const SPRACHE = "de";
 const AUFTRAG = "Ich möchte einen Tisch für zwei Personen am Freitagabend reservieren.";
 
@@ -121,9 +121,9 @@ function meldeDauern(kunde, nummern, dauerMs) {
   return nummern.every((nummer) => meldeGespraechsdauer(kunde, nummer, dauerMs));
 }
 
-function warteAufBuchung(kunde, sitzung, minuten) {
+function warteAufBuchung(kunde, sitzung, { minuten, fristMs }) {
   const beginn = Date.now();
-  while (Date.now() - beginn < RESTMINUTEN.vorgespraechMs + ANRUF_FRIST_MS) {
+  while (Date.now() - beginn < fristMs) {
     const kontingent = leseKontingent(kunde, sitzung);
     if (kontingent?.usedMinutes >= minuten) return kontingent;
     sleep(ANRUFLISTE_TAKT_S);
@@ -133,9 +133,11 @@ function warteAufBuchung(kunde, sitzung, minuten) {
 }
 
 function verbraucheVorab({ kunde, neu }, nummern) {
-  if (!meldeDauern(kunde, nummern, RESTMINUTEN.vorgespraechMs)) return undefined;
+  const minuten = Math.floor((kunde.konfig.grenzwerte.MINUTEN_STARTER - ZIEL_REST_MINUTEN) / nummern.length);
+  const dauerMs = minuten * MS_JE_MINUTE - ABSTAND_ZUR_MINUTENGRENZE_MS;
+  if (!meldeDauern(kunde, nummern, dauerMs)) return undefined;
   if (!nummern.every((von) => lasseEingehen(kunde, { von, an: neu.nummer }))) return undefined;
-  return warteAufBuchung(kunde, neu.sitzung, nummern.length * VORGESPRAECH_MINUTEN);
+  return warteAufBuchung(kunde, neu.sitzung, { minuten: nummern.length * minuten, fristMs: dauerMs + ANRUF_FRIST_MS });
 }
 
 function findeNeueEingehende(kunde, zugang, bekannt) {
@@ -178,10 +180,9 @@ export function ueberRestminuten(kunde) {
   const neu = neuerGrenzKunde(kunde, RESTMINUTEN);
   if (!neu) return;
   const lauf = { kunde, neu };
-  const vorgespraeche = Math.floor((kunde.konfig.grenzwerte.MINUTEN_STARTER - ZIEL_REST_MINUTEN) / VORGESPRAECH_MINUTEN);
-  const nummern = zielnummern(GRENZEN.length, vorgespraeche + RESTMINUTEN.gespraeche);
-  const kontingent = verbraucheVorab(lauf, nummern.slice(0, vorgespraeche));
+  const nummern = zielnummern(GRENZEN.length, RESTMINUTEN.eingehende + RESTMINUTEN.gespraeche);
+  const kontingent = verbraucheVorab(lauf, nummern.slice(0, RESTMINUTEN.eingehende));
   if (!kontingent) return;
   neu.melde({ rest: kontingent.remainingMinutes * SEKUNDEN_JE_MINUTE });
-  meldeGespraeche(lauf, starteZugleich(lauf, nummern.slice(vorgespraeche)));
+  meldeGespraeche(lauf, starteZugleich(lauf, nummern.slice(RESTMINUTEN.eingehende)));
 }

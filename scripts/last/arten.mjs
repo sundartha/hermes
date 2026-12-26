@@ -21,7 +21,6 @@ export const RESTMINUTEN = Object.freeze({
   kunden: 3,
   gespraeche: 4,
   eingehende: 2,
-  vorgespraechMs: 150_000,
   gespraechMs: 300_000,
 });
 export const GRENZ_PLATZ_BEDARF = 60;
@@ -45,7 +44,7 @@ const JE_MINUTE = "1m";
 const AUSLAUF = "10m";
 const ART_GRENZEN = "grenzen";
 const GRENZ_START = "5m";
-const GRENZ_HOECHSTDAUER = "25m";
+const GRENZ_HOECHSTDAUER = "26m";
 const AUSLAUF_JE_ART = Object.freeze({ ausfall: "13m" });
 const NACHSCHAU_GLEICHZEITIG = 10;
 const NACHSCHAU_HOECHSTDAUER = "5m";
