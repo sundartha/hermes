@@ -820,7 +820,6 @@ const UEBRIGE_ANRUFDATEIEN = [
   ].map((name) => ({ frueher: `src/elevenlabs/${name}.ts`, name })),
   ...[
     "alert-sms",
-    "anruf-abgleich",
     "anruf-abschluss",
     "anruf-fristen",
     "anruf-vorlauf",
@@ -854,8 +853,8 @@ const SERVER = "src/server.js";
 const PFLICHT_AUSFALL = "server-baut-ausfall-meldung";
 const TESTREGEL = "tests-nur-ueber-eingaenge";
 
-test("Anrufe-Eingang: die 36 übrigen Anrufdateien liegen flach unter src/anrufe/, und am früheren Ort liegt auch keine Weiterleitung", () => {
-  assert.equal(UEBRIGE_ANRUFDATEIEN.length, 36, "der Plan nennt 36 Dateien");
+test("Anrufe-Eingang: die 35 übrigen Anrufdateien liegen flach unter src/anrufe/, und am früheren Ort liegt auch keine Weiterleitung", () => {
+  assert.equal(UEBRIGE_ANRUFDATEIEN.length, 35, "der Plan nennt 35 Dateien");
   const fehlen = UEBRIGE_ANRUFDATEIEN.map(({ jetzt }) => jetzt).filter((pfad) => !vorhanden(pfad));
   assert.deepEqual(fehlen, [], `diese Dateien fehlen noch unter ${ANRUFE_ORDNER}: ${fehlen.join(", ")}`);
   const frueher = UEBRIGE_ANRUFDATEIEN.map(({ frueher }) => frueher).filter(vorhanden);
