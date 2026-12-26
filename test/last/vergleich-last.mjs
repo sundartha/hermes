@@ -4,10 +4,14 @@ import { appendFileSync, readFileSync, watch, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 
 import { STAGING_ROUTEN } from "../../scripts/last/ergebnis.js";
+import { waehleKunde } from "../../scripts/last/kundenwahl.mjs";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { leseInhalt } from "./bestand-fuellen.mjs";
 import { ergebnisAusZahlen } from "./k6-zahlen.js";
 import { kerneJeTeil } from "./nachbau-kerne.mjs";
 
+const KUNDENWEGE = 60;
 const HOECHSTENS_AUF_DIE_ANDERE_SEITE_MS = 60_000;
 const HOECHSTENS_AUF_EINE_ZU_FRUEHE_RUNDE_MS = 5000;
 const STAND_IM_CONTAINER = "/stand";
@@ -54,21 +58,33 @@ async function haengt() {
   await once(offen, "close");
 }
 
-async function legeAnrufAn({ umgebung }, kennung) {
+function inDatenbank({ umgebung }, arbeit) {
   const adresse = new URL(umgebung.DATABASE_URL);
   adresse.username = "postgres";
-  const { rowCount } = await mitVerbindung(adresse.href, (verbindung) => verbindung.query(ANRUF_SQL, [kennung]));
+  return mitVerbindung(adresse.href, arbeit);
+}
+
+async function legeAnrufAn(hermes, kennung) {
+  const { rowCount } = await inDatenbank(hermes, (verbindung) => verbindung.query(ANRUF_SQL, [kennung]));
   if (rowCount !== 1) throw new Error("kein Mandant in der Datenbank, der Anruf ist nicht entstanden");
 }
 
-const { art, ziele, ersatz } = JSON.parse(readFileSync(dateiAus("LAST_KONFIG"), "utf8"));
+function zaehleKundenwege(bestandskunden) {
+  const wege = Array.from({ length: KUNDENWEGE }, (_leer, nummer) => waehleKunde(nummer, bestandskunden));
+  const neukunden = wege.filter(({ istNeu }) => istNeu).length;
+  return { bestandskunden: wege.length - neukunden, neukunden };
+}
+
+const { art, ziele, ersatz, bestandskunden } = JSON.parse(readFileSync(dateiAus("LAST_KONFIG"), "utf8"));
 const hermes = hermesUnter(ziele[0]);
 const { commit } = hermes;
 const runde = protokoll().filter((eintrag) => eintrag.was === "beginn" && eintrag.commit === commit).length + 1;
-const { ms, verhalten = {}, verpassteStarts = {}, fehler = {} } = auftrag[commit];
+const { ms, verhalten = {}, verpassteStarts = {}, fehler = {}, meldetBeginnAn } = auftrag[commit];
+if (meldetBeginnAn) await abrufMitFrist(meldetBeginnAn);
 
 const kerne = kerneJeTeil({ hermes: hermes.id, postgres: containerMit("PGPORT", hermes.umgebung.DATABASE_URL).Id, ersatz });
-halteFest({ was: "beginn", runde, commit, art, treiber: k6Argumente.at(-1), kerne });
+const inhalt = await inDatenbank(hermes, leseInhalt);
+halteFest({ was: "beginn", runde, commit, art, treiber: k6Argumente.at(-1), kerne, bestandskunden, inhalt });
 await warteAufEintrag((eintrag) => eintrag.was === "beginn" && eintrag.runde === runde && eintrag.commit !== commit, HOECHSTENS_AUF_DIE_ANDERE_SEITE_MS);
 
 const jetzt = verhalten[runde];
@@ -85,6 +101,6 @@ if (jetzt === "braucht laenger") {
 await legeAnrufAn(hermes, `vergleich-${runde}`);
 writeFileSync(
   dateiAus("LAST_ERGEBNIS"),
-  JSON.stringify(ergebnisAusZahlen({ zahlen: { dropped_iterations: verpassteStarts[runde] ?? 0, ...fehler[runde] }, routen: STAGING_ROUTEN, ms })),
+  JSON.stringify({ ...ergebnisAusZahlen({ zahlen: { dropped_iterations: verpassteStarts[runde] ?? 0, ...fehler[runde] }, routen: STAGING_ROUTEN, ms }), kundenwege: zaehleKundenwege(bestandskunden) }),
 );
 halteFest({ was: "ende", runde, commit });

@@ -19,7 +19,7 @@ const ANGABEN = { serverPlan: /server/i, instanzen: /instanz/i, datenbankPlan: /
 const FETT = /\*\*|__|<(strong|b)>/;
 const WORT_FUER_UNTERSCHIED = /abweich|weicht|ander|unterschied|ungleich|verschieden/i;
 export const LAUF = "https://github.com/sundartha/hermes/actions/runs/4711";
-export const VOLL = ["kurz", "last", "spitze", "stress", "dauer", "ausfall", "grenzen"];
+export const VOLL = ["kurz", "last", "spitze", "stress", "dauer", "ausfall", "aufraeumen", "grenzen"];
 export const ART_IM_TEXT = new RegExp(`\\b(${VOLL.join("|")})\\b`, "g");
 
 export const linkZumJob = (art) => `${LAUF}/job/${ERSTER_ART_JOB + VOLL.indexOf(art)}`;

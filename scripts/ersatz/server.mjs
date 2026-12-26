@@ -108,7 +108,8 @@ function messeCpu(cpuAnzahl) {
 function erzeugeBehandlung(umgebung) {
   const werte = wirksameWerte(umgebung);
   const verzoegerung = erzeugeVerzoegerung(werte);
-  const elevenlabs = erzeugeElevenlabs(umgebung, werte);
+  const nummernabfragen = erzeugeZaehler();
+  const elevenlabs = erzeugeElevenlabs(umgebung, { werte, nummernabfragen });
   const gescheitertesAuflegen = erzeugeZaehler();
   const DIENSTE = [erzeugeEinstellungsWeg(werte, { verzoegerung, gescheitertesAuflegen }), erzeugeTelnyx(umgebung, { elevenlabs, werte, gescheitertesAuflegen }), elevenlabs, erzeugeAnthropic(umgebung), erzeugeWorkos(umgebung), erzeugeStripe(umgebung), erzeugeExa()].map((dienst) => ({ ...dienst, passt: passtAufWege(dienst.wege) }));
   const unbekannt = erzeugeZaehlung();
@@ -127,6 +128,7 @@ function erzeugeBehandlung(umgebung) {
       offeneAnfragen: offen.anzahl,
       ...einstellbareWerte(werte),
       gescheiterteAuflegebefehle: gescheitertesAuflegen.anzahl(),
+      nummernabfragen: nummernabfragen.anzahl(),
       commit: umgebung.RENDER_GIT_COMMIT,
       unbekanntePfade: unbekannt.liste(),
     });

@@ -114,14 +114,14 @@ test("Ergebnis: Zusammenfassung nur mit ausgewertetem Ergebnis, sonst leer mit r
   const vorlaeufigGescheitert = pickTranscript("c1", { ...fehlgeschlagen, summary: "Termin steht" });
   assert.equal(vorlaeufigGescheitert.result_summary, null, "eine vorlaeufige Zusammenfassung ohne Ergebnis wird nicht gezeigt, auch kein Fehlertext");
   assert.equal(vorlaeufigGescheitert.result_pending, false, "ein gescheiterter Anruf wartet auf kein Ergebnis");
-  const vorlaeufig = pickTranscript("c1", { ...FERTIG, summary: "Vorlaeufig vom Anbieter" });
+  const vorlaeufig = pickTranscript("c1", { ...FERTIG, auswertung: "offen", summary: "Vorlaeufig vom Anbieter" });
   assert.equal(vorlaeufig.result_summary, null, "ohne Ergebnis liefert das Ergebnis keine vorlaeufige Zusammenfassung und keinen Wartetext");
-  assert.equal(vorlaeufig.result_pending, true, "ohne Ergebnis wartet ein abgeschlossener Anruf auf die Auswertung");
+  assert.equal(vorlaeufig.result_pending, true, "steht die Auswertung aus, wartet ein abgeschlossener Anruf auf sie");
   for (const summary of ["", null]) {
     const gescheitert = pickTranscript("c1", { ...fehlgeschlagen, summary });
     assert.equal(gescheitert.result_summary, null);
     assert.equal(gescheitert.result_pending, false);
-    const fertig = pickTranscript("c1", { ...FERTIG, summary });
+    const fertig = pickTranscript("c1", { ...FERTIG, auswertung: "offen", summary });
     assert.equal(fertig.result_summary, null);
     assert.equal(fertig.result_pending, true);
   }

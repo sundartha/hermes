@@ -5,7 +5,7 @@ import * as arten from "../../scripts/last/arten.mjs";
 import { artJobs, fahreAblauf, ladeLasttest, NACHTS, VON_HAND, zusammenfassungJob } from "../helpers/lasttest-reihe.js";
 import { brichtAb, gruppe, workflow } from "../helpers/workflow-ausdruck.js";
 
-const VOLL = ["kurz", "last", "spitze", "stress", "dauer", "ausfall", "grenzen"];
+const VOLL = ["kurz", "last", "spitze", "stress", "dauer", "ausfall", "aufraeumen", "grenzen"];
 const NUTZT_GEHEIMNIS_ODER_VARIABLE = /\b(secrets|vars)\b/;
 const ZUGANG_DER_ZUSAMMENFASSUNG = { programm: "scripts/last/reihe-zusammenfassung.mjs", zugaenge: ["secrets.RENDER_API_KEY"] };
 

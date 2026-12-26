@@ -19,6 +19,7 @@ on:
           - stress
           - dauer
           - ausfall
+          - aufraeumen
           - grenzen
       alt:
         description: Nur für vergleich, alter Stand als Commit, Zweig oder Tag (leer ist der Commit der Produktion)
@@ -28,6 +29,15 @@ on:
         description: Nur für vergleich, neuer Stand als Commit, Zweig oder Tag (leer ist der Commit dieses Laufs)
         type: string
         required: false
+      bestand:
+        description: Nur für vergleich, Datenbestand auf beiden Seiten (Stufen in scripts/last/bestand-stufen.mjs, das Abbild legt der Ablauf „Bestand“ ab)
+        type: choice
+        default: ohne
+        options:
+          - ohne
+          - S1
+          - S2
+          - S3
 
 permissions:
   contents: read
@@ -42,7 +52,10 @@ jobs:
     name: Zwei Stände vergleichen
     if: github.event_name == 'schedule' || inputs.was == 'vergleich'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read
     steps:
       - name: Checkout mit allen Zweigen und Tags
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -64,7 +77,9 @@ jobs:
         env:
           ALT: ${{ inputs.alt }}
           NEU: ${{ inputs.neu }}
-        run: node scripts/last/vergleich.mjs --alt="$ALT" --neu="$NEU" --ergebnisse lasttest-ergebnisse
+          BESTAND: ${{ inputs.bestand }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/last/vergleich.mjs --alt="$ALT" --neu="$NEU" --bestand="$BESTAND" --ergebnisse lasttest-ergebnisse
 
       - name: Ergebnisse aller Runden ablegen
         if: always()
@@ -224,9 +239,22 @@ jobs:
       ART: ausfall
     steps: *art_fahren
 
+  aufraeumen:
+    name: Aufräumen (aufraeumen)
+    needs: [reihe, kurz, ausfall]
+    if: ${{ !cancelled() && needs.kurz.result == 'success' && contains(fromJSON(needs.reihe.outputs.arten), 'aufraeumen') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read
+    env:
+      ART: aufraeumen
+    steps: *art_fahren
+
   grenzen:
     name: Grenzen (grenzen)
-    needs: [reihe, kurz, ausfall]
+    needs: [reihe, kurz, aufraeumen]
     if: ${{ !cancelled() && needs.kurz.result == 'success' && contains(fromJSON(needs.reihe.outputs.arten), 'grenzen') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 85
@@ -239,7 +267,7 @@ jobs:
 
   zusammenfassung:
     name: Ergebnis der Reihe zusammenfassen
-    needs: [reihe, kurz, last, spitze, stress, dauer, ausfall, grenzen]
+    needs: [reihe, kurz, last, spitze, stress, dauer, ausfall, aufraeumen, grenzen]
     if: ${{ always() && needs.reihe.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15

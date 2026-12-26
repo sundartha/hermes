@@ -1,6 +1,6 @@
 import type { BeendeterAnruf } from "../begriffe/anruf-zustand.ts";
 import type { LeitungAuflegen } from "./leitung-auflegen.ts";
-import { BRIDGE_STATE, bridgeStateOf, istOutboundElProfil } from "../begriffe/inbound-bridge-state.ts";
+import { BRIDGE_STATE, bridgeStateOf } from "../begriffe/inbound-bridge-state.ts";
 
 interface CallRef {
   id: string;
@@ -165,35 +165,6 @@ export function elevenLabsHangUpAction(
   if (!call.elevenlabsConversationId || typeof endActiveCall !== "function") return null;
   if (bridgeStateOf(call) !== BRIDGE_STATE.KEIN_EL_INBOUND) return null;
   return () => endActiveCall(call.id);
-}
-
-interface BridgedHangUpRequest {
-  call: CallRef;
-  hangUp: HangUp;
-  awaitAndPersistInboundElResult: (callId: string) => Promise<unknown>;
-}
-
-export function hangUpForCall({ call, hangUp, awaitAndPersistInboundElResult }: BridgedHangUpRequest): HangUp {
-  if (istOutboundElProfil(call) || bridgeStateOf(call) !== BRIDGE_STATE.GEBUNDEN) return hangUp;
-  return bridgedInboundHangUp({ carrierHangUp: hangUp, awaitAndPersistInboundElResult, callId: call.id });
-}
-
-function bridgedInboundHangUp({
-  carrierHangUp,
-  awaitAndPersistInboundElResult,
-  callId,
-}: {
-  carrierHangUp: HangUp;
-  awaitAndPersistInboundElResult: (callId: string) => Promise<unknown>;
-  callId: string;
-}): NonNullable<HangUp> {
-  return async (beendet) => {
-    try {
-      await carrierHangUp?.(beendet);
-    } finally {
-      await awaitAndPersistInboundElResult(callId);
-    }
-  };
 }
 
 interface Grundvermerk<Grund extends string | null> {

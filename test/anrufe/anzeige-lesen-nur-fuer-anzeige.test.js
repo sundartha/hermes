@@ -75,11 +75,11 @@ async function zweiInstanzen() {
   const call = a.createCall({ direction: "outbound", from: "+4930555000322", to: ZIEL, goal: "Test", tenantId: KUNDE });
   await a.persistCall(call.id);
   await b.leseCall(call.id);
-  await b.markInboundElNachlaufStarted(call.id, JETZT);
+  await b.endCallRecord(call.id, "completed");
   return { a, zustand, id: call.id };
 }
 
-test("Anzeige: Nachlauf der anderen Instanz zeigt completed", async () => {
+test("Anzeige: das Ende auf der anderen Instanz zeigt completed", async () => {
   const { a, id } = await zweiInstanzen();
   assert.equal((await abfrage(a, id)).body.status, "completed");
 });
@@ -103,7 +103,7 @@ test("leseCallUngebunden liest auch für einen eigenen Anruf die Datenbankzeile"
   const call = await a.leseCallUngebunden(id);
   assert.ok(zustand.abfragen > 0, "auch ein eigener Anruf wird aus der Datenbank gelesen");
   assert.equal(call.id, id);
-  assert.equal(call.elNachlaufStartedAt, JETZT, "der Nachlauf der anderen Instanz steht auf der Zeile");
+  assert.equal(call.status, "completed", "das Ende auf der anderen Instanz steht auf der Zeile");
 });
 
 test("leseCallUngebunden liest einen fremden Anruf aus der Datenbank", async () => {

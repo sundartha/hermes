@@ -6,32 +6,19 @@ import { FERTIG, GESCHEITERT, NICHT_MEHR_DA, NUR_AGENT, OHNE_GESPROCHENE_ZEILE, 
 import { MINUTE_MS, STUNDE_MS, starteMinutenlauf } from "./transkript-lauf-hilfen.js";
 import { transkriptGeschlossen } from "./transkript-protokoll.js";
 import {
-  ABSTAND_MS, SEKUNDE_MS,
-  aufgelegt, ergebnisDa, ergebnisVon, erwarteErgebnisAusGanzemGespraech, erwarteKeineAuswertungMoeglich, erwarteNochOffen, gefragtOhneErgebnis, kostenzeilen, minutenlauf, starteWelt, warte,
+  ABSTAND_MS, DRITTER_VERSUCH_NACH_MS, SEKUNDE_MS, ZWEITER_VERSUCH_NACH_MS,
+  aufgelegt, bewertungBegonnen, bewertungGescheitert, ergebnisDa, ergebnisVon, erwarteErgebnisAusGanzemGespraech, erwarteKeineAuswertungMoeglich, erwarteNochOffen, gefragtOhneErgebnis, kostenzeilen, minutenlauf, starteWelt, warte,
 } from "./welt-nach-auflegen.js";
 
 const START = { timeout: 120_000 };
 const GRENZE = { timeout: 60_000 };
 const WARTEZEIT_MS = 600 * SEKUNDE_MS;
 const KURZ_VOR_ABLAUF_MS = 590 * SEKUNDE_MS;
-const ZWEITER_VERSUCH_NACH_MS = 5 * MINUTE_MS + SEKUNDE_MS;
-const DRITTER_VERSUCH_NACH_MS = 30 * MINUTE_MS + SEKUNDE_MS;
 const TRANSKRIPT_FRIST_UM_MS = 24 * STUNDE_MS + SEKUNDE_MS;
 
 const AUFGABEN_STOEREN_SQL = `CREATE FUNCTION aufgabe_gestoert() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Datenbank gestoert'; END $$`;
 const aufgabenStoerenFuerSql = (callId) => `CREATE TRIGGER aufgabe_gestoert BEFORE INSERT ON action_item FOR EACH ROW WHEN (NEW.call_id = '${callId}') EXECUTE FUNCTION aufgabe_gestoert()`;
 const AUFGABEN_BEHEBEN_SQL = "DROP FUNCTION IF EXISTS aufgabe_gestoert() CASCADE";
-
-const anfragenZu = ({ modell }, callId) => modell.aufrufe(callId).length;
-
-const bewertungBegonnen = (t, welt, { callId, aufrufe }) =>
-  warte(t, welt, { worauf: `${aufrufe}. Versuch, ${callId} zu bewerten`, bis: () => anfragenZu(welt, callId) >= aufrufe });
-
-async function bewertungGescheitert(t, welt, { callId, aufrufe }) {
-  await bewertungBegonnen(t, welt, { callId, aufrufe });
-  await erwarteNochOffen(welt, callId);
-  assert.equal(anfragenZu(welt, callId), aufrufe);
-}
 
 async function anrufMitErgebnis(t, welt, callId) {
   welt.anbieter.gespraechIst(callId, FERTIG);
