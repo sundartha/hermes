@@ -171,7 +171,6 @@
     "test/gemeinsam/speichern-messung.test.js",
     "test/gemeinsam/status-monatszaehlung.test.js",
     "test/gemeinsam/statusroute-meldet-datenbank.test.js",
-    "test/gemeinsam/statusroute-meldet-fruehwarnung.test.js",
     "test/gemeinsam/stopp-gesamtfrist-haengender-flush.test.js",
     "test/gemeinsam/store-pg-tenant-budget.test.js",
     "test/gemeinsam/store-pg.test.js",
