@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
-import { answerLibraryWith, ELEVENLABS, ELEVENLABS_API, libraryPaths, SKIPPABLE_TIME, whatReachesTheAgent, withReplacedLibrary } from "./elevenlabs-nachbau.js";
+import { answerLibraryWith, ELEVENLABS, ELEVENLABS_API, libraryPaths, SKIPPABLE_TIME, STORAGE_BLOCKED, STORAGE_REFUSES, whatReachesTheAgent, withReplacedLibrary } from "./elevenlabs-nachbau.js";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import {
   assertCallEnded, assertClockRan, assertMicrophoneOff, callTools, DROPS, HANGS_UP, hermes, REACHES_ITS_LIMIT, says, saysOnPhone, SENTENCE, WORDS,
@@ -22,14 +22,30 @@ const LONGEST_CALL_S = 150;
 const LATE_BY_AT_MOST_S = 3;
 const SOME_SECONDS = 10;
 const ERROR_STAYS_MS = Object.freeze({ least: 6000, most: 10_000 });
+const CALLS_PER_DAY = 3;
+const CALL_COUNTER = "hermes-gespraeche";
+const VISITORS_TIMEZONE = "Europe/Berlin";
+const MORNING = "2040-05-10T08:00";
+const LATE_EVENING = "2040-05-10T23:30";
+const JUST_AFTER_MIDNIGHT = "2040-05-11T00:30";
 const WHEEL_STEP_PX = 40;
 const MOST_WHEEL_STEPS = 40;
 export const PHONE_NODE = `document.querySelector(${JSON.stringify(PHONE_UNDER_TEST)})`;
 const LONG_ANSWER_CHARACTERS = 400;
 const LONG_ANSWER = `${"Anfang".padEnd(LONG_ANSWER_CHARACTERS - "Ende.".length, " und dann frage ich für dich in der Praxis nach einem Termin")}Ende.`;
 
-export const HANDY = Object.freeze({ scope: '[data-fassung="handy"] [data-anker="top"]', window: { width: 390, height: 664, touch: true }, phoneInWindow: "nearest" });
-export const DESKTOP = Object.freeze({ scope: DESKTOP_VERSION, window: { width: 1280, height: 800 }, phoneInWindow: "center" });
+export const HANDY = Object.freeze({
+  scope: '[data-fassung="handy"] [data-anker="top"]',
+  window: { width: 390, height: 664, touch: true },
+  phoneInWindow: "nearest",
+  sizes: [{ width: 430, height: 740 }, { width: 390, height: 664 }, { width: 375, height: 553 }, { width: 320, height: 568 }],
+});
+export const DESKTOP = Object.freeze({
+  scope: DESKTOP_VERSION,
+  window: { width: 1280, height: 800 },
+  phoneInWindow: "center",
+  sizes: [{ width: 768, height: 1024 }, { width: 1024, height: 768 }, { width: 1280, height: 800 }, { width: 1366, height: 650 }, { width: 1920, height: 1080 }],
+});
 
 function watchAnnouncements() {
   window.announced = [];
@@ -470,6 +486,198 @@ function libraryTests({ inTab, tools, site }) {
   });
 }
 
+async function goOffline(tab, offline) {
+  await tab.cdp("Network.emulateNetworkConditions", { offline, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+  await tab.until(`Der Browser meldet ${offline ? "kein" : "wieder ein"} Netz`, `navigator.onLine === ${!offline}`);
+}
+
+const microphoneFailsWith = (name) => ({
+  arises: (tab) => tab.evaluate(`window.elevenLabs.microphoneError = "${name}"`),
+  isSolved: (tab) => tab.evaluate("window.elevenLabs.microphoneError = null"),
+});
+
+const OBSTACLES = [
+  { what: "Lehnt man das Mikrofon ab", sentence: "notAllowed", ...microphoneFailsWith("NotAllowedError") },
+  { what: "Hat das Gerät kein Mikrofon", sentence: "noMicrophone", ...microphoneFailsWith("NotFoundError") },
+  { what: "Lässt sich das Mikrofon nicht öffnen", sentence: "microphoneFails", ...microphoneFailsWith("NotReadableError") },
+  {
+    what: "Kann der Browser kein Mikrofon nutzen",
+    sentence: "unsupported",
+    arises: (tab) => tab.evaluate(`void Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: undefined })`),
+    isSolved: (tab) => tab.evaluate("delete navigator.mediaDevices"),
+  },
+  { what: "Hat das Gerät kein Netz", sentence: "offline", arises: (tab) => goOffline(tab, true), isSolved: (tab) => goOffline(tab, false) },
+];
+
+function obstacleTests({ inTab, tools }) {
+  const { waitForState, waitForText, answerAtOnce, waitUntilRinging } = tools;
+
+  for (const { what, sentence, arises, isSolved } of OBSTACLES) {
+    test(`${what}, steht genau das da, auf Englisch und Deutsch, und nichts geht an ElevenLabs. Danach klingelt es wieder, und ist das Hindernis weg, kann man sprechen`, () =>
+      inTab({ beforeScripts: [SKIPPABLE_TIME, ELEVENLABS] }, async (tab) => {
+        await arises(tab);
+        await answerAtOnce(tab);
+        await waitForText(tab, WORDS.en[sentence]);
+        await waitForText(tab, WORDS.en.noCall);
+        await chooseLanguage(tab, "de");
+        await waitForText(tab, WORDS.de[sentence]);
+        assert.equal(await tab.evaluate("window.elevenLabs.calls.length"), 0, "Trotz des Hindernisses geht ein Gespräch an ElevenLabs");
+        assert.deepEqual(reachesElevenLabs(tab), [], "Trotz des Hindernisses geht eine Anfrage an ElevenLabs");
+        await assertMicrophoneOff(tab);
+
+        await tab.evaluate(`window.skipSeconds(${SOME_SECONDS})`);
+        await waitUntilRinging(tab, "de");
+        await isSolved(tab);
+        await answerAtOnce(tab, "de");
+        await waitForState(tab, "listening", "de");
+      }));
+  }
+
+  test("Fällt das Netz erst während „connecting …“ aus, steht da, dass das Netz fehlt, und nicht, dass Hermes nicht erreichbar ist", () =>
+    inTab({}, async (tab) => {
+      await callLater(tab);
+      await answerAtOnce(tab);
+      await waitUntilCalling(tab);
+      await goOffline(tab, true);
+      await hermes(tab, "refuse()");
+      await waitForText(tab, WORDS.en.offline);
+      await assertMicrophoneOff(tab);
+    }));
+}
+
+const WITH_SKIPPABLE_TIME = Object.freeze({ beforeScripts: [SKIPPABLE_TIME, ELEVENLABS] });
+
+function dayTools({ waitForState, waitForText, answerAtOnce, waitUntilRinging }) {
+  async function goTo(tab, localTime) {
+    await tab.cdp("Emulation.setTimezoneOverride", { timezoneId: VISITORS_TIMEZONE });
+    await tab.evaluate(`window.skipTo("${localTime}")`);
+    await waitUntilRinging(tab);
+  }
+
+  async function talk(tab, times) {
+    for (let call = 0; call < times; call += 1) {
+      await answerAtOnce(tab);
+      await waitForState(tab, "listening");
+      await hermes(tab, HANGS_UP);
+      await waitUntilRinging(tab);
+    }
+  }
+
+  async function assertEnoughForToday(tab) {
+    const asked = () => tab.evaluate("({ microphone: window.elevenLabs.questions.length, calls: window.elevenLabs.calls.length })");
+    const before = await asked();
+    await answerAtOnce(tab);
+    await waitForText(tab, WORDS.en.enough);
+    await waitForText(tab, WORDS.en.noCall);
+    assert.deepEqual(await asked(), before, "Obwohl für heute Schluss ist, fragt die Seite nach dem Mikrofon oder ruft ElevenLabs an");
+  }
+
+  return { goTo, talk, assertEnoughForToday };
+}
+
+function dailyLimitTests({ inTab, tools, site }) {
+  const { waitForState, waitForText, answerAtOnce, hangUpAtOnce, waitUntilRinging, reloadRingingPhone } = tools;
+  const { goTo, talk, assertEnoughForToday } = dayTools(tools);
+
+  test("Nach drei Gesprächen an einem Tag sagt die Seite bis Mitternacht freundlich, dass für heute Schluss ist, und es klingelt wieder. Am nächsten Tag des Besuchers kann man wieder sprechen", () =>
+    inTab(WITH_SKIPPABLE_TIME, async (tab) => {
+      await goTo(tab, MORNING);
+      await talk(tab, CALLS_PER_DAY);
+      await assertEnoughForToday(tab);
+      await tab.evaluate(`window.skipSeconds(${SOME_SECONDS})`);
+      await waitUntilRinging(tab);
+      await goTo(tab, LATE_EVENING);
+      await assertEnoughForToday(tab);
+      await hangUpAtOnce(tab);
+      await waitUntilRinging(tab);
+      await goTo(tab, JUST_AFTER_MIDNIGHT);
+      await talk(tab, 1);
+    }));
+
+  test("Auch nach dem Neuladen ist nach drei Gesprächen Schluss, selbst wenn das dritte noch lief. Der Browser merkt sich dafür nur den Eintrag, den die Datenschutzerklärung nennt", () =>
+    inTab(WITH_SKIPPABLE_TIME, async (tab) => {
+      await goTo(tab, MORNING);
+      const entries = () => tab.evaluate("Object.keys(localStorage)");
+      const beforeTalking = await entries();
+      assert.ok(!beforeTalking.includes(CALL_COUNTER), "Der Browser merkt sich schon vor dem ersten Gespräch etwas dazu");
+      await talk(tab, CALLS_PER_DAY - 1);
+      await answerAtOnce(tab);
+      await waitForState(tab, "listening");
+      assert.deepEqual((await entries()).filter((key) => !beforeTalking.includes(key)), [CALL_COUNTER], "Nach dem Gespräch steht nicht genau der genannte Eintrag im lokalen Speicher");
+
+      const requestsBefore = tab.requests.length;
+      await reloadRingingPhone(tab);
+      await goTo(tab, MORNING);
+      await assertEnoughForToday(tab);
+      const library = libraryPaths(site().distDir);
+      const loaded = tab.requests.slice(requestsBefore).filter((url) => library.includes(new URL(url).pathname));
+      assert.deepEqual(loaded, [], "Obwohl für heute Schluss ist, lädt die Seite die Gesprächsbibliothek");
+      assert.deepEqual(reachesElevenLabs(tab), [], "Obwohl für heute Schluss ist, geht etwas an ElevenLabs");
+    }));
+
+  test("Versuche, bei denen kein Gespräch zustande kam, zählen nicht mit: Danach gehen noch drei Gespräche, erst dann ist Schluss", () =>
+    inTab(WITH_SKIPPABLE_TIME, async (tab) => {
+      await goTo(tab, MORNING);
+      const [notAllowed] = OBSTACLES;
+      await notAllowed.arises(tab);
+      await answerAtOnce(tab);
+      await waitForText(tab, WORDS.en.noCall);
+      await hangUpAtOnce(tab);
+      await waitUntilRinging(tab);
+      await notAllowed.isSolved(tab);
+
+      await tab.evaluate(`window.elevenLabs.line = "kommt nicht zustande"`);
+      await answerAtOnce(tab);
+      await waitForText(tab, WORDS.en.unreachable);
+      await hangUpAtOnce(tab);
+      await waitUntilRinging(tab);
+
+      await callLater(tab);
+      await answerAtOnce(tab);
+      await waitUntilCalling(tab);
+      await hangUpAtOnce(tab);
+      await hermes(tab, "refuse()");
+      await waitUntilRinging(tab);
+
+      await tab.evaluate(`window.elevenLabs.line = "steht sofort"`);
+      await talk(tab, CALLS_PER_DAY);
+      await assertEnoughForToday(tab);
+    }));
+}
+
+function storageAndSizeTests({ inTab, tools, layout }) {
+  const { ask, waitForState, waitForText, answerAtOnce, hangUpAtOnce, waitUntilRinging } = tools;
+  const { goTo, talk, assertEnoughForToday } = dayTools(tools);
+
+  for (const [what, storage] of Object.entries({ "Sperrt der Browser den lokalen Speicher": STORAGE_BLOCKED, "Nimmt der lokale Speicher nichts mehr an": STORAGE_REFUSES })) {
+    test(`${what}, kann man trotzdem sprechen und danach noch einmal annehmen`, () =>
+      inTab({ beforeScripts: [storage, ELEVENLABS] }, async (tab) => {
+        await answerAtOnce(tab);
+        await waitForState(tab, "listening");
+        await hangUpAtOnce(tab);
+        await waitUntilRinging(tab);
+        await answerAtOnce(tab);
+        await waitForState(tab, "listening");
+      }));
+  }
+
+  for (const size of layout.sizes) {
+    test(`${size.width}×${size.height}: Der Satz, dass für heute Schluss ist, ist auf Englisch und Deutsch ohne Scrollen vollständig zu sehen und groß genug, ebenso „Hang up“`, () =>
+      inTab({ ...WITH_SKIPPABLE_TIME, ...size, reducedMotion: true }, async (tab) => {
+        await goTo(tab, MORNING);
+        await talk(tab, CALLS_PER_DAY);
+        await assertEnoughForToday(tab);
+        for (const lang of ["en", "de"]) {
+          await chooseLanguage(tab, lang);
+          await waitForText(tab, WORDS[lang].enough);
+          await tab.settle();
+          const { noCall, enough } = WORDS[lang];
+          assert.deepEqual(await ask(tab, `problemsOnPhone(${JSON.stringify([noCall, enough])}, "${lang}")`), [], `${size.width}×${size.height}, ${lang}`);
+        }
+      }));
+  }
+}
+
 export function conversationTests(layout) {
   let site;
   let server;
@@ -500,12 +708,15 @@ export function conversationTests(layout) {
     }
   }
 
-  const kit = { inTab, tools, site: () => site };
+  const kit = { inTab, tools, layout, site: () => site };
   beforeAnsweringTests(kit);
   talkTests(kit);
   textTests(kit);
   hangUpTests(kit);
   endTests(kit);
   libraryTests(kit);
+  obstacleTests(kit);
+  dailyLimitTests(kit);
+  storageAndSizeTests(kit);
   return kit;
 }
