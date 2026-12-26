@@ -1,5 +1,7 @@
 ---
-// Der Zettel mit dem Auftrag des Tages: das Gastmahl wird Zeile für Zeile abgehakt. Wo er steht, setzt ablauf.js.
+// Der Zettel mit dem Auftrag des Tages, mit einer Nadel angeheftet: Das Gastmahl wird Zeile für Zeile abgehakt.
+// Wo er hängt, steht in styles/geschichte/{desktop,handy}.css, wann er zu sehen ist, in einblendungen.js.
+import AssistentLogos from "../startseite/AssistentLogos.astro";
 import Text from "./Text.astro";
 
 const haken = "M3,12L10,19L22,2";
@@ -12,7 +14,7 @@ const zeilen = [
 
 <div class="zt" data-teil="gastmahl">
   <i class="zt-nadel"></i>
-  <p class="zt-kopf"><Text schluessel="tag.erledigt" /></p>
+  <p class="zt-kopf"><span class="fa-kis"><AssistentLogos /></span><Text schluessel="tag.erledigt" /></p>
   <p class="zt-titel">
     <b><Text schluessel="tag.gastmahl" /></b>
     <Text class="zt-um zt-um40" schluessel="tag.um19mit40" />
@@ -23,7 +25,10 @@ const zeilen = [
     <div class="zt-zeile" data-teil={teil}>
       <i><svg viewBox="0 0 24 24"><path d={haken} /></svg></i>
       <Text schluessel={schluessel} />
-      <em><Text class="zt-lf" schluessel="tag.ruftAn" /><Text class="zt-ok" schluessel="tag.perAnruf" /></em>
+      <em>
+        <img src="/assets/gestaltung/geschichte/reel-fluegel.png" alt="" width="434" height="657" loading="lazy" />
+        <Text class="zt-lf" schluessel="tag.ruftAn" /><Text class="zt-ok" schluessel="tag.perAnruf" />
+      </em>
     </div>
   ))}
 </div>

@@ -2,7 +2,7 @@ import { appendFileSync, writeFileSync } from "node:fs";
 import { env } from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { anrufProfil, ANTEILE, ART_STRESS, INSTANZEN_MINDESTENS, waehleArt, wechselPlan } from "./arten.mjs";
+import { anrufProfil, ART_STRESS, ERSATZ_WERTE_LASTLAUF, INSTANZEN_MINDESTENS, waehleArt, wechselPlan } from "./arten.mjs";
 import { bewerteAusfall } from "./ausfall.mjs";
 import { bewerteGrenzen, leseFristenMesswerte, pruefeGrenzwerte } from "./grenzen.mjs";
 import { laufeMitDateien } from "./lauf.mjs";
@@ -19,12 +19,12 @@ const ABFRAGE_FRIST_MS = 10_000;
 const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG_AB = 300;
 const HTTP_WEITERLEITUNG_BIS = 400;
+const HTTP_NICHT_UMGESETZT = 501;
 const EXIT_ROT = 1;
 const ARGUMENTE_AB = 2;
 const LOGIN_PFAD = "/auth/login";
 const ERSATZ_STATUS_PFAD = "/status";
-const ERSATZ_PFADE_PFAD = "/ersatz/pfade";
-const DAUER_WEG = Object.freeze({ methode: "POST", vorlage: "/ersatz/gespraechsdauer" });
+const ERSATZ_EINSTELLUNGEN_PFAD = "/ersatz/einstellungen";
 const KURZLAUF_STUFE = 0;
 const CPU_TAKT_MS = 10_000;
 const CPU_FRIST_MS = 5000;
@@ -56,9 +56,9 @@ export function leseErsatzUrsprung(adresse) {
   return ziel.origin;
 }
 
-async function hole(abfrage, url, { kopf = {}, umleitung = "error", grund = "staging_nicht_erreichbar" } = {}) {
+async function hole(abfrage, url, { methode = "GET", kopf = {}, koerper, umleitung = "error", grund = "staging_nicht_erreichbar" } = {}) {
   try {
-    return await abfrage(url, { headers: kopf, redirect: umleitung, signal: AbortSignal.timeout(ABFRAGE_FRIST_MS) });
+    return await abfrage(url, { method: methode, headers: kopf, body: koerper, redirect: umleitung, signal: AbortSignal.timeout(ABFRAGE_FRIST_MS) });
   } catch {
     return abbruch(grund);
   }
@@ -101,20 +101,33 @@ async function pruefeGrenzVoraussetzungen({ abfrage, basis, status }) {
   return grenzwerte;
 }
 
-export async function pruefeErsatzStatus({ abfrage, ersatz }) {
+async function setzeErsatzWerte({ abfrage, ersatz, zugang, werte }) {
+  const antwort = await hole(abfrage, `${ersatz}${ERSATZ_EINSTELLUNGEN_PFAD}`, {
+    methode: "POST",
+    kopf: { authorization: `Bearer ${zugang}`, "content-type": "application/json" },
+    koerper: JSON.stringify(werte),
+    grund: "ersatz_nicht_erreichbar",
+  });
+  if (antwort.status === HTTP_NICHT_UMGESETZT) {
+    abbruch("ersatz_veraltet: Der Ersatz-Server kennt das Setzen der Einstellungen nicht und muss auf den Stand des Laufs ausgeliefert werden");
+  }
+  if (antwort.status !== HTTP_OK) abbruch(`ersatz_einstellungen_nicht_bestaetigt: Das Setzen endete mit HTTP ${antwort.status}`);
+}
+
+async function leseErsatzStatus({ abfrage, ersatz }) {
   const antwort = await hole(abfrage, `${ersatz}${ERSATZ_STATUS_PFAD}`, { grund: "ersatz_nicht_erreichbar" });
   const koerper = antwort.status === HTTP_OK ? await antwort.json().catch(() => undefined) : undefined;
   if (koerper === undefined || koerper === null || typeof koerper !== "object") abbruch("ersatz_nicht_erreichbar");
-  if (koerper.rueckfrageAnteil !== ANTEILE.rueckfrageProzent) abbruch("rueckfrage_anteil_abweichend");
-  if (koerper.fehlerquote !== 0) abbruch("ersatz_fehlerquote");
   return koerper;
 }
 
-export async function pruefeErsatzDauerWeg({ abfrage, ersatz }) {
-  const antwort = await hole(abfrage, `${ersatz}${ERSATZ_PFADE_PFAD}`, { grund: "ersatz_nicht_erreichbar" });
-  const wege = antwort.status === HTTP_OK ? await antwort.json().catch(() => undefined) : undefined;
-  const bekannt = Array.isArray(wege) && wege.some((weg) => weg?.methode === DAUER_WEG.methode && weg?.vorlage === DAUER_WEG.vorlage);
-  if (!bekannt) abbruch("ersatz_veraltet");
+export async function stelleErsatzEin({ abfrage, ersatz, zugang, werte }) {
+  await setzeErsatzWerte({ abfrage, ersatz, zugang, werte });
+  const status = await leseErsatzStatus({ abfrage, ersatz });
+  const abweichungen = Object.entries(werte)
+    .filter(([name, soll]) => status[name] !== soll)
+    .map(([name, soll]) => `${name} soll ${soll}, ist ${JSON.stringify(status[name]) ?? "nicht gemeldet"}`);
+  if (abweichungen.length > 0) abbruch(`ersatz_einstellungen_nicht_bestaetigt: ${abweichungen.join("; ")}`);
 }
 
 async function leseErsatzCpu({ abfrage, ersatz }) {
@@ -179,11 +192,10 @@ export async function fuehreStagingLastlaufAus({
     await pruefeStand({ abfrage, basis, commit: werte.commit });
     const statusAntwort = await pruefeTelefonie({ abfrage, basis, statusToken: werte.statusToken });
     const status = await leseStatus(statusAntwort, anrufProfil(art));
-    await pruefeErsatzStatus({ abfrage, ersatz });
+    await stelleErsatzEin({ abfrage, ersatz, zugang: werte.ersatzZugang, werte: ERSATZ_WERTE_LASTLAUF });
     await pruefeLoginAmErsatz({ abfrage, basis, ersatz });
     const konfiguration = baueKonfiguration({ basis, werte, art, ersatz });
     const grenzwerte = konfiguration.grenzen ? await pruefeGrenzVoraussetzungen({ abfrage, basis, status }) : undefined;
-    if (konfiguration.gespraechMs !== undefined || konfiguration.grenzen) await pruefeErsatzDauerWeg({ abfrage, ersatz });
     const render = plan === undefined ? undefined : await pruefeRenderDienst(zugangRender);
     const messeAus = mitErsatzCpu({ abfrage, ersatz, fuehreAus });
     const zugang = { abfrage, adresse: werte.metrikUrl, token: werte.metrikToken };

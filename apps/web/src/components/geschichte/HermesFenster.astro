@@ -1,12 +1,25 @@
 ---
-// Das Hermes-Fenster im Assistenten, nachgezeichnet in drei Ständen: wählt, im Gespräch, erledigt. Wo es steht, setzt ablauf.js.
+// Das Hermes-Fenster im Assistenten, gezeichnet wie das helle Anruf-Widget, in drei Ständen: wählt, im Gespräch, erledigt.
+// Wo es steht, steht in styles/geschichte/{desktop,handy}.css, wann es zu sehen ist, in einblendungen.js.
 import Text from "./Text.astro";
 ---
 
 <div class="ff" data-teil="hermes-fenster">
-  <p class="ff-kopf"><img src="/assets/gestaltung/geschichte/reel-fluegel.png" alt="" loading="lazy" /><b>Hermes</b></p>
-  <p class="ff-ziel"><Text schluessel="tag.auftrag" /></p>
-  <p class="ff-stand ff-waehlt"><Text schluessel="tag.waehlt" /></p>
-  <p class="ff-stand ff-gespraech"><Text schluessel="tag.imGespraech" /></p>
-  <p class="ff-ergebnis"><Text schluessel="tag.ergebnis" /></p>
+  <b class="ff-marke">Hermes</b>
+  <div class="ff-kopf">
+    <Text class="ff-waehlt" schluessel="tag.waehlt" />
+    <Text class="ff-gespraech" schluessel="tag.imGespraech" />
+    <Text class="ff-ergebnis" schluessel="tag.anrufErledigt" />
+  </div>
+  <div class="ff-verbindung">
+    <img src="/assets/gestaltung/geschichte/reel-fluegel.png" alt="" width="434" height="657" loading="lazy" />
+    <i class="ff-leitung"><i class="ff-laeufer"></i></i>
+    <span class="ff-dauer"><i class="ff-waehlt"></i><span class="ff-gespraech">0:06</span><span class="ff-ergebnis">0:38</span></span>
+  </div>
+  <div class="ff-blatt">
+    <div class="ff-zeile"><Text schluessel="tag.zeileAuftrag" /><Text schluessel="tag.auftrag" /></div>
+    <div class="ff-zeile ff-ergebnis"><Text schluessel="tag.zeileStatus" /><Text class="ff-zustand" schluessel="tag.bestaetigt" /></div>
+    <div class="ff-zeile ff-ergebnis"><Text schluessel="tag.zeileErgebnis" /><Text schluessel="tag.ergebnis" /></div>
+    <div class="ff-fuss"><span>+39 06 5550 1742</span><Text class="ff-knopf" schluessel="tag.anrufAbbrechen" /></div>
+  </div>
 </div>
