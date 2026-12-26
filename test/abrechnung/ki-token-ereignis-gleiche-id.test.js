@@ -1,45 +1,12 @@
 import assert from "node:assert/strict";
-import { once } from "node:events";
-import http from "node:http";
-import { after, test } from "node:test";
+import { test } from "node:test";
 
-import { STRIPE_LESEN_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
+import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
+import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 
-const VERLOREN_LOG = "[billing] ki-token-ereignis verloren:";
-const HTTP_OK = 200;
 const MENGE_VORHANDEN = 1200;
 const MENGE_ZWEITER_VERSUCH = 3400;
 const CENT = 7;
-
-const stripe = http.createServer((anfrage, antwort) => {
-  anfrage.resume();
-  anfrage.on("end", () => {
-    antwort.writeHead(HTTP_OK, { "content-type": "application/json" });
-    antwort.end("{}");
-  });
-});
-stripe.listen(0, "127.0.0.1");
-await once(stripe, "listening");
-after(() => {
-  stripe.closeAllConnections();
-  stripe.close();
-});
-
-Object.assign(process.env, {
-  PAYMENT_ENABLED: "true",
-  STRIPE_API_BASE: `http://127.0.0.1:${stripe.address().port}`,
-  STRIPE_SECRET_KEY: STRIPE_LESEN_SCHLUESSEL,
-  STRIPE_WEBHOOK_SECRET: STRIPE_ROUTEN_GEHEIMNIS,
-  STRIPE_STARTER_PRICE_ID: "price_starter_gleiche_id",
-  STRIPE_BUSINESS_PRICE_ID: "price_business_gleiche_id",
-  NUMBER_SETUP_FEE_CENTS: "500",
-  PLATFORM_SPEND_WARN_PERCENT: "0",
-  VOICE_TARIFF_DEFAULT_CENTS: "6",
-});
-
-const { starteHermesMitPglite } = await import("./server-mit-testdatenbank.js");
-const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "postfach@kv2.invalid", ohneStartanruf: true });
-const store = await import("../../src/store.js");
 
 const STOERUNG_SQL = `CREATE TABLE ki_ausfall (an boolean);
   CREATE FUNCTION ki_pruefen() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
@@ -49,85 +16,76 @@ const STOERUNG_SQL = `CREATE TABLE ki_ausfall (an boolean);
   CREATE TRIGGER ki_pruefen BEFORE INSERT ON usage_event FOR EACH ROW EXECUTE FUNCTION ki_pruefen();`;
 const AUSFALL_AN_SQL = "INSERT INTO ki_ausfall VALUES (true)";
 const AUSFALL_AUS_SQL = "DELETE FROM ki_ausfall";
-const MANDANT_SQL = "SELECT set_config('app.current_tenant', $1, true)";
-const ZEILEN_SQL = "SELECT quantity::int AS menge FROM usage_event WHERE tenant_id = $1 AND id = $2";
+const ZEILEN_SQL = "SELECT tenant_id AS mandant, quantity::int AS menge FROM usage_event WHERE id = $1";
 
-let eingerichtet;
+const { store, db } = await makePgTestStore();
+await db.exec(STOERUNG_SQL);
 
-async function einrichten() {
-  const hermes = laufendesHermes();
-  await hermes.anmelden();
-  const tenantId = await hermes.betreiberDarfAnrufen();
-  await hermes.db.exec(STOERUNG_SQL);
-  return { hermes, tenantId };
-}
-
-async function aufbau(t) {
-  eingerichtet ??= einrichten();
-  const { hermes, tenantId } = await eingerichtet;
-  const { db } = hermes;
-  await db.query(AUSFALL_AUS_SQL);
-
-  const eingabe = (id, quantity) => ({ id, tenantId, kind: "ai_token", quantity, costCents: CENT });
-  const zeilen = (id) =>
-    db.transaction(async (transaktion) => {
-      await transaktion.query(MANDANT_SQL, [tenantId]);
-      return (await transaktion.query(ZEILEN_SQL, [tenantId, id])).rows.map((zeile) => zeile.menge);
-    });
-  async function vormerken(id) {
-    await store.recordUsageEventBestaetigt(eingabe(id, MENGE_VORHANDEN));
-  }
+async function aufbau(t, name) {
+  const tenantId = `tenant_${name}`;
+  const id = `ue_${name}`;
+  await legeMandantAn(store, tenantId);
   const fehlerausgabe = t.mock.method(console, "error", () => {});
-  const meldungen = () => fehlerausgabe.mock.calls.map((aufruf) => aufruf.arguments);
-  const verloren = () => meldungen().filter(([kopf]) => kopf === VERLOREN_LOG);
-
-  const stoeren = () => db.query(AUSFALL_AN_SQL);
-  return { eingabe, zeilen, vormerken, verloren, stoeren };
+  return {
+    ereignis: (quantity) => ({ id, tenantId, kind: USAGE_EVENT_KIND.AI_TOKEN, quantity, costCents: CENT }),
+    mengen: async () => {
+      const { rows } = await db.query(ZEILEN_SQL, [id]);
+      assert.ok(rows.every((zeile) => zeile.mandant === tenantId), "das Ereignis gehört dem Mandanten, der gebucht hat");
+      return rows.map((zeile) => zeile.menge);
+    },
+    fehlermeldungen: () => fehlerausgabe.mock.calls.map((aufruf) => aufruf.arguments.map(String).join(" ")),
+    stoeren: async () => {
+      t.after(() => db.query(AUSFALL_AUS_SQL));
+      await db.query(AUSFALL_AN_SQL);
+    },
+  };
 }
 
 test("Scheitert das Einmal-Schreiben mit der Id eines vorhandenen Ereignisses, lehnt der Speicher ab, und das vorhandene bleibt genau einmal mit seiner Menge in der Datenbank", async (t) => {
-  const lauf = await aufbau(t);
-  await lauf.vormerken("ue_gleiche_id_ausfall");
+  const lauf = await aufbau(t, "gleiche_id_ausfall");
+  await store.recordUsageEventBestaetigt(lauf.ereignis(MENGE_VORHANDEN));
   await lauf.stoeren();
 
-  await assert.rejects(store.recordUsageEventOhneVormerkung(lauf.eingabe("ue_gleiche_id_ausfall", MENGE_ZWEITER_VERSUCH)), /Datenbank weg/);
+  await assert.rejects(store.recordUsageEventOhneVormerkung(lauf.ereignis(MENGE_ZWEITER_VERSUCH)), /Datenbank weg/);
 
-  assert.deepEqual(await lauf.zeilen("ue_gleiche_id_ausfall"), [MENGE_VORHANDEN]);
+  assert.deepEqual(await lauf.mengen(), [MENGE_VORHANDEN]);
+  assert.deepEqual(lauf.fehlermeldungen(), [], "den möglichen Verlust protokolliert der Auslöser, nicht der Speicher");
 });
 
 test("Scheitert das Einmal-Schreiben eines neuen Ereignisses, lehnt der Speicher ab, das Ereignis steht nicht in der Datenbank, und der Speicher selbst protokolliert nichts", async (t) => {
-  const lauf = await aufbau(t);
+  const lauf = await aufbau(t, "neu_ausfall");
   await lauf.stoeren();
 
-  await assert.rejects(store.recordUsageEventOhneVormerkung(lauf.eingabe("ue_neu_ausfall", MENGE_ZWEITER_VERSUCH)), /Datenbank weg/);
+  await assert.rejects(store.recordUsageEventOhneVormerkung(lauf.ereignis(MENGE_ZWEITER_VERSUCH)), /Datenbank weg/);
 
-  assert.deepEqual(await lauf.zeilen("ue_neu_ausfall"), []);
-  assert.deepEqual(lauf.verloren(), [], "den Verlust protokolliert der Ausloeser, nicht der Speicher");
+  assert.deepEqual(await lauf.mengen(), []);
+  assert.deepEqual(lauf.fehlermeldungen(), [], "den Verlust protokolliert der Auslöser, nicht der Speicher");
 });
 
 test("Gelingt das Einmal-Schreiben, steht das Ereignis genau einmal in der Datenbank", async (t) => {
-  const lauf = await aufbau(t);
+  const lauf = await aufbau(t, "neu_gelingt");
 
-  await store.recordUsageEventOhneVormerkung(lauf.eingabe("ue_neu_gelingt", MENGE_ZWEITER_VERSUCH));
+  await store.recordUsageEventOhneVormerkung(lauf.ereignis(MENGE_ZWEITER_VERSUCH));
 
-  assert.deepEqual(await lauf.zeilen("ue_neu_gelingt"), [MENGE_ZWEITER_VERSUCH]);
-  assert.deepEqual(lauf.verloren(), []);
+  assert.deepEqual(await lauf.mengen(), [MENGE_ZWEITER_VERSUCH]);
+  assert.deepEqual(lauf.fehlermeldungen(), []);
 });
 
 test("Gelingt das Einmal-Schreiben mit vorhandener Id, bleibt es bei dem einen vorhandenen Ereignis", async (t) => {
-  const lauf = await aufbau(t);
-  await lauf.vormerken("ue_gleiche_id_gelingt");
+  const lauf = await aufbau(t, "gleiche_id_gelingt");
+  await store.recordUsageEventBestaetigt(lauf.ereignis(MENGE_VORHANDEN));
 
-  await store.recordUsageEventOhneVormerkung(lauf.eingabe("ue_gleiche_id_gelingt", MENGE_ZWEITER_VERSUCH));
+  await store.recordUsageEventOhneVormerkung(lauf.ereignis(MENGE_ZWEITER_VERSUCH));
 
-  assert.deepEqual(await lauf.zeilen("ue_gleiche_id_gelingt"), [MENGE_VORHANDEN]);
+  assert.deepEqual(await lauf.mengen(), [MENGE_VORHANDEN]);
+  assert.deepEqual(lauf.fehlermeldungen(), []);
 });
 
 test("Zweimal dieselbe Id gebucht ergibt ein Ereignis in der Datenbank mit der ersten Menge", async (t) => {
-  const lauf = await aufbau(t);
+  const lauf = await aufbau(t, "doppelt_gebucht");
 
-  await store.recordUsageEventBestaetigt(lauf.eingabe("ue_doppelt_gebucht", MENGE_VORHANDEN));
-  await store.recordUsageEventBestaetigt(lauf.eingabe("ue_doppelt_gebucht", MENGE_ZWEITER_VERSUCH));
+  await store.recordUsageEventBestaetigt(lauf.ereignis(MENGE_VORHANDEN));
+  await store.recordUsageEventBestaetigt(lauf.ereignis(MENGE_ZWEITER_VERSUCH));
 
-  assert.deepEqual(await lauf.zeilen("ue_doppelt_gebucht"), [MENGE_VORHANDEN]);
+  assert.deepEqual(await lauf.mengen(), [MENGE_VORHANDEN]);
 });
