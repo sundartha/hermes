@@ -94,7 +94,7 @@ Laufen `hermes-ersatz` oder `hermes-staging` nicht mit dem Commit des Laufs, lie
 | `grenzwerte_unerwartet` | Die Meldung nennt je Instanz Name, Ist und Soll. Staging mit `ART=<art> node scripts/last/modus.mjs last` umstellen. Was der Befehl nicht setzt (etwa `TELNYX_PLAETZE`), in `staging-last` anpassen und Staging neu ausliefern (siehe „Soll je Art“). |
 | `instanzen_unerwartet` | Bei Render läuft eine andere Zahl von Instanzen als das Soll der Art. Staging mit `ART=<art> node scripts/last/modus.mjs last` umstellen. |
 | `umstellen_gescheitert` | Render hat den genannten Schritt beim Umstellen mit dem genannten HTTP-Status abgelehnt. Prüfen, ob `RENDER_API_KEY` `hermes-staging` ändern darf und ob Render gestört ist. |
-| `modus_nicht_erreicht`, `deploy_gescheitert` | Nach dem Umstellen läuft Staging nicht im verlangten Modus, die Meldung nennt, was fehlt. Den Deploy bei Render ansehen, danach den Befehl oder den Job noch einmal starten. |
+| `modus_nicht_erreicht`, `deploy_gescheitert` | Nach dem Umstellen läuft Staging nicht im verlangten Modus, die Meldung nennt, was fehlt. Den Deploy bei Render ansehen, danach den Befehl noch einmal starten: den Lastmodus über den Job der Art, den Normalmodus über den Ablauf „staging“ auf `master`. |
 | `instanzen_antworten_nicht` | Bei Render laufen genug Instanzen, aber auf `/intern/status` haben sich weniger gemeldet. Prüfen, ob alle bereit sind. |
 | `statusroute_nicht_lesbar` | `/intern/status` antwortet ohne lesbares JSON. Protokoll von `hermes-staging` ansehen. |
 | `render_nicht_lesbar` | Die Meldung nennt den HTTP-Status von Render. Prüfen, ob `RENDER_API_KEY` gültig ist und den Dienst lesen darf. |
@@ -134,7 +134,7 @@ Vor jeder Art und vor dem Bestand liest der Lauf die Zahl der laufenden Instanze
 - `ART=<art> node scripts/last/modus.mjs last` stellt den Lastmodus der Art her: Gruppe `staging-last` und das Soll der Art. Es braucht dieselben Zugänge wie der Lastlauf.
 - `node scripts/last/modus.mjs normal` stellt den Normalmodus her: Gruppe `staging-echt`, eine Instanz und die Werte aus `render-staging.yaml`. Es braucht `RENDER_API_KEY`, `STAGING_STATUS_TOKEN` und `GITHUB_SHA`.
 
-Der Ablauf „Lasttest“ ruft beides selbst auf (siehe „Reihe gegen Staging“). Vor dem Bestand auf Staging und vor einer Art, die von Hand läuft, startet es jemand selbst, danach `normal`.
+Der Ablauf „Lasttest“ ruft beides selbst auf (siehe „Reihe gegen Staging“), der Ablauf „staging“ ruft `normal` auf, bevor er baut und prüft. Vor dem Bestand auf Staging und vor einer Art, die von Hand läuft, startet es jemand selbst, danach `normal`.
 
 Auf dem Staging-Hermes muss `LOGIN_RATE_LIMIT_PER_MIN` (Quelle: `src/konfiguration/rohwerte-auth.ts`) höher stehen als das Doppelte der höchsten Kundenrate je Minute der gewählten Art (Quelle: `scripts/last/arten.mjs`): Jeder Kunde schickt zwei `/auth`-Anfragen von derselben Adresse (Start und Rückleitung des Logins), jeder Web-Besuch noch einmal zwei (die Besuche steigen mit der Zahl der angelegten Kunden, Anteil: `ANTEILE` in `scripts/last/arten.mjs`), dazu kommt die eine Vorabprüfung. In `spitze` melden sich außerdem die Neukunden der Welle (Szenario `neukunden`) zugleich an. Sonst endet jeder Kunde über der Grenze mit `login_begrenzt`.
 
@@ -181,7 +181,7 @@ Die Reihe belegt Staging vom ersten bis zum letzten Job (Gruppe `staging-belegt`
 
 Jede Art stellt Staging vor ihrer Last selbst in ihren Lastmodus (siehe „Soll je Art“). Stimmt er schon, wird nichts geändert und nicht ausgeliefert. Scheitert das Umstellen, startet keine Last, und der Grund steht als Abbruch der Art in der Zusammenfassung. Auch „Re-run failed jobs“ stellt deshalb selbst wieder um.
 
-Am Ende stellt der Job `zurueckstellen` den Normalmodus her, auch nach einer roten Art und nach einem Abbruch von Hand. Ist er rot, steht der Grund auf der Seite des Laufs, und Staging kann noch im Lastmodus laufen: Den Job noch einmal starten.
+Am Ende stellt der Job `zurueckstellen` den Normalmodus her, auch nach einer roten Art und nach einem Abbruch von Hand. Ist er rot, steht der Grund auf der Seite des Laufs, und Staging kann noch im Lastmodus laufen. Der nächste Ablauf „staging“, der baut, stellt den Normalmodus vor dem Bauen her, spätestens der Nachtlauf. Soll es schneller gehen, den Ablauf „staging“ auf `master` von Hand starten und nicht den alten Job: Der liefert den Commit seines Laufs aus, und der kann inzwischen veraltet sein.
 
 ## Nachbau
 
@@ -271,7 +271,7 @@ Das Anlegen bricht vor dem ersten Kunden ab, wenn Staging nicht `attrappe` melde
 
 Jeder Teil misst seine Datenbankabfragen selbst, weil zwischen zwei Teilen ein Deploy oder Lastlauf laufen darf. Der Abschluss zählt die Teile zusammen und nennt die 20 teuersten Abfragen; Teile ohne Messung stehen mit ihrer Nummer darunter. Abbruchgründe siehe „Teuerste Datenbankabfragen“.
 
-Das Vorbereiten und jeder Teil belegen Staging (Gruppe `staging-belegt`), dazwischen ist es frei. Stellt in so einer Lücke eine Reihe Staging in den Normalmodus zurück, bricht der nächste Teil vor seinem ersten Kunden ab, echte Anrufe entstehen nicht. Dann den Lastmodus wieder herstellen und den Teil noch einmal starten. Vorbereiten und Teile warten auf einen laufenden Lastlauf, und Deploys warten bis zu ihrem Ende, auch der des Nachtlaufs. Der Nachtlauf kann sich dadurch um Stunden verschieben, und Better Stack kann das als ausbleibend melden.
+Das Vorbereiten und jeder Teil belegen Staging (Gruppe `staging-belegt`), dazwischen ist es frei. Stellt in so einer Lücke eine Reihe oder der Ablauf „staging“ den Normalmodus her, bricht der nächste Teil vor seinem ersten Kunden ab, echte Anrufe entstehen nicht. Dann den Lastmodus wieder herstellen und den Teil noch einmal starten. Vorbereiten und Teile warten auf einen laufenden Lastlauf, und Deploys warten bis zu ihrem Ende, auch der des Nachtlaufs. Der Nachtlauf kann sich dadurch um Stunden verschieben, und Better Stack kann das als ausbleibend melden.
 
 ## Auflegen (`POST /v2/calls/{call_control_id}/actions/hangup`)
 

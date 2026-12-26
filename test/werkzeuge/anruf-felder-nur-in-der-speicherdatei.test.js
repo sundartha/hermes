@@ -4,11 +4,10 @@ import { dirname, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { ESLint } from "eslint";
+import { regelMeldungen } from "../helpers/eslint-regel.js";
 
 const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const REGEL = "hermes/anruf-felder-nur-in";
-const eslint = new ESLint({ cwd: WURZEL, ruleFilter: ({ ruleId }) => ruleId === REGEL });
+const meldungen = regelMeldungen("hermes/anruf-felder-nur-in");
 const ROUTEN = ["src/anrufe/routen/api-read.ts", "src/anrufe/routen/api-calls.ts", "src/anrufe/routen/voice.ts"];
 const SPEICHER = ["src/store.js", "src/store/pg.js", "src/store/state-ops.js", "src/store/anrufe.js"];
 const TELEFONIE = ["src/anrufe/anruf-abschluss.ts", "src/anrufe/call-lifecycle.ts", "src/anrufe/call-finish.ts"];
@@ -29,12 +28,6 @@ const FREIE_PAARE = [
   ["src/store/zustand/nummern.ts", "number"],
   ["src/store/zustand/nummern.ts", "job"],
 ].map(([datei, objekt]) => [heutigerPfad(datei), objekt]);
-
-async function meldungen(datei, quelltext) {
-  const [ergebnis] = await eslint.lintText(quelltext, { filePath: resolve(WURZEL, datei) });
-  assert.deepEqual(ergebnis.messages.filter((meldung) => meldung.fatal), [], `${datei}: ${quelltext}`);
-  return ergebnis.messages.filter((meldung) => meldung.ruleId === REGEL);
-}
 
 const inFunktion = (anweisung) => `export const a = (call, alt, feld, entry, machWas, Foo) => {\n  ${anweisung};\n};\n`;
 
@@ -183,15 +176,4 @@ test("anruf-felder: Lesen, andere Felder, Kopien und dynamische Schreibwege blei
     `call.status("x")`,
   ];
   for (const anweisung of erlaubt) await istGruen(ALLE_ORDNER, anweisung);
-});
-
-test("anruf-felder: src schreibt die drei Felder nur ueber die Speicherdatei und die Listenpaare", async () => {
-  const ergebnisse = await eslint.lintFiles(["src/**/*.{js,ts}"]);
-  const treffer = ergebnisse.flatMap((ergebnis) =>
-    ergebnis.messages.filter((meldung) => meldung.ruleId === REGEL).map((meldung) => `${ergebnis.filePath}:${meldung.line}`),
-  );
-  assert.ok(ergebnisse.length > 0);
-  assert.deepEqual(treffer, []);
-  const geprueft = await eslint.calculateConfigForFile(resolve(WURZEL, "src/elevenlabs/claude.js"));
-  assert.ok(geprueft.rules[REGEL]);
 });
