@@ -1,5 +1,5 @@
 import { parse } from "pg-connection-string";
-import { merkeLogGeheimnis } from "../utils/log-geheimnisse.ts";
+import { merkeLogGeheimnis } from "../utils/eingang.ts";
 
 const ABFRAGE_PASSWORT = /[?&]password=([^&#]+)/;
 const AUTORITAET = /^[^:/?#]*:\/\/([^/?#]*)/;

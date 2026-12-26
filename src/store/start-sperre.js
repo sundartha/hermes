@@ -1,5 +1,4 @@
-import { START_SPERRE_NAMENSRAUM } from "../begriffe/speicher.ts";
-import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
+import { START_SPERRE_NAMENSRAUM, BOOTSTRAP_TENANT_ID } from "../begriffe/eingang.ts";
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import { jeMandantMitArbeit } from "./mandant-arbeit.ts";
 

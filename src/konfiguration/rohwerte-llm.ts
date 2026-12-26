@@ -1,5 +1,5 @@
-import { DEFAULT_LLM_PROVIDER, LLM_PROVIDER_VALUES } from "../begriffe/llm-provider.ts";
-import { MS_PER_MINUTE } from "../utils/timer.ts";
+import { DEFAULT_LLM_PROVIDER, LLM_PROVIDER_VALUES } from "../begriffe/eingang.ts";
+import { MS_PER_MINUTE } from "../utils/eingang.ts";
 import type { umgebungMit } from "./umgebung.ts";
 
 const TEXTE_FRIST_MS = 8000;
