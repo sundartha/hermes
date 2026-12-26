@@ -13,6 +13,8 @@ const DEADLINE_MS = 15_000;
 const POLL_MS = 25;
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
+export const UNKNOWN_ADDRESS = "/gibt-es-nicht";
+export const statusExpectedAt = (path) => (path === UNKNOWN_ADDRESS ? HTTP_NOT_FOUND : HTTP_OK);
 const KEYS = Object.freeze({
   Tab: { key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 },
   Enter: { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" },
@@ -153,8 +155,8 @@ export async function serveSite(distDir, { csp = websiteCsp(), respond = () => n
     }
     const file = fileFor(distDir, path);
     if (!file) {
-      response.writeHead(HTTP_NOT_FOUND, { ...headers, "Content-Type": "text/plain" });
-      response.end("not found");
+      response.writeHead(HTTP_NOT_FOUND, { ...headers, "Content-Type": CONTENT_TYPES[".html"] });
+      response.end(readFileSync(join(distDir, "404.html")));
       return;
     }
     response.writeHead(HTTP_OK, { ...headers, "Content-Type": CONTENT_TYPES[extname(file)] ?? "application/octet-stream" });

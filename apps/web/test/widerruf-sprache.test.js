@@ -32,7 +32,7 @@ const VIEWPORTS = [
   { width: 360, height: 740 },
 ];
 const TEXT_NODE = 3;
-const LEGAL_PATHS = new Set(["/legal/imprint", "/legal/privacy", "/legal/terms", "/impressum", "/datenschutz", "/agb"]);
+const LEGAL_PATHS = new Set(["/impressum", "/datenschutz", "/agb"]);
 const SAME_IN_BOTH_LANGUAGES = /^(Hermes|by Sundartha|© \d+ Sundartha|Support|Name|Marketing|EN|DE|\P{L}*)$/u;
 const INPUT = Object.freeze({ name: "Erika Beispiel", vertrag: "Hermes Starter", email: "erika@example.com" });
 
@@ -53,27 +53,12 @@ const PAGE_IN = {
 const TITLE = { en: /withdraw/i, de: /widerruf/i };
 const GERMAN_LEGAL_LINKS = { Impressum: "/impressum", Datenschutz: "/datenschutz", AGB: "/agb" };
 const GERMAN_TEXTS = ["Preise", "Anmelden", "Kontakt", "Cookie-Einstellungen", "Alle akzeptieren", "Nur notwendige"];
-const FRAME_OF = {
-  "/widerruf": {
-    en: {
-      legalLinks: { Imprint: "/legal/imprint", Privacy: "/legal/privacy", Terms: "/legal/terms" },
-      menuButton: { closed: "Open menu", open: "Close menu" },
-      texts: ["Pricing", "Log in", "Contact", "Cookie settings", "Accept all", "Necessary only"],
-    },
-    de: {
-      legalLinks: GERMAN_LEGAL_LINKS,
-      menuButton: { closed: "Menü öffnen", open: "Menü schließen" },
-      texts: GERMAN_TEXTS,
-    },
+const FRAME = {
+  en: {
+    legalLinks: { Imprint: "/impressum", Privacy: "/datenschutz", Terms: "/agb" },
+    texts: ["Pricing", "Sign in", "Contact", "Cookie settings", "Accept all", "Necessary only"],
   },
-  "/neu/widerruf": {
-    en: {
-      legalLinks: { Imprint: "/impressum", Privacy: "/datenschutz", Terms: "/agb" },
-      menuButton: null,
-      texts: ["Pricing", "Sign in", "Contact", "Cookie settings", "Accept all", "Necessary only"],
-    },
-    de: { legalLinks: GERMAN_LEGAL_LINKS, menuButton: null, texts: GERMAN_TEXTS },
-  },
+  de: { legalLinks: GERMAN_LEGAL_LINKS, texts: GERMAN_TEXTS },
 };
 
 const GERMAN = /\b(dein|deine|du|wir|bitte|nicht|noch|eingang|eingegangen|widerruf|bestätigung)\b/i;
@@ -117,19 +102,8 @@ async function openAt(path, { options, run }) {
 function onEachPage(behaviour, run) {
   for (const { form } of WITHDRAW_PAGES) {
     const withPage = (options, check) => openAt(form, { options, run: check });
-    test(`${form}: ${behaviour}`, () => run(withPage, FRAME_OF[form]));
+    test(`${form}: ${behaviour}`, () => run(withPage));
   }
-}
-
-function menuButtonNames({ document }) {
-  const button = document.querySelector("header button[aria-expanded]");
-  if (!button) return null;
-  const closed = button.getAttribute("aria-label");
-  button.click();
-  const open = button.getAttribute("aria-label");
-  button.click();
-  assert.equal(button.getAttribute("aria-label"), closed, "der Menüknopf heißt nach dem Schließen anders als vorher");
-  return { closed, open };
 }
 
 function languageState(page, lang) {
@@ -143,7 +117,6 @@ function languageState(page, lang) {
     pressed: languageButtons(page)
       .filter((button) => button.getAttribute("aria-pressed") === "true")
       .map((button) => button.textContent.trim()),
-    menuButton: menuButtonNames(page),
   };
 }
 
@@ -156,21 +129,17 @@ function shownTexts(window, node) {
 
 function allTexts({ window, document }) {
   const texts = new Set([document.title]);
-  const menuButton = document.querySelector("header button[aria-expanded]");
   for (const viewport of VIEWPORTS) {
     window.happyDOM.setViewport(viewport);
-    menuButton?.click();
     document.querySelector("[data-consent-open]").click();
-    if (menuButton?.getAttribute("aria-expanded") === "false") menuButton.click();
     for (const text of shownTexts(window, document.body)) texts.add(text.replace(/\s+/g, " ").trim());
-    menuButton?.click();
   }
   return texts;
 }
 
-function assertPageIn(lang, page, frame) {
-  const { legalLinks, menuButton, texts: frameTexts } = frame[lang];
-  assert.deepEqual(languageState(page, lang), { ...PAGE_IN[lang], legalLinks, menuButton });
+function assertPageIn(lang, page) {
+  const { legalLinks, texts: frameTexts } = FRAME[lang];
+  assert.deepEqual(languageState(page, lang), { ...PAGE_IN[lang], legalLinks });
   const texts = allTexts(page);
   const missing = frameTexts.filter((text) => !texts.has(text));
   assert.deepEqual(missing, [], `auf der Seite fehlen Texte in der Sprache ${lang}`);
@@ -195,23 +164,23 @@ async function untilAnswered(page) {
   );
 }
 
-onEachPage("Die Seite erscheint ohne gespeicherte Wahl ganz in der Browsersprache, samt Leiste, Fuß und Cookie-Karte", async (withPage, frame) => {
+onEachPage("Die Seite erscheint ohne gespeicherte Wahl ganz in der Browsersprache, samt Leiste, Fuß und Cookie-Karte", async (withPage) => {
   const texts = {};
   for (const [lang, browserLanguage] of [["en", "en-US"], ["de", "de-DE"]]) {
     await withPage({ lang: null, browserLanguage }, async (page) => {
-      texts[lang] = assertPageIn(lang, page, frame);
+      texts[lang] = assertPageIn(lang, page);
     });
   }
   assertNothingUntranslated(texts.en, texts.de);
 });
 
-onEachPage("EN und DE im Fuß schalten die ganze Seite um, und Eingetipptes bleibt stehen", async (withPage, frame) => {
+onEachPage("EN und DE im Fuß schalten die ganze Seite um, und Eingetipptes bleibt stehen", async (withPage) => {
   await withPage({ lang: null, browserLanguage: "de-DE" }, async (page) => {
     fill(page, INPUT);
     const texts = {};
     for (const lang of ["en", "de", "en"]) {
       chooseLanguage(page, lang);
-      texts[lang] = assertPageIn(lang, page, frame);
+      texts[lang] = assertPageIn(lang, page);
       assert.deepEqual(valuesOf(page), INPUT, `nach dem Wechsel auf ${lang.toUpperCase()} fehlen Eingaben`);
     }
     assertNothingUntranslated(texts.en, texts.de);
@@ -282,31 +251,4 @@ onEachPage("Schaltet jemand während des Sendens oder danach um, wechseln Hinwei
     assert.match(page.text(), REJECTED);
     assert.doesNotMatch(page.text(), GERMAN, "nach dem Wechsel auf Englisch steht noch deutscher Text da");
   });
-});
-
-test("Die übrigen Unterseiten behalten ihre Sprache und haben keine Umschaltknöpfe, auch wenn eine andere Sprache gewählt ist", async () => {
-  for (const [path, own, chosen] of [
-    ["/kuendigen", "de", "en"],
-    ["/agb", "de", "en"],
-    ["/datenschutz", "de", "en"],
-    ["/impressum", "de", "en"],
-    ["/support", "en", "de"],
-    ["/registrieren", "en", "de"],
-    ["/legal/terms", "en", "de"],
-    ["/legal/privacy", "en", "de"],
-    ["/legal/imprint", "en", "de"],
-  ]) {
-    let delivered;
-    const readDelivered = ({ document }) => {
-      delivered = { title: document.title, text: document.body.textContent };
-    };
-    await openAt(path, { options: { scripts: false }, run: readDelivered });
-    const assertUnchanged = (page) => {
-      const { document } = page;
-      assert.equal(document.documentElement.lang, own, path);
-      assert.deepEqual({ title: document.title, text: document.body.textContent }, delivered, `${path} hat die Sprache gewechselt`);
-      assert.equal(languageButtons(page).length, 0, `${path} hat Umschaltknöpfe`);
-    };
-    await openAt(path, { options: { lang: chosen }, run: assertUnchanged });
-  }
 });

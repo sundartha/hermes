@@ -1,4 +1,4 @@
-/* Bezahlen (/neu/app/bezahlen), aus vorlage/handy/bezahlen.css. Farben und Schriften kommen aus
+/* Bezahlen (/app/bezahlen), aus vorlage/handy/bezahlen.css. Farben und Schriften kommen aus
    gestaltung/grundlage.css. Über 1000 px stehen Bestellung und Formular nebeneinander, darunter untereinander.
    Am Rechner wächst 1rem mit dem Fenster. max(…rem, …px) hält Schrift und Knöpfe dabei groß genug. */
 @media (min-width: 1001px) {

@@ -48,7 +48,7 @@ function invoiceRow(text, { day }) {
 
 const pdfLinks = ({ links }) => links.map(({ href }) => href).filter((href) => href.startsWith("https://pay.stripe.test/"));
 
-describe("/neu/app/bezahlen: Der Kunde sieht sein laufendes Abo", { skip: SKIP }, () => {
+describe("/app/bezahlen: Der Kunde sieht sein laufendes Abo", { skip: SKIP }, () => {
   for (const { lang, search, given, name, other, status, price, next, method } of [
     { lang: "de", search: "?tarif=business", given: {}, name: "Starter", other: "Pro", status: /\baktiv\b/i, price: near("Monat", "4,99 €"), next: near(PERIOD_END_DAY.de, "5,94 €"), method: /Zahlungsmittel.{0,20}Karte.{0,20}4242/i },
     { lang: "en", search: "?tarif=starter", given: { planSlug: "business", priceCents: 999 }, name: "Pro", other: "Starter", status: /\bactive\b/i, price: near("month", "€9\\.99"), next: near(PERIOD_END_DAY.en, "€5\\.94"), method: /Payment method.{0,20}Card.{0,20}4242/i },
@@ -103,7 +103,7 @@ describe("/neu/app/bezahlen: Der Kunde sieht sein laufendes Abo", { skip: SKIP }
   }
 });
 
-describe("/neu/app/bezahlen: Verbrauchte Gesprächszeit", { skip: SKIP }, () => {
+describe("/app/bezahlen: Verbrauchte Gesprächszeit", { skip: SKIP }, () => {
   test("Von 30 Minuten sind 9 übrig: 70 % sind verbraucht", async () => {
     await visit({}, async ({ tab }) => {
       await tab.until("70 % verbrauchte Gesprächszeit stehen da", `${TALK_TIME_USED}.test(${SHOWN}.text)`);
@@ -130,7 +130,7 @@ describe("/neu/app/bezahlen: Verbrauchte Gesprächszeit", { skip: SKIP }, () => 
   }
 });
 
-describe("/neu/app/bezahlen: Kündigung oder Wechsel ist vorgemerkt", { skip: SKIP }, () => {
+describe("/app/bezahlen: Kündigung oder Wechsel ist vorgemerkt", { skip: SKIP }, () => {
   for (const { lang, ends, charge } of [
     { lang: "de", ends: /Endet am 15\. Januar/i, charge: /nächste Abbuchung|(?<!endet )am 15\. Januar(?: 2027)?:? [\d,]+ €/i },
     { lang: "en", ends: /Ends on January 15/i, charge: /next charge|(?<!ends )on January 15(?:, 2027)?:? €/i },
@@ -177,7 +177,7 @@ async function rowDiffersFromPaid(tab, row) {
   return { text, unpaid };
 }
 
-describe("/neu/app/bezahlen: Rechnungen, die ein neues Zahlungsmittel nicht bezahlt", { skip: SKIP }, () => {
+describe("/app/bezahlen: Rechnungen, die ein neues Zahlungsmittel nicht bezahlt", { skip: SKIP }, () => {
   test("Das Abo ist aktiv, die Lastschrift ist noch unterwegs: Die Rechnung ist nicht als „offen“ markiert, denn der Kunde muss nichts tun, sieht aber auch nicht bezahlt aus", async () => {
     await visit({ subscription: runningSubscription({ invoices: [{ ...DECEMBER_INVOICE, status: "open" }, NOVEMBER_INVOICE] }) }, async ({ tab }) => {
       const { text, unpaid } = await rowDiffersFromPaid(tab, DECEMBER);
@@ -217,7 +217,7 @@ describe("/neu/app/bezahlen: Rechnungen, die ein neues Zahlungsmittel nicht beza
   }
 });
 
-describe("/neu/app/bezahlen: Eine Zahlung ist offen", { skip: SKIP }, () => {
+describe("/app/bezahlen: Eine Zahlung ist offen", { skip: SKIP }, () => {
   test("Ein Teil ist schon bezahlt: Als offen steht nur der Rest da, denn nur den bucht Stripe ab", async () => {
     const [open, ...earlier] = PAYMENT_OPEN.invoices;
     await visit({ subscription: runningSubscription({ ...PAYMENT_OPEN, invoices: [{ ...open, dueCents: 412 }, ...earlier] }) }, async ({ tab }) => {

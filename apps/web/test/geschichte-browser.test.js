@@ -80,33 +80,33 @@ before(() => {
 
 after(() => removeBuild(site?.workDir));
 
-test("Gebaute /neu/: die Geschichte nennt jeden ihrer Texte über data-i18n, und jeder Schlüssel der Seite hat einen englischen und deutschen Text", () => {
-  const html = readFileSync(join(site.distDir, "neu", "index.html"), "utf8");
+test("Gebaute Startseite: die Geschichte nennt jeden ihrer Texte über data-i18n, und jeder Schlüssel der Seite hat einen englischen und deutschen Text", () => {
+  const html = readFileSync(join(site.distDir, "index.html"), "utf8");
   const aufDerSeite = new Set(schluesselDerSeite(html));
   const geschichtsSchluessel = [...new Set([...VORLESEN.filter((eintrag) => eintrag.key).map((eintrag) => eintrag.key), SKIP_KEY])];
   const fehlen = geschichtsSchluessel.filter((schluessel) => !aufDerSeite.has(schluessel));
-  assert.deepEqual(fehlen, [], `Diese Texte der Geschichte stehen nicht mit data-i18n in /neu/: ${fehlen.join(", ")}`);
+  assert.deepEqual(fehlen, [], `Diese Texte der Geschichte stehen nicht mit data-i18n in der Startseite: ${fehlen.join(", ")}`);
   for (const sprache of ["en", "de"]) {
     const ohneText = [...aufDerSeite].filter((schluessel) => {
       const eintrag = STRINGS[sprache][schluessel];
       return eintrag === undefined || normal(klartext(eintrag)) === "";
     });
-    assert.deepEqual(ohneText, [], `/neu/ nutzt Schlüssel ohne ${sprache}-Text: ${ohneText.join(", ")}`);
+    assert.deepEqual(ohneText, [], `Die Startseite nutzt Schlüssel ohne ${sprache}-Text: ${ohneText.join(", ")}`);
   }
 });
 
-test("Gebaute /neu/: Telefone, Hermes-Fenster, Tagesplan und Gastmahl-Karte nennen ihre Texte über data-i18n, damit „DE“ sie umstellt", () => {
-  const html = readFileSync(join(site.distDir, "neu", "index.html"), "utf8");
+test("Gebaute Startseite: Telefone, Hermes-Fenster, Tagesplan und Gastmahl-Karte nennen ihre Texte über data-i18n, damit „DE“ sie umstellt", () => {
+  const html = readFileSync(join(site.distDir, "index.html"), "utf8");
   const aufDerSeite = new Set(schluesselDerSeite(html));
   const schluessel = [...new Set(ZUSTAENDE.flatMap((eintrag) => eintrag.schluessel))];
   for (const sprache of ["en", "de"]) for (const name of schluessel) wert(name, sprache);
   const fehlen = schluessel.filter((name) => !aufDerSeite.has(name));
-  assert.deepEqual(fehlen, [], `Diese Texte von Telefonen, Hermes-Fenster und Tagesplan stehen nicht mit data-i18n in /neu/: ${fehlen.join(", ")}`);
+  assert.deepEqual(fehlen, [], `Diese Texte von Telefonen, Hermes-Fenster und Tagesplan stehen nicht mit data-i18n in der Startseite: ${fehlen.join(", ")}`);
 });
 
-test("Gebaute /neu/: jede id steht nur einmal, damit keine Fassung auf Muster der anderen, versteckten Fassung zeigt", () => {
-  const html = readFileSync(join(site.distDir, "neu", "index.html"), "utf8");
+test("Gebaute Startseite: jede id steht nur einmal, damit keine Fassung auf Muster der anderen, versteckten Fassung zeigt", () => {
+  const html = readFileSync(join(site.distDir, "index.html"), "utf8");
   const ids = [...html.matchAll(/\sid="([^"]+)"/gu)].map((treffer) => treffer[1]);
   const doppelt = [...new Set(ids.filter((id, nummer) => ids.indexOf(id) !== nummer))];
-  assert.deepEqual(doppelt, [], `Diese ids stehen in /neu/ mehrfach: ${doppelt.join(", ")}`);
+  assert.deepEqual(doppelt, [], `Diese ids stehen in der Startseite mehrfach: ${doppelt.join(", ")}`);
 });

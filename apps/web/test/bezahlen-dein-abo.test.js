@@ -168,7 +168,7 @@ async function spokenName(tab, element) {
   return nodes[0].name.value;
 }
 
-describe("/neu/app/bezahlen: Der Wechsel zu Starter ist eine Zeile in der Liste des Abos", { skip: SKIP }, () => {
+describe("/app/bezahlen: Der Wechsel zu Starter ist eine Zeile in der Liste des Abos", { skip: SKIP }, () => {
   for (const lang of LANGUAGES) {
     test(`Pro läuft (${lang}): „${ROWS.plan[lang]}“ steht in derselben Liste wie Zahlungsmittel, Rechnungen und Kündigen und nennt vor dem Klick Preis, Tag und Steuer`, async () => {
       await visit({ lang, subscription: PRO }, async ({ tab, downgradeRequests }) => {
@@ -216,7 +216,7 @@ describe("/neu/app/bezahlen: Der Wechsel zu Starter ist eine Zeile in der Liste 
   }
 });
 
-describe("/neu/app/bezahlen: Aufbau der Zeilen in „Dein Abo“", { skip: SKIP }, () => {
+describe("/app/bezahlen: Aufbau der Zeilen in „Dein Abo“", { skip: SKIP }, () => {
   const middle = ({ top, bottom }) => (top + bottom) / HALF;
   const isBeside = (one, other) => one.top < other.bottom && other.top < one.bottom;
 
@@ -252,7 +252,7 @@ describe("/neu/app/bezahlen: Aufbau der Zeilen in „Dein Abo“", { skip: SKIP 
   }
 });
 
-describe("/neu/app/bezahlen: Der Kasten für Pro", { skip: SKIP }, () => {
+describe("/app/bezahlen: Der Kasten für Pro", { skip: SKIP }, () => {
   for (const { lang, size } of [{ lang: "de", size: DESKTOP }, { lang: "en", size: COMMON_PHONE }]) {
     test(`Starter läuft (${lang}, ${size.width} px): Der Kasten zeigt vier Mengenbalken, den Monatspreis aus /api/plans für sich und den Knopf mit dem Betrag für heute`, async () => {
       await visit({ lang, size }, async ({ tab }) => {
@@ -266,7 +266,7 @@ describe("/neu/app/bezahlen: Der Kasten für Pro", { skip: SKIP }, () => {
   }
 });
 
-describe("/neu/app/bezahlen: Der Kasten zur offenen Zahlung hilft gleich weiter", { skip: SKIP }, () => {
+describe("/app/bezahlen: Der Kasten zur offenen Zahlung hilft gleich weiter", { skip: SKIP }, () => {
   const seenBox = async (tab) => {
     await shownManagement(tab);
     const box = await tab.evaluate(inAbo("seenInOpenPaymentBox()"));
@@ -352,7 +352,7 @@ describe("/neu/app/bezahlen: Der Kasten zur offenen Zahlung hilft gleich weiter"
   });
 });
 
-describe("/neu/app/bezahlen: Der Knopf beim Zahlungsmittel ist kurz beschriftet und wird vollständig vorgelesen", { skip: SKIP }, () => {
+describe("/app/bezahlen: Der Knopf beim Zahlungsmittel ist kurz beschriftet und wird vollständig vorgelesen", { skip: SKIP }, () => {
   for (const lang of LANGUAGES) {
     test(`${lang}: Zu sehen ist „${CHANGE[lang]}“, vorgelesen wird „${CHANGE_METHOD[lang]}“`, async () => {
       await visit({ lang }, async ({ tab }) => {
@@ -372,7 +372,7 @@ describe("/neu/app/bezahlen: Der Knopf beim Zahlungsmittel ist kurz beschriftet 
   });
 });
 
-describe("/neu/app/bezahlen: In „Dein Abo“ ist alles groß genug zum Lesen und Antippen", { skip: SKIP }, () => {
+describe("/app/bezahlen: In „Dein Abo“ ist alles groß genug zum Lesen und Antippen", { skip: SKIP }, () => {
   const fieldOpen = async (tab) => {
     await buttonThere(tab, ANY_CHANGE);
     await tab.evaluate(`${visibleControl(ANY_CHANGE)}.click()`);

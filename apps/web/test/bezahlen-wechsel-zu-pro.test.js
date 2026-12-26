@@ -153,7 +153,7 @@ function assertNoFailure(seen) {
   for (const pattern of [...Object.values(PAYMENT_FAILED), ...Object.values(STARTER_STAYS)]) assert.doesNotMatch(seen.text, pattern, "Die Seite sagt, der Wechsel sei gescheitert, obwohl er es nicht ist oder niemand es weiß");
 }
 
-describe("/neu/app/bezahlen: Ein Starter-Kunde sieht das Angebot für Pro", { skip: SKIP }, () => {
+describe("/app/bezahlen: Ein Starter-Kunde sieht das Angebot für Pro", { skip: SKIP }, () => {
   for (const { lang, size } of [{ lang: "de" }, { lang: "en", size: PHONE }]) {
     test(`${lang}, nur mit der Tastatur: Text und Knopf nennen den Betrag für heute, dazu steht der Monatspreis von Pro da. Der Klick bestellt genau diesen Betrag, danach läuft Pro`, async () => {
       await visit({ lang, size, ...orderLeadsTo(PRO_RUNNING) }, async ({ tab, upgradeRequests, orders }) => {
@@ -247,7 +247,7 @@ function approvalNeeded({ before = RUNNING_SUBSCRIPTION, approvedState = PRO_RUN
   };
 }
 
-describe("/neu/app/bezahlen: Die Bank verlangt für den Wechsel eine Freigabe", { skip: SKIP }, () => {
+describe("/app/bezahlen: Die Bank verlangt für den Wechsel eine Freigabe", { skip: SKIP }, () => {
   test("Freigegeben: Erst danach geht derselbe Auftrag noch einmal hinaus, das hebt auch die Kündigung auf", async () => {
     const { answers, approve } = approvalNeeded({ before: STARTER_CANCELLED, approvedState: PRO_CANCELLED });
     await visit(answers, async ({ tab, upgradeRequests }) => {
@@ -345,7 +345,7 @@ describe("/neu/app/bezahlen: Die Bank verlangt für den Wechsel eine Freigabe", 
   });
 });
 
-describe("/neu/app/bezahlen: Der Wechsel zu Pro klappt nicht", { skip: SKIP }, () => {
+describe("/app/bezahlen: Der Wechsel zu Pro klappt nicht", { skip: SKIP }, () => {
   test("Die Vorschau ist abgelaufen (409): Der neue Betrag steht mit einer Meldung da, bestellt wird erst mit einem neuen Klick", async () => {
     await visit(orderLeadsTo(RUNNING_SUBSCRIPTION, { answer: conflict("preview_expired"), newPreview: SECOND_PREVIEW }), async ({ tab, upgradeRequests, answerWith }) => {
       await order(tab);
@@ -431,7 +431,7 @@ describe("/neu/app/bezahlen: Der Wechsel zu Pro klappt nicht", { skip: SKIP }, (
   });
 });
 
-describe("/neu/app/bezahlen: Der Kunde hat inzwischen in einem anderen Tab gekündigt und klickt hier auf den Wechsel zu Pro", { skip: SKIP }, () => {
+describe("/app/bezahlen: Der Kunde hat inzwischen in einem anderen Tab gekündigt und klickt hier auf den Wechsel zu Pro", { skip: SKIP }, () => {
   for (const lang of ["de", "en"]) {
     test(`${lang}, Starter ist inzwischen gekündigt (409 cancellation_pending): Die Seite sagt es, das Angebot nennt jetzt das Aufheben, und erst ein neuer Klick bestellt`, async () => {
       await visit({ lang, ...orderLeadsTo(STARTER_CANCELLED, { answer: conflict("cancellation_pending") }) }, async ({ tab, upgradeRequests, answerWith }) => {
@@ -491,7 +491,7 @@ describe("/neu/app/bezahlen: Der Kunde hat inzwischen in einem anderen Tab gekü
   });
 });
 
-describe("/neu/app/bezahlen: Die Zahlung für Pro läuft noch", { skip: SKIP }, () => {
+describe("/app/bezahlen: Die Zahlung für Pro läuft noch", { skip: SKIP }, () => {
   const paymentRunning = (tab, lang = "de") => look(tab, "Eine Meldung sagt, dass die Zahlung noch läuft", messageMatches(PAYMENT_RUNNING[lang]));
 
   for (const lang of ["de", "en"]) {

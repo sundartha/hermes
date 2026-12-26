@@ -11,7 +11,7 @@ import { undrawnWords, WORDS } from "./ablauf-im-browser.js";
 
 const APP = "https://app.sundartha.com";
 const CONSENT_LOG_ALLOWED_AFTER_DECISION = `${APP}/api/cookie-consent`;
-const HOME = "/neu/";
+const HOME = "/";
 const HTTP_OK = 200;
 const ROUNDING_PX = 1;
 const CHROME = findChrome();
@@ -126,7 +126,7 @@ function storyTests(onPhone) {
       }));
   }
 
-  test("Ein Link auf /neu/#loslegen landet bei der Überschrift, und das Bild wird auch dann fertig", () =>
+  test("Ein Link auf /#loslegen landet bei der Überschrift, und das Bild wird auch dann fertig", () =>
     onPhone({ path: `${HOME}${SECTION}` }, async (tab) => {
       const seen = condition(`headingInWindow(${JSON.stringify(WORDS.en.heading)})`);
       await tab.until(`Die Überschrift „${WORDS.en.heading}“ steht im Fenster`, seen);
@@ -196,7 +196,7 @@ function lookTests(onPhone) {
     }));
 }
 
-describe("Startseite /neu/ auf dem Handy: Wie dein Assistent zum Hörer greift", { skip: SKIP }, () => {
+describe("Startseite auf dem Handy: Wie dein Assistent zum Hörer greift", { skip: SKIP }, () => {
   let site;
   let server;
   let browser;

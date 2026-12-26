@@ -23,7 +23,7 @@ import {
 import { NO_ANSWER } from "./neue-seite-im-browser.js";
 import { STRIPE_JS, bankAsksForApproval, declineAtStripe, failPaymentField, finishApproval, redirectAtStripe, seenByStripe } from "./stripe-attrappe.js";
 
-const PAGE = "/neu/app/bezahlen";
+const PAGE = "/app/bezahlen";
 const BROWSER_LANGUAGE = Object.freeze({ de: "de-DE", en: "en-US" });
 const SETUP_ID = "seti_attrappe";
 const SETUP_SECRET = `${SETUP_ID}_secret_attrappe`;
@@ -176,7 +176,7 @@ async function tryAgain(tab) {
 
 const addressAfterReturn = (tab) => tab.evaluate("location.search + location.hash");
 
-describe("/neu/app/bezahlen: Der Kunde ändert sein Zahlungsmittel", { skip: SKIP }, () => {
+describe("/app/bezahlen: Der Kunde ändert sein Zahlungsmittel", { skip: SKIP }, () => {
   for (const { lang, size } of [{ lang: "de" }, { lang: "en", size: PHONE }]) {
     test(`${lang}, nur mit der Tastatur: Das Feld von Stripe öffnet sich in der Ansicht, nach dem Speichern stehen die neuen letzten vier Stellen da`, async () => {
       await visit({ lang, size, ...confirmingLeadsTo(WITH_NEW_CARD) }, async ({ tab, setupRequests, methodRequests, orders }) => {
@@ -249,7 +249,7 @@ describe("/neu/app/bezahlen: Der Kunde ändert sein Zahlungsmittel", { skip: SKI
   });
 });
 
-describe("/neu/app/bezahlen: Das neue Zahlungsmittel wird nicht gespeichert", { skip: SKIP }, () => {
+describe("/app/bezahlen: Das neue Zahlungsmittel wird nicht gespeichert", { skip: SKIP }, () => {
   test("Stripe lehnt es ab: Der Grund und das alte Zahlungsmittel stehen da, der Server bekommt nichts, ein neuer Versuch klappt", async () => {
     await visit(confirmingLeadsTo(WITH_NEW_CARD), async ({ tab, methodRequests }) => {
       await openField(tab);
@@ -324,7 +324,7 @@ describe("/neu/app/bezahlen: Das neue Zahlungsmittel wird nicht gespeichert", { 
   });
 });
 
-describe("/neu/app/bezahlen: Rückkehr von einer Zahlungsart, die die Seite verlässt", { skip: SKIP }, () => {
+describe("/app/bezahlen: Rückkehr von einer Zahlungsart, die die Seite verlässt", { skip: SKIP }, () => {
   test("Hin und zurück: Das neue Zahlungsmittel wird genau einmal übernommen, auch wenn der Kunde danach neu lädt", async () => {
     await visit(confirmingLeadsTo(WITH_NEW_CARD), async ({ tab, methodRequests, orders }) => {
       await saveAndReturnFromStripe(tab);
@@ -341,7 +341,7 @@ describe("/neu/app/bezahlen: Rückkehr von einer Zahlungsart, die die Seite verl
   test("Die Angaben von Stripe sind aus der Adresse verschwunden, bevor der Server geantwortet hat, der Rest der Adresse bleibt", async () => {
     await visit({ confirmMethod: null, subscription: null }, async ({ tab }) => {
       const held = [CONFIRM_REQUEST, SUBSCRIPTION_REQUEST].map((request) => tab.hold(request));
-      await tab.open(`/neu/app/bezahlen${BACK_FROM_STRIPE}`);
+      await tab.open(`/app/bezahlen${BACK_FROM_STRIPE}`);
       assert.equal(await addressAfterReturn(tab), "?tarif=starter");
       for (const request of held) request.release();
     });
@@ -367,7 +367,7 @@ describe("/neu/app/bezahlen: Rückkehr von einer Zahlungsart, die die Seite verl
   });
 });
 
-describe("/neu/app/bezahlen: Ein neues Zahlungsmittel begleicht die offene Zahlung", { skip: SKIP }, () => {
+describe("/app/bezahlen: Ein neues Zahlungsmittel begleicht die offene Zahlung", { skip: SKIP }, () => {
   for (const [lang, amount] of [["de", "6,12 €"], ["en", "€6.12"]]) {
     test(`${lang}: Vor dem Speichern steht da, welcher Betrag sofort abgebucht wird, danach ist das Abo aktiv`, async () => {
       await visit({ lang, ...confirmingLeadsTo(WITH_NEW_CARD, { before: UNPAID }) }, async ({ tab, methodRequests }) => {
@@ -471,7 +471,7 @@ const BECOMES_DUE = [
   { what: "Eine Zahlung war offen, eine zweite ist dazugekommen", before: UNPAID, announced: DUE_CENTS, due: { subscription: UNPAID_TWICE, cents: DUE_CENTS + EARLIER_INVOICE.amountCents }, amounts: ["6,12", "8,31"] },
 ];
 
-describe("/neu/app/bezahlen: Nach dem Laden der Seite wird mehr fällig, als sie dem Kunden genannt hat", { skip: SKIP }, () => {
+describe("/app/bezahlen: Nach dem Laden der Seite wird mehr fällig, als sie dem Kunden genannt hat", { skip: SKIP }, () => {
   for (const { what, before, announced, due, amounts } of BECOMES_DUE) {
     test(`${what}: Speichern bucht nichts ab, sondern zeigt Betrag und „sofort“, erst der neue Klick bucht ab`, async () => {
       const server = serverChargesOnlyAnnounced({ before, due });
@@ -498,7 +498,7 @@ describe("/neu/app/bezahlen: Nach dem Laden der Seite wird mehr fällig, als sie
   }
 });
 
-describe("/neu/app/bezahlen: Das neue Zahlungsmittel sieht aus wie das alte (gleiche Karte, gleiche letzte vier Stellen)", { skip: SKIP }, () => {
+describe("/app/bezahlen: Das neue Zahlungsmittel sieht aus wie das alte (gleiche Karte, gleiche letzte vier Stellen)", { skip: SKIP }, () => {
   for (const [what, answer] of [["502", UNAVAILABLE], ["Keine Antwort", NO_ANSWER]]) {
     for (const [state, after] of [["die Zahlung ist beglichen", RUNNING_SUBSCRIPTION], ["die Zahlung steht noch als offen da", UNPAID]]) {
       test(`Der Kunde gibt bei der Bank frei, danach ${what}, ${state}: Die Seite sagt, dass das neue Zahlungsmittel gespeichert ist`, async () => {
@@ -521,7 +521,7 @@ const LOOKS_THE_SAME = [
   { what: "PayPal durch PayPal", kind: { type: "paypal", last4: null } },
 ];
 
-describe("/neu/app/bezahlen: Der Kunde ersetzt sein Zahlungsmittel durch eines, das gleich aussieht, und der Auftrag endet ohne klare Antwort", { skip: SKIP }, () => {
+describe("/app/bezahlen: Der Kunde ersetzt sein Zahlungsmittel durch eines, das gleich aussieht, und der Auftrag endet ohne klare Antwort", { skip: SKIP }, () => {
   for (const { what, kind } of LOOKS_THE_SAME) {
     const before = runningSubscription({ paymentMethod: { id: "pm_bisher", ...kind } });
     const replaced = runningSubscription({ paymentMethod: { id: "pm_neu", ...kind } });
@@ -603,7 +603,7 @@ async function nothingIsTakenOver({ tab, methodRequests }, page) {
   assert.deepEqual(methodRequests, [], "Die Seite übernimmt das Zahlungsmittel, obwohl der Kunde es nicht mehr erwartet");
 }
 
-describe("/neu/app/bezahlen: Die Anmeldung läuft ab, während der Kunde sein Zahlungsmittel ändert", { skip: SKIP }, () => {
+describe("/app/bezahlen: Die Anmeldung läuft ab, während der Kunde sein Zahlungsmittel ändert", { skip: SKIP }, () => {
   for (const { what, before, order } of [
     { what: "Nichts ist offen", before: RUNNING_SUBSCRIPTION, order: ORDER },
     { what: "Eine Zahlung ist offen", before: UNPAID, order: ORDER_FOR_OPEN_PAYMENT },
@@ -677,7 +677,7 @@ describe("/neu/app/bezahlen: Die Anmeldung läuft ab, während der Kunde sein Za
   });
 });
 
-describe("/neu/app/bezahlen: Nach abgelaufener Anmeldung übernimmt die Seite nichts, was der Kunde nicht mehr erwartet oder schon gespeichert ist", { skip: SKIP }, () => {
+describe("/app/bezahlen: Nach abgelaufener Anmeldung übernimmt die Seite nichts, was der Kunde nicht mehr erwartet oder schon gespeichert ist", { skip: SKIP }, () => {
   test("Der Kunde meldet sich erst nach mehr als 15 Minuten an: Nichts wird übernommen", async () => {
     await visit({}, async (visitor) => {
       const pageAfterSignIn = await signInAfterReturn(visitor, confirmingLeadsTo(WITH_NEW_CARD));

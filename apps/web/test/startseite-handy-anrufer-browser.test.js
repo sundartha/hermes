@@ -8,7 +8,7 @@ import { inPage, scrollToSection } from "./startseite-im-browser.js";
 
 const APP = "https://app.sundartha.com";
 const CONSENT_LOG_ALLOWED_AFTER_DECISION = `${APP}/api/cookie-consent`;
-const HOME = "/neu/";
+const HOME = "/";
 const HTTP_OK = 200;
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
@@ -164,7 +164,7 @@ function pausingTests(onPhone) {
     }));
 }
 
-describe("Startseite /neu/ auf dem Handy: Das Handy klingelt, die Assistenten wechseln", { skip: SKIP }, () => {
+describe("Startseite auf dem Handy: Das Handy klingelt, die Assistenten wechseln", { skip: SKIP }, () => {
   let site;
   let server;
   let browser;

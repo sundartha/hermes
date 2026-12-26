@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import { CLIPBOARD_ALLOWED, CLIPBOARD_MISSING, CLIPBOARD_REFUSED } from "./neue-seite-im-browser.js";
+import { CLIPBOARD_ALLOWED, CLIPBOARD_MISSING, CLIPBOARD_REFUSED, UNKNOWN_ADDRESS } from "./neue-seite-im-browser.js";
 import {
   ANSWERS, COUNTRY_LABEL, DESKTOP, EMAIL, HELP_TARGET, IN_PAGE, LOGIN_TARGET, LONG_EMAIL, NUMBER, NUMBER_SHOWN, PAGE, PAYMENT_PATH, PHONE, SIGN_IN, SKIP,
   SMALLEST_TOUCH_HEIGHT, SMALL_PHONE, TAB_AND_CLOCK, TEXT_BESIDE_NUMBER, account, answerStateWith, assertTranslated, clickLanguage,
@@ -8,7 +8,7 @@ import {
   signedOut, siteOrigin, startAccountSite, stopAccountSite, textIsShown, withTab,
 } from "./neuer-kundenbereich-im-browser.js";
 
-const PAGE_BEFORE = "/neu/404";
+const PAGE_BEFORE = UNKNOWN_ADDRESS;
 const CANCEL_WITHOUT_LOGIN = "/kuendigen";
 const CANCEL_IN_ACCOUNT = `${PAYMENT_PATH}#kuendigen`;
 const HALF = 0.5;
@@ -301,7 +301,7 @@ function viewTests() {
   }
 }
 
-describe("Neuer Kundenbereich /neu/app: Nummer, Weiterleitung ohne Abo, Anmelden, Fuß", { skip: SKIP }, () => {
+describe("Neuer Kundenbereich /app: Nummer, Weiterleitung ohne Abo, Anmelden, Fuß", { skip: SKIP }, () => {
   before(() => startAccountSite("neuer-kundenbereich-nummer-"));
   after(stopAccountSite);
 

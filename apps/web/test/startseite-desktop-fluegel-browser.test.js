@@ -10,7 +10,7 @@ import { DESKTOP_VERSION, HALF, inPage, wingOnAnkle } from "./startseite-im-brow
 
 const APP = "https://app.sundartha.com";
 const CONSENT_LOG_ALLOWED_AFTER_DECISION = `${APP}/api/cookie-consent`;
-const HOME = "/neu/";
+const HOME = "/";
 const HTTP_OK = 200;
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
@@ -108,7 +108,7 @@ function fixedWingTests(inTab) {
     }));
 }
 
-describe("Startseite /neu/ am Desktop: der Flügel", { skip: SKIP, concurrency: 3 }, () => {
+describe("Startseite am Desktop: der Flügel", { skip: SKIP, concurrency: 3 }, () => {
   let site;
   let server;
   let browser;

@@ -733,7 +733,7 @@ function viewTests() {
   });
 }
 
-describe("Neuer Kundenbereich /neu/app: Anrufe mit Zusammenfassung", { skip: SKIP }, () => {
+describe("Neuer Kundenbereich /app: Anrufe mit Zusammenfassung", { skip: SKIP }, () => {
   before(() => startAccountSite("neuer-kundenbereich-anrufe-"));
   after(stopAccountSite);
 

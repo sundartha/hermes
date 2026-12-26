@@ -315,9 +315,9 @@ class Geschichte {
   }
 
   ueberspringen() {
-    const box = this.section.getBoundingClientRect();
-    const ziel = this.rauf ? box.top + scrollY - innerHeight : box.bottom + scrollY;
-    scrollTo({ top: Math.max(0, ziel), behavior: "instant" });
+    const abschnitte = [...this.section.parentElement.querySelectorAll(":scope > section")];
+    const nachbar = abschnitte[abschnitte.indexOf(this.section) + (this.rauf ? -1 : 1)];
+    nachbar.scrollIntoView({ block: this.rauf ? "end" : "start", behavior: "instant" });
   }
 
   starte() {

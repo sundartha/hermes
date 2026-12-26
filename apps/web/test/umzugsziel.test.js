@@ -15,7 +15,7 @@ function assertLeadsTo(address, expected, origins = ORIGINS) {
 describe("Wohin eine alte Adresse des Kundenbereichs führt", () => {
   test("Alte Anker des Kundenbereichs führen in die Bezahlansicht, mit und ohne Schrägstrich am Ende", () => {
     for (const origin of [GATEWAY, LOCAL]) {
-      for (const path of ["/app", "/app/", "/neu/app", "/neu/app/"]) {
+      for (const path of ["/app", "/app/"]) {
         assertLeadsTo(`${origin}${path}#kuendigen`, `${origin}/app/bezahlen#kuendigen`);
         assertLeadsTo(`${origin}${path}#abrechnung`, `${origin}/app/bezahlen#kundenportal`);
         assertLeadsTo(`${origin}${path}#kundenportal`, `${origin}/app/bezahlen#kundenportal`);

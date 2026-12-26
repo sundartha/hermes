@@ -174,7 +174,7 @@ async function assertExhibited(tab, { drawing, sign: wording, spoken }, { lang =
   assert.match(images[0].name, spoken[lang], `${where}: Die Bildbeschreibung passt nicht zum Stück`);
 }
 
-describe("/neu/app/bezahlen: Midas steht da und stört nicht", { skip: SKIP }, () => {
+describe("/app/bezahlen: Midas steht da und stört nicht", { skip: SKIP }, () => {
   for (const { what, given, reach } of VIEWS) {
     for (const size of SIDE_BY_SIDE) {
       test(`${what}, ${nameOfSize(size)}: Er steht links unter den Beträgen, ganz im Fenster, verdeckt keinen Text und nimmt keine Klicks an`, async () => {
@@ -250,7 +250,7 @@ const clickWithoutFocus = (pattern) => `(() => {
   ${visibleControl(pattern)}.click();
 })()`;
 
-describe("/neu/app/bezahlen: In „Dein Abo“ liegt auf der Säule, worum es gerade geht", { skip: SKIP }, () => {
+describe("/app/bezahlen: In „Dein Abo“ liegt auf der Säule, worum es gerade geht", { skip: SKIP }, () => {
   const OCCASIONS = [
     { what: "„Ändern“ in der Liste", control: CHANGE, piece: CARD },
     { what: "„Zahlungsmittel ändern“ im Kasten zur offenen Zahlung", given: managed(PAYMENT_OPEN), control: CHANGE_IN_BOX, piece: CARD },
@@ -332,7 +332,7 @@ describe("/neu/app/bezahlen: In „Dein Abo“ liegt auf der Säule, worum es ge
   });
 });
 
-describe("/neu/app/bezahlen: Beim Kündigen und bei Störungen gibt es keinen Witz", { skip: SKIP }, () => {
+describe("/app/bezahlen: Beim Kündigen und bei Störungen gibt es keinen Witz", { skip: SKIP }, () => {
   for (const size of [DESKTOP, COMMON_PHONE]) {
     test(`${size.width} px breit: Mit „Verträge hier kündigen“ verschwindet das Schild und kommt auch nicht wieder, wenn man einen anderen Knopf benutzt`, async () => {
       await visit({ ...managed(), size }, async ({ tab }) => {
@@ -421,7 +421,7 @@ describe("/neu/app/bezahlen: Beim Kündigen und bei Störungen gibt es keinen Wi
   }
 });
 
-describe("/neu/app/bezahlen: Fällt Midas aus, gehen Bezahlen und Kündigen trotzdem", { skip: SKIP }, () => {
+describe("/app/bezahlen: Fällt Midas aus, gehen Bezahlen und Kündigen trotzdem", { skip: SKIP }, () => {
   const REMOVE_MIDAS = `window.__midasEntfernt = 0;
   new MutationObserver(() => {
     for (const picture of document.querySelectorAll('main [role="img"]')) {

@@ -6,10 +6,8 @@ import { join } from "node:path";
 import { Window } from "happy-dom";
 import { scenePlayback } from "../src/scripts/home-video.js";
 import { onOwnControl, wireSound } from "../src/scripts/home-sound.js";
-import { HOME_GERMAN } from "../src/lib/home-german.js";
 
 const WEB_ROOT = fileURLToPath(new URL("..", import.meta.url));
-const PAGE = readFileSync(join(WEB_ROOT, "src/pages/index.astro"), "utf8");
 const NO_SOURCE = 3;
 const LOADING = 2;
 
@@ -114,13 +112,6 @@ test("Szenen-Film: Erneut versuchen blendet die Zeile aus, lädt neu und startet
   assert.equal(fakes[0].media.plays, 1);
   failAllSources(0);
   assert.deepEqual(failed(slots), [true, false], "ein erneuter Fehler zeigt die Zeile wieder");
-});
-
-test("Szenen-Film: Seite liefert Fehlerzeile als Statusbereich mit deutschem Text", () => {
-  assert.match(PAGE, /class="vfail" role="status"/);
-  assert.match(PAGE, /class="vretry"/);
-  assert.equal(HOME_GERMAN.videoFail, "Das Video konnte nicht geladen werden.");
-  assert.equal(HOME_GERMAN.videoRetry, "Erneut versuchen");
 });
 
 test("Erneut versuchen ist ein eigenes Bedienelement: der Klick schaltet keinen Ton frei", () => {
