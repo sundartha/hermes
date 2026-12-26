@@ -26,11 +26,17 @@ function parseAufgelegtUrsache(payload) {
   return ursache;
 }
 
+function gemeldetUmAus(wert) {
+  const ms = Date.parse(z.string().catch("").parse(wert));
+  return Number.isFinite(ms) ? { gemeldetUm: new Date(ms).toISOString() } : {};
+}
+
 export function parseCallControlEvent(body) {
   const data = body?.data;
   return {
     ereignis: Object.hasOwn(EREIGNIS_VON_TYP, data?.event_type) ? EREIGNIS_VON_TYP[data.event_type] : null,
     callControlId: data?.payload?.call_control_id ?? null,
+    ...gemeldetUmAus(data?.occurred_at),
     ...parseAufgelegtUrsache(data?.payload),
   };
 }
@@ -62,7 +68,7 @@ export function parseLifecycleEvent(body) {
   if (hangupCause) diagnostics.hangupCause = hangupCause;
   if (hangupSource) diagnostics.hangupSource = hangupSource;
   if (sipHangupCause) diagnostics.sipHangupCause = sipHangupCause;
-  return { status, diagnostics };
+  return { status, diagnostics, ...gemeldetUmAus(body.Timestamp) };
 }
 
 export function parseSpeakOutcome(body) {

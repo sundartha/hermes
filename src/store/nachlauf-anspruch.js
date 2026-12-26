@@ -24,7 +24,7 @@ export function macheNachlaufAnspruch({ runner, store, wache }) {
     const anfrage = { callId, tenantId: call.tenantId, nowIso };
     const gewonnen = await mitZeitgrenze(runner, { arbeit: (anweisung) => beanspruchen(anweisung, anfrage) }).catch((err) => {
       console.log(`${LOG_PREFIX} nachlauf_anspruch grund=${err.frist ? "frist" : "fehler"}`);
-      return true;
+      throw err;
     });
     return gewonnen ? alsGestartet(call, nowIso, wache) : { call, changed: false };
   };
