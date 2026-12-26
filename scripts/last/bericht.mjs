@@ -334,13 +334,13 @@ function pruefeLaeufe({ vorher, nachher, gepaart }) {
   }
 }
 
-export function baueBericht({ vorher, nachher, gepaart, schwellen = SCHWELLEN_PROZENT }) {
+export function baueBericht({ vorher, nachher, gepaart, schwellen = SCHWELLEN_PROZENT, kopf = [] }) {
   pruefeLaeufe({ vorher, nachher, gepaart });
   const modus = gepaart ? VERGLEICH : VERLAUF;
   const maengel = [...maengelEinerSeite(vorher, "vorher"), ...maengelEinerSeite(nachher, "nachher")];
   const umfeld = { vorher, nachher, modus, schwellen: { ...SCHWELLEN_PROZENT, ...schwellen }, hatMangel: maengel.length > 0 };
   const eintraege = messreihen([...vorher, ...nachher]).flatMap((reihe) => beurteileKennzahl(reihe, umfeld));
   const urteil = gesamturteil(eintraege, maengel);
-  const markdown = [ersterSatz(eintraege, maengel, urteil), ...kennzahlenTabellen(eintraege, modus.spalten), ...abfragenTabelle(vorher, nachher), ""].join("\n");
+  const markdown = [ersterSatz(eintraege, maengel, urteil), ...kopf, ...kennzahlenTabellen(eintraege, modus.spalten), ...abfragenTabelle(vorher, nachher), ""].join("\n");
   return { urteil, zeilen: eintraege.map(({ zeile }) => zeile), markdown };
 }

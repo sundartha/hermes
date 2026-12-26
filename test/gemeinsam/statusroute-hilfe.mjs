@@ -19,6 +19,7 @@ export const DEPLOY_TOKEN = "d".repeat(SCHLUESSEL_MINDESTLAENGE);
 export const FALSCHER_SCHLUESSEL = "x".repeat(SCHLUESSEL_MINDESTLAENGE);
 export const ZU_KURZ = "s".repeat(SCHLUESSEL_MINDESTLAENGE - 1);
 export const COMMIT = "b2c0ffee";
+export const INSTANZ = "srv-statusroute-1";
 export const KURZE_FRIST_MS = 5;
 export const STANDARD_FRIST_MS = 2000;
 export const FRIST_UNSCHAERFE_MS = 10;
@@ -43,6 +44,7 @@ export function konfiguration(statusToken = SCHLUESSEL) {
   return {
     auth: { statusToken, deployToken: DEPLOY_TOKEN, loginRateLimitPerMin: 10 },
     server: { deployedCommit: COMMIT },
+    telemetry: { telemetryInstanceId: INSTANZ },
     safety: { maxCallsPerHour: 6, perTargetCallCap: 3, perTargetWindowMs: 86_400_000, rateLimitPerMin: 120, serverInstanzen: 1 },
     billing: { minutenJeTarif: { starter: 30, business: 120 } },
     store: { elevenLabsPlaetze: 6, elevenLabsPlaetzeReserve: 2, telnyxPlaetze: 100, telnyxPlaetzeReserve: 10 },

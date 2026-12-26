@@ -12,6 +12,7 @@ interface Nummer {
   e164: string | null;
   status: string;
   provider?: string;
+  country?: string | null;
 }
 
 export type Zustand = Omit<MandantZustand, "numbers"> & { numbers: Nummer[] } & Parameters<

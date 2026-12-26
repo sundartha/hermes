@@ -1,0 +1,65 @@
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import test from "node:test";
+
+import { baueBericht } from "../../scripts/last/bericht.mjs";
+import { echtesDockerMitEingriff, ohneDocker } from "./nachbau-hilfe.js";
+import { meldet, pruefeAufgeraeumt, standDesLaufs, vergleiche, weitererCommit } from "./vergleich-hilfe.js";
+
+const ZEITGRENZE_MS = 900_000;
+const RUNDEN = [1, 2, 3];
+const CONTAINER_BEIDER_SEITEN = 4;
+const HINWEIS = "Der Nachbau misst Verhältnisse, keine absoluten Zahlen für Render.";
+const LINK = "https://github.com/sundartha/hermes/commit/";
+const ERGEBNISDATEIEN = ["bericht.md", ...RUNDEN.flatMap((runde) => [`runde-${runde}-alt.json`, `runde-${runde}-neu.json`])];
+
+function pruefeRunden(protokoll, { alt, neu, repo }) {
+  const stelle = (was, runde, commit) => protokoll.findIndex((eintrag) => eintrag.was === was && eintrag.runde === runde && eintrag.commit === commit);
+  assert.equal(protokoll.length, RUNDEN.length * 4, `beide Seiten beginnen und beenden genau drei Lasten: ${JSON.stringify(protokoll)}`);
+  for (const runde of RUNDEN) {
+    const [beginne, enden] = ["beginn", "ende"].map((was) => [alt, neu].map((commit) => stelle(was, runde, commit)));
+    assert.ok([...beginne, ...enden].every((nummer) => nummer >= 0), `in Runde ${runde} fahren der alte und der neue Stand: ${JSON.stringify(protokoll)}`);
+    assert.ok(Math.max(...beginne) < Math.min(...enden), `in Runde ${runde} laufen beide Lasten gleichzeitig: ${JSON.stringify(protokoll)}`);
+    const spaeter = protokoll.slice(0, Math.max(...enden)).filter((eintrag) => eintrag.runde > runde);
+    assert.deepEqual(spaeter, [], `die nächste Runde beginnt erst, wenn beide Seiten mit Runde ${runde} fertig sind`);
+  }
+  const beginne = protokoll.filter(({ was }) => was === "beginn");
+  assert.deepEqual([...new Set(beginne.map(({ art }) => art))], ["vergleich"], "jede Last ist von der Art vergleich");
+  assert.deepEqual([...new Set(beginne.map(({ treiber }) => treiber))], [join(repo, "scripts/last/ablaeufe.js")], "beide Seiten bekommen den Lasttreiber aus dem Stand des Laufs");
+}
+
+function pruefeBericht(lauf, { alt, neu }) {
+  const seite = (name) => RUNDEN.map((runde) => JSON.parse(lauf.lies(`runde-${runde}-${name}.json`)));
+  const [vorher, nachher] = [seite("alt"), seite("neu")];
+  assert.deepEqual([vorher, nachher].map((laeufe) => laeufe.map(({ commit }) => commit)), [RUNDEN.map(() => alt), RUNDEN.map(() => neu)], "jede Ergebnisdatei gehört zu dem Stand, den ihr Name nennt");
+  const [satz, ...tabellen] = baueBericht({ vorher, nachher, gepaart: true }).markdown.split("\n").filter(Boolean);
+  const zeilen = lauf.zusammenfassung.split("\n");
+  assert.equal(zeilen[0], satz, "die Zusammenfassung beginnt mit dem Gesamturteil");
+  const ersteTabelle = zeilen.findIndex((zeile) => zeile.startsWith("|"));
+  const kopf = zeilen.slice(1, ersteTabelle);
+  for (const [name, commit] of [[/\balt/i, alt], [/\bneu/i, neu]]) {
+    assert.ok(kopf.some((zeile) => name.test(zeile) && zeile.includes(`${LINK}${commit}`)), `der Kopf verlinkt ${commit} und nennt seine Seite:\n${kopf.join("\n")}`);
+  }
+  assert.ok(kopf.some((zeile) => zeile.includes(HINWEIS)), `der Kopf sagt, was der Nachbau nicht misst:\n${kopf.join("\n")}`);
+  assert.deepEqual(zeilen.slice(ersteTabelle).filter(Boolean), tabellen, "danach folgen die Kennzahlen der drei Runden");
+  assert.match(lauf.zusammenfassung, /^\| Kennzahl \| Vorher \| Nachher \| Unterschied \| Urteil \|$/m);
+  assert.match(lauf.zusammenfassung, /^\| Datenbankanweisungen je Anruf \| \d/m, "auch die Messung am Server steht im Bericht");
+  assert.match(lauf.zusammenfassung, /^\| route_place_call \| 1000 ms \| 500 ms \| -50 % \| besser \|/m, "der alte Stand steht links, der neue rechts");
+  assert.equal(lauf.lies("bericht.md").trim(), lauf.zusammenfassung.trim(), "bericht.md enthält denselben Bericht");
+}
+
+test("Lasttest ohne Angaben: drei Runden messen Produktion und Stand des Laufs gleichzeitig, der Bericht steht in der Zusammenfassung, alle Ergebnisse liegen im Ordner", { timeout: ZEITGRENZE_MS }, async (t) => {
+  if (ohneDocker(t)) return;
+  const { repo, commit: neu } = standDesLaufs();
+  const alt = weitererCommit(repo, "Stand der Produktion");
+  const docker = echtesDockerMitEingriff(t);
+  const last = { [alt]: { ms: 1000 }, [neu]: { ms: 500, verhalten: { 1: "braucht laenger" } } };
+  const lauf = await vergleiche(t, { repo, produktion: meldet(alt), pfad: docker.pfad, last });
+
+  assert.equal(lauf.status, 0, `der Vergleich endet mit 0:\n${lauf.ausgabe}`);
+  pruefeRunden(lauf.protokoll, { alt, neu, repo });
+  assert.deepEqual(lauf.dateien, ERGEBNISDATEIEN, "je Runde und Seite liegt eine Datei da, dazu der Bericht");
+  pruefeBericht(lauf, { alt, neu });
+  assert.equal(docker.gestartet().length, CONTAINER_BEIDER_SEITEN, "beide Aufbauten laufen über alle Runden weiter");
+  pruefeAufgeraeumt(lauf, docker);
+});

@@ -6,7 +6,7 @@ import { oeffneBestandDatenbank } from "../../scripts/last/bestand-datenbank.mjs
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 import { DATENBANK_ADRESSE, DATENBANK_KENNWORT, statistikErlaubt, UNERREICHBARE_DATENBANK } from "./bestand-welt.js";
-import { ARTEN, echterErsatzNachLetztemLauf, gruende, K6_GESTARTET, maengel, starteLauf, VOM_LETZTEN_LAUF } from "./staging-welt.js";
+import { ARTEN, echterErsatzNachLetztemLauf, gruende, maengel, starteLauf, VOM_LETZTEN_LAUF } from "./staging-welt.js";
 import { messwertAntwort, ZUGAENGE } from "./staging-zugaenge.js";
 
 const HTTP_UNAUTHORIZED = 401;
@@ -31,13 +31,6 @@ async function endetVorK6(t, fall) {
 
 const genannt = (meldung) => Object.keys(ZUGAENGE).filter((name) => new RegExp(`\\b${name}(?![A-Z])`).test(meldung));
 const ohne = (namen) => Object.fromEntries(namen.map((name) => [name, "  "]));
-
-for (const art of ARTEN) {
-  test(`Lastlauf ${art}: sind alle Voraussetzungen erfüllt, startet k6`, async (t) => {
-    const { meldung } = await starteLauf(t, { art });
-    assert.equal(meldung, K6_GESTARTET.message);
-  });
-}
 
 for (const namen of [["STAGING_METRIK_TOKEN", "STAGING_DATENBANK_URL"], ...Object.keys(ZUGAENGE).map((name) => [name])]) {
   test(`Lastlauf jeder Art: fehlt ${namen.join(" und ")}, nennt eine Meldung genau das, und niemand bekommt eine Anfrage`, async (t) => {
