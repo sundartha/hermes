@@ -36,9 +36,15 @@ const ausErgebnis = (feld) => (ergebnis) => ergebnis[feld];
 const jeAnruf = (feld) => (ergebnis) => ergebnis.jeAnruf?.[feld];
 const ausRoute = (feld) => (ergebnis, route) => ergebnis.routen?.find(({ name }) => name === route)?.[feld];
 
-const KENNZAHLEN = Object.freeze([
-  { feld: "fehlerquoteProzent", name: "Fehlerquote", einheit: " %", lies: ausErgebnis("fehlerquoteProzent"), istFehler: true },
+function anzahlFehler({ httpFehlgeschlagen, ablaufFehler }) {
+  return istVollstaendig([httpFehlgeschlagen, ablaufFehler]) ? httpFehlgeschlagen + ablaufFehler : undefined;
+}
+
+const FEHLERZAHL = Object.freeze({ feld: "fehler", name: "Fehler", einheit: "", lies: anzahlFehler, istFehler: true });
+const FEHLERQUOTE = Object.freeze({ feld: "fehlerquoteProzent", name: "Fehlerquote", einheit: " %", lies: ausErgebnis("fehlerquoteProzent"), istFehler: true });
+const GEMEINSAME_KENNZAHLEN = Object.freeze([
   { feld: "verloreneAnrufe", name: "verlorene Anrufe", einheit: "", lies: ausErgebnis("verloreneAnrufe"), istFehler: true },
+  { feld: "abgelehnt", name: "abgelehnte Anrufe", einheit: "", lies: ausErgebnis("abgelehnt"), istFehler: true },
   { feld: "anweisungen", name: "Datenbankanweisungen je Anruf", einheit: "", lies: jeAnruf("anweisungen") },
   { feld: "serverCpuMs", name: "CPU-Zeit Server je Anruf", einheit: " ms", lies: jeAnruf("serverCpuMs") },
   { feld: "datenbankCpuMs", name: "CPU-Zeit Datenbank je Anruf", einheit: " ms", lies: jeAnruf("datenbankCpuMs") },
@@ -152,10 +158,10 @@ function beurteileKennzahl({ kennzahl, route }, { vorher, nachher, modus, schwel
   return [{ kennzahl, zeile, ohnePaar: messung.ohnePaar }];
 }
 
-function messreihen(laeufe) {
+function messreihen(laeufe, kennzahlen) {
   const routen = new Set(laeufe.flatMap((lauf) => lauf.routen ?? []).map(({ name }) => name));
   return [
-    ...KENNZAHLEN.map((kennzahl) => ({ kennzahl })),
+    ...kennzahlen.map((kennzahl) => ({ kennzahl })),
     ...[...routen].flatMap((route) => ROUTEN_KENNZAHLEN.map((kennzahl) => ({ kennzahl, route }))),
   ];
 }
@@ -171,18 +177,18 @@ function maengelEinerSeite(laeufe, seite) {
   ];
 }
 
-function ungemesseneFehler(eintraege) {
-  return KENNZAHLEN.filter((kennzahl) => kennzahl.istFehler && !eintraege.some((eintrag) => eintrag.kennzahl === kennzahl));
+function ungemesseneFehler(eintraege, kennzahlen) {
+  return kennzahlen.filter((kennzahl) => kennzahl.istFehler && !eintraege.some((eintrag) => eintrag.kennzahl === kennzahl));
 }
 
-function istOhneNeueFehler(eintraege) {
+function istOhneNeueFehler({ eintraege, ungemessen }) {
   const fehler = eintraege.filter(({ kennzahl }) => kennzahl.istFehler);
-  return ungemesseneFehler(eintraege).length === 0 && fehler.every(({ zeile }) => OHNE_NEUE_FEHLER.has(zeile.urteil));
+  return ungemessen.length === 0 && fehler.every(({ zeile }) => OHNE_NEUE_FEHLER.has(zeile.urteil));
 }
 
-function gesamturteil(eintraege, maengel) {
+function gesamturteil({ eintraege, maengel, ungemessen }) {
   const gibtEs = (urteil) => eintraege.some(({ zeile }) => zeile.urteil === urteil);
-  const fehlerOffen = ungemesseneFehler(eintraege).length > 0 || eintraege.some(({ kennzahl, zeile }) => kennzahl.istFehler && zeile.urteil === URTEIL.unvergleichbar);
+  const fehlerOffen = ungemessen.length > 0 || eintraege.some(({ kennzahl, zeile }) => kennzahl.istFehler && zeile.urteil === URTEIL.unvergleichbar);
   const rangfolge = [
     [maengel.length > 0, URTEIL.keines],
     [gibtEs(URTEIL.schlechter), URTEIL.schlechter],
@@ -255,14 +261,13 @@ function nenneAnzahlen(eintraege) {
   ];
 }
 
-function ersterSatz(eintraege, maengel, gesamt) {
+function ersterSatz({ eintraege, maengel, ungemessen }, gesamt) {
   const urteile = new Set([gesamt, URTEIL.schlechter, URTEIL.unvergleichbar, URTEIL.ohneVerlauf]);
   urteile.delete(URTEIL.keines);
-  const ungemessen = ungemesseneFehler(eintraege).map(({ name }) => name);
   const teile = [
     ...(maengel.length > 0 ? [`${URTEIL.keines} zur Leistung: ${maengel.join(", ")}`] : []),
     ...[...urteile].flatMap((urteil) => nenneKennzahlen(eintraege, urteil, gesamt)),
-    ...(ungemessen.length > 0 ? [`nicht gemessen: ${ungemessen.join(", ")}`] : []),
+    ...(ungemessen.length > 0 ? [`nicht gemessen: ${ungemessen.map(({ name }) => name).join(", ")}`] : []),
     ...nenneAnzahlen(eintraege),
   ];
   const satz = teile.join("; ");
@@ -278,12 +283,14 @@ const SPALTE = Object.freeze({
 });
 
 const VERGLEICH = Object.freeze({
+  kennzahlen: [FEHLERZAHL, ...GEMEINSAME_KENNZAHLEN],
   messe: messePaare,
   urteilFehler: urteilFehlerPaare,
   urteilLeistung: urteilLeistungPaare,
   spalten: [SPALTE.vorher, SPALTE.nachher, SPALTE.unterschied, SPALTE.urteil],
 });
 const VERLAUF = Object.freeze({
+  kennzahlen: [FEHLERQUOTE, ...GEMEINSAME_KENNZAHLEN],
   messe: messeVerlauf,
   urteilFehler: urteilFehlerVerlauf,
   urteilLeistung: urteilLeistungVerlauf,
@@ -345,8 +352,9 @@ export function baueBericht({ vorher, nachher, gepaart, schwellen = SCHWELLEN_PR
   const modus = gepaart ? VERGLEICH : VERLAUF;
   const maengel = [...maengelEinerSeite(vorher, "vorher"), ...maengelEinerSeite(nachher, "nachher")];
   const umfeld = { vorher, nachher, modus, schwellen: { ...SCHWELLEN_PROZENT, ...schwellen }, hatMangel: maengel.length > 0 };
-  const eintraege = messreihen([...vorher, ...nachher]).flatMap((reihe) => beurteileKennzahl(reihe, umfeld));
-  const urteil = gesamturteil(eintraege, maengel);
-  const markdown = [ersterSatz(eintraege, maengel, urteil), ...kopf, ...kennzahlenTabellen(eintraege, modus.spalten), ...abfragenTabelle(vorher, nachher), ""].join("\n");
-  return { urteil, ohneNeueFehler: istOhneNeueFehler(eintraege), zeilen: eintraege.map(({ zeile }) => zeile), markdown };
+  const eintraege = messreihen([...vorher, ...nachher], modus.kennzahlen).flatMap((reihe) => beurteileKennzahl(reihe, umfeld));
+  const befund = { eintraege, maengel, ungemessen: ungemesseneFehler(eintraege, modus.kennzahlen) };
+  const urteil = gesamturteil(befund);
+  const markdown = [ersterSatz(befund, urteil), ...kopf, ...kennzahlenTabellen(eintraege, modus.spalten), ...abfragenTabelle(vorher, nachher), ""].join("\n");
+  return { urteil, ohneNeueFehler: istOhneNeueFehler(befund), zeilen: eintraege.map(({ zeile }) => zeile), markdown };
 }

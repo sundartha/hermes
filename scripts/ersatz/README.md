@@ -144,7 +144,7 @@ Der Ablauf „Lasttest“ (`.github/workflows/lasttest.yml`) vergleicht zwei St�
 
 Bei einem Zweig gilt der gepushte Stand (`origin/<Zweig>`). Noch nicht gepushte Commits misst `--neu=HEAD` oder der Commit selbst. Jede Seite rechnet auf der Hälfte der CPU-Kerne, in der zweiten von drei Runden tauschen die Seiten die Kerne. Der Rechner braucht deshalb mindestens 4 Kerne.
 
-Jede Nacht um 1:23 Uhr UTC startet der Ablauf von selbst ohne Angaben. Rot endet er, wenn der neue Stand eine höhere Fehlerquote oder mehr verlorene Anrufe hat als der alte, wenn sich das nicht vergleichen lässt oder wenn der Vergleich selbst scheitert. Ist der neue Stand nur langsamer, steht das im ersten Satz des Berichts, und der Lauf bleibt grün.
+Jede Nacht um 1:23 Uhr UTC startet der Ablauf von selbst ohne Angaben. Rot endet er, wenn der neue Stand mehr Fehler, verlorene oder abgelehnte Anrufe hat als der alte (es zählt die Anzahl, nicht die Quote), wenn sich das nicht vergleichen lässt oder wenn der Vergleich selbst scheitert. Ist der neue Stand nur langsamer, steht das im ersten Satz des Berichts, und der Lauf bleibt grün.
 
 ## Nachbau
 
