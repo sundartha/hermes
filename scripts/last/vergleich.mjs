@@ -1,7 +1,7 @@
-import { spawn, spawnSync } from "node:child_process";
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import { env } from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -19,6 +19,10 @@ const COMMIT_LINK = "https://github.com/sundartha/hermes/commit/";
 const HINWEIS = "Der Nachbau misst Verhältnisse, keine absoluten Zahlen für Render.";
 const ART = "vergleich";
 const RUNDEN = 3;
+const SEITEN = 2;
+const MINDESTENS_KERNE = 4;
+const KERNLISTE_AM_ENDE = /[\d,-]+$/;
+const AUSGECHECKTER_STAND = /^HEAD(?:[~^@]|$)/;
 const JSON_EINRUECKUNG = 2;
 
 function fuehreAus(programm, argumente, { ordner, signal }) {
@@ -35,6 +39,33 @@ function fuehreAus(programm, argumente, { ordner, signal }) {
   });
 }
 
+function pruefeKerne() {
+  const vorhanden = availableParallelism();
+  if (vorhanden < MINDESTENS_KERNE) throw new Error(`Der Vergleich braucht mindestens ${MINDESTENS_KERNE} CPU-Kerne, damit jede Seite auf eigenen rechnet, dieser Rechner hat ${vorhanden}`);
+}
+
+function erlaubteKerne() {
+  const ausgabe = execFileSync("taskset", ["--cpu-list", "--pid", String(process.pid)], { encoding: "utf8" });
+  const [liste] = KERNLISTE_AM_ENDE.exec(ausgabe.trim());
+  return liste.split(",").flatMap((bereich) => {
+    const [erster, letzter = erster] = bereich.split("-").map(Number);
+    return Array.from({ length: letzter - erster + 1 }, (_leer, stelle) => erster + stelle);
+  });
+}
+
+function ersterKernImSelbenPhysischen(kern) {
+  return Number.parseInt(readFileSync(`/sys/devices/system/cpu/cpu${kern}/topology/thread_siblings_list`, "utf8"), 10);
+}
+
+function bildePlaetze() {
+  const kerne = erlaubteKerne()
+    .map((kern) => ({ kern, physisch: ersterKernImSelbenPhysischen(kern) }))
+    .sort((links, rechts) => links.physisch - rechts.physisch || links.kern - rechts.kern)
+    .map(({ kern }) => kern);
+  const jePlatz = Math.floor(kerne.length / SEITEN);
+  return Array.from({ length: SEITEN }, (_leer, platz) => kerne.slice(platz * jePlatz, (platz + 1) * jePlatz).join(","));
+}
+
 function findeCommit(angabe) {
   const { stdout, error } = spawnSync("git", ["rev-parse", "--verify", "--quiet", "--end-of-options", `${angabe}^{commit}`], { cwd: WURZEL, encoding: "utf8" });
   if (error) throw error;
@@ -42,7 +73,8 @@ function findeCommit(angabe) {
 }
 
 function loeseAuf(angabe) {
-  const commit = findeCommit(`refs/remotes/origin/${angabe}`) || findeCommit(angabe);
+  const aufGithub = AUSGECHECKTER_STAND.test(angabe) ? "" : findeCommit(`refs/remotes/origin/${angabe}`);
+  const commit = aufGithub || findeCommit(angabe);
   if (!commit) throw new Error(`Der Stand „${angabe}“ ist nicht auffindbar: Es gibt im Repo keinen Zweig, keinen Tag und keinen Commit auf einem Zweig oder Tag, der so heißt`);
   return commit;
 }
@@ -60,7 +92,7 @@ async function commitDerProduktion(signal) {
 }
 
 async function bestimmeStaende({ alt, neu }, signal) {
-  const commitNeu = neu ? loeseAuf(neu) : findeCommit("HEAD");
+  const commitNeu = loeseAuf(neu || "HEAD");
   return { alt: loeseAuf(alt || (await commitDerProduktion(signal))), neu: commitNeu };
 }
 
@@ -91,9 +123,13 @@ async function messeRunden(seiten, aufbauten, { ergebnisse, k6Befehl, signal }) 
   await aufBeidenSeiten(seiten, { wobei: "beim Start", signal }, async (seite, gemeinsam) => {
     aufbauten.set(seite, await starteAufbau({ verzeichnis: seite.verzeichnis, signal: gemeinsam }));
   });
+  const plaetze = bildePlaetze();
   const runden = [];
   for (let runde = 1; runde <= RUNDEN; runde += 1) {
-    const messungen = await aufBeidenSeiten(seiten, { wobei: `in Runde ${runde}`, signal }, (seite, gemeinsam) => messeLast(aufbauten.get(seite), { art: ART, k6Befehl, signal: gemeinsam }));
+    const kerneJeSeite = new Map(seiten.map((seite, nummer) => [seite, plaetze[(nummer + runde - 1) % SEITEN]]));
+    const messungen = await aufBeidenSeiten(seiten, { wobei: `in Runde ${runde}`, signal }, (seite, gemeinsam) =>
+      messeLast(aufbauten.get(seite), { art: ART, k6Befehl, kerne: kerneJeSeite.get(seite), signal: gemeinsam }),
+    );
     for (const [nummer, { name }] of seiten.entries()) {
       writeFileSync(join(ergebnisse, `runde-${runde}-${name}.json`), `${JSON.stringify(messungen[nummer], null, JSON_EINRUECKUNG)}\n`);
     }
@@ -135,6 +171,7 @@ function kopfZeilen({ alt, neu }) {
 }
 
 async function vergleiche({ alt, neu, ergebnisse, k6Befehl }, signal) {
+  pruefeKerne();
   const staende = await bestimmeStaende({ alt, neu }, signal);
   console.log(`Vergleich von ${staende.alt} (alt) mit ${staende.neu} (neu)`);
   const messungen = await messe(staende, { ergebnisse, k6Befehl, signal });
