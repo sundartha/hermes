@@ -433,8 +433,8 @@ export function bestandEmail(index) {
   return `k6-bestand-${index}@last.invalid`;
 }
 
-function wirdAngerufen(nummerInGruppe) {
-  return (nummerInGruppe * ANTEILE.eingehendProzent) % PROZENT < ANTEILE.eingehendProzent;
+function wirdAngerufen(nummerInGruppe, eingehendProzent = ANTEILE.eingehendProzent) {
+  return (nummerInGruppe * eingehendProzent) % PROZENT < eingehendProzent;
 }
 
 export function kundenweg(kunde) {
@@ -464,7 +464,7 @@ export function schaueNach(kunde) {
 }
 
 export function bestandskunde(kunde) {
-  const { stufe, kundenAb } = kunde.konfig.bestand;
+  const { stufe, kundenAb, eingehendProzent } = kunde.konfig.bestand;
   const { anrufe } = STUFEN[stufe];
   const index = kundenAb + exec.scenario.iterationInTest;
   const email = bestandEmail(index);
@@ -473,7 +473,7 @@ export function bestandskunde(kunde) {
   if (!token) return;
   for (let nummer = 0; nummer < anrufe; nummer += 1) {
     const ziel = zielnummer(index * anrufe + nummer);
-    if (wirdAngerufen(nummer)) lasseAnrufen(kunde, { ...neu, token }, ziel);
+    if (wirdAngerufen(nummer, eingehendProzent)) lasseAnrufen(kunde, { ...neu, token }, ziel);
     else rufeAn(kunde, { ...neu, token }, ziel);
   }
 }

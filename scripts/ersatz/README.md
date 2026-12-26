@@ -203,7 +203,19 @@ Scheitert erst das Lesen nach dem Lauf, steht `Datenbankabfragen nicht gemessen:
 
 ## Bestand anlegen
 
-Der Workflow `bestand` (`.github/workflows/bestand.yml`) füllt die Staging-Datenbank mit Testkunden samt Anrufverlauf. Stufen, Anrufe je Kunde, Gesprächsdauer, Gleichzeitigkeit und Größengrenze stehen in `scripts/last/bestand-stufen.mjs`; Testkunden tragen die E-Mail `k6-bestand-<laufende Nummer>@last.invalid` (Quelle: `bestandEmail` in `scripts/last/kundenweg.js`). Er braucht diese Werte:
+Der Workflow `bestand` (`.github/workflows/bestand.yml`) legt Testkunden samt Anrufverlauf an, immer über die echten Wege von Hermes. Die Eingabe `ort` wählt, wo: im Nachbau auf dem GitHub-Rechner (Standard) oder auf Staging. Stufen, Anrufe je Kunde, Gesprächsdauer, Gleichzeitigkeit und Größengrenze stehen in `scripts/last/bestand-stufen.mjs`; Testkunden tragen die E-Mail `k6-bestand-<laufende Nummer>@last.invalid` (Quelle: `bestandEmail` in `scripts/last/kundenweg.js`).
+
+### Im Nachbau, als Abbild
+
+`node scripts/last/bestand-nachbau.mjs --stufe S1 --ziel <Ordner> [--nacharbeit-frist-s <Sekunden>] [-- <k6-Befehl>]` legt die Stufe in einem frischen Nachbau ohne CPU-Grenze an und schreibt `bestand.dump` und `beschreibung.json` (Stufe, Kunden, Anrufe, Commit, neueste Migration, Zeitpunkt, Größe) in den Ordner. Bisher geht nur S1. Der Workflow hängt den Ordner 90 Tage lang als Artefakt `bestand-S1` an den Lauf, jeden Sonntag von selbst. Er braucht kein Geheimnis und belegt Staging nicht. Eine Datenbankadresse nimmt das Programm nicht an, deshalb enthält ein Abbild nur erfundene Daten.
+
+- Ein Abbild ist immer vollständig: Fehlt ein Kunde oder ein Anruf, endet das Programm rot, nennt Ist und Soll und legt nichts ab.
+- Ein Abbild enthält keine offene Arbeit an Anrufen: Nach der Last wartet das Programm, bis jeder Anruf beendet, ausgewertet, aufgelegt und mit Kostenbeleg versehen ist. Sonst würde jeder Lasttest auf dem Abbild dieses Nachholen mitmessen, und das Ergebnis hinge vom Alter des Abbilds ab.
+- Alle Anrufe sind ausgehend. Für eingehende Anrufe auf US-Nummern kennt Hermes keinen Minutenpreis (`src/billing/telnyx-minutenpreise.ts`), sie bekämen nie einen Kostenbeleg.
+
+### Auf Staging
+
+Mit `ort: staging` füllt der Workflow die Staging-Datenbank. Er braucht diese Werte:
 
 - Die Speichergröße der Staging-Datenbank (`STAGING_SPEICHER_BYTES`) muss der im Render-Dashboard entsprechen; der Bestand legt bis 80 % davon an.
 - In `staging-last` `MAX_NUMBERS` mindestens die Kunden der Stufe und `MAX_NUMBERS_PER_TENANT` (Quelle: `src/konfiguration/rohwerte-provisioning.ts`). Diese Werte prüft niemand vorab. Die übrigen Grenzwerte und die Zahl der Instanzen stehen unter „Soll je Art“.

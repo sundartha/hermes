@@ -31,7 +31,7 @@ const DRITTE_ITERATION = 3;
 
 function bestandKonfig(stufe, eintrag) {
   return {
-    bestand: { stufe, teil: eintrag.teil, kundenAb: eintrag.kundenAb, kunden: eintrag.kunden, anrufe: SOLL[stufe].anrufe },
+    bestand: { stufe, anrufe: SOLL[stufe].anrufe, ...eintrag },
     ziele: [STAGING_ADRESSE],
     ersatz: ERSATZ,
     ersatzZugang: ERSATZ_ZUGANG_TESTWERT,
@@ -72,6 +72,7 @@ const LETZTER_TEIL_S3 = typeof stufenModul.teileVon === "function" ? teileVon("S
 const ABLAUF_S3_LETZTER = await ladeAblauf("S3", LETZTER_TEIL_S3, () => import("../../scripts/last/ablaeufe.js?bestand=S3-letzter"));
 const ERSTER_TEIL_NACH_S1 = Object.freeze({ teil: 0, kundenAb: SOLL.S1.kunden, kunden: 40 });
 const ABLAUF_S2_NACH_S1 = await ladeEintrag("S2", ERSTER_TEIL_NACH_S1, () => import("../../scripts/last/ablaeufe.js?bestand=S2-nach-S1"));
+const ABLAUF_S1_NUR_AUSGEHEND = await ladeEintrag("S1", { teil: 0, kundenAb: 0, kunden: SOLL.S1.kunden, eingehendProzent: 0 }, () => import("../../scripts/last/ablaeufe.js?bestand=S1-nur-ausgehend"));
 const kundenwegModul = await import("../../scripts/last/kundenweg.js");
 
 function bestandEmail(nummer) {
@@ -308,6 +309,12 @@ for (const ablauf of [ABLAUF_S1, ABLAUF_S3_LETZTER]) {
     assert.equal(zaehler("anrufe_beendet"), anrufe, "jeder abgeschlossene Anruf zaehlt als beendet");
   });
 }
+
+test("Bestand im Nachbau: mit einem Anteil von 0 Prozent eingehend ruft ein Kunde von S1 genau 50-mal selbst an und wird nie angerufen", (t) => {
+  const { stand, zeilen } = laufeBestandskunde(t, { ablauf: ABLAUF_S1_NUR_AUSGEHEND, iteration: 0 });
+  assert.deepEqual(zeilen, [], "der Gutfall schreibt keine Fehlerzeile");
+  assert.deepEqual({ ausgehend: stand.ausgehend.length, eingehend: stand.eingehend.length }, { ausgehend: SOLL.S1.anrufe, eingehend: 0 });
+});
 
 test("Bestand H1: jeder Anruf geht an eine eigene Zielnummer, ueber alle Anrufe eines Kunden und ueber Kunden und Teile hinweg", (t) => {
   const laeufe = [
