@@ -23,11 +23,13 @@ const MINUTE_MS = 60_000;
 const START_MS = 1_800_000_000_000;
 const EIGENE_MESSUNG_DES_LAUFS = /pg_|application_name/;
 const VORGABE_ANRUF = Object.freeze({ richtung: "outbound", status: "completed", vorMinuten: 0 });
+const MIT_ERGEBNIS = Object.freeze({ auswertung: "fertig" });
 const ZEITPUNKT = `to_char((now() - make_interval(mins => $5)) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 const ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, from_e164, to_e164, goal, started_at, max_duration_s, provider)
   VALUES ($1, $2, $1, $3, $4, '+4930555000401', '+4915112345678', 'Lastlauf', ${ZEITPUNKT}, 600, 'telnyx')`;
-const ENDE_SQL =
-  "UPDATE call SET status = 'completed', auswertung = 'fertig', ended_at = started_at WHERE id = $1";
+const ENDE_SQL = `UPDATE call SET status = $2, auswertung = $3, objective_achieved = $4, result = $5::jsonb,
+  answered_at = CASE WHEN $6::boolean THEN started_at END, ended_at = started_at WHERE id = $1`;
+const ERGEBNIS_SQL = "UPDATE call SET auswertung = 'fertig' WHERE id = $1";
 
 export const AUSGEHEND = 1;
 export const EINGEHEND = 0;
@@ -44,16 +46,33 @@ async function legeKontoAn(verbindung, email) {
   await verbindung.query(KONTO_SQL, [`sub-${email}`, email, mandantVon(email)]);
 }
 
-async function beende(verbindung, { id, email }) {
+async function beende(
+  verbindung,
+  { id, email, status = "completed", abgehoben = false, ergebnis },
+) {
+  const vorgabe = status === "completed" ? MIT_ERGEBNIS : {};
+  const { auswertung, zielErreicht, karte } = ergebnis ?? vorgabe;
   await alsMandant(verbindung, email);
-  await verbindung.query(ENDE_SQL, [id]);
+  await verbindung.query(ENDE_SQL, [
+    id,
+    status,
+    auswertung ?? null,
+    zielErreicht ?? null,
+    karte === undefined ? null : JSON.stringify(karte),
+    abgehoben,
+  ]);
+}
+
+async function liefereErgebnis(verbindung, { id, email }) {
+  await alsMandant(verbindung, email);
+  await verbindung.query(ERGEBNIS_SQL, [id]);
 }
 
 async function legeAnrufAn(verbindung, { email, ...eigenes }) {
   const { id, richtung, status, vorMinuten } = { ...VORGABE_ANRUF, ...eigenes };
   await alsMandant(verbindung, email);
   await verbindung.query(ANRUF_SQL, [id, mandantVon(email), richtung, status, vorMinuten]);
-  if (status === "completed") await beende(verbindung, { id, email });
+  if (status !== "active") await beende(verbindung, { ...eigenes, id, email, status });
 }
 
 function emailsDerKunden(anfragen) {
@@ -161,6 +180,7 @@ export async function laufeAufraeumen(t, eigenes = {}) {
     faelle: {},
     gescheiterteAuflegebefehle: 3,
     endetNachMin: {},
+    ergebnisNachMin: {},
     ersatz: baueErsatz(),
     stoerung: () => false,
     ...eigenes,
@@ -171,8 +191,11 @@ export async function laufeAufraeumen(t, eigenes = {}) {
   const verbindung = await verbunden(db.adresse);
   const stand = { fehlerquoten: [], angelegt: [] };
   const beendeFaellige = async (minute) => {
-    for (const anruf of stand.angelegt)
-      if (fall.endetNachMin[anruf.id] <= minute) await beende(verbindung, anruf);
+    for (const anruf of stand.angelegt) {
+      if (fall.endetNachMin[anruf.id] <= minute)
+        await beende(verbindung, { ...anruf, status: "completed" });
+      if (fall.ergebnisNachMin[anruf.id] <= minute) await liefereErgebnis(verbindung, anruf);
+    }
   };
   stand.uhr = baueUhr({ stand, ersatz, beende: beendeFaellige });
   const nachK6Min = () =>
