@@ -16,7 +16,7 @@ const RUECKSETZEN = /pg_stat_statements_reset/;
 export const MESSUNG = /pg_stat_database/;
 export const statistikErlaubt = async () => ({ rows: [{ darf: true }] });
 
-export function gestellterBestand({ bereiche = [], notiere = () => {}, zaehlung, statistik = statistikErlaubt } = {}) {
+export function gestellterBestand({ bereiche = [], notiere = () => {}, zaehlung, groesse = 0, statistik = statistikErlaubt } = {}) {
   const kunden = bereiche.reduce((summe, bereich) => summe + bereich.kunden, 0);
   const letzter = bereiche.at(-1);
   const bestand = { kunden, anrufe: kunden, ohneAnruf: 0, naechsteNummer: letzter ? letzter.ab + letzter.kunden : 0, bereiche };
@@ -33,6 +33,7 @@ export function gestellterBestand({ bereiche = [], notiere = () => {}, zaehlung,
         notiere("gezählt");
         return zaehlung ? zaehlung() : bestand;
       },
+      groesse: async () => groesse,
       schliessen: async () => notiere("geschlossen"),
     };
   };
