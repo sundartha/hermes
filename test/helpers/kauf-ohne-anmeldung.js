@@ -1,5 +1,3 @@
-import { EventEmitter } from "node:events";
-
 import express from "express";
 
 import { config } from "../../src/config.ts";
@@ -11,7 +9,7 @@ import { STRIPE_GRUNDUMGEBUNG_SCHLUESSEL, STRIPE_ROUTEN_GEHEIMNIS, WORKOS_VERWAL
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { makeStripeStub } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, bisDatenbankRuhig, makePgTestStore, warteBis } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, bisDatenbankRuhig, makePgTestStore } from "../pg-helpers.js";
 import { neuerBrowser } from "./kasse-im-browser.js";
 import { ALARM_PFAD, anbieterMitKaeufen } from "./kauf-ohne-anmeldung-anbieter.js";
 import { abmelden, kaufCookie, ueberWorkosAnmelden, zurueckkehren } from "./rueckkehr-nach-kauf.js";
@@ -74,7 +72,6 @@ async function starten(t, anbieter, einstellungen) {
   const landBeimBestellen = [];
   const audits = [];
   const plaene = new Map();
-  const abgleich = Object.assign(new EventEmitter(), { beendet: 0 });
   const protokollieren = (aktion, _req, einzelheit) => audits.push(`${aktion} ${einzelheit}`);
   const app = express();
   app.set("trust proxy", 1);
@@ -95,18 +92,11 @@ async function starten(t, anbieter, einstellungen) {
     sendeAlarm: () => {},
     sendeVorfall,
     zeitplan: { plane: async (name, _intervallMs, { lauf }) => void plaene.set(name, lauf) },
-    anrufAbschluss: {
-      abgleichen: async () => {
-        abgleich.beendet += 1;
-        abgleich.emit("aenderung");
-      },
-    },
   });
   app.use(makeBillingRoutes({ config: eigene, store, operatorAuth: betreiberzugang }));
   const provisioning = { queueProvisioning: async () => ({ ok: true, wert: { jobId: "job_test" } }), runProvisioningDrainExclusive: async () => {} };
   app.use(makeOnboardRoutes({ store, config: eigene, audit: protokollieren, provisioning, operatorAuth: betreiberzugang }));
   await betreiberzugang.zeitplaeneAnmelden();
-  await warteBis(t, { quellen: [abgleich] }, () => abgleich.beendet > 0);
   await bisDatenbankRuhig(runner);
   const server = await new Promise((fertig) => {
     const laufend = app.listen(0, LOKAL, () => fertig(laufend));

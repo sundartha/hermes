@@ -17,6 +17,7 @@ import { laufeMitDateien } from "./lauf.mjs";
 import { containerNamen, containerTeil, entferneContainer, pruefeDocker, starteHermes, startePostgres, WEB_ORDNER } from "./nachbau-container.mjs";
 import { ERSATZ_ZUGANG, hermesEinstellungen } from "./nachbau-einstellungen.mjs";
 import { starteErsatz } from "./nachbau-ersatz.mjs";
+import { ERWEITERUNG_SQL, messeWaehrend } from "./nachbau-messung.mjs";
 import { baueKonfiguration, stelleErsatzEin } from "./staging.mjs";
 
 const WEB_QUELLE = fileURLToPath(new URL("./nachbau-web", import.meta.url));
@@ -37,7 +38,6 @@ const ABBRUCH_SIGNALE = ["SIGINT", "SIGTERM"];
 const ARGUMENTE_AB = 2;
 const JSON_EINRUECKUNG = 2;
 const DATENBANK = "hermes";
-const ANRUFE_SQL = "SELECT count(*)::int AS zahl FROM call";
 
 const fuehreAus = promisify(execFile);
 
@@ -112,6 +112,7 @@ function legeDatenbankAn(postgres) {
   return mitVerbindung(postgres, async (verwaltung) => {
     await verwaltung.query(`CREATE ROLE ${DATENBANK} LOGIN NOSUPERUSER NOBYPASSRLS`);
     await verwaltung.query(`CREATE DATABASE ${DATENBANK} OWNER ${DATENBANK}`);
+    await verwaltung.query(ERWEITERUNG_SQL);
   });
 }
 
@@ -186,11 +187,6 @@ export async function starteAufbau({ verzeichnis, signal = new AbortController()
   }
 }
 
-async function zaehleAnrufe({ datenbank }) {
-  const { rows } = await mitVerbindung(datenbank, (verwaltung) => verwaltung.query(ANRUFE_SQL));
-  return rows[0].zahl;
-}
-
 function waehleNachbauArt(art) {
   const name = waehleArt(art);
   if (name === ART_STRESS || wechselPlan(name) !== undefined || anrufProfil(name).grenzen) {
@@ -203,18 +199,15 @@ export async function messeLast(aufbau, { art, k6Befehl = ["k6"], signal = new A
   const { hermes, ersatz, ersatzZugang, commit, teile } = aufbau;
   const konfiguration = baueKonfiguration({ basis: hermes, werte: { ersatzZugang }, art: waehleNachbauArt(art), ersatz });
   await stelleErsatzEin({ abfrage: fetch, ersatz, zugang: ersatzZugang, werte: ERSATZ_WERTE_LASTLAUF });
-  const anrufeVorher = await zaehleAnrufe(aufbau);
-  const beginn = Date.now();
-  let ergebnis;
+  const last = () => laufeMitDateien(k6Befehl, { ...konfiguration, aufrufkennung: String(Date.now()) }, { signal });
+  let messung;
   try {
-    ergebnis = await laufeMitDateien(k6Befehl, { ...konfiguration, aufrufkennung: String(beginn) }, { signal });
+    messung = await messeWaehrend(aufbau, last);
   } finally {
     await pruefeObAllesLaeuft(teile);
   }
-  const dauerS = (Date.now() - beginn) / MS_JE_SEKUNDE;
-  const anrufe = (await zaehleAnrufe(aufbau)) - anrufeVorher;
   signal.throwIfAborted();
-  return { ...ergebnis, commit, anrufe, dauerS };
+  return { ...messung.ergebnis, commit, ...messung.kennzahlen };
 }
 
 function leseArgumente(argumente) {
