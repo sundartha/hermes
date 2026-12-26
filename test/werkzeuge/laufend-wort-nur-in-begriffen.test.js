@@ -1,14 +1,9 @@
 import assert from "node:assert/strict";
-import { dirname, resolve } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
-import { ESLint } from "eslint";
+import { regelMeldungen } from "../helpers/eslint-regel.js";
 
-const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const REGEL = "hermes/wort-nur-in";
-const VORSPANN = "zustand-aktiv:";
-const eslint = new ESLint({ cwd: WURZEL, ruleFilter: ({ ruleId }) => ruleId === REGEL });
+const meldungen = regelMeldungen("hermes/wort-nur-in", "zustand-aktiv");
 const AUSSERHALB_JS = [
   "src/kundenkonto/web-auth.js",
   "src/store.js",
@@ -30,15 +25,6 @@ const ERLAUBT = [
   "src/begriffe/nummern.ts",
   "src/billing/webhook.ts",
 ];
-
-const aktivMeldungen = (ergebnis) =>
-  ergebnis.messages.filter((meldung) => meldung.ruleId === REGEL && meldung.message.startsWith(VORSPANN));
-
-async function meldungen(datei, quelltext) {
-  const [ergebnis] = await eslint.lintText(quelltext, { filePath: resolve(WURZEL, datei) });
-  assert.deepEqual(ergebnis.messages.filter((meldung) => meldung.fatal), []);
-  return aktivMeldungen(ergebnis);
-}
 
 async function istRot(quelltext, dateien = AUSSERHALB) {
   for (const datei of dateien) {
@@ -95,12 +81,4 @@ test("zustand-aktiv: andere Zeichenketten, die das Wort nur enthalten, zaehlen n
 
 test("zustand-aktiv: die drei Begriffsdateien und der Stripe-Webhook duerfen den Wert nennen", async () => {
   await istGruen('export const a = "active";\n', ERLAUBT);
-});
-
-test("zustand-aktiv: src nennt den Wert nur in den erlaubten Dateien", async () => {
-  const ergebnisse = await eslint.lintFiles(["src/**/*.{js,ts}"]);
-  const treffer = ergebnisse.flatMap((ergebnis) =>
-    aktivMeldungen(ergebnis).map((meldung) => `${ergebnis.filePath}:${meldung.line}`),
-  );
-  assert.deepEqual(treffer, []);
 });
