@@ -37,7 +37,6 @@
     "test/abrechnung/server-mit-testdatenbank.js",
     "test/abrechnung/usage-event-meter.test.js",
     "test/anmeldung/auth-p5-internal-only.test.js",
-    "test/anmeldung/login-bremse-gemeinsam.test.js",
     "test/anmeldung/login-bremse-wurf-art.test.js",
     "test/anmeldung/web-auth-middleware.test.js",
     "test/anmeldung/web-login-verdrahtung.test.js",
