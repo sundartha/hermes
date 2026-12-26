@@ -5,11 +5,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { postgresNeustart } from "../../scripts/ausfallproben/proben/postgres-neustart.mjs";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SCHWELLE_MS = 30_000;
 const ABWEISEN_MS = 10_000;
-const VERZUG_UEBER_ANFRAGEFRIST_MS = 6000;
+const OHNE_WARTEN = { abweisenMs: 100, wiederBereitMs: 0, messTaktMs: 500 };
 const OHNE_POSTGRES = `kein Postgres, uebersprungen (${POSTGRES_VARIABLE} fehlt)`;
 
 function fuehreAus(args, zusatz = {}) {
@@ -82,14 +83,15 @@ test("postgres-neustart: eine Postgres-Adresse ausser Loopback ist rot, ohne dor
   assert.equal(lauf.zeile.grund, "Postgres ist nicht lokal (nur 127.0.0.1 oder localhost)");
 });
 
-test("postgres-neustart: kommt /healthz nach der Stoerung nicht binnen 30 s zurueck, ist die Probe rot, Exit 1", async (t) => {
+test("postgres-neustart: kommt /healthz nach der Stoerung nicht rechtzeitig zurueck, ist die Probe rot ohne Messwert", async (t) => {
   if (!process.env[POSTGRES_VARIABLE]) return t.skip(OHNE_POSTGRES);
-  const lauf = await fuehreAus(["postgres-neustart"], {
-    ...postgres(),
-    AUSFALLPROBE_MESSWEICHE_VERZUG_MS: String(VERZUG_UEBER_ANFRAGEFRIST_MS),
+  const kontext = { aufraeumer: [], postgresUrl: process.env[POSTGRES_VARIABLE] };
+  t.after(async () => {
+    for (const raeume of kontext.aufraeumer.reverse()) await raeume();
   });
-  assert.equal(lauf.code, 1, lauf.stdout + lauf.stderr);
-  assert.equal(lauf.zeile.ergebnis, "rot");
-  assert.equal(lauf.zeile.grund, "/healthz kam nach dem Neustart nicht zurueck");
-  assert.equal(lauf.zeile.gemessen, null);
+  const ergebnis = await postgresNeustart(kontext, OHNE_WARTEN);
+  assert.equal(ergebnis.ergebnis, "rot", ergebnis.grund);
+  assert.equal(ergebnis.grund, "/healthz kam nach dem Neustart nicht zurueck");
+  assert.equal(ergebnis.gemessen, null);
+  assert.ok(ergebnis.beleg.gekappt >= 1);
 });
