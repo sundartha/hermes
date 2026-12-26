@@ -54,7 +54,7 @@ const ZAEHLWEISE_OUTBOUND_EL = Object.freeze({
 });
 
 const outboundSchwellen = (config: AusfallConfig): AusfallSchwellen => ({
-  windowMs: config.billing.outageAlertWindowMs,
+  windowMs: fensterOderAus(config.billing.outageAlertWindowMs),
   minFailures: config.billing.outageAlertMinFailures,
   minAttempts: config.billing.outageAlertMinAttempts,
   failSharePercent: config.billing.outageAlertFailSharePercent,
