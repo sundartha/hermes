@@ -42,7 +42,7 @@ const texml =
   `<Response><Dial><Sip statusCallback="https://hermes.example/voice/el-bein">` +
   `sip:${MANDANTEN_NUMMER}@sip.rtc.elevenlabs.io?X-Hermes-Call-Binding=${BINDUNGS_TOKEN}</Sip></Dial></Response>`;
 
-async function starteWelt(t, umgebung = {}) {
+async function starteWelt(t, { umgebung = {}, gespraechMs = STANDARD_MS } = {}) {
   const hermes = { lehntBindungAb: false };
   const empfaenger = await starteEmpfaenger(t, (meldung, antwort) => {
     if (meldung.pfad === EINGANG_PFAD) {
@@ -52,7 +52,7 @@ async function starteWelt(t, umgebung = {}) {
     if (meldung.pfad === INIT_PFAD && hermes.lehntBindungAb) return antworteMit(antwort, HTTP_VERBOTEN);
     return antworteMit(antwort, HTTP_OK, meldung.pfad === INIT_PFAD ? { type: "conversation_initiation_client_data", dynamic_variables: {} } : {});
   });
-  const ersatz = await starteErsatz(t, { HERMES_ADRESSE: empfaenger.url, ELEVENLABS_AGENT_ID: AGENT_ID, ERSATZ_GESPRAECH_MS: String(STANDARD_MS), ...umgebung });
+  const ersatz = await starteErsatz(t, { HERMES_ADRESSE: empfaenger.url, ELEVENLABS_AGENT_ID: AGENT_ID, ...umgebung }, { gespraechMs });
   return { t, hermes, empfaenger, ersatz };
 }
 
@@ -163,7 +163,7 @@ async function stelleUhrVor({ t, ersatz }, nochOffen) {
 }
 
 test("Ersatz-Server: ohne Anruf verfaellt die gemeldete Dauer nach 10 Minuten, kurz davor gilt sie noch", ZEITGRENZE, async (t) => {
-  const welt = await starteWelt(t, verstellbareUhr([KURZ_VOR_ABLAUF_MS, UEBER_DEN_ABLAUF_MS]));
+  const welt = await starteWelt(t, { umgebung: verstellbareUhr([KURZ_VOR_ABLAUF_MS, UEBER_DEN_ABLAUF_MS]) });
   await meldeGueltig(welt, nummer(1), GEMELDET_MS);
   await meldeGueltig(welt, nummer(2), LANG_GEMELDET_MS);
   await stelleUhrVor(welt, 1);
@@ -173,7 +173,7 @@ test("Ersatz-Server: ohne Anruf verfaellt die gemeldete Dauer nach 10 Minuten, k
 });
 
 test("Ersatz-Server: sind 1000 Dauern gemerkt, wird eine weitere Rufnummer mit 429 abgelehnt, bis die alten nach 10 Minuten verfallen sind", ZEITGRENZE, async (t) => {
-  const welt = await starteWelt(t, verstellbareUhr([KURZ_VOR_ABLAUF_MS + UEBER_DEN_ABLAUF_MS]));
+  const welt = await starteWelt(t, { umgebung: verstellbareUhr([KURZ_VOR_ABLAUF_MS + UEBER_DEN_ABLAUF_MS]) });
   for (let stelle = 0; stelle < HOECHSTENS_GEMERKT; stelle += 1) await meldeGueltig(welt, nummer(stelle), GEMELDET_MS);
   const weitere = { nummer: nummer(HOECHSTENS_GEMERKT), dauerMs: GEMELDET_MS };
   assert.equal(await melde(welt, weitere), HTTP_ZU_VIELE, `die Meldung fuer Rufnummer ${HOECHSTENS_GEMERKT + 1} wird abgelehnt`);
@@ -183,7 +183,7 @@ test("Ersatz-Server: sind 1000 Dauern gemerkt, wird eine weitere Rufnummer mit 4
 });
 
 test("Ersatz-Server: ohne gueltigen Zugang wird keine Gespraechsdauer angenommen oder gemerkt", ZEITGRENZE, async (t) => {
-  const welt = await starteWelt(t, { ERSATZ_GESPRAECH_MS: String(LANGER_STANDARD_MS) });
+  const welt = await starteWelt(t, { gespraechMs: LANGER_STANDARD_MS });
   const faelle = [["ohne Bearer", {}], ["mit falschem Bearer", { authorization: `Bearer ${ERSATZ_ZUGANG_FALSCH}` }]];
   for (const [stelle, [fall, kopf]] of faelle.entries())
     assert.equal(await melde(welt, { nummer: nummer(stelle), dauerMs: 1 }, kopf), HTTP_NICHT_BERECHTIGT, `POST ${DAUER_PFAD} ${fall} antwortet 401`);
@@ -202,7 +202,7 @@ const UNGUELTIGE_NUMMERN = Object.freeze([
 ]);
 
 test("Ersatz-Server: eine unbrauchbare Rufnummer oder Gespraechsdauer wird mit 400 abgelehnt und nicht gemerkt, 1 ms und 2 Stunden sind erlaubt", ZEITGRENZE, async (t) => {
-  const welt = await starteWelt(t, { ERSATZ_GESPRAECH_MS: String(LANGER_STANDARD_MS) });
+  const welt = await starteWelt(t, { gespraechMs: LANGER_STANDARD_MS });
   for (const [fall, koerper] of UNGUELTIGE_NUMMERN) assert.equal(await melde(welt, koerper), HTTP_UNGUELTIG, `${fall}: POST ${DAUER_PFAD} antwortet 400`);
   const koerper = [...UNGUELTIGE_DAUERN.map((dauer, stelle) => `{"nummer":"${nummer(stelle)}","dauerMs":${dauer}}`), `{"nummer":"${nummer(UNGUELTIGE_DAUERN.length)}"}`];
   for (const roh of koerper) assert.equal(await melde(welt, roh), HTTP_UNGUELTIG, `POST ${DAUER_PFAD} mit ${roh} antwortet 400`);
