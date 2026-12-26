@@ -1,3 +1,5 @@
+import { HOECHSTENS_ZEILEN, zelle } from "./abfragen.mjs";
+
 export const SCHWELLEN_PROZENT = Object.freeze({
   anweisungen: 3,
   serverCpuMs: 10,
@@ -13,14 +15,21 @@ const ANSTIEG_VON_NULL = Infinity;
 const RUNDUNGSREST = 1e-9;
 const GANZZAHLIG_AB = 100;
 const GUELTIGE_STELLEN = 3;
+const VERLAUF_AB = 3;
 const LEER = "–";
 const URTEIL = Object.freeze({
   besser: "besser",
   schlechter: "schlechter",
   gleich: "kein Unterschied",
+  auffaellig: "auffällig",
+  unauffaellig: "unauffällig",
+  ohneVerlauf: "noch kein Verlauf",
   unvergleichbar: "nicht vergleichbar",
   keines: "kein Urteil",
 });
+const NENNT_FEHLER = new Set([URTEIL.schlechter, URTEIL.unvergleichbar]);
+const OHNE_UNTERSCHIED = new Set([URTEIL.unvergleichbar, URTEIL.ohneVerlauf]);
+const OHNE_BEFUND = new Set([URTEIL.gleich, URTEIL.unauffaellig]);
 
 const ausErgebnis = (feld) => (ergebnis) => ergebnis[feld];
 const jeAnruf = (feld) => (ergebnis) => ergebnis.jeAnruf?.[feld];
@@ -62,6 +71,10 @@ function abweichung({ unterschiedProzent }) {
   return unterschiedProzent === null ? ANSTIEG_VON_NULL : Math.abs(unterschiedProzent);
 }
 
+function ueberSchwelle(zahlen, schwelle) {
+  return abweichung(zahlen) - schwelle > RUNDUNGSREST;
+}
+
 function gemeinsameRichtung(paare) {
   const [erste, ...weitere] = paare.map(richtung);
   return weitere.every((eine) => eine === erste) ? erste : 0;
@@ -72,16 +85,16 @@ function urteilNachRichtung(wohin) {
   return wohin > 0 ? URTEIL.schlechter : URTEIL.besser;
 }
 
-function urteilFehler(paare, zahlen) {
+function urteilFehlerPaare({ paare, zahlen }) {
   const vollstaendig = paare.filter(istVollstaendig);
   if (vollstaendig.length > 0 && richtung([zahlen.vorher, zahlen.nachher]) > 0) return URTEIL.schlechter;
   if (vollstaendig.length < paare.length) return URTEIL.unvergleichbar;
   return gemeinsameRichtung(paare) < 0 ? URTEIL.besser : URTEIL.gleich;
 }
 
-function urteilLeistung(paare, zahlen, schwelle) {
+function urteilLeistungPaare({ paare, zahlen }, schwelle) {
   if (!paare.every(istVollstaendig)) return URTEIL.unvergleichbar;
-  if (abweichung(zahlen) - schwelle <= RUNDUNGSREST) return URTEIL.gleich;
+  if (!ueberSchwelle(zahlen, schwelle)) return URTEIL.gleich;
   return urteilNachRichtung(gemeinsameRichtung(paare));
 }
 
@@ -97,14 +110,45 @@ function hoechsterOhnePaar(paare) {
   return Math.max(0, ...paare.filter((paar) => !istVollstaendig(paar)).map(([, nachher]) => nachher).filter(istVorhanden));
 }
 
-function vergleicheKennzahl({ kennzahl, route }, { vorher, nachher, schwellen, hatMangel }) {
-  const paare = vorher.map((lauf, nummer) => [kennzahl.lies(lauf, route), kennzahl.lies(nachher[nummer], route)]);
-  if (!paare.flat().some(istVorhanden)) return [];
-  const zahlen = zahlenAus(paare);
-  const leistung = () => (hatMangel ? URTEIL.keines : urteilLeistung(paare, zahlen, schwellen[kennzahl.feld]));
-  const urteil = kennzahl.istFehler ? urteilFehler(paare, zahlen) : leistung();
-  const zeile = { kennzahl: kennzahl.feld, ...(route === undefined ? {} : { route }), ...zahlen, urteil };
-  return [{ kennzahl, zeile, ohnePaar: hoechsterOhnePaar(paare) }];
+function messePaare(vorher, nachher) {
+  const paare = vorher.map((wert, nummer) => [wert, nachher[nummer]]);
+  return { paare, zahlen: zahlenAus(paare), ohnePaar: hoechsterOhnePaar(paare) };
+}
+
+function messeVerlauf(alle, neue) {
+  const alte = alle.filter(istVorhanden);
+  const [vorher, nachher] = [mittel(alte), mittel(neue)];
+  const zahlen = {
+    vorher,
+    nachher,
+    unterschiedProzent: istVollstaendig([vorher, nachher]) ? unterschied(vorher, nachher) : null,
+    spanne: alte.length === 0 ? null : { min: Math.min(...alte), max: Math.max(...alte) },
+  };
+  return { zahlen, hatVerlauf: alte.length >= VERLAUF_AB, istLueckenhaft: !neue.every(istVorhanden), ohnePaar: 0 };
+}
+
+function urteilFehlerVerlauf({ zahlen: { nachher, spanne }, hatVerlauf, istLueckenhaft }) {
+  if (!hatVerlauf) return URTEIL.ohneVerlauf;
+  if (istVorhanden(nachher) && richtung([spanne.max, nachher]) > 0) return URTEIL.schlechter;
+  return istLueckenhaft ? URTEIL.unvergleichbar : URTEIL.unauffaellig;
+}
+
+function urteilLeistungVerlauf({ zahlen, hatVerlauf, istLueckenhaft }, schwelle) {
+  if (!hatVerlauf) return URTEIL.ohneVerlauf;
+  if (istLueckenhaft) return URTEIL.unvergleichbar;
+  const { nachher, spanne } = zahlen;
+  const istAusserhalb = richtung([spanne.max, nachher]) > 0 || richtung([spanne.min, nachher]) < 0;
+  return istAusserhalb && ueberSchwelle(zahlen, schwelle) ? URTEIL.auffaellig : URTEIL.unauffaellig;
+}
+
+function beurteileKennzahl({ kennzahl, route }, { vorher, nachher, modus, schwellen, hatMangel }) {
+  const [alte, neue] = [vorher, nachher].map((laeufe) => laeufe.map((lauf) => kennzahl.lies(lauf, route)));
+  if (![...alte, ...neue].some(istVorhanden)) return [];
+  const messung = modus.messe(alte, neue);
+  const leistung = () => (hatMangel ? URTEIL.keines : modus.urteilLeistung(messung, schwellen[kennzahl.feld]));
+  const urteil = kennzahl.istFehler ? modus.urteilFehler(messung) : leistung();
+  const zeile = { kennzahl: kennzahl.feld, ...(route === undefined ? {} : { route }), ...messung.zahlen, urteil };
+  return [{ kennzahl, zeile, ohnePaar: messung.ohnePaar }];
 }
 
 function messreihen(laeufe) {
@@ -126,15 +170,22 @@ function maengelEinerSeite(laeufe, seite) {
   ];
 }
 
+function ungemesseneFehler(eintraege) {
+  return KENNZAHLEN.filter((kennzahl) => kennzahl.istFehler && !eintraege.some((eintrag) => eintrag.kennzahl === kennzahl));
+}
+
 function gesamturteil(eintraege, maengel) {
   const gibtEs = (urteil) => eintraege.some(({ zeile }) => zeile.urteil === urteil);
-  const fehlerOffen = eintraege.some(({ kennzahl, zeile }) => kennzahl.istFehler && zeile.urteil === URTEIL.unvergleichbar);
+  const fehlerOffen = ungemesseneFehler(eintraege).length > 0 || eintraege.some(({ kennzahl, zeile }) => kennzahl.istFehler && zeile.urteil === URTEIL.unvergleichbar);
   const rangfolge = [
     [maengel.length > 0, URTEIL.keines],
     [gibtEs(URTEIL.schlechter), URTEIL.schlechter],
+    [gibtEs(URTEIL.auffaellig), URTEIL.auffaellig],
     [fehlerOffen, URTEIL.unvergleichbar],
     [gibtEs(URTEIL.besser), URTEIL.besser],
     [gibtEs(URTEIL.gleich), URTEIL.gleich],
+    [gibtEs(URTEIL.unauffaellig), URTEIL.unauffaellig],
+    [gibtEs(URTEIL.ohneVerlauf), URTEIL.ohneVerlauf],
     [true, URTEIL.unvergleichbar],
   ];
   return rangfolge.find(([trifftZu]) => trifftZu)[1];
@@ -152,14 +203,22 @@ function unterschiedText(prozent) {
   return prozent === null ? LEER : `${prozent > 0 ? "+" : ""}${zahlText(prozent)} %`;
 }
 
+function spannenText(spanne, einheit) {
+  return spanne === null ? LEER : `${zahlText(spanne.min)} bis ${wertText(spanne.max, einheit)}`;
+}
+
+function zahlenImSatz({ vorher, nachher, unterschiedProzent, urteil }, einheit) {
+  if (urteil === URTEIL.unvergleichbar) return [];
+  if (urteil === URTEIL.ohneVerlauf) return [nachher === null ? "nachher nicht gemessen" : `nachher ${wertText(nachher, einheit)}`];
+  return [unterschiedProzent === null ? `${wertText(vorher, einheit)} → ${wertText(nachher, einheit)}` : unterschiedText(unterschiedProzent)];
+}
+
 function benenne({ kennzahl, zeile, ohnePaar }) {
-  const { route, vorher, nachher, unterschiedProzent, urteil } = zeile;
-  const spanne = `${wertText(vorher, kennzahl.einheit)} → ${wertText(nachher, kennzahl.einheit)}`;
   const angaben = [
-    ...(urteil === URTEIL.unvergleichbar ? [] : [unterschiedProzent === null ? spanne : unterschiedText(unterschiedProzent)]),
+    ...zahlenImSatz(zeile, kennzahl.einheit),
     ...(ohnePaar > 0 ? [`nachher bis zu ${wertText(ohnePaar, kennzahl.einheit)} ohne Vergleichswert`] : []),
   ];
-  const name = route === undefined ? kennzahl.name : `${kennzahl.name} ${route}`;
+  const name = zeile.route === undefined ? kennzahl.name : `${kennzahl.name} ${zeile.route}`;
   return angaben.length === 0 ? name : `${name} (${angaben.join(", ")})`;
 }
 
@@ -168,41 +227,65 @@ function groessterUnterschied(eintraege) {
   return groesste === 0 ? [] : [eintraege.find(({ zeile }) => abweichung(zeile) === groesste)];
 }
 
+const mussGenanntWerden = ({ kennzahl, zeile }) =>
+  kennzahl.istFehler && (NENNT_FEHLER.has(zeile.urteil) || (zeile.urteil === URTEIL.ohneVerlauf && zeile.nachher !== 0));
+
 function nenneKennzahlen(eintraege, urteil, gesamt) {
   const passend = eintraege.filter(({ zeile }) => zeile.urteil === urteil);
-  const fehler = urteil === URTEIL.schlechter || urteil === URTEIL.unvergleichbar ? passend.filter(({ kennzahl }) => kennzahl.istFehler) : [];
-  const groesster = urteil === gesamt && urteil !== URTEIL.unvergleichbar ? groessterUnterschied(passend) : [];
-  const genannt = [...new Set([...fehler, ...groesster])].map(benenne);
+  const groesster = urteil === gesamt && !OHNE_UNTERSCHIED.has(urteil) ? groessterUnterschied(passend) : [];
+  const genannt = [...new Set([...passend.filter(mussGenanntWerden), ...groesster])].map(benenne);
   if (genannt.length === 0) return urteil === gesamt ? [urteil] : [];
-  const vorsatz = urteil === URTEIL.gleich ? "größte Abweichung " : "";
+  const vorsatz = OHNE_BEFUND.has(urteil) ? "größte Abweichung " : "";
   return [`${urteil}: ${vorsatz}${genannt.join(", ")}`];
 }
 
 function nenneAnzahlen(eintraege) {
   const anzahl = (urteil) => eintraege.filter(({ zeile }) => zeile.urteil === urteil).length;
-  const [besser, schlechter, offen] = [URTEIL.besser, URTEIL.schlechter, URTEIL.unvergleichbar].map(anzahl);
+  const [besser, schlechter, offen, ohneVerlauf] = [URTEIL.besser, URTEIL.schlechter, URTEIL.unvergleichbar, URTEIL.ohneVerlauf].map(anzahl);
   return [
     ...(besser > 0 && schlechter > 0 ? [`Kennzahlen besser: ${besser}, schlechter: ${schlechter}`] : []),
     ...(offen > 0 ? [`Kennzahlen nicht vergleichbar: ${offen}`] : []),
+    ...(ohneVerlauf > 0 ? [`Kennzahlen ohne Verlauf: ${ohneVerlauf}`] : []),
   ];
 }
 
 function ersterSatz(eintraege, maengel, gesamt) {
-  const urteile = new Set([gesamt, URTEIL.schlechter, URTEIL.unvergleichbar]);
+  const urteile = new Set([gesamt, URTEIL.schlechter, URTEIL.unvergleichbar, URTEIL.ohneVerlauf]);
   urteile.delete(URTEIL.keines);
+  const ungemessen = ungemesseneFehler(eintraege).map(({ name }) => name);
   const teile = [
     ...(maengel.length > 0 ? [`${URTEIL.keines} zur Leistung: ${maengel.join(", ")}`] : []),
     ...[...urteile].flatMap((urteil) => nenneKennzahlen(eintraege, urteil, gesamt)),
+    ...(ungemessen.length > 0 ? [`nicht gemessen: ${ungemessen.join(", ")}`] : []),
     ...nenneAnzahlen(eintraege),
   ];
   const satz = teile.join("; ");
   return `${satz[0].toUpperCase()}${satz.slice(1)}.`;
 }
 
-function zellen(eintrag) {
-  if (eintrag === undefined) return [LEER, LEER, LEER, LEER];
-  const { kennzahl, zeile } = eintrag;
-  return [wertText(zeile.vorher, kennzahl.einheit), wertText(zeile.nachher, kennzahl.einheit), unterschiedText(zeile.unterschiedProzent), zeile.urteil];
+const SPALTE = Object.freeze({
+  vorher: { kopf: "Vorher", zelle: ({ vorher }, einheit) => wertText(vorher, einheit) },
+  spanne: { kopf: "Spanne vorher", zelle: ({ spanne }, einheit) => spannenText(spanne, einheit) },
+  nachher: { kopf: "Nachher", zelle: ({ nachher }, einheit) => wertText(nachher, einheit) },
+  unterschied: { kopf: "Unterschied", zelle: ({ unterschiedProzent }) => unterschiedText(unterschiedProzent) },
+  urteil: { kopf: "Urteil", zelle: ({ urteil }) => urteil },
+});
+
+const VERGLEICH = Object.freeze({
+  messe: messePaare,
+  urteilFehler: urteilFehlerPaare,
+  urteilLeistung: urteilLeistungPaare,
+  spalten: [SPALTE.vorher, SPALTE.nachher, SPALTE.unterschied, SPALTE.urteil],
+});
+const VERLAUF = Object.freeze({
+  messe: messeVerlauf,
+  urteilFehler: urteilFehlerVerlauf,
+  urteilLeistung: urteilLeistungVerlauf,
+  spalten: [SPALTE.vorher, SPALTE.spanne, SPALTE.nachher, SPALTE.unterschied, SPALTE.urteil],
+});
+
+function zellen(eintrag, spalten) {
+  return spalten.map((spalte) => (eintrag === undefined ? LEER : spalte.zelle(eintrag.zeile, eintrag.kennzahl.einheit)));
 }
 
 function tabelle(kopf, reihen) {
@@ -210,32 +293,54 @@ function tabelle(kopf, reihen) {
   return ["", ...[kopf, kopf.map(() => "---"), ...reihen].map((reihe) => `| ${reihe.join(" | ")} |`)];
 }
 
-function baueMarkdown(satz, eintraege) {
+function kennzahlenTabellen(eintraege, spalten) {
   const allgemein = eintraege.filter(({ zeile }) => zeile.route === undefined);
   const routen = [...new Set(eintraege.map(({ zeile }) => zeile.route))].filter((route) => route !== undefined);
-  const zuRoute = (route) => ROUTEN_KENNZAHLEN.flatMap((kennzahl) => zellen(eintraege.find((eintrag) => eintrag.kennzahl === kennzahl && eintrag.zeile.route === route)));
-  const routenKopf = ROUTEN_KENNZAHLEN.flatMap(({ name }) => [`${name} vorher`, `${name} nachher`, "Unterschied", "Urteil"]);
+  const zuRoute = (route) => ROUTEN_KENNZAHLEN.flatMap((kennzahl) => zellen(eintraege.find((eintrag) => eintrag.kennzahl === kennzahl && eintrag.zeile.route === route), spalten));
+  const routenKopf = ROUTEN_KENNZAHLEN.flatMap(({ name }) => spalten.map(({ kopf }) => `${name}: ${kopf}`));
   return [
-    satz,
-    ...tabelle(["Kennzahl", "Vorher", "Nachher", "Unterschied", "Urteil"], allgemein.map((eintrag) => [eintrag.kennzahl.name, ...zellen(eintrag)])),
+    ...tabelle(["Kennzahl", ...spalten.map(({ kopf }) => kopf)], allgemein.map((eintrag) => [eintrag.kennzahl.name, ...zellen(eintrag, spalten)])),
     ...tabelle(["Route", ...routenKopf], routen.map((route) => [route, ...zuRoute(route)])),
-    "",
-  ].join("\n");
+  ];
 }
 
-function pruefePaare({ vorher, nachher, gepaart }) {
-  if (gepaart !== true) throw new Error("Der Bericht vergleicht bisher nur gepaarte Läufe (gepaart: true)");
-  if (vorher.length === 0 || vorher.length !== nachher.length) {
-    throw new Error(`Paare brauchen auf beiden Seiten gleich viele Läufe und mindestens einen, waren ${vorher.length} vorher und ${nachher.length} nachher`);
+function abfragenEinerSeite(laeufe) {
+  const jeText = new Map();
+  for (const lauf of laeufe) {
+    for (const { text, aufrufe, zeitMs } of lauf.abfragen ?? []) {
+      const summe = jeText.get(text) ?? { aufrufe: 0, zeitMs: 0, genanntIn: new Set() };
+      jeText.set(text, { aufrufe: summe.aufrufe + aufrufe, zeitMs: summe.zeitMs + zeitMs, genanntIn: summe.genanntIn.add(lauf) });
+    }
+  }
+  return new Map([...jeText].map(([text, { aufrufe, zeitMs, genanntIn }]) => [text, { aufrufe: aufrufe / genanntIn.size, zeitMs: zeitMs / genanntIn.size }]));
+}
+
+function abfragenTabelle(vorher, nachher) {
+  const seiten = [vorher, nachher].map(abfragenEinerSeite);
+  const texte = [...new Set(seiten.flatMap((seite) => [...seite.keys()]))];
+  const hoechsteZeit = (text) => Math.max(...seiten.map((seite) => seite.get(text)?.zeitMs ?? 0));
+  const werte = (abfrage) => (abfrage === undefined ? [LEER, LEER] : [zahlText(abfrage.aufrufe), wertText(abfrage.zeitMs, " ms")]);
+  const teuerste = texte.sort((erste, zweite) => hoechsteZeit(zweite) - hoechsteZeit(erste)).slice(0, HOECHSTENS_ZEILEN);
+  return tabelle(
+    ["Teuerste Abfragen", "Aufrufe vorher", "Zeit vorher", "Aufrufe nachher", "Zeit nachher"],
+    teuerste.map((text) => [zelle(text), ...seiten.flatMap((seite) => werte(seite.get(text)))]),
+  );
+}
+
+function pruefeLaeufe({ vorher, nachher, gepaart }) {
+  if (nachher.length === 0 || (gepaart && vorher.length !== nachher.length)) {
+    const bedarf = gepaart ? "Paare brauchen auf beiden Seiten gleich viele Läufe und mindestens einen" : "Der Verlauf braucht mindestens einen neuen Lauf";
+    throw new Error(`${bedarf}, waren ${vorher.length} vorher und ${nachher.length} nachher`);
   }
 }
 
 export function baueBericht({ vorher, nachher, gepaart, schwellen = SCHWELLEN_PROZENT }) {
-  pruefePaare({ vorher, nachher, gepaart });
+  pruefeLaeufe({ vorher, nachher, gepaart });
+  const modus = gepaart ? VERGLEICH : VERLAUF;
   const maengel = [...maengelEinerSeite(vorher, "vorher"), ...maengelEinerSeite(nachher, "nachher")];
-  const umfeld = { vorher, nachher, schwellen: { ...SCHWELLEN_PROZENT, ...schwellen }, hatMangel: maengel.length > 0 };
-  const eintraege = messreihen([...vorher, ...nachher]).flatMap((reihe) => vergleicheKennzahl(reihe, umfeld));
+  const umfeld = { vorher, nachher, modus, schwellen: { ...SCHWELLEN_PROZENT, ...schwellen }, hatMangel: maengel.length > 0 };
+  const eintraege = messreihen([...vorher, ...nachher]).flatMap((reihe) => beurteileKennzahl(reihe, umfeld));
   const urteil = gesamturteil(eintraege, maengel);
-  const markdown = baueMarkdown(ersterSatz(eintraege, maengel, urteil), eintraege);
+  const markdown = [ersterSatz(eintraege, maengel, urteil), ...kennzahlenTabellen(eintraege, modus.spalten), ...abfragenTabelle(vorher, nachher), ""].join("\n");
   return { urteil, zeilen: eintraege.map(({ zeile }) => zeile), markdown };
 }

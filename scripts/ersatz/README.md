@@ -67,11 +67,23 @@ Hermes schickt selbst kein `login_hint`. Der Treiber hängt `login_hint=<E-Mail>
 
 Der Staging-Lastlauf (`scripts/last/staging.mjs`) liest zwei Werte: das Secret `STAGING_ERSATZ_ZUGANG` (derselbe Wert wie `ERSATZ_ZUGANG`) und die Variable `STAGING_ERSATZ_ADRESSE` (derselbe Wert wie `ERSATZ_ADRESSE`). Fehlt einer, startet kein Lauf.
 
-Jeder Staging-Lastlauf und das Anlegen des Bestands brauchen am Ersatz `ERSATZ_FEHLERQUOTE=0`, sonst brechen sie mit `ersatz_fehlerquote` ab. Der Standard ist nicht 0 (Quelle: `scripts/ersatz/einstellungen.mjs`), der Wert muss also gesetzt sein.
+Fehlerquote, Rückfrage-Anteil und Gesprächsdauer stellt jeder Staging-Lastlauf und jeder Teil des Bestands vor dem ersten Kunden selbst ein (`POST /ersatz/einstellungen`) und liest sie über `GET /status` zurück. Von Hand ist nichts zu setzen. Die Werte stehen in `scripts/last/arten.mjs` (`ERSATZ_WERTE_LASTLAUF`, `ERSATZ_WERTE_BESTAND`). Klappt das nicht, startet keine Last:
+
+| Grund | Was zu tun ist |
+|---|---|
+| `ersatz_veraltet` | Der Ersatz kennt den Weg noch nicht. `hermes-ersatz` bei Render auf den Stand des Laufs ausliefern. |
+| `ersatz_einstellungen_nicht_bestaetigt` | Die Meldung nennt den HTTP-Status des Setzens oder Name, Soll und Ist. Bei `401` stimmt `STAGING_ERSATZ_ZUGANG` nicht mit `ERSATZ_ZUGANG` überein. |
+| `ersatz_nicht_erreichbar` | Prüfen, ob `hermes-ersatz` läuft und `STAGING_ERSATZ_ADRESSE` stimmt. |
 
 Auf dem Staging-Hermes muss `LOGIN_RATE_LIMIT_PER_MIN` (Quelle: `src/konfiguration/rohwerte-auth.ts`) höher stehen als das Doppelte der höchsten Kundenrate je Minute der gewählten Art (Quelle: `scripts/last/arten.mjs`): Jeder Kunde schickt zwei `/auth`-Anfragen von derselben Adresse (Start und Rückleitung des Logins), jeder Web-Besuch noch einmal zwei (die Besuche steigen mit der Zahl der angelegten Kunden, Anteil: `ANTEILE` in `scripts/last/arten.mjs`), dazu kommt die eine Vorabprüfung. In `spitze` melden sich außerdem die Neukunden der Welle (Szenario `neukunden`) zugleich an. Sonst endet jeder Kunde über der Grenze mit `login_begrenzt`.
 
 Alle Kunden kommen von einer Adresse. Darum zählt auch die allgemeine Drossel je Adresse: `RATE_LIMIT_PER_MIN` (Quelle: `src/app.js`, gilt je Instanz, bei mehreren Instanzen `SERVER_INSTANCES` beachten) muss über den Anfragen je Minute liegen, die der Lauf schickt. Das sind die höchste Kundenrate je Minute mal rund 15 Kontostand-Abfragen je Minute (eine alle 4 s) mal die Minuten bis zur Nummer, dazu Login, Abo und Token je Kunde. Wird sie überschritten, melden die Kunden `kontostand_begrenzt`, `abo_begrenzt` oder `login_begrenzt`.
+
+## Nachbau
+
+`node scripts/last/nachbau.mjs --verzeichnis <Stand> --art vergleich --ergebnis <Datei> [-- <k6-Befehl>]` misst einen ausgecheckten Stand von Hermes (mit installierten Abhängigkeiten) auf dem eigenen Rechner, ohne Staging. Hermes und Postgres laufen als Container in der Größe der Render-Dienste, dieser Ersatz-Server als Prozess daneben. Lasttreiber und Ersatz kommen immer aus dem Stand, in dem das Programm liegt. Es braucht Linux mit Docker und cgroup v2.
+
+Die Einstellungen von Hermes und vom Ersatz stehen in `scripts/last/nachbau-einstellungen.mjs`, alle Schlüssel sind erfunden. Der Exit-Code sagt nur, ob gemessen wurde, nicht ob das Ergebnis gut ist.
 
 ## Art `grenzen`
 
@@ -103,7 +115,6 @@ Scheitert erst das Lesen nach dem Lauf, steht `Datenbankabfragen nicht gemessen:
 Der Workflow `bestand` (`.github/workflows/bestand.yml`) füllt die Staging-Datenbank mit Testkunden samt Anrufverlauf. Stufen, Anrufe je Kunde, Gesprächsdauer, Gleichzeitigkeit und Größengrenze stehen in `scripts/last/bestand-stufen.mjs`; Testkunden tragen die E-Mail `k6-bestand-<laufende Nummer>@last.invalid` (Quelle: `bestandEmail` in `scripts/last/kundenweg.js`). Er braucht diese Werte:
 
 - Die Speichergröße der Staging-Datenbank (`STAGING_SPEICHER_BYTES`) muss der im Render-Dashboard entsprechen; der Bestand legt bis 80 % davon an.
-- Am Ersatz `ERSATZ_GESPRAECH_MS` höchstens `GESPRAECH_MS_HOECHSTENS` (Quelle: `scripts/last/bestand-stufen.mjs`); sonst bricht das Anlegen mit `gespraech_zu_lang` ab. Vor einem Lauf A–C wieder den Standard setzen (Quelle: `scripts/ersatz/einstellungen.mjs`, `server.mjs`).
 - In `staging-last` `MAX_NUMBERS` mindestens die Kunden der Stufe und `MAX_NUMBERS_PER_TENANT` (Quelle: `src/konfiguration/rohwerte-provisioning.ts`), `MAX_CALLS_PER_HOUR` (Quelle: `src/konfiguration/rohwerte-safety.ts`) mindestens die Anrufe je Kunde, `MINUTEN_STARTER` für diese Anrufe, und die Drosseln `RATE_LIMIT_PER_MIN` und `LOGIN_RATE_LIMIT_PER_MIN` passend zur Gleichzeitigkeit `GLEICHZEITIG` (Quelle: `scripts/last/bestand-stufen.mjs`).
 - In `staging-last` `RETENTION_DAYS=0` (Quelle: `src/konfiguration/rohwerte-privacy.ts`): Sonst löscht Hermes beendete Anrufe nach Ablauf der Frist, und ein fertiger Bestand gilt als halb angelegt.
 - Das Secret `STAGING_DATENBANK_URL`: die externe Adresse der Datenbank von `staging-last` (im Render-Dashboard „External Database URL“, nicht die interne `DATABASE_URL`, die ein GitHub-Runner nicht erreicht), mit `?sslmode=require`; ohne verifizierte TLS-Verbindung öffnet das Skript sie nicht. Sie erscheint in keiner Ausgabe.
@@ -173,10 +184,11 @@ Die festen Fassungen liegen unter `test/last/anbieter-beschreibungen/`; Quelle u
 
 | Feld | Bedeutung |
 |---|---|
-| `cpu` | CPU-Last des Ersatzes in Prozent aller Kerne, gemessen über das letzte Zeitfenster; dauerhaft hoch heißt, der Dienst ist zu klein |
+| `cpu` | CPU-Last des Ersatzes in Prozent der CPU aus `cpuAnzahl`, gemessen über das letzte Zeitfenster; dauerhaft hoch heißt, der Dienst ist zu klein |
+| `cpuAnzahl` | CPU, die der Ersatz hat, auch unter 1: `RENDER_CPU_COUNT` (setzt Render selbst), ohne gültigen Wert die Kerne des Rechners |
 | `offeneAnfragen` | gerade offene Anfragen, die Status-Abfrage eingeschlossen |
-| `fehlerquote` | wirksamer Anteil erfundener Fehler in Prozent; Staging-Lastlauf und Anlegen des Bestands starten nur bei 0 |
-| `rueckfrageAnteil` | wirksamer Anteil der Anrufe mit Rückfrage in Prozent (`ERSATZ_RUECKFRAGE_ANTEIL`); der Staging-Lastlauf startet nur, wenn er `ANTEILE.rueckfrageProzent` (Quelle: `scripts/last/arten.mjs`) gleicht |
+| `fehlerquote` | wirksamer Anteil erfundener Fehler in Prozent |
+| `rueckfrageAnteil` | wirksamer Anteil der Anrufe mit Rückfrage in Prozent |
 | `gespraechMs` | wirksame mittlere Gesprächsdauer |
 | `commit` | Commit, mit dem der Ersatz läuft (bei Render aus `RENDER_GIT_COMMIT`), sonst leer |
 | `unbekanntePfade` | Pfade, die der Ersatz nicht kennt (Antwort `501`); nach einem Smoke-Lauf soll die Liste leer sein |

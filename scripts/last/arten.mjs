@@ -1,3 +1,5 @@
+import { GESPRAECH_MS_HOECHSTENS } from "./bestand-stufen.mjs";
+
 export const ART_KURZ = "kurz";
 export const ART_STRESS = "stress";
 export const STUFE_DAUER = "3m";
@@ -26,6 +28,9 @@ export const KUNDEN_GRENZEN = Object.freeze(["stundenlimit", "ziel_limit", "glei
 const NEUKUNDEN_PROZENT_ANNAHME_OHNE_NUTZUNGSDATEN = 5;
 export const ANTEILE = Object.freeze({ neukundenProzent: NEUKUNDEN_PROZENT_ANNAHME_OHNE_NUTZUNGSDATEN, eingehendProzent: 20, rueckfrageProzent: 10, webBesucheJeKundeJe10Min: 1 });
 
+export const ERSATZ_WERTE_LASTLAUF = Object.freeze({ fehlerquote: 0, rueckfrageAnteil: ANTEILE.rueckfrageProzent, gespraechMs: 50_000 });
+export const ERSATZ_WERTE_BESTAND = Object.freeze({ ...ERSATZ_WERTE_LASTLAUF, gespraechMs: GESPRAECH_MS_HOECHSTENS });
+
 const KUNDE = "kunde";
 const WEB = "web";
 const NEUKUNDEN = "neukunden";
@@ -50,11 +55,13 @@ const KONSTANT = Object.freeze({
   dauer: { rate: 4, duration: "120m" },
   ausfall: { rate: 4, duration: "35m" },
   grenzen: { rate: 4, duration: "30m" },
+  vergleich: { rate: 30, duration: "2m" },
 });
 
 const ANRUF_PROFILE = Object.freeze({
   ausfall: Object.freeze({ gespraechMs: 150000, anrufFristMs: 240000, belege: true }),
   grenzen: Object.freeze({ grenzen: true }),
+  vergleich: Object.freeze({ gespraechMs: 5000 }),
 });
 
 const MINUTE_MS = 60_000;

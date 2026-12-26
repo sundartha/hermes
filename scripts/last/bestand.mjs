@@ -2,10 +2,11 @@ import { appendFileSync } from "node:fs";
 import { env } from "node:process";
 import { pathToFileURL } from "node:url";
 
+import { ERSATZ_WERTE_BESTAND } from "./arten.mjs";
 import { laufeMitDateien } from "./lauf.mjs";
 import { oeffneBestandDatenbank } from "./bestand-datenbank.mjs";
-import { GESPRAECH_MS_HOECHSTENS, GROESSE_GRENZE_BYTES, sollAnrufe, STUFEN, teileVon, vorigeStufe } from "./bestand-stufen.mjs";
-import { leseErsatzUrsprung, pruefeErsatzStatus, pruefeLoginAmErsatz, pruefeStand, pruefeTelefonie } from "./staging.mjs";
+import { GROESSE_GRENZE_BYTES, sollAnrufe, STUFEN, teileVon, vorigeStufe } from "./bestand-stufen.mjs";
+import { leseErsatzUrsprung, pruefeLoginAmErsatz, pruefeStand, pruefeTelefonie, stelleErsatzEin } from "./staging.mjs";
 import { abbruch, fuehreAusWennErlaubt, STAGING_ADRESSE } from "./ziel.mjs";
 
 const UMGEBUNG_STAGING = "staging";
@@ -48,11 +49,6 @@ function leseZahl(umgebung, name) {
   return wert;
 }
 
-async function pruefeGespraech(abfrage, ersatz) {
-  const status = await pruefeErsatzStatus({ abfrage, ersatz });
-  if (!(status.gespraechMs <= GESPRAECH_MS_HOECHSTENS)) abbruch("gespraech_zu_lang");
-}
-
 async function mitDatenbank(oeffne, adresse, arbeit) {
   const datenbank = await oeffne(adresse);
   try {
@@ -80,7 +76,6 @@ function vorbereiten(stufe, kontext) {
   return fuehreAusWennErlaubt(kontext.adresse, UMGEBUNG_STAGING, async (basis) => {
     await pruefeStand({ abfrage: kontext.abfrage, basis, commit: werte.commit });
     await pruefeTelefonie({ abfrage: kontext.abfrage, basis, statusToken: werte.statusToken });
-    await pruefeGespraech(kontext.abfrage, ersatz);
     await pruefeLoginAmErsatz({ abfrage: kontext.abfrage, basis, ersatz });
     return mitDatenbank(kontext.oeffneDatenbank, werte.datenbank, async (datenbank) => {
       const bestand = await datenbank.zaehleBestand();
@@ -101,7 +96,7 @@ function teil(stufe, kontext) {
   if (eintrag === undefined) abbruch("teil_unbekannt");
   return fuehreAusWennErlaubt(kontext.adresse, UMGEBUNG_STAGING, async (basis) => {
     await pruefeTelefonie({ abfrage: kontext.abfrage, basis, statusToken: werte.statusToken });
-    await pruefeGespraech(kontext.abfrage, ersatz);
+    await stelleErsatzEin({ abfrage: kontext.abfrage, ersatz, zugang: werte.ersatzZugang, werte: ERSATZ_WERTE_BESTAND });
     const groesse = await mitDatenbank(kontext.oeffneDatenbank, werte.datenbank, (datenbank) => datenbank.groesse());
     if (groesse >= GROESSE_GRENZE_BYTES) abbruch("groessengrenze");
     const { kundenAb, kunden } = eintrag;

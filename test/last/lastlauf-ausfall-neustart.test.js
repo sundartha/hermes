@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { meldeLauf } from "../../scripts/last/staging.mjs";
 import { STAGING_DIENST } from "../../scripts/last/ziel.mjs";
+import { kenntDenWegNicht } from "./ersatz-attrappe.js";
 import {
   ALTE_INSTANZ,
   baueWelt,
@@ -239,7 +240,7 @@ const ABBRUECHE = [
   ["Render den Dienst nicht kennt", { dienstFehlt: true }, {}, /Staging-Lastlauf abgebrochen: render_dienst_unerwartet/],
   ["Auto-Deploy auf commit steht", { dienst: { autoDeploy: "yes", autoDeployTrigger: "commit" } }, {}, /Staging-Lastlauf abgebrochen: autodeploy_an/],
   ["Auto-Deploy auf checksPass steht", { dienst: { autoDeploy: "yes", autoDeployTrigger: "checksPass" } }, {}, /Staging-Lastlauf abgebrochen: autodeploy_an/],
-  ["der Ersatz 2 Prozent Fehler erfindet", { fehlerquote: 2 }, {}, /Staging-Lastlauf abgebrochen: ersatz_fehlerquote/],
+  ["der Ersatz das Setzen der Werte nicht kennt", { ersatz: { setzen: kenntDenWegNicht } }, {}, /Staging-Lastlauf abgebrochen: ersatz_veraltet: /],
   ["Render den Auto-Deploy nicht nennt", { dienst: { autoDeployTrigger: undefined } }, {}, /Staging-Lastlauf abgebrochen: autodeploy_an/],
 ];
 
