@@ -6,7 +6,7 @@ import { zeileBauen } from "../../tools/deploy-weg/ausgabe.mjs";
 import { statusBeobachter } from "../../tools/deploy-weg/deploy.mjs";
 import { renderKonto, renderZugang } from "../../tools/deploy-weg/netz.mjs";
 import { abwarten, ECHTE_UHR, STAGING_TAKTE, wiederholenBisFrist } from "../../tools/deploy-weg/takt.mjs";
-import { LASTMODUS_ARTEN } from "./arten.mjs";
+import { STAGING_ARTEN } from "./arten.mjs";
 import { beendeMitErgebnis } from "./ergebnis-datei.mjs";
 import { abweichendeWerte, lastmodusAmDienst, normalmodusAmDienst } from "./soll.mjs";
 import { beauftrage, bringeErsatzAufStand, DIENST_STAGING, leseInstanz, leseVorabKontext, leseZugaenge, ZUGAENGE } from "./vorab.mjs";
@@ -29,7 +29,7 @@ const AUFRUF = "Aufruf: ART=<art> node scripts/last/modus.mjs last oder node scr
 function leseSoll(modus, art) {
   if (modus === NORMAL) return normalmodusAmDienst();
   if (modus !== LAST) abbruch("modus_unbekannt", AUFRUF);
-  if (!LASTMODUS_ARTEN.includes(art)) abbruch("art_unbekannt", `ART muss eine dieser Arten sein: ${LASTMODUS_ARTEN.join(", ")}.`);
+  if (!STAGING_ARTEN.includes(art)) abbruch("art_unbekannt", `ART muss eine dieser Arten sein: ${STAGING_ARTEN.join(", ")}.`);
   return lastmodusAmDienst(art);
 }
 

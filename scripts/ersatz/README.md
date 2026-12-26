@@ -175,7 +175,7 @@ Auf der Seite jedes Jobs steht der Verlauf (`scripts/last/verlauf.mjs`): jede Ke
 
 Am Ende steht auf der Seite des Laufs eine Tabelle: je Art Urteil, Fehlerquote, verlorene Anrufe, die Route mit dem höchsten Anteil an ihrem Budget und der Link zum Job, darunter die Gründe (`scripts/last/reihe-zusammenfassung.mjs`). `grün` steht dort nur, wenn Job und Ergebnis grün sind. `abgebrochen` heißt, dass es kein Ergebnis gibt, `nicht gestartet`, dass die Reihe vorher endete. Unter „Verlauf“ steht je Art mit Ergebnis, welche Kennzahlen gegenüber den letzten Läufen auffällig oder schlechter sind, sonst das Urteil des Verlaufs oder dass er fehlt. Die Zusammenfassung ändert die Farbe des Laufs nicht.
 
-Die Reihe belegt Staging vom ersten bis zum letzten Job (Gruppe `staging-belegt`) und wartet selbst, bis es frei ist. So lange warten Deploys, der Bestand und der Nachtlauf von „staging“; Better Stack kann den Nachtlauf dann als ausbleibend melden. `voll` dauert rund 5 Stunden, nach den Fristen der Jobs höchstens etwa 14. Auch eine Freigabe für die Produktion wartet, weil sie einen grünen Lauf von „staging“ braucht: Ist sie dringend, die Reihe abbrechen, danach läuft der wartende Ablauf. Ein Vergleich wartet nie auf Staging.
+Die Reihe belegt Staging vom ersten bis zum letzten Job (Gruppe `staging-belegt`) und wartet selbst, bis es frei ist. So lange warten Deploys, der Bestand und der Nachtlauf von „staging“; Better Stack kann den Nachtlauf dann als ausbleibend melden. `voll` dauert rund 6 Stunden, nach den Fristen der Jobs höchstens etwa 16,5. Auch eine Freigabe für die Produktion wartet, weil sie einen grünen Lauf von „staging“ braucht: Ist sie dringend, die Reihe abbrechen, danach läuft der wartende Ablauf. Ein Vergleich wartet nie auf Staging.
 
 Jede Art stellt Staging vor ihrer Last selbst in ihren Lastmodus (siehe „Soll je Art“). Stimmt er schon, wird nichts geändert und nicht ausgeliefert. Scheitert das Umstellen, startet keine Last, und der Grund steht als Abbruch der Art in der Zusammenfassung. Auch „Re-run failed jobs“ stellt deshalb selbst wieder um.
 
@@ -208,7 +208,7 @@ Die Art prüft die Grenzen je Kunde und braucht diese Werte. Die ersten drei Pun
 
 ## Art `aufraeumen`
 
-Die Art lässt 5 % der Anfragen an die Anbieter scheitern und prüft danach in der Datenbank, ob trotzdem jeder Anruf endet und ein Ergebnis bekommt, jeder Leitungsplatz frei wird und die gebuchten Minuten stimmen. Antwortzeiten, Fehlerquote und verlorene Anrufe stehen im Ergebnis, machen den Lauf aber nicht rot. Sie läuft über `ART=aufraeumen` und ist noch in keinem Ablauf wählbar. Deshalb vorher `ART=aufraeumen node scripts/last/modus.mjs last` starten, danach `node scripts/last/modus.mjs normal`.
+Die Art lässt 5 % der Anfragen an die Anbieter scheitern und prüft danach in der Datenbank, ob trotzdem jeder Anruf endet und ein Ergebnis bekommt, jeder Leitungsplatz frei wird und die gebuchten Minuten stimmen. Antwortzeiten, Fehlerquote und verlorene Anrufe stehen im Ergebnis, machen den Lauf aber nicht rot.
 
 Nach der Last sieht der Lauf jede Minute nach, höchstens 45 Minuten lang, und nur bei den Kunden dieses Laufs (`scripts/last/aufraeumen.mjs`). Rot ist er, wenn
 
