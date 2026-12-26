@@ -71,25 +71,25 @@ async function rufeAn({ srv, anbieter }, { id, subject, ziel }) {
     anruf: bestand.calls.find((call) => call.to === ziel),
     nummer: bestand.numbers.find((number) => number.tenantId === id),
     wahlen: anbieter.waehlaufrufe.filter((wahl) => wahl.to === ziel),
-    registrierungen: anbieter.anfragen.slice(vorher.anfragen).filter(({ methode, pfad }) => methode !== "GET" && pfad.startsWith(REGISTRIERUNGEN_PFAD)),
+    registrierungsanfragen: anbieter.anfragen.slice(vorher.anfragen).filter(({ pfad }) => pfad === REGISTRIERUNGEN_PFAD),
     gesendet: anbieter.rohkoerper.slice(vorher.koerper).join("\n"),
   };
 }
 
-function gehtVonEigenerNummerAus({ status, koerper, anruf, wahlen, registrierungen, gesendet }) {
+function gehtVonEigenerNummerAus({ status, koerper, anruf, wahlen, registrierungsanfragen, gesendet }) {
   assert.equal(status, HTTP_OK, JSON.stringify(koerper));
   assert.deepEqual(wahlen.map((wahl) => wahl.from), [MIT_REGISTRIERUNG.nummer], "genau eine Wahl, von der eigenen Nummer");
   assert.equal(anruf.from, MIT_REGISTRIERUNG.nummer);
   assert.ok(!gesendet.includes(GLOBALE_REGISTRIERUNG), "die globale Ersatznummer ging an einen Anbieter");
-  assert.deepEqual(registrierungen, [], "die Nummer wurde erneut registriert");
+  assert.deepEqual(registrierungsanfragen, [], "der Anruf hat die Nummer erneut registrieren wollen");
 }
 
-function wirdOhneAnbieterAbgelehnt({ status, anruf, nummer, wahlen, registrierungen, gesendet }) {
+function wirdOhneAnbieterAbgelehnt({ status, anruf, nummer, wahlen, registrierungsanfragen, gesendet }) {
   assert.equal(status, HTTP_CONFLICT);
   assert.deepEqual(wahlen, [], "trotz Ablehnung gewählt");
   assert.ok(!gesendet.includes(GLOBALE_REGISTRIERUNG), "die globale Ersatznummer ging an einen Anbieter");
   assert.ok(!gesendet.includes(MIT_REGISTRIERUNG.nummer), "die Nummer eines anderen Kunden ging an einen Anbieter");
-  assert.deepEqual(registrierungen, [], "beim Anruf wurde eine Registrierung angelegt");
+  assert.deepEqual(registrierungsanfragen, [], "der Anruf hat die fehlende Registrierung nachholen wollen");
   assert.ok(!nummer.providerAgentPhoneNumberId, "die Nummer gilt jetzt als registriert");
   assert.equal(anruf.status, "failed");
   assert.equal(anruf.failureReason, "not-placed:keine_eigene_registrierung");
