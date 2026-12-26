@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 
-import { AENDERUNG_KANAL, postgresAenderungen } from "../anrufe/hermes-mit-postgres.js";
+import { entfernePostgresAenderungen, postgresAenderungen } from "../anrufe/hermes-mit-postgres.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { ZUGANGS_KOPF } from "./ersatz-starten.js";
 import { bezahleUeberStripe, HTTP_OK, KURZE_GESPRAECHE, meldeBeiHermesAn, meldeMcpClientAn, rufeAnBisErgebnis, warteAufNummer, zustand } from "./kundenweg-gegen-ersatz.js";
 
@@ -25,7 +25,7 @@ async function mitAenderungen(t, datenbank, arbeit) {
     return await arbeit({ quellen: [quelle] });
   } finally {
     await quelle.schliessen();
-    await mitVerbindung(datenbank, (verbindung) => verbindung.query(`DROP FUNCTION ${AENDERUNG_KANAL}() CASCADE`));
+    await entfernePostgresAenderungen(datenbank);
   }
 }
 
