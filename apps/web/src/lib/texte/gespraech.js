@@ -2,6 +2,8 @@ export default {
   en: {
     "ruf.annehmen": "Answer call",
     "ruf.auflegen": "Hang up",
+    "ruf.stumm": "Mute",
+    "ruf.duStumm": "You’re muted",
     "ruf.verbindet": "connecting …",
     "ruf.hoert": "Hermes is listening",
     "ruf.spricht": "Hermes is speaking",
@@ -20,6 +22,8 @@ export default {
   de: {
     "ruf.annehmen": "Anruf annehmen",
     "ruf.auflegen": "Auflegen",
+    "ruf.stumm": "Stumm",
+    "ruf.duStumm": "Du bist stumm",
     "ruf.verbindet": "verbindet …",
     "ruf.hoert": "Hermes hört zu",
     "ruf.spricht": "Hermes spricht",
