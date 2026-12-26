@@ -152,11 +152,14 @@ test("Kriterium 2: Status failed löscht das Transkript beim Abschluss", { timeo
   });
 });
 
-test("Kriterium 2: Status cancelled löscht das Transkript beim Abschluss", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Kriterium 2: Status cancelled löscht das Transkript, sobald ElevenLabs das Gespräch abgeschlossen hat, nicht schon beim Abbruch", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitServerAufPglite({}, async ({ srv, el }) => {
     el.setzeAntwort(null);
     const antwort = await request("POST", `${srv.localUrl}/api/calls/${ID}/cancel`);
     assert.equal(antwort.status, HTTP_OK);
+    const gemeldet = await speicherBis(t, srv, hatBenachrichtigung);
+    assert.equal(anrufIn(gemeldet).transcript.length, SERVER_ZEILEN.length, "bis zum Ergebnis bleibt das Transkript für die Auswertung");
+    el.setzeAntwort(gespraech("failed", SERVER_ZEILEN));
     const stand = await speicherBis(t, srv, istGeleert);
     assert.equal(anrufIn(stand).status, "cancelled");
   });

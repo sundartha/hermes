@@ -2,7 +2,6 @@ import type { setzeHoechstdauerAbAbheben } from "../billing/eingang.ts";
 import type { MinutenJeTarif } from "../konfiguration/minuten-je-tarif.ts";
 import type { Endespeicher } from "./anruf-abschluss.ts";
 import type { MeldeErledigt } from "./ende-anspruch.ts";
-import type { hangUpForCall } from "./call-termination.ts";
 import type { LeitungAuflegen } from "./leitung-auflegen.ts";
 import type { vermerkeUebergabeGescheitert } from "./inbound-uebergabe-gescheitert.ts";
 import type { Bein, VorspannZustand, makeVorspannBruecke } from "./vorspann-bruecke.ts";
@@ -114,8 +113,6 @@ export interface ZustandsAblage {
 
 export type Uebergabe = Parameters<typeof vermerkeUebergabeGescheitert>[1]["inboundBridges"];
 
-export type Ergebnisabruf = Parameters<typeof hangUpForCall>[0]["awaitAndPersistInboundElResult"];
-
 export type Abhaengigkeiten = Omit<Behandlung, "voiceControl" | "store" | "logFehler" | "call" | "beiAufgelegt" | "ereignis" | "vomElBein" | "now"> & {
   voiceControl: (provider: string | undefined) => Steuerung;
   store: Speicher;
@@ -125,7 +122,6 @@ export type Abhaengigkeiten = Omit<Behandlung, "voiceControl" | "store" | "logFe
   inboundBridges: Uebergabe;
   auflegen: LeitungAuflegen;
   ausgehendGesperrt: () => boolean | Promise<boolean>;
-  awaitAndPersistInboundElResult: Ergebnisabruf;
   now: () => number;
 };
 

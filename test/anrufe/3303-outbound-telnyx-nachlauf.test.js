@@ -150,7 +150,8 @@ test("3303-K10: cancel_call auf einen gebundenen Auftrag -> Telnyx-Leitung 1x be
     el.setzeAntwort(GESPRAECH_FERTIG);
     const res = await abrufMitFrist(`${srv.localUrl}/api/calls/${id}/cancel`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
     assert.deepEqual(await res.json(), { status: "cancelled" });
-    const stand = await srv.warteBis(t, abgeschlossen(srv, [id]));
+    await srv.warteBis(t, abgeschlossen(srv, [id]));
+    const stand = await srv.warteBis(t, geschlossenUndAbgerechnet(srv, id));
     assert.equal(anrufIn(stand, id).status, "cancelled");
     assert.equal(telnyx.requests.filter((anfrage) => anfrage.method === "POST" && anfrage.path.endsWith(`/Calls/v3:${id}`)).length, EINMAL);
     assert.equal(el.deletes().length, 0);

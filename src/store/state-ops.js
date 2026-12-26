@@ -411,7 +411,7 @@ export function recordActualSender(state, callId, { e164, source }) {
 export function recordProviderCallResult(state, callId, { summary, objectiveAchieved }) {
   const call = getCall(state, callId);
   if (!call) return { call: null, changed: false };
-  setzeZusammenfassung(state, callId, summary ? entferneKlammern(summary) : summary);
+  if (summary !== undefined) setzeZusammenfassung(state, callId, summary ? entferneKlammern(summary) : summary);
   call.objectiveAchieved = objectiveAchieved;
   return { call, changed: true };
 }

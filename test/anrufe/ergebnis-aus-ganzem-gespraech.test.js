@@ -1,146 +1,19 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
-import { OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
-import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
+import { FERTIG, GESCHEITERT, NICHT_MEHR_DA, OHNE_GESPROCHENE_ZEILE, TEXT_VON_ELEVENLABS, folgenVon, werkzeug } from "./gespraech-nach-auflegen.js";
+import { MINUTE_MS } from "./transkript-lauf-hilfen.js";
 import {
-  AUFGABE, FERTIG, GESCHEITERT, NICHT_MEHR_DA, OHNE_GESPROCHENE_ZEILE, TEXT_VON_ELEVENLABS, ZUSAMMENFASSUNG,
-  beideLeitungenAufgelegt, folgenVon, legeVerbundenenAnrufAn, letzteZeile, starteModell, starteTelnyxUndGespraeche, umgebungNachAuflegen, werkzeug,
-} from "./gespraech-nach-auflegen.js";
-import { ANRUF_ANLEGEN_SQL, MINUTENTAKT_AUF_SIGNAL, MINUTE_MS, ZEILE_ANLEGEN_SQL, starteMinutenlauf } from "./transkript-lauf-hilfen.js";
-import { transkriptGeschlossen } from "./transkript-protokoll.js";
+  ABSTAND_MS, SEKUNDE_MS,
+  aufgelegt, ergebnisDa, ergebnisVon, erwarteErgebnisAusGanzemGespraech, erwarteKeineAuswertungMoeglich, erwarteNochOffen, gefragtOhneErgebnis, kostenzeilen, minutenlauf, starteWelt, warte,
+} from "./welt-nach-auflegen.js";
 
 const START = { timeout: 120_000 };
 const GRENZE = { timeout: 60_000 };
-const HTTP_OK = 200;
-const BETREIBER = seedCall().tenantId;
-const TAKT_MS = 50;
-const ABSTAND_MS = 1_000;
-const SEKUNDE_MS = 1_000;
 const WARTEZEIT_MS = 600 * SEKUNDE_MS;
 const KURZ_VOR_ABLAUF_MS = 590 * SEKUNDE_MS;
 const ZWEITER_VERSUCH_NACH_MS = 5 * MINUTE_MS + SEKUNDE_MS;
 const DRITTER_VERSUCH_NACH_MS = 30 * MINUTE_MS + SEKUNDE_MS;
-const KOSTENLAUF_AB_MS = 2 * MINUTE_MS;
-
-const NAECHSTE_ABFRAGE_SQL = `SELECT (extract(epoch FROM faellig_um) * 1000)::float8 AS ms FROM anruf_frist WHERE call_id = $1 AND art = 'abfrage'`;
-const KOSTEN_SQL = "SELECT count(*)::int AS anzahl FROM anruf_kosten WHERE call_id = $1";
-const SCHEITERN_SQL = "UPDATE call SET status = 'failed', ended_at = $2 WHERE id = $1";
-
-async function starteWelt({ allowSummaries = true, uhrVorMs = 0 } = {}) {
-  const anbieter = await starteTelnyxUndGespraeche();
-  const modell = await starteModell();
-  const signer = makeTelnyxSigner();
-  const schliesse = async () => {
-    await anbieter.close();
-    await modell.close();
-  };
-  try {
-    const srv = await starteHermesAufPglite({
-      env: { ...umgebungNachAuflegen({ anbieter, modell, signer, taktMs: TAKT_MS, pollMs: ABSTAND_MS }), ...MINUTENTAKT_AUF_SIGNAL },
-      seed: seedState({
-        settings: { allowSummaries },
-        tenants: [{ id: BETREIBER, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }],
-      }),
-    });
-    const neu = {
-      srv, anbieter, modell, signer,
-      jetztMs: nowSeconds() * SEKUNDE_MS - uhrVorMs,
-      zeugen: 0,
-      async vergehen(ms) {
-        this.jetztMs += ms;
-        await stelleUhr(this);
-      },
-      neuerZeuge() {
-        this.zeugen += 1;
-        return `call_zeuge_${this.zeugen}`;
-      },
-      async stop() {
-        await this.srv.stop();
-        await schliesse();
-      },
-    };
-    await stelleUhr(neu);
-    return neu;
-  } catch (fehler) {
-    await schliesse();
-    throw fehler;
-  }
-}
-
-const stelleUhr = ({ srv, jetztMs }) => srv.uhr.stellen(new Date(jetztMs).toISOString());
-
-const warte = (t, { srv, anbieter, modell }, { worauf, bis }) =>
-  warteAuf(() => worauf, (signal) => srv.warteBis({ signal }, bis, [anbieter.ereignisse, modell.ereignisse]), t.signal);
-
-async function aufgelegt(t, welt, callId) {
-  const { srv, signer, jetztMs } = welt;
-  await legeVerbundenenAnrufAn(srv.sql, { callId, tenantId: BETREIBER, jetztMs });
-  assert.deepEqual(await beideLeitungenAufgelegt([srv, srv], { callId, signer, jetztMs }), [HTTP_OK, HTTP_OK]);
-  return callId;
-}
-
-async function gefragtOhneErgebnis(t, welt, callId) {
-  const { srv, modell, jetztMs } = welt;
-  await warte(t, welt, { worauf: `${callId} ist aufgelegt und noch ohne Ergebnis, also muss Hermes ElevenLabs weiter nach dem Gespräch fragen`, bis: async () => {
-    const { rows } = await srv.sql(NAECHSTE_ABFRAGE_SQL, [callId]);
-    return modell.aufrufe(callId).length > 0 || rows[0]?.ms === jetztMs + ABSTAND_MS;
-  } });
-  assert.equal(modell.aufrufe(callId).length, 0, "ElevenLabs hat das Gespräch noch nicht fertig, also darf Hermes es noch nicht bewerten");
-}
-
-const ergebnisVon = ({ srv }, callId) => werkzeug(srv, "get_call_result", { call_id: callId });
-
-const ergebnisDa = (t, welt, callId) =>
-  warte(t, welt, { worauf: `get_call_result sagt für ${callId} nicht mehr, dass das Ergebnis noch kommt (result_pending: false)`, bis: async () => {
-    const ergebnis = await ergebnisVon(welt, callId);
-    return ergebnis.result_pending === false && ergebnis;
-  } });
-
-async function erwarteNochOffen(welt, callId) {
-  const { status, failure_reason: grund } = await werkzeug(welt.srv, "get_call_status", { call_id: callId });
-  assert.deepEqual({ status, grund }, { status: "completed", grund: null });
-  const { result_pending, result_summary, result_state, result_reason } = await ergebnisVon(welt, callId);
-  assert.deepEqual(
-    { result_pending, result_summary, result_state, result_reason },
-    { result_pending: true, result_summary: null, result_state: "unconfirmed", result_reason: null },
-    "solange das Gespräch nicht fertig ist, sagt Hermes, dass das Ergebnis noch kommt, und urteilt nicht aus der Begrüßung",
-  );
-  assert.deepEqual((await folgenVon(welt.srv.sql, callId)).meldungen, []);
-}
-
-async function erwarteErgebnisAusGanzemGespraech(t, welt, { callId, modellaufrufe = 1 }) {
-  const ergebnis = await ergebnisDa(t, welt, callId);
-  assert.equal(ergebnis.result_summary, ZUSAMMENFASSUNG);
-  await warte(t, welt, { worauf: `Meldung an den Kunden über das Ergebnis von ${callId}`, bis: async () => {
-    const { meldungen: bisher } = await folgenVon(welt.srv.sql, callId);
-    return bisher.length > 0;
-  } });
-  const aufrufe = welt.modell.aufrufe(callId);
-  assert.equal(aufrufe.length, modellaufrufe, "Zahl der bezahlten Bewertungen");
-  for (const aufruf of aufrufe) assert.ok(aufruf.includes(letzteZeile(callId)), "bewertet wird das ganze Gespräch bis zur letzten Zeile");
-  const { meldungen, aufgaben, zeilen } = await folgenVon(welt.srv.sql, callId);
-  assert.equal(meldungen.length, 1, `genau eine Meldung: ${JSON.stringify(meldungen)}`);
-  assert.ok(meldungen[0].includes(ZUSAMMENFASSUNG), meldungen[0]);
-  assert.deepEqual(aufgaben, [AUFGABE]);
-  assert.equal(zeilen, 0, "nach dem Ergebnis ist das Transkript gelöscht");
-}
-
-async function erwarteKeineAuswertungMoeglich(t, welt, { callId, modellaufrufe = 0 }) {
-  const ergebnis = await ergebnisDa(t, welt, callId);
-  assert.deepEqual(
-    { summary: ergebnis.result_summary, state: ergebnis.result_state, grund: ergebnis.result_reason },
-    { summary: null, state: "unconfirmed", grund: null },
-    "ohne Auswertung gibt es kein Urteil, auch nicht „nur Telefonmenü“ aus der Begrüßung",
-  );
-  const { status, failure_reason: grund } = await werkzeug(welt.srv, "get_call_status", { call_id: callId });
-  assert.deepEqual({ status, grund }, { status: "completed", grund: null }, "das Gespräch hat stattgefunden und gilt nicht als gescheitert");
-  assert.equal(welt.modell.aufrufe(callId).length, modellaufrufe);
-  const { meldungen, zeilen } = await folgenVon(welt.srv.sql, callId);
-  assert.deepEqual(meldungen, []);
-  assert.equal(zeilen, 0, "das Transkript ist gelöscht");
-}
 
 const anfragenZu = ({ modell }, callId) => modell.aufrufe(callId).length;
 
@@ -148,22 +21,6 @@ async function bewertungGescheitert(t, welt, { callId, aufrufe }) {
   await warte(t, welt, { worauf: `${aufrufe}. Versuch, ${callId} zu bewerten`, bis: () => anfragenZu(welt, callId) >= aufrufe });
   await erwarteNochOffen(welt, callId);
   assert.equal(anfragenZu(welt, callId), aufrufe);
-}
-
-async function minutenlauf(t, welt) {
-  const { srv, jetztMs } = welt;
-  const zeuge = welt.neuerZeuge();
-  const vor = (ms) => new Date(jetztMs - ms).toISOString();
-  await srv.sql(ANRUF_ANLEGEN_SQL, [zeuge, BETREIBER, vor(KOSTENLAUF_AB_MS + MINUTE_MS)]);
-  await srv.sql(ZEILE_ANLEGEN_SQL, [zeuge, BETREIBER, "agent", "Guten Tag.", vor(KOSTENLAUF_AB_MS + MINUTE_MS)]);
-  await srv.sql(SCHEITERN_SQL, [zeuge, vor(KOSTENLAUF_AB_MS)]);
-  starteMinutenlauf(srv);
-  await srv.warteBis(t, async () => (await kostenzeilen(srv, zeuge)) === 1 && transkriptGeschlossen(srv.sql, zeuge));
-}
-
-async function kostenzeilen(srv, callId) {
-  const { rows: [{ anzahl }] } = await srv.sql(KOSTEN_SQL, [callId]);
-  return anzahl;
 }
 
 let welt;
@@ -175,7 +32,7 @@ before(async () => {
 after(() => welt?.stop());
 
 test("melden beide Leitungen „aufgelegt“, bevor ElevenLabs das Gespräch fertig hat, wird nichts bewertet und nichts gemeldet, und get_call_result sagt, dass das Ergebnis noch kommt", GRENZE, async (t) => {
-  const id = await aufgelegt(t, welt, "call_noch_nicht_fertig");
+  const id = await aufgelegt(welt, "call_noch_nicht_fertig");
   await gefragtOhneErgebnis(t, welt, id);
   await welt.vergehen(ABSTAND_MS);
   await gefragtOhneErgebnis(t, welt, id);
@@ -187,7 +44,7 @@ for (const { fall, id, nachMs } of [
   { fall: "erst 60 Sekunden nach dem Auflegen", id: "call_fertig_nach_60_s", nachMs: 60 * SEKUNDE_MS },
 ])
   test(`hat ElevenLabs das Gespräch ${fall} fertig, entstehen aus dem ganzen Gespräch genau ein Ergebnis, eine Meldung und eine Aufgabe`, GRENZE, async (t) => {
-    await aufgelegt(t, welt, id);
+    await aufgelegt(welt, id);
     await gefragtOhneErgebnis(t, welt, id);
     welt.anbieter.gespraechIst(id, FERTIG);
     await welt.vergehen(nachMs);
@@ -195,7 +52,7 @@ for (const { fall, id, nachMs } of [
   });
 
 test("braucht ElevenLabs drei Minuten, bewertet auch der Lauf, der jede Minute fehlende Zusammenfassungen nachholt, das Gespräch nicht vorher", GRENZE, async (t) => {
-  const id = await aufgelegt(t, welt, "call_fertig_nach_3_min");
+  const id = await aufgelegt(welt, "call_fertig_nach_3_min");
   await gefragtOhneErgebnis(t, welt, id);
   await welt.vergehen(3 * MINUTE_MS);
   await gefragtOhneErgebnis(t, welt, id);
@@ -208,8 +65,8 @@ test("braucht ElevenLabs drei Minuten, bewertet auch der Lauf, der jede Minute f
 });
 
 test("hat ElevenLabs das Gespräch 600 Sekunden nach dem Auflegen nicht fertig, ist der Anruf beendet, ohne Auswertung und ohne Fehlermeldung; nach 590 Sekunden kommt das Ergebnis noch", GRENZE, async (t) => {
-  const id = await aufgelegt(t, welt, "call_nie_fertig");
-  const rechtzeitig = await aufgelegt(t, welt, "call_fertig_nach_590_s");
+  const id = await aufgelegt(welt, "call_nie_fertig");
+  const rechtzeitig = await aufgelegt(welt, "call_fertig_nach_590_s");
   for (const callId of [id, rechtzeitig]) await gefragtOhneErgebnis(t, welt, callId);
   await welt.vergehen(KURZ_VOR_ABLAUF_MS);
   for (const callId of [id, rechtzeitig]) {
@@ -230,7 +87,7 @@ for (const { fall, id, antwort } of [
 ])
   test(`meldet ElevenLabs ${fall}, steht sofort fest, dass keine Auswertung möglich ist`, GRENZE, async (t) => {
     welt.anbieter.gespraechIst(id, antwort);
-    await aufgelegt(t, welt, id);
+    await aufgelegt(welt, id);
     await erwarteKeineAuswertungMoeglich(t, welt, { callId: id });
   });
 
@@ -238,7 +95,7 @@ test("scheitert die erste Bewertung und ist das Gespräch danach bei ElevenLabs 
   const id = "call_zweiter_versuch";
   welt.anbieter.gespraechIst(id, FERTIG);
   welt.modell.stoere(id);
-  await aufgelegt(t, welt, id);
+  await aufgelegt(welt, id);
   await bewertungGescheitert(t, welt, { callId: id, aufrufe: 1 });
   welt.anbieter.gespraechIst(id, NICHT_MEHR_DA);
   welt.modell.behebe(id);
@@ -250,7 +107,7 @@ test("scheitert die Bewertung dreimal, wartet get_call_result nicht für immer, 
   const id = "call_bewertung_scheitert";
   welt.anbieter.gespraechIst(id, FERTIG);
   welt.modell.stoere(id);
-  await aufgelegt(t, welt, id);
+  await aufgelegt(welt, id);
   const erwarteKeinenTextVonElevenLabs = async () => {
     const liste = await werkzeug(welt.srv, "list_calls");
     assert.ok(JSON.stringify(liste).includes(id), "Vorbedingung: list_calls nennt den Anruf");
@@ -271,7 +128,7 @@ test("verlangt ElevenLabs, dass Hermes das Gespräch dort löscht, geschieht das
   for (const id of [mitErgebnis, ohneErgebnis]) {
     welt.anbieter.gespraechIst(id, FERTIG);
     welt.modell.stoere(id);
-    await aufgelegt(t, welt, id);
+    await aufgelegt(welt, id);
     await bewertungGescheitert(t, welt, { callId: id, aufrufe: 1 });
   }
   await welt.vergehen(3 * MINUTE_MS);
@@ -295,7 +152,7 @@ test("verlangt ElevenLabs, dass Hermes das Gespräch dort löscht, geschieht das
 test("startet Hermes zwischen dem Auflegen und dem fertigen Gespräch neu, entsteht das Ergebnis trotzdem", START, async (t) => {
   const eigene = await starteWelt();
   t.after(() => eigene.stop());
-  const id = await aufgelegt(t, eigene, "call_neustart");
+  const id = await aufgelegt(eigene, "call_neustart");
   await gefragtOhneErgebnis(t, eigene, id);
   eigene.srv = await eigene.srv.neustart();
   const vorher = eigene.anbieter.gefragt(id);
@@ -308,7 +165,7 @@ test("startet Hermes zwischen dem Auflegen und dem fertigen Gespräch neu, entst
 test("war Hermes nach dem Auflegen länger aus, als es auf ElevenLabs wartet, fragt es beim Start trotzdem zuerst nach und erstellt das Ergebnis", START, async (t) => {
   const eigene = await starteWelt({ uhrVorMs: 2 * WARTEZEIT_MS });
   t.after(() => eigene.stop());
-  const id = await aufgelegt(t, eigene, "call_lange_aus");
+  const id = await aufgelegt(eigene, "call_lange_aus");
   await gefragtOhneErgebnis(t, eigene, id);
   eigene.anbieter.gespraechIst(id, FERTIG);
   eigene.srv = await eigene.srv.neustart();
@@ -318,7 +175,7 @@ test("war Hermes nach dem Auflegen länger aus, als es auf ElevenLabs wartet, fr
 test("hat der Kunde Zusammenfassungen abgeschaltet, wird nichts bewertet, das Transkript gelöscht, und der Text von ElevenLabs erscheint nicht als Ergebnis", START, async (t) => {
   const eigene = await starteWelt({ allowSummaries: false });
   t.after(() => eigene.stop());
-  const id = await aufgelegt(t, eigene, "call_ohne_zusammenfassung");
+  const id = await aufgelegt(eigene, "call_ohne_zusammenfassung");
   await gefragtOhneErgebnis(t, eigene, id);
   await erwarteNochOffen(eigene, id);
   eigene.anbieter.gespraechIst(id, FERTIG);

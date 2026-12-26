@@ -57,6 +57,10 @@ const gespraech = (callId, felder) => ({
 export const LAEUFT_NOCH = (callId) => gespraech(callId, { status: "in-progress", transcript: gesprochen(callId).slice(0, 1) });
 export const FERTIG = (callId) => gespraech(callId, { status: "done", transcript: gesprochen(callId), analysis: { transcript_summary: TEXT_VON_ELEVENLABS } });
 export const OHNE_GESPROCHENE_ZEILE = (callId) => gespraech(callId, { status: "done", transcript: [], analysis: { transcript_summary: TEXT_VON_ELEVENLABS } });
+export const VON_SCHUTZREGEL_BEENDET = (callId) => {
+  const { status, rumpf } = FERTIG(callId);
+  return { status, rumpf: { ...rumpf, metadata: { ...rumpf.metadata, termination_reason: "Conversation was stopped because the 'Religion and Politics' guardrail was triggered" } } };
+};
 export const GESCHEITERT = (callId) => gespraech(callId, { status: "failed", transcript: gesprochen(callId).slice(0, 1) });
 export const NICHT_MEHR_DA = () => ({ status: HTTP_NICHT_GEFUNDEN, rumpf: { detail: { status: "not_found" } } });
 
@@ -81,7 +85,7 @@ export async function starteTelnyxUndGespraeche() {
     const callId = decodeURIComponent(kennung).replace(/^conv_/, "");
     anfragen.push({ methode: anfrage.method, callId });
     if (anfrage.method === "DELETE") return sende(antwort, { status: HTTP_OK, rumpf: {} });
-    return sende(antwort, (antworten.get(callId) ?? LAEUFT_NOCH)(callId));
+    return sende(antwort, await (antworten.get(callId) ?? LAEUFT_NOCH)(callId));
   });
   const zaehle = (methode, callId) => anfragen.filter((eintrag) => eintrag.methode === methode && eintrag.callId === callId).length;
   return {
@@ -165,7 +169,8 @@ export async function werkzeug(srv, name, argumente = {}) {
 }
 
 const FOLGEN_SQL = `SELECT
-    (SELECT COALESCE(json_agg(body), '[]') FROM notification WHERE call_id = $1) AS meldungen,
+    (SELECT COALESCE(json_agg(body ORDER BY seq), '[]') FROM notification WHERE call_id = $1) AS meldungen,
+    (SELECT COALESCE(json_agg(reason ORDER BY seq), '[]') FROM notification WHERE call_id = $1) AS gruende,
     (SELECT COALESCE(json_agg(text), '[]') FROM action_item WHERE call_id = $1) AS aufgaben,
     (SELECT count(*)::int FROM transcript_segment WHERE call_id = $1) AS zeilen`;
 
