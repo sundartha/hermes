@@ -9,7 +9,7 @@ import { BRIDGE_STATE, bridgeStateOf, istOutboundElProfil, uebergabeGescheitert 
 import { elevenlabsOutbound } from "../elevenlabs/registry.ts";
 import { messeAnrufEnde } from "../utils/betriebsmessung.ts";
 import { MS_PER_SECOND } from "../utils/timer.ts";
-import { maskiereLogText } from "../log-maske.ts";
+import { maskiereLogText } from "../sperrdaten/eingang.ts";
 import { ANRUF_AKTIV, anrufZustandVon } from "../begriffe/anruf-zustand.ts";
 import type { AlarmConfig } from "./outage-report.ts";
 

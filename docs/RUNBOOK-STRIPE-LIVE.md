@@ -131,11 +131,10 @@ Keys/Preise/Webhook bleiben stehen. Abos in Stripe laufen weiter.
 
 ## 10. (entfaellt)
 
-## 11. Kundenportal (Tarif, Karte, Rechnungen, Kündigung)
+## 11. „Dein Abo“ (Tarif, Karte, Rechnungen, Kündigung)
 
 Abo, Kündigung und Zahlungsmittel verwaltet der Kunde auf unserer Seite `/app/bezahlen`.
-Die Website verlinkt das Stripe-Kundenportal nicht mehr, sein Endpunkt
-`/api/self-service/billing/portal` besteht noch. Kündigen und Zurücknehmen kann Hermes selbst
+Ins Stripe-Kundenportal führt aus Hermes kein Weg mehr. Kündigen und Zurücknehmen kann Hermes selbst
 (`POST /api/self-service/billing/subscription/cancel` und `/resume`,
 `src/billing/abo-auftrag.ts`), den Betrag für den Wechsel zu Pro anzeigen
 (`GET /api/self-service/billing/subscription/upgrade-preview`,
@@ -160,9 +159,11 @@ vorgemerkten Starter und eine Kündigung auf, bei laufendem Starter erst nach de
 Zahlung. Auch er hebt eine Kündigung nur mit `liftsCancellation: true` auf, sonst antwortet
 Hermes 409 `cancellation_pending` und ändert bei Stripe nichts. Kommt derselbe Auftrag
 (gleiches `prorationDate`) noch einmal und Pro läuft schon, hebt er nur die Kündigung auf,
-die schon beim ersten Mal stand. Den Stand liest Hermes aus Stripe ab (`src/billing/abo-abgleich.ts`). Die Einstellungen unten setzt Antonio im
-Stripe-Dashboard, zuerst im Testmodus mit je einem Prüfschritt, danach im Live-Konto.
-Hermes legt das Portal nicht per API an.
+die schon beim ersten Mal stand. Den Stand liest Hermes aus Stripe ab (`src/billing/abo-abgleich.ts`).
+
+Das Kundenportal in den Stripe-Einstellungen schaltet Antonio ab, aber erst, wenn der
+Stand ohne Portal-Endpunkt (#8690) live ist: Der alte Stand braucht es noch. Prüfschritt:
+`scripts/probe-auth.sh` gegen die Produktion meldet für den Endpunkt `404`.
 
 Ein eingeschränkter Stripe-Schlüssel braucht für die eigenen Endpunkte Rechte auf
 Abos, Zeitpläne, Rechnungen, SetupIntents und PaymentIntents.
@@ -178,16 +179,13 @@ Rabatt umstellen und die Testuhr über das Periodenende stellen. Danach gilt
 Starter, die Rechnung läuft über dieselbe Karte, weist Steuer aus und enthält den
 Rabatt, und es gab keine Teilbeträge. Einmal mit vorher vorgemerkter Kündigung:
 Sie ist nach dem Auftrag weg. Einmal mit einem mehrmonatigen Gutschein und einem
-Zeitplan aus dem Portal: Der Gutschein beginnt nicht neu. Außerdem bei Kündigung
+Zeitplan aus dem alten Stripe-Kundenportal: Der Gutschein beginnt nicht neu. Außerdem bei Kündigung
 mit angehängtem Zeitplan prüfen, ob das Lösen des Zeitplans die Kündigung mit
 entfernt.
 
 Pflichtprüfung zum Wechsel des Zahlungsmittels: Im Testmodus bei vorgemerktem
 Starter eine neue Karte hinterlegen und die Testuhr über das Periodenende stellen: Die
-Starter-Rechnung läuft über die neue Karte. Außerdem nach dem Vormerken die Karte im
-alten Portal wechseln und prüfen, welche Karte im Starter-Monat gilt, und bei
-angehängtem Zeitplan prüfen, ob Stripe die Portal-Links `ziel=kuendigen` und `ziel=pro`
-annimmt.
+Starter-Rechnung läuft über die neue Karte.
 
 Pflichtprüfung zum Bezahlen offener Rechnungen: Im Testmodus ein Abo auf Zahlung offen
 bringen und nacheinander eine Karte mit Ablehnung (`402`, Rechnung bleibt offen), mit
@@ -215,47 +213,12 @@ Zahlungsfelds, deshalb im Testmodus am echten Feld von Stripe prüfen:
   unsere Seite offen. Verlässt die Freigabe sie, fehlt nach der Rückkehr der zweite
   Auftrag an Hermes.
 
-1. **Standard-Konfiguration speichern** (Settings -> Billing -> Customer portal).
-   Ohne gespeicherte Konfiguration lehnt Stripe `POST /v1/billing_portal/sessions` ab,
-   und die App antwortet auf `/api/self-service/billing/portal` mit `502`.
-   Prüfschritt: Angemeldet mit Abo `/api/self-service/billing/portal` im Browser öffnen;
-   das Portal erscheint.
-2. **Kündigung einschalten, nur zum Periodenende** („Cancel subscriptions“,
-   Kündigungszeitpunkt: am Ende des Abrechnungszeitraums, nicht sofort).
-   Prüfschritt: `/api/self-service/billing/portal?ziel=kuendigen` öffnet direkt die
-   Kündigungsseite des Portals; nach dem Kündigen zeigt das Abo bei Stripe `cancel_at_period_end=true`,
-   Hermes schickt genau eine Bestätigungsmail, und das Abo bleibt bis zum
-   Periodenende aktiv.
-3. **Tarifwechsel zwischen den Katalogpreisen** („Customers can switch plans“, Produkte
-   und Preise wie im Katalog: Quelle `src/begriffe/plans.ts` und die Preis-Variablen
-   `STRIPE_STARTER_PRICE_ID` und `STRIPE_BUSINESS_PRICE_ID` aus
-   `src/konfiguration/rohwerte-billing.ts`, nicht hier abgeschrieben), Änderung sofort
-   abrechnen, Proration „sofort in Rechnung stellen“, damit eine gescheiterte
-   Nachzahlung die Änderung nicht anwendet.
-   Prüfschritt: Upgrade mit der Testkarte `4000 0000 0000 0341` (Zahlung schlägt
-   fehl): Das Abo zeigt bei Stripe weiter den alten Preis und `pending_update`;
-   in Hermes bleibt der alte Tarif. Mit einer funktionierenden Karte gilt der neue
-   Tarif mit der nächsten Meldung sofort.
-   Prüfschritt: `/api/self-service/billing/portal?ziel=pro` öffnet bei laufendem Starter-Abo direkt die
-   Bestätigungsseite mit anteiligem Betrag und führt danach zu `/app#abrechnung`.
-   Nach der fehlgeschlagenen Nachzahlung oben den Link noch einmal öffnen: Lehnt
-   Stripe die Sitzung ab, antwortet die App mit `502`.
-4. **Zahlungsmethode ändern und Rechnungen** („Update payment methods“,
-   „Invoice history“) einschalten.
-   Prüfschritt: Karte wechseln, alte Rechnung öffnen.
-5. **Nichtzahlung**: Unter Revenue Recovery (Retries, „Subscription status“) das Abo
-   nach gescheiterten Zahlungsversuchen nach 3 Tagen kündigen lassen.
-   Prüfschritt: Im Testmodus mit einer Testuhr oder Karte `4000 0000 0000 0341`
-   prüfen, dass Stripe das Abo nach den Versuchen auf `canceled` setzt; Hermes gibt
-   dann die Nummer frei, das Login bleibt.
-
-**Live-Bedingung:** Solange der Portal-Endpunkt besteht, muss die Live-Konfiguration
-gespeichert sein. Prüfschritt: Im Live-Konto zeigt
-Settings -> Billing -> Customer portal eine gespeicherte Konfiguration mit
-„Cancel subscriptions“ an. Für `ziel=pro` gilt: Die
-Live-Konfiguration muss den Tarifwechsel eingeschaltet haben und den Pro-Preis zur
-Auswahl anbieten, sonst antwortet die App mit `502`. Die Live-Einstellungen setzt
-Antonio selbst.
+Einstellung zur Nichtzahlung: Antonio setzt sie im Stripe-Dashboard, zuerst im
+Testmodus, danach im Live-Konto. Unter Revenue Recovery (Retries, „Subscription
+status“) das Abo nach gescheiterten Zahlungsversuchen nach 3 Tagen kündigen lassen.
+Prüfschritt: Im Testmodus mit einer Testuhr oder Karte `4000 0000 0000 0341` prüfen,
+dass Stripe das Abo nach den Versuchen auf `canceled` setzt; Hermes gibt dann die
+Nummer frei, das Login bleibt.
 
 ## 12. Stripe Tax
 
