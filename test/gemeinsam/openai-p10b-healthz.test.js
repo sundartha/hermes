@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -15,6 +15,21 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 const EXTERNAL_IP = externalIp();
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
+const GRENZE = Object.freeze({ timeout: 120_000 });
+const DASHBOARD_PASSWORT = "test-geheim";
+const HEALTHZ_FELDER = ["commit", "instanz", "ok"];
+
+let ohnePasswort;
+let mitPasswort;
+
+before(async () => {
+  [ohnePasswort, mitPasswort] = await Promise.all([
+    starteHermesAufPglite(),
+    starteHermesAufPglite({ env: { DASHBOARD_PASSWORD: DASHBOARD_PASSWORT } }),
+  ]);
+}, GRENZE);
+
+after(() => Promise.all([ohnePasswort?.stop(), mitPasswort?.stop()]), GRENZE);
 
 const DEPLOY_INFO_CONFIG = withConfigNamespaces({
   deployedCommit: "p10b-test-commit",
@@ -53,53 +68,45 @@ test("P10b: deploy-info liefert genau {commit, configHash} hinter Admin-Sitzung"
 
 test(
   "P10b: ohne Admin-Sitzungs-Infra ist deploy-info nicht gemountet (404)",
-  { skip: !EXTERNAL_IP && "keine externe Interface-IP" },
+  { ...GRENZE, skip: !EXTERNAL_IP && "keine externe Interface-IP" },
   async () => {
-    const srv = await starteHermesAufPglite({ env: { DASHBOARD_PASSWORD: "test-geheim" } });
-    try {
-      const res = await abrufMitFrist(`${srv.externalUrl}${DEPLOY_INFO_PATH}`);
-      assert.equal(res.status, HTTP_NOT_FOUND);
-      const raw = await res.text();
-      assert.ok(!raw.includes("configHash"), "configHash darf ohne Admin-Sitzung nicht auftauchen");
-    } finally {
-      await srv.stop();
-    }
+    const res = await abrufMitFrist(`${mitPasswort.externalUrl}${DEPLOY_INFO_PATH}`);
+    assert.equal(res.status, HTTP_NOT_FOUND);
+    const raw = await res.text();
+    assert.ok(!raw.includes("configHash"), "configHash darf ohne Admin-Sitzung nicht auftauchen");
   },
 );
 
-test("P10b: /healthz bleibt 200 und gibt keinen configHash mehr preis", async () => {
-  const srv = await starteHermesAufPglite();
-  try {
-    const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
+for (const [fall, server] of [
+  ["ohne DASHBOARD_PASSWORD", () => ohnePasswort],
+  ["mit DASHBOARD_PASSWORD", () => mitPasswort],
+]) {
+  test(`P10b: /healthz antwortet ${fall} mit 200, nennt nur ${HEALTHZ_FELDER.join(", ")} und weder configHash noch Passwort`, GRENZE, async () => {
+    const res = await abrufMitFrist(`${server().localUrl}/healthz`);
     assert.equal(res.status, HTTP_OK);
-    const body = await res.json();
+    const raw = await res.text();
+    const body = JSON.parse(raw);
+    assert.deepEqual(Object.keys(body).sort(), HEALTHZ_FELDER);
     assert.equal(body.ok, true);
     assert.equal(typeof body.commit, "string");
-    assert.equal("configHash" in body, false);
-  } finally {
-    await srv.stop();
-  }
-});
+    assert.ok(!raw.includes(DASHBOARD_PASSWORT), "das Passwort steht nicht in der Antwort");
+  });
+}
 
-test("P10b: security.txt liefert 200 text/plain mit Contact und Expires", async () => {
-  const srv = await starteHermesAufPglite();
-  try {
-    const res = await abrufMitFrist(`${srv.localUrl}${SECURITY_TXT_PATH}`);
-    assert.equal(res.status, HTTP_OK);
-    const contentType = res.headers.get("content-type");
-    assert.ok(contentType.startsWith("text/plain"));
-    assert.ok(contentType.includes("charset=utf-8"));
-    const body = await res.text();
-    assert.match(body, new RegExp(`^Contact: ${SECURITY_CONTACT}$`, "m"));
-    const expiresMatch = body.match(/^Expires: (.+)$/m);
-    assert.ok(expiresMatch, "Expires-Zeile fehlt");
-    assert.ok(!Number.isNaN(Date.parse(expiresMatch[1])), "Expires ist kein gueltiges Datum");
-    assert.match(expiresMatch[1], /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/, "Expires ist nicht ISO-8601 mit Z");
-    assert.equal(res.headers.get("referrer-policy"), "no-referrer");
-    assert.equal(res.headers.get("x-content-type-options"), "nosniff");
-  } finally {
-    await srv.stop();
-  }
+test("P10b: security.txt liefert 200 text/plain mit Contact und Expires", GRENZE, async () => {
+  const res = await abrufMitFrist(`${ohnePasswort.localUrl}${SECURITY_TXT_PATH}`);
+  assert.equal(res.status, HTTP_OK);
+  const contentType = res.headers.get("content-type");
+  assert.ok(contentType.startsWith("text/plain"));
+  assert.ok(contentType.includes("charset=utf-8"));
+  const body = await res.text();
+  assert.match(body, new RegExp(`^Contact: ${SECURITY_CONTACT}$`, "m"));
+  const expiresMatch = body.match(/^Expires: (.+)$/m);
+  assert.ok(expiresMatch, "Expires-Zeile fehlt");
+  assert.ok(!Number.isNaN(Date.parse(expiresMatch[1])), "Expires ist kein gueltiges Datum");
+  assert.match(expiresMatch[1], /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/, "Expires ist nicht ISO-8601 mit Z");
+  assert.equal(res.headers.get("referrer-policy"), "no-referrer");
+  assert.equal(res.headers.get("x-content-type-options"), "nosniff");
 });
 
 test("P10b: security.txt-Kontakt ist die im Impressum veroeffentlichte Adresse", () => {
@@ -113,13 +120,7 @@ test("P10b: security.txt-Kontakt ist die im Impressum veroeffentlichte Adresse",
   );
 });
 
-test("P10b: POST auf security.txt wird nicht bedient", async () => {
-  const srv = await starteHermesAufPglite();
-  try {
-    const res = await abrufMitFrist(`${srv.localUrl}${SECURITY_TXT_PATH}`, { method: "POST" });
-    assert.notEqual(res.status, HTTP_OK);
-  } finally {
-    await srv.stop();
-  }
+test("P10b: POST auf security.txt wird nicht bedient", GRENZE, async () => {
+  const res = await abrufMitFrist(`${ohnePasswort.localUrl}${SECURITY_TXT_PATH}`, { method: "POST" });
+  assert.notEqual(res.status, HTTP_OK);
 });
-
