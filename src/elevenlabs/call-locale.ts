@@ -1,5 +1,4 @@
-import { kundentext, type Textpaket } from "../i18n/kundentext.ts";
-import { RUECKFALL_SPRACHE, spracheVon } from "../i18n/sprache.ts";
+import { kundentext, type Textpaket, RUECKFALL_SPRACHE, spracheVon } from "../i18n/eingang.ts";
 import { EINE_STIMME_ID } from "./stimme-festlegen.ts";
 
 interface AnrufSprache {

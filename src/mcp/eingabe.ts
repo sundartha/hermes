@@ -1,4 +1,4 @@
-import { MCP_ERROR_CODE } from "../i18n/mcp-texts.ts";
+import { MCP_ERROR_CODE } from "../i18n/eingang.ts";
 import { RESTRICTED_CATEGORY, firstRestrictedField } from "../restricted-data.ts";
 import { ToolError } from "./fehler.ts";
 

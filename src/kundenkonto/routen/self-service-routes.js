@@ -6,8 +6,7 @@ import { config } from "../../config.ts";
 import { anteiligesLimit } from "../../utils/rate-limit-anteil.ts";
 import { promptLineRejection } from "../../routes/_validation.ts";
 import { selfServicePatch, lockedSelfServiceKeys } from "../self-service.js";
-import { greetingTemplatesFor } from "../../i18n/greeting-catalog.ts";
-import { PERSONA_STYLE_IDS, localeFor } from "../../i18n/locales.ts";
+import { greetingTemplatesFor, PERSONA_STYLE_IDS, localeFor, widerrufZustimmung, nummerStatusText } from "../../i18n/eingang.ts";
 import {
   ABGLEICH_ERGEBNIS,
   neueCheckoutSitzung,
@@ -39,9 +38,7 @@ import {
 import { asyncBilling, billingUnavailable } from "./billing-fehler.ts";
 import { makeAboVerwaltenRoutes } from "./abo-verwalten.ts";
 import { KAUF_OHNE_KONTO_MERKMAL, KUNDENZUSTAND } from "../../begriffe/abrechnung.ts";
-import { widerrufZustimmung } from "../../i18n/widerruf-zustimmung-text.ts";
 import { jetztDatum } from "../../utils/zeitquelle.ts";
-import { nummerStatusText } from "../../i18n/nummer-status-text.ts";
 import {
   publicCall,
   speicherBereiche,

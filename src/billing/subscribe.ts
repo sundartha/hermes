@@ -1,5 +1,5 @@
 import { CATALOG_SLUGS } from "../begriffe/plans.ts";
-import { spracheVon } from "../i18n/sprache.ts";
+import { spracheVon } from "../i18n/eingang.ts";
 import { KUNDENZUSTAND } from "../begriffe/abrechnung.ts";
 
 interface Subscription {

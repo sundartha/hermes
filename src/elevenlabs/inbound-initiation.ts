@@ -1,6 +1,5 @@
 import { z } from "zod";
-import { LOCALES } from "../i18n/locales.ts";
-import { EROEFFNUNG_VARIANTE, inboundEroeffnungDefekte } from "../i18n/inbound-opening.ts";
+import { LOCALES, EROEFFNUNG_VARIANTE, inboundEroeffnungDefekte, begruessungAus } from "../i18n/eingang.ts";
 import { anrufStart, type AnrufStart } from "../begriffe/anrufstart.ts";
 import { inboundElLocaleOf, type LocaleAnruf } from "./call-locale.ts";
 import { callTimeContext } from "./time-context.ts";
@@ -12,7 +11,6 @@ import {
   overrideValueAtPath,
   verboteneOverridePfade,
 } from "./eroeffnungs-waechter.ts";
-import { begruessungAus } from "../i18n/eroeffnung.ts";
 import { PLACEHOLDER_OPENER, auftraggeberAusdruck, dynamicVariables } from "./outbound.js";
 import { EL_CALL_BINDING_SIP_HEADER } from "./inbound-sip-uri.ts";
 import { tenantToolToken } from "./tenant-tool-token.ts";

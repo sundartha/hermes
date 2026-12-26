@@ -1,4 +1,4 @@
-import { kiSatzVorErsterFrage } from "../i18n/eroeffnung.ts";
+import { kiSatzVorErsterFrage } from "../i18n/eingang.ts";
 
 interface Pfadbaum {
   readonly [schluessel: string]: Pfadbaum | undefined;

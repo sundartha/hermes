@@ -12,7 +12,7 @@ import {
 } from "../../begriffe/directives.ts";
 import { ergebnisOderNull } from "../../utils/ergebnis-oder-null.ts";
 import { sprechtext, KlammerImSprechtext, KLAMMER_IM_SPRECHTEXT } from "../sprechtext.ts";
-import { entferneKlammern } from "../../i18n/audio-tags.ts";
+import { entferneKlammern } from "../../i18n/eingang.ts";
 import { EINE_STIMME_ID } from "../stimme-festlegen.ts";
 import { PROVIDER_WEBHOOK_HARDCUT_MS, TURN_NETWORK_RESERVE_MS } from "../../begriffe/turn-budget.ts";
 import { jetztMs } from "../../utils/zeitquelle.ts";

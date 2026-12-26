@@ -1,7 +1,7 @@
 import type { Texterzeugung } from "../anrufe/eingang.ts";
 import { uiRendererFor } from "../ui/registry.ts";
 import { WIDGET_CALL, type WidgetId } from "../ui/widget-catalog.ts";
-import { LOCALES } from "../i18n/locales.ts";
+import { LOCALES } from "../i18n/eingang.ts";
 import { toolErrorText } from "./fehler.ts";
 import { errText, makeDateFormatter } from "./ausgabe.ts";
 import { boundedHop, placeCallHop, pollConsultHop } from "./gateway.ts";
