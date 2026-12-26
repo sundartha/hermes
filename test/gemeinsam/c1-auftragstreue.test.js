@@ -1,4 +1,4 @@
-import { test, after } from "node:test";
+import { test, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { seedState, seedCall } from "../helpers.js";
@@ -12,6 +12,9 @@ const ANRUF = {
   de: "call_c1_de",
   en: "call_c1_en",
   fr: "call_c1_fr",
+  grenze_de: "call_c1_grenze_de",
+  grenze_en: "call_c1_grenze_en",
+  grenze_fr: "call_c1_grenze_fr",
   schritte: "call_c1_schritte",
   ohneSchritte: "call_c1_ohne_schritte",
 };
@@ -76,6 +79,10 @@ async function umgebungAufbauen() {
 }
 await umgebungAufbauen();
 
+beforeEach(() => {
+  lastRequest = null;
+});
+
 after(async () => {
   await new Promise((r) => server.close(r));
 });
@@ -118,6 +125,7 @@ for (const lang of ["de", "en", "fr"]) {
     const call = await store.leseCall(ANRUF[lang]);
     call.language = lang;
     await summarizeCall(call);
+    assert.ok(lastRequest, `${lang}: das Modell wurde nicht gefragt`);
     for (const key of SCHRITT_KEYS) assert.ok(lastRequest.system.includes(`"${key}"`), `${lang}: "${key}" fehlt in der Anfrage`);
     assert.ok(!lastRequest.system.includes('"next_step"'), `${lang}: der einzelne Schritt wird weiter erfragt`);
   });
@@ -131,9 +139,10 @@ const DREIERGRENZE = {
 
 for (const [lang, grenze] of Object.entries(DREIERGRENZE)) {
   test(`summarizeCall (${lang}) begrenzt nur die übrigen Listen auf drei Einträge, sonst fehlen dem Kunden nächste Schritte ab dem vierten`, async () => {
-    const call = await store.leseCall(ANRUF[lang]);
+    const call = await store.leseCall(ANRUF[`grenze_${lang}`]);
     call.language = lang;
     await summarizeCall(call);
+    assert.ok(lastRequest, `${lang}: das Modell wurde nicht gefragt`);
     assert.ok(lastRequest.system.includes(grenze), `${lang}: die Dreiergrenze gilt für jede Liste und widerspricht den acht nächsten Schritten`);
   });
 }
