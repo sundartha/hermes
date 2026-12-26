@@ -165,10 +165,10 @@ function tabelle(abfragen) {
   ].join("\n");
 }
 
-function mitAbfrageDatenbank(kontext, arbeit) {
-  const adresse = (kontext.umgebung[ADRESSE_NAME] ?? "").trim();
+function leseAdresse({ umgebung }) {
+  const adresse = (umgebung[ADRESSE_NAME] ?? "").trim();
   if (adresse === "") abbruch(`${ADRESSE_NAME}_fehlt`);
-  return mitDatenbank(kontext.oeffneDatenbank, adresse, arbeit);
+  return adresse;
 }
 
 async function frageOhneTreibertext(datenbank, sql, gruende = {}) {
@@ -189,9 +189,9 @@ async function pruefeLeserecht(datenbank, warte) {
   }
 }
 
-function zuruecksetzen(kontext) {
-  return mitAbfrageDatenbank(kontext, async (datenbank) => {
-    await pruefeLeserecht(datenbank, kontext.warte);
+export function setzeAbfragenZurueck({ oeffneDatenbank, adresse, warte }) {
+  return mitDatenbank(oeffneDatenbank, adresse, async (datenbank) => {
+    await pruefeLeserecht(datenbank, warte);
     await frageOhneTreibertext(datenbank, ANLEGEN_SQL, ERWEITERUNG_FEHLT);
     await frageOhneTreibertext(datenbank, PROBE_SQL, ERWEITERUNG_FEHLT);
     await frageOhneTreibertext(datenbank, RUECKSETZEN_SQL, RUECKSETZRECHT_FEHLT);
@@ -199,7 +199,7 @@ function zuruecksetzen(kontext) {
 }
 
 function gemesseneAbfragen(kontext) {
-  return mitAbfrageDatenbank(kontext, async (datenbank) => {
+  return mitDatenbank(kontext.oeffneDatenbank, leseAdresse(kontext), async (datenbank) => {
     const zeilen = await frageOhneTreibertext(datenbank, LESEN_SQL);
     return zaehleZusammen(zeilen.map(({ query, ...zahlen }) => ({ text: anzeigeText(query), ...zahlen })));
   });
@@ -240,7 +240,7 @@ function schreibe(kontext, ziel, text) {
 }
 
 function grundAus(fehler) {
-  return fehler.message.replace(/^Staging-Lastlauf abgebrochen: /, "");
+  return fehler.grund ?? fehler.message;
 }
 
 function ohneFarbwechsel(arbeit) {
@@ -259,7 +259,7 @@ function ohneFarbwechsel(arbeit) {
 const MODI = Object.freeze({
   zuruecksetzen: async (kontext) => {
     try {
-      await zuruecksetzen(kontext);
+      await setzeAbfragenZurueck({ ...kontext, adresse: leseAdresse(kontext) });
     } catch (fehler) {
       const grund = grundAus(fehler);
       schreibe(kontext, "GITHUB_OUTPUT", `grund=${grund}\n`);

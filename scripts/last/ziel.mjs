@@ -6,8 +6,18 @@ const UMGEBUNG_STAGING = "staging";
 const LOKALE_NAMEN = Object.freeze(["127.0.0.1", "localhost"]);
 const KEIN_PORT = "";
 
-export function abbruch(grund) {
-  throw new Error(`Staging-Lastlauf abgebrochen: ${grund}`);
+export class LastlaufAbbruch extends Error {
+  constructor(grund, satz) {
+    const text = satz === undefined ? grund : `${grund}: ${satz}`;
+    super(`Staging-Lastlauf abgebrochen: ${text}`);
+    this.name = "LastlaufAbbruch";
+    this.grund = grund;
+    this.text = text;
+  }
+}
+
+export function abbruch(grund, satz) {
+  throw new LastlaufAbbruch(grund, satz);
 }
 
 function zerlege(adresse) {
