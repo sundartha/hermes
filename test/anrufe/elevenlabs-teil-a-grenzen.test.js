@@ -150,7 +150,6 @@ test("Medienweg: Abweichung nennt Bezug und erwarteten Weg, nur bei gesetztem un
 
 const HEUTE = {
   ankerNachziehen: true,
-  anbieterZusammenfassung: true,
   naechsteSchritteAlsAufgabe: true,
   beendeVersuch: "el",
   fristAnker: "anbieter_cap",
@@ -159,14 +158,13 @@ const HEUTE = {
 };
 const INBOUND = {
   ankerNachziehen: false,
-  anbieterZusammenfassung: false,
   naechsteSchritteAlsAufgabe: false,
   beendeVersuch: "traeger",
   fristAnker: "nachlauf_start",
   endeAnker: "carrier_ende",
   frischPruefenNachAbruf: true,
 };
-const OUTBOUND = { ...INBOUND, anbieterZusammenfassung: true, naechsteSchritteAlsAufgabe: true };
+const OUTBOUND = { ...INBOUND, naechsteSchritteAlsAufgabe: true };
 const IN_EL = "telnyx_inbound_el_convai";
 const OUT_EL = "telnyx_outbound_el_convai";
 

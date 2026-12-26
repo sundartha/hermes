@@ -190,17 +190,13 @@ async function pollFixtureConversation(t, fixture) {
   return { call, captured };
 }
 
-test("Ende-zu-Ende: ein abgeschlossenes Gespraech mit Data-Collection-Ergebnis liefert die vier Angaben additiv NEBEN Transkript und Zusammenfassung, unveraendert", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Ende-zu-Ende: ein abgeschlossenes Gespraech mit Data-Collection-Ergebnis liefert die vier Angaben neben dem Transkript, die Kurzfassung von ElevenLabs wird nicht uebernommen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { captured } = await pollFixtureConversation(t, CONVERSATION_DONE_WITH_DATA_COLLECTION);
 
   assert.deepEqual(captured.transcript, [
     { role: "agent", message: "So March 3rd, 2:30 PM, sixty dollars. Thank you, goodbye." },
   ]);
-  assert.equal(
-    captured.summary,
-    "Booked the brake pad replacement for March 3 at 2:30 PM for $60.00.",
-    "der Freitext bleibt der unveraenderte Anbieter-Text",
-  );
+  assert.equal(captured.summary ?? null, null, "die Kurzfassung von ElevenLabs wird nicht zur Zusammenfassung des Anrufs");
 
   assert.deepEqual(captured.collectedFields, {
     appointmentDate: "March 3",

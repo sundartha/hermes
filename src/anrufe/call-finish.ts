@@ -1,3 +1,4 @@
+import { AUSWERTUNG, type Auswertung } from "../begriffe/auswertung.ts";
 import type { Nachbuchung } from "../billing/eingang.ts";
 import { kundentext, type Textpaket } from "../i18n/kundentext.ts";
 import { ergebnisZustand } from "./ergebnis-zustand.ts";
@@ -32,6 +33,7 @@ interface Anruf {
   tenantId: string;
   summary?: string | null;
   objectiveAchieved?: boolean | null;
+  auswertung?: string | null;
   billedAt: unknown;
   language?: string | undefined;
   result?: NonNullable<Parameters<typeof ergebnisZustand>[0]["result"]> | null;
@@ -58,6 +60,7 @@ interface Speicher extends Ergebnisspeicher {
   transkriptGeschlossen?: (callId: string) => Promise<boolean>;
   zusammenfassungBelegen?: (callId: string) => Promise<boolean>;
   zusammenfassungVerbraucht?: (callId: string) => Promise<boolean>;
+  ergebnisSchliessen: (call: Anruf, auswertung: Auswertung) => Promise<unknown>;
   addNotification: (title: string, body: string, bezug: { callId: string; reason: string | null }) => Promise<unknown>;
   tenantContext: (tenantId: string) => Kundenkontext | Promise<Kundenkontext>;
   withStoreLock: (arbeit: () => Promise<unknown>) => Promise<unknown>;
@@ -83,6 +86,7 @@ interface Abschluss {
   finishCall: (call: Anruf | null | undefined, kunde?: Kundenkontext) => Promise<void>;
   settleBilling: (call: Anruf, nachbuchung?: Nachbuchung) => Promise<void>;
   abschlussNachholen: (callId: string) => Promise<void>;
+  ergebnisErstellen: (callId: string) => Promise<void>;
 }
 
 type Audit = Parameters<typeof reportSystematicOutage>[0]["audit"];
@@ -168,15 +172,13 @@ async function reportFailedCall({ store, config, call, mailer, audit, messaging,
   await reportSystematicOutage({ store, config, call, audit, messaging, mailer });
 }
 
-async function gespeicherteSummary(store: Speicher, callId: string): Promise<string | null | undefined> {
-  if (store.leseCallUngebunden) return (await store.leseCallUngebunden(callId))?.summary;
-  return store.getCall?.(callId)?.summary;
+async function leseAnruf(store: Speicher, callId: string): Promise<Anruf | null | undefined> {
+  return store.leseCallUngebunden ? store.leseCallUngebunden(callId) : store.getCall?.(callId);
 }
 
 async function neuGelesen(store: Speicher, call: Anruf): Promise<Anruf> {
   try {
-    const gelesen = store.leseCallUngebunden ? await store.leseCallUngebunden(call.id) : store.getCall?.(call.id);
-    return gelesen ?? call;
+    return (await leseAnruf(store, call.id)) ?? call;
   } catch (err) {
     console.error(`[summary] Anruf neu lesen fehlgeschlagen call=${call.id}: ${fehlerText(err)}`);
     return call;
@@ -199,7 +201,7 @@ async function summaryOf({ store, summarizeCall, call, kunde, belegt }: {
   kunde: Kundenkontext;
   belegt: boolean;
 }): Promise<Zusammenfassung | null | typeof VERSUCH_BELEGT | typeof SCHON_GEMELDET> {
-  const summary = await gespeicherteSummary(store, call.id);
+  const summary = (await leseAnruf(store, call.id))?.summary;
   if (summary && (await store.transkriptGeschlossen?.(call.id))) return SCHON_GEMELDET;
   if (!belegt && store.zusammenfassungBelegen && !(await store.zusammenfassungBelegen(call.id))) return VERSUCH_BELEGT;
   try {
@@ -259,6 +261,32 @@ async function reportUnfinishedCall({ store, config, call, mailer, audit, messag
   await reportFailedCall({ store, config, call, mailer, audit, messaging, metrics });
 }
 
+interface Meldeauftrag {
+  texts: Texte;
+  kunde: Kundenkontext;
+  belegt?: boolean;
+}
+
+function makeErgebnisErstellen({ store, deliverSummary }: { store: Speicher; deliverSummary: (call: Anruf, auftrag: Meldeauftrag) => Promise<void> }) {
+  return async function ergebnisErstellen(callId: string): Promise<void> {
+    const call = await leseAnruf(store, callId);
+    if (!call) return;
+    const kunde = await store.tenantContext(call.tenantId);
+    if (!kunde.settings.allowSummaries) {
+      await store.ergebnisSchliessen(call, AUSWERTUNG.FERTIG);
+      return;
+    }
+    if (!(await store.zusammenfassungBelegen?.(callId))) return;
+    try {
+      await deliverSummary(call, { texts: kundentext(call.language, (paket) => paket.postCall), kunde, belegt: true });
+    } catch (err) {
+      console.error(`[summary] call=${callId}:`, fehlerText(err));
+      if (!(await store.zusammenfassungVerbraucht?.(callId))) return;
+    }
+    await store.ergebnisSchliessen(call, AUSWERTUNG.NICHT_MOEGLICH);
+  };
+}
+
 export function makeCallFinish({
   store,
   config,
@@ -292,7 +320,7 @@ export function makeCallFinish({
     await store.markBilled(call.id);
   }
 
-  async function deliverSummary(call: Anruf, { texts, kunde, belegt = false }: { texts: Texte; kunde: Kundenkontext; belegt?: boolean }): Promise<void> {
+  async function deliverSummary(call: Anruf, { texts, kunde, belegt = false }: Meldeauftrag): Promise<void> {
     const result = await summaryOf({ store, summarizeCall, call, kunde, belegt });
     if (result === VERSUCH_BELEGT || result === SCHON_GEMELDET) return;
     const aktuell = await neuGelesen(store, call);
@@ -304,7 +332,7 @@ export function makeCallFinish({
 
   async function abschlussNachholen(callId: string): Promise<void> {
     try {
-      const call = store.leseCallUngebunden ? await store.leseCallUngebunden(callId) : store.getCall?.(callId);
+      const call = await leseAnruf(store, callId);
       if (!call) return;
       if (call.status !== "completed" || !call.transcript.length) {
         await store.purgeTranscript(callId);
@@ -339,7 +367,7 @@ export function makeCallFinish({
     const texts = kundentext(call.language, (paket) => paket.postCall);
     const abrechnungsfehler = await settleBilling(call).then(() => null, (grund: unknown) => ({ grund }));
     if (abrechnungsfehler) nachholliste?.merke({ callId: call.id });
-    await schliesseAb(call, texts, kunde);
+    if (!call.auswertung) await schliesseAb(call, texts, kunde);
     if (abrechnungsfehler) throw abrechnungsfehler.grund;
   }
 
@@ -363,5 +391,5 @@ export function makeCallFinish({
     await finishCompletedCall(call, texts, kunde);
   }
 
-  return { finishCall, settleBilling, abschlussNachholen };
+  return { finishCall, settleBilling, abschlussNachholen, ergebnisErstellen: makeErgebnisErstellen({ store, deliverSummary }) };
 }

@@ -10,7 +10,7 @@ import { beinLegtAuf, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fa
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 import { anrufErreicht, anrufVonKundeErreicht } from "./anrufzeile-pglite.js";
 import { calleeVon, elVon, makeTelnyxSigner, vorspannUmgebung } from "./el-bein-attrappe.js";
-import { CONVERSATION_DONE_WITH_ANALYSIS, CONVERSATION_IN_PROGRESS } from "../fixtures/elevenlabs-conversations.js";
+import { CONVERSATION_IN_PROGRESS } from "../fixtures/elevenlabs-conversations.js";
 import { starteAttrappe } from "./attrappen-server.js";
 
 const HTTP_OK = 200;
@@ -79,7 +79,6 @@ async function meldeBein(srv, callId, { typ, bein = calleeVon(callId), status })
 }
 
 function starteElAnbieter() {
-  const fertig = new Set();
   return starteAttrappe((req, res) => {
     let roh = "";
     req.on("data", (teil) => (roh += teil));
@@ -97,13 +96,12 @@ function starteElAnbieter() {
       }
       if (!req.url.startsWith(KONVERSATION_PFAD)) return res.end(JSON.stringify({ data: { result: "ok" } }));
       const id = req.url.slice(KONVERSATION_PFAD.length);
-      const vorlage = fertig.has(id) ? CONVERSATION_DONE_WITH_ANALYSIS : CONVERSATION_IN_PROGRESS;
-      res.end(JSON.stringify({ ...vorlage, conversation_id: id }));
+      res.end(JSON.stringify({ ...CONVERSATION_IN_PROGRESS, conversation_id: id }));
     });
-  }).then((attrappe) => ({ ...attrappe, melde: (id) => fertig.add(id) }));
+  });
 }
 
-test("Ende: nach einem abgeholten ElevenLabs-Ergebnis ist der Platz frei, sobald beide Leitungen weg sind, ein noch laufendes Gespraech behaelt seinen", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Ende: ein aufgelegtes Gespraech gibt den Platz frei, sobald beide Leitungen weg sind, ein noch laufendes behaelt seinen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const anbieter = await starteElAnbieter();
   const srv = await starteHermesAufPglite({
     env: {
@@ -129,9 +127,8 @@ test("Ende: nach einem abgeholten ElevenLabs-Ergebnis ist der Platz frei, sobald
     await meldeBein(srv, callId, { typ: "call.playback.ended", status: "completed" });
     await meldeBein(srv, callId, { typ: "call.answered", bein: elVon(callId) });
     await anrufErreicht(warten, callId, (anruf) => Boolean(anruf.bridgedAt));
-    anbieter.melde(gebunden.elevenlabsConversationId);
     await beinLegtAuf(srv, callId);
-    await anrufErreicht(warten, callId, (anruf) => anruf.status === "completed" && Boolean(anruf.billedAt) && Boolean(anruf.summary));
+    await anrufErreicht(warten, callId, (anruf) => anruf.status === "completed" && Boolean(anruf.billedAt));
     assert.equal(gewaehlt(await srv.leseSpeicher(), erstesWarten.body.callId), false, "die Leitung zu ElevenLabs besteht noch");
     await beinLegtAuf(srv, callId, { vomElBein: true });
     await anrufErreicht(warten, erstesWarten.body.callId, (anruf) => Boolean(anruf.callControlId));

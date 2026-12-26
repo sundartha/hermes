@@ -113,8 +113,9 @@ export async function summarizeCall(call, kunde) {
     evidenceAllowed,
     counterparty: gegenseitenUrteil(parsed, call.transcript),
   });
+  let gespeichert;
   try {
-    await store.zusammenfassungAbschliessen(call.id, {
+    gespeichert = await store.zusammenfassungAbschliessen(call.id, {
       summary: parsed.summary,
       objectiveAchieved,
       result,
@@ -123,5 +124,5 @@ export async function summarizeCall(call, kunde) {
   } catch (fehler) {
     throw new Error(`Zusammenfassung und Ergebnis speichern fehlgeschlagen: ${fehler.message}`, { cause: fehler });
   }
-  return { ...parsed, objectiveAchieved, result };
+  return gespeichert ? { ...parsed, objectiveAchieved, result } : null;
 }

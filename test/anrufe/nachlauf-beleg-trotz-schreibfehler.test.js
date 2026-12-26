@@ -59,8 +59,8 @@ test("addActionItem scheitert im Abfrage-Weg: EL-Kostenbeleg ist trotzdem gebuch
   assert.equal(call.status, "completed");
 });
 
-test("recordProviderCallResult scheitert im Abfrage-Weg: SIP-Kennung und Absender sind trotzdem gespeichert, Fehler wird gemeldet, Anruf beendet", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { call, zeilen, belege, sipKennungen } = await laufeMitSchreibfehler(t, "recordProviderCallResult");
+test("recordProviderCollectedFields scheitert im Abfrage-Weg: SIP-Kennung und Absender sind trotzdem gespeichert, Fehler wird gemeldet, Anruf beendet", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { call, zeilen, belege, sipKennungen } = await laufeMitSchreibfehler(t, "recordProviderCollectedFields");
   assert.deepEqual(sipKennungen, [[call.id, SIP_KENNUNG]]);
   assert.equal(call.fromActualE164, ABSENDER);
   assert.ok(belege.some((beleg) => beleg.traeger === "elevenlabs_convai"));
