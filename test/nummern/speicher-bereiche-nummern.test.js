@@ -47,7 +47,7 @@ const SICHT_FAELLE = [
   {
     fall: "aktive Nummer",
     numbers: [{ id: "n_1", tenantId: SICHT_MANDANT, status: "active", e164: "+4930111000001" }],
-    erwartet: { number: "+4930111000001", numberStatus: "active" },
+    erwartet: { number: "+4930111000001", numberStatus: "active", numberCountry: null },
   },
   {
     fall: "nach dem Tausch die Ersatznummer",
@@ -56,16 +56,16 @@ const SICHT_FAELLE = [
       { id: "n_neu", tenantId: SICHT_MANDANT, status: "active", e164: "+4930111000003" },
     ],
     provisioningJobs: [{ id: "j_1", tenantId: SICHT_MANDANT, kind: "number_swap", numberId: "n_neu", idempotencyKey: "tausch_n_alt", status: "done" }],
-    erwartet: { number: "+4930111000003", numberStatus: "active" },
+    erwartet: { number: "+4930111000003", numberStatus: "active", numberCountry: null },
   },
-  { fall: "Kauf laeuft", numbers: [{ id: "n_1", tenantId: SICHT_MANDANT, status: "provisioning", e164: null }], erwartet: { number: "", numberStatus: "provisioning" } },
-  { fall: "Kauf aufgegeben", numbers: [{ id: "n_1", tenantId: SICHT_MANDANT, status: "failed", e164: null }], erwartet: { number: "", numberStatus: "failed" } },
-  { fall: "freigegeben", numbers: [{ id: "n_1", tenantId: SICHT_MANDANT, status: "released", e164: null }], erwartet: { number: "", numberStatus: "none" } },
+  { fall: "Kauf laeuft", numbers: [{ id: "n_1", tenantId: SICHT_MANDANT, status: "provisioning", e164: null }], erwartet: { number: "", numberStatus: "provisioning", numberCountry: null } },
+  { fall: "Kauf aufgegeben", numbers: [{ id: "n_1", tenantId: SICHT_MANDANT, status: "failed", e164: null }], erwartet: { number: "", numberStatus: "failed", numberCountry: null } },
+  { fall: "freigegeben", numbers: [{ id: "n_1", tenantId: SICHT_MANDANT, status: "released", e164: null }], erwartet: { number: "", numberStatus: "none", numberCountry: null } },
   {
     fall: "Obergrenze erreicht, aus dem Mandanten",
     numbers: [],
     mandant: { numberProvisionSkipReason: "global_cap" },
-    erwartet: { number: "", numberStatus: "blocked" },
+    erwartet: { number: "", numberStatus: "blocked", numberCountry: null },
   },
 ];
 

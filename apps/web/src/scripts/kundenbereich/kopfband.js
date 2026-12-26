@@ -1,5 +1,6 @@
 import { AUTH_STATE, agentInfo, quotaFrom, shownNumber } from "../../lib/api.js";
-import { t } from "../../lib/i18n.js";
+import { fuelleText, t } from "../../lib/i18n.js";
+import { landName } from "../../lib/subscribe.js";
 import { nummernstand } from "../gestaltung/nummernstand.js";
 import { copyButton } from "./kopierknopf.js";
 import { reload, section, signOut } from "./sitzung.js";
@@ -19,6 +20,7 @@ const signOutFailed = byId("kb-abmelden-fehler");
 const area = byId("kb-nummer");
 const row = byId("kb-nummer-zeile");
 const digits = byId("kb-nummer-ziffern");
+const country = byId("kb-nummer-land");
 const button = byId("kb-nummer-kopieren");
 const copy = copyButton({ button, hint: byId("kb-nummer-hinweis"), shown: digits, done: "konto.inAblage", marked: "konto.markiert" });
 const status = byId("kb-nummer-stand");
@@ -33,10 +35,10 @@ function answerKey(data) {
 }
 
 function numberView(data) {
-  const { number: active } = agentInfo(data);
-  if (active) return { number: active, hint: answerKey(data), status: "", contact: false };
+  const { number: active, numberCountry } = agentInfo(data);
+  if (active) return { number: active, country: numberCountry, hint: answerKey(data), status: "", contact: false };
   const stand = nummernstand(data);
-  return { number: "", hint: "", status: stand.text, contact: stand.kontakt };
+  return { number: "", country: "", hint: "", status: stand.text, contact: stand.kontakt };
 }
 
 function select({ state, data, expired }) {
@@ -56,10 +58,17 @@ function setText(element, key) {
   element.replaceChildren(t(key));
 }
 
+function drawCountry(code) {
+  country.hidden = !code;
+  if (code) fuelleText(country, "konto.nummerLand", { land: landName(code) });
+  else country.textContent = "";
+}
+
 function drawNumber(view) {
   const { number } = view;
   digits.textContent = shownNumber(number);
   row.hidden = !number;
+  drawCountry(view.country);
   copy.offer(number, view.hint ? t(view.hint) : "");
   status.textContent = view.status;
   status.hidden = Boolean(number);
@@ -76,7 +85,10 @@ function draw(view) {
   if (!view.signedIn) signOutFailed.hidden = true;
   email.textContent = view.email;
   if (view.numberView) drawNumber(view.numberView);
-  else digits.textContent = "";
+  else {
+    digits.textContent = "";
+    drawCountry("");
+  }
 }
 
 async function whileDisabled(pressed, action) {

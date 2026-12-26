@@ -412,6 +412,16 @@ function forwardingTests() {
     });
   });
 
+  for (const [lang, abroad, fee] of [["de", /Ausland/i, /Gebühr/i], ["en", /abroad/i, /charge|fee/i]]) {
+    test(`Wer eine kanadische Nummer hat, liest nirgends, es sei eine US-Nummer. Der Hinweis auf Gebühren für das Ausland bleibt (${lang})`, async () => {
+      await withCustomer({ lang, numberCountry: "CA" }, async (tab) => {
+        const seen = await lookWhen(tab, "Der Code steht da", textIsShown(CODE));
+        assert.deepEqual(seen.texts.filter((text) => /\bUSA?\b/.test(text)), [], "Die Seite nennt bei einer kanadischen Nummer die USA");
+        assert.ok(sentences(seen).some((one) => abroad.test(one) && fee.test(one)), "Der Hinweis fehlt, dass der eigene Anbieter Gebühren für das Ausland berechnen kann");
+      });
+    });
+  }
+
   for (const [name, options] of [["eine Zahlung offen ist", { zustand: "zahlung_offen" }], ["die Gesprächszeit aufgebraucht ist", { remainingMinutes: 0 }]]) {
     test(`Geht niemand ran, weil ${name}, verspricht auch die Rufumleitung nichts anderes. Ausschalten lässt sie sich weiter`, async () => {
       await withCustomer(options, async (tab) => {

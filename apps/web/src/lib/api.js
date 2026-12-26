@@ -158,6 +158,7 @@ export function agentInfo(data) {
     owner: agent.owner || "",
     numberStatus: agent.numberStatus || "",
     numberStatusText: agent.numberStatusText || "",
+    numberCountry: agent.numberCountry || "",
   };
 }
 
