@@ -103,7 +103,7 @@ Laufen `hermes-ersatz` oder `hermes-staging` nicht mit dem Commit des Laufs, lie
 | `abfragen_…` | siehe „Teuerste Datenbankabfragen“ |
 | `ersatz_…` | siehe nächste Tabelle |
 
-Fehlerquote, Rückfrage-Anteil, Gesprächsdauer und Wartezeiten stellt jeder Staging-Lastlauf, jeder Teil des Bestands und der Nachbau vor dem ersten Kunden selbst ein (`POST /ersatz/einstellungen`) und liest sie über `GET /status` zurück. Von Hand ist nichts zu setzen. Die Werte stehen in `scripts/last/arten.mjs` (`ERSATZ_WERTE_LASTLAUF`, `ERSATZ_WERTE_BESTAND`). Klappt das nicht, startet keine Last:
+Fehlerquote, Rückfrage-Anteil, Gesprächsdauer und Wartezeiten stellt jeder Staging-Lastlauf, jeder Teil des Bestands und der Nachbau vor dem ersten Kunden selbst ein (`POST /ersatz/einstellungen`) und liest sie über `GET /status` zurück. Von Hand ist nichts zu setzen. Die Werte stehen in `scripts/last/arten.mjs` (`ersatzWerte` je Art, `ERSATZ_WERTE_BESTAND`). Klappt das nicht, startet keine Last:
 
 | Grund | Was zu tun ist |
 |---|---|
@@ -170,7 +170,7 @@ Das Ergebnis nennt neben den Zahlen des Lasttreibers je Anruf die CPU-Zeit von H
 
 `--abbild <Datei>` füllt die Datenbank vor dem Start von Hermes aus einem Abbild (`pg_dump --format custom` der Datenbank von Hermes). Hermes bringt das Schema danach mit seinen Migrationen auf seinen Stand, `anrufe` zählt nur die Anrufe der Last. Scheitert das Einspielen, startet Hermes nicht, und die Meldung zeigt die Fehlerzeilen von `pg_restore`. `--ohne-cpu-grenze` lässt Hermes und Postgres ohne CPU-Grenze laufen, die Speichergrenzen bleiben. Solche Messwerte sind nicht mit denen in Render-Größe vergleichbar.
 
-Strg+C oder SIGTERM bricht ab und räumt auf (Exit-Code 130 oder 143, keine Ergebnisdatei). Startet ein Teil nicht oder fällt er während der Last aus, nennt die Meldung ihn mit seinen letzten Protokollzeilen. Die Arten `stress`, `grenzen` und `ausfall` brauchen Staging, der Nachbau lehnt sie ab.
+Strg+C oder SIGTERM bricht ab und räumt auf (Exit-Code 130 oder 143, keine Ergebnisdatei). Startet ein Teil nicht oder fällt er während der Last aus, nennt die Meldung ihn mit seinen letzten Protokollzeilen. Die Arten `stress`, `grenzen`, `ausfall` und `aufraeumen` brauchen Staging, der Nachbau lehnt sie ab.
 
 Nur in einem vertrauenswürdigen Netz starten: Hermes und der Ersatz-Server sind während des Laufs aus dem Netz des Rechners erreichbar.
 
@@ -184,6 +184,20 @@ Die Art prüft die Grenzen je Kunde und braucht in `staging-last` diese Werte (s
 - `ELEVENLABS_PLAETZE` und `TELNYX_PLAETZE`: abzüglich der jeweiligen Reserve mindestens `GRENZ_PLATZ_BEDARF` (Quelle: `scripts/last/arten.mjs`), sonst reiht Hermes Anrufe ein und die Grenze bleibt ungeprüft
 - Servermesswerte: Am Ende liest der Lauf die längste Fristen-Runde und die versäumten Fristen aus Grafana und ist ohne sie rot
 - `RATE_LIMIT_PER_MIN` und `LOGIN_RATE_LIMIT_PER_MIN` hoch (siehe „Lasttreiber“). Das Soll legt sie hier nicht fest; die Zusammenfassung nennt die verwendeten Werte
+
+## Art `aufraeumen`
+
+Die Art lässt 5 % der Anfragen an die Anbieter scheitern und prüft danach in der Datenbank, ob trotzdem jeder Anruf endet. Antwortzeiten, Fehlerquote und verlorene Anrufe stehen im Ergebnis, machen den Lauf aber nicht rot. Sie läuft über `ART=aufraeumen` und ist noch in keinem Ablauf wählbar.
+
+Nach der Last sieht der Lauf jede Minute nach, höchstens 45 Minuten lang, und nur bei den Kunden dieses Laufs (`scripts/last/aufraeumen.mjs`). Rot ist er, wenn
+
+- danach noch ein Anruf auf „laufend“ steht,
+- Hermes einen Anruf nicht kennt, den der Kunde bestätigt bekam,
+- ein Kunde des Laufs kein Konto hat,
+- nichts geprüft wurde: kein Kunde, kein Anruf oder kein gescheiterter Auflegebefehl (`gescheiterteAuflegebefehle` in `GET /status`),
+- sich die Datenbank zuletzt nicht lesen ließ oder die Fehlerquote am Ende nicht wieder auf 0 steht.
+
+Bricht jemand den Job hart ab, bleibt die Fehlerquote auf 5 stehen. Das stört keinen anderen Lauf, denn jeder stellt seine Werte selbst ein.
 
 ## Teuerste Datenbankabfragen
 
