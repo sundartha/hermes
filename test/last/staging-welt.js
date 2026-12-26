@@ -16,30 +16,36 @@ export const K6_GESTARTET = new Error("k6 gestartet");
 
 const json = (wert) => new Response(JSON.stringify(wert), { status: HTTP_OK });
 
+const GESUND = Object.freeze({ commit: COMMIT, anrufe: "attrappe", statusHttp: HTTP_OK, datenbank: true, loginZiel: ERSATZ });
+
 export function baueStaging({
   art,
   ersatz,
-  commit = COMMIT,
-  anrufe = "attrappe",
-  statusHttp = HTTP_OK,
   instanzen = instanzenDerArt(art),
   werte = {},
   jeInstanz = {},
+  lage = () => ({ instanzen, jeInstanz }),
   metrik = () => messwertAntwort(),
   angefragt = [],
+  ...fuerAlle
 }) {
-  const abrufe = { healthz: 0, status: 0 };
+  const abrufe = { healthz: 0, status: 0, login: 0 };
   const naechster = (weg) => {
-    const instanz = instanzen[abrufe[weg]++ % instanzen.length];
-    return { commit, anrufe, instanz, ...jeInstanz[instanz], grenzen: { ...werteDerArt(art), ...werte, ...jeInstanz[instanz]?.werte } };
+    const jetzt = lage();
+    const instanz = jetzt.instanzen[abrufe[weg]++ % jetzt.instanzen.length];
+    const eigene = jetzt.jeInstanz[instanz];
+    return { ...GESUND, ...fuerAlle, instanz, ...eigene, grenzen: { ...werteDerArt(art), ...werte, ...eigene?.werte } };
   };
   const wege = {
     "/healthz": () => {
-      const { commit: laeuft, instanz } = naechster("healthz");
-      return json({ ok: true, commit: laeuft, instanz });
+      const { commit: laeuft, instanz, healthz } = naechster("healthz");
+      return healthz?.() ?? json({ ok: true, commit: laeuft, instanz });
     },
-    "/intern/status": () => statusAntwort({ ...naechster("status"), status: statusHttp }),
-    "/auth/login": () => new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize` } }),
+    "/intern/status": () => {
+      const { ohneInstanz, instanz, statusHttp: status, ...stand } = naechster("status");
+      return statusAntwort({ ...stand, status, instanz: ohneInstanz ? null : instanz });
+    },
+    "/auth/login": () => new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${naechster("login").loginZiel}/user_management/authorize` } }),
   };
   return async (adresse, optionen) => {
     const { origin, pathname } = new URL(adresse);
@@ -58,28 +64,33 @@ function stelleRenderNach(t, angefragt, fall) {
     if (!String(adresse).startsWith(`${RENDER_LOKAL}/`)) return echtesFetch(adresse, optionen);
     angefragt.push(String(adresse));
     if ((optionen.method ?? "GET") !== "GET") aenderungen.push(String(adresse));
-    return fall.antwort?.() ?? renderAntwort(adresse, fall);
+    return fall.antwort?.(adresse, optionen) ?? renderAntwort(adresse, fall);
   });
   return aenderungen;
 }
 
-export async function starteLauf(t, { art, umgebung = {}, ersatz = baueErsatz().abfrage, staging = {}, beiRender = {}, datenbank = {}, oeffneDatenbank, beiK6 = () => {} } = {}) {
-  const angefragt = [];
-  const datenbankSchritte = [];
-  const render = stelleRenderNach(t, angefragt, { art, ...beiRender });
-  const pausen = [];
-  let pausenVorK6;
-  const uhr = {
-    jetzt: () => 0,
+export function stelleUhr() {
+  const stand = { jetzt: 0, pausen: [] };
+  return {
+    stand,
+    jetzt: () => stand.jetzt,
     warten: (ms) => {
-      pausen.push(ms);
+      stand.jetzt += ms;
+      stand.pausen.push(ms);
       return new Promise((weiter) => setImmediate(weiter));
     },
   };
+}
+
+export async function starteLauf(t, { art, umgebung = {}, ersatz = baueErsatz().abfrage, staging = {}, beiRender = {}, datenbank = {}, oeffneDatenbank, beiK6 = () => {}, uhr = stelleUhr() } = {}) {
+  const angefragt = [];
+  const datenbankSchritte = [];
+  const render = stelleRenderNach(t, angefragt, { art, ...beiRender });
+  let pausenVorK6;
   const k6 = [];
   const fuehreAus = async (_befehl, konfiguration) => {
     k6.push(konfiguration);
-    pausenVorK6 ??= [...pausen];
+    pausenVorK6 ??= [...uhr.stand.pausen];
     await beiK6();
     throw K6_GESTARTET;
   };
@@ -107,7 +118,7 @@ export function maengel(meldung) {
 export const gruende = (meldung) => maengel(meldung).map(({ grund }) => grund);
 
 export async function echterErsatzNachLetztemLauf(t, abweichend = {}) {
-  const server = await starteErsatz(t);
+  const server = await starteErsatz(t, { RENDER_GIT_COMMIT: COMMIT });
   const antwort = await server.hole(SETZEN_PFAD, { method: "POST", headers: ZUGANGS_KOPF, body: JSON.stringify({ ...VOM_LETZTEN_LAUF, ...abweichend }) });
   assert.equal(antwort.status, HTTP_OK);
   const werte = async () => {

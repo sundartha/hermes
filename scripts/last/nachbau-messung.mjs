@@ -2,9 +2,14 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as warte } from "node:timers/promises";
 
+import pg from "pg";
+
 import { adresseFuer, mitVerbindung } from "../../test/gemeinsam/echtes-postgres.js";
 import { geschwaerztUndSummiert } from "./abfragen.mjs";
+import { ABLESE_FRIST_MS } from "./messwert.mjs";
 import { containerProzess } from "./nachbau-container.mjs";
+import { sammleDatenbank } from "./ressourcen-datenbank.mjs";
+import { messeImTakt } from "./ressourcen.mjs";
 
 const CGROUP_WURZEL = "/sys/fs/cgroup";
 const CGROUP_PFAD = /^0::(.+)$/m;
@@ -69,6 +74,13 @@ async function mitCpuMessung(cgroups, last) {
   return { ergebnis, dauerS: (Date.now() - beginn) / MS_JE_SEKUNDE, serverCpuMs, datenbankCpuMs };
 }
 
+async function oeffneNachbauDatenbank(adresse) {
+  const verbindung = new pg.Client({ connectionString: adresse, connectionTimeoutMillis: ABLESE_FRIST_MS });
+  verbindung.on("error", () => undefined);
+  await verbindung.connect();
+  return { abfrage: (sql) => verbindung.query(sql), schliessen: () => verbindung.end() };
+}
+
 async function frage(adresse, sql) {
   const { rows } = await mitVerbindung(adresse, (verwaltung) => verwaltung.query(sql));
   return rows;
@@ -92,7 +104,10 @@ export async function messeWaehrend({ container, datenbank }, last) {
   const cgroups = { hermes: await cgroupVon(container.hermes), postgres: await cgroupVon(container.postgres) };
   const anrufeVorher = await zaehleAnrufe(datenbank);
   await frage(statistik, RUECKSETZEN_SQL);
-  const [gemessen, serverSpeicherHoechstMb] = await mitSpeichermessung(cgroups.hermes, () => mitCpuMessung(cgroups, last));
+  const quellen = { datenbank: sammleDatenbank({ oeffneDatenbank: oeffneNachbauDatenbank, adresse: datenbank }) };
+  const [{ ergebnis: gemessen, ressourcen }, serverSpeicherHoechstMb] = await mitSpeichermessung(cgroups.hermes, () =>
+    messeImTakt(quellen, () => mitCpuMessung(cgroups, last)),
+  );
   const abfragen = geschwaerztUndSummiert(await frage(statistik, LESEN_SQL));
   const anrufe = (await zaehleAnrufe(datenbank)) - anrufeVorher;
   const { ergebnis, dauerS, serverCpuMs, datenbankCpuMs } = gemessen;
@@ -104,6 +119,7 @@ export async function messeWaehrend({ container, datenbank }, last) {
       dauerS,
       jeAnruf: jeAnruf(summen, anrufe),
       serverSpeicherHoechstMb,
+      ressourcen,
       abfragen: abfragen.slice(0, HOECHSTENS_ABFRAGEN).map(({ text, aufrufe, gesamt }) => ({ text, aufrufe, zeitMs: gesamt })),
     },
   };

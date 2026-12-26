@@ -52,14 +52,14 @@ const mitCpuAnzahl = (koerper) => new Response(JSON.stringify({ ...koerper, cpuA
 const loginZumErsatz = () =>
   new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?client_id=c&state=s&redirect_uri=${encodeURIComponent(`${STAGING_ADRESSE}/auth/callback`)}` } });
 
-function aufbau({ commit = COMMIT, anrufe = "attrappe", ergebnis = GRUEN, ersatzStatus = mitCpuAnzahl, loginAntwort = loginZumErsatz } = {}) {
+function aufbau({ anrufe = "attrappe", ergebnis = GRUEN, ersatzStatus = mitCpuAnzahl, loginAntwort = loginZumErsatz } = {}) {
   const stand = { urls: [], anfragen: [], k6: [] };
   const ersatz = baueErsatz({ vorher: VOM_LETZTEN_LAUF, cpu: () => VORAB_CPU_PROZENT, status: ersatzStatus });
   const staging = {
-    "/healthz": () => new Response(JSON.stringify({ ok: true, commit }), { status: HTTP_OK }),
+    "/healthz": () => new Response(JSON.stringify({ ok: true, commit: COMMIT }), { status: HTTP_OK }),
     "/intern/status": (anfrage) => {
       const angemeldet = anfrage.headers.authorization === `Bearer ${STATUS_TOKEN}`;
-      return statusAntwort({ commit, anrufe: angemeldet ? anrufe : null });
+      return statusAntwort({ anrufe: angemeldet ? anrufe : null });
     },
     "/auth/login": () => loginAntwort(),
   };
@@ -159,7 +159,6 @@ const unerreichbar = async () => {
 };
 
 const ABBRUECHE = [
-  ["Staging meldet einen anderen Stand", { commit: "f".repeat(40) }, /stand_unerwartet/],
   ["Staging meldet echte Telefonie", { anrufe: "echt" }, /anrufe_nicht_belegt_ohne_echte_telefonie/],
   ["Staging meldet gesperrte Anrufe, die sich nicht messen lassen", { anrufe: "gesperrt" }, /anrufe_nicht_belegt_ohne_echte_telefonie/],
   ["Staging meldet die Anruflage gar nicht", { anrufe: null }, /anrufe_nicht_belegt_ohne_echte_telefonie/],

@@ -79,10 +79,16 @@ Den Commit (`GITHUB_SHA`) setzt GitHub selbst.
 
 Vor dem ersten Kunden prüft der Lauf alles, was er braucht (`scripts/last/vorab.mjs`), und nennt alle Mängel in einer Zeile: `Staging-Lastlauf abgebrochen: <grund>: <Satz> | <grund>: <Satz>`. Fehlt ein Zugang, endet er vor der ersten Anfrage.
 
+Laufen `hermes-ersatz` oder `hermes-staging` nicht mit dem Commit des Laufs, liefert der Lauf ihn selbst aus, sofern sonst nichts fehlt: zuerst den Ersatz, danach Staging, weil Staging den Ersatz beim Start anspricht. Er wartet je Dienst höchstens 20 Minuten und prüft danach alles noch einmal. Beide Dienste bleiben nach dem Lauf auf diesem Commit, bis der nächste ausgeliefert wird.
+
 | Grund | Was zu tun ist |
 |---|---|
 | `zugaenge_fehlen` | Die genannten Namen im Repository anlegen. |
-| `stand_unerwartet` | `hermes-staging` auf den Commit des Laufs ausliefern. |
+| `stand_unerwartet` | Nur beim Bestand: `hermes-staging` auf den Commit des Laufs ausliefern. |
+| `stand_nicht_erreicht` | Der genannte Dienst läuft auch nach dem Ausliefern nicht mit dem Commit des Laufs. Seinen Deploy bei Render ansehen. |
+| `ausliefern_abgelehnt` | Render hat den Auftrag für den genannten Dienst mit dem genannten HTTP-Status abgelehnt. Prüfen, ob `RENDER_API_KEY` ausliefern darf. |
+| `render_dienst_unbekannt` | Render nennt keinen Dienst dieses Namens. Prüfen, ob es ihn gibt und ob `RENDER_API_KEY` ihn sehen darf. |
+| `staging_ohne_datenbank` | Eine Instanz von Staging erreicht ihre Datenbank nicht. `DATABASE_URL` in `staging-last` prüfen und ob die Datenbank läuft. |
 | `status_token_abgelehnt` | `STAGING_STATUS_TOKEN` stimmt nicht mit dem Schlüssel von `staging-last` überein. |
 | `anrufe_nicht_belegt_ohne_echte_telefonie` | Staging telefoniert echt, ist gesperrt oder nennt die Lage nicht. Einstellungen von `staging-last` prüfen. |
 | `ersatz_nicht_angebunden` | Der Login von Staging führt nicht zum Ersatz. Dessen Adresse in `staging-last` mit `STAGING_ERSATZ_ADRESSE` vergleichen. |
@@ -102,7 +108,7 @@ Fehlerquote, Rückfrage-Anteil, Gesprächsdauer und Wartezeiten stellt jeder Sta
 
 | Grund | Was zu tun ist |
 |---|---|
-| `ersatz_veraltet` | Der Ersatz kennt den Weg noch nicht. `hermes-ersatz` bei Render auf den Stand des Laufs ausliefern. |
+| `ersatz_veraltet` | Der Stand des Ersatzes kennt den Weg nicht. `hermes-ersatz` bei Render auf einen Stand ausliefern, der ihn kennt. |
 | `ersatz_einstellungen_nicht_bestaetigt` | Die Meldung nennt den HTTP-Status des Setzens oder Name, Soll und Ist. Bei `400` kennt der Ersatz eine der Einstellungen noch nicht: `hermes-ersatz` bei Render auf den Stand des Laufs ausliefern. |
 | `ersatz_zugang_abgelehnt` | `STAGING_ERSATZ_ZUGANG` stimmt nicht mit `ERSATZ_ZUGANG` überein. |
 | `ersatz_nicht_erreichbar` | Prüfen, ob `hermes-ersatz` läuft und `STAGING_ERSATZ_ADRESSE` stimmt. |
@@ -143,7 +149,7 @@ Der Ablauf „Lasttest“ (`.github/workflows/lasttest.yml`) vergleicht zwei St�
 
 Die Einstellungen von Hermes und vom Ersatz stehen in `scripts/last/nachbau-einstellungen.mjs`, alle Schlüssel sind erfunden. Der Exit-Code sagt nur, ob gemessen wurde, nicht ob das Ergebnis gut ist.
 
-Das Ergebnis nennt neben den Zahlen des Lasttreibers je Anruf die CPU-Zeit von Hermes und Postgres sowie Zahl und Zeit der Datenbankanweisungen von Hermes (`jeAnruf`, ohne Anruf `null`), dazu den höchsten Arbeitsspeicher von Hermes (`serverSpeicherHoechstMb`) und die zehn Anweisungen mit der größten Gesamtzeit ohne Werte (`abfragen`). Alles gilt nur für diese Last (`scripts/last/nachbau-messung.mjs`).
+Das Ergebnis nennt neben den Zahlen des Lasttreibers je Anruf die CPU-Zeit von Hermes und Postgres sowie Zahl und Zeit der Datenbankanweisungen von Hermes (`jeAnruf`, ohne Anruf `null`), dazu den höchsten Arbeitsspeicher von Hermes (`serverSpeicherHoechstMb`) und die zehn Anweisungen mit der größten Gesamtzeit ohne Werte (`abfragen`). Unter `ressourcen.datenbank` stehen dieselben SQL-Ablesungen wie beim Staging-Lastlauf, alle 10 Sekunden: Verbindungen, Sperren, längste offene Transaktion, tote Zeilen und Größe, dazu abgebrochene Transaktionen, Deadlocks und gescheiterte Ablesungen. Die CPU-Zeit von Postgres enthält diese Ablesungen, Zahl und Zeit der Anweisungen nicht. Alles gilt nur für diese Last (`scripts/last/nachbau-messung.mjs`).
 
 `--abbild <Datei>` füllt die Datenbank vor dem Start von Hermes aus einem Abbild (`pg_dump --format custom` der Datenbank von Hermes). Hermes bringt das Schema danach mit seinen Migrationen auf seinen Stand, `anrufe` zählt nur die Anrufe der Last. Scheitert das Einspielen, startet Hermes nicht, und die Meldung zeigt die Fehlerzeilen von `pg_restore`. `--ohne-cpu-grenze` lässt Hermes und Postgres ohne CPU-Grenze laufen, die Speichergrenzen bleiben. Solche Messwerte sind nicht mit denen in Render-Größe vergleichbar.
 

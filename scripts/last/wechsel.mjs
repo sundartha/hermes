@@ -37,9 +37,10 @@ export function leseRenderZugang(umgebung, renderSchluessel) {
   return { renderUrl, renderSchluessel };
 }
 
+export const antwortText = (status) => (status === 0 ? "keine Antwort" : `HTTP ${status}`);
+
 function renderNichtLesbar(status) {
-  const antwort = status === 0 ? "keine Antwort" : `HTTP ${status}`;
-  return abbruch("render_nicht_lesbar", `Render gibt den Dienst hermes-staging nicht lesbar heraus (${antwort}). Prüfen, ob RENDER_API_KEY gültig ist und ob Render gestört ist.`);
+  return abbruch("render_nicht_lesbar", `Render gibt den Dienst hermes-staging nicht lesbar heraus (${antwortText(status)}). Prüfen, ob RENDER_API_KEY gültig ist und ob Render gestört ist.`);
 }
 
 export async function pruefeRenderDienst(zugang) {
@@ -60,7 +61,7 @@ export async function zaehleInstanzen(zugang) {
   return daten.filter((instanz) => (instanz?.status ?? INSTANZ_LAEUFT) === INSTANZ_LAEUFT).length;
 }
 
-async function leseHealthz({ abfrage, basis }) {
+export async function leseHealthz({ abfrage, basis }) {
   try {
     const antwort = await abfrage(`${basis}/healthz`, { redirect: "error", signal: AbortSignal.timeout(HEALTHZ_FRIST_MS) });
     return antwort.status === HTTP_OK ? await antwort.json() : undefined;

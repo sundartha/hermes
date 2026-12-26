@@ -146,26 +146,32 @@ function vereine(...quellen) {
   };
 }
 
+export async function messeImTakt(quellen, arbeit) {
+  const sammler = Object.entries(quellen);
+  for (const [, quelle] of sammler) quelle.beginn();
+  const takt = setInterval(() => {
+    for (const [, quelle] of sammler) quelle.takt();
+  }, TAKT_MS);
+  const ergebnis = await arbeit()
+    .finally(() => clearInterval(takt))
+    .catch(async (fehler) => {
+      await Promise.all(sammler.map(([, quelle]) => quelle.abbruch?.()));
+      throw fehler;
+    });
+  const ressourcen = Object.fromEntries(await Promise.all(sammler.map(async ([name, quelle]) => [name, await quelle.ende(ergebnis)])));
+  return { ergebnis, ressourcen };
+}
+
 export function mitRessourcen({ abfrage, ersatz, datenbank, metrik, render, fuehreAus, kerne = cpus }) {
   return async (befehl, konfiguration) => {
-    const sammler = Object.entries({
+    const quellen = {
       server: vereine(sammleServerBeiRender(render), sammleServer(metrik)),
       leitungsplaetze: sammleLeitungsplaetze(metrik),
       datenbank: vereine(sammleDatenbankBeiRender(render, datenbank.adresse), sammleDatenbank(datenbank)),
       ersatz: sammleErsatz({ abfrage, ersatz }),
       lasttreiber: sammleLasttreiber(kerne),
-    });
-    for (const [, quelle] of sammler) quelle.beginn();
-    const takt = setInterval(() => {
-      for (const [, quelle] of sammler) quelle.takt();
-    }, TAKT_MS);
-    const ergebnis = await fuehreAus(befehl, konfiguration)
-      .finally(() => clearInterval(takt))
-      .catch(async (fehler) => {
-        await Promise.all(sammler.map(([, quelle]) => quelle.abbruch?.()));
-        throw fehler;
-      });
-    const ressourcen = Object.fromEntries(await Promise.all(sammler.map(async ([name, quelle]) => [name, await quelle.ende(ergebnis)])));
+    };
+    const { ergebnis, ressourcen } = await messeImTakt(quellen, () => fuehreAus(befehl, konfiguration));
     return { ...ergebnis, ...gueltigkeit(ungueltigWegen(ressourcen)), ressourcen };
   };
 }

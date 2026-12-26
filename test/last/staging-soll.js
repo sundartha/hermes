@@ -42,8 +42,8 @@ const json = (wert, { status = HTTP_OK, headers = {} } = {}) => new Response(JSO
 export const instanzenDerArt = (art) => (art === ART_GRENZEN ? ZWEI_INSTANZEN : [INSTANZ_A]);
 export const werteDerArt = (art) => (art === ART_GRENZEN ? WIRKSAM : { ...WIRKSAM, ...OHNE_SOLL, ...SOLL_OHNE_GRENZEN });
 
-export function statusAntwort({ art, commit = COMMIT, instanz = INSTANZ_A, grenzen = werteDerArt(art), anrufe = "attrappe", status = HTTP_OK } = {}) {
-  return json({ datenbank: true, commit, instanz: instanz ?? undefined, grenzen }, { status, headers: anrufe === null ? {} : { "x-hermes-anrufe": anrufe } });
+export function statusAntwort({ art, commit = COMMIT, instanz = INSTANZ_A, grenzen = werteDerArt(art), anrufe = "attrappe", status = HTTP_OK, datenbank = true } = {}) {
+  return json({ datenbank, commit, instanz: instanz ?? undefined, grenzen }, { status, headers: anrufe === null ? {} : { "x-hermes-anrufe": anrufe } });
 }
 
 export const laufend = (anzahl) => Array.from({ length: anzahl }, (_, nummer) => ({ id: `${STAGING_DIENST}-render-${nummer}`, createdAt: "2026-12-26T00:00:00Z", status: "RUNNING" }));
