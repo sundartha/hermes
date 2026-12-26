@@ -15,6 +15,7 @@ import { zahlungsUmgebung } from "./nachbuchlauf-hilfen.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
+const HTTP_NICHT_ERREICHBAR = 503;
 const ANRUF = "call_nachholen7775";
 const CALLEE_BEIN = "cc_callee_nachholen7775";
 const EL_BEIN = "cc_el_nachholen7775";
@@ -245,7 +246,7 @@ test("7775-K8: scheitert beim Auflegen nur das Speichern des Endes, wird nichts 
     await lage.sql(SPERRE_ENDE_ANLEGEN);
     await lage.sql(SPERRE_ENDE_ANHAENGEN);
     try {
-      assert.equal(await lage.auflegen(a), HTTP_OK);
+      assert.equal(await lage.auflegen(a), HTTP_NICHT_ERREICHBAR);
       await lage.warte([a], lage.endeVersucht);
       await abgerechnetOderTakteVorbei(lage, a);
       const stand = await lage.stand();

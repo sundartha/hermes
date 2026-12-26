@@ -10,6 +10,7 @@ import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { uhrVorstellen } from "../helpers/test-uhr.js";
 import { starteGelingendesZusammenfassungsModell } from "../helpers/zusammenfassungs-modell.js";
 import { CONVERSATION_DONE_WITH_ANALYSIS } from "../fixtures/elevenlabs-conversations.js";
+import { lesenDesAnrufsScheitertEinmal } from "./datenbank-stoerung.js";
 import {
   BEENDET_OHNE_ZEIT, ENDE_SQL, KEINE_ANTWORT, KEIN_JSON, LEBT, OHNE_ANGABE, VERBUNDEN_SQL,
   beendetUm, calleeVon, elVon, fehler, lebtLaut, nachfrageUmgebung, starteTelnyxUndElevenLabs, unbekannt,
@@ -23,6 +24,7 @@ const AUFLEGEN_ERNEUT_MS = 300;
 const VIELE_TAKTE_MS = 40 * TAKT_MS;
 const HOECHSTENS_GLEICHZEITIG = 20;
 const HTTP_OK = 200;
+const HTTP_NICHT_ERREICHBAR = 503;
 const MS_JE_SEKUNDE = 1_000;
 const NACHFRAGE_ABSTAND_S = 61;
 const TELNYX_FRIST_UEBERSCHRITTEN_S = 10;
@@ -483,3 +485,45 @@ test("9011 Nachfrage: nennt Telnyx eine Endezeit vor dem Abheben, endet der Anru
   assert.equal(ende.ende, ende.abgehoben);
   assert.equal(ende.minuten, 0);
 });
+
+test("9011 Aufgelegt K8: bekommt Telnyx auf call.hangup 503, weil der Anruf nicht lesbar ist, und stellt nie erneut zu, beendet die Nachfrage den Anruf mit der Endezeit von Telnyx", GRENZE, async () => {
+  const id = await verbundenerAnruf({ abgehobenVor: 90, antwort: LEBT });
+  await gefragt(id);
+  await umgebung.srv.sql("ALTER TABLE anruf_schluessel RENAME TO anruf_schluessel_weg");
+  try {
+    assert.equal((await sende(id, "call.hangup")).status, HTTP_NICHT_ERREICHBAR);
+  } finally {
+    await umgebung.srv.sql("ALTER TABLE anruf_schluessel_weg RENAME TO anruf_schluessel");
+  }
+  await laeuftWeiter(id, "das Ende ist noch nicht gespeichert");
+
+  const endeUm = vor(0);
+  umgebung.attrappe.antworte(calleeVon(id), beendetUm(endeUm));
+  await stelleVor(NACHFRAGE_ABSTAND_S);
+  const ende = await beendet(id);
+  assert.deepEqual([ende.status, ende.ende, ende.minuten, ende.buchungen], ["completed", endeUm, 2, 1]);
+});
+
+for (const beimZugriff of [1, 2])
+  test(`9011 Nachfrage: kennt Telnyx die Leitung nicht mehr und scheitert danach das ${beimZugriff}. Lesen des Anrufs, endet er trotzdem auf der letzten Nachfrage, bei der die Leitung lebte`, GRENZE, async () => {
+    const id = await verbundenerAnruf({ abgehobenVor: 90, antwort: LEBT });
+    await gefragt(id);
+    await laeuftWeiter(id, "die Leitung lebt");
+    const lebteZuletzt = vor(0);
+    umgebung.attrappe.antworte(calleeVon(id), KEINE_ANTWORT);
+    await stelleVor(NACHFRAGE_ABSTAND_S);
+    await gefragt(id, 2);
+
+    const stoerung = await lesenDesAnrufsScheitertEinmal(umgebung.srv.sql, id, { beimZugriff });
+    umgebung.attrappe.antworte(calleeVon(id), unbekannt(UNBEKANNT_CODE));
+    umgebung.attrappe.gibFrei(unbekannt(UNBEKANNT_CODE));
+    await spaetestens(stoerung.gescheitert);
+    assert.ok(await stoerung.gescheitert(), "Vorbedingung: das Lesen ist gescheitert");
+    await stoerung.beheben();
+    await eineSpaetereNachfrageHatEinenAnderenAnrufBeendet();
+
+    await stelleVor(NACHFRAGE_ABSTAND_S);
+    const ende = await beendet(id);
+    assert.equal(ende.ende, lebteZuletzt, "das Ende ist die letzte Nachfrage mit lebender Leitung, nicht der Moment des Auflegens");
+    assert.equal(ende.minuten, 2);
+  });

@@ -14,6 +14,8 @@ export interface Endefehler {
   zeitpunkt: string;
 }
 
+export type MeldeErledigt = (erledigt: boolean) => void;
+
 interface Auftrag {
   store: Anspruchsspeicher;
   callId: string;
@@ -23,10 +25,11 @@ interface Auftrag {
   zeitpunkt?: (() => Promise<string | undefined>) | undefined;
   beiGewonnen?: () => void;
   beiEndefehler?: ((fehler: Endefehler) => void | Promise<void>) | undefined;
+  meldeErledigt?: MeldeErledigt | undefined;
   nurEinmal: boolean;
 }
 
-export function beanspruchtesEnde({ store, callId, endstatus, grund, auflegen, zeitpunkt: endeZeitpunkt, beiGewonnen, beiEndefehler, nurEinmal }: Auftrag): { ende: () => Promise<BeendeterAnruf | null>; auflegen: HangUp } {
+export function beanspruchtesEnde({ store, callId, endstatus, grund, auflegen, zeitpunkt: endeZeitpunkt, beiGewonnen, beiEndefehler, meldeErledigt, nurEinmal }: Auftrag): { ende: () => Promise<BeendeterAnruf | null>; auflegen: HangUp } {
   let verloren = false;
   const ende = async () => {
     let zeitpunkt = jetztDatum().toISOString();
@@ -37,8 +40,10 @@ export function beanspruchtesEnde({ store, callId, endstatus, grund, auflegen, z
     };
     const gewonnen = await beanspruche().catch(async (fehler: unknown) => {
       await beiEndefehler?.({ callId, endstatus, grund, zeitpunkt });
+      meldeErledigt?.(false);
       throw fehler;
     });
+    meldeErledigt?.(true);
     verloren = nurEinmal && !gewonnen;
     if (!verloren) beiGewonnen?.();
     return gewonnen;

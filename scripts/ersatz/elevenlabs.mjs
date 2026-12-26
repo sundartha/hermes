@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import { GESPRAECH_HOECHSTENS_MS } from "./einstellungen.mjs";
 import { erzeugeConvaiPfade } from "./elevenlabs-pfade.mjs";
 import { antworteJson, HOECHSTENS_EINTRAEGE, HTTP_FEHLER, HTTP_NICHT_GEFUNDEN, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE, jsonVon, musterVon, weg } from "./hilfe.mjs";
 
@@ -12,12 +13,10 @@ const KONVERSATIONEN_PFAD = "/v1/convai/conversations";
 const STANDARD_SEITE = 30;
 const BEHALTEN_MS = 600_000;
 const AUDIO_BYTES = 200_000;
-const STANDARD_GESPRAECH_MS = 50_000;
 const MS_JE_SEKUNDE = 1000;
 const STREUUNG_UNTEN = 0.5;
 const STREUUNG_SPANNE = 1;
 const DAUER_PFAD = "/ersatz/gespraechsdauer";
-const GEMELDET_HOECHSTENS_MS = 7_200_000;
 const ZEILEN = Object.freeze([
   { role: "agent", message: "Guten Tag, hier spricht eine KI im Auftrag. Passt Donnerstag?", time_in_call_secs: 0 },
   { role: "user", message: "Ja, Donnerstag passt.", time_in_call_secs: 1 },
@@ -62,7 +61,7 @@ function lesbar(gespraech, { kennung, agentId, mitVariablen }) {
   return { ...kopf, status: "in-progress", transcript: [], analysis: null, metadata, ...variablenSicht(gespraech, mitVariablen) };
 }
 
-function erzeugeDauern(standardMs) {
+function erzeugeDauern(werte) {
   const gemeldet = new Map();
   const gilt = (eintrag) => eintrag !== undefined && Date.now() < eintrag.bis;
   const raeume = () => {
@@ -78,24 +77,23 @@ function erzeugeDauern(standardMs) {
     verbrauche(nummer) {
       const eintrag = gemeldet.get(nummer);
       gemeldet.delete(nummer);
-      return gilt(eintrag) ? eintrag.dauerMs : Math.round(standardMs * (STREUUNG_UNTEN + Math.random() * STREUUNG_SPANNE));
+      return gilt(eintrag) ? eintrag.dauerMs : Math.round(werte.gespraechMs * (STREUUNG_UNTEN + Math.random() * STREUUNG_SPANNE));
     },
   };
 }
 
 function meldeDauer(dauern, roh, antwort) {
   const { nummer, dauerMs } = jsonVon(roh);
-  const gueltig = typeof nummer === "string" && nummer !== "" && Number.isInteger(dauerMs) && dauerMs >= 1 && dauerMs <= GEMELDET_HOECHSTENS_MS;
+  const gueltig = typeof nummer === "string" && nummer !== "" && Number.isInteger(dauerMs) && dauerMs >= 1 && dauerMs <= GESPRAECH_HOECHSTENS_MS;
   if (!gueltig) return antworteJson(antwort, HTTP_UNGUELTIG, { fehler: "nummer oder dauerMs ungueltig" });
   if (!dauern.merke(nummer, dauerMs)) return antworteJson(antwort, HTTP_ZU_VIELE, { fehler: "Ersatz: zu viele Gespraechsdauern" });
   return antworteJson(antwort, HTTP_OK, {});
 }
 
-export function erzeugeElevenlabs(umgebung) {
+export function erzeugeElevenlabs(umgebung, werte) {
   const gespraeche = new Map();
   const agentId = umgebung.ELEVENLABS_AGENT_ID || STANDARD_AGENT;
-  const dauerMs = Number(umgebung.ERSATZ_GESPRAECH_MS ?? STANDARD_GESPRAECH_MS);
-  const dauern = erzeugeDauern(dauerMs);
+  const dauern = erzeugeDauern(werte);
   const starteGespraech = (kennung) => {
     if (gespraeche.get(kennung)?.status === "done") return;
     gespraeche.set(kennung, { status: "in-progress", beginn: Date.now() });
@@ -156,7 +154,6 @@ export function erzeugeElevenlabs(umgebung) {
   const gespraechsPfad = (methode, pfad) => KONVERSATION_MUSTER.test(pfad) && (methode === "GET" || methode === "DELETE");
   return {
     name: "elevenlabs",
-    dauerMs,
     dauerFuerGespraech: dauern.verbrauche,
     fehler: (antwort) => antworteJson(antwort, HTTP_FEHLER, { detail: { status: "ersatz_fehler", message: "Ersatz: erfundener Fehler" } }),
     starteGespraech,

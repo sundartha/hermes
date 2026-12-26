@@ -20,6 +20,7 @@ import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_NOT_FOUND = 404;
+const HTTP_NICHT_ERREICHBAR = 503;
 const ZEILE_SPERREN_SQL = "SELECT id FROM call WHERE id = $1 FOR UPDATE";
 const ENDE_SQL = "SELECT status, failure_reason FROM call WHERE id = $1";
 const ZEILEN_SQL = "SELECT count(*)::int AS anzahl FROM vorspann_zustand";
@@ -75,7 +76,7 @@ test("Scheitert das Beenden in der Datenbank beim Auflegen, legt Hermes das EL-B
   await mitAnbieter(t, async (srv) => {
     const { callId } = await platziereUndHebeAb(t, srv);
     await srv.sql(ENDE_SPERRE_SQL);
-    assert.equal((await ereignis(srv.signer, srv.a, { callId, art: "call.hangup", kennung: "a" })).status, HTTP_OK);
+    assert.equal((await ereignis(srv.signer, srv.a, { callId, art: "call.hangup", kennung: "a" })).status, HTTP_NICHT_ERREICHBAR);
     await srv.warteBis(t, () => elAuflegen(srv.aufrufe).length >= 1);
     assert.equal(elAuflegen(srv.aufrufe).length, 1);
     const { rows } = await srv.sql(ENDE_SQL, [callId]);
