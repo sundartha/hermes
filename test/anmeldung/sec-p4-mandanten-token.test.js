@@ -1,10 +1,9 @@
-import { test } from "node:test";
+import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 
 import { seedState, seedCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import {
   TENANT_TOKEN_VERDICT,
   elevenlabsOutbound,
@@ -25,24 +24,35 @@ const CONSULT_PATH = "/webhooks/elevenlabs/consult";
 const TOOL_TOKEN_HEADER = "x-hermes-tool-token";
 const TOOL_TOKEN = "sec-p4-plattform-geheim";
 
-const OWN_CALL_ID = "call_p4_eigen";
-const OWN_CONVERSATION_ID = "conv_p4_eigen";
-const FOREIGN_TENANT_ID = "tenant_p4_fremd";
-const FOREIGN_CALL_ID = "call_p4_fremd";
-const FOREIGN_CONVERSATION_ID = "conv_p4_fremd";
-const LOCKED_TENANT_ID = "tenant_p4_gesperrt";
-const LOCKED_CALL_ID = "call_p4_gesperrt";
-const LOCKED_CONVERSATION_ID = "conv_p4_gesperrt";
 const INVENTED_CONVERSATION_ID = "conv_p4_erfunden";
 
 const QUERY = "opening hours of the town hall in Bremen";
 const QUESTION = "Darf ich den Termin am Donnerstag zusagen?";
 const FACT_TEXT = "Open Monday to Friday, 8am to 6pm";
 
-const OWN_TENANT_TOKEN = mandantenTokenFuer({
-  geheimnis: TOOL_TOKEN,
-  mandant: BOOTSTRAP_TENANT_ID,
-});
+const kunde = (name, ziel) =>
+  Object.freeze({
+    mandant: `tenant_p4_${name}`,
+    anruf: `call_p4_${name}`,
+    gespraech: `conv_p4_${name}`,
+    ziel,
+    token: mandantenTokenFuer({ geheimnis: TOOL_TOKEN, mandant: `tenant_p4_${name}` }),
+  });
+
+const OHNE_SUCHE = kunde("ohne_suche", "+4915112345601");
+const HEUTIGE_FORM = kunde("heutige_form", "+4915112345602");
+const RIEGEL_A = kunde("riegel_a", "+4915112345603");
+const RIEGEL_B = kunde("riegel_b", "+4915112345604");
+const OHNE_RIEGEL = kunde("ohne_riegel", "+4915112345605");
+const EIGENER_ANRUF = kunde("eigener_anruf", "+4915112345606");
+const OHNE_TOKEN = kunde("ohne_token", "+4915112345607");
+const FALSCHER_WERT = kunde("falscher_wert", "+4915112345608");
+const RUECKFRAGE_A = kunde("rueckfrage_a", "+4915112345609");
+const RUECKFRAGE_B = kunde("rueckfrage_b", "+4915112345610");
+const KUNDEN = [
+  OHNE_SUCHE, HEUTIGE_FORM, RIEGEL_A, RIEGEL_B, OHNE_RIEGEL,
+  EIGENER_ANRUF, OHNE_TOKEN, FALSCHER_WERT, RUECKFRAGE_A, RUECKFRAGE_B,
+];
 
 const P4_ENV = Object.freeze({
   EXA_API_KEY: "exa-test-key",
@@ -59,36 +69,14 @@ const P4_ENV = Object.freeze({
   EL_CONSULT_ANSWER_MS: "1500",
 });
 
-const SCHARF = Object.freeze({ ELEVENLABS_TENANT_TOKEN_REQUIRED: "true" });
-
-const activeCall = (overrides) => seedCall({ status: "active", maxDurationS: 300, ...overrides });
-
-function p4Seed() {
-  return seedState({
-    tenants: [
-      { id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas" },
-      { id: FOREIGN_TENANT_ID, status: "active", ownerName: "Fremd" },
-      { id: LOCKED_TENANT_ID, status: "active", ownerName: "Gesperrt" },
-    ],
-    calls: [
-      activeCall({ id: OWN_CALL_ID, elevenlabsConversationId: OWN_CONVERSATION_ID }),
-      activeCall({
-        id: FOREIGN_CALL_ID,
-        tenantId: FOREIGN_TENANT_ID,
-        elevenlabsConversationId: FOREIGN_CONVERSATION_ID,
-      }),
-      activeCall({
-        id: LOCKED_CALL_ID,
-        tenantId: LOCKED_TENANT_ID,
-        elevenlabsConversationId: LOCKED_CONVERSATION_ID,
-      }),
-    ],
-    profiles: {
-      [BOOTSTRAP_TENANT_ID]: { allowConsult: true, maxCallsPerHour: null },
-      [FOREIGN_TENANT_ID]: { allowConsult: true, maxCallsPerHour: null },
-    },
+const p4Seed = () =>
+  seedState({
+    tenants: KUNDEN.map(({ mandant }) => ({ id: mandant, status: "active", ownerName: mandant })),
+    calls: KUNDEN.map(({ mandant, anruf, gespraech, ziel }) =>
+      seedCall({ id: anruf, tenantId: mandant, to: ziel, elevenlabsConversationId: gespraech, status: "active", maxDurationS: 300 }),
+    ),
+    profiles: Object.fromEntries(KUNDEN.map(({ mandant }) => [mandant, { allowConsult: true, maxCallsPerHour: null }])),
   });
-}
 
 async function startExaFake() {
   const requests = [];
@@ -113,19 +101,30 @@ async function startExaFake() {
   };
 }
 
-async function withP4Server({ env = {} } = {}, run) {
+const aufraeumen = [];
+let ohneSuchschluessel;
+let riegelAus;
+let riegelAn;
+
+async function starte(env) {
   const exa = await startExaFake();
-  const srv = await starteHermesAufPglite({
-    env: { ...P4_ENV, EXA_API_BASE: exa.url, ...env },
-    seed: p4Seed(),
-  });
-  try {
-    return await run({ srv, exa });
-  } finally {
-    await srv.stop();
-    await exa.close();
-  }
+  aufraeumen.push(exa.close);
+  const start = starteHermesAufPglite({ env: { ...P4_ENV, EXA_API_BASE: exa.url, ...env }, seed: p4Seed() });
+  aufraeumen.push(() => start.then((srv) => srv.stop(), () => undefined));
+  return { srv: await start, exa };
 }
+
+before(async () => {
+  [ohneSuchschluessel, riegelAus, riegelAn] = await Promise.all([
+    starte({ EXA_API_KEY: "" }),
+    starte({}),
+    starte({ ELEVENLABS_TENANT_TOKEN_REQUIRED: "true" }),
+  ]);
+});
+
+after(async () => {
+  for (const beenden of aufraeumen.reverse()) await beenden();
+});
 
 const werkzeugAufruf = (srv, pfad, body) =>
   abrufMitFrist(`${srv.localUrl}${pfad}`, {
@@ -146,7 +145,16 @@ const consultBody = (conversationId, tenantToken) => ({
   tenant_token: tenantToken,
 });
 
-const antwortVon = async (res) => ({ status: res.status, body: await res.json() });
+async function schlageNach({ srv, exa }, gespraech, tenantToken) {
+  const vorher = exa.requests.length;
+  const res = await werkzeugAufruf(srv, LOOKUP_PATH, lookupBody(gespraech, tenantToken));
+  return { status: res.status, body: await res.json(), suchen: exa.requests.length - vorher };
+}
+
+const abgelehnt = ({ srv }, { tag, grund, anruf }) =>
+  srv.stdout.split("\n").some((zeile) => zeile.includes(`[${tag}] abgelehnt grund=${grund}`) && zeile.includes(anruf));
+
+const KEIN_ANRUF = Object.freeze({ status: HTTP_NOT_FOUND, body: { error: "kein_laufender_anruf" }, suchen: 0 });
 
 async function logSchranke(t, srv) {
   const res = await abrufMitFrist(`${srv.localUrl}/voice/status`, { method: "POST" });
@@ -154,140 +162,97 @@ async function logSchranke(t, srv) {
   await srv.warteBis(t, () => /\[voice-signature\][^\n]*provider=unknown/.test(srv.stdout));
 }
 
-const OHNE_SUCHSCHLUESSEL = Object.freeze({ EXA_API_KEY: "" });
-
 test("SEC-P4-1: erfundene Kennung und GEBUNDENER Anruf ohne freigegebenes Nachschlagen sind in Status UND Rumpf ununterscheidbar", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await withP4Server({ env: OHNE_SUCHSCHLUESSEL }, async ({ srv, exa }) => {
-    const erfunden = await antwortVon(
-      await werkzeugAufruf(srv, LOOKUP_PATH, lookupBody(INVENTED_CONVERSATION_ID)),
-    );
-    const gebunden = await antwortVon(
-      await werkzeugAufruf(srv, LOOKUP_PATH, lookupBody(LOCKED_CONVERSATION_ID)),
-    );
+  const { srv } = ohneSuchschluessel;
+  const erfunden = await schlageNach(ohneSuchschluessel, INVENTED_CONVERSATION_ID);
+  const gebunden = await schlageNach(ohneSuchschluessel, OHNE_SUCHE.gespraech);
 
-    assert.deepEqual(gebunden, erfunden);
-    assert.equal(erfunden.status, HTTP_NOT_FOUND);
-    assert.equal(exa.requests.length, 0, "keiner der beiden Aufrufe erreicht den Suchdienst");
-    const { usage = {} } = await srv.leseSpeicher();
-    assert.equal(usage[LOCKED_TENANT_ID]?.costCents ?? 0, 0, "dem Kunden wird nichts gebucht");
-    await srv.warteBis(t, () =>
-      new RegExp(`\\[el-lookup\\] abgelehnt grund=kanal_nicht_freigegeben[^\\n]*${LOCKED_CALL_ID}`).test(srv.stdout),
-    );
-  });
+  assert.deepEqual(gebunden, erfunden);
+  assert.deepEqual(erfunden, KEIN_ANRUF, "keiner der beiden Aufrufe erreicht den Suchdienst");
+  const { usage = {} } = await srv.leseSpeicher();
+  assert.equal(usage[OHNE_SUCHE.mandant]?.costCents ?? 0, 0, "dem Kunden wird nichts gebucht");
+  await srv.warteBis(t, () => abgelehnt(ohneSuchschluessel, { tag: "el-lookup", grund: "kanal_nicht_freigegeben", anruf: OHNE_SUCHE.anruf }));
 });
 
 test("SEC-P4-2: die HEUTIGE Anbieter-Form ohne tenant_token laeuft am berechtigten Anruf durch", async () => {
-  await withP4Server({}, async ({ srv, exa }) => {
-    const res = await werkzeugAufruf(srv, LOOKUP_PATH, lookupBody(OWN_CONVERSATION_ID));
-    assert.equal(res.status, HTTP_OK);
-    const antwort = await res.json();
-    assert.equal(antwort.status, "ok");
-    assert.ok(antwort.answer.includes(FACT_TEXT), `Auskunft traegt den Fakt: ${antwort.answer}`);
-    assert.equal(exa.requests.length, 1, "genau EIN Suchdienst-Aufruf");
-  });
+  const { status, body, suchen } = await schlageNach(riegelAus, HEUTIGE_FORM.gespraech);
+  assert.equal(status, HTTP_OK);
+  assert.equal(body.status, "ok");
+  assert.ok(body.answer.includes(FACT_TEXT), `Auskunft traegt den Fakt: ${body.answer}`);
+  assert.equal(suchen, 1, "genau EIN Suchdienst-Aufruf");
 });
 
 test("SEC-P4-3: mit Riegel scheitert der Aufruf fuer Mandant A am Anruf des FAEHIGEN Mandanten B - an der Bindung, nicht an dessen Konfiguration", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await withP4Server({ env: SCHARF }, async ({ srv, exa }) => {
-    const res = await werkzeugAufruf(
-      srv,
-      LOOKUP_PATH,
-      lookupBody(FOREIGN_CONVERSATION_ID, OWN_TENANT_TOKEN),
-    );
-    assert.equal(res.status, HTTP_NOT_FOUND);
-    assert.deepEqual(await res.json(), { error: "kein_laufender_anruf" });
-    assert.equal(exa.requests.length, 0, "die Query hat den Server NIE verlassen");
+  const antwort = await schlageNach(riegelAn, RIEGEL_B.gespraech, RIEGEL_A.token);
+  assert.deepEqual(antwort, KEIN_ANRUF, "die Query hat den Server NIE verlassen");
 
-    await srv.warteBis(t, () => /\[el-lookup\] abgelehnt grund=mandant_fremd/.test(srv.stdout));
-    assert.ok(
-      !srv.stdout.includes("grund=kanal_nicht_freigegeben"),
-      "der Aufruf ist an der BINDUNG gescheitert, nicht an der Faehigkeit des Opfers",
-    );
-  });
+  const ablehnung = { tag: "el-lookup", anruf: RIEGEL_B.anruf };
+  await riegelAn.srv.warteBis(t, () => abgelehnt(riegelAn, { ...ablehnung, grund: "mandant_fremd" }));
+  assert.ok(
+    !abgelehnt(riegelAn, { ...ablehnung, grund: "kanal_nicht_freigegeben" }),
+    "der Aufruf ist an der BINDUNG gescheitert, nicht an der Faehigkeit des Opfers",
+  );
 });
 
 test("SEC-P4-3b (ROTPROBE): im HEUTIGEN Zustand ist derselbe fremde Anruf ansprechbar", async () => {
-  await withP4Server({}, async ({ srv, exa }) => {
-    const res = await werkzeugAufruf(srv, LOOKUP_PATH, lookupBody(FOREIGN_CONVERSATION_ID));
-    assert.equal(res.status, HTTP_OK, "ohne den Riegel ist der fremde Anruf ansprechbar");
-    assert.equal(exa.requests.length, 1, "und der Suchdienst laeuft auf fremde Rechnung");
-  });
+  const { status, suchen } = await schlageNach(riegelAus, OHNE_RIEGEL.gespraech);
+  assert.equal(status, HTTP_OK, "ohne den Riegel ist der fremde Anruf ansprechbar");
+  assert.equal(suchen, 1, "und der Suchdienst laeuft auf fremde Rechnung");
 });
 
 test("SEC-P4-4: mit Riegel laeuft der Aufruf am EIGENEN Anruf des Mandanten durch (Positiv-Kontrolle)", async () => {
-  await withP4Server({ env: SCHARF }, async ({ srv, exa }) => {
-    const res = await werkzeugAufruf(
-      srv,
-      LOOKUP_PATH,
-      lookupBody(OWN_CONVERSATION_ID, OWN_TENANT_TOKEN),
-    );
-    assert.equal(res.status, HTTP_OK);
-    assert.equal((await res.json()).status, "ok");
-    assert.equal(exa.requests.length, 1);
-  });
+  const { status, body, suchen } = await schlageNach(riegelAn, EIGENER_ANRUF.gespraech, EIGENER_ANRUF.token);
+  assert.equal(status, HTTP_OK);
+  assert.equal(body.status, "ok");
+  assert.equal(suchen, 1);
 });
 
 test("SEC-P4-5: mit Riegel wird ein Aufruf GANZ OHNE tenant_token abgelehnt (fail-closed)", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await withP4Server({ env: SCHARF }, async ({ srv, exa }) => {
-    const res = await werkzeugAufruf(srv, LOOKUP_PATH, lookupBody(OWN_CONVERSATION_ID));
-    assert.equal(res.status, HTTP_NOT_FOUND);
-    assert.deepEqual(await res.json(), { error: "kein_laufender_anruf" });
-    assert.equal(exa.requests.length, 0);
-    await srv.warteBis(t, () => /\[el-lookup\] abgelehnt grund=mandant_fehlt/.test(srv.stdout));
-  });
+  assert.deepEqual(await schlageNach(riegelAn, OHNE_TOKEN.gespraech), KEIN_ANRUF);
+  await riegelAn.srv.warteBis(t, () => abgelehnt(riegelAn, { tag: "el-lookup", grund: "mandant_fehlt", anruf: OHNE_TOKEN.anruf }));
 });
 
 test("SEC-P4-6: ein VORGELEGTER falscher Wert wird auch bei AUSgeschaltetem Riegel abgelehnt", async () => {
-  await withP4Server({}, async ({ srv, exa }) => {
-    const res = await werkzeugAufruf(
-      srv,
-      LOOKUP_PATH,
-      lookupBody(OWN_CONVERSATION_ID, "voellig-anderer-wert"),
-    );
-    assert.equal(res.status, HTTP_NOT_FOUND);
-    assert.deepEqual(await res.json(), { error: "kein_laufender_anruf" });
-    assert.equal(exa.requests.length, 0);
-  });
+  assert.deepEqual(await schlageNach(riegelAus, FALSCHER_WERT.gespraech, "voellig-anderer-wert"), KEIN_ANRUF);
 });
 
 test("SEC-P4-7: der Rueckfrage-Webhook bindet ueber dieselbe Funktion - gleiche Ergebnisse", { timeout: ZEITGRENZE_MS }, async (ctx) => {
-  await withP4Server({ env: SCHARF }, async ({ srv }) => {
-    await ctx.test("fremder Anruf mit dem Token von Mandant A -> 404 uniform", { timeout: ZEITGRENZE_MS }, async (t) => {
-      const res = await werkzeugAufruf(
-        srv,
-        CONSULT_PATH,
-        consultBody(FOREIGN_CONVERSATION_ID, OWN_TENANT_TOKEN),
-      );
-      assert.equal(res.status, HTTP_NOT_FOUND);
-      assert.deepEqual(await res.json(), { error: "kein_laufender_anruf" });
-      await srv.warteBis(t, () => /\[el-consult\] abgelehnt grund=mandant_fremd/.test(srv.stdout));
-    });
+  const { srv } = riegelAn;
+  await ctx.test("fremder Anruf mit dem Token von Mandant A -> 404 uniform", { timeout: ZEITGRENZE_MS }, async (t) => {
+    const res = await werkzeugAufruf(
+      srv,
+      CONSULT_PATH,
+      consultBody(RUECKFRAGE_B.gespraech, RUECKFRAGE_A.token),
+    );
+    assert.equal(res.status, HTTP_NOT_FOUND);
+    assert.deepEqual(await res.json(), { error: "kein_laufender_anruf" });
+    await srv.warteBis(t, () => abgelehnt(riegelAn, { tag: "el-consult", grund: "mandant_fremd", anruf: RUECKFRAGE_B.anruf }));
+  });
 
-    await ctx.test("erfundene Kennung -> derselbe Rumpf", async () => {
-      const res = await werkzeugAufruf(
-        srv,
-        CONSULT_PATH,
-        consultBody(INVENTED_CONVERSATION_ID, OWN_TENANT_TOKEN),
-      );
-      assert.equal(res.status, HTTP_NOT_FOUND);
-      assert.deepEqual(await res.json(), { error: "kein_laufender_anruf" });
-    });
+  await ctx.test("erfundene Kennung -> derselbe Rumpf", async () => {
+    const res = await werkzeugAufruf(
+      srv,
+      CONSULT_PATH,
+      consultBody(INVENTED_CONVERSATION_ID, RUECKFRAGE_A.token),
+    );
+    assert.equal(res.status, HTTP_NOT_FOUND);
+    assert.deepEqual(await res.json(), { error: "kein_laufender_anruf" });
+  });
 
-    await ctx.test("eigener Anruf mit eigenem Token passiert die Bindung", { timeout: ZEITGRENZE_MS }, async (t) => {
-      const res = await werkzeugAufruf(
-        srv,
-        CONSULT_PATH,
-        consultBody(OWN_CONVERSATION_ID, OWN_TENANT_TOKEN),
-      );
-      assert.notEqual(res.status, HTTP_NOT_FOUND);
-      await srv.warteBis(t, () => new RegExp(`\\[el-consult\\] call=${OWN_CALL_ID} ergebnis=`).test(srv.stdout));
-    });
+  await ctx.test("eigener Anruf mit eigenem Token passiert die Bindung", { timeout: ZEITGRENZE_MS }, async (t) => {
+    const res = await werkzeugAufruf(
+      srv,
+      CONSULT_PATH,
+      consultBody(RUECKFRAGE_A.gespraech, RUECKFRAGE_A.token),
+    );
+    assert.notEqual(res.status, HTTP_NOT_FOUND);
+    await srv.warteBis(t, () => new RegExp(`\\[el-consult\\] call=${RUECKFRAGE_A.anruf} ergebnis=`).test(srv.stdout));
+  });
 
-    await ctx.test("keine Protokollzeile traegt den abgeleiteten Wert oder das Geheimnis", { timeout: ZEITGRENZE_MS }, async (t) => {
-      await logSchranke(t, srv);
-      assert.ok(!srv.stdout.includes(OWN_TENANT_TOKEN), "abgeleiteter Token im Log");
-      assert.ok(!srv.stdout.includes(TOOL_TOKEN), "Plattform-Geheimnis im Log");
-    });
+  await ctx.test("keine Protokollzeile traegt den abgeleiteten Wert oder das Geheimnis", { timeout: ZEITGRENZE_MS }, async (t) => {
+    await logSchranke(t, srv);
+    for (const { mandant, token } of KUNDEN) assert.ok(!srv.stdout.includes(token), `abgeleiteter Token von ${mandant} im Log`);
+    assert.ok(!srv.stdout.includes(TOOL_TOKEN), "Plattform-Geheimnis im Log");
   });
 });
 
