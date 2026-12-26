@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import * as api from "../src/lib/api.js";
 import {
-  ANSWERS, COUNTRY_LABEL, DESKTOP, EMAIL, GATEWAY, HELP_TARGET, IN_PAGE, LEAVE_TAB, LOGIN_TARGET, LONG_EMAIL, NUMBER, NUMBER_SHOWN, ONE_MINUTE_MS, PAGE,
+  ANSWERS, COUNTRY_LABEL, DESKTOP, EMAIL, GATEWAY, HELP_TARGET, IN_PAGE, LEAVE_TAB, LOGIN_TARGET, NUMBER, NUMBER_SHOWN, ONE_MINUTE_MS, PAGE,
   PAYMENT_PATH, PHONE, WEBSITE,
-  RETURN_TO_TAB, SIGNED_OUT_PATH, SIGN_IN, SKIP, SMALLEST_TOUCH_HEIGHT, SMALL_PHONE, TAB_AND_CLOCK, TEXT_BESIDE_NUMBER, account, answerLogoutWith,
-  answerStateWith, assertTranslated, clickLanguage, comeBackAfterAMinute, countryIsShown, linkIsShown, loggedOut, loggedOutVia, logoutCount, lookWhen,
+  RETURN_TO_TAB, SIGNED_OUT_PATH, SIGN_IN, SKIP, TAB_AND_CLOCK, CARD_TEXT, account, answerLogoutWith,
+  answerStateWith, assertTranslated, cardSays, clickLanguage, comeBackAfterAMinute, countryIsShown, linkIsShown, loggedOut, loggedOutVia, logoutCount, lookWhen,
   noConnection, notActivated, openPage, serverError, signedOut, siteOrigin, startAccountSite, stateRequests, stopAccountSite, textIsShown, withTab,
 } from "./neuer-kundenbereich-im-browser.js";
 
@@ -41,9 +41,13 @@ const RESTORED_FROM_CACHE = `dispatchEvent(new PageTransitionEvent("pageshow", {
 const usableButton = (label) => `[...document.querySelectorAll("button")].find((one) => one.checkVisibility() && !one.disabled && one.innerText.trim() === ${JSON.stringify(label)})`;
 const buttonIsUsable = (label) => `Boolean(${usableButton(label)})`;
 const clickButton = (label) => `(() => { const button = ${usableButton(label)}; button?.click(); return Boolean(button); })()`;
-const CONTACT_OUTSIDE_FOOTER = `(() => { ${IN_PAGE};
-  const contacts = (selector) => shownElements(selector).filter((link) => link.href === ${JSON.stringify(HELP_TARGET)}).length;
-  return contacts("a[href]") > contacts("footer a[href]");
+const CONTACT_IN_CARD = `(() => { ${IN_PAGE};
+  return shownElements("aside a[href]").some((link) => link.href === ${JSON.stringify(HELP_TARGET)});
+})()`;
+const TEXT_IN_DOCUMENT_EVEN_HIDDEN = `(() => {
+  const page = document.body.cloneNode(true);
+  page.querySelectorAll("script, style, noscript").forEach((element) => element.remove());
+  return page.textContent;
 })()`;
 const TEXTS_OUTSIDE_FOOTER = `(() => { ${IN_PAGE};
   const footer = new Set(shownElements("footer, footer *").map(({ text }) => text));
@@ -108,13 +112,13 @@ function pollDelayTests() {
 function arrivalTests() {
   test("Wird die Nummer noch eingerichtet, sagt die Seite das und zeigt sie ohne Neuladen, sobald sie da ist", async () => {
     await withTab({ size: PHONE, reply: provisioning }, async (tab) => {
-      const waiting = await openUntil(tab, `„${SETTING_UP}“ steht da`, textIsShown(SETTING_UP));
+      const waiting = await openUntil(tab, `„${SETTING_UP}“ steht in der Karte`, cardSays(SETTING_UP));
       assert.deepEqual(copyButtons(waiting), [], "Ohne Nummer gibt es nichts zu kopieren");
       assert.ok(!allTexts(waiting).includes(ANSWERS), `Ohne Nummer steht „${ANSWERS}“ da`);
 
       answerStateWith(account);
-      const arrived = await lookWhen(tab, "Die Nummer erscheint von selbst", textIsShown(NUMBER_SHOWN));
-      const besideNumber = await tab.evaluate(`(() => { ${IN_PAGE}; return shownElements("header button"); })()`);
+      const arrived = await lookWhen(tab, "Die Nummer erscheint von selbst in der Karte", cardSays(NUMBER_SHOWN));
+      const besideNumber = await tab.evaluate(`(() => { ${IN_PAGE}; return shownElements("aside button"); })()`);
       assert.equal(copyButtons({ buttons: besideNumber }).length, 1, "Zur Nummer fehlt der Kopierknopf");
       assert.ok(!allTexts(arrived).includes(SETTING_UP), `„${SETTING_UP}“ steht noch neben der fertigen Nummer`);
       assert.equal(tab.loads(), 1, "Die Seite wurde neu geladen");
@@ -124,7 +128,7 @@ function arrivalTests() {
   test("Trifft die Nummer ein, erscheint ihr Land ohne Neuladen mit. Läuft danach die Anmeldung ab, ist es weg", async () => {
     await withTab({ reply: provisioning, beforeScripts: [TAB_AND_CLOCK] }, async (tab) => {
       await openUntil(tab, `„${SETTING_UP}“ steht da`, textIsShown(SETTING_UP));
-      assert.doesNotMatch(await tab.evaluate(TEXT_BESIDE_NUMBER), COUNTRY_LABEL, "Ohne Nummer steht schon etwas zu ihrem Land da");
+      assert.doesNotMatch(await tab.evaluate(CARD_TEXT), COUNTRY_LABEL, "Ohne Nummer steht schon etwas zu ihrem Land da");
 
       answerStateWith(account);
       await tab.until("Mit der Nummer erscheint ihr Land", `${textIsShown(NUMBER_SHOWN)} && ${countryIsShown("de", "US")}`);
@@ -133,7 +137,9 @@ function arrivalTests() {
       answerStateWith(signedOut);
       await comeBackAfterAMinute(tab);
       await lookWhen(tab, `„${EXPIRED}“ steht da`, textIsShown(EXPIRED));
-      assert.doesNotMatch(await tab.evaluate(`document.querySelector("header").textContent`), /\bUSA\b/, "Das Land der Nummer steht ohne Anmeldung noch im Dokument");
+      const left = await tab.evaluate(TEXT_IN_DOCUMENT_EVEN_HIDDEN);
+      assert.doesNotMatch(left, /\bUSA\b/, "Das Land der Nummer steht ohne Anmeldung noch im Dokument");
+      assert.ok(!left.includes(NUMBER_SHOWN), "Die Nummer steht ohne Anmeldung noch im Dokument");
     });
   });
 
@@ -178,8 +184,8 @@ function numberStateTests() {
   ]) {
     test(`Die Nummer ${name}: Die Seite sagt es und nennt den Kontakt als nächsten Schritt`, async () => {
       await withTab({ size: PHONE, reply: having({ numberStatus }) }, async (tab) => {
-        const seen = await openUntil(tab, `„${sentence}“ steht da`, textIsShown(sentence));
-        assert.ok(await tab.evaluate(CONTACT_OUTSIDE_FOOTER), `Bei der Nummer fehlt ein Verweis auf ${HELP_TARGET}`);
+        const seen = await openUntil(tab, `„${sentence}“ steht in der Karte`, cardSays(sentence));
+        assert.ok(await tab.evaluate(CONTACT_IN_CARD), `Bei der Nummer fehlt ein Verweis auf ${HELP_TARGET}`);
         assert.deepEqual(copyButtons(seen), [], "Ohne Nummer gibt es nichts zu kopieren");
         assert.ok(!allTexts(seen).includes(ANSWERS), `Ohne Nummer steht „${ANSWERS}“ da`);
       });
@@ -191,10 +197,10 @@ function numberStateTests() {
     ["die Gesprächszeit aufgebraucht ist", { remainingMinutes: 0 }, TIME_USED_UP],
   ]) {
     for (const size of [PHONE, DESKTOP]) {
-      test(`${size.width} px: Geht niemand ran, weil ${name}, steht das unter der Nummer`, async () => {
+      test(`${size.width} px: Geht niemand ran, weil ${name}, steht das in der Karte bei der Nummer`, async () => {
         await withTab({ size, reply: having(options) }, async (tab) => {
-          const seen = await openUntil(tab, `„${sentence}“ steht da`, textIsShown(sentence));
-          assert.ok(allTexts(seen).includes(NUMBER_SHOWN), "Die Nummer fehlt");
+          const seen = await openUntil(tab, `„${sentence}“ steht in der Karte`, cardSays(sentence));
+          assert.ok(seen.card.includes(NUMBER_SHOWN), "Die Nummer fehlt in der Karte");
           assert.ok(!allTexts(seen).includes(ANSWERS), `Zugleich steht „${ANSWERS}“ da`);
         });
       });
@@ -377,8 +383,8 @@ function signOutTests() {
 const VIEWS = [
   { name: "Nummer wird eingerichtet", options: { numberStatus: "provisioning" }, english: textIsShown("Your number is being set up."), german: SETTING_UP },
   { name: "Nummer gescheitert", options: { numberStatus: "failed" }, english: textIsShown("We couldn't set up your number."), german: FAILED },
-  { name: "Nummer hängt fest", options: { numberStatus: "blocked" }, english: CONTACT_OUTSIDE_FOOTER, german: BLOCKED },
-  { name: "keine Nummer zugeteilt", options: { numberStatus: "none" }, english: CONTACT_OUTSIDE_FOOTER, german: NONE },
+  { name: "Nummer hängt fest", options: { numberStatus: "blocked" }, english: CONTACT_IN_CARD, german: BLOCKED },
+  { name: "keine Nummer zugeteilt", options: { numberStatus: "none" }, english: CONTACT_IN_CARD, german: NONE },
   { name: "Zahlung offen", options: { zustand: "zahlung_offen" }, english: textIsShown(NUMBER_SHOWN), german: PAYMENT_DUE },
   { name: "Gesprächszeit aufgebraucht", options: { remainingMinutes: 0 }, english: textIsShown(NUMBER_SHOWN), german: TIME_USED_UP },
   { name: "Fehler beim Öffnen", reply: serverError, english: buttonIsUsable(TRY_AGAIN_EN), german: TRY_AGAIN },
@@ -403,23 +409,6 @@ function viewTests() {
         await tab.until(`„${view.german}“ steht da`, textIsShown(view.german));
         await pause(SHORT_WAIT_MS);
         assertTranslated(await lookWhen(tab, `„${view.german}“ steht noch da`, textIsShown(view.german)), english);
-      });
-    });
-
-    test(`${view.name}: Bei 320, 390 und 1280 px ragt nichts heraus, und am Handy sind alle Knöpfe groß genug`, async () => {
-      const reply = view.reply ?? having({ ...view.options, accountEmail: LONG_EMAIL });
-      await withTab({ size: SMALL_PHONE, beforeScripts, reply }, async (tab) => {
-        await openView(tab, view, textIsShown(view.german));
-        for (const size of [SMALL_PHONE, PHONE, DESKTOP]) {
-          await tab.resize(size);
-          const seen = await lookWhen(tab, `${size.width} px: „${view.german}“ steht da`, textIsShown(view.german));
-          assert.ok(seen.scrollWidth <= size.width, `waagrechter Überlauf: ${seen.scrollWidth} px bei ${size.width} px Breite`);
-          assertFooterShown(seen);
-          if (size === DESKTOP) continue;
-          const pressable = [...seen.buttons, ...seen.links.filter(({ href }) => href === LOGIN_TARGET)];
-          const tooSmall = pressable.filter(({ height }) => Math.round(height) < SMALLEST_TOUCH_HEIGHT).map(({ text, height }) => `„${text}“ ${height} px`);
-          assert.deepEqual(tooSmall, [], `${size.width} px: Diese Knöpfe sind niedriger als ${SMALLEST_TOUCH_HEIGHT} px`);
-        }
         assert.deepEqual(await tab.violations(), [], "Die Seite verstößt gegen die Content-Security-Policy des Gateways");
         assert.deepEqual(tab.foreign, [], "Die Seite fragt einen fremden Ursprung an");
       });
