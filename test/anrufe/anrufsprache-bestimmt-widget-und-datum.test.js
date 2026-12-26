@@ -95,10 +95,7 @@ async function anrufen(kunde, zusatz) {
 
 const anrufeVon = async (kunde) => (await srv.leseSpeicher()).calls.filter(({ tenantId }) => tenantId === kunde.id);
 
-function wahlenVon(kunde) {
-  const { e164 } = mandanten.saat.numbers.find(({ tenantId }) => tenantId === kunde.id);
-  return srv.vorspannAttrappe.waehlaufrufe.filter(({ from }) => from === e164);
-}
+const wahlenVon = (kunde) => srv.vorspannAttrappe.waehlaufrufe.filter(({ from }) => from === kunde.e164);
 
 for (const { name, ...zusatz } of ABGELEHNT)
   test(`place_call ${name} lehnt das Werkzeug ab: kein Anruf, keine Wahl`, async () => {

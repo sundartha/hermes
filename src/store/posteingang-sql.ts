@@ -1,9 +1,9 @@
 import * as ops from "./state-ops.js";
 import { neueBenachrichtigung } from "./zustand/einstellungen.ts";
-import { MAX_NOTIFICATIONS } from "../begriffe/speicher.ts";
+import { MAX_NOTIFICATIONS } from "../begriffe/eingang.ts";
 import { inMandantTransaktion } from "./nutzung-pg.js";
 import { newId } from "./zustand/grundlagen.js";
-import { jetztDatum } from "../utils/zeitquelle.ts";
+import { jetztDatum } from "../utils/eingang.ts";
 
 const SPERRE_SQL = `SELECT pg_advisory_xact_lock(hashtext($1))`;
 const MANDANT_SPERRE_SQL = `SELECT 1 FROM tenant WHERE id = $1 FOR KEY SHARE`;
