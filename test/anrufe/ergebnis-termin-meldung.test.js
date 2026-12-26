@@ -4,6 +4,7 @@ import { after, before, test } from "node:test";
 import { makeJsonMessage, text } from "../anthropic-sse-fixtures.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { ausgelieferteWidgets } from "../gemeinsam/hilfe-7235-widgets.js";
 import { ergebniszeileDerKarte } from "../helpers/anrufkarte-ergebniszeile.js";
 import { mcpPost, readToolResult, seedCall, seedState, toolCall, seedLaufenderAnruf } from "../helpers.js";
@@ -91,6 +92,7 @@ const einheitlich = (satz) => satz.replace(/\s+/g, " ");
 const UEBERSETZUNGSAUFTRAG = "You translate the fixed texts";
 
 let modell;
+let gespraeche;
 let srv;
 let stand;
 
@@ -103,19 +105,20 @@ function antworteWieModell({ body, res, vermerke }) {
 }
 
 const abgeschlossen = ([name, fall]) =>
-  seedLaufenderAnruf({
+  mitGespraech(seedLaufenderAnruf({
     id: kennung(name),
     goal: marke(name),
     direction: fall.direction ?? "outbound",
     language: fall.sprache ?? "de",
     transcript: (fall.transcript ?? ZUSAGE).map((zeile) => ({ ...zeile, at: "2026-01-01T00:00:00.000Z" })),
-  });
+  }));
 
 before(async (t) => {
   modell = await starteAnbieterServer((anfrage) => antworteWieModell(anfrage));
   const calls = Object.entries(FAELLE).map(abgeschlossen);
+  gespraeche = await starteFertigeGespraeche(calls);
   srv = await starteHermesAufPglite({
-    env: { ANTHROPIC_BASE_URL: modell.url, ANTHROPIC_API_KEY: "test-4059-key" },
+    env: { ...gespraeche.env, ANTHROPIC_BASE_URL: modell.url, ANTHROPIC_API_KEY: "test-4059-key" },
     seed: seedState({
       tenants: [{ id: TENANT, status: "active", ownerName: "Jonas Beispiel" }],
       settings: { allowSummaries: true },
@@ -134,6 +137,7 @@ before(async (t) => {
 after(async () => {
   await srv?.stop();
   await modell?.close();
+  await gespraeche?.close();
 });
 
 const WIDGETS = await ausgelieferteWidgets();

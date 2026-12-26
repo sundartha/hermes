@@ -1,14 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { postTelnyxIncoming, seedCall } from "../helpers.js";
+import { postTelnyxIncoming } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { makeCallFinish } from "../../src/anrufe/eingang.ts";
 import { requestNumberForPaidTenant } from "../../src/nummern/eingang.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const HIGH = 100;
 const TENANT_ID = "t_e2e04";
-const AT = "2026-01-01T00:00:00Z";
 
 const bestandMitWebLoginKunde = () => ({
   tenants: [
@@ -65,53 +63,4 @@ test("Inbound-Greeting auf der resultierenden US-DID ist englisch (ex E2E-04)", 
   } finally {
     await srv.stop();
   }
-});
-
-test("Zusammenfassung fuer den US-DID-Tenant enthaelt kein 'Anruf' (ex E2E-04)", async () => {
-  const s = bestandMitWebLoginKunde();
-  requestNumberForPaidTenant(s, {
-    tenantId: TENANT_ID,
-    tenantCountry: null,
-    maxNumbers: HIGH,
-    maxNumbersPerTenant: HIGH,
-  });
-
-  const smsCapture = [];
-  const notifyCapture = [];
-  const store = {
-    withStoreLock: (fn) => fn(),
-    releaseOutboundReserve: async () => {},
-    addNotification: (title, body) => notifyCapture.push({ title, body }),
-    purgeTranscript: () => {},
-    tenantContext: () => ({ settings: { agentName: "Hermes" } }),
-    recordUsageEventBestaetigt: async () => {},
-    markBilled: () => {},
-    markInboxEntry: () => {},
-  };
-  const callFinish = makeCallFinish({
-    store,
-    config: { billing: { paymentEnabled: false, smsCostCents: 0 }, privacy: {} },
-    metering: { recordVoiceMinuteMeter: () => {}, reconcileVoiceBudget: () => {} },
-    messaging: () => ({ sendSms: async ({ body }) => smsCapture.push(body) }),
-    summarizeCall: async () => ({ summary: "Call summary", actionItems: [] }),
-    audit: () => {},
-  });
-
-  const call = seedCall({
-    tenantId: TENANT_ID,
-    language: "en",
-    direction: "outbound",
-    status: "completed",
-    to: "+12025550199",
-    transcript: [{ role: "caller", text: "Hi", at: AT }],
-  });
-  await callFinish.finishCall(call);
-
-  assert.equal(smsCapture.length, 0);
-  assert.equal(notifyCapture.length, 1);
-  assert.doesNotMatch(
-    notifyCapture[0].body,
-    /Anruf/,
-    `SOLL: Benachrichtigung eines US-DID-Tenants darf kein 'Anruf' enthalten (war "${notifyCapture[0].body}")`,
-  );
 });

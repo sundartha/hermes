@@ -4,6 +4,7 @@ import { after, before, test } from "node:test";
 import { makeJsonMessage, text } from "../anthropic-sse-fixtures.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { seedCall, seedState, seedLaufenderAnruf } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 
@@ -32,14 +33,14 @@ const MODELL_ANTWORT = {
 
 const ANRUFE = [
   {
-    anruf: seedLaufenderAnruf({
+    anruf: mitGespraech(seedLaufenderAnruf({
       id: MAILBOX,
       goal: marke(MAILBOX),
       direction: "outbound",
       from: ANRUFER,
       to: ZIEL,
       transcript: [AGENT, ANSAGE],
-    }),
+    })),
     status: "completed",
   },
   {
@@ -47,14 +48,14 @@ const ANRUFE = [
     status: "no-answer",
   },
   {
-    anruf: seedLaufenderAnruf({
+    anruf: mitGespraech(seedLaufenderAnruf({
       id: EINGEHEND,
       goal: marke(EINGEHEND),
       direction: "inbound",
       from: ANRUFER,
       to: ZIEL,
       transcript: [AGENT, { ...ANSAGE, text: "Bitte rufen Sie zurueck." }],
-    }),
+    })),
     status: "completed",
   },
   {
@@ -66,6 +67,7 @@ const ANRUFE = [
 const modellAntwort = makeJsonMessage("msg_7882");
 
 let modell;
+let gespraeche;
 let srv;
 let gelesen;
 
@@ -91,8 +93,9 @@ before(async (t) => {
     res.setHeader("content-type", "application/json");
     res.end(JSON.stringify(modellAntwort([text(antwort)])));
   });
+  gespraeche = await starteFertigeGespraeche(ANRUFE.map(({ anruf }) => anruf));
   const erster = await starteHermesAufPglite({
-    env: { ANTHROPIC_BASE_URL: modell.url, ANTHROPIC_API_KEY: "test-7882-key" },
+    env: { ...gespraeche.env, ANTHROPIC_BASE_URL: modell.url, ANTHROPIC_API_KEY: "test-7882-key" },
     seed: seedState({ settings: { allowSummaries: true }, calls: ANRUFE.map(({ anruf }) => anruf) }),
   });
   srv = erster;
@@ -115,6 +118,7 @@ before(async (t) => {
 after(async () => {
   await srv?.stop();
   await modell?.close();
+  await gespraeche?.close();
 });
 
 function pruefeGruende(meldungen, weg) {

@@ -5,6 +5,7 @@ import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/begriffe/anru
 import { DEFAULT_TIMEZONE } from "../../src/begriffe/sprache-zeit.ts";
 import { DOMESTIC_TEST_NUMBER, EL_INBOUND_ACCESS_BOOT_ENV, postTelnyxIncoming, seedState, seedWithTelnyxNumber, seedLaufenderAnruf } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { initInhaltFuer, vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import { elInboundInitSpawnEnv, initBindungsKoerper, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
@@ -172,13 +173,13 @@ const ERSTER = "posteingang_erster";
 const ZWEITER = "posteingang_zweiter";
 
 const eingangMitInhalt = (id) =>
-  seedLaufenderAnruf({
+  mitGespraech(seedLaufenderAnruf({
     id,
     direction: "inbound",
     from: "+4915112345678",
     to: DOMESTIC_TEST_NUMBER.e164,
     transcript: ANRUFER_ZEILEN,
-  });
+  }));
 
 async function anrufEndet(srv, callId) {
   const antwort = await abrufMitFrist(`${srv.localUrl}/voice/status?callId=${callId}`, {
@@ -202,10 +203,13 @@ async function zweiterImPosteingang(t, srv) {
 
 async function nachDemGespraech(lauf) {
   const modell = await starteGelingendesZusammenfassungsModell("Termin am Donnerstag.");
+  const calls = [eingangMitInhalt(ERSTER), eingangMitInhalt(ZWEITER)];
+  const gespraeche = await starteFertigeGespraeche(calls);
   try {
-    return await mitInstanzB({ env: { ANTHROPIC_BASE_URL: modell.url }, seed: seedState({ calls: [eingangMitInhalt(ERSTER), eingangMitInhalt(ZWEITER)] }) }, lauf);
+    return await mitInstanzB({ env: { ...gespraeche.env, ANTHROPIC_BASE_URL: modell.url }, seed: seedState({ calls }) }, lauf);
   } finally {
     await modell.close();
+    await gespraeche.close();
   }
 }
 
