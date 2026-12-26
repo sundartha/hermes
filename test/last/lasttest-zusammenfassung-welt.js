@@ -16,7 +16,7 @@ const ERSTER_ART_JOB = 100;
 const ERSTER_ANDERER_JOB = 900;
 const SPALTEN = 6;
 export const LAUF = "https://github.com/sundartha/hermes/actions/runs/4711";
-export const VOLL = ["kurz", "last", "spitze", "stress", "dauer", "ausfall", "grenzen"];
+export const VOLL = ["kurz", "last", "spitze", "stress", "dauer", "ausfall", "aufraeumen", "grenzen"];
 export const ART_IM_TEXT = new RegExp(`\\b(${VOLL.join("|")})\\b`, "g");
 
 export const linkZumJob = (art) => `${LAUF}/job/${ERSTER_ART_JOB + VOLL.indexOf(art)}`;

@@ -16,7 +16,7 @@ import {
 
 const TAKT_HOECHSTENS_MIN = 5;
 const ZWEITER_AUSGEHENDER = 2;
-const OHNE_ERGEBNIS = Object.freeze({ abgehoben: true, ergebnis: {} });
+const OHNE_AUSWERTUNG = Object.freeze({ abgehoben: true, ergebnis: {} });
 const ERGEBNIS_OFFEN = Object.freeze({ abgehoben: true, ergebnis: { auswertung: "offen" } });
 const ERGEBNIS_NICHT_MOEGLICH = Object.freeze({
   abgehoben: true,
@@ -24,14 +24,13 @@ const ERGEBNIS_NICHT_MOEGLICH = Object.freeze({
 });
 
 for (const [name, anrufe] of [
-  ["ein abgehobener ausgehender Anruf, der nie ausgewertet wird", { [AUSGEHEND]: OHNE_ERGEBNIS }],
   ["ein ausgehender Anruf, dessen Auswertung offen bleibt", { [AUSGEHEND]: ERGEBNIS_OFFEN }],
   [
     "ein gescheiterter Anruf, dessen Auswertung offen bleibt",
     { [AUSGEHEND]: { ...ERGEBNIS_OFFEN, status: "failed" } },
   ],
-  ["ein eingehender Anruf ohne Zusammenfassung", { [EINGEHEND]: OHNE_ERGEBNIS }],
-  ["zwei Anrufe", { [EINGEHEND]: OHNE_ERGEBNIS, [AUSGEHEND]: ERGEBNIS_OFFEN }],
+  ["ein eingehender Anruf, dessen Auswertung offen bleibt", { [EINGEHEND]: ERGEBNIS_OFFEN }],
+  ["zwei Anrufe", { [EINGEHEND]: ERGEBNIS_OFFEN, [AUSGEHEND]: ERGEBNIS_OFFEN }],
 ]) {
   test(`Lastlauf aufraeumen: wartet der Kunde ${OBERGRENZE_MIN} Minuten nach der Last noch auf das Ergebnis eines beendeten Anrufs, ist er rot und nennt Zahl und Kennungen: ${name}`, async (t) => {
     const lauf = await laufeAufraeumen(t, { anrufe });
@@ -45,7 +44,7 @@ for (const [name, anrufe] of [
 
 test("Lastlauf aufraeumen: laeuft ein Anruf noch und fehlt einem anderen das Ergebnis, nennt er beide getrennt", async (t) => {
   const lauf = await laufeAufraeumen(t, {
-    anrufe: { [EINGEHEND]: { status: "active" }, [AUSGEHEND]: OHNE_ERGEBNIS },
+    anrufe: { [EINGEHEND]: { status: "active" }, [AUSGEHEND]: ERGEBNIS_OFFEN },
   });
   if (!lauf) return;
   const { gruen, gruende } = urteilVon(lauf);
@@ -59,10 +58,10 @@ test("Lastlauf aufraeumen: laeuft ein Anruf noch und fehlt einem anderen das Erg
 
 test("Lastlauf aufraeumen: fehlende Ergebnisse von vor dem Lauf und von fremden Kunden zaehlen nicht, nur das eigene", async (t) => {
   const weitere = [
-    { kunde: AUSGEHEND, id: "call_von_frueher", vorMinuten: 5, ...OHNE_ERGEBNIS },
-    { email: "k6-bestand-7@last.invalid", id: "call_eines_fremden", ...OHNE_ERGEBNIS },
+    { kunde: AUSGEHEND, id: "call_von_frueher", vorMinuten: 5, ...ERGEBNIS_OFFEN },
+    { email: "k6-bestand-7@last.invalid", id: "call_eines_fremden", ...ERGEBNIS_OFFEN },
   ];
-  const lauf = await laufeAufraeumen(t, { anrufe: { [AUSGEHEND]: OHNE_ERGEBNIS }, weitere });
+  const lauf = await laufeAufraeumen(t, { anrufe: { [AUSGEHEND]: ERGEBNIS_OFFEN }, weitere });
   if (!lauf) return;
   nenntGenauDieAnrufe(einzigerGrund(lauf), [anrufVon(AUSGEHEND)]);
 });
@@ -128,6 +127,8 @@ test("Lastlauf aufraeumen: steht fest, dass ein Ergebnis nicht moeglich ist, ist
 });
 
 for (const [name, kunde, anruf] of [
+  ["ein abgehobener ausgehender Anruf ohne Auswertung", AUSGEHEND, OHNE_AUSWERTUNG],
+  ["ein abgehobener eingehender Anruf ohne Auswertung", EINGEHEND, OHNE_AUSWERTUNG],
   ["ein gescheiterter Anruf ohne Auswertung", AUSGEHEND, { status: "failed" }],
   ["ein abgebrochener Anruf ohne Auswertung", AUSGEHEND, { status: "cancelled" }],
   [

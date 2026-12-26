@@ -389,7 +389,6 @@
     "src/store/leitungsplaetze.js",
     "src/store/login-bremse.js",
     "src/store/mandant-sql.js",
-    "src/store/nachlauf-anspruch.js",
     "src/store/nummern-sql.js",
     "src/store/nutzung-pg.js",
     "src/store/offene-auftraege-sql.js",

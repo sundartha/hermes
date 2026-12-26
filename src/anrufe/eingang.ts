@@ -3,7 +3,6 @@ export {
   elevenLabsHangUpAction,
   erzeugeAbrechnungsverfolgung,
   hangUpAction,
-  hangUpForCall,
   legeAnrufAuf,
 } from "./call-termination.ts";
 export { makeCallFinish } from "./call-finish.ts";

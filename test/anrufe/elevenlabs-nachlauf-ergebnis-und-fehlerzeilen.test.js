@@ -107,31 +107,19 @@ test("Beim Beenden zieht die Anbieter-Dauer den Beginn der Buchung nicht nach, o
   assert.equal(call.objectiveAchieved ?? null, null);
 });
 
-test("Ein eingehender Anruf uebernimmt keine Anbieter-Zusammenfassung und reift den Kostenbeleg nach", async () => {
+test("Ein eingehender Anruf uebernimmt keine Anbieter-Zusammenfassung und reift den Kostenbeleg nach", { timeout: ZEITGRENZE_MS }, async (t) => {
   const gespraech = fertigesGespraech({
     transcript: [{ role: "user", message: "Auf Wiederhoeren" }],
     analysis: { transcript_summary: "Nicht uebernehmen." },
     metadata: { call_duration_secs: ANBIETER_DAUER_S, cost_fiat: KOSTEN_USD },
   });
-  const { call, el, gespeichert } = aufbau({ eingehend: true });
+  const { call, el, gespeichert, abfrage } = aufbau({ eingehend: true });
 
-  await beimAnbieter({ gespraech }, () => el.awaitAndPersistInboundElResult(call.id));
+  await beimAnbieter({ gespraech }, () => abfragenBis(t, { el, abfrage, callId: call.id }, () => call.status !== "active"));
 
   assert.equal(call.summary, null);
   assert.deepEqual(zeilenDes(call), [["caller", "Auf Wiederhoeren"]]);
   assert.deepEqual(gespeichert.belege.filter(({ betragMikroCents }) => betragMikroCents > 0).map(({ nachreifbar }) => nachreifbar), [true]);
-});
-
-test("Ein noch laufendes Gespraech wird beim Beenden eines eingehenden Anrufs nicht gesichert, sondern gemeldet", async () => {
-  const { call, el, gespeichert } = aufbau({ eingehend: true });
-  const gespraech = laufendesGespraech({ transcript: [{ role: "user", message: "Moment" }] });
-
-  const { abrufe, meldungen } = await beimAnbieter({ gespraech }, () => el.awaitAndPersistInboundElResult(call.id));
-
-  assert.equal(abrufe.length, ABRUFE_BIS_AUFGABE);
-  assert.deepEqual(gespeichert.zaehlungen, []);
-  assert.deepEqual(zeilenDes(call), []);
-  assert.deepEqual(meldungen, [`[el-inbound] Ergebnis beim Beenden nicht abrufbar (call=${call.id})`]);
 });
 
 test("Naechste Schritte werden mit Datum oder Uhrzeit ein Termin, sonst eine Aufgabe", async () => {

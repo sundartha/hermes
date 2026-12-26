@@ -180,7 +180,7 @@ async function naechsteAbfrageFaellig(callId) {
     const {
       rows: [{ status, faellig_ms: faelligMs }],
     } = await umgebung.srv.sql(NAECHSTE_ABFRAGE_SQL, [callId]);
-    return status !== "active" || (faelligMs > jetzt && faelligMs <= jetzt + ERGEBNIS_ABSTAND_S * MS_JE_SEKUNDE);
+    return (status !== "active" && faelligMs === null) || (faelligMs > jetzt && faelligMs <= jetzt + ERGEBNIS_ABSTAND_S * MS_JE_SEKUNDE);
   });
   await stelleVor(ERGEBNIS_ABSTAND_S);
 }
@@ -258,7 +258,7 @@ for (const [fall, meldeEndstatus] of [
   ["kommt der Endstatus erst nach der Nachfrage", async (id) => assert.equal((await meldeStatus(id, "completed")).status, HTTP_OK)],
   ["kommt der Endstatus nie", async () => {}],
 ])
-  test(`9011 Nachfrage eingehend K2: hat der Anrufer eben erst aufgelegt und wertet ElevenLabs das Gespraech noch aus, wartet Hermes auf das Ergebnis; ${fall}, zeigt der Anruf es trotzdem und endet mit der Endezeit von Telnyx`, GRENZE, async () => {
+  test(`9011 Nachfrage eingehend K2: hat der Anrufer eben erst aufgelegt und wertet ElevenLabs das Gespraech noch aus, endet der Anruf sofort mit der Endezeit von Telnyx; ${fall}, zeigt er spaeter trotzdem das Ergebnis`, GRENZE, async () => {
     const endeUm = vor(3);
     const id = await eingehenderAnruf({ abgehobenVor: 62, antwort: texmlBeendet("completed", endeUm), verbunden: true });
     spaetFertigeGespraeche.add(gespraechVon(id));
@@ -266,9 +266,11 @@ for (const [fall, meldeEndstatus] of [
     await eineSpaetereNachfrageHatEinenAnderenAnrufBeendet();
     await meldeEndstatus(id);
 
-    for (let abruf = 1; abruf < ABRUFE_BIS_ZUM_ERGEBNIS; abruf += 1) await naechsteAbfrageFaellig(id);
     const ende = await beendet(id);
+    assert.equal((await imApi(id)).summary, null, "Vorbedingung: das Ergebnis steht noch aus");
+    for (let abruf = 1; abruf < ABRUFE_BIS_ZUM_ERGEBNIS; abruf += 1) await naechsteAbfrageFaellig(id);
     await zeigtErgebnis(id);
+    assert.deepEqual(await anrufende(id), ende, "das Ergebnis aendert nichts am Ende");
     assert.equal(ende.status, "completed");
     assert.equal(ende.ende, endeUm, "das Ende ist die Endezeit von Telnyx, nicht der Moment der Nachfrage oder des Ergebnisses");
     assert.deepEqual([ende.minuten, ende.buchungen], [1, 1], "59 s sind eine Minute, das Warten auf das Ergebnis zahlt der Kunde nicht");
@@ -335,32 +337,21 @@ for (const [fall, endeVor] of [
     await zeigtErgebnis(id);
   });
 
-const NACHLAUF_SQL = "SELECT el_nachlauf_started_at FROM call WHERE id = $1";
-
-test("9011 Nachfrage eingehend K4: ist der Endstatus eines verbundenen Anrufs gerade erst angekommen, beendet die Nachfrage ihn nicht, sondern Hermes wartet auf das Ergebnis von ElevenLabs", GRENZE, async () => {
+test("9011 Nachfrage eingehend K4: kommt der Endstatus eines verbundenen Anrufs, waehrend die Nachfrage bei Telnyx noch laeuft, endet der Anruf sofort, und die spaete Antwort auf die Nachfrage aendert daran nichts", GRENZE, async () => {
   const id = await eingehenderAnruf({ abgehobenVor: 90, antwort: KEINE_ANTWORT, verbunden: true });
   await gefragt(id);
   assert.equal((await meldeStatus(id, "completed")).status, HTTP_OK);
-  const nachlauf = async () => {
-    const {
-      rows: [zeile],
-    } = await umgebung.srv.sql(NACHLAUF_SQL, [id]);
-    return alsIso(zeile.el_nachlauf_started_at);
-  };
-  await spaetestens(async () => (await nachlauf()) !== null);
-  const leitungsende = await nachlauf();
-  assert.notEqual(leitungsende, null, "Vorbedingung: Hermes hat den Endstatus vermerkt und wartet auf das Ergebnis");
+  const ende = await beendet(id);
+  assert.deepEqual([ende.status, ende.ende, ende.minuten, ende.buchungen], ["completed", vor(0), 2, 1]);
 
   umgebung.attrappe.gibFrei(texmlBeendet("completed", vor(1)));
-  await laeuftWeiter(id, "das Ergebnis von ElevenLabs steht noch aus");
+  await eineSpaetereNachfrageHatEinenAnderenAnrufBeendet();
+  assert.deepEqual(await anrufende(id), ende);
 
   fertigeGespraeche.add(gespraechVon(id));
   await naechsteAbfrageFaellig(id);
-  const ende = await beendet(id);
-  assert.equal(ende.status, "completed");
-  assert.equal(ende.ende, leitungsende);
-  assert.deepEqual([ende.minuten, ende.buchungen], [2, 1]);
   await zeigtErgebnis(id);
+  assert.deepEqual(await anrufende(id), ende);
 });
 
 test("9011 Nachfrage eingehend K5: ein eingehender Anruf ohne gespeicherte Abhebezeit wird sofort abgefragt, endet mit der Endezeit von Telnyx und kostet keine Minute", GRENZE, async () => {

@@ -19,6 +19,7 @@ on:
           - stress
           - dauer
           - ausfall
+          - aufraeumen
           - grenzen
       alt:
         description: Nur für vergleich, alter Stand als Commit, Zweig oder Tag (leer ist der Commit der Produktion)
@@ -238,9 +239,22 @@ jobs:
       ART: ausfall
     steps: *art_fahren
 
+  aufraeumen:
+    name: Aufräumen (aufraeumen)
+    needs: [reihe, kurz, ausfall]
+    if: ${{ !cancelled() && needs.kurz.result == 'success' && contains(fromJSON(needs.reihe.outputs.arten), 'aufraeumen') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read
+    env:
+      ART: aufraeumen
+    steps: *art_fahren
+
   grenzen:
     name: Grenzen (grenzen)
-    needs: [reihe, kurz, ausfall]
+    needs: [reihe, kurz, aufraeumen]
     if: ${{ !cancelled() && needs.kurz.result == 'success' && contains(fromJSON(needs.reihe.outputs.arten), 'grenzen') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 85
@@ -253,7 +267,7 @@ jobs:
 
   zusammenfassung:
     name: Ergebnis der Reihe zusammenfassen
-    needs: [reihe, kurz, last, spitze, stress, dauer, ausfall, grenzen]
+    needs: [reihe, kurz, last, spitze, stress, dauer, ausfall, aufraeumen, grenzen]
     if: ${{ always() && needs.reihe.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15

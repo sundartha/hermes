@@ -8,7 +8,6 @@ import { kundeAttrappe } from "../helpers.js";
 
 const OWNER_TENANT = "owner";
 const CALL_ID = "call_ende_sofort";
-const NACHLAUF_BEGINN = "2026-11-22T18:50:00.000Z";
 const LINE_COUNT = 4;
 
 function anruf(felder) {
@@ -77,22 +76,21 @@ async function mitInstanzen(datenbank, lauf) {
   }
 }
 
-test("Anruf mit begonnenem Nachlauf zeigt sofort completed ohne Transkriptzeilen und mit wartendem Ergebnis", async () => {
-  const datenbank = new Map([[CALL_ID, anruf({ elNachlaufStartedAt: NACHLAUF_BEGINN })]]);
+test("Beendeter Anruf mit ausstehender Auswertung zeigt completed und sagt, dass das Ergebnis noch kommt", async () => {
+  const datenbank = new Map([[CALL_ID, anruf({ status: "completed", auswertung: "offen" })]]);
   await mitInstanzen(datenbank, async (a) => {
     const { status, ergebnis } = await werkzeuge(a);
     assert.equal(status.status, "completed");
-    assert.deepEqual(status.last_transcript_lines, []);
     assert.equal(ergebnis.result_summary, null, "ohne ausgewertetes Ergebnis liefert get_call_result keinen Wartetext");
     assert.equal(ergebnis.result_pending, true, "ohne ausgewertetes Ergebnis meldet get_call_result result_pending");
   });
 });
 
-test("Nachlauf-Ende bei der anderen Instanz zeigt auch auf der abfragenden Instanz completed", async () => {
+test("Das Ende bei der anderen Instanz zeigt auch auf der abfragenden Instanz completed", async () => {
   const datenbank = new Map([[CALL_ID, anruf({})]]);
   await mitInstanzen(datenbank, async (a, b) => {
     assert.equal((await werkzeuge(b)).status.status, "in_progress");
-    datenbank.set(CALL_ID, anruf({ elNachlaufStartedAt: NACHLAUF_BEGINN }));
+    datenbank.set(CALL_ID, anruf({ status: "completed", auswertung: "offen" }));
     assert.equal((await werkzeuge(b)).status.status, "completed");
     assert.equal((await werkzeuge(a)).status.status, "completed");
   });
@@ -104,7 +102,6 @@ test("Nach done der Konversation bleibt completed und die echte Zusammenfassung 
       CALL_ID,
       anruf({
         status: "completed",
-        elNachlaufStartedAt: NACHLAUF_BEGINN,
         summary: "Termin am Donnerstag",
         objectiveAchieved: true,
       }),
@@ -117,7 +114,7 @@ test("Nach done der Konversation bleibt completed und die echte Zusammenfassung 
   });
 });
 
-test("Anruf ohne Nachlauf zeigt weiter in_progress", async () => {
+test("Laufender Anruf zeigt in_progress", async () => {
   const datenbank = new Map([[CALL_ID, anruf({})]]);
   await mitInstanzen(datenbank, async (a) => {
     const { status } = await werkzeuge(a);
@@ -126,10 +123,3 @@ test("Anruf ohne Nachlauf zeigt weiter in_progress", async () => {
   });
 });
 
-test("Ein gescheiterter Anruf mit begonnenem Nachlauf bleibt in der Anzeige gescheitert", async () => {
-  const datenbank = new Map([[CALL_ID, anruf({ status: "failed", elNachlaufStartedAt: NACHLAUF_BEGINN })]]);
-  await mitInstanzen(datenbank, async (a) => {
-    const { status } = await werkzeuge(a);
-    assert.equal(status.status, "failed");
-  });
-});

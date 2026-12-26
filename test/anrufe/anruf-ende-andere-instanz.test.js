@@ -7,7 +7,6 @@ import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const KUNDE = "t_ende_andere_instanz";
 const ZIEL = "+4915112349955";
-const JETZT = "2026-11-22T18:50:00.000Z";
 
 const runnerFuer = (db) => ({
   withClient: (fn) => fn({ query: (text, params) => db.query(text, params), exec: (sql) => db.exec(sql) }),
@@ -38,7 +37,7 @@ async function abfrage(store, callId) {
   }
 }
 
-test("Nachlauf beginnt auf der anderen Instanz: die anlegende Instanz zeigt sofort completed", async () => {
+test("Der Anruf endet auf der anderen Instanz: die anlegende Instanz zeigt sofort completed", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   await neueInstanz(db);
   await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [KUNDE]);
@@ -49,7 +48,7 @@ test("Nachlauf beginnt auf der anderen Instanz: die anlegende Instanz zeigt sofo
   await a.persistCall(call.id);
   assert.equal((await abfrage(a, call.id)).status, "active");
   await b.leseCall(call.id);
-  await b.markInboundElNachlaufStarted(call.id, JETZT);
+  await b.endCallRecord(call.id, "completed");
   assert.equal((await abfrage(b, call.id)).status, "completed");
   assert.equal((await abfrage(a, call.id)).status, "completed");
 });
