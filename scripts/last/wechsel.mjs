@@ -64,11 +64,13 @@ export async function pruefeRenderDienst(zugang) {
   return { ...zugang, ownerId: daten.ownerId };
 }
 
-export async function zaehleInstanzen(zugang) {
+export async function laufendeInstanzen(zugang) {
   const { status, daten } = await renderZugang({ ...zugang, serviceId: STAGING_DIENST }).instanzen();
-  if (status !== HTTP_OK || !Array.isArray(daten)) renderNichtLesbar(status);
-  return daten.filter((instanz) => (instanz?.status ?? INSTANZ_LAEUFT) === INSTANZ_LAEUFT).length;
+  if (status !== HTTP_OK || !Array.isArray(daten)) renderNichtLesbar(status, "die laufenden Instanzen von hermes-staging");
+  return daten.filter((instanz) => (instanz?.status ?? INSTANZ_LAEUFT) === INSTANZ_LAEUFT).map((instanz) => instanz?.id);
 }
+
+export const zaehleInstanzen = async (zugang) => (await laufendeInstanzen(zugang)).length;
 
 export async function leseHealthz({ abfrage, basis }) {
   try {

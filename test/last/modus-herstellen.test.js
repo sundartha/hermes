@@ -36,6 +36,7 @@ async function stelltUm(render, { argumente, art, ziel }) {
   const { code, stdout, stderr } = await rufeAuf(render, argumente, art);
   assert.equal(code, 0, `das Programm endet grün, war: ${stderr}`);
   assert.deepEqual(render.stand(), ziel);
+  assert.equal(render.auftraege().length, render.aenderungen().length === 0 ? 0 : 1, "ausgeliefert wird einmal, und nur wenn sich etwas geändert hat");
   pruefeNieBeideGruppen(render);
   pruefeOhneWerte(stdout + stderr);
   return stdout;
@@ -46,6 +47,7 @@ function pruefeAbbruch(render, { code, stdout, stderr }) {
   assert.equal(stderr.trim().split("\n").length, 1, `die Meldung ist eine Zeile, war: ${stderr}`);
   assert.equal(code, 1);
   assert.deepEqual(render.aenderungen(), [], "bei Render wird nichts verändert");
+  assert.deepEqual(render.auftraege(), [], "es wird nichts ausgeliefert");
   pruefeOhneWerte(stdout + stderr);
 }
 
@@ -53,6 +55,7 @@ function pruefeAblehnung(render, fehler) {
   assert.equal(fehler?.name, "LastlaufAbbruch", `der Aufruf wird abgelehnt, war: ${fehler}`);
   assert.match(fehler.message, ABGEBROCHEN);
   assert.deepEqual(render.aenderungen(), [], "bei Render wird nichts verändert");
+  assert.deepEqual(render.auftraege(), [], "es wird nichts ausgeliefert");
 }
 
 for (const art of ARTEN_OHNE_GRENZEN) {
@@ -144,6 +147,7 @@ for (const [name, argumente, art] of [
     const render = await starteRender(t);
     pruefeAbbruch(render, await rufeAuf(render, argumente, art));
     assert.deepEqual(render.anfragen, []);
+    assert.deepEqual(render.abgefragt, []);
   });
 }
 
@@ -250,6 +254,7 @@ for (const [name, antwort, imText] of [
         for (const muster of [...schrittMuster(gescheitert), imText]) assert.match(fehler.message, muster);
         const versucht = render.aenderungen();
         assert.equal(versucht.indexOf(gescheitert), versucht.length - 1, `nach ${gescheitert} folgt keine Änderung, war: ${versucht.join(", ")}`);
+        assert.deepEqual(render.auftraege(), [], "ein halb umgestellter Stand wird nicht ausgeliefert");
         pruefeNieBeideGruppen(render);
         pruefeOhneWerte(ausgabe + fehler.message);
       }
