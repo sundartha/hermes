@@ -1,20 +1,15 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { after, test } from "node:test";
 
 import { ausgabeAnlegen } from "../../tools/deploy-weg/ausgabe.mjs";
 import { einstellungenLesen } from "../../tools/deploy-weg/einstellungen.mjs";
 import { staging } from "../../tools/deploy-weg/staging.mjs";
+import { workflow } from "../helpers/workflow-ausdruck.js";
 
-const text = readFileSync(".github/workflows/staging.yml", "utf8");
-const jobs = text.slice(text.indexOf("\njobs:\n"));
-const entscheidenJob = jobs.slice(jobs.indexOf("  entscheiden:\n"), jobs.indexOf("  staging:\n"));
-const stagingJob = jobs.slice(jobs.indexOf("  staging:\n"), jobs.indexOf("  lastlauf:\n"));
-const bauSchritt = stagingJob.slice(
-  stagingJob.indexOf("- name: Staging bauen"),
-  stagingJob.indexOf("- name: Staging abwarten und prüfen"),
-);
+const { entscheiden, staging: stagingJob } = workflow("staging.yml").jobs;
+const schrittStelle = (befehl) => stagingJob.steps.findIndex(({ run }) => run === `node tools/deploy-weg.mjs ${befehl} --commit "$GITHUB_SHA"`);
+const bauSchritt = stagingJob.steps[schrittStelle("staging-bauen")];
 
 const COMMIT = "e2132525" + "a".repeat(32);
 const ALT = "41e3ddbe" + "b".repeat(32);
@@ -27,27 +22,27 @@ after(() => {
 });
 
 test("ein eigener Job entscheidet vor dem Staging-Job, ob gebaut wird", () => {
-  assert.ok(entscheidenJob.length > 0);
-  assert.match(entscheidenJob, /node tools\/deploy-weg\.mjs staging-entscheiden --commit "\$GITHUB_SHA"/);
-  assert.match(entscheidenJob, /actions: read/);
-  assert.match(entscheidenJob, /bauen: \$\{\{ steps\.urteil\.outputs\.bauen \}\}/);
-  assert.match(stagingJob, /needs: entscheiden/);
-  assert.match(stagingJob, /if: needs\.entscheiden\.outputs\.bauen == 'ja'/);
+  assert.ok(entscheiden.steps.some(({ run }) => run === 'node tools/deploy-weg.mjs staging-entscheiden --commit "$GITHUB_SHA"'));
+  assert.equal(entscheiden.permissions.actions, "read");
+  assert.equal(entscheiden.outputs.bauen, "${{ steps.urteil.outputs.bauen }}");
+  assert.equal(stagingJob.needs, "entscheiden");
+  assert.equal(stagingJob.if, "needs.entscheiden.outputs.bauen == 'ja'");
 });
 
 test("der Staging-Job löst den Bau vor dem Abwarten aus, mit dem Render-Schlüssel und für genau den Commit", () => {
-  assert.ok(bauSchritt.length > 0);
-  assert.match(bauSchritt, /RENDER_API_KEY: \$\{\{ secrets\.RENDER_API_KEY \}\}/);
-  assert.match(bauSchritt, /run: node tools\/deploy-weg\.mjs staging-bauen --commit "\$GITHUB_SHA"/);
+  assert.ok(bauSchritt, "der Job staging baut genau den Commit des Laufs");
+  assert.ok(schrittStelle("staging-bauen") < schrittStelle("staging"), "gebaut wird vor dem Abwarten");
+  assert.equal(bauSchritt.env.RENDER_API_KEY, "${{ secrets.RENDER_API_KEY }}");
 });
 
 test("der Staging-Job bekommt den privaten Telnyx-Schlüssel nicht", () => {
-  assert.match(stagingJob, /STAGING_STATUS_TOKEN: \$\{\{ secrets\.STAGING_STATUS_TOKEN \}\}/);
-  assert.doesNotMatch(stagingJob, /STAGING_TELNYX_PRIVATE_KEY/, "der Job staging nennt STAGING_TELNYX_PRIVATE_KEY nicht");
+  const { env } = stagingJob.steps[schrittStelle("staging")];
+  assert.equal(env.STAGING_STATUS_TOKEN, "${{ secrets.STAGING_STATUS_TOKEN }}");
+  assert.doesNotMatch(JSON.stringify(stagingJob), /STAGING_TELNYX_PRIVATE_KEY/, "der Job staging nennt STAGING_TELNYX_PRIVATE_KEY nicht");
 });
 
 test("die Probemeldung nach Slack baut nicht", () => {
-  assert.match(bauSchritt, /if: github\.event_name != 'workflow_dispatch' \|\| !inputs\.alarmprobe/);
+  assert.equal(bauSchritt.if, "github.event_name != 'workflow_dispatch' || !inputs.alarmprobe");
 });
 
 test("der Befehl staging liest den Render-Schlüssel für die Diagnose", () => {

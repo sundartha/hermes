@@ -1,10 +1,19 @@
 name: Bestand
 
 on:
+  schedule:
+    - cron: "37 2 * * 0"
   workflow_dispatch:
     inputs:
+      ort:
+        description: "Wo der Bestand entsteht: nachbau legt ihn auf dem GitHub-Rechner an und speichert ein Abbild (bisher nur S1), staging füllt die Staging-Datenbank und hält Staging belegt"
+        type: choice
+        default: nachbau
+        options:
+          - nachbau
+          - staging
       bestand:
-        description: "Stufe des Bestands auf Staging (Quelle der Zahlen: scripts/last/bestand-stufen.mjs) oder loeschen"
+        description: "Stufe des Bestands (Quelle der Zahlen: scripts/last/bestand-stufen.mjs) oder loeschen"
         type: choice
         required: true
         options:
@@ -17,12 +26,49 @@ permissions:
   contents: read
 
 concurrency:
-  group: staging-bestand
+  group: ${{ inputs.ort == 'staging' && 'staging-bestand' || format('bestand-nachbau-{0}', inputs.bestand || 'S1') }}
   cancel-in-progress: false
 
 jobs:
+  nachbau:
+    name: Bestand im Nachbau anlegen und als Abbild ablegen
+    if: ${{ inputs.ort != 'staging' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      BESTAND: ${{ inputs.bestand || 'S1' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Node 22 und npm ci
+        uses: ./.github/actions/node-npm-ci
+        with:
+          web: "false"
+
+      - name: k6 installieren
+        uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece
+        with:
+          k6-version: "1.8.2"
+
+      - name: Bestand anlegen, prüfen und als Abbild schreiben
+        run: node scripts/last/bestand-nachbau.mjs --stufe "$BESTAND" --ziel bestand-abbild
+
+      - name: Abbild ablegen
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: bestand-${{ env.BESTAND }}
+          path: bestand-abbild
+          retention-days: 90
+          compression-level: 0
+          overwrite: true
+          if-no-files-found: error
+
   vorbereiten:
     name: Bestand vorbereiten
+    if: ${{ inputs.ort == 'staging' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 55
     concurrency:

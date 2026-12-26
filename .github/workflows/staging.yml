@@ -7,24 +7,8 @@ on:
     - cron: "17 2 * * *"
   workflow_dispatch:
     inputs:
-      lastlauf:
-        description: Lastlauf gegen Staging statt der Prüfung (das Ziel ist fest, es gibt keine Adresse)
-        type: boolean
-        default: false
-      art:
-        description: Art des Lastlaufs, gilt nur mit Lastlauf (kurz, last, spitze, dauer, stress, ausfall, grenzen; Rate, Dauer und Stufen stehen in scripts/last/arten.mjs)
-        type: choice
-        default: kurz
-        options:
-          - kurz
-          - last
-          - spitze
-          - dauer
-          - stress
-          - ausfall
-          - grenzen
       alarmprobe:
-        description: Nur eine Probemeldung nach Slack senden, ohne Staging-Deploy, Probe und Lastlauf (kein echter Fehler)
+        description: Nur eine Probemeldung nach Slack senden, ohne Staging-Deploy und Probe (kein echter Fehler)
         type: boolean
         default: false
       absichtlich_rot:
@@ -42,7 +26,6 @@ concurrency:
 jobs:
   entscheiden:
     name: Staging entscheiden
-    if: github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (!inputs.lastlauf || inputs.alarmprobe))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -173,55 +156,3 @@ jobs:
           STAGING_PROBE_TOKEN: ${{ secrets.STAGING_PROBE_TOKEN }}
           STAGING_PROBE_ZIEL: ${{ vars.STAGING_PROBE_ZIEL }}
         run: node scripts/anruf-probe/probe.mjs auflegen
-
-  lastlauf:
-    name: Lastlauf gegen Staging
-    if: github.event_name == 'workflow_dispatch' && inputs.lastlauf && !inputs.alarmprobe
-    runs-on: ubuntu-24.04
-    timeout-minutes: ${{ inputs.art == 'dauer' && 180 || inputs.art == 'stress' && 240 || inputs.art == 'last' && 85 || inputs.art == 'spitze' && 70 || inputs.art == 'ausfall' && 100 || inputs.art == 'grenzen' && 85 || 55 }}
-    concurrency:
-      group: staging-belegt
-      queue: max
-      cancel-in-progress: false
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-
-      - name: Node 22 und npm ci
-        uses: ./.github/actions/node-npm-ci
-        with:
-          web: "false"
-
-      - name: k6 installieren
-        uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece
-        with:
-          k6-version: "1.8.2"
-
-      - name: Lastlauf gegen Staging, Abbruch ohne Last bei jedem Zweifel
-        id: lastlauf
-        env:
-          ART: ${{ inputs.art }}
-          STAGING_STATUS_TOKEN: ${{ secrets.STAGING_STATUS_TOKEN }}
-          STAGING_ERSATZ_ZUGANG: ${{ secrets.STAGING_ERSATZ_ZUGANG }}
-          STAGING_ERSATZ_ADRESSE: ${{ vars.STAGING_ERSATZ_ADRESSE }}
-          STAGING_DATENBANK_URL: ${{ secrets.STAGING_DATENBANK_URL }}
-          STAGING_METRIK_URL: ${{ secrets.STAGING_METRIK_URL }}
-          STAGING_METRIK_TOKEN: ${{ secrets.STAGING_METRIK_TOKEN }}
-          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
-        run: node scripts/last/staging.mjs k6
-
-      - name: Teuerste Datenbankabfragen melden
-        if: ${{ always() && steps.lastlauf.outputs.abfragen == 'zurueckgesetzt' }}
-        env:
-          STAGING_DATENBANK_URL: ${{ secrets.STAGING_DATENBANK_URL }}
-        run: node scripts/last/abfragen.mjs melden
-
-      - name: Kapazitätskurve ablegen
-        if: ${{ always() && inputs.art == 'stress' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: kapazitaetskurve
-          path: kapazitaetskurve.json
-          if-no-files-found: ignore

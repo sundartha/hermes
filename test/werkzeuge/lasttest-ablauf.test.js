@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, join, resolve } from "node:path";
 import { test } from "node:test";
 
@@ -124,3 +124,9 @@ for (const [start, lage, weiterer] of VERGLEICHE) {
     assert.deepEqual(eigene.filter((name) => belegt.includes(name)), []);
   });
 }
+
+test("Lasttest: kein anderer Ablauf fährt einen Lastlauf gegen Staging", () => {
+  const ablaeufe = readdirSync(new URL("../../.github/workflows/", import.meta.url)).filter((datei) => /\.ya?ml$/.test(datei));
+  const mitLastlauf = ablaeufe.filter((datei) => Object.values(workflow(datei).jobs).some(reihenlage.lastlaufSchritt));
+  assert.deepEqual(mitLastlauf, ["lasttest.yml"]);
+});

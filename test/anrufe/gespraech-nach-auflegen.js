@@ -57,6 +57,7 @@ const gespraech = (callId, felder) => ({
 export const LAEUFT_NOCH = (callId) => gespraech(callId, { status: "in-progress", transcript: gesprochen(callId).slice(0, 1) });
 export const FERTIG = (callId) => gespraech(callId, { status: "done", transcript: gesprochen(callId), analysis: { transcript_summary: TEXT_VON_ELEVENLABS } });
 export const OHNE_GESPROCHENE_ZEILE = (callId) => gespraech(callId, { status: "done", transcript: [], analysis: { transcript_summary: TEXT_VON_ELEVENLABS } });
+export const NUR_AGENT = (callId) => gespraech(callId, { status: "done", transcript: gesprochen(callId).filter(({ role }) => role === "agent"), analysis: { transcript_summary: TEXT_VON_ELEVENLABS } });
 export const VON_SCHUTZREGEL_BEENDET = (callId) => {
   const { status, rumpf } = FERTIG(callId);
   return { status, rumpf: { ...rumpf, metadata: { ...rumpf.metadata, termination_reason: "Conversation was stopped because the 'Religion and Politics' guardrail was triggered" } } };
@@ -99,9 +100,13 @@ export async function starteTelnyxUndGespraeche() {
 export async function starteModell() {
   const gelesen = [];
   const gestoert = new Set();
+  const festzuhalten = new Set();
+  const wartende = [];
   const attrappe = await starteAttrappe(async (anfrage, antwort) => {
     const rumpf = await leseRumpf(anfrage);
     gelesen.push(rumpf);
+    attrappe.ereignisse.emit("aenderung", "modell");
+    if ([...festzuhalten].some((callId) => rumpf.includes(callId))) await new Promise((weiter) => wartende.push(weiter));
     if ([...gestoert].some((callId) => rumpf.includes(callId)))
       return sende(antwort, { status: HTTP_SERVERFEHLER, rumpf: { type: "error", error: { type: "api_error", message: "Modell gestört" } } });
     return sende(antwort, {
@@ -118,8 +123,19 @@ export async function starteModell() {
       },
     });
   });
+  const gibFrei = () => {
+    for (const weiter of wartende.splice(0)) weiter();
+  };
   return {
     ...attrappe,
+    close: () => {
+      festzuhalten.clear();
+      gibFrei();
+      return attrappe.close();
+    },
+    halteFest: (callId) => festzuhalten.add(callId),
+    antworteWieder: (callId) => festzuhalten.delete(callId),
+    gibFrei,
     aufrufe: (callId) => gelesen.filter((rumpf) => rumpf.includes(callId)),
     stoere: (callId) => gestoert.add(callId),
     behebe: (callId) => gestoert.delete(callId),

@@ -8,6 +8,7 @@ import { bewerteLauf } from "../../scripts/last/schwellen.mjs";
 import { baueWebhooks, signerAusPem } from "../../scripts/last/webhooks.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
+import { artJobs, ladeLasttest, lastlaufSchritt } from "../helpers/lasttest-reihe.js";
 import { gestellterBestand } from "./bestand-welt.js";
 import { baueErsatz } from "./ersatz-attrappe.js";
 import { fuehreMitRenderAus } from "./staging-lauf.js";
@@ -86,27 +87,28 @@ async function laufeOhneAbbruch(optionen) {
   }
 }
 
-test("H3 Workflow: der Lastlauf startet nachts und per Eingabe ohne Adresse, die Deploy-Pruefung bleibt bei push und ohne Lastlauf-Eingabe", () => {
+test("H3 Workflow: die Deploy-Pruefung laeuft nachts und haengt an der Entscheidung, und kein Ablauf nimmt eine Adresse entgegen", () => {
   assert.match(STAGING, /^ {2}schedule:\n {4}- cron: "\d+ \d+ \* \* \*"$/m);
-  assert.match(STAGING, /^ {6}lastlauf:\n {8}description: .+\n {8}type: boolean\n {8}default: false$/m);
-  assert.ok(!/inputs\.(url|adresse|ziel)/i.test(STAGING));
-  assert.match(job("lastlauf"), /^ {4}if: github\.event_name == 'workflow_dispatch' && inputs\.lastlauf && !inputs\.alarmprobe$/m);
-  assert.match(job("entscheiden"), /^ {4}if: github\.event_name == 'push' \|\| github\.event_name == 'schedule' \|\| \(github\.event_name == 'workflow_dispatch' && \(!inputs\.lastlauf \|\| inputs\.alarmprobe\)\)$/m);
+  assert.match(STAGING, /^ {2}group: staging-\$\{\{ github\.event_name \}\}$/m);
   assert.match(job("staging"), /^ {4}needs: entscheiden\n {4}if: needs\.entscheiden\.outputs\.bauen == 'ja'$/m);
+  for (const text of [STAGING, JSON.stringify(ladeLasttest())]) assert.ok(!/inputs\.(url|adresse|ziel)/i.test(text));
 });
 
-test("H3 Workflow: der Lastlauf liest Status-Token, Ersatz-Zugang, Ersatz-Adresse, Datenbankadresse und Render-Schluessel und nennt keine Adresse", () => {
-  const text = job("lastlauf");
-  const geheim = [...new Set([...text.matchAll(/secrets\.(\w+)/g)].map((treffer) => treffer[1]))].sort();
-  assert.deepEqual(geheim, ["RENDER_API_KEY", "STAGING_DATENBANK_URL", "STAGING_ERSATZ_ZUGANG", "STAGING_METRIK_TOKEN", "STAGING_METRIK_URL", "STAGING_STATUS_TOKEN"], "der Lastlauf liest kein Testtoken und keinen Telnyx-Schluessel mehr");
-  assert.deepEqual([...text.matchAll(/vars\.(\w+)/g)].map((treffer) => treffer[1]), ["STAGING_ERSATZ_ADRESSE"]);
-  assert.match(text, /^ {10}STAGING_ERSATZ_ZUGANG: \$\{\{ secrets\.STAGING_ERSATZ_ZUGANG \}\}$/m);
-  assert.match(text, /^ {10}RENDER_API_KEY: \$\{\{ secrets\.RENDER_API_KEY \}\}$/m);
-  assert.match(text, /^ {10}STAGING_ERSATZ_ADRESSE: \$\{\{ vars\.STAGING_ERSATZ_ADRESSE \}\}$/m);
-  assert.match(text, /run: node scripts\/last\/staging\.mjs k6$/m);
-  assert.ok(!/https?:\/\//.test(text));
-  assert.ok(!/SKIP_TWILIO_SIGNATURE_CHECK|OUTBOUND_FROZEN|DEV_LOGIN/.test(text));
-  assert.match(STAGING, /^ {2}group: staging-\$\{\{ github\.event_name \}\}$/m);
+test("H3 Workflow: jede Art liest Status-Token, Ersatz-Zugang, Ersatz-Adresse, Datenbankadresse, Metrik-Zugang und Render-Schluessel und nennt keine Adresse", () => {
+  const jobs = artJobs(ladeLasttest());
+  assert.ok(jobs.length > 0, "der Ablauf „Lasttest“ kennt die Arten gegen Staging");
+  for (const { art, job: lastlauf } of jobs) {
+    const text = JSON.stringify(lastlauf);
+    const geheim = [...new Set([...text.matchAll(/secrets\.(\w+)/g)].map((treffer) => treffer[1]))].sort();
+    assert.deepEqual(geheim, ["RENDER_API_KEY", "STAGING_DATENBANK_URL", "STAGING_ERSATZ_ZUGANG", "STAGING_METRIK_TOKEN", "STAGING_METRIK_URL", "STAGING_STATUS_TOKEN"], `${art} liest kein Testtoken und keinen Telnyx-Schluessel`);
+    assert.deepEqual([...text.matchAll(/vars\.(\w+)/g)].map((treffer) => treffer[1]), ["STAGING_ERSATZ_ADRESSE"], art);
+    const { env, run } = lastlaufSchritt(lastlauf);
+    for (const name of geheim) assert.equal(env[name], `\${{ secrets.${name} }}`, art);
+    assert.equal(env.STAGING_ERSATZ_ADRESSE, "${{ vars.STAGING_ERSATZ_ADRESSE }}", art);
+    assert.equal(run, "node scripts/last/staging.mjs k6", art);
+    assert.ok(!/https?:\/\//.test(text), art);
+    assert.ok(!/SKIP_TWILIO_SIGNATURE_CHECK|OUTBOUND_FROZEN|DEV_LOGIN/.test(text), art);
+  }
 });
 
 test("H3 Lauf: Staging gleicher Stand, ohne echte Telefonie und am Ersatz angebunden, der Lauf geht gegen die feste Staging-Adresse und wird mit den Schwellen bewertet", async () => {
