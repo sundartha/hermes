@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { fuehreStagingLastlaufAus, meldeLauf } from "../../scripts/last/staging.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
+import { baueErsatz } from "./ersatz-attrappe.js";
 import { laufe as laufeGrenzen } from "./grenzen-welt.js";
 import { baueWelt } from "./render-neustart-welt.js";
 
@@ -41,7 +42,6 @@ const GRUEN = Object.freeze({
 const json = (wert, status = HTTP_OK) => new Response(JSON.stringify(wert), { status });
 const serverfehler = () => json({}, HTTP_SERVERFEHLER);
 const unbekannt = (...anzahlen) => anzahlen.map((anzahl, nummer) => ({ methode: "GET", pfad: `${UNBEKANNTER_PFAD}/${nummer}`, anzahl }));
-const ersatzKoerper = (abweichung) => ({ cpu: 5, cpuAnzahl: CPU_ANZAHL, offeneAnfragen: 1, fehlerquote: 0, gespraechMs: 1000, rueckfrageAnteil: 10, unbekanntePfade: [], ...abweichung });
 
 const ruhe = async () => {
   for (let runde = 0; runde < RUHE_RUNDEN; runde += 1) await new Promise((weiter) => setImmediate(weiter));
@@ -70,23 +70,24 @@ function welt(t, { art = "kurz", status = () => ({}), abschnitte = DREI_TAKTE, k
   t.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
   const rechner = stelleRechner();
   const stand = { phase: "vorab", takt: 0, rate: undefined, k6Starts: 0 };
-  const ersatzStatus = async () => {
-    const antwort = stand.phase === "vorab" ? {} : await status(stand);
-    return antwort instanceof Response ? antwort : json(ersatzKoerper(antwort));
-  };
+  const ersatz = baueErsatz({
+    status: async (koerper) => {
+      const antwort = stand.phase === "vorab" ? {} : await status(stand);
+      return antwort instanceof Response ? antwort : json({ ...koerper, cpuAnzahl: CPU_ANZAHL, offeneAnfragen: 1, ...antwort });
+    },
+  });
   const wege = {
     [`${STAGING_ADRESSE}/healthz`]: () => json({ ok: true, commit: COMMIT }),
     [`${STAGING_ADRESSE}/intern/status`]: () => new Response("{}", { status: HTTP_OK, headers: { "x-hermes-anrufe": "attrappe" } }),
-    [`${ERSATZ}/ersatz/pfade`]: () => json([{ dienst: "elevenlabs", methode: "POST", vorlage: "/ersatz/gespraechsdauer" }]),
-    [`${ERSATZ}/status`]: ersatzStatus,
     [`${METRIKEN}/api/v1/query`]: () => json({ status: "success", data: { result: [{ metric: {}, value: [0, "0"] }] } }),
     [`${STAGING_ADRESSE}/auth/login`]: () => {
       stand.phase = "anfang";
       return new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?state=s` } });
     },
   };
-  const abfrage = async (adresse) => {
+  const abfrage = async (adresse, optionen) => {
     const { origin, pathname } = new URL(adresse);
+    if (origin === ERSATZ) return ersatz.abfrage(adresse, optionen);
     return wege[`${origin}${pathname}`]();
   };
   const fuehreAus = async (_befehl, { rate }) => {
@@ -148,6 +149,7 @@ function ressourcenTabelle(zusammenfassung) {
 }
 
 const nenntZahl = (text, zahl) => assert.match(text, new RegExp(`(?<![\\d.,])${zahl}(?![\\d]|[.,]\\d)`));
+const verpasst = (verpassteStarts) => ({ k6: () => ({ ...GRUEN, verpassteStarts }) });
 const jeTakt = (feld, werte, sonst) => ({ phase, takt }) => ({ [feld]: phase === "takt" ? werte[takt - 1] : sonst });
 
 test("Lastlauf Ressourcen: CPU des Ersatz-Servers ist Durchschnitt und Hoechstwert der Ablesungen alle 10 s, Anfang und Ende des Laufs zaehlen nicht mit", async (t) => {
@@ -227,8 +229,13 @@ test("Lastlauf Ressourcen: endet der Lauf vor dem ersten vollen Takt, ist die CP
   assert.equal(lauf.ergebnis.gueltig, true);
 });
 
+test("Lastlauf Ressourcen: nennt der Lasttreiber keine Zahl verpasster Starts, ist sie nicht gemessen statt 0, und der Lauf bleibt gueltig", async (t) => {
+  const lauf = await laufe(t, verpasst(undefined));
+  istNichtGemessen(teil(lauf, "lasttreiber").verpassteStarts, "verpassteStarts");
+  assert.equal(lauf.ergebnis.gueltig, true);
+});
+
 const cpuDesErsatzes = (hoechst) => ({ status: jeTakt("cpu", [5, hoechst, 5], 5) });
-const verpasst = (verpassteStarts) => ({ k6: () => ({ ...GRUEN, verpassteStarts }) });
 const GUELTIGKEIT = [
   ["der Ersatz-Server hoechstens 80 Prozent CPU braucht", cpuDesErsatzes(80), []],
   ["der Ersatz-Server einmal 81 Prozent CPU braucht", cpuDesErsatzes(81), [/Ersatz-Server/, /\b81\b/]],
@@ -337,6 +344,18 @@ test("Stresslauf Gueltigkeit: ist nur in Stufe 40 der Ersatz-Server zu stark aus
   assert.match(lauf.zusammenfassung, /^## Kapazitätskurve$/m);
   assert.deepEqual([lauf.urteil, lauf.code], [{ gruen: true, gruende: [] }, 0]);
   assert.equal(teil(lauf, "ersatz").cpuProzent.hoechst, 7, "die Ressourcen im Ergebnis bleiben die der ersten Stufe");
+});
+
+test("Stresslauf Gueltigkeit: verpasst der Lasttreiber nur in der Ueberlast nach dem Engpass Starts, ist der ganze Lauf ungueltig und nennt diese Stufe", async (t) => {
+  const { ergebnis, zusammenfassung } = await laufe(t, {
+    art: "stress",
+    k6: ({ rate }) => ({ ...GRUEN, fehlerquoteProzent: rate === 30 ? 0.7 : 0.1, verpassteStarts: rate === 40 ? 6 : 0 }),
+  });
+  assert.equal(ergebnis.gueltig, false);
+  assert.match(ergebnis.grund, /Stufe 40\b/);
+  assert.match(ergebnis.grund, /verpasst\D*\b6\b/i);
+  assert.doesNotMatch(ergebnis.grund, /Stufe (?!40\b)\d+/, "die anderen Stufen waren in Ordnung");
+  assert.ok(zusammenfassung.startsWith(`Ergebnis ungültig: ${ergebnis.grund}`), zusammenfassung);
 });
 
 test("Stresslauf Ressourcen: jeder Kurvenpunkt zaehlt nur die unbekannten Pfade seiner eigenen Stufe", async (t) => {
