@@ -1,17 +1,36 @@
 ---
-// Der Tagesplan, den Caesars Assistent am Morgen schickt. Am Handy steht er als Karte, am Desktop im Telefon.
+// Der Tagesplan, den Caesars Assistent am Morgen schickt: am Handy eine angeheftete Karte, am Desktop der Bildschirm des Telefons.
+import AssistentLogos from "../startseite/AssistentLogos.astro";
 import Text from "./Text.astro";
+
+const { alsKarte = false } = Astro.props;
+const bilder = "/assets/gestaltung/geschichte/";
 ---
 
-<div class="tp">
-  <p class="tp-kopf"><Text schluessel="tag.deinTag" /></p>
-  <p class="tp-zeile"><em><Text schluessel="tag.planUhr" /></em><b><Text schluessel="tag.planRede" /></b></p>
-  <p class="tp-zeile"><em><Text schluessel="tag.planAbend" /></em><b><Text schluessel="tag.kleopatra" /></b></p>
-  <p class="tp-zeile tp-gold">
-    <em><Text schluessel="tag.planMahl" /></em>
-    <b><Text schluessel="tag.koch" /></b>
-    <b><Text schluessel="tag.wein" /></b>
-    <span class="tp-erledigt"><Text schluessel="tag.wirdErledigt" /></span>
-    <span class="tp-ruft"><Text schluessel="tag.hermesRuft" /></span>
-  </p>
-</div>
+{alsKarte ? (
+  <div class="tk">
+    <i class="tk-nadel"></i>
+    <p class="tk-kopf"><span class="fa-kis"><AssistentLogos /></span><Text schluessel="tag.deinTag" /></p>
+    <p class="tk-zeile"><Text tag="em" schluessel="tag.planUhr" /><Text tag="b" schluessel="tag.planRede" /></p>
+    <p class="tk-zeile"><Text tag="em" schluessel="tag.planAbend" /><Text tag="b" schluessel="tag.kleopatra" /></p>
+    <p class="tk-zeile tk-gold"><Text tag="em" schluessel="tag.planMahl" /><Text tag="b" schluessel="tag.koch" /><Text tag="b" schluessel="tag.wein" /></p>
+  </div>
+) : (
+  <div class="tp">
+    <p class="tp-kopf"><span class="fa-kis"><AssistentLogos /></span><Text schluessel="tag.assistent" /></p>
+    <Text tag="p" class="tp-gruss" schluessel="tag.planMorgen" />
+    <Text tag="p" class="tp-tag" schluessel="tag.deinTag" />
+    <div class="tp-karte">
+      <span class="tp-bild"><svg viewBox="0 0 24 24"><path d="M3,21h18v-2H3zM5,18h2V9H5zM11,18h2V9h-2zM17,18h2V9h-2zM2,8h20L12,2z" /></svg></span>
+      <p><Text tag="b" schluessel="tag.planRede" /><Text tag="em" schluessel="tag.planUhr14" /></p>
+    </div>
+    <div class="tp-karte">
+      <span class="tp-bild tp-rund"><img src={`${bilder}bueste-cleopatra.png`} alt="" width="930" height="1140" loading="lazy" /></span>
+      <p><Text tag="b" schluessel="tag.planKleo" /><Text tag="em" schluessel="tag.planHeuteAbend" /></p>
+    </div>
+    <div class="tp-karte tp-gold">
+      <span class="tp-bild"><img src={`${bilder}reel-fluegel.png`} alt="" width="434" height="657" loading="lazy" /></span>
+      <p><Text tag="b" schluessel="tag.planMahl40" /><Text tag="em" class="tp-erledigt" schluessel="tag.wirdErledigt" /><Text tag="em" class="tp-ruft" schluessel="tag.hermesRuft" /></p>
+    </div>
+  </div>
+)}
