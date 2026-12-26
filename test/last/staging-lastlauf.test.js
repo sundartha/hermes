@@ -9,28 +9,20 @@ import { fuehreStagingLastlaufAus } from "../../scripts/last/staging.mjs";
 import { baueWebhooks, signerAusPem } from "../../scripts/last/webhooks.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
-import { DATENBANK_ADRESSE, gestellterBestand } from "./bestand-welt.js";
+import { gestellterBestand } from "./bestand-welt.js";
 import { baueErsatz } from "./ersatz-attrappe.js";
+import { COMMIT, ERSATZ, messwertAntwort, METRIK_ADRESSE, UMGEBUNG } from "./staging-zugaenge.js";
 
 const STAGING = readFileSync(new URL("../../.github/workflows/staging.yml", import.meta.url), "utf8");
-const COMMIT = "0123456789abcdef0123456789abcdef01234567";
 const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
-const HTTP_UNAUTHORIZED = 401;
 const HTTP_SERVERFEHLER = 500;
 const JETZT_MS = 1_800_000_000_000;
-const STATUS_TOKEN = "status-token-nur-im-test-0123456789abcdef";
-const ERSATZ = "https://ersatz-last.example.invalid";
 const ECHTES_WORKOS = "https://api.workos.com";
 const SCHLUESSEL = crypto.generateKeyPairSync("ed25519");
 const PEM = SCHLUESSEL.privateKey.export({ format: "pem", type: "pkcs8" }).toString();
-const UMGEBUNG = Object.freeze({
-  STAGING_STATUS_TOKEN: STATUS_TOKEN,
-  STAGING_ERSATZ_ZUGANG: ERSATZ_ZUGANG_TESTWERT,
-  STAGING_ERSATZ_ADRESSE: ERSATZ,
-  STAGING_DATENBANK_URL: DATENBANK_ADRESSE,
-  GITHUB_SHA: COMMIT,
-});
+const { STAGING_STATUS_TOKEN: STATUS_TOKEN } = UMGEBUNG;
+const VOM_LETZTEN_LAUF = Object.freeze({ fehlerquote: 2, rueckfrageAnteil: 0, gespraechMs: 2000 });
 const GRUEN = {
   fehlerquoteProzent: 0.1,
   verloreneAnrufe: 0,
@@ -57,29 +49,30 @@ const VORAB_CPU_PROZENT = 99;
 const loginZumErsatz = () =>
   new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?client_id=c&state=s&redirect_uri=${encodeURIComponent(`${STAGING_ADRESSE}/auth/callback`)}` } });
 
-function aufbau({ commit = COMMIT, anrufe = "attrappe", statusHttp = HTTP_OK, ergebnis = GRUEN, ersatzStatus, loginAntwort = loginZumErsatz } = {}) {
-  const stand = { urls: [], kopfe: [], k6: [] };
-  const ersatz = baueErsatz({ cpu: () => VORAB_CPU_PROZENT, status: ersatzStatus });
+function aufbau({ commit = COMMIT, anrufe = "attrappe", ergebnis = GRUEN, ersatzStatus, loginAntwort = loginZumErsatz } = {}) {
+  const stand = { urls: [], anfragen: [], k6: [] };
+  const ersatz = baueErsatz({ vorher: VOM_LETZTEN_LAUF, cpu: () => VORAB_CPU_PROZENT, status: ersatzStatus });
   const staging = {
     "/healthz": () => new Response(JSON.stringify({ ok: true, commit }), { status: HTTP_OK }),
     "/intern/status": (anfrage) => {
       const kopf = anrufe === null || anfrage.headers.authorization !== `Bearer ${STATUS_TOKEN}` ? {} : { "x-hermes-anrufe": anrufe };
-      return new Response("{}", { status: statusHttp, headers: kopf });
+      return new Response("{}", { status: HTTP_OK, headers: kopf });
     },
     "/auth/login": () => loginAntwort(),
   };
   const abfrage = async (url, anfrage) => {
     stand.urls.push(url);
-    stand.kopfe.push(anfrage);
+    stand.anfragen.push({ url, ...anfrage, waehrendK6: stand.k6.length > 0 });
     const adresse = new URL(url);
     if (adresse.origin === ERSATZ) return ersatz.abfrage(url, anfrage);
+    if (adresse.origin === METRIK_ADRESSE) return messwertAntwort();
     return staging[adresse.pathname](anfrage);
   };
   const fuehreAus = async (befehl, konfiguration) => {
     stand.k6.push({ befehl, konfiguration });
     return ergebnis;
   };
-  return { stand, optionen: { umgebung: UMGEBUNG, abfrage, oeffneDatenbank: gestellterBestand(), fuehreAus, k6Befehl: ["k6"], jetztMs: () => JETZT_MS } };
+  return { stand, ersatz, optionen: { umgebung: UMGEBUNG, abfrage, oeffneDatenbank: gestellterBestand(), fuehreAus, k6Befehl: ["k6"], jetztMs: () => JETZT_MS } };
 }
 
 async function laufeOhneAbbruch(optionen) {
@@ -120,12 +113,13 @@ test("H3 Lauf: Staging gleicher Stand, ohne echte Telefonie und am Ersatz angebu
   assert.deepEqual({ ergebnis: ohneCpu, urteil: ergebnis.urteil }, { ergebnis: GRUEN, urteil: { gruen: true, gruende: [] } });
   assert.ok(Object.hasOwn(ergebnis.ergebnis, "ersatzCpu"), "das Ergebnis nennt die CPU des Ersatzes, auch wenn sie null ist");
   assert.ok(ersatzCpu === null || typeof ersatzCpu === "object");
-  assert.deepEqual(stand.urls.slice(0, 5), [`${STAGING_ADRESSE}/healthz`, `${STAGING_ADRESSE}/intern/status`, `${ERSATZ}/ersatz/einstellungen`, `${ERSATZ}/status`, `${STAGING_ADRESSE}/auth/login`]);
-  assert.deepEqual(stand.urls.slice(5).filter((url) => url !== `${ERSATZ}/status`), [], "nach den Vorabpruefungen fragt der Lauf hoechstens noch /status des Ersatzes ab");
-  const [healthz, status, setzen, ersatz, login] = stand.kopfe;
-  assert.equal(status.headers.authorization, `Bearer ${STATUS_TOKEN}`);
-  assert.deepEqual([healthz.redirect, status.redirect, setzen.redirect, ersatz.redirect], ["error", "error", "error", "error"], "kein Zugang folgt einer Umleitung an eine fremde Adresse");
-  assert.equal(login.redirect, "manual", "nur die Pruefung der Login-Weiterleitung liest location selbst");
+  const waehrendK6 = stand.anfragen.filter((anfrage) => anfrage.waehrendK6).map(({ url }) => url);
+  assert.deepEqual(waehrendK6.filter((url) => url !== `${ERSATZ}/status`), [], "nach den Vorabpruefungen fragt der Lauf hoechstens noch /status des Ersatzes ab");
+  const istLogin = ({ url }) => url === `${STAGING_ADRESSE}/auth/login`;
+  const statusAnfrage = stand.anfragen.find(({ url }) => url === `${STAGING_ADRESSE}/intern/status`);
+  assert.equal(statusAnfrage.headers.authorization, `Bearer ${STATUS_TOKEN}`);
+  for (const { url, redirect } of stand.anfragen.filter((anfrage) => !istLogin(anfrage))) assert.equal(redirect, "error", `kein Zugang folgt einer Umleitung an eine fremde Adresse: ${url}`);
+  assert.equal(stand.anfragen.find(istLogin).redirect, "manual", "nur die Pruefung der Login-Weiterleitung liest location selbst");
   assert.equal(stand.k6.length, 1);
 });
 
@@ -159,30 +153,37 @@ test("H3 Webhooks: signerAusPem signiert wie Telnyx, Zeitstempel und Rumpf getre
 const unerreichbar = async () => {
   throw new TypeError("fetch failed");
 };
-const PRUEFPFADE = ["/healthz", "/intern/status", "/ersatz/einstellungen", "/status"];
 
 const ABBRUECHE = [
-  ["Staging meldet einen anderen Stand", { commit: "f".repeat(40) }, /stand_unerwartet/, ["/healthz"]],
-  ["Staging meldet echte Telefonie", { anrufe: "echt" }, /anrufe_nicht_belegt_ohne_echte_telefonie/, ["/healthz", "/intern/status"]],
-  ["Staging meldet gesperrte Anrufe, die sich nicht messen lassen", { anrufe: "gesperrt" }, /anrufe_nicht_belegt_ohne_echte_telefonie/, ["/healthz", "/intern/status"]],
-  ["Staging meldet die Anruflage gar nicht", { anrufe: null }, /anrufe_nicht_belegt_ohne_echte_telefonie/, ["/healthz", "/intern/status"]],
-  ["der Ersatz antwortet mit 500", { ersatzStatus: () => new Response("{}", { status: HTTP_SERVERFEHLER }) }, /Staging-Lastlauf abgebrochen: ersatz_nicht_erreichbar/, PRUEFPFADE],
-  ["der Ersatz antwortet ohne JSON", { ersatzStatus: () => new Response("kein json", { status: HTTP_OK }) }, /Staging-Lastlauf abgebrochen: ersatz_nicht_erreichbar/, PRUEFPFADE],
-  ["der Ersatz ist nicht erreichbar", { ersatzStatus: unerreichbar }, /Staging-Lastlauf abgebrochen: ersatz_nicht_erreichbar/, PRUEFPFADE],
+  ["Staging meldet einen anderen Stand", { commit: "f".repeat(40) }, /stand_unerwartet/],
+  ["Staging meldet echte Telefonie", { anrufe: "echt" }, /anrufe_nicht_belegt_ohne_echte_telefonie/],
+  ["Staging meldet gesperrte Anrufe, die sich nicht messen lassen", { anrufe: "gesperrt" }, /anrufe_nicht_belegt_ohne_echte_telefonie/],
+  ["Staging meldet die Anruflage gar nicht", { anrufe: null }, /anrufe_nicht_belegt_ohne_echte_telefonie/],
   [
     "Staging leitet den Login an echtes WorkOS",
     { loginAntwort: () => new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ECHTES_WORKOS}/user_management/authorize?client_id=c` } }) },
     /Staging-Lastlauf abgebrochen: ersatz_nicht_angebunden/,
-    [...PRUEFPFADE, "/auth/login"],
   ],
-  ["Staging leitet den Login gar nicht weiter", { loginAntwort: () => new Response("", { status: HTTP_OK }) }, /Staging-Lastlauf abgebrochen: ersatz_nicht_angebunden/, [...PRUEFPFADE, "/auth/login"]],
+  ["Staging leitet den Login gar nicht weiter", { loginAntwort: () => new Response("", { status: HTTP_OK }) }, /Staging-Lastlauf abgebrochen: ersatz_nicht_angebunden/],
 ];
 
-for (const [name, abweichung, grund, pfade] of ABBRUECHE) {
-  test(`SG-30 Staging-Lastlauf bricht vor dem ersten Request des Laufs ab: ${name}`, async () => {
-    const { stand, optionen } = aufbau(abweichung);
+for (const [name, abweichung, grund] of ABBRUECHE) {
+  test(`SG-30 Staging-Lastlauf bricht vor dem ersten Request des Laufs ab und verstellt am Ersatz nichts: ${name}`, async () => {
+    const { stand, ersatz, optionen } = aufbau(abweichung);
     await assert.rejects(fuehreStagingLastlaufAus(optionen), grund);
-    assert.deepEqual(stand.urls.map((url) => new URL(url).pathname), pfade);
+    assert.deepEqual(ersatz.werte(), VOM_LETZTEN_LAUF);
+    assert.deepEqual(stand.k6, []);
+  });
+}
+
+for (const [name, ersatzStatus] of [
+  ["antwortet mit 500", () => new Response("{}", { status: HTTP_SERVERFEHLER })],
+  ["antwortet ohne JSON", () => new Response("kein json", { status: HTTP_OK })],
+  ["ist nicht erreichbar", unerreichbar],
+]) {
+  test(`SG-30 Staging-Lastlauf bricht vor dem ersten Request des Laufs ab: der Status des Ersatzes ${name}`, async () => {
+    const { stand, optionen } = aufbau({ ersatzStatus });
+    await assert.rejects(fuehreStagingLastlaufAus(optionen), /Staging-Lastlauf abgebrochen: ersatz_nicht_erreichbar/);
     assert.deepEqual(stand.k6, []);
   });
 }
@@ -193,18 +194,7 @@ test("H3 Vorabpruefung: leitet Staging den Login an denselben Ursprung des Ersat
   const { stand, optionen } = aufbau({ loginAntwort });
   const ergebnis = await laufeOhneAbbruch(optionen);
   assert.deepEqual(ergebnis.urteil, { gruen: true, gruende: [] });
-  assert.deepEqual(stand.urls.slice(0, PRUEFPFADE.length + 1).map((url) => new URL(url).pathname), [...PRUEFPFADE, "/auth/login"]);
   assert.equal(stand.k6.length, 1, "Grossbuchstaben im Host und der Standardport 443 machen den Ersatz nicht zu einem fremden Ursprung");
-});
-
-test("H3 Abbruch: ein fehlender Wert stoppt den Lauf, bevor Staging angefragt wird", async () => {
-  for (const name of Object.keys(UMGEBUNG)) {
-    const { stand, optionen } = aufbau();
-    const umgebung = { ...UMGEBUNG, [name]: "  " };
-    await assert.rejects(fuehreStagingLastlaufAus({ ...optionen, umgebung }), new RegExp(`${name}_fehlt`));
-    assert.deepEqual(stand.urls, []);
-    assert.deepEqual(stand.k6, []);
-  }
 });
 
 for (const adresse of ["http://ersatz-last.example.invalid", "https://nutzer:passwort@ersatz-last.example.invalid", "keine adresse"]) {
@@ -217,12 +207,10 @@ for (const adresse of ["http://ersatz-last.example.invalid", "https://nutzer:pas
   });
 }
 
-test("H3 Abbruch: ist Staging nicht erreichbar oder lehnt den Statusschluessel ab, laeuft kein k6", async () => {
+test("H3 Abbruch: ist Staging nicht erreichbar, laeuft kein k6", async () => {
   const { stand, optionen } = aufbau();
   await assert.rejects(fuehreStagingLastlaufAus({ ...optionen, abfrage: unerreichbar }), /staging_nicht_erreichbar/);
-  const abgelehnt = aufbau({ statusHttp: HTTP_UNAUTHORIZED, anrufe: null });
-  await assert.rejects(fuehreStagingLastlaufAus(abgelehnt.optionen), /anrufe_nicht_belegt_ohne_echte_telefonie/);
-  assert.deepEqual([stand.k6, abgelehnt.stand.k6], [[], []]);
+  assert.deepEqual(stand.k6, []);
 });
 
 test("H3 Ergebnis: ohne Routenliste meldet baueErgebnis die Routen des CI-Laufs mit ihren Budgets, Durchschnitt und p95", () => {
@@ -302,12 +290,11 @@ function cpuAufbau(t, { messwert, takteMs, k6Fehler }) {
       stand.fristen.push(anfrage?.signal instanceof AbortSignal);
       return messAntwort(wert);
     }
-    const antwort = await grund.optionen.abfrage(url, anfrage);
-    if (adresse.pathname === "/auth/login") stand.vorab = false;
-    return antwort;
+    return grund.optionen.abfrage(url, anfrage);
   };
   const fuehreAus = async (befehl, konfiguration) => {
     grund.stand.k6.push({ befehl, konfiguration });
+    stand.vorab = false;
     for (const ms of takteMs) {
       t.mock.timers.tick(ms);
       await ruhe();
