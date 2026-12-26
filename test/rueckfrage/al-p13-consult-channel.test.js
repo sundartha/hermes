@@ -1161,3 +1161,34 @@ test("AL-P13-38b: consultToreFor liest Schalter und Mandantenrecht nur bei genau
     Object.assign(config.tenancy, vorher);
   }
 });
+
+const TOR_KOMBINATIONEN = [
+  { master: true, kontext: true, mandant: true, erlaubt: true },
+  { master: false, kontext: true, mandant: true, erlaubt: false },
+  { master: true, kontext: false, mandant: true, erlaubt: false },
+  { master: true, kontext: true, mandant: false, erlaubt: false },
+  { master: false, kontext: false, mandant: true, erlaubt: false },
+  { master: false, kontext: true, mandant: false, erlaubt: false },
+  { master: true, kontext: false, mandant: false, erlaubt: false },
+  { master: false, kontext: false, mandant: false, erlaubt: false },
+].flatMap((fall) => [true, false].map((inCall) => ({ ...fall, inCall })));
+
+const torLage = (offen) => (offen ? "offen" : "zu");
+
+for (const { master, kontext, mandant, inCall, erlaubt } of TOR_KOMBINATIONEN) {
+  const lage = `Hauptschalter ${torLage(master)}, Kontext ${torLage(kontext)}, Mandant ${torLage(mandant)}, In-Call ${torLage(inCall)}`;
+  test(`Rueckfrage-Tore: ${lage} - Rueckfrage ${erlaubt ? "erlaubt" : "nicht erlaubt"}`, async (t) => {
+    const { config } = await import("../../src/config.ts");
+    const vorher = { ...config.tenancy };
+    t.after(() => Object.assign(config.tenancy, vorher));
+    Object.assign(config.tenancy, {
+      consultEnabled: master,
+      assistantContextEnabled: kontext,
+      inCallConsultEnabled: inCall,
+    });
+    const profil = { allowConsult: mandant };
+
+    assert.equal(gate.consultAllowedFor(profil), erlaubt);
+    assert.deepEqual(gate.consultToreFor(profil), { master, kontext, mandant, in_call: inCall });
+  });
+}
