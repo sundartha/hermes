@@ -1,6 +1,7 @@
 import { ApiError, HTTP_FORBIDDEN, HTTP_UNAUTHORIZED, confirmCheckoutReady, startCheckoutSession } from "../../lib/api.js";
 import { fuelleText, t } from "../../lib/i18n.js";
 import { ladeStripe, stripeAussehen } from "../../lib/stripe-laden.js";
+import { landNamen } from "../../lib/subscribe.js";
 import { meldeFokusWieEinEigenesFeld } from "./benutzung.js";
 import { fuehrtVomKaufWeg, nachAblehnung } from "./hindernisse.js";
 import { bereiteFormularVor, melde } from "./kaufformular.js";
@@ -28,6 +29,10 @@ function steuerZusatz({ tax, total }) {
 function trageKurzsatzEin({ plan, kontoEmail, werte: { betragMonat, betragSetup, betragHeute }, steuer }) {
   const schluessel = kontoEmail ? "buchen.kurzAngemeldet" : "buchen.kurz";
   fuelleText(document.getElementById("kurz"), schluessel, { tarif: plan.name, preis: betragMonat, setup: betragSetup, heute: betragHeute, steuer });
+}
+
+function trageNummernlandEin(nummernlaender) {
+  fuelleText(document.getElementById("nummernland"), "buchen.nummernland", { laender: landNamen(nummernlaender) });
 }
 
 function trageTarifEin(plan) {
@@ -85,7 +90,7 @@ async function bezahle(kauf, angaben) {
 let verwerfeKasse = () => {};
 
 async function zeigeBestellung(plan, sitzung, ansicht) {
-  const { kasse, clientSecret, publishableKey, email, zustimmung } = sitzung;
+  const { kasse, clientSecret, publishableKey, email, zustimmung, nummernlaender } = sitzung;
   const Stripe = await ladeStripe();
   const checkout = Stripe(publishableKey).initCheckoutElementsSdk({ clientSecret, elementsOptions: stripeAussehen() });
   const geladen = await checkout.loadActions();
@@ -131,6 +136,7 @@ async function zeigeBestellung(plan, sitzung, ansicht) {
     },
   };
   bereiteFormularVor({ kontoEmail: email, zustimmungText: zustimmung.text, bezahle: (angaben) => bezahle(kauf, angaben) });
+  trageNummernlandEin(nummernlaender);
   trageTarifEin(plan);
   ansicht.zeige("bestellung");
   zahlungsfeld = checkout.createPaymentElement({ wallets: { link: "never" } });
