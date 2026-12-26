@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { ALTER_COMMIT, ERSATZ_SERVER, laufeMitAusliefern, MINUTE_MS, STAGING } from "./ausliefern-welt.js";
 import { statistikErlaubt } from "./bestand-welt.js";
-import { kenntDenWegNicht, WERTE_DER_LASTLAEUFE } from "./ersatz-attrappe.js";
+import { ersatzWerteDerArt, kenntDenWegNicht } from "./ersatz-attrappe.js";
 import { ART_GRENZEN } from "./staging-soll.js";
 import { ARTEN, gruende, K6_GESTARTET, maengel, VOM_LETZTEN_LAUF } from "./staging-welt.js";
 import { COMMIT, ZUGAENGE } from "./staging-zugaenge.js";
@@ -26,7 +26,7 @@ const auftrag = (dienst) => ({ dienst, commit: COMMIT });
 async function erreichtK6(t, fall) {
   const lauf = await laufeMitAusliefern(t, fall);
   assert.equal(lauf.meldung, K6_GESTARTET.message, "der Lauf erreicht k6");
-  assert.deepEqual(lauf.beimStart.werte, WERTE_DER_LASTLAEUFE, "beim Start von k6 gelten am laufenden Ersatz-Server die Werte der Lastlaeufe");
+  assert.deepEqual(lauf.beimStart.werte, ersatzWerteDerArt(fall.art), "beim Start von k6 gelten am laufenden Ersatz-Server die Werte dieser Art");
   return lauf;
 }
 

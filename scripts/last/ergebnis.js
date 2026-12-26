@@ -7,6 +7,7 @@ const FEHLER_MARKE = "ablauf_fehler | ";
 const FELDER_VOR_TEXT = 3;
 const BELEG_MARKE = "anruf_beleg | ";
 const GRENZ_MARKE = "grenz_beleg | ";
+const KUNDEN_MARKE = "kunden_beleg | ";
 const als = {
   zahl: Number,
   text: String,
@@ -39,6 +40,7 @@ const GRENZ_FELDER = Object.freeze({
   beginn: als.zahl,
   ende: als.zahl,
 });
+const KUNDEN_FELDER = Object.freeze({ kunde: als.text, anruf: als.text });
 const OFFENER_BELEG = Object.freeze({
   ende: null,
   status: null,
@@ -221,6 +223,18 @@ export function grenzZeile(beleg) {
   return zeileAus(GRENZ_MARKE, GRENZ_FELDER, beleg);
 }
 
+function liesAlle(marke, felder, zeilen) {
+  return zeilen.map((zeile) => liesZeile(marke, felder, zeile)).filter((beleg) => beleg !== undefined);
+}
+
 export function leseGrenzBelege(zeilen) {
-  return zeilen.map((zeile) => liesZeile(GRENZ_MARKE, GRENZ_FELDER, zeile)).filter((beleg) => beleg !== undefined);
+  return liesAlle(GRENZ_MARKE, GRENZ_FELDER, zeilen);
+}
+
+export function kundenZeile(beleg) {
+  return zeileAus(KUNDEN_MARKE, KUNDEN_FELDER, beleg);
+}
+
+export function leseKundenBelege(zeilen) {
+  return liesAlle(KUNDEN_MARKE, KUNDEN_FELDER, zeilen);
 }

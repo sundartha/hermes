@@ -4,6 +4,8 @@ export const ART_KURZ = "kurz";
 export const ART_STRESS = "stress";
 export const STAGING_ARTEN = Object.freeze([ART_KURZ, "last", "spitze", ART_STRESS, "dauer", "ausfall", "grenzen"]);
 const ART_NACHBAU = "vergleich";
+const ART_AUFRAEUMEN = "aufraeumen";
+const NICHT_IM_ABLAUF = Object.freeze([ART_NACHBAU, ART_AUFRAEUMEN]);
 export const STUFE_DAUER = "3m";
 export const GRENZ_VERSUCHE = 10;
 const JE_GRENZE = Object.freeze({ kunden: 3, versuche: GRENZ_VERSUCHE });
@@ -30,6 +32,7 @@ const NEUKUNDEN_PROZENT_ANNAHME_OHNE_NUTZUNGSDATEN = 5;
 export const ANTEILE = Object.freeze({ neukundenProzent: NEUKUNDEN_PROZENT_ANNAHME_OHNE_NUTZUNGSDATEN, eingehendProzent: 20, rueckfrageProzent: 10, webBesucheJeKundeJe10Min: 1 });
 
 export const ERSATZ_WERTE_LASTLAUF = Object.freeze({ fehlerquote: 0, rueckfrageAnteil: ANTEILE.rueckfrageProzent, gespraechMs: 50_000, wartezeiten: "echt" });
+const ERSATZ_WERTE_AUFRAEUMEN = Object.freeze({ ...ERSATZ_WERTE_LASTLAUF, fehlerquote: 5 });
 export const ERSATZ_WERTE_BESTAND = Object.freeze({ ...ERSATZ_WERTE_LASTLAUF, gespraechMs: GESPRAECH_MS_HOECHSTENS, wartezeiten: "aus" });
 
 const KUNDE = "kunde";
@@ -57,12 +60,14 @@ const KONSTANT = Object.freeze({
   last: { rate: 4, duration: "30m" },
   dauer: { rate: 4, duration: "120m" },
   ausfall: { rate: 4, duration: "35m" },
+  aufraeumen: { rate: 15, duration: "15m" },
   grenzen: { rate: 4, duration: "30m" },
   vergleich: { rate: 30, duration: "2m" },
 });
 
 const ANRUF_PROFILE = Object.freeze({
   ausfall: Object.freeze({ gespraechMs: 150000, anrufFristMs: 240000, belege: true }),
+  aufraeumen: Object.freeze({ aufraeumen: true }),
   grenzen: Object.freeze({ grenzen: true }),
   vergleich: Object.freeze({ gespraechMs: 5000 }),
 });
@@ -94,7 +99,7 @@ const SPITZE = Object.freeze({
 
 export function waehleArt(art) {
   const name = art === undefined || art === "" ? ART_KURZ : art;
-  if (name !== ART_NACHBAU && !STAGING_ARTEN.includes(name)) throw new Error("Staging-Lastlauf abgebrochen: art_unbekannt");
+  if (!NICHT_IM_ABLAUF.includes(name) && !STAGING_ARTEN.includes(name)) throw new Error("Staging-Lastlauf abgebrochen: art_unbekannt");
   return name;
 }
 
@@ -104,6 +109,10 @@ export function vorabAnrufe({ einstellung }, grenzwerte) {
 
 export function anrufProfil(art) {
   return ANRUF_PROFILE[art] ?? {};
+}
+
+export function ersatzWerte(art) {
+  return art === ART_AUFRAEUMEN ? ERSATZ_WERTE_AUFRAEUMEN : ERSATZ_WERTE_LASTLAUF;
 }
 
 export function wechselPlan(art) {

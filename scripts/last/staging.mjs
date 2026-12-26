@@ -5,7 +5,8 @@ import { pathToFileURL } from "node:url";
 
 import { ECHTE_UHR } from "../../tools/deploy-weg/takt.mjs";
 import { setzeAbfragenZurueck } from "./abfragen.mjs";
-import { anrufProfil, ART_STRESS, ERSATZ_WERTE_LASTLAUF, waehleArt, wechselPlan } from "./arten.mjs";
+import { anrufProfil, ART_STRESS, ERSATZ_WERTE_LASTLAUF, ersatzWerte, waehleArt, wechselPlan } from "./arten.mjs";
+import { mitNachschau } from "./aufraeumen.mjs";
 import { bewerteAusfall } from "./ausfall.mjs";
 import { mitDatenbank, oeffneBestandDatenbank } from "./bestand-datenbank.mjs";
 import { bewerteGrenzen, messeFristenRunde } from "./grenzen.mjs";
@@ -38,6 +39,34 @@ export async function stelleErsatzEin({ abfrage, ersatz, zugang, werte }) {
   if (abweichungen.length > 0) abbruch("ersatz_einstellungen_nicht_bestaetigt", abweichungen.join("; "));
 }
 
+async function stelleFehlerquoteZurueck(ersatzServer) {
+  try {
+    await stelleErsatzEin({ ...ersatzServer, werte: { fehlerquote: 0 } });
+    return undefined;
+  } catch (fehler) {
+    return `Die Fehlerquote des Ersatz-Servers steht nicht wieder auf 0 (${fehler.text ?? fehler.message})`;
+  }
+}
+
+async function mitErsatzWerten({ werte, ...ersatzServer }, arbeit) {
+  const messung = async () => {
+    await stelleErsatzEin({ ...ersatzServer, werte });
+    return arbeit();
+  };
+  if (werte.fehlerquote === 0) return messung();
+  let lauf;
+  try {
+    lauf = await messung();
+  } catch (fehler) {
+    const mangel = await stelleFehlerquoteZurueck(ersatzServer);
+    if (mangel === undefined) throw fehler;
+    throw new Error(`${fehler.message} | ${mangel}`, { cause: fehler });
+  }
+  const mangel = await stelleFehlerquoteZurueck(ersatzServer);
+  if (mangel === undefined) return lauf;
+  return { ...lauf, urteil: { gruen: false, gruende: [...lauf.urteil.gruende, mangel] } };
+}
+
 export function baueKonfiguration({ basis, werte, art, ersatz }) {
   const { wartezeiten } = ERSATZ_WERTE_LASTLAUF;
   return { art, kundenweg: true, ziele: [basis], ersatz, ersatzZugang: werte.ersatzZugang, wartezeiten, ...anrufProfil(art) };
@@ -66,31 +95,33 @@ export async function fuehreStagingLastlaufAus({
   const plan = wechselPlan(art);
   return fuehreAusWennErlaubt(adresse, UMGEBUNG_STAGING, async (basis) => {
     const { grenzwerte, render } = await pruefeVoraussetzungen({ ...vorab, basis });
-    await stelleErsatzEin({ abfrage, ersatz, zugang: werte.ersatzZugang, werte: ERSATZ_WERTE_LASTLAUF });
-    const profil = baueKonfiguration({ basis, werte, art, ersatz });
-    const bestandskunden = await mitDatenbankAbhilfe(async () => {
-      const gewaehlt = profil.grenzen ? undefined : await waehleBestandskunden({ oeffneDatenbank, adresse: werte.datenbank, jetztMs });
-      await setzeAbfragenZurueck(datenbank);
-      return gewaehlt;
+    return mitErsatzWerten({ abfrage, ersatz, zugang: werte.ersatzZugang, werte: ersatzWerte(art) }, async () => {
+      const profil = baueKonfiguration({ basis, werte, art, ersatz });
+      const bestandskunden = await mitDatenbankAbhilfe(async () => {
+        const gewaehlt = profil.grenzen ? undefined : await waehleBestandskunden({ oeffneDatenbank, adresse: werte.datenbank, jetztMs });
+        await setzeAbfragenZurueck(datenbank);
+        return gewaehlt;
+      });
+      if (umgebung.GITHUB_OUTPUT) appendFileSync(umgebung.GITHUB_OUTPUT, ABFRAGEN_BEREIT);
+      const konfiguration = { ...profil, bestandskunden };
+      const messeAus = mitRessourcen({ abfrage, ersatz, datenbank, metrik: { zugang, jetztMs }, render: { zugang: zugangRender, jetztMs }, fuehreAus, kerne });
+      if (art === ART_STRESS) {
+        return laufeStufen({ fuehreAus: messeAus, k6Befehl, konfiguration, jetztMs });
+      }
+      const lastlauf = () => messeAus(k6Befehl, { ...konfiguration, grenzwerte, aufrufkennung: `${jetztMs()}-${KURZLAUF_STUFE}` });
+      if (plan !== undefined) {
+        const { ergebnis, wechsel } = await mitInstanzwechseln(lastlauf, { plan, render, uhr, abfrage, basis, commit: werte.commit });
+        return bewerteAusfall(ergebnis, konfiguration, wechsel);
+      }
+      if (konfiguration.aufraeumen) return mitNachschau(lastlauf, { abfrage, ersatz, datenbank, uhr });
+      const beginn = jetztMs();
+      const ergebnis = await lastlauf();
+      if (konfiguration.grenzen) {
+        const runde = await messeFristenRunde(zugang, fensterSeit(beginn, jetztMs()));
+        return bewerteGrenzen(ergebnis, grenzwerte, runde);
+      }
+      return { ergebnis, urteil: bewerteLauf(ergebnis) };
     });
-    if (umgebung.GITHUB_OUTPUT) appendFileSync(umgebung.GITHUB_OUTPUT, ABFRAGEN_BEREIT);
-    const konfiguration = { ...profil, bestandskunden };
-    const messeAus = mitRessourcen({ abfrage, ersatz, datenbank, metrik: { zugang, jetztMs }, render: { zugang: zugangRender, jetztMs }, fuehreAus, kerne });
-    if (art === ART_STRESS) {
-      return laufeStufen({ fuehreAus: messeAus, k6Befehl, konfiguration, jetztMs });
-    }
-    const lastlauf = () => messeAus(k6Befehl, { ...konfiguration, grenzwerte, aufrufkennung: `${jetztMs()}-${KURZLAUF_STUFE}` });
-    if (plan !== undefined) {
-      const { ergebnis, wechsel } = await mitInstanzwechseln(lastlauf, { plan, render, uhr, abfrage, basis, commit: werte.commit });
-      return bewerteAusfall(ergebnis, konfiguration, wechsel);
-    }
-    const beginn = jetztMs();
-    const ergebnis = await lastlauf();
-    if (konfiguration.grenzen) {
-      const runde = await messeFristenRunde(zugang, fensterSeit(beginn, jetztMs()));
-      return bewerteGrenzen(ergebnis, grenzwerte, runde);
-    }
-    return { ergebnis, urteil: bewerteLauf(ergebnis) };
   });
 }
 
@@ -112,12 +143,13 @@ function ressourcenBericht({ ergebnis, kurve }) {
 }
 
 function baueZusammenfassung(lauf) {
-  const { ergebnis, fragen, kurve, grenzBericht } = lauf;
+  const { ergebnis, fragen, kurve, grenzBericht, aufraeumBericht } = lauf;
   return [
     ergebnis.gueltig === false ? `Ergebnis ungültig: ${ergebnis.grund}` : undefined,
     kurve === undefined ? undefined : `## Kapazitätskurve\n\n${fasseZusammen(lauf)}`,
     fragen === undefined ? undefined : zeilenJeFrage(ergebnis, fragen),
     grenzBericht,
+    aufraeumBericht,
     ressourcenBericht(lauf),
   ].filter((block) => block !== undefined);
 }
