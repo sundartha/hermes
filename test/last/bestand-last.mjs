@@ -5,7 +5,7 @@ import { createServer } from "node:net";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
-import { fuelleS1 } from "./bestand-fuellen.mjs";
+import { fuelleBestand, leseInhalt } from "./bestand-fuellen.mjs";
 
 const [, , beobachtungsDatei, auftragText, ...k6Argumente] = process.argv;
 const { echterKunde, danach = [], bricht } = JSON.parse(auftragText);
@@ -30,7 +30,8 @@ const umgebung = umgebungVon(ziele[0]);
 const datenbank = alsVerwaltung(umgebung.DATABASE_URL);
 const mailversand = { eingerichtet: Boolean(umgebung.BREVO_API_KEY && umgebung.MAIL_FROM), anErsatz: umgebung.BREVO_API_BASE === ersatz };
 const { gespraechMs, wartezeiten } = await (await abrufMitFrist(`${ersatz}/status`)).json();
-const beobachtung = { bestand, ersatzWerte: { gespraechMs, wartezeiten }, mailversand };
+const vorher = await mitVerbindung(datenbank, leseInhalt);
+const beobachtung = { bestand, ersatzWerte: { gespraechMs, wartezeiten }, mailversand, vorher };
 const halteFest = () => writeFileSync(beobachtungsDatei, JSON.stringify(beobachtung));
 halteFest();
 
@@ -46,7 +47,8 @@ if (echterKunde) {
   halteFest();
 }
 await mitVerbindung(datenbank, async (verbindung) => {
-  await fuelleS1(verbindung, { kundenAb: echterKunde ? 1 : 0 });
+  const schonDa = echterKunde ? 1 : 0;
+  await fuelleBestand(verbindung, { kundenAb: bestand.kundenAb + schonDa, kunden: bestand.kunden - schonDa, anrufe: bestand.anrufe });
   for (const anweisung of danach) await verbindung.query(anweisung);
 });
 writeFileSync(dateiAus("LAST_ERGEBNIS"), "{}");

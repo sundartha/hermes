@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { MAX_FEHLERQUOTE_PROZENT } from "../../scripts/last/schwellen.mjs";
 import {
   anrufVon,
   AUSGEHEND,
@@ -34,8 +35,8 @@ test("Lastlauf aufraeumen: sind alle Anrufe beendet, ist er gruen, auch wenn Kun
   istGruen(lauf);
   const { fehlerquoteProzent, verloreneAnrufe, routen } = lauf.ergebnis;
   assert.ok(
-    fehlerquoteProzent >= 4,
-    `das Ergebnis nennt die Fehlerquote, war ${fehlerquoteProzent}`,
+    fehlerquoteProzent >= MAX_FEHLERQUOTE_PROZENT,
+    `das Ergebnis nennt die Fehlerquote, mit der jede andere Art rot wäre, war ${fehlerquoteProzent}`,
   );
   assert.equal(verloreneAnrufe, 1, "das Ergebnis nennt den verlorenen Anruf");
   const anrufstart = routen.find(({ name }) => name === "route_place_call");
