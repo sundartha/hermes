@@ -8,6 +8,7 @@ import { STAGING_ROUTEN } from "../../scripts/last/ergebnis.js";
 import { STRIPE_REGISTER_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { neuerTempOrdner } from "../gemeinsam/temp-ordner.mjs";
 import { ROOT } from "../helpers.js";
+import { WERTE_DER_LASTLAEUFE } from "./ersatz-attrappe.js";
 import { messeMitBeobachter, ohneDocker, uebrigeContainer } from "./nachbau-hilfe.js";
 
 const ZEITGRENZE_MS = 900_000;
@@ -77,6 +78,7 @@ test("Nachbau: ein Aufruf misst einen fremden Stand in Render-Größe mit eigene
   assert.equal(lauf.status, 0, `der Nachbau endet mit 0:\n${lauf.ausgabe}`);
   assert.deepEqual(uebrigeContainer(beobachtung), [], "nach dem Ende gibt es keinen Container des Aufbaus mehr, auch keinen gestoppten");
   assert.deepEqual({ art: beobachtung.art, gespraechMs: beobachtung.gespraechMs }, { art: "vergleich", gespraechMs: GESPRAECH_MS }, "der Lasttreiber fährt vergleich mit Gesprächen von 5 Sekunden");
+  assert.deepEqual(beobachtung.ersatzWerte, WERTE_DER_LASTLAEUFE, "beim Start der Last gelten am Ersatz-Server dieselben Werte wie bei einem Lastlauf gegen Staging, sonst misst der Nachbau eine andere Last");
   assert.equal(beobachtung.appStatus, HTTP_OK, "ein Web-Besuch auf /app/ bekommt eine Seite");
   pruefeGrenzen(beobachtung.container.hermes.grenzen, "Hermes", HERMES_SPEICHER);
   pruefeGrenzen(beobachtung.container.postgres.grenzen, "Postgres", POSTGRES_SPEICHER);

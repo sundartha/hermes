@@ -246,8 +246,7 @@ test("ERSATZ-ANRUF-1: Hermes waehlt ueber den Ersatz, nimmt seine signierten Ere
     HERMES_ADRESSE: durchleitung.url,
     ELEVENLABS_INIT_WEBHOOK_TOKEN: EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INIT_WEBHOOK_TOKEN,
     ELEVENLABS_AGENT_ID: AGENT_ID,
-    ERSATZ_GESPRAECH_MS: String(GESPRAECH_MS),
-  });
+  }, { gespraechMs: GESPRAECH_MS });
   const schluessel = await telnyxSchluessel(ersatz);
   elevenlabsDurchleitung.zeigeAuf(ersatz.url);
   const optionen = { env: hermesUmgebung(ersatz.url, schluessel, elevenlabsDurchleitung.url), mandanten: [MANDANT] };
@@ -277,7 +276,7 @@ function erwarteGespraechsdauer(meldungen, zeiten) {
   const aufgelegt = meldungen.find((eintrag) => eintrag.pfad === VORSPANN_PFAD && eintrag.ereignis === "call.hangup");
   assert.ok(aufgelegt, `der Ersatz meldet call.hangup an ${VORSPANN_PFAD}, gesehen: ${JSON.stringify(meldungen)}`);
   const dauer = Date.parse(zeiten.ended_at) - Date.parse(zeiten.el_bound_at);
-  assert.ok(dauer >= KUERZESTES_GESPRAECH_MS, `zwischen Init-Bindung (el_bound_at) und Auflegen (ended_at) liegt mindestens die halbe ERSATZ_GESPRAECH_MS = ${GESPRAECH_MS} ms (Streuung in [0,5·m; 1,5·m]), gemessen ${dauer} ms aus ${JSON.stringify(zeiten)}`);
+  assert.ok(dauer >= KUERZESTES_GESPRAECH_MS, `zwischen Init-Bindung (el_bound_at) und Auflegen (ended_at) liegt mindestens die halbe eingestellte Gespraechsdauer von ${GESPRAECH_MS} ms (Streuung in [0,5·m; 1,5·m]), gemessen ${dauer} ms aus ${JSON.stringify(zeiten)}`);
 }
 
 function erwarteTtsAbruf(meldungen) {
@@ -424,14 +423,15 @@ async function erwarteGespraechNichtLaufend(ersatz, kennung) {
   assert.equal(laeuft, false, `nach call.hangup bleibt das Gespraech ${kennung} nicht in-progress, bekam ${antwort.status} ${koerper}`);
 }
 
-const BEENDEN_UMGEBUNG = Object.freeze({ ELEVENLABS_AGENT_ID: AGENT_ID, ERSATZ_GESPRAECH_MS: String(GESPRAECH_MS) });
+const BEENDEN_UMGEBUNG = Object.freeze({ ELEVENLABS_AGENT_ID: AGENT_ID });
+const BEENDEN_EINSTELLUNGEN = Object.freeze({ gespraechMs: GESPRAECH_MS });
 
 test("ERSATZ-ABBRUCH-1: scheitert die Meldung an Hermes mit einem Verbindungsfehler, kommt call.hangup und das Gespraech bleibt nicht in-progress", { timeout: ZEITGRENZE_MS }, async (t) => {
   const empfaenger = await starteSteuerbarenEmpfaenger(t, (meldung, { anfrage, antwort }) => {
     if (meldung.ereignis === "call.answered") return anfrage.socket.destroy();
     return antworteMit(antwort, HTTP_OK);
   });
-  const ersatz = await starteErsatz(t, { ...BEENDEN_UMGEBUNG, HERMES_ADRESSE: empfaenger.url });
+  const ersatz = await starteErsatz(t, { ...BEENDEN_UMGEBUNG, HERMES_ADRESSE: empfaenger.url }, BEENDEN_EINSTELLUNGEN);
   const callId = "meldefehler";
   assert.equal(await waehleMitZugang(ersatz, wahlKoerper(callId)), HTTP_OK);
   const bein = `cc_callee_${callId}`;
@@ -441,7 +441,7 @@ test("ERSATZ-ABBRUCH-1: scheitert die Meldung an Hermes mit einem Verbindungsfeh
 
 test("ERSATZ-ABBRUCH-2: lehnt Hermes die Init-Bindung ab, kommt kein call.answered des EL-Beins und der Anruf wird mit call.hangup beendet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const empfaenger = await starteSteuerbarenEmpfaenger(t, (meldung, { antwort }) => antworteMit(antwort, meldung.pfad === INIT_PFAD ? HTTP_VERBOTEN : HTTP_OK));
-  const ersatz = await starteErsatz(t, { ...BEENDEN_UMGEBUNG, HERMES_ADRESSE: empfaenger.url });
+  const ersatz = await starteErsatz(t, { ...BEENDEN_UMGEBUNG, HERMES_ADRESSE: empfaenger.url }, BEENDEN_EINSTELLUNGEN);
   const callId = "bindungabgelehnt";
   assert.equal(await waehleMitZugang(ersatz, wahlKoerper(callId)), HTTP_OK);
   await warteBis(t, { quellen: [empfaenger.quelle] }, () => meldungVon(empfaenger, { ereignis: "call.answered", bein: `cc_callee_${callId}` }));
@@ -457,7 +457,7 @@ const KURZES_GESPRAECH_MS = 100;
 
 test("ERSATZ-ABBRUCH-3: bleibt nach call.answered die Wahl des EL-Beins aus, kommt call.hangup ohne Init-Bindung und das Gespraech bleibt nicht in-progress", { timeout: ZEITGRENZE_MS }, async (t) => {
   const empfaenger = await starteSteuerbarenEmpfaenger(t, (meldung, { antwort }) => antworteMit(antwort, HTTP_OK));
-  const ersatz = await starteErsatz(t, { ...BEENDEN_UMGEBUNG, ERSATZ_GESPRAECH_MS: String(KURZES_GESPRAECH_MS), HERMES_ADRESSE: empfaenger.url });
+  const ersatz = await starteErsatz(t, { ...BEENDEN_UMGEBUNG, HERMES_ADRESSE: empfaenger.url }, { gespraechMs: KURZES_GESPRAECH_MS });
   const callId = "ohneelwahl";
   const bein = `cc_callee_${callId}`;
   assert.equal(await waehleMitZugang(ersatz, wahlKoerper(callId)), HTTP_OK);
@@ -472,7 +472,7 @@ test("ERSATZ-ABBRUCH-4: beantwortet Hermes die Init-Bindung nie, beendet der Ers
     if (meldung.pfad === INIT_PFAD) offen.antwort = antwort;
     else antworteMit(antwort, HTTP_OK);
   });
-  const ersatz = await starteErsatz(t, { ...BEENDEN_UMGEBUNG, HERMES_ADRESSE: empfaenger.url });
+  const ersatz = await starteErsatz(t, { ...BEENDEN_UMGEBUNG, HERMES_ADRESSE: empfaenger.url }, BEENDEN_EINSTELLUNGEN);
   const callId = "bindunghaengt";
   const bein = `cc_callee_${callId}`;
   try {
@@ -527,7 +527,7 @@ test("ERSATZ-GESPRAECH-1: waehrend Hermes die Init-Bindung noch beantwortet, ant
     if (meldung.pfad === INIT_PFAD) offen.antwort = antwort;
     else antworteMit(antwort, HTTP_OK);
   });
-  const ersatz = await starteErsatz(t, { ...BEENDEN_UMGEBUNG, HERMES_ADRESSE: empfaenger.url });
+  const ersatz = await starteErsatz(t, { ...BEENDEN_UMGEBUNG, HERMES_ADRESSE: empfaenger.url }, BEENDEN_EINSTELLUNGEN);
   const callId = "bindungoffen";
   try {
     assert.equal(await waehleMitZugang(ersatz, wahlKoerper(callId)), HTTP_OK);
@@ -547,7 +547,7 @@ test("ERSATZ-GESPRAECH-1: waehrend Hermes die Init-Bindung noch beantwortet, ant
 test("ERSATZ-ZIEL-1: eine webhook_url ohne fuehrenden Schraegstrich im Pfad fuehrt zu keiner Meldung an einen anderen Host als HERMES_ADRESSE", { timeout: ZEITGRENZE_MS }, async (t) => {
   const hermes = await starteSteuerbarenEmpfaenger(t, (meldung, { antwort }) => antworteMit(antwort, HTTP_OK));
   const fremd = await starteSteuerbarenEmpfaenger(t, (meldung, { antwort }) => antworteMit(antwort, HTTP_OK));
-  const ersatz = await starteErsatz(t, { ...BEENDEN_UMGEBUNG, HERMES_ADRESSE: hermes.url });
+  const ersatz = await starteErsatz(t, { ...BEENDEN_UMGEBUNG, HERMES_ADRESSE: hermes.url }, BEENDEN_EINSTELLUNGEN);
   const fremderHost = new URL(fremd.url).host;
   await waehleMitZugang(ersatz, wahlNach("umgeleitet", `x:@${fremderHost}${VORSPANN_PFAD}?callId=umgeleitet`));
   const callId = "danach";

@@ -461,11 +461,12 @@ test("Scheitert das Zurücksetzen, laufen weder k6 noch das Melden", () => {
   }
 });
 
-test("Die Datenbankadresse bekommen nur die beiden Schritte der Messung", () => {
-  const { vorher, nachher } = schritteDesLastlaufs();
+test("Die Datenbankadresse bekommen nur die beiden Schritte der Messung und der Lastlauf, der damit den Bestand zählt", () => {
+  const { vorher, k6, nachher } = schritteDesLastlaufs();
   const nurAdresse = { STAGING_DATENBANK_URL: "${{ secrets.STAGING_DATENBANK_URL }}" };
   assert.deepEqual(vorher.schritt.env, nurAdresse);
   assert.deepEqual(nachher.schritt.env, nurAdresse);
-  const uebrige = { ...LASTLAUF, steps: LASTLAUF.steps.filter((schritt) => schritt !== vorher.schritt && schritt !== nachher.schritt) };
-  assert.ok(!JSON.stringify(uebrige).includes("STAGING_DATENBANK_URL"), "weder der Job noch k6 kennen die Adresse");
+  assert.equal(k6.schritt.env.STAGING_DATENBANK_URL, nurAdresse.STAGING_DATENBANK_URL);
+  const uebrige = { ...LASTLAUF, steps: LASTLAUF.steps.filter((schritt) => ![vorher.schritt, k6.schritt, nachher.schritt].includes(schritt)) };
+  assert.ok(!JSON.stringify(uebrige).includes("STAGING_DATENBANK_URL"), "weder der Job noch ein anderer Schritt kennt die Adresse");
 });

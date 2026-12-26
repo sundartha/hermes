@@ -29,6 +29,7 @@ import { tooSmall } from "./lesbarkeit.js";
 import { account } from "./neuer-kundenbereich-im-browser.js";
 import { isShown } from "./neue-seite-im-browser.js";
 import { assertReadable, inPage, inScope } from "./startseite-im-browser.js";
+import { failPaymentField } from "./stripe-attrappe.js";
 
 const SMALL_DESKTOP = Object.freeze({ width: 1001, height: 640 });
 const WIDEST_STACKED = Object.freeze({ width: 1000, height: 800 });
@@ -302,6 +303,20 @@ describe("/neu/app/bezahlen: In „Dein Abo“ liegt auf der Säule, worum es ge
       await tab.evaluate("document.activeElement.blur()");
       await tab.until("Der Hörer liegt wieder auf der Säule", inExhibit(`onColumn().join() === "hoerer"`));
       await assertExhibited(tab, RECEIVER, { where: "Nach dem Verlassen" });
+    });
+  });
+
+  test("Schließt eine Störung das Feld für das neue Zahlungsmittel, nachdem man es längst verlassen hat, liegt wieder der Hörer da", async () => {
+    await visit(managed(), async ({ tab }) => {
+      await shownManagement(tab);
+      await tab.evaluate(`${visibleControl(CHANGE.de)}.click()`);
+      await tab.until("Das Zahlungsfeld steht da", `${SHOWN}.paymentFields === 1`);
+      await tab.clickOn("Überschrift der Bestellkarte", `document.querySelector("main h1")`);
+      await new Promise((resolve) => setTimeout(resolve, LONGER_THAN_THE_WAY_BACK_MS));
+      assert.deepEqual(await tab.evaluate(inExhibit("onColumn()")), CARD.drawing, "Bei offenem Feld liegt die Karte nicht da, der Test misst nichts");
+      await failPaymentField(tab);
+      await tab.until("Das Zahlungsfeld ist zu", `${SHOWN}.paymentFields === 0`);
+      await tab.until("Der Hörer liegt wieder auf der Säule", inExhibit(`onColumn().join() === "hoerer"`));
     });
   });
 
