@@ -1,21 +1,19 @@
-import { after, test } from "node:test";
+import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { homeCountryCode, normalizeDialTarget, normNum, E164 } from "../../src/begriffe/rufnummern.ts";
-import { seedState, OWNER_TEST_NUMBER, placeCall } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
-import { starteAbbrechendeAttrappe } from "./vorspann-fahrzeug.js";
+import {
+  allowedPrivateNumberCodes,
+  countryAllowed,
+  countryForE164,
+  E164,
+  homeCountryCode,
+  normalizeDialTarget,
+  normNum,
+} from "../../src/begriffe/rufnummern.ts";
+import { seedState, OWNER_TEST_NUMBER } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
+import { kontingentSaat } from "./kontingent-saat.js";
+import { starteAbbrechendeAttrappe, vorspannSeedNummer } from "./vorspann-fahrzeug.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
-
-const placeCallEnglisch = (srv, to) =>
-  abrufMitFrist(`${srv.localUrl}/api/calls`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to, objective: "Test", opening_sentence: "Here's what I'm calling about: Test.", language: "en" }),
-  });
-
-
-const abbrechend = await starteAbbrechendeAttrappe("wahl", [BOOTSTRAP_TENANT_ID]);
-after(() => abbrechend.close());
 
 test("homeCountryCode (Heimatland-Ableitung)", async (t) => {
   await t.test("erste bekannte Heimatland-Vorwahl gewinnt (Praezedenz der Kandidaten, GAP-25)", () => {
@@ -137,188 +135,121 @@ test("DE/FR-Wahlpfad byte-identisch (Bestandskunden unberuehrt)", () => {
 
 const DE_TARGET_E164 = "+491713920012";
 const DE_TARGET_NATIONAL = "01713920012";
-const HTTP_ENV = {
-  ALLOWED_NUMBERS: DE_TARGET_E164,
-  ALLOWED_COUNTRY_CODES: "+49",
-};
+const HTTP_BAD_REQUEST = 400;
+const HTTP_FORBIDDEN = 403;
+const ANBIETER_BRICHT_AB = 500;
 
-const seedWithPrivateNumber = seedState({
-  tenants: [
-    {
-      id: BOOTSTRAP_TENANT_ID,
+const KUNDEN = {
+  privatDeNational: { nummer: "+12025554001", angaben: { privateNumber: DE_TARGET_E164 } },
+  privatDeItu: { nummer: "+12025554002", angaben: { privateNumber: DE_TARGET_E164 } },
+  privatDeE164: { nummer: "+12025554003", angaben: { privateNumber: DE_TARGET_E164 } },
+  nurDeAbsender: { nummer: "+4915799990001" },
+  nurUsAbsenderNational: { nummer: "+12025554004" },
+  nurUsAbsenderItu: { nummer: "+12025554005" },
+  nurUsAbsenderUnplausibel: { nummer: "+12025554006" },
+  landUs: { nummer: "+12025554007", angaben: { country: "US" } },
+  landUsSperrliste: { nummer: "+12025554008", angaben: { country: "US" } },
+  landDeUsAbsender: { nummer: "+12025554009", angaben: { country: "DE" } },
+  landUsDeAbsender: { nummer: "+491701234567", angaben: { country: "US", privateNumber: "+15005550006" } },
+};
+const KUNDEN_IDS = Object.keys(KUNDEN);
+
+const saat = () =>
+  seedState({
+    tenants: Object.entries(KUNDEN).map(([id, { angaben }]) => ({
+      id,
       status: "active",
       firstName: "Jonas",
       ownerName: "Jonas Beispiel",
-      privateNumber: DE_TARGET_E164,
-    },
-  ],
-});
-
-test("POST /api/calls: nationale Schreibweise wird deterministisch normalisiert", async (t) => {
-  await t.test("privateNumber (DE) vor US-DID -> '01737...' passiert das Format-Gate (500)", async () => {
-    const srv = await starteHermesAufPglite({ env: { ...abbrechend.env, ...HTTP_ENV }, seed: seedWithPrivateNumber });
-    try {
-      const res = await placeCall(srv, DE_TARGET_NATIONAL);
-      assert.equal(res.status, 500, "normalisierte Nummer muss ALLE Gates passieren");
-    } finally {
-      await srv.stop();
-    }
+      kycLevel: "card",
+      ...kontingentSaat(),
+      ...angaben,
+    })),
+    numbers: Object.entries(KUNDEN).map(([tenantId, { nummer }]) => vorspannSeedNummer({ tenantId, nummer })),
+    profiles: Object.fromEntries(KUNDEN_IDS.map((id) => [id, { maxCallsPerHour: null }])),
   });
 
-  await t.test("DE-DID als Heimatland-Fallback ohne privateNumber -> 500", async () => {
-    const srv = await starteHermesAufPglite({
-      env: { ...abbrechend.env, ...HTTP_ENV },
-      ownerNumber: { e164: "+4915799990001", provider: "telnyx" },
-    });
-    try {
-      const res = await placeCall(srv, DE_TARGET_NATIONAL);
-      assert.equal(res.status, 500, "DID-Land muss als Fallback greifen");
-    } finally {
-      await srv.stop();
-    }
+let srv;
+
+async function waehle(kunde, to) {
+  const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Internal-Tenant": kunde },
+    body: JSON.stringify({ to, objective: "Test", opening_sentence: "Es geht um Folgendes: Test." }),
+  });
+  return { status: antwort.status, error: (await antwort.json()).error };
+}
+
+async function gewaehlteZiele(kunde) {
+  const { calls } = await srv.leseSpeicher();
+  const eigene = calls.filter((call) => call.tenantId === kunde && call.direction === "outbound");
+  return eigene.map((call) => call.to);
+}
+
+async function pruefeGewaehlt(kunde, { eingabe, ziel }) {
+  const { status, error } = await waehle(kunde, eingabe);
+  assert.equal(status, ANBIETER_BRICHT_AB, `${eingabe} muss alle Sperren passieren und erst am abbrechenden Anbieter scheitern (${error})`);
+  assert.deepEqual(await gewaehlteZiele(kunde), [ziel], `${eingabe} wird als ${ziel} gewaehlt`);
+}
+
+async function pruefeAbgelehnt(kunde, { eingabe, status, error }) {
+  const vorher = await gewaehlteZiele(kunde);
+  assert.deepEqual(await waehle(kunde, eingabe), { status, error }, `${eingabe} wird abgelehnt`);
+  assert.deepEqual(await gewaehlteZiele(kunde), vorher, `${eingabe} legt keinen Anruf an`);
+}
+
+const UNGUELTIG = { status: HTTP_BAD_REQUEST, error: "invalid_e164" };
+
+describe("POST /api/calls: nationale Schreibweise wird deterministisch normalisiert", () => {
+  let abbrechend;
+  before(async () => {
+    abbrechend = await starteAbbrechendeAttrappe("wahl", KUNDEN_IDS);
+    srv = await starteHermesAufPglite({ env: { ...abbrechend.env, ALLOWED_COUNTRY_CODES: "+1,+49" }, seed: saat() });
+  });
+  after(async () => {
+    await srv?.stop();
+    await abbrechend?.close();
   });
 
-  await t.test("US-Heimatland kennt keine fuehrende 0 (NANP-DID, keine privateNumber) -> 400 statt raten", async () => {
-    const srv = await starteHermesAufPglite({ env: { ...abbrechend.env, ...HTTP_ENV } });
-    try {
-      const res = await placeCall(srv, DE_TARGET_NATIONAL);
-      assert.equal(res.status, 400, "eine fuehrende 0 ist im NANP-Heimatland keine gueltige Schreibweise");
-      assert.equal((await res.json()).error, "invalid_e164", "Kennung invalid_e164 statt E.164-Satz");
-    } finally {
-      await srv.stop();
-    }
+  test("private Nummer (DE) geht vor US-Absendernummer: '0171...' wird +49", () =>
+    pruefeGewaehlt("privatDeNational", { eingabe: DE_TARGET_NATIONAL, ziel: DE_TARGET_E164 }));
+
+  test("ohne private Nummer gilt das Land der Absendernummer (DE)", () =>
+    pruefeGewaehlt("nurDeAbsender", { eingabe: DE_TARGET_NATIONAL, ziel: DE_TARGET_E164 }));
+
+  test("nur US-Absendernummer: eine fuehrende 0 wird abgelehnt statt geraten", () =>
+    pruefeAbgelehnt("nurUsAbsenderNational", { eingabe: DE_TARGET_NATIONAL, ...UNGUELTIG }));
+
+  test("'0049' wird +49, eine 0 hinter der Landesvorwahl wird abgelehnt", async () => {
+    await pruefeGewaehlt("privatDeItu", { eingabe: `0049${DE_TARGET_NATIONAL.slice(1)}`, ziel: DE_TARGET_E164 });
+    await pruefeAbgelehnt("privatDeItu", { eingabe: `0049${DE_TARGET_NATIONAL}`, ...UNGUELTIG });
   });
 
-  await t.test("00-Praefix + Trunk-0-Wiederholungspruefung auf dem Ergebnis", async () => {
-    const srv = await starteHermesAufPglite({ env: { ...abbrechend.env, ...HTTP_ENV }, seed: seedWithPrivateNumber });
-    try {
-      assert.equal((await placeCall(srv, `0049${DE_TARGET_NATIONAL.slice(1)}`)).status, 500);
-      const res = await placeCall(srv, `0049${DE_TARGET_NATIONAL}`);
-      assert.equal(res.status, 400, "materialisierter Trunk-0 muss abgewiesen werden");
-      assert.equal((await res.json()).error, "invalid_e164", "Kennung invalid_e164 statt E.164-Satz");
-    } finally {
-      await srv.stop();
-    }
-  });
+  test("eine E.164-Eingabe bleibt unveraendert", () =>
+    pruefeGewaehlt("privatDeE164", { eingabe: DE_TARGET_E164, ziel: DE_TARGET_E164 }));
 
-  await t.test("E.164-Eingabe bleibt byte-identisch behandelt (Bestand)", async () => {
-    const srv = await starteHermesAufPglite({ env: { ...abbrechend.env, ...HTTP_ENV }, seed: seedWithPrivateNumber });
-    try {
-      assert.equal((await placeCall(srv, DE_TARGET_E164)).status, 500);
-    } finally {
-      await srv.stop();
-    }
-  });
+  test("Kunde in den USA: 10 Ziffern werden +1", () =>
+    pruefeGewaehlt("landUs", { eingabe: "2125550123", ziel: "+12125550123" }));
 
-  const seedNanpTenant = seedState({
-    tenants: [
-      {
-        id: BOOTSTRAP_TENANT_ID,
-        status: "active",
-        firstName: "Jonas",
-        ownerName: "Jonas Beispiel",
-        country: "US",
-      },
-    ],
-  });
+  test("Kunde in den USA: 9005550123 wird +1900 und steht auf der Sperrliste", () =>
+    pruefeAbgelehnt("landUsSperrliste", { eingabe: "9005550123", status: HTTP_FORBIDDEN, error: "denylist" }));
 
-  await t.test("NANP-Tenant: 10-stellige Eingabe wird zu +1 und durchlaeuft ALLE Gates", async () => {
-    const srv = await starteHermesAufPglite({ env: { ...abbrechend.env }, seed: seedNanpTenant });
-    try {
-      const res = await placeCall(srv, "2125550123");
-      assert.equal(res.status, 500, "normalisiertes +1-Ziel muss ALLE Gates passieren");
-      const call = (await srv.leseSpeicher()).calls.find((c) => c.direction === "outbound");
-      assert.equal(call?.to, "+12125550123", "der persistierte Call traegt die normalisierte NANP-Nummer");
-    } finally {
-      await srv.stop();
-    }
-  });
+  test("Kunde in Deutschland mit US-Absendernummer: 10 Ziffern werden nicht zu einem US-Ziel", () =>
+    pruefeAbgelehnt("landDeUsAbsender", { eingabe: "8912345678", ...UNGUELTIG }));
 
-  await t.test("NANP-Tenant: 9005550123 wird zu +1900... und dort von der Denylist gestoppt", async () => {
-    const srv = await starteHermesAufPglite({ env: { ...abbrechend.env }, seed: seedNanpTenant });
-    try {
-      const res = await placeCallEnglisch(srv, "9005550123");
-      assert.equal(res.status, 403);
-      assert.equal((await res.json()).error, "denylist", "error ist die Kennung denylist, kein Satz");
-    } finally {
-      await srv.stop();
-    }
-  });
+  test("Kunde in den USA mit deutscher Absendernummer: eine fuehrende 0 wird nicht zu einem deutschen Ziel", () =>
+    pruefeAbgelehnt("landUsDeAbsender", { eingabe: DE_TARGET_NATIONAL, ...UNGUELTIG }));
 
-  await t.test(
-    "Europaeischer Tenant ohne privateNumber + US-DID: unbestaetigte NANP-Form bleibt 400 (Review-Fix Runde 2)",
-    async () => {
-      const seedEuTenant = seedState({
-        tenants: [
-          {
-            id: BOOTSTRAP_TENANT_ID,
-            status: "active",
-            firstName: "Jonas",
-            ownerName: "Jonas Beispiel",
-            country: "DE",
-          },
-        ],
-      });
-      const srv = await starteHermesAufPglite({ env: { ...abbrechend.env }, seed: seedEuTenant });
-      try {
-        const res = await placeCall(srv, "8912345678");
-        assert.equal(res.status, 400, "kein NANP-Fremdanruf-Pfad ohne bestaetigtes Tenant-Herkunftsland");
-        assert.equal((await res.json()).error, "invalid_e164", "Kennung invalid_e164 statt E.164-Satz");
-        const call = (await srv.leseSpeicher()).calls.find((c) => c.direction === "outbound" && c.to === "+18912345678");
-        assert.equal(call, undefined, "kein Call-Record mit dem faelschlich materialisierten NANP-Ziel");
-      } finally {
-        await srv.stop();
-      }
-    },
-  );
-});
+  test("nur US-Absendernummer: '0049...' wird +49", () =>
+    pruefeGewaehlt("nurUsAbsenderItu", { eingabe: `0049${DE_TARGET_NATIONAL.slice(1)}`, ziel: DE_TARGET_E164 }));
 
-test("US-Tenant mit fremder DE-DID waehlt eine fuehrende 0 NICHT mehr als stilles DE-Ziel (OUT-05b/GAP-25)", async (t) => {
-  const US_PRIVATE_NUMBER = "+15005550006";
-  const FOREIGN_DE_DID = "+491701234567";
-  const DE_NATIONAL_TARGET = "01713920012";
-  const seed = seedState({
-    tenants: [
-      {
-        id: BOOTSTRAP_TENANT_ID,
-        status: "active",
-        firstName: "Jonas",
-        ownerName: "Jonas Beispiel",
-        privateNumber: US_PRIVATE_NUMBER,
-        country: "US",
-      },
-    ],
-  });
-
-  await t.test("Format-Gate lehnt ab (400), KEIN Call-Record mit dem falschen +49-Ziel", async () => {
-    const srv = await starteHermesAufPglite({
-      env: { ...abbrechend.env, ALLOWED_COUNTRY_CODES: "+1,+49" },
-      seed,
-      ownerNumber: { e164: FOREIGN_DE_DID, provider: "telnyx" },
-    });
-    try {
-      const res = await placeCall(srv, DE_NATIONAL_TARGET);
-      assert.equal(res.status, 400, "SOLL: eine fuehrende 0 im NANP-Heimatland faellt am E.164-Gate");
-
-      const call = (await srv.leseSpeicher()).calls.find(
-        (c) => c.direction === "outbound" && c.tenantId === BOOTSTRAP_TENANT_ID && c.to === "+491713920012",
-      );
-      assert.equal(
-        call,
-        undefined,
-        "SOLL: kein Call-Record mit dem falschen +49-Ziel - GAP-25 verhindert den stillen Landeswechsel",
-      );
-    } finally {
-      await srv.stop();
-    }
-  });
+  test("nur US-Absendernummer: 10 Ziffern, die keine US-Nummer sein koennen, werden abgelehnt", () =>
+    pruefeAbgelehnt("nurUsAbsenderUnplausibel", { eingabe: "0301234567", ...UNGUELTIG }));
 });
 
 test("Annahme: Default-Owner-Testnummer ist ein NANP-Heimatland", () => {
   assert.equal(homeCountryCode([OWNER_TEST_NUMBER.e164], "US"), "+1");
 });
-
-import { allowedPrivateNumberCodes, countryAllowed, countryForE164 } from "../../src/begriffe/rufnummern.ts";
 
 test("[NIE1] countryAllowed: nur erlaubte Vorwahl oder '*', leer und Nicht-String abgelehnt", () => {
   assert.equal(countryAllowed("+491713920012", ["+49"]), true);
@@ -380,34 +311,6 @@ test("[NIE3] countryForE164: Land je Vorwahl, null fuer Ungueltiges", () => {
   assert.equal(countryForE164({ toString: () => "+491713920012" }), null);
 });
 
-test("Tenant ohne privateNumber + US-DID: ITU-Wahl geht, unplausible NANP-Form nicht (Review-Fix Runde 1)", async (t) => {
-  const HTTP_ENV_ITU = {
-    ALLOWED_NUMBERS: DE_TARGET_E164,
-    ALLOWED_COUNTRY_CODES: "+1,+49",
-  };
-
-  await t.test("'0049...' (ITU-Wahl) passiert alle Gates trotz NANP-Heimatland (500)", async () => {
-    const srv = await starteHermesAufPglite({ env: { ...abbrechend.env, ...HTTP_ENV_ITU } });
-    try {
-      const res = await placeCall(srv, `0049${DE_TARGET_NATIONAL.slice(1)}`);
-      assert.equal(res.status, 500, "die ITU-Wahl muss trotz NANP-Heimatland alle Gates passieren");
-    } finally {
-      await srv.stop();
-    }
-  });
-
-  await t.test("10-stellige, NANP-unplausible Eingabe bleibt 400 statt geraten (kein Fremdanruf-Pfad)", async () => {
-    const srv = await starteHermesAufPglite({ env: { ...abbrechend.env, ...HTTP_ENV_ITU } });
-    try {
-      const res = await placeCall(srv, "0301234567");
-      assert.equal(res.status, 400, "eine NANP-unplausible 10-stellige Eingabe darf nicht materialisiert werden");
-      assert.equal((await res.json()).error, "invalid_e164", "Kennung invalid_e164 statt E.164-Satz");
-    } finally {
-      await srv.stop();
-    }
-  });
-});
-
 const NANP_HEIMAT = "+1";
 const US_NUMMER_OHNE_VORWAHL = "2125550123";
 const US_NUMMER_MIT_VORWAHL_1 = "12125550123";
@@ -419,4 +322,3 @@ test("NANP-Heimatland: Nummern mit und ohne Vorwahl 1 werden zu +1 (Absicherung)
   assert.equal(normalizeDialTarget("0049+", NANP_HEIMAT), "+49+", "00 wird auch vor einem Plus am Ende zu +");
   assert.equal(normalizeDialTarget(US_NUMMER_E164, NANP_HEIMAT), US_NUMMER_E164);
 });
-

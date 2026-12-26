@@ -478,6 +478,23 @@ const testRegelBloecke = [
 const demeterChainSelector =
   "MemberExpression MemberExpression MemberExpression MemberExpression";
 const ZEITGLIEDER_MODULE = ["node:timers", "timers", "node:timers/promises", "timers/promises"];
+const UHR_IMPORT_PFADE = ZEITGLIEDER_MODULE.map((name) => ({ name, message: UHR_MELDUNG }));
+const UHR_IMPORT_MUSTER = {
+  regex: "(^|/)utils/(timer|uhr-warten|eingang)(\\.(js|ts))?$",
+  importNames: ["sleep", "defaultSetTimer"],
+  message: UHR_MELDUNG,
+};
+const FACHLOGIK_NETZ_MUSTER = {
+  regex: "(^|/)utils/eingang(\\.(js|ts))?$",
+  importNames: ["anfrage"],
+  message:
+    "Fachlogik der Anrufbereiche rechnet nur und geht nicht ins Netz: `anfrage` gehört in eine Datei außerhalb der Listen fachlogik in tools/bausteine.json, die das Ergebnis an die Fachlogik übergibt.",
+};
+const FACHLOGIK_BAUSTEINE = ["anrufe", "telefonie", "elevenlabs", "begriffe"];
+const BAUSTEINKARTE = JSON.parse(readFileSync(new URL("./tools/bausteine.json", import.meta.url), "utf8"));
+const FACHLOGIK_LISTEN = BAUSTEINKARTE.bausteine.filter(({ baustein }) => FACHLOGIK_BAUSTEINE.includes(baustein));
+const FACHLOGIK_MUSTER = FACHLOGIK_LISTEN.flatMap(({ fachlogik }) => fachlogik.map((muster) => new RegExp(muster)));
+const FACHLOGIK_DATEIEN = quellDateienIn("src/").filter((datei) => FACHLOGIK_MUSTER.some((muster) => muster.test(datei)));
 const demeterChainMessage =
   "Aufrufkette zu tief (mehr als 4 verkettete Zugriffe) - Gesetz von Demeter (G36). Leg das Zwischenergebnis in eine benannte Variable oder in eine kleine Funktion.";
 const demeterRegel = { selector: demeterChainSelector, message: demeterChainMessage };
@@ -855,13 +872,7 @@ export default [
         { name: "setInterval", message: UHR_MELDUNG },
         { name: "setImmediate", message: UHR_MELDUNG },
       ],
-      "no-restricted-imports": [
-        "error",
-        {
-          paths: ZEITGLIEDER_MODULE.map((name) => ({ name, message: UHR_MELDUNG })),
-          patterns: [{ regex: "(^|/)utils/(timer|uhr-warten)(\\.(js|ts))?$", importNames: ["sleep", "defaultSetTimer"], message: UHR_MELDUNG }],
-        },
-      ],
+      "no-restricted-imports": ["error", { paths: UHR_IMPORT_PFADE, patterns: [UHR_IMPORT_MUSTER] }],
       "no-restricted-syntax": [
         "error",
         { selector: demeterChainSelector, message: demeterChainMessage },
@@ -879,6 +890,13 @@ export default [
       ],
     },
   },
+  {
+    name: "fachlogik-ohne-netz-und-uhr",
+    files: FACHLOGIK_DATEIEN,
+    rules: {
+      "no-restricted-imports": ["error", { paths: UHR_IMPORT_PFADE, patterns: [UHR_IMPORT_MUSTER, FACHLOGIK_NETZ_MUSTER] }],
+    },
+  },
   ...dateiBloecke,
   ...hermesBloecke,
   ...testRegelBloecke,
@@ -893,13 +911,7 @@ export default [
         { name: "setInterval", message: UHR_MELDUNG },
         { name: "setImmediate", message: UHR_MELDUNG },
       ],
-      "no-restricted-imports": [
-        "error",
-        {
-          paths: ZEITGLIEDER_MODULE.map((name) => ({ name, message: UHR_MELDUNG })),
-          patterns: [{ regex: "(^|/)utils/(timer|uhr-warten)(\\.(js|ts))?$", importNames: ["sleep", "defaultSetTimer"], message: UHR_MELDUNG }],
-        },
-      ],
+      "no-restricted-imports": ["error", { paths: UHR_IMPORT_PFADE, patterns: [UHR_IMPORT_MUSTER] }],
       "no-restricted-syntax": ["error", demeterRegel, UHR_DATUM_REGEL],
       "no-restricted-properties": [
         "error",

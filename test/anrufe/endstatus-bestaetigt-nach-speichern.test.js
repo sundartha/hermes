@@ -7,7 +7,10 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { auflegewunschErledigenScheitert, endeSchreibenScheitert, lesenDesAnrufsScheitertEinmal } from "./datenbank-stoerung.js";
-import { EINGEHEND_SQL, ENDE_SQL, gespraechVon, nachfrageUmgebung, sidVon, starteTelnyxUndElevenLabs } from "./leitung-nachfrage-attrappe.js";
+import {
+  EINGEHEND_SQL, ENDE_SQL, VERBUNDEN_SQL,
+  calleeVon, elVon, gespraechVon, nachfrageUmgebung, sidVon, starteTelnyxUndElevenLabs,
+} from "./leitung-nachfrage-attrappe.js";
 
 const START = { timeout: 120_000 };
 const GRENZE = { timeout: 60_000 };
@@ -18,6 +21,8 @@ const ERGEBNIS_ABSTAND_MS = 100;
 const HOECHSTENS_ZUGRIFFE = 15;
 const ABGEHOBEN_VOR_S = 90;
 const AUFGELEGT_VOR_S = 40;
+const HOECHSTDAUER_S = 60;
+const MS_JE_SEKUNDE = 1_000;
 const BETREIBER = seedCall().tenantId;
 
 const umgebung = {};
@@ -48,9 +53,9 @@ after(async () => {
 
 let zaehler = 0;
 
-async function laufenderAnruf({ verbunden }) {
+async function laufenderAnruf({ verbunden, abgehoben = isoVor(ABGEHOBEN_VOR_S) }) {
   const id = `call_9011_s${(zaehler += 1)}`;
-  const zeile = { id, tenant_id: BETREIBER, gespraech: verbunden ? gespraechVon(id) : null, nachlauf: null, begonnen: isoVor(ABGEHOBEN_VOR_S), abgehoben: isoVor(ABGEHOBEN_VOR_S), dauer: 36_000 };
+  const zeile = { id, tenant_id: BETREIBER, gespraech: verbunden ? gespraechVon(id) : null, nachlauf: null, begonnen: abgehoben, abgehoben, dauer: 36_000 };
   await umgebung.srv.sql(EINGEHEND_SQL, [JSON.stringify([zeile])]);
   return id;
 }
@@ -67,15 +72,24 @@ async function endeGespeichert(callId) {
   return rows[0].gespeichert;
 }
 
-async function meldeStatus(callId, felder = { CallStatus: "completed" }) {
-  const roh = new URLSearchParams({ CallSid: sidVon(callId), ...felder }).toString();
+async function sendeSigniert(pfad, inhaltsart, roh) {
   const zeit = String(nowSeconds() - 120 + (zaehler += 1));
-  const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}/voice/status?callId=${callId}`, {
+  const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}${pfad}`, {
     method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded", "telnyx-timestamp": zeit, "telnyx-signature-ed25519": umgebung.signer.sign(zeit, roh) },
+    headers: { "content-type": inhaltsart, "telnyx-timestamp": zeit, "telnyx-signature-ed25519": umgebung.signer.sign(zeit, roh) },
     body: roh,
   });
   return antwort.status;
+}
+
+function meldeStatus(callId, felder = { CallStatus: "completed" }) {
+  const roh = new URLSearchParams({ CallSid: sidVon(callId), ...felder }).toString();
+  return sendeSigniert(`/voice/status?callId=${callId}`, "application/x-www-form-urlencoded", roh);
+}
+
+function meldeAufgelegt(callId, leitung, zeitangabe) {
+  const daten = { id: `evt-9428-${(zaehler += 1)}`, event_type: "call.hangup", ...zeitangabe, payload: { call_control_id: leitung, hangup_cause: "normal_clearing" } };
+  return sendeSigniert(`/voice/vorspann?callId=${callId}`, "application/json", JSON.stringify({ data: daten }));
 }
 
 for (const status of ["completed", "failed"])
@@ -239,3 +253,54 @@ for (const [fall, Timestamp] of [["in der Zukunft", () => isoVor(-3_600)], ["der
     const { ende } = await stand(id);
     assert.ok(ende >= vorher && ende <= isoVor(0), `ended_at ${ende}, gemeldet ab ${vorher}`);
   });
+
+const HOECHSTDAUER_FRIST = "FROM anruf_frist WHERE call_id = $1 AND art = 'hoechstdauer'";
+
+async function hoechstdauerFristSteht(callId) {
+  const { rows } = await umgebung.srv.sql(`SELECT 1 ${HOECHSTDAUER_FRIST}`, [callId]);
+  return rows.length > 0;
+}
+
+async function ueberwachtSobaldFristNeuAngelegt(callId) {
+  await umgebung.srv.sql(`DELETE ${HOECHSTDAUER_FRIST}`, [callId]);
+  assert.equal(await meldeStatus(callId, { CallStatus: "in-progress" }), HTTP_OK);
+  await umgebung.srv.warteBis({ signal: AbortSignal.timeout(GRENZE.timeout) }, () => hoechstdauerFristSteht(callId));
+}
+
+const hoechstdauerVorbeiOhneFaelligeFrist = (callId) => umgebung.srv.sql("UPDATE call SET max_duration_s = $2 WHERE id = $1", [callId, HOECHSTDAUER_S]);
+
+async function endetAnDerHoechstdauer(callId, abgehoben) {
+  const { status, ende, buchungen, minuten } = await stand(callId);
+  assert.deepEqual(
+    { status, ende, buchungen, minuten },
+    { status: "completed", ende: new Date(Date.parse(abgehoben) + HOECHSTDAUER_S * MS_JE_SEKUNDE).toISOString(), buchungen: 1, minuten: 1 },
+    "die Zeit nach der Hoechstdauer zahlt der Kunde nicht",
+  );
+}
+
+for (const [fall, zeitangabe] of [
+  ["mit aktuellem Timestamp", () => ({ Timestamp: isoVor(0) })],
+  ["ohne Timestamp", () => ({})],
+  ["mit unlesbarem Timestamp", () => ({ Timestamp: "gestern" })],
+])
+  test(`9428 Endstatus: meldet Telnyx das Ende eines eingehenden Anrufs erst nach der Hoechstdauer, ${fall}, endet und bucht er nur bis zur Hoechstdauer`, GRENZE, async () => {
+    const abgehoben = isoVor(ABGEHOBEN_VOR_S);
+    const id = await laufenderAnruf({ verbunden: false, abgehoben });
+    await ueberwachtSobaldFristNeuAngelegt(id);
+    await hoechstdauerVorbeiOhneFaelligeFrist(id);
+
+    assert.equal(await meldeStatus(id, { CallStatus: "completed", ...zeitangabe() }), HTTP_OK);
+    await endetAnDerHoechstdauer(id, abgehoben);
+  });
+
+for (const [bein, leitungVon] of [["des Angerufenen", calleeVon], ["von ElevenLabs", elVon]])
+  for (const [fall, zeitangabe] of [["mit occurred_at", () => ({ occurred_at: isoVor(0) })], ["ohne occurred_at", () => ({})]])
+    test(`9428 Aufgelegt: meldet Telnyx call.hangup fuer die Leitung ${bein} eines verbundenen ausgehenden Anrufs erst nach der Hoechstdauer, ${fall}, endet und bucht er nur bis zur Hoechstdauer`, GRENZE, async () => {
+      const id = `call_9428_v${(zaehler += 1)}`;
+      const abgehoben = isoVor(ABGEHOBEN_VOR_S);
+      await umgebung.srv.sql(VERBUNDEN_SQL, [JSON.stringify([{ id, tenant_id: BETREIBER, begonnen: abgehoben, abgehoben, verbunden: abgehoben, dauer: 36_000 }])]);
+      await hoechstdauerVorbeiOhneFaelligeFrist(id);
+
+      assert.equal(await meldeAufgelegt(id, leitungVon(id), zeitangabe()), HTTP_OK);
+      await endetAnDerHoechstdauer(id, abgehoben);
+    });

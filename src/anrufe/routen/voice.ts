@@ -51,7 +51,7 @@ import { cappedEndedAtMs, endeZwischenBeginnUndJetzt } from "../../begriffe/anru
 import { KUNDENZUSTAND } from "../../begriffe/abrechnung.ts";
 import { abgehobenAtVon, liesRestminuten as liesRestminutenAusSpeicher } from "../../billing/eingang.ts";
 import type { MinutenJeTarif } from "../../config.ts";
-import { jetztMs, schlafe } from "../../utils/zeitquelle.ts";
+import { jetztDatum, jetztMs, schlafe } from "../../utils/zeitquelle.ts";
 
 type Gesetzt<T> = { [Schluessel in keyof T]-?: NonNullable<T[Schluessel]> };
 type InboundKonfiguration = Parameters<typeof inboundPfadEntscheidung>[0]["config"]["voice"]["elevenLabsInbound"];
@@ -846,9 +846,10 @@ async function verarbeiteStatus(req: Aufruf, { endet, antworte }: { endet: boole
   meldeErledigt(true);
 }
 
-function endeUmAus({ answeredAt, startedAt }: Anruf, gemeldetUm: string | undefined): string | undefined {
-  const seit = answeredAt ?? startedAt;
-  return seit && gemeldetUm ? endeZwischenBeginnUndJetzt(seit, gemeldetUm) : undefined;
+function endeUmAus(call: Anruf, gemeldetUm: string | undefined): string {
+  const seit = call.answeredAt ?? call.startedAt;
+  const endeUm = seit && gemeldetUm ? endeZwischenBeginnUndJetzt(seit, gemeldetUm) : jetztDatum().toISOString();
+  return new Date(cappedEndedAtMs(call, Date.parse(endeUm), ELEVENLABS_HOECHSTDAUER_S)).toISOString();
 }
 
 function endeAusStatus({ status = "completed", diagnostics }: Pick<GemeldetesEnde, "status" | "diagnostics">) {
@@ -858,15 +859,12 @@ function endeAusStatus({ status = "completed", diagnostics }: Pick<GemeldetesEnd
   };
 }
 
-type GemeldetesEnde = Pick<Leitungsende, "status"> & { endeUm: string | undefined; diagnostics?: Diagnose; meldeErledigt?: MeldeErledigt };
-
-const leitungsendeIso = (call: Anruf, endeUm: string): string => new Date(cappedEndedAtMs(call, Date.parse(endeUm), ELEVENLABS_HOECHSTDAUER_S)).toISOString();
+type GemeldetesEnde = Pick<Leitungsende, "status" | "endeUm"> & { diagnostics?: Diagnose; meldeErledigt?: MeldeErledigt };
 
 async function beendeNachLeitungsende(call: Anruf, { endeUm, meldeErledigt, ...gemeldet }: GemeldetesEnde, deps: VoiceDeps): Promise<void> {
   const gebunden = bridgeStateOf(call) === BRIDGE_STATE.GEBUNDEN;
   if (gebunden && call.status !== ANRUF_AKTIV) return;
-  const zeitpunkt = leitungsendeIso(call, endeUm ?? new Date(jetztMs()).toISOString());
-  await beendeAnruf(call, { ende: { ...endeAusStatus(gebunden ? { status: "completed" } : gemeldet), zeitpunkt: gebunden || endeUm ? zeitpunkt : undefined, meldeErledigt } }, deps);
+  await beendeAnruf(call, { ende: { ...endeAusStatus(gebunden ? { status: "completed" } : gemeldet), zeitpunkt: endeUm, meldeErledigt } }, deps);
 }
 
 function baueVoiceDeps({ store, config, voiceRender, directiveSynth, lifecycle, webhookEvents, inboundBridges, vorspannAblauf, auflegen, finishCall, terminateAndBillCall, billThunk }: VoiceRoutenParameter): VoiceDeps {
@@ -887,10 +885,11 @@ export function makeVoiceRoutes(parameter: VoiceRoutenParameter): Router {
   const eingangDeps: EingangDeps = { ...voiceDeps, audit, providerFromHeaders };
 
   auflegen?.beiLeitungsende(async (leitungsende) => {
-    const { leitung, weg, callId, endeUm } = leitungsende;
+    const { leitung, weg, callId, status } = leitungsende;
     const call = await store.leseCall?.(callId);
     if (call?.status !== ANRUF_AKTIV) return;
-    if (weg === "texml") return beendeNachLeitungsende(call, leitungsende, voiceDeps);
+    const endeUm = endeUmAus(call, leitungsende.endeUm);
+    if (weg === "texml") return beendeNachLeitungsende(call, { endeUm, status }, voiceDeps);
     await voiceDeps.vorspannAblauf.behandle({ call, ereignis: { ereignis: CALL_CONTROL_EREIGNIS.AUFGELEGT, callControlId: leitung }, zugang: elZugangVon(config), endeUm });
   });
 

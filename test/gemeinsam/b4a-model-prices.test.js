@@ -228,3 +228,37 @@ test("B4A-RES-11: ein fehlender Staffel-Eintrag (undefined oder null) wirft die 
     );
   }
 });
+
+test("Ein falscher Eintrag beim Preis für lange Prompts wird abgelehnt, und die Meldung nennt Modell und Feld", () => {
+  const langerPrompt = {
+    ueberTokens: 100_000,
+    inPerMTok: 2.0,
+    cacheWritePerMTok: 2.5,
+    cacheReadPerMTok: 0.2,
+    outPerMTok: 10.0,
+  };
+  const preiseMit = (falsch) =>
+    resolveModelPrices(
+      { [HAIKU]: [entry({ langerPrompt: { ...langerPrompt, ...falsch } })] },
+      ANCHOR_DAY,
+    );
+
+  assert.deepEqual(preiseMit({})[HAIKU].langerPrompt, langerPrompt, "ein gültiger Eintrag gilt");
+
+  for (const [feld, wert] of [
+    ["ueberTokens", 0],
+    ["ueberTokens", -1],
+    ["ueberTokens", 1.5],
+    ["ueberTokens", NaN],
+    ["ueberTokens", undefined],
+    ["inPerMTok", -1],
+    ["outPerMTok", NaN],
+    ["cacheReadPerMTok", undefined],
+  ]) {
+    assert.throws(
+      () => preiseMit({ [feld]: wert }),
+      (err) => err.message.includes(HAIKU) && err.message.includes(feld),
+      `${feld} = ${String(wert)} muss abgelehnt werden, mit Modell und Feld in der Meldung`,
+    );
+  }
+});
