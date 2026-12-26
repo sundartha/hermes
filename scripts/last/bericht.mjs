@@ -30,6 +30,7 @@ const URTEIL = Object.freeze({
 const NENNT_FEHLER = new Set([URTEIL.schlechter, URTEIL.unvergleichbar]);
 const OHNE_UNTERSCHIED = new Set([URTEIL.unvergleichbar, URTEIL.ohneVerlauf]);
 const OHNE_BEFUND = new Set([URTEIL.gleich, URTEIL.unauffaellig]);
+const OHNE_NEUE_FEHLER = new Set([URTEIL.besser, ...OHNE_BEFUND]);
 
 const ausErgebnis = (feld) => (ergebnis) => ergebnis[feld];
 const jeAnruf = (feld) => (ergebnis) => ergebnis.jeAnruf?.[feld];
@@ -172,6 +173,11 @@ function maengelEinerSeite(laeufe, seite) {
 
 function ungemesseneFehler(eintraege) {
   return KENNZAHLEN.filter((kennzahl) => kennzahl.istFehler && !eintraege.some((eintrag) => eintrag.kennzahl === kennzahl));
+}
+
+function istOhneNeueFehler(eintraege) {
+  const fehler = eintraege.filter(({ kennzahl }) => kennzahl.istFehler);
+  return ungemesseneFehler(eintraege).length === 0 && fehler.every(({ zeile }) => OHNE_NEUE_FEHLER.has(zeile.urteil));
 }
 
 function gesamturteil(eintraege, maengel) {
@@ -342,5 +348,5 @@ export function baueBericht({ vorher, nachher, gepaart, schwellen = SCHWELLEN_PR
   const eintraege = messreihen([...vorher, ...nachher]).flatMap((reihe) => beurteileKennzahl(reihe, umfeld));
   const urteil = gesamturteil(eintraege, maengel);
   const markdown = [ersterSatz(eintraege, maengel, urteil), ...kopf, ...kennzahlenTabellen(eintraege, modus.spalten), ...abfragenTabelle(vorher, nachher), ""].join("\n");
-  return { urteil, zeilen: eintraege.map(({ zeile }) => zeile), markdown };
+  return { urteil, ohneNeueFehler: istOhneNeueFehler(eintraege), zeilen: eintraege.map(({ zeile }) => zeile), markdown };
 }
