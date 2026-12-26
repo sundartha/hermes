@@ -215,27 +215,30 @@ function lese(frage, alleReihen) {
   return ausdruck;
 }
 
-export function reihe(name, labels, wertVor) {
+export function reiheSeit(seitS, { name, labels, wertVor }) {
   const punkte = [];
-  for (let vorS = GEDAECHTNIS_S + JUENGSTER_PUNKT_S; vorS >= 0; vorS -= SENDETAKT_S) {
+  for (let vorS = Math.floor(seitS / SENDETAKT_S) * SENDETAKT_S + JUENGSTER_PUNKT_S; vorS >= 0; vorS -= SENDETAKT_S) {
     const wert = wertVor(vorS);
     if (wert !== undefined) punkte.push({ vorS, wert });
   }
   return { name, labels, punkte };
 }
 
-function werteAus({ um, fenster }, jetztS) {
+export const reihe = (name, labels, wertVor) => reiheSeit(GEDAECHTNIS_S, { name, labels, wertVor });
+
+function werteAus({ um, fenster }, { jetztS, zeitpunktS }) {
+  const vorher = jetztS - zeitpunktS;
   if (um === undefined) {
-    const result = fenster(0).map(({ labels, punkte }) => ({ metric: labels, values: punkte.map(({ vorS, wert }) => [jetztS - vorS, String(wert)]) }));
+    const result = fenster(vorher).map(({ labels, punkte }) => ({ metric: labels, values: punkte.map(({ vorS, wert }) => [jetztS - vorS, String(wert)]) }));
     return { resultType: "matrix", result };
   }
-  return { resultType: "vector", result: um(0).map(({ labels, wert }) => ({ metric: labels, value: [jetztS, String(wert)] })) };
+  return { resultType: "vector", result: um(vorher).map(({ labels, wert }) => ({ metric: labels, value: [zeitpunktS, String(wert)] })) };
 }
 
 export function prometheus(alleReihen) {
-  return (frage, { jetztS = JETZT_S } = {}) => {
+  return (frage, { jetztS = JETZT_S, zeitpunktS = jetztS } = {}) => {
     try {
-      return Response.json({ status: "success", data: werteAus(lese(frage, alleReihen), jetztS) }, { status: HTTP_OK });
+      return Response.json({ status: "success", data: werteAus(lese(frage, alleReihen), { jetztS, zeitpunktS }) }, { status: HTTP_OK });
     } catch (fehler) {
       return Response.json({ status: "error", errorType: "bad_data", error: fehler.message }, { status: HTTP_UNGUELTIG });
     }
