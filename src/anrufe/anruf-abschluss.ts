@@ -1,4 +1,4 @@
-import type { AnrufZustand } from "../begriffe/anruf-zustand.ts";
+import type { AnrufZustand } from "../begriffe/eingang.ts";
 import { persistEndMitErgebnis } from "./call-termination.ts";
 import { beanspruchtesEnde } from "./ende-anspruch.ts";
 import type { Anspruchsspeicher, Endefehler, MeldeErledigt } from "./ende-anspruch.ts";

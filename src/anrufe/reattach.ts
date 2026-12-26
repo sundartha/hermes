@@ -1,8 +1,10 @@
-import type { AnrufZustand } from "../begriffe/anruf-zustand.ts";
-import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import { callLimitMs, classifyCallTime } from "../begriffe/anrufdauer.ts";
-import { makeKeyedSingleFlight } from "../single-flight.ts";
-import { jetztMs } from "../utils/zeitquelle.ts";
+import {
+  type AnrufZustand,
+  ANRUF_AKTIV,
+  callLimitMs,
+  classifyCallTime,
+} from "../begriffe/eingang.ts";
+import { makeKeyedSingleFlight, jetztMs } from "../utils/eingang.ts";
 
 interface AktiverAnruf {
   id: string;

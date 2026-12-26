@@ -1,4 +1,4 @@
-import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
+import { ANRUF_AKTIV } from "../begriffe/eingang.ts";
 import {
   meldeVorspannAbgespielt,
   meldeVorspannMessung,
