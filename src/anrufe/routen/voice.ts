@@ -582,6 +582,18 @@ function einmalAntworten(res: Antwort): MeldeErledigt {
   };
 }
 
+async function bestaetigeEnde(leitung: string | undefined, antworte: MeldeErledigt, auflegen: LeitungAuflegen | undefined): Promise<MeldeErledigt> {
+  try {
+    if (leitung) await auflegen?.bestaetige(leitung);
+    return antworte;
+  } catch (fehler) {
+    console.error(`[auflegen] Bestaetigung fehlgeschlagen leitung=${String(leitung)}: ${fehlerText(fehler)}`);
+    return () => {
+      antworte(false);
+    };
+  }
+}
+
 async function antworteAufVorspannEreignis(
   req: Aufruf,
   res: Antwort,
@@ -599,9 +611,9 @@ async function antworteAufVorspannEreignis(
     return;
   }
   try {
-    await bestaetigeEnde(beendeteLeitung, auflegen);
-    await vorspannAblauf.behandle({ call, ereignis, zugang: elZugangVon(config), meldeErledigt: antworte, endeUm: endeUmAus(call, ereignis.gemeldetUm) });
-    if (!res.headersSent) antworte((await leseCall(store, call.id))?.status !== ANRUF_AKTIV);
+    const meldeErledigt = await bestaetigeEnde(beendeteLeitung, antworte, auflegen);
+    await vorspannAblauf.behandle({ call, ereignis, zugang: elZugangVon(config), meldeErledigt, endeUm: endeUmAus(call, ereignis.gemeldetUm) });
+    if (!res.headersSent) meldeErledigt((await leseCall(store, call.id))?.status !== ANRUF_AKTIV);
   } catch (fehler) {
     antworte(false);
     console.error(VORSPANN_LOG_PREFIX, fehlerText(fehler));
@@ -800,29 +812,25 @@ async function beantworteStatus(req: Aufruf, res: Antwort, deps: StatusDeps): Pr
   const endet = meldetEnde(req, deps.webhookEvents(DEFAULT_PROVIDER));
   if (!endet) antworte(true);
   try {
-    await verarbeiteStatus(req, { endet, meldeErledigt: antworte }, deps);
+    await verarbeiteStatus(req, { endet, antworte }, deps);
   } catch (fehler) {
     antworte(false);
     throw fehler;
   }
 }
 
-async function bestaetigeEnde(leitung: string | undefined, auflegen: LeitungAuflegen | undefined): Promise<void> {
-  if (leitung) await auflegen?.bestaetige(leitung);
-}
-
 function meldeSprechfehler(speak: { outcome: string; reason: unknown }, { id: callId, provider }: Anruf): void {
   if (speak.outcome === SPEAK_OUTCOME.FAILED) console.error("[voice/speak]", JSON.stringify({ callId, provider, outcome: speak.outcome, reason: speak.reason }));
 }
 
-async function verarbeiteStatus(req: Aufruf, { endet, meldeErledigt }: { endet: boolean; meldeErledigt: MeldeErledigt }, deps: StatusDeps): Promise<void> {
+async function verarbeiteStatus(req: Aufruf, { endet, antworte }: { endet: boolean; antworte: MeldeErledigt }, deps: StatusDeps): Promise<void> {
   const { store, webhookEvents, auflegen } = deps;
   const { call: gefunden, fehler: unlesbar } = await statusCallFinden(req, store);
   if (endet && unlesbar) {
-    meldeErledigt(false);
+    antworte(false);
     return;
   }
-  if (endet) await bestaetigeEnde(VOICE_KOERPER.parse(req.body).CallSid, auflegen);
+  const meldeErledigt = await bestaetigeEnde(endet ? VOICE_KOERPER.parse(req.body).CallSid : undefined, antworte, auflegen);
   const { call, fehlgeschlagen } = await statusAnruf(req, gefunden, deps);
   if (!call) {
     meldeErledigt(!fehlgeschlagen);
