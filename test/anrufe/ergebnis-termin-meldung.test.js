@@ -6,7 +6,7 @@ import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { ausgelieferteWidgets } from "../gemeinsam/hilfe-7235-widgets.js";
 import { ergebniszeileDerKarte } from "../helpers/anrufkarte-ergebniszeile.js";
-import { mcpPost, readToolResult, seedCall, seedState, toolCall } from "../helpers.js";
+import { mcpPost, readToolResult, seedCall, seedState, toolCall, seedLaufenderAnruf } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const speicherStand = (t, srv, genug) =>
@@ -103,14 +103,11 @@ function antworteWieModell({ body, res, vermerke }) {
 }
 
 const abgeschlossen = ([name, fall]) =>
-  seedCall({
+  seedLaufenderAnruf({
     id: kennung(name),
     goal: marke(name),
     direction: fall.direction ?? "outbound",
     language: fall.sprache ?? "de",
-    status: "completed",
-    answeredAt: "2026-01-01T00:00:00.000Z",
-    endedAt: "2026-01-01T00:05:00.000Z",
     transcript: (fall.transcript ?? ZUSAGE).map((zeile) => ({ ...zeile, at: "2026-01-01T00:00:00.000Z" })),
   });
 

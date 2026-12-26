@@ -2,15 +2,14 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
-import { seedState, seedCall, DOMESTIC_TEST_NUMBER } from "../helpers.js";
+import { seedState, seedLaufenderAnruf, DOMESTIC_TEST_NUMBER } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
 const ZEILE_SQL = "SELECT summary, objective_achieved, result FROM call WHERE id = $1";
-const ANSWERED_AT = "2026-01-01T00:00:00.000Z";
-const ENDED_AT = "2026-01-01T00:05:00.000Z";
+const GESPROCHEN_UM = "2026-01-01T00:00:00.000Z";
 const MODELL_ANTWORT = {
   summary: "Termin vereinbart.",
   actionItems: [],
@@ -60,18 +59,15 @@ async function beendeAnruf(t) {
       },
     ],
     calls: [
-      seedCall({
+      seedLaufenderAnruf({
         id: "zsa_2520",
         direction: "outbound",
         provider: "telnyx",
         costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI,
         from: DOMESTIC_TEST_NUMBER.e164,
-        status: "completed",
-        answeredAt: ANSWERED_AT,
-        endedAt: ENDED_AT,
         transcript: [
-          { role: "agent", text: "Koennen wir einen Beratungstermin vereinbaren?", at: ANSWERED_AT },
-          { role: "caller", text: "Ja, Dienstag 14 Uhr passt.", at: ANSWERED_AT },
+          { role: "agent", text: "Koennen wir einen Beratungstermin vereinbaren?", at: GESPROCHEN_UM },
+          { role: "caller", text: "Ja, Dienstag 14 Uhr passt.", at: GESPROCHEN_UM },
         ],
       }),
     ],

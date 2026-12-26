@@ -7,10 +7,11 @@ import { ENV as MIT_RUECKFRAGEN, rundenDerAbfrage } from "../rueckfrage/zusammen
 import { FERTIG, GESCHEITERT, LAEUFT_NOCH, VON_SCHUTZREGEL_BEENDET, ZUSAMMENFASSUNG, folgenVon, werkzeug } from "./gespraech-nach-auflegen.js";
 import {
   ABSTAND_MS, SEKUNDE_MS,
-  aufgelegt, ergebnisDa, ergebnisVon, erwarteErgebnisAusGanzemGespraech, erwarteKeineAuswertungMoeglich, erwarteNochOffen, gefragtOhneErgebnis, legeAuf, starteWelt, verbunden, warte,
+  aufgelegt, eingehend, endstatus, ergebnisDa, ergebnisVon, erwarteErgebnisAusGanzemGespraech, erwarteKeineAuswertungMoeglich, erwarteNochOffen, gefragtOhneErgebnis, legeAuf, starteWelt, verbunden, warte,
 } from "./welt-nach-auflegen.js";
 
 const START = { timeout: 120_000 };
+const HTTP_OK = 200;
 const GRENZE = { timeout: 60_000 };
 const ABGEBROCHEN = Object.freeze({ status: "cancelled", grund: null });
 const NICHT_ABGESPIELT = "vorspann_nicht_abgespielt";
@@ -83,6 +84,16 @@ test("endet ein geführtes Gespräch als gescheitert, kommen Meldung und Fehlerg
   await erwarteErgebnisAusGanzemGespraech(t, welt, { callId: id, meldungenVorher: 1 });
   const { status, failure_reason: grund } = await werkzeug(welt.srv, "get_call_status", { call_id: id });
   assert.deepEqual({ status, grund }, ende);
+});
+
+test("meldet Telnyx die Leitung eines eingehenden Anrufs als gescheitert, nachdem der Sprachagent schon gesprochen hat, gilt der Anruf als regulär beendet, und das Ergebnis folgt aus dem ganzen Gespräch", GRENZE, async (t) => {
+  const id = await eingehend(welt, "call_eingehend_mit_gespraech");
+  assert.equal(await endstatus(welt, id, { status: "failed" }), HTTP_OK);
+  await gefragtOhneErgebnis(t, welt, id);
+  await erwarteNochOffen(welt, id);
+  welt.anbieter.gespraechIst(id, FERTIG);
+  await welt.vergehen(ABSTAND_MS);
+  await erwarteErgebnisAusGanzemGespraech(t, welt, { callId: id });
 });
 
 async function beendetVonElevenLabs(id, antwort) {
