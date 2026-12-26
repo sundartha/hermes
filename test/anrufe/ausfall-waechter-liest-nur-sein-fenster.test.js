@@ -145,14 +145,14 @@ for (const { lage, outageAlerts } of [
 }
 
 for (const { name, code, fensterMs, gescheitert, erfolgreich } of KLASSEN) {
-  for (const { weg, bau, ausfuehren } of [
-    { weg: "am Anrufende", bau: gescheitert, ausfuehren: (welt, call) => welt.anrufendeMelden(call) },
-    { weg: "im stündlichen Lauf", bau: erfolgreich, ausfuehren: (welt) => welt.stuendlicherLauf() },
+  for (const { weg, bau, outageAlerts, ausfuehren } of [
+    { weg: "am Anrufende", bau: gescheitert, outageAlerts: [], ausfuehren: (welt, call) => welt.anrufendeMelden(call) },
+    { weg: "im stündlichen Lauf", bau: erfolgreich, outageAlerts: [gemeldeterAusfall(code)], ausfuehren: (welt) => welt.stuendlicherLauf() },
   ]) {
     test(`Ausfall-Wächter ${weg}, ${name}: die Datenbank liefert nur Anrufe aus dem Fenster und nur die ausgewerteten Spalten`, async (t) => {
       const drin = [bau(0, "t_eins"), bau(-fensterMs, "t_zwei")];
       const draussen = [bau(-fensterMs - 1, "t_eins"), bau(-100 * STUNDE_MS, "t_zwei"), bau(-100 * STUNDE_MS, "t_drei"), bau(fensterMs + 1, "t_eins")];
-      const welt = await aufbauen(t, { calls: [...drin, ...draussen], outageAlerts: [gemeldeterAusfall(code)] });
+      const welt = await aufbauen(t, { calls: [...drin, ...draussen], outageAlerts });
       await ausfuehren(welt, drin[0]);
       const zeilen = welt.gesehen.zeilen.map((zeile) => Object.fromEntries(Object.entries(zeile).map(([feld, wert]) => [alsSpalte(feld), wert])));
       assert.deepEqual(
@@ -176,3 +176,48 @@ test("Ausfallmeldung: sind die Anrufe nicht lesbar, geht keine Meldung raus, es 
   const zeilen = fehler.mock.calls.map(({ arguments: teile }) => teile.join(" "));
   assert.ok(zeilen.includes("[outage] Ausfall-Melder fehlgeschlagen: anrufe-lesen-ausgefallen"), zeilen.join("\n"));
 });
+
+const { outageAlertDebounceMs: ENTPRELLUNG_MS, outageAlertRetryMs: WIEDERHOLFRIST_MS } = CONFIG.billing;
+const GEMELDET_VOR_MS = 10 * 60_000;
+
+const offeneMarke = (code, felder) => ({ code, firstSeenAt: um(-10 * STUNDE_MS), ...felder });
+const zugestelltVor = (code, ms) => offeneMarke(code, { lastAttemptAt: um(-ms), reportedAt: um(-ms), deliveredChannels: "better-stack" });
+const vergeblichVersuchtVor = (code, ms) => offeneMarke(code, { lastAttemptAt: um(-ms) });
+
+for (const { name, code, schwelle, gescheitert } of KLASSEN) {
+  const andererGrund = code === AUSGEHEND ? "not-placed:invite-503" : AUSGEHEND;
+  const genugFehler = () => Array.from({ length: schwelle }, (_, i) => gescheitert(-i));
+
+  for (const { lage, marke } of [
+    { lage: "vor zehn Minuten gemeldet", marke: zugestelltVor(code, GEMELDET_VOR_MS) },
+    { lage: "gemeldet und die Entprellung läuft noch eine Millisekunde", marke: zugestelltVor(code, ENTPRELLUNG_MS - 1) },
+    { lage: "vor zehn Minuten vergeblich gemeldet", marke: vergeblichVersuchtVor(code, GEMELDET_VOR_MS) },
+    { lage: "vergeblich gemeldet und die Wiederholfrist läuft noch eine Millisekunde", marke: vergeblichVersuchtVor(code, WIEDERHOLFRIST_MS - 1) },
+  ]) {
+    test(`Ausfall-Wächter am Anrufende, ${name}: ist der Ausfall ${lage}, fragt ein weiterer gescheiterter Anruf keine Anrufe ab und meldet nichts`, async (t) => {
+      const fehler = t.mock.method(console, "error", () => {});
+      const calls = genugFehler();
+      const welt = await aufbauen(t, { calls, outageAlerts: [marke] });
+      await welt.anrufendeMelden(calls[0]);
+      assert.equal(welt.gesehen.abfragen, 0, "Abfragen auf die Tabelle call");
+      assert.deepEqual(welt.meldungen(), []);
+      assert.deepEqual((await welt.marken()).map(({ code: offen, closedAt }) => [offen, closedAt]), [[code, null]]);
+      assert.deepEqual(fehler.mock.calls.map(({ arguments: teile }) => teile.join(" ")), [], "Fehler im Log");
+    });
+  }
+
+  for (const { lage, marke } of [
+    { lage: "ist die Entprellung gerade abgelaufen", marke: zugestelltVor(code, ENTPRELLUNG_MS) },
+    { lage: "ist die Wiederholfrist nach einem vergeblichen Versuch gerade abgelaufen", marke: vergeblichVersuchtVor(code, WIEDERHOLFRIST_MS) },
+    { lage: "ist der Ausfall bemerkt, aber noch nicht gemeldet", marke: offeneMarke(code) },
+    { lage: "ist nur ein anderer Grund gemeldet", marke: zugestelltVor(andererGrund, GEMELDET_VOR_MS) },
+    { lage: "ist der letzte gemeldete Ausfall schon beendet", marke: { ...zugestelltVor(code, GEMELDET_VOR_MS), closedAt: um(-1) } },
+  ]) {
+    test(`Ausfall-Wächter am Anrufende, ${name}: ${lage}, geht ab der Schwelle genau eine Meldung raus`, async (t) => {
+      const calls = genugFehler();
+      const welt = await aufbauen(t, { calls, outageAlerts: [marke] });
+      await welt.anrufendeMelden(calls[0]);
+      assert.deepEqual(welt.meldungen(), [[code, "alert"]]);
+    });
+  }
+}
