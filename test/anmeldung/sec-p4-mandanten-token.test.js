@@ -168,6 +168,8 @@ test("SEC-P4-1: erfundene Kennung und GEBUNDENER Anruf ohne freigegebenes Nachsc
     assert.deepEqual(gebunden, erfunden);
     assert.equal(erfunden.status, HTTP_NOT_FOUND);
     assert.equal(exa.requests.length, 0, "keiner der beiden Aufrufe erreicht den Suchdienst");
+    const { usage = {} } = await srv.leseSpeicher();
+    assert.equal(usage[LOCKED_TENANT_ID]?.costCents ?? 0, 0, "dem Kunden wird nichts gebucht");
     await srv.warteBis(t, () =>
       new RegExp(`\\[el-lookup\\] abgelehnt grund=kanal_nicht_freigegeben[^\\n]*${LOCKED_CALL_ID}`).test(srv.stdout),
     );
