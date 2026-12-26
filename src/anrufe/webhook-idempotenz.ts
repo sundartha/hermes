@@ -1,9 +1,7 @@
-import { HTTP_OK, HTTP_SERVER_ERROR } from "../utils/http.ts";
+import { HTTP_OK, HTTP_SERVER_ERROR, ergebnisOderNull } from "../utils/eingang.ts";
 import crypto from "node:crypto";
 import { z } from "zod";
-import { PROVIDER_WEBHOOK_HARDCUT_MS } from "../begriffe/turn-budget.ts";
-import { NUTZUNG_AUFFRISCHEN_FRIST_MS } from "../begriffe/speicher.ts";
-import { ergebnisOderNull } from "../utils/ergebnis-oder-null.ts";
+import { PROVIDER_WEBHOOK_HARDCUT_MS, NUTZUNG_AUFFRISCHEN_FRIST_MS } from "../begriffe/eingang.ts";
 import { escapeXml, TS_HEADER } from "../telephony/registry.ts";
 
 interface Anfrage {
