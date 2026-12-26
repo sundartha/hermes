@@ -8,7 +8,7 @@ import { legeLaufendenAnrufAn } from "../anrufe/laufender-anruf.js";
 import { makePgTestStore, warteBis } from "../pg-helpers.js";
 
 const CALL_ID = "call_commit_nach_frist";
-const BELEGEN = Object.freeze({ callId: CALL_ID, tenantId: "tenant_cnf", weg: "elevenlabs", maxDauerS: 60, hoechstzahlKunde: 2 });
+const BELEGEN = Object.freeze({ callId: CALL_ID, tenantId: "tenant_cnf", weg: "elevenlabs", hoechstzahlKunde: 2 });
 const FREIGEBEN = "DELETE FROM leitungsplatz WHERE call_id = $1";
 const ZEITGRENZE_MS = 120_000;
 

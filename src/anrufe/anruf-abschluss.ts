@@ -59,7 +59,7 @@ export interface Ergebnisspeicher {
 }
 
 interface Anrufergebnis {
-  summary: string | null | undefined;
+  summary?: string | null | undefined;
   objectiveAchieved: boolean | null | undefined;
 }
 

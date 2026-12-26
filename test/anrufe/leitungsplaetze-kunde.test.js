@@ -236,10 +236,10 @@ test("Rennen: nehmen zwei Starts den letzten Kundenplatz gleichzeitig, bekommt g
 test("Entscheidung: die Kunden-Hoechstzahl meldet kunde_voll beim Pruefen und beim Belegen, ohne zu belegen", async () => {
   const plaetze = makeLeitungsplaetze();
   const anfrage = { tenantId: "t_kunde", weg: "telnyx", hoechstzahlKunde: 2 };
-  await plaetze.belegenAusgehend({ ...anfrage, callId: "call_a", maxDauerS: 300 });
-  await plaetze.belegenAusgehend({ ...anfrage, callId: "call_b", maxDauerS: 300 });
+  await plaetze.belegenAusgehend({ ...anfrage, callId: "call_a" });
+  await plaetze.belegenAusgehend({ ...anfrage, callId: "call_b" });
   assert.equal(await plaetze.pruefenAusgehend(anfrage), "kunde_voll");
-  assert.deepEqual(await plaetze.belegenAusgehend({ ...anfrage, callId: "call_c", maxDauerS: 300 }), {
+  assert.deepEqual(await plaetze.belegenAusgehend({ ...anfrage, callId: "call_c" }), {
     entscheidung: "kunde_voll",
   });
   assert.equal(await plaetze.pruefenAusgehend({ ...anfrage, tenantId: "t_anderer" }), "frei");

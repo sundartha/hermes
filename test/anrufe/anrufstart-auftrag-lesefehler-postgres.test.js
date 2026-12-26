@@ -61,7 +61,6 @@ const freieGates = [
 const leitungsplaetze = (vorpruefung) => ({
   pruefenAusgehend: async () => vorpruefung,
   belegenAusgehend: async () => ({ entscheidung: LEITUNGSPLATZ_ENTSCHEIDUNG.FREI }),
-  freigeben: () => {},
 });
 
 function routen({ store, attrappe, plaetze, protokoll, anrufstart }) {

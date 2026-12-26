@@ -661,7 +661,7 @@ async function startInboundNachlauf({ store, laufendeInboundPolls, pollConversat
 async function awaitAndPersistInboundElResult({ store, fetchConversationSoft, stimmenAnzahlFuer, pollMs, callId }) {
   const call = await store.leseCall(callId);
   const conversationId = call?.elevenlabsConversationId;
-  if (!conversationId || call.auswertung) return;
+  if (!conversationId) return;
   for (let versuch = 1; versuch <= EL_TERMINATION_RESULT_ATTEMPTS; versuch += 1) {
     const { conversation } = await fetchConversationSoft(conversationId, callId, EL_ABORT_PROVIDER_TIMEOUT_MS);
     const fertig = fertigesAnbieterErgebnis(conversation);

@@ -75,7 +75,7 @@ test("Belegen: antwortet die Datenbank nicht, lautet die Entscheidung Anbieter v
     await sql(SPERRE_NEHMEN_SQL);
     let ergebnis;
     try {
-      ergebnis = await frage("belegenAusgehend", { ...ANFRAGE, callId: "call_pg_entscheidung", maxDauerS: 600 });
+      ergebnis = await frage("belegenAusgehend", { ...ANFRAGE, callId: "call_pg_entscheidung" });
     } finally {
       await sql(SPERRE_GEBEN_SQL);
     }

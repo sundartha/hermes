@@ -137,7 +137,6 @@ const leitungsplaetzeMit = (entscheidung, aufrufe) => ({
     aufrufe.belegen.push(anfrage);
     return { entscheidung };
   },
-  freigeben: () => {},
 });
 
 async function postBeiVollerPlattform({
@@ -442,12 +441,11 @@ test("Wartender Anruf: Ende ohne Wahl und nach der Wartefrist tragen die Gruende
   assert.deepEqual(ergebnis.protokoll.abgerechnet, [anruf.id, anruf.id]);
 });
 
-test("Wartender Anruf: der Platz wird erst im Auftrag belegt, mit Dauer des Anrufs, und nur FREI zaehlt", async () => {
+test("Wartender Anruf: der Platz wird erst im Auftrag belegt, und nur FREI zaehlt", async () => {
   const { ergebnis, verbindung, anruf } = await wartenderAuftrag();
-  anruf.maxDurationS = 321;
   assert.equal(await verbindung.platz.belege(anruf), false);
   assert.deepEqual(ergebnis.protokoll.aufrufe.belegen, [
-    { tenantId: TENANT, weg: ANBIETER.ELEVENLABS, hoechstzahlKunde: AUSGEHEND_JE_KUNDE, callId: anruf.id, maxDauerS: 321 },
+    { tenantId: TENANT, weg: ANBIETER.ELEVENLABS, hoechstzahlKunde: AUSGEHEND_JE_KUNDE, callId: anruf.id },
   ]);
 });
 

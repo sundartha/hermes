@@ -5,7 +5,6 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { vorspannDiAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
 
-const MAX_DAUER_S = 30;
 const NUR_EIN_ANRUF = 1;
 const HTTP_OK = 200;
 
@@ -65,7 +64,7 @@ async function spieleAbbruchAb(adresse) {
   const call = speicher.createCall({ direction: "outbound", from: "+4930555000310", to: "+4915112349944", goal: "Test", tenantId: mandant, provider: "telnyx" });
   await speicher.persistCall(call.id);
   const anfrage = { tenantId: mandant, weg: ANBIETER.ELEVENLABS, hoechstzahlKunde: NUR_EIN_ANRUF };
-  const belegt = await leitungsplaetze.belegenAusgehend({ ...anfrage, callId: call.id, maxDauerS: MAX_DAUER_S });
+  const belegt = await leitungsplaetze.belegenAusgehend({ ...anfrage, callId: call.id });
   const vorAbbruch = await leitungsplaetze.pruefenAusgehend(anfrage);
   const koerper = await brichAb(await abbruchRoute({ speicher, mandant }), call.id);
   const nachAbbruch = await leitungsplaetze.pruefenAusgehend(anfrage);

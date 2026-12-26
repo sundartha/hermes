@@ -156,7 +156,6 @@ function gatesOhneAnrufzeile(echt) {
 const volleLeitungsplaetze = {
   pruefenAusgehend: async () => LEITUNGSPLATZ_ENTSCHEIDUNG.ANBIETER_VOLL,
   belegenAusgehend: async () => ({ entscheidung: LEITUNGSPLATZ_ENTSCHEIDUNG.ANBIETER_VOLL }),
-  freigeben: () => {},
 };
 
 async function postMitNichtErreichbarerWarteschlange(store) {

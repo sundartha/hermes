@@ -1,0 +1,116 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import * as arten from "../../scripts/last/arten.mjs";
+import { artJobs, fahreAblauf, ladeLasttest, NACHTS, VON_HAND } from "../helpers/lasttest-reihe.js";
+import { brichtAb, gruppe, workflow } from "../helpers/workflow-ausdruck.js";
+
+const VOLL = ["kurz", "last", "spitze", "stress", "dauer", "ausfall", "grenzen"];
+const NUTZT_GEHEIMNIS_ODER_VARIABLE = /\b(secrets|vars)\b/;
+
+const REIHEN = [
+  ["nacht", ["kurz", "last"]],
+  ["voll", VOLL],
+  ["kurz", ["kurz"]],
+  ...VOLL.slice(1).map((art) => [art, ["kurz", art]]),
+];
+
+for (const [was, erwartet] of REIHEN) {
+  test(`Lasttest: ein Start mit ${was} fährt nacheinander ${erwartet.join(", ")}`, async () => {
+    const { arten: gefahren, gleichzeitigMoeglich } = await fahreAblauf(VON_HAND(was));
+    assert.deepEqual(gefahren, erwartet);
+    assert.deepEqual(gleichzeitigMoeglich, [], "zwei Arten zugleich auf Staging verfälschen sich gegenseitig");
+  });
+}
+
+for (const ausgang of ["failure", "cancelled"]) {
+  test(`Lasttest: endet die kurze Probe mit ${ausgang}, startet keine weitere Art`, async () => {
+    const { arten: gefahren } = await fahreAblauf(VON_HAND("voll"), { ausgaenge: { kurz: ausgang } });
+    assert.deepEqual(gefahren, ["kurz"]);
+  });
+
+  test(`Lasttest: endet eine andere Art mit ${ausgang}, laufen die folgenden trotzdem`, async () => {
+    for (const art of VOLL.slice(1)) {
+      const { arten: gefahren } = await fahreAblauf(VON_HAND("voll"), { ausgaenge: { [art]: ausgang } });
+      assert.deepEqual(gefahren, VOLL, `nach ${art}`);
+    }
+  });
+}
+
+test("Lasttest: bricht jemand die Reihe von Hand ab, startet keine weitere Art", async () => {
+  const { arten: gefahren } = await fahreAblauf(VON_HAND("voll"), { vonHandAbgebrochenBei: "spitze" });
+  assert.deepEqual(gefahren, ["kurz", "last", "spitze"]);
+});
+
+for (const [start, lage] of [["von Hand", VON_HAND("vergleich")], ["nachts", NACHTS()]]) {
+  test(`Lasttest: beim Vergleich ${start} läuft nur der Vergleich und keine Art gegen Staging`, async () => {
+    assert.ok(artJobs(ladeLasttest()).length > 0, "der Ablauf kennt die Arten gegen Staging");
+    assert.deepEqual((await fahreAblauf(lage)).jobs, ["vergleich"]);
+  });
+}
+
+test("Lasttest: bei einer Reihe läuft der Vergleich nicht mit", async () => {
+  const { jobs, arten: gefahren } = await fahreAblauf(VON_HAND("nacht"));
+  assert.ok(gefahren.length > 0, "die Reihe läuft");
+  assert.ok(!jobs.includes("vergleich"), jobs.join(", "));
+});
+
+test("Lasttest: zur Wahl stehen genau der Vergleich, die Reihen nacht und voll und jede Art, die gegen Staging läuft", () => {
+  const { was } = ladeLasttest().on.workflow_dispatch.inputs;
+  assert.deepEqual(arten.STAGING_ARTEN, VOLL);
+  assert.deepEqual([...was.options].sort(), ["vergleich", "nacht", "voll", ...arten.STAGING_ARTEN].sort());
+  assert.equal(was.default, "vergleich");
+});
+
+for (const was of ["quatsch", "", "constructor"]) {
+  test(`Lasttest: eine unbekannte Auswahl ${JSON.stringify(was)} endet rot, und keine Art startet`, async () => {
+    const { arten: gefahren, ergebnisse } = await fahreAblauf(VON_HAND(was));
+    assert.ok(Object.values(ergebnisse).some(({ result }) => result === "failure"), JSON.stringify(ergebnisse));
+    assert.deepEqual(gefahren, []);
+  });
+}
+
+test("Lasttest: eine Reihe hält Staging als Ganzes belegt, kein Deploy und kein Bestand läuft dazwischen, und niemand bricht den anderen ab", () => {
+  const ablauf = ladeLasttest();
+  const belegungen = ["staging.yml", "bestand.yml"].flatMap((datei) => Object.values(workflow(datei).jobs)).map(({ concurrency }) => concurrency).filter(Boolean);
+  assert.ok(belegungen.length > 0, "Deploy und Bestand belegen Staging");
+  for (const [was] of REIHEN) {
+    const lage = VON_HAND(was);
+    assert.ok(ablauf.concurrency, "ohne Gruppe am ganzen Ablauf ist Staging zwischen zwei Arten frei");
+    for (const belegung of belegungen) assert.equal(gruppe(ablauf.concurrency, lage), gruppe(belegung, lage), was);
+    assert.equal(brichtAb(ablauf.concurrency, lage), false, was);
+  }
+  assert.equal(ablauf.concurrency.queue, "max", "ohne queue: max verdrängt der nächste Wartende den vorigen");
+});
+
+test("Lasttest: eine Reihe wartet nicht auf sich selbst", () => {
+  const ablauf = ladeLasttest();
+  assert.ok(artJobs(ablauf).length > 0, "der Ablauf kennt die Arten gegen Staging");
+  const lage = VON_HAND("voll");
+  for (const [name, { concurrency }] of Object.entries(ablauf.jobs)) {
+    if (concurrency) assert.notEqual(gruppe(concurrency, lage), gruppe(ablauf.concurrency, lage), `der Job ${name} wartet auf seinen eigenen Lauf`);
+  }
+});
+
+test("Lasttest: jede Art misst den Commit des Laufs, der Checkout nennt keinen anderen Stand", () => {
+  const jobs = artJobs(ladeLasttest());
+  assert.deepEqual(jobs.map(({ art }) => art), VOLL);
+  for (const { art, job } of jobs) {
+    const checkouts = job.steps.filter(({ uses }) => uses?.startsWith("actions/checkout@"));
+    assert.equal(checkouts.length, 1, art);
+    assert.deepEqual([checkouts[0].with?.ref, checkouts[0].with?.repository], [undefined, undefined], art);
+  }
+});
+
+test("Lasttest: Zugänge zu Staging sehen nur die Schritte der Arten, die ein eigenes Programm aus scripts/last starten", () => {
+  const { jobs, ...ablauf } = ladeLasttest();
+  const namen = artJobs({ jobs, ...ablauf }).map(({ name }) => name);
+  assert.ok(namen.length > 0, "der Ablauf kennt die Arten gegen Staging");
+  assert.doesNotMatch(JSON.stringify(ablauf), NUTZT_GEHEIMNIS_ODER_VARIABLE);
+  for (const [name, { steps, ...job }] of Object.entries(jobs)) {
+    assert.doesNotMatch(JSON.stringify(job), NUTZT_GEHEIMNIS_ODER_VARIABLE, name);
+    const mitZugang = steps.filter((schritt) => NUTZT_GEHEIMNIS_ODER_VARIABLE.test(JSON.stringify(schritt)));
+    if (!namen.includes(name)) assert.deepEqual(mitZugang, [], `${name} braucht keinen Zugang`);
+    for (const schritt of mitZugang) assert.match(schritt.run ?? "", /^node scripts\/last\//, `${name}: ${schritt.name}`);
+  }
+});

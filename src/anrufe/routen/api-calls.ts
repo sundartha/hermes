@@ -215,7 +215,7 @@ interface Bereiche {
 
 interface Leitungsplaetze {
   pruefenAusgehend: (anfrage: PlatzAnfrage) => Promise<string>;
-  belegenAusgehend: (anfrage: PlatzAnfrage & { callId: string; maxDauerS: number | undefined }) => Promise<{ entscheidung: string }>;
+  belegenAusgehend: (anfrage: PlatzAnfrage & { callId: string }) => Promise<{ entscheidung: string }>;
 }
 
 interface PlatzAnfrage {
@@ -499,7 +499,7 @@ async function claimCallRecord({
   const ergebnis = await store.beanspruecheAnruf({
     felder,
     tenantId: String(ctx.tenantId),
-    platz: { ...platzAnfrage(ctx), tenantId: String(ctx.tenantId), maxDauerS: ELEVENLABS_HOECHSTDAUER_S },
+    platz: { ...platzAnfrage(ctx), tenantId: String(ctx.tenantId) },
     wartet,
     pruefe,
     messung: { stoppeSperre, teil: vorlauf.teil },
@@ -727,7 +727,6 @@ async function belegePlatzFuer({ leitungsplaetze }: Werk, call: Anruf) {
   const { entscheidung } = await leitungsplaetze.belegenAusgehend({
     ...platzAnfrage(call),
     callId: call.id,
-    maxDauerS: call.maxDurationS ?? ELEVENLABS_HOECHSTDAUER_S,
   });
   return entscheidung === LEITUNGSPLATZ_ENTSCHEIDUNG.FREI;
 }

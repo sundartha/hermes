@@ -7,6 +7,7 @@ import * as arten from "../../scripts/last/arten.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { STAGING_TAKTE } from "../../tools/deploy-weg/takt.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
+import { artJobs, ladeLasttest } from "../helpers/lasttest-reihe.js";
 import { gestellterBestand } from "./bestand-welt.js";
 import { baueErsatz } from "./ersatz-attrappe.js";
 import { fuehreMitRenderAus } from "./staging-lauf.js";
@@ -28,6 +29,7 @@ const LAUFENDES_EREIGNIS_WARTEN_S = 20;
 const STRESS_RESERVE_MIN = 15;
 const STRESS_NACHSCHAU_MIN = 5;
 const AUSLAUF_MIN = 10;
+const GITHUB_HOECHSTENS_MIN = 360;
 const AUSLAUF_AUSFALL_MIN = 13;
 const FRIST_RESERVE_MIN = 3;
 const AUSLIEFERN_HOECHSTENS_S = (2 * STAGING_TAKTE.schutzgrenzeMs) / 1000;
@@ -246,6 +248,25 @@ test("A2 Workflow: die Frist fuer stress reicht fuer das Ausliefern von Ersatz-S
   const noetigS = AUSLIEFERN_HOECHSTENS_S + STRESS_STUFEN * stufeS + (STRESS_NACHSCHAU_MIN + STRESS_RESERVE_MIN) * SEKUNDEN_JE.m;
   assert.ok(fristFuer("stress") * SEKUNDEN_JE.m >= noetigS, `Frist ${fristFuer("stress")} min fuer ${AUSLIEFERN_HOECHSTENS_S} s Ausliefern, ${STRESS_STUFEN} Stufen zu je ${stufeS} s, ${STRESS_NACHSCHAU_MIN} min Nachschau und ${STRESS_RESERVE_MIN} min Reserve`);
 });
+
+async function noetigInDerReiheS(art) {
+  const profil = await kundenProfil(art);
+  const auslaufS = sekunden(profil.gracefulStop);
+  if (art === "stress") return AUSLIEFERN_HOECHSTENS_S + STRESS_STUFEN * (sekunden(profil.duration) + auslaufS) + (STRESS_NACHSCHAU_MIN + STRESS_RESERVE_MIN) * SEKUNDEN_JE.m;
+  const stufen = profil.stages ?? [{ duration: profil.duration }];
+  return AUSLIEFERN_HOECHSTENS_S + stufen.reduce((summe, { duration }) => summe + sekunden(duration), 0) + auslaufS + FRIST_RESERVE_MIN * SEKUNDEN_JE.m;
+}
+
+for (const art of ["kurz", "last", "spitze", "stress", "dauer", "ausfall", "grenzen"]) {
+  test(`Lasttest: die Frist des Jobs für ${art} reicht für Ausliefern, Last, Auslauf und Reserve und bleibt unter den 6 Stunden, die GitHub einem Job gibt`, async () => {
+    const eintrag = artJobs(ladeLasttest()).find((kandidat) => kandidat.art === art);
+    assert.ok(eintrag, `der Ablauf „Lasttest“ hat einen Job für ${art}`);
+    const frist = eintrag.job["timeout-minutes"];
+    const noetigS = await noetigInDerReiheS(art);
+    assert.ok(frist * SEKUNDEN_JE.m >= noetigS, `Frist ${frist} min für ${noetigS} s`);
+    assert.ok(frist < GITHUB_HOECHSTENS_MIN, `Frist ${frist} min`);
+  });
+}
 
 const ANRUF_FRISTEN = [...["kurz", "last", "spitze", "dauer", "stress", "grenzen", "vergleich"].map((art) => [art, ANRUF_FRIST_S]), ["ausfall", ANRUF_FRIST_AUSFALL_S]];
 

@@ -287,9 +287,8 @@ test("#8555: ein Anruf mit Status failed behält das Transkript nicht", { timeou
     { env: { ...ZUSAMMENFASSUNG_SCHEITERT_ENV, RETENTION_DAYS: "30" } },
     async ({ srv, el }) => {
       el.setzeAntwort(gespraech("failed", SERVER_ZEILEN));
-      await speicherBis(t, srv, hatBenachrichtigung);
-      const stand = await srv.leseSpeicher();
-      assert.deepEqual(texteIn(stand), []);
+      const stand = await speicherBis(t, srv, (bisher) => hatBenachrichtigung(bisher) && texteIn(bisher).length === 0);
+      assert.equal(anrufIn(stand).status, "failed");
     },
   );
 });

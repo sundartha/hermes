@@ -106,6 +106,8 @@ function merkeAbgeschlossen(abgeschlossen: Set<string>, callId: string): void {
 
 const endeGespeichert = (call: Anruf): boolean => call.status !== ANRUF_AKTIV && Boolean(call.endedAt);
 
+const meldetErgebnisSchritt = (call: Anruf): boolean => Boolean(call.auswertung) && call.status === "completed";
+
 function capacityDetail(reason: string | null | undefined): string | null {
   if (failureReasonBase(reason) !== AT_CAPACITY) return null;
   return String(reason).slice(AT_CAPACITY.length + 1);
@@ -242,14 +244,14 @@ const grundZu = (call: Anruf): string | null => (call.direction === "outbound" ?
 
 async function abbruchErgebnisSichern({ store, call }: { store: Speicher; call: Anruf }): Promise<void> {
   if (!anbieterAbbruchAus(call.failureReason)) return;
-  await ergebnisSchreiben(call.id, { summary: null, objectiveAchieved: false }, store);
+  await ergebnisSchreiben(call.id, { objectiveAchieved: false }, store);
 }
 
 async function reportUnfinishedCall({ store, config, call, mailer, audit, messaging, texts, metrics }: Abschlusskontext & {
   texts: Texte;
 }): Promise<void> {
   await abbruchErgebnisSichern({ store, call });
-  await store.purgeTranscript(call.id);
+  if (!call.auswertung) await store.purgeTranscript(call.id);
   const aktuell = await neuGelesen(store, call);
   const target = call.direction === "outbound" ? call.to : call.from;
   await notifySafely(store, {
@@ -280,7 +282,7 @@ function makeErgebnisErstellen({ store, deliverSummary }: { store: Speicher; del
     try {
       await deliverSummary(call, { texts: kundentext(call.language, (paket) => paket.postCall), kunde, belegt: true });
     } catch (err) {
-      console.error(`[summary] call=${callId}:`, fehlerText(err));
+      console.error(`[summary] Ergebnis erstellen fehlgeschlagen call=${callId}:`, fehlerText(err));
       if (!(await store.zusammenfassungVerbraucht?.(callId))) return;
     }
     await store.ergebnisSchliessen(call, AUSWERTUNG.NICHT_MOEGLICH);
@@ -367,7 +369,7 @@ export function makeCallFinish({
     const texts = kundentext(call.language, (paket) => paket.postCall);
     const abrechnungsfehler = await settleBilling(call).then(() => null, (grund: unknown) => ({ grund }));
     if (abrechnungsfehler) nachholliste?.merke({ callId: call.id });
-    if (!call.auswertung) await schliesseAb(call, texts, kunde);
+    if (!meldetErgebnisSchritt(call)) await schliesseAb(call, texts, kunde);
     if (abrechnungsfehler) throw abrechnungsfehler.grund;
   }
 

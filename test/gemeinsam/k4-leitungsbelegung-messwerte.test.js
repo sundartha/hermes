@@ -5,7 +5,7 @@ import { config } from "../../src/config.ts";
 import { leitungsplaetze, makeLeitungsplaetze, oeffneSpeicher } from "../../src/store.js";
 import { mitVerbindung } from ".././gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from ".././gemeinsam/test-rolle.js";
-import { legeLaufendenAnrufAn } from "../anrufe/laufender-anruf.js";
+import { beendeAnrufOhneLeitung, legeLaufendenAnrufAn } from "../anrufe/laufender-anruf.js";
 import { startEmpfaenger, warteAufExport } from ".././gemeinsam/otlp-empfaenger.js";
 import { pgSpeicherKonfiguration } from ".././gemeinsam/pg-start-umgebung.js";
 
@@ -17,10 +17,10 @@ const EXPORT_INTERVALL_MS = 50;
 const SEKUNDE_MS = 1000;
 const TELNYX_KAPAZITAET = 100;
 const ELEVENLABS_KAPAZITAET = 6;
-const ABLAUF_S = 600;
+const ZWOELF_MINUTEN_S = 720;
 const ZEITGRENZE_MS = 120_000;
 
-const anruf = (nummer, weg) => ({ callId: `call_geheim_${nummer}`, tenantId: "tenant_geheim", weg, maxDauerS: ABLAUF_S });
+const anruf = (nummer, weg) => ({ callId: `call_geheim_${nummer}`, tenantId: "tenant_geheim", weg });
 
 async function mitMessung(optionen, lauf) {
   const empfaenger = await startEmpfaenger();
@@ -99,7 +99,7 @@ test("K4-H2-1: belegte Plätze und Kapazität je Anbieter stehen aus der Datenba
     { anbieter: "telnyx", belegt: 3, kapazitaet: TELNYX_KAPAZITAET },
     { anbieter: "elevenlabs", belegt: 1, kapazitaet: ELEVENLABS_KAPAZITAET },
   ]);
-  await plaetze.freigeben("call_geheim_2");
+  await beendeAnrufOhneLeitung(sql, "call_geheim_2");
   await sql("UPDATE leitungsplatz SET ablauf_um = now() - interval '1 minute' WHERE call_id = $1", ["call_geheim_3"]);
   await pruefeBelegung(t, plaetze.belegung, { telnyx: 1, elevenlabs: 1 });
 });
@@ -109,7 +109,7 @@ test("K4-H2-4: der Speicher-Adapter meldet dieselben Werte, auch nach mehr als 1
   const plaetze = makeLeitungsplaetze({ jetztMs: () => jetztMs });
   await gefuellt(plaetze);
   await pruefeBelegung(t, plaetze.belegung, { telnyx: 3, elevenlabs: 1 });
-  jetztMs += (ABLAUF_S + 120 + 1) * SEKUNDE_MS;
+  jetztMs += (ZWOELF_MINUTEN_S + 1) * SEKUNDE_MS;
   await pruefeBelegung(t, plaetze.belegung, { telnyx: 3, elevenlabs: 1 });
 });
 
