@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { fuehreStagingLastlaufAus, meldeLauf } from "../../scripts/last/staging.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
+import { DATENBANK_ADRESSE, gestellterBestand } from "./bestand-welt.js";
 import { baueErsatz } from "./ersatz-attrappe.js";
 import { laufe as laufeGrenzen } from "./grenzen-welt.js";
 import { baueWelt } from "./render-neustart-welt.js";
@@ -28,6 +29,7 @@ const UMGEBUNG = Object.freeze({
   STAGING_ERSATZ_ZUGANG: ERSATZ_ZUGANG_TESTWERT,
   STAGING_ERSATZ_ADRESSE: ERSATZ,
   GITHUB_SHA: COMMIT,
+  STAGING_DATENBANK_URL: DATENBANK_ADRESSE,
   STAGING_METRIK_URL: METRIKEN,
   STAGING_METRIK_TOKEN: "metrik-token-nur-im-test",
 });
@@ -102,7 +104,7 @@ function welt(t, { art = "kurz", status = () => ({}), abschnitte = DREI_TAKTE, k
     stand.phase = "ende";
     return k6(stand);
   };
-  return { umgebung: { ...UMGEBUNG, ART: art }, abfrage, fuehreAus, k6Befehl: ["k6"], jetztMs: () => JETZT_MS, kerne: rechner.lies };
+  return { umgebung: { ...UMGEBUNG, ART: art }, abfrage, oeffneDatenbank: gestellterBestand(), fuehreAus, k6Befehl: ["k6"], jetztMs: () => JETZT_MS, kerne: rechner.lies };
 }
 
 function melde(lauf) {
