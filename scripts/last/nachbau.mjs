@@ -24,6 +24,7 @@ const WEB_QUELLE = fileURLToPath(new URL("./nachbau-web", import.meta.url));
 const CGROUP_V2 = "/sys/fs/cgroup/cgroup.controllers";
 const ERSTER_PORT = 20_000;
 const LETZTER_PORT = 32_000;
+const PORTS_JE_AUFBAU = 3;
 const PORT_BELEGT = "EADDRINUSE";
 const KENNUNG_BYTES = 6;
 const POSTGRES_FRIST_MS = 60_000;
@@ -32,6 +33,7 @@ const ERSATZ_FRIST_MS = 30_000;
 const ABFRAGE_FRIST_MS = 5000;
 const TAKT_MS = 500;
 const ABGLEICH_RUHE_MS = 10_000;
+export const STARTABGLEICH_FRIST_S = 900;
 const MS_JE_SEKUNDE = 1000;
 const EXIT_ROT = 1;
 const EXIT_SIGNAL_AB = 128;
@@ -39,6 +41,8 @@ const ABBRUCH_SIGNALE = ["SIGINT", "SIGTERM"];
 const ARGUMENTE_AB = 2;
 const JSON_EINRUECKUNG = 2;
 const DATENBANK = "hermes";
+const ABZUGLEICHEN_SQL = "SELECT count(*)::int AS nummern FROM number WHERE status = 'active' AND provider_agent_phone_number_id IS NOT NULL";
+const SCHREIBT_AN_NUMMERN_SQL = "SELECT count(*)::int AS schreibend FROM pg_locks WHERE relation = 'number'::regclass AND mode = 'RowExclusiveLock'";
 
 const fuehreAus = promisify(execFile);
 
@@ -57,23 +61,32 @@ async function leseStand(verzeichnis) {
   return { commit: stdout.trim(), nodeVersion: nodeVersion.trim() };
 }
 
-async function belegeFreienPort() {
-  for (;;) {
-    const server = createServer().listen(randomInt(ERSTER_PORT, LETZTER_PORT));
-    try {
-      await once(server, "listening");
-      return server;
-    } catch (fehler) {
-      if (fehler.code !== PORT_BELEGT) throw fehler;
-    }
+async function belegePort(port) {
+  const server = createServer().unref().listen(port);
+  try {
+    await once(server, "listening");
+    return server;
+  } catch (fehler) {
+    if (fehler.code !== PORT_BELEGT) throw fehler;
+    return undefined;
   }
 }
 
-async function zweiFreiePorts() {
-  const belegt = [await belegeFreienPort(), await belegeFreienPort()];
-  const ports = belegt.map((server) => server.address().port);
-  await Promise.all(belegt.map((server) => once(server.close(), "close")));
-  return ports;
+async function istFrei(port) {
+  const server = await belegePort(port);
+  if (server) await once(server.close(), "close");
+  return server !== undefined;
+}
+
+async function sperrePorts() {
+  for (;;) {
+    const block = ERSTER_PORT + PORTS_JE_AUFBAU * randomInt((LETZTER_PORT - ERSTER_PORT) / PORTS_JE_AUFBAU);
+    const [sperrPort, hermesPort, postgresPort] = Array.from({ length: PORTS_JE_AUFBAU }, (_leer, stelle) => block + stelle);
+    const portSperre = await belegePort(sperrPort);
+    if (!portSperre) continue;
+    if ((await istFrei(hermesPort)) && (await istFrei(postgresPort))) return { portSperre, hermesPort, postgresPort };
+    portSperre.close();
+  }
 }
 
 async function meldung(teil, was) {
@@ -109,6 +122,11 @@ export async function pruefeObAllesLaeuft(teile) {
   }
 }
 
+export async function leseZeile(datenbank, sql) {
+  const { rows } = await mitVerbindung(datenbank, (verbindung) => verbindung.query(sql));
+  return rows[0];
+}
+
 function legeDatenbankAn(postgres) {
   return mitVerbindung(postgres, async (verwaltung) => {
     await verwaltung.query(`CREATE ROLE ${DATENBANK} LOGIN NOSUPERUSER NOBYPASSRLS`);
@@ -140,11 +158,12 @@ async function hole(adresse, signal) {
   return text;
 }
 
-export async function baueAb({ kennung, ersatzServer }) {
+export async function baueAb({ kennung, ersatzServer, portSperre }) {
   try {
     await entferneContainer(kennung);
   } finally {
     await ersatzServer?.beende();
+    portSperre.close();
   }
 }
 
@@ -165,31 +184,34 @@ async function starteDatenbank({ kennung, container }, { port, abbild, ohneCpuGr
   return teil;
 }
 
-function pruefeAbgleichRuht(ersatz, signal) {
+async function pruefeAbgleichFertig({ ersatz, datenbank }, signal) {
+  const { nummern } = await leseZeile(datenbank, ABZUGLEICHEN_SQL);
   let bisher;
-  let seit;
+  let ruhigSeit;
   return async () => {
     const { nummernabfragen } = JSON.parse(await hole(`${ersatz}/status`, signal));
-    if (nummernabfragen !== bisher) {
+    const { schreibend } = await leseZeile(datenbank, SCHREIBT_AN_NUMMERN_SQL);
+    if (nummernabfragen !== bisher || schreibend > 0) {
       bisher = nummernabfragen;
-      seit = Date.now();
+      ruhigSeit = Date.now();
     }
-    if (Date.now() - seit < ABGLEICH_RUHE_MS) throw new Error(`der Abgleich der Nummern läuft noch, bisher ${nummernabfragen} Abfragen`);
+    if (nummernabfragen < nummern || Date.now() - ruhigSeit < ABGLEICH_RUHE_MS) {
+      throw new Error(`der Abgleich der Nummern ist nicht fertig: ${nummernabfragen} Abfragen für ${nummern} Nummern, ${schreibend} laufende Schreibvorgänge`);
+    }
   };
 }
 
-async function starteStand({ kennung, container, hermes, ersatz, commit, datenbankAlsHermes }, { verzeichnis, nodeVersion, ohneCpuGrenze, mailversand, startabgleichFristS, signal }) {
+async function starteStand({ kennung, container, hermes, ersatz, commit, datenbank, datenbankAlsHermes }, { verzeichnis, nodeVersion, ohneCpuGrenze, mailversand, startabgleichFristS, signal }) {
   const telnyxSchluessel = (await hole(`${ersatz}/ersatz/telnyx-schluessel`, signal)).trim();
   const umgebung = hermesEinstellungen({ hermes, ersatz, telnyxSchluessel, datenbank: datenbankAlsHermes, commit, webOrdner: WEB_ORDNER, mailversand });
   const teil = containerTeil("Hermes", container.hermes);
+  const abgleich = startabgleichFristS && { fristMs: startabgleichFristS * MS_JE_SEKUNDE, pruefe: await pruefeAbgleichFertig({ ersatz, datenbank }, signal), signal };
   await starteContainerTeil(teil, () => starteHermes({ kennung, verzeichnis, nodeVersion, webQuelle: WEB_QUELLE, umgebung, ohneCpuGrenze, signal }), {
     fristMs: HERMES_FRIST_MS,
     pruefe: () => hole(`${hermes}/healthz`, signal),
     signal,
   });
-  if (startabgleichFristS !== undefined) {
-    await warteBisBereit(teil, { fristMs: startabgleichFristS * MS_JE_SEKUNDE, pruefe: pruefeAbgleichRuht(ersatz, signal), signal });
-  }
+  if (abgleich) await warteBisBereit(teil, abgleich);
   return teil;
 }
 
@@ -197,10 +219,11 @@ export async function starteAufbau({ verzeichnis, abbild, ohneCpuGrenze = false,
   await pruefeRechner(signal);
   const stand = resolve(verzeichnis);
   const { commit, nodeVersion } = await leseStand(stand);
-  const [hermesPort, postgresPort] = await zweiFreiePorts();
+  const { portSperre, hermesPort, postgresPort } = await sperrePorts();
   const kennung = randomBytes(KENNUNG_BYTES).toString("hex");
   const grundlage = {
     kennung,
+    portSperre,
     commit,
     container: containerNamen(kennung),
     hermes: `http://127.0.0.1:${hermesPort}`,
@@ -216,7 +239,7 @@ export async function starteAufbau({ verzeichnis, abbild, ohneCpuGrenze = false,
     const hermesTeil = await starteStand({ ...grundlage, ersatz }, { verzeichnis: stand, nodeVersion, ohneCpuGrenze, mailversand, startabgleichFristS, signal });
     return { ...grundlage, ersatz, ersatzServer, teile: [postgresTeil, ersatzServer, hermesTeil] };
   } catch (fehler) {
-    await baueNachFehlerAb({ kennung, ersatzServer });
+    await baueNachFehlerAb({ kennung, ersatzServer, portSperre });
     throw fehler;
   }
 }

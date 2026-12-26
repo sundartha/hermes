@@ -9,7 +9,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
 import { neuerTempOrdner } from "../gemeinsam/temp-ordner.mjs";
 import { ROOT } from "../helpers.js";
-import { fuelleS1, gibJedemKundenEineNummer, leseInhalt } from "./bestand-fuellen.mjs";
+import { fuelleBestand, gibJedemKundenEineNummer, leseInhalt } from "./bestand-fuellen.mjs";
 import { artefakt } from "./github-artefakte.js";
 import { echtesDockerMitEingriff, ohneDocker } from "./nachbau-hilfe.js";
 import { commitMitStartbefehl, pruefeAufgeraeumt, pruefeGrundBeiSeite, standDesLaufs, vergleiche, weitererCommit } from "./vergleich-hilfe.js";
@@ -19,12 +19,16 @@ const RUNDEN = [1, 2, 3];
 const KUNDEN = 1000;
 const COMMIT_DES_ABBILDS = "0123456789abcdef0123456789abcdef01234567";
 const LINK = "https://github.com/sundartha/hermes/commit/";
-const FRIST_S = 60;
+const FRIST_S = 90;
 const LAST_BEGINNT = "/last-beginnt";
 const AUS_WELCHEM_HERMES = /^\/(?<commit>[0-9a-f]+)\/(?<port>\d+)(?<pfad>\/.*)$/;
 const NUMMER_AUS_DEM_ABBILD = /^\/v1\/convai\/phone-numbers\/(phnum_bestand_\d+)$/;
 const WEITERGELEITETE_KOEPFE = ["xi-api-key", "content-type"];
 const MIGRATION_UND_ALTER_SQL = "SELECT max(name) AS migration, now() - interval '3 days 2 hours' AS zeitpunkt FROM schema_migrations";
+const JEDE_KUNDENNUMMER_HAT_EINEN_BELEG_SQL = "UPDATE number SET el_inbound_trunk_belegt_at = now(), el_inbound_trunk_zugang_fp = 'beim Aufbau des Abbilds' WHERE provider_agent_phone_number_id IS NOT NULL";
+const EIN_BELEG_BRAUCHT_LANGE_SQL = `CREATE FUNCTION probe_langsam() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(25); RETURN NEW; END $$;
+  CREATE TRIGGER probe_langsam BEFORE UPDATE OF el_inbound_trunk_belegt_at ON number FOR EACH ROW WHEN (OLD.id = 'nummer-999') EXECUTE FUNCTION probe_langsam()`;
+const HERMES_GLEICHT_NIE_AB = `node -e "require('node:http').createServer((anfrage, antwort) => antwort.end('ok')).listen(process.env.PORT, '127.0.0.1')"`;
 const HERMES_GLEICHT_ENDLOS_AB = `node -e "
   require('node:http').createServer((anfrage, antwort) => antwort.end('ok')).listen(process.env.PORT, '127.0.0.1');
   setInterval(() => fetch(process.env.ELEVENLABS_API_BASE + '/v1/convai/phone-numbers/phnum_bestand_1').catch(() => undefined), 500);
@@ -36,8 +40,10 @@ async function legeBestandAn(t) {
   const aufbau = await starteAufbau({ verzeichnis: ROOT, ohneCpuGrenze: true });
   t.after(() => baueAb(aufbau));
   const { inhalt, migration, zeitpunkt } = await mitVerbindung(aufbau.datenbank, async (verbindung) => {
-    await fuelleS1(verbindung);
+    await fuelleBestand(verbindung);
     await gibJedemKundenEineNummer(verbindung);
+    await verbindung.query(JEDE_KUNDENNUMMER_HAT_EINEN_BELEG_SQL);
+    await verbindung.query(EIN_BELEG_BRAUCHT_LANGE_SQL);
     const { rows } = await verbindung.query(MIGRATION_UND_ALTER_SQL);
     return { inhalt: await leseInhalt(verbindung), ...rows[0] };
   });
@@ -105,6 +111,7 @@ test("Lasttest mit Bestand S1", { timeout: ZEITGRENZE_MS }, async (t) => {
 
     for (const commit of [alt, neu]) assert.deepEqual(beginn(1, commit).inhalt, inhalt, "die erste Last beginnt mit genau den Kunden und Anrufen des Abbilds");
     pruefeAbgleichVorDerLast(verlauf, [alt, neu]);
+    for (const commit of [alt, neu]) assert.equal(beginn(1, commit).nummernMitBeleg, 0, "vor der ersten Last hat Hermes das Ergebnis des Abgleichs für jede Nummer gespeichert");
 
     for (const runde of RUNDEN) {
       const [links, rechts] = [alt, neu].map((commit) => beginn(runde, commit).bestandskunden);
@@ -124,13 +131,15 @@ test("Lasttest mit Bestand S1", { timeout: ZEITGRENZE_MS }, async (t) => {
     pruefeAufgeraeumt(lauf, docker);
   });
 
-  await t.test("endet rot und nennt die Seite, wenn Hermes dort nicht aufhört, Nummern abzugleichen", async (t2) => {
-    const endlos = commitMitStartbefehl(repo, "gleicht endlos ab", HERMES_GLEICHT_ENDLOS_AB);
-    const docker = echtesDockerMitEingriff(t2);
-    const staende = [`--alt=${alt}`, `--neu=${endlos}`, "--bestand=S1", `--startabgleich-frist-s=${FRIST_S}`];
-    const lauf = await vergleiche(t2, { repo, staende, pfad: docker.pfad, github });
-    pruefeGrundBeiSeite(lauf, { seite: "neu", andere: "alt", grund: /Nummern/ });
-    assert.deepEqual(lauf.protokoll, [], "ohne fertigen Abgleich beginnt keine Last");
-    pruefeAufgeraeumt(lauf, docker);
-  });
+  for (const [fall, startbefehl] of Object.entries({ "nicht aufhört, Nummern abzugleichen": HERMES_GLEICHT_ENDLOS_AB, "keine einzige Nummer abgleicht": HERMES_GLEICHT_NIE_AB })) {
+    await t.test(`endet rot und nennt die Seite, wenn Hermes dort ${fall}`, async (t2) => {
+      const gestoert = commitMitStartbefehl(repo, fall, startbefehl);
+      const docker = echtesDockerMitEingriff(t2);
+      const staende = [`--alt=${alt}`, `--neu=${gestoert}`, "--bestand=S1", `--startabgleich-frist-s=${FRIST_S}`];
+      const lauf = await vergleiche(t2, { repo, staende, pfad: docker.pfad, github });
+      pruefeGrundBeiSeite(lauf, { seite: "neu", andere: "alt", grund: /Nummern/ });
+      assert.deepEqual(lauf.protokoll, [], "ohne fertigen Abgleich beginnt keine Last");
+      pruefeAufgeraeumt(lauf, docker);
+    });
+  }
 });
