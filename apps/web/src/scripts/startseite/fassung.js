@@ -1,4 +1,5 @@
 import { currentAnchor } from "../../lib/home-anchors.js";
+import "./handy/einrasten.js";
 import { halteSprungmarke } from "./sprungmarke.js";
 
 const module = {
