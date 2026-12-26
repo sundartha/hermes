@@ -4,12 +4,17 @@ import { legeAnrufAuf, type VoiceControl } from "./call-termination.ts";
 
 const LOG_TAG = "[auflegen]";
 const SPIEL_MS = MS_PER_SECOND;
+const ANFRAGEN_JE_VERSUCH = 2;
 const LIMIT = 50;
 const OFFEN_BIS_FEHLER = 5;
 const GRENZE_ERNEUT_MS = MS_PER_MINUTE;
 const VERDOPPLUNG = 2;
 
 export const AUFLEGEN_ERGEBNIS = Object.freeze({ ANGENOMMEN: "angenommen", BEENDET: "beendet", UNBEKANNT: "unbekannt" });
+
+export type Leitungsstand = { stand: "lebt" } | { stand: "beendet"; endeUm: string; status?: string } | { stand: "unbekannt"; status?: string };
+
+type Steuerung = VoiceControl & { texmlStand: (callSid: string) => Promise<Leitungsstand> };
 
 interface Vermerk {
   leitung: string;
@@ -39,9 +44,9 @@ export interface LeitungAuflegen {
 
 const text = (fehler: unknown) => String(Reflect.get(Object(fehler), "message"));
 
-export function makeLeitungAuflegen({ store, voiceControl, taktMs, erneutMs }: { store: LeitungAuflegenSpeicher; voiceControl: (provider: string | undefined) => VoiceControl; taktMs: number; erneutMs: number }): LeitungAuflegen {
+export function makeLeitungAuflegen({ store, voiceControl, taktMs, erneutMs }: { store: LeitungAuflegenSpeicher; voiceControl: (provider: string | undefined) => Steuerung; taktMs: number; erneutMs: number }): LeitungAuflegen {
   let empfaenger: ((ende: Leitungsende) => Promise<void>) | undefined;
-  const leaseMs = Math.max(taktMs, ANRUF_STEUERN_FRIST_MS + SPIEL_MS);
+  const leaseMs = Math.max(taktMs, ANFRAGEN_JE_VERSUCH * ANRUF_STEUERN_FRIST_MS + SPIEL_MS);
 
   async function befehl({ leitung, provider, weg }: Pick<Vermerk, "leitung" | "weg"> & { provider: string | null | undefined }) {
     const steuerung = voiceControl(provider ?? undefined);
@@ -50,6 +55,17 @@ export function makeLeitungAuflegen({ store, voiceControl, taktMs, erneutMs }: {
     const [ergebnis] = ergebnisse;
     if (ergebnis?.status === "rejected") throw ergebnis.reason;
     return ergebnis?.status === "fulfilled" ? ergebnis.value : undefined;
+  }
+
+  async function lautAbfrageBeendet({ leitung, weg, provider, callId }: Pick<Vermerk, "leitung" | "weg" | "provider" | "callId">): Promise<boolean> {
+    if (weg !== "texml") return false;
+    try {
+      const gemeldet = await voiceControl(provider ?? undefined).texmlStand(leitung);
+      return gemeldet.stand === "beendet" || (gemeldet.stand === "unbekannt" && gemeldet.status !== undefined);
+    } catch (grund) {
+      console.warn(`${LOG_TAG} Stand nach dem Auflegen nicht lesbar leitung=${leitung} call=${callId}: ${text(grund)}`);
+      return false;
+    }
   }
 
   async function versuch(vermerk: Pick<Vermerk, "leitung" | "weg" | "provider" | "callId" | "gewolltUm" | "versuche">): Promise<void> {
@@ -61,7 +77,8 @@ export function makeLeitungAuflegen({ store, voiceControl, taktMs, erneutMs }: {
     } catch (grund) {
       fehler = { grund };
     }
-    if (ergebnis === AUFLEGEN_ERGEBNIS.BEENDET || ergebnis === AUFLEGEN_ERGEBNIS.UNBEKANNT) {
+    const vomBefehlBestaetigt = ergebnis === AUFLEGEN_ERGEBNIS.BEENDET || ergebnis === AUFLEGEN_ERGEBNIS.UNBEKANNT;
+    if (vomBefehlBestaetigt || (await lautAbfrageBeendet(vermerk))) {
       if (ergebnis === AUFLEGEN_ERGEBNIS.UNBEKANNT) console.warn(`${LOG_TAG} Telnyx kennt die Leitung nicht, nichts mehr zu tun leitung=${leitung} call=${callId}`);
       try {
         await empfaenger?.({ leitung, weg: vermerk.weg, callId, endeUm: vermerk.gewolltUm });
