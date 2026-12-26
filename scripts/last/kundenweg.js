@@ -7,6 +7,7 @@ import { b64encode } from "k6/encoding";
 import { ANTEILE, niedrigsteKundenRate } from "./arten.mjs";
 import { ANRUFLISTE_TAKT_S, STATUS_TAKT_S, STUFEN } from "./bestand-stufen.mjs";
 import { belegZeile } from "./ergebnis.js";
+import { bestandAnzahl, bestandsnummerAn, waehleKunde } from "./kundenwahl.mjs";
 
 const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
@@ -140,18 +141,21 @@ export function leseKontingent(kunde, sitzung) {
   return stand.status === HTTP_OK ? lesJson(stand)?.quota : undefined;
 }
 
-function warteAufNummer(kunde, sitzung) {
+function warteAufNummer(kunde, sitzung, versuche) {
   const { konfig, hilfen } = kunde;
   const url = `${konfig.ziele[0]}/api/self-service/state`;
   let begrenzt = false;
-  for (let versuch = 1; versuch <= NUMMER_VERSUCHE; versuch += 1) {
+  let status;
+  for (let versuch = 1; versuch <= versuche; versuch += 1) {
     const stand = hilfen.senden({ route: "route_kontostand", methode: "GET", url, kopf: { Cookie: sitzung }, erwartet: [HTTP_OK, HTTP_VERBOTEN] });
     const nummer = aktiveNummer(stand);
     if (nummer) return nummer;
-    begrenzt ||= stand.status === HTTP_BEGRENZT;
-    if (versuch < NUMMER_VERSUCHE) sleep(NUMMER_TAKT_S);
+    status = stand.status;
+    begrenzt ||= status === HTTP_BEGRENZT;
+    if (versuch < versuche) sleep(NUMMER_TAKT_S);
   }
-  return fehler(kunde, "route_kontostand", begrenzt ? "kontostand_begrenzt" : "nummer_fehlt");
+  if (begrenzt) return fehler(kunde, "route_kontostand", "kontostand_begrenzt");
+  return fehler(kunde, "route_kontostand", status === HTTP_OK ? "nummer_fehlt" : `HTTP ${status}`);
 }
 
 function entdecke(kunde) {
@@ -396,7 +400,13 @@ function meldeAn(kunde, email) {
 export function neuerKunde(kunde, email) {
   const sitzung = meldeAn(kunde, email);
   if (!sitzung || !schliesseAboAb(kunde, sitzung)) return null;
-  const nummer = warteAufNummer(kunde, sitzung);
+  const nummer = warteAufNummer(kunde, sitzung, NUMMER_VERSUCHE);
+  return nummer ? { email, nummer, sitzung } : null;
+}
+
+function vorhandenerKunde(kunde, email) {
+  const sitzung = meldeAn(kunde, email);
+  const nummer = sitzung ? warteAufNummer(kunde, sitzung, 1) : null;
   return nummer ? { email, nummer, sitzung } : null;
 }
 
@@ -412,16 +422,19 @@ export function bestandEmail(index) {
   return `k6-bestand-${index}@last.invalid`;
 }
 
-function wirdAngerufen(iteration) {
-  return (iteration * ANTEILE.eingehendProzent) % PROZENT < ANTEILE.eingehendProzent;
+function wirdAngerufen(nummerInGruppe) {
+  return (nummerInGruppe * ANTEILE.eingehendProzent) % PROZENT < ANTEILE.eingehendProzent;
 }
 
 export function kundenweg(kunde) {
-  const neu = neuerKunde(kunde, ueblicheEmail(kunde));
-  if (!neu) return;
-  const token = holeToken(kunde, neu.email);
+  const { istNeu, nummerInGruppe, bestandsnummer } = waehleKunde(exec.scenario.iterationInTest, kunde.konfig.bestandskunden);
+  const { bestandskunden, neukunden } = kunde.hilfen.kundenwege;
+  (istNeu ? neukunden : bestandskunden).add(1);
+  const anrufer = istNeu ? neuerKunde(kunde, ueblicheEmail(kunde)) : vorhandenerKunde(kunde, bestandEmail(bestandsnummer));
+  if (!anrufer) return;
+  const token = holeToken(kunde, anrufer.email);
   if (!token) return;
-  if (wirdAngerufen(exec.scenario.iterationInTest)) lasseAnrufen(kunde, token, { nummer: neu.nummer, von: mobilnummer() });
+  if (wirdAngerufen(nummerInGruppe)) lasseAnrufen(kunde, token, { nummer: anrufer.nummer, von: mobilnummer() });
   else rufeAn(kunde, token, mobilnummer());
 }
 
@@ -446,9 +459,15 @@ function angelegterKunde(konfig) {
   return Math.floor(Math.random() * (hoechste + 1));
 }
 
+function besucherEmail(konfig) {
+  const anzahl = bestandAnzahl(konfig.bestandskunden);
+  if (anzahl > 0) return bestandEmail(bestandsnummerAn(konfig.bestandskunden, Math.floor(Math.random() * anzahl)));
+  return emailFuer(konfig.aufrufkennung, KUNDEN_SZENARIO, angelegterKunde(konfig));
+}
+
 export function webBesuch(kunde) {
   const { konfig, hilfen } = kunde;
-  const sitzung = meldeAn(kunde, emailFuer(konfig.aufrufkennung, KUNDEN_SZENARIO, angelegterKunde(konfig)));
+  const sitzung = meldeAn(kunde, besucherEmail(konfig));
   if (!sitzung) return;
   const ziel = konfig.ziele[0];
   const lies = (route, pfad, erwartet) => hilfen.senden({ route, methode: "GET", url: `${ziel}${pfad}`, kopf: { Cookie: sitzung }, erwartet });

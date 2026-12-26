@@ -122,6 +122,13 @@ export function waehleSzenarien(alle, namen) {
   return Object.fromEntries(Object.entries(alle).filter(([name]) => namen.includes(name)));
 }
 
+export function zaehleKundenwege(daten) {
+  return {
+    bestandskunden: messwert(daten, "kundenwege_bestandskunden", "count") ?? 0,
+    neukunden: messwert(daten, "kundenwege_neukunden", "count") ?? 0,
+  };
+}
+
 export function baueErgebnis(daten, liste = CI_ROUTEN) {
   return {
     anfragen: messwert(daten, "http_reqs", "count"),

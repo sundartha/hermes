@@ -23,7 +23,8 @@ export const RESTMINUTEN = Object.freeze({
 export const GRENZ_PLATZ_BEDARF = 60;
 export const KUNDEN_GRENZEN = Object.freeze(["stundenlimit", "ziel_limit", "gleichzeitig_limit", "minutes"]);
 
-export const ANTEILE = Object.freeze({ eingehendProzent: 20, rueckfrageProzent: 10, webBesucheJeKundeJe10Min: 1 });
+const NEUKUNDEN_PROZENT_ANNAHME_OHNE_NUTZUNGSDATEN = 5;
+export const ANTEILE = Object.freeze({ neukundenProzent: NEUKUNDEN_PROZENT_ANNAHME_OHNE_NUTZUNGSDATEN, eingehendProzent: 20, rueckfrageProzent: 10, webBesucheJeKundeJe10Min: 1 });
 
 const KUNDE = "kunde";
 const WEB = "web";
