@@ -13,17 +13,21 @@ const ZAEHLER = ["abgebrocheneTransaktionen", "deadlocks"];
 const ABLESUNGEN = 5;
 const HOECHSTENS_LAENGER_MS = 12_000;
 const UHR_SCHRITT_MS = 100;
+const CACHE_DATEI_VON_POSTGRES_BYTES = 200_000;
 const OFFEN_S = 1.2;
 const WARTENDE = "(SELECT count(*) FROM pg_locks WHERE NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database()))";
 const ALTER_DER_TRANSAKTION_S = "extract(epoch FROM clock_timestamp() - now())";
 const NOTBREMSE = Object.freeze({ timeout: 20_000 });
 const GRUENES_URTEIL = Object.freeze({ gruen: true, gruende: [] });
 
-const haengt = () => new Promise(() => {});
+const haengt = (stand, _weiter, bis = new Promise(() => {})) => {
+  stand.haenger.push(bis);
+  return bis;
+};
 const naechsteRunde = () => new Promise((weiter) => setImmediate(weiter));
 
 function messzugang(t, adresse, stoerung = {}) {
-  const stand = { unterwegs: 0, geoeffnet: 0, geschlossen: 0, abfragen: 0, adressen: new Set() };
+  const stand = { unterwegs: 0, haenger: [], geoeffnet: 0, geschlossen: 0, abfragen: 0, adressen: new Set() };
   const verbindungen = [];
   t.after(() => Promise.allSettled(verbindungen.map((verbindung) => verbindung.end())));
   let gezaehlt = false;
@@ -195,7 +199,10 @@ test("Lastlauf Datenbank: tote Zeilen zaehlen ueber alle Tabellen, und die Groes
   const nachher = await groesse();
   assert.deepEqual(toteZeilen, inJederAblesung(42));
   assert.equal(groesseBytes.messungen, ABLESUNGEN);
-  for (const wert of [groesseBytes.durchschnitt, groesseBytes.hoechst]) assert.ok(wert >= vorher && wert <= nachher, `${wert} liegt zwischen ${vorher} und ${nachher} Bytes`);
+  for (const wert of [groesseBytes.durchschnitt, groesseBytes.hoechst]) {
+    const [mindestens, hoechstens] = [vorher - CACHE_DATEI_VON_POSTGRES_BYTES, nachher + CACHE_DATEI_VON_POSTGRES_BYTES];
+    assert.ok(wert >= mindestens && wert <= hoechstens, `${wert} liegt zwischen ${mindestens} und ${hoechstens} Bytes`);
+  }
 });
 
 test("Lastlauf Datenbank: abgebrochene Transaktionen und Deadlocks zaehlen nur, wenn sie waehrend des Laufs geschehen, und stehen in der Tabelle als Fehler", async (t) => {
@@ -298,12 +305,12 @@ test("Lastlauf grenzen: ohne Datenbankadresse endet er mit seinem Urteil, und di
   assert.deepEqual(lauf.urteil, GRUENES_URTEIL);
 });
 
-const nachDerErsten = (stand, weiter) => (stand.abfragen > 1 ? haengt() : weiter());
+const nachDerErsten = (stand, weiter) => (stand.abfragen > 1 ? haengt(stand) : weiter());
 const HAENGER = [
   ["schon beim Verbinden", { oeffnen: haengt }, (datenbank) => nichtsGemessen(datenbank)],
   [
     "nach der ersten Ablesung ganz",
-    { abfrage: nachDerErsten, schliessen: haengt, oeffnen: (stand, weiter) => (stand.geoeffnet > 0 ? haengt() : weiter()) },
+    { abfrage: nachDerErsten, schliessen: haengt, oeffnen: (stand, weiter) => (stand.geoeffnet > 0 ? haengt(stand) : weiter()) },
     (datenbank) => {
       assert.deepEqual(datenbank.verbindungenOffen, { durchschnitt: 0, hoechst: 0, messungen: 1 });
       nichtsGemessen(datenbank, ZAEHLER);
@@ -312,29 +319,59 @@ const HAENGER = [
   ["nur beim Schliessen", { schliessen: haengt }, (datenbank) => assert.deepEqual(datenbank.deadlocks, { wert: 0 })],
 ];
 
+async function laufeMitHaenger(t, { stand, optionen }) {
+  let k6Fertig = false;
+  let lauf;
+  const k6 = () => {
+    k6Fertig = true;
+    return GRUEN;
+  };
+  const gestartet = laufe(t, { ...optionen, abschnitte: [], k6 }).then((ergebnis) => (lauf = ergebnis));
+  while (!k6Fertig && !t.signal.aborted) await naechsteRunde();
+  for (let vergangenMs = 0; lauf === undefined && !t.signal.aborted; ) {
+    if (vergangenMs < HOECHSTENS_LAENGER_MS && stand.haenger.length > 0) {
+      vergangenMs += UHR_SCHRITT_MS;
+      t.mock.timers.tick(UHR_SCHRITT_MS);
+    }
+    await naechsteRunde();
+  }
+  return gestartet;
+}
+
 for (const [name, stoerung, pruefe] of HAENGER) {
   test(`Lastlauf Datenbank: haengt die Datenbank ${name}, startet k6 trotzdem, und der Lauf endet hoechstens etwa 10 s nach k6 mit seinem Urteil`, NOTBREMSE, async (t) => {
     const adresse = await mitTabellen(t);
     if (!adresse) return;
     const { stand, optionen } = messzugang(t, adresse, stoerung);
-    const beruhigt = () => (stoerung.oeffnen === haengt ? ruhe() : optionen.beruhigt());
-    let k6Fertig = false;
-    let lauf;
-    const k6 = () => {
-      k6Fertig = true;
-      return GRUEN;
-    };
-    const gestartet = laufe(t, { ...optionen, beruhigt, abschnitte: [], k6 }).then((ergebnis) => (lauf = ergebnis));
-    while (!k6Fertig && !t.signal.aborted) await naechsteRunde();
-    for (let vergangenMs = 0; lauf === undefined && !t.signal.aborted; ) {
-      if (vergangenMs < HOECHSTENS_LAENGER_MS && stand.unterwegs > 0) {
-        vergangenMs += UHR_SCHRITT_MS;
-        t.mock.timers.tick(UHR_SCHRITT_MS);
-      }
-      await naechsteRunde();
-    }
-    await gestartet;
+    const beruhigt = stoerung.oeffnen === haengt ? ruhe : optionen.beruhigt;
+    const lauf = await laufeMitHaenger(t, { stand, optionen: { ...optionen, beruhigt } });
     pruefe(teil(lauf, "datenbank"));
     assert.deepEqual([lauf.urteil, lauf.code], [GRUENES_URTEIL, 0]);
   });
 }
+
+test("Lastlauf Datenbank: kommt eine Verbindung der Messung erst nach dem Lauf zustande, wird sie wieder geschlossen", NOTBREMSE, async (t) => {
+  const adresse = await mitTabellen(t);
+  if (!adresse) return;
+  let antworte;
+  const spaet = new Promise((weiter) => (antworte = weiter));
+  const oeffnen = (stand, weiter) => haengt(stand, weiter, spaet).then(weiter);
+  const { stand, optionen } = messzugang(t, adresse, { oeffnen });
+  nichtsGemessen(teil(await laufeMitHaenger(t, { stand, optionen: { ...optionen, beruhigt: ruhe } }), "datenbank"));
+  assert.equal(stand.geoeffnet, 0, "waehrend des Laufs kam keine Verbindung zustande");
+  antworte();
+  await optionen.beruhigt();
+  assert.ok(stand.geoeffnet > 0, "die Datenbank hat nach dem Lauf doch noch geantwortet");
+  assert.equal(stand.geschlossen, stand.geoeffnet, "keine Verbindung der Messung bleibt offen");
+});
+
+test("Lastlauf Datenbank: scheitert k6, meldet der Lauf dessen Fehler, und die Verbindung der Messung ist wieder geschlossen", async (t) => {
+  const adresse = await mitTabellen(t);
+  if (!adresse) return;
+  const { stand, optionen } = messzugang(t, adresse);
+  const k6 = () => Promise.reject(new Error("k6 abgebrochen"));
+  await assert.rejects(laufe(t, { ...optionen, k6 }), /k6 abgebrochen/);
+  await optionen.beruhigt();
+  assert.ok(stand.geoeffnet > 0, "waehrend k6 lief, wurde gemessen");
+  assert.equal(stand.geschlossen, stand.geoeffnet, "keine Verbindung der Messung bleibt offen");
+});
