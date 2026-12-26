@@ -13,6 +13,7 @@ const ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, sta
   VALUES ($1, $2, $3, 'outbound', 'completed', '+4930555000401', '+4915112345678', 'Bestand', '2026-01-01T00:00:00Z', 600, 'telnyx')`;
 
 const RUECKSETZEN = /pg_stat_statements_reset/;
+export const MESSUNG = /pg_stat_database/;
 export const statistikErlaubt = async () => ({ rows: [{ darf: true }] });
 
 export function gestellterBestand({ bereiche = [], notiere = () => {}, zaehlung, statistik = statistikErlaubt } = {}) {
@@ -23,6 +24,7 @@ export function gestellterBestand({ bereiche = [], notiere = () => {}, zaehlung,
     notiere(`geöffnet: ${adresse}`);
     return {
       abfrage: async (text) => {
+        if (MESSUNG.test(text)) throw new Error("der gestellte Bestand beantwortet keine Messung");
         const antwort = await statistik(text);
         if (RUECKSETZEN.test(text)) notiere("zurückgesetzt");
         return antwort;
