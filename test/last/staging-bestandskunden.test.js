@@ -10,6 +10,7 @@ import { laufeMitDateien } from "../../scripts/last/lauf.mjs";
 import { fuehreStagingLastlaufAus } from "../../scripts/last/staging.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { befuellteDatenbank, DATENBANK_ADRESSE, DATENBANK_KENNWORT, gestellterBestand, UNERREICHBARE_DATENBANK, verbunden } from "./bestand-welt.js";
+import { baueErsatz } from "./ersatz-attrappe.js";
 import { baueAbfrage as baueGrenzAbfrage, UMGEBUNG as UMGEBUNG_GRENZEN } from "./grenzen-welt.js";
 import { baueWelt, json, START_MS, UMGEBUNG as UMGEBUNG_AUSFALL } from "./render-neustart-welt.js";
 
@@ -19,7 +20,6 @@ const METRIK_ADRESSE = "https://metriken.example.invalid";
 const UMGEBUNG = Object.freeze({ ...UMGEBUNG_AUSFALL, STAGING_METRIK_URL: METRIK_ADRESSE, STAGING_METRIK_TOKEN: "metrik-token-nur-im-test" });
 const ERSATZ = UMGEBUNG.STAGING_ERSATZ_ADRESSE;
 const HTTP_WEITERLEITUNG = 302;
-const RUECKFRAGE_ANTEIL_PROZENT = 10;
 const MINUTEN_JE_STUFE = 3;
 const SPAETER_MS = 1_234_567;
 const BESTAND_EMAIL = /^k6-bestand-(\d+)@last\.invalid$/;
@@ -34,19 +34,18 @@ const GRUEN = Object.freeze({ fehlerquoteProzent: 0.1, verloreneAnrufe: 0, warte
 const WEGE = {
   [`${STAGING_ADRESSE}/intern/status`]: () => new Response("{}", { headers: { "x-hermes-anrufe": "attrappe" } }),
   [`${STAGING_ADRESSE}/auth/login`]: () => new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?state=s` } }),
-  [`${ERSATZ}/status`]: () => json({ cpu: 5, rueckfrageAnteil: RUECKFRAGE_ANTEIL_PROZENT, fehlerquote: 0 }),
-  [`${ERSATZ}/ersatz/pfade`]: () => json([{ dienst: "elevenlabs", methode: "POST", vorlage: "/ersatz/gespraechsdauer" }]),
   [`${METRIK_ADRESSE}/api/v1/query`]: () => json({ status: "success", data: { result: [{ value: [0, "0"] }] } }),
 };
-const sonst = async (adresse) => {
+const baueSonst = (ersatz) => async (adresse, optionen) => {
   const { origin, pathname } = new URL(adresse);
+  if (origin === ERSATZ) return ersatz.abfrage(adresse, optionen);
   return WEGE[`${origin}${pathname}`]();
 };
 
 const kundenwegeBei = (rate = 1) => ({ bestandskunden: rate * MINUTEN_JE_STUFE - 1, neukunden: 1 });
 
 function stagingLauf(t, art) {
-  const welt = baueWelt(t, { sonst });
+  const welt = baueWelt(t, { sonst: baueSonst(baueErsatz()) });
   const k6 = [];
   const fuehreAus = async (_befehl, konfiguration) => {
     k6.push(konfiguration);

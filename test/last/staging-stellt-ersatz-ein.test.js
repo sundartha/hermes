@@ -5,6 +5,7 @@ import { fuehreBestandAus } from "../../scripts/last/bestand.mjs";
 import { fuehreStagingLastlaufAus } from "../../scripts/last/staging.mjs";
 import { STAGING_ADRESSE, STAGING_DIENST } from "../../scripts/last/ziel.mjs";
 import { ERSATZ_ZUGANG_TESTWERT, RENDER_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { DATENBANK_ADRESSE, gestellterBestand } from "./bestand-welt.js";
 import { baueErsatz, kenntDenWegNicht, SETZEN_PFAD, WERTE_DER_LASTLAEUFE } from "./ersatz-attrappe.js";
 import { starteErsatz, ZUGANGS_KOPF } from "./ersatz-starten.js";
 import { UMGEBUNG as UMGEBUNG_GRENZEN, WIRKSAM, ZWEI_INSTANZEN } from "./grenzen-welt.js";
@@ -17,7 +18,7 @@ const HTTP_UNAUTHORIZED = 401;
 const HTTP_SERVERFEHLER = 500;
 const VOM_LETZTEN_LAUF = Object.freeze({ fehlerquote: 2, rueckfrageAnteil: 0, gespraechMs: 2000 });
 const ARTEN = [undefined, "kurz", "last", "spitze", "dauer", "stress", "ausfall", "grenzen"];
-const UMGEBUNG = Object.freeze({ ...UMGEBUNG_GRENZEN, RENDER_API_KEY: RENDER_SCHLUESSEL_BEISPIEL, RENDER_API_URL: RENDER });
+const UMGEBUNG = Object.freeze({ ...UMGEBUNG_GRENZEN, RENDER_API_KEY: RENDER_SCHLUESSEL_BEISPIEL, RENDER_API_URL: RENDER, STAGING_DATENBANK_URL: DATENBANK_ADRESSE });
 const K6_GESTARTET = new Error("k6 gestartet");
 const UHR = { jetzt: () => 0, warten: () => new Promise((weiter) => setImmediate(weiter)) };
 
@@ -57,7 +58,7 @@ async function starteLauf(t, { art, ersatz, staging = {}, beiK6 = () => {} }) {
     await beiK6();
     throw K6_GESTARTET;
   };
-  const fehler = await fuehreStagingLastlaufAus({ umgebung: { ...UMGEBUNG, ART: art }, abfrage: baueStaging({ ersatz, ...staging }), fuehreAus, uhr: UHR }).then(
+  const fehler = await fuehreStagingLastlaufAus({ umgebung: { ...UMGEBUNG, ART: art }, abfrage: baueStaging({ ersatz, ...staging }), oeffneDatenbank: gestellterBestand(), fuehreAus, uhr: UHR }).then(
     () => assert.fail("der Lauf endet spaetestens beim Start von k6"),
     (grund) => grund,
   );
