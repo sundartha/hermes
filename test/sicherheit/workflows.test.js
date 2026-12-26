@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { parse } from "yaml";
 
 const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const AKTIONEN = ".github/actions";
@@ -34,6 +35,11 @@ function treffer(muster, verboten) {
   return funde;
 }
 
+function schritteIn(text) {
+  const { jobs = {}, runs = {} } = parse(text);
+  return [...Object.values(jobs), runs].flatMap(({ steps = [] }) => steps);
+}
+
 test("SG-18 Workflow mit pull_request_target wird abgelehnt: kein Workflow nutzt ihn, PR-Workflows lesen keine Geheimnisse", () => {
   const mitTarget = dateien().filter(({ text }) => text.includes("pull_request_target"));
   assert.deepEqual(mitTarget.map(({ pfad }) => pfad), []);
@@ -47,4 +53,14 @@ test("SG-20 Action mit Tag statt Commit-SHA wird abgelehnt: jede fremde Action i
 
 test("SG-15 neues Paket mit Install-Skript wird in der CI gestoppt: jede Installation läuft ohne Paket-Skripte", () => {
   assert.deepEqual(treffer(NPM_INSTALL, (zeile) => !OHNE_SKRIPTE.test(zeile)), []);
+});
+
+test("Checkout mit gespeichertem Token wird abgelehnt: jeder Checkout setzt persist-credentials: false, sonst liest jeder spätere Schritt das Token aus .git", () => {
+  const checkouts = dateien().flatMap(({ pfad, text }) =>
+    schritteIn(text)
+      .filter(({ uses = "" }) => uses.startsWith("actions/checkout@"))
+      .map((schritt) => ({ ort: `${pfad}: ${schritt.name}`, behaelt: schritt.with?.["persist-credentials"] })),
+  );
+  assert.ok(checkouts.length > 0, "Kein Checkout gefunden, die Prüfung wäre leer");
+  assert.deepEqual(checkouts.filter(({ behaelt }) => behaelt !== false).map(({ ort }) => ort), []);
 });

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { parse } from "yaml";
 
@@ -77,18 +77,18 @@ const AKTIONEN = [
   {
     aktion: CHROMIUM,
     archiv: "chrome-for-testing-zip/chrome-headless-shell-linux64.zip",
-    packen(ordner, ziel) {
+    packen(ordner, ziel, inhalt) {
       mkdirSync(join(ordner, "chrome-headless-shell-linux64"), { recursive: true });
-      writeFileSync(join(ordner, "chrome-headless-shell-linux64/chrome-headless-shell"), "chrome\n");
+      writeFileSync(join(ordner, "chrome-headless-shell-linux64/chrome-headless-shell"), inhalt);
       execFileSync("zip", ["-q", "-r", ziel, "chrome-headless-shell-linux64"], { cwd: ordner });
     },
   },
   {
     aktion: FFMPEG,
     archiv: `ffmpeg-archiv/ffmpeg-${VERSION}-amd64-static.tar.xz`,
-    packen(ordner, ziel) {
+    packen(ordner, ziel, inhalt) {
       mkdirSync(join(ordner, `ffmpeg-${VERSION}-amd64-static`), { recursive: true });
-      writeFileSync(join(ordner, `ffmpeg-${VERSION}-amd64-static/ffmpeg`), "ffmpeg\n");
+      writeFileSync(join(ordner, `ffmpeg-${VERSION}-amd64-static/ffmpeg`), inhalt);
       execFileSync("tar", ["-cJf", ziel, "-C", ordner, `ffmpeg-${VERSION}-amd64-static`]);
     },
   },
@@ -101,20 +101,28 @@ function ladeschritt(aktion) {
   return treffer[0];
 }
 
-async function ladeschrittAusfuehren({ aktion, archiv, packen }, { imZwischenspeicher }) {
+function curlAttrappe(markierung, geladen) {
+  const liefern = geladen === undefined ? "exit 22" : `cp "${geladen}" "$ziel"`;
+  return `#!/usr/bin/env bash\ntouch "${markierung}"\nwhile [ $# -gt 0 ]; do\n  if [ "$1" = "-o" ]; then ziel="$2"; fi\n  shift\ndone\n${liefern}\n`;
+}
+
+async function ladeschrittAusfuehren({ aktion, archiv, packen }, { imZwischenspeicher, imNetz }) {
   const ordner = mkdtempSync(join(tmpdir(), "zwischenspeicher-"));
   try {
+    const archive = {};
+    for (const art of ["echt", "veraendert"]) {
+      archive[art] = join(ordner, `${art}-${basename(archiv)}`);
+      packen(join(ordner, `quelle-${art}`), archive[art], `${art}\n`);
+    }
     const temp = join(ordner, "runner-temp");
-    const ziel = join(temp, archiv);
-    mkdirSync(dirname(ziel), { recursive: true });
-    packen(join(ordner, "quelle"), ziel);
-    const sha256 = createHash("sha256").update(readFileSync(ziel)).digest("hex");
-    if (!imZwischenspeicher) rmSync(ziel);
+    mkdirSync(dirname(join(temp, archiv)), { recursive: true });
+    if (imZwischenspeicher) copyFileSync(archive[imZwischenspeicher], join(temp, archiv));
     const stubs = join(ordner, "bin");
     const markierung = join(ordner, "curl-aufgerufen");
     mkdirSync(stubs);
-    writeFileSync(join(stubs, "curl"), `#!/bin/sh\necho "$@" > "${markierung}"\nexit 1\n`);
+    writeFileSync(join(stubs, "curl"), curlAttrappe(markierung, archive[imNetz]));
     chmodSync(join(stubs, "curl"), 0o755);
+    const sha256 = createHash("sha256").update(readFileSync(archive.echt)).digest("hex");
     const schritt = ladeschritt(aktion);
     const umgebung = runnerUmgebung({
       ...umgebungVon(schritt, { steps: { fest: { outputs: { version: VERSION, sha256 } } } }),
@@ -124,23 +132,25 @@ async function ladeschrittAusfuehren({ aktion, archiv, packen }, { imZwischenspe
       GITHUB_ENV: join(ordner, "github-env"),
     });
     const { status, ausgabe } = await bashSchritt(schritt, { cwd: ordner, umgebung });
-    return { status, ausgabe, curl: existsSync(markierung) };
+    return { gruen: status === 0, ausgabe, curl: existsSync(markierung) };
   } finally {
     rmSync(ordner, { recursive: true, force: true });
   }
 }
 
-test("Liegt das Archiv mit passender Prüfsumme schon im Zwischenspeicher, lädt die Aktion nichts aus dem Netz und endet grün", async () => {
-  for (const eintrag of AKTIONEN) {
-    const { status, ausgabe, curl } = await ladeschrittAusfuehren(eintrag, { imZwischenspeicher: true });
-    assert.equal(curl, false, `${eintrag.aktion} ruft bei einem Treffer im Zwischenspeicher curl nicht auf`);
-    assert.equal(status, 0, `${eintrag.aktion} endet bei einem Treffer im Zwischenspeicher grün: ${ausgabe}`);
-  }
-});
+const LADEFAELLE = [
+  ["Liegt das echte Archiv im Zwischenspeicher, wird nichts geladen und der Schritt ist grün", { imZwischenspeicher: "echt" }, { gruen: true, curl: false }],
+  ["Fehlt das Archiv im Zwischenspeicher, wird es geladen und der Schritt ist grün", { imNetz: "echt" }, { gruen: true, curl: true }],
+  ["Liegt ein verändertes Archiv mit falscher Prüfsumme im Zwischenspeicher, ist der Schritt rot", { imZwischenspeicher: "veraendert" }, { gruen: false, curl: false }],
+  ["Kommt ein verändertes Archiv mit falscher Prüfsumme aus dem Netz, ist der Schritt rot", { imNetz: "veraendert" }, { gruen: false, curl: true }],
+  ["Scheitert der Download, ist der Schritt rot", {}, { gruen: false, curl: true }],
+];
 
-test("Fehlt das Archiv im Zwischenspeicher, lädt die Aktion es mit curl", async () => {
-  for (const eintrag of AKTIONEN) {
-    const { curl } = await ladeschrittAusfuehren(eintrag, { imZwischenspeicher: false });
-    assert.equal(curl, true, `${eintrag.aktion} lädt das fehlende Archiv mit curl`);
+for (const eintrag of AKTIONEN) {
+  for (const [name, lage, erwartet] of LADEFAELLE) {
+    test(`${basename(eintrag.aktion)}: ${name}`, async () => {
+      const { ausgabe, ...ergebnis } = await ladeschrittAusfuehren(eintrag, lage);
+      assert.deepEqual(ergebnis, erwartet, ausgabe);
+    });
   }
-});
+}

@@ -616,7 +616,7 @@ test(
 );
 
 test(
-  "ERSATZ-BESCHREIBUNG-4: exa antwortet auf jedem Weg so, wie die Beschreibung von Exa es sagt",
+  "ERSATZ-BESCHREIBUNG-4: exa antwortet auf jedem Weg so, wie die Beschreibung von Exa es sagt, und liefert mindestens einen für Hermes lesbaren Treffer",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     const ersatz = await starteErsatz(t);
@@ -625,6 +625,13 @@ test(
       befunde,
       [],
       `Abweichungen von der Beschreibung:\n${beschreibeBefunde(befunde)}`,
+    );
+    const antwort = await AUFRUFE["POST /search"](ersatz);
+    const { results } = await antwort.json();
+    const lesbar = results.filter((eintrag) => eintrag.title && eintrag.highlights?.[0]);
+    assert.ok(
+      lesbar.length > 0,
+      `Hermes liest title und highlights[0], kein Treffer hat beides: ${JSON.stringify(results)}`,
     );
   },
 );
