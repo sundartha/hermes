@@ -2,7 +2,7 @@ import { env } from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { renderKonto, renderZugang } from "../../tools/deploy-weg/netz.mjs";
-import { LASTMODUS_ARTEN } from "./arten.mjs";
+import { STAGING_ARTEN } from "./arten.mjs";
 import { lastmodusAmDienst, normalmodusAmDienst } from "./soll.mjs";
 import { antwortText, leseRenderDienst, leseRenderZugang, pruefeAutoDeployAus, renderNichtLesbar } from "./wechsel.mjs";
 import { abbruch, pruefeUmstellZiel, STAGING_DIENST, STAGING_GRUPPEN } from "./ziel.mjs";
@@ -19,7 +19,7 @@ const AUFRUF = "Aufruf: ART=<art> node scripts/last/modus.mjs last oder node scr
 function leseSoll(modus, art) {
   if (modus === NORMAL) return normalmodusAmDienst();
   if (modus !== LAST) abbruch("modus_unbekannt", AUFRUF);
-  if (!LASTMODUS_ARTEN.includes(art)) abbruch("art_unbekannt", `ART muss eine dieser Arten sein: ${LASTMODUS_ARTEN.join(", ")}.`);
+  if (!STAGING_ARTEN.includes(art)) abbruch("art_unbekannt", `ART muss eine dieser Arten sein: ${STAGING_ARTEN.join(", ")}.`);
   return lastmodusAmDienst(art);
 }
 
