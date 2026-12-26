@@ -426,12 +426,13 @@ function anrufStatusMethoden({ wache, attachActiveCallRow, attachActiveCallImMan
     transkriptGeschlossen: (callId) => anrufe.transkriptGeschlossen(callId),
     zusammenfassungBelegen: (callId) => anrufe.zusammenfassungBelegen(callId),
     zusammenfassungVerbraucht: (callId) => anrufe.zusammenfassungVerbraucht(callId),
-    zusammenfassungAbschliessen: (callId, { summary, objectiveAchieved, result, actionItems }) =>
+    zusammenfassungAbschliessen: (callId, { summary, objectiveAchieved, result, actionItems, imPosteingang }) =>
       anrufe.zusammenfassungAbschliessen(callId, {
         summary: summary ?? null,
         objectiveAchieved: serializeObjective(objectiveAchieved),
         result: result ? JSON.stringify(result) : null,
         actionItems,
+        imPosteingang,
       }),
     ergebnisBeanspruchen: (call, bis) => anrufe.ergebnisBeanspruchen(call, bis),
     ergebnisVerschieben: (call, faelligAt) => anrufe.ergebnisVerschieben(call, faelligAt),
@@ -461,9 +462,9 @@ function anrufStatusMethoden({ wache, attachActiveCallRow, attachActiveCallImMan
     recordWebhookAnchors: (callId, anchors) => anrufe.recordWebhookAnchors(callId, anchors),
     markInboxEntry: (callId, qualifies) => anrufe.markInboxEntry(callId, qualifies),
     async takeInboxEntries(tenantId, options) {
-      const { actionItems } = await posteingang.mandantLesen(tenantId);
+      const aufgaben = await posteingang.aufgabenLesen(tenantId);
       const offeneTexte = (callId) =>
-        actionItems
+        aufgaben
           .filter((punkt) => punkt.callId === callId && !punkt.done)
           .reverse()
           .map((punkt) => punkt.text);
@@ -553,7 +554,6 @@ const RUECKFRAGE_SPALTEN = Object.freeze({
   gespraechszuege: Object.freeze([["caller_turns", "callerTurns"]]),
   suchprotokoll: Object.freeze([["lookup_log", "lookupLog", JSON_SPALTE]]),
   uebergabeRueckfall: Object.freeze([["el_fallback_at", "elFallbackAt"]]),
-  nachlaufBeginn: Object.freeze([["el_nachlauf_started_at", "elNachlaufStartedAt"]]),
 });
 
 function rueckfrageAufZeile({ anrufZeileAendern }, spalten, op) {
@@ -824,13 +824,13 @@ function verwaltungMethoden({ wache, schreibvorgaenge, runner, anrufe, anrufExpo
     zaehleAnrufeSeit: (tenantId, seitIso) => anrufExport.zaehleSeit(tenantId, seitIso),
     async exportTenantDataGelesen(tenantId, { anrufe, bericht } = {}) {
       if (bericht) return { calls: await anrufExport.berichte() };
-      const gelesen = anrufe ? await anrufExport.neueste(tenantId, anrufe) : await anrufExport.lies(tenantId);
-      const { actionItems, notifications } = await posteingang.mandantLesen(tenantId);
-      const callIds = new Set(gelesen.map((call) => call.id));
+      const { calls, actionItems } = anrufe ? await anrufExport.neueste(tenantId, anrufe) : await anrufExport.lies(tenantId);
+      const notifications = await posteingang.meldungenLesen(tenantId);
+      const callIds = new Set(calls.map((call) => call.id));
       return {
         tenantId,
         exportedAt: jetztDatum().toISOString(),
-        calls: gelesen,
+        calls,
         actionItems: actionItems.filter((punkt) => callIds.has(punkt.callId)),
         notifications: notifications.filter((meldung) => callIds.has(meldung.callId)),
       };
@@ -929,11 +929,10 @@ function brueckenZustandFelder(zeile) {
   return {
     elBoundAt: isoZeitpunktOderNull(zeile.el_bound_at),
     elFallbackAt: isoZeitpunktOderNull(zeile.el_fallback_at),
-    elNachlaufStartedAt: isoZeitpunktOderNull(zeile.el_nachlauf_started_at),
   };
 }
 function brueckenZustandWerte(call) {
-  return [call.elBoundAt ?? null, call.elFallbackAt ?? null, call.elNachlaufStartedAt ?? null];
+  return [call.elBoundAt ?? null, call.elFallbackAt ?? null];
 }
 function brueckenKennungFelder(zeile) {
   return {
@@ -989,7 +988,6 @@ function brueckenZustandMutatoren({ wache, bindungSchreiben, anlegenGescheitert,
     return ergebnis ?? op({ calls: [] }, callId, nowIso);
   };
   const rueckfall = nachgefuehrt(wache, markiere(RUECKFRAGE_SPALTEN.uebergabeRueckfall, ops.markInboundElFallback));
-  const nachlauf = nachgefuehrt(wache, markiere(RUECKFRAGE_SPALTEN.nachlaufBeginn, ops.markInboundElNachlaufStarted));
   return {
     bindInboundElConversation(callId, bindung) {
       if (bindung.stand?.id !== callId) return { call: null, changed: false, bound: false };
@@ -1001,7 +999,6 @@ function brueckenZustandMutatoren({ wache, bindungSchreiben, anlegenGescheitert,
       return { ...ergebnis, dauerhaft: dauerhaft.then((wert) => (wache.nachfuehren(ergebnis.call), wert)) };
     },
     markInboundElFallback: rueckfall,
-    markInboundElNachlaufStarted: nachlauf,
   };
 }
 function anrufStammFelder(zeile) {
@@ -1259,11 +1256,11 @@ async function schreibeAnrufZeile(client, tenantId, call) {
           callee_confirmed_timezone_at, sip_call_id, opening_line, opening_line_sha256,
           lookup_log, callee_is_owner, inbox_entry_at, inbox_seen_at,
           from_actual_e164, from_source, cost_profile,
-          el_detector_counts, webhook_anchors, el_bound_at, el_fallback_at, el_nachlauf_started_at,
+          el_detector_counts, webhook_anchors, el_bound_at, el_fallback_at,
           caller_is_owner, bridged_at, el_call_control_id, instanz,
           no_speech_streak, consult_polled_at_ms, language_explicit,
           recipient_name)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50,$51,$52,$53,$54,$55,$56,$57,$58,$59,$60,$61,$62,$63,$64,$65,$66,$67)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50,$51,$52,$53,$54,$55,$56,$57,$58,$59,$60,$61,$62,$63,$64,$65,$66)
        ON CONFLICT (id) DO NOTHING RETURNING status`,
       callRowValues(call, tenantId),
     );

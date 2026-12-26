@@ -4,6 +4,7 @@ import { seedState, seedCall, DOMESTIC_TEST_NUMBER, seedLaufenderAnruf } from ".
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
+import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { starteGelingendesZusammenfassungsModell } from "../helpers/zusammenfassungs-modell.js";
 
 const FRISTEN_TAKT_MS = 40;
@@ -81,7 +82,10 @@ async function mitAnruf({ calls, actionItems = [], env = {} }, pruefe) {
 test("3395-R1-1: Ende eines gefuehrten Anrufs meldet Zusammenfassung als Hinweis, keine SMS, bucht einmal", { timeout: ZEITGRENZE_MS }, async (t) => {
   const modell = await starteGelingendesZusammenfassungsModell("Termin steht.");
   geoeffnet.push(() => modell.close());
-  await mitAnruf({ calls: [beendeterAnruf("ende_ok")], env: { ANTHROPIC_BASE_URL: modell.url } }, async (srv, telnyx) => {
+  const calls = [mitGespraech(beendeterAnruf("ende_ok"))];
+  const gespraeche = await starteFertigeGespraeche(calls);
+  t.after(() => gespraeche.close());
+  await mitAnruf({ calls, env: { ...gespraeche.env, ANTHROPIC_BASE_URL: modell.url } }, async (srv, telnyx) => {
     assert.equal((await meldeStatus(srv, "ende_ok", "completed")).status, HTTP_OK);
     await hinweiseBis(t, srv, (hinweise) => hinweise.length > 0);
     const hinweis = (await hinweiseVon(srv)).find((n) => n.title === "Neue Call Summary");

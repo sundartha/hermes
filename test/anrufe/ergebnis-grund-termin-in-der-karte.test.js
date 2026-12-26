@@ -6,6 +6,7 @@ import { maskRestrictedText } from "../../src/restricted-data.ts";
 import { makeJsonMessage, text, toolUse } from "../anthropic-sse-fixtures.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { ausgelieferteWidgets } from "../gemeinsam/hilfe-7235-widgets.js";
 import { ergebniszeileDerKarte } from "../helpers/anrufkarte-ergebniszeile.js";
 import { mcpPost, readToolResult, seedCall, seedState, toolCall, seedLaufenderAnruf } from "../helpers.js";
@@ -124,22 +125,24 @@ function antworteWieModell({ body, res }) {
 }
 
 let modell;
+let gespraeche;
 let srv;
 let stand;
 const WIDGETS = await ausgelieferteWidgets();
 
 before(async (t) => {
   modell = await starteAnbieterServer((anfrage) => antworteWieModell(anfrage));
-  const mailbox = seedLaufenderAnruf({
+  const mailbox = mitGespraech(seedLaufenderAnruf({
     id: MAILBOX_ANRUF,
     goal: "Termin vereinbaren.",
     direction: "outbound",
     language: "de",
     to: ZIEL,
     transcript: AUF_BAND,
-  });
+  }));
+  gespraeche = await starteFertigeGespraeche([mailbox]);
   srv = await starteHermesAufPglite({
-    env: { ANTHROPIC_BASE_URL: modell.url, ANTHROPIC_API_KEY: "test-7882-h2-key", MCP_UI_ENABLED: "true" },
+    env: { ...gespraeche.env, ANTHROPIC_BASE_URL: modell.url, ANTHROPIC_API_KEY: "test-7882-h2-key", MCP_UI_ENABLED: "true" },
     seed: seedState({
       tenants: [{ id: TENANT, status: "active", ownerName: "Jonas Beispiel" }],
       settings: { allowSummaries: true },
@@ -160,6 +163,7 @@ before(async (t) => {
 after(async () => {
   await srv?.stop();
   await modell?.close();
+  await gespraeche?.close();
 });
 
 const werkzeug = async (name, args) => readToolResult(await mcpPost(`${srv.localUrl}/mcp`, null, toolCall(name, args)));

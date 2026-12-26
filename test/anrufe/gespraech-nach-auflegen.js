@@ -20,7 +20,7 @@ export const ZUSAMMENFASSUNG = "Termin am Dienstag um 14 Uhr vereinbart.";
 export const AUFGABE = "Termin am Dienstag in den Kalender eintragen";
 export const TEXT_VON_ELEVENLABS = "The assistant hung up right after the greeting.";
 
-const URTEIL = {
+export const URTEIL = {
   summary: ZUSAMMENFASSUNG,
   actionItems: [AUFGABE],
   objective_achieved: true,
@@ -113,6 +113,7 @@ export async function starteModell() {
   const gestoert = new Set();
   const festzuhalten = new Set();
   const wartende = [];
+  const eigeneAntworten = new Map();
   const attrappe = await starteAttrappe(async (anfrage, antwort) => {
     const rumpf = await leseRumpf(anfrage);
     gelesen.push(rumpf);
@@ -120,6 +121,7 @@ export async function starteModell() {
     if ([...festzuhalten].some((callId) => rumpf.includes(callId))) await new Promise((weiter) => wartende.push(weiter));
     if ([...gestoert].some((callId) => rumpf.includes(callId)))
       return sende(antwort, { status: HTTP_SERVERFEHLER, rumpf: { type: "error", error: { type: "api_error", message: "Modell gestört" } } });
+    const eigene = [...eigeneAntworten].find(([callId]) => rumpf.includes(callId));
     return sende(antwort, {
       status: HTTP_OK,
       rumpf: {
@@ -127,7 +129,7 @@ export async function starteModell() {
         type: "message",
         role: "assistant",
         model: "claude-haiku-4-5",
-        content: [{ type: "text", text: JSON.stringify(URTEIL) }],
+        content: [{ type: "text", text: eigene ? eigene[1] : JSON.stringify(URTEIL) }],
         stop_reason: "end_turn",
         stop_sequence: null,
         usage: { input_tokens: 20, output_tokens: 30 },
@@ -148,6 +150,8 @@ export async function starteModell() {
     antworteWieder: (callId) => festzuhalten.delete(callId),
     gibFrei,
     aufrufe: (callId) => gelesen.filter((rumpf) => rumpf.includes(callId)),
+    antworteMit: (callId, text) => eigeneAntworten.set(callId, text),
+    antworteNormal: (callId) => eigeneAntworten.delete(callId),
     stoere: (callId) => gestoert.add(callId),
     behebe: (callId) => gestoert.delete(callId),
   };

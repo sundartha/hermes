@@ -1,4 +1,4 @@
-import { MS_PER_MINUTE } from "../utils/timer.ts";
+import { MS_PER_MINUTE } from "../utils/eingang.ts";
 
 interface Minutenpreis {
   richtung: "outbound" | "inbound";

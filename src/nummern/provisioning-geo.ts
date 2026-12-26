@@ -1,6 +1,5 @@
 import { config } from "../config.ts";
-import { providerMicroCentsToBucketCents } from "../begriffe/abrechnung.ts";
-import { kaufzeileFuer } from "../begriffe/rufnummern.ts";
+import { providerMicroCentsToBucketCents, kaufzeileFuer } from "../begriffe/eingang.ts";
 import { z } from "zod";
 
 const GEO_KONFIG = z.object({

@@ -1,6 +1,6 @@
 import { findNumber, numberBusyReason, speicherBereiche, tenantNumbersForErase } from "../store.js";
-import { NUMBER_STATUS } from "../begriffe/nummern.ts";
-import { fehlerText } from "../utils/fehler-text.ts";
+import { NUMBER_STATUS } from "../begriffe/eingang.ts";
+import { fehlerText } from "../utils/eingang.ts";
 
 type ReleaseNumber = Parameters<typeof numberBusyReason>[1];
 

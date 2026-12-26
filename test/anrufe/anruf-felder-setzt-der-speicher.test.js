@@ -4,6 +4,7 @@ import { after, before, test } from "node:test";
 import { makeJsonMessage, text } from "../anthropic-sse-fixtures.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { seedCall, seedLaufenderAnruf, seedState } from "../helpers.js";
 import { oeffneFassadeAufPglite, starteHermesAufPglite } from "../pg-helpers.js";
 import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
@@ -26,6 +27,7 @@ const MODELL = {
 };
 
 let modell;
+let gespraeche;
 let srv;
 let nachDemAbschluss;
 
@@ -36,18 +38,19 @@ function antworteWieModell({ body, res }) {
 }
 
 const laufend = ([id, { marke }]) =>
-  seedLaufenderAnruf({
+  mitGespraech(seedLaufenderAnruf({
     id,
     goal: marke,
     direction: "inbound",
     summary: "",
     transcript: TRANSCRIPT,
-  });
+  }));
 
 async function zusammenfassungenNachDemAbschluss(t) {
   const calls = Object.entries(MODELL).map(laufend);
+  gespraeche = await starteFertigeGespraeche(calls);
   srv = await starteHermesAufPglite({
-    env: { ANTHROPIC_BASE_URL: modell.url, ANTHROPIC_API_KEY: "test-anruf-felder-key" },
+    env: { ...gespraeche.env, ANTHROPIC_BASE_URL: modell.url, ANTHROPIC_API_KEY: "test-anruf-felder-key" },
     seed: seedState({
       tenants: [{ id: TENANT, status: "active", ownerName: "Jonas Beispiel" }],
       settings: { allowSummaries: true },
@@ -80,6 +83,7 @@ before(async (t) => {
 after(async () => {
   await srv?.stop();
   await modell?.close();
+  await gespraeche?.close();
 });
 
 async function gesaeteAnrufe() {

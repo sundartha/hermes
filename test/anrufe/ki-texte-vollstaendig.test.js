@@ -7,6 +7,7 @@ import { parse } from "yaml";
 import { makeJsonMessage, text, toolUse } from "../anthropic-sse-fixtures.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { starteErfolgreicheAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
 import { TELNYX_TEST_SIGNATURE_HEADERS, placeCall, seedCall, seedLaufenderAnruf, seedState, seedWithTelnyxNumber } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
@@ -63,7 +64,7 @@ async function starteModell() {
 }
 
 const laufend = ({ id, gesagt }) =>
-  seedLaufenderAnruf({ id, twilioSid: `CA${id}`, to: ZIEL, language: "de", transcript: [{ role: "user", text: gesagt, at: GESPRAECH_VOM }] });
+  mitGespraech(seedLaufenderAnruf({ id, twilioSid: `CA${id}`, to: ZIEL, language: "de", transcript: [{ role: "user", text: gesagt, at: GESPRAECH_VOM }] }));
 
 const fertig = seedCall({
   id: FERTIGER_ANRUF.id,
@@ -77,13 +78,17 @@ const fertig = seedCall({
   objectiveAchieved: true,
 });
 
+let modell;
+let gespraeche;
+let hermes;
+
 const starteHermes = (modell, env) =>
   starteHermesAufPglite({
     seed: {
       ...seedState({ ...seedWithTelnyxNumber(), calls: [...GESPRAECHE.map(laufend), fertig] }),
       settings: { [BOOTSTRAP_TENANT_ID]: { allowSummaries: true } },
     },
-    env: { ANTHROPIC_BASE_URL: modell.url, ANTHROPIC_API_KEY: "test-haiku-5-5-key", RETENTION_DAYS: "3650", ...env },
+    env: { ANTHROPIC_BASE_URL: modell.url, ANTHROPIC_API_KEY: "test-haiku-5-5-key", RETENTION_DAYS: "3650", ...gespraeche.env, ...env },
   });
 
 async function beendeAnruf(t, srv, id) {
@@ -108,26 +113,15 @@ async function zusammenfassungAufSpanisch(srv) {
   return (await antwort.json()).summary;
 }
 
-let modell;
-let telefonie;
-let hermes;
-
 before(async () => {
   modell = await starteModell();
-  telefonie = await starteErfolgreicheAttrappe("haiku-5-5", [BOOTSTRAP_TENANT_ID]);
-  hermes = await starteHermes(modell, {
-    ...telefonie.env,
-    SKIP_TWILIO_SIGNATURE_CHECK: "true",
-    CLAUDE_MODEL: HAIKU_5_5,
-    PRECALL_BRIEFING_MODEL: HAIKU_5_5,
-    PRECALL_BRIEFING_ENABLED: "true",
-    ASSISTANT_CONTEXT_ENABLED: "true",
-  });
+  gespraeche = await starteFertigeGespraeche(GESPRAECHE.map(laufend));
+  hermes = await starteHermes(modell, { CLAUDE_MODEL: HAIKU_5_5 });
 }, { timeout: ZEITGRENZE_MS });
 
 after(async () => {
   await hermes?.stop();
-  await telefonie?.close();
+  await gespraeche?.close();
   await modell?.close();
 });
 
@@ -146,10 +140,20 @@ test("Eine Übersetzung mit 5200 Tokens kommt an, nicht der deutsche Ausgangstex
   assert.equal(await zusammenfassungAufSpanisch(hermes), AUF_SPANISCH);
 });
 
-test("Eine Vorbereitung mit 910 Tokens gibt dem Anruf seinen Hintergrund", { timeout: ZEITGRENZE_MS }, async () => {
-  const antwort = await placeCall(hermes, ZIEL_MIT_VORBEREITUNG);
+test("Eine Vorbereitung mit 910 Tokens gibt dem Anruf seinen Hintergrund", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const telefonie = await starteErfolgreicheAttrappe("haiku-5-5", [BOOTSTRAP_TENANT_ID]);
+  t.after(() => telefonie.close());
+  const srv = await starteHermes(modell, {
+    ...telefonie.env,
+    SKIP_TWILIO_SIGNATURE_CHECK: "true",
+    PRECALL_BRIEFING_MODEL: HAIKU_5_5,
+    PRECALL_BRIEFING_ENABLED: "true",
+    ASSISTANT_CONTEXT_ENABLED: "true",
+  });
+  t.after(() => srv.stop());
+  const antwort = await placeCall(srv, ZIEL_MIT_VORBEREITUNG);
   assert.equal(antwort.status, HTTP_OK, await antwort.text());
-  const { calls } = await hermes.leseSpeicher();
+  const { calls } = await srv.leseSpeicher();
   assert.deepEqual(calls.find(({ to }) => to === ZIEL_MIT_VORBEREITUNG).context, HINTERGRUND);
 });
 

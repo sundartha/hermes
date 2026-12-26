@@ -1,14 +1,18 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, symlinkSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
 import { PROBE_STAGING_TEST_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 import { anruferBauen } from "../../scripts/anruf-probe/anrufer.mjs";
-import { GRUEN, ROT, laeuft, laufendeSchritte, workflow } from "../helpers/workflow-ausdruck.js";
+import { GRUEN, ROT, bashSchritt, laeuft, laufendeSchritte, runnerUmgebung, umgebungVon, workflow } from "../helpers/workflow-ausdruck.js";
 
-const WORKFLOW = readFileSync(new URL("../../.github/workflows/staging.yml", import.meta.url), "utf8");
+const WORKFLOW = workflow("staging.yml");
+const STAGING_JOB = WORKFLOW.jobs.staging;
 const MODUL = fileURLToPath(new URL("../helpers/anruf-probe-anrufer.mjs", import.meta.url));
 const BASIS = "https://hermes-staging-erpv.onrender.com";
 const ZIEL = "+12722205602";
@@ -21,18 +25,6 @@ const GUT = {
   dauerSekunden: 30,
   status: "completed",
 };
-
-function job(name) {
-  const treffer = WORKFLOW.match(new RegExp(`^  ${name}:\\n([\\s\\S]*?)(?=^  [a-z]+:\\n|(?![\\s\\S]))`, "m"));
-  assert.ok(treffer, `Job ${name} fehlt in staging.yml`);
-  return treffer[1];
-}
-
-function schritt(text, name) {
-  const treffer = text.match(new RegExp(`^      - name: ${name}[^\\n]*\\n([\\s\\S]*?)(?=^      - name:|(?![\\s\\S]))`, "m"));
-  assert.ok(treffer, `Schritt ${name} fehlt`);
-  return treffer[1];
-}
 
 function aufrufen({ umgebung = {}, argumente = [], fall = {} } = {}) {
   const env = {
@@ -54,15 +46,6 @@ function aufrufen({ umgebung = {}, argumente = [], fall = {} } = {}) {
   kind.stderr.on("data", (stueck) => (ausgabe += stueck));
   return new Promise((fertig) => kind.on("close", (code) => fertig({ code, ausgabe })));
 }
-
-test("Zeitplan: ein Zeitplan, die Probe läuft im Staging-Job ohne eigenen Job", () => {
-  const zeitplaene = [...WORKFLOW.matchAll(/^\s+- cron: "([^"]+)"/gm)].map((treffer) => treffer[1]);
-  assert.deepEqual(zeitplaene, ["17 2 * * *"]);
-  assert.ok(!/^ {2}probe:/m.test(WORKFLOW));
-  assert.match(job("staging"), /^ {4}needs: entscheiden\n {4}if: needs\.entscheiden\.outputs\.bauen == 'ja'$/m);
-});
-
-const STAGING_JOB = workflow("staging.yml").jobs.staging;
 
 function stagingSchritt(anfang) {
   const gefunden = STAGING_JOB.steps.find((eintrag) => String(eintrag.name).startsWith(anfang));
@@ -102,37 +85,88 @@ test("Push-Lauf: kein Schritt des Staging-Jobs ruft probe.mjs auf, auch nicht na
   }
 });
 
-test("Probe-Schritt: steht vor dem Heartbeat, das Auflegen danach", () => {
-  const text = job("staging");
-  assert.ok(text.indexOf("- name: Anrufprobe") < text.indexOf("- name: Heartbeat Nachtlauf"));
-  assert.ok(text.indexOf("- name: Heartbeat Nachtlauf") < text.indexOf("- name: Offene Probe-Anrufe beenden"));
+test("Nachtlauf: das Auflegen kommt nach der Anrufprobe", () => {
+  const befehle = laufendeSchritte(STAGING_JOB, { github: { event_name: "schedule" }, inputs: {} }).map((eintrag) => eintrag.run);
+  const probe = befehle.indexOf(stagingSchritt("Anrufprobe").run);
+  const auflegen = befehle.indexOf(stagingSchritt("Offene Probe-Anrufe beenden").run);
+  assert.ok(probe >= 0 && auflegen > probe, `Anrufprobe an Stelle ${probe}, Auflegen an Stelle ${auflegen}`);
 });
 
-test("Probe-Schritt: ruft probe.mjs mit Anrufer-Modul, Token, Ziel, absichtlich_rot und beiden Alarmwegen auf", () => {
-  const probeSchritt = schritt(job("staging"), "Anrufprobe");
-  assert.match(probeSchritt, /run: node scripts\/anruf-probe\/probe\.mjs\s*$/m);
-  for (const name of [
-    "STAGING_URL: https://hermes-staging-erpv.onrender.com",
-    "PROBE_ANRUFER_MODUL: ${{ github.workspace }}/scripts/anruf-probe/anrufer.mjs",
-    "ABSICHTLICH_ROT: ${{ inputs.absichtlich_rot }}",
-    "STAGING_PROBE_TOKEN: ${{ secrets.STAGING_PROBE_TOKEN }}",
-    "STAGING_PROBE_ZIEL: ${{ vars.STAGING_PROBE_ZIEL }}",
-    "STAGING_PROBE_AUFTRAGGEBER: ${{ vars.STAGING_PROBE_AUFTRAGGEBER }}",
-    "STAGING_PROBE_VORNAME: ${{ vars.STAGING_PROBE_VORNAME }}",
-    "GITHUB_TOKEN: ${{ github.token }}",
-    "BETTER_STACK_ALERT_URL: ${{ secrets.BETTER_STACK_ALERT_URL }}",
-    "SLACK_ALERT_URL: ${{ secrets.SLACK_ALERT_URL }}",
-  ]) {
-    assert.ok(probeSchritt.includes(name), name);
+test("Eine rote Anrufprobe macht den Staging-Job und den Lauf rot", () => {
+  assert.ok(!stagingSchritt("Anrufprobe")["continue-on-error"]);
+  assert.ok(!STAGING_JOB["continue-on-error"]);
+});
+
+async function empfaenger(t) {
+  const empfangen = [];
+  const dienst = createServer(async (anfrage, rueckgabe) => {
+    const teile = [];
+    for await (const teil of anfrage) teile.push(teil);
+    if (anfrage.method !== "GET") empfangen.push(Buffer.concat(teile).toString());
+    rueckgabe.writeHead(anfrage.method === "GET" ? 200 : 201, { "content-type": "application/json" });
+    rueckgabe.end(anfrage.method === "GET" ? "[]" : JSON.stringify({ number: 7 }));
+  });
+  await new Promise((fertig) => dienst.listen(0, "127.0.0.1", fertig));
+  t.after(() => dienst.close());
+  return { empfangen, adresse: `http://127.0.0.1:${dienst.address().port}` };
+}
+
+function arbeitsordnerMitErsatzAnrufer() {
+  const ordner = mkdtempSync(join(tmpdir(), "probe-schritt-"));
+  const anrufer = join(ordner, "scripts/anruf-probe/anrufer.mjs");
+  mkdirSync(dirname(anrufer), { recursive: true });
+  symlinkSync(MODUL, anrufer);
+  return ordner;
+}
+
+async function schrittAusfuehren(t, name, eingaben = {}) {
+  const [slack, betterStack, github] = await Promise.all([empfaenger(t), empfaenger(t), empfaenger(t)]);
+  const kontext = {
+    github: { event_name: "workflow_dispatch", workspace: arbeitsordnerMitErsatzAnrufer(), token: "t" },
+    inputs: { alarmprobe: false, absichtlich_rot: false, ...eingaben },
+    secrets: { STAGING_PROBE_TOKEN: PROBE_STAGING_TEST_TOKEN, SLACK_ALERT_URL: slack.adresse, BETTER_STACK_ALERT_URL: betterStack.adresse },
+    vars: { STAGING_PROBE_ZIEL: ZIEL, STAGING_PROBE_AUFTRAGGEBER: "Probe GmbH", STAGING_PROBE_VORNAME: "Anna" },
+  };
+  const schritt = stagingSchritt(name);
+  const umgebung = runnerUmgebung({
+    GITHUB_EVENT_NAME: "workflow_dispatch",
+    GITHUB_SHA: COMMIT,
+    GITHUB_REPOSITORY: "sundartha/hermes",
+    GITHUB_RUN_ID: "88",
+    GITHUB_API_URL: github.adresse,
+    PROBE_FALL: JSON.stringify({ eigeneNummer: ZIEL, stand: { erstversuche: 0, anrufe: 0 }, messungen: [GUT], offene: 2 }),
+    ...umgebungVon(schritt, kontext),
+  });
+  const { status, ausgabe } = await bashSchritt(schritt, { umgebung });
+  return { status, ausgabe, slack: slack.empfangen, betterStack: betterStack.empfangen, github: github.empfangen };
+}
+
+test("Schritt Anrufprobe: mit den Werten aus dem Workflow wird einmal angerufen, grün und ohne Alarm", async (t) => {
+  const { status, ausgabe, slack, betterStack, github } = await schrittAusfuehren(t, "Anrufprobe");
+  assert.equal(status, 0, ausgabe);
+  assert.deepEqual(ausgabe.match(/^ANRUF \d+$/gm), ["ANRUF 1"]);
+  assert.match(ausgabe, /^Probe grün$/m);
+  assert.deepEqual([slack, betterStack, github], [[], [], []]);
+});
+
+test("Schritt Anrufprobe mit absichtlich_rot: rot ohne Anruf, Alarm an Slack, Better Stack und als Issue", async (t) => {
+  const { status, ausgabe, slack, betterStack, github } = await schrittAusfuehren(t, "Anrufprobe", { absichtlich_rot: true });
+  assert.equal(status, 1, ausgabe);
+  assert.doesNotMatch(ausgabe, /^ANRUF/m);
+  for (const [weg, empfangen] of Object.entries({ slack, betterStack, github })) {
+    assert.equal(empfangen.length, 1, `${weg}: ${ausgabe}`);
+    assert.match(empfangen[0], /Staging-Anrufprobe rot/, weg);
   }
-  assert.ok(!WORKFLOW.includes("STAGING_PROBE_TELNYX_KEY"));
 });
 
-test("Auflegen-Schritt: beendet offene Probe-Anrufe mit dem Probe-Token", () => {
-  const auflegen = schritt(job("staging"), "Offene Probe-Anrufe beenden");
-  assert.match(auflegen, /run: node scripts\/anruf-probe\/probe\.mjs auflegen\s*$/m);
-  assert.match(auflegen, /STAGING_PROBE_TOKEN: \$\{\{ secrets\.STAGING_PROBE_TOKEN \}\}/);
-  assert.match(auflegen, /PROBE_ANRUFER_MODUL: /);
+test("Schritt Offene Probe-Anrufe beenden: mit den Werten aus dem Workflow werden offene Anrufe beendet", async (t) => {
+  const { status, ausgabe } = await schrittAusfuehren(t, "Offene Probe-Anrufe beenden");
+  assert.equal(status, 0, ausgabe);
+  assert.match(ausgabe, /^probe_aufgelegt_2$/m);
+});
+
+test("Der Telnyx-Schlüssel der Probe steht nicht im Staging-Workflow", () => {
+  assert.ok(!JSON.stringify(WORKFLOW).includes("STAGING_PROBE_TELNYX_KEY"));
 });
 
 test("Anrufer: offene Probe-Anrufe an das Ziel werden abgebrochen, fremde und beendete nicht", async () => {
