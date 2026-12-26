@@ -11,11 +11,11 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs, promisify } from "node:util";
 
 import { mitVerbindung } from "../../test/gemeinsam/echtes-postgres.js";
-import { waehleArt } from "./arten.mjs";
+import { ERSATZ_WERTE_LASTLAUF, waehleArt } from "./arten.mjs";
 import { laufeMitDateien } from "./lauf.mjs";
 import { containerNamen, entferneContainer, letzteZeilen, pruefeDocker, starteHermes, startePostgres, WEB_ORDNER } from "./nachbau-container.mjs";
 import { ERSATZ_ZUGANG, ersatzEinstellungen, hermesEinstellungen } from "./nachbau-einstellungen.mjs";
-import { baueKonfiguration } from "./staging.mjs";
+import { baueKonfiguration, stelleErsatzEin } from "./staging.mjs";
 
 const WURZEL = fileURLToPath(new URL("../..", import.meta.url));
 const WEB_QUELLE = fileURLToPath(new URL("./nachbau-web", import.meta.url));
@@ -184,6 +184,7 @@ async function zaehleAnrufe({ datenbank }) {
 export async function messeLast(aufbau, { art, k6Befehl = ["k6"] }) {
   const { hermes, ersatz, ersatzZugang, commit } = aufbau;
   const konfiguration = baueKonfiguration({ basis: hermes, werte: { ersatzZugang }, art: waehleArt(art), ersatz });
+  await stelleErsatzEin({ abfrage: fetch, ersatz, zugang: ersatzZugang, werte: ERSATZ_WERTE_LASTLAUF });
   const anrufeVorher = await zaehleAnrufe(aufbau);
   const beginn = Date.now();
   const ergebnis = await laufeMitDateien(k6Befehl, { ...konfiguration, aufrufkennung: String(beginn) });

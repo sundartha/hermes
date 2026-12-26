@@ -1,4 +1,5 @@
 import dns from "node:dns";
+import pg from "pg";
 
 import { baueErsatz } from "./ersatz-attrappe.js";
 
@@ -16,6 +17,15 @@ dns.lookup = (name, optionen, fertig) => {
   else if (optionen.all) process.nextTick(fertig, null, [IPV6_OHNE_SERVER, IPV4]);
   else process.nextTick(fertig, null, IPV6_OHNE_SERVER.address, IPV6_OHNE_SERVER.family);
 };
+
+const OHNE_TESTKUNDEN = { rows: [] };
+const ERSTE_FREIE_NUMMER = { rows: [{ nummer: "0" }] };
+
+Object.assign(pg.Client.prototype, {
+  connect: async () => undefined,
+  query: async (text) => (text.includes("tenant_id") ? OHNE_TESTKUNDEN : ERSTE_FREIE_NUMMER),
+  end: async () => undefined,
+});
 
 const json = (wert, headers = {}) => new Response(JSON.stringify(wert), { status: HTTP_OK, headers });
 const ANTWORTEN = {
