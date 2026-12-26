@@ -1,5 +1,4 @@
-import { hashEmail, maskNumbersInText } from "../util.ts";
-import { ersetzeLogGeheimnisse } from "../utils/log-geheimnisse.ts";
+import { hashEmail, maskNumbersInText, ersetzeLogGeheimnisse } from "../utils/eingang.ts";
 import { maskRestrictedText } from "../restricted-data.ts";
 
 const VERBORGEN = "***";

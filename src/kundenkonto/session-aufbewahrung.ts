@@ -1,7 +1,4 @@
-import { fehlerText } from "../utils/fehler-text.ts";
-import { MS_PER_HOUR } from "../utils/timer.ts";
-import { zeitplanImProzess } from "../utils/zeitplan-im-prozess.ts";
-import type { Zeitplaner } from "../utils/zeitplan-im-prozess.ts";
+import { fehlerText, MS_PER_HOUR, zeitplanImProzess, type Zeitplaner } from "../utils/eingang.ts";
 
 interface Verbindung {
   query: (sql: string, werte: number[]) => Promise<{ rows: unknown[] }>;

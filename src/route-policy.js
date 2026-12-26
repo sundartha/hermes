@@ -1,8 +1,13 @@
 import { APP_PATH, LEGACY_PORTAL_PATH, LOGIN_ALIAS_PATHS, APP_ALIAS_PATHS } from "./kundenkonto/portal-paths.js";
-import { ELEVENLABS_INIT_PATH } from "./begriffe/anrufe.ts";
-import { ANRUFE_LAUFEND_PATH, ANRUFPAUSE_PATH, STATUS_PATH } from "./begriffe/betriebswege.ts";
+import {
+  ELEVENLABS_INIT_PATH,
+  ANRUFE_LAUFEND_PATH,
+  ANRUFPAUSE_PATH,
+  STATUS_PATH,
+  WIDERRUF_PATH,
+  WIDERRUF_RUECKGAENGIG_PATH,
+} from "./begriffe/eingang.ts";
 import { COOKIE_CONSENT_PATH } from "./kundenkonto/cookie-consent-log.js";
-import { WIDERRUF_PATH, WIDERRUF_RUECKGAENGIG_PATH } from "./begriffe/abrechnung.ts";
 
 export const AUTH_MIDDLEWARE_NAMES = Object.freeze([
   "webAuthGateMiddleware",
