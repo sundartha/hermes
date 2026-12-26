@@ -45,7 +45,7 @@ function anrufeVon({ tenantId, eintrag, anrufer, anliegen }) {
         commitments: [],
         counterpartyCommitments: [],
         openPoints: [],
-        nextStep: null,
+        nextSteps: [],
         facts: [GEHEIMER_FAKT],
       },
       inboxEntryAt: EINGETRAGEN,
@@ -133,7 +133,7 @@ test("Posteingang: die Antwort traegt das Ergebnis, aber kein Transkript, keine 
     assert.ok(!text.includes(verboten), `Antwort verraet "${verboten}"`);
   }
   const [eintrag] = antwort.entries;
-  for (const feld of ["outcome", "commitments", "counterparty_commitments", "open_points", "next_step", "summary_unavailable", "action_required"]) {
+  for (const feld of ["outcome", "commitments", "counterparty_commitments", "open_points", "next_steps", "summary_unavailable", "action_required"]) {
     assert.ok(feld in eintrag, `Feld ${feld} fehlt`);
   }
 });

@@ -57,7 +57,7 @@ function widgetImEndZustand() {
   hole('[data-mcp="call_id"]').textContent = "call_1";
   const sende = (structuredContent) => hoerer.forEach((h) => h({ data: { method: "ui/notifications/tool-result", params: { structuredContent } } }));
   sende({ call_id: "call_1", status: "completed", duration_s: 5, last_transcript_lines: [], failure_reason: null });
-  sende({ call_id: "call_1", outcome: "Termin gebucht", result_summary: "Termin gebucht. Der Friseur erwartet Sie am Montag um 10 Uhr.", next_step: "Termin im Kalender eintragen", objective_achieved: true });
+  sende({ call_id: "call_1", outcome: "Termin gebucht", result_summary: "Termin gebucht. Der Friseur erwartet Sie am Montag um 10 Uhr.", next_steps: [{ who: "customer", what: "Termin im Kalender eintragen", until: null }], objective_achieved: true });
   return { zeile: (name) => hole(`[data-row="${name}"]`).style.display, wert: (name) => hole(`[data-mcp="${name}"]`).textContent };
 }
 
@@ -67,10 +67,9 @@ test("Anrufkarte Ende-Zustand: Zeilen Ziel und Fazit gibt es nicht mehr", () => 
   assert.ok(!CALL_HTML.includes("data-objective-display"));
 });
 
-test("Anrufkarte Ende-Zustand: Ergebnis zeigt den vollen Text, Naechster Schritt bleibt", () => {
+test("Anrufkarte Ende-Zustand: Ergebnis zeigt den vollen Text, die naechsten Schritte bleiben", () => {
   const widget = widgetImEndZustand();
   assert.equal(widget.zeile("summary"), "");
   assert.equal(widget.wert("result_summary"), "Termin gebucht. Der Friseur erwartet Sie am Montag um 10 Uhr.");
-  assert.equal(widget.zeile("next_step"), "");
-  assert.equal(widget.wert("next_step"), "Termin im Kalender eintragen");
+  assert.equal(widget.zeile("next_steps"), "");
 });

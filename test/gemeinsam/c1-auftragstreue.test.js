@@ -104,7 +104,6 @@ test("Cross-Locale: jede Sprache markiert Nebenthemen als irrelevant + behaelt d
       '"commitments"',
       '"counterparty_commitments"',
       '"open_points"',
-      '"next_step"',
       '"facts"',
     ]) {
       assert.ok(sys.includes(key), `${lang}: JSON-Key ${key} fehlt`);
@@ -112,49 +111,23 @@ test("Cross-Locale: jede Sprache markiert Nebenthemen als irrelevant + behaelt d
   }
 });
 
-const NAECHSTE_SCHRITTE_PHRASEN = {
-  de: [
-    "next_steps",
-    "hoechstens 3",
-    "ausdruecklich belegt",
-    "Erfinde nichts",
-    "nichts in einen Kalender",
-  ],
-  en: [
-    "next_steps",
-    "at most 3",
-    "explicitly supported",
-    "Invent nothing",
-    "not enter anything into a calendar",
-  ],
-  fr: [
-    "next_steps",
-    "au maximum 3",
-    "expressément étayées",
-    "N'invente rien",
-    "n'inscrit rien dans un agenda",
-  ],
-};
+const SCHRITT_KEYS = ["next_steps", "who", "what", "until", "assistant", "customer", "counterparty"];
 
 for (const lang of ["de", "en", "fr"]) {
-  test(`summarizeCall (${lang}) verlangt next_steps nur mit Beleg und ohne Kalendereintrag`, async () => {
+  test(`summarizeCall (${lang}) fragt das Modell nach einer Liste mit wer, was und bis wann, nicht nach einem einzelnen Schritt`, async () => {
     const call = await store.leseCall(ANRUF[lang]);
     call.language = lang;
     await summarizeCall(call);
-    for (const phrase of NAECHSTE_SCHRITTE_PHRASEN[lang]) {
-      assert.ok(lastRequest.system.includes(phrase), `${lang}: "${phrase}" fehlt im Prompt`);
-    }
-    assert.ok(lastRequest.system.includes('"type": "appointment"|"callback"|"task"|"other"'));
-    assert.ok(lastRequest.system.includes(LOCALES[lang].summaryNextStepsClause));
-    assert.ok(lastRequest.system.startsWith(LOCALES[lang].summarySystem(OWNER)));
+    for (const key of SCHRITT_KEYS) assert.ok(lastRequest.system.includes(`"${key}"`), `${lang}: "${key}" fehlt in der Anfrage`);
+    assert.ok(!lastRequest.system.includes('"next_step"'), `${lang}: der einzelne Schritt wird weiter erfragt`);
   });
 }
 
 test("summarizeCall legt next_steps der Modell-Antwort strukturiert in die Ergebnis-Karte", async () => {
   const schritt = {
-    type: "appointment",
-    text: "Termin mit Dr. X, bitte in den Kalender eintragen",
-    at: "2026-11-20T10:00",
+    who: "customer",
+    what: "Termin mit Dr. X, bitte in den Kalender eintragen",
+    until: "2026-11-20T10:00",
   };
   Object.assign(MOCK_DECISION, { outcome: "Termin am 20.11. 10:00.", next_steps: [schritt] });
   const call = await store.leseCall(ANRUF.schritte);

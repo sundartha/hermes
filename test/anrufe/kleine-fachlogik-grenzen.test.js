@@ -16,14 +16,13 @@ test("Ergebniskarte: jedes Feld allein reicht als Inhalt, leere Felder ergeben k
     [{ commitments: ["a"] }, "commitments", ["a"]],
     [{ counterparty_commitments: ["b"] }, "counterpartyCommitments", ["b"]],
     [{ open_points: ["c"] }, "openPoints", ["c"]],
-    [{ next_step: "morgen" }, "nextStep", "morgen"],
     [{ facts: ["d"] }, "facts", ["d"]],
   ];
   for (const [eingabe, schluessel, erwartet] of felder) {
     const karte = normalizeCallResult(eingabe, ohne);
     assert.deepEqual(karte[schluessel], erwartet, schluessel);
   }
-  assert.equal(normalizeCallResult({ outcome: "  ", commitments: ["", "  "], next_step: " " }, ohne), null);
+  assert.equal(normalizeCallResult({ outcome: "  ", commitments: ["", "  "] }, ohne), null);
   assert.equal(normalizeCallResult({ outcome: 5, commitments: [1, null] }, ohne), null);
   assert.equal(normalizeCallResult(undefined, ohne), null);
   assert.equal(normalizeCallResult(null, { evidenceAllowed: true }), null);
@@ -43,7 +42,7 @@ test("Ergebniskarte: nur Beleg reicht bei erlaubtem Beleg, leere Belegliste nich
 test("Ergebniskarte: Text wird getrimmt und bei 200 Zeichen gekappt, 200 bleibt ganz", () => {
   assert.equal(normalizeCallResult({ outcome: "  hallo  " }, ohne).outcome, "hallo");
   assert.equal(normalizeCallResult({ outcome: "y".repeat(200) }, ohne).outcome.length, 200);
-  assert.equal(normalizeCallResult({ next_step: "z".repeat(201) }, ohne).nextStep.length, 200);
+  assert.equal(normalizeCallResult({ outcome: "z".repeat(201) }, ohne).outcome.length, 200);
   const [fakt] = normalizeCallResult({ facts: ["f".repeat(300)] }, ohne).facts;
   assert.equal(fakt.length, 200);
 });
@@ -88,24 +87,23 @@ test("Ergebnisbeleg: Aufbewahrung nur bei mehr als 0 Tagen, Entfernen meldet ech
 });
 
 test("Ergebnisansicht: Vorgaben ohne Karte und Umbenennung der Felder", () => {
-  assert.deepEqual(resultCardView(undefined), {
+  const texte = ({ outcome, commitments, counterparty_commitments, open_points }) => ({ outcome, commitments, counterparty_commitments, open_points });
+  assert.deepEqual(texte(resultCardView(undefined)), {
     outcome: null,
     commitments: [],
     counterparty_commitments: [],
     open_points: [],
-    next_step: null,
   });
   assert.deepEqual(resultCardView(null).commitments, []);
   assert.deepEqual(
-    resultCardView({
+    texte(resultCardView({
       outcome: "o",
       commitments: ["c"],
       counterpartyCommitments: ["k"],
       openPoints: ["p"],
-      nextStep: "n",
       facts: ["nicht sichtbar"],
-    }),
-    { outcome: "o", commitments: ["c"], counterparty_commitments: ["k"], open_points: ["p"], next_step: "n" },
+    })),
+    { outcome: "o", commitments: ["c"], counterparty_commitments: ["k"], open_points: ["p"] },
   );
 });
 

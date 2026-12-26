@@ -257,10 +257,9 @@ const AUSWERTUNG = Object.freeze({
   result_summary: "Mesa reservada para el jueves.",
   objective_achieved: true,
   outcome: "Mesa reservada",
-  next_step: "Llegar a las ocho.",
   result_state: "done_confirmed",
   result_reason: null,
-  next_steps: ["appointment", "callback", "task", "other"].map((type) => ({ type, text: "Jueves", at: null })),
+  next_steps: ["assistant", "customer", "counterparty", null].map((who) => ({ who, what: "Llegar a las ocho.", until: null })),
   transcript: [
     { role: "agent", text: "Hola." },
     { role: "counterparty", text: "Dígame." },

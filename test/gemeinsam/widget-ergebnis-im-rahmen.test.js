@@ -47,7 +47,7 @@ function langesErgebnis(sprache) {
   return {
     result_summary: langerText(sprache, SUMMARY_ZEICHEN),
     outcome: langerText(sprache, SATZ_ZEICHEN),
-    next_step: langerText(sprache, SATZ_ZEICHEN),
+    next_steps: [{ who: "customer", what: langerText(sprache, SATZ_ZEICHEN), until: null }],
   };
 }
 
@@ -58,7 +58,7 @@ const MESSUNG = `(() => {
   const zeilen = {};
   for (const el of doc.querySelectorAll("[data-row]")) {
     const key = el.getAttribute("data-row");
-    const wert = el.querySelector(".row-v, [data-mcp], [data-objective-display]");
+    const wert = el.querySelector(".row-v, [data-mcp], [data-objective-display], [data-next-steps]");
     const beschriftung = el.querySelector(".row-k") || el.firstElementChild;
     zeilen[key] = { sichtbar: sichtbar(el), zeile: kasten(el), wert: wert ? kasten(wert) : null, beschriftung: beschriftung ? kasten(beschriftung) : null, abgeschnitten: wert ? wert.scrollWidth > wert.clientWidth : false };
   }
@@ -69,6 +69,7 @@ const MESSUNG = `(() => {
   const dauer = { wert: kasten(dauerEl), zeile: kasten(dauerZeile), beschriftung: dauerBeschriftung ? kasten(dauerBeschriftung) : null, abstand: parseFloat(dauerStil.columnGap), innen: parseFloat(dauerStil.paddingRight), abgeschnitten: dauerEl.scrollWidth > dauerEl.clientWidth };
   const texte = {};
   for (const el of doc.querySelectorAll("[data-mcp]")) texte[el.getAttribute("data-mcp")] = el.textContent;
+  texte.next_steps = doc.querySelector("[data-next-steps]").textContent;
   return JSON.stringify({ dauer, texte, karte: kasten(doc.querySelector(".w") || doc.querySelector(".card")), seitenbreite: doc.documentElement.scrollWidth, rahmenbreite: document.getElementById("f").getBoundingClientRect().width, zeilen });
 })()`;
 
@@ -97,8 +98,6 @@ async function messeErgebnis(html, szenarioWahl) {
     server.close();
   }
 }
-
-const LANGE_ZEILEN = ["summary", "next_step"];
 
 function randBefunde(messung, wo) {
   const befunde = [];
@@ -130,17 +129,16 @@ function dauerBefunde(messung, wo) {
 function wortBefunde(messung, sprache, wo) {
   const { texte } = messung;
   const wort = WORT[sprache];
-  return ["result_summary", "next_step"]
+  return ["result_summary", "next_steps"]
     .filter((schluessel) => !texte[schluessel].includes(wort))
     .map((schluessel) => `${wo}: ${schluessel} enthält das lange Wort nicht vollständig`);
 }
 
 function lageBefunde(messung, wo) {
   const befunde = [];
-  for (const key of LANGE_ZEILEN) {
-    const { wert, beschriftung } = messung.zeilen[key];
-    if (wert.links < beschriftung.rechts - RAND_TOLERANZ) befunde.push(`${wo}: ${key} steht nicht neben der Beschriftung`);
-  }
+  const { summary, next_steps: schritte } = messung.zeilen;
+  if (summary.wert.links < summary.beschriftung.rechts - RAND_TOLERANZ) befunde.push(`${wo}: summary steht nicht neben der Beschriftung`);
+  if (schritte.wert.oben < schritte.beschriftung.unten - RAND_TOLERANZ) befunde.push(`${wo}: next_steps steht nicht unter der Beschriftung`);
   return befunde;
 }
 
@@ -157,14 +155,14 @@ test("Lange Ergebnistexte bleiben in jeder Sprache und Breite im Rahmen, lange W
   assert.deepEqual(befunde, []);
 });
 
-test("Ergebnis des Anrufs steht über dem Nächsten Schritt", OPTIONS, async () => {
+test("Ergebnis des Anrufs steht über den nächsten Schritten", OPTIONS, async () => {
   const { call } = await ausgelieferteWidgets();
   for (const sprache of SPRACHEN) {
-    const messung = await messeErgebnis(call, szenario(sprache, BREITEN[1], { result_summary: "Zusammenfassung", outcome: "Ergebnis", next_step: "Rückruf" }));
+    const messung = await messeErgebnis(call, szenario(sprache, BREITEN[1], { result_summary: "Zusammenfassung", outcome: "Ergebnis", next_steps: [{ who: "assistant", what: "Rückruf", until: null }] }));
     assert.ok(messung.zeilen.summary.sichtbar, `${sprache}: Ergebnis sichtbar`);
-    assert.ok(messung.zeilen.next_step.sichtbar, `${sprache}: Nächster Schritt sichtbar`);
-    const { next_step: schritt, summary } = messung.zeilen;
-    assert.ok(summary.zeile.oben < schritt.zeile.oben, `${sprache}: Ergebnis zuerst`);
+    assert.ok(messung.zeilen.next_steps.sichtbar, `${sprache}: Nächste Schritte sichtbar`);
+    const { next_steps: schritte, summary } = messung.zeilen;
+    assert.ok(summary.zeile.oben < schritte.zeile.oben, `${sprache}: Ergebnis zuerst`);
   }
 });
 

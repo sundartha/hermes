@@ -30,7 +30,7 @@ const mitSchritten = (html, anzahl) => {
   return html.replace(ZEILEN_KOPF, () => schritte + ZEILEN_KOPF);
 };
 
-const mitSchrittText = (name, nextStep) => ({ ...SZENARIEN[name], ergebnis: { ...SZENARIEN[name].ergebnis, next_step: nextStep } });
+const ohneSchritte = (name) => ({ ...SZENARIEN[name], ergebnis: { ...SZENARIEN[name].ergebnis, next_steps: [] } });
 
 const livezeilen = () => Array.from({ length: LANGE_ZEILEN }, (_, i) => ({ role: i % 2 ? "counterparty" : "agent", text: SATZ }));
 
@@ -45,7 +45,7 @@ const anrufliste = () => Array.from({ length: ANRUFE }, (_, i) => ({
 test("Anrufkarte ohne Nächsten Schritt und mit einem bleibt unter der Obergrenze", OPTIONS, async () => {
   const { messeKarteEnde } = await laden();
   const { call } = await ausgelieferteWidgets();
-  const keiner = await messeKarteEnde(chrome, call, mitSchrittText("voll_de", ""));
+  const keiner = await messeKarteEnde(chrome, call, ohneSchritte("voll_de"));
   const einer = await messeKarteEnde(chrome, call, "voll_de");
   assert.ok(keiner.karte_px >= 492 && keiner.karte_px <= einer.karte_px, `0 Schritte ${keiner.karte_px} px, 1 Schritt ${einer.karte_px} px`);
   assert.ok(einer.karte_px < KARTE_MAX_PX);
