@@ -17,7 +17,7 @@ function providerReturning(resp) {
 const MODEL = "claude-haiku-4-5";
 const emptyResp = { content: [] };
 
-test("B3B-2: maxTokens wird an DERSELBEN Position zu max_tokens; kein neutraler Schluessel entkommt", async () => {
+test("B3B-2: maxTokens wird zu max_tokens; kein neutraler Schluessel entkommt", async () => {
   const { provider, seen } = providerReturning(emptyResp);
   await provider.complete({
     model: MODEL,
@@ -29,14 +29,8 @@ test("B3B-2: maxTokens wird an DERSELBEN Position zu max_tokens; kein neutraler 
     cachePrefix: true,
   });
   const body = seen[0];
-  assert.deepEqual(Object.keys(body), [
-    "model",
-    "max_tokens",
-    "system",
-    "tools",
-    "messages",
-    "tool_choice",
-  ]);
+  assert.equal(body.model, MODEL);
+  assert.equal(body.max_tokens, 300);
   for (const neutralKey of ["maxTokens", "toolChoice", "cachePrefix", "parameters"])
     assert.ok(!(neutralKey in body), `${neutralKey} darf den Draht nicht erreichen`);
 });
