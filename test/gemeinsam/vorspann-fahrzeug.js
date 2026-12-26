@@ -77,17 +77,45 @@ const angenommeneAnrufzeile = (srv, callId, testSignal) => {
   return warteAuf(() => `Annahme des Anrufs ${callId}`, bisAngenommen, testSignal);
 };
 
-export async function angerufenerHebtAb(srv, callId, signal) {
-  const { calleeVon } = await import("../anrufe/el-bein-attrappe.js");
+async function meldeEreignis(srv, callId, { typ, bein, status }) {
   const { abrufMitFrist } = await import("./antwortfrist.mjs");
-  const ereignis = { data: { id: `evt-fahrzeug-${(ereignisZaehler += 1)}`, event_type: "call.answered", payload: { call_control_id: calleeVon(callId) } } };
-  const angenommen = await abrufMitFrist(`${srv.localUrl}/voice/vorspann?callId=${callId}`, {
+  const ereignis = { data: { id: `evt-fahrzeug-${(ereignisZaehler += 1)}`, event_type: typ, payload: { call_control_id: bein, ...(status && { status }) } } };
+  const antwort = await abrufMitFrist(`${srv.localUrl}/voice/vorspann?callId=${callId}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(ereignis),
   });
-  assert.equal(angenommen.status, HTTP_OK);
+  assert.equal(antwort.status, HTTP_OK);
+}
+
+export async function angerufenerHebtAb(srv, callId, signal) {
+  const { calleeVon } = await import("../anrufe/el-bein-attrappe.js");
+  await meldeEreignis(srv, callId, { typ: "call.answered", bein: calleeVon(callId) });
   return angenommeneAnrufzeile(srv, callId, signal);
+}
+
+const VERBINDUNG_SQL = "SELECT status, failure_reason, el_call_control_id, bridged_at FROM call WHERE id = $1";
+
+const verbindungsSchritt = (srv, callId, { spalte, signal: testSignal }) => {
+  const bisGesetzt = (signal) =>
+    srv.warteBis({ signal }, async () => {
+      const {
+        rows: [zeile],
+      } = await srv.sql(VERBINDUNG_SQL, [callId]);
+      if (zeile[spalte]) return true;
+      assert.equal(zeile.status, "active", `Anruf ${callId} ist beendet, bevor das Gespraech verbunden war (${zeile.failure_reason ?? "ohne Grund"})`);
+      return false;
+    });
+  return warteAuf(() => `${spalte} des Anrufs ${callId}`, bisGesetzt, testSignal);
+};
+
+export async function gespraechVerbinden(srv, callId, signal) {
+  const { calleeVon, elVon } = await import("../anrufe/el-bein-attrappe.js");
+  await angerufenerHebtAb(srv, callId, signal);
+  await verbindungsSchritt(srv, callId, { spalte: "el_call_control_id", signal });
+  await meldeEreignis(srv, callId, { typ: "call.playback.ended", bein: calleeVon(callId), status: "completed" });
+  await meldeEreignis(srv, callId, { typ: "call.answered", bein: elVon(callId) });
+  await verbindungsSchritt(srv, callId, { spalte: "bridged_at", signal });
 }
 
 export async function initInhaltFuer(srv, { callId, agentId = `agent_${KENNUNG}`, signal }) {
@@ -128,14 +156,7 @@ export const vorspannKonfig = (tenantIds, ausgehend = {}) => ({
 
 export async function beinLegtAuf(srv, callId, { vomElBein = false } = {}) {
   const { calleeVon, elVon } = await import("../anrufe/el-bein-attrappe.js");
-  const { abrufMitFrist } = await import("./antwortfrist.mjs");
-  const ereignis = { data: { id: `evt-aufgelegt-${(ereignisZaehler += 1)}`, event_type: "call.hangup", payload: { call_control_id: (vomElBein ? elVon : calleeVon)(callId) } } };
-  const antwort = await abrufMitFrist(`${srv.localUrl}/voice/vorspann?callId=${callId}`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(ereignis),
-  });
-  assert.equal(antwort.status, HTTP_OK);
+  await meldeEreignis(srv, callId, { typ: "call.hangup", bein: (vomElBein ? elVon : calleeVon)(callId) });
 }
 
 const TTS_PFAD = "/v1/text-to-speech/";

@@ -15,7 +15,7 @@ const HTTP_UNGUELTIG = 400;
 const HTTP_WEITERLEITUNG = 302;
 const JETZT_MS = 1_800_000_000_000;
 const ERSATZ = "https://ersatz-last.example.invalid";
-const STUFEN_JE_MINUTE = Object.freeze([5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]);
+const STUFEN_JE_MINUTE = Object.freeze([5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 100, 5]);
 const CPU_PROZENT = 10;
 const RUECKFRAGE_ANTEIL_PROZENT = 10;
 const PRODUKTION = "srv-d8m0fhflk1mc73bno570-68f8bd56b6-hb8jm";
@@ -33,15 +33,16 @@ const POOL = "hermes_db_pool_waiting";
 const ALTER = "hermes_queue_oldest_age_seconds";
 
 const staging = (rest = "abc-1") => `${ziel.STAGING_DIENST}-${rest}`;
-const reihen = (instance, { eventloop, pool, alter }) => [
+const reihen = (instance, { eventloop, pool, alter, poolAmEnde = pool }) => [
   { name: EVENTLOOP, instance, wert: eventloop },
-  { name: POOL, instance, wert: pool },
+  { name: POOL, instance, wert: pool, amEnde: poolAmEnde },
   { name: ALTER, instance, wert: alter },
 ];
 const STAGING_WERTE = Object.freeze({ eventloop: 20, pool: 0, alter: 1 });
 const PRODUKTION_WERTE = Object.freeze({ eventloop: 5000, pool: 7, alter: 900 });
 
-const ABFRAGE = /^max_over_time\(max\((\w+)(?:\{([^}]*)\})?\)\[\d+s:\]\)$/;
+const HOECHSTWERT = /^max_over_time\(max\((\w+)(?:\{([^}]*)\})?\)\[\d+s:\]\)$/;
+const ENDWERT = /^max\(last_over_time\((\w+)(?:\{([^}]*)\})?\[\d+s\]\)\)$/;
 const MATCHER = /(\w+)\s*(=~|!~|!=|=)\s*"((?:[^"\\]|\\.)*)"/g;
 const PRUEFE = {
   "=": (wert, soll) => wert === soll,
@@ -51,14 +52,16 @@ const PRUEFE = {
 };
 
 function grafanaWertetSelektorWiePrometheusAus(alleReihen, frage) {
-  const treffer = frage.match(ABFRAGE);
+  const endwert = frage.match(ENDWERT);
+  const treffer = endwert ?? frage.match(HOECHSTWERT);
+  const lies = ({ wert, amEnde = wert }) => (endwert === null ? wert : amEnde);
   if (treffer === null) return { status: HTTP_UNGUELTIG, koerper: { status: "error", error: `unlesbar: ${frage}` } };
   const [, name, selektor = ""] = treffer;
   const matcher = [...selektor.matchAll(MATCHER)].map(([, label, art, roh]) => [label, art, JSON.parse(`"${roh}"`)]);
   const passend = alleReihen.filter(
     (reihe) => reihe.name === name && matcher.every(([label, art, soll]) => PRUEFE[art](label === "instance" ? reihe.instance : "", soll)),
   );
-  const result = passend.length === 0 ? [] : [{ metric: {}, value: [0, String(Math.max(...passend.map((reihe) => reihe.wert)))] }];
+  const result = passend.length === 0 ? [] : [{ metric: {}, value: [0, String(Math.max(...passend.map(lies)))] }];
   return { status: HTTP_OK, koerper: { status: "success", data: { resultType: "vector", result } } };
 }
 
@@ -119,6 +122,19 @@ test("Stresslauf: bei mehreren Staging-Instanzen zaehlt der hoechste Staging-Wer
   const lauf = await fuehreStagingLastlaufAus(optionen);
   assert.deepEqual(serverwerte(lauf.kurve).at(0), { eventloopP99Ms: 40, dbPoolWartend: 0, warteschlangeAlterS: 3 });
   assert.equal(lauf.kurve.length, STUFEN_JE_MINUTE.length);
+});
+
+test("Stresslauf: ein Stau der Produktion verhindert das Urteil erholt fuer Staging nicht", async () => {
+  const { optionen } = aufbau([...reihen(staging(), STAGING_WERTE), ...reihen(PRODUKTION, PRODUKTION_WERTE)]);
+  const lauf = await fuehreStagingLastlaufAus(optionen);
+  assert.deepEqual(lauf.erholung, { erholt: true, gruende: [] });
+  assert.equal(lauf.kurve.at(-1).dbPoolWartendAmEnde, STAGING_WERTE.pool);
+});
+
+test("Stresslauf: haengt am Ende nur eine von zwei Staging-Instanzen, gilt Hermes nicht als erholt", async () => {
+  const { optionen } = aufbau([...reihen(staging("abc-1"), STAGING_WERTE), ...reihen(staging("abc-2"), { ...STAGING_WERTE, poolAmEnde: 2 })]);
+  const lauf = await fuehreStagingLastlaufAus(optionen);
+  assert.deepEqual(lauf.erholung, { erholt: false, gruende: ["db_pool_wartend"] });
 });
 
 const INSTANZEN = [

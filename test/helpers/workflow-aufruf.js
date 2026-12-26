@@ -58,7 +58,8 @@ async function schrittAusfuehren(schritt, { kontext, platz, workflowUmgebung, zu
     return { status: 0, ausgabe: "", outputs: {} };
   }
   const ausgabeDatei = mkdtempSync(join(platz.ordner, "ausgabe-")) + "/ausgabe";
-  const umgebung = { ...grundUmgebung(platz), ...zusatzUmgebung, ...workflowUmgebung, ...umgebungVon(schritt, kontext), GITHUB_OUTPUT: ausgabeDatei, GITHUB_ENV: join(platz.ordner, "github-env") };
+  const umgebungsDatei = join(platz.ordner, "github-env");
+  const umgebung = { ...grundUmgebung(platz), ...zusatzUmgebung, ...workflowUmgebung, ...ausgabenAus(umgebungsDatei), ...umgebungVon(schritt, kontext), GITHUB_OUTPUT: ausgabeDatei, GITHUB_ENV: umgebungsDatei };
   const lauf = await bashSchritt(schritt, { cwd: platz.arbeit, umgebung });
   return { ...lauf, outputs: ausgabenAus(ausgabeDatei) };
 }

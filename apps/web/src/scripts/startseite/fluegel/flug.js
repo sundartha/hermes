@@ -9,7 +9,7 @@ const HALBKREIS_GRAD = 180;
 const ZIFFERN = 3;
 const AM_FENSTER = () => ({ left: 0, top: 0 });
 
-function beruehrtFenster(element) {
+export function beruehrtFenster(element) {
   const { top, bottom } = element.getBoundingClientRect();
   return bottom >= 0 && top <= innerHeight;
 }
@@ -54,7 +54,7 @@ function schwebe(lage, { stellung, tempo, jetzt }) {
   };
 }
 
-export function starteFlug(bild, { klasse, neueBahn, einsetzen, nurBei = document.documentElement, ursprung = AM_FENSTER, teiler = 1, nachSetzen = () => {} }) {
+export function starteFlug(bild, { klasse, neueBahn, einsetzen, nurBei = [document.documentElement], ursprung = AM_FENSTER, teiler = 1, nachSetzen = () => {} }) {
   const { classList } = document.documentElement;
   const abbruch = new AbortController();
   const { breite, flaeche, fuss, zeichne } = neueZeichnung(bild, teiler);
@@ -78,7 +78,7 @@ export function starteFlug(bild, { klasse, neueBahn, einsetzen, nurBei = documen
   const istImFenster = ({ oben, gezeigt }) => oben > -gezeigt && oben - (1 + hoeheJeBreite) * gezeigt < innerHeight;
 
   const zeige = (jetzt) => {
-    naechstes = beruehrtFenster(nurBei) ? requestAnimationFrame(zeige) : null;
+    naechstes = nurBei.some(beruehrtFenster) ? requestAnimationFrame(zeige) : null;
     const dt = Math.max(0, Math.min(MASS.maxDt, (jetzt - zuletzt) / SEKUNDE_MS));
     zuletzt = jetzt;
     const lage = bahn(jetzt, dt);
@@ -103,7 +103,7 @@ export function starteFlug(bild, { klasse, neueBahn, einsetzen, nurBei = documen
   const beobachter = new IntersectionObserver(() => {
     naechstes ??= requestAnimationFrame(zeige);
   });
-  beobachter.observe(nurBei);
+  for (const abschnitt of nurBei) beobachter.observe(abschnitt);
 
   return () => {
     beobachter.disconnect();

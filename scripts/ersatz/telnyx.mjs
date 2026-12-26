@@ -215,12 +215,10 @@ function beantworteAuflegen({ anrufe, legeAuf }, kennung, antwort) {
   return antworteJson(antwort, HTTP_OK, { data: { result: "ok" } });
 }
 
-export function erzeugeTelnyx(umgebung, elevenlabs) {
+export function erzeugeTelnyx(umgebung, { elevenlabs, werte }) {
   const privat = privaterSchluessel(umgebung.ERSATZ_TELNYX_SCHLUESSEL);
   const oeffentlich = oeffentlichBase64(privat);
   const hermes = (umgebung.HERMES_ADRESSE ?? "").replace(/\/+$/, "");
-  const elFristMs = elevenlabs.dauerMs * EL_FRIST_FAKTOR + EL_FRIST_ZUSCHLAG_MS;
-  const rueckfrageAnteil = Number(umgebung.ERSATZ_RUECKFRAGE_ANTEIL ?? 0);
   const anrufe = new Map();
   const timer = new Map();
 
@@ -251,6 +249,7 @@ export function erzeugeTelnyx(umgebung, elevenlabs) {
   }
 
   async function nimmAn(anruf) {
+    const elFristMs = werte.gespraechMs * EL_FRIST_FAKTOR + EL_FRIST_ZUSCHLAG_MS;
     const abgebrochen = () => anruf.aufgelegt.size > 0;
     await hebeAb(anruf, "callee");
     if (abgebrochen()) return;
@@ -268,7 +267,7 @@ export function erzeugeTelnyx(umgebung, elevenlabs) {
     if (abgebrochen()) return;
     await hebeAb(anruf, "el");
     if (abgebrochen()) return;
-    const mitRueckfrage = Math.random() * PROZENT < rueckfrageAnteil;
+    const mitRueckfrage = Math.random() * PROZENT < werte.rueckfrageAnteil;
     planeGespraech({ timer, anruf, dauerMs: anruf.dauerMs, legeAuf: () => legeAuf(anruf, "callee") }, mitRueckfrage ? () => stelleRueckfrage({ umgebung, hermes }, anruf, bindung.variablen?.tenant_token) : undefined);
   }
 

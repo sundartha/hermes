@@ -1,6 +1,8 @@
 import daten from "../../../lib/startseite/fluegel.json";
-import { glatt, klemme } from "../../geschichte/rechnen.js";
-import { lassFliegen, starteFlug } from "../fluegel/flug.js";
+import { fuehrung } from "../../geschichte/handy.js";
+import { glatt, klemme, strecke } from "../../geschichte/rechnen.js";
+import { knoechelplatz, neuesGleiten, zwischen } from "../fluegel/bahn.js";
+import { beruehrtFenster, lassFliegen, starteFlug } from "../fluegel/flug.js";
 import { mische, neuerAuftakt, neuerNamensplatz, neuerSprung } from "../fluegel/start.js";
 import { erstesKlingeln } from "./klingeln.js";
 
@@ -9,6 +11,10 @@ const FLIEGT = "(max-width: 559.98px) and (prefers-reduced-motion: no-preference
 const HALB = 0.5;
 
 const fassung = document.querySelector('[data-fassung="handy"]');
+const start = fassung.querySelector(".hs");
+const geschichte = fassung.querySelector("[data-geschichte]");
+const schutz = fassung.querySelector(".sz");
+const buehne = schutz.querySelector(".sw-buehne");
 const anmelden = document.querySelector(".kopf .k-text");
 
 function messeLetztenBuchstaben(name) {
@@ -55,7 +61,7 @@ function halteUnterAnmelden(lage, hoeheJeBreite) {
   return { ...lage, breite, oben: mische(unterDerSeitenkante, unterDerSchrift, nah) };
 }
 
-function neueBahn({ logo, hoeheJeBreite, beimAbheben, signal }) {
+function neuerStartflug({ logo, hoeheJeBreite, beimAbheben, signal }) {
   const namensplatz = neuerNamensplatz(fassung, { mass: MASS.name, zielBei: neuerLetzterBuchstabe() });
   const auftakt = neuerAuftakt(logo, { mass: MASS.auftakt, beimAbheben });
   const huepfe = neuerSprung(fassung, { mass: MASS.wechsel, signal });
@@ -66,12 +72,43 @@ function neueBahn({ logo, hoeheJeBreite, beimAbheben, signal }) {
   };
 }
 
+function neuerSchutzflug(hoeheJeBreite) {
+  const gleite = neuesGleiten();
+  return (dt) => {
+    const { x: links, y: oben, w: breite, rot: dreh } = fuehrung();
+    const abflug = oben - breite * hoeheJeBreite - MASS.schutz.abflug;
+    const ankunft = buehne.getBoundingClientRect().bottom - innerHeight - MASS.schutz.ankunft;
+    const weg = gleite(strecke(0, abflug, ankunft), dt);
+    return zwischen({ links, oben, breite, dreh }, knoechelplatz(buehne), { weg, hoeheJeBreite });
+  };
+}
+
+function abschnittDesFlugs() {
+  if (geschichte.getBoundingClientRect().top > 0) return "start";
+  return beruehrtFenster(schutz) ? "schutz" : "keiner";
+}
+
+function neueBahn(vorgaben) {
+  const amStart = neuerStartflug(vorgaben);
+  let zumSchutz = null;
+  vorgaben.signal.addEventListener("abort", () => delete fassung.dataset.flug);
+  return (jetzt, dt) => {
+    fassung.dataset.flug = abschnittDesFlugs();
+    if (fassung.dataset.flug === "schutz") {
+      zumSchutz ??= neuerSchutzflug(vorgaben.hoeheJeBreite);
+      return zumSchutz(dt);
+    }
+    zumSchutz = null;
+    return amStart(jetzt, dt);
+  };
+}
+
 const starte = (bild) =>
   starteFlug(bild, {
     klasse: "handyflug",
     neueBahn,
     einsetzen: (flaeche) => fassung.prepend(flaeche),
-    nurBei: fassung.querySelector(".hs"),
+    nurBei: [start, schutz],
     ursprung: () => fassung.getBoundingClientRect(),
     teiler: MASS.teiler,
   });

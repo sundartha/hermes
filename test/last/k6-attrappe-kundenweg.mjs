@@ -24,6 +24,10 @@ const HTTP_WEITERLEITUNG = 302;
 const HTTP_UNBEKANNT = 404;
 const HTTP_GATEWAY = 502;
 const WELT_STELLE = 2;
+const BESTAND_EMAIL = /^k6-bestand-(\d+)@last\.invalid$/;
+const BESTAND_VORWAHL = "+4930";
+const BESTAND_STELLEN = 8;
+const SITZUNG = "sitzung-ausfall.";
 const INSTANZEN = Object.freeze(["srv-last-a", "srv-last-b"]);
 const ERLEDIGT = Object.freeze({ objective_achieved: true, result_state: "done_confirmed", result_reason: null });
 const NOCH_OFFEN = Object.freeze({ objective_achieved: "unclear", result_state: "unconfirmed", result_reason: null });
@@ -31,6 +35,7 @@ const NOCH_OFFEN = Object.freeze({ objective_achieved: "unclear", result_state: 
 const welt = JSON.parse(process.argv[WELT_STELLE]);
 const werte = Object.fromEntries(process.argv.flatMap((argument, stelle) => (process.argv[stelle - 1] === "-e" ? [argument.split(/=(.*)/s).slice(0, 2)] : [])));
 const konfig = JSON.parse(readFileSync(werte.LAST_KONFIG, "utf8"));
+if (welt.zufall !== undefined) mock.method(Math, "random", () => welt.zufall);
 const staging = new URL(konfig.ziele[0]).origin;
 const ersatz = new URL(konfig.ersatz).origin;
 
@@ -57,6 +62,22 @@ const json = (wert, status = HTTP_OK) => antwort(status, { body: JSON.stringify(
 const weiter = (ziel, cookies) => antwort(HTTP_WEITERLEITUNG, { headers: { Location: ziel }, cookies });
 const werkzeugAntwort = (structuredContent) => json({ jsonrpc: "2.0", id: 1, result: { structuredContent, content: [{ type: "text", text: JSON.stringify(structuredContent) }] } });
 const werkzeugFehler = (text) => json({ jsonrpc: "2.0", id: 1, result: { isError: true, content: [{ type: "text", text }] } });
+
+const verpackt = (email) => Buffer.from(email ?? "").toString("base64url");
+function nachMarke(text, marke) {
+  const [, rest] = text?.split(marke) ?? [];
+  if (rest === undefined) return undefined;
+  const [wert] = rest.split(";");
+  return Buffer.from(wert, "base64url").toString();
+}
+const angemeldetMit = (kopf = {}) => nachMarke(kopf.Cookie, SITZUNG) ?? nachMarke(kopf.Authorization, `${welt.token}.`);
+
+function agentVon(email) {
+  const bestand = BESTAND_EMAIL.exec(email ?? "")?.[1];
+  if (bestand === undefined) return { numberStatus: "active", number: welt.eigeneNummer };
+  if (welt.ohneNummer?.includes(Number(bestand))) return { numberStatus: "none", number: null };
+  return { numberStatus: "active", number: `${BESTAND_VORWAHL}${bestand.padStart(BESTAND_STELLEN, "0")}` };
+}
 
 const auslastung = () => werkzeugFehler(konfig.ablehnungstexte[0]);
 const STOERUNGEN = {
@@ -236,14 +257,14 @@ function mitInstanz(name, ergebnis) {
 
 const WEGE = {
   [`GET ${staging}/auth/login`]: () => (fall().loginStatus ? antwort(fall().loginStatus) : weiter(`${ersatz}/user_management/authorize?state=s`)),
-  [`GET ${ersatz}/user_management/authorize`]: () => weiter(`${staging}/auth/callback?code=c&state=s`),
-  [`GET ${staging}/auth/callback`]: () => weiter("/app/", { "__Host-session": [{ name: "__Host-session", value: "sitzung-ausfall" }] }),
+  [`GET ${ersatz}/user_management/authorize`]: ({ url }) => weiter(`${staging}/auth/callback?code=${verpackt(url.searchParams.get("login_hint"))}&state=s`),
+  [`GET ${staging}/auth/callback`]: ({ url }) => weiter("/app/", { "__Host-session": [{ name: "__Host-session", value: `${SITZUNG}${url.searchParams.get("code")}` }] }),
   [`POST ${staging}/api/self-service/billing/setup-checkout`]: () => json({ url: `${ersatz}/checkout` }),
-  [`GET ${staging}/api/self-service/state`]: () => json({ agent: { numberStatus: "active", number: welt.eigeneNummer }, quota: kontingentAnsicht() }),
+  [`GET ${staging}/api/self-service/state`]: ({ kopf }) => (welt.kontostandStatus === undefined ? json({ agent: agentVon(angemeldetMit(kopf)), quota: kontingentAnsicht() }) : antwort(welt.kontostandStatus)),
   [`GET ${staging}/.well-known/oauth-protected-resource`]: () => json({ resource: `${staging}/mcp` }),
   [`GET ${ersatz}/.well-known/openid-configuration`]: () => json({ authorization_endpoint: `${ersatz}/oauth/authorize`, token_endpoint: `${ersatz}/oauth/token` }),
-  [`GET ${ersatz}/oauth/authorize`]: ({ url }) => weiter(`${url.searchParams.get("redirect_uri")}?code=m`),
-  [`POST ${ersatz}/oauth/token`]: () => json({ access_token: welt.token }),
+  [`GET ${ersatz}/oauth/authorize`]: ({ url }) => weiter(`${url.searchParams.get("redirect_uri")}?code=${verpackt(url.searchParams.get("login_hint"))}`),
+  [`POST ${ersatz}/oauth/token`]: ({ koerper }) => json({ access_token: `${welt.token}.${new URLSearchParams(koerper).get("code")}` }),
   [`POST ${staging}/mcp`]: ({ koerper }) => {
     const { name, arguments: argumente } = JSON.parse(koerper).params;
     return mitInstanz(name, WERKZEUGE[name](argumente));
@@ -272,8 +293,11 @@ const k6 = {
   antwort: (...argumente) => {
     const [methode, adresse, koerper, optionen] = argumente;
     const url = new URL(adresse);
-    anfragen.push({ ms: uhr.ms, iteration: messwerte.iteration, stapel: messwerte.stapel, methode, ursprung: url.origin, pfad: url.pathname, kopf: optionen?.headers ?? {}, koerper });
-    const ergebnis = WEGE[`${methode} ${url.origin}${url.pathname}`]?.({ url, koerper }) ?? antwort(HTTP_UNBEKANNT);
+    const kopf = optionen?.headers ?? {};
+    const loginHinweis = url.searchParams.get("login_hint") ?? undefined;
+    const kunde = loginHinweis ?? angemeldetMit(kopf);
+    anfragen.push({ ms: uhr.ms, iteration: messwerte.iteration, stapel: messwerte.stapel, methode, ursprung: url.origin, pfad: url.pathname, kopf, koerper, szenario: k6.exec.scenario.name, loginHinweis, kunde });
+    const ergebnis = WEGE[`${methode} ${url.origin}${url.pathname}`]?.({ url, kopf, koerper }) ?? antwort(HTTP_UNBEKANNT);
     messwerte.gesendet += 1;
     if (!optionen.responseCallback.erwarteteStatus.includes(ergebnis.status)) messwerte.fehlgeschlagen += 1;
     return ergebnis;
@@ -317,7 +341,8 @@ function fuehreSzenarioAus(szenario, nummer, abMs) {
 
 treiber.setup?.();
 for (const nummer of welt.kunden) fuehreSzenarioAus("kunde", nummer, nummer * KUNDEN_ABSTAND_MS);
-fuehreSzenarioAus("web", 0, WEB_AB_MS);
+if (treiber.options.scenarios.web) fuehreSzenarioAus("web", 0, WEB_AB_MS);
+for (let nummer = 0; nummer < (welt.neukundenWelle ?? 0); nummer += 1) fuehreSzenarioAus("neukunden", nummer, WEB_AB_MS);
 for (const [name, { vus, startTime }] of Object.entries(treiber.options.scenarios).filter(([szenario]) => istGrenze(szenario))) {
   for (let nummer = 0; nummer < vus; nummer += 1) {
     k6.exec.vu.idInTest = ERSTE_GRENZ_VU + nummer;

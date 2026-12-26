@@ -214,14 +214,15 @@ function zeilenJeFrage({ q9, q10 }, fragen) {
   ].join("\n");
 }
 
-export function meldeLauf({ ergebnis, urteil, fragen, kurve, engpass, grenzBericht }, umgebung, { schreibe, haengeAn, ausgabe }) {
+export function meldeLauf(lauf, umgebung, { schreibe, haengeAn, ausgabe }) {
+  const { ergebnis, urteil, fragen, kurve, engpass, hoechsteStufeOhneEngpass, ueberlast, erholung, grenzBericht } = lauf;
   if (kurve !== undefined) {
     schreibe(umgebung.KURVE_DATEI ?? KURVE_STANDARD, JSON.stringify(kurve));
-    if (umgebung.GITHUB_STEP_SUMMARY) haengeAn(umgebung.GITHUB_STEP_SUMMARY, `## Kapazitätskurve\n\n${fasseZusammen(kurve, engpass)}\n`);
+    if (umgebung.GITHUB_STEP_SUMMARY) haengeAn(umgebung.GITHUB_STEP_SUMMARY, `## Kapazitätskurve\n\n${fasseZusammen(lauf)}\n`);
   }
   if (fragen !== undefined && umgebung.GITHUB_STEP_SUMMARY) haengeAn(umgebung.GITHUB_STEP_SUMMARY, `${zeilenJeFrage(ergebnis, fragen)}\n`);
   if (grenzBericht !== undefined && umgebung.GITHUB_STEP_SUMMARY) haengeAn(umgebung.GITHUB_STEP_SUMMARY, `${grenzBericht}\n`);
-  ausgabe(JSON.stringify({ ergebnis, urteil, engpass }));
+  ausgabe(JSON.stringify({ ergebnis, urteil, engpass, hoechsteStufeOhneEngpass, ueberlast, erholung }));
   return urteil.gruen ? 0 : EXIT_ROT;
 }
 
