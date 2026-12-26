@@ -152,19 +152,21 @@ const ERSTE_MANDANTENNUMMER = 12_025_553_000;
 
 export function vorspannMandanten({ kennung, anzahl, angaben = {} }) {
   const ids = Array.from({ length: anzahl }, (_, index) => `t_${kennung}_${index}`);
+  const nummerVon = (index) => `+${ERSTE_MANDANTENNUMMER + index}`;
   let vergeben = 0;
   return {
     env: { ...vorspannMandantenUmgebung(ids), ELEVENLABS_PLAETZE: GENUG_ELEVENLABS_PLAETZE },
     saat: {
       tenants: ids.map((id) => ({ id, status: "active", kycLevel: "card", ...kontingentSaat(), ...angaben })),
-      numbers: ids.map((tenantId, index) => vorspannSeedNummer({ tenantId, nummer: `+${ERSTE_MANDANTENNUMMER + index}` })),
+      numbers: ids.map((tenantId, index) => vorspannSeedNummer({ tenantId, nummer: nummerVon(index) })),
       profiles: Object.fromEntries(ids.map((id) => [id, { maxCallsPerHour: null }])),
     },
     naechster: () => {
       assert.ok(vergeben < anzahl, `Nur ${anzahl} Mandanten angelegt: anzahl in vorspannMandanten erhoehen`);
       const id = ids[vergeben];
+      const e164 = nummerVon(vergeben);
       vergeben += 1;
-      return { id, kopf: { "X-Internal-Tenant": id } };
+      return { id, e164, kopf: { "X-Internal-Tenant": id } };
     },
   };
 }
