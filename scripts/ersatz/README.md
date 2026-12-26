@@ -86,6 +86,13 @@ Vor dem ersten Kunden prüft der Lauf alles, was er braucht (`scripts/last/vorab
 | `status_token_abgelehnt` | `STAGING_STATUS_TOKEN` stimmt nicht mit dem Schlüssel von `staging-last` überein. |
 | `anrufe_nicht_belegt_ohne_echte_telefonie` | Staging telefoniert echt, ist gesperrt oder nennt die Lage nicht. Einstellungen von `staging-last` prüfen. |
 | `ersatz_nicht_angebunden` | Der Login von Staging führt nicht zum Ersatz. Dessen Adresse in `staging-last` mit `STAGING_ERSATZ_ADRESSE` vergleichen. |
+| `grenzwerte_unerwartet` | Die Meldung nennt je Instanz Name, Ist und Soll. Werte in `staging-last` anpassen und Staging neu ausliefern (siehe „Soll je Art“). |
+| `instanzen_unerwartet` | Bei Render läuft eine andere Zahl von Instanzen als das Soll der Art. Zahl von `hermes-staging` anpassen. |
+| `instanzen_antworten_nicht` | Bei Render laufen genug Instanzen, aber auf `/intern/status` haben sich weniger gemeldet. Prüfen, ob alle bereit sind. |
+| `statusroute_nicht_lesbar` | `/intern/status` antwortet ohne lesbares JSON. Protokoll von `hermes-staging` ansehen. |
+| `render_nicht_lesbar` | Die Meldung nennt den HTTP-Status von Render. Prüfen, ob `RENDER_API_KEY` gültig ist und den Dienst lesen darf. |
+| `render_dienst_unerwartet` | Der Dienst bei Render ist nicht `hermes-staging`. Kennung und Adresse in `scripts/last/ziel.mjs` prüfen. |
+| `autodeploy_an` | Auto-Deploy von `hermes-staging` abschalten, sonst wechselt der Stand mitten im Lauf. |
 | `metrik_nicht_erreichbar`, `metrik_unlesbar` | `STAGING_METRIK_URL` und `STAGING_METRIK_TOKEN` prüfen und ob Staging Messwerte sendet. |
 | `datenbank_nicht_erreichbar`, `datenbank_fehler`, `datenbank_ohne_tls` | `STAGING_DATENBANK_URL` prüfen (siehe „Bestand anlegen“). |
 | `abfragen_…` | siehe „Teuerste Datenbankabfragen“ |
@@ -110,6 +117,10 @@ Jeder Lastlauf und der Nachbau fahren mit `wartezeiten: echt`, der Bestand wird 
 - **Wenige Anrufe:** Die p95 liegt dann fast beim höchsten Wert. Ein kurzer Lauf kann deshalb selten rot werden, ohne dass Hermes langsamer ist.
 - **Leere Datenbank:** Der erste Anruf wartet zusätzlich einmal auf das Sprachmodell, das die Oberflächentexte erzeugt. Im Nachbau trifft das jeden Stand.
 - **Vorab-Briefing:** Das Budget rechnet nicht mit einer Wartezeit auf das Sprachmodell. In `staging-last` darf das Briefing deshalb nicht über den Ersatz laufen (`LLM_PROVIDER=deepseek` wie in `render-staging.yaml`), sonst reißt `route_place_call` sein Budget.
+
+### Soll je Art
+
+Vor jeder Art liest der Lauf die Zahl der laufenden Instanzen bei Render und die wirksamen Grenzwerte jeder Instanz aus `GET /intern/status` (Feld `grenzen`). Beides muss dem Soll in `scripts/last/soll.mjs` entsprechen, und `SERVER_INSTANCES` der Zahl der Instanzen. Alle Arten außer `grenzen` haben dasselbe Soll mit einer Instanz wie in der Produktion; für `grenzen` siehe „Art `grenzen`“. Wer zwischen beiden wechselt, stellt vorher `staging-last` und die Zahl der Instanzen um.
 
 Auf dem Staging-Hermes muss `LOGIN_RATE_LIMIT_PER_MIN` (Quelle: `src/konfiguration/rohwerte-auth.ts`) höher stehen als das Doppelte der höchsten Kundenrate je Minute der gewählten Art (Quelle: `scripts/last/arten.mjs`): Jeder Kunde schickt zwei `/auth`-Anfragen von derselben Adresse (Start und Rückleitung des Logins), jeder Web-Besuch noch einmal zwei (die Besuche steigen mit der Zahl der angelegten Kunden, Anteil: `ANTEILE` in `scripts/last/arten.mjs`), dazu kommt die eine Vorabprüfung. In `spitze` melden sich außerdem die Neukunden der Welle (Szenario `neukunden`) zugleich an. Sonst endet jeder Kunde über der Grenze mit `login_begrenzt`.
 
@@ -142,14 +153,14 @@ Nur in einem vertrauenswürdigen Netz starten: Hermes und der Ersatz-Server sind
 
 ## Art `grenzen`
 
-Die Art prüft die Grenzen je Kunde und braucht in `staging-last` diese Werte. Die wirksamen Werte liest der Lauf aus `GET /intern/status` (Feld `grenzen`) und bricht vor dem ersten Kunden ab, wenn sie nicht passen:
+Die Art prüft die Grenzen je Kunde und braucht in `staging-last` diese Werte (siehe „Soll je Art“):
 
-- zwei Instanzen und `SERVER_INSTANCES=2`
-- `MAX_CALLS_PER_HOUR`, `PER_TARGET_WINDOW_MS` und `MINUTEN_STARTER` wie in der Produktion (Wert aus `render.yaml`, sonst der Standard im Code). Zum Anlegen des Bestands stehen andere Werte, also vor dem Lauf zurücksetzen.
+- genau zwei Instanzen und `SERVER_INSTANCES=2`
+- `MAX_CALLS_PER_HOUR`, `PER_TARGET_WINDOW_MS` und `MINUTEN_STARTER` wie in der Produktion (Wert aus `render.yaml`, sonst der Standard im Code). Zum Anlegen des Bestands und für die übrigen Arten stehen andere Werte, also vor dem Lauf umstellen.
 - `PER_TARGET_CALL_CAP` über 0 und unter `MAX_CALLS_PER_HOUR`, zum Beispiel 3: Das Stundenlimit greift zuerst, sonst bliebe die Zielgrenze ungeprüft.
 - `ELEVENLABS_PLAETZE` und `TELNYX_PLAETZE`: abzüglich der jeweiligen Reserve mindestens `GRENZ_PLATZ_BEDARF` (Quelle: `scripts/last/arten.mjs`), sonst reiht Hermes Anrufe ein und die Grenze bleibt ungeprüft
 - Servermesswerte: Am Ende liest der Lauf die längste Fristen-Runde und die versäumten Fristen aus Grafana und ist ohne sie rot
-- `RATE_LIMIT_PER_MIN` und `LOGIN_RATE_LIMIT_PER_MIN` hoch (siehe „Lasttreiber“); die Zusammenfassung nennt die verwendeten Werte
+- `RATE_LIMIT_PER_MIN` und `LOGIN_RATE_LIMIT_PER_MIN` hoch (siehe „Lasttreiber“). Das Soll legt sie hier nicht fest; die Zusammenfassung nennt die verwendeten Werte
 
 ## Teuerste Datenbankabfragen
 

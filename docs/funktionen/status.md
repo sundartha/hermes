@@ -2,7 +2,7 @@
 
 ## Unterfunktionen
 
-- Statusroute `GET /intern/status` lesen: meldet mit einem eigenen Nur-Lese-Schlüssel, ob die Datenbank binnen zwei Sekunden antwortet, und den laufenden Commit. Der Kopf `X-Hermes-Anrufe` sagt dazu, ob ausgehende Anrufe `gesperrt` sind (Quelle `OUTBOUND_FROZEN`), über eine `attrappe` laufen (nur wenn `ELEVENLABS_API_BASE` und `TELNYX_API_BASE` beide vom Standard abweichen) oder `echt` sind; der Staging-Lastlauf liest ihn.
+- Statusroute `GET /intern/status` lesen: meldet mit einem eigenen Nur-Lese-Schlüssel, ob die Datenbank binnen zwei Sekunden antwortet, und den laufenden Commit. Unter `instanz` steht dieselbe Kennung wie in `/healthz`, unter `grenzen` stehen die wirksamen Grenzwerte dieser Instanz. Der Kopf `X-Hermes-Anrufe` sagt dazu, ob ausgehende Anrufe `gesperrt` sind (Quelle `OUTBOUND_FROZEN`), über eine `attrappe` laufen (nur wenn `ELEVENLABS_API_BASE` und `TELNYX_API_BASE` beide vom Standard abweichen) oder `echt` sind; der Staging-Lastlauf liest alles vor dem ersten Kunden.
 
 ## Wie ein Nutzer hinkommt
 
@@ -33,4 +33,4 @@ Der Befehl `intern` ruft die Route mit dem Schlüssel der Sitzung auf; hermes-ct
 - Fehlt der Schlüssel, ist er leer oder kürzer als 32 Zeichen, antwortet die Route jedem Aufruf mit 401.
 - Der Kopf `X-Hermes-Anrufe` liest nur die Umgebung, nicht die Anrufpause, und steht auch bei 503.
 - Der Schlüssel ist nicht der Deploy-Token und gilt nur für diese Route.
-- Die Antwort enthält nie einen Fehlertext, nur ja oder nein und den Commit.
+- Die Antwort enthält nie einen Fehlertext, nur Zustände, Zahlen, die Kennung der Instanz und den Commit.

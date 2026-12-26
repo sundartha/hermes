@@ -267,10 +267,10 @@ test("Lastlauf ausfall: ohne RENDER_API_URL geht der Neustart an die echte Rende
 });
 
 for (const art of ["kurz", "last", "spitze", "dauer"]) {
-  test(`Lastlauf ${art}: fragt Render nie und braucht kein abgeschaltetes Auto-Deploy`, async (t) => {
-    const welt = baueWelt(t, { dienst: { autoDeployTrigger: "commit" } });
+  test(`Lastlauf ${art}: aendert bei Render nichts und nennt weder Q9 noch Q10`, async (t) => {
+    const welt = baueWelt(t);
     const { ergebnis, urteil } = await welt.laufe({ umgebung: { ...UMGEBUNG, ART: art } });
-    assert.deepEqual(welt.stand.render, []);
+    assert.deepEqual(welt.geaendert(), []);
     assert.deepEqual(urteil, { gruen: true, gruende: [] });
     assert.deepEqual([Object.hasOwn(ergebnis, "q9"), Object.hasOwn(ergebnis, "q10")], [false, false]);
   });
