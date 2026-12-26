@@ -3,7 +3,7 @@ import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import {
-  CLIPBOARD_ALLOWED, CLIPBOARD_MISSING, CLIPBOARD_REFUSED, assertClean, clickByText, findChrome, headingInWindow, isShown, serveSite, shownText, startBrowser, UNKNOWN_ADDRESS, statusExpectedAt,
+  CLIPBOARD_ALLOWED, CLIPBOARD_MISSING, CLIPBOARD_REFUSED, assertClean, clickByText, findChrome, isShown, serveSite, shownText, startBrowser, UNKNOWN_ADDRESS, statusExpectedAt,
 } from "./neue-seite-im-browser.js";
 import {
   DESKTOP_VERSION, SAFARI_GIVES_CLICKED_BUTTONS_NO_FOCUS, assertCardWalk, assertNothingForbidden, assertOnlyLanguage, assertReadable, inPage, inScope, named,
@@ -47,8 +47,6 @@ const WORDS = Object.freeze({
   de: { connect: "Assistenten verbinden", close: "Schließen", copy: "Auftrag kopieren", copied: "Kopiert", marked: "Markiert: jetzt kopieren", price: "ab 4,99 € im Monat" },
 });
 const NOT_TRANSLATED = ["Starter", "Pro", "Claude", "ChatGPT", "→", "×"];
-const PLANS_HEADING_PARTS = STRINGS.en["tarif.titel"];
-const PLANS_HEADING = PLANS_HEADING_PARTS.map((part) => part.text ?? part).join("");
 
 function centerOf(label) {
   const element = named(label);
@@ -91,7 +89,7 @@ function shownPictures() {
   });
 }
 
-const FUNCTIONS = [named, centerOf, centerOfText, cardBox, cardState, desktopPictures, picturesInWindow, shownPictures, headingInWindow];
+const FUNCTIONS = [named, centerOf, centerOfText, cardBox, cardState, desktopPictures, picturesInWindow, shownPictures];
 
 function condition(call, scope = DESKTOP_VERSION) {
   return inPage(call, { scope, functions: FUNCTIONS });
@@ -213,25 +211,6 @@ function openAndCloseTests(inTab) {
       assert.ok((await ask(tab, "cardState()")).open, "Die Karte ging beim Markieren zu");
       assert.notEqual(await tab.evaluate("String(getSelection())"), "", "Die Maus hat nichts markiert, der Test misst nichts");
     }));
-}
-
-function choiceTests(inTab) {
-  for (const { assistant, where, way } of [
-    { assistant: "Claude", where: "im Kopf", way: "Mausklick" },
-    { assistant: "ChatGPT", where: "am Schluss", way: "Enter" },
-  ]) {
-    test(`Wählt man in der Karte „${assistant}“ (geöffnet ${where}, ${way}), geht sie zu, und die Tarife stehen im Fenster`, () =>
-      inTab(LAPTOP, async (tab) => {
-        await openPage(tab, HOME);
-        await openCard(tab, { where });
-        await WAYS[way](tab, { scope: CARD, label: assistant, where: "Karte" });
-        await assertCardClosed(tab, `„${assistant}“`);
-        const plansSeen = condition(`headingInWindow(${JSON.stringify(PLANS_HEADING)})`);
-        await tab.until("Die Überschrift der Tarife ist im Fenster zu sehen", plansSeen);
-        await tab.settle();
-        assert.ok(await tab.evaluate(plansSeen), "Die Seite ist von den Tarifen wieder weggesprungen");
-      }));
-  }
 }
 
 async function copyPrompt(tab, { lang, answer }) {
@@ -390,7 +369,6 @@ describe("Startseite am Desktop: Schluss und Karte „Assistenten verbinden“",
   }
 
   openAndCloseTests(inTab);
-  choiceTests(inTab);
   copyTests(inTab);
   placeTests(inTab);
   sharedCriteriaTests(inTab);

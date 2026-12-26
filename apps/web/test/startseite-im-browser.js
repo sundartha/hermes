@@ -163,6 +163,11 @@ export function withPromptAllowedToBeShortened(seen, lang) {
 export async function assertCardWalk(tab, ask) {
   const names = (await ask("controls()")).map(({ name }) => name);
   for (const name of ["Claude", "ChatGPT"]) assert.ok(names.some((candidate) => candidate.startsWith(name)), `In der Karte fehlt „${name}“`);
+  await assertTabReachesEverything(tab, ask);
+}
+
+export async function assertTabReachesEverything(tab, ask) {
+  const names = (await ask("controls()")).map(({ name }) => name);
   const focusedLook = new Map();
   const restingLook = new Map();
   for (let step = 0; step <= names.length + 1; step += 1) {
