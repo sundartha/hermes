@@ -1,7 +1,6 @@
 import { KEY_FACTS_LIMITS } from "../begriffe/anrufe.ts";
 import { CONSULT_ANSWER_MODE } from "../begriffe/rueckfrage.ts";
 import "../begriffe/call-result.ts";
-import "../restricted-data.ts";
 import "../begriffe/failure-reason.ts";
 import { toolErrorText } from "./fehler.ts";
 import { PLACE_CALL_HOP_TIMEOUT_MS, MCP_HOP_TIMEOUT_MS } from "./gateway.ts";

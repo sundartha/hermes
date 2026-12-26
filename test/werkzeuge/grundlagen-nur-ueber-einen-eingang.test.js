@@ -17,6 +17,7 @@ const GRUNDLAGEN = [
     eingang: "src/config.ts",
     innen: ["src/boot-guard.ts", "src/konfiguration/betterstack-alarm.ts", "src/konfiguration/minuten-je-tarif.ts"],
   },
+  { baustein: "sperrdaten", eingang: "src/sperrdaten/eingang.ts", innen: ["src/restricted-data.ts", "src/sperrdaten/log-maske.ts"] },
 ];
 
 const roh = echteKarte();
