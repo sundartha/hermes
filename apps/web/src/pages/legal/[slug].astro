@@ -1,37 +1,14 @@
 ---
-// Informative EN-Fassung der Rechtsdokumente (Owner-Entscheidung O13). Gebaut
-// wird NUR, was als Content-Datei geliefert ist: ohne Datei entsteht keine Seite,
-// die Route liefert 404 statt einer falschen Zusicherung. noindex, weil die
-// deutsche Fassung die verbindliche und die zu indexierende ist.
-//
-// getStaticPaths, Datenquelle und noindex unverändert — nur die Hülle ist neu.
-import Hermes from "../../layouts/Hermes.astro";
+// Fruehere englische Adressen der Rechtstexte (/legal/terms, /legal/privacy, /legal/imprint). Sie zeigen
+// denselben zweisprachigen Text wie /agb, /datenschutz und /impressum; noindex, weil nur diese in
+// Suchmaschinen gehoeren.
+import Rechtstext from "../../components/site/Rechtstext.astro";
 import { LEGAL_CONTENT } from "../../lib/legal-content.js";
-import { legalRouteEntries, LEGAL_TRANSLATION_NOTICE } from "../../lib/legal.js";
+import { legalRouteEntries } from "../../lib/legal.js";
 
 export function getStaticPaths() {
-  return legalRouteEntries(LEGAL_CONTENT, "en").map(({ slug, doc }) => ({
-    params: { slug },
-    props: { doc },
-  }));
+  return legalRouteEntries(LEGAL_CONTENT, "en").map(({ slug }) => ({ params: { slug } }));
 }
-
-const { doc } = Astro.props;
 ---
 
-<Hermes lang="en" noindex title={doc.metaTitle} description={doc.metaDescription}>
-  <h1 class="doc-title" slot="head">{doc.title}</h1>
-
-  <div class="doc-legal">
-    <div class="legal-card">
-      {doc.sections.map((section) => (
-        <div class="legal-section">
-          <h2 class="legal-eyebrow">{section.heading}</h2>
-          <p class="legal-text">{section.text}</p>
-        </div>
-      ))}
-    </div>
-  </div>
-
-  <p class="doc-note">{LEGAL_TRANSLATION_NOTICE}</p>
-</Hermes>
+<Rechtstext slug={Astro.params.slug} noindex />
