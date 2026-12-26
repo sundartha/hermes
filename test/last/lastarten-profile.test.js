@@ -6,12 +6,12 @@ import { test } from "node:test";
 import * as arten from "../../scripts/last/arten.mjs";
 import { fuehreStagingLastlaufAus } from "../../scripts/last/staging.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
-import { ERSATZ_ZUGANG_TESTWERT, RENDER_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
-import { DATENBANK_ADRESSE, gestellterBestand } from "./bestand-welt.js";
+import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
+import { gestellterBestand } from "./bestand-welt.js";
 import { baueErsatz } from "./ersatz-attrappe.js";
+import { COMMIT, ERSATZ, messwertAntwort, METRIK_ADRESSE, UMGEBUNG } from "./staging-zugaenge.js";
 
 const STAGING = readFileSync(new URL("../../.github/workflows/staging.yml", import.meta.url), "utf8");
-const COMMIT = "0123456789abcdef0123456789abcdef01234567";
 const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
 const SEKUNDEN_JE = Object.freeze({ s: 1, m: 60, h: 3600 });
@@ -28,18 +28,6 @@ const STRESS_NACHSCHAU_MIN = 5;
 const AUSLAUF_MIN = 10;
 const AUSLAUF_AUSFALL_MIN = 13;
 const FRIST_RESERVE_MIN = 3;
-const ERSATZ = "https://ersatz-last.example.invalid";
-const UMGEBUNG = Object.freeze({
-  STAGING_STATUS_TOKEN: "status-token-nur-im-test-0123456789abcdef",
-  STAGING_ERSATZ_ZUGANG: ERSATZ_ZUGANG_TESTWERT,
-  STAGING_ERSATZ_ADRESSE: ERSATZ,
-  STAGING_DATENBANK_URL: DATENBANK_ADRESSE,
-  GITHUB_SHA: COMMIT,
-  RENDER_API_KEY: RENDER_SCHLUESSEL_BEISPIEL,
-  RENDER_API_URL: "http://127.0.0.1:9",
-  STAGING_METRIK_URL: "https://metriken.example.invalid",
-  STAGING_METRIK_TOKEN: "metrik-token-nur-im-test",
-});
 const GRUEN = {
   fehlerquoteProzent: 0.1,
   verloreneAnrufe: 0,
@@ -98,6 +86,7 @@ function aufbau(art) {
     stand.urls.push(url);
     const adresse = new URL(url);
     if (adresse.origin === ERSATZ) return ersatz.abfrage(url, anfrage);
+    if (adresse.origin === METRIK_ADRESSE) return messwertAntwort();
     if (adresse.pathname === "/healthz") return new Response(JSON.stringify({ ok: true, commit: COMMIT }), { status: HTTP_OK });
     if (adresse.pathname === "/auth/login") return new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?state=s` } });
     return new Response("{}", { status: HTTP_OK, headers: { "x-hermes-anrufe": "attrappe" } });

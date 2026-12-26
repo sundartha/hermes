@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { fuehreStagingLastlaufAus } from "../../scripts/last/staging.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
+import { gestellterBestand } from "./bestand-welt.js";
 import {
   abbruchVorK6,
   baueAbfrage,
@@ -310,16 +311,18 @@ test("Lastlauf grenzen: liegt die Grenze je Ziel auf Staging knapp unter dem Stu
     throw gestartet;
   };
   const abfrage = baueAbfrage(mitWerten({ [ZIEL_GRENZE]: JE_STUNDE - 1 }));
-  await assert.rejects(fuehreStagingLastlaufAus({ umgebung: { ...UMGEBUNG, ART: "grenzen" }, abfrage, fuehreAus }), gestartet);
+  await assert.rejects(fuehreStagingLastlaufAus({ umgebung: { ...UMGEBUNG, ART: "grenzen" }, abfrage, oeffneDatenbank: gestellterBestand(), fuehreAus }), gestartet);
 });
 
 test("Lastlauf grenzen: nennt die Statusroute gar keine Grenzwerte, startet k6 nicht und die Meldung sagt, dass sie fehlen", async () => {
   assert.match(await abbruchVorK6({ hermes: {} }), /grenz|MAX_CALLS_PER_HOUR/i);
 });
 
+const alleGleichzeitigenAbfragenLaufen = () => new Promise((weiter) => setImmediate(weiter));
 const MIT_ATTRAPPE = Object.freeze({ status: HTTP_OK, headers: { "x-hermes-anrufe": "attrappe" } });
 
-function koerperBisZurNaechstenAbfrage(gefragt) {
+async function koerperBisZurNaechstenAbfrage(gefragt) {
+  await alleGleichzeitigenAbfragenLaufen();
   const beiErhalt = gefragt.length;
   const lies = (strom) => {
     if (gefragt.length > beiErhalt) return strom.error(new DOMException("This operation was aborted", "AbortError"));

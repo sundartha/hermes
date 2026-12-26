@@ -12,13 +12,21 @@ const KONTO_SQL = "INSERT INTO account (sub, email, tenant_id) VALUES ($1, $2, $
 const ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, from_e164, to_e164, goal, started_at, max_duration_s, provider)
   VALUES ($1, $2, $3, 'outbound', 'completed', '+4930555000401', '+4915112345678', 'Bestand', '2026-01-01T00:00:00Z', 600, 'telnyx')`;
 
-export function gestellterBestand({ bereiche = [], notiere = () => {}, zaehlung } = {}) {
+const RUECKSETZEN = /pg_stat_statements_reset/;
+export const statistikErlaubt = async () => ({ rows: [{ darf: true }] });
+
+export function gestellterBestand({ bereiche = [], notiere = () => {}, zaehlung, statistik = statistikErlaubt } = {}) {
   const kunden = bereiche.reduce((summe, bereich) => summe + bereich.kunden, 0);
   const letzter = bereiche.at(-1);
   const bestand = { kunden, anrufe: kunden, ohneAnruf: 0, naechsteNummer: letzter ? letzter.ab + letzter.kunden : 0, bereiche };
   return async (adresse) => {
     notiere(`geöffnet: ${adresse}`);
     return {
+      abfrage: async (text) => {
+        const antwort = await statistik(text);
+        if (RUECKSETZEN.test(text)) notiere("zurückgesetzt");
+        return antwort;
+      },
       zaehleBestand: async () => {
         notiere("gezählt");
         return zaehlung ? zaehlung() : bestand;
