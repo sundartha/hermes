@@ -2,14 +2,11 @@ import assert from "node:assert/strict";
 
 import { fuehreStagingLastlaufAus, meldeLauf } from "../../scripts/last/staging.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
-import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
-import { DATENBANK_ADRESSE, gestellterBestand } from "./bestand-welt.js";
+import { gestellterBestand } from "./bestand-welt.js";
 import { baueErsatz } from "./ersatz-attrappe.js";
+import { COMMIT, ERSATZ, messwertAntwort, METRIK_ADRESSE, UMGEBUNG } from "./staging-zugaenge.js";
 
-const COMMIT = "0123456789abcdef0123456789abcdef01234567";
 const JETZT_MS = 1_800_000_000_000;
-const ERSATZ = "https://ersatz-last.example.invalid";
-const METRIKEN = "https://metriken.example.invalid";
 const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
 export const TAKT_MS = 10_000;
@@ -18,15 +15,6 @@ const PROZENT = 100;
 const RUHIGE_LAST = 10;
 const CPU_ANZAHL = 0.5;
 const ZUSAMMENFASSUNG = "zusammenfassung.md";
-const UMGEBUNG = Object.freeze({
-  STAGING_STATUS_TOKEN: "status-token-nur-im-test-0123456789abcdef",
-  STAGING_ERSATZ_ZUGANG: ERSATZ_ZUGANG_TESTWERT,
-  STAGING_ERSATZ_ADRESSE: ERSATZ,
-  GITHUB_SHA: COMMIT,
-  STAGING_DATENBANK_URL: DATENBANK_ADRESSE,
-  STAGING_METRIK_URL: METRIKEN,
-  STAGING_METRIK_TOKEN: "metrik-token-nur-im-test",
-});
 export const GRUEN = Object.freeze({
   fehlerquoteProzent: 0.1,
   verloreneAnrufe: 0,
@@ -60,7 +48,7 @@ function stelleRechner() {
 export const takte = (...lasten) => lasten.map((lastProzent) => ({ ms: TAKT_MS, lastProzent }));
 const DREI_TAKTE = takte(RUHIGE_LAST, RUHIGE_LAST, RUHIGE_LAST);
 
-function welt(t, { art = "kurz", status = () => ({}), abschnitte = DREI_TAKTE, k6 = () => GRUEN, oeffneDatenbank = gestellterBestand(), waehrend = () => {}, beruhigt = ruhe }) {
+function welt(t, { art = "kurz", status = () => ({}), abschnitte = DREI_TAKTE, k6 = () => GRUEN, oeffneDatenbank, waehrend = () => {}, beruhigt = ruhe }) {
   t.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
   const rechner = stelleRechner();
   const stand = { phase: "vorab", takt: 0, rate: undefined, k6Starts: 0 };
@@ -73,11 +61,11 @@ function welt(t, { art = "kurz", status = () => ({}), abschnitte = DREI_TAKTE, k
   const wege = {
     [`${STAGING_ADRESSE}/healthz`]: () => json({ ok: true, commit: COMMIT }),
     [`${STAGING_ADRESSE}/intern/status`]: () => new Response("{}", { status: HTTP_OK, headers: { "x-hermes-anrufe": "attrappe" } }),
-    [`${METRIKEN}/api/v1/query`]: () => json({ status: "success", data: { result: [{ metric: {}, value: [0, "0"] }] } }),
-    [`${STAGING_ADRESSE}/auth/login`]: () => {
-      stand.phase = "anfang";
-      return new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?state=s` } });
-    },
+    [`${METRIK_ADRESSE}/api/v1/query`]: () => messwertAntwort(),
+    [`${STAGING_ADRESSE}/auth/login`]: () => new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?state=s` } }),
+  };
+  const notiere = (schritt) => {
+    if (schritt === "gezählt") stand.phase = "anfang";
   };
   const abfrage = async (adresse, optionen) => {
     const { origin, pathname } = new URL(adresse);
@@ -97,7 +85,7 @@ function welt(t, { art = "kurz", status = () => ({}), abschnitte = DREI_TAKTE, k
     stand.phase = "ende";
     return k6(stand);
   };
-  return { umgebung: { ...UMGEBUNG, ART: art }, abfrage, oeffneDatenbank, fuehreAus, k6Befehl: ["k6"], jetztMs: () => JETZT_MS, kerne: rechner.lies };
+  return { umgebung: { ...UMGEBUNG, ART: art }, abfrage, oeffneDatenbank: oeffneDatenbank ?? gestellterBestand({ notiere }), fuehreAus, k6Befehl: ["k6"], jetztMs: () => JETZT_MS, kerne: rechner.lies };
 }
 
 export function melde(lauf) {

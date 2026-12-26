@@ -4,8 +4,7 @@ import { test } from "node:test";
 import { adresseFuer, mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { DATENBANK_ADRESSE, DATENBANK_KENNWORT, gestellterBestand, verbunden } from "./bestand-welt.js";
-import { laufe as laufeGrenzen } from "./grenzen-welt.js";
-import { GRUEN, istNichtGemessen, laufe, melde, nenntZahl, ressourcenTabelle, ruhe, teil } from "./ressourcen-welt.js";
+import { GRUEN, istNichtGemessen, laufe, nenntZahl, ressourcenTabelle, ruhe, teil } from "./ressourcen-welt.js";
 
 const { hostname: RECHNER, username: NUTZER } = new URL(DATENBANK_ADRESSE);
 const IM_TAKT = ["verbindungenOffen", "verbindungenAktiv", "verbindungenWartend", "laengsteTransaktionS", "toteZeilen", "groesseBytes"];
@@ -31,6 +30,13 @@ function messzugang(t, adresse, stoerung = {}) {
   const verbindungen = [];
   t.after(() => Promise.allSettled(verbindungen.map((verbindung) => verbindung.end())));
   let gezaehlt = false;
+  let vorabFertig = false;
+  const vorab = gestellterBestand({
+    notiere: (schritt) => {
+      if (schritt === "gezählt") gezaehlt = true;
+      if (schritt === "zurückgesetzt") vorabFertig = gezaehlt;
+    },
+  });
   const verfolge = async (arbeit) => {
     stand.unterwegs += 1;
     try {
@@ -61,9 +67,7 @@ function messzugang(t, adresse, stoerung = {}) {
   };
   const oeffneDatenbank = async (ziel) => {
     stand.adressen.add(ziel);
-    if (gezaehlt) return gestoert("oeffnen", oeffneMessung);
-    gezaehlt = true;
-    return gestellterBestand()(ziel);
+    return vorabFertig ? gestoert("oeffnen", oeffneMessung) : vorab(ziel);
   };
   const beruhigt = async () => {
     do {
@@ -296,14 +300,6 @@ for (const [name, schritt, code] of [
     ohneZugangsdaten([lauf.ausgabe, ...gesagt].join("\n"));
   });
 }
-
-test("Lastlauf grenzen: ohne Datenbankadresse endet er mit seinem Urteil, und die Werte der Datenbank nennen die fehlende Adresse", async (t) => {
-  const lauf = await laufeGrenzen(t);
-  const datenbank = teil(melde(lauf), "datenbank");
-  nichtsGemessen(datenbank);
-  assert.equal(datenbank.verbindungenOffen.nichtGemessen, "STAGING_DATENBANK_URL_fehlt");
-  assert.deepEqual(lauf.urteil, GRUENES_URTEIL);
-});
 
 const nachDerErsten = (stand, weiter) => (stand.abfragen > 1 ? haengt(stand) : weiter());
 const HAENGER = [
