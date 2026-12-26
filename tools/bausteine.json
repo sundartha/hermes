@@ -77,7 +77,7 @@
       "baustein": "konfiguration",
       "zweck": "Liest Umgebungsvariablen, prüft sie beim Start und liefert config nach Namensräumen.",
       "quellen": ["src/config.ts", "src/konfiguration/", "src/boot-guard.ts"],
-      "eingaenge": ["src/config.ts", "src/boot-guard.ts", "src/konfiguration/betterstack-alarm.ts", "src/konfiguration/minuten-je-tarif.ts"],
+      "eingaenge": ["src/config.ts"],
       "nutzt": []
     },
     {

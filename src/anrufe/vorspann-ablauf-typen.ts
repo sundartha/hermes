@@ -1,5 +1,5 @@
 import type { setzeHoechstdauerAbAbheben } from "../billing/eingang.ts";
-import type { MinutenJeTarif } from "../konfiguration/minuten-je-tarif.ts";
+import type { MinutenJeTarif } from "../config.ts";
 import type { Endespeicher } from "./anruf-abschluss.ts";
 import type { MeldeErledigt } from "./ende-anspruch.ts";
 import type { LeitungAuflegen } from "./leitung-auflegen.ts";
