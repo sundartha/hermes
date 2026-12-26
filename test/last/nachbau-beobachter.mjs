@@ -14,8 +14,12 @@ const K6_ABRUFE = 4;
 const LAST_K6 = "k6";
 const LAST_ABGEBROCHEN = "abgebrochen";
 const LAST_HERMES_ENDET = "hermes-endet";
+const LAST_KUNDIN = "kundin";
 const EXIT_ROT = 1;
 const ROLLE_SQL = "SELECT rolname AS name, rolsuper AS superuser, rolbypassrls AS bypassrls FROM pg_roles WHERE rolname = current_user";
+const BESTAND_SQL = `SELECT (SELECT coalesce(json_agg(email ORDER BY email), '[]') FROM account) AS kunden,
+  (SELECT coalesce(json_agg(id ORDER BY id), '[]') FROM call) AS anrufe,
+  (SELECT last_vacuum IS NOT NULL AND last_analyze IS NOT NULL FROM pg_stat_user_tables WHERE relname = 'call') AS aufbereitet`;
 const ANRUFE_SQL = "SELECT count(*)::int AS zahl FROM call";
 
 const [, , beobachtungsDatei, last, ...k6Argumente] = process.argv;
@@ -93,6 +97,14 @@ if (last === LAST_HERMES_ENDET) {
   halteFest();
   writeFileSync(dateiAus("LAST_ERGEBNIS"), "{}");
   docker("kill", hermes.id);
+  process.exit(0);
+}
+if (last === LAST_KUNDIN) {
+  beobachtung.bestand = await ersteZeile(verwaltung, BESTAND_SQL);
+  const { kundinRuftAn } = await import("./nachbau-kundin.js");
+  beobachtung.kundin = await kundinRuftAn({ hermes: ziele[0], ersatz, datenbank: verwaltung });
+  halteFest();
+  writeFileSync(dateiAus("LAST_ERGEBNIS"), "{}");
   process.exit(0);
 }
 if (last !== LAST_K6) process.exit(EXIT_ROT);
