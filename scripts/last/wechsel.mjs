@@ -9,6 +9,8 @@ const HEALTHZ_FRIST_MS = 5000;
 const HTTP_OK = 200;
 const HTTP_ANGELEGT = 201;
 const HTTP_ANGENOMMEN = 202;
+const HTTP_UNBEKANNT = 404;
+const INSTANZ_LAEUFT = "RUNNING";
 const LOG_SUCHE = "shutdown";
 const ZEILE_SIGTERM = "[shutdown] Signal SIGTERM";
 const ZEILE_ENDE = "[shutdown] Alle Schreibvorgänge abgeschlossen";
@@ -31,15 +33,31 @@ const EINGRIFFE = Object.freeze({
 
 export function leseRenderZugang(umgebung, renderSchluessel) {
   const renderUrl = umgebung.RENDER_API_URL || RENDER_API_STANDARD;
-  if (!standardOderLoopback(RENDER_API_STANDARD)(renderUrl)) abbruch("RENDER_API_URL_unerlaubt");
+  if (!standardOderLoopback(RENDER_API_STANDARD)(renderUrl)) abbruch("RENDER_API_URL_unerlaubt", "RENDER_API_URL muss leer sein oder auf den eigenen Rechner zeigen.");
   return { renderUrl, renderSchluessel };
+}
+
+function renderNichtLesbar(status) {
+  const antwort = status === 0 ? "keine Antwort" : `HTTP ${status}`;
+  return abbruch("render_nicht_lesbar", `Render gibt den Dienst hermes-staging nicht lesbar heraus (${antwort}). Prüfen, ob RENDER_API_KEY gültig ist und ob Render gestört ist.`);
 }
 
 export async function pruefeRenderDienst(zugang) {
   const { status, daten } = await renderZugang({ ...zugang, serviceId: STAGING_DIENST }).dienst();
-  if (status !== HTTP_OK || daten?.serviceDetails?.url !== STAGING_ADRESSE) abbruch("render_dienst_unerwartet");
-  if (daten.autoDeployTrigger !== "off") abbruch("autodeploy_an");
+  if (status !== HTTP_OK && status !== HTTP_UNBEKANNT) renderNichtLesbar(status);
+  if (daten?.serviceDetails?.url !== STAGING_ADRESSE) {
+    abbruch("render_dienst_unerwartet", `Der Dienst ${STAGING_DIENST} ist bei Render nicht hermes-staging. Kennung und Adresse in scripts/last/ziel.mjs prüfen.`);
+  }
+  if (daten.autoDeployTrigger !== "off") {
+    abbruch("autodeploy_an", "Bei hermes-staging Auto-Deploy in Render abschalten, sonst wechselt der Stand mitten im Lauf.");
+  }
   return { ...zugang, ownerId: daten.ownerId };
+}
+
+export async function zaehleInstanzen(zugang) {
+  const { status, daten } = await renderZugang({ ...zugang, serviceId: STAGING_DIENST }).instanzen();
+  if (status !== HTTP_OK || !Array.isArray(daten)) renderNichtLesbar(status);
+  return daten.filter((instanz) => (instanz?.status ?? INSTANZ_LAEUFT) === INSTANZ_LAEUFT).length;
 }
 
 async function leseHealthz({ abfrage, basis }) {

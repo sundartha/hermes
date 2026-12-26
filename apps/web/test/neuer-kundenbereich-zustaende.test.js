@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import * as api from "../src/lib/api.js";
 import {
-  ANSWERS, DESKTOP, EMAIL, GATEWAY, HELP_TARGET, IN_PAGE, LEAVE_TAB, LOGIN_TARGET, LONG_EMAIL, NUMBER, NUMBER_SHOWN, ONE_MINUTE_MS, PAGE,
+  ANSWERS, COUNTRY_LABEL, DESKTOP, EMAIL, GATEWAY, HELP_TARGET, IN_PAGE, LEAVE_TAB, LOGIN_TARGET, LONG_EMAIL, NUMBER, NUMBER_SHOWN, ONE_MINUTE_MS, PAGE,
   PAYMENT_PATH, PHONE, WEBSITE,
-  RETURN_TO_TAB, SIGNED_OUT_PATH, SIGN_IN, SKIP, SMALLEST_TOUCH_HEIGHT, SMALL_PHONE, TAB_AND_CLOCK, account, answerLogoutWith,
-  answerStateWith, assertTranslated, clickLanguage, comeBackAfterAMinute, linkIsShown, loggedOut, loggedOutVia, logoutCount, lookWhen,
+  RETURN_TO_TAB, SIGNED_OUT_PATH, SIGN_IN, SKIP, SMALLEST_TOUCH_HEIGHT, SMALL_PHONE, TAB_AND_CLOCK, TEXT_BESIDE_NUMBER, account, answerLogoutWith,
+  answerStateWith, assertTranslated, clickLanguage, comeBackAfterAMinute, countryIsShown, linkIsShown, loggedOut, loggedOutVia, logoutCount, lookWhen,
   noConnection, notActivated, openPage, serverError, signedOut, siteOrigin, startAccountSite, stateRequests, stopAccountSite, textIsShown, withTab,
 } from "./neuer-kundenbereich-im-browser.js";
 
@@ -118,6 +118,22 @@ function arrivalTests() {
       assert.equal(copyButtons({ buttons: besideNumber }).length, 1, "Zur Nummer fehlt der Kopierknopf");
       assert.ok(!allTexts(arrived).includes(SETTING_UP), `„${SETTING_UP}“ steht noch neben der fertigen Nummer`);
       assert.equal(tab.loads(), 1, "Die Seite wurde neu geladen");
+    });
+  });
+
+  test("Trifft die Nummer ein, erscheint ihr Land ohne Neuladen mit. Läuft danach die Anmeldung ab, ist es weg", async () => {
+    await withTab({ reply: provisioning, beforeScripts: [TAB_AND_CLOCK] }, async (tab) => {
+      await openUntil(tab, `„${SETTING_UP}“ steht da`, textIsShown(SETTING_UP));
+      assert.doesNotMatch(await tab.evaluate(TEXT_BESIDE_NUMBER), COUNTRY_LABEL, "Ohne Nummer steht schon etwas zu ihrem Land da");
+
+      answerStateWith(account);
+      await tab.until("Mit der Nummer erscheint ihr Land", `${textIsShown(NUMBER_SHOWN)} && ${countryIsShown("de", "US")}`);
+      assert.equal(tab.loads(), 1, "Die Seite wurde neu geladen");
+
+      answerStateWith(signedOut);
+      await comeBackAfterAMinute(tab);
+      await lookWhen(tab, `„${EXPIRED}“ steht da`, textIsShown(EXPIRED));
+      assert.doesNotMatch(await tab.evaluate(`document.querySelector("header").textContent`), /\bUSA\b/, "Das Land der Nummer steht ohne Anmeldung noch im Dokument");
     });
   });
 

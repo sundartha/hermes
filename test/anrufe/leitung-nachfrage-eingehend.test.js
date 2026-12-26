@@ -169,6 +169,19 @@ function verbundenerAnrufMitErgebnis(felder) {
   return eingehenderAnruf({ ...felder, verbunden: true });
 }
 
+const NAECHSTE_ABFRAGE_SQL = `SELECT c.status, (extract(epoch FROM f.faellig_um) * 1000)::float8 AS faellig_ms
+  FROM call c LEFT JOIN anruf_frist f ON f.call_id = c.id AND f.art = 'abfrage' WHERE c.id = $1`;
+
+async function naechsteAbfrageFaellig(callId) {
+  await spaetestens(async () => {
+    const {
+      rows: [{ status, faellig_ms: faelligMs }],
+    } = await umgebung.srv.sql(NAECHSTE_ABFRAGE_SQL, [callId]);
+    return status !== "active" || (faelligMs > jetzt && faelligMs <= jetzt + ERGEBNIS_ABSTAND_S * MS_JE_SEKUNDE);
+  });
+  await stelleVor(ERGEBNIS_ABSTAND_S);
+}
+
 async function eineSpaetereNachfrageHatEinenAnderenAnrufBeendet() {
   await beendet(await eingehenderAnruf({ abgehobenVor: 90, antwort: texmlBeendet("completed", vor(1)) }));
 }
@@ -250,7 +263,7 @@ for (const [fall, meldeEndstatus] of [
     await eineSpaetereNachfrageHatEinenAnderenAnrufBeendet();
     await meldeEndstatus(id);
 
-    await spaetestens(() => abrufe(gespraechVon(id)) >= ABRUFE_BIS_ZUM_ERGEBNIS);
+    for (let abruf = 1; abruf < ABRUFE_BIS_ZUM_ERGEBNIS; abruf += 1) await naechsteAbfrageFaellig(id);
     const ende = await beendet(id);
     await zeigtErgebnis(id);
     assert.equal(ende.status, "completed");
@@ -339,6 +352,7 @@ test("9011 Nachfrage eingehend K4: ist der Endstatus eines verbundenen Anrufs ge
   await laeuftWeiter(id, "das Ergebnis von ElevenLabs steht noch aus");
 
   fertigeGespraeche.add(gespraechVon(id));
+  await naechsteAbfrageFaellig(id);
   const ende = await beendet(id);
   assert.equal(ende.status, "completed");
   assert.equal(ende.ende, leitungsende);

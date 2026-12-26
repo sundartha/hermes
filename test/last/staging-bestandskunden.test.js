@@ -13,6 +13,7 @@ import { befuellteDatenbank, DATENBANK_ADRESSE, DATENBANK_KENNWORT, gestellterBe
 import { baueErsatz } from "./ersatz-attrappe.js";
 import { baueAbfrage as baueGrenzAbfrage, UMGEBUNG as UMGEBUNG_GRENZEN } from "./grenzen-welt.js";
 import { baueWelt, START_MS, UMGEBUNG } from "./render-neustart-welt.js";
+import { fuehreMitRenderAus } from "./staging-lauf.js";
 
 const K6_ATTRAPPE = fileURLToPath(new URL("./k6-attrappe-kundenweg.mjs", import.meta.url));
 const K6_ATTRAPPE_UMGEBUNG = fileURLToPath(new URL("./k6-attrappe-umgebung.mjs", import.meta.url));
@@ -30,7 +31,6 @@ const BESTANDSKUNDEN = 1000;
 const GRUEN = Object.freeze({ fehlerquoteProzent: 0.1, verloreneAnrufe: 0, wartezeitSekunden: 3, routen: [{ name: "route_place_call", budgetMs: 1000, istMs: 200 }] });
 
 const WEGE = {
-  [`${STAGING_ADRESSE}/intern/status`]: () => new Response("{}", { headers: { "x-hermes-anrufe": "attrappe" } }),
   [`${STAGING_ADRESSE}/auth/login`]: () => new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?state=s` } }),
 };
 const baueSonst = (ersatz) => async (adresse, optionen) => {
@@ -46,7 +46,7 @@ function stagingLauf(t, art) {
   const k6 = [];
   const fuehreAus = async (_befehl, konfiguration) => {
     k6.push(konfiguration);
-    return { ...GRUEN, kundenwege: kundenwegeBei(konfiguration.rate) };
+    return { ...GRUEN, kundenwege: kundenwegeBei(konfiguration.rate), ...(konfiguration.belege && { anrufe: [] }) };
   };
   const umgebung = { ...UMGEBUNG, ART: art };
   if (art === "ausfall") return { welt, k6: welt.stand.k6, laufe: (optionen) => welt.laufe({ umgebung, ...optionen }) };
@@ -153,7 +153,7 @@ test("Lastlauf grenzen gegen Staging: der Bestand wird nicht gezählt, k6 bekomm
     throw gestartet;
   };
   const oeffneDatenbank = gestellterBestand({ bereiche: BEREICHE, notiere: (schritt) => schritte.push([schritt, k6.length]) });
-  await assert.rejects(fuehreStagingLastlaufAus({ umgebung: { ...UMGEBUNG_GRENZEN, ART: "grenzen" }, abfrage: baueGrenzAbfrage(), oeffneDatenbank, fuehreAus }), gestartet);
+  await assert.rejects(fuehreMitRenderAus({ umgebung: { ...UMGEBUNG_GRENZEN, ART: "grenzen" }, abfrage: baueGrenzAbfrage(), oeffneDatenbank, fuehreAus }), gestartet);
   assert.ok(!schritte.some(([schritt]) => schritt === "gezählt"));
   ruecksetzenVorK6Geprueft(schritte);
   assert.equal(k6[0].bestandskunden, undefined);

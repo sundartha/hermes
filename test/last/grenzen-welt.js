@@ -5,13 +5,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { fuehreStagingLastlaufAus, meldeLauf } from "../../scripts/last/staging.mjs";
+import { meldeLauf } from "../../scripts/last/staging.mjs";
 import { STAGING_ADRESSE, STAGING_DIENST } from "../../scripts/last/ziel.mjs";
 import { gestellterBestand } from "./bestand-welt.js";
 import { baueErsatz } from "./ersatz-attrappe.js";
+import { prometheus, reihe, SENDETAKT_S } from "./prometheus-nachbau.js";
+import { fuehreMitRenderAus } from "./staging-lauf.js";
+import { INSTANZ_A, INSTANZ_B, instanzenDerArt, JE_ZIEL, laufend, PRODUKTION, statusAntwort, werteDerArt, WIRKSAM, ZIEL_GRENZE, ZWEI_INSTANZEN } from "./staging-soll.js";
+import { maengel } from "./staging-welt.js";
 import { COMMIT, ERSATZ, messwertAntwort, UMGEBUNG } from "./staging-zugaenge.js";
 
-export { UMGEBUNG };
+export { INSTANZ_A, INSTANZ_B, JE_ZIEL, PRODUKTION, UMGEBUNG, WIRKSAM, ZIEL_GRENZE, ZWEI_INSTANZEN };
 
 const K6_ATTRAPPE = fileURLToPath(new URL("./k6-attrappe-kundenweg.mjs", import.meta.url));
 export const MCP_TOKEN = "mcp-zugriff-grenzen-wert";
@@ -28,32 +32,8 @@ export const TEXTE = Object.freeze({
   ausgelastet: "Hermes is at capacity right now. No call was placed. Please try again in a few minutes.",
 });
 export const NORMALE_KUNDEN = [0, 1, 2, 3, 4, 5];
-export const INSTANZ_A = "srv-last-a";
-export const INSTANZ_B = "srv-last-b";
-export const ZWEI_INSTANZEN = [INSTANZ_A, INSTANZ_B];
-const JE_KUNDE_GLEICHZEITIG = 2;
 const MS_JE_SEKUNDE = 1000;
-const PLATZ_BEDARF = 60;
-const RESERVE = 10;
-const EIN_TAG_MS = 86_400_000;
-export const PRODUKTION = Object.freeze({ MAX_CALLS_PER_HOUR: 20, PER_TARGET_WINDOW_MS: EIN_TAG_MS, MINUTEN_STARTER: 30 });
-export const ZIEL_GRENZE = "PER_TARGET_CALL_CAP";
 export const JE_STUNDE = PRODUKTION.MAX_CALLS_PER_HOUR;
-export const JE_ZIEL = 3;
-export const WIRKSAM = Object.freeze({
-  ...PRODUKTION,
-  [ZIEL_GRENZE]: JE_ZIEL,
-  AUSGEHEND_JE_KUNDE: JE_KUNDE_GLEICHZEITIG,
-  MINUTEN_PRO: 121,
-  FRISTEN_TAKT_MS: 14_000,
-  RATE_LIMIT_PER_MIN: 5001,
-  LOGIN_RATE_LIMIT_PER_MIN: 3001,
-  SERVER_INSTANCES: 2,
-  ELEVENLABS_PLAETZE: PLATZ_BEDARF + RESERVE,
-  ELEVENLABS_PLAETZE_RESERVE: RESERVE,
-  TELNYX_PLAETZE: PLATZ_BEDARF + RESERVE + 1,
-  TELNYX_PLAETZE_RESERVE: RESERVE + 1,
-});
 
 const json = (wert) => new Response(JSON.stringify(wert), { status: HTTP_OK });
 
@@ -62,14 +42,6 @@ const VERSAEUMT = "hermes_call_deadline_missed_total";
 const EVENTLOOP = "hermes_eventloop_delay_p99_milliseconds";
 export const LAUFZEIT_S = 2400;
 const KURZ_NACH_BEGINN_S = 2300;
-const SEKUNDEN_JE = Object.freeze({ s: 1, m: 60, h: 3600 });
-const MATCHER = /(\w+)\s*(=~|!~|!=|=)\s*"((?:[^"\\]|\\.)*)"/g;
-const PRUEFE = {
-  "=": (wert, soll) => wert === soll,
-  "!=": (wert, soll) => wert !== soll,
-  "=~": (wert, soll) => new RegExp(`^(?:${soll})$`).test(wert),
-  "!~": (wert, soll) => !new RegExp(`^(?:${soll})$`).test(wert),
-};
 export const stagingReihe = (rest) => `${STAGING_DIENST}-${rest}`;
 export const PRODUKTION_REIHE = "srv-d8m0fhflk1mc73bno570-68f8bd56b6-hb8jm";
 const LETZTE_RUNDE_MS = 5;
@@ -83,51 +55,31 @@ const OHNE_VERSAEUMNIS = Object.freeze([
   { instance: stagingReihe("abc-2"), wert: 0 },
 ]);
 
-function trifftZu(frage, { instance }) {
-  return [...frage.matchAll(MATCHER)].every(([, label, art, roh]) => PRUEFE[art](label === "instance" ? instance : "", JSON.parse(`"${roh}"`)));
-}
-
-function werteImFenster(frage, reihen) {
-  const [, zahl, einheit] = /\[(\d+)([smh])/.exec(frage) ?? [];
-  const fensterS = zahl === undefined ? 0 : Number(zahl) * SEKUNDEN_JE[einheit];
-  const istZaehler = frage.includes(VERSAEUMT);
-  const ausgewertet = istZaehler ? /increase\(/.test(frage) : /max_over_time\(/.test(frage);
-  const ohneAuswertung = istZaehler ? (wert) => ZAEHLERSTAND_VOR_DEM_LAUF + wert : () => LETZTE_RUNDE_MS;
-  const ausserhalb = istZaehler ? 0 : LETZTE_RUNDE_MS;
-  return reihen.map(({ wert, vorS = KURZ_NACH_BEGINN_S }) => {
-    if (!ausgewertet) return ohneAuswertung(wert);
-    return vorS <= fensterS ? wert : ausserhalb;
-  });
-}
-
-function fasseReihenZusammen(frage, werte) {
-  if (werte.length === 0) return /or\s+vector\(0\)/.test(frage) ? [0] : [];
-  if (/\bsum\b/.test(frage)) return [werte.reduce((summe, wert) => summe + wert, 0)];
-  return /\bmax\b/.test(frage) ? [Math.max(...werte)] : werte;
-}
+const jeInstanz = (eintraege) => Map.groupBy(eintraege, ({ instance }) => instance);
+const rundenReihe = ([instance, eintraege]) =>
+  reihe(RUNDE, { instance }, (jetztVorS) => eintraege.find(({ vorS = KURZ_NACH_BEGINN_S }) => vorS >= jetztVorS && vorS < jetztVorS + SENDETAKT_S)?.wert ?? LETZTE_RUNDE_MS);
+const versaeumtReihe = ({ instance, wert }) => reihe(VERSAEUMT, { instance }, (vorS) => ZAEHLERSTAND_VOR_DEM_LAUF + (vorS <= KURZ_NACH_BEGINN_S ? wert : 0));
 
 export function grafana({ runden = RUHIGE_RUNDEN, versaeumt = OHNE_VERSAEUMNIS } = {}) {
-  return (frage) => {
-    const reihen = frage.includes(VERSAEUMT) ? versaeumt : frage.includes(RUNDE) ? runden : [];
-    const werte = werteImFenster(frage, reihen.filter((reihe) => trifftZu(frage, reihe)));
-    const result = fasseReihenZusammen(frage, werte).map((wert) => ({ metric: {}, value: [0, String(wert)] }));
-    return json({ status: "success", data: { resultType: "vector", result } });
-  };
+  return prometheus([...[...jeInstanz(runden)].map(rundenReihe), ...versaeumt.map(versaeumtReihe)]);
 }
 
-export function baueAbfrage({ ersatz = baueErsatz(), hermes = { grenzen: WIRKSAM }, instanzen = ZWEI_INSTANZEN, gefragt = [], statusroute, metrik = grafana() } = {}) {
-  let healthz = 0;
-  const naechsteInstanz = () => instanzen[healthz++ % instanzen.length];
+export function baueAbfrage({ ersatz = baueErsatz(), art = "grenzen", grenzen = werteDerArt(art), instanzen = instanzenDerArt(art), gefragt = [], statusroute, metrik = grafana(), jetztMs = () => START_MS } = {}) {
+  const abrufe = { healthz: 0, status: 0 };
+  const naechsteInstanz = (weg) => instanzen[abrufe[weg]++ % instanzen.length];
   const wege = {
-    [`${STAGING_ADRESSE}/healthz`]: () => json({ ok: true, commit: COMMIT, instanz: naechsteInstanz() }),
-    [`${STAGING_ADRESSE}/intern/status`]: statusroute ?? (() => new Response(JSON.stringify(hermes), { status: HTTP_OK, headers: { "x-hermes-anrufe": "attrappe" } })),
+    [`${STAGING_ADRESSE}/healthz`]: () => json({ ok: true, commit: COMMIT, instanz: naechsteInstanz("healthz") }),
+    [`${STAGING_ADRESSE}/intern/status`]: () => {
+      const antwort = statusAntwort({ instanz: naechsteInstanz("status") ?? null, grenzen });
+      return statusroute ? statusroute(antwort) : antwort;
+    },
     [`${STAGING_ADRESSE}/auth/login`]: () => new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?state=s` } }),
   };
   return async (adresse, optionen) => {
     const { origin, pathname, searchParams } = new URL(adresse);
     if (origin === UMGEBUNG.STAGING_METRIK_URL) {
       const frage = searchParams.get("query");
-      return frage.includes(EVENTLOOP) ? messwertAntwort() : metrik(frage);
+      return frage.includes(EVENTLOOP) ? messwertAntwort() : metrik(frage, { jetztS: jetztMs() / MS_JE_SEKUNDE });
     }
     gefragt.push(pathname);
     if (origin === ERSATZ) return ersatz.abfrage(adresse, optionen);
@@ -135,7 +87,7 @@ export function baueAbfrage({ ersatz = baueErsatz(), hermes = { grenzen: WIRKSAM
   };
 }
 
-export async function laufe(t, { art = "grenzen", kunden = NORMALE_KUNDEN, faelle = {}, antworten } = {}) {
+export async function laufe(t, { art = "grenzen", kunden = NORMALE_KUNDEN, faelle = {}, antworten, umgebung = {} } = {}) {
   const ordner = await mkdtemp(join(tmpdir(), "hermes-grenzen-"));
   t.after(() => rm(ordner, { recursive: true, force: true }));
   const protokoll = join(ordner, "protokoll.json");
@@ -145,12 +97,13 @@ export async function laufe(t, { art = "grenzen", kunden = NORMALE_KUNDEN, faell
     ausgabe.push(String(teil));
     return true;
   });
+  const jetztMs = () => (existsSync(protokoll) ? START_MS + LAUFZEIT_S * MS_JE_SEKUNDE : START_MS);
   try {
-    const lauf = await fuehreStagingLastlaufAus({
-      umgebung: { ...UMGEBUNG, ART: art },
+    const lauf = await fuehreMitRenderAus({
+      umgebung: { ...UMGEBUNG, ART: art, ...umgebung },
       oeffneDatenbank: gestellterBestand(),
-      abfrage: baueAbfrage(antworten),
-      jetztMs: () => (existsSync(protokoll) ? START_MS + LAUFZEIT_S * MS_JE_SEKUNDE : START_MS),
+      abfrage: baueAbfrage({ art, ...antworten, jetztMs }),
+      jetztMs,
       k6Befehl: [process.execPath, K6_ATTRAPPE, JSON.stringify(welt)],
     });
     const angehaengt = [];
@@ -164,18 +117,20 @@ export async function laufe(t, { art = "grenzen", kunden = NORMALE_KUNDEN, faell
   }
 }
 
-export const mitWerten = (abweichend) => ({ hermes: { grenzen: { ...WIRKSAM, ...abweichend } } });
+export const mitWerten = (abweichend) => ({ grenzen: { ...WIRKSAM, ...abweichend } });
 
-export async function abbruchVorK6(antworten, umgebung = UMGEBUNG) {
+export async function abbruchVorK6(antworten, { beiRender = ZWEI_INSTANZEN.length, umgebung = UMGEBUNG } = {}) {
   const k6 = [];
   const fuehreAus = async (...argumente) => void k6.push(argumente);
-  const lauf = fuehreStagingLastlaufAus({ umgebung: { ...umgebung, ART: "grenzen" }, abfrage: baueAbfrage(antworten), oeffneDatenbank: gestellterBestand(), fuehreAus });
+  const optionen = { umgebung: { ...umgebung, ART: "grenzen" }, abfrage: baueAbfrage(antworten), oeffneDatenbank: gestellterBestand(), fuehreAus };
+  const lauf = fuehreMitRenderAus(optionen, { instanzen: laufend(beiRender) });
   const fehler = await lauf.then(
     () => undefined,
     (grund) => grund,
   );
   assert.deepEqual(k6, [], "k6 darf nicht starten");
-  assert.match(String(fehler?.message), /^Staging-Lastlauf abgebrochen: /);
+  assert.ok(fehler, "der Lauf endet mit einem Abbruch");
+  maengel(fehler.message);
   return fehler.message;
 }
 

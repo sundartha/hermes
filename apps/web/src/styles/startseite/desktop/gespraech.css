@@ -56,7 +56,7 @@
   text-wrap: balance;
 }
 
-[data-fassung="desktop"] .hg-auflegen {
+[data-fassung="desktop"] .hg-taste {
   bottom: calc(2.25 * var(--e));
   gap: calc(0.5 * var(--e));
   white-space: nowrap;
@@ -65,9 +65,59 @@
     var(--sans);
 }
 
-[data-fassung="desktop"] .hg-auflegen b {
+[data-fassung="desktop"] .hg-taste b {
   width: calc(3.875 * var(--e));
   height: calc(3.875 * var(--e));
+}
+
+[data-fassung="desktop"] .hg-auflegen {
+  margin-left: calc(3.375 * var(--e));
+}
+
+.hg-stumm {
+  margin-left: calc(-3.375 * var(--e));
+}
+
+.hg-stumm:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.hg-stumm b {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.hg-stumm svg {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.hg-stumm rect {
+  fill: #fff;
+  stroke: none;
+}
+
+.hg-stumm .hg-strich {
+  opacity: 0;
+}
+
+.hg-stumm[aria-pressed="true"] b {
+  background: #fff;
+}
+
+.hg-stumm[aria-pressed="true"] svg {
+  stroke: #1a1816;
+}
+
+.hg-stumm[aria-pressed="true"] rect {
+  fill: #1a1816;
+}
+
+.hg-stumm[aria-pressed="true"] .hg-strich {
+  opacity: 1;
 }
 
 @media (hover: hover) {
@@ -78,6 +128,10 @@
 
   [data-fassung="desktop"] .hg-auflegen:hover b {
     filter: brightness(1.1);
+  }
+
+  .hg-stumm:enabled[aria-pressed="false"]:hover b {
+    background: rgba(255, 255, 255, 0.24);
   }
 }
 
@@ -118,6 +172,10 @@
     transition:
       opacity 0.6s ease 0.2s,
       visibility 0s;
+  }
+
+  .hg-stumm {
+    transition: opacity 0.4s ease;
   }
 
   [data-fassung="desktop"] .hy-gespraech.spricht .hg-pegel i {

@@ -69,6 +69,7 @@ async function abgehobenUm(abgehobenMs, tenantId = A, eingabe = {}) {
 }
 
 async function holen(art, limitJeMandant = OHNE_GRENZE) {
+  uhrAuf(await datenbankJetzt());
   await kontextLeeren();
   const treffer = await speicher.faelligeFristen({ art, limitJeMandant, leaseMs: LEASE_MS });
   return (callId) => treffer.find((eintrag) => eintrag.callId === callId);
@@ -169,19 +170,20 @@ test("Kriterium 3 Geld gesetzt: faellig genau ab dem gesetzten Zeitpunkt; neu ge
   assert.equal(zweiter.versuche, 1);
 });
 
-test("Kriterium 3 Abfrage: ohne gesetzte Frist nie faellig, gesetzt genau ab dem Zeitpunkt; neu gesetzt bleibt die Lease stehen", async () => {
+test("Kriterium 3 Abfrage: ohne gesetzte Frist nie faellig, gesetzt genau ab dem Zeitpunkt; neu gesetzt beginnt sie ohne Lease und mit null Versuchen", async () => {
   const callId = await abgehobenUm((await datenbankJetzt()) - MS_JE_MIN);
   assert.equal(await geholt("abfrage", callId), undefined, "ohne gesetzte Abfrage-Frist ist nichts faellig");
   await speicher.setzeAbfrageFrist({ callId, tenantId: A, faelligAt: await vonJetzt(VORHER_MS) });
   assert.equal(await geholt("abfrage", callId), undefined);
   const gesetzt = await vonJetzt(-NACHHER_MS);
   await speicher.setzeAbfrageFrist({ callId, tenantId: A, faelligAt: gesetzt });
-  const eintrag = await geholt("abfrage", callId);
-  assert.equal(eintrag?.faelligAt, gesetzt);
+  const erster = await geholt("abfrage", callId);
+  assert.equal(erster?.faelligAt, gesetzt);
+  assert.equal(await geholt("abfrage", callId), undefined, "waehrend der Lease ist die Abfrage-Frist nicht erneut faellig");
   await speicher.setzeAbfrageFrist({ callId, tenantId: A, faelligAt: gesetzt });
-  assert.equal(await geholt("abfrage", callId), undefined, "neu gesetzt laesst die Abfrage-Frist ihre Lease behalten");
-  const [zeile] = (await zeilenVon(callId)).filter((eintrag) => eintrag.art === "abfrage");
-  assert.equal(zeile.versuche, 0, "neu gesetzt beginnt die Abfrage-Frist mit null Versuchen");
+  const zweiter = await geholt("abfrage", callId);
+  assert.ok(zweiter, "neu gesetzt hebt die Abfrage-Frist die Lease auf");
+  assert.equal(zweiter.versuche, 1, "neu gesetzt beginnt die Abfrage-Frist mit null Versuchen");
 });
 
 test("Kriterium 3 Uebergabe: gesetzt genau ab dem Zeitpunkt, erneut gesetzt bleibt der fruehere, NULL entfernt sie", async () => {

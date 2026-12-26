@@ -3,6 +3,7 @@ import { STAGING_ADRESSE, STAGING_DIENST } from "../../scripts/last/ziel.mjs";
 import { RENDER_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { gestellterBestand } from "./bestand-welt.js";
 import { baueErsatz } from "./ersatz-attrappe.js";
+import { laufend, statusAntwort } from "./staging-soll.js";
 import { COMMIT, ERSATZ, messwertAntwort, METRIK_ADRESSE, RENDER_LOKAL, UMGEBUNG as ALLE_ZUGAENGE } from "./staging-zugaenge.js";
 
 export { COMMIT };
@@ -183,7 +184,6 @@ function wegeAusserhalbVonRender({ sonst, ersatz: ersatzFall }) {
       const { origin, pathname } = new URL(adresse);
       if (origin === ERSATZ) return ersatz.abfrage(adresse, optionen);
       const wege = {
-        [`${STAGING_ADRESSE}/intern/status`]: () => new Response("{}", { status: HTTP_OK, headers: { "x-hermes-anrufe": "attrappe" } }),
         [`${STAGING_ADRESSE}/auth/login`]: () => new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?state=s` } }),
       };
       return wege[`${origin}${pathname}`]?.() ?? new Response("", { status: HTTP_UNBEKANNT });
@@ -277,9 +277,11 @@ export function baueWelt(t, faelle = {}) {
     const [pfad] = url.href.slice(renderUrl.length).split("?");
     stand.render.push({ um: uhr.jetzt(), methode: method, pfad, koerper: body === undefined ? undefined : JSON.parse(body) });
     if (new Headers(headers).get("authorization") !== `Bearer ${RENDER_SCHLUESSEL_BEISPIEL}`) return json({ message: "unauthorized" }, HTTP_NICHT_ANGEMELDET);
+    if (pfad.startsWith("/metrics/") && faelle.metriken !== undefined) return faelle.metriken(url, { method, headers });
     const wege = {
       "GET /services": () => json(!faelle.dienstFehlt && url.searchParams.get("name") === DIENST_NAME ? [{ cursor: "c1", service: dienst }] : []),
       [`GET /services/${STAGING_DIENST}`]: () => (faelle.dienstFehlt ? json({ message: "not found" }, HTTP_UNBEKANNT) : json(dienst)),
+      [`GET /services/${STAGING_DIENST}/instances`]: () => json(laufend(1)),
       [`POST /services/${STAGING_DIENST}/restart`]: starteNeu,
       [`POST /services/${STAGING_DIENST}/deploys`]: deploye,
       "GET /logs": () => logs(url.searchParams),
@@ -291,6 +293,7 @@ export function baueWelt(t, faelle = {}) {
     const url = new URL(adresse);
     if (url.href.startsWith(renderUrl)) return render(url, optionen);
     if (url.origin === STAGING_ADRESSE && url.pathname === "/healthz") return healthz();
+    if (url.origin === STAGING_ADRESSE && url.pathname === "/intern/status") return statusAntwort({ commit, instanz: ALTE_INSTANZ, anrufe: faelle.telefonie });
     if (url.origin === METRIK_ADRESSE) return messwertAntwort();
     return sonst(adresse, optionen);
   };

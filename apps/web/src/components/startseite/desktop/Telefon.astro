@@ -34,6 +34,10 @@ const balken = Array.from({ length: PEGEL }, (_, i) => `--m: ${(1 - Math.abs(i -
         <div class="hg-pegel" aria-hidden="true">
           {balken.map((stil) => <i style={stil}></i>)}
         </div>
+        <button type="button" class="hg-taste hg-stumm" slot="stumm" aria-pressed="false" disabled>
+          <b><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/><path class="hg-strich" d="M4.5 4.5l15 15"/></svg></b>
+          <Text schluessel="ruf.stumm" />
+        </button>
       </Gespraech>
     </Geraet>
   </div>

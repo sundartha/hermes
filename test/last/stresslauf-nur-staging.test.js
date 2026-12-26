@@ -4,15 +4,16 @@ import { join, relative } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { fuehreStagingLastlaufAus } from "../../scripts/last/staging.mjs";
 import * as ziel from "../../scripts/last/ziel.mjs";
 import { gestellterBestand } from "./bestand-welt.js";
 import { baueErsatz } from "./ersatz-attrappe.js";
+import { prometheus, reihe } from "./prometheus-nachbau.js";
+import { fuehreMitRenderAus } from "./staging-lauf.js";
+import { statusAntwort } from "./staging-soll.js";
 import { COMMIT, ERSATZ, UMGEBUNG as ZUGAENGE } from "./staging-zugaenge.js";
 
 const WURZEL = fileURLToPath(new URL("../..", import.meta.url));
 const HTTP_OK = 200;
-const HTTP_UNGUELTIG = 400;
 const HTTP_WEITERLEITUNG = 302;
 const JETZT_MS = 1_800_000_000_000;
 const STUFEN_JE_MINUTE = Object.freeze([5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 100, 5]);
@@ -21,55 +22,33 @@ const UMGEBUNG = Object.freeze({ ...ZUGAENGE, ART: "stress" });
 const EVENTLOOP = "hermes_eventloop_delay_p99_milliseconds";
 const POOL = "hermes_db_pool_waiting";
 const ALTER = "hermes_queue_oldest_age_seconds";
+const ENDE_S = 60;
 
 const staging = (rest = "abc-1") => `${ziel.STAGING_DIENST}-${rest}`;
+const amEndeAnders = (wert, amEnde) => (vorS) => (vorS < ENDE_S ? amEnde : wert);
 const reihen = (instance, { eventloop, pool, alter, poolAmEnde = pool }) => [
-  { name: EVENTLOOP, instance, wert: eventloop },
-  { name: POOL, instance, wert: pool, amEnde: poolAmEnde },
-  { name: ALTER, instance, wert: alter },
+  reihe(EVENTLOOP, { instance }, () => eventloop),
+  reihe(POOL, { instance }, amEndeAnders(pool, poolAmEnde)),
+  reihe(ALTER, { instance }, () => alter),
 ];
 const STAGING_WERTE = Object.freeze({ eventloop: 20, pool: 0, alter: 1 });
 const PRODUKTION_WERTE = Object.freeze({ eventloop: 5000, pool: 7, alter: 900 });
 
-const HOECHSTWERT = /^max_over_time\(max\((\w+)(?:\{([^}]*)\})?\)\[\d+s:\]\)$/;
-const ENDWERT = /^max\(last_over_time\((\w+)(?:\{([^}]*)\})?\[\d+s\]\)\)$/;
-const MATCHER = /(\w+)\s*(=~|!~|!=|=)\s*"((?:[^"\\]|\\.)*)"/g;
-const PRUEFE = {
-  "=": (wert, soll) => wert === soll,
-  "!=": (wert, soll) => wert !== soll,
-  "=~": (wert, soll) => new RegExp(`^(?:${soll})$`).test(wert),
-  "!~": (wert, soll) => !new RegExp(`^(?:${soll})$`).test(wert),
-};
-
-function grafanaWertetSelektorWiePrometheusAus(alleReihen, frage) {
-  const endwert = frage.match(ENDWERT);
-  const treffer = endwert ?? frage.match(HOECHSTWERT);
-  const lies = ({ wert, amEnde = wert }) => (endwert === null ? wert : amEnde);
-  if (treffer === null) return { status: HTTP_UNGUELTIG, koerper: { status: "error", error: `unlesbar: ${frage}` } };
-  const [, name, selektor = ""] = treffer;
-  const matcher = [...selektor.matchAll(MATCHER)].map(([, label, art, roh]) => [label, art, JSON.parse(`"${roh}"`)]);
-  const passend = alleReihen.filter(
-    (reihe) => reihe.name === name && matcher.every(([label, art, soll]) => PRUEFE[art](label === "instance" ? reihe.instance : "", soll)),
-  );
-  const result = passend.length === 0 ? [] : [{ metric: {}, value: [0, String(Math.max(...passend.map(lies)))] }];
-  return { status: HTTP_OK, koerper: { status: "success", data: { resultType: "vector", result } } };
-}
-
 function aufbau(alleReihen) {
   const stand = { k6: [], fragen: [] };
   const ersatz = baueErsatz();
+  const grafana = prometheus(alleReihen);
   const abfrage = async (url, anfrage) => {
     const adresse = new URL(url);
     if (adresse.origin === UMGEBUNG.STAGING_METRIK_URL) {
       const frage = adresse.searchParams.get("query");
       stand.fragen.push(frage);
-      const { status, koerper } = grafanaWertetSelektorWiePrometheusAus(alleReihen, frage);
-      return new Response(JSON.stringify(koerper), { status });
+      return grafana(frage);
     }
     if (adresse.origin === ERSATZ) return ersatz.abfrage(url, anfrage);
     if (adresse.pathname === "/healthz") return new Response(JSON.stringify({ commit: COMMIT }), { status: HTTP_OK });
     if (adresse.pathname === "/auth/login") return new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?state=s` } });
-    return new Response("{}", { status: HTTP_OK, headers: { "x-hermes-anrufe": "attrappe" } });
+    return statusAntwort();
   };
   const fuehreAus = async (befehl, konfiguration) => {
     stand.k6.push(konfiguration);
@@ -78,6 +57,7 @@ function aufbau(alleReihen) {
       verloreneAnrufe: 0,
       wartezeitSekunden: 3,
       routen: [{ name: "route_place_call", budgetMs: 1000, istMs: 200 }],
+      ...(konfiguration.belege && { anrufe: [] }),
     };
   };
   return { stand, optionen: { umgebung: UMGEBUNG, abfrage, oeffneDatenbank: gestellterBestand(), fuehreAus, k6Befehl: ["k6"], jetztMs: () => JETZT_MS } };
@@ -87,7 +67,7 @@ const serverwerte = (kurve) => kurve.map(({ eventloopP99Ms, dbPoolWartend, warte
 
 test("Stresslauf: hoehere Werte einer Produktions-Instanz in derselben Grafana aendern keine Stufe, gemessen wird nur Staging", async () => {
   const { stand, optionen } = aufbau([...reihen(staging(), STAGING_WERTE), ...reihen(PRODUKTION, PRODUKTION_WERTE)]);
-  const lauf = await fuehreStagingLastlaufAus(optionen);
+  const lauf = await fuehreMitRenderAus(optionen);
   assert.deepEqual(stand.k6.map((konfig) => konfig.rate), STUFEN_JE_MINUTE, "ohne Staging-Engpass laeuft der Lauf alle Stufen durch");
   assert.deepEqual(
     serverwerte(lauf.kurve),
@@ -98,9 +78,9 @@ test("Stresslauf: hoehere Werte einer Produktions-Instanz in derselben Grafana a
 });
 
 test("Stresslauf: hat eine Metrik nur Reihen der Produktion, bricht der Lauf mit metrik_unlesbar ab statt deren Wert zu nehmen", async () => {
-  const ohneStagingEventloop = reihen(staging(), STAGING_WERTE).filter((reihe) => reihe.name !== EVENTLOOP);
+  const ohneStagingEventloop = reihen(staging(), STAGING_WERTE).filter(({ name }) => name !== EVENTLOOP);
   const { stand, optionen } = aufbau([...ohneStagingEventloop, ...reihen(PRODUKTION, PRODUKTION_WERTE)]);
-  await assert.rejects(fuehreStagingLastlaufAus(optionen), /Staging-Lastlauf abgebrochen: metrik_unlesbar/);
+  await assert.rejects(fuehreMitRenderAus(optionen), /Staging-Lastlauf abgebrochen: metrik_unlesbar/);
   assert.equal(stand.k6.length, 0, "der Lauf endet, bevor ein Kunde entsteht");
 });
 
@@ -110,22 +90,22 @@ test("Stresslauf: bei mehreren Staging-Instanzen zaehlt der hoechste Staging-Wer
     ...reihen(staging("abc-2"), { eventloop: 40, pool: 0, alter: 3 }),
     ...reihen(PRODUKTION, PRODUKTION_WERTE),
   ]);
-  const lauf = await fuehreStagingLastlaufAus(optionen);
+  const lauf = await fuehreMitRenderAus(optionen);
   assert.deepEqual(serverwerte(lauf.kurve).at(0), { eventloopP99Ms: 40, dbPoolWartend: 0, warteschlangeAlterS: 3 });
   assert.equal(lauf.kurve.length, STUFEN_JE_MINUTE.length);
 });
 
 test("Stresslauf: ein Stau der Produktion verhindert das Urteil erholt fuer Staging nicht", async () => {
   const { optionen } = aufbau([...reihen(staging(), STAGING_WERTE), ...reihen(PRODUKTION, PRODUKTION_WERTE)]);
-  const lauf = await fuehreStagingLastlaufAus(optionen);
-  assert.deepEqual(lauf.erholung, { erholt: true, gruende: [] });
+  const lauf = await fuehreMitRenderAus(optionen);
+  assert.deepEqual(lauf.erholung, { erholt: true, gruende: [], anrufeOhneEndstatus: 0 });
   assert.equal(lauf.kurve.at(-1).dbPoolWartendAmEnde, STAGING_WERTE.pool);
 });
 
 test("Stresslauf: haengt am Ende nur eine von zwei Staging-Instanzen, gilt Hermes nicht als erholt", async () => {
   const { optionen } = aufbau([...reihen(staging("abc-1"), STAGING_WERTE), ...reihen(staging("abc-2"), { ...STAGING_WERTE, poolAmEnde: 2 })]);
-  const lauf = await fuehreStagingLastlaufAus(optionen);
-  assert.deepEqual(lauf.erholung, { erholt: false, gruende: ["db_pool_wartend"] });
+  const lauf = await fuehreMitRenderAus(optionen);
+  assert.deepEqual(lauf.erholung, { erholt: false, gruende: ["db_pool_wartend"], anrufeOhneEndstatus: 0 });
 });
 
 const INSTANZEN = [
@@ -140,10 +120,10 @@ for (const [name, instanz, zaehlt] of INSTANZEN) {
   test(`Stresslauf: eine Reihe mit instance = ${name} ${zaehlt ? "zaehlt" : "zaehlt nicht"}`, async () => {
     const { optionen } = aufbau(reihen(instanz(), { eventloop: 33, pool: 0, alter: 2 }));
     if (zaehlt) {
-      const lauf = await fuehreStagingLastlaufAus(optionen);
+      const lauf = await fuehreMitRenderAus(optionen);
       assert.deepEqual(serverwerte(lauf.kurve).at(0), { eventloopP99Ms: 33, dbPoolWartend: 0, warteschlangeAlterS: 2 });
     } else {
-      await assert.rejects(fuehreStagingLastlaufAus(optionen), /Staging-Lastlauf abgebrochen: metrik_unlesbar/);
+      await assert.rejects(fuehreMitRenderAus(optionen), /Staging-Lastlauf abgebrochen: metrik_unlesbar/);
     }
   });
 }

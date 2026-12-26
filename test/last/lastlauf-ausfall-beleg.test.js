@@ -12,13 +12,13 @@ import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { gestellterBestand } from "./bestand-welt.js";
 import { baueErsatz } from "./ersatz-attrappe.js";
 import { baueWelt, COMMIT, UMGEBUNG } from "./render-neustart-welt.js";
+import { UNKLARE_STARTMELDUNGEN } from "./unklare-startmeldungen.js";
 
 const K6_ATTRAPPE = fileURLToPath(new URL("./k6-attrappe-kundenweg.mjs", import.meta.url));
 const ERSATZ = "https://ersatz-last.example.invalid";
 const MCP_TOKEN = "mcp-zugriff-ausfall-wert";
 const EIGENE_NUMMER = "+493012345678";
 const ZUSAMMENFASSUNG = "Tisch fuer zwei am Freitag reserviert";
-const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
 const HTTP_ZU_VIELE = 429;
 const GESPRAECH_MS = 150_000;
@@ -38,10 +38,9 @@ const RICHTUNGEN = [
   ["eingehender", EINGEHEND],
 ];
 
-function baueAbfrage({ anrufe = "attrappe" } = {}) {
+function baueAbfrage() {
   const ersatz = baueErsatz();
   const wege = {
-    [`${STAGING_ADRESSE}/intern/status`]: () => new Response("{}", { status: HTTP_OK, headers: { "x-hermes-anrufe": anrufe } }),
     [`${STAGING_ADRESSE}/auth/login`]: () => new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?state=s` } }),
   };
   return async (adresse, optionen) => {
@@ -141,7 +140,8 @@ test("Lastlauf ausfall: das Ergebnis nennt jeden Anruf mit Richtung, Zeiten des 
     const { richtung, beginn } = wahrerAnruf(lauf, kunde);
     return { kennung: kunde, richtung, beginn, ende: beginn + GESPRAECH_MS, status: "completed", ...(eigene[kunde] ?? erledigt), zusammenfassung: true };
   });
-  assert.deepEqual(belege(lauf), erwartet, "die Kennung ist die Nummer des Kunden im Lauf");
+  const genannt = belege(lauf).map((beleg, stelle) => Object.fromEntries(Object.keys(erwartet[stelle] ?? {}).map((feld) => [feld, beleg[feld]])));
+  assert.deepEqual(genannt, erwartet, "die Kennung ist die Nummer des Kunden im Lauf");
   assert.deepEqual(anrufGruende(lauf), []);
 });
 
@@ -182,17 +182,18 @@ for (const [richtung, kunde] of RICHTUNGEN) {
 }
 
 const VERLORENE_ANTWORTEN = [
-  ["ausgehender", AUSGEHEND, "mit 502 beantwortet wird", "gateway"],
-  ["ausgehender", AUSGEHEND, "wegen abgerissener Verbindung keine Antwort bekommt", "verbindungWeg"],
-  ["ausgehender", AUSGEHEND, "mit 200 ohne Inhalt beantwortet wird", "leer"],
-  ["ausgehender", AUSGEHEND, "mit 200 und abgeschnittenem Inhalt beantwortet wird", "abgeschnitten"],
-  ["eingehender", EINGEHEND, "mit 502 beantwortet wird", "gateway"],
-  ["eingehender", EINGEHEND, "wegen abgerissener Verbindung keine Antwort bekommt", "verbindungWeg"],
+  ["ausgehender", AUSGEHEND, "mit 502 beantwortet wird", { startAntwort: "gateway" }],
+  ["ausgehender", AUSGEHEND, "wegen abgerissener Verbindung keine Antwort bekommt", { startAntwort: "verbindungWeg" }],
+  ["ausgehender", AUSGEHEND, "mit 200 ohne Inhalt beantwortet wird", { startAntwort: "leer" }],
+  ["ausgehender", AUSGEHEND, "mit 200 und abgeschnittenem Inhalt beantwortet wird", { startAntwort: "abgeschnitten" }],
+  ["ausgehender", AUSGEHEND, "laut Hermes nicht rechtzeitig bestaetigt wurde", { startFehlertext: UNKLARE_STARTMELDUNGEN.nichtBestaetigt }],
+  ["eingehender", EINGEHEND, "mit 502 beantwortet wird", { startAntwort: "gateway" }],
+  ["eingehender", EINGEHEND, "wegen abgerissener Verbindung keine Antwort bekommt", { startAntwort: "verbindungWeg" }],
 ];
 
-for (const [richtung, kunde, name, startAntwort] of VERLORENE_ANTWORTEN) {
+for (const [richtung, kunde, name, fall] of VERLORENE_ANTWORTEN) {
   test(`Lastlauf ausfall: ein ${richtung} Anruf, dessen Start ${name}, steht ohne Ende im Ergebnis und der Lauf ist rot mit anruf_haengt`, async (t) => {
-    const lauf = await laufe(t, { faelle: { [kunde]: { startAntwort } } });
+    const lauf = await laufe(t, { faelle: { [kunde]: fall } });
     const { ausgeloest, beginn: angenommen, richtung: wahreRichtung } = wahrerAnruf(lauf, kunde);
     const beleg = belegVon(lauf, kunde);
     assert.ok(beleg, "der Anruf laeuft, fehlt aber im Ergebnis, weil die Antwort auf seinen Start verloren ging");
@@ -301,7 +302,7 @@ test("Lastlauf ausfall: lehnt Hermes einen Anruf wegen Auslastung ab, gab es kei
 
 const ABBRUECHE = [
   ["Staging einen anderen Stand meldet", { commit: "f".repeat(COMMIT.length) }, {}, /Staging-Lastlauf abgebrochen: stand_unerwartet/],
-  ["Staging echte Telefonie meldet", { anrufe: "echt" }, {}, /Staging-Lastlauf abgebrochen: anrufe_nicht_belegt_ohne_echte_telefonie/],
+  ["Staging echte Telefonie meldet", { telefonie: "echt" }, {}, /Staging-Lastlauf abgebrochen: anrufe_nicht_belegt_ohne_echte_telefonie/],
   ["das Ziel die Produktion ist", {}, { adresse: "https://hermes.sundartha.com" }, /Lastlauf abgebrochen: ziel_nicht_erlaubt/],
 ];
 
@@ -309,7 +310,7 @@ for (const [name, antworten, optionen, grund] of ABBRUECHE) {
   test(`SG-30 Lastlauf ausfall: startet k6 nicht, wenn ${name}`, async (t) => {
     const k6 = [];
     const fuehreAus = async (...argumente) => void k6.push(argumente);
-    await assert.rejects(fuehreStagingLastlaufAus({ umgebung: { ...UMGEBUNG, ART: "ausfall" }, abfrage: baueWelt(t, { commit: antworten.commit, sonst: baueAbfrage(antworten) }).abfrage, oeffneDatenbank: gestellterBestand(), fuehreAus, ...optionen }), grund);
+    await assert.rejects(fuehreStagingLastlaufAus({ umgebung: { ...UMGEBUNG, ART: "ausfall" }, abfrage: baueWelt(t, { ...antworten, sonst: baueAbfrage() }).abfrage, oeffneDatenbank: gestellterBestand(), fuehreAus, ...optionen }), grund);
     assert.deepEqual(k6, []);
   });
 }

@@ -1,7 +1,7 @@
 import { NUMBER_STATUS } from "../begriffe/nummern.ts";
 import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
 import { hatKaufbareVorwahl } from "../begriffe/rufnummern.ts";
-import { activeNumberFor, numberStatusFor } from "./views.ts";
+import { activeNumberFor, findActiveNumber, numberStatusFor } from "./views.ts";
 import * as ausfall from "./zustand/ausfall.ts";
 import { bestandsKundennummern } from "./zustand/mandant.ts";
 import { resolveProfileFrom } from "../begriffe/profil.ts";
@@ -199,7 +199,11 @@ function nummernBereich(speicher) {
       const bild = await speicher.nummernbildVon(tenantId);
       const { felder } = await speicher.aboGelesen(tenantId);
       const zustand = { ...bild, tenants: [{ id: tenantId, ...felder }] };
-      return { number: activeNumberFor(zustand, tenantId), numberStatus: numberStatusFor(zustand, tenantId) };
+      return {
+        number: activeNumberFor(zustand, tenantId),
+        numberStatus: numberStatusFor(zustand, tenantId),
+        numberCountry: findActiveNumber(zustand, tenantId)?.country ?? null,
+      };
     },
     aktiveNummern: async () => speicher.alleNummern({ status: NUMBER_STATUS.ACTIVE }),
     registrierungEintragen: async (eingabe) => registrierungEintragen(speicher, eingabe),

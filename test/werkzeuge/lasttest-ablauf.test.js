@@ -1,0 +1,102 @@
+import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
+import { delimiter, join, resolve } from "node:path";
+import { test } from "node:test";
+
+import { neuerTempOrdner } from "../gemeinsam/temp-ordner.mjs";
+import { GRUEN, ROT, bashSchritt, gruppe, laufendeSchritte, runnerUmgebung, textMitAusdruecken, umgebungVon, workflow } from "../helpers/workflow-ausdruck.js";
+
+const AUSFUEHRBAR = 0o755;
+const PROGRAMM = "scripts/last/vergleich.mjs";
+const NUTZT_GEHEIMNIS_ODER_VARIABLE = /\b(secrets|vars)\b/;
+const BELEGEN_STAGING = ["staging.yml", "bestand.yml"];
+
+const nutztAktion = (name) => ({ uses }) => uses?.startsWith(`actions/${name}@`);
+const ladeAblauf = () => workflow("lasttest.yml");
+const kontext = (inputs, temp = "/tmp") => ({ github: { event_name: "workflow_dispatch", sha: "kopf", ref: "refs/heads/master", repository: "sundartha/hermes", event: { inputs } }, inputs, runner: { temp } });
+const VON_HAND = { was: "vergleich", alt: "", neu: "" };
+
+async function startAufruf(inputs) {
+  const ablauf = ladeAblauf();
+  const job = ablauf.jobs.vergleich;
+  const ordner = neuerTempOrdner();
+  const lage = kontext(inputs, ordner);
+  const schritt = laufendeSchritte(job, lage).find(({ run }) => run?.includes(PROGRAMM));
+  assert.ok(schritt, `der Job vergleich startet ${PROGRAMM}`);
+  const aufruf = join(ordner, "aufruf");
+  writeFileSync(join(ordner, "node"), `#!/bin/sh\nprintf '%s\\0' "$@" > '${aufruf}'\n`, { mode: AUSFUEHRBAR });
+  const umgebung = runnerUmgebung({ ...umgebungVon(ablauf, lage), ...umgebungVon(job, lage), ...umgebungVon(schritt, lage), RUNNER_TEMP: ordner, PATH: `${ordner}${delimiter}${process.env.PATH}` });
+  const lauf = await bashSchritt(schritt, { cwd: ordner, umgebung });
+  assert.equal(lauf.status, 0, lauf.ausgabe);
+  return { job, lage, ordner, argumente: readFileSync(aufruf, "utf8").split("\0").slice(0, -1) };
+}
+
+function ergebnisordner({ argumente, ordner }) {
+  const stelle = argumente.indexOf("--ergebnisse");
+  assert.ok(stelle > 0, `der Aufruf nennt den Ordner für die Ergebnisse: ${argumente.join(" ")}`);
+  return resolve(ordner, argumente[stelle + 1]);
+}
+
+test("Lasttest von Hand: zur Wahl steht der Vergleich, alt und neu dürfen leer bleiben", () => {
+  const { was, alt, neu } = ladeAblauf().on.workflow_dispatch.inputs;
+  assert.equal(was.type, "choice");
+  assert.ok(was.options.includes("vergleich"));
+  assert.deepEqual([alt, neu].map(({ required }) => Boolean(required)), [false, false]);
+});
+
+const EINGABEN = [
+  { fall: "ein Zweig und ein Commit", alt: "feature/probe", neu: "8cfe986b" },
+  { fall: "leere Felder", alt: "", neu: "" },
+  { fall: "Zeichen, die eine Shell ausführen würde", alt: '$(touch getroffen); "`touch getroffen`', neu: "a b'; exit 9 #" },
+];
+
+for (const { fall, alt, neu } of EINGABEN) {
+  test(`Lasttest von Hand: ${fall} kommen unverändert beim Vergleich an`, async () => {
+    const { argumente } = await startAufruf({ was: "vergleich", alt, neu });
+    assert.ok(argumente[0].endsWith(PROGRAMM), argumente.join(" "));
+    assert.ok(argumente.includes(`--alt=${alt}`), `alt kommt an: ${JSON.stringify(argumente)}`);
+    assert.ok(argumente.includes(`--neu=${neu}`), `neu kommt an: ${JSON.stringify(argumente)}`);
+  });
+}
+
+for (const [ausgang, status] of Object.entries({ grün: GRUEN, rot: ROT })) {
+  test(`Lasttest: endet der Vergleich ${ausgang}, liegt sein Ergebnisordner als Artefakt lasttest-vergleich am Lauf`, async () => {
+    const aufruf = await startAufruf(VON_HAND);
+    const schritte = laufendeSchritte(aufruf.job, aufruf.lage, status);
+    const ablage = schritte.filter(nutztAktion("upload-artifact"));
+    assert.deepEqual(ablage.map((schritt) => schritt.with.name), ["lasttest-vergleich"]);
+    const [{ with: angaben }] = ablage;
+    const abgelegt = textMitAusdruecken(angaben.path, aufruf.lage).trim();
+    assert.equal(resolve(aufruf.ordner, abgelegt), ergebnisordner(aufruf));
+  });
+}
+
+test("Lasttest: er findet jeden Zweig und jeden Tag, weil der Checkout die ganze Geschichte holt", () => {
+  const { steps } = ladeAblauf().jobs.vergleich;
+  const checkout = steps.find(nutztAktion("checkout"));
+  assert.equal(Number(checkout.with["fetch-depth"]), 0);
+  assert.equal(checkout.with["persist-credentials"], false, "der gemessene Code findet kein Token im ausgecheckten Repo");
+});
+
+test("Lasttest: er nutzt kein Geheimnis und keine Variable und darf im Repo nur lesen", () => {
+  const ablauf = ladeAblauf();
+  assert.doesNotMatch(JSON.stringify(ablauf), NUTZT_GEHEIMNIS_ODER_VARIABLE);
+  assert.deepEqual(ablauf.permissions, { contents: "read" });
+  for (const job of Object.values(ablauf.jobs)) {
+    assert.deepEqual(job.permissions ?? ablauf.permissions, { contents: "read" });
+    assert.equal(job.environment, undefined, "eine Umgebung brächte eigene Geheimnisse und Freigaben mit");
+  }
+});
+
+function gruppen(ablauf, lage) {
+  const alle = [ablauf, ...Object.values(ablauf.jobs)].map(({ concurrency }) => concurrency).filter(Boolean);
+  return alle.map((eintrag) => gruppe(typeof eintrag === "string" ? { group: eintrag } : eintrag, lage));
+}
+
+test("Lasttest: er startet sofort, auch während ein anderer Ablauf Staging belegt", () => {
+  const lage = kontext(VON_HAND);
+  const belegt = BELEGEN_STAGING.flatMap((datei) => gruppen(workflow(datei), lage));
+  assert.ok(belegt.includes("staging-belegt"), "die Abläufe für Staging belegen eine Gruppe");
+  const eigene = gruppen(ladeAblauf(), lage);
+  assert.deepEqual(eigene.filter((name) => belegt.includes(name)), []);
+});

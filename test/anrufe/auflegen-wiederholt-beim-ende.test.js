@@ -21,6 +21,7 @@ const HTTP_SERVER_FEHLER = 500;
 const AUDIO_BYTES = 200_000;
 const WAHL_PFAD = "/v2/calls";
 const TEXML_ANRUF = "/Calls/";
+const GESPRAECH_PFAD = "/v1/convai/conversations/";
 const TAKT_MS = 40;
 const ERNEUT_MS = 300;
 const STILLE_MS = 3 * ERNEUT_MS + 3 * TAKT_MS;
@@ -153,6 +154,7 @@ async function beantworte(anfrage, antwort) {
   }
   if (anfrage.url === WAHL_PFAD) return beantworteWahl(antwort, rumpf);
   if (anfrage.url.endsWith("/actions/hangup")) return beantworteAuflegen(antwort, anfrage.url);
+  if (anfrage.url.startsWith(GESPRAECH_PFAD)) return json(antwort, HTTP_NICHT_GEFUNDEN, { detail: { status: "conversation_not_found" } });
   const texml = anfrage.url.includes(TEXML_ANRUF);
   if (texml && anfrage.method === "GET") return json(antwort, HTTP_OK, { status: "in-progress" });
   if (texml) return beantworteTexml(antwort, anfrage.url);
@@ -476,6 +478,15 @@ const NUR_TEXML = Object.freeze({
   bestaetigt: (sid) => telnyx.texmlAntworten.set(sid, [TEXML_UNBEKANNT]),
 });
 
+const ZWEIMAL_NICHT_GEFUNDEN_SQL = "UPDATE call SET elevenlabs_conversation_id = $2, permanent_fehler_serie = 2 WHERE id = $1";
+const ABFRAGE_SOFORT_FAELLIG_SQL = "INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um) VALUES ($1, 'abfrage', $2, now())";
+
+async function vorDerDrittenErfolglosenAbfrage(id) {
+  await ausgehendVerbunden(id, { seitSekunden: LAEUFT_SEIT_S, hoechstdauerS: LANGE_HOECHSTDAUER_S });
+  await umgebung.srv.sql(ZWEIMAL_NICHT_GEFUNDEN_SQL, [id, `conv_${id}`]);
+  await umgebung.srv.sql(ABFRAGE_SOFORT_FAELLIG_SQL, [id, BOOTSTRAP_TENANT_ID]);
+}
+
 const ENDE_OHNE_AUFLEGEN = [
   {
     fall: "cancel_call eines verbundenen Gespraechs, Leitungen zum Angerufenen und zu ElevenLabs",
@@ -496,6 +507,13 @@ const ENDE_OHNE_AUFLEGEN = [
     id: "call_9012_hoechstdauer",
     weg: BEIDE_LEITUNGEN,
     anlegen: (id) => ausgehendVerbunden(id, { seitSekunden: HOECHSTDAUER_S - HOECHSTDAUER_ERREICHT_IN_S, hoechstdauerS: HOECHSTDAUER_S }),
+    beenden: () => undefined,
+  },
+  {
+    fall: "ElevenLabs findet das laufende Gespraech dreimal in Folge nicht, Leitungen zum Angerufenen und zu ElevenLabs",
+    id: "call_9329_gespraech_unbekannt",
+    weg: BEIDE_LEITUNGEN,
+    anlegen: vorDerDrittenErfolglosenAbfrage,
     beenden: () => undefined,
   },
 ];

@@ -8,6 +8,7 @@ const MIN_FENSTER_S = 180;
 const FENSTER_LUFT_S = 30;
 const ENDWERT_FENSTER_S = 120;
 export const EVENTLOOP_METRIK = "hermes_eventloop_delay_p99_milliseconds";
+export const OHNE_REIHE = "staging_meldet_keinen_wert";
 
 const vonStaging = (name) => `${name}{instance=~"${STAGING_DIENST}-.+"}`;
 
@@ -28,39 +29,59 @@ function abfrageAdresse(adresse, ausdruck) {
   return url.href;
 }
 
-async function frageWennGemeldet({ abfrage, adresse, token }, ausdruck) {
+async function frageReihen({ abfrage, adresse, token }, ausdruck) {
   const url = abfrageAdresse(adresse, ausdruck);
   const optionen = { headers: { authorization: `Bearer ${token}` }, redirect: "error", signal: AbortSignal.timeout(ABFRAGE_FRIST_MS) };
   const antwort = await abfrage(url, optionen).catch(nichtErreichbar);
   const koerper = antwort.status === HTTP_OK ? await antwort.json().catch(() => ({})) : {};
-  const reihen = koerper?.data?.result;
-  if (Array.isArray(reihen) && reihen.length === 0) return null;
-  const wert = Number(reihen?.[0]?.value?.[1]);
-  return Number.isFinite(wert) ? wert : unlesbar();
+  const ergebnis = koerper?.data?.result;
+  if (!Array.isArray(ergebnis)) return unlesbar();
+  const reihen = ergebnis.map((reihe) => ({ labels: reihe?.metric ?? {}, werte: (reihe?.values ?? [reihe?.value]).map((punkt) => Number(punkt?.[1])) }));
+  return reihen.every(({ werte }) => werte.every(Number.isFinite)) ? reihen : unlesbar();
 }
 
 async function frage(zugang, ausdruck) {
-  return (await frageWennGemeldet(zugang, ausdruck)) ?? unlesbar();
+  const [reihe] = await frageReihen(zugang, ausdruck);
+  return reihe?.werte[0];
 }
-
-const hoechstwert = (name, fensterS) => `max_over_time(max(${vonStaging(name)})[${fensterS}s:])`;
 
 export function leseHoechstwert(zugang, name, fensterS) {
-  return frage(zugang, hoechstwert(name, fensterS));
+  return frage(zugang, `max_over_time(max(${vonStaging(name)})[${fensterS}s:])`);
 }
 
-export function probeMesswerte(zugang) {
-  return leseHoechstwert(zugang, EVENTLOOP_METRIK, MIN_FENSTER_S);
+export async function leseHoechstwerteJeAnbieter(zugang, name, fensterS) {
+  const reihen = await frageReihen(zugang, `max_over_time(max by (anbieter) (${vonStaging(name)})[${fensterS}s:])`);
+  return new Map(reihen.map(({ labels, werte: [wert] }) => [labels.anbieter, wert]));
 }
 
-export function leseHoechstwertWennGemeldet(zugang, name, fensterS) {
-  return frageWennGemeldet(zugang, hoechstwert(name, fensterS));
+export async function probeMesswerte(zugang) {
+  return (await leseHoechstwert(zugang, EVENTLOOP_METRIK, MIN_FENSTER_S)) ?? unlesbar();
 }
 
-export function leseEndwertWennGemeldet(zugang, name) {
-  return frageWennGemeldet(zugang, `max(last_over_time(${vonStaging(name)}[${ENDWERT_FENSTER_S}s]))`);
+export function leseEndwert(zugang, name, fensterS = ENDWERT_FENSTER_S) {
+  return frage(zugang, `max(last_over_time(${vonStaging(name)}[${fensterS}s]))`);
 }
 
-export function leseZunahme(zugang, name, fensterS) {
-  return frage(zugang, `sum(increase(${vonStaging(name)}[${fensterS}s]))`);
+function kennung(labels) {
+  const paare = Object.entries(labels).map((paar) => JSON.stringify(paar));
+  return paare.toSorted().join();
+}
+
+function summeDerZuwaechse(werte, anfangswert) {
+  let vorher = anfangswert;
+  let summe = 0;
+  for (const wert of werte) {
+    const neuGestartet = wert < vorher;
+    summe += neuGestartet ? wert : wert - vorher;
+    vorher = wert;
+  }
+  return summe;
+}
+
+export async function leseZunahme(zugang, name, fensterS) {
+  const zaehler = vonStaging(name);
+  const [reihen, davor] = await Promise.all([frageReihen(zugang, `${zaehler}[${fensterS}s]`), frageReihen(zugang, `${zaehler} offset ${fensterS}s`)]);
+  if (reihen.length === 0) return undefined;
+  const anfangswerte = new Map(davor.map(({ labels, werte: [wert] }) => [kennung(labels), wert]));
+  return reihen.reduce((summe, { labels, werte }) => summe + summeDerZuwaechse(werte, anfangswerte.get(kennung(labels)) ?? 0), 0);
 }

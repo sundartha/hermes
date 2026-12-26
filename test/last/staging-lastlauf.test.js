@@ -5,12 +5,13 @@ import { test } from "node:test";
 
 import { baueErgebnis, fehlerZeile, waehleSzenarien } from "../../scripts/last/ergebnis.js";
 import { bewerteLauf } from "../../scripts/last/schwellen.mjs";
-import { fuehreStagingLastlaufAus } from "../../scripts/last/staging.mjs";
 import { baueWebhooks, signerAusPem } from "../../scripts/last/webhooks.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { gestellterBestand } from "./bestand-welt.js";
 import { baueErsatz } from "./ersatz-attrappe.js";
+import { fuehreMitRenderAus } from "./staging-lauf.js";
+import { statusAntwort } from "./staging-soll.js";
 import { COMMIT, ERSATZ, messwertAntwort, METRIK_ADRESSE, UMGEBUNG } from "./staging-zugaenge.js";
 
 const STAGING = readFileSync(new URL("../../.github/workflows/staging.yml", import.meta.url), "utf8");
@@ -57,8 +58,8 @@ function aufbau({ commit = COMMIT, anrufe = "attrappe", ergebnis = GRUEN, ersatz
   const staging = {
     "/healthz": () => new Response(JSON.stringify({ ok: true, commit }), { status: HTTP_OK }),
     "/intern/status": (anfrage) => {
-      const kopf = anrufe === null || anfrage.headers.authorization !== `Bearer ${STATUS_TOKEN}` ? {} : { "x-hermes-anrufe": anrufe };
-      return new Response("{}", { status: HTTP_OK, headers: kopf });
+      const angemeldet = anfrage.headers.authorization === `Bearer ${STATUS_TOKEN}`;
+      return statusAntwort({ commit, anrufe: angemeldet ? anrufe : null });
     },
     "/auth/login": () => loginAntwort(),
   };
@@ -79,7 +80,7 @@ function aufbau({ commit = COMMIT, anrufe = "attrappe", ergebnis = GRUEN, ersatz
 
 async function laufeOhneAbbruch(optionen) {
   try {
-    return await fuehreStagingLastlaufAus(optionen);
+    return await fuehreMitRenderAus(optionen);
   } catch (fehler) {
     return assert.fail(`der Staging-Lauf mit Ersatz-Werten startet k6, brach aber ab: ${fehler.message}`);
   }
@@ -116,7 +117,8 @@ test("H3 Lauf: Staging gleicher Stand, ohne echte Telefonie und am Ersatz angebu
   assert.equal(gueltig, true);
   assert.ok(ressourcen?.ersatz?.cpuProzent, "das Ergebnis nennt die CPU des Ersatzes, auch wenn sie nicht gemessen ist");
   const waehrendK6 = stand.anfragen.filter((anfrage) => anfrage.waehrendK6).map(({ url }) => url);
-  assert.deepEqual(waehrendK6.filter((url) => url !== `${ERSATZ}/status`), [], "nach den Vorabpruefungen fragt der Lauf hoechstens noch /status des Ersatzes ab");
+  const fuerDieMessung = (url) => url === `${ERSATZ}/status` || new URL(url).origin === UMGEBUNG.STAGING_METRIK_URL;
+  assert.deepEqual(waehrendK6.filter((url) => !fuerDieMessung(url)), [], "nach den Vorabpruefungen fragt der Lauf nur noch /status des Ersatzes und die Servermesswerte ab");
   const istLogin = ({ url }) => url === `${STAGING_ADRESSE}/auth/login`;
   const statusAnfrage = stand.anfragen.find(({ url }) => url === `${STAGING_ADRESSE}/intern/status`);
   assert.equal(statusAnfrage.headers.authorization, `Bearer ${STATUS_TOKEN}`);
@@ -172,7 +174,7 @@ const ABBRUECHE = [
 for (const [name, abweichung, grund] of ABBRUECHE) {
   test(`SG-30 Staging-Lastlauf bricht vor dem ersten Request des Laufs ab und verstellt am Ersatz nichts: ${name}`, async () => {
     const { stand, ersatz, optionen } = aufbau(abweichung);
-    await assert.rejects(fuehreStagingLastlaufAus(optionen), grund);
+    await assert.rejects(fuehreMitRenderAus(optionen), grund);
     assert.deepEqual(ersatz.werte(), VOM_LETZTEN_LAUF);
     assert.deepEqual(stand.k6, []);
   });
@@ -185,7 +187,7 @@ for (const [name, ersatzStatus] of [
 ]) {
   test(`SG-30 Staging-Lastlauf bricht vor dem ersten Request des Laufs ab: der Status des Ersatzes ${name}`, async () => {
     const { stand, optionen } = aufbau({ ersatzStatus });
-    await assert.rejects(fuehreStagingLastlaufAus(optionen), /Staging-Lastlauf abgebrochen: ersatz_nicht_erreichbar/);
+    await assert.rejects(fuehreMitRenderAus(optionen), /Staging-Lastlauf abgebrochen: ersatz_nicht_erreichbar/);
     assert.deepEqual(stand.k6, []);
   });
 }
@@ -203,7 +205,7 @@ for (const adresse of ["http://ersatz-last.example.invalid", "https://nutzer:pas
   test(`SG-30 Abbruch: die Ersatz-Adresse ${adresse} ist unerlaubt, kein Request und kein k6`, async () => {
     const { stand, optionen } = aufbau();
     const umgebung = { ...UMGEBUNG, STAGING_ERSATZ_ADRESSE: adresse };
-    await assert.rejects(fuehreStagingLastlaufAus({ ...optionen, umgebung }), /Staging-Lastlauf abgebrochen: ersatz_adresse_unerlaubt/);
+    await assert.rejects(fuehreMitRenderAus({ ...optionen, umgebung }), /Staging-Lastlauf abgebrochen: ersatz_adresse_unerlaubt/);
     assert.deepEqual(stand.urls, []);
     assert.deepEqual(stand.k6, []);
   });
@@ -211,7 +213,7 @@ for (const adresse of ["http://ersatz-last.example.invalid", "https://nutzer:pas
 
 test("H3 Abbruch: ist Staging nicht erreichbar, laeuft kein k6", async () => {
   const { stand, optionen } = aufbau();
-  await assert.rejects(fuehreStagingLastlaufAus({ ...optionen, abfrage: unerreichbar }), /staging_nicht_erreichbar/);
+  await assert.rejects(fuehreMitRenderAus({ ...optionen, abfrage: unerreichbar }), /staging_nicht_erreichbar/);
   assert.deepEqual(stand.k6, []);
 });
 
@@ -371,7 +373,7 @@ test("H2 CPU: ist keine Messung lesbar, ist die CPU des Ersatzes nicht gemessen 
 
 test("H2 CPU: scheitert der k6-Aufruf, endet der Zeitgeber trotzdem", async (t) => {
   const { stand, optionen } = cpuAufbau(t, { messwert: () => 30, takteMs: [CPU_TAKT_MS], k6Fehler: new Error("k6 abgebrochen") });
-  await assert.rejects(fuehreStagingLastlaufAus(optionen), /k6 abgebrochen/);
+  await assert.rejects(fuehreMitRenderAus(optionen), /k6 abgebrochen/);
   assert.ok(stand.messungen.length >= 1, "waehrend k6 lief, wurde gemessen");
   await nachlauf(t, stand);
 });
