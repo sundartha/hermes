@@ -1,14 +1,16 @@
-import { afterEach, beforeEach, test } from "node:test";
+import { after, before, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { EventEmitter } from "node:events";
 
-import { OWNER_TEST_FIRST_NAME, VORSPANN_MESS_UHR_SCHRITT_MS, makeTelnyxSigner, nowSeconds, seedCall, seedState, vorspannMessUhrUmgebung } from "../helpers.js";
+import { OWNER_TEST_FIRST_NAME, VORSPANN_MESS_UHR_SCHRITT_MS, makeTelnyxSigner, nowSeconds, seedState, vorspannMessUhrUmgebung } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
+import { calleeVon, elVon, meldePfad } from "../anrufe/el-bein-attrappe.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { vorspannMandanten } from "./vorspann-fahrzeug.js";
 
-const TENANT_ID = seedCall().tenantId;
+const MANDANTEN_ANZAHL = 5;
 const HTTP_OK = 200;
 const MESSWERTE_HOECHSTENS = 20;
 const EINMAL = 1;
@@ -20,8 +22,6 @@ const warteAuf = (t, bedingung) => umgebung.srv.warteBis(t, bedingung, [umgebung
 const warteAufSpeicher = (t, pruefe) => warteAuf(t, async () => pruefe(await umgebung.srv.leseSpeicher()));
 const koerper = (anfrage) => JSON.parse(anfrage.roh);
 const istEl = (anfrage) => koerper(anfrage).command_id.endsWith("-el");
-const calleeVon = (callId) => `cc_callee_${callId}`;
-const elVon = (callId) => `cc_el_${callId}`;
 const aktionen = (attrappe, bein, aktion) => attrappe.anfragen.filter((anfrage) => anfrage.path === `/v2/calls/${bein}/actions/${aktion}`);
 const aufleger = (attrappe, callId) => [aktionen(attrappe, calleeVon(callId), "hangup").length, aktionen(attrappe, elVon(callId), "hangup").length];
 const bruecken = (attrappe, callId) => aktionen(attrappe, calleeVon(callId), "bridge");
@@ -66,15 +66,15 @@ async function starteAttrappe() {
 
 const umgebung = {};
 
-beforeEach(async () => {
+before(async () => {
+  umgebung.mandanten = vorspannMandanten({ kennung: "transkript", anzahl: MANDANTEN_ANZAHL, angaben: { ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME } });
   umgebung.attrappe = await starteAttrappe();
   umgebung.signer = makeTelnyxSigner();
   const env = {
     ...elInboundInitSpawnEnv("agent_3365_h3b"),
+    ...umgebung.mandanten.env,
     ...vorspannMessUhrUmgebung(),
     ELEVENLABS_OUTBOUND_ENABLED: "true",
-    ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true",
-    ELEVENLABS_OUTBOUND_VORSPANN: "true",
     TELNYX_CALL_CONTROL_APP_ID: "cc_app_3365_3b",
     ELEVENLABS_API_KEY: "test-key-3365",
     ELEVENLABS_API_BASE: umgebung.attrappe.url,
@@ -88,13 +88,16 @@ beforeEach(async () => {
     TELNYX_PUBLIC_KEY: umgebung.signer.publicKeyBase64,
     PUBLIC_URL: "https://agent.test",
   };
-  const seed = seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] });
-  umgebung.srv = await starteHermesAufPglite({ env, seed });
+  umgebung.srv = await starteHermesAufPglite({ env, seed: seedState(umgebung.mandanten.saat) });
 });
 
-afterEach(async () => {
-  await umgebung.srv.stop();
-  await umgebung.attrappe.close();
+beforeEach(() => {
+  umgebung.mandant = umgebung.mandanten.naechster();
+});
+
+after(async () => {
+  await umgebung.srv?.stop();
+  await umgebung.attrappe?.close();
 });
 
 let zaehler = 0;
@@ -104,12 +107,13 @@ const anrufIn = async (id) => anrufAus(await server().leseSpeicher(), id);
 const sprachAnfragen = (ab) => anfragenDerAttrappe().slice(ab).filter((anfrage) => anfrage.path.startsWith("/v1/text-to-speech/"));
 const anfragenDerAttrappe = () => umgebung.attrappe.anfragen;
 const log = (zeile) => server().stdout.includes(zeile);
+const gemessen = (messung, callId) => new RegExp(`\\[el-vorspann\\] ${messung} ms_seit_\\w+=\\d+ call=${callId}`).test(server().stdout);
 
 function sende(callId, typ, { bein = calleeVon(callId), status } = {}) {
   const payload = { call_control_id: bein, ...(status ? { status } : {}) };
   const roh = JSON.stringify({ data: { id: `evt-3b-${(zaehler += EINMAL)}`, event_type: typ, payload } });
   const zeit = String(nowSeconds());
-  return abrufMitFrist(`${umgebung.srv.localUrl}/voice/vorspann?callId=${callId}`, {
+  return abrufMitFrist(`${umgebung.srv.localUrl}${meldePfad(callId, bein)}`, {
     method: "POST",
     headers: { "content-type": "application/json", "telnyx-timestamp": zeit, "telnyx-signature-ed25519": umgebung.signer.sign(zeit, roh) },
     body: roh,
@@ -117,14 +121,17 @@ function sende(callId, typ, { bein = calleeVon(callId), status } = {}) {
 }
 const wiedergabeEnde = (callId, status = FERTIG) => sende(callId, "call.playback.ended", { status });
 const elAngenommen = (callId) => sende(callId, "call.answered", { bein: elVon(callId) });
+const elBeinGespeichert = (t, callId) => warteAufSpeicher(t, (stand) => anrufAus(stand, callId).elCallControlId === elVon(callId));
 
 async function waehleAnruf() {
   const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...umgebung.mandant.kopf },
     body: JSON.stringify({ to: `+4915112390${String((zaehler += EINMAL)).padStart(3, "0")}`, objective: "Termin am Donnerstag vereinbaren", opening_sentence: "Es geht um Folgendes: Termin am Donnerstag vereinbaren." }),
   });
-  return (await antwort.json()).callId;
+  const text = await antwort.text();
+  assert.equal(antwort.status, HTTP_OK, `Der Anruf wurde nicht angenommen: ${text}`);
+  return JSON.parse(text).callId;
 }
 
 async function angenommenerAnruf(t) {
@@ -137,11 +144,11 @@ async function angenommenerAnruf(t) {
 
 test("3365-K22: Messzeilen mit Abstand seit Abheben und seit Vorspann-Ende, je Anruf mit Kennung", { timeout: ZEITGRENZE_MS }, async (t) => {
   const callId = await angenommenerAnruf(t);
-  await warteAuf(t, () => log(`[el-vorspann] playback_start ms_seit_abheben=`));
+  await warteAuf(t, () => gemessen("playback_start", callId));
   await wiedergabeEnde(callId);
   await elAngenommen(callId);
   await warteAuf(t, () => bruecken(umgebung.attrappe, callId).length === EINMAL);
-  await warteAuf(t, () => new RegExp(`bridge ms_seit_vorspann_ende=\\d+ call=${callId}`).test(server().stdout));
+  await warteAuf(t, () => gemessen("bridge", callId));
   const werte = [...server().stdout.matchAll(new RegExp(`\\[el-vorspann\\] (playback_start|el_angenommen|bridge) ms_seit_\\w+=(\\d+) call=${callId}`, "g"))];
   assert.deepEqual(werte.map((treffer) => treffer[1]).sort(), ["bridge", "el_angenommen", "playback_start"]);
   for (const treffer of werte) {
@@ -154,7 +161,7 @@ test("3365-K22: Messzeilen mit Abstand seit Abheben und seit Vorspann-Ende, je A
 test("3365-K22: zweites call.answered des EL-Beins -> el_angenommen wird nur einmal gemessen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const callId = await angenommenerAnruf(t);
   await elAngenommen(callId);
-  await warteAuf(t, () => log(`[el-vorspann] el_angenommen ms_seit_abheben=`));
+  await warteAuf(t, () => gemessen("el_angenommen", callId));
   await elAngenommen(callId);
   await angenommenerAnruf(t);
   const messungen = server().stdout.split("\n").filter((zeile) => zeile.includes("el_angenommen ms_seit_abheben=") && zeile.endsWith(` call=${callId}`));
@@ -182,6 +189,7 @@ test("3365-K15: abgespielter Vorspann steht als erste Agent-Zeile im Transkript,
 
 test("3365-K15: nicht vollstaendig abgespielter Vorspann steht nicht im Transkript", { timeout: ZEITGRENZE_MS }, async (t) => {
   const callId = await angenommenerAnruf(t);
+  await elBeinGespeichert(t, callId);
   await wiedergabeEnde(callId, "file_not_found");
   await warteAuf(t, () => aufleger(umgebung.attrappe, callId).join() === "1,1");
   assert.equal((await anrufIn(callId)).transcript.length, 0);
@@ -190,6 +198,7 @@ test("3365-K15: nicht vollstaendig abgespielter Vorspann steht nicht im Transkri
 
 test("3365-K15: Wiedergabe-Ende nach dem Abbruch -> weder Transkriptzeile noch Logzeile offenlegung_abgespielt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const callId = await angenommenerAnruf(t);
+  await elBeinGespeichert(t, callId);
   await wiedergabeEnde(callId, "file_not_found");
   await warteAuf(t, () => aufleger(umgebung.attrappe, callId).join() === "1,1");
   await wiedergabeEnde(callId);

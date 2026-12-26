@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { speicherBereiche } from "../../src/store.js";
-import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
+import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { makePgStore, pgliteAlsRolleOhneSuperuser, schemaMitStartdatenAnlegen } from "../pg-helpers.js";
 
 const ABSENDER = "+493055580001";
@@ -163,10 +163,12 @@ test("kundenkontext: nach dem Export der Anrufe eines Kunden hängt kein Kundenk
   assert.equal(neueste.sichtbar, 0, KEIN_KONTEXT);
 });
 
-test("kundenkontext: nach dem Lesen der Anrufe aller Kunden für den Bericht hängt kein Kundenkontext an der Verbindung", async () => {
-  const { ids, davon } = await anrufeZweierKunden();
-  const { ergebnis, sichtbar } = await danach(() => w.store.exportTenantDataGelesen(null, { bericht: true }));
-  assert.deepEqual(davon(ergebnis.calls), ids);
+test("kundenkontext: nach dem Lesen der Anrufe aller Kunden für den Ausfall-Wächter hängt kein Kundenkontext an der Verbindung", async () => {
+  const kunden = [(await neuerKunde(w)).kunde, (await neuerKunde(w)).kunde];
+  const fenster = { nowMs: jetztMs(), windowMs: 2 * EINE_MINUTE_MS };
+  const { ergebnis, sichtbar } = await danach(() => speicherBereiche(w.store).ausfall.anrufeImFenster(fenster));
+  const gelesen = ergebnis.map((anruf) => anruf.tenantId);
+  assert.deepEqual(kunden.filter((kunde) => gelesen.includes(kunde)), kunden);
   assert.equal(sichtbar, 0, KEIN_KONTEXT);
 });
 

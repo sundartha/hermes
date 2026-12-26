@@ -168,7 +168,7 @@ async function zeigeBillingStatus({ bereiche, config, store }, req, res) {
   if (!abfrage) return;
   const tenant = req.tenant.tenantId;
   const aboLesung = await store.aboGelesen(tenant);
-  const nummernsicht = await bereiche.nummern.nummernsicht(tenant, aboLesung.felder);
+  const nummernsicht = await bereiche.nummern.nummernsicht(tenant);
   const { statusLine, hasCard, subscription } = await paymentView(
     { config, store },
     { tenant, sprache: abfrage.sprache, aboLesung, nummernsicht },
@@ -191,7 +191,7 @@ async function zeigeZustand(dienste, req, res) {
   const { tenantId: tenant, kaufUnbestaetigt } = req.tenant;
   const data = await bereiche.konto.exportTenantDataGelesen(tenant);
   const kunde = await store.kundeMitAbo(tenant);
-  const nummernsicht = await bereiche.nummern.nummernsicht(tenant, kunde.aboLesung.felder);
+  const nummernsicht = await bereiche.nummern.nummernsicht(tenant);
   await zustandAntworten(dienste, { res, tenant, abfrage, data, kunde, nummernsicht, emailBerichtigbar: Boolean(kaufUnbestaetigt) });
 }
 

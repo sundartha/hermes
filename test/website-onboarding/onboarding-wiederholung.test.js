@@ -14,7 +14,6 @@ const env = (idp) => ({
   OAUTH_ISSUER_URL: idp.issuer,
   MULTI_TENANT: "true",
   DASHBOARD_PASSWORD: PW,
-  MAX_NUMBERS: "100",
   MAX_NUMBERS_PER_TENANT: "100",
 });
 

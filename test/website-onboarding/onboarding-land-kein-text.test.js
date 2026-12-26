@@ -12,7 +12,6 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 async function startApp() {
   const { store } = await makePgTestStore();
   const config = withConfigNamespaces({
-    maxNumbers: 5,
     maxNumbersPerTenant: 1,
     provisioningEnabled: false,
     provisioningCountry: "AT",

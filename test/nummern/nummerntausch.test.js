@@ -11,7 +11,6 @@ const ALT = { a: "+4915799990001", b: "+4915799990002" };
 const NEU_ENDUNG = "0100";
 const KAUFLAND = "US";
 const VERSUCHE_JE_NUMMER = 3;
-const GROSSE_DECKE = 50;
 const LOGZEILE = /^\[nummerntausch\] tenant=(\S+) alt=(\S+) neu=(\S+) ergebnis=(\S+)$/;
 
 const NUMMER = { AKTIV: "active", BESTELLT: "provisioning", FEHLGESCHLAGEN: "failed" };
@@ -19,7 +18,6 @@ const NUMMER = { AKTIV: "active", BESTELLT: "provisioning", FEHLGESCHLAGEN: "fai
 function konfiguration(abweichung = {}) {
   return withConfigNamespaces({
     provisioningEnabled: true,
-    maxNumbers: GROSSE_DECKE,
     maxNumbersPerTenant: 1,
     paymentEnabled: true,
     ...abweichung,

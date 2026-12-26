@@ -106,10 +106,10 @@ function logMitschreiben(t) {
   return zeilen;
 }
 
-function neueNummerAnfragen(zustand, { tenantId, maxNumbers, maxNumbersPerTenant }) {
+function neueNummerAnfragen(zustand, { tenantId, maxNumbersPerTenant }) {
   if (tenantHasLiveNumber(zustand, tenantId)) return { ok: false, fehler: "already_provisioned" };
   if (kaufAufgegebenFuer(zustand, tenantId)) return { ok: false, fehler: "kauf_aufgegeben" };
-  return requestNumber(zustand, { tenantId, provider: "telnyx", country: kauflandFuer(null), maxNumbers, maxNumbersPerTenant });
+  return requestNumber(zustand, { tenantId, provider: "telnyx", country: kauflandFuer(null), maxNumbersPerTenant });
 }
 
 function orchestratorAufSpeicher(store) {
@@ -120,7 +120,6 @@ function orchestratorAufSpeicher(store) {
     provisioningRedriveMaxAgeMs: STUNDE_MS,
     provisioningCountry: "DE",
     forceNumberCountry: "",
-    maxNumbers: 10,
     maxNumbersPerTenant: 1,
   });
   const orchestrator = makeProvisioningOrchestrator({

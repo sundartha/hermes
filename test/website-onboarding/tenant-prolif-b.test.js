@@ -127,7 +127,6 @@ const TENANT_2 = tenantIdForSubject(SUB_2);
 
 function onboardKonfiguration({ maxNumbersPerTenant = 1 } = {}) {
   return withConfigNamespaces({
-    maxNumbers: 5,
     maxNumbersPerTenant,
     provisioningEnabled: true,
     provisioningCountry: "DE",
@@ -364,7 +363,6 @@ async function onboardTabellenApp({ store, nummern = {}, warteschlangeKaputt = f
     triggerTenantProvisioning: async () => retryErgebnis,
   };
   const konfiguration = withConfigNamespaces({
-    maxNumbers: 5,
     maxNumbersPerTenant: 1,
     provisioningEnabled: true,
     provisioningCountry: "DE",

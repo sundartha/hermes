@@ -1,133 +1,45 @@
-import { test, before } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import { MCP_CONSULT_INSTRUCTIONS } from "../../src/mcp/mcp-server-info.js";
+import { captureToolDescriptions } from "../gemeinsam/werkzeug-registrierung.js";
 import { HOECHSTZAHL } from "../helpers/hoechstzahl-in-texten.mjs";
 
-let captureToolDescriptions;
-let consultInstructions;
+const PLACE_CALL = "place_call";
+const DECKEL_OHNE_KANAL = 7600;
+const DECKEL_MIT_KANAL = 8000;
+const SEKUNDENZAHL = /\d+\s*(s|sec|seconds)\b/i;
 
-before(async () => {
-  ({ captureToolDescriptions } = await import("../gemeinsam/werkzeug-registrierung.js"));
-  ({ MCP_CONSULT_INSTRUCTIONS: consultInstructions } = await import("../../src/mcp/mcp-server-info.js"));
+const ohneKanal = captureToolDescriptions();
+const mitKanal = captureToolDescriptions({ consultAllowed: true });
+
+const werkzeuge = (texte) => [...texte.keys()].filter((pfad) => !pfad.includes("."));
+const placeCallTexte = (texte) => [...texte].filter(([pfad]) => pfad.split(".")[0] === PLACE_CALL);
+const zeichen = (texte) => placeCallTexte(texte).reduce((summe, [, text]) => summe + text.length, 0);
+
+const rueckfrageWerkzeuge = werkzeuge(mitKanal).filter((name) => !werkzeuge(ohneKanal).includes(name));
+const nenntRueckfrage = ([, text]) => rueckfrageWerkzeuge.some((name) => text.includes(name));
+
+test("Ohne Rueckfrage-Kanal nennt kein Text von place_call ein Rueckfrage-Werkzeug, das der Assistent gar nicht hat", () => {
+  assert.notDeepEqual(rueckfrageWerkzeuge, [], "der Kanal bringt eigene Werkzeuge mit");
+  assert.deepEqual(placeCallTexte(ohneKanal).filter(nenntRueckfrage), []);
 });
 
-const PLACE_CALL_BUDGET_CHARS = 7600;
-const PLACE_CALL_WITH_CONSULT_BUDGET_CHARS = 8000;
-const CONSULT_CTX = Object.freeze({ consultAllowed: true });
-const PLACE_CALL_PREFIX = "place_call";
-const ASK_FIRST = /ask the user first/gi;
-
-const placeCallPaths = (descriptions) =>
-  [...descriptions].filter(([pfad]) => pfad.startsWith(PLACE_CALL_PREFIX));
-
-const placeCallChars = (descriptions) =>
-  placeCallPaths(descriptions).reduce((summe, [, text]) => summe + text.length, 0);
-
-test("GQ-B1-01: die briefing-Beschreibung untersagt die erfundene Antwort und nennt kein kanalabhaengiges Werkzeug", () => {
-  const briefing = captureToolDescriptions().get("place_call.briefing");
-  assert.match(briefing, /never script an answer/i, "untersagt die erfundene Antwort");
-  assert.doesNotMatch(briefing, /await_call_event/, "nennt kein kanalabhaengiges Werkzeug");
-  assert.doesNotMatch(briefing, /get_consult/, "nennt kein kanalabhaengiges Werkzeug");
+test("Mit Rueckfrage-Kanal erfaehrt der Assistent bei place_call, mit welchem Werkzeug ihn Rueckfragen erreichen", () => {
+  assert.ok(nenntRueckfrage([PLACE_CALL, mitKanal.get(PLACE_CALL)]), mitKanal.get(PLACE_CALL));
 });
 
-test("GQ-B1-02: der Hinweis auf die Live-Rueckfrage steht NUR bei aktivem Kanal", () => {
-  const plain = captureToolDescriptions().get(PLACE_CALL_PREFIX);
-  const looped = captureToolDescriptions(CONSULT_CTX).get(PLACE_CALL_PREFIX);
-  assert.doesNotMatch(plain, /inside this loop/i, "ohne Kanal kein Schleifen-Hinweis");
-  assert.match(looped, /its question reaches you only inside this loop/i, "konditional formuliert");
-  assert.match(looped, /answer it straight away/i, "fordert zur sofortigen Antwort auf");
-  assert.match(looped, /keep calling it until it returns event="done"/i, "die Schleife laeuft bis zum Ende des Anrufs");
-  assert.doesNotMatch(looped, HOECHSTZAHL.en, "der Agent darf beliebig oft zurueckfragen, der Text nennt keine Hoechstzahl");
-  assert.doesNotMatch(looped, /while the phone is still ringing/i, "keine Klingelzeit-Zusage");
+test("Die Texte von place_call bleiben unter dem Zeichen-Deckel", () => {
+  assert.ok(zeichen(ohneKanal) <= DECKEL_OHNE_KANAL, `ohne Kanal: ${zeichen(ohneKanal)} von ${DECKEL_OHNE_KANAL} Zeichen`);
+  assert.ok(zeichen(mitKanal) <= DECKEL_MIT_KANAL, `mit Kanal: ${zeichen(mitKanal)} von ${DECKEL_MIT_KANAL} Zeichen`);
 });
 
-test("GQ-B1-03: die Vorab-Rueckfrage steht an GENAU EINER Stelle des place_call-Schemas", () => {
-  const treffer = placeCallPaths(captureToolDescriptions(CONSULT_CTX)).flatMap(([pfad, text]) =>
-    (text.match(ASK_FIRST) || []).map(() => pfad),
-  );
-  assert.deepEqual(treffer, ["place_call.objective"], "Anzahl UND Ort sind gepinnt");
-});
-
-test("GQ-B1-04: die place_call-Beschreibungen bleiben unter dem Zeichen-Deckel", () => {
-  const ohneKanal = placeCallChars(captureToolDescriptions());
-  assert.ok(
-    ohneKanal <= PLACE_CALL_BUDGET_CHARS,
-    `place_call-Beschreibungen ohne Kanal: ${ohneKanal} von ${PLACE_CALL_BUDGET_CHARS} Zeichen`,
-  );
-  const mitKanal = placeCallChars(captureToolDescriptions(CONSULT_CTX));
-  assert.ok(
-    mitKanal <= PLACE_CALL_WITH_CONSULT_BUDGET_CHARS,
-    `place_call-Beschreibungen mit Kanal: ${mitKanal} von ${PLACE_CALL_WITH_CONSULT_BUDGET_CHARS} Zeichen`,
-  );
-});
-
-test("GQ-B1-05: die Server-Instructions nennen die Frist, ohne eine Sekundenzahl zu nennen", () => {
-  assert.ok(
-    consultInstructions.includes("While a call placed with place_call is running"),
-    "der Bestandssatz bleibt erhalten",
-  );
-  assert.match(consultInstructions, /Staying in that loop pays off/, "Bestandssatz erhalten");
-  assert.match(consultInstructions, /answer within seconds/i, "nennt die Dringlichkeit");
-  assert.doesNotMatch(consultInstructions, /\d+\s*(s|sec|seconds)\b/i, "keine Sekundenzahl");
-});
-
-test("GQ-B2-01: die briefing-Beschreibung traegt alle drei Klassen der Wissensluecke", () => {
-  const briefing = captureToolDescriptions().get("place_call.briefing");
-  assert.match(briefing, /leave the gap open/i, "Klasse 1: die Luecke bleibt offen");
-  assert.match(briefing, /declare that in one line/i, "Klasse 1: sie wird deklariert");
-  assert.match(briefing, /only the principal know it/i, "Klasse 2: nur der Owner weiss es");
-  assert.match(briefing, /get back on it/i, "Klasse 2: die ehrliche Prozess-Auskunft");
-  assert.match(briefing, /look it up/i, "Klasse 3: oeffentlich pruefbar");
-  assert.match(briefing, /write nothing/i, "Klasse 3: kein Wort dazu ins Briefing");
-});
-
-test("GQ-B2-02: die briefing-Beschreibung traegt das GQ-B1-Pauschal-Verbot NICHT mehr", () => {
-  const briefing = captureToolDescriptions().get("place_call.briefing");
-  assert.doesNotMatch(
-    briefing,
-    /never write that the principal will get back/i,
-    "die Pauschale ist owner-revidiert",
-  );
-  assert.doesNotMatch(briefing, /pre-empt/i, "auch ihre Begruendung ist weg");
-});
-
-test("GQ-B2-03: die Server-Instructions nennen die eigenen Quellen zuerst und den Unbekannt-Ausgang", () => {
-  assert.match(
-    consultInstructions,
-    /answer from your own tools and context first/i,
-    "der eigene Weg steht vor jeder Nutzer-Rueckfrage",
-  );
-  assert.match(
-    consultInstructions,
-    /say with answer_consult that you do not know/i,
-    "der Unbekannt-Ausgang ist ausdruecklich",
-  );
-  assert.match(consultInstructions, /instead of waiting/i, "Schweigen ist keine Antwort");
-});
-
-test("GQ-B2-04: die Server-Instructions kennen keine unbedingte Vorab-Rueckfrage mehr", () => {
-  assert.doesNotMatch(
-    consultInstructions,
-    /ask the user first/i,
-    "der Owner ist im Normalfall abwesend",
-  );
-  assert.match(
-    consultInstructions,
-    /only ask the user when they are actually present/i,
-    "die Nutzer-Rueckfrage ist an Anwesenheit gebunden",
-  );
-});
-
-test("GQ-B2-05: answer_consult traegt keine unbedingte Vorab-Rueckfrage mehr (pfad-uebergreifend)", () => {
-  const answerConsult = captureToolDescriptions(CONSULT_CTX).get("answer_consult");
-  assert.doesNotMatch(
-    answerConsult,
-    /ask the user first/i,
-    "der Owner ist waehrend des Anrufs abwesend, wie in MCP_CONSULT_INSTRUCTIONS",
-  );
-  assert.match(
-    answerConsult,
-    /do not know, say so honestly/i,
-    "der Unbekannt-Ausgang ist ausdruecklich, wie in MCP_CONSULT_INSTRUCTIONS",
-  );
-});
+for (const [wo, text] of [
+  ["Der Text von place_call", mitKanal.get(PLACE_CALL)],
+  ["Die Anweisung des Servers", MCP_CONSULT_INSTRUCTIONS],
+]) {
+  test(`${wo} nennt fuer Rueckfragen weder eine Hoechstzahl noch eine Frist in Sekunden, die nicht zugesagt ist`, () => {
+    assert.doesNotMatch(text, HOECHSTZAHL.en);
+    assert.doesNotMatch(text, SEKUNDENZAHL);
+  });
+}

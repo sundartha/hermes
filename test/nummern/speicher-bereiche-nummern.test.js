@@ -10,7 +10,7 @@ before(async () => {
 });
 
 const NUMMERN = [
-  ["ersatzAnfordern", [{ tenantId: "t_1", oldNumberId: "num_1", maxNumbers: 3, lauf: "lauf_1" }], { ok: true, purchase: false }],
+  ["ersatzAnfordern", [{ tenantId: "t_1", oldNumberId: "num_1", lauf: "lauf_1" }], { ok: true, purchase: false }],
   ["aktiveNummerVon", ["t_1"], { id: "num_1", e164: "+4930111", provider: "telnyx" }],
 ];
 
@@ -61,15 +61,10 @@ const SICHT_FAELLE = [
   { fall: "Kauf laeuft", numbers: [{ id: "n_1", tenantId: SICHT_MANDANT, status: "provisioning", e164: null }], erwartet: { number: "", numberStatus: "provisioning", numberCountry: null } },
   { fall: "Kauf aufgegeben", numbers: [{ id: "n_1", tenantId: SICHT_MANDANT, status: "failed", e164: null }], erwartet: { number: "", numberStatus: "failed", numberCountry: null } },
   { fall: "freigegeben", numbers: [{ id: "n_1", tenantId: SICHT_MANDANT, status: "released", e164: null }], erwartet: { number: "", numberStatus: "none", numberCountry: null } },
-  {
-    fall: "Obergrenze erreicht, aus dem Mandanten",
-    numbers: [],
-    mandant: { numberProvisionSkipReason: "global_cap" },
-    erwartet: { number: "", numberStatus: "blocked", numberCountry: null },
-  },
+  { fall: "keine Nummer", numbers: [], erwartet: { number: "", numberStatus: "none", numberCountry: null } },
 ];
 
-for (const { fall, numbers, provisioningJobs = [], mandant = {}, erwartet } of SICHT_FAELLE) {
+for (const { fall, numbers, provisioningJobs = [], erwartet } of SICHT_FAELLE) {
   test(`nummern: nummernsicht rechnet auf dem frisch gelesenen Nummernbild (${fall})`, async () => {
     const gelesen = [];
     const speicher = {
@@ -78,7 +73,7 @@ for (const { fall, numbers, provisioningJobs = [], mandant = {}, erwartet } of S
         return { numbers, provisioningJobs };
       },
     };
-    assert.deepEqual(await speicherBereiche(speicher).nummern.nummernsicht(SICHT_MANDANT, mandant), erwartet);
+    assert.deepEqual(await speicherBereiche(speicher).nummern.nummernsicht(SICHT_MANDANT), erwartet);
     assert.deepEqual(gelesen, [SICHT_MANDANT], "das Nummernbild wird genau einmal je Sicht gelesen");
   });
 }
@@ -88,7 +83,6 @@ test("nummern: ist das Nummernbild nicht lesbar, lehnt nummernsicht ab statt ein
     nummernbildVon: async () => {
       throw new Error("nummern nicht lesbar");
     },
-    aboGelesen: async () => ({ felder: {} }),
     load: () => ({ tenants: [{ id: SICHT_MANDANT }], numbers: [{ id: "n_kopie", tenantId: SICHT_MANDANT, status: "active", e164: "+4930111000009" }], provisioningJobs: [] }),
   };
   await assert.rejects(speicherBereiche(speicher).nummern.nummernsicht(SICHT_MANDANT), /nummern nicht lesbar/);
@@ -107,5 +101,5 @@ test("nummern: ein Wurf der Speicherfunktion wird zur Ablehnung", async () => {
   speicher.ersatzAnfordern = () => {
     throw new Error("kaputt");
   };
-  await assert.rejects(funktionen.ersatzAnfordern({ tenantId: "t_x", oldNumberId: "x", maxNumbers: 1, lauf: "lauf_x" }), /kaputt/);
+  await assert.rejects(funktionen.ersatzAnfordern({ tenantId: "t_x", oldNumberId: "x", lauf: "lauf_x" }), /kaputt/);
 });
