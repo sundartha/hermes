@@ -1,6 +1,6 @@
 import { AUSWERTUNG, type Auswertung } from "../begriffe/auswertung.ts";
 import type { Nachbuchung } from "../billing/eingang.ts";
-import { kundentext, type Textpaket } from "../i18n/kundentext.ts";
+import { kundentext, type Textpaket } from "../i18n/eingang.ts";
 import { ergebnisZustand } from "./ergebnis-zustand.ts";
 import { reportSystematicOutage } from "./outage-report.ts";
 import { ergebnisSchreiben } from "./anruf-abschluss.ts";

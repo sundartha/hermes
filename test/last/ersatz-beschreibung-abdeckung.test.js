@@ -14,6 +14,7 @@ import {
   ERSATZ_OIDC_CLIENT_GEHEIMNIS,
   ERSATZ_STRIPE_TESTGEHEIMNIS,
   ERSATZ_ZUGANG_TESTWERT,
+  STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
   WEB_SITZUNGS_GEHEIMNIS,
 } from "../gemeinsam/erfundene-geheimnisse.js";
 import { PLAN_PRICE_BOOT_ENV } from "../helpers.js";
@@ -31,13 +32,13 @@ import {
   pruefeAntwort,
 } from "./anbieter-pruefung.js";
 import { starteErsatz, ZUGANGS_KOPF } from "./ersatz-starten.js";
+import { bezahleUeberStripe } from "./kundenweg-gegen-ersatz.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HERMES_ZEITGRENZE_MS = 180_000;
 const HTTP_WEITERLEITUNG = 302;
 const HTTP_NICHT_ERREICHBAR = 502;
 const SITZUNGS_COOKIE = "__Host-session";
-const CHECKOUT_START_PFAD = "/api/self-service/billing/setup-checkout";
 const NICHT_DURCHGELEITET = new Set(["host", "content-length", "connection", "transfer-encoding"]);
 const HTTP_OK = 200;
 const HTTP_NICHT_UMGESETZT = 501;
@@ -807,6 +808,7 @@ function hermesUmgebung({ ersatz, stripe }) {
     DEV_LOGIN_ENABLED: "false",
     STRIPE_API_BASE: stripe.url,
     STRIPE_SECRET_KEY: ERSATZ_ZUGANG_TESTWERT,
+    STRIPE_PUBLISHABLE_KEY: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
     STRIPE_WEBHOOK_SECRET: ERSATZ_STRIPE_TESTGEHEIMNIS,
     ...PLAN_PRICE_BOOT_ENV,
     STRIPE_NUMBER_SETUP_PRICE_ID: "price_test_einrichtung_beschreibung",
@@ -859,22 +861,12 @@ test(
       const hermes = (pfad, optionen = {}) =>
         abrufMitFrist(`${srv.localUrl}${pfad}`, { redirect: "manual", ...optionen });
       const sitzung = await meldeBeiHermesAn(hermes);
-      const checkout = await hermes(CHECKOUT_START_PFAD, {
-        method: "POST",
-        headers: { cookie: sitzung, "content-type": "application/json" },
-        body: JSON.stringify({ plan: "starter" }),
-      });
-      const text = await checkout.text();
-      assert.equal(
-        checkout.status,
-        HTTP_OK,
-        `${CHECKOUT_START_PFAD} soll über den Stripe-Ersatz 200 antworten, war ${checkout.status}: ${text.slice(0, 200)}`,
-      );
+      await bezahleUeberStripe(hermes, ersatz, sitzung);
     } finally {
       await srv.stop();
     }
     const anfragen = stripe.anfragen();
-    assert.ok(anfragen.length > 0, "Hermes hat beim Checkout-Start Stripe angefragt");
+    assert.ok(anfragen.length > 0, "Hermes hat beim Kauf Stripe angefragt");
     const ohneWeg = anfragen.filter(
       ({ methode, pfad }) =>
         !stripeWege.some(

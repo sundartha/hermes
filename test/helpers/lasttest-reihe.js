@@ -14,7 +14,7 @@ export const VON_HAND = (was, runId = LAUF_NUMMER) => {
   const inputs = { was, alt: "", neu: "" };
   return { github: { event_name: "workflow_dispatch", sha: "kopf", ref: "refs/heads/master", repository: "sundartha/hermes", run_id: runId, run_attempt: "1", event: { inputs } }, inputs };
 };
-export const NACHTS = (runId = LAUF_NUMMER) => ({ github: { event_name: "schedule", sha: "kopf", ref: "refs/heads/master", repository: "sundartha/hermes", run_id: runId, run_attempt: "1", event: {} } });
+export const NACHTS = (runId = LAUF_NUMMER, termin) => ({ github: { event_name: "schedule", sha: "kopf", ref: "refs/heads/master", repository: "sundartha/hermes", run_id: runId, run_attempt: "1", event: termin === undefined ? {} : { schedule: termin } } });
 
 export const ladeLasttest = () => workflow("lasttest.yml");
 export const lastlaufSchritt = (job) => (job.steps ?? []).find(({ run }) => run?.includes(LASTLAUF));
@@ -114,4 +114,20 @@ export async function fahreAblauf(lage, { ausgaenge = {}, vonHandAbgebrochenBei 
   const gefahren = gelaufen.filter((name) => artVon.has(name));
   const gleichzeitigMoeglich = gefahren.flatMap((name, stelle) => gefahren.slice(0, stelle).filter((frueher) => !vorfahren(jobs, name).has(frueher)).map((frueher) => `${artVon.get(frueher)} und ${artVon.get(name)}`));
   return { jobs: gelaufen, arten: gefahren.map((name) => artVon.get(name)), gleichzeitigMoeglich, ergebnisse };
+}
+
+export async function naechtlicheStarts() {
+  const starts = [];
+  for (const { cron: termin } of ladeLasttest().on.schedule ?? []) {
+    const lage = NACHTS(LAUF_NUMMER, termin);
+    starts.push({ termin, lage, ...(await fahreAblauf(lage)) });
+  }
+  return starts;
+}
+
+export async function reiheNachts() {
+  const starts = await naechtlicheStarts();
+  const reihen = starts.filter(({ arten }) => arten.length > 0);
+  assert.equal(reihen.length, 1, `genau ein Termin startet jede Nacht eine Reihe gegen Staging, im Zeitplan stehen: ${starts.map(({ termin, jobs }) => `„${termin}“ mit ${jobs.join(", ")}`).join("; ")}`);
+  return reihen[0];
 }

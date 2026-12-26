@@ -1,4 +1,4 @@
-import { DEFAULT_GREETING } from "../i18n/locales.ts";
+import { DEFAULT_GREETING } from "../i18n/eingang.ts";
 import { defaultSettings, demoCalendar } from "../db/migrate.js";
 import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
 

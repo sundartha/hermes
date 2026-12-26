@@ -1,8 +1,7 @@
 import { KONTAKT_ADRESSE } from "../begriffe/kontakt.ts";
 import { KUNDENZUSTAND } from "../begriffe/abrechnung.ts";
 import { NUMBER_DISPLAY_STATUS, NUMBER_STATUS } from "../begriffe/nummern.ts";
-import { STATUSZEILE_TEXTE, type StatuszeilenTexte } from "../i18n/statuszeile-texte.ts";
-import { spracheVon } from "../i18n/sprache.ts";
+import { STATUSZEILE_TEXTE, type StatuszeilenTexte, spracheVon } from "../i18n/eingang.ts";
 
 const TRENNER = " · ";
 const MS_PRO_S = 1000;

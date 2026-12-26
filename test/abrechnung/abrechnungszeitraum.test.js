@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MS_PER_SECOND, periodStartFromEnd } from "../../src/begriffe/period.ts";
+import { MS_PER_SECOND, periodStartFromEnd, resolvePeriodStartIso } from "../../src/begriffe/period.ts";
 
 const MS_PER_SECOND_EXPECTED = 1000;
 const END_SEC = Date.parse("2026-07-15T00:00:00.000Z") / MS_PER_SECOND_EXPECTED;
@@ -46,6 +46,7 @@ const ENDE_ZU_BEGINN_MIT_UHRZEIT = [
   ["2027-05-31T12:00:00.000Z", "2027-04-30T12:00:00.000Z"],
   ["2027-01-31T23:00:00.000Z", "2026-12-31T23:00:00.000Z"],
   ["2027-10-31T00:15:00.000Z", "2027-09-30T00:15:00.000Z"],
+  ["2027-12-31T00:00:00.000Z", "2027-11-30T00:00:00.000Z"],
 ];
 
 const ZEITZONEN = ["UTC", "Europe/Berlin", "Pacific/Kiritimati", "America/Los_Angeles"];
@@ -60,8 +61,7 @@ test("[NIE1] Beginn ist derselbe Tag im Vormonat, hoechstens dessen Letzter, mit
   }
 });
 
-test("[NIE2] gespeicherter Periodenbeginn hat Vorrang vor dem aus dem Ende abgeleiteten", async () => {
-  const { resolvePeriodStartIso } = await import("../../src/begriffe/period.ts");
+test("[NIE2] gespeicherter Periodenbeginn hat Vorrang vor dem aus dem Ende abgeleiteten", () => {
   const ende = sekundenAus("2027-03-31T00:00:00.000Z");
   assert.equal(
     resolvePeriodStartIso({
@@ -74,6 +74,15 @@ test("[NIE2] gespeicherter Periodenbeginn hat Vorrang vor dem aus dem Ende abgel
     resolvePeriodStartIso({ currentPeriodStart: null, currentPeriodEnd: ende }),
     "2027-02-28T00:00:00.000Z",
   );
+});
+
+test("Periodenbeginn 0 ist ein gespeicherter Wert und kein fehlender Beginn", () => {
+  assert.equal(resolvePeriodStartIso({ currentPeriodStart: 0, currentPeriodEnd: END_SEC }), "1970-01-01T00:00:00.000Z");
+});
+
+test("Ohne Beginn und ohne Ende gibt es keinen Periodenbeginn", () => {
+  assert.equal(resolvePeriodStartIso({ currentPeriodStart: null, currentPeriodEnd: null }), null);
+  assert.equal(resolvePeriodStartIso(), null);
 });
 
 test("[NIE3] MS_PER_SECOND und resolvePeriodStartIso bleiben aus src/begriffe/period.ts importierbar", async () => {

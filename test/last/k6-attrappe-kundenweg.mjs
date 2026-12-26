@@ -2,6 +2,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { register } from "node:module";
 import { mock } from "node:test";
 
+import { kassenWege } from "./kasse-attrappe.mjs";
+
 const KUNDEN_ABSTAND_MS = 15_000;
 const MS_JE_SEKUNDE = 1000;
 const WEB_AB_MS = 60_000;
@@ -265,7 +267,7 @@ const WEGE = {
   [`GET ${staging}/auth/login`]: () => (fall().loginStatus ? antwort(fall().loginStatus) : weiter(`${ersatz}/user_management/authorize?state=s`)),
   [`GET ${ersatz}/user_management/authorize`]: ({ url }) => weiter(`${staging}/auth/callback?code=${verpackt(url.searchParams.get("login_hint"))}&state=s`),
   [`GET ${staging}/auth/callback`]: ({ url }) => weiter("/app/", { "__Host-session": [{ name: "__Host-session", value: `${SITZUNG}${url.searchParams.get("code")}` }] }),
-  [`POST ${staging}/api/self-service/billing/setup-checkout`]: () => json({ url: `${ersatz}/checkout` }),
+  ...kassenWege({ staging, ersatz, zugang: konfig.ersatzZugang, istAngemeldet: (kopf) => angemeldetMit(kopf) !== undefined }),
   [`GET ${staging}/api/self-service/state`]: ({ kopf }) => {
     if (welt.kontostandStatus !== undefined) return antwort(welt.kontostandStatus);
     const agent = agentVon(angemeldetMit(kopf));
