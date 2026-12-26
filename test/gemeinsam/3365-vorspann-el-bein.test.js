@@ -46,7 +46,7 @@ const istEl = (anfrage) => koerper(anfrage).command_id.endsWith("-el");
 const calleeVon = (callId) => `cc_callee_${callId}`;
 const elVon = (callId) => `cc_el_${callId}`;
 const wahlen = (attrappe) => attrappe.anfragen.filter((anfrage) => anfrage.path === "/v2/calls");
-const elWahlen = (attrappe, callId) => wahlen(attrappe).filter((anfrage) => istEl(anfrage) && koerper(anfrage).webhook_url.endsWith(callId));
+const elWahlen = (attrappe, callId) => wahlen(attrappe).filter((anfrage) => koerper(anfrage).command_id === `vorspann-${callId}-el`);
 const aktionen = (attrappe, bein, aktion) => attrappe.anfragen.filter((anfrage) => anfrage.path === `/v2/calls/${bein}/actions/${aktion}`);
 const aufleger = (attrappe, callId) => [aktionen(attrappe, calleeVon(callId), "hangup").length, aktionen(attrappe, elVon(callId), "hangup").length];
 
@@ -236,7 +236,7 @@ test("3365-D1: call.answered -> EL-Wahl und playback_start laufen gleichzeitig, 
       sip_transport_protocol: "TCP",
       timeout_secs: EL_KLINGEL_FRIST_S,
       time_limit_secs: BETREIBER_HOECHSTDAUER_S,
-      webhook_url: `${PUBLIC_URL}/voice/vorspann?callId=${callId}`,
+      webhook_url: `${PUBLIC_URL}/voice/vorspann?callId=${callId}&bein=el`,
       command_id: `vorspann-${callId}-el`,
     });
   });

@@ -34,6 +34,8 @@ function ohneWahlBeantwortet(url, res, abgelehnteWiedergaben) {
   return true;
 }
 
+const callIdAus = (befehl) => befehl.replace(/^vorspann-/, "").replace(/-el$/, "");
+
 export async function starteAttrappe(vorElAntwort = async () => {}, wahlAblehnung = null, vorWahlAntwort = async () => {}) {
   const pfade = [];
   const anfragen = [];
@@ -42,8 +44,11 @@ export async function starteAttrappe(vorElAntwort = async () => {}, wahlAblehnun
   const rohkoerper = [];
   const ereignisse = new EventEmitter();
   const abgelehnteWiedergaben = new Set();
-  const vorCalleeWahl = (befehl, res) =>
-    befehl && !befehl.endsWith("-el") ? vorWahlAntwort(befehl.replace(/^vorspann-/, ""), res) : undefined;
+  const vorWahl = (befehl, res) => {
+    if (!befehl) return undefined;
+    const callId = callIdAus(befehl);
+    return befehl.endsWith("-el") ? vorElAntwort(res, callId) : vorWahlAntwort(callId, res);
+  };
   const server = http.createServer((req, res) => {
     let roh = "";
     req.on("data", (teil) => (roh += teil));
@@ -58,14 +63,14 @@ export async function starteAttrappe(vorElAntwort = async () => {}, wahlAblehnun
       if (waehlaufruf) waehlaufrufe.push(waehlaufruf);
       const befehl = waehlaufruf ? waehlaufruf.command_id : "";
       if (befehl) waehlbefehle.push(befehl);
-      await vorCalleeWahl(befehl, res);
+      await vorWahl(befehl, res);
+      if (res.writableEnded) return;
       if (waehlaufruf && wahlAblehnung) {
         res.writeHead(wahlAblehnung, { "content-type": "application/json" });
         return res.end(JSON.stringify({ errors: [{ detail: "abgelehnt" }] }));
       }
       const istEl = befehl.endsWith("-el");
-      if (istEl) await vorElAntwort();
-      const callId = befehl.replace(/^vorspann-/, "").replace(/-el$/, "");
+      const callId = callIdAus(befehl);
       const kennung = istEl ? elVon(callId) : calleeVon(callId);
       res.writeHead(HTTP_OK, { "content-type": "application/json" });
       res.end(JSON.stringify({ data: { call_control_id: kennung, result: "ok" } }));
@@ -141,5 +146,28 @@ export function hebeAb(srv, signer, callId) {
     body: roh,
   });
 }
+
+const wahlFuer = ({ waehlaufrufe }, befehl) => waehlaufrufe.find(({ command_id: gewaehlt }) => gewaehlt === befehl);
+export const calleeAdresse = (attrappe, callId) => wahlFuer(attrappe, `vorspann-${callId}`).webhook_url;
+export const elAdresse = (attrappe, callId) => wahlFuer(attrappe, `vorspann-${callId}-el`).webhook_url;
+
+let meldungZaehler = 0;
+
+export async function meldeAnAdresse({ srv, signer }, adresse, { typ, leitung, status }) {
+  const { pathname, search } = new URL(adresse);
+  const roh = JSON.stringify({ data: { id: `evt-adresse-${(meldungZaehler += 1)}`, event_type: typ, payload: { call_control_id: leitung, ...(status && { status }) } } });
+  const zeit = String(nowSeconds());
+  const antwort = await abrufMitFrist(`${srv.localUrl}${pathname}${search}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "telnyx-timestamp": zeit, "telnyx-signature-ed25519": signer.sign(zeit, roh) },
+    body: roh,
+  });
+  if (antwort.status !== HTTP_OK) throw new Error(`Hermes nimmt die Meldung ${typ} nicht an: ${antwort.status}`);
+}
+
+export const verbindungen = ({ pfade, rohkoerper }, callId) =>
+  pfade.flatMap((pfad, stelle) =>
+    pfad.endsWith("/actions/bridge") && pfad.includes(callId) ? [{ von: pfad.split("/").at(-3), zu: JSON.parse(rohkoerper[stelle]).call_control_id }] : [],
+  );
 
 export { makeTelnyxSigner };
