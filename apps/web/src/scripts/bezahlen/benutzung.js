@@ -42,3 +42,8 @@ export function folgeBenutzung(ziele, { benutzt, ruhe }) {
     if (!naechstesZielSchonBenutzt) verlasse();
   });
 }
+
+export function meldeFokusWieEinEigenesFeld(zahlungsfeld, ort) {
+  zahlungsfeld.on("focus", () => ort.dispatchEvent(new FocusEvent("focusin", { bubbles: true })));
+  zahlungsfeld.on("blur", () => ort.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+}
