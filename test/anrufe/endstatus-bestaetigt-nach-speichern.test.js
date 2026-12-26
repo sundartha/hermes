@@ -6,7 +6,7 @@ import { OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedStat
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { endeSchreibenScheitert, lesenDesAnrufsScheitertEinmal, nachlaufVermerkenScheitert } from "./datenbank-stoerung.js";
+import { auflegewunschErledigenScheitert, endeSchreibenScheitert, lesenDesAnrufsScheitertEinmal, nachlaufVermerkenScheitert } from "./datenbank-stoerung.js";
 import { EINGEHEND_SQL, ENDE_SQL, gespraechVon, nachfrageUmgebung, sidVon, starteTelnyxUndElevenLabs } from "./leitung-nachfrage-attrappe.js";
 
 const START = { timeout: 120_000 };
@@ -144,6 +144,29 @@ for (const [art, verbunden] of [["nicht verbundenen", false], ["verbundenen", tr
     }
     assert.ok(getroffen >= 1, "Vorbedingung: mindestens ein Lesen ist waehrend der Zustellung gescheitert");
   });
+
+const AUFLEGEWUNSCH_SQL = `INSERT INTO leitung_auflegen (leitung, weg, provider, call_id, tenant_id, faellig_um, lease_bis, versuche)
+  VALUES ($1, 'texml', 'telnyx', $2, $3, now() + interval '1 hour', NULL, 0)`;
+
+async function offeneAuflegewuensche(callId) {
+  const { rows } = await umgebung.srv.sql("SELECT count(*)::int AS anzahl FROM leitung_auflegen WHERE leitung = $1", [sidVon(callId)]);
+  return rows[0].anzahl;
+}
+
+test("9011 Endstatus: laesst sich nur der offene Auflegewunsch der Leitung nicht erledigen, endet der Anruf trotzdem sofort, Telnyx bekommt aber 503, und die naechste Zustellung erledigt den Wunsch, ohne am Ende etwas zu aendern", GRENZE, async () => {
+  const id = await laufenderAnruf({ verbunden: false });
+  await umgebung.srv.sql(AUFLEGEWUNSCH_SQL, [sidVon(id), id, BETREIBER]);
+  const stoerung = await auflegewunschErledigenScheitert(umgebung.srv.sql, sidVon(id));
+  assert.equal(await meldeStatus(id), HTTP_NICHT_ERREICHBAR, "sonst legte Hermes eine Leitung weiter auf, die es nicht mehr gibt");
+  assert.ok((await stoerung.versuche()) >= 1, "Vorbedingung: Hermes hat versucht, den Auflegewunsch zu erledigen");
+  const ende = await stand(id);
+  assert.deepEqual([ende.status, ende.buchungen], ["completed", 1], "das Ende haengt nicht am Auflegewunsch");
+  await stoerung.beheben();
+
+  assert.equal(await meldeStatus(id), HTTP_OK);
+  assert.equal(await offeneAuflegewuensche(id), 0);
+  assert.deepEqual(await stand(id), ende);
+});
 
 for (const [fall, felder] of [
   ["in-progress", { CallStatus: "in-progress" }],

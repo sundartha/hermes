@@ -7,6 +7,8 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv, isoVor } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { ELEVENLABS_AUFLEGEN_SCHLUESSEL, TELNYX_AUFLEGEN_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { CONVERSATION_DONE_WITH_ANALYSIS, CONVERSATION_IN_PROGRESS } from "../fixtures/elevenlabs-conversations.js";
+import { starteGelingendesZusammenfassungsModell } from "../helpers/zusammenfassungs-modell.js";
 import { starteAttrappe } from "./attrappen-server.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -18,6 +20,8 @@ const AUDIO_BYTES = 200_000;
 const MS_JE_MINUTE = 60_000;
 const WAHL_PFAD = "/v2/calls";
 const TEXML_ANRUF = "/Calls/";
+const GESPRAECH_PFAD = "/v1/convai/conversations/";
+const ERGEBNIS_ABSTAND_MS = 3_000;
 const TAKT_MS = 50;
 const ERNEUT_MS = 3_000;
 const EL_FRIST_MS = 60_000;
@@ -86,6 +90,30 @@ const EINGEHEND_TEXML = seedCall({
 const umgebung = {};
 const telnyx = { auflegen: [], texml: [], antworten: new Map() };
 
+const GESAGT = "Donnerstag um zehn Uhr passt mir gut";
+const AUS_DEM_GESPRAECH = "Der Termin am Donnerstag um zehn Uhr steht.";
+const NUR_EROEFFNUNG = "Es wurde nur der Eroeffnungssatz gesprochen.";
+const GESPRAECH_DOPPELT = "Das Gespraech steht mehrfach im Transkript.";
+const elevenLabs = { fertig: new Set() };
+
+function fasseZusammen(gelesen) {
+  const wieOft = gelesen.split(GESAGT).length - 1;
+  if (wieOft === 0) return NUR_EROEFFNUNG;
+  return wieOft === 1 ? AUS_DEM_GESPRAECH : GESPRAECH_DOPPELT;
+}
+
+const gespraechVon = (callId) => `conv_${callId}`;
+
+function gespraechsstand(pfad) {
+  const kennung = decodeURIComponent(pfad.slice(GESPRAECH_PFAD.length).split("?")[0]);
+  if (!elevenLabs.fertig.has(kennung)) return { ...CONVERSATION_IN_PROGRESS, conversation_id: kennung };
+  return {
+    ...CONVERSATION_DONE_WITH_ANALYSIS,
+    conversation_id: kennung,
+    transcript: [{ role: "user", message: GESAGT }, { role: "agent", message: "Vielen Dank, ich richte es aus." }],
+  };
+}
+
 const leseRumpf = async (anfrage) => {
   const teile = [];
   for await (const teil of anfrage) teile.push(teil);
@@ -129,6 +157,7 @@ async function beantworte(anfrage, antwort) {
     antwort.writeHead(HTTP_OK, { "content-type": "audio/mpeg" });
     return antwort.end(Buffer.alloc(AUDIO_BYTES, 1));
   }
+  if (anfrage.url.startsWith(GESPRAECH_PFAD)) return json(antwort, HTTP_OK, gespraechsstand(anfrage.url));
   if (anfrage.url === WAHL_PFAD) return beantworteWahl(antwort, rumpf);
   if (anfrage.url.endsWith("/actions/hangup")) return beantworteAuflegen(antwort, anfrage.url);
   const texml = anfrage.url.includes(TEXML_ANRUF);
@@ -139,6 +168,7 @@ async function beantworte(anfrage, antwort) {
 
 before(async () => {
   umgebung.attrappe = await starteAttrappe(beantworte);
+  umgebung.modell = await starteGelingendesZusammenfassungsModell(fasseZusammen);
   umgebung.signer = makeTelnyxSigner();
   const env = {
     ...elInboundInitSpawnEnv("agent_9173"),
@@ -149,7 +179,8 @@ before(async () => {
     ELEVENLABS_API_KEY: ELEVENLABS_AUFLEGEN_SCHLUESSEL,
     ELEVENLABS_API_BASE: umgebung.attrappe.url,
     ELEVENLABS_AGENT_PHONE_NUMBER_ID: "phnum_9173",
-    ELEVENLABS_RESULT_POLL_MS: "60000",
+    ELEVENLABS_RESULT_POLL_MS: String(ERGEBNIS_ABSTAND_MS),
+    ANTHROPIC_BASE_URL: umgebung.modell.url,
     TELNYX_API_BASE: umgebung.attrappe.url,
     TELNYX_API_KEY: TELNYX_AUFLEGEN_SCHLUESSEL,
     TELNYX_CONNECTION_ID: "conn_9173",
@@ -171,6 +202,7 @@ before(async () => {
 after(async () => {
   await umgebung.srv?.stop();
   await umgebung.attrappe?.close();
+  await umgebung.modell?.close();
 });
 
 const ENDE_SQL = `SELECT c.status, c.failure_reason, c.answered_at, c.ended_at, c.bridged_at, c.el_call_control_id,
@@ -550,4 +582,51 @@ test("9011 Aufgelegt: beendet Hermes einen abgehobenen, nie verbundenen Anruf na
   await umgebung.srv.abschlussAbwarten();
   const danach = await nachDemEnde(callId);
   assert.deepEqual([danach.meldungen, danach.abgerechnet], [1, true], "die spaete Zustellung meldet nicht noch einmal");
+});
+
+const FUER_DEN_KUNDEN_SQL = `SELECT c.status, c.summary,
+    (SELECT count(*)::int FROM usage_event u WHERE u.call_id = c.id AND u.kind = 'voice_minute') AS buchungen,
+    (SELECT count(*)::int FROM transcript_segment s WHERE s.call_id = c.id) AS zeilen,
+    ARRAY(SELECT n.body FROM notification n WHERE n.call_id = c.id ORDER BY n.id) AS meldungen
+  FROM call c WHERE c.id = $1`;
+
+async function fuerDenKunden(callId) {
+  await umgebung.srv.abschlussAbwarten();
+  const {
+    rows: [zeile],
+  } = await umgebung.srv.sql(FUER_DEN_KUNDEN_SQL, [callId]);
+  const { meldungen, ...rest } = zeile;
+  return { ...rest, meldungen: meldungen.map((text) => text.split(": ").at(-1)) };
+}
+
+async function verbundenesGespraech(t) {
+  const callId = await verbundenerVorspannAnruf(t);
+  await umgebung.srv.sql("UPDATE call SET elevenlabs_conversation_id = $2 WHERE id = $1", [callId, gespraechVon(callId)]);
+  return callId;
+}
+
+async function liefertDasGespraechSpaeter(callId) {
+  await verstrichen(STILLE_MS);
+  elevenLabs.fertig.add(gespraechVon(callId));
+  await warteHoechstens(NACH_STOERUNG_SPAETESTENS_MS, async () => (await nachDemEnde(callId)).meldungen >= 1);
+}
+
+test("9011 Aufgelegt: beendet Hermes ein verbundenes Gespraech nach einer Stoerung selbst, bevor Telnyx erneut zustellt und bevor ElevenLabs das Gespraech liefert, bekommt der Kunde genau eine Meldung, und sie fasst das Gespraech zusammen, nicht nur den Eroeffnungssatz", GRENZE, async (t) => {
+  const ohneStoerung = await verbundenesGespraech(t);
+  assert.equal((await sende(ohneStoerung, "call.hangup")).status, HTTP_OK);
+  await liefertDasGespraechSpaeter(ohneStoerung);
+  const erwartet = { status: "completed", summary: AUS_DEM_GESPRAECH, buchungen: 1, zeilen: 0, meldungen: [AUS_DEM_GESPRAECH] };
+  assert.deepEqual(await fuerDenKunden(ohneStoerung), erwartet, "Vorbedingung: ohne Stoerung beruht die Meldung auf dem Gespraech");
+
+  const callId = await verbundenesGespraech(t);
+  const ausloeser = await scheitertImmer(ENDE_SCHREIBEN, callId, "9011_gespraech");
+  assert.equal((await sende(callId, "call.hangup")).status, HTTP_NICHT_ERREICHBAR);
+  await scheitertNichtMehr(ausloeser);
+  assert.notEqual((await nichtMehrAktiv(callId)).status, "active", "Vorbedingung: Hermes beendet den Anruf ohne erneute Zustellung");
+  await liefertDasGespraechSpaeter(callId);
+  assert.deepEqual(await fuerDenKunden(callId), erwartet, "nach der Stoerung bekommt der Kunde dasselbe wie ohne: eine Meldung ueber das Gespraech, eine Buchung, und keine verspaeteten Gespraechszeilen");
+
+  assert.equal((await sende(callId, "call.hangup")).status, HTTP_OK);
+  await verstrichen(2 * ERGEBNIS_ABSTAND_MS + STILLE_MS);
+  assert.deepEqual(await fuerDenKunden(callId), erwartet, "die spaete Zustellung aendert nichts mehr");
 });

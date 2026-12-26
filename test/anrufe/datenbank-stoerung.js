@@ -39,3 +39,14 @@ export async function lesenDesAnrufsScheitertEinmal(sql, callId, { beimZugriff }
   await sql(`CREATE POLICY ${name} ON call AS RESTRICTIVE FOR SELECT USING (${name}(id))`);
   return { gescheitert: async () => (await zugriffe()) >= beimZugriff, beheben: () => sql(`DROP POLICY ${name} ON call`) };
 }
+
+export async function auflegewunschErledigenScheitert(sql, leitung) {
+  const name = `erledigen_scheitert_${(zaehler += 1)}`;
+  const versuche = await mitZaehler(sql, name);
+  await sql(`CREATE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$ BEGIN
+    PERFORM nextval('${name}_zaehler');
+    RAISE EXCEPTION 'Testaufbau: Auflegewunsch nicht loeschbar'; END $$`);
+  await sql(`CREATE TRIGGER ${name} BEFORE DELETE ON leitung_auflegen FOR EACH ROW
+    WHEN (OLD.leitung = '${leitung}') EXECUTE FUNCTION ${name}()`);
+  return { versuche, beheben: () => sql(`DROP TRIGGER ${name} ON leitung_auflegen`) };
+}
