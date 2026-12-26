@@ -57,6 +57,7 @@ function aufbau(alleReihen) {
       verloreneAnrufe: 0,
       wartezeitSekunden: 3,
       routen: [{ name: "route_place_call", budgetMs: 1000, istMs: 200 }],
+      ...(konfiguration.belege && { anrufe: [] }),
     };
   };
   return { stand, optionen: { umgebung: UMGEBUNG, abfrage, oeffneDatenbank: gestellterBestand(), fuehreAus, k6Befehl: ["k6"], jetztMs: () => JETZT_MS } };
@@ -97,14 +98,14 @@ test("Stresslauf: bei mehreren Staging-Instanzen zaehlt der hoechste Staging-Wer
 test("Stresslauf: ein Stau der Produktion verhindert das Urteil erholt fuer Staging nicht", async () => {
   const { optionen } = aufbau([...reihen(staging(), STAGING_WERTE), ...reihen(PRODUKTION, PRODUKTION_WERTE)]);
   const lauf = await fuehreMitRenderAus(optionen);
-  assert.deepEqual(lauf.erholung, { erholt: true, gruende: [] });
+  assert.deepEqual(lauf.erholung, { erholt: true, gruende: [], anrufeOhneEndstatus: 0 });
   assert.equal(lauf.kurve.at(-1).dbPoolWartendAmEnde, STAGING_WERTE.pool);
 });
 
 test("Stresslauf: haengt am Ende nur eine von zwei Staging-Instanzen, gilt Hermes nicht als erholt", async () => {
   const { optionen } = aufbau([...reihen(staging("abc-1"), STAGING_WERTE), ...reihen(staging("abc-2"), { ...STAGING_WERTE, poolAmEnde: 2 })]);
   const lauf = await fuehreMitRenderAus(optionen);
-  assert.deepEqual(lauf.erholung, { erholt: false, gruende: ["db_pool_wartend"] });
+  assert.deepEqual(lauf.erholung, { erholt: false, gruende: ["db_pool_wartend"], anrufeOhneEndstatus: 0 });
 });
 
 const INSTANZEN = [

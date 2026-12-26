@@ -76,7 +76,7 @@ function welt(t, { art = "kurz", status = () => ({}), abschnitte = DREI_TAKTE, k
     if (origin === ERSATZ) return ersatz.abfrage(adresse, optionen);
     return wege[`${origin}${pathname}`]();
   };
-  const fuehreAus = async (_befehl, { rate }) => {
+  const fuehreAus = async (_befehl, { rate, belege }) => {
     Object.assign(stand, { phase: "anfang", takt: 0, rate, k6Starts: stand.k6Starts + 1 });
     await beruhigt();
     for (const { ms, lastProzent } of abschnitte) {
@@ -87,7 +87,8 @@ function welt(t, { art = "kurz", status = () => ({}), abschnitte = DREI_TAKTE, k
       await beruhigt();
     }
     stand.phase = "ende";
-    return k6(stand);
+    const ergebnis = k6(stand);
+    return belege ? { ...ergebnis, anrufe: [] } : ergebnis;
   };
   return { umgebung: { ...UMGEBUNG, ART: art, ...umgebung }, abfrage, oeffneDatenbank: oeffneDatenbank ?? gestellterBestand({ notiere }), fuehreAus, k6Befehl: ["k6"], jetztMs, kerne: rechner.lies };
 }
