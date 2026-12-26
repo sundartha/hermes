@@ -8,7 +8,7 @@ import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import * as ops from "../../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
-import { MS_PER_SECOND } from "../../src/utils/timer.ts";
+import { MS_PER_SECOND } from "../../src/utils/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { CONVERSATION_FAILED_UNVERIFIED_ORIGINATION } from "../fixtures/elevenlabs-conversations.js";
 import { storeOpsFacade, withFetch } from "../helpers.js";

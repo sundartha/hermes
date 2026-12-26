@@ -5,7 +5,7 @@ import express from "express";
 import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
 import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
-import { greetingTemplatesFor } from "../../src/i18n/greeting-catalog.ts";
+import { greetingTemplatesFor } from "../../src/i18n/eingang.ts";
 import { PERSONA_STYLE_IDS } from "../../src/i18n/locales.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { defaultSettings } from "../../src/store.js";

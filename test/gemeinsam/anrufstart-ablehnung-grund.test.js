@@ -4,7 +4,7 @@ import http from "node:http";
 import { starteHermesAufPglite, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 import { makeTelnyxSigner, vorspannUmgebung } from "../anrufe/el-bein-attrappe.js";
 import { vorspannMandantenUmgebung } from "./vorspann-fahrzeug.js";
-import { FAILURE_REASON_TEXTS } from "../../src/i18n/failure-reason-texts.ts";
+import { FAILURE_REASON_TEXTS } from "../../src/i18n/eingang.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const TO = "+4915112345678";

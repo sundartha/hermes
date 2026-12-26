@@ -10,7 +10,7 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { telnyxWebhookEvents } from "../../src/telephony/adapters/telnyx/webhook-events.js";
 import { makeCallLifecycle, billThunk, elevenLabsHangUpAction, hangUpAction, reattachActiveCall as reattachActiveCallCore } from "../../src/anrufe/eingang.ts";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
-import { MS_PER_SECOND } from "../../src/utils/timer.ts";
+import { MS_PER_SECOND } from "../../src/utils/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { CONVERSATION_DONE_WITH_ANALYSIS } from "../fixtures/elevenlabs-conversations.js";
 import {

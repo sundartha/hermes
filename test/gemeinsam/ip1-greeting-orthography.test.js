@@ -6,8 +6,10 @@ import {
   greetingTemplatesFor,
   greetingWithCurrentOrthography,
   ALL_GREETING_TEMPLATES,
-} from "../../src/i18n/greeting-catalog.ts";
-import { INBOUND_NOTICES, hasInboundNotice, withInboundNotice } from "../../src/i18n/inbound-notice.ts";
+  INBOUND_NOTICES,
+  hasInboundNotice,
+  withInboundNotice,
+} from "../../src/i18n/eingang.ts";
 import { SPOKEN_TRANSLITERATION_STEMS } from ".././umlaut-stems-helper.js";
 
 const alteFassung = (vorlage) => vorlage.replaceAll("für", "fuer");
