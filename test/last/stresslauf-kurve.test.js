@@ -124,6 +124,7 @@ const ruhe = async () => {
   for (let runde = 0; runde < RUHE_RUNDEN; runde += 1) await new Promise((weiter) => setImmediate(weiter));
 };
 
+const ERHOLT = Object.freeze({ erholt: true, gruende: [], anrufeOhneEndstatus: 0 });
 const RUHIG = Object.freeze({ eventloop: 20, pool: 0, alter: 1 });
 const istErholung = (stufe, nummer) => stufe === STUFEN_JE_MINUTE[0] && nummer > 0;
 const istHoechstwert = (frage) => frage.startsWith("max_over_time(");
@@ -166,7 +167,8 @@ function aufbau({ ergebnisJeStufe = () => ergebnis(), metrik = () => RUHIG, k6Da
     }
     stand.imK6 = false;
     uhr.ms += k6DauerS * MS_JE_SEKUNDE;
-    return ergebnisJeStufe(konfiguration.rate, stand.k6.length - 1);
+    const werte = ergebnisJeStufe(konfiguration.rate, stand.k6.length - 1);
+    return konfiguration.belege ? { ...werte, anrufe: [] } : werte;
   };
   return { stand, optionen: { umgebung: UMGEBUNG, abfrage, fuehreAus, k6Befehl: ["k6"], jetztMs: () => uhr.ms } };
 }
@@ -240,7 +242,7 @@ test("A5 Urteil: reisst schon Stufe 5, ist der Lauf rot, auch wenn Hermes sich n
   assert.deepEqual(lauf.urteil, { gruen: false, gruende: ["fehlerquote"] });
   assert.equal(lauf.ergebnis.fehlerquoteProzent, 1, "das Ergebnis bleibt das der ersten Stufe");
   assert.equal(lauf.hoechsteStufeOhneEngpass, null, "keine Stufe hat gehalten");
-  assert.deepEqual(lauf.erholung, { erholt: true, gruende: [] });
+  assert.deepEqual(lauf.erholung, ERHOLT);
   const { code, zeilen } = melde(lauf);
   assert.equal(code, 1);
   assert.equal(JSON.parse(zeilen[0]).hoechsteStufeOhneEngpass, null);
@@ -267,7 +269,7 @@ for (const [name, werte, erwarteteRaten, hoechste, engpassStufe] of ERSTER_RISS)
     assert.deepEqual(raten(stand), erwarteteRaten);
     assert.equal(lauf.hoechsteStufeOhneEngpass, hoechste);
     assert.equal(lauf.engpass?.stufe, engpassStufe);
-    assert.deepEqual(lauf.erholung, { erholt: true, gruende: [] });
+    assert.deepEqual(lauf.erholung, ERHOLT);
     const { code, zeilen, zusammenfassung } = melde(lauf);
     assert.equal(code, 0);
     assert.equal(JSON.parse(zeilen[0]).hoechsteStufeOhneEngpass, hoechste);
@@ -298,11 +300,11 @@ const zeileMit = (text, wort) => text.split("\n").find((zeile) => zeile.includes
 test("Stresslauf: war der Stau zu Beginn der Erholungsstufe noch da, ist an ihrem Ende aber abgebaut, gilt Hermes als erholt", async () => {
   const { optionen } = aufbau({ ergebnisJeStufe: reisstBei30(), metrik: inErholung({ pool: 5, alter: 300, poolAmEnde: 0, alterAmEnde: 120 }) });
   const lauf = await laufeOhneAbbruch(optionen);
-  assert.deepEqual(lauf.erholung, { erholt: true, gruende: [] });
+  assert.deepEqual(lauf.erholung, ERHOLT);
   assert.deepEqual(lauf.urteil, { gruen: true, gruende: [] });
   const { code, zeilen, zusammenfassung, dateien } = melde(lauf);
   assert.equal(code, 0);
-  assert.deepEqual(JSON.parse(zeilen[0]).erholung, { erholt: true, gruende: [] });
+  assert.deepEqual(JSON.parse(zeilen[0]).erholung, ERHOLT);
   assert.match(zusammenfassung, /Erholt: ja/);
   const letzter = JSON.parse(dateien["kurve.json"]).at(-1);
   assert.deepEqual([letzter.dbPoolWartend, letzter.dbPoolWartendAmEnde, letzter.warteschlangeAlterS, letzter.warteschlangeAlterSAmEnde], [5, 0, 300, 120]);
@@ -363,7 +365,7 @@ test("Stresslauf: meldet Hermes in der Ueberlast keine Messwerte, laeuft der Tes
   assert.deepEqual(raten(stand), [5, 10, 20, 30, 40, 5]);
   const { eventloopP99Ms, dbPoolWartend, warteschlangeAlterS } = lauf.kurve.at(-2);
   assert.deepEqual([eventloopP99Ms, dbPoolWartend, warteschlangeAlterS], [null, null, null]);
-  assert.deepEqual(lauf.erholung, { erholt: true, gruende: [] });
+  assert.deepEqual(lauf.erholung, ERHOLT);
 });
 
 test("Stresslauf: meldet Hermes nach der Ueberlast gar keine Messwerte mehr, bricht der Lauf nicht ab, sondern endet als nicht erholt", async () => {
