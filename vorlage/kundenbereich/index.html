@@ -113,14 +113,143 @@ dialog::backdrop{background:rgba(28,10,15,.62)}
 .schritte li{display:grid;grid-template-columns:30px 1fr;align-items:baseline;counter-increment:s}
 .schritte li::before{content:counter(s);font:400 28px/1 var(--serif);color:var(--aubergine)}
 
-/* Anmeldung (WorkOS) */
-.login{min-height:calc(100dvh - 44px);background:linear-gradient(var(--ocker) 0 7px,var(--wand) 7px 10px,var(--rot) 10px 17px,var(--wand) 17px 19px,transparent 19px),var(--aubergine);padding:70px 20px}
-.login>div{width:min(432px,100%);margin:auto;color:var(--wand)}
-.login h1{margin:14px 0 26px;font:400 56px/1 var(--serif)}
-.login .blatt{display:grid;gap:12px;padding:38px 40px;background:var(--papier);color:var(--tinte);box-shadow:8px 8px 0 rgba(0,0,0,.26)}
-.login input{width:100%;height:52px;margin-top:6px;padding:0 14px;border:1px solid rgba(30,27,23,.55);background:#fff}
-.login .knopf{width:100%}
-.login .hell{background:none;color:var(--tinte);box-shadow:0 0 0 1px rgba(30,27,23,.4) inset}
+/* Anmeldung: Grundgerüst wie bei WorkOS, darunter unverändert workos/authkit.css */
+.login .ak-Background{min-height:calc(100dvh - 44px);display:grid;align-items:center;justify-items:center;padding:16px}
+.login .ak-Content{display:flex;flex-direction:column;gap:24px;padding-block:16px 48px}
+.login .ak-Header{display:flex;flex-direction:column;gap:16px}
+.login .ak-Card{position:relative;display:flex;flex-direction:column;gap:22px;padding:42px 48px}
+.login .rt-TextFieldInput{width:100%;border:0;background:none;padding:0 14px;outline:0}
+.login .rt-TextFieldRoot{margin-top:8px}
+.login .rt-Button{width:100%;text-align:center}
+.login .ak-TextSeparator{text-align:center}
+.login .ak-AuthButton{color:var(--tinte)}
+@media(max-width:600px){.login .ak-Card{padding:28px 24px}}
+/* Hermes: Anmeldeseite bei WorkOS (AuthKit), Stil der neuen Website.
+   Einfügen: WorkOS-Dashboard → Branding → AuthKit → Custom CSS. Ersetzt den bisherigen Inhalt ganz.
+   Dazu: Layout einspaltig (Split-Ansicht aus), Eckenradius klein, Darstellung immer hell, Schrift Space Grotesk. */
+.ak-Background {
+  --aubergine: #55222e;
+  --ocker: #c9993f;
+  --wandweiss: #efe7d8;
+  --rot: #8f3a2c;
+  --tinte: #1e1b17;
+  --text: #4a433b;
+  --papier: #fbf6ea;
+  --serif: "Instrument Serif", Georgia, serif;
+  --sans: "Space Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --default-font-family: var(--sans);
+  font-family: var(--sans);
+  color: var(--wandweiss);
+  --streifen: linear-gradient(var(--ocker) 0 7px, var(--wandweiss) 7px 10px, var(--rot) 10px 17px, var(--wandweiss) 17px 19px, transparent 19px);
+  --fliese: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36'%3E%3Crect width='36' height='36' fill='%232c1118'/%3E%3Cpath d='M18 2 34 18 18 34 2 18z' fill='%23c9a45c'/%3E%3Cpath d='M18 11 25 18 18 25 11 18z' fill='%238f3a2c'/%3E%3Cpath d='M0 0h5v5H0zM31 0h5v5h-5zM0 31h5v5H0zM31 31h5v5h-5z' fill='%23efe6d2'/%3E%3C/svg%3E");
+  background: var(--streifen) 0 0 / 100% 22px no-repeat, var(--aubergine) !important;
+}
+.ak-Content { width: 100%; max-width: 432px; }
+.ak-Header { align-items: flex-start; }
+.ak-Logo { filter: drop-shadow(2px 4px 4px rgba(0, 0, 0, .45)); transform: rotate(-8deg); }
+.ak-Heading {
+  font: 400 clamp(40px, 11vw, 56px)/1 var(--serif) !important;
+  letter-spacing: -.015em;
+  text-align: left;
+  color: var(--wandweiss);
+}
+.ak-Header p { color: #e2d2c6; font-size: 15px; line-height: 1.45; text-align: left; }
+
+/* ein Blatt Papier mit hartem Schatten, ohne runde Ecken */
+.ak-Card {
+  --card-border-radius: 0px;
+  border-radius: 0 !important;
+  background: var(--papier) !important;
+  color: var(--tinte);
+  box-shadow: 8px 8px 0 rgba(0, 0, 0, .26);
+  overflow: visible;
+  contain: none;
+}
+.ak-Card::before, .ak-Card::after { display: none; }
+.ak-Card p, .ak-Card .rt-Text { color: var(--text); font-family: var(--sans); }
+.ak-Card .ak-Label { font: 500 14px/1.2 var(--sans); color: var(--tinte); }
+
+.ak-Card .rt-TextFieldRoot {
+  min-height: 50px;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(30, 27, 23, .55);
+  outline: 0;
+}
+.ak-Card .rt-TextFieldRoot:focus-within { box-shadow: 0 0 0 2px var(--aubergine); outline: 0; }
+.ak-Card .rt-TextFieldRoot:has(input[aria-invalid="true"]) { box-shadow: 0 0 0 2px #9b2c1f; }
+.ak-Card .rt-TextFieldInput { min-height: 50px; font: 400 16px/1.4 var(--sans); color: var(--tinte); }
+.ak-Card .rt-TextFieldInput::placeholder { color: #6e655a; opacity: 1; }
+.ak-Card input[autocomplete="one-time-code"], .ak-Card input[inputmode="numeric"] { font: 500 22px/1 var(--sans); text-align: center; }
+.ak-Card [role="alert"], .ak-Card [data-accent-color="red"].rt-Text { color: #9b2c1f; font-weight: 500; }
+
+.ak-Card .rt-Button {
+  min-height: 54px;
+  border-radius: 2px;
+  font: 600 16px/1 var(--sans);
+  letter-spacing: .005em;
+  cursor: pointer;
+}
+.ak-Card .ak-PrimaryButton {
+  background: var(--aubergine) !important;
+  color: var(--wandweiss) !important;
+  box-shadow: 4px 4px 0 rgba(60, 35, 10, .32);
+  transition: transform .24s cubic-bezier(.2, .8, .2, 1), box-shadow .24s cubic-bezier(.2, .8, .2, 1);
+}
+.ak-Card .ak-PrimaryButton:active { transform: translate(4px, 4px); box-shadow: 0 0 0 rgba(60, 35, 10, .32); }
+.ak-Card .ak-AuthButton { background: transparent !important; box-shadow: inset 0 0 0 1px rgba(30, 27, 23, .4); }
+.ak-Card .ak-AuthButton:hover { background: rgba(30, 27, 23, .05) !important; }
+.ak-Card .ak-AuthButtonLabel { font: 500 15px/1 var(--sans); color: var(--tinte); }
+.ak-Card .ak-TextSeparator { font: 500 12px/1 var(--sans); color: #6e655a; }
+
+.ak-Card a.rt-Text { color: var(--aubergine); font-weight: 600; text-decoration: underline; text-underline-offset: .25em; }
+.ak-Background :focus-visible { outline-color: var(--ocker); }
+@media (min-width: 768px) { .ak-Header { padding-top: 24px; } }
+@media (prefers-reduced-motion: reduce) { .ak-Card .ak-PrimaryButton { transition: none; } }
+
+
+@media (min-width: 900px) { .ak-Content { padding-bottom: 0 !important; } }
+/* Die Büsten stehen Schlange am Einlass. Breit: hinter der Karte auf dem Fliesenboden. Schmal: auf der Karte. */
+.ak-Card { border-top: 6px solid var(--ocker) !important; }
+@media (min-width: 900px) {
+  .ak-Background {
+    --rand: clamp(40px, 8vw, 180px);
+    --hoch: clamp(300px, 50vh, 520px);
+    --schritt: calc(var(--hoch) * .62);
+    --start: calc(var(--rand) + 432px + 1vw);
+    --boden: clamp(40px, 9vh, 90px);
+    place-items: end start !important;
+    padding: 40px var(--rand) calc(var(--boden) + 18px) !important;
+    background-color: var(--aubergine) !important;
+    background-image: var(--streifen),
+    url(a/schlange-caesar.png),
+    url(a/schlange-napoleon.png),
+    url(a/schlange-socrates.png),
+    url(a/schlange-aphrodite.png),
+    url(a/schlange-marcus.png),
+    url(a/schlange-alexander.png),
+    var(--fliese),
+    linear-gradient(#2c1118, #2c1118) !important;
+    background-position: 0 0, left calc(var(--start) + 0 * var(--schritt)) bottom calc(var(--boden) + 18px - var(--hoch) * .023), left calc(var(--start) + 1.1 * var(--schritt)) bottom calc(var(--boden) + 18px - var(--hoch) * .023), left calc(var(--start) + 2 * var(--schritt)) bottom calc(var(--boden) + 18px - var(--hoch) * .023), left calc(var(--start) + 3 * var(--schritt)) bottom calc(var(--boden) + 18px - var(--hoch) * .023), left calc(var(--start) + 4 * var(--schritt)) bottom calc(var(--boden) + 18px - var(--hoch) * .023), left calc(var(--start) + 5 * var(--schritt)) bottom calc(var(--boden) + 18px - var(--hoch) * .023), 0 calc(100% - var(--boden)), 0 100% !important;
+    background-size: 100% 22px, auto calc(var(--hoch) * 1), auto calc(var(--hoch) * 0.84), auto calc(var(--hoch) * 1), auto calc(var(--hoch) * 1), auto calc(var(--hoch) * 1), auto calc(var(--hoch) * 1), 18px 18px, 100% var(--boden) !important;
+    background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, repeat-x, no-repeat !important;
+  }
+}
+@media (max-width: 899px) {
+  .ak-Header {
+    margin: 0 -16px -24px 0;
+    padding-bottom: 138px;
+    background-image: url(a/schlange-caesar.png),
+    url(a/schlange-napoleon.png),
+    url(a/schlange-socrates.png),
+    url(a/schlange-aphrodite.png),
+    url(a/schlange-marcus.png),
+    url(a/schlange-alexander.png);
+    background-position: left calc(-12px + 0 * 86px) bottom -3px, left 82px bottom -3px, left calc(-12px + 2 * 86px) bottom -3px, left calc(-12px + 3 * 86px) bottom -3px, left calc(-12px + 4 * 86px) bottom -3px, left calc(-12px + 5 * 86px) bottom -3px;
+    background-size: auto calc(136px * 1), auto calc(136px * 0.84), auto calc(136px * 1), auto calc(136px * 1), auto calc(136px * 1), auto calc(136px * 1);
+    background-repeat: no-repeat;
+  }
+}
 
 @media(max-width:940px){
 .innen{width:min(620px,100% - 40px)}
@@ -140,7 +269,6 @@ dialog::backdrop{background:rgba(28,10,15,.62)}
 .gross{gap:12px}.gross .ki{min-height:112px;font-size:18px}
 dialog{width:100%;max-width:none;max-height:calc(100dvh - 28px);margin:auto 0 0}
 .fkopf{padding-left:20px;padding-right:8px}.rumpf{padding-inline:20px}
-.login{padding-top:52px}.login .blatt{padding:28px 24px}
 .eingabe{flex-direction:column}.eingabe input{flex:none;width:100%}
 }
 </style>
@@ -179,8 +307,8 @@ dialog{width:100%;max-width:none;max-height:calc(100dvh - 28px);margin:auto 0 0}
 <div><button data-auf="kuendigen">Verträge hier kündigen</button><a href="https://sundartha.com/widerruf">Vertrag widerrufen</a></div></footer>
 </main></div>
 
-<div id="login" class="login"><div><img src="a/fluegel.png" alt="" width="28"><h1>Anmelden</h1>
-<form class="blatt" id="lform"><label for="lmail">E-Mail<input id="lmail" type="email" placeholder="Deine E-Mail-Adresse"></label><button class="knopf">Weiter</button><button type="button" class="knopf hell" data-rein>Mit Google fortfahren</button><button type="button" class="knopf hell" data-rein>Mit GitHub fortfahren</button></form></div></div>
+<div id="login" class="login"><div class="ak-Background"><div class="ak-Content"><div class="ak-Header"><img class="ak-Logo" src="a/fluegel.png" alt="" width="32"><h1 class="ak-Heading">Anmelden</h1></div>
+<form class="rt-Card ak-Card" id="lform"><div><label class="ak-Label" for="lmail">E-Mail</label><div class="rt-TextFieldRoot"><input class="rt-TextFieldInput" id="lmail" type="email" placeholder="Ihre E-Mail-Adresse"></div></div><button class="rt-Button ak-PrimaryButton">Mit E-Mail fortfahren</button><div class="ak-TextSeparator">ODER</div><button type="button" class="rt-Button ak-AuthButton" data-rein>Mit Google fortfahren</button><button type="button" class="rt-Button ak-AuthButton" data-rein>Mit GitHub fortfahren</button><p>Noch kein Konto? <a class="rt-Text" href="https://sundartha.com/#preise">Registrieren</a></p></form></div></div></div>
 
 <dialog id="f" aria-labelledby="ft"><div class="fkopf"><h2 id="ft" tabindex="-1"></h2><button class="zu" id="fzu" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></svg></button></div><div class="rumpf" id="fr"></div></dialog>
 
