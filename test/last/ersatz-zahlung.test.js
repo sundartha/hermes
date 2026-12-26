@@ -10,12 +10,14 @@ import {
   ERSATZ_STRIPE_TESTGEHEIMNIS,
   ERSATZ_ZUGANG_FALSCH,
   ERSATZ_ZUGANG_TESTWERT,
+  STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
   WEB_SITZUNGS_GEHEIMNIS,
 } from "../gemeinsam/erfundene-geheimnisse.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { PLAN_PRICE_BOOT_ENV } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
 import { antworteMit, ersatzStartEndet, legeVieleAn, starteDurchleitung, starteEmpfaenger, starteErsatz, ZUGANGS_KOPF } from "./ersatz-starten.js";
+import { bezahleUeberStripe } from "./kundenweg-gegen-ersatz.js";
 
 const ZEITGRENZE_MS = 60_000;
 const HERMES_ZEITGRENZE_MS = 180_000;
@@ -335,7 +337,6 @@ const KUNDEN_MAIL = "kundin.zahlung@last.invalid";
 const SITZUNGS_COOKIE = "__Host-session";
 const ZUSTAND_PFAD = "/api/self-service/state";
 const BILLING_STATUS_PFAD = "/api/self-service/billing/status";
-const CHECKOUT_START_PFAD = "/api/self-service/billing/setup-checkout";
 const KARTE = "card";
 const MANDANT_MIT_KUNDE_SQL = "SELECT kyc_level FROM tenant WHERE stripe_customer_id IS NOT NULL";
 
@@ -350,6 +351,7 @@ function hermesUmgebung(ersatz) {
     DEV_LOGIN_ENABLED: "false",
     STRIPE_API_BASE: ersatz.url,
     STRIPE_SECRET_KEY: ERSATZ_ZUGANG_TESTWERT,
+    STRIPE_PUBLISHABLE_KEY: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
     STRIPE_WEBHOOK_SECRET: ERSATZ_STRIPE_TESTGEHEIMNIS,
     ...PLAN_PRICE_BOOT_ENV,
     STRIPE_NUMBER_SETUP_PRICE_ID: EINRICHTUNG_PREIS,
@@ -403,10 +405,7 @@ test("ERSATZ-STRIPE-6: Hermes mit STRIPE_API_BASE auf dem Ersatz nimmt die Check
     const vorher = await statusVon(hermes, ZUSTAND_PFAD, sitzung);
     assert.equal(vorher.status, HTTP_GESPERRT, `vor der Zahlung antwortet ${ZUSTAND_PFAD} 403`);
 
-    const checkout = await hermes(CHECKOUT_START_PFAD, { method: "POST", headers: { cookie: sitzung, "content-type": "application/json" }, body: JSON.stringify({ plan: TARIF }) });
-    const checkoutText = await checkout.text();
-    assert.equal(checkout.status, HTTP_OK, `${CHECKOUT_START_PFAD} soll über den Stripe-Ersatz 200 antworten, war ${checkout.status}: ${checkoutText.slice(0, 200)}`);
-    assert.ok(JSON.parse(checkoutText).url, "Hermes gibt die Checkout-Adresse des Ersatzes weiter");
+    await bezahleUeberStripe(hermes, ersatz, sitzung);
 
     const meldung = await warteBis(t, { quellen: [durchleitung.quelle], kind: srv.child, ausgabe: () => srv.stdout }, () =>
       durchleitung.meldungen().find((eintrag) => eintrag.pfad === STRIPE_MELDUNG_PFAD && eintrag.status !== null),
