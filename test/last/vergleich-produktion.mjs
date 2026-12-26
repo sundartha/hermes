@@ -8,19 +8,22 @@ const BLEIBT_STUMM = "bleibt stumm";
 const { TEST_PRODUKTION: antwort, TEST_PRODUKTION_ANFRAGEN: anfragenDatei } = process.env;
 const echtesFetch = globalThis.fetch;
 
-async function bleibtStumm(signal) {
-  const offen = createServer().listen(0, "127.0.0.1");
-  if (!signal.aborted) await once(signal, "abort");
-  offen.close();
-  throw signal.reason;
+async function fragtStummenServer(optionen) {
+  const stumm = createServer().listen(0, "127.0.0.1");
+  await once(stumm, "listening");
+  try {
+    return await echtesFetch(`http://127.0.0.1:${stumm.address().port}`, optionen);
+  } finally {
+    stumm.close();
+  }
 }
 
 globalThis.fetch = async (adresse, optionen) => {
-  const { url, signal } = new Request(adresse, optionen);
+  const { url } = new Request(adresse, optionen);
   if (new URL(url).origin !== PRODUKTION) return echtesFetch(adresse, optionen);
   appendFileSync(anfragenDatei, `${url}\n`);
   if (antwort === ANTWORTET_NICHT) throw new TypeError("fetch failed");
-  if (antwort === BLEIBT_STUMM) return bleibtStumm(signal);
+  if (antwort === BLEIBT_STUMM) return fragtStummenServer(optionen);
   const { status, text } = JSON.parse(antwort);
   return new Response(text, { status });
 };
