@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { baueBestand, pruefeOhneAbbild } from "./bestand-nachbau-hilfe.js";
+import { baueBestand, mailSql, pruefeOhneAbbild } from "./bestand-nachbau-hilfe.js";
 import { echtesDockerMitEingriff, ohneDocker } from "./nachbau-hilfe.js";
 
 const ZEITGRENZE_MS = 480_000;
@@ -43,9 +43,10 @@ const OFFENE_ARBEIT = [
     sql: "INSERT INTO leitung_auflegen (leitung, weg, call_id, tenant_id, faellig_um) SELECT 'leitung-' || n, 'callControl', 'bestand-4-anruf-' || n, 'bestand-4', '2100-01-01' FROM generate_series(1, 5) n",
   },
   { was: "beendete Anrufe ohne Kostenbeleg", wort: "anruf_kosten", anzahl: 7, sql: "DELETE FROM anruf_kosten WHERE call_id IN (SELECT 'bestand-5-anruf-' || n FROM generate_series(1, 7) n)" },
+  { was: "Kundenmails, freigegeben und nicht verschickt", wort: "mail", anzahl: 8, sql: mailSql({ kunde: 6, werte: "now()", anzahl: 8 }) },
 ];
 
-test("Bestand im Nachbau: wird die Nacharbeit der Anrufe in der Frist nicht fertig, gibt es kein Abbild, und die Meldung nennt jede offene Art mit ihrer Zahl", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Bestand im Nachbau: wird die Nacharbeit in der Frist nicht fertig, gibt es kein Abbild, und die Meldung nennt jede offene Art mit ihrer Zahl", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (ohneDocker(t)) return;
   const lauf = await baueBestand(t, { auftrag: { danach: OFFENE_ARBEIT.map(({ sql }) => sql) }, schalter: ["--nacharbeit-frist-s", KURZE_FRIST_S] });
   assert.notEqual(lauf.status, 0, `offene Arbeit ist kein Erfolg:\n${lauf.ausgabe}`);

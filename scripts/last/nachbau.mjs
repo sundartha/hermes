@@ -178,9 +178,9 @@ function pruefeAbgleichRuht(ersatz, signal) {
   };
 }
 
-async function starteStand({ kennung, container, hermes, ersatz, commit, datenbankAlsHermes }, { verzeichnis, nodeVersion, ohneCpuGrenze, startabgleichFristS, signal }) {
+async function starteStand({ kennung, container, hermes, ersatz, commit, datenbankAlsHermes }, { verzeichnis, nodeVersion, ohneCpuGrenze, mailversand, startabgleichFristS, signal }) {
   const telnyxSchluessel = (await hole(`${ersatz}/ersatz/telnyx-schluessel`, signal)).trim();
-  const umgebung = hermesEinstellungen({ hermes, ersatz, telnyxSchluessel, datenbank: datenbankAlsHermes, commit, webOrdner: WEB_ORDNER });
+  const umgebung = hermesEinstellungen({ hermes, ersatz, telnyxSchluessel, datenbank: datenbankAlsHermes, commit, webOrdner: WEB_ORDNER, mailversand });
   const teil = containerTeil("Hermes", container.hermes);
   await starteContainerTeil(teil, () => starteHermes({ kennung, verzeichnis, nodeVersion, webQuelle: WEB_QUELLE, umgebung, ohneCpuGrenze, signal }), {
     fristMs: HERMES_FRIST_MS,
@@ -193,7 +193,7 @@ async function starteStand({ kennung, container, hermes, ersatz, commit, datenba
   return teil;
 }
 
-export async function starteAufbau({ verzeichnis, abbild, ohneCpuGrenze = false, startabgleichFristS, signal = new AbortController().signal }) {
+export async function starteAufbau({ verzeichnis, abbild, ohneCpuGrenze = false, mailversand = false, startabgleichFristS, signal = new AbortController().signal }) {
   await pruefeRechner(signal);
   const stand = resolve(verzeichnis);
   const { commit, nodeVersion } = await leseStand(stand);
@@ -213,7 +213,7 @@ export async function starteAufbau({ verzeichnis, abbild, ohneCpuGrenze = false,
     const postgresTeil = await starteDatenbank(grundlage, { port: postgresPort, abbild, ohneCpuGrenze, signal });
     ersatzServer = starteErsatz(grundlage.hermes);
     const ersatz = await warteBisBereit(ersatzServer, { fristMs: ERSATZ_FRIST_MS, pruefe: ersatzServer.adresse, signal });
-    const hermesTeil = await starteStand({ ...grundlage, ersatz }, { verzeichnis: stand, nodeVersion, ohneCpuGrenze, startabgleichFristS, signal });
+    const hermesTeil = await starteStand({ ...grundlage, ersatz }, { verzeichnis: stand, nodeVersion, ohneCpuGrenze, mailversand, startabgleichFristS, signal });
     return { ...grundlage, ersatz, ersatzServer, teile: [postgresTeil, ersatzServer, hermesTeil] };
   } catch (fehler) {
     await baueNachFehlerAb({ kennung, ersatzServer });

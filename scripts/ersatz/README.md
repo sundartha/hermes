@@ -1,6 +1,6 @@
 # Ersatz-Server für den Lasttest
 
-Ein Server spielt Telnyx, ElevenLabs, Anthropic, WorkOS (samt OAuth-Aussteller für MCP), Stripe und Exa nach, damit Hermes im Lasttest ohne echte Anrufe, SMS oder Zahlungen läuft.
+Ein Server spielt Telnyx, ElevenLabs, Anthropic, WorkOS (samt OAuth-Aussteller für MCP), Stripe, Exa und den Mailversand von Brevo nach, damit Hermes im Lasttest ohne echte Anrufe, SMS oder Zahlungen läuft.
 
 **Warnung:** Der Ersatz gehört nur in eine Umgebung ohne echte Kunden und ohne echte Anbieter-Schlüssel. Sein OAuth-Aussteller gibt jedem, der eine E-Mail nennt, ein Token.
 
@@ -250,7 +250,8 @@ Der Workflow `bestand` (`.github/workflows/bestand.yml`) legt Testkunden samt An
 `node scripts/last/bestand-nachbau.mjs --stufe S1 --ziel <Ordner> [--nacharbeit-frist-s <Sekunden>] [-- <k6-Befehl>]` legt die Stufe in einem frischen Nachbau ohne CPU-Grenze an und schreibt `bestand.dump` und `beschreibung.json` (Stufe, Kunden, Anrufe, Commit, neueste Migration, Zeitpunkt, Größe) in den Ordner. Bisher geht nur S1. Der Workflow hängt den Ordner 90 Tage lang als Artefakt `bestand-S1` an den Lauf, jeden Sonntag von selbst. Er braucht kein Geheimnis und belegt Staging nicht. Eine Datenbankadresse nimmt das Programm nicht an, deshalb enthält ein Abbild nur erfundene Daten.
 
 - Ein Abbild ist immer vollständig: Fehlt ein Kunde oder ein Anruf, endet das Programm rot, nennt Ist und Soll und legt nichts ab.
-- Ein Abbild enthält keine offene Arbeit an Anrufen: Nach der Last wartet das Programm, bis jeder Anruf beendet, ausgewertet, aufgelegt und mit Kostenbeleg versehen ist. Sonst würde jeder Lasttest auf dem Abbild dieses Nachholen mitmessen, und das Ergebnis hinge vom Alter des Abbilds ab.
+- Ein Abbild enthält keine offene Arbeit: Nach der Last wartet das Programm, bis jeder Anruf beendet, ausgewertet, aufgelegt und mit Kostenbeleg versehen und jede freigegebene Kundenmail verschickt ist. Sonst würde jeder Lasttest auf dem Abbild dieses Nachholen mitmessen, und das Ergebnis hinge vom Alter des Abbilds ab.
+- Nur hier verschickt Hermes im Nachbau Mails, und zwar an den Ersatz-Server. Im Vergleich hat es keinen Mailzugang: Ein Stand, der `BREVO_API_BASE` nicht kennt, würde sonst beim echten Anbieter anfragen.
 - Alle Anrufe sind ausgehend. Für eingehende Anrufe auf US-Nummern kennt Hermes keinen Minutenpreis (`src/billing/telnyx-minutenpreise.ts`), sie bekämen nie einen Kostenbeleg.
 
 ### Auf Staging

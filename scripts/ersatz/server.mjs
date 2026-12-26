@@ -3,6 +3,7 @@ import http from "node:http";
 import { exit } from "node:process";
 
 import { erzeugeAnthropic } from "./anthropic.mjs";
+import { erzeugeBrevo } from "./brevo.mjs";
 import { erzeugeElevenlabs } from "./elevenlabs.mjs";
 import { erzeugeExa } from "./exa.mjs";
 import { einstellbareWerte, erzeugeEinstellungsWeg, liesEinstellungen, wirksameWerte } from "./einstellungen.mjs";
@@ -111,7 +112,7 @@ function erzeugeBehandlung(umgebung) {
   const nummernabfragen = erzeugeZaehler();
   const elevenlabs = erzeugeElevenlabs(umgebung, { werte, nummernabfragen });
   const gescheitertesAuflegen = erzeugeZaehler();
-  const DIENSTE = [erzeugeEinstellungsWeg(werte, { verzoegerung, gescheitertesAuflegen }), erzeugeTelnyx(umgebung, { elevenlabs, werte, gescheitertesAuflegen }), elevenlabs, erzeugeAnthropic(umgebung), erzeugeWorkos(umgebung), erzeugeStripe(umgebung), erzeugeExa()].map((dienst) => ({ ...dienst, passt: passtAufWege(dienst.wege) }));
+  const DIENSTE = [erzeugeEinstellungsWeg(werte, { verzoegerung, gescheitertesAuflegen }), erzeugeTelnyx(umgebung, { elevenlabs, werte, gescheitertesAuflegen }), elevenlabs, erzeugeAnthropic(umgebung), erzeugeWorkos(umgebung), erzeugeStripe(umgebung), erzeugeExa(), erzeugeBrevo()].map((dienst) => ({ ...dienst, passt: passtAufWege(dienst.wege) }));
   const unbekannt = erzeugeZaehlung();
   const offen = { anzahl: 0 };
   const cpu = messeCpu(werte.cpuAnzahl);

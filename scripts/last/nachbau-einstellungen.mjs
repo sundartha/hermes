@@ -74,7 +74,9 @@ const ERFUNDENE_ZUGAENGE = Object.freeze({
   ELEVENLABS_API_KEY: ERSATZ_ZUGANG,
 });
 
-export function hermesEinstellungen({ hermes, ersatz, telnyxSchluessel, datenbank, commit, webOrdner }) {
+const mailversandUeber = (ersatz) => ({ BREVO_API_BASE: ersatz, BREVO_API_KEY: ERSATZ_ZUGANG, MAIL_FROM: "hermes@last.invalid" });
+
+export function hermesEinstellungen({ hermes, ersatz, telnyxSchluessel, datenbank, commit, webOrdner, mailversand }) {
   return {
     ...BASE_ENV,
     ...SCHALTER,
@@ -88,6 +90,7 @@ export function hermesEinstellungen({ hermes, ersatz, telnyxSchluessel, datenban
     ELEVENLABS_API_BASE: ersatz,
     ANTHROPIC_BASE_URL: ersatz,
     EXA_API_BASE: ersatz,
+    ...(mailversand && mailversandUeber(ersatz)),
     TELNYX_PUBLIC_KEY: telnyxSchluessel,
     PORT: new URL(hermes).port,
     PUBLIC_URL: hermes,

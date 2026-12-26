@@ -28,7 +28,8 @@ const OFFENE_ARBEIT_SQL = `SELECT
   (SELECT count(*)::int FROM anruf_frist) AS "Zeilen in anruf_frist",
   (SELECT count(*)::int FROM leitung_auflegen) AS "Zeilen in leitung_auflegen",
   (SELECT count(*)::int FROM call WHERE status <> 'active'
-    AND NOT EXISTS (SELECT 1 FROM anruf_kosten WHERE call_id = call.id AND NOT elevenlabs_loeschen_offen)) AS "beendete Anrufe ohne fertigen Beleg in anruf_kosten"`;
+    AND NOT EXISTS (SELECT 1 FROM anruf_kosten WHERE call_id = call.id AND NOT elevenlabs_loeschen_offen)) AS "beendete Anrufe ohne fertigen Beleg in anruf_kosten",
+  (SELECT count(*)::int FROM kundenmail WHERE freigegeben_at IS NOT NULL AND versendet_at IS NULL AND entfallen_at IS NULL) AS "Kundenmails ohne Versand"`;
 
 async function leseZeile(datenbank, sql) {
   const { rows } = await mitVerbindung(datenbank, (verbindung) => verbindung.query(sql));
@@ -54,7 +55,7 @@ async function warteAufNacharbeit({ datenbank, teile }, { fristS, signal }) {
     await pruefeObAllesLaeuft(teile);
     const offen = Object.entries(await leseZeile(datenbank, OFFENE_ARBEIT_SQL)).filter(([, zahl]) => zahl > 0);
     if (offen.length === 0) return;
-    if (Date.now() > frist) throw new Error(`Hermes ist ${fristS} s nach der Last mit den Anrufen nicht fertig: ${offen.map(([was, zahl]) => `${zahl} ${was}`).join(", ")}`);
+    if (Date.now() > frist) throw new Error(`Hermes ist ${fristS} s nach der Last mit der Nacharbeit nicht fertig: ${offen.map(([was, zahl]) => `${zahl} ${was}`).join(", ")}`);
     await warte(NACHARBEIT_TAKT_MS, undefined, { signal });
   }
 }
@@ -98,7 +99,7 @@ async function main(argumente, signal) {
   try {
     const { ziel, ...auftrag } = leseArgumente(argumente);
     const { stufe, kunden, anrufe, commit, migration, groesseBytes } = await nurFertigImZiel(ziel, (ordner) =>
-      mitAufbau({ verzeichnis: WURZEL, ohneCpuGrenze: true, signal }, (aufbau) => fuelleOrdner(ordner, aufbau, { ...auftrag, signal })),
+      mitAufbau({ verzeichnis: WURZEL, ohneCpuGrenze: true, mailversand: true, signal }, (aufbau) => fuelleOrdner(ordner, aufbau, { ...auftrag, signal })),
     );
     const fertig = `Bestand ${stufe} ist als Abbild abgelegt: ${kunden} Testkunden, ${anrufe} Anrufe, ${groesseBytes} Bytes, Commit ${commit}, Migration ${migration}`;
     console.log(fertig);

@@ -2,6 +2,7 @@ import type { umgebungMit } from "./umgebung.ts";
 
 export function rohwerteMail(
   env: {
+    BREVO_API_BASE?: string | undefined;
     BREVO_API_KEY?: string | undefined;
     SMTP_HOST?: string | undefined;
     SMTP_PORT?: string | undefined;
@@ -10,8 +11,13 @@ export function rohwerteMail(
     MAIL_FROM?: string | undefined;
     PLATFORM_ALERT_MAIL_TO?: string | undefined;
   },
-  { numEnv }: Pick<ReturnType<typeof umgebungMit>, "numEnv">,
+  {
+    numEnv,
+    stripTrailingSlash,
+    textEnv,
+  }: Pick<ReturnType<typeof umgebungMit>, "numEnv" | "stripTrailingSlash" | "textEnv">,
 ): {
+  brevoApiBase: string;
   brevoApiKey: string;
   smtpHost: string;
   smtpPort: number | undefined;
@@ -21,6 +27,7 @@ export function rohwerteMail(
   platformAlertMailTo: string;
 } {
   return {
+    brevoApiBase: stripTrailingSlash(textEnv(env.BREVO_API_BASE, "https://api.brevo.com")),
     brevoApiKey: env.BREVO_API_KEY ?? "",
     smtpHost: env.SMTP_HOST ?? "",
     smtpPort: numEnv("SMTP_PORT", env.SMTP_PORT, { fallback: 465, min: 1 }),
