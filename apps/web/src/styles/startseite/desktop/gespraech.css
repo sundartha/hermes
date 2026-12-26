@@ -120,18 +120,8 @@
       visibility 0s;
   }
 
-  [data-fassung="desktop"] .hg-satz span {
-    animation: desktop-wort 0.45s ease both;
-  }
-
   [data-fassung="desktop"] .hy-gespraech.spricht .hg-pegel i {
     animation: desktop-pegel 0.45s ease-in-out calc(var(--i) * -0.13s) infinite alternate;
-  }
-
-  @keyframes desktop-wort {
-    from {
-      opacity: 0;
-    }
   }
 
   @keyframes desktop-pegel {
