@@ -5,7 +5,7 @@
 .f-withdraw {
   flex-basis: 100%;
   width: 100%;
-  /* 14 = Zeilenumbruch nach der Linkreihe (site.css, home.css); 12/13 teilen die Reihe. */
+  /* 14 = Zeilenumbruch nach der Linkreihe (site.css); 12/13 teilen die Reihe. */
   order: 14;
   display: flex;
   justify-content: center;

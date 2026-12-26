@@ -46,6 +46,7 @@ const TEXT = {
     withdraw: WIDERRUF_LABEL.en,
     cookieSettings: "Cookie settings",
     cookieTitle: "Cookies & privacy",
+    cookiePrivacyPath: "/legal/privacy",
     necessaryOnly: "Necessary only",
   },
   de: {
@@ -61,6 +62,7 @@ const TEXT = {
     withdraw: WIDERRUF_LABEL.de,
     cookieSettings: "Cookie-Einstellungen",
     cookieTitle: "Cookies & Datenschutz",
+    cookiePrivacyPath: "/datenschutz",
     necessaryOnly: "Nur notwendige",
   },
 };
@@ -129,6 +131,7 @@ function describeCard(dialog) {
     background: getComputedStyle(dialog).backgroundColor,
     titleLook: lookOf(title, dialog),
     bodyLook: lookOf(dialog.querySelector("p"), dialog),
+    links: shownLinks(dialog).map((link) => new URL(link.href).pathname),
     inside: box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
   };
 }
@@ -247,6 +250,7 @@ function assertCard(seen, lang) {
   const { card } = seen;
   assert.ok(card, "Die Cookie-Karte ist nicht offen");
   assert.ok(sameWords(card.title, TEXT[lang].cookieTitle), `Cookie-Karte: Titel „${card.title}“ statt „${TEXT[lang].cookieTitle}“`);
+  assert.deepEqual(card.links, [TEXT[lang].cookiePrivacyPath], "Cookie-Karte: Der Verweis führt nicht zum Datenschutztext in der Sprache der Seite");
   const channels = card.background.match(/[\d.]+/g);
   const alpha = Number(channels[ALPHA_INDEX] ?? OPAQUE);
   assert.equal(alpha, OPAQUE, `Cookie-Karte: Hintergrund ${card.background} ist durchsichtig`);
