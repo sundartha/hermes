@@ -36,7 +36,7 @@ Die Namen, die der Ersatz liest, stehen auch in der Namensliste `tools/geheimnis
 | `ERSATZ_STRIPE_GEHEIMNIS` | Pflicht, sonst endet der Start mit Exit-Code 1; zufällig erzeugt |
 | `ERSATZ_TELNYX_SCHLUESSEL` | privater Ed25519-Schlüssel als PKCS#8 (Base64 der DER-Form oder PEM), etwa `openssl genpkey -algorithm ed25519 -outform DER \| base64`; damit übersteht der Schlüssel einen Neustart |
 | `ERSATZ_ADRESSE` | öffentliche https-Adresse des Ersatz-Dienstes; in `staging-last` Pflicht, weil Hermes sonst jedes MCP-Token ablehnt |
-| `ERSATZ_GESPRAECH_MS`, `ERSATZ_FEHLERQUOTE`, `ERSATZ_RUECKFRAGE_ANTEIL`, `ERSATZ_WARTEZEIT_MS_*` | freiwillig; Namen und Standard in `scripts/ersatz/einstellungen.mjs` |
+| `ERSATZ_WARTEZEIT_MS_*` | freiwillig; Namen und Standard in `scripts/ersatz/einstellungen.mjs` |
 
 ### Hermes
 
@@ -67,7 +67,7 @@ Hermes schickt selbst kein `login_hint`. Der Treiber hängt `login_hint=<E-Mail>
 
 Der Staging-Lastlauf (`scripts/last/staging.mjs`) liest zwei Werte: das Secret `STAGING_ERSATZ_ZUGANG` (derselbe Wert wie `ERSATZ_ZUGANG`) und die Variable `STAGING_ERSATZ_ADRESSE` (derselbe Wert wie `ERSATZ_ADRESSE`). Fehlt einer, startet kein Lauf.
 
-Fehlerquote, Rückfrage-Anteil und Gesprächsdauer stellt jeder Staging-Lastlauf und jeder Teil des Bestands vor dem ersten Kunden selbst ein (`POST /ersatz/einstellungen`) und liest sie über `GET /status` zurück. Von Hand ist nichts zu setzen. Die Werte stehen in `scripts/last/arten.mjs` (`ERSATZ_WERTE_LASTLAUF`, `ERSATZ_WERTE_BESTAND`). Klappt das nicht, startet keine Last:
+Fehlerquote, Rückfrage-Anteil und Gesprächsdauer stellt jeder Staging-Lastlauf, jeder Teil des Bestands und der Nachbau vor dem ersten Kunden selbst ein (`POST /ersatz/einstellungen`) und liest sie über `GET /status` zurück. Von Hand ist nichts zu setzen. Die Werte stehen in `scripts/last/arten.mjs` (`ERSATZ_WERTE_LASTLAUF`, `ERSATZ_WERTE_BESTAND`). Klappt das nicht, startet keine Last:
 
 | Grund | Was zu tun ist |
 |---|---|
@@ -164,7 +164,7 @@ Beantwortet Hermes ein Ereignis an `/voice/vorspann` oder den Endstatus an `/voi
 
 ## `POST /ersatz/einstellungen`
 
-Ändert mit `Authorization: Bearer <ERSATZ_ZUGANG>` die wirksamen Werte im laufenden Betrieb: `fehlerquote`, `rueckfrageAnteil` und `gespraechMs`, einzeln oder zusammen. Sie gelten sofort für alle folgenden Anfragen und bis zum nächsten Neustart; ein laufendes Gespräch behält seine Dauer. Die Antwort nennt alle drei wirksamen Werte. Ist ein Feld ungültig oder unbekannt oder fehlt jedes Feld: `400`, und nichts ändert sich. Grenzen: `scripts/ersatz/einstellungen.mjs`.
+Ändert mit `Authorization: Bearer <ERSATZ_ZUGANG>` die wirksamen Werte im laufenden Betrieb: `fehlerquote`, `rueckfrageAnteil` und `gespraechMs`, einzeln oder zusammen. Sie gelten sofort für alle folgenden Anfragen und bis zum nächsten Neustart; ein laufendes Gespräch behält seine Dauer. Nach jedem Start gelten feste Werte: keine erfundenen Fehler, keine Rückfragen, 50 Sekunden Gesprächsdauer (`STARTWERTE` in `scripts/ersatz/einstellungen.mjs`). Die Antwort nennt alle drei wirksamen Werte. Ist ein Feld ungültig oder unbekannt oder fehlt jedes Feld: `400`, und nichts ändert sich. Grenzen: `scripts/ersatz/einstellungen.mjs`.
 
 ## `POST /ersatz/gespraechsdauer`
 
