@@ -67,7 +67,7 @@ export async function mitLaufenderWahl(t, { angerufenerBekannt = true, env: zusa
     try {
       const callId = await warten(t, () => wahlAntwort.angekommen);
       if (angerufenerBekannt) await warten(t, async () => (await sql(GEWAEHLT_SQL, [callId])).rows[0]?.call_control_id === calleeVon(callId));
-      await lauf({ a, b, sql, db, aenderungen, sperren, signer, ziel, callId, elAntwort, startScheitert, warten, pfade: attrappe.pfade });
+      await lauf({ a, b, sql, db, aenderungen, sperren, signer, ziel, callId, elAntwort, startScheitert, warten, attrappe, pfade: attrappe.pfade });
     } finally {
       elAntwort.oeffne();
       if (!wahlAntwort.res?.writableEnded) wahlAntwort.oeffne();
