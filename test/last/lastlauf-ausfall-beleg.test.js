@@ -18,7 +18,6 @@ const ERSATZ = "https://ersatz-last.example.invalid";
 const MCP_TOKEN = "mcp-zugriff-ausfall-wert";
 const EIGENE_NUMMER = "+493012345678";
 const ZUSAMMENFASSUNG = "Tisch fuer zwei am Freitag reserviert";
-const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
 const HTTP_ZU_VIELE = 429;
 const GESPRAECH_MS = 150_000;
@@ -38,10 +37,9 @@ const RICHTUNGEN = [
   ["eingehender", EINGEHEND],
 ];
 
-function baueAbfrage({ anrufe = "attrappe" } = {}) {
+function baueAbfrage() {
   const ersatz = baueErsatz();
   const wege = {
-    [`${STAGING_ADRESSE}/intern/status`]: () => new Response("{}", { status: HTTP_OK, headers: { "x-hermes-anrufe": anrufe } }),
     [`${STAGING_ADRESSE}/auth/login`]: () => new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?state=s` } }),
   };
   return async (adresse, optionen) => {
@@ -301,7 +299,7 @@ test("Lastlauf ausfall: lehnt Hermes einen Anruf wegen Auslastung ab, gab es kei
 
 const ABBRUECHE = [
   ["Staging einen anderen Stand meldet", { commit: "f".repeat(COMMIT.length) }, {}, /Staging-Lastlauf abgebrochen: stand_unerwartet/],
-  ["Staging echte Telefonie meldet", { anrufe: "echt" }, {}, /Staging-Lastlauf abgebrochen: anrufe_nicht_belegt_ohne_echte_telefonie/],
+  ["Staging echte Telefonie meldet", { telefonie: "echt" }, {}, /Staging-Lastlauf abgebrochen: anrufe_nicht_belegt_ohne_echte_telefonie/],
   ["das Ziel die Produktion ist", {}, { adresse: "https://hermes.sundartha.com" }, /Lastlauf abgebrochen: ziel_nicht_erlaubt/],
 ];
 
@@ -309,7 +307,7 @@ for (const [name, antworten, optionen, grund] of ABBRUECHE) {
   test(`SG-30 Lastlauf ausfall: startet k6 nicht, wenn ${name}`, async (t) => {
     const k6 = [];
     const fuehreAus = async (...argumente) => void k6.push(argumente);
-    await assert.rejects(fuehreStagingLastlaufAus({ umgebung: { ...UMGEBUNG, ART: "ausfall" }, abfrage: baueWelt(t, { commit: antworten.commit, sonst: baueAbfrage(antworten) }).abfrage, oeffneDatenbank: gestellterBestand(), fuehreAus, ...optionen }), grund);
+    await assert.rejects(fuehreStagingLastlaufAus({ umgebung: { ...UMGEBUNG, ART: "ausfall" }, abfrage: baueWelt(t, { ...antworten, sonst: baueAbfrage() }).abfrage, oeffneDatenbank: gestellterBestand(), fuehreAus, ...optionen }), grund);
     assert.deepEqual(k6, []);
   });
 }

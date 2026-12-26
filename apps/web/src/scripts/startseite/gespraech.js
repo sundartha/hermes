@@ -94,5 +94,5 @@ export function starteGespraech({ verbunden, modus, satz, ende, fehler }) {
 
   const nachDerRueckgabe = Promise.resolve();
   nachDerRueckgabe.then(verbinde).catch(() => beende(() => fehler(navigator.onLine ? "ruf.nichtErreichbar" : "ruf.keinNetz")));
-  return () => beende();
+  return { beende: () => beende(), schalteStumm: (stumm) => leitung?.setMicMuted(stumm) };
 }

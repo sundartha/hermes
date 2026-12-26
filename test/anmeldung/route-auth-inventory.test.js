@@ -420,6 +420,7 @@ test("Routen-Inventar: die echte App gibt /intern/status Konfiguration und Speic
   assert.deepEqual(ohneGrenzwerte(await mitSchluessel.json()), {
     datenbank: true,
     commit: config.server.deployedCommit,
+    instanz: config.telemetry.telemetryInstanceId,
     telnyxSignaturSchluessel: "fehlt",
     webhooksAbgewiesen: 0,
     anrufeUeberHoechstdauer: 0,

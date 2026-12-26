@@ -4,11 +4,13 @@ import { register } from "node:module";
 import { test } from "node:test";
 
 import { ersterEngpass, GRENZEN } from "../../scripts/last/engpass.mjs";
-import { fuehreStagingLastlaufAus, meldeLauf } from "../../scripts/last/staging.mjs";
+import { meldeLauf } from "../../scripts/last/staging.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { gestellterBestand } from "./bestand-welt.js";
 import { baueErsatz } from "./ersatz-attrappe.js";
+import { fuehreMitRenderAus } from "./staging-lauf.js";
+import { statusAntwort } from "./staging-soll.js";
 import { COMMIT, ERSATZ, messwertAntwort, UMGEBUNG as ZUGAENGE } from "./staging-zugaenge.js";
 
 const STAGING = readFileSync(new URL("../../.github/workflows/staging.yml", import.meta.url), "utf8");
@@ -107,7 +109,7 @@ for (const [rate, erwartet] of STUFEN_PROFILE) {
 
 async function laufeOhneAbbruch(optionen) {
   try {
-    return await fuehreStagingLastlaufAus(optionen);
+    return await fuehreMitRenderAus(optionen);
   } catch (fehler) {
     return assert.fail(`der Stresslauf mit Ersatz-Werten startet k6, brach aber ab: ${fehler.message}`);
   }
@@ -155,7 +157,7 @@ function aufbau({ ergebnisJeStufe = () => ergebnis(), metrik = () => RUHIG, k6Da
     if (adresse.origin === ERSATZ) return ersatz.abfrage(url, optionen);
     if (adresse.pathname === "/healthz") return new Response(JSON.stringify({ commit: COMMIT }), { status: HTTP_OK });
     if (adresse.pathname === "/auth/login") return new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?state=s` } });
-    return new Response("{}", { status: HTTP_OK, headers: { "x-hermes-anrufe": "attrappe" } });
+    return statusAntwort();
   };
   const fuehreAus = async (befehl, konfiguration) => {
     stand.k6.push(konfiguration);
@@ -551,7 +553,7 @@ test("A5 A6 Abbruch: ohne Metrik-Zugang bricht der Stresslauf vor dem ersten Req
   for (const name of ["STAGING_METRIK_URL", "STAGING_METRIK_TOKEN"]) {
     const { stand, optionen } = aufbau({ ergebnisJeStufe: () => ergebnis() });
     const umgebung = { ...UMGEBUNG, [name]: " " };
-    await assert.rejects(fuehreStagingLastlaufAus({ ...optionen, umgebung }), new RegExp(`Staging-Lastlauf abgebrochen: .*\\b${name}(?![A-Z])`));
+    await assert.rejects(fuehreMitRenderAus({ ...optionen, umgebung }), new RegExp(`Staging-Lastlauf abgebrochen: .*\\b${name}(?![A-Z])`));
     assert.deepEqual(stand.urls, []);
     assert.deepEqual(stand.k6, []);
   }
@@ -560,7 +562,7 @@ test("A5 A6 Abbruch: ohne Metrik-Zugang bricht der Stresslauf vor dem ersten Req
 test("A5 A6 Abbruch: eine unlesbare Metrik-Antwort bricht den Stresslauf ab statt zu raten", async () => {
   const { stand, optionen } = aufbau({ ergebnisJeStufe: () => ergebnis() });
   const abfrage = async (url, kopf) => (new URL(url).origin === UMGEBUNG.STAGING_METRIK_URL ? new Response("{}", { status: HTTP_OK }) : optionen.abfrage(url, kopf));
-  await assert.rejects(fuehreStagingLastlaufAus({ ...optionen, abfrage }), /Staging-Lastlauf abgebrochen: metrik_unlesbar/);
+  await assert.rejects(fuehreMitRenderAus({ ...optionen, abfrage }), /Staging-Lastlauf abgebrochen: metrik_unlesbar/);
   assert.equal(stand.k6.length, 0, "der Lauf endet, bevor ein Kunde entsteht");
 });
 
@@ -575,7 +577,7 @@ for (const [name, antwort, grund] of METRIK_FEHLER) {
   test(`A5 A6 Abbruch: Metrik ${name} bricht mit ${grund} ab`, async () => {
     const { optionen } = aufbau({ ergebnisJeStufe: () => ergebnis() });
     const abfrage = async (url, kopf) => (new URL(url).origin === UMGEBUNG.STAGING_METRIK_URL ? antwort() : optionen.abfrage(url, kopf));
-    await assert.rejects(fuehreStagingLastlaufAus({ ...optionen, abfrage }), new RegExp(`Staging-Lastlauf abgebrochen: ${grund}`));
+    await assert.rejects(fuehreMitRenderAus({ ...optionen, abfrage }), new RegExp(`Staging-Lastlauf abgebrochen: ${grund}`));
   });
 }
 
@@ -696,7 +698,7 @@ for (const [name, fehler, code] of FEHLERCODES) {
   test(`Stresslauf: scheitert die Messwert-Abfrage, weil ${name}, nennt der Abbruch nur Grund und Fehlercode ${code}`, async () => {
     const { optionen } = aufbau({ ergebnisJeStufe: () => ergebnis() });
     const abfrage = async (url, kopf) => (new URL(url).origin === UMGEBUNG.STAGING_METRIK_URL ? Promise.reject(fehler()) : optionen.abfrage(url, kopf));
-    await assert.rejects(fuehreStagingLastlaufAus({ ...optionen, abfrage }), ({ message }) => {
+    await assert.rejects(fuehreMitRenderAus({ ...optionen, abfrage }), ({ message }) => {
       assert.match(message, new RegExp(`^Staging-Lastlauf abgebrochen: metrik_nicht_erreichbar\\b.*\\b${code}\\b`));
       for (const geheim of [UMGEBUNG.STAGING_METRIK_URL, "authorization", UMGEBUNG.STAGING_METRIK_TOKEN]) assert.ok(!message.includes(geheim), `${geheim} steht in: ${message}`);
       return true;
@@ -718,7 +720,7 @@ for (const [name, fehler, code] of FEHLERCODES) {
 for (const adresse of ["https://hermes.sundartha.com", "https://vodafone-agent.onrender.com", "http://127.0.0.1:3999"]) {
   test(`SG-30 A8 Art stress bricht gegen ${adresse} vor dem ersten Request ab`, async () => {
     const { stand, optionen } = aufbau({ ergebnisJeStufe: () => ergebnis() });
-    await assert.rejects(fuehreStagingLastlaufAus({ ...optionen, adresse }), /Lastlauf abgebrochen: ziel_nicht_erlaubt/);
+    await assert.rejects(fuehreMitRenderAus({ ...optionen, adresse }), /Lastlauf abgebrochen: ziel_nicht_erlaubt/);
     assert.deepEqual(stand.urls, []);
     assert.deepEqual(stand.vorabFragen, []);
     assert.deepEqual(stand.k6, []);

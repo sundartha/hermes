@@ -48,20 +48,40 @@ let instanzZaehler = 0;
 const mitPinnung = (env, mandantGepinnt = true) =>
   mandantGepinnt ? env : { ELEVENLABS_INBOUND_TENANT_IDS: "", ...env };
 
-export const AENDERUNG_KANAL = "hermes_test_aenderung";
-const AENDERUNG_TRIGGER_SQL = `CREATE OR REPLACE FUNCTION ${AENDERUNG_KANAL}() RETURNS trigger LANGUAGE plpgsql AS $f$
-  BEGIN PERFORM pg_notify('${AENDERUNG_KANAL}', TG_TABLE_NAME); RETURN NULL; END $f$;
-DO $d$ DECLARE tabelle text; BEGIN
+const AENDERUNG_KANAL = "hermes_test_aenderung";
+const AENDERUNG_FUNKTION_SQL = `CREATE OR REPLACE FUNCTION ${AENDERUNG_KANAL}() RETURNS trigger LANGUAGE plpgsql AS $f$
+  BEGIN PERFORM pg_notify('${AENDERUNG_KANAL}', TG_TABLE_NAME); RETURN NULL; END $f$`;
+
+const jeTabelleEineTransaktion = (befehle) => `DO $d$ DECLARE tabelle text; BEGIN
   FOR tabelle IN SELECT tablename FROM pg_tables WHERE schemaname = current_schema() LOOP
-    EXECUTE format('CREATE OR REPLACE TRIGGER ${AENDERUNG_KANAL}_zeile AFTER INSERT OR UPDATE OR DELETE ON %I
-      FOR EACH ROW EXECUTE FUNCTION ${AENDERUNG_KANAL}()', tabelle);
-    EXECUTE format('CREATE OR REPLACE TRIGGER ${AENDERUNG_KANAL}_leeren AFTER TRUNCATE ON %I
-      FOR EACH STATEMENT EXECUTE FUNCTION ${AENDERUNG_KANAL}()', tabelle);
+    ${befehle.map((befehl) => `EXECUTE format('${befehl}', tabelle);`).join("\n    ")}
+    COMMIT;
   END LOOP; END $d$`;
+
+const AENDERUNG_TRIGGER_SQL = jeTabelleEineTransaktion([
+  `CREATE OR REPLACE TRIGGER ${AENDERUNG_KANAL}_zeile AFTER INSERT OR UPDATE OR DELETE ON %I
+      FOR EACH ROW EXECUTE FUNCTION ${AENDERUNG_KANAL}()`,
+  `CREATE OR REPLACE TRIGGER ${AENDERUNG_KANAL}_leeren AFTER TRUNCATE ON %I
+      FOR EACH STATEMENT EXECUTE FUNCTION ${AENDERUNG_KANAL}()`,
+]);
+const AENDERUNG_TRIGGER_WEG_SQL = jeTabelleEineTransaktion([
+  `DROP TRIGGER IF EXISTS ${AENDERUNG_KANAL}_zeile ON %I`,
+  `DROP TRIGGER IF EXISTS ${AENDERUNG_KANAL}_leeren ON %I`,
+]);
+
+export async function entfernePostgresAenderungen(adresse) {
+  await mitVerbindung(adminAdresse(adresse), async (verwaltung) => {
+    await verwaltung.query(AENDERUNG_TRIGGER_WEG_SQL);
+    await verwaltung.query(`DROP FUNCTION ${AENDERUNG_KANAL}()`);
+  });
+}
 
 export async function postgresAenderungen(t, adresse) {
   const ziel = adminAdresse(adresse);
-  await mitVerbindung(ziel, (verwaltung) => verwaltung.query(AENDERUNG_TRIGGER_SQL));
+  await mitVerbindung(ziel, async (verwaltung) => {
+    await verwaltung.query(AENDERUNG_FUNKTION_SQL);
+    await verwaltung.query(AENDERUNG_TRIGGER_SQL);
+  });
   const quelle = new EventEmitter();
   const hoerer = new pg.Client({ connectionString: ziel });
   const zustand = { offen: true };

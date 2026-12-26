@@ -145,7 +145,7 @@ async function repeatWhileHeld(key) {
 
 function keyboardTests(inTab) {
   for (const { name, key, click } of WAYS_TO_ANSWER) {
-    test(`Mit ${name} nimmt man den Anruf an. Der Fokus liegt dann auf „Hang up“, nach dem Auflegen wieder auf „Answer call“, und vorgelesen wird immer nur der Knopf, der gerade gilt`, () =>
+    test(`Mit ${name} nimmt man den Anruf an. Der Fokus liegt dann auf „Hang up“, nach dem Auflegen wieder auf „Answer call“, und vorgelesen werden immer nur die Knöpfe, die gerade gelten`, () =>
       inTab(LAPTOP, async (tab) => {
         const phone = `document.querySelector(${JSON.stringify(PHONE_UNDER_TEST)})`;
         await openRingingPhone(tab);
@@ -157,7 +157,7 @@ function keyboardTests(inTab) {
         await waitForState(tab, "listening");
         await waitForFocus(tab, WORDS.en.hangUp);
         await tab.settle();
-        assert.deepEqual(buttonNames(await tab.readAloud(phone)), [WORDS.en.hangUp], "Vorgelesene Knöpfe im Gespräch");
+        assert.deepEqual(buttonNames(await tab.readAloud(phone)).sort(), [WORDS.en.hangUp, WORDS.en.mute], "Vorgelesene Knöpfe im Gespräch");
         if (key) {
           const { focused, resting } = await ask(tab, "looksOfFocusedButton()");
           assert.notEqual(focused, resting, "„Hang up“ zeigt den Fokus nicht");
@@ -229,19 +229,19 @@ function readableTests(inTab) {
   }
 
   for (const size of SIZES) {
-    test(`${size.width}×${size.height}: im Gespräch sind Zeit, Stand, Hermes' Satz und „Hang up“ auf Englisch und Deutsch vollständig lesbar, ebenso der Satz nach einem Abriss`, () =>
+    test(`${size.width}×${size.height}: im Gespräch sind Zeit, Stand, Hermes' Satz, „Mute“ und „Hang up“ auf Englisch und Deutsch vollständig lesbar, ebenso der Satz nach einem Abriss`, () =>
       inTab({ ...size, reducedMotion: true }, async (tab) => {
         await openRingingPhone(tab);
         for (const lang of ["en", "de"]) {
           const where = `${size.width}×${size.height}, ${lang}`;
-          const { hangUp, speaking, quoted, noCall, dropped } = WORDS[lang];
+          const { hangUp, mute, speaking, quoted, noCall, dropped } = WORDS[lang];
           await chooseLanguage(tab, lang);
           await waitUntilRinging(tab, lang);
           await answerAtOnce(tab, lang);
           await waitForState(tab, "listening", lang);
           await hermes(tab, says(SENTENCE[lang]));
           await waitForText(tab, SENTENCE[lang]);
-          await assertTextsReadable(tab, [speaking, quoted(SENTENCE[lang]), hangUp], where);
+          await assertTextsReadable(tab, [speaking, quoted(SENTENCE[lang]), mute, hangUp], where);
           await hermes(tab, DROPS);
           await waitForText(tab, dropped);
           await assertTextsReadable(tab, [noCall, dropped, hangUp], where);
