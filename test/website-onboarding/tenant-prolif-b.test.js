@@ -325,7 +325,10 @@ const KENNUNG = /^[a-z0-9_]+$/;
 const ONBOARD_FEHLERTABELLE = [
   ["tenantId fehlt", { body: {} }, HTTP_BAD_REQUEST, "invalid_tenant_id"],
   ["tenantId mit Leerzeichen", { body: { tenantId: "t mit leer" } }, HTTP_BAD_REQUEST, "invalid_tenant_id"],
+  ["tenantId leer", { body: { tenantId: "" } }, HTTP_BAD_REQUEST, "invalid_tenant_id"],
+  ["tenantId als Zahl", { body: { tenantId: 42 } }, HTTP_BAD_REQUEST, "invalid_tenant_id"],
   ["idpSubject leer", { body: { tenantId: "t_tabelle", idpSubject: "" } }, HTTP_BAD_REQUEST, "invalid_idp_subject"],
+  ["idpSubject als Zahl", { body: { tenantId: "t_tabelle", idpSubject: 42 } }, HTTP_BAD_REQUEST, "invalid_idp_subject"],
   [
     "privateNumber keine Nummer",
     { body: { tenantId: "t_tabelle_pn", privateNumber: "not-a-number" } },
@@ -393,15 +396,18 @@ async function onboardTabellenApp({ store, nummern = {}, warteschlangeKaputt = f
   return { senden, close: app.close };
 }
 
-test("Fehlertabelle POST /api/onboard: je Fall Status wie heute und eine Kennung in error", async () => {
+test("Fehlertabelle POST /api/onboard: je Fall Status wie heute und eine Kennung in error, eine ungueltige Eingabe legt weder Tenant noch Nummer an", async () => {
   for (const [fall, { body, ...umgebung }, status, kennung] of ONBOARD_FEHLERTABELLE) {
-    const { store } = await makePgTestStore();
+    const { store, runner } = await makePgTestStore();
+    const bestandVorher = bestandAus(await bestandVon(store));
     const app = await onboardTabellenApp({ store, ...umgebung });
     try {
       const antwort = await app.senden("/api/onboard", body);
       assert.equal(antwort.status, status, `${fall}: Status wie heute`);
       assert.deepEqual(antwort.body, { error: kennung }, `${fall}: error ist die Kennung ${kennung}`);
       assert.match(antwort.body.error, KENNUNG, `${fall}: error ist eine Kennung`);
+      if (status === HTTP_BAD_REQUEST)
+        assert.deepEqual(bestandAus(await frischGeladen(store, runner)), bestandVorher, `${fall}: Tenants und Nummern unveraendert`);
     } finally {
       await app.close();
     }

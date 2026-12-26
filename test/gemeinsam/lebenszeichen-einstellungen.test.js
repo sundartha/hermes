@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
 import { starteAnbieterServer } from "./anbieter-attrappe.mjs";
+import { abrufMitFrist } from "./antwortfrist.mjs";
 
 const ADRESSE = "HERZSCHLAG_URL";
 const TAKT = "HERZSCHLAG_TAKT_MS";
@@ -15,13 +16,7 @@ const ZAHL_EINSTELLUNGEN = [
   { variable: FRIST, schluessel: "herzschlagFristMs", standard: 5_000, untergrenze: 10, obergrenze: 60_000 },
 ];
 
-const UNGUELTIGE_WERTE = ["0", "-1", "keine-zahl"];
 const BEISPIEL_ADRESSE = "https://herzschlag.example.test/api/v1/heartbeat/probe";
-
-const TAKT_VERWEIGERT_NICHT =
-  "Lebenszeichen-Einstellungen: ungültiger HERZSCHLAG_TAKT_MS verweigert den Start nicht";
-const VERZUG_ODER_FRIST_VERWEIGERT_NICHT =
-  "Lebenszeichen-Einstellungen: ungültige Verzugsgrenze oder Frist verweigert den Start nicht";
 
 async function konfigurationBei(umgebung, laden) {
   const gesichert = ALLE_VARIABLEN.map((name) => [name, process.env[name]]);
@@ -42,14 +37,6 @@ function befundeZu(befunde, variable) {
   return befunde.filter((befund) => befund.includes(variable));
 }
 
-async function startVersuch(umgebung) {
-  try {
-    return await starteHermesAufPgliteBisAbbruch({ env: umgebung });
-  } catch (fehler) {
-    return { code: null, output: fehler.message };
-  }
-}
-
 function umgebungAusWerten(wertVon) {
   return Object.fromEntries(ZAHL_EINSTELLUNGEN.map((zeile) => [zeile.variable, String(wertVon(zeile))]));
 }
@@ -66,7 +53,7 @@ const UNGUELTIGE_KONFIGURATIONEN = [
   },
 ];
 
-const GUELTIGE_STARTS = [
+const GUELTIGE_KONFIGURATIONEN = [
   {
     beschreibung: "Standardwerte",
     umgebung: {},
@@ -87,21 +74,22 @@ const GUELTIGE_STARTS = [
   },
 ];
 
-test("Lebenszeichen: ein ungültiger Takt verweigert den Start und nennt die Variable", async () => {
-  for (const wert of UNGUELTIGE_WERTE) {
-    const { code, output } = await startVersuch({ [TAKT]: wert });
-    assert.equal(code, 1, TAKT_VERWEIGERT_NICHT);
-    assert.ok(output.includes(TAKT), `${TAKT}=${wert}: Meldung nennt die Variable nicht:\n${output}`);
-  }
-});
-
-test("Lebenszeichen: eine ungültige Verzugsgrenze oder Frist verweigert den Start und nennt die Variable", async () => {
-  for (const wert of UNGUELTIGE_WERTE) {
-    const { code, output } = await startVersuch({ [VERZUG]: wert, [FRIST]: wert });
-    assert.equal(code, 1, VERZUG_ODER_FRIST_VERWEIGERT_NICHT);
-    for (const variable of [VERZUG, FRIST]) {
-      assert.ok(output.includes(variable), `${variable}=${wert}: Meldung nennt die Variable nicht:\n${output}`);
+test("Lebenszeichen: ungültige Werte verweigern den Start, die Ausgabe nennt jede Variable, und nichts geht an die Adresse", async () => {
+  const empfaenger = await starteAnbieterServer(({ res, vermerke }) => {
+    vermerke("meldung");
+    res.end();
+  });
+  try {
+    const { code, output } = await starteHermesAufPgliteBisAbbruch({
+      env: { [TAKT]: "0", [VERZUG]: "-1", [FRIST]: "keine-zahl", [ADRESSE]: empfaenger.url },
+    });
+    assert.equal(code, 1, `erwartet Exit 1, Ausgabe:\n${output}`);
+    for (const { variable } of ZAHL_EINSTELLUNGEN) {
+      assert.ok(output.includes(variable), `die Ausgabe nennt ${variable} nicht:\n${output}`);
     }
+    assert.deepEqual(empfaenger.anfragen, [], "Meldung trotz verweigertem Start");
+  } finally {
+    await empfaenger.close();
   }
 });
 
@@ -114,15 +102,13 @@ test("Lebenszeichen: 0, negativ, keine Zahl und knapp unter der Untergrenze erge
   }
 });
 
-test("Lebenszeichen: Standardwerte und Werte an den Grenzen starten den Dienst mit genau diesen Werten", async () => {
-  for (const { beschreibung, umgebung, erwartet, laden } of GUELTIGE_STARTS) {
+test("Lebenszeichen: Standardwerte und Werte an den Grenzen gelten unverändert und ohne Befund", async () => {
+  for (const { beschreibung, umgebung, erwartet, laden } of GUELTIGE_KONFIGURATIONEN) {
     const { server, befunde } = await konfigurationBei(umgebung, laden);
     for (const zeile of ZAHL_EINSTELLUNGEN) {
       assert.equal(server[zeile.schluessel], erwartet(zeile), `${beschreibung}: ${zeile.variable}`);
       assert.deepEqual(befundeZu(befunde, zeile.variable), [], `${beschreibung}: ${zeile.variable}`);
     }
-    const dienst = await starteHermesAufPglite({ env: umgebung });
-    await dienst.stop();
   }
 });
 
@@ -148,19 +134,11 @@ test("Lebenszeichen: die Adresse kommt unverändert in die Einstellung, ohne Wer
   assert.equal(ohneAdresse.server.herzschlagUrl, "");
 });
 
-test("[NIE2] ein ungültiger Takt verweigert den Start, nennt die Variable und meldet nichts an die Adresse", async () => {
-  const empfaenger = await starteAnbieterServer(({ res, vermerke }) => {
-    vermerke("meldung");
-    res.end();
-  });
+test("Lebenszeichen: Hermes startet mit den kleinsten erlaubten Werten", async () => {
+  const srv = await starteHermesAufPglite({ env: umgebungAusWerten(({ untergrenze }) => untergrenze) });
   try {
-    for (const wert of UNGUELTIGE_WERTE) {
-      const { code, output } = await startVersuch({ [TAKT]: wert, [ADRESSE]: empfaenger.url });
-      assert.equal(code, 1, `${TAKT}=${wert}: der Dienst lief weiter statt abzubrechen:\n${output}`);
-      assert.ok(output.includes(TAKT), `${TAKT}=${wert}: Meldung nennt die Variable nicht:\n${output}`);
-      assert.deepEqual(empfaenger.anfragen, [], `${TAKT}=${wert}: Meldung trotz verweigertem Start`);
-    }
+    assert.equal((await abrufMitFrist(`${srv.localUrl}/healthz`)).status, 200);
   } finally {
-    await empfaenger.close();
+    await srv.stop();
   }
 });

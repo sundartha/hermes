@@ -6,8 +6,10 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { EREIGNISSE, GRUEN, ROT, bashSchritt, laeuft, runnerUmgebung, workflow } from "../helpers/workflow-ausdruck.js";
+
 const MEDIAN = fileURLToPath(new URL("../../scripts/last/median.mjs", import.meta.url));
-const CI = new URL("../../.github/workflows/ci.yml", import.meta.url);
+const WURZEL = fileURLToPath(new URL("../..", import.meta.url));
 
 const laden = () => import("../../scripts/last/median.mjs");
 const logMit = (quote, vorher = "") =>
@@ -61,17 +63,50 @@ test("Lastlauf-Median: Ausgabezeile nennt Anzahl und Median, bei fehlenden Werte
   }
 });
 
-test("Lastlauf-Median: ci.yml ruft die Auswertung in einem Schritt auf, der den Job nie rot macht", async () => {
-  const { readFileSync } = await import("node:fs");
-  const ci = readFileSync(CI, "utf8");
-  const job = ci.slice(ci.indexOf("\n  lastlauf:\n"), ci.indexOf("\n  widget-browser:\n"));
-  const schritt = job.slice(job.indexOf("- name: Median"), job.indexOf("- name: Rotprobe"));
-  assert.ok(schritt.length > 0, "Schritt Median fehlt");
-  assert.match(schritt, /continue-on-error: true/);
-  assert.match(schritt, /if: \$\{\{ !cancelled\(\) && github\.event_name == 'merge_group' \}\}/);
-  assert.match(schritt, /event=merge_group/);
-  assert.match(schritt, /per_page=20/);
-  assert.match(schritt, /node scripts\/last\/median\.mjs/);
-  assert.match(job, /permissions:\n {6}contents: read\n {6}actions: read/);
-  assert.ok(job.indexOf("scripts/last/lauf.mjs k6") < job.indexOf("- name: Median"));
+const LASTLAUF_JOB = workflow("ci.yml").jobs.lastlauf;
+
+function medianSchritt() {
+  const schritt = LASTLAUF_JOB.steps.find((eintrag) => /scripts\/last\/median\.mjs/.test(eintrag.run ?? ""));
+  assert.ok(schritt, "Im Job Lastlauf ruft kein Schritt scripts/last/median.mjs auf");
+  return schritt;
+}
+
+async function medianSchrittMitGh(ghSkript) {
+  const ordner = await mkdtemp(join(tmpdir(), "hermes-median-gh-"));
+  try {
+    await writeFile(join(ordner, "gh"), `#!/usr/bin/env bash\n${ghSkript}\n`, { mode: 0o755 });
+    return await bashSchritt(medianSchritt(), { cwd: WURZEL, umgebung: runnerUmgebung({ PATH: `${ordner}:${process.env.PATH}`, GITHUB_REPOSITORY: "o/r" }) });
+  } finally {
+    await rm(ordner, { recursive: true, force: true });
+  }
+}
+
+test("Lastlauf-Median: scheitert der Abruf der letzten Läufe, meldet der CI-Schritt das und bleibt grün", async () => {
+  const { status, stdout } = await medianSchrittMitGh("exit 1");
+  assert.equal(status, 0);
+  assert.match(stdout, /^Abruf der letzten Queue-Läufe nicht möglich$/m);
+  assert.doesNotMatch(stdout, /keine Werte/);
+});
+
+test("Lastlauf-Median: der CI-Schritt holt die Logs der letzten Läufe der Merge-Queue und nennt ihren Median", async () => {
+  const logZeile = (quote) => logMit(quote).trim().split("\n").at(-1);
+  const { status, stdout, ausgabe } = await medianSchrittMitGh(`case "$2" in
+*workflows/ci.yml/runs*event=merge_group*) echo 11; echo 12;;
+*runs/11/jobs*) echo 21;;
+*runs/12/jobs*) echo 22;;
+*jobs/21/logs) echo '${logZeile(0.4)}';;
+*jobs/22/logs) echo '${logZeile(0.6)}';;
+*) exit 1;;
+esac`);
+  assert.equal(status, 0, ausgabe);
+  assert.match(stdout, /letzten 2 Queue-Laeufe: 0\.5 %/);
+});
+
+test("Lastlauf-Median: der CI-Schritt läuft auch nach einem roten Lastlauf, darf die Läufe lesen und macht den Job nie rot", () => {
+  const schritt = medianSchritt();
+  const kontext = { github: EREIGNISSE.merge_group, inputs: {} };
+  assert.equal(laeuft(schritt.if, kontext, GRUEN), true, "nach einem grünen Lastlauf");
+  assert.equal(laeuft(schritt.if, kontext, ROT), true, "nach einem roten Lastlauf");
+  assert.equal(LASTLAUF_JOB.permissions.actions, "read", "ohne actions: read scheitert jeder Abruf, und der Schritt bleibt trotzdem grün");
+  assert.equal(schritt["continue-on-error"], true);
 });

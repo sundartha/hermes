@@ -1,5 +1,4 @@
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import { endeZwischenBeginnUndJetzt } from "../begriffe/anrufdauer.ts";
 import { fehlerText } from "../utils/fehler-text.ts";
 import { HTTP_TOO_MANY_REQUESTS } from "../utils/http.ts";
 import { MS_PER_MINUTE } from "../utils/timer.ts";
@@ -67,9 +66,8 @@ export function makeLeitungNachfrage({ store, voiceControl, auflegen }: Abhaengi
     return weg === "texml" ? steuerung.texmlStand(leitung) : steuerung.leitungsstand(leitung);
   }
 
-  async function beende(gefragt: GefragteLeitung, endeUm: string, status: string | undefined): Promise<void> {
-    const { call, leitung, weg, seit } = gefragt;
-    await auflegen.meldeLeitungsende({ leitung, weg, callId: call.id, endeUm: endeZwischenBeginnUndJetzt(seit, endeUm), status });
+  async function beende({ call, leitung, weg }: GefragteLeitung, endeUm: string, status: string | undefined): Promise<void> {
+    await auflegen.meldeLeitungsende({ leitung, weg, callId: call.id, endeUm, status });
   }
 
   async function beendeUndLegeDanachAuf(gefragt: GefragteLeitung, status: string | undefined): Promise<void> {

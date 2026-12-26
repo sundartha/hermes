@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, test } from "node:test";
+import { after, before, test } from "node:test";
 
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
@@ -8,7 +8,7 @@ import { starteHermesAufPgliteMitNutzungsereignissen } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
-import { calleeVon, hebeAb, makeTelnyxSigner, neueAnrufNummer, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
+import { calleeVon, elVon, makeTelnyxSigner, neueAnrufNummer, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 
 const ZEITGRENZE_MS = 120_000;
 const GRENZE = { timeout: ZEITGRENZE_MS };
@@ -16,11 +16,23 @@ const HTTP_OK = 200;
 const MS_JE_SEKUNDE = 1_000;
 const SEKUNDEN_JE_MINUTE = 60;
 const TAKT_DES_FRISTENLAUFS_S = 15;
+const FRISTENLAUF_TAKT_MS = 100;
 const ELEVENLABS_HOECHSTDAUER_S = 7200;
 
-const KUNDE = "t_hoechstdauer_7975";
-const KUNDE_SUB = "sub-hoechstdauer-7975";
-const KUNDENNUMMER = "+4915110007975";
+const kunde = (index) => ({
+  id: `t_hoechstdauer_7975_${index}`,
+  sub: `sub-hoechstdauer-7975-${index}`,
+  nummer: `+491511000797${index}`,
+  ziel: neueAnrufNummer(index),
+});
+const KUNDE_KLINGELN = kunde(1);
+const KUNDE_BUCHUNG = kunde(2);
+const KUNDE_KAPPUNG = kunde(3);
+const KUNDE_RUECKHALT = kunde(4);
+const KUNDE_AUFGEBRAUCHT = kunde(5);
+const KUNDE_EINGEHEND = kunde(6);
+const KUNDEN = [KUNDE_KLINGELN, KUNDE_BUCHUNG, KUNDE_KAPPUNG, KUNDE_RUECKHALT, KUNDE_AUFGEBRAUCHT, KUNDE_EINGEHEND];
+const ZIEL_DES_BETREIBERS = neueAnrufNummer(KUNDEN.length + 1);
 const KONTINGENT_STARTER = 30;
 const GEBUCHT_FUER_DREI_RESTMINUTEN = 27;
 const DREI_RESTMINUTEN = 3;
@@ -34,9 +46,9 @@ const ANRUFER = "+4915199997975";
 const PERIODENBEGINN_2026_01_01_SEKUNDEN = Date.UTC(2026, 0, 1) / MS_JE_SEKUNDE;
 const GEBUCHT_AM_2026_06_01 = "2026-06-01T00:00:00.000Z";
 
-const gebuchteMinuten = (menge) => ({
-  id: `ue_${KUNDE}_vorab`,
-  tenantId: KUNDE,
+const gebuchteMinuten = (tenantId, menge) => ({
+  id: `ue_${tenantId}_vorab`,
+  tenantId,
   callId: null,
   kind: USAGE_EVENT_KIND.VOICE_MINUTE,
   quantity: menge,
@@ -49,44 +61,53 @@ function saat() {
   const stand = seedState({
     tenants: [
       { id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME },
-      {
-        id: KUNDE,
+      ...KUNDEN.map(({ id, sub }) => ({
+        id,
         status: "active",
-        idpSubject: KUNDE_SUB,
+        idpSubject: sub,
         ownerName: "Kunde Hoechstdauer",
         kycLevel: "card",
         stripePlanSlug: "starter",
         stripeCurrentPeriodStart: PERIODENBEGINN_2026_01_01_SEKUNDEN,
-      },
+      })),
     ],
     numbers: [
-      vorspannSeedNummer({ tenantId: KUNDE, nummer: KUNDENNUMMER, id: "num_kunde_7975" }),
+      ...KUNDEN.map(({ id, nummer }) => vorspannSeedNummer({ tenantId: id, nummer })),
       vorspannSeedNummer({ tenantId: BOOTSTRAP_TENANT_ID, nummer: OWNER_TEST_NUMBER.e164, id: "num_owner_7975" }),
     ],
-    profiles: { [KUNDE]: { maxCallsPerHour: null } },
+    profiles: Object.fromEntries(KUNDEN.map(({ id }) => [id, { maxCallsPerHour: null }])),
   });
-  stand.usageEvents = [gebuchteMinuten(GEBUCHT_FUER_DREI_RESTMINUTEN)];
+  stand.usageEvents = KUNDEN.map(({ id }) => gebuchteMinuten(id, GEBUCHT_FUER_DREI_RESTMINUTEN));
   return stand;
 }
 
 const umgebung = {};
 
-beforeEach(async () => {
+let vorgestelltMs = 0;
+async function zeitVergeht(ms) {
+  await uhrVorstellen(umgebung.srv, ms);
+  vorgestelltMs += ms;
+}
+const hermesZeitS = () => String(nowSeconds() + vorgestelltMs / MS_JE_SEKUNDE);
+
+before(async () => {
   umgebung.attrappe = await starteAttrappe();
   umgebung.signer = makeTelnyxSigner();
   const env = {
     ...vorspannUmgebung({ attrappe: umgebung.attrappe, signer: umgebung.signer, publicUrl: "https://agent.test", kennung: "7975-h3" }),
-    ...vorspannMandantenUmgebung([KUNDE, BOOTSTRAP_TENANT_ID]),
+    ...vorspannMandantenUmgebung([...KUNDEN.map(({ id }) => id), BOOTSTRAP_TENANT_ID]),
     MULTI_TENANT: "true",
     MINUTEN_STARTER: String(KONTINGENT_STARTER),
+    FRISTEN_TAKT_MS: String(FRISTENLAUF_TAKT_MS),
   };
   umgebung.srv = await starteHermesAufPgliteMitNutzungsereignissen({ env, seed: saat() });
-  await umgebung.srv.sql("UPDATE tenant SET abo_zustand = $2 WHERE id = $1", [KUNDE, "aktiv"]);
+  await umgebung.srv.sql("UPDATE tenant SET abo_zustand = 'aktiv' WHERE id = ANY($1)", [KUNDEN.map(({ id }) => id)]);
+  await uhrAnhalten(umgebung.srv);
 }, GRENZE);
 
-afterEach(async () => {
-  await umgebung.srv.stop();
-  await umgebung.attrappe.close();
+after(async () => {
+  await umgebung.srv?.stop();
+  await umgebung.attrappe?.close();
 }, GRENZE);
 
 const ANRUFZEILE_SQL = `SELECT c.status, c.answered_at, c.max_duration_s, f.faellig_um AS hoechstdauer_um
@@ -121,7 +142,8 @@ const angenommen = (t, callId) =>
 const abgehobenUnd = (t, callId) =>
   umgebung.srv.warteBis(t, async () => {
     const zeile = await anrufzeile(callId);
-    return zeile?.answered_at && zeile.max_duration_s && zeile.hoechstdauer_um ? zeile : null;
+    assert.equal(zeile?.status, "active", "nach dem Abheben laeuft das Gespraech, Hermes legt nicht auf");
+    return zeile.answered_at && zeile.max_duration_s && zeile.hoechstdauer_um ? zeile : null;
   });
 
 const agentAngewaehlt = (t, callId) =>
@@ -142,71 +164,98 @@ function pruefeFristAbAbheben(zeile, dauerS) {
   );
 }
 
-async function kundeRuftAus() {
+function sendeSigniert(pfad, typ, koerper) {
+  const zeit = hermesZeitS();
+  return abrufMitFrist(`${umgebung.srv.localUrl}${pfad}`, {
+    method: "POST",
+    headers: { "content-type": typ, "telnyx-timestamp": zeit, "telnyx-signature-ed25519": umgebung.signer.sign(zeit, koerper) },
+    body: koerper,
+  });
+}
+
+const sendeFormular = (pfad, felder) => sendeSigniert(pfad, "application/x-www-form-urlencoded", new URLSearchParams(felder).toString());
+
+let ereignisZaehler = 0;
+async function telnyxEreignis(callId, typ, { bein = calleeVon(callId), ...angaben } = {}) {
+  const roh = JSON.stringify({ data: { id: `evt-7975-h3-${(ereignisZaehler += 1)}`, event_type: typ, payload: { call_control_id: bein, ...angaben } } });
+  const antwort = await sendeSigniert(`/voice/vorspann?callId=${callId}`, "application/json", roh);
+  assert.equal(antwort.status, HTTP_OK, `Hermes nimmt ${typ} an`);
+}
+
+const aktionenAn = (bein, aktion) => umgebung.attrappe.pfade.filter((pfad) => pfad === `/v2/calls/${bein}/actions/${aktion}`);
+const aktionenAm = (callId, aktion) => aktionenAn(calleeVon(callId), aktion);
+
+const leitungFrei = (t, callId) =>
+  umgebung.srv.warteBis(t, async () => {
+    const { rows } = await umgebung.srv.sql("SELECT 1 FROM leitungsplatz WHERE call_id = $1", [callId]);
+    return rows.length === 0;
+  });
+
+async function beideLeitungenAuflegen(t, callId) {
+  await telnyxEreignis(callId, "call.hangup");
+  if (umgebung.attrappe.waehlbefehle.includes(`vorspann-${callId}-el`)) {
+    await umgebung.srv.warteBis(t, () => aktionenAn(elVon(callId), "hangup").length > 0);
+    await telnyxEreignis(callId, "call.hangup", { bein: elVon(callId) });
+  }
+  await leitungFrei(t, callId);
+}
+
+async function ruftAus(t, to, { kopf = {}, ...angaben } = {}) {
   const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls`, {
     method: "POST",
-    headers: { "content-type": "application/json", "X-Internal-Identity": KUNDE_SUB },
+    headers: { "content-type": "application/json", ...kopf },
     body: JSON.stringify({
-      to: neueAnrufNummer(1),
+      to,
       objective: "Termin am Donnerstag vereinbaren",
       opening_sentence: "Es geht um Folgendes: Termin am Donnerstag vereinbaren.",
-      language: "de",
+      ...angaben,
     }),
   });
   const text = await antwort.text();
-  assert.equal(antwort.status, HTTP_OK, `Vorbedingung: der Kunde mit 3 Restminuten darf waehlen: ${text}`);
-  return JSON.parse(text).callId;
+  assert.equal(antwort.status, HTTP_OK, `Vorbedingung: der Anruf wird gewaehlt: ${text}`);
+  const { callId } = JSON.parse(text);
+  t.after(() => beideLeitungenAuflegen(t, callId));
+  return callId;
 }
 
-async function betreiberRuftAus() {
-  const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      to: neueAnrufNummer(2),
-      objective: "Termin am Donnerstag vereinbaren",
-      opening_sentence: "Es geht um Folgendes: Termin am Donnerstag vereinbaren.",
-    }),
+const kundeRuftAus = (t, { sub, ziel }) => ruftAus(t, ziel, { kopf: { "X-Internal-Identity": sub }, language: "de" });
+const betreiberRuftAus = (t) => ruftAus(t, ZIEL_DES_BETREIBERS);
+
+async function angerufenerHebtAb(t, callId) {
+  await telnyxEreignis(callId, "call.answered");
+  const zeile = await abgehobenUnd(t, callId);
+  await agentAngewaehlt(t, callId);
+  return zeile;
+}
+
+async function gespraechBeginnt(t, callId) {
+  const zeile = await angerufenerHebtAb(t, callId);
+  await telnyxEreignis(callId, "call.playback.ended", { status: "completed" });
+  await telnyxEreignis(callId, "call.answered", { bein: elVon(callId) });
+  await umgebung.srv.warteBis(t, async () => {
+    const { rows } = await umgebung.srv.sql("SELECT bridged_at FROM call WHERE id = $1", [callId]);
+    return rows[0].bridged_at;
   });
-  const text = await antwort.text();
-  assert.equal(antwort.status, HTTP_OK, `Vorbedingung: der Betreiber darf waehlen: ${text}`);
-  return JSON.parse(text).callId;
+  return zeile;
 }
 
-function ruftAn(to) {
-  const body = new URLSearchParams({ CallSid: `CA-7975-${to.slice(-4)}`, From: ANRUFER, To: to }).toString();
-  const zeit = String(nowSeconds());
-  return abrufMitFrist(`${umgebung.srv.localUrl}/voice/incoming`, {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded", "telnyx-timestamp": zeit, "telnyx-signature-ed25519": umgebung.signer.sign(zeit, body) },
-    body,
-  });
-}
-
-async function eingehenderAnruf(to) {
-  const antwort = await ruftAn(to);
+async function eingehenderAnruf(t, to) {
+  const CallSid = `CA-7975-${to.slice(-4)}`;
+  const antwort = await sendeFormular("/voice/incoming", { CallSid, From: ANRUFER, To: to });
   assert.equal(antwort.status, HTTP_OK);
   const texml = await antwort.text();
   assert.match(texml, /<Dial\b/, `Vorbedingung: der Anruf wird angenommen: ${texml}`);
   const { rows } = await umgebung.srv.sql("SELECT id FROM call WHERE direction = 'inbound' AND to_e164 = $1", [to]);
   assert.equal(rows.length, 1, "Vorbedingung: genau ein eingehender Anruf angelegt");
-  return rows[0].id;
-}
-
-let ereignisZaehler = 0;
-function telnyxEreignis(callId, typ) {
-  const roh = JSON.stringify({ data: { id: `evt-7975-h3-${(ereignisZaehler += 1)}`, event_type: typ, payload: { call_control_id: calleeVon(callId) } } });
-  const zeit = String(nowSeconds());
-  return abrufMitFrist(`${umgebung.srv.localUrl}/voice/vorspann?callId=${callId}`, {
-    method: "POST",
-    headers: { "content-type": "application/json", "telnyx-timestamp": zeit, "telnyx-signature-ed25519": umgebung.signer.sign(zeit, roh) },
-    body: roh,
+  const [{ id: callId }] = rows;
+  t.after(async () => {
+    assert.equal((await sendeFormular(`/voice/status?callId=${callId}`, { CallSid, CallStatus: "completed" })).status, HTTP_OK);
+    await leitungFrei(t, callId);
   });
+  return callId;
 }
 
 const abstandMs = (spaeter, frueher) => Date.parse(new Date(spaeter).toISOString()) - Date.parse(new Date(frueher).toISOString());
-
-const aktionenAm = (callId, aktion) => umgebung.attrappe.pfade.filter((pfad) => pfad === `/v2/calls/${calleeVon(callId)}/actions/${aktion}`);
 
 const BUCHUNG_SQL = "SELECT quantity, occurred_at FROM usage_event WHERE call_id = $1 AND kind = $2";
 
@@ -216,18 +265,19 @@ async function buchungenVon(callId) {
 }
 
 const LAUFENDER_ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, answered_at, max_duration_s)
-  VALUES ($1, $2, $3, 'inbound', 'active', now() - make_interval(secs => $4), now() - make_interval(secs => $4), $5)`;
+  VALUES ($1, $2, $3, 'inbound', 'active', $4, $4, $5)`;
 
-const anrufLaeuftInAnderemProzess = (seitSekunden) =>
-  umgebung.srv.sql(LAUFENDER_ANRUF_SQL, ["call_laufend_7975_h3", KUNDE, "token-laufend-7975-h3", seitSekunden, DREI_RESTMINUTEN * SEKUNDEN_JE_MINUTE]);
+async function anrufLaeuftInAnderemProzess(t, { tenantId, abgehobenUm }) {
+  const id = "call_laufend_7975_h3";
+  await umgebung.srv.sql(LAUFENDER_ANRUF_SQL, [id, tenantId, "token-laufend-7975-h3", abgehobenUm, DREI_RESTMINUTEN * SEKUNDEN_JE_MINUTE]);
+  t.after(() => umgebung.srv.sql("UPDATE call SET status = 'completed', ended_at = $2 WHERE id = $1", [id, abgehobenUm]));
+}
 
 test("Ausgehend, 3 Restminuten: 40 s Klingeln, erst call.answered setzt maxDurationS = 180 und die Frist ab dem Abheben", GRENZE, async (t) => {
-  await uhrAnhalten(umgebung.srv);
-  const callId = await kundeRuftAus();
+  const callId = await kundeRuftAus(t, KUNDE_KLINGELN);
   const gewaehltUm = await waehlzeit(callId);
-  await uhrVorstellen(umgebung.srv, KLINGELZEIT_S * MS_JE_SEKUNDE);
-  assert.equal((await hebeAb(umgebung.srv, umgebung.signer, callId)).status, HTTP_OK);
-  const zeile = await abgehobenUnd(t, callId);
+  await zeitVergeht(KLINGELZEIT_S * MS_JE_SEKUNDE);
+  const zeile = await angerufenerHebtAb(t, callId);
 
   assert.equal(abstandMs(zeile.answered_at, gewaehltUm), KLINGELZEIT_S * MS_JE_SEKUNDE, "answeredAt ist der Zeitpunkt von call.answered nach Hermes' Uhr, 40 s nach dem Waehlen");
   assert.equal(zeile.max_duration_s, DREI_RESTMINUTEN * SEKUNDEN_JE_MINUTE, "maxDurationS = 3 Restminuten x 60 s beim Abheben");
@@ -235,15 +285,12 @@ test("Ausgehend, 3 Restminuten: 40 s Klingeln, erst call.answered setzt maxDurat
 });
 
 test("Ausgehend: Waehlen bei t0, call.answered bei t0+60 s, Auflegen bei t0+121 s bucht genau einmal 2 Minuten ab dem Abheben, nicht 3", GRENZE, async (t) => {
-  await uhrAnhalten(umgebung.srv);
-  const callId = await kundeRuftAus();
-  await uhrVorstellen(umgebung.srv, KLINGELN_60_S * MS_JE_SEKUNDE);
-  assert.equal((await hebeAb(umgebung.srv, umgebung.signer, callId)).status, HTTP_OK);
-  const zeile = await abgehobenUnd(t, callId);
+  const callId = await kundeRuftAus(t, KUNDE_BUCHUNG);
+  await zeitVergeht(KLINGELN_60_S * MS_JE_SEKUNDE);
+  const zeile = await gespraechBeginnt(t, callId);
   pruefeFristAbAbheben(zeile, DREI_RESTMINUTEN * SEKUNDEN_JE_MINUTE);
-  await agentAngewaehlt(t, callId);
-  await uhrVorstellen(umgebung.srv, GESPRAECH_61_S * MS_JE_SEKUNDE);
-  assert.equal((await telnyxEreignis(callId, "call.hangup")).status, HTTP_OK);
+  await zeitVergeht(GESPRAECH_61_S * MS_JE_SEKUNDE);
+  await telnyxEreignis(callId, "call.hangup");
   const [buchung, ...weitere] = await umgebung.srv.warteBis(t, async () => {
     const buchungen = await buchungenVon(callId);
     return buchungen.length > 0 ? buchungen : null;
@@ -258,21 +305,18 @@ const FRIST_JETZT_FAELLIG_SQL = "UPDATE anruf_frist SET faellig_um = now() - int
 const GEBUCHT_SQL = "SELECT coalesce(sum(quantity), 0)::int AS minuten FROM usage_event WHERE tenant_id = $1 AND kind = $2";
 const KAPPUNGSGRUND = "max-duration-cap";
 
-async function gebuchteMinutenDesKunden() {
+async function gebuchteMinutenVon({ id }) {
   const {
     rows: [{ minuten }],
-  } = await umgebung.srv.sql(GEBUCHT_SQL, [KUNDE, USAGE_EVENT_KIND.VOICE_MINUTE]);
+  } = await umgebung.srv.sql(GEBUCHT_SQL, [id, USAGE_EVENT_KIND.VOICE_MINUTE]);
   return minuten;
 }
 
 test("Ausgehend, 3 Restminuten: nach 180 s ab dem Abheben beendet Hermes den Anruf mit dem Kappungsgrund, bucht 3 Minuten, danach sind die Restminuten 0", GRENZE, async (t) => {
-  await uhrAnhalten(umgebung.srv);
-  const callId = await kundeRuftAus();
-  await uhrVorstellen(umgebung.srv, KLINGELZEIT_S * MS_JE_SEKUNDE);
-  assert.equal((await hebeAb(umgebung.srv, umgebung.signer, callId)).status, HTTP_OK);
-  pruefeFristAbAbheben(await abgehobenUnd(t, callId), DREI_RESTMINUTEN * SEKUNDEN_JE_MINUTE);
-  await agentAngewaehlt(t, callId);
-  await uhrVorstellen(umgebung.srv, (DREI_RESTMINUTEN * SEKUNDEN_JE_MINUTE + 1) * MS_JE_SEKUNDE);
+  const callId = await kundeRuftAus(t, KUNDE_KAPPUNG);
+  await zeitVergeht(KLINGELZEIT_S * MS_JE_SEKUNDE);
+  pruefeFristAbAbheben(await gespraechBeginnt(t, callId), DREI_RESTMINUTEN * SEKUNDEN_JE_MINUTE);
+  await zeitVergeht((DREI_RESTMINUTEN * SEKUNDEN_JE_MINUTE + 1) * MS_JE_SEKUNDE);
   await umgebung.srv.sql(FRIST_JETZT_FAELLIG_SQL, [callId]);
   const ende = await umgebung.srv.warteBis(t, async () => {
     const buchungen = await buchungenVon(callId);
@@ -283,20 +327,21 @@ test("Ausgehend, 3 Restminuten: nach 180 s ab dem Abheben beendet Hermes den Anr
   assert.equal(zeile.rows[0].failure_reason, KAPPUNGSGRUND, "Hermes beendet den Anruf an der Hoechstdauer der Restminuten");
   assert.equal(ende.length, 1, "der Anruf wird genau einmal gebucht");
   assert.equal(Number(ende[0].quantity), DREI_RESTMINUTEN, "gebucht werden die 3 Restminuten ab dem Abheben");
-  assert.equal(await gebuchteMinutenDesKunden(), KONTINGENT_STARTER, "danach sind die Restminuten 0");
+  assert.equal(await gebuchteMinutenVon(KUNDE_KAPPUNG), KONTINGENT_STARTER, "danach sind die Restminuten 0");
 });
 
-test("Ausgehend: beim Waehlen bekommt Telnyx time_limit_secs = 7200 als Rueckhalt, falls der Fristenlauf ausfaellt", GRENZE, async () => {
-  await kundeRuftAus();
-  const [wahl] = umgebung.attrappe.waehlaufrufe.filter((aufruf) => String(aufruf.command_id ?? "").startsWith("vorspann-") && !String(aufruf.command_id).endsWith("-el"));
+test("Ausgehend: beim Waehlen bekommt Telnyx time_limit_secs = 7200 als Rueckhalt, falls der Fristenlauf ausfaellt", GRENZE, async (t) => {
+  const callId = await kundeRuftAus(t, KUNDE_RUECKHALT);
+  const wahl = umgebung.attrappe.waehlaufrufe.find((aufruf) => aufruf.command_id === `vorspann-${callId}`);
   assert.ok(wahl, "Vorbedingung: Hermes waehlt den Angerufenen ueber Telnyx");
   assert.equal(wahl.time_limit_secs, ELEVENLABS_HOECHSTDAUER_S, "die Wahl traegt den ElevenLabs-Hoechstwert als Zeitgrenze beim Anbieter, nicht keine");
 });
 
 test("Ausgehend: sind die Restminuten beim Abheben 0, legt Hermes sofort auf und spielt keinen Vorspann", GRENZE, async (t) => {
-  const callId = await kundeRuftAus();
-  await anrufLaeuftInAnderemProzess(LAUFEND_SEIT_DREI_MINUTEN_S);
-  assert.equal((await hebeAb(umgebung.srv, umgebung.signer, callId)).status, HTTP_OK);
+  const callId = await kundeRuftAus(t, KUNDE_AUFGEBRAUCHT);
+  const abgehobenUm = new Date(Date.parse(await waehlzeit(callId)) - LAUFEND_SEIT_DREI_MINUTEN_S * MS_JE_SEKUNDE).toISOString();
+  await anrufLaeuftInAnderemProzess(t, { tenantId: KUNDE_AUFGEBRAUCHT.id, abgehobenUm });
+  await telnyxEreignis(callId, "call.answered");
   await umgebung.srv.warteBis(t, () => aktionenAm(callId, "hangup").length > 0 || aktionenAm(callId, "playback_start").length > 0);
 
   assert.equal(aktionenAm(callId, "playback_start").length, 0, "bei 0 Restminuten beim Abheben startet kein Vorspann");
@@ -305,18 +350,16 @@ test("Ausgehend: sind die Restminuten beim Abheben 0, legt Hermes sofort auf und
 });
 
 test("Ausgehend, Betreiber: call.answered setzt maxDurationS = 7200 und die Frist 7200 s ab dem Abheben", GRENZE, async (t) => {
-  await uhrAnhalten(umgebung.srv);
-  const callId = await betreiberRuftAus();
-  await uhrVorstellen(umgebung.srv, KLINGELZEIT_S * MS_JE_SEKUNDE);
-  assert.equal((await hebeAb(umgebung.srv, umgebung.signer, callId)).status, HTTP_OK);
-  const zeile = await abgehobenUnd(t, callId);
+  const callId = await betreiberRuftAus(t);
+  await zeitVergeht(KLINGELZEIT_S * MS_JE_SEKUNDE);
+  const zeile = await angerufenerHebtAb(t, callId);
 
   assert.equal(zeile.max_duration_s, ELEVENLABS_HOECHSTDAUER_S, "der Betreiber bekommt beim Abheben den ElevenLabs-Hoechstwert 7200 s");
   pruefeFristAbAbheben(zeile, ELEVENLABS_HOECHSTDAUER_S);
 });
 
 test("Eingehend, 3 Restminuten: Hermes nimmt an, maxDurationS = 180 und die Frist 180 s ab der Annahme", GRENZE, async (t) => {
-  const callId = await eingehenderAnruf(KUNDENNUMMER);
+  const callId = await eingehenderAnruf(t, KUNDE_EINGEHEND.nummer);
   const zeile = await angenommen(t, callId);
 
   assert.ok(zeile.answered_at, "Vorbedingung: Hermes hat den Anruf angenommen");
@@ -325,7 +368,7 @@ test("Eingehend, 3 Restminuten: Hermes nimmt an, maxDurationS = 180 und die Fris
 });
 
 test("Eingehend, Betreiber: keine Minutenpruefung, maxDurationS = 7200 und die Frist 7200 s ab der Annahme", GRENZE, async (t) => {
-  const callId = await eingehenderAnruf(OWNER_TEST_NUMBER.e164);
+  const callId = await eingehenderAnruf(t, OWNER_TEST_NUMBER.e164);
   const zeile = await angenommen(t, callId);
 
   assert.equal(zeile.max_duration_s, ELEVENLABS_HOECHSTDAUER_S, "der Betreiber bekommt bei der Annahme den ElevenLabs-Hoechstwert 7200 s");
