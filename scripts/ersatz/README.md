@@ -162,7 +162,7 @@ Mit zwei Stufen (`S1:S2`, `S1:S3` oder `S2:S3`) läuft auf beiden Seiten derselb
 
 - Genommen wird das neueste Artefakt `bestand-<Stufe>`, das nicht abgelaufen ist und aus einem Lauf dieses Repos auf `master` stammt. Andere zählen nicht, weil das Repo öffentlich ist und sonst ein fremder Pull Request den Bestand unterschieben könnte.
 - Gibt es keines, endet der Vergleich vor dem ersten Aufbau: Zuerst muss der Ablauf „Bestand“ für diese Stufe laufen. Antwortet GitHub nicht, nennt er diesen Grund. Geladen wird mit `gh`, auf dem eigenen Rechner also mit der eigenen Anmeldung.
-- Nach dem Start gleicht Hermes jede Nummer einzeln bei ElevenLabs ab. Die Last beginnt erst, wenn der Ersatz-Server auf beiden Seiten mindestens so viele Abfragen bekam (`nummernabfragen` in `GET /status`), wie das Abbild registrierte aktive Nummern hat, und danach 10 Sekunden lang keine weitere kam und niemand in die Tabelle `number` schrieb. Dauert das länger als 15 Minuten, endet der Vergleich rot und nennt die Seite.
+- Nach dem Start gleicht Hermes jede Nummer einzeln bei ElevenLabs ab. Die Last beginnt erst, wenn der Ersatz-Server auf beiden Seiten mindestens eine Abfrage bekam (`nummernabfragen` in `GET /status`), falls das Abbild registrierte aktive Nummern hat, und danach 10 Sekunden lang keine weitere kam und niemand in die Tabelle `number` schrieb. Dauert das länger als 15 Minuten, endet der Vergleich rot und nennt die Seite.
 
 Jede Nacht um 1:23 Uhr UTC startet der Vergleich von selbst ohne Angaben, also auf dem Bestand `S1`. Rot endet er, wenn der neue Stand mehr Fehler, verlorene oder abgelehnte Anrufe hat als der alte (es zählt die Anzahl, nicht die Quote), wenn sich das nicht vergleichen lässt oder wenn der Vergleich selbst scheitert. Ist der neue Stand nur langsamer, steht das im ersten Satz des Berichts, und der Lauf bleibt grün.
 
@@ -344,6 +344,6 @@ Die festen Fassungen liegen unter `test/last/anbieter-beschreibungen/`; Quelle u
 | `gespraechMs` | wirksame mittlere Gesprächsdauer |
 | `wartezeiten` | `echt`, wenn die Anbieter-Wege so langsam wie in der Produktion antworten, sonst `aus` |
 | `gescheiterteAuflegebefehle` | Auflegebefehle für aus- und eingehende Anrufe, die der Ersatz seit dem Start oder dem letzten angenommenen `POST /ersatz/einstellungen` mit einem erfundenen Fehler beantwortet hat |
-| `nummernabfragen` | Abfragen einzelner Nummern bei ElevenLabs (`GET /v1/convai/phone-numbers/{phone_number_id}`) seit dem Start |
+| `nummernabfragen` | Abfragen der Nummernliste (`GET /v1/convai/phone-numbers`) und einzelner Nummern (`GET /v1/convai/phone-numbers/{phone_number_id}`) bei ElevenLabs seit dem Start |
 | `commit` | Commit, mit dem der Ersatz läuft (bei Render aus `RENDER_GIT_COMMIT`), sonst leer |
 | `unbekanntePfade` | Pfade, die der Ersatz nicht kennt (Antwort `501`); nach einem Smoke-Lauf soll die Liste leer sein |

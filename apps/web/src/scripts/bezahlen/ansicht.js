@@ -59,7 +59,6 @@ async function oeffne() {
   if (gehtVomKundenportalZurAnmeldung(gefunden)) return;
   if (willKuendigen(gefunden)) return zeigeKuendigung(gefunden);
   if (gefunden.ansicht !== "frei") return zeigeStand(gefunden);
-  if (rueckkehr.get("card") === "error") return zeigeAnsicht("zahlungWirdGeprueft");
   document.getElementById("zahlungGescheitert").hidden = rueckkehr.get("sub") !== "failed";
   await buchen({ zeige: zeigeAnsicht, zeigeBestehendesAbo });
 }

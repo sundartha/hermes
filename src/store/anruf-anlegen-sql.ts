@@ -1,5 +1,4 @@
-import { makeKeyedChainMutex } from "../chain-mutex.ts";
-import { messeSpeichern } from "../utils/betriebsmessung.ts";
+import { makeKeyedChainMutex, messeSpeichern } from "../utils/eingang.ts";
 import type { Schreibvorgaenge } from "./schreibvorgaenge.ts";
 
 const FEHLER = "[pg] Schreiben zu einem Anruf fehlgeschlagen";

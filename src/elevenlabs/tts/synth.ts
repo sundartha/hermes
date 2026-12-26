@@ -1,5 +1,7 @@
 import { z } from "zod";
+import { beginneMessung, ERGEBNIS } from "../../utils/anbieter-messung.ts";
 import { fehler, ok, type Ergebnis } from "../../utils/ergebnis.ts";
+import { HTTP_TOO_MANY_REQUESTS } from "../../utils/http.ts";
 import { jetztMs, loescheWecker, stelleWecker } from "../../utils/zeitquelle.ts";
 
 const TTS_PATH = "/v1/text-to-speech/";
@@ -7,6 +9,9 @@ const TTS_STREAM_SUFFIX = "/stream";
 const DEFAULT_CONTENT_TYPE = "audio/mpeg";
 const DETAIL_MAX_CHARS = 300;
 const FEHLERNAME = z.object({ name: z.string() });
+const ABBRUCH_FEHLERNAME = "AbortError";
+const FRIST_FEHLERNAMEN: readonly unknown[] = [ABBRUCH_FEHLERNAME, "TimeoutError"];
+const DROSSELUNG_GRUND = `http_${String(HTTP_TOO_MANY_REQUESTS)}`;
 
 interface SynthOptionen {
   fetchImpl: (url: string, init: SynthAnfrage) => Promise<SynthAntwort>;
@@ -92,31 +97,42 @@ async function errorDetail(res: SynthAntwort): Promise<string> {
   return body.slice(0, DETAIL_MAX_CHARS);
 }
 
+const fehlernameVon = (err: unknown): string | undefined => FEHLERNAME.safeParse(err).data?.name;
+
+const messergebnisBeiAbbruch = (err: unknown): string =>
+  FRIST_FEHLERNAMEN.includes(fehlernameVon(err)) ? ERGEBNIS.ZEITUEBERSCHREITUNG : ERGEBNIS.FEHLER;
+
+const messergebnisBeiAblehnung = (grund: SynthFehler): string =>
+  typeof grund === "object" && grund.reason === DROSSELUNG_GRUND ? ERGEBNIS.DROSSELUNG : ERGEBNIS.FEHLER;
+
 async function drainRest({
   reader,
   firstChunk,
   startedAt,
   deadline,
+  beendeMessung,
 }: {
   reader: SynthLeser;
   firstChunk: Uint8Array;
   startedAt: number;
   deadline: Frist;
+  beendeMessung: (ergebnis: string) => void;
 }): Promise<AudioErgebnis> {
   const chunks = [firstChunk];
-  let complete = true;
+  let ergebnis: string = ERGEBNIS.OK;
   try {
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
       if (value?.length) chunks.push(value);
     }
-  } catch {
-    complete = false;
+  } catch (err) {
+    ergebnis = messergebnisBeiAbbruch(err);
   } finally {
     deadline.clear();
   }
-  return { bytes: Buffer.concat(chunks), totalMs: jetztMs() - startedAt, complete };
+  beendeMessung(ergebnis);
+  return { bytes: Buffer.concat(chunks), totalMs: jetztMs() - startedAt, complete: ergebnis === ERGEBNIS.OK };
 }
 
 async function openAudioStream(text: string, opts: SynthOptionen, signal: AbortSignal): Promise<StreamGeoeffnet> {
@@ -136,6 +152,7 @@ async function openAudioStream(text: string, opts: SynthOptionen, signal: AbortS
 
 export async function synthesizeSpeechStream(text: string, opts: SynthOptionen): Promise<SynthErgebnis> {
   const startedAt = jetztMs();
+  const beendeMessung = beginneMessung({ anbieter: "elevenlabs", vorgang: "sprachausgabe" });
   const controller = new AbortController();
   const deadline = makeDeadline(controller);
   deadline.arm(opts.firstChunkTimeoutMs);
@@ -143,20 +160,25 @@ export async function synthesizeSpeechStream(text: string, opts: SynthOptionen):
     const stream = await openAudioStream(text, opts, controller.signal);
     if (!stream.ok) {
       deadline.clear();
+      beendeMessung(messergebnisBeiAblehnung(stream.fehler));
       return stream;
     }
     const { reader, contentType } = stream.wert;
     const first = await reader.read();
     deadline.clear();
-    if (first.done || !first.value?.length) return fehler("empty_stream");
+    if (first.done || !first.value?.length) {
+      beendeMessung(ERGEBNIS.FEHLER);
+      return fehler("empty_stream");
+    }
     deadline.arm(Math.max(0, opts.totalTimeoutMs - (jetztMs() - startedAt)));
     return ok({
       contentType,
       firstChunkMs: jetztMs() - startedAt,
-      audio: drainRest({ reader, firstChunk: first.value, startedAt, deadline }),
+      audio: drainRest({ reader, firstChunk: first.value, startedAt, deadline, beendeMessung }),
     });
   } catch (err) {
     deadline.clear();
-    return fehler(FEHLERNAME.safeParse(err).data?.name === "AbortError" ? "timeout" : "error");
+    beendeMessung(messergebnisBeiAbbruch(err));
+    return fehler(fehlernameVon(err) === ABBRUCH_FEHLERNAME ? "timeout" : "error");
   }
 }
