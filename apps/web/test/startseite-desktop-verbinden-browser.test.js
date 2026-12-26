@@ -3,7 +3,7 @@ import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import {
-  CLIPBOARD_ALLOWED, CLIPBOARD_MISSING, CLIPBOARD_REFUSED, assertClean, clickByText, findChrome, headingInWindow, isShown, serveSite, shownText, startBrowser,
+  CLIPBOARD_ALLOWED, CLIPBOARD_MISSING, CLIPBOARD_REFUSED, assertClean, clickByText, findChrome, headingInWindow, isShown, serveSite, shownText, startBrowser, UNKNOWN_ADDRESS, statusExpectedAt,
 } from "./neue-seite-im-browser.js";
 import {
   DESKTOP_VERSION, SAFARI_GIVES_CLICKED_BUTTONS_NO_FOCUS, assertCardWalk, assertNothingForbidden, assertOnlyLanguage, assertReadable, inPage, inScope, named,
@@ -14,9 +14,8 @@ import { STRINGS } from "../src/lib/i18n.js";
 const APP = "https://app.sundartha.com";
 const CONSENT_LOG_ALLOWED_AFTER_DECISION = `${APP}/api/cookie-consent`;
 const MCP_ADDRESS = `${APP}/mcp`;
-const HOME = "/neu/";
-const NOT_FOUND_PAGE = "/neu/404";
-const HTTP_OK = 200;
+const HOME = "/";
+const NOT_FOUND_PAGE = UNKNOWN_ADDRESS;
 const HALF = 2;
 const PADDING_PX = 8;
 const CHROME = findChrome();
@@ -103,7 +102,7 @@ function ask(tab, call, scope = DESKTOP_VERSION) {
 }
 
 async function openPage(tab, path) {
-  assert.equal(await tab.open(path), HTTP_OK, `Die gebaute Website hat keine Seite ${path}`);
+  assert.equal(await tab.open(path), statusExpectedAt(path), `Die gebaute Website hat keine Seite ${path}`);
   assert.ok(await tab.evaluate(clickByText('[role="dialog"] button', "Necessary only")), "Die Cookie-Karte hat keinen Knopf „Necessary only“");
   await tab.settle();
 }
@@ -285,7 +284,7 @@ function placeTests(inTab) {
       await tab.until("Alle sichtbaren Bilder sind geladen", condition(`inScope("img").every((picture) => picture.naturalWidth > 0)`));
     }));
 
-  test("Der Knopf steht ab 641 px im Kopf, darunter nur weiter unten auf der Seite, und auf /neu/404 gar nicht", () =>
+  test("Der Knopf steht ab 641 px im Kopf, darunter nur weiter unten auf der Seite, und auf der Seite für unbekannte Adressen gar nicht", () =>
     inTab(NARROWEST_WITH_HEADER_BUTTON, async (tab) => {
       const label = JSON.stringify(WORDS.en.connect);
       const shownIn = (scope) => ask(tab, `Boolean(named(${label}))`, scope);
@@ -295,8 +294,8 @@ function placeTests(inTab) {
       assert.equal(await shownIn(HEADER), false, "Bei 640 px steht der Knopf noch im Kopf");
       assert.ok(await shownIn(DESKTOP_VERSION), "Bei 640 px fehlt der Knopf auf der Seite");
       await tab.resize(LAPTOP);
-      assert.equal(await tab.open(NOT_FOUND_PAGE), HTTP_OK);
-      assert.equal(await shownIn("body"), false, "Auf /neu/404 steht der Knopf auch");
+      assert.equal(await tab.open(NOT_FOUND_PAGE), statusExpectedAt(NOT_FOUND_PAGE));
+      assert.equal(await shownIn("body"), false, "Auf der Seite für unbekannte Adressen steht der Knopf auch");
     }));
 
   test("Bei 390 px lädt kein Bild der ausgeblendeten Desktop-Abschnitte", () =>
@@ -364,7 +363,7 @@ function sharedCriteriaTests(inTab) {
     }));
 }
 
-describe("Startseite /neu/ am Desktop: Schluss und Karte „Assistenten verbinden“", { skip: SKIP }, () => {
+describe("Startseite am Desktop: Schluss und Karte „Assistenten verbinden“", { skip: SKIP }, () => {
   let site;
   let server;
   let browser;

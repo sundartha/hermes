@@ -1,5 +1,5 @@
 ---
-// Rahmen der neuen Seiten (/neu/): Kopf, Inhalt, Fuß in der neuen Gestaltung. Das Layout ist englisch
+// Rahmen der Seiten: Kopf, Inhalt, Fuß. Das Layout ist englisch
 // ausgeliefert; scripts/gestaltung/rahmen.js schaltet über den vorhandenen Sprachweg (lib/i18n.js,
 // scripts/sprachwahl.js) auf Deutsch. Kündigen (§ 312k BGB) und Widerruf kommen aus den benannten Konstanten.
 // `schmal` (Bezahlen): ohne Kopf, Sprachschalter, Cookie-Karte und Analyse, damit nichts vom Bezahlen ablenkt.
@@ -18,7 +18,7 @@ import AnalyticsSlot from "../components/site/AnalyticsSlot.astro";
 import BiText from "../components/site/BiText.astro";
 import Marke from "../components/site/Marke.astro";
 
-// noindex gilt, solange die Seiten unter /neu/ liegen; das Umschalten ändert nur die Seiten.
+// noindex: für Seiten, die Suchmaschinen nicht aufnehmen sollen.
 // randlos: Die Seite füllt die ganze Breite und bringt Grund, Abstände und Schrift selbst mit.
 // grosserFluegel: siehe components/site/Marke.astro.
 const {
@@ -26,7 +26,7 @@ const {
   titleKey,
   description,
   descriptionKey,
-  noindex = true,
+  noindex = false,
   schmal = false,
   randlos = false,
   grosserFluegel = false,

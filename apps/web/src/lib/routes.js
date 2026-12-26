@@ -22,4 +22,4 @@ export const WIDERRUF_UNDO_URL = `${WIDERRUF_URL}/rueckgaengig`;
 export const WIDERRUF_PAGE_PATH = "/widerruf";
 
 export const CANCEL_PAGE_PATH = "/kuendigen";
-export const CANCEL_URL = `${GATEWAY_URL}/app#kuendigen`;
+export const CANCEL_URL = `${GATEWAY_URL}${PAYMENT_PAGE_PATH}#kuendigen`;

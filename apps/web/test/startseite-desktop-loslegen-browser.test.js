@@ -13,7 +13,7 @@ import {
 const APP = "https://app.sundartha.com";
 const CONSENT_LOG_ALLOWED_AFTER_DECISION = `${APP}/api/cookie-consent`;
 const MCP_ADDRESS = `${APP}/mcp`;
-const HOME = "/neu/";
+const HOME = "/";
 const HTTP_OK = 200;
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
@@ -179,7 +179,7 @@ function pageTests(onDesktop) {
   }
 }
 
-describe("Startseite /neu/ ab 560 px Breite: Einrichten und Fragen", { skip: SKIP }, () => {
+describe("Startseite ab 560 px Breite: Einrichten und Fragen", { skip: SKIP }, () => {
   let site;
   let server;
   let browser;

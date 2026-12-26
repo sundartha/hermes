@@ -1,14 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { Window } from "happy-dom";
 import { scenePlayback } from "../src/scripts/home-video.js";
 
-const PAGE = readFileSync(
-  fileURLToPath(new URL("../src/pages/index.astro", import.meta.url)),
-  "utf8",
-);
 const ORIGIN = "https://sundartha.test";
 const AV1 = 'video/mp4; codecs="av01.0.05M.08"';
 const H264 = 'video/mp4; codecs="avc1.640028"';
@@ -158,23 +152,6 @@ test("Szenen-Film: eine vom Nutzer pausierte Szene bleibt nach dem Ausweichen pa
   failWhilePlaying("/a/uc1.av1.mp4");
   assert.equal(media.loads, 1);
   assert.equal(media.plays, playsBefore, "pausierte Szene spielt wieder los");
-});
-
-test("Startseite: im HTML stehen nur H.264-Quellen, jede nennt ihre AV1-Fassung gleicher Größe als Angebot", () => {
-  const block = PAGE.slice(
-    PAGE.indexOf("const VIDEO_TYPES"),
-    PAGE.indexOf("];", PAGE.indexOf("const VIDEO_TYPES")),
-  );
-  const entries = [
-    ...block.matchAll(/suffix: (`[^`]+`|"[^"]+"), type: '([^']+)'.*av1Suffix: (`[^`]+`|"[^"]+"), av1Type: '([^']+)'/g),
-  ].map(([, suffix, type, av1Suffix, av1Type]) => ({ suffix, type, av1Suffix, av1Type }));
-  assert.ok(entries.length > 0, "keine Quelle gefunden");
-  assert.equal(entries.length, block.split(" suffix:").length - 1, "Quelle ohne AV1-Angebot");
-  for (const { suffix, type, av1Suffix, av1Type } of entries) {
-    assert.match(type, /avc1/, `${suffix}: im HTML nur H.264`);
-    assert.match(av1Type, /av01/, `${suffix}: Angebot ist kein AV1`);
-    assert.equal(av1Suffix, suffix.replace(".mp4", ".av1.mp4"), `${suffix}: AV1-Fassung hat nicht dieselbe Größe`);
-  }
 });
 
 test("Szenen-Film: ist der Film nach dem Codec-Wechsel noch markiert, lädt der AV1-Ausweichweg genau einmal neu und räumt die Markierung ab", () => {

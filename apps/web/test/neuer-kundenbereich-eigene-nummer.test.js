@@ -528,7 +528,7 @@ function viewTests() {
   }
 }
 
-describe("Neuer Kundenbereich /neu/app: eigene Nummer und Rufumleitung", { skip: SKIP }, () => {
+describe("Neuer Kundenbereich /app: eigene Nummer und Rufumleitung", { skip: SKIP }, () => {
   before(() => startAccountSite("neuer-kundenbereich-eigene-nummer-"));
   after(stopAccountSite);
 

@@ -2,16 +2,15 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
-import { assertClearOfCutout, clickByText, findChrome, isShown, serveSite, shownText, startBrowser } from "./neue-seite-im-browser.js";
+import { assertClearOfCutout, clickByText, findChrome, isShown, serveSite, shownText, startBrowser, UNKNOWN_ADDRESS, statusExpectedAt } from "./neue-seite-im-browser.js";
 import { DESKTOP_VERSION, HALF, assertReadable, chooseLanguage, inPage, inScope, isCovered, nameOf } from "./startseite-im-browser.js";
 import { STRINGS } from "../src/lib/i18n.js";
 import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN } from "../src/lib/subscribe.js";
 import { WIDERRUF_LABEL } from "../src/lib/widerruf.js";
 
 const APP = "https://app.sundartha.com";
-const HOME = "/neu/";
-const NOT_FOUND_PAGE = "/neu/404";
-const HTTP_OK = 200;
+const HOME = "/";
+const NOT_FOUND_PAGE = UNKNOWN_ADDRESS;
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
@@ -154,7 +153,7 @@ function ask(tab, call, scope = DESKTOP_VERSION) {
 }
 
 async function openPage(tab, path) {
-  assert.equal(await tab.open(path), HTTP_OK, `Die gebaute Website hat keine Seite ${path}`);
+  assert.equal(await tab.open(path), statusExpectedAt(path), `Die gebaute Website hat keine Seite ${path}`);
   assert.ok(await tab.evaluate(clickByText('[role="dialog"] button', "Necessary only")), "Die Cookie-Karte hat keinen Knopf „Necessary only“");
   await tab.settle();
 }
@@ -241,7 +240,7 @@ function everyWidthTests(inTab) {
 }
 
 function untouchedTests(inTab) {
-  test("Unterseite /neu/404 bei 1280 px: schmales Band, Kopf und Fuß 24 px vom Rand, alles im Fuß untereinander und ohne Flügel", () =>
+  test("Seite für unbekannte Adressen bei 1280 px: schmales Band, Kopf und Fuß 24 px vom Rand, alles im Fuß untereinander und ohne Flügel", () =>
     inTab(LAPTOP, async (tab) => {
       await openPage(tab, NOT_FOUND_PAGE);
       const header = await ask(tab, "headerPlace()");
@@ -275,7 +274,7 @@ function untouchedTests(inTab) {
     }));
 }
 
-describe("Startseite /neu/, Kopfleiste, Band und Fuß der Desktop-Fassung im Browser", { skip: SKIP }, () => {
+describe("Startseite, Kopfleiste, Band und Fuß der Desktop-Fassung im Browser", { skip: SKIP }, () => {
   let site;
   let server;
   let browser;

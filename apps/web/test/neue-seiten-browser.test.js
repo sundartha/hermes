@@ -4,7 +4,7 @@ import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { AA_NORMAL_TEXT, RATIO_DECIMALS, contrastOf } from "./kontrast.js";
 import { flyingWing } from "./fluegel-im-browser.js";
-import { assertClean as assertCleanPage, clickByText, findChrome, isShown, serveSite, shownText, startBrowser } from "./neue-seite-im-browser.js";
+import { assertClean as assertCleanPage, clickByText, findChrome, isShown, serveSite, shownText, startBrowser, UNKNOWN_ADDRESS, statusExpectedAt } from "./neue-seite-im-browser.js";
 import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN } from "../src/lib/subscribe.js";
 import { WIDERRUF_LABEL } from "../src/lib/widerruf.js";
 
@@ -15,8 +15,10 @@ const CANCEL_PATH = "/kuendigen";
 const WITHDRAW_PATH = "/widerruf";
 const LEGAL_PATHS = Object.freeze({ imprint: "/impressum", privacy: "/datenschutz", terms: "/agb" });
 
-const PAGE = "/neu/404";
-const HOME = "/neu/";
+const PAGE = UNKNOWN_ADDRESS;
+const HOME = "/";
+const PREVIEW_ADDRESSES = ["/neu/", "/neu/agb", "/neu/app/bezahlen?tarif=starter"];
+const HTTP_NOT_FOUND = 404;
 const VERSIONS = Object.freeze({ phone: "handy", desktop: "desktop" });
 const PICTURES_OF = Object.freeze({ handy: "/assets/gestaltung/handy/", desktop: "/assets/gestaltung/desktop/" });
 const PHONE = Object.freeze({ width: 320, height: 640 });
@@ -29,7 +31,6 @@ const ALPHA_INDEX = 3;
 const BYTE_MAX = 255;
 const HEX_RADIX = 16;
 const HEX_DIGITS = 2;
-const HTTP_OK = 200;
 
 const TEXT = {
   en: {
@@ -261,7 +262,7 @@ function assertClean(tab) {
 
 async function openNewPage(tab, page = PAGE) {
   const status = await tab.open(page);
-  assert.equal(status, HTTP_OK, `Die gebaute Website hat keine Seite ${page}`);
+  assert.equal(status, statusExpectedAt(page), `Die gebaute Website hat keine Seite ${page}`);
 }
 
 function ownScripts(tab, origin) {
@@ -307,7 +308,7 @@ function homePageTests(context) {
     [{ name: "390 px (Handy)", size: PHONE_HOME, shown: VERSIONS.phone }, { size: DESKTOP, shown: VERSIONS.desktop }],
     [{ name: "1280 px (Rechner)", size: DESKTOP, shown: VERSIONS.desktop }, { size: PHONE_HOME, shown: VERSIONS.phone }],
   ]) {
-    test(`Startseite /neu/ bei ${start.name}: nur die Fassung „${start.shown}“ ist zu sehen und geladen, über die Grenze kommt die andere einmal nach`, async () => {
+    test(`Startseite bei ${start.name}: nur die Fassung „${start.shown}“ ist zu sehen und geladen, über die Grenze kommt die andere einmal nach`, async () => {
       const tab = await context().browser.openTab(start.size);
       try {
         await openNewPage(tab, HOME);
@@ -343,7 +344,7 @@ function homePageTests(context) {
   }
 
   for (const [name, size] of [["390 px (Handy)", PHONE_HOME], ["1280 px (Rechner)", DESKTOP]]) {
-    test(`Startseite /neu/ bei ${name}: Kopf und Fuß englisch im neuen Rahmen, ohne CSP-Verstoß und fremde Anfragen`, async () => {
+    test(`Startseite bei ${name}: Kopf und Fuß englisch im neuen Rahmen, ohne CSP-Verstoß und fremde Anfragen`, async () => {
       const tab = await context().browser.openTab(size);
       try {
         await openNewPage(tab, HOME);
@@ -357,7 +358,7 @@ function homePageTests(context) {
     });
   }
 
-  test("Startseite /neu/, Browser spricht Deutsch: Kopf, Fuß und Cookie-Karte stehen auf Deutsch", async () => {
+  test("Startseite, Browser spricht Deutsch: Kopf, Fuß und Cookie-Karte stehen auf Deutsch", async () => {
     const tab = await context().browser.openTab({ ...PHONE_HOME, browserLanguage: "de-DE" });
     try {
       await openNewPage(tab, HOME);
@@ -370,7 +371,7 @@ function homePageTests(context) {
   });
 }
 
-describe("Neue Seiten /neu/404 und /neu/ im Browser", { skip: SKIP }, () => {
+describe("Rahmen der Website: Seite für unbekannte Adressen und Startseite im Browser", { skip: SKIP }, () => {
   let site;
   let server;
   let browser;
@@ -434,6 +435,18 @@ describe("Neue Seiten /neu/404 und /neu/ im Browser", { skip: SKIP }, () => {
     }
   });
 
+  for (const address of PREVIEW_ADDRESSES) {
+    test(`${address} gibt es nicht mehr: Status 404 mit der Seite für unbekannte Adressen, ohne Weiterleitung`, async () => {
+      const tab = await browser.openTab(DESKTOP);
+      try {
+        assert.equal(await tab.open(address), HTTP_NOT_FOUND, `${address} antwortet nicht mit 404`);
+        assertNotFoundText(await tab.evaluate(SHOWN), { origin: server.origin, lang: "en" });
+        assert.equal(await tab.evaluate("location.href"), `${server.origin}${address}`, `${address} leitet weiter`);
+      } finally {
+        await tab.close();
+      }
+    });
+  }
 
   homePageTests(() => ({ browser, server }));
 });

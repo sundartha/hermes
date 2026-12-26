@@ -1,17 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { join } from "node:path";
 import { Window } from "happy-dom";
 import { wireProof } from "../src/scripts/home-proof.js";
-import { HOME_GERMAN } from "../src/lib/home-german.js";
-import { VOICE_SCRIPT } from "../src/lib/home-voice.js";
-
-const WEB_ROOT = fileURLToPath(new URL("..", import.meta.url));
-const PAGE = readFileSync(join(WEB_ROOT, "src/pages/index.astro"), "utf8");
-const SCENE_THREE_LINES = VOICE_SCRIPT.uc3.en;
-const FIRST_HERMES_LINE = SCENE_THREE_LINES.find((line) => line.who === "hermes").at;
 
 const CONFIRMED_AT = 0.9;
 const CALL_AT = 2.7;
@@ -50,15 +40,6 @@ function page(html, reduce = false) {
   const reached = () =>
     Array.from(document.querySelectorAll(".vproof li"), (row) => row.classList.contains("done"));
   return { proof, film, playTo, reached };
-}
-
-function proofRows() {
-  const block = PAGE.match(/proof: \[([\s\S]*?)\n\s*\],/)?.[1] ?? "";
-  return Array.from(block.matchAll(/at: "([^"]*)", key: "([^"]*)", text: "([^"]*)"/g), (row) => ({
-    at: Number(row[1]),
-    key: row[2],
-    text: row[3],
-  }));
 }
 
 test("Szene III: ohne laufenden Film steht der ganze Beispielablauf lesbar da", () => {
@@ -113,39 +94,6 @@ test("Szene III: Szenen ohne Statusfolge bleiben unberührt", () => {
   const window = new Window({ url: "https://sundartha.test/" });
   window.document.body.innerHTML = `<article class="scene"><div class="vslot"><video muted></video></div></article>`;
   assert.doesNotThrow(() => wireProof(window.document, false));
-});
-
-test("Szene III: die Seite zeigt drei Status als Beispiel, auf Englisch und Deutsch", () => {
-  const rows = proofRows();
-  assert.deepEqual(
-    rows.map((row) => row.text),
-    ["Request", "Confirmed", "Call"],
-  );
-  assert.deepEqual(
-    rows.map((row) => HOME_GERMAN[row.key]),
-    ["Auftrag", "Bestätigt", "Anruf"],
-  );
-  assert.match(PAGE, /class="vproof-eg" data-i18n="example">Example</);
-  assert.equal(HOME_GERMAN.example, "Beispiel");
-});
-
-test("Szene III: bestätigt steht nach dem Auftrag und vor dem ersten Satz von Hermes", () => {
-  const [request, confirmed, call] = proofRows().map((row) => row.at);
-  assert.ok(request < confirmed, "Auftrag und Bestätigung fallen zusammen");
-  assert.ok(confirmed < call, "Bestätigung und Anruf fallen zusammen");
-  assert.ok(confirmed < FIRST_HERMES_LINE, "Hermes spricht, bevor die Bestätigung erscheint");
-});
-
-test("Szene IV: kein Tipp-Versprechen ohne Interaktion", () => {
-  assert.doesNotMatch(PAGE, /Tap any call/);
-  assert.doesNotMatch(Object.values(HOME_GERMAN).join(" "), /Tipp auf einen Anruf/);
-  assert.match(PAGE, /noteKey: "uc4s2n", note: "Your call summaries, at a glance\."/);
-  assert.equal(HOME_GERMAN.uc4s2n, "Deine Anrufe auf einen Blick.");
-});
-
-test("Szene IV: das Dashboard trägt die Beispiel-Kennzeichnung im sichtbaren Kopf", () => {
-  const head = PAGE.match(/<div class="dhead">([\s\S]*?)<\/div>/)?.[1] ?? "";
-  assert.match(head, /data-i18n="example">Example</);
 });
 
 function failingScene(networkState) {

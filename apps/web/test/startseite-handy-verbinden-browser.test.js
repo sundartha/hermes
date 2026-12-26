@@ -14,7 +14,7 @@ import { STRINGS } from "../src/lib/i18n.js";
 const APP = "https://app.sundartha.com";
 const CONSENT_LOG_ALLOWED_AFTER_DECISION = `${APP}/api/cookie-consent`;
 const MCP_ADDRESS = `${APP}/mcp`;
-const HOME = "/neu/";
+const HOME = "/";
 const HTTP_OK = 200;
 const BUTTONS_ON_PAGE = 2;
 const HALF = 2;
@@ -229,7 +229,7 @@ function lookTests(onPhone) {
   }
 }
 
-describe("Startseite /neu/ auf dem Handy: Blatt „Assistenten verbinden“", { skip: SKIP }, () => {
+describe("Startseite auf dem Handy: Blatt „Assistenten verbinden“", { skip: SKIP }, () => {
   let site;
   let server;
   let browser;

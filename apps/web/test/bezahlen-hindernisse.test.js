@@ -35,7 +35,7 @@ import {
   visibleControl,
   wordsAtField,
 } from "./bezahlseite.js";
-import { NO_ANSWER } from "./neue-seite-im-browser.js";
+import { NO_ANSWER, UNKNOWN_ADDRESS } from "./neue-seite-im-browser.js";
 import { STRIPE_CONFIRMATION, STRIPE_JS, amount, declineAtStripe, endSessionAtStripe, failPaymentField, seenByStripe } from "./stripe-attrappe.js";
 
 const STARTER_SEARCH = { search: "?tarif=starter" };
@@ -93,7 +93,7 @@ async function assertRetryIsOffered(tab) {
   assert.equal(await tab.evaluate(`Boolean(${buyButton("de")})`), false, "Ohne Zahlungsfeld steht der Kaufknopf da");
 }
 
-describe("/neu/app/bezahlen: Zur E-Mail gibt es schon ein Konto", { skip: SKIP }, () => {
+describe("/app/bezahlen: Zur E-Mail gibt es schon ein Konto", { skip: SKIP }, () => {
   for (const { search, tarif } of [
     { search: "?tarif=starter", tarif: "starter" },
     { search: "", tarif: "business" },
@@ -145,7 +145,7 @@ describe("/neu/app/bezahlen: Zur E-Mail gibt es schon ein Konto", { skip: SKIP }
   });
 });
 
-describe("/neu/app/bezahlen: Nach dem Klick geht etwas schief, der Käufer kommt weiter", { skip: SKIP }, () => {
+describe("/app/bezahlen: Nach dem Klick geht etwas schief, der Käufer kommt weiter", { skip: SKIP }, () => {
   test("Stripe lehnt die Karte ab: Die Meldung von Stripe steht da, alle Eingaben bleiben, ein zweiter Klick versucht es erneut", async () => {
     await visit(STARTER_SEARCH, async ({ tab }) => {
       await shownOrder(tab);
@@ -208,7 +208,7 @@ describe("/neu/app/bezahlen: Nach dem Klick geht etwas schief, der Käufer kommt
   });
 });
 
-describe("/neu/app/bezahlen: Die Sitzung ist beim Klick abgelaufen", { skip: SKIP }, () => {
+describe("/app/bezahlen: Die Sitzung ist beim Klick abgelaufen", { skip: SKIP }, () => {
   test("Die Sitzung ist abgelaufen, auch Stripe nimmt für sie nichts mehr an: Mit neuer Sitzung, neuen Beträgen und neuem Zahlungsfeld geht es weiter, Name und E-Mail bleiben", async () => {
     const newAmounts = { month: amount("5,15 €"), setup: amount("2,24 €"), today: amount("7,39 €") };
     const ready = ({ kasse }) => (kasse === SECOND_KASSE ? READY_TO_PAY : CHECKOUT_EXPIRED);
@@ -263,7 +263,7 @@ describe("/neu/app/bezahlen: Die Sitzung ist beim Klick abgelaufen", { skip: SKI
   }
 });
 
-describe("/neu/app/bezahlen: Der Server ist beim Klick gestört", { skip: SKIP }, () => {
+describe("/app/bezahlen: Der Server ist beim Klick gestört", { skip: SKIP }, () => {
   for (const [what, ready] of DISTURBANCES) {
     test(`Der Server ist gestört (${what}): Meldung, keine Zahlung, die Eingaben bleiben, und der nächste Klick bezahlt`, async () => {
       await visit({ ...STARTER_SEARCH, ready }, async ({ tab, readyRequests, answerWith }) => {
@@ -283,7 +283,7 @@ describe("/neu/app/bezahlen: Der Server ist beim Klick gestört", { skip: SKIP }
   }
 });
 
-describe("/neu/app/bezahlen: Schon bezahlt oder schon ein Abo", { skip: SKIP }, () => {
+describe("/app/bezahlen: Schon bezahlt oder schon ein Abo", { skip: SKIP }, () => {
   test("Schon bezahlt, beim Öffnen gemeldet: Der Browser geht zur Rückkehr-Adresse, ohne Zahlungsfeld", async () => {
     await visit({ ...STARTER_SEARCH, checkout: ALREADY_PAID }, async ({ tab }) => {
       await tab.until("Der Browser ist auf der Rückkehr-Adresse vom Server", `location.href === ${JSON.stringify(RETURN_URL)}`);
@@ -333,7 +333,7 @@ describe("/neu/app/bezahlen: Schon bezahlt oder schon ein Abo", { skip: SKIP }, 
   });
 });
 
-describe("/neu/app/bezahlen: Stripe lädt nicht", { skip: SKIP }, () => {
+describe("/app/bezahlen: Stripe lädt nicht", { skip: SKIP }, () => {
   async function retryAndBuy(tab) {
     await pressWithKeyboard(tab, /erneut/i);
     assertAmounts(await shownOrder(tab), STARTER);
@@ -361,7 +361,7 @@ describe("/neu/app/bezahlen: Stripe lädt nicht", { skip: SKIP }, () => {
   });
 });
 
-describe("/neu/app/bezahlen: Rückkehr nach einem Zahlungsversuch", { skip: SKIP }, () => {
+describe("/app/bezahlen: Rückkehr nach einem Zahlungsversuch", { skip: SKIP }, () => {
   test("?sub=failed: Die Zahlung hat nicht geklappt, und das Formular ist da", async () => {
     await visit({ search: "?tarif=starter&sub=failed" }, async ({ tab }) => {
       await shownOrder(tab);
@@ -411,16 +411,16 @@ describe("/neu/app/bezahlen: Rückkehr nach einem Zahlungsversuch", { skip: SKIP
   }
 });
 
-describe("/neu/app/bezahlen: Browser, die sich anders verhalten", { skip: SKIP }, () => {
+describe("/app/bezahlen: Browser, die sich anders verhalten", { skip: SKIP }, () => {
   test("Nach „Zurück“ ist der Haken nicht gesetzt, weil der Käufer dem neu geladenen Text noch nicht zugestimmt hat", async () => {
     await visit(STARTER_SEARCH, async ({ tab, orders, answerWith }) => {
       await shownOrder(tab);
       await fill(tab, COMPLETE);
       answerWith({ checkout: checkoutReady(null, { zustimmung: NEW_CONSENT }) });
-      await tab.open("/neu/404");
+      await tab.open(UNKNOWN_ADDRESS);
       const before = tab.loads();
       await tab.evaluate("history.back()");
-      await tab.until("Die Bezahlseite ist wieder da", `location.pathname.startsWith("/neu/app/bezahlen")`);
+      await tab.until("Die Bezahlseite ist wieder da", `location.pathname.startsWith("/app/bezahlen")`);
       await shownOrder(tab);
       await tab.settle();
       assert.ok(tab.loads() > before, "Der Browser hat die Seite nicht neu geladen, der Test misst nichts");

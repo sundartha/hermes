@@ -205,11 +205,11 @@ const VIEWS = [
   { size: DESKTOP, lang: "de", browserLanguage: "de-DE" },
 ];
 
-describe("/neu/app/bezahlen: Aufteilung auf Handy und Desktop", { skip: SKIP }, () => {
+describe("/app/bezahlen: Aufteilung auf Handy und Desktop", { skip: SKIP }, () => {
   test("Quer gehaltenes Handy mit Kamera-Aussparung: Weder Logo und „Zurück zu den Preisen“ noch die Bestellung liegen darunter", async () => {
     await visit({ size: PHONE_SIDEWAYS, cutout: CAMERA_CUTOUT_PX }, async ({ tab }) => {
       await shownOrder(tab);
-      assertClearOfCutout(await tab.evaluate(inOrderPage("whatIsShown()")), { path: "/neu/app/bezahlen", cutout: CAMERA_CUTOUT_PX });
+      assertClearOfCutout(await tab.evaluate(inOrderPage("whatIsShown()")), { path: "/app/bezahlen", cutout: CAMERA_CUTOUT_PX });
     });
   });
 
@@ -225,7 +225,7 @@ describe("/neu/app/bezahlen: Aufteilung auf Handy und Desktop", { skip: SKIP }, 
   });
 });
 
-describe("/neu/app/bezahlen: Jede Ansicht ist lesbar", { skip: SKIP }, () => {
+describe("/app/bezahlen: Jede Ansicht ist lesbar", { skip: SKIP }, () => {
   for (const { what, given, reach = shownMessage } of STATES) {
     test(`${what}: Auf Handy und Desktop ist kein Text abgeschnitten oder verdeckt, und jeder hebt sich genug vom Grund ab`, async () => {
       for (const { size, lang, browserLanguage } of VIEWS) {
@@ -241,7 +241,7 @@ describe("/neu/app/bezahlen: Jede Ansicht ist lesbar", { skip: SKIP }, () => {
   }
 });
 
-describe("/neu/app/bezahlen: Der Fokus ist zu sehen", { skip: SKIP }, () => {
+describe("/app/bezahlen: Der Fokus ist zu sehen", { skip: SKIP }, () => {
   test("Mit der Tabulatortaste ist jedes Bedienelement erreichbar und sieht mit Fokus anders aus als ohne", async () => {
     await visit({}, async ({ tab }) => {
       await shownOrder(tab);
@@ -304,7 +304,7 @@ describe("/neu/app/bezahlen: Der Fokus ist zu sehen", { skip: SKIP }, () => {
   }
 });
 
-describe("/neu/app/bezahlen: Das Zahlungsfeld von Stripe sieht aus wie unser Formular", { skip: SKIP }, () => {
+describe("/app/bezahlen: Das Zahlungsfeld von Stripe sieht aus wie unser Formular", { skip: SKIP }, () => {
   test(`Stripe bekommt ${FONT} als vollständige Adresse derselben Schriftdatei, die auch die Seite benutzt`, async () => {
     await visit({}, async ({ tab }) => {
       await shownOrder(tab);
@@ -333,7 +333,7 @@ const RECORD_TRANSITIONS = `void (window.__uebergaenge = [], document.addEventLi
   if (lasting) window.__uebergaenge.push(event.propertyName);
 }, true))`;
 
-describe("/neu/app/bezahlen: Bewegungen sind abgeschaltet", { skip: SKIP }, () => {
+describe("/app/bezahlen: Bewegungen sind abgeschaltet", { skip: SKIP }, () => {
   for (const size of [DESKTOP, PHONE]) {
     test(`${size.width} px breit: Beim Laden, unter der Maus und beim Absenden bewegt sich nichts`, async () => {
       await visit({ size, reducedMotion: true }, async ({ tab }) => {
@@ -349,7 +349,7 @@ describe("/neu/app/bezahlen: Bewegungen sind abgeschaltet", { skip: SKIP }, () =
   }
 });
 
-describe("/neu/app/bezahlen: Kontrastdesign von Windows", { skip: SKIP }, () => {
+describe("/app/bezahlen: Kontrastdesign von Windows", { skip: SKIP }, () => {
   for (const [what, contrastTheme] of [["helles", "light"], ["dunkles", "dark"]]) {
     test(`${what} Design: Felder, Haken und Kaufknopf haben einen sichtbaren Rand, und ein gesetzter Haken sieht anders aus als ein leerer`, async () => {
       await visit({ contrastTheme }, async ({ tab }) => {
@@ -380,7 +380,7 @@ function textContrast({ pixels, width, height }) {
   return Math.max(...[...amounts.values()].map(([pixel]) => contrastBetween(pixel, ground)));
 }
 
-describe("/neu/app/bezahlen: Der Kaufknopf zeigt, dass die Zahlung läuft", { skip: SKIP }, () => {
+describe("/app/bezahlen: Der Kaufknopf zeigt, dass die Zahlung läuft", { skip: SKIP }, () => {
   const BUTTON = `document.querySelector("main form button")`;
   const messageShown = (part) => `${SHOWN}.messages.some((message) => message.includes(${JSON.stringify(part)}))`;
 

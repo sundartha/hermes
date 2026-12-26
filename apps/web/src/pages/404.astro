@@ -1,24 +1,17 @@
 ---
-// Marketing: 404 (SSG). Gestylte Fehlerseite im Marken-Look mit Rückweg.
-// Sprache und Rückwege wie in der Vorfassung — nur die Hülle ist neu.
-import Hermes from "../layouts/Hermes.astro";
-import { homeHref } from "../lib/home-anchors.js";
+// Seite für unbekannte Adressen. Texte: lib/texte/unterseiten.js.
+import Unterseite from "../layouts/Unterseite.astro";
+import { t } from "../lib/i18n.js";
 ---
 
-<Hermes
-  title="Page not found — Sundartha Hermes"
-  description="This page does not exist. Back to the Sundartha Hermes homepage."
-  lang="en"
+<Unterseite
   noindex
+  title={t("nichtGefunden.titel", "en")}
+  titleKey="nichtGefunden.titel"
+  description={t("nichtGefunden.beschreibung", "en")}
+  descriptionKey="nichtGefunden.beschreibung"
 >
-  <p class="doc-eyebrow" slot="head">404</p>
-  <h1 class="doc-title" slot="head">Page not <em>found</em>.</h1>
-  <p class="doc-lead">
-    This page does not exist (any more). Maybe the way back to the start or a
-    look at the pricing helps.
-  </p>
-  <div class="doc-actions">
-    <a class="btn-solid" href="/">To the homepage</a>
-    <a class="btn-ghost" href={homeHref("so-funktionierts")}>How it works</a>
-  </div>
-</Hermes>
+  <h1 slot="titel" data-i18n="nichtGefunden.ueberschrift">{t("nichtGefunden.ueberschrift", "en")}</h1>
+  <p data-i18n="nichtGefunden.text">{t("nichtGefunden.text", "en")}</p>
+  <p><a href="/" data-i18n="nichtGefunden.startseite">{t("nichtGefunden.startseite", "en")}</a></p>
+</Unterseite>
