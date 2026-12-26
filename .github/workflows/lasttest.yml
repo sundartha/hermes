@@ -1,0 +1,57 @@
+name: Lasttest
+
+on:
+  workflow_dispatch:
+    inputs:
+      was:
+        description: Was gemessen wird (vergleich misst zwei Stände von Hermes gleichzeitig im Nachbau)
+        type: choice
+        default: vergleich
+        options:
+          - vergleich
+      alt:
+        description: Alter Stand als Commit, Zweig oder Tag (leer ist der Commit der Produktion)
+        type: string
+        required: false
+      neu:
+        description: Neuer Stand als Commit, Zweig oder Tag (leer ist der Commit dieses Laufs)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  vergleich:
+    name: Zwei Stände vergleichen
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout mit allen Zweigen und Tags
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Node 22 und npm ci
+        uses: ./.github/actions/node-npm-ci
+        with:
+          web: "false"
+
+      - name: k6 installieren
+        uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece
+        with:
+          k6-version: "1.8.2"
+
+      - name: Beide Stände messen und den Bericht schreiben
+        env:
+          ALT: ${{ inputs.alt }}
+          NEU: ${{ inputs.neu }}
+        run: node scripts/last/vergleich.mjs --alt="$ALT" --neu="$NEU" --ergebnisse lasttest-ergebnisse
+
+      - name: Ergebnisse aller Runden ablegen
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: lasttest-vergleich
+          path: lasttest-ergebnisse

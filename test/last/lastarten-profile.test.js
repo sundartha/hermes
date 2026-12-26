@@ -4,11 +4,12 @@ import { register } from "node:module";
 import { test } from "node:test";
 
 import * as arten from "../../scripts/last/arten.mjs";
-import { fuehreStagingLastlaufAus } from "../../scripts/last/staging.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { gestellterBestand } from "./bestand-welt.js";
 import { baueErsatz } from "./ersatz-attrappe.js";
+import { fuehreMitRenderAus } from "./staging-lauf.js";
+import { statusAntwort } from "./staging-soll.js";
 import { COMMIT, ERSATZ, messwertAntwort, METRIK_ADRESSE, UMGEBUNG } from "./staging-zugaenge.js";
 
 const STAGING = readFileSync(new URL("../../.github/workflows/staging.yml", import.meta.url), "utf8");
@@ -89,7 +90,7 @@ function aufbau(art) {
     if (adresse.origin === METRIK_ADRESSE) return messwertAntwort();
     if (adresse.pathname === "/healthz") return new Response(JSON.stringify({ ok: true, commit: COMMIT }), { status: HTTP_OK });
     if (adresse.pathname === "/auth/login") return new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?state=s` } });
-    return new Response("{}", { status: HTTP_OK, headers: { "x-hermes-anrufe": "attrappe" } });
+    return statusAntwort({ art });
   };
   const fuehreAus = async (befehl, konfiguration) => {
     stand.k6.push(konfiguration);
@@ -101,7 +102,7 @@ function aufbau(art) {
 
 async function laufeOhneAbbruch(optionen) {
   try {
-    return await fuehreStagingLastlaufAus(optionen);
+    return await fuehreMitRenderAus(optionen);
   } catch (fehler) {
     return assert.fail(`der Staging-Lauf mit Ersatz-Werten startet k6, brach aber ab: ${fehler.message}`);
   }
@@ -181,7 +182,7 @@ for (const [name, art] of [["fehlt", undefined], ["leer", ""], ["kurz", "kurz"]]
 for (const art of ["Stress", "Last", "last ", "__proto__", "constructor", "alle"]) {
   test(`A2-A4 Abbruch: unbekannte Art ${JSON.stringify(art)} bricht vor dem ersten Request ab`, async () => {
     const { stand, optionen } = aufbau(art);
-    await assert.rejects(fuehreStagingLastlaufAus(optionen), /Staging-Lastlauf abgebrochen: art_unbekannt/);
+    await assert.rejects(fuehreMitRenderAus(optionen), /Staging-Lastlauf abgebrochen: art_unbekannt/);
     assert.deepEqual(stand.urls, []);
     assert.deepEqual(stand.k6, []);
   });
@@ -191,7 +192,7 @@ for (const art of ["kurz", "last", "spitze", "dauer", "ausfall", "grenzen", "ver
   for (const adresse of PRODUKTION) {
     test(`SG-30 A8 Art ${art} bricht gegen ${adresse} vor dem ersten Request ab`, async () => {
       const { stand, optionen } = aufbau(art);
-      await assert.rejects(fuehreStagingLastlaufAus({ ...optionen, adresse }), /Lastlauf abgebrochen: ziel_nicht_erlaubt/);
+      await assert.rejects(fuehreMitRenderAus({ ...optionen, adresse }), /Lastlauf abgebrochen: ziel_nicht_erlaubt/);
       assert.deepEqual(stand.urls, []);
       assert.deepEqual(stand.k6, []);
     });

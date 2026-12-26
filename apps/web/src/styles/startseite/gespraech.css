@@ -24,14 +24,14 @@
 }
 
 .hy-schieber .hy-knopf:focus-visible,
-.hg-auflegen:focus-visible b {
+.hg-taste:focus-visible b {
   box-shadow:
     0 0 0 0.125rem rgba(0, 0, 0, 0.55),
     0 0 0 0.2812rem #fff;
 }
 
 .hy-schieber .hy-knopf:focus-visible,
-.hy-gespraech .hg-auflegen:focus-visible {
+.hy-gespraech .hg-taste:focus-visible {
   outline: none;
 }
 
@@ -109,7 +109,7 @@
   margin: 0;
 }
 
-.hg-auflegen {
+.hg-taste {
   position: absolute;
   left: 50%;
   translate: -50%;
@@ -123,16 +123,22 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-.hg-auflegen b {
+.hg-taste b {
   border-radius: 50%;
   display: grid;
   place-items: center;
+}
+
+.hg-taste svg {
+  width: calc(1.625 * var(--e));
+  height: calc(1.625 * var(--e));
+}
+
+.hg-auflegen b {
   background: #ff3b30;
 }
 
 .hg-auflegen svg {
-  width: calc(1.625 * var(--e));
-  height: calc(1.625 * var(--e));
   fill: #fff;
   transform: rotate(135deg);
 }

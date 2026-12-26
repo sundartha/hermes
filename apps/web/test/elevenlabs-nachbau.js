@@ -96,6 +96,7 @@ function imitateElevenLabs() {
       call.mode("speaking");
       options.onMessage?.({ source: "ai", role: "agent", message });
     };
+    call.hearsVisitor = () => microphone.getTracks().some((track) => track.readyState === "live" && track.enabled);
     call.hears = (message) => options.onMessage?.({ source: "user", role: "user", message });
     line.calls.push(call);
     call.audioWorklet = await loadAudioWorklet(options);
@@ -110,7 +111,7 @@ function imitateElevenLabs() {
     options.onConnect?.({ conversationId: "conv_test" });
     return {
       endSession: async () => call.end({ reason: "user" }),
-      setMicMuted: () => {},
+      setMicMuted: (muted) => microphone.getTracks().forEach((track) => Object.assign(track, { enabled: !muted })),
       setVolume: () => {},
       getInputByteFrequencyData: () => new Uint8Array(FREQUENCIES),
       getOutputByteFrequencyData: () => new Uint8Array(FREQUENCIES),

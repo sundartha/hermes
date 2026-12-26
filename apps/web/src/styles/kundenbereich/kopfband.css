@@ -126,6 +126,12 @@
   white-space: nowrap;
 }
 
+.kb-land {
+  margin: 8px 0 0;
+  font-size: 14.5px;
+  color: #dcc8bd;
+}
+
 .kb-kopieren {
   min-width: 92px;
   min-height: 44px;

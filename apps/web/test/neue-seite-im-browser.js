@@ -21,6 +21,7 @@ const KEYS = Object.freeze({
   ArrowRight: { key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: 39 },
   Escape: { key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 },
 });
+const SPOKEN_STATES = Object.freeze(["pressed", "disabled"]);
 const GESTURE_START = Object.freeze({ "x": 160, "y": 300 });
 const SWIPE_FROM_EDGE_PX = 10;
 const SWIPE_STEP_PX = 10;
@@ -338,7 +339,8 @@ function inputTools(send, sessionId) {
     const { result } = await send("Runtime.evaluate", { expression }, sessionId);
     if (!result.objectId) throw new Error(`Kein Element für den Vorlesebaum: ${expression}`);
     const { nodes } = await send("Accessibility.queryAXTree", { objectId: result.objectId }, sessionId);
-    return nodes.filter((node) => !node.ignored).map((node) => ({ role: node.role?.value ?? "", name: node.name?.value ?? "" }));
+    const statesOf = (node) => Object.fromEntries((node.properties ?? []).filter(({ name }) => SPOKEN_STATES.includes(name)).map(({ name, value }) => [name, value.value]));
+    return nodes.filter((node) => !node.ignored).map((node) => ({ role: node.role?.value ?? "", name: node.name?.value ?? "", ...statesOf(node) }));
   }
 
   async function turnWheel(distance) {
