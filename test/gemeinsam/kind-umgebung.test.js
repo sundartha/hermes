@@ -1,40 +1,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
-import { starteHermesAufPglite } from "../pg-helpers.js";
 import { kindUmgebung } from "./kind-umgebung.mjs";
 
 const MUTANT = "__STRYKER_ACTIVE_MUTANT__";
-const vorladen = (spur) =>
-  [
-    'import { writeFileSync } from "node:fs";',
-    "const lesen = (name) => process.env[name] ?? null;",
-    `writeFileSync(${JSON.stringify(spur)}, JSON.stringify({`,
-    `  mutant: lesen("${MUTANT}"), smtp: lesen("SMTP_HOST"), kontext: lesen("NODE_TEST_CONTEXT"), token: lesen("GITHUB_TOKEN"), geheimnis: lesen("SESSION_SECRET"),`,
-    "}));",
-    "",
-  ].join("\n");
+const VORLADEN = `--import=data:text/javascript,${encodeURIComponent("globalThis.vorgeladen = true;")}`;
+const AUSGEBEN = "console.log(JSON.stringify({ vorgeladen: globalThis.vorgeladen === true, umgebung: process.env }));";
 const STRYKER_KOPF = `globalThis.__stryker__ = { activeMutant: process.env.${MUTANT} };\n`;
 
-async function serverMitTestprozessUmgebung(werte) {
-  const ordner = mkdtempSync(join(tmpdir(), "kind-umgebung-"));
-  const spur = join(ordner, "spur.json");
-  const vorladeDatei = join(ordner, "vorladen.mjs");
-  writeFileSync(vorladeDatei, vorladen(spur));
-  const optionen = `${process.env.NODE_OPTIONS ?? ""} --import ${pathToFileURL(vorladeDatei).href}`.trim();
-  try {
-    return await mitUmgebung({ ...werte, NODE_OPTIONS: optionen }, async () => {
-      const server = await starteHermesAufPglite();
-      await server.stop();
-      return JSON.parse(readFileSync(spur, "utf8"));
-    });
-  } finally {
-    rmSync(ordner, { recursive: true, force: true });
-  }
+function kindMitTestprozessUmgebung(werte) {
+  return mitUmgebung(werte, () =>
+    JSON.parse(execFileSync(process.execPath, ["-e", AUSGEBEN], { env: kindUmgebung(), encoding: "utf8" })),
+  );
 }
 
 async function mitUmgebung(werte, arbeit) {
@@ -50,9 +30,11 @@ async function mitUmgebung(werte, arbeit) {
   }
 }
 
-test("Mutant und das NODE_OPTIONS-Vorladen des Testprozesses kommen im gestarteten Server an", async () => {
-  const angekommen = await serverMitTestprozessUmgebung({ [MUTANT]: "probe-kein-mutant" });
-  assert.equal(angekommen.mutant, "probe-kein-mutant");
+test("Mutant und das NODE_OPTIONS-Vorladen des Testprozesses kommen im gestarteten Kind an", async () => {
+  const optionen = `${process.env.NODE_OPTIONS ?? ""} ${VORLADEN}`.trim();
+  const { vorgeladen, umgebung } = await kindMitTestprozessUmgebung({ [MUTANT]: "probe-kein-mutant", NODE_OPTIONS: optionen });
+  assert.equal(umgebung[MUTANT], "probe-kein-mutant");
+  assert.equal(vorgeladen, true);
 });
 
 test("ein Kind mit Stryker-Kopf, das den Mutanten selbst liest, bekommt ihn trotzdem", async () => {
@@ -69,15 +51,16 @@ test("ein Kind mit Stryker-Kopf, das den Mutanten selbst liest, bekommt ihn trot
   }
 });
 
-test("Konfigurationsname, Geheimnisse und Testrunner-Kontext des Testprozesses kommen im Server nicht an", async () => {
-  const angekommen = await serverMitTestprozessUmgebung({
+test("Konfigurationsname, Geheimnisse und Testrunner-Kontext des Testprozesses kommen im Kind nicht an", async () => {
+  const fremd = {
     SMTP_HOST: "smtp.aus-der-shell.test",
     NODE_TEST_CONTEXT: "child-v8",
     GITHUB_TOKEN: "ghs_nur_im_testprozess",
     SESSION_SECRET: "nur-im-testprozess",
-  });
-  const mutantDesTestprozesses = process.env[MUTANT] ?? null;
-  assert.deepEqual(angekommen, { mutant: mutantDesTestprozesses, smtp: null, kontext: null, token: null, geheimnis: null });
+  };
+  const { umgebung } = await kindMitTestprozessUmgebung(fremd);
+  for (const name of Object.keys(fremd)) assert.equal(name in umgebung, false, name);
+  assert.equal(umgebung[MUTANT], process.env[MUTANT]);
 });
 
 test("Werkzeug- und Laufzeitnamen gehen durch, alles andere nicht", async () => {
