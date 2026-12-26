@@ -1,6 +1,6 @@
 import { KONTAKT_ADRESSE } from "../begriffe/kontakt.ts";
 import { EINRICHTUNG_RUFNUMMER, findPlan } from "../begriffe/plans.ts";
-import { RECHTSTEXTE } from "../i18n/rechtstexte.ts";
+import { RECHTSTEXTE } from "./rechtstexte.ts";
 import { widerrufZustimmungText } from "../i18n/widerruf-zustimmung-text.ts";
 import { datumFormat } from "./mail-hilfen.ts";
 import { aboEnde, kuendigung, ruecknahme, tarifwechsel, zahlungsproblem } from "./kundenmail-abo-vorlagen.ts";
