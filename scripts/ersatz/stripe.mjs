@@ -1,8 +1,8 @@
 import { createHmac } from "node:crypto";
 
-import { antworteJson, HTTP_OK, HTTP_UNGUELTIG, HTTP_ZU_VIELE, HTTP_FEHLER, findeInRouten, jsonVon, musterVon, sendeAnHermes, weg } from "./hilfe.mjs";
+import { antworteJson, HTTP_OK, HTTP_UNGUELTIG, HTTP_FEHLER, findeInRouten, jsonVon, musterVon, sendeAnHermes, weg } from "./hilfe.mjs";
 import { aufGebaut, fehltBeiStripe, jetztS, kennung, stempel, unterfelder } from "./stripe-bestand.mjs";
-import { EIGENE_SEITE, erzeugeKasse } from "./stripe-kasse.mjs";
+import { erzeugeKasse } from "./stripe-kasse.mjs";
 import { erzeugeKunden } from "./stripe-kunden.mjs";
 
 const EREIGNISSE_HOECHSTENS = 10_000;
@@ -21,11 +21,8 @@ const MELDUNG_PAUSEN_MS = [PAUSE_ERSTE_MS, PAUSE_KURZ_MS, PAUSE_MITTEL_MS, PAUSE
 const ERFOLG_AB = 200;
 const ERFOLG_BIS = 300;
 const KONTEXT = "[ersatz] stripe:";
-const PORTAL_ADRESSE = "https://stripe.ersatz.invalid/portal";
 
 const WAEHRUNG = "eur";
-const SITZUNG_GUELTIG_TAGE = 1;
-const PORTAL_KONFIGURATION = "bpc_ersatz";
 const PRODUKT = "prod_ersatz";
 
 const KUNDEN = "/v1/customers";
@@ -39,7 +36,6 @@ const SITZUNG_ENDE_VORLAGE = "/v1/checkout/sessions/{session}/expire";
 const SITZUNG_ENDE_MUSTER = musterVon(SITZUNG_ENDE_VORLAGE);
 const ABOS = "/v1/subscriptions";
 const EREIGNISSE = "/v1/events";
-const PORTAL = "/v1/billing_portal/sessions";
 const ZAHLUNGSMITTEL_VORLAGE = "/v1/payment_methods/{payment_method}";
 const ZAHLUNGSMITTEL_MUSTER = musterVon(ZAHLUNGSMITTEL_VORLAGE);
 const PREIS_VORLAGE = "/v1/prices/{price}";
@@ -91,26 +87,6 @@ function aboNeu({ kundeId, metadata, zahlung, preis }) {
   };
 }
 
-function sitzungNeu(kundeId, modus) {
-  const id = kennung("cs");
-  return {
-    id,
-    object: "checkout.session",
-    ...stempel(),
-    automatic_tax: { enabled: false },
-    custom_fields: [],
-    custom_text: {},
-    customer: kundeId,
-    expires_at: jetztS() + SITZUNG_GUELTIG_TAGE * SEKUNDEN_JE_TAG,
-    mode: modus ?? "subscription",
-    payment_method_types: ["card"],
-    payment_status: "paid",
-    status: "complete",
-    shipping_options: [],
-    url: `https://stripe.ersatz.invalid/pay/${id}`,
-  };
-}
-
 export function signiere(geheimnis, roh) {
   const zeit = jetztS();
   const signatur = createHmac("sha256", geheimnis).update(`${zeit}.${roh}`).digest("hex");
@@ -159,27 +135,14 @@ export function erzeugeStripe(umgebung) {
     return abo;
   };
 
-  const hatLaufendesAbo = (kundeId) => [...abos.values()].some((abo) => abo.customer === kundeId && abo.status === "active");
-
   const meldeKauf = (antwort, sitzung) => {
     const ereignis = legeEreignisAn(sitzung);
-    sitzungen.set(sitzung.id, sitzung);
     antworteJson(antwort, HTTP_OK, sitzung);
     return meldeAnHermes(ereignis);
   };
 
   const aboPlatzFrei = () => Boolean(aufGebaut(abos) && aufGebaut(zahlungsmittel));
-  const kasse = erzeugeKasse({ sitzungen, kunden, sitzungNeu, aboPlatzFrei, legeAboAn, meldeKauf });
-
-  const checkout = (antwort, roh) => {
-    const form = new URLSearchParams(roh);
-    if (form.get("ui_mode") === EIGENE_SEITE) return kasse.oeffne(antwort, roh);
-    const kundeId = form.get("customer");
-    if (kundeId && hatLaufendesAbo(kundeId)) return antworteJson(antwort, HTTP_OK, sitzungNeu(kundeId, form.get("mode")));
-    if (!kundeId || !aboPlatzFrei()) return antworteJson(antwort, kundeId ? HTTP_ZU_VIELE : HTTP_UNGUELTIG, { error: { message: "Kunde fehlt oder Speicher voll" } });
-    legeAboAn(kundeId, roh);
-    return meldeKauf(antwort, sitzungNeu(kundeId, form.get("mode")));
-  };
+  const kasse = erzeugeKasse({ sitzungen, kunden, aboPlatzFrei, legeAboAn, meldeKauf });
 
   const listeSitzungen = (antwort, abfrage) => {
     const kundeId = abfrage.get("customer");
@@ -215,21 +178,15 @@ export function erzeugeStripe(umgebung) {
 
   const zeigePreis = (antwort, id) => antworteJson(antwort, HTTP_OK, preisVon(id, betragVon(id)));
 
-  const zeigePortal = (antwort, roh) => {
-    const kundeId = new URLSearchParams(roh).get("customer") ?? "";
-    return antworteJson(antwort, HTTP_OK, { id: kennung("bps"), object: "billing_portal.session", ...stempel(), configuration: PORTAL_KONFIGURATION, customer: kundeId, url: PORTAL_ADRESSE });
-  };
-
   const behandler = [
     [weg("POST", KUNDEN), ({ antwort, roh }) => kunden.lege(antwort, roh)],
     [weg("POST", KUNDE_VORLAGE), ({ antwort, pfad, roh }) => kunden.aendere(antwort, decodeURIComponent(KUNDE_MUSTER.exec(pfad)[1]), roh)],
     [weg("POST", BEZAHLEN), ({ antwort, roh }) => kasse.bezahle(antwort, jsonVon(roh))],
-    [weg("POST", CHECKOUT), ({ antwort, roh }) => checkout(antwort, roh)],
+    [weg("POST", CHECKOUT), ({ antwort, roh }) => kasse.oeffne(antwort, roh)],
     [weg("GET", CHECKOUT), ({ antwort, abfrage }) => listeSitzungen(antwort, abfrage)],
     [weg("GET", SITZUNG_VORLAGE), ({ antwort, pfad }) => zeigeEinzeln(antwort, sitzungen, decodeURIComponent(SITZUNG_MUSTER.exec(pfad)[1]))],
     [weg("POST", SITZUNG_VORLAGE), ({ antwort, pfad, roh }) => kasse.vermerke(antwort, decodeURIComponent(SITZUNG_MUSTER.exec(pfad)[1]), roh)],
     [weg("POST", SITZUNG_ENDE_VORLAGE), ({ antwort, pfad }) => beendeSitzung(antwort, decodeURIComponent(SITZUNG_ENDE_MUSTER.exec(pfad)[1]))],
-    [weg("POST", PORTAL), ({ antwort, roh }) => zeigePortal(antwort, roh)],
     [weg("GET", ABOS), ({ antwort, abfrage }) => listeAbos(antwort, abfrage)],
     [weg("GET", ABO_VORLAGE), ({ antwort, pfad }) => zeigeEinzeln(antwort, abos, decodeURIComponent(ABO_MUSTER.exec(pfad)[1]))],
     [weg("GET", EREIGNISSE), ({ antwort, abfrage }) => zeigeEreignisse(antwort, abfrage)],

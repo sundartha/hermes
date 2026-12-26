@@ -1,31 +1,46 @@
 import { randomBytes } from "node:crypto";
 
 import { antworteJson, HTTP_OK } from "./hilfe.mjs";
-import { aufGebaut, fehltBeiStripe, KENNUNG_BYTES, lehneAb, unterfelder, vollBeiStripe } from "./stripe-bestand.mjs";
+import { aufGebaut, fehltBeiStripe, jetztS, kennung, KENNUNG_BYTES, lehneAb, stempel, unterfelder, vollBeiStripe } from "./stripe-bestand.mjs";
 
-export const EIGENE_SEITE = "elements";
+const EIGENE_SEITE = "elements";
+const GUELTIG_S = 86_400;
 
-const offeneKasse = (sitzung, roh) => ({
-  ...sitzung,
-  ui_mode: EIGENE_SEITE,
-  url: null,
-  return_url: new URLSearchParams(roh).get("return_url"),
-  client_secret: `${sitzung.id}_secret_${randomBytes(KENNUNG_BYTES).toString("hex")}`,
-  customer_details: null,
-  subscription: null,
-  metadata: unterfelder(roh, "metadata["),
-  status: "open",
-  payment_status: "unpaid",
-});
+function offeneKasse(form, roh) {
+  const id = kennung("cs");
+  return {
+    id,
+    object: "checkout.session",
+    ...stempel(),
+    automatic_tax: { enabled: false },
+    client_secret: `${id}_secret_${randomBytes(KENNUNG_BYTES).toString("hex")}`,
+    custom_fields: [],
+    custom_text: {},
+    customer: form.get("customer"),
+    customer_details: null,
+    expires_at: jetztS() + GUELTIG_S,
+    metadata: unterfelder(roh, "metadata["),
+    mode: form.get("mode") ?? "subscription",
+    payment_method_types: ["card"],
+    payment_status: "unpaid",
+    return_url: form.get("return_url"),
+    shipping_options: [],
+    status: "open",
+    subscription: null,
+    ui_mode: EIGENE_SEITE,
+    url: null,
+  };
+}
 
-export function erzeugeKasse({ sitzungen, kunden, sitzungNeu, aboPlatzFrei, legeAboAn, meldeKauf }) {
+export function erzeugeKasse({ sitzungen, kunden, aboPlatzFrei, legeAboAn, meldeKauf }) {
   const anfragen = new Map();
 
   return {
     oeffne(antwort, roh) {
-      if (!aufGebaut(sitzungen)) return vollBeiStripe(antwort, "zu viele Kassen");
       const form = new URLSearchParams(roh);
-      const sitzung = offeneKasse(sitzungNeu(form.get("customer"), form.get("mode")), roh);
+      if (form.get("ui_mode") !== EIGENE_SEITE) return lehneAb(antwort, `nur ui_mode=${EIGENE_SEITE}, eine Bezahlseite bei Stripe nutzt Hermes nicht`);
+      if (!aufGebaut(sitzungen)) return vollBeiStripe(antwort, "zu viele Kassen");
+      const sitzung = offeneKasse(form, roh);
       sitzungen.set(sitzung.id, sitzung);
       anfragen.set(sitzung.id, roh);
       return antworteJson(antwort, HTTP_OK, sitzung);
