@@ -6,15 +6,13 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
-import { BASE_ENV, ROOT, startServer, tempDataDir } from "../helpers.js";
+import { BASE_ENV, ROOT } from "../helpers.js";
 import { withoutGitVariables } from "./umgebung.mjs";
 import { STDIN_FUER_ELTERNWAECHTER } from "./elternwaechter.mjs";
-import { echteDatenbank } from "./echtes-postgres.js";
 import { ausgabeSammeln, kindBeenden, startAbwarten } from "./serverstart.js";
 import { gemeinsameUmgebung } from "./zwei-prozesse.js";
-import { starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 
-export const VORGAENGER_VARIABLE = "HERMES_VORGAENGER_COMMIT";
+const VORGAENGER_VARIABLE = "HERMES_VORGAENGER_COMMIT";
 const GIT_PUFFER_BYTES = 512 * 1024 * 1024;
 const BASIS_REFS = ["upstream/master", "origin/master", "hermes/master"];
 const LOCK_DATEI = "package-lock.json";
@@ -25,9 +23,9 @@ const VORSPANN = pathToFileURL(
 ).href;
 const SERVER_DATEI = path.join("src", "server.js");
 
-function git(verzeichnis, ...argumente) {
+function git(...argumente) {
   return execFileSync("git", argumente, {
-    cwd: verzeichnis,
+    cwd: ROOT,
     encoding: "utf8",
     env: withoutGitVariables(process.env),
   }).trim();
@@ -44,20 +42,16 @@ function ersterErfolg(versuche) {
   return null;
 }
 
-function commitBestimmen(repo, festgelegt) {
-  const kopf = git(repo, "rev-parse", "HEAD");
-  if (festgelegt) return git(repo, "rev-parse", "--verify", `${festgelegt}^{commit}`);
-  const basis = ersterErfolg(BASIS_REFS.map((ref) => () => git(repo, "merge-base", "HEAD", ref)));
+function commitBestimmen(festgelegt) {
+  if (festgelegt) return git("rev-parse", "--verify", `${festgelegt}^{commit}`);
+  const basis = ersterErfolg(BASIS_REFS.map((ref) => () => git("merge-base", "HEAD", ref)));
   if (!basis) throw new Error(`kein Ref aus ${BASIS_REFS.join(", ")}`);
-  return basis === kopf ? git(repo, "rev-parse", "HEAD^1") : basis;
+  return basis === git("rev-parse", "HEAD") ? git("rev-parse", "HEAD^1") : basis;
 }
 
-export function vorgaengerCommit({
-  repo = ROOT,
-  festgelegt = process.env[VORGAENGER_VARIABLE],
-} = {}) {
+function vorgaengerCommit(festgelegt) {
   try {
-    return commitBestimmen(repo, festgelegt);
+    return commitBestimmen(festgelegt);
   } catch (fehler) {
     throw new Error(
       `Vorgänger nicht bestimmbar, ${VORGAENGER_VARIABLE} auf einen gültigen Commit setzen: ${fehler.message}`,
@@ -66,7 +60,7 @@ export function vorgaengerCommit({
   }
 }
 
-export function entpacken(commit, ziel) {
+function entpacken(commit, ziel) {
   const archiv = execFileSync("git", ["archive", "--format=tar", commit], {
     cwd: ROOT,
     env: withoutGitVariables(process.env),
@@ -86,167 +80,55 @@ const FEHLERAUSGABE_ZEICHEN = 2000;
 
 const execDatei = promisify(execFile);
 
-export async function npmInstallieren(wurzel, umgebung = process.env) {
+async function npmInstallieren(wurzel) {
   try {
-    await execDatei("npm", ["ci", "--prefer-offline", "--ignore-scripts"], {
-      cwd: wurzel,
-      env: umgebung,
-    });
+    await execDatei("npm", ["ci", "--prefer-offline", "--ignore-scripts"], { cwd: wurzel });
   } catch (fehler) {
     const ausgabe = String(fehler.stderr ?? "").slice(-FEHLERAUSGABE_ZEICHEN);
     throw new Error(`npm ci im Wegwerfverzeichnis gescheitert:\n${ausgabe}`, { cause: fehler });
   }
 }
 
-export async function abhaengigkeitenBereitstellen(
-  wurzel,
-  { quelle = ROOT, installieren = npmInstallieren } = {},
-) {
-  const ziel = path.join(wurzel, MODULE_ORDNER);
-  if (hashVon(path.join(quelle, LOCK_DATEI)) !== hashVon(path.join(wurzel, LOCK_DATEI))) {
-    await installieren(wurzel);
+async function abhaengigkeitenBereitstellen(wurzel) {
+  if (hashVon(path.join(ROOT, LOCK_DATEI)) !== hashVon(path.join(wurzel, LOCK_DATEI))) {
+    await npmInstallieren(wurzel);
     return;
   }
+  const quelle = path.join(ROOT, MODULE_ORDNER);
+  const ziel = path.join(wurzel, MODULE_ORDNER);
   fs.mkdirSync(ziel);
-  for (const eintrag of fs.readdirSync(path.join(quelle, MODULE_ORDNER))) {
+  for (const eintrag of fs.readdirSync(quelle)) {
     if (eintrag === MODULE_CACHE) continue;
-    fs.symlinkSync(path.join(quelle, MODULE_ORDNER, eintrag), path.join(ziel, eintrag));
+    fs.symlinkSync(path.join(quelle, eintrag), path.join(ziel, eintrag));
   }
 }
 
-export const WURZEL_PRAEFIX = `hermes-vorgaenger-${process.pid}-`;
-
-export async function vorgaengerStarten(t, { adresse, env = {}, festgelegt }) {
-  const commit = vorgaengerCommit(festgelegt === undefined ? {} : { festgelegt });
-  const wurzel = fs.mkdtempSync(path.join(os.tmpdir(), WURZEL_PRAEFIX));
+export async function vorgaengerStarten(
+  t,
+  { adresse, env = {}, festgelegt = process.env[VORGAENGER_VARIABLE] },
+) {
+  const commit = vorgaengerCommit(festgelegt);
+  const wurzel = fs.mkdtempSync(path.join(os.tmpdir(), "hermes-vorgaenger-"));
   let child = null;
-  const entfernen = async () => {
+  t.after(async () => {
     if (child) await kindBeenden(child);
     await fs.promises.rm(wurzel, { recursive: true, force: true });
-  };
-  t.after(entfernen);
-  try {
-    entpacken(commit, wurzel);
-    await abhaengigkeitenBereitstellen(wurzel);
-    const dataDir = tempDataDir();
-    const umgebung = {
+  });
+  entpacken(commit, wurzel);
+  await abhaengigkeitenBereitstellen(wurzel);
+  const dataDir = path.join(wurzel, "daten");
+  fs.mkdirSync(dataDir);
+  child = spawn(process.execPath, ["--import", VORSPANN, SERVER_DATEI], {
+    cwd: wurzel,
+    env: {
       PATH: process.env.PATH,
       ...BASE_ENV,
       ...gemeinsameUmgebung(adresse, env),
       DATA_DIR: dataDir,
       NODE_V8_COVERAGE: undefined,
-    };
-    child = spawn(process.execPath, ["--import", VORSPANN, SERVER_DATEI], {
-      cwd: wurzel,
-      env: umgebung,
-      stdio: [STDIN_FUER_ELTERNWAECHTER, "pipe", "pipe"],
-    });
-    const gesammelt = ausgabeSammeln(child);
-    const { ausgabe } = gesammelt;
-    const port = await startAbwarten(child, gesammelt, { name: "Vorgänger" });
-    return vorgaengerProzess({
-      port,
-      child,
-      wurzel,
-      commit,
-      dataDir,
-      umgebung,
-      ausgabe,
-      entfernen,
-    });
-  } catch (fehler) {
-    await entfernen();
-    fehler.wurzel = wurzel;
-    throw fehler;
-  }
-}
-
-function vorgaengerProzess({ port, child, wurzel, commit, dataDir, umgebung, ausgabe, entfernen }) {
-  return {
-    port,
-    localUrl: `http://localhost:${port}`,
-    child,
-    wurzel,
-    commit,
-    dataDir,
-    umgebung,
-    get stdout() {
-      return ausgabe.text;
     },
-    stop: () => kindBeenden(child),
-    entfernen,
-  };
-}
-
-export async function neuStarten(t, env = {}) {
-  let neu = null;
-  t.after(() => neu?.stop());
-  const db = await echteDatenbank(t);
-  if (!db) return null;
-  neu = await startServer({ env: gemeinsameUmgebung(db.adresse, env) });
-  return { db, neu };
-}
-
-export async function neuUndVorgaenger(t, env = {}) {
-  let vorgaenger = null;
-  t.after(() => vorgaenger?.entfernen());
-  const neuer = await neuStarten(t, env);
-  if (!neuer) return null;
-  vorgaenger = await vorgaengerStarten(t, { adresse: neuer.db.adresse, env });
-  return { ...neuer, vorgaenger };
-}
-
-export async function vorgaengerStartenAufPostgres(t, { adresse, env = {}, festgelegt }) {
-  const commit = vorgaengerCommit(festgelegt === undefined ? {} : { festgelegt });
-  const wurzel = fs.mkdtempSync(path.join(os.tmpdir(), WURZEL_PRAEFIX));
-  let child = null;
-  const entfernen = async () => {
-    if (child) await kindBeenden(child);
-    await fs.promises.rm(wurzel, { recursive: true, force: true });
-  };
-  t.after(entfernen);
-  try {
-    entpacken(commit, wurzel);
-    await abhaengigkeitenBereitstellen(wurzel);
-    const dataDir = path.join(wurzel, "daten");
-    fs.mkdirSync(dataDir);
-    const umgebung = {
-      PATH: process.env.PATH,
-      ...BASE_ENV,
-      ...gemeinsameUmgebung(adresse, env),
-      DATA_DIR: dataDir,
-      NODE_V8_COVERAGE: undefined,
-    };
-    child = spawn(process.execPath, ["--import", VORSPANN, SERVER_DATEI], {
-      cwd: wurzel,
-      env: umgebung,
-      stdio: [STDIN_FUER_ELTERNWAECHTER, "pipe", "pipe"],
-    });
-    const gesammelt = ausgabeSammeln(child);
-    const { ausgabe } = gesammelt;
-    const port = await startAbwarten(child, gesammelt, { name: "Vorgänger" });
-    return vorgaengerProzess({ port, child, wurzel, commit, dataDir, umgebung, ausgabe, entfernen });
-  } catch (fehler) {
-    await entfernen();
-    fehler.wurzel = wurzel;
-    throw fehler;
-  }
-}
-
-export async function neuStartenAufPostgres(t, env = {}) {
-  let neu = null;
-  t.after(() => neu?.stop());
-  const db = await echteDatenbank(t);
-  if (!db) return null;
-  neu = await starteHermesAufEchtemPostgres(db.adresse, gemeinsameUmgebung(db.adresse, env));
-  return { db, neu };
-}
-
-export async function neuUndVorgaengerAufPostgres(t, env = {}) {
-  let vorgaenger = null;
-  t.after(() => vorgaenger?.entfernen());
-  const neuer = await neuStartenAufPostgres(t, env);
-  if (!neuer) return null;
-  vorgaenger = await vorgaengerStartenAufPostgres(t, { adresse: neuer.db.adresse, env });
-  return { ...neuer, vorgaenger };
+    stdio: [STDIN_FUER_ELTERNWAECHTER, "pipe", "pipe"],
+  });
+  const port = await startAbwarten(child, ausgabeSammeln(child), { name: "Vorgänger" });
+  return { localUrl: `http://localhost:${port}`, commit, stop: () => kindBeenden(child) };
 }
