@@ -19,9 +19,16 @@ export {
   securityHeaders,
   sende429WennGesperrt,
 } from "../middleware.ts";
-export { leseRenderDienst, leseRenderEnvVar, renderAnfrage, renderDienstPfad } from "../render-api.ts";
+export {
+  RENDER_API_BASE,
+  leseRenderDienst,
+  leseRenderEnvVar,
+  renderAnfrage,
+  renderDienstPfad,
+  schreibeRenderEnvVar,
+} from "../render-api.ts";
 export { makeKeyedSingleFlight, makeSingleFlight } from "../single-flight.ts";
-export { AUTH_FAILED_GRUND, audit, auditAuthFailed, hashEmail, maskNumbersInText, safeEqual } from "../util.ts";
+export { AUTH_FAILED_GRUND, audit, auditAuthFailed, hashEmail, maskNumber, maskNumbersInText, safeEqual } from "../util.ts";
 export { ERGEBNIS, beginneMessung, umhuelleAnbieter } from "./anbieter-messung.ts";
 export { anfrageKennungMiddleware, mitAnfrageKennung, mitKennung, setzeKennungInLogzeilen } from "./anfrage-kennung.ts";
 export { anfrageMessung } from "./anfrage-messung.ts";

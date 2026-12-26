@@ -10,7 +10,7 @@ import {
   assertReauthChallenge,
 } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { hashEmail } from "../../src/util.ts";
+import { hashEmail } from "../../src/utils/eingang.ts";
 
 const ZEITGRENZE_MS = 120_000;
 const TENANT_B = "B";

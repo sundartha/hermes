@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { configFingerprint } from "../../src/config-fingerprint.js";
+import { configFingerprint } from "../../src/utils/eingang.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const FAKE_COMMIT = "0123456789abcdef0123456789abcdef01234567";

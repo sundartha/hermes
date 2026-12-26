@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { bausteinPruefung, karteAus, zuordnung } from "../../tools/bausteine.mjs";
+import { bausteinPruefung, fachlogikVon, karteAus, testZugaenge, zuordnung } from "../../tools/bausteine.mjs";
 import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 import { KARTE, echteKarte } from "../helpers/bausteinkarte.js";
 
@@ -31,10 +31,10 @@ function importBefunde(von, nach) {
   return [...eingaenge, ...richtung];
 }
 
-async function leseImporteInSrc() {
+async function leseImporte(...ordner) {
   const lauf = await skriptLauf(
     "depcruise",
-    [join(WURZEL, "node_modules/.bin/depcruise"), "src", "--config", ".dependency-cruiser.cjs", "--output-type", "json"],
+    [join(WURZEL, "node_modules/.bin/depcruise"), ...ordner, "--config", ".dependency-cruiser.cjs", "--output-type", "json"],
     { cwd: WURZEL },
   );
   assert.equal(lauf.status, 0, `depcruise lief nicht durch:\n${lauf.stderr}`);
@@ -44,7 +44,7 @@ async function leseImporteInSrc() {
 
 let gelesen;
 function importeInSrc() {
-  gelesen ??= leseImporteInSrc();
+  gelesen ??= leseImporte("src");
   return gelesen;
 }
 
@@ -75,3 +75,26 @@ for (const { baustein, eingang } of GRUNDLAGEN) {
     assert.deepEqual(vorbei, [], `diese Importe müssen über ${eingang} laufen`);
   });
 }
+
+const TEST_ZUGAENGE = [...testZugaenge(roh), ...GRUNDLAGEN.flatMap(({ baustein }) => fachlogikVon(roh, baustein))].map((muster) => new RegExp(muster));
+const istTestZugang = (pfad) => TEST_ZUGAENGE.some((muster) => muster.test(pfad));
+
+for (const { baustein, eingang } of GRUNDLAGEN) {
+  test(`Grundlagen-Eingang: Tests dürfen ${baustein} über ${eingang} importieren`, () => {
+    assert.ok(istTestZugang(eingang), `${eingang} fehlt unter testEingaenge in ${KARTE}`);
+  });
+}
+
+for (const datei of ["src/util.ts", "src/utils/log-geheimnisse.ts", "src/i18n/mcp-texts.ts", "src/sperrdaten/log-maske.ts"]) {
+  test(`Grundlagen-Eingang: Tests dürfen das Innenteil ${datei} nicht direkt importieren`, () => {
+    assert.ok(!istTestZugang(datei), `${datei} steht in ${KARTE} als Test-Zugang, obwohl der Eingang des Bausteins dafür da ist`);
+  });
+}
+
+test("Grundlagen-Eingang: kein Test importiert ein Innenteil der Grundlagen am Eingang vorbei", ZEITGRENZE, async () => {
+  const grundlagen = new Set(GRUNDLAGEN.map(({ baustein }) => baustein));
+  const ausTests = (await leseImporte("src", "test")).filter(({ von, nach }) => von.startsWith("test/") && grundlagen.has(bausteinVon(nach)));
+  assert.ok(ausTests.length > 0, "kein Test importiert die Grundlagen, der Test prüft nichts");
+  const vorbei = ausTests.filter(({ nach }) => !istTestZugang(nach)).map(({ von, nach }) => `${von} → ${nach}`);
+  assert.deepEqual(vorbei, [], `diese Importe müssen über den Eingang des Bausteins laufen, erlaubt sind sonst nur testEingaenge und fachlogik in ${KARTE}`);
+});

@@ -8,7 +8,7 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { makeDeployInfoRoutes, DEPLOY_INFO_PATH } from "../../src/routes/api-deploy-info.js";
 import { SECURITY_TXT_PATH, SECURITY_CONTACT } from "../../src/app.js";
-import { configFingerprint } from "../../src/config-fingerprint.js";
+import { configFingerprint } from "../../src/utils/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 

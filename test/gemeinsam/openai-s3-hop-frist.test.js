@@ -5,7 +5,7 @@ import {
   PLACE_CALL_HOP_TIMEOUT_MS,
 } from "../../src/mcp/mcp-tools.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
-import { MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
+import { MCP_TEXTS } from "../../src/i18n/eingang.ts";
 import { SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
 import { config } from "../../src/config.ts";
 import { DEDUP_WINDOW_MS, findDuplicateOutboundCall } from "../../src/anrufe/call-dedup.ts";

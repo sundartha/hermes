@@ -26,7 +26,7 @@ import {
   zaehleSeedAnrufeImFenster,
 } from "../../scripts/lib/reviewer-demo-seed.mjs";
 import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
-import { MS_PER_HOUR } from "../../src/utils/timer.ts";
+import { MS_PER_HOUR } from "../../src/utils/eingang.ts";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";

@@ -4,9 +4,8 @@ import { test } from "node:test";
 
 import { installProcessGuards } from "../../src/process-guards.js";
 import { maskiereLogText, mitLogMaske } from "../../src/sperrdaten/eingang.ts";
-import { hashEmail, maskNumber } from "../../src/util.ts";
+import { hashEmail, maskNumber, merkeLogGeheimnisse } from "../../src/utils/eingang.ts";
 import { mitKennung, setzeKennungInLogzeilen } from "../../src/utils/anfrage-kennung.ts";
-import { merkeLogGeheimnisse } from "../../src/utils/log-geheimnisse.ts";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const RUMPF_LAENGE = 40;
