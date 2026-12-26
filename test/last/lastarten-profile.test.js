@@ -50,6 +50,7 @@ const TREIBER = Object.freeze({
   dauer: () => import("../../scripts/last/ablaeufe.js?art=dauer"),
   stress: () => import("../../scripts/last/ablaeufe.js?art=stress"),
   ausfall: () => import("../../scripts/last/ablaeufe.js?art=ausfall"),
+  aufraeumen: () => import("../../scripts/last/ablaeufe.js?art=aufraeumen"),
   grenzen: () => import("../../scripts/last/ablaeufe.js?art=grenzen"),
   vergleich: () => import("../../scripts/last/ablaeufe.js?art=vergleich"),
 });
@@ -132,12 +133,13 @@ const PROFILE = [
   ],
   ["dauer", { executor: "constant-arrival-rate", timeUnitS: 60, preAllocatedVUs: 10, maxVUs: 32, rate: 4, dauerS: 7200 }],
   ["ausfall", { executor: "constant-arrival-rate", timeUnitS: 60, preAllocatedVUs: 10, maxVUs: 32, rate: 4, dauerS: 2100 }],
+  ["aufraeumen", { executor: "constant-arrival-rate", timeUnitS: 60, preAllocatedVUs: 30, maxVUs: 120, rate: 15, dauerS: 900 }],
   ["grenzen", { executor: "constant-arrival-rate", timeUnitS: 60, preAllocatedVUs: 10, maxVUs: 32, rate: 4, dauerS: 1800 }],
   ["vergleich", { executor: "constant-arrival-rate", timeUnitS: 60, preAllocatedVUs: 60, maxVUs: 240, rate: 30, dauerS: 120 }],
 ];
 const NUR_IM_NACHBAU = "vergleich";
 const IM_WORKFLOW = PROFILE.filter(([art]) => art !== NUR_IM_NACHBAU);
-const NUR_SCHWELLEN = IM_WORKFLOW.filter(([art]) => !["ausfall", "grenzen"].includes(art));
+const NUR_SCHWELLEN = IM_WORKFLOW.filter(([art]) => !["ausfall", "aufraeumen", "grenzen"].includes(art));
 const ZUSAETZLICH = Object.freeze({ spitze: ["neukunden"], grenzen: ["grenze_gleichzeitig", "grenze_stunde", "grenze_ziel", "grenze_minuten"] });
 
 for (const [art, profil] of PROFILE) {
@@ -184,7 +186,7 @@ for (const art of ["Stress", "Last", "last ", "__proto__", "constructor", "alle"
   });
 }
 
-for (const art of ["kurz", "last", "spitze", "dauer", "ausfall", "grenzen", "vergleich"]) {
+for (const art of ["kurz", "last", "spitze", "dauer", "ausfall", "aufraeumen", "grenzen", "vergleich"]) {
   for (const adresse of PRODUKTION) {
     test(`SG-30 A8 Art ${art} bricht gegen ${adresse} vor dem ersten Request ab`, async () => {
       const { stand, optionen } = aufbau(art);
@@ -195,7 +197,7 @@ for (const art of ["kurz", "last", "spitze", "dauer", "ausfall", "grenzen", "ver
   }
 }
 
-const AUSLAEUFE = [...["kurz", "last", "spitze", "dauer", "stress", "grenzen", "vergleich"].map((art) => [art, AUSLAUF_MIN]), ["ausfall", AUSLAUF_AUSFALL_MIN]];
+const AUSLAEUFE = [...["kurz", "last", "spitze", "dauer", "stress", "aufraeumen", "grenzen", "vergleich"].map((art) => [art, AUSLAUF_MIN]), ["ausfall", AUSLAUF_AUSFALL_MIN]];
 
 for (const [art, minuten] of AUSLAEUFE) {
   test(`A2 Profil: in Art ${art} hat das Szenario kunde einen Auslauf von ${minuten} Minuten`, async () => {
@@ -227,7 +229,7 @@ for (const art of ["kurz", "last", "spitze", "stress", "dauer", "ausfall", "gren
   });
 }
 
-const ANRUF_FRISTEN = [...["kurz", "last", "spitze", "dauer", "stress", "grenzen", "vergleich"].map((art) => [art, ANRUF_FRIST_S]), ["ausfall", ANRUF_FRIST_AUSFALL_S]];
+const ANRUF_FRISTEN = [...["kurz", "last", "spitze", "dauer", "stress", "aufraeumen", "grenzen", "vergleich"].map((art) => [art, ANRUF_FRIST_S]), ["ausfall", ANRUF_FRIST_AUSFALL_S]];
 
 for (const [art, anrufFristS] of ANRUF_FRISTEN) {
   test(`A2 Profil: in Art ${art} reicht der Auslauf eines Kunden fuer 90 Kontostand-Abfragen im Takt von 4 s mit je 1 s Antwortzeit, das Warten auf den Anruf, ein laufendes await_call_event und die uebrigen Anfragen`, async () => {
@@ -243,7 +245,7 @@ test("H2 Anteile: eine Stelle nennt 20 Prozent eingehend, 10 Prozent mit Rueckfr
   assert.deepEqual({ ...arten.ANTEILE }, { eingehendProzent: 20, rueckfrageProzent: 10, webBesucheJeKundeJe10Min: 1, neukundenProzent: 5 });
 });
 
-const ALLE_ARTEN = ["kurz", "last", "spitze", "dauer", "stress", "ausfall", "grenzen", "vergleich"];
+const ALLE_ARTEN = ["kurz", "last", "spitze", "dauer", "stress", "ausfall", "aufraeumen", "grenzen", "vergleich"];
 const WEB_START_S = 60;
 const NEUKUNDEN = 200;
 const NEUKUNDEN_START_S = 300;
@@ -327,7 +329,7 @@ for (const art of ALLE_ARTEN) {
   });
 }
 
-for (const art of ["kurz", "last", "dauer", "stress", "ausfall", "grenzen", "vergleich"]) {
+for (const art of ["kurz", "last", "dauer", "stress", "ausfall", "aufraeumen", "grenzen", "vergleich"]) {
   test(`H2 Profil: nur spitze hat die Neukunden-Welle, ${art} nicht`, async () => {
     const { neukunden } = await szenarienFuer(art);
     assert.equal(neukunden, undefined);

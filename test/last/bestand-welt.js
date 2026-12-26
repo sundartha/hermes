@@ -7,11 +7,14 @@ export const DATENBANK_KENNWORT = "bestand-kennwort-nur-im-test";
 export const DATENBANK_ADRESSE = `postgres://hermes:${DATENBANK_KENNWORT}@datenbank-bestand.example.invalid:5432/hermes`;
 export const UNERREICHBARE_DATENBANK = `postgres://hermes:${DATENBANK_KENNWORT}@127.0.0.1:1/hermes`;
 
-const MANDANT_SQL = "INSERT INTO tenant (id, status, idp_subject, country) VALUES ($1, 'active', $1, 'DE')";
-const KONTO_SQL = "INSERT INTO account (sub, email, tenant_id) VALUES ($1, $2, $3)";
+const UHRZEIT_DER_DATENBANK = "2026-12-26T00:00:00.000Z";
+
+export const MANDANT_SQL = "INSERT INTO tenant (id, status, idp_subject, country) VALUES ($1, 'active', $1, 'DE')";
+export const KONTO_SQL = "INSERT INTO account (sub, email, tenant_id) VALUES ($1, $2, $3)";
 const ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, from_e164, to_e164, goal, started_at, max_duration_s, provider)
   VALUES ($1, $2, $3, 'outbound', 'completed', '+4930555000401', '+4915112345678', 'Bestand', '2026-01-01T00:00:00Z', 600, 'telnyx')`;
 
+const UHRZEIT = /\bnow\(\).*?\bAS\s+"?(\w+)/is;
 const RUECKSETZEN = /pg_stat_statements_reset/;
 export const MESSUNG = /pg_stat_database/;
 export const statistikErlaubt = async () => ({ rows: [{ darf: true }] });
@@ -25,6 +28,8 @@ export function gestellterBestand({ bereiche = [], notiere = () => {}, zaehlung,
     return {
       abfrage: async (text) => {
         if (MESSUNG.test(text)) throw new Error("der gestellte Bestand beantwortet keine Messung");
+        const [, spalte] = UHRZEIT.exec(text) ?? [];
+        if (spalte !== undefined && !/\bFROM\b/i.test(text)) return { rows: [{ [spalte]: UHRZEIT_DER_DATENBANK }] };
         const antwort = await statistik(text);
         if (RUECKSETZEN.test(text)) notiere("zurückgesetzt");
         return antwort;
