@@ -79,6 +79,14 @@ Auf dem Staging-Hermes muss `LOGIN_RATE_LIMIT_PER_MIN` (Quelle: `src/konfigurati
 
 Alle Kunden kommen von einer Adresse. Darum zählt auch die allgemeine Drossel je Adresse: `RATE_LIMIT_PER_MIN` (Quelle: `src/app.js`, gilt je Instanz, bei mehreren Instanzen `SERVER_INSTANCES` beachten) muss über den Anfragen je Minute liegen, die der Lauf schickt. Das sind die höchste Kundenrate je Minute mal rund 15 Kontostand-Abfragen je Minute (eine alle 4 s) mal die Minuten bis zur Nummer, dazu Login, Abo und Token je Kunde. Wird sie überschritten, melden die Kunden `kontostand_begrenzt`, `abo_begrenzt` oder `login_begrenzt`.
 
+## Bestandskunden im Staging-Lastlauf
+
+Außer in der Art `grenzen` zählt der Staging-Lastlauf vor der Last den Bestand (siehe „Bestand anlegen“) und lässt die meisten Kundenwege von Kunden daraus gehen, die schon einen Anruf haben. Den Anteil neuer Kunden nennt `ANTEILE` in `scripts/last/arten.mjs`. Gibt es keinen solchen Kunden, legt der Lauf nur neue an; das Ergebnis nennt beide Zahlen (`kundenwege`). Er braucht dafür:
+
+- Das Secret `STAGING_DATENBANK_URL`. Fehlt es oder ist die Datenbank nicht erreichbar, startet kein Lauf (`STAGING_DATENBANK_URL_fehlt`, `datenbank_nicht_erreichbar`).
+- In `staging-last` `MINUTEN_STARTER` über dem Verbrauch eines Bestandskunden aus dem Aufbau **und allen bisherigen Läufen**, dazu die Anrufe des neuen Laufs. Nach einem Neustart des Ersatzes beginnt für Bestandskunden kein neuer Abrechnungszeitraum, der Verbrauch wächst also weiter. Reicht der Wert nicht, weist Hermes ihre Anrufe ab.
+- Am Ersatz einen festen `ERSATZ_TELNYX_SCHLUESSEL`. Sonst passt nach einem Neustart des Ersatzes `TELNYX_PUBLIC_KEY` nicht mehr, und Hermes lehnt seine Meldungen ab.
+
 ## Nachbau
 
 `node scripts/last/nachbau.mjs --verzeichnis <Stand> --art vergleich --ergebnis <Datei> [-- <k6-Befehl>]` misst einen ausgecheckten Stand von Hermes (mit installierten Abhängigkeiten) auf dem eigenen Rechner, ohne Staging. Hermes und Postgres laufen als Container in der Größe der Render-Dienste, dieser Ersatz-Server als Prozess daneben. Lasttreiber und Ersatz kommen immer aus dem Stand, in dem das Programm liegt. Es braucht Linux mit Docker und cgroup v2.

@@ -3,7 +3,7 @@ import { env } from "node:process";
 import { setTimeout as pause } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
-import { festerGrund, oeffneBestandDatenbank } from "./bestand-datenbank.mjs";
+import { festerGrund, mitDatenbank, oeffneBestandDatenbank } from "./bestand-datenbank.mjs";
 import { abbruch } from "./ziel.mjs";
 
 const ADRESSE_NAME = "STAGING_DATENBANK_URL";
@@ -165,15 +165,10 @@ function tabelle(abfragen) {
   ].join("\n");
 }
 
-async function mitDatenbank(kontext, arbeit) {
+function mitAbfrageDatenbank(kontext, arbeit) {
   const adresse = (kontext.umgebung[ADRESSE_NAME] ?? "").trim();
   if (adresse === "") abbruch(`${ADRESSE_NAME}_fehlt`);
-  const datenbank = await kontext.oeffneDatenbank(adresse);
-  try {
-    return await arbeit(datenbank);
-  } finally {
-    await datenbank.schliessen();
-  }
+  return mitDatenbank(kontext.oeffneDatenbank, adresse, arbeit);
 }
 
 async function frageOhneTreibertext(datenbank, sql, gruende = {}) {
@@ -195,7 +190,7 @@ async function pruefeLeserecht(datenbank, warte) {
 }
 
 function zuruecksetzen(kontext) {
-  return mitDatenbank(kontext, async (datenbank) => {
+  return mitAbfrageDatenbank(kontext, async (datenbank) => {
     await pruefeLeserecht(datenbank, kontext.warte);
     await frageOhneTreibertext(datenbank, ANLEGEN_SQL, ERWEITERUNG_FEHLT);
     await frageOhneTreibertext(datenbank, PROBE_SQL, ERWEITERUNG_FEHLT);
@@ -204,7 +199,7 @@ function zuruecksetzen(kontext) {
 }
 
 function gemesseneAbfragen(kontext) {
-  return mitDatenbank(kontext, async (datenbank) => {
+  return mitAbfrageDatenbank(kontext, async (datenbank) => {
     const zeilen = await frageOhneTreibertext(datenbank, LESEN_SQL);
     return zaehleZusammen(zeilen.map(({ query, ...zahlen }) => ({ text: anzeigeText(query), ...zahlen })));
   });

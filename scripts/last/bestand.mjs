@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 
 import { ERSATZ_WERTE_BESTAND } from "./arten.mjs";
 import { laufeMitDateien } from "./lauf.mjs";
-import { oeffneBestandDatenbank } from "./bestand-datenbank.mjs";
+import { mitDatenbank, oeffneBestandDatenbank } from "./bestand-datenbank.mjs";
 import { GROESSE_GRENZE_BYTES, sollAnrufe, STUFEN, teileVon, vorigeStufe } from "./bestand-stufen.mjs";
 import { leseErsatzUrsprung, pruefeLoginAmErsatz, pruefeStand, pruefeTelefonie, stelleErsatzEin } from "./staging.mjs";
 import { abbruch, fuehreAusWennErlaubt, STAGING_ADRESSE } from "./ziel.mjs";
@@ -47,15 +47,6 @@ function leseZahl(umgebung, name) {
   const wert = Number(text);
   if (!Number.isSafeInteger(wert) || wert < 0) abbruch(`${name}_unlesbar`);
   return wert;
-}
-
-async function mitDatenbank(oeffne, adresse, arbeit) {
-  const datenbank = await oeffne(adresse);
-  try {
-    return await arbeit(datenbank);
-  } finally {
-    await datenbank.schliessen();
-  }
 }
 
 function istVollstaendig(bestand, sollKunden) {

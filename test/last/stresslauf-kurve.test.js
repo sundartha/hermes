@@ -7,6 +7,7 @@ import { ersterEngpass, GRENZEN } from "../../scripts/last/engpass.mjs";
 import { fuehreStagingLastlaufAus, meldeLauf } from "../../scripts/last/staging.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
+import { DATENBANK_ADRESSE, gestellterBestand } from "./bestand-welt.js";
 import { baueErsatz } from "./ersatz-attrappe.js";
 
 const STAGING = readFileSync(new URL("../../.github/workflows/staging.yml", import.meta.url), "utf8");
@@ -32,6 +33,7 @@ const UMGEBUNG = Object.freeze({
   STAGING_STATUS_TOKEN: "status-token-nur-im-test-0123456789abcdef",
   STAGING_ERSATZ_ZUGANG: ERSATZ_ZUGANG_TESTWERT,
   STAGING_ERSATZ_ADRESSE: ERSATZ,
+  STAGING_DATENBANK_URL: DATENBANK_ADRESSE,
   GITHUB_SHA: COMMIT,
   STAGING_METRIK_URL: "https://metriken.example.invalid",
   STAGING_METRIK_TOKEN: "metrik-token-nur-im-test",
@@ -166,13 +168,14 @@ function aufbau({ ergebnisJeStufe = () => ergebnis(), metrik = () => RUHIG, k6Da
     uhr.ms += k6DauerS * MS_JE_SEKUNDE;
     return ergebnisJeStufe(konfiguration.rate, stand.k6.length - 1);
   };
-  return { stand, optionen: { umgebung: UMGEBUNG, abfrage, fuehreAus, k6Befehl: ["k6"], jetztMs: () => uhr.ms } };
+  return { stand, optionen: { umgebung: UMGEBUNG, abfrage, oeffneDatenbank: gestellterBestand(), fuehreAus, k6Befehl: ["k6"], jetztMs: () => uhr.ms } };
 }
 
 const ergebnis = ({ fehler = 0.1, p95 = 200, wartezeit = 3, verloren = 0 } = {}) => ({
   fehlerquoteProzent: fehler,
   verloreneAnrufe: verloren,
   wartezeitSekunden: wartezeit,
+  kundenwege: { bestandskunden: 0, neukunden: 1 },
   routen: [
     { name: "route_place_call", budgetMs: 1000, istMs: p95 },
     { name: "route_anruf_status", budgetMs: 500, istMs: 100 },
@@ -387,9 +390,9 @@ test("Stresslauf: die Kurvendatei enthaelt alle Stufen in Fahrreihenfolge und ke
   );
 });
 
-test("A6 Kurve: je Stufe Anrufe je Minute, Fehlerquote, http p95, Eventloop p99, Pool wartend, Warteschlangenalter und hoechste CPU des Ersatzes", async (t) => {
+test("A6 Kurve: je Stufe Anrufe je Minute, Kundenwege, Fehlerquote, http p95, Eventloop p99, Pool wartend, Warteschlangenalter und hoechste CPU des Ersatzes", async (t) => {
   const { optionen } = aufbau({
-    ergebnisJeStufe: (stufe) => ergebnis({ fehler: stufe / 1000, p95: stufe * 15 }),
+    ergebnisJeStufe: (stufe) => ({ ...ergebnis({ fehler: stufe / 1000, p95: stufe * 15 }), kundenwege: { bestandskunden: stufe * 3 - 1, neukunden: 1 } }),
     metrik: (stufe) => ({ eventloop: stufe + 1, pool: 0, alter: stufe + 2 }),
     t,
     cpuJeStufe: (stufe) => stufe * CPU_JE_ANRUF_JE_MINUTE,
@@ -397,6 +400,7 @@ test("A6 Kurve: je Stufe Anrufe je Minute, Fehlerquote, http p95, Eventloop p99,
   const lauf = await laufeOhneAbbruch(optionen);
   assert.deepEqual(lauf.kurve[1], {
     anrufeJeMinute: 10,
+    kundenwege: { bestandskunden: 29, neukunden: 1 },
     fehlerquoteProzent: 0.01,
     httpP95Ms: 150,
     eventloopP99Ms: 11,
