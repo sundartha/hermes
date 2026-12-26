@@ -29,13 +29,28 @@ function leere(teil) {
 
 function gespraechsBild(ebene) {
   const [uhr, stand, text, satz, fehler] = [".hg-zeit", ".hg-stand", ".hg-text", ".hg-satz", ".hg-fehler"].map((teil) => ebene.querySelector(teil));
+  const stummTaste = ebene.querySelector(".hg-stumm");
   let takt;
-  const modus = ({ spricht }) => {
-    ebene.classList.toggle("spricht", spricht);
-    zeige(stand, spricht ? "ruf.spricht" : "ruf.hoert");
+  let hermesSpricht = false;
+  let istStumm = false;
+  const zeigeStand = () => {
+    const zuhoerend = istStumm ? "ruf.duStumm" : "ruf.hoert";
+    zeige(stand, hermesSpricht ? "ruf.spricht" : zuhoerend);
   };
+  const modus = ({ spricht }) => {
+    hermesSpricht = spricht;
+    ebene.classList.toggle("spricht", spricht);
+    zeigeStand();
+  };
+  const merkeStumm = (stumm) => {
+    istStumm = stumm;
+    stummTaste?.setAttribute("aria-pressed", String(stumm));
+  };
+  const sperreStumm = (gesperrt) => stummTaste?.toggleAttribute("disabled", gesperrt);
   const schliesse = (schluessel) => {
     clearInterval(takt);
+    if (stummTaste && document.activeElement === stummTaste) ebene.querySelector(".hg-auflegen").focus({ preventScroll: true });
+    sperreStumm(true);
     leere(satz);
     ebene.classList.remove("spricht");
     ebene.classList.add("beendet");
@@ -44,7 +59,14 @@ function gespraechsBild(ebene) {
 
   return {
     modus,
+    schalteStummUm() {
+      merkeStumm(!istStumm);
+      zeigeStand();
+      return istStumm;
+    },
     verbinde() {
+      merkeStumm(false);
+      sperreStumm(true);
       ebene.classList.remove("beendet");
       leere(uhr);
       leere(fehler);
@@ -55,6 +77,7 @@ function gespraechsBild(ebene) {
       uhr.textContent = alsUhrzeit(0);
       takt = setInterval(() => (uhr.textContent = alsUhrzeit(Date.now() - beginn)), UHR_TAKT_MS);
       modus({ spricht: false });
+      sperreStumm(false);
     },
     satz(worte) {
       fuelleText(satz, "ruf.zitat", { satz: worte });
@@ -149,8 +172,10 @@ export function lassAnnehmen(telefon, { gleitMs = 0, nachAuflegen = () => {} } =
   const schieber = handy.querySelector(".hy-schieber");
   const knopf = schieber.querySelector(".hy-knopf");
   const rot = handy.querySelector(".hg-auflegen");
+  const stummTaste = handy.querySelector(".hg-stumm");
   const bild = gespraechsBild(handy.querySelector(".hy-gespraech"));
   let auflegen = null;
+  let gespraech;
   const sichtwache = new IntersectionObserver((eintraege) => {
     if (!eintraege.at(-1).isIntersecting) auflegen?.();
   });
@@ -187,9 +212,9 @@ export function lassAnnehmen(telefon, { gleitMs = 0, nachAuflegen = () => {} } =
     handy.classList.remove("nimmt-an");
     handy.classList.add("hy-ruht", "im-gespraech");
     bild.verbinde();
-    const trenne = starteGespraech({ verbunden: bild.verbunden, modus: bild.modus, satz: bild.satz, ende: zeigeEnde, fehler: zeigeFehler });
+    gespraech = starteGespraech({ verbunden: bild.verbunden, modus: bild.modus, satz: bild.satz, ende: zeigeEnde, fehler: zeigeFehler });
     auflegen = () => {
-      trenne();
+      gespraech.beende();
       zeigeEnde();
     };
     sichtwache.observe(handy);
@@ -223,7 +248,8 @@ export function lassAnnehmen(telefon, { gleitMs = 0, nachAuflegen = () => {} } =
     ereignis.preventDefault();
     if (!ereignis.repeat) nimmOhneZiehenAn({ angetippt: false });
   });
-  for (const taste of [knopf, rot]) taste.addEventListener("keydown", zaehleGehalteneEingabeNurEinmal);
+  for (const taste of [knopf, rot, stummTaste]) taste?.addEventListener("keydown", zaehleGehalteneEingabeNurEinmal);
   rot.addEventListener("click", () => auflegen?.());
+  stummTaste?.addEventListener("click", () => gespraech.schalteStumm(bild.schalteStummUm()));
   window.addEventListener("pagehide", () => auflegen?.());
 }
