@@ -16,12 +16,17 @@ const direktive = (csp, name) =>
     .find((teil) => teil === name || teil.startsWith(`${name} `)) ?? null;
 const quellen = (csp, name) => (direktive(csp, name) ?? "").split(/\s+/).slice(1).sort();
 const STRIPE_SKRIPTE = ["https://js.stripe.com", "https://*.js.stripe.com"];
+const ELEVENLABS_GESPRAECH = [
+  "https://api.elevenlabs.io",
+  "https://livekit.rtc.elevenlabs.io",
+  "wss://livekit.rtc.elevenlabs.io",
+];
 const HSTS_MIN_MAX_AGE_SECONDS = 15552000;
 
 test("Security-Header", async (t) => {
   const srv = await starteHermesAufPglite();
   try {
-    await t.test("auf einer Nicht-API-Route gesetzt, CSP laesst ausser dem eigenen Server nur Stripe zu + HSTS", async () => {
+    await t.test("auf einer Nicht-API-Route gesetzt, CSP laesst ausser dem eigenen Server nur Stripe und Verbindungen fuer das Gespraech mit ElevenLabs zu + HSTS", async () => {
       const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
       assert.equal(res.status, 200);
       for (const [name, value] of Object.entries(EXPECTED))
@@ -30,7 +35,10 @@ test("Security-Header", async (t) => {
       assert.match(csp, /default-src 'self'/);
       assert.deepEqual(quellen(csp, "script-src"), ["'self'", ...STRIPE_SKRIPTE].sort());
       assert.deepEqual(quellen(csp, "frame-src"), [...STRIPE_SKRIPTE, "https://hooks.stripe.com"].sort());
-      assert.deepEqual(quellen(csp, "connect-src"), ["'self'", "https://api.stripe.com"].sort());
+      assert.deepEqual(
+        quellen(csp, "connect-src"),
+        ["'self'", "https://api.stripe.com", ...ELEVENLABS_GESPRAECH].sort(),
+      );
       assert.equal(
         direktive(csp, "style-src"),
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",

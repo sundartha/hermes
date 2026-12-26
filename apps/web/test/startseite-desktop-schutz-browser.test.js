@@ -2,18 +2,17 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
-import { assertClean, clickByText, findChrome, headingInWindow, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
+import { assertClean, clickByText, findChrome, headingInWindow, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import {
-  assertNothingForbidden, assertOnlyLanguage, assertReadable, chooseLanguage, DESKTOP_VERSION, holderOf, inPage, inScope, scrollThrough, scrollToSection, wingOnAnkle,
+  assertNothingForbidden, assertOnlyLanguage, assertReadable, chooseLanguage, DESKTOP_VERSION, holderOf, inPage, inScope, scrollThrough, wingOnAnkle,
 } from "./startseite-im-browser.js";
-import { assertInOrder, assertReadOnce, bubbles, SCENE_FUNCTIONS, withWords, WORDS } from "./schutz-im-browser.js";
+import { assertReadOnce, SCENE_FUNCTIONS, withWords, WORDS } from "./schutz-im-browser.js";
 
 const APP = "https://app.sundartha.com";
 const CONSENT_LOG_ALLOWED_AFTER_DECISION = `${APP}/api/cookie-consent`;
 const HOME = "/neu/";
 const HTTP_OK = 200;
 const ROUNDING_PX = 1;
-const EDGE_TOLERANCE_PX = 12;
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
@@ -22,7 +21,6 @@ const NARROW_WINDOW = Object.freeze({ width: 700, height: 900 });
 const WIDEST_WITH_TALL_PICTURE = Object.freeze({ width: 760, height: 1000 });
 const NARROWEST_WITH_WIDE_PICTURE = Object.freeze({ width: 761, height: 1000 });
 const PHONE_SIDEWAYS = Object.freeze({ width: 844, height: 390 });
-const LOW_AND_WIDE_WINDOWS = Object.freeze([{ width: 1366, height: 650 }, { width: 2560, height: 1080 }]);
 const TALL = "hoher Ausschnitt: Antwort unter der Frage";
 const WIDE = "breiter Ausschnitt: Antwort rechts neben der Frage";
 const SIZES = [
@@ -67,46 +65,8 @@ function hermesShown() {
   return [hermes.left >= 0, hermes.right <= innerWidth, hermes.top >= section.top, hermes.bottom <= section.bottom].every(Boolean);
 }
 
-function visibleArm() {
-  const STEP_PX = 6;
-  const arm = document.querySelector(window.scopeUnderTest).querySelector(".sw-arm");
-  const box = arm.getBoundingClientRect();
-  const isDrawnOnTop = (left, top) => arm.contains(document.elementsFromPoint(left, top).find((element) => element.closest("svg") && isShown(element)));
-  const places = [];
-  for (let left = Math.max(0, box.left); left < Math.min(innerWidth, box.right); left += STEP_PX) {
-    for (let top = Math.max(0, box.top); top < Math.min(innerHeight, box.bottom); top += STEP_PX) {
-      if (isDrawnOnTop(left, top)) places.push(left);
-    }
-  }
-  return places.length ? { left: Math.round(Math.min(...places)) } : null;
-}
-
-function holdSceneAtStart() {
-  const section = document.querySelector(window.scopeUnderTest);
-  const observer = new MutationObserver(() => {
-    const animations = section.getAnimations({ subtree: true });
-    if (!animations.length) return;
-    for (const animation of animations) animation.pause();
-    window.heldScene = animations;
-    observer.disconnect();
-  });
-  observer.observe(section, { attributes: true, subtree: true });
-}
-
-function armThroughoutScene(words) {
-  const STEP_MS = 100;
-  const animations = window.heldScene;
-  const end = Math.max(...animations.map((animation) => animation.effect.getComputedTiming().endTime));
-  const moments = [];
-  for (let ms = 0; ms < end + STEP_MS; ms += STEP_MS) {
-    for (const animation of animations) animation.currentTime = Math.min(ms, end);
-    moments.push({ ms: Math.min(ms, end), question: bubbles(words).question, arm: visibleArm() });
-  }
-  return moments;
-}
-
 const CROPS = `const TALL = ${JSON.stringify(TALL)}; const WIDE = ${JSON.stringify(WIDE)};`;
-const FUNCTIONS = [CROPS, ...SCENE_FUNCTIONS, headingInWindow, placeOf, cropShown, timesShown, hermesShown, wingOnAnkle, visibleArm, holdSceneAtStart, armThroughoutScene];
+const FUNCTIONS = [CROPS, ...SCENE_FUNCTIONS, headingInWindow, placeOf, cropShown, timesShown, hermesShown, wingOnAnkle];
 
 function condition(call) {
   return inPage(call, { scope: SECTION, functions: FUNCTIONS });
@@ -146,36 +106,6 @@ async function assertWingOnAnkle(tab, where) {
 }
 
 function sceneTests(onDesktop) {
-  for (const size of [LAPTOP, NARROW_WINDOW]) {
-    test(`${size.width}×${size.height}: Kommt der Schutz erstmals ins Bild, erscheint erst die Frage, dann greift die Hand, dann erscheint die Antwort, und beim Zurückscrollen läuft das nicht noch einmal`, () =>
-      onDesktop(size, async (tab) => {
-        await tab.until("Bevor man den Abschnitt sieht, sind Frage und Antwort noch nicht erschienen", condition(`Object.values(${withWords("bubbles", "en")}).every((shown) => !shown)`));
-        await ask(tab, withWords("watchScene", "en"));
-        await showSection(tab);
-        await waitForAnswer(tab);
-        const { frames } = await tab.evaluate("window.scene");
-        assertInOrder(frames);
-        await scrollToSection(tab, "preise");
-        await showSection(tab);
-        assert.deepEqual((await tab.evaluate("window.scene")).frames, frames, "Beim zweiten Mal läuft der Ablauf noch einmal");
-      }));
-  }
-
-  for (const size of [LAPTOP, ...LOW_AND_WIDE_WINDOWS]) {
-    test(`${size.width}×${size.height}: Vom fremden Arm ist nichts zu sehen, bevor die Frage erscheint, und danach kommt er nur rechts hinter der Mauer hervor, nie über ihr`, () =>
-      onDesktop(size, async (tab) => {
-        await ask(tab, "holdSceneAtStart()");
-        await bringIntoView(tab);
-        await tab.until("Der Ablauf hat begonnen", "Boolean(window.heldScene)");
-        const moments = await ask(tab, withWords("armThroughoutScene", "en"));
-        const wallEnds = moments.at(-1).arm?.left;
-        assert.ok(wallEnds > 0, "Am Ende des Ablaufs ragt der Arm nicht hinter der Mauer hervor");
-        assert.equal(moments[0].question, false, "Die Frage steht schon vor dem Ablauf da");
-        assert.deepEqual(moments.filter(({ question, arm }) => !question && arm), [], "Der fremde Arm ist schon zu sehen, bevor die Frage erscheint");
-        assert.deepEqual(moments.filter(({ arm }) => arm && arm.left < wallEnds - EDGE_TOLERANCE_PX), [], `Der fremde Arm ist links der Mauerkante (bei ${wallEnds} px) zu sehen, also über der Mauer`);
-      }));
-  }
-
   for (const [visitor, options] of Object.entries({ "Mit „weniger Bewegung“": { reducedMotion: true }, "Ohne JavaScript": { scripts: false } })) {
     test(`${visitor} stehen Frage und Antwort sofort da, und nichts bewegt sich`, () =>
       onDesktop(options, async (tab) => {

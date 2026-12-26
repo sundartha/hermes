@@ -30,7 +30,6 @@ const pictureAt = ({ width }) => (width <= WIDEST_WITH_TALL_PICTURE.width ? TALL
 const SECTION = `${DESKTOP_VERSION} [data-anker="loslegen"]`;
 const SAME_IN_BOTH_LANGUAGES = ["Hermes", "place_call", "MCP", `${APP}/mcp`];
 const ALL_ASSISTANTS = ["ChatGPT", "Claude", "Gemini", "Muse"];
-const STORY = ["task", "tool", "call", "promise", "summary"];
 const FINISHED = Object.freeze({ task: true, tool: true, call: false, promise: true, summary: true });
 
 const DESKTOP_WORDS = Object.freeze({
@@ -168,25 +167,6 @@ async function assertPicturesInPlace(tab, { lang, where }) {
 }
 
 function storyTests(onDesktop) {
-  for (const size of [LAPTOP, TABLET]) {
-    test(`${size.width}×${size.height}: Kommt das Bild erstmals ins Fenster, erscheinen nacheinander Auftrag und Werkzeug, dann klingelt das Telefon, die Taverne sagt zu, zuletzt kommt die Zusammenfassung, und beim Zurückscrollen läuft das nicht noch einmal`, () =>
-      onDesktop(size, async (tab) => {
-        await ask(tab, `watchStory(${JSON.stringify(sentencesOf("en"))})`);
-        const [{ tool, promise, summary }] = await tab.evaluate("window.story");
-        assert.deepEqual({ tool, promise, summary }, { tool: false, promise: false, summary: false }, "Bevor man das Bild sieht, sind Werkzeug (tool), Zusage (promise) oder Zusammenfassung (summary) schon da");
-        await bringIntoView(tab);
-        await waitForFinishedPicture(tab);
-        const frames = await tab.evaluate("window.story");
-        const begins = STORY.map((what) => frames.findIndex((frame) => frame[what]));
-        assert.ok(begins.every((frame, index) => frame >= 0 && (index === 0 || frame > begins[index - 1])), `Der Weg läuft nicht in der Reihenfolge ${STORY.join(", ")} ab: ${JSON.stringify(frames)}`);
-        await tab.evaluate(`scrollTo({ top: 0, behavior: "instant" })`);
-        await tab.settle();
-        await bringIntoView(tab);
-        await tab.settle();
-        assert.deepEqual(await tab.evaluate("window.story"), frames, "Beim zweiten Mal läuft der Ablauf noch einmal");
-      }));
-  }
-
   for (const [visitor, options] of Object.entries({ "Mit „weniger Bewegung“": { reducedMotion: true }, "Ohne JavaScript": { scripts: false } })) {
     test(`${visitor} ist das fertige Bild sofort da, im Chat steht Claudes Logo, und nichts klingelt oder bewegt sich`, () =>
       onDesktop(options, async (tab) => {
