@@ -119,6 +119,11 @@ function istBegrenzerAblehnung(ergebnis) {
   return Boolean(ergebnis?.isError && konfig.ablehnungstexte?.includes(ergebnis.content?.[0]?.text));
 }
 
+function istAusgangOffen(antwort, ergebnis) {
+  if (ergebnis) return Boolean(konfig.unklarTexte?.includes(ergebnis.content?.[0]?.text));
+  return antwort.status === HTTP_OK || ausgangOffen(antwort.status);
+}
+
 function werkzeugNachricht(name, argumente) {
   return { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: argumente } };
 }
@@ -159,7 +164,7 @@ function werkzeugAntwort({ route, ziel, token, name, argumente }) {
   }
   if (!ergebnis || ergebnis.isError) {
     meldeFehler(route, werkzeugFehlertext(antwort, ergebnis));
-    return { offen: !ergebnis && (antwort.status === HTTP_OK || ausgangOffen(antwort.status)) };
+    return { offen: istAusgangOffen(antwort, ergebnis) };
   }
   return { ergebnis: ergebnis.structuredContent, offen: false };
 }
