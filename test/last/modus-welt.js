@@ -113,7 +113,7 @@ function werteWege(werte) {
   };
 }
 
-function dienstWege(instanzen, dienst) {
+function dienstWege(instanzen, dienst, skaliereLaufende) {
   let anzahl = instanzen;
   return {
     anzahl: () => anzahl,
@@ -121,6 +121,7 @@ function dienstWege(instanzen, dienst) {
     skaliere: ({ numInstances }) => {
       if (!Number.isInteger(numInstances)) return [HTTP_UNGUELTIG, {}];
       anzahl = numInstances;
+      skaliereLaufende(anzahl);
       return [HTTP_ANGENOMMEN];
     },
   };
@@ -181,7 +182,7 @@ async function leiteWeiter({ abfrage }, { url, headers, methode, text }, ausgang
 export async function starteRender(t, { start = NORMAL, laeuft = start, dienst = {}, gruppen = (alle) => alle, stoerung = () => undefined, ...lage } = {}) {
   const uhr = stelleUhr();
   const auslieferung = stelleAuslieferung(uhr, { laeuft, ...lage });
-  const stand = { werte: new Map(Object.entries(start.werte)), dienst: dienstWege(start.instanzen, dienst), gruppen: gruppen(baueGruppen(start.gruppen)) };
+  const stand = { werte: new Map(Object.entries(start.werte)), dienst: dienstWege(start.instanzen, dienst, auslieferung.skaliere), gruppen: gruppen(baueGruppen(start.gruppen)) };
   const anfragen = [];
   const verknuepftNachher = [];
   const verknuepft = () => stand.gruppen.filter(({ dienste }) => dienste.has(STAGING_DIENST)).map(({ name }) => name);

@@ -20,8 +20,10 @@ export const WIE_BEI_RENDER = Object.freeze({ bauMs: 3 * MINUTE_MS, alteMs: MINU
 
 const alsZeit = (ms) => new Date(ms).toISOString();
 
-function baueDeploys(uhr, { id, commit, abbild, bauMs = 0, endet = "live", ohneKennung = false, sichtbarNachMs = 0 }) {
-  const alle = [{ id: `dep-${id}vorher`, commit, um: -MINUTE_MS, fertigUm: 0, endet: "live", sichtbarUm: 0, abbild }];
+const instanzStarts = (anzahl, fertigUm, nacheinanderMs) => Array.from({ length: anzahl }, (_, stelle) => (stelle === 0 ? fertigUm : fertigUm + stelle * nacheinanderMs));
+
+function baueDeploys(uhr, { id, commit, abbild, bauMs = 0, nacheinanderMs = 0, endet = "live", ohneKennung = false, sichtbarNachMs = 0 }) {
+  const alle = [{ id: `dep-${id}vorher`, commit, um: -MINUTE_MS, fertigUm: 0, endet: "live", sichtbarUm: 0, abbild, starts: instanzStarts(abbild.instanzen, 0, 0) }];
   const fertig = ({ fertigUm }) => uhr.jetzt() >= fertigUm;
   const live = () => alle.filter((deploy) => deploy.endet === "live" && fertig(deploy));
   const zustand = (deploy) => {
@@ -31,10 +33,15 @@ function baueDeploys(uhr, { id, commit, abbild, bauMs = 0, endet = "live", ohneK
   const zeige = (deploy) => ({ id: deploy.id, status: zustand(deploy), commit: { id: deploy.commit }, createdAt: alsZeit(deploy.um), trigger: "api" });
   return {
     live,
+    skaliere: (anzahl) => {
+      const laufender = live().at(-1);
+      laufender.starts = Array.from({ length: anzahl }, (_, stelle) => laufender.starts[stelle] ?? uhr.jetzt());
+    },
     beauftrage: (auftragsCommit, neuesAbbild) => {
       const um = uhr.jetzt();
       const ende = typeof endet === "function" ? endet(alle.length) : endet;
-      const deploy = { id: `dep-${id}neu${alle.length}`, commit: auftragsCommit, um, fertigUm: um + bauMs, endet: ende, sichtbarUm: um + sichtbarNachMs, abbild: neuesAbbild };
+      const abstandMs = typeof nacheinanderMs === "function" ? nacheinanderMs(alle.length) : nacheinanderMs;
+      const deploy = { id: `dep-${id}neu${alle.length}`, commit: auftragsCommit, um, fertigUm: um + bauMs, endet: ende, sichtbarUm: um + sichtbarNachMs, abbild: neuesAbbild, starts: instanzStarts(neuesAbbild.instanzen, um + bauMs, abstandMs) };
       alle.push(deploy);
       return ohneKennung ? [HTTP_ANGENOMMEN] : [HTTP_ANGELEGT, zeige(deploy)];
     },
@@ -46,15 +53,16 @@ function baueDeploys(uhr, { id, commit, abbild, bauMs = 0, endet = "live", ohneK
   };
 }
 
-const instanzenVon = ({ id, abbild }) => Array.from({ length: abbild.instanzen }, (_, stelle) => ({ id: `${id}-${stelle}`, stelle, abbild }));
+const instanzenVon = ({ id, abbild, starts }, jetzt) => starts.flatMap((startUm, stelle) => (jetzt >= startUm ? [{ id: `${id}-${stelle}`, stelle, abbild }] : []));
 
-function laufendeInstanzen(uhr, deploys, { alteMs = 0, nacheinanderMs = 0 }) {
+function laufendeInstanzen(uhr, deploys, { alteMs = 0 }) {
   const [neuester, vorheriger] = deploys.live().toReversed();
-  if (vorheriger === undefined) return { alte: [], neue: instanzenVon(neuester) };
-  const seitWechsel = uhr.jetzt() - neuester.fertigUm;
+  const jetzt = uhr.jetzt();
+  const neue = instanzenVon(neuester, jetzt);
+  if (vorheriger === undefined) return { alte: [], neue };
   return {
-    alte: seitWechsel < alteMs ? instanzenVon(vorheriger) : [],
-    neue: instanzenVon(neuester).filter(({ stelle }) => stelle === 0 || seitWechsel >= stelle * nacheinanderMs),
+    alte: instanzenVon(vorheriger, jetzt).filter(({ stelle }) => jetzt < neuester.fertigUm + (stelle + 1) * alteMs),
+    neue,
   };
 }
 
@@ -76,7 +84,7 @@ function baueStagingAntwort({ uhr, lage, commit, status = () => undefined }) {
 }
 
 export function stelleAuslieferung(uhr, { laeuft, commit = COMMIT, zeiten = {}, alteZaehlt = true, alteAntwortet = true, status, deploy = {}, ersatz = {} }) {
-  const staging = baueDeploys(uhr, { id: "staging", commit, abbild: laeuft, bauMs: zeiten.bauMs, ...deploy });
+  const staging = baueDeploys(uhr, { id: "staging", commit, abbild: laeuft, bauMs: zeiten.bauMs, nacheinanderMs: zeiten.nacheinanderMs, ...deploy });
   const ersatzDeploys = baueDeploys(uhr, { id: "ersatz", commit: ersatz.commit ?? COMMIT, abbild: { instanzen: 1 }, bauMs: zeiten.bauMs, ...ersatz.deploy });
   const deploys = { [STAGING_DIENST]: staging, [ERSATZ_DIENST]: ersatzDeploys };
   const abgefragt = [];
@@ -90,6 +98,7 @@ export function stelleAuslieferung(uhr, { laeuft, commit = COMMIT, zeiten = {}, 
   return {
     deploys,
     abgefragt,
+    skaliere: staging.skaliere,
     zaehle: () => {
       const { alte, neue } = instanzen();
       return [HTTP_OK, [...(alteZaehlt ? alte : []), ...neue].map(({ id }) => ({ id, createdAt: alsZeit(0), status: "RUNNING" }))];

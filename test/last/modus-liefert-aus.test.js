@@ -7,6 +7,7 @@ import { statusAntwort } from "./staging-soll.js";
 import { COMMIT } from "./staging-zugaenge.js";
 
 const FRIST_MS = 20 * MINUTE_MS;
+const HTTP_OK = 200;
 const HTTP_NICHT_ANGEMELDET = 401;
 const HTTP_ZU_VIELE = 429;
 const HTTP_SERVERFEHLER = 500;
@@ -71,12 +72,19 @@ for (const [name, sicht] of [
   });
 }
 
-test("Umstellen für grenzen: der Befehl wartet, bis bei Render auch die zweite Instanz läuft", async (t) => {
-  const render = await starteRender(t, { start: LAST, zeiten: WIE_BEI_RENDER });
-  const lauf = await stelleHer(render, ZU_GRENZEN.auftrag);
-  pruefeGruen(lauf);
-  pruefeZeit(lauf.endeUm - auftragUm(render), WIE_BEI_RENDER.bauMs + WIE_BEI_RENDER.nacheinanderMs, "fertig nach dem Auftrag");
-});
+for (const [name, sicht] of [
+  ["antworten die alten Instanzen noch", {}],
+  ["laufen die alten Instanzen noch, antworten aber nicht mehr", { alteAntwortet: false }],
+]) {
+  test(`Umstellen für grenzen: der Befehl wartet, bis zwei neue Instanzen laufen, und zählt keine alte mit (nach dem Deploy ${name})`, async (t) => {
+    for (const start of [LAST, NORMAL]) {
+      const render = await starteRender(t, { start, zeiten: WIE_BEI_RENDER, ...sicht });
+      const lauf = await stelleHer(render, ZU_GRENZEN.auftrag);
+      pruefeGruen(lauf);
+      pruefeZeit(lauf.endeUm - auftragUm(render), WIE_BEI_RENDER.bauMs + WIE_BEI_RENDER.nacheinanderMs, "fertig nach dem Auftrag");
+    }
+  });
+}
 
 test("Umstellen: war nur CLAUDE_MODEL falsch, das Staging nicht meldet, wartet der Befehl trotzdem auf seinen Deploy", async (t) => {
   const start = { ...LAST, werte: { ...LAST.werte, CLAUDE_MODEL: "erfundenes-modell" } };
@@ -176,6 +184,34 @@ for (const [name, unlesbar] of NICHT_LESBAR) {
   });
 }
 
+test("Umstellen für grenzen: stimmen bei Render und auf Staging alle Werte, läuft aber nur eine der zwei Instanzen, wird ohne weitere Änderung ausgeliefert", async (t) => {
+  const render = await starteRender(t, { start: GRENZEN, laeuft: { ...GRENZEN, instanzen: 1 }, zeiten: WIE_BEI_RENDER });
+  const lauf = await stelleHer(render, ZU_GRENZEN.auftrag);
+  pruefeGruen(lauf);
+  assert.deepEqual(render.aenderungen(), []);
+  assert.deepEqual(auftraegeAn(render), NUR_STAGING);
+  pruefeZeit(lauf.endeUm - auftragUm(render), WIE_BEI_RENDER.bauMs + WIE_BEI_RENDER.nacheinanderMs, "fertig nach dem Auftrag");
+});
+
+for (const [name, einmal] of [
+  ["gibt Render die laufenden Instanzen nur einmal nicht lesbar heraus", [HTTP_SERVERFEHLER, {}]],
+  ["nennt Render nur einmal eine Instanz zu wenig", [HTTP_OK, [{ id: "inst-erfunden", status: "RUNNING" }]]],
+]) {
+  test(`Umstellen für grenzen: stimmt alles und ${name}, zählt der Befehl noch einmal und liefert nicht aus`, async (t) => {
+    let gezaehlt = 0;
+    const stoerung = (anfrage) => {
+      if (!anfrage.endsWith("/instances")) return undefined;
+      gezaehlt += 1;
+      return gezaehlt === 1 ? einmal : undefined;
+    };
+    const render = await starteRender(t, { start: GRENZEN, stoerung });
+    pruefeGruen(await stelleHer(render, ZU_GRENZEN.auftrag));
+    assert.deepEqual(render.auftraege(), []);
+    assert.deepEqual(render.aenderungen(), []);
+    assert.ok(gezaehlt > 1, `die laufenden Instanzen werden noch einmal gezählt, war: ${gezaehlt} Abfragen`);
+  });
+}
+
 for (const [name, sichtbarNachMs] of [["sofort", 0], ["erst nach einer Minute", MINUTE_MS]]) {
   test(`Umstellen: nennt Render beim Ausliefern keine Kennung (HTTP 202) und zeigt den Deploy ${name} in der Liste, wartet der Befehl auf ihn und nicht auf den alten mit demselben Commit`, async (t) => {
     const start = { ...LAST, werte: { ...LAST.werte, CLAUDE_MODEL: "erfundenes-modell" } };
@@ -241,14 +277,24 @@ for (const [name, { auftrag: verlangt, start }, lage] of [
   ["meldet Staging nach dem Deploy nicht die Werte des Normalmodus", ZU_NORMAL, { status: alteWerteBleiben(LAST) }],
   ["startet die zweite Instanz für grenzen nicht", ZU_GRENZEN, { zeiten: { nacheinanderMs: NIE } }],
 ]) {
-  test(`Umstellen: ${name}, endet der Befehl nach 20 Minuten rot und nennt den Schritt, aber keinen Wert`, async (t) => {
+  test(`Umstellen: ${name}, endet der Befehl nach 20 Minuten rot und nennt den Schritt, aber keinen Wert, und ein zweiter Aufruf liefert erneut aus`, async (t) => {
     const render = await starteRender(t, { start, ...lage });
     const lauf = await stelleHer(render, verlangt);
     pruefeRot(lauf, ...SCHRITT_AUSLIEFERN);
     assert.deepEqual(auftraegeAn(render), NUR_STAGING);
     pruefeZeit(lauf.endeUm - auftragUm(render), FRIST_MS, "rot nach dem Auftrag");
+    pruefeRot(await stelleHer(render, verlangt), ...SCHRITT_AUSLIEFERN);
+    assert.deepEqual(auftraegeAn(render), [auftrag(STAGING), auftrag(STAGING)], "der zweite Aufruf liefert erneut aus");
   });
 }
+
+test("Umstellen für grenzen: fehlte nach 20 Minuten die zweite Instanz, liefert ein zweiter Aufruf erneut aus und endet grün, sobald zwei neue laufen", async (t) => {
+  const nacheinanderMs = (nummer) => (nummer === 1 ? NIE : WIE_BEI_RENDER.nacheinanderMs);
+  const render = await starteRender(t, { start: LAST, zeiten: { ...WIE_BEI_RENDER, nacheinanderMs } });
+  pruefeRot(await stelleHer(render, ZU_GRENZEN.auftrag), ...SCHRITT_AUSLIEFERN);
+  await liefertBeimZweitenAufrufAus(render, ZU_GRENZEN.auftrag);
+  pruefeZeit(render.uhr.jetzt() - render.auftraege()[1].um, WIE_BEI_RENDER.bauMs + WIE_BEI_RENDER.nacheinanderMs, "fertig nach dem zweiten Auftrag");
+});
 
 const ERSATZ_ALT = Object.freeze({ commit: ALTER_COMMIT });
 
