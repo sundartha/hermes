@@ -174,3 +174,8 @@ export const ELEVENLABS_PUSH_SCHLUESSEL = "sk_push_cli_erfunden_0001";
 export const TELNYX_AUFLEGEN_SCHLUESSEL = "KEYtest-auflegen-wiederholt";
 export const ELEVENLABS_AUFLEGEN_SCHLUESSEL = "sk_auflegen_wiederholt_erfunden_0001";
 export const STRIPE_FREIGABE_ENDUNG = "_secret_erfundene_freigabe";
+
+export const STRIPE_STARTBANNER_SCHLUESSEL = "sk_test_x";
+export const STRIPE_STARTBANNER_GEHEIMNIS = "whsec_test_x";
+export const ANTHROPIC_STARTBANNER_SCHLUESSEL = "sk-ant-kv-m0-secret-darf-nirgends-auftauchen";
+export const TELNYX_STARTBANNER_SCHLUESSEL = "kv-m0-telnyx-key-darf-nirgends-auftauchen";
