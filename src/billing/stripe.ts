@@ -77,7 +77,6 @@ const PAYMENT_METHOD_COLLECTION_ALWAYS = "always";
 const AUTOMATIC_TAX_ENABLED = "true";
 const BILLING_ADDRESS_AUTO = "auto";
 const CUSTOMER_UPDATE_AUTO = "auto";
-const TAX_ID_COLLECTION_ENABLED = "true";
 
 const RESOURCE_MISSING_CODE = "resource_missing";
 const CUSTOMER_PARAM = "customer";
@@ -259,7 +258,6 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
       payment_method_collection: PAYMENT_METHOD_COLLECTION_ALWAYS,
       "automatic_tax[enabled]": AUTOMATIC_TAX_ENABLED,
       billing_address_collection: BILLING_ADDRESS_AUTO,
-      "tax_id_collection[enabled]": TAX_ID_COLLECTION_ENABLED,
     });
     if (customerId) {
       body.set("customer", customerId);
