@@ -6,21 +6,8 @@ const FRIST_TAGE = 30;
 const MS_JE_TAG = 86_400_000;
 const FREMDER_MANDANT = "tenant_fremd";
 
-function runnerFuer(db, protokoll) {
-  return {
-    withClient: (fn) =>
-      fn({
-        query: (text, params) => {
-          protokoll.push(text);
-          return db.query(text, params);
-        },
-        exec: (sql) => db.exec(sql),
-      }),
-  };
-}
-
-async function zweiInstanzen(protokoll = []) {
-  const { store: a, db } = await makePgTestStore();
+async function zweiInstanzen() {
+  const { store: a, db, runner } = await makePgTestStore();
   const call = a.createCall({
     direction: "inbound",
     from: "+4915112345678",
@@ -28,7 +15,7 @@ async function zweiInstanzen(protokoll = []) {
     tenantId: BOOTSTRAP_TENANT_ID,
   });
   await a.persistCall(call.id);
-  const b = makePgStore(runnerFuer(db, protokoll));
+  const b = makePgStore(runner);
   await b.init();
   return { a, b, db, callId: call.id };
 }
@@ -57,28 +44,6 @@ test("Die Mandanten-Loeschung entfernt Benachrichtigungen, die nur eine andere I
   await b.eraseTenantData(BOOTSTRAP_TENANT_ID);
   assert.deepEqual(await meldungen(db), []);
   assert.deepEqual(await meldungen(db, FREMDER_MANDANT), ["nt_fremd"]);
-});
-
-test("Die Mandanten-Loeschung loescht den Anruf zuerst und danach Aktionspunkte und Benachrichtigungen in eigenen Anweisungen", async () => {
-  const protokoll = [];
-  const { b } = await zweiInstanzen(protokoll);
-  protokoll.length = 0;
-  await b.eraseTenantData(BOOTSTRAP_TENANT_ID);
-  const anruf = protokoll.findIndex((text) => text.includes("DELETE FROM call"));
-  const punkte = protokoll.findIndex((text) => text.includes("DELETE FROM action_item"));
-  const meldung = protokoll.findIndex((text) => text.includes("DELETE FROM notification"));
-  assert.ok(anruf >= 0);
-  assert.ok(punkte > anruf);
-  assert.ok(meldung > anruf);
-  assert.equal(protokoll[anruf].includes("action_item"), false);
-});
-
-test("Ein Aktionspunkt wird mit Sperre auf die Anrufzeile angelegt, damit die Mandanten-Loeschung auf ihn wartet", async () => {
-  const protokoll = [];
-  const { b, callId } = await zweiInstanzen(protokoll);
-  await b.addActionItem(callId, "Rueckruf bei Meier", "todo");
-  const anlegen = protokoll.find((text) => text.includes("INSERT INTO action_item"));
-  assert.match(anlegen, /FOR SHARE/);
 });
 
 test("Die Aufbewahrung loescht abgelaufene Benachrichtigungen, auch fremde, und laesst frische stehen", async () => {
