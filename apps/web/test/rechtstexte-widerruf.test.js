@@ -97,6 +97,37 @@ const FREIGEGEBENER_TEXT_ZU_STRIPE = Object.freeze({
   },
 });
 
+const GESPRAECH_AUF_DER_WEBSITE = Object.freeze({
+  de: {
+    abschnitt: "Wenn du auf der Website mit Hermes sprichst",
+    text: "Auf der Startseite kannst du einen Anruf annehmen und mit Hermes sprechen. Erst wenn du annimmst, fragt dein Browser nach dem Mikrofon, und erst dann wird eine Verbindung zu ElevenLabs (USA) aufgebaut, dem Dienst, der das Gespräch technisch führt. Dabei werden deine Stimme während des Gesprächs, das Wortprotokoll und deine IP-Adresse verarbeitet. Wir zeichnen den Ton nicht auf. Das Wortprotokoll wird nach 30 Tagen gelöscht. In deinem Browser merken wir uns nur, wie viele Gespräche du heute geführt hast (Eintrag „hermes-gespraeche“ im lokalen Speicher, ohne Bezug zu deiner Person). Grundlage ist deine Einwilligung (Art. 6 Abs. 1 Buchst. a DSGVO), die du mit dem Annehmen und der Freigabe des Mikrofons gibst; du kannst jederzeit auflegen. Bitte nenne im Gespräch keine persönlichen Daten.",
+    verweise: [
+      {
+        in: "Cookies und lokale Speicherung",
+        satz: "Zum Eintrag „hermes-gespraeche“ siehe den Abschnitt „Wenn du auf der Website mit Hermes sprichst“.",
+      },
+      {
+        in: "Speicherdauer",
+        satz: "Für Gespräche auf der Website gilt der Abschnitt „Wenn du auf der Website mit Hermes sprichst“.",
+      },
+    ],
+  },
+  en: {
+    abschnitt: "When you talk to Hermes on the website",
+    text: "On the home page you can pick up a call and talk to Hermes. Only when you pick up does your browser ask for the microphone, and only then is a connection made to ElevenLabs (USA), the service that technically runs the conversation. Your voice during the conversation, the transcript and your IP address are processed. We do not record the audio. The transcript is deleted after 30 days. In your browser we only remember how many conversations you have had today (entry “hermes-gespraeche” in local storage, not linked to you). The legal basis is your consent (Art. 6(1)(a) GDPR), which you give by picking up and allowing the microphone; you can hang up at any time. Please do not share personal data in the conversation.",
+    verweise: [
+      {
+        in: "Cookies and local storage",
+        satz: "For the entry “hermes-gespraeche”, see the section “When you talk to Hermes on the website”.",
+      },
+      {
+        in: "Retention period",
+        satz: "For conversations on the website, see the section “When you talk to Hermes on the website”.",
+      },
+    ],
+  },
+});
+
 const DATENSCHUTZSEITEN_JE_SPRACHE = Object.freeze([
   { sprache: "de", pfad: "datenschutz/index.html", teil: "main" },
   { sprache: "en", pfad: "legal/privacy/index.html", teil: "main" },
@@ -266,4 +297,25 @@ for (const { sprache, pfad, teil } of DATENSCHUTZSEITEN_JE_SPRACHE) {
       `der Satz zur Einwilligung folgt nicht mehr direkt auf den zum Sitzungs-Cookie: „${stripe.ohneEinwilligung}“`,
     );
   });
+}
+
+for (const { sprache, pfad, teil } of DATENSCHUTZSEITEN_JE_SPRACHE) {
+  const gespraech = GESPRAECH_AUF_DER_WEBSITE[sprache];
+
+  test(`${sprache}: ${pfad} erklärt im freigegebenen Wortlaut, was beim Gespräch mit Hermes auf der Website mit Mikrofon, Stimme und Wortprotokoll geschieht`, () => {
+    const ueberschriften = [...seite(pfad).querySelectorAll(`${teil} h2`)].map((h2) => h2.textContent.trim());
+    assert.equal(
+      ueberschriften.filter((ueberschrift) => ueberschrift === gespraech.abschnitt).length,
+      1,
+      `der Abschnitt „${gespraech.abschnitt}“ fehlt oder steht mehrfach da`,
+    );
+    assert.equal(abschnitt(pfad, gespraech.abschnitt, teil), gespraech.text);
+  });
+
+  for (const verweis of gespraech.verweise) {
+    test(`${sprache}: ${pfad} verweist am Ende von „${verweis.in}“ auf den Abschnitt zum Gespräch auf der Website, für das andere Angaben gelten`, () => {
+      const text = abschnitt(pfad, verweis.in, teil);
+      assert.ok(text.endsWith(` ${verweis.satz}`), `am Ende fehlt „${verweis.satz}“`);
+    });
+  }
 }
