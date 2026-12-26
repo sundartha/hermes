@@ -364,8 +364,8 @@ test("Einstellungen speichern: das Audit nennt geaenderte und abgelehnte Felder,
   }
 });
 
-function signierterEingang(signer, callSid) {
-  const rumpf = new URLSearchParams({ From: ANRUFER, To: BOOT_NUMMER, CallSid: callSid }).toString();
+function signierterEingang(signer, callSid, felder = {}) {
+  const rumpf = new URLSearchParams({ From: ANRUFER, To: BOOT_NUMMER, CallSid: callSid, ...felder }).toString();
   const zeitstempel = String(nowSeconds());
   return {
     method: "POST",
@@ -380,6 +380,11 @@ function signierterEingang(signer, callSid) {
 
 const eingangAuf = (instanzProzess, signer, callSid) =>
   abrufMitFrist(`${instanzProzess.localUrl}/voice/incoming`, signierterEingang(signer, callSid));
+
+async function anrufEndet(instanzProzess, signer, callSid) {
+  const antwort = await abrufMitFrist(`${instanzProzess.localUrl}/voice/status`, signierterEingang(signer, callSid, { CallStatus: "completed" }));
+  assert.equal(antwort.status, HTTP_OK);
+}
 
 const anrufSprachen = async (sql) => (await sql(`SELECT language FROM call ORDER BY started_at, id`)).rows.map((r) => r.language);
 
@@ -484,6 +489,7 @@ test("Kriterium 9 (Eingang): haengt die Datenbank, antwortet /voice/incoming im 
     const sprachen = await sprachenBis(t, { sql, aenderungen }, 2);
     assert.deepEqual(sprachen, ["en", "en"], "Eingangssprache en, die Einstellung fr wirkt nicht");
 
+    await anrufEndet(a, signer, "CAlesen_basis");
     const meldungen = a.stdout.match(/\[pg\] kunde lesen fehlgeschlagen/g).length;
     const dritter = await eingangAuf(a, signer, "CAlesen_danach");
     assert.equal(dritter.status, HTTP_OK);

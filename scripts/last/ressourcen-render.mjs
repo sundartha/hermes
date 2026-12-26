@@ -1,11 +1,10 @@
-import { renderKonto } from "../../tools/deploy-weg/netz.mjs";
+import { DATENBANK_ID, renderKonto } from "../../tools/deploy-weg/netz.mjs";
 import { fasseAblesungenZusammen, istZahl, nichtGemessen } from "./messwert.mjs";
 import { STAGING_DIENST } from "./ziel.mjs";
 
 const HTTP_OK = 200;
 const KEINE_ANTWORT = 0;
 const PROZENT = 100;
-const DATENBANK_ID = /^dpg-[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const GRUND = Object.freeze({
   nichtErreichbar: "render_nicht_erreichbar",
@@ -14,7 +13,7 @@ const GRUND = Object.freeze({
   fremdeDatenbank: "datenbank_nicht_bei_render",
 });
 
-function datenbankId(adresse) {
+export function datenbankId(adresse) {
   const [name] = URL.canParse(adresse) ? new URL(adresse).hostname.split(".") : [];
   return DATENBANK_ID.test(name) ? name : undefined;
 }

@@ -13,6 +13,7 @@ export const LEITUNGSPLATZ_ENTSCHEIDUNG = Object.freeze({
 export const RICHTUNG = Object.freeze({ AUSGEHEND: "ausgehend", EINGEHEND: "eingehend", WARTEND: "wartend" });
 
 export const AUSGEHEND_JE_KUNDE = 2;
+export const EINGEHEND_JE_KUNDE = 2;
 export const WARTENDE_JE_KUNDE = 2;
 export const WARTENDE_GESAMT = 10;
 export const WARTE_ANBIETER = "warteschlange";
@@ -31,13 +32,11 @@ export const BEDARF = Object.freeze({
   [ANBIETER.ELEVENLABS]: [ANBIETER.ELEVENLABS, ANBIETER.TELNYX],
 });
 
+const laufendeAnrufe = (aktuell, { tenantId, richtung }) =>
+  new Set(aktuell.filter((zeile) => zeile.tenantId === tenantId && zeile.richtung === richtung).map((zeile) => zeile.callId)).size;
+
 export function entscheideAus(aktuell, { tenantId, weg, hoechstzahlKunde = Infinity }, { kapazitaet, reserve }) {
-  const laufendeAnrufe = new Set(
-    aktuell
-      .filter((zeile) => zeile.tenantId === tenantId && zeile.richtung === RICHTUNG.AUSGEHEND)
-      .map((zeile) => zeile.callId),
-  );
-  if (laufendeAnrufe.size >= hoechstzahlKunde) return LEITUNGSPLATZ_ENTSCHEIDUNG.KUNDE_VOLL;
+  if (laufendeAnrufe(aktuell, { tenantId, richtung: RICHTUNG.AUSGEHEND }) >= hoechstzahlKunde) return LEITUNGSPLATZ_ENTSCHEIDUNG.KUNDE_VOLL;
   const hatPlatz = (anbieter) => {
     const belegt = aktuell.filter((zeile) => zeile.anbieter === anbieter);
     const ausgehend = belegt.filter((zeile) => zeile.richtung === RICHTUNG.AUSGEHEND);
@@ -46,6 +45,11 @@ export function entscheideAus(aktuell, { tenantId, weg, hoechstzahlKunde = Infin
   return BEDARF[weg].every(hatPlatz)
     ? LEITUNGSPLATZ_ENTSCHEIDUNG.FREI
     : LEITUNGSPLATZ_ENTSCHEIDUNG.ANBIETER_VOLL;
+}
+
+export function entscheideEingehendAus(aktuell, { tenantId }) {
+  const laufend = laufendeAnrufe(aktuell, { tenantId, richtung: RICHTUNG.EINGEHEND });
+  return laufend >= EINGEHEND_JE_KUNDE ? LEITUNGSPLATZ_ENTSCHEIDUNG.KUNDE_VOLL : LEITUNGSPLATZ_ENTSCHEIDUNG.FREI;
 }
 
 export function entscheideWartendeAus(aktuell, { tenantId }) {

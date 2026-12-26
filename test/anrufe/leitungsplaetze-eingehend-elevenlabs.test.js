@@ -5,12 +5,13 @@ import { EL_INBOUND_ACCESS_BOOT_ENV, seedState, EL_OUTBOUND_BOOT_ENV } from "../
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
-import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { vorspannMandantenUmgebung, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
-const KUNDE = "t_el_ein";
-const ABSENDER = "+12025552100";
+const KUNDEN = ["t_el_ein", "t_el_ein_2", "t_el_ein_3"];
+const [KUNDE] = KUNDEN;
+const nummerVon = (kunde) => `+1202555${2100 + KUNDEN.indexOf(kunde)}`;
 const EL_PLAETZE = 6;
 const AUFTRAG = "Tisch fuer zwei reservieren (ElevenLabs eingehend)";
 const anruferVon = (nummer) => `+1202555${String(7100 + nummer).padStart(4, "0")}`;
@@ -18,19 +19,9 @@ const zielVon = (nummer) => `+1202555${String(5100 + nummer).padStart(4, "0")}`;
 
 const seed = () =>
   seedState({
-    tenants: [{ id: KUNDE, status: "active", kycLevel: "card", ownerName: "Eve Example", country: "US", ...kontingentSaat() }],
-    numbers: [
-      {
-        id: "num_el_ein",
-        e164: ABSENDER,
-        tenantId: KUNDE,
-        provider: "telnyx",
-        status: "active",
-        providerNumberId: null,
-        providerAgentPhoneNumberId: "phnum_el_ein",
-      },
-    ],
-    profiles: { [KUNDE]: { maxCallsPerHour: 100 } },
+    tenants: KUNDEN.map((id) => ({ id, status: "active", kycLevel: "card", ownerName: "Eve Example", country: "US", ...kontingentSaat() })),
+    numbers: KUNDEN.map((tenantId) => vorspannSeedNummer({ tenantId, nummer: nummerVon(tenantId) })),
+    profiles: Object.fromEntries(KUNDEN.map((id) => [id, { maxCallsPerHour: 100 }])),
   });
 
 const rufeAusgehendAn = async (srv, nummer) =>
@@ -43,21 +34,21 @@ const rufeAusgehendAn = async (srv, nummer) =>
 const nimmEingehendAn = (srv, nummer) =>
   abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
     method: "POST",
-    body: new URLSearchParams({ CallSid: `CAelein${nummer}`, From: anruferVon(nummer), To: ABSENDER }),
+    body: new URLSearchParams({ CallSid: `CAelein${nummer}`, From: anruferVon(nummer), To: nummerVon(KUNDEN[nummer % KUNDEN.length]) }),
   });
 
-test("Eingehend ElevenLabs: sechs ueber /voice/incoming angenommene ElevenLabs-Anrufe fuellen die ElevenLabs-Plaetze, der naechste ausgehende ElevenLabs-Anruf wartet mit dialing", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Eingehend ElevenLabs: sechs ueber /voice/incoming angenommene ElevenLabs-Anrufe dreier Kunden fuellen die ElevenLabs-Plaetze, der naechste ausgehende ElevenLabs-Anruf wartet mit dialing", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await starteHermesAufPglite({
     env: {
       ...EL_INBOUND_ACCESS_BOOT_ENV,
       ...EL_OUTBOUND_BOOT_ENV,
-      ...vorspannMandantenUmgebung([KUNDE]),
+      ...vorspannMandantenUmgebung(KUNDEN),
       ELEVENLABS_INBOUND_ENABLED: "true",
       ELEVENLABS_AGENT_ID: "agent_el_ein",
       ELEVENLABS_API_KEY: "el-ein-schluessel",
     },
     seed: seed(),
-    vorStart: [{ text: "UPDATE tenant SET abo_zustand = 'aktiv' WHERE id = $1", werte: [KUNDE] }],
+    vorStart: [{ text: "UPDATE tenant SET abo_zustand = 'aktiv' WHERE id = ANY($1)", werte: [KUNDEN] }],
   });
   try {
     assert.equal((await rufeAusgehendAn(srv, 0)).status, HTTP_OK);
