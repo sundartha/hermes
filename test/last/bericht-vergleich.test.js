@@ -3,59 +3,17 @@ import { test } from "node:test";
 
 import { SCHWELLEN_PROZENT, baueBericht } from "../../scripts/last/bericht.mjs";
 import { baueErgebnis } from "../../scripts/last/ergebnis.js";
+import { FEHLT, GRUND, VERLORENE_ANRUFE, ersterSatz, laeufe, nenntZahl, zeigt, zeile } from "./bericht-welt.js";
 
-const JE_ANRUF = ["anweisungen", "serverCpuMs", "datenbankCpuMs", "datenbankZeitMs"];
-const GRUND = "Ersatz-Server über 80 % CPU";
-const VERLORENE_ANRUFE = /verlorene[nr]? Anrufe?/i;
 const VORHER = /\b(vorher|alte[nrms]?)\b/i;
 const NACHHER = /\b(nachher|neue[nrms]?)\b/i;
-const FEHLT = undefined;
 const BASIS = [100, 200, 40];
 
 const alle = (faktor) => BASIS.map((wert) => wert * faktor);
 
-function ergebnis(felder, nummer) {
-  const { routen = {}, ...werte } = { fehlerquoteProzent: [0, 0, 0], verloreneAnrufe: [0, 0, 0], ...felder };
-  const gebaut = { verpassteStarts: 0, jeAnruf: {} };
-  for (const [name, reihe] of Object.entries(werte)) {
-    const ziel = JE_ANRUF.includes(name) ? gebaut.jeAnruf : gebaut;
-    ziel[name] = reihe[nummer];
-  }
-  gebaut.routen = Object.entries(routen).map(([name, { mittelMs, istMs }]) => ({ name, mittelMs: mittelMs?.[nummer], istMs: istMs?.[nummer] }));
-  return gebaut;
-}
-
-const laeufe = (felder = {}) => [0, 1, 2].map((nummer) => ergebnis(felder, nummer));
-
 function vergleiche(vorher, nachher, weitere = {}) {
   const bericht = baueBericht({ vorher: laeufe(vorher), nachher: laeufe(nachher), gepaart: true, ...weitere });
   return { ...bericht, satz: ersterSatz(bericht) };
-}
-
-function ersterSatz({ markdown }) {
-  return markdown.split("\n")[0];
-}
-
-function zeile({ zeilen }, kennzahl, route) {
-  const treffer = zeilen.filter((eintrag) => eintrag.kennzahl === kennzahl && eintrag.route === route);
-  assert.equal(treffer.length, 1, `genau eine Zeile ${kennzahl} ${route ?? ""}, war: ${JSON.stringify(zeilen)}`);
-  return treffer[0];
-}
-
-function fast(ist, soll, was) {
-  assert.ok(typeof ist === "number" && Math.abs(ist - soll) < 1e-6, `${was}: erwartet ${soll}, war ${ist}`);
-}
-
-function zeigt(eintrag, { vorher, nachher, unterschiedProzent, urteil }) {
-  for (const [feld, soll] of Object.entries({ vorher, nachher, unterschiedProzent })) {
-    if (soll === null) assert.equal(eintrag[feld], null, `${eintrag.kennzahl} ${feld}`);
-    else fast(eintrag[feld], soll, `${eintrag.kennzahl} ${feld}`);
-  }
-  assert.equal(eintrag.urteil, urteil);
-}
-
-function nenntZahl(satz, zahl) {
-  assert.match(satz, new RegExp(`(?<![\\d.,])${zahl}(?!\\d|[.,]\\d)`), `der erste Satz nennt die Zahl ${zahl}`);
 }
 
 function nenntZuerst(satz, zuerst, danach) {
@@ -297,6 +255,20 @@ test("Eine nicht vergleichbare Fehlerkennzahl steht auch dann im ersten Satz, we
   assert.match(bericht.satz, /Fehlerquote/i);
   assert.match(bericht.satz, /anweisungen/i);
 });
+
+for (const [name, faktor, urteil] of [
+  ["besserer", 0.5, "nicht vergleichbar"],
+  ["gleicher", 1, "nicht vergleichbar"],
+  ["schlechterer", 1.5, "schlechter"],
+]) {
+  test(`Wurden verlorene Anrufe in keinem Lauf gemessen, sagt der erste Satz das auch bei ${name} Leistung: ${urteil}`, () => {
+    const ungemessen = { verloreneAnrufe: [FEHLT, FEHLT, FEHLT] };
+    const bericht = vergleiche({ ...ungemessen, anweisungen: BASIS }, { ...ungemessen, anweisungen: alle(faktor) });
+    assert.ok(!bericht.zeilen.some(({ kennzahl }) => kennzahl === "verloreneAnrufe"), "ohne Messwert gibt es keine Zeile");
+    assert.equal(bericht.urteil, urteil);
+    assert.match(bericht.satz, VERLORENE_ANRUFE);
+  });
+}
 
 for (const [name, vorher, nachher, hoechster] of [
   ["ein Anruf", [0, FEHLT, 0], [0, 1, 0], 1],
