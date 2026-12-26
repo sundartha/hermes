@@ -1,5 +1,5 @@
-import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import { fehlerText } from "../utils/fehler-text.ts";
+import { ANRUF_AKTIV } from "../begriffe/eingang.ts";
+import { fehlerText } from "../utils/eingang.ts";
 
 export const NACHHOLEN_LOG = "[billing] nachholen:";
 

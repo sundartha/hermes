@@ -1,4 +1,4 @@
-import { USAGE_EVENT_KIND } from "../begriffe/abrechnung.ts";
+import { USAGE_EVENT_KIND } from "../begriffe/eingang.ts";
 
 interface LedgerRow {
   kind: string | null;

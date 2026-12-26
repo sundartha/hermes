@@ -1,6 +1,5 @@
-import { CATALOG_SLUGS } from "../begriffe/plans.ts";
+import { CATALOG_SLUGS, KUNDENZUSTAND } from "../begriffe/eingang.ts";
 import { spracheVon } from "../i18n/eingang.ts";
-import { KUNDENZUSTAND } from "../begriffe/abrechnung.ts";
 
 interface Subscription {
   subscriptionId?: string | null | undefined;
