@@ -114,6 +114,13 @@ test("Keine Seite bringt Stile oder Skripte der früheren Website mit", () => {
   assert.deepEqual(leftovers, []);
 });
 
+test("Jedes Skript und jeder Stil, den die Website ausliefert, wird von einer Seite geladen", () => {
+  const files = readdirSync(DIST_DIR, { recursive: true });
+  const pages = files.filter((name) => name.endsWith(".html")).map(readDist);
+  const unused = files.filter((name) => /\.(css|js)$/.test(name) && !name.startsWith("_astro/") && !pages.some((html) => html.includes(`"/${name}"`)));
+  assert.deepEqual(unused, [], "Diese Dateien aus apps/web/public lädt keine Seite mehr");
+});
+
 test("Alle Seiten sind im HTML englisch, bevor ein Skript die Sprache wählt", () => {
   for (const page of ALL_PAGES) assert.match(readDist(page), /<html lang="en"/, `${page} sollte lang=en sein`);
 });
