@@ -51,14 +51,12 @@ const json = (wert) => new Response(JSON.stringify(wert), { status: HTTP_OK });
 const beginnVon = (start) => JETZT_MS + start * STUFE_MS;
 
 function baueAbfrage(starts) {
-  const endwerteNach = [];
   const ersatz = baueErsatz();
-  const abfrage = async (url, optionen) => {
+  return async (url, optionen) => {
     const adresse = new URL(url);
     if (adresse.origin === UMGEBUNG.STAGING_METRIK_URL) {
       const frage = adresse.searchParams.get("query");
-      if (frage.includes("last_over_time")) endwerteNach.push(starts.length - 1);
-      const reisst = starts.length - 1 === RATEN.indexOf(10) && frage.includes("pool");
+      const reisst = [RATEN.indexOf(10), NACHSCHAU].includes(starts.length - 1) && frage.includes("pool");
       return json({ status: "success", data: { result: [{ value: [0, reisst ? "1" : "0"] }] } });
     }
     if (adresse.origin === ERSATZ) return ersatz.abfrage(url, optionen);
@@ -66,7 +64,6 @@ function baueAbfrage(starts) {
     if (adresse.pathname === "/auth/login") return new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?state=s` } });
     return new Response("{}", { status: HTTP_OK, headers: { "x-hermes-anrufe": "attrappe" } });
   };
-  return { abfrage, endwerteNach };
 }
 
 function nachDerErholung(anrufe, danach) {
@@ -104,10 +101,10 @@ async function laufe(t, { ueberlast = {}, danach = {}, vorher = [], bestand = []
     ausgabe.push(String(teil));
     return true;
   });
-  const { abfrage, endwerteNach } = baueAbfrage(starts);
+  const abfrage = baueAbfrage(starts);
   try {
     const lauf = await fuehreStagingLastlaufAus({ umgebung: UMGEBUNG, abfrage, oeffneDatenbank: gestellterBestand({ bereiche: bestand }), fuehreAus, k6Befehl: ["k6"], jetztMs: () => beginnVon(starts.length) });
-    return { ...lauf, ...melde(lauf), starts, endwerteNach, protokollText: ausgabe.join("") };
+    return { ...lauf, ...melde(lauf), starts, protokollText: ausgabe.join("") };
   } catch (fehler) {
     return assert.fail(`der Stresslauf endet mit einem Ergebnis, brach aber ab: ${fehler.message}\n${ausgabe.join("")}`);
   } finally {
@@ -275,13 +272,13 @@ test("Stresslauf: haben alle Anrufe der Ueberlast schon in ihrer Stufe einen End
   pruefeAnrufeOhneEndstatus(lauf, 0);
 });
 
-test("Stresslauf: die Nachschau offener Anrufe folgt auf Erholungsstufe und Endwerte, ruft niemanden an und bleibt innerhalb von 5 Minuten und 10 gleichzeitigen Kunden", async (t) => {
+test("Stresslauf: die Nachschau offener Anrufe folgt auf die Erholungsstufe, ruft niemanden an, laesst einen Stau waehrend der Nachschau nicht ins Urteil und bleibt innerhalb von 5 Minuten und 10 gleichzeitigen Kunden", async (t) => {
   const lauf = await laufe(t, { ueberlast: { [AUSGEHEND]: { haengt: true } } });
   assert.equal(lauf.starts.length, NACHSCHAU + 1, "genau ein weiterer Start von k6 nach der Erholungsstufe");
   assert.deepEqual(raten(lauf).slice(0, NACHSCHAU), RATEN);
   assert.equal(anrufeIn(lauf, UEBERLAST), KUNDEN.length);
   assert.equal(anrufeIn(lauf, NACHSCHAU), 0, "die Nachschau loest keinen Anruf aus");
-  assert.deepEqual([...new Set(lauf.endwerteNach)], [ERHOLUNG], "die Endwerte gelten fuer das Ende der Erholungsstufe, nicht fuer die Zeit nach der Nachschau");
+  pruefeAnrufeOhneEndstatus(lauf, 1);
   const { szenarien } = lauf.starts[NACHSCHAU];
   assert.deepEqual(Object.keys(szenarien), ["nachschau"]);
   const { vus, maxDuration } = szenarien.nachschau;

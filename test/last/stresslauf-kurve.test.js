@@ -656,7 +656,7 @@ for (const [name, antwort] of GRAFANA_AUSFALL) {
     const lauf = await laufeOhneAbbruch(mitAusfall(welt, nurInStufe(40), antwort));
     assert.deepEqual(raten(welt.stand), MIT_RISS_BEI_30);
     assert.deepEqual(serverwerte(lauf.kurve.at(-2)), OHNE_WERTE);
-    assert.deepEqual([lauf.erholung, melde(lauf).code], [{ erholt: true, gruende: [] }, 0]);
+    assert.deepEqual([lauf.erholung, melde(lauf).code], [ERHOLT, 0]);
   });
 }
 
