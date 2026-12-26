@@ -152,6 +152,9 @@ export function gibErweiterungVor(staging) {
   return verwalte(staging, ERWEITERUNG_AUF_DEM_SERVER, "template1");
 }
 
+export const entzieheAnlegen = (staging) => verwalte(staging, `ALTER ROLE "${ROLLE}" NOCREATEDB`);
+export const erlaubeAnlegen = (staging) => verwalte(staging, `ALTER ROLE "${ROLLE}" CREATEDB`);
+
 export async function zaehle(staging, datenbank, nur = "%") {
   const { rows } = await mitVerbindung(staging.verwaltung(datenbank), (verbindung) =>
     verbindung.query(

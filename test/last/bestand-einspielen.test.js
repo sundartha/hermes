@@ -10,6 +10,8 @@ import {
   adresseMitTls,
   adresseVon,
   alteLastdatenbankSteht,
+  entzieheAnlegen,
+  erlaubeAnlegen,
   gibErweiterungNichtVor,
   gibErweiterungVor,
   NORMALE,
@@ -163,4 +165,11 @@ aufStaging("Lässt sich die Abfragestatistik in hermes_last nicht einrichten, en
   t.after(() => gibErweiterungVor(staging));
   const { grund } = await pruefeAbbruch(staging);
   assert.match(grund, /abfragen_erweiterung_fehlt/);
+});
+
+aufStaging("Darf der Nutzer der Adresse keine Datenbank anlegen, nennt der Grund das fehlende Recht CREATEDB", async (t) => {
+  await entzieheAnlegen(staging);
+  t.after(() => erlaubeAnlegen(staging));
+  const { grund } = await pruefeAbbruch(staging);
+  assert.match(grund, /CREATEDB/);
 });
