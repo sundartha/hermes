@@ -13,8 +13,12 @@ const REGEL = "hermes-tests/kein-wackel-muster";
 const NEUE_DATEI = "test/anrufe/neu-ohne-liste.test.js";
 const TESTREGELN = konfiguration.find((eintrag) => eintrag.name === "hermes-testregeln");
 const [, OPTIONEN] = TESTREGELN.rules[REGEL];
-const { zusatz: ZUSATZ } = OPTIONEN;
-const [GELISTET, STELLEN] = Object.entries(ZUSATZ).find(([, muster]) => Object.keys(muster).join() === "feste-wartezeit");
+const { zusatz: ZUSATZ = {} } = OPTIONEN;
+const GELISTET = "test/anrufe/erfunden-mit-zwei-wartezeiten.test.js";
+const mitListe = new ESLint({
+  cwd: WURZEL,
+  overrideConfig: { files: [GELISTET], rules: { [REGEL]: ["error", { ...OPTIONEN, zusatz: { [GELISTET]: { "feste-wartezeit": 2 } } }] } },
+});
 
 async function wackel(datei, quelltext, pruefer = eslint) {
   const [ergebnis] = await pruefer.lintText(quelltext, { filePath: resolve(WURZEL, datei) });
@@ -89,56 +93,32 @@ for (const [name, quelltext] of GUTE_UHREN) {
   });
 }
 
-test("der Bestand der festen Wartezeiten bleibt grün und steht nur mit bekannten Mustern in der Config", async () => {
-  assert.ok(Object.keys(ZUSATZ).length > 0);
-  for (const muster of Object.values(ZUSATZ)) for (const name of Object.keys(muster)) assert.ok(["feste-wartezeit", "echte-uhr"].includes(name));
-  const ergebnisse = await eslint.lintFiles(Object.keys(ZUSATZ));
-  const funde = ergebnisse.flatMap((ergebnis) => ergebnis.messages.filter((meldung) => meldung.ruleId === REGEL));
-  assert.deepEqual(funde, []);
-});
-
 test("gelistete Datei: die gelisteten Stellen bleiben grün, eine weitere wird gemeldet", async () => {
-  const zahl = STELLEN["feste-wartezeit"];
   const zeile = "await sleep(100);\n";
-  assert.deepEqual(await wackel(GELISTET, zeile.repeat(zahl)), []);
-  const gefunden = await wackel(GELISTET, zeile.repeat(zahl + 1));
-  assert.equal(gefunden.length, zahl + 1);
+  assert.deepEqual(await wackel(GELISTET, zeile.repeat(2), mitListe), []);
+  const gefunden = await wackel(GELISTET, zeile.repeat(3), mitListe);
+  assert.equal(gefunden.length, 3);
   assert.match(gefunden[0].message, /feste Wartezeit/);
 });
 
 test("gelistete Datei ohne feste Wartezeit meldet: Datei aus Liste streichen", async () => {
-  const gefunden = await wackel(GELISTET, "export const a = 1;\n");
+  const gefunden = await wackel(GELISTET, "export const a = 1;\n", mitListe);
   assert.equal(gefunden.length, 1);
   assert.equal(gefunden[0].message, `Datei aus Liste streichen: ${GELISTET} hat das Muster feste-wartezeit nicht mehr.`);
 });
 
 test("gelistete Datei mit weniger Stellen meldet: Zahl in der Liste senken", async () => {
-  const datei = "test/anrufe/erfunden-mit-zwei-wartezeiten.test.js";
-  const mitZweiGelisteten = new ESLint({
-    cwd: WURZEL,
-    overrideConfig: { files: [datei], rules: { [REGEL]: ["error", { ...OPTIONEN, zusatz: { [datei]: { "feste-wartezeit": 2 } } }] } },
-  });
-  const gefunden = await wackel(datei, "await sleep(100);\n", mitZweiGelisteten);
+  const gefunden = await wackel(GELISTET, "await sleep(100);\n", mitListe);
   assert.equal(gefunden.length, 1);
-  assert.equal(gefunden[0].message, `Zahl in der Liste senken: ${datei} hat das Muster feste-wartezeit nur noch 1-mal, gelistet sind 2.`);
+  assert.equal(gefunden[0].message, `Zahl in der Liste senken: ${GELISTET} hat das Muster feste-wartezeit nur noch 1-mal, gelistet sind 2.`);
 });
 
 test("die Uhr in einer gelisteten Datei wird weiter gemeldet, wenn nur Wartezeiten gelistet sind", async () => {
-  const gefunden = await wackel(GELISTET, `${"await sleep(100);\n".repeat(STELLEN["feste-wartezeit"])}export const a = globalThis.Date.now();\n`);
+  const gefunden = await wackel(GELISTET, `${"await sleep(100);\n".repeat(2)}export const a = globalThis.Date.now();\n`, mitListe);
   assert.equal(gefunden.length, 1);
   assert.match(gefunden[0].message, /echte Uhr/);
 });
 
-const EINGEFROREN = {
-  "test/anrufe/el-lookup-webhook.test.js": 1,
-  "test/rueckfrage/el-consult-neustart.test.js": 5,
-  "test/sicherheit/fehler-log.test.js": 1,
-};
-
-test("der Bestand der festen Wartezeiten in der Config wächst nicht über den eingefrorenen Stand", () => {
-  for (const [datei, muster] of Object.entries(ZUSATZ)) {
-    assert.deepEqual(Object.keys(muster), ["feste-wartezeit"], datei);
-    assert.ok(datei in EINGEFROREN, `${datei} ist neu in der Liste`);
-    assert.ok(muster["feste-wartezeit"] <= EINGEFROREN[datei], `${datei} ist gewachsen`);
-  }
+test("keine Testdatei hat mehr eine Ausnahme für feste Wartezeiten, und es kommt keine neue dazu", () => {
+  assert.deepEqual(ZUSATZ, {});
 });
