@@ -81,6 +81,12 @@ Außer in der Art `grenzen` zählt der Staging-Lastlauf vor der Last den Bestand
 - In `staging-last` `MINUTEN_STARTER` über dem Verbrauch eines Bestandskunden aus dem Aufbau **und allen bisherigen Läufen**, dazu die Anrufe des neuen Laufs. Nach einem Neustart des Ersatzes beginnt für Bestandskunden kein neuer Abrechnungszeitraum, der Verbrauch wächst also weiter. Reicht der Wert nicht, weist Hermes ihre Anrufe ab.
 - Am Ersatz einen festen `ERSATZ_TELNYX_SCHLUESSEL`. Sonst passt nach einem Neustart des Ersatzes `TELNYX_PUBLIC_KEY` nicht mehr, und Hermes lehnt seine Meldungen ab.
 
+## Nachbau
+
+`node scripts/last/nachbau.mjs --verzeichnis <Stand> --art vergleich --ergebnis <Datei> [-- <k6-Befehl>]` misst einen ausgecheckten Stand von Hermes (mit installierten Abhängigkeiten) auf dem eigenen Rechner, ohne Staging. Hermes und Postgres laufen als Container in der Größe der Render-Dienste, dieser Ersatz-Server als Prozess daneben. Lasttreiber und Ersatz kommen immer aus dem Stand, in dem das Programm liegt. Es braucht Linux mit Docker und cgroup v2.
+
+Die Einstellungen von Hermes und vom Ersatz stehen in `scripts/last/nachbau-einstellungen.mjs`, alle Schlüssel sind erfunden. Der Exit-Code sagt nur, ob gemessen wurde, nicht ob das Ergebnis gut ist.
+
 ## Art `grenzen`
 
 Die Art prüft die Grenzen je Kunde und braucht in `staging-last` diese Werte. Die wirksamen Werte liest der Lauf aus `GET /intern/status` (Feld `grenzen`) und bricht vor dem ersten Kunden ab, wenn sie nicht passen:
