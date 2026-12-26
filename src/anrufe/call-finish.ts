@@ -263,15 +263,34 @@ async function meldeErgebnis(store: Speicher, call: Anruf, summary: string): Pro
   await notifySafely(store, { title: texts.summaryTitle, body: `${who}: ${summary}`, callId: call.id, reason });
 }
 
+type Versuchsausgang = "gemeldet" | "transkript_geschlossen" | "gescheitert";
+
 function makeErgebnisErstellen({ store, summarizeCall, qualifiesAsInboxEntry }: Bewertungswege) {
+  async function versucheBewertung(call: Anruf, kunde: Kundenkontext, imPosteingang: boolean): Promise<Versuchsausgang> {
+    try {
+      const ergebnis = await summarizeCall(call, kunde, { imPosteingang });
+      if (!ergebnis) return "transkript_geschlossen";
+      await meldeErgebnis(store, call, ergebnis.summary ?? "");
+      return "gemeldet";
+    } catch (err) {
+      console.error(`[summary] Ergebnis erstellen fehlgeschlagen call=${call.id}:`, fehlerText(err));
+      return "gescheitert";
+    }
+  }
+
+  async function ohneErgebnis(call: Anruf, imPosteingang: boolean, ausgang?: Versuchsausgang): Promise<void> {
+    await store.markInboxEntry(call.id, imPosteingang);
+    if (ausgang === "gescheitert" && !(await versucheErschoepft(store, call.id))) return;
+    await store.ergebnisSchliessen(call, AUSWERTUNG.NICHT_MOEGLICH);
+  }
+
   return async function ergebnisErstellen(callId: string, { auswertbar }: { auswertbar: boolean }): Promise<void> {
     const call = await leseAnruf(store, callId);
     if (!call) return;
     const kunde = await store.tenantContext(call.tenantId);
     const imPosteingang = qualifiesAsInboxEntry(call, kunde.settings);
     if (!auswertbar) {
-      await store.markInboxEntry(callId, imPosteingang);
-      await store.ergebnisSchliessen(call, AUSWERTUNG.NICHT_MOEGLICH);
+      await ohneErgebnis(call, imPosteingang);
       return;
     }
     if (!kunde.settings.allowSummaries) {
@@ -279,18 +298,8 @@ function makeErgebnisErstellen({ store, summarizeCall, qualifiesAsInboxEntry }: 
       return;
     }
     if (!(await store.zusammenfassungBelegen?.(callId))) return;
-    try {
-      const ergebnis = await summarizeCall(call, kunde, { imPosteingang });
-      if (ergebnis) {
-        await meldeErgebnis(store, call, ergebnis.summary ?? "");
-        return;
-      }
-    } catch (err) {
-      console.error(`[summary] Ergebnis erstellen fehlgeschlagen call=${callId}:`, fehlerText(err));
-      await store.markInboxEntry(callId, imPosteingang);
-      if (!(await versucheErschoepft(store, callId))) return;
-    }
-    await store.ergebnisSchliessen(call, AUSWERTUNG.NICHT_MOEGLICH);
+    const ausgang = await versucheBewertung(call, kunde, imPosteingang);
+    if (ausgang !== "gemeldet") await ohneErgebnis(call, imPosteingang, ausgang);
   };
 }
 
