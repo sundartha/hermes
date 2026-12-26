@@ -94,6 +94,7 @@ export const PAID_INVOICES = Object.freeze([
 ]);
 const [LATEST_INVOICE, ...EARLIER_INVOICES] = PAID_INVOICES;
 export const PAYMENT_OPEN = Object.freeze({ zustand: "zahlung_offen", nextCharge: null, invoices: [{ ...LATEST_INVOICE, status: "open", dueCents: LATEST_INVOICE.amountCents }, ...EARLIER_INVOICES] });
+export const STORAGE_LOCKED = `Object.defineProperty(window, "sessionStorage", { get() { throw new DOMException("gesperrt", "SecurityError"); } });`;
 const SERVER_PAGE = Object.freeze({ headers: { "Content-Type": "text/html; charset=utf-8" }, body: "<!doctype html><title>Seite vom Server</title>" });
 export const READY_TO_PAY = json(HTTP.ok, { bereit: true });
 export const DONE = json(HTTP.ok, { status: "done" });

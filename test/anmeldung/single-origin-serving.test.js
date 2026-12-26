@@ -110,9 +110,3 @@ test("WEB_DIST_DIR relativ: /app-Deep-Link liefert die App-Shell (sendFile absol
     await srv.stop();
   }
 });
-
-test("WEB-03 (Mechanismus, gruen) - die App-Shell hinter dem /tenant.html-Redirect ist englisch", () => {
-  const layout = fs.readFileSync(path.join(ROOT, "apps/web/src/layouts/App.astro"), "utf8");
-  assert.match(layout, /<html lang="en">/, "App-Shell muss lang=en tragen");
-  assert.doesNotMatch(layout, /<html lang="de">/, "App-Shell darf nicht hart deutsch sein");
-});

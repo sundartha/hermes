@@ -12,6 +12,7 @@ import {
   RUNNING_SUBSCRIPTION,
   SHOWN,
   SKIP,
+  STORAGE_LOCKED,
   WITHOUT_SUBSCRIPTION,
   assertMessageWithContact,
   assertNoOrder,
@@ -31,6 +32,11 @@ const PORTAL_HASH = "#kundenportal";
 const BROWSER_LANGUAGE = Object.freeze({ de: "de-DE", en: "en-US" });
 const RESTORED_FROM_CACHE = `dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))`;
 const TWO_CLICKS = 2;
+const MINUTES_AHEAD = "test.minutenVor";
+const CLOCK_AHEAD = `(() => {
+  const now = Date.now.bind(Date);
+  Date.now = () => now() + Number(sessionStorage.getItem("${MINUTES_AHEAD}")) * 60_000;
+})();`;
 
 const OPEN_CANCEL = Object.freeze({ de: /^Verträge hier kündigen$/i, en: /^Cancel contracts here$/i });
 const CANCEL_NOW = Object.freeze({ de: /^Jetzt kündigen$/i, en: /^Cancel now$/i });
@@ -278,6 +284,30 @@ describe("/app/bezahlen#kuendigen: Wer nicht angemeldet ist, meldet sich an und 
       const seen = await look(tab, "Die Seite sagt, dass es kein laufendes Abo gibt", textMatches(NO_SUBSCRIPTION.de));
       assertLinkToCancelPage(seen);
       assertNoInvitationToBuy(seen, orders);
+    });
+  });
+
+  for (const { minutes, what, check } of [
+    { minutes: 14, what: "öffnet sich der Kündigungsbereich", check: cancelAreaOpen },
+    { minutes: 16, what: "sieht er sein Abo ohne offene Kündigung, denn der Wunsch ist zu alt", check: assertCancelAreaClosed },
+  ]) {
+    test(`Der Kunde braucht für die Anmeldung ${minutes} Minuten: Danach ${what}`, async () => {
+      await visit({ search: CANCEL_HASH, subscription: ANONYMOUS, beforeScripts: [CLOCK_AHEAD] }, async ({ tab, answerWith }) => {
+        await goToSignIn(tab);
+        await tab.evaluate(`sessionStorage.setItem("${MINUTES_AHEAD}", "${minutes}")`);
+        answerWith({ subscription: RUNNING_SUBSCRIPTION });
+        await tab.open(`${PAGE}?tarif=business`);
+        await check(tab);
+      });
+    });
+  }
+
+  test("Der Browser sperrt den Speicher: Der Weg zur Anmeldung geht trotzdem, und angemeldet öffnet der Link den Kündigungsbereich", async () => {
+    await visit({ search: CANCEL_HASH, subscription: ANONYMOUS, beforeScripts: [STORAGE_LOCKED] }, async ({ tab, answerWith }) => {
+      await goToSignIn(tab);
+      answerWith({ subscription: RUNNING_SUBSCRIPTION });
+      await tab.open(`${PAGE}${CANCEL_HASH}`);
+      await cancelAreaOpen(tab);
     });
   });
 

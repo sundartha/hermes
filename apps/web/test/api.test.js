@@ -4,20 +4,21 @@ import assert from "node:assert/strict";
 import {
   ApiError,
   AUTH_STATE,
+  CALL_DIRECTION,
   agentInfo,
-  cardStatus,
+  callCounterparty,
+  callStatusKind,
+  callSummary,
+  callsFrom,
   fetchBillingStatus,
   fetchTenantState,
+  isAgentTurn,
   isNumberProvisioning,
   logout,
   loadAuthState,
-  NUMBER_POLL_MAX_ATTEMPTS,
   NUMBER_STATUS,
   numberPlaceholderText,
-  numberSetupFeeFrom,
-  shouldPollNumberStatus,
-  startBillingSetupCheckout,
-  subscriptionFrom,
+  transcriptFrom,
 } from "../src/lib/api.js";
 import { withLang } from "./lang-helper.js";
 import { getLang } from "../src/lib/i18n.js";
@@ -257,42 +258,6 @@ test("isNumberProvisioning: true fuer provisioning, false fuer requested (entfal
   assert.equal(isNumberProvisioning({}), false);
 });
 
-test("shouldPollNumberStatus: true nur bei AUTHENTICATED+provisioning innerhalb des Attempt-Deckels", () => {
-  const provisioning = {
-    state: AUTH_STATE.AUTHENTICATED,
-    data: { agent: { numberStatus: "provisioning" } },
-  };
-  assert.equal(shouldPollNumberStatus(provisioning, 0), true);
-  assert.equal(shouldPollNumberStatus(provisioning, NUMBER_POLL_MAX_ATTEMPTS - 1), true);
-});
-
-test("shouldPollNumberStatus: false sobald der Attempt-Deckel erreicht ist", () => {
-  const provisioning = {
-    state: AUTH_STATE.AUTHENTICATED,
-    data: { agent: { numberStatus: "provisioning" } },
-  };
-  assert.equal(shouldPollNumberStatus(provisioning, NUMBER_POLL_MAX_ATTEMPTS), false);
-});
-
-test("shouldPollNumberStatus: false bei aufgeloester Nummer oder Nicht-Authenticated", () => {
-  assert.equal(
-    shouldPollNumberStatus(
-      { state: AUTH_STATE.AUTHENTICATED, data: { agent: { numberStatus: "active" } } },
-      0,
-    ),
-    false,
-  );
-  assert.equal(
-    shouldPollNumberStatus(
-      { state: AUTH_STATE.PENDING, data: { agent: { numberStatus: "provisioning" } } },
-      0,
-    ),
-    false,
-  );
-  assert.equal(shouldPollNumberStatus({ state: AUTH_STATE.ANONYMOUS, data: null }, 0), false);
-  assert.equal(shouldPollNumberStatus(undefined, 0), false);
-});
-
 test("numberPlaceholderText: zeigt den Satz des Servers zur Nummer, sonst eigenen Text je numberStatus", () => {
   assert.equal(
     numberPlaceholderText({ agent: { numberStatus: "provisioning", numberStatusText: SATZ_WIRD_EINGERICHTET_EN } }),
@@ -331,97 +296,48 @@ test("NUMBER_STATUS spiegelt NUMBER_DISPLAY_STATUS (kein Drift)", () => {
   assert.deepEqual(NUMBER_STATUS, NUMBER_DISPLAY_STATUS);
 });
 
-test("cardStatus: present=false, wenn hasCard fehlt (PAYMENT_ENABLED aus)", () => {
-  assert.deepEqual(cardStatus(undefined), { present: false, hasCard: false });
-  assert.deepEqual(cardStatus(null), { present: false, hasCard: false });
-  assert.deepEqual(cardStatus({}), { present: false, hasCard: false });
-  assert.deepEqual(cardStatus({ hasCard: "true" }), { present: false, hasCard: false });
-  assert.deepEqual(cardStatus({ hasCard: 1 }), { present: false, hasCard: false });
-  assert.deepEqual(cardStatus({ hasCard: null }), { present: false, hasCard: false });
+test("callsFrom: leere Liste bei fehlenden/null Feldern", () => {
+  for (const input of [undefined, null, {}, { calls: null }, { calls: "x" }]) {
+    assert.deepEqual(callsFrom(input), []);
+  }
+  const calls = [{ direction: "inbound" }];
+  assert.equal(callsFrom({ calls }), calls);
 });
 
-test("cardStatus: present=true mit Boolean -> hasCard wird durchgereicht", () => {
-  assert.deepEqual(cardStatus({ hasCard: false }), { present: true, hasCard: false });
-  assert.deepEqual(cardStatus({ hasCard: true }), { present: true, hasCard: true });
-});
-
-test("startBillingSetupCheckout postet same-origin und liefert die Stripe-url", async () => {
-  const f = stubFetch(() =>
-    fakeResponse({
-      ok: true,
-      status: 200,
-      json: { url: "https://checkout.stripe.com/c/pay/cs_test" },
-    }),
+test("callCounterparty: outbound -> to, inbound -> from, fehlend -> leer", () => {
+  assert.equal(
+    callCounterparty({ direction: CALL_DIRECTION.OUTBOUND, to: "+491", from: "+492" }),
+    "+491",
   );
-  try {
-    const url = await startBillingSetupCheckout();
-    assert.equal(url, "https://checkout.stripe.com/c/pay/cs_test");
-    const { path, options } = f.calls[0];
-    assert.equal(path, "/api/self-service/billing/setup-checkout");
-    assert.equal(options.method, "POST");
-    assert.equal(options.credentials, "same-origin");
-    assert.equal(options.headers.Authorization, undefined);
-  } finally {
-    f.restore();
-  }
-});
-
-test("startBillingSetupCheckout wirft ApiError bei non-2xx (z.B. 404 Payment aus)", async () => {
-  const f = stubFetch(() => fakeResponse({ ok: false, status: 404, json: {} }));
-  try {
-    await assert.rejects(startBillingSetupCheckout(), (err) => {
-      assert.ok(err instanceof ApiError);
-      assert.equal(err.status, 404);
-      return true;
-    });
-  } finally {
-    f.restore();
-  }
-});
-
-test("startBillingSetupCheckout wirft bei 200 ohne url-Feld", async () => {
-  const f = stubFetch(() => fakeResponse({ ok: true, status: 200, json: {} }));
-  try {
-    await assert.rejects(startBillingSetupCheckout(), (err) => {
-      assert.ok(err instanceof ApiError);
-      return true;
-    });
-  } finally {
-    f.restore();
-  }
-});
-
-test("numberSetupFeeFrom: gueltige Cents -> {amountCents, currency}, Default-Waehrung eur", () => {
-  assert.deepEqual(numberSetupFeeFrom({ numberSetupFeeCents: 500, currency: "eur" }), {
-    amountCents: 500,
-    currency: "eur",
-  });
-  assert.deepEqual(numberSetupFeeFrom({ numberSetupFeeCents: 500 }), {
-    amountCents: 500,
-    currency: "eur",
-  });
-});
-
-test("numberSetupFeeFrom: fehlend/0/negativ/nicht-numerisch -> null", () => {
-  assert.equal(numberSetupFeeFrom(undefined), null);
-  assert.equal(numberSetupFeeFrom({}), null);
-  assert.equal(numberSetupFeeFrom({ numberSetupFeeCents: 0 }), null);
-  assert.equal(numberSetupFeeFrom({ numberSetupFeeCents: -5 }), null);
-  assert.equal(numberSetupFeeFrom({ numberSetupFeeCents: "500" }), null);
-});
-
-test("subscriptionFrom: befuellte Felder inkl. cancelAtPeriodEnd unveraendert durch", () => {
-  assert.deepEqual(
-    subscriptionFrom({ subscription: { planSlug: "starter", currentPeriodEnd: 123, cancelAtPeriodEnd: true } }),
-    { planSlug: "starter", currentPeriodEnd: 123, cancelAtPeriodEnd: true },
+  assert.equal(
+    callCounterparty({ direction: CALL_DIRECTION.INBOUND, to: "+491", from: "+492" }),
+    "+492",
   );
+  assert.equal(callCounterparty({ direction: CALL_DIRECTION.OUTBOUND }), "");
+  assert.equal(callCounterparty(null), "");
 });
 
-test("subscriptionFrom: fehlendes Feld/fehlender Block -> neutrale Defaults, cancelAtPeriodEnd fail-closed false", () => {
-  assert.deepEqual(subscriptionFrom(undefined), { planSlug: "", currentPeriodEnd: 0, cancelAtPeriodEnd: false });
-  assert.deepEqual(subscriptionFrom({ subscription: { planSlug: "starter", currentPeriodEnd: 1 } }), {
-    planSlug: "starter",
-    currentPeriodEnd: 1,
-    cancelAtPeriodEnd: false,
-  });
+test("callStatusKind: ein unbekannter oder fehlender Status gilt als gescheitert", () => {
+  for (const status of ["active", "completed", "cancelled", "failed"]) assert.equal(callStatusKind({ status }), status);
+  for (const call of [{ status: "weird" }, {}, null]) assert.equal(callStatusKind(call), "failed");
+});
+
+test("transcriptFrom: leere Liste bei fehlendem/kein Array-Transkript", () => {
+  assert.deepEqual(transcriptFrom({}), []);
+  assert.deepEqual(transcriptFrom(null), []);
+  assert.deepEqual(transcriptFrom({ transcript: "x" }), []);
+  const transcript = [{ role: "agent", text: "Hallo", at: "2026-06-23T09:00:00.000Z" }];
+  assert.equal(transcriptFrom({ transcript }), transcript);
+});
+
+test("isAgentTurn: nur die Rolle agent ist Hermes, alles andere das Gegenüber", () => {
+  assert.equal(isAgentTurn({ role: "agent" }), true);
+  for (const turn of [{ role: "caller" }, { role: "weird" }, null]) assert.equal(isAgentTurn(turn), false);
+});
+
+test("callSummary: nur ein echter String zaehlt, sonst leer", () => {
+  assert.equal(callSummary({ summary: "Termin bestaetigt" }), "Termin bestaetigt");
+  assert.equal(callSummary({ summary: null }), "");
+  assert.equal(callSummary({}), "");
+  assert.equal(callSummary(null), "");
 });
