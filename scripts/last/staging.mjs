@@ -84,7 +84,7 @@ export async function fuehreStagingLastlaufAus({
     });
     if (umgebung.GITHUB_OUTPUT) appendFileSync(umgebung.GITHUB_OUTPUT, ABFRAGEN_BEREIT);
     const konfiguration = { ...profil, bestandskunden };
-    const messeAus = mitRessourcen({ abfrage, ersatz, fuehreAus, kerne });
+    const messeAus = mitRessourcen({ abfrage, ersatz, datenbank, fuehreAus, kerne });
     if (art === ART_STRESS) {
       return laufeStufen({ fuehreAus: messeAus, k6Befehl, konfiguration, jetztMs, zugang });
     }
