@@ -269,7 +269,8 @@ async function alleRunden(lauf: {
   const abfrage = losgeloest("Abfrage", lauf.abfrageTakt);
   const nachfrage = losgeloest("Nachfrage", lauf.nachfrageTakt);
   const auflegen = losgeloest("Auflegen", lauf.auflegenTakt);
-  const runden = [lauf.takt, lauf.minutenTakt, abfrage, nachfrage, lauf.uebergabeTakt, lauf.vorspannTakt, lauf.beginnTakt, auflegen, lauf.nachholenTakt];
+  const nachholen = losgeloest("Nachholen", lauf.nachholenTakt);
+  const runden = [lauf.takt, lauf.minutenTakt, abfrage, nachfrage, lauf.uebergabeTakt, lauf.vorspannTakt, lauf.beginnTakt, auflegen, nachholen];
   const fehler: unknown[] = [];
   for (const runde of runden) {
     try {

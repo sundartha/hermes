@@ -26,8 +26,9 @@ const BEENDET = "2026-09-15T08:00:00.000Z";
 const MINUTEN = 5;
 const KEINE_CENT = 0;
 const ZEITGRENZE_MS = 120_000;
+const HTTP_NICHT_ERREICHBAR = 503;
 const GUTFALL_ANTWORT = { status: 200, text: "OK" };
-const ENDE_FEHLER_LOG = "[error] error: Datenbank weg";
+const ENDE_FEHLER = "Datenbank weg";
 const abrechnungLog = (callId) => `[terminateAndBillCall] Settlement fehlgeschlagen (call=${callId}): Nutzungsereignis nicht gespeichert`;
 const KIND_SKRIPT = "test/abrechnung/hermes-aus-datenbankabzug-kind.js";
 const DATENBANK_ADRESSE = "postgres://sprachminute.invalid/hermes";
@@ -152,17 +153,6 @@ async function abschliessen(t, hermes, callId) {
   return gelesen;
 }
 
-async function abschliessenBisFehler(t, hermes, callId) {
-  const antwort = await statusCompleted(hermes, callId);
-  const gelesen = { status: antwort.status, text: await antwort.text() };
-  const gescheitert = () => {
-    const logzeilen = hermes.ausgabe.text.split("\n");
-    return logzeilen.includes(ENDE_FEHLER_LOG) || logzeilen.includes(abrechnungLog(callId));
-  };
-  await hermes.warteBis(t, gescheitert);
-  return gelesen;
-}
-
 const zeilen = ({ hermes }) => lese(hermes, ZEILEN_SQL, [MANDANT]);
 const anrufZeile = async ({ hermes, callId }) => (await lese(hermes, ANRUF_SQL, [MANDANT, callId]))[0];
 const anrufStatus = async ({ hermes, callId }) => (await lese(hermes, STATUS_SQL, [MANDANT, callId]))[0].status;
@@ -212,21 +202,20 @@ test("Gutfall: das Minuten-Ereignis steht unter fester Id in der Tabelle und der
   assert.equal(await gebucht(lauf), KEINE_CENT, "beim Auflegen wird keine Cent-Schätzung gebucht");
 });
 
-test("Scheitert das Schreiben des Ereignisses, ist keine Cent-Schätzung gebucht und der Anruf weder beendet noch abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Scheitert das Schreiben des Ereignisses, bekommt der Anbieter 503, und es ist keine Cent-Schätzung gebucht und der Anruf weder beendet noch abgerechnet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const lauf = await abzugMitAnruf({ angenommen: isoVor(GESPRAECH_S), beendet: false });
   lauf.hermes = await instanz(t, lauf);
   await lauf.hermes.auftrag({ art: "fuehreAus", text: STOERUNG.ereignis.an });
-  lauf.antwort = await abschliessenBisFehler(t, lauf.hermes, lauf.callId);
+  const { status } = await statusCompleted(lauf.hermes, lauf.callId);
 
-  assert.deepEqual(lauf.antwort, GUTFALL_ANTWORT);
+  assert.equal(status, HTTP_NICHT_ERREICHBAR);
   assert.deepEqual(await zeilen(lauf), []);
   assert.deepEqual(await anrufZeile(lauf), { beendet: false, abgerechnet: false, kosten: null }, "ohne gespeichertes Ereignis ist auch das Ende nicht gespeichert");
   assert.equal(await anrufStatus(lauf), "active", "der Anruf zählt weiter als laufend");
   assert.equal(await gebucht(lauf), KEINE_CENT, "beim Auflegen wird keine Cent-Schätzung gebucht");
   const { text } = lauf.hermes.ausgabe;
-  const logzeilen = text.split("\n");
-  assert.ok(logzeilen.includes(ENDE_FEHLER_LOG), text);
-  assert.ok(!logzeilen.includes(abrechnungLog(lauf.callId)), `ohne gespeichertes Ende läuft keine Abrechnung:\n${text}`);
+  assert.ok(text.includes(ENDE_FEHLER), text);
+  assert.ok(!text.split("\n").includes(abrechnungLog(lauf.callId)), `ohne gespeichertes Ende läuft keine Abrechnung:\n${text}`);
 });
 
 test("Der zweite Abschluss nach hartem Neustart holt das Ereignis nach, ohne eine Cent-Schätzung zu buchen", { timeout: ZEITGRENZE_MS }, async (t) => {

@@ -22,15 +22,22 @@ function median(werte) {
   return (sortiert[Math.floor(mitte)] + sortiert[Math.ceil(mitte)]) / HAELFTE;
 }
 
-export function verteile(dateien, dauern, teile = TEILE) {
+function endeBeiAlphabetischemStart(dateien, dauer, gleichzeitig) {
+  const plaetze = Array.from({ length: gleichzeitig }, () => 0);
+  for (const datei of [...dateien].sort()) plaetze[plaetze.indexOf(Math.min(...plaetze))] += dauer(datei);
+  return Math.max(...plaetze);
+}
+
+export function verteile(dateien, dauern, { teile, gleichzeitig }) {
   const gemessen = dateien.filter((datei) => Number.isFinite(dauern[datei])).map((datei) => dauern[datei]);
   const ersatz = gemessen.length === 0 ? KLEINSTE_DAUER : median(gemessen);
   const dauer = (datei) => Math.max(KLEINSTE_DAUER, Number.isFinite(dauern[datei]) ? dauern[datei] : ersatz);
   const faecher = Array.from({ length: Math.min(teile, dateien.length) }, () => ({ summe: 0, dateien: [] }));
   for (const datei of [...dateien].sort((links, rechts) => dauer(rechts) - dauer(links) || links.localeCompare(rechts))) {
-    const kleinstes = faecher.reduce((bisher, fach) => (fach.summe < bisher.summe ? fach : bisher));
-    kleinstes.dateien.push(datei);
-    kleinstes.summe += dauer(datei);
+    const moeglich = faecher.map((fach) => ({ fach, ende: endeBeiAlphabetischemStart([...fach.dateien, datei], dauer, gleichzeitig) }));
+    const { fach } = moeglich.reduce((bisher, wahl) => ((wahl.ende - bisher.ende || wahl.fach.summe - bisher.fach.summe) < 0 ? wahl : bisher));
+    fach.dateien.push(datei);
+    fach.summe += dauer(datei);
   }
   return faecher.map((fach) => fach.dateien);
 }
@@ -80,7 +87,7 @@ function alsAusgaben(verteilung) {
 }
 
 function verteilen(argumente) {
-  const { values, positionals } = parseArgs({ args: argumente, allowPositionals: true, options: { ausgabe: { type: "string" }, dauern: { type: "string" }, teile: { type: "string" } } });
+  const { values, positionals } = parseArgs({ args: argumente, allowPositionals: true, options: { ausgabe: { type: "string" }, dauern: { type: "string" }, gleichzeitig: { type: "string", default: "1" }, teile: { type: "string", default: String(TEILE) } } });
   const dateien = positionals.length > 0 ? positionals : testListe();
   if (dateien.length === 0) {
     console.error("Keine Testdatei gefunden.");
@@ -89,7 +96,7 @@ function verteilen(argumente) {
   }
   const dauern = values.dauern === undefined ? {} : dauernAus(values.dauern);
   if (values.dauern !== undefined && !dateien.some((datei) => Number.isFinite(dauern[datei]))) warne("keine Dauer für die Testdateien vorhanden, jede Datei zählt gleich");
-  const verteilung = verteile(dateien, dauern, Number(values.teile ?? TEILE));
+  const verteilung = verteile(dateien, dauern, { teile: Number(values.teile), gleichzeitig: Number(values.gleichzeitig) });
   if (values.ausgabe === undefined) console.log(JSON.stringify(verteilung));
   else appendFileSync(values.ausgabe, alsAusgaben(verteilung));
 }
@@ -99,7 +106,7 @@ function main() {
   if (befehl === "liste") console.log(testListe().join("\n"));
   else if (befehl === "verteilen") verteilen(argumente);
   else {
-    console.error("Nutzung: node tools/testverteilung.mjs <liste | verteilen [--dauern <Datei oder Ordner>] [--teile <Anzahl>] [--ausgabe <Datei für GITHUB_OUTPUT>] [<Testdatei> ...]>");
+    console.error("Nutzung: node tools/testverteilung.mjs <liste | verteilen [--dauern <Datei oder Ordner>] [--teile <Anzahl>] [--gleichzeitig <Dateien je Teil, die zugleich laufen>] [--ausgabe <Datei für GITHUB_OUTPUT>] [<Testdatei> ...]>");
     process.exitCode = 1;
   }
 }

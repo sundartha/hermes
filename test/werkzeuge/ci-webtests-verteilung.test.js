@@ -4,6 +4,7 @@ import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { after, test } from "node:test";
 
+import { gestreuteDauern, gleichzeitigeDateien, verteilungFuer } from "../helpers/testverteilung.js";
 import { arbeitsplatz, jobAusfuehren, schreibeDateien } from "../helpers/workflow-aufruf.js";
 import {
   AUFRUF_EINGABEN,
@@ -21,6 +22,8 @@ const WEBTESTS = WORKFLOW.jobs.webtests;
 const WEB_TEILE = 3;
 const LANG_MS = 100_000;
 const KURZ_MS = 10;
+const LANGE_DATEI_MS = 240_000;
+const ALLE_UEBRIGEN_ZUSAMMEN_MS = 1_040_000;
 const UPLOAD = "actions/upload-artifact@";
 const WARNUNG = /::warning::/;
 const ZEITGRENZE = { timeout: 240_000 };
@@ -120,13 +123,13 @@ function webKontext(github, ausgaben) {
   return { github, inputs: HERMES, needs: Object.fromEntries(needs) };
 }
 
-function mitAufgeloestenBefehlen(kontext) {
-  const steps = WEBTESTS.steps.map((schritt) =>
+function mitAufgeloestenBefehlen(job, kontext) {
+  const steps = job.steps.map((schritt) =>
     schritt.run === undefined
       ? schritt
       : { ...schritt, run: textMitAusdruecken(schritt.run, kontext) },
   );
-  return { ...WORKFLOW, jobs: { webtests: { ...WEBTESTS, steps } } };
+  return { ...WORKFLOW, jobs: { teil: { ...job, steps } } };
 }
 
 function hochgeladen(schritt, kontext) {
@@ -139,7 +142,7 @@ function hochgeladen(schritt, kontext) {
   };
 }
 
-async function webTeilStarten(basis, { teil, index, anzahl, npmStatus = 0 }) {
+async function teilStarten(job, basis, { teil, index, anzahl, npmStatus = 0 }) {
   const platz = neuerPlatz("web-teil");
   const aufruf = join(platz.ordner, "npm-aufruf");
   befehlErsetzen(
@@ -155,7 +158,7 @@ exit ${npmStatus}
     matrix: { teil },
     strategy: { "job-index": index, "job-total": anzahl },
   };
-  const lauf = await jobAusfuehren(mitAufgeloestenBefehlen(kontext), "webtests", {
+  const lauf = await jobAusfuehren(mitAufgeloestenBefehlen(job, kontext), "teil", {
     kontext,
     platz,
   });
@@ -169,17 +172,32 @@ exit ${npmStatus}
   return { rot: lauf.rot, argumente, uploads, arbeit: platz.arbeit };
 }
 
-async function alleWebTeileStarten(github, ausgaben) {
+async function npmAufrufeDerWebTeile(github, ausgaben) {
   const basis = webKontext(github, ausgaben);
   assert.ok(laeuft(WEBTESTS.if, basis), `Die Web-Tests laufen bei ${github.event_name}`);
   const { teil: matrix } = WEBTESTS.strategy.matrix;
   const teile = typeof matrix === "string" ? auswerten(matrix, basis) : matrix;
   const laeufe = await Promise.all(
-    teile.map((teil, index) => webTeilStarten(basis, { teil, index, anzahl: teile.length })),
+    teile.map((teil, index) => teilStarten(WEBTESTS, basis, { teil, index, anzahl: teile.length })),
   );
-  return laeufe.map(({ argumente }) =>
-    (argumente ?? []).filter((argument) => argument.endsWith(".test.js")),
-  );
+  return laeufe.map(({ argumente }) => argumente ?? []);
+}
+
+function testdateien(argumente) {
+  return argumente.filter((argument) => argument.endsWith(".test.js"));
+}
+
+async function alleWebTeileStarten(github, ausgaben) {
+  return (await npmAufrufeDerWebTeile(github, ausgaben)).map(testdateien);
+}
+
+function fertigNach(argumente, dauern) {
+  const plaetze = Array.from({ length: gleichzeitigeDateien(argumente) }, () => 0);
+  for (const datei of testdateien(argumente).sort()) {
+    const naechster = plaetze.indexOf(Math.min(...plaetze));
+    plaetze[naechster] += dauern[datei];
+  }
+  return Math.max(...plaetze);
 }
 
 function pruefeJedeWebDateiGenauEinmal(teile) {
@@ -212,6 +230,60 @@ test("Dauert eine Web-Testdatei laut letztem grünen Lauf der Merge-Schlange vie
   );
   assert.doesNotMatch(protokoll, WARNUNG, "Sind alle Dauern da, warnt die Verteilung nicht");
 });
+
+test("Startet die längste Web-Testdatei als letzte im Alphabet, wartet kein Teil der Web-Tests länger als auf diese eine Datei", ZEITGRENZE, async () => {
+  const lang = [...WEB_DATEIEN].sort().at(-1);
+  const kurz = Math.round(ALLE_UEBRIGEN_ZUSAMMEN_MS / (WEB_DATEIEN.length - 1));
+  const dauern = {
+    ...Object.fromEntries(WEB_DATEIEN.map((datei) => [datei, kurz])),
+    [lang]: LANGE_DATEI_MS,
+  };
+  const { ausgaben } = await verteilungLaufen(EREIGNISSE.pull_request, {
+    ...DAUERN_DER_TESTS,
+    "web-dauer-1/dauer-1.json": dauern,
+  });
+  const aufrufe = await npmAufrufeDerWebTeile(EREIGNISSE.pull_request, ausgaben);
+  pruefeJedeWebDateiGenauEinmal(aufrufe.map(testdateien));
+  const enden = aufrufe.map((argumente) => fertigNach(argumente, dauern));
+  assert.ok(
+    Math.max(...enden) <= LANGE_DATEI_MS,
+    `Kein Teil läuft länger als die ${LANGE_DATEI_MS} ms der längsten Datei. Node startet die Dateien alphabetisch, die Teile sind fertig nach ${enden.join(", ")} ms`,
+  );
+  assert.deepEqual(
+    aufrufe.map(testdateien).find((teil) => teil.includes(lang)),
+    [lang],
+    `${lang} läuft allein, denn jede Datei davor würde ihren Start verzögern`,
+  );
+});
+
+for (const { name, artefakt, dateien, teile, verteilung } of [
+  { name: "tests", artefakt: "testlauf-1", dateien: dateienImRepo("test/**"), teile: "teile", verteilung: "verteilung" },
+  { name: "webtests", artefakt: "web-dauer-1", dateien: WEB_DATEIEN, teile: "web_teile", verteilung: "web_verteilung" },
+]) {
+  test(`Die Verteilung für den Job ${name} rechnet mit so vielen gleichzeitigen Dateien, wie seine Teile wirklich laufen lassen`, ZEITGRENZE, async () => {
+    const dauern = gestreuteDauern(dateien);
+    const github = EREIGNISSE.merge_group;
+    const { ausgaben } = await verteilungLaufen(github, { [`${artefakt}/dauer-1.json`]: dauern });
+    const erhalten = JSON.parse(ausgaben[verteilung]);
+    const nummern = JSON.parse(ausgaben[teile]);
+    const job = WORKFLOW.jobs[name];
+    const nurTestlauf = {
+      ...job,
+      steps: job.steps.filter(({ run }) => /\bnpm test\b/.test(run ?? "")),
+    };
+    const { argumente } = await teilStarten(nurTestlauf, webKontext(github, ausgaben), {
+      teil: nummern[0],
+      index: 0,
+      anzahl: nummern.length,
+    });
+    const gleichzeitig = gleichzeitigeDateien(argumente);
+    assert.deepEqual(
+      erhalten,
+      await verteilungFuer(erhalten.flat(), { dauern, teile: erhalten.length, gleichzeitig }),
+      `Jeder Teil startet ${gleichzeitig} Dateien gleichzeitig. Rechnet die Verteilung mit einer anderen Zahl, sind die Teile verschieden lange beschäftigt`,
+    );
+  });
+}
 
 test("Jede Web-Testdatei läuft in genau einem Teil der Web-Tests und in keinem Teil der Tests", ZEITGRENZE, async () => {
   assert.ok(WEB_DATEIEN.length > WEB_TEILE, "Es gibt Web-Testdateien");
@@ -249,7 +321,7 @@ function zweiterTeil(verteilung, npmStatus) {
     web_teile: JSON.stringify(verteilung.map((_, index) => index + 1)),
     web_verteilung: JSON.stringify(verteilung),
   });
-  return webTeilStarten(basis, { teil: 2, index: 1, anzahl: verteilung.length, npmStatus });
+  return teilStarten(WEBTESTS, basis, { teil: 2, index: 1, anzahl: verteilung.length, npmStatus });
 }
 
 test("Teil 2 der Web-Tests startet genau seine Dateien, ohne Überspringen, mit geprüftem Chrome und ohne eigene Aufteilung durch Node", ZEITGRENZE, async () => {
@@ -307,4 +379,24 @@ test("Ruft ein anderes Repo die CI auf, werden nur seine eigenen Testdateien ver
   assert.deepEqual(JSON.parse(ausgaben.verteilung).flat().sort(), eigene, "Seine Tests laufen");
   assert.doesNotMatch(JSON.stringify(ausgaben), /fremd\.test\.js/, "Es gibt keine Web-Verteilung");
   assert.equal(laeuft(WEBTESTS.if, kontext), false, "Im Aufruf laufen keine Web-Tests");
+});
+
+test("Ruft ein anderes Repo die CI auf, gleicht die Verteilung weiter die Summe der Dauern aus, denn wie viele Dateien dort gleichzeitig laufen, ist nicht bekannt", ZEITGRENZE, async () => {
+  const platz = neuerPlatz("web-aufruf-dauern");
+  const [a, b, x, y, z] = ["a", "b", "x", "y", "z"].map((name) => `maschine/${name}.test.mjs`);
+  const dauern = { [a]: 4, [b]: 4, [x]: 6, [y]: 6, [z]: 8 };
+  ghLegtNurVerlangteArtefakteAb(platz, { "testlauf-1/dauer-1.json": dauern });
+  schreibeDateien(platz.arbeit, Object.fromEntries(Object.keys(dauern).map((datei) => [datei, ""])));
+  const git = { cwd: platz.arbeit, env: runnerUmgebung() };
+  execFileSync("git", ["init", "-q"], git);
+  execFileSync("git", ["add", "-A"], git);
+  const inputs = { ...AUFRUF_EINGABEN, teile: 2 };
+  const kontext = { github: EREIGNISSE.pull_request, inputs };
+  const { rot, ausgaben } = await jobAusfuehren(WORKFLOW, "verteilung", { kontext, platz });
+  assert.equal(rot, false, "Der Job verteilung ist im Aufruf grün");
+  assert.deepEqual(
+    JSON.parse(ausgaben.verteilung).map((teil) => teil.sort()),
+    [[a, b, z], [x, y]],
+    "Teil 1 dauert zusammen 16, Teil 2 zusammen 12, wie vor der Rechnung mit gleichzeitigen Dateien",
+  );
 });

@@ -139,7 +139,7 @@ test("H6a-5: /voice/status auf Instanz B findet den Anruf von Instanz A in der D
   assert.equal((await zeile(db, call.id)).answered_at, null, "in-progress im Statusrueckruf setzt answeredAt nicht");
 });
 
-test("H6a-6: /voice/status mit Lesefehler antwortet 200, protokolliert, versucht die Wiederanbindung dreimal und beendet den Anruf nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("H6a-6: ein Endstatus an /voice/status mit Lesefehler antwortet 503, damit Telnyx erneut zustellt, protokolliert und beendet den Anruf nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { db, b, call } = await zweiInstanzen();
   await kaputtMachen(db);
   const protokoll = neuesProtokoll();
@@ -147,11 +147,9 @@ test("H6a-6: /voice/status mit Lesefehler antwortet 200, protokolliert, versucht
   const { zeilen } = fehlerzeilen(t);
   await mitServer(routen(b, protokoll), async (post) => {
     const antwort = await post(`/voice/status?callId=${call.id}`, { CallStatus: "completed" });
-    assert.equal(antwort.status, 200);
-    await warteBis(t, { quellen: [protokoll.ereignisse] }, () => protokoll.wiederaufnahmen.length === 3);
+    assert.equal(antwort.status, 503);
   });
   assert.ok(zeilen.some((zeile) => zeile.includes(`[voice/status] Anruf lesen fehlgeschlagen (callId=${call.id})`)));
-  assert.deepEqual(protokoll.wiederaufnahmen, [call.id, call.id, call.id]);
   const gespeichert = await zeile(db, call.id);
   assert.equal(gespeichert.status, "active");
   assert.equal(gespeichert.answered_at, null);
@@ -263,14 +261,14 @@ test("H6a-12b: ein EL-Bein-Ereignis ohne Annahme setzt auf der bewachenden Insta
   assert.deepEqual(protokoll.fristen, []);
 });
 
-test("H6a-13: /voice/status ohne Anruf-Kennung und mit Lesefehler antwortet 200 und protokolliert callId=-", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("H6a-13: ein Endstatus an /voice/status ohne Anruf-Kennung und mit Lesefehler antwortet 503 und protokolliert callId=-", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { db, b } = await zweiInstanzen();
   await kaputtMachen(db);
   const protokoll = neuesProtokoll();
   const log = fehlerzeilen(t);
   await mitServer(routen(b, protokoll), async (post) => {
     const antwort = await post("/voice/status", { CallStatus: "completed", CallSid: "CA_h6a_13_unbekannt" });
-    assert.equal(antwort.status, 200);
+    assert.equal(antwort.status, 503);
   });
   await protokolliert(t, log, "[voice/status] Anruf lesen fehlgeschlagen (callId=-)");
 });
