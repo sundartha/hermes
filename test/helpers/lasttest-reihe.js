@@ -28,6 +28,11 @@ export function artJobs(ablauf, lage = VON_HAND("voll")) {
   return jobs.map(([name, job]) => ({ name, job, art: umgebungImSchritt({ ablauf, job, schritt: lastlaufSchritt(job) }, lage).ART }));
 }
 
+export function zusammenfassungJob({ jobs }) {
+  const [name, job] = Object.entries(jobs).find(([, { steps }]) => steps?.some(({ uses }) => uses?.startsWith("actions/download-artifact@"))) ?? [];
+  return job && { name, job };
+}
+
 const benoetigt = (job) => [job.needs ?? []].flat();
 
 function vorfahren(jobs, name) {

@@ -100,10 +100,15 @@ test("Lasttest: der Vergleich nutzt kein Geheimnis und keine Variable, und der A
   const ablauf = ladeAblauf();
   assert.doesNotMatch(JSON.stringify(ablauf.jobs.vergleich), NUTZT_GEHEIMNIS_ODER_VARIABLE);
   assert.deepEqual(ablauf.permissions, { contents: "read" });
-  for (const job of Object.values(ablauf.jobs)) {
-    assert.deepEqual(job.permissions ?? ablauf.permissions, { contents: "read" });
+  const zusammenfassung = reihenlage.zusammenfassungJob(ablauf)?.name;
+  for (const [name, job] of Object.entries(ablauf.jobs)) {
+    if (name !== zusammenfassung) assert.deepEqual(job.permissions ?? ablauf.permissions, { contents: "read" }, name);
     assert.equal(job.environment, undefined, "eine Umgebung brächte eigene Geheimnisse und Freigaben mit");
   }
+});
+
+test("Lasttest: nur die Zusammenfassung der Reihe darf zusätzlich die Jobs des Laufs lesen, und schreiben darf sie nichts", () => {
+  assert.deepEqual(reihenlage.zusammenfassungJob(ladeAblauf())?.job.permissions, { contents: "read", actions: "read" });
 });
 
 function gruppen(ablauf, lage) {
