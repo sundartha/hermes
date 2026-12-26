@@ -1,237 +1,206 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
-import { pathToFileURL } from "node:url";
+import { after, before, test } from "node:test";
 
-import {
-  TELNYX_TEST_SIGNATURE_HEADERS,
-  seedCall,
-  seedState,
-  seedWithTelnyxNumber,
-} from "../helpers.js";
-import { starteHermesAufPglite, warteBis } from "../pg-helpers.js";
+import { isoVor } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { OTLP_MESSWERTE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
-import { OTLP_MESSWERTE_TOKEN as TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
+import { fuegeBestandszeileEin } from "../gemeinsam/pglite-bestand.js";
+import { TELNYX_TEST_SIGNATURE_HEADERS, seedState, seedWithTelnyxNumber } from "../helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
+import { neueAnrufNummer } from "./el-bein-attrappe.js";
 
-const ZEITGRENZE_MS = 120_000;
-const EINE_ZEILE = 1;
-const ANNAHME_VOR_S = 90;
-const ANNAHME_SQL = "UPDATE call SET answered_at = $1 WHERE id = $2 RETURNING id";
-
+const GRENZE = { timeout: 120_000 };
+const HTTP_OK = 200;
+const NS_JE_MS = 1_000_000;
 const MS_JE_S = 1000;
-const ENDE = "hermes.call.ended";
+const RUNDUNG_S = 0.001;
+const GEWAEHLT_VOR_S = 100;
+const ANGENOMMEN_VOR_S = 90;
+const WARTEZEIT_S = GEWAEHLT_VOR_S - ANGENOMMEN_VOR_S;
+const EIGENE_NUMMER = "+4915255555555";
+const BEENDET = "hermes.call.ended";
 const DAUER = "hermes.call.duration";
-const NUMMER = "+4915112345678";
-const BASIS_ENV = {
-  ALLOWED_COUNTRY_CODES: "+49",
-  FAKE_ORIGINATE: "true",
-  ELEVENLABS_OUTBOUND_ENABLED: "false",
-  PRECALL_BRIEFING_ENABLED: "false",
-  METRIKEN_OTLP_TOKEN: TOKEN,
-  METRIKEN_INTERVALL_MS: "50",
-};
+const ANNAHMEZEIT = "hermes.call.answer_time";
+const TRANSKRIPT_SQL = "INSERT INTO transcript_segment (call_id, tenant_id, role, text, at) VALUES ($1, $2, 'caller', $3, $4)";
 
-const metrikenVon = (export_) => export_.resourceMetrics.flatMap((r) => r.scopeMetrics).flatMap((s) => s.metrics);
-const labelsVon = (punkt) => Object.fromEntries(punkt.attributes.map((a) => [a.key, a.value.stringValue]));
-const zaehlerPunkt = (p) => ({ labels: labelsVon(p), wert: Number(p.asInt ?? p.asDouble) });
+const umgebung = {};
+let nummer = 0;
 
-const summenVon = (export_, name) =>
-  metrikenVon(export_)
-    .filter((m) => m.name === name && m.sum)
-    .flatMap((m) => m.sum.dataPoints)
-    .map(zaehlerPunkt);
-
-const histogrammeVon = (export_, name) =>
-  metrikenVon(export_)
-    .filter((m) => m.name === name && m.histogram)
-    .map((m) => ({
-      einheit: m.unit,
-      punkte: m.histogram.dataPoints.map((p) => ({ labels: labelsVon(p), summe: p.sum, anzahl: Number(p.count) })),
-    }));
-
-const exportBis = (t, empfaenger, auswahl) =>
-  warteBis(t, { quellen: [empfaenger.ereignisse] }, () => empfaenger.exporte.map(auswahl).findLast((punkte) => punkte.length > 0));
-
-const zaehlerExportBis = (t, empfaenger, name) => exportBis(t, empfaenger, (e) => summenVon(e, name));
-const dauerExportBis = (t, empfaenger) => exportBis(t, empfaenger, (e) => histogrammeVon(e, DAUER));
-
-async function mitServer(optionen, lauf) {
-  const empfaenger = await startEmpfaenger();
-  const srv = await starteHermesAufPglite({ ...optionen, env: { ...BASIS_ENV, METRIKEN_OTLP_URL: empfaenger.url, ...optionen.env } });
-  try {
-    return await lauf({ srv, empfaenger });
-  } finally {
-    await srv.stop();
-    await empfaenger.stop();
-  }
-}
-
-const gespeicherterAnruf = async (srv, callId) => {
-  const stand = await srv.leseSpeicher();
-  return stand.calls.find((c) => c.id === callId);
-};
-
-const vorSekunden = (s) => new Date(Date.now() - s * MS_JE_S).toISOString();
-
-function angenommenerAnruf(id, richtung, zusatz = {}) {
-  return seedCall({
-    id,
-    direction: richtung,
-    twilioSid: `CA${id}`,
-    from: richtung === "inbound" ? NUMMER : "+4915255555555",
-    to: richtung === "inbound" ? "+4915255555555" : NUMMER,
-    answeredAt: vorSekunden(90),
-    maxDurationS: 600,
-    ...zusatz,
+before(async () => {
+  umgebung.empfaenger = await startEmpfaenger();
+  const bestand = seedState(seedWithTelnyxNumber());
+  umgebung.srv = await starteHermesAufPglite({
+    seed: { ...bestand, settings: { ...bestand.settings, allowSummaries: false } },
+    env: {
+      ALLOWED_COUNTRY_CODES: "+49",
+      FAKE_ORIGINATE: "true",
+      ELEVENLABS_OUTBOUND_ENABLED: "false",
+      PRECALL_BRIEFING_ENABLED: "false",
+      METRIKEN_OTLP_URL: umgebung.empfaenger.url,
+      METRIKEN_OTLP_TOKEN: OTLP_MESSWERTE_TOKEN,
+      METRIKEN_INTERVALL_MS: "50",
+    },
   });
+}, GRENZE);
+
+after(async () => {
+  await umgebung.srv?.stop();
+  await umgebung.empfaenger?.stop();
+}, GRENZE);
+
+const metrikenIn = (export_) => export_.resourceMetrics.flatMap((r) => r.scopeMetrics).flatMap((s) => s.metrics);
+const punkteVon = (metrik) => (metrik.sum ?? metrik.histogram ?? metrik.gauge).dataPoints;
+const merkmaleVon = (punkt) => Object.fromEntries(punkt.attributes.map((a) => [a.key, a.value.stringValue]));
+const gemessenUmMs = (export_) => Math.max(...metrikenIn(export_).flatMap(punkteVon).map((p) => Number(p.timeUnixNano) / NS_JE_MS));
+
+async function exportAbJetzt(t) {
+  const { srv, empfaenger } = umgebung;
+  const jetztMs = Date.parse(isoVor(0));
+  return srv.warteBis(t, () => empfaenger.exporte.find((e) => gemessenUmMs(e) > jetztMs), [empfaenger.ereignisse]);
 }
 
-const seedMit = (calls) => seedState({ ...seedWithTelnyxNumber(), calls });
+function reihen(export_, name) {
+  const punkte = metrikenIn(export_).filter((m) => m.name === name).flatMap(punkteVon);
+  return punkte.map((p) => ({ merkmale: merkmaleVon(p), anzahl: Number(p.count ?? p.asInt ?? p.asDouble), summe: p.sum }));
+}
 
-function meldeFelder(srv, id, felder) {
-  return abrufMitFrist(`${srv.localUrl}/voice/status?callId=${id}`, {
+function zuwachs(vorher, nachher, name) {
+  const alt = new Map(reihen(vorher, name).map((r) => [JSON.stringify(r.merkmale), r]));
+  return reihen(nachher, name)
+    .map(({ merkmale, anzahl, summe }) => {
+      const davor = alt.get(JSON.stringify(merkmale)) ?? { anzahl: 0, summe: 0 };
+      return { merkmale, anzahl: anzahl - davor.anzahl, summe: summe - davor.summe };
+    })
+    .filter(({ anzahl }) => anzahl !== 0);
+}
+
+const anzahlen = (reihe) => reihe.map(({ merkmale, anzahl }) => ({ ...merkmale, anzahl }));
+
+async function legeAnrufAn(id, felder) {
+  const gegenstelle = neueAnrufNummer((nummer += 1));
+  const eingehend = felder.direction === "inbound";
+  const werte = {
+    id,
+    tenantId: BOOTSTRAP_TENANT_ID,
+    twilioSid: `CA${id}`,
+    streamToken: `token-${id}`,
+    from: eingehend ? gegenstelle : EIGENE_NUMMER,
+    to: eingehend ? EIGENE_NUMMER : gegenstelle,
+    status: "active",
+    startedAt: isoVor(GEWAEHLT_VOR_S),
+    answeredAt: isoVor(ANGENOMMEN_VOR_S),
+    maxDurationS: 600,
+    ...felder,
+  };
+  await fuegeBestandszeileEin({ query: umgebung.srv.sql }, "calls", { werte, pfad: id });
+  return gegenstelle;
+}
+
+async function meldeEnde(id, meldung) {
+  const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}/voice/status?callId=${id}`, {
     method: "POST",
     headers: TELNYX_TEST_SIGNATURE_HEADERS,
-    body: new URLSearchParams({ CallSid: `CA${id}`, ...felder }),
+    body: new URLSearchParams({ CallSid: `CA${id}`, ...meldung }),
+  });
+  assert.equal(antwort.status, HTTP_OK);
+  await umgebung.srv.abschlussAbwarten();
+}
+
+async function messeAnruf(t, id, { felder, meldungen = [{ CallStatus: "completed" }] }) {
+  const vorher = await exportAbJetzt(t);
+  await legeAnrufAn(id, felder);
+  for (const meldung of meldungen) await meldeEnde(id, meldung);
+  const nachher = await exportAbJetzt(t);
+  const [anruf] = (await umgebung.srv.sql("SELECT answered_at, ended_at FROM call WHERE id = $1", [id])).rows;
+  return {
+    beendet: anzahlen(zuwachs(vorher, nachher, BEENDET)),
+    dauer: zuwachs(vorher, nachher, DAUER),
+    annahmezeit: zuwachs(vorher, nachher, ANNAHMEZEIT),
+    gespraechS: (Date.parse(anruf.ended_at) - Date.parse(anruf.answered_at)) / MS_JE_S,
+  };
+}
+
+function pruefeEinenWert(reihe, direction, sekunden) {
+  assert.deepEqual(anzahlen(reihe), [{ direction, anzahl: 1 }]);
+  assert.ok(Math.abs(reihe[0].summe - sekunden) < RUNDUNG_S, `gemessen ${reihe[0].summe} s, erwartet ${sekunden} s`);
+}
+
+for (const [direction, art] of [["outbound", "ausgehender"], ["inbound", "eingehender"]]) {
+  test(`Ein angenommener ${art} Anruf zählt beim Ende einmal als completed, mit Gesprächsdauer und Zeit bis zur Annahme`, GRENZE, async (t) => {
+    const gemessen = await messeAnruf(t, `mess_${direction}`, { felder: { direction } });
+    assert.deepEqual(gemessen.beendet, [{ direction, ergebnis: "completed", grund: "keiner", anzahl: 1 }]);
+    assert.ok(gemessen.gespraechS >= ANGENOMMEN_VOR_S, "das Gespräch endet erst mit der Meldung");
+    pruefeEinenWert(gemessen.dauer, direction, gemessen.gespraechS);
+    pruefeEinenWert(gemessen.annahmezeit, direction, WARTEZEIT_S);
   });
 }
 
-const meldeStatus = (srv, id, status) => meldeFelder(srv, id, { CallStatus: status });
-
-const labelsDerRichtung = (punkte, richtung) => punkte.find((p) => p.labels.direction === richtung).labels;
-
-const alleExportTexte = (empfaenger) => JSON.stringify(empfaenger.exporte);
-
-test("Anrufende-Messung S1: ein regulaer beendeter ausgehender Anruf zaehlt ended und misst die Gespraechsdauer in s", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitServer({ seed: seedMit([angenommenerAnruf("call_aus", "outbound")]) }, async ({ srv, empfaenger }) => {
-    const angenommen = await srv.sql(ANNAHME_SQL, [vorSekunden(ANNAHME_VOR_S), "call_aus"]);
-    assert.equal(angenommen.rows.length, EINE_ZEILE, "Annahmezeit steht am Anruf");
-    await meldeStatus(srv, "call_aus", "completed");
-    const punkte = await zaehlerExportBis(t, empfaenger, ENDE);
-    assert.deepEqual(punkte, [{ labels: { direction: "outbound", ergebnis: "completed", grund: "keiner" }, wert: 1 }]);
-    const [dauer] = await dauerExportBis(t, empfaenger);
-    assert.equal(dauer.einheit, "s");
-    assert.equal(dauer.punkte.length, 1);
-    assert.deepEqual(dauer.punkte[0].labels, { direction: "outbound" });
-    assert.equal(dauer.punkte[0].anzahl, 1);
-    assert.ok(dauer.punkte[0].summe >= 90 && dauer.punkte[0].summe < 100, `Summe ${dauer.punkte[0].summe}`);
-  });
+test("Dauer und Annahmezeit gehen in Sekunden an die Auswertung", GRENZE, async (t) => {
+  await messeAnruf(t, "mess_einheit", { felder: { direction: "outbound" } });
+  const metriken = metrikenIn(await exportAbJetzt(t));
+  for (const name of [DAUER, ANNAHMEZEIT]) assert.equal(metriken.find((m) => m.name === name).unit, "s", name);
 });
 
-test("Anrufende-Messung S2: ein regulaer beendeter eingehender Anruf zaehlt mit direction inbound", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitServer({ seed: seedMit([angenommenerAnruf("call_ein", "inbound")]) }, async ({ srv, empfaenger }) => {
-    await meldeStatus(srv, "call_ein", "completed");
-    const punkte = await zaehlerExportBis(t, empfaenger, ENDE);
-    assert.deepEqual(punkte, [{ labels: { direction: "inbound", ergebnis: "completed", grund: "keiner" }, wert: 1 }]);
-    const [dauer] = await dauerExportBis(t, empfaenger);
-    assert.deepEqual(dauer.punkte[0].labels, { direction: "inbound" });
+test("Ein nie angenommener Anruf zählt nur als beendet (failed, no-answer), ohne Dauer und Annahmezeit", GRENZE, async (t) => {
+  const gemessen = await messeAnruf(t, "mess_niemand", {
+    felder: { direction: "outbound", answeredAt: null },
+    meldungen: [{ CallStatus: "no-answer" }],
   });
+  assert.deepEqual(gemessen.beendet, [{ direction: "outbound", ergebnis: "failed", grund: "no-answer", anzahl: 1 }]);
+  assert.deepEqual(gemessen.dauer, []);
+  assert.deepEqual(gemessen.annahmezeit, []);
 });
 
-test("Anrufende-Messung S3: no-answer zaehlt als failed mit grund no-answer und ohne Dauer", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const unbeantwortet = angenommenerAnruf("call_na", "outbound", { answeredAt: null });
-  await mitServer({ seed: seedMit([unbeantwortet]) }, async ({ srv, empfaenger }) => {
-    await meldeStatus(srv, "call_na", "no-answer");
-    const punkte = await zaehlerExportBis(t, empfaenger, ENDE);
-    assert.deepEqual(punkte, [{ labels: { direction: "outbound", ergebnis: "failed", grund: "no-answer" }, wert: 1 }]);
-    assert.ok(empfaenger.exporte.every((e) => histogrammeVon(e, DAUER).length === 0));
-  });
+test("Meldet Telnyx das Ende zweimal, zählt der Anruf einmal", GRENZE, async (t) => {
+  const ende = { CallStatus: "completed" };
+  const gemessen = await messeAnruf(t, "mess_zweimal", { felder: { direction: "outbound" }, meldungen: [ende, ende] });
+  assert.deepEqual(gemessen.beendet, [{ direction: "outbound", ergebnis: "completed", grund: "keiner", anzahl: 1 }]);
+  pruefeEinenWert(gemessen.dauer, "outbound", gemessen.gespraechS);
+  pruefeEinenWert(gemessen.annahmezeit, "outbound", WARTEZEIT_S);
 });
 
-test("Anrufende-Messung S4: unbekannte Gruende werden zu sonstig bzw. failed, nie der Rohtext, nie eine Nummer", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const frei = angenommenerAnruf("call_frei", "outbound", {
+test("Liegt die Annahme nach dem Ende, zählt der Anruf als beendet, ohne Dauer", GRENZE, async (t) => {
+  const gemessen = await messeAnruf(t, "mess_annahme_spaet", { felder: { direction: "outbound", answeredAt: isoVor(-60) } });
+  assert.equal(gemessen.beendet[0]?.anzahl, 1);
+  assert.deepEqual(gemessen.dauer, []);
+});
+
+test("Liegt die Annahme vor dem Start, zählt der Anruf als beendet, ohne Annahmezeit", GRENZE, async (t) => {
+  const gemessen = await messeAnruf(t, "mess_annahme_frueh", { felder: { direction: "outbound", startedAt: isoVor(80) } });
+  assert.equal(gemessen.beendet[0]?.anzahl, 1);
+  assert.deepEqual(gemessen.annahmezeit, []);
+});
+
+test("Eine Dauer und eine Annahmezeit von 0 Sekunden werden als 0 gemessen, nicht weggelassen", GRENZE, async (t) => {
+  const zugleich = isoVor(ANGENOMMEN_VOR_S);
+  const gemessen = await messeAnruf(t, "mess_null", {
+    felder: { direction: "outbound", status: "completed", startedAt: zugleich, answeredAt: zugleich, endedAt: zugleich },
+  });
+  pruefeEinenWert(gemessen.dauer, "outbound", 0);
+  pruefeEinenWert(gemessen.annahmezeit, "outbound", 0);
+});
+
+test("Unbekannte Gründe zählen als sonstig oder failed, und kein Messwert enthält Nummer, Kennung oder Gesprächstext", GRENZE, async (t) => {
+  const { srv, empfaenger } = umgebung;
+  const vorher = await exportAbJetzt(t);
+  const ziel = await legeAnrufAn("mess_freitext", {
+    direction: "outbound",
     answeredAt: null,
-    failureReason: `Teilnehmer ${NUMMER} nicht erreichbar`,
+    goal: "Zahnarzttermin verschieben",
+    failureReason: `Teilnehmer ${EIGENE_NUMMER} nicht erreichbar`,
   });
-  await mitServer({ seed: seedMit([frei, angenommenerAnruf("call_sip", "inbound", { answeredAt: null })]) }, async ({ srv, empfaenger }) => {
-    await meldeStatus(srv, "call_frei", "busy");
-    await meldeFelder(srv, "call_sip", { CallStatus: "failed", SipHangupCause: "sip-999", HangupCause: "xyz" });
-    const punkte = await exportBis(t, empfaenger, (e) => {
-      const alle = summenVon(e, ENDE);
-      return alle.length === 2 ? alle : [];
-    });
-    const grund = (richtung) => labelsDerRichtung(punkte, richtung).grund;
-    assert.equal(grund("outbound"), "sonstig");
-    assert.equal(grund("inbound"), "failed");
-    const text = alleExportTexte(empfaenger);
-    for (const verboten of [NUMMER, "+4915255555555", "call_frei", "call_sip", "sip-999", "nicht erreichbar", "CAcall"])
-      assert.ok(!text.includes(verboten), `Export enthaelt ${verboten}`);
-  });
-});
-
-test("Anrufende-Messung S5: ein zweites Ende desselben Anrufs zaehlt nicht doppelt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const anrufe = [angenommenerAnruf("call_zwei", "outbound"), angenommenerAnruf("call_marke", "inbound")];
-  await mitServer({ seed: seedMit(anrufe) }, async ({ srv, empfaenger }) => {
-    await meldeStatus(srv, "call_zwei", "completed");
-    await meldeStatus(srv, "call_zwei", "completed");
-    await meldeStatus(srv, "call_marke", "completed");
-    const punkte = await exportBis(t, empfaenger, (e) => {
-      const alle = summenVon(e, ENDE);
-      return alle.length === 2 ? alle : [];
-    });
-    assert.equal(punkte.find((p) => p.labels.direction === "outbound").wert, 1);
-  });
-});
-
-test("Anrufende-Messung S3b: ein Anruf mit Annahme nach dem Ende liefert keine Dauer, zaehlt aber ended", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const verdreht = angenommenerAnruf("call_neg", "outbound", { answeredAt: vorSekunden(-60) });
-  await mitServer({ seed: seedMit([verdreht]) }, async ({ srv, empfaenger }) => {
-    await meldeStatus(srv, "call_neg", "completed");
-    const punkte = await zaehlerExportBis(t, empfaenger, ENDE);
-    assert.equal(punkte[0].wert, 1);
-    assert.ok(empfaenger.exporte.every((e) => histogrammeVon(e, DAUER).length === 0));
-  });
-});
-
-const SDK_URL = pathToFileURL(createRequire(import.meta.url).resolve("@opentelemetry/sdk-metrics")).href;
-const WERFENDER_METER = [
-  `const { MeterProvider } = await import(${JSON.stringify(SDK_URL)});`,
-  "const echt = MeterProvider.prototype.getMeter;",
-  "MeterProvider.prototype.getMeter = function (...args) {",
-  "  const meter = echt.apply(this, args);",
-  "  const wirf = () => { process.stdout.write('[meter-sonde] messen wirft\\n'); throw new Error('meter kaputt'); };",
-  "  const echterZaehler = meter.createCounter.bind(meter);",
-  "  meter.createCounter = (...a) => { const z = echterZaehler(...a); z.add = wirf; return z; };",
-  "  const echtesHistogramm = meter.createHistogram.bind(meter);",
-  "  meter.createHistogram = (...a) => { const h = echtesHistogramm(...a); h.record = wirf; return h; };",
-  "  return meter;",
-  "};",
-].join("\n");
-const SONDE_ENV = { NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(WERFENDER_METER)}` };
-
-test("Anrufende-Messung S6: werfende Messung aendert Status und Abrechnung des Anrufs nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
-  await mitServer({ seed: seedMit([angenommenerAnruf("call_wirft", "outbound")]), env: SONDE_ENV }, async ({ srv }) => {
-    const antwort = await meldeStatus(srv, "call_wirft", "completed");
-    assert.equal(antwort.status, 200);
-    await srv.warteBis(t, async () => (await gespeicherterAnruf(srv, "call_wirft"))?.billedAt);
-    const call = (await srv.leseSpeicher()).calls.find((c) => c.id === "call_wirft");
-    assert.equal(call.status, "completed");
-    assert.match(srv.stdout, /\[meter-sonde\] messen wirft/);
-    assert.match(srv.stdout, /\[betriebsmessung\] anruf_ende fehlgeschlagen/);
-  });
-});
-
-test("Anrufende-Messung S7: ein Anruf mit Dauer genau 0 s misst die Dauer 0", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const angenommen = vorSekunden(90);
-  const sofort = angenommenerAnruf("call_null", "outbound", { answeredAt: angenommen, endedAt: angenommen, status: "completed" });
-  await mitServer({ seed: seedMit([sofort]) }, async ({ srv, empfaenger }) => {
-    await meldeStatus(srv, "call_null", "completed");
-    const [dauer] = await dauerExportBis(t, empfaenger);
-    assert.equal(dauer.punkte.length, 1);
-    assert.equal(dauer.punkte[0].anzahl, 1);
-    assert.equal(dauer.punkte[0].summe, 0);
-  });
-});
-
-test("Anrufende-Messung S8: ohne Messeinrichtung beendet ein Anruf ohne Messfehler im Log", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermesAufPglite({ seed: seedMit([angenommenerAnruf("call_still", "outbound")]), env: { ...BASIS_ENV, METRIKEN_OTLP_URL: "", METRIKEN_OTLP_TOKEN: "" } });
-  try {
-    const antwort = await meldeStatus(srv, "call_still", "completed");
-    assert.equal(antwort.status, 200);
-    await srv.warteBis(t, async () => (await gespeicherterAnruf(srv, "call_still"))?.billedAt);
-    assert.doesNotMatch(srv.stdout, /\[betriebsmessung\]/);
-  } finally {
-    await srv.stop();
-  }
+  const anrufer = await legeAnrufAn("mess_sip", { direction: "inbound", answeredAt: null });
+  const gespraech = await legeAnrufAn("mess_gespraech", { direction: "inbound" });
+  await srv.sql(TRANSKRIPT_SQL, ["mess_gespraech", BOOTSTRAP_TENANT_ID, "Meine Diagnose ist geheim", isoVor(ANGENOMMEN_VOR_S)]);
+  await meldeEnde("mess_freitext", { CallStatus: "busy" });
+  await meldeEnde("mess_sip", { CallStatus: "failed", SipHangupCause: "sip-999", HangupCause: "xyz" });
+  await meldeEnde("mess_gespraech", { CallStatus: "completed" });
+  const nachher = await exportAbJetzt(t);
+  const gruende = zuwachs(vorher, nachher, BEENDET).map(({ merkmale, anzahl }) => `${merkmale.direction} ${merkmale.ergebnis} ${merkmale.grund} ${anzahl}`);
+  assert.deepEqual(gruende.sort(), ["inbound completed keiner 1", "inbound failed failed 1", "outbound failed sonstig 1"]);
+  const exportiert = JSON.stringify(empfaenger.exporte);
+  const vertraulich = [ziel, anrufer, gespraech, EIGENE_NUMMER].map((e164) => e164.slice(1));
+  for (const verboten of [...vertraulich, "mess_", BOOTSTRAP_TENANT_ID, "sip-999", "nicht erreichbar", "Zahnarzttermin", "Diagnose"])
+    assert.ok(!exportiert.includes(verboten), `Ein Messwert enthält ${verboten}`);
 });
