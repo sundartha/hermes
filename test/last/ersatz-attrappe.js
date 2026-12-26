@@ -6,7 +6,7 @@ const HTTP_UNAUTHORIZED = 401;
 const HTTP_NICHT_UMGESETZT = 501;
 const CPU_PROZENT = 5;
 export const SETZEN_PFAD = "/ersatz/einstellungen";
-export const WERTE_DER_LASTLAEUFE = Object.freeze({ fehlerquote: 0, rueckfrageAnteil: 10, gespraechMs: 50_000 });
+export const WERTE_DER_LASTLAEUFE = Object.freeze({ fehlerquote: 0, rueckfrageAnteil: 10, gespraechMs: 50_000, wartezeiten: "echt" });
 
 const json = (wert, status = HTTP_OK) => new Response(JSON.stringify(wert), { status });
 

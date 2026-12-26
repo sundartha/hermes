@@ -20,6 +20,7 @@ const POSTGRES_SPEICHER = 1024 * MIB;
 const LAST_DAUER_S = 120;
 const GESPRAECH_MS = 5000;
 const NUR_IM_STAND_DES_PROGRAMMS = "scripts/last/nachbau-web";
+const BUDGETS_MIT_ANBIETER_WARTEZEIT = { route_app_login: 1500, route_place_call: 4680 };
 const ZUFAELLIG_OHNE_MESSWERT = "route_rueckfrage";
 const ZAHLEN = ["anfragen", "httpFehlgeschlagen", "ablaufFehler", "abgelehnt", "fehlerquoteProzent", "verloreneAnrufe", "wartezeitSekunden", "verpassteStarts"];
 const ANBIETER_ADRESSEN = ["ANTHROPIC_BASE_URL", "ELEVENLABS_API_BASE", "EXA_API_BASE", "STRIPE_API_BASE", "TELNYX_API_BASE", "WORKOS_API_BASE"];
@@ -44,6 +45,8 @@ function fremderStand() {
 function pruefeErgebnis(ergebnis, { commit, neueAnrufe }) {
   for (const feld of ZAHLEN) assert.equal(typeof ergebnis[feld], "number", `${feld} steht als Zahl in der Ergebnisdatei`);
   assert.deepEqual(ergebnis.routen.map(({ name }) => name).sort(), Object.keys(STAGING_ROUTEN).sort(), "die Ergebnisdatei nennt jede Route des Kundenwegs");
+  const budgets = Object.fromEntries(ergebnis.routen.map(({ name, budgetMs }) => [name, budgetMs]));
+  assert.deepEqual(budgets, { ...STAGING_ROUTEN, ...BUDGETS_MIT_ANBIETER_WARTEZEIT }, "die Budgets enthalten die nachgespielte Wartezeit auf die Anbieter, wie bei einem Lastlauf gegen Staging");
   const ohneMesswert = ergebnis.routen.filter(({ istMs }) => typeof istMs !== "number").map(({ name }) => name);
   assert.deepEqual(ohneMesswert.filter((name) => name !== ZUFAELLIG_OHNE_MESSWERT), [], "jede Route wurde im Lauf benutzt");
   assert.equal(ergebnis.commit, commit, "commit ist der Stand im angegebenen Verzeichnis, nicht der des Programms");

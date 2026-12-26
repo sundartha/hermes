@@ -19,6 +19,15 @@ export async function endeSchreibenScheitert(sql, callId, { nurEinmal = false } 
   return { versuche, beheben: () => sql(`DROP TRIGGER ${name} ON call`) };
 }
 
+export async function andereInstanzSpeichertEndeZuerst(sql, callId, { status, grund, endeUm }) {
+  const name = `andere_instanz_${(zaehler += 1)}`;
+  await sql(`CREATE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$ BEGIN
+    UPDATE call SET status = '${status}', failure_reason = '${grund}', ended_at = '${endeUm}' WHERE id = OLD.id;
+    RETURN NULL; END $$`);
+  await sql(`CREATE TRIGGER ${name} BEFORE UPDATE OF status ON call FOR EACH ROW
+    WHEN (pg_trigger_depth() = 0 AND OLD.status = 'active' AND NEW.status <> 'active' AND NEW.id = '${callId}') EXECUTE FUNCTION ${name}()`);
+}
+
 export async function nachlaufVermerkenScheitert(sql, callId) {
   const name = `nachlauf_scheitert_${(zaehler += 1)}`;
   const versuche = await mitZaehler(sql, name);

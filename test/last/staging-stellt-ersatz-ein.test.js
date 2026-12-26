@@ -30,7 +30,7 @@ for (const art of ARTEN) {
     };
     const { meldung } = await starteLauf(t, { art, ersatz: ersatz.abfrage, beiK6 });
     assert.equal(meldung, K6_GESTARTET.message, "der Lauf erreicht k6");
-    assert.deepEqual(beimStart, { fehlerquote: 0, rueckfrageAnteil: 10, gespraechMs: 50_000 }, "diese Werte gelten am Ersatz-Server, wenn k6 startet");
+    assert.deepEqual(beimStart, { fehlerquote: 0, rueckfrageAnteil: 10, gespraechMs: 50_000, wartezeiten: "echt" }, "diese Werte gelten am Ersatz-Server, wenn k6 startet");
   });
 
   test(`Lastlauf ${art ?? "ohne Art"}: kennt der Ersatz-Server das Setzen der Werte nicht, endet der Lauf vor der Last und sagt, dass er ausgeliefert werden muss`, async (t) => {
@@ -39,8 +39,8 @@ for (const art of ARTEN) {
   });
 }
 
-test("Bestand Teil: stellt den echten Ersatz-Server selbst auf kurze Gespraeche, egal was vom letzten Lauf uebrig ist", async (t) => {
-  const ersatz = await echterErsatzNachLetztemLauf(t);
+test("Bestand Teil: stellt den echten Ersatz-Server selbst auf kurze Gespraeche ohne Wartezeiten, egal was vom letzten Lauf uebrig ist", async (t) => {
+  const ersatz = await echterErsatzNachLetztemLauf(t, { wartezeiten: "echt" });
   let beimStart;
   const lauf = fuehreBestandAus("teil", {
     umgebung: { ...UMGEBUNG, BESTAND: "S1", TEIL: "0", KUNDEN_VORHER: "0", NUMMER_AB: "0", STAGING_DATENBANK_URL: "postgres://datenbank.example.invalid/hermes" },
@@ -53,7 +53,7 @@ test("Bestand Teil: stellt den echten Ersatz-Server selbst auf kurze Gespraeche,
     },
   });
   await lauf.catch((fehler) => assert.fail(`der Teil erreicht k6, brach aber ab: ${fehler.message}`));
-  assert.deepEqual(beimStart, { fehlerquote: 0, rueckfrageAnteil: 10, gespraechMs: 2000 }, "diese Werte gelten am Ersatz-Server, wenn k6 startet");
+  assert.deepEqual(beimStart, { fehlerquote: 0, rueckfrageAnteil: 10, gespraechMs: 2000, wartezeiten: "aus" }, "diese Werte gelten am Ersatz-Server, wenn k6 startet");
 });
 
 const NICHT_BESTAETIGT = [
@@ -68,6 +68,8 @@ const NICHT_BESTAETIGT = [
   ["eine andere Gespraechsdauer", "gespraechMs", 2000],
   ["keine Gespraechsdauer", "gespraechMs", undefined],
   ["die Gespraechsdauer als Text", "gespraechMs", "50000"],
+  ["ausgeschaltete Wartezeiten", "wartezeiten", "aus"],
+  ["keine Wartezeiten", "wartezeiten", undefined],
 ];
 
 for (const [name, feld, ist] of NICHT_BESTAETIGT) {
