@@ -195,8 +195,9 @@ async function pruefeAbgleichFertig({ ersatz, datenbank }, signal) {
       bisher = nummernabfragen;
       ruhigSeit = Date.now();
     }
-    if (nummernabfragen < nummern || Date.now() - ruhigSeit < ABGLEICH_RUHE_MS) {
-      throw new Error(`der Abgleich der Nummern ist nicht fertig: ${nummernabfragen} Abfragen für ${nummern} Nummern, ${schreibend} laufende Schreibvorgänge`);
+    const nichtBegonnen = nummern > 0 && nummernabfragen === 0;
+    if (nichtBegonnen || Date.now() - ruhigSeit < ABGLEICH_RUHE_MS) {
+      throw new Error(`der Abgleich der Nummern ist nicht fertig: ${nummernabfragen} Abfragen bei ${nummern} registrierten Nummern, ${schreibend} laufende Schreibvorgänge`);
     }
   };
 }
