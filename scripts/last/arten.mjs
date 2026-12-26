@@ -50,11 +50,13 @@ const KONSTANT = Object.freeze({
   dauer: { rate: 4, duration: "120m" },
   ausfall: { rate: 4, duration: "35m" },
   grenzen: { rate: 4, duration: "30m" },
+  vergleich: { rate: 30, duration: "2m" },
 });
 
 const ANRUF_PROFILE = Object.freeze({
   ausfall: Object.freeze({ gespraechMs: 150000, anrufFristMs: 240000, belege: true }),
   grenzen: Object.freeze({ grenzen: true }),
+  vergleich: Object.freeze({ gespraechMs: 5000 }),
 });
 
 const MINUTE_MS = 60_000;
