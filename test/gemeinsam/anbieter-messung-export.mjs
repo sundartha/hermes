@@ -44,6 +44,25 @@ export const zaehlerPunkte = (exporte) =>
 export const dauerPunkte = (exporte) =>
   metrikenVon(exporte, DAUER).flatMap((m) => histogramme(m).map(dauerPunkt));
 
+export const messungenVon = (exporte, { anbieter, vorgang }) => {
+  const gehoertDazu = (punkt) => punkt.anbieter === anbieter && punkt.vorgang === vorgang;
+  const dauer = metrikenVon(exporte, DAUER)
+    .flatMap(histogramme)
+    .filter((punkt) => gehoertDazu(attribute(punkt)));
+  return {
+    aufrufe: Object.fromEntries(zaehlerPunkte(exporte).filter(gehoertDazu).map(({ ergebnis, wert }) => [ergebnis, wert])),
+    dauern: dauer.reduce((summe, punkt) => summe + Number(punkt.count), 0),
+    dauerMs: dauer.reduce((summe, punkt) => summe + punkt.sum, 0),
+  };
+};
+
+const namenDer = (punkte) => [...new Set(punkte.flatMap((punkt) => Object.keys(attribute(punkt))))].sort();
+
+export const labelNamen = (exporte) => ({
+  aufrufe: namenDer(metrikenVon(exporte, ZAEHLER).flatMap(summen)),
+  dauer: namenDer(metrikenVon(exporte, DAUER).flatMap(histogramme)),
+});
+
 export async function mitTelemetrie(starteTelemetrie, lauf) {
   const empfaenger = await startEmpfaenger();
   const telemetrie = await starteTelemetrie({
