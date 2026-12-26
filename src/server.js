@@ -140,7 +140,7 @@ const gebeFrei = async (call) => {
   store.leitungsplaetze?.freigeben(call.id);
 };
 
-const nachholliste = makeNachholliste({ store, abrechnen: (call) => abschlussKern.settleBilling(call), beende: (callId, ende) => beendeAnruf({ id: callId }, { ende }, { store }), nachAbschluss: gebeFrei });
+const nachholliste = makeNachholliste({ store, abrechnen: (call) => abschlussKern.settleBilling(call), beende: (callId, ende) => beendeAnruf({ id: callId }, { ende: { ...ende, nurEinmal: true } }, { store }), schliesseAb: (call) => callFinish.finishCall(call), nachAbschluss: gebeFrei });
 
 const abschlussKern = makeCallFinish({
   store,

@@ -26,7 +26,8 @@ interface Abhaengigkeiten<Anruf extends Gelesen> {
     leseCallUngebunden: (callId: string) => Promise<Anruf | null | undefined>;
   };
   nachAbschluss: (call: Anruf) => Promise<unknown>;
-  beende: (callId: string, ende: { endstatus: Ende["endstatus"]; zeitpunkt: string; fehlergrund?: string }) => unknown;
+  beende: (callId: string, ende: { endstatus: Ende["endstatus"]; zeitpunkt: string; fehlergrund?: string; beiGewonnen: () => void }) => unknown;
+  schliesseAb: (call: Anruf) => Promise<void>;
   abrechnen: (call: Anruf) => Promise<void>;
 }
 
@@ -38,7 +39,12 @@ export interface Nachholliste {
 
 const beendet = (call: Gelesen): boolean => call.status !== ANRUF_AKTIV && Boolean(call.endedAt);
 
-export function makeNachholliste<Anruf extends Gelesen>({ store, abrechnen, beende, nachAbschluss }: Abhaengigkeiten<Anruf>): Nachholliste {
+export function makeNachholliste<Anruf extends Gelesen>({ store, abrechnen, beende, schliesseAb, nachAbschluss }: Abhaengigkeiten<Anruf>): Nachholliste {
+  interface Offen {
+    call: Anruf | null | undefined;
+    abschluss: (call: Anruf) => Promise<void>;
+  }
+
   const vermerke = new Map<string, Vermerk>();
   const gemeldet = new Set<string>();
 
@@ -47,19 +53,26 @@ export function makeNachholliste<Anruf extends Gelesen>({ store, abrechnen, been
     vermerke.set(callId, gilt ? { callId, ende: gilt } : { callId });
   };
 
-  async function beendeNach(callId: string, ende: Ende | undefined): Promise<Anruf | null | undefined> {
-    if (!ende) return undefined;
-    const { endstatus, zeitpunkt, grund } = ende;
-    await beende(callId, { endstatus, zeitpunkt, ...(grund ? { fehlergrund: grund } : {}) });
-    return store.leseCallUngebunden(callId);
+  async function beendeNach(callId: string, { endstatus, zeitpunkt, grund }: Ende): Promise<Offen> {
+    let abschluss = abrechnen;
+    const beiGewonnen = () => {
+      abschluss = schliesseAb;
+    };
+    await beende(callId, { endstatus, zeitpunkt, beiGewonnen, ...(grund ? { fehlergrund: grund } : {}) });
+    return { call: await store.leseCallUngebunden(callId), abschluss };
   }
 
-  async function holeNach({ callId, ende }: Vermerk): Promise<boolean> {
-    const gelesen = await store.leseCallUngebunden(callId);
+  async function offenerAbschluss(gelesen: Anruf, { callId, ende }: Vermerk): Promise<Offen> {
+    if (!gelesen.answeredAt || gelesen.status !== ANRUF_AKTIV) return { call: gelesen, abschluss: abrechnen };
+    return ende ? beendeNach(callId, ende) : { call: null, abschluss: abrechnen };
+  }
+
+  async function holeNach(vermerk: Vermerk): Promise<boolean> {
+    const gelesen = await store.leseCallUngebunden(vermerk.callId);
     if (!gelesen || gelesen.billedAt) return true;
-    const call = gelesen.answeredAt && gelesen.status === ANRUF_AKTIV ? await beendeNach(callId, ende) : gelesen;
+    const { call, abschluss } = await offenerAbschluss(gelesen, vermerk);
     if (!call || (call.answeredAt && !beendet(call))) return false;
-    await abrechnen(call);
+    await abschluss(call);
     await nachAbschluss(call);
     return true;
   }
