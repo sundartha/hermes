@@ -224,6 +224,7 @@ async function angenommenerAnruf(t, extra) {
   assert.equal((await sende(callId, "call.answered")).status, HTTP_OK);
   await srv.warteBis(t, () => aktionen(attrappe, calleeVon(callId), "playback_start").length === EINMAL, [attrappe.ereignisse]);
   await srv.warteBis(t, () => attrappe.anfragen.some((anfrage) => anfrage.path === "/v2/calls" && istEl(anfrage) && anfrage.roh.includes(callId)), [attrappe.ereignisse]);
+  await srv.warteBis(t, async () => (await anrufIn(callId)).elCallControlId === elVon(callId));
   return callId;
 }
 
