@@ -5,11 +5,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { instanzTod } from "../../scripts/ausfallproben/proben/instanz-tod.mjs";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const HALTEN_MS = 10_000;
 const SCHWELLE_MS = 2000;
-const VERZUG_UEBER_ANFRAGEFRIST_MS = 6000;
+const JEDE_ANTWORT_ZU_LANGSAM = { healthzMs: -1, haltenMs: HALTEN_MS, messTaktMs: 500 };
 const OHNE_POSTGRES = `kein Postgres, uebersprungen (${POSTGRES_VARIABLE} fehlt)`;
 
 function fuehreAus(args, zusatz = {}) {
@@ -83,14 +84,15 @@ test("instanz-tod: eine Postgres-Adresse ausser Loopback ist rot, ohne dorthin z
   assert.equal(lauf.zeile.grund, "Postgres ist nicht lokal (nur 127.0.0.1 oder localhost)");
 });
 
-test("instanz-tod: antwortet die zweite Instanz nicht rechtzeitig, ist die Probe rot, Exit 1", async (t) => {
+test("instanz-tod: antwortet die zweite Instanz nach dem Tod der ersten zu langsam, ist die Probe rot ohne Messwert", async (t) => {
   if (!process.env[POSTGRES_VARIABLE]) return t.skip(OHNE_POSTGRES);
-  const lauf = await fuehreAus(["instanz-tod"], {
-    ...postgres(),
-    AUSFALLPROBE_MESSWEICHE_VERZUG_MS: String(VERZUG_UEBER_ANFRAGEFRIST_MS),
+  const kontext = { aufraeumer: [], postgresUrl: process.env[POSTGRES_VARIABLE] };
+  t.after(async () => {
+    for (const raeume of kontext.aufraeumer.reverse()) await raeume();
   });
-  assert.equal(lauf.code, 1, lauf.stdout + lauf.stderr);
-  assert.equal(lauf.zeile.ergebnis, "rot");
-  assert.equal(lauf.zeile.grund, "/healthz antwortete nicht mit 200");
-  assert.equal(lauf.zeile.gemessen, null);
+  const ergebnis = await instanzTod(kontext, JEDE_ANTWORT_ZU_LANGSAM);
+  assert.equal(ergebnis.ergebnis, "rot", ergebnis.grund);
+  assert.equal(ergebnis.grund, "/healthz antwortete zu langsam");
+  assert.equal(ergebnis.gemessen, null);
+  assert.equal(ergebnis.beleg.signal, "SIGKILL");
 });

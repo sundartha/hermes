@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { SUBSCRIPTION_PATCH_FIELDS } from "../../src/store.js";
 import { makePgStore, makePgTestStore, legeMandantAn } from "../pg-helpers.js";
 
-const TENANT = "user_5389_abo_felder";
+const mandantFuer = (feld) => `user_abo_feld_${feld}`;
 const ZEITPUNKT = 1_900_000_000;
 
 function wertFuer(feld, standard) {
@@ -14,19 +14,25 @@ function wertFuer(feld, standard) {
   return "sub_5389";
 }
 
-test("5389 pg: jedes Abo-Feld der gemeinsamen Liste wird fuer einen bestehenden Mandanten in die Datenbank geschrieben", async () => {
-  const felder = Object.keys(SUBSCRIPTION_PATCH_FIELDS ?? {});
-  assert.ok(felder.length > 0, "die Liste der Abo-Felder kommt aus dem Zustand (ein Eingang)");
+test("jedes Abo-Feld hat nach dem Neuladen genau seinen geschriebenen Wert", async () => {
+  const felder = Object.keys(SUBSCRIPTION_PATCH_FIELDS);
+  assert.ok(felder.length > 0, "die Liste der Abo-Felder ist nicht leer");
+  const { store, runner } = await makePgTestStore();
+  const geschrieben = new Map();
   for (const feld of felder) {
-    const { store, runner } = await makePgTestStore();
-    await legeMandantAn(store, TENANT);
-    await store.init();
-    const standard = (await store.tenantSubscription(TENANT))[feld];
-    const wert = wertFuer(feld, standard);
-    await store.setTenantSubscription(TENANT, { [feld]: wert });
+    const mandant = mandantFuer(feld);
+    await legeMandantAn(store, mandant);
+    const vorher = (await store.tenantSubscription(mandant))[feld];
+    const wert = wertFuer(feld, vorher);
+    assert.notEqual(vorher, wert, `Feld ${feld} hat vorher einen anderen Wert`);
+    await store.setTenantSubscription(mandant, { [feld]: wert });
+    geschrieben.set(feld, wert);
+  }
 
-    const store2 = makePgStore(runner);
-    await store2.init();
-    assert.equal((await store2.tenantSubscription(TENANT))[feld], wert, `Feld ${feld} steht nach dem Neuladen in der Datenbank`);
+  const neuGeladen = makePgStore(runner);
+  await neuGeladen.init();
+  for (const [feld, wert] of geschrieben) {
+    const abo = await neuGeladen.tenantSubscription(mandantFuer(feld));
+    assert.equal(abo[feld], wert, `Feld ${feld} steht nach dem Neuladen in der Datenbank`);
   }
 });
