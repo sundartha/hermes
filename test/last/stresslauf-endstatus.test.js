@@ -8,14 +8,13 @@ import { fileURLToPath } from "node:url";
 import { laufeMitDateien } from "../../scripts/last/lauf.mjs";
 import { fuehreStagingLastlaufAus, meldeLauf } from "../../scripts/last/staging.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
-import { DATENBANK_ADRESSE, gestellterBestand } from "./bestand-welt.js";
+import { gestellterBestand } from "./bestand-welt.js";
 import { baueErsatz } from "./ersatz-attrappe.js";
+import { COMMIT, ERSATZ, UMGEBUNG as ZUGAENGE } from "./staging-zugaenge.js";
 import { UNKLARE_STARTMELDUNGEN } from "./unklare-startmeldungen.js";
 
 const K6_ATTRAPPE = fileURLToPath(new URL("./k6-attrappe-kundenweg.mjs", import.meta.url));
 const K6_SCHEITERT = Object.freeze([process.execPath, "--eval", "process.exit(1)", "--"]);
-const ERSATZ = "https://ersatz-last.example.invalid";
-const COMMIT = "0123456789abcdef0123456789abcdef01234567";
 const MCP_TOKEN = "mcp-zugriff-endstatus-wert";
 const EIGENE_NUMMER = "+493012345678";
 const HTTP_OK = 200;
@@ -46,16 +45,7 @@ const GRUENE_STUFE = Object.freeze({
 });
 const LAEUFT_NOCH = "laeuft_noch";
 const NICHT_DA = "nicht_da";
-const UMGEBUNG = Object.freeze({
-  ART: "stress",
-  STAGING_STATUS_TOKEN: "status-token-nur-im-test-0123456789abcdef",
-  STAGING_ERSATZ_ZUGANG: ERSATZ_ZUGANG_TESTWERT,
-  STAGING_ERSATZ_ADRESSE: ERSATZ,
-  GITHUB_SHA: COMMIT,
-  STAGING_DATENBANK_URL: DATENBANK_ADRESSE,
-  STAGING_METRIK_URL: "https://metriken.example.invalid",
-  STAGING_METRIK_TOKEN: "metrik-token-nur-im-test",
-});
+const UMGEBUNG = Object.freeze({ ...ZUGAENGE, ART: "stress" });
 
 const json = (wert) => new Response(JSON.stringify(wert), { status: HTTP_OK });
 const beginnVon = (start) => JETZT_MS + start * STUFE_MS;
