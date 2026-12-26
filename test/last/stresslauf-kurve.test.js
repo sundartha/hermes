@@ -124,6 +124,7 @@ const ruhe = async () => {
   for (let runde = 0; runde < RUHE_RUNDEN; runde += 1) await new Promise((weiter) => setImmediate(weiter));
 };
 
+const RUHENDER_RECHNER = () => [{ model: "erfunden", speed: 1, times: { user: 0, nice: 0, sys: 0, idle: 0, irq: 0 } }];
 const RUHIG = Object.freeze({ eventloop: 20, pool: 0, alter: 1 });
 const istErholung = (stufe, nummer) => stufe === STUFEN_JE_MINUTE[0] && nummer > 0;
 const istHoechstwert = (frage) => frage.startsWith("max_over_time(");
@@ -151,7 +152,7 @@ function aufbau({ ergebnisJeStufe = () => ergebnis(), metrik = () => RUHIG, k6Da
     stand.urls.push(url);
     if (adresse.origin === ERSATZ) {
       const cpu = stand.imK6 ? cpuJeStufe(stand.k6.at(-1).rate) : VORAB_CPU_PROZENT;
-      return new Response(JSON.stringify({ cpu, rueckfrageAnteil: RUECKFRAGE_ANTEIL_PROZENT, fehlerquote: 0 }), { status: HTTP_OK });
+      return new Response(JSON.stringify({ cpu, cpuAnzahl: 0.5, offeneAnfragen: 1, unbekanntePfade: [], rueckfrageAnteil: RUECKFRAGE_ANTEIL_PROZENT, fehlerquote: 0 }), { status: HTTP_OK });
     }
     if (adresse.pathname === "/healthz") return new Response(JSON.stringify({ commit: COMMIT }), { status: HTTP_OK });
     if (adresse.pathname === "/auth/login") return new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?state=s` } });
@@ -168,7 +169,7 @@ function aufbau({ ergebnisJeStufe = () => ergebnis(), metrik = () => RUHIG, k6Da
     uhr.ms += k6DauerS * MS_JE_SEKUNDE;
     return ergebnisJeStufe(konfiguration.rate, stand.k6.length - 1);
   };
-  return { stand, optionen: { umgebung: UMGEBUNG, abfrage, fuehreAus, k6Befehl: ["k6"], jetztMs: () => uhr.ms } };
+  return { stand, optionen: { umgebung: UMGEBUNG, abfrage, fuehreAus, k6Befehl: ["k6"], jetztMs: () => uhr.ms, kerne: RUHENDER_RECHNER } };
 }
 
 const ergebnis = ({ fehler = 0.1, p95 = 200, wartezeit = 3, verloren = 0 } = {}) => ({
@@ -397,7 +398,9 @@ test("A6 Kurve: je Stufe Anrufe je Minute, Fehlerquote, http p95, Eventloop p99,
     cpuJeStufe: (stufe) => stufe * CPU_JE_ANRUF_JE_MINUTE,
   });
   const lauf = await laufeOhneAbbruch(optionen);
-  assert.deepEqual(lauf.kurve[1], {
+  const { ressourcen, ...punktDerStufe } = lauf.kurve[1];
+  assert.deepEqual(ressourcen?.ersatz.cpuProzent, { durchschnitt: 20, hoechst: 20, messungen: K6_TAKTE });
+  assert.deepEqual(punktDerStufe, {
     anrufeJeMinute: 10,
     fehlerquoteProzent: 0.01,
     httpP95Ms: 150,
