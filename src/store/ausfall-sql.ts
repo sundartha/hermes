@@ -1,5 +1,7 @@
 import { newId } from "./zustand/grundlagen.js";
 import { fehlerText } from "../utils/fehler-text.ts";
+import { ANRUFE_NAECHSTES_SQL } from "./anruf-export-sql.ts";
+import { jeMandantMitArbeit } from "./mandant-arbeit.ts";
 
 const FEHLER = "[pg] ausfall schreiben fehlgeschlagen:";
 const SPALTEN = `id, code, first_seen_at, last_seen_at, last_attempt_at, reported_at, delivered_channels, closed_at`;
@@ -14,6 +16,26 @@ const ANLEGEN_SQL = `INSERT INTO outage_alert
 const AKTUALISIEREN_SQL = `UPDATE outage_alert SET last_seen_at = $2, last_attempt_at = $3, reported_at = $4,
     delivered_channels = $5 WHERE id = $1`;
 const SCHLIESSEN_SQL = `UPDATE outage_alert SET closed_at = $2 WHERE code = $1 AND closed_at IS NULL`;
+const ANRUFE_IM_FENSTER_SQL = `SELECT tenant_id AS "tenantId", direction, ended_at AS "endedAt", answered_at AS "answeredAt",
+    failure_reason AS "failureReason", cost_profile AS "costProfile", el_fallback_at AS "elFallbackAt",
+    elevenlabs_conversation_id AS "elevenlabsConversationId"
+  FROM call WHERE tenant_id = $1 AND ended_at >= $2 COLLATE "C" AND ended_at <= $3 COLLATE "C"`;
+
+interface AnrufImFenster {
+  tenantId: string;
+  direction: string;
+  endedAt: string;
+  answeredAt: string | null;
+  failureReason: string | null;
+  costProfile: string | null;
+  elFallbackAt: string | Date | null;
+  elevenlabsConversationId: string | null;
+}
+
+interface Fenster {
+  nowMs: number;
+  windowMs: number;
+}
 
 interface Zeile {
   id: string;
@@ -38,7 +60,7 @@ interface Marker {
 }
 
 interface Client {
-  query: (sql: string, werte?: unknown[]) => Promise<{ rows: Zeile[] }>;
+  query: (sql: string, werte?: unknown[]) => Promise<{ rows: (Zeile & AnrufImFenster & { tenant_id?: string })[] }>;
 }
 
 interface Beanspruchung {
@@ -104,13 +126,17 @@ async function beanspruchen<T>(client: Client, { code, nowMs, entscheide }: { co
   }
 }
 
+interface Urteilsauftrag<T> extends Fenster {
+  bucket: string;
+  beurteile: (eingabe: { calls: AnrufImFenster[]; marker: Marker | undefined }) => T;
+  istAlarm: (ergebnis: T) => boolean;
+}
+
 interface AusfallSql {
   sendeplatzReserviert: (eingabe: { bucket: string; nowMs: number }) => Promise<boolean>;
   sendeplatzReservieren: (eingabe: { bucket: string; nowMs: number; frei: Pruefung }) => Promise<boolean | undefined>;
-  urteilClaimen: <T>(
-    eingabe: { bucket: string; nowMs: number; beurteile: (eingabe: { calls: unknown; marker: Marker | undefined }) => T; istAlarm: (ergebnis: T) => boolean },
-    calls: unknown,
-  ) => Promise<T | undefined>;
+  anrufeImFenster: (fenster: Fenster) => Promise<AnrufImFenster[]>;
+  urteilClaimen: <T>(auftrag: Urteilsauftrag<T>) => Promise<T | undefined>;
   alarmVersendet: (eingabe: { code: string; nowMs: number; channels: string[] }) => Promise<undefined>;
   notizClaimen: (eingabe: { code: string; nowMs: number }) => Promise<undefined>;
   markerSchliessen: (eingabe: { code: string; nowMs: number }) => Promise<void>;
@@ -120,7 +146,6 @@ interface AusfallSql {
   offeneMarkerSchliessen: (eingabe: { istZuSchliessen: (code: string) => boolean; nowMs: number }) => Promise<number>;
   offenerMarker: (eingabe: { code: string }) => Promise<Marker | undefined>;
   offeneMarkerListe: () => Promise<Marker[]>;
-  offeneAusfallZustand: (calls: unknown) => Promise<{ calls: unknown; outageAlerts: Marker[] }>;
 }
 
 export function macheAusfallSql({ runner, schreiber = runner }: Abhaengigkeiten): AusfallSql {
@@ -144,16 +169,29 @@ export function macheAusfallSql({ runner, schreiber = runner }: Abhaengigkeiten)
     return { ergebnis, claim: ergebnis ? { sent } : null };
   };
   const lesen = (sql: string, parameter?: unknown[]) => runner.withClient((client) => client.query(sql, parameter));
+  const anrufeImFenster = async ({ nowMs, windowMs }: Fenster): Promise<AnrufImFenster[]> => {
+    const grenzen = [nowMs - windowMs, nowMs + windowMs].map((ms) => new Date(ms).toISOString());
+    const jeMandant = await jeMandantMitArbeit(runner, {
+      art: "anrufe",
+      bis: "infinity",
+      arbeit: async (client, tenantId): Promise<AnrufImFenster[]> => (await client.query(ANRUFE_IM_FENSTER_SQL, [tenantId, ...grenzen])).rows,
+      naechstesSql: ANRUFE_NAECHSTES_SQL,
+    });
+    return jeMandant.flat();
+  };
 
   return {
     sendeplatzReserviert: async ({ bucket, nowMs }: { bucket: string; nowMs: number }) =>
       (await lesen(RESERVIERT_SQL, [bucket, new Date(nowMs).toISOString()])).rows.length > 0,
     sendeplatzReservieren: ({ bucket, nowMs, frei }: { bucket: string; nowMs: number; frei: Pruefung }) => claim(bucket, nowMs, bei(frei, true)),
-    urteilClaimen: <T>({ bucket, nowMs, beurteile, istAlarm }: { bucket: string; nowMs: number; beurteile: (eingabe: { calls: unknown; marker: Marker | undefined }) => T; istAlarm: (ergebnis: T) => boolean }, calls: unknown) =>
-      claim(bucket, nowMs, (marker) => {
+    anrufeImFenster,
+    urteilClaimen: async <T>({ bucket, nowMs, windowMs, beurteile, istAlarm }: Urteilsauftrag<T>) => {
+      const calls = await anrufeImFenster({ nowMs, windowMs });
+      return claim(bucket, nowMs, (marker) => {
         const ergebnis = beurteile({ calls, marker });
         return { ergebnis, claim: istAlarm(ergebnis) ? { sent: true } : null };
-      }),
+      });
+    },
     alarmVersendet: ({ code, nowMs, channels }: { code: string; nowMs: number; channels: string[] }) => claim(code, nowMs, () => ({ claim: { sent: true, channels } })),
     notizClaimen: ({ code, nowMs }: { code: string; nowMs: number }) => claim(code, nowMs, () => ({ claim: { sent: false } })),
     markerSchliessen: async ({ code, nowMs }: { code: string; nowMs: number }) => {
@@ -175,9 +213,5 @@ export function macheAusfallSql({ runner, schreiber = runner }: Abhaengigkeiten)
       return rows[0] ? alsMarker(rows[0]) : undefined;
     },
     offeneMarkerListe: async () => (await lesen(ALLE_OFFENEN_SQL)).rows.map(alsMarker),
-    offeneAusfallZustand: async (calls: unknown) => ({
-      calls,
-      outageAlerts: (await lesen(ALLE_OFFENEN_SQL)).rows.map(alsMarker),
-    }),
   };
 }
