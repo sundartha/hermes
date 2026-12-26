@@ -19,6 +19,11 @@ const GRUNDLAGEN = [
   },
   { baustein: "sperrdaten", eingang: "src/sperrdaten/eingang.ts", innen: ["src/restricted-data.ts", "src/sperrdaten/log-maske.ts"] },
 ];
+const NOCH_OFFENE_GRUNDLAGEN = [
+  { baustein: "basis", eingang: "src/utils/eingang.ts" },
+  { baustein: "begriffe", eingang: "src/begriffe/eingang.ts" },
+];
+const UMGESTELLT = ["src/store/", "src/store.js", "src/db/", "src/i18n/", "src/konfiguration/", "src/config.ts", "src/boot-guard.ts", "src/begriffe/"];
 
 const roh = echteKarte();
 const karte = karteAus(roh);
@@ -29,7 +34,7 @@ function importBefunde(von, nach) {
   return [...eingaenge, ...richtung];
 }
 
-async function importeInSrc() {
+async function leseImporteInSrc() {
   const lauf = await skriptLauf(
     "depcruise",
     [join(WURZEL, "node_modules/.bin/depcruise"), "src", "--config", ".dependency-cruiser.cjs", "--output-type", "json"],
@@ -38,6 +43,12 @@ async function importeInSrc() {
   assert.equal(lauf.status, 0, `depcruise lief nicht durch:\n${lauf.stderr}`);
   const { modules } = JSON.parse(lauf.stdout);
   return modules.flatMap(({ source, dependencies }) => dependencies.map(({ resolved }) => ({ von: source, nach: resolved })));
+}
+
+let gelesen;
+function importeInSrc() {
+  gelesen ??= leseImporteInSrc();
+  return gelesen;
 }
 
 for (const { baustein, eingang, innen } of GRUNDLAGEN) {
@@ -68,3 +79,15 @@ test("Grundlagen-Eingang: keine Datei in src/ aus einem anderen Baustein, auch n
     assert.deepEqual(vorbei, [], `diese Importe müssen über ${eingang} laufen`);
   }
 });
+
+for (const ort of UMGESTELLT) {
+  test(`Grundlagen-Eingang: ${ort} holt Kleinhelfer und Begriffe nur über deren Eingang, auch nicht als Typ daran vorbei`, ZEITGRENZE, async () => {
+    const importe = (await importeInSrc()).filter(({ von }) => (ort.endsWith("/") ? von.startsWith(ort) : von === ort));
+    const vonAussen = NOCH_OFFENE_GRUNDLAGEN.flatMap(({ baustein, eingang }) =>
+      importe.filter(({ von, nach }) => bausteinVon(nach) === baustein && bausteinVon(von) !== baustein).map((kante) => ({ ...kante, eingang })),
+    );
+    assert.ok(vonAussen.length > 0, `${ort} importiert weder Kleinhelfer noch Begriffe, der Test prüft nichts`);
+    const vorbei = vonAussen.filter(({ nach, eingang }) => nach !== eingang).map(({ von, nach, eingang }) => `${von} → ${nach}, richtig: ${eingang}`);
+    assert.deepEqual(vorbei, []);
+  });
+}

@@ -1,10 +1,13 @@
-import { E164, normNum } from "./begriffe/rufnummern.ts";
-import { PROVIDER, PLATFORM_NUMBER_PURPOSE } from "./begriffe/nummern-vergabe.ts";
-import { STT_PROFILE, isSttProfile } from "./begriffe/stt-profile.ts";
-import { inboundElAccessDefects } from "./begriffe/inbound-path-decision.ts";
-import { normalisierterOrigin } from "./middleware.ts";
-import { MS_PER_DAY } from "./utils/timer.ts";
-import { fehlerText } from "./utils/fehler-text.ts";
+import {
+  E164,
+  normNum,
+  PROVIDER,
+  PLATFORM_NUMBER_PURPOSE,
+  STT_PROFILE,
+  isSttProfile,
+  inboundElAccessDefects,
+} from "./begriffe/eingang.ts";
+import { normalisierterOrigin, MS_PER_DAY, fehlerText } from "./utils/eingang.ts";
 
 export interface Befund {
   code?: string;

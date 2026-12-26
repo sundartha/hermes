@@ -1,92 +1,65 @@
-import { after, test } from "node:test";
+import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { starteHermesAufPglite, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
+
+import { seedState } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
+import { gewaehlterAnruf, kundenJeFall, pruefeAbgelehnt, sendeAuftrag } from "./auftrag-am-anruf-eingang.js";
 import { starteAbbrechendeAttrappe } from "./vorspann-fahrzeug.js";
 
-const TO = "+4915112345678";
-const abbrechend = await starteAbbrechendeAttrappe("mandat", [BOOTSTRAP_TENANT_ID]);
-after(() => abbrechend.close());
+const GRENZE = { timeout: 120_000 };
+const MANDANTEN_ANZAHL = 5;
 
 const MANDATE = {
   decide_freely: "Termin an einem Werktag zwischen 9 und 12 Uhr, bis 60 Euro",
   fallback_order: "zuerst Donnerstag, sonst Freitag",
 };
 
-function placeCall(srv, body = {}) {
-  return abrufMitFrist(`${srv.localUrl}/api/calls`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to: TO, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren.", ...body }),
+const mandanten = kundenJeFall("mandat", MANDANTEN_ANZAHL);
+const umgebung = { mandanten };
+
+before(async () => {
+  umgebung.anbieter = await starteAbbrechendeAttrappe("mandat", mandanten.saat.tenants.map(({ id }) => id));
+  umgebung.srv = await starteHermesAufPglite({
+    env: { ...umgebung.anbieter.env, ...mandanten.env },
+    seed: seedState(mandanten.saat),
+  });
+}, GRENZE);
+
+after(async () => {
+  await umgebung.srv?.stop();
+  await umgebung.anbieter?.close();
+}, GRENZE);
+
+const ANGENOMMEN = [
+  { fall: "HM1 gueltiges Mandat: der Anruf traegt es", mandate: MANDATE, amAnruf: MANDATE },
+  {
+    fall: "HM2 nur das entfallene Feld on_out_of_scope: der Anruf geht ohne Mandat raus",
+    mandate: { on_out_of_scope: "nope" },
+    amAnruf: null,
+  },
+  {
+    fall: "HM5 unbekanntes Feld im Mandat faellt weg, das bekannte bleibt",
+    mandate: { decide_freely: "x", hack: "y" },
+    amAnruf: { decide_freely: "x" },
+  },
+];
+for (const { fall, mandate, amAnruf } of ANGENOMMEN) {
+  test(fall, GRENZE, async () => {
+    const anruf = gewaehlterAnruf(await sendeAuftrag(umgebung, { mandate }));
+    assert.deepEqual(anruf.mandate, amAnruf);
   });
 }
 
-const outboundCallsTo = async (srv) =>
-  (await srv.leseSpeicher()).calls.filter((c) => c.direction === "outbound" && c.to === TO);
-
-test("HM1 gueltiges Mandat: erreicht den Originate (offline 500) + persistiert normalisiertes mandate", async () => {
-  const srv = await starteHermesAufPglite({ env: abbrechend.env });
-  try {
-    const res = await placeCall(srv, { mandate: MANDATE });
-    assert.equal(res.status, 500, "Owner passiert alle Gates, scheitert erst am Offline-Originate");
-    const calls = await outboundCallsTo(srv);
-    assert.equal(calls.length, 1, "genau ein Call erzeugt");
-    assert.deepEqual(calls[0].mandate, MANDATE, "mandate normalisiert + json-persistiert");
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("HM2 das entfallene Feld on_out_of_scope verhindert keinen Anruf: kein 400, der Anruf ist ohne Mandat angelegt", async () => {
-  const srv = await starteHermesAufPglite({ env: abbrechend.env });
-  try {
-    const res = await placeCall(srv, { mandate: { on_out_of_scope: "nope" } });
-    assert.equal(res.status, 500, "die Eingabe wird angenommen, der Anruf scheitert erst am Offline-Originate");
-    const calls = await outboundCallsTo(srv);
-    assert.equal(calls.length, 1, "genau ein Call erzeugt");
-    assert.equal(calls[0].mandate, null, "ohne bekanntes Mandatsfeld hat der Anruf kein Mandat");
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("HM3 decide_freely > 1000 Zeichen -> 400, kein Call", async () => {
-  const srv = await starteHermesAufPglite({ env: abbrechend.env });
-  try {
-    const res = await placeCall(srv, { mandate: { decide_freely: "a".repeat(1001) } });
-    assert.equal(res.status, 400);
-    assert.deepEqual(await res.json(), { error: "too_long", field: "mandate.decide_freely", max: 1000 }, "Kennung mit Feld und Höchstlänge 1000");
-    assert.equal((await outboundCallsTo(srv)).length, 0, "kein Call bei 400");
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("HM4 mandate als Nicht-Objekt -> 400 (not_an_object)", async () => {
-  const srv = await starteHermesAufPglite({ env: abbrechend.env });
-  try {
-    const res = await placeCall(srv, { mandate: "text" });
-    assert.equal(res.status, 400);
-    assert.deepEqual(await res.json(), { error: "not_an_object", field: "mandate" }, "der Eingabefehler ist Kennung mit Feld");
-    assert.equal((await outboundCallsTo(srv)).length, 0, "kein Call bei 400");
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("HM5 unbekannte Sub-Keys fallen weg (Storage-Deckel), bekanntes Teilfeld bleibt", async () => {
-  const srv = await starteHermesAufPglite({ env: abbrechend.env });
-  try {
-    const res = await placeCall(srv, { mandate: { decide_freely: "x", hack: "y" } });
-    assert.equal(res.status, 500, "bekanntes Teilfeld gueltig -> Originate (offline 500)");
-    const calls = await outboundCallsTo(srv);
-    assert.equal(calls.length, 1, "ein Call erzeugt");
-    assert.deepEqual(
-      calls[0].mandate,
-      { decide_freely: "x" },
-      "unbekannter Key verworfen, decide_freely bleibt",
-    );
-  } finally {
-    await srv.stop();
-  }
-});
+const ABGELEHNT = [
+  {
+    fall: "HM3 decide_freely ueber 1000 Zeichen",
+    mandate: { decide_freely: "a".repeat(1001) },
+    fehler: { error: "too_long", field: "mandate.decide_freely", max: 1000 },
+  },
+  { fall: "HM4 Mandat ist kein Objekt", mandate: "text", fehler: { error: "not_an_object", field: "mandate" } },
+];
+for (const { fall, mandate, fehler } of ABGELEHNT) {
+  test(`${fall}: 400, kein Anruf`, GRENZE, async () => {
+    pruefeAbgelehnt(await sendeAuftrag(umgebung, { mandate }), fehler);
+  });
+}

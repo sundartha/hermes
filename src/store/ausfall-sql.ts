@@ -1,5 +1,5 @@
 import { newId } from "./zustand/grundlagen.js";
-import { fehlerText } from "../utils/fehler-text.ts";
+import { fehlerText } from "../utils/eingang.ts";
 
 const FEHLER = "[pg] ausfall schreiben fehlgeschlagen:";
 const SPALTEN = `id, code, first_seen_at, last_seen_at, last_attempt_at, reported_at, delivered_channels, closed_at`;

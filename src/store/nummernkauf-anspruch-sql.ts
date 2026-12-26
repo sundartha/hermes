@@ -1,5 +1,5 @@
-import { MS_PER_SECOND } from "../utils/timer.ts";
-import { KAUF_ANSPRUCH_MS } from "../begriffe/nummern-vergabe.ts";
+import { MS_PER_SECOND } from "../utils/eingang.ts";
+import { KAUF_ANSPRUCH_MS } from "../begriffe/eingang.ts";
 
 const MANDANT_SQL = `SELECT set_config('app.current_tenant', $1, true)`;
 export const BEANSPRUCHEN_SQL = `

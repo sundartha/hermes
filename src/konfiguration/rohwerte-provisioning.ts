@@ -1,4 +1,4 @@
-import { MS_PER_DAY } from "../utils/timer.ts";
+import { MS_PER_DAY } from "../utils/eingang.ts";
 import type { umgebungMit } from "./umgebung.ts";
 
 export function rohwerteProvisioning(
