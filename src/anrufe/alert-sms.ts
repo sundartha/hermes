@@ -1,9 +1,8 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { anfrage } from "../utils/anfrage.ts";
+import { anfrage } from "../utils/eingang.ts";
 import { vorfallKoerper } from "./vorfall-koerper.ts";
-import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
-import { PLATFORM_NUMBER_PURPOSE } from "../begriffe/nummern-vergabe.ts";
+import { BOOTSTRAP_TENANT_ID, PLATFORM_NUMBER_PURPOSE } from "../begriffe/eingang.ts";
 import { openPlatformBindingByPurpose } from "../store.js";
 
 interface StoreMitBindungen {

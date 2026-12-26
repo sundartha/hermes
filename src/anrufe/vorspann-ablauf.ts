@@ -15,10 +15,13 @@ import {
 } from "../elevenlabs/registry.ts";
 import { fristenEinstellungen } from "../config.ts";
 import { abgehobenAtVon, setzeHoechstdauerAbAbheben } from "../billing/eingang.ts";
-import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import { ELEVENLABS_HOECHSTDAUER_S } from "../begriffe/anrufe.ts";
-import { callFailureReason } from "../begriffe/failure-reason.ts";
-import { VERSAEUMTE_FRIST, zaehleFristVersaeumt } from "../utils/betriebsmessung.ts";
+import {
+  ANRUF_AKTIV,
+  ELEVENLABS_HOECHSTDAUER_S,
+  callFailureReason,
+  type AnrufZustand,
+} from "../begriffe/eingang.ts";
+import { VERSAEUMTE_FRIST, zaehleFristVersaeumt } from "../utils/eingang.ts";
 import { CALL_CONTROL_EREIGNIS } from "../telephony/registry.ts";
 import { beendeAnruf } from "./anruf-abschluss.ts";
 import { auflegenNachEnde, vermerkeFehlergrund } from "./call-termination.ts";
@@ -28,7 +31,6 @@ import { INBOUND_EL_GRUND, vermerkeUebergabeGescheitert } from "./inbound-ueberg
 import { STAND, elBeinVon, makeVorspannBruecke, messeSeit, standAusObjekt, standNachObjekt } from "./vorspann-bruecke.ts";
 import { beiVorspannFrist, setzeKlingelfrist, setzeVorspannFristen } from "./vorspann-fristen.ts";
 import { behandleOhneZustand } from "./vorspann-ohne-zustand.ts";
-import type { AnrufZustand } from "../begriffe/anruf-zustand.ts";
 import type { Bein, Stand, VorspannZustand } from "./vorspann-bruecke.ts";
 import type { Abhaengigkeiten, Anfrage, Annahmefehler, Anruf, Aufgelegt, Auftrag, Beine, Bezug, EreignisAuftrag, Fehlschlag, Konfiguration, LadeZustand, Speicher, Steuerung, TtsAblage, Ursache, VorspannAblauf, Zeile, Zugang, Zustand, ZustandsAblage } from "./vorspann-ablauf-typen.ts";
 

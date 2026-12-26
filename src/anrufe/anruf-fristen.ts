@@ -1,5 +1,5 @@
-import { ANRUF_BEGINN_FRIST_MS, ANRUF_STEUERN_FRIST_MS } from "../begriffe/anrufe.ts";
-import { MS_PER_MINUTE, MS_PER_SECOND } from "../utils/timer.ts";
+import { ANRUF_BEGINN_FRIST_MS, ANRUF_STEUERN_FRIST_MS } from "../begriffe/eingang.ts";
+import { MS_PER_MINUTE, MS_PER_SECOND } from "../utils/eingang.ts";
 import { VORSPANN_TTS_FRIST_MS } from "../elevenlabs/registry.ts";
 
 export { ANRUF_BEGINN_FRIST_MS, ANRUF_STEUERN_FRIST_MS };
