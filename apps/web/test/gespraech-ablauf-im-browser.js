@@ -136,11 +136,11 @@ async function scrollPhoneAway(tab) {
   assert.ok(await tab.evaluate(`${PHONE_NODE}.getBoundingClientRect().bottom < 0`), "Das Telefon ist nach dem Scrollen noch im Fenster, der Test misst nichts");
 }
 
-function callLater(tab) {
+export function callLater(tab) {
   return tab.evaluate(`window.elevenLabs.line = "steht später"`);
 }
 
-async function waitUntilCalling(tab) {
+export async function waitUntilCalling(tab) {
   await tab.until("Die Seite baut ein Gespräch auf", "Boolean(window.elevenLabs.lastCall()?.connect)");
 }
 
@@ -711,7 +711,7 @@ function storageAndSizeTests({ inTab, tools, layout }) {
   }
 }
 
-function conversationBench(layout) {
+export function conversationBench(layout) {
   let site;
   let server;
   let browser;
