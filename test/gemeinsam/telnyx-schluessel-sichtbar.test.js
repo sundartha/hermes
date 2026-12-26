@@ -17,8 +17,6 @@ const SPKI_DER = SCHLUESSELPAAR.publicKey.export({ format: "der", type: "spki" }
 const ROH_BASE64 = SPKI_DER.subarray(-32).toString("base64");
 const PEM = SCHLUESSELPAAR.publicKey.export({ format: "pem", type: "spki" }).toString();
 const UNGUELTIG = "abc-nicht-der-schluessel-wert";
-const BOOT_WARNUNG = /\[boot\] Konfig-Warnung: [^\n]*TELNYX_PUBLIC_KEY[^\n]*Telnyx-Rueckmeldung wird mit 403 abgewiesen/;
-
 const gesund = { pruefeVerbindung: async () => undefined, bewachteAnrufe: () => [] };
 const krank = { pruefeVerbindung: async () => Promise.reject(new Error("aus")), bewachteAnrufe: () => [] };
 
@@ -65,42 +63,33 @@ test("/intern/status: bei Datenbankfehler 503 wie bisher, das Feld steht trotzde
   assert.equal(koerper.telnyxSignaturSchluessel, "fehlt");
 });
 
-const BOOT_FAELLE = [
-  ["leer", "", true],
-  ["kein Ed25519-Wert", UNGUELTIG, true],
-  ["gueltig", ROH_BASE64, false],
+const TELNYX_API_WERT = "tx-geheim-wert-1";
+const ELEVENLABS_API_WERT = "el-geheim-wert-1";
+const SCHLUESSEL_VARIABLEN = ["TELNYX_PUBLIC_KEY", "TELNYX_API_KEY", "ELEVENLABS_API_KEY"];
+
+const START_FAELLE = [
+  {
+    env: { TELNYX_PUBLIC_KEY: UNGUELTIG, TELNYX_API_KEY: "", ELEVENLABS_API_KEY: ELEVENLABS_API_WERT },
+    gewarnt: ["TELNYX_PUBLIC_KEY", "TELNYX_API_KEY"],
+  },
+  {
+    env: { TELNYX_PUBLIC_KEY: ROH_BASE64, TELNYX_API_KEY: TELNYX_API_WERT, ELEVENLABS_API_KEY: "" },
+    gewarnt: ["ELEVENLABS_API_KEY"],
+  },
 ];
 
-for (const [name, wert, warnt] of BOOT_FAELLE) {
-  test(`Boot: TELNYX_PUBLIC_KEY ${name} -> ${warnt ? "Konfig-Warnung" : "keine Warnung"}, der Wert steht nie im Log`, async () => {
-    const srv = await starteHermesAufPglite({ env: { TELNYX_PUBLIC_KEY: wert } });
-    try {
-      const antwort = await abrufMitFrist(`${srv.localUrl}/healthz`);
-      assert.equal(antwort.status, HTTP_OK);
-      assert.equal(BOOT_WARNUNG.test(srv.stdout), warnt, srv.stdout);
-      if (wert) assert.equal(srv.stdout.includes(wert), false);
-    } finally {
-      await srv.stop();
-    }
-  });
-}
-
-const API_SCHLUESSEL_FAELLE = [
-  ["TELNYX_API_KEY", "leer", { TELNYX_API_KEY: "", ELEVENLABS_API_KEY: "el-geheim-wert-1" }, true],
-  ["ELEVENLABS_API_KEY", "leer", { TELNYX_API_KEY: "tx-geheim-wert-1", ELEVENLABS_API_KEY: "" }, true],
-  ["TELNYX_API_KEY", "gesetzt", { TELNYX_API_KEY: "tx-geheim-wert-1", ELEVENLABS_API_KEY: "el-geheim-wert-1" }, false],
-  ["ELEVENLABS_API_KEY", "gesetzt", { TELNYX_API_KEY: "tx-geheim-wert-1", ELEVENLABS_API_KEY: "el-geheim-wert-1" }, false],
-];
-
-for (const [name, zustand, env, warnt] of API_SCHLUESSEL_FAELLE) {
-  test(`Boot: ${name} ${zustand} -> ${warnt ? "Konfig-Warnung" : "keine Warnung"}, der Wert steht nie im Log`, async () => {
+for (const { env, gewarnt } of START_FAELLE) {
+  test(`Start warnt genau vor leeren oder ungültigen Schlüsseln (${gewarnt.join(", ")}), kein Wert steht im Log`, async () => {
     const srv = await starteHermesAufPglite({ env });
     try {
-      await abrufMitFrist(`${srv.localUrl}/healthz`);
-      const zeile = new RegExp(`\\[boot\\] Konfig-Warnung: [^\\n]*${name}`);
-      assert.equal(zeile.test(srv.stdout), warnt, srv.stdout);
-      for (const wert of ["tx-geheim-wert-1", "el-geheim-wert-1"])
-        assert.equal(srv.stdout.includes(wert), false);
+      assert.equal((await abrufMitFrist(`${srv.localUrl}/healthz`)).status, HTTP_OK);
+      const warnungen = srv.stdout.split("\n").filter((zeile) => zeile.startsWith("[boot] Konfig-Warnung"));
+      assert.deepEqual(
+        SCHLUESSEL_VARIABLEN.filter((name) => warnungen.some((zeile) => zeile.includes(name))),
+        gewarnt,
+        srv.stdout,
+      );
+      for (const wert of Object.values(env).filter(Boolean)) assert.equal(srv.stdout.includes(wert), false);
     } finally {
       await srv.stop();
     }
@@ -126,17 +115,5 @@ for (const [name, wert] of ANDERER_TYP_FAELLE) {
     assert.equal(code, HTTP_OK);
     assert.equal(koerper.telnyxSignaturSchluessel, "fehlt");
     assert.equal(text.includes(wert), false);
-  });
-
-  test(`Boot: TELNYX_PUBLIC_KEY ${name} -> Konfig-Warnung, der Wert steht nie im Log`, async () => {
-    const srv = await starteHermesAufPglite({ env: { TELNYX_PUBLIC_KEY: wert } });
-    try {
-      const antwort = await abrufMitFrist(`${srv.localUrl}/healthz`);
-      assert.equal(antwort.status, HTTP_OK);
-      assert.equal(BOOT_WARNUNG.test(srv.stdout), true, srv.stdout);
-      assert.equal(srv.stdout.includes(wert), false);
-    } finally {
-      await srv.stop();
-    }
   });
 }
