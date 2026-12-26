@@ -20,8 +20,8 @@ function ausDerUmgebung() {
 
 function ausDemAuftrag() {
   const [, , auftragDatei, ...argumente] = process.argv;
-  const { verhalten, artefakte = [], ordner, mitschrift } = liesJson(auftragDatei);
-  return { verhalten, mitschrift, argumente, eintraege: artefakte.map((artefakt) => ({ artefakt, ordner })) };
+  const { verhalten, artefakte = [], ordner, ordnerJeName = {}, mitschrift, token } = liesJson(auftragDatei);
+  return { verhalten, mitschrift, argumente, token, eintraege: artefakte.map((artefakt) => ({ artefakt, ordner: ordnerJeName[artefakt.name] ?? ordner })) };
 }
 
 const { verhalten, eintraege, mitschrift, argumente, token } = TEST_ARTEFAKTE_DATEI ? ausDerUmgebung() : ausDemAuftrag();
