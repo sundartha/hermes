@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
 import { neuerTempOrdner } from "../gemeinsam/temp-ordner.mjs";
 import { artefakt, vorTagen } from "./github-artefakte.js";
 import { dockerMitschrift } from "./nachbau-hilfe.js";
-import { npmAufBeidenSeiten, PAKET_FEHLT, pruefeAufgeraeumt, pruefeEndeVorDemAufbau, standDesLaufs, STARTET_CONTAINER, vergleiche, weitererCommit } from "./vergleich-hilfe.js";
+import { meldet, npmAufBeidenSeiten, PAKET_FEHLT, pruefeAufgeraeumt, pruefeEndeVorDemAufbau, standDesLaufs, STARTET_CONTAINER, vergleiche, weitererCommit } from "./vergleich-hilfe.js";
 
 const ZEITGRENZE_MS = 120_000;
 const EXIT_SIGTERM = 143;
@@ -14,7 +14,7 @@ const MEHR_ALS_EINE_SEITE = 120;
 const RICHTIG = 700;
 const ABLAUF_MUSS_LAUFEN = /Bestand.*(laufen|starten)/;
 
-const { repo } = standDesLaufs();
+const { repo, commit: LAUF } = standDesLaufs();
 const ALT = weitererCommit(repo, "alter Stand");
 const NEU = weitererCommit(repo, "neuer Stand");
 const STAENDE = [`--alt=${ALT}`, `--neu=${NEU}`];
@@ -100,9 +100,52 @@ for (const [fall, bestand] of [
   });
 }
 
-for (const bestand of ["S4", "s1", "loeschen", "--help"]) {
+for (const bestand of ["S4", "s1", "loeschen", "--help", "S1:S1", "S1:S4", "ohne:S1", "S1:S2:S3"]) {
   test(`Lasttest: Bestand „${bestand}“ gibt es nicht, der Lauf endet vor dem ersten Aufbau und nennt die erlaubten Werte`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const lauf = await pruefeEndeVorDemAufbau(t, { repo, commit: ALT, staende: mitBestand(bestand), nennt: [new RegExp(bestand), /\bohne\b/, /\bS1\b/, /\bS2\b/, /\bS3\b/] });
+    const lauf = await pruefeEndeVorDemAufbau(t, { repo, commit: ALT, staende: mitBestand(bestand), nennt: [new RegExp(bestand), /\bohne\b/, /\bS1\b/, /\bS2\b/, /\bS3\b/, /\bS1:S3\b/] });
     assert.deepEqual(lauf.fragtGithub, [], "GitHub wird nicht gefragt");
   });
 }
+
+const ZWEI_ABBILDER = { artefakte: [artefakt({ lauf: 11, name: "bestand-S1" }), artefakt({ lauf: 33, name: "bestand-S3" })], ordnerJeName: { "bestand-S1": abgelegterBestand("S1"), "bestand-S3": abgelegterBestand("S3") } };
+
+for (const { fall, neu, stand } of [
+  { fall: "der angegebene Stand", neu: NEU, stand: NEU },
+  { fall: "ohne Angabe der Commit des Laufs", neu: "", stand: LAUF },
+]) {
+  test(`Lasttest mit Bestand S1:S3 lädt beide Abbilder, und gemessen wird auf beiden Seiten ${fall}, ohne die Produktion zu fragen`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const docker = dockerMitschrift();
+    const npm = npmAufBeidenSeiten({ pfad: docker.pfad, commit: stand, tut: PAKET_FEHLT });
+    const lauf = await vergleiche(t, { repo, staende: ["--alt=", `--neu=${neu}`, "--bestand=S1:S3"], produktion: meldet(ALT), pfad: npm.pfad, github: ZWEI_ABBILDER });
+    assert.deepEqual(npm.installiert(), [stand, stand], `beide Seiten bekommen denselben Stand:\n${lauf.ausgabe}`);
+    assert.deepEqual(lauf.geladen.map(({ name }) => name).sort(), ["bestand-S1", "bestand-S3"], "je Stufe wird ein Abbild geladen");
+    assert.deepEqual(lauf.fragtProduktion, [], "die Produktion wird nicht gefragt");
+    assert.match(lauf.zusammenfassung, /\bS[13]\b.*npm/, "der Grund nennt die Seite nach ihrer Stufe");
+    assert.doesNotMatch(lauf.zusammenfassung, /\b(alte|neue)\b/, "es gibt nur einen Stand, also keine alte und keine neue Seite");
+    pruefeAufgeraeumt(lauf);
+  });
+}
+
+test("Lasttest mit Bestand S1:S3 und einem alten Stand: der Lauf endet vor dem ersten Aufbau und sagt, dass bei zwei Stufen nur ein Stand gemessen wird", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const lauf = await pruefeEndeVorDemAufbau(t, { repo, commit: NEU, staende: mitBestand("S1:S3"), github: ZWEI_ABBILDER, nennt: [/zwei Stufen/i, /\bein\w* Stand\b/i] });
+  assert.deepEqual(lauf.geladen, [], "nichts wird geladen");
+});
+
+for (const [fehlt, vorhanden] of [
+  ["S1", "S3"],
+  ["S3", "S1"],
+]) {
+  test(`Lasttest mit Bestand S1:S3, aber nur ${vorhanden} ist da: der Lauf endet vor dem ersten Aufbau und sagt, dass der Ablauf „Bestand“ für ${fehlt} laufen muss`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const github = { ...ZWEI_ABBILDER, artefakte: ZWEI_ABBILDER.artefakte.filter(({ name }) => name === `bestand-${vorhanden}`) };
+    const lauf = await pruefeEndeVorDemAufbau(t, { repo, commit: NEU, staende: [`--neu=${NEU}`, "--bestand=S1:S3"], github, nennt: [ABLAUF_MUSS_LAUFEN, new RegExp(`\\b${fehlt}\\b`)] });
+    assert.doesNotMatch(lauf.zusammenfassung, new RegExp(`(für|Abbild) ${vorhanden}\\b`), "die vorhandene Stufe gilt nicht als fehlend");
+  });
+}
+
+test("Lasttest mit Bestand S1: gh bekommt das Token von GitHub, npm mit den gemessenen Ständen nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const gesehen = join(neuerTempOrdner(), "token");
+  const npm = npmAufBeidenSeiten({ pfad: dockerMitschrift().pfad, commit: ALT, tut: `echo "\${GH_TOKEN:-keines}" > '${gesehen}'; ${PAKET_FEHLT}` });
+  const lauf = await vergleiche(t, { repo, staende: mitBestand("S1"), pfad: npm.pfad, github: { artefakte: [artefakt({ lauf: RICHTIG })], ordner: abgelegterBestand() } });
+  assert.equal(lauf.geladen.length, 1, `gh lädt das Abbild:\n${lauf.ausgabe}`);
+  assert.equal(readFileSync(gesehen, "utf8").trim(), "keines");
+});

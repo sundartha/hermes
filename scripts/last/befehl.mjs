@@ -1,4 +1,11 @@
 import { spawn } from "node:child_process";
+import { env } from "node:process";
+
+const ZUGAENGE = new Set(["STAGING_DATENBANK_URL", "GH_TOKEN", "GITHUB_TOKEN"]);
+
+export function umgebungOhneZugaenge() {
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !ZUGAENGE.has(name)));
+}
 
 export function fuehreBefehlAus(programm, argumente, { stdio = ["ignore", "pipe", "pipe"], ...optionen } = {}) {
   return new Promise((fertig, fehler) => {

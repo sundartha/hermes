@@ -43,7 +43,7 @@ import { makeMcpRoutes } from "./mcp/routen/mcp.js";
 import { bearerAbgewiesen } from "./routes/bearer-schluessel.js";
 import { makeInternProbeMcpRoutes } from "./mcp/routen/intern-probe-mcp.js";
 import { wireWebLogin } from "./wiring/web-login.js";
-import { guardedBoot } from "./boot-guard.ts";
+import { guardedBoot } from "./config.ts";
 import {
   isTrustedLocalCaller,
   internalIdentity,

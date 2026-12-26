@@ -152,11 +152,13 @@ Der Ablauf „Lasttest“ (`.github/workflows/lasttest.yml`) misst, was bei `was
 
 ### Zwei Stände vergleichen
 
-Mit `vergleich` misst der Ablauf zwei Stände von Hermes nebeneinander und zeigt den Bericht auf der Seite des Laufs. Ohne Angaben vergleicht er die Produktion mit dem Commit des Laufs. Auf dem eigenen Rechner macht dasselbe `node scripts/last/vergleich.mjs [--alt=<Stand>] [--neu=<Stand>] [--bestand=<ohne|Stufe>] [--startabgleich-frist-s=<Sekunden>] --ergebnisse <Ordner> [-- <k6-Befehl>]`, mit zwei Aufbauten des Nachbaus nebeneinander.
+Mit `vergleich` misst der Ablauf zwei Stände von Hermes nebeneinander und zeigt den Bericht auf der Seite des Laufs. Ohne Angaben vergleicht er die Produktion mit dem Commit des Laufs. Auf dem eigenen Rechner macht dasselbe `node scripts/last/vergleich.mjs [--alt=<Stand>] [--neu=<Stand>] [--bestand=<ohne|Stufe|Stufe:Stufe>] [--startabgleich-frist-s=<Sekunden>] --ergebnisse <Ordner> [-- <k6-Befehl>]`, mit zwei Aufbauten des Nachbaus nebeneinander.
 
 Bei einem Zweig gilt der gepushte Stand (`origin/<Zweig>`). Noch nicht gepushte Commits misst `--neu=HEAD` oder der Commit selbst. Jede Seite rechnet auf der Hälfte der CPU-Kerne, in der zweiten von drei Runden tauschen die Seiten die Kerne. Der Rechner braucht deshalb mindestens 4 Kerne.
 
 Mit `bestand` (`S1`, `S2` oder `S3`, ohne Angabe `ohne`) beginnen beide Seiten mit demselben Abbild einer Stufe, und die meisten Kundenwege kommen von Kunden daraus. Der Kopf des Berichts nennt Stufe, Alter und Commit des Abbilds.
+
+Mit zwei Stufen (`S1:S2`, `S1:S3` oder `S2:S3`) läuft auf beiden Seiten derselbe Stand, links (Vorher) mit der ersten und rechts (Nachher) mit der zweiten Stufe. Das zeigt, wie stark die Datenmenge die Kennzahlen ändert. Gemessen wird `neu`, ohne Angabe der Commit des Laufs, und `alt` muss leer bleiben. Ergebnisdateien und Fehlermeldungen nennen die Seiten dann nach ihrer Stufe (`runde-1-S1.json`), und rot endet der Vergleich, wenn die rechte Seite mehr Fehler hat als die linke.
 
 - Genommen wird das neueste Artefakt `bestand-<Stufe>`, das nicht abgelaufen ist und aus einem Lauf dieses Repos auf `master` stammt. Andere zählen nicht, weil das Repo öffentlich ist und sonst ein fremder Pull Request den Bestand unterschieben könnte.
 - Gibt es keines, endet der Vergleich vor dem ersten Aufbau: Zuerst muss der Ablauf „Bestand“ für diese Stufe laufen. Antwortet GitHub nicht, nennt er diesen Grund. Geladen wird mit `gh`, auf dem eigenen Rechner also mit der eigenen Anmeldung.

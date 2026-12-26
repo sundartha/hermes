@@ -7,7 +7,7 @@ import { env } from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
-import { fuehreBefehlAus } from "./befehl.mjs";
+import { fuehreBefehlAus, umgebungOhneZugaenge } from "./befehl.mjs";
 import { baueBericht } from "./bericht.mjs";
 import { holeBestandAbbild } from "./bestand-abbild.mjs";
 import { STUFEN } from "./bestand-stufen.mjs";
@@ -28,7 +28,9 @@ const KERNLISTE_AM_ENDE = /[\d,-]+$/;
 const AUSGECHECKTER_STAND = /^HEAD(?:[~^@]|$)/;
 const JSON_EINRUECKUNG = 2;
 const OHNE_BESTAND = "ohne";
-const BESTAENDE = [OHNE_BESTAND, ...Object.keys(STUFEN)];
+const STUFENNAMEN = Object.keys(STUFEN);
+const STUFENPAARE = STUFENNAMEN.flatMap((links, stelle) => STUFENNAMEN.slice(stelle + 1).map((rechts) => [links, rechts]));
+const STUFEN_JE_BESTAND = new Map([[OHNE_BESTAND, []], ...[...STUFENNAMEN.map((stufe) => [stufe]), ...STUFENPAARE].map((stufen) => [stufen.join(":"), stufen])]);
 const STARTABGLEICH_FRIST = "startabgleich-frist-s";
 const TAG_MS = 86_400_000;
 
@@ -84,9 +86,14 @@ async function commitDerProduktion(signal) {
   }
 }
 
-async function bestimmeStaende({ alt, neu }, signal) {
-  const commitNeu = loeseAuf(neu || "HEAD");
-  return { alt: loeseAuf(alt || (await commitDerProduktion(signal))), neu: commitNeu };
+async function bestimmeSeiten({ alt, neu, stufen }, signal) {
+  const commit = loeseAuf(neu || "HEAD");
+  if (stufen.length === SEITEN) return stufen.map((stufe) => ({ name: stufe, bezeichnung: `Seite ${stufe}`, commit, stufe }));
+  const [stufe] = stufen;
+  return [
+    { name: "alt", bezeichnung: "alte Seite", commit: loeseAuf(alt || (await commitDerProduktion(signal))), stufe },
+    { name: "neu", bezeichnung: "neue Seite", commit, stufe },
+  ];
 }
 
 async function aufBeidenSeiten(seiten, { wobei, signal }, arbeit) {
@@ -96,7 +103,7 @@ async function aufBeidenSeiten(seiten, { wobei, signal }, arbeit) {
     try {
       return await arbeit(seite, gemeinsam);
     } catch (fehler) {
-      if (!gemeinsam.aborted) abbruch.abort(new Error(`Die ${seite.bezeichnung} Seite ist ${wobei} gescheitert: ${fehler.message}`, { cause: fehler }));
+      if (!gemeinsam.aborted) abbruch.abort(new Error(`Die ${seite.bezeichnung} ist ${wobei} gescheitert: ${fehler.message}`, { cause: fehler }));
       return undefined;
     }
   };
@@ -106,10 +113,10 @@ async function aufBeidenSeiten(seiten, { wobei, signal }, arbeit) {
 }
 
 async function installiere({ commit, verzeichnis }, signal) {
-  const stdio = ["ignore", "inherit", "inherit"];
-  await fuehreBefehlAus("git", ["clone", "--quiet", "--shared", "--no-checkout", WURZEL, verzeichnis], { cwd: WURZEL, signal, stdio });
-  await fuehreBefehlAus("git", ["checkout", "--quiet", "--detach", commit], { cwd: verzeichnis, signal, stdio });
-  await fuehreBefehlAus("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: verzeichnis, signal, stdio });
+  const optionen = { env: umgebungOhneZugaenge(), signal, stdio: ["ignore", "inherit", "inherit"] };
+  await fuehreBefehlAus("git", ["clone", "--quiet", "--shared", "--no-checkout", WURZEL, verzeichnis], { ...optionen, cwd: WURZEL });
+  await fuehreBefehlAus("git", ["checkout", "--quiet", "--detach", commit], { ...optionen, cwd: verzeichnis });
+  await fuehreBefehlAus("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], { ...optionen, cwd: verzeichnis });
 }
 
 function waehleBestandskunden(bestand, runde) {
@@ -118,19 +125,18 @@ function waehleBestandskunden(bestand, runde) {
   return { bereiche: [{ ab: 0, kunden }], start: Math.floor(((runde - 1) * kunden) / RUNDEN) };
 }
 
-async function messeRunden(seiten, aufbauten, { bestand, startabgleichFristS, ergebnisse, k6Befehl, signal }) {
+async function messeRunden(seiten, aufbauten, { startabgleichFristS, ergebnisse, k6Befehl, signal }) {
   await aufBeidenSeiten(seiten, { wobei: "beim Installieren", signal }, installiere);
   await aufBeidenSeiten(seiten, { wobei: "beim Start", signal }, async (seite, gemeinsam) => {
-    const mitBestand = bestand && { abbild: bestand.abbild, startabgleichFristS };
+    const mitBestand = seite.bestand && { abbild: seite.bestand.abbild, startabgleichFristS };
     aufbauten.set(seite, await starteAufbau({ verzeichnis: seite.verzeichnis, ...mitBestand, signal: gemeinsam }));
   });
   const plaetze = bildePlaetze();
   const runden = [];
   for (let runde = 1; runde <= RUNDEN; runde += 1) {
     const kerneJeSeite = new Map(seiten.map((seite, nummer) => [seite, plaetze[(nummer + runde - 1) % SEITEN]]));
-    const bestandskunden = waehleBestandskunden(bestand, runde);
     const messungen = await aufBeidenSeiten(seiten, { wobei: `in Runde ${runde}`, signal }, (seite, gemeinsam) =>
-      messeLast(aufbauten.get(seite), { art: ART, k6Befehl, kerne: kerneJeSeite.get(seite), bestandskunden, signal: gemeinsam }),
+      messeLast(aufbauten.get(seite), { art: ART, k6Befehl, kerne: kerneJeSeite.get(seite), bestandskunden: waehleBestandskunden(seite.bestand, runde), signal: gemeinsam }),
     );
     for (const [nummer, { name }] of seiten.entries()) {
       writeFileSync(join(ergebnisse, `runde-${runde}-${name}.json`), `${JSON.stringify(messungen[nummer], null, JSON_EINRUECKUNG)}\n`);
@@ -138,7 +144,7 @@ async function messeRunden(seiten, aufbauten, { bestand, startabgleichFristS, er
     runden.push(messungen);
     console.log(`Runde ${runde} von ${RUNDEN} ist fertig`);
   }
-  return { vorher: runden.map(([alt]) => alt), nachher: runden.map(([, neu]) => neu) };
+  return { vorher: runden.map(([links]) => links), nachher: runden.map(([, rechts]) => rechts) };
 }
 
 async function raeumeAuf(aufbauten, ordner) {
@@ -148,25 +154,30 @@ async function raeumeAuf(aufbauten, ordner) {
   if (gescheitert) throw new Error(`Abbau gescheitert: ${gescheitert.reason.message}`, { cause: gescheitert.reason });
 }
 
-async function messe(staende, { stufe, ...auftrag }) {
+async function holeBestaende(seiten, { ordner, signal }) {
+  const bestaende = new Map();
+  for (const stufe of new Set(seiten.map((seite) => seite.stufe).filter(Boolean))) {
+    bestaende.set(stufe, await holeBestandAbbild(stufe, { ordner: join(ordner, `bestand-${stufe}`), signal }));
+  }
+  return bestaende;
+}
+
+async function messe(seiten, auftrag) {
   const ordner = await mkdtemp(join(tmpdir(), "hermes-vergleich-"));
-  const seiten = [
-    { name: "alt", bezeichnung: "alte", commit: staende.alt, verzeichnis: join(ordner, "alt") },
-    { name: "neu", bezeichnung: "neue", commit: staende.neu, verzeichnis: join(ordner, "neu") },
-  ];
   const aufbauten = new Map();
-  let bestand;
+  let bestaende;
   let messungen;
   try {
-    if (stufe !== OHNE_BESTAND) bestand = await holeBestandAbbild(stufe, { ordner: join(ordner, "bestand"), signal: auftrag.signal });
-    messungen = await messeRunden(seiten, aufbauten, { ...auftrag, bestand });
+    bestaende = await holeBestaende(seiten, { ordner, signal: auftrag.signal });
+    const ausgestattet = seiten.map((seite) => ({ ...seite, verzeichnis: join(ordner, seite.name), bestand: bestaende.get(seite.stufe) }));
+    messungen = await messeRunden(ausgestattet, aufbauten, auftrag);
   } catch (fehler) {
     await raeumeAuf(aufbauten, ordner).catch((beimAbbau) => console.error(beimAbbau.message));
     throw fehler;
   }
   await raeumeAuf(aufbauten, ordner);
   auftrag.signal.throwIfAborted();
-  return { ...messungen, bestand };
+  return { ...messungen, bestaende };
 }
 
 const verlinkt = (commit) => `[${commit}](${COMMIT_LINK}${commit})`;
@@ -177,27 +188,34 @@ function alterVon(zeitpunkt) {
   return tage === 1 ? "1 Tag alt" : `${tage} Tage alt`;
 }
 
-function bestandsZeile({ stufe, kunden, anrufe, commit, zeitpunkt }) {
-  return `- Bestand: ${stufe} (${kunden} Kunden, ${anrufe} Anrufe), ${alterVon(zeitpunkt)}, Commit ${verlinkt(commit)}`;
+function beschreibeBestand({ stufe, kunden, anrufe, commit, zeitpunkt }) {
+  return `${stufe} (${kunden} Kunden, ${anrufe} Anrufe), ${alterVon(zeitpunkt)}, Commit ${verlinkt(commit)}`;
 }
 
-function kopfZeilen({ alt, neu }, bestand) {
-  return ["", `- alt (Vorher): ${verlinkt(alt)}`, `- neu (Nachher): ${verlinkt(neu)}`, ...(bestand ? [bestandsZeile(bestand)] : []), "", HINWEIS];
+function kopfZeilen([links, rechts], bestaende) {
+  const [vorher, nachher] = [...bestaende.values()].map(beschreibeBestand);
+  const zeilen =
+    links.stufe === rechts.stufe
+      ? [`- alt (Vorher): ${verlinkt(links.commit)}`, `- neu (Nachher): ${verlinkt(rechts.commit)}`, ...(vorher ? [`- Bestand: ${vorher}`] : [])]
+      : [`- Stand auf beiden Seiten: ${verlinkt(rechts.commit)}`, `- Vorher: Bestand ${vorher}`, `- Nachher: Bestand ${nachher}`];
+  return ["", ...zeilen, "", HINWEIS];
 }
 
-function waehleStufe(angabe) {
-  const stufe = angabe || OHNE_BESTAND;
-  if (!BESTAENDE.includes(stufe)) throw new Error(`Den Bestand „${angabe}“ gibt es nicht, erlaubt sind ${BESTAENDE.join(", ")}`);
-  return stufe;
+function waehleStufen({ alt, bestand }) {
+  const stufen = STUFEN_JE_BESTAND.get(bestand || OHNE_BESTAND);
+  if (stufen === undefined) throw new Error(`Den Bestand „${bestand}“ gibt es nicht, erlaubt sind ${[...STUFEN_JE_BESTAND.keys()].join(", ")}`);
+  if (stufen.length === SEITEN && alt) throw new Error(`Bei zwei Stufen (${bestand}) wird nur ein Stand gemessen: „alt“ muss leer bleiben, der Stand steht in „neu“`);
+  return stufen;
 }
 
-async function vergleiche({ alt, neu, bestand: angabe, ...auftrag }, signal) {
-  const stufe = waehleStufe(angabe);
+async function vergleiche({ alt, neu, bestand, ...auftrag }, signal) {
+  const stufen = waehleStufen({ alt, bestand });
   pruefeKerne();
-  const staende = await bestimmeStaende({ alt, neu }, signal);
-  console.log(`Vergleich von ${staende.alt} (alt) mit ${staende.neu} (neu)`);
-  const { bestand, ...messungen } = await messe(staende, { ...auftrag, stufe, signal });
-  return baueBericht({ ...messungen, gepaart: true, kopf: kopfZeilen(staende, bestand) });
+  const seiten = await bestimmeSeiten({ alt, neu, stufen }, signal);
+  console.log(`Vergleich von ${seiten.map(({ name, commit }) => `${commit} (${name})`).join(" mit ")}`);
+  const { bestaende, ...messungen } = await messe(seiten, { ...auftrag, signal });
+  const [, { bezeichnung }] = seiten;
+  return { ...baueBericht({ ...messungen, gepaart: true, kopf: kopfZeilen(seiten, bestaende) }), neueSeite: bezeichnung };
 }
 
 function veroeffentliche(ergebnisse, markdown) {
@@ -209,7 +227,7 @@ function leseArgumente(argumente) {
   const text = { type: "string" };
   const options = { alt: text, neu: text, bestand: text, ergebnisse: text, [STARTABGLEICH_FRIST]: { ...text, default: String(STARTABGLEICH_FRIST_S) } };
   const { values, positionals } = parseArgs({ args: argumente, options, allowPositionals: true });
-  if (!values.ergebnisse) throw new Error("--ergebnisse fehlt. Aufruf: vergleich.mjs [--alt=<Stand>] [--neu=<Stand>] [--bestand=<ohne|Stufe>] [--startabgleich-frist-s=<Sekunden>] --ergebnisse <Ordner> [-- <k6-Befehl>]");
+  if (!values.ergebnisse) throw new Error("--ergebnisse fehlt. Aufruf: vergleich.mjs [--alt=<Stand>] [--neu=<Stand>] [--bestand=<ohne|Stufe|Stufe:Stufe>] [--startabgleich-frist-s=<Sekunden>] --ergebnisse <Ordner> [-- <k6-Befehl>]");
   const { [STARTABGLEICH_FRIST]: frist, ...angaben } = values;
   return { ...angaben, startabgleichFristS: leseSekunden(STARTABGLEICH_FRIST, frist), k6Befehl: positionals.length > 0 ? positionals : undefined };
 }
@@ -229,7 +247,7 @@ async function main(argumente, signal) {
   veroeffentliche(auftrag.ergebnisse, bericht.markdown);
   if (!bericht.ohneNeueFehler) {
     const [ersterSatz] = bericht.markdown.split("\n");
-    throw new Error(`Der neue Stand hat neue Fehler, oder der Vergleich kann sie nicht ausschließen. ${ersterSatz}`);
+    throw new Error(`Die ${bericht.neueSeite} hat neue Fehler, oder der Vergleich kann sie nicht ausschließen. ${ersterSatz}`);
   }
 }
 

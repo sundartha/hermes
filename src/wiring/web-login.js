@@ -33,12 +33,11 @@ import {
   nacheinanderJeSchluessel,
   tarifZuPreis,
 } from "../billing/eingang.ts";
-import { config as globaleConfig, isSelfServiceLive } from "../config.ts";
+import { config as globaleConfig, isSelfServiceLive, mailerKonstruierbar } from "../config.ts";
 import { anteiligesLimit } from "../utils/rate-limit-anteil.ts";
 import { makeSmtpMailer, makeBrevoMailer } from "../betrieb/eingang.ts";
 import { makeEmailBerichtigen, makeEmailHatKonto, makeKaufKonto, makeWorkosManagement } from "../kundenkonto/eingang.ts";
 import { umhuelleAnbieter } from "../utils/anbieter-messung.ts";
-import { mailerKonstruierbar } from "../boot-guard.ts";
 import { scheduleSessionRetention } from "../kundenkonto/session-aufbewahrung.ts";
 import { zeitplanImProzess } from "../utils/zeitplan-im-prozess.ts";
 
