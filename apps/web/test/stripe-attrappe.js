@@ -3,6 +3,7 @@ const STRIPE_FRAME = "https://js.stripe.com/attrappe/zahlungsfeld.html";
 const STRIPE_SESSION = "https://api.stripe.com/attrappe/sitzung";
 const RECORD = "__stripeAttrappe";
 const LONGEST_NAME = 150;
+const FOCUS_IS_REPORTED_LATE_MS = 100;
 export const STRIPE_CONFIRMATION = "https://api.stripe.com/attrappe/bestaetigung";
 export const CARD_INCOMPLETE = "Die Kartennummer ist unvollständig.";
 
@@ -150,18 +151,22 @@ function installStripe({ record, frameUrl, confirmationUrl, sessionUrl, longestN
 
   function makePaymentElement(options) {
     seen.paymentElements.push(options ?? {});
-    const loadErrorHandlers = [];
+    const listeners = [];
     const listen = (event, handler) => {
-      if (event === "loaderror") loadErrorHandlers.push(handler);
+      listeners.push({ event, handler });
       return element;
     };
-    seen.failToLoad = () => {
-      for (const handler of loadErrorHandlers) handler({ elementType: "payment", error: { type: "api_connection_error", message: "Stripe: das Zahlungsfeld lädt nicht" } });
+    const report = (event, details) => {
+      for (const listener of listeners) if (listener.event === event) listener.handler({ elementType: "payment", ...details });
     };
+    seen.failToLoad = () => report("loaderror", { error: { type: "api_connection_error", message: "Stripe: das Zahlungsfeld lädt nicht" } });
     const frame = document.createElement("iframe");
     frame.title = "Stripe";
     frame.src = frameUrl;
     frame.style.width = "100%";
+    addEventListener("message", ({ source, data }) => {
+      if (frame.isConnected && source === frame.contentWindow) report(data.fieldEvent);
+    });
     const element = {
       mount(target) {
         const place = typeof target === "string" ? document.querySelector(target) : target;
@@ -225,6 +230,15 @@ function installStripe({ record, frameUrl, confirmationUrl, sessionUrl, longestN
   };
 }
 
+function reportFocus(lateMs) {
+  const input = document.querySelector("input");
+  for (const type of ["focus", "blur"]) {
+    input.addEventListener(type, () => setTimeout(() => parent.postMessage({ fieldEvent: type }, "*"), lateMs));
+  }
+  addEventListener("focus", () => input.focus());
+}
+const PAYMENT_FIELD = `<!doctype html><title>Stripe</title><style>input { position: fixed; inset: 0; width: 100%; }</style><input aria-label="Kartennummer"><script>(${reportFocus})(${FOCUS_IS_REPORTED_LATE_MS})</script>`;
+
 export function answerAsStripe({ url }, session) {
   const cors = { "Access-Control-Allow-Origin": "*" };
   switch (url) {
@@ -233,7 +247,7 @@ export function answerAsStripe({ url }, session) {
       return { headers: { ...cors, "Content-Type": "text/javascript; charset=utf-8" }, body: `(() => { ${stripeSessionActions}\n${stripeSetupActions}\n(${installStripe})(${JSON.stringify(setup)}); })();` };
     }
     case STRIPE_FRAME:
-      return { headers: { "Content-Type": "text/html; charset=utf-8" }, body: "<!doctype html><title>Stripe</title><p>Payment Element</p>" };
+      return { headers: { "Content-Type": "text/html; charset=utf-8" }, body: PAYMENT_FIELD };
     case STRIPE_SESSION:
       return { headers: { ...cors, "Content-Type": "application/json" }, body: JSON.stringify(session) };
     case STRIPE_CONFIRMATION:
