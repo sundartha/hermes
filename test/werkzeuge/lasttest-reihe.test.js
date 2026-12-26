@@ -2,14 +2,22 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import * as arten from "../../scripts/last/arten.mjs";
-import { artJobs, fahreAblauf, ladeLasttest, NACHTS, VON_HAND, zurueckstellJob, zusammenfassungJob } from "../helpers/lasttest-reihe.js";
+import { artJobs, fahreAblauf, ladeLasttest, NACHTS, reiheNachts, VON_HAND, zurueckstellJob, zusammenfassungJob } from "../helpers/lasttest-reihe.js";
 import { brichtAb, gruppe, workflow } from "../helpers/workflow-ausdruck.js";
 
 const VOLL = ["kurz", "last", "spitze", "stress", "dauer", "ausfall", "aufraeumen", "grenzen"];
+const MIN_JE_STUNDE = 60;
+const MIN_JE_TAG = 1440;
+const VERSPAETETER_START_MIN = 10;
 const NUTZT_GEHEIMNIS_ODER_VARIABLE = /\b(secrets|vars)\b/;
 const ZUGANG_DER_ZUSAMMENFASSUNG = { programm: "scripts/last/reihe-zusammenfassung.mjs", zugaenge: ["secrets.RENDER_API_KEY"] };
 
 const zugaengeImSchritt = (schritt) => ({ programm: schritt.run?.split(" ")[1], zugaenge: JSON.stringify(schritt).match(/\b(secrets|vars)\b[\w.]*/g) });
+
+function minuteDesTages(cron) {
+  const [minute, stunde] = cron.split(" ").map(Number);
+  return stunde * MIN_JE_STUNDE + minute;
+}
 
 const REIHEN = [
   ["nacht", ["kurz", "last"]],
@@ -56,6 +64,26 @@ test("Lasttest: bei einer Reihe läuft der Vergleich nicht mit", async () => {
   const { jobs, arten: gefahren } = await fahreAblauf(VON_HAND("nacht"));
   assert.ok(gefahren.length > 0, "die Reihe läuft");
   assert.ok(!jobs.includes("vergleich"), jobs.join(", "));
+});
+
+test("Lasttest: jede Nacht läuft von selbst die Reihe nacht, stellt Staging danach zurück und fasst zusammen, ohne den Vergleich", async () => {
+  const ablauf = ladeLasttest();
+  const { arten: gefahren, gleichzeitigMoeglich, jobs } = await reiheNachts();
+  assert.deepEqual(gefahren, ["kurz", "last"]);
+  assert.deepEqual(gleichzeitigMoeglich, [], "zwei Arten zugleich auf Staging verfälschen sich gegenseitig");
+  assert.deepEqual(jobs, (await fahreAblauf(VON_HAND("nacht"))).jobs, "nachts laufen dieselben Jobs wie beim Start von nacht von Hand");
+  for (const { name } of [zurueckstellJob(ablauf), zusammenfassungJob(ablauf)]) assert.ok(jobs.includes(name), `${name} fehlt: ${jobs.join(", ")}`);
+  assert.ok(!jobs.includes("vergleich"), jobs.join(", "));
+});
+
+test("Lasttest: die nächtliche Reihe ist auch bei verspätetem Start und ausgeschöpften Fristen fertig, bevor der Nachtlauf von „staging“ beginnt", async () => {
+  const { termin, jobs } = await reiheNachts();
+  const [{ cron: nachtlauf }] = workflow("staging.yml").on.schedule;
+  const fristen = jobs.map((name) => [name, ladeLasttest().jobs[name]["timeout-minutes"]]);
+  for (const [name, frist] of fristen) assert.ok(frist > 0, `der Job ${name} hat eine Frist`);
+  const hoechstensMin = VERSPAETETER_START_MIN + fristen.reduce((summe, [, frist]) => summe + frist, 0);
+  const platzMin = (minuteDesTages(nachtlauf) - minuteDesTages(termin) + MIN_JE_TAG) % MIN_JE_TAG;
+  assert.ok(hoechstensMin <= platzMin, `die Reihe startet „${termin}“ und braucht bis zu ${hoechstensMin} Minuten (${fristen.map((eintrag) => eintrag.join(" ")).join(", ")}, dazu ${VERSPAETETER_START_MIN} Verspätung), bis zum Nachtlauf „${nachtlauf}“ sind es ${platzMin}`);
 });
 
 test("Lasttest: zur Wahl stehen genau der Vergleich, die Reihen nacht und voll und jede Art, die gegen Staging läuft", () => {
