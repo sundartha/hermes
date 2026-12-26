@@ -123,6 +123,10 @@ export async function spieleAbbildEin({ container, datenbank, abbild, signal }) 
   await docker(["exec", container, "psql", ...ziel, "--command", "VACUUM ANALYZE"], { signal });
 }
 
+export function weiseContainernKerneZu(container, { kerne, signal }) {
+  return docker(["update", "--cpuset-cpus", kerne, ...container], { signal });
+}
+
 export async function containerProzess(container) {
   const { stdout } = await docker(["inspect", "--format", "{{.State.Pid}}", container]);
   return stdout.trim();

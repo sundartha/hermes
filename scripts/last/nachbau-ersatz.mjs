@@ -1,5 +1,6 @@
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 
 import { PROTOKOLL_ZEILEN } from "./nachbau-container.mjs";
 import { ersatzEinstellungen } from "./nachbau-einstellungen.mjs";
@@ -34,6 +35,9 @@ export function starteErsatz(hermes) {
     adresse() {
       if (port === undefined) throw new Error("er meldet keinen Port");
       return `http://127.0.0.1:${port}`;
+    },
+    async weiseKerneZu({ kerne, signal }) {
+      await promisify(execFile)("taskset", ["--all-tasks", "--cpu-list", "--pid", kerne, String(prozess.pid)], { signal });
     },
     beende() {
       prozess.kill();

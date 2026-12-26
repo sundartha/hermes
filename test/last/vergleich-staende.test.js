@@ -21,6 +21,7 @@ const ALT = weitererCommit(repo, "alter Stand");
 const NEU = weitererCommit(repo, "neuer Stand");
 git(repo, "update-ref", `refs/remotes/origin/${ZWEIG}`, ALT);
 git(repo, "tag", TAG, NEU);
+git(repo, "update-ref", "--no-deref", "refs/remotes/origin/HEAD", ALT);
 
 const ANGABEN = [
   { fall: "ohne Angaben: Produktion gegen Stand des Laufs", staende: [], alt: ALT, neu: LAUF, fragt: [PRODUKTION_HEALTHZ] },
@@ -28,6 +29,7 @@ const ANGABEN = [
   { fall: "nur mit neu: Produktion gegen diesen Stand", staende: [`--neu=${NEU}`], alt: ALT, neu: NEU, fragt: [PRODUKTION_HEALTHZ] },
   { fall: "mit Zweig und Tag", staende: [`--alt=${ZWEIG}`, `--neu=${TAG}`], alt: ALT, neu: NEU, fragt: [] },
   { fall: "mit langem und kurzem Commit", staende: [`--alt=${ALT}`, `--neu=${NEU.slice(0, KURZ)}`], alt: ALT, neu: NEU, fragt: [] },
+  { fall: "mit HEAD: gemeint ist der ausgecheckte Commit, nicht der Hauptzweig auf GitHub", staende: [`--alt=${ALT}`, "--neu=HEAD"], alt: ALT, neu: LAUF, fragt: [] },
 ];
 
 for (const { fall, staende, alt, neu, fragt } of ANGABEN) {
@@ -44,10 +46,10 @@ for (const { fall, staende, alt, neu, fragt } of ANGABEN) {
   });
 }
 
-async function pruefeEndeVorDemAufbau(t, { staende, produktion, nennt }) {
+async function pruefeEndeVorDemAufbau(t, { staende, produktion, nennt, davor }) {
   const docker = dockerMitschrift();
-  const npm = npmAufBeidenSeiten({ pfad: docker.pfad, commit: "", tut: ":" });
-  const lauf = await vergleiche(t, { repo, staende, produktion, pfad: npm.pfad });
+  const npm = npmAufBeidenSeiten({ pfad: docker.pfad, commit: ALT, tut: PAKET_FEHLT });
+  const lauf = await vergleiche(t, { repo, staende, produktion, pfad: npm.pfad, davor });
   assert.notEqual(lauf.status, 0, lauf.ausgabe);
   for (const [ort, text] of Object.entries({ Zusammenfassung: lauf.zusammenfassung, Protokoll: lauf.ausgabe })) {
     assert.ok(text.split("\n").some((zeile) => nennt.every((muster) => muster.test(zeile))), `${ort} nennt in einem Satz ${nennt.join(" und ")}:\n${text}`);
@@ -70,6 +72,11 @@ for (const { fall, staende, produktion, eingabe } of NICHT_AUFFINDBAR) {
     await pruefeEndeVorDemAufbau(t, { staende, produktion, nennt: [eingabe, NICHT_GEFUNDEN] });
   });
 }
+
+test("Lasttest: der Rechner hat nur 3 Kerne, der Lauf endet vor dem ersten Aufbau und sagt, dass er 4 braucht", { timeout: ZEITGRENZE_MS }, async (t) => {
+  if (process.platform !== "linux") return t.skip("Kerne zuweisen kann nur Linux, das prüft die CI");
+  await pruefeEndeVorDemAufbau(t, { staende: [`--alt=${ALT}`, `--neu=${NEU}`], davor: ["taskset", "--cpu-list", "0-2"], nennt: [/\bKerne?n?\b/, /\b(4|vier)\b/i] });
+});
 
 const PRODUKTION_UNLESBAR = [
   { fall: "ist nicht erreichbar", produktion: "antwortet nicht" },

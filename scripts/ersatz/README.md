@@ -143,6 +143,8 @@ Außer in der Art `grenzen` zählt der Staging-Lastlauf vor der Last den Bestand
 
 Der Ablauf „Lasttest“ (`.github/workflows/lasttest.yml`) vergleicht zwei Stände von Hermes und zeigt den Bericht auf der Seite des Laufs. Ohne Angaben vergleicht er die Produktion mit dem Commit des Laufs. Auf dem eigenen Rechner macht dasselbe `node scripts/last/vergleich.mjs [--alt=<Stand>] [--neu=<Stand>] --ergebnisse <Ordner> [-- <k6-Befehl>]`, mit zwei Aufbauten des Nachbaus nebeneinander.
 
+Bei einem Zweig gilt der gepushte Stand (`origin/<Zweig>`). Noch nicht gepushte Commits misst `--neu=HEAD` oder der Commit selbst. Jede Seite rechnet auf der Hälfte der CPU-Kerne, in der zweiten von drei Runden tauschen die Seiten die Kerne. Der Rechner braucht deshalb mindestens 4 Kerne.
+
 ## Nachbau
 
 `node scripts/last/nachbau.mjs --verzeichnis <Stand> --art vergleich --ergebnis <Datei> [--abbild <Datei>] [--ohne-cpu-grenze] [-- <k6-Befehl>]` misst einen ausgecheckten Stand von Hermes (mit installierten Abhängigkeiten) auf dem eigenen Rechner, ohne Staging. Hermes und Postgres laufen als Container in der Größe der Render-Dienste, dieser Ersatz-Server als Prozess daneben. Lasttreiber und Ersatz kommen immer aus dem Stand, in dem das Programm liegt. Es braucht Linux mit Docker und cgroup v2.
