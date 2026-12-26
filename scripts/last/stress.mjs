@@ -13,6 +13,7 @@ const STUFEN = Object.freeze([STUFE_KLEIN, STUFE_ZWEITE, ...GROSSE_STUFEN]);
 const K6_OHNE_WERT = "k6_meldet_keinen_wert";
 const STUFENART_UEBERLAST = "ueberlast";
 const STUFENART_ERHOLUNG = "erholung";
+const GRUND_OHNE_ENDSTATUS = "anrufe_ohne_endstatus";
 const STUFENART_TEXT = Object.freeze({ [STUFENART_UEBERLAST]: "Überlast", [STUFENART_ERHOLUNG]: "Erholung" });
 
 function hoechsterAnteilVonHermes(routen, wartezeiten) {
@@ -58,8 +59,30 @@ async function messeErholung(umgebung) {
   return {
     ergebnis: stufe.ergebnis,
     punkt: { ...stufe.punkt, ...endwerte, stufenart: STUFENART_ERHOLUNG },
-    erholung: { erholt: gruende.length === 0, gruende },
+    gruende,
   };
+}
+
+async function zaehleErledigte({ fuehreAus, k6Befehl, konfiguration }, nachschau) {
+  try {
+    const { nachschauErledigt } = await fuehreAus(k6Befehl, { ...konfiguration, nachschau });
+    return nachschauErledigt;
+  } catch (fehler) {
+    process.stderr.write(`Nachschau gescheitert, alle offenen Anrufe zählen als ohne Endstatus: ${fehler.message}\n`);
+    return 0;
+  }
+}
+
+async function zaehleOhneEndstatus(umgebung, anrufe) {
+  const offene = anrufe.filter((beleg) => beleg.status === null);
+  if (offene.length === 0) return 0;
+  const nachschau = offene.map(({ kunde, beginn, angenommen }) => ({ kunde, beginn, angenommen }));
+  return offene.length - (await zaehleErledigte(umgebung, nachschau));
+}
+
+function urteileUeberErholung(gruendeDerStufe, anrufeOhneEndstatus) {
+  const gruende = anrufeOhneEndstatus > 0 ? [...gruendeDerStufe, GRUND_OHNE_ENDSTATUS] : gruendeDerStufe;
+  return { erholt: gruende.length === 0, gruende, anrufeOhneEndstatus };
 }
 
 function urteileUeberLauf(ersteStufe, erholung) {
@@ -91,8 +114,14 @@ export async function laufeStufen(optionen) {
   const umgebung = { ...optionen, fuehreAus: mitFortlaufendemBestand(optionen.fuehreAus) };
   const { stufen, engpass, gehalten } = await steigereBisZumRiss(umgebung);
   const ueberlastRate = STUFEN[stufen.length] ?? STUFE_ENDE;
-  const { ergebnis: unterUeberlast, punkt } = await messeStufe({ ...umgebung, rate: ueberlastRate, nummer: stufen.length });
-  const { erholung, ...letzteStufe } = await messeErholung({ ...umgebung, nummer: stufen.length + 1 });
+  const { ergebnis: unterUeberlast, punkt } = await messeStufe({
+    ...umgebung,
+    konfiguration: { ...umgebung.konfiguration, belege: true },
+    rate: ueberlastRate,
+    nummer: stufen.length,
+  });
+  const { gruende, ...letzteStufe } = await messeErholung({ ...umgebung, nummer: stufen.length + 1 });
+  const erholung = urteileUeberErholung(gruende, await zaehleOhneEndstatus(umgebung, unterUeberlast.anrufe));
   const alle = [...stufen, { ergebnis: unterUeberlast, punkt: { ...punkt, stufenart: STUFENART_UEBERLAST } }, letzteStufe];
   return {
     ergebnis: { ...stufen[0].ergebnis, ...gueltigkeitAllerStufen(alle) },
@@ -140,6 +169,7 @@ export function fasseZusammen(lauf) {
     ...beschreibeGrenze(lauf),
     `Höchste Stufe ohne Engpass: ${hoechsteStufeOhneEngpass ?? "keine"}`,
     beschreibeUeberlast(ueberlast),
+    `Anrufe der Überlaststufe ohne Endstatus: ${erholung.anrufeOhneEndstatus}`,
     erholung.erholt ? "Erholt: ja" : `Erholt: nein (${erholung.gruende.join(", ")})`,
   ].join("\n\n");
 }

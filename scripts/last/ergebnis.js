@@ -22,6 +22,8 @@ const BELEG_FELDER = Object.freeze({
   result_reason: als.text,
   objective_achieved: als.wahrheit,
   zusammenfassung: als.wahrheit,
+  kunde: als.text,
+  angenommen: als.wahrheit,
 });
 const GRENZ_FELDER = Object.freeze({
   gruppe: als.text,
@@ -148,6 +150,10 @@ export function zaehleKundenwege(daten) {
     bestandskunden: messwert(daten, "kundenwege_bestandskunden", "count") ?? 0,
     neukunden: messwert(daten, "kundenwege_neukunden", "count") ?? 0,
   };
+}
+
+export function zaehleNachschau(daten) {
+  return { nachschauErledigt: messwert(daten, "nachschau_erledigt", "count") ?? 0 };
 }
 
 export function baueErgebnis(daten, liste = CI_ROUTEN, wartezeiten = "aus") {

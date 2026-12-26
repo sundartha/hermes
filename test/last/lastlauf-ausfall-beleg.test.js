@@ -12,6 +12,7 @@ import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { gestellterBestand } from "./bestand-welt.js";
 import { baueErsatz } from "./ersatz-attrappe.js";
 import { baueWelt, COMMIT, UMGEBUNG } from "./render-neustart-welt.js";
+import { UNKLARE_STARTMELDUNGEN } from "./unklare-startmeldungen.js";
 
 const K6_ATTRAPPE = fileURLToPath(new URL("./k6-attrappe-kundenweg.mjs", import.meta.url));
 const ERSATZ = "https://ersatz-last.example.invalid";
@@ -139,7 +140,8 @@ test("Lastlauf ausfall: das Ergebnis nennt jeden Anruf mit Richtung, Zeiten des 
     const { richtung, beginn } = wahrerAnruf(lauf, kunde);
     return { kennung: kunde, richtung, beginn, ende: beginn + GESPRAECH_MS, status: "completed", ...(eigene[kunde] ?? erledigt), zusammenfassung: true };
   });
-  assert.deepEqual(belege(lauf), erwartet, "die Kennung ist die Nummer des Kunden im Lauf");
+  const genannt = belege(lauf).map((beleg, stelle) => Object.fromEntries(Object.keys(erwartet[stelle] ?? {}).map((feld) => [feld, beleg[feld]])));
+  assert.deepEqual(genannt, erwartet, "die Kennung ist die Nummer des Kunden im Lauf");
   assert.deepEqual(anrufGruende(lauf), []);
 });
 
@@ -180,17 +182,18 @@ for (const [richtung, kunde] of RICHTUNGEN) {
 }
 
 const VERLORENE_ANTWORTEN = [
-  ["ausgehender", AUSGEHEND, "mit 502 beantwortet wird", "gateway"],
-  ["ausgehender", AUSGEHEND, "wegen abgerissener Verbindung keine Antwort bekommt", "verbindungWeg"],
-  ["ausgehender", AUSGEHEND, "mit 200 ohne Inhalt beantwortet wird", "leer"],
-  ["ausgehender", AUSGEHEND, "mit 200 und abgeschnittenem Inhalt beantwortet wird", "abgeschnitten"],
-  ["eingehender", EINGEHEND, "mit 502 beantwortet wird", "gateway"],
-  ["eingehender", EINGEHEND, "wegen abgerissener Verbindung keine Antwort bekommt", "verbindungWeg"],
+  ["ausgehender", AUSGEHEND, "mit 502 beantwortet wird", { startAntwort: "gateway" }],
+  ["ausgehender", AUSGEHEND, "wegen abgerissener Verbindung keine Antwort bekommt", { startAntwort: "verbindungWeg" }],
+  ["ausgehender", AUSGEHEND, "mit 200 ohne Inhalt beantwortet wird", { startAntwort: "leer" }],
+  ["ausgehender", AUSGEHEND, "mit 200 und abgeschnittenem Inhalt beantwortet wird", { startAntwort: "abgeschnitten" }],
+  ["ausgehender", AUSGEHEND, "laut Hermes nicht rechtzeitig bestaetigt wurde", { startFehlertext: UNKLARE_STARTMELDUNGEN.nichtBestaetigt }],
+  ["eingehender", EINGEHEND, "mit 502 beantwortet wird", { startAntwort: "gateway" }],
+  ["eingehender", EINGEHEND, "wegen abgerissener Verbindung keine Antwort bekommt", { startAntwort: "verbindungWeg" }],
 ];
 
-for (const [richtung, kunde, name, startAntwort] of VERLORENE_ANTWORTEN) {
+for (const [richtung, kunde, name, fall] of VERLORENE_ANTWORTEN) {
   test(`Lastlauf ausfall: ein ${richtung} Anruf, dessen Start ${name}, steht ohne Ende im Ergebnis und der Lauf ist rot mit anruf_haengt`, async (t) => {
-    const lauf = await laufe(t, { faelle: { [kunde]: { startAntwort } } });
+    const lauf = await laufe(t, { faelle: { [kunde]: fall } });
     const { ausgeloest, beginn: angenommen, richtung: wahreRichtung } = wahrerAnruf(lauf, kunde);
     const beleg = belegVon(lauf, kunde);
     assert.ok(beleg, "der Anruf laeuft, fehlt aber im Ergebnis, weil die Antwort auf seinen Start verloren ging");
