@@ -10,11 +10,13 @@ import { ELEVENLABS_AUFLEGEN_SCHLUESSEL, TELNYX_AUFLEGEN_SCHLUESSEL } from "../g
 import { CONVERSATION_DONE_WITH_ANALYSIS, CONVERSATION_IN_PROGRESS } from "../fixtures/elevenlabs-conversations.js";
 import { starteGelingendesZusammenfassungsModell } from "../helpers/zusammenfassungs-modell.js";
 import { starteAttrappe } from "./attrappen-server.js";
+import { auflegewunschSpeichernScheitert, endeSchreibenScheitert } from "./datenbank-stoerung.js";
 
 const ZEITGRENZE_MS = 120_000;
 const GRENZE = { timeout: ZEITGRENZE_MS };
 const HTTP_OK = 200;
 const HTTP_NICHT_VERARBEITBAR = 422;
+const HTTP_SERVER_FEHLER = 500;
 const HTTP_NICHT_ERREICHBAR = 503;
 const AUDIO_BYTES = 200_000;
 const MS_JE_MINUTE = 60_000;
@@ -37,6 +39,7 @@ const LAEUFT_SEIT_S = 90;
 
 const SCHON_BEENDET = Object.freeze({ status: HTTP_NICHT_VERARBEITBAR, code: "90018" });
 const ANGENOMMEN = Object.freeze({ status: HTTP_OK });
+const SCHEITERT = Object.freeze({ status: HTTP_SERVER_FEHLER, code: "10007" });
 
 const BETREIBER = seedCall().tenantId;
 
@@ -630,3 +633,50 @@ test("9011 Aufgelegt: beendet Hermes ein verbundenes Gespraech nach einer Stoeru
   await verstrichen(2 * ERGEBNIS_ABSTAND_MS + STILLE_MS);
   assert.deepEqual(await fuerDenKunden(callId), erwartet, "die spaete Zustellung aendert nichts mehr");
 });
+
+const auflegeBefehle = (leitung) => befehleFuer(telnyx.auflegen, leitung).length;
+
+test("9012: legt der Angerufene auf und lassen sich weder das Ende noch der Auflegewunsch speichern und scheitert der Befehl an die Leitung zu ElevenLabs, legt Hermes sie ohne Ereignis von aussen erneut auf, sobald es das Ende nachgeholt hat", GRENZE, async (t) => {
+  const callId = await verbundenerVorspannAnruf(t);
+  telnyx.antworten.set(elVon(callId), () => SCHEITERT);
+  const ende = await endeSchreibenScheitert(umgebung.srv.sql, callId);
+  const wunsch = await auflegewunschSpeichernScheitert(umgebung.srv.sql, elVon(callId));
+
+  assert.equal((await sende(callId, "call.hangup")).status, HTTP_NICHT_ERREICHBAR);
+  await umgebung.srv.warteBis(t, () => auflegeBefehle(elVon(callId)) >= 1, [umgebung.attrappe.ereignisse]);
+  assert.ok((await ende.versuche()) >= 1, "Vorbedingung: Hermes konnte das Ende nicht speichern");
+  assert.ok((await wunsch.versuche()) >= 1, "Vorbedingung: Hermes konnte den Auflegewunsch nicht speichern");
+  await verstrichen(STILLE_MS);
+  assert.equal((await anrufende(callId)).status, "active", "Vorbedingung: waehrend der Stoerung ist das Ende nicht gespeichert");
+  const vorher = auflegeBefehle(elVon(callId));
+
+  await wunsch.beheben();
+  await ende.beheben();
+  assert.notEqual((await nichtMehrAktiv(callId)).status, "active", "Vorbedingung: Hermes holt das Ende ohne erneute Zustellung nach");
+  await warteHoechstens(ENDE_SPAETESTENS_MS, () => auflegeBefehle(elVon(callId)) > vorher);
+  telnyx.antworten.set(elVon(callId), () => SCHON_BEENDET);
+  assert.ok(auflegeBefehle(elVon(callId)) > vorher, `nach dem nachgeholten Ende bekommt die noch offene Leitung zu ElevenLabs erneut einen Auflegebefehl; vorher ${vorher}, danach ${auflegeBefehle(elVon(callId))}`);
+  assert.equal(auflegeBefehle(calleeVon(callId)), 0, "die Leitung des Angerufenen ist schon beendet und bekommt keinen Befehl");
+});
+
+const WER_LEGT_AUF = [
+  { wer: "der Angerufene", gemeldet: calleeVon, andere: elVon },
+  { wer: "ElevenLabs", gemeldet: elVon, andere: calleeVon },
+];
+
+for (const { wer, gemeldet, andere } of WER_LEGT_AUF) {
+  test(`9012: legt ${wer} ein verbundenes Gespraech auf, bekommt nur die andere Leitung einen Auflegebefehl, und zwar genau einen`, GRENZE, async (t) => {
+    const callId = await verbundenerVorspannAnruf(t);
+    telnyx.antworten.set(andere(callId), () => SCHON_BEENDET);
+    assert.equal((await sende(callId, "call.hangup", gemeldet(callId))).status, HTTP_OK);
+    assert.notEqual((await nichtMehrAktiv(callId)).status, "active");
+    await umgebung.srv.warteBis(t, () => auflegeBefehle(andere(callId)) >= 1, [umgebung.attrappe.ereignisse]);
+
+    await verstrichen(ERNEUT_MS + STILLE_MS);
+    assert.deepEqual(
+      { gemeldet: auflegeBefehle(gemeldet(callId)), andere: auflegeBefehle(andere(callId)) },
+      { gemeldet: 0, andere: 1 },
+      "die Leitung, deren Ende Telnyx gemeldet hat, wird nicht noch einmal aufgelegt, die andere genau einmal",
+    );
+  });
+}
