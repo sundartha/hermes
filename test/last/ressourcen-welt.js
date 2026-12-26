@@ -7,6 +7,7 @@ import { baueErsatz } from "./ersatz-attrappe.js";
 import { COMMIT, ERSATZ, messwertAntwort, METRIK_ADRESSE, UMGEBUNG } from "./staging-zugaenge.js";
 
 const JETZT_MS = 1_800_000_000_000;
+const MS_JE_SEKUNDE = 1000;
 const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
 export const TAKT_MS = 10_000;
@@ -48,9 +49,10 @@ function stelleRechner() {
 export const takte = (...lasten) => lasten.map((lastProzent) => ({ ms: TAKT_MS, lastProzent }));
 const DREI_TAKTE = takte(RUHIGE_LAST, RUHIGE_LAST, RUHIGE_LAST);
 
-function welt(t, { art = "kurz", status = () => ({}), abschnitte = DREI_TAKTE, k6 = () => GRUEN, oeffneDatenbank, waehrend = () => {}, beruhigt = ruhe }) {
+function welt(t, { art = "kurz", status = () => ({}), abschnitte = DREI_TAKTE, k6 = () => GRUEN, metrik = () => messwertAntwort(), dauerMs = 0, oeffneDatenbank, waehrend = () => {}, beruhigt = ruhe }) {
   t.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
   const rechner = stelleRechner();
+  const jetztMs = () => (stand.phase === "ende" ? JETZT_MS + dauerMs : JETZT_MS);
   const stand = { phase: "vorab", takt: 0, rate: undefined, k6Starts: 0 };
   const ersatz = baueErsatz({
     status: async (koerper) => {
@@ -61,14 +63,14 @@ function welt(t, { art = "kurz", status = () => ({}), abschnitte = DREI_TAKTE, k
   const wege = {
     [`${STAGING_ADRESSE}/healthz`]: () => json({ ok: true, commit: COMMIT }),
     [`${STAGING_ADRESSE}/intern/status`]: () => new Response("{}", { status: HTTP_OK, headers: { "x-hermes-anrufe": "attrappe" } }),
-    [`${METRIK_ADRESSE}/api/v1/query`]: () => messwertAntwort(),
     [`${STAGING_ADRESSE}/auth/login`]: () => new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?state=s` } }),
   };
   const notiere = (schritt) => {
     if (schritt === "gezählt") stand.phase = "anfang";
   };
   const abfrage = async (adresse, optionen) => {
-    const { origin, pathname } = new URL(adresse);
+    const { origin, pathname, searchParams } = new URL(adresse);
+    if (origin === METRIK_ADRESSE) return stand.phase === "vorab" ? messwertAntwort() : metrik(searchParams.get("query"), { jetztS: jetztMs() / MS_JE_SEKUNDE });
     if (origin === ERSATZ) return ersatz.abfrage(adresse, optionen);
     return wege[`${origin}${pathname}`]();
   };
@@ -85,7 +87,7 @@ function welt(t, { art = "kurz", status = () => ({}), abschnitte = DREI_TAKTE, k
     stand.phase = "ende";
     return k6(stand);
   };
-  return { umgebung: { ...UMGEBUNG, ART: art }, abfrage, oeffneDatenbank: oeffneDatenbank ?? gestellterBestand({ notiere }), fuehreAus, k6Befehl: ["k6"], jetztMs: () => JETZT_MS, kerne: rechner.lies };
+  return { umgebung: { ...UMGEBUNG, ART: art }, abfrage, oeffneDatenbank: oeffneDatenbank ?? gestellterBestand({ notiere }), fuehreAus, k6Befehl: ["k6"], jetztMs, kerne: rechner.lies };
 }
 
 export function melde(lauf) {
@@ -125,10 +127,10 @@ export function ressourcenTabelle(zusammenfassung) {
   const reihen = danach.slice(0, ende < 0 ? undefined : ende).map(zellen);
   for (const reihe of reihen) assert.ok(reihe.length === 4 && reihe.every((zelle) => zelle !== ""), `jede Zelle ist gefuellt, war: ${reihe.join(" | ")}`);
   const zeile = (name) => {
-    const [, auslastung, stau, fehler] = reihen.find(([ressource]) => ressource.includes(name)) ?? assert.fail(`keine Zeile fuer ${name} in:\n${zusammenfassung}`);
+    const [, auslastung, stau, fehler] = reihen.find(([ressource]) => ressource === name) ?? assert.fail(`keine Zeile fuer ${name} in:\n${zusammenfassung}`);
     return { auslastung, stau, fehler };
   };
-  return { ueberschrift: zeilen.slice(0, kopf).findLast((text) => text.startsWith("#")), datenbank: () => zeile("Datenbank"), ersatz: zeile("Ersatz-Server"), lasttreiber: zeile("Lasttreiber") };
+  return { ueberschrift: zeilen.slice(0, kopf).findLast((text) => text.startsWith("#")), server: () => zeile("Server"), leitungsplaetze: () => zeile("Leitungsplätze"), datenbank: () => zeile("Datenbank"), ersatz: zeile("Ersatz-Server"), lasttreiber: zeile("Lasttreiber") };
 }
 
 export const nenntZahl = (text, zahl) => assert.match(text, new RegExp(`(?<![\\d.,])${zahl}(?![\\d]|[.,]\\d)`));
