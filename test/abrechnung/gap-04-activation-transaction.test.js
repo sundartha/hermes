@@ -17,14 +17,14 @@ function fakeAccounts() {
   return { calls, setStatus: async (t, st) => calls.setStatus.push([t, st]) };
 }
 
-test("Ein fehlgeschlagenes Nummern-Provisioning (global_cap) aktiviert den Tenant nicht (GAP-04, gefixt in P4)", async (t) => {
+test("Ein fehlgeschlagenes Nummern-Provisioning (tenant_cap) aktiviert den Tenant nicht (GAP-04, gefixt in P4)", async (t) => {
   const store = await speicherMitKunde("t_gap04", "starter");
   const accounts = fakeAccounts();
 
   const antwort = await bezahltMitTarif(t, {
     store,
     accounts,
-    provision: async () => ({ ok: false, fehler: "global_cap" }),
+    provision: async () => ({ ok: false, fehler: "tenant_cap" }),
     tenant: "t_gap04",
   });
 

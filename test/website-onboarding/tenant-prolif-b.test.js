@@ -318,7 +318,6 @@ test("[NIE1] vollstaendige, sonst gueltige Onboard-Anfrage eines gemergten Zweit
 });
 
 const HTTP_BAD_REQUEST = 400;
-const HTTP_TOO_MANY_REQUESTS = 429;
 const HTTP_SERVICE_UNAVAILABLE = 503;
 const KENNUNG = /^[a-z0-9_]+$/;
 
@@ -342,12 +341,6 @@ const ONBOARD_FEHLERTABELLE = [
     "tenant_cap",
   ],
   [
-    "Plattformdecke erreicht",
-    { body: { tenantId: "t_tabelle_voll" }, nummern: { maxNumbers: 0 } },
-    HTTP_TOO_MANY_REQUESTS,
-    "global_cap",
-  ],
-  [
     "Warteschlange nimmt den Kauf nicht auf",
     { body: { tenantId: "t_tabelle_schlange" }, warteschlangeKaputt: true },
     HTTP_SERVICE_UNAVAILABLE,
@@ -358,7 +351,6 @@ const ONBOARD_FEHLERTABELLE = [
 const WIEDERHOLUNG_FEHLERTABELLE = [
   ["already_provisioned", HTTP_CONFLICT, "already_provisioned"],
   ["tenant_cap", HTTP_CONFLICT, "tenant_cap"],
-  ["global_cap", HTTP_TOO_MANY_REQUESTS, "global_cap"],
   ["persist_error", HTTP_SERVICE_UNAVAILABLE, "persist_error"],
   ["grund_den_niemand_kennt", HTTP_BAD_REQUEST, "grund_den_niemand_kennt"],
   ["Grund mit Leerzeichen", HTTP_BAD_REQUEST, "retry_rejected"],

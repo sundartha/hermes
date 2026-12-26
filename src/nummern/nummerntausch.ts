@@ -16,7 +16,6 @@ interface NummernBereich {
   ersatzAnfordern: (eingabe: {
     tenantId: string;
     oldNumberId: string;
-    maxNumbers: number;
     lauf: string;
   }) => Promise<Anspruch>;
   registrierungEintragen: (eingabe: {
@@ -38,7 +37,7 @@ type SipRegistrar = NonNullable<ProvisionDeps["sipRegistrar"]>;
 type NummernPort = ReturnType<typeof elevenlabsNummern>;
 type Konfiguration = Parameters<NummernPort["sipRegistrarWennAktiv"]>[0] &
   Parameters<NummernPort["inboundTrunkSchreiberWennErlaubt"]>[0] & {
-    provisioning: { maxNumbers: number; provisioningEnabled: boolean };
+    provisioning: { provisioningEnabled: boolean };
   };
 type ProvisionDeps = Parameters<typeof provisionNumber>[1];
 type FreigabeDeps = Parameters<typeof performNumberRelease>[0];
@@ -86,11 +85,10 @@ function logge(logger: Logger, { tenantId, alt, neu, ergebnis }: Eintrag): void 
   );
 }
 
-async function fordereErsatzAn({ bereiche, config }: Kontext, alt: Alt, lauf: string): Promise<Anspruch> {
+async function fordereErsatzAn({ bereiche }: Kontext, alt: Alt, lauf: string): Promise<Anspruch> {
   return bereiche.nummern.ersatzAnfordern({
     tenantId: alt.tenantId,
     oldNumberId: alt.id,
-    maxNumbers: config.provisioning.maxNumbers,
     lauf,
   });
 }

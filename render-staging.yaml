@@ -239,7 +239,6 @@ services:
       #   ELEVENLABS_API_BASE
       #   ELEVENLABS_API_KEY
       #   EXA_API_KEY
-      #   MAX_NUMBERS
       #   METRIKEN_OTLP_BENUTZER
       #   METRIKEN_OTLP_TOKEN
       #   METRIKEN_OTLP_URL

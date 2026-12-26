@@ -18,14 +18,14 @@ const vergibt = (zustand) => {
 };
 const ablehnung = (grund) => () => ({ ok: false, fehler: grund });
 
-async function ausloesen(vergabe, { inDatenbank = null, provisioningEnabled = false, maxNumbers = 5 } = {}) {
+async function ausloesen(vergabe, { inDatenbank = null, provisioningEnabled = false } = {}) {
   const { store, db } = await makePgTestStore();
   await legeMandantAn(store, MANDANT);
   await db.query(SETZEN, [MANDANT, inDatenbank]);
   const spur = { audit: [], eingereiht: [] };
   const orchestrator = makeProvisioningOrchestrator({
     store,
-    config: withConfigNamespaces({ ...OHNE_EL_ZUGANG, paymentEnabled: false, provisioningEnabled, maxNumbers, maxNumbersPerTenant: 1 }),
+    config: withConfigNamespaces({ ...OHNE_EL_ZUGANG, paymentEnabled: false, provisioningEnabled, maxNumbers: 5, maxNumbersPerTenant: 1 }),
     queue: { enqueue: async (auftrag) => spur.eingereiht.push(auftrag), drain: async () => {} },
     billing: {},
     metering: {},
@@ -44,14 +44,6 @@ async function ausloesen(vergabe, { inDatenbank = null, provisioningEnabled = fa
   spur.vermerk = rows[0].grund;
   return spur;
 }
-
-test("Ist die Plattformgrenze erreicht, nennt die Antwort den Grund und der Vermerk wird gespeichert", async () => {
-  const spur = await ausloesen(vergibt, { maxNumbers: 0 });
-
-  assert.deepEqual(spur.ergebnis, { ok: false, fehler: "global_cap" });
-  assert.equal(spur.vermerk, "global_cap");
-  assert.deepEqual(spur.audit, [["webhook_provision_skipped", `tenant=${MANDANT} grund=global_cap`]]);
-});
 
 test("Lehnt die Vergabe einen Mandanten ohne Abo ab, wird nichts gespeichert und nichts gekauft", async () => {
   const spur = await ausloesen(ablehnung("tenant_inactive"));
