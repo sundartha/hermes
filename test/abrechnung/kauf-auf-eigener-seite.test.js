@@ -22,6 +22,7 @@ import {
   stripeNichtErreichbar,
   stripeStoerung,
 } from "../helpers/eigene-kasse.js";
+import { LAENDER_MIT_EIGENER_NUMMER } from "../helpers/laender-mit-eigener-nummer.js";
 
 const FASSUNG_MUSTER = /^[0-9a-f]{16}$/;
 const EIN_TAG_S = 86_400;
@@ -43,19 +44,20 @@ function einzigeAngelegte(stripe) {
 
 for (const [plan, tarifpreis] of Object.entries(PREIS)) {
   for (const sprache of ["de", "en"]) {
-    test(`Kunde ohne Abo öffnet ${plan} auf unserer Seite (${sprache}): er bekommt client_secret, Schlüssel, seine E-Mail und den Zustimmungstext, die Sitzung hat Tarif und Einrichtung`, async () => {
+    test(`Kunde ohne Abo öffnet ${plan} auf unserer Seite (${sprache}): er bekommt client_secret, Schlüssel, seine E-Mail, die Länder mit eigener Landesnummer und den Zustimmungstext, die Sitzung hat Tarif und Einrichtung`, async () => {
       await mitHermes("ohne_abo", async (hermes, stripe) => {
         const antwort = await oeffne(hermes, plan, { sprache });
 
         assert.equal(antwort.status, 200, antwort.roh);
         const felder = einzigeAngelegte(stripe);
-        const { zustimmung, ...rest } = antwort.koerper;
+        const { zustimmung, nummernlaender, ...rest } = antwort.koerper;
         assert.deepEqual(rest, {
           kasse: stripe.ersteSitzung().id,
           clientSecret: stripe.ersteSitzung().client_secret,
           publishableKey: VEROEFFENTLICHBARER_SCHLUESSEL,
           email: EMAIL,
         });
+        assert.deepEqual(nummernlaender?.toSorted(), LAENDER_MIT_EIGENER_NUMMER, "er erfährt vor dem Bezahlen genau die Länder, in denen Hermes eine eigene Landesnummer kauft");
         assert.ok(zustimmung?.text?.startsWith(WIDERRUF_ANFANG[sprache]), `Widerrufs-Wortlaut (${sprache}), ist aber ${JSON.stringify(zustimmung)}`);
         assert.match(zustimmung.fassung, FASSUNG_MUSTER, "der Wortlaut kommt mit seiner Fassung");
         assert.equal(felder.get("ui_mode"), "elements", "die Zahlungsfelder kommen auf unsere Seite, nicht auf die Bezahlseite von Stripe");
