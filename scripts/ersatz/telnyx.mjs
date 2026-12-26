@@ -67,10 +67,20 @@ function zeigeSchluessel(antwort, oeffentlich) {
   antwort.end(oeffentlich);
 }
 
+const beendetTexml = (formular) => formular.Status === "completed";
+
+const istAuflegebefehl = ({ methode, pfad, roh }) =>
+  methode === "POST" && (AUFLEGEN.test(pfad) || (TEXML_MUSTER.test(pfad) && beendetTexml(Object.fromEntries(new URLSearchParams(roh)))));
+
+function erfindeFehler(gescheitertesAuflegen, anfrage, antwort) {
+  if (istAuflegebefehl(anfrage)) gescheitertesAuflegen.zaehle();
+  return antworteJson(antwort, HTTP_FEHLER, { errors: [{ code: "ersatz", title: "Ersatz: erfundener Fehler" }] });
+}
+
 function aktualisiereTexml(eingehend, { konto, sid, roh }, antwort) {
   const formular = Object.fromEntries(new URLSearchParams(roh));
   eingehend.aktualisiere(sid, formular);
-  return antworteJson(antwort, HTTP_OK, { account_sid: konto, sid, status: formular.Status === "completed" ? "completed" : "in-progress" });
+  return antworteJson(antwort, HTTP_OK, { account_sid: konto, sid, status: beendetTexml(formular) ? "completed" : "in-progress" });
 }
 
 const texmlZeit = (ms) => new Date(ms).toUTCString().replace("GMT", "+0000");
@@ -215,7 +225,7 @@ function beantworteAuflegen({ anrufe, legeAuf }, kennung, antwort) {
   return antworteJson(antwort, HTTP_OK, { data: { result: "ok" } });
 }
 
-export function erzeugeTelnyx(umgebung, { elevenlabs, werte }) {
+export function erzeugeTelnyx(umgebung, { elevenlabs, werte, gescheitertesAuflegen }) {
   const privat = privaterSchluessel(umgebung.ERSATZ_TELNYX_SCHLUESSEL);
   const oeffentlich = oeffentlichBase64(privat);
   const hermes = (umgebung.HERMES_ADRESSE ?? "").replace(/\/+$/, "");
@@ -305,7 +315,7 @@ export function erzeugeTelnyx(umgebung, { elevenlabs, werte }) {
 
   return {
     name: "telnyx",
-    fehler: (antwort) => antworteJson(antwort, HTTP_FEHLER, { errors: [{ code: "ersatz", title: "Ersatz: erfundener Fehler" }] }),
+    fehler: (antwort, anfrage) => erfindeFehler(gescheitertesAuflegen, anfrage, antwort),
     zugang: (methode, pfad) => (pfad.startsWith("/v2/") || pfad === EINGEHEND_PFAD ? "bearer" : null),
     wege: eigeneWege.concat(nummern.wege),
     behandle({ methode, pfad, anfrage, roh, antwort, nichtUmgesetzt }) {
