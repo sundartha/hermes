@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { abfragenWaehrend, zaehlend } from "../gemeinsam/abfragen-zaehlen.js";
+import { abfragenWaehrend, mitAbfrage, zaehlend } from "../gemeinsam/abfragen-zaehlen.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
@@ -20,7 +20,7 @@ const PERIODENANFANG = Date.UTC(2026, 0, 1) / 1000;
 const PERIODENENDE = Date.UTC(2099, 0, 31) / 1000;
 const IN_DER_PERIODE = "2026-01-02T00:00:00.000Z";
 const GEBUCHTE_MINUTEN = 10;
-const HOECHSTENS_ANWEISUNGEN = 36;
+const HOECHSTENS_ANWEISUNGEN = 33;
 
 const STARTER = Object.freeze({
   subscriptionId: "sub_kontostand",
@@ -36,13 +36,6 @@ const MINUTEN_SQL =
   "INSERT INTO usage_event (id, tenant_id, call_id, kind, quantity, cost_cents, occurred_at) VALUES ('ue_kontostand', $1, NULL, $2, $3, 0, $4)";
 const TARIF_WECHSELN_SQL =
   "UPDATE tenant SET stripe_plan_slug = CASE stripe_plan_slug WHEN 'starter' THEN 'business' ELSE 'starter' END WHERE id = $1";
-
-function mitAbfrage(runner, abfrage) {
-  return {
-    withClient: (arbeit) =>
-      runner.withClient((client) => arbeit({ ...client, query: (sql, werte) => abfrage(client, sql, werte) })),
-  };
-}
 
 async function kontostand(t, { abo = STARTER, nummer = true, sql = [], speicherLaeufer = (runner) => runner } = {}) {
   const { store: aufbau, db, runner } = await makePgTestStore();
