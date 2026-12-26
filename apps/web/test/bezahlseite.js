@@ -38,6 +38,11 @@ const CHROME = findChrome();
 export const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 export const BUY = Object.freeze({ de: "Zahlungspflichtig abonnieren", en: "Subscribe with obligation to pay" });
 
+export const OTHERS_GET_US_NUMBER = Object.freeze({
+  de: /(?:alle anderen|alle übrigen|sonst)[^.]*US-Nummer/i,
+  en: /(?:everyone else|all others|otherwise)[^.]*US number/i,
+});
+
 export const HTTP = Object.freeze({ ok: 200, badRequest: 400, unauthorized: 401, paymentRequired: 402, forbidden: 403, notFound: 404, conflict: 409, tooMany: 429, serverError: 500, badGateway: 502, unavailable: 503 });
 
 const LABELS = {
@@ -56,8 +61,8 @@ export const sessionOf = ({ month, setup, today }, tax) => stripeSession([monthI
 export const json = (status, body) => ({ status, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 export const ANONYMOUS = json(HTTP.unauthorized, { error: "unauthorized" });
 export const WITHOUT_SUBSCRIPTION = json(HTTP.ok, { subscription: null, paymentMethod: null, invoices: [], publishableKey: PUBLISHABLE_KEY });
-export const checkoutReady = (email = null, { kasse = KASSE, zustimmung = CONSENT } = {}) =>
-  json(HTTP.ok, { kasse, clientSecret: `${kasse}_secret_attrappe`, publishableKey: PUBLISHABLE_KEY, email, zustimmung });
+export const checkoutReady = (email = null, { kasse = KASSE, zustimmung = CONSENT, nummernlaender = ["US", "CA"] } = {}) =>
+  json(HTTP.ok, { kasse, clientSecret: `${kasse}_secret_attrappe`, publishableKey: PUBLISHABLE_KEY, email, zustimmung, nummernlaender });
 const PERIOD_END = 1_800_000_000;
 export const PERIOD_END_DAY = Object.freeze({ de: "15. Januar", en: "January 15" });
 export const runningSubscription = ({ paymentMethod = { id: "pm_bisher", type: "card", last4: "4242" }, invoices = [], publishableKey = PUBLISHABLE_KEY, ...subscription } = {}) =>
