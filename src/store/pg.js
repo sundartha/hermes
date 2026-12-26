@@ -822,8 +822,7 @@ function verwaltungMethoden({ wache, schreibvorgaenge, runner, anrufe, anrufExpo
       });
     },
     zaehleAnrufeSeit: (tenantId, seitIso) => anrufExport.zaehleSeit(tenantId, seitIso),
-    async exportTenantDataGelesen(tenantId, { anrufe, bericht } = {}) {
-      if (bericht) return { calls: await anrufExport.berichte() };
+    async exportTenantDataGelesen(tenantId, { anrufe } = {}) {
       const { calls, actionItems } = anrufe ? await anrufExport.neueste(tenantId, anrufe) : await anrufExport.lies(tenantId);
       const notifications = await posteingang.meldungenLesen(tenantId);
       const callIds = new Set(calls.map((call) => call.id));
