@@ -10,7 +10,8 @@ import { bestandAnzahl } from "./kundenwahl.mjs";
 import { laufeMitDateien } from "./lauf.mjs";
 import { bewerteLauf } from "./schwellen.mjs";
 import { fensterSeit } from "./metrik.mjs";
-import { fasseZusammen, laufeStufen } from "./stress.mjs";
+import { ERSATZ_STATUS_PFAD, mitRessourcen, ressourcenTabelle } from "./ressourcen.mjs";
+import { fasseZusammen, laufeStufen, letzteAnsteigendeStufe } from "./stress.mjs";
 import { leseRenderZugang, mitInstanzwechseln, pruefeRenderDienst } from "./wechsel.mjs";
 import { abbruch, fuehreAusWennErlaubt, STAGING_ADRESSE } from "./ziel.mjs";
 
@@ -25,11 +26,8 @@ const HTTP_NICHT_UMGESETZT = 501;
 const EXIT_ROT = 1;
 const ARGUMENTE_AB = 2;
 const LOGIN_PFAD = "/auth/login";
-const ERSATZ_STATUS_PFAD = "/status";
 const ERSATZ_EINSTELLUNGEN_PFAD = "/ersatz/einstellungen";
 const KURZLAUF_STUFE = 0;
-const CPU_TAKT_MS = 10_000;
-const CPU_FRIST_MS = 5000;
 const INSTANZ_ABFRAGEN = 20;
 const GEHEIMNISSE = Object.freeze({
   statusToken: "STAGING_STATUS_TOKEN",
@@ -137,36 +135,6 @@ export async function stelleErsatzEin({ abfrage, ersatz, zugang, werte }) {
   if (abweichungen.length > 0) abbruch(`ersatz_einstellungen_nicht_bestaetigt: ${abweichungen.join("; ")}`);
 }
 
-async function leseErsatzCpu({ abfrage, ersatz }) {
-  try {
-    const antwort = await abfrage(`${ersatz}${ERSATZ_STATUS_PFAD}`, { redirect: "error", signal: AbortSignal.timeout(CPU_FRIST_MS) });
-    const cpu = antwort.status === HTTP_OK ? (await antwort.json())?.cpu : undefined;
-    return Number.isFinite(cpu) ? cpu : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function fasseCpuZusammen(werte) {
-  const messungen = werte.filter((wert) => wert !== undefined);
-  if (messungen.length === 0) return null;
-  const summe = messungen.reduce((gesamt, wert) => gesamt + wert, 0);
-  return { mittelProzent: summe / messungen.length, hoechstProzent: Math.max(...messungen), messungen: messungen.length };
-}
-
-function mitErsatzCpu({ abfrage, ersatz, fuehreAus }) {
-  return async (befehl, konfiguration) => {
-    const abrufe = [];
-    const takt = setInterval(() => abrufe.push(leseErsatzCpu({ abfrage, ersatz })), CPU_TAKT_MS);
-    try {
-      const ergebnis = await fuehreAus(befehl, konfiguration);
-      return { ...ergebnis, ersatzCpu: fasseCpuZusammen(await Promise.all(abrufe)) };
-    } finally {
-      clearInterval(takt);
-    }
-  };
-}
-
 function zeigtAufUrsprung(antwort, basis, ursprung) {
   const ziel = antwort.status >= HTTP_WEITERLEITUNG_AB && antwort.status < HTTP_WEITERLEITUNG_BIS ? antwort.headers.get("location") : null;
   return ziel !== null && URL.canParse(ziel, basis) && new URL(ziel, basis).origin === ursprung;
@@ -196,6 +164,7 @@ export async function fuehreStagingLastlaufAus({
   jetztMs = Date.now,
   adresse = STAGING_ADRESSE,
   uhr,
+  kerne,
 } = {}) {
   const art = waehleArt(umgebung.ART);
   const werte = leseGeheimnisse(umgebung, art);
@@ -213,7 +182,7 @@ export async function fuehreStagingLastlaufAus({
     const render = plan === undefined ? undefined : await pruefeRenderDienst(zugangRender);
     const bestandskunden = profil.grenzen ? undefined : await waehleBestandskunden({ oeffneDatenbank, adresse: werte.datenbank, jetztMs });
     const konfiguration = { ...profil, bestandskunden };
-    const messeAus = mitErsatzCpu({ abfrage, ersatz, fuehreAus });
+    const messeAus = mitRessourcen({ abfrage, ersatz, fuehreAus, kerne });
     const zugang = { abfrage, adresse: werte.metrikUrl, token: werte.metrikToken };
     if (art === ART_STRESS) {
       return laufeStufen({ fuehreAus: messeAus, k6Befehl, konfiguration, jetztMs, zugang });
@@ -242,14 +211,30 @@ function zeilenJeFrage({ q9, q10 }, fragen) {
   ].join("\n");
 }
 
+function ressourcenBericht({ ergebnis, kurve }) {
+  const stufe = kurve === undefined ? undefined : letzteAnsteigendeStufe(kurve);
+  const ressourcen = (stufe ?? ergebnis).ressourcen;
+  if (ressourcen === undefined) return undefined;
+  const ueberschrift = stufe === undefined ? "## Ressourcen" : `## Ressourcen in Stufe ${stufe.anrufeJeMinute} (Anrufe je Minute)`;
+  return `${ueberschrift}\n\n${ressourcenTabelle(ressourcen)}`;
+}
+
+function baueZusammenfassung(lauf) {
+  const { ergebnis, fragen, kurve, grenzBericht } = lauf;
+  return [
+    ergebnis.gueltig === false ? `Ergebnis ungültig: ${ergebnis.grund}` : undefined,
+    kurve === undefined ? undefined : `## Kapazitätskurve\n\n${fasseZusammen(lauf)}`,
+    fragen === undefined ? undefined : zeilenJeFrage(ergebnis, fragen),
+    grenzBericht,
+    ressourcenBericht(lauf),
+  ].filter((block) => block !== undefined);
+}
+
 export function meldeLauf(lauf, umgebung, { schreibe, haengeAn, ausgabe }) {
-  const { ergebnis, urteil, fragen, kurve, engpass, hoechsteStufeOhneEngpass, ueberlast, erholung, grenzBericht } = lauf;
-  if (kurve !== undefined) {
-    schreibe(umgebung.KURVE_DATEI ?? KURVE_STANDARD, JSON.stringify(kurve));
-    if (umgebung.GITHUB_STEP_SUMMARY) haengeAn(umgebung.GITHUB_STEP_SUMMARY, `## Kapazitätskurve\n\n${fasseZusammen(lauf)}\n`);
-  }
-  if (fragen !== undefined && umgebung.GITHUB_STEP_SUMMARY) haengeAn(umgebung.GITHUB_STEP_SUMMARY, `${zeilenJeFrage(ergebnis, fragen)}\n`);
-  if (grenzBericht !== undefined && umgebung.GITHUB_STEP_SUMMARY) haengeAn(umgebung.GITHUB_STEP_SUMMARY, `${grenzBericht}\n`);
+  const { ergebnis, urteil, kurve, engpass, hoechsteStufeOhneEngpass, ueberlast, erholung } = lauf;
+  if (kurve !== undefined) schreibe(umgebung.KURVE_DATEI ?? KURVE_STANDARD, JSON.stringify(kurve));
+  const bloecke = baueZusammenfassung(lauf);
+  if (bloecke.length > 0 && umgebung.GITHUB_STEP_SUMMARY) haengeAn(umgebung.GITHUB_STEP_SUMMARY, `${bloecke.join("\n\n")}\n`);
   ausgabe(JSON.stringify({ ergebnis, urteil, engpass, hoechsteStufeOhneEngpass, ueberlast, erholung }));
   return urteil.gruen ? 0 : EXIT_ROT;
 }

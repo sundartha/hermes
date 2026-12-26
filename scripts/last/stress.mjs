@@ -1,5 +1,6 @@
 import { ersterEngpass, gerissenerStau, GRENZEN, STAU_SCHLUESSEL } from "./engpass.mjs";
 import { fensterSeit, leseEndwertWennGemeldet, leseHoechstwert, leseHoechstwertWennGemeldet } from "./metrik.mjs";
+import { gueltigkeit } from "./ressourcen.mjs";
 import { bewerteLauf } from "./schwellen.mjs";
 
 const STUFE_KLEIN = 5;
@@ -17,6 +18,7 @@ const METRIKEN = Object.freeze([
 const STAU_METRIKEN = METRIKEN.filter(([schluessel]) => STAU_SCHLUESSEL.includes(schluessel));
 const STUFENART_UEBERLAST = "ueberlast";
 const STUFENART_ERHOLUNG = "erholung";
+const STUFENART_TEXT = Object.freeze({ [STUFENART_UEBERLAST]: "Überlast", [STUFENART_ERHOLUNG]: "Erholung" });
 
 async function leseWerte(metriken, lies) {
   return Object.fromEntries(await Promise.all(metriken.map(async ([schluessel, name]) => [schluessel, await lies(name)])));
@@ -32,14 +34,16 @@ async function messeStufe({ rate, nummer, leseHoechst, fuehreAus, k6Befehl, konf
   const ergebnis = await fuehreAus(k6Befehl, { ...konfiguration, rate, aufrufkennung: `${beginn}-${nummer}-${rate}` });
   const fensterS = fensterSeit(beginn, jetztMs());
   const urteil = bewerteLauf(ergebnis);
+  const { ressourcen } = ergebnis;
   const punkt = {
     anrufeJeMinute: rate,
     kundenwege: ergebnis.kundenwege,
     fehlerquoteProzent: ergebnis.fehlerquoteProzent,
     httpP95Ms: hoechsteRoute(ergebnis.routen),
     ...(await leseWerte(METRIKEN, (name) => leseHoechst(zugang, name, fensterS))),
-    ersatzCpuHoechstProzent: ergebnis.ersatzCpu?.hoechstProzent ?? null,
+    ersatzCpuHoechstProzent: ressourcen.ersatz.cpuProzent.hoechst ?? null,
     schwellen: urteil.gruende,
+    ressourcen,
   };
   return { ergebnis, urteil, punkt };
 }
@@ -61,6 +65,7 @@ async function messeErholung(umgebung) {
   const gruende = [...stufe.urteil.gruende, ...gerissenerStau(amEnde, GRENZEN)];
   const endwerte = Object.fromEntries(Object.entries(amEnde).map(([schluessel, wert]) => [`${schluessel}AmEnde`, wert]));
   return {
+    ergebnis: stufe.ergebnis,
     punkt: { ...stufe.punkt, ...endwerte, stufenart: STUFENART_ERHOLUNG },
     erholung: { erholt: gruende.length === 0, gruende },
   };
@@ -69,6 +74,16 @@ async function messeErholung(umgebung) {
 function urteileUeberLauf(ersteStufe, erholung) {
   const gruende = [...ersteStufe.gruende, ...erholung.gruende.map((grund) => `nicht_erholt:${grund}`)];
   return { gruen: gruende.length === 0, gruende };
+}
+
+function gueltigkeitAllerStufen(stufen) {
+  const ungueltige = stufen.filter(({ ergebnis }) => !ergebnis.gueltig);
+  return gueltigkeit(
+    ungueltige.map(({ ergebnis, punkt }) => {
+      const zusatz = STUFENART_TEXT[punkt.stufenart];
+      return `Stufe ${punkt.anrufeJeMinute}${zusatz === undefined ? "" : ` (${zusatz})`}: ${ergebnis.grund}`;
+    }),
+  );
 }
 
 function mitFortlaufendemBestand(fuehreAus) {
@@ -86,12 +101,13 @@ export async function laufeStufen(optionen) {
   const { stufen, engpass, gehalten } = await steigereBisZumRiss(umgebung);
   const nachDemRiss = { ...umgebung, leseHoechst: leseHoechstwertWennGemeldet };
   const ueberlastRate = STUFEN[stufen.length] ?? STUFE_ENDE;
-  const { ergebnis: unterUeberlast, punkt: ueberlastPunkt } = await messeStufe({ ...nachDemRiss, rate: ueberlastRate, nummer: stufen.length });
-  const { punkt: erholungPunkt, erholung } = await messeErholung({ ...nachDemRiss, nummer: stufen.length + 1 });
+  const { ergebnis: unterUeberlast, punkt } = await messeStufe({ ...nachDemRiss, rate: ueberlastRate, nummer: stufen.length });
+  const { erholung, ...letzteStufe } = await messeErholung({ ...nachDemRiss, nummer: stufen.length + 1 });
+  const alle = [...stufen, { ergebnis: unterUeberlast, punkt: { ...punkt, stufenart: STUFENART_UEBERLAST } }, letzteStufe];
   return {
-    ergebnis: stufen[0].ergebnis,
+    ergebnis: { ...stufen[0].ergebnis, ...gueltigkeitAllerStufen(alle) },
     urteil: urteileUeberLauf(stufen[0].urteil, erholung),
-    kurve: [...stufen.map((stufe) => stufe.punkt), { ...ueberlastPunkt, stufenart: STUFENART_UEBERLAST }, erholungPunkt],
+    kurve: alle.map((stufe) => stufe.punkt),
     engpass,
     hoechsteStufeOhneEngpass: gehalten.at(-1)?.punkt.anrufeJeMinute ?? null,
     ueberlast: {
@@ -103,11 +119,15 @@ export async function laufeStufen(optionen) {
   };
 }
 
+export function letzteAnsteigendeStufe(kurve) {
+  return kurve.findLast((punkt) => punkt.stufenart === undefined);
+}
+
 function beschreibeGrenze({ kurve, engpass }) {
   if (engpass !== undefined) {
     return `Erster Engpass: ${engpass.groesse} bei ${engpass.stufe} Anrufen je Minute (Wert ${engpass.wert}, Grenze ${engpass.grenze})`;
   }
-  const letzte = kurve.findLast((punkt) => punkt.stufenart === undefined);
+  const letzte = letzteAnsteigendeStufe(kurve);
   if (letzte.schwellen.length > 0) return `Schwelle gerissen bei ${letzte.anrufeJeMinute} Anrufen je Minute: ${letzte.schwellen.join(", ")}`;
   return `Kein Engpass bis ${letzte.anrufeJeMinute} Anrufe je Minute`;
 }
