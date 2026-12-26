@@ -130,7 +130,6 @@
     "test/anrufe/webhook-zustellung-aufbewahrung.test.js",
     "test/anrufe/webhook-zustellung-el-bein-ablage-ausfall.test.js",
     "test/anrufe/webhook-zustellung-loeschfrist.test.js",
-    "test/anrufe/webhook-zustellung-nachlauf-zweifach.test.js",
     "test/anrufe/webhook-zustellung-status-zweifach.test.js",
     "test/anrufe/webhook-zustellung-vorspann-zweifach.test.js",
     "test/anrufe/zaehlung-sql-postgres.test.js",

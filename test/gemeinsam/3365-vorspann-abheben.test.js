@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, test } from "node:test";
+import { after, before, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { EventEmitter } from "node:events";
@@ -8,15 +8,15 @@ import {
   OWNER_TEST_FIRST_NAME,
   makeTelnyxSigner,
   nowSeconds,
-  seedCall,
   seedState,
 } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
-const TENANT_ID = seedCall().tenantId;
+const MANDANTEN_ANZAHL = 24;
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const HTTP_FORBIDDEN = 403;
@@ -32,6 +32,7 @@ const WAHL_PFAD = "/v2/calls";
 const AKTION_PFAD = "/v2/calls/";
 const APP_ID = "cc_app_3365";
 const FREMDE_ID = "cc_fremd_3365";
+const UNBEKANNTER_ANRUF = "gibt-es-nicht";
 const TELNYX_KEY = "KEYtest-3365";
 const EL_KEY = "test-key-3365";
 const TRAEGER_SID = "v3:ob-3365-h2a3";
@@ -58,7 +59,10 @@ const beinVon = (callId) => `cc_callee_${callId}`;
 const nachPfad = (attrappe, pfad) => attrappe.anfragen.filter((anfrage) => anfrage.method === "POST" && anfrage.path === pfad);
 const wahlen = (attrappe, callId) => nachPfad(attrappe, WAHL_PFAD).filter((anfrage) => koerper(anfrage).command_id.endsWith(callId));
 const aktionen = (attrappe, bein, aktion) => nachPfad(attrappe, `${AKTION_PFAD}${bein}/actions/${aktion}`);
-const alleAktionen = (attrappe) => attrappe.anfragen.filter((anfrage) => anfrage.path.includes("/actions/"));
+const alleAktionen = (attrappe, callId) => {
+  const beine = [beinVon(callId), FREMDE_ID, beinVon(UNBEKANNTER_ANRUF)];
+  return attrappe.anfragen.filter(({ path }) => path.includes("/actions/") && beine.some((bein) => path.startsWith(`${AKTION_PFAD}${bein}`)));
+};
 
 async function antworteWahl(res, anfrage, steuerung) {
   await steuerung.wahlWartet;
@@ -111,15 +115,15 @@ async function starteAttrappe() {
 
 const umgebung = {};
 
-beforeEach(async () => {
+before(async () => {
+  umgebung.mandanten = vorspannMandanten({ kennung: "abheben", anzahl: MANDANTEN_ANZAHL, angaben: { ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME } });
   umgebung.attrappe = await starteAttrappe();
   umgebung.signer = makeTelnyxSigner();
   umgebung.srv = await starteHermesAufPglite({
     env: {
       ...elInboundInitSpawnEnv(AGENT_ID),
+      ...umgebung.mandanten.env,
       ELEVENLABS_OUTBOUND_ENABLED: "true",
-      ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true",
-      ELEVENLABS_OUTBOUND_VORSPANN: "true",
       TELNYX_CALL_CONTROL_APP_ID: APP_ID,
       ELEVENLABS_API_KEY: EL_KEY,
       ELEVENLABS_API_BASE: umgebung.attrappe.url,
@@ -133,14 +137,21 @@ beforeEach(async () => {
       TELNYX_PUBLIC_KEY: umgebung.signer.publicKeyBase64,
       PUBLIC_URL,
     },
-    seed: seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] }),
+    seed: seedState(umgebung.mandanten.saat),
   });
 });
 
-afterEach(async () => {
-  await umgebung.srv.stop();
-  await umgebung.attrappe.close();
+beforeEach(() => {
+  umgebung.mandant = umgebung.mandanten.naechster();
+  umgebung.logBeginn = umgebung.srv.stdout.length;
 });
+
+after(async () => {
+  await umgebung.srv?.stop();
+  await umgebung.attrappe?.close();
+});
+
+const logDesFalls = () => umgebung.srv.stdout.slice(umgebung.logBeginn);
 
 let anrufZaehler = 0;
 const naechsteNummer = () => `${NUMMER_PRAEFIX}${String((anrufZaehler += EINMAL)).padStart(3, "0")}`;
@@ -148,7 +159,7 @@ const naechsteNummer = () => `${NUMMER_PRAEFIX}${String((anrufZaehler += EINMAL)
 const anrufStarten = (to = naechsteNummer()) =>
   abrufMitFrist(`${umgebung.srv.localUrl}/api/calls`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...umgebung.mandant.kopf },
     body: JSON.stringify({ to, objective: OBJECTIVE, opening_sentence: satzAusAuftrag(OBJECTIVE) }),
   });
 const anrufeImStore = async () => {
@@ -157,7 +168,7 @@ const anrufeImStore = async () => {
 };
 const anrufIn = async (id) => (await anrufeImStore()).find((eintrag) => eintrag.id === id);
 const verarbeitet = () => abrufMitFrist(`${umgebung.srv.localUrl}/healthz`);
-const abbrechen = (callId) => abrufMitFrist(`${umgebung.srv.localUrl}/api/calls/${callId}/cancel`, { method: "POST" });
+const abbrechen = (callId) => abrufMitFrist(`${umgebung.srv.localUrl}/api/calls/${callId}/cancel`, { method: "POST", headers: umgebung.mandant.kopf });
 
 let ereignisZaehler = 0;
 function sendeEreignis({ callId, typ, bein, signatur = true }) {
@@ -194,8 +205,10 @@ async function mitSteuerung(werte, run) {
 }
 
 async function neuerAnruf() {
-  const { callId } = await (await anrufStarten()).json();
-  return callId;
+  const antwort = await anrufStarten();
+  const text = await antwort.text();
+  assert.equal(antwort.status, HTTP_OK, `Der Anruf wurde nicht angenommen: ${text}`);
+  return JSON.parse(text).callId;
 }
 
 async function starteUndHebeAb(t) {
@@ -245,25 +258,25 @@ test("3365-C2: zweites call.answered mit neuer Ereigniskennung -> kein zweites p
 });
 
 test("3365-C3: Ereignis eines fremden Beins oder zu unbekanntem Anruf -> 200 ohne Telnyx-Aktion", async () => {
-  const { attrappe, srv } = umgebung;
+  const { attrappe } = umgebung;
   const callId = await neuerAnruf();
-  const vorher = alleAktionen(attrappe).length;
+  const vorher = alleAktionen(attrappe, callId).length;
   assert.equal((await sendeEreignis({ callId, typ: "call.answered", bein: FREMDE_ID })).status, HTTP_OK);
-  assert.equal((await sendeEreignis({ callId: "gibt-es-nicht", typ: "call.answered" })).status, HTTP_OK);
+  assert.equal((await sendeEreignis({ callId: UNBEKANNTER_ANRUF, typ: "call.answered" })).status, HTTP_OK);
   await verarbeitet();
-  assert.equal(alleAktionen(attrappe).length, vorher);
+  assert.equal(alleAktionen(attrappe, callId).length, vorher);
   assert.equal((await anrufIn(callId)).answeredAt ?? null, null);
-  assert.doesNotMatch(srv.stdout, /\[error\]/);
+  assert.doesNotMatch(logDesFalls(), /\[error\]/);
 });
 
 test("3365-C3: event_type wie constructor oder toString -> 200 und keine Aktion", async () => {
   const { attrappe } = umgebung;
   const callId = await neuerAnruf();
-  const vorher = alleAktionen(attrappe).length;
+  const vorher = alleAktionen(attrappe, callId).length;
   for (const typ of ["constructor", "toString", "__proto__", "hasOwnProperty"])
     assert.equal((await sendeEreignis({ callId, typ })).status, HTTP_OK);
   await verarbeitet();
-  assert.equal(alleAktionen(attrappe).length, vorher);
+  assert.equal(alleAktionen(attrappe, callId).length, vorher);
   assert.equal((await anrufIn(callId)).answeredAt ?? null, null);
 });
 
@@ -345,14 +358,14 @@ test("3365-C6: scheitert die Wiedergabe -> Bein aufgelegt und Grund im Log; sche
     await sendeEreignis({ callId, typ: "call.answered" });
     await warteAuf(t, () => aktionen(attrappe, beinVon(callId), "hangup").length === EINMAL);
     await warteAuf(t, () => srv.stdout.includes(`[el-vorspann] auflegen fehlgeschlagen call=${callId}:`));
-    assert.ok(srv.stdout.includes(`[el-vorspann] abheben fehlgeschlagen call=${callId}:`), srv.stdout);
+    assert.ok(srv.stdout.includes(`[el-vorspann] abheben fehlgeschlagen call=${callId}:`), logDesFalls());
   });
   await mitSteuerung({ playbackFehler: true }, async () => {
     const callId = await neuerAnruf();
     await sendeEreignis({ callId, typ: "call.answered" });
     await warteAuf(t, () => aktionen(attrappe, beinVon(callId), "hangup").length === EINMAL);
-    assert.ok(srv.stdout.includes(`[el-vorspann] abheben fehlgeschlagen call=${callId}:`), srv.stdout);
-    assert.ok(!srv.stdout.includes(`[el-vorspann] auflegen fehlgeschlagen call=${callId}:`), srv.stdout);
+    assert.ok(srv.stdout.includes(`[el-vorspann] abheben fehlgeschlagen call=${callId}:`), logDesFalls());
+    assert.ok(!srv.stdout.includes(`[el-vorspann] auflegen fehlgeschlagen call=${callId}:`), logDesFalls());
   });
 });
 
@@ -363,7 +376,7 @@ test("3365-C6: ein Fehler beim Verarbeiten eines Ereignisses wird protokolliert 
     assert.equal((await sendeEreignis({ callId, typ: "call.answered" })).status, HTTP_OK);
     await warteAuf(t, () => srv.stdout.includes(`[el-vorspann] ereignis fehlgeschlagen call=${callId}:`));
   });
-  assert.equal((await sendeEreignis({ callId: "gibt-es-nicht", typ: "call.answered" })).status, HTTP_OK);
+  assert.equal((await sendeEreignis({ callId: UNBEKANNTER_ANRUF, typ: "call.answered" })).status, HTTP_OK);
 });
 
 test("3365-C7: keine Geheimnisse in Anfragepfaden, Webhook-URLs und Log", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -398,13 +411,13 @@ test("3487: scheitert die Wahl, entsteht keine abrufbare Vorspann-Datei und spae
 });
 
 test("3365-C3: Ereignistyp ohne Behandlung (call.cost) -> 200, keine Aktion und kein Fehler im Log", async () => {
-  const { attrappe, srv } = umgebung;
+  const { attrappe } = umgebung;
   const callId = await neuerAnruf();
-  const vorher = alleAktionen(attrappe).length;
+  const vorher = alleAktionen(attrappe, callId).length;
   assert.equal((await sendeEreignis({ callId, typ: "call.cost" })).status, HTTP_OK);
   await verarbeitet();
-  assert.equal(alleAktionen(attrappe).length, vorher);
-  assert.ok(!srv.stdout.includes(`[el-vorspann] ereignis fehlgeschlagen call=${callId}:`), srv.stdout);
+  assert.equal(alleAktionen(attrappe, callId).length, vorher);
+  assert.ok(!logDesFalls().includes(`[el-vorspann] ereignis fehlgeschlagen call=${callId}:`), logDesFalls());
 });
 
 test("3523: scheitert das Speichern beim Abheben -> das Bein wird genau einmal aufgelegt, der Fehler steht im Log, der Server laeuft weiter", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -416,7 +429,7 @@ test("3523: scheitert das Speichern beim Abheben -> das Bein wird genau einmal a
     await warteAuf(t, () => srv.stdout.includes(`[el-vorspann] ereignis fehlgeschlagen call=${callId}:`));
   });
   assert.equal(aktionen(attrappe, beinVon(callId), "playback_start").length, 0);
-  assert.equal((await sendeEreignis({ callId: "gibt-es-nicht", typ: "call.answered" })).status, HTTP_OK);
+  assert.equal((await sendeEreignis({ callId: UNBEKANNTER_ANRUF, typ: "call.answered" })).status, HTTP_OK);
 });
 
 for (const hangupFehler of [false, true]) {
