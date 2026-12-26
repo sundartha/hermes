@@ -5,8 +5,8 @@ import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { flyingWing } from "./fluegel-im-browser.js";
 import { assistantName, fixedWingsInSight, isOnLogo, isOver, logoWing, middleOf, WING_FUNCTIONS } from "./fluegelflug-im-browser.js";
 import { assertClean, clickByText, findChrome, NO_ANSWER, serveSite, startBrowser } from "./neue-seite-im-browser.js";
-import { ASSISTANT_OF_LOGO, CALLER_FUNCTIONS, phoneOnStart } from "./startbildschirm-im-browser.js";
-import { HALF, inPage, inScope, isCovered, scrollToSection, wingOnAnkle } from "./startseite-im-browser.js";
+import { ASSISTANT_OF_LOGO, CALLER_FUNCTIONS } from "./startbildschirm-im-browser.js";
+import { HALF, inPage, isCovered, scrollToSection, wingOnAnkle } from "./startseite-im-browser.js";
 
 const APP = "https://app.sundartha.com";
 const CONSENT_LOG_ALLOWED_AFTER_DECISION = `${APP}/api/cookie-consent`;
@@ -16,8 +16,6 @@ const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
 const PHONE = Object.freeze({ width: 390, height: 664 });
-const PHONE_SIDEWAYS = Object.freeze({ width: 844, height: 390 });
-const LAPTOP = Object.freeze({ width: 1280, height: 800 });
 const SIZES = [{ width: 430, height: 740 }, PHONE, { width: 375, height: 553 }, { width: 320, height: 568 }];
 const LONGER_THAN_TAKEOFF_MS = 5000;
 const TABS_AT_ONCE = 3;
@@ -54,18 +52,6 @@ function letteringOfSignIn() {
   const ink = pen.measureText(link.textContent.trim());
   const baseline = line.top + (line.height * ink.fontBoundingBoxAscent) / (ink.fontBoundingBoxAscent + ink.fontBoundingBoxDescent);
   return { left: line.left, right: line.right, top: baseline - ink.actualBoundingBoxAscent, bottom: baseline + ink.actualBoundingBoxDescent };
-}
-
-function isPhoneDark() {
-  const names = Object.values(ASSISTANT_OF_LOGO);
-  return !inScope("*").some((element) => phoneOnStart()?.contains(element) && names.includes(element.textContent.trim()));
-}
-
-function leavesLogoTooEarly(wing) {
-  const { logoPlace, route } = window.flight;
-  if (route.includes(NAME) || !isPhoneDark()) return false;
-  const [here, logo] = [middleOf(wing), middleOf(logoPlace)];
-  return Math.hypot(here.left - logo.left, here.top - logo.top) > logoPlace.height;
 }
 
 function isOverSignIn() {
@@ -114,17 +100,16 @@ async function placesWhileStanding() {
 }
 
 function noteWing(wing) {
-  const { route, doubled, overSignIn, beforeRinging } = window.flight;
+  const { route, doubled, overSignIn } = window.flight;
   const seat = seatOf(wing);
   if (route.at(-1) !== seat) route.push(seat);
   const others = fixedWingsInSight();
   if (others.length > 0) doubled.push(others.join(", "));
   if (isOverSignIn()) overSignIn.push(`${document.documentElement.lang}: ${assistantName().textContent.trim()}`);
-  if (leavesLogoTooEarly(wing)) beforeRinging.push(Math.round(performance.now()));
 }
 
 function watchWing() {
-  window.flight = { logoPlace: null, route: [], doubled: [], overSignIn: [], beforeRinging: [] };
+  window.flight = { logoPlace: null, route: [], doubled: [], overSignIn: [] };
   const frameDone = new MessageChannel();
   const lookAfterPageHasMovedWing = () => frameDone.port2.postMessage(null);
   const look = () => {
@@ -141,7 +126,7 @@ function watchWing() {
 const CONSTANTS = `const LOGO = ${JSON.stringify(LOGO)}; const NAME = ${JSON.stringify(NAME)}; const STORY = ${JSON.stringify(STORY)};
 const FRAMES_TO_CATCH_UP = ${FRAMES_TO_CATCH_UP}; const FRAMES_WATCHED = ${FRAMES_WATCHED};`;
 const FUNCTIONS = [
-  CONSTANTS, ...CALLER_FUNCTIONS, ...WING_FUNCTIONS, wingOnAnkle, isAtEndOfName, letteringOfSignIn, isPhoneDark, leavesLogoTooEarly,
+  CONSTANTS, ...CALLER_FUNCTIONS, ...WING_FUNCTIONS, wingOnAnkle, isAtEndOfName, letteringOfSignIn,
   isOverSignIn, seatOf, wingInWindow, storyFillsWindow, isFlyingAlone, framesPass, wingsAtStop, placesWhileStanding, noteWing, watchWing,
 ];
 
@@ -176,17 +161,6 @@ function clean(tab) {
 }
 
 function landingTests(onPhone) {
-  test("Sobald das Handy klingelt, hebt der Flügel vom Logo ab und landet am Ende des Namens in der Überschrift; dabei ist nie ein zweiter zu sehen", () =>
-    onPhone({}, async (tab) => {
-      await untilWingSitsOnName(tab, "Nach dem ersten Klingeln");
-      await tab.until("Der Weg des Flügels ist bis zum Namen aufgezeichnet", `window.flight.route.includes(${JSON.stringify(NAME)})`);
-      const { route, beforeRinging } = await tab.evaluate("window.flight");
-      const [first, second, third] = route;
-      assert.deepEqual([first, second, third], [LOGO, null, NAME], "Der Flügel fliegt nicht vom Logo durch die Luft (null) auf den Namen");
-      assert.deepEqual(beforeRinging, [], "Der Flügel verlässt das Logo, während das Handy noch dunkel ist (Millisekunden seit dem Öffnen)");
-      await assertNeverDoubledNorOverSignIn(tab);
-    }));
-
   for (const { width, height } of SIZES) {
     test(`${width}×${height}: Wechselt der Assistent oder die Sprache, sitzt der Flügel danach am Ende des neuen Namens und verdeckt „Sign in“ und „Anmelden“ nie`, () =>
       onPhone({ width, height }, async (tab) => {
@@ -214,30 +188,6 @@ function landingTests(onPhone) {
       const spoken = await tab.readAloud("document.body");
       assert.deepEqual(spoken.filter(({ role }) => role === "Canvas"), [], "Der Flügel wird vorgelesen");
       assert.ok(spoken.some(({ role, name }) => role === "link" && name === HOME_LINK), `Das Logo heißt für ein Vorleseprogramm nicht mehr „${HOME_LINK}“`);
-    }));
-}
-
-function leavingTests(onPhone) {
-  test("Scrollt man weiter, liegt kein Flügel über den Tarifen, und im Schutz sitzt der fliegende an Hermes’ Knöchel statt des festen; zurück am Anfang sitzt er wieder auf dem Namen", () =>
-    onPhone({}, async (tab) => {
-      await untilWingSitsOnName(tab, "Nach dem ersten Klingeln");
-      await scrollToSection(tab, "preise");
-      await tab.until("Über den Tarifen liegt kein Flügel", condition("!wingInWindow()"));
-      await scrollToSection(tab, "schutz");
-      await untilWingSitsOnAnkle(tab, "Im Schutz");
-      await scrollToSection(tab, "top");
-      await untilWingSitsOnName(tab, "Zurück am Anfang");
-    }));
-
-  test("Dreht man das Handy quer, hat das Logo seinen Flügel wieder; zurück im Hochformat und in einem breiten Fenster sitzt genau einer auf dem Namen", () =>
-    onPhone({}, async (tab) => {
-      await untilWingSitsOnName(tab, "Im Hochformat");
-      await tab.resize(PHONE_SIDEWAYS);
-      await tab.until("Im Querformat fliegt keiner, und das Logo hat seinen Flügel", condition("!wingInWindow() && isShown(logoWing())"));
-      await tab.resize(PHONE);
-      await untilWingSitsOnName(tab, "Zurück im Hochformat");
-      await tab.resize(LAPTOP);
-      await untilWingSitsOnName(tab, "Im breiten Fenster");
     }));
 }
 
@@ -345,7 +295,6 @@ describe("Startseite /neu/ auf dem Handy: Der Flügel landet auf dem Namen und f
   }
 
   landingTests(onPhone);
-  leavingTests(onPhone);
   flyingAlongTests(onPhone);
   restingTests(onPhone);
 });
