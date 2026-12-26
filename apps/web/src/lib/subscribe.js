@@ -100,6 +100,14 @@ export function invoiceDay(epochSeconds) {
   return new Date(epochSeconds * MS_PER_SECOND).toLocaleDateString(dateLocale(), { day: "numeric", month: "long", year: "numeric" });
 }
 
+export function landName(code) {
+  return new Intl.DisplayNames([dateLocale()], { type: "region", style: "short" }).of(code);
+}
+
+export function landNamen(codes) {
+  return new Intl.ListFormat(dateLocale()).format(codes.map(landName));
+}
+
 const MS_PER_DAY = 86_400_000;
 const MS_PER_MINUTE = 60_000;
 const SHORT_DAY = Object.freeze({ weekday: "short", day: "numeric", month: "short" });

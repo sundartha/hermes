@@ -50,6 +50,10 @@ const LAENDERLISTE: readonly [Kaufzeile, ...Kaufzeile[]] = Object.freeze([
 
 export const AUSWEICHZEILE: Kaufzeile = LAENDERLISTE[0];
 
+export function kauflaender(): string[] {
+  return LAENDERLISTE.map((zeile) => zeile.land);
+}
+
 function landText(land: unknown): string {
   return typeof land === "string" ? land : "";
 }
@@ -181,7 +185,7 @@ const UNBEKANNTES_LAND = "unbekannt";
 
 function nichtKaufbar(wo: string, land: string): Error {
   return new Error(
-    `${wo}: Land ${land} ist nicht kaufbar (kaufbar: ${LAENDERLISTE.map((zeile) => zeile.land).join(", ")})`,
+    `${wo}: Land ${land} ist nicht kaufbar (kaufbar: ${kauflaender().join(", ")})`,
   );
 }
 
