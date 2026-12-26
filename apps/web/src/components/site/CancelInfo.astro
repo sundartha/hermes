@@ -1,13 +1,7 @@
 ---
-// Inhalt der Kuendigungs-Erklaerung - EINE Quelle fuer die Seite /kuendigen und den
-// Reiter "Verträge kündigen" / "Cancel contracts" im Rechts-Blatt der Startseite
-// (pages/index.astro, Owner-Wunsch 2026-09-27: der Reiter oeffnet sich im Blatt, die
-// Reiterleiste bleibt). /kuendigen ist deutsch (Default lang="de"); das Blatt zeigt
-// zusaetzlich die englische Fassung, wenn die Startseite auf Englisch steht
-// (Owner-Wunsch 2026-09-28). Die Knopf-Beschriftung kommt aus denselben Konstanten
-// wie der Knopf im Kundenbereich (lib/subscribe.js, § 312k BGB; EN-Fassung laut
-// Owner-Entscheidung 2026-08-14). Die Klassen sind die der Unterseiten
-// (styles/hermes-page.css .doc-*); im Blatt setzt styles/hermes.css (.legal-info) die Masse.
+// Inhalt der Seite /kuendigen, Deutsch und Englisch unter derselben Adresse. Die
+// Knopf-Beschriftung kommt aus denselben Konstanten wie der Knopf im Kundenbereich
+// (lib/subscribe.js, § 312k BGB; EN-Fassung laut Owner-Entscheidung 2026-08-14).
 //
 // Owner-Entscheidung 2026-10-01: gekuendigt wird NUR im Kundenbereich - ohne Anmeldung
 // koennte jeder mit fremdem Namen + Email einen Vertrag kuendigen (das oeffentliche
@@ -17,7 +11,7 @@
 import { CANCEL_URL } from "../../lib/routes.js";
 import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN } from "../../lib/subscribe.js";
 
-const { lang = "de" } = Astro.props;
+const { lang } = Astro.props;
 const CONTACT = "kontakt@sundartha.com";
 const en = lang === "en";
 ---

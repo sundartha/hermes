@@ -29,7 +29,7 @@
   border-radius: 26px;
   color: #fff;
   font-family: var(--sans);
-  /* Deckend genug, dass Fliesstext dahinter (Rechts-Blatt, Unterseiten) nicht
+  /* Deckend genug, dass Fliesstext dahinter der Seite nicht
      durchschimmert; Himmel und Bild bleiben als weicher Schein sichtbar. */
   background: linear-gradient(
     160deg,
@@ -198,7 +198,6 @@
 }
 .consent__btn--solid {
   border: 0;
-  color: var(--ink);
   background: #fff;
   box-shadow: 0 10px 26px -12px rgba(3, 10, 26, 0.7);
 }
@@ -309,20 +308,20 @@
 
 .consent__card {
   border-color: rgba(242, 236, 227, 0.14);
-  color: var(--on-night, #F2ECE3);
-  background: var(--card, #201D18);
+  color: #F2ECE3;
+  background: #201D18;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   box-shadow: 0 22px 48px -14px rgba(0, 0, 0, 0.7);
 }
 
 .consent__text {
-  color: var(--on-night-3, #D6CCBD);
+  color: #D6CCBD;
 }
 
 .consent__text a,
 .consent__link {
-  color: var(--on-night, #F2ECE3);
+  color: #F2ECE3;
   text-decoration-color: rgba(242, 236, 227, 0.45);
 }
 
@@ -336,7 +335,7 @@
 }
 
 .consent__row-desc {
-  color: var(--on-night-4, #B9AF9F);
+  color: #B9AF9F;
 }
 
 .consent__knob {
@@ -345,7 +344,7 @@
 }
 
 .consent__switch input:checked + .consent__knob {
-  background: var(--brass-ink, #8A6A3B);
+  background: #8A6A3B;
 }
 
 .consent__switch input:disabled + .consent__knob {
@@ -353,8 +352,8 @@
 }
 
 .consent__btn--solid {
-  color: var(--ink, #1E1B17);
-  background: var(--stone, #F2ECE3);
+  color: #1E1B17;
+  background: #F2ECE3;
   box-shadow: none;
 }
 
@@ -364,17 +363,17 @@
 
 .consent__btn--ghost {
   border-color: rgba(242, 236, 227, 0.5);
-  color: var(--on-night, #F2ECE3);
+  color: #F2ECE3;
   background: transparent;
 }
 
 .consent__btn--ghost:hover {
-  border-color: var(--on-night, #F2ECE3);
+  border-color: #F2ECE3;
   background: transparent;
 }
 
 .consent :focus-visible,
 .consent__btn:focus-visible,
 .consent__switch input:focus-visible + .consent__knob {
-  outline-color: var(--brass, #C8A673);
+  outline-color: #C8A673;
 }

@@ -1,32 +1,12 @@
 #!/usr/bin/env node
-import { createHash } from "node:crypto";
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { befundeMeldenUndScheitern } from "./lib/befunde.mjs";
 import { EXIT_ROT, alsHauptprogramm } from "./lib/pruefskript.mjs";
 
-const HASH_ALGO = "sha256";
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const LOCK_REL = "design-system/_shared/tokens.lock";
-const SOURCE_TOKEN_RELS = [
-  "apps/web/src/styles/tokens/primitives.css",
-  "apps/web/src/styles/tokens/semantic.css",
-  "apps/web/src/styles/tokens/hero.css",
-];
-const COPY_TOKEN_RELS = [
-  "design-system/tokens/primitives.css",
-  "design-system/tokens/semantic.css",
-  "design-system/tokens/dark.css",
-];
-const HASHED_RELS = [...SOURCE_TOKEN_RELS, ...COPY_TOKEN_RELS];
 const MCP_MOCKUP_DIR = "design-system/mcp";
 const WIDGET_DIR = "src/ui/widgets";
 const HTML_EXT = ".html";
@@ -34,18 +14,7 @@ const GERUEST_NAME = "geruest.html";
 const AUSSEHEN_NAME = "aussehen.css";
 const DSCARD_MARKER = "@dsCard";
 const IMPORT_AT_RULE = "@import";
-const JSON_INDENT = 2;
-const WRITE_FLAG = "--write";
 const LOG_PREFIX = "[check-token-sync]";
-const LOCK_COMMENT =
-  "Auto-generiert via scripts/check-token-sync.js --write. Soll-Hashes der " +
-  "Token-Quelle (apps/web/src/styles/tokens/) + gespiegelter Katalog-Kopie " +
-  "(design-system/tokens/). Bei legitimer Token-Aenderung: Kopie nachziehen, " +
-  "dann --write, dann committen.";
-
-function hashFile(absPath) {
-  return createHash(HASH_ALGO).update(readFileSync(absPath)).digest("hex");
-}
 
 function fileMissingProblem(rel) {
   return `Datei fehlt (fail-closed): ${rel}`;
@@ -79,41 +48,6 @@ function listOrdnerRels(rootDir, relDir, name) {
     .map((eintrag) => `${relDir}/${eintrag.name}/${name}`);
 }
 
-function readLock(rootDir, problems) {
-  const absLock = join(rootDir, LOCK_REL);
-  if (!existsSync(absLock)) {
-    problems.push(`Lock-Datei fehlt (fail-closed): ${LOCK_REL}`);
-    return null;
-  }
-  try {
-    return JSON.parse(readFileSync(absLock, "utf8"));
-  } catch {
-    problems.push(`Lock-Datei nicht parsebar (fail-closed): ${LOCK_REL}`);
-    return null;
-  }
-}
-
-function checkHashDrift(rootDir, lock, problems) {
-  const soll = lock.hashes || {};
-  for (const rel of HASHED_RELS) {
-    const expected = soll[rel];
-    if (!expected) {
-      problems.push(`Lock-Eintrag fehlt fuer ${rel} (Lock unvollstaendig)`);
-      continue;
-    }
-    let actual;
-    try {
-      actual = hashFile(join(rootDir, rel));
-    } catch {
-      problems.push(fileMissingProblem(rel));
-      continue;
-    }
-    if (actual !== expected) {
-      problems.push(`${rel} driftet (Hash weicht vom Lock ab)`);
-    }
-  }
-}
-
 function assertNoImport(rootDir, rel, problems) {
   const content = readTextOrProblem(rootDir, rel, problems);
   if (content === null) return;
@@ -134,9 +68,6 @@ function assertDsCardLine1(rootDir, rel, problems) {
 export function checkTokens({ rootDir = REPO_ROOT } = {}) {
   const problems = [];
 
-  const lock = readLock(rootDir, problems);
-  if (lock) checkHashDrift(rootDir, lock, problems);
-
   const mockupRels = listHtmlRels(rootDir, MCP_MOCKUP_DIR, problems);
   const widgetRels = listHtmlRels(rootDir, WIDGET_DIR, problems);
 
@@ -152,25 +83,10 @@ export function checkTokens({ rootDir = REPO_ROOT } = {}) {
   return { ok: problems.length === 0, problems };
 }
 
-export function writeTokenLock({ rootDir = REPO_ROOT } = {}) {
-  const hashes = {};
-  for (const rel of HASHED_RELS) hashes[rel] = hashFile(join(rootDir, rel));
-  const lock = { _comment: LOCK_COMMENT, algo: HASH_ALGO, hashes };
-  const absLock = join(rootDir, LOCK_REL);
-  mkdirSync(dirname(absLock), { recursive: true });
-  writeFileSync(absLock, JSON.stringify(lock, null, JSON_INDENT) + "\n");
-  return lock;
-}
-
 function runCli() {
-  if (process.argv.includes(WRITE_FLAG)) {
-    writeTokenLock({});
-    console.log(`${LOG_PREFIX} Lock neu geschrieben: ${LOCK_REL}`);
-    return 0;
-  }
   const { ok, problems } = checkTokens({});
   if (ok) {
-    console.log(`${LOG_PREFIX} OK - Tokens synchron, Invarianten erfuellt.`);
+    console.log(`${LOG_PREFIX} OK - Widgets und Entwuerfe in Ordnung.`);
     return 0;
   }
   befundeMeldenUndScheitern(problems.map((befund) => `${LOG_PREFIX} ${befund}`));
