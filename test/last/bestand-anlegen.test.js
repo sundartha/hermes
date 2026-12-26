@@ -5,7 +5,7 @@ import { parse } from "yaml";
 
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
-import { laeuft, textMitAusdruecken } from "../helpers/workflow-ausdruck.js";
+import { brichtAb, gruppe, laeuft, textMitAusdruecken } from "../helpers/workflow-ausdruck.js";
 import { befuellteDatenbank, DATENBANK_ADRESSE, DATENBANK_KENNWORT, statistikErlaubt, UNERREICHBARE_DATENBANK, verbunden } from "./bestand-welt.js";
 import { baueErsatz, kenntDenWegNicht } from "./ersatz-attrappe.js";
 import { mitGestelltemRender } from "./staging-lauf.js";
@@ -798,7 +798,9 @@ test("Bestand H2 Workflow: manuell mit der Eingabe bestand S1, S2, S3 oder loesc
   assert.equal(eingabe.type, "choice");
   assert.deepEqual(eingabe.options, ["S1", "S2", "S3", "loeschen"]);
   assert.deepEqual(WORKFLOW.permissions, { contents: "read" });
-  assert.deepEqual(WORKFLOW.concurrency, { group: "staging-bestand", "cancel-in-progress": false });
+  const aufStaging = { github: { event_name: "workflow_dispatch" }, inputs: { ort: "staging", bestand: "S1" } };
+  assert.equal(gruppe(WORKFLOW.concurrency, aufStaging), "staging-bestand");
+  assert.equal(brichtAb(WORKFLOW.concurrency, aufStaging), false);
   assert.ok(!/https?:\/\//.test(WORKFLOW_TEXT), "der Workflow nennt keine Adresse im Klartext");
 });
 

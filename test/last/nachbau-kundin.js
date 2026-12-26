@@ -29,18 +29,18 @@ async function mitAenderungen(t, datenbank, arbeit) {
   }
 }
 
-export async function kundinRuftAn({ hermes: hermesAdresse, ersatz: ersatzAdresse, datenbank }) {
+export async function kundinRuftAn({ hermes: hermesAdresse, ersatz: ersatzAdresse, datenbank }, email = KUNDIN) {
   const t = { signal: new AbortController().signal, after: () => undefined };
   const hermes = (pfad, optionen = {}) => abrufMitFrist(`${hermesAdresse}${pfad}`, { redirect: "manual", ...optionen });
   const ersatz = { url: ersatzAdresse, hole: (pfad, optionen = {}) => abrufMitFrist(`${ersatzAdresse}${pfad}`, optionen) };
   await stelleGespraecheEin(ersatzAdresse);
-  const sitzung = await meldeBeiHermesAn(hermes, ersatz, KUNDIN);
+  const sitzung = await meldeBeiHermesAn(hermes, ersatz, email);
   const hatteNummer = Boolean((await zustand(hermes, sitzung))?.agent?.number);
   if (!hatteNummer) await bezahleUeberStripe(hermes, sitzung);
   return mitAenderungen(t, datenbank, async (quellen) => {
     const { agent } = await warteAufNummer(t, quellen, { hermes, sitzung });
-    const token = await meldeMcpClientAn(ersatz, KUNDIN, `${hermesAdresse}/mcp`);
+    const token = await meldeMcpClientAn(ersatz, email, `${hermesAdresse}/mcp`);
     const { callId } = await rufeAnBisErgebnis(t, quellen, { srv: { localUrl: hermesAdresse }, token });
-    return { email: KUNDIN, hatteNummer, nummer: agent.number, callId };
+    return { email, hatteNummer, nummer: agent.number, callId };
   });
 }
