@@ -12,6 +12,7 @@ import { seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { endeSchreibenScheitert } from "./datenbank-stoerung.js";
 import { calleeVon, elVon } from "./el-bein-attrappe.js";
+import { fehler, texmlBeendet, texmlStatus } from "./leitung-nachfrage-attrappe.js";
 
 const GRENZE = { timeout: 120_000 };
 const HTTP_OK = 200;
@@ -23,6 +24,7 @@ const AUDIO_BYTES = 200_000;
 const TTS_PFAD = "/v1/text-to-speech/";
 const WAHL_PFAD = "/v2/calls";
 const AUFLEGEN_ENDUNG = "/actions/hangup";
+const TEXML_PFAD = /^\/v2\/texml\/Accounts\/[^/]+\/Calls\/([^/?]+)$/;
 const AUFTRAG = "Tisch fuer zwei reservieren (Platz bis Anrufende)";
 const TAKT_MS = 50;
 const ERNEUT_MS = 300;
@@ -42,7 +44,7 @@ const kundeVon = (index) => `t_pba_${index}`;
 const nummerVon = (index) => `+1202555${String(3000 + index).padStart(4, "0")}`;
 const KUNDEN = Array.from({ length: KUNDEN_ANZAHL }, (_, index) => kundeVon(index));
 
-const telnyx = { ereignisse: new EventEmitter(), befehle: [], gewaehlt: [], antworten: new Map(), abgelehnteZiele: new Set(), unklareZiele: new Set(), haltWahl: null };
+const telnyx = { ereignisse: new EventEmitter(), befehle: [], gewaehlt: [], antworten: new Map(), abgelehnteZiele: new Set(), unklareZiele: new Set(), haltWahl: null, texml: new Map() };
 
 const json = (antwort, status, rumpf) => {
   antwort.writeHead(status, { "content-type": "application/json" });
@@ -73,6 +75,17 @@ async function beantworteWahl(antwort, rumpf) {
   return json(antwort, HTTP_OK, { data: { call_control_id: befehl.endsWith("-el") ? elVon(callId) : calleeVon(callId), result: "ok" } });
 }
 
+const TEXML_LAEUFT = texmlStatus("in-progress");
+
+function beantworteTexml(antwort, { sid, methode }) {
+  const { aufAuflegen = TEXML_LAEUFT, standNachAuflegen = TEXML_LAEUFT } = telnyx.texml.get(sid) ?? {};
+  if (methode === "POST") telnyx.befehle.push(sid);
+  const standAbfrage = telnyx.befehle.includes(sid) ? standNachAuflegen : TEXML_LAEUFT;
+  const { status, rumpf } = methode === "POST" ? aufAuflegen : standAbfrage;
+  antwort.writeHead(status, { "content-type": "application/json" });
+  return antwort.end(rumpf);
+}
+
 async function beantworte(anfrage, antwort) {
   const rumpf = await leseRumpf(anfrage);
   antwort.on("finish", () => telnyx.ereignisse.emit("aenderung", "antwort"));
@@ -82,6 +95,8 @@ async function beantworte(anfrage, antwort) {
   }
   if (anfrage.url === WAHL_PFAD) return beantworteWahl(antwort, rumpf);
   if (anfrage.url.endsWith(AUFLEGEN_ENDUNG)) return beantworteAuflegen(antwort, anfrage.url);
+  const texml = TEXML_PFAD.exec(anfrage.url);
+  if (texml) return beantworteTexml(antwort, { sid: decodeURIComponent(texml[1]), methode: anfrage.method });
   return json(antwort, HTTP_OK, { data: { result: "ok" } });
 }
 
@@ -145,8 +160,8 @@ async function verbundenesGespraech(t, kunde, srv = umgebung.srv) {
   return callId;
 }
 
-async function brichAb(kunde, callId) {
-  const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls/${callId}/cancel`, { method: "POST", headers: { "X-Internal-Tenant": kunde } });
+async function brichAb(kunde, callId, srv = umgebung.srv) {
+  const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls/${callId}/cancel`, { method: "POST", headers: { "X-Internal-Tenant": kunde } });
   assert.equal(antwort.status, HTTP_OK);
   assert.equal((await antwort.json()).status, "cancelled");
 }
@@ -194,10 +209,12 @@ test("9012: fuehrt ein Kunde zwei Gespraeche, die laenger als 12 Minuten dauern,
   await wirdAbgelehnt(kunde, "nach 13 Minuten laufen beide Gespraeche noch, ein drittes gibt es nicht");
 });
 
+const sidVon = (nummer) => `CApba${nummer}`;
+
 async function nimmEingehendAn(srv, { index, nummer }) {
   const antwort = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
     method: "POST",
-    body: new URLSearchParams({ CallSid: `CApba${nummer}`, From: `+1202555${String(7000 + nummer)}`, To: nummerVon(index) }),
+    body: new URLSearchParams({ CallSid: sidVon(nummer), From: `+1202555${String(7000 + nummer)}`, To: nummerVon(index) }),
   });
   assert.equal(antwort.status, HTTP_OK);
 }
@@ -228,6 +245,72 @@ for (const { fall, ausgehend, eingehend } of BELEGTE_LEITUNGEN) {
     }
   });
 }
+
+const EINE_LEITUNG = { ELEVENLABS_PLAETZE: "1", ELEVENLABS_PLAETZE_RESERVE: "0" };
+const EINGEHENDER_ANRUF_SQL = "SELECT id FROM call WHERE twilio_sid = $1";
+const AUFLEGEN_ABGELEHNT = fehler(HTTP_NICHT_VERARBEITBAR, "10032");
+const BEENDET = texmlBeendet("completed", isoVor(0));
+
+async function mitBeendetemEingehenden(t, { aufAuflegen, standNachAuflegen }, pruefe) {
+  const [anrufer, wartender] = KUNDEN;
+  const sid = sidVon(0);
+  telnyx.befehle = telnyx.befehle.filter((leitung) => leitung !== sid);
+  telnyx.texml.set(sid, { aufAuflegen, standNachAuflegen });
+  const srv = await starteHermes(EINE_LEITUNG);
+  try {
+    await nimmEingehendAn(srv, { index: 0, nummer: 0 });
+    await srv.warteBis(t, async () => (await ersteZeile(srv, EINGEHENDE_PLAETZE_SQL)).anzahl === 1);
+    const to = neuesZiel();
+    assert.equal((await rufeAn(wartender, { to, srv })).status, HTTP_OK, "Vorbedingung: der ausgehende Anruf wird angenommen");
+    const gewaehlt = () => telnyx.gewaehlt.some((wahl) => wahl.to === to);
+    await verstrichen(WARTETAKT_MS + STILLE_MS);
+    assert.equal(gewaehlt(), false, "Vorbedingung: der eingehende Anruf belegt die einzige Leitung, der ausgehende wartet");
+
+    await brichAb(anrufer, (await ersteZeile(srv, EINGEHENDER_ANRUF_SQL, [sid])).id, srv);
+    const befehle = () => telnyx.befehle.filter((leitung) => leitung === sid).length;
+    const wirdGewaehlt = async (warum) => {
+      const frist = AbortSignal.timeout(FREI_SPAETESTENS_MS);
+      await srv.warteBis({ signal: frist }, gewaehlt, [telnyx.ereignisse]).catch((grund) => {
+        if (!frist.aborted) throw grund;
+      });
+      assert.equal(gewaehlt(), true, warum);
+    };
+    await pruefe({ sid, gewaehlt, befehle, wirdGewaehlt });
+  } finally {
+    await srv.stop();
+  }
+}
+
+const TELNYX_KENNT_DAS_ENDE = [
+  { fall: "lehnt Telnyx jedes Auflegen mit 422 ab und nennt den Anruf bei der Abfrage completed", aufAuflegen: AUFLEGEN_ABGELEHNT, standNachAuflegen: BEENDET },
+  { fall: "nimmt Telnyx jedes Auflegen mit 200 an und nennt den Anruf bei der Abfrage completed", aufAuflegen: TEXML_LAEUFT, standNachAuflegen: BEENDET },
+  { fall: "nennt Telnyx den Anruf bei der Abfrage completed, aber ohne Endezeit", aufAuflegen: TEXML_LAEUFT, standNachAuflegen: texmlStatus("completed") },
+];
+
+for (const { fall, ...antworten } of TELNYX_KENNT_DAS_ENDE)
+  test(`9012 eingehend: bleibt nach cancel_call der Endstatus an /voice/status aus, ${fall}, wird die Leitung frei und der wartende Anruf gewaehlt`, GRENZE, (t) =>
+    mitBeendetemEingehenden(t, antworten, async ({ befehle, wirdGewaehlt }) => {
+      await wirdGewaehlt("der eingehende Anruf ist laut Telnyx beendet, er darf die Leitung nicht weiter belegen");
+      const bisher = befehle();
+      await verstrichen(2 * STILLE_MS);
+      assert.equal(befehle(), bisher, "fuer eine Leitung, die Telnyx als beendet meldet, geht kein Auflegebefehl mehr hinaus");
+    }));
+
+const TELNYX_BESTAETIGT_NICHTS = [
+  { fall: "meldet Telnyx den Anruf nach dem angenommenen Auflegen weiter als in-progress", standNachAuflegen: TEXML_LAEUFT },
+  { fall: "scheitert nach dem angenommenen Auflegen auch die Abfrage des Anrufs mit 500", standNachAuflegen: fehler(HTTP_SERVER_FEHLER) },
+];
+
+for (const { fall, standNachAuflegen } of TELNYX_BESTAETIGT_NICHTS)
+  test(`9012 eingehend: ${fall}, bleibt die Leitung nach cancel_call belegt und wird erneut aufgelegt; erst mit completed wird der wartende Anruf gewaehlt`, GRENZE, (t) =>
+    mitBeendetemEingehenden(t, { aufAuflegen: TEXML_LAEUFT, standNachAuflegen }, async ({ sid, gewaehlt, befehle, wirdGewaehlt }) => {
+      await verstrichen(2 * WARTETAKT_MS + STILLE_MS);
+      assert.equal(gewaehlt(), false, "Telnyx hat das Ende nicht bestaetigt, die Leitung besteht vielleicht noch");
+      assert.ok(befehle() >= 2, `das Auflegen wird wiederholt, bisher ${befehle()} Befehle`);
+
+      telnyx.texml.set(sid, { aufAuflegen: TEXML_LAEUFT, standNachAuflegen: BEENDET });
+      await wirdGewaehlt("jetzt meldet Telnyx den Anruf als beendet");
+    }));
 
 const VERBRAUCH = { anlegen: "INSERT INTO usage_event (id, tenant_id, kind, quantity, cost_cents, occurred_at, stripe_meter_sent) VALUES ($1, $2, 'voice_minute', $3, 0, $4, true)", entfernen: "DELETE FROM usage_event WHERE id = $1" };
 const verbrauchVon = (kunde) => `ue_pba_${kunde}`;
