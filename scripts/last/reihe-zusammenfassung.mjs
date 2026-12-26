@@ -1,5 +1,5 @@
 import { appendFileSync, readdirSync, readFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { argv, env } from "node:process";
 
 import { api } from "../../tools/github.mjs";
@@ -7,6 +7,8 @@ import { ART_KURZ, ART_STRESS } from "./arten.mjs";
 import { istZahl } from "./messwert.mjs";
 
 const ERGEBNIS_NAME = "ergebnis.json";
+const VERLAUF_NAME = "verlauf.json";
+const OHNE_VERLAUFSDATEI = { fehlt: "Der Job hat keinen lesbaren Verlauf abgelegt" };
 const NICHT_GEMESSEN = "nicht gemessen";
 const PROZENT = 100;
 const COMMIT_KURZ = 7;
@@ -25,11 +27,16 @@ function versuche(wobei, lies, sonst) {
   }
 }
 
+const leseJson = (ordner, datei, sonst) => versuche(datei, () => JSON.parse(readFileSync(join(ordner, datei), "utf8")), sonst);
+
 function leseErgebnisse(ordner) {
   const alle = versuche(ordner, () => readdirSync(ordner, { recursive: true }), []);
   const dateien = alle.filter((datei) => basename(datei) === ERGEBNIS_NAME);
-  const abgelegt = dateien.map((datei) => versuche(datei, () => JSON.parse(readFileSync(join(ordner, datei), "utf8"))));
-  return new Map(abgelegt.filter(Boolean).map((eintrag) => [eintrag.art, eintrag]));
+  const abgelegt = dateien.map((datei) => ({ datei, eintrag: leseJson(ordner, datei) })).filter(({ eintrag }) => eintrag);
+  return new Map(abgelegt.map(({ datei, eintrag }) => [
+    eintrag.art,
+    { ...eintrag, verlauf: eintrag.ergebnis && leseJson(ordner, join(dirname(datei), VERLAUF_NAME), OHNE_VERLAUFSDATEI) },
+  ]));
 }
 
 async function leseGithubJobs() {
@@ -45,13 +52,13 @@ function beurteile(ausgang, abgelegt) {
   if (ausgang === "skipped") return { urteil: "nicht gestartet", gruende: [] };
   if (abgelegt === undefined) return { urteil: "abgebrochen", gruende: ["kein Ergebnis"] };
   if (abgelegt.abbruch !== undefined) return { urteil: "abgebrochen", gruende: [abgelegt.abbruch] };
-  const { ergebnis, urteil } = abgelegt;
+  const { ergebnis, urteil, verlauf } = abgelegt;
   if (urteil.gruen && ausgang !== "success") {
     return { urteil: "abgebrochen", gruende: ["kein Ergebnis aus diesem Versuch: Der Job endete nicht grün, das abgelegte Ergebnis ist aber grün"] };
   }
   const farbe = urteil.gruen ? "grün" : "rot";
-  if (ergebnis.gueltig !== false) return { urteil: farbe, gruende: urteil.gruende, ergebnis };
-  return { urteil: `${farbe}, aber Messung ungültig`, gruende: [...urteil.gruende, `ungültig: ${ergebnis.grund}`], ergebnis };
+  if (ergebnis.gueltig !== false) return { urteil: farbe, gruende: urteil.gruende, ergebnis, verlauf };
+  return { urteil: `${farbe}, aber Messung ungültig`, gruende: [...urteil.gruende, `ungültig: ${ergebnis.grund}`], ergebnis, verlauf };
 }
 
 function langsamsteRoute(routen) {
@@ -81,8 +88,15 @@ function linkFuer(art, githubJobs) {
 function hinweise(zeilen, kurzGruen) {
   const saetze = [];
   if (!kurzGruen && zeilen.length > 1) saetze.push(`\`${ART_KURZ}\` war nicht grün, deshalb endete die Reihe, und keine weitere Art startete.`);
-  if (zeilen.some(({ art, ergebnis }) => art === ART_STRESS && ergebnis)) saetze.push(`Bei \`${ART_STRESS}\` gelten die Zahlen für die erste Stufe.`);
+  if (zeilen.some(({ art, ergebnis }) => art === ART_STRESS && ergebnis)) saetze.push(`Bei \`${ART_STRESS}\` gelten die Zahlen für die erste Stufe, nur die höchste Stufe ohne Engpass im Verlauf gilt für den ganzen Lauf.`);
   return saetze;
+}
+
+function verlaufsblock(zeilen) {
+  const mitVerlauf = zeilen.filter(({ verlauf }) => verlauf);
+  if (mitVerlauf.length === 0) return "";
+  const jeArt = mitVerlauf.map(({ art, verlauf: { fehlt, kurzfassung } }) => `- \`${art}\`: ${alsText(fehlt === undefined ? kurzfassung : `Verlauf fehlt: ${fehlt}`)}`);
+  return `### Verlauf gegen die letzten Läufe\n\n${jeArt.join("\n")}`;
 }
 
 function baueSeite({ zeilen, kurzGruen, githubJobs }) {
@@ -92,7 +106,7 @@ function baueSeite({ zeilen, kurzGruen, githubJobs }) {
     ...zeilen.map(({ art, urteil, ergebnis }) => tabellenzeile([`\`${art}\``, urteil, ...kennzahlen(ergebnis).map(alsText), linkFuer(art, githubJobs)])),
   ];
   const gruende = zeilen.flatMap(({ art, gruende: eigene }) => eigene.map((grund) => `- \`${art}\`: ${alsText(grund)}`));
-  const bloecke = [`## Ergebnis der Reihe\n\nCommit ${env.GITHUB_SHA.slice(0, COMMIT_KURZ)}`, tabelle.join("\n"), ...hinweise(zeilen, kurzGruen), gruende.join("\n")];
+  const bloecke = [`## Ergebnis der Reihe\n\nCommit ${env.GITHUB_SHA.slice(0, COMMIT_KURZ)}`, tabelle.join("\n"), ...hinweise(zeilen, kurzGruen), gruende.join("\n"), verlaufsblock(zeilen)];
   return `${bloecke.filter(Boolean).join("\n\n")}\n`;
 }
 
