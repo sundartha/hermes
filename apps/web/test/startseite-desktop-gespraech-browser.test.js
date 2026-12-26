@@ -5,7 +5,7 @@ import { hermes, says, SENTENCE } from "./gespraech-im-browser.js";
 
 const VISIBLE_REST_PX = 120;
 
-describe("Startseite /neu/ am Desktop: Wer annimmt, spricht mit Hermes", { skip: SKIP }, () => {
+describe("Startseite am Desktop: Wer annimmt, spricht mit Hermes", { skip: SKIP }, () => {
   const { inTab, tools } = conversationTests(DESKTOP);
 
   test("Ist noch ein Stück vom Telefon im Fenster, läuft das Gespräch weiter", () =>

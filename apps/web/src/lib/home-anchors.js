@@ -1,8 +1,8 @@
 const HOME_SECTIONS = Object.freeze(["top", "idea", "uses", "pricing", "setup", "chatgpt"]);
 
 export const HOME_ANCHORS = Object.freeze({
-  "so-funktionierts": Object.freeze({ id: "idea" }),
-  preise: Object.freeze({ id: "pricing" }),
+  "so-funktionierts": Object.freeze({ id: "loslegen" }),
+  preise: Object.freeze({ id: "preise" }),
 });
 
 export function homeHref(anchor) {

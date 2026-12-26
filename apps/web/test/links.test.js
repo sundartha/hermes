@@ -4,7 +4,6 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, rmSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { anchorFromHash } from "../src/lib/home-anchors.js";
 
 const WEB_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const DIST_DIR = join(WEB_ROOT, "dist-test-links");
@@ -28,12 +27,25 @@ const PAGES = [
   "kuendigen/index.html",
   "widerruf/index.html",
   "widerruf/rueckgaengig/index.html",
+  "support/index.html",
+  "legal/terms/index.html",
+  "legal/privacy/index.html",
+  "legal/imprint/index.html",
+  "app/index.html",
+  "app/bezahlen/index.html",
+  "app/nummer/index.html",
 ];
+const SIGN_IN_AT_GATEWAY = "/auth/login";
+const OPENED_BY_SCRIPT = ["/app#verbinden"];
+
+function homeHasId(id) {
+  return readFileSync(join(DIST_DIR, "index.html"), "utf8").includes(` id="${id}"`);
+}
 
 function routeExists(href) {
   const [path, anchor] = href.split("#");
   if (anchor !== undefined) {
-    return path === "/" && anchorFromHash(anchor) !== null && routeExists("/");
+    return OPENED_BY_SCRIPT.includes(href) || (path === "/" && homeHasId(anchor));
   }
   if (href === "/") return existsSync(join(DIST_DIR, "index.html"));
   const clean = href.replace(/^\//, "").replace(/\/$/, "");
@@ -68,24 +80,18 @@ test("kein toter In-Page-Anker (#product/#pricing) im Output", () => {
   }
 });
 
+const FILES_WITHOUT_ROUTE = ["/favicon.svg?v=2", "/favicon.ico?v=2", "/apple-touch-icon.png?v=2"];
+
+function internalTargets(page) {
+  const html = readFileSync(join(DIST_DIR, page), "utf8");
+  const hrefs = [...html.matchAll(/href="(\/[^"]*)"/g)].map((match) => match[1]);
+  const signInAllowed = page.startsWith("app/");
+  return hrefs.filter((href) => !/^\/(assets|_astro)\//.test(href) && !FILES_WITHOUT_ROUTE.includes(href) && !(signInAllowed && href === SIGN_IN_AT_GATEWAY));
+}
+
 test("jeder interne href zeigt auf eine echte Route, LOGIN_URL oder mailto:", () => {
   for (const page of PAGES) {
-    const html = readFileSync(join(DIST_DIR, page), "utf8");
-    const hrefs = [...html.matchAll(/href="([^"]+)"/g)].map((match) => match[1]);
-    for (const href of hrefs) {
-      if (href.startsWith("mailto:")) continue;
-      if (!href.startsWith("/")) continue;
-      if (
-        href.startsWith("/assets/") ||
-        href.startsWith("/_astro/") ||
-        href === "/favicon.svg?v=2" ||
-        href === "/favicon.ico?v=2" ||
-        href === "/apple-touch-icon.png?v=2"
-      ) {
-        continue;
-      }
-      assert.ok(routeExists(href), `${page}: totes internes Ziel ${href}`);
-    }
+    for (const href of internalTargets(page)) assert.ok(routeExists(href), `${page}: totes internes Ziel ${href}`);
   }
 });
 

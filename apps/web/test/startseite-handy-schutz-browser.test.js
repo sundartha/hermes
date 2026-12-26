@@ -11,7 +11,7 @@ import { assertInOrder, assertReadOnce, SCENE_FUNCTIONS, withWords, WORDS } from
 
 const APP = "https://app.sundartha.com";
 const CONSENT_LOG_ALLOWED_AFTER_DECISION = `${APP}/api/cookie-consent`;
-const HOME = "/neu/";
+const HOME = "/";
 const HTTP_OK = 200;
 const ROUNDING_PX = 1;
 const CHROME = findChrome();
@@ -81,7 +81,7 @@ function sceneTests(onPhone) {
       }));
   }
 
-  test("Ein Link auf /neu/#schutz landet bei der Überschrift, und Frage und Antwort erscheinen auch dann", () =>
+  test("Ein Link auf /#schutz landet bei der Überschrift, und Frage und Antwort erscheinen auch dann", () =>
     onPhone({ path: `${HOME}${SECTION}` }, async (tab) => {
       const seen = condition(`headingInWindow(${JSON.stringify(WORDS.en.heading)})`);
       await tab.until(`Die Überschrift „${WORDS.en.heading}“ steht im Fenster`, seen);
@@ -164,7 +164,7 @@ function lookTests(onPhone) {
     }));
 }
 
-describe("Startseite /neu/ auf dem Handy: Schutz", { skip: SKIP }, () => {
+describe("Startseite auf dem Handy: Schutz", { skip: SKIP }, () => {
   let site;
   let server;
   let browser;

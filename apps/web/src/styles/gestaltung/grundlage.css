@@ -1,4 +1,4 @@
-/* Stilvariablen der neuen Gestaltung (/neu/): Farben, Schriften, Korn und Borte.
+/* Stilvariablen der Website: Farben, Schriften, Korn und Borte.
    Bei gleichem Namen gilt handy/start.css, dann handy/seite.css, dann desktop/styles.css der Vorlage.
    Keiner der Namen aus site.css (--card, --ink, --stone, --brass, --on-night ...) kommt hier vor,
    damit die Cookie-Karte ihre Ersatzwerte aus consent.css behält. */

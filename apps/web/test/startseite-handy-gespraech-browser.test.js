@@ -9,7 +9,7 @@ const VERY_LOW_PHONE = Object.freeze({ width: 390, height: 520 });
 const NARROW_PHONE = Object.freeze({ width: 320, height: 568 });
 const SMALLEST_PHONE_DRAWN = Object.freeze({ width: 375, height: 553 });
 
-describe("Startseite /neu/ auf dem Handy: Wer annimmt, spricht mit Hermes", { skip: SKIP }, () => {
+describe("Startseite auf dem Handy: Wer annimmt, spricht mit Hermes", { skip: SKIP }, () => {
   const { inTab, tools } = conversationTests(HANDY);
 
   for (const size of [VERY_LOW_PHONE, NARROW_PHONE, SMALLEST_PHONE_DRAWN]) {

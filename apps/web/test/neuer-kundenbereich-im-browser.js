@@ -6,7 +6,7 @@ import { findChrome, gatewayCsp, serveSite, startBrowser } from "./neue-seite-im
 
 export const GATEWAY = "https://app.sundartha.com";
 export const LOGIN_TARGET = `${GATEWAY}/auth/login`;
-export const PAGE = "/neu/app";
+export const PAGE = "/app";
 export const PAYMENT_PATH = "/app/bezahlen";
 export const HELP_TARGET = "mailto:kontakt@sundartha.com";
 export const SIGNED_OUT_PATH = "/abgemeldet-beim-anbieter";
@@ -233,7 +233,7 @@ export function assertTranslated(seen, other, customerData = []) {
 
 const plainPage = (title) => ({ status: HTTP_OK, type: "text/html; charset=utf-8", body: `<!doctype html><title>${title}</title><p>${title}</p>` });
 export const WEBSITE = "https://sundartha.com";
-const PAGES = { [PAYMENT_PATH]: plainPage("Bezahlen"), [SIGNED_OUT_PATH]: plainPage("Abgemeldet") };
+const PAGES = { [SIGNED_OUT_PATH]: plainPage("Abgemeldet") };
 const notFound = () => json(HTTP_NOT_FOUND, { error: "not_found" });
 
 let site;

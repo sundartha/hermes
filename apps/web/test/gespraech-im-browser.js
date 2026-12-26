@@ -3,7 +3,7 @@ import { clickByText, shownText } from "./neue-seite-im-browser.js";
 import { assistantInHeadline, assistantOnPhone, CALLER_FUNCTIONS, FULLY_SHOWN, opacityOf, PHONE_UNDER_TEST, phoneOnStart } from "./startbildschirm-im-browser.js";
 import { focusLook, HALF, inPage, inScope, isClipped, isCovered, isInWindow, nameOf } from "./startseite-im-browser.js";
 
-const HOME = "/neu/";
+const HOME = "/";
 const HTTP_OK = 200;
 const CLOCK_TOLERANCE_S = 2;
 const MS_PER_SECOND = 1000;

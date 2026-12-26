@@ -265,7 +265,7 @@ function viewTests() {
   });
 }
 
-describe("Neuer Kundenbereich /neu/app: Verbrauch und Abo", { skip: SKIP }, () => {
+describe("Neuer Kundenbereich /app: Verbrauch und Abo", { skip: SKIP }, () => {
   before(() => startAccountSite("neuer-kundenbereich-abo-"));
   after(stopAccountSite);
 

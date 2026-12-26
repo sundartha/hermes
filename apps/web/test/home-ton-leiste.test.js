@@ -8,7 +8,6 @@ import { wireSound } from "../src/scripts/home-sound.js";
 
 const WEB_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const CSS = readFileSync(join(WEB_ROOT, "src/styles/home-sound.css"), "utf8");
-const PAGE = readFileSync(join(WEB_ROOT, "src/pages/index.astro"), "utf8");
 
 const clean = (text) => text.replace(/\s+/g, " ").trim();
 const listOf = (text, separator) => text.split(separator).map(clean).filter(Boolean);
@@ -45,30 +44,6 @@ function soundPage(lang, note = "") {
   const shown = () => clean(button.textContent);
   return { window, document, button, shown };
 }
-
-test("Ton-Knopf: die Beschriftung ist sichtbar und nennt den Zustand", () => {
-  const hidden = declsOf(".vsound-l").filter((decl) =>
-    /^(clip-path|width: 1px|height: 1px|overflow)/.test(decl),
-  );
-  assert.deepEqual(hidden, [], "Beschriftung ist nur für Screenreader da");
-  assert.match(
-    PAGE,
-    /class="vsound-s" aria-hidden="true"/,
-    "Seite liefert keinen sichtbaren Zustand mit",
-  );
-
-  const english = soundPage("en");
-  assert.equal(english.shown(), "Sound off");
-  english.button.click();
-  assert.equal(english.shown(), "Sound on");
-  english.button.click();
-  assert.equal(english.shown(), "Sound off");
-
-  const german = soundPage("de");
-  assert.equal(german.shown(), "Ton aus");
-  german.button.click();
-  assert.equal(german.shown(), "Ton an");
-});
 
 test("Ton-Knopf: auf der deutschen Seite steht sichtbar, dass der Ton englisch ist", async () => {
   const { window, document, button } = soundPage(

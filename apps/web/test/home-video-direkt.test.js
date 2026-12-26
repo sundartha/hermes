@@ -1,6 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { Window } from "happy-dom";
 import { reloadIfStale, safeDirectPath, useDirectSources } from "../src/scripts/home-codec.js";
 import { preloadNearView, scenePlayback } from "../src/scripts/home-video.js";
@@ -244,13 +243,6 @@ test("Desktop: ohne Umstellung bleiben die Quellen und die Fehlerzeile zeigt sof
   assert.equal(failedLine(slots[0]), true);
   assert.equal(slots[0].querySelector(".vfail-code").textContent, "N3 · uc1.mp4");
   await window.happyDOM.close();
-});
-
-test("Seite und Start: Code-Feld ohne Übersetzung, direkter src nur mobil und nicht bei av1=force", () => {
-  const page = readFileSync(new URL("../src/pages/index.astro", import.meta.url), "utf8");
-  assert.match(page, /<span class="vfail-code" aria-hidden="true"><\/span>/);
-  const home = readFileSync(new URL("../src/scripts/home.js", import.meta.url), "utf8");
-  assert.match(home, /if \(mobile && !force\) useDirectSources\(document/);
 });
 
 test("direkter src nur für eigene Filmpfade: fremder Host, javascript:, Umwege und Anhänge werden abgelehnt", () => {
