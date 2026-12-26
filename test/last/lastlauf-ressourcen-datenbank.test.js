@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { adresseFuer, mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { DATENBANK_ADRESSE, DATENBANK_KENNWORT, gestellterBestand, MESSUNG, verbunden } from "./bestand-welt.js";
+import { DATENBANK_BEI_RENDER, DATENBANK_ID, renderMetriken, stelleRender } from "./render-metriken.js";
 import { GRUEN, istNichtGemessen, laufe, nenntZahl, ressourcenTabelle, ruhe, TAKT_MS, teil } from "./ressourcen-welt.js";
 
 const { hostname: RECHNER, username: NUTZER } = new URL(DATENBANK_ADRESSE);
@@ -19,6 +20,8 @@ const LANGSAME_LAEUFT = `(SELECT count(*) FROM pg_stat_activity WHERE state = 'a
 const WARTENDE = "(SELECT count(*) FROM pg_locks WHERE NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database()))";
 const ALTER_DER_TRANSAKTION_S = "extract(epoch FROM clock_timestamp() - now())";
 const NOTBREMSE = Object.freeze({ timeout: 20_000 });
+const MINUTE_MS = 60_000;
+const RUHIG_BEI_RENDER = { einheit: "cpu", hoechstens: 1, instanzen: [[[10, 0.5]]] };
 const GRUENES_URTEIL = Object.freeze({ gruen: true, gruende: [] });
 
 const haengt = (stand, _weiter, bis = new Promise(() => {})) => {
@@ -137,6 +140,7 @@ function ohneZugangsdaten(ausgabe) {
 test("Lastlauf Datenbank: wartet eine Verbindung waehrend zwei von fuenf Ablesungen auf eine Sperre, nennen Ergebnis und Tabelle sie als wartend und aktiv", async (t) => {
   const adresse = await mitTabellen(t);
   if (!adresse) return;
+  stelleRender(t, renderMetriken({ [DATENBANK_ID]: { cpu: RUHIG_BEI_RENDER, memory: RUHIG_BEI_RENDER } }));
   const { stand, optionen } = messzugang(t, adresse);
   await mitAnderen(adresse, 3, async (sperrt, wartet) => {
     let wartende;
@@ -151,7 +155,7 @@ test("Lastlauf Datenbank: wartet eine Verbindung waehrend zwei von fuenf Ablesun
         await wartende;
       }
     };
-    const lauf = await laufe(t, { ...optionen, waehrend });
+    const lauf = await laufe(t, { ...optionen, waehrend, dauerMs: MINUTE_MS, umgebung: { STAGING_DATENBANK_URL: DATENBANK_BEI_RENDER } });
     const datenbank = teil(lauf, "datenbank");
     const zweiVonFuenf = { durchschnitt: 0.4, hoechst: 1, messungen: ABLESUNGEN };
     assert.deepEqual(datenbank.verbindungenWartend, zweiVonFuenf);
@@ -162,7 +166,7 @@ test("Lastlauf Datenbank: wartet eine Verbindung waehrend zwei von fuenf Ablesun
     nenntZahl(zeile.stau, 1);
     for (const zelle of Object.values(zeile)) assert.doesNotMatch(zelle, /nicht gemessen|undefined|NaN/);
   });
-  assert.deepEqual([...stand.adressen], [DATENBANK_ADRESSE], "gemessen wird an der Datenbank des Laufs");
+  assert.deepEqual([...stand.adressen], [DATENBANK_BEI_RENDER], "gemessen wird an der Datenbank des Laufs");
   assert.equal(stand.geschlossen, stand.geoeffnet, "nach dem Lauf ist keine Verbindung der Messung mehr offen");
 });
 
