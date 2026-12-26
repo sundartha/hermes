@@ -122,26 +122,29 @@ async function legeBeinAnspruchsvollAuf({ auflegen, vorspannZustand, call, zusta
   if (beansprucht) await legeBeinAuf(auflegen, call, bein);
 }
 
-async function legeBeideBeineAuf({ call, zustand, auflegen, now, vorspannZustand }: Beine & { auflegen: LeitungAuflegen; now: () => number; vorspannZustand: ZustandsAblage }) {
+async function legeBeideBeineAuf({ call, zustand, auflegen, now, vorspannZustand, store }: Beine & { auflegen: LeitungAuflegen; now: () => number; vorspannZustand: ZustandsAblage; store: Speicher }) {
   zustand.stand.set(STAND.ABGEBROCHEN, now());
-  const beine = [zustand.calleeId, elBeinVon(call, zustand)].filter((bein) => bein && !zustand.aufgelegt.has(bein));
   await speichereZustand({ vorspannZustand, call, zustand });
+  const callNachAbbruchmarke = await zumAuflegen(store, call);
+  const beine = [zustand.calleeId, elBeinVon(callNachAbbruchmarke, zustand)].filter((bein) => bein && !zustand.aufgelegt.has(bein));
   await Promise.all(beine.map((bein) => legeBeinAnspruchsvollAuf({ auflegen, vorspannZustand, call, zustand, bein })));
   await speichereZustand({ vorspannZustand, call, zustand });
 }
 
-async function waehleElBein({ call, zustand, steuerung, auflegen, zugang, store, config, vorspannZustand }: Auftrag & { steuerung: Steuerung; auflegen: LeitungAuflegen; zugang: Zugang; store: Speicher; config: Konfiguration; vorspannZustand: ZustandsAblage }) {
+async function waehleElBein({ call, zustand, steuerung, auflegen, zugang, store, config, vorspannZustand, ladeZustand }: Auftrag & { steuerung: Steuerung; auflegen: LeitungAuflegen; zugang: Zugang; store: Speicher; config: Konfiguration; vorspannZustand: ZustandsAblage; ladeZustand: LadeZustand }) {
   const { callControlId } = await steuerung.dialCallControl(elBeinAnfrage({ call, config, calleeId: zustand.calleeId, zugang }));
   if (!callControlId) throw new Error("Der Anbieter hat keine Kennung fuer das EL-Bein geliefert");
   const legeAuf = () => legeBeinAnspruchsvollAuf({ auflegen, vorspannZustand, call, zustand, bein: callControlId });
-  let zeile;
+  const wurdeAbgebrochen = async () => (await ladeZustand(call).catch(fehlerMelder("abbruchmarke", call.id)))?.stand.has(STAND.ABGEBROCHEN);
+  let gebraucht;
   try {
-    zeile = await store.recordElCallControlId(call.id, callControlId);
+    const zeile = await store.recordElCallControlId(call.id, callControlId);
+    gebraucht = zeile?.status === ANRUF_AKTIV && !(await wurdeAbgebrochen());
   } catch (fehler) {
     await legeAuf();
     throw fehler;
   }
-  if (zeile?.status !== ANRUF_AKTIV) await legeAuf();
+  if (!gebraucht) await legeAuf();
 }
 
 async function vermerkeElFehler({ call, store, inboundBridges, now, ohneAnnahme, rueckfall = VORSPANN_WAHL_GRUND.EL_FEHLER, grund = INBOUND_EL_GRUND.EL_UEBERGABE_GESCHEITERT }: Annahmefehler) {
@@ -391,7 +394,7 @@ export function makeVorspannAblauf({
 }: Abhaengigkeiten): VorspannAblauf {
   setzeInstanzKennung(config);
   const vermerkeElFehlerFuer = (call: Bezug, ohneAnnahme?: boolean) => vermerkeElFehler({ call, store, inboundBridges, now, ohneAnnahme });
-  const legeBeideBeineAufMitUhr = async (args: Beine) => legeBeideBeineAuf({ ...args, auflegen, call: await zumAuflegen(store, args.call), now, vorspannZustand });
+  const legeBeideBeineAufMitUhr = (args: Beine) => legeBeideBeineAuf({ ...args, auflegen, now, vorspannZustand, store });
   const ladeZustand: LadeZustand = async (call) => zustandVon(await vorspannZustand.lade(zustandsRef(call)));
   const klingelfrist = (callId: string) => beiKlingelfrist({ callId, ladeZustand, store, auflegen, beiAufgelegt, vorspannZustand, config, now });
 
@@ -421,7 +424,7 @@ export function makeVorspannAblauf({
     const steuerung = voiceControl(call.provider);
     const [wiedergabe, elWahl] = await Promise.allSettled([
       steuerung.playbackStart(zustand.calleeId, { audioUrl }).then(meldeStart(call.id, zustand.stand, now)),
-      waehleElBein({ call, zustand, steuerung, auflegen, zugang, store, config, vorspannZustand }),
+      waehleElBein({ call, zustand, steuerung, auflegen, zugang, store, config, vorspannZustand, ladeZustand }),
     ]);
     behandleWiedergabeStartFehler({ call, store, wiedergabe, elWahl });
     if (elWahl.status === "rejected") logFehler("el-wahl", call.id, elWahl.reason);
