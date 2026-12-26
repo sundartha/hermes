@@ -24,6 +24,7 @@ const WEB_QUELLE = fileURLToPath(new URL("./nachbau-web", import.meta.url));
 const CGROUP_V2 = "/sys/fs/cgroup/cgroup.controllers";
 const ERSTER_PORT = 20_000;
 const LETZTER_PORT = 32_000;
+const PORTS_JE_AUFBAU = 3;
 const PORT_BELEGT = "EADDRINUSE";
 const KENNUNG_BYTES = 6;
 const POSTGRES_FRIST_MS = 60_000;
@@ -60,23 +61,32 @@ async function leseStand(verzeichnis) {
   return { commit: stdout.trim(), nodeVersion: nodeVersion.trim() };
 }
 
-async function belegeFreienPort() {
-  for (;;) {
-    const server = createServer().listen(randomInt(ERSTER_PORT, LETZTER_PORT));
-    try {
-      await once(server, "listening");
-      return server;
-    } catch (fehler) {
-      if (fehler.code !== PORT_BELEGT) throw fehler;
-    }
+async function belegePort(port) {
+  const server = createServer().unref().listen(port);
+  try {
+    await once(server, "listening");
+    return server;
+  } catch (fehler) {
+    if (fehler.code !== PORT_BELEGT) throw fehler;
+    return undefined;
   }
 }
 
-async function zweiFreiePorts() {
-  const belegt = [await belegeFreienPort(), await belegeFreienPort()];
-  const ports = belegt.map((server) => server.address().port);
-  await Promise.all(belegt.map((server) => once(server.close(), "close")));
-  return ports;
+async function istFrei(port) {
+  const server = await belegePort(port);
+  if (server) await once(server.close(), "close");
+  return server !== undefined;
+}
+
+async function sperrePorts() {
+  for (;;) {
+    const block = ERSTER_PORT + PORTS_JE_AUFBAU * randomInt((LETZTER_PORT - ERSTER_PORT) / PORTS_JE_AUFBAU);
+    const [sperrPort, hermesPort, postgresPort] = Array.from({ length: PORTS_JE_AUFBAU }, (_leer, stelle) => block + stelle);
+    const portSperre = await belegePort(sperrPort);
+    if (!portSperre) continue;
+    if ((await istFrei(hermesPort)) && (await istFrei(postgresPort))) return { portSperre, hermesPort, postgresPort };
+    portSperre.close();
+  }
 }
 
 async function meldung(teil, was) {
@@ -148,11 +158,12 @@ async function hole(adresse, signal) {
   return text;
 }
 
-export async function baueAb({ kennung, ersatzServer }) {
+export async function baueAb({ kennung, ersatzServer, portSperre }) {
   try {
     await entferneContainer(kennung);
   } finally {
     await ersatzServer?.beende();
+    portSperre.close();
   }
 }
 
@@ -208,10 +219,11 @@ export async function starteAufbau({ verzeichnis, abbild, ohneCpuGrenze = false,
   await pruefeRechner(signal);
   const stand = resolve(verzeichnis);
   const { commit, nodeVersion } = await leseStand(stand);
-  const [hermesPort, postgresPort] = await zweiFreiePorts();
+  const { portSperre, hermesPort, postgresPort } = await sperrePorts();
   const kennung = randomBytes(KENNUNG_BYTES).toString("hex");
   const grundlage = {
     kennung,
+    portSperre,
     commit,
     container: containerNamen(kennung),
     hermes: `http://127.0.0.1:${hermesPort}`,
@@ -227,7 +239,7 @@ export async function starteAufbau({ verzeichnis, abbild, ohneCpuGrenze = false,
     const hermesTeil = await starteStand({ ...grundlage, ersatz }, { verzeichnis: stand, nodeVersion, ohneCpuGrenze, mailversand, startabgleichFristS, signal });
     return { ...grundlage, ersatz, ersatzServer, teile: [postgresTeil, ersatzServer, hermesTeil] };
   } catch (fehler) {
-    await baueNachFehlerAb({ kennung, ersatzServer });
+    await baueNachFehlerAb({ kennung, ersatzServer, portSperre });
     throw fehler;
   }
 }

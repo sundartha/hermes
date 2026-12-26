@@ -109,7 +109,7 @@ async function installiere({ commit, verzeichnis }, signal) {
   const stdio = ["ignore", "inherit", "inherit"];
   await fuehreBefehlAus("git", ["clone", "--quiet", "--shared", "--no-checkout", WURZEL, verzeichnis], { cwd: WURZEL, signal, stdio });
   await fuehreBefehlAus("git", ["checkout", "--quiet", "--detach", commit], { cwd: verzeichnis, signal, stdio });
-  await fuehreBefehlAus("npm", ["ci", "--ignore-scripts"], { cwd: verzeichnis, signal, stdio });
+  await fuehreBefehlAus("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: verzeichnis, signal, stdio });
 }
 
 function waehleBestandskunden(bestand, runde) {
