@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
 import { findChrome } from "./widget-im-rahmen.js";
 
+const HOVER_REACHES_FOREIGN_FRAMES = "--disable-site-isolation-trials";
 const PROFILE_REMOVE_RETRIES = 10;
 const DONE_BINDING = "hermesLadezeitFertig";
 const THROTTLE = { cpu: 4, latencyMs: 150, bytesPerSecond: (1.6 * 1000 * 1000) / 8 };
@@ -107,7 +108,7 @@ function serve(html) {
 
 function launch(chrome) {
   const profile = mkdtempSync(join(tmpdir(), "hermes-ladezeit-"));
-  const args = ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"];
+  const args = ["--headless", "--no-sandbox", "--disable-gpu", HOVER_REACHES_FOREIGN_FRAMES, "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"];
   const child = spawn(chrome, args, { stdio: ["ignore", "ignore", "pipe"] });
   const exited = new Promise((resolve) => child.once("exit", resolve));
   const endpoint = new Promise((resolve, reject) => {
