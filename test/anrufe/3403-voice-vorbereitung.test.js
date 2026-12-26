@@ -462,8 +462,8 @@ test("3403 Eingehender Anruf des Betreibers ohne EL-Zugang: die Hoechstdauer ist
     numberRecordByE164: async () => ({ tenantId: BOOTSTRAP_TENANT_ID, provider: "telnyx" }),
     budgetExceeded: () => false,
     tenantBudgetSnapshot: () => ({ remainingCents: 60 }),
-    createCall: (leg) => {
-      angelegt.push(leg);
+    beanspruecheEingehend: async ({ felder }) => {
+      angelegt.push(felder);
       throw new Error("Abbruch nach dem Anlegen");
     },
     getCall: () => null,
