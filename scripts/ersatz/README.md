@@ -156,15 +156,15 @@ Mit `vergleich` misst der Ablauf zwei Stände von Hermes nebeneinander und zeigt
 
 Bei einem Zweig gilt der gepushte Stand (`origin/<Zweig>`). Noch nicht gepushte Commits misst `--neu=HEAD` oder der Commit selbst. Jede Seite rechnet auf der Hälfte der CPU-Kerne, in der zweiten von drei Runden tauschen die Seiten die Kerne. Der Rechner braucht deshalb mindestens 4 Kerne.
 
-Mit `bestand` (`S1`, `S2` oder `S3`, ohne Angabe `ohne`) beginnen beide Seiten mit demselben Abbild einer Stufe, und die meisten Kundenwege kommen von Kunden daraus. Der Kopf des Berichts nennt Stufe, Alter und Commit des Abbilds.
+Mit `bestand` (`S1`, `S2` oder `S3`, ohne Angabe `S1`) beginnen beide Seiten mit demselben Abbild einer Stufe, und die meisten Kundenwege kommen von Kunden daraus. Der Kopf des Berichts nennt Stufe, Alter und Commit des Abbilds. Mit `ohne` beginnen beide Seiten mit einer leeren Datenbank.
 
-Mit zwei Stufen (`S1:S2`, `S1:S3` oder `S2:S3`) läuft auf beiden Seiten derselbe Stand, links (Vorher) mit der ersten und rechts (Nachher) mit der zweiten Stufe. Das zeigt, wie stark die Datenmenge die Kennzahlen ändert. Gemessen wird `neu`, ohne Angabe der Commit des Laufs, und `alt` muss leer bleiben. Ergebnisdateien und Fehlermeldungen nennen die Seiten dann nach ihrer Stufe (`runde-1-S1.json`), und rot endet der Vergleich, wenn die rechte Seite mehr Fehler hat als die linke.
+Mit zwei Stufen (`S1:S2`, `S1:S3` oder `S2:S3`) läuft auf beiden Seiten derselbe Stand, links (Vorher) mit der ersten und rechts (Nachher) mit der zweiten Stufe. Das zeigt, wie stark die Datenmenge die Kennzahlen ändert. `S1:S2` vergleicht bei gleich vielen Anrufen je Kunde; S3 hat je Kunde nur 5 statt 50, Paare mit S3 zeigen deshalb vor allem die Wirkung von mehr Kunden. Gemessen wird `neu`, ohne Angabe der Commit des Laufs, und `alt` muss leer bleiben. Der gemessene Stand sollte nicht älter sein als die Abbilder, sonst können sich ihre Datenbankschemas unterscheiden. Ergebnisdateien und Fehlermeldungen nennen die Seiten dann nach ihrer Stufe (`runde-1-S1.json`), und rot endet der Vergleich, wenn die rechte Seite mehr Fehler hat als die linke.
 
 - Genommen wird das neueste Artefakt `bestand-<Stufe>`, das nicht abgelaufen ist und aus einem Lauf dieses Repos auf `master` stammt. Andere zählen nicht, weil das Repo öffentlich ist und sonst ein fremder Pull Request den Bestand unterschieben könnte.
 - Gibt es keines, endet der Vergleich vor dem ersten Aufbau: Zuerst muss der Ablauf „Bestand“ für diese Stufe laufen. Antwortet GitHub nicht, nennt er diesen Grund. Geladen wird mit `gh`, auf dem eigenen Rechner also mit der eigenen Anmeldung.
 - Nach dem Start gleicht Hermes jede Nummer einzeln bei ElevenLabs ab. Die Last beginnt erst, wenn der Ersatz-Server auf beiden Seiten mindestens so viele Abfragen bekam (`nummernabfragen` in `GET /status`), wie das Abbild registrierte aktive Nummern hat, und danach 10 Sekunden lang keine weitere kam und niemand in die Tabelle `number` schrieb. Dauert das länger als 15 Minuten, endet der Vergleich rot und nennt die Seite.
 
-Jede Nacht um 1:23 Uhr UTC startet der Vergleich von selbst ohne Angaben. Rot endet er, wenn der neue Stand mehr Fehler, verlorene oder abgelehnte Anrufe hat als der alte (es zählt die Anzahl, nicht die Quote), wenn sich das nicht vergleichen lässt oder wenn der Vergleich selbst scheitert. Ist der neue Stand nur langsamer, steht das im ersten Satz des Berichts, und der Lauf bleibt grün.
+Jede Nacht um 1:23 Uhr UTC startet der Vergleich von selbst ohne Angaben, also auf dem Bestand `S1`. Rot endet er, wenn der neue Stand mehr Fehler, verlorene oder abgelehnte Anrufe hat als der alte (es zählt die Anzahl, nicht die Quote), wenn sich das nicht vergleichen lässt oder wenn der Vergleich selbst scheitert. Ist der neue Stand nur langsamer, steht das im ersten Satz des Berichts, und der Lauf bleibt grün.
 
 ### Reihe gegen Staging
 
@@ -324,7 +324,7 @@ Legt mit `{"nummer", "dauerMs"}` und `Authorization: Bearer <ERSATZ_ZUGANG>` fes
 
 ## `POST /ersatz/kasse-bezahlen`
 
-Eine Kasse auf der eigenen Seite (`ui_mode=elements`) bleibt offen, weil im echten Betrieb der Browser gegen Stripe bezahlt. Diesen Schritt ersetzt `{"kasse", "email", "name"}` mit `Authorization: Bearer <ERSATZ_ZUGANG>`; `kasse` ist die Kennung aus der Antwort von `checkout-session`. Hat die Kasse noch keinen Kunden, legt der Ersatz ihn an (`email` Pflicht), dann Abo und Meldung an Hermes. Die Antwort ist die bezahlte Sitzung samt `return_url`. Unbekannte oder nicht offene Kasse: `400`. So kauft auch jeder neue Kunde im Lasttest: `checkout-session`, `checkout-bereit`, dieser Schritt, `return` (Quelle: `schliesseAboAb` in `scripts/last/kundenweg.js`).
+Eine Kasse auf der eigenen Seite (`ui_mode=elements`) bleibt offen, weil im echten Betrieb der Browser gegen Stripe bezahlt. Diesen Schritt ersetzt `{"kasse", "email", "name"}` mit `Authorization: Bearer <ERSATZ_ZUGANG>`; `kasse` ist die Kennung aus der Antwort von `checkout-session`. Hat die Kasse noch keinen Kunden, legt der Ersatz ihn an (`email` Pflicht), dann Abo und Meldung an Hermes. Die Antwort ist die bezahlte Sitzung samt `return_url`. Unbekannte oder nicht offene Kasse: `400`. Eine Sitzung ohne `ui_mode=elements`, also eine Bezahlseite bei Stripe, lehnt der Ersatz schon beim Anlegen mit `400` ab. So kauft auch jeder neue Kunde im Lasttest: `checkout-session`, `checkout-bereit`, dieser Schritt, `return` (Quelle: `schliesseAboAb` in `scripts/last/kundenweg.js`).
 
 ## `GET /ersatz/pfade`
 

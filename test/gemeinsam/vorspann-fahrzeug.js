@@ -80,9 +80,9 @@ const angenommeneAnrufzeile = (srv, callId, testSignal) => {
   return warteAuf(() => `Annahme des Anrufs ${callId}`, bisAngenommen, testSignal);
 };
 
-export async function meldeEreignis(srv, callId, { typ, bein, status }) {
+export async function meldeEreignis(srv, callId, { typ, bein, status, angaben = {} }) {
   const { abrufMitFrist } = await import("./antwortfrist.mjs");
-  const ereignis = { data: { id: `evt-fahrzeug-${(ereignisZaehler += 1)}`, event_type: typ, payload: { call_control_id: bein, ...(status && { status }) } } };
+  const ereignis = { data: { id: `evt-fahrzeug-${(ereignisZaehler += 1)}`, event_type: typ, payload: { call_control_id: bein, ...(status && { status }), ...angaben } } };
   const antwort = await abrufMitFrist(`${srv.localUrl}/voice/vorspann?callId=${callId}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -112,10 +112,14 @@ const verbindungsSchritt = (srv, callId, { spalte, signal: testSignal }) => {
   return warteAuf(() => `${spalte} des Anrufs ${callId}`, bisGesetzt, testSignal);
 };
 
-export async function gespraechVerbinden(srv, callId, signal) {
-  const { calleeVon, elVon } = await import("../anrufe/el-bein-attrappe.js");
+export async function abhebenBisElGewaehlt(srv, callId, signal) {
   await angerufenerHebtAb(srv, callId, signal);
   await verbindungsSchritt(srv, callId, { spalte: "el_call_control_id", signal });
+}
+
+export async function gespraechVerbinden(srv, callId, signal) {
+  const { calleeVon, elVon } = await import("../anrufe/el-bein-attrappe.js");
+  await abhebenBisElGewaehlt(srv, callId, signal);
   await meldeEreignis(srv, callId, { typ: "call.playback.ended", bein: calleeVon(callId), status: "completed" });
   await meldeEreignis(srv, callId, { typ: "call.answered", bein: elVon(callId) });
   await verbindungsSchritt(srv, callId, { spalte: "bridged_at", signal });
@@ -187,9 +191,9 @@ export const vorspannKonfig = (tenantIds, ausgehend = {}) => ({
   telnyxCallControlAppId: "cc-app-fahrzeug",
 });
 
-export async function beinLegtAuf(srv, callId, { vomElBein = false } = {}) {
+export async function beinLegtAuf(srv, callId, { vomElBein = false, angaben } = {}) {
   const { calleeVon, elVon } = await import("../anrufe/el-bein-attrappe.js");
-  await meldeEreignis(srv, callId, { typ: "call.hangup", bein: (vomElBein ? elVon : calleeVon)(callId) });
+  await meldeEreignis(srv, callId, { typ: "call.hangup", bein: (vomElBein ? elVon : calleeVon)(callId), angaben });
 }
 
 const TTS_PFAD = "/v1/text-to-speech/";
