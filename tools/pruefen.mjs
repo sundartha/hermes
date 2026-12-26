@@ -1149,8 +1149,12 @@ function gitleaksFassungErwartet() {
   }
 }
 
+function gesamtaenderungAlsLoserCommit(basis) {
+  return git(["-c", "user.name=pruefen", "-c", "user.email=pruefen@hermes.invalid", "commit-tree", "HEAD^{tree}", "-p", basis, "-m", "Gesamtänderung"]);
+}
+
 function gitleaksScan(basis) {
-  const args = ["git", "--config", "gitleaks.toml", "--redact", "--no-banner", "--exit-code", "1", `--log-opts=${basis}..HEAD`, "."];
+  const args = ["git", "--config", "gitleaks.toml", "--redact", "--no-banner", "--exit-code", "1", `--log-opts=${basis}..${gesamtaenderungAlsLoserCommit(basis)}`, "."];
   return lauf("gitleaks", args);
 }
 
