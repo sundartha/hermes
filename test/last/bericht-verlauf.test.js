@@ -33,6 +33,16 @@ for (const [name, vorher, nachher, unterschiedProzent, urteil] of [
   });
 }
 
+for (const [name, vorher, letzter] of [
+  ["steht der Wert des jüngsten früheren Laufs", [140, 160, 150], 150],
+  ["bleibt der letzte Lauf leer, wenn er den Wert nicht gemessen hat", [140, 150, 160, FEHLT], null],
+]) {
+  test(`Neben Durchschnitt und Spanne ${name}`, () => {
+    const bericht = verlauf(route(vorher), route([152]), { alte: vorher.length });
+    assert.equal(zeile(bericht, "istMs", "route_app").letzter, letzter);
+  });
+}
+
 test("Genau 3 % mehr Anweisungen sind trotz Rundungsrest unauffällig", () => {
   assert.equal(verlauf({ anweisungen: [40, 40, 40] }, { anweisungen: [41.2] }).urteil, "unauffällig");
 });

@@ -108,12 +108,12 @@ export async function fasseZusammen(was, { ergebnisse = {}, github = "antwortet"
   return liesSeite(readFileSync(seite, "utf8"));
 }
 
-function ohneAuszeichnung(text) {
+export function ohneAuszeichnung(text) {
   const ohneZeichen = text.replace(/<br\s*\/?>/g, " ").replace(/[`*]/g, "");
   return ohneZeichen.replace(/\\(.)/g, "$1").replace(/\s+/g, " ").trim();
 }
 
-function zellen(zeile) {
+export function zellen(zeile) {
   const innen = zeile.trim().replace(/^\||\|$/g, "");
   return innen.split(/(?<!\\)\|/).map(ohneAuszeichnung);
 }
