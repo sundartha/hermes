@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
+import { setTimeout as pause } from "node:timers/promises";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { findChrome, headingInWindow, isShown, serveSite, shownText, startBrowser, whenScrollingRests } from "./neue-seite-im-browser.js";
@@ -10,7 +11,14 @@ import { STRINGS } from "../src/lib/i18n.js";
 
 const HOME = "/neu/";
 const HOME_AT_PLANS = "/neu/#preise";
+const IN_TWO_PARTS = "in-zwei-teilen";
+const PAUSE_BETWEEN_PARTS_MS = 400;
+const SECOND_PART_STARTS_AT = '<section class="fahrt" data-geschichte="handy"';
 const OTHER_PAGE = "/neu/404/";
+const DELIVERIES = Object.freeze({
+  "": HOME_AT_PLANS,
+  ", auch wenn der Startbildschirm vor dem Rest der Seite ankommt": `${HOME}?${IN_TWO_PARTS}#preise`,
+});
 const HTTP_OK = 200;
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
@@ -53,6 +61,14 @@ const headingSeen = (key) => `(() => {
   ${shownText}
   return (${headingInWindow})(${JSON.stringify(wordingOf(STRINGS.en[key]))});
 })()`;
+
+async function* startScreenFirst(html) {
+  const cut = html.indexOf(SECOND_PART_STARTS_AT);
+  assert.ok(cut > 0, "Die Stelle nach dem Startbildschirm fehlt im HTML, der Test misst nichts");
+  yield html.slice(0, cut);
+  await pause(PAUSE_BETWEEN_PARTS_MS);
+  yield html.slice(cut);
+}
 
 async function openPage(tab, path) {
   assert.equal(await tab.open(path), HTTP_OK, `Die gebaute Website hat keine Seite ${path}`);
@@ -130,7 +146,9 @@ describe("Ein Link auf einen Abschnitt der Startseite /neu/ landet auf dem Handy
 
   before(async () => {
     site = buildSite("startseite-sprungmarke-browser-", "dist", { env: { ...isolatedEnvironment(), PUBLIC_GATEWAY_URL: "https://app.sundartha.com" } });
-    server = await serveSite(site.distDir);
+    const html = readFileSync(join(site.distDir, HOME, "index.html"), "utf8");
+    const respond = ({ path, query }) => (path === HOME && query.has(IN_TWO_PARTS) ? { status: HTTP_OK, type: "text/html; charset=utf-8", parts: startScreenFirst(html) } : null);
+    server = await serveSite(site.distDir, { respond });
     browser = await startBrowser(CHROME, server.origin);
   });
 
@@ -192,19 +210,21 @@ describe("Ein Link auf einen Abschnitt der Startseite /neu/ landet auf dem Handy
 
   inputTests(onPhoneMissingAnchor);
 
-  test("Nach Neuladen und nach „Zurück“ steht die Seite dort, wo man zuletzt war, nicht wieder auf den Tarifen", () =>
-    onPhone(async (tab) => {
-      await openPage(tab, HOME_AT_PLANS);
-      await waitForPlans(tab, "Nach dem Öffnen von /neu/#preise");
-      await tab.swipe(SMALL_DISTANCE_PX);
-      await waitForRest(tab);
-      const position = await jumpIntoStory(tab);
-      await tab.reload();
-      await assertStaysAt(tab, position, "Nach dem Neuladen");
-      await openPage(tab, OTHER_PAGE);
-      await tab.back(HOME_AT_PLANS);
-      await assertStaysAt(tab, position, "Nach „Zurück“");
-    }));
+  for (const [delivery, address] of Object.entries(DELIVERIES)) {
+    test(`Nach Neuladen und nach „Zurück“ steht die Seite dort, wo man zuletzt war, nicht wieder auf den Tarifen${delivery}`, () =>
+      onPhone(async (tab) => {
+        await openPage(tab, address);
+        await waitForPlans(tab, "Nach dem Öffnen von /neu/#preise");
+        await tab.swipe(SMALL_DISTANCE_PX);
+        await waitForRest(tab);
+        const position = await jumpIntoStory(tab);
+        await tab.reload();
+        await assertStaysAt(tab, position, "Nach dem Neuladen");
+        await openPage(tab, OTHER_PAGE);
+        await tab.back(HOME_AT_PLANS);
+        await assertStaysAt(tab, position, "Nach „Zurück“");
+      }));
+  }
 
   test("Ohne oder mit unbekannter Sprungmarke bleibt die Seite oben, niemand wird zurückgeholt, kein Skript bricht ab", async () => {
     await onPhone(async (tab) => {

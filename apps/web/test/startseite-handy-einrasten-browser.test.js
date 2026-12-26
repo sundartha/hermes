@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
+import { setTimeout as pause } from "node:timers/promises";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { clickByText, findChrome, isShown, serveSite, shownText, startBrowser, whenScrollingRests } from "./neue-seite-im-browser.js";
-import { HALF, inPage, isCovered, isInWindow, scrollToSection } from "./startseite-im-browser.js";
+import { HALF, inPage, inScope, isCovered, isInWindow, scrollToSection } from "./startseite-im-browser.js";
 
 const HOME = "/neu/";
+const OTHER_PAGE = "/neu/404/";
 const HTTP_OK = 200;
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
@@ -26,6 +28,15 @@ const WHEEL_TURNS = 6;
 const MOST_SWIPES_TO_END = 60;
 const PLACES_IN_STORY = 4;
 const PHONE_VERSION = '[data-fassung="handy"]';
+const ALL_SCRIPTS = /\.js$/;
+const PHONE_MODULE = /\/handy\.[^/]*\.js$/;
+const PHONE_MODULE_RAN = `document.querySelector('${PHONE_VERSION}').hasAttribute("data-geladen")`;
+const PAGE_IS_THERE = `location.pathname === "${HOME}" && document.readyState === "interactive" && Boolean(document.querySelector("footer"))`;
+const EARLY_SWIPE_PX = 250;
+const FINGER_TOUCHES_MS = 60;
+const HELD_DEADLINE_MS = 15_000;
+const HELD_POLL_MS = 25;
+const EARLY_PLACES = Object.freeze({ "auf dem Startbildschirm": "top", "bei den Tarifen": "preise" });
 const LEGAL_AND_LANGUAGE = ["Cancel contracts here", "Withdraw from contract", "DE", "EN"];
 
 function partAt(top) {
@@ -63,7 +74,7 @@ function notFullySeenInFooter(labels) {
   });
 }
 
-const FUNCTIONS = [partAt, partsAtEdges, whenScrollingRests, storyRange, endOfPage, notFullySeenInFooter, isInWindow];
+const FUNCTIONS = [partAt, partsAtEdges, whenScrollingRests, storyRange, endOfPage, notFullySeenInFooter, isInWindow, placeForFinger];
 
 function ask(tab, call) {
   return tab.evaluate(inPage(call, { scope: PHONE_VERSION, functions: FUNCTIONS }));
@@ -117,6 +128,94 @@ async function swipeTinyPhoneToEnd(tab) {
     place = next;
   }
   throw new Error(`Nach ${MOST_SWIPES_TO_END} Mal Wischen ist das Seitenende nicht erreicht`);
+}
+
+async function openWithout(tab, scripts) {
+  await tab.open(OTHER_PAGE);
+  const held = tab.hold(scripts);
+  await tab.cdp("Page.navigate", { url: new URL(HOME, await tab.evaluate("location.href")).href });
+  await tab.until("Die Seite ist zu sehen, ihre Skripte fehlen noch", PAGE_IS_THERE);
+  await tab.until("Das Handy-Modul fehlt noch", `!${PHONE_MODULE_RAN}`);
+  return held;
+}
+
+async function waitUntilHeld(held) {
+  const end = Date.now() + HELD_DEADLINE_MS;
+  while (held.count() === 0) {
+    assert.ok(Date.now() < end, "Kein Skript wurde zurückgehalten, der Test misst nichts");
+    await pause(HELD_POLL_MS);
+  }
+}
+
+async function finishLoading(tab, held) {
+  held.release();
+  await tab.until("Das Handy-Modul ist geladen", PHONE_MODULE_RAN);
+  await tab.settle();
+}
+
+async function goToSection(tab, anchor) {
+  await tab.evaluate(`document.querySelector('${PHONE_VERSION} [data-anker="${anchor}"]').scrollIntoView({ block: "start", behavior: "instant" })`);
+  return ask(tab, "whenScrollingRests()");
+}
+
+function placeForFinger() {
+  const fullyShown = (element) => {
+    const box = element.getBoundingClientRect();
+    return isShown(element) && isInWindow(element) && !isCovered(element, box);
+  };
+  const area = (element) => element.offsetWidth * element.offsetHeight;
+  const largest = (selector) => inScope(selector).filter(fullyShown).sort((one, other) => area(other) - area(one))[0];
+  const element = largest("button, a[href], summary") ?? largest("h1, h2, h3, p");
+  if (!element) throw new Error("Im Fenster ist nichts ganz zu sehen, worauf man tippen kann");
+  const { left, top, width, height } = element.getBoundingClientRect();
+  window.recordedTap = null;
+  addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    window.recordedTap = { hitsTouched: element.contains(event.target), touched: shownText(element), hit: shownText(event.target) };
+  }, { capture: true, once: true });
+  return { "x": left + width / HALF, "y": top + height / HALF };
+}
+
+async function tapOnce(tab) {
+  const finger = await ask(tab, "placeForFinger()");
+  await tab.cdp("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [finger] });
+  await pause(FINGER_TOUCHES_MS);
+  await tab.cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await tab.until("Das Tippen kommt als Klick an", "Boolean(window.recordedTap)");
+  return tab.evaluate("window.recordedTap");
+}
+
+function slowNetworkTests(onPhone) {
+  for (const [where, anchor] of Object.entries(EARLY_PLACES)) {
+    test(`Wer ${where} wischt, bevor die Skripte geladen sind, und danach tippt, trifft, worauf der Finger liegt, und die Seite springt nicht weg`, () =>
+      onPhone(PHONE, async (tab) => {
+        const held = await openWithout(tab, ALL_SCRIPTS);
+        await waitUntilHeld(held);
+        await goToSection(tab, anchor);
+        const place = await swipeAndLetGo(tab, EARLY_SWIPE_PX);
+        await finishLoading(tab, held);
+        assert.ok(Math.abs((await ask(tab, "whenScrollingRests()")) - place) <= ROUNDING_PX, "Die Seite springt von selbst weg, sobald ihre Skripte geladen sind");
+        const { hitsTouched, touched, hit } = await tapOnce(tab);
+        const moved = Math.round((await ask(tab, "whenScrollingRests()")) - place);
+        assert.ok(Math.abs(moved) <= ROUNDING_PX, `Beim Tippen springt die Seite um ${moved} px`);
+        assert.ok(hitsTouched, `Der Finger liegt auf „${touched}“, der Klick trifft aber „${hit}“`);
+        await swipeAndLetGo(tab, EARLY_SWIPE_PX);
+        await assertOnePartFillsWindow(tab, "Nach dem Tippen weitergewischt");
+      }));
+
+    test(`Schon der erste Wisch ${where} endet auf genau einem Abschnitt, auch wenn das Handy-Modul noch lädt`, () =>
+      onPhone(PHONE, async (tab) => {
+        const held = await openWithout(tab, PHONE_MODULE);
+        await waitUntilHeld(held);
+        await goToSection(tab, anchor);
+        await swipeAndLetGo(tab, EARLY_SWIPE_PX);
+        await assertOnePartFillsWindow(tab, "Vor dem Laden des Handy-Moduls gewischt");
+        await finishLoading(tab, held);
+        await ask(tab, "whenScrollingRests()");
+        await assertOnePartFillsWindow(tab, "Nach dem Laden des Handy-Moduls");
+      }));
+  }
 }
 
 function sectionTests(onPhone) {
@@ -247,5 +346,6 @@ describe("Startseite /neu/ auf dem Handy: Einrasten der Abschnitte", { skip: SKI
 
   sectionTests(onPhone);
   freeScrollingTests(onPhone);
+  slowNetworkTests(onPhone);
   mouseTests(inTab);
 });
