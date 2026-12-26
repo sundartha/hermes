@@ -41,7 +41,6 @@
     "test/anrufe/openai-t2-08-stundenlimit-sperre.test.js|2aeec76ad93fe643",
     "test/anrufe/outbound-gates-order.test.js|2aeec76ad93fe643",
     "test/anrufe/outbound-gates-order.test.js|9049ba0402de47b0",
-    "test/website-onboarding/p10-world-default-language-onboard.test.js|dd923882a8c32c86",
     "test/anrufe/p11-post-call-language.test.js|2aeec76ad93fe643",
     "test/anrufe/p15-gate-denial-language.test.js|2aeec76ad93fe643",
     "test/website-onboarding/p2-onboard-retry.test.js|dd923882a8c32c86",
