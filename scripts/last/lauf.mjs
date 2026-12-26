@@ -20,22 +20,26 @@ const BEGRENZER_SCHLUESSEL = Object.freeze(["ausgelastet", "gleichzeitig_limit"]
 const GRUND_SCHLUESSEL = Object.freeze([...KUNDEN_GRENZEN, "ausgelastet"]);
 const ROTPROBEN = Object.freeze(["fehler", "verwerfen"]);
 
-function fuehreK6Aus(k6Befehl, dateien) {
+function fuehreK6Aus(k6Befehl, dateien, signal) {
   const [programm, ...argumente] = k6Befehl;
   const werte = Object.entries(dateien).flatMap(([name, pfad]) => ["-e", `${name}=${pfad}`]);
   return new Promise((fertig, fehler) => {
-    const kind = spawn(programm, [...argumente, "run", "--quiet", ...werte, ABLAEUFE], { stdio: ["inherit", "inherit", "pipe"] });
+    const kind = spawn(programm, [...argumente, "run", "--quiet", ...werte, ABLAEUFE], { stdio: ["inherit", "inherit", "pipe"], signal });
     let ausgabe = "";
+    let grund;
     kind.stderr.setEncoding("utf8");
     kind.stderr.on("data", (teil) => {
       process.stderr.write(teil);
       ausgabe += teil;
     });
-    kind.on("error", fehler);
+    kind.on("error", (ausloeser) => {
+      grund = ausloeser;
+    });
     kind.on("close", (code) => {
       const zeilen = ausgabe.split("\n");
       for (const zeile of fasseFehlerZusammen(zeilen)) process.stderr.write(`${zeile}\n`);
-      if (code === 0) fertig(zeilen);
+      if (grund !== undefined) fehler(grund);
+      else if (code === 0) fertig(zeilen);
       else fehler(new Error(`k6 endete mit ${code}`));
     });
   });
@@ -54,14 +58,14 @@ function mitBelegen(ergebnis, konfiguration, zeilen) {
   return konfiguration.belege ? { ...ergebnis, anrufe: leseAnrufBelege(zeilen) } : ergebnis;
 }
 
-export async function laufeMitDateien(k6Befehl, konfiguration) {
+export async function laufeMitDateien(k6Befehl, konfiguration, { signal } = {}) {
   const ordner = await mkdtemp(join(tmpdir(), "hermes-last-"));
   try {
     const konfigDatei = join(ordner, "konfiguration.json");
     const ergebnisDatei = join(ordner, "ergebnis.json");
     const texte = { ablehnungstexte: ablehnungstexte(), ...(konfiguration.grenzen && { grundTexte: grundTexte() }) };
     await writeFile(konfigDatei, JSON.stringify({ ...konfiguration, ...texte }));
-    const zeilen = await fuehreK6Aus(k6Befehl, { LAST_KONFIG: konfigDatei, LAST_ERGEBNIS: ergebnisDatei });
+    const zeilen = await fuehreK6Aus(k6Befehl, { LAST_KONFIG: konfigDatei, LAST_ERGEBNIS: ergebnisDatei }, signal);
     const ergebnis = JSON.parse(await readFile(ergebnisDatei, "utf8"));
     return mitBelegen(ergebnis, konfiguration, zeilen);
   } finally {
