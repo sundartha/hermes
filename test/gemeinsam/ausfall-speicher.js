@@ -1,4 +1,4 @@
-import { makePgStoreMitSperre, makePgTestStore } from "../pg-helpers.js";
+import { legeAnrufeAn, makePgStoreMitSperre, makePgTestStore } from "../pg-helpers.js";
 
 const MARKE_SAEEN_SQL = `INSERT INTO outage_alert
     (id, code, first_seen_at, last_seen_at, last_attempt_at, reported_at, delivered_channels, closed_at)
@@ -68,12 +68,38 @@ export function eineVerbindungNacheinander(db) {
   };
 }
 
-export async function ausfallSpeicher({ calls = [], outageAlerts = [], zustand = {}, db: vorhandeneDb } = {}) {
+const LIEST_ANRUFE = /\b(?:FROM|JOIN)\s+call\b/i;
+
+export const liestAnrufe = (text) => LIEST_ANRUFE.test(text);
+
+export function anrufLesungenBeobachten(db) {
+  const gesehen = { abfragen: 0, zeilen: [] };
+  let gestoert = false;
+  return {
+    gesehen,
+    vonVorn: () => Object.assign(gesehen, { abfragen: 0, zeilen: [] }),
+    stoeren: () => { gestoert = true; },
+    db: {
+      exec: (sql) => db.exec(sql),
+      query: async (text, werte) => {
+        if (!liestAnrufe(text)) return db.query(text, werte);
+        gesehen.abfragen += 1;
+        if (gestoert) throw new Error("anrufe-lesen-ausgefallen");
+        const ergebnis = await db.query(text, werte);
+        gesehen.zeilen.push(...ergebnis.rows);
+        return ergebnis;
+      },
+    },
+  };
+}
+
+export async function ausfallSpeicher({ calls = [], outageAlerts = [], zustand = {}, db: vorhandeneDb, umRunner = (runner) => runner } = {}) {
   const db = vorhandeneDb ?? (await makePgTestStore()).db;
   const { platformNumberUse = [], ...ohneBindungen } = zustand;
   for (const marke of outageAlerts) await markeSaeen(db, marke);
   for (const bindung of platformNumberUse) await bindungSaeen(db, bindung);
-  const echt = makePgStoreMitSperre(eineVerbindungNacheinander(db));
+  await legeAnrufeAn(db, calls);
+  const echt = makePgStoreMitSperre(umRunner(eineVerbindungNacheinander(db)));
   await echt.init();
   const kopie = { calls, numbers: [], ...ohneBindungen };
   const eigene = new Map();
@@ -85,7 +111,6 @@ export async function ausfallSpeicher({ calls = [], outageAlerts = [], zustand =
     get: (ziel, name) => {
       if (eigene.has(name)) return eigene.get(name);
       if (name === "load") return () => kopie;
-      if (name === "exportTenantDataGelesen") return async () => ({ calls: kopie.calls });
       return Reflect.get(ziel, name);
     },
   });

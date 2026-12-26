@@ -1,8 +1,11 @@
-import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import { fehlerText } from "../utils/fehler-text.ts";
-import { HTTP_TOO_MANY_REQUESTS } from "../utils/http.ts";
-import { MS_PER_MINUTE } from "../utils/timer.ts";
-import { jetztDatum, jetztMs } from "../utils/zeitquelle.ts";
+import { ANRUF_AKTIV } from "../begriffe/eingang.ts";
+import {
+  fehlerText,
+  HTTP_TOO_MANY_REQUESTS,
+  MS_PER_MINUTE,
+  jetztDatum,
+  jetztMs,
+} from "../utils/eingang.ts";
 import type { Leitungsende, Leitungsstand, LeitungAuflegen } from "./leitung-auflegen.ts";
 
 const LOG_TAG = "[leitung-nachfrage]";

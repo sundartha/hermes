@@ -1,7 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
+import { withConfigNamespaces } from "../config-namespaces-helper.js";
+import { startRouterApp } from "../operator-route-app.js";
 import { neuePglite } from "../pglite-helfer.js";
 import { makePgStore, BOOTSTRAP_TENANT_ID } from "../../src/store/pg.js";
+import { abrufMitFrist } from "./antwortfrist.mjs";
 
 const NUM = "+491701234567";
 
@@ -19,7 +23,23 @@ async function frischerSpeicher() {
   return { db, store: await reopen(db) };
 }
 
-const exportierteNummer = async (store, tenantId) => (await store.exportTenantDataGelesen(tenantId)).privateNumber;
+async function exportierteNummer(store, tenantId) {
+  const { base, close } = await startRouterApp(
+    makeReadRoutes({
+      store,
+      config: withConfigNamespaces({}),
+      audit: () => {},
+      tenant: { requestTenant: () => tenantId, requireTenant: () => tenantId, tenantOwnsCall: () => true },
+    }),
+  );
+  try {
+    const antwort = await abrufMitFrist(`${base}/api/tenant-data/export`);
+    assert.equal(antwort.status, 200);
+    return (await antwort.json()).privateNumber;
+  } finally {
+    await close();
+  }
+}
 
 test("Export enthaelt privateNumber; Erase entfernt sie (Art. 15 <-> Art. 17)", async () => {
   const { db, store } = await frischerSpeicher();

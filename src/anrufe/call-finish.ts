@@ -1,16 +1,25 @@
-import { AUSWERTUNG, type Auswertung } from "../begriffe/auswertung.ts";
+import {
+  AUSWERTUNG,
+  type Auswertung,
+  AT_CAPACITY,
+  FAILURE_REASON_BASE_TOKENS,
+  anbieterAbbruchAus,
+  failureReasonBase,
+  BRIDGE_STATE,
+  bridgeStateOf,
+  istOutboundElProfil,
+  uebergabeGescheitert,
+  ANRUF_AKTIV,
+  anrufZustandVon,
+} from "../begriffe/eingang.ts";
 import type { Nachbuchung } from "../billing/eingang.ts";
 import { kundentext, type Textpaket } from "../i18n/eingang.ts";
 import { ergebnisZustand } from "./ergebnis-zustand.ts";
 import { reportSystematicOutage } from "./outage-report.ts";
 import { ergebnisSchreiben } from "./anruf-abschluss.ts";
-import { AT_CAPACITY, FAILURE_REASON_BASE_TOKENS, anbieterAbbruchAus, failureReasonBase } from "../begriffe/failure-reason.ts";
-import { BRIDGE_STATE, bridgeStateOf, istOutboundElProfil, uebergabeGescheitert } from "../begriffe/inbound-bridge-state.ts";
 import { elevenlabsOutbound } from "../elevenlabs/registry.ts";
-import { messeAnrufEnde } from "../utils/betriebsmessung.ts";
-import { MS_PER_SECOND } from "../utils/timer.ts";
+import { messeAnrufEnde, MS_PER_SECOND } from "../utils/eingang.ts";
 import { maskiereLogText } from "../sperrdaten/eingang.ts";
-import { ANRUF_AKTIV, anrufZustandVon } from "../begriffe/anruf-zustand.ts";
 import type { AlarmConfig } from "./outage-report.ts";
 
 

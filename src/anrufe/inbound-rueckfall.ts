@@ -1,11 +1,18 @@
-import { BRIDGE_STATE, bridgeStateOf } from "../begriffe/inbound-bridge-state.ts";
+import {
+  BRIDGE_STATE,
+  bridgeStateOf,
+  dialSip,
+  hangup,
+  redirect,
+  sayWithVoiceId,
+  ANRUF_AKTIV,
+  ELEVENLABS_HOECHSTDAUER_S,
+  EL_BEGRUESSUNGSLAUT_PFAD,
+} from "../begriffe/eingang.ts";
 import { EL_RUECKFALL_QUELLE, elRueckfallUrl } from "./inbound-bridges.ts";
 import { elSipUri } from "../elevenlabs/registry.ts";
-import { dialSip, hangup, redirect, sayWithVoiceId } from "../begriffe/directives.ts";
 import { callMaxDurationMs } from "./call-duration.ts";
-import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import { ELEVENLABS_HOECHSTDAUER_S, EL_BEGRUESSUNGSLAUT_PFAD } from "../begriffe/anrufe.ts";
-import { MS_PER_SECOND } from "../utils/timer.ts";
+import { MS_PER_SECOND } from "../utils/eingang.ts";
 
 interface Anruf {
   id: string;

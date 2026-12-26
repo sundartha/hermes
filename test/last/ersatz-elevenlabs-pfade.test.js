@@ -82,6 +82,22 @@ test("ERSATZ-EL-1: phone-numbers legt eine Registrierung an, liest, aendert und 
   assert.equal((await nummernListe(ersatz)).some((eintrag) => eintrag.phone_number_id === kennung), false, "nach dem Loeschen steht die Registrierung nicht mehr in der Liste");
 });
 
+test("ERSATZ-EL-13: GET /status zaehlt in nummernabfragen jede Abfrage der Nummernliste und jede Abfrage einer einzelnen Nummer, auch einer unbekannten", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ersatz = await starteErsatz(t);
+  const angelegt = erwarteErfolg(await rufe(ersatz, NUMMERN_PFAD, { methode: "POST", koerper: { phone_number: VON, label: "Ersatz", provider: "sip_trunk" } }), `POST ${NUMMERN_PFAD}`);
+  const abfragen = [
+    ["der Liste", NUMMERN_PFAD],
+    ["einer registrierten Nummer", `${NUMMERN_PFAD}/${angelegt.phone_number_id}`],
+    ["einer unbekannten Nummer", `${NUMMERN_PFAD}/phnum_unbekannt`],
+  ];
+  for (const [was, pfad] of abfragen) {
+    const { nummernabfragen: vorher } = await ersatz.status();
+    await rufe(ersatz, pfad);
+    const { nummernabfragen: nachher } = await ersatz.status();
+    assert.equal(nachher - vorher, 1, `eine Abfrage ${was} erhoeht nummernabfragen um 1, vorher ${vorher}, nachher ${nachher}`);
+  }
+});
+
 test("ERSATZ-EL-2: settings antworten auf GET mit einem Objekt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const ersatz = await starteErsatz(t);
   assert.ok(istObjekt(erwarteErfolg(await rufe(ersatz, EINSTELLUNGEN_PFAD), `GET ${EINSTELLUNGEN_PFAD}`)), `GET ${EINSTELLUNGEN_PFAD} liefert ein Objekt`);
