@@ -170,3 +170,15 @@ for (const { fall, anruf } of FAELLE)
     assert.notEqual(ende.status, "active");
     assert.deepEqual([ende.ende, ende.minuten], [endeUm, 1], "50 s vom Abheben bis zum Auflegen sind eine Minute");
   });
+
+test("9288: call.hangup zu einem laufenden Anruf, an dem die Leitungskennung noch fehlt, bekommt 503; steht sie bei der naechsten Zustellung am Anruf, bekommt Telnyx 200, und der Anruf ist beendet", GRENZE, async () => {
+  const id = await laufenderAnruf({ verbunden: false, mitZustand: false });
+  await umgebung.srv.sql("UPDATE call SET call_control_id = NULL WHERE id = $1", [id]);
+
+  assert.equal((await meldeAufgelegt(id)).status, HTTP_NICHT_ERREICHBAR, "ohne Kennung ist offen, ob die Leitung zum Anruf gehoert: Telnyx muss erneut zustellen, sonst geht das Ende verloren");
+  assert.equal((await stand(id)).status, "active");
+
+  await umgebung.srv.sql("UPDATE call SET call_control_id = $2 WHERE id = $1", [id, calleeVon(id)]);
+  assert.equal((await meldeAufgelegt(id)).status, HTTP_OK);
+  assert.notEqual((await stand(id)).status, "active", "nach der 200 ist der Anruf beendet");
+});

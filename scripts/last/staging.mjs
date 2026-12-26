@@ -157,7 +157,7 @@ export async function pruefeLoginAmErsatz({ abfrage, basis, ersatz }) {
   if (!zeigtAufUrsprung(antwort, basis, ersatz)) abbruch("ersatz_nicht_angebunden");
 }
 
-function baueKonfiguration({ basis, werte, art, ersatz }) {
+export function baueKonfiguration({ basis, werte, art, ersatz }) {
   return { art, kundenweg: true, ziele: [basis], ersatz, ersatzZugang: werte.ersatzZugang, ...anrufProfil(art) };
 }
 

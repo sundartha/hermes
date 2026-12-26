@@ -1,8 +1,9 @@
 ---
 // König Midas als Büste, daneben auf der Säule, was er gerade vergoldet hat, mit Schild (aus vorlage/handy/midas.js).
-// Alle Stücke liegen in der Zeichnung, scripts/bezahlen/ausstellung.js zeigt das passende. Es ist ein
-// eigenes Skript: Fällt es aus, bleibt der Hörer liegen und das Bezahlen läuft weiter. Wann das Schild fehlt, regeln
-// allein data-ansicht und das CSS.
+// Beim Buchen telefoniert Hermes am Rechner für ihn mit der Bank (scripts/bezahlen/telefonat.js), dann fehlt das Schild.
+// Alle Stücke liegen in der Zeichnung, scripts/bezahlen/ausstellung.js zeigt das passende. Beides ist ein
+// eigener Skriptblock: Fällt er aus, bleibt der Hörer liegen und das Bezahlen läuft weiter. Wann das Schild sonst
+// fehlt, regeln allein data-ansicht und das CSS.
 import { t } from "../../lib/i18n.js";
 ---
 
@@ -117,10 +118,16 @@ import { t } from "../../lib/i18n.js";
     <path d="M286,277 L295,288 L286,299 L277,288Z" fill="#8F3A2C" /></g></g></g></g></g>
     </svg>
   </div>
+  <div class="anruf" data-ansicht="bestellung" hidden>
+    <span class="wer wer-hermes">Hermes</span>
+    <span class="wer wer-bank" data-i18n="buchen.bank">{t("buchen.bank", "en")}</span>
+    <p></p>
+  </div>
   <p class="etikett" data-ansicht="bestellung abo" data-i18n="buchen.stueckHoerer" hidden><b>RECEIVER, GILDED</b>On loan from King Midas.<br />He just wanted to pick up.</p>
   <div class="sockelband" aria-hidden="true"></div>
 </div>
 
 <script>
   import "../../scripts/bezahlen/ausstellung.js";
+  import "../../scripts/bezahlen/telefonat.js";
 </script>

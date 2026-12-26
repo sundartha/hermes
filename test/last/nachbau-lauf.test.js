@@ -1,0 +1,86 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import test from "node:test";
+
+import { STAGING_ROUTEN } from "../../scripts/last/ergebnis.js";
+import { STRIPE_REGISTER_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { neuerTempOrdner } from "../gemeinsam/temp-ordner.mjs";
+import { ROOT } from "../helpers.js";
+import { messeMitBeobachter, ohneDocker, uebrigeContainer } from "./nachbau-hilfe.js";
+
+const ZEITGRENZE_MS = 900_000;
+const HTTP_OK = 200;
+const HALBE_CPU = 500_000_000;
+const MIB = 1024 * 1024;
+const HERMES_SPEICHER = 512 * MIB;
+const POSTGRES_SPEICHER = 1024 * MIB;
+const LAST_DAUER_S = 120;
+const GESPRAECH_MS = 5000;
+const NUR_IM_STAND_DES_PROGRAMMS = "scripts/last/nachbau-web";
+const ZUFAELLIG_OHNE_MESSWERT = "route_rueckfrage";
+const ZAHLEN = ["anfragen", "httpFehlgeschlagen", "ablaufFehler", "abgelehnt", "fehlerquoteProzent", "verloreneAnrufe", "wartezeitSekunden", "verpassteStarts"];
+const ANBIETER_ADRESSEN = ["ANTHROPIC_BASE_URL", "ELEVENLABS_API_BASE", "EXA_API_BASE", "STRIPE_API_BASE", "TELNYX_API_BASE", "WORKOS_API_BASE"];
+const WEGE_OHNE_ERSATZ = ["BREVO_API_KEY", "DEEPSEEK_API_KEY", "RENDER_API_KEY", "BETTERSTACK_ALERT_URL", "HERZSCHLAG_URL", "METRIKEN_OTLP_URL"];
+const HTTP_ADRESSE = /https?:\/\/[^\s"',;]+/g;
+const COMMIT_AUTOR = ["-c", "user.name=nachbau-test", "-c", "user.email=nachbau-test@last.invalid"];
+
+const git = (verzeichnis, ...argumente) => execFileSync("git", ["-C", verzeichnis, ...argumente], { encoding: "utf8" }).trim();
+
+function fremderStand() {
+  const verzeichnis = join(neuerTempOrdner(), "stand");
+  git(ROOT, "clone", "--quiet", "--shared", ROOT, verzeichnis);
+  git(verzeichnis, "rm", "-r", "--quiet", "--ignore-unmatch", NUR_IM_STAND_DES_PROGRAMMS);
+  git(verzeichnis, ...COMMIT_AUTOR, "commit", "--quiet", "--allow-empty", "--message", "Stand ohne Nachbau");
+  execFileSync("cp", ["-R", join(ROOT, "node_modules"), join(verzeichnis, "node_modules")]);
+  return { verzeichnis, commit: git(verzeichnis, "rev-parse", "HEAD") };
+}
+
+function pruefeErgebnis(ergebnis, { commit, neueAnrufe }) {
+  for (const feld of ZAHLEN) assert.equal(typeof ergebnis[feld], "number", `${feld} steht als Zahl in der Ergebnisdatei`);
+  assert.deepEqual(ergebnis.routen.map(({ name }) => name).sort(), Object.keys(STAGING_ROUTEN).sort(), "die Ergebnisdatei nennt jede Route des Kundenwegs");
+  const ohneMesswert = ergebnis.routen.filter(({ istMs }) => typeof istMs !== "number").map(({ name }) => name);
+  assert.deepEqual(ohneMesswert.filter((name) => name !== ZUFAELLIG_OHNE_MESSWERT), [], "jede Route wurde im Lauf benutzt");
+  assert.equal(ergebnis.commit, commit, "commit ist der Stand im angegebenen Verzeichnis, nicht der des Programms");
+  assert.ok(ergebnis.anrufe > 0, "im Lauf entstehen Anrufe");
+  assert.equal(ergebnis.anrufe, neueAnrufe, "anrufe ist die Zahl der Anrufe, die im Lauf in der Datenbank entstanden sind");
+  assert.ok(ergebnis.dauerS >= LAST_DAUER_S, `dauerS umfasst die 2 Minuten Last, war ${ergebnis.dauerS}`);
+}
+
+function pruefeGrenzen({ nanoCpus, speicher, speicherMitAuslagerung }, name, hoechstens) {
+  assert.ok(nanoCpus > 0 && nanoCpus <= HALBE_CPU, `${name} bekommt höchstens 0,5 CPU, hatte ${nanoCpus} Milliardstel`);
+  assert.ok(speicher > 0 && speicher <= hoechstens, `${name} bekommt höchstens ${hoechstens / MIB} MB, hatte ${speicher} Byte`);
+  assert.equal(speicherMitAuslagerung, speicher, `${name} bekommt keinen zusätzlichen Auslagerungsspeicher`);
+}
+
+function pruefeUmgebung({ container, hermesAdresse, ersatzAdresse }) {
+  const { umgebung } = container.hermes;
+  const eigene = [new URL(hermesAdresse).origin, new URL(ersatzAdresse).origin];
+  for (const adresse of eigene) assert.equal(new URL(adresse).hostname, "127.0.0.1");
+  const fremde = Object.entries(umgebung).flatMap(([name, wert]) =>
+    (wert.match(HTTP_ADRESSE) ?? []).filter((adresse) => !eigene.includes(new URL(adresse).origin)).map((adresse) => `${name}: ${adresse}`),
+  );
+  assert.deepEqual(fremde, [], "keine Einstellung zeigt auf eine Adresse außerhalb des Aufbaus");
+  for (const name of ANBIETER_ADRESSEN) assert.equal(new URL(umgebung[name]).origin, eigene[1], `${name} zeigt auf den Ersatz-Server`);
+  assert.deepEqual(WEGE_OHNE_ERSATZ.filter((name) => umgebung[name]), [], "Dienste mit fester Adresse im Code haben keinen Schlüssel und keine Adresse");
+  for (const teil of Object.values(container)) {
+    assert.ok(!Object.values(teil.umgebung).includes(STRIPE_REGISTER_SCHLUESSEL), `ein Schlüssel aus der Umgebung des Aufrufers kommt nicht im Container ${teil.name} an`);
+  }
+}
+
+test("Nachbau: ein Aufruf misst einen fremden Stand in Render-Größe mit eigener Datenbank und ohne Weg nach außen, schreibt die Ergebnisdatei und räumt seine Container weg", { timeout: ZEITGRENZE_MS }, async (t) => {
+  if (ohneDocker(t)) return;
+  const stand = fremderStand();
+  const { lauf, ergebnisDatei, beobachtung } = await messeMitBeobachter(t, { verzeichnis: stand.verzeichnis, last: "k6", umgebung: { STRIPE_SECRET_KEY: STRIPE_REGISTER_SCHLUESSEL } });
+
+  assert.equal(lauf.status, 0, `der Nachbau endet mit 0:\n${lauf.ausgabe}`);
+  assert.deepEqual(uebrigeContainer(beobachtung), [], "nach dem Ende gibt es keinen Container des Aufbaus mehr, auch keinen gestoppten");
+  assert.deepEqual({ art: beobachtung.art, gespraechMs: beobachtung.gespraechMs }, { art: "vergleich", gespraechMs: GESPRAECH_MS }, "der Lasttreiber fährt vergleich mit Gesprächen von 5 Sekunden");
+  assert.equal(beobachtung.appStatus, HTTP_OK, "ein Web-Besuch auf /app/ bekommt eine Seite");
+  pruefeGrenzen(beobachtung.container.hermes.grenzen, "Hermes", HERMES_SPEICHER);
+  pruefeGrenzen(beobachtung.container.postgres.grenzen, "Postgres", POSTGRES_SPEICHER);
+  pruefeUmgebung(beobachtung);
+  assert.deepEqual({ superuser: beobachtung.rolle.superuser, bypassrls: beobachtung.rolle.bypassrls }, { superuser: false, bypassrls: false }, `die Mandantentrennung gilt für die Rolle ${beobachtung.rolle.name}, mit der Hermes verbunden ist`);
+  pruefeErgebnis(JSON.parse(readFileSync(ergebnisDatei, "utf8")), { commit: stand.commit, neueAnrufe: beobachtung.neueAnrufe });
+});
