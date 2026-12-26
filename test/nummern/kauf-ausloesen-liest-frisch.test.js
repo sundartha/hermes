@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { GLOBAL_CAP_REASON } from "../../src/begriffe/nummern-vergabe.ts";
 import {
   ABO_BEENDEN,
   AUFTRAG_FREIGEBEN,
@@ -17,6 +16,8 @@ import {
   eineGekaufteNummer,
 } from "./zwei-server-hilfen.js";
 
+const ALTER_VERMERK = "global_cap";
+
 test("Hat Server A fuer den Kunden gekauft, lehnt Server B den Anstoss mit already_provisioned ab und fragt den Anbieter nichts", async (t) => {
   const umgebung = await aufbau(t);
   const a = await umgebung.server();
@@ -30,6 +31,18 @@ test("Hat Server A fuer den Kunden gekauft, lehnt Server B den Anstoss mit alrea
 
   assert.equal(umgebung.telnyx.anfragen, anfragen);
   await eineGekaufteNummer(umgebung, gekauft);
+});
+
+test("Steht beim Kunden noch der alte Vermerk global_cap, kauft der Anstoss ihm trotzdem genau eine Nummer", async (t) => {
+  const umgebung = await aufbau(t);
+  const a = await umgebung.server();
+  await umgebung.ausfuehren(`UPDATE tenant SET number_provision_skip_reason = '${ALTER_VERMERK}', number_provision_skip_at = now()`);
+
+  const antwort = await a.ausloesen();
+  await a.abarbeiten();
+
+  assert.equal(antwort.status, 200);
+  await eineGekaufteNummer(umgebung, antwort);
 });
 
 test("Hat Server A Nummer und Auftrag angelegt und nicht gekauft, setzt Server B genau diesen Kauf fort", async (t) => {
@@ -168,13 +181,13 @@ test("Schreibt der Server einen Kaufvermerk an den Kunden, waehrend der Anstoss 
   await umgebung.ausfuehren("UPDATE tenant SET abo_zustand = 'aktiv'");
   const b = await umgebung.server();
   await umgebung.ausfuehren(ABO_BEENDEN);
-  b.kaufvermerkWaehrendDesLesens(GLOBAL_CAP_REASON);
+  b.kaufvermerkWaehrendDesLesens(ALTER_VERMERK);
 
   await b.ausloesen();
   await b.abarbeiten();
 
   const [{ vermerk }] = await umgebung.lesen(`SELECT number_provision_skip_reason AS vermerk FROM tenant WHERE id = '${MANDANT}'`);
-  assert.equal(vermerk, GLOBAL_CAP_REASON, "Testaufbau: die Aenderung lief waehrend des Lesens");
+  assert.equal(vermerk, ALTER_VERMERK, "Testaufbau: die Aenderung lief waehrend des Lesens");
   assert.deepEqual(await umgebung.lesen(NUMMERN), [], "fuer ein beendetes Abo entsteht keine Nummer");
   assert.equal(umgebung.telnyx.anfragen, 0);
 });

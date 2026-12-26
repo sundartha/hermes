@@ -107,7 +107,6 @@ function zugang(t, runner) {
           geoEnabled: false,
           provisioningCountry: "US",
           forceNumberCountry: "",
-          maxNumbers: 50,
           maxNumbersPerTenant: 1,
         }),
         audit: () => {},

@@ -163,7 +163,6 @@ function telnyxKaufweg(store) {
       provisioningCountry: "US",
       forceNumberCountry: "",
       geoEnabled: false,
-      maxNumbers: 10,
       maxNumbersPerTenant: 1,
     }),
     queue: withConfigOverrides({ queueBackend: "memory" }, () => createQueue()),

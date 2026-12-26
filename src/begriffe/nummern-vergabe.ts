@@ -15,8 +15,6 @@ export const NUMBER_HOLD_REASON = Object.freeze({
 
 export const kundenreferenz = (numberId: string): string => `hermes-${numberId}`;
 
-export const GLOBAL_CAP_REASON = "global_cap";
-
 export const NUMMERNKAUF_AUFGEGEBEN_REASON = "nummernkauf_aufgegeben";
 
 export const REQUEST_NUMBER_REASON = Object.freeze({

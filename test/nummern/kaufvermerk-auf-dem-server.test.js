@@ -12,7 +12,9 @@ const HTTP_OK = 200;
 const KUNDE = "t_kaufvermerk";
 const NEUER_KUNDE = "t_kaufvermerk_neu";
 const BETREIBER_MAIL = "betreiber@kaufvermerk.invalid";
-const VERMERK_SETZEN = "UPDATE tenant SET number_provision_skip_reason = $2, number_provision_skip_at = CASE WHEN $2::text IS NULL THEN NULL ELSE now() END WHERE id = $1";
+const NUMMER = "num_kaufvermerk";
+const E164 = "+4930111000077";
+const VERMERK_SETZEN = "UPDATE tenant SET number_provision_skip_reason = 'global_cap', number_provision_skip_at = now() WHERE id = $1";
 
 async function sitzungFuer(srv, { tenantId, email, rolle }) {
   const sub = `sub-${tenantId}`;
@@ -43,7 +45,7 @@ async function mitHermes(lauf) {
   }
 }
 
-test("Nummernstatus: traegt ein anderer Server nach dem Start von B die erreichte Plattformgrenze beim Kunden ein, zeigt das Portal auf B blocked, und nach dem Loeschen wieder none", { timeout: ZEITGRENZE_MS }, () =>
+test("Steht beim Kunden noch der alte Vermerk global_cap, zeigt der Kundenbereich nur den Stand seiner Nummer", { timeout: ZEITGRENZE_MS }, () =>
   mitHermes(async (srv) => {
     const cookie = await sitzungFuer(srv, { tenantId: KUNDE, email: "kunde@kaufvermerk.invalid", rolle: "user" });
     const nummernstatus = async () => {
@@ -52,13 +54,17 @@ test("Nummernstatus: traegt ein anderer Server nach dem Start von B die erreicht
       assert.equal(antwort.status, HTTP_OK, text);
       return JSON.parse(text).agent.numberStatus;
     };
-    assert.equal(await nummernstatus(), "none", "Ausgangslage: ohne Vermerk");
+    await srv.sql(VERMERK_SETZEN, [KUNDE]);
 
-    await srv.sql(VERMERK_SETZEN, [KUNDE, "global_cap"]);
-    assert.equal(await nummernstatus(), "blocked");
+    const gesehen = { ohneNummer: await nummernstatus() };
+    await srv.sql("INSERT INTO number (id, tenant_id, provider, status, country) VALUES ($1, $2, 'telnyx', 'provisioning', 'DE')", [NUMMER, KUNDE]);
+    gesehen.inEinrichtung = await nummernstatus();
+    await srv.sql("UPDATE number SET status = 'failed' WHERE id = $1", [NUMMER]);
+    gesehen.gescheitert = await nummernstatus();
+    await srv.sql("UPDATE number SET status = 'active', e164 = $2 WHERE id = $1", [NUMMER, E164]);
+    gesehen.aktiv = await nummernstatus();
 
-    await srv.sql(VERMERK_SETZEN, [KUNDE, null]);
-    assert.equal(await nummernstatus(), "none");
+    assert.deepEqual(gesehen, { ohneNummer: "none", inEinrichtung: "provisioning", gescheitert: "failed", aktiv: "active" });
   }),
 );
 

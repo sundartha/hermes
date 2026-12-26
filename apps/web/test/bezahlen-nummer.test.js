@@ -400,7 +400,7 @@ describe("/app/nummer: Die Nummer ist noch nicht da", { skip: SKIP }, () => {
     });
   });
 
-  for (const [numberStatus, what] of [["failed", "Die Einrichtung ist fehlgeschlagen"], ["blocked", "Die Einrichtung ist gesperrt"], ["none", "Es ist keine Nummer zugeteilt"]]) {
+  for (const [numberStatus, what] of [["failed", "Die Einrichtung ist fehlgeschlagen"], ["none", "Es ist keine Nummer zugeteilt"]]) {
     test(`${what}: Die Seite sagt es und nennt den Kontakt`, async () => {
       await visit({ state: customer({ numberStatus }) }, async ({ tab }) => {
         const seen = await look(tab, "Eine Meldung zur Nummer steht da", `${SHOWN}.messages.some((message) => /Nummer|Einrichtung/.test(message))`);
@@ -790,7 +790,7 @@ const VIEWS = [
     },
   },
   { what: "Nummer wird eingerichtet", given: { state: customer({ numberStatus: "provisioning" }) }, reach: (tab) => shownPattern(tab, /wird eingerichtet|being set up/i) },
-  { what: "Einrichtung gesperrt", given: { state: customer({ numberStatus: "blocked" }) }, reach: (tab) => shownMessageLike(tab, /Nummer|Einrichtung|number|setup/i) },
+  { what: "Keine Nummer zugeteilt", given: { state: customer({ numberStatus: "none" }) }, reach: (tab) => shownMessageLike(tab, /Nummer|Einrichtung|number|setup/i) },
   { what: "Bezahlt, noch nicht angemeldet", given: NOT_SIGNED_IN_YET, reach: (tab) => shownMessageLike(tab, /Zahlung|payment/i) },
   { what: "Zahlung läuft noch", given: { search: PENDING, state: NOT_ACTIVATED, billingStatus: PAYMENT_RUNNING }, reach: (tab) => shownMessageLike(tab, /Zahlung|payment/i) },
   { what: "Zurück von der Zahlung, Abo beendet", given: { search: PENDING, state: NOT_ACTIVATED, billingStatus: SUBSCRIPTION_ENDED }, reach: (tab) => shownMessageLike(tab, NO_SUBSCRIPTION) },

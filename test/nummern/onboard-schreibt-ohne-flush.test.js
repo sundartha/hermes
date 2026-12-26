@@ -6,7 +6,6 @@ const HTTP_SERVICE_UNAVAILABLE = 503;
 const FEHLERTEXT = { error: "persistence_failed" };
 const PRIVATE_NUMMER = "+4917312345690";
 
-process.env.MAX_NUMBERS = "20";
 
 const { starteHermesMitPglite, LOGIN_SUB } = await import("../abrechnung/server-mit-testdatenbank.js");
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "postfach@onboard.invalid", ohneStartanruf: true });
@@ -133,7 +132,6 @@ async function mitEingeschaltetemProvisioning(provisioning, aktion) {
         provisioningEnabled: true,
         geoEnabled: false,
         provisioningCountry: "DE",
-        maxNumbers: 20,
         maxNumbersPerTenant: 1,
         defaultTenantBudgetCents: 0,
       }),
