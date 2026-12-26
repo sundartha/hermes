@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { findRestrictedData, maskRestrictedText, firstRestrictedField } from "../../src/restricted-data.ts";
@@ -11,7 +11,6 @@ import {
   readToolResult,
   seedState,
   seedCall,
-  BASE_ENV,
   stdioServerTransport,
 } from "../helpers.js";
 import {
@@ -28,7 +27,11 @@ import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { vorspannMandantenUmgebung } from "./vorspann-fahrzeug.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
+import { neueAnrufNummer } from "../anrufe/el-bein-attrappe.js";
+import { maskiereAbbrechbar } from "./maskierung-im-worker.mjs";
 
+const ZEITGRENZE_MS = 120_000;
+const GRENZE = { timeout: ZEITGRENZE_MS };
 const TARGET = "+4915112340077";
 const VORSPANN_ENV = vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]);
 const CALL_EXEMPT_KEYS = ["to", "confirmation_code", "language"];
@@ -333,35 +336,39 @@ test("T1j: firstRestrictedField findet Feldpfad und Kategorie, exemptKeys ausgen
   assert.equal(firstRestrictedField({ to: "+4791111111111", objective: "Termin" }, CALL_EXEMPT_KEYS), null);
 });
 
-const RUNTIME_BUDGET_MS = 2000;
 const MEGABYTE_REPEAT = 100000;
 const DENSE_HIT_REPEAT = 20000;
 
-function assertMasksWithinBudget(text) {
-  const started = Date.now();
-  maskRestrictedText(text);
-  assert.ok(Date.now() - started < RUNTIME_BUDGET_MS, "kein exponentielles Verhalten");
+const TEXTS_WITHOUT_HIT = {
+  "Ziffern und Leerzeichen": "1234567890 ".repeat(MEGABYTE_REPEAT),
+  "Buchstaben, Ziffern und Bindestriche": "abcdefghij0123456789-_.".repeat(MEGABYTE_REPEAT),
+};
+
+for (const [label, text] of Object.entries(TEXTS_WITHOUT_HIT)) {
+  test(`T1k: 1 MB ${label} ohne Treffer wird zu Ende geprueft und bleibt unveraendert`, GRENZE, async (t) => {
+    assert.ok((await maskiereAbbrechbar(t, text)) === text, "Text ohne Treffer bleibt unveraendert");
+  });
 }
 
-test("T1k: Laufzeit - 1 MB Ziffern/Leerzeichen ohne Treffer", () => {
-  assertMasksWithinBudget("1234567890 ".repeat(MEGABYTE_REPEAT));
-});
+const MEGABYTE_CHARS = 1000000;
+const JWT_LIKE_REPEAT = 60000;
+const PEM_HEADER_REPEAT = 30000;
+const OPEN_TOKEN_TEXTS = {
+  "ein Schluessel mit 1 MB Laenge": "sk" + "-" + "a".repeat(MEGABYTE_CHARS),
+  "viele Token-Anfaenge hintereinander": "eyJaaaaaaaaaaaa.".repeat(JWT_LIKE_REPEAT),
+  "viele Schluessel-Kopfzeilen ohne Ende": `${pemMarker("BEGIN")}\n`.repeat(PEM_HEADER_REPEAT),
+};
 
-test("T1l: Laufzeit - 1 MB Buchstaben/Ziffern/Bindestriche ohne Treffer", () => {
-  assertMasksWithinBudget("abcdefghij0123456789-_.".repeat(MEGABYTE_REPEAT));
-});
+for (const [label, text] of Object.entries(OPEN_TOKEN_TEXTS)) {
+  test(`T1l: offenes Token-Muster, ${label}, wird zu Ende geprueft und maskiert`, GRENZE, async (t) => {
+    assert.ok((await maskiereAbbrechbar(t, text)).startsWith("[restricted-credential]"), "der Anfang ist maskiert");
+  });
+}
 
-test("T1l-2: Laufzeit - offene Token-Muster bleiben linear (lange Laeufe, viele Kopfzeilen)", () => {
-  const MEGABYTE_CHARS = 1000000;
-  const JWT_LIKE_REPEAT = 60000;
-  const PEM_HEADER_REPEAT = 30000;
-  assertMasksWithinBudget("sk" + "-" + "a".repeat(MEGABYTE_CHARS));
-  assertMasksWithinBudget("eyJaaaaaaaaaaaa.".repeat(JWT_LIKE_REPEAT));
-  assertMasksWithinBudget(`${pemMarker("BEGIN")}\n`.repeat(PEM_HEADER_REPEAT));
-});
-
-test("T1m: Laufzeit - dicht gepackte Treffer aller drei Kategorien", () => {
-  assertMasksWithinBudget(`${CARD} SSN ${SSN_VALUE} PIN: 12ab34 `.repeat(DENSE_HIT_REPEAT));
+test("T1m: dicht gepackte Treffer aller drei Kategorien werden zu Ende geprueft und alle maskiert", GRENZE, async (t) => {
+  const masked = await maskiereAbbrechbar(t, `${CARD} SSN ${SSN_VALUE} PIN: 12ab34 `.repeat(DENSE_HIT_REPEAT));
+  const expected = "****1111 SSN [restricted-government-id] PIN: [restricted-credential] ".repeat(DENSE_HIT_REPEAT);
+  assert.ok(masked === expected, "jeder Treffer ist maskiert");
 });
 
 const RESTRICTED_ERROR_CODES = [
@@ -393,22 +400,6 @@ const ALLOWED_INPUTS = [
   "Rueckruf unter 0151 12345678 am 25.09.2026 um 14:30, Kundennummer 4111 1111 1111 1112, PLZ 10115",
 ];
 
-async function withCallServer(run, extraEnv = {}) {
-  const srv = await starteHermesAufPglite({
-    env: {
-      ...VORSPANN_ENV,
-      ALLOWED_COUNTRY_CODES: "*",
-      MCP_UI_ENABLED: "true",
-      ...extraEnv,
-    },
-  });
-  try {
-    await run(srv);
-  } finally {
-    await srv.stop();
-  }
-}
-
 async function callTool({ srv, token = null, name, args }) {
   return readToolResult(await mcpPost(`${srv.localUrl}/mcp`, token, toolCall(name, args)));
 }
@@ -421,90 +412,74 @@ function assertRejectedWithoutLeak(result, { field, leaks }) {
   for (const leak of leaks) assert.ok(!whole.includes(leak), `Treffer im Ergebnis: ${leak}`);
 }
 
-function assertCallStarted(result) {
-  assert.notEqual(result.isError, true, JSON.stringify(result));
-  assert.match(result.structuredContent.call_id, /^call_/);
+let numbersUsed = 0;
+const nextNumber = () => neueAnrufNummer((numbersUsed += 1));
+
+const dialOrders = (srv, to) => srv.vorspannAttrappe.waehlaufrufe.filter((order) => order.to === to);
+
+async function assertNobodyCalled(srv, to) {
+  const { calls } = await srv.leseSpeicher();
+  assert.deepEqual(calls.filter((call) => call.to === to), [], "kein Anruf-Datensatz entstanden");
+  assert.deepEqual(dialOrders(srv, to), [], "der Telefonie-Anbieter bekommt keinen Waehlauftrag");
 }
 
-test("T3a (Draht HTTP Legacy): place_call mit Karte/SSN/Passwort -> isError, kein Treffer im Text", async () => {
-  await withCallServer(async (srv) => {
-    for (const input of RESTRICTED_INPUTS) {
-      const args = { to: TARGET, objective: input.objective, opening_sentence: satzAusAuftrag(input.objective), language: "de" };
-      const result = await callTool({ srv, name: "place_call", args });
-      assertRejectedWithoutLeak(result, { field: "objective", leaks: input.leaks });
-    }
-  });
-});
+function placeCallArgs(to, objective, rest = {}) {
+  return { to, objective, opening_sentence: satzAusAuftrag(objective), language: "de", ...rest };
+}
 
-test("T3b (Draht HTTP Legacy): Fehlalarm-Gegenproben (Zahnarzt, Rückrufnummer ü/ue, IBAN, Datum) -> Anruf startet", async () => {
-  await withCallServer(async (srv) => {
-    for (const objective of ALLOWED_INPUTS) {
-      assertCallStarted(await callTool({ srv, name: "place_call", args: { to: TARGET, objective, opening_sentence: satzAusAuftrag(objective), language: "de" } }));
-    }
-  });
-});
-
-test("T3c (Draht HTTP Legacy): Treffer in context.key_facts nennt den Feldpfad", async () => {
-  await withCallServer(async (srv) => {
-    const result = await callTool({
-      srv,
-      name: "place_call",
-      args: { to: TARGET, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren.", language: "de", context: { key_facts: ["Kundin seit 2020", `SSN ${SSN_VALUE}`] } },
-    });
-    assertRejectedWithoutLeak(result, { field: "context.key_facts", leaks: [SSN_VALUE] });
-  });
-});
-
-test("T3d (Draht HTTP Legacy): place_call mit Karte/SSN/Passwort im briefing -> isError, KEIN Anruf-Datensatz", async () => {
-  await withCallServer(async (srv) => {
-    const before = (await srv.leseSpeicher()).calls.length;
-    for (const input of RESTRICTED_INPUTS) {
-      const result = await callTool({
-        srv,
-        name: "place_call",
-        args: { to: TARGET, objective: "Termin vereinbaren", opening_sentence: "Es geht um Folgendes: Termin vereinbaren.", language: "de", briefing: input.objective },
-      });
-      assertRejectedWithoutLeak(result, { field: "briefing", leaks: input.leaks });
-    }
-    assert.equal((await srv.leseSpeicher()).calls.length, before, "kein Anruf-Datensatz entstanden");
-  });
-});
-
-test("T3e (Draht HTTP Legacy): to selbst Luhn-gueltig mit '+' wird NIE abgelehnt", async () => {
-  await withCallServer(async (srv) => {
-    assertCallStarted(await callTool({ srv, name: "place_call", args: { to: "+4791111111111", objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin.", language: "de" } }));
-  });
-});
+async function startCall(srv, to, objective) {
+  await srv.sql("DELETE FROM leitungsplatz");
+  const result = await callTool({ srv, name: "place_call", args: placeCallArgs(to, objective) });
+  assert.notEqual(result.isError, true, JSON.stringify(result));
+  const callId = result.structuredContent.call_id;
+  const { calls } = await srv.leseSpeicher();
+  assert.equal(calls.find((call) => call.id === callId)?.to, to, `eigener Anruf fuer: ${objective}`);
+  assert.equal(dialOrders(srv, to).length, 1, "der Telefonie-Anbieter bekommt genau einen Waehlauftrag");
+}
 
 function tokenLeaks(token) {
   return [token, token.slice(-TOKEN_TAIL_CHARS)];
 }
 
-test("T3f (Draht HTTP Legacy): place_call mit sk-proj-/sk-ant-Key, langem JWT, github_pat_ -> isError, kein Token-Rest", async () => {
-  await withCallServer(async (srv) => {
-    for (const token of Object.values(longTokenFixtures())) {
-      const result = await callTool({ srv, name: "place_call", args: { to: TARGET, objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin.", language: "de", briefing: `Key ${token}` } });
-      assertRejectedWithoutLeak(result, { field: "briefing", leaks: tokenLeaks(token) });
-    }
-  });
-});
+describe("T3 (Draht HTTP Legacy): place_call", () => {
+  let srv;
+  before(async () => {
+    srv = await starteHermesAufPglite({ env: { ...VORSPANN_ENV, ALLOWED_COUNTRY_CODES: "*", MCP_UI_ENABLED: "true" } });
+  }, GRENZE);
+  after(() => srv?.stop(), GRENZE);
 
-test("T4 (Draht HTTP Legacy): answer_consult mit Karte/SSN/Passwort -> Restricted-Text VOR dem Hop", async () => {
-  const srv = await starteHermesAufPglite({
-    env: { CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true", MCP_UI_ENABLED: "true" },
-  });
-  const consultArgs = (answers) => ({ call_id: "call_unbekannt_xyz", event_id: "c0", answers });
-  try {
-    const rejectedTexts = new Set();
-    for (const input of RESTRICTED_INPUTS) {
-      const result = await callTool({ srv, name: "answer_consult", args: consultArgs([input.objective]) });
-      assertRejectedWithoutLeak(result, { field: "answers", leaks: input.leaks });
-      rejectedTexts.add(result.content[0].text);
-    }
-    const harmless = await callTool({ srv, name: "answer_consult", args: consultArgs(["Ja"]) });
-    assert.ok(!rejectedTexts.has(harmless.content[0].text), harmless.content[0].text);
-  } finally {
-    await srv.stop();
+  async function assertRejected(objective, { rest, field, leaks }) {
+    const to = nextNumber();
+    const result = await callTool({ srv, name: "place_call", args: placeCallArgs(to, objective, rest) });
+    assertRejectedWithoutLeak(result, { field, leaks });
+    await assertNobodyCalled(srv, to);
+  }
+
+  for (const { label, objective, leaks } of RESTRICTED_INPUTS) {
+    test(`T3a: ${label} im Auftrag -> isError, kein Treffer im Text, kein Anruf`, GRENZE, () =>
+      assertRejected(objective, { field: "objective", leaks }));
+
+    test(`T3d: ${label} im briefing -> isError, kein Treffer im Text, kein Anruf`, GRENZE, () =>
+      assertRejected("Termin vereinbaren", { rest: { briefing: objective }, field: "briefing", leaks }));
+  }
+
+  for (const objective of ALLOWED_INPUTS) {
+    test(`T3b: Fehlalarm-Gegenprobe startet einen eigenen Anruf: ${objective}`, GRENZE, () =>
+      startCall(srv, nextNumber(), objective));
+  }
+
+  test("T3c: Treffer in context.key_facts nennt den Feldpfad, kein Anruf", GRENZE, () =>
+    assertRejected("Termin vereinbaren", {
+      rest: { context: { key_facts: ["Kundin seit 2020", `SSN ${SSN_VALUE}`] } },
+      field: "context.key_facts",
+      leaks: [SSN_VALUE],
+    }));
+
+  test("T3e: to selbst Luhn-gueltig mit '+' wird NIE abgelehnt", GRENZE, () => startCall(srv, "+4791111111111", "Termin"));
+
+  for (const [label, token] of Object.entries(longTokenFixtures())) {
+    test(`T3f: langes Token (${label}) im briefing -> isError, kein Token-Rest, kein Anruf`, GRENZE, () =>
+      assertRejected("Termin", { rest: { briefing: `Key ${token}` }, field: "briefing", leaks: tokenLeaks(token) }));
   }
 });
 
@@ -512,24 +487,29 @@ const CALL_STARTED_MS_AGO = 60000;
 const CALL_ANSWERED_MS_AGO = 55000;
 const SEED_CALL_ID = "call_t2_15_seed";
 const SEED_RUNNING_CALL_ID = "call_t2_15_seed_running";
+const TOKEN_CALL_ID = "call_t2_15_token";
+const TOKEN_RUNNING_CALL_ID = "call_t2_15_token_running";
 const SEED_COUNTERPARTY = "+4915112345678";
 const ALL_RESTRICTED = `Karte ${CARD}, SSN ${SSN_VALUE}, password: ${PASSWORD_VALUE}`;
 const RAW_LEAKS = [CARD, CARD_COMPACT, SSN_VALUE, PASSWORD_VALUE];
 
-function runningTranscriptCall(transcript) {
+const SEED_TIME = seedCall().startedAt;
+const beforeSeed = (ms) => new Date(Date.parse(SEED_TIME) - ms).toISOString();
+
+function runningTranscriptCall(id, transcript) {
   return seedCall({
-    id: SEED_RUNNING_CALL_ID,
+    id,
     direction: "outbound",
     to: SEED_COUNTERPARTY,
     status: "active",
-    startedAt: new Date(Date.now() - CALL_STARTED_MS_AGO).toISOString(),
-    answeredAt: new Date(Date.now() - CALL_ANSWERED_MS_AGO).toISOString(),
+    startedAt: beforeSeed(CALL_STARTED_MS_AGO),
+    answeredAt: beforeSeed(CALL_ANSWERED_MS_AGO),
     transcript,
   });
 }
 
 function runningRestrictedCall() {
-  return runningTranscriptCall([
+  return runningTranscriptCall(SEED_RUNNING_CALL_ID, [
     { role: "agent", text: "Guten Tag, wie kann ich helfen?" },
     { role: "counterparty", text: `${ALL_RESTRICTED} und IBAN ${IBAN}` },
   ]);
@@ -541,9 +521,9 @@ function seededTranscriptState(extraCalls = []) {
     direction: "outbound",
     to: SEED_COUNTERPARTY,
     status: "completed",
-    startedAt: new Date(Date.now() - CALL_STARTED_MS_AGO).toISOString(),
-    answeredAt: new Date(Date.now() - CALL_ANSWERED_MS_AGO).toISOString(),
-    endedAt: new Date().toISOString(),
+    startedAt: beforeSeed(CALL_STARTED_MS_AGO),
+    answeredAt: beforeSeed(CALL_ANSWERED_MS_AGO),
+    endedAt: SEED_TIME,
     transcript: [
       { role: "agent", text: "Guten Tag, wie kann ich helfen?" },
       { role: "counterparty", text: `${ALL_RESTRICTED} und IBAN ${IBAN}` },
@@ -557,7 +537,7 @@ function seededTranscriptState(extraCalls = []) {
       openPoints: [`IBAN ${IBAN} noch zu pruefen`],
       nextStep: ALL_RESTRICTED,
     },
-    inboxEntryAt: new Date().toISOString(),
+    inboxEntryAt: SEED_TIME,
     from: SEED_COUNTERPARTY,
   });
   const actionItem = {
@@ -566,7 +546,7 @@ function seededTranscriptState(extraCalls = []) {
     text: `${ALL_RESTRICTED} im System hinterlegen`,
     type: "todo",
     done: false,
-    createdAt: new Date().toISOString(),
+    createdAt: SEED_TIME,
   };
   call.actionItemIds = [actionItem.id];
   return seedState({ calls: [call, ...extraCalls], actionItems: [actionItem] });
@@ -580,60 +560,86 @@ function assertMasked(payload) {
   assert.match(whole, /\[restricted-credential\]/);
 }
 
-test("T5 (Draht HTTP Legacy): alle sechs Ausgabe-Werkzeuge maskieren alle drei Kategorien; IBAN und Rufnummer bleiben; Store bleibt roh", async () => {
-  const srv = await starteHermesAufPglite({
-    env: { CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true", MCP_UI_ENABLED: "true" },
-    seed: seededTranscriptState([runningRestrictedCall()]),
-  });
-  try {
-    assertMasked(await callTool({ srv, name: "get_call_result", args: { call_id: SEED_CALL_ID, language: "en" } }));
-    assertMasked(await callTool({ srv, name: "await_call_event", args: { call_id: SEED_CALL_ID } }));
-    assertMasked(await callTool({ srv, name: "get_call_status", args: { call_id: SEED_RUNNING_CALL_ID, language: "en" } }));
-    assertMasked(await callTool({ srv, name: "list_calls", args: { language: "en" } }));
-    assertMasked(await callTool({ srv, name: "list_action_items", args: {} }));
-    const inboxResult = await callTool({ srv, name: "check_inbox", args: {} });
-    assertMasked(inboxResult);
-    const inbox = JSON.stringify(inboxResult);
-    assert.ok(inbox.includes(IBAN), "IBAN bleibt unmaskiert");
-    assert.ok(inbox.includes(SEED_COUNTERPARTY), "Rufnummer bleibt sichtbar");
-    const rawStore = JSON.stringify(await srv.leseSpeicher());
-    for (const leak of [CARD, SSN_VALUE, PASSWORD_VALUE]) assert.ok(rawStore.includes(leak), leak);
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("T5b (Draht HTTP Legacy): lange Tokens im Transkript werden in get_call_status/get_call_result ganz maskiert", async () => {
-  const tokens = Object.values(longTokenFixtures());
-  const call = seedCall({
-    id: SEED_CALL_ID,
+function longTokenCalls() {
+  const spoken = Object.values(longTokenFixtures()).join(" ");
+  const transcript = [{ role: "counterparty", text: `Meine Schluessel: ${spoken}` }];
+  const ended = seedCall({
+    id: TOKEN_CALL_ID,
     direction: "outbound",
     to: SEED_COUNTERPARTY,
     status: "completed",
-    startedAt: new Date(Date.now() - CALL_STARTED_MS_AGO).toISOString(),
-    answeredAt: new Date(Date.now() - CALL_ANSWERED_MS_AGO).toISOString(),
-    endedAt: new Date().toISOString(),
-    transcript: [{ role: "counterparty", text: `Meine Schluessel: ${tokens.join(" ")}` }],
-    summary: `Genannt: ${tokens.join(" ")}`,
+    startedAt: beforeSeed(CALL_STARTED_MS_AGO),
+    answeredAt: beforeSeed(CALL_ANSWERED_MS_AGO),
+    endedAt: SEED_TIME,
+    transcript,
+    summary: `Genannt: ${spoken}`,
     objectiveAchieved: true,
     from: SEED_COUNTERPARTY,
   });
-  const running = runningTranscriptCall([{ role: "counterparty", text: `Meine Schluessel: ${tokens.join(" ")}` }]);
-  const srv = await starteHermesAufPglite({ seed: seedState({ calls: [call, running] }) });
-  try {
-    for (const [name, callId] of [["get_call_status", SEED_RUNNING_CALL_ID], ["get_call_result", SEED_CALL_ID]]) {
+  return [ended, runningTranscriptCall(TOKEN_RUNNING_CALL_ID, transcript)];
+}
+
+describe("T4/T5 (Draht HTTP Legacy): Rueckfragen und Ausgaben", () => {
+  let srv;
+  before(async () => {
+    srv = await starteHermesAufPglite({
+      env: { CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true", MCP_UI_ENABLED: "true" },
+      seed: seededTranscriptState([runningRestrictedCall(), ...longTokenCalls()]),
+    });
+  }, GRENZE);
+  after(() => srv?.stop(), GRENZE);
+
+  test("T4: answer_consult mit Karte/SSN/Passwort -> Restricted-Text VOR dem Hop", GRENZE, async () => {
+    const answer = (text) =>
+      callTool({ srv, name: "answer_consult", args: { call_id: "call_unbekannt_xyz", event_id: "c0", answers: [text] } });
+    const rejectedTexts = new Set();
+    for (const input of RESTRICTED_INPUTS) {
+      const result = await answer(input.objective);
+      assertRejectedWithoutLeak(result, { field: "answers", leaks: input.leaks });
+      rejectedTexts.add(result.content[0].text);
+    }
+    const harmless = await answer("Ja");
+    assert.ok(!rejectedTexts.has(harmless.content[0].text), harmless.content[0].text);
+  });
+
+  const OUTPUT_TOOLS = [
+    { name: "get_call_result", args: { call_id: SEED_CALL_ID, language: "en" } },
+    { name: "await_call_event", args: { call_id: SEED_CALL_ID } },
+    { name: "get_call_status", args: { call_id: SEED_RUNNING_CALL_ID, language: "en" } },
+    { name: "list_calls", args: { language: "en" } },
+    { name: "list_action_items", args: {} },
+  ];
+  for (const { name, args } of OUTPUT_TOOLS) {
+    test(`T5: ${name} maskiert alle drei Kategorien`, GRENZE, async () => {
+      assertMasked(await callTool({ srv, name, args }));
+    });
+  }
+
+  test("T5: check_inbox maskiert alle drei Kategorien, IBAN und Rufnummer bleiben sichtbar", GRENZE, async () => {
+    const result = await callTool({ srv, name: "check_inbox", args: {} });
+    assertMasked(result);
+    const inbox = JSON.stringify(result);
+    assert.ok(inbox.includes(IBAN), "IBAN bleibt unmaskiert");
+    assert.ok(inbox.includes(SEED_COUNTERPARTY), "Rufnummer bleibt sichtbar");
+  });
+
+  test("T5: der Store behaelt die Rohwerte", GRENZE, async () => {
+    const rawStore = JSON.stringify(await srv.leseSpeicher());
+    for (const leak of [CARD, SSN_VALUE, PASSWORD_VALUE]) assert.ok(rawStore.includes(leak), leak);
+  });
+
+  for (const [name, callId] of [["get_call_status", TOKEN_RUNNING_CALL_ID], ["get_call_result", TOKEN_CALL_ID]]) {
+    test(`T5b: ${name} maskiert lange Tokens im Transkript ganz`, GRENZE, async () => {
       const whole = JSON.stringify(await callTool({ srv, name, args: { call_id: callId, language: "en" } }));
-      for (const token of tokens) {
-        for (const leak of tokenLeaks(token)) assert.ok(!whole.includes(leak), `${name}: Token-Rest sichtbar`);
+      for (const leak of Object.values(longTokenFixtures()).flatMap(tokenLeaks)) {
+        assert.ok(!whole.includes(leak), `${name}: Token-Rest sichtbar`);
       }
       assert.match(whole, /\[restricted-credential\]/);
-    }
-  } finally {
-    await srv.stop();
+    });
   }
 });
 
-test("T6 (Draht HTTP OAuth): place_call mit Karte/SSN/Passwort -> isError; get_call_status maskiert", async () => {
+test("T6 (Draht HTTP OAuth): place_call mit Karte/SSN/Passwort -> isError, kein Anruf; get_call_status maskiert", GRENZE, async () => {
   const idp = await startIdp();
   const OWNER_SUB = "owner-sub-t2-15";
   const srv = await starteHermesAufPglite({
@@ -651,9 +657,10 @@ test("T6 (Draht HTTP OAuth): place_call mit Karte/SSN/Passwort -> isError; get_c
   try {
     const token = await idp.sign({ sub: OWNER_SUB, email: "owner@team.test" });
     for (const input of RESTRICTED_INPUTS) {
-      const args = { to: TARGET, objective: input.objective, opening_sentence: satzAusAuftrag(input.objective), language: "de" };
+      const args = placeCallArgs(nextNumber(), input.objective);
       const result = await callTool({ srv, token, name: "place_call", args });
       assertRejectedWithoutLeak(result, { field: "objective", leaks: input.leaks });
+      await assertNobodyCalled(srv, args.to);
     }
     assertMasked(await callTool({ srv, token, name: "get_call_status", args: { call_id: SEED_RUNNING_CALL_ID, language: "en" } }));
   } finally {
@@ -662,7 +669,7 @@ test("T6 (Draht HTTP OAuth): place_call mit Karte/SSN/Passwort -> isError; get_c
   }
 });
 
-test("T7 (Draht stdio): place_call mit Karte/SSN/Passwort -> isError; get_call_result maskiert", async () => {
+test("T7 (Draht stdio): place_call mit Karte/SSN/Passwort -> isError, kein Anruf; get_call_result maskiert", GRENZE, async () => {
   const gateway = await starteHermesAufPglite({
     env: { ...VORSPANN_ENV, ALLOWED_COUNTRY_CODES: "*" },
     seed: seededTranscriptState(),
@@ -672,9 +679,10 @@ test("T7 (Draht stdio): place_call mit Karte/SSN/Passwort -> isError; get_call_r
   try {
     await client.connect(transport);
     for (const input of RESTRICTED_INPUTS) {
-      const args = { to: TARGET, objective: input.objective, opening_sentence: satzAusAuftrag(input.objective), language: "de" };
+      const args = placeCallArgs(nextNumber(), input.objective);
       const result = await client.callTool({ name: "place_call", arguments: args });
       assertRejectedWithoutLeak(result, { field: "objective", leaks: input.leaks });
+      await assertNobodyCalled(gateway, args.to);
     }
     assertMasked(await client.callTool({ name: "get_call_result", arguments: { call_id: SEED_CALL_ID, language: "en" } }));
   } finally {

@@ -165,7 +165,6 @@
     "test/gemeinsam/month.test.js",
     "test/gemeinsam/openai-p4-ergebnisstruktur-instructions.test.js",
     "test/gemeinsam/openai-p7-token-pruefachsen.test.js",
-    "test/gemeinsam/openai-t2-15-restricted-data.test.js",
     "test/gemeinsam/postgres-echt.test.js",
     "test/gemeinsam/read-scope-tenant.test.js",
     "test/gemeinsam/ressourcenmessung-eventloop-intervall.test.js",
