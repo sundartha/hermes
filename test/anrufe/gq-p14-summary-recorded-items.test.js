@@ -100,7 +100,7 @@ test("GQ-P14-2: nichts notiert -> der Zusammenfassungs-Prompt ist byte-identisch
   const convo = TRANSCRIPT.map(
     (t) => `${t.role === "agent" ? si.agentRole : si.callerRole}: ${t.text}`,
   ).join("\n");
-  const anrufdatum = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin" }).format(new Date(call.startedAt));
+  const anrufdatum = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Berlin" }).format(new Date(call.startedAt));
   const erwartet = `${si.directionLabel} ${call.direction}\n${si.goalLabel} ${GOAL}\n${si.callDateLabel} ${anrufdatum} (Europe/Berlin)\n\n${si.transcriptLabel}\n${convo}`;
 
   await sprachdienste.summarizeCall(call);
@@ -178,39 +178,39 @@ async function eingabeFuer(call, startedAt, createdAt) {
   return userContent();
 }
 
-test("6028-1: Datum und Zeitzone des Anrufs stehen als eigene Zeile zwischen Auftrag und Transkript", async () => {
+test("6028-1: Wochentag, Datum und Zeitzone des Anrufs stehen als eigene Zeile zwischen Auftrag und Transkript", async () => {
   const call = await store.leseCall("call_gqp14_de");
   const inhalt = await eingabeFuer(call, "2026-03-10T08:30:00Z", undefined);
   assert.equal(
     inhalt,
-    `Richtung: outbound\nAuftrag: ${GOAL}\nAnrufdatum: 2026-03-10 (Europe/Berlin)\n\nTRANSKRIPT:\nAGENT: ${TRANSCRIPT[0].text}\nANRUFER: ${TRANSCRIPT[1].text}`,
+    `Richtung: outbound\nAuftrag: ${GOAL}\nAnrufdatum: Tuesday, 10 March 2026 (Europe/Berlin)\n\nTRANSKRIPT:\nAGENT: ${TRANSCRIPT[0].text}\nANRUFER: ${TRANSCRIPT[1].text}`,
   );
 });
 
 test("6028-1b: die Beschriftung der Zeile folgt der Sprache des Anrufs", async () => {
   const en = await eingabeFuer(await store.leseCall("call_gqp14_en"), "2026-03-10T08:30:00Z", undefined);
-  assert.ok(en.includes("\nCall date: 2026-03-10 (Europe/Berlin)\n"));
+  assert.ok(en.includes("\nCall date: Tuesday, 10 March 2026 (Europe/Berlin)\n"));
   const fr = await eingabeFuer(await store.leseCall("call_gqp14_fr"), "2026-03-10T08:30:00Z", undefined);
-  assert.ok(fr.includes("\nDate de l'appel : 2026-03-10 (Europe/Berlin)\n"));
+  assert.ok(fr.includes("\nDate de l'appel : Tuesday, 10 March 2026 (Europe/Berlin)\n"));
 });
 
 test("6028-2: ohne startedAt gilt createdAt, ohne beides entfaellt die Zeile", async () => {
   const call = await store.leseCall("call_gqp14_de");
   const mitErstellung = await eingabeFuer(call, undefined, "2026-03-10T08:30:00Z");
-  assert.ok(mitErstellung.includes("\nAnrufdatum: 2026-03-10 (Europe/Berlin)\n"));
+  assert.ok(mitErstellung.includes("\nAnrufdatum: Tuesday, 10 March 2026 (Europe/Berlin)\n"));
   const ohne = await eingabeFuer(call, undefined, undefined);
   assert.ok(!ohne.includes("Anrufdatum"));
   assert.equal(ohne, `Richtung: outbound\nAuftrag: ${GOAL}\n\nTRANSKRIPT:\nAGENT: ${TRANSCRIPT[0].text}\nANRUFER: ${TRANSCRIPT[1].text}`);
 });
 
-test("6028-3: das Datum wird in der Zeitzone des Mandanten berechnet", async () => {
+test("6028-3: Wochentag und Datum gelten in der Zeitzone des Mandanten, auch wenn in UTC schon oder noch ein anderer Tag ist", async () => {
   const call = await store.leseCall("call_gqp14_de");
   const berlin = await eingabeFuer(call, "2026-03-10T23:30:00Z", undefined);
-  assert.ok(berlin.includes("Anrufdatum: 2026-03-11 (Europe/Berlin)"));
+  assert.ok(berlin.includes("Anrufdatum: Wednesday, 11 March 2026 (Europe/Berlin)"));
   await store.setTenantGeo(BOOTSTRAP_TENANT_ID, { timezone: "America/New_York" });
   try {
     const newYork = await eingabeFuer(call, "2026-03-10T02:30:00Z", undefined);
-    assert.ok(newYork.includes("Anrufdatum: 2026-03-09 (America/New_York)"));
+    assert.ok(newYork.includes("Anrufdatum: Monday, 9 March 2026 (America/New_York)"));
   } finally {
     await store.setTenantGeo(BOOTSTRAP_TENANT_ID, { timezone: null });
   }
@@ -221,7 +221,7 @@ const ZUSAMMENFASSUNGS_EINGABE = {
     ohne: [
       "Richtung: outbound",
       "Auftrag: Inspektionstermin fuer das Fahrzeug vereinbaren",
-      "Anrufdatum: 2026-03-10 (Europe/Berlin)",
+      "Anrufdatum: Tuesday, 10 March 2026 (Europe/Berlin)",
       "",
       "TRANSKRIPT:",
       "AGENT: Welches Fahrzeugmodell ist es denn?",
@@ -230,7 +230,7 @@ const ZUSAMMENFASSUNGS_EINGABE = {
     mit: [
       "Richtung: outbound",
       "Auftrag: Inspektionstermin fuer das Fahrzeug vereinbaren",
-      "Anrufdatum: 2026-03-10 (Europe/Berlin)",
+      "Anrufdatum: Tuesday, 10 March 2026 (Europe/Berlin)",
       "",
       "TRANSKRIPT:",
       "AGENT: Welches Fahrzeugmodell ist es denn?",
@@ -246,7 +246,7 @@ const ZUSAMMENFASSUNGS_EINGABE = {
     ohne: [
       "Direction: outbound",
       "Task: Inspektionstermin fuer das Fahrzeug vereinbaren",
-      "Call date: 2026-03-10 (Europe/Berlin)",
+      "Call date: Tuesday, 10 March 2026 (Europe/Berlin)",
       "",
       "TRANSCRIPT:",
       "AGENT: Welches Fahrzeugmodell ist es denn?",
@@ -255,7 +255,7 @@ const ZUSAMMENFASSUNGS_EINGABE = {
     mit: [
       "Direction: outbound",
       "Task: Inspektionstermin fuer das Fahrzeug vereinbaren",
-      "Call date: 2026-03-10 (Europe/Berlin)",
+      "Call date: Tuesday, 10 March 2026 (Europe/Berlin)",
       "",
       "TRANSCRIPT:",
       "AGENT: Welches Fahrzeugmodell ist es denn?",
@@ -271,7 +271,7 @@ const ZUSAMMENFASSUNGS_EINGABE = {
     ohne: [
       "Sens : outbound",
       "Mission : Inspektionstermin fuer das Fahrzeug vereinbaren",
-      "Date de l'appel : 2026-03-10 (Europe/Berlin)",
+      "Date de l'appel : Tuesday, 10 March 2026 (Europe/Berlin)",
       "",
       "TRANSCRIPTION :",
       "ASSISTANT: Welches Fahrzeugmodell ist es denn?",
@@ -280,7 +280,7 @@ const ZUSAMMENFASSUNGS_EINGABE = {
     mit: [
       "Sens : outbound",
       "Mission : Inspektionstermin fuer das Fahrzeug vereinbaren",
-      "Date de l'appel : 2026-03-10 (Europe/Berlin)",
+      "Date de l'appel : Tuesday, 10 March 2026 (Europe/Berlin)",
       "",
       "TRANSCRIPTION :",
       "ASSISTANT: Welches Fahrzeugmodell ist es denn?",

@@ -123,6 +123,21 @@ for (const lang of ["de", "en", "fr"]) {
   });
 }
 
+const DREIERGRENZE = {
+  de: "Jede dieser Listen hoechstens 3 Eintraege",
+  en: "Each of these lists holds at most 3 entries",
+  fr: "Chacune de ces listes contient au maximum 3 éléments",
+};
+
+for (const [lang, grenze] of Object.entries(DREIERGRENZE)) {
+  test(`summarizeCall (${lang}) begrenzt nur die übrigen Listen auf drei Einträge, sonst fehlen dem Kunden nächste Schritte ab dem vierten`, async () => {
+    const call = await store.leseCall(ANRUF[lang]);
+    call.language = lang;
+    await summarizeCall(call);
+    assert.ok(lastRequest.system.includes(grenze), `${lang}: die Dreiergrenze gilt für jede Liste und widerspricht den acht nächsten Schritten`);
+  });
+}
+
 test("summarizeCall legt next_steps der Modell-Antwort strukturiert in die Ergebnis-Karte", async () => {
   const schritt = {
     who: "customer",
