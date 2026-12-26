@@ -9,6 +9,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { planProfileFor } from "../../src/begriffe/plans.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
+import { START_SPERRE_NAMENSRAUM } from "../../src/begriffe/speicher.ts";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 import { pgliteAenderungen } from "../gemeinsam/pglite-instanz.js";
@@ -261,6 +262,25 @@ function zwischenAusleihen(db, ausleihen) {
   });
 }
 
+const nimmtStartSperre = (text, params) => /pg_try_advisory_lock/.test(text) && params?.[0] === START_SPERRE_NAMENSRAUM;
+
+async function ausgelieheneVerbindung(abfrage, ausleihen) {
+  const zurueckgeben = await ausleihen();
+  let haeltStartSperre = false;
+  return {
+    async query(text, params) {
+      if (haeltStartSperre) return inAusleihe(ausleihen, () => abfrage(text, params));
+      const ergebnis = await abfrage(text, params);
+      if (nimmtStartSperre(text, params)) {
+        haeltStartSperre = true;
+        zurueckgeben();
+      }
+      return ergebnis;
+    },
+    release: zurueckgeben,
+  };
+}
+
 export function poolAufPglite(db, { exklusiv = true, ausleihen = sitzungsSperre() } = {}) {
   const angelegt = [];
   const abfrage = abfrageAn(db);
@@ -276,7 +296,7 @@ export function poolAufPglite(db, { exklusiv = true, ausleihen = sitzungsSperre(
 
     async connect() {
       if (!exklusiv) return { query: abfrage, release() {} };
-      return { query: abfrage, release: await ausleihen() };
+      return ausgelieheneVerbindung(abfrage, ausleihen);
     }
 
     async end() {}
