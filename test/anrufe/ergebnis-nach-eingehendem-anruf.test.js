@@ -3,9 +3,10 @@ import { after, before, test } from "node:test";
 
 import { CAP_FAILURE_REASON } from "../../src/anrufe/eingang.ts";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
+import { seedCall } from "../helpers.js";
 import { endeSchreibenScheitert } from "./datenbank-stoerung.js";
-import { FERTIG, ZUSAMMENFASSUNG, folgenVon, werkzeug } from "./gespraech-nach-auflegen.js";
-import { MINUTE_MS } from "./transkript-lauf-hilfen.js";
+import { FERTIG, GESCHEITERT, LAEUFT_NOCH, ZUSAMMENFASSUNG, folgenVon, werkzeug } from "./gespraech-nach-auflegen.js";
+import { MINUTE_MS, ZEILE_ANLEGEN_SQL } from "./transkript-lauf-hilfen.js";
 import {
   ABSTAND_MS, SEKUNDE_MS,
   eingehend, eingehendAufgelegt, endeVon, endstatus, ergebnisVon, erwarteErgebnisAusGanzemGespraech, erwarteKeineAuswertungMoeglich, erwarteNochOffen, gefragtOhneErgebnis, posteingang, starteWelt, verbunden, warte,
@@ -17,6 +18,9 @@ const HTTP_OK = 200;
 const HTTP_NICHT_ERREICHBAR = 503;
 const WARTEZEIT_MS = 600 * SEKUNDE_MS;
 const MINUTEN_BIS_ZUM_AUFLEGEN = 2;
+const ANRUFER_MIT_ANLIEGEN = ["Ich wollte fragen, ob Sie Donnerstag Zeit haben.", "Bitte rufen Sie mich zurück."];
+const ANRUFER_OHNE_ANLIEGEN = ["Hallo?"];
+const OHNE_ZUSAMMENFASSUNG = null;
 const KUNDE = "t_eingehend_minutengrenze";
 const ENDGRUND_MINUTEN_ERSCHOEPFT = "budget-exhausted";
 const KUNDE_FREISCHALTEN_SQL = "UPDATE tenant SET abo_zustand = 'aktiv' WHERE id = $1";
@@ -29,6 +33,12 @@ const beendetUm = (ms) => ({ status: "completed", grund: null, ende: new Date(ms
 async function erwarteErgebnisUndPosteingang(t, welt, angaben) {
   await erwarteErgebnisAusGanzemGespraech(t, welt, angaben);
   assert.deepEqual(await posteingang(welt, angaben.callId), [ZUSAMMENFASSUNG], "check_inbox zeigt das Gespräch genau einmal");
+}
+
+async function anruferSagtUndLegtAuf(id, saetze) {
+  await eingehend(welt, id);
+  for (const satz of saetze) await welt.srv.sql(ZEILE_ANLEGEN_SQL, [id, seedCall().tenantId, "caller", satz, new Date(welt.jetztMs).toISOString()]);
+  assert.equal(await endstatus(welt, id), HTTP_OK);
 }
 
 let welt;
@@ -85,6 +95,27 @@ test("hat ElevenLabs ein eingehendes Gespräch auch 600 Sekunden nach dem Aufleg
   await welt.vergehen(WARTEZEIT_MS);
   await erwarteKeineAuswertungMoeglich(t, welt, { callId: id });
   assert.deepEqual(await endeVon(welt, id), ende);
+});
+
+for (const { fall, id, antwort, vergeht } of [
+  { fall: "hat ElevenLabs das Gespräch auch 600 Sekunden nach dem Auflegen nicht fertig", id: "call_eingehend_anliegen_nie_fertig", antwort: LAEUFT_NOCH, vergeht: WARTEZEIT_MS },
+  { fall: "meldet ElevenLabs das Gespräch als gescheitert", id: "call_eingehend_anliegen_gescheitert", antwort: GESCHEITERT, vergeht: ABSTAND_MS },
+])
+  test(`${fall}, steht ein Anrufer, der sein Anliegen genannt hat, trotzdem genau einmal im Posteingang, ohne Zusammenfassung`, GRENZE, async (t) => {
+    await anruferSagtUndLegtAuf(id, ANRUFER_MIT_ANLIEGEN);
+    await gefragtOhneErgebnis(t, welt, id);
+    welt.anbieter.gespraechIst(id, antwort);
+    await welt.vergehen(vergeht);
+    await erwarteKeineAuswertungMoeglich(t, welt, { callId: id });
+    assert.deepEqual(await posteingang(welt, id), [OHNE_ZUSAMMENFASSUNG], "sonst erfährt der Kunde nie, dass jemand mit einem Anliegen angerufen hat");
+  });
+
+test("hat der Anrufer nur „Hallo?“ gesagt und liefert ElevenLabs kein auswertbares Gespräch, entsteht kein Eintrag im Posteingang", GRENZE, async (t) => {
+  const id = "call_eingehend_ohne_anliegen_gescheitert";
+  welt.anbieter.gespraechIst(id, GESCHEITERT);
+  await anruferSagtUndLegtAuf(id, ANRUFER_OHNE_ANLIEGEN);
+  await erwarteKeineAuswertungMoeglich(t, welt, { callId: id });
+  assert.deepEqual(await posteingang(welt, id), []);
 });
 
 test("kann Hermes das Ende eines eingehenden Anrufs nicht speichern, bekommt Telnyx 503; die nächste Zustellung beendet und bucht den Anruf, und das Ergebnis kommt", GRENZE, async (t) => {
