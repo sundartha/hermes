@@ -28,6 +28,11 @@ function legeArtefakteAb({ ergebnisse, angaben, ordner, ergebnisName }) {
   for (const art of arten) {
     const ziel = resolve(ordner, angaben.path ?? ".", ohneUnterordner ? "." : `lasttest-${art}`);
     mkdirSync(ziel, { recursive: true });
+    const { hochgeladen } = ergebnisse[art];
+    if (hochgeladen) {
+      for (const [name, inhalt] of Object.entries(hochgeladen)) writeFileSync(join(ziel, name), inhalt);
+      continue;
+    }
     writeFileSync(join(ziel, ergebnisName), JSON.stringify({ art, commit: COMMIT, ...ergebnisse[art] }));
     if (art === "stress") writeFileSync(join(ziel, "kapazitaetskurve.json"), JSON.stringify([{ anrufeJeMinute: 5 }]));
   }
@@ -118,6 +123,16 @@ export function zellen(zeile) {
   return innen.split(/(?<!\\)\|/).map(ohneAuszeichnung);
 }
 
+const artIn = (zeile) => zeile.match(ART_IM_TEXT)?.[0];
+
+function liesVerlauf(zeilen) {
+  const ueberschrift = zeilen.findIndex((zeile) => /^#*\s*Verlauf\b/.test(zeile));
+  if (ueberschrift === -1) return [];
+  const danach = zeilen.slice(ueberschrift + 1);
+  const ende = danach.findIndex((zeile, stelle) => zeile === "" && danach.slice(0, stelle).some(artIn));
+  return danach.slice(0, ende === -1 ? undefined : ende).filter(artIn).map((zeile) => ({ art: artIn(zeile), text: zeile }));
+}
+
 function liesSeite(roh) {
   const zeilen = roh.split("\n");
   const anfang = zeilen.findIndex((zeile) => zeile.startsWith("|"));
@@ -127,10 +142,12 @@ function liesSeite(roh) {
   const [kopf, , ...inhalt] = tabelle.map(zellen);
   for (const zeile of [kopf, ...inhalt]) assert.equal(zeile.length, SPALTEN, `jede Zeile hat Art, Urteil, Fehlerquote, verlorene Anrufe, langsamste Route und Link: ${zeile.join(" | ")}`);
   const reihe = inhalt.map(([art, urteil, fehlerquote, verlorene, route, link]) => ({ art: art.match(ART_IM_TEXT)?.[0], urteil: urteil.replace(/^[^\p{L}]+/u, ""), fehlerquote, verlorene, route, link }));
+  const ausserhalb = [...zeilen.slice(0, anfang), ...zeilen.slice(anfang + tabelle.length)].map(ohneAuszeichnung);
   return {
     text: ohneAuszeichnung(roh),
     kopf: zeilen.slice(0, anfang).join("\n"),
-    ausserhalb: [...zeilen.slice(0, anfang), ...zeilen.slice(anfang + tabelle.length)].map(ohneAuszeichnung),
+    ausserhalb,
+    verlauf: liesVerlauf(ausserhalb),
     arten: reihe.map(({ art }) => art),
     zeile: (art) => reihe.find((eintrag) => eintrag.art === art),
   };
