@@ -1,4 +1,5 @@
 import { STAGING_ADRESSE, STAGING_DIENST } from "../../scripts/last/ziel.mjs";
+import { DATENBANK_ID } from "./render-metriken.js";
 import { COMMIT } from "./staging-zugaenge.js";
 
 const HTTP_OK = 200;
@@ -46,13 +47,21 @@ export function statusAntwort({ art, commit = COMMIT, instanz = INSTANZ_A, grenz
   return json({ datenbank, commit, instanz: instanz ?? undefined, grenzen }, { status, headers: anrufe === null ? {} : { "x-hermes-anrufe": anrufe } });
 }
 
+export const STAGING_STAND = Object.freeze({ serverPlan: "0.5c-512mb", datenbankPlan: "basic-1gb" });
+
+export function gestellt(fall, koerper) {
+  if (fall === "keine Antwort") throw new TypeError("fetch failed");
+  return json(fall?.koerper ?? koerper, { status: fall?.status });
+}
+
 export const laufend = (anzahl) => Array.from({ length: anzahl }, (_, nummer) => ({ id: `${STAGING_DIENST}-render-${nummer}`, createdAt: "2026-12-26T00:00:00Z", status: "RUNNING" }));
 
-export function renderAntwort(adresse, { art, dienst = {}, instanzen = laufend(instanzenDerArt(art).length), instanzenAntwort = () => json(instanzen) } = {}) {
+export function renderAntwort(adresse, { art, dienst = {}, details = {}, datenbank, instanzen = laufend(instanzenDerArt(art).length), instanzenAntwort = () => json(instanzen) } = {}) {
   const { pathname } = new URL(adresse);
   if (pathname.endsWith(`/services/${STAGING_DIENST}`)) {
-    return json({ id: STAGING_DIENST, name: "hermes-staging", ownerId: "tea-erfunden", autoDeployTrigger: "off", serviceDetails: { url: STAGING_ADRESSE }, ...dienst });
+    return json({ id: STAGING_DIENST, name: "hermes-staging", ownerId: "tea-erfunden", autoDeployTrigger: "off", serviceDetails: { url: STAGING_ADRESSE, plan: STAGING_STAND.serverPlan, numInstances: instanzenDerArt(art).length, ...details }, ...dienst });
   }
+  if (pathname.endsWith(`/postgres/${DATENBANK_ID}`)) return gestellt(datenbank, { id: DATENBANK_ID, name: "hermes-staging-db", plan: STAGING_STAND.datenbankPlan });
   if (pathname.endsWith(`/services/${STAGING_DIENST}/instances`)) return instanzenAntwort();
   return json({ message: "not found" }, { status: HTTP_UNBEKANNT });
 }
