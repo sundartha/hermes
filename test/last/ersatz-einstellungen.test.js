@@ -27,8 +27,8 @@ const KURZ_MS = 100;
 const KUERZESTES_MS = 1;
 const HOECHSTE_DAUER_MS = 7_200_000;
 const DEUTLICH_VOR_DEM_STARTWERT_MS = 20_000;
-const STARTWERTE = Object.freeze({ fehlerquote: 0, rueckfrageAnteil: 0, gespraechMs: 50_000 });
-const AUSGANGSWERTE = Object.freeze({ fehlerquote: 25, rueckfrageAnteil: 10, gespraechMs: 2000 });
+const STARTWERTE = Object.freeze({ fehlerquote: 0, rueckfrageAnteil: 0, gespraechMs: 50_000, wartezeiten: "aus" });
+const AUSGANGSWERTE = Object.freeze({ fehlerquote: 25, rueckfrageAnteil: 10, gespraechMs: 2000, wartezeiten: "echt" });
 
 const NACHRICHT = JSON.stringify({ model: "claude-haiku-4-5", max_tokens: 64, messages: [{ role: "user", content: "Hallo" }] });
 
@@ -36,7 +36,7 @@ const texml =
   `<Response><Dial><Sip statusCallback="https://hermes.example/voice/el-bein">` +
   `sip:${MANDANTEN_NUMMER}@sip.rtc.elevenlabs.io?X-Hermes-Call-Binding=${BINDUNGS_TOKEN}</Sip></Dial></Response>`;
 
-const nurWerte = ({ fehlerquote, rueckfrageAnteil, gespraechMs }) => ({ fehlerquote, rueckfrageAnteil, gespraechMs });
+const nurWerte = ({ fehlerquote, rueckfrageAnteil, gespraechMs, wartezeiten }) => ({ fehlerquote, rueckfrageAnteil, gespraechMs, wartezeiten });
 const werteImStatus = async (ersatz) => nurWerte(await ersatz.status());
 
 async function schicke(ersatz, koerper, kopf = ZUGANGS_KOPF) {
@@ -62,7 +62,7 @@ for (const [fall, umgebung] of [
   ["auch wenn in der Umgebung noch alte Handwerte stehen", { ERSATZ_FEHLERQUOTE: "50", ERSATZ_RUECKFRAGE_ANTEIL: "10", ERSATZ_GESPRAECH_MS: "2000" }],
   ["auch wenn in der Umgebung noch unbrauchbare Handwerte stehen", { ERSATZ_FEHLERQUOTE: "abc", ERSATZ_RUECKFRAGE_ANTEIL: "101", ERSATZ_GESPRAECH_MS: "0" }],
 ]) {
-  test(`Ersatz-Server: startet ohne erfundene Fehler, ohne Rueckfragen und mit 50 Sekunden Gespraechsdauer, ${fall}`, ZEITGRENZE, async (t) => {
+  test(`Ersatz-Server: startet ohne erfundene Fehler, ohne Rueckfragen, ohne Wartezeiten und mit 50 Sekunden Gespraechsdauer, ${fall}`, ZEITGRENZE, async (t) => {
     const ersatz = await starteErsatz(t, umgebung);
     assert.deepEqual(await werteImStatus(ersatz), STARTWERTE, "/status nennt nach dem Start die festen Werte");
   });
@@ -90,6 +90,8 @@ test("Ersatz-Server: jede Einstellung laesst sich einzeln aendern, ohne die ande
     { fehlerquote: 0 },
     { rueckfrageAnteil: 0 },
     { gespraechMs: KUERZESTES_MS },
+    { wartezeiten: "aus" },
+    { wartezeiten: "echt" },
   ];
   for (const aenderung of aenderungen) {
     erwartet = { ...erwartet, ...aenderung };
@@ -191,6 +193,9 @@ test("Ersatz-Server: ohne oder mit falschem Zugang werden Einstellungen mit 401 
 const UNGUELTIGE_KOERPER = Object.freeze([
   ...["fehlerquote", "rueckfrageAnteil"].flatMap((name) => ["-1", "101", '"10"', "null"].map((wert) => `{"${name}":${wert}}`)),
   ...["0", "-1", String(HOECHSTE_DAUER_MS + 1), '"100"', "null"].map((wert) => `{"gespraechMs":${wert}}`),
+  ...['"an"', '""', "true", "null", "0"].map((wert) => `{"wartezeiten":${wert}}`),
+  '{"fehlerquote":50,"wartezeiten":"an"}',
+  '{"wartezeiten":"aus","fehlerquote":101}',
   '{"fehlerQuote":10}',
   '{"fehlerquote":50,"unbekannt":1}',
   '{"fehlerquote":50,"gespraechMs":0}',

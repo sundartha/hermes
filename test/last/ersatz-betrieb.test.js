@@ -4,7 +4,7 @@ import test from "node:test";
 
 import { ERSATZ_ZUGANG_FALSCH } from "../gemeinsam/erfundene-geheimnisse.js";
 import { warteBis } from "../pg-helpers.js";
-import { antworteMit, starteEmpfaenger, starteErsatz, waehleAngerufenen, waehleElBein, ZUGANGS_KOPF } from "./ersatz-starten.js";
+import { antworteMit, starteEmpfaenger, starteErsatz, waehleAngerufenen, waehleElBein } from "./ersatz-starten.js";
 
 const ZEITGRENZE_MS = 60_000;
 const HTTP_OK = 200;
@@ -12,6 +12,7 @@ const HTTP_FEHLER = 500;
 const HTTP_NICHT_BERECHTIGT = 401;
 const HTTP_NICHT_UMGESETZT = 501;
 const NACHRICHTEN_PFAD = "/v1/messages";
+const SPRACHAUSGABE_PFAD = "/v1/text-to-speech/stimme_ersatz/stream";
 const SCHLUESSEL_PFAD = "/ersatz/telnyx-schluessel";
 const STATUS_PFAD = "/status";
 const AUFRUFE = 100;
@@ -19,8 +20,6 @@ const HALBE_FEHLERQUOTE = 50;
 const VOLL_AUSGELASTET_PROZENT = 100;
 const FEHLER_HALB_MINDESTENS = 30;
 const FEHLER_HALB_HOECHSTENS = 70;
-const TELNYX_WARTEZEIT_MS = 300;
-const GEHALTENE_WARTEZEIT_MS = 600_000;
 const STANDARD_GESPRAECH_MS = 50_000;
 const RUECKFRAGE_ANTEIL_PROZENT = 10;
 const GESPRAECH_MS = 2000;
@@ -44,15 +43,15 @@ const NACHRICHT = JSON.stringify({ model: "claude-haiku-4-5", max_tokens: 64, me
 
 const zweiRunden = () => new Promise((weiter) => setImmediate(() => setImmediate(weiter)));
 
-function frageClaude(ersatz) {
-  return ersatz.hole(NACHRICHTEN_PFAD, { method: "POST", headers: { "content-type": "application/json", "x-api-key": "erfunden" }, body: NACHRICHT });
+function frageClaude(ersatz, optionen = {}) {
+  return ersatz.hole(NACHRICHTEN_PFAD, { method: "POST", headers: { "content-type": "application/json", "x-api-key": "erfunden" }, body: NACHRICHT, ...optionen });
+}
+
+function sprich(ersatz, optionen) {
+  return ersatz.hole(SPRACHAUSGABE_PFAD, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "Guten Tag" }), ...optionen });
 }
 
 const aktionsPfad = (callId) => `/v2/calls/cc_callee_${callId}/actions/playback_start`;
-
-function steuereTelnyx(ersatz, callId, optionen = {}) {
-  return ersatz.hole(aktionsPfad(callId), { method: "POST", headers: { "content-type": "application/json", ...ZUGANGS_KOPF }, body: "{}", ...optionen });
-}
 
 async function zaehleAntworten(anfrage) {
   const stati = [];
@@ -126,21 +125,23 @@ async function offeneAnfragenBis(ersatz, erwartet) {
   return zuletzt.offeneAnfragen;
 }
 
-test("ERSATZ-STATUS-2: eine gehaltene Anfrage zaehlt in offeneAnfragen, nach ihrem Abbruch genau einmal nicht mehr", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const ersatz = await starteErsatz(t, { ERSATZ_WARTEZEIT_MS_TELNYX: String(GEHALTENE_WARTEZEIT_MS) });
-  const ruhe = (await ersatz.status()).offeneAnfragen;
-  assert.ok(Number.isInteger(ruhe), `/status nennt offeneAnfragen als ganze Zahl, bekam ${ruhe}`);
-  const abbruch = new AbortController();
-  const gehalten = steuereTelnyx(ersatz, "gehalten", { signal: abbruch.signal }).catch(() => null);
-  assert.equal(await offeneAnfragenBis(ersatz, ruhe + 1), ruhe + 1, "waehrend die Telnyx-Anfrage gehalten wird, zeigt /status eine offene Anfrage mehr");
-  abbruch.abort();
-  await gehalten;
-  assert.equal(await offeneAnfragenBis(ersatz, ruhe), ruhe, "nach dem Abbruch der gehaltenen Anfrage zeigt /status wieder den Ruhewert");
-  const claude = await frageClaude(ersatz);
-  await claude.arrayBuffer();
-  assert.equal(claude.status, HTTP_OK);
-  assert.equal((await ersatz.status()).offeneAnfragen, ruhe, "eine abgebrochene und eine fertige Anfrage senken offeneAnfragen je genau einmal, nie unter den Ruhewert");
-});
+for (const [anbieter, frage] of [["das Sprachmodell", frageClaude], ["die Sprachausgabe", sprich]]) {
+  test(`ERSATZ-STATUS-2: eine gehaltene Anfrage an ${anbieter} zaehlt in offeneAnfragen, nach ihrem Abbruch genau einmal nicht mehr`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const ersatz = await starteErsatz(t, {}, { wartezeiten: "echt" });
+    const ruhe = (await ersatz.status()).offeneAnfragen;
+    assert.ok(Number.isInteger(ruhe), `/status nennt offeneAnfragen als ganze Zahl, bekam ${ruhe}`);
+    const abbruch = new AbortController();
+    const gehalten = frage(ersatz, { signal: abbruch.signal }).then((antwort) => antwort.arrayBuffer()).catch(() => null);
+    assert.equal(await offeneAnfragenBis(ersatz, ruhe + 1), ruhe + 1, "waehrend die Anfrage gehalten wird, zeigt /status eine offene Anfrage mehr");
+    abbruch.abort();
+    await gehalten;
+    assert.equal(await offeneAnfragenBis(ersatz, ruhe), ruhe, "nach dem Abbruch der gehaltenen Anfrage zeigt /status wieder den Ruhewert");
+    const claude = await frageClaude(ersatz);
+    await claude.arrayBuffer();
+    assert.equal(claude.status, HTTP_OK);
+    assert.equal((await ersatz.status()).offeneAnfragen, ruhe, "eine abgebrochene und eine fertige Anfrage senken offeneAnfragen je genau einmal, nie unter den Ruhewert");
+  });
+}
 
 test("ERSATZ-FEHLERQUOTE-2: mit Fehlerquote 50 antworten von 100 Aufrufen an einen bekannten Pfad zwischen 30 und 70 mit 500, mit 0 alle erfolgreich", { timeout: ZEITGRENZE_MS }, async (t) => {
   const halb = await starteErsatz(t, {}, { fehlerquote: HALBE_FEHLERQUOTE });
@@ -169,33 +170,6 @@ test("ERSATZ-FEHLERQUOTE-3: mit Fehlerquote 100 scheitern alle Aufrufe mit 500, 
     await antwort.arrayBuffer();
     assert.equal(antwort.status, HTTP_NICHT_BERECHTIGT, `ein Telnyx-Aufruf ${fall} antwortet auch mit Fehlerquote 100 mit 401`);
   }
-});
-
-async function antwortMitFrist(fristMs, anfrage) {
-  const frist = AbortSignal.timeout(fristMs);
-  const antwort = await anfrage();
-  await antwort.arrayBuffer();
-  await zweiRunden();
-  return { status: antwort.status, fristVorbei: frist.aborted };
-}
-
-test("ERSATZ-WARTEZEIT-1: mit ERSATZ_WARTEZEIT_MS_TELNYX=300 braucht ein Telnyx-Pfad mindestens 300 ms, Anthropic und /ersatz/telnyx-schluessel antworten vorher", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const ersatz = await starteErsatz(t, { ERSATZ_WARTEZEIT_MS_TELNYX: String(TELNYX_WARTEZEIT_MS) });
-  const reihenfolge = [];
-  const merke = (name, versprechen) =>
-    versprechen.then((ergebnis) => {
-      reihenfolge.push(name);
-      return ergebnis;
-    });
-  const [telnyx] = await Promise.all([
-    merke("telnyx", antwortMitFrist(TELNYX_WARTEZEIT_MS, () => steuereTelnyx(ersatz, "wartezeit"))),
-    merke("anthropic", antwortMitFrist(0, () => frageClaude(ersatz))),
-    merke("schluessel", antwortMitFrist(0, () => ersatz.hole(SCHLUESSEL_PFAD))),
-    merke("status", antwortMitFrist(0, () => ersatz.hole(STATUS_PFAD))),
-  ]);
-  assert.equal(telnyx.status, HTTP_OK, "der Telnyx-Pfad antwortet trotz Wartezeit 200");
-  assert.equal(telnyx.fristVorbei, true, `der Telnyx-Pfad antwortet erst nach mindestens ${TELNYX_WARTEZEIT_MS} ms`);
-  assert.equal(reihenfolge.at(-1), "telnyx", `Anthropic ohne eigene Einstellung, /ersatz/telnyx-schluessel und /status antworten vor dem Telnyx-Pfad, also unter ${TELNYX_WARTEZEIT_MS} ms; Reihenfolge ${JSON.stringify(reihenfolge)}`);
 });
 
 test("ERSATZ-UNBEKANNT-1: ein unbekannter Pfad ueber 200 Zeichen steht abgeschnitten auf 200 Zeichen in unbekanntePfade", { timeout: ZEITGRENZE_MS }, async (t) => {
