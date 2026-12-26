@@ -144,8 +144,11 @@
   opacity: 1;
 }
 
+/* Die Zeile sagt, dass eine KI anruft, deshalb bleibt sie auch auf kleinen Handys lesbar. */
 .hs-telefon .hy-ueber {
   margin-top: calc(0.6 * var(--e));
+  font-size: max(0.7812 * var(--e), 9.1px);
+  white-space: nowrap;
 }
 
 /* Caesar steht auf der Unterkante der Wand und schaut zum Telefon: Die Nase (27,4 % der Bildbreite) steht

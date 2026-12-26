@@ -1,11 +1,10 @@
-import { t } from "../../lib/i18n.js";
-import { starteVorschau } from "./vorschau.js";
+import { fuelleText } from "../../lib/i18n.js";
+import { starteGespraech } from "./gespraech.js";
 
 const ANNEHMEN_AB = 0.8;
 const ZIEHEN_AB_PX = 8;
 const BEENDET_MS = 900;
-const WORT_MS = 170;
-const NACHLAUF_MS = 300;
+const FEHLER_MS = 7000;
 const UHR_TAKT_MS = 250;
 const MS_JE_SEKUNDE = 1000;
 const SEKUNDEN_JE_MINUTE = 60;
@@ -18,47 +17,53 @@ function alsUhrzeit(ms) {
   return `${Math.floor(sekunden / SEKUNDEN_JE_MINUTE)}:${rest}`;
 }
 
-function wort(text, nummer) {
-  const teil = document.createElement("span");
-  teil.textContent = text;
-  teil.style.animationDelay = `${nummer * WORT_MS}ms`;
-  return teil;
+function zeige(teil, schluessel) {
+  teil.setAttribute("data-i18n", schluessel);
+  fuelleText(teil, schluessel, {});
+}
+
+function leere(teil) {
+  teil.removeAttribute("data-i18n");
+  teil.replaceChildren();
 }
 
 function gespraechsBild(ebene) {
-  const uhr = ebene.querySelector(".hg-zeit");
-  const satz = ebene.querySelector(".hg-satz");
-  const ganzerSatz = ebene.querySelector(".hg-vorlesen");
+  const [uhr, stand, text, satz, fehler] = [".hg-zeit", ".hg-stand", ".hg-text", ".hg-satz", ".hg-fehler"].map((teil) => ebene.querySelector(teil));
   let takt;
-  const schweige = () => ebene.classList.remove("spricht");
+  const modus = ({ spricht }) => {
+    ebene.classList.toggle("spricht", spricht);
+    zeige(stand, spricht ? "ruf.spricht" : "ruf.hoert");
+  };
+  const schliesse = (schluessel) => {
+    clearInterval(takt);
+    leere(satz);
+    ebene.classList.remove("spricht");
+    ebene.classList.add("beendet");
+    zeige(uhr, schluessel);
+  };
 
   return {
-    schweige,
-    beginne() {
-      const beginn = Date.now();
+    modus,
+    verbinde() {
       ebene.classList.remove("beendet");
-      delete uhr.dataset.i18n;
+      leere(uhr);
+      leere(fehler);
+      zeige(stand, "ruf.verbindet");
+    },
+    verbunden() {
+      const beginn = Date.now();
       uhr.textContent = alsUhrzeit(0);
       takt = setInterval(() => (uhr.textContent = alsUhrzeit(Date.now() - beginn)), UHR_TAKT_MS);
+      modus({ spricht: false });
     },
-    sage(schluessel) {
-      const worte = t(schluessel).split(" ");
-      for (const teil of [satz, ganzerSatz]) teil.dataset.i18n = schluessel;
-      ganzerSatz.textContent = t(schluessel);
-      satz.replaceChildren(...worte.flatMap((text, nummer) => [wort(text, nummer), " "]));
-      ebene.classList.add("spricht");
-      return worte.length * WORT_MS + NACHLAUF_MS;
+    satz(worte) {
+      fuelleText(satz, "ruf.zitat", { satz: worte });
+      text.scrollTop = 0;
     },
-    beende() {
-      clearInterval(takt);
-      schweige();
-      for (const teil of [satz, ganzerSatz]) {
-        delete teil.dataset.i18n;
-        teil.replaceChildren();
-      }
-      ebene.classList.add("beendet");
-      uhr.dataset.i18n = "ruf.beendet";
-      uhr.textContent = t("ruf.beendet");
+    beende: () => schliesse("ruf.beendet"),
+    scheitere(schluessel) {
+      schliesse("ruf.kein");
+      zeige(fehler, schluessel);
     },
   };
 }
@@ -140,11 +145,16 @@ export function lassAnnehmen(telefon, { gleitMs = 0, nachAuflegen = () => {} } =
   const knopf = schieber.querySelector(".hy-knopf");
   const rot = handy.querySelector(".hg-auflegen");
   const bild = gespraechsBild(handy.querySelector(".hy-gespraech"));
-  let stoppe = null;
+  let auflegen = null;
+  const sichtwache = new IntersectionObserver((eintraege) => {
+    if (!eintraege.at(-1).isIntersecting) auflegen?.();
+  });
 
   const klingeltBereit = () => !["aus", "nimmt-an", "im-gespraech"].some((stand) => handy.classList.contains(stand));
 
   const klingle = () => {
+    auflegen = null;
+    sichtwache.unobserve(handy);
     const hatFokus = document.activeElement === rot;
     schieber.classList.add("zieht");
     stelle(telefon, 0);
@@ -154,19 +164,30 @@ export function lassAnnehmen(telefon, { gleitMs = 0, nachAuflegen = () => {} } =
     nachAuflegen();
     if (hatFokus) knopf.focus({ preventScroll: true });
   };
-  const legeAuf = () => {
-    if (!stoppe) return;
-    stoppe();
-    stoppe = null;
+  const zeigeEnde = () => {
+    auflegen = null;
     bild.beende();
     setTimeout(klingle, BEENDET_MS);
+  };
+  const zeigeFehler = (schluessel) => {
+    bild.scheitere(schluessel);
+    const uhr = setTimeout(klingle, FEHLER_MS);
+    auflegen = () => {
+      clearTimeout(uhr);
+      klingle();
+    };
   };
   const nimmAn = () => {
     stelle(telefon, 1);
     handy.classList.remove("nimmt-an");
     handy.classList.add("hy-ruht", "im-gespraech");
-    bild.beginne();
-    stoppe = starteVorschau({ sage: bild.sage, schweige: bild.schweige, ende: legeAuf });
+    bild.verbinde();
+    const trenne = starteGespraech({ verbunden: bild.verbunden, modus: bild.modus, satz: bild.satz, ende: zeigeEnde, fehler: zeigeFehler });
+    auflegen = () => {
+      trenne();
+      zeigeEnde();
+    };
+    sichtwache.observe(handy);
   };
   const nimmOhneZiehenAn = ({ angetippt }) => {
     if (!klingeltBereit()) return;
@@ -198,5 +219,6 @@ export function lassAnnehmen(telefon, { gleitMs = 0, nachAuflegen = () => {} } =
     if (!ereignis.repeat) nimmOhneZiehenAn({ angetippt: false });
   });
   for (const taste of [knopf, rot]) taste.addEventListener("keydown", zaehleGehalteneEingabeNurEinmal);
-  rot.addEventListener("click", legeAuf);
+  rot.addEventListener("click", () => auflegen?.());
+  window.addEventListener("pagehide", () => auflegen?.());
 }
