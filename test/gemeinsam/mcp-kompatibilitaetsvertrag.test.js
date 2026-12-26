@@ -148,7 +148,8 @@ function anzeigeBefunde(werkzeug) {
     if (!istText(zeile)) return [`${schluessel} fehlt oder ist leer`];
     return zeile.length > STATUSZEILE_HOECHSTENS ? [`${schluessel} ist laenger als ${STATUSZEILE_HOECHSTENS} Zeichen`] : [];
   });
-  return [...leer, ...zeilen];
+  const hinweisTitel = istText(werkzeug.annotations?.title) ? [] : ["annotations.title fehlt oder ist leer"];
+  return [...leer, ...hinweisTitel, ...zeilen];
 }
 
 test("Kompatibilitaetsvertrag: jedes Profil liefert beim Verbinden Anweisungen fuer den Assistenten", () => {
