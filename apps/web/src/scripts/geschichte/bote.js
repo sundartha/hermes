@@ -23,11 +23,29 @@ function festePunkt(sitz, welt, stand) {
 }
 
 function sitzeAmZettel({ lage, kamera, zettel }) {
-  if (!lage.fluegelAmZettel) return [];
   const { em } = kamera.mass;
   const { staende, sitz: [quer, tief, ...rest] } = lage.fluegelAmZettel;
   const zettelEm = parseFloat(getComputedStyle(zettel).fontSize);
   return staende.map((stand) => [stand, zettel.offsetLeft / em + quer, (zettel.offsetTop + senkungBei(lage.zettel, stand) * zettelEm) / em + tief, ...rest]);
+}
+
+function sitzAmSatz({ lage, kamera, rahmen, schlusspunkt }) {
+  const { em } = kamera.mass;
+  const { ab, sitz: [quer, tief, dreh, groesse] } = lage.fluegelAmSatz;
+  const satzEm = parseFloat(getComputedStyle(schlusspunkt).fontSize) / em;
+  const bild = rahmen.getBoundingClientRect();
+  const punkt = schlusspunkt.getBoundingClientRect();
+  return [ab, (punkt.right - bild.left) / em + quer * satzEm, (punkt.top - bild.top) / em + tief * satzEm, dreh, groesse * satzEm];
+}
+
+function vomZettelZumSatz(welt) {
+  if (!welt.lage.fluegelAmSatz) return [];
+  const amZettel = sitzeAmZettel(welt);
+  const [, zettelX, zettelY] = amZettel.at(-1);
+  const amSatz = sitzAmSatz(welt);
+  const [, satzX, satzY] = amSatz;
+  const [stand, quer, hub, ...rest] = welt.lage.flug.zumSatz;
+  return [...amZettel, [stand, (zettelX + satzX) / HALB + quer, Math.min(zettelY, satzY) + hub, ...rest], amSatz];
 }
 
 function bahnDer(welt) {
@@ -39,7 +57,7 @@ function bahnDer(welt) {
     [sitz.bis, ...festePunkt(sitz, welt, sitz.bis)],
     ...imBild(nach[nummer]),
   ]);
-  return [...imBild(vor), ...sitze, ...sitzeAmZettel(welt)];
+  return [...imBild(vor), ...sitze, ...vomZettelZumSatz(welt)];
 }
 
 function frachtBei(stand) {
@@ -47,8 +65,8 @@ function frachtBei(stand) {
   return Math.max(0, ...daten.bote.fracht.map(([von, bis]) => strecke(stand, von, von + auf) * (1 - glatt(strecke(stand, bis - ab, bis)))));
 }
 
-export function neuerBote(element, { orte, kamera, teile }) {
-  const welt = { lage: null, kanten: {}, kamera, "zettel": teile.gastmahl };
+export function neuerBote(element, { orte, kamera, teile, rahmen }) {
+  const welt = { lage: null, kanten: {}, kamera, rahmen, "zettel": teile.gastmahl, "schlusspunkt": teile.schlusspunkt };
   let bahn = [];
   const messe = (lage) => {
     welt.lage = lage;
