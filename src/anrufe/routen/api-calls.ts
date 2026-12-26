@@ -54,10 +54,10 @@ import {
   ANRUFSTART_SPERR_TORE,
   makeAnrufstartAuftrag,
   ladeSprachdienste,
+  metrics,
 } from "../../elevenlabs/registry.ts";
 import { KOSTENPROFIL_FUER_WEG, meldeOutboundWeg, outboundWegFuer } from "../outbound-weg.ts";
 import { beginneVorlauf, type Vorlauf } from "../anruf-vorlauf.ts";
-import { metrics } from "../../metrics.ts";
 import { zaehleAnrufAbgelehnt, zaehleAnrufGestartet } from "../../utils/betriebsmessung.ts";
 import { anrufpauseGilt } from "../../utils/anrufpause.ts";
 import { jetztMs, schlafe } from "../../utils/zeitquelle.ts";

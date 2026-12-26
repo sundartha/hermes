@@ -7,7 +7,7 @@ import {
   bookResearchSearchFee,
 } from "../billing/eingang.ts";
 import { config } from "../config.ts";
-import { metrics } from "../metrics.ts";
+import { metrics } from "./metrics.ts";
 import { LLM_TOOL_CHOICE, forcedTool } from "./llm/tool-choice.ts";
 import { validateAssistantContext, validateMandate } from "../i18n/eingang.ts";
 import * as store from "../store.js";
