@@ -111,11 +111,13 @@ test("Lasttest: er findet jeden Zweig und jeden Tag, weil der Checkout die ganze
   assert.equal(checkout.with["persist-credentials"], false, "der gemessene Code findet kein Token im ausgecheckten Repo");
 });
 
+const laedtErgebnisse = (ablauf) => [...reihenlage.artJobs(ablauf).map(({ name }) => name), reihenlage.zusammenfassungJob(ablauf)?.name];
+
 test("Lasttest: der Vergleich nutzt kein Geheimnis und keine Variable, und der Ablauf darf im Repo nur lesen", () => {
   const ablauf = ladeAblauf();
   assert.doesNotMatch(JSON.stringify(ablauf.jobs.vergleich), NUTZT_GEHEIMNIS_ODER_VARIABLE);
   assert.deepEqual(ablauf.permissions, { contents: "read" });
-  const mitEigenenRechten = ["vergleich", reihenlage.zusammenfassungJob(ablauf)?.name];
+  const mitEigenenRechten = ["vergleich", ...laedtErgebnisse(ablauf)];
   for (const [name, job] of Object.entries(ablauf.jobs)) {
     if (!mitEigenenRechten.includes(name)) assert.deepEqual(job.permissions ?? ablauf.permissions, { contents: "read" }, name);
     assert.equal(job.environment, undefined, "eine Umgebung brächte eigene Geheimnisse und Freigaben mit");
@@ -131,8 +133,9 @@ test("Lasttest: der Vergleich darf zusätzlich die Artefakte des Repos lesen, un
   assert.doesNotMatch(JSON.stringify([job, ablauf.env ?? {}]), NUTZT_TOKEN);
 });
 
-test("Lasttest: die Zusammenfassung der Reihe darf zusätzlich die Jobs des Laufs lesen, und schreiben darf sie nichts", () => {
-  assert.deepEqual(reihenlage.zusammenfassungJob(ladeAblauf())?.job.permissions, { contents: "read", actions: "read" });
+test("Lasttest: die Arten und die Zusammenfassung der Reihe dürfen zusätzlich Läufe und ihre Artefakte lesen, und schreiben dürfen sie nichts", () => {
+  const ablauf = ladeAblauf();
+  for (const name of laedtErgebnisse(ablauf)) assert.deepEqual(ablauf.jobs[name].permissions, { contents: "read", actions: "read" }, name);
 });
 
 function gruppen(ablauf, lage) {

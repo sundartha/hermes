@@ -1,13 +1,12 @@
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { env } from "node:process";
 
+import { eigeneNeuesteZuerst, ladeArtefakt, REPO } from "./artefakte.mjs";
 import { fuehreBefehlAus } from "./befehl.mjs";
 
 const ABBILD = "bestand.dump";
 const BESCHREIBUNG = "beschreibung.json";
 const JSON_EINRUECKUNG = 2;
-const REPO = env.GITHUB_REPOSITORY ?? "sundartha/hermes";
 const ZWEIG = "master";
 const JE_SEITE = 100;
 const LISTE_FRIST_S = 30;
@@ -38,10 +37,10 @@ export async function nurFertigImZiel(angabe, fuelle) {
   }
 }
 
-async function frageGithub(argumente, { fristS, signal }) {
+async function mitFrist(fristS, signal, arbeit) {
   const frist = AbortSignal.timeout(fristS * MS_JE_SEKUNDE);
   try {
-    return (await fuehreBefehlAus("gh", argumente, { signal: AbortSignal.any([signal, frist]) })).stdout;
+    return await arbeit(AbortSignal.any([signal, frist]));
   } catch (fehler) {
     throw frist.aborted ? new Error(`keine Antwort in ${fristS} s`, { cause: fehler }) : fehler;
   }
@@ -51,14 +50,11 @@ async function listeArtefakte(name, signal) {
   const alle = [];
   for (let seite = 1; ; seite += 1) {
     const pfad = `repos/${REPO}/actions/artifacts?name=${name}&per_page=${JE_SEITE}&page=${seite}`;
-    const { artifacts } = JSON.parse(await frageGithub(["api", pfad], { fristS: LISTE_FRIST_S, signal }));
+    const { stdout } = await mitFrist(LISTE_FRIST_S, signal, (abbruch) => fuehreBefehlAus("gh", ["api", pfad], { signal: abbruch }));
+    const { artifacts } = JSON.parse(stdout);
     alle.push(...artifacts);
     if (artifacts.length < JE_SEITE) return alle;
   }
-}
-
-function istEigenesVonMaster({ expired, workflow_run: lauf }) {
-  return !expired && lauf.head_branch === ZWEIG && lauf.head_repository_id === lauf.repository_id;
 }
 
 async function ueberGithub(was, arbeit) {
@@ -72,10 +68,10 @@ async function ueberGithub(was, arbeit) {
 export async function holeBestandAbbild(stufe, { ordner, signal }) {
   const name = `bestand-${stufe}`;
   const artefakte = await ueberGithub(`Abfrage der Abbilder ${stufe}`, () => listeArtefakte(name, signal));
-  const [neuestes] = artefakte.filter(istEigenesVonMaster).sort((links, rechts) => Date.parse(rechts.created_at) - Date.parse(links.created_at));
+  const neuestes = eigeneNeuesteZuerst(artefakte).find(({ workflow_run: lauf }) => lauf.head_branch === ZWEIG);
   if (neuestes === undefined) throw new Error(`Es gibt kein Abbild ${stufe}: Zuerst muss der Ablauf „Bestand“ für ${stufe} auf ${ZWEIG} laufen, mit ort „nachbau“`);
   return ueberGithub(`Laden des Abbilds ${stufe}`, async () => {
-    await frageGithub(["run", "download", String(neuestes.workflow_run.id), "--repo", REPO, "--name", name, "--dir", ordner], { fristS: LADEN_FRIST_S, signal });
+    await mitFrist(LADEN_FRIST_S, signal, (abbruch) => ladeArtefakt(neuestes.workflow_run.id, { name, ordner, signal: abbruch }));
     return { ...JSON.parse(await readFile(join(ordner, BESCHREIBUNG), "utf8")), abbild: join(ordner, ABBILD) };
   });
 }
