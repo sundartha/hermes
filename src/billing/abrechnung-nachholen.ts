@@ -7,6 +7,7 @@ interface Ende {
   endstatus: "completed" | "failed";
   grund: string | null;
   zeitpunkt: string;
+  auflegenAusser?: readonly string[];
 }
 
 interface Vermerk {
@@ -27,7 +28,7 @@ interface Abhaengigkeiten<Anruf extends Gelesen> {
     leseCallUngebunden: (callId: string) => Promise<Anruf | null | undefined>;
   };
   nachAbschluss: (call: Anruf) => Promise<unknown>;
-  beende: (call: Anruf, ende: { endstatus: Ende["endstatus"]; zeitpunkt: string; fehlergrund?: string }) => Promise<void>;
+  beende: (call: Anruf, ende: Omit<Ende, "grund"> & { fehlergrund?: string }) => Promise<void>;
   abrechnen: (call: Anruf) => Promise<void>;
 }
 
@@ -51,8 +52,8 @@ export function makeNachholliste<Anruf extends Gelesen>({ store, abrechnen, been
 
   async function beendeNach(call: Anruf, ende: Ende | undefined): Promise<Anruf | null | undefined> {
     if (!ende) return undefined;
-    const { endstatus, zeitpunkt, grund } = ende;
-    await beende(call, { endstatus, zeitpunkt, ...(grund ? { fehlergrund: grund } : {}) });
+    const { grund, ...angabe } = ende;
+    await beende(call, { ...angabe, ...(grund ? { fehlergrund: grund } : {}) });
     return store.leseCallUngebunden(call.id);
   }
 

@@ -4,6 +4,7 @@ import { angehalteneZeit } from "../utils/zeitquelle.ts";
 
 const FEHLER = "[fristen] faellige Fristen lesen fehlgeschlagen:";
 const NUR_OHNE_LEBENDEN_BESITZER = Object.freeze(new Set(["abfrage", "uebergabe"]));
+const FOLGT_DER_ANWENDUNGSUHR = Object.freeze(new Set(["abfrage", "beginn"]));
 const ARTEN = Object.freeze(["hoechstdauer", "geld", "abfrage", "uebergabe", "beginn"]);
 const BEGINN_REIHENFOLGE = "versuche, faellig_um, call_id";
 const ANRUF_SPERREN_SQL = `WITH anruf AS (
@@ -18,7 +19,7 @@ INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um, instanz)
 SELECT id, '${art}', tenant_id, $3::timestamptz, instanz FROM anruf
 ON CONFLICT (call_id, art) DO UPDATE SET ${bei}, tenant_id = EXCLUDED.tenant_id, instanz = EXCLUDED.instanz`;
 const SETZEN_GELD_SQL = setzenSql("geld", "faellig_um = EXCLUDED.faellig_um, versuche = 0, lease_bis = NULL");
-const SETZEN_ABFRAGE_SQL = setzenSql("abfrage", "faellig_um = EXCLUDED.faellig_um, versuche = 0");
+const SETZEN_ABFRAGE_SQL = setzenSql("abfrage", "faellig_um = EXCLUDED.faellig_um, versuche = 0, lease_bis = NULL");
 const SETZEN_UEBERGABE_SQL = setzenSql("uebergabe", "faellig_um = LEAST(anruf_frist.faellig_um, EXCLUDED.faellig_um), versuche = 0");
 const LOESCHEN_UEBERGABE_SQL = `${ANRUF_SPERREN_SQL}
 DELETE FROM anruf_frist f USING anruf WHERE f.call_id = anruf.id AND f.tenant_id = anruf.tenant_id AND f.art = 'uebergabe'`;
@@ -98,8 +99,9 @@ export function macheFristenSql({ runner, besitzLage }) {
       pruefeArt(art);
       const beginn = art === "beginn" ? { versatzMs: ANRUF_BEGINN_FRIST_MS, ohneArt: "hoechstdauer", reihenfolge: BEGINN_REIHENFOLGE } : undefined;
       const fremde = NUR_OHNE_LEBENDEN_BESITZER.has(art) ? await fremdeLebende(besitzLage) : undefined;
+      const jetzt = FOLGT_DER_ANWENDUNGSUHR.has(art) ? angehalteneZeit() : null;
       try {
-        const gefunden = await runner.withClient((client) => holeFaellige(client, { arten: [art], limitJeMandant, leaseMs, fremde, abfrage: beginn, jetzt: beginn ? angehalteneZeit() : null }));
+        const gefunden = await runner.withClient((client) => holeFaellige(client, { arten: [art], limitJeMandant, leaseMs, fremde, abfrage: beginn, jetzt }));
         return gefunden.map(({ callId, tenantId, faelligAt, versuche }) => ({ callId, tenantId, faelligAt, versuche }));
       } catch (fehler) {
         console.error(FEHLER, fehler.message);

@@ -9,6 +9,7 @@ import { fuehreStagingLastlaufAus, meldeLauf } from "../../scripts/last/staging.
 import { STAGING_ADRESSE, STAGING_DIENST } from "../../scripts/last/ziel.mjs";
 import { gestellterBestand } from "./bestand-welt.js";
 import { baueErsatz } from "./ersatz-attrappe.js";
+import { prometheus, reihe, SENDETAKT_S } from "./prometheus-nachbau.js";
 import { COMMIT, ERSATZ, messwertAntwort, UMGEBUNG } from "./staging-zugaenge.js";
 
 export { UMGEBUNG };
@@ -62,14 +63,6 @@ const VERSAEUMT = "hermes_call_deadline_missed_total";
 const EVENTLOOP = "hermes_eventloop_delay_p99_milliseconds";
 export const LAUFZEIT_S = 2400;
 const KURZ_NACH_BEGINN_S = 2300;
-const SEKUNDEN_JE = Object.freeze({ s: 1, m: 60, h: 3600 });
-const MATCHER = /(\w+)\s*(=~|!~|!=|=)\s*"((?:[^"\\]|\\.)*)"/g;
-const PRUEFE = {
-  "=": (wert, soll) => wert === soll,
-  "!=": (wert, soll) => wert !== soll,
-  "=~": (wert, soll) => new RegExp(`^(?:${soll})$`).test(wert),
-  "!~": (wert, soll) => !new RegExp(`^(?:${soll})$`).test(wert),
-};
 export const stagingReihe = (rest) => `${STAGING_DIENST}-${rest}`;
 export const PRODUKTION_REIHE = "srv-d8m0fhflk1mc73bno570-68f8bd56b6-hb8jm";
 const LETZTE_RUNDE_MS = 5;
@@ -83,39 +76,16 @@ const OHNE_VERSAEUMNIS = Object.freeze([
   { instance: stagingReihe("abc-2"), wert: 0 },
 ]);
 
-function trifftZu(frage, { instance }) {
-  return [...frage.matchAll(MATCHER)].every(([, label, art, roh]) => PRUEFE[art](label === "instance" ? instance : "", JSON.parse(`"${roh}"`)));
-}
-
-function werteImFenster(frage, reihen) {
-  const [, zahl, einheit] = /\[(\d+)([smh])/.exec(frage) ?? [];
-  const fensterS = zahl === undefined ? 0 : Number(zahl) * SEKUNDEN_JE[einheit];
-  const istZaehler = frage.includes(VERSAEUMT);
-  const ausgewertet = istZaehler ? /increase\(/.test(frage) : /max_over_time\(/.test(frage);
-  const ohneAuswertung = istZaehler ? (wert) => ZAEHLERSTAND_VOR_DEM_LAUF + wert : () => LETZTE_RUNDE_MS;
-  const ausserhalb = istZaehler ? 0 : LETZTE_RUNDE_MS;
-  return reihen.map(({ wert, vorS = KURZ_NACH_BEGINN_S }) => {
-    if (!ausgewertet) return ohneAuswertung(wert);
-    return vorS <= fensterS ? wert : ausserhalb;
-  });
-}
-
-function fasseReihenZusammen(frage, werte) {
-  if (werte.length === 0) return /or\s+vector\(0\)/.test(frage) ? [0] : [];
-  if (/\bsum\b/.test(frage)) return [werte.reduce((summe, wert) => summe + wert, 0)];
-  return /\bmax\b/.test(frage) ? [Math.max(...werte)] : werte;
-}
+const jeInstanz = (eintraege) => Map.groupBy(eintraege, ({ instance }) => instance);
+const rundenReihe = ([instance, eintraege]) =>
+  reihe(RUNDE, { instance }, (jetztVorS) => eintraege.find(({ vorS = KURZ_NACH_BEGINN_S }) => vorS >= jetztVorS && vorS < jetztVorS + SENDETAKT_S)?.wert ?? LETZTE_RUNDE_MS);
+const versaeumtReihe = ({ instance, wert }) => reihe(VERSAEUMT, { instance }, (vorS) => ZAEHLERSTAND_VOR_DEM_LAUF + (vorS <= KURZ_NACH_BEGINN_S ? wert : 0));
 
 export function grafana({ runden = RUHIGE_RUNDEN, versaeumt = OHNE_VERSAEUMNIS } = {}) {
-  return (frage) => {
-    const reihen = frage.includes(VERSAEUMT) ? versaeumt : frage.includes(RUNDE) ? runden : [];
-    const werte = werteImFenster(frage, reihen.filter((reihe) => trifftZu(frage, reihe)));
-    const result = fasseReihenZusammen(frage, werte).map((wert) => ({ metric: {}, value: [0, String(wert)] }));
-    return json({ status: "success", data: { resultType: "vector", result } });
-  };
+  return prometheus([...[...jeInstanz(runden)].map(rundenReihe), ...versaeumt.map(versaeumtReihe)]);
 }
 
-export function baueAbfrage({ ersatz = baueErsatz(), hermes = { grenzen: WIRKSAM }, instanzen = ZWEI_INSTANZEN, gefragt = [], statusroute, metrik = grafana() } = {}) {
+export function baueAbfrage({ ersatz = baueErsatz(), hermes = { grenzen: WIRKSAM }, instanzen = ZWEI_INSTANZEN, gefragt = [], statusroute, metrik = grafana(), jetztMs = () => START_MS } = {}) {
   let healthz = 0;
   const naechsteInstanz = () => instanzen[healthz++ % instanzen.length];
   const wege = {
@@ -127,7 +97,7 @@ export function baueAbfrage({ ersatz = baueErsatz(), hermes = { grenzen: WIRKSAM
     const { origin, pathname, searchParams } = new URL(adresse);
     if (origin === UMGEBUNG.STAGING_METRIK_URL) {
       const frage = searchParams.get("query");
-      return frage.includes(EVENTLOOP) ? messwertAntwort() : metrik(frage);
+      return frage.includes(EVENTLOOP) ? messwertAntwort() : metrik(frage, { jetztS: jetztMs() / MS_JE_SEKUNDE });
     }
     gefragt.push(pathname);
     if (origin === ERSATZ) return ersatz.abfrage(adresse, optionen);
@@ -145,12 +115,13 @@ export async function laufe(t, { art = "grenzen", kunden = NORMALE_KUNDEN, faell
     ausgabe.push(String(teil));
     return true;
   });
+  const jetztMs = () => (existsSync(protokoll) ? START_MS + LAUFZEIT_S * MS_JE_SEKUNDE : START_MS);
   try {
     const lauf = await fuehreStagingLastlaufAus({
       umgebung: { ...UMGEBUNG, ART: art },
       oeffneDatenbank: gestellterBestand(),
-      abfrage: baueAbfrage(antworten),
-      jetztMs: () => (existsSync(protokoll) ? START_MS + LAUFZEIT_S * MS_JE_SEKUNDE : START_MS),
+      abfrage: baueAbfrage({ ...antworten, jetztMs }),
+      jetztMs,
       k6Befehl: [process.execPath, K6_ATTRAPPE, JSON.stringify(welt)],
     });
     const angehaengt = [];

@@ -233,7 +233,7 @@ export function makeCallLifecycle({
       await beendeAnruf(
         { id: callId },
         {
-          ende: { endstatus: status, fehlergrund: failureReason, zeitpunkt: endedAtIso, nurEinmal: true, grundVorAnspruch: true },
+          ende: { endstatus: status, fehlergrund: failureReason, zeitpunkt: endedAtIso, nurEinmal: true, grundVorAnspruch: true, auflegenAusser: [] },
           auflegen: hangUpForCall({
             call,
             hangUp: auflegenNachEnde(call, (mitBeinen) =>
@@ -279,6 +279,7 @@ export function makeCallLifecycle({
           zeitpunkt: jetztDatum().toISOString(),
           nurEinmal: true,
           grundVorAnspruch: true,
+          auflegenAusser: [],
         },
         auflegen: auflegenNachEnde(call, (mitBeinen) => hangUpAction(auflegen, mitBeinen, undefined)),
       },

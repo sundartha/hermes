@@ -28,6 +28,7 @@ import { account } from "./neuer-kundenbereich-im-browser.js";
 
 const PAGE = "/neu/app/bezahlen";
 const CANCEL_HASH = "#kuendigen";
+const PORTAL_HASH = "#kundenportal";
 const PORTAL_CANCEL = "/api/self-service/billing/portal?ziel=kuendigen";
 const BROWSER_LANGUAGE = Object.freeze({ de: "de-DE", en: "en-US" });
 const RESTORED_FROM_CACHE = `dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))`;
@@ -296,6 +297,53 @@ describe("/neu/app/bezahlen#kuendigen: Wer nicht angemeldet ist, meldet sich an 
       answerWith({ state: (language) => json(HTTP.ok, { ...JSON.parse(account({ language }).body), hasCard: true }) });
       await tab.open("/app");
       await tab.until("Der Browser öffnet die Kündigung im Kundenportal", `location.pathname + location.search === ${JSON.stringify(PORTAL_CANCEL)}`);
+    });
+  });
+});
+
+describe("/neu/app/bezahlen#kundenportal: Alte Links zum Kundenportal führen zu „Dein Abo“", { skip: SKIP }, () => {
+  const BEFORE = "/neu/impressum";
+  const atSignIn = (tab, tarif) => tab.until(`Der Browser steht bei der Anmeldung mit Tarif ${tarif}`, `location.pathname + location.search === "/auth/login?tarif=${tarif}"`);
+
+  for (const { search, tarif } of [{ search: "", tarif: "business" }, { search: "?tarif=starter", tarif: "starter" }]) {
+    test(`Abgemeldet, Adresse „${search}${PORTAL_HASH}“: Der Browser geht ohne Buchung zur Anmeldung, und „Zurück“ führt nicht wieder dorthin`, async () => {
+      await visit({ page: BEFORE, subscription: ANONYMOUS }, async ({ tab, orders, answerWith }) => {
+        await tab.open(`${PAGE}${search}${PORTAL_HASH}`);
+        await atSignIn(tab, tarif);
+        assert.deepEqual(orders, [], "Wer sein Abo sehen will, bekommt eine Stripe-Sitzung bestellt");
+        await tab.back(BEFORE);
+
+        answerWith({ subscription: RUNNING_SUBSCRIPTION });
+        await tab.open(`${PAGE}?tarif=${tarif}`);
+        await assertCancelAreaClosed(tab);
+      });
+    });
+  }
+
+  test("Der Kunde hat vorher eine Anmeldung zum Kündigen abgebrochen: Nach der Anmeldung über den alten Link sieht er sein Abo, nicht die Kündigung", async () => {
+    await visit({ search: CANCEL_HASH, subscription: ANONYMOUS }, async ({ tab, answerWith }) => {
+      await tab.until("„Zum Kündigen anmelden“ steht da", isThere(SIGN_IN.de));
+      await pressWithKeyboard(tab, SIGN_IN.de);
+      await atSignIn(tab, "business");
+
+      await tab.open(`${PAGE}?tarif=starter${PORTAL_HASH}`);
+      await atSignIn(tab, "starter");
+      answerWith({ subscription: RUNNING_SUBSCRIPTION });
+      await tab.open(`${PAGE}?tarif=starter`);
+      await assertCancelAreaClosed(tab);
+    });
+  });
+
+  test("Angemeldet mit Abo: „Dein Abo“ steht da, ohne offene Kündigung", async () => {
+    await visit({ search: PORTAL_HASH }, async ({ tab, orders }) => {
+      await assertCancelAreaClosed(tab);
+      assert.deepEqual(orders, []);
+    });
+  });
+
+  test("Angemeldet ohne Abo: Die Bestellung steht da", async () => {
+    await visit({ search: PORTAL_HASH, subscription: WITHOUT_SUBSCRIPTION }, async ({ tab }) => {
+      await shownOrder(tab);
     });
   });
 });
