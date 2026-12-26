@@ -86,7 +86,7 @@ interface Abschluss {
   finishCall: (call: Anruf | null | undefined, kunde?: Kundenkontext) => Promise<void>;
   settleBilling: (call: Anruf, nachbuchung?: Nachbuchung) => Promise<void>;
   abschlussNachholen: (callId: string) => Promise<void>;
-  ergebnisErstellen: (callId: string) => Promise<void>;
+  ergebnisErstellen: (callId: string, stand: { auswertbar: boolean }) => Promise<void>;
 }
 
 type Audit = Parameters<typeof reportSystematicOutage>[0]["audit"];
@@ -307,11 +307,18 @@ function makeDeliverSummary({ store, summarizeCall, qualifiesAsInboxEntry }: Bew
   };
 }
 
-function makeErgebnisErstellen({ store, deliverSummary }: { store: Speicher; deliverSummary: (call: Anruf, auftrag: Meldeauftrag) => Promise<void> }) {
-  return async function ergebnisErstellen(callId: string): Promise<void> {
+function makeErgebnisErstellen({ store, deliverSummary, qualifiesAsInboxEntry }: Pick<Bewertungswege, "store" | "qualifiesAsInboxEntry"> & {
+  deliverSummary: (call: Anruf, auftrag: Meldeauftrag) => Promise<void>;
+}) {
+  return async function ergebnisErstellen(callId: string, { auswertbar }: { auswertbar: boolean }): Promise<void> {
     const call = await leseAnruf(store, callId);
     if (!call) return;
     const kunde = await store.tenantContext(call.tenantId);
+    if (!auswertbar) {
+      await store.markInboxEntry(callId, qualifiesAsInboxEntry(call, kunde.settings));
+      await store.ergebnisSchliessen(call, AUSWERTUNG.NICHT_MOEGLICH);
+      return;
+    }
     if (!kunde.settings.allowSummaries) {
       await store.ergebnisSchliessen(call, AUSWERTUNG.FERTIG);
       return;
@@ -408,5 +415,5 @@ export function makeCallFinish({
     await finishCompletedCall(call, texts, kunde);
   }
 
-  return { finishCall, settleBilling, abschlussNachholen, ergebnisErstellen: makeErgebnisErstellen({ store, deliverSummary }) };
+  return { finishCall, settleBilling, abschlussNachholen, ergebnisErstellen: makeErgebnisErstellen({ store, deliverSummary, qualifiesAsInboxEntry }) };
 }
