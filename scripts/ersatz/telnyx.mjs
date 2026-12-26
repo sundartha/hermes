@@ -58,7 +58,7 @@ async function sendeAnrufEreignis(sendeSigniert, anruf, { bein, typ, status }) {
   const roh = JSON.stringify({
     data: { id: randomUUID(), event_type: typ, payload: { call_control_id: callControlId(bein, anruf.callId), ...(status ? { status } : {}) } },
   });
-  const { status: antwortStatus } = await stelleZu(() => sendeSigniert(anruf.webhookPfad, roh));
+  const { status: antwortStatus } = await stelleZu(() => sendeSigniert(anruf.webhookPfade[bein] ?? anruf.webhookPfade.callee, roh));
   if (antwortStatus !== HTTP_OK) console.error(`[ersatz] Hermes lehnte ${typ} fuer ${anruf.callId} mit ${antwortStatus} ab`);
 }
 
@@ -134,7 +134,7 @@ function neuerAnruf(callId, koerper, dauerMs) {
     dauerMs,
     von: koerper.from,
     konversation: `${KONVERSATION_VORSATZ}${callId}`,
-    webhookPfad: pfadMitAbfrage(koerper.webhook_url ?? `http://x${VORSPANN_PFAD}?callId=${callId}`),
+    webhookPfade: { callee: pfadMitAbfrage(koerper.webhook_url ?? `http://x${VORSPANN_PFAD}?callId=${callId}`) },
     el: warteAufEl(),
     gewaehlt: new Set(["callee"]),
     abgehoben: new Set(),
@@ -294,6 +294,7 @@ export function erzeugeTelnyx(umgebung, { elevenlabs, werte, gescheitertesAufleg
     const bekannt = anrufe.get(callId);
     if (el && bekannt) {
       bekannt.token = bindungsToken(koerper);
+      if (koerper.webhook_url) bekannt.webhookPfade.el = pfadMitAbfrage(koerper.webhook_url);
       bekannt.gewaehlt.add("el");
       bekannt.el.fertig();
     }

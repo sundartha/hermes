@@ -1,12 +1,17 @@
 import { Router } from "express";
-import { STATUS_PATH } from "../begriffe/betriebswege.ts";
-import { AUTH_FAILED_GRUND } from "../util.ts";
+import { STATUS_PATH } from "../begriffe/eingang.ts";
+import {
+  AUTH_FAILED_GRUND,
+  makeKeyedSingleFlight,
+  createRateLimiter,
+  HTTP_OK,
+  HTTP_SERVICE_UNAVAILABLE,
+  jetztMs,
+  loescheWecker,
+  stelleWecker,
+} from "../utils/eingang.ts";
 import { bearerAbgewiesen } from "./bearer-schluessel.js";
 import { fruehwarnung as spiegelFruehwarnung } from "./intern-anrufe-laufend.js";
-import { makeKeyedSingleFlight } from "../single-flight.ts";
-import { createRateLimiter } from "../middleware.ts";
-import { HTTP_OK, HTTP_SERVICE_UNAVAILABLE } from "../utils/http.ts";
-import { jetztMs, loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
 import { AUSGEHEND_JE_KUNDE } from "../store.js";
 
 export const ANRUFE_KOPF = "x-hermes-anrufe";

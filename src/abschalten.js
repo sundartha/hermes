@@ -1,4 +1,4 @@
-import { loescheWecker, stelleWecker } from "./utils/zeitquelle.ts";
+import { loescheWecker, stelleWecker } from "./utils/eingang.ts";
 
 const TEILFRIST_ANTEIL = 0.8;
 

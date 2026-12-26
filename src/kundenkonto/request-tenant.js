@@ -1,7 +1,12 @@
-import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
-import { HTTP_FORBIDDEN, HTTP_SERVICE_UNAVAILABLE, antworteFehler } from "../utils/http.ts";
-import { fehlerText } from "../utils/fehler-text.ts";
-import { isLocalSocket, isTrustedLocalCaller } from "../utils/vertrauter-aufruf.ts";
+import { BOOTSTRAP_TENANT_ID } from "../begriffe/eingang.ts";
+import {
+  HTTP_FORBIDDEN,
+  HTTP_SERVICE_UNAVAILABLE,
+  antworteFehler,
+  fehlerText,
+  isLocalSocket,
+  isTrustedLocalCaller,
+} from "../utils/eingang.ts";
 
 export { isLocalSocket, isTrustedLocalCaller };
 
