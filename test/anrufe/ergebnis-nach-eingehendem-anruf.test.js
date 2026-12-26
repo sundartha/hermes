@@ -8,8 +8,8 @@ import { endeSchreibenScheitert } from "./datenbank-stoerung.js";
 import { FERTIG, GESCHEITERT, LAEUFT_NOCH, ZUSAMMENFASSUNG, folgenVon, werkzeug } from "./gespraech-nach-auflegen.js";
 import { MINUTE_MS, ZEILE_ANLEGEN_SQL } from "./transkript-lauf-hilfen.js";
 import {
-  ABSTAND_MS, SEKUNDE_MS,
-  eingehend, eingehendAufgelegt, endeVon, endstatus, ergebnisVon, erwarteErgebnisAusGanzemGespraech, erwarteKeineAuswertungMoeglich, erwarteNochOffen, gefragtOhneErgebnis, posteingang, starteWelt, verbunden, warte,
+  ABSTAND_MS, DRITTER_VERSUCH_NACH_MS, SEKUNDE_MS, ZWEITER_VERSUCH_NACH_MS,
+  bewertungGescheitert, eingehend, eingehendAufgelegt, endeVon, endstatus, ergebnisVon, erwarteErgebnisAusGanzemGespraech, erwarteKeineAuswertungMoeglich, erwarteNochOffen, gefragtOhneErgebnis, posteingang, starteWelt, verbunden, warte,
 } from "./welt-nach-auflegen.js";
 
 const START = { timeout: 120_000 };
@@ -169,13 +169,18 @@ test("fehlt an einem eingehenden Gespräch die Abhebezeit, weil ihr Speichern sc
   await erwarteErgebnisUndPosteingang(t, welt, { callId: id });
 });
 
-test("scheitert die Bewertung eines eingehenden Gesprächs, steht der Anruf trotzdem im Posteingang", GRENZE, async (t) => {
+test("scheitert die Bewertung eines eingehenden Gesprächs, steht der Anruf trotzdem im Posteingang; nach dem dritten Versuch wartet der Kunde nicht länger auf ein Ergebnis, und es bleibt bei einem Eintrag", GRENZE, async (t) => {
   const id = "call_eingehend_bewertung_scheitert";
   welt.anbieter.gespraechIst(id, FERTIG);
   welt.modell.stoere(id);
   await eingehendAufgelegt(welt, id);
   await warte(t, welt, { worauf: `${id} steht im Posteingang`, bis: async () => (await posteingang(welt, id)).length === 1 });
-  assert.deepEqual(await posteingang(welt, id), [null]);
+  await bewertungGescheitert(t, welt, { callId: id, aufrufe: 1 });
+  await welt.vergehen(ZWEITER_VERSUCH_NACH_MS);
+  await bewertungGescheitert(t, welt, { callId: id, aufrufe: 2 });
+  await welt.vergehen(DRITTER_VERSUCH_NACH_MS);
+  await erwarteKeineAuswertungMoeglich(t, welt, { callId: id, modellaufrufe: 3 });
+  assert.deepEqual(await posteingang(welt, id), [OHNE_ZUSAMMENFASSUNG]);
 });
 
 for (const { richtung, lege, id } of [

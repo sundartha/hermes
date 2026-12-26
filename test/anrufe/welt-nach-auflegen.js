@@ -16,6 +16,8 @@ const BETREIBER = seedCall().tenantId;
 const TAKT_MS = 50;
 export const ABSTAND_MS = 1_000;
 export const SEKUNDE_MS = 1_000;
+export const ZWEITER_VERSUCH_NACH_MS = 5 * MINUTE_MS + SEKUNDE_MS;
+export const DRITTER_VERSUCH_NACH_MS = 30 * MINUTE_MS + SEKUNDE_MS;
 const KOSTENLAUF_AB_MS = 2 * MINUTE_MS;
 
 const REGULAER_BEENDET = Object.freeze({ status: "completed", grund: null });
@@ -169,6 +171,17 @@ export async function erwarteKeineAuswertungMoeglich(t, welt, { callId, modellau
   const { meldungen, zeilen } = await folgenVon(welt.srv.sql, callId);
   assert.equal(meldungen.length, erwarteteMeldungen, JSON.stringify(meldungen));
   assert.equal(zeilen, 0, "das Transkript ist gelöscht");
+}
+
+const anfragenZu = ({ modell }, callId) => modell.aufrufe(callId).length;
+
+export const bewertungBegonnen = (t, welt, { callId, aufrufe }) =>
+  warte(t, welt, { worauf: `${aufrufe}. Versuch, ${callId} zu bewerten`, bis: () => anfragenZu(welt, callId) >= aufrufe });
+
+export async function bewertungGescheitert(t, welt, { callId, aufrufe }) {
+  await bewertungBegonnen(t, welt, { callId, aufrufe });
+  await erwarteNochOffen(welt, callId);
+  assert.equal(anfragenZu(welt, callId), aufrufe);
 }
 
 export async function minutenlauf(t, welt) {
