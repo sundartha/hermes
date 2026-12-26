@@ -5,7 +5,9 @@ import {
   e164Endung,
   inboundElAccessDefects,
   istNichtLeererString,
+  traegtTrunkBeleg,
   zugangsFingerabdruck,
+  type NummernBeleg,
 } from "../begriffe/eingang.ts";
 
 interface Trunk {
@@ -28,7 +30,7 @@ interface Nummer {
   providerAgentPhoneNumberId?: string | null;
 }
 
-interface AktiveNummer extends Nummer {
+interface AktiveNummer extends Nummer, NummernBeleg {
   tenantId: string;
 }
 
@@ -40,6 +42,20 @@ interface Soll {
 interface Abruf {
   beleg: string;
   registrierung: Registrierung | null;
+}
+
+interface ElRead {
+  fetchPhoneNumber: (
+    phoneNumberId: string | null | undefined,
+    optionen?: { timeoutMs: number },
+  ) => Promise<Registrierung>;
+  listPhoneNumbers: () => Promise<Registrierung[]>;
+}
+
+interface Lauf {
+  liste: Map<string, Registrierung>;
+  zugangFp: string | null;
+  schreibe: (number: AktiveNummer, beleg: string) => Promise<void>;
 }
 
 interface SweepErgebnis {
@@ -86,10 +102,11 @@ type StartSperre = (
 ) => Promise<{ uebersprungen: boolean }>;
 
 export const TRUNK_ABRUF_FRIST_MS = 10000;
-export const SWEEP_PARALLEL = 4;
+export const SWEEP_PARALLEL = 2;
 export const SONDE_MAX_ENDUNGEN = 10;
 const LOG_PRAEFIX = "[el-trunk]";
 const SWEEP_UEBERSPRUNGEN_ANDERE_INSTANZ = "andere_instanz";
+const SWEEP_UEBERSPRUNGEN_NUMMERNLISTE = "nummernliste";
 const ABRUF_STATUS_FRIST = "timeout";
 const ABRUF_STATUS_SONST = "fehler";
 const FRIST_FEHLER_NAME = "TimeoutError";
@@ -267,8 +284,35 @@ async function mitBegrenzterParallelitaet<E, R>(
   return ergebnisse;
 }
 
-function merkeGeschriebenes(offen: Set<Promise<PromiseSettledResult<unknown>[]>>, schreiben: Promise<unknown>): void {
-  offen.add(Promise.allSettled([schreiben]));
+async function holeListe(elRead: ElRead, aktive: AktiveNummer[]): Promise<Map<string, Registrierung>> {
+  if (!aktive.some((number) => number.providerAgentPhoneNumberId)) return new Map();
+  const liste = await elRead.listPhoneNumbers();
+  return new Map(liste.map((eintrag) => [String(eintrag["phone_number_id"]), eintrag]));
+}
+
+function makeBelegSchreiber({
+  nummern,
+  zugangFp,
+  jetzt,
+}: {
+  nummern: Store;
+  zugangFp: string | null;
+  jetzt: () => Date;
+}): { schreibe: Lauf["schreibe"]; pruefeGeschrieben: () => void } {
+  let gescheitert = false;
+  async function schreibe({ tenantId, id: numberId }: AktiveNummer, beleg: string) {
+    try {
+      if (beleg === TRUNK_BELEG.BELEGT)
+        await nummern.trunkBelegSetzen({ tenantId, numberId, nowIso: jetzt().toISOString(), zugangFp });
+      else if (beleg === TRUNK_BELEG.ABWEICHUNG) await nummern.trunkBelegLoeschen({ tenantId, numberId });
+    } catch {
+      gescheitert = true;
+    }
+  }
+  function pruefeGeschrieben() {
+    if (gescheitert) throw new Error("Trunk-Beleg nicht geschrieben");
+  }
+  return { schreibe, pruefeGeschrieben };
 }
 
 const ohneStartSperre: StartSperre = async (_routine, arbeit) => ({
@@ -287,18 +331,12 @@ export function makeTrunkSweep({
 }: {
   store: Store;
   config: SweepConfig;
-  elRead: {
-    fetchPhoneNumber: (
-      phoneNumberId: string | null | undefined,
-      optionen?: { timeoutMs: number },
-    ) => Promise<Registrierung>;
-  };
+  elRead: ElRead;
   reparatur?: Reparatur | null | undefined;
   mitStartSperre?: StartSperre;
   logger?: Logger;
   jetzt: () => Date;
 }): { runBootSweep: () => Promise<void> } {
-  const ungeschrieben = new Set<Promise<PromiseSettledResult<unknown>[]>>();
   function sollZugang() {
     return {
       sipUser: config.voice.elevenLabsInbound.sipUser,
@@ -306,23 +344,32 @@ export function makeTrunkSweep({
     };
   }
 
-  async function pruefeNummer(number: AktiveNummer, zugangFp: string | null): Promise<SweepErgebnis> {
-    if (!number.providerAgentPhoneNumberId)
-      return mitEndung(number, SWEEP_ERGEBNIS.OHNE_REGISTRIERUNG);
+  function leseEinzeln(number: AktiveNummer): Promise<Abruf> {
     const lies = (phoneNumberId: string | null | undefined) =>
       elRead.fetchPhoneNumber(phoneNumberId, { timeoutMs: TRUNK_ABRUF_FRIST_MS }).catch((fehler: unknown) => {
         logger.log(`${LOG_PRAEFIX} abruf_fehler endung=${e164Endung(number.e164)} status=${abrufStatus(fehler)}`);
         throw fehler;
       });
-    const abruf = await leseTrunkBeleg({ lies, number, soll: sollZugang() });
-    wendeBelegAn(number, { beleg: abruf.beleg, zugangFp });
+    return leseTrunkBeleg({ lies, number, soll: sollZugang() });
+  }
+
+  async function pruefeNummer(number: AktiveNummer, { liste, zugangFp, schreibe }: Lauf): Promise<SweepErgebnis> {
+    if (!number.providerAgentPhoneNumberId)
+      return mitEndung(number, SWEEP_ERGEBNIS.OHNE_REGISTRIERUNG);
+    const eintrag = liste.get(number.providerAgentPhoneNumberId);
+    if (eintrag && belegeInboundTrunk({ number, registrierung: eintrag, ...sollZugang() }) === TRUNK_BELEG.BELEGT) {
+      if (!traegtTrunkBeleg(number, zugangFp)) await schreibe(number, TRUNK_BELEG.BELEGT);
+      return mitEndung(number, TRUNK_BELEG.BELEGT);
+    }
+    const abruf = eintrag ? await leseEinzeln(number) : { beleg: TRUNK_BELEG.ABWEICHUNG, registrierung: null };
+    await schreibe(number, abruf.beleg);
     if (abruf.beleg === TRUNK_BELEG.BELEGT || !reparatur) return mitEndung(number, abruf.beleg);
-    return repariereEinmal(number, { abruf, zugangFp, reparatur });
+    return repariereEinmal(number, { abruf, schreibe, reparatur });
   }
 
   async function repariereEinmal(
     number: AktiveNummer,
-    { abruf, zugangFp, reparatur }: { abruf: Abruf; zugangFp: string | null; reparatur: Reparatur },
+    { abruf, schreibe, reparatur }: { abruf: Abruf; schreibe: Lauf["schreibe"]; reparatur: Reparatur },
   ): Promise<SweepErgebnis> {
     const hindernis = reparaturHindernis({
       abruf,
@@ -334,17 +381,8 @@ export function makeTrunkSweep({
       return mitEndung(number, abruf.beleg);
     }
     const beleg = await reparatur.ensureInboundTrunk(number);
-    wendeBelegAn(number, { beleg, zugangFp });
+    await schreibe(number, beleg);
     return { ...mitEndung(number, beleg), repariert: beleg === TRUNK_BELEG.BELEGT };
-  }
-
-  function wendeBelegAn(
-    { tenantId, id: numberId }: AktiveNummer,
-    { beleg, zugangFp }: { beleg: string; zugangFp: string | null },
-  ) {
-    if (beleg === TRUNK_BELEG.BELEGT)
-      merkeGeschriebenes(ungeschrieben, nummern.trunkBelegSetzen({ tenantId, numberId, nowIso: jetzt().toISOString(), zugangFp }));
-    else if (beleg === TRUNK_BELEG.ABWEICHUNG) merkeGeschriebenes(ungeschrieben, nummern.trunkBelegLoeschen({ tenantId, numberId }));
   }
 
   async function laufe() {
@@ -355,21 +393,27 @@ export function makeTrunkSweep({
     }
     const aktive = await nummern.aktiveNummern();
     const lauf = await mitStartSperre(START_ROUTINE.TRUNK_SWEEP, () => sweepeAktive(aktive));
-    const offen = [...ungeschrieben];
-    ungeschrieben.clear();
-    if ((await Promise.all(offen)).flat().some(({ status }) => status === "rejected")) throw new Error("Trunk-Beleg nicht geschrieben");
     if (lauf.uebersprungen)
       logger.log(`${LOG_PRAEFIX} sweep uebersprungen grund=${SWEEP_UEBERSPRUNGEN_ANDERE_INSTANZ}`);
   }
 
   async function sweepeAktive(aktive: AktiveNummer[]) {
+    let liste: Map<string, Registrierung>;
+    try {
+      liste = await holeListe(elRead, aktive);
+    } catch (fehler) {
+      logger.log(`${LOG_PRAEFIX} sweep uebersprungen grund=${SWEEP_UEBERSPRUNGEN_NUMMERNLISTE} status=${abrufStatus(fehler)}`);
+      return;
+    }
     const zugangFp = zugangsFingerabdruck(config.voice.elevenLabsInbound.sipUser);
+    const { schreibe, pruefeGeschrieben } = makeBelegSchreiber({ nummern, zugangFp, jetzt });
     const ergebnisse = await mitBegrenzterParallelitaet(aktive, SWEEP_PARALLEL, (nummer) =>
-      pruefeNummer(nummer, zugangFp),
+      pruefeNummer(nummer, { liste, zugangFp, schreibe }),
     );
     logger.log(
       trunkSweepErgebnisZeile({ ergebnisse }),
     );
+    pruefeGeschrieben();
   }
 
   async function runBootSweep() {

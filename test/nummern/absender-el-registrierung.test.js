@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { after, before, test } from "node:test";
 
 import { seedState } from "../helpers.js";
@@ -47,7 +48,14 @@ async function starte(env) {
     seed: seed(),
   });
   aufraeumen.push(() => start.then((srv) => srv.stop(), () => undefined));
-  return { srv: await start, anbieter };
+  const srv = await start;
+  await warteAufStartAbgleich(anbieter);
+  return { srv, anbieter };
+}
+
+async function warteAufStartAbgleich({ anfragen, ereignisse }) {
+  const signal = AbortSignal.timeout(ZEITGRENZE_MS);
+  while (!anfragen.some(({ pfad }) => pfad === REGISTRIERUNGEN_PFAD)) await once(ereignisse, "aenderung", { signal });
 }
 
 let ohneNachregistrierung;
