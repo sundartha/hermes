@@ -92,6 +92,7 @@ export function starteGespraech({ verbunden, modus, satz, ende, fehler }) {
     if (vorbei) trenne();
   };
 
-  verbinde().catch(() => beende(() => fehler(navigator.onLine ? "ruf.nichtErreichbar" : "ruf.keinNetz")));
+  const nachDerRueckgabe = Promise.resolve();
+  nachDerRueckgabe.then(verbinde).catch(() => beende(() => fehler(navigator.onLine ? "ruf.nichtErreichbar" : "ruf.keinNetz")));
   return () => beende();
 }
