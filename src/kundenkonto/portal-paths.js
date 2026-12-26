@@ -10,9 +10,6 @@ const NUMMER_PFAD = `${APP_PATH}/nummer`;
 const BEZAHL_PFAD = `${APP_PATH}/bezahlen`;
 
 export const CHECKOUT_RETURN = Object.freeze({
-  CARD_OK: `${APP_PATH}?card=ok`,
-  CARD_CANCELED: `${APP_PATH}?card=canceled`,
-  CARD_ERROR: `${APP_PATH}?card=error`,
   SUB_OK: `${NUMMER_PFAD}?sub=ok`,
   SUB_FAILED: `${BEZAHL_PFAD}?sub=failed`,
   SUB_PENDING: `${NUMMER_PFAD}?sub=pending`,

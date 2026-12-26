@@ -27,10 +27,10 @@ interface Auftrag {
   beiGewonnen?: () => void;
   beiEndefehler?: ((fehler: Endefehler) => void | Promise<void>) | undefined;
   meldeErledigt?: MeldeErledigt | undefined;
-  nurEinmal: boolean;
+  auflegenAuchVerloren: boolean;
 }
 
-export function beanspruchtesEnde({ store, callId, endstatus, grund, auflegen, auflegenAusser, zeitpunkt: endeZeitpunkt, beiGewonnen, beiEndefehler, meldeErledigt, nurEinmal }: Auftrag): { ende: () => Promise<BeendeterAnruf | null>; auflegen: HangUp } {
+export function beanspruchtesEnde({ store, callId, endstatus, grund, auflegen, auflegenAusser, zeitpunkt: endeZeitpunkt, beiGewonnen, beiEndefehler, meldeErledigt, auflegenAuchVerloren }: Auftrag): { ende: () => Promise<BeendeterAnruf | null>; auflegen: HangUp } {
   let verloren = false;
   const leitungen = auflegenAusser ? { auflegenAusser } : {};
   const ende = async () => {
@@ -46,10 +46,10 @@ export function beanspruchtesEnde({ store, callId, endstatus, grund, auflegen, a
       throw fehler;
     });
     meldeErledigt?.(true);
-    verloren = nurEinmal && !gewonnen;
-    if (!verloren) beiGewonnen?.();
+    verloren = !gewonnen;
+    if (gewonnen) beiGewonnen?.();
     return gewonnen;
   };
-  const legeAuf = auflegen ? async (beendet?: BeendetesErgebnis) => (verloren ? undefined : auflegen(beendet)) : auflegen;
+  const legeAuf = auflegen ? async (beendet?: BeendetesErgebnis) => (verloren && !auflegenAuchVerloren ? undefined : auflegen(beendet)) : auflegen;
   return { ende, auflegen: legeAuf };
 }

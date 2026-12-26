@@ -40,7 +40,7 @@ function aufbau({ eingehend = false } = {}) {
   const call = eingehend ? seedInboundElCall(state, { answeredVorS: LAUFZEIT_S }) : seedAusgehenderElCall(state, { answeredVorS: LAUFZEIT_S, mitGespraech: true });
   const { store } = baueHarness(state);
   const gespeichert = { zaehlungen: [], anker: [], aufgaben: [], belege: [], fristen: [] };
-  const { addActionItem, endCallRecord, setCallEndedAt } = store;
+  const { addActionItem, beendeAnrufEinmal } = store;
   const abfrage = new EventEmitter();
   const melde = (ergebnis) => {
     abfrage.emit("aenderung");
@@ -55,8 +55,7 @@ function aufbau({ eingehend = false } = {}) {
     trueUpAnsweredAt: (_id, iso) => gespeichert.anker.push(iso),
     recordCallCostEvidence: (beleg) => gespeichert.belege.push(beleg),
     setzeAbfrageFrist: async (frist) => melde(gespeichert.fristen.push(frist)),
-    endCallRecord: (id, status) => melde(endCallRecord(id, status)),
-    setCallEndedAt: (id, status, iso) => melde(setCallEndedAt(id, status, iso)),
+    beendeAnrufEinmal: async (id, ende) => melde(await beendeAnrufEinmal(id, ende)),
   });
   return { state, call, store, gespeichert, abfrage, el: baueElMitStore(store) };
 }

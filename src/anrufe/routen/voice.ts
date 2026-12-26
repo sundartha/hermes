@@ -173,6 +173,9 @@ interface VoiceDeps {
   sendVoiceXml: SendeXml;
   vorspannAblauf: VorspannAblauf;
   auflegen?: LeitungAuflegen | undefined;
+  finishCall: Parameters<typeof billThunk>[0];
+  terminateAndBillCall: BeendeUndRechneAb;
+  billThunk: typeof billThunk;
 }
 
 interface Anfrage extends Request {
@@ -415,15 +418,16 @@ function vermerkeElGescheitert({ call, nowMs }: Vermerkfall, deps: VoiceDeps): P
 }
 
 async function beendeElGescheitert({ call, nowMs }: Vermerkfall, deps: VoiceDeps): Promise<void> {
-  await beendeAnruf(call, { ende: { endstatus: "failed" } }, deps);
-  await vermerkeElGescheitert({ call, nowMs }, deps);
+  try {
+    await vermerkeElGescheitert({ call, nowMs }, deps);
+  } finally {
+    await beendeAnruf(call, { ende: { endstatus: "failed", fehlergrund: INBOUND_EL_GRUND.EL_UEBERGABE_GESCHEITERT } }, deps);
+  }
 }
 
 async function legeGescheitertAuf({ res, call, nowMs }: Antwortfall, deps: VoiceDeps): Promise<void> {
-  await beendeAnruf(call, { ende: { endstatus: "failed" } }, deps);
-  const geschrieben = vermerkeElGescheitert({ call, nowMs }, deps);
+  await beendeElGescheitert({ call, nowMs }, deps);
   sendAuflegen({ res, call }, deps);
-  await geschrieben;
 }
 
 async function sprecheFehlersatz({ res, call, nowMs }: Antwortfall, deps: VoiceDeps): Promise<void> {
@@ -666,12 +670,6 @@ interface VoiceRoutenParameter {
   vorspannAblauf: VorspannAblauf;
 }
 
-interface StatusDeps extends VoiceDeps {
-  finishCall: VoiceRoutenParameter["finishCall"];
-  terminateAndBillCall: BeendeUndRechneAb;
-  billThunk: typeof billThunk;
-}
-
 type EingangDeps = VoiceDeps & Pick<VoiceRoutenParameter, "audit" | "providerFromHeaders">;
 
 async function liefereTts(ttsStore: VoiceRoutenParameter["ttsStore"], req: Request<{ token: string }>, res: Antwort): Promise<void> {
@@ -799,7 +797,7 @@ function meldetEnde(req: Aufruf, { parseSpeakOutcome, parseLifecycleEvent }: Ere
   return hatKennung && parseSpeakOutcome(req.body).outcome === SPEAK_OUTCOME.NONE && ENDSTATUS.includes(parseLifecycleEvent(req.body).status);
 }
 
-async function beantworteStatus(req: Aufruf, res: Antwort, deps: StatusDeps): Promise<void> {
+async function beantworteStatus(req: Aufruf, res: Antwort, deps: VoiceDeps): Promise<void> {
   if (!anfrageGeprueft(req, res, STATUS_KOERPER)) return;
   const antworte = einmalAntworten(res);
   const endet = meldetEnde(req, deps.webhookEvents(DEFAULT_PROVIDER));
@@ -816,7 +814,7 @@ function meldeSprechfehler(speak: { outcome: string; reason: unknown }, { id: ca
   if (speak.outcome === SPEAK_OUTCOME.FAILED) console.error("[voice/speak]", JSON.stringify({ callId, provider, outcome: speak.outcome, reason: speak.reason }));
 }
 
-async function verarbeiteStatus(req: Aufruf, { endet, antworte }: { endet: boolean; antworte: MeldeErledigt }, deps: StatusDeps): Promise<void> {
+async function verarbeiteStatus(req: Aufruf, { endet, antworte }: { endet: boolean; antworte: MeldeErledigt }, deps: VoiceDeps): Promise<void> {
   const { store, webhookEvents, auflegen } = deps;
   const { call: gefunden, fehler: unlesbar } = await statusCallFinden(req, store);
   if (endet && unlesbar) {
@@ -864,14 +862,14 @@ type GemeldetesEnde = Pick<Leitungsende, "status"> & { endeUm: string | undefine
 
 const leitungsendeIso = (call: Anruf, endeUm: string): string => new Date(cappedEndedAtMs(call, carrierEndMsOf(call, Date.parse(endeUm)), ELEVENLABS_HOECHSTDAUER_S)).toISOString();
 
-async function beendeNachLeitungsende(call: Anruf, { endeUm, meldeErledigt, ...gemeldet }: GemeldetesEnde, deps: StatusDeps): Promise<void> {
+async function beendeNachLeitungsende(call: Anruf, { endeUm, meldeErledigt, ...gemeldet }: GemeldetesEnde, deps: VoiceDeps): Promise<void> {
   const gebunden = bridgeStateOf(call) === BRIDGE_STATE.GEBUNDEN;
   if (gebunden && call.status !== ANRUF_AKTIV) return;
   const zeitpunkt = leitungsendeIso(call, endeUm ?? new Date(jetztMs()).toISOString());
-  await beendeAnruf(call, { ende: { ...endeAusStatus(gebunden ? { status: "completed" } : gemeldet), zeitpunkt: gebunden || endeUm ? zeitpunkt : undefined, nurEinmal: true, meldeErledigt } }, deps);
+  await beendeAnruf(call, { ende: { ...endeAusStatus(gebunden ? { status: "completed" } : gemeldet), zeitpunkt: gebunden || endeUm ? zeitpunkt : undefined, meldeErledigt } }, deps);
 }
 
-function baueVoiceDeps({ store, config, voiceRender, directiveSynth, lifecycle, webhookEvents, inboundBridges, vorspannAblauf, auflegen }: VoiceRoutenParameter): VoiceDeps {
+function baueVoiceDeps({ store, config, voiceRender, directiveSynth, lifecycle, webhookEvents, inboundBridges, vorspannAblauf, auflegen, finishCall, terminateAndBillCall, billThunk }: VoiceRoutenParameter): VoiceDeps {
   const { render } = voiceRender;
   const sendVoiceXml: SendeXml = async (res, call, directives) => {
     const audio = await directiveSynth.synthesizeDirectiveAudio(call, directives, res.locals.eingangMs);
@@ -879,22 +877,20 @@ function baueVoiceDeps({ store, config, voiceRender, directiveSynth, lifecycle, 
   };
   return {
     store, bereiche: speicherBereiche(store), config, lifecycle, webhookEvents, inboundBridges, directiveSynth,
-    render, sendVoiceXml, vorspannAblauf, auflegen,
+    render, sendVoiceXml, vorspannAblauf, auflegen, finishCall, terminateAndBillCall, billThunk,
   };
 }
 
 export function makeVoiceRoutes(parameter: VoiceRoutenParameter): Router {
-  const { store, config, audit, ttsStore, providerFromHeaders } = parameter;
-  const { finishCall, terminateAndBillCall, billThunk, auflegen } = parameter;
+  const { store, config, audit, ttsStore, providerFromHeaders, auflegen } = parameter;
   const voiceDeps = baueVoiceDeps(parameter);
   const eingangDeps: EingangDeps = { ...voiceDeps, audit, providerFromHeaders };
-  const statusDeps: StatusDeps = { ...voiceDeps, finishCall, terminateAndBillCall, billThunk };
 
   auflegen?.beiLeitungsende(async (leitungsende) => {
     const { leitung, weg, callId, endeUm } = leitungsende;
     const call = await store.leseCall?.(callId);
     if (call?.status !== ANRUF_AKTIV) return;
-    if (weg === "texml") return beendeNachLeitungsende(call, leitungsende, statusDeps);
+    if (weg === "texml") return beendeNachLeitungsende(call, leitungsende, voiceDeps);
     await voiceDeps.vorspannAblauf.behandle({ call, ereignis: { ereignis: CALL_CONTROL_EREIGNIS.AUFGELEGT, callControlId: leitung }, zugang: elZugangVon(config), endeUm });
   });
 
@@ -927,7 +923,7 @@ export function makeVoiceRoutes(parameter: VoiceRoutenParameter): Router {
     antworteAufVorspannEreignis(req, res, voiceDeps).catch(next);
   });
   router.post("/voice/status", idempotenz.forStatus, (req, res, next) => {
-    beantworteStatus(req, res, statusDeps).catch(next);
+    beantworteStatus(req, res, voiceDeps).catch(next);
   });
 
   return router;

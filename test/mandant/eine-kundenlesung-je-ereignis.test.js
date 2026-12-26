@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/begriffe/anrufe.ts";
-import { DOMESTIC_TEST_NUMBER, EL_INBOUND_ACCESS_BOOT_ENV, seedCall, seedState } from "../helpers.js";
+import { DOMESTIC_TEST_NUMBER, EL_INBOUND_ACCESS_BOOT_ENV, seedCall, seedState, seedLaufenderAnruf } from "../helpers.js";
 import { makeJsonMessage, text } from "../anthropic-sse-fixtures.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -88,19 +88,15 @@ test("ein ausgehender Init-Webhook liest den Kunden genau einmal aus der Datenba
 });
 
 const ANGENOMMEN = "2026-01-01T00:00:00.000Z";
-const BEENDET = "2026-01-01T00:05:00.000Z";
 const BEENDETER_ANRUF = "anrufende_eine_lesung";
 const AUFBEWAHRUNG = Object.freeze({ RETENTION_DAYS: "3650" });
 
 const beendeterEingang = (summary) =>
-  seedCall({
+  seedLaufenderAnruf({
     id: BEENDETER_ANRUF,
     direction: "inbound",
     from: "+4915112345678",
     to: DOMESTIC_TEST_NUMBER.e164,
-    status: "completed",
-    answeredAt: ANGENOMMEN,
-    endedAt: BEENDET,
     summary,
     transcript: [
       { role: "caller", text: "Guten Tag, ich moechte gerne einen Termin vereinbaren.", at: ANGENOMMEN },
