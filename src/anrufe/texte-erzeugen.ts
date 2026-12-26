@@ -10,7 +10,7 @@ import { fehlerText } from "../utils/fehler-text.ts";
 import { jetztMs } from "../utils/zeitquelle.ts";
 
 const UEBERSETZUNG_TOOL = "uebersetzung";
-const UEBERSETZUNG_MAX_TOKENS = 4000;
+const UEBERSETZUNG_MAX_TOKENS = 5200;
 const UEBERSETZUNG_MAX_RETRIES = 0;
 const TEXT_HOECHSTENS_ZEICHEN = 200;
 const SPERREN_AB_GROESSE = 500;
