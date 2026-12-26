@@ -94,11 +94,13 @@ const ACCOUNT = Object.freeze({
 export function account(options) {
   const customer = { ...ACCOUNT, ...options };
   const { language, zustand, numberStatus, accountEmail, privateNumber, calls } = customer;
+  const active = numberStatus === "active";
+  const { numberCountry = active ? "US" : null } = customer;
   const booked = zustand === "aktiv" || zustand === "zahlung_offen";
   return json(HTTP_OK, {
     accountEmail,
     privateNumber,
-    agent: { number: numberStatus === "active" ? NUMBER : "", numberStatus, numberStatusText: nummerStatusText(language, numberStatus) },
+    agent: { number: active ? NUMBER : "", numberCountry, numberStatus, numberStatusText: nummerStatusText(language, numberStatus) },
     subscription: subscriptionPart(customer, booked),
     quota: booked ? quotaPart(customer) : null,
     calls,
@@ -194,6 +196,17 @@ const SHOWN = `(() => { ${IN_PAGE}; return whatIsShown(${JSON.stringify(NUMBER_S
 
 export function textIsShown(text) {
   return `(() => { ${IN_PAGE}; return shownTexts().join(" ").includes(${JSON.stringify(text)}); })()`;
+}
+
+export const TEXT_BESIDE_NUMBER = `(() => { ${IN_PAGE}; return shownTexts(document.querySelector("header")).join(" "); })()`;
+export const COUNTRY_LABEL = /\bLand\b|\b[Cc]ountry\b/;
+const COUNTRY_LINE = Object.freeze({
+  de: { US: /\bLand\b.*\bUSA\b/, CA: /\bLand\b.*\bKanada\b/ },
+  en: { US: /\b[Cc]ountry\b.*\bUS\b/, CA: /\b[Cc]ountry\b.*\bCanada\b/ },
+});
+
+export function countryIsShown(lang, country) {
+  return `${COUNTRY_LINE[lang][country]}.test(${TEXT_BESIDE_NUMBER})`;
 }
 
 export function linkIsShown(href) {

@@ -198,3 +198,45 @@ test("Kriterium 1: die Selbstbedienung zeigt Nummer und Nummernzustand so, wie e
     await sb.schliesse();
   }
 });
+
+const KUNDE_AUS_FRANKREICH_SQL = "UPDATE tenant SET country = 'FR' WHERE id = $1 RETURNING country";
+const NUMMER_MIT_LAND_SQL = `INSERT INTO number (id, tenant_id, e164, provider, status, country, provider_agent_phone_number_id)
+  VALUES ($2, $1, $3, 'telnyx', $4, $5, $6)`;
+const NUMMER_ALT = "+14155550123";
+const NUMMER_NEU = "+14165550123";
+const TAUSCH_FERTIG_SQL = `INSERT INTO provisioning_job (id, tenant_id, number_id, kind, status, idempotency_key, attempts)
+  VALUES ('job-land-tausch', $1, 'num-land-neu', 'number_swap', 'done', 'tausch_num-land-alt', 1)`;
+
+const nummerMitLand = ({ id = "num-land-alt", e164 = NUMMER_ALT, status = "active", land }) =>
+  [NUMMER_MIT_LAND_SQL, [id, e164, status, land, e164 && `phnum-${id}`]];
+
+const LAND_DER_NUMMER = [
+  { fall: "US-Nummer", schreibe: [nummerMitLand({ land: "US" })], erwartet: { number: NUMMER_ALT, numberCountry: "US" } },
+  { fall: "kanadische Nummer", schreibe: [nummerMitLand({ e164: NUMMER_NEU, land: "CA" })], erwartet: { number: NUMMER_NEU, numberCountry: "CA" } },
+  {
+    fall: "US-Nummer gegen kanadische getauscht, beide noch aktiv",
+    schreibe: [nummerMitLand({ land: "US" }), nummerMitLand({ id: "num-land-neu", e164: NUMMER_NEU, land: "CA" }), [TAUSCH_FERTIG_SQL, []]],
+    erwartet: { number: NUMMER_NEU, numberCountry: "CA" },
+  },
+  { fall: "aktive Nummer ohne gespeichertes Land", schreibe: [nummerMitLand({ land: null })], erwartet: { number: NUMMER_ALT, numberCountry: null } },
+  { fall: "Nummer wird noch eingerichtet", schreibe: [nummerMitLand({ e164: null, status: "provisioning", land: "US" })], erwartet: { number: "", numberCountry: null } },
+  { fall: "Einrichtung gescheitert", schreibe: [nummerMitLand({ e164: null, status: "failed", land: "US" })], erwartet: { number: "", numberCountry: null } },
+  { fall: "keine Nummer", schreibe: [], erwartet: { number: "", numberCountry: null } },
+];
+
+for (const { fall, schreibe, erwartet } of LAND_DER_NUMMER) {
+  test(`Ein Kunde aus Frankreich bekommt in der Selbstbedienung das Land seiner Nummer genannt, nicht sein eigenes (${fall})`, async () => {
+    const sb = await selbstbedienung();
+    try {
+      const { rows } = await sb.db.query(KUNDE_AUS_FRANKREICH_SQL, [SB_MANDANT]);
+      assert.deepEqual(rows, [{ country: "FR" }], "Ausgangslage: der Kunde kommt aus Frankreich");
+      for (const [sql, werte] of schreibe) await sb.db.query(sql, [SB_MANDANT, ...werte]);
+
+      const { number, numberCountry } = (await sb.lese()).agent;
+
+      assert.deepEqual({ number, numberCountry }, erwartet);
+    } finally {
+      await sb.schliesse();
+    }
+  });
+}

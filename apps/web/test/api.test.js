@@ -207,7 +207,7 @@ test("loadAuthState -> ERROR bei 5xx und bei Netzwerkfehler", async () => {
 });
 
 test("agentInfo liefert leere Strings bei fehlendem data oder agent", () => {
-  const leer = { number: "", owner: "", numberStatus: "", numberStatusText: "" };
+  const leer = { number: "", owner: "", numberStatus: "", numberStatusText: "", numberCountry: "" };
   assert.deepEqual(agentInfo(undefined), leer);
   assert.deepEqual(agentInfo(null), leer);
   assert.deepEqual(agentInfo({}), leer);
@@ -219,17 +219,19 @@ test("agentInfo faengt leere/null-Felder als leere Strings ab", () => {
     owner: "",
     numberStatus: "",
     numberStatusText: "",
+    numberCountry: "",
   });
 });
 
 test("agentInfo reicht befuellte Felder unveraendert durch (inkl. numberStatus)", () => {
   assert.deepEqual(
-    agentInfo({ agent: { number: "+49123", owner: "Alex", numberStatus: "active" } }),
+    agentInfo({ agent: { number: "+49123", owner: "Alex", numberStatus: "active", numberCountry: "US" } }),
     {
       number: "+49123",
       owner: "Alex",
       numberStatus: "active",
       numberStatusText: "",
+      numberCountry: "US",
     },
   );
   assert.deepEqual(
@@ -241,6 +243,7 @@ test("agentInfo reicht befuellte Felder unveraendert durch (inkl. numberStatus)"
       owner: "Alex",
       numberStatus: "failed",
       numberStatusText: SATZ_GESCHEITERT_EN,
+      numberCountry: "",
     },
   );
 });
