@@ -14,6 +14,9 @@ import {
 
 const TAKT_HOECHSTENS_MIN = 5;
 const FREMDER = "k6-bestand-7@last.invalid";
+const VON_FRUEHER = "call_von_frueher";
+const PLATZ_VON_FRUEHER = Object.freeze({ kunde: AUSGEHEND, anruf: VON_FRUEHER });
+const VOR_DEM_LAUF = Object.freeze({ kunde: AUSGEHEND, id: VON_FRUEHER, vorMinuten: 300 });
 const EIGENER_PLATZ = Object.freeze({ kunde: AUSGEHEND, anruf: anrufVon(AUSGEHEND) });
 
 for (const [name, plaetze] of [
@@ -70,4 +73,36 @@ test("Lastlauf aufraeumen: der Leitungsplatz eines fremden Kunden und ein abgela
   });
   if (!lauf) return;
   nenntGenauDieAnrufe(einzigerGrund(lauf), [EIGENER_PLATZ.anruf]);
+});
+
+test("Lastlauf aufraeumen: haengt bei einem Kunden noch ein Anruf von vor dem Lauf und belegt seinen Leitungsplatz, wird der Lauf trotzdem gruen und wartet nicht darauf", async (t) => {
+  const lauf = await laufeAufraeumen(t, {
+    weitere: [{ ...VOR_DEM_LAUF, status: "active" }],
+    plaetze: [PLATZ_VON_FRUEHER],
+  });
+  if (!lauf) return;
+  istGruen(lauf);
+  assert.equal(lauf.gewartetMin, 0);
+});
+
+test("Lastlauf aufraeumen: haengt ein Anruf von vor dem Lauf und belegt ein beendeter Anruf desselben Kunden noch einen Leitungsplatz, nennt der Lauf nur den beendeten", async (t) => {
+  const lauf = await laufeAufraeumen(t, {
+    weitere: [{ ...VOR_DEM_LAUF, status: "active" }],
+    plaetze: [PLATZ_VON_FRUEHER, EIGENER_PLATZ],
+  });
+  if (!lauf) return;
+  const grund = einzigerGrund(lauf);
+  nenntGenauDieAnrufe(grund, [EIGENER_PLATZ.anruf]);
+  assert.match(grund, /platz|plätze/i);
+});
+
+test("Lastlauf aufraeumen: belegt ein Anruf noch einen Leitungsplatz, der schon vor dem Lauf beendet war, ist der Lauf rot und nennt ihn", async (t) => {
+  const lauf = await laufeAufraeumen(t, {
+    weitere: [{ ...VOR_DEM_LAUF, status: "completed" }],
+    plaetze: [PLATZ_VON_FRUEHER],
+  });
+  if (!lauf) return;
+  const grund = einzigerGrund(lauf);
+  nenntGenauDieAnrufe(grund, [VON_FRUEHER]);
+  assert.match(grund, /platz|plätze/i);
 });
