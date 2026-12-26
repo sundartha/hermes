@@ -2,7 +2,7 @@ import { z } from "zod";
 import { MS_PER_SECOND } from "../utils/timer.ts";
 import { fehler, ok, type Ergebnis } from "../utils/ergebnis.ts";
 import { jetztMs } from "../utils/zeitquelle.ts";
-import { gebuchtesAbo, laufenderStand, vorgemerkterWechsel, type AboLeser, type LaufendesAbo } from "./abo-stand.ts";
+import { gebuchtesAbo, vorgemerkterWechsel, type AboLeser, type LaufendesAbo } from "./abo-stand.ts";
 import { KUNDENZUSTAND, type Kundenzustand } from "./kundenzustand.ts";
 import { priceIdForPlan, tarifZuPreis } from "./subscribe.ts";
 
@@ -23,7 +23,6 @@ export interface ProWechsel {
   abo: string;
   posten: string;
   preis: string;
-  kuendigungVorgemerkt: boolean;
 }
 
 export interface ProVorschau {
@@ -33,24 +32,11 @@ export interface ProVorschau {
 }
 
 export function proWechselAus(stand: Kundenzustand, config: Config): ProWechsel | null {
-  const { ergebnis, planSlug, aboKennung, postenKennung, kuendigungVorgemerkt } = stand;
+  const { ergebnis, planSlug, aboKennung, postenKennung } = stand;
   const preis = priceIdForPlan("business", config);
   const laufenderStarter = ergebnis === KUNDENZUSTAND.AKTIV && planSlug === "starter";
   if (!laufenderStarter || !aboKennung || !postenKennung || !preis) return null;
-  return { abo: aboKennung, posten: postenKennung, preis, kuendigungVorgemerkt };
-}
-
-export async function proWechselFuer({
-  billing,
-  config,
-  customerId,
-}: {
-  billing: Pick<AboLeser, "listCustomerSubscriptions">;
-  config: Config;
-  customerId: string;
-}): Promise<ProWechsel | null> {
-  const gelesen = await laufenderStand({ billing, config, customerId });
-  return gelesen.ok && gelesen.wert ? proWechselAus(gelesen.wert, config) : null;
+  return { abo: aboKennung, posten: postenKennung, preis };
 }
 
 export function vormerkungAmLaufendenPro(laufend: LaufendesAbo, config: Config): Ergebnis<boolean> {

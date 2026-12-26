@@ -92,7 +92,7 @@ export interface AboStand {
   invoices: (Betrag & { createdAt: number; status: string; pdfUrl: string | null; dueCents: number | null })[];
 }
 
-export async function laufenderStand({
+async function laufenderStand({
   billing,
   config,
   customerId,
