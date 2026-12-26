@@ -4,8 +4,9 @@ import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
-import { findChrome, serveSite, startBrowser, whenScrollingRests } from "./neue-seite-im-browser.js";
+import { findChrome, headingInWindow, isShown, serveSite, shownText, startBrowser, whenScrollingRests } from "./neue-seite-im-browser.js";
 import { inPage } from "./startseite-im-browser.js";
+import { STRINGS } from "../src/lib/i18n.js";
 
 const HOME = "/neu/";
 const HOME_AT_PLANS = "/neu/#preise";
@@ -25,6 +26,17 @@ const NEXT_FRAMES = "new Promise((done) => requestAnimationFrame(() => requestAn
 
 const PLANS_FILL_WINDOW = `[0, innerHeight - 1].every((y) => document.getElementById("preise").contains(document.elementFromPoint(innerWidth / 2, y)))`;
 
+const PLANS = Object.freeze({ name: "bei den Tarifen", heading: "tarif.titel" });
+const GET_STARTED = Object.freeze({ name: "bei „Loslegen“", heading: "ablauf.titel" });
+const SECTIONS_OF_FORMER_HOME = Object.freeze({
+  "#pricing": PLANS,
+  "#so-funktionierts": GET_STARTED,
+  "#idea": GET_STARTED,
+  "#uses": GET_STARTED,
+  "#setup": GET_STARTED,
+  "#chatgpt": GET_STARTED,
+});
+
 const INPUTS = Object.freeze({
   "auf den Bildschirm getippt und gewischt": (tab) => tab.swipe(SMALL_DISTANCE_PX),
   "das Mausrad gedreht": (tab) => tab.turnWheel(SMALL_DISTANCE_PX),
@@ -33,6 +45,14 @@ const INPUTS = Object.freeze({
     await tab.cdp("Input.dispatchKeyEvent", { ...TAB_KEY, type: "keyUp" });
   },
 });
+
+const wordingOf = (parts) => parts.map((part) => part.text ?? part).join("");
+const headingSeen = (key) => `(() => {
+  const HALF = 2;
+  ${isShown}
+  ${shownText}
+  return (${headingInWindow})(${JSON.stringify(wordingOf(STRINGS.en[key]))});
+})()`;
 
 async function openPage(tab, path) {
   assert.equal(await tab.open(path), HTTP_OK, `Die gebaute Website hat keine Seite ${path}`);
@@ -157,6 +177,18 @@ describe("Ein Link auf einen Abschnitt der Startseite /neu/ landet auf dem Handy
       await waitForPlans(tab, "Nach dem Öffnen von /neu/#preise");
     });
   });
+
+  for (const [anchor, { name, heading }] of Object.entries(SECTIONS_OF_FORMER_HOME)) {
+    test(`Ein alter Link auf ${anchor} der früheren Startseite landet ${name}`, () =>
+      onPhone(async (tab) => {
+        await openPage(tab, `${HOME}${anchor}`);
+        await tab.until(`Nach dem Öffnen von ${HOME}${anchor} ist die Überschrift ${name} im Fenster zu sehen`, headingSeen(heading));
+        await tab.until("Das Handy-Modul ist geladen", PHONE_MODULE_RAN);
+        await tab.settle();
+        await tab.until(`Auch fertig geladen ist die Überschrift ${name} im Fenster zu sehen`, headingSeen(heading));
+        assert.deepEqual(tab.scriptErrors, [], `Mit ${anchor} bricht ein Skript ab`);
+      }));
+  }
 
   inputTests(onPhoneMissingAnchor);
 

@@ -15,6 +15,7 @@ import {
   MCP_CMD,
   MCP_URL,
   SITE_AGENT_PROMPT,
+  SITE_URL,
   SKILL_NAME,
   VSCODE_INSTALL_URL,
 } from "../src/lib/agent-docs.js";
@@ -22,7 +23,10 @@ import {
 const WEB_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const DIST_DIR = mkdtempSync(join(tmpdir(), "dist-test-agent-"));
 
-function textStartsWith(html, prefix) {
+const NEW_HOME = "neu/index.html";
+const NEW_SUBPAGES = ["agb", "datenschutz", "impressum", "support", "kuendigen", "widerruf"].map((name) => `neu/${name}/index.html`);
+
+function parseHtml(html) {
   const window = new Window({
     settings: {
       disableJavaScriptEvaluation: true,
@@ -30,12 +34,32 @@ function textStartsWith(html, prefix) {
       disableCSSFileLoading: true,
     },
   });
-  const { body } = new window.DOMParser().parseFromString(html, "text/html");
+  return new window.DOMParser().parseFromString(html, "text/html");
+}
+
+function textStartsWith(html, prefix) {
+  const { body } = parseHtml(html);
   return body.textContent.trim().startsWith(prefix);
 }
 
 function readDist(relativePath) {
   return readFileSync(join(DIST_DIR, relativePath), "utf8");
+}
+
+function metaContent(page, name) {
+  return page.querySelector(`meta[property="${name}"], meta[name="${name}"]`)?.getAttribute("content");
+}
+
+function assertLinkPreview(file) {
+  const page = parseHtml(readDist(file));
+  const address = page.querySelector('link[rel="canonical"]').getAttribute("href");
+  assert.ok(address.startsWith(`${SITE_URL}/`), `${file}: Die Adresse der Seite ist nicht vollständig: ${address}`);
+  const preview = Object.fromEntries(["og:title", "og:description", "og:url"].map((name) => [name, metaContent(page, name)]));
+  assert.deepEqual(
+    preview,
+    { "og:title": page.querySelector("title").textContent, "og:description": metaContent(page, "description"), "og:url": address },
+    `${file}: Die Linkvorschau nennt nicht Titel, Beschreibung und Adresse der Seite`,
+  );
 }
 
 before(() => {
@@ -195,6 +219,39 @@ test("Startseite: nichts Sichtbares fuer Agenten, strukturierte Daten aus dem Ka
     );
   }
 });
+
+test("Neue Startseite: Suchmaschinen finden Firma und Produkt mit den Preisen aus dem Katalog", () => {
+  const block = parseHtml(readDist(NEW_HOME)).querySelector('script[type="application/ld+json"]');
+  assert.ok(block, "Die neue Startseite trägt keine strukturierten Daten (JSON-LD)");
+  const graph = JSON.parse(block.textContent)["@graph"];
+  const company = graph.find((node) => node["@type"] === "Organization");
+  assert.equal(company?.name, "Sundartha");
+  assert.equal(company.url, `${SITE_URL}/`);
+  const product = graph.find((node) => node["@type"] === "SoftwareApplication");
+  assert.equal(product?.url, `${SITE_URL}/`);
+  assert.deepEqual(
+    product.offers.map(({ name, price, priceCurrency }) => ({ name, price, priceCurrency })),
+    PLAN_CATALOG.map((plan) => ({
+      name: plan.name,
+      price: (plan.amountCents / CENTS_PER_EURO).toFixed(PRICE_DECIMALS),
+      priceCurrency: plan.currency.toUpperCase(),
+    })),
+  );
+});
+
+test("Neue Startseite: KI-Assistenten finden im Kopf die Markdown-Fassung und die Anleitung", () => {
+  const links = [...parseHtml(readDist(NEW_HOME)).querySelectorAll('link[rel="alternate"][type="text/markdown"]')];
+  assert.deepEqual(links.map((link) => link.getAttribute("href")).sort(), [`${SITE_URL}/agents.md`, `${SITE_URL}/index.md`]);
+});
+
+test("Neue Startseite: Ein geteilter Link zeigt Titel, Beschreibung und Adresse, auch auf Twitter", () => {
+  assertLinkPreview(NEW_HOME);
+  assert.equal(metaContent(parseHtml(readDist(NEW_HOME)), "twitter:card"), "summary");
+});
+
+for (const file of NEW_SUBPAGES) {
+  test(`Ein geteilter Link auf ${file} zeigt Titel, Beschreibung und Adresse dieser Seite`, () => assertLinkPreview(file));
+}
 
 test("agents.md: Ein-Klick-Links fuer Cursor und VS Code stimmen mit lib/agent-docs.js", () => {
   const agents = readFileSync(join(WEB_ROOT, "public/agents.md"), "utf8");
