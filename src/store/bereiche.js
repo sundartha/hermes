@@ -55,16 +55,10 @@ function ausfallBereich(speicher) {
     if (!sql?.[name]) throw new Error(`Ausfall-Marken brauchen die Datenbank: ${name} ohne ausfallSql`);
     return sql[name](...eingabe);
   };
-  const mitAnrufen = (name) => async (...eingabe) => {
-    const sql = speicher.ausfallSql?.();
-    if (!sql?.[name]) throw new Error(`Ausfall-Marken brauchen die Datenbank: ${name} ohne ausfallSql`);
-    const calls = await anrufeFuerBericht(speicher);
-    return name === "urteilClaimen" ? sql[name](eingabe[0], calls) : sql[name](calls);
-  };
   return {
     sendeplatzReserviert: ueberSql("sendeplatzReserviert"),
     sendeplatzReservieren: ueberSql("sendeplatzReservieren"),
-    urteilClaimen: mitAnrufen("urteilClaimen"),
+    urteilClaimen: ueberSql("urteilClaimen"),
     alarmVersendet: ueberSql("alarmVersendet"),
     notizClaimen: ueberSql("notizClaimen"),
     markerSchliessen: ueberSql("markerSchliessen"),
@@ -73,7 +67,7 @@ function ausfallBereich(speicher) {
     beanspruchMarker: ueberSql("beanspruchMarker"),
     offeneMarkerSchliessen: ueberSql("offeneMarkerSchliessen"),
     offenerMarker: ueberSql("offenerMarker"),
-    offeneAusfallZustand: mitAnrufen("offeneAusfallZustand"),
+    anrufeImFenster: ueberSql("anrufeImFenster"),
     offeneMarkerListe: ueberSql("offeneMarkerListe"),
     holdKandidaten: async (eingabe) =>
       ausfall.holdKandidaten(
