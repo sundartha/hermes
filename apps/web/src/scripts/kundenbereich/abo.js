@@ -4,7 +4,7 @@ import { fill, periodEndDay, showsSwitchToPro } from "../../lib/subscribe.js";
 import { section } from "./sitzung.js";
 
 const byId = (id) => document.getElementById(id);
-const area = byId("abrechnung");
+const area = byId("kb-abo");
 const status = byId("kb-abo-stand");
 const resolvePayment = byId("kb-zahlung");
 const switchToPro = byId("kb-aufpro");

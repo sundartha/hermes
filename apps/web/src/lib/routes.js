@@ -1,5 +1,5 @@
 const buildEnv = import.meta.env;
-const GATEWAY_URL =
+export const GATEWAY_URL =
   (buildEnv && buildEnv.PUBLIC_GATEWAY_URL) || process.env.PUBLIC_GATEWAY_URL;
 if (!GATEWAY_URL) {
   throw new Error(
