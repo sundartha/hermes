@@ -1,4 +1,4 @@
-import { clampAtWordBoundary } from "../utils/text.ts";
+import { clampAtWordBoundary } from "../utils/eingang.ts";
 
 export const MEMORY_MAX_CALLS = 3;
 

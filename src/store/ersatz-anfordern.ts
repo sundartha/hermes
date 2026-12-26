@@ -1,8 +1,10 @@
-import { NUMBER_STATUS } from "../begriffe/nummern.ts";
-import { DEFAULT_PROVIDER, NUMBER_SWAP_JOB } from "../begriffe/nummern-vergabe.ts";
-import { kauflandFuer } from "../begriffe/rufnummern.ts";
-import { jetztDatum } from "../utils/zeitquelle.ts";
-import { ok, type Ergebnis } from "../utils/ergebnis.ts";
+import {
+  NUMBER_STATUS,
+  DEFAULT_PROVIDER,
+  NUMBER_SWAP_JOB,
+  kauflandFuer,
+} from "../begriffe/eingang.ts";
+import { jetztDatum, ok, type Ergebnis } from "../utils/eingang.ts";
 import { AUFTRAG_SPALTEN, alsAuftrag } from "./offene-auftraege-sql.js";
 import { NICHT_ZAEHLEND, PLATTFORM_LEBENDE_SQL, PLATTFORM_SPERRE_SQL, SPERRE_SQL, SPUR_SQL } from "./nummern-sql.js";
 import { anspruchSetzen, inTransaktion, type Client, type Runner } from "./nummernkauf-anspruch-sql.ts";

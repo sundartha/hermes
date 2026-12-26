@@ -1,4 +1,4 @@
-import { fehlerText } from "../utils/fehler-text.ts";
+import { fehlerText } from "../utils/eingang.ts";
 import { inMandantTransaktion } from "./nutzung-pg.js";
 
 interface Abfrage {

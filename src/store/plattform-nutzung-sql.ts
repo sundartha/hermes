@@ -1,6 +1,5 @@
-import { fehlerText } from "../utils/fehler-text.ts";
+import { fehlerText, jetztDatum } from "../utils/eingang.ts";
 import { newId } from "./zustand/grundlagen.js";
-import { jetztDatum } from "../utils/zeitquelle.ts";
 
 const FEHLER = "[pg] plattform-nummern fehlgeschlagen:";
 const SPALTEN = "id, e164, purpose, provider, tenant_id, provider_number_id, bound_at, released_at, note";

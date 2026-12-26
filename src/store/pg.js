@@ -1,11 +1,19 @@
 import { config } from "../config.ts";
-import { startFrist } from "../utils/pg-pool.ts";
+import { startFrist, jetztDatum, loescheWecker, stelleWecker } from "../utils/eingang.ts";
 import * as ops from "./state-ops.js";
 import { EIGENE_KENNUNG } from "./eigene-kennung.ts";
-import { BOOTSTRAP_TENANT_ID, KYC_LEVEL, KYC_ORDER, TENANT_STATUS } from "../begriffe/mandant.ts";
-import { resolveProfileFrom } from "../begriffe/profil.ts";
-import { ANRUF_AKTIV, anrufZustandVon } from "../begriffe/anruf-zustand.ts";
-import { DEFAULT_PROVIDER } from "../begriffe/nummern-vergabe.ts";
+import {
+  BOOTSTRAP_TENANT_ID,
+  KYC_LEVEL,
+  KYC_ORDER,
+  TENANT_STATUS,
+  resolveProfileFrom,
+  ANRUF_AKTIV,
+  anrufZustandVon,
+  DEFAULT_PROVIDER,
+  EINSTELLUNGEN_NACHLADEN_FRIST_MS,
+  NUMBER_STATUS,
+} from "../begriffe/eingang.ts";
 import { migrate } from "../db/migrate.js";
 import {
   anrufZaehlen,
@@ -53,10 +61,7 @@ import { macheSchreibvorgaenge } from "./schreibvorgaenge.ts";
 import {
   innerhalbFrist,
 } from "./einstellungen-sql.js";
-import { EINSTELLUNGEN_NACHLADEN_FRIST_MS } from "../begriffe/speicher.ts";
 import * as kontoLoeschSql from "./konto-loeschen-sql.ts";
-import { NUMBER_STATUS } from "../begriffe/nummern.ts";
-import { jetztDatum, loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
 
 export { BOOTSTRAP_TENANT_ID };
 export { macheSpeicherSperre } from "./sperre.js";
