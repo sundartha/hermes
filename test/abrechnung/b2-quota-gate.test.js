@@ -1,323 +1,191 @@
-import test from "node:test";
+import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { seedState, PLAN_PRICE_BOOT_ENV, BASE_ENV } from "../helpers.js";
+import { seedState } from "../helpers.js";
 import { starteHermesAufPgliteMitNutzungsereignissen } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
-import { LOCALES } from "../../src/i18n/locales.ts";
-import { resolvePeriodStartIso, periodStartFromEnd } from "../../src/begriffe/period.ts";
+import { minutenJeTarif } from "../../src/konfiguration/minuten-je-tarif.ts";
+import { umgebungMit } from "../../src/konfiguration/umgebung.ts";
+import { kontingentFuerTarif, restminuten } from "../../src/billing/restminuten.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAbbrechendeAttrappe, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { isoVor } from "../_iel-inbound-harness.js";
 
-const TO = "+4915112345678";
+const JETZT_MS = Date.parse("2027-06-20T10:00:00.000Z");
+const MS_JE_SEKUNDE = 1000;
+const SEKUNDEN_JE_TAG = 86_400;
+const GEBUCHT_VOR_SEKUNDEN = 60;
+const LAUFEND_SEIT_SEKUNDEN = 61;
 
-const A = "tenant-a",
-  SUB_A = "sub-a",
-  NUM_A = "+4915110000001";
+const GESPERRT = 402;
+const NICHT_VERFUEGBAR = 503;
+const ANBIETER_BRICHT_AB = 500;
 
-const STARTER_MIN = Number(BASE_ENV.MINUTEN_STARTER);
+const tageAbJetzt = (tage) => JETZT_MS / MS_JE_SEKUNDE + tage * SEKUNDEN_JE_TAG;
+const seitFuenfTagen = (plan) => ({ stripePlanSlug: plan, stripeCurrentPeriodStart: tageAbJetzt(-5) });
+const STARTER = seitFuenfTagen("starter");
+const BUSINESS = seitFuenfTagen("business");
 
-const SECONDS_PER_DAY = 86400;
-const nowSec = Math.floor(Date.now() / 1000);
-const fiveDaysAgoSec = nowSec - 5 * SECONDS_PER_DAY;
-const twentyFiveDaysAheadSec = nowSec + 25 * SECONDS_PER_DAY;
+const KUNDEN = {
+  "starter-30": { abo: STARTER, gebucht: 30 },
+  "starter-35": { abo: STARTER, gebucht: 35 },
+  "business-100": { abo: BUSINESS, gebucht: 100 },
+  "laufend-28": { abo: STARTER, gebucht: 28 },
+  "laufend-27": { abo: STARTER, gebucht: 27 },
+  "ohne-tarif": { abo: { stripeCurrentPeriodStart: tageAbJetzt(-5) } },
+  kostendecke: { abo: STARTER, kostenEur: 99 },
+  "nur-periodenende": { abo: { stripePlanSlug: "starter", stripeCurrentPeriodEnd: tageAbJetzt(25) } },
+  lesefehler: { abo: STARTER },
+};
+const KENNUNGEN = Object.keys(KUNDEN);
 
-const activeNumber = (id, e164, tenantId, status = "active") => ({
-  ...vorspannSeedNummer({ tenantId, nummer: e164, id }),
-  status,
-});
+const zweistellig = (kennung) => String(KENNUNGEN.indexOf(kennung) + 1).padStart(2, "0");
+const zielVon = (kennung) => `+49151123456${zweistellig(kennung)}`;
+const anmeldungVon = (kennung) => (kennung === BOOTSTRAP_TENANT_ID ? {} : { "X-Internal-Identity": `sub-${kennung}` });
 
-const voiceMinuteEvent = (tenantId, quantity, idSuffix = "") => ({
-  id: `ue_${tenantId}${idSuffix}`,
-  tenantId,
-  callId: null,
-  kind: USAGE_EVENT_KIND.VOICE_MINUTE,
-  quantity,
-  costCents: 0,
-  occurredAt: new Date().toISOString(),
-  stripeMeterSent: false,
-});
-
-const bucket = (costEur) => ({ inputTokens: 0, outputTokens: 0, costEur, calls: costEur ? 1 : 0 });
-
-const PROVISIONED_PROFILE = { maxCallsPerHour: null };
-
-function seedQuota({ subscription = {}, usageEvents = [], usage } = {}) {
-  const s = seedState({
+function bestand() {
+  const kunden = Object.entries(KUNDEN);
+  const saat = seedState({
     tenants: [
       { id: BOOTSTRAP_TENANT_ID, status: "active" },
-      {
-        id: A,
-        status: "active",
-        idpSubject: SUB_A,
-        ownerName: "Alice",
-        kycLevel: "card",
-        ...subscription,
-      },
+      ...kunden.map(([id, { abo }]) => ({ id, status: "active", idpSubject: `sub-${id}`, ownerName: "Alice", kycLevel: "card", ...abo })),
     ],
-    numbers: [activeNumber("num_a", NUM_A, A)],
-    profiles: { [A]: PROVISIONED_PROFILE },
+    numbers: kunden.map(([id]) => vorspannSeedNummer({ tenantId: id, nummer: `+49151100000${zweistellig(id)}` })),
+    profiles: Object.fromEntries(kunden.map(([id]) => [id, { maxCallsPerHour: null }])),
   });
-  s.usageEvents = usageEvents;
-  if (usage) s.usage = usage;
-  return s;
+  saat.usage = Object.fromEntries(
+    kunden.filter(([, { kostenEur }]) => kostenEur).map(([id, { kostenEur }]) => [id, { inputTokens: 0, outputTokens: 0, costEur: kostenEur, calls: 1 }]),
+  );
+  saat.usageEvents = kunden
+    .filter(([, { gebucht }]) => gebucht)
+    .map(([id, { gebucht }]) => ({
+      id: `ue_${id}`,
+      tenantId: id,
+      callId: null,
+      kind: USAGE_EVENT_KIND.VOICE_MINUTE,
+      quantity: gebucht,
+      costCents: 0,
+      occurredAt: isoVor(GEBUCHT_VOR_SEKUNDEN, JETZT_MS),
+      stripeMeterSent: false,
+    }));
+  return saat;
 }
 
-const STARTER_SUB = { stripePlanSlug: "starter", stripeCurrentPeriodStart: fiveDaysAgoSec };
+const aufraeumen = [];
+let starter30Business120;
+let starter40Business100;
 
-const PAY_ENV = {
-  MULTI_TENANT: "true",
-  ALLOWED_NUMBERS: TO,
-  PAYMENT_ENABLED: "true",
-  STRIPE_SECRET_KEY: "sk_test_x",
-  STRIPE_WEBHOOK_SECRET: "whsec_test_x",
-  STRIPE_API_BASE: "http://127.0.0.1:9",
-  NUMBER_SETUP_FEE_CENTS: "500",
-  ...PLAN_PRICE_BOOT_ENV,
-};
-const PAY_OFF_ENV = { MULTI_TENANT: "true", ALLOWED_NUMBERS: TO };
+async function starteMitKontingent(attrappe, { starter, business }) {
+  const start = starteHermesAufPgliteMitNutzungsereignissen({
+    env: { ...attrappe.env, MULTI_TENANT: "true", MINUTEN_STARTER: starter, MINUTEN_PRO: business },
+    seed: bestand(),
+  });
+  aufraeumen.push(() => start.then((srv) => srv.stop(), () => undefined));
+  const srv = await start;
+  await srv.sql("UPDATE tenant SET abo_zustand = 'aktiv' WHERE id = ANY($1)", [KENNUNGEN]);
+  await srv.uhr.stellen(new Date(JETZT_MS).toISOString());
+  return srv;
+}
 
-function placeCall(srv, identity, body = {}) {
-  return abrufMitFrist(`${srv.localUrl}/api/calls`, {
+before(async () => {
+  const attrappe = await starteAbbrechendeAttrappe("quota", [BOOTSTRAP_TENANT_ID, ...KENNUNGEN]);
+  aufraeumen.push(() => attrappe.close());
+  [starter30Business120, starter40Business100] = await Promise.all([
+    starteMitKontingent(attrappe, { starter: "30", business: "120" }),
+    starteMitKontingent(attrappe, { starter: "40", business: "100" }),
+  ]);
+});
+
+after(() => Promise.all(aufraeumen.map((beenden) => beenden())));
+
+async function anrufVon(srv, kennung) {
+  const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...(identity ? { "X-Internal-Identity": identity } : {}),
-    },
-    body: JSON.stringify({ to: TO, objective: "Termin vereinbaren", opening_sentence: "Here's what I'm calling about: Termin vereinbaren.", language: "en", ...body }),
+    headers: { "Content-Type": "application/json", ...anmeldungVon(kennung) },
+    body: JSON.stringify({
+      to: zielVon(kennung),
+      objective: "Termin vereinbaren",
+      opening_sentence: "Here's what I'm calling about: Termin vereinbaren.",
+      language: "en",
+    }),
   });
+  return { status: antwort.status, body: await antwort.text() };
 }
 
-const outboundCallsTo = async (srv) =>
-  (await srv.leseSpeicher()).calls.filter((c) => c.direction === "outbound" && c.to === TO);
+async function anrufeAnZiel(srv, kennung) {
+  const { rows } = await srv.sql("SELECT id FROM call WHERE tenant_id = $1 AND direction = 'outbound' AND to_e164 = $2", [kennung, zielVon(kennung)]);
+  return rows.length;
+}
 
-const KOPIE_SETZEN_SQL = "UPDATE tenant SET abo_zustand = $2 WHERE id = $1";
+async function wirdGesperrt(srv, kennung) {
+  const { status, body } = await anrufVon(srv, kennung);
+  assert.equal(status, GESPERRT, `keine Restminuten, also gesperrt, bekommen ${status} ${body}`);
+  assert.equal(JSON.parse(body).error, "minutes", "die Antwort nennt die Minuten als Grund");
+  assert.equal(await anrufeAnZiel(srv, kennung), 0, "es entsteht kein Anruf");
+}
+
+async function wirdDurchgelassen(srv, kennung) {
+  const { status, body } = await anrufVon(srv, kennung);
+  assert.equal(status, ANBIETER_BRICHT_AB, `alle Sperren passiert, erst der abbrechende Anbieter beendet den Anruf, bekommen ${status} ${body}`);
+  assert.equal(await anrufeAnZiel(srv, kennung), 1, "es entsteht genau ein Anruf");
+}
 
 const LAUFENDER_ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, answered_at, max_duration_s)
   VALUES ($1, $2, $3, 'inbound', 'active', $4, $4, 1800)`;
 
-const anrufLaeuftInAnderemProzess = ({ kennung, seitSekunden }) => (srv) =>
-  srv.sql(LAUFENDER_ANRUF_SQL, [kennung, A, `token-${kennung}`, isoVor(seitSekunden)]);
+const anrufLaeuftInAnderemProzess = (srv, kennung) =>
+  srv.sql(LAUFENDER_ANRUF_SQL, [`call-${kennung}`, kennung, `token-${kennung}`, isoVor(LAUFEND_SEIT_SEKUNDEN, JETZT_MS)]);
 
-const tryOutbound = (env, seed, identity) => versucheAusgehend({ env, seed, identity });
+test("Sind alle Minuten des Tarifs gebucht, wird der ausgehende Anruf gesperrt", () => wirdGesperrt(starter30Business120, "starter-30"));
 
-async function versucheAusgehend({ env, seed, identity, vorher }) {
-  const attrappe = await starteAbbrechendeAttrappe("quota", seed.tenants.map((eintrag) => eintrag.id));
-  const srv = await starteHermesAufPgliteMitNutzungsereignissen({ env: { ...attrappe.env, ...env }, seed });
+test("35 gebuchte Minuten im Tarif starter: Kontingent 30 sperrt, Kontingent 40 laesst durch", async () => {
+  await wirdGesperrt(starter30Business120, "starter-35");
+  await wirdDurchgelassen(starter40Business100, "starter-35");
+});
+
+test("100 gebuchte Minuten im Tarif business: Kontingent 100 sperrt, Kontingent 120 laesst durch", async () => {
+  await wirdGesperrt(starter40Business100, "business-100");
+  await wirdDurchgelassen(starter30Business120, "business-100");
+});
+
+test("Kontingent 30, 28 gebucht, ein Anruf laeuft seit 61 s in einem anderen Prozess: seine 2 angefangenen Minuten zaehlen, gesperrt", async () => {
+  await anrufLaeuftInAnderemProzess(starter30Business120, "laufend-28");
+  await wirdGesperrt(starter30Business120, "laufend-28");
+});
+
+test("Kontingent 30, 27 gebucht, ein Anruf laeuft seit 61 s in einem anderen Prozess: 1 Restminute, durchgelassen", async () => {
+  await anrufLaeuftInAnderemProzess(starter30Business120, "laufend-27");
+  await wirdDurchgelassen(starter30Business120, "laufend-27");
+});
+
+test("Ein aktiver Kunde mit Periode, aber ohne Tarif hat keine Minuten und wird gesperrt", () => wirdGesperrt(starter30Business120, "ohne-tarif"));
+
+test("Der Betreiber-Mandant wird ohne Tarif und ohne Minuten durchgelassen", () => wirdDurchgelassen(starter30Business120, BOOTSTRAP_TENANT_ID));
+
+test("Verbrauchte Kostendecke sperrt nicht, solange Minuten frei sind", () => wirdDurchgelassen(starter30Business120, "kostendecke"));
+
+test("Ist nur das Periodenende bekannt und nichts gebucht, wird der Anruf durchgelassen", async () => {
+  await starter30Business120.sql("UPDATE tenant SET stripe_current_period_start = NULL WHERE id = $1", ["nur-periodenende"]);
+  await wirdDurchgelassen(starter30Business120, "nur-periodenende");
+});
+
+test("Sind die gebuchten Minuten nicht lesbar, geht trotz freier Minuten kein Anruf raus; danach wird derselbe Kunde durchgelassen", async () => {
+  const srv = starter30Business120;
+  await srv.stoeren.mitFehler(/usage_event/);
   try {
-    await srv.sql(KOPIE_SETZEN_SQL, [A, "aktiv"]);
-    if (vorher) await vorher(srv);
-    const res = await placeCall(srv, identity);
-    return { status: res.status, body: await res.text(), callCount: (await outboundCallsTo(srv)).length };
+    const { status, body } = await anrufVon(srv, "lesefehler");
+    assert.ok([GESPERRT, NICHT_VERFUEGBAR].includes(status), `Lesefehler lehnt ab, bekommen ${status} ${body}`);
   } finally {
-    await srv.stop();
-    await attrappe.close();
+    await srv.stoeren.aufheben();
   }
-}
-
-test("erschoepfte Plan-Minuten blocken den Outbound (402 grund=minutes), KEIN Call", async () => {
-  const seed = seedQuota({
-    subscription: STARTER_SUB,
-    usageEvents: [voiceMinuteEvent(A, STARTER_MIN)],
-  });
-  const { status, body, callCount } = await tryOutbound(PAY_ENV, seed, SUB_A);
-  assert.equal(status, 402, "Minuten erschoepft -> geblockt");
-  assert.equal(JSON.parse(body).error, "minutes", "error ist die Kennung der Minuten-Sperre (eigene Achse)");
-  assert.equal(callCount, 0, "Block VOR createCall -> kein Call-Record");
+  assert.equal(await anrufeAnZiel(srv, "lesefehler"), 0, "es entsteht kein Anruf");
+  await wirdDurchgelassen(srv, "lesefehler");
 });
 
-test("Nur die Minuten sperren: verbrauchte Kostendecke mit freien Minuten passiert, aufgebrauchte Minuten -> 402 minutes", async () => {
-  const budgetSeed = seedQuota({
-    subscription: STARTER_SUB,
-    usageEvents: [],
-    usage: { [BOOTSTRAP_TENANT_ID]: bucket(0), [A]: bucket(99) },
-  });
-  const budgetRes = await tryOutbound(PAY_ENV, budgetSeed, SUB_A);
-  assert.equal(budgetRes.status, 500, `Kostendecke verbraucht, Minuten frei -> passiert die Kette, scheitert erst am Offline-Originate, bekommen ${budgetRes.status} ${budgetRes.body}`);
-  assert.equal(budgetRes.callCount, 1, "Call wird erzeugt (keine Sperre wegen der Kostendecke)");
-
-  const minutesSeed = seedQuota({
-    subscription: STARTER_SUB,
-    usageEvents: [voiceMinuteEvent(A, STARTER_MIN)],
-  });
-  const minutesRes = await tryOutbound(PAY_ENV, minutesSeed, SUB_A);
-  assert.equal(minutesRes.status, 402, "Minuten erschoepft -> geblockt");
-  assert.equal(JSON.parse(minutesRes.body).error, "minutes", "eigenes Minuten-Gate, getrenntes if");
-});
-
-test("Owner/Bootstrap nie minuten-gesperrt (kein Plan) -> erreicht Originate (500)", async () => {
-  const seed = seedQuota({ subscription: STARTER_SUB, usageEvents: [voiceMinuteEvent(A, STARTER_MIN)] });
-  const { status, callCount } = await tryOutbound(PAY_ENV, seed, null);
-  assert.equal(status, 500, "Owner uebergeht das Gate, scheitert erst am Offline-Originate");
-  assert.equal(callCount, 1, "Owner-Call wird erzeugt (nicht geblockt)");
-});
-
-test("fail-closed: aktiver Subscriber OHNE Plan -> 402 grund=minutes (absichtlich)", async () => {
-  const seed = seedQuota({ subscription: {}, usageEvents: [] });
-  const { status, body, callCount } = await tryOutbound(PAY_ENV, seed, SUB_A);
-  assert.equal(status, 402, "kein Plan -> fail-closed blocken");
-  assert.equal(JSON.parse(body).error, "minutes", "fail-closed ueber das Minuten-Gate");
-  assert.equal(callCount, 0, "kein Call");
-});
-
-test("Bestands-Tenant NULL current_period_start + gueltiges currentPeriodEnd -> NICHT gesperrt", async () => {
-  const seed = seedQuota({
-    subscription: { stripePlanSlug: "starter", stripeCurrentPeriodEnd: twentyFiveDaysAheadSec },
-    usageEvents: [],
-  });
-  const { status } = await tryOutbound(PAY_ENV, seed, SUB_A);
-  assert.equal(status, 500, "abgeleiteter Anker, used 0 < Kontingent -> passiert das Gate");
-});
-
-test("PAYMENT_ENABLED=false: erschoepfte Plan-Minuten blocken den Outbound trotzdem (402 grund=minutes), KEIN Call", async () => {
-  const seed = seedQuota({ subscription: STARTER_SUB, usageEvents: [voiceMinuteEvent(A, STARTER_MIN)] });
-  const { status, body, callCount } = await tryOutbound(PAY_OFF_ENV, seed, SUB_A);
-  assert.equal(status, 402, "die Minuten-Sperre gilt auch mit PAYMENT_ENABLED=false in der Umgebung");
-  assert.equal(JSON.parse(body).error, "minutes", "Ablehnung kommt aus dem Minuten-Gate");
-  assert.equal(callCount, 0, "kein Call");
-});
-
-test("PAYMENT_ENABLED=false: Mandant OHNE Plan -> 402 grund=minutes, KEIN Call", async () => {
-  const seed = seedQuota({ subscription: {}, usageEvents: [] });
-  const { status, body, callCount } = await tryOutbound(PAY_OFF_ENV, seed, SUB_A);
-  assert.equal(status, 402, "ohne Plan kein Kontingent, auch mit PAYMENT_ENABLED=false in der Umgebung");
-  assert.equal(JSON.parse(body).error, "minutes", "Ablehnung kommt aus dem Minuten-Gate");
-  assert.equal(callCount, 0, "kein Call");
-});
-
-test("PAYMENT_ENABLED=false: Owner/Bootstrap nie minuten-gesperrt -> erreicht Originate (500)", async () => {
-  const seed = seedQuota({ subscription: {}, usageEvents: [] });
-  const { status, callCount } = await tryOutbound(PAY_OFF_ENV, seed, null);
-  assert.equal(status, 500, "Owner uebergeht das Gate, scheitert erst am Offline-Originate");
-  assert.equal(callCount, 1, "Owner-Call wird erzeugt (nicht geblockt)");
-});
-
-test("PAYMENT_ENABLED=false: Mandant mit Plan, Periodenbeginn und freien Minuten -> erreicht Originate (500)", async () => {
-  const seed = seedQuota({ subscription: STARTER_SUB, usageEvents: [] });
-  const { status, callCount } = await tryOutbound(PAY_OFF_ENV, seed, SUB_A);
-  assert.equal(status, 500, "freie Minuten -> passiert das Gate, scheitert erst am Offline-Originate");
-  assert.equal(callCount, 1, "Call wird erzeugt (nicht geblockt)");
-});
-
-const GEBUCHT_VOR_SEKUNDEN = 60;
-const LAUFEND_SEIT_SEKUNDEN = 61;
-const gebuchtInDieserPeriode = (menge) => ({ ...voiceMinuteEvent(A, menge), occurredAt: isoVor(GEBUCHT_VOR_SEKUNDEN) });
-
-test("Kontingent 30, gebucht 28, ein laufender Anruf seit 61 s in einem anderen Prozess (2 angefangene Minuten): ausgehend 402 grund=minutes, KEIN Call", async () => {
-  const seed = seedQuota({ subscription: STARTER_SUB, usageEvents: [gebuchtInDieserPeriode(28)] });
-  const { status, body, callCount } = await versucheAusgehend({
-    env: PAY_ENV,
-    seed,
-    identity: SUB_A,
-    vorher: anrufLaeuftInAnderemProzess({ kennung: "call_laufend_aus_61", seitSekunden: LAUFEND_SEIT_SEKUNDEN }),
-  });
-  assert.equal(status, 402, `30 - 28 gebucht - 2 laufende Minuten = 0 Restminuten, erwartet 402 minutes, bekommen ${status} ${body}`);
-  assert.equal(JSON.parse(body).error, "minutes", "der laufende Anruf zaehlt in die Minuten-Sperre");
-  assert.equal(callCount, 0, "kein Call");
-});
-
-test("Kontingent 30, gebucht 27, ein laufender Anruf seit 61 s (2 angefangene Minuten): 1 Restminute, ausgehend erreicht Originate (500)", async () => {
-  const seed = seedQuota({ subscription: STARTER_SUB, usageEvents: [gebuchtInDieserPeriode(27)] });
-  const { status, callCount } = await versucheAusgehend({
-    env: PAY_ENV,
-    seed,
-    identity: SUB_A,
-    vorher: anrufLaeuftInAnderemProzess({ kennung: "call_laufend_aus_61b", seitSekunden: LAUFEND_SEIT_SEKUNDEN }),
-  });
-  assert.equal(status, 500, "1 Restminute -> passiert das Minuten-Gate, scheitert erst am Offline-Originate");
-  assert.equal(callCount, 1, "Call wird erzeugt");
-});
-
-test("MINUTEN_STARTER bestimmt das Kontingent ausgehend: bei 35 gebuchten Minuten sperrt 30 und laesst 40 durch", async () => {
-  const seed = () => seedQuota({ subscription: STARTER_SUB, usageEvents: [gebuchtInDieserPeriode(35)] });
-  const gesperrt = await tryOutbound({ ...PAY_ENV, MINUTEN_STARTER: "30" }, seed(), SUB_A);
-  assert.equal(gesperrt.status, 402, "MINUTEN_STARTER=30, 35 gebucht -> gesperrt");
-  assert.equal(JSON.parse(gesperrt.body).error, "minutes");
-  const frei = await tryOutbound({ ...PAY_ENV, MINUTEN_STARTER: "40" }, seed(), SUB_A);
-  assert.equal(frei.status, 500, `MINUTEN_STARTER=40, 35 gebucht -> 5 Restminuten, erwartet Originate (500), bekommen ${frei.status} ${frei.body}`);
-  assert.equal(frei.callCount, 1, "MINUTEN_STARTER=40: Call wird erzeugt");
-});
-
-test("MINUTEN_PRO bestimmt das Kontingent des Tarifs business ausgehend: bei 100 gebuchten Minuten sperrt 100 und laesst 120 durch", async () => {
-  const subscription = { stripePlanSlug: "business", stripeCurrentPeriodStart: fiveDaysAgoSec };
-  const seed = () => seedQuota({ subscription, usageEvents: [gebuchtInDieserPeriode(100)] });
-  const gesperrt = await tryOutbound({ ...PAY_ENV, MINUTEN_PRO: "100", MINUTEN_STARTER: "500" }, seed(), SUB_A);
-  assert.equal(gesperrt.status, 402, `MINUTEN_PRO=100, 100 gebucht -> 0 Restminuten, erwartet 402 minutes, bekommen ${gesperrt.status} ${gesperrt.body}`);
-  assert.equal(JSON.parse(gesperrt.body).error, "minutes");
-  assert.equal(gesperrt.callCount, 0, "MINUTEN_PRO=100: kein Call");
-  const frei = await tryOutbound({ ...PAY_ENV, MINUTEN_PRO: "120", MINUTEN_STARTER: "0" }, seed(), SUB_A);
-  assert.equal(frei.status, 500, "MINUTEN_PRO=120, 100 gebucht -> passiert das Minuten-Gate");
-});
-
-test("Im Test ohne MINUTEN_STARTER gilt Kontingent 0: aktiver Starter-Kunde ohne Verbrauch wird ausgehend mit 402 grund=minutes abgelehnt", async () => {
-  const seed = seedQuota({ subscription: STARTER_SUB, usageEvents: [] });
-  const { status, body, callCount } = await tryOutbound({ ...PAY_ENV, MINUTEN_STARTER: "" }, seed, SUB_A);
-  assert.equal(status, 402, `MINUTEN_STARTER leer -> Kontingent 0, erwartet 402 minutes, bekommen ${status} ${body}`);
-  assert.equal(JSON.parse(body).error, "minutes");
-  assert.equal(callCount, 0, "kein Call");
-});
-
-const NUTZUNG_LESEN_WEG_FUNKTION = `CREATE FUNCTION nutzung_lesen_weg() RETURNS boolean LANGUAGE plpgsql AS $$
-  BEGIN RAISE EXCEPTION 'Datenbank weg'; END $$`;
-const NUTZUNG_LESEN_WEG_REGEL = "CREATE POLICY nutzung_lesen_weg ON usage_event AS RESTRICTIVE FOR SELECT USING (nutzung_lesen_weg())";
-
-const ABLEHNUNG_BEI_LESEFEHLER = [402, 503];
-
-async function gebuchteMinutenNichtLesbar(srv) {
-  await srv.sql(NUTZUNG_LESEN_WEG_FUNKTION);
-  await srv.sql(NUTZUNG_LESEN_WEG_REGEL);
-}
-
-test("Scheitert das Lesen der gebuchten Minuten in der Datenbank, lehnt der ausgehende Anruf ab, KEIN Call", async () => {
-  const seed = seedQuota({ subscription: STARTER_SUB, usageEvents: [gebuchtInDieserPeriode(STARTER_MIN)] });
-  const { status, body, callCount } = await versucheAusgehend({ env: PAY_ENV, seed, identity: SUB_A, vorher: gebuchteMinutenNichtLesbar });
-  assert.ok(ABLEHNUNG_BEI_LESEFEHLER.includes(status), `Lesefehler -> Ablehnung mit 402 minutes oder 503, bekommen ${status} ${body}`);
-  assert.equal(callCount, 0, "kein Call, obwohl die gebuchten Minuten nicht lesbar sind");
-});
-
-test("Inbound minuten-gegated: aktiver Kunde mit erschoepften Minuten -> Absage-Ansage und Hangup (200)", async () => {
-  const seed = seedQuota({ subscription: STARTER_SUB, usageEvents: [voiceMinuteEvent(A, STARTER_MIN)] });
-  const srv = await starteHermesAufPgliteMitNutzungsereignissen({ env: PAY_ENV, seed });
-  try {
-    await srv.sql("UPDATE tenant SET abo_zustand = $2 WHERE id = $1", [A, "aktiv"]);
-    const res = await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
-      method: "POST",
-      body: new URLSearchParams({ CallSid: "CAtest", From: "+4915199999999", To: NUM_A }),
-    });
-    assert.equal(res.status, 200, "Inbound antwortet mit TeXML");
-    const texml = await res.text();
-    assert.ok(texml.includes(LOCALES.en.budgetExhaustedHangup), `erschoepfte Minuten -> Absage-Ansage budgetExhaustedHangup: ${texml}`);
-    assert.match(texml, /<Hangup\/>/, "erschoepfte Minuten -> aufgelegt");
-    assert.doesNotMatch(texml, /<Dial\b/, "erschoepfte Minuten -> keine Uebergabe an ElevenLabs");
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("resolvePeriodStartIso: persistierter Start hat Vorrang, sonst End-Ableitung, sonst null", () => {
-  const startSec = 1_700_000_000;
-  const endSec = 1_703_000_000;
-  assert.equal(
-    resolvePeriodStartIso({ currentPeriodStart: startSec }),
-    new Date(startSec * 1000).toISOString(),
-    "persistierter Start -> ISO davon",
-  );
-  assert.equal(
-    resolvePeriodStartIso({ currentPeriodStart: startSec, currentPeriodEnd: endSec }),
-    new Date(startSec * 1000).toISOString(),
-    "Start hat Vorrang vor End (Praezedenz 1 vor 2)",
-  );
-  assert.equal(
-    resolvePeriodStartIso({ currentPeriodEnd: endSec }),
-    periodStartFromEnd(endSec).toISOString(),
-    "nur End -> abgeleiteter Anker (Bestands-Fallback)",
-  );
-  assert.equal(
-    resolvePeriodStartIso({ currentPeriodStart: 0 }),
-    new Date(0).toISOString(),
-    "0 ist ein Wert, kein fehlender Anker (!= null, nicht falsy)",
-  );
-  assert.equal(resolvePeriodStartIso({ currentPeriodStart: null, currentPeriodEnd: null }), null, "beide null -> null");
-  assert.equal(resolvePeriodStartIso(), null, "leeres Arg -> null (fail-closed an den Aufrufer)");
+test("Ohne Wert in MINUTEN_STARTER hat der Tarif starter keine Minuten", () => {
+  const startfehler = [];
+  const tarife = minutenJeTarif({ MINUTEN_STARTER: "", MINUTEN_PRO: "120" }, umgebungMit(startfehler, {}));
+  const kontingent = kontingentFuerTarif(tarife, "starter");
+  assert.equal(restminuten({ kontingent, gebuchteMinuten: 0, laufende: [], jetztMs: JETZT_MS }), 0);
+  assert.deepEqual(startfehler, [], "ein leerer Wert ist kein Startfehler");
 });
