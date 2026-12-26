@@ -61,13 +61,19 @@ async function vorhandeneAnrufe() {
   return kennungen;
 }
 
-async function eingang(sid) {
-  const antwort = await laufendesHermes().anfrage("/voice/incoming", {
+async function telnyxMeldet(pfad, felder) {
+  const antwort = await laufendesHermes().anfrage(pfad, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ CallSid: sid, From: ANRUFER, To: OWNER_TEST_NUMBER.e164 }).toString(),
+    body: new URLSearchParams(felder).toString(),
   });
   return { status: antwort.status, xml: await antwort.text() };
+}
+
+const eingang = (sid) => telnyxMeldet("/voice/incoming", { CallSid: sid, From: ANRUFER, To: OWNER_TEST_NUMBER.e164 });
+
+async function anrufEndet(sid) {
+  assert.equal((await telnyxMeldet("/voice/status", { CallSid: sid, CallStatus: "completed" })).status, HTTP_OK);
 }
 
 function halteAbfragen(t, passt) {
@@ -132,6 +138,7 @@ test("6759 K4: der Eingang antwortet erst, wenn die Anrufzeile steht, und eine n
   assert.equal(zeile?.status, "active");
   const neuGestartet = await instanzAuf(laufendesHermes().db, { prepareSchema: async () => {} });
   assert.equal((await neuGestartet.leseCall(zeile.id)).status, "active");
+  await anrufEndet(sid);
 });
 
 test("6759 F4: laesst sich der Anruf bei der Wiederholungs-Pruefung nicht binnen der Frist lesen, antwortet der Eingang 500 und nimmt die naechste Zustellung an", async (t) => {
