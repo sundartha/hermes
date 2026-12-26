@@ -1,3 +1,4 @@
+import { availableParallelism } from "node:os";
 import { env } from "node:process";
 
 import { antworteJson, HTTP_OK, HTTP_UNGUELTIG, jsonVon, weg } from "./hilfe.mjs";
@@ -32,6 +33,7 @@ export function liesEinstellungen() {
     ERSATZ_ADRESSE: leerAlsFehlend(env.ERSATZ_ADRESSE),
     ERSATZ_FEHLERQUOTE: leerAlsFehlend(env.ERSATZ_FEHLERQUOTE),
     ERSATZ_RUECKFRAGE_ANTEIL: leerAlsFehlend(env.ERSATZ_RUECKFRAGE_ANTEIL),
+    RENDER_CPU_COUNT: env.RENDER_CPU_COUNT,
     ELEVENLABS_AGENT_ID: env.ELEVENLABS_AGENT_ID,
     ELEVENLABS_INIT_WEBHOOK_TOKEN: env.ELEVENLABS_INIT_WEBHOOK_TOKEN,
     ELEVENLABS_TOOL_TOKEN: env.ELEVENLABS_TOOL_TOKEN,
@@ -54,8 +56,14 @@ const istGueltig = ([name, wert]) => REGELN.get(name)?.(wert) ?? false;
 export const einstellbareWerte = (werte) =>
   Object.fromEntries([...REGELN.keys()].map((name) => [name, werte[name]]));
 
+function wirksameCpuAnzahl(wert) {
+  const anzahl = Number(wert);
+  return Number.isFinite(anzahl) && anzahl > 0 ? anzahl : availableParallelism();
+}
+
 export function wirksameWerte(einstellungen) {
   return {
+    cpuAnzahl: wirksameCpuAnzahl(einstellungen.RENDER_CPU_COUNT),
     fehlerquote: zahl(einstellungen.ERSATZ_FEHLERQUOTE, STANDARD_FEHLERQUOTE),
     rueckfrageAnteil: zahl(einstellungen.ERSATZ_RUECKFRAGE_ANTEIL, STANDARD_RUECKFRAGE_ANTEIL),
     gespraechMs: zahl(einstellungen.ERSATZ_GESPRAECH_MS, STANDARD_GESPRAECH_MS),

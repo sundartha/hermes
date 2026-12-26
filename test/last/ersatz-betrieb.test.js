@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { availableParallelism } from "node:os";
 import test from "node:test";
 
 import { ERSATZ_ZUGANG_FALSCH } from "../gemeinsam/erfundene-geheimnisse.js";
@@ -16,6 +17,7 @@ const STATUS_PFAD = "/status";
 const AUFRUFE = 100;
 const STANDARD_FEHLERQUOTE = 2;
 const HALBE_FEHLERQUOTE = 50;
+const VOLL_AUSGELASTET_PROZENT = 100;
 const FEHLER_HALB_MINDESTENS = 30;
 const FEHLER_HALB_HOECHSTENS = 70;
 const TELNYX_WARTEZEIT_MS = 300;
@@ -84,6 +86,37 @@ test("ERSATZ-STATUS-3: GET /status nennt den wirksamen Rueckfrage-Anteil rueckfr
   assert.equal(mitStatus.rueckfrageAnteil, RUECKFRAGE_ANTEIL_PROZENT, `mit ERSATZ_RUECKFRAGE_ANTEIL=${RUECKFRAGE_ANTEIL_PROZENT} zeigt /status rueckfrageAnteil ${RUECKFRAGE_ANTEIL_PROZENT}, bekam ${JSON.stringify(mitStatus)}`);
   assert.ok(Number.isFinite(mitStatus.cpu), "die bisherigen Felder bleiben");
 });
+
+async function gemesseneCpu(ersatz) {
+  let zuletzt = await ersatz.status();
+  while (zuletzt.cpu === 0) {
+    await zweiRunden();
+    zuletzt = await ersatz.status();
+  }
+  return zuletzt.cpu;
+}
+
+test("ERSATZ-CPU-1: mit RENDER_CPU_COUNT=0.5 nennt GET /status cpuAnzahl 0.5, also die CPU, die Render dem Dienst wirklich gibt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ersatz = await starteErsatz(t, { RENDER_CPU_COUNT: "0.5" });
+  const status = await ersatz.status();
+  assert.equal(status.cpuAnzahl, 0.5, `mit RENDER_CPU_COUNT=0.5 zeigt /status cpuAnzahl 0.5, bekam ${JSON.stringify(status)}`);
+});
+
+test("ERSATZ-CPU-2: cpu ist der Anteil an der CPU aus RENDER_CPU_COUNT, ein Tausendstel Kern ist schon durch die Statusabfragen weit ueber 100 Prozent ausgelastet", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ersatz = await starteErsatz(t, { RENDER_CPU_COUNT: "0.001" });
+  const cpu = await gemesseneCpu(ersatz);
+  assert.ok(cpu > VOLL_AUSGELASTET_PROZENT, `gemessen am Tausendstel Kern liegt cpu ueber ${VOLL_AUSGELASTET_PROZENT}, bekam ${cpu}; ein kleiner Wert heisst, der Ersatz rechnet mit den Kernen des Rechners und meldet sich nie als ausgelastet`);
+});
+
+for (const [fall, wert] of [["fehlt", undefined], ["leer ist", ""], ["0 ist", "0"], ["negativ ist", "-1"], ["keine Zahl ist", "viele"]]) {
+  test(`ERSATZ-CPU-3: wenn RENDER_CPU_COUNT ${fall}, startet der Ersatz und rechnet cpu mit den Kernen des Rechners`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const ersatz = await starteErsatz(t, { RENDER_CPU_COUNT: wert });
+    const status = await ersatz.status();
+    assert.equal(status.cpuAnzahl, availableParallelism(), `/status zeigt als cpuAnzahl die Kerne des Rechners, bekam ${JSON.stringify(status)}`);
+    const cpu = await gemesseneCpu(ersatz);
+    assert.ok(Number.isFinite(cpu) && cpu > 0 && cpu <= VOLL_AUSGELASTET_PROZENT, `cpu bleibt ein Anteil zwischen 0 und ${VOLL_AUSGELASTET_PROZENT} Prozent, bekam ${cpu}`);
+  });
+}
 
 async function offeneAnfragenBis(ersatz, erwartet) {
   let zuletzt = await ersatz.status();

@@ -15,6 +15,9 @@ const LOGIN_BREMSE_RETRY_AFTER_S = 5;
 
 const STRIPE_SKRIPTE = "https://js.stripe.com https://*.js.stripe.com";
 
+const ELEVENLABS_GESPRAECH =
+  "https://api.elevenlabs.io https://livekit.rtc.elevenlabs.io wss://livekit.rtc.elevenlabs.io";
+
 const CSP = [
   "default-src 'self'",
   `script-src 'self' ${STRIPE_SKRIPTE}`,
@@ -22,7 +25,7 @@ const CSP = [
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com",
   "img-src 'self' data:",
-  "connect-src 'self' https://api.stripe.com",
+  `connect-src 'self' https://api.stripe.com ${ELEVENLABS_GESPRAECH}`,
   "frame-ancestors 'none'",
 ].join("; ");
 
