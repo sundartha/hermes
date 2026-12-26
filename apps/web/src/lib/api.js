@@ -146,7 +146,6 @@ export const NUMBER_STATUS = Object.freeze({
   ACTIVE: "active",
   PROVISIONING: "provisioning",
   FAILED: "failed",
-  BLOCKED: "blocked",
   NONE: "none",
 });
 
@@ -179,7 +178,6 @@ export function numberPlaceholderText(data) {
   if (numberStatusText) return numberStatusText;
   if (isNumberProvisioning(data)) return t("dashNumSettingUp");
   if (numberStatus === NUMBER_STATUS.FAILED) return t("dashNumFailed");
-  if (numberStatus === NUMBER_STATUS.BLOCKED) return t("dashNumBlocked");
   return t("dashNumNone");
 }
 
