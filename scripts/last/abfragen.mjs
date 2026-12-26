@@ -144,6 +144,10 @@ function zaehleZusammen(zeilen) {
   return [...jeText.values()].sort((erste, zweite) => zweite.gesamt - erste.gesamt);
 }
 
+export function geschwaerztUndSummiert(zeilen) {
+  return zaehleZusammen(zeilen.map(({ query, ...zahlen }) => ({ text: anzeigeText(query), ...zahlen })));
+}
+
 export function zelle(text) {
   const zeile = text.replace(/\s+/g, " ").replaceAll("`", "'");
   const gekuerzt = zeile.length > HOECHSTENS_ZEICHEN ? `${zeile.slice(0, HOECHSTENS_ZEICHEN)}…` : zeile;
@@ -199,10 +203,7 @@ function zuruecksetzen(kontext) {
 }
 
 function gemesseneAbfragen(kontext) {
-  return mitAbfrageDatenbank(kontext, async (datenbank) => {
-    const zeilen = await frageOhneTreibertext(datenbank, LESEN_SQL);
-    return zaehleZusammen(zeilen.map(({ query, ...zahlen }) => ({ text: anzeigeText(query), ...zahlen })));
-  });
+  return mitAbfrageDatenbank(kontext, async (datenbank) => geschwaerztUndSummiert(await frageOhneTreibertext(datenbank, LESEN_SQL)));
 }
 
 const teilDatei = (teil) => `${ABLAGE}/teil-${teil}.json`;

@@ -93,6 +93,8 @@ Außer in der Art `grenzen` zählt der Staging-Lastlauf vor der Last den Bestand
 
 Die Einstellungen von Hermes und vom Ersatz stehen in `scripts/last/nachbau-einstellungen.mjs`, alle Schlüssel sind erfunden. Der Exit-Code sagt nur, ob gemessen wurde, nicht ob das Ergebnis gut ist.
 
+Das Ergebnis nennt neben den Zahlen des Lasttreibers je Anruf die CPU-Zeit von Hermes und Postgres sowie Zahl und Zeit der Datenbankanweisungen von Hermes (`jeAnruf`, ohne Anruf `null`), dazu den höchsten Arbeitsspeicher von Hermes (`serverSpeicherHoechstMb`) und die zehn Anweisungen mit der größten Gesamtzeit ohne Werte (`abfragen`). Alles gilt nur für diese Last (`scripts/last/nachbau-messung.mjs`).
+
 Strg+C oder SIGTERM bricht ab und räumt auf (Exit-Code 130 oder 143, keine Ergebnisdatei). Startet ein Teil nicht oder fällt er während der Last aus, nennt die Meldung ihn mit seinen letzten Protokollzeilen. Die Arten `stress`, `grenzen` und `ausfall` brauchen Staging, der Nachbau lehnt sie ab.
 
 Nur in einem vertrauenswürdigen Netz starten: Hermes und der Ersatz-Server sind während des Laufs aus dem Netz des Rechners erreichbar.
