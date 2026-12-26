@@ -1,5 +1,5 @@
 import { ersterEngpass, gerissenerStau, GRENZEN, STAU_SCHLUESSEL } from "./engpass.mjs";
-import { fensterSeit, leseEndwertWennGemeldet, leseHoechstwert, leseHoechstwertWennGemeldet } from "./metrik.mjs";
+import { EVENTLOOP_METRIK, fensterSeit, leseEndwertWennGemeldet, leseHoechstwert, leseHoechstwertWennGemeldet } from "./metrik.mjs";
 import { bewerteLauf } from "./schwellen.mjs";
 
 const STUFE_KLEIN = 5;
@@ -10,7 +10,7 @@ const STUFE_ENDE = 100;
 const GROSSE_STUFEN = Array.from({ length: (STUFE_ENDE - STUFE_START) / STUFE_SCHRITT + 1 }, (leer, nummer) => STUFE_START + nummer * STUFE_SCHRITT);
 const STUFEN = Object.freeze([STUFE_KLEIN, STUFE_ZWEITE, ...GROSSE_STUFEN]);
 const METRIKEN = Object.freeze([
-  ["eventloopP99Ms", "hermes_eventloop_delay_p99_milliseconds"],
+  ["eventloopP99Ms", EVENTLOOP_METRIK],
   ["dbPoolWartend", "hermes_db_pool_waiting"],
   ["warteschlangeAlterS", "hermes_queue_oldest_age_seconds"],
 ]);

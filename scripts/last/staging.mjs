@@ -2,139 +2,49 @@ import { appendFileSync, writeFileSync } from "node:fs";
 import { env } from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { anrufProfil, ART_STRESS, ERSATZ_WERTE_LASTLAUF, INSTANZEN_MINDESTENS, waehleArt, wechselPlan } from "./arten.mjs";
+import { ECHTE_UHR } from "../../tools/deploy-weg/takt.mjs";
+import { setzeAbfragenZurueck } from "./abfragen.mjs";
+import { anrufProfil, ART_STRESS, ERSATZ_WERTE_LASTLAUF, waehleArt, wechselPlan } from "./arten.mjs";
 import { bewerteAusfall } from "./ausfall.mjs";
 import { mitDatenbank, oeffneBestandDatenbank } from "./bestand-datenbank.mjs";
-import { bewerteGrenzen, leseFristenMesswerte, pruefeGrenzwerte } from "./grenzen.mjs";
+import { bewerteGrenzen, leseFristenMesswerte } from "./grenzen.mjs";
 import { bestandAnzahl } from "./kundenwahl.mjs";
 import { laufeMitDateien } from "./lauf.mjs";
 import { bewerteLauf } from "./schwellen.mjs";
 import { fensterSeit } from "./metrik.mjs";
 import { fasseZusammen, laufeStufen } from "./stress.mjs";
-import { leseRenderZugang, mitInstanzwechseln, pruefeRenderDienst } from "./wechsel.mjs";
+import { hole, leseErsatzUrsprung, leseZugaenge, mitDatenbankAbhilfe, pruefeVoraussetzungen, sendeErsatzWerte } from "./vorab.mjs";
+import { leseRenderZugang, mitInstanzwechseln } from "./wechsel.mjs";
 import { abbruch, fuehreAusWennErlaubt, STAGING_ADRESSE } from "./ziel.mjs";
 
 const UMGEBUNG_STAGING = "staging";
-const ANRUFE_KOPF = "x-hermes-anrufe";
-const OHNE_ECHTE_TELEFONIE = "attrappe";
-const ABFRAGE_FRIST_MS = 10_000;
 const HTTP_OK = 200;
-const HTTP_WEITERLEITUNG_AB = 300;
-const HTTP_WEITERLEITUNG_BIS = 400;
-const HTTP_NICHT_UMGESETZT = 501;
 const EXIT_ROT = 1;
 const ARGUMENTE_AB = 2;
-const LOGIN_PFAD = "/auth/login";
 const ERSATZ_STATUS_PFAD = "/status";
-const ERSATZ_EINSTELLUNGEN_PFAD = "/ersatz/einstellungen";
 const KURZLAUF_STUFE = 0;
 const CPU_TAKT_MS = 10_000;
 const CPU_FRIST_MS = 5000;
-const INSTANZ_ABFRAGEN = 20;
-const GEHEIMNISSE = Object.freeze({
-  statusToken: "STAGING_STATUS_TOKEN",
-  ersatzZugang: "STAGING_ERSATZ_ZUGANG",
-  ersatzAdresse: "STAGING_ERSATZ_ADRESSE",
-  commit: "GITHUB_SHA",
-});
-const GEHEIMNISSE_METRIK = Object.freeze({ metrikUrl: "STAGING_METRIK_URL", metrikToken: "STAGING_METRIK_TOKEN" });
-const GEHEIMNISSE_BESTAND = Object.freeze({ datenbank: "STAGING_DATENBANK_URL" });
 const KURVE_STANDARD = "kapazitaetskurve.json";
-
-function leseGeheimnisse(umgebung, art) {
-  const { grenzen } = anrufProfil(art);
-  const benoetigt = {
-    ...GEHEIMNISSE,
-    ...((art === ART_STRESS || grenzen) && GEHEIMNISSE_METRIK),
-    ...(!grenzen && GEHEIMNISSE_BESTAND),
-  };
-  return Object.fromEntries(
-    Object.entries(benoetigt).map(([schluessel, name]) => {
-      const wert = (umgebung[name] ?? "").trim();
-      if (wert === "") abbruch(`${name}_fehlt`);
-      return [schluessel, wert];
-    }),
-  );
-}
-
-export function leseErsatzUrsprung(adresse) {
-  const ziel = URL.canParse(adresse) ? new URL(adresse) : undefined;
-  if (ziel === undefined || ziel.protocol !== "https:" || ziel.username !== "" || ziel.password !== "") abbruch("ersatz_adresse_unerlaubt");
-  return ziel.origin;
-}
-
-async function hole(abfrage, url, { methode = "GET", kopf = {}, koerper, umleitung = "error", grund = "staging_nicht_erreichbar" } = {}) {
-  try {
-    return await abfrage(url, { method: methode, headers: kopf, body: koerper, redirect: umleitung, signal: AbortSignal.timeout(ABFRAGE_FRIST_MS) });
-  } catch {
-    return abbruch(grund);
-  }
-}
-
-export async function pruefeStand({ abfrage, basis, commit }) {
-  const antwort = await hole(abfrage, `${basis}/healthz`);
-  const koerper = antwort.status === HTTP_OK ? await antwort.json().catch(() => ({})) : {};
-  if (koerper.commit !== commit) abbruch("stand_unerwartet");
-}
-
-export async function pruefeTelefonie({ abfrage, basis, statusToken }) {
-  const antwort = await hole(abfrage, `${basis}/intern/status`, { kopf: { authorization: `Bearer ${statusToken}` } });
-  if (antwort.headers.get(ANRUFE_KOPF) !== OHNE_ECHTE_TELEFONIE) abbruch("anrufe_nicht_belegt_ohne_echte_telefonie");
-  return antwort;
-}
-
-async function leseStatus(statusAntwort, { grenzen }) {
-  if (!grenzen) return undefined;
-  try {
-    return await statusAntwort.json();
-  } catch {
-    return abbruch("statusroute_nicht_lesbar");
-  }
-}
-
-async function pruefeZweiInstanzen({ abfrage, basis }) {
-  const gesehen = new Set();
-  for (let nummer = 0; nummer < INSTANZ_ABFRAGEN && gesehen.size < INSTANZEN_MINDESTENS; nummer += 1) {
-    const antwort = await hole(abfrage, `${basis}/healthz`);
-    const instanz = antwort.status === HTTP_OK ? (await antwort.json().catch(() => undefined))?.instanz : undefined;
-    if (instanz) gesehen.add(instanz);
-  }
-  if (gesehen.size < INSTANZEN_MINDESTENS) abbruch("zweite_instanz_fehlt");
-}
-
-async function pruefeGrenzVoraussetzungen({ abfrage, basis, status }) {
-  const grenzwerte = pruefeGrenzwerte(status?.grenzen);
-  await pruefeZweiInstanzen({ abfrage, basis });
-  return grenzwerte;
-}
-
-async function setzeErsatzWerte({ abfrage, ersatz, zugang, werte }) {
-  const antwort = await hole(abfrage, `${ersatz}${ERSATZ_EINSTELLUNGEN_PFAD}`, {
-    methode: "POST",
-    kopf: { authorization: `Bearer ${zugang}`, "content-type": "application/json" },
-    koerper: JSON.stringify(werte),
-    grund: "ersatz_nicht_erreichbar",
-  });
-  if (antwort.status === HTTP_NICHT_UMGESETZT) {
-    abbruch("ersatz_veraltet: Der Ersatz-Server kennt das Setzen der Einstellungen nicht und muss auf den Stand des Laufs ausgeliefert werden");
-  }
-  if (antwort.status !== HTTP_OK) abbruch(`ersatz_einstellungen_nicht_bestaetigt: Das Setzen endete mit HTTP ${antwort.status}`);
-}
+const ABFRAGEN_BEREIT = "abfragen=zurueckgesetzt\n";
 
 async function leseErsatzStatus({ abfrage, ersatz }) {
-  const antwort = await hole(abfrage, `${ersatz}${ERSATZ_STATUS_PFAD}`, { grund: "ersatz_nicht_erreichbar" });
+  const antwort = await hole(abfrage, `${ersatz}${ERSATZ_STATUS_PFAD}`, { dienst: "ersatz" });
   const koerper = antwort.status === HTTP_OK ? await antwort.json().catch(() => undefined) : undefined;
-  if (koerper === undefined || koerper === null || typeof koerper !== "object") abbruch("ersatz_nicht_erreichbar");
+  if (koerper === undefined || koerper === null || typeof koerper !== "object") {
+    abbruch("ersatz_nicht_erreichbar", `Der Ersatz-Server nennt unter ${ERSATZ_STATUS_PFAD} keinen lesbaren Stand (HTTP ${antwort.status}).`);
+  }
   return koerper;
 }
 
 export async function stelleErsatzEin({ abfrage, ersatz, zugang, werte }) {
-  await setzeErsatzWerte({ abfrage, ersatz, zugang, werte });
+  const gesetzt = await sendeErsatzWerte({ abfrage, ersatz, zugang, werte });
+  if (gesetzt !== HTTP_OK) abbruch("ersatz_einstellungen_nicht_bestaetigt", `Das Setzen endete mit HTTP ${gesetzt}`);
   const status = await leseErsatzStatus({ abfrage, ersatz });
   const abweichungen = Object.entries(werte)
     .filter(([name, soll]) => status[name] !== soll)
     .map(([name, soll]) => `${name} soll ${soll}, ist ${JSON.stringify(status[name]) ?? "nicht gemeldet"}`);
-  if (abweichungen.length > 0) abbruch(`ersatz_einstellungen_nicht_bestaetigt: ${abweichungen.join("; ")}`);
+  if (abweichungen.length > 0) abbruch("ersatz_einstellungen_nicht_bestaetigt", abweichungen.join("; "));
 }
 
 async function leseErsatzCpu({ abfrage, ersatz }) {
@@ -167,16 +77,6 @@ function mitErsatzCpu({ abfrage, ersatz, fuehreAus }) {
   };
 }
 
-function zeigtAufUrsprung(antwort, basis, ursprung) {
-  const ziel = antwort.status >= HTTP_WEITERLEITUNG_AB && antwort.status < HTTP_WEITERLEITUNG_BIS ? antwort.headers.get("location") : null;
-  return ziel !== null && URL.canParse(ziel, basis) && new URL(ziel, basis).origin === ursprung;
-}
-
-export async function pruefeLoginAmErsatz({ abfrage, basis, ersatz }) {
-  const antwort = await hole(abfrage, `${basis}${LOGIN_PFAD}`, { umleitung: "manual" });
-  if (!zeigtAufUrsprung(antwort, basis, ersatz)) abbruch("ersatz_nicht_angebunden");
-}
-
 export function baueKonfiguration({ basis, werte, art, ersatz }) {
   return { art, kundenweg: true, ziele: [basis], ersatz, ersatzZugang: werte.ersatzZugang, ...anrufProfil(art) };
 }
@@ -195,26 +95,27 @@ export async function fuehreStagingLastlaufAus({
   fuehreAus = laufeMitDateien,
   jetztMs = Date.now,
   adresse = STAGING_ADRESSE,
-  uhr,
+  uhr = ECHTE_UHR,
 } = {}) {
   const art = waehleArt(umgebung.ART);
-  const werte = leseGeheimnisse(umgebung, art);
+  const werte = leseZugaenge(umgebung);
   const ersatz = leseErsatzUrsprung(werte.ersatzAdresse);
+  const zugangRender = leseRenderZugang(umgebung, werte.renderSchluessel);
   const plan = wechselPlan(art);
-  const zugangRender = plan === undefined ? undefined : leseRenderZugang(umgebung);
+  const zugang = { abfrage, adresse: werte.metrikUrl, token: werte.metrikToken };
+  const datenbank = { oeffneDatenbank, adresse: werte.datenbank, warte: uhr.warten };
   return fuehreAusWennErlaubt(adresse, UMGEBUNG_STAGING, async (basis) => {
-    await pruefeStand({ abfrage, basis, commit: werte.commit });
-    const statusAntwort = await pruefeTelefonie({ abfrage, basis, statusToken: werte.statusToken });
-    const status = await leseStatus(statusAntwort, anrufProfil(art));
+    const { grenzwerte, render } = await pruefeVoraussetzungen({ art, werte, abfrage, basis, ersatz, metrik: zugang, zugangRender, datenbank });
     await stelleErsatzEin({ abfrage, ersatz, zugang: werte.ersatzZugang, werte: ERSATZ_WERTE_LASTLAUF });
-    await pruefeLoginAmErsatz({ abfrage, basis, ersatz });
     const profil = baueKonfiguration({ basis, werte, art, ersatz });
-    const grenzwerte = profil.grenzen ? await pruefeGrenzVoraussetzungen({ abfrage, basis, status }) : undefined;
-    const render = plan === undefined ? undefined : await pruefeRenderDienst(zugangRender);
-    const bestandskunden = profil.grenzen ? undefined : await waehleBestandskunden({ oeffneDatenbank, adresse: werte.datenbank, jetztMs });
+    const bestandskunden = await mitDatenbankAbhilfe(async () => {
+      const gewaehlt = profil.grenzen ? undefined : await waehleBestandskunden({ oeffneDatenbank, adresse: werte.datenbank, jetztMs });
+      await setzeAbfragenZurueck(datenbank);
+      return gewaehlt;
+    });
+    if (umgebung.GITHUB_OUTPUT) appendFileSync(umgebung.GITHUB_OUTPUT, ABFRAGEN_BEREIT);
     const konfiguration = { ...profil, bestandskunden };
     const messeAus = mitErsatzCpu({ abfrage, ersatz, fuehreAus });
-    const zugang = { abfrage, adresse: werte.metrikUrl, token: werte.metrikToken };
     if (art === ART_STRESS) {
       return laufeStufen({ fuehreAus: messeAus, k6Befehl, konfiguration, jetztMs, zugang });
     }
