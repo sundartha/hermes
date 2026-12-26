@@ -10,12 +10,13 @@ import { nurFertigImZiel, schreibeBestandAbbild } from "./bestand-abbild.mjs";
 import { zaehleBestand } from "./bestand-datenbank.mjs";
 import { sollAnrufe, STUFEN, teileVon } from "./bestand-stufen.mjs";
 import { laufeMitDateien } from "./lauf.mjs";
-import { legeAbbildAb, mitAufbau, pruefeObAllesLaeuft, starteAlsProgramm } from "./nachbau.mjs";
+import { legeAbbildAb, leseSekunden, mitAufbau, pruefeObAllesLaeuft, starteAlsProgramm } from "./nachbau.mjs";
 import { stelleErsatzEin } from "./staging.mjs";
 
 const WURZEL = fileURLToPath(new URL("../..", import.meta.url));
 const STUFE_IN_EINEM_TEIL = "S1";
 const NUR_AUSGEHEND = Object.freeze({ eingehendProzent: 0 });
+const NACHARBEIT_FRIST = "nacharbeit-frist-s";
 const NACHARBEIT_FRIST_S = 720;
 const NACHARBEIT_TAKT_MS = 5000;
 const MS_JE_SEKUNDE = 1000;
@@ -78,21 +79,15 @@ async function fuelleOrdner(ordner, aufbau, { stufe, k6Befehl, fristS, signal })
   });
 }
 
-function leseFrist(angabe) {
-  const sekunden = Number(angabe);
-  if (!Number.isSafeInteger(sekunden) || sekunden <= 0) throw new Error(`--nacharbeit-frist-s braucht eine ganze Zahl über 0, nicht „${angabe}“`);
-  return sekunden;
-}
-
 function leseArgumente(argumente) {
   const text = { type: "string" };
-  const options = { stufe: text, ziel: text, "nacharbeit-frist-s": { ...text, default: String(NACHARBEIT_FRIST_S) } };
+  const options = { stufe: text, ziel: text, [NACHARBEIT_FRIST]: { ...text, default: String(NACHARBEIT_FRIST_S) } };
   const { values, positionals } = parseArgs({ args: argumente, options, allowPositionals: true });
   for (const name of ["stufe", "ziel"]) {
     if (!values[name]) throw new Error(`--${name} fehlt. ${AUFRUF}`);
   }
   if (values.stufe !== STUFE_IN_EINEM_TEIL) throw new Error(`Im Nachbau entsteht nur der Bestand ${STUFE_IN_EINEM_TEIL}, „${values.stufe}“ gibt es dort nicht`);
-  return { stufe: values.stufe, ziel: values.ziel, fristS: leseFrist(values["nacharbeit-frist-s"]), k6Befehl: positionals.length > 0 ? positionals : ["k6"] };
+  return { stufe: values.stufe, ziel: values.ziel, fristS: leseSekunden(NACHARBEIT_FRIST, values[NACHARBEIT_FRIST]), k6Befehl: positionals.length > 0 ? positionals : ["k6"] };
 }
 
 function melde(zeile) {
