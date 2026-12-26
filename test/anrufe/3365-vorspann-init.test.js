@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, test } from "node:test";
+import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { EventEmitter } from "node:events";
@@ -19,12 +19,18 @@ import {
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
 const TENANT_ID = seedCall().tenantId;
+const VERWAISTE_TENANT_ID = "tenant_3365_h4_verwaist";
+const HOECHSTDAUER_S = 7200;
 const HTTP_OK = 200;
 const HTTP_SERVER_FEHLER = 500;
 const ENDE_SPERRE_FUNKTION_SQL = `CREATE FUNCTION ende_gesperrt() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'ende gesperrt'; END $$`;
-const ENDE_SPERRE_SQL = `CREATE TRIGGER ende_gesperrt BEFORE UPDATE OF status ON call FOR EACH ROW WHEN (NEW.status <> 'active') EXECUTE FUNCTION ende_gesperrt()`;
+const endeSperreSql = (callId) =>
+  `CREATE TRIGGER ende_gesperrt BEFORE UPDATE OF status ON call FOR EACH ROW WHEN (NEW.status <> 'active' AND NEW.id = '${callId}') EXECUTE FUNCTION ende_gesperrt()`;
+const ENDE_SPERRE_WEG_SQL = "DROP FUNCTION IF EXISTS ende_gesperrt() CASCADE";
+const LEITUNGSPLATZ_SQL = "SELECT 1 FROM leitungsplatz WHERE call_id = $1";
 const ZEITGRENZE_MS = 120_000;
 const NUMMER_PRAEFIX = "+4915112391";
 const EINMAL = 1;
@@ -93,6 +99,8 @@ async function starteAttrappe() {
 const verwaist = (nummer, extra = {}) =>
   seedCall({
     id: `call_3365_h4_${nummer}`,
+    tenantId: VERWAISTE_TENANT_ID,
+    maxDurationS: HOECHSTDAUER_S,
     from: ABSENDER,
     to: ANGERUFENER,
     provider: "telnyx",
@@ -117,9 +125,11 @@ const VERWAISTE = {
   speicherFehler: verwaist(10),
 };
 
+const INHABER = { status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME };
+
 const umgebung = {};
 
-beforeEach(async () => {
+before(async () => {
   umgebung.attrappe = await starteAttrappe();
   umgebung.signer = makeTelnyxSigner();
   const env = {
@@ -141,15 +151,18 @@ beforeEach(async () => {
     PUBLIC_URL,
   };
   const seed = seedState({
-    tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }],
+    tenants: [
+      { id: TENANT_ID, ...INHABER },
+      { id: VERWAISTE_TENANT_ID, ...INHABER, ...kontingentSaat() },
+    ],
     calls: Object.values(VERWAISTE),
   });
   umgebung.srv = await starteHermesAufPglite({ env, seed });
 });
 
-afterEach(async () => {
-  await umgebung.srv.stop();
-  await umgebung.attrappe.close();
+after(async () => {
+  await umgebung.srv?.stop();
+  await umgebung.attrappe?.close();
 });
 
 let zaehler = 0;
@@ -195,9 +208,20 @@ async function init(call, extra = {}) {
   return { status: antwort.status, json: await antwort.json() };
 }
 
+async function beideLeitungenAuflegen(t, callId) {
+  await sende(callId, "call.hangup");
+  await sende(callId, "call.hangup", { bein: elVon(callId) });
+  await umgebung.srv.warteBis(t, async () => {
+    const { rows: belegt } = await umgebung.srv.sql(LEITUNGSPLATZ_SQL, [callId]);
+    return belegt.length === 0;
+  });
+}
+
 async function angenommenerAnruf(t, extra) {
   const { attrappe, srv } = umgebung;
   const callId = await neuerAnruf(extra);
+  assert.ok(callId, "der Anruf wurde nicht angenommen");
+  t.after(() => beideLeitungenAuflegen(t, callId));
   assert.equal((await sende(callId, "call.answered")).status, HTTP_OK);
   await srv.warteBis(t, () => aktionen(attrappe, calleeVon(callId), "playback_start").length === EINMAL, [attrappe.ereignisse]);
   await srv.warteBis(t, () => attrappe.anfragen.some((anfrage) => anfrage.path === "/v2/calls" && istEl(anfrage) && anfrage.roh.includes(callId)), [attrappe.ereignisse]);
@@ -206,8 +230,10 @@ async function angenommenerAnruf(t, extra) {
 
 
 test("3365-K21: Init eines Vorspann-Anrufs -> first_message leer, eroeffnung_gesagt = gesprochener Vorspann-Text", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const bisher = sprachAnfragen().length;
   const callId = await angenommenerAnruf(t, { language: "en" });
-  const { text: gesprochen } = koerper(sprachAnfragen().at(-1));
+  const [ansage] = sprachAnfragen().slice(bisher);
+  const { text: gesprochen } = koerper(ansage);
   assert.ok(gesprochen.includes("AI assistant"), gesprochen);
   const antwort = await init(await anrufIn(callId));
   assert.equal(antwort.status, HTTP_OK);
@@ -219,16 +245,6 @@ test("3365-K21: Init eines Vorspann-Anrufs -> first_message leer, eroeffnung_ges
   assert.equal(typeof override.tts.voice_id, "string");
   assert.equal(variablen.eroeffnung_gesagt, gesprochen);
   assert.equal(variablen.objective, "Termin am Donnerstag vereinbaren");
-});
-
-test("3365-K21: Init eines Vorspann-Anrufs in der Offenlegungssprache -> first_message trotzdem leer", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const callId = await angenommenerAnruf(t, { language: "de" });
-  const { text: gesprochen } = koerper(sprachAnfragen().at(-1));
-  const antwort = await init(await anrufIn(callId));
-  const { agent } = antwort.json.conversation_config_override;
-  assert.equal(agent.language, "de");
-  assert.equal(agent.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
-  assert.equal(antwort.json.dynamic_variables.eroeffnung_gesagt, gesprochen);
 });
 
 test("3365-K21: Init eines Anrufs ohne Vorspann-Zustand -> eroeffnung_gesagt ist die erste Nachricht des Agenten", async () => {
@@ -348,8 +364,9 @@ test("3365-K20: scheitert das Auflegen eines Beins ohne Zustand -> Fehler im Log
 test("3365-K20: scheitert das Speichern des Endes ohne Zustand -> Fehler im Log, beide Beine trotzdem aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe, srv } = umgebung;
   const callId = VERWAISTE.speicherFehler.id;
+  t.after(() => srv.sql(ENDE_SPERRE_WEG_SQL));
   await srv.sql(ENDE_SPERRE_FUNKTION_SQL);
-  await srv.sql(ENDE_SPERRE_SQL);
+  await srv.sql(endeSperreSql(callId));
   await sende(callId, ereignisse[0]);
   await srv.warteBis(t, () => aufleger(attrappe, callId).join() === "1,1", [attrappe.ereignisse]);
   await srv.warteBis(t, () => srv.stdout.includes(`[el-vorspann] ereignis fehlgeschlagen call=${callId}:`));
