@@ -9,6 +9,7 @@ import { laufeMitDateien } from "../../scripts/last/lauf.mjs";
 import { fuehreStagingLastlaufAus } from "../../scripts/last/staging.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
+import { DATENBANK_ADRESSE, gestellterBestand } from "./bestand-welt.js";
 import { baueWelt, COMMIT, UMGEBUNG as UMGEBUNG_AUSFALL } from "./render-neustart-welt.js";
 
 const K6_ATTRAPPE = fileURLToPath(new URL("./k6-attrappe-kundenweg.mjs", import.meta.url));
@@ -47,6 +48,7 @@ const UMGEBUNG = Object.freeze({
   STAGING_STATUS_TOKEN: STATUS_TOKEN,
   STAGING_ERSATZ_ZUGANG: ERSATZ_ZUGANG_TESTWERT,
   STAGING_ERSATZ_ADRESSE: ERSATZ,
+  STAGING_DATENBANK_URL: DATENBANK_ADRESSE,
   STAGING_METRIK_URL: "https://metriken.example.invalid",
   STAGING_METRIK_TOKEN: "metrik-token-nur-im-test",
   GITHUB_SHA: COMMIT,
@@ -333,7 +335,7 @@ for (const [name, antworten, optionen, grund] of ABBRUECHE) {
   test(`SG-30 Lastlauf ausfall: startet k6 nicht, wenn ${name}`, async (t) => {
     const k6 = [];
     const fuehreAus = async (...argumente) => void k6.push(argumente);
-    await assert.rejects(fuehreStagingLastlaufAus({ umgebung: { ...UMGEBUNG, ART: "ausfall" }, abfrage: baueWelt(t, { commit: antworten.commit, sonst: baueAbfrage(antworten) }).abfrage, fuehreAus, ...optionen }), grund);
+    await assert.rejects(fuehreStagingLastlaufAus({ umgebung: { ...UMGEBUNG, ART: "ausfall" }, abfrage: baueWelt(t, { commit: antworten.commit, sonst: baueAbfrage(antworten) }).abfrage, oeffneDatenbank: gestellterBestand(), fuehreAus, ...optionen }), grund);
     assert.deepEqual(k6, []);
   });
 }

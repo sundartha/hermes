@@ -9,6 +9,7 @@ import { fuehreStagingLastlaufAus } from "../../scripts/last/staging.mjs";
 import { baueWebhooks, signerAusPem } from "../../scripts/last/webhooks.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
+import { DATENBANK_ADRESSE, gestellterBestand } from "./bestand-welt.js";
 
 const STAGING = readFileSync(new URL("../../.github/workflows/staging.yml", import.meta.url), "utf8");
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
@@ -26,6 +27,7 @@ const UMGEBUNG = Object.freeze({
   STAGING_STATUS_TOKEN: STATUS_TOKEN,
   STAGING_ERSATZ_ZUGANG: ERSATZ_ZUGANG_TESTWERT,
   STAGING_ERSATZ_ADRESSE: ERSATZ,
+  STAGING_DATENBANK_URL: DATENBANK_ADRESSE,
   GITHUB_SHA: COMMIT,
 });
 const GRUEN = {
@@ -78,7 +80,7 @@ function aufbau({ commit = COMMIT, anrufe = "attrappe", statusHttp = HTTP_OK, er
     stand.k6.push({ befehl, konfiguration });
     return ergebnis;
   };
-  return { stand, optionen: { umgebung: UMGEBUNG, abfrage, fuehreAus, k6Befehl: ["k6"], jetztMs: () => JETZT_MS } };
+  return { stand, optionen: { umgebung: UMGEBUNG, abfrage, oeffneDatenbank: gestellterBestand(), fuehreAus, k6Befehl: ["k6"], jetztMs: () => JETZT_MS } };
 }
 
 async function laufeOhneAbbruch(optionen) {

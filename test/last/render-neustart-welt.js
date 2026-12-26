@@ -1,6 +1,7 @@
 import { fuehreStagingLastlaufAus } from "../../scripts/last/staging.mjs";
 import { STAGING_ADRESSE, STAGING_DIENST } from "../../scripts/last/ziel.mjs";
 import { ERSATZ_ZUGANG_TESTWERT, RENDER_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { DATENBANK_ADRESSE, gestellterBestand } from "./bestand-welt.js";
 
 export const COMMIT = "0123456789abcdef0123456789abcdef01234567";
 export const FREMDER_COMMIT = "f".repeat(COMMIT.length);
@@ -47,6 +48,7 @@ export const UMGEBUNG = Object.freeze({
   STAGING_STATUS_TOKEN: "status-token-nur-im-test-0123456789abcdef",
   STAGING_ERSATZ_ZUGANG: ERSATZ_ZUGANG_TESTWERT,
   STAGING_ERSATZ_ADRESSE: ERSATZ,
+  STAGING_DATENBANK_URL: DATENBANK_ADRESSE,
   GITHUB_SHA: COMMIT,
   RENDER_API_KEY: RENDER_SCHLUESSEL_BEISPIEL,
   RENDER_API_URL: RENDER_LOKAL,
@@ -326,6 +328,6 @@ export function baueWelt(t, faelle = {}) {
     zeiten,
     geaendert: () => stand.render.filter(({ methode }) => methode !== "GET"),
     laufe: ({ echtesK6, ...optionen } = {}) =>
-      treibe(fuehreStagingLastlaufAus({ umgebung: UMGEBUNG, abfrage, uhr, jetztMs: uhr.jetzt, fuehreAus: echtesK6 ? mitEchtemProzess(echtesK6) : k6, ...optionen }), gestellt, stand),
+      treibe(fuehreStagingLastlaufAus({ umgebung: UMGEBUNG, abfrage, oeffneDatenbank: gestellterBestand(), uhr, jetztMs: uhr.jetzt, fuehreAus: echtesK6 ? mitEchtemProzess(echtesK6) : k6, ...optionen }), gestellt, stand),
   };
 }

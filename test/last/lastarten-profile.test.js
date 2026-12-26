@@ -7,6 +7,7 @@ import * as arten from "../../scripts/last/arten.mjs";
 import { fuehreStagingLastlaufAus } from "../../scripts/last/staging.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { ERSATZ_ZUGANG_TESTWERT, RENDER_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { DATENBANK_ADRESSE, gestellterBestand } from "./bestand-welt.js";
 
 const STAGING = readFileSync(new URL("../../.github/workflows/staging.yml", import.meta.url), "utf8");
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
@@ -32,6 +33,7 @@ const UMGEBUNG = Object.freeze({
   STAGING_STATUS_TOKEN: "status-token-nur-im-test-0123456789abcdef",
   STAGING_ERSATZ_ZUGANG: ERSATZ_ZUGANG_TESTWERT,
   STAGING_ERSATZ_ADRESSE: ERSATZ,
+  STAGING_DATENBANK_URL: DATENBANK_ADRESSE,
   GITHUB_SHA: COMMIT,
   RENDER_API_KEY: RENDER_SCHLUESSEL_BEISPIEL,
   RENDER_API_URL: "http://127.0.0.1:9",
@@ -103,7 +105,7 @@ function aufbau(art) {
     return GRUEN;
   };
   const umgebung = art === undefined ? UMGEBUNG : { ...UMGEBUNG, ART: art };
-  return { stand, optionen: { umgebung, abfrage, fuehreAus, k6Befehl: ["k6"] } };
+  return { stand, optionen: { umgebung, abfrage, oeffneDatenbank: gestellterBestand(), fuehreAus, k6Befehl: ["k6"] } };
 }
 
 async function laufeOhneAbbruch(optionen) {
