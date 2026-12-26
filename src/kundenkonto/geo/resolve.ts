@@ -1,6 +1,6 @@
-import { DEFAULT_COUNTRY, normCountry } from "../../begriffe/sprache-zeit.ts";
+import { DEFAULT_COUNTRY, normCountry } from "../../begriffe/eingang.ts";
 
-export { normCountry, tenantGeoForCountry, timezoneForCountry } from "../../begriffe/sprache-zeit.ts";
+export { normCountry, tenantGeoForCountry, timezoneForCountry } from "../../begriffe/eingang.ts";
 
 interface OnboardCountryEingabe {
   userCountry?: unknown;

@@ -1,7 +1,6 @@
 import path from "node:path";
 import { mitLogMaske } from "./sperrdaten/eingang.ts";
-import { SCHADEN_FEHLER, meldeSchaden } from "./utils/lokale-gesundheit.ts";
-import { mitAnfrageKennung } from "./utils/anfrage-kennung.ts";
+import { SCHADEN_FEHLER, meldeSchaden, mitAnfrageKennung } from "./utils/eingang.ts";
 
 const STDIO_MCP_EINSTIEG = "mcp-server.js";
 

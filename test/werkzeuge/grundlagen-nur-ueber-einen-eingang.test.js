@@ -11,6 +11,8 @@ const WURZEL = fileURLToPath(new URL("../../", import.meta.url));
 const NUTZER = "src/anrufe/eingang.ts";
 const ZEITGRENZE = { timeout: 120_000 };
 const GRUNDLAGEN = [
+  { baustein: "basis", eingang: "src/utils/eingang.ts", innen: ["src/util.ts", "src/utils/http.ts"] },
+  { baustein: "begriffe", eingang: "src/begriffe/eingang.ts", innen: ["src/begriffe/anrufe.ts"] },
   { baustein: "texte", eingang: "src/i18n/eingang.ts", innen: ["src/i18n/locales.ts"] },
   {
     baustein: "konfiguration",
@@ -18,29 +20,6 @@ const GRUNDLAGEN = [
     innen: ["src/boot-guard.ts", "src/konfiguration/betterstack-alarm.ts", "src/konfiguration/minuten-je-tarif.ts"],
   },
   { baustein: "sperrdaten", eingang: "src/sperrdaten/eingang.ts", innen: ["src/restricted-data.ts", "src/sperrdaten/log-maske.ts"] },
-];
-const NOCH_OFFENE_GRUNDLAGEN = [
-  { baustein: "basis", eingang: "src/utils/eingang.ts" },
-  { baustein: "begriffe", eingang: "src/begriffe/eingang.ts" },
-];
-const UMGESTELLT = [
-  "src/store/",
-  "src/store.js",
-  "src/db/",
-  "src/i18n/",
-  "src/konfiguration/",
-  "src/config.ts",
-  "src/boot-guard.ts",
-  "src/begriffe/",
-  "src/anrufe/",
-  "src/consult/",
-  "src/conversation/",
-  "src/billing/",
-  "src/nummern/",
-  "src/elevenlabs/",
-  "src/telephony/",
-  "src/mcp/",
-  "src/ui/",
 ];
 
 const roh = echteKarte();
@@ -88,24 +67,11 @@ for (const { baustein, eingang, innen } of GRUNDLAGEN) {
   }
 }
 
-test("Grundlagen-Eingang: keine Datei in src/ aus einem anderen Baustein, auch nicht der Start, importiert an den Eingängen der Grundlagen vorbei, auch nicht als Typ", ZEITGRENZE, async () => {
-  const importe = await importeInSrc();
-  for (const { baustein, eingang } of GRUNDLAGEN) {
-    const vonAussen = importe.filter(({ von, nach }) => bausteinVon(nach) === baustein && bausteinVon(von) !== baustein);
+for (const { baustein, eingang } of GRUNDLAGEN) {
+  test(`Grundlagen-Eingang: keine Datei in src/ aus einem anderen Baustein, auch nicht der Start, importiert ${baustein} an ${eingang} vorbei, auch nicht als Typ`, ZEITGRENZE, async () => {
+    const vonAussen = (await importeInSrc()).filter(({ von, nach }) => bausteinVon(nach) === baustein && bausteinVon(von) !== baustein);
     assert.ok(vonAussen.length > 0, `niemand importiert ${baustein}, der Test prüft nichts`);
     const vorbei = vonAussen.filter(({ nach }) => nach !== eingang).map(({ von, nach }) => `${von} → ${nach}`);
     assert.deepEqual(vorbei, [], `diese Importe müssen über ${eingang} laufen`);
-  }
-});
-
-for (const ort of UMGESTELLT) {
-  test(`Grundlagen-Eingang: ${ort} holt Kleinhelfer und Begriffe nur über deren Eingang, auch nicht als Typ daran vorbei`, ZEITGRENZE, async () => {
-    const importe = (await importeInSrc()).filter(({ von }) => (ort.endsWith("/") ? von.startsWith(ort) : von === ort));
-    const vonAussen = NOCH_OFFENE_GRUNDLAGEN.flatMap(({ baustein, eingang }) =>
-      importe.filter(({ von, nach }) => bausteinVon(nach) === baustein && bausteinVon(von) !== baustein).map((kante) => ({ ...kante, eingang })),
-    );
-    assert.ok(vonAussen.length > 0, `${ort} importiert weder Kleinhelfer noch Begriffe, der Test prüft nichts`);
-    const vorbei = vonAussen.filter(({ nach, eingang }) => nach !== eingang).map(({ von, nach, eingang }) => `${von} → ${nach}, richtig: ${eingang}`);
-    assert.deepEqual(vorbei, []);
   });
 }

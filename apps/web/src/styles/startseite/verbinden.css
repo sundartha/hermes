@@ -85,7 +85,8 @@
 }
 
 .vb-liste,
-.vb-andere {
+.vb-andere,
+.vb-adresse {
   border-radius: 1.375rem;
   background: rgba(255, 255, 255, 0.5);
   box-shadow: 0 0 0 max(1px, 0.0625rem) rgba(255, 255, 255, 0.9) inset;
@@ -96,24 +97,28 @@
   overflow: hidden;
 }
 
-.vb-liste a {
+.vb-eintrag {
   display: grid;
   grid-template-columns: 1.875rem auto 1fr auto;
   align-items: center;
   gap: 0.75rem;
   min-height: 3.75rem;
+  width: 100%;
   padding: 0.9375rem 1.125rem;
+  border: 0;
+  background: none;
   color: inherit;
+  text-align: left;
   text-decoration: none;
-  font-size: 0.875rem;
-  line-height: 1.2;
+  font: 400 0.875rem / 1.2 var(--sans);
+  cursor: pointer;
 }
 
-.vb-liste a + a {
+.vb-eintrag + .vb-eintrag {
   border-top: max(1px, 0.0625rem) solid var(--linie);
 }
 
-.vb-liste a:hover {
+.vb-eintrag:hover {
   background: rgba(255, 255, 255, 0.55);
 }
 
@@ -121,7 +126,7 @@
   font: 600 1.0625rem / 1 var(--sans);
 }
 
-.vb-liste a > span:not(.lk) {
+.vb-eintrag > span:not(.lk) {
   color: var(--text);
 }
 
@@ -168,7 +173,8 @@
   overflow-wrap: anywhere;
 }
 
-.vb-kopie {
+.vb-kopie,
+.vb-oeffnen {
   flex: none;
   min-height: 2.75rem;
   padding: 0 1.25rem;
@@ -178,6 +184,51 @@
   color: var(--wandweiss);
   font: 600 0.9062rem / 1 var(--sans);
   cursor: pointer;
+}
+
+.vb-adresse {
+  display: block;
+  margin-top: 1.25rem;
+  padding: 1rem 1.125rem;
+  font: 500 0.9375rem / 1.4 var(--sans);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.vb-schritte {
+  display: grid;
+  gap: 0.75rem;
+  margin: 1.25rem 0 1.375rem;
+  padding: 0;
+  list-style: none;
+  counter-reset: schritt;
+}
+
+.vb-schritte li {
+  display: grid;
+  grid-template-columns: 1.875rem 1fr;
+  align-items: baseline;
+  counter-increment: schritt;
+  color: var(--text);
+  line-height: 1.45;
+}
+
+.vb-schritte li::before {
+  content: counter(schritt);
+  font: 400 1.75rem / 1 var(--serif);
+  color: var(--aubergine);
+}
+
+[data-ansicht]:not(.kopiert) .vb-kopiert,
+.kopiert .vb-unkopiert {
+  display: none;
+}
+
+.vb-oeffnen {
+  display: grid;
+  place-items: center;
+  min-height: 3rem;
+  text-decoration: none;
 }
 
 /* Kopieren verweigert: Der ganze Auftrag steht da, zum Selbstkopieren. */
@@ -197,12 +248,13 @@
 }
 
 .vb .vb-zu:focus-visible,
-.vb .vb-kopie:focus-visible {
+.vb .vb-kopie:focus-visible,
+.vb .vb-oeffnen:focus-visible {
   outline: 0.125rem solid var(--tinte);
   outline-offset: 0.1875rem;
 }
 
-.vb .vb-liste a:focus-visible {
+.vb .vb-eintrag:focus-visible {
   outline: 0.125rem solid var(--tinte);
   outline-offset: -0.1875rem;
   border-radius: 1.25rem;
@@ -317,7 +369,7 @@
     font-size: 2rem;
   }
 
-  .vb-liste a {
+  .vb-eintrag {
     grid-template-columns: 1.875rem 1fr auto;
     gap: 0.25rem 0.875rem;
     min-height: 4.25rem;
@@ -337,7 +389,7 @@
     align-self: end;
   }
 
-  .vb-liste a > span:not(.lk) {
+  .vb-eintrag > span:not(.lk) {
     grid-column: 2;
     grid-row: 2;
     align-self: start;
