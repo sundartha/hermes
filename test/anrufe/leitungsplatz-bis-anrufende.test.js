@@ -12,7 +12,7 @@ import { seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { endeSchreibenScheitert } from "./datenbank-stoerung.js";
 import { calleeVon, elVon } from "./el-bein-attrappe.js";
-import { fehler, texmlBeendet, texmlStatus } from "./leitung-nachfrage-attrappe.js";
+import { fehler, TEXML_UNBEKANNT, texmlBeendet, texmlStatus } from "./leitung-nachfrage-attrappe.js";
 
 const GRENZE = { timeout: 120_000 };
 const HTTP_OK = 200;
@@ -299,6 +299,7 @@ for (const { fall, ...antworten } of TELNYX_KENNT_DAS_ENDE)
 const TELNYX_BESTAETIGT_NICHTS = [
   { fall: "meldet Telnyx den Anruf nach dem angenommenen Auflegen weiter als in-progress", standNachAuflegen: TEXML_LAEUFT },
   { fall: "scheitert nach dem angenommenen Auflegen auch die Abfrage des Anrufs mit 500", standNachAuflegen: fehler(HTTP_SERVER_FEHLER) },
+  { fall: "kennt Telnyx den Anruf nach dem angenommenen Auflegen bei der Abfrage nicht (404)", standNachAuflegen: TEXML_UNBEKANNT },
 ];
 
 for (const { fall, standNachAuflegen } of TELNYX_BESTAETIGT_NICHTS)
