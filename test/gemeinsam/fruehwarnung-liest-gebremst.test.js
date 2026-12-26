@@ -210,7 +210,8 @@ test("Ist die Lesung nach 1.999 ms fertig, nennt Healthz ihr Ergebnis", ZEITGREN
 });
 
 test("Dauert die Lesung 2.000 ms, antwortet Healthz mit dem alten Stand, und solange sie hängt, beginnt keine zweite", ZEITGRENZE, async (t) => {
-  assert.equal(await healthz(), 0);
+  await anrufNurInDerDatenbank("call_alter_stand", 25);
+  assert.equal(await healthz(), 1);
   await anrufNurInDerDatenbank("call_zu_spaet", 25);
   await vorstellen(NAECHSTE_LESUNG_FAELLIG_MS);
   const lesungen = await srv.anfragen.zaehlen(LESUNG);
@@ -219,11 +220,11 @@ test("Dauert die Lesung 2.000 ms, antwortet Healthz mit dem alten Stand, und sol
   antwort.catch(() => {});
   await lesungHaengt(t);
   await vorstellen(LESE_FRIST_MS);
-  assert.equal(await antwort, 0, "nach 2.000 ms antwortet Healthz mit dem alten Stand");
+  assert.equal(await antwort, 1, "nach 2.000 ms antwortet Healthz mit dem alten Stand");
   await vorstellen(NAECHSTE_LESUNG_FAELLIG_MS);
-  assert.equal(await healthzWaehrendDieLesungHaengt(), 0, "auch nach 30 Sekunden gilt der alte Stand, solange die Lesung hängt");
+  assert.equal(await healthzWaehrendDieLesungHaengt(), 1, "auch nach 30 Sekunden gilt der alte Stand, solange die Lesung hängt");
   await srv.stoeren.aufheben();
   await srv.sql("SELECT 1");
   assert.equal(await srv.anfragen.gezaehlt(lesungen), 1, "neben der hängenden Lesung hat keine zweite begonnen");
-  assert.equal(await healthz(), 1, "danach zählt wieder der gelesene Stand");
+  assert.equal(await healthz(), 2, "danach zählt wieder der gelesene Stand");
 });
