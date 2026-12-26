@@ -10,6 +10,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { ELEVENLABS_AUFLEGEN_SCHLUESSEL, TELNYX_AUFLEGEN_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { starteAttrappe } from "./attrappen-server.js";
+import { auflegewunschSpeichernScheitert } from "./datenbank-stoerung.js";
 
 const ZEITGRENZE_MS = 120_000;
 const GRENZE = { timeout: ZEITGRENZE_MS };
@@ -453,3 +454,71 @@ test("9010 H3 K3: antwortet Telnyx auf das endCall mit 422, wird es ohne Ereigni
   await verstrichen(STILLE_MS);
   assert.equal(texmlBefehle(sid), 2, "nach 404 auf das zweite endCall folgt kein drittes");
 });
+
+const ERNEUT_NACH_NEUSTART_SPAETESTENS_MS = 20_000;
+const AUSGEHEND_VERBUNDEN_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, provider, cost_profile,
+    started_at, answered_at, max_duration_s, call_control_id, el_call_control_id)
+  VALUES ($1, $2, $3, 'outbound', 'active', 'telnyx', $4, $5, $5, $6, $7, $8)`;
+
+const ausgehendVerbunden = (id, { seitSekunden, hoechstdauerS }) =>
+  umgebung.srv.sql(AUSGEHEND_VERBUNDEN_SQL, [id, BOOTSTRAP_TENANT_ID, `token-${id}`, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI, isoVor(seitSekunden), hoechstdauerS, `cc_${id}`, `cc_${id}_el`]);
+
+const BEIDE_LEITUNGEN = Object.freeze({
+  leitungen: (id) => [`cc_${id}`, `cc_${id}_el`],
+  befehle: auflegeBefehle,
+  scheitert: (leitung) => telnyx.antworten.set(leitung, [SCHEITERT]),
+  bestaetigt: (leitung) => telnyx.antworten.set(leitung, [SCHON_BEENDET]),
+});
+const NUR_TEXML = Object.freeze({
+  leitungen: (id) => [`CA_${id}`],
+  befehle: texmlBefehle,
+  scheitert: (sid) => telnyx.texmlAntworten.set(sid, [TEXML_SCHEITERT]),
+  bestaetigt: (sid) => telnyx.texmlAntworten.set(sid, [TEXML_UNBEKANNT]),
+});
+
+const ENDE_OHNE_AUFLEGEN = [
+  {
+    fall: "cancel_call eines verbundenen Gespraechs, Leitungen zum Angerufenen und zu ElevenLabs",
+    id: "call_9012_abbruch",
+    weg: BEIDE_LEITUNGEN,
+    anlegen: (id) => ausgehendVerbunden(id, { seitSekunden: LAEUFT_SEIT_S, hoechstdauerS: LANGE_HOECHSTDAUER_S }),
+    beenden: (id) => brichAb({ id }),
+  },
+  {
+    fall: "cancel_call eines eingehenden Anrufs mit nur einer CallSid, Auflegen ueber TeXML",
+    id: "call_9012_eingehend",
+    weg: NUR_TEXML,
+    anlegen: (id) => umgebung.srv.sql(EINGEHEND_LAUFEND_SQL, [id, BOOTSTRAP_TENANT_ID, `token-${id}`, KOSTENPROFIL.TELNYX_INBOUND_BUDGET, isoVor(LAEUFT_SEIT_S), LANGE_HOECHSTDAUER_S, `CA_${id}`]),
+    beenden: (id) => brichAb({ id }),
+  },
+  {
+    fall: "Hoechstdauer erreicht, Leitungen zum Angerufenen und zu ElevenLabs",
+    id: "call_9012_hoechstdauer",
+    weg: BEIDE_LEITUNGEN,
+    anlegen: (id) => ausgehendVerbunden(id, { seitSekunden: HOECHSTDAUER_S - HOECHSTDAUER_ERREICHT_IN_S, hoechstdauerS: HOECHSTDAUER_S }),
+    beenden: () => undefined,
+  },
+];
+
+for (const { fall, id, weg, anlegen, beenden } of ENDE_OHNE_AUFLEGEN) {
+  test(`9012 (${fall}): ist das Ende gespeichert, das Auflegen danach aber weder gelungen noch vermerkt, legt Hermes nach einem Neustart jede Leitung des Anrufs auf`, GRENZE, async (t) => {
+    const leitungen = weg.leitungen(id);
+    leitungen.forEach(weg.scheitert);
+    const stoerungen = await Promise.all(leitungen.map((leitung) => auflegewunschSpeichernScheitert(umgebung.srv.sql, leitung, { nurBeimAuflegen: true })));
+    await anlegen(id);
+    await beenden(id);
+    await umgebung.srv.warteBis(t, () => leitungen.every((leitung) => weg.befehle(leitung) >= 1), [umgebung.attrappe.ereignisse]);
+    assert.notEqual((await anrufende(id)).status, "active", "Vorbedingung: das Ende des Anrufs ist gespeichert");
+    for (const { versuche } of stoerungen) assert.ok((await versuche()) >= 1, "Vorbedingung: der Schritt nach dem Ende konnte den Auflegewunsch nicht speichern");
+
+    umgebung.srv = await umgebung.srv.neustart();
+    const vorher = new Map(leitungen.map((leitung) => [leitung, weg.befehle(leitung)]));
+    const erneutAufgelegt = () => leitungen.filter((leitung) => weg.befehle(leitung) > vorher.get(leitung));
+    const frist = AbortSignal.timeout(ERNEUT_NACH_NEUSTART_SPAETESTENS_MS);
+    await umgebung.srv.warteBis({ signal: frist }, () => erneutAufgelegt().length === leitungen.length, [umgebung.attrappe.ereignisse]).catch((fehler) => {
+      if (!frist.aborted) throw fehler;
+    });
+    leitungen.forEach(weg.bestaetigt);
+    assert.deepEqual(erneutAufgelegt(), leitungen, "nach dem Neustart bekommt Telnyx fuer jede noch offene Leitung des beendeten Anrufs einen weiteren Auflegebefehl");
+  });
+}

@@ -50,3 +50,14 @@ export async function auflegewunschErledigenScheitert(sql, leitung) {
     WHEN (OLD.leitung = '${leitung}') EXECUTE FUNCTION ${name}()`);
   return { versuche, beheben: () => sql(`DROP TRIGGER ${name} ON leitung_auflegen`) };
 }
+
+export async function auflegewunschSpeichernScheitert(sql, leitung, { nurBeimAuflegen = false } = {}) {
+  const name = `auflegewunsch_scheitert_${(zaehler += 1)}`;
+  const versuche = await mitZaehler(sql, name);
+  await sql(`CREATE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$ BEGIN
+    PERFORM nextval('${name}_zaehler');
+    RAISE EXCEPTION 'Testaufbau: Auflegewunsch nicht speicherbar'; END $$`);
+  await sql(`CREATE TRIGGER ${name} BEFORE INSERT ON leitung_auflegen FOR EACH ROW
+    WHEN (NEW.leitung = '${leitung}'${nurBeimAuflegen ? " AND NEW.versuche = 1" : ""}) EXECUTE FUNCTION ${name}()`);
+  return { versuche, beheben: () => sql(`DROP TRIGGER ${name} ON leitung_auflegen`) };
+}
