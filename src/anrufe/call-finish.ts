@@ -1,10 +1,9 @@
-import { KOSTENPROFIL } from "../begriffe/kostenarten.ts";
 import type { Nachbuchung } from "../billing/eingang.ts";
 import { kundentext, type Textpaket } from "../i18n/kundentext.ts";
 import { ergebnisZustand } from "./ergebnis-zustand.ts";
 import { reportSystematicOutage } from "./outage-report.ts";
 import { ergebnisSchreiben } from "./anruf-abschluss.ts";
-import { AT_CAPACITY, FAILURE_REASON_BASE_TOKENS, RESULT_UNKNOWN, anbieterAbbruchAus, failureReasonBase } from "../begriffe/failure-reason.ts";
+import { AT_CAPACITY, FAILURE_REASON_BASE_TOKENS, anbieterAbbruchAus, failureReasonBase } from "../begriffe/failure-reason.ts";
 import { BRIDGE_STATE, bridgeStateOf, istOutboundElProfil, uebergabeGescheitert } from "../begriffe/inbound-bridge-state.ts";
 import { elevenlabsOutbound } from "../elevenlabs/registry.ts";
 import { messeAnrufEnde } from "../utils/betriebsmessung.ts";
@@ -80,10 +79,6 @@ interface Metriken {
   logCallCapacity: (angabe: { detail: string }) => unknown;
 }
 
-interface Leitungsplaetze {
-  freigeben: (callId: string) => unknown;
-}
-
 interface Abschluss {
   finishCall: (call: Anruf | null | undefined, kunde?: Kundenkontext) => Promise<void>;
   settleBilling: (call: Anruf, nachbuchung?: Nachbuchung) => Promise<void>;
@@ -105,28 +100,7 @@ function merkeAbgeschlossen(abgeschlossen: Set<string>, callId: string): void {
   abgeschlossen.add(callId);
 }
 
-const ANBIETER_ENDE_GRUENDE = Object.freeze<(string | null)[]>(["failed", "busy", "no-answer"]);
-
-const TELNYX_LEITUNG_PROFILE: readonly unknown[] = Object.freeze([
-  KOSTENPROFIL.TELNYX_BUDGET,
-  KOSTENPROFIL.TELNYX_INBOUND_BUDGET,
-  KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI,
-]);
-
-const anbieterMeldetEnde = (call: Anruf): boolean =>
-  TELNYX_LEITUNG_PROFILE.includes(call.costProfile) &&
-  (call.status === "completed" || ANBIETER_ENDE_GRUENDE.includes(failureReasonBase(call.failureReason)));
-
-const nieEineLeitung = (call: Anruf): boolean =>
-  call.status !== "cancelled" &&
-  !call.twilioSid &&
-  !call.callControlId &&
-  !call.elevenlabsConversationId &&
-  failureReasonBase(call.failureReason) !== RESULT_UNKNOWN;
-
 const endeGespeichert = (call: Anruf): boolean => call.status !== ANRUF_AKTIV && Boolean(call.endedAt);
-
-const endeSteht = (call: Anruf): boolean => anbieterMeldetEnde(call) || nieEineLeitung(call);
 
 function capacityDetail(reason: string | null | undefined): string | null {
   if (failureReasonBase(reason) !== AT_CAPACITY) return null;
@@ -295,7 +269,6 @@ export function makeCallFinish({
   mailer = null,
   qualifiesAsInboxEntry = () => false,
   metrics,
-  leitungsplaetze,
   nachholliste,
 }: {
   store: Speicher;
@@ -307,7 +280,6 @@ export function makeCallFinish({
   mailer?: unknown;
   qualifiesAsInboxEntry?: (call: Anruf, settings: Einstellungen) => boolean;
   metrics: Metriken;
-  leitungsplaetze?: Leitungsplaetze | null;
   nachholliste?: { merke: (vermerk: { callId: string }) => void };
 }): Abschluss {
   const finishedCalls = new Set<string>();
@@ -364,7 +336,6 @@ export function makeCallFinish({
     merkeAbgeschlossen(finishedCalls, call.id);
     if (lehneUnbekanntenZustandAb(call)) return;
     messeEnde(call);
-    if (endeSteht(call)) leitungsplaetze?.freigeben(call.id);
     const texts = kundentext(call.language, (paket) => paket.postCall);
     const abrechnungsfehler = await settleBilling(call).then(() => null, (grund: unknown) => ({ grund }));
     if (abrechnungsfehler) nachholliste?.merke({ callId: call.id });
