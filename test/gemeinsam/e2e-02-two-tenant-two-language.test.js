@@ -10,6 +10,7 @@ import { LOCALES } from "../../src/i18n/locales.ts";
 const DID_A = "+4915100000101";
 const DID_B = "+12025550101";
 const EINSTELLUNGSSPRACHE_B = "fr";
+const INHABER_B = "Jörg Müller";
 
 const KUNDEN_AKTIV = [{ text: "UPDATE tenant SET abo_zustand = 'aktiv' WHERE id = ANY($1)", werte: [["t_a_de", "t_b_en"]] }];
 
@@ -18,7 +19,7 @@ function twoTenantSeed() {
     tenants: [
       { id: BOOTSTRAP_TENANT_ID, status: "active" },
       { id: "t_a_de", status: "active", firstName: "Anna", ownerName: "Anna A", ...kontingentSaat() },
-      { id: "t_b_en", status: "active", firstName: "Bob", ownerName: "Bob B", ...kontingentSaat() },
+      { id: "t_b_en", status: "active", firstName: "Jörg", ownerName: INHABER_B, ...kontingentSaat() },
     ],
     numbers: [],
   };
@@ -37,7 +38,7 @@ function twoTenantSeed() {
   return s;
 }
 
-test("Inbound-Greeting - Tenant A (Einstellung de) und Tenant B (Einstellung fr) sprechen englisch, die Einstellung wirkt nicht (ex E2E-02, Issue #5986 Kriterium 7)", async () => {
+test("Inbound-Greeting - Tenant A (Einstellung de) und Tenant B (Einstellung fr) sprechen englisch, die Einstellung wirkt nicht, und Umlaute im Namen kommen als UTF-8 an (ex E2E-02, Issue #5986 Kriterium 7)", async () => {
   const srv = await starteHermesAufPglite({ seed: twoTenantSeed(), vorStart: KUNDEN_AKTIV });
   try {
     const [resA, resB] = await Promise.all([
@@ -51,7 +52,8 @@ test("Inbound-Greeting - Tenant A (Einstellung de) und Tenant B (Einstellung fr)
     const { calls } = await srv.leseSpeicher();
     const callIdVon = (sid) => calls.find((call) => call.twilioSid === sid).id;
     const xmlA = await (await postElRueckfall(srv, { callId: callIdVon("CAe2e02a") })).text();
-    const xmlB = await (await postElRueckfall(srv, { callId: callIdVon("CAe2e02b") })).text();
+    const ansageB = await postElRueckfall(srv, { callId: callIdVon("CAe2e02b") });
+    const xmlB = await ansageB.text();
     const inhaberA = await inhaberVon(srv, "t_a_de");
     const inhaberB = await inhaberVon(srv, "t_b_en");
     assert.ok(
@@ -66,6 +68,10 @@ test("Inbound-Greeting - Tenant A (Einstellung de) und Tenant B (Einstellung fr)
       !gesprocheneSaetze(xmlB).includes(LOCALES[EINSTELLUNGSSPRACHE_B].inboundFehlersatz(inhaberB)),
       `Einstellung ${EINSTELLUNGSSPRACHE_B} wirkt bei eingehenden Anrufen nicht (war "${xmlB}")`,
     );
+    assert.ok(gesprocheneSaetze(xmlB).join(" ").includes(INHABER_B), `die Ansage nennt den Namen mit echten Umlauten: ${xmlB}`);
+    assert.match(ansageB.headers.get("content-type"), /charset=utf-8/i);
+    assert.match(xmlB, /<\/Response>\s*$/, "die Ansage kommt vollstaendig an, eine in Zeichen gezaehlte content-length schnitte das Ende ab");
+    assert.equal(Number(ansageB.headers.get("content-length")), Buffer.byteLength(xmlB, "utf8"), "content-length zaehlt Bytes, nicht Zeichen");
   } finally {
     await srv.stop();
   }
