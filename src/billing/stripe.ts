@@ -8,7 +8,6 @@ import { declineOf, declineDetail, attachProviderDecline } from "./decline.ts";
 import { anfrage as anfrageJs } from "../utils/anfrage.ts";
 import { umhuelleAnbieter } from "../utils/anbieter-messung.ts";
 import { HTTP_NOT_FOUND } from "../utils/http.ts";
-import { widerrufZustimmungText } from "../i18n/eingang.ts";
 
 const paymentMethodTypeVon: (paymentMethod: unknown) => string | null = paymentMethodTypeOf;
 const anfrage: (
@@ -24,7 +23,6 @@ const SITZUNG = z.object({
   metadata: z.record(z.string(), z.string()).catch({}),
 });
 const EREIGNIS_SEITE = z.array(z.object({ id: z.string() }).passthrough());
-const PORTAL_SITZUNG = z.object({ url: z.string().min(1) });
 const STRIPE_KONFIG = z.object({
   billing: z.object({
     stripeSecretKey: z.string().catch(""),
@@ -47,7 +45,6 @@ interface StripeAntwort extends FehlerKoerper {
   id?: string;
   data?: unknown;
   has_more?: unknown;
-  url?: string;
   client_secret?: string;
   unit_amount?: unknown;
   currency?: unknown;
@@ -70,7 +67,6 @@ const CHECKOUT_SESSIONS_PATH = "/v1/checkout/sessions";
 const SUBSCRIPTIONS_PATH = "/v1/subscriptions";
 const EVENTS_PATH = "/v1/events";
 const EREIGNISSE_JE_SEITE = "100";
-const PORTAL_SESSIONS_PATH = "/v1/billing_portal/sessions";
 const PAYMENT_METHODS_PATH = "/v1/payment_methods";
 const PRICES_PATH = "/v1/prices";
 const INVOICES_PATH = "/v1/invoices";
@@ -78,9 +74,7 @@ const SCHEDULES_PATH = "/v1/subscription_schedules";
 const SETUP_INTENTS_PATH = "/v1/setup_intents";
 const CHECKOUT_SUBSCRIPTION_MODE = "subscription";
 const PAYMENT_METHOD_COLLECTION_ALWAYS = "always";
-const CONSENT_REQUIRED = "required";
 const AUTOMATIC_TAX_ENABLED = "true";
-const BILLING_ADDRESS_REQUIRED = "required";
 const BILLING_ADDRESS_AUTO = "auto";
 const CUSTOMER_UPDATE_AUTO = "auto";
 const TAX_ID_COLLECTION_ENABLED = "true";
@@ -223,27 +217,6 @@ function stripeSchreiben(op: string, pfad: string, felder: Record<string, string
   return stripeJson(op, pfad, { method: "POST", body: new URLSearchParams(felder), fristMs: STRIPE_SCHREIBEN_FRIST_MS });
 }
 
-type PortalAblauf = { abo: string } | ProWechsel;
-
-function setzeAblauf(body: URLSearchParams, ablauf: PortalAblauf, returnUrl: string): void {
-  if (!("posten" in ablauf)) {
-    body.set("flow_data[type]", "subscription_cancel");
-    body.set("flow_data[subscription_cancel][subscription]", ablauf.abo);
-    return;
-  }
-  body.set("flow_data[type]", "subscription_update_confirm");
-  body.set("flow_data[subscription_update_confirm][subscription]", ablauf.abo);
-  body.set("flow_data[subscription_update_confirm][items][0][id]", ablauf.posten);
-  body.set("flow_data[subscription_update_confirm][items][0][quantity]", "1");
-  body.set("flow_data[subscription_update_confirm][items][0][price]", ablauf.preis);
-  body.set("flow_data[after_completion][type]", "redirect");
-  body.set("flow_data[after_completion][redirect][return_url]", returnUrl);
-}
-
-export type CheckoutOberflaeche =
-  | { art: "seite"; successUrl: string; cancelUrl: string }
-  | { art: "elements"; returnUrl: string };
-
 export const stripeBilling = umhuelleAnbieter("stripe", {
   async createCustomer({ tenantRef }: { tenantRef: string }) {
     const body = new URLSearchParams();
@@ -268,13 +241,13 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     customerId,
     priceId,
     planSlug,
-    oberflaeche,
+    returnUrl,
     einrichtungPriceId,
     locale,
   }: ({ tenantRef: string; customerId: string } | { tenantRef?: undefined; customerId?: undefined }) & {
     priceId: string;
     planSlug: string;
-    oberflaeche: CheckoutOberflaeche;
+    returnUrl: string;
     einrichtungPriceId?: string | undefined;
     locale?: "de" | "en" | undefined;
   }) {
@@ -285,7 +258,7 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
       allow_promotion_codes: "true",
       payment_method_collection: PAYMENT_METHOD_COLLECTION_ALWAYS,
       "automatic_tax[enabled]": AUTOMATIC_TAX_ENABLED,
-      billing_address_collection: oberflaeche.art === "elements" ? BILLING_ADDRESS_AUTO : BILLING_ADDRESS_REQUIRED,
+      billing_address_collection: BILLING_ADDRESS_AUTO,
       "tax_id_collection[enabled]": TAX_ID_COLLECTION_ENABLED,
     });
     if (customerId) {
@@ -297,17 +270,10 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     } else {
       body.set(`metadata[${KAUF_OHNE_KONTO_MERKMAL}]`, "1");
     }
-    if (oberflaeche.art === "seite") {
-      body.set("success_url", oberflaeche.successUrl);
-      body.set("cancel_url", oberflaeche.cancelUrl);
-      body.set("consent_collection[terms_of_service]", CONSENT_REQUIRED);
-      body.set("custom_text[terms_of_service_acceptance][message]", widerrufZustimmungText(locale ?? "en"));
-    } else {
-      body.set("ui_mode", "elements");
-      body.set("return_url", oberflaeche.returnUrl);
-      body.set("name_collection[individual][enabled]", "true");
-      body.set("name_collection[individual][optional]", "true");
-    }
+    body.set("ui_mode", "elements");
+    body.set("return_url", returnUrl);
+    body.set("name_collection[individual][enabled]", "true");
+    body.set("name_collection[individual][optional]", "true");
     if (einrichtungPriceId) {
       body.set("line_items[1][price]", einrichtungPriceId);
       body.set("line_items[1][quantity]", "1");
@@ -325,8 +291,7 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     });
     await assertOkWithDetail(res, "createSubscriptionCheckoutSession");
     const json = await leseJsonKoerper(res);
-    if (oberflaeche.art === "elements") return { url: json.url, sessionId: json.id, clientSecret: json.client_secret };
-    return { url: json.url, sessionId: json.id };
+    return { sessionId: json.id, clientSecret: json.client_secret };
   },
 
   async listOpenCheckoutSessions(customerId: string): Promise<{ id: string }[]> {
@@ -387,27 +352,6 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
       unitAmountCents: Number.isInteger(json.unit_amount) ? json.unit_amount : null,
       currency: typeof json.currency === "string" ? json.currency : null,
     };
-  },
-
-  async createPortalSession({
-    customerId,
-    returnUrl,
-    ablauf,
-  }: {
-    customerId: string;
-    returnUrl: string;
-    ablauf?: PortalAblauf | null | undefined;
-  }) {
-    const body = new URLSearchParams({ customer: customerId, return_url: returnUrl });
-    if (ablauf) setzeAblauf(body, ablauf, returnUrl);
-    const res = await anfrage(url(PORTAL_SESSIONS_PATH), {
-      method: "POST",
-      headers: authHeaders(),
-      body,
-      fristMs: STRIPE_SCHREIBEN_FRIST_MS,
-    });
-    assertOk(res, "createPortalSession");
-    return PORTAL_SITZUNG.parse(await res.json());
   },
 
   async listCustomerSubscriptions(customerId: string): Promise<unknown[]> {
@@ -512,7 +456,7 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     });
   },
 
-  async changeSubscriptionPlan({ abo, posten, preis, prorationDate }: Omit<ProWechsel, "kuendigungVorgemerkt"> & { prorationDate: number }): Promise<void> {
+  async changeSubscriptionPlan({ abo, posten, preis, prorationDate }: ProWechsel & { prorationDate: number }): Promise<void> {
     await stripeJson("changeSubscriptionPlan", `${SUBSCRIPTIONS_PATH}/${encodeURIComponent(abo)}`, {
       method: "POST",
       body: new URLSearchParams({

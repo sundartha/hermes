@@ -5,7 +5,7 @@ import { after, test } from "node:test";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { DOMESTIC_TEST_NUMBER, seedCall, seedState } from "../helpers.js";
+import { DOMESTIC_TEST_NUMBER, seedState, seedLaufenderAnruf } from "../helpers.js";
 import { makePgStore, pgliteAlsRolleOhneSuperuser, starteHermesAufPglite } from "../pg-helpers.js";
 
 const MODELL_URTEIL = {
@@ -267,16 +267,13 @@ function beendeterAnrufMitGespraech() {
       status: "active",
       providerNumberId: null,
     }],
-    calls: [seedCall({
+    calls: [seedLaufenderAnruf({
       id: ABSCHLUSS_ANRUF,
       direction: "outbound",
       provider: "telnyx",
       costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI,
       from: DOMESTIC_TEST_NUMBER.e164,
       goal: "Termin vereinbaren",
-      status: "completed",
-      answeredAt: BEANTWORTET_UM,
-      endedAt: ENDE,
       transcript: [
         { role: "agent", text: "Passt Dienstag?", at: BEANTWORTET_UM },
         { role: "caller", text: "Ja, Dienstag 14 Uhr.", at: BEANTWORTET_UM },

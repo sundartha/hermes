@@ -1,4 +1,4 @@
-import { maskRestrictedText } from "../restricted-data.ts";
+import { maskRestrictedText } from "../sperrdaten/eingang.ts";
 import { MCP_TEXTS } from "../i18n/eingang.ts";
 import { text } from "./ausgabe.ts";
 import { requireFields } from "./gateway.ts";

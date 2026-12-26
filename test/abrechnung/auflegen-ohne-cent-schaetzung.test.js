@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { seedState, seedCall, DOMESTIC_TEST_NUMBER } from "../helpers.js";
+import { seedState, seedLaufenderAnruf, DOMESTIC_TEST_NUMBER } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
-const ABGEHOBEN = "2026-01-01T00:00:00.000Z";
-const AUFGELEGT = "2026-01-01T00:04:10.000Z";
+const VOR_250_SEKUNDEN_ABGEHOBEN_SQL = "UPDATE call SET answered_at = now() - interval '250 seconds' WHERE id = $1";
 const GEBUCHTE_MINUTEN = 5;
 const INLANDSTARIF_CENT = 20;
 const AUSLANDSTARIF_CENT = 300;
@@ -33,9 +32,8 @@ const ANRUFE = [
   { id: "auflegen_ausland", direction: "outbound", to: AUSLANDSZIEL },
 ];
 
-const beendeterAnruf = (anruf) => seedCall({ ...anruf, status: "completed", answeredAt: ABGEHOBEN, endedAt: AUFGELEGT });
-
 async function auflegen(srv, callId) {
+  await srv.sql(VOR_250_SEKUNDEN_ABGEHOBEN_SQL, [callId]);
   const antwort = await abrufMitFrist(`${srv.localUrl}/voice/status?callId=${callId}`, {
     method: "POST",
     body: new URLSearchParams({ CallStatus: "completed" }),
@@ -55,7 +53,7 @@ const bisAbgerechnet = (t, srv, callId) =>
   });
 
 test("Beim Auflegen werden in jeder Richtung nur die Minuten ab dem Abheben gebucht, keine Cent-Schätzung, auch wenn Tarife gesetzt sind", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await starteHermesAufPglite({ env: TARIF_UMGEBUNG, seed: seedState({ calls: ANRUFE.map(beendeterAnruf) }) });
+  const srv = await starteHermesAufPglite({ env: TARIF_UMGEBUNG, seed: seedState({ calls: ANRUFE.map(seedLaufenderAnruf) }) });
   try {
     for (const anruf of ANRUFE) await auflegen(srv, anruf.id);
 

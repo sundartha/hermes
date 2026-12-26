@@ -490,7 +490,7 @@ test("Preise: todayIsoDate liefert den heutigen UTC-Tag als YYYY-MM-DD", () => {
 
 test("Preise: gebaute Staffeln und Kurs haben die festen Standardwerte", () => {
   const preise = config.llm.modelPricesUsd;
-  assert.deepEqual(Object.keys(preise).sort(), ["claude-haiku-4-5", "claude-sonnet-5", "deepseek-v4-pro"]);
+  assert.deepEqual(Object.keys(preise).sort(), ["claude-haiku-4-5", "claude-haiku-5-5", "claude-sonnet-5", "deepseek-v4-pro"]);
   assert.equal(preise["claude-haiku-4-5"].outPerMTok, 5);
   assert.equal(preise["claude-haiku-4-5"].validFrom, "2026-08-08");
   assert.equal(preise["claude-haiku-4-5"].source, "https://platform.claude.com/docs/en/about-claude/pricing.md");

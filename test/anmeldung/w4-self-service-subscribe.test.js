@@ -5,6 +5,7 @@ import express from "express";
 import { makePgTestStore } from ".././pg-helpers.js";
 import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
 import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
+import { STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH } from "../gemeinsam/erfundene-geheimnisse.js";
 import { withConfigNamespaces } from ".././config-namespaces-helper.js";
 import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
 import { fuehrtAuf, mitTarif, ZIEL } from "../helpers/rueckkehr-ziel.js";
@@ -16,6 +17,8 @@ const CONFIG = {
   paymentEnabled: true,
   minutenJeTarif: KONTINGENT_JE_TARIF,
   publicUrl: "https://test.local",
+  sessionSecret: SECRET,
+  stripePublishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
   stripeStarterPriceId: "price_starter",
   stripeBusinessPriceId: "price_business",
   stripeNumberSetupPriceId: "price_einrichtung_rufnummer",
@@ -78,6 +81,7 @@ async function setup({ card = true, billing } = {}) {
       config: cfg,
       billing: billing ?? fakeBilling(billingSpy),
       accounts,
+      sessions,
       provision: async (t) => provisionSpy.push(t),
     }),
   );
@@ -148,10 +152,10 @@ function throwingBilling() {
   };
 }
 
-test("(h) setup-checkout: unerwarteter Stripe-Wurf -> 502 billing_unavailable (kein Hang)", async () => {
+test("(h) Kasse oeffnen: unerwarteter Stripe-Wurf -> 502 billing_unavailable (kein Hang)", async () => {
   const s = await setup({ billing: throwingBilling() });
   try {
-    const res = await request("POST", `${s.base}/api/self-service/billing/setup-checkout`, {
+    const res = await request("POST", `${s.base}/api/self-service/billing/checkout-session`, {
       cookie: s.cookieB,
       body: { plan: "starter" },
     });

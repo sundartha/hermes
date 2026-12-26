@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   seedState,
-  seedCall,
+  seedLaufenderAnruf,
   makeTelnyxSigner,
   nowSeconds,
   DOMESTIC_TEST_NUMBER,
@@ -19,8 +19,7 @@ const speicherStand = (t, srv, genug) =>
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
 const ANGENOMMEN_UM = "2026-01-01T00:00:00.000Z";
-const BEENDET_UM = "2026-01-01T00:05:00.000Z";
-const KURZ_BEENDET_UM = "2026-01-01T00:01:00.000Z";
+const SEIT_VIEREINHALB_MINUTEN_SQL = "UPDATE call SET answered_at = now() - interval '270 seconds' WHERE id = $1";
 const GEBUCHT = "wdh_gebucht";
 const MARKE = "wdh_marke";
 
@@ -55,14 +54,11 @@ const buchungsstand = async (srv, stand) => ({
   tenantCostCents: nutzungVon(stand).costCents,
 });
 
-const beendeterAnruf = (id, endedAt) =>
-  seedCall({
+const laufenderAnruf = (id) =>
+  seedLaufenderAnruf({
     id,
     from: DOMESTIC_TEST_NUMBER.e164,
     to: "+4915112345678",
-    status: "completed",
-    answeredAt: ANGENOMMEN_UM,
-    endedAt,
     transcript: [{ role: "caller", text: "Guten Tag", at: ANGENOMMEN_UM }],
     summary: "Termin steht.",
   });
@@ -89,12 +85,13 @@ test(
           providerNumberId: null,
         },
       ],
-      calls: [beendeterAnruf(GEBUCHT, BEENDET_UM), beendeterAnruf(MARKE, KURZ_BEENDET_UM)],
+      calls: [laufenderAnruf(GEBUCHT), laufenderAnruf(MARKE)],
     });
     const srv = await starteHermesAufPglite({ seed, env: umgebung });
     let davor;
     let neu;
     try {
+      await srv.sql(SEIT_VIEREINHALB_MINUTEN_SQL, [GEBUCHT]);
       assert.equal((await meldeCompleted(srv, GEBUCHT)).status, HTTP_OK);
       davor = await buchungsstand(srv, await speicherStand(t, srv, (stand) => anrufVon(stand, GEBUCHT).billedAt));
       assert.deepEqual(davor.minuten, [GEBUCHTE_MINUTEN]);

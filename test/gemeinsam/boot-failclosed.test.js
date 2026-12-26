@@ -125,6 +125,18 @@ test("Warnschwelle entfaellt: PLATFORM_SPEND_WARN_PERCENT=80 ohne Alarmkanal bri
   }
 });
 
+test("Der Server startet mit claude-haiku-5-5 für Zusammenfassung und Vorbereitung", async () => {
+  const srv = await startOhneAbbruch(
+    { CLAUDE_MODEL: "claude-haiku-5-5", PRECALL_BRIEFING_MODEL: "claude-haiku-5-5" },
+    "claude-haiku-5-5 hat einen Preis, der Start darf nicht abbrechen",
+  );
+  try {
+    assert.equal((await abrufMitFrist(`${srv.localUrl}/healthz`)).status, 200);
+  } finally {
+    await srv.stop();
+  }
+});
+
 const UNPRICED_MODEL = "modell-ohne-preis";
 
 test("B4A-BOOT-1: CLAUDE_MODEL ohne Preisstaffel -> Boot bricht ab (exit 1), nennt die ID", async () => {

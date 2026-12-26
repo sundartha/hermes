@@ -514,12 +514,11 @@ function seedFehlersatzCall(state) {
   return call;
 }
 
-test("IEX-A2-10: finishCall mit Marker - gebucht (Grund vorher), keine Benachrichtigung, eine Logzeile, zweiter Aufruf No-op", async () => {
+test("IEX-A2-10: finishCall mit Marker - gebucht (Grund vorher), keine Benachrichtigung, eine Logzeile", async () => {
   const state = baueRouteState();
   const call = seedFehlersatzCall(state);
   const { finishCall, zaehler } = baueAbschluss(state);
   await mitKonsole(async (zeilen) => {
-    await finishCall(call);
     await finishCall(call);
     assert.deepEqual(uebergabeZeilen(zeilen), [`${EL_UEBERGABE_LOG} gescheitert call=${call.id} grund=el_uebergabe_gescheitert zustand=rueckfall`]);
   });

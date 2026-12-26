@@ -8,7 +8,7 @@ import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { ausgelieferteWidgets, kartenSkript } from "../gemeinsam/hilfe-7235-widgets.js";
 import { ergebniszeileDerKarte } from "../helpers/anrufkarte-ergebniszeile.js";
-import { mcpPost, readToolResult, seedCall, seedState, toolCall } from "../helpers.js";
+import { mcpPost, readToolResult, seedCall, seedState, toolCall, seedLaufenderAnruf } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const WIDGETS = await ausgelieferteWidgets();
@@ -171,14 +171,11 @@ function antworteWieModell({ body, res }) {
 }
 
 const abgeschlossen = ([name, fall]) =>
-  seedCall({
+  seedLaufenderAnruf({
     id: kennung(name),
     goal: marke(name),
     direction: "outbound",
     language: fall.language ?? ANRUFSPRACHE,
-    status: "completed",
-    answeredAt: ANGENOMMEN_UM,
-    endedAt: BEENDET_UM,
     transcript: fall.transcript.map((zeile) => ({ ...zeile, at: ANGENOMMEN_UM })),
   });
 

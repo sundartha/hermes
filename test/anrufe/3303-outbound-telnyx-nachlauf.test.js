@@ -5,6 +5,7 @@ import express from "express";
 
 import { KOSTENART, KOSTENPROFIL, pflichtTraegerFuerProfil } from "../../src/begriffe/kostenarten.ts";
 import { nachlaufPolitikFuer } from "../../src/elevenlabs/nachlauf-politik.ts";
+import { billThunk } from "../../src/anrufe/eingang.ts";
 import { makeVoiceRoutes } from "../../src/anrufe/routen/voice.ts";
 import { hangup } from "../../src/begriffe/directives.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -12,6 +13,7 @@ import { seedCall, seedState, startTelnyxProvisioningMock } from "../helpers.js"
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { CONV_ID, isoVor, starteAnbieterAttrappe } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { geschriebeneZeilen, protokolliereTranskript, transkriptGeschlossen } from "./transkript-protokoll.js";
 
@@ -272,9 +274,9 @@ test("3303-K2e: Rueckfall eines ausgehenden Auftrags -> nur <Hangup/>, kein Fehl
       assert.equal(nachRueckfall.status, "failed", quelle);
       assert.equal(nachRueckfall.failureReason, GRUND_GESCHEITERT, quelle);
       assert.ok(nachRueckfall.endedAt, `${quelle}: die gescheiterte Uebergabe setzt einen Endzeitpunkt`);
-      assert.equal(nachRueckfall.billedAt ?? null, null, `${quelle}: die gescheiterte Uebergabe beendet ohne Abrechnung`);
+      await srv.warteBis(t, abgerechnet(srv, call.id));
       await postStatus(srv, call.id, "completed");
-      assert.equal(anrufIn(await srv.warteBis(t, abgerechnet(srv, call.id)), call.id).status, "failed", quelle);
+      assert.equal(anrufIn(await srv.leseSpeicher(), call.id).status, "failed", `${quelle}: die spaete Endmeldung von Telnyx aendert das Ende nicht`);
     }
     assert.match(await postRueckfall(srv, alt.id, "dial_ende"), /<Hangup\s*\/>/);
     assert.equal(anrufIn(await srv.leseSpeicher(), alt.id).status, "active", "ein normal beendetes Gespraech bleibt fuer den Nachlauf offen");
@@ -286,8 +288,19 @@ const alsJson = (direktiven) => JSON.stringify(direktiven);
 
 function miniStore(call) {
   const setzeEinmal = (feld) => (_id, wert) => Object.assign(call, { [feld]: call[feld] ?? wert });
-  const endCallRecord = (_id, status) => Object.assign(call, { status });
-  return { getCall: (id) => (id === call.id ? call : null), anrufHierBewacht: (id) => id === call.id && call.status === "active", markInboundElFallback: setzeEinmal("elFallbackAt"), recordFailureReason: setzeEinmal("failureReason"), endCallRecord, tenantContext: nie("tenantContext") };
+  const beende = (status) => Object.assign(call, { status });
+  const endCallRecord = (_id, status) => beende(status);
+  const beendeAnrufEinmal = async (_id, { status }) => (call.status === "active" ? beende(status) : null);
+  return { getCall: (id) => (id === call.id ? { ...call } : null), anrufHierBewacht: (id) => id === call.id && call.status === "active", markInboundElFallback: setzeEinmal("elFallbackAt"), recordFailureReason: setzeEinmal("failureReason"), endCallRecord, beendeAnrufEinmal, tenantContext: nie("tenantContext") };
+}
+
+function mitEinmalGescheitertemEnde(store) {
+  const stoerung = einmalWerfend(() => {});
+  const gestoert = (echt) => async (...args) => {
+    stoerung();
+    return echt(...args);
+  };
+  return { ...store, endCallRecord: gestoert(store.endCallRecord), beendeAnrufEinmal: gestoert(store.beendeAnrufEinmal) };
 }
 
 function einmalWerfend(echt) {
@@ -309,6 +322,9 @@ async function rueckfallUeberRouter({ store, render = alsJson }, callId) {
       directiveSynth: { synthesizeDirectiveAudio: nie("synthesizeDirectiveAudio") },
       lifecycle: { reattachActiveCall: async () => ({ call: null, logUnknown: false }) },
       inboundBridges: { clearDeadlines: () => {} },
+      terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
+      billThunk,
+      finishCall: () => {},
     }),
   );
   const server = app.listen(0, "127.0.0.1");
@@ -324,25 +340,9 @@ async function rueckfallUeberRouter({ store, render = alsJson }, callId) {
 
 const WURF_FAELLE = [
   { fall: "erstes render wirft", baue: (store) => ({ store, render: einmalWerfend(alsJson) }) },
-  { fall: "Ende-Schreiben wirft einmal", baue: (store) => ({ store: { ...store, endCallRecord: einmalWerfend(store.endCallRecord) } }) },
+  { fall: "Ende-Schreiben wirft einmal", baue: (store) => ({ store: mitEinmalGescheitertemEnde(store) }) },
   { fall: "Vermerk wirft immer", baue: (store) => ({ store: { ...store, markInboundElFallback: nie("markInboundElFallback") } }) },
 ];
-
-test("3303-K2e: nach gescheiterter Uebergabe steht erst das Ende failed, dann genau ein Grund, ohne zweiten Schreibvorgang", async () => {
-  const call = { id: "call_3303_folge", status: "active", provider: "telnyx", costProfile: OUTBOUND_EL, answeredAt: isoVor(FRISCH_S) };
-  const store = miniStore(call);
-  const schreibfolge = [];
-  const mitschrift = (name) => (...werte) => {
-    schreibfolge.push([name, ...werte]);
-    return store[name](...werte);
-  };
-  const mitschreibend = { ...store, endCallRecord: mitschrift("endCallRecord"), recordFailureReason: mitschrift("recordFailureReason") };
-  await rueckfallUeberRouter({ store: mitschreibend }, call.id);
-  assert.deepEqual(schreibfolge, [
-    ["endCallRecord", call.id, "failed"],
-    ["recordFailureReason", call.id, GRUND_GESCHEITERT],
-  ]);
-});
 
 for (const { fall, baue } of WURF_FAELLE) {
   test(`3303-K2e: Antwortbildung wirft (${fall}) -> trotzdem nur <Hangup/>, kein Fehlersatz, failed`, async () => {
@@ -356,6 +356,6 @@ for (const { fall, baue } of WURF_FAELLE) {
 test("6759: scheitert das erste Ende-Schreiben im Rueckfall, vermerkt der Fehlerweg trotzdem Ende und Grund", async () => {
   const call = { id: "call_6759_wurf", status: "active", provider: "telnyx", costProfile: OUTBOUND_EL, answeredAt: isoVor(FRISCH_S) };
   const store = miniStore(call);
-  await rueckfallUeberRouter({ store: { ...store, endCallRecord: einmalWerfend(store.endCallRecord) } }, call.id);
+  await rueckfallUeberRouter({ store: mitEinmalGescheitertemEnde(store) }, call.id);
   assert.deepEqual([call.status, call.failureReason], ["failed", GRUND_GESCHEITERT]);
 });

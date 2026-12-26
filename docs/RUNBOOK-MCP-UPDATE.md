@@ -43,7 +43,7 @@ Annotationen und Werkzeugmengen dort misst weiterhin `tools/openai-doku-pruefen.
 "p10a Anzahl am Draht", "p10a Titel und Hinweise", "p10a Bedingung"; CI-Schritt "OpenAI-Doku" im
 Job `pruefungen`) gegen `tools/list` ueber HTTP und stdio; nur die Code-Verweise selbst prueft
 nichts mehr. Die Beschreibungen von `get_call_status` und `list_action_items` haelt kein Test mehr
-woertlich fest; `test/gemeinsam/openai-p8-widget-ui.test.js` prueft nur noch, dass HTTP und
+woertlich fest; `test/gemeinsam/openai-t2-01-widget-resource-meta.test.js` prueft nur noch, dass HTTP und
 stdio denselben vollen Draht (`tools/list`, `resources/list`, jedes `resources/read`, mit
 `MCP_UI_ENABLED`) liefern. Den Text
 von `get_call_status` zitiert ausserdem `docs/OPENAI-POLICY-ABGLEICH.md` ("duration and the
@@ -169,7 +169,7 @@ Zuordnung zur OpenAI-Tabelle (Abschnitt 2):
   vergleicht "descriptions, schemas, and annotations"). Vorher und nachher mit dem
   Briefing-Bench messen (`scripts/briefing-bench/README.md`, Abschnitt
   "Deploy-Vorbedingung: echte Messung alt gegen neu"; Aufruf ueber
-  `scripts/briefing-bench/lauf.mjs`). Kein Test haelt diese Texte woertlich fest; `test/gemeinsam/openai-p8-widget-ui.test.js`
+  `scripts/briefing-bench/lauf.mjs`). Kein Test haelt diese Texte woertlich fest; `test/gemeinsam/openai-t2-01-widget-resource-meta.test.js`
   prueft nur noch, dass HTTP und stdio gleich liefern. Das Zitat in
   `docs/OPENAI-POLICY-ABGLEICH.md` prueft kein Test, man zieht es wie in Abschnitt 1 von Hand nach.
 - server-instructions aendern sich: kein Befund im Vertragstest; OpenAI prueft sie mit

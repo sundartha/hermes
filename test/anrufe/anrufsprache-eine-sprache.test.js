@@ -1,134 +1,77 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
-import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
+import { after, before, describe, it } from "node:test";
 
-import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { EL_INBOUND_ACCESS_BOOT_ENV, TELNYX_TEST_OWNER_NUMBER, TELNYX_TEST_PEER_NUMBER, seedState } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { initBindungsKoerper } from "../_iel-inbound-harness.js";
-import { calleeVon } from "./el-bein-attrappe.js";
+import { vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
+import { TELNYX_TEST_PEER_NUMBER, seedState } from "../helpers.js";
+import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
+import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
 const HTTP_OK = 200;
-const OBJECTIVE = "Termin vereinbaren (eine Sprache)";
-const FR_ZIEL = "+33612345678";
-const PT_ZIEL = "+351912345678";
-
 const ZEITGRENZE_MS = 120_000;
-const FAHRZEUG_AGENT = "agent_fahrzeug";
-const INIT_PFAD = "/webhooks/elevenlabs/init";
-const INIT_TOKEN_KOPF = "x-hermes-init-token";
+const OBJECTIVE = "Termin vereinbaren (eine Sprache)";
+const AUFTRAGGEBER = "Erika Beispiel";
 
-const VORSPANN_ENV = Object.freeze({
-  ELEVENLABS_OUTBOUND_ENABLED: "true",
-  ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true",
-  ELEVENLABS_OUTBOUND_VORSPANN: "true",
-  ELEVENLABS_RESULT_POLL_MS: "150",
-});
-
-async function initInhaltAufPglite(t, srv, callId) {
-  const angenommen = await abrufMitFrist(`${srv.localUrl}/voice/vorspann?callId=${callId}`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ data: { id: `evt-eine-sprache-${callId}`, event_type: "call.answered", payload: { call_control_id: calleeVon(callId) } } }),
-  });
-  assert.equal(angenommen.status, HTTP_OK);
-  const stand = await srv.warteBis(t, async () => {
-    const zustand = await srv.leseSpeicher();
-    const anruf = zustand.calls.find((eintrag) => eintrag.id === callId);
-    return (anruf?.answeredAt || anruf?.status !== "active") && zustand;
-  });
-  const anruf = stand.calls.find((eintrag) => eintrag.id === callId);
-  assert.ok(anruf?.answeredAt, `Anruf ${callId} ist beendet, bevor er abgehoben wurde (${anruf?.failureReason ?? "ohne Grund"})`);
-  const koerper = { ...initBindungsKoerper({ bindung: anruf.streamToken, agentId: FAHRZEUG_AGENT, conversationId: `conv_${callId}` }), called_number: anruf.from };
-  const antwort = await abrufMitFrist(`${srv.localUrl}${INIT_PFAD}`, {
-    method: "POST",
-    headers: { "content-type": "application/json", [INIT_TOKEN_KOPF]: EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INIT_WEBHOOK_TOKEN },
-    body: JSON.stringify(koerper),
-  });
-  const text = await antwort.text();
-  assert.equal(antwort.status, HTTP_OK, text);
-  return JSON.parse(text);
-}
-
-async function startInhalt(t, { to, language }) {
-  const srv = await starteHermesAufPglite({
-    env: { ...VORSPANN_ENV },
-    seed: seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active" }] }),
-    ownerNumber: TELNYX_TEST_OWNER_NUMBER,
-  });
-  try {
-    const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ to, objective: OBJECTIVE, opening_sentence: satzAusAuftrag(OBJECTIVE, language), ...(language === undefined ? {} : { language }) }),
-    });
-    const antwort = await res.text();
-    assert.equal(res.status, HTTP_OK, antwort);
-    return await initInhaltAufPglite(t, srv, JSON.parse(antwort).callId);
-  } finally {
-    await srv.stop();
-  }
-}
+const DEUTSCHLAND = TELNYX_TEST_PEER_NUMBER;
+const FRANKREICH = "+33612345678";
+const PORTUGAL = "+351912345678";
+const BRASILIEN = "+5511912345678";
+const JAPAN = "+819012345678";
+const USA = "+15125550143";
 
 const KI_HINWEIS = Object.freeze({ de: /KI-Assistent/, fr: /assistant IA/, en: /AI assistant/ });
 
-const gesagt = (inhalt) => inhalt.dynamic_variables.eroeffnung_gesagt;
+const FAELLE = [
+  { name: "fr an eine deutsche Nummer", language: "fr", to: DEUTSCHLAND, gespraech: "fr", begruessung: "fr" },
+  { name: "fr-CA an eine deutsche Nummer", language: "fr-CA", to: DEUTSCHLAND, gespraech: "fr", begruessung: "fr" },
+  { name: "en an eine deutsche Nummer", language: "en", to: DEUTSCHLAND, gespraech: "en", begruessung: "en" },
+  { name: "en an eine französische Nummer", language: "en", to: FRANKREICH, gespraech: "en", begruessung: "en" },
+  { name: "de an eine französische Nummer", language: "de", to: FRANKREICH, gespraech: "de", begruessung: "de" },
+  { name: "de an eine portugiesische Nummer", language: "de", to: PORTUGAL, gespraech: "de", begruessung: "de" },
+  { name: "ohne Sprache an eine französische Nummer", to: FRANKREICH, gespraech: "en", begruessung: "en" },
+  { name: "ohne Sprache an eine deutsche Nummer", to: DEUTSCHLAND, gespraech: "en", begruessung: "en" },
+  { name: "ohne Sprache an eine japanische Nummer", to: JAPAN, gespraech: "en", begruessung: "en" },
+  { name: "ohne Sprache an eine US-Nummer", to: USA, gespraech: "en", begruessung: "en" },
+  { name: "ohne Sprache an eine brasilianische Nummer", to: BRASILIEN, gespraech: "en", begruessung: "en" },
+  { name: "ja ohne Übersetzung", language: "ja", to: DEUTSCHLAND, gespraech: "ja", begruessung: "en" },
+  { name: "ar ohne Übersetzung", language: "ar", to: DEUTSCHLAND, gespraech: "ar", begruessung: "en" },
+  { name: "es ohne Übersetzung", language: "es", to: DEUTSCHLAND, gespraech: "es", begruessung: "en" },
+  { name: "pt ohne Übersetzung", language: "pt", to: DEUTSCHLAND, gespraech: "pt", begruessung: "en" },
+  { name: "pt-BR ohne Übersetzung", language: "pt-BR", to: DEUTSCHLAND, gespraech: "pt", begruessung: "en" },
+];
 
-describe("eine Sprache je Anruf: Offenlegung und Gespraech folgen der Anrufsprache, nicht dem Land der Nummer", () => {
-  const UNTERSTUETZT = [
-    { name: "fr an eine +49-Nummer", language: "fr", to: TELNYX_TEST_PEER_NUMBER },
-    { name: "en an eine +49-Nummer", language: "en", to: TELNYX_TEST_PEER_NUMBER },
-    { name: "en an eine +33-Nummer", language: "en", to: FR_ZIEL },
-    { name: "fr-CA an eine +49-Nummer", language: "fr-CA", to: TELNYX_TEST_PEER_NUMBER, erwartet: "fr" },
-  ];
-  for (const fall of UNTERSTUETZT)
-    it(`${fall.name}: Pflichtsatz und agent.language in der Anrufsprache`, { timeout: ZEITGRENZE_MS }, async (t) => {
-      const inhalt = await startInhalt(t, fall);
-      const sprache = fall.erwartet ?? fall.language;
-      assert.equal(inhalt.conversation_config_override.agent.language, sprache);
-      assert.match(gesagt(inhalt), KI_HINWEIS[sprache], JSON.stringify(gesagt(inhalt)));
+describe("Begrüßung und Gespräch folgen der gewählten Anrufsprache, nie dem Land der Nummer", () => {
+  const mandanten = vorspannMandanten({ kennung: "eine_sprache", anzahl: FAELLE.length, angaben: { ownerName: AUFTRAGGEBER } });
+  let srv;
+
+  before(async () => {
+    srv = await starteHermesAufPglite({
+      env: { ELEVENLABS_OUTBOUND_ENABLED: "true", ...mandanten.env },
+      seed: seedState(mandanten.saat),
     });
-
-  const OHNE_TEXT = [
-    { name: "pt an eine +49-Nummer", language: "pt", erwartet: "pt" },
-    { name: "ar an eine +49-Nummer", language: "ar", erwartet: "ar" },
-    { name: "ja an eine +49-Nummer", language: "ja", erwartet: "ja" },
-  ];
-  for (const fall of OHNE_TEXT)
-    it(`${fall.name}: der Anbieter bekommt die Anrufsprache, ohne erreichbare Uebersetzung kommt die Begruessung als englischer Dritt-Satz mit KI-Satz nach dem Anlass, nie auf Deutsch`, { timeout: ZEITGRENZE_MS }, async (t) => {
-      const inhalt = await startInhalt(t, { to: TELNYX_TEST_PEER_NUMBER, language: fall.language });
-      assert.equal(inhalt.conversation_config_override.agent.language, fall.erwartet);
-      assert.ok(gesagt(inhalt).startsWith("Hello, this is Hermes. "), JSON.stringify(gesagt(inhalt)));
-      assert.match(gesagt(inhalt), / – I am the AI assistant of /, JSON.stringify(gesagt(inhalt)));
-      assert.doesNotMatch(gesagt(inhalt), KI_HINWEIS.de, JSON.stringify(gesagt(inhalt)));
-    });
-
-  it("pt-BR an eine +49-Nummer: der Anbieter bekommt den primaeren Sprachcode pt", { timeout: ZEITGRENZE_MS }, async (t) => {
-    const inhalt = await startInhalt(t, { to: TELNYX_TEST_PEER_NUMBER, language: "pt-BR" });
-    assert.equal(inhalt.conversation_config_override.agent.language, "pt");
   });
 
-  const AUSDRUECKLICH_DE = [
-    { name: "de an eine +351-Nummer bei Mandantensprache en", to: PT_ZIEL },
-    { name: "de an eine +33-Nummer bei Mandantensprache en", to: FR_ZIEL },
-  ];
-  for (const fall of AUSDRUECKLICH_DE)
-    it(`${fall.name}: Pflichtsatz und agent.language auf de`, { timeout: ZEITGRENZE_MS }, async (t) => {
-      const inhalt = await startInhalt(t, { ...fall, language: "de" });
-      assert.equal(inhalt.conversation_config_override.agent.language, "de");
-      assert.match(gesagt(inhalt), KI_HINWEIS.de, JSON.stringify(gesagt(inhalt)));
+  after(() => srv?.stop());
+
+  async function anrufInhalt(t, { to, language }) {
+    const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...mandanten.naechster().kopf },
+      body: JSON.stringify({ to, objective: OBJECTIVE, opening_sentence: satzAusAuftrag(OBJECTIVE, language), language }),
     });
+    const text = await antwort.text();
+    assert.equal(antwort.status, HTTP_OK, text);
+    return initInhaltAufPglite(srv, { callId: JSON.parse(text).callId, signal: t.signal });
+  }
 
-  it("ohne Anrufsprache folgt der Pflichtsatz nicht der Landessprache der Nummer, sondern dem Rueckfall Englisch", { timeout: ZEITGRENZE_MS }, async (t) => {
-    const inhalt = await startInhalt(t, { to: FR_ZIEL });
-    assert.match(gesagt(inhalt), KI_HINWEIS.en, `ohne Anrufsprache kommt der englische Pflichtsatz: ${JSON.stringify(gesagt(inhalt))}`);
-    assert.equal(inhalt.conversation_config_override.agent.language, "en", "ohne Anrufsprache spricht der Anruf Englisch");
-  });
-
-  it("ohne Anrufsprache bei Mandantensprache de an eine +49-Nummer: Pflichtsatz und agent.language in derselben Sprache en", { timeout: ZEITGRENZE_MS }, async (t) => {
-    const inhalt = await startInhalt(t, { to: TELNYX_TEST_PEER_NUMBER });
-    assert.equal(inhalt.conversation_config_override.agent.language, "en", "die gespeicherte Mandantensprache bestimmt die Anrufsprache nicht, es gilt der Rueckfall Englisch");
-    assert.match(gesagt(inhalt), KI_HINWEIS.en, `ohne Anrufsprache kommt der englische Pflichtsatz: ${JSON.stringify(gesagt(inhalt))}`);
-  });
+  for (const { name, language, to, gespraech, begruessung } of FAELLE)
+    it(`${name}: Gespräch auf ${gespraech}, KI-Hinweis auf ${begruessung}`, { timeout: ZEITGRENZE_MS }, async (t) => {
+      const inhalt = await anrufInhalt(t, { to, language });
+      const gesagt = inhalt.dynamic_variables.eroeffnung_gesagt;
+      assert.equal(inhalt.conversation_config_override.agent.language, gespraech, "Sprache, die der Agent spricht");
+      assert.ok(gesagt.includes(AUFTRAGGEBER), `die Begrüßung nennt den Auftraggeber: ${gesagt}`);
+      for (const [sprache, hinweis] of Object.entries(KI_HINWEIS))
+        assert.equal(hinweis.test(gesagt), sprache === begruessung, `KI-Hinweis nur auf ${begruessung}, geprüft ${sprache}: ${gesagt}`);
+    });
 });

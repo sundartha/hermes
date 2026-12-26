@@ -8,7 +8,7 @@ import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { ausgelieferteWidgets } from "../gemeinsam/hilfe-7235-widgets.js";
 import { ergebniszeileDerKarte } from "../helpers/anrufkarte-ergebniszeile.js";
-import { mcpPost, readToolResult, seedCall, seedState, toolCall } from "../helpers.js";
+import { mcpPost, readToolResult, seedCall, seedState, toolCall, seedLaufenderAnruf } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -130,15 +130,12 @@ const WIDGETS = await ausgelieferteWidgets();
 
 before(async (t) => {
   modell = await starteAnbieterServer((anfrage) => antworteWieModell(anfrage));
-  const mailbox = seedCall({
+  const mailbox = seedLaufenderAnruf({
     id: MAILBOX_ANRUF,
     goal: "Termin vereinbaren.",
     direction: "outbound",
     language: "de",
     to: ZIEL,
-    status: "completed",
-    answeredAt: ANGENOMMEN_UM,
-    endedAt: BEENDET_UM,
     transcript: AUF_BAND,
   });
   srv = await starteHermesAufPglite({
