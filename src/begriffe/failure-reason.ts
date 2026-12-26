@@ -1,4 +1,9 @@
-import { HTTP_BAD_REQUEST, HTTP_SERVER_ERROR, HTTP_STATUS_MAX, HTTP_TOO_MANY_REQUESTS } from "../utils/http.ts";
+import {
+  HTTP_BAD_REQUEST,
+  HTTP_SERVER_ERROR,
+  HTTP_STATUS_MAX,
+  HTTP_TOO_MANY_REQUESTS,
+} from "../utils/eingang.ts";
 
 const COMPLETED_STATUS = "completed";
 const SELF_DESCRIBING_FAILURES = ["no-answer", "busy", "canceled"];

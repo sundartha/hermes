@@ -36,5 +36,7 @@ export const uhrDesKindes = (child) =>
   Object.freeze({
     anhalten: () => frageKind(child, { art: "uhrAnhalten" }),
     vorstellen: (ms) => frageKind(child, { art: "uhrVorstellen", ms }),
+    messuhrAnhalten: () => frageKind(child, { art: "messuhrAnhalten" }),
+    messuhrVorstellen: (ms) => frageKind(child, { art: "messuhrVorstellen", ms }),
     stellen: (zeitpunkt) => frageKind(child, { art: "uhrStellen", zeitpunkt }),
   });

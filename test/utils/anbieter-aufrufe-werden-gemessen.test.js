@@ -311,6 +311,7 @@ test("B4: ein Status-Webhook CallStatus=completed erzeugt keinen Telnyx-Zaehler"
 });
 
 const VORGAENGE = [
+  ["anruf-waehlen", () => voiceControl("telnyx").dialCallControl({ to: "+12025550100", from: "+12025550101" })],
   ["anruf-beenden", () => voiceControl("telnyx").endCall("CAx")],
   ["anruf-beenden-callcontrol", () => voiceControl("telnyx").endCallViaCallControl("ccx")],
   ["leitung-abfragen", () => voiceControl("telnyx").leitungsstand("ccx")],
@@ -334,6 +335,23 @@ test("R3: jede gemessene Telnyx-Methode zaehlt unter ihrem festen Vorgangsnamen"
   const gezaehlt = zaehlerPunkte(exporte).map((p) => p.vorgang).sort();
   assert.deepEqual(gezaehlt, VORGAENGE.map(([name]) => name).sort());
   for (const punkt of zaehlerPunkte(exporte)) assert.equal(punkt.anbieter, "telnyx");
+});
+
+test("Scheitert das Erfassen, liefert das Waehlen trotzdem die Kennung der Leitung", async () => {
+  telnyxAntwort = { verzoegerungMs: 0, status: HTTP_OK, koerper: { data: { call_control_id: "cc_gewaehlt" } } };
+  await mitTelemetrie(async ({ telemetrie }) => {
+    const erfassen = mock.method(telemetrie, "messeAnbieter", () => {
+      throw new Error("Erfassen kaputt");
+    });
+    const warnung = mock.method(console, "warn", () => {});
+    try {
+      const gewaehlt = await voiceControl("telnyx").dialCallControl({ to: "+12025550100", from: "+12025550101" });
+      assert.deepEqual(gewaehlt, { callControlId: "cc_gewaehlt" });
+    } finally {
+      warnung.mock.restore();
+    }
+    assert.equal(erfassen.mock.callCount(), 1, "das Waehlen wird genau einmal erfasst");
+  });
 });
 
 test("Rueckgabe und Fehler: die Huelle gibt dieselbe Antwort und denselben Fehlerwert weiter", async () => {

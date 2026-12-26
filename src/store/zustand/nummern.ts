@@ -6,14 +6,16 @@ import {
   TAUSCH_ERGEBNIS,
   REQUEST_NUMBER_REASON,
   NUMBER_HOLD_REASON,
-} from "../../begriffe/nummern-vergabe.ts";
-import { DEFAULT_COUNTRY } from "../../begriffe/sprache-zeit.ts";
-import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../begriffe/nummern.ts";
-import { ANRUF_AKTIV } from "../../begriffe/anruf-zustand.ts";
-import { KUNDENZUSTAND } from "../../begriffe/abrechnung.ts";
-import { BOOTSTRAP_TENANT_ID } from "../../begriffe/mandant.ts";
-import { hatKaufbareVorwahl, normNum } from "../../begriffe/rufnummern.ts";
-import { ok, fehler, type Ergebnis } from "../../utils/ergebnis.ts";
+  DEFAULT_COUNTRY,
+  NUMBER_STATUS,
+  PROVISIONING_JOB_STATUS,
+  ANRUF_AKTIV,
+  KUNDENZUSTAND,
+  BOOTSTRAP_TENANT_ID,
+  hatKaufbareVorwahl,
+  normNum,
+} from "../../begriffe/eingang.ts";
+import { ok, fehler, type Ergebnis } from "../../utils/eingang.ts";
 import { newId, tenantsOf } from "./grundlagen.js";
 import { swapKey, ersatzZuAlterNummer } from "./tauschschluessel.ts";
 export { swapKey, ersatzZuAlterNummer } from "./tauschschluessel.ts";

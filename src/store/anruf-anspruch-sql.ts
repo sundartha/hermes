@@ -1,6 +1,16 @@
-import type { Anruf, AnspruchAnfrage, AnspruchErgebnis, EingehendAnfrage, Leser, Platzanfrage } from "../begriffe/speicher.ts";
-import { ANRUF_SPERRE_FRIST_MS, ANRUF_SPERRE_NAMENSRAUM, EINGEHEND_PLATZ_FRIST_MS, LEITUNGSPLATZ_DB_FRIST_MS } from "../begriffe/speicher.ts";
-import { fehlerText } from "../utils/fehler-text.ts";
+import {
+  type Anruf,
+  type AnspruchAnfrage,
+  type AnspruchErgebnis,
+  type EingehendAnfrage,
+  type Leser,
+  type Platzanfrage,
+  ANRUF_SPERRE_FRIST_MS,
+  ANRUF_SPERRE_NAMENSRAUM,
+  EINGEHEND_PLATZ_FRIST_MS,
+  LEITUNGSPLATZ_DB_FRIST_MS,
+} from "../begriffe/eingang.ts";
+import { fehlerText } from "../utils/eingang.ts";
 import { AKTIVE_SQL } from "./aktive-anrufe-sql.js";
 import { ZAEHLEN_SQL } from "./anrufe.js";
 import { PLATZART, PLATZ_FRIST_SQL, belegeAufVerbindung } from "./leitungsplaetze-pg.js";

@@ -1,9 +1,15 @@
-import { normNum, E164, countryAllowed, allowedPrivateNumberCodes } from "../../begriffe/rufnummern.ts";
-import { NUMBER_TRANSITIONS } from "../../begriffe/nummern.ts";
-import { TENANT_STATUS, KYC_ORDER } from "../../begriffe/mandant.ts";
-import { KUNDENZUSTAND } from "../../begriffe/abrechnung.ts";
-import { isKnownPlanSlug } from "../../begriffe/plans.ts";
-import { isDenied } from "../../begriffe/number-denylist.ts";
+import {
+  normNum,
+  E164,
+  countryAllowed,
+  allowedPrivateNumberCodes,
+  NUMBER_TRANSITIONS,
+  TENANT_STATUS,
+  KYC_ORDER,
+  KUNDENZUSTAND,
+  isKnownPlanSlug,
+  isDenied,
+} from "../../begriffe/eingang.ts";
 import { tenantsOf } from "./grundlagen.js";
 import type { EinstellungenZustand } from "./einstellungen.ts";
 import type { MandantRef } from "./grundzugriffe.ts";

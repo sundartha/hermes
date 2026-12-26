@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, test } from "node:test";
+import { after, before, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { EventEmitter } from "node:events";
@@ -6,18 +6,19 @@ import { EventEmitter } from "node:events";
 import {
   EL_INBOUND_ACCESS_BOOT_ENV,
   OWNER_TEST_FIRST_NAME,
-  OWNER_TEST_REGISTRIERUNG,
   makeTelnyxSigner,
   nowSeconds,
-  seedCall,
   seedState,
 } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { serverUhrUmgebung, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
+import { vorspannMandanten } from "./vorspann-fahrzeug.js";
 
-const TENANT_ID = seedCall().tenantId;
+const MANDANTEN_ANZAHL = 16;
+const UNGUELTIGE_NUMMER = "+49151x123";
+const BETREIBER_OHNE_MINUTENGRENZE = { id: BOOTSTRAP_TENANT_ID, kopf: {} };
 const HTTP_OK = 200;
 const HTTP_UNPROCESSABLE = 422;
 const HTTP_SERVER_FEHLER = 500;
@@ -113,11 +114,11 @@ async function starteAttrappe() {
 
 const umgebung = {};
 
-const serverEnv = (attrappe, signer, zusatz = {}) => ({
+const serverEnv = ({ attrappe, signer, mandanten }) => ({
   ...elInboundInitSpawnEnv(AGENT_ID),
+  ...mandanten.env,
+  ELEVENLABS_INBOUND_TENANT_IDS: `${BOOTSTRAP_TENANT_ID},${mandanten.env.ELEVENLABS_INBOUND_TENANT_IDS}`,
   ELEVENLABS_OUTBOUND_ENABLED: "true",
-  ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true",
-  ELEVENLABS_OUTBOUND_VORSPANN: "true",
   TELNYX_CALL_CONTROL_APP_ID: APP_ID,
   ELEVENLABS_API_KEY: EL_KEY,
   ELEVENLABS_API_BASE: attrappe.url,
@@ -132,36 +133,53 @@ const serverEnv = (attrappe, signer, zusatz = {}) => ({
   PUBLIC_URL,
   FRISTEN_TAKT_MS: "40",
   ...serverUhrUmgebung(),
-  ...zusatz,
 });
 
-const mandant = () => seedState({ tenants: [{ id: TENANT_ID, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }] });
+const mitUngueltigerNummer = (saat, { id }) => ({
+  ...saat,
+  numbers: saat.numbers.map((nummer) => (nummer.tenantId === id ? { ...nummer, e164: UNGUELTIGE_NUMMER } : nummer)),
+});
 
-beforeEach(async () => {
+before(async () => {
+  umgebung.mandanten = vorspannMandanten({ kennung: "elbein", anzahl: MANDANTEN_ANZAHL, angaben: { ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME } });
+  umgebung.ohneGueltigeNummer = umgebung.mandanten.naechster();
   umgebung.attrappe = await starteAttrappe();
   umgebung.signer = makeTelnyxSigner();
-  umgebung.srv = await starteHermesAufPglite({ env: serverEnv(umgebung.attrappe, umgebung.signer), seed: mandant() });
+  umgebung.srv = await starteHermesAufPglite({ env: serverEnv(umgebung), seed: seedState(mitUngueltigerNummer(umgebung.mandanten.saat, umgebung.ohneGueltigeNummer)) });
 });
 
-afterEach(async () => {
-  await umgebung.srv.stop();
-  await umgebung.attrappe.close();
+beforeEach(() => {
+  umgebung.mandant = umgebung.mandanten.naechster();
+  umgebung.logBeginn = umgebung.srv.stdout.length;
 });
+
+after(async () => {
+  await umgebung.srv?.stop();
+  await umgebung.attrappe?.close();
+});
+
+const logDesFalls = () => umgebung.srv.stdout.slice(umgebung.logBeginn);
 
 let zaehler = 0;
-const anrufStarten = (zusatz = {}) =>
+const anrufStarten = () =>
   abrufMitFrist(`${umgebung.srv.localUrl}/api/calls`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ to: `${NUMMER_PRAEFIX}${String((zaehler += EINMAL)).padStart(3, "0")}`, objective: OBJECTIVE, opening_sentence: `Es geht um Folgendes: ${OBJECTIVE}.`, ...zusatz }),
+    headers: { "content-type": "application/json", ...umgebung.mandant.kopf },
+    body: JSON.stringify({ to: `${NUMMER_PRAEFIX}${String((zaehler += EINMAL)).padStart(3, "0")}`, objective: OBJECTIVE, opening_sentence: `Es geht um Folgendes: ${OBJECTIVE}.` }),
   });
 const anrufAus = (stand, id) => stand.calls.find((eintrag) => eintrag.id === id);
 const anrufIn = async (id) => anrufAus(await umgebung.srv.leseSpeicher(), id);
-const neuerAnruf = async (zusatz) => (await (await anrufStarten(zusatz)).json()).callId;
-const abbrechen = (callId) => abrufMitFrist(`${umgebung.srv.localUrl}/api/calls/${callId}/cancel`, { method: "POST" });
+const abbrechen = (callId) => abrufMitFrist(`${umgebung.srv.localUrl}/api/calls/${callId}/cancel`, { method: "POST", headers: umgebung.mandant.kopf });
 
-function sendeEreignis(callId, typ) {
-  const roh = JSON.stringify({ data: { id: `evt-2b-${(zaehler += EINMAL)}`, event_type: typ, payload: { call_control_id: calleeVon(callId) } } });
+async function neuerAnruf() {
+  const antwort = await anrufStarten();
+  const text = await antwort.text();
+  assert.equal(antwort.status, HTTP_OK, `Der Anruf wurde nicht angenommen: ${text}`);
+  return JSON.parse(text).callId;
+}
+
+function sendeEreignis(callId, typ, { bein = calleeVon(callId), status } = {}) {
+  const roh = JSON.stringify({ data: { id: `evt-2b-${(zaehler += EINMAL)}`, event_type: typ, payload: { call_control_id: bein, ...(status && { status }) } } });
   const zeit = String(nowSeconds());
   return abrufMitFrist(`${umgebung.srv.localUrl}/voice/vorspann?callId=${callId}`, {
     method: "POST",
@@ -192,6 +210,13 @@ async function hebeAb(t, callId) {
   await warteAuf(t, () => elWahlen(umgebung.attrappe, callId).length === EINMAL);
   await warteAuf(t, () => aktionen(umgebung.attrappe, calleeVon(callId), "playback_start").length === EINMAL);
   await elBeinGespeichert(t, callId);
+}
+
+async function verbinde(t, callId) {
+  await hebeAb(t, callId);
+  await sendeEreignis(callId, "call.playback.ended", { status: "completed" });
+  await sendeEreignis(callId, "call.answered", { bein: elVon(callId) });
+  await warteAufSpeicher(t, (stand) => anrufAus(stand, callId).bridgedAt);
 }
 
 test("3365-D1: call.answered -> EL-Wahl und playback_start laufen gleichzeitig, EL-Wahl mit allen Feldern", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -306,13 +331,13 @@ test("3365-D2: liefert der Anbieter fuer das EL-Bein keine Kennung -> Wahl gesch
 });
 
 test("3365-D3: cancel_call nach dem Abheben legt beide Beine auf, auch wenn das erste Auflegen scheitert", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { attrappe, srv } = umgebung;
+  const { attrappe } = umgebung;
   const callId = await neuerAnruf();
   await hebeAb(t, callId);
   await mitSteuerung({ hangupFehlerAn: `${calleeVon(callId)}/actions/hangup` }, async () => {
     assert.equal((await abbrechen(callId)).status, HTTP_OK);
     await warteAuf(t, () => aufleger(attrappe, callId).join() === "1,1");
-    assert.ok(srv.stdout.includes("[cancel]"), srv.stdout);
+    assert.ok(logDesFalls().includes("[cancel]"), logDesFalls());
   });
 });
 
@@ -327,14 +352,6 @@ test("3365-D3: cancel_call waehrend der EL-Wahl -> EL-Bein wird nach dem Anlegen
     freigeben();
     await warteAuf(t, () => aktionen(attrappe, elVon(callId), "hangup").length === EINMAL);
   });
-});
-
-test("3365-D3: Max-Dauer legt beide Beine auf", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { attrappe, srv } = umgebung;
-  const callId = await neuerAnruf();
-  await hebeAb(t, callId);
-  stelleServerUhrVor(srv);
-  await warteAuf(t, () => aufleger(attrappe, callId).join() === "1,1");
 });
 
 test("3365-D4: Passwort und Bindungs-Token stehen nur im Dial-Koerper, nie in Pfad, webhook_url, to oder Log", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -352,31 +369,23 @@ test("3365-D4: Passwort und Bindungs-Token stehen nur im Dial-Koerper, nie in Pf
   assert.equal(wahl.custom_headers[0].value, geheimnisse[1]);
 });
 
-async function mitEigenemServer({ env, seed }, run) {
-  const haupt = umgebung.srv;
-  umgebung.srv = await starteHermesAufPglite({ env: serverEnv(umgebung.attrappe, umgebung.signer, env), seed });
-  try {
-    await run();
-  } finally {
-    await umgebung.srv.stop();
-    umgebung.srv = haupt;
-  }
-}
-
-const UNGUELTIGE_NUMMER = "+49151x123";
-
 test("3365-K8: aktive Nummer ohne gueltige E.164 -> keine EL-Wahl, Angerufener aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { attrappe } = umgebung;
-  const seed = mandant();
-  seed.numbers = [
-    { id: "num_ungueltig", e164: UNGUELTIGE_NUMMER, tenantId: TENANT_ID, provider: "telnyx", status: "active", providerNumberId: null, providerAgentPhoneNumberId: OWNER_TEST_REGISTRIERUNG },
-  ];
-  await mitEigenemServer({ env: {}, seed }, async () => {
-    const callId = await neuerAnruf();
-    assert.equal((await anrufIn(callId)).from, UNGUELTIGE_NUMMER);
-    await sendeEreignis(callId, "call.answered");
-    await warteAuf(t, () => aktionen(attrappe, calleeVon(callId), "hangup").length === EINMAL);
-    await warteAuf(t, () => umgebung.srv.stdout.includes(`[el-vorspann] el-wahl fehlgeschlagen call=${callId}: elSipZiel: Absender ist keine E.164-Nummer`));
-    assert.equal(elWahlen(attrappe, callId).length, 0);
-  });
+  const { attrappe, srv } = umgebung;
+  umgebung.mandant = umgebung.ohneGueltigeNummer;
+  const callId = await neuerAnruf();
+  assert.equal((await anrufIn(callId)).from, UNGUELTIGE_NUMMER);
+  await sendeEreignis(callId, "call.answered");
+  await warteAuf(t, () => aktionen(attrappe, calleeVon(callId), "hangup").length === EINMAL);
+  await warteAuf(t, () => srv.stdout.includes(`[el-vorspann] el-wahl fehlgeschlagen call=${callId}: elSipZiel: Absender ist keine E.164-Nummer`));
+  assert.equal(elWahlen(attrappe, callId).length, 0);
+});
+
+test("3365-D3: Max-Dauer legt beide Beine auf", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { attrappe, srv } = umgebung;
+  umgebung.mandant = BETREIBER_OHNE_MINUTENGRENZE;
+  const callId = await neuerAnruf();
+  await verbinde(t, callId);
+  assert.deepEqual(aufleger(attrappe, callId), [0, 0]);
+  stelleServerUhrVor(srv);
+  await warteAuf(t, () => aufleger(attrappe, callId).join() === "1,1");
 });
