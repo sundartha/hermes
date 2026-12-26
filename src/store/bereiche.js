@@ -95,27 +95,6 @@ function kostenbelegeBereich(speicher) {
   };
 }
 
-async function anrufeFuerBericht(speicher) {
-  return (await speicher.exportTenantDataGelesen(null, { bericht: true })).calls;
-}
-
-async function kandidatenGebunden(speicher, istKandidat) {
-  const kandidaten = (await anrufeFuerBericht(speicher)).filter(istKandidat);
-  if (!speicher.leseCall) return kandidaten;
-  const gebunden = [];
-  for (const kandidat of kandidaten) {
-    const call = await speicher.leseCall(kandidat.id);
-    if (call) gebunden.push(call);
-  }
-  return gebunden;
-}
-
-function kostenkorrekturBereich(speicher) {
-  return {
-    sweepKandidaten: (istKandidat) => kandidatenGebunden(speicher, istKandidat),
-  };
-}
-
 function kuendigungBereich(speicher) {
   return {
     setTenantSubscription: async (tenantId, patch) =>
@@ -315,7 +294,6 @@ export function speicherBereiche(speicher) {
       countCallerTurn: async (callId) => speicher.countCallerTurn(callId),
     },
     kostenbelege: kostenbelegeBereich(speicher),
-    kostenkorrektur: kostenkorrekturBereich(speicher),
     mandant: {
       tenantContext: async (tenantId) => {
         const kunde = await speicher.kundeOderRueckfall(tenantId);
@@ -324,7 +302,6 @@ export function speicherBereiche(speicher) {
       kunde: async (tenantId) => speicher.kunde(tenantId),
     },
     zustandAnrufe: { auszugFuerZustand: auszugFuerZustandVon(speicher), anzahlSeit: anzahlAnrufeSeitVon(speicher) },
-    berichtAnrufe: { anrufeFuerBericht: () => anrufeFuerBericht(speicher) },
     mandantProfil: mandantProfilBereich(speicher),
     konto: {
       exportTenantDataGelesen: async (tenantId) => speicher.exportTenantDataGelesen(tenantId),
