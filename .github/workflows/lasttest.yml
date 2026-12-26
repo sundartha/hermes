@@ -269,4 +269,5 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           JOBS: ${{ toJSON(needs) }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
         run: node scripts/last/reihe-zusammenfassung.mjs lasttest-ergebnisse

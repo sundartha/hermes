@@ -19,6 +19,7 @@ const STATUS_PFAD = "/intern/status";
 const LISTE_GROESSE = 20;
 const DIENST_ID = /^srv-[a-z0-9]{1,60}$/;
 const GRUPPEN_ID = /^evg-[a-z0-9]{1,60}$/;
+export const DATENBANK_ID = /^dpg-[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const EREIGNIS_GROESSE = "100";
 const LOG_GROESSE = "100";
 const LOG_SEITEN_HOECHSTENS = 50;
@@ -158,18 +159,25 @@ export function renderKonto({ renderUrl, renderSchluessel }) {
   const kopf = { authorization: "Bearer " + renderSchluessel };
   const verknuepfung = (gruppe, serviceId) =>
     renderUrl + "/env-groups/" + encodeURIComponent(gruppe) + "/services/" + encodeURIComponent(serviceId);
+  const sucheNamen = async (pfad, { art, name, id }) => {
+    const filter = new URLSearchParams({ name, limit: String(LISTE_GROESSE) });
+    const { status, daten } = await anfrage(renderUrl + pfad + "?" + filter.toString(), { kopf });
+    if (status !== HTTP_OK || !Array.isArray(daten)) return { status, lesbar: false, treffer: null };
+    return { status, lesbar: true, treffer: einzigerTreffer(daten, { art, name, id }) };
+  };
   return Object.freeze({
     async dienstId(name) {
-      const filter = new URLSearchParams({ name, limit: String(LISTE_GROESSE) });
-      const { status, daten } = await anfrage(renderUrl + "/services?" + filter.toString(), { kopf });
-      if (status !== HTTP_OK || !Array.isArray(daten)) return null;
-      return einzigerTreffer(daten, { art: "service", name, id: DIENST_ID })?.id ?? null;
+      const { treffer } = await sucheNamen("/services", { art: "service", name, id: DIENST_ID });
+      return treffer?.id ?? null;
     },
     async gruppe(name) {
-      const filter = new URLSearchParams({ name, limit: String(LISTE_GROESSE) });
-      const { status, daten } = await anfrage(renderUrl + "/env-groups?" + filter.toString(), { kopf });
-      if (status !== HTTP_OK || !Array.isArray(daten)) return { status, lesbar: false, gruppe: null };
-      return { status, lesbar: true, gruppe: einzigerTreffer(daten, { art: "envGroup", name, id: GRUPPEN_ID }) };
+      const { treffer, ...antwort } = await sucheNamen("/env-groups", { art: "envGroup", name, id: GRUPPEN_ID });
+      return { ...antwort, gruppe: treffer };
+    },
+    datenbank: (id) => anfrage(renderUrl + "/postgres/" + encodeURIComponent(id), { kopf }),
+    async datenbankNamens(name) {
+      const { treffer, ...antwort } = await sucheNamen("/postgres", { art: "postgres", name, id: DATENBANK_ID });
+      return { ...antwort, datenbank: treffer };
     },
     gruppeVerknuepfen: (gruppe, serviceId) => anfrage(verknuepfung(gruppe, serviceId), { methode: "POST", kopf }),
     gruppeLoesen: (gruppe, serviceId) => anfrage(verknuepfung(gruppe, serviceId), { methode: "DELETE", kopf }),

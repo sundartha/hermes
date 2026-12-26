@@ -16,6 +16,7 @@ import { bewerteLauf } from "./schwellen.mjs";
 import { fensterSeit } from "./metrik.mjs";
 import { mitRessourcen, ressourcenTabelle } from "./ressourcen.mjs";
 import { fasseZusammen, laufeStufen, letzteAnsteigendeStufe } from "./stress.mjs";
+import { leseStagingStand } from "./umgebungsstand.mjs";
 import { leseErsatzStatus, leseVorabKontext, mitDatenbankAbhilfe, ohneGeheimnisse, pruefeVoraussetzungen, sendeErsatzWerte } from "./vorab.mjs";
 import { mitInstanzwechseln } from "./wechsel.mjs";
 import { abbruch, fuehreAusWennErlaubt, STAGING_ADRESSE } from "./ziel.mjs";
@@ -95,7 +96,8 @@ export async function fuehreStagingLastlaufAus({
   const plan = wechselPlan(art);
   return fuehreAusWennErlaubt(adresse, UMGEBUNG_STAGING, async (basis) => {
     const { grenzwerte, render } = await pruefeVoraussetzungen({ ...vorab, basis });
-    return mitErsatzWerten({ abfrage, ersatz, zugang: werte.ersatzZugang, werte: ersatzWerte(art) }, async () => {
+    const stand = await leseStagingStand(zugangRender, werte.datenbank);
+    const lauf = await mitErsatzWerten({ abfrage, ersatz, zugang: werte.ersatzZugang, werte: ersatzWerte(art) }, async () => {
       const profil = baueKonfiguration({ basis, werte, art, ersatz });
       const bestandskunden = await mitDatenbankAbhilfe(async () => {
         const gewaehlt = profil.grenzen ? undefined : await waehleBestandskunden({ oeffneDatenbank, adresse: werte.datenbank, jetztMs });
@@ -122,6 +124,7 @@ export async function fuehreStagingLastlaufAus({
       }
       return { ergebnis, urteil: bewerteLauf(ergebnis) };
     });
+    return { ...lauf, stand };
   });
 }
 
@@ -160,11 +163,11 @@ function legeErgebnisAb(inhalt, umgebung, schreibe) {
 }
 
 export function meldeLauf(lauf, umgebung, { schreibe, haengeAn, ausgabe }) {
-  const { ergebnis, urteil, kurve, engpass, hoechsteStufeOhneEngpass, ueberlast, erholung } = lauf;
+  const { ergebnis, urteil, kurve, engpass, hoechsteStufeOhneEngpass, ueberlast, erholung, stand } = lauf;
   if (kurve !== undefined) schreibe(umgebung.KURVE_DATEI ?? KURVE_STANDARD, JSON.stringify(kurve));
   const bloecke = baueZusammenfassung(lauf);
   if (bloecke.length > 0 && umgebung.GITHUB_STEP_SUMMARY) haengeAn(umgebung.GITHUB_STEP_SUMMARY, `${bloecke.join("\n\n")}\n`);
-  const protokoll = { ergebnis, urteil, engpass, hoechsteStufeOhneEngpass, ueberlast, erholung };
+  const protokoll = { ergebnis, urteil, engpass, hoechsteStufeOhneEngpass, ueberlast, erholung, stand };
   ausgabe(JSON.stringify(protokoll));
   legeErgebnisAb(protokoll, umgebung, schreibe);
   return urteil.gruen ? 0 : EXIT_ROT;
