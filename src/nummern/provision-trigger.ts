@@ -4,10 +4,16 @@ import {
   kaufAufgegebenFuer,
   tenantMayRequestNumber,
 } from "../store.js";
-import { PROVIDER, PROVISION_NUMBER_JOB, NUMMERNKAUF_AUFGEGEBEN_REASON, REQUEST_NUMBER_REASON } from "../begriffe/nummern-vergabe.ts";
-import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../begriffe/nummern.ts";
-import { kauflandFuer } from "../begriffe/rufnummern.ts";
-import { ok, fehler, type Ergebnis } from "../utils/ergebnis.ts";
+import {
+  PROVIDER,
+  PROVISION_NUMBER_JOB,
+  NUMMERNKAUF_AUFGEGEBEN_REASON,
+  REQUEST_NUMBER_REASON,
+  NUMBER_STATUS,
+  PROVISIONING_JOB_STATUS,
+  kauflandFuer,
+} from "../begriffe/eingang.ts";
+import { ok, fehler, type Ergebnis } from "../utils/eingang.ts";
 
 type Zustand = Parameters<typeof requestNumber>[0] & Parameters<typeof tenantMayRequestNumber>[0] & {
   provisioningJobs: { id: string; numberId: string; kind?: string; status: string }[];

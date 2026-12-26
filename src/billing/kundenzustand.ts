@@ -1,6 +1,5 @@
 import { z } from "zod";
-import { KUNDENZUSTAND } from "../begriffe/abrechnung.ts";
-import { normCountry } from "../begriffe/sprache-zeit.ts";
+import { KUNDENZUSTAND, normCountry } from "../begriffe/eingang.ts";
 import { paymentMethodIdOf, paymentMethodTypeOf, periodFieldsOf } from "./webhook.ts";
 
 export { KUNDENZUSTAND };

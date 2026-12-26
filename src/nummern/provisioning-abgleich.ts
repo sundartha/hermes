@@ -1,6 +1,5 @@
-import { makeSingleFlight } from "../single-flight.ts";
-import { PROVISIONING_JOB_STATUS } from "../begriffe/nummern.ts";
-import { KYC_OUTBOUND_MIN } from "../begriffe/mandant.ts";
+import { makeSingleFlight } from "../utils/eingang.ts";
+import { PROVISIONING_JOB_STATUS, KYC_OUTBOUND_MIN } from "../begriffe/eingang.ts";
 import { auftragHaltGrund } from "../store.js";
 
 const FREMDER_AUFTRAG = "fremd";

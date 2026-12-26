@@ -1,6 +1,9 @@
-import { KONTAKT_ADRESSE } from "../begriffe/kontakt.ts";
-import { KUNDENZUSTAND } from "../begriffe/abrechnung.ts";
-import { NUMBER_DISPLAY_STATUS, NUMBER_STATUS } from "../begriffe/nummern.ts";
+import {
+  KONTAKT_ADRESSE,
+  KUNDENZUSTAND,
+  NUMBER_DISPLAY_STATUS,
+  NUMBER_STATUS,
+} from "../begriffe/eingang.ts";
 import { STATUSZEILE_TEXTE, type StatuszeilenTexte, spracheVon } from "../i18n/eingang.ts";
 
 const TRENNER = " · ";
