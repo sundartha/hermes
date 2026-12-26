@@ -124,7 +124,7 @@ function beantworte(srv, callId, eventId) {
 const rueckfrageVon = (durchleitung) => durchleitung.meldungen().find((eintrag) => eintrag.pfad === RUECKFRAGE_PFAD);
 const aufgelegtVon = (durchleitung) => durchleitung.meldungen().find((eintrag) => eintrag.ereignis === "call.hangup");
 
-test("ERSATZ-RUECKFRAGE-1: mit ERSATZ_RUECKFRAGE_ANTEIL=100 stellt der Ersatz waehrend des Gespraechs eine Rueckfrage, Hermes zeigt und beantwortet sie, und das Gespraech endet erst danach", { timeout: ANRUF_ZEITGRENZE_MS }, async (t) => {
+test("ERSATZ-RUECKFRAGE-1: mit Rueckfrage-Anteil 100 stellt der Ersatz waehrend des Gespraechs eine Rueckfrage, Hermes zeigt und beantwortet sie, und das Gespraech endet erst danach", { timeout: ANRUF_ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   const durchleitung = await starteDurchleitung(t);
   const ersatz = await starteErsatz(t, {
@@ -132,9 +132,7 @@ test("ERSATZ-RUECKFRAGE-1: mit ERSATZ_RUECKFRAGE_ANTEIL=100 stellt der Ersatz wa
     ELEVENLABS_INIT_WEBHOOK_TOKEN: EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INIT_WEBHOOK_TOKEN,
     ELEVENLABS_AGENT_ID: AGENT_ID,
     ELEVENLABS_TOOL_TOKEN: ERSATZ_WERKZEUG_TOKEN,
-    ERSATZ_GESPRAECH_MS: String(KURZES_GESPRAECH_MS),
-    ERSATZ_RUECKFRAGE_ANTEIL: "100",
-  });
+  }, { gespraechMs: KURZES_GESPRAECH_MS, rueckfrageAnteil: 100 });
   const optionen = { env: hermesUmgebung(ersatz.url, await telnyxSchluessel(ersatz)), mandanten: [MANDANT] };
   await mitHermesAufPostgresMitMandanten(t, optionen, async ({ srv, sql, warteBis: warteAufHermes }) => {
     durchleitung.zeigeAuf(srv.localUrl);
@@ -178,9 +176,7 @@ async function fuehreGespraech(t, anteil) {
     HERMES_ADRESSE: empfaenger.url,
     ELEVENLABS_AGENT_ID: AGENT_ID,
     ELEVENLABS_TOOL_TOKEN: ERSATZ_WERKZEUG_TOKEN,
-    ERSATZ_GESPRAECH_MS: String(KURZES_GESPRAECH_MS),
-    ERSATZ_RUECKFRAGE_ANTEIL: anteil,
-  });
+  }, { gespraechMs: KURZES_GESPRAECH_MS, rueckfrageAnteil: anteil });
   const callId = `anteil${anteil}`;
   const bein = `cc_callee_${callId}`;
   const quellen = [empfaenger.quelle];
@@ -191,8 +187,8 @@ async function fuehreGespraech(t, anteil) {
   return empfaenger.meldungen();
 }
 
-test("ERSATZ-RUECKFRAGE-2: mit ERSATZ_RUECKFRAGE_ANTEIL=100 kommt die Rueckfrage mit Werkzeug-Token, conversation_id, Frage und Mandanten-Token vor call.hangup, mit 0 kommt keine", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const mit = await fuehreGespraech(t, "100");
+test("ERSATZ-RUECKFRAGE-2: mit Rueckfrage-Anteil 100 kommt die Rueckfrage mit Werkzeug-Token, conversation_id, Frage und Mandanten-Token vor call.hangup, mit 0 kommt keine", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const mit = await fuehreGespraech(t, 100);
   const bindung = mit.find((meldung) => meldung.pfad === INIT_PFAD);
   const rueckfragen = mit.filter((meldung) => meldung.pfad === RUECKFRAGE_PFAD);
   assert.equal(rueckfragen.length, 1, `mit Anteil 100 schickt der Ersatz genau eine Rueckfrage an ${RUECKFRAGE_PFAD}, gesehen ${JSON.stringify(mit.map((meldung) => meldung.pfad))}`);
@@ -202,6 +198,6 @@ test("ERSATZ-RUECKFRAGE-2: mit ERSATZ_RUECKFRAGE_ANTEIL=100 kommt die Rueckfrage
   assert.ok(nichtLeer(rueckfrage.daten?.question), `die Rueckfrage hat eine nicht leere Frage, bekam ${JSON.stringify(rueckfrage.daten)}`);
   assert.equal(rueckfrage.daten?.tenant_token, ERSATZ_MANDANTEN_TOKEN, "die Rueckfrage traegt den Mandanten-Token aus dynamic_variables der Init-Antwort");
   assert.ok(mit.indexOf(rueckfrage) < mit.findIndex((meldung) => meldung.ereignis === "call.hangup"), "die Rueckfrage kommt vor call.hangup");
-  const ohne = await fuehreGespraech(t, "0");
+  const ohne = await fuehreGespraech(t, 0);
   assert.deepEqual(ohne.filter((meldung) => meldung.pfad === RUECKFRAGE_PFAD), [], "mit Anteil 0 schickt der Ersatz keine Rueckfrage");
 });

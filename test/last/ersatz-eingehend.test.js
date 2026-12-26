@@ -88,15 +88,13 @@ async function liesGespraech(ersatz, kennung) {
   return antwort.ok ? antwort.json() : { status: `HTTP ${antwort.status}`, transcript: [] };
 }
 
-async function starteMitAttrappe(t, optionen = {}, umgebung = {}) {
+async function starteMitAttrappe(t, optionen = {}, gespraechMs = KURZES_GESPRAECH_MS) {
   const attrappe = await starteHermesAttrappe(t, optionen);
   const ersatz = await starteErsatz(t, {
     HERMES_ADRESSE: attrappe.empfaenger.url,
     ELEVENLABS_AGENT_ID: AGENT_ID,
     ELEVENLABS_INIT_WEBHOOK_TOKEN: INIT_TOKEN,
-    ERSATZ_GESPRAECH_MS: String(KURZES_GESPRAECH_MS),
-    ...umgebung,
-  });
+  }, { gespraechMs });
   attrappe.ziel.ersatz = ersatz;
   const schluessel = (await (await ersatz.hole(SCHLUESSEL_PFAD)).text()).trim();
   return { ...attrappe, ersatz, schluessel };
@@ -219,7 +217,7 @@ function texmlUpdate(ersatz, callSid, { formular, kopf = ZUGANGS_KOPF }) {
 }
 
 async function laufenderEingehenderAnruf(t) {
-  const lauf = await starteMitAttrappe(t, {}, { ERSATZ_GESPRAECH_MS: String(LAUFENDES_GESPRAECH_MS) });
+  const lauf = await starteMitAttrappe(t, {}, LAUFENDES_GESPRAECH_MS);
   assert.ok(istErfolg(await meldeEingehend(lauf.ersatz)), `POST ${EINGEHEND_PFAD} mit Zugang antwortet 2xx`);
   const bindung = await warteAufMeldung(t, lauf.empfaenger, INIT_PFAD);
   return { ...lauf, callSid: meldungAn(lauf.empfaenger, EINGANG_PFAD).formular?.CallSid, kennung: bindung.daten?.conversation_id };
@@ -289,8 +287,7 @@ test("ERSATZ-EINGEHEND-HERMES-1: Hermes nimmt den eingehenden Anruf des Ersatzes
     HERMES_ADRESSE: durchleitung.url,
     ELEVENLABS_INIT_WEBHOOK_TOKEN: INIT_TOKEN,
     ELEVENLABS_AGENT_ID: AGENT_ID,
-    ERSATZ_GESPRAECH_MS: String(GESPRAECH_MS),
-  });
+  }, { gespraechMs: GESPRAECH_MS });
   const schluessel = (await (await ersatz.hole(SCHLUESSEL_PFAD)).text()).trim();
   const optionen = { env: hermesUmgebung(ersatz.url, schluessel), mandanten: [MANDANT] };
   await mitHermesAufPostgresMitMandanten(t, optionen, async ({ srv, sql, warteBis: warteAufHermes }) => {
@@ -326,7 +323,7 @@ test("ERSATZ-EINGEHEND-7: lehnt Hermes die Annahme des EL-Beins an /voice/el-bei
 test("ERSATZ-EINGEHEND-8: wird das Gespraech per DELETE beendet, waehrend Hermes die Bindung noch beantwortet und dann ablehnt, ruft der Ersatz nach completed /voice/el-rueckfall nicht mehr auf", { timeout: ZEITGRENZE_MS }, async (t) => {
   const freigabe = Promise.withResolvers();
   const texml = (sid) => (sid === meldungAn(lauf.empfaenger, EINGANG_PFAD).formular?.CallSid ? dialTexml(sid) : ohneDialTexml);
-  const lauf = await starteMitAttrappe(t, { texml, initStatus: HTTP_VERBOTEN, vorInitAntwort: () => freigabe.promise }, { ERSATZ_GESPRAECH_MS: String(LAUFENDES_GESPRAECH_MS) });
+  const lauf = await starteMitAttrappe(t, { texml, initStatus: HTTP_VERBOTEN, vorInitAntwort: () => freigabe.promise }, LAUFENDES_GESPRAECH_MS);
   const { empfaenger, ersatz, schluessel } = lauf;
   assert.ok(istErfolg(await meldeEingehend(ersatz)), `POST ${EINGEHEND_PFAD} mit Zugang antwortet 2xx`);
   const bindung = await warteAufMeldung(t, empfaenger, INIT_PFAD);

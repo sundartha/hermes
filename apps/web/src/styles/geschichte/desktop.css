@@ -34,12 +34,13 @@
   color: #5e574f;
 }
 
-/* Das Schild endet vor dem Papierstreifen daneben: Ist der Ortsname zu lang, bricht er um. */
+/* Das Schild endet vor dem Papierstreifen daneben: Ist der Ortsname zu lang, bricht er um. In niedrigen Fenstern ist seine
+   Mindestschrift im Verhältnis größer, dann wachsen Schild (max-width) und Platz des Streifens (left) um die 102px des längsten Wortes mit. */
 [data-fassung="desktop"] .fa-uhr {
   left: 4em;
   top: 4em;
   gap: 1.6em;
-  max-width: 41em;
+  max-width: max(41em, 19.6em + 102px);
   padding: 1em 2.2em 1.1em 1.8em;
 }
 
@@ -55,7 +56,7 @@
 /* Der Satz der Szene: ein eigener Papierstreifen neben dem Schild. */
 [data-fassung="desktop"] .fa-satz {
   position: absolute;
-  left: 10.4em;
+  left: max(10.4em, 5.6em + 102px);
   top: 1.06em;
   margin: 0;
   padding: 0.1em 0.34em 0.2em;
@@ -114,6 +115,17 @@
 
 [data-fassung="desktop"] :is([data-blase="c4"], [data-blase="c5"]) p {
   font-size: 3.3em;
+}
+
+[data-fassung="desktop"] .ff {
+  left: 8em;
+  top: 30em;
+}
+
+[data-fassung="desktop"] .zt {
+  left: 113em;
+  top: 4.6em;
+  width: 43.4em;
 }
 
 [data-fassung="desktop"] .fa-skip-halter {
@@ -298,6 +310,76 @@
     line-height: 1.12;
   }
 
+  /* Das Fenster ist hochkant 29 Einheiten breit. */
+  [data-fassung="desktop"] .ff {
+    left: calc(1.2 * var(--o));
+    top: calc(23.8 * var(--o));
+    font-size: calc(0.659 * var(--o));
+  }
+
+  [data-fassung="desktop"] .zt {
+    left: auto;
+    right: 1.2em;
+    top: 9.7em;
+    width: 29.6em;
+    padding: 1.3em 1.5em 0.3em;
+    font-size: var(--o);
+    box-shadow: 0.4em 0.5em 0 rgb(20 8 4 / 30%);
+  }
+
+  [data-fassung="desktop"] .zt-nadel {
+    top: -0.6em;
+    width: 1.4em;
+    height: 1.4em;
+    margin-left: -0.7em;
+  }
+
+  [data-fassung="desktop"] .zt-kopf {
+    gap: 0.4em;
+    margin-bottom: 0.55em;
+    font-size: max(var(--klein), 1.3em);
+    white-space: nowrap;
+  }
+
+  [data-fassung="desktop"] .zt-kopf .lk {
+    width: 1.6em;
+    height: 1.6em;
+    border-radius: 0.4em;
+  }
+
+  [data-fassung="desktop"] .zt-titel {
+    gap: 0.8em;
+    margin-bottom: 0.6em;
+  }
+
+  [data-fassung="desktop"] .zt-titel b {
+    font-size: 2.7em;
+  }
+
+  [data-fassung="desktop"] .zt-um {
+    font-size: max(var(--klein), 1.4em);
+  }
+
+  [data-fassung="desktop"] .zt-zeile {
+    gap: 0.9em;
+    height: 3em;
+    border-top-width: 0.1em;
+  }
+
+  [data-fassung="desktop"] .zt-zeile > span {
+    font-size: 1.6em;
+  }
+
+  [data-fassung="desktop"] .zt-zeile i {
+    width: 1.7em;
+    height: 1.7em;
+    border-width: 0.2em;
+  }
+
+  [data-fassung="desktop"] .zt-zeile em {
+    font-size: max(var(--klein), 1.3em);
+  }
+
   [data-fassung="desktop"] .fa-skip-halter {
     font-size: var(--o);
   }
@@ -309,7 +391,7 @@
     gap: 0.7em;
     padding: 0 1.2em 0 1.4em;
     font-size: 1em;
-    box-shadow: 0.3em 0.35em 0 rgb(20 8 4 / 26%);
+    --schatten: 0.3em 0.35em 0 rgb(20 8 4 / 26%);
   }
 
   /* Mit eingeblendeter Leiste ist das Fenster in Safari niedriger als --voll. */

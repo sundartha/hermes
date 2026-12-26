@@ -12,6 +12,7 @@ import {
   CLIENT_ID,
   ersatzUmgebung,
   hermesUmgebung,
+  KURZE_GESPRAECHE,
   HTTP_OK,
   HTTP_WEITERLEITUNG,
   meldeBeiHermesAn,
@@ -38,7 +39,7 @@ const ERSATZ_KUNDENNAME = "Erika Lastkunde";
 test("ERSATZ-KUNDENWEG-1: ein neuer Kunde kommt gegen den Ersatz vom Login über WorkOS, Checkout, Nummernkauf und MCP-Anmeldung bis zum Anrufergebnis mit Zusammenfassung über MCP, ohne unbekannten Pfad", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return t.skip("kein Postgres");
   const durchleitung = await starteDurchleitung(t);
-  const ersatz = await starteErsatz(t, ersatzUmgebung(durchleitung.url));
+  const ersatz = await starteErsatz(t, ersatzUmgebung(durchleitung.url), KURZE_GESPRAECHE);
   const telnyxSchluessel = (await (await ersatz.hole("/ersatz/telnyx-schluessel")).text()).trim();
   const db = await echteDatenbankMitRolle(t);
   const srv = await starteHermesAufEchtemPostgres(db.adresse, hermesUmgebung(ersatz, telnyxSchluessel));

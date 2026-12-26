@@ -17,7 +17,7 @@ import { warteBis } from "../pg-helpers.js";
 export const HTTP_OK = 200;
 export const HTTP_WEITERLEITUNG = 302;
 const PKCE_BYTES = 32;
-const GESPRAECH_MS = 1000;
+export const KURZE_GESPRAECHE = Object.freeze({ gespraechMs: 1000 });
 const ERGEBNIS_ABFRAGE_MS = "200";
 
 export const CLIENT_ID = "client_ersatz_kundenweg";
@@ -84,7 +84,6 @@ export function ersatzUmgebung(hermesAdresse) {
     ELEVENLABS_AGENT_ID: AGENT_ID,
     ELEVENLABS_INIT_WEBHOOK_TOKEN: BASE_ENV.ELEVENLABS_INIT_WEBHOOK_TOKEN,
     ELEVENLABS_TOOL_TOKEN: ERSATZ_WERKZEUG_TOKEN,
-    ERSATZ_GESPRAECH_MS: String(GESPRAECH_MS),
   };
 }
 

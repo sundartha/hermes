@@ -1,8 +1,8 @@
 import { execFile } from "node:child_process";
 import { randomBytes, randomInt } from "node:crypto";
 import { once } from "node:events";
-import { existsSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { existsSync, writeFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { constants } from "node:os";
 import { join, resolve } from "node:path";
@@ -229,13 +229,16 @@ function leseArgumente(argumente) {
 async function main(argumente, signal) {
   const { verzeichnis, art, ergebnis, k6Befehl } = leseArgumente(argumente);
   const aufbau = await starteAufbau({ verzeichnis, signal });
+  let messung;
   try {
-    await writeFile(ergebnis, `${JSON.stringify(await messeLast(aufbau, { art, k6Befehl, signal }), null, JSON_EINRUECKUNG)}\n`);
+    messung = await messeLast(aufbau, { art, k6Befehl, signal });
   } catch (fehler) {
     await baueNachFehlerAb(aufbau);
     throw fehler;
   }
   await baueAb(aufbau);
+  signal.throwIfAborted();
+  writeFileSync(ergebnis, `${JSON.stringify(messung, null, JSON_EINRUECKUNG)}\n`);
 }
 
 function abbruchBeiSignal() {
@@ -250,7 +253,6 @@ async function starteAlsProgramm() {
   const signal = abbruchBeiSignal();
   try {
     await main(process.argv.slice(ARGUMENTE_AB), signal);
-    signal.throwIfAborted();
     process.exit(0);
   } catch (fehler) {
     const grund = signal.aborted ? signal.reason : fehler;

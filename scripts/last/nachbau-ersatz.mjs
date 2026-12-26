@@ -19,6 +19,7 @@ export function starteErsatz(hermes) {
     protokoll = protokoll.split("\n").slice(-PROTOKOLL_ZEILEN - 1).join("\n");
   };
   for (const strom of [prozess.stdout, prozess.stderr]) strom.setEncoding("utf8").on("data", merke);
+  prozess.stderr.on("data", (text) => process.stderr.write(text));
   prozess.once("error", (fehler) => merke(`${fehler.message}\n`));
   const ende = new Promise((fertig) => {
     prozess.once("close", () => {

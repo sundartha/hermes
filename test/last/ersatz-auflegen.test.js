@@ -37,15 +37,14 @@ const LEITUNGEN = Object.freeze([
   { name: "zu ElevenLabs", kennung: elevenLabs, andere: angerufener },
 ]);
 
-async function starteWelt(t, umgebung = {}) {
+async function starteWelt(t, einstellungen = {}) {
   const hermes = await starteEmpfaenger(t, (meldung, antwort) => antworteMit(antwort, HTTP_OK));
   const starte = () =>
-    starteErsatz(t, {
-      HERMES_ADRESSE: hermes.url,
-      ELEVENLABS_AGENT_ID: AGENT_ID,
-      ERSATZ_GESPRAECH_MS: String(LAUFENDES_GESPRAECH_MS),
-      ...umgebung,
-    });
+    starteErsatz(
+      t,
+      { HERMES_ADRESSE: hermes.url, ELEVENLABS_AGENT_ID: AGENT_ID },
+      { gespraechMs: LAUFENDES_GESPRAECH_MS, ...einstellungen },
+    );
   return { t, hermes, starte, ersatz: await starte() };
 }
 
@@ -140,7 +139,7 @@ for (const { name, kennung, andere } of LEITUNGEN) {
     `ERSATZ-AUFLEGEN-4: scheitert das Auflegen der Leitung ${name} an einem erfundenen Fehler, läuft sie weiter, und der nächste gelungene Versuch beendet sie`,
     { timeout: ZEITGRENZE_MS },
     async (t) => {
-      const welt = await starteWelt(t, { ERSATZ_FEHLERQUOTE: String(HALBE_FEHLERQUOTE) });
+      const welt = await starteWelt(t, { fehlerquote: HALBE_FEHLERQUOTE });
       const gescheitert = await kennungMitGescheitertemAuflegen(welt, kennung);
       assert.equal(auflegungen(welt, gescheitert), 0, "ein gescheitertes Auflegen beendet nichts");
       const gelungen = await wiederholeBeiFehler(() => legeAuf(welt, gescheitert));
