@@ -371,16 +371,6 @@
       "count": 1
     }
   },
-  "test/anrufe/llm-sdk-learning.test.js": {
-    "no-param-reassign": {
-      "count": 2
-    }
-  },
-  "test/anrufe/telnyx-call-control.test.js": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "test/config-namespaces-helper.js": {
     "complexity": {
       "count": 1
