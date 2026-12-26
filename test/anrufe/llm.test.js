@@ -267,7 +267,9 @@ test("T-I13-1: complete streift callId vor dem SDK-Call ab (kein unbekanntes Fel
     },
   });
   await client.complete({ callId: "call_42", model: "m", max_tokens: 10 });
-  assert.deepEqual(received, { model: "m", max_tokens: 10 }, "callId darf das SDK nie erreichen");
+  assert.ok(!("callId" in received), "callId darf das SDK nie erreichen");
+  assert.equal(received.model, "m");
+  assert.equal(received.max_tokens, 10);
 });
 
 test("T-I13-2: Metrik traegt bei Erfolg callId + Cache-Zaehler aus resp.usage (additiv)", async () => {

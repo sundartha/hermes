@@ -1,126 +1,123 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { after, before, test } from "node:test";
 
-import { planProfileFor } from "../../src/begriffe/plans.ts";
 import { mcpPost, readToolResult, seedCall, seedState, startIdp, toolCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { stdioSnapshot } from "../mcp-draht-pfade.js";
-import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
-import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
-const TENANT = "t_anrufsprache";
-const SUB = "sub-anrufsprache";
-const SENDER = "+4915110000094";
 const PEER = "+4915112340094";
 const WIDGET_SPRACHE = "hermes/locale";
-const ANRUFE_JE_STUNDE = 100;
-const VORSPANN_ENV = Object.freeze({
-  ELEVENLABS_OUTBOUND_ENABLED: "true",
-  ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true",
-  ELEVENLABS_OUTBOUND_VORSPANN: "true",
-  ELEVENLABS_RESULT_POLL_MS: "150",
-});
-
 const AM_10_12_UM_14_30_ORTSZEIT = new Date(2026, 11, 10, 14, 30).toISOString();
 const AM_9_12_UM_9_00_ORTSZEIT = new Date(2026, 11, 9, 9, 0).toISOString();
 
-const beendeterAnruf = (id, language, startedAt) =>
-  seedCall({
-    id,
-    tenantId: TENANT,
-    to: PEER,
-    language,
-    status: "completed",
-    startedAt,
-    answeredAt: startedAt,
-    endedAt: startedAt,
-    summary: null,
-  });
+const WOHLGEFORMT = ["es", "pt-br", "el", "ja"];
+const ABGELEHNT = [
+  { name: "ohne language" },
+  { name: "mit missgeformter language de_DE", language: "de_DE" },
+  { name: "mit leerer language", language: "" },
+];
+const DATUMSFAELLE = [
+  { name: "franzoesischer Anruf", language: "fr" },
+  { name: "Anruf in einer Sprache ohne eigenes Textpaket", language: "es" },
+  { name: "Anruf mit einem Code, den Intl als Ganzes nicht kennt", language: "zh-yue" },
+];
+const WEITERE_FAELLE = 2;
 
-function seed(calls) {
-  const bestand = seedState({
-    calls,
-    tenants: [{ id: TENANT, idpSubject: SUB, status: "active", ownerName: "Kunde", kycLevel: "card", ...kontingentSaat() }],
-    profiles: { [TENANT]: { ...planProfileFor("business"), maxCallsPerHour: ANRUFE_JE_STUNDE } },
-    numbers: [
-      {
-        id: `num_${TENANT}`,
-        e164: SENDER,
-        tenantId: TENANT,
-        provider: "telnyx",
-        status: "active",
-        providerNumberId: null,
-        providerAgentPhoneNumberId: "phnum_h2t1_1",
-      },
-    ],
-  });
-  return { ...bestand, settings: { [TENANT]: {} } };
+const mandanten = vorspannMandanten({
+  kennung: "widget_sprache",
+  anzahl: WOHLGEFORMT.length + ABGELEHNT.length + DATUMSFAELLE.length + WEITERE_FAELLE,
+  angaben: { ownerName: "Kunde" },
+});
+const subjectVon = (mandantId) => `sub-${mandantId}`;
+
+const beendeteAnrufe = [];
+function kundeMitAnrufen(startedAt, sprachen) {
+  const kunde = mandanten.naechster();
+  const anrufe = sprachen.map((language) =>
+    seedCall({
+      id: `call_${kunde.id}_${language}`,
+      tenantId: kunde.id,
+      to: PEER,
+      language,
+      status: "completed",
+      startedAt,
+      answeredAt: startedAt,
+      endedAt: startedAt,
+      summary: null,
+    }),
+  );
+  beendeteAnrufe.push(...anrufe);
+  return { kunde, anrufe };
 }
 
-async function mitServer(calls, lauf) {
-  const idp = await startIdp();
-  let srv = null;
-  try {
-    srv = await starteHermesAufPglite({
-      env: {
-        MCP_AUTH: "oauth",
-        OAUTH_ISSUER_URL: idp.issuer,
-        MULTI_TENANT: "true",
-        MCP_UI_ENABLED: "true",
-        ...VORSPANN_ENV,
-        ...vorspannMandantenUmgebung([TENANT]),
-      },
-      seed: seed(calls),
-    });
-    const werkzeug = async (name, args) =>
-      readToolResult(await mcpPost(`${srv.localUrl}/mcp`, await idp.sign({ sub: SUB }), toolCall(name, args)));
-    return await lauf({ srv, werkzeug });
-  } finally {
-    await srv?.stop();
-    await idp.close();
-  }
-}
+const datumsfaelle = DATUMSFAELLE.map((fall) => ({ ...fall, ...kundeMitAnrufen(AM_10_12_UM_14_30_ORTSZEIT, [fall.language, "de"]) }));
+const franzoesisch = kundeMitAnrufen(AM_9_12_UM_9_00_ORTSZEIT, ["fr", "de"]);
+const deutsch = kundeMitAnrufen(AM_10_12_UM_14_30_ORTSZEIT, ["de"]);
 
-async function anrufen(werkzeug, zusatz) {
-  const ergebnis = await werkzeug("place_call", { to: PEER, objective: "Termin vereinbaren", opening_sentence: satzAusAuftrag("Termin vereinbaren"), ...zusatz });
+let idp;
+let srv;
+
+before(async () => {
+  idp = await startIdp();
+  const { tenants, ...saat } = mandanten.saat;
+  srv = await starteHermesAufPglite({
+    env: {
+      MCP_AUTH: "oauth",
+      OAUTH_ISSUER_URL: idp.issuer,
+      MULTI_TENANT: "true",
+      MCP_UI_ENABLED: "true",
+      ELEVENLABS_OUTBOUND_ENABLED: "true",
+      ...mandanten.env,
+    },
+    seed: seedState({ ...saat, tenants: tenants.map((mandant) => ({ ...mandant, idpSubject: subjectVon(mandant.id) })), calls: beendeteAnrufe }),
+  });
+});
+
+after(async () => {
+  await srv?.stop();
+  await idp?.close();
+});
+
+const werkzeugVon = (kunde) => async (name, args) =>
+  readToolResult(await mcpPost(`${srv.localUrl}/mcp`, await idp.sign({ sub: subjectVon(kunde.id) }), toolCall(name, args)));
+
+const placeCall = (kunde, zusatz) =>
+  werkzeugVon(kunde)("place_call", { to: PEER, objective: "Termin vereinbaren", opening_sentence: satzAusAuftrag("Termin vereinbaren"), ...zusatz });
+
+async function anrufen(kunde, zusatz) {
+  const ergebnis = await placeCall(kunde, zusatz);
   assert.notEqual(ergebnis.isError, true, JSON.stringify(ergebnis));
   return ergebnis;
 }
 
-const anrufAnzahl = async (srv) => (await srv.leseSpeicher()).calls.length;
-const wahlen = (srv) => srv.vorspannAttrappe.pfade.filter((pfad) => pfad === "/v2/calls");
+const anrufeVon = async (kunde) => (await srv.leseSpeicher()).calls.filter(({ tenantId }) => tenantId === kunde.id);
 
-test("Kriterium 1: place_call ohne language lehnt das Werkzeug ab und legt keinen Anruf an, auch bei gespeicherter Mandantensprache", async () => {
-  await mitServer([], async ({ srv, werkzeug }) => {
-    const ergebnis = await werkzeug("place_call", { to: PEER, objective: "Termin vereinbaren", opening_sentence: satzAusAuftrag("Termin vereinbaren") });
-    assert.equal(ergebnis.isError, true, `place_call ohne language muss abgelehnt werden: ${JSON.stringify(ergebnis)}`);
-    assert.equal(await anrufAnzahl(srv), 0, "kein Anruf angelegt");
-    assert.equal(wahlen(srv).length, 0, "keine Wahl beim Anbieter");
+function wahlenVon(kunde) {
+  const { e164 } = mandanten.saat.numbers.find(({ tenantId }) => tenantId === kunde.id);
+  return srv.vorspannAttrappe.waehlaufrufe.filter(({ from }) => from === e164);
+}
+
+for (const { name, ...zusatz } of ABGELEHNT)
+  test(`place_call ${name} lehnt das Werkzeug ab: kein Anruf, keine Wahl`, async () => {
+    const kunde = mandanten.naechster();
+    const ergebnis = await placeCall(kunde, zusatz);
+    assert.equal(ergebnis.isError, true, `muss abgelehnt werden: ${JSON.stringify(ergebnis)}`);
+    assert.equal((await anrufeVon(kunde)).length, 0, "kein Anruf angelegt");
+    assert.equal(wahlenVon(kunde).length, 0, "keine Wahl beim Anbieter");
   });
-});
 
-test("Kriterium 1: jeder wohlgeformte Sprachcode wird angenommen und ist die Startsprache, ein missgeformter wird abgelehnt", async () => {
-  await mitServer([], async ({ srv, werkzeug }) => {
-    for (const sprache of ["es", "pt-br", "el", "ja"]) {
-      const ergebnis = await werkzeug("place_call", { to: PEER, objective: `Termin (${sprache})`, opening_sentence: satzAusAuftrag(`Termin (${sprache})`), language: sprache });
-      assert.notEqual(ergebnis.isError, true, `${sprache}: ${JSON.stringify(ergebnis)}`);
-    }
-    const vorher = await anrufAnzahl(srv);
-    const missgeformt = await werkzeug("place_call", { to: PEER, objective: "Termin (missgeformt)", opening_sentence: satzAusAuftrag("Termin (missgeformt)"), language: "de_DE" });
-    assert.equal(missgeformt.isError, true, "ein missgeformter Code wird abgelehnt");
-    assert.equal(await anrufAnzahl(srv), vorher, "der missgeformte Code legt keinen Anruf an");
-    const leer = await werkzeug("place_call", { to: PEER, objective: "Termin (leere Sprache)", opening_sentence: satzAusAuftrag("Termin (leere Sprache)"), language: "" });
-    assert.equal(leer.isError, true, "eine leere Sprache wird abgelehnt und faellt nicht still auf de");
-    assert.equal(await anrufAnzahl(srv), vorher, "eine leere Sprache legt keinen Anruf an");
-    const ohne = await werkzeug("place_call", { to: PEER, objective: "Termin (ohne Sprache)", opening_sentence: satzAusAuftrag("Termin (ohne Sprache)") });
-    assert.equal(ohne.isError, true, "place_call ohne language muss abgelehnt werden");
-    assert.equal(await anrufAnzahl(srv), vorher, "ohne language wird kein Anruf angelegt");
+for (const language of WOHLGEFORMT)
+  test(`place_call mit ${language} wird angenommen, und der Anruf traegt diese Sprache`, async () => {
+    const kunde = mandanten.naechster();
+    await anrufen(kunde, { language });
+    assert.deepEqual((await anrufeVon(kunde)).map((anruf) => anruf.language), [language]);
+    assert.equal(wahlenVon(kunde).length, 1, "der Angerufene wird genau einmal gewaehlt");
   });
-});
 
-test("Kriterium 1: language steht in required, die Beschreibung nennt die Sprache, in der der Nutzer im Gespraech schreibt, ohne Standard", async () => {
+test("place_call: language steht in required, die Beschreibung nennt die Sprache, in der der Nutzer im Gespraech schreibt, ohne Standard", async () => {
   const { tools } = await stdioSnapshot({});
   const { inputSchema } = tools.find((werkzeug) => werkzeug.name === "place_call");
   assert.ok(inputSchema.required.includes("language"), `language muss Pflicht sein: ${JSON.stringify(inputSchema.required)}`);
@@ -130,77 +127,52 @@ test("Kriterium 1: language steht in required, die Beschreibung nennt die Sprach
   assert.doesNotMatch(beschreibung, /default de/i, "kein Standard de mehr");
 });
 
-test("Kriterium 2: nach place_call mit fr tragen place_call, get_call_status, get_call_result und list_calls die Widget-Sprache fr, die Sitzung ist de", async () => {
-  const fertig = beendeterAnruf("call_fertig_fr", "fr", AM_9_12_UM_9_00_ORTSZEIT);
-  await mitServer([fertig, beendeterAnruf("call_alt_de", "de", AM_9_12_UM_9_00_ORTSZEIT)], async ({ werkzeug }) => {
-    const platziert = await anrufen(werkzeug, { language: "fr" });
-    assert.equal(platziert._meta?.[WIDGET_SPRACHE], "fr", "place_call");
-    const callId = platziert.structuredContent.call_id;
+test("nach place_call mit fr tragen place_call, get_call_status, get_call_result und list_calls die Widget-Sprache fr", async () => {
+  const { kunde, anrufe } = franzoesisch;
+  const werkzeug = werkzeugVon(kunde);
+  const platziert = await anrufen(kunde, { language: "fr" });
+  assert.equal(platziert._meta?.[WIDGET_SPRACHE], "fr", "place_call");
+  const callId = platziert.structuredContent.call_id;
 
-    const status = await werkzeug("get_call_status", { call_id: callId, language: "fr" });
-    assert.notEqual(status.isError, true, JSON.stringify(status));
-    assert.equal(status._meta?.[WIDGET_SPRACHE], "fr", "get_call_status traegt die Sprache des Anrufs");
+  const status = await werkzeug("get_call_status", { call_id: callId, language: "fr" });
+  assert.notEqual(status.isError, true, JSON.stringify(status));
+  assert.equal(status._meta?.[WIDGET_SPRACHE], "fr", "get_call_status traegt die Sprache des Anrufs");
 
-    const ergebnis = await werkzeug("get_call_result", { call_id: fertig.id, language: "fr" });
-    assert.notEqual(ergebnis.isError, true, JSON.stringify(ergebnis));
-    assert.equal(ergebnis._meta?.[WIDGET_SPRACHE], "fr", "get_call_result traegt die Sprache des Anrufs");
+  const ergebnis = await werkzeug("get_call_result", { call_id: anrufe[0].id, language: "fr" });
+  assert.notEqual(ergebnis.isError, true, JSON.stringify(ergebnis));
+  assert.equal(ergebnis._meta?.[WIDGET_SPRACHE], "fr", "get_call_result traegt die Sprache des Anrufs");
 
-    const liste = await werkzeug("list_calls", { language: "fr" });
-    const [neuester] = liste.structuredContent.calls;
-    assert.equal(neuester.id, callId, "der neue Anruf ist der neueste Eintrag");
-    assert.equal(liste._meta?.[WIDGET_SPRACHE], "fr", "list_calls traegt die Sprache des neuesten Anrufs");
-  });
+  const liste = await werkzeug("list_calls", { language: "fr" });
+  const [neuester] = liste.structuredContent.calls;
+  assert.equal(neuester.id, callId, "der neue Anruf ist der neueste Eintrag");
+  assert.equal(liste._meta?.[WIDGET_SPRACHE], "fr", "list_calls traegt die Sprache des neuesten Anrufs");
 });
 
-test("Kriterium 5: list_calls liefert startedAt je Eintrag als ISO-Zeit, gleich in welcher Sprache der Anruf lief, in derselben Liste", async () => {
-  const anrufe = [beendeterAnruf("call_liste_fr", "fr", AM_10_12_UM_14_30_ORTSZEIT), beendeterAnruf("call_liste_de", "de", AM_10_12_UM_14_30_ORTSZEIT)];
-  await mitServer(anrufe, async ({ werkzeug }) => {
-    const liste = await werkzeug("list_calls", { language: "de" });
+for (const { name, language, kunde, anrufe } of datumsfaelle)
+  test(`list_calls liefert startedAt als ISO-Zeit: ${name} (${language}) neben einem deutschen in derselben Liste`, async () => {
+    const liste = await werkzeugVon(kunde)("list_calls", { language: "de" });
+    assert.notEqual(liste.isError, true, `list_calls darf an ${language} nicht scheitern: ${JSON.stringify(liste)}`);
     const beginn = Object.fromEntries(liste.structuredContent.calls.map((eintrag) => [eintrag.id, eintrag.startedAt]));
-    assert.equal(beginn.call_liste_de, AM_10_12_UM_14_30_ORTSZEIT, "der deutsche Anruf liefert die ISO-Zeit");
-    assert.equal(beginn.call_liste_fr, AM_10_12_UM_14_30_ORTSZEIT, "der franzoesische Anruf liefert die ISO-Zeit, kein franzoesisches Format");
+    assert.deepEqual(beginn, Object.fromEntries(anrufe.map(({ id }) => [id, AM_10_12_UM_14_30_ORTSZEIT])));
   });
-});
 
-test("Kriterium 5: ein Anruf in einer Sprache ohne eigenes Textpaket (es) liefert startedAt als ISO-Zeit, kein spanisches Format", async () => {
-  const anrufe = [beendeterAnruf("call_liste_es", "es", AM_10_12_UM_14_30_ORTSZEIT), beendeterAnruf("call_liste_de", "de", AM_10_12_UM_14_30_ORTSZEIT)];
-  await mitServer(anrufe, async ({ werkzeug }) => {
-    const liste = await werkzeug("list_calls", { language: "de" });
-    const beginn = Object.fromEntries(liste.structuredContent.calls.map((eintrag) => [eintrag.id, eintrag.startedAt]));
-    assert.equal(beginn.call_liste_es, AM_10_12_UM_14_30_ORTSZEIT, "der spanische Anruf liefert die ISO-Zeit");
-    assert.equal(beginn.call_liste_de, AM_10_12_UM_14_30_ORTSZEIT, "der deutsche Anruf liefert die ISO-Zeit");
-  });
-});
+test("bei einem deutschen Anruf tragen alle Werkzeuge die Widget-Sprache de, startedAt ist eine ISO-Zeit, und der Anruf startet auf de", async () => {
+  const { kunde, anrufe } = deutsch;
+  const werkzeug = werkzeugVon(kunde);
+  const ergebnis = await werkzeug("get_call_result", { call_id: anrufe[0].id, language: "de" });
+  assert.equal(ergebnis._meta?.[WIDGET_SPRACHE], "de", "get_call_result");
+  const status = await werkzeug("get_call_status", { call_id: anrufe[0].id, language: "de" });
+  assert.equal(status._meta?.[WIDGET_SPRACHE], "de", "get_call_status");
+  const liste = await werkzeug("list_calls", { language: "de" });
+  assert.equal(liste._meta?.[WIDGET_SPRACHE], "de", "list_calls");
+  const [eintrag] = liste.structuredContent.calls;
+  assert.equal(eintrag.startedAt, AM_10_12_UM_14_30_ORTSZEIT, "startedAt als ISO-Zeit");
 
-test("Kriterium 5: ein wohlgeformter Code, den Intl als Ganzes nicht kennt (zh-yue), laesst list_calls nicht scheitern, startedAt kommt als ISO-Zeit", async () => {
-  const anrufe = [beendeterAnruf("call_liste_yue", "zh-yue", AM_10_12_UM_14_30_ORTSZEIT), beendeterAnruf("call_liste_de", "de", AM_10_12_UM_14_30_ORTSZEIT)];
-  await mitServer(anrufe, async ({ werkzeug }) => {
-    const liste = await werkzeug("list_calls", { language: "de" });
-    assert.notEqual(liste.isError, true, `list_calls darf an zh-yue nicht scheitern: ${JSON.stringify(liste)}`);
-    const beginn = Object.fromEntries(liste.structuredContent.calls.map((eintrag) => [eintrag.id, eintrag.startedAt]));
-    assert.equal(beginn.call_liste_yue, AM_10_12_UM_14_30_ORTSZEIT, "der Anruf mit zh-yue liefert die ISO-Zeit");
-    assert.equal(beginn.call_liste_de, AM_10_12_UM_14_30_ORTSZEIT, "der deutsche Anruf liefert die ISO-Zeit");
-  });
-});
-
-test("Kriterium 6: eine gespeicherte Mandantensprache fr aendert bei einem Anruf mit de weder Widget-Sprache noch startedAt noch die Sprache des Anrufs", async () => {
-  const fertig = beendeterAnruf("call_fertig_de", "de", AM_10_12_UM_14_30_ORTSZEIT);
-  await mitServer([fertig], async ({ srv, werkzeug }) => {
-    const ergebnis = await werkzeug("get_call_result", { call_id: fertig.id, language: "de" });
-    assert.equal(ergebnis._meta?.[WIDGET_SPRACHE], "de", "get_call_result");
-    const status = await werkzeug("get_call_status", { call_id: fertig.id, language: "de" });
-    assert.equal(status._meta?.[WIDGET_SPRACHE], "de", "get_call_status");
-    const liste = await werkzeug("list_calls", { language: "de" });
-    assert.equal(liste._meta?.[WIDGET_SPRACHE], "de", "list_calls");
-    const [eintrag] = liste.structuredContent.calls;
-    assert.equal(eintrag.startedAt, AM_10_12_UM_14_30_ORTSZEIT, "startedAt als ISO-Zeit, unberuehrt von der Mandantensprache");
-
-    const platziert = await anrufen(werkzeug, { language: "de" });
-    assert.equal(platziert._meta?.[WIDGET_SPRACHE], "de", "place_call");
-    const callId = platziert.structuredContent.call_id;
-    const angelegt = (await srv.leseSpeicher()).calls.find((call) => call.id === callId);
-    assert.equal(angelegt.language, "de", "der Anruf ist deutsch");
-    const inhalt = await initInhaltAufPglite(srv, { callId });
-    assert.equal(inhalt.conversation_config_override.agent.language, "de", "der Anruf startet auf de");
-  });
+  const platziert = await anrufen(kunde, { language: "de" });
+  assert.equal(platziert._meta?.[WIDGET_SPRACHE], "de", "place_call");
+  const callId = platziert.structuredContent.call_id;
+  const angelegt = (await anrufeVon(kunde)).find((call) => call.id === callId);
+  assert.equal(angelegt.language, "de", "der Anruf ist deutsch");
+  const inhalt = await initInhaltAufPglite(srv, { callId });
+  assert.equal(inhalt.conversation_config_override.agent.language, "de", "der Anruf startet auf de");
 });
