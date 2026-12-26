@@ -1,0 +1,44 @@
+const RUHE_MS = 1800;
+const BERUEHRT_AUCH_OHNE_FOKUS_IN_SAFARI = ["focusin", "click"];
+
+const istDa = (element) => element.getClientRects().length > 0;
+
+export function folgeBenutzung(ziele, { benutzt, ruhe }) {
+  const zielZu = (element) => {
+    const ziel = element?.closest?.(ziele);
+    return ziel && istDa(ziel) ? ziel : null;
+  };
+  let aktuell = null;
+  let uhr = null;
+
+  function benutze(ziel) {
+    clearTimeout(uhr);
+    if (ziel === aktuell) return;
+    aktuell = ziel;
+    benutzt(ziel);
+  }
+
+  function pruefeRuhe() {
+    const nochImFokus = zielZu(document.activeElement);
+    if (nochImFokus) return benutze(nochImFokus);
+    aktuell = null;
+    ruhe();
+  }
+
+  function verlasse() {
+    clearTimeout(uhr);
+    if (aktuell) uhr = setTimeout(pruefeRuhe, RUHE_MS);
+  }
+
+  for (const art of BERUEHRT_AUCH_OHNE_FOKUS_IN_SAFARI) {
+    document.addEventListener(art, ({ target }) => {
+      const ziel = zielZu(target);
+      if (ziel) benutze(ziel);
+      else verlasse();
+    });
+  }
+  document.addEventListener("focusout", ({ target }) => {
+    const naechstesZielSchonBenutzt = !aktuell?.contains(target);
+    if (!naechstesZielSchonBenutzt) verlasse();
+  });
+}

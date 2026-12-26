@@ -1,0 +1,77 @@
+import { spawnSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
+
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+
+const WURZEL = fileURLToPath(new URL("../..", import.meta.url));
+const K6_IMAGE = "grafana/k6:1.8.2@sha256:00fdcebafbc86cb0137d429529b1caa401a02e09025f02fc74866fa6e2b004d8";
+const K6_ABRUFE = 4;
+const LAST_K6 = "k6";
+const EXIT_ROT = 1;
+const ROLLE_SQL = "SELECT rolname AS name, rolsuper AS superuser, rolbypassrls AS bypassrls FROM pg_roles WHERE rolname = current_user";
+const ANRUFE_SQL = "SELECT count(*)::int AS zahl FROM call";
+
+const [, , beobachtungsDatei, last, ...k6Argumente] = process.argv;
+
+function docker(...argumente) {
+  return spawnSync("docker", argumente, { encoding: "utf8" }).stdout;
+}
+
+function laufendeContainer() {
+  const kennungen = docker("ps", "--quiet", "--no-trunc").split("\n").filter(Boolean);
+  return JSON.parse(docker("inspect", ...kennungen)).map(({ Id, Name, Config, HostConfig }) => ({
+    id: Id,
+    name: Name,
+    umgebung: Object.fromEntries(Config.Env.map((eintrag) => eintrag.split(/=(.*)/s).slice(0, 2))),
+    grenzen: { nanoCpus: HostConfig.NanoCpus, speicher: HostConfig.Memory, speicherMitAuslagerung: HostConfig.MemorySwap },
+  }));
+}
+
+function containerMit(alle, variable, port) {
+  const treffer = alle.find(({ umgebung }) => umgebung[variable] === port);
+  if (treffer === undefined) throw new Error(`kein laufender Container mit ${variable}=${port}`);
+  return treffer;
+}
+
+function verwaltungsAdresse(rollenAdresse) {
+  const { port, pathname } = new URL(rollenAdresse);
+  return `postgres://postgres@127.0.0.1:${port}${pathname}`;
+}
+
+async function ersteZeile(adresse, sql) {
+  const { rows } = await mitVerbindung(adresse, (verbindung) => verbindung.query(sql));
+  return rows[0];
+}
+
+function fahreK6() {
+  for (let abruf = 1; abruf < K6_ABRUFE && spawnSync("docker", ["pull", "--quiet", K6_IMAGE]).status !== 0; abruf += 1);
+  const ordner = tmpdir();
+  const einhaengungen = ["--volume", `${ordner}:${ordner}`, "--volume", `${WURZEL}:${WURZEL}:ro`];
+  const nutzer = `${process.getuid()}:${process.getgid()}`;
+  const start = ["run", "--rm", "--network", "host", "--user", nutzer, "--env", "K6_NO_USAGE_REPORT=true", ...einhaengungen, K6_IMAGE];
+  return spawnSync("docker", [...start, ...k6Argumente], { stdio: "inherit" }).status ?? EXIT_ROT;
+}
+
+const konfigDatei = k6Argumente.find((argument) => argument.startsWith("LAST_KONFIG=")).replace("LAST_KONFIG=", "");
+const { art, gespraechMs, ziele, ersatz } = JSON.parse(readFileSync(konfigDatei, "utf8"));
+const alle = laufendeContainer();
+const hermes = containerMit(alle, "PORT", new URL(ziele[0]).port);
+const rollenAdresse = hermes.umgebung.DATABASE_URL;
+const verwaltung = verwaltungsAdresse(rollenAdresse);
+const beobachtung = { container: { hermes, postgres: containerMit(alle, "PGPORT", new URL(rollenAdresse).port) }, art, gespraechMs, hermesAdresse: ziele[0], ersatzAdresse: ersatz };
+const halteFest = () => writeFileSync(beobachtungsDatei, JSON.stringify(beobachtung));
+halteFest();
+
+if (last !== LAST_K6) process.exit(EXIT_ROT);
+
+beobachtung.appStatus = (await abrufMitFrist(`${ziele[0]}/app/`, { redirect: "manual" })).status;
+beobachtung.rolle = await ersteZeile(rollenAdresse, ROLLE_SQL);
+const vorher = await ersteZeile(verwaltung, ANRUFE_SQL);
+const status = fahreK6();
+const nachher = await ersteZeile(verwaltung, ANRUFE_SQL);
+beobachtung.neueAnrufe = nachher.zahl - vorher.zahl;
+halteFest();
+process.exit(status);

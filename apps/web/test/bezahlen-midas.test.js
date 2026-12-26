@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
+  CANCELLED,
   DESKTOP,
+  DONE,
   EMAIL,
   HTTP,
   NAME,
@@ -33,6 +35,7 @@ const WIDEST_STACKED = Object.freeze({ width: 1000, height: 800 });
 const COMMON_PHONE = Object.freeze({ width: 390, height: 844 });
 const SIDE_BY_SIDE = Object.freeze([DESKTOP, SMALL_DESKTOP]);
 const STACKED = Object.freeze([WIDEST_STACKED, COMMON_PHONE, PHONE]);
+const LOW_WINDOWS = Object.freeze([{ width: 1100, height: 360 }, { width: 1100, height: 400 }, { width: 1100, height: 440 }, { width: 1280, height: 480 }, { width: 1920, height: 400 }]);
 const LANGUAGES = Object.freeze({ de: "de-DE", en: "en-US" });
 const nameOfSize = ({ width, height }) => `${width} × ${height}`;
 
@@ -98,8 +101,16 @@ function textPlaces() {
   return places;
 }
 
+function overlap(one, other) {
+  return Math.min(one.right, other.right) - Math.max(one.left, other.left) > 1 && Math.min(one.bottom, other.bottom) - Math.max(one.top, other.top) > 1;
+}
+
+function textsUnderSign() {
+  const plate = sign()?.getBoundingClientRect();
+  return textPlaces().filter(({ box, isOnSign }) => plate && !isOnSign && overlap(plate, box)).map(({ text }) => text);
+}
+
 function textsUnderDrawing() {
-  const overlap = (one, other) => Math.min(one.right, other.right) - Math.max(one.left, other.left) > 1 && Math.min(one.bottom, other.bottom) - Math.max(one.top, other.top) > 1;
   const shapes = drawnShapes();
   if (shapes.length === 0) throw new Error("Von Midas ist nichts gezeichnet, der Test misst nichts");
   return textPlaces().filter(({ box }) => shapes.some((shape) => overlap(shape, box))).map(({ text }) => text);
@@ -133,7 +144,7 @@ function onColumn() {
   return [...exhibit().querySelectorAll("[data-stueck]")].filter(isShown).map((piece) => piece.dataset.stueck);
 }
 
-const inExhibit = (call) => inPage(call, { scope: "main", functions: [exhibit, sign, drawnShapes, textPlaces, textsUnderDrawing, places, catchesClicks, onColumn] });
+const inExhibit = (call) => inPage(call, { scope: "main", functions: [exhibit, sign, drawnShapes, textPlaces, overlap, textsUnderSign, textsUnderDrawing, places, catchesClicks, onColumn] });
 const signText = inExhibit("sign() && shownText(sign())");
 
 async function exhibitThere(tab) {
@@ -183,6 +194,22 @@ describe("/neu/app/bezahlen: Midas steht da und stört nicht", { skip: SKIP }, (
         }
       });
     }
+
+    test(`${what}, niedrig gezogenes Fenster: Weder Midas noch sein Schild liegt auf der Bestellkarte, eher fehlen sie`, async () => {
+      for (const browserLanguage of Object.values(LANGUAGES)) {
+        await visit({ ...given, browserLanguage }, async ({ tab }) => {
+          await reach(tab);
+          await exhibitThere(tab);
+          const covered = [];
+          for (const size of LOW_WINDOWS) {
+            await tab.resize(size);
+            const texts = await tab.evaluate(inExhibit("exhibit() ? [...textsUnderDrawing(), ...textsUnderSign()] : []"));
+            if (texts.length > 0) covered.push(`${nameOfSize(size)}: ${texts.join(", ")}`);
+          }
+          assert.deepEqual(covered, [], `Diese Texte sind verdeckt (${browserLanguage})`);
+        });
+      }
+    });
 
     for (const size of STACKED) {
       test(`${what}, ${nameOfSize(size)}: Er ist der letzte Abschnitt vor dem Fuß, ganz zu sehen, und verdeckt keinen Text, auch nicht sein Schild`, async () => {
@@ -309,6 +336,24 @@ describe("/neu/app/bezahlen: Beim Kündigen und bei Störungen gibt es keinen Wi
       });
     });
   }
+
+  test("Nach gespeicherter Kündigung steht neben der Bestätigung kein Schild", async () => {
+    let subscription = managed().subscription;
+    const cancel = () => {
+      subscription = managed(CANCELLED).subscription;
+      return DONE;
+    };
+    await visit({ ...managed(), subscription: () => subscription, cancel }, async ({ tab, cancelRequests }) => {
+      await shownManagement(tab);
+      await signThere(tab);
+      await tab.evaluate(`${visibleControl(OPEN_CANCEL)}.click()`);
+      await cancelAreaOpen(tab);
+      await tab.evaluate(`${visibleControl(CANCEL_NOW)}.click()`);
+      await tab.until("Die Bestätigung steht da, der Kündigungsbereich ist zu", `${SHOWN}.messages.length > 0 && !${visibleControl(CANCEL_NOW)}`);
+      assert.equal(cancelRequests.length, 1);
+      await assertNoSign(tab, "Die Kündigung ist gespeichert");
+    });
+  });
 
   test("Wer über #kuendigen kommt, sieht das Schild nie, auch nicht beim Laden", async () => {
     await visit({ search: "#kuendigen", subscription: null }, async ({ tab }) => {
