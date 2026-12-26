@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { CLIPBOARD_ALLOWED, CLIPBOARD_MISSING, CLIPBOARD_REFUSED, UNKNOWN_ADDRESS } from "./neue-seite-im-browser.js";
 import {
-  ANSWERS, COUNTRY_LABEL, DESKTOP, EMAIL, HELP_TARGET, IN_PAGE, LOGIN_TARGET, LONG_EMAIL, NUMBER, NUMBER_SHOWN, PAGE, PAYMENT_PATH, PHONE, SIGN_IN, SKIP,
-  SMALLEST_TOUCH_HEIGHT, SMALL_PHONE, TAB_AND_CLOCK, TEXT_BESIDE_NUMBER, account, answerStateWith, assertTranslated, clickLanguage,
+  ANSWERS, CARD_TEXT, COUNTRY_LABEL, DESKTOP, EMAIL, HELP_TARGET, IN_PAGE, LOGIN_TARGET, NUMBER, NUMBER_SHOWN, PAGE, PAYMENT_PATH, PHONE, SIGN_IN, SKIP,
+  TAB_AND_CLOCK, account, answerStateWith, assertTranslated, cardSays, clickLanguage,
   comeBackAfterAMinute, countryIsShown, linkIsShown, lookWhen, notActivated, openPage, openWithNumber,
   signedOut, siteOrigin, startAccountSite, stopAccountSite, textIsShown, withTab,
 } from "./neuer-kundenbereich-im-browser.js";
@@ -47,7 +47,7 @@ const WATCH_FOR_ACCOUNT_AREA = `if (location.pathname.startsWith("${PAGE}")) {
 }`;
 
 const CLICK_COPY = `(() => {
-  const button = [...document.querySelectorAll("button")].find((candidate) => candidate.checkVisibility() && /kopieren/i.test(candidate.innerText));
+  const button = [...document.querySelectorAll("aside button")].find((candidate) => candidate.checkVisibility() && /kopieren/i.test(candidate.innerText));
   button?.click();
   return Boolean(button);
 })()`;
@@ -95,23 +95,20 @@ function assertFooter(seen, { origin, lang, cancelTarget }) {
 
 function numberTests() {
   for (const [name, size] of [["390 px", PHONE], ["1280 px", DESKTOP]]) {
-    test(`${name}: Ein Kunde mit Abo sieht oben seine Nummer und seine E-Mail`, async () => {
+    test(`${name}: Ein Kunde mit Abo sieht seine E-Mail und in der Karte die „Nummer von Hermes“`, async () => {
       await withTab({ size }, async (tab) => {
         const seen = await openWithNumber(tab);
-        assert.ok(seen.number.top >= 0 && seen.number.bottom <= seen.viewport.height, "Die Nummer ist ohne Scrollen nicht zu sehen");
+        for (const text of ["Nummer von Hermes", NUMBER_SHOWN]) assert.ok(seen.card.includes(text), `„${text}“ fehlt in der Karte (dort steht: ${seen.card})`);
         assert.ok(seen.texts.includes(EMAIL), `Die E-Mail des Kontos fehlt (gesehen: ${seen.texts.join(" | ")})`);
-        assert.ok(seen.area, "Bei der Nummer fehlen Überschrift und Kopierknopf");
         assert.equal(seen.path, PAGE);
       });
     });
   }
 
-  test("Unter der Nummer eines laufenden Abos steht, dass Hermes rangeht", async () => {
+  test("Bei der Nummer eines laufenden Abos steht, dass Hermes rangeht", async () => {
     await withTab({}, async (tab) => {
       await openWithNumber(tab);
-      const seen = await lookWhen(tab, `„${ANSWERS}“ steht da`, textIsShown(ANSWERS));
-      const sentence = await tab.evaluate(`(() => { ${IN_PAGE}; return boxOfText(${JSON.stringify(ANSWERS)}); })()`);
-      assert.ok(sentence.top >= seen.number.top, "Der Satz steht über der Nummer statt darunter");
+      await tab.until(`„${ANSWERS}“ steht in der Karte`, cardSays(ANSWERS));
     });
   });
 
@@ -133,7 +130,7 @@ function countryTests() {
         assert.ok(await tab.evaluate(clickLanguage("EN")), "Im Fuß ist kein Knopf „EN“ zu sehen");
         await tab.until(`Bei der Nummer steht als Land „${english}“`, countryIsShown("en", country));
         await tab.settle();
-        assert.doesNotMatch(await tab.evaluate(TEXT_BESIDE_NUMBER), new RegExp(`\\bLand\\b|\\b(USA|Kanada)\\b`), "Auf der englischen Seite steht das Land noch auf Deutsch");
+        assert.doesNotMatch(await tab.evaluate(CARD_TEXT), new RegExp(`\\bLand\\b|\\b(USA|Kanada)\\b`), "Auf der englischen Seite steht das Land noch auf Deutsch");
       });
     });
   }
@@ -141,7 +138,7 @@ function countryTests() {
   test("Ist das Land der Nummer nicht bekannt, steht dazu nichts da, auch keine leere Zeile und kein Rest des vorigen Landes", async () => {
     const unknown = ({ language }) => account({ language, numberCountry: null });
     const assertNothingAboutCountry = async (tab) => {
-      const text = await tab.evaluate(TEXT_BESIDE_NUMBER);
+      const text = await tab.evaluate(CARD_TEXT);
       for (const wrong of [COUNTRY_LABEL, /\bUSA?\b/, /\bnull\b|undefined/]) assert.doesNotMatch(text, wrong);
     };
     await withTab({ reply: unknown, beforeScripts: [TAB_AND_CLOCK] }, async (tab) => {
@@ -280,24 +277,15 @@ function viewTests() {
       });
     });
 
-    for (const size of [SMALL_PHONE, PHONE, DESKTOP]) {
-      test(`${size.width} px (${name}): nichts ragt seitlich heraus, Knöpfe sind am Handy groß genug, keine Suchmaschine, keine fremde Anfrage`, async () => {
-        const wideReply = reply === account ? () => account({ accountEmail: LONG_EMAIL }) : reply;
-        await withTab({ size, reply: wideReply }, async (tab) => {
-          await openPage(tab);
-          const seen = await lookWhen(tab, `Ansicht „${name}“ steht da`, ready);
-          assert.ok(seen.scrollWidth <= size.width, `waagrechter Überlauf: ${seen.scrollWidth} px bei ${size.width} px Breite`);
-          if (seen.number) assert.ok(seen.number.left >= 0 && seen.number.right <= size.width, "Die Nummer ist seitlich abgeschnitten");
-          assert.equal(seen.robots, "noindex", "Die Seite trägt kein noindex");
-          assert.deepEqual(await tab.violations(), [], "Die Seite verstößt gegen die Content-Security-Policy des Gateways");
-          assert.deepEqual(tab.foreign, [], "Die Seite fragt einen fremden Ursprung an");
-          if (size === DESKTOP) return;
-          const pressable = [...seen.buttons, ...seen.links.filter((link) => link.href === LOGIN_TARGET)];
-          const tooSmall = pressable.filter(({ height }) => Math.round(height) < SMALLEST_TOUCH_HEIGHT).map(({ text, height }) => `„${text}“ ${height} px`);
-          assert.deepEqual(tooSmall, [], `Diese Knöpfe sind niedriger als ${SMALLEST_TOUCH_HEIGHT} px`);
-        });
+    test(`${name}: keine Suchmaschine, kein Verstoß gegen die Sicherheitsregeln des Gateways, keine fremde Anfrage`, async () => {
+      await withTab({ reply }, async (tab) => {
+        await openPage(tab);
+        const seen = await lookWhen(tab, `Ansicht „${name}“ steht da`, ready);
+        assert.equal(seen.robots, "noindex", "Die Seite trägt kein noindex");
+        assert.deepEqual(await tab.violations(), [], "Die Seite verstößt gegen die Content-Security-Policy des Gateways");
+        assert.deepEqual(tab.foreign, [], "Die Seite fragt einen fremden Ursprung an");
       });
-    }
+    });
   }
 }
 

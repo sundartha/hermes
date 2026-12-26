@@ -2,7 +2,6 @@
    darunter öffnet er als Blatt von unten (dialog.kb-zettel). Skripte füllen beides, darum ohne Astro-Scope. */
 .kb-anrufe {
   --zug: 24px;
-  padding-top: clamp(28px, 5vh, 56px);
 }
 
 .kb-anrufe button {
@@ -12,16 +11,6 @@
   color: inherit;
   text-align: left;
   cursor: pointer;
-}
-
-.kb-titel {
-  margin: 0;
-  font: 400 clamp(48px, 4.3vw, 66px) / 0.95 var(--serif);
-  letter-spacing: -0.015em;
-}
-
-.kb-titel em {
-  color: var(--aubergine);
 }
 
 .kb-nur-vorlesen {
@@ -34,7 +23,7 @@
 }
 
 .kb-liste {
-  margin: 24px calc(-1 * var(--zug)) 0;
+  margin: 0 calc(-1 * var(--zug));
   padding: 0;
   list-style: none;
   overflow-wrap: anywhere;
@@ -43,6 +32,10 @@
 .kb-anruf {
   padding: 0 var(--zug);
   border-top: 1px solid var(--linie);
+}
+
+.kb-anruf:first-child {
+  border-top: 0;
 }
 
 .kb-anruf.ist-offen {
@@ -233,7 +226,7 @@
 }
 
 .kb-leer {
-  margin: 24px 0 0;
+  margin: 0;
   font: 400 24px/1.25 var(--serif);
   color: var(--text);
 }
@@ -298,11 +291,6 @@
 @media (max-width: 1099px) {
   .kb-anrufe {
     --zug: var(--kante);
-    padding-top: 22px;
-  }
-
-  .kb-titel {
-    font-size: clamp(40px, 11.6vw, 52px);
   }
 
   .kb-anruf {
