@@ -22,6 +22,10 @@ const KONVERSATION_FREMD = "conv_fremd_abfrage";
 const KONVERSATION_OHNE_BESITZER = "conv_ohne_besitzer";
 const KONVERSATION_EIGEN = "conv_eigen";
 const KONVERSATION_FREMD_SPAETER = "conv_fremd_abfrage_spaeter";
+const KONVERSATION_HAENGT = "conv_abruf_haengt";
+const KONVERSATION_TAKT_A = "conv_takt_a";
+const KONVERSATION_TAKT_B = "conv_takt_b";
+const WEITERE_RUNDEN = 5;
 const PROFIL_OUTBOUND = "telnyx_outbound_el_convai";
 const PROFIL_INBOUND = "telnyx_inbound_el_convai";
 const PFAD_KONVERSATION = "/v1/convai/conversations/";
@@ -41,6 +45,7 @@ async function starteAttrappe(t) {
     aufrufe.push(`${anfrage.method} ${anfrage.url}`);
     ereignisse.emit("aenderung", "attrappe");
     anfrage.resume();
+    if (anfrage.url.includes(KONVERSATION_HAENGT)) return;
     antwort.writeHead(HTTP_OK, { "content-type": "application/json" });
     antwort.end(JSON.stringify({ status: "processing" }));
   });
@@ -57,7 +62,7 @@ async function starteAttrappe(t) {
   };
 }
 
-async function starteInstanz(t, { db, attrappe }) {
+async function starteInstanz(t, { db, attrappe, env = {} }) {
   const instanz = await starteHermesAufEchtemPostgres(db.adresse, {
     TELNYX_API_KEY: TELNYX_MESSZEILE_SCHLUESSEL,
     TELNYX_ACCOUNT_SID: "acct_el_uebernahme",
@@ -65,6 +70,7 @@ async function starteInstanz(t, { db, attrappe }) {
     ELEVENLABS_API_BASE: attrappe.url,
     FRISTEN_TAKT_MS,
     ...EL_OUTBOUND_ZUGANG_BOOT_ENV,
+    ...env,
   });
   t.after(() => instanz.stop());
   return instanz;
@@ -86,10 +92,11 @@ async function schemaAnlegen(t, { db, attrappe }) {
   return postgresAenderungen(t, db.adresse);
 }
 
-async function neueInstanzMitKennung(t, { db, sql, attrappe, aenderungen }) {
-  const instanz = await starteInstanz(t, { db, attrappe });
+async function neueInstanzMitKennung(t, { db, sql, attrappe, aenderungen, env }) {
+  const vorher = await kennungen(sql);
+  const instanz = await starteInstanz(t, { db, attrappe, env });
   const [kennung] = await warteBis(t, beobachtung({ aenderungen, attrappe }, instanz), async () => {
-    const stand = await kennungen(sql);
+    const stand = (await kennungen(sql)).filter((eintrag) => !vorher.includes(eintrag));
     return stand.length > 0 && stand;
   });
   return { instanz, kennung };
@@ -160,6 +167,26 @@ test("Abfrage: ist das Lebenszeichen nicht lesbar, fragt B das fremde Gespraech 
     await sql.query(`REVOKE SELECT ON instanz_lebenszeichen FROM ${db.rolle}`);
     await fristJetztFaellig(sql, "call_el_unlesbar", "abfrage");
     await warteBis(t, beobachtung({ aenderungen, attrappe }, b), () => attrappe.abfragen(KONVERSATION_FREMD_SPAETER) >= EINMAL);
+  }),
+);
+
+test("Abfrage: antwortet ElevenLabs auf einen Abruf nicht, fragt keine der beiden Instanzen dasselbe Gespraech ein zweites Mal ab, waehrend beide andere Gespraeche weiter abfragen", { timeout: ZEITGRENZE_MS }, (t) =>
+  mitDatenbank(t, async ({ db, sql }) => {
+    const attrappe = await starteAttrappe(t);
+    const aenderungen = await schemaAnlegen(t, { db, attrappe });
+    const umgebung = { db, sql, attrappe, aenderungen, env: { ELEVENLABS_RESULT_POLL_MS: "100" } };
+    const a = await neueInstanzMitKennung(t, umgebung);
+    const b = await neueInstanzMitKennung(t, umgebung);
+    const bei = beobachtung({ aenderungen, attrappe }, a.instanz);
+    await elAnrufAnlegen(sql, { id: "call_takt_a", besitzer: a.kennung, profil: PROFIL_OUTBOUND, konversation: KONVERSATION_TAKT_A, abfrageFaellig: true });
+    await elAnrufAnlegen(sql, { id: "call_takt_b", besitzer: b.kennung, profil: PROFIL_OUTBOUND, konversation: KONVERSATION_TAKT_B, abfrageFaellig: true });
+    await elAnrufAnlegen(sql, { id: "call_haengt", besitzer: null, profil: PROFIL_OUTBOUND, konversation: KONVERSATION_HAENGT, abfrageFaellig: true });
+    await warteBis(t, bei, () => attrappe.abfragen(KONVERSATION_HAENGT) >= EINMAL);
+    for (const konversation of [KONVERSATION_TAKT_A, KONVERSATION_TAKT_B]) {
+      const ziel = attrappe.abfragen(konversation) + WEITERE_RUNDEN;
+      await warteBis(t, bei, () => attrappe.abfragen(konversation) >= ziel);
+    }
+    assert.equal(attrappe.abfragen(KONVERSATION_HAENGT), EINMAL, "solange der erste Abruf laeuft, darf keine Instanz einen zweiten starten");
   }),
 );
 
