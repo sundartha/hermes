@@ -1,5 +1,9 @@
-import { BRIDGE_STATE, bridgeStateOf, istOutboundElProfil } from "../begriffe/inbound-bridge-state.ts";
-import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
+import {
+  BRIDGE_STATE,
+  bridgeStateOf,
+  istOutboundElProfil,
+  ANRUF_AKTIV,
+} from "../begriffe/eingang.ts";
 
 interface Anruf {
   status?: unknown;

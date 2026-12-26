@@ -1,21 +1,21 @@
 import { agentStimme } from "../elevenlabs-agent-config.ts";
-import { anfrage } from "../../utils/anfrage.ts";
+import { anfrage, ergebnisOderNull, jetztMs } from "../../utils/eingang.ts";
 import { synthesizeSpeechStream, type SynthErgebnis } from "./synth.ts";
-import { providerSupports, CAPABILITY } from "../../begriffe/anbieter-faehigkeiten.ts";
 import {
+  providerSupports,
+  CAPABILITY,
   DIRECTIVE,
   type DialSipDirective,
   type GatherDirective,
   type HangupDirective,
   type RedirectDirective,
   type SayMitStimme,
-} from "../../begriffe/directives.ts";
-import { ergebnisOderNull } from "../../utils/ergebnis-oder-null.ts";
+  PROVIDER_WEBHOOK_HARDCUT_MS,
+  TURN_NETWORK_RESERVE_MS,
+} from "../../begriffe/eingang.ts";
 import { sprechtext, KlammerImSprechtext, KLAMMER_IM_SPRECHTEXT } from "../sprechtext.ts";
 import { entferneKlammern } from "../../i18n/eingang.ts";
 import { EINE_STIMME_ID } from "../stimme-festlegen.ts";
-import { PROVIDER_WEBHOOK_HARDCUT_MS, TURN_NETWORK_RESERVE_MS } from "../../begriffe/turn-budget.ts";
-import { jetztMs } from "../../utils/zeitquelle.ts";
 
 type NichtSprechend = (HangupDirective | RedirectDirective | DialSipDirective) & {
   text?: undefined;
