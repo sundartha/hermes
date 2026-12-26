@@ -37,6 +37,7 @@ async function messeStufe({ rate, nummer, leseHoechst, fuehreAus, k6Befehl, konf
   const { ressourcen } = ergebnis;
   const punkt = {
     anrufeJeMinute: rate,
+    kundenwege: ergebnis.kundenwege,
     fehlerquoteProzent: ergebnis.fehlerquoteProzent,
     httpP95Ms: hoechsteRoute(ergebnis.routen),
     ...(await leseWerte(METRIKEN, (name) => leseHoechst(zugang, name, fensterS))),
@@ -85,7 +86,18 @@ function gueltigkeitAllerStufen(stufen) {
   );
 }
 
-export async function laufeStufen(umgebung) {
+function mitFortlaufendemBestand(fuehreAus) {
+  let verbraucht = 0;
+  return async (befehl, konfiguration) => {
+    const { bestandskunden } = konfiguration;
+    const ergebnis = await fuehreAus(befehl, { ...konfiguration, bestandskunden: { ...bestandskunden, start: bestandskunden.start + verbraucht } });
+    verbraucht += ergebnis.kundenwege?.bestandskunden ?? 0;
+    return ergebnis;
+  };
+}
+
+export async function laufeStufen(optionen) {
+  const umgebung = { ...optionen, fuehreAus: mitFortlaufendemBestand(optionen.fuehreAus) };
   const { stufen, engpass, gehalten } = await steigereBisZumRiss(umgebung);
   const nachDemRiss = { ...umgebung, leseHoechst: leseHoechstwertWennGemeldet };
   const ueberlastRate = STUFEN[stufen.length] ?? STUFE_ENDE;

@@ -21,6 +21,7 @@ const ZAEHLER_MAX = 4;
 const SOFORT_ABGEWIESEN = GLEICHZEITIG - ZAEHLER_MAX - WARTEND;
 const GRENZE = 10;
 const ABLAUF_ANFRAGEN = 36;
+const BREMSFENSTER_MS = 60_000;
 const LOGIN_PFAD = "/auth/login";
 const ABSENDER = "198.51.100.1";
 const GEHEIMNIS = "login-bremse-ausfall-geheimnis-mind-32-zeichen";
@@ -129,6 +130,19 @@ function pruefeAbweisung(antwort) {
   assert.ok(!cookies.includes("pkce_verifier"));
 }
 
+async function zaehlfristAblaufenLassen(prozess, anfragen) {
+  let offen = anfragen.length;
+  for (const anfrage of anfragen) anfrage.finally(() => (offen -= 1)).catch(() => {});
+  let vergangenMs = 0;
+  await serverHatAllesAngenommen(prozess);
+  while (offen > 0) {
+    await uhrVorstellen(prozess, ZAEHL_FRIST_MS);
+    vergangenMs += ZAEHL_FRIST_MS;
+    await serverHatAllesAngenommen(prozess);
+  }
+  assert.ok(vergangenMs < BREMSFENSTER_MS, "Testaufbau: die Uhr hat das Bremsfenster verlassen, die folgenden Anfragen zählen neu");
+}
+
 test(
   "Login-Bremse: fehlt die Tabelle, antwortet /auth/login mit 503, Retry-After 5 und festem Text ohne Datenbankdetails",
   { timeout: ZEITGRENZE_MS },
@@ -231,12 +245,14 @@ test(
   "Login-Bremse: abgelaufene wartende Anfragen zählen nach Aufheben der Sperre nicht mehr, sechs weitere Anfragen bekommen 302",
   { timeout: ZEITGRENZE_MS },
   (t) =>
-    mitSitzung(t, async ({ adresse, a }) => {
+    mitSitzung(t, async ({ adresse, a, wartendeBis }) => {
+      await uhrAnhalten(a);
       const sperre = await sperreSetzen(adresse);
       const anfragen = Array.from({ length: ABLAUF_ANFRAGEN }, () => abruf(a, ABSENDER));
+      await wartendeBis(adresse, ZAEHLER_MAX);
+      await zaehlfristAblaufenLassen(a, anfragen);
       const abgelaufen = await Promise.all(anfragen);
       abgelaufen.forEach(pruefeAbweisung);
-      await uhrAnhalten(a);
       await sperre.aufheben();
       const folgende = [];
       for (let i = 0; i < GRENZE - ZAEHLER_MAX; i += 1) folgende.push(await abruf(a, ABSENDER));

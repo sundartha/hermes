@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { fuehreStagingLastlaufAus } from "../../scripts/last/staging.mjs";
 import * as ziel from "../../scripts/last/ziel.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
+import { DATENBANK_ADRESSE, gestellterBestand } from "./bestand-welt.js";
 import { baueErsatz } from "./ersatz-attrappe.js";
 
 const WURZEL = fileURLToPath(new URL("../..", import.meta.url));
@@ -23,6 +24,7 @@ const UMGEBUNG = Object.freeze({
   STAGING_STATUS_TOKEN: "status-token-nur-im-test-0123456789abcdef",
   STAGING_ERSATZ_ZUGANG: ERSATZ_ZUGANG_TESTWERT,
   STAGING_ERSATZ_ADRESSE: ERSATZ,
+  STAGING_DATENBANK_URL: DATENBANK_ADRESSE,
   GITHUB_SHA: COMMIT,
   STAGING_METRIK_URL: "https://metriken.example.invalid",
   STAGING_METRIK_TOKEN: "metrik-token-nur-im-test",
@@ -89,7 +91,7 @@ function aufbau(alleReihen) {
       routen: [{ name: "route_place_call", budgetMs: 1000, istMs: 200 }],
     };
   };
-  return { stand, optionen: { umgebung: UMGEBUNG, abfrage, fuehreAus, k6Befehl: ["k6"], jetztMs: () => JETZT_MS } };
+  return { stand, optionen: { umgebung: UMGEBUNG, abfrage, oeffneDatenbank: gestellterBestand(), fuehreAus, k6Befehl: ["k6"], jetztMs: () => JETZT_MS } };
 }
 
 const serverwerte = (kurve) => kurve.map(({ eventloopP99Ms, dbPoolWartend, warteschlangeAlterS }) => ({ eventloopP99Ms, dbPoolWartend, warteschlangeAlterS }));

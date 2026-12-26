@@ -1,22 +1,17 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import pg from "pg";
 import { parse } from "yaml";
 
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
-import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { laeuft, textMitAusdruecken } from "../helpers/workflow-ausdruck.js";
-import { makePgStoreMitSperre } from "../pg-helpers.js";
+import { befuellteDatenbank, DATENBANK_ADRESSE, DATENBANK_KENNWORT, UNERREICHBARE_DATENBANK, verbunden } from "./bestand-welt.js";
 import { baueErsatz, kenntDenWegNicht } from "./ersatz-attrappe.js";
 
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
 const STATUS_TOKEN = "status-token-nur-im-test-0123456789abcdef";
 const ERSATZ = "https://ersatz-bestand.example.invalid";
-const DATENBANK_KENNWORT = "bestand-kennwort-nur-im-test";
-const DATENBANK_ADRESSE = `postgres://hermes:${DATENBANK_KENNWORT}@datenbank-bestand.example.invalid:5432/hermes`;
-const UNERREICHBARE_DATENBANK = `postgres://hermes:${DATENBANK_KENNWORT}@127.0.0.1:1/hermes`;
 const AUSGABE_DATEI = "/tmp/github-output-bestand";
 const ZUSAMMENFASSUNG_DATEI = "/tmp/github-summary-bestand";
 const START_MS = 1_800_000_000_000;
@@ -694,11 +689,6 @@ test("Bestand H2 Datenbank: eine Adresse mit genau einem sslmode=verify-full wir
   assert.match(meldung, /datenbank_nicht_erreichbar/, "die Adresse besteht die TLS-Pruefung und scheitert erst an der Verbindung");
 });
 
-const MANDANT_SQL = "INSERT INTO tenant (id, status, idp_subject, country) VALUES ($1, 'active', $1, 'DE')";
-const KONTO_SQL = "INSERT INTO account (sub, email, tenant_id) VALUES ($1, $2, $3)";
-const ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, from_e164, to_e164, goal, started_at, max_duration_s, provider)
-  VALUES ($1, $2, $3, 'outbound', 'completed', '+4930555000401', '+4915112345678', 'Bestand', '2026-01-01T00:00:00Z', 600, 'telnyx')`;
-
 const DATENBESTAND = [
   { mandant: "bestand-a", konten: ["k6-bestand-0@last.invalid"], anrufe: 3 },
   { mandant: "bestand-b", konten: ["k6-bestand-1@last.invalid"], anrufe: 2 },
@@ -713,31 +703,6 @@ const TESTMANDANTEN = ["bestand-a", "bestand-b", "bestand-c"];
 const ANRUFE_DER_TESTMANDANTEN = 5;
 const ERSTE_FREIE_NUMMER = 11;
 
-async function verbunden(adresse) {
-  const verbindung = new pg.Client({ connectionString: adresse });
-  await verbindung.connect();
-  return verbindung;
-}
-
-async function befuellteDatenbank(t, datenbestand = DATENBESTAND) {
-  const db = await echteDatenbankMitRolle(t);
-  if (!db) return null;
-  const verbindung = await verbunden(db.adresse);
-  try {
-    const runner = { withClient: (arbeit) => arbeit({ query: (text, werte) => verbindung.query(text, werte), exec: (sql) => verbindung.query(sql) }) };
-    await makePgStoreMitSperre(runner).init();
-    for (const { mandant, konten, anrufe } of datenbestand) {
-      await verbindung.query("SELECT set_config('app.current_tenant', $1, false)", [mandant]);
-      await verbindung.query(MANDANT_SQL, [mandant]);
-      for (const [stelle, email] of konten.entries()) await verbindung.query(KONTO_SQL, [`${mandant}-sub-${stelle}`, email, mandant]);
-      for (let anruf = 0; anruf < anrufe; anruf += 1) await verbindung.query(ANRUF_SQL, [`${mandant}-anruf-${anruf}`, mandant, `${mandant}-token-${anruf}`]);
-    }
-  } finally {
-    await verbindung.end();
-  }
-  return db;
-}
-
 async function mitFrischerVerbindung(db, arbeit) {
   const verbindung = await verbunden(db.adresse);
   try {
@@ -748,7 +713,7 @@ async function mitFrischerVerbindung(db, arbeit) {
 }
 
 test("Bestand H2 Datenbank: die Auswahl trifft genau die Mandanten, deren Konten alle k6-bestand-<zahl>@last.invalid tragen", async (t) => {
-  const db = await befuellteDatenbank(t);
+  const db = await befuellteDatenbank(t, DATENBESTAND);
   if (!db) return;
   const testmandanten = funktion(datenbankModul, "scripts/last/bestand-datenbank.mjs", "testmandanten");
   const gewaehlt = await mitFrischerVerbindung(db, (verbindung) => testmandanten(verbindung));
@@ -756,15 +721,15 @@ test("Bestand H2 Datenbank: die Auswahl trifft genau die Mandanten, deren Konten
 });
 
 test("Bestand H2 Datenbank: die Zaehlung unter RLS je Mandant nennt die Testkunden, genau ihre Anrufe und den einen Testkunden ohne Anruf", async (t) => {
-  const db = await befuellteDatenbank(t);
+  const db = await befuellteDatenbank(t, DATENBESTAND);
   if (!db) return;
   const zaehleBestand = funktion(datenbankModul, "scripts/last/bestand-datenbank.mjs", "zaehleBestand");
   const zahl = await mitFrischerVerbindung(db, (verbindung) => zaehleBestand(verbindung));
-  assert.deepEqual(zahl, { kunden: TESTMANDANTEN.length, anrufe: ANRUFE_DER_TESTMANDANTEN, ohneAnruf: 1, naechsteNummer: ERSTE_FREIE_NUMMER }, "die Rolle ohne BYPASSRLS sieht die Anrufe nur mit gesetztem Mandanten, fremde Mandanten ohne Anruf zaehlen nicht mit");
+  assert.deepEqual(zahl, { kunden: TESTMANDANTEN.length, anrufe: ANRUFE_DER_TESTMANDANTEN, ohneAnruf: 1, naechsteNummer: ERSTE_FREIE_NUMMER, bereiche: [{ ab: 0, kunden: 2 }] }, "die Rolle ohne BYPASSRLS sieht die Anrufe nur mit gesetztem Mandanten, fremde Mandanten ohne Anruf zaehlen nicht mit");
 });
 
 test("Bestand Stufen Datenbank: die erste freie Nummer liegt hinter der hoechsten Testkunden-E-Mail, als Zahl verglichen und auch im gemischten Mandanten, nicht hinter einer E-Mail mit anderem Zeichen statt Punkt", async (t) => {
-  const db = await befuellteDatenbank(t);
+  const db = await befuellteDatenbank(t, DATENBESTAND);
   if (!db) return;
   const zaehleBestand = funktion(datenbankModul, "scripts/last/bestand-datenbank.mjs", "zaehleBestand");
   const { naechsteNummer } = await mitFrischerVerbindung(db, (verbindung) => zaehleBestand(verbindung));
@@ -777,7 +742,7 @@ test("Bestand Stufen Datenbank: liegen Nummern verstreut bis 1000, ist die erste
   if (!db) return;
   const zaehleBestand = funktion(datenbankModul, "scripts/last/bestand-datenbank.mjs", "zaehleBestand");
   const zahl = await mitFrischerVerbindung(db, (verbindung) => zaehleBestand(verbindung));
-  assert.deepEqual(zahl, { kunden: verstreut.length, anrufe: verstreut.length, ohneAnruf: 0, naechsteNummer: 1001 });
+  assert.deepEqual(zahl, { kunden: verstreut.length, anrufe: verstreut.length, ohneAnruf: 0, naechsteNummer: 1001, bereiche: [{ ab: 0, kunden: 1 }, { ab: 5, kunden: 1 }, { ab: 999, kunden: 2 }] });
 });
 
 test("Bestand Stufen Datenbank: ohne jeden Testkunden ist die erste freie Nummer 0", async (t) => {
@@ -785,7 +750,7 @@ test("Bestand Stufen Datenbank: ohne jeden Testkunden ist die erste freie Nummer
   if (!db) return;
   const zaehleBestand = funktion(datenbankModul, "scripts/last/bestand-datenbank.mjs", "zaehleBestand");
   const zahl = await mitFrischerVerbindung(db, (verbindung) => zaehleBestand(verbindung));
-  assert.deepEqual(zahl, { kunden: 0, anrufe: 0, ohneAnruf: 0, naechsteNummer: 0 });
+  assert.deepEqual(zahl, { kunden: 0, anrufe: 0, ohneAnruf: 0, naechsteNummer: 0, bereiche: [] });
 });
 
 test("Bestand Stufen Datenbank: auch bei mehreren hundert Testkunden zaehlt jeder ohne Anruf, der erste wie der letzte", async (t) => {
@@ -799,11 +764,11 @@ test("Bestand Stufen Datenbank: auch bei mehreren hundert Testkunden zaehlt jede
   if (!db) return;
   const zaehleBestand = funktion(datenbankModul, "scripts/last/bestand-datenbank.mjs", "zaehleBestand");
   const zahl = await mitFrischerVerbindung(db, (verbindung) => zaehleBestand(verbindung));
-  assert.deepEqual(zahl, { kunden: anzahl, anrufe: anzahl - 2, ohneAnruf: 2, naechsteNummer: anzahl });
+  assert.deepEqual(zahl, { kunden: anzahl, anrufe: anzahl - 2, ohneAnruf: 2, naechsteNummer: anzahl, bereiche: [{ ab: 1, kunden: anzahl - 2 }] });
 });
 
 test("Bestand H2 Datenbank: die Groesse ist pg_database_size der aktuellen Datenbank in Bytes", async (t) => {
-  const db = await befuellteDatenbank(t);
+  const db = await befuellteDatenbank(t, DATENBESTAND);
   if (!db) return;
   const groesse = funktion(datenbankModul, "scripts/last/bestand-datenbank.mjs", "groesse");
   await mitFrischerVerbindung(db, async (verbindung) => {

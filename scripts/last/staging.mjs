@@ -4,7 +4,9 @@ import { pathToFileURL } from "node:url";
 
 import { anrufProfil, ART_STRESS, ERSATZ_WERTE_LASTLAUF, INSTANZEN_MINDESTENS, waehleArt, wechselPlan } from "./arten.mjs";
 import { bewerteAusfall } from "./ausfall.mjs";
+import { mitDatenbank, oeffneBestandDatenbank } from "./bestand-datenbank.mjs";
 import { bewerteGrenzen, leseFristenMesswerte, pruefeGrenzwerte } from "./grenzen.mjs";
+import { bestandAnzahl } from "./kundenwahl.mjs";
 import { laufeMitDateien } from "./lauf.mjs";
 import { bewerteLauf } from "./schwellen.mjs";
 import { fensterSeit } from "./metrik.mjs";
@@ -34,11 +36,16 @@ const GEHEIMNISSE = Object.freeze({
   commit: "GITHUB_SHA",
 });
 const GEHEIMNISSE_METRIK = Object.freeze({ metrikUrl: "STAGING_METRIK_URL", metrikToken: "STAGING_METRIK_TOKEN" });
+const GEHEIMNISSE_BESTAND = Object.freeze({ datenbank: "STAGING_DATENBANK_URL" });
 const KURVE_STANDARD = "kapazitaetskurve.json";
 
 function leseGeheimnisse(umgebung, art) {
-  const mitMetrik = art === ART_STRESS || anrufProfil(art).grenzen;
-  const benoetigt = mitMetrik ? { ...GEHEIMNISSE, ...GEHEIMNISSE_METRIK } : GEHEIMNISSE;
+  const { grenzen } = anrufProfil(art);
+  const benoetigt = {
+    ...GEHEIMNISSE,
+    ...((art === ART_STRESS || grenzen) && GEHEIMNISSE_METRIK),
+    ...(!grenzen && GEHEIMNISSE_BESTAND),
+  };
   return Object.fromEntries(
     Object.entries(benoetigt).map(([schluessel, name]) => {
       const wert = (umgebung[name] ?? "").trim();
@@ -142,9 +149,16 @@ export function baueKonfiguration({ basis, werte, art, ersatz }) {
   return { art, kundenweg: true, ziele: [basis], ersatz, ersatzZugang: werte.ersatzZugang, ...anrufProfil(art) };
 }
 
+async function waehleBestandskunden({ oeffneDatenbank, adresse, jetztMs }) {
+  const { bereiche } = await mitDatenbank(oeffneDatenbank, adresse, (datenbank) => datenbank.zaehleBestand());
+  const anzahl = bestandAnzahl({ bereiche });
+  return { bereiche, start: anzahl === 0 ? 0 : jetztMs() % anzahl };
+}
+
 export async function fuehreStagingLastlaufAus({
   umgebung = env,
   abfrage = fetch,
+  oeffneDatenbank = oeffneBestandDatenbank,
   k6Befehl = ["k6"],
   fuehreAus = laufeMitDateien,
   jetztMs = Date.now,
@@ -163,9 +177,11 @@ export async function fuehreStagingLastlaufAus({
     const status = await leseStatus(statusAntwort, anrufProfil(art));
     await stelleErsatzEin({ abfrage, ersatz, zugang: werte.ersatzZugang, werte: ERSATZ_WERTE_LASTLAUF });
     await pruefeLoginAmErsatz({ abfrage, basis, ersatz });
-    const konfiguration = baueKonfiguration({ basis, werte, art, ersatz });
-    const grenzwerte = konfiguration.grenzen ? await pruefeGrenzVoraussetzungen({ abfrage, basis, status }) : undefined;
+    const profil = baueKonfiguration({ basis, werte, art, ersatz });
+    const grenzwerte = profil.grenzen ? await pruefeGrenzVoraussetzungen({ abfrage, basis, status }) : undefined;
     const render = plan === undefined ? undefined : await pruefeRenderDienst(zugangRender);
+    const bestandskunden = profil.grenzen ? undefined : await waehleBestandskunden({ oeffneDatenbank, adresse: werte.datenbank, jetztMs });
+    const konfiguration = { ...profil, bestandskunden };
     const messeAus = mitRessourcen({ abfrage, ersatz, fuehreAus, kerne });
     const zugang = { abfrage, adresse: werte.metrikUrl, token: werte.metrikToken };
     if (art === ART_STRESS) {

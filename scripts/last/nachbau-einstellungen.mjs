@@ -8,7 +8,6 @@ import {
   WORKOS_VERWALTUNG_SCHLUESSEL,
 } from "../../test/gemeinsam/erfundene-geheimnisse.js";
 import { BASE_ENV, OWNER_TEST_NUMBER, PLAN_PRICE_BOOT_ENV } from "../../test/helpers.js";
-import { ANTEILE } from "./arten.mjs";
 
 const AN = "true";
 const AUS = "false";
@@ -108,7 +107,5 @@ export function ersatzEinstellungen({ hermes }) {
     HERMES_ADRESSE: hermes,
     ERSATZ_ZUGANG,
     ERSATZ_STRIPE_GEHEIMNIS: ERSATZ_STRIPE_TESTGEHEIMNIS,
-    ERSATZ_FEHLERQUOTE: "0",
-    ERSATZ_RUECKFRAGE_ANTEIL: String(ANTEILE.rueckfrageProzent),
   };
 }

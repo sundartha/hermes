@@ -3,6 +3,7 @@ import { clearIntent, intentStorage, readFreshIntent, saveIntent } from "../../l
 import { ladeStripe, stripeAussehen } from "../../lib/stripe-laden.js";
 import { beiRueckkehrAusZwischenspeicher } from "../zurueck-taste.js";
 import { bankGibtFrei } from "./bankfreigabe.js";
+import { meldeFokusWieEinEigenesFeld } from "./benutzung.js";
 import { melde, verbergeMeldung } from "./meldung.js";
 import { imAuftrag } from "./sperre.js";
 import { gezeigterStand, standDesAbos, zeigeStandNachAuftrag } from "./stand.js";
@@ -125,7 +126,9 @@ async function ladeFeld(versuch) {
   const zahlungsfeld = elements.create("payment", { wallets: { link: "never" } });
   feld = { stripe, elements, zahlungsfeld };
   zahlungsfeld.on("loaderror", ({ error }) => gibFeldAuf(versuch, error));
-  zahlungsfeld.mount("#mittelfeld");
+  const ort = element("mittelfeld");
+  meldeFokusWieEinEigenesFeld(zahlungsfeld, ort);
+  zahlungsfeld.mount(ort);
   element("mittelSpeichern").disabled = false;
 }
 

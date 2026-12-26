@@ -27,6 +27,7 @@ const KURZ_MS = 100;
 const KUERZESTES_MS = 1;
 const HOECHSTE_DAUER_MS = 7_200_000;
 const DEUTLICH_VOR_DEM_STARTWERT_MS = 20_000;
+const STARTWERTE = Object.freeze({ fehlerquote: 0, rueckfrageAnteil: 0, gespraechMs: 50_000 });
 const AUSGANGSWERTE = Object.freeze({ fehlerquote: 25, rueckfrageAnteil: 10, gespraechMs: 2000 });
 
 const NACHRICHT = JSON.stringify({ model: "claude-haiku-4-5", max_tokens: 64, messages: [{ role: "user", content: "Hallo" }] });
@@ -54,6 +55,17 @@ async function frageClaude(ersatz) {
   const antwort = await ersatz.hole(NACHRICHTEN_PFAD, { method: "POST", headers: { "content-type": "application/json", "x-api-key": "erfunden" }, body: NACHRICHT });
   await antwort.arrayBuffer();
   return antwort.status;
+}
+
+for (const [fall, umgebung] of [
+  ["ohne Angaben in der Umgebung", {}],
+  ["auch wenn in der Umgebung noch alte Handwerte stehen", { ERSATZ_FEHLERQUOTE: "50", ERSATZ_RUECKFRAGE_ANTEIL: "10", ERSATZ_GESPRAECH_MS: "2000" }],
+  ["auch wenn in der Umgebung noch unbrauchbare Handwerte stehen", { ERSATZ_FEHLERQUOTE: "abc", ERSATZ_RUECKFRAGE_ANTEIL: "101", ERSATZ_GESPRAECH_MS: "0" }],
+]) {
+  test(`Ersatz-Server: startet ohne erfundene Fehler, ohne Rueckfragen und mit 50 Sekunden Gespraechsdauer, ${fall}`, ZEITGRENZE, async (t) => {
+    const ersatz = await starteErsatz(t, umgebung);
+    assert.deepEqual(await werteImStatus(ersatz), STARTWERTE, "/status nennt nach dem Start die festen Werte");
+  });
 }
 
 test("Ersatz-Server: eine gesetzte Fehlerquote gilt ab der naechsten Anfrage und laesst sich auch bei 100 % Fehlern wieder zuruecknehmen", ZEITGRENZE, async (t) => {
