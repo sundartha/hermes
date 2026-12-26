@@ -92,7 +92,7 @@ function gelesen(datei) {
   return existsSync(datei) ? readFileSync(datei, "utf8") : "";
 }
 
-export async function vergleiche(t, { repo, staende = [], produktion = "antwortet nicht", pfad, last = {} }) {
+export async function vergleiche(t, { repo, staende = [], produktion = "antwortet nicht", pfad, last = {}, davor }) {
   const ordner = neuerTempOrdner();
   const arbeitsordner = neuerTempOrdner();
   const ergebnisse = join(ordner, "ergebnisse");
@@ -100,6 +100,7 @@ export async function vergleiche(t, { repo, staende = [], produktion = "antworte
   for (const datei of [zusammenfassung, anfragen, protokoll]) writeFileSync(datei, "");
   const lauf = await nachbauBisZumEnde(t, [...staende, "--ergebnisse", ergebnisse, "--", process.execPath, LAST, protokoll, JSON.stringify(last)], {
     pfad,
+    davor,
     programm: join(repo, "scripts/last/vergleich.mjs"),
     vorspann: ["--import", PRODUKTION],
     umgebung: { TMPDIR: arbeitsordner, GITHUB_STEP_SUMMARY: zusammenfassung, TEST_PRODUKTION: produktion, TEST_PRODUKTION_ANFRAGEN: anfragen },

@@ -28,6 +28,20 @@ function pruefeRunden(protokoll, { alt, neu, repo }) {
   assert.deepEqual([...new Set(beginne.map(({ treiber }) => treiber))], [join(repo, "scripts/last/ablaeufe.js")], "beide Seiten bekommen den Lasttreiber aus dem Stand des Laufs");
 }
 
+function platzDer({ kerne }) {
+  const [platz] = kerne.Lasttreiber;
+  assert.deepEqual(kerne, { Hermes: [platz], Postgres: [platz], "Ersatz-Server": [platz], Lasttreiber: [platz] }, "alle Teile einer Seite rechnen auf denselben Kernen");
+  return platz.split(",");
+}
+
+function pruefePlaetze(protokoll, { alt, neu }) {
+  const plaetze = RUNDEN.map((runde) => [alt, neu].map((commit) => platzDer(protokoll.find((eintrag) => eintrag.was === "beginn" && eintrag.runde === runde && eintrag.commit === commit))));
+  const [[ersterPlatz, zweiterPlatz]] = plaetze;
+  assert.deepEqual(ersterPlatz.filter((kern) => zweiterPlatz.includes(kern)), [], `die beiden Seiten teilen sich keinen Kern: ${JSON.stringify(plaetze)}`);
+  assert.equal(ersterPlatz.length, zweiterPlatz.length, "beide Seiten bekommen gleich viele Kerne");
+  assert.deepEqual(plaetze, [[ersterPlatz, zweiterPlatz], [zweiterPlatz, ersterPlatz], [ersterPlatz, zweiterPlatz]], "in Runde 2 tauschen der alte und der neue Stand die Kerne, in Runde 3 gilt die Verteilung aus Runde 1");
+}
+
 function pruefeBericht(lauf, { alt, neu }) {
   const seite = (name) => RUNDEN.map((runde) => JSON.parse(lauf.lies(`runde-${runde}-${name}.json`)));
   const [vorher, nachher] = [seite("alt"), seite("neu")];
@@ -48,7 +62,7 @@ function pruefeBericht(lauf, { alt, neu }) {
   assert.equal(lauf.lies("bericht.md").trim(), lauf.zusammenfassung.trim(), "bericht.md enthält denselben Bericht");
 }
 
-test("Lasttest ohne Angaben: drei Runden messen Produktion und Stand des Laufs gleichzeitig, der Bericht steht in der Zusammenfassung, alle Ergebnisse liegen im Ordner", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Lasttest ohne Angaben: drei Runden messen Produktion und Stand des Laufs gleichzeitig auf getrennten Kernen und tauschen sie in Runde 2, der Bericht steht in der Zusammenfassung, alle Ergebnisse liegen im Ordner", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (ohneDocker(t)) return;
   const { repo, commit: neu } = standDesLaufs();
   const alt = weitererCommit(repo, "Stand der Produktion");
@@ -58,6 +72,7 @@ test("Lasttest ohne Angaben: drei Runden messen Produktion und Stand des Laufs g
 
   assert.equal(lauf.status, 0, `der Vergleich endet mit 0:\n${lauf.ausgabe}`);
   pruefeRunden(lauf.protokoll, { alt, neu, repo });
+  pruefePlaetze(lauf.protokoll, { alt, neu });
   assert.deepEqual(lauf.dateien, ERGEBNISDATEIEN, "je Runde und Seite liegt eine Datei da, dazu der Bericht");
   pruefeBericht(lauf, { alt, neu });
   assert.equal(docker.gestartet().length, CONTAINER_BEIDER_SEITEN, "beide Aufbauten laufen über alle Runden weiter");

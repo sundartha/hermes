@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { kerneJeTeil } from "./nachbau-kerne.mjs";
 
 const WURZEL = fileURLToPath(new URL("../..", import.meta.url));
 const K6_IMAGE = "grafana/k6:1.8.2@sha256:00fdcebafbc86cb0137d429529b1caa401a02e09025f02fc74866fa6e2b004d8";
@@ -85,7 +86,8 @@ const alle = laufendeContainer();
 const hermes = containerMit(alle, "PORT", new URL(ziele[0]).port);
 const rollenAdresse = hermes.umgebung.DATABASE_URL;
 const verwaltung = verwaltungsAdresse(rollenAdresse);
-const beobachtung = { container: { hermes, postgres: containerMit(alle, "PGPORT", new URL(rollenAdresse).port) }, art, gespraechMs, hermesAdresse: ziele[0], ersatzAdresse: ersatz };
+const postgres = containerMit(alle, "PGPORT", new URL(rollenAdresse).port);
+const beobachtung = { container: { hermes, postgres }, kerne: kerneJeTeil({ hermes: hermes.id, postgres: postgres.id, ersatz }), art, gespraechMs, hermesAdresse: ziele[0], ersatzAdresse: ersatz };
 const halteFest = () => writeFileSync(beobachtungsDatei, JSON.stringify(beobachtung));
 halteFest();
 
