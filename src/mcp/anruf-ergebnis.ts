@@ -1,4 +1,5 @@
 import { STIMMEN_ANZAHL_META_KEY } from "../ui/widgets/gemeinsam/woerterbuch.ts";
+import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { AUSWERTUNG } from "../begriffe/auswertung.ts";
 import { anrufAusgewertet, mapStatus, resultCardView } from "../begriffe/call-result.ts";
 import { maskRestrictedText } from "../restricted-data.ts";
@@ -44,10 +45,8 @@ function maskedOrNull(text: string | null): string | null {
 const ergebnisSteht = (call: AnrufAnsicht): boolean =>
   call.auswertung ? call.auswertung !== AUSWERTUNG.OFFEN : anrufAusgewertet(call);
 
-const OHNE_ERGEBNIS_BEENDET: readonly string[] = ["failed", "cancelled"];
-
 const ergebnisKommtNoch = (call: AnrufAnsicht): boolean =>
-  !ergebnisSteht(call) && (Boolean(call.auswertung) || !OHNE_ERGEBNIS_BEENDET.includes(mapStatus(call)));
+  call.status === ANRUF_AKTIV ? !ergebnisSteht(call) : call.auswertung === AUSWERTUNG.OFFEN;
 
 interface TerminDaten { confirmed: boolean; at: string | null; confirmed_by: string | null }
 

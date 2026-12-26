@@ -269,6 +269,44 @@ interface Meldeauftrag {
   belegt?: boolean;
 }
 
+interface CallFinishDeps {
+  store: Speicher;
+  config: Konfiguration;
+  metering: Metering;
+  messaging: unknown;
+  summarizeCall: (call: Anruf, kunde: Kundenkontext) => Promise<Zusammenfassung | null>;
+  audit: Audit;
+  mailer?: unknown;
+  qualifiesAsInboxEntry?: (call: Anruf, settings: Einstellungen) => boolean;
+  metrics: Metriken;
+  nachholliste?: { merke: (vermerk: { callId: string }) => void };
+}
+
+type Bewertungswege = Required<Pick<CallFinishDeps, "store" | "summarizeCall" | "qualifiesAsInboxEntry">>;
+
+function makeDeliverSummary({ store, summarizeCall, qualifiesAsInboxEntry }: Bewertungswege) {
+  async function bewerte(call: Anruf, { kunde, belegt = false }: Meldeauftrag): Promise<{ summary: string; reason: string | null } | null> {
+    const inboxWorthy = qualifiesAsInboxEntry(call, kunde.settings);
+    try {
+      const result = await summaryOf({ store, summarizeCall, call, kunde, belegt });
+      if (result === VERSUCH_BELEGT || result === SCHON_GEMELDET) return null;
+      const aktuell = await neuGelesen(store, call);
+      await store.purgeTranscript(call.id);
+      return result && { summary: result.summary ?? "", reason: grundZu(aktuell) };
+    } finally {
+      await store.markInboxEntry(call.id, inboxWorthy);
+    }
+  }
+
+  return async function deliverSummary(call: Anruf, auftrag: Meldeauftrag): Promise<void> {
+    const bewertet = await bewerte(call, auftrag);
+    if (!bewertet) return;
+    const { texts } = auftrag;
+    const who = call.direction === "outbound" ? texts.subjectOutbound(call.to) : texts.subjectInbound(call.from);
+    await notifySafely(store, { title: texts.summaryTitle, body: `${who}: ${bewertet.summary}`, callId: call.id, reason: bewertet.reason });
+  };
+}
+
 function makeErgebnisErstellen({ store, deliverSummary }: { store: Speicher; deliverSummary: (call: Anruf, auftrag: Meldeauftrag) => Promise<void> }) {
   return async function ergebnisErstellen(callId: string): Promise<void> {
     const call = await leseAnruf(store, callId);
@@ -300,19 +338,9 @@ export function makeCallFinish({
   qualifiesAsInboxEntry = () => false,
   metrics,
   nachholliste,
-}: {
-  store: Speicher;
-  config: Konfiguration;
-  metering: Metering;
-  messaging: unknown;
-  summarizeCall: (call: Anruf, kunde: Kundenkontext) => Promise<Zusammenfassung | null>;
-  audit: Audit;
-  mailer?: unknown;
-  qualifiesAsInboxEntry?: (call: Anruf, settings: Einstellungen) => boolean;
-  metrics: Metriken;
-  nachholliste?: { merke: (vermerk: { callId: string }) => void };
-}): Abschluss {
+}: CallFinishDeps): Abschluss {
   const finishedCalls = new Set<string>();
+  const deliverSummary = makeDeliverSummary({ store, summarizeCall, qualifiesAsInboxEntry });
 
   async function settleBilling(call: Anruf, nachbuchung?: Nachbuchung): Promise<void> {
     if (call.billedAt) return;
@@ -320,16 +348,6 @@ export function makeCallFinish({
     const meldet = !nachbuchung?.ereignisVorhanden;
     if (meldet) await metering.recordVoiceMinuteMeter(call, nachbuchung?.occurredAt);
     await store.markBilled(call.id);
-  }
-
-  async function deliverSummary(call: Anruf, { texts, kunde, belegt = false }: Meldeauftrag): Promise<void> {
-    const result = await summaryOf({ store, summarizeCall, call, kunde, belegt });
-    if (result === VERSUCH_BELEGT || result === SCHON_GEMELDET) return;
-    const aktuell = await neuGelesen(store, call);
-    await store.purgeTranscript(call.id);
-    if (!result) return;
-    const who = call.direction === "outbound" ? texts.subjectOutbound(call.to) : texts.subjectInbound(call.from);
-    await notifySafely(store, { title: texts.summaryTitle, body: `${who}: ${result.summary ?? ""}`, callId: call.id, reason: grundZu(aktuell) });
   }
 
   async function abschlussNachholen(callId: string): Promise<void> {
@@ -351,13 +369,10 @@ export function makeCallFinish({
 
   async function finishCompletedCall(call: Anruf, texts: Texte, gelesen?: Kundenkontext): Promise<void> {
     const kunde = gelesen ?? (await store.tenantContext(call.tenantId));
-    const inboxWorthy = qualifiesAsInboxEntry(call, kunde.settings);
     try {
       await deliverSummary(call, { texts, kunde });
     } catch (err) {
       console.error("[summary]", fehlerText(err));
-    } finally {
-      await store.markInboxEntry(call.id, inboxWorthy);
     }
   }
 
