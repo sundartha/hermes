@@ -38,6 +38,28 @@ export async function lesenDesAnrufsScheitertEinmal(sql, callId, { beimZugriff }
   return { gescheitert: async () => (await zugriffe()) >= beimZugriff, beheben: () => sql(`DROP POLICY ${name} ON call`) };
 }
 
+export async function erstesLesenNachDemEndeScheitert(sql, callId) {
+  const name = `lesen_nach_ende_scheitert_${(zaehler += 1)}`;
+  const versuche = await mitZaehler(sql, name);
+  await sql(`CREATE FUNCTION ${name}(gelesen text) RETURNS boolean LANGUAGE plpgsql VOLATILE SECURITY DEFINER AS $$ BEGIN
+    IF gelesen <> '${callId}' OR (SELECT status FROM call WHERE id = gelesen) = 'active' THEN RETURN true; END IF;
+    IF nextval('${name}_zaehler') = 1 THEN RAISE EXCEPTION 'Testaufbau: Anruf nicht lesbar'; END IF;
+    RETURN true; END $$`);
+  await sql(`CREATE POLICY ${name} ON call AS RESTRICTIVE FOR SELECT USING (${name}(id))`);
+  return { versuche, beheben: () => sql(`DROP POLICY ${name} ON call`) };
+}
+
+export async function posteingangSpeichernScheitert(sql, callId) {
+  const name = `posteingang_scheitert_${(zaehler += 1)}`;
+  const versuche = await mitZaehler(sql, name);
+  await sql(`CREATE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$ BEGIN
+    PERFORM nextval('${name}_zaehler');
+    RAISE EXCEPTION 'Testaufbau: Posteingang nicht speicherbar'; END $$`);
+  await sql(`CREATE TRIGGER ${name} BEFORE UPDATE ON call FOR EACH ROW
+    WHEN (NEW.id = '${callId}' AND OLD.inbox_entry_at IS NULL AND NEW.inbox_entry_at IS NOT NULL) EXECUTE FUNCTION ${name}()`);
+  return { versuche, beheben: () => sql(`DROP TRIGGER ${name} ON call`) };
+}
+
 export async function auflegewunschErledigenScheitert(sql, leitung) {
   const name = `erledigen_scheitert_${(zaehler += 1)}`;
   const versuche = await mitZaehler(sql, name);

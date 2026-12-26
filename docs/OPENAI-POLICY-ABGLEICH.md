@@ -269,8 +269,8 @@ nie gemessen.
     waehrend des Anrufs nichts zum Vergleichen.
   - Das Roh-Transkript auf unserer Seite wird mit dem Speichern der Zusammenfassung geloescht,
     ohne Zusammenfassung beim Abschluss des Anrufs, bei jedem Endstatus (`src/store/anrufe.js#zusammenfassungAbschliessen`).
-    Ein Lauf je Minute holt Fehlgeschlagenes nach (hoechstens 3 Versuche insgesamt, der erste beim Abschluss eingerechnet); spaetestens 24 Stunden nach Anrufende
-    ist es geloescht (`src/zeitsteuerung.js#starteTranskriptLauf`). Was der Sprach-Anbieter selbst aufbewahrt,
+    Eine gescheiterte Zusammenfassung holt der Fristen-Lauf nach (`src/elevenlabs/ergebnis-schritt.ts#ergebnisSchritt`,
+    hoechstens 3 Versuche insgesamt); spaetestens 24 Stunden nach Anrufende loescht ein Lauf je Minute das Transkript (`src/zeitsteuerung.js#starteTranskriptLauf`). Was der Sprach-Anbieter selbst aufbewahrt,
     steht in der Agent-Datei (`elevenlabs/agent_configs/produktion.json`, `platform_settings.privacy`);
     in Produktion loescht Hermes das Gespraech dort zusaetzlich nach dem Lesen der Kosten
     (`src/billing/anrufkosten-lauf.ts`, Zeile in `docs/AUFBEWAHRUNG.md`). Fristen siehe Teil B.

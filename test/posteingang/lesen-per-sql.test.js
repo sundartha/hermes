@@ -12,7 +12,7 @@ function runnerFuer(db, sperre) {
     withClient: (fn) =>
       fn({
         query: (text, params) => {
-          if (sperre.aktiv && text.includes("FROM notification")) return Promise.reject(new Error("Lesen gesperrt"));
+          if (sperre.tabelle && text.includes(`FROM ${sperre.tabelle}`)) return Promise.reject(new Error("Lesen gesperrt"));
           return db.query(text, params);
         },
         exec: (sql) => db.exec(sql),
@@ -25,7 +25,7 @@ async function zweiInstanzen({ markiert = false } = {}) {
   const call = a.createCall({ direction: "inbound", from: NUMMER, to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   await a.persistCall(call.id);
   if (markiert) await a.markInboxEntry(call.id, true);
-  const sperre = { aktiv: false };
+  const sperre = { tabelle: null };
   const b = makePgStore(runnerFuer(db, sperre));
   await b.init();
   return { a, b, db, sperre, callId: call.id };
@@ -126,10 +126,17 @@ test("Der Posteingang nennt keinen offenen Punkt eines anderen Mandanten", async
   );
 });
 
-test("Ein Lesefehler im Speicher laesst den Export und den Posteingang werfen statt leere Listen zu liefern", async () => {
+for (const tabelle of ["action_item", "notification"]) {
+  test(`Ist ${tabelle} nicht lesbar, wirft der Export statt leere Listen zu liefern`, async () => {
+    const { b, sperre } = await zweiInstanzen({ markiert: true });
+    sperre.tabelle = tabelle;
+    await assert.rejects(b.exportTenantDataGelesen(BOOTSTRAP_TENANT_ID), /Lesen gesperrt/);
+  });
+}
+
+test("Sind die Aufgaben nicht lesbar, wirft der Posteingang statt eine leere Liste zu liefern", async () => {
   const { b, sperre } = await zweiInstanzen({ markiert: true });
-  sperre.aktiv = true;
-  await assert.rejects(b.exportTenantDataGelesen(BOOTSTRAP_TENANT_ID), /Lesen gesperrt/);
+  sperre.tabelle = "action_item";
   await assert.rejects(
     b.takeInboxEntries(BOOTSTRAP_TENANT_ID, { limit: 10, includeSeen: false }),
     /Lesen gesperrt/,
@@ -163,7 +170,7 @@ test("Der Posteingang ordnet jedem Anruf nur seine eigenen offenen Punkte zu", a
     await a.markInboxEntry(anruf.id, true);
     await a.addActionItem(anruf.id, `Punkt von Anruf ${index + 1}`, "todo");
   }
-  const b = makePgStore(runnerFuer(db, { aktiv: false }));
+  const b = makePgStore(runnerFuer(db, { tabelle: null }));
   await b.init();
   const { entries } = await b.takeInboxEntries(BOOTSTRAP_TENANT_ID, {
     limit: 10,

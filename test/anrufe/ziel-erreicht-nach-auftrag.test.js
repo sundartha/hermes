@@ -19,7 +19,6 @@ const INBOUND_EL = {
   costProfile: KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI,
   direction: "inbound",
   elBoundAt: new Date().toISOString(),
-  elNachlaufStartedAt: new Date().toISOString(),
 };
 const GOAL = "Preis fuer 5 l Olivenoel erfragen";
 

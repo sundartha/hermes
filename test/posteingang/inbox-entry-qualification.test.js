@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { qualifiesAsInboxEntry } from "../../src/inbox-entry.ts";
-import { makeCallFinish } from "../../src/anrufe/eingang.ts";
 import { seedCall } from "../helpers.js";
 
 const AT = "2026-01-01T00:00:00Z";
@@ -73,81 +72,6 @@ test("INBOX-P1-A-Sabotage: nie angekommen bleibt nie angekommen (Gegenprobe zu c
       `Rausch-/Fuellfragment "${fragment}" darf keinen Eintrag erzeugen`,
     );
   }
-});
-
-function makeHarness({ call, summarizeCall, settings = ON, omitQualifier = false }) {
-  const protokoll = [];
-  const store = {
-    protokoll,
-    withStoreLock: (fn) => fn(),
-    releaseOutboundReserve: async () => {},
-    addNotification: () => {},
-    purgeTranscript: (id) => protokoll.push(`purge:${id}`),
-    tenantContext: () => ({ settings: { agentName: "Hermes", ...settings } }),
-    recordUsageEventBestaetigt: async () => {},
-    markSummarySmsSent: () => {},
-    markBilled: () => {},
-    markInboxEntry: (id, qualifies) => protokoll.push(`mark:${id}:${qualifies}`),
-  };
-  const deps = {
-    store,
-    config: { billing: { paymentEnabled: false, smsCostCents: 0 }, privacy: {} },
-    metering: { recordVoiceMinuteMeter: () => {}, reconcileVoiceBudget: () => {} },
-    messaging: () => ({ sendSms: async () => {} }),
-    summarizeCall,
-    planSummarySms: () => ({ send: false, reason: null }),
-    audit: () => {},
-    qualifiesAsInboxEntry: (aCall, aSettings) => {
-      protokoll.push("praedikat");
-      return qualifiesAsInboxEntry(aCall, aSettings);
-    },
-  };
-  if (omitQualifier) delete deps.qualifiesAsInboxEntry;
-  return { callFinish: makeCallFinish(deps), store };
-}
-
-const ECHTES_GESPRAECH = [GREETING, caller("Ja."), caller("Donnerstag.")];
-
-test("INBOX-P1-B reihenfolge-vor-purge: das Praedikat laeuft VOR purgeTranscript", async () => {
-  const call = inbound({ transcript: [...ECHTES_GESPRAECH] });
-  const { callFinish, store } = makeHarness({ call, summarizeCall: async () => ({ summary: "x", actionItems: [] }) });
-  await callFinish.finishCall(call);
-  assert.deepEqual(store.protokoll, ["praedikat", `purge:${call.id}`, `mark:${call.id}:true`]);
-});
-
-test("INBOX-P1-B summary-exception-setzt-marker: summarizeCall wirft -> Marker steht trotzdem", async () => {
-  const call = inbound({ transcript: [...ECHTES_GESPRAECH] });
-  const { callFinish, store } = makeHarness({
-    call,
-    summarizeCall: async () => {
-      throw new Error("llm down");
-    },
-  });
-  await callFinish.finishCall(call);
-  assert.ok(store.protokoll.includes(`mark:${call.id}:true`), "R-1: der Marker ueberlebt den Fehlerpfad");
-});
-
-test("INBOX-P1-B allowSummaries-false-kein-marker: der Tenant will keine Nachbereitung", async () => {
-  const call = inbound({ transcript: [...ECHTES_GESPRAECH] });
-  const { callFinish, store } = makeHarness({ call, summarizeCall: async () => null, settings: OFF });
-  await callFinish.finishCall(call);
-  assert.ok(store.protokoll.includes(`mark:${call.id}:false`), "kein Eintrag, aber der Aufruf faellt");
-  assert.ok(!store.protokoll.includes(`mark:${call.id}:true`));
-});
-
-test("INBOX-P1-B fruehe-return-pfad: nicht-completed erreicht das Praedikat gar nicht", async () => {
-  const call = inbound({ status: "no-answer", transcript: [] });
-  const { callFinish, store } = makeHarness({ call, summarizeCall: async () => null });
-  await callFinish.finishCall(call);
-  assert.deepEqual(store.protokoll, [], "Frueh-Return VOR dem try: kein Praedikat, kein Marker");
-});
-
-test("INBOX-P1-B default-ist-fail-closed: ohne Verdrahtung entsteht KEIN Eintrag", async () => {
-  const call = inbound({ transcript: [...ECHTES_GESPRAECH] });
-  const { callFinish, store } = makeHarness({ call, summarizeCall: async () => null, omitQualifier: true });
-  await callFinish.finishCall(call);
-  assert.ok(store.protokoll.includes(`mark:${call.id}:false`));
-  assert.ok(!store.protokoll.includes("praedikat"), "der Default lief, nicht die echte Regel");
 });
 
 test("INBOX-Raender: ein fehlender Anruf qualifiziert nicht und wirft nicht", () => {

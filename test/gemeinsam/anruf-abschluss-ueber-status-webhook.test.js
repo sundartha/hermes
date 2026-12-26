@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { seedState, seedCall, seedLaufenderAnruf, DOMESTIC_TEST_NUMBER } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { mitGespraech, starteFertigeGespraeche } from "./fertige-gespraeche.js";
 import { starteGelingendesZusammenfassungsModell } from "../helpers/zusammenfassungs-modell.js";
 
 const ANSWERED_AT = "2026-01-01T00:00:00.000Z";
@@ -48,11 +49,13 @@ const VERBINDUNG = {
 async function starteMitGelingenderZusammenfassung(t, seed) {
   const modell = await starteGelingendesZusammenfassungsModell(SUMMARY);
   t.after(() => modell.close());
-  return starteHermesAufPglite({ env: { ...TARIFF_ENV, ANTHROPIC_BASE_URL: modell.url }, seed });
+  const gespraeche = await starteFertigeGespraeche(seed.calls);
+  t.after(() => gespraeche.close());
+  return starteHermesAufPglite({ env: { ...TARIFF_ENV, ...gespraeche.env, ANTHROPIC_BASE_URL: modell.url }, seed });
 }
 
 const klingelnderAnruf = (id, over = {}) => seedCall({ ...VERBINDUNG, id, ...over });
-const beantworteterAnruf = (id, over = {}) => seedLaufenderAnruf({ ...VERBINDUNG, id, ...over });
+const beantworteterAnruf = (id, over = {}) => mitGespraech(seedLaufenderAnruf({ ...VERBINDUNG, id, ...over }));
 
 test("Abschluss einmal: zwei gleichzeitige und ein dritter completed-Status melden und buchen je genau einmal, failed meldet genau einmal", { timeout: ZEITGRENZE_MS }, async (t) => {
   const seed = seedState({

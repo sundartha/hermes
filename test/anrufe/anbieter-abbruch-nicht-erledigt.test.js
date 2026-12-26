@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
+import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { makeJsonMessage, text } from "../anthropic-sse-fixtures.js";
@@ -17,7 +18,6 @@ const SCHNELLER_ABRUF_MS = "100";
 const FRISTEN_TAKT_MS = "40";
 const LANGE_HOECHSTDAUER_S = 3600;
 const ANGENOMMENE_DAUER_S = 23;
-const KOSTENPROFIL_TELNYX_OUTBOUND_EL = "telnyx_outbound_el_convai";
 
 const SCHUTZREGEL_TEXT = "Conversation was stopped because the 'Religion and Politics' guardrail was triggered";
 const NORMALES_ENDE = "Client disconnected: 1000";
@@ -87,11 +87,16 @@ const FAELLE = {
   normal_getrennt: {
     sprache: "de",
     gespraech: (name) => angenommenesGespraech(name, { status: "done", terminationReason: NORMALES_ENDE }),
+    costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI,
   },
-  normal_leer: { sprache: "de", gespraech: (name) => angenommenesGespraech(name, { status: "done", terminationReason: "" }) },
+  normal_leer: {
+    sprache: "de",
+    gespraech: (name) => angenommenesGespraech(name, { status: "done", terminationReason: "" }),
+    costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI,
+  },
   nicht_angenommen: { sprache: "de", gespraech: nichtAngenommen, nieAbgehoben: true },
-  nicht_angenommen_sip: { sprache: "de", gespraech: nichtAngenommen, costProfile: KOSTENPROFIL_TELNYX_OUTBOUND_EL },
-  eingehend_schutzregel: { sprache: "de", gespraech: schutzregelGespraech, direction: "inbound" },
+  nicht_angenommen_sip: { sprache: "de", gespraech: nichtAngenommen, costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI },
+  eingehend_schutzregel: { sprache: "de", gespraech: schutzregelGespraech, direction: "inbound", costProfile: KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI },
 };
 
 const callIdVon = (name) => `call_abbruch_${name}`;

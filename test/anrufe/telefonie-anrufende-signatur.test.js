@@ -11,6 +11,7 @@ import {
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
+import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { starteGelingendesZusammenfassungsModell } from "../helpers/zusammenfassungs-modell.js";
 
 const HTTP_OK = 200;
@@ -104,7 +105,10 @@ async function mitAnruf({ calls, actionItems = [], env = {} }, pruefe) {
 test("3974-1: signierte Endemeldung eines gefuehrten Anrufs liefert 200, Hinweis, keine SMS und eine Buchung", { timeout: ZEITGRENZE_MS }, async (t) => {
   const modell = await starteGelingendesZusammenfassungsModell("Termin steht.");
   t.after(() => modell.close());
-  await mitAnruf({ calls: [laufenderAnruf("sig_ok")], env: { ANTHROPIC_BASE_URL: modell.url } }, async (srv, telnyx) => {
+  const calls = [mitGespraech(laufenderAnruf("sig_ok"))];
+  const gespraeche = await starteFertigeGespraeche(calls);
+  t.after(() => gespraeche.close());
+  await mitAnruf({ calls, env: { ...gespraeche.env, ANTHROPIC_BASE_URL: modell.url } }, async (srv, telnyx) => {
     assert.equal((await meldeStatus(srv, "sig_ok", "completed")).status, HTTP_OK);
     await hinweiseBis(t, srv, (hinweise) => hinweise.length > 0);
     const hinweis = (await hinweiseVon(srv)).find((n) => n.title === "Neue Call Summary");

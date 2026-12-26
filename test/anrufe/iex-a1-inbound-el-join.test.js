@@ -84,7 +84,6 @@ async function seedInboundEl() {
     nowIso: new Date().toISOString(),
     stand: await pgStore.leseCall(call.id),
   });
-  pgStore.markInboundElNachlaufStarted(call.id, new Date().toISOString());
   await pgStore.schreibvorgaengeAbwarten();
   return call.id;
 }

@@ -23,7 +23,6 @@ import {
   type EingehendAnfrage,
   BOOTSTRAP_TENANT_ID,
   cappedEndedAtMs,
-  carrierEndMsOf,
   endeZwischenBeginnUndJetzt,
   KUNDENZUSTAND,
 } from "../../begriffe/eingang.ts";
@@ -869,7 +868,7 @@ async function verarbeiteStatus(req: Aufruf, { endet, antworte }: { endet: boole
 function endeUmAus(call: Anruf, gemeldetUm: string | undefined): string {
   const seit = call.answeredAt ?? call.startedAt;
   const endeUm = seit && gemeldetUm ? endeZwischenBeginnUndJetzt(seit, gemeldetUm) : jetztDatum().toISOString();
-  return new Date(cappedEndedAtMs(call, carrierEndMsOf(call, Date.parse(endeUm)), ELEVENLABS_HOECHSTDAUER_S)).toISOString();
+  return new Date(cappedEndedAtMs(call, Date.parse(endeUm), ELEVENLABS_HOECHSTDAUER_S)).toISOString();
 }
 
 function endeAusStatus({ status = "completed", diagnostics }: Pick<GemeldetesEnde, "status" | "diagnostics">) {
