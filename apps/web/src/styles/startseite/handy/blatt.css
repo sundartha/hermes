@@ -14,9 +14,12 @@ body:has([data-fassung="handy"]) {
 }
 
 /* Ein Wisch führt einen Abschnitt weiter. In der langen Geschichte scrollt man zwischen Anfang und Ende frei.
-   Nur bei Touch: Ein Mausrad dreht so kurze Stücke, dass die Seite jedes Mal zurückspränge. */
+   Nur bei Touch: Ein Mausrad dreht so kurze Stücke, dass die Seite jedes Mal zurückspränge.
+   Erst ab dem ersten Wisch (scripts/startseite/handy/einrasten.js): Rastet die Seite schon beim Laden ein,
+   springt sie nach Neuladen und „Zurück“ von der alten Stelle weg zum Abschnitt, der zuerst im Bild war.
+   Rastet sie schon beim Aufsetzen des Fingers ein, springt sie beim Tippen unter ihm weg. */
 @media (max-width: 559.98px) and (pointer: coarse) {
-  html:has([data-fassung="handy"]) {
+  html[data-rastet-ein] {
     scroll-snap-type: y mandatory;
   }
 }
