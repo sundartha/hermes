@@ -32,6 +32,7 @@ const ERSATZ_FRIST_MS = 30_000;
 const ABFRAGE_FRIST_MS = 5000;
 const TAKT_MS = 500;
 const ABGLEICH_RUHE_MS = 10_000;
+export const STARTABGLEICH_FRIST_S = 900;
 const MS_JE_SEKUNDE = 1000;
 const EXIT_ROT = 1;
 const EXIT_SIGNAL_AB = 128;
@@ -39,6 +40,8 @@ const ABBRUCH_SIGNALE = ["SIGINT", "SIGTERM"];
 const ARGUMENTE_AB = 2;
 const JSON_EINRUECKUNG = 2;
 const DATENBANK = "hermes";
+const ABZUGLEICHEN_SQL = "SELECT count(*)::int AS nummern FROM number WHERE status = 'active' AND provider_agent_phone_number_id IS NOT NULL";
+const SCHREIBT_AN_NUMMERN_SQL = "SELECT count(*)::int AS schreibend FROM pg_locks WHERE relation = 'number'::regclass AND mode = 'RowExclusiveLock'";
 
 const fuehreAus = promisify(execFile);
 
@@ -109,6 +112,11 @@ export async function pruefeObAllesLaeuft(teile) {
   }
 }
 
+export async function leseZeile(datenbank, sql) {
+  const { rows } = await mitVerbindung(datenbank, (verbindung) => verbindung.query(sql));
+  return rows[0];
+}
+
 function legeDatenbankAn(postgres) {
   return mitVerbindung(postgres, async (verwaltung) => {
     await verwaltung.query(`CREATE ROLE ${DATENBANK} LOGIN NOSUPERUSER NOBYPASSRLS`);
@@ -165,31 +173,34 @@ async function starteDatenbank({ kennung, container }, { port, abbild, ohneCpuGr
   return teil;
 }
 
-function pruefeAbgleichRuht(ersatz, signal) {
+async function pruefeAbgleichFertig({ ersatz, datenbank }, signal) {
+  const { nummern } = await leseZeile(datenbank, ABZUGLEICHEN_SQL);
   let bisher;
-  let seit;
+  let ruhigSeit;
   return async () => {
     const { nummernabfragen } = JSON.parse(await hole(`${ersatz}/status`, signal));
-    if (nummernabfragen !== bisher) {
+    const { schreibend } = await leseZeile(datenbank, SCHREIBT_AN_NUMMERN_SQL);
+    if (nummernabfragen !== bisher || schreibend > 0) {
       bisher = nummernabfragen;
-      seit = Date.now();
+      ruhigSeit = Date.now();
     }
-    if (Date.now() - seit < ABGLEICH_RUHE_MS) throw new Error(`der Abgleich der Nummern läuft noch, bisher ${nummernabfragen} Abfragen`);
+    if (nummernabfragen < nummern || Date.now() - ruhigSeit < ABGLEICH_RUHE_MS) {
+      throw new Error(`der Abgleich der Nummern ist nicht fertig: ${nummernabfragen} Abfragen für ${nummern} Nummern, ${schreibend} laufende Schreibvorgänge`);
+    }
   };
 }
 
-async function starteStand({ kennung, container, hermes, ersatz, commit, datenbankAlsHermes }, { verzeichnis, nodeVersion, ohneCpuGrenze, mailversand, startabgleichFristS, signal }) {
+async function starteStand({ kennung, container, hermes, ersatz, commit, datenbank, datenbankAlsHermes }, { verzeichnis, nodeVersion, ohneCpuGrenze, mailversand, startabgleichFristS, signal }) {
   const telnyxSchluessel = (await hole(`${ersatz}/ersatz/telnyx-schluessel`, signal)).trim();
   const umgebung = hermesEinstellungen({ hermes, ersatz, telnyxSchluessel, datenbank: datenbankAlsHermes, commit, webOrdner: WEB_ORDNER, mailversand });
   const teil = containerTeil("Hermes", container.hermes);
+  const abgleich = startabgleichFristS && { fristMs: startabgleichFristS * MS_JE_SEKUNDE, pruefe: await pruefeAbgleichFertig({ ersatz, datenbank }, signal), signal };
   await starteContainerTeil(teil, () => starteHermes({ kennung, verzeichnis, nodeVersion, webQuelle: WEB_QUELLE, umgebung, ohneCpuGrenze, signal }), {
     fristMs: HERMES_FRIST_MS,
     pruefe: () => hole(`${hermes}/healthz`, signal),
     signal,
   });
-  if (startabgleichFristS !== undefined) {
-    await warteBisBereit(teil, { fristMs: startabgleichFristS * MS_JE_SEKUNDE, pruefe: pruefeAbgleichRuht(ersatz, signal), signal });
-  }
+  if (abgleich) await warteBisBereit(teil, abgleich);
   return teil;
 }
 

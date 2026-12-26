@@ -11,7 +11,7 @@ import { fuehreBefehlAus } from "./befehl.mjs";
 import { baueBericht } from "./bericht.mjs";
 import { holeBestandAbbild } from "./bestand-abbild.mjs";
 import { STUFEN } from "./bestand-stufen.mjs";
-import { baueAb, leseSekunden, messeLast, starteAlsProgramm, starteAufbau } from "./nachbau.mjs";
+import { baueAb, leseSekunden, messeLast, STARTABGLEICH_FRIST_S, starteAlsProgramm, starteAufbau } from "./nachbau.mjs";
 
 const WURZEL = fileURLToPath(new URL("../..", import.meta.url));
 const PRODUKTION = "https://app.sundartha.com/healthz";
@@ -30,7 +30,6 @@ const JSON_EINRUECKUNG = 2;
 const OHNE_BESTAND = "ohne";
 const BESTAENDE = [OHNE_BESTAND, ...Object.keys(STUFEN)];
 const STARTABGLEICH_FRIST = "startabgleich-frist-s";
-const STARTABGLEICH_FRIST_S = 900;
 const TAG_MS = 86_400_000;
 
 function pruefeKerne() {
