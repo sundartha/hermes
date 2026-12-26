@@ -8,13 +8,13 @@ das notwendige Sitzungs-Cookie.
 ## Was heute laeuft
 
 - `components/site/CookieConsent.astro` + `scripts/consent.js` (+ die reinen
-  Entscheidungen in `scripts/consent-core.js`) + `styles/consent.css`: Banner auf der
-  Startseite und allen `Hermes.astro`-Seiten. Entscheidung in
+  Entscheidungen in `scripts/consent-core.js`) + `styles/consent.css`: Banner auf allen
+  Seiten mit `layouts/Rahmen.astro`, außer mit `schmal` (Bezahlen). Entscheidung in
   `localStorage["hermes.consent"]` = `{version, id, ts, necessary, statistics, marketing}`
   (`id` = Zufalls-UUID des Browsers, bleibt ueber Aenderung und Widerruf gleich).
 - Der Banner erscheint **ungefragt, solange noch keine Entscheidung vorliegt** - beim
   ersten Besuch also immer, auch wenn heute nur Notwendiges laeuft (Owner-Entscheidung
-  2026-09-27). Danach oeffnet ihn "Cookie-Einstellungen" (Fussband, Rechts-Blatt).
+  2026-09-27). Danach oeffnet ihn "Cookie-Einstellungen" (Fussband).
 - **Widerruf:** wird eine Kategorie abgewaehlt, deren Skript auf der Seite schon laeuft,
   laedt die Seite neu (ein geladenes Skript laesst sich nicht entladen).
 - Notwendig (ohne Einwilligung, § 25 Abs. 2 Nr. 2 TDDDG): `hermes.lang.v2`

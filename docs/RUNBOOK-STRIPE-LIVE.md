@@ -162,8 +162,9 @@ Erst-Abschluss geloest (Checkout ist on-session); fuer den Plan-Wechsel ueber
 
 ## 11. Kundenportal (Tarif, Karte, Rechnungen, Kündigung)
 
-Tarifwechsel, Kartenwechsel und Rechnungen laufen in der App über das
-Stripe-Kundenportal. Kündigen und Zurücknehmen kann Hermes zusätzlich selbst
+Abo, Kündigung und Zahlungsmittel verwaltet der Kunde auf unserer Seite `/app/bezahlen`.
+Die Website verlinkt das Stripe-Kundenportal nicht mehr, sein Endpunkt
+`/api/self-service/billing/portal` besteht noch. Kündigen und Zurücknehmen kann Hermes selbst
 (`POST /api/self-service/billing/subscription/cancel` und `/resume`,
 `src/billing/abo-auftrag.ts`), den Betrag für den Wechsel zu Pro anzeigen
 (`GET /api/self-service/billing/subscription/upgrade-preview`,
@@ -246,11 +247,12 @@ Zahlungsfelds, deshalb im Testmodus am echten Feld von Stripe prüfen:
 1. **Standard-Konfiguration speichern** (Settings -> Billing -> Customer portal).
    Ohne gespeicherte Konfiguration lehnt Stripe `POST /v1/billing_portal/sessions` ab,
    und die App antwortet auf `/api/self-service/billing/portal` mit `502`.
-   Prüfschritt: In der App „Abo verwalten“ öffnen; das Portal erscheint.
+   Prüfschritt: Angemeldet mit Abo `/api/self-service/billing/portal` im Browser öffnen;
+   das Portal erscheint.
 2. **Kündigung einschalten, nur zum Periodenende** („Cancel subscriptions“,
    Kündigungszeitpunkt: am Ende des Abrechnungszeitraums, nicht sofort).
-   Prüfschritt: „Verträge hier kündigen“ öffnet direkt die Kündigungsseite des
-   Portals; nach dem Kündigen zeigt das Abo bei Stripe `cancel_at_period_end=true`,
+   Prüfschritt: `/api/self-service/billing/portal?ziel=kuendigen` öffnet direkt die
+   Kündigungsseite des Portals; nach dem Kündigen zeigt das Abo bei Stripe `cancel_at_period_end=true`,
    Hermes schickt genau eine Bestätigungsmail, und das Abo bleibt bis zum
    Periodenende aktiv.
 3. **Tarifwechsel zwischen den Katalogpreisen** („Customers can switch plans“, Produkte
@@ -263,12 +265,10 @@ Zahlungsfelds, deshalb im Testmodus am echten Feld von Stripe prüfen:
    fehl): Das Abo zeigt bei Stripe weiter den alten Preis und `pending_update`;
    in Hermes bleibt der alte Tarif. Mit einer funktionierenden Karte gilt der neue
    Tarif mit der nächsten Meldung sofort.
-   Prüfschritt: In der App öffnet „Auf Pro wechseln“
-   (`/api/self-service/billing/portal?ziel=pro`) bei laufendem Starter-Abo direkt die
+   Prüfschritt: `/api/self-service/billing/portal?ziel=pro` öffnet bei laufendem Starter-Abo direkt die
    Bestätigungsseite mit anteiligem Betrag und führt danach zu `/app#abrechnung`.
    Nach der fehlgeschlagenen Nachzahlung oben den Link noch einmal öffnen: Lehnt
-   Stripe die Sitzung ab, antwortet die App mit `502`, und „Abo verwalten“ bleibt
-   der Weg.
+   Stripe die Sitzung ab, antwortet die App mit `502`.
 4. **Zahlungsmethode ändern und Rechnungen** („Update payment methods“,
    „Invoice history“) einschalten.
    Prüfschritt: Karte wechseln, alte Rechnung öffnen.
@@ -278,10 +278,10 @@ Zahlungsfelds, deshalb im Testmodus am echten Feld von Stripe prüfen:
    prüfen, dass Stripe das Abo nach den Versuchen auf `canceled` setzt; Hermes gibt
    dann die Nummer frei, das Login bleibt.
 
-**Live-Bedingung:** Der Kündigungslink der App darf erst live gehen, wenn die
-Live-Konfiguration gespeichert ist. Prüfschritt: Im Live-Konto zeigt
+**Live-Bedingung:** Solange der Portal-Endpunkt besteht, muss die Live-Konfiguration
+gespeichert sein. Prüfschritt: Im Live-Konto zeigt
 Settings -> Billing -> Customer portal eine gespeicherte Konfiguration mit
-„Cancel subscriptions“ an. Dasselbe gilt für „Auf Pro wechseln“: Die
+„Cancel subscriptions“ an. Für `ziel=pro` gilt: Die
 Live-Konfiguration muss den Tarifwechsel eingeschaltet haben und den Pro-Preis zur
 Auswahl anbieten, sonst antwortet die App mit `502`. Die Live-Einstellungen setzt
 Antonio selbst.

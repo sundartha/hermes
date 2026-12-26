@@ -3,7 +3,6 @@ import { rueckfrageLeser } from "./store/rueckfrage-sql.js";
 import { starteLauf } from "./store/kennzahlen.js";
 import { besitzLage as besitzLageVon, makeInstanzTakt, uebernimmAnruf as uebernimmAnrufVon } from "./store/instanz-besitz.js";
 import { macheFristenSql } from "./store/fristen-sql.js";
-import { macheNachlaufAnspruch } from "./store/nachlauf-anspruch.js";
 import { macheWacheRegister } from "./store/wache-register.ts";
 import { macheSchreibvorgaenge } from "./store/schreibvorgaenge.ts";
 import { makeAnrufstartMarker, makePostgresAnrufstartMarker } from "./store/anrufstart-marker.js";
@@ -22,8 +21,7 @@ async function oeffnePgSpeicher(makePgStore, runner, schreibvorgaenge) {
   const wache = macheWacheRegister();
   const store = makePgStore(runner, { wache, schreibvorgaenge });
   await store.init();
-  const anspruch = macheNachlaufAnspruch({ runner: schreibvorgaenge.laeufer(runner), store, wache });
-  return { store, beanspruecheInboundElNachlauf: (callId, nowIso) => schreibvorgaenge.merke(anspruch(callId, nowIso), callId) };
+  return store;
 }
 
 function fristenSchreiber({ runner, store }) {
@@ -54,7 +52,7 @@ async function createPgBackend() {
   const { runner, poolZustand } = await createPgPoolRunner(config.store.databaseUrl);
   const schreibvorgaenge = macheSchreibvorgaenge();
   const schreiber = schreibvorgaenge.laeufer(runner);
-  const { store, beanspruecheInboundElNachlauf } = await oeffnePgSpeicher(makePgStore, runner, schreibvorgaenge);
+  const store = await oeffnePgSpeicher(makePgStore, runner, schreibvorgaenge);
   const zustellungsSchluessel = leiteSchluesselAb(config.auth.webhookZustellungSecret);
   const webhookZustellung = zustellungsSchluessel
     ? makeWebhookZustellung({ runner: schreiber, schluessel: zustellungsSchluessel })
@@ -81,7 +79,6 @@ async function createPgBackend() {
     poolZustand,
     pruefeVerbindung: () => runner.withClient((client) => client.query("SELECT 1")),
     webhookZustellung,
-    beanspruecheInboundElNachlauf,
     stripeEreignisRegister: makeStripeEreignisRegister(schreiber),
     leitungsplaetze: makePostgresLeitungsplaetze(schreiber),
     anrufstartMarker: makePostgresAnrufstartMarker(schreiber),
@@ -220,7 +217,6 @@ export const {
   poolZustand,
   pruefeVerbindung,
   starteZustellungsLoeschtakt,
-  beanspruecheInboundElNachlauf,
   faelligeFristen,
   setzeHoechstdauerFrist,
   setzeGeldFrist,

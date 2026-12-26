@@ -1,7 +1,8 @@
-import { spawn } from "node:child_process";
 import { open } from "node:fs/promises";
 import { env } from "node:process";
 import { setTimeout as warte } from "node:timers/promises";
+
+import { fuehreBefehlAus } from "./befehl.mjs";
 
 const POSTGRES_IMAGE = "postgres:16.15@sha256:a902560563d3a5661228585f53474c5065e7f273b21ffd77e555a8b5682c5690";
 const CPU = "0.5";
@@ -16,23 +17,7 @@ export const WEB_ORDNER = "/nachbau-web";
 
 function docker(argumente, { signal, eingabe = "ignore", ziel = "pipe" } = {}) {
   const umgebung = Object.fromEntries(Object.entries(env).filter(([name]) => FUER_DEN_DOCKER_CLIENT.test(name)));
-  return new Promise((fertig, fehler) => {
-    const kind = spawn("docker", argumente, { env: umgebung, signal, ...UNBERUEHRT_VON_STRG_C, stdio: [eingabe, ziel, "pipe"] });
-    const ausgabe = { stdout: "", stderr: "" };
-    let grund;
-    for (const strom of Object.keys(ausgabe)) {
-      kind[strom]?.setEncoding("utf8").on("data", (teil) => {
-        ausgabe[strom] += teil;
-      });
-    }
-    kind.once("error", (ausloeser) => {
-      grund = ausloeser;
-    });
-    kind.once("close", (code) => {
-      if (code === 0 && grund === undefined) fertig(ausgabe);
-      else fehler(new Error(`docker ${argumente[0]}: ${ausgabe.stderr.trim() || grund?.code || `endete mit ${code}`}`, { cause: grund }));
-    });
-  });
+  return fuehreBefehlAus("docker", argumente, { env: umgebung, signal, ...UNBERUEHRT_VON_STRG_C, stdio: [eingabe, ziel, "pipe"] });
 }
 
 export async function pruefeDocker({ signal }) {

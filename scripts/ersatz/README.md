@@ -1,6 +1,6 @@
 # Ersatz-Server für den Lasttest
 
-Ein Server spielt Telnyx, ElevenLabs, Anthropic, WorkOS (samt OAuth-Aussteller für MCP), Stripe und Exa nach, damit Hermes im Lasttest ohne echte Anrufe, SMS oder Zahlungen läuft.
+Ein Server spielt Telnyx, ElevenLabs, Anthropic, WorkOS (samt OAuth-Aussteller für MCP), Stripe, Exa und den Mailversand von Brevo nach, damit Hermes im Lasttest ohne echte Anrufe, SMS oder Zahlungen läuft.
 
 **Warnung:** Der Ersatz gehört nur in eine Umgebung ohne echte Kunden und ohne echte Anbieter-Schlüssel. Sein OAuth-Aussteller gibt jedem, der eine E-Mail nennt, ein Token.
 
@@ -144,9 +144,15 @@ Der Ablauf „Lasttest“ (`.github/workflows/lasttest.yml`) misst, was bei `was
 
 ### Zwei Stände vergleichen
 
-Mit `vergleich` misst der Ablauf zwei Stände von Hermes nebeneinander und zeigt den Bericht auf der Seite des Laufs. Ohne Angaben vergleicht er die Produktion mit dem Commit des Laufs. Auf dem eigenen Rechner macht dasselbe `node scripts/last/vergleich.mjs [--alt=<Stand>] [--neu=<Stand>] --ergebnisse <Ordner> [-- <k6-Befehl>]`, mit zwei Aufbauten des Nachbaus nebeneinander.
+Mit `vergleich` misst der Ablauf zwei Stände von Hermes nebeneinander und zeigt den Bericht auf der Seite des Laufs. Ohne Angaben vergleicht er die Produktion mit dem Commit des Laufs. Auf dem eigenen Rechner macht dasselbe `node scripts/last/vergleich.mjs [--alt=<Stand>] [--neu=<Stand>] [--bestand=<ohne|Stufe>] [--startabgleich-frist-s=<Sekunden>] --ergebnisse <Ordner> [-- <k6-Befehl>]`, mit zwei Aufbauten des Nachbaus nebeneinander.
 
 Bei einem Zweig gilt der gepushte Stand (`origin/<Zweig>`). Noch nicht gepushte Commits misst `--neu=HEAD` oder der Commit selbst. Jede Seite rechnet auf der Hälfte der CPU-Kerne, in der zweiten von drei Runden tauschen die Seiten die Kerne. Der Rechner braucht deshalb mindestens 4 Kerne.
+
+Mit `bestand` (`S1`, `S2` oder `S3`, ohne Angabe `ohne`) beginnen beide Seiten mit demselben Abbild einer Stufe, und die meisten Kundenwege kommen von Kunden daraus. Der Kopf des Berichts nennt Stufe, Alter und Commit des Abbilds.
+
+- Genommen wird das neueste Artefakt `bestand-<Stufe>`, das nicht abgelaufen ist und aus einem Lauf dieses Repos auf `master` stammt. Andere zählen nicht, weil das Repo öffentlich ist und sonst ein fremder Pull Request den Bestand unterschieben könnte.
+- Gibt es keines, endet der Vergleich vor dem ersten Aufbau: Zuerst muss der Ablauf „Bestand“ für diese Stufe laufen. Antwortet GitHub nicht, nennt er diesen Grund. Geladen wird mit `gh`, auf dem eigenen Rechner also mit der eigenen Anmeldung.
+- Nach dem Start gleicht Hermes jede Nummer einzeln bei ElevenLabs ab. Die Last beginnt erst, wenn der Ersatz-Server auf beiden Seiten 10 Sekunden lang keine solche Abfrage mehr bekam (`nummernabfragen` in `GET /status`). Dauert das länger als 15 Minuten, endet der Vergleich rot und nennt die Seite.
 
 Jede Nacht um 1:23 Uhr UTC startet der Ablauf von selbst ohne Angaben. Rot endet er, wenn der neue Stand mehr Fehler, verlorene oder abgelehnte Anrufe hat als der alte (es zählt die Anzahl, nicht die Quote), wenn sich das nicht vergleichen lässt oder wenn der Vergleich selbst scheitert. Ist der neue Stand nur langsamer, steht das im ersten Satz des Berichts, und der Lauf bleibt grün.
 
@@ -154,13 +160,15 @@ Jede Nacht um 1:23 Uhr UTC startet der Ablauf von selbst ohne Angaben. Rot endet
 
 `nacht` und `voll` fahren mehrere Arten nacheinander (`scripts/last/reihe.mjs`), eine einzelne Art läuft nach `kurz`. Alle messen den Commit des Laufs. Endet `kurz` nicht grün, startet keine weitere Art; nach jeder anderen Art geht es weiter, auch wenn sie rot ist.
 
-Jede Art legt ihr Ergebnis als Artefakt `lasttest-<art>` ab: `ergebnis.json` mit Art, Commit und den Werten aus dem Protokoll oder dem Grund des Abbruchs (`abbruch`), bei `stress` dazu `kapazitaetskurve.json`. Die Werte der Zugänge sind darin geschwärzt, weil Artefakte öffentlich sind.
+Jede Art legt ihr Ergebnis als Artefakt `lasttest-<art>` ab: `ergebnis.json` mit Art, Commit und den Werten aus dem Protokoll (darunter `stand`: Server-Plan, Instanzen und Datenbank-Plan von Staging vor der Messung) oder dem Grund des Abbruchs (`abbruch`), bei `stress` dazu `kapazitaetskurve.json`. Hat die Art ein Ergebnis, liegt daneben `verlauf.json` mit der Kurzfassung des Verlaufs oder dem Grund, warum er fehlt. Die Werte der Zugänge sind darin geschwärzt, weil Artefakte öffentlich sind.
 
 Auf der Seite jedes Jobs steht der Verlauf (`scripts/last/verlauf.mjs`): jede Kennzahl neben dem letzten Lauf derselben Art und neben Durchschnitt und Spanne der letzten fünf gültigen Läufe, dazu der Link zum Vergleich der Commits. Dazu gehören CPU und Arbeitsspeicher von Server und Datenbank (Anteil am Limit), wartende Datenbankzugriffe und die Verzögerung der Ereignisschleife. Bei `stress` kommt die höchste Stufe ohne Engpass hinzu, die übrigen Zahlen gelten dort für die erste Stufe. Was nicht gemessen wurde, steht als „–“ da und zählt nie als 0. `auffällig` heißt eine Kennzahl außerhalb der Spanne und deutlich neben dem Durchschnitt. Der Verlauf ändert die Farbe des Jobs nicht, auch nicht, wenn sich die früheren Ergebnisse nicht laden lassen.
 
-Am Ende steht auf der Seite des Laufs eine Tabelle: je Art Urteil, Fehlerquote, verlorene Anrufe, die Route mit dem höchsten Anteil an ihrem Budget und der Link zum Job, darunter die Gründe (`scripts/last/reihe-zusammenfassung.mjs`). `grün` steht dort nur, wenn Job und Ergebnis grün sind. `abgebrochen` heißt, dass es kein Ergebnis gibt, `nicht gestartet`, dass die Reihe vorher endete. Die Zusammenfassung ändert die Farbe des Laufs nicht.
+Am Ende steht auf der Seite des Laufs eine Tabelle: je Art Urteil, Fehlerquote, verlorene Anrufe, die Route mit dem höchsten Anteil an ihrem Budget und der Link zum Job, darunter die Gründe (`scripts/last/reihe-zusammenfassung.mjs`). `grün` steht dort nur, wenn Job und Ergebnis grün sind. `abgebrochen` heißt, dass es kein Ergebnis gibt, `nicht gestartet`, dass die Reihe vorher endete. Unter „Verlauf“ steht je Art mit Ergebnis, welche Kennzahlen gegenüber den letzten Läufen auffällig oder schlechter sind, sonst das Urteil des Verlaufs oder dass er fehlt. Die Zusammenfassung ändert die Farbe des Laufs nicht.
 
-Die Reihe belegt Staging vom ersten bis zum letzten Job (Gruppe `staging-belegt`) und wartet selbst, bis es frei ist. So lange warten Deploys, der Bestand und der Nachtlauf von „staging“; Better Stack kann den Nachtlauf dann als ausbleibend melden. `voll` dauert rund 5 Stunden, nach den Fristen der Jobs höchstens etwa 14. Auch eine Freigabe für die Produktion wartet, weil sie einen grünen Lauf von „staging“ braucht: Ist sie dringend, die Reihe abbrechen, danach läuft der wartende Ablauf. Ein Vergleich wartet nie auf Staging.
+Über dieser Tabelle stehen Server-Plan, Instanzen, Datenbank-Plan und Commit von Staging und Produktion nebeneinander (`scripts/last/umgebungsstand.mjs`), Unterschiede fett und mit „weicht ab“. Staging steht dort so, wie es bei der Messung war; hatte eine Art einen anderen Stand, steht er mit ihrem Namen dahinter. Die Produktion wird beim Schreiben der Seite nur gelesen: bei Render und mit einer Anfrage an `/healthz`. „nicht lesbar“ nennt den Grund und zählt nie als Unterschied.
+
+Die Reihe belegt Staging vom ersten bis zum letzten Job (Gruppe `staging-belegt`) und wartet selbst, bis es frei ist. So lange warten Deploys, der Bestand und der Nachtlauf von „staging“; Better Stack kann den Nachtlauf dann als ausbleibend melden. `voll` dauert rund 6 Stunden, nach den Fristen der Jobs höchstens etwa 16. Auch eine Freigabe für die Produktion wartet, weil sie einen grünen Lauf von „staging“ braucht: Ist sie dringend, die Reihe abbrechen, danach läuft der wartende Ablauf. Ein Vergleich wartet nie auf Staging.
 
 `grenzen` braucht ein anderes Soll als die übrigen Arten (siehe „Soll je Art“) und bricht deshalb in jeder Reihe zunächst in der Vorabprüfung ab. Danach Staging umstellen und am Job `grenzen` selbst „Re-run job“ wählen. „Re-run failed jobs“ würde auch andere rote Arten wiederholen, und die brechen auf dem umgestellten Staging ab.
 
@@ -191,18 +199,22 @@ Die Art prüft die Grenzen je Kunde und braucht in `staging-last` diese Werte (s
 
 ## Art `aufraeumen`
 
-Die Art lässt 5 % der Anfragen an die Anbieter scheitern und prüft danach in der Datenbank, ob trotzdem jeder Anruf endet und ein Ergebnis bekommt. Antwortzeiten, Fehlerquote und verlorene Anrufe stehen im Ergebnis, machen den Lauf aber nicht rot. Sie läuft über `ART=aufraeumen` und ist noch in keinem Ablauf wählbar.
+Die Art lässt 5 % der Anfragen an die Anbieter scheitern und prüft danach in der Datenbank, ob trotzdem jeder Anruf endet und ein Ergebnis bekommt, jeder Leitungsplatz frei wird und die gebuchten Minuten stimmen. Antwortzeiten, Fehlerquote und verlorene Anrufe stehen im Ergebnis, machen den Lauf aber nicht rot.
 
 Nach der Last sieht der Lauf jede Minute nach, höchstens 45 Minuten lang, und nur bei den Kunden dieses Laufs (`scripts/last/aufraeumen.mjs`). Rot ist er, wenn
 
 - danach noch ein Anruf auf „laufend“ steht,
 - ein Anruf beendet ist, der Kunde in `get_call_result` aber noch `result_pending: true` sähe,
+- ein Kunde des Laufs noch einen Leitungsplatz belegt, obwohl der Anruf dazu nicht mehr läuft,
+- die gebuchten Minuten eines Anrufs nicht zu seiner Dauer vom Abheben bis zum Ende passen (jede angefangene Minute zählt voll) oder es zu gebuchten Minuten keinen Anruf dieses Kunden gibt,
 - Hermes einen Anruf nicht kennt, den der Kunde bestätigt bekam,
 - ein Kunde des Laufs kein Konto hat,
 - nichts geprüft wurde: kein Kunde, kein Anruf oder kein gescheiterter Auflegebefehl (`gescheiterteAuflegebefehle` in `GET /status`),
 - sich die Datenbank zuletzt nicht lesen ließ oder die Fehlerquote am Ende nicht wieder auf 0 steht.
 
 Steht fest, dass ein Ergebnis nicht möglich ist (`auswertung = 'nicht_moeglich'`), wartet der Kunde auf nichts mehr. Solche Anrufe machen den Lauf nicht rot, die Zusammenfassung nennt ihre Zahl.
+
+Verglichen werden die Minuten je Anruf, damit sich zu viel und zu wenig nicht aufheben. Der Grund nennt je Kunde die Anrufe mit gebuchten und erwarteten Minuten und dem Unterschied. Belege aus früheren Läufen zählen nicht mit. Ein Leitungsplatz zählt auch dann, wenn er noch aus einem früheren Lauf stammt, sofern der Anruf dazu nicht mehr läuft.
 
 Bricht jemand den Job hart ab, bleibt die Fehlerquote auf 5 stehen. Das stört keinen anderen Lauf, denn jeder stellt seine Werte selbst ein.
 
@@ -229,7 +241,8 @@ Der Workflow `bestand` (`.github/workflows/bestand.yml`) legt Testkunden samt An
 `node scripts/last/bestand-nachbau.mjs --stufe S1 --ziel <Ordner> [--nacharbeit-frist-s <Sekunden>] [-- <k6-Befehl>]` legt die Stufe in einem frischen Nachbau ohne CPU-Grenze an und schreibt `bestand.dump` und `beschreibung.json` (Stufe, Kunden, Anrufe, Commit, neueste Migration, Zeitpunkt, Größe) in den Ordner. Bisher geht nur S1. Der Workflow hängt den Ordner 90 Tage lang als Artefakt `bestand-S1` an den Lauf, jeden Sonntag von selbst. Er braucht kein Geheimnis und belegt Staging nicht. Eine Datenbankadresse nimmt das Programm nicht an, deshalb enthält ein Abbild nur erfundene Daten.
 
 - Ein Abbild ist immer vollständig: Fehlt ein Kunde oder ein Anruf, endet das Programm rot, nennt Ist und Soll und legt nichts ab.
-- Ein Abbild enthält keine offene Arbeit an Anrufen: Nach der Last wartet das Programm, bis jeder Anruf beendet, ausgewertet, aufgelegt und mit Kostenbeleg versehen ist. Sonst würde jeder Lasttest auf dem Abbild dieses Nachholen mitmessen, und das Ergebnis hinge vom Alter des Abbilds ab.
+- Ein Abbild enthält keine offene Arbeit: Nach der Last wartet das Programm, bis jeder Anruf beendet, ausgewertet, aufgelegt und mit Kostenbeleg versehen und jede freigegebene Kundenmail verschickt ist. Sonst würde jeder Lasttest auf dem Abbild dieses Nachholen mitmessen, und das Ergebnis hinge vom Alter des Abbilds ab.
+- Nur hier verschickt Hermes im Nachbau Mails, und zwar an den Ersatz-Server. Im Vergleich hat es keinen Mailzugang: Ein Stand, der `BREVO_API_BASE` nicht kennt, würde sonst beim echten Anbieter anfragen.
 - Alle Anrufe sind ausgehend. Für eingehende Anrufe auf US-Nummern kennt Hermes keinen Minutenpreis (`src/billing/telnyx-minutenpreise.ts`), sie bekämen nie einen Kostenbeleg.
 
 ### Auf Staging
@@ -318,5 +331,6 @@ Die festen Fassungen liegen unter `test/last/anbieter-beschreibungen/`; Quelle u
 | `gespraechMs` | wirksame mittlere Gesprächsdauer |
 | `wartezeiten` | `echt`, wenn die Anbieter-Wege so langsam wie in der Produktion antworten, sonst `aus` |
 | `gescheiterteAuflegebefehle` | Auflegebefehle für aus- und eingehende Anrufe, die der Ersatz seit dem Start oder dem letzten angenommenen `POST /ersatz/einstellungen` mit einem erfundenen Fehler beantwortet hat |
+| `nummernabfragen` | Abfragen einzelner Nummern bei ElevenLabs (`GET /v1/convai/phone-numbers/{phone_number_id}`) seit dem Start |
 | `commit` | Commit, mit dem der Ersatz läuft (bei Render aus `RENDER_GIT_COMMIT`), sonst leer |
 | `unbekanntePfade` | Pfade, die der Ersatz nicht kennt (Antwort `501`); nach einem Smoke-Lauf soll die Liste leer sein |

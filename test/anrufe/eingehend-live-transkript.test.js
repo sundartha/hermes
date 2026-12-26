@@ -246,16 +246,13 @@ test("Eingehend live K4: Telnyx-Ende und danach done vom Anbieter: genau ein Abs
     const meldung = await postTelnyxEnde(srv);
     assert.equal(meldung.status, HTTP_OK);
     await meldung.text();
-    await srv.warteBis(t, async () => Boolean((await anrufIn(srv)).elNachlaufStartedAt));
-    const traegerEnde = (await anrufIn(srv)).elNachlaufStartedAt;
-
-    el.setzeAntwort(gespraech("done", ZEILEN, 30));
     await srv.warteBis(t, async () => Boolean((await anrufIn(srv)).billedAt));
     const call = await anrufIn(srv);
-    assert.equal(call.status, "completed");
-    assert.equal(call.endedAt, traegerEnde, "Ende ist der Zeitpunkt der Telnyx-Endemeldung");
+    assert.equal(call.status, "completed", "der Anruf endet mit der Telnyx-Endemeldung, obwohl der Anbieter noch in-progress meldet");
     assert.equal(await buchungen(srv), EINMAL, "genau eine Buchung");
-    assert.equal(srv.stdout.split("[el-inbound] nachlauf gestartet").length - 1, EINMAL, "genau ein Nachlauf");
+
+    el.setzeAntwort(gespraech("done", ZEILEN, 30));
+    await srv.warteBis(t, async () => (await anrufIn(srv)).transcript.length === 0);
 
     const zweiteMeldung = await postTelnyxEnde(srv);
     await zweiteMeldung.text();
@@ -411,7 +408,7 @@ for (const { fall, httpStatus } of DAUERHAFTE_FEHLER) {
   });
 }
 
-test("Eingehend live K7: Abruffehler vor der Telnyx-Endemeldung zaehlen im Nachlauf nicht mit, ein einzelner 404 danach beendet den Anruf nicht als gescheitert", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Eingehend live K7: Abruffehler vor und nach der Telnyx-Endemeldung lassen den Anruf nicht als gescheitert enden", { timeout: ZEITGRENZE_MS }, async (t) => {
   const seed = wartenderEingehenderAnruf(2);
   await mitHermes({ seed, env: traegerEnv }, async ({ srv, el }) => {
     el.setzeFehler(HTTP_NOT_FOUND);
@@ -426,8 +423,7 @@ test("Eingehend live K7: Abruffehler vor der Telnyx-Endemeldung zaehlen im Nachl
     el.setzeAntwort(gespraech("done", ZEILEN, 30));
     await srv.warteBis(t, async () => Boolean((await anrufIn(srv)).endedAt));
     const call = await anrufIn(srv);
-    assert.equal(call.status, "completed", `nach dem Telnyx-Ende beginnt die Fehlerserie neu, der Anruf endet regulaer, nicht ${call.status} (${call.failureReason ?? "ohne Grund"})`);
-    assert.equal(call.endedAt, call.elNachlaufStartedAt, "Ende ist die Telnyx-Endemeldung");
+    assert.equal(call.status, "completed", `der Anruf endet regulaer, nicht ${call.status} (${call.failureReason ?? "ohne Grund"})`);
     assert.equal(await buchungen(srv), EINMAL, "genau eine Buchung");
   });
 });

@@ -8,12 +8,6 @@ export const PLAN_CATALOG = Object.freeze([
     includedMinutes: 30,
     numberCount: 1,
     featured: false,
-    features: Object.freeze([
-      "30 minutes of calls per month",
-      "1 phone number",
-      "Answer and summarise calls",
-      "Call history in your area",
-    ]),
   }),
   Object.freeze({
     slug: "business",
@@ -24,12 +18,6 @@ export const PLAN_CATALOG = Object.freeze([
     includedMinutes: 120,
     numberCount: 1,
     featured: true,
-    features: Object.freeze([
-      "120 minutes of calls per month",
-      "1 phone number",
-      "Outgoing calls on your behalf",
-      "Priority support",
-    ]),
   }),
 ]);
 

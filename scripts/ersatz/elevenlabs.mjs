@@ -93,7 +93,7 @@ function meldeDauer(dauern, roh, antwort) {
   return antworteJson(antwort, HTTP_OK, {});
 }
 
-export function erzeugeElevenlabs(umgebung, werte) {
+export function erzeugeElevenlabs(umgebung, { werte, nummernabfragen }) {
   const gespraeche = new Map();
   const agentId = umgebung.ELEVENLABS_AGENT_ID || STANDARD_AGENT;
   const dauern = erzeugeDauern(werte);
@@ -139,7 +139,7 @@ export function erzeugeElevenlabs(umgebung, werte) {
       };
     });
   };
-  const convai = erzeugeConvaiPfade();
+  const convai = erzeugeConvaiPfade(nummernabfragen);
   const beender = [];
   const liste = (abfrage, antwort) => {
     const seit = Number(abfrage.get("call_start_after_unix")) || 0;

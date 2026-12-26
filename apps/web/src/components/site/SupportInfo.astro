@@ -4,7 +4,7 @@
 // Jede Aussage folgt einem vorhandenen Weg - nichts wird erfunden:
 // - Kontakt: dieselbe oeffentliche Adresse wie Fussband, Impressum und Datenschutz.
 // - Anrufe: die juengsten Anrufe und, falls vorhanden, ihre Zusammenfassung im
-//   Kundenbereich (components/app/CallsIsland.astro, lib/render.js). Das Wortprotokoll
+//   Kundenbereich (scripts/kundenbereich/anrufe.js). Das Wortprotokoll
 //   wird mit dem Speichern der Zusammenfassung geloescht, spaetestens 24 Stunden nach
 //   Anrufende (src/store/anrufe.js zusammenfassungAbschliessen). Abgeschlossene
 //   Anrufe fallen nach der Frist der Datenschutzerklaerung ("Speicherdauer") weg. Darum
@@ -16,21 +16,17 @@
 //   Widerrufs-Route. Darum keine Menuepfade fremder Programme, dafuer beide Vorbehalte
 //   (laufender Anruf endet nicht, gespeicherte Daten bleiben).
 // Bewusst NICHT: Reaktionszeiten, Telefon, Formular, Preise - dafuer gibt es keinen Beleg.
-//
-// zweisprachigeZiele: Die verlinkten Seiten tragen beide Sprachen unter einer Adresse
-// (neue Gestaltung). Dann entfaellt "(in German)", und die Rechtsziele sind die deutschen
-// Adressen. Die Beschriftung bleibt in der Sprache des Textes.
 import { CANCEL_PAGE_PATH, LOGIN_URL } from "../../lib/routes.js";
 import { LEGAL_CONTENT } from "../../lib/legal-content.js";
 import { legalFooterLinks } from "../../lib/legal.js";
 
-const { zweisprachigeZiele = false, lang = "en" } = Astro.props;
+const { lang } = Astro.props;
 const de = lang === "de";
 const CONTACT = "kontakt@sundartha.com";
-// Zeigt auf die Fassung in der Sprache des Textes, sonst auf die verbindliche
-// deutsche - ein toter Link kann so nicht entstehen (lib/legal.js).
+// Die Rechtsseiten tragen beide Sprachen unter der deutschen Adresse. Die Beschriftung
+// bleibt in der Sprache des Textes.
 const LEGAL_LABELS_DE = { privacy: "Datenschutz", imprint: "Impressum", terms: "AGB" };
-const legalLinks = legalFooterLinks(LEGAL_CONTENT, zweisprachigeZiele ? "de" : lang).map((link) =>
+const legalLinks = legalFooterLinks(LEGAL_CONTENT, "de").map((link) =>
   de ? { ...link, label: LEGAL_LABELS_DE[link.slug] } : link,
 );
 ---
@@ -207,7 +203,7 @@ const legalLinks = legalFooterLinks(LEGAL_CONTENT, zweisprachigeZiele ? "de" : l
         <span class="step__title">Cancel your contract</span>
         <span class="step__text">
           You can cancel your Hermes contract in your customer area or by email. Our{" "}
-          <a href={CANCEL_PAGE_PATH}>cancellation page</a>{zweisprachigeZiele ? "" : " (in German)"} explains both ways.
+          <a href={CANCEL_PAGE_PATH}>cancellation page</a> explains both ways.
         </span>
       </span>
     </span>

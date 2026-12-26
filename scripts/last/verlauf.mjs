@@ -1,17 +1,16 @@
-import { execFile } from "node:child_process";
-import { appendFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { argv, env, exit } from "node:process";
-import { promisify } from "node:util";
 
 import { api } from "../../tools/github.mjs";
+import { eigeneNeuesteZuerst, ladeArtefakt } from "./artefakte.mjs";
 import { baueBericht } from "./bericht.mjs";
 import { letzteAnsteigendeStufe } from "./stress.mjs";
 
-const starte = promisify(execFile);
 const ERGEBNIS_NAME = "ergebnis.json";
 const KURVE_NAME = "kapazitaetskurve.json";
+const VERLAUF_NAME = "verlauf.json";
 const MESSLUECKE = "messwert_fehlt:";
 const HOECHSTENS_LAEUFE = 5;
 const COMMIT_KURZ = 7;
@@ -53,17 +52,15 @@ function leseMessung(ordner) {
 
 async function fruehereLaeufe() {
   const { artifacts } = await api(`/actions/artifacts?name=${ARTEFAKT}&per_page=100`);
-  const eigene = artifacts.filter(({ expired, workflow_run: lauf }) =>
-    !expired && lauf.head_repository_id === lauf.repository_id && String(lauf.id) !== env.GITHUB_RUN_ID);
-  const neuesteZuerst = eigene.sort((links, rechts) => Date.parse(rechts.created_at) - Date.parse(links.created_at));
-  return new Set(neuesteZuerst.map(({ workflow_run: lauf }) => String(lauf.id)));
+  const laeufe = eigeneNeuesteZuerst(artifacts).map(({ workflow_run: lauf }) => String(lauf.id));
+  return new Set(laeufe.filter((laufId) => laufId !== env.GITHUB_RUN_ID));
 }
 
 async function ladeHerunter(laufId, ziel, signal) {
   try {
-    await starte("gh", ["run", "download", laufId, "-R", env.GITHUB_REPOSITORY, "-n", ARTEFAKT, "-D", ziel], { signal });
+    await ladeArtefakt(laufId, { name: ARTEFAKT, ordner: ziel, signal });
   } catch (fehler) {
-    throw new Error(`Lauf ${laufId} nicht ladbar: ${fehler.stderr?.trim() || fehler.message}`, { cause: fehler });
+    throw new Error(`Lauf ${laufId} nicht ladbar: ${fehler.message}`, { cause: fehler });
   }
 }
 
@@ -110,11 +107,13 @@ async function baueVerlauf(dieser, ordner) {
     vorher = await innerhalbDerFrist((signal) => ladeVorgeschichte(ordner, signal));
   } catch (fehler) {
     console.error(`Verlauf nicht geladen: ${fehler.message}`);
-    return `Der Verlauf fehlt: ${fehler.message.replace(/\s+/g, " ")}\n\n${kopfZeile(dieser, [])}\n`;
+    const fehlt = fehler.message.replace(/\s+/g, " ");
+    return { seite: `Der Verlauf fehlt: ${fehlt}\n\n${kopfZeile(dieser, [])}\n`, fuerDieReihe: { fehlt } };
   }
   const ergebnisse = vorher.map(({ ergebnis }) => ergebnis);
   const kopf = ["", kopfZeile(dieser, vorher), ...(IST_STRESS ? ["", HINWEIS_STRESS] : [])];
-  return baueBericht({ vorher: ergebnisse, nachher: [dieser.ergebnis], gepaart: false, kopf }).markdown;
+  const { markdown, kurzfassung } = baueBericht({ vorher: ergebnisse, nachher: [dieser.ergebnis], gepaart: false, kopf });
+  return { seite: markdown, fuerDieReihe: { kurzfassung } };
 }
 
 const [, , ergebnisOrdner] = argv;
@@ -123,7 +122,9 @@ if (dieser === undefined) {
   console.log("Kein Verlauf, weil dieser Lauf kein Ergebnis hat.");
 } else {
   const ordner = mkdtempSync(join(tmpdir(), "hermes-verlauf-"));
-  appendFileSync(env.GITHUB_STEP_SUMMARY, `## Verlauf\n\n${await baueVerlauf(dieser, ordner)}`);
+  const { seite, fuerDieReihe } = await baueVerlauf(dieser, ordner);
+  appendFileSync(env.GITHUB_STEP_SUMMARY, `## Verlauf\n\n${seite}`);
+  writeFileSync(join(ergebnisOrdner, VERLAUF_NAME), JSON.stringify(fuerDieReihe));
   rmSync(ordner, { recursive: true, force: true });
 }
 exit(0);

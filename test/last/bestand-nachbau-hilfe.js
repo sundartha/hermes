@@ -9,6 +9,11 @@ import { echtesDockerMitEingriff, nachbauBisZumEnde } from "./nachbau-hilfe.js";
 export const PROGRAMM = join(ROOT, "scripts/last/bestand-nachbau.mjs");
 const LAST = join(ROOT, "test/last/bestand-last.mjs");
 
+export function mailSql({ kunde, spalten = "freigegeben_at", werte = "NULL", anzahl = 1 }) {
+  return `INSERT INTO kundenmail (anlass, tenant_id, abo_kennung, sprache, vertragsschluss_at, angelegt_at, zustellung_ab, ${spalten})
+    SELECT 'willkommen', 'bestand-${kunde}', 'abo-${kunde}-' || n, 'de', now(), now(), '2100-01-01', ${werte} FROM generate_series(1, ${anzahl}) n`;
+}
+
 export async function baueBestand(t, { auftrag = {}, schalter = [], docker = echtesDockerMitEingriff(t) } = {}) {
   const ordner = neuerTempOrdner();
   const [ziel, beobachtungsDatei, zusammenfassung] = ["ziel", "beobachtung.json", "zusammenfassung.md"].map((name) => join(ordner, name));

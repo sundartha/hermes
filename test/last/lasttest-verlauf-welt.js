@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -119,9 +119,36 @@ function bereiteRunnerVor({ ordner, artefakte, github, fristMs, skriptStuerztAb 
   return { seite, umgebungFuer: (ausDemAblauf) => runnerUmgebung({ ...vomRunner, ...ausDemAblauf, ...vomTest }) };
 }
 
+function jobFuer(ablauf, art) {
+  const eintrag = artJobs(ablauf).find((kandidat) => kandidat.art === art);
+  assert.ok(eintrag, `der Ablauf „Lasttest“ hat einen Job für ${art}`);
+  return eintrag.job;
+}
+
+const laedtHoch = ({ uses }) => uses?.startsWith("actions/upload-artifact@");
+
+function dateienImOrdner(ordner) {
+  if (!existsSync(ordner)) return {};
+  return Object.fromEntries(readdirSync(ordner).map((name) => [name, readFileSync(join(ordner, name), "utf8")]));
+}
+
+async function fuehreSchritteAus(schritte, { ordner, umgebungFuer }) {
+  const enden = [];
+  let hochgeladen = {};
+  for (const schritt of schritte) {
+    if (laedtHoch(schritt)) {
+      hochgeladen = dateienImOrdner(join(ordner, schritt.with.path));
+      continue;
+    }
+    const { status, ausgabe } = await bashSchritt(schritt, { cwd: ordner, umgebung: umgebungFuer(schritt) });
+    enden.push({ status, ausgabe, faerbtRot: status !== 0 && !schritt["continue-on-error"] });
+  }
+  return { enden, hochgeladen };
+}
+
 export async function zeigeVerlauf({ art = "last", vorher = [], andereArten = {}, dieser, lastlauf = GRUEN, github = "antwortet", fristMs, skriptStuerztAb = false }) {
   const ablauf = ladeLasttest();
-  const { job } = artJobs(ablauf).find((eintrag) => eintrag.art === art);
+  const job = jobFuer(ablauf, art);
   const ordner = neuerTempOrdner();
   const start = VON_HAND("voll");
   const lage = { ...start, github: { ...start.github, sha: COMMIT, token: LAUF_TOKEN, server_url: "https://github.com", workspace: ordner }, runner: { temp: ordner } };
@@ -131,16 +158,12 @@ export async function zeigeVerlauf({ art = "last", vorher = [], andereArten = {}
   const artefakte = Object.entries({ ...andereArten, [art]: vorher }).flatMap(([name, laeufe]) => laeufe.map((lauf, stelle) => alsArtefakt(lauf, stelle, name)));
   const { seite, umgebungFuer } = bereiteRunnerVor({ ordner, artefakte, github, fristMs, skriptStuerztAb });
 
-  const danach = job.steps.slice(job.steps.indexOf(messung) + 1).filter((schritt) => schritt.run && laeuft(schritt.if, lage, lastlauf));
-  assert.ok(danach.length > 0, `nach dem Lastlauf ${art} läuft ein Schritt, der den Verlauf auf die Seite des Jobs schreibt`);
-  const enden = [];
-  for (const schritt of danach) {
-    const { status, ausgabe } = await bashSchritt(schritt, { cwd: ordner, umgebung: umgebungFuer(umgebungImSchritt({ ablauf, job, schritt }, lage)) });
-    enden.push({ status, ausgabe, faerbtRot: status !== 0 && !schritt["continue-on-error"] });
-  }
+  const danach = job.steps.slice(job.steps.indexOf(messung) + 1).filter((schritt) => (schritt.run || laedtHoch(schritt)) && laeuft(schritt.if, lage, lastlauf));
+  assert.ok(danach.some(({ run }) => run), `nach dem Lastlauf ${art} läuft ein Schritt, der den Verlauf auf die Seite des Jobs schreibt`);
+  const { enden, hochgeladen } = await fuehreSchritteAus(danach, { ordner, umgebungFuer: (schritt) => umgebungFuer(umgebungImSchritt({ ablauf, job, schritt }, lage)) });
   const ausgabe = enden.map((ende) => ende.ausgabe).join("");
   if (!skriptStuerztAb) assert.deepEqual(enden.map(({ status }) => status), enden.map(() => 0), `der Verlauf endet immer mit 0: ${ausgabe}`);
-  return { ...liesSeite(readFileSync(seite, "utf8")), ausgabe, faerbtRot: enden.some((ende) => ende.faerbtRot) };
+  return { ...liesSeite(readFileSync(seite, "utf8")), ausgabe, hochgeladen, faerbtRot: enden.some((ende) => ende.faerbtRot) };
 }
 
 export const nachRotemLastlauf = (angaben) => zeigeVerlauf({ ...angaben, lastlauf: ROT });

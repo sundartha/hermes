@@ -114,6 +114,63 @@ test("Keine Seite bringt Stile oder Skripte der früheren Website mit", () => {
   assert.deepEqual(leftovers, []);
 });
 
+const STILL_ON_THE_WEBSITE = "Cookie settings";
+const TEXTS_OF_FORMER_WEBSITE = ["Give your AI wings", "My agent settings", "Mein Agent", "Outgoing calls on your behalf", "Priority support", "Bevorzugter Support"];
+
+test("Kein Besucher lädt noch die Texte der früheren Website", () => {
+  const scripts = readdirSync(DIST_DIR, { recursive: true }).filter((name) => name.startsWith("_astro/") && name.endsWith(".js"));
+  const shipped = scripts.map(readDist).join("\n");
+  assert.ok(shipped.includes(STILL_ON_THE_WEBSITE), "Das Wörterbuch der Website steht nicht in den Skripten, die Prüfung sucht nichts");
+  assert.deepEqual(TEXTS_OF_FORMER_WEBSITE.filter((text) => shipped.includes(text)), []);
+});
+
+test("Jedes Skript und jeder Stil, den die Website ausliefert, wird von einer Seite geladen", () => {
+  const files = readdirSync(DIST_DIR, { recursive: true });
+  const pages = files.filter((name) => name.endsWith(".html")).map(readDist);
+  const unused = files.filter((name) => /\.(css|js)$/.test(name) && !name.startsWith("_astro/") && !pages.some((html) => html.includes(`"/${name}"`)));
+  assert.deepEqual(unused, [], "Diese Dateien aus apps/web/public lädt keine Seite mehr");
+});
+
+const SIGN_IN_PAGE_PICTURES = ["statue-960.webp", "statue-1800.webp", "hero-768.webp", "wing-128.png"].map((name) => `assets/home/${name}`);
+const MAIL_PICTURES = "mail/";
+const MEDIA_ENDINGS = "png|jpe?g|webp|avif|gif|svg|ico|mp4|webm|mp3|wav|m4a|ogg|woff2?|ttf|otf";
+const MEDIA_FILE = new RegExp(`\\.(?:${MEDIA_ENDINGS})$`);
+const MEDIA_ADDRESS = new RegExp(`(?<![\\w./-])(?:https://sundartha\\.com)?/([\\w-][\\w./-]*\\.(?:${MEDIA_ENDINGS}))(?![\\w-])`, "g");
+
+const mediaNamedIn = (text) => [...text.matchAll(MEDIA_ADDRESS)].map(([, file]) => file);
+
+function mediaNamedByWebsite(files) {
+  const named = new Map();
+  for (const source of files.filter((name) => /\.(html|css|js)$/.test(name))) {
+    for (const file of mediaNamedIn(readDist(source))) named.set(file, source);
+  }
+  return named;
+}
+
+for (const file of SIGN_IN_PAGE_PICTURES) {
+  test(`/${file} liegt auf der Website, die Anmeldeseite bei WorkOS lädt das Bild von dort`, () => {
+    assert.ok(existsSync(join(DIST_DIR, file)), `/${file} fehlt. Keine eigene Seite nennt das Bild, aber die Anmeldeseite zeigt ohne es eine Lücke`);
+    assert.ok(readFileSync(join(DIST_DIR, file)).length > 0, `/${file} ist leer`);
+  });
+}
+
+test("Jedes Bild, Video und jede Schrift, die eine Seite, ein Stil oder ein Skript nennt, liegt auf der Website", () => {
+  const sample = '<img src="/a/b.png"><img srcset="/c.webp 1x, /d.avif 2x"> url(/e.woff2) <meta content="https://sundartha.com/f.png"> https://fremd.example/g.png';
+  assert.deepEqual(mediaNamedIn(sample), ["a/b.png", "c.webp", "d.avif", "e.woff2", "f.png"]);
+  const named = mediaNamedByWebsite(readdirSync(DIST_DIR, { recursive: true }));
+  assert.ok(named.size > 0, "Keine Bilder im Build genannt, die Prüfung sucht nichts");
+  const missing = [...named].filter(([file]) => !existsSync(join(DIST_DIR, file))).map(([file, source]) => `/${file}, genannt in ${source}`);
+  assert.deepEqual(missing, []);
+});
+
+test("Die Website liefert kein Bild, Video und keine Schrift aus, die niemand mehr lädt", () => {
+  const files = readdirSync(DIST_DIR, { recursive: true });
+  const named = mediaNamedByWebsite(files);
+  const loadedElsewhere = (name) => name.startsWith(MAIL_PICTURES) || SIGN_IN_PAGE_PICTURES.includes(name);
+  const unused = files.filter((name) => MEDIA_FILE.test(name) && !named.has(name) && !loadedElsewhere(name));
+  assert.deepEqual(unused.sort(), [], "Diese Dateien nennt keine Seite, kein Stil und kein Skript");
+});
+
 test("Alle Seiten sind im HTML englisch, bevor ein Skript die Sprache wählt", () => {
   for (const page of ALL_PAGES) assert.match(readDist(page), /<html lang="en"/, `${page} sollte lang=en sein`);
 });

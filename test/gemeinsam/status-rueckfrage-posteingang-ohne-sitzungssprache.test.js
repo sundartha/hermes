@@ -131,8 +131,9 @@ const FEHLGESCHLAGEN = Object.freeze({
   failureReason: "not-placed:start-403",
   result: null,
 });
-const OHNE_ZUSAMMENFASSUNG = Object.freeze({
+const AUSWERTUNG_OFFEN = Object.freeze({
   status: "completed",
+  auswertung: "offen",
   transcript: [],
   summary: null,
   objectiveAchieved: "unclear",
@@ -150,9 +151,9 @@ async function zusammenfassungen(anruf, sitzungssprache) {
 
 const RUECKFRAGE_FAELLE = [
   { name: "fehlgeschlagener fr-Anruf in einer de-Sitzung", anruf: { ...FEHLGESCHLAGEN, language: "fr" }, sitzung: "de", wartet: false },
-  { name: "fr-Anruf ohne Zusammenfassung in einer de-Sitzung", anruf: { ...OHNE_ZUSAMMENFASSUNG, language: "fr" }, sitzung: "de", wartet: true },
+  { name: "fr-Anruf ohne Zusammenfassung in einer de-Sitzung", anruf: { ...AUSWERTUNG_OFFEN, language: "fr" }, sitzung: "de", wartet: true },
   { name: "fehlgeschlagener Anruf ohne Sprache in einer fr-Sitzung", anruf: FEHLGESCHLAGEN, sitzung: "fr", wartet: false },
-  { name: "Anruf ohne Sprache und ohne Zusammenfassung in einer fr-Sitzung", anruf: OHNE_ZUSAMMENFASSUNG, sitzung: "fr", wartet: true },
+  { name: "Anruf ohne Sprache und ohne Zusammenfassung in einer fr-Sitzung", anruf: AUSWERTUNG_OFFEN, sitzung: "fr", wartet: true },
 ];
 
 for (const fall of RUECKFRAGE_FAELLE) {

@@ -2,16 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { DOMESTIC_TEST_NUMBER, makeTelnyxSigner, nowSeconds, seedCall, seedState } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteAblehnendeAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
 import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
-import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { TELNYX_MESSZEILE_SCHLUESSEL, ELEVENLABS_FEHLERSTATUS_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
-import { beendeAnruf, ergebnisSchreiben, erzeugeTexte } from "../../src/anrufe/eingang.ts";
+import { TELNYX_MESSZEILE_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { config } from "../../src/config.ts";
 import { numberProvisioning } from "../../src/telephony/registry.ts";
-import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 
 const HTTP_OK = 200;
 const HTTP_FORBIDDEN = 403;
@@ -200,12 +197,6 @@ const NUMMER_ID = "num_test_uhr";
 const NACHSCHLAGEN = ({ adresse, methode }) => methode === "GET" && adresse.includes("/v2/phone_numbers?");
 const IN_PROZESS = { timeout: 30_000 };
 
-function mitLesefrist(t) {
-  const vorher = { ...config.store };
-  Object.assign(config.store, { webhookZustellungZugriffFristMs: LESEFRIST_MS });
-  t.after(() => Object.assign(config.store, vorher));
-}
-
 function mitTelnyxKonfig(t) {
   const vorher = { ...config.telephony };
   Object.assign(config.telephony, { telnyxApiKey: TELNYX_MESSZEILE_SCHLUESSEL, telnyxApiBase: "https://telnyx.test" });
@@ -238,56 +229,4 @@ test("telefonie-folgt-der-test-uhr: eine Nummer, die bei Telnyx noch nicht auffi
   ersterWecker.ausloesen();
   assert.deepEqual(await kauf, { e164: NUMMER, providerNumberId: NUMMER_ID }, "nach dem Wecker fragt Hermes erneut und findet die Nummer");
   assert.equal(telnyx.anzahl(NACHSCHLAGEN), 2);
-});
-
-const ABFRAGEABSTAND_ERGEBNIS_MS = 2500;
-const LESEFRIST_MS = 45_000;
-const VERSUCHE_BIS_AUFGABE = 3;
-const KONVERSATION = "conv_test_uhr_eingehend";
-const ERGEBNISABRUF = ({ adresse }) => adresse.includes(KONVERSATION);
-
-async function eingehenderElAnruf() {
-  const { store } = await makePgTestStore();
-  const call = store.createCall({ direction: "inbound", from: "+4915112349977", to: "+4930555000377", goal: "Test", tenantId: BOOTSTRAP_TENANT_ID });
-  await store.persistCall(call.id);
-  await store.recordElevenlabsConversationId(call.id, KONVERSATION);
-  const el = elevenlabsOutbound().makeElevenLabsOutbound({
-    texte: erzeugeTexte(),
-    store,
-    config: withConfigNamespaces({
-      elevenLabsOutbound: { apiKey: ELEVENLABS_FEHLERSTATUS_SCHLUESSEL, apiBase: "https://el.test", resultPollMs: ABFRAGEABSTAND_ERGEBNIS_MS },
-    }),
-    beendeAnruf,
-    ergebnisSchreiben,
-    terminateAndBillCall: async () => {},
-    billThunk: () => async () => {},
-    finishCall: async () => {},
-    endCarrierCall: () => {},
-  });
-  return { el, callId: call.id };
-}
-
-test("telefonie-folgt-der-test-uhr: ist das Ergebnis eines eingehenden ElevenLabs-Anrufs nie fertig, wartet Hermes zwischen den Versuchen den Abfrageabstand und gibt nach dem letzten Versuch ohne weiteres Warten auf", IN_PROZESS, async (t) => {
-  mitLesefrist(t);
-  const { el, callId } = await eingehenderElAnruf();
-  const wecker = beobachteWecker(t, ABFRAGEABSTAND_ERGEBNIS_MS, { lesefristMs: LESEFRIST_MS });
-  const anbieter = beobachteAbrufe(t, () => ({ json: { conversation_id: KONVERSATION, status: "in-progress", transcript: [], metadata: {} } }));
-  t.mock.method(console, "warn", () => {});
-
-  const nachlauf = el.awaitAndPersistInboundElResult(callId).then(() => "aufgegeben");
-  for (let versuch = 1; versuch < VERSUCHE_BIS_AUFGABE; versuch += 1) {
-    const naechsterWecker = await Promise.race([wecker.naechster(), anbieter.erreicht(ERGEBNISABRUF, versuch + 1).then(() => null), nachlauf.then(() => null)]);
-    assert.ok(naechsterWecker, `nach dem erfolglosen Versuch ${versuch} wartet Hermes den Abfrageabstand (resultPollMs), statt sofort erneut zu fragen oder aufzugeben`);
-    assert.equal(anbieter.anzahl(ERGEBNISABRUF), versuch, `vor dem Wecker nach Versuch ${versuch} fragt Hermes ElevenLabs nicht erneut`);
-    naechsterWecker.ausloesen();
-  }
-  const ausgang = await Promise.race([nachlauf, anbieter.erreicht(ERGEBNISABRUF, VERSUCHE_BIS_AUFGABE).then(() => wecker.naechster()).then(() => "wartet")]);
-
-  assert.equal(
-    ausgang,
-    "aufgegeben",
-    `nach dem letzten von ${VERSUCHE_BIS_AUFGABE} Versuchen (EL_TERMINATION_RESULT_ATTEMPTS in src/elevenlabs/outbound.js) ` +
-      "gibt Hermes auf, ohne noch einmal den Abfrageabstand zu warten",
-  );
-  assert.equal(anbieter.anzahl(ERGEBNISABRUF), VERSUCHE_BIS_AUFGABE);
 });

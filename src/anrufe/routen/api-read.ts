@@ -222,8 +222,7 @@ async function zeigeAnruf({
     antworteFehler(res, HTTP_NOT_FOUND, "not_found");
     return;
   }
-  const sichtbar = call["status"] === ANRUF_AKTIV && call["elNachlaufStartedAt"] ? { ...call, status: "completed" } : call;
-  const [antwort] = await markiereWartende(store, [publicCall(sichtbar)]);
+  const [antwort] = await markiereWartende(store, [publicCall(call)]);
   const uebersetzt = await uebersetzteZusammenfassung({ bereiche, uebersetzen, call, tenantId, language });
   res.json(uebersetzt === null ? antwort : { ...antwort, summary: uebersetzt });
 }

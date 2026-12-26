@@ -473,13 +473,13 @@ function conversationTests() {
     });
   }
 
-  for (const [title, call] of [["Ein laufendes Gespräch ohne Wortlaut", { ...LIVE, transcript: [] }], ["Ein beendetes Gespräch", OUTBOUND]]) {
+  for (const [title, call] of [["Ein laufendes Gespräch ohne Wortlaut", { ...LIVE, transcript: [] }], ["Ein beendetes Gespräch, dessen Wortlaut der Server noch mitschickt,", { ...OUTBOUND, transcript: LIVE.transcript }]]) {
     test(`${title} bietet kein „${READ_ALONG}“ an`, async () => {
       await withCalls({ calls: [call] }, async (tab) => {
         await seeRow(tab, call.recipientName);
         await tab.evaluate(clickRow(call.recipientName));
         await lookWhen(tab, "Der Anruf ist offen und nennt die Nummer", detailsHaveHeading(DESKTOP, NUMBER_HEADING));
-        assertSilentAbout(await shownDetails(tab, DESKTOP), READ_ALONG);
+        assertSilentAbout(await shownDetails(tab, DESKTOP), READ_ALONG, ...LIVE.transcript.map(({ text }) => text));
       });
     });
   }

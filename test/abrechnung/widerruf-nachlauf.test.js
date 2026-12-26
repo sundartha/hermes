@@ -7,7 +7,7 @@ import { installGlobalMiddleware } from "../../src/app.js";
 import { config } from "../../src/config.ts";
 import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { wireWebLogin } from "../../src/wiring/web-login.js";
-import { starteMailAttrappe } from "../anrufe/mail-attrappe.js";
+import { BREVO_ADRESSE, starteMailAttrappe } from "../anrufe/mail-attrappe.js";
 import { warteAufErgebnis } from "../gemeinsam/instanz-ausgabe.js";
 import { webLoginBasisKonfiguration } from "../gemeinsam/web-login-konfiguration.js";
 import { makePgTestStore, warteBis } from "../pg-helpers.js";
@@ -60,7 +60,7 @@ async function starteHermes(t) {
     app,
     config: {
       ...webLoginBasisKonfiguration("https://api.workos.test"),
-      mail: { smtpHost: "", brevoApiKey: mail.umgebung.BREVO_API_KEY, mailFrom: mail.umgebung.MAIL_FROM },
+      mail: { smtpHost: "", brevoApiBase: BREVO_ADRESSE, brevoApiKey: mail.umgebung.BREVO_API_KEY, mailFrom: mail.umgebung.MAIL_FROM },
     },
     store,
     audit: () => {},

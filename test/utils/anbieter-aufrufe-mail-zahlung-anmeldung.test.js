@@ -25,7 +25,8 @@ const HTTP_ABGELEHNT = 400;
 const HTTP_ZU_VIELE = 429;
 const HTTP_FEHLER = 500;
 const WORKOS = "https://api.workos.test";
-const BREVO_VERSAND = "https://api.brevo.com/v3/smtp/email";
+const BREVO_ORIGIN = "https://api.brevo.com";
+const BREVO_VERSAND = `${BREVO_ORIGIN}/v3/smtp/email`;
 const STRIPE_BASIS = "https://api.stripe.test";
 const EMPFAENGER_MAIL = "empfaenger@example.test";
 const FEHLERTEXT_MIT_429 = "interner Fehler 429 fuer empfaenger@example.test";
@@ -69,7 +70,7 @@ const KONFIGURATION = {
     numberSetupFeeCents: 0,
   },
   provisioning: { provisioningCountry: "DE" },
-  mail: { smtpHost: "", brevoApiKey: BREVO_ABO_MESSUNG_SCHLUESSEL, mailFrom: "absender@example.test" },
+  mail: { smtpHost: "", brevoApiBase: BREVO_ORIGIN, brevoApiKey: BREVO_ABO_MESSUNG_SCHLUESSEL, mailFrom: "absender@example.test" },
 };
 
 const brevoOk = () => Response.json({}, { status: HTTP_CREATED });

@@ -10,12 +10,13 @@ import { nurFertigImZiel, schreibeBestandAbbild } from "./bestand-abbild.mjs";
 import { zaehleBestand } from "./bestand-datenbank.mjs";
 import { sollAnrufe, STUFEN, teileVon } from "./bestand-stufen.mjs";
 import { laufeMitDateien } from "./lauf.mjs";
-import { legeAbbildAb, mitAufbau, pruefeObAllesLaeuft, starteAlsProgramm } from "./nachbau.mjs";
+import { legeAbbildAb, leseSekunden, mitAufbau, pruefeObAllesLaeuft, starteAlsProgramm } from "./nachbau.mjs";
 import { stelleErsatzEin } from "./staging.mjs";
 
 const WURZEL = fileURLToPath(new URL("../..", import.meta.url));
 const STUFE_IN_EINEM_TEIL = "S1";
 const NUR_AUSGEHEND = Object.freeze({ eingehendProzent: 0 });
+const NACHARBEIT_FRIST = "nacharbeit-frist-s";
 const NACHARBEIT_FRIST_S = 720;
 const NACHARBEIT_TAKT_MS = 5000;
 const MS_JE_SEKUNDE = 1000;
@@ -27,7 +28,8 @@ const OFFENE_ARBEIT_SQL = `SELECT
   (SELECT count(*)::int FROM anruf_frist) AS "Zeilen in anruf_frist",
   (SELECT count(*)::int FROM leitung_auflegen) AS "Zeilen in leitung_auflegen",
   (SELECT count(*)::int FROM call WHERE status <> 'active'
-    AND NOT EXISTS (SELECT 1 FROM anruf_kosten WHERE call_id = call.id AND NOT elevenlabs_loeschen_offen)) AS "beendete Anrufe ohne fertigen Beleg in anruf_kosten"`;
+    AND NOT EXISTS (SELECT 1 FROM anruf_kosten WHERE call_id = call.id AND NOT elevenlabs_loeschen_offen)) AS "beendete Anrufe ohne fertigen Beleg in anruf_kosten",
+  (SELECT count(*)::int FROM kundenmail WHERE freigegeben_at IS NOT NULL AND versendet_at IS NULL AND entfallen_at IS NULL) AS "Kundenmails ohne Versand"`;
 
 async function leseZeile(datenbank, sql) {
   const { rows } = await mitVerbindung(datenbank, (verbindung) => verbindung.query(sql));
@@ -53,7 +55,7 @@ async function warteAufNacharbeit({ datenbank, teile }, { fristS, signal }) {
     await pruefeObAllesLaeuft(teile);
     const offen = Object.entries(await leseZeile(datenbank, OFFENE_ARBEIT_SQL)).filter(([, zahl]) => zahl > 0);
     if (offen.length === 0) return;
-    if (Date.now() > frist) throw new Error(`Hermes ist ${fristS} s nach der Last mit den Anrufen nicht fertig: ${offen.map(([was, zahl]) => `${zahl} ${was}`).join(", ")}`);
+    if (Date.now() > frist) throw new Error(`Hermes ist ${fristS} s nach der Last mit der Nacharbeit nicht fertig: ${offen.map(([was, zahl]) => `${zahl} ${was}`).join(", ")}`);
     await warte(NACHARBEIT_TAKT_MS, undefined, { signal });
   }
 }
@@ -78,21 +80,15 @@ async function fuelleOrdner(ordner, aufbau, { stufe, k6Befehl, fristS, signal })
   });
 }
 
-function leseFrist(angabe) {
-  const sekunden = Number(angabe);
-  if (!Number.isSafeInteger(sekunden) || sekunden <= 0) throw new Error(`--nacharbeit-frist-s braucht eine ganze Zahl über 0, nicht „${angabe}“`);
-  return sekunden;
-}
-
 function leseArgumente(argumente) {
   const text = { type: "string" };
-  const options = { stufe: text, ziel: text, "nacharbeit-frist-s": { ...text, default: String(NACHARBEIT_FRIST_S) } };
+  const options = { stufe: text, ziel: text, [NACHARBEIT_FRIST]: { ...text, default: String(NACHARBEIT_FRIST_S) } };
   const { values, positionals } = parseArgs({ args: argumente, options, allowPositionals: true });
   for (const name of ["stufe", "ziel"]) {
     if (!values[name]) throw new Error(`--${name} fehlt. ${AUFRUF}`);
   }
   if (values.stufe !== STUFE_IN_EINEM_TEIL) throw new Error(`Im Nachbau entsteht nur der Bestand ${STUFE_IN_EINEM_TEIL}, „${values.stufe}“ gibt es dort nicht`);
-  return { stufe: values.stufe, ziel: values.ziel, fristS: leseFrist(values["nacharbeit-frist-s"]), k6Befehl: positionals.length > 0 ? positionals : ["k6"] };
+  return { stufe: values.stufe, ziel: values.ziel, fristS: leseSekunden(NACHARBEIT_FRIST, values[NACHARBEIT_FRIST]), k6Befehl: positionals.length > 0 ? positionals : ["k6"] };
 }
 
 function melde(zeile) {
@@ -103,7 +99,7 @@ async function main(argumente, signal) {
   try {
     const { ziel, ...auftrag } = leseArgumente(argumente);
     const { stufe, kunden, anrufe, commit, migration, groesseBytes } = await nurFertigImZiel(ziel, (ordner) =>
-      mitAufbau({ verzeichnis: WURZEL, ohneCpuGrenze: true, signal }, (aufbau) => fuelleOrdner(ordner, aufbau, { ...auftrag, signal })),
+      mitAufbau({ verzeichnis: WURZEL, ohneCpuGrenze: true, mailversand: true, signal }, (aufbau) => fuelleOrdner(ordner, aufbau, { ...auftrag, signal })),
     );
     const fertig = `Bestand ${stufe} ist als Abbild abgelegt: ${kunden} Testkunden, ${anrufe} Anrufe, ${groesseBytes} Bytes, Commit ${commit}, Migration ${migration}`;
     console.log(fertig);
