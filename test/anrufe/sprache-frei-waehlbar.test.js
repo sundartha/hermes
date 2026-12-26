@@ -45,13 +45,11 @@ describe("Startsprache frei wählbar über POST /api/calls", () => {
         language,
       }),
     });
-    const { numbers } = mandanten.saat;
-    const { e164 } = numbers.find(({ tenantId }) => tenantId === kunde.id);
     return {
       status: antwort.status,
       koerper: await antwort.json(),
       anrufe: (await srv.leseSpeicher()).calls.filter(({ tenantId }) => tenantId === kunde.id),
-      wahlen: srv.vorspannAttrappe.waehlaufrufe.filter(({ from }) => from === e164),
+      wahlen: srv.vorspannAttrappe.waehlaufrufe.filter(({ from }) => from === kunde.e164),
     };
   }
 
