@@ -381,7 +381,7 @@ async function starteSteuerbarenEmpfaenger(t, behandle) {
     anfrage.on("end", () => {
       const roh = Buffer.concat(teile).toString();
       const daten = lesbaresJson(roh);
-      const meldung = { pfad: ohneAbfrage(anfrage.url), roh, ereignis: daten?.data?.event_type ?? null, bein: daten?.data?.payload?.call_control_id ?? null, daten };
+      const meldung = { pfad: ohneAbfrage(anfrage.url), adresse: anfrage.url, roh, ereignis: daten?.data?.event_type ?? null, bein: daten?.data?.payload?.call_control_id ?? null, daten };
       meldungen.push(meldung);
       behandle(meldung, { anfrage, antwort });
       quelle.emit("aenderung", "empfaenger");
@@ -404,12 +404,13 @@ async function waehleMitZugang(ersatz, koerper) {
   return antwort.status;
 }
 
-async function waehleElBein(ersatz, callId) {
+async function waehleElBein(ersatz, callId, webhookUrl) {
   const koerper = JSON.stringify({
     command_id: `vorspann-${callId}-el`,
     from: MANDANT.e164,
     to: `sip:${AGENT_ID}@sip.rtc.elevenlabs.io`,
     custom_headers: [{ name: BINDUNGS_KOPF, value: BINDUNGS_TOKEN }],
+    webhook_url: webhookUrl,
   });
   assert.equal(await waehleMitZugang(ersatz, koerper), HTTP_OK, "die Wahl des EL-Beins antwortet 200");
 }
@@ -554,4 +555,57 @@ test("ERSATZ-ZIEL-1: eine webhook_url ohne fuehrenden Schraegstrich im Pfad fueh
   assert.equal(await waehleMitZugang(ersatz, wahlKoerper(callId)), HTTP_OK);
   await warteBis(t, { quellen: [hermes.quelle] }, () => meldungVon(hermes, { ereignis: "call.answered", bein: `cc_callee_${callId}` }));
   assert.deepEqual(fremd.meldungen(), [], `aus der webhook_url x:@${fremderHost}… schickt der Ersatz nichts an einen anderen Host als HERMES_ADRESSE`);
+});
+
+const LAUFENDES_GESPRAECH_MS = 600_000;
+const LEITUNGS_EREIGNISSE = Object.freeze(["call.answered", "call.playback.ended", "call.hangup"]);
+const angerufenenAdresse = (callId) => `${VORSPANN_PFAD}?callId=${callId}`;
+const elAdresse = (callId) => `${angerufenenAdresse(callId)}&bein=el`;
+
+async function starteBeideLeitungen(t, callId, elWebhookUrl) {
+  const hermes = await starteSteuerbarenEmpfaenger(t, (meldung, { antwort }) => antworteMit(antwort, HTTP_OK));
+  const ersatz = await starteErsatz(t, { ...BEENDEN_UMGEBUNG, HERMES_ADRESSE: hermes.url }, { gespraechMs: LAUFENDES_GESPRAECH_MS });
+  const wartet = (ereignis, bein) => warteBis(t, { quellen: [hermes.quelle] }, () => meldungVon(hermes, { ereignis, bein }));
+  assert.equal(await waehleMitZugang(ersatz, wahlKoerper(callId)), HTTP_OK);
+  await waehleElBein(ersatz, callId, elWebhookUrl);
+  await wartet("call.answered", `cc_el_${callId}`);
+  return { hermes, ersatz, wartet };
+}
+
+async function legeBeideAuf({ ersatz, wartet }, callId) {
+  for (const bein of [`cc_el_${callId}`, `cc_callee_${callId}`]) {
+    assert.equal((await steuere(ersatz, `${WAHL_PFAD}/${bein}/actions/hangup`)).status, HTTP_OK, `hangup von ${bein} antwortet 200`);
+    await wartet("call.hangup", bein);
+  }
+}
+
+const adressenVon = (empfaenger, bein) =>
+  empfaenger.meldungen().filter((meldung) => meldung.bein === bein && LEITUNGS_EREIGNISSE.includes(meldung.ereignis)).map(({ ereignis, adresse }) => ({ ereignis, adresse }));
+
+for (const [fall, callId, elWebhook, elErwartet] of [
+  ["ERSATZ-ADRESSE-1: hat die Wahl der ElevenLabs-Leitung eine eigene webhook_url, meldet der Ersatz jede Leitung an Pfad und Abfrage ihrer eigenen Wahl", "eigeneadresse", (id) => `http://hermes.invalid${elAdresse(id)}`, elAdresse],
+  ["ERSATZ-ADRESSE-2: fehlt der Wahl der ElevenLabs-Leitung die webhook_url, meldet der Ersatz auch sie an die Adresse des Angerufenen", "ohneeigene", () => undefined, angerufenenAdresse],
+]) {
+  test(fall, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const welt = await starteBeideLeitungen(t, callId, elWebhook(callId));
+    await legeBeideAuf(welt, callId);
+    assert.deepEqual(
+      adressenVon(welt.hermes, `cc_el_${callId}`),
+      ["call.answered", "call.hangup"].map((ereignis) => ({ ereignis, adresse: elErwartet(callId) })),
+      "Abheben und Auflegen der ElevenLabs-Leitung kommen an der erwarteten Adresse an",
+    );
+    assert.deepEqual(
+      adressenVon(welt.hermes, `cc_callee_${callId}`),
+      LEITUNGS_EREIGNISSE.map((ereignis) => ({ ereignis, adresse: angerufenenAdresse(callId) })),
+      "alle Meldungen des Angerufenen kommen an der Adresse aus seiner Wahl an",
+    );
+  });
+}
+
+test("ERSATZ-ZIEL-2: nennt die webhook_url der ElevenLabs-Leitung einen anderen Host, gehen ihre Meldungen trotzdem nur an HERMES_ADRESSE", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const fremd = await starteSteuerbarenEmpfaenger(t, (meldung, { antwort }) => antworteMit(antwort, HTTP_OK));
+  const callId = "fremderhost";
+  const welt = await starteBeideLeitungen(t, callId, `${fremd.url}${elAdresse(callId)}`);
+  await legeBeideAuf(welt, callId);
+  assert.deepEqual(fremd.meldungen(), [], "an den Host aus der webhook_url schickt der Ersatz nichts");
 });

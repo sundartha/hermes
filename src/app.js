@@ -7,11 +7,20 @@ import {
   makeFixedWindowCounter,
   RATE_WINDOW_MS,
   RATE_SWEEP_INTERVAL_MS,
-} from "./middleware.ts";
+  anteiligesLimit,
+  makeHealthzRoutes,
+  anfrageKennungMiddleware,
+  anfrageMessung,
+  KEINE_TELEMETRIE,
+  HTTP_BAD_REQUEST,
+  HTTP_FOUND,
+  HTTP_NOT_FOUND,
+  HTTP_SERVER_ERROR,
+  jetztMs,
+} from "./utils/eingang.ts";
 import { registerWellKnown } from "./kundenkonto/auth.js";
 import { makeMcpDrosseln } from "./mcp/eingang.ts";
-import { anteiligesLimit } from "./utils/rate-limit-anteil.ts";
-import { PLAN_CATALOG } from "./begriffe/plans.ts";
+import { PLAN_CATALOG, KONTAKT_ADRESSE } from "./begriffe/eingang.ts";
 import {
   voiceControl,
   webhookEvents,
@@ -38,7 +47,6 @@ import { sendBootstrapAlertSms, sendeVorfall } from "./anrufe/eingang.ts";
 import { makeInternAnrufeLaufendRoutes } from "./routes/intern-anrufe-laufend.js";
 import { makeInternAnrufpauseRoutes } from "./routes/intern-anrufpause.js";
 import { makeInternStatusRoutes } from "./routes/intern-status.js";
-import { makeHealthzRoutes } from "./utils/healthz-route.js";
 import { makeMcpRoutes } from "./mcp/routen/mcp.js";
 import { bearerAbgewiesen } from "./routes/bearer-schluessel.js";
 import { makeInternProbeMcpRoutes } from "./mcp/routen/intern-probe-mcp.js";
@@ -52,13 +60,7 @@ import {
 } from "./kundenkonto/request-tenant.js";
 import { makeAntwortdauerMiddleware } from "./anrufe/antwortdauer.ts";
 import { OFFENE_WEICHE } from "./abschaltweiche.js";
-import { anfrageKennungMiddleware } from "./utils/anfrage-kennung.ts";
-import { anfrageMessung } from "./utils/anfrage-messung.ts";
-import { KEINE_TELEMETRIE } from "./utils/telemetrie.ts";
 import { APP_PATH, LEGACY_PORTAL_PATH, LOGIN_ALIAS_PATHS, APP_ALIAS_PATHS } from "./kundenkonto/portal-paths.js";
-import { HTTP_BAD_REQUEST, HTTP_FOUND, HTTP_NOT_FOUND, HTTP_SERVER_ERROR } from "./utils/http.ts";
-import { KONTAKT_ADRESSE } from "./begriffe/kontakt.ts";
-import { jetztMs } from "./utils/zeitquelle.ts";
 import { elevenlabsNummern, nummernFreigabe, runNummernAbgleich } from "./nummern/eingang.ts";
 
 const BODY_LIMIT = "100kb";

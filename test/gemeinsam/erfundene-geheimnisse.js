@@ -114,7 +114,6 @@ export const RESTRICTED_PEM_BLOCK = "-----BEGIN PRIVATE KEY-----\nabc\n-----END 
 export const RESTRICTED_TOKEN_IN_KARTE = "sk-4111111111111111abcd";
 export const RESTRICTED_TOKEN_MIT_KENNWORT = "sk_live_abcdefghijklmnop1234";
 export const RESTRICTED_TOKEN_MIT_ANHANG = "AKIAABCDEFGHIJKLMNOPQRS";
-export const ELEVENLABS_TOOL_TOKEN_ERSTE_RUECKFRAGE = "el-tool-token-erste-rueckfrage";
 export const ELEVENLABS_TOOL_TOKEN_TEST_UHR = "el-tool-token-test-uhr-testgeheim";
 export const TELNYX_KAUF_ECHT_SCHLUESSEL = "KEYtest-kauf-echt-schluessel";
 export const OIDC_KAUF_ECHT_GEHEIMNIS = "kauf-echt-oidc-geheimnis-erfunden";

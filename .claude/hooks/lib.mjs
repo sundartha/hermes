@@ -1,15 +1,15 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync, realpathSync } from "node:fs";
+import { realpathSync } from "node:fs";
 import { dirname, resolve, sep } from "node:path";
-import { env } from "node:process";
+import { env, stdin } from "node:process";
+import { json } from "node:stream/consumers";
 
 const BLOCK_EXIT_CODE = 2;
-const STDIN = 0;
 const GIT_CONFIG_VARIABLE = /^GIT_CONFIG_/;
 
-export function readInput() {
+export async function readInput() {
   try {
-    return JSON.parse(readFileSync(STDIN, "utf8"));
+    return await json(stdin);
   } catch {
     return {};
   }

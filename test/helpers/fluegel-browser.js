@@ -89,7 +89,7 @@ export function fluegelBrowser({ reduziert = false, pixelDichte = 1 } = {}) {
     return folge;
   }
 
-  return { fenster, host, bild, bisher, naechstesBild, bilder, laeuft: () => lauf.naechstesBild !== null };
+  return { fenster, host, bild, bisher, naechstesBild, bilder };
 }
 
 export function alsGlobal(fenster) {

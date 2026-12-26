@@ -1,9 +1,5 @@
-/* Eigene Nummer und Rufumleitung: links worum es geht, rechts Feld oder Code. */
+/* Eigene Nummer und Rufumleitung: erst worum es geht, darunter Feld oder Code. */
 .kb-feld {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.02fr);
-  gap: 0 clamp(32px, 4vw, 60px);
-  align-items: start;
   margin-top: 56px;
   padding-top: 40px;
   border-top: 1px solid var(--linie);
@@ -13,6 +9,10 @@
   margin: 0;
   font: 400 34px/1.05 var(--serif);
   letter-spacing: -0.01em;
+}
+
+.kb-feld-text {
+  margin-bottom: 18px;
 }
 
 .kb-feld-text p {
@@ -110,13 +110,8 @@
 
 @media (max-width: 1099px) {
   .kb-feld {
-    display: block;
     margin-top: 32px;
     padding-top: 30px;
-  }
-
-  .kb-feld-text {
-    margin-bottom: 18px;
   }
 
   .kb-form {
