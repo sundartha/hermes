@@ -16,6 +16,7 @@ const AUDIO_BYTES = 200_000;
 const TON = Buffer.alloc(AUDIO_BYTES, 1);
 const ERSTES_TONSTUECK_BYTES = 4096;
 const MS_JE_SEKUNDE = 1000;
+const USD_JE_SEKUNDE = 0.002;
 const STREUUNG_UNTEN = 0.5;
 const STREUUNG_SPANNE = 1;
 const DAUER_PFAD = "/ersatz/gespraechsdauer";
@@ -49,18 +50,18 @@ function listenEintrag([kennung, gespraech], agentId) {
 
 function lesbar(gespraech, { kennung, agentId, mitVariablen }) {
   const kopf = { agent_id: agentId, conversation_id: kennung, ...KEIN_AUDIO };
-  const metadata = { ...zeitFelder(gespraech), cost_fiat: null };
+  const zeiten = zeitFelder(gespraech);
   if (gespraech.status === "done") {
     return {
       ...kopf,
       status: "done",
       transcript: ZEILEN,
       analysis: { call_successful: "success", transcript_summary: ZUSAMMENFASSUNG },
-      metadata: { ...metadata, error: null },
+      metadata: { ...zeiten, cost_fiat: zeiten.call_duration_secs * USD_JE_SEKUNDE, error: null },
       ...variablenSicht(gespraech, mitVariablen),
     };
   }
-  return { ...kopf, status: "in-progress", transcript: [], analysis: null, metadata, ...variablenSicht(gespraech, mitVariablen) };
+  return { ...kopf, status: "in-progress", transcript: [], analysis: null, metadata: { ...zeiten, cost_fiat: null }, ...variablenSicht(gespraech, mitVariablen) };
 }
 
 function erzeugeDauern(werte) {
