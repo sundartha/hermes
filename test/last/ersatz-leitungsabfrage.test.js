@@ -54,11 +54,11 @@ async function starteWelt(t, { vorBindung, vorAntwort } = {}) {
     await vorAntwort?.(meldung);
     return antworteMit(antwort, HTTP_OK);
   });
-  const ersatz = await starteErsatz(t, {
-    HERMES_ADRESSE: hermes.url,
-    ELEVENLABS_AGENT_ID: AGENT_ID,
-    ERSATZ_GESPRAECH_MS: String(LAUFENDES_GESPRAECH_MS),
-  });
+  const ersatz = await starteErsatz(
+    t,
+    { HERMES_ADRESSE: hermes.url, ELEVENLABS_AGENT_ID: AGENT_ID },
+    { gespraechMs: LAUFENDES_GESPRAECH_MS },
+  );
   return { t, hermes, ersatz };
 }
 

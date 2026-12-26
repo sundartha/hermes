@@ -3,9 +3,7 @@ import { env } from "node:process";
 
 import { antworteJson, HTTP_OK, HTTP_UNGUELTIG, jsonVon, weg } from "./hilfe.mjs";
 
-const STANDARD_FEHLERQUOTE = 2;
-const STANDARD_RUECKFRAGE_ANTEIL = 0;
-const STANDARD_GESPRAECH_MS = 50_000;
+const STARTWERTE = Object.freeze({ fehlerquote: 0, rueckfrageAnteil: 0, gespraechMs: 50_000 });
 const STANDARD_WARTEZEIT_MS = 0;
 const PROZENT_HOECHSTENS = 100;
 export const GESPRAECH_HOECHSTENS_MS = 7_200_000;
@@ -20,7 +18,6 @@ export function liesEinstellungen() {
     HERMES_ADRESSE: env.HERMES_ADRESSE,
     ERSATZ_ZUGANG: env.ERSATZ_ZUGANG,
     ERSATZ_TELNYX_SCHLUESSEL: env.ERSATZ_TELNYX_SCHLUESSEL,
-    ERSATZ_GESPRAECH_MS: leerAlsFehlend(env.ERSATZ_GESPRAECH_MS),
     ERSATZ_WARTEZEIT_MS_TELNYX: leerAlsFehlend(env.ERSATZ_WARTEZEIT_MS_TELNYX),
     ERSATZ_WARTEZEIT_MS_ELEVENLABS: leerAlsFehlend(env.ERSATZ_WARTEZEIT_MS_ELEVENLABS),
     ERSATZ_WARTEZEIT_MS_ANTHROPIC: leerAlsFehlend(env.ERSATZ_WARTEZEIT_MS_ANTHROPIC),
@@ -31,8 +28,6 @@ export function liesEinstellungen() {
     ERSATZ_WARTEZEIT_MS_STRIPE: leerAlsFehlend(env.ERSATZ_WARTEZEIT_MS_STRIPE),
     ERSATZ_WARTEZEIT_MS_EXA: leerAlsFehlend(env.ERSATZ_WARTEZEIT_MS_EXA),
     ERSATZ_ADRESSE: leerAlsFehlend(env.ERSATZ_ADRESSE),
-    ERSATZ_FEHLERQUOTE: leerAlsFehlend(env.ERSATZ_FEHLERQUOTE),
-    ERSATZ_RUECKFRAGE_ANTEIL: leerAlsFehlend(env.ERSATZ_RUECKFRAGE_ANTEIL),
     RENDER_CPU_COUNT: env.RENDER_CPU_COUNT,
     ELEVENLABS_AGENT_ID: env.ELEVENLABS_AGENT_ID,
     ELEVENLABS_INIT_WEBHOOK_TOKEN: env.ELEVENLABS_INIT_WEBHOOK_TOKEN,
@@ -64,9 +59,7 @@ function wirksameCpuAnzahl(wert) {
 export function wirksameWerte(einstellungen) {
   return {
     cpuAnzahl: wirksameCpuAnzahl(einstellungen.RENDER_CPU_COUNT),
-    fehlerquote: zahl(einstellungen.ERSATZ_FEHLERQUOTE, STANDARD_FEHLERQUOTE),
-    rueckfrageAnteil: zahl(einstellungen.ERSATZ_RUECKFRAGE_ANTEIL, STANDARD_RUECKFRAGE_ANTEIL),
-    gespraechMs: zahl(einstellungen.ERSATZ_GESPRAECH_MS, STANDARD_GESPRAECH_MS),
+    ...STARTWERTE,
     wartezeitMs: {
       telnyx: zahl(einstellungen.ERSATZ_WARTEZEIT_MS_TELNYX, STANDARD_WARTEZEIT_MS),
       elevenlabs: zahl(einstellungen.ERSATZ_WARTEZEIT_MS_ELEVENLABS, STANDARD_WARTEZEIT_MS),
@@ -81,9 +74,6 @@ export function wirksameWerte(einstellungen) {
 export function ungueltigeNamen(einstellungen) {
   const werte = wirksameWerte(einstellungen);
   const pruefungen = [
-    ["ERSATZ_FEHLERQUOTE", istGueltig(["fehlerquote", werte.fehlerquote])],
-    ["ERSATZ_RUECKFRAGE_ANTEIL", istGueltig(["rueckfrageAnteil", werte.rueckfrageAnteil])],
-    ["ERSATZ_GESPRAECH_MS", istGueltig(["gespraechMs", werte.gespraechMs])],
     ["ERSATZ_WARTEZEIT_MS_TELNYX", istNichtNegativ(werte.wartezeitMs.telnyx)],
     ["ERSATZ_WARTEZEIT_MS_ELEVENLABS", istNichtNegativ(werte.wartezeitMs.elevenlabs)],
     ["ERSATZ_WARTEZEIT_MS_ANTHROPIC", istNichtNegativ(werte.wartezeitMs.anthropic)],

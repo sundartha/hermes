@@ -9,7 +9,7 @@ import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { EL_INBOUND_ACCESS_BOOT_ENV } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
 import { starteDurchleitung, starteErsatz, ZUGANGS_KOPF } from "./ersatz-starten.js";
-import { bezahleUeberStripe, ersatzUmgebung, hermesUmgebung, HTTP_OK, meldeBeiHermesAn, meldeMcpClientAn, rufeAnBisErgebnis, SPRACHE, warteAufErgebnis, warteAufNummer, werkzeug } from "./kundenweg-gegen-ersatz.js";
+import { bezahleUeberStripe, ersatzUmgebung, hermesUmgebung, HTTP_OK, KURZE_GESPRAECHE, meldeBeiHermesAn, meldeMcpClientAn, rufeAnBisErgebnis, SPRACHE, warteAufErgebnis, warteAufNummer, werkzeug } from "./kundenweg-gegen-ersatz.js";
 
 const ZEITGRENZE_MS = 240_000;
 const BESTANDSKUNDE = "k6-bestand-0@last.invalid";
@@ -38,7 +38,7 @@ for (const { name, hermesNeu } of [
     const durchleitung = await starteDurchleitung(t);
     const schluessel = generateKeyPairSync("ed25519").privateKey.export({ type: "pkcs8", format: "der" }).toString("base64");
     const umgebung = { ...ersatzUmgebung(durchleitung.url), ERSATZ_TELNYX_SCHLUESSEL: schluessel };
-    const ersatzVorher = await starteErsatz(t, umgebung);
+    const ersatzVorher = await starteErsatz(t, umgebung, KURZE_GESPRAECHE);
     const telnyxSchluessel = (await (await ersatzVorher.hole("/ersatz/telnyx-schluessel")).text()).trim();
     const db = await echteDatenbankMitRolle(t);
     const { ELEVENLABS_INBOUND_SIP_USER, ELEVENLABS_INBOUND_SIP_PASSWORD } = EL_INBOUND_ACCESS_BOOT_ENV;
@@ -61,7 +61,7 @@ for (const { name, hermesNeu } of [
 
       await ersatzVorher.stoppe();
       if (hermesNeu) await srv.stop();
-      const ersatz = await starteErsatz(t, { ...umgebung, PORT: String(ersatzVorher.port) });
+      const ersatz = await starteErsatz(t, { ...umgebung, PORT: String(ersatzVorher.port) }, KURZE_GESPRAECHE);
       if (hermesNeu) {
         srv = await starteHermesAufEchtemPostgres(db.adresse, hermesWerte);
         durchleitung.zeigeAuf(srv.localUrl);
