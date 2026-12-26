@@ -20,7 +20,6 @@ import {
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
-const abrechnungLog = (callId) => `[terminateAndBillCall] Settlement fehlgeschlagen (call=${callId}): Nutzungsereignis nicht gespeichert`;
 const SCHREIBFEHLER_LOG = "[billing] nachbuchen: Nutzungsereignis nicht gespeichert";
 const LESEFEHLER_LOG = "[billing] nachbuchen: Datenbank weg";
 const INNERHALB_STUNDEN = 71;
@@ -61,7 +60,7 @@ test("Nach hartem Neustart bucht der Start das fehlende Minuten-Ereignis zum Abh
     body: new URLSearchParams({ CallStatus: "completed" }).toString(),
   });
   assert.equal(antwort.status, HTTP_OK);
-  await wartetAufZeile(t, { hermes: alt, zeile: abrechnungLog(anruf.callId) });
+  await wartetAufZeile(t, { hermes: alt, zeile: SCHREIBFEHLER_LOG });
   await unberuehrt(alt, anruf);
   const { ended_at: ende } = await alt.anrufZeile(anruf);
   await alt.fuehreAus(EREIGNIS_HEILUNG);

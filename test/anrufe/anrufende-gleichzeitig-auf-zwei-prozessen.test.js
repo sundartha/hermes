@@ -12,8 +12,7 @@ const EINE_ZEILE = 1;
 const HTTP_OK = 200;
 const JE_WEG = 5;
 const GLEICHZEITIGE = 10;
-const MELDUNG_VON_A = 1;
-const MELDUNGEN_VON_BEIDEN = 2;
+const EINE_MELDUNG = 1;
 const ENDSTAENDE = Object.freeze(["cancelled", "completed"]);
 const ZEILE_SQL = "SELECT status, ended_at FROM call WHERE id = $1";
 const UNBEANTWORTET_SQL = "UPDATE call SET answered_at = NULL WHERE id = $1";
@@ -72,11 +71,9 @@ function beendeteZeile(warten, callId) {
   });
 }
 
-const meldungenBis = (warten, callId, mindestens) =>
-  sqlBis(warten, async () => {
-    const [{ anzahl }] = (await warten.sql(MELDUNGEN_SQL, [callId])).rows;
-    return anzahl >= mindestens;
-  });
+const meldungenZu = async (sql, callId) => (await sql(MELDUNGEN_SQL, [callId])).rows[0].anzahl;
+
+const bisGemeldet = (warten, callId) => sqlBis(warten, async () => (await meldungenZu(warten.sql, callId)) >= EINE_MELDUNG);
 
 async function pruefeEndstand({ instanzen, warten }, callId, erwartet) {
   const zeile = await beendeteZeile(warten, callId);
@@ -134,24 +131,28 @@ test(
 );
 
 test(
-  "Anrufende auf zwei Prozessen: eine spaete Meldung an B, das den Anruf noch als aktiv haelt, laesst den Abbruch von A stehen",
+  "Anrufende auf zwei Prozessen: eine spaete Meldung an B, das den Anruf noch als aktiv haelt, laesst den Abbruch von A stehen und schickt dem Kunden keine zweite Meldung",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     const callId = "call_spaete_meldung";
-    await mitInstanzenAufEchtemPostgres(t, { anrufe: [callId] }, async ({ instanzen, sql, signer }) => {
+    const danach = "call_danach_an_b";
+    await mitInstanzenAufEchtemPostgres(t, { anrufe: [callId, danach] }, async ({ instanzen, sql, signer }) => {
       const [a, b] = instanzen;
-      await pruefeAktivGeseedet(sql, [callId]);
+      await pruefeAktivGeseedet(sql, [callId, danach]);
       const warten = await wartenAuf(t, sql);
-      assert.equal((await sql(UNBEANTWORTET_SQL, [callId])).rowCount, EINE_ZEILE, "Anruf als unbeantwortet geseedet");
+      for (const id of [callId, danach]) assert.equal((await sql(UNBEANTWORTET_SQL, [id])).rowCount, EINE_ZEILE, "Anruf als unbeantwortet geseedet");
       await melde({ instanz: b, signer }, callId, "in-progress");
       await statusVerarbeitet(t, { instanz: b, callId, status: "in-progress" });
       await brecheAb(a, callId);
       const nachAbbruch = await zeileVon(sql, callId);
       assert.equal(nachAbbruch.status, "cancelled");
       assert.ok(nachAbbruch.ended_at);
-      await meldungenBis(warten, callId, MELDUNG_VON_A);
+      await bisGemeldet(warten, callId);
       await melde({ instanz: b, signer }, callId, "no-answer");
-      await meldungenBis(warten, callId, MELDUNGEN_VON_BEIDEN);
+      await statusVerarbeitet(t, { instanz: b, callId, status: "no-answer" });
+      await melde({ instanz: b, signer }, danach, "no-answer");
+      await bisGemeldet(warten, danach);
+      assert.equal(await meldungenZu(sql, callId), EINE_MELDUNG, "A hat das Ende gespeichert und gemeldet, eine Meldung von B waere doppelt");
       assert.deepEqual(await zeileVon(sql, callId), nachAbbruch);
     });
   },

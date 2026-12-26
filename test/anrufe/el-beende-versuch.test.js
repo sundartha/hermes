@@ -291,6 +291,7 @@ test("Max-Dauer-Cap: ein EL-Call loest jetzt den EL-Beende-Versuch aus (vorher: 
     setCallEndedAt: (id, status, endedAtIso) => {
       call.status = status;
       call.endedAt = endedAtIso;
+      return call;
     },
     recordFailureReason: () => {},
   };
@@ -360,6 +361,7 @@ test("cancel_call: EL-Call loest den Beende-Versuch aus UND behauptet keinen Lei
     getCall: (id) => (id === call.id ? call : null),
     endCallRecord: (id, status) => {
       call.status = status;
+      return call;
     },
   };
   const endCalls = [];
@@ -381,6 +383,7 @@ test("cancel_call: max_line_s nennt die eigene Hoechstdauer des Anrufs, auch ueb
       getCall: (id) => (id === call.id ? call : null),
       endCallRecord: (id, status) => {
         call.status = status;
+        return call;
       },
     };
     const { body } = await postCancel(baseRouteDeps(store, { elevenLabsHangUpAction, endActiveCall: async () => {} }), call.id);
@@ -394,6 +397,7 @@ test("cancel_call: Telnyx-Call bleibt bei der reinen Kurzantwort (kein EL-Feld, 
     getCall: (id) => (id === call.id ? call : null),
     endCallRecord: (id, status) => {
       call.status = status;
+      return call;
     },
   };
   const endCalls = [];
@@ -411,6 +415,7 @@ test("S1-4: EL-Anruf OHNE Kennung (noch in der Klingelphase) bekommt trotzdem di
     getCall: (id) => (id === call.id ? call : null),
     endCallRecord: (id, status) => {
       call.status = status;
+      return call;
     },
   };
   const endCalls = [];
@@ -436,6 +441,7 @@ test("S1-4: hangUpAction() wird GENAU EINMAL ausgewertet (vorher zweimal identis
     getCall: (id) => (id === call.id ? call : null),
     endCallRecord: (id, status) => {
       call.status = status;
+      return call;
     },
   };
   let evaluations = 0;
@@ -453,6 +459,7 @@ test("S1-5: fehlt elevenLabsHangUpAction in der Verdrahtung, wird der Fallback L
     getCall: (id) => (id === call.id ? call : null),
     endCallRecord: (id, status) => {
       call.status = status;
+      return call;
     },
   };
   const errorLines = [];
@@ -557,6 +564,7 @@ test("Poll-Obergrenze: ein Call aelter als ELEVENLABS_HOECHSTDAUER_S terminiert 
     setCallEndedAt: (_id, status, endedAtIso) => {
       call.status = status;
       call.endedAt = endedAtIso;
+      return call;
     },
   };
   let billed = false;
@@ -612,6 +620,7 @@ for (const fall of PERMANENT_ERROR_FAELLE) {
       setCallEndedAt: (_id, status, endedAtIso) => {
         call.status = status;
         call.endedAt = endedAtIso;
+        return call;
       },
       recordAnsweredUnclearReason: (_id, reason) => reasons.push(reason),
     };
@@ -675,6 +684,7 @@ test("F3: ein ungemessener Fehlerstatus (500) bleibt VORUEBERGEHEND - der Poll h
     setCallEndedAt: (_id, status, endedAtIso) => {
       call.status = status;
       call.endedAt = endedAtIso;
+      return call;
     },
     endCallRecord: (_id, status) => {
       call.status = status;

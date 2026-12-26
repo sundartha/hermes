@@ -212,10 +212,16 @@ test("Anrufende-Messung S6: werfende Messung aendert Status und Abrechnung des A
   });
 });
 
+const ENDE_GLEICH_ANNAHME_FUNKTION_SQL = `CREATE FUNCTION ende_gleich_annahme() RETURNS trigger AS $$ BEGIN
+  IF NEW.ended_at IS NOT NULL THEN NEW.ended_at := NEW.answered_at; END IF;
+  RETURN NEW; END $$ LANGUAGE plpgsql`;
+const ENDE_GLEICH_ANNAHME_TRIGGER_SQL =
+  "CREATE TRIGGER ende_gleich_annahme BEFORE UPDATE ON call FOR EACH ROW EXECUTE FUNCTION ende_gleich_annahme()";
+
 test("Anrufende-Messung S7: ein Anruf mit Dauer genau 0 s misst die Dauer 0", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const angenommen = vorSekunden(90);
-  const sofort = angenommenerAnruf("call_null", "outbound", { answeredAt: angenommen, endedAt: angenommen, status: "completed" });
-  await mitServer({ seed: seedMit([sofort]) }, async ({ srv, empfaenger }) => {
+  await mitServer({ seed: seedMit([angenommenerAnruf("call_null", "outbound")]) }, async ({ srv, empfaenger }) => {
+    await srv.sql(ENDE_GLEICH_ANNAHME_FUNKTION_SQL);
+    await srv.sql(ENDE_GLEICH_ANNAHME_TRIGGER_SQL);
     await meldeStatus(srv, "call_null", "completed");
     const [dauer] = await dauerExportBis(t, empfaenger);
     assert.equal(dauer.punkte.length, 1);

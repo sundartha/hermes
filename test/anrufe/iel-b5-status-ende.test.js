@@ -330,7 +330,7 @@ test("IEL-B5-15: cancel_call WARTET - Traeger aufgelegt, kein Ergebnisabruf, End
   assert.ok(Date.parse(call.endedAt) >= teststartMs);
 });
 
-test("IEL-B5-16: cancel_call Budget-Inbound - Kurzantwort, kein Abruf, Store-Folge wie heute (endCallRecord, auflegen, buchen)", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("IEL-B5-16: cancel_call Budget-Inbound - Kurzantwort, kein Abruf, erst das Ende speichern, dann auflegen, dann buchen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const state = ops.makeDefaultState();
   const call = seedBudgetInboundCall(state, { answeredVorS: GESPRAECH_S });
   const anbieter = makeAnbieter(fertig);
@@ -338,14 +338,10 @@ test("IEL-B5-16: cancel_call Budget-Inbound - Kurzantwort, kein Abruf, Store-Fol
 
   const bank = await mitBank({ state, anbieter }, async (laufend) => {
     const { store } = laufend.harness;
-    const { endCallRecord, setCallEndedAt, markBilled } = store;
-    store.endCallRecord = (id, status) => {
-      laufend.folge.push(["endCallRecord", status]);
-      return endCallRecord(id, status);
-    };
-    store.setCallEndedAt = (...args) => {
-      laufend.folge.push(["setCallEndedAt"]);
-      return setCallEndedAt(...args);
+    const { beendeAnrufEinmal, markBilled } = store;
+    store.beendeAnrufEinmal = (id, ende) => {
+      laufend.folge.push(["Ende gespeichert", ende.status]);
+      return beendeAnrufEinmal(id, ende);
     };
     store.markBilled = (id) => {
       laufend.folge.push(["markBilled"]);
@@ -357,7 +353,7 @@ test("IEL-B5-16: cancel_call Budget-Inbound - Kurzantwort, kein Abruf, Store-Fol
 
   assert.deepEqual(antwort, { status: "cancelled" });
   assert.equal(anbieter.gets, 0);
-  assert.deepEqual(bank.folge, [["endCallRecord", "cancelled"], ["endCall", TRAEGER_SID], ["markBilled"]]);
+  assert.deepEqual(bank.folge, [["Ende gespeichert", "cancelled"], ["endCall", TRAEGER_SID], ["markBilled"]]);
 });
 
 const SPAWN_CALL_ID = "call_iel_b5";
@@ -433,17 +429,16 @@ test("IEL-B5-18: Neustart waehrend RUECKFALL - Status-Callback schliesst wie heu
   });
 });
 
-async function meldeEndeAmStatusweg(t, status, vorher = () => {}) {
+async function meldeEndeAmStatusweg(t, status) {
   const state = ops.makeDefaultState();
   const call = seedBudgetInboundCall(state, { answeredVorS: GESPRAECH_S });
-  vorher(state, call);
   const endeSchreiben = [];
   const bank = await mitBank({ state, anbieter: makeAnbieter(fertig) }, async (laufend) => {
     const { store } = laufend.harness;
-    const { endCallRecord } = store;
-    store.endCallRecord = (id, endstatus) => {
-      endeSchreiben.push([id, endstatus]);
-      return endCallRecord(id, endstatus);
+    const { beendeAnrufEinmal } = store;
+    store.beendeAnrufEinmal = (id, ende) => {
+      endeSchreiben.push([id, ende.status]);
+      return beendeAnrufEinmal(id, ende);
     };
     await laufend.postStatus(call.id, status);
     await warteBis(t, { quellen: [laufend.harness.ereignisse] }, () => Boolean(call.billedAt));
@@ -472,13 +467,21 @@ test("Abschluss-Eingang: die Endemeldung busy schliesst als failed mit dem Grund
   assert.deepEqual(aufgelegt, []);
 });
 
-test("Abschluss-Eingang: ein schon abgebrochener Anruf bekommt kein zweites Ende, die Abrechnung laeuft trotzdem", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Abschluss-Eingang: ein schon abgebrochener Anruf bekommt durch die spaete Endemeldung weder ein zweites Ende noch eine Buchung", { timeout: ZEITGRENZE_MS }, async (t) => {
   const abgebrochenUm = isoVor(ENDE_NACH_S);
-  const { call, buchungen } = await meldeEndeAmStatusweg(t, "completed", (state, anruf) => {
-    ops.setCallEndedAt(state, anruf.id, "cancelled", abgebrochenUm);
+  const state = ops.makeDefaultState();
+  const abgebrochen = seedBudgetInboundCall(state, { answeredVorS: GESPRAECH_S });
+  ops.setCallEndedAt(state, abgebrochen.id, "cancelled", abgebrochenUm);
+  const danach = seedBudgetInboundCall(state, { answeredVorS: GESPRAECH_S });
+
+  const bank = await mitBank({ state, anbieter: makeAnbieter(fertig) }, async (laufend) => {
+    await laufend.postStatus(abgebrochen.id, "completed");
+    await laufend.postStatus(danach.id, "completed");
+    await warteBis(t, { quellen: [laufend.harness.ereignisse] }, () => Boolean(danach.billedAt));
   });
 
-  assert.equal(call.status, "cancelled");
-  assert.equal(call.endedAt, abgebrochenUm);
-  assert.equal(buchungen, EINMAL);
+  assert.equal(abgebrochen.status, "cancelled");
+  assert.equal(abgebrochen.endedAt, abgebrochenUm);
+  assert.equal(abgebrochen.billedAt ?? null, null, "abgerechnet wird dort, wo das Ende gespeichert wurde");
+  assert.equal(bank.harness.gebucht.length, EINMAL, "gebucht ist nur der danach beendete Anruf");
 });

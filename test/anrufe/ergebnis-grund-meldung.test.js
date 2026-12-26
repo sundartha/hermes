@@ -6,7 +6,7 @@ import { isoVor } from "../_iel-inbound-harness.js";
 import { makeJsonMessage, text } from "../anthropic-sse-fixtures.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { seedCall, seedState } from "../helpers.js";
+import { seedState, seedLaufenderAnruf } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
@@ -23,7 +23,6 @@ const TENANT = "t_4059_meldung";
 const ZIEL = "+4915112345678";
 const ANRUFER = "+4915187654321";
 const ANGENOMMEN_UM = "2026-01-01T00:00:00.000Z";
-const BEENDET_UM = "2026-01-01T00:05:00.000Z";
 
 const AGENT = { role: "agent", text: "Guten Tag, ich rufe wegen eines Termins an." };
 const ansage = (text) => ({ role: "caller", text });
@@ -111,7 +110,7 @@ const modellAntwort = makeJsonMessage("msg_4059");
 const marke = (name) => `Auftrag ${name}.`;
 
 function anrufZu(name, fall) {
-  return seedCall({
+  return seedLaufenderAnruf({
     id: `call_${name}`,
     tenantId: TENANT,
     goal: marke(name),
@@ -119,9 +118,6 @@ function anrufZu(name, fall) {
     language: fall.sprache ?? "de",
     from: ANRUFER,
     to: ZIEL,
-    status: "completed",
-    answeredAt: ANGENOMMEN_UM,
-    endedAt: BEENDET_UM,
     transcript: fall.transcript.map((zeile) => ({ ...zeile, at: ANGENOMMEN_UM })),
   });
 }

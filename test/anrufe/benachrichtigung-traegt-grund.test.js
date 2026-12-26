@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 import { makeJsonMessage, text } from "../anthropic-sse-fixtures.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { seedCall, seedState } from "../helpers.js";
+import { seedCall, seedState, seedLaufenderAnruf } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -12,7 +12,6 @@ const HTTP_OK = 200;
 const ZIEL = "+4915112347882";
 const ANRUFER = "+4915187657882";
 const ANGENOMMEN_UM = "2026-01-01T00:00:00.000Z";
-const BEENDET_UM = "2026-01-01T00:05:00.000Z";
 
 const MAILBOX_SUMME = "Mailbox erreicht.";
 const EINGEHEND_SUMME = "Rueckruf erbeten.";
@@ -33,15 +32,12 @@ const MODELL_ANTWORT = {
 
 const ANRUFE = [
   {
-    anruf: seedCall({
+    anruf: seedLaufenderAnruf({
       id: MAILBOX,
       goal: marke(MAILBOX),
       direction: "outbound",
       from: ANRUFER,
       to: ZIEL,
-      status: "completed",
-      answeredAt: ANGENOMMEN_UM,
-      endedAt: BEENDET_UM,
       transcript: [AGENT, ANSAGE],
     }),
     status: "completed",
@@ -51,15 +47,12 @@ const ANRUFE = [
     status: "no-answer",
   },
   {
-    anruf: seedCall({
+    anruf: seedLaufenderAnruf({
       id: EINGEHEND,
       goal: marke(EINGEHEND),
       direction: "inbound",
       from: ANRUFER,
       to: ZIEL,
-      status: "completed",
-      answeredAt: ANGENOMMEN_UM,
-      endedAt: BEENDET_UM,
       transcript: [AGENT, { ...ANSAGE, text: "Bitte rufen Sie zurueck." }],
     }),
     status: "completed",

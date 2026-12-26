@@ -671,7 +671,7 @@ function auflegenOhneWarten({ auflegen: vermerk, hangUpAction }: Werk, call: Anr
 
 async function beendeNachStartFehler(werk: Werk, call: Anruf, err: unknown) {
   const providerStatus = providerStatusOf(err);
-  const ende = { endstatus: "failed", fehlergrund: startRejectionReason(providerStatus), nurEinmal: true, grundVorAnspruch: true, auflegenAusser: [] } as const;
+  const ende = { endstatus: "failed", fehlergrund: startRejectionReason(providerStatus), grundVorAnspruch: true, auflegenAusser: [] } as const;
   await beendeAnruf(call, { ende, auflegen: auflegenOhneWarten(werk, await leseVorDemEnde(werk, call)) }, werk.abschlusswege);
   console.error(`[place_call] originate fehlgeschlagen call=${call.id}:`, beschreibungOf(err));
   return providerStatus;
@@ -1061,7 +1061,6 @@ async function brecheAnrufAb(werk: Werk, req: Request<{ id: string }>, res: Resp
       ende: {
         endstatus: "cancelled",
         fehlergrund: null,
-        nurEinmal: true,
         auflegenAusser: [],
         zeitpunkt: elevenlabsOutbound().endeZeitpunktFuer({ store, callId: call.id, politik, nowMs }),
       },
