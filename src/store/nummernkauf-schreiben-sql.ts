@@ -1,4 +1,4 @@
-import { NUMBER_STATUS } from "../begriffe/nummern.ts";
+import { NUMBER_STATUS } from "../begriffe/eingang.ts";
 import { inTransaktion, type Runner } from "./nummernkauf-anspruch-sql.ts";
 
 const PREIS_SQL = `

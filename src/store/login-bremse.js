@@ -1,5 +1,5 @@
 import { createHmac, hkdfSync } from "node:crypto";
-import { loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
+import { loescheWecker, stelleWecker } from "../utils/eingang.ts";
 
 const HKDF_INFO_LOGIN_BREMSE = Buffer.from("hermes-login-bremse-v1", "utf8");
 const HKDF_KEY_LENGTH = 32;

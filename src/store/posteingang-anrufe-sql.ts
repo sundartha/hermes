@@ -1,6 +1,6 @@
 import * as ops from "./state-ops.js";
 import { inMandantTransaktion as mandantTransaktion } from "./nutzung-pg.js";
-import { fehlerText } from "../utils/fehler-text.ts";
+import { fehlerText } from "../utils/eingang.ts";
 
 interface Zeile {
   id: string;

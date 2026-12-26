@@ -1,4 +1,4 @@
-import { NUMBER_DISPLAY_STATUS } from "../begriffe/nummern.ts";
+import { NUMBER_DISPLAY_STATUS } from "../begriffe/eingang.ts";
 import { spracheVon } from "./sprache.ts";
 
 const SAETZE = Object.freeze({

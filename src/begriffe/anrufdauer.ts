@@ -1,5 +1,4 @@
-import { MS_PER_SECOND } from "../utils/timer.ts";
-import { jetztMs } from "../utils/zeitquelle.ts";
+import { MS_PER_SECOND, jetztMs } from "../utils/eingang.ts";
 
 interface AnrufZeiten {
   answeredAt?: string | null | undefined;

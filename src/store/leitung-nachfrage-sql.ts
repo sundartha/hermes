@@ -1,5 +1,4 @@
-import { MS_PER_MINUTE } from "../utils/timer.ts";
-import { angehalteneZeit } from "../utils/zeitquelle.ts";
+import { MS_PER_MINUTE, angehalteneZeit } from "../utils/eingang.ts";
 
 interface Verbindung {
   query: (sql: string, werte?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
