@@ -3,7 +3,7 @@ import { env } from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { laufeMitDateien } from "./lauf.mjs";
-import { oeffneBestandDatenbank } from "./bestand-datenbank.mjs";
+import { mitDatenbank, oeffneBestandDatenbank } from "./bestand-datenbank.mjs";
 import { GESPRAECH_MS_HOECHSTENS, GROESSE_GRENZE_BYTES, sollAnrufe, STUFEN, teileVon, vorigeStufe } from "./bestand-stufen.mjs";
 import { leseErsatzUrsprung, pruefeErsatzStatus, pruefeLoginAmErsatz, pruefeStand, pruefeTelefonie } from "./staging.mjs";
 import { abbruch, fuehreAusWennErlaubt, STAGING_ADRESSE } from "./ziel.mjs";
@@ -51,15 +51,6 @@ function leseZahl(umgebung, name) {
 async function pruefeGespraech(abfrage, ersatz) {
   const status = await pruefeErsatzStatus({ abfrage, ersatz });
   if (!(status.gespraechMs <= GESPRAECH_MS_HOECHSTENS)) abbruch("gespraech_zu_lang");
-}
-
-async function mitDatenbank(oeffne, adresse, arbeit) {
-  const datenbank = await oeffne(adresse);
-  try {
-    return await arbeit(datenbank);
-  } finally {
-    await datenbank.schliessen();
-  }
 }
 
 function istVollstaendig(bestand, sollKunden) {

@@ -9,7 +9,7 @@ const NICHT_ERREICHBAR_CODES = Object.freeze(["ECONNREFUSED", "ENOTFOUND", "ETIM
 
 export const TESTKUNDE_EMAIL_MUSTER = "^k6-bestand-([0-9]+)@last\\.invalid$";
 
-const MANDANTEN_SQL = `SELECT tenant_id FROM account GROUP BY tenant_id
+const MANDANTEN_SQL = `SELECT tenant_id, min((regexp_match(email, $1))[1]::bigint)::text AS nummer FROM account GROUP BY tenant_id
   HAVING count(*) > 0 AND bool_and(email ~ $1) ORDER BY tenant_id`;
 
 const NAECHSTE_NUMMER_SQL = `SELECT COALESCE(max((regexp_match(email, $1))[1]::bigint) + 1, 0)::text AS nummer FROM account WHERE email ~ $1`;
@@ -42,11 +42,13 @@ export function groesse(verbindung) {
   });
 }
 
+async function leseTestkunden(verbindung) {
+  const { rows } = await verbindung.query(MANDANTEN_SQL, [TESTKUNDE_EMAIL_MUSTER]);
+  return rows.map((zeile) => ({ mandant: zeile.tenant_id, nummer: Number(zeile.nummer) }));
+}
+
 export function testmandanten(verbindung) {
-  return fest(async () => {
-    const { rows } = await verbindung.query(MANDANTEN_SQL, [TESTKUNDE_EMAIL_MUSTER]);
-    return rows.map((zeile) => zeile.tenant_id);
-  });
+  return fest(async () => (await leseTestkunden(verbindung)).map(({ mandant }) => mandant));
 }
 
 async function zaehleGruppe(verbindung, mandanten) {
@@ -59,17 +61,29 @@ async function zaehleGruppe(verbindung, mandanten) {
   return zaehlungen.map((ergebnis) => Number(ergebnis.rows[0].zahl));
 }
 
+function lueckenloseBereiche(nummern) {
+  const bereiche = [];
+  for (const nummer of nummern.toSorted((links, rechts) => links - rechts)) {
+    const letzter = bereiche.at(-1);
+    if (letzter !== undefined && letzter.ab + letzter.kunden === nummer) letzter.kunden += 1;
+    else bereiche.push({ ab: nummer, kunden: 1 });
+  }
+  return bereiche;
+}
+
 export function zaehleBestand(verbindung) {
   return fest(async () => {
-    const mandanten = await testmandanten(verbindung);
+    const testkunden = await leseTestkunden(verbindung);
+    const mandanten = testkunden.map(({ mandant }) => mandant);
     const anrufeJeMandant = [];
     for (let ab = 0; ab < mandanten.length; ab += GRUPPE_GROESSE) {
       anrufeJeMandant.push(...(await zaehleGruppe(verbindung, mandanten.slice(ab, ab + GRUPPE_GROESSE))));
     }
     const anrufe = anrufeJeMandant.reduce((summe, zahl) => summe + zahl, 0);
     const ohneAnruf = anrufeJeMandant.filter((zahl) => zahl === 0).length;
+    const bereiche = lueckenloseBereiche(testkunden.filter((_kunde, stelle) => anrufeJeMandant[stelle] > 0).map(({ nummer }) => nummer));
     const { rows } = await verbindung.query(NAECHSTE_NUMMER_SQL, [TESTKUNDE_EMAIL_MUSTER]);
-    return { kunden: mandanten.length, anrufe, ohneAnruf, naechsteNummer: Number(rows[0].nummer) };
+    return { kunden: mandanten.length, anrufe, ohneAnruf, naechsteNummer: Number(rows[0].nummer), bereiche };
   });
 }
 
@@ -107,4 +121,13 @@ export async function oeffneBestandDatenbank(adresse) {
     zaehleBestand: () => zaehleBestand(verbindung),
     schliessen: () => verbindung.end().catch(() => undefined),
   };
+}
+
+export async function mitDatenbank(oeffne, adresse, arbeit) {
+  const datenbank = await oeffne(adresse);
+  try {
+    return await arbeit(datenbank);
+  } finally {
+    await datenbank.schliessen();
+  }
 }
