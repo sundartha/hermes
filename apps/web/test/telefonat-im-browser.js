@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { buyButton, field, shownOrder } from "./bezahlseite.js";
+import { NAME, buyButton, field, shownOrder, wordsAtField } from "./bezahlseite.js";
 import { LOOK_FUNCTIONS } from "./lesbarkeit.js";
 import { isShown, shownText } from "./neue-seite-im-browser.js";
 import { inPage, isCovered, isInWindow } from "./startseite-im-browser.js";
@@ -127,6 +127,22 @@ export async function tabTo(tab, which) {
   const isThere = `document.activeElement === ${FIELDS[which]}`;
   for (let stops = 0; stops < MOST_TAB_STOPS && !(await tab.evaluate(isThere)); stops += 1) await tab.press("Tab");
   assert.equal(await tab.evaluate(isThere), true, `Mit der Tabulatortaste nicht erreichbar: ${which}`);
+}
+
+export const REFUSED_FIELDS = Object.freeze([
+  { which: "name", what: "im leeren Namensfeld", given: {} },
+  { which: "email", what: "im E-Mail-Feld mit „abc“", given: { name: NAME, email: "abc" } },
+]);
+
+export async function enterIsRefused(tab, { which, given }, untilThere) {
+  for (const [other, value] of Object.entries(given)) await tab.evaluate(`${FIELDS[other]}.value = ${JSON.stringify(value)}`);
+  await clickInto(tab, which);
+  await untilThere();
+  await tab.settle();
+  const before = await tab.evaluate(wordsAtField(which));
+  await tab.press("Enter");
+  await tab.until(`Enter schickt das Formular ab, und am Feld steht ein Hinweis: ${which}`, `${wordsAtField(which)} !== ${JSON.stringify(before)}`);
+  assert.equal(await tab.evaluate(`document.activeElement === ${FIELDS[which]}`), true, `Der Cursor steht nicht mehr im Feld: ${which}`);
 }
 
 export const orderingOn = (visit) => (given, check) =>

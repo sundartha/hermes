@@ -79,10 +79,6 @@
   letter-spacing: -0.005em;
 }
 
-.hs .hg-satz span {
-  display: inline-block;
-}
-
 .hs .hg-auflegen {
   bottom: calc(1.7 * var(--e));
 }

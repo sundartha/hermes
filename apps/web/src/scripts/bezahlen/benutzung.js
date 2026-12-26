@@ -1,5 +1,4 @@
 const RUHE_MS = 1800;
-const BERUEHRT_AUCH_OHNE_FOKUS_IN_SAFARI = ["focusin", "click"];
 
 const istDa = (element) => element.getClientRects().length > 0;
 
@@ -30,13 +29,17 @@ export function folgeBenutzung(ziele, { benutzt, ruhe }) {
     if (aktuell) uhr = setTimeout(pruefeRuhe, RUHE_MS);
   }
 
-  for (const art of BERUEHRT_AUCH_OHNE_FOKUS_IN_SAFARI) {
-    document.addEventListener(art, ({ target }) => {
-      const ziel = zielZu(target);
-      if (ziel) benutze(ziel);
-      else verlasse();
-    });
+  function beruehre(ziel) {
+    if (ziel) benutze(ziel);
+    else verlasse();
   }
+
+  document.addEventListener("focusin", ({ target }) => beruehre(zielZu(target)));
+  document.addEventListener("click", ({ target }) => {
+    const beiEnterStehtDerCursorNochImFeld = zielZu(document.activeElement);
+    const inSafariOhneFokusGeklickt = zielZu(target);
+    beruehre(beiEnterStehtDerCursorNochImFeld ?? inSafariOhneFokusGeklickt);
+  });
   document.addEventListener("focusout", ({ target }) => {
     const naechstesZielSchonBenutzt = !aktuell?.contains(target);
     if (!naechstesZielSchonBenutzt) verlasse();
