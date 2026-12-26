@@ -1,0 +1,203 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
+import { withConfigNamespaces } from "../config-namespaces-helper.js";
+import { abfragenWaehrend, zaehlend } from "../gemeinsam/abfragen-zaehlen.js";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
+import { KONTINGENT_JE_TARIF } from "../helpers/freie-minuten.js";
+import { makePgStore, makePgTestStore } from "../pg-helpers.js";
+
+const HTTP_OK = 200;
+const HTTP_FORBIDDEN = 403;
+const HTTP_SERVER_FEHLER = 500;
+const SUB = "sub-kontostand";
+const KUNDE = `t_${SUB}`;
+const GEHEIMNIS = "kontostand-web-secret-0123456789";
+const NUMMER = "+4930555000471";
+const PERIODENANFANG = Date.UTC(2026, 0, 1) / 1000;
+const PERIODENENDE = Date.UTC(2099, 0, 31) / 1000;
+const IN_DER_PERIODE = "2026-01-02T00:00:00.000Z";
+const GEBUCHTE_MINUTEN = 10;
+const HOECHSTENS_ANWEISUNGEN = 36;
+
+const STARTER = Object.freeze({
+  subscriptionId: "sub_kontostand",
+  planSlug: "starter",
+  currentPeriodStart: PERIODENANFANG,
+  currentPeriodEnd: PERIODENENDE,
+  cancelAtPeriodEnd: false,
+  zustand: "aktiv",
+  endetAm: null,
+});
+const NUMMER_SQL = "INSERT INTO number (id, tenant_id, e164, provider, status, country) VALUES ('num_kontostand', $1, $2, 'telnyx', 'active', 'DE')";
+const MINUTEN_SQL =
+  "INSERT INTO usage_event (id, tenant_id, call_id, kind, quantity, cost_cents, occurred_at) VALUES ('ue_kontostand', $1, NULL, $2, $3, 0, $4)";
+const TARIF_WECHSELN_SQL =
+  "UPDATE tenant SET stripe_plan_slug = CASE stripe_plan_slug WHEN 'starter' THEN 'business' ELSE 'starter' END WHERE id = $1";
+
+function mitAbfrage(runner, abfrage) {
+  return {
+    withClient: (arbeit) =>
+      runner.withClient((client) => arbeit({ ...client, query: (sql, werte) => abfrage(client, sql, werte) })),
+  };
+}
+
+async function kontostand(t, { abo = STARTER, nummer = true, sql = [], speicherLaeufer = (runner) => runner } = {}) {
+  const { store: aufbau, db, runner } = await makePgTestStore();
+  const messend = zaehlend(runner);
+  const store = makePgStore(speicherLaeufer(messend.runner));
+  await store.init();
+  const app = await starteSelfServiceApp({
+    store,
+    runner: messend.runner,
+    secret: GEHEIMNIS,
+    sub: SUB,
+    tenantId: KUNDE,
+    email: "kontostand@kunde.invalid",
+    aktiv: true,
+    audit: () => {},
+    config: withConfigNamespaces({ paymentEnabled: true, minutenJeTarif: KONTINGENT_JE_TARIF }),
+    billing: {},
+    provision: async () => {},
+  });
+  t.after(app.close);
+  await aufbau.setTenantStripe(KUNDE, { customerId: "cus_kontostand", paymentMethodId: "pm_kontostand" });
+  if (abo) await aufbau.setTenantSubscription(KUNDE, abo);
+  await db.query("SELECT set_config('app.current_tenant', $1, false)", [KUNDE]);
+  if (nummer) await db.query(NUMMER_SQL, [KUNDE, NUMMER]);
+  await db.query(MINUTEN_SQL, [KUNDE, USAGE_EVENT_KIND.VOICE_MINUTE, GEBUCHTE_MINUTEN, IN_DER_PERIODE]);
+  for (const anweisung of sql) await db.query(anweisung, [KUNDE]);
+  return {
+    zaehler: messend.zaehler,
+    abrufen: async () => {
+      const antwort = await abrufMitFrist(`${app.base}/api/self-service/state?sprache=de`, { headers: { cookie: app.cookie } });
+      const text = await antwort.text();
+      return { status: antwort.status, text, body: antwort.status === HTTP_SERVER_FEHLER ? null : JSON.parse(text) };
+    },
+  };
+}
+
+const ABO_AKTIV = { planSlug: "starter", currentPeriodEnd: PERIODENENDE, cancelAtPeriodEnd: false, zustand: "aktiv" };
+const KONTINGENT = { includedMinutes: 30, usedMinutes: GEBUCHTE_MINUTEN, remainingMinutes: 20, exhausted: false };
+const MIT_NUMMER = { number: NUMMER, numberStatus: "active", numberCountry: "DE" };
+const OHNE_NUMMER = { number: "", numberStatus: "none", numberCountry: null };
+
+const FAELLE = [
+  { fall: "aktives Abo mit Nummer", welt: {}, subscription: ABO_AKTIV, quota: KONTINGENT, agent: MIT_NUMMER },
+  {
+    fall: "kein Abo",
+    welt: { abo: null },
+    subscription: { planSlug: null, currentPeriodEnd: null, cancelAtPeriodEnd: false, zustand: null },
+    quota: null,
+    agent: MIT_NUMMER,
+  },
+  { fall: "keine Nummer", welt: { nummer: false }, subscription: ABO_AKTIV, quota: KONTINGENT, agent: OHNE_NUMMER },
+  {
+    fall: "keine Nummer, weil die Obergrenze erreicht ist",
+    welt: { nummer: false, sql: ["UPDATE tenant SET number_provision_skip_reason = 'global_cap' WHERE id = $1"] },
+    subscription: ABO_AKTIV,
+    quota: KONTINGENT,
+    agent: { ...OHNE_NUMMER, numberStatus: "blocked" },
+  },
+  {
+    fall: "Abo beendet",
+    welt: { abo: { ...STARTER, zustand: "beendet" } },
+    subscription: { ...ABO_AKTIV, zustand: "beendet" },
+    quota: KONTINGENT,
+    agent: MIT_NUMMER,
+  },
+  {
+    fall: "Zahlung offen",
+    welt: { abo: { ...STARTER, zustand: "zahlung_offen" } },
+    subscription: { ...ABO_AKTIV, zustand: "zahlung_offen" },
+    quota: KONTINGENT,
+    agent: MIT_NUMMER,
+  },
+  {
+    fall: "Sperrzeitpunkt gesetzt, Konto noch aktiv",
+    welt: { sql: ["UPDATE tenant SET suspended_at = '2026-01-03T00:00:00.000Z' WHERE id = $1"] },
+    subscription: ABO_AKTIV,
+    quota: KONTINGENT,
+    agent: MIT_NUMMER,
+  },
+];
+
+for (const { fall, welt, subscription, quota, agent } of FAELLE) {
+  test(`Der Kontostand nennt Abo, Minuten, Karte und Nummer des Kunden (${fall})`, async (t) => {
+    const { status, body, text } = await (await kontostand(t, welt)).abrufen();
+    assert.equal(status, HTTP_OK, text);
+    const { number, numberStatus, numberCountry } = body.agent;
+    assert.deepEqual(
+      { subscription: body.subscription, quota: body.quota, hasCard: body.hasCard, agent: { number, numberStatus, numberCountry } },
+      { subscription, quota, hasCard: true, agent },
+    );
+  });
+}
+
+test("Ein gesperrter Kunde bekommt keinen Kontostand", async (t) => {
+  const konto = await kontostand(t, { sql: ["UPDATE tenant SET status = 'suspended' WHERE id = $1"] });
+  const { status, body } = await konto.abrufen();
+  assert.equal(status, HTTP_FORBIDDEN);
+  assert.deepEqual(body, { error: "forbidden" });
+});
+
+test("Wechselt der Tarif während des Abrufs, nennen Abo, Kontingent und Statuszeile trotzdem denselben Tarif", async (t) => {
+  const wechsel = { an: false, anzahl: 0 };
+  const konto = await kontostand(t, {
+    speicherLaeufer: (runner) =>
+      mitAbfrage(runner, async (client, sql, werte) => {
+        const ergebnis = await client.query(sql, werte);
+        if (wechsel.an && ergebnis.rows?.some((zeile) => "stripe_plan_slug" in zeile)) {
+          wechsel.anzahl += 1;
+          await client.query(TARIF_WECHSELN_SQL, [KUNDE]);
+        }
+        return ergebnis;
+      }),
+  });
+  wechsel.an = true;
+  const { status, body, text } = await konto.abrufen();
+
+  assert.equal(status, HTTP_OK, text);
+  assert.ok(wechsel.anzahl > 0, "Ausgangslage: der Tarif hat während des Abrufs gewechselt");
+  const enthalten = KONTINGENT_JE_TARIF[body.subscription.planSlug];
+  assert.deepEqual(
+    { enthalten: body.quota.includedMinutes, restLautStatuszeile: Number(/(\d+) Minuten/.exec(body.statusLine)?.[1]) },
+    { enthalten, restLautStatuszeile: enthalten - GEBUCHTE_MINUTEN },
+    `Tarif laut Abo: ${body.subscription.planSlug}, Statuszeile: ${body.statusLine}`,
+  );
+});
+
+test(`Ein Abruf des Kontostands stellt mit laufendem Abo höchstens ${HOECHSTENS_ANWEISUNGEN} Anweisungen an die Datenbank`, async (t) => {
+  const konto = await kontostand(t);
+  const { abfragen, ergebnis } = await abfragenWaehrend(konto.zaehler, konto.abrufen);
+  assert.equal(ergebnis.status, HTTP_OK, ergebnis.text);
+  assert.ok(abfragen > 0, "der Abruf muss die Datenbank gefragt haben");
+  assert.ok(abfragen <= HOECHSTENS_ANWEISUNGEN, `${abfragen} Anweisungen, erlaubt sind ${HOECHSTENS_ANWEISUNGEN}`);
+});
+
+for (const [angabe, tabelle] of [
+  ["die Kundenzeile", /\bFROM tenant\b/],
+  ["die Nummer", /\bFROM number\b/],
+]) {
+  test(`Ist ${angabe} nicht lesbar, meldet der Kontostand einen Fehler statt eines erfundenen Stands`, async (t) => {
+    t.mock.method(console, "error", () => {});
+    const stoerung = { an: false, getroffen: 0 };
+    const konto = await kontostand(t, {
+      speicherLaeufer: (runner) =>
+        mitAbfrage(runner, async (client, sql, werte) => {
+          if (stoerung.an && tabelle.test(sql)) {
+            stoerung.getroffen += 1;
+            throw new Error("nicht lesbar");
+          }
+          return client.query(sql, werte);
+        }),
+    });
+    assert.equal((await konto.abrufen()).status, HTTP_OK, "Ausgangslage: ohne Störung antwortet der Kontostand");
+    stoerung.an = true;
+    const { status, text } = await konto.abrufen();
+    assert.ok(stoerung.getroffen > 0, "Ausgangslage: die Störung hat eine Lesung getroffen");
+    assert.equal(status, HTTP_SERVER_FEHLER, text);
+  });
+}
