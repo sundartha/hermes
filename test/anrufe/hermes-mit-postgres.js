@@ -224,7 +224,7 @@ export function postgresVorhanden() {
   return false;
 }
 
-function adminAdresse(rollenAdresse) {
+export function adminAdresse(rollenAdresse) {
   const url = new URL(process.env[POSTGRES_VARIABLE]);
   url.pathname = new URL(rollenAdresse).pathname;
   return url.href;
