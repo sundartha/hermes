@@ -45,3 +45,5 @@ function kehreZurueck() {
 const anlaesse = Object.values(STUECKE).flatMap(({ anlass }) => anlass ?? []).join();
 folgeBenutzung(anlaesse, { benutzt: (ziel) => lege(stueckZu(ziel)), ruhe: kehreZurueck });
 amRechner.addEventListener("change", kehreZurueck);
+const beimSchliessenDesNeuenMittels = new MutationObserver(kehreZurueck);
+beimSchliessenDesNeuenMittels.observe(neuesMittel, { attributeFilter: ["hidden"] });
