@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ok, type Ergebnis } from "../utils/ergebnis.ts";
+import { ok, type Ergebnis } from "../utils/eingang.ts";
 import { endetMitDerPeriode, vorgemerkterWechsel, type LaufendesAbo } from "./abo-stand.ts";
 import { priceIdForPlan, tarifZuPreis } from "./subscribe.ts";
 

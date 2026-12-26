@@ -1,5 +1,4 @@
-import { findPlan } from "../begriffe/plans.ts";
-import { resolvePeriodStartIso } from "../begriffe/period.ts";
+import { findPlan, resolvePeriodStartIso } from "../begriffe/eingang.ts";
 import { kontingentFuerTarif, restminuten } from "./restminuten.ts";
 
 export function quotaView({ usedMinutes, planSlug, currentPeriodStart, currentPeriodEnd, minutenJeTarif }) {

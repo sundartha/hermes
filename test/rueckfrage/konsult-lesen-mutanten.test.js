@@ -1,35 +1,71 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { after, before, test } from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { seedCall, seedState } from "../helpers.js";
+import { uhrAnhalten } from "../helpers/test-uhr.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
+import { ENV, rundenDerAbfrage } from "./zusammenfassung-bei-done-anruf.js";
 
-const UMGEBUNG = Object.freeze({
-  CONSULT_ENABLED: "true",
-  ASSISTANT_CONTEXT_ENABLED: "true",
-  IN_CALL_CONSULT_ENABLED: "true",
-});
+const ZEITGRENZE_MS = 120_000;
+const HTTP_OK = 200;
+const HTTP_NOT_FOUND = 404;
+const RUNDEN_OHNE_ANTWORT = 2;
 const ENDE_EREIGNIS = Object.freeze({ event: "done", eventId: null, questions: [] });
+const BEENDET = "call_klm_beendet";
+const FEHLGESCHLAGEN = "call_klm_fehlgeschlagen";
+const AKTIV = "call_klm_aktiv";
+const UNBEKANNT = "call_klm_unbekannt";
 
-const FAELLE = [
-  { name: "ein beendeter Anruf liefert das Ende", anruf: { id: "call_klm_a", status: "completed" }, abfrage: "call_klm_a", status: 200, ereignis: ENDE_EREIGNIS },
-  { name: "ein fehlgeschlagener Anruf liefert das Ende", anruf: { id: "call_klm_b", status: "failed" }, abfrage: "call_klm_b", status: 200, ereignis: ENDE_EREIGNIS },
-  { name: "eine unbekannte Anruf-ID ist 404", anruf: { id: "call_klm_d", status: "completed" }, abfrage: "call_klm_unbekannt", status: 404, ereignis: null },
-];
-
-for (const { name, anruf, abfrage, status, ereignis } of FAELLE) {
-  test(`Im JSON-Speicher: ${name}`, async () => {
-    const instanz = await starteHermesAufPglite({
-      env: UMGEBUNG,
-      seed: seedState({ calls: [seedCall(anruf)] }),
+let hermes;
+before(
+  async () => {
+    hermes = await starteHermesAufPglite({
+      env: ENV,
+      seed: seedState({
+        calls: [
+          seedCall({ id: BEENDET, status: "completed" }),
+          seedCall({ id: FEHLGESCHLAGEN, status: "failed" }),
+          seedCall({ id: AKTIV, status: "active" }),
+        ],
+      }),
     });
-    try {
-      const antwort = await abrufMitFrist(`${instanz.localUrl}/api/calls/${abfrage}/consult`);
-      assert.equal(antwort.status, status);
-      if (ereignis) assert.deepEqual(await antwort.json(), ereignis);
-    } finally {
-      await instanz.stop();
-    }
+    await uhrAnhalten(hermes);
+  },
+  { timeout: ZEITGRENZE_MS },
+);
+after(() => hermes?.stop());
+
+const rueckfrageAbrufen = (anruf) => abrufMitFrist(`${hermes.localUrl}/api/calls/${anruf}/consult`);
+
+async function pruefeEnde(antwort) {
+  assert.equal(antwort.status, HTTP_OK);
+  assert.deepEqual(await antwort.json(), ENDE_EREIGNIS);
+}
+
+for (const [name, anruf] of [
+  ["beendeter", BEENDET],
+  ["fehlgeschlagener", FEHLGESCHLAGEN],
+]) {
+  test(`Ein ${name} Anruf liefert beim Abruf der Rueckfrage das Ende`, { timeout: ZEITGRENZE_MS }, async () => {
+    await pruefeEnde(await rueckfrageAbrufen(anruf));
   });
 }
+
+test("Der Abruf der Rueckfrage zu einer unbekannten Anruf-ID ist 404", { timeout: ZEITGRENZE_MS }, async () => {
+  const antwort = await rueckfrageAbrufen(UNBEKANNT);
+  assert.equal(antwort.status, HTTP_NOT_FOUND);
+});
+
+test("Ein aktiver Anruf ohne Rueckfrage haelt den Abruf offen, erst das Ende des Anrufs beantwortet ihn", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const runden = await rundenDerAbfrage(hermes, AKTIV);
+  const beantwortet = new AbortController();
+  const abruf = rueckfrageAbrufen(AKTIV).finally(() => beantwortet.abort());
+  const gehalten = runden.abwarten({ signal: AbortSignal.any([t.signal, beantwortet.signal]) }, RUNDEN_OHNE_ANTWORT);
+  const stand = await Promise.race([abruf.then(() => "beantwortet"), gehalten.then(() => "offen", () => "beantwortet")]);
+  assert.equal(stand, "offen", "solange der Anruf laeuft und nichts gefragt ist, bleibt der Abruf offen");
+
+  const abbruch = await abrufMitFrist(`${hermes.localUrl}/api/calls/${AKTIV}/cancel`, { method: "POST" });
+  assert.equal(abbruch.status, HTTP_OK);
+  await pruefeEnde(await abruf);
+});

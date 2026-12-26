@@ -1,7 +1,6 @@
 import { aboAbgleichen, type AbgleichAbhaengigkeiten } from "./abo-abgleich.ts";
 import { kundeDesEreignisses } from "../routes/stripe-webhook.ts";
-import { MS_PER_HOUR, MS_PER_SECOND } from "../utils/timer.ts";
-import { jetztMs } from "../utils/zeitquelle.ts";
+import { MS_PER_HOUR, MS_PER_SECOND, jetztMs } from "../utils/eingang.ts";
 
 const LESEFENSTER_STUNDEN = 2;
 

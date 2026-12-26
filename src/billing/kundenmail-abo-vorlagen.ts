@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { findPlan } from "../begriffe/plans.ts";
+import { findPlan } from "../begriffe/eingang.ts";
 import { datumFormat } from "./mail-hilfen.ts";
 import { KUNDENBEREICH, absatz, betrag, gestalteKundenmail, type Mailtext } from "./kundenmail-gestaltung.ts";
 import type { OffeneKundenmail } from "./kundenmail-lauf.ts";

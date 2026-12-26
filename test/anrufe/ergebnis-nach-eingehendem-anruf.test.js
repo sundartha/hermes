@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 import { CAP_FAILURE_REASON } from "../../src/anrufe/eingang.ts";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { seedCall } from "../helpers.js";
-import { endeSchreibenScheitert } from "./datenbank-stoerung.js";
+import { endeSchreibenScheitert, posteingangSpeichernScheitert } from "./datenbank-stoerung.js";
 import { FERTIG, GESCHEITERT, LAEUFT_NOCH, ZUSAMMENFASSUNG, folgenVon, werkzeug } from "./gespraech-nach-auflegen.js";
 import { MINUTE_MS, ZEILE_ANLEGEN_SQL } from "./transkript-lauf-hilfen.js";
 import {
@@ -183,6 +183,18 @@ test("scheitert die Bewertung eines eingehenden Gesprächs, steht der Anruf trot
   assert.deepEqual(await posteingang(welt, id), [OHNE_ZUSAMMENFASSUNG]);
 });
 
+test("kann Hermes den Eintrag im Posteingang nicht speichern, geht nichts verloren: Beim nächsten Versuch bekommt der Kunde Ergebnis, Eintrag und Meldung je einmal", GRENZE, async (t) => {
+  const id = "call_eingehend_posteingang_gestoert";
+  const stoerung = await posteingangSpeichernScheitert(welt.srv.sql, id);
+  welt.anbieter.gespraechIst(id, FERTIG);
+  await eingehendAufgelegt(welt, id);
+  await warte(t, welt, { worauf: `Hermes will ${id} in den Posteingang legen`, bis: async () => (await stoerung.versuche()) > 0 });
+  assert.equal((await ergebnisVon(welt, id)).result_pending, true, "Ergebnis und Eintrag gehören zusammen: Fehlt der Eintrag, ist auch das Ergebnis noch nicht fertig, sonst holt niemand Eintrag und Meldung nach");
+  await stoerung.beheben();
+  await welt.vergehen(ZWEITER_VERSUCH_NACH_MS);
+  await erwarteErgebnisUndPosteingang(t, welt, { callId: id, modellaufrufe: 2 });
+});
+
 for (const { richtung, lege, id } of [
   { richtung: "eingehender", id: "call_eingehend_ohne_gespraech", lege: (callId) => eingehend(welt, callId, { mitGespraech: false }) },
   { richtung: "ausgehender", id: "call_ausgehend_ohne_gespraech", lege: async (callId) => {
@@ -197,6 +209,17 @@ for (const { richtung, lege, id } of [
     assert.equal((await endeVon(welt, id)).status, "completed", "Vorbedingung: der Anruf ist regulär beendet");
     assert.equal((await ergebnisVon(welt, id)).result_pending, false);
   });
+
+test("hat der Kunde Zusammenfassungen abgeschaltet, steht auch ein Anrufer mit Anliegen nicht im Posteingang, und bewertet wird nichts", START, async (t) => {
+  const eigene = await starteWelt({ allowSummaries: false });
+  t.after(() => eigene.stop());
+  const id = "call_eingehend_ohne_zusammenfassungen";
+  eigene.anbieter.gespraechIst(id, FERTIG);
+  await eingehendAufgelegt(eigene, id);
+  await warte(t, eigene, { worauf: `das Ergebnis von ${id} steht fest`, bis: async () => (await ergebnisVon(eigene, id)).result_pending === false });
+  assert.deepEqual(await posteingang(eigene, id), []);
+  assert.equal(eigene.modell.aufrufe(id).length, 0);
+});
 
 test("startet Hermes nach dem Auflegen eines eingehenden Anrufs neu, entsteht das Ergebnis trotzdem genau einmal", START, async (t) => {
   const eigene = await starteWelt();

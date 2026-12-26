@@ -6,6 +6,7 @@ import pg from "pg";
 import { PROVIDER_WEBHOOK_HARDCUT_MS } from "../../src/begriffe/turn-budget.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { TELNYX_GAP10_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { nowSeconds } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, warteBis } from "../pg-helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
@@ -35,6 +36,11 @@ const ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, sta
   to_e164, goal, started_at, answered_at, max_duration_s, provider)
   VALUES ($1, $2, $3, 'outbound', 'active', (SELECT e164 FROM number WHERE tenant_id = $2),
   '+4915112345678', 'Testziel', now()::text, now()::text, 600, 'telnyx')`;
+const GESPRAECH_SQL = "UPDATE call SET cost_profile = $2, elevenlabs_conversation_id = $3 WHERE id = $1";
+const ZEILEN = [
+  { role: "caller", text: "Ich moechte einen Termin" },
+  { role: "agent", text: "Gern, wann passt es Ihnen?" },
+];
 const STATUS_SQL = "SELECT status FROM call WHERE id = $1";
 const WIEDERHOLT_LOG = /\[webhook-idempotenz\] wiederholte_zustellung weg=vorspann art=antwort_wiederholt/;
 const OHNE_ERKENNUNG = "[webhook-idempotenz] wiederholte_zustellung weg=vorspann art=ohne_erkennung grund=frist";
@@ -79,9 +85,22 @@ function starteTelnyxAttrappe(auflegen) {
 }
 
 async function gebrueckterAnruf(sql, callId) {
-  await sql(SEGMENT_SQL, [callId, BOOTSTRAP_TENANT_ID, "caller", "Ich moechte einen Termin"]);
-  await sql(SEGMENT_SQL, [callId, BOOTSTRAP_TENANT_ID, "agent", "Gern, wann passt es Ihnen?"]);
+  for (const { role, text } of ZEILEN) await sql(SEGMENT_SQL, [callId, BOOTSTRAP_TENANT_ID, role, text]);
   await sql(BRUECKE_SQL, [callId, CALLEE_BEIN, EL_BEIN]);
+}
+
+async function anrufMitElevenLabs(sql, callId) {
+  const { costProfile, elevenlabsConversationId } = verbundenerAnruf(callId);
+  await gebrueckterAnruf(sql, callId);
+  await sql(GESPRAECH_SQL, [callId, costProfile, elevenlabsConversationId]);
+}
+
+const verbundenerAnruf = (id) => mitGespraech({ id, direction: "outbound", transcript: ZEILEN });
+
+async function fertigeGespraecheFuer(t, anrufe) {
+  const gespraeche = await starteFertigeGespraeche(anrufe.map(verbundenerAnruf));
+  t.after(() => gespraeche.close());
+  return gespraeche.env;
 }
 
 test("Auflegen des Vorspann-Anrufs gleichzeitig an zwei Instanzen: genau eine Zusammenfassung und ein Auflegen des EL-Beins", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -89,12 +108,13 @@ test("Auflegen des Vorspann-Anrufs gleichzeitig an zwei Instanzen: genau eine Zu
   const telnyx = await starteTelnyxAttrappe(auflegen);
   t.after(() => telnyx.close());
   const env = {
+    ...(await fertigeGespraecheFuer(t, [ANRUF])),
     TELNYX_API_BASE: telnyx.url,
     TELNYX_API_KEY: TELNYX_GAP10_SCHLUESSEL,
     WEBHOOK_ZUSTELLUNG_SECRET,
   };
   await mitDatenbankVorDemStart(t, { anrufe: [ANRUF], env, aenderungen: true }, async ({ sql, signer, modell, starte, aenderungen }) => {
-    await gebrueckterAnruf(sql, ANRUF);
+    await anrufMitElevenLabs(sql, ANRUF);
     const [a, b] = [await starte(), await starte()];
     const vorher = modell.count();
     const zustellung = signiertesAuflegen(signer, ANRUF);
@@ -162,10 +182,10 @@ test("Auflegen bei hängender Datenbank: die Instanz antwortet rechtzeitig mit 5
 test("Gleicher Körper zur selben Zeit für zwei verschiedene Anrufe: beide werden verarbeitet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const telnyx = await starteTelnyxAttrappe([]);
   t.after(() => telnyx.close());
-  const env = { TELNYX_API_BASE: telnyx.url, TELNYX_API_KEY: TELNYX_GAP10_SCHLUESSEL, WEBHOOK_ZUSTELLUNG_SECRET };
+  const env = { ...(await fertigeGespraecheFuer(t, [ANRUF, ANRUF_ZWEI])), TELNYX_API_BASE: telnyx.url, TELNYX_API_KEY: TELNYX_GAP10_SCHLUESSEL, WEBHOOK_ZUSTELLUNG_SECRET };
   await mitDatenbankVorDemStart(t, { anrufe: [ANRUF, ANRUF_ZWEI], env, aenderungen: true }, async ({ sql, signer, modell, starte, aenderungen }) => {
-    await gebrueckterAnruf(sql, ANRUF);
-    await gebrueckterAnruf(sql, ANRUF_ZWEI);
+    await anrufMitElevenLabs(sql, ANRUF);
+    await anrufMitElevenLabs(sql, ANRUF_ZWEI);
     const a = await starte();
     const vorher = modell.count();
     const erste = signiertesAuflegen(signer, ANRUF);

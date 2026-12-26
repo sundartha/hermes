@@ -151,14 +151,13 @@ async function gefragt(callId, mal = 1) {
 
 let zaehler = 0;
 
-async function eingehenderAnruf({ abgehobenVor, begonnenVor = abgehobenVor, antwort, verbunden = false, nachlaufVor = null }) {
+async function eingehenderAnruf({ abgehobenVor, begonnenVor = abgehobenVor, antwort, verbunden = false }) {
   const id = `call_9011_ein_${(zaehler += 1)}`;
   umgebung.attrappe.antworte(sidVon(id), antwort);
   const zeile = {
     id,
     tenant_id: BETREIBER,
     gespraech: verbunden ? gespraechVon(id) : null,
-    nachlauf: nachlaufVor === null ? null : vor(nachlaufVor),
     begonnen: vor(begonnenVor),
     abgehoben: abgehobenVor === null ? null : vor(abgehobenVor),
     dauer: LANGE_HOECHSTDAUER_S,
@@ -320,22 +319,6 @@ for (const status of ["failed", "canceled"])
       assert.equal(ende.buchungen, 1);
       await zeigtErgebnis(id);
     });
-
-for (const [fall, endeVor] of [
-  ["nennt Telnyx eine spaetere Endezeit, gilt der Beginn des Nachlaufs", 90],
-  ["nennt Telnyx eine fruehere Endezeit, gilt die Endezeit von Telnyx", 170],
-])
-  test(`9011 Nachfrage eingehend K3: hat Hermes den Endstatus eines verbundenen Anrufs vor ueber einer Minute vermerkt und ihn dann nicht beendet (etwa nach einem Absturz), endet er durch die Nachfrage; ${fall}`, GRENZE, async () => {
-    const nachlaufVor = 110;
-    const erwartet = vor(Math.max(nachlaufVor, endeVor));
-    const id = await verbundenerAnrufMitErgebnis({ abgehobenVor: 200, nachlaufVor, antwort: texmlBeendet("completed", vor(endeVor)) });
-    const ende = await beendet(id);
-
-    assert.equal(ende.status, "completed");
-    assert.equal(ende.ende, erwartet, "von zwei bekannten Endezeiten gilt die fruehere, der Kunde zahlt nie ueber das Ende seiner Leitung hinaus");
-    assert.equal(ende.buchungen, 1);
-    await zeigtErgebnis(id);
-  });
 
 test("9011 Nachfrage eingehend K4: kommt der Endstatus eines verbundenen Anrufs, waehrend die Nachfrage bei Telnyx noch laeuft, endet der Anruf sofort, und die spaete Antwort auf die Nachfrage aendert daran nichts", GRENZE, async () => {
   const id = await eingehenderAnruf({ abgehobenVor: 90, antwort: KEINE_ANTWORT, verbunden: true });

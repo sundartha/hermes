@@ -1,4 +1,4 @@
-import { KYC_LEVEL, TENANT_STATUS } from "../begriffe/mandant.ts";
+import { KYC_LEVEL, TENANT_STATUS } from "../begriffe/eingang.ts";
 import { resolveTierForTenant } from "./plan-profile-resolver.ts";
 import { provisionCleared, type Provisionsergebnis } from "./provision-outcome.ts";
 

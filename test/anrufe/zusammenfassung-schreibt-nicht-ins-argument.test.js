@@ -1,7 +1,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
+import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { seedState, seedLaufenderAnruf, DOMESTIC_TEST_NUMBER } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -46,6 +46,15 @@ await new Promise((bereit) => stub.listen(0, "127.0.0.1", bereit));
 after(() => stub.close());
 
 async function beendeAnruf(t) {
+  const anruf = mitGespraech(seedLaufenderAnruf({
+    id: "zsa_2520",
+    direction: "outbound",
+    from: DOMESTIC_TEST_NUMBER.e164,
+    transcript: [
+      { role: "agent", text: "Koennen wir einen Beratungstermin vereinbaren?", at: GESPROCHEN_UM },
+      { role: "caller", text: "Ja, Dienstag 14 Uhr passt.", at: GESPROCHEN_UM },
+    ],
+  }));
   const seed = seedState({
     tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas" }],
     numbers: [
@@ -58,21 +67,11 @@ async function beendeAnruf(t) {
         providerNumberId: null,
       },
     ],
-    calls: [
-      seedLaufenderAnruf({
-        id: "zsa_2520",
-        direction: "outbound",
-        provider: "telnyx",
-        costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI,
-        from: DOMESTIC_TEST_NUMBER.e164,
-        transcript: [
-          { role: "agent", text: "Koennen wir einen Beratungstermin vereinbaren?", at: GESPROCHEN_UM },
-          { role: "caller", text: "Ja, Dienstag 14 Uhr passt.", at: GESPROCHEN_UM },
-        ],
-      }),
-    ],
+    calls: [anruf],
   });
-  const srv = await starteHermesAufPglite({ env: { ANTHROPIC_BASE_URL: `http://127.0.0.1:${stub.address().port}` }, seed });
+  const gespraeche = await starteFertigeGespraeche([anruf]);
+  t.after(() => gespraeche.close());
+  const srv = await starteHermesAufPglite({ env: { ...gespraeche.env, ANTHROPIC_BASE_URL: `http://127.0.0.1:${stub.address().port}` }, seed });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/voice/status?callId=zsa_2520`, {
       method: "POST",

@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { provisionNumber, richteNummerEin, type KaufNummer, type KaufSchreiben } from "./onboarding.ts";
-import { NUMBER_STATUS } from "../begriffe/nummern.ts";
-import { KAUF_LAEUFT_STATUS } from "../begriffe/nummern-vergabe.ts";
+import { NUMBER_STATUS, KAUF_LAEUFT_STATUS } from "../begriffe/eingang.ts";
 
 type ProvisionArgs = Parameters<typeof provisionNumber>;
 type ProvisionDeps = ProvisionArgs[1];

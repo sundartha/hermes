@@ -5,6 +5,7 @@ import { after, test } from "node:test";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { DOMESTIC_TEST_NUMBER, seedState, seedLaufenderAnruf } from "../helpers.js";
 import { makePgStore, pgliteAlsRolleOhneSuperuser, starteHermesAufPglite } from "../pg-helpers.js";
 
@@ -267,7 +268,7 @@ function beendeterAnrufMitGespraech() {
       status: "active",
       providerNumberId: null,
     }],
-    calls: [seedLaufenderAnruf({
+    calls: [mitGespraech(seedLaufenderAnruf({
       id: ABSCHLUSS_ANRUF,
       direction: "outbound",
       provider: "telnyx",
@@ -278,14 +279,17 @@ function beendeterAnrufMitGespraech() {
         { role: "agent", text: "Passt Dienstag?", at: BEANTWORTET_UM },
         { role: "caller", text: "Ja, Dienstag 14 Uhr.", at: BEANTWORTET_UM },
       ],
-    })],
+    }))],
   });
 }
 
 test("6759 K6 / #8555: lehnt die Datenbank beim Abschluss ueber /voice/status das Schreiben der Zusammenfassung ab, steht der Fehler mit Schritt im Protokoll und auch die Bewertung nicht auf der Zeile", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const seed = beendeterAnrufMitGespraech();
+  const gespraeche = await starteFertigeGespraeche(seed.calls);
+  t.after(() => gespraeche.close());
   const srv = await starteHermesAufPglite({
-    env: { ANTHROPIC_BASE_URL: `http://127.0.0.1:${modellServer.address().port}` },
-    seed: beendeterAnrufMitGespraech(),
+    env: { ...gespraeche.env, ANTHROPIC_BASE_URL: `http://127.0.0.1:${modellServer.address().port}` },
+    seed,
   });
   try {
     await srv.sql(ZUSAMMENFASSUNG_GESPERRT_FUNKTION_SQL);

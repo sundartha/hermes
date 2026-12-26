@@ -1,5 +1,4 @@
-import { KONTAKT_ADRESSE } from "../begriffe/kontakt.ts";
-import { EINRICHTUNG_RUFNUMMER, findPlan } from "../begriffe/plans.ts";
+import { KONTAKT_ADRESSE, EINRICHTUNG_RUFNUMMER, findPlan } from "../begriffe/eingang.ts";
 import { RECHTSTEXTE } from "./rechtstexte.ts";
 import { widerrufZustimmungText } from "../i18n/eingang.ts";
 import { datumFormat } from "./mail-hilfen.ts";
