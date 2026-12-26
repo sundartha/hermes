@@ -82,6 +82,15 @@ function erzeugeZaehlung() {
   };
 }
 
+function erzeugeZaehler() {
+  let anzahl = 0;
+  return {
+    zaehle: () => (anzahl += 1),
+    beginneVonVorn: () => (anzahl = 0),
+    anzahl: () => anzahl,
+  };
+}
+
 function messeCpu(cpuAnzahl) {
   const messung = { wert: 0, zeit: process.hrtime.bigint(), cpu: process.cpuUsage() };
   const takt = setInterval(() => {
@@ -100,7 +109,8 @@ function erzeugeBehandlung(umgebung) {
   const werte = wirksameWerte(umgebung);
   const verzoegerung = erzeugeVerzoegerung(werte);
   const elevenlabs = erzeugeElevenlabs(umgebung, werte);
-  const DIENSTE = [erzeugeEinstellungsWeg(werte, verzoegerung), erzeugeTelnyx(umgebung, { elevenlabs, werte }), elevenlabs, erzeugeAnthropic(umgebung), erzeugeWorkos(umgebung), erzeugeStripe(umgebung), erzeugeExa()].map((dienst) => ({ ...dienst, passt: passtAufWege(dienst.wege) }));
+  const gescheitertesAuflegen = erzeugeZaehler();
+  const DIENSTE = [erzeugeEinstellungsWeg(werte, { verzoegerung, gescheitertesAuflegen }), erzeugeTelnyx(umgebung, { elevenlabs, werte, gescheitertesAuflegen }), elevenlabs, erzeugeAnthropic(umgebung), erzeugeWorkos(umgebung), erzeugeStripe(umgebung), erzeugeExa()].map((dienst) => ({ ...dienst, passt: passtAufWege(dienst.wege) }));
   const unbekannt = erzeugeZaehlung();
   const offen = { anzahl: 0 };
   const cpu = messeCpu(werte.cpuAnzahl);
@@ -116,6 +126,7 @@ function erzeugeBehandlung(umgebung) {
       cpuAnzahl: werte.cpuAnzahl,
       offeneAnfragen: offen.anzahl,
       ...einstellbareWerte(werte),
+      gescheiterteAuflegebefehle: gescheitertesAuflegen.anzahl(),
       commit: umgebung.RENDER_GIT_COMMIT,
       unbekanntePfade: unbekannt.liste(),
     });
@@ -139,7 +150,7 @@ function erzeugeBehandlung(umgebung) {
       if (!scheitert && dienst.beginntSofort?.(pfad)) return behandle(roh, wartezeitMs);
       await wartePause(wartezeitMs);
       if (antwort.destroyed) return;
-      return scheitert ? dienst.fehler(antwort) : behandle(roh);
+      return scheitert ? dienst.fehler(antwort, { methode: anfrage.method, pfad, roh }) : behandle(roh);
     };
     return liesKoerper(anfrage, {
       zuGross: () => {
