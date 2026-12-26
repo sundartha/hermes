@@ -14,6 +14,7 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 
 import { skriptLauf } from "../gemeinsam/skript-lauf.js";
+import { gestreuteDauern, gleichzeitigeDateien, verteilungFuer } from "../helpers/testverteilung.js";
 import {
   AUFRUF_EINGABEN,
   EREIGNISSE,
@@ -316,11 +317,8 @@ test("Ist die Änderung nicht betroffen, gibt die Widget-Auswahl genau einen lee
   }
 });
 
-test("Die Widget-Auswahl holt die Dauern widget-dauer-* aus dem letzten erfolgreichen Lauf der Merge-Schlange und verteilt nach ihnen", ZEITGRENZE, async () => {
-  const dateien = widgetDateien(10);
-  const [lang] = dateien;
-  const dauern = Object.fromEntries(dateien.map((datei) => [datei, datei === lang ? 100000 : 10]));
-  const ghSkript = `set -e
+function ghMitDauern(dauern) {
+  return `set -e
 if [ "$1" = "api" ]; then echo 4711; exit 0; fi
 if [ "$1" = "run" ] && [ "$2" = "download" ]; then
   ziel=""
@@ -331,7 +329,13 @@ if [ "$1" = "run" ] && [ "$2" = "download" ]; then
 fi
 exit 1
 `;
-  const { ausgaben } = await auswahlLaufen("merge_group", { betroffen: true, dateien }, { ghSkript });
+}
+
+test("Die Widget-Auswahl holt die Dauern widget-dauer-* aus dem letzten erfolgreichen Lauf der Merge-Schlange und verteilt nach ihnen", ZEITGRENZE, async () => {
+  const dateien = widgetDateien(10);
+  const [lang] = dateien;
+  const dauern = Object.fromEntries(dateien.map((datei) => [datei, datei === lang ? 100000 : 10]));
+  const { ausgaben } = await auswahlLaufen("merge_group", { betroffen: true, dateien }, { ghSkript: ghMitDauern(dauern) });
   const { verteilung } = teileAus(ausgaben);
   const teilMitLanger = verteilung.find((teil) => teil.includes(lang));
   assert.deepEqual(
@@ -437,6 +441,24 @@ async function teilStarten(verteilung, index) {
     rmSync(ordner, { recursive: true, force: true });
   }
 }
+
+test("Die Verteilung der Widget-Browsertests rechnet mit so vielen gleichzeitigen Dateien, wie ihre Teile wirklich laufen lassen", ZEITGRENZE, async () => {
+  const dateien = widgetDateien(25);
+  const dauern = gestreuteDauern(dateien);
+  const { ausgaben } = await auswahlLaufen(
+    "merge_group",
+    { betroffen: true, dateien },
+    { ghSkript: ghMitDauern(dauern) },
+  );
+  const { verteilung } = teileAus(ausgaben);
+  const { argumente } = await teilStarten(verteilung, 0);
+  const gleichzeitig = gleichzeitigeDateien(argumente);
+  assert.deepEqual(
+    verteilung,
+    await verteilungFuer(dateien, { dauern, teile: verteilung.length, gleichzeitig }),
+    `Jeder Teil startet ${gleichzeitig} Dateien gleichzeitig. Rechnet die Verteilung mit einer anderen Zahl, sind die Teile verschieden lange beschäftigt`,
+  );
+});
 
 test("Die Widget-Browsertests laufen als Matrix über die Teile der Widget-Auswahl, ein roter Teil bricht die anderen nicht ab", () => {
   const browser = job(BROWSER);

@@ -318,14 +318,14 @@ jobs:
       - name: Testdateien nach Dauer auf Teile verteilen
         id: verteilen
         if: ${{ !inputs.hermes_ref }}
-        run: node tools/testverteilung.mjs verteilen --dauern "$RUNNER_TEMP/dauern" --ausgabe "$GITHUB_OUTPUT"
+        run: node tools/testverteilung.mjs verteilen --gleichzeitig 4 --dauern "$RUNNER_TEMP/dauern" --ausgabe "$GITHUB_OUTPUT"
 
       - name: Web-Testdateien nach Dauer auf Teile verteilen
         id: verteilen_web
         if: ${{ !inputs.hermes_ref }}
         env:
           TESTDATEIEN_MUSTER: "apps/web/test/**/*.test.js"
-        run: node tools/testverteilung.mjs verteilen --teile 3 --dauern "$RUNNER_TEMP/dauern" --ausgabe "$GITHUB_OUTPUT"
+        run: node tools/testverteilung.mjs verteilen --teile 3 --gleichzeitig 4 --dauern "$RUNNER_TEMP/dauern" --ausgabe "$GITHUB_OUTPUT"
 
       - name: Testdateien des aufrufenden Repos nach Dauer auf Teile verteilen
         id: verteilen_aufruf
@@ -964,7 +964,7 @@ jobs:
           mapfile -t dateien < <(jq -r '.dateien[]' <<< "$auswahl")
           echo "betroffen=$betroffen" >> "$GITHUB_OUTPUT"
           if [ "$betroffen" = "true" ] && [ "${#dateien[@]}" -gt 0 ]; then
-            node tools/testverteilung.mjs verteilen --teile 5 --dauern "$RUNNER_TEMP/widget-dauern" --ausgabe "$GITHUB_OUTPUT" "${dateien[@]}"
+            node tools/testverteilung.mjs verteilen --teile 5 --gleichzeitig 4 --dauern "$RUNNER_TEMP/widget-dauern" --ausgabe "$GITHUB_OUTPUT" "${dateien[@]}"
           else
             {
               echo "teile=[1]"
