@@ -451,7 +451,7 @@ test("H2 Kurve: jeder Kurvenpunkt traegt die hoechste CPU des Ersatzes waehrend 
 });
 
 const hoechstwertFragen = (stand, name) => stand.metrikUrls.filter(({ frage }) => istHoechstwert(frage) && frage.includes(name));
-const istEndwert = (frage) => frage.startsWith("max(last_over_time(");
+const istEndwert = (frage) => frage.startsWith("max(last_over_time(") && !frage.includes("eventloop");
 const fensterS = ({ frage }) => {
   const treffer = frage.match(/^max_over_time\(max\(\w+(?:\{[^}]*\})?\)\[(\d+)s:\]\)$/);
   assert.ok(treffer, `Fenster in Sekunden, Abfrage war ${frage}`);
@@ -621,6 +621,31 @@ test("Stresslauf: fehlen in Stufe 20 nur die wartenden Datenbankzugriffe, nennt 
   assert.deepEqual(raten(stand), [5, 10, 20, 30, 5]);
   assert.deepEqual(serverwerte(lauf.kurve[2]), [RUHIG.eventloop, null, RUHIG.alter]);
   nenntFehlendenWert(melde(lauf).zusammenfassung, { groesse: "db_pool_wartend", stufe: 20, grund: fehlenderWert(lauf.kurve[2], "dbPoolWartend") });
+});
+
+const SCHWELLE_OHNE_MESSWERT = [
+  ["geht ein Anruf verloren", { verloren: 1 }, "verlorene_anrufe"],
+  ["ist die Statusabfrage zu langsam", { statusP95: 600 }, "route_ueber_budget:route_anruf_status"],
+];
+
+for (const [name, werte, schwelle] of SCHWELLE_OHNE_MESSWERT) {
+  test(`Stresslauf: ${name} und fehlt in derselben Stufe ein Messwert, nennt die Zusammenfassung beides`, async () => {
+    const { optionen } = aufbau({
+      ergebnisJeStufe: (stufe) => ergebnis(stufe === 20 ? werte : {}),
+      metrik: (stufe) => (stufe === 20 ? { ...RUHIG, eventloop: null } : RUHIG),
+    });
+    const lauf = await laufeOhneAbbruch(optionen);
+    const { zusammenfassung } = melde(lauf);
+    nenntFehlendenWert(zusammenfassung, { groesse: "eventloop_p99", stufe: 20, grund: fehlenderWert(lauf.kurve[2], "eventloopP99Ms") });
+    assert.match(zeileMit(zusammenfassung.split("## Ressourcen")[0], schwelle), /\b20\b/, "die gerissene Schwelle steht mit ihrer Stufe da");
+  });
+}
+
+test("Stresslauf: fehlt ein Messwert und reisst in derselben Stufe eine andere Groesse, nennt die Zusammenfassung die gemessene als Engpass", async () => {
+  const { stand, optionen } = aufbau({ metrik: (stufe) => (stufe === 20 ? { ...RUHIG, eventloop: null, pool: 3 } : RUHIG) });
+  const lauf = await laufeOhneAbbruch(optionen);
+  assert.deepEqual(raten(stand), [5, 10, 20, 30, 5]);
+  assert.match(melde(lauf).zusammenfassung, /Erster Engpass: db_pool_wartend bei 20 Anrufen je Minute \(Wert 3, Grenze 0\)/);
 });
 
 for (const [name, antwort] of GRAFANA_AUSFALL) {

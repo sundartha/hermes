@@ -1,10 +1,12 @@
 const HTTP_OK = 200;
 const HTTP_UNGUELTIG = 400;
-const SENDETAKT_S = 60;
+export const SENDETAKT_S = 60;
 const JUENGSTER_PUNKT_S = 5;
 const GEDAECHTNIS_S = 14_400;
 const RUECKSCHAU_S = 300;
 const SCHRITT_S = 60;
+const JETZT_S = 1_800_000_000;
+const RANDLUFT = 1.1;
 const SEKUNDEN_JE = Object.freeze({ s: 1, m: 60, h: 3600, d: 86_400 });
 const TEIL = /\s*(?:(?<dauer>\d+[smhd])|(?<zahl>\d+(?:\.\d+)?)|(?<wort>[a-zA-Z_]\w*)|(?<text>"(?:[^"\\]|\\.)*")|(?<zeichen>=~|!~|!=|[-+*/(){}[\],=:]))\s*/y;
 const PRUEFE = {
@@ -20,11 +22,26 @@ const FASSE_ZUSAMMEN = {
   min: (werte) => Math.min(...werte),
 };
 const zunahme = (werte) => werte.slice(1).reduce((summe, wert, stelle) => summe + (wert < werte[stelle] ? wert : wert - werte[stelle]), 0);
+
+function hochgerechneteZunahme(punkte, { vorS, dauerS }) {
+  if (punkte.length < 2) return undefined;
+  const [erster, letzter] = [punkte[0], punkte.at(-1)];
+  const gemessen = zunahme(punkte.map(({ wert }) => wert));
+  const spanneS = erster.vorS - letzter.vorS;
+  const abstandS = spanneS / (punkte.length - 1);
+  const bisZumRand = (luftS) => (luftS >= abstandS * RANDLUFT ? abstandS / 2 : luftS);
+  const bisNullS = gemessen > 0 ? spanneS * (erster.wert / gemessen) : Infinity;
+  const davorS = Math.min(bisZumRand(vorS + dauerS - erster.vorS), bisNullS);
+  return (gemessen * (spanneS + davorS + bisZumRand(letzter.vorS - vorS))) / spanneS;
+}
+
+const ausWerten = (fasse) => (punkte) => fasse(punkte.map(({ wert }) => wert));
 const UEBER_ZEIT = {
-  max_over_time: (werte) => Math.max(...werte),
-  min_over_time: (werte) => Math.min(...werte),
-  last_over_time: (werte) => werte.at(-1),
-  increase: (werte) => (werte.length < 2 ? undefined : zunahme(werte)),
+  max_over_time: ausWerten((werte) => Math.max(...werte)),
+  min_over_time: ausWerten((werte) => Math.min(...werte)),
+  last_over_time: ausWerten((werte) => werte.at(-1)),
+  count_over_time: ausWerten((werte) => werte.length),
+  increase: hochgerechneteZunahme,
 };
 
 function zerlege(frage) {
@@ -71,10 +88,10 @@ function gruppiere(art, reihen, nach) {
 
 function auswahl(alleReihen, name, matcher) {
   const passend = alleReihen.filter((reihe) => reihe.name === name && matcher.every(([label, art, soll]) => PRUEFE[art](reihe.labels[label] ?? "", soll)));
-  const punkte = (reihe, vonS, dauerS) => reihe.punkte.filter(({ vorS }) => vorS >= vonS && vorS < vonS + dauerS).map(({ wert }) => wert);
+  const punkte = (reihe, vonS, dauerS) => reihe.punkte.filter(({ vorS }) => vorS >= vonS && vorS < vonS + dauerS);
   return {
-    um: (vorS) => passend.map((reihe) => ({ labels: reihe.labels, wert: punkte(reihe, vorS, RUECKSCHAU_S).at(-1) })).filter(({ wert }) => wert !== undefined),
-    bereich: (vorS, dauerS) => passend.map((reihe) => ({ labels: reihe.labels, werte: punkte(reihe, vorS, dauerS) })).filter(({ werte }) => werte.length > 0),
+    um: (vorS) => passend.map((reihe) => ({ labels: reihe.labels, wert: punkte(reihe, vorS, RUECKSCHAU_S).at(-1)?.wert })).filter(({ wert }) => wert !== undefined),
+    bereich: (vorS, dauerS) => passend.map((reihe) => ({ labels: reihe.labels, punkte: punkte(reihe, vorS, dauerS) })).filter((reihe) => reihe.punkte.length > 0),
   };
 }
 
@@ -83,8 +100,8 @@ function unterabfrage(ausdruck, dauerS, schrittS) {
     const reihen = new Map();
     for (let alter = Math.ceil(dauerS / schrittS) * schrittS - schrittS; alter >= 0; alter -= schrittS) {
       for (const { labels, wert } of ausdruck.um(vorS + alter)) {
-        const reihe = reihen.get(schluessel(labels)) ?? { labels, werte: [] };
-        reihe.werte.push(wert);
+        const reihe = reihen.get(schluessel(labels)) ?? { labels, punkte: [] };
+        reihe.punkte.push({ vorS: vorS + alter, wert });
         reihen.set(schluessel(labels), reihe);
       }
     }
@@ -120,18 +137,19 @@ function lese(frage, alleReihen) {
 
   function versetzt(innen) {
     const versatzS = sekunden(nimm());
-    return Object.fromEntries(Object.entries(innen).map(([art, lies]) => [art, (vorS, dauerS) => lies(vorS + versatzS, dauerS)]));
+    const verschoben = Object.entries(innen).map(([art, lies]) => [art, typeof lies === "function" ? (vorS, dauerS) => lies(vorS + versatzS, dauerS) : lies]);
+    return Object.fromEntries(verschoben);
   }
 
   function bereichVon(innen) {
     const dauerS = sekunden(nimm());
     if (nimm() === "]") {
       if (innen.bereich === undefined) throw new Error(`ein Bereich ohne Doppelpunkt braucht eine Reihe: ${frage}`);
-      return { fenster: (vorS) => innen.bereich(vorS, dauerS) };
+      return { dauerS, fenster: (vorS) => innen.bereich(vorS, dauerS) };
     }
     const schrittS = kommt("]") ? SCHRITT_S : sekunden(nimm());
     nimm("]");
-    return { fenster: unterabfrage(innen, dauerS, schrittS) };
+    return { dauerS, fenster: unterabfrage(innen, dauerS, schrittS) };
   }
 
   function mitZusatz(grund) {
@@ -146,7 +164,7 @@ function lese(frage, alleReihen) {
     if (name === "vector") return { um: (vorS) => [{ labels: {}, wert: ausdruck.um(vorS) }] };
     if (name === "clamp_min") return { um: (vorS) => ausdruck.um(vorS).map(({ labels, wert }) => ({ labels, wert: Math.max(wert, weitere[0].um(vorS)) })) };
     if (UEBER_ZEIT[name] === undefined || ausdruck.fenster === undefined) throw new Error(`${name} fehlt im Nachbau oder braucht einen Bereich: ${frage}`);
-    return { um: (vorS) => ausdruck.fenster(vorS).map(({ labels, werte }) => ({ labels, wert: UEBER_ZEIT[name](werte) })).filter(({ wert }) => wert !== undefined) };
+    return { um: (vorS) => ausdruck.fenster(vorS).map(({ labels, punkte }) => ({ labels, wert: UEBER_ZEIT[name](punkte, { vorS, dauerS: ausdruck.dauerS }) })).filter(({ wert }) => wert !== undefined) };
   }
 
   function zusammenfassung(name) {
@@ -193,7 +211,7 @@ function lese(frage, alleReihen) {
   }
 
   const ausdruck = veroderung();
-  if (stelle < teile.length || ausdruck.um === undefined) throw new Error(`keine ganze Abfrage: ${frage}`);
+  if (stelle < teile.length || (ausdruck.um ?? ausdruck.fenster) === undefined) throw new Error(`keine ganze Abfrage: ${frage}`);
   return ausdruck;
 }
 
@@ -206,12 +224,18 @@ export function reihe(name, labels, wertVor) {
   return { name, labels, punkte };
 }
 
+function werteAus({ um, fenster }, jetztS) {
+  if (um === undefined) {
+    const result = fenster(0).map(({ labels, punkte }) => ({ metric: labels, values: punkte.map(({ vorS, wert }) => [jetztS - vorS, String(wert)]) }));
+    return { resultType: "matrix", result };
+  }
+  return { resultType: "vector", result: um(0).map(({ labels, wert }) => ({ metric: labels, value: [jetztS, String(wert)] })) };
+}
+
 export function prometheus(alleReihen) {
-  return (frage) => {
+  return (frage, { jetztS = JETZT_S } = {}) => {
     try {
-      const ergebnis = lese(frage, alleReihen).um(0);
-      const result = ergebnis.map(({ labels, wert }) => ({ metric: labels, value: [0, String(wert)] }));
-      return Response.json({ status: "success", data: { resultType: "vector", result } }, { status: HTTP_OK });
+      return Response.json({ status: "success", data: werteAus(lese(frage, alleReihen), jetztS) }, { status: HTTP_OK });
     } catch (fehler) {
       return Response.json({ status: "error", errorType: "bad_data", error: fehler.message }, { status: HTTP_UNGUELTIG });
     }

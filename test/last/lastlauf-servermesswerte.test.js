@@ -28,6 +28,7 @@ const immer = (wert) => () => wert;
 const spitze = (hoechst, sonst) => (vorS) => (vorS > IM_LAUF_S / 2 && vorS < IM_LAUF_S ? hoechst : sonst);
 const steigt = (vorher, nachher) => (vorS) => (vorS < IM_LAUF_S ? nachher : vorher);
 const nurVorDemLauf = (wert) => (vorS) => (vorS > LANGE_VORHER_S ? wert : undefined);
+const vorDemFenster = (wert) => (vorS) => (vorS > 200 ? wert : undefined);
 const plaetze = (labels, belegt, moeglich) => [reihe(BELEGT, labels, belegt), reihe(MOEGLICH, labels, immer(moeglich))];
 const lebt = reihe(EVENTLOOP, { instance: A }, immer(20));
 
@@ -90,6 +91,43 @@ for (const [name, reihen, erwartet] of ABGELEHNTE) {
   test(`Lastlauf Servermesswerte: abgelehnte Anrufe, ${name}`, async (t) => {
     const lauf = await laufe(t, { metrik: prometheus([lebt, ...reihen]) });
     assert.deepEqual(teil(lauf, "server").abgelehnteAnrufe, erwartet);
+  });
+}
+
+const letztePunkte = (vorher, vorletzter, letzter) => (vorS) => (vorS < 60 ? letzter : vorS < 120 ? vorletzter : vorher);
+const nachNeustartVorBeginn = (vorS) => (vorS > 180 ? 100 : 20);
+const ZAEHLER = [
+  ["abgelehnteAnrufe", ABGELEHNT],
+  ["versaeumteFristen", VERSAEUMT],
+];
+const ZUWAECHSE = [
+  ["steigt der Zaehler von 0 auf 50 und dann auf 100, sind es genau 100 und keine Hochrechnung", [[A, letztePunkte(0, 50, 100)]], 100],
+  ["erscheint der Zaehler erst im Lauf mit 5 und steigt auf 8, sind es 8", [[A, letztePunkte(undefined, 5, 8)]], 8],
+  ["bleibt der Zaehler bei 100, sind es 0", [[A, immer(100)]], 0],
+  ["startet Hermes bei 100 mit gleicher Kennung neu und zaehlt dann 20 und 40, sind es 40", [[A, letztePunkte(100, 20, 40)]], 40],
+  ["steht schon der erste Messwert im Fenster nach dem Neustart bei 20 statt 100, sind es 20", [[A, nachNeustartVorBeginn]], 20],
+  ["startet Hermes bei 100 neu und zaehlt danach nichts, sind es 0", [[A, letztePunkte(100, 0, 0)]], 0],
+  ["startet nur eine von zwei Instanzen neu, zaehlen die Zuwaechse beider", [[A, letztePunkte(100, 20, 40)], [B, letztePunkte(7, 7, 10)]], 43],
+];
+
+for (const [feld, metrik] of ZAEHLER) {
+  for (const [name, instanzen, wert] of ZUWAECHSE) {
+    test(`Lastlauf Servermesswerte: ${feld}, ${name}`, async (t) => {
+      const lauf = await laufe(t, { metrik: prometheus([lebt, ...instanzen.map(([instance, wertVor]) => reihe(metrik, { instance }, wertVor))]) });
+      assert.deepEqual(teil(lauf, "server")[feld], { wert });
+    });
+  }
+}
+
+const VERSTUMMT = [
+  ["und hatte noch nie abgelehnt", []],
+  ["und hatte davor schon 100 abgelehnt", [reihe(ABGELEHNT, { instance: A }, vorDemFenster(100))]],
+];
+
+for (const [name, reihen] of VERSTUMMT) {
+  test(`Lastlauf Servermesswerte: sendet Staging seit Beginn des Laufs nichts mehr ${name}, ist die Zahl abgelehnter Anrufe nicht gemessen statt 0`, async (t) => {
+    const lauf = await laufe(t, { metrik: prometheus([reihe(EVENTLOOP, { instance: A }, vorDemFenster(20)), ...reihen]) });
+    istNichtGemessen(teil(lauf, "server").abgelehnteAnrufe, "abgelehnteAnrufe");
   });
 }
 

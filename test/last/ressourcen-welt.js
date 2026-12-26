@@ -7,6 +7,7 @@ import { baueErsatz } from "./ersatz-attrappe.js";
 import { COMMIT, ERSATZ, messwertAntwort, METRIK_ADRESSE, UMGEBUNG } from "./staging-zugaenge.js";
 
 const JETZT_MS = 1_800_000_000_000;
+const MS_JE_SEKUNDE = 1000;
 const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
 export const TAKT_MS = 10_000;
@@ -51,6 +52,7 @@ const DREI_TAKTE = takte(RUHIGE_LAST, RUHIGE_LAST, RUHIGE_LAST);
 function welt(t, { art = "kurz", status = () => ({}), abschnitte = DREI_TAKTE, k6 = () => GRUEN, metrik = () => messwertAntwort(), dauerMs = 0, oeffneDatenbank, waehrend = () => {}, beruhigt = ruhe }) {
   t.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
   const rechner = stelleRechner();
+  const jetztMs = () => (stand.phase === "ende" ? JETZT_MS + dauerMs : JETZT_MS);
   const stand = { phase: "vorab", takt: 0, rate: undefined, k6Starts: 0 };
   const ersatz = baueErsatz({
     status: async (koerper) => {
@@ -68,7 +70,7 @@ function welt(t, { art = "kurz", status = () => ({}), abschnitte = DREI_TAKTE, k
   };
   const abfrage = async (adresse, optionen) => {
     const { origin, pathname, searchParams } = new URL(adresse);
-    if (origin === METRIK_ADRESSE) return stand.phase === "vorab" ? messwertAntwort() : metrik(searchParams.get("query"), stand);
+    if (origin === METRIK_ADRESSE) return stand.phase === "vorab" ? messwertAntwort() : metrik(searchParams.get("query"), { jetztS: jetztMs() / MS_JE_SEKUNDE });
     if (origin === ERSATZ) return ersatz.abfrage(adresse, optionen);
     return wege[`${origin}${pathname}`]();
   };
@@ -85,7 +87,7 @@ function welt(t, { art = "kurz", status = () => ({}), abschnitte = DREI_TAKTE, k
     stand.phase = "ende";
     return k6(stand);
   };
-  return { umgebung: { ...UMGEBUNG, ART: art }, abfrage, oeffneDatenbank: oeffneDatenbank ?? gestellterBestand({ notiere }), fuehreAus, k6Befehl: ["k6"], jetztMs: () => (stand.phase === "ende" ? JETZT_MS + dauerMs : JETZT_MS), kerne: rechner.lies };
+  return { umgebung: { ...UMGEBUNG, ART: art }, abfrage, oeffneDatenbank: oeffneDatenbank ?? gestellterBestand({ notiere }), fuehreAus, k6Befehl: ["k6"], jetztMs, kerne: rechner.lies };
 }
 
 export function melde(lauf) {
