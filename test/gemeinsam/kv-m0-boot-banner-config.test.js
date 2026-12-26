@@ -3,12 +3,18 @@ import assert from "node:assert/strict";
 import { PLAN_PRICE_BOOT_ENV } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
+import {
+  ANTHROPIC_STARTBANNER_SCHLUESSEL,
+  STRIPE_STARTBANNER_GEHEIMNIS,
+  STRIPE_STARTBANNER_SCHLUESSEL,
+  TELNYX_STARTBANNER_SCHLUESSEL,
+} from "./erfundene-geheimnisse.js";
 
 const GEHEIME_WERTE = {
-  STRIPE_SECRET_KEY: "sk_test_x",
-  STRIPE_WEBHOOK_SECRET: "whsec_test_x",
-  ANTHROPIC_API_KEY: "sk-ant-kv-m0-secret-darf-nirgends-auftauchen",
-  TELNYX_API_KEY: "kv-m0-telnyx-key-darf-nirgends-auftauchen",
+  STRIPE_SECRET_KEY: STRIPE_STARTBANNER_SCHLUESSEL,
+  STRIPE_WEBHOOK_SECRET: STRIPE_STARTBANNER_GEHEIMNIS,
+  ANTHROPIC_API_KEY: ANTHROPIC_STARTBANNER_SCHLUESSEL,
+  TELNYX_API_KEY: TELNYX_STARTBANNER_SCHLUESSEL,
 };
 
 const SECRET_LEAK_PATTERNS = [
