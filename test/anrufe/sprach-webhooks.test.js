@@ -8,6 +8,7 @@ const BEKANNTE_STATUSFAELLE = 5;
 const LANGER_ROHTEXT = 60;
 
 const HTTP_OK = 200;
+const HTTP_NICHT_ERREICHBAR = 503;
 const ZEITGRENZE_MS = 120_000;
 const ENDET_NICHT_WAEHREND_DES_TESTS_S = 3600;
 
@@ -190,13 +191,13 @@ test("/voice/status Telnyx: Hangup-Ursache wird PII-frei als Diagnose geloggt", 
   assert.ok(calls.st_tnx_hangup.failureReason == null, "completed: kein failureReason");
 });
 
-test("BEFUND (Charakterisierung): /voice/status bei Altdaten-Call mit provider altanbieter -> 200, Call bleibt unberuehrt, Fehler am Express-Fehlerweg", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("BEFUND (Charakterisierung): /voice/status bei Altdaten-Call mit provider altanbieter -> 503, Call bleibt unberuehrt, der Fehler steht im Log", { timeout: ZEITGRENZE_MS }, async (t) => {
   const antwort = await postStatus("st_twilio_alt", {
     CallStatus: "completed",
     CallDuration: "45",
   });
-  assert.equal(antwort.status, HTTP_OK);
-  await srv.warteBis(t, () => /\[error\] Error: Provider 'altanbieter' fuer Port 'webhookEvents' nicht unterstuetzt/.test(srv.stdout));
+  assert.equal(antwort.status, HTTP_NICHT_ERREICHBAR);
+  await srv.warteBis(t, () => /Provider 'altanbieter' fuer Port 'webhookEvents' nicht unterstuetzt/.test(srv.stdout));
 
   const danach = await postStatus("st_nach_twilio", {
     CallStatus: "completed",

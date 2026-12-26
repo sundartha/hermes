@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { delimiter, join } from "node:path";
+import { join } from "node:path";
 import test from "node:test";
 
 import { baueAb, starteAufbau } from "../../scripts/last/nachbau.mjs";
@@ -8,12 +7,11 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
 import { neuerTempOrdner } from "../gemeinsam/temp-ordner.mjs";
 import { ROOT } from "../helpers.js";
-import { messeMitBeobachter, ohneDocker, starteNachbau, uebrigeContainer } from "./nachbau-hilfe.js";
+import { dockerMitschrift, messeMitBeobachter, ohneDocker, starteNachbau, uebrigeContainer } from "./nachbau-hilfe.js";
 
 const ZEITGRENZE_MS = 480_000;
 const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
-const AUSFUEHRBAR = 0o755;
 const KUNDEN_MAIL = "kundin.nachbau@last.invalid";
 const KONTEN_SQL = "SELECT count(*)::int AS zahl FROM account WHERE email = $1";
 
@@ -44,13 +42,6 @@ async function starteZwei(t) {
   t.after(() => Promise.all(aufbauten.map((aufbau) => baueAb(aufbau))));
   assert.deepEqual(starts.filter(({ status }) => status === "rejected").map(({ reason }) => reason.message), [], "beide Aufbauten starten");
   return aufbauten;
-}
-
-function dockerMitschrift() {
-  const ordner = neuerTempOrdner();
-  const mitschrift = join(ordner, "aufrufe");
-  writeFileSync(join(ordner, "docker"), `#!/bin/sh\necho "$@" >> '${mitschrift}'\n`, { mode: AUSFUEHRBAR });
-  return { pfad: `${ordner}${delimiter}${process.env.PATH}`, aufrufe: () => (existsSync(mitschrift) ? readFileSync(mitschrift, "utf8") : "") };
 }
 
 test("Nachbau: zwei gleichzeitig gestartete Aufbauten sind beide erreichbar und teilen weder Adressen noch Container noch Kunden", { timeout: ZEITGRENZE_MS }, async (t) => {
