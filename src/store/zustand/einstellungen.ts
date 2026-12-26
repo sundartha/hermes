@@ -1,6 +1,5 @@
 import { defaultSettings } from "../leerzustaende.js";
-import { PERSONA_STYLE_IDS } from "../../i18n/locales.ts";
-import { hasInboundNotice } from "../../i18n/inbound-notice.ts";
+import { PERSONA_STYLE_IDS, hasInboundNotice } from "../../i18n/eingang.ts";
 import { newId } from "./grundlagen.js";
 import type { MandantRef } from "./grundzugriffe.ts";
 import { jetztDatum } from "../../utils/zeitquelle.ts";

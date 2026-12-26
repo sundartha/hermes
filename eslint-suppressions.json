@@ -313,11 +313,6 @@
       "count": 1
     }
   },
-  "test/abrechnung/b2-quota-gate.test.js": {
-    "max-params": {
-      "count": 1
-    }
-  },
   "test/abrechnung/bk2-checkout-return-plan.test.js": {
     "no-param-reassign": {
       "count": 2

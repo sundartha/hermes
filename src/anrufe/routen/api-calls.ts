@@ -8,7 +8,13 @@ import { normNum } from "../../begriffe/rufnummern.ts";
 import { ELEVENLABS_HOECHSTDAUER_S, RECIPIENT_NAME_MAX_LENGTH, openingSentenceSchema } from "../../begriffe/anrufe.ts";
 import { ANRUF_AKTIV } from "../../begriffe/anruf-zustand.ts";
 import { CONSULT_ANSWER, CONSULT_ANSWER_MODE } from "../../begriffe/rueckfrage.ts";
-import { eingabefehlerKoerper, validateAssistantContext, type Eingabefehler } from "../../i18n/anruf-eingabe-texte.ts";
+import {
+  eingabefehlerKoerper,
+  validateAssistantContext,
+  type Eingabefehler,
+  RUECKFALL_SPRACHE,
+  sprachangabeOf,
+} from "../../i18n/eingang.ts";
 import { consultAllowedFor } from "../../consult/gate.ts";
 import { CONSULT_OPEN_MS } from "../../consult/in-call.ts";
 import { CONSULT_EVENT } from "../../consult/delivery.ts";
@@ -51,7 +57,6 @@ import {
 } from "../../elevenlabs/registry.ts";
 import { KOSTENPROFIL_FUER_WEG, meldeOutboundWeg, outboundWegFuer } from "../outbound-weg.ts";
 import { beginneVorlauf, type Vorlauf } from "../anruf-vorlauf.ts";
-import { RUECKFALL_SPRACHE, sprachangabeOf } from "../../i18n/sprache.ts";
 import { metrics } from "../../metrics.ts";
 import { zaehleAnrufAbgelehnt, zaehleAnrufGestartet } from "../../utils/betriebsmessung.ts";
 import { anrufpauseGilt } from "../../utils/anrufpause.ts";

@@ -4,9 +4,7 @@ import { requireFields } from "./gateway.ts";
 import { AGENT_STATUS_OUTPUT, MY_NUMBER_OUTPUT, anzeigeInputSchema } from "./schemata.ts";
 import { AGENT_STATUS_DESCRIPTION, GET_AGENT_NUMBER_DESCRIPTION } from "./beschreibungen.ts";
 import { TOOL_ANNOTATIONS } from "./metadaten.ts";
-import { MCP_TEXTS } from "../i18n/mcp-texts.ts";
-import { kundentext, type Textpaket } from "../i18n/kundentext.ts";
-import { spracheVon } from "../i18n/sprache.ts";
+import { MCP_TEXTS, kundentext, type Textpaket, spracheVon } from "../i18n/eingang.ts";
 import type { Bestand, Texterzeugung } from "../anrufe/eingang.ts";
 import { anzeigeSpracheMeta } from "./widget-beschriftungen.ts";
 

@@ -26,7 +26,6 @@
     "test/abrechnung/abo-abweichende-kennung.test.js",
     "test/abrechnung/abo-ende-fremdes-abo.test.js",
     "test/abrechnung/abo-plan-nach-verlorener-antwort.test.js",
-    "test/abrechnung/b2-quota-gate.test.js",
     "test/abrechnung/bk4-self-service-quota.test.js",
     "test/abrechnung/h11-api-billing-fehlerweitergabe.test.js",
     "test/abrechnung/kv2-4-el-kosten-beleg.test.js",
