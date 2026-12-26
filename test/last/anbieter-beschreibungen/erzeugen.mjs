@@ -92,6 +92,14 @@ const AUSWAHL = Object.freeze({
     webhooks: [],
     schemas: [],
   },
+  brevo: {
+    operationen: [
+      ["post", "/smtp/email"],
+      ["get", "/account"],
+    ],
+    webhooks: [],
+    schemas: [],
+  },
 });
 
 const WEGGELASSEN = new Set(["description", "example", "examples", "default", "title", "summary"]);

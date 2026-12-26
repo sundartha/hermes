@@ -15,7 +15,7 @@ const UMLEITUNG = /^3\d\d$/;
 const KOMBINATOREN = ["allOf", "anyOf", "oneOf"];
 const BEDINGT = ["then", "else"];
 
-export const ANBIETER = Object.freeze(["telnyx", "elevenlabs", "stripe", "workos", "exa"]);
+export const ANBIETER = Object.freeze(["telnyx", "elevenlabs", "stripe", "workos", "exa", "brevo"]);
 export const OAUTH_STANDARDS = "oauth-standards";
 
 const escape = (teil) => String(teil).replaceAll("~", "~0").replaceAll("/", "~1");
