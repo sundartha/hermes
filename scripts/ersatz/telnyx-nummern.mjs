@@ -12,7 +12,7 @@ const NANP_BLOCK_UNTEN = 200;
 const NANP_BLOECKE = 800;
 const LEITUNGEN_JE_BLOCK = 10_000;
 const LEITUNG_STELLEN = 4;
-const MS_JE_NUMMER = 2;
+const NUMMERN_JE_MS = 5;
 const SUCHE_HOECHSTENS = 50;
 const ERFOLG = "success";
 const FEHLER = "failure";
@@ -67,7 +67,7 @@ const nummernSatz = ({ id, e164, verbindung, jetzt }) => ({
 export function erzeugeNummern() {
   const nummern = new Map();
   const bestellungen = new Map();
-  let naechsteStelle = Math.floor(Date.now() / MS_JE_NUMMER);
+  let naechsteStelle = Date.now() * NUMMERN_JE_MS;
 
   const freieNummer = (land) => {
     const stelle = naechsteStelle;
