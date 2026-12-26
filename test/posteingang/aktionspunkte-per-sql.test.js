@@ -188,25 +188,6 @@ test("Die Aktionspunkte des Anrufs kommen am pg-Speicher nur abgewartet aus der 
   assert.deepEqual(gelesen.map((punkt) => punkt.text), ["Fahrzeugschein mitbringen"]);
 });
 
-test("Anrufende mit pg-Speicher und fertig gespeicherter Zusammenfassung laeuft ohne Fehler, ohne neuen Modellaufruf und ohne zweite Meldung, die Aufgaben bleiben", async () => {
-  const { baueHarness, leererZustand } = await import("../_iel-inbound-harness.js");
-  const { store: pg } = await makePgTestStore();
-  const call = pg.createCall({ direction: "outbound", from: "+49", to: "+4915112345", tenantId: BOOTSTRAP_TENANT_ID });
-  await pg.persistCall(call.id);
-  await pg.zusammenfassungAbschliessen(call.id, { summary: "Alles geklaert", objectiveAchieved: true, result: null, actionItems: ["Rueckruf bei Meier"] });
-  const live = Object.assign(await pg.leseCall(call.id), { status: "completed", transcript: [{ role: "caller", text: "Hallo", at: "2026-01-01T00:00:00Z" }] });
-  const harness = baueHarness({ ...leererZustand(), calls: [live] });
-  const meldungen = [];
-  harness.store.addNotification = (titel, text) => meldungen.push(text);
-  harness.store.callActionItems = (id) => pg.callActionItems(id);
-  harness.store.leseCallUngebunden = (id) => pg.leseCallUngebunden(id);
-  harness.store.transkriptGeschlossen = (id) => pg.transkriptGeschlossen(id);
-  await harness.callFinish.finishCall(live);
-  assert.equal(harness.zusammenfassungen.length, 0, "eine endgueltig gespeicherte Zusammenfassung darf kein neues Modell fragen");
-  assert.deepEqual(meldungen, [], "wer die Zusammenfassung endgueltig gespeichert hat, hat sie schon gemeldet; der spaete Abschluss meldet sie nicht ein zweites Mal");
-  assert.deepEqual((await pg.callActionItems(call.id)).map((punkt) => punkt.text), ["Rueckruf bei Meier"]);
-});
-
 test("Ohne Angabe der Art wird der Aktionspunkt als todo geschrieben", async () => {
   const { a, db, callId } = await zweiInstanzen();
   await a.addActionItem(callId, "Ohne Art");

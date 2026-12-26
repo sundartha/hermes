@@ -4,6 +4,7 @@ import { after, test } from "node:test";
 
 import { isoVor } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { mcpPost, readToolResult, seedCall, seedState, toolCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 
@@ -69,9 +70,9 @@ const LOESCHEN_GESPERRT_TRIGGER_SQL = `CREATE TRIGGER transkript_loeschen_gesper
 
 const callId = (name) => `call_8555_${name}`;
 
-function beendeterAnruf(name) {
+function laufenderAnruf(name) {
   const angenommenUm = isoVor(ANGENOMMEN_VOR_S);
-  return seedCall({
+  return mitGespraech(seedCall({
     id: callId(name),
     direction: "outbound",
     status: "active",
@@ -80,16 +81,20 @@ function beendeterAnruf(name) {
     answeredAt: angenommenUm,
     maxDurationS: 3600,
     transcript: ZEILEN.map((zeile) => ({ ...zeile, at: angenommenUm })),
-  });
+  }));
 }
 
-async function starte(name, { allowSummaries = true } = {}) {
+async function starte(t, name, { allowSummaries = true } = {}) {
+  const anruf = laufenderAnruf(name);
+  const gespraeche = await starteFertigeGespraeche([anruf]);
+  t.after(() => gespraeche.close());
   return starteHermesAufPglite({
     env: {
+      ...gespraeche.env,
       ANTHROPIC_BASE_URL: `http://127.0.0.1:${modellServer.address().port}`,
       RETENTION_DAYS: String(AUFBEWAHRUNG_TAGE),
     },
-    seed: seedState({ settings: { allowSummaries }, calls: [beendeterAnruf(name)] }),
+    seed: seedState({ settings: { allowSummaries }, calls: [anruf] }),
   });
 }
 
@@ -126,7 +131,7 @@ const MIT_ZUSAMMENFASSUNG = [
 
 for (const [beschreibung, name, optionen] of MIT_ZUSAMMENFASSUNG) {
   test(`#8555 K2.1: ${beschreibung}, Zusammenfassung gespeichert -> kein Transkript mehr, get_call_result zeigt die Zusammenfassung, die Aufgabe steht im Posteingang`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const srv = await starte(name, optionen);
+    const srv = await starte(t, name, optionen);
     try {
       await beende(srv, name);
       const stand = await srv.warteBis(t, async () => {
@@ -153,7 +158,7 @@ const OHNE_ZUSAMMENFASSUNG = [
 
 for (const [beschreibung, name, optionen] of OHNE_ZUSAMMENFASSUNG) {
   test(`#8555 K2.2: ${beschreibung}, Zusammenfassungen für den Kunden aus -> das Transkript ist nach dem Abschluss gelöscht`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const srv = await starte(name, { ...optionen, allowSummaries: false });
+    const srv = await starte(t, name, { ...optionen, allowSummaries: false });
     try {
       await beende(srv, name);
       const zustand = await srv.warteBis(t, async () => {
@@ -170,7 +175,7 @@ for (const [beschreibung, name, optionen] of OHNE_ZUSAMMENFASSUNG) {
 
 test("#8555 K2.3: scheitert beim Abschluss das Löschen des Transkripts, steht nach dem Neustart keine Zusammenfassung und das Transkript ist vollständig da", { timeout: ZEITGRENZE_MS }, async (t) => {
   const name = "abbruch";
-  const srv = await starte(name);
+  const srv = await starte(t, name);
   let neu = null;
   try {
     await srv.sql(LOESCHEN_GESPERRT_FUNKTION_SQL);
@@ -194,7 +199,7 @@ test("#8555 K2.3: scheitert beim Abschluss das Löschen des Transkripts, steht n
 
 test("#8555: ein zweites Ende desselben Anrufs nach einem Neustart meldet den gelungenen Anruf nicht als gescheitert und fasst ihn nicht neu zusammen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const name = "zweites_ende";
-  const srv = await starte(name);
+  const srv = await starte(t, name);
   let neu = null;
   try {
     await beende(srv, name);

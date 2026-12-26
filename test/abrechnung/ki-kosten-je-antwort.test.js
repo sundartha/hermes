@@ -8,6 +8,7 @@ import { after, test } from "node:test";
 import { makeJsonMessage, text, toolUse } from "../anthropic-sse-fixtures.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
 import {
   EL_OUTBOUND_BOOT_ENV,
@@ -226,7 +227,7 @@ async function warteLaeufe(t, srv, anzahl = LAEUFE_ZUR_SICHERHEIT) {
 const ANGENOMMEN_SETZEN = `UPDATE call SET answered_at = to_char((now() - interval '90 seconds') AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') WHERE id = $1`;
 
 const laufenderAnruf = (id) =>
-  seedCall({
+  mitGespraech(seedCall({
     id,
     direction: "outbound",
     twilioSid: `CA${id}`,
@@ -237,7 +238,7 @@ const laufenderAnruf = (id) =>
       { role: "agent", text: "Guten Tag, ich rufe wegen eines Termins an.", at: ALTES_DATUM },
       { role: "user", text: "Donnerstag um zehn Uhr passt gut, ich trage Sie ein.", at: ALTES_DATUM },
     ],
-  });
+  }));
 
 async function beendeAnruf(t, srv, id) {
   await srv.sql(ANGENOMMEN_SETZEN, [id]);
@@ -263,8 +264,11 @@ const ZUSAMMENFASSUNG_ENV = {
 test("ki-kosten: die Zusammenfassung steht als Antwort am Anruf, die Sicht summiert sie; scheitern Ablegen und Vermerk, holt der Prozess sie ohne neuen KI-Aufruf nach", { timeout: ZEITGRENZE_MS }, async (t) => {
   const normal = "call_kk_zusammenfassung";
   const gestoert = "call_kk_zusammenfassung_gestoert";
-  const seed = { ...seedState({ ...seedWithTelnyxNumber(), calls: [laufenderAnruf(normal), laufenderAnruf(gestoert)] }), settings: ZUSAMMENFASSUNGEN_ERLAUBT };
-  await mitDienst({ seed, env: ZUSAMMENFASSUNG_ENV }, async (srv) => {
+  const anrufe = [laufenderAnruf(normal), laufenderAnruf(gestoert)];
+  const gespraeche = await starteFertigeGespraeche(anrufe);
+  t.after(() => gespraeche.close());
+  const seed = { ...seedState({ ...seedWithTelnyxNumber(), calls: anrufe }), settings: ZUSAMMENFASSUNGEN_ERLAUBT };
+  await mitDienst({ seed, env: { ...ZUSAMMENFASSUNG_ENV, ...gespraeche.env } }, async (srv) => {
     await erwarteTabellen(srv);
     await legeKostenzeileAn(srv, normal);
 

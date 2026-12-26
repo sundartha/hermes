@@ -6,6 +6,7 @@ import vm from "node:vm";
 import { makeJsonMessage, text, toolUse } from "../anthropic-sse-fixtures.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { ausgelieferteWidgets, kartenSkript } from "../gemeinsam/hilfe-7235-widgets.js";
 import { ergebniszeileDerKarte } from "../helpers/anrufkarte-ergebniszeile.js";
 import { mcpPost, readToolResult, seedCall, seedState, toolCall, seedLaufenderAnruf } from "../helpers.js";
@@ -135,6 +136,7 @@ function uebersetzung(schluessel, sprache) {
 const textDerAnweisung = (system) => (Array.isArray(system) ? system.map((teil) => String(teil?.text ?? "")).join("\n") : String(system ?? ""));
 
 let modell;
+let gespraeche;
 let srv;
 let stand;
 const auswertungen = new Map();
@@ -171,13 +173,13 @@ function antworteWieModell({ body, res }) {
 }
 
 const abgeschlossen = ([name, fall]) =>
-  seedLaufenderAnruf({
+  mitGespraech(seedLaufenderAnruf({
     id: kennung(name),
     goal: marke(name),
     direction: "outbound",
     language: fall.language ?? ANRUFSPRACHE,
     transcript: fall.transcript.map((zeile) => ({ ...zeile, at: ANGENOMMEN_UM })),
-  });
+  }));
 
 before(async (t) => {
   modell = await starteAnbieterServer((anfrage) => antworteWieModell(anfrage));
@@ -218,8 +220,9 @@ before(async (t) => {
     failureReason: "no-answer",
     summary: null,
   });
+  gespraeche = await starteFertigeGespraeche(calls);
   srv = await starteHermesAufPglite({
-    env: { ANTHROPIC_BASE_URL: modell.url, ANTHROPIC_API_KEY: "test-7652-key", MCP_UI_ENABLED: "true" },
+    env: { ...gespraeche.env, ANTHROPIC_BASE_URL: modell.url, ANTHROPIC_API_KEY: "test-7652-key", MCP_UI_ENABLED: "true" },
     seed: seedState({
       tenants: [{ id: TENANT, status: "active", ownerName: "Jonas Beispiel" }],
       settings: { allowSummaries: true },
@@ -242,6 +245,7 @@ before(async (t) => {
 after(async () => {
   await srv?.stop();
   await modell?.close();
+  await gespraeche?.close();
 });
 
 const zusammenfassungVon = (name) => stand.calls.find((call) => call.id === kennung(name))?.summary ?? null;

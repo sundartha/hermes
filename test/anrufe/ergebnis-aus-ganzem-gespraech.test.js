@@ -54,7 +54,7 @@ for (const { fall, id, nachMs } of [
     await erwarteErgebnisAusGanzemGespraech(t, welt, { callId: id });
   });
 
-test("braucht ElevenLabs drei Minuten, bewertet auch der Lauf, der jede Minute fehlende Zusammenfassungen nachholt, das Gespräch nicht vorher", GRENZE, async (t) => {
+test("braucht ElevenLabs drei Minuten, bewertet auch der Lauf, der jede Minute Transkripte aufräumt, das Gespräch nicht vorher", GRENZE, async (t) => {
   const id = await aufgelegt(welt, "call_fertig_nach_3_min");
   await gefragtOhneErgebnis(t, welt, id);
   await welt.vergehen(3 * MINUTE_MS);

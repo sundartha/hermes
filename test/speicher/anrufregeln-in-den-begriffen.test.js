@@ -20,7 +20,6 @@ const BEGRIFFSDATEIEN = {
       "remainingMaxDurationMs",
       "classifyCallTime",
       "cappedEndedAtMs",
-      "carrierEndMsOf",
     ],
   },
   ausgehenderAnruf: {
@@ -36,7 +35,6 @@ const BEGRIFFSDATEIEN = {
 };
 
 const JETZT_MS = Date.parse("2026-12-01T10:00:00.000Z");
-const VOR_10_S = "2026-12-01T09:59:50.000Z";
 const VOR_30_S = "2026-12-01T09:59:30.000Z";
 const VOR_90_S = "2026-12-01T09:58:30.000Z";
 const VOR_120_S = "2026-12-01T09:58:00.000Z";
@@ -199,17 +197,6 @@ test("anrufregeln-in-den-begriffen: cappedEndedAtMs begrenzt auf Anfang plus Hö
     Date.parse(VOR_120_S) + 60_000,
   );
   assert.equal(cappedEndedAtMs({ maxDurationS: 60 }, JETZT_MS, STANDARD_HOECHSTDAUER_S), 0);
-});
-
-test("anrufregeln-in-den-begriffen: carrierEndMsOf ist nowMs ohne Nachlauf, sonst das frühere von beiden", async () => {
-  const { carrierEndMsOf } = await begriffe("anrufdauer");
-  assert.equal(carrierEndMsOf({}, JETZT_MS), JETZT_MS);
-  assert.equal(carrierEndMsOf({ elNachlaufStartedAt: null }, JETZT_MS), JETZT_MS);
-  assert.equal(carrierEndMsOf({ elNachlaufStartedAt: VOR_10_S }, JETZT_MS), Date.parse(VOR_10_S));
-  assert.equal(
-    carrierEndMsOf({ elNachlaufStartedAt: "2026-12-01T10:00:05.000Z" }, JETZT_MS),
-    JETZT_MS,
-  );
 });
 
 test("anrufregeln-in-den-begriffen: openingLineHash ist der SHA-256-Hex-Wert der Zeile in UTF-8", async () => {

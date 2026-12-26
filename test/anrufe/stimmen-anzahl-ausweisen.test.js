@@ -82,7 +82,6 @@ function anrufDerRichtung(richtung) {
     elBoundAt: jetzt,
     ...(eingehend ? {} : { bridgedAt: jetzt }),
     fristAbfrageAt: jetzt,
-    ...(eingehend ? { elNachlaufStartedAt: jetzt } : {}),
   });
 }
 

@@ -31,7 +31,7 @@ const EINDEUTIGE_ANRUFWERTE = {
   webhookAnchors: [{ schluessel: "anker-eindeutig-53" }], fromActualE164: "+4915100000054",
   fromSource: "absender-quelle-eindeutig-55",
   elDetectorCounts: { schluessel: 57 }, elBoundAt: "2026-03-01T08:20:07.000Z",
-  elFallbackAt: "2026-03-01T08:20:08.000Z", elNachlaufStartedAt: "2026-03-01T08:20:09.000Z",
+  elFallbackAt: "2026-03-01T08:20:08.000Z",
   bridgedAt: "2026-03-01T08:20:11.000Z", elCallControlId: "el-bein-eindeutig-60",
   instanz: "instanz-eindeutig-61",
   noSpeechStreak: 6201, consultPolledAtMs: 1760000000063,

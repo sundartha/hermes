@@ -77,7 +77,6 @@ function anrufDerRichtung(richtung, vorspannGespielt) {
     elevenlabsConversationId: CONVERSATION_DONE_WITH_ANALYSIS.conversation_id,
     elBoundAt: jetzt,
     fristAbfrageAt: jetzt,
-    ...(eingehend ? { elNachlaufStartedAt: jetzt } : {}),
     ...(vorspannGespielt ? { bridgedAt: jetzt } : {}),
   });
 }

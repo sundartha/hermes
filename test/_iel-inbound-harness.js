@@ -47,11 +47,10 @@ export function seedWartenderElCall(state, { answeredVorS, jetztMs = Date.now() 
   return call;
 }
 
-export function seedInboundElCall(state, { answeredVorS, nachlaufVorS = null }) {
+export function seedInboundElCall(state, { answeredVorS }) {
   const jetztMs = Date.now();
   const call = seedWartenderElCall(state, { answeredVorS, jetztMs });
   ops.bindInboundElConversation(state, call.id, { conversationId: CONV_ID, nowIso: new Date().toISOString() });
-  if (nachlaufVorS !== null) ops.markInboundElNachlaufStarted(state, call.id, isoVor(nachlaufVorS, jetztMs));
   return call;
 }
 
@@ -124,7 +123,6 @@ export function baueStore(state, beobachtung) {
   return {
     ...storeOpsFacade(state),
     setCallEndedAt: (id, status, iso) => ops.setCallEndedAt(state, id, status, iso).call,
-    markInboundElNachlaufStarted: (id, iso) => ops.markInboundElNachlaufStarted(state, id, iso),
     markAnswered: (id) => ops.markAnswered(state, id),
     recordElDetectorCounts: (id) => beobachtung.detektorZaehlungen.push(id),
     purgeTranscript: (id) => {
@@ -167,7 +165,7 @@ function mitFristenlauf(echt, store) {
 }
 
 export function baueHarness(state) {
-  const beobachtung = { gebucht: [], zusammenfassungen: [], detektorZaehlungen: [], traegerAuflegen: [], ereignisse: new EventEmitter() };
+  const beobachtung = { gebucht: [], detektorZaehlungen: [], traegerAuflegen: [], ereignisse: new EventEmitter() };
   const store = baueStore(state, beobachtung);
   const callFinish = makeCallFinish({
     store,
@@ -180,11 +178,7 @@ export function baueHarness(state) {
       reconcileVoiceBudget: () => {},
     },
     messaging: () => ({ sendSms: async () => {} }),
-    summarizeCall: async (call) => {
-      beobachtung.zusammenfassungen.push({ summary: call.summary, rollen: call.transcript.map((zeile) => zeile.role) });
-      beobachtung.ereignisse.emit(EREIGNIS_AENDERUNG);
-      return null;
-    },
+    summarizeCall: async () => null,
     planSummarySms: () => ({ send: false }),
     audit: () => {},
   });

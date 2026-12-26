@@ -1,16 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { postTelnyxIncoming, postElRueckfall, seedCall } from "../helpers.js";
+import { postTelnyxIncoming, postElRueckfall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { kontingentSaat } from "./kontingent-saat.js";
 import { gesprocheneSaetze, inhaberVon } from "../helpers/gesprochene-saetze.js";
-import { makeCallFinish } from "../../src/anrufe/eingang.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
 
 const DID_A = "+4915100000101";
 const DID_B = "+12025550101";
-const AT = "2026-01-01T00:00:00Z";
 const EINSTELLUNGSSPRACHE_B = "fr";
 
 const KUNDEN_AKTIV = [{ text: "UPDATE tenant SET abo_zustand = 'aktiv' WHERE id = ANY($1)", werte: [["t_a_de", "t_b_en"]] }];
@@ -71,81 +69,4 @@ test("Inbound-Greeting - Tenant A (Einstellung de) und Tenant B (Einstellung fr)
   } finally {
     await srv.stop();
   }
-});
-
-function makeFakeStore(notifyCapture) {
-  return {
-    withStoreLock: (fn) => fn(),
-    releaseOutboundReserve: async () => {},
-    addNotification: (title, body, callId) => notifyCapture.push({ title, body, callId }),
-    purgeTranscript: () => {},
-    tenantContext: () => ({ settings: { agentName: "Hermes" } }),
-    recordUsageEventBestaetigt: async () => {},
-    markSummarySmsSent: () => {},
-    markBilled: () => {},
-    markInboxEntry: () => {},
-  };
-}
-
-function makeHarness({ summarizeCall, smsCapture, notifyCapture }) {
-  const config = { billing: { paymentEnabled: false, smsCostCents: 0 }, privacy: {} };
-  const store = makeFakeStore(notifyCapture);
-  return makeCallFinish({
-    store,
-    config,
-    metering: { recordVoiceMinuteMeter: () => {}, reconcileVoiceBudget: () => {} },
-    messaging: () => ({
-      sendSms: async ({ body }) => {
-        smsCapture.push(body);
-      },
-    }),
-    summarizeCall,
-    planSummarySms: () => ({
-      send: true,
-      to: "+10000000000",
-      smsFrom: { e164: "+10000000001" },
-      reason: null,
-    }),
-    audit: () => {},
-  });
-}
-
-test("Zusammenfassung - Tenant B (EN) traegt kein 'Anruf' in der Benachrichtigung (ex E2E-02)", async () => {
-  const smsA = [];
-  const smsB = [];
-  const notifyA = [];
-  const notifyB = [];
-  const callA = seedCall({
-    id: "call_a",
-    tenantId: "t_a_de",
-    language: "de",
-    direction: "outbound",
-    status: "completed",
-    to: "+4915100000199",
-    transcript: [{ role: "caller", text: "Hallo", at: AT }],
-  });
-  const callB = seedCall({
-    id: "call_b",
-    tenantId: "t_b_en",
-    language: "en",
-    direction: "outbound",
-    status: "completed",
-    to: "+12025550199",
-    transcript: [{ role: "caller", text: "Hi", at: AT }],
-  });
-  const finishA = makeHarness({ summarizeCall: async () => ({ summary: "Zusammenfassung", actionItems: [] }), smsCapture: smsA, notifyCapture: notifyA });
-  const finishB = makeHarness({ summarizeCall: async () => ({ summary: "Call summary", actionItems: [] }), smsCapture: smsB, notifyCapture: notifyB });
-
-  await Promise.all([finishA.finishCall(callA), finishB.finishCall(callB)]);
-
-  assert.equal(smsA.length, 0);
-  assert.equal(smsB.length, 0);
-  assert.equal(notifyA.length, 1);
-  assert.equal(notifyB.length, 1);
-  assert.match(notifyA[0].body, /Anruf/, "Tenant A (DE) darf weiterhin 'Anruf' tragen");
-  assert.doesNotMatch(
-    notifyB[0].body,
-    /Anruf/,
-    `SOLL: Tenant B (language=en) darf kein 'Anruf' in der Benachrichtigung tragen (war "${notifyB[0].body}")`,
-  );
 });
