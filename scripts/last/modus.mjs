@@ -1,3 +1,4 @@
+import { appendFileSync } from "node:fs";
 import { env } from "node:process";
 import { pathToFileURL } from "node:url";
 
@@ -6,13 +7,14 @@ import { statusBeobachter } from "../../tools/deploy-weg/deploy.mjs";
 import { renderKonto, renderZugang } from "../../tools/deploy-weg/netz.mjs";
 import { abwarten, ECHTE_UHR, STAGING_TAKTE, wiederholenBisFrist } from "../../tools/deploy-weg/takt.mjs";
 import { LASTMODUS_ARTEN } from "./arten.mjs";
+import { beendeMitErgebnis } from "./ergebnis-datei.mjs";
 import { abweichendeWerte, lastmodusAmDienst, normalmodusAmDienst } from "./soll.mjs";
 import { beauftrage, bringeErsatzAufStand, DIENST_STAGING, leseInstanz, leseVorabKontext, leseZugaenge, ZUGAENGE } from "./vorab.mjs";
 import { antwortText, laufendeInstanzen, leseRenderDienst, leseRenderZugang, pruefeAutoDeployAus, renderNichtLesbar } from "./wechsel.mjs";
 import { abbruch, pruefeUmstellZiel, STAGING_ADRESSE, STAGING_DIENST, STAGING_GRUPPEN } from "./ziel.mjs";
 
 const ARGUMENTE_AB = 2;
-const EXIT_ROT = 1;
+const EXIT_GRUEN = 0;
 const HTTP_OK = 200;
 const HTTP_ERFOLG_BIS = 300;
 const HTTP_UNBEKANNT = 404;
@@ -195,11 +197,14 @@ export async function stelleModusHer({
 async function main(argumente) {
   if (argumente.length !== 1) abbruch("aufruf_unbekannt", AUFRUF);
   await stelleModusHer({ modus: argumente[0], art: env.ART, umgebung: env });
+  return EXIT_GRUEN;
+}
+
+function nenneAufDerSeite(fehler) {
+  if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${fehler.message}\n`);
+  throw fehler;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  main(process.argv.slice(ARGUMENTE_AB)).catch((fehler) => {
-    console.error(fehler.message);
-    process.exit(EXIT_ROT);
-  });
+  await beendeMitErgebnis(() => main(process.argv.slice(ARGUMENTE_AB)).catch(nenneAufDerSeite));
 }
