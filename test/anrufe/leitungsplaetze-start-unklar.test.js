@@ -11,6 +11,7 @@ import { starteAttrappe } from "./attrappen-server.js";
 
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
+const FREI_SPAETESTENS_MS = 20_000;
 const WAHL_PFAD = "/v2/calls";
 const TTS_PFAD = "/v1/text-to-speech/";
 const ANRUFE_PRO_KUNDE = 2;
@@ -98,11 +99,11 @@ const WEGE = [
 ];
 
 const FAELLE = [
-  { name: "HTTP 500", scheitertMit: 500, antwort: 502, frei: false, grund: "result-unknown:start-500" },
-  { name: "Verbindung ohne Antwort abgebrochen", scheitertMit: null, antwort: 500, frei: false, grund: "result-unknown:start-no-status" },
-  { name: "HTTP 400", scheitertMit: 400, antwort: 502, frei: true, grund: "not-placed:start-400" },
-  { name: "HTTP 422", scheitertMit: 422, antwort: 502, frei: true, grund: "not-placed:start-422" },
-  { name: "HTTP 429", scheitertMit: 429, antwort: 502, frei: true, grund: "at-capacity:start-429" },
+  { name: "HTTP 500", scheitertMit: 500, antwort: 502, grund: "result-unknown:start-500" },
+  { name: "Verbindung ohne Antwort abgebrochen", scheitertMit: null, antwort: 500, grund: "result-unknown:start-no-status" },
+  { name: "HTTP 400", scheitertMit: 400, antwort: 502, grund: "not-placed:start-400" },
+  { name: "HTTP 422", scheitertMit: 422, antwort: 502, grund: "not-placed:start-422" },
+  { name: "HTTP 429", scheitertMit: 429, antwort: 502, grund: "at-capacity:start-429" },
 ];
 
 async function belegePlaetze(srv, anzahl) {
@@ -112,7 +113,7 @@ async function belegePlaetze(srv, anzahl) {
 
 for (const weg of WEGE)
   for (const fall of FAELLE) {
-    test(`${weg.name}-Startfehler ${fall.name}: Platz ${fall.frei ? "sofort frei" : "bleibt belegt"}, Kundenantwort ${fall.antwort}, Grund ${fall.grund}`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    test(`${weg.name}-Startfehler ${fall.name}: Platz sofort frei, Kundenantwort ${fall.antwort}, Grund ${fall.grund}`, { timeout: ZEITGRENZE_MS }, async (t) => {
       const anbieter = await starteAnbieter({
         startPfad: weg.startPfad,
         startNummerMitFehler: weg.belegt + 1,
@@ -135,8 +136,8 @@ for (const weg of WEGE)
         assert.equal(folgeAnruf.body.status, "dialing");
         const folgeCallId = folgeAnruf.body.callId;
         const gewaehlt = (zustand) => Boolean(zustand.calls.find((call) => call.id === folgeCallId).callControlId);
-        if (fall.frei) await srv.warteBis(t, async () => gewaehlt(await srv.leseSpeicher()));
-        else assert.equal(gewaehlt(await srv.leseSpeicher()), false, "der Platz bleibt belegt: der Folgeanruf wartet ohne Wahl");
+        const bisGewaehlt = srv.warteBis({ signal: AbortSignal.timeout(FREI_SPAETESTENS_MS) }, async () => gewaehlt(await srv.leseSpeicher()));
+        assert.ok(await bisGewaehlt.then(() => true, () => false), "kein Anruf laeuft und kein Auflegen ist offen: der Folgeanruf wird sofort gewaehlt");
       } finally {
         await srv.stop();
         await anbieter.close();

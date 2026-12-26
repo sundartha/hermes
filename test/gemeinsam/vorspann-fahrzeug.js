@@ -77,7 +77,7 @@ const angenommeneAnrufzeile = (srv, callId, testSignal) => {
   return warteAuf(() => `Annahme des Anrufs ${callId}`, bisAngenommen, testSignal);
 };
 
-async function meldeEreignis(srv, callId, { typ, bein, status }) {
+export async function meldeEreignis(srv, callId, { typ, bein, status }) {
   const { abrufMitFrist } = await import("./antwortfrist.mjs");
   const ereignis = { data: { id: `evt-fahrzeug-${(ereignisZaehler += 1)}`, event_type: typ, payload: { call_control_id: bein, ...(status && { status }) } } };
   const antwort = await abrufMitFrist(`${srv.localUrl}/voice/vorspann?callId=${callId}`, {

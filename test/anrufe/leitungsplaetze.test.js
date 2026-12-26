@@ -181,12 +181,13 @@ async function ersterAnrufNach4(t, srv) {
   return zustand.calls[0].id;
 }
 
-test("S22: ein vom Anbieter gemeldetes Ende des Angerufenen-Beins gibt den Platz eines ElevenLabs-Anrufs frei", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("S22: das vom Anbieter gemeldete Ende beider Leitungen gibt den Platz eines ElevenLabs-Anrufs frei", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitElWeg(4, async ({ srv, anbieter }) => {
     await startePlaetze(srv, [2, 1, 1]);
     const callId = await ersterAnrufNach4(t, srv);
     await initInhaltAufPglite(srv, { callId, agentId: EL_WEG.ELEVENLABS_AGENT_ID });
     await beinLegtAuf(srv, callId);
+    await beinLegtAuf(srv, callId, { vomElBein: true });
     await srv.warteBis(t, standWenn(srv, (s) => Boolean(s.calls.find((call) => call.id === callId).billedAt)));
     const startsVorher = anbieter.starts().length;
     const neu = await rufeAn(srv, 3, zielVon(900));
@@ -196,7 +197,7 @@ test("S22: ein vom Anbieter gemeldetes Ende des Angerufenen-Beins gibt den Platz
   });
 });
 
-test("Ende: ein ElevenLabs-Anruf mit gestarteter Sitzung bleibt auch nach einem gemeldeten failed belegt", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Ende: ein ElevenLabs-Anruf mit gestarteter Sitzung bleibt nach dem gemeldeten Ende der ElevenLabs-Leitung belegt, bis auch die Leitung des Angerufenen weg ist", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitElWeg(4, async ({ srv, anbieter }) => {
     await startePlaetze(srv, [2, 1, 1]);
     const callId = await ersterAnrufNach4(t, srv);
@@ -210,6 +211,9 @@ test("Ende: ein ElevenLabs-Anruf mit gestarteter Sitzung bleibt auch nach einem 
     assert.equal(anbieter.starts().length, startsVorher, "der Platz ist belegt: es wird nicht gewaehlt");
     const stand = await srv.leseSpeicher();
     assert.equal(stand.calls.find((call) => call.id === wartend.body.callId).callControlId, null);
+    await beinLegtAuf(srv, callId);
+    await srv.warteBis(t, standWenn(srv, (s) => Boolean(s.calls.find((call) => call.id === wartend.body.callId).callControlId)));
+    assert.equal(anbieter.starts().length, startsVorher + 1, "sind beide Leitungen weg, wird der Wartende gewaehlt");
   });
 });
 
@@ -242,20 +246,10 @@ test("Ende: scheitert der ElevenLabs-Start, bevor eine Sitzung entstand, ist der
   }
 });
 
-const SEKUNDE_MS = 1000;
 const TELNYX_KANAELE = 100;
 const TELNYX_RESERVE = 10;
 const EL_PLAETZE = 6;
 const EL_RESERVE = 2;
-const PUFFER_S = 120;
-const EL_ABLAUF_S = 600;
-const START_MS = 1_000_000;
-
-function plaetzeMitUhr() {
-  const uhr = { jetztMs: START_MS };
-  const plaetze = speicher.makeLeitungsplaetze({ jetztMs: () => uhr.jetztMs });
-  return { plaetze, uhr };
-}
 
 const belege = (plaetze, nummern, { weg, maxDauerS = 300 }) =>
   Promise.all(
@@ -265,7 +259,7 @@ const belege = (plaetze, nummern, { weg, maxDauerS = 300 }) =>
 const spanne = (anzahl) => Array.from({ length: anzahl }, (_, index) => index);
 
 test("Entscheidung: Telnyx-Ausgang bleibt um die Reserve unter den Kanaelen, beide Seiten der Grenze", async () => {
-  const { plaetze } = plaetzeMitUhr();
+  const plaetze = speicher.makeLeitungsplaetze();
   const grenze = TELNYX_KANAELE - TELNYX_RESERVE;
   const bis = await belege(plaetze, spanne(grenze), { weg: "telnyx" });
   assert.deepEqual(new Set(bis.map((r) => r.entscheidung)), new Set(["frei"]));
@@ -274,44 +268,25 @@ test("Entscheidung: Telnyx-Ausgang bleibt um die Reserve unter den Kanaelen, bei
 });
 
 test("Entscheidung: ElevenLabs-Ausgang bleibt um die Reserve unter den Plaetzen und braucht zusaetzlich einen Telnyx-Kanal", async () => {
-  const { plaetze } = plaetzeMitUhr();
+  const plaetze = speicher.makeLeitungsplaetze();
   const grenze = EL_PLAETZE - EL_RESERVE;
   const bis = await belege(plaetze, spanne(grenze), { weg: "elevenlabs" });
   assert.deepEqual(new Set(bis.map((r) => r.entscheidung)), new Set(["frei"]));
   assert.equal((await belege(plaetze, [99], { weg: "elevenlabs" }))[0].entscheidung, "anbieter_voll");
 
-  const { plaetze: telnyxVoll } = plaetzeMitUhr();
+  const telnyxVoll = speicher.makeLeitungsplaetze();
   await belege(telnyxVoll, spanne(TELNYX_KANAELE - TELNYX_RESERVE), { weg: "telnyx" });
   assert.equal((await belege(telnyxVoll, [1], { weg: "elevenlabs" }))[0].entscheidung, "anbieter_voll");
 });
 
 test("Entscheidung: ein abgelehnter Versuch belegt nichts, Freigeben macht den Platz wieder frei und ist idempotent", async () => {
-  const { plaetze } = plaetzeMitUhr();
+  const plaetze = speicher.makeLeitungsplaetze();
   await belege(plaetze, spanne(EL_PLAETZE - EL_RESERVE), { weg: "elevenlabs" });
   await belege(plaetze, [99], { weg: "elevenlabs" });
   plaetze.freigeben("call_elevenlabs_0");
   plaetze.freigeben("call_elevenlabs_0");
   assert.equal((await belege(plaetze, [50], { weg: "elevenlabs" }))[0].entscheidung, "frei");
   assert.equal((await belege(plaetze, [51], { weg: "elevenlabs" }))[0].entscheidung, "anbieter_voll");
-});
-
-test("Entscheidung: Telnyx-Platz laeuft nach Hoechstdauer plus Puffer ab, nicht vorher", async () => {
-  const { plaetze, uhr } = plaetzeMitUhr();
-  const maxDauerS = 300;
-  await belege(plaetze, spanne(TELNYX_KANAELE - TELNYX_RESERVE), { weg: "telnyx", maxDauerS });
-  uhr.jetztMs = START_MS + (maxDauerS + PUFFER_S) * SEKUNDE_MS - 1;
-  assert.equal((await belege(plaetze, [1000], { weg: "telnyx" }))[0].entscheidung, "anbieter_voll");
-  uhr.jetztMs = START_MS + (maxDauerS + PUFFER_S) * SEKUNDE_MS;
-  assert.equal((await belege(plaetze, [1001], { weg: "telnyx" }))[0].entscheidung, "frei");
-});
-
-test("Entscheidung: ElevenLabs-Platz laeuft immer nach 600 s plus Puffer ab, auch bei kurzer Hoechstdauer", async () => {
-  const { plaetze, uhr } = plaetzeMitUhr();
-  await belege(plaetze, spanne(EL_PLAETZE - EL_RESERVE), { weg: "elevenlabs", maxDauerS: 60 });
-  uhr.jetztMs = START_MS + (EL_ABLAUF_S + PUFFER_S) * SEKUNDE_MS - 1;
-  assert.equal((await belege(plaetze, [1000], { weg: "elevenlabs" }))[0].entscheidung, "anbieter_voll");
-  uhr.jetztMs = START_MS + (EL_ABLAUF_S + PUFFER_S) * SEKUNDE_MS;
-  assert.equal((await belege(plaetze, [1001], { weg: "elevenlabs" }))[0].entscheidung, "frei");
 });
 
 const GATEWAY_ABLEHNUNG = "Hermes is at capacity right now. No call was placed. Please try again in a few minutes.";

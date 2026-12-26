@@ -4,13 +4,11 @@ import { fehlerText } from "../utils/fehler-text.ts";
 import { HTTP_TOO_MANY_REQUESTS } from "../utils/http.ts";
 import { MS_PER_MINUTE } from "../utils/timer.ts";
 import { jetztDatum, jetztMs } from "../utils/zeitquelle.ts";
-import type { Leitungsende, LeitungAuflegen } from "./leitung-auflegen.ts";
+import type { Leitungsende, Leitungsstand, LeitungAuflegen } from "./leitung-auflegen.ts";
 
 const LOG_TAG = "[leitung-nachfrage]";
 const LIMIT = 20;
 const SCHONFRIST_MS = MS_PER_MINUTE;
-
-export type Leitungsstand = { stand: "lebt" } | { stand: "beendet"; endeUm: string; status?: string } | { stand: "unbekannt"; status?: string };
 
 interface Anruf {
   id: string;

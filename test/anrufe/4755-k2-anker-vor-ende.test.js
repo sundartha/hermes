@@ -1,4 +1,3 @@
-import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -20,15 +19,7 @@ test("4755 K2: meldet ElevenLabs Dauer 0, behaelt der beendete Anruf den Zeitpun
   const state = leererZustand();
   const call = seedAusgehenderElCall(state, { answeredVorS: ALTER_S, mitGespraech: true });
   const abgehobenUm = call.answeredAt;
-  const freigegeben = [];
-  const freigaben = new EventEmitter();
-  const { el, store } = baueHarness(state);
-  store.leitungsplaetze = {
-    freigeben: (id) => {
-      freigegeben.push(id);
-      freigaben.emit("aenderung", "freigabe");
-    },
-  };
+  const { el, store, gebucht, ereignisse } = baueHarness(state);
   const ankerBeimEnde = [];
   for (const schreiber of ["endCallRecord", "setCallEndedAt"]) {
     const original = store[schreiber];
@@ -43,7 +34,7 @@ test("4755 K2: meldet ElevenLabs Dauer 0, behaelt der beendete Anruf den Zeitpun
     async () => ({ ok: true, status: HTTP_OK, json: async () => GESPRAECH_OHNE_ANNAHME }),
     async () => {
       await el.abfrageDurchLauf(call.id);
-      await warteBis(t, { quellen: [freigaben] }, () => freigegeben.length > 0);
+      await warteBis(t, { quellen: [ereignisse] }, () => gebucht.length > 0);
     },
   );
 
@@ -59,15 +50,7 @@ test("4755 K2: meldet ElevenLabs fuer ein Gespraech 3 s Dauer, bleibt answeredAt
   const state = leererZustand();
   const call = seedAusgehenderElCall(state, { answeredVorS: ALTER_S, mitGespraech: true });
   const abgehobenUm = call.answeredAt;
-  const freigegeben = [];
-  const freigaben = new EventEmitter();
-  const { el, store } = baueHarness(state);
-  store.leitungsplaetze = {
-    freigeben: (id) => {
-      freigegeben.push(id);
-      freigaben.emit("aenderung", "freigabe");
-    },
-  };
+  const { el, gebucht, ereignisse } = baueHarness(state);
 
   await withFetch(
     async () => ({
@@ -77,7 +60,7 @@ test("4755 K2: meldet ElevenLabs fuer ein Gespraech 3 s Dauer, bleibt answeredAt
     }),
     async () => {
       await el.abfrageDurchLauf(call.id);
-      await warteBis(t, { quellen: [freigaben] }, () => freigegeben.length > 0);
+      await warteBis(t, { quellen: [ereignisse] }, () => gebucht.length > 0);
     },
   );
 

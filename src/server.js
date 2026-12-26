@@ -134,10 +134,6 @@ const priceDriftWatch = makePriceDriftWatch({
   meldeVollBefund,
 });
 
-const gebeFrei = async (call) => {
-  store.leitungsplaetze?.freigeben(call.id);
-};
-
 const beendeOhneAufErgebnisZuWarten = (call, ende) =>
   new Promise((gespeichert, gescheitert) => {
     let abschluss = abschlussKern.settleBilling;
@@ -161,7 +157,7 @@ const beendeOhneAufErgebnisZuWarten = (call, ende) =>
     ).catch(gescheitert);
   });
 
-const nachholliste = makeNachholliste({ store, abrechnen: (call) => abschlussKern.settleBilling(call), beende: beendeOhneAufErgebnisZuWarten, nachAbschluss: gebeFrei });
+const nachholliste = makeNachholliste({ store, abrechnen: (call) => abschlussKern.settleBilling(call), beende: beendeOhneAufErgebnisZuWarten });
 
 const abschlussKern = makeCallFinish({
   store,
@@ -173,7 +169,6 @@ const abschlussKern = makeCallFinish({
   mailer,
   qualifiesAsInboxEntry,
   metrics,
-  leitungsplaetze: store.leitungsplaetze,
   nachholliste,
 });
 

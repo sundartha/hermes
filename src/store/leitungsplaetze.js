@@ -30,11 +30,6 @@ export const BEDARF = Object.freeze({
   [ANBIETER.TELNYX]: [ANBIETER.TELNYX],
   [ANBIETER.ELEVENLABS]: [ANBIETER.ELEVENLABS, ANBIETER.TELNYX],
 });
-const ABLAUF_PUFFER_S = 120;
-const ELEVENLABS_ABLAUF_S = 600;
-
-export const ablaufSekunden = (weg, maxDauerS) =>
-  (weg === ANBIETER.ELEVENLABS ? ELEVENLABS_ABLAUF_S : maxDauerS) + ABLAUF_PUFFER_S;
 
 export function entscheideAus(aktuell, { tenantId, weg, hoechstzahlKunde = Infinity }, { kapazitaet, reserve }) {
   const laufendeAnrufe = new Set(
@@ -85,21 +80,19 @@ export function makeLeitungsplaetze({ jetztMs = zeitquelleMs } = {}) {
     return entscheide(anfrage, grenzen);
   }
 
-  async function belegenAusgehend({ callId, tenantId, weg, maxDauerS, hoechstzahlKunde }) {
+  async function belegenAusgehend({ callId, tenantId, weg, hoechstzahlKunde }) {
     const grenzen = await ladeGrenzen();
     const entscheidung = entscheide({ tenantId, weg, hoechstzahlKunde }, grenzen);
     if (entscheidung !== LEITUNGSPLATZ_ENTSCHEIDUNG.FREI) return { entscheidung };
     zeilen.delete(`${callId}|${WARTE_ANBIETER}`);
-    const ablaufMs = jetztMs() + ablaufSekunden(weg, maxDauerS) * MS_PER_SECOND;
     for (const anbieter of BEDARF[weg])
-      zeilen.set(`${callId}|${anbieter}`, { anbieter, callId, tenantId, ablaufMs, richtung: RICHTUNG.AUSGEHEND });
+      zeilen.set(`${callId}|${anbieter}`, { anbieter, callId, tenantId, ablaufMs: Infinity, richtung: RICHTUNG.AUSGEHEND });
     return { entscheidung };
   }
 
-  async function belegenEingehend({ callId, tenantId, weg, maxDauerS }) {
-    const ablaufMs = jetztMs() + ablaufSekunden(weg, maxDauerS) * MS_PER_SECOND;
+  async function belegenEingehend({ callId, tenantId, weg }) {
     for (const anbieter of BEDARF[weg])
-      zeilen.set(`${callId}|${anbieter}`, { anbieter, callId, tenantId, ablaufMs, richtung: RICHTUNG.EINGEHEND });
+      zeilen.set(`${callId}|${anbieter}`, { anbieter, callId, tenantId, ablaufMs: Infinity, richtung: RICHTUNG.EINGEHEND });
   }
 
   function freigeben(callId) {

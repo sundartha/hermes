@@ -5,6 +5,7 @@ import { config } from "../../src/config.ts";
 import { leitungsplaetze, makeLeitungsplaetze, oeffneSpeicher } from "../../src/store.js";
 import { mitVerbindung } from ".././gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from ".././gemeinsam/test-rolle.js";
+import { legeLaufendenAnrufAn } from "../anrufe/laufender-anruf.js";
 import { startEmpfaenger, warteAufExport } from ".././gemeinsam/otlp-empfaenger.js";
 import { pgSpeicherKonfiguration } from ".././gemeinsam/pg-start-umgebung.js";
 
@@ -91,6 +92,7 @@ test("K4-H2-1: belegte Plätze und Kapazität je Anbieter stehen aus der Datenba
   if (!umgebung) return;
   const { plaetze, sql } = umgebung;
   await pruefeBelegung(t, plaetze.belegung, { telnyx: 0, elevenlabs: 0 });
+  for (const nummer of [1, 2, 3]) await legeLaufendenAnrufAn(sql, anruf(nummer, "telnyx"));
   await gefuellt(plaetze);
   await pruefeBelegung(t, plaetze.belegung, { telnyx: 3, elevenlabs: 1 });
   assert.deepEqual(await plaetze.belegung(), [
@@ -102,13 +104,13 @@ test("K4-H2-1: belegte Plätze und Kapazität je Anbieter stehen aus der Datenba
   await pruefeBelegung(t, plaetze.belegung, { telnyx: 1, elevenlabs: 1 });
 });
 
-test("K4-H2-4: der Speicher-Adapter meldet dieselben Werte, abgelaufene Plätze zählen nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("K4-H2-4: der Speicher-Adapter meldet dieselben Werte, auch nach mehr als 12 Minuten", { timeout: ZEITGRENZE_MS }, async (t) => {
   let jetztMs = 0;
   const plaetze = makeLeitungsplaetze({ jetztMs: () => jetztMs });
   await gefuellt(plaetze);
   await pruefeBelegung(t, plaetze.belegung, { telnyx: 3, elevenlabs: 1 });
   jetztMs += (ABLAUF_S + 120 + 1) * SEKUNDE_MS;
-  await pruefeBelegung(t, plaetze.belegung, { telnyx: 0, elevenlabs: 0 });
+  await pruefeBelegung(t, plaetze.belegung, { telnyx: 3, elevenlabs: 1 });
 });
 
 test("K4-H2-5: fällt die Datenbank aus, wird geloggt und geschluckt, die übrigen Messwerte kommen weiter", { timeout: ZEITGRENZE_MS }, async (t) => {

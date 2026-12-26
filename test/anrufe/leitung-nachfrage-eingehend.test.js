@@ -18,6 +18,8 @@ const START = { timeout: 120_000 };
 const GRENZE = { timeout: 60_000 };
 const SPAETESTENS_MS = 10_000;
 const TAKT_MS = 50;
+const ERNEUT_MS = 300;
+const DREI_WIEDERHOLUNGEN_MS = 7 * ERNEUT_MS + 1_000;
 const HTTP_OK = 200;
 const MS_JE_SEKUNDE = 1_000;
 const NACHFRAGE_ABSTAND_S = 61;
@@ -86,6 +88,7 @@ before(async () => {
       ...nachfrageUmgebung({ attrappe: umgebung.attrappe, signer: umgebung.signer, kennung: "9011_eingehend", taktMs: TAKT_MS }),
       ANTHROPIC_BASE_URL: umgebung.modell.url,
       ELEVENLABS_RESULT_POLL_MS: String(ERGEBNIS_ABSTAND_S * MS_JE_SEKUNDE),
+      AUFLEGEN_ERNEUT_MS: String(ERNEUT_MS),
     },
     seed: seedState({
       tenants: [{ id: BETREIBER, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }],
@@ -417,6 +420,19 @@ for (const [antwort, wie] of LEITUNG_WEG_OHNE_ZEITPUNKT) {
     assert.deepEqual(await anrufende(id), ende, "die Antwort auf das Auflegen aendert das Ende nicht mehr");
   });
 }
+
+function verstrichen(ms) {
+  const signal = AbortSignal.timeout(ms);
+  return new Promise((weiter) => signal.addEventListener("abort", weiter, { once: true }));
+}
+
+test("9012 Nachfrage eingehend: meldet Telnyx die Leitung als completed ohne Endezeit und nimmt das Auflegen danach nur mit 200 an, geht kein zweiter Auflegebefehl hinaus", GRENZE, async () => {
+  const id = await eingehenderAnruf({ abgehobenVor: 90, antwort: texmlStatus("completed") });
+  await beendet(id);
+  await spaetestens(() => umgebung.attrappe.aufgelegt(sidVon(id)) >= 1);
+  await verstrichen(DREI_WIEDERHOLUNGEN_MS);
+  assert.equal(umgebung.attrappe.aufgelegt(sidVon(id)), 1, "die Leitung ist laut Telnyx beendet, Hermes darf sie nicht endlos weiter auflegen und als belegt zaehlen");
+});
 
 test("9011 Nachfrage eingehend K7: kennt Telnyx die Leitung eines verbundenen Anrufs nicht mehr, endet er mit der letzten Nachfrage, bei der sie lebte, und zeigt das Ergebnis des Gespraechs", GRENZE, async () => {
   const id = await verbundenerAnrufMitErgebnis({ abgehobenVor: 90, antwort: LAEUFT });

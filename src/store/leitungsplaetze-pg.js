@@ -5,7 +5,6 @@ import {
   RICHTUNG,
   WARTE_ABLAUF_S,
   WARTE_ANBIETER,
-  ablaufSekunden,
   belegungAus,
   entscheideAus,
   entscheideWartendeAus,
@@ -20,18 +19,27 @@ const ZEILEN_SQL = `SELECT anbieter, call_id AS "callId", tenant_id AS "tenantId
 const AKTUELLE_ZEILEN_SQL = `${ZEILEN_SQL} WHERE ablauf_um > now()`;
 const BELEGEN_SQL = `
   INSERT INTO leitungsplatz (call_id, anbieter, tenant_id, ablauf_um, richtung)
-  SELECT $1, anbieter, $2, now() + make_interval(secs => $4), $5 FROM unnest($3::text[]) AS anbieter`;
+  SELECT $1, anbieter, $2, COALESCE(now() + make_interval(secs => $4), 'infinity'), $5 FROM unnest($3::text[]) AS anbieter`;
+const BELEGEN_EINGEHEND_SQL = `${BELEGEN_SQL} ON CONFLICT DO NOTHING`;
+const OHNE_ABLAUF = null;
+const LAUFENDEN_ANRUF_HALTEN_SQL = `SELECT 1 FROM anruf_frist WHERE call_id = $1 AND art = 'beginn' FOR KEY SHARE`;
 const BELEGTE_ANRUFE_SQL = `SELECT DISTINCT call_id AS "callId" FROM leitungsplatz WHERE ablauf_um > now() AND richtung <> $2 AND call_id = ANY($1::text[])`;
 const WARTEPLATZ_LOESCHEN_SQL = `DELETE FROM leitungsplatz WHERE call_id = $1 AND richtung = $2`;
-export const FREIGEBEN_SQL = `DELETE FROM leitungsplatz WHERE call_id = $1`;
+const FREIGEBEN_SQL = `DELETE FROM leitungsplatz WHERE call_id = $1`;
 
 export const PLATZART = Object.freeze({ AUSGEHEND: "ausgehend", WARTEND: "wartend" });
 
+async function verhindereEndeFallsAnrufLaeuft(client, callId) {
+  const { rows } = await client.query(LAUFENDEN_ANRUF_HALTEN_SQL, [callId]);
+  return rows.length > 0;
+}
+
 export async function belegeAufVerbindung({ client, art, anfrage, grenzen }) {
+  if (!(await verhindereEndeFallsAnrufLaeuft(client, anfrage.callId))) return LEITUNGSPLATZ_ENTSCHEIDUNG.ANBIETER_VOLL;
   await client.query(SPERRE_SQL);
   await client.query(ABGELAUFENE_LOESCHEN_SQL);
   const { rows } = await client.query(ZEILEN_SQL);
-  const { callId, tenantId, weg, maxDauerS, hoechstzahlKunde } = anfrage;
+  const { callId, tenantId, weg, hoechstzahlKunde } = anfrage;
   if (art === PLATZART.WARTEND) {
     const entscheidung = entscheideWartendeAus(rows, { tenantId });
     if (entscheidung === LEITUNGSPLATZ_ENTSCHEIDUNG.FREI)
@@ -41,7 +49,7 @@ export async function belegeAufVerbindung({ client, art, anfrage, grenzen }) {
   const entscheidung = entscheideAus(rows, { tenantId, weg, hoechstzahlKunde }, grenzen);
   if (entscheidung === LEITUNGSPLATZ_ENTSCHEIDUNG.FREI) {
     await client.query(WARTEPLATZ_LOESCHEN_SQL, [callId, RICHTUNG.WARTEND]);
-    await client.query(BELEGEN_SQL, [callId, tenantId, BEDARF[weg], ablaufSekunden(weg, maxDauerS), RICHTUNG.AUSGEHEND]);
+    await client.query(BELEGEN_SQL, [callId, tenantId, BEDARF[weg], OHNE_ABLAUF, RICHTUNG.AUSGEHEND]);
   }
   return entscheidung;
 }
@@ -67,7 +75,7 @@ function macheInTransaktion(runner) {
 
   const spaetFreigeben = (client, callId) =>
     client.query(FREIGEBEN_SQL, [callId]).catch((fehler) => {
-      console.error("[leitungsplaetze] Platz nach spaetem COMMIT nicht freigegeben, bleibt bis zum Ablauf belegt:", fehler.message);
+      console.error("[leitungsplaetze] Platz nach spaetem COMMIT nicht freigegeben, bleibt bis zum Ende des Anrufs belegt:", fehler.message);
     });
 
   const inTransaktion = (arbeit, callId) => {
@@ -105,21 +113,22 @@ export function makePostgresLeitungsplaetze(runner) {
 
   const unterSperre = (callId, belegen) => inTransaktion((client) => belegen(client), callId);
 
-  async function belegenAusgehend({ callId, tenantId, weg, maxDauerS, hoechstzahlKunde }) {
+  async function belegenAusgehend({ callId, tenantId, weg, hoechstzahlKunde }) {
     try {
       const grenzen = await ladeGrenzen();
-      const anfrage = { callId, tenantId, weg, maxDauerS, hoechstzahlKunde };
+      const anfrage = { callId, tenantId, weg, hoechstzahlKunde };
       return { entscheidung: await unterSperre(callId, (client) => belegeAufVerbindung({ client, art: PLATZART.AUSGEHEND, anfrage, grenzen })) };
     } catch (fehler) {
       return imZweifelVoll(fehler);
     }
   }
 
-  async function belegenEingehend({ callId, tenantId, weg, maxDauerS }) {
+  async function belegenEingehend({ callId, tenantId, weg }) {
     try {
-      await inTransaktion((client) =>
-        client.query(BELEGEN_SQL, [callId, tenantId, BEDARF[weg], ablaufSekunden(weg, maxDauerS), RICHTUNG.EINGEHEND]),
-      );
+      await inTransaktion(async (client) => {
+        if (!(await verhindereEndeFallsAnrufLaeuft(client, callId))) return;
+        await client.query(BELEGEN_EINGEHEND_SQL, [callId, tenantId, BEDARF[weg], OHNE_ABLAUF, RICHTUNG.EINGEHEND]);
+      });
     } catch (fehler) {
       console.error("[leitungsplaetze] Eingehend nicht gezaehlt:", fehler.message);
     }
@@ -129,7 +138,7 @@ export function makePostgresLeitungsplaetze(runner) {
     try {
       await inTransaktion((client) => client.query(FREIGEBEN_SQL, [callId]));
     } catch (fehler) {
-      console.error("[leitungsplaetze] Platz nicht freigegeben, bleibt bis zum Ablauf belegt:", fehler.message);
+      console.error("[leitungsplaetze] Platz nicht freigegeben, bleibt bis zum Ende des Anrufs belegt:", fehler.message);
     }
   }
 
