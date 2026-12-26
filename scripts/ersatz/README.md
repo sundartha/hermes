@@ -144,6 +144,8 @@ Der Ablauf „Lasttest“ (`.github/workflows/lasttest.yml`) vergleicht zwei St�
 
 Bei einem Zweig gilt der gepushte Stand (`origin/<Zweig>`). Noch nicht gepushte Commits misst `--neu=HEAD` oder der Commit selbst. Jede Seite rechnet auf der Hälfte der CPU-Kerne, in der zweiten von drei Runden tauschen die Seiten die Kerne. Der Rechner braucht deshalb mindestens 4 Kerne.
 
+Jede Nacht um 1:23 Uhr UTC startet der Ablauf von selbst ohne Angaben. Rot endet er, wenn der neue Stand mehr Fehler, verlorene oder abgelehnte Anrufe hat als der alte (es zählt die Anzahl, nicht die Quote), wenn sich das nicht vergleichen lässt oder wenn der Vergleich selbst scheitert. Ist der neue Stand nur langsamer, steht das im ersten Satz des Berichts, und der Lauf bleibt grün.
+
 ## Nachbau
 
 `node scripts/last/nachbau.mjs --verzeichnis <Stand> --art vergleich --ergebnis <Datei> [--abbild <Datei>] [--ohne-cpu-grenze] [-- <k6-Befehl>]` misst einen ausgecheckten Stand von Hermes (mit installierten Abhängigkeiten) auf dem eigenen Rechner, ohne Staging. Hermes und Postgres laufen als Container in der Größe der Render-Dienste, dieser Ersatz-Server als Prozess daneben. Lasttreiber und Ersatz kommen immer aus dem Stand, in dem das Programm liegt. Es braucht Linux mit Docker und cgroup v2.

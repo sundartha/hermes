@@ -328,6 +328,7 @@ test("3365-F7: scheitert das Speichern des Endes nach der Wiedergabe-Frist, steh
   await warteAuf(t, () => abgerechnet(callId));
   assert.deepEqual(await minutenVon(callId), [EINE_MINUTE]);
   assert.equal((await kostenCents()) - vorher, KEINE_CENT, "beim Auflegen wird keine Cent-Schätzung gebucht");
+  for (const bein of [calleeVon(callId), elVon(callId)]) await sende(callId, "call.hangup", { bein });
   umgebung.srv = await umgebung.srv.neustart();
   await abgehobenerAnruf(t);
   assert.deepEqual(await minutenVon(callId), [EINE_MINUTE], "nach dem Neustart nicht ein zweites Mal gebucht");

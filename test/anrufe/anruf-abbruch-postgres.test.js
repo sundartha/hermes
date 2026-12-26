@@ -19,7 +19,7 @@ function letzteZeile(text) {
   return zeilen[zeilen.length - 1];
 }
 
-test("ERÖFFNUNG-4: nach dem Abbruch eines ElevenLabs-Anrufs bleibt der Leitungsplatz bis zum Ablauf belegt und ist danach frei", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("ERÖFFNUNG-4: nach dem Abbruch eines ElevenLabs-Anrufs, der nie eine Leitung hatte, ist sein Leitungsplatz sofort frei", { timeout: ZEITGRENZE_MS }, async (t) => {
   const datenbank = await echteDatenbankMitRolle(t);
   if (!datenbank) return;
   const ergebnis = JSON.parse(letzteZeile(await imKindprozess(datenbank.adresse)));
@@ -28,6 +28,5 @@ test("ERÖFFNUNG-4: nach dem Abbruch eines ElevenLabs-Anrufs bleibt der Leitungs
   assert.equal(ergebnis.koerper.status, "cancelled");
   assert.equal(ergebnis.koerper.line_hangup_confirmed, false);
   assert.equal(ergebnis.bewacht, false);
-  assert.equal(ergebnis.nachAbbruch, "kunde_voll");
-  assert.equal(ergebnis.nachAblauf, "frei");
+  assert.equal(ergebnis.nachAbbruch, "frei");
 });

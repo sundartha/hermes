@@ -5,11 +5,11 @@ import { createServer } from "node:net";
 
 import { STAGING_ROUTEN } from "../../scripts/last/ergebnis.js";
 import { mitVerbindung } from "../gemeinsam/echtes-postgres.js";
+import { ergebnisAusZahlen } from "./k6-zahlen.js";
 import { kerneJeTeil } from "./nachbau-kerne.mjs";
 
 const HOECHSTENS_AUF_DIE_ANDERE_SEITE_MS = 60_000;
 const HOECHSTENS_AUF_EINE_ZU_FRUEHE_RUNDE_MS = 5000;
-const ANFRAGEN = 100;
 const STAND_IM_CONTAINER = "/stand";
 const ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, ended_at, billed_at)
   SELECT $1, id, $1, 'inbound', 'completed', now()::text, now()::text, now()::text FROM tenant ORDER BY id LIMIT 1`;
@@ -65,7 +65,7 @@ const { art, ziele, ersatz } = JSON.parse(readFileSync(dateiAus("LAST_KONFIG"), 
 const hermes = hermesUnter(ziele[0]);
 const { commit } = hermes;
 const runde = protokoll().filter((eintrag) => eintrag.was === "beginn" && eintrag.commit === commit).length + 1;
-const { ms, verhalten = {}, verpassteStarts = {} } = auftrag[commit];
+const { ms, verhalten = {}, verpassteStarts = {}, fehler = {} } = auftrag[commit];
 
 const kerne = kerneJeTeil({ hermes: hermes.id, postgres: containerMit("PGPORT", hermes.umgebung.DATABASE_URL).Id, ersatz });
 halteFest({ was: "beginn", runde, commit, art, treiber: k6Argumente.at(-1), kerne });
@@ -85,16 +85,6 @@ if (jetzt === "braucht laenger") {
 await legeAnrufAn(hermes, `vergleich-${runde}`);
 writeFileSync(
   dateiAus("LAST_ERGEBNIS"),
-  JSON.stringify({
-    anfragen: ANFRAGEN,
-    httpFehlgeschlagen: 0,
-    ablaufFehler: 0,
-    abgelehnt: 0,
-    fehlerquoteProzent: 0,
-    verloreneAnrufe: 0,
-    wartezeitSekunden: 1,
-    verpassteStarts: verpassteStarts[runde] ?? 0,
-    routen: Object.entries(STAGING_ROUTEN).map(([name, budgetMs]) => ({ name, budgetMs, mittelMs: ms, istMs: ms })),
-  }),
+  JSON.stringify(ergebnisAusZahlen({ zahlen: { dropped_iterations: verpassteStarts[runde] ?? 0, ...fehler[runde] }, routen: STAGING_ROUTEN, ms })),
 );
 halteFest({ was: "ende", runde, commit });

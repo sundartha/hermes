@@ -3,7 +3,7 @@ import { ANRUF_SPERRE_FRIST_MS, ANRUF_SPERRE_NAMENSRAUM, LEITUNGSPLATZ_DB_FRIST_
 import { fehlerText } from "../utils/fehler-text.ts";
 import { AKTIVE_SQL } from "./aktive-anrufe-sql.js";
 import { ZAEHLEN_SQL } from "./anrufe.js";
-import { FREIGEBEN_SQL, PLATZART, PLATZ_FRIST_SQL, belegeAufVerbindung } from "./leitungsplaetze-pg.js";
+import { PLATZART, PLATZ_FRIST_SQL, belegeAufVerbindung } from "./leitungsplaetze-pg.js";
 import { LEITUNGSPLATZ_ENTSCHEIDUNG, ladeGrenzen } from "./leitungsplaetze.js";
 
 const FRIST_SQL = `SELECT set_config('lock_timeout', $1, true), set_config('statement_timeout', $1, true)`;
@@ -11,7 +11,6 @@ const MANDANT_SQL = `SELECT set_config('app.current_tenant', $1, true)`;
 const SPERRE_SQL = `SELECT pg_advisory_xact_lock($1, hashtext($2))`;
 const SAVEPOINT_SQL = "SAVEPOINT platz";
 const ZURUECK_SQL = "ROLLBACK TO SAVEPOINT platz";
-const FREIGEBEN_FEHLER = "[anruf-anspruch] Platz nach unklarem COMMIT nicht freigegeben:";
 const PLATZ_FEHLER = "[leitungsplaetze] Datenbank nicht erreichbar, ausgehend abgelehnt:";
 const AKTIVE_FEHLER = "[pg] aktive anrufe lesen fehlgeschlagen:";
 
@@ -117,15 +116,6 @@ export function macheAnrufAnspruch(abh: Abhaengigkeiten) {
     }
   }
 
-  async function gleicheAus(call: Anruf) {
-    await runner
-      .withClient((client) => client.query(FREIGEBEN_SQL, [call.id]))
-      .catch((fehler: unknown) => {
-        console.error(FREIGEBEN_FEHLER, fehlerText(fehler));
-      });
-    await abh.zuruecknehmen(call);
-  }
-
   return async function beanspruecheAnruf(anfrage: AnspruchAnfrage): Promise<AnspruchErgebnis> {
     const call = abh.baueAnruf(anfrage.felder);
     const stand = { unklar: false };
@@ -136,7 +126,7 @@ export function macheAnrufAnspruch(abh: Abhaengigkeiten) {
     try {
       ergebnis = await runner.withClient((client) => inTransaktion({ client, call, anfrage, commitBegonnen }));
     } catch (fehler) {
-      if (stand.unklar) await gleicheAus(call);
+      if (stand.unklar) await abh.zuruecknehmen(call);
       throw fehler;
     }
     if ("call" in ergebnis) await abh.uebernehme(ergebnis.call);

@@ -101,7 +101,7 @@ function starteElAnbieter() {
   });
 }
 
-test("Ende: ein aufgelegtes Gespraech gibt den Platz sofort frei, ein noch laufendes nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Ende: ein aufgelegtes Gespraech gibt den Platz frei, sobald beide Leitungen weg sind, ein noch laufendes behaelt seinen", { timeout: ZEITGRENZE_MS }, async (t) => {
   const anbieter = await starteElAnbieter();
   const srv = await starteHermesAufPglite({
     env: {
@@ -129,6 +129,8 @@ test("Ende: ein aufgelegtes Gespraech gibt den Platz sofort frei, ein noch laufe
     await anrufErreicht(warten, callId, (anruf) => Boolean(anruf.bridgedAt));
     await beinLegtAuf(srv, callId);
     await anrufErreicht(warten, callId, (anruf) => anruf.status === "completed" && Boolean(anruf.billedAt));
+    assert.equal(gewaehlt(await srv.leseSpeicher(), erstesWarten.body.callId), false, "die Leitung zu ElevenLabs besteht noch");
+    await beinLegtAuf(srv, callId, { vomElBein: true });
     await anrufErreicht(warten, erstesWarten.body.callId, (anruf) => Boolean(anruf.callControlId));
     const zweitesWarten = await rufeAn(srv, EL_PLAETZE_NUTZBAR, zielVon(901));
     assert.equal(zweitesWarten.status, HTTP_OK);

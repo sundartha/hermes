@@ -189,6 +189,7 @@ test("frist-alarm-annahme-abschluss: nur der angenommene Anruf ohne Abschluss bi
     await hebeAb(dienst, rechtzeitig);
     await verbinde(dienst, rechtzeitig);
     await legeAuf(dienst, rechtzeitig);
+    await legeAuf(dienst, rechtzeitig, elVon(rechtzeitig));
     const nieAngenommen = await ruf(dienst);
     const ohneAbschluss = await ruf(dienst);
     await hebeAb(dienst, ohneAbschluss);

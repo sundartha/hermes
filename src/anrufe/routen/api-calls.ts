@@ -216,7 +216,6 @@ interface Bereiche {
 interface Leitungsplaetze {
   pruefenAusgehend: (anfrage: PlatzAnfrage) => Promise<string>;
   belegenAusgehend: (anfrage: PlatzAnfrage & { callId: string; maxDauerS: number | undefined }) => Promise<{ entscheidung: string }>;
-  freigeben: (callId: string) => unknown;
 }
 
 interface PlatzAnfrage {
@@ -553,23 +552,8 @@ function antwortOhneAnruf({ claim, ctx, req, res, audit, config }: AntwortOhneAn
   return res.status(antwort.status).json(antwort.body);
 }
 
-function meldeAnlegenFehler({
-  leitungsplaetze,
-  callId,
-  ctx,
-  fehler,
-}: {
-  leitungsplaetze: Leitungsplaetze;
-  callId: string;
-  ctx: Kontext;
-  fehler: unknown;
-}) {
-  leitungsplaetze.freigeben(callId);
+function meldeAnlegenFehler(ctx: Kontext, fehler: unknown) {
   console.error(`[place_call] Anlegen fehlgeschlagen tenant=${String(ctx.tenantId)}:`, nachrichtOf(fehler));
-}
-
-function gibPlatzNachAuflegenFrei({ leitungsplaetze, callId, aufgelegt }: { leitungsplaetze: Leitungsplaetze | undefined; callId: string; aufgelegt: boolean }) {
-  if (aufgelegt) leitungsplaetze?.freigeben(callId);
 }
 
 type AbschlussWege = Abschlusswege<Abhaengigkeiten["finishCall"], Speicher>;
@@ -933,7 +917,7 @@ async function legeUnterSperreAn(werk: Werk, anlage: Anlage): Promise<Angelegt |
     );
     return { call, wartet: claim.wartet === true };
   } catch (fehler) {
-    meldeAnlegenFehler({ leitungsplaetze, callId: ctx.callId, ctx, fehler });
+    meldeAnlegenFehler(ctx, fehler);
     res.status(HTTP_SERVICE_UNAVAILABLE).json({ error: CLAIM_ERROR_MESSAGE });
     return null;
   }
@@ -1058,7 +1042,7 @@ function abbruchAuflegen(werk: Werk, call: Anruf) {
 }
 
 async function brecheAnrufAb(werk: Werk, req: Request<{ id: string }>, res: Response) {
-  const { store, leitungsplaetze, audit, abschlusswege, tenant, internalIdentity, OWNER_ID } = werk;
+  const { store, audit, abschlusswege, tenant, internalIdentity, OWNER_ID } = werk;
   const callId = pfadKennung(res, req.params);
   if (callId === undefined) return undefined;
   const call = sichtbarerAnruf(werk, await leseAnruf(store, callId), tenant.requestTenant(req));
@@ -1066,7 +1050,6 @@ async function brecheAnrufAb(werk: Werk, req: Request<{ id: string }>, res: Resp
   if (call.status !== ANRUF_AKTIV) return res.json({ status: call.status });
   audit("cancel_call", req, `call=${call.id} requestedBy=${internalIdentity(req) ?? OWNER_ID}`);
   const { auflegen, gewaehlterWeg } = abbruchAuflegen(werk, call);
-  let auflegenGescheitert = false;
   const politik = nachlaufPolitikFuer(call);
   const nowMs = jetztMs();
   await beendeAnruf(
@@ -1081,14 +1064,12 @@ async function brecheAnrufAb(werk: Werk, req: Request<{ id: string }>, res: Resp
       },
       auflegen,
       beiAuflegefehler: (fehler) => {
-        auflegenGescheitert = true;
         console.error("[cancel]", nachrichtOf(fehler));
       },
     },
     abschlusswege,
   );
   const { providerHangUp, elHangUp } = gewaehlterWeg();
-  gibPlatzNachAuflegenFrei({ leitungsplaetze, callId: call.id, aufgelegt: Boolean(providerHangUp) && !auflegenGescheitert });
   if (!providerHangUp)
     return res.json({
       status: "cancelled",

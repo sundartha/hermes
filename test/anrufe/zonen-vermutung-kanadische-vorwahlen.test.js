@@ -72,6 +72,7 @@ async function zoneBeimAnrufstart({ srv, anbieter }, nummer) {
   assert.ok(anruf, "Vorbedingung: gewaehlt wurde die Zielnummer");
   const daten = await initInhaltFuer(srv, { callId: anruf.id, agentId: EL_WEG.ELEVENLABS_AGENT_ID });
   await beinLegtAuf(srv, anruf.id);
+  await beinLegtAuf(srv, anruf.id, { vomElBein: true });
   return daten.dynamic_variables.callee_timezone;
 }
 

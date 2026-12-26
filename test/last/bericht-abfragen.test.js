@@ -85,7 +85,7 @@ test("Oben steht die teuerste Abfrage nach der höheren Zeit beider Seiten, höc
 test("Eine viel teurere Abfrage ändert kein Urteil und bekommt selbst keines", () => {
   const bericht = berichtMit([[abfrage(ANRUFE, 10, 100)]], [[abfrage(ANRUFE, 10, 9000)]]);
   assert.equal(bericht.urteil, "kein Unterschied");
-  assert.deepEqual(bericht.zeilen.map(({ kennzahl }) => kennzahl), ["fehlerquoteProzent", "verloreneAnrufe"]);
+  assert.deepEqual(bericht.zeilen.map(({ kennzahl }) => kennzahl), ["fehler", "verloreneAnrufe", "abgelehnt"]);
   const [tabelle] = abfragenTabellen(bericht);
   assert.ok(tabelle, bericht.markdown);
   assert.doesNotMatch(tabelle.join("\n"), /Urteil|schlechter|auffällig/i);

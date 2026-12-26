@@ -640,7 +640,6 @@ async function finishFromConversationOnce({ store, beendeAnruf, terminateAndBill
   await vermerkeAnkerGrund(store, callId, vorlaeufig);
   const ende = { endstatus: status, zeitpunkt: endeZeitpunktFuer({ store, callId, politik, nowMs }), fehlergrund: grund };
   await beendeAnruf({ id: callId }, { ende, auflegen: null }, { store, finishCall, terminateAndBillCall, billThunk });
-  store.leitungsplaetze?.freigeben(callId);
 }
 
 function meldeErgebnisabrufFehler(callId) {
