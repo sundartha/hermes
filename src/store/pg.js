@@ -13,8 +13,8 @@ import {
   DEFAULT_PROVIDER,
   EINSTELLUNGEN_NACHLADEN_FRIST_MS,
   NUMBER_STATUS,
+  ergebnisAusBestand,
 } from "../begriffe/eingang.ts";
-import { ergebnisAusBestand } from "../begriffe/call-result.ts";
 import { migrate } from "../db/migrate.js";
 import {
   anrufZaehlen,
