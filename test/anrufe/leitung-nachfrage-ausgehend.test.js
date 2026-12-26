@@ -90,6 +90,7 @@ before(async () => {
       calls: [HAENGT_SEIT_VOR_DEM_START],
     }),
   });
+  await umgebung.srv.uhr.anhalten();
   const beginn = isoVor(0);
   await umgebung.srv.uhr.stellen(beginn);
   jetzt = Date.parse(beginn);
