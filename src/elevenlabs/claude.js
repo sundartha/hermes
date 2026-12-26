@@ -2,12 +2,15 @@ import { createSecondaryLlmClient } from "./llm/registry.ts";
 import { config } from "../config.ts";
 import * as store from "../store.js";
 import { speicherBereiche } from "../store.js";
-import { resolveTimezone } from "../begriffe/sprache-zeit.ts";
+import {
+  resolveTimezone,
+  evidenceRetentionEnabled,
+  normalizeCallResult,
+  anbieterAbbruchAus,
+} from "../begriffe/eingang.ts";
 import { bookTokenUsage, kiAntwortErfassen } from "../billing/eingang.ts";
 import { spracheVon, kundentext } from "../i18n/eingang.ts";
 import { metrics } from "./metrics.ts";
-import { evidenceRetentionEnabled, normalizeCallResult } from "../begriffe/call-result.ts";
-import { anbieterAbbruchAus } from "../begriffe/failure-reason.ts";
 import { BESTAETIGUNGS_KLAUSEL, gegenseitenUrteil } from "./llm/gegenseiten-urteil.ts";
 
 const bereiche = speicherBereiche(store);

@@ -1,5 +1,4 @@
-import { MS_PER_MINUTE } from "../../../utils/timer.ts";
-import { jetztMs, stelleWecker } from "../../../utils/zeitquelle.ts";
+import { MS_PER_MINUTE, jetztMs, stelleWecker } from "../../../utils/eingang.ts";
 
 const MINUTE_WINDOW_MS = MS_PER_MINUTE;
 
