@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { PROVIDER_WEBHOOK_HARDCUT_MS } from "../../src/begriffe/turn-budget.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { nowSeconds } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, warteBis } from "../pg-helpers.js";
@@ -12,12 +13,12 @@ import {
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
+const HTTP_NICHT_ERREICHBAR = 503;
 const ANRUF = "call_status1";
 const ANRUF_HAENGT = "call_status2";
 const EINE_ZUSAMMENFASSUNG = 1;
 const ZAUN_ANRUFE = ["call_zaun1", "call_zaun2"];
 const ZUSAMMENFASSUNGEN_MIT_ZAUN = EINE_ZUSAMMENFASSUNG + ZAUN_ANRUFE.length;
-const ANTWORT_FRIST_MS = 3_000;
 const SEGMENT_SQL =
   "INSERT INTO transcript_segment (call_id, tenant_id, role, text, at) VALUES ($1, $2, $3, $4, now()::text)";
 const STATUS_SQL = "SELECT status FROM call WHERE id = $1";
@@ -72,15 +73,16 @@ test("Status-Endzustellung gleichzeitig an zwei Instanzen: dieselbe Antwort, die
   );
 });
 
-test("Status-Endzustellung bei hängender Ablage: die Instanz verarbeitet sie trotzdem und antwortet rechtzeitig", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Endstatus bei hängender Datenbank: die Instanz antwortet rechtzeitig mit 503, und die nächste Zustellung beendet den Anruf", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitInstanzHinterRelais(t, { anrufe: [ANRUF_HAENGT], aenderungen: true }, async ({ a, sql, signer, relais, aenderungen }) => {
     relais.anhalten();
     const beginn = Date.now();
     const antwort = await senden(a, signierterEndstatus(signer, ANRUF_HAENGT));
-    assert.equal(antwort.status, HTTP_OK);
-    assert.ok(Date.now() - beginn <= ANTWORT_FRIST_MS);
+    assert.equal(antwort.status, HTTP_NICHT_ERREICHBAR);
+    assert.ok(Date.now() - beginn < PROVIDER_WEBHOOK_HARDCUT_MS);
     assert.ok(a.stdout.includes(OHNE_ERKENNUNG), a.stdout);
     relais.fortsetzen();
+    assert.equal((await senden(a, signierterEndstatus(signer, ANRUF_HAENGT))).status, HTTP_OK);
     const stand = await warteBis(t, { quellen: [aenderungen] }, async () => {
       const { status } = (await sql(STATUS_SQL, [ANRUF_HAENGT])).rows[0];
       return status === "completed" && status;

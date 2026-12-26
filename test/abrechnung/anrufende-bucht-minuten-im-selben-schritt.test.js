@@ -18,6 +18,7 @@ import { mitDatenbankVorDemStart } from "../anrufe/zwei-instanzen-postgres.js";
 
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
+const HTTP_NICHT_ERREICHBAR = 503;
 const MS_JE_MINUTE = 60_000;
 const MANDANT = "tenant_ende_bucht";
 const ANGENOMMEN = "2026-12-01T10:00:00.000Z";
@@ -682,7 +683,6 @@ test(
 
 const STATUS_GESTOERT = "call_ende_status_gestoert";
 const STATUS_BEIN = `bein_${STATUS_GESTOERT}`;
-const STATUS_FEHLER_LOG = "[error] error: Nutzungsereignis abgelehnt";
 const STATUS_STOERUNG = [
   ...EREIGNIS_STOERUNG,
   `UPDATE call SET call_control_id = '${STATUS_BEIN}' WHERE id = '${STATUS_GESTOERT}'`,
@@ -690,7 +690,7 @@ const STATUS_STOERUNG = [
 const MELDUNGEN_SQL = "SELECT count(*)::int AS anzahl FROM notification WHERE call_id = $1";
 
 test(
-  "Lehnt die Datenbank das Ereignis bei der Status-Meldung completed ab, bleibt der Anruf aktiv; nach der Heilung beendet ihn der Fristen-Takt mit seinem eigenen Zeitpunkt, legt auf, bucht genau ein Ereignis und schließt ihn ab",
+  "Lehnt die Datenbank das Ereignis bei der Status-Meldung completed ab, bekommt der Anbieter 503 und der Anruf bleibt aktiv; nach der Heilung beendet ihn der Fristen-Takt mit seinem eigenen Zeitpunkt, legt auf, bucht genau ein Ereignis und schließt ihn ab",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     const aufgelegt = [];
@@ -729,11 +729,7 @@ test(
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ CallStatus: "completed" }).toString(),
     });
-    assert.equal(antwort.status, HTTP_OK);
-    await srv.warteBis(
-      t,
-      async () => srv.stdout.includes(STATUS_FEHLER_LOG) || (await zeile()).status !== "active",
-    );
+    assert.equal(antwort.status, HTTP_NICHT_ERREICHBAR);
 
     const gestoert = await zeile();
     assert.deepEqual(

@@ -535,3 +535,19 @@ for (const { fall, kennung, aufbau } of NICHT_VERBUNDEN) {
     );
   });
 }
+
+test("9011 Aufgelegt: beendet Hermes einen abgehobenen, nie verbundenen Anruf nach einer Stoerung selbst, bevor Telnyx erneut zustellt, bekommt der Kunde trotzdem genau eine Meldung ueber den gescheiterten Anruf", GRENZE, async (t) => {
+  const callId = await abgehobenerVorspannAnruf(t);
+  const ausloeser = await scheitertImmer(ENDE_SCHREIBEN, callId, "9011_meldung");
+  assert.equal((await sende(callId, "call.hangup")).status, HTTP_NICHT_ERREICHBAR);
+  await scheitertNichtMehr(ausloeser);
+
+  assert.notEqual((await nichtMehrAktiv(callId)).status, "active", "Vorbedingung: Hermes beendet den Anruf ohne erneute Zustellung");
+  await warteHoechstens(NACH_STOERUNG_SPAETESTENS_MS, async () => (await nachDemEnde(callId)).meldungen >= 1);
+  assert.equal((await nachDemEnde(callId)).meldungen, 1, "der Kunde erfaehrt vom gescheiterten Anruf");
+
+  assert.equal((await sende(callId, "call.hangup")).status, HTTP_OK);
+  await umgebung.srv.abschlussAbwarten();
+  const danach = await nachDemEnde(callId);
+  assert.deepEqual([danach.meldungen, danach.abgerechnet], [1, true], "die spaete Zustellung meldet nicht noch einmal");
+});

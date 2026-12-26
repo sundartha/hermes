@@ -19,6 +19,17 @@ export async function endeSchreibenScheitert(sql, callId, { nurEinmal = false } 
   return { versuche, beheben: () => sql(`DROP TRIGGER ${name} ON call`) };
 }
 
+export async function nachlaufVermerkenScheitert(sql, callId) {
+  const name = `nachlauf_scheitert_${(zaehler += 1)}`;
+  const versuche = await mitZaehler(sql, name);
+  await sql(`CREATE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$ BEGIN
+    PERFORM nextval('${name}_zaehler');
+    RAISE EXCEPTION 'Testaufbau: Leitungsende nicht speicherbar'; END $$`);
+  await sql(`CREATE TRIGGER ${name} BEFORE UPDATE OF el_nachlauf_started_at ON call FOR EACH ROW
+    WHEN (OLD.el_nachlauf_started_at IS NULL AND NEW.el_nachlauf_started_at IS NOT NULL AND NEW.id = '${callId}') EXECUTE FUNCTION ${name}()`);
+  return { versuche, beheben: () => sql(`DROP TRIGGER ${name} ON call`) };
+}
+
 export async function lesenDesAnrufsScheitertEinmal(sql, callId, { beimZugriff }) {
   const name = `lesen_scheitert_${(zaehler += 1)}`;
   const zugriffe = await mitZaehler(sql, name);

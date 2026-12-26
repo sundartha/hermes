@@ -58,8 +58,8 @@ async function stand(callId) {
   return { status, grund, ende: ende && new Date(ende).toISOString(), buchungen, minuten };
 }
 
-function meldeAufgelegt(callId, leitung = calleeVon(callId)) {
-  const roh = JSON.stringify({ data: { id: `evt-${callId}`, event_type: "call.hangup", payload: { call_control_id: leitung, hangup_cause: "normal_clearing" } } });
+function meldeAufgelegt(callId, leitung = calleeVon(callId), zusatz = {}) {
+  const roh = JSON.stringify({ data: { id: `evt-${callId}`, event_type: "call.hangup", ...zusatz, payload: { call_control_id: leitung, hangup_cause: "normal_clearing" } } });
   const zeit = String(nowSeconds() - 120 + (zaehler += 1));
   return abrufMitFrist(`${umgebung.srv.localUrl}/voice/vorspann?callId=${callId}`, {
     method: "POST",
@@ -155,3 +155,18 @@ test("9011 K4: call.hangup zu einem unbekannten Anruf oder einer fremden Leitung
     assert.deepEqual([calleeVon(id), elVon(id)].map(umgebung.attrappe.aufgelegt), [0, 0], fall);
   }
 });
+
+for (const { fall, anruf } of FAELLE)
+  test(`9011 Aufgelegt (${fall}): kommt beim ersten call.hangup nicht einmal das Lesen durch und gelingt erst eine spaetere Zustellung, endet der Anruf mit dem occurred_at der Meldung, und die Zeit dazwischen zahlt der Kunde nicht`, GRENZE, async () => {
+    const id = await laufenderAnruf(anruf);
+    const endeUm = isoVor(40);
+    const meldung = [id, calleeVon(id), { occurred_at: endeUm }];
+    const stoerung = await lesenDesAnrufsScheitertEinmal(umgebung.srv.sql, id, { beimZugriff: 1 });
+    assert.equal((await meldeAufgelegt(...meldung)).status, HTTP_NICHT_ERREICHBAR);
+    await stoerung.beheben();
+
+    assert.equal((await meldeAufgelegt(...meldung)).status, HTTP_OK);
+    const ende = await stand(id);
+    assert.notEqual(ende.status, "active");
+    assert.deepEqual([ende.ende, ende.minuten], [endeUm, 1], "50 s vom Abheben bis zum Auflegen sind eine Minute");
+  });
