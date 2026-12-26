@@ -6,6 +6,7 @@ import {
   statusUrsache,
   VORSPANN_WAHL_GRUND,
 } from "../elevenlabs/registry.ts";
+import type { Anruf } from "./vorspann-ablauf-typen.ts";
 
 export type Stand = Map<symbol | undefined, number>;
 
@@ -59,6 +60,7 @@ export interface VorspannBruecke {
 interface BrueckenAbhaengigkeiten {
   voiceControl: (provider: string | undefined) => Steuerung;
   store: {
+    leseCall: (callId: string) => Promise<Anruf>;
     recordBridgedAt: (callId: string, zeitpunkt: string) => Promise<unknown>;
     addTranscript: (callId: string, rolle: string, text: string | undefined) => Promise<unknown>;
   };
@@ -138,7 +140,7 @@ export function makeVorspannBruecke({
     if (!(await beanspruche({ call, zustand, marke: STAND.BRUECKE }))) return;
     const steuerung = voiceControl(call.provider);
     try {
-      await steuerung.bridge(zustand.calleeId, { zielId: elBeinVon(call, zustand) });
+      await steuerung.bridge(zustand.calleeId, { zielId: elBeinVon(call, zustand) ?? (await store.leseCall(call.id)).elCallControlId });
     } catch (fehler) {
       logFehler("bruecke", call.id, fehler);
       await vermerkeElFehler(call);

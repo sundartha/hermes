@@ -1,11 +1,13 @@
-import { AUSWEICHZEILE } from "../begriffe/rufnummern.ts";
+import {
+  AUSWEICHZEILE,
+  BESTELLSTATUS,
+  KAUF_BESTELLUNGEN_JE_LAUF,
+  kundenreferenz,
+} from "../begriffe/eingang.ts";
 import { monthlyCostCentsForProviderPrice } from "./provisioning-geo.ts";
-import { BESTELLSTATUS, KAUF_BESTELLUNGEN_JE_LAUF, kundenreferenz } from "../begriffe/nummern-vergabe.ts";
 import { TRUNK_BELEG } from "./inbound-trunk-beleg.ts";
 import { assertKaufbareRufnummer, assertKaufbaresLand } from "../store.js";
-import { fehlerText } from "../utils/fehler-text.ts";
-import { jetztDatum } from "../utils/zeitquelle.ts";
-import { zaehleNummernkaufAufgegeben } from "../utils/betriebsmessung.ts";
+import { fehlerText, jetztDatum, zaehleNummernkaufAufgegeben } from "../utils/eingang.ts";
 
 export interface KaufNummer {
   id: string;

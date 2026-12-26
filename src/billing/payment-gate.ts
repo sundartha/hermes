@@ -1,4 +1,4 @@
-import { HTTP_SERVER_ERROR } from "../utils/http.ts";
+import { HTTP_SERVER_ERROR } from "../utils/eingang.ts";
 
 interface Antwort {
   status: (code: number) => { json: (koerper: unknown) => unknown };

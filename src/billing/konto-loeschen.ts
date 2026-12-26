@@ -1,9 +1,7 @@
 import { kundenzustandAus, KUNDENZUSTAND } from "./kundenzustand.ts";
 import { tarifZuPreis } from "./subscribe.ts";
 import { nacheinanderJeSchluessel, type SperreStore } from "./abrechnungs-sperre.ts";
-import { fehlerText } from "../utils/fehler-text.ts";
-import { monthsForward } from "../utils/month.ts";
-import { jetztDatum } from "../utils/zeitquelle.ts";
+import { fehlerText, monthsForward, jetztDatum } from "../utils/eingang.ts";
 
 export const KONTO_LOESCHFRIST_MONATE = 12;
 const AUDIT_AKTION = "konto_geloescht_nach_frist";

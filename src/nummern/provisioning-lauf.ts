@@ -1,11 +1,15 @@
 import type { handleProvisionJob as HandleProvisionJob, Nummernkauf } from "./provisioning.ts";
-import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../begriffe/nummern.ts";
-import { PROVIDER, PROVISION_NUMBER_JOB } from "../begriffe/nummern-vergabe.ts";
+import {
+  NUMBER_STATUS,
+  PROVISIONING_JOB_STATUS,
+  PROVIDER,
+  PROVISION_NUMBER_JOB,
+  ANRUFSTART_JOB,
+} from "../begriffe/eingang.ts";
 import { searchParamsForCountry } from "./provisioning-geo.ts";
 import { elevenlabsNummern } from "./nummern-port.ts";
-import { ANRUFSTART_JOB } from "../begriffe/anrufe.ts";
 import type { Nummer } from "./provisioning-abgleich.ts";
-import { loescheTakt, type stelleTakt } from "../utils/zeitquelle.ts";
+import { loescheTakt, type stelleTakt } from "../utils/eingang.ts";
 
 const ABGESCHALTET_MELDUNG = "Warteschlange gestoppt - Auftrag wird zurueckgestellt";
 const TAKT_INTERVALL_MS = 30_000;

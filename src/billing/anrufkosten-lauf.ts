@@ -1,9 +1,13 @@
-import { fertigesAnbieterErgebnis } from "../begriffe/anbieter-gespraech.ts";
+import { fertigesAnbieterErgebnis } from "../begriffe/eingang.ts";
 import { elBelegBetrag } from "./kosten-beleg.ts";
-import { KOSTEN_QUELLE, zaehleKostenFehlend } from "../utils/betriebsmessung.ts";
-import { fehlerText } from "../utils/fehler-text.ts";
-import { HTTP_NOT_FOUND } from "../utils/http.ts";
-import { MS_PER_HOUR, MS_PER_MINUTE } from "../utils/timer.ts";
+import {
+  KOSTEN_QUELLE,
+  zaehleKostenFehlend,
+  fehlerText,
+  HTTP_NOT_FOUND,
+  MS_PER_HOUR,
+  MS_PER_MINUTE,
+} from "../utils/eingang.ts";
 import { kiKostenMikroUsd } from "./ki-kosten.ts";
 import { minutenpreis, telnyxMinuten } from "./telnyx-minutenpreise.ts";
 
