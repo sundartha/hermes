@@ -36,13 +36,13 @@ async function frageReihen({ abfrage, adresse, token }, ausdruck) {
   const koerper = antwort.status === HTTP_OK ? await antwort.json().catch(() => ({})) : {};
   const ergebnis = koerper?.data?.result;
   if (!Array.isArray(ergebnis)) return unlesbar();
-  const reihen = ergebnis.map((reihe) => ({ labels: reihe?.metric ?? {}, wert: Number(reihe?.value?.[1]) }));
-  return reihen.every(({ wert }) => Number.isFinite(wert)) ? reihen : unlesbar();
+  const reihen = ergebnis.map((reihe) => ({ labels: reihe?.metric ?? {}, werte: (reihe?.values ?? [reihe?.value]).map((punkt) => Number(punkt?.[1])) }));
+  return reihen.every(({ werte }) => werte.every(Number.isFinite)) ? reihen : unlesbar();
 }
 
 async function frage(zugang, ausdruck) {
   const [reihe] = await frageReihen(zugang, ausdruck);
-  return reihe?.wert;
+  return reihe?.werte[0];
 }
 
 export function leseHoechstwert(zugang, name, fensterS) {
@@ -51,23 +51,37 @@ export function leseHoechstwert(zugang, name, fensterS) {
 
 export async function leseHoechstwerteJeAnbieter(zugang, name, fensterS) {
   const reihen = await frageReihen(zugang, `max_over_time(max by (anbieter) (${vonStaging(name)})[${fensterS}s:])`);
-  return new Map(reihen.map(({ labels, wert }) => [labels.anbieter, wert]));
+  return new Map(reihen.map(({ labels, werte: [wert] }) => [labels.anbieter, wert]));
 }
 
 export async function probeMesswerte(zugang) {
   return (await leseHoechstwert(zugang, EVENTLOOP_METRIK, MIN_FENSTER_S)) ?? unlesbar();
 }
 
-export function leseEndwert(zugang, name) {
-  return frage(zugang, `max(last_over_time(${vonStaging(name)}[${ENDWERT_FENSTER_S}s]))`);
+export function leseEndwert(zugang, name, fensterS = ENDWERT_FENSTER_S) {
+  return frage(zugang, `max(last_over_time(${vonStaging(name)}[${fensterS}s]))`);
 }
 
-export function leseZunahme(zugang, name, fensterS) {
-  return frage(zugang, `sum(increase(${vonStaging(name)}[${fensterS}s]))`);
+function kennung(labels) {
+  const paare = Object.entries(labels).map((paar) => JSON.stringify(paar));
+  return paare.toSorted().join();
 }
 
-export function leseZunahmeAbErstemWert(zugang, name, fensterS) {
+function summeDerZuwaechse(werte, anfangswert) {
+  let vorher = anfangswert;
+  let summe = 0;
+  for (const wert of werte) {
+    const neuGestartet = wert < vorher;
+    summe += neuGestartet ? wert : wert - vorher;
+    vorher = wert;
+  }
+  return summe;
+}
+
+export async function leseZunahme(zugang, name, fensterS) {
   const zaehler = vonStaging(name);
-  const stand = `max_over_time(${zaehler}[${fensterS}s])`;
-  return frage(zugang, `sum(clamp_min(${stand} - (${zaehler} offset ${fensterS}s or ${stand} * 0), 0))`);
+  const [reihen, davor] = await Promise.all([frageReihen(zugang, `${zaehler}[${fensterS}s]`), frageReihen(zugang, `${zaehler} offset ${fensterS}s`)]);
+  if (reihen.length === 0) return undefined;
+  const anfangswerte = new Map(davor.map(({ labels, werte: [wert] }) => [kennung(labels), wert]));
+  return reihen.reduce((summe, { labels, werte }) => summe + summeDerZuwaechse(werte, anfangswerte.get(kennung(labels)) ?? 0), 0);
 }

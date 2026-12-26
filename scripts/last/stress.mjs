@@ -113,16 +113,20 @@ export function letzteAnsteigendeStufe(kurve) {
   return kurve.findLast((punkt) => punkt.stufenart === undefined);
 }
 
-function beschreibeGrenze({ kurve, engpass }) {
-  if (engpass?.wert === null) {
+function beschreibeEngpass(engpass) {
+  if (engpass.wert === null) {
     return `Bei ${engpass.stufe} Anrufen je Minute nicht gemessen: ${engpass.groesse} (${engpass.nichtGemessen ?? K6_OHNE_WERT}). Die Last stieg deshalb nicht weiter.`;
   }
-  if (engpass !== undefined) {
-    return `Erster Engpass: ${engpass.groesse} bei ${engpass.stufe} Anrufen je Minute (Wert ${engpass.wert}, Grenze ${engpass.grenze})`;
-  }
-  const letzte = letzteAnsteigendeStufe(kurve);
-  if (letzte.schwellen.length > 0) return `Schwelle gerissen bei ${letzte.anrufeJeMinute} Anrufen je Minute: ${letzte.schwellen.join(", ")}`;
-  return `Kein Engpass bis ${letzte.anrufeJeMinute} Anrufe je Minute`;
+  return `Erster Engpass: ${engpass.groesse} bei ${engpass.stufe} Anrufen je Minute (Wert ${engpass.wert}, Grenze ${engpass.grenze})`;
+}
+
+function beschreibeGrenze({ kurve, engpass }) {
+  const { anrufeJeMinute, schwellen } = letzteAnsteigendeStufe(kurve);
+  const saetze = [
+    ...(engpass === undefined ? [] : [beschreibeEngpass(engpass)]),
+    ...(schwellen.length === 0 ? [] : [`Schwelle gerissen bei ${anrufeJeMinute} Anrufen je Minute: ${schwellen.join(", ")}`]),
+  ];
+  return saetze.length === 0 ? [`Kein Engpass bis ${anrufeJeMinute} Anrufe je Minute`] : saetze;
 }
 
 function beschreibeUeberlast({ anrufeJeMinute, fehlerquoteProzent, verloreneAnrufe }) {
@@ -133,7 +137,7 @@ function beschreibeUeberlast({ anrufeJeMinute, fehlerquoteProzent, verloreneAnru
 export function fasseZusammen(lauf) {
   const { hoechsteStufeOhneEngpass, ueberlast, erholung } = lauf;
   return [
-    beschreibeGrenze(lauf),
+    ...beschreibeGrenze(lauf),
     `Höchste Stufe ohne Engpass: ${hoechsteStufeOhneEngpass ?? "keine"}`,
     beschreibeUeberlast(ueberlast),
     erholung.erholt ? "Erholt: ja" : `Erholt: nein (${erholung.gruende.join(", ")})`,

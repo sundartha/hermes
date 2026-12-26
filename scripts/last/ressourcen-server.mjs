@@ -1,6 +1,6 @@
 import { ANBIETER } from "../../src/store/leitungsplaetze.js";
 import { istZahl, nichtGemessen } from "./messwert.mjs";
-import { EVENTLOOP_METRIK, fensterSeit, leseEndwert, leseHoechstwert, leseHoechstwerteJeAnbieter, leseZunahme, leseZunahmeAbErstemWert, OHNE_REIHE } from "./metrik.mjs";
+import { EVENTLOOP_METRIK, fensterSeit, leseEndwert, leseHoechstwert, leseHoechstwerteJeAnbieter, leseZunahme, OHNE_REIHE } from "./metrik.mjs";
 import { LastlaufAbbruch } from "./ziel.mjs";
 
 const POOL_METRIK = "hermes_db_pool_waiting";
@@ -11,13 +11,12 @@ const BELEGT_METRIK = "hermes_lines_occupied";
 const MOEGLICH_METRIK = "hermes_lines_capacity";
 
 const alsHoechstwert = (hoechst) => ({ hoechst });
-const alsAnzahl = (wert) => ({ wert: Math.round(wert) });
-const alsEndwert = (wert) => ({ wert });
+const alsWert = (wert) => ({ wert });
 
-async function messe(abfrage, alsWert) {
+async function messe(abfrage, forme) {
   try {
     const wert = await abfrage;
-    return istZahl(wert) ? alsWert(wert) : nichtGemessen(OHNE_REIHE);
+    return istZahl(wert) ? forme(wert) : nichtGemessen(OHNE_REIHE);
   } catch (fehler) {
     if (fehler instanceof LastlaufAbbruch) return nichtGemessen(fehler.grund);
     throw fehler;
@@ -28,11 +27,12 @@ export function messeHoechstwert(zugang, name, fensterS) {
   return messe(leseHoechstwert(zugang, name, fensterS), alsHoechstwert);
 }
 
-async function messeAbgelehnte(zugang, fensterS, lebenszeichen) {
-  const gemessen = await messe(leseZunahmeAbErstemWert(zugang, ABGELEHNT_METRIK, fensterS), alsAnzahl);
+const messeZunahme = (zugang, name, fensterS) => messe(leseZunahme(zugang, name, fensterS), alsWert);
+
+async function messeAbgelehnte(zugang, fensterS) {
+  const gemessen = await messeZunahme(zugang, ABGELEHNT_METRIK, fensterS);
   if (gemessen.nichtGemessen !== OHNE_REIHE) return gemessen;
-  const { nichtGemessen: ohneLebenszeichen } = await lebenszeichen;
-  return ohneLebenszeichen === undefined ? { wert: 0 } : nichtGemessen(ohneLebenszeichen);
+  return messe(leseEndwert(zugang, EVENTLOOP_METRIK, fensterS), () => alsWert(0));
 }
 
 async function warteAufAlle(messungen) {
@@ -40,15 +40,14 @@ async function warteAufAlle(messungen) {
 }
 
 function messeServer(zugang, fensterS) {
-  const eventloopP99Ms = messeHoechstwert(zugang, EVENTLOOP_METRIK, fensterS);
   return warteAufAlle({
-    eventloopP99Ms,
+    eventloopP99Ms: messeHoechstwert(zugang, EVENTLOOP_METRIK, fensterS),
     dbPoolWartend: messeHoechstwert(zugang, POOL_METRIK, fensterS),
-    dbPoolWartendAmEnde: messe(leseEndwert(zugang, POOL_METRIK), alsEndwert),
+    dbPoolWartendAmEnde: messe(leseEndwert(zugang, POOL_METRIK), alsWert),
     warteschlangeAlterS: messeHoechstwert(zugang, ALTER_METRIK, fensterS),
-    warteschlangeAlterSAmEnde: messe(leseEndwert(zugang, ALTER_METRIK), alsEndwert),
-    versaeumteFristen: messe(leseZunahme(zugang, VERSAEUMT_METRIK, fensterS), alsAnzahl),
-    abgelehnteAnrufe: messeAbgelehnte(zugang, fensterS, eventloopP99Ms),
+    warteschlangeAlterSAmEnde: messe(leseEndwert(zugang, ALTER_METRIK), alsWert),
+    versaeumteFristen: messeZunahme(zugang, VERSAEUMT_METRIK, fensterS),
+    abgelehnteAnrufe: messeAbgelehnte(zugang, fensterS),
   });
 }
 
