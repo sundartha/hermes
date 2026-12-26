@@ -7,7 +7,7 @@ import { festerGrund } from "./bestand-datenbank.mjs";
 import { probeMesswerte } from "./metrik.mjs";
 import { ERSATZ_STATUS_PFAD } from "./ressourcen.mjs";
 import { abweichungenVomSoll, sollDerArt } from "./soll.mjs";
-import { antwortText, leseHealthz, pruefeRenderDienst, zaehleInstanzen } from "./wechsel.mjs";
+import { antwortText, leseHealthz, leseRenderZugang, pruefeRenderDienst, zaehleInstanzen } from "./wechsel.mjs";
 import { abbruch, LastlaufAbbruch } from "./ziel.mjs";
 
 const ANRUFE_KOPF = "x-hermes-anrufe";
@@ -36,7 +36,7 @@ const TELEFONIE_NICHT_BELEGT = Object.freeze([
   "Staging belegt nicht, dass es gegen den Ersatz-Server telefoniert. Dessen Adresse und OUTBOUND_FROZEN in staging-last prüfen.",
 ]);
 
-const ZUGAENGE = Object.freeze({
+export const ZUGAENGE = Object.freeze({
   statusToken: "STAGING_STATUS_TOKEN",
   ersatzZugang: "STAGING_ERSATZ_ZUGANG",
   ersatzAdresse: "STAGING_ERSATZ_ADRESSE",
@@ -61,7 +61,7 @@ const DATENBANK_ABHILFE = Object.freeze({
   abfragen_ruecksetzrecht_fehlt: "Der Rolle aus STAGING_DATENBANK_URL das Ausführen von pg_stat_statements_reset erlauben.",
 });
 
-export function leseZugaenge(umgebung) {
+function leseZugaenge(umgebung) {
   const werte = Object.fromEntries(Object.entries(ZUGAENGE).map(([schluessel, name]) => [schluessel, (umgebung[name] ?? "").trim()]));
   const fehlend = Object.entries(ZUGAENGE).filter(([schluessel]) => werte[schluessel] === "").map(([, name]) => name);
   if (fehlend.length > 0) abbruch("zugaenge_fehlen", `Nicht gesetzt: ${fehlend.join(", ")}. Im Repository als Secret anlegen, die Ersatz-Adresse als Variable.`);
@@ -76,19 +76,11 @@ export function leseErsatzUrsprung(adresse) {
   return ziel.origin;
 }
 
-export async function hole(abfrage, url, { methode = "GET", kopf = {}, koerper, umleitung = "error", dienst = "staging" } = {}) {
+async function hole(abfrage, url, { methode = "GET", kopf = {}, koerper, umleitung = "error", dienst = "staging" } = {}) {
   try {
     return await abfrage(url, { method: methode, headers: kopf, body: koerper, redirect: umleitung, signal: AbortSignal.timeout(ABFRAGE_FRIST_MS) });
   } catch {
     return abbruch(...NICHT_ERREICHBAR[dienst]);
-  }
-}
-
-export async function pruefeStand({ abfrage, basis, commit }) {
-  const antwort = await hole(abfrage, `${basis}/healthz`);
-  const koerper = antwort.status === HTTP_OK ? await antwort.json().catch(() => undefined) : undefined;
-  if (koerper?.commit !== commit) {
-    abbruch("stand_unerwartet", "Staging läuft nicht mit dem Commit des Laufs und muss auf ihn ausgeliefert werden.");
   }
 }
 
@@ -109,7 +101,7 @@ function zeigtAufUrsprung(antwort, basis, ursprung) {
   return ziel !== null && URL.canParse(ziel, basis) && new URL(ziel, basis).origin === ursprung;
 }
 
-export async function pruefeLoginAmErsatz({ abfrage, basis, ersatz }) {
+async function pruefeLoginAmErsatz({ abfrage, basis, ersatz }) {
   const antwort = await hole(abfrage, `${basis}${LOGIN_PFAD}`, { umleitung: "manual" });
   if (!zeigtAufUrsprung(antwort, basis, ersatz)) {
     abbruch("ersatz_nicht_angebunden", "Staging leitet den Login nicht an den Ersatz-Server weiter. Dessen Adresse in staging-last mit STAGING_ERSATZ_ADRESSE vergleichen.");
@@ -304,6 +296,20 @@ async function bringeAufStand(kontext, staende) {
   const danach = await pruefeStaende(kontext);
   meldeMaengel(veraltete(danach).map(({ name, stand }) => standNichtErreicht(name, kontext.werte.commit, stand(danach))));
   return danach;
+}
+
+export function leseVorabKontext({ art, umgebung, abfrage, oeffneDatenbank, uhr }) {
+  const werte = leseZugaenge(umgebung);
+  return {
+    art,
+    werte,
+    abfrage,
+    uhr,
+    ersatz: leseErsatzUrsprung(werte.ersatzAdresse),
+    zugangRender: leseRenderZugang(umgebung, werte.renderSchluessel),
+    metrik: { abfrage, adresse: werte.metrikUrl, token: werte.metrikToken },
+    datenbank: { oeffneDatenbank, adresse: werte.datenbank, warte: uhr.warten },
+  };
 }
 
 export async function pruefeVoraussetzungen(kontext) {
