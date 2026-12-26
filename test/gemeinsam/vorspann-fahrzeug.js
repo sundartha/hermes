@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 
+import { ANRUF_BEGINN_FRIST_MS } from "../../src/begriffe/anrufe.ts";
+import { serverUhrVersatzMs } from "../helpers/server-uhr.mjs";
 import { warteAuf } from "./instanz-ausgabe.js";
 import { kontingentSaat } from "./kontingent-saat.js";
 
@@ -161,6 +163,14 @@ export function vorspannMandanten({ kennung, anzahl, angaben = {} }) {
       return { id, kopf: { "X-Internal-Tenant": id } };
     },
   };
+}
+
+export function pruefeUhrVorAnrufstart(srv) {
+  const versatzMs = serverUhrVersatzMs(srv);
+  assert.ok(
+    versatzMs < ANRUF_BEGINN_FRIST_MS,
+    `Die Testuhr dieses Hermes geht ${versatzMs} ms vor. Ab ${ANRUF_BEGINN_FRIST_MS} ms gilt jeder neue Anruf sofort als nicht begonnen: weniger Spruenge je Hermes oder den Fall ans Ende stellen`,
+  );
 }
 
 const SIP_LAENGE = 32;
