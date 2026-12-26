@@ -19,6 +19,7 @@ on:
           - stress
           - dauer
           - ausfall
+          - aufraeumen
           - grenzen
       alt:
         description: Nur für vergleich, alter Stand als Commit, Zweig oder Tag (leer ist der Commit der Produktion)
@@ -137,9 +138,8 @@ jobs:
         with:
           k6-version: "1.8.2"
 
-      - name: Lastlauf gegen Staging, Abbruch ohne Last bei jedem Zweifel
-        id: lastlauf
-        env:
+      - name: Staging in den Lastmodus der Art stellen (Soll in scripts/last/soll.mjs)
+        env: &zugaenge_lastlauf
           ERGEBNIS_DATEI: lasttest-ergebnis/ergebnis.json
           KURVE_DATEI: lasttest-ergebnis/kapazitaetskurve.json
           STAGING_STATUS_TOKEN: ${{ secrets.STAGING_STATUS_TOKEN }}
@@ -149,6 +149,11 @@ jobs:
           STAGING_METRIK_URL: ${{ secrets.STAGING_METRIK_URL }}
           STAGING_METRIK_TOKEN: ${{ secrets.STAGING_METRIK_TOKEN }}
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+        run: node scripts/last/modus.mjs last
+
+      - name: Lastlauf gegen Staging, Abbruch ohne Last bei jedem Zweifel
+        id: lastlauf
+        env: *zugaenge_lastlauf
         run: node scripts/last/staging.mjs k6
 
       - name: Teuerste Datenbankabfragen melden
@@ -238,9 +243,22 @@ jobs:
       ART: ausfall
     steps: *art_fahren
 
+  aufraeumen:
+    name: Aufräumen (aufraeumen)
+    needs: [reihe, kurz, ausfall]
+    if: ${{ !cancelled() && needs.kurz.result == 'success' && contains(fromJSON(needs.reihe.outputs.arten), 'aufraeumen') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read
+    env:
+      ART: aufraeumen
+    steps: *art_fahren
+
   grenzen:
     name: Grenzen (grenzen)
-    needs: [reihe, kurz, ausfall]
+    needs: [reihe, kurz, aufraeumen]
     if: ${{ !cancelled() && needs.kurz.result == 'success' && contains(fromJSON(needs.reihe.outputs.arten), 'grenzen') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 85
@@ -251,9 +269,32 @@ jobs:
       ART: grenzen
     steps: *art_fahren
 
+  zurueckstellen:
+    name: Staging in den Normalmodus zurückstellen
+    needs: [reihe, kurz, last, spitze, stress, dauer, ausfall, aufraeumen, grenzen]
+    if: ${{ always() && needs.reihe.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Node 22 und npm ci
+        uses: ./.github/actions/node-npm-ci
+        with:
+          web: "false"
+
+      - name: Staging in den Normalmodus stellen und ausliefern
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          STAGING_STATUS_TOKEN: ${{ secrets.STAGING_STATUS_TOKEN }}
+        run: node scripts/last/modus.mjs normal
+
   zusammenfassung:
     name: Ergebnis der Reihe zusammenfassen
-    needs: [reihe, kurz, last, spitze, stress, dauer, ausfall, grenzen]
+    needs: [reihe, kurz, last, spitze, stress, dauer, ausfall, aufraeumen, grenzen]
     if: ${{ always() && needs.reihe.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -283,4 +324,5 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           JOBS: ${{ toJSON(needs) }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
         run: node scripts/last/reihe-zusammenfassung.mjs lasttest-ergebnisse

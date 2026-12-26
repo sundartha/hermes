@@ -1,5 +1,4 @@
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { appendFileSync } from "node:fs";
 import { env } from "node:process";
 import { pathToFileURL } from "node:url";
 
@@ -9,6 +8,7 @@ import { anrufProfil, ART_STRESS, ERSATZ_WERTE_LASTLAUF, ersatzWerte, waehleArt,
 import { mitNachschau } from "./aufraeumen.mjs";
 import { bewerteAusfall } from "./ausfall.mjs";
 import { mitDatenbank, oeffneBestandDatenbank } from "./bestand-datenbank.mjs";
+import { beendeMitErgebnis, legeErgebnisAb, schreibeOhneGeheimnisse } from "./ergebnis-datei.mjs";
 import { bewerteGrenzen, messeFristenRunde } from "./grenzen.mjs";
 import { bestandAnzahl } from "./kundenwahl.mjs";
 import { laufeMitDateien } from "./lauf.mjs";
@@ -16,7 +16,8 @@ import { bewerteLauf } from "./schwellen.mjs";
 import { fensterSeit } from "./metrik.mjs";
 import { mitRessourcen, ressourcenTabelle } from "./ressourcen.mjs";
 import { fasseZusammen, laufeStufen, letzteAnsteigendeStufe } from "./stress.mjs";
-import { leseErsatzStatus, leseVorabKontext, mitDatenbankAbhilfe, ohneGeheimnisse, pruefeVoraussetzungen, sendeErsatzWerte } from "./vorab.mjs";
+import { leseStagingStand } from "./umgebungsstand.mjs";
+import { leseErsatzStatus, leseVorabKontext, mitDatenbankAbhilfe, pruefeVoraussetzungen, sendeErsatzWerte } from "./vorab.mjs";
 import { mitInstanzwechseln } from "./wechsel.mjs";
 import { abbruch, fuehreAusWennErlaubt, STAGING_ADRESSE } from "./ziel.mjs";
 
@@ -27,7 +28,6 @@ const ARGUMENTE_AB = 2;
 const KURZLAUF_STUFE = 0;
 const KURVE_STANDARD = "kapazitaetskurve.json";
 const ABFRAGEN_BEREIT = "abfragen=zurueckgesetzt\n";
-const OHNE_ERGEBNIS = "Der Lauf wurde ohne Ergebnis beendet";
 
 export async function stelleErsatzEin({ abfrage, ersatz, zugang, werte }) {
   const gesetzt = await sendeErsatzWerte({ abfrage, ersatz, zugang, werte });
@@ -95,7 +95,8 @@ export async function fuehreStagingLastlaufAus({
   const plan = wechselPlan(art);
   return fuehreAusWennErlaubt(adresse, UMGEBUNG_STAGING, async (basis) => {
     const { grenzwerte, render } = await pruefeVoraussetzungen({ ...vorab, basis });
-    return mitErsatzWerten({ abfrage, ersatz, zugang: werte.ersatzZugang, werte: ersatzWerte(art) }, async () => {
+    const stand = await leseStagingStand(zugangRender, werte.datenbank);
+    const lauf = await mitErsatzWerten({ abfrage, ersatz, zugang: werte.ersatzZugang, werte: ersatzWerte(art) }, async () => {
       const profil = baueKonfiguration({ basis, werte, art, ersatz });
       const bestandskunden = await mitDatenbankAbhilfe(async () => {
         const gewaehlt = profil.grenzen ? undefined : await waehleBestandskunden({ oeffneDatenbank, adresse: werte.datenbank, jetztMs });
@@ -122,6 +123,7 @@ export async function fuehreStagingLastlaufAus({
       }
       return { ergebnis, urteil: bewerteLauf(ergebnis) };
     });
+    return { ...lauf, stand };
   });
 }
 
@@ -154,40 +156,22 @@ function baueZusammenfassung(lauf) {
   ].filter((block) => block !== undefined);
 }
 
-function legeErgebnisAb(inhalt, umgebung, schreibe) {
-  if (!umgebung.ERGEBNIS_DATEI) return;
-  schreibe(umgebung.ERGEBNIS_DATEI, JSON.stringify({ art: umgebung.ART, commit: umgebung.GITHUB_SHA, ...inhalt }));
-}
-
 export function meldeLauf(lauf, umgebung, { schreibe, haengeAn, ausgabe }) {
-  const { ergebnis, urteil, kurve, engpass, hoechsteStufeOhneEngpass, ueberlast, erholung } = lauf;
+  const { ergebnis, urteil, kurve, engpass, hoechsteStufeOhneEngpass, ueberlast, erholung, stand } = lauf;
   if (kurve !== undefined) schreibe(umgebung.KURVE_DATEI ?? KURVE_STANDARD, JSON.stringify(kurve));
   const bloecke = baueZusammenfassung(lauf);
   if (bloecke.length > 0 && umgebung.GITHUB_STEP_SUMMARY) haengeAn(umgebung.GITHUB_STEP_SUMMARY, `${bloecke.join("\n\n")}\n`);
-  const protokoll = { ergebnis, urteil, engpass, hoechsteStufeOhneEngpass, ueberlast, erholung };
+  const protokoll = { ergebnis, urteil, engpass, hoechsteStufeOhneEngpass, ueberlast, erholung, stand };
   ausgabe(JSON.stringify(protokoll));
   legeErgebnisAb(protokoll, umgebung, schreibe);
   return urteil.gruen ? 0 : EXIT_ROT;
 }
 
-function schreibeOhneGeheimnisse(datei, json) {
-  mkdirSync(dirname(datei), { recursive: true });
-  writeFileSync(datei, ohneGeheimnisse(json, env));
-}
-
 async function main(argumente) {
-  legeErgebnisAb({ abbruch: OHNE_ERGEBNIS }, env, schreibeOhneGeheimnisse);
   const lauf = await fuehreStagingLastlaufAus({ k6Befehl: argumente.length > 0 ? argumente : ["k6"] });
   return meldeLauf(lauf, env, { schreibe: schreibeOhneGeheimnisse, haengeAn: appendFileSync, ausgabe: console.log });
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  main(process.argv.slice(ARGUMENTE_AB)).then(
-    (code) => process.exit(code),
-    (fehler) => {
-      console.error(fehler.message);
-      legeErgebnisAb({ abbruch: fehler.message }, env, schreibeOhneGeheimnisse);
-      process.exit(EXIT_ROT);
-    },
-  );
+  await beendeMitErgebnis(() => main(process.argv.slice(ARGUMENTE_AB)));
 }

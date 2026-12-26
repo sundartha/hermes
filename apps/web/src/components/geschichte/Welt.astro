@@ -44,7 +44,7 @@ const dachVon = (ort) => ({ ...daecher[ort], ziegel: eigen("fZg") });
         {figuren.orte["ort-zimmer"].map((figur) => <Figur figur={figur} />)}
         <span class="f-zzz">z<i>z</i><em>Z</em></span>
         {telefone["ort-zimmer"].art === "karte" ? (
-          <div class="f-karte" data-teil="tagesplan" style={`left:${telefone["ort-zimmer"].x}em;top:${telefone["ort-zimmer"].y}em;width:${telefone["ort-zimmer"].breite}em`}><Tagesplan /></div>
+          <div class="f-karte" data-teil="tagesplan" style={`left:${telefone["ort-zimmer"].x}em;bottom:${telefone["ort-zimmer"].boden}em`}><Tagesplan alsKarte /></div>
         ) : (
           <Telefon teil="tagesplan" lage={telefone["ort-zimmer"]} nameSchluessel="tag.assistentKurz" unterSchluessel="tag.ueberHermes" live="tag.verbunden" bild="reel-fluegel.png" ton="#4d4335" uhr="07:00"><Tagesplan slot="plan" /></Telefon>
         )}

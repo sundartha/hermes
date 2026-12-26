@@ -4,15 +4,16 @@ const HTTP_OK = 200;
 const HTTP_CREATED = 201;
 const HTTP_SERVER_ERROR = 500;
 const VERSAND_PFAD = "/v3/smtp/email";
-const BREVO_ADRESSE = "https://api.brevo.com";
+export const BREVO_ADRESSE = "https://api.brevo.com";
 const API_SCHLUESSEL = "mail-attrappe-schluessel";
 const ABSENDER = "hermes@mail-attrappe.invalid";
 
-function umleitungNachBrevo(ziel) {
-  return [
+export function umleitungVonBrevo(ziel) {
+  const skript = [
     "const echt = globalThis.fetch;",
     `globalThis.fetch = (url, optionen) => echt(String(url).replace(${JSON.stringify(BREVO_ADRESSE)}, ${JSON.stringify(ziel)}), optionen);`,
   ].join("\n");
+  return `--import=data:text/javascript,${encodeURIComponent(skript)}`;
 }
 
 function antworte(res, status) {
@@ -44,7 +45,7 @@ export async function starteMailAttrappe() {
     umgebung: {
       BREVO_API_KEY: API_SCHLUESSEL,
       MAIL_FROM: ABSENDER,
-      NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(umleitungNachBrevo(attrappe.url))}`,
+      NODE_OPTIONS: umleitungVonBrevo(attrappe.url),
     },
     fetchMitUmleitung: (echt) => (url, optionen) => echt(String(url).replace(BREVO_ADRESSE, attrappe.url), optionen),
     ereignisse: attrappe.ereignisse,

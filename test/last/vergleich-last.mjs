@@ -83,8 +83,9 @@ const { ms, verhalten = {}, verpassteStarts = {}, fehler = {}, meldetBeginnAn } 
 if (meldetBeginnAn) await abrufMitFrist(meldetBeginnAn);
 
 const kerne = kerneJeTeil({ hermes: hermes.id, postgres: containerMit("PGPORT", hermes.umgebung.DATABASE_URL).Id, ersatz });
+const mailversand = Boolean(hermes.umgebung.BREVO_API_KEY || hermes.umgebung.SMTP_HOST);
 const inhalt = await inDatenbank(hermes, leseInhalt);
-halteFest({ was: "beginn", runde, commit, art, treiber: k6Argumente.at(-1), kerne, bestandskunden, inhalt });
+halteFest({ was: "beginn", runde, commit, art, treiber: k6Argumente.at(-1), kerne, bestandskunden, inhalt, mailversand });
 await warteAufEintrag((eintrag) => eintrag.was === "beginn" && eintrag.runde === runde && eintrag.commit !== commit, HOECHSTENS_AUF_DIE_ANDERE_SEITE_MS);
 
 const jetzt = verhalten[runde];

@@ -44,7 +44,7 @@ const HTTP_NICHT_UMGESETZT = 501;
 const PKCE_BYTES = 32;
 const PFADE_PFAD = "/ersatz/pfade";
 const DISCOVERY_PFAD = "/.well-known/openid-configuration";
-const DIENSTE = Object.freeze(["telnyx", "elevenlabs", "anthropic", "workos", "stripe", "exa"]);
+const DIENSTE = Object.freeze(["telnyx", "elevenlabs", "anthropic", "workos", "stripe", "exa", "brevo"]);
 const HILFSDIENST = "ersatz";
 const EIGENE_WEGE = Object.freeze(["GET /status", "GET /ersatz/pfade", "POST /ersatz/kasse-bezahlen", "POST /ersatz/einstellungen"]);
 const METHODEN = Object.freeze(["GET", "POST", "PUT", "PATCH", "DELETE"]);
@@ -73,6 +73,7 @@ const WOERTLICH = new Set(["enum", "const", "required", "mapping"]);
 const PLATZHALTER = /\{[^/{}]+\}/g;
 const RUECKRUF = "http://127.0.0.1:9/rueckruf";
 const CLIENT_ID = "client_ersatz_beschreibung";
+const BREVO_KOPF = Object.freeze({ "api-key": ERSATZ_ZUGANG_TESTWERT, "content-type": "application/json" });
 const KUNDEN_MAIL = "kundin.beschreibung@last.invalid";
 const ZUSTAND = "zustand-beschreibung";
 const ERFUNDENER_WEG = Object.freeze({
@@ -137,6 +138,7 @@ function fassungenFuer(discovery) {
     elevenlabs: [fassungen.elevenlabs],
     stripe: [fassungen.stripe],
     exa: [fassungen.exa],
+    brevo: [fassungen.brevo],
     workos: [fassungen.workos, oauthFassung(discovery)],
   };
 }
@@ -236,6 +238,18 @@ const AUFRUFE = Object.freeze({
         contents: { highlights: true },
       }),
     }),
+  "POST /v3/smtp/email": (ersatz) =>
+    ersatz.hole("/v3/smtp/email", {
+      method: "POST",
+      headers: BREVO_KOPF,
+      body: JSON.stringify({
+        sender: { email: "absender@last.invalid" },
+        to: [{ email: KUNDEN_MAIL }],
+        subject: "Willkommen",
+        textContent: "Ihr Konto ist angelegt.",
+      }),
+    }),
+  "GET /v3/account": (ersatz) => ersatz.hole("/v3/account", { headers: BREVO_KOPF }),
   "GET /user_management/authorize": (ersatz) =>
     ersatz.hole(
       `/user_management/authorize?${anmeldeAbfrage(neuesPkce(), { provider: "authkit" })}`,
@@ -620,6 +634,20 @@ test(
   async (t) => {
     const ersatz = await starteErsatz(t);
     const befunde = await pruefeAntwortenDesDiensts(ersatz, "workos");
+    assert.deepEqual(
+      befunde,
+      [],
+      `Abweichungen von der Beschreibung:\n${beschreibeBefunde(befunde)}`,
+    );
+  },
+);
+
+test(
+  "ERSATZ-BESCHREIBUNG-8: brevo antwortet auf jedem Weg so, wie die Beschreibung von Brevo es sagt",
+  { timeout: ZEITGRENZE_MS },
+  async (t) => {
+    const ersatz = await starteErsatz(t);
+    const befunde = await pruefeAntwortenDesDiensts(ersatz, "brevo");
     assert.deepEqual(
       befunde,
       [],

@@ -2,9 +2,8 @@
 // Einwilligungs-Karte fuer Cookies & lokale Speicherung (§ 25 TDDDG). Wird in
 // jede oeffentliche Huelle eingebunden (layouts/Rahmen.astro).
 //
-// Sprache: die Karte rendert serverseitig in der Sprache ihrer Seite. Der
-// Sprachumschalter (scripts/sprachwahl.js) tauscht zur Laufzeit das innerHTML aller
-// [data-i18n]-Elemente gegen das Woerterbuch in lib/i18n.js (Praefix "ck...").
+// Sprache: ausgeliefert wird Englisch aus dem Woerterbuch (lib/i18n.js, Praefix "ck...").
+// Der Sprachumschalter (scripts/sprachwahl.js) tauscht den Text zur Laufzeit aus.
 //
 // Verhalten: scripts/consent.js. Kein Inline-Style, kein Inline-Script — die
 // Produktions-CSP (default-src 'self') laesst beides nicht zu. Startet mit
@@ -15,71 +14,33 @@
 // den Gateway — die CSP der Static Site muss diesen Origin in connect-src fuehren
 // (docs/RUNBOOK-ANALYTICS-CONSENT.md).
 import "../../styles/consent.css";
+import { t } from "../../lib/i18n.js";
 import { COOKIE_CONSENT_URL } from "../../lib/routes.js";
-
-const { lang = "de" } = Astro.props;
-
-// Werte mit Inline-HTML (&amp;, <a>) werden per set:html gesetzt, damit sie
-// ZEICHENGLEICH zu den Woerterbuch-Eintraegen in lib/i18n.js sind — sonst
-// flackert der Text beim ersten Umschalten.
-const TEXT = {
-  de: {
-    title: "Cookies &amp; Datenschutz",
-    text: 'Nur, was die Seite braucht. Statistik oder Marketing nur mit deiner Zustimmung. <a href="/datenschutz">Datenschutz</a>',
-    necessary: "Notwendig",
-    necessaryDesc: "Sprachwahl, Login im Kundenbereich und diese Einstellung. Immer aktiv.",
-    necessaryAria: "Notwendig — immer aktiv",
-    stats: "Statistik",
-    statsDesc: "Anonyme Reichweitenmessung, damit wir die Seite verbessern können. Derzeit nicht im Einsatz.",
-    marketing: "Marketing",
-    marketingDesc: "Werbe- und Social-Media-Dienste. Derzeit nicht im Einsatz.",
-    acceptAll: "Alle akzeptieren",
-    necessaryOnly: "Nur notwendige",
-    save: "Auswahl speichern",
-    settings: "Einstellungen",
-  },
-  en: {
-    title: "Cookies &amp; privacy",
-    text: 'Only what the site needs. Analytics or marketing only with your consent. <a href="/legal/privacy">Privacy policy</a>',
-    necessary: "Necessary",
-    necessaryDesc: "Language choice, login in the customer area and this setting. Always on.",
-    necessaryAria: "Necessary — always on",
-    stats: "Analytics",
-    statsDesc: "Anonymous reach measurement so we can improve the site. Not in use yet.",
-    marketing: "Marketing",
-    marketingDesc: "Advertising and social media services. Not in use yet.",
-    acceptAll: "Accept all",
-    necessaryOnly: "Necessary only",
-    save: "Save selection",
-    settings: "Settings",
-  },
-};
-
-const c = TEXT[lang === "en" ? "en" : "de"];
+import Text from "../geschichte/Text.astro";
 ---
 
 <div class="consent" data-consent-root data-prefs="0" data-consent-log={COOKIE_CONSENT_URL} hidden>
   <section class="consent__card" role="dialog" aria-labelledby="consent-title" aria-describedby="consent-text" tabindex="-1">
-    <h2 class="consent__title" id="consent-title" data-i18n="ckTitle" set:html={c.title}></h2>
-    <p class="consent__text" id="consent-text" data-i18n="ckText" set:html={c.text}></p>
+    <h2 class="consent__title" id="consent-title" data-i18n="ckTitle">{t("ckTitle", "en")}</h2>
+    <Text tag="p" class="consent__text" id="consent-text" schluessel="ckText" />
     <!-- "Einstellungen" steht oben rechts in der Titelzeile (styles/consent.css) - keine eigene Zeile. -->
-    <button class="consent__link" type="button" data-consent-action="prefs" aria-expanded="false" aria-controls="consent-prefs" data-i18n="ckSettings">{c.settings}</button>
+    <button class="consent__link" type="button" data-consent-action="prefs" aria-expanded="false" aria-controls="consent-prefs" data-i18n="ckSettings">{t("ckSettings", "en")}</button>
 
     <div class="consent__prefs" id="consent-prefs" data-consent-prefs hidden>
       <label class="consent__row">
         <span class="consent__row-text">
-          <span class="consent__row-name" data-i18n="ckNecessary">{c.necessary}</span>
-          <span class="consent__row-desc" data-i18n="ckNecessaryDesc">{c.necessaryDesc}</span>
+          <span class="consent__row-name" data-i18n="ckNecessary">{t("ckNecessary", "en")}</span>
+          <span class="consent__row-desc" data-i18n="ckNecessaryDesc">{t("ckNecessaryDesc", "en")}</span>
         </span>
         <span class="consent__switch">
-          <input type="checkbox" checked disabled aria-label={c.necessaryAria} data-i18n-attr="aria-label:ckNecessaryAria" />
+          <input type="checkbox" checked disabled aria-label={t("ckNecessaryAria", "en")} data-i18n-attr="aria-label:ckNecessaryAria" />
           <span class="consent__knob" aria-hidden="true"></span>
         </span>
       </label>
       <label class="consent__row">
         <span class="consent__row-text">
-          <span class="consent__row-name" data-i18n="ckStats">{c.stats}</span>
-          <span class="consent__row-desc" data-i18n="ckStatsDesc">{c.statsDesc}</span>
+          <span class="consent__row-name" data-i18n="ckStats">{t("ckStats", "en")}</span>
+          <span class="consent__row-desc" data-i18n="ckStatsDesc">{t("ckStatsDesc", "en")}</span>
         </span>
         <span class="consent__switch">
           <input type="checkbox" data-consent-cat="statistics" />
@@ -88,8 +49,8 @@ const c = TEXT[lang === "en" ? "en" : "de"];
       </label>
       <label class="consent__row">
         <span class="consent__row-text">
-          <span class="consent__row-name" data-i18n="ckMarketing">{c.marketing}</span>
-          <span class="consent__row-desc" data-i18n="ckMarketingDesc">{c.marketingDesc}</span>
+          <span class="consent__row-name" data-i18n="ckMarketing">{t("ckMarketing", "en")}</span>
+          <span class="consent__row-desc" data-i18n="ckMarketingDesc">{t("ckMarketingDesc", "en")}</span>
         </span>
         <span class="consent__switch">
           <input type="checkbox" data-consent-cat="marketing" />
@@ -99,9 +60,9 @@ const c = TEXT[lang === "en" ? "en" : "de"];
     </div>
 
     <div class="consent__actions">
-      <button class="consent__btn consent__btn--solid" type="button" data-consent-action="all" data-i18n="ckAcceptAll">{c.acceptAll}</button>
-      <button class="consent__btn consent__btn--ghost" type="button" data-consent-action="necessary" data-i18n="ckNecessaryOnly">{c.necessaryOnly}</button>
-      <button class="consent__btn consent__btn--ghost consent__btn--save" type="button" data-consent-action="save" data-i18n="ckSave">{c.save}</button>
+      <button class="consent__btn consent__btn--solid" type="button" data-consent-action="all" data-i18n="ckAcceptAll">{t("ckAcceptAll", "en")}</button>
+      <button class="consent__btn consent__btn--ghost" type="button" data-consent-action="necessary" data-i18n="ckNecessaryOnly">{t("ckNecessaryOnly", "en")}</button>
+      <button class="consent__btn consent__btn--ghost consent__btn--save" type="button" data-consent-action="save" data-i18n="ckSave">{t("ckSave", "en")}</button>
     </div>
   </section>
 </div>

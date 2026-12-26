@@ -1,0 +1,366 @@
+{
+ "quelle": "https://api.brevo.com/v3/swagger_definition_v3.yml",
+ "abgerufen": "2026-12-26",
+ "sha256": "91b95f20ac307b013769ecd99aca4f490797b525ed4e72b268431957e1d7045c",
+ "openapi": "3.0.1",
+ "info": {
+  "version": "3.0.0"
+ },
+ "basisPfad": "/v3",
+ "components": {
+  "responses": {
+   "errorModel": {
+    "content": {
+     "application/json": {
+      "schema": {
+       "properties": {
+        "code": {
+         "enum": [
+          "invalid_parameter",
+          "missing_parameter",
+          "out_of_range",
+          "campaign_processing",
+          "campaign_sent",
+          "document_not_found",
+          "not_enough_credits",
+          "permission_denied",
+          "duplicate_parameter",
+          "duplicate_request",
+          "method_not_allowed",
+          "unauthorized",
+          "account_under_validation",
+          "not_acceptable",
+          "bad_request",
+          "unprocessable_entity",
+          "Domain does not exist",
+          "Contact email not found",
+          "Attribute not found",
+          "Category id not found",
+          "Invalid parameters passed",
+          "Record(s) for identifier not found",
+          "Returned when query params are invalid",
+          "Returned when invalid data posted",
+          "Feed not found",
+          "Campaign ID not found",
+          "api-key not found",
+          "DMARC policy requires domain authentication",
+          "DNS records not properly configured",
+          "Invalid OTP code provided",
+          "OTP code has expired",
+          "Domain already exists in your account",
+          "The sum of all IP weights must equal 100",
+          "Authentication failed",
+          "Insufficient credits",
+          "Request already processed"
+         ],
+         "type": "string"
+        },
+        "message": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "code",
+        "message"
+       ],
+       "type": "object"
+      }
+     }
+    }
+   }
+  }
+ },
+ "paths": {
+  "/account": {
+   "get": {
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "allOf": [
+          {
+           "allOf": [
+            {
+             "properties": {
+              "companyName": {
+               "type": "string"
+              },
+              "email": {
+               "format": "email",
+               "type": "string"
+              },
+              "enterprise": {
+               "type": "boolean"
+              },
+              "firstName": {
+               "type": "string"
+              },
+              "lastName": {
+               "type": "string"
+              },
+              "organization_id": {
+               "type": "string"
+              },
+              "user_id": {
+               "type": "integer"
+              }
+             },
+             "required": [
+              "organization_id",
+              "user_id",
+              "enterprise",
+              "companyName",
+              "email",
+              "firstName",
+              "lastName"
+             ],
+             "type": "object"
+            },
+            {
+             "properties": {
+              "address": {
+               "properties": {
+                "city": {
+                 "type": "string"
+                },
+                "country": {
+                 "type": "string"
+                },
+                "street": {
+                 "type": "string"
+                },
+                "zipCode": {
+                 "type": "string"
+                }
+               },
+               "required": [
+                "city",
+                "country",
+                "street",
+                "zipCode"
+               ],
+               "type": "object"
+              }
+             },
+             "type": "object"
+            }
+           ]
+          },
+          {
+           "properties": {
+            "marketingAutomation": {
+             "properties": {
+              "enabled": {
+               "type": "boolean"
+              },
+              "key": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "enabled"
+             ],
+             "type": "object"
+            },
+            "plan": {
+             "items": {
+              "properties": {
+               "credits": {
+                "format": "float",
+                "type": "number"
+               },
+               "creditsType": {
+                "enum": [
+                 "sendLimit"
+                ],
+                "type": "string"
+               },
+               "endDate": {
+                "type": "string"
+               },
+               "startDate": {
+                "type": "string"
+               },
+               "type": {
+                "enum": [
+                 "payAsYouGo",
+                 "free",
+                 "subscription",
+                 "sms"
+                ],
+                "type": "string"
+               }
+              },
+              "required": [
+               "credits",
+               "creditsType",
+               "type"
+              ],
+              "type": "object"
+             },
+             "type": "array"
+            },
+            "planVerticals": {
+             "items": {
+              "properties": {
+               "credits": {
+                "type": "string"
+               },
+               "endDate": {
+                "type": "string"
+               },
+               "name": {
+                "type": "string"
+               },
+               "planCategory": {
+                "enum": [
+                 "Marketing",
+                 "Chat",
+                 "CRM"
+                ],
+                "type": "string"
+               },
+               "planType": {
+                "type": "string"
+               },
+               "startDate": {
+                "type": "string"
+               },
+               "status": {
+                "enum": [
+                 "active",
+                 "inactive"
+                ],
+                "type": "string"
+               },
+               "users": {
+                "properties": {
+                 "purchasedSeats": {
+                  "type": "string"
+                 },
+                 "usedSeats": {
+                  "type": "string"
+                 }
+                },
+                "required": [
+                 "purchasedSeats",
+                 "usedSeats"
+                ],
+                "type": "object"
+               }
+              },
+              "required": [
+               "planCategory",
+               "planType",
+               "name",
+               "status"
+              ],
+              "type": "object"
+             },
+             "type": "array"
+            },
+            "relay": {
+             "properties": {
+              "data": {
+               "properties": {
+                "port": {
+                 "type": "integer"
+                },
+                "relay": {
+                 "type": "string"
+                },
+                "userName": {
+                 "format": "email",
+                 "type": "string"
+                }
+               },
+               "required": [
+                "port",
+                "relay",
+                "userName"
+               ],
+               "type": "object"
+              },
+              "enabled": {
+               "type": "boolean"
+              }
+             },
+             "required": [
+              "data",
+              "enabled"
+             ],
+             "type": "object"
+            }
+           },
+           "required": [
+            "plan",
+            "relay"
+           ],
+           "type": "object"
+          }
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/errorModel"
+     }
+    }
+   }
+  },
+  "/smtp/email": {
+   "post": {
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "messageId": {
+           "type": "string"
+          },
+          "messageIds": {
+           "items": {
+            "type": "string"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      }
+     },
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "batchId": {
+           "type": "string"
+          },
+          "messageId": {
+           "type": "string"
+          },
+          "messageIds": {
+           "items": {
+            "type": "string"
+           },
+           "type": "array"
+          }
+         },
+         "type": "object"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/errorModel"
+     }
+    }
+   }
+  }
+ }
+}

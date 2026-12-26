@@ -5,6 +5,7 @@ import { argv, env } from "node:process";
 import { api } from "../../tools/github.mjs";
 import { ART_KURZ, ART_STRESS } from "./arten.mjs";
 import { istZahl } from "./messwert.mjs";
+import { leseProduktionsStand, vergleicheUmgebungen } from "./umgebungsstand.mjs";
 
 const ERGEBNIS_NAME = "ergebnis.json";
 const VERLAUF_NAME = "verlauf.json";
@@ -13,6 +14,7 @@ const NICHT_GEMESSEN = "nicht gemessen";
 const PROZENT = 100;
 const COMMIT_KURZ = 7;
 const SPALTEN = ["Art", "Urteil", "Fehlerquote", "Verlorene Anrufe", "Langsamste Route gegen ihr Budget", "Link"];
+const UMGEBUNG_SPALTEN = ["Angabe", "Staging", "Produktion", "Vergleich"];
 const MARKDOWN_ZEICHEN = /[\\`*_~<[\]|]/g;
 const PROZENT_FORMAT = new Intl.NumberFormat("de-DE", { maximumSignificantDigits: 3 });
 
@@ -79,6 +81,14 @@ function kennzahlen({ fehlerquoteProzent, verloreneAnrufe, routen } = {}) {
 
 const alsText = (text) => String(text).replace(/\s+/g, " ").replace(MARKDOWN_ZEICHEN, String.raw`\$&`);
 const tabellenzeile = (zellen) => `| ${zellen.join(" | ")} |`;
+const tabelle = (spalten, inhalt) => [spalten, spalten.map(() => "---"), ...inhalt].map(tabellenzeile).join("\n");
+
+function umgebungsTabelle(vergleich) {
+  return tabelle(UMGEBUNG_SPALTEN, vergleich.map(({ name, staging, produktion, weichtAb }) => {
+    const zellen = [name, staging, produktion].map(alsText);
+    return weichtAb ? [...zellen, "weicht ab"].map((zelle) => `**${zelle}**`) : [...zellen, ""];
+  }));
+}
 
 function linkFuer(art, githubJobs) {
   const job = githubJobs.find(({ name }) => name.endsWith(`(${art})`));
@@ -99,14 +109,10 @@ function verlaufsblock(zeilen) {
   return `### Verlauf gegen die letzten Läufe\n\n${jeArt.join("\n")}`;
 }
 
-function baueSeite({ zeilen, kurzGruen, githubJobs }) {
-  const tabelle = [
-    tabellenzeile(SPALTEN),
-    tabellenzeile(SPALTEN.map(() => "---")),
-    ...zeilen.map(({ art, urteil, ergebnis }) => tabellenzeile([`\`${art}\``, urteil, ...kennzahlen(ergebnis).map(alsText), linkFuer(art, githubJobs)])),
-  ];
+function baueSeite({ zeilen, kurzGruen, githubJobs, vergleich }) {
+  const arten = zeilen.map(({ art, urteil, ergebnis }) => [`\`${art}\``, urteil, ...kennzahlen(ergebnis).map(alsText), linkFuer(art, githubJobs)]);
   const gruende = zeilen.flatMap(({ art, gruende: eigene }) => eigene.map((grund) => `- \`${art}\`: ${alsText(grund)}`));
-  const bloecke = [`## Ergebnis der Reihe\n\nCommit ${env.GITHUB_SHA.slice(0, COMMIT_KURZ)}`, tabelle.join("\n"), ...hinweise(zeilen, kurzGruen), gruende.join("\n"), verlaufsblock(zeilen)];
+  const bloecke = [`## Ergebnis der Reihe\n\nCommit ${env.GITHUB_SHA.slice(0, COMMIT_KURZ)}`, umgebungsTabelle(vergleich), tabelle(SPALTEN, arten), ...hinweise(zeilen, kurzGruen), gruende.join("\n"), verlaufsblock(zeilen)];
   return `${bloecke.filter(Boolean).join("\n\n")}\n`;
 }
 
@@ -115,4 +121,7 @@ const jobs = JSON.parse(env.JOBS);
 const ergebnisse = leseErgebnisse(ergebnisOrdner);
 const { arten } = jobs.reihe.outputs;
 const zeilen = JSON.parse(arten).map((art) => ({ art, ...beurteile(jobs[art].result, ergebnisse.get(art)) }));
-appendFileSync(env.GITHUB_STEP_SUMMARY, baueSeite({ zeilen, kurzGruen: jobs[ART_KURZ].result === "success", githubJobs: await leseGithubJobs() }));
+const gemessen = zeilen.filter(({ ergebnis }) => ergebnis).map(({ art }) => ergebnisse.get(art));
+const [githubJobs, produktion] = await Promise.all([leseGithubJobs(), leseProduktionsStand(env)]);
+const vergleich = vergleicheUmgebungen(gemessen, produktion);
+appendFileSync(env.GITHUB_STEP_SUMMARY, baueSeite({ zeilen, kurzGruen: jobs[ART_KURZ].result === "success", githubJobs, vergleich }));

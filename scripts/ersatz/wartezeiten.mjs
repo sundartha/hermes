@@ -25,4 +25,5 @@ export const WARTEZEITEN = Object.freeze({
   },
   stripe: { standard: { medianMs: 300, p95Ms: 800, quelle: ANNAHME }, wege: [] },
   exa: { standard: { medianMs: 1000, p95Ms: 2500, quelle: ANNAHME }, wege: [] },
+  brevo: { standard: { medianMs: 200, p95Ms: 500, quelle: ANNAHME }, wege: [] },
 });

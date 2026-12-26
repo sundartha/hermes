@@ -2,7 +2,7 @@
 
 ## Unterfunktionen
 
-- Tarifkatalog lesen (`GET /api/plans`): öffentlich, ohne Anmeldung; nennt die buchbaren Tarife mit Preis und Leistungsumfang.
+- Tarifkatalog lesen (`GET /api/plans`): öffentlich, ohne Anmeldung; nennt die buchbaren Tarife mit Preis, Minuten und Zahl der Nummern.
 - Stripe-Ereignis annehmen (`POST /webhooks/stripe`): Stripe meldet, dass ein Abo beginnt, sich ändert oder endet; Hermes prüft die Signatur und schaltet das Konto des Kunden entsprechend.
 - Nicht in dieser Karte: Abo buchen, kündigen, fortsetzen und Zahlungsstatus lesen unter `/api/self-service/billing/*`. Diese Routen brauchen eine Kundensitzung nach dem Web-Login, die hermes-ctl nicht aufbauen kann.
 

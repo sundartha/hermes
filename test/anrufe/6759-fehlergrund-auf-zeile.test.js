@@ -248,15 +248,16 @@ async function wartenderEingang(sid) {
 
 const rueckfall = ({ sid, callId }) => formular(`/voice/el-rueckfall?callId=${callId}&quelle=dial`, { CallSid: sid });
 
-async function ueblicherFehlersatz() {
-  const antwort = await rueckfall(await wartenderEingang("v3:6759-ueblich"));
+async function ueblicherFehlersatz(sid) {
+  const antwort = await rueckfall(await wartenderEingang(sid));
   assert.equal(antwort.status, HTTP_OK);
   assert.match(antwort.xml, /<Say[\s\S]*<Hangup/);
+  assert.equal((await formular("/voice/status", { CallSid: sid, CallStatus: "completed" })).status, HTTP_OK);
   return antwort.xml;
 }
 
 test("6759 K10: lehnt die Datenbank den Grund ab, antwortet der Fehlersatz mit 200 und demselben XML", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const ueblich = await ueblicherFehlersatz();
+  const ueblich = await ueblicherFehlersatz("v3:6759-ueblich");
   const eingang = await wartenderEingang("v3:6759-abgelehnt");
   await sperreGrund(t);
   const { zeilen, quelle } = fehlerzeilen(t);
@@ -265,7 +266,7 @@ test("6759 K10: lehnt die Datenbank den Grund ab, antwortet der Fehlersatz mit 2
 });
 
 test("6759 K10: ist das Schreiben des Grunds noch offen, antwortet der Fehlersatz trotzdem mit 200 und demselben XML", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const ueblich = (await rueckfall(await wartenderEingang("v3:6759-vergleich"))).xml;
+  const ueblich = await ueblicherFehlersatz("v3:6759-vergleich");
   const eingang = await wartenderEingang("v3:6759-offen");
   const sperre = halteGrundSchreiben(t);
   assert.deepEqual(await rueckfall(eingang), { status: HTTP_OK, xml: ueblich });

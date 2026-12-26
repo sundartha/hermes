@@ -15,6 +15,7 @@ import {
   seedWithTelnyxNumber,
   storeOpsFacade,
 } from ".././helpers.js";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kundenkontextAusZustand } from "../gemeinsam/kundenkontext-aus-zustand.js";
 import { oeffneFassadeAufPglite, starteHermesAufPglite } from ".././pg-helpers.js";
 
@@ -376,6 +377,14 @@ async function eingehenderAnruf(t, srv, { from, callSid }) {
   return srv.warteBis(t, async () => (await srv.leseSpeicher()).calls.find((call) => call.twilioSid === callSid));
 }
 
+async function anrufEndet(srv, callSid) {
+  const antwort = await abrufMitFrist(`${srv.localUrl}/voice/status`, {
+    method: "POST",
+    body: new URLSearchParams({ CallSid: callSid, CallStatus: "completed" }),
+  });
+  assert.equal(antwort.status, HTTP_OK, `/voice/status -> ${antwort.status}`);
+}
+
 test("IEP-P6-70: Schalter an + Tenant gepinnt - nur die exakte eigene Nummer setzt callerIsOwner", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await starteHermesAufPglite({ env: SPAWN_ENV_AN, seed: spawnSeed() });
   try {
@@ -391,6 +400,7 @@ test("IEP-P6-70: Schalter an + Tenant gepinnt - nur die exakte eigene Nummer set
       assert.strictEqual(call.callerIsOwner, erwartet, `${callSid} from=${JSON.stringify(from)}`);
       assert.strictEqual(call.calleeIsOwner, false, "ein eingehender Anruf traegt den OUTBOUND-Waechter nie");
       assert.equal(call.from, from || "unbekannt", callSid);
+      await anrufEndet(srv, callSid);
     }
   } finally {
     await srv.stop();

@@ -64,7 +64,7 @@ test(
 );
 
 test(
-  "SG-31 Eingehender Anruf bei voller Leitung: wird nie abgewiesen und zaehlt nie gegen den Kundenanteil, auch nicht wenn die Datenbank der Leitungsplaetze nicht antwortet",
+  "SG-31 Eingehender Anruf bei voller Leitung: wird nicht wegen der Leitung abgewiesen und zaehlt nie gegen den ausgehenden Kundenanteil, auch nicht wenn die Datenbank der Leitungsplaetze nicht antwortet",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;

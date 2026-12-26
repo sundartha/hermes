@@ -26,6 +26,7 @@ function pruefeRunden(protokoll, { alt, neu, repo }) {
   const beginne = protokoll.filter(({ was }) => was === "beginn");
   assert.deepEqual([...new Set(beginne.map(({ art }) => art))], ["vergleich"], "jede Last ist von der Art vergleich");
   assert.deepEqual([...new Set(beginne.map(({ treiber }) => treiber))], [join(repo, "scripts/last/ablaeufe.js")], "beide Seiten bekommen den Lasttreiber aus dem Stand des Laufs");
+  assert.deepEqual([...new Set(beginne.map(({ mailversand }) => mailversand))], [false], "Hermes läuft ohne Mailversand, ein älterer Stand schriebe sonst an den echten Anbieter");
 }
 
 function platzDer({ kerne }) {
