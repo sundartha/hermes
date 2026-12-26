@@ -3,7 +3,7 @@ import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { flyingWing } from "./fluegel-im-browser.js";
-import { assistantName, isOnLogo, isOver, logoWing, WING_FUNCTIONS } from "./fluegelflug-im-browser.js";
+import { assistantName, fixedWingsInSight, isOnLogo, isOver, logoWing, WING_FUNCTIONS } from "./fluegelflug-im-browser.js";
 import { assertClean, clickByText, findChrome, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { ASSISTANT_OF_LOGO } from "./startbildschirm-im-browser.js";
 import { DESKTOP_VERSION, HALF, inPage, wingOnAnkle } from "./startseite-im-browser.js";
@@ -23,6 +23,10 @@ const HOME_LINK = "Hermes by Sundartha, to the homepage";
 const LOGO = "Logo";
 const NAME = "Name des Assistenten";
 const SHIELD = `${DESKTOP_VERSION} .schutz`;
+const STORY = `${DESKTOP_VERSION} [data-geschichte]`;
+const STOPS_IN_STORY = 16;
+const FRAMES_PER_STOP = 10;
+const FRAMES_AFTER_JUMP = 30;
 
 function seatOf(wing) {
   if (!wing) return null;
@@ -49,8 +53,23 @@ function watchWing() {
   look();
 }
 
+async function wingsOnTheWay(places, framesPerStop) {
+  const seen = [];
+  for (const place of places) {
+    scrollTo({ top: place, behavior: "instant" });
+    for (let frame = 0; frame < framesPerStop; frame += 1) {
+      await new Promise((done) => requestAnimationFrame(done));
+      await new Promise((done) => setTimeout(done));
+      seen.push({ place: Math.round(place), fixed: fixedWingsInSight() });
+    }
+    const inside = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+    Object.assign(seen.at(-1), { rests: true, flying: Boolean(flyingWing({ inside })) });
+  }
+  return seen;
+}
+
 const CONSTANTS = `const ASSISTANT_OF_LOGO = ${JSON.stringify(ASSISTANT_OF_LOGO)}; const LOGO = ${JSON.stringify(LOGO)}; const NAME = ${JSON.stringify(NAME)};`;
-const FUNCTIONS = [CONSTANTS, ...WING_FUNCTIONS, wingOnAnkle, seatOf, noteWing, watchWing];
+const FUNCTIONS = [CONSTANTS, ...WING_FUNCTIONS, wingOnAnkle, seatOf, noteWing, watchWing, wingsOnTheWay];
 
 function condition(call) {
   return inPage(call, { functions: FUNCTIONS });
@@ -81,6 +100,30 @@ function flightTests(inTab) {
       const spoken = await tab.readAloud("document.body");
       assert.deepEqual(spoken.filter(({ role }) => role === "Canvas"), [], "Der Flügel wird vorgelesen");
       assert.ok(spoken.some(({ role, name }) => role === "link" && name === HOME_LINK), `Das Logo heißt für ein Vorleseprogramm nicht mehr „${HOME_LINK}“`);
+    }));
+}
+
+function storyTests(inTab) {
+  test("Scrollt man langsam oder in Sprüngen durch die Geschichte, hinunter und hinauf, ist immer genau ein Flügel zu sehen: der fliegende", () =>
+    inTab({}, async (tab) => {
+      await untilWingSitsOn(tab, NAME, "Nach dem Abheben");
+      const { top, way } = await tab.evaluate(`(() => {
+        const { top, height } = document.querySelector('${STORY}').getBoundingClientRect();
+        return { top: top + scrollY, way: height - innerHeight };
+      })()`);
+      assert.ok(way > 0, "Die Geschichte ist nicht länger als das Fenster, der Test misst nichts");
+      const down = [...Array(STOPS_IN_STORY + 1).keys()].map((stop) => top + (way * stop) / STOPS_IN_STORY);
+      const walks = [
+        ["Hinunter", down, FRAMES_PER_STOP],
+        ["Hinauf", down.toReversed(), FRAMES_PER_STOP],
+        ["In Sprüngen", [top, top + way, top, top + way / HALF, top + way], FRAMES_AFTER_JUMP],
+        ["Ohne Halt", [...down.toReversed(), ...down], 1],
+      ];
+      for (const [walk, places, frames] of walks) {
+        const seen = await ask(tab, `wingsOnTheWay(${JSON.stringify(places)}, ${frames})`);
+        assert.deepEqual(seen.filter(({ fixed }) => fixed.length > 0), [], `${walk}: Neben dem fliegenden Flügel ist noch ein fester zu sehen`);
+        assert.deepEqual(seen.filter(({ rests, flying }) => rests && !flying), [], `${walk}: Der fliegende Flügel ist nicht zu sehen`);
+      }
     }));
 }
 
@@ -139,5 +182,6 @@ describe("Startseite am Desktop: der Flügel", { skip: SKIP, concurrency: 3 }, (
   }
 
   flightTests(inTab);
+  storyTests(inTab);
   fixedWingTests(inTab);
 });
