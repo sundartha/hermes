@@ -395,7 +395,7 @@ function keptInputTests() {
 }
 
 function forwardingTests() {
-  for (const numberStatus of ["provisioning", "failed", "blocked", "none"]) {
+  for (const numberStatus of ["provisioning", "failed", "none"]) {
     test(`Ohne aktive Nummer (${numberStatus}) fehlt die Rufumleitung, die eigene Nummer lässt sich trotzdem eintragen`, async () => {
       await withCustomer({ numberStatus }, async (tab) => {
         const seen = await lookWhen(tab, "Das Feld für die eigene Nummer steht da", FIELD_SHOWN);

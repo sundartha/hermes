@@ -92,6 +92,8 @@ export async function rufe(srv, name, koerper = {}) {
 
 export const anrufeVon = async (srv, name) => (await srv.leseSpeicher()).calls.filter((call) => call.tenantId === `t-${name}`);
 
+export const wahlenBeimAnbieter = ({ vorspannAttrappe }) => vorspannAttrappe.pfade.filter((pfad) => pfad === "/v2/calls").length;
+
 export function abgelehnt(antwort, [status, grund], text) {
   assert.equal(antwort.status, status, JSON.stringify(antwort.body));
   assert.equal(antwort.body.reason, grund);

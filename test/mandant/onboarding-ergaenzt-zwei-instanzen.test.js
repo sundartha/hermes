@@ -78,7 +78,6 @@ async function onboarden(store, body, { provisioning, audit = () => {} }) {
         provisioningCountry: "DE",
         provisioningEnabled: true,
         maxNumbersPerTenant: 10,
-        maxNumbers: 100,
       }),
     }),
   );

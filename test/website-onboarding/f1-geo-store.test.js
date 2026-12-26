@@ -7,7 +7,7 @@ import { DEFAULT_COUNTRY } from "../../src/begriffe/sprache-zeit.ts";
 import { applySchema, migrate } from "../../src/db/migrate.js";
 
 const A = "tenant_a";
-const CAPS = { maxNumbers: 5, maxNumbersPerTenant: 5 };
+const CAPS = { maxNumbersPerTenant: 5 };
 
 async function reopen(db) {
   const runner = {

@@ -127,10 +127,8 @@ test("H7b-8b: der Lesefehler wird mit seinem Text ins Log geschrieben", async ()
 
 const ALTE_NUMMER = "+4915799990771";
 const ERSATZ = "+12025550771";
-const NUMMERN_OBERGRENZE = 50;
 const KONFIGURATION = withConfigNamespaces({
   provisioningEnabled: true,
-  maxNumbers: NUMMERN_OBERGRENZE,
   maxNumbersPerTenant: 1,
   paymentEnabled: true,
 });

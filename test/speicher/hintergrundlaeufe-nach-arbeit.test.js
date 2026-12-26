@@ -6,7 +6,7 @@ import { poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
 import { pgSpeicherKonfiguration } from "../gemeinsam/pg-start-umgebung.js";
 import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
 import { makePgStore, pgliteAlsRolleOhneSuperuser, schemaMitStartdatenAnlegen } from "../pg-helpers.js";
-import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
+import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 
 const ZIEL = "+4915112348322";
 const WENIGE = 10;
@@ -668,34 +668,32 @@ test("Sprachminuten: endet ein Anruf, während der Lauf läuft, liefert ihn spä
   assert.ok(stellen > 1, "der Einschub kam an mehr als einer Stelle des Laufs");
 });
 
-const berichtLesen = (welt) =>
-  imDienst(
-    welt,
-    async () => (await speicher.exportTenantDataGelesen(null, { bericht: true })).calls,
-  );
-const berichtAnrufe = (calls) => calls.map((call) => [call.tenantId, call.id]);
+const imAusfallFenster = (nowMs) => speicher.speicherBereiche(speicher).ausfall.anrufeImFenster({ nowMs, windowMs: STUNDE_MS });
+const fensterLesen = (welt, nowMs = T) => imDienst(welt, () => imAusfallFenster(nowMs));
+const kundeUndEnde = (calls) => calls.map((call) => [call.tenantId, call.endedAt]).sort();
 
-test("Bericht: ohne Anruf braucht der Bericht bei 10 und bei 200 Kunden gleich viele Abfragen", async () => {
-  const berichte = await gleichVieleAbfragen(await beideWelten(datenbankWieNachStartAufBestand), berichtLesen, "Bericht ohne Anruf");
-  assert.deepEqual(berichte, [[], []]);
+test("Ausfall-Wächter: ohne Anruf braucht das Lesen des Fensters bei 10 und bei 200 Kunden gleich viele Abfragen", async () => {
+  const gelesen = await gleichVieleAbfragen(await beideWelten(datenbankWieNachStartAufBestand), fensterLesen, "Fenster ohne Anruf");
+  assert.deepEqual(gelesen, [[], []]);
 });
 
-test("Bericht: er liefert alle Anrufe nach Kunde und neueste zuerst, und nach der Aufbewahrung wird ein Kunde ohne Anruf nicht mehr besucht", async () => {
+test("Ausfall-Wächter: er liest die Anrufe im Fenster von allen Kunden, und nach der Aufbewahrung wird ein Kunde ohne Anruf nicht mehr besucht", async () => {
   const welt = await datenbankWieNachStartAufBestand(MIT_ANRUFEN);
-  const erster3 = await anrufAnlegen(welt, kunde(3));
-  const zweiter3 = await anrufAnlegen(welt, kunde(3));
-  const anruf5 = await anrufAnlegen(welt, kunde(5));
-  await berichtLesen(welt);
-  const vorher = await berichtLesen(welt);
-  assert.deepEqual(berichtAnrufe(vorher.ergebnis), berichtAnrufe([zweiter3, erster3, anruf5]));
+  const jetzt = jetztMs();
+  const imFenster = [
+    [kunde(3), iso(jetzt - 3 * MINUTE_MS)],
+    [kunde(3), iso(jetzt - 2 * MINUTE_MS)],
+    [kunde(5), iso(jetzt - MINUTE_MS)],
+  ];
+  for (const [tenantId, ende] of imFenster) await beendeterAnruf(welt, tenantId, ende);
+  await fensterLesen(welt, jetzt);
+  const vorher = await fensterLesen(welt, jetzt);
+  assert.deepEqual(kundeUndEnde(vorher.ergebnis), imFenster);
 
-  const alt9a = await beendeterAnruf(welt, kunde(9), "2020-01-01T10:00:00.000Z");
-  const alt9b = await beendeterAnruf(welt, kunde(9), "2020-01-02T10:00:00.000Z");
-  assert.deepEqual(
-    berichtAnrufe((await berichtLesen(welt)).ergebnis),
-    berichtAnrufe([zweiter3, erster3, anruf5, alt9b, alt9a]),
-    "drei Kunden: Kunde aufsteigend, darin der neueste Anruf zuerst",
-  );
+  for (const ende of ["2020-01-01T10:00:00.000Z", "2020-01-02T10:00:00.000Z"]) await beendeterAnruf(welt, kunde(9), ende);
+  const mitKunde9 = await fensterLesen(welt, jetzt);
+  assert.deepEqual(kundeUndEnde(mitKunde9.ergebnis), imFenster, "die alten Anrufe von Kunde 9 liegen nicht im Fenster");
+  assert.ok(mitKunde9.abfragen > vorher.abfragen, "Kunde 9 hat Anrufe und wird besucht");
 
   const removed = await imDienstOhneMessung(welt, () => speicher.pruneOldData(30, 30));
   assert.equal(
@@ -703,12 +701,9 @@ test("Bericht: er liefert alle Anrufe nach Kunde und neueste zuerst, und nach de
     2,
     "die Aufbewahrung löscht genau die beiden alten Anrufe von Kunde 9",
   );
-  assert.deepEqual(
-    berichtAnrufe((await berichtLesen(welt)).ergebnis),
-    berichtAnrufe([zweiter3, erster3, anruf5]),
-  );
-  const danach = await berichtLesen(welt);
-  assert.deepEqual(berichtAnrufe(danach.ergebnis), berichtAnrufe([zweiter3, erster3, anruf5]));
+  assert.deepEqual(kundeUndEnde((await fensterLesen(welt, jetzt)).ergebnis), imFenster);
+  const danach = await fensterLesen(welt, jetzt);
+  assert.deepEqual(kundeUndEnde(danach.ergebnis), imFenster);
   assert.equal(
     danach.abfragen,
     vorher.abfragen,
@@ -716,37 +711,37 @@ test("Bericht: er liefert alle Anrufe nach Kunde und neueste zuerst, und nach de
   );
 });
 
-test("Bericht: entsteht der erste Anruf eines Kunden, während der Bericht läuft, liefert ihn spätestens der nächste Bericht", async () => {
-  const A = kunde(1);
-  const B = kunde(2);
+test("Ausfall-Wächter: entsteht der erste Anruf eines Kunden, während der Wächter liest, sieht ihn spätestens der nächste Durchgang", async () => {
+  const anrufA = [kunde(1), iso(T)];
+  const anrufB = [kunde(2), iso(T - MINUTE_MS)];
   const aufbauen = async () => {
     const welt = await datenbankWieNachStartAufBestand(4);
-    await berichtLesen(welt);
-    const anrufB = await anrufAnlegen(welt, B);
-    return { welt, anrufB };
+    await fensterLesen(welt);
+    await beendeterAnruf(welt, ...anrufB);
+    return welt;
   };
-  const stellen = await anJederStelleDesLaufs(aufbauen, async ({ welt, anrufB }, nachAbfrage) => {
+  const stellen = await anJederStelleDesLaufs(aufbauen, async (welt, nachAbfrage) => {
     const anrufEntsteht = () =>
       alsBetreiber(
         welt.db,
-        "INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at) VALUES ('call_8322_neu', $1, 'st_8322_neu', 'outbound', 'active', $2)",
-        [A, iso(T)],
+        "INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, ended_at) VALUES ('call_8322_neu', $1, 'st_8322_neu', 'outbound', 'failed', $2, $2)",
+        anrufA,
       );
     const erster = await laufMitEinschub({
       welt,
-      lauf: async () => (await speicher.exportTenantDataGelesen(null, { bericht: true })).calls,
+      lauf: () => imAusfallFenster(T),
       nachAbfrage,
       einschub: anrufEntsteht,
     });
-    const naechster = (await berichtLesen(welt)).ergebnis.map((call) => call.id);
+    const naechster = await fensterLesen(welt);
     assert.ok(
-      erster.ergebnis.some((call) => call.id === anrufB.id),
-      `Anruf nach Abfrage ${nachAbfrage}: B ist im ersten Bericht`,
+      erster.ergebnis.some((call) => call.tenantId === kunde(2)),
+      `Anruf nach Abfrage ${nachAbfrage}: B ist im ersten Durchgang`,
     );
     assert.deepEqual(
-      naechster,
-      ["call_8322_neu", anrufB.id],
-      `Anruf nach Abfrage ${nachAbfrage}: der nächste Bericht liefert den neuen Anruf von A`,
+      kundeUndEnde(naechster.ergebnis),
+      [anrufA, anrufB],
+      `Anruf nach Abfrage ${nachAbfrage}: der nächste Durchgang sieht den neuen Anruf von A`,
     );
     return erster.eingeschoben;
   });

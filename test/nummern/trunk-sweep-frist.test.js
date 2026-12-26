@@ -1,82 +1,62 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import http from "node:http";
-import {
-  EL_INBOUND_ACCESS_BOOT_ENV,
-  TELNYX_TEST_TENANT_NUMBER,
-  seedWithTelnyxNumber,
-} from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { KONTO_SCHLUESSEL, LISTE_ABFRAGEN, starteNummernkonto } from "../gemeinsam/el-nummernkonto.js";
+import { TELNYX_TEST_TENANT_NUMBER, seedState } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
-const FRIST_MS = 10000;
+const FRIST_MS = 120_000;
 const ZEITGRENZE_MS = 120_000;
+const HTTP_OK = 200;
+const HTTP_TOO_MANY = 429;
 const HTTP_UNAVAILABLE = 503;
+const BELEGT_AM = "2026-12-01T08:00:00.123Z";
+const FINGERABDRUCK = "fp_vor_dem_start";
 const SOFORT_ABGELAUFEN = `const echt = AbortSignal.timeout.bind(AbortSignal); AbortSignal.timeout = (ms) => ms === ${FRIST_MS} ? AbortSignal.abort(new DOMException("frist", "TimeoutError")) : echt(ms);`;
-const ENDUNG = `…${TELNYX_TEST_TENANT_NUMBER.slice(-4)}`;
+const FRIST_LAEUFT_AB = { NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(SOFORT_ABGELAUFEN)}` };
 
-async function startFakeEl(verhalten) {
-  const haengende = [];
-  const empfangen = { anzahl: 0 };
-  const server = http.createServer((req, res) => {
-    empfangen.anzahl += 1;
-    if (verhalten === "haengt") haengende.push(res);
-    else if (verhalten === "abbruch") req.socket.destroy();
-    else res.writeHead(HTTP_UNAVAILABLE).end("{}");
-  });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  return {
-    basis: `http://127.0.0.1:${server.address().port}`,
-    empfangen,
-    stop: () => {
-      for (const res of haengende) res.destroy();
-      return new Promise((resolve) => server.close(resolve));
-    },
-  };
-}
+const antwortet = (status) => (res) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify({ detail: "Text des Anbieters" }));
 
-async function sweepLog(t, verhalten, zusatzEnv = {}) {
-  const fakeEl = await startFakeEl(verhalten);
-  const seed = seedWithTelnyxNumber();
-  seed.numbers[0].providerAgentPhoneNumberId = "phnum_frist";
-  let srv;
-  try {
-    srv = await starteHermesAufPglite({
-      env: {
-        ELEVENLABS_INBOUND_ENABLED: "true",
-        ELEVENLABS_INBOUND_TENANT_IDS: BOOTSTRAP_TENANT_ID,
-        ...EL_INBOUND_ACCESS_BOOT_ENV,
-        ELEVENLABS_API_KEY: "key-frist-test",
-        ELEVENLABS_API_BASE: fakeEl.basis,
-        ELEVENLABS_AGENT_ID: "agent_frist",
-        ...zusatzEnv,
+async function starteMitGestoerterListe(t, { beantworteListe, env = {} }) {
+  const { anfragen, umgebung } = await starteNummernkonto(t, { beantworteListe });
+  const seed = seedState({
+    numbers: [
+      {
+        id: "num_frist",
+        tenantId: BOOTSTRAP_TENANT_ID,
+        e164: TELNYX_TEST_TENANT_NUMBER,
+        provider: "telnyx",
+        status: "active",
+        providerNumberId: null,
+        providerAgentPhoneNumberId: "phnum_frist",
+        elInboundTrunkBelegtAt: BELEGT_AM,
+        elInboundTrunkZugangFp: FINGERABDRUCK,
       },
-      seed,
-    });
-    await srv.warteBis(t, () => /\[el-trunk\] sweep fertig/.test(srv.stdout));
-    return { text: srv.stdout, anfragen: fakeEl.empfangen.anzahl, nummer: (await srv.leseSpeicher()).numbers[0] };
-  } finally {
-    await srv?.stop();
-    await fakeEl.stop();
-  }
+    ],
+  });
+  const srv = await starteHermesAufPglite({ env: { ...umgebung, PROVISIONING_ENABLED: "true", ...env }, seed });
+  t.after(() => srv.stop());
+  await srv.warteBis(t, () => /\[el-trunk\] sweep .*\n/.test(srv.stdout));
+  return { srv, anfragen: [...anfragen], nummer: (await srv.leseSpeicher()).numbers[0] };
 }
 
-test("Haengender Abruf wird nach der Frist abgebrochen: status=timeout im Log, Nummer nicht belegt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const lauf = await sweepLog(t, "haengt", { NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(SOFORT_ABGELAUFEN)}` });
-  assert.match(lauf.text, new RegExp(`\\[el-trunk\\] abruf_fehler endung=${ENDUNG} status=timeout\\n`));
-  assert.match(lauf.text, /sweep fertig aktiv=1 belegt=0 repariert=0 abweichung=0 unbekannt=1/);
-  assert.equal(lauf.nummer.elInboundTrunkBelegtAt, undefined);
-});
+for (const { fall, status, stoerung, erreichtAnbieter = true } of [
+  { fall: "antwortet ElevenLabs auf die Nummernliste mit 429", status: "429", stoerung: { beantworteListe: antwortet(HTTP_TOO_MANY) } },
+  { fall: "antwortet ElevenLabs auf die Nummernliste mit 503", status: "503", stoerung: { beantworteListe: antwortet(HTTP_UNAVAILABLE) } },
+  { fall: "bricht die Verbindung beim Holen der Nummernliste ab", status: "fehler", stoerung: { beantworteListe: (_res, req) => req.socket.destroy() } },
+  { fall: "kommt statt der Nummernliste etwas anderes zurück", status: "fehler", stoerung: { beantworteListe: antwortet(HTTP_OK) } },
+  { fall: "läuft das Holen der Nummernliste in die Frist", status: "timeout", stoerung: { env: FRIST_LAEUFT_AB }, erreichtAnbieter: false },
+]) {
+  test(`Beim Start ${fall}: Hermes ändert nichts an den Nummern, nennt status=${status} und läuft weiter`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const { srv, anfragen, nummer } = await starteMitGestoerterListe(t, stoerung);
 
-test("Anbieter antwortet 503: status=503 im Log, Nummer nicht belegt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const lauf = await sweepLog(t, "503");
-  assert.match(lauf.text, new RegExp(`\\[el-trunk\\] abruf_fehler endung=${ENDUNG} status=503\\n`));
-  assert.match(lauf.text, /sweep fertig aktiv=1 belegt=0 .*unbekannt=1/);
-  assert.equal(lauf.nummer.elInboundTrunkBelegtAt, undefined);
-});
-
-test("Verbindungsabbruch ohne Status: status=fehler, ohne Schluessel im Log", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const lauf = await sweepLog(t, "abbruch");
-  assert.match(lauf.text, new RegExp(`\\[el-trunk\\] abruf_fehler endung=${ENDUNG} status=fehler\\n`));
-  assert.equal(lauf.text.includes("key-frist-test"), false);
-});
+    const zeilen = srv.stdout.split("\n").filter((zeile) => zeile.startsWith("[el-trunk]"));
+    assert.deepEqual(zeilen, [`[el-trunk] sweep uebersprungen grund=nummernliste status=${status}`]);
+    if (erreichtAnbieter) assert.deepEqual(anfragen, [LISTE_ABFRAGEN], "nach der gescheiterten Liste folgt keine weitere Anfrage");
+    assert.equal(nummer.elInboundTrunkBelegtAt, BELEGT_AM);
+    assert.equal(nummer.elInboundTrunkZugangFp, FINGERABDRUCK);
+    assert.equal(srv.stdout.includes(KONTO_SCHLUESSEL), false, "kein Schlüssel im Protokoll");
+    assert.equal((await abrufMitFrist(`${srv.localUrl}/healthz`)).status, HTTP_OK);
+  });
+}

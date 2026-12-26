@@ -7,7 +7,7 @@ interface InboundZugang {
   initWebhookToken?: unknown;
 }
 
-interface NummernBeleg {
+export interface NummernBeleg {
   elInboundTrunkBelegtAt?: unknown;
   elInboundTrunkZugangFp?: unknown;
 }
@@ -42,6 +42,10 @@ export function zugangsFingerabdruck(sipUser: unknown): string | null {
   if (!istNichtLeererString(sipUser)) return null;
   const hash = createHash(FP_ALGORITHMUS).update(String(sipUser));
   return hash.digest(FP_KODIERUNG).slice(0, ZUGANG_FP_HEX_ZEICHEN);
+}
+
+export function traegtTrunkBeleg(nummer: NummernBeleg, zugangFp: string | null): boolean {
+  return Boolean(nummer.elInboundTrunkBelegtAt) && nummer.elInboundTrunkZugangFp === zugangFp;
 }
 
 function laengenMangel(wert: unknown, minLength: number): string | null {

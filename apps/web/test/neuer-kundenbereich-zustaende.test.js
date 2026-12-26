@@ -11,7 +11,6 @@ import {
 
 const SETTING_UP = "Deine Nummer wird eingerichtet.";
 const FAILED = "Wir konnten deine Nummer nicht einrichten.";
-const BLOCKED = "Die Einrichtung deiner Nummer dauert länger als üblich.";
 const NONE = "Deinem Konto ist noch keine Nummer zugeteilt.";
 const NOBODY_ANSWERS = "Gerade geht hier niemand ran.";
 const PAYMENT_DUE = `${NOBODY_ANSWERS} Eine Zahlung ist offen.`;
@@ -83,7 +82,7 @@ async function untilNextStateRequest(tab, action) {
 
 function pollDelayTests() {
   const running = ["aktiv", "zahlung_offen"];
-  const withoutNumber = ["provisioning", "failed", "blocked", "none"];
+  const withoutNumber = ["provisioning", "failed", "none"];
   const state = (zustand, numberStatus) => ({ subscription: { zustand }, agent: { numberStatus, number: numberStatus === "active" ? NUMBER : "" } });
   const rows = [
     ...running.flatMap((zustand) => withoutNumber.flatMap((status) => [
@@ -179,7 +178,6 @@ function arrivalTests() {
 function numberStateTests() {
   for (const [name, numberStatus, sentence] of [
     ["ist gescheitert", "failed", FAILED],
-    ["hängt fest", "blocked", BLOCKED],
     ["ist noch nicht zugeteilt", "none", NONE],
   ]) {
     test(`Die Nummer ${name}: Die Seite sagt es und nennt den Kontakt als nächsten Schritt`, async () => {
@@ -383,7 +381,6 @@ function signOutTests() {
 const VIEWS = [
   { name: "Nummer wird eingerichtet", options: { numberStatus: "provisioning" }, english: textIsShown("Your number is being set up."), german: SETTING_UP },
   { name: "Nummer gescheitert", options: { numberStatus: "failed" }, english: textIsShown("We couldn't set up your number."), german: FAILED },
-  { name: "Nummer hängt fest", options: { numberStatus: "blocked" }, english: CONTACT_IN_CARD, german: BLOCKED },
   { name: "keine Nummer zugeteilt", options: { numberStatus: "none" }, english: CONTACT_IN_CARD, german: NONE },
   { name: "Zahlung offen", options: { zustand: "zahlung_offen" }, english: textIsShown(NUMBER_SHOWN), german: PAYMENT_DUE },
   { name: "Gesprächszeit aufgebraucht", options: { remainingMinutes: 0 }, english: textIsShown(NUMBER_SHOWN), german: TIME_USED_UP },

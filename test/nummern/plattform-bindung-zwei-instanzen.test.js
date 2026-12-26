@@ -27,7 +27,6 @@ const BINDUNG_ABFRAGE = "SELECT id, purpose, released_at IS NULL AS offen FROM p
 const GESCHLOSSEN_ZEIT = "2026-11-24T10:00:00.000Z";
 const MS_JE_SEKUNDE = 1_000;
 const JETZT_MS = Date.parse("2026-11-24T10:00:00.000Z");
-const NUMMERN_OBERGRENZE = 50;
 const STRIPE_KUNDE = "cus_pnu_kunde";
 const STRIPE_KONFIG = {
   stripeStarterPriceId: "price_starter_pnu",
@@ -47,7 +46,6 @@ const stripeMitBeendetemAbo = stripeAboAttrappe(() => [beendetesAbo()]);
 
 const KONFIGURATION = withConfigNamespaces({
   provisioningEnabled: true,
-  maxNumbers: NUMMERN_OBERGRENZE,
   maxNumbersPerTenant: 1,
   paymentEnabled: true,
 });

@@ -1,6 +1,5 @@
 import { newId } from "./zustand/grundlagen.js";
 import { fehlerText } from "../utils/eingang.ts";
-import { ANRUFE_NAECHSTES_SQL } from "./anruf-export-sql.ts";
 import { jeMandantMitArbeit } from "./mandant-arbeit.ts";
 
 const FEHLER = "[pg] ausfall schreiben fehlgeschlagen:";
@@ -16,6 +15,7 @@ const ANLEGEN_SQL = `INSERT INTO outage_alert
 const AKTUALISIEREN_SQL = `UPDATE outage_alert SET last_seen_at = $2, last_attempt_at = $3, reported_at = $4,
     delivered_channels = $5 WHERE id = $1`;
 const SCHLIESSEN_SQL = `UPDATE outage_alert SET closed_at = $2 WHERE code = $1 AND closed_at IS NULL`;
+const ANRUFE_NAECHSTES_SQL = `SELECT CASE WHEN EXISTS (SELECT 1 FROM call) THEN '-infinity'::timestamptz END AS ab`;
 const ANRUFE_IM_FENSTER_SQL = `SELECT tenant_id AS "tenantId", direction, ended_at AS "endedAt", answered_at AS "answeredAt",
     failure_reason AS "failureReason", cost_profile AS "costProfile", el_fallback_at AS "elFallbackAt",
     elevenlabs_conversation_id AS "elevenlabsConversationId"

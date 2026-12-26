@@ -44,7 +44,7 @@ for (const { fall, anfrage, vorbereiten, erwartet } of FAELLE) {
     const { store, db } = await makePgTestStore();
     await vorbereiten({ store, db });
 
-    await assert.rejects(store.ersatzAnfordern({ ...anfrage, maxNumbers: 3, lauf: "lauf_1" }));
+    await assert.rejects(store.ersatzAnfordern({ ...anfrage, lauf: "lauf_1" }));
 
     for (const [tenantId, zeilen] of Object.entries(erwartet)) assert.deepEqual(await zeilenVon(db, tenantId), zeilen, `Zeilen von ${tenantId}`);
   });

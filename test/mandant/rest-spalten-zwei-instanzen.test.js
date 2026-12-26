@@ -1,19 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import express from "express";
 
-import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
 import { tenantIdForSubject } from "../../src/begriffe/mandant.ts";
-import { operatorAuthPassThrough } from "../operator-route-app.js";
-import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
-import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { anstossImProbelauf } from "../helpers/anstoss-im-probelauf.js";
 import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
-const SPALTEN_SQL = `SELECT number_provision_skip_reason, number_provision_skip_at, number_release_pending,
+const SPALTEN_SQL = `SELECT number_release_pending,
   cancellation_mail_pending, cancellation_mail_received_at FROM tenant WHERE id = $1`;
-const GLOBALE_DECKE = "global_cap";
-const NICHT_GESPEICHERT = { ok: false, fehler: "persist_error" };
 const EINGANG = "2026-11-18T10:00:00.000Z";
 
 function runnerFuer(db, vorQuery = () => {}) {
@@ -37,79 +29,17 @@ const gemeinsam = await pgliteAlsRolleOhneSuperuser();
 await instanz(runnerFuer(gemeinsam));
 let laufendeNummer = 0;
 
-const konfiguration = () =>
-  withConfigNamespaces({
-    ...OHNE_EL_ZUGANG,
-    provisioningEnabled: false,
-    geoEnabled: false,
-    provisioningCountry: "DE",
-    forceNumberCountry: "",
-    maxNumbers: 10,
-    maxNumbersPerTenant: 5,
-  });
-
 async function zweiInstanzen(vorQuery, zeilenSpalten = "") {
   laufendeNummer += 1;
-  const sub = `sub-rest-${laufendeNummer}`;
-  const tenant = tenantIdForSubject(sub);
+  const tenant = tenantIdForSubject(`sub-rest-${laufendeNummer}`);
   await gemeinsam.query(`INSERT INTO tenant (id, status, country) VALUES ($1, 'active', 'DE')`, [tenant]);
   if (zeilenSpalten) await gemeinsam.query(`UPDATE tenant SET ${zeilenSpalten} WHERE id = $1`, [tenant]);
   const a = await instanz(runnerFuer(gemeinsam));
   const b = await instanz(runnerFuer(gemeinsam, vorQuery));
-  return { a, b, tenant, sub };
-}
-
-async function onboard(speicher, koerper) {
-  const app = express();
-  app.use(express.json());
-  app.use(
-    makeOnboardRoutes({
-      store: speicher,
-      config: konfiguration(),
-      audit: () => {},
-      provisioning: {},
-      operatorAuth: operatorAuthPassThrough(),
-    }),
-  );
-  const server = await new Promise((fertig) => {
-    const s = app.listen(0, "127.0.0.1", () => fertig(s));
-  });
-  try {
-    return await abrufMitFrist(`http://127.0.0.1:${server.address().port}/api/onboard`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ country: "DE", ...koerper }),
-    });
-  } finally {
-    await new Promise((fertig) => server.close(fertig));
-  }
+  return { a, b, tenant };
 }
 
 const gespeichert = async (tenantId) => (await gemeinsam.query(SPALTEN_SQL, [tenantId])).rows[0];
-
-async function mitScheiterndemKaufvermerk(t) {
-  const datenbank = { kaputt: false };
-  const { b, tenant } = await zweiInstanzen((text) => {
-    if (datenbank.kaputt && /^\s*UPDATE tenant SET[^;]*\bnumber_provision_skip_reason = /.test(text)) throw new Error("Datenbank weg");
-  });
-  const fehlerausgabe = t.mock.method(console, "error", () => {});
-  const unbehandelt = [];
-  const merken = (grund) => unbehandelt.push(grund);
-  process.on("unhandledRejection", merken);
-  t.after(() => process.off("unhandledRejection", merken));
-  datenbank.kaputt = true;
-
-  async function nurGemeldet() {
-    await Promise.allSettled([b.schreibvorgaengeAbwarten()]);
-    await new Promise((weiter) => setImmediate(weiter));
-    assert.deepEqual(unbehandelt, [], "der gescheiterte Kaufvermerk darf den Prozess nicht gefährden");
-    assert.ok(
-      fehlerausgabe.mock.calls.some(({ arguments: teile }) => teile.join(" ").includes("Datenbank weg")),
-      "der gescheiterte Kaufvermerk muss in der Fehlerausgabe stehen",
-    );
-  }
-  return { datenbank, speicher: b, tenant, nurGemeldet };
-}
 
 test("Kriterium 1+2: der Freigabe-Vermerk von A steht in der Zeile, und B liest ihn", async () => {
   const { a, b, tenant } = await zweiInstanzen();
@@ -121,25 +51,11 @@ test("Kriterium 1+2: der Freigabe-Vermerk von A steht in der Zeile, und B liest 
   assert.deepEqual(await b.contractEndCleanupPending(tenant), { numberReleasePending: true });
 });
 
-test("Kriterium 1: ein erfolgreiches Onboarding loescht den Ueberspringgrund in der Zeile", async () => {
-  const { a, tenant, sub } = await zweiInstanzen(
-    undefined,
-    "number_provision_skip_reason = 'global_cap', number_provision_skip_at = now()",
-  );
-
-  assert.equal((await onboard(a, { idpSubject: sub })).status, 200);
-  await a.schreibvorgaengeAbwarten();
-
-  const zeile = await gespeichert(tenant);
-  assert.equal(zeile.number_provision_skip_reason, null);
-  assert.equal(zeile.number_provision_skip_at, null);
-});
-
 test("Kriterium 2: eine Instanz, die vor den Vermerken gestartet ist, liest sie aus der Zeile und setzt sie nicht auf NULL oder false zurueck", async () => {
   const { b, tenant } = await zweiInstanzen();
   await gemeinsam.query(
     `UPDATE tenant SET number_release_pending = true, cancellation_mail_pending = true,
-       cancellation_mail_received_at = $2, number_provision_skip_reason = 'global_cap', number_provision_skip_at = $2 WHERE id = $1`,
+       cancellation_mail_received_at = $2 WHERE id = $1`,
     [tenant, EINGANG],
   );
 
@@ -149,8 +65,6 @@ test("Kriterium 2: eine Instanz, die vor den Vermerken gestartet ist, liest sie 
   assert.equal(zeile.number_release_pending, true);
   assert.equal(zeile.cancellation_mail_pending, true);
   assert.equal(new Date(zeile.cancellation_mail_received_at).toISOString(), EINGANG);
-  assert.equal(zeile.number_provision_skip_reason, GLOBALE_DECKE);
-  assert.ok(zeile.number_provision_skip_at);
 });
 
 test("Kriterium 3: scheitert das gezielte Schreiben der Vermerke, bekommt der Aufrufer den Fehler und die Zeile bleibt unveraendert", async (t) => {
@@ -216,30 +130,4 @@ test("Kriterium 3: ein Patch ohne bekanntes Feld loest keinen Schreibzugriff auf
   const zeile = await gespeichert(tenant);
   assert.equal(zeile.number_release_pending, true);
   assert.equal(new Date(zeile.cancellation_mail_received_at).toISOString(), EINGANG);
-});
-
-test("Kriterium 1+2: lehnt der Webhook-Nummernkauf aus einem anderen Grund ab, bleibt der Ueberspringgrund in der Zeile leer", async () => {
-  const { a, tenant } = await zweiInstanzen();
-
-  assert.deepEqual(await anstossImProbelauf(a, { maxNumbersPerTenant: 0 })(tenant), { ok: false, fehler: "tenant_cap" });
-  await a.schreibvorgaengeAbwarten();
-
-  const zeile = await gespeichert(tenant);
-  assert.equal(zeile.number_provision_skip_reason, null);
-  assert.equal(zeile.number_provision_skip_at, null);
-});
-
-test("scheitert beim Nummernkauf das Loeschen des Ueberspringgrundes, entsteht keine Nummer und der naechste Anstoss legt genau eine an", async (t) => {
-  const { datenbank, speicher, tenant, nurGemeldet } = await mitScheiterndemKaufvermerk(t);
-  await gemeinsam.query("UPDATE tenant SET number_provision_skip_reason = $2, number_provision_skip_at = now() WHERE id = $1", [tenant, GLOBALE_DECKE]);
-  const kaufAnstossen = anstossImProbelauf(speicher);
-
-  assert.deepEqual(await kaufAnstossen(tenant), NICHT_GESPEICHERT);
-  await nurGemeldet();
-  assert.deepEqual((await speicher.nummernbildVon(tenant)).numbers, []);
-
-  datenbank.kaputt = false;
-  assert.equal((await kaufAnstossen(tenant)).ok, true);
-  assert.equal((await speicher.nummernbildVon(tenant)).numbers.length, 1);
-  assert.equal((await gespeichert(tenant)).number_provision_skip_reason, null);
 });

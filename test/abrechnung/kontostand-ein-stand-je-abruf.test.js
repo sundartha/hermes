@@ -88,11 +88,11 @@ const FAELLE = [
   },
   { fall: "keine Nummer", welt: { nummer: false }, subscription: ABO_AKTIV, quota: KONTINGENT, agent: OHNE_NUMMER },
   {
-    fall: "keine Nummer, weil die Obergrenze erreicht ist",
+    fall: "keine Nummer, alter Vermerk global_cap in der Datenbank",
     welt: { nummer: false, sql: ["UPDATE tenant SET number_provision_skip_reason = 'global_cap' WHERE id = $1"] },
     subscription: ABO_AKTIV,
     quota: KONTINGENT,
-    agent: { ...OHNE_NUMMER, numberStatus: "blocked" },
+    agent: OHNE_NUMMER,
   },
   {
     fall: "Abo beendet",

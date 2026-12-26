@@ -14,6 +14,7 @@ const NUMMER_STELLEN = 3;
 
 export const calleeVon = (callId) => `cc_callee_${callId}`;
 export const elVon = (callId) => `cc_el_${callId}`;
+export const meldePfad = (callId, leitung) => `/voice/vorspann?callId=${callId}${leitung === elVon(callId) ? "&bein=el" : ""}`;
 
 let vorAuflegenHaken = async () => {};
 export function setzeVorAuflegenHaken(haken) {

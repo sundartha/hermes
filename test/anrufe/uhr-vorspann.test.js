@@ -5,7 +5,7 @@ import konfiguration from "../../eslint.config.js";
 import { OWNER_TEST_FIRST_NAME, nowSeconds, seedCall, seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { calleeVon, elVon, hebeAb, legeAnruf, makeTelnyxSigner, neueAnrufNummer, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
+import { calleeVon, elVon, hebeAb, legeAnruf, makeTelnyxSigner, meldePfad, neueAnrufNummer, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 
 const TENANT_ID = seedCall().tenantId;
 const ZEITGRENZE_MS = 120_000;
@@ -62,7 +62,7 @@ afterEach(async () => {
 function sende(callId, typ, payload) {
   const roh = JSON.stringify({ data: { id: `evt-3407-${typ}-${callId}`, event_type: typ, payload } });
   const zeit = String(nowSeconds());
-  return abrufMitFrist(`${umgebung.srv.localUrl}/voice/vorspann?callId=${callId}`, {
+  return abrufMitFrist(`${umgebung.srv.localUrl}${meldePfad(callId, payload.call_control_id)}`, {
     method: "POST",
     headers: { "content-type": "application/json", "telnyx-timestamp": zeit, "telnyx-signature-ed25519": umgebung.signer.sign(zeit, roh) },
     body: roh,

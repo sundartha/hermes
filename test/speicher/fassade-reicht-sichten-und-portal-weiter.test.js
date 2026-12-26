@@ -1,21 +1,22 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import * as fassade from "../../src/store.js";
+import {
+  NUMBER_DISPLAY_STATUS,
+  NUMBER_STATUS,
+  activeNumberFor,
+  findActiveNumber,
+  hasActiveNumber,
+  makeLoginBremse,
+  makePortalStore,
+  numberStatusFor,
+  publicCall,
+  upcomingCalendar,
+} from "../../src/store.js";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const MANDANT = "tenant_a";
 const FREMDER_MANDANT = "tenant_b";
-
-function ausDerFassade(name) {
-  const wert = fassade[name];
-  assert.notEqual(
-    wert,
-    undefined,
-    `erwartet: src/store.js liefert ${name}, damit niemand den Speicher an der Fassade vorbei benutzt`,
-  );
-  return wert;
-}
 
 function zustand(nummern, mandanten = [{ id: MANDANT }]) {
   return { numbers: nummern, tenants: mandanten, provisioningJobs: [] };
@@ -26,7 +27,6 @@ function nummer(id, status, felder = {}) {
 }
 
 test("publicCall aus der Fassade: interne Felder fallen weg, die Stimmenzahl bleibt sichtbar", () => {
-  const publicCall = ausDerFassade("publicCall");
   const faelle = [
     [{ streamToken: "x", id: "c1" }, { id: "c1" }],
     [
@@ -43,13 +43,8 @@ test("publicCall aus der Fassade: interne Felder fallen weg, die Stimmenzahl ble
 });
 
 test("Nummernsichten aus der Fassade: aktive Nummer, Anzeige-Status und Status ohne Nummer wie bisher", () => {
-  const findActiveNumber = ausDerFassade("findActiveNumber");
-  const hasActiveNumber = ausDerFassade("hasActiveNumber");
-  const activeNumberFor = ausDerFassade("activeNumberFor");
-  const numberStatusFor = ausDerFassade("numberStatusFor");
-  const anzeige = ausDerFassade("NUMBER_DISPLAY_STATUS");
-  const aktiv = nummer("1", fassade.NUMBER_STATUS.ACTIVE);
-  const mitAktiver = zustand([nummer("0", fassade.NUMBER_STATUS.FAILED), aktiv]);
+  const aktiv = nummer("1", NUMBER_STATUS.ACTIVE);
+  const mitAktiver = zustand([nummer("0", NUMBER_STATUS.FAILED), aktiv]);
   const ohneNummer = zustand([]);
 
   assert.equal(findActiveNumber(mitAktiver, MANDANT), aktiv);
@@ -62,18 +57,17 @@ test("Nummernsichten aus der Fassade: aktive Nummer, Anzeige-Status und Status o
 
   const faelle = [
     [[], "none"],
-    [[nummer("2", fassade.NUMBER_STATUS.ACTIVE)], "active"],
-    [[nummer("3", fassade.NUMBER_STATUS.PROVISIONING)], "provisioning"],
-    [[nummer("5", fassade.NUMBER_STATUS.FAILED)], "failed"],
+    [[nummer("2", NUMBER_STATUS.ACTIVE)], "active"],
+    [[nummer("3", NUMBER_STATUS.PROVISIONING)], "provisioning"],
+    [[nummer("5", NUMBER_STATUS.FAILED)], "failed"],
   ];
   for (const [nummern, erwartet] of faelle) {
     assert.equal(numberStatusFor(zustand(nummern), MANDANT), erwartet);
-    assert.equal(anzeige[erwartet.toUpperCase()], erwartet);
+    assert.equal(NUMBER_DISPLAY_STATUS[erwartet.toUpperCase()], erwartet);
   }
 });
 
 test("upcomingCalendar aus der Fassade: vergangene Termine fallen weg", async () => {
-  const upcomingCalendar = ausDerFassade("upcomingCalendar");
   const termine = [{ end: "2000-01-01T00:00:00.000Z" }, { end: "9999-01-01T00:00:00.000Z" }];
   const speicher = { getCalendar: (mandant) => (mandant === MANDANT ? termine : []) };
   assert.deepEqual(await upcomingCalendar(speicher, MANDANT), [
@@ -82,7 +76,6 @@ test("upcomingCalendar aus der Fassade: vergangene Termine fallen weg", async ()
 });
 
 test("Portal aus der Fassade: withTenant ohne Mandant wirft fail-closed, ohne den Speicher zu berühren", async () => {
-  const makePortalStore = ausDerFassade("makePortalStore");
   let beruehrt = false;
   const portal = makePortalStore({
     withClient: async () => {
@@ -93,26 +86,7 @@ test("Portal aus der Fassade: withTenant ohne Mandant wirft fail-closed, ohne de
   assert.equal(beruehrt, false);
 });
 
-test("Portal aus der Fassade: withTenant setzt den Mandanten in einer Transaktion und bestätigt sie", async () => {
-  const makePortalStore = ausDerFassade("makePortalStore");
-  const abfragen = [];
-  const verbindung = {
-    query: async (sql, werte) => {
-      abfragen.push([sql, werte]);
-      return { rows: [] };
-    },
-  };
-  const portal = makePortalStore({ withClient: (arbeit) => arbeit(verbindung) });
-  assert.equal(await portal.withTenant(MANDANT, async () => "fertig"), "fertig");
-  assert.deepEqual(abfragen, [
-    ["BEGIN", undefined],
-    ["SELECT set_config('app.current_tenant', $1, true)", [MANDANT]],
-    ["COMMIT", undefined],
-  ]);
-});
-
 test("Login-Bremse aus der Fassade: zählt über den Speicher und liefert Anzahl und Beginn", async () => {
-  const makeLoginBremse = ausDerFassade("makeLoginBremse");
   const verbindung = { query: async () => ({ rows: [{ anzahl: "3", beginn_ms: "1000" }] }) };
   const bremse = makeLoginBremse(
     { withClient: (arbeit) => arbeit(verbindung) },

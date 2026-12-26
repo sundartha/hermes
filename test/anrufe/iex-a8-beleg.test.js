@@ -128,10 +128,25 @@ function fakeStore(numbers, ueberschreibungen = {}) {
   };
 }
 
-function fakeElRead(antworten) {
+const LISTE = "liste";
+
+async function listenEintrag(kennung, antwort) {
+  try {
+    return [{ phone_number_id: kennung, ...(await antwort()) }];
+  } catch (fehler) {
+    return fehler.providerStatus === HTTP_NOT_FOUND ? [] : [{ phone_number_id: kennung }];
+  }
+}
+
+function fakeElRead(antworten, { listeOhneAngaben = false } = {}) {
   const abrufe = [];
   return {
     abrufe,
+    listPhoneNumbers: async () => {
+      abrufe.push(LISTE);
+      if (listeOhneAngaben) return Object.keys(antworten).map((kennung) => ({ phone_number_id: kennung }));
+      return (await Promise.all(Object.entries(antworten).map(([kennung, antwort]) => listenEintrag(kennung, antwort)))).flat();
+    },
     fetchPhoneNumber: async (phoneNumberId) => {
       abrufe.push(phoneNumberId);
       return antworten[phoneNumberId]();
@@ -373,7 +388,6 @@ test("IEX-A8-10: Ergebniszeile - n gemischt, Endungen sortiert", async () => {
   await laeuft;
   const zeilen = logger.zeilen.map((eintrag) => eintrag.zeile);
   assert.deepEqual(zeilen.slice(0, -1).sort(), [
-    "[el-trunk] abruf_fehler endung=…0003 status=404",
     "[el-trunk] abruf_fehler endung=…0004 status=500",
     "[el-trunk] abruf_fehler endung=…0005 status=fehler",
   ]);
@@ -427,11 +441,11 @@ test("IEX-A8-11: BELEGT setzt, ABWEICHUNG loescht, UNBEKANNT laesst stehen, nich
   assert.equal("elInboundTrunkZugangFp" in abweichung, false);
   assert.equal(unbekannt.elInboundTrunkBelegtAt, T1_ISO);
   assert.equal(unbekannt.elInboundTrunkZugangFp, fpAlt);
-  assert.deepEqual([...elRead.abrufe].sort(), ["phnum_a8_1", "phnum_a8_2", "phnum_a8_3"]);
+  assert.deepEqual([...elRead.abrufe].sort(), [LISTE, "phnum_a8_3"]);
   assert.match(logger.text(), / aktiv=4 belegt=1 repariert=0 abweichung=1 unbekannt=1 ohne_registrierung=1 /);
 });
 
-function verzoegerterElRead() {
+function verzoegerterElRead(kennungen) {
   const offen = { jetzt: 0, max: 0 };
   const zurueckgehalten = [];
   const ereignisse = new EventEmitter();
@@ -439,6 +453,7 @@ function verzoegerterElRead() {
     offen,
     zurueckgehalten,
     ereignisse,
+    listPhoneNumbers: async () => kennungen.map((kennung) => ({ phone_number_id: kennung })),
     fetchPhoneNumber: (phoneNumberId) =>
       new Promise((resolve) => {
         offen.jetzt += 1;
@@ -459,7 +474,7 @@ function verzoegerterElRead() {
 test("IEX-A8-12: hoechstens SWEEP_PARALLEL GETs offen, Ergebniszeile erst nach dem LETZTEN GET", { timeout: ZEITGRENZE_MS }, async (t) => {
   const letzteId = `phnum_a8_${ZEIT_ANZAHL}`;
   const numbers = Array.from({ length: ZEIT_ANZAHL }, (_leer, versatz) => nummer({ index: versatz + 1 }));
-  const elRead = verzoegerterElRead();
+  const elRead = verzoegerterElRead(numbers.map((eintrag) => eintrag.providerAgentPhoneNumberId));
   const { logger, laeuft } = lauf({ store: fakeStore(numbers), elRead });
   const ausserDerLetztenFreigeben = () => {
     for (const eintrag of elRead.zurueckgehalten.filter((kandidat) => !kandidat.freigegeben)) {
@@ -470,9 +485,10 @@ test("IEX-A8-12: hoechstens SWEEP_PARALLEL GETs offen, Ergebniszeile erst nach d
   };
 
   await warteBis(t, { quellen: [elRead.ereignisse] }, () => elRead.zurueckgehalten.length >= beleg.SWEEP_PARALLEL);
-  ausserDerLetztenFreigeben();
-  await warteBis(t, { quellen: [elRead.ereignisse] }, () => elRead.zurueckgehalten.length >= ZEIT_ANZAHL);
-  ausserDerLetztenFreigeben();
+  await warteBis(t, { quellen: [elRead.ereignisse] }, () => {
+    ausserDerLetztenFreigeben();
+    return elRead.zurueckgehalten.length >= ZEIT_ANZAHL;
+  });
   assert.equal(elRead.offen.max, beleg.SWEEP_PARALLEL, "Positiv-Kontrolle: die Grenze wird ausgeschoepft, nie ueberschritten");
   assert.equal(elRead.zurueckgehalten.length, ZEIT_ANZAHL);
   assert.equal(logger.text().includes("sweep fertig"), false, "vor dem letzten GET keine Ergebniszeile");
@@ -524,7 +540,7 @@ async function startFakeEl(body) {
   const empfangen = { anzahl: 0 };
   const ereignisse = new EventEmitter();
   const server = http.createServer((req, res) => {
-    if (req.method === "GET" && req.url === "/v1/convai/phone-numbers/phnum_a8") {
+    if (req.method === "GET" && req.url === "/v1/convai/phone-numbers") {
       empfangen.anzahl += 1;
       zurueckgehalten.push(res);
       ereignisse.emit("aenderung");
@@ -548,11 +564,14 @@ async function startFakeEl(body) {
 
 test("IEX-A8-19: Spawn E2E - Dienst laeuft waehrend des GET, Ergebniszeile und Beleg danach", { timeout: ZEITGRENZE_MS }, async (t) => {
   const sipUser = EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INBOUND_SIP_USER;
-  const fakeEl = await startFakeEl({
-    phone_number: TELNYX_TEST_TENANT_NUMBER,
-    assigned_agent: { agent_id: "agent_a8" },
-    inbound_trunk: { has_auth_credentials: true, username: sipUser, allowed_numbers: [TELNYX_TEST_TENANT_NUMBER] },
-  });
+  const fakeEl = await startFakeEl([
+    {
+      phone_number_id: "phnum_a8",
+      phone_number: TELNYX_TEST_TENANT_NUMBER,
+      assigned_agent: { agent_id: "agent_a8" },
+      inbound_trunk: { has_auth_credentials: true, username: sipUser, allowed_numbers: [TELNYX_TEST_TENANT_NUMBER] },
+    },
+  ]);
   const seed = seedWithTelnyxNumber();
   seed.numbers[0].providerAgentPhoneNumberId = "phnum_a8";
   let srv;
@@ -639,7 +658,7 @@ test("IEX-A8-20: scheitert ein Schreiben, waehrend ein anderer Abruf noch laeuft
       await new Promise((resolve) => setImmediate(resolve));
       return passendeRegistrierung(didFuer(ZWEITE_NUMMER));
     },
-  });
+  }, { listeOhneAngaben: true });
   const { logger, laeuft } = lauf({ store, elRead });
   await laeuft;
   assert.deepEqual(geschrieben, [{ tenantId: "tenant_a8", numberId: "num_a8_2" }]);
@@ -687,8 +706,8 @@ test("IEX-A8-16: der Sweep prueft die laut Datenbank aktiven Nummern, auch die e
   await db.freigeben({ id: "num_a8_alt", tenantId: SWEEP_KUNDE });
   await db.aktiveNummer({ id: "num_a8_neu", tenantId: SWEEP_ANDERER, e164: didFuer(ZWEITE_NUMMER), registrierung: "phnum_a8_neu" });
 
-  const elRead = fakeElRead({ phnum_a8_alt: () => passendeRegistrierung(didFuer(1)), phnum_a8_neu: () => passendeRegistrierung(didFuer(ZWEITE_NUMMER)) });
+  const elRead = fakeElRead({ phnum_a8_alt: () => passendeRegistrierung(didFuer(1)), phnum_a8_neu: () => passendeRegistrierung(didFuer(ZWEITE_NUMMER)) }, { listeOhneAngaben: true });
   const { laeuft } = lauf({ store: speicherBereiche(b).nummern, elRead });
   await laeuft;
-  assert.deepEqual(elRead.abrufe, ["phnum_a8_neu"], "geprueft wird genau die Nummer, die laut Datenbank aktiv ist");
+  assert.deepEqual(elRead.abrufe, [LISTE, "phnum_a8_neu"], "geprueft wird genau die Nummer, die laut Datenbank aktiv ist");
 });
