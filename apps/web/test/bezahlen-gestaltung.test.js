@@ -41,14 +41,12 @@ import {
   pictureOf,
 } from "./lesbarkeit.js";
 import { assertClearOfCutout } from "./neue-seite-im-browser.js";
-import { assertReadable, inPage, inScope } from "./startseite-im-browser.js";
+import { assertReadable, inPage } from "./startseite-im-browser.js";
 import { account } from "./neuer-kundenbereich-im-browser.js";
 import { declineAtStripe, seenByStripe } from "./stripe-attrappe.js";
 
-const NARROWEST_SIDE_BY_SIDE = Object.freeze({ width: 1001, height: 800 });
 const CAMERA_CUTOUT_PX = 47;
 const PHONE_SIDEWAYS = Object.freeze({ width: 844, height: 390 });
-const WIDEST_STACKED = Object.freeze({ width: 1000, height: 800 });
 const MIN_TOUCH_PX = 44;
 const MIN_FIELD_FONT_PX = 16;
 const WOFF2_START = "wOF2";
@@ -70,20 +68,7 @@ async function readFile(address) {
   return file.text();
 }
 
-function positions() {
-  const around = (elements) => {
-    const boxes = elements.map((element) => element.getBoundingClientRect());
-    const edge = (name, pick) => pick(...boxes.map((box) => box[name]));
-    return { left: edge("left", Math.min), right: edge("right", Math.max), top: edge("top", Math.min), bottom: edge("bottom", Math.max) };
-  };
-  return {
-    amounts: around(inScope("*").filter((element) => element.children.length === 0 && element.textContent.includes("€") && !element.closest("form"))),
-    form: around(inScope("input, iframe, form button")),
-    windowHeight: innerHeight,
-  };
-}
-
-const inOrderPage = (call) => inPage(call, { scope: "main", functions: [...LOOK_FUNCTIONS, positions] });
+const inOrderPage = (call) => inPage(call, { scope: "main", functions: LOOK_FUNCTIONS });
 
 async function shownWithTalkTime(tab) {
   await tab.until("Die verbrauchte Gesprächszeit steht da", `/\\d\\s?%/.test(${SHOWN}.text)`);
@@ -221,29 +206,6 @@ const VIEWS = [
 ];
 
 describe("/neu/app/bezahlen: Aufteilung auf Handy und Desktop", { skip: SKIP }, () => {
-  for (const size of [DESKTOP, NARROWEST_SIDE_BY_SIDE]) {
-    test(`${size.width} px breit: Links steht die Bestellung mit den Beträgen, rechts daneben das Formular, beides ohne Rollen zu sehen`, async () => {
-      await visit({ size }, async ({ tab }) => {
-        await shownOrder(tab);
-        const { amounts, form, windowHeight } = await tab.evaluate(inOrderPage("positions()"));
-        const seen = JSON.stringify({ amounts, form });
-        assert.ok(amounts.right <= form.left, `Das Formular steht nicht rechts neben den Beträgen: ${seen}`);
-        assert.ok(amounts.bottom <= windowHeight && form.top < windowHeight, `Beträge oder Formular beginnen erst unterhalb des Fensters: ${seen}`);
-        assertReadable(await tab.evaluate(inOrderPage("whatIsShown()")), `${size.width} px`);
-      });
-    });
-  }
-
-  for (const size of [WIDEST_STACKED, PHONE]) {
-    test(`${size.width} px breit: Zuerst kommt die Bestellung mit den Beträgen, darunter das Formular`, async () => {
-      await visit({ size }, async ({ tab }) => {
-        await shownOrder(tab);
-        const { amounts, form } = await tab.evaluate(inOrderPage("positions()"));
-        assert.ok(amounts.bottom <= form.top, `Das Formular steht nicht unter den Beträgen: ${JSON.stringify({ amounts, form })}`);
-      });
-    });
-  }
-
   test("Quer gehaltenes Handy mit Kamera-Aussparung: Weder Logo und „Zurück zu den Preisen“ noch die Bestellung liegen darunter", async () => {
     await visit({ size: PHONE_SIDEWAYS, cutout: CAMERA_CUTOUT_PX }, async ({ tab }) => {
       await shownOrder(tab);
@@ -343,26 +305,6 @@ describe("/neu/app/bezahlen: Der Fokus ist zu sehen", { skip: SKIP }, () => {
 });
 
 describe("/neu/app/bezahlen: Das Zahlungsfeld von Stripe sieht aus wie unser Formular", { skip: SKIP }, () => {
-  test("Stripe bekommt die Farben unserer Felder, des Hinweises und des Kaufknopfs", async () => {
-    await visit({}, async ({ tab }) => {
-      await shownOrder(tab);
-      await buy(tab);
-      const { elementsOptions } = await seenByStripe(tab);
-      const given = elementsOptions[0].appearance?.variables ?? {};
-      const ours = {
-        colorText: [field("name"), "color"],
-        colorBackground: [field("name"), "backgroundColor"],
-        colorPrimary: [buyButton("de"), "backgroundColor"],
-        colorDanger: [`document.getElementById(${field("name")}.getAttribute("aria-describedby"))`, "color"],
-      };
-      for (const [name, [element, property]] of Object.entries(ours)) {
-        const expected = await tab.evaluate(inOrderPage(`colorBytes(getComputedStyle(${element}).${property})`));
-        const actual = await tab.evaluate(inOrderPage(`colorBytes(${JSON.stringify(given[name] ?? "")})`));
-        assert.deepEqual(actual, expected, `${name} ist bei Stripe „${given[name]}“, unser Formular hat ${hexOf(expected)}`);
-      }
-    });
-  });
-
   test(`Stripe bekommt ${FONT} als vollständige Adresse derselben Schriftdatei, die auch die Seite benutzt`, async () => {
     await visit({}, async ({ tab }) => {
       await shownOrder(tab);

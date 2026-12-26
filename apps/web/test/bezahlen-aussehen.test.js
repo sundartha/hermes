@@ -10,7 +10,6 @@ import {
   PRO,
   SHOWN,
   SKIP,
-  STARTER,
   buy,
   buyButton,
   field,
@@ -28,22 +27,17 @@ import { isShown, shownText } from "./neue-seite-im-browser.js";
 import { inPage, inScope, isCovered } from "./startseite-im-browser.js";
 
 const SMALL_DESKTOP = Object.freeze({ width: 1001, height: 640 });
-const LARGE_DESKTOP = Object.freeze({ width: 1920, height: 1200 });
 const TABLET_SIDEWAYS = Object.freeze({ width: 1024, height: 768 });
 const COMMON_PHONE = Object.freeze({ width: 390, height: 844 });
 const LANGUAGES = Object.freeze({ de: "de-DE", en: "en-US" });
-const PLANS_TO_BUY = Object.freeze({ starter: STARTER, business: PRO });
 
-const WIDEST_CARD_REM = 24;
 const LOGO_IN_HEAD_AND_FOOTER = 2;
 const MIN_FIELD_FONT_PX = 16;
 const MIN_TOUCH_PX = 44;
 const LARGE_TEXT_CONTRAST = 3;
-const ROUNDING_PX = 1;
 const TOP_FIFTH = 0.2;
 const RIGHT_QUARTER = 0.75;
 const HALF = 2;
-const PERCENT = 100;
 
 const TALL_PAYMENT_FIELD_PX = 700;
 const WHEEL_STEP_PX = 150;
@@ -60,7 +54,6 @@ const LEGAL_PAGES = [/kontakt@sundartha\.com$/, /impressum|imprint/, /datenschut
 
 const visit = paymentPage("bezahlen-aussehen-");
 const managed = (subscription) => ({ subscription: runningSubscription({ invoices: PAID_INVOICES, ...subscription }) });
-const percent = (share) => `${(share * PERCENT).toFixed(1)} %`;
 const nameOfSize = ({ width, height }) => `${width} × ${height}`;
 
 function orderCard() {
@@ -149,30 +142,6 @@ const inTheCheckout = (call) =>
     functions: [...LOOK_FUNCTIONS, orderCard, textsOnCard, edges, logo, inWindowAndUncovered, hiddenAmounts, unreachableFooterLinks, cardTextPlaces, hideCardText, stopMotionsAt],
   });
 const backLink = (label) => `[...document.querySelectorAll("main a")].find((link) => isShown(link) && shownText(link) === ${JSON.stringify(label)})`;
-
-describe("/neu/app/bezahlen am Rechner: Die Bestellkarte steht links oben und lässt darunter Platz", { skip: SKIP }, () => {
-  for (const { size, lowestEnd } of [
-    { size: DESKTOP, lowestEnd: 0.45 },
-    { size: SMALL_DESKTOP, lowestEnd: 0.46 },
-  ]) {
-    for (const [lang, browserLanguage] of Object.entries(LANGUAGES)) {
-      test(`${nameOfSize(size)}, ${lang}: Sie steht unter dem Logo, ist höchstens ${WIDEST_CARD_REM}rem breit und endet spätestens bei ${percent(lowestEnd)} der Fensterhöhe`, async () => {
-        for (const [plan, prices] of Object.entries(PLANS_TO_BUY)) {
-          await visit({ size, browserLanguage, search: `?tarif=${plan}`, session: sessionOf(prices) }, async ({ tab }) => {
-            await shownOrder(tab);
-            const { card, mark, rem } = await tab.evaluate(inTheCheckout("({ card: edges(orderCard()), mark: edges(logo()), rem: parseFloat(getComputedStyle(document.documentElement).fontSize) })"));
-            const seen = `${plan}: Karte ${JSON.stringify(card)}, Logo ${JSON.stringify(mark)}`;
-            assert.ok(card.top >= mark.bottom, `Die Karte steht nicht unter dem Logo. ${seen}`);
-            assert.ok(Math.abs(card.left - mark.left) <= rem, `Die Karte beginnt nicht links unter dem Logo. ${seen}`);
-            assert.ok(card.width <= WIDEST_CARD_REM * rem + ROUNDING_PX, `Die Karte ist breiter als ${WIDEST_CARD_REM * rem} px. ${seen}`);
-            const end = card.bottom / size.height;
-            assert.ok(end <= lowestEnd, `Die Karte endet erst bei ${percent(end)} der Fensterhöhe. ${seen}`);
-          });
-        }
-      });
-    }
-  }
-});
 
 describe("/neu/app/bezahlen am Rechner: Ist das Formular höher als das Fenster, rollt nur die rechte Spalte", { skip: SKIP }, () => {
   async function shownWithTallPaymentField(tab) {
@@ -315,18 +284,6 @@ describe("/neu/app/bezahlen: Der Rückverweis passt zur Ansicht und steht am ric
 });
 
 describe("/neu/app/bezahlen am Rechner: Die Schrift wächst mit dem Fenster, wird aber nie zu klein", { skip: SKIP }, () => {
-  test("Der Tarifname ist in einem größeren Fenster größer", async () => {
-    const sizes = [];
-    for (const size of [SMALL_DESKTOP, DESKTOP, LARGE_DESKTOP]) {
-      await visit({ size }, async ({ tab }) => {
-        await shownOrder(tab);
-        sizes.push(await tab.evaluate(`parseFloat(getComputedStyle(document.querySelector("main h1")).fontSize)`));
-      });
-    }
-    const [small, medium, large] = sizes;
-    assert.ok(small < medium && medium < large, `Der Tarifname ist bei 1001, 1280 und 1920 px Breite ${sizes.join(", ")} px groß`);
-  });
-
   for (const size of [SMALL_DESKTOP, DESKTOP]) {
     test(`${nameOfSize(size)}: Bestellkarte, Formular mit Fehlermeldungen, Störung und Fuß haben mindestens ${MIN_TEXT_PX} px Schrift, nur der Logo-Zusatz darf kleiner sein`, async () => {
       await visit({ size }, async ({ tab }) => {

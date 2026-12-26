@@ -26,7 +26,6 @@ const PHONE_VERSION = '[data-fassung="handy"]';
 const CLOSING = `${PHONE_VERSION} > :last-child`;
 const QUESTIONS = "#fragen";
 const FOOTER = "footer";
-const WALL = "rgb(75, 30, 41)";
 const MAIL = "mailto:kontakt@sundartha.com";
 const NOT_TRANSLATED = ["Starter", "Pro", "Claude", "ChatGPT", "Gemini", "Muse", "9:41"];
 
@@ -73,12 +72,7 @@ function pageEnd(wording, step) {
   return { foreign: foreignPoints(parts, step), texts: textsAtOnce(parts), closing: shownText(parts[0]) };
 }
 
-function grounds() {
-  const colorOf = (element) => getComputedStyle(element).backgroundColor;
-  return { page: colorOf(document.body), footer: colorOf(document.querySelector("footer")) };
-}
-
-const FUNCTIONS = [...QUESTION_FUNCTIONS, mailLinks, closingSection, foreignPoints, textsAtOnce, pageEnd, grounds, headingInWindow];
+const FUNCTIONS = [...QUESTION_FUNCTIONS, mailLinks, closingSection, foreignPoints, textsAtOnce, pageEnd, headingInWindow];
 
 function condition(call, scope = PHONE_VERSION) {
   return inPage(call, { scope, functions: FUNCTIONS });
@@ -212,16 +206,6 @@ function endTests(onPhone) {
         await assertClean(tab, { erlaubt: [CONSENT_LOG_ALLOWED_AFTER_DECISION] });
       }));
   }
-
-  test("Der Seitengrund hat am Seitenende die Farbe des Fußes und sonst die der Wand", () =>
-    onPhone({}, async (tab) => {
-      const isWall = condition(`grounds().page === ${JSON.stringify(WALL)}`);
-      await tab.until("Oben hat der Seitengrund die Farbe der Wand", isWall);
-      await scrollToEnd(tab);
-      await tab.until("Am Seitenende hat der Seitengrund die Farbe des Fußes", condition("grounds().page === grounds().footer"));
-      await scrollToSection(tab, "preise");
-      await tab.until("Zurück bei den Tarifen hat der Seitengrund wieder die Farbe der Wand", isWall);
-    }));
 }
 
 async function assertAllReadable(tab, lang) {

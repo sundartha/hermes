@@ -26,3 +26,28 @@ test("kein Dienst steht in render.yaml und render-staging.yaml zugleich: Render 
     [],
   );
 });
+
+const APP_PRODUKTION = "https://app.sundartha.com";
+const APP_STAGING = "https://hermes-staging-erpv.onrender.com";
+
+function website(datei, name) {
+  const dienst = lies(datei).services.find((eintrag) => eintrag.name === name);
+  assert.ok(dienst, `${datei} hat keinen Dienst ${name}`);
+  return {
+    gateway: dienst.envVars.find(({ key }) => key === "PUBLIC_GATEWAY_URL")?.value,
+    richtlinie: dienst.headers.find((kopf) => kopf.name === "Content-Security-Policy")?.value,
+  };
+}
+
+test("Die Staging-Website spricht mit dem Staging-Server, nicht mit der Produktion", () => {
+  assert.equal(website("render-staging.yaml", "hermes-web-staging").gateway, APP_STAGING);
+});
+
+test("Die Staging-Website hat dieselbe Inhaltsrichtlinie wie die Produktion, nur mit der Adresse des Staging-Servers: Was der Browser auf Staging erlaubt, erlaubt er auch live", () => {
+  const live = website("render.yaml", "hermes-web").richtlinie;
+  assert.ok(live?.includes(APP_PRODUKTION), "Testaufbau: Die Richtlinie der Produktion nennt die App");
+  assert.equal(
+    website("render-staging.yaml", "hermes-web-staging").richtlinie,
+    live.replaceAll(APP_PRODUKTION, APP_STAGING),
+  );
+});
