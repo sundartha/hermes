@@ -2,9 +2,6 @@
   "test/anrufe/hermes-mit-postgres.js": {
     "harter-abschuss": 1
   },
-  "test/ausfallproben/ausfallprobe-meldet-gruen-oder-rot-und-bleibt-lokal.test.js": {
-    "harter-abschuss": 1
-  },
   "test/gemeinsam/elternwaechter.mjs": {
     "harter-abschuss": 1
   },
