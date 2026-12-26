@@ -109,6 +109,7 @@ test("6759 K4: lehnt die Datenbank das Anlegen ab, endet der Eingang mit der tec
   assert.equal(antwort.status, HTTP_OK);
   assert.match(antwort.xml, TECHNISCHES_ENDE);
   assert.ok(zeilen.includes("[incoming] anlegen gesperrt"), zeilen.join("\n"));
+  assert.ok(zeilen.some((zeile) => zeile.startsWith("[pg] Schreiben zu einem Anruf fehlgeschlagen")), `Nach dieser Zeile sucht die Bereitschaft beim Alarm datenbank-speichern-fehlt:\n${zeilen.join("\n")}`);
   assert.deepEqual(await zeilenMitSid("v3:6759-h2-abgelehnt"), []);
   assert.deepEqual((await db.query("SELECT call_id FROM leitungsplatz")).rows, []);
 });

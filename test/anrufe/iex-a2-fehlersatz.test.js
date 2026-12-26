@@ -189,7 +189,6 @@ function baueRouteStore(state, spione = neueSpione()) {
   const fassade = storeOpsFacade(state);
   return {
     ...fassade,
-    persistCall: async () => {},
     markAnswered: (id) => ops.markAnswered(state, id),
     markInboundElFallback: (id, iso) => {
       spione.marker.push(id);
@@ -602,8 +601,7 @@ test("IEX-A2-9f: /voice/incoming scheitert nach dem Anlegen bei englischem Anruf
     budgetExceeded: () => false,
     tenantPrivateNumber: () => null,
     tenantBudgetSnapshot: () => ({ remainingCents: 1000 }),
-    leitungsplaetze: { belegenEingehend: () => {} },
-    createCall: (leg) => ops.createCall(state, { ...leg, language: "en" }),
+    beanspruecheEingehend: async ({ felder }) => ops.createCall(state, { ...felder, language: "en" }),
     recordCostProfile: async () => {
       throw new Error("kostenprofil kaputt");
     },
@@ -617,6 +615,7 @@ test("IEX-A2-9f: /voice/incoming scheitert nach dem Anlegen bei englischem Anruf
       assert.notEqual(text, abbruch("de"));
     });
   });
+  assert.equal(state.calls.length, EINMAL, "der Anruf war beim Scheitern schon angelegt");
 });
 
 test("6579: ausgehend gilt nur ein laufender ungebundener Anruf im Rueckfall als gescheitert", () => {
@@ -640,8 +639,7 @@ test("6759: ein Eingang ohne EL-Zugang wird mit Marker und Grund vermerkt und se
     budgetExceeded: () => false,
     tenantPrivateNumber: () => null,
     tenantBudgetSnapshot: () => ({ remainingCents: 1000 }),
-    leitungsplaetze: { belegenEingehend: () => {} },
-    createCall: (leg) => ops.createCall(state, leg),
+    beanspruecheEingehend: async ({ felder }) => ops.createCall(state, felder),
     recordCostProfile: async (callId, profil) => ops.recordCostProfile(state, callId, profil),
   };
   const ersetzt = { config: withConfigNamespaces({ skipTwilioSignatureCheck: true, publicUrl: PUBLIC_URL, ...OHNE_EL_ZUGANG }), lifecycle: { armMaxDurationTimer: () => {} } };

@@ -7,20 +7,27 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { Window } from "happy-dom";
-import { PLAN_CATALOG, formatPlanPrice } from "../src/lib/plans.js";
-import { LOGIN_URL } from "../src/lib/routes.js";
+import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
+import { PLAN_CATALOG, SETUP_FEE_CENTS, formatPlanPrice } from "../src/lib/plans.js";
 import {
   AGENT_PROMPT,
+  CODEX_CMD,
   CURSOR_INSTALL_URL,
   MCP_CMD,
   MCP_URL,
   SITE_URL,
+  SKILL_CMD,
   SKILL_NAME,
   VSCODE_INSTALL_URL,
 } from "../src/lib/agent-docs.js";
 
 const WEB_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const DIST_DIR = mkdtempSync(join(tmpdir(), "dist-test-agent-"));
+
+const LIVE_GATEWAY = "https://app.sundartha.com";
+const SKILL_FILE = `.well-known/agent-skills/${SKILL_NAME}/SKILL.md`;
+const CENTS_PER_EURO = 100;
+const ASSISTANT_DOCS = ["index.md", "llms.txt", "llms-full.txt", "agents.md", SKILL_FILE];
 
 const HOME = "index.html";
 const SUBPAGES = ["agb", "datenschutz", "impressum", "support", "kuendigen", "widerruf"].map((name) => `${name}/index.html`);
@@ -60,6 +67,7 @@ before(() => {
   execFileSync("npx", ["astro", "build", "--outDir", DIST_DIR], {
     cwd: WEB_ROOT,
     stdio: "pipe",
+    env: { ...isolatedEnvironment(), PUBLIC_GATEWAY_URL: LIVE_GATEWAY },
   });
 });
 
@@ -84,16 +92,22 @@ test("Agenten-Fassungen: index.md, llms.txt, llms-full.txt werden gebaut", () =>
       );
     }
   }
-  assert.ok(home.includes(LOGIN_URL), "index.md: Login-URL fehlt");
+  for (const heading of ["## How it works", "## Pricing", "## For developers", "## Links"]) {
+    assert.ok(home.includes(heading), `index.md: ${heading} fehlt`);
+  }
+  assert.doesNotMatch(home, /<\/?(em|strong|span)/, "index.md: HTML im Markdown");
+  for (const path of ["/agents.md", "/index.md", "/llms-full.txt", `/${SKILL_FILE}`]) {
+    assert.ok(llms.includes(`${SITE_URL}${path}`), `llms.txt: Verweis auf ${path} fehlt`);
+  }
   assert.match(
     llms,
-    /^# Hermes by Sundartha\n\n> /,
+    /^# Hermes by Sundartha\n\n> .+\n/,
     "llms.txt: H1 + Zusammenfassung nach llmstxt.org",
   );
   const agents = readFileSync(join(WEB_ROOT, "public/agents.md"), "utf8");
   const full = readDist("llms-full.txt");
   assert.ok(full.startsWith(home.trimEnd()), "llms-full.txt beginnt nicht mit index.md");
-  assert.ok(full.includes(agents.trim()), "llms-full.txt enthaelt agents.md nicht vollstaendig");
+  assert.ok(full.endsWith(`\n---\n\n${agents.trim()}\n`), "llms-full.txt endet nicht mit Trennlinie und vollstaendiger agents.md");
   assert.ok(
     !existsSync(join(WEB_ROOT, "public/llms.txt")),
     "public/llms.txt wuerde den gebauten Endpunkt verdecken",
@@ -106,6 +120,66 @@ test("Agenten-Fassungen: index.md nennt MCP-URL, Befehl und Prompt, die Startsei
   assert.ok(readDist("index.html").includes(MCP_URL), `Startseite nennt "${MCP_URL}" nicht (Drift zu lib/agent-docs.js)`);
 });
 
+test("index.md und llms.txt nennen Cursor, VS Code, Codex und den Skill", () => {
+  for (const file of ["index.md", "llms.txt"]) {
+    const doc = readDist(file);
+    for (const needle of [CURSOR_INSTALL_URL, VSCODE_INSTALL_URL, CODEX_CMD, SKILL_CMD]) {
+      assert.ok(doc.includes(needle), `${file}: ${needle} fehlt`);
+    }
+  }
+});
+
+const BOTH_PLANS = /\b(both|either|every|each|all) (paid )?plans?\b|\bStarter and Pro\b/i;
+const MAKES_CALLS = /\b(plac|mak)(e|es|ing) (outgoing |phone |real )*calls\b|\boutgoing (phone )?calls\b|\bcalls? out\b/i;
+const ANSWERS_CALLS = /\banswer(s|ing)?\b|\bincoming (phone )?calls\b|\bpicks? up\b/i;
+
+function linesNamingOnly(plan, text) {
+  const others = PLAN_CATALOG.filter((other) => other !== plan);
+  const names = ({ name }, line) => new RegExp(`\\b${name}\\b`).test(line);
+  return text.split("\n").filter((line) => names(plan, line) && !others.some((other) => names(other, line)));
+}
+
+for (const file of ASSISTANT_DOCS) {
+  test(`${file}: Ein KI-Assistent liest, dass Hermes in beiden Tarifen anruft und Anrufe annimmt`, () => {
+    const text = readDist(file);
+    const statement = text.split(/\n\s*\n/).find((block) => BOTH_PLANS.test(block) && MAKES_CALLS.test(block) && ANSWERS_CALLS.test(block));
+    assert.ok(statement, `${file}: Kein Absatz sagt, dass beide Tarife ("both plans" oder "Starter and Pro") anrufen und annehmen`);
+  });
+
+  test(`${file}: Anrufen steht nirgends als Vorteil nur eines Tarifs`, () => {
+    const text = readDist(file);
+    const plansWithCalls = PLAN_CATALOG.filter((plan) => linesNamingOnly(plan, text).some((line) => MAKES_CALLS.test(line)));
+    assert.ok(
+      plansWithCalls.length === 0 || plansWithCalls.length === PLAN_CATALOG.length,
+      `${file}: Nur bei ${plansWithCalls.map((plan) => plan.name)} steht, dass Hermes anruft. Beide Tarife können das`,
+    );
+    assert.doesNotMatch(text, /plan does not include outgoing/i, `${file}: Es gibt keinen Tarif ohne ausgehende Anrufe`);
+  });
+
+  test(`${file}: Die einmalige Einrichtungsgebühr steht dabei, mit demselben Betrag wie auf der Startseite`, () => {
+    const text = readDist(file);
+    const fee = text.split("\n").filter((line) => /\bset-?up fee\b/i.test(line));
+    assert.ok(fee.length > 0, `${file}: Die Einrichtungsgebühr ("setup fee") fehlt`);
+    const amounts = [`€${SETUP_FEE_CENTS / CENTS_PER_EURO}`, formatPlanPrice(SETUP_FEE_CENTS, "eur", "en")];
+    const found = fee.flatMap((line) => line.match(/€\d+(\.\d+)?/g) ?? []);
+    assert.ok(found.some((amount) => amounts.includes(amount)), `${file}: Bei der Einrichtungsgebühr fehlt der Betrag ${amounts[0]}, dort steht: ${fee.join(" / ")}`);
+    assert.ok(fee.some((line) => /\bone-(time|off)\b|\bonce\b/i.test(line)), `${file}: Es fehlt, dass die Einrichtungsgebühr nur einmal anfällt`);
+    assert.doesNotMatch(text, /\b(no|without) (hidden|extra|additional) (costs?|fees?)\b/i, `${file}: "Keine versteckten Kosten" passt nicht zur Einrichtungsgebühr`);
+  });
+
+  test(`${file}: Der Weg zum Tarif führt ohne Umweg auf die Bezahlseite, für jeden Tarif`, () => {
+    const text = readDist(file);
+    const links = new Set(text.match(/https?:\/\/[^\s/]+\/app\/bezahlen[\w?=&#-]*/g));
+    assert.deepEqual([...links].sort(), PLAN_CATALOG.map((plan) => `${LIVE_GATEWAY}/app/bezahlen?tarif=${plan.slug}`).sort());
+    assert.ok(!text.includes("/auth/login"), `${file}: Schickt noch über die Anmeldung statt direkt zum Bezahlen`);
+  });
+}
+
+test("llms.txt: „How it works“ führt zum Abschnitt „Loslegen“ der Startseite", () => {
+  const [, address] = readDist("llms.txt").match(/\[How it works\]\(([^)]+)\)/) ?? [];
+  assert.equal(address, `${SITE_URL}/#loslegen`);
+});
+
 test("robots.txt: Content-Signal erlaubt Suche, KI-Antworten und Training", () => {
   const robots = readFileSync(join(WEB_ROOT, "public/robots.txt"), "utf8");
   assert.match(robots, /^Content-Signal: search=yes, ai-input=yes, ai-train=yes$/m);
@@ -114,7 +188,6 @@ test("robots.txt: Content-Signal erlaubt Suche, KI-Antworten und Training", () =
 
 const SKILL_DESCRIPTION_MAX = 1024;
 const REGISTRY_DESCRIPTION_MAX = 100;
-const CENTS_PER_EURO = 100;
 const PRICE_DECIMALS = 2;
 test("Agent Skill: Discovery-Index v0.2.0 passt zu SKILL.md (Name, Beschreibung, Digest)", () => {
   const index = JSON.parse(readDist(".well-known/agent-skills/index.json"));
