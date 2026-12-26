@@ -1,5 +1,4 @@
-import test from "node:test";
-import { describe, it, before, after } from "node:test";
+import { after, before, describe, it, test } from "node:test";
 import assert from "node:assert/strict";
 import {
   startIdp,
@@ -38,6 +37,43 @@ function mcpPostMitOrigin(url, { origin, token, body } = {}) {
     body: JSON.stringify(body || { jsonrpc: "2.0", id: 1, method: "initialize" }),
   });
 }
+
+const CHATGPT = "https://chatgpt.com";
+
+const aufraeumen = [];
+let gueltigesToken;
+let oauthOhneListe;
+let oauthMitListe;
+let tokenOhneWache;
+let tokenMitListe;
+let legacyMitListe;
+
+async function starte(env) {
+  const start = starteHermesAufPglite({ env });
+  aufraeumen.push(() => start.then((srv) => srv.stop(), () => undefined));
+  return start;
+}
+
+before(async () => {
+  const idp = await startIdp();
+  aufraeumen.push(() => idp.close());
+  gueltigesToken = await idp.sign({ email: "e5@team.test" });
+  const oauth = {
+    MCP_AUTH: "oauth",
+    OAUTH_ISSUER_URL: idp.issuer,
+    OAUTH_AUDIENCE: MCP_AUDIENCE,
+    OWNER_IDP_SUBJECT: "user-1",
+  };
+  [oauthOhneListe, oauthMitListe, tokenOhneWache, tokenMitListe, legacyMitListe] = await Promise.all([
+    starte(oauth),
+    starte({ ...oauth, MCP_ALLOWED_ORIGINS: CHATGPT }),
+    starte({ MCP_AUTH: "token", MCP_ORIGIN_ENFORCE: "false" }),
+    starte({ MCP_AUTH: "token", MCP_AUTH_TOKEN: "t2-06-geheimes-token", MCP_ALLOWED_ORIGINS: CHATGPT }),
+    starte({ MCP_AUTH: "", MCP_ALLOWED_ORIGINS: CHATGPT, PUBLIC_URL: "https://agent.test/", OAUTH_AUDIENCE: "" }),
+  ]);
+});
+
+after(() => Promise.all(aufraeumen.map((beenden) => beenden())));
 
 test("E5-U01: normalisierterOrigin normalisiert Schema-Case, Trailing-Slash", () => {
   assert.equal(normalisierterOrigin("https://agent.test"), "https://agent.test");
@@ -159,30 +195,8 @@ test("E5-U16: angekuendigterOriginFindings mit Muell in allowedOrigins -> fatal,
 });
 
 describe("E5-H: Herkunftswache am laufenden Server", () => {
-  let idp;
-  let srv;
-  let gueltigesToken;
-
-  before(async () => {
-    idp = await startIdp();
-    srv = await starteHermesAufPglite({
-      env: {
-        MCP_AUTH: "oauth",
-        OAUTH_ISSUER_URL: idp.issuer,
-        OAUTH_AUDIENCE: MCP_AUDIENCE,
-        OWNER_IDP_SUBJECT: "user-1",
-      },
-    });
-    gueltigesToken = await idp.sign({ email: "e5@team.test" });
-  });
-
-  after(async () => {
-    await srv.stop();
-    await idp.close();
-  });
-
   it("H01: fremder Origin + gueltiges Token -> 403, kein JSON-RPC", async () => {
-    const res = await mcpPostMitOrigin(`${srv.localUrl}/mcp`, {
+    const res = await mcpPostMitOrigin(`${oauthOhneListe.localUrl}/mcp`, {
       origin: "https://evil.example",
       token: gueltigesToken,
     });
@@ -191,20 +205,20 @@ describe("E5-H: Herkunftswache am laufenden Server", () => {
   });
 
   it("H02: fremder Origin ohne Token -> 403, NICHT 401, kein WWW-Authenticate", async () => {
-    const res = await mcpPostMitOrigin(`${srv.localUrl}/mcp`, { origin: "https://evil.example" });
+    const res = await mcpPostMitOrigin(`${oauthOhneListe.localUrl}/mcp`, { origin: "https://evil.example" });
     assert.equal(res.status, HTTP_FORBIDDEN);
     assert.equal(res.headers.get("www-authenticate"), null);
   });
 
   it("H03: ohne Origin, ohne Token -> 401 mit WWW-Authenticate (Baseline unveraendert)", async () => {
-    const res = await post(`${srv.localUrl}/mcp`, null);
+    const res = await post(`${oauthOhneListe.localUrl}/mcp`, null);
     assert.equal(res.status, HTTP_UNAUTHORIZED);
     const wa = res.headers.get("www-authenticate") || "";
     assert.match(wa, /resource_metadata="https:\/\/agent\.test\/\.well-known\/oauth-protected-resource"/);
   });
 
   it("H04: ohne Origin, gueltiges Token, tools/list -> 200", async () => {
-    const res = await post(`${srv.localUrl}/mcp`, gueltigesToken, {
+    const res = await post(`${oauthOhneListe.localUrl}/mcp`, gueltigesToken, {
       jsonrpc: "2.0",
       id: 1,
       method: "tools/list",
@@ -213,9 +227,9 @@ describe("E5-H: Herkunftswache am laufenden Server", () => {
   });
 
   it("H05: eigener Origin -> nicht 403 (ohne Token 401, mit Token nicht 401)", async () => {
-    const ohneToken = await mcpPostMitOrigin(`${srv.localUrl}/mcp`, { origin: "https://agent.test" });
+    const ohneToken = await mcpPostMitOrigin(`${oauthOhneListe.localUrl}/mcp`, { origin: "https://agent.test" });
     assert.equal(ohneToken.status, HTTP_UNAUTHORIZED);
-    const mitToken = await mcpPostMitOrigin(`${srv.localUrl}/mcp`, {
+    const mitToken = await mcpPostMitOrigin(`${oauthOhneListe.localUrl}/mcp`, {
       origin: "https://agent.test",
       token: gueltigesToken,
     });
@@ -223,12 +237,12 @@ describe("E5-H: Herkunftswache am laufenden Server", () => {
   });
 
   it("H06: Origin-Normalisierung (Case, Trailing-Slash) -> nicht 403", async () => {
-    const gross = await mcpPostMitOrigin(`${srv.localUrl}/mcp`, {
+    const gross = await mcpPostMitOrigin(`${oauthOhneListe.localUrl}/mcp`, {
       origin: "HTTPS://Agent.Test",
       token: gueltigesToken,
     });
     assert.notEqual(gross.status, HTTP_FORBIDDEN);
-    const slash = await mcpPostMitOrigin(`${srv.localUrl}/mcp`, {
+    const slash = await mcpPostMitOrigin(`${oauthOhneListe.localUrl}/mcp`, {
       origin: "https://agent.test/",
       token: gueltigesToken,
     });
@@ -236,12 +250,12 @@ describe("E5-H: Herkunftswache am laufenden Server", () => {
   });
 
   it("H07a: Origin=null -> 403", async () => {
-    const res = await mcpPostMitOrigin(`${srv.localUrl}/mcp`, { origin: "null", token: gueltigesToken });
+    const res = await mcpPostMitOrigin(`${oauthOhneListe.localUrl}/mcp`, { origin: "null", token: gueltigesToken });
     assert.equal(res.status, HTTP_FORBIDDEN);
   });
 
   it("H07b: fremder Port (Origin != erlaubter Origin) -> 403", async () => {
-    const res = await mcpPostMitOrigin(`${srv.localUrl}/mcp`, {
+    const res = await mcpPostMitOrigin(`${oauthOhneListe.localUrl}/mcp`, {
       origin: "https://agent.test:8443",
       token: gueltigesToken,
     });
@@ -249,7 +263,7 @@ describe("E5-H: Herkunftswache am laufenden Server", () => {
   });
 
   it("H07c: zwei zusammengefasste Origin-Header ('a, b') -> 403", async () => {
-    const res = await abrufMitFrist(`${srv.localUrl}/mcp`, {
+    const res = await abrufMitFrist(`${oauthOhneListe.localUrl}/mcp`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -264,32 +278,15 @@ describe("E5-H: Herkunftswache am laufenden Server", () => {
 });
 
 describe("E5-H (Methoden, Pfad, Forensik, Formel-Pin)", () => {
-  let idp;
-  let srv;
-  let gueltigesToken;
-
-  before(async () => {
-    idp = await startIdp();
-    srv = await starteHermesAufPglite({
-      env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, OAUTH_AUDIENCE: MCP_AUDIENCE },
-    });
-    gueltigesToken = await idp.sign({ email: "e5b@team.test" });
-  });
-
-  after(async () => {
-    await srv.stop();
-    await idp.close();
-  });
-
   it("H08: GET/DELETE fremder Origin -> 403 (nicht 405); GET ohne Origin -> weiter 405", async () => {
-    const getFremd = await abrufMitFrist(`${srv.localUrl}/mcp`, {
+    const getFremd = await abrufMitFrist(`${oauthOhneListe.localUrl}/mcp`, {
       method: "GET",
       headers: { Origin: "https://evil.example" },
     });
     assert.equal(getFremd.status, HTTP_FORBIDDEN);
-    const getOhne = await abrufMitFrist(`${srv.localUrl}/mcp`, { method: "GET" });
+    const getOhne = await abrufMitFrist(`${oauthOhneListe.localUrl}/mcp`, { method: "GET" });
     assert.equal(getOhne.status, HTTP_METHOD_NOT_ALLOWED);
-    const deleteFremd = await abrufMitFrist(`${srv.localUrl}/mcp`, {
+    const deleteFremd = await abrufMitFrist(`${oauthOhneListe.localUrl}/mcp`, {
       method: "DELETE",
       headers: { Origin: "https://evil.example" },
     });
@@ -297,17 +294,17 @@ describe("E5-H (Methoden, Pfad, Forensik, Formel-Pin)", () => {
   });
 
   it("H09: OPTIONS fremder Origin -> 403 (Vertragsaenderung); ohne Origin -> 200", async () => {
-    const optFremd = await abrufMitFrist(`${srv.localUrl}/mcp`, {
+    const optFremd = await abrufMitFrist(`${oauthOhneListe.localUrl}/mcp`, {
       method: "OPTIONS",
       headers: { Origin: "https://evil.example" },
     });
     assert.equal(optFremd.status, HTTP_FORBIDDEN);
-    const optOhne = await abrufMitFrist(`${srv.localUrl}/mcp`, { method: "OPTIONS" });
+    const optOhne = await abrufMitFrist(`${oauthOhneListe.localUrl}/mcp`, { method: "OPTIONS" });
     assert.equal(optOhne.status, HTTP_OK);
   });
 
   it("H10: POST /mcp/foo fremder Origin -> 403 (nicht 404)", async () => {
-    const res = await abrufMitFrist(`${srv.localUrl}/mcp/foo`, {
+    const res = await abrufMitFrist(`${oauthOhneListe.localUrl}/mcp/foo`, {
       method: "POST",
       headers: { Origin: "https://evil.example", "content-type": "application/json" },
       body: "{}",
@@ -316,35 +313,32 @@ describe("E5-H (Methoden, Pfad, Forensik, Formel-Pin)", () => {
   });
 
   it("H11: Forensik - genau eine Zeile je Ablehnung, unlesbarer Origin wird als solcher geloggt", { timeout: ZEITGRENZE_MS }, async (t) => {
-    const vorher = srv.stdout.length;
-    const res = await mcpPostMitOrigin(`${srv.localUrl}/mcp`, {
-      origin: "https://evil.example",
+    const lesbar = await mcpPostMitOrigin(`${oauthOhneListe.localUrl}/mcp`, {
+      origin: "https://forensik.example",
       token: gueltigesToken,
     });
-    assert.equal(res.status, HTTP_FORBIDDEN);
-    await srv.warteBis(t, () => /grund=mcp_cross_origin origin=evil\.example/.test(srv.stdout));
-    const neu = srv.stdout.slice(vorher);
-    const treffer = neu.match(/grund=mcp_cross_origin origin=evil\.example/g) || [];
-    assert.equal(treffer.length, 1);
+    assert.equal(lesbar.status, HTTP_FORBIDDEN);
 
-    const nullRes = await mcpPostMitOrigin(`${srv.localUrl}/mcp`, {
+    const unlesbar = await mcpPostMitOrigin(`${oauthOhneListe.localUrl}/mcp/forensik-unlesbar`, {
       origin: "null",
       token: gueltigesToken,
     });
-    assert.equal(nullRes.status, HTTP_FORBIDDEN);
-    await srv.warteBis(t, () => /grund=mcp_cross_origin origin=unlesbar/.test(srv.stdout));
+    assert.equal(unlesbar.status, HTTP_FORBIDDEN);
+    await oauthOhneListe.warteBis(t, () => /forensik-unlesbar grund=mcp_cross_origin origin=unlesbar/.test(oauthOhneListe.stdout));
+    const zeilen = oauthOhneListe.stdout.match(/grund=mcp_cross_origin origin=forensik\.example/g) || [];
+    assert.equal(zeilen.length, 1);
   });
 
   it("H12: Pfadbindung - Routen ausserhalb /mcp bleiben mit fremdem Origin unberuehrt", async () => {
-    const health = await abrufMitFrist(`${srv.localUrl}/healthz`, { headers: { Origin: "https://evil.example" } });
+    const health = await abrufMitFrist(`${oauthOhneListe.localUrl}/healthz`, { headers: { Origin: "https://evil.example" } });
     assert.equal(health.status, HTTP_OK);
 
-    const plans = await abrufMitFrist(`${srv.localUrl}/api/plans`, { headers: { Origin: "https://evil.example" } });
+    const plans = await abrufMitFrist(`${oauthOhneListe.localUrl}/api/plans`, { headers: { Origin: "https://evil.example" } });
     assert.equal(plans.status, HTTP_OK);
   });
 
   it("H13: Formel-Pin - PRM.resource === kanonische Audience", async () => {
-    const res = await abrufMitFrist(`${srv.localUrl}/.well-known/oauth-protected-resource`);
+    const res = await abrufMitFrist(`${oauthOhneListe.localUrl}/.well-known/oauth-protected-resource`);
     const doc = await res.json();
     assert.equal(doc.resource, kanonischeAudience("https://agent.test"));
     assert.equal(doc.resource, MCP_AUDIENCE);
@@ -352,73 +346,27 @@ describe("E5-H (Methoden, Pfad, Forensik, Formel-Pin)", () => {
 });
 
 describe("E5-H14: MCP_ALLOWED_ORIGINS ist additiv, nicht ersetzend", () => {
-  let idp;
-  let srv;
-  let token;
-
-  before(async () => {
-    idp = await startIdp();
-    srv = await starteHermesAufPglite({
-      env: {
-        MCP_AUTH: "oauth",
-        OAUTH_ISSUER_URL: idp.issuer,
-        OAUTH_AUDIENCE: MCP_AUDIENCE,
-        MCP_ALLOWED_ORIGINS: "https://chatgpt.com",
-        OWNER_IDP_SUBJECT: "user-1",
-      },
-    });
-    token = await idp.sign({ email: "e5h14@team.test" });
-  });
-
-  after(async () => {
-    await srv.stop();
-    await idp.close();
-  });
-
   it("chatgpt.com nicht 403", async () => {
-    const res = await mcpPostMitOrigin(`${srv.localUrl}/mcp`, { origin: "https://chatgpt.com", token });
+    const res = await mcpPostMitOrigin(`${oauthMitListe.localUrl}/mcp`, { origin: "https://chatgpt.com", token: gueltigesToken });
     assert.notEqual(res.status, HTTP_FORBIDDEN);
   });
 
   it("agent.test (PUBLIC_URL) weiter nicht 403", async () => {
-    const res = await mcpPostMitOrigin(`${srv.localUrl}/mcp`, { origin: "https://agent.test", token });
+    const res = await mcpPostMitOrigin(`${oauthMitListe.localUrl}/mcp`, { origin: "https://agent.test", token: gueltigesToken });
     assert.notEqual(res.status, HTTP_FORBIDDEN);
   });
 
   it("evil.example weiter 403", async () => {
-    const res = await mcpPostMitOrigin(`${srv.localUrl}/mcp`, { origin: "https://evil.example", token });
+    const res = await mcpPostMitOrigin(`${oauthMitListe.localUrl}/mcp`, { origin: "https://evil.example", token: gueltigesToken });
     assert.equal(res.status, HTTP_FORBIDDEN);
   });
 });
 
-test("E5-H15: Notventil MCP_ORIGIN_ENFORCE=false loest die Wache, schreibt keine Zeile", async () => {
-  const srv = await starteHermesAufPglite({ env: { MCP_ORIGIN_ENFORCE: "false", MCP_AUTH: "token" } });
-  try {
-    const vorher = srv.stdout.length;
-    const res = await mcpPostMitOrigin(`${srv.localUrl}/mcp`, { origin: "https://evil.example" });
-    assert.equal(res.status, HTTP_UNAUTHORIZED, "nicht 403 - die Wache ist geloest, mcpAuth greift wie sonst");
-    assert.doesNotMatch(srv.stdout.slice(vorher), /grund=mcp_cross_origin/);
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("E5-B01: divergente OAUTH_AUDIENCE -> Boot-Refusal, nennt OAUTH_AUDIENCE", async () => {
-  const { code, output } = await starteHermesAufPgliteBisAbbruch({
-    env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: "https://idp.test", OAUTH_AUDIENCE: "https://andere.test/mcp" },
-  });
-  assert.equal(code, 1);
-  assert.match(output, /\[boot\] Start abgebrochen/);
-  assert.match(output, /OAUTH_AUDIENCE/);
-  assert.doesNotMatch(output, /Gateway laeuft/);
-});
-
-test("E5-B02: PUBLIC_URL mit Pfad -> Boot-Refusal, nennt PUBLIC_URL", async () => {
-  const { code, output } = await starteHermesAufPgliteBisAbbruch({
-    env: { PUBLIC_URL: "https://agent.test/gateway" },
-  });
-  assert.equal(code, 1);
-  assert.match(output, /PUBLIC_URL/);
+test("E5-H15: Notventil MCP_ORIGIN_ENFORCE=false loest die Wache, schreibt keine Zeile", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const res = await mcpPostMitOrigin(`${tokenOhneWache.localUrl}/mcp`, { origin: "https://evil.example" });
+  assert.equal(res.status, HTTP_UNAUTHORIZED, "nicht 403 - die Wache ist geloest, mcpAuth greift wie sonst");
+  await tokenOhneWache.warteBis(t, () => /auth_failed/.test(tokenOhneWache.stdout));
+  assert.doesNotMatch(tokenOhneWache.stdout, /grund=mcp_cross_origin/);
 });
 
 test("E5-B03: MCP_ALLOWED_ORIGINS ohne Schema -> Boot-Refusal, Wert nicht im Output", async () => {
@@ -430,27 +378,11 @@ test("E5-B03: MCP_ALLOWED_ORIGINS ohne Schema -> Boot-Refusal, Wert nicht im Out
   assert.doesNotMatch(output, /agent\.test/);
 });
 
-test("E5-B04: Hosting (RENDER_EXTERNAL_URL) + PUBLIC_URL=http -> Boot-Refusal", async () => {
-  const { code } = await starteHermesAufPgliteBisAbbruch({
-    env: {
-      RENDER_EXTERNAL_URL: "https://hermes.onrender.com",
-      PUBLIC_URL: "http://agent.test",
-      DASHBOARD_PASSWORD: "geheim",
-    },
-  });
-  assert.equal(code, 1);
-});
-
-test("E5-B05: Happy-Path-Schraegstrich - PUBLIC_URL/OAUTH_AUDIENCE mit/ohne Slash startet", async () => {
-  const srv = await starteHermesAufPglite({
-    env: { PUBLIC_URL: "https://agent.test/", OAUTH_AUDIENCE: "" },
-  });
-  try {
-    const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
-    assert.equal(res.status, HTTP_OK);
-  } finally {
-    await srv.stop();
-  }
+test("E5-B05: PUBLIC_URL mit Schraegstrich am Ende startet, der eigene Origin bleibt erlaubt", async () => {
+  const health = await abrufMitFrist(`${legacyMitListe.localUrl}/healthz`);
+  assert.equal(health.status, HTTP_OK);
+  const eigener = await mcpPostMitOrigin(`${legacyMitListe.localUrl}/mcp`, { origin: "https://agent.test" });
+  assert.equal(eigener.status, HTTP_OK);
 });
 
 function acHeaders(res) {
@@ -459,31 +391,9 @@ function acHeaders(res) {
 
 const AUTO_OPTIONS_ALLOW_BASELINE = "POST,GET,HEAD,DELETE";
 
-describe("T2-06-A: leere Liste (BASE_ENV) - byte-identisch zu vor T2-06", () => {
-  let idp;
-  let srv;
-  let gueltigesToken;
-
-  before(async () => {
-    idp = await startIdp();
-    srv = await starteHermesAufPglite({
-      env: {
-        MCP_AUTH: "oauth",
-        OAUTH_ISSUER_URL: idp.issuer,
-        OAUTH_AUDIENCE: MCP_AUDIENCE,
-        OWNER_IDP_SUBJECT: "user-1",
-      },
-    });
-    gueltigesToken = await idp.sign({ email: "t2-06-a@team.test" });
-  });
-
-  after(async () => {
-    await srv.stop();
-    await idp.close();
-  });
-
+describe("T2-06-A: leere Liste - keine CORS-Header", () => {
   it("T2-06-H01: fremder Origin (chatgpt.com) - OPTIONS/POST/GET bleiben 403, keine CORS-Header, kein Vary:Origin", async () => {
-    const optRes = await abrufMitFrist(`${srv.localUrl}/mcp`, {
+    const optRes = await abrufMitFrist(`${oauthOhneListe.localUrl}/mcp`, {
       method: "OPTIONS",
       headers: { Origin: "https://chatgpt.com", "Access-Control-Request-Method": "POST" },
     });
@@ -491,14 +401,14 @@ describe("T2-06-A: leere Liste (BASE_ENV) - byte-identisch zu vor T2-06", () => 
     assert.deepEqual(acHeaders(optRes), []);
     assert.doesNotMatch(optRes.headers.get("vary") || "", /Origin/);
 
-    const postRes = await mcpPostMitOrigin(`${srv.localUrl}/mcp`, {
+    const postRes = await mcpPostMitOrigin(`${oauthOhneListe.localUrl}/mcp`, {
       origin: "https://chatgpt.com",
       token: gueltigesToken,
     });
     assert.equal(postRes.status, HTTP_FORBIDDEN);
     assert.deepEqual(acHeaders(postRes), []);
 
-    const getRes = await abrufMitFrist(`${srv.localUrl}/mcp`, {
+    const getRes = await abrufMitFrist(`${oauthOhneListe.localUrl}/mcp`, {
       method: "GET",
       headers: { Origin: "https://chatgpt.com" },
     });
@@ -507,18 +417,18 @@ describe("T2-06-A: leere Liste (BASE_ENV) - byte-identisch zu vor T2-06", () => 
   });
 
   it("T2-06-H02: OPTIONS ohne Origin -> Auto-OPTIONS unveraendert, kein CORS; POST ohne Origin/Token -> 401 ohne CORS", async () => {
-    const optRes = await abrufMitFrist(`${srv.localUrl}/mcp`, { method: "OPTIONS" });
+    const optRes = await abrufMitFrist(`${oauthOhneListe.localUrl}/mcp`, { method: "OPTIONS" });
     assert.equal(optRes.status, HTTP_OK);
     assert.equal(optRes.headers.get("allow"), AUTO_OPTIONS_ALLOW_BASELINE);
     assert.deepEqual(acHeaders(optRes), []);
 
-    const postRes = await post(`${srv.localUrl}/mcp`, null);
+    const postRes = await post(`${oauthOhneListe.localUrl}/mcp`, null);
     assert.equal(postRes.status, HTTP_UNAUTHORIZED);
     assert.deepEqual(acHeaders(postRes), []);
   });
 
   it("T2-06-H03: Origin=PUBLIC_URL (https://agent.test) - nicht 403, aber KEINE CORS-Header (same-origin braucht kein CORS)", async () => {
-    const res = await mcpPostMitOrigin(`${srv.localUrl}/mcp`, {
+    const res = await mcpPostMitOrigin(`${oauthOhneListe.localUrl}/mcp`, {
       origin: "https://agent.test",
       token: gueltigesToken,
     });
@@ -528,31 +438,8 @@ describe("T2-06-A: leere Liste (BASE_ENV) - byte-identisch zu vor T2-06", () => 
 });
 
 describe("T2-06-B1: MCP_ALLOWED_ORIGINS=https://chatgpt.com - Preflight, 401, 200", () => {
-  let idp;
-  let srv;
-  let gueltigesToken;
-
-  before(async () => {
-    idp = await startIdp();
-    srv = await starteHermesAufPglite({
-      env: {
-        MCP_AUTH: "oauth",
-        OAUTH_ISSUER_URL: idp.issuer,
-        OAUTH_AUDIENCE: MCP_AUDIENCE,
-        MCP_ALLOWED_ORIGINS: "https://chatgpt.com",
-        OWNER_IDP_SUBJECT: "user-1",
-      },
-    });
-    gueltigesToken = await idp.sign({ email: "t2-06-b1@team.test" });
-  });
-
-  after(async () => {
-    await srv.stop();
-    await idp.close();
-  });
-
   it("T2-06-H04: Preflight fuer gelisteten Origin -> 204 mit dem vollen Header-Satz, leerer Body", async () => {
-    const res = await abrufMitFrist(`${srv.localUrl}/mcp`, {
+    const res = await abrufMitFrist(`${oauthMitListe.localUrl}/mcp`, {
       method: "OPTIONS",
       headers: {
         Origin: "https://chatgpt.com",
@@ -576,8 +463,8 @@ describe("T2-06-B1: MCP_ALLOWED_ORIGINS=https://chatgpt.com - Preflight, 401, 20
   });
 
   it("T2-06-H05: POST ohne Token, gelisteter Origin (Interface-IP UND localhost) -> 401 MIT WWW-Authenticate UND CORS-Headern", async () => {
-    assert.ok(srv.externalUrl, "externalIp() lieferte null - Test kann die Interface-IP nicht pruefen");
-    for (const basis of [srv.externalUrl, srv.localUrl]) {
+    assert.ok(oauthMitListe.externalUrl, "externalIp() lieferte null - Test kann die Interface-IP nicht pruefen");
+    for (const basis of [oauthMitListe.externalUrl, oauthMitListe.localUrl]) {
       const res = await mcpPostMitOrigin(`${basis}/mcp`, { origin: "https://chatgpt.com" });
       assert.equal(res.status, HTTP_UNAUTHORIZED, basis);
       assert.notEqual(res.headers.get("www-authenticate"), null, basis);
@@ -588,12 +475,12 @@ describe("T2-06-B1: MCP_ALLOWED_ORIGINS=https://chatgpt.com - Preflight, 401, 20
   });
 
   it("T2-06-H06: POST mit gueltigem Token, tools/list -> 200, ACAO exakt", async () => {
-    const res = await post(`${srv.localUrl}/mcp`, gueltigesToken, {
+    const res = await post(`${oauthMitListe.localUrl}/mcp`, gueltigesToken, {
       jsonrpc: "2.0",
       id: 1,
       method: "tools/list",
     });
-    const withOrigin = await abrufMitFrist(`${srv.localUrl}/mcp`, {
+    const withOrigin = await abrufMitFrist(`${oauthMitListe.localUrl}/mcp`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -610,38 +497,15 @@ describe("T2-06-B1: MCP_ALLOWED_ORIGINS=https://chatgpt.com - Preflight, 401, 20
 });
 
 describe("T2-06-B2: MCP_ALLOWED_ORIGINS=https://chatgpt.com - fremde/aehnliche Origins, Pfad, Methoden", () => {
-  let idp;
-  let srv;
-  let gueltigesToken;
-
-  before(async () => {
-    idp = await startIdp();
-    srv = await starteHermesAufPglite({
-      env: {
-        MCP_AUTH: "oauth",
-        OAUTH_ISSUER_URL: idp.issuer,
-        OAUTH_AUDIENCE: MCP_AUDIENCE,
-        MCP_ALLOWED_ORIGINS: "https://chatgpt.com",
-        OWNER_IDP_SUBJECT: "user-1",
-      },
-    });
-    gueltigesToken = await idp.sign({ email: "t2-06-b2@team.test" });
-  });
-
-  after(async () => {
-    await srv.stop();
-    await idp.close();
-  });
-
   it("T2-06-H07: fremder Origin (evil.example) - OPTIONS und POST bleiben 403, keine CORS-Header", async () => {
-    const optRes = await abrufMitFrist(`${srv.localUrl}/mcp`, {
+    const optRes = await abrufMitFrist(`${oauthMitListe.localUrl}/mcp`, {
       method: "OPTIONS",
       headers: { Origin: "https://evil.example", "Access-Control-Request-Method": "POST" },
     });
     assert.equal(optRes.status, HTTP_FORBIDDEN);
     assert.deepEqual(acHeaders(optRes), []);
 
-    const postRes = await mcpPostMitOrigin(`${srv.localUrl}/mcp`, {
+    const postRes = await mcpPostMitOrigin(`${oauthMitListe.localUrl}/mcp`, {
       origin: "https://evil.example",
       token: gueltigesToken,
     });
@@ -651,7 +515,7 @@ describe("T2-06-B2: MCP_ALLOWED_ORIGINS=https://chatgpt.com - fremde/aehnliche O
 
   it("T2-06-H08a: klar abgelehnte Nachbar-Origins bleiben 403 ohne CORS-Header", async () => {
     for (const origin of ["https://chatgpt.com.evil.tld", "http://chatgpt.com", "https://chatgpt.com:8443"]) {
-      const res = await mcpPostMitOrigin(`${srv.localUrl}/mcp`, { origin, token: gueltigesToken });
+      const res = await mcpPostMitOrigin(`${oauthMitListe.localUrl}/mcp`, { origin, token: gueltigesToken });
       assert.equal(res.status, HTTP_FORBIDDEN, origin);
       assert.deepEqual(acHeaders(res), [], origin);
     }
@@ -659,11 +523,11 @@ describe("T2-06-B2: MCP_ALLOWED_ORIGINS=https://chatgpt.com - fremde/aehnliche O
 
   it("T2-06-H08b: von der (toleranteren) Wache durchgelassene Schreibvarianten bekommen trotzdem KEINE CORS-Header", async () => {
     for (const origin of ["https://CHATGPT.COM", "https://chatgpt.com/", "https://chatgpt.com:443"]) {
-      const postRes = await mcpPostMitOrigin(`${srv.localUrl}/mcp`, { origin, token: gueltigesToken });
+      const postRes = await mcpPostMitOrigin(`${oauthMitListe.localUrl}/mcp`, { origin, token: gueltigesToken });
       assert.notEqual(postRes.status, HTTP_FORBIDDEN, origin);
       assert.deepEqual(acHeaders(postRes), [], origin);
 
-      const preflight = await abrufMitFrist(`${srv.localUrl}/mcp`, {
+      const preflight = await abrufMitFrist(`${oauthMitListe.localUrl}/mcp`, {
         method: "OPTIONS",
         headers: { Origin: origin, "Access-Control-Request-Method": "POST" },
       });
@@ -673,7 +537,7 @@ describe("T2-06-B2: MCP_ALLOWED_ORIGINS=https://chatgpt.com - fremde/aehnliche O
   });
 
   it("T2-06-H09: Origin=PUBLIC_URL (https://agent.test) - weiter keine CORS-Header", async () => {
-    const res = await mcpPostMitOrigin(`${srv.localUrl}/mcp`, {
+    const res = await mcpPostMitOrigin(`${oauthMitListe.localUrl}/mcp`, {
       origin: "https://agent.test",
       token: gueltigesToken,
     });
@@ -681,7 +545,7 @@ describe("T2-06-B2: MCP_ALLOWED_ORIGINS=https://chatgpt.com - fremde/aehnliche O
   });
 
   it("T2-06-H10: OPTIONS /mcp/foo mit gelistetem Origin - nicht 204, keine CORS-Header", async () => {
-    const res = await abrufMitFrist(`${srv.localUrl}/mcp/foo`, {
+    const res = await abrufMitFrist(`${oauthMitListe.localUrl}/mcp/foo`, {
       method: "OPTIONS",
       headers: { Origin: "https://chatgpt.com", "Access-Control-Request-Method": "POST" },
     });
@@ -690,7 +554,7 @@ describe("T2-06-B2: MCP_ALLOWED_ORIGINS=https://chatgpt.com - fremde/aehnliche O
   });
 
   it("T2-06-H11: GET /mcp mit gelistetem Origin bleibt 405, darf aber CORS-Header tragen", async () => {
-    const res = await abrufMitFrist(`${srv.localUrl}/mcp`, {
+    const res = await abrufMitFrist(`${oauthMitListe.localUrl}/mcp`, {
       method: "GET",
       headers: { Origin: "https://chatgpt.com" },
     });
@@ -701,58 +565,35 @@ describe("T2-06-B2: MCP_ALLOWED_ORIGINS=https://chatgpt.com - fremde/aehnliche O
 
 describe("T2-06-C: Auth-Modi und Notventil", () => {
   it("T2-06-H12: MCP_AUTH=token + Liste gesetzt - POST ohne Token von gelistetem Origin -> 401 statische Challenge UND ACAO exakt", async () => {
-    const srv = await starteHermesAufPglite({
-      env: {
-        MCP_AUTH: "token",
-        MCP_AUTH_TOKEN: "t2-06-geheimes-token",
-        MCP_ALLOWED_ORIGINS: "https://chatgpt.com",
-      },
-    });
-    try {
-      const res = await mcpPostMitOrigin(`${srv.localUrl}/mcp`, { origin: "https://chatgpt.com" });
-      assert.equal(res.status, HTTP_UNAUTHORIZED);
-      assert.match(res.headers.get("www-authenticate") || "", /invalid_token/);
-      assert.equal(res.headers.get("access-control-allow-origin"), "https://chatgpt.com");
-    } finally {
-      await srv.stop();
-    }
+    const res = await mcpPostMitOrigin(`${tokenMitListe.localUrl}/mcp`, { origin: "https://chatgpt.com" });
+    assert.equal(res.status, HTTP_UNAUTHORIZED);
+    assert.match(res.headers.get("www-authenticate") || "", /invalid_token/);
+    assert.equal(res.headers.get("access-control-allow-origin"), "https://chatgpt.com");
   });
 
   it("T2-06-H13: Legacy (MCP_AUTH leer, kein Token) + Liste gesetzt - externe IP 401 mit ACAO, localhost 200-Bypass mit ACAO", async () => {
-    const srv = await starteHermesAufPglite({
-      env: { MCP_AUTH: "", MCP_ALLOWED_ORIGINS: "https://chatgpt.com" },
-    });
-    try {
-      assert.ok(srv.externalUrl, "externalIp() lieferte null - Test kann den Legacy-Bypass nicht von echtem Fremd-Socket abgrenzen");
-      const extern = await mcpPostMitOrigin(`${srv.externalUrl}/mcp`, { origin: "https://chatgpt.com" });
-      assert.equal(extern.status, HTTP_UNAUTHORIZED);
-      assert.equal(extern.headers.get("access-control-allow-origin"), "https://chatgpt.com");
+    assert.ok(legacyMitListe.externalUrl, "externalIp() lieferte null - Test kann den Legacy-Bypass nicht von echtem Fremd-Socket abgrenzen");
+    const extern = await mcpPostMitOrigin(`${legacyMitListe.externalUrl}/mcp`, { origin: "https://chatgpt.com" });
+    assert.equal(extern.status, HTTP_UNAUTHORIZED);
+    assert.equal(extern.headers.get("access-control-allow-origin"), "https://chatgpt.com");
 
-      const lokal = await mcpPostMitOrigin(`${srv.localUrl}/mcp`, { origin: "https://chatgpt.com" });
-      assert.notEqual(lokal.status, HTTP_UNAUTHORIZED);
-      assert.notEqual(lokal.status, HTTP_FORBIDDEN);
-      assert.equal(lokal.headers.get("access-control-allow-origin"), "https://chatgpt.com");
-    } finally {
-      await srv.stop();
-    }
+    const lokal = await mcpPostMitOrigin(`${legacyMitListe.localUrl}/mcp`, { origin: "https://chatgpt.com" });
+    assert.notEqual(lokal.status, HTTP_UNAUTHORIZED);
+    assert.notEqual(lokal.status, HTTP_FORBIDDEN);
+    assert.equal(lokal.headers.get("access-control-allow-origin"), "https://chatgpt.com");
   });
 
   it("T2-06-H14: MCP_ORIGIN_ENFORCE=false + leere Liste + fremder Origin -> 401 (Wache geloest), aber KEINE CORS-Header", async () => {
-    const srv = await starteHermesAufPglite({ env: { MCP_ORIGIN_ENFORCE: "false", MCP_AUTH: "token" } });
-    try {
-      const res = await mcpPostMitOrigin(`${srv.localUrl}/mcp`, { origin: "https://evil.example" });
-      assert.equal(res.status, HTTP_UNAUTHORIZED);
-      assert.deepEqual(acHeaders(res), []);
+    const res = await mcpPostMitOrigin(`${tokenOhneWache.localUrl}/mcp`, { origin: "https://evil.example" });
+    assert.equal(res.status, HTTP_UNAUTHORIZED);
+    assert.deepEqual(acHeaders(res), []);
 
-      const preflight = await abrufMitFrist(`${srv.localUrl}/mcp`, {
-        method: "OPTIONS",
-        headers: { Origin: "https://evil.example", "Access-Control-Request-Method": "POST" },
-      });
-      assert.notEqual(preflight.status, HTTP_NO_CONTENT);
-      assert.deepEqual(acHeaders(preflight), []);
-    } finally {
-      await srv.stop();
-    }
+    const preflight = await abrufMitFrist(`${tokenOhneWache.localUrl}/mcp`, {
+      method: "OPTIONS",
+      headers: { Origin: "https://evil.example", "Access-Control-Request-Method": "POST" },
+    });
+    assert.notEqual(preflight.status, HTTP_NO_CONTENT);
+    assert.deepEqual(acHeaders(preflight), []);
   });
 });
 

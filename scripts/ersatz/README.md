@@ -123,7 +123,6 @@ Jeder Lastlauf und der Nachbau fahren mit `wartezeiten: echt`, der Bestand wird 
 - **Ältere Ergebnisse** von `route_place_call` und `route_app_login` aus Läufen ohne Wartezeiten sind nicht vergleichbar.
 - **Wenige Anrufe:** Die p95 liegt dann fast beim höchsten Wert. Ein kurzer Lauf kann deshalb selten rot werden, ohne dass Hermes langsamer ist.
 - **Leere Datenbank:** Der erste Anruf wartet zusätzlich einmal auf das Sprachmodell, das die Oberflächentexte erzeugt. Im Nachbau trifft das jeden Stand.
-- **Vorab-Briefing:** Das Budget rechnet nicht mit einer Wartezeit auf das Sprachmodell. Im Lastmodus läuft das Briefing über den Ersatz (`LLM_PROVIDER=anthropic`, siehe „Soll je Art“). Reißt `route_place_call` deshalb sein Budget, ist das ein eigener Befund und kein Grund, das Soll zu ändern.
 
 ### Soll je Art
 
