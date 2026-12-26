@@ -135,7 +135,7 @@ async function waehleElBein({ call, zustand, steuerung, auflegen, zugang, store,
   const { callControlId } = await steuerung.dialCallControl(elBeinAnfrage({ call, config, calleeId: zustand.calleeId, zugang }));
   if (!callControlId) throw new Error("Der Anbieter hat keine Kennung fuer das EL-Bein geliefert");
   const legeAuf = () => legeBeinAnspruchsvollAuf({ auflegen, vorspannZustand, call, zustand, bein: callControlId });
-  const wurdeAbgebrochen = async () => (await ladeZustand(call))?.stand.has(STAND.ABGEBROCHEN);
+  const wurdeAbgebrochen = async () => (await ladeZustand(call).catch(fehlerMelder("abbruchmarke", call.id)))?.stand.has(STAND.ABGEBROCHEN);
   let gebraucht;
   try {
     const zeile = await store.recordElCallControlId(call.id, callControlId);
