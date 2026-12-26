@@ -66,11 +66,11 @@ test("Produktionskonfiguration (GAP-33): Outbound ins Ausland kommt unter ausgel
   }
 });
 
-test("Produktionskonfiguration: ein angenommener Auftrag spricht unter ausgelieferten Werten nur Ziele auf diesem Rechner an", async () => {
+test("Produktionskonfiguration: ein angenommener Auftrag spricht unter ausgelieferten Werten mit eingeschaltetem Briefing nur Ziele auf diesem Rechner an", async () => {
   const beobachter = beobachterUmgebung();
   const anbieter = await starteErfolgreicheAttrappe("prod", [BOOTSTRAP_TENANT_ID]);
   const anfragenVorher = anthropicAttrappe.anfragen();
-  const srv = await starteHermesAufPglite({ env: { ...prodEnv(), ...anbieter.env, ...beobachter.env } });
+  const srv = await starteHermesAufPglite({ env: { ...prodEnv({ PRECALL_BRIEFING_ENABLED: "true" }), ...anbieter.env, ...beobachter.env } });
   try {
     const res = await placeCall(srv, TARGET_DOMESTIC);
     assert.equal(res.status, 200, await res.text());
