@@ -28,8 +28,6 @@ export interface Mandant extends MandantRef {
   stripePaymentMethodType?: string | null;
   stripeSubscriptionId?: string | null;
   stripeAboZustand?: string | null;
-  numberProvisionSkipReason?: string | null;
-  numberProvisionSkipAt?: string | null;
   numberReleasePending?: boolean;
   [feld: string]: unknown;
 }

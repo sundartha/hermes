@@ -23,8 +23,6 @@ export const SPALTE_JE_SCHLUESSEL = Object.freeze({
   stripeCancelAtPeriodEnd: "stripe_cancel_at_period_end",
   stripeAboZustand: "abo_zustand",
   stripeEndetAm: "stripe_endet_am",
-  numberProvisionSkipReason: "number_provision_skip_reason",
-  numberProvisionSkipAt: "number_provision_skip_at",
   numberReleasePending: "number_release_pending",
 });
 

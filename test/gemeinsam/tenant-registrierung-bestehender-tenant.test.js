@@ -53,7 +53,6 @@ before(async () => {
         provisioningCountry: "DE",
         provisioningEnabled: false,
         maxNumbersPerTenant: 10,
-        maxNumbers: 100,
       }),
     }),
   );

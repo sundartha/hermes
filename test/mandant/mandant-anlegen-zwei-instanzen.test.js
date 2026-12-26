@@ -68,7 +68,6 @@ async function anmelden(store, body) {
         provisioningCountry: "DE",
         provisioningEnabled: true,
         maxNumbersPerTenant: 10,
-        maxNumbers: 100,
       }),
     }),
   );

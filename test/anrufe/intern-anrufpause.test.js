@@ -363,8 +363,8 @@ const STRIPE_GEHEIMNIS = "whsec_fehlerantwort_test";
 const DURCHLASS = (_anfrage, _antwort, weiter) => weiter();
 const OPERATOR_FREI = { webAuthMw: DURCHLASS, adminMw: DURCHLASS };
 const ONBOARD_ABLEHNUNGEN = [
-  ["tenant_inactive", { maxNumbers: VIELE, maxNumbersPerTenant: VIELE }, HTTP_FORBIDDEN],
-  ["tenant_cap", { maxNumbers: VIELE, maxNumbersPerTenant: KEINE }, HTTP_CONFLICT],
+  ["tenant_inactive", { maxNumbersPerTenant: VIELE }, HTTP_FORBIDDEN],
+  ["tenant_cap", { maxNumbersPerTenant: KEINE }, HTTP_CONFLICT],
 ];
 const WIEDERHOLUNG_ABLEHNUNGEN = [
   ["tenant_cap", HTTP_CONFLICT],
@@ -384,7 +384,6 @@ function onboardRouten({ provisioning = {}, nummern = {}, geoAn = false, kaufAn 
         geoEnabled: geoAn,
         provisioningEnabled: kaufAn,
         forceNumberCountry: "",
-        maxNumbers: VIELE,
         maxNumbersPerTenant: VIELE,
         ...nummern,
       },

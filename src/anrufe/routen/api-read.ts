@@ -26,7 +26,6 @@ interface AboLesung {
     currentPeriodStart?: number | null;
     currentPeriodEnd?: number | null;
   };
-  felder?: Record<string, unknown>;
 }
 
 interface Speicher {
@@ -54,7 +53,7 @@ interface Bereiche {
     auszugFuerZustand: (tenantId: string, limit: number) => Promise<AnrufAuszug>;
     anzahlSeit: (tenantId: string, seitIso: string) => Promise<number>;
   };
-  nummern: { nummernsicht: (tenantId: string, felder: AboLesung["felder"]) => Promise<{ number: string | null; numberStatus: string }> };
+  nummern: { nummernsicht: (tenantId: string) => Promise<{ number: string | null; numberStatus: string }> };
   konto: {
     tenantPrivateNumber: (tenantId: string) => Promise<unknown>;
     exportTenantDataGelesen: (tenantId: string) => Promise<AnrufAuszug>;
@@ -149,9 +148,9 @@ async function zeigeZustand({
   const jetzt = jetztDatum();
   const monatsanfang = monthStart(jetzt);
   const callsThisMonth = await bereiche.zustandAnrufe.anzahlSeit(tenantId, monatsanfang.toISOString());
-  const { abo, felder } = await store.aboGelesen(tenantId);
+  const { abo } = await store.aboGelesen(tenantId);
   const quota = await tenantQuotaView(store, tenantId, { abo, minutenJeTarif: config.billing.minutenJeTarif });
-  const agentNummer = await bereiche.nummern.nummernsicht(tenantId, felder);
+  const agentNummer = await bereiche.nummern.nummernsicht(tenantId);
   const { numberStatus } = agentNummer;
   res.json({
     statusLine: statuszeileAusKopie({

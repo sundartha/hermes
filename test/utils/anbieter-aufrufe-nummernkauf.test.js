@@ -112,7 +112,6 @@ async function aufbau() {
     provisioningCountry: "US",
     forceNumberCountry: "",
     geoEnabled: false,
-    maxNumbers: 10,
     maxNumbersPerTenant: 1,
     defaultTenantBudgetCents: 0,
   });

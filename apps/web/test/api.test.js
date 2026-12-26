@@ -278,10 +278,6 @@ test("numberPlaceholderText: zeigt den Satz des Servers zur Nummer, sonst eigene
     assert.equal(numberPlaceholderText({ agent: { numberStatus: "provisioning" } }), "Deine Nummer wird eingerichtet.");
   });
   assert.equal(
-    numberPlaceholderText({ agent: { numberStatus: "blocked" } }),
-    "Number setup delayed — capacity limit reached",
-  );
-  assert.equal(
     numberPlaceholderText({ agent: { numberStatus: "active" } }),
     "No number assigned yet",
   );

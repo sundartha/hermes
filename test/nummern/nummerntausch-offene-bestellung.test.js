@@ -8,7 +8,6 @@ import { nummerEinfuegen } from "../helpers/nummern-in-datenbank.js";
 
 const MANDANT = "t_tausch_offen";
 const ALTE_NUMMER_ID = "num_alt";
-const PLATTFORMDECKE_MIT_PLATZ = 50;
 
 function anbieterMitOffenerBestellung() {
   const spur = { referenzen: [], bestellungen: [], freigaben: [] };
@@ -63,7 +62,6 @@ test("Nummerntausch: bei noch offener Bestellung der Ersatznummer gilt der Tausc
     store,
     config: withConfigNamespaces({
       provisioningEnabled: true,
-      maxNumbers: PLATTFORMDECKE_MIT_PLATZ,
       maxNumbersPerTenant: 1,
       paymentEnabled: true,
     }),

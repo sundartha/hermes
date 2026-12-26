@@ -7,14 +7,12 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 const TENANT = "t_ohne_registrierer";
 const ALT_E164 = "+4915799990003";
 const NEU_ENDUNG = "0200";
-const GROSSE_DECKE = 50;
 const NUMMER_AKTIV = "active";
 const NUMMER_FREIGEGEBEN = "released";
 
 function konfiguration() {
   return withConfigNamespaces({
     provisioningEnabled: true,
-    maxNumbers: GROSSE_DECKE,
     maxNumbersPerTenant: 1,
     paymentEnabled: true,
   });

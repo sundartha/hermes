@@ -39,7 +39,6 @@ async function startRetryApp({ state, provisioning }) {
         tenantActiveSubscriber: (tenantId, minLevel) => tenantActiveSubscriber(state, tenantId, minLevel),
       },
       config: withConfigNamespaces({
-        maxNumbers: 100,
         maxNumbersPerTenant: 100,
         provisioningEnabled: false,
         provisioningCountry: "DE",
@@ -126,7 +125,6 @@ const env = (idp) => ({
   OAUTH_ISSUER_URL: idp.issuer,
   MULTI_TENANT: "true",
   DASHBOARD_PASSWORD: PW,
-  MAX_NUMBERS: "100",
   MAX_NUMBERS_PER_TENANT: "100",
 });
 

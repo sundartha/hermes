@@ -15,7 +15,6 @@ async function startOnboardApp() {
     makeOnboardRoutes({
       store,
       config: withConfigNamespaces({
-        maxNumbers: 5,
         maxNumbersPerTenant: 1,
         provisioningEnabled: false,
         provisioningCountry: "DE",

@@ -111,7 +111,6 @@ function buildOrchestrator(store, configOverrides = {}) {
     provisioningRedriveMaxAgeMs: ONE_HOUR_MS,
     provisioningCountry: "DE",
     forceNumberCountry: "",
-    maxNumbers: 10,
     maxNumbersPerTenant: 5,
     ...configOverrides,
   });
@@ -335,7 +334,6 @@ function orchestratorAufSpeicher(store) {
     provisioningRedriveMaxAgeMs: ONE_HOUR_MS,
     provisioningCountry: "DE",
     forceNumberCountry: "",
-    maxNumbers: 10,
     maxNumbersPerTenant: 1,
   });
   const orchestrator = makeProvisioningOrchestrator({

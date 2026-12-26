@@ -15,7 +15,6 @@ const OWNER_NAME = "Maria";
 
 function onboardConfig(overrides = {}) {
   return withConfigNamespaces({
-    maxNumbers: 5,
     maxNumbersPerTenant: 1,
     provisioningEnabled: false,
     provisioningCountry: "DE",
@@ -174,7 +173,7 @@ test("onboard mit gemergtem idpSubject -> 409, kein Zweit-Tenant, keine Zweit-Nu
 test("Identitaets-Kreis: onboard firstName + aktive Nummer -> Inbound nennt Maria", async () => {
   const ACTIVE_E164 = "+4915799990001";
   const onboardApp = await startOnboardApp({
-    config: onboardConfig({ provisioningEnabled: true, maxNumbers: 10 }),
+    config: onboardConfig({ provisioningEnabled: true }),
     provisioning: {
       queueProvisioning: async (numberId) => {
         await nummerAendern(onboardApp.db, { id: numberId, tenantId: "t_maria", e164: ACTIVE_E164, status: "active" });
