@@ -18,7 +18,6 @@ const WORKOS_BASIS = "https://api.workos.test";
 const PERIODENBEGINN = 1767225600;
 const PERIODENENDE = 1893456000;
 const SITZUNG_TTL_S = 3600;
-const PORTAL_URL = "https://billing.stripe.test/p/session/eigene-kasse";
 const ZAHLUNGSSTATUS = "/api/self-service/billing/status";
 const KAUF_COOKIE = "__Host-kauf";
 const HTTP_OK = 200;
@@ -173,7 +172,6 @@ function stripeAttrappe() {
     ...sitzungsWege(speicher, vergessen),
     ["kundeAnlegen", "POST", /^\/v1\/customers$/, () => Response.json({ id: NEUER_CUSTOMER, object: "customer" })],
     ["abosLesen", "GET", /^\/v1\/subscriptions$/, abosAuflisten],
-    ["portal", "POST", /^\/v1\/billing_portal\/sessions$/, () => Response.json({ id: "bps_eigene_kasse", url: PORTAL_URL, customer: CUSTOMER })],
   ];
 
   async function fetchAttrappe(ziel, init = {}) {
@@ -326,8 +324,8 @@ function alsJson(text) {
   }
 }
 
-export async function sende(hermes, pfad, { body, cookies = [hermes.cookie] }) {
-  const res = await request("POST", `${hermes.base}${pfad}`, { cookie: cookies.filter(Boolean).join("; "), body });
+export async function sende(hermes, pfad, { methode = "POST", body, cookies = [hermes.cookie] }) {
+  const res = await request(methode, `${hermes.base}${pfad}`, { cookie: cookies.filter(Boolean).join("; "), body });
   const gesetzt = (res.cookies ?? []).find((zeile) => zeile.startsWith(`${KAUF_COOKIE}=`)) ?? null;
   return { status: res.status, roh: res.body, koerper: alsJson(res.body), gesetzt, kauf: gesetzt?.split(";")[0] };
 }

@@ -11,7 +11,6 @@ import {
   ABGLEICH_ERGEBNIS,
   neueCheckoutSitzung,
   requirePublicUrl,
-  proWechselFuer,
   priceIdForPlan,
   hasActiveSubscription,
   seitenSprache,
@@ -46,13 +45,12 @@ import {
 } from "../../store.js";
 import { EINRICHTUNG_RUFNUMMER, isKnownPlanSlug } from "../../begriffe/plans.ts";
 import { kauflaender } from "../../begriffe/rufnummern.ts";
-import { CHECKOUT_RETURN, PORTAL_RETURN, rueckkehrZiel } from "../portal-paths.js";
+import { CHECKOUT_RETURN, rueckkehrZiel } from "../portal-paths.js";
 import {
   HTTP_BAD_GATEWAY,
   HTTP_BAD_REQUEST,
   HTTP_CONFLICT,
   HTTP_NOT_FOUND,
-  HTTP_SEE_OTHER,
   HTTP_SERVER_ERROR,
   HTTP_SERVICE_UNAVAILABLE,
 } from "../../utils/http.ts";
@@ -124,9 +122,6 @@ const ZUSTAND_ABFRAGE = z.object({ sprache: z.string().catch("") });
 const PLAN_TEXT = z.string().refine(isKnownPlanSlug);
 const BEKANNTER_PLAN = PLAN_TEXT.nullable().catch(null);
 const RUECKKEHR_ABFRAGE = z.object({ session_id: z.string().min(1), plan: BEKANNTER_PLAN });
-const PORTAL_ZIEL_KUENDIGEN = "kuendigen";
-const PORTAL_ZIEL_PRO = "pro";
-const PORTAL_ABFRAGE = z.object({ ziel: z.enum([PORTAL_ZIEL_KUENDIGEN, PORTAL_ZIEL_PRO]).optional() });
 const koerperMit = (felder) => z.object(felder).catch({});
 const PRIVATE_NUMBER_KOERPER = koerperMit({ privateNumber: z.unknown() });
 const CHECKOUT_KOERPER = koerperMit({ plan: BEKANNTER_PLAN, sprache: z.unknown() });
@@ -189,41 +184,6 @@ async function zeigeBillingStatus({ bereiche, config, store }, req, res) {
     numberSetupFeeCents: EINRICHTUNG_RUFNUMMER.amountCents,
     currency: config.billing.paymentCurrency,
   });
-}
-
-async function kuendbaresAbo(bereiche, tenant) {
-  const { subscriptionId, zustand, cancelAtPeriodEnd } = await bereiche.konto.tenantSubscription(tenant);
-  const laeuft = zustand === KUNDENZUSTAND.AKTIV || zustand === KUNDENZUSTAND.ZAHLUNG_OFFEN;
-  return laeuft && !cancelAtPeriodEnd ? subscriptionId : null;
-}
-
-async function portalAblauf({ bereiche, billing, config }, { ziel, tenant, customerId }) {
-  if (ziel === PORTAL_ZIEL_PRO) {
-    const wechsel = await proWechselFuer({ billing, config, customerId });
-    return wechsel?.kuendigungVorgemerkt ? null : wechsel;
-  }
-  if (ziel !== PORTAL_ZIEL_KUENDIGEN) return null;
-  const abo = await kuendbaresAbo(bereiche, tenant);
-  return abo ? { abo } : null;
-}
-
-async function legePortalSitzungAn({ bereiche, billing, config }, tenant, ziel) {
-  const { customerId } = await bereiche.konto.tenantStripe(tenant);
-  if (!customerId) return null;
-  return billing.createPortalSession({
-    customerId,
-    returnUrl: `${config.server.publicUrl.replace(/\/$/, "")}${PORTAL_RETURN}`,
-    ablauf: await portalAblauf({ bereiche, billing, config }, { ziel, tenant, customerId }),
-  });
-}
-
-async function oeffneKundenportal({ bereiche, billing, config }, req, res) {
-  const abfrage = pruefeAbfrage(res, { schema: PORTAL_ABFRAGE }, req.query);
-  if (!abfrage || !requirePublicUrl(res, config)) return;
-  const tenant = req.tenant.tenantId;
-  const session = await legePortalSitzungAn({ bereiche, billing, config }, tenant, abfrage.ziel);
-  if (!session) return res.status(HTTP_CONFLICT).json({ error: "no_customer" });
-  res.redirect(HTTP_SEE_OTHER, session.url);
 }
 
 async function zeigeZustand(dienste, req, res) {
@@ -607,12 +567,6 @@ export function makeSelfServiceRoutes({
   router.get("/api/self-service/billing/status", webAuthPendingMw, (req, res, next) => {
     zeigeBillingStatus({ bereiche, config, store }, req, res).catch(next);
   });
-
-  router.get(
-    "/api/self-service/billing/portal",
-    webAuthPendingMw,
-    asyncBilling((req, res) => oeffneKundenportal({ bereiche, billing, config }, req, res), billingUnavailable),
-  );
 
   const kassenDienste = { bereiche, billing, config, store, audit, abgleichDienste, emailHatKonto };
   const kassenZugang = [

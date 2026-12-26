@@ -18,6 +18,7 @@ function spyStore(call, order) {
       order.push("setCallEndedAt");
       call.status = status;
       call.endedAt = endedAtIso;
+      return call;
     },
     recordFailureReason: (callId, reason) => {
       order.push("recordFailureReason");

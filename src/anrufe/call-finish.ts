@@ -92,18 +92,6 @@ interface Abschluss {
 type Audit = Parameters<typeof reportSystematicOutage>[0]["audit"];
 type Texte = Textpaket["postCall"];
 
-const ABGESCHLOSSENE_ANRUFE_HOECHSTENS = 10_000;
-
-function merkeAbgeschlossen(abgeschlossen: Set<string>, callId: string): void {
-  if (abgeschlossen.size >= ABGESCHLOSSENE_ANRUFE_HOECHSTENS) {
-    for (const aeltester of abgeschlossen) {
-      abgeschlossen.delete(aeltester);
-      break;
-    }
-  }
-  abgeschlossen.add(callId);
-}
-
 const endeGespeichert = (call: Anruf): boolean => call.status !== ANRUF_AKTIV && Boolean(call.endedAt);
 
 const meldetErgebnisSchritt = (call: Anruf): boolean => Boolean(call.auswertung) && call.status === "completed";
@@ -346,7 +334,6 @@ export function makeCallFinish({
   metrics,
   nachholliste,
 }: CallFinishDeps): Abschluss {
-  const finishedCalls = new Set<string>();
   const deliverSummary = makeDeliverSummary({ store, summarizeCall, qualifiesAsInboxEntry });
 
   async function settleBilling(call: Anruf, nachbuchung?: Nachbuchung): Promise<void> {
@@ -384,9 +371,7 @@ export function makeCallFinish({
   }
 
   async function finishCall(call: Anruf | null | undefined, kunde?: Kundenkontext): Promise<void> {
-    if (!call || finishedCalls.has(call.id)) return;
-    merkeAbgeschlossen(finishedCalls, call.id);
-    if (lehneUnbekanntenZustandAb(call)) return;
+    if (!call || lehneUnbekanntenZustandAb(call)) return;
     messeEnde(call);
     const texts = kundentext(call.language, (paket) => paket.postCall);
     const abrechnungsfehler = await settleBilling(call).then(() => null, (grund: unknown) => ({ grund }));

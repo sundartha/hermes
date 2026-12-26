@@ -23,7 +23,6 @@ const SITZUNG = z.object({
   metadata: z.record(z.string(), z.string()).catch({}),
 });
 const EREIGNIS_SEITE = z.array(z.object({ id: z.string() }).passthrough());
-const PORTAL_SITZUNG = z.object({ url: z.string().min(1) });
 const STRIPE_KONFIG = z.object({
   billing: z.object({
     stripeSecretKey: z.string().catch(""),
@@ -68,7 +67,6 @@ const CHECKOUT_SESSIONS_PATH = "/v1/checkout/sessions";
 const SUBSCRIPTIONS_PATH = "/v1/subscriptions";
 const EVENTS_PATH = "/v1/events";
 const EREIGNISSE_JE_SEITE = "100";
-const PORTAL_SESSIONS_PATH = "/v1/billing_portal/sessions";
 const PAYMENT_METHODS_PATH = "/v1/payment_methods";
 const PRICES_PATH = "/v1/prices";
 const INVOICES_PATH = "/v1/invoices";
@@ -218,23 +216,6 @@ function stripeSchreiben(op: string, pfad: string, felder: Record<string, string
   return stripeJson(op, pfad, { method: "POST", body: new URLSearchParams(felder), fristMs: STRIPE_SCHREIBEN_FRIST_MS });
 }
 
-type PortalAblauf = { abo: string } | ProWechsel;
-
-function setzeAblauf(body: URLSearchParams, ablauf: PortalAblauf, returnUrl: string): void {
-  if (!("posten" in ablauf)) {
-    body.set("flow_data[type]", "subscription_cancel");
-    body.set("flow_data[subscription_cancel][subscription]", ablauf.abo);
-    return;
-  }
-  body.set("flow_data[type]", "subscription_update_confirm");
-  body.set("flow_data[subscription_update_confirm][subscription]", ablauf.abo);
-  body.set("flow_data[subscription_update_confirm][items][0][id]", ablauf.posten);
-  body.set("flow_data[subscription_update_confirm][items][0][quantity]", "1");
-  body.set("flow_data[subscription_update_confirm][items][0][price]", ablauf.preis);
-  body.set("flow_data[after_completion][type]", "redirect");
-  body.set("flow_data[after_completion][redirect][return_url]", returnUrl);
-}
-
 export const stripeBilling = umhuelleAnbieter("stripe", {
   async createCustomer({ tenantRef }: { tenantRef: string }) {
     const body = new URLSearchParams();
@@ -371,27 +352,6 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     };
   },
 
-  async createPortalSession({
-    customerId,
-    returnUrl,
-    ablauf,
-  }: {
-    customerId: string;
-    returnUrl: string;
-    ablauf?: PortalAblauf | null | undefined;
-  }) {
-    const body = new URLSearchParams({ customer: customerId, return_url: returnUrl });
-    if (ablauf) setzeAblauf(body, ablauf, returnUrl);
-    const res = await anfrage(url(PORTAL_SESSIONS_PATH), {
-      method: "POST",
-      headers: authHeaders(),
-      body,
-      fristMs: STRIPE_SCHREIBEN_FRIST_MS,
-    });
-    assertOk(res, "createPortalSession");
-    return PORTAL_SITZUNG.parse(await res.json());
-  },
-
   async listCustomerSubscriptions(customerId: string): Promise<unknown[]> {
     const abfrage = `customer=${encodeURIComponent(customerId)}&status=all&limit=100&expand[]=data.default_payment_method&expand[]=data.customer`;
     const json = await stripeJson("listCustomerSubscriptions", `${SUBSCRIPTIONS_PATH}?${abfrage}`);
@@ -494,7 +454,7 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
     });
   },
 
-  async changeSubscriptionPlan({ abo, posten, preis, prorationDate }: Omit<ProWechsel, "kuendigungVorgemerkt"> & { prorationDate: number }): Promise<void> {
+  async changeSubscriptionPlan({ abo, posten, preis, prorationDate }: ProWechsel & { prorationDate: number }): Promise<void> {
     await stripeJson("changeSubscriptionPlan", `${SUBSCRIPTIONS_PATH}/${encodeURIComponent(abo)}`, {
       method: "POST",
       body: new URLSearchParams({

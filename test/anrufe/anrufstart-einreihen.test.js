@@ -36,6 +36,7 @@ before(async () => {
 async function baueStore(protokoll) {
   const { store: echt, db: datenbank } = await makePgTestStore();
   await legeMandantAn(echt, TENANT);
+  const beendeInDatenbank = echt.beendeAnrufEinmal;
   const basis = {
     countOutboundCallsSince: () => 0,
     tenantPrivateNumber: () => null,
@@ -76,6 +77,11 @@ async function baueStore(protokoll) {
     anrufpauseGelesen: protokoll.ohneLeseweg ? undefined : async () => protokoll.pause,
     recordFailureReason: (callId, grund) => protokoll.gruende.push([callId, grund]),
     endCallRecord: (callId, status) => protokoll.enden.push([callId, status]),
+    beendeAnrufEinmal: async (callId, ende) => {
+      if (ende.grund) protokoll.gruende.push([callId, ende.grund]);
+      protokoll.enden.push([callId, ende.status]);
+      return beendeInDatenbank(callId, ende);
+    },
     save: () => protokoll.gespeichert.push(true),
   };
   return { store: mitSperreGelesen(Object.assign(echt, basis)), datenbank };

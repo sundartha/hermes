@@ -83,7 +83,7 @@ export function erzeugeAbrechnungsverfolgung(): Abrechnungsverfolgung {
         }
       }
     }
-    verfolgeAbrechnung(bill, callId, beendet);
+    if (beendet) verfolgeAbrechnung(bill, callId, beendet);
   }
 
   return { terminateAndBillCall, warteAufOffeneAbrechnungen };

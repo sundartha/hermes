@@ -24,7 +24,6 @@ const HTTP_CREATED = 201;
 const WORKOS = "https://api.workos.test";
 const BREVO_ORIGIN = "https://api.brevo.com";
 const STRIPE_BASIS = "https://api.stripe.test";
-const TENANT = "t_dev-user";
 const KUNDE = "cus_abo";
 const SITZUNG = "cs_abo";
 const FEHLERTEXT_MIT_429 = "interner Fehler 429 fuer kunde-abo@example.test";
@@ -66,26 +65,17 @@ const ERFOLG = {
   "GET /v1/checkout/sessions": { object: "list", data: [], has_more: false },
   "POST /v1/checkout/sessions": { id: SITZUNG, client_secret: `${SITZUNG}_secret_erfunden` },
   "GET /v1/subscriptions": { object: "list", data: [], has_more: false },
-  "POST /v1/billing_portal/sessions": { url: "https://billing.stripe.test/p/session/test_portal" },
 };
 
 const VORGAENGE = [
   {
     vorgang: "checkout-abo-anlegen",
     ziel: "POST /v1/checkout/sessions",
-    vorbereitung: {},
     aufruf: ["POST", "/api/self-service/billing/checkout-session", { plan: "starter" }],
-  },
-  {
-    vorgang: "kundenportal-oeffnen",
-    ziel: "POST /v1/billing_portal/sessions",
-    vorbereitung: { stripe: { customerId: KUNDE } },
-    aufruf: ["GET", "/api/self-service/billing/portal"],
   },
   {
     vorgang: "checkout-offene-lesen",
     ziel: "GET /v1/checkout/sessions",
-    vorbereitung: {},
     aufruf: ["POST", "/api/self-service/billing/checkout-session", { plan: "starter" }],
   },
 ];
@@ -120,25 +110,24 @@ async function starteServer({ store, runner }) {
   return { port: server.address().port, close: () => new Promise((resolve) => server.close(resolve)) };
 }
 
-async function meldeAn(s, store, { stripe }) {
+async function meldeAn(s) {
   const login = await abrufMitFrist(`http://127.0.0.1:${s.port}/auth/dev-login`, {
     method: "POST",
     redirect: "manual",
   });
   const [gesetzt] = login.headers.getSetCookie();
   const cookie = gesetzt.split(";")[0];
-  if (stripe) await store.setTenantStripe(TENANT, stripe);
   return cookie;
 }
 
-async function ruf({ ziel, vorbereitung, aufruf: [methode, pfad, body] }, abweichung) {
+async function ruf({ ziel, aufruf: [methode, pfad, body] }, abweichung) {
   attrappe.stripe = stripeAntwort(ziel, abweichung);
   const { store, runner } = await makePgTestStore();
   const s = await starteServer({ store, runner });
   try {
-    const cookie = await meldeAn(s, store, vorbereitung);
+    const cookie = await meldeAn(s);
     const res = await mitStripe(globalThis.fetch, () => request(methode, `http://127.0.0.1:${s.port}${pfad}`, { cookie, body }));
-    return { status: res.status, body: res.body, location: res.location };
+    return { status: res.status, body: res.body };
   } finally {
     await s.close();
   }
