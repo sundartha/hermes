@@ -8,6 +8,13 @@ export const SCHWELLEN_PROZENT = Object.freeze({
   datenbankZeitMs: 15,
   mittelMs: 15,
   istMs: 15,
+  serverCpuProzent: 10,
+  serverSpeicherProzent: 10,
+  datenbankCpuProzent: 10,
+  datenbankSpeicherProzent: 10,
+  dbPoolWartend: 15,
+  eventloopP99Ms: 15,
+  hoechsteStufeOhneEngpass: 0,
 });
 
 const PROZENT = 100;
@@ -34,6 +41,10 @@ const OHNE_NEUE_FEHLER = new Set([URTEIL.besser, ...OHNE_BEFUND]);
 
 const ausErgebnis = (feld) => (ergebnis) => ergebnis[feld];
 const jeAnruf = (feld) => (ergebnis) => ergebnis.jeAnruf?.[feld];
+const ausRessourcen = (ort, groesse, feld) => ({ ressourcen }) => {
+  const messwert = ressourcen?.[ort]?.[groesse];
+  return messwert?.[feld];
+};
 const ausRoute = (feld) => (ergebnis, route) => ergebnis.routen?.find(({ name }) => name === route)?.[feld];
 
 function anzahlFehler({ httpFehlgeschlagen, ablaufFehler }) {
@@ -50,6 +61,15 @@ const GEMEINSAME_KENNZAHLEN = Object.freeze([
   { feld: "datenbankCpuMs", name: "CPU-Zeit Datenbank je Anruf", einheit: " ms", lies: jeAnruf("datenbankCpuMs") },
   { feld: "datenbankZeitMs", name: "Datenbankzeit je Anruf", einheit: " ms", lies: jeAnruf("datenbankZeitMs") },
   { feld: "serverSpeicherHoechstMb", name: "höchster Arbeitsspeicher", einheit: " MB", lies: ausErgebnis("serverSpeicherHoechstMb") },
+]);
+const STAGING_KENNZAHLEN = Object.freeze([
+  { feld: "hoechsteStufeOhneEngpass", name: "höchste Stufe ohne Engpass (Anrufe je Minute)", einheit: "", lies: ausErgebnis("hoechsteStufeOhneEngpass") },
+  { feld: "serverCpuProzent", name: "CPU Server", einheit: " %", lies: ausRessourcen("server", "cpu", "durchschnittProzent") },
+  { feld: "serverSpeicherProzent", name: "höchster Arbeitsspeicher Server", einheit: " %", lies: ausRessourcen("server", "speicher", "hoechstProzent") },
+  { feld: "datenbankCpuProzent", name: "CPU Datenbank", einheit: " %", lies: ausRessourcen("datenbank", "cpu", "durchschnittProzent") },
+  { feld: "datenbankSpeicherProzent", name: "höchster Arbeitsspeicher Datenbank", einheit: " %", lies: ausRessourcen("datenbank", "speicher", "hoechstProzent") },
+  { feld: "dbPoolWartend", name: "wartende Datenbankzugriffe (Höchstwert)", einheit: "", lies: ausRessourcen("server", "dbPoolWartend", "hoechst") },
+  { feld: "eventloopP99Ms", name: "Verzögerung der Ereignisschleife (p99, Höchstwert)", einheit: " ms", lies: ausRessourcen("server", "eventloopP99Ms", "hoechst") },
 ]);
 const ROUTEN_KENNZAHLEN = Object.freeze([
   { feld: "mittelMs", name: "Durchschnitt", einheit: " ms", lies: ausRoute("mittelMs") },
@@ -300,7 +320,7 @@ const VERGLEICH = Object.freeze({
   neueSeite: "nachher",
 });
 const VERLAUF = Object.freeze({
-  kennzahlen: [FEHLERQUOTE, ...GEMEINSAME_KENNZAHLEN],
+  kennzahlen: [FEHLERQUOTE, ...GEMEINSAME_KENNZAHLEN, ...STAGING_KENNZAHLEN],
   messe: messeVerlauf,
   urteilFehler: urteilFehlerVerlauf,
   urteilLeistung: urteilLeistungVerlauf,
