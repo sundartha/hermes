@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import * as arten from "../../scripts/last/arten.mjs";
-import { artJobs, fahreAblauf, ladeLasttest, NACHTS, VON_HAND } from "../helpers/lasttest-reihe.js";
+import { artJobs, fahreAblauf, ladeLasttest, NACHTS, VON_HAND, zurueckstellJob } from "../helpers/lasttest-reihe.js";
 import { brichtAb, gruppe, workflow } from "../helpers/workflow-ausdruck.js";
 
 const VOLL = ["kurz", "last", "spitze", "stress", "dauer", "ausfall", "grenzen"];
@@ -102,15 +102,18 @@ test("Lasttest: jede Art misst den Commit des Laufs, der Checkout nennt keinen a
   }
 });
 
-test("Lasttest: Zugänge zu Staging sehen nur die Schritte der Arten, die ein eigenes Programm aus scripts/last starten", () => {
+test("Lasttest: Zugänge zu Staging sehen nur Schritte, die ein eigenes Programm aus scripts/last starten, in den Arten und beim Zurückstellen, und dort nur Render-Schlüssel und Status-Token", () => {
   const { jobs, ...ablauf } = ladeLasttest();
   const namen = artJobs({ jobs, ...ablauf }).map(({ name }) => name);
   assert.ok(namen.length > 0, "der Ablauf kennt die Arten gegen Staging");
+  const zurueck = zurueckstellJob({ jobs });
+  const gelesen = [...JSON.stringify(zurueck.job).matchAll(/\b(?:secrets|vars)\b(?:\.\w+)?/g)].map(([zugang]) => zugang);
+  assert.deepEqual([...new Set(gelesen)].sort(), ["secrets.RENDER_API_KEY", "secrets.STAGING_STATUS_TOKEN"], "das Zurückstellen braucht keinen weiteren Zugang");
   assert.doesNotMatch(JSON.stringify(ablauf), NUTZT_GEHEIMNIS_ODER_VARIABLE);
   for (const [name, { steps, ...job }] of Object.entries(jobs)) {
     assert.doesNotMatch(JSON.stringify(job), NUTZT_GEHEIMNIS_ODER_VARIABLE, name);
     const mitZugang = steps.filter((schritt) => NUTZT_GEHEIMNIS_ODER_VARIABLE.test(JSON.stringify(schritt)));
-    if (!namen.includes(name)) assert.deepEqual(mitZugang, [], `${name} braucht keinen Zugang`);
+    if (![...namen, zurueck.name].includes(name)) assert.deepEqual(mitZugang, [], `${name} braucht keinen Zugang`);
     for (const schritt of mitZugang) assert.match(schritt.run ?? "", /^node scripts\/last\//, `${name}: ${schritt.name}`);
   }
 });
