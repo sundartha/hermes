@@ -13,8 +13,6 @@ export const AGENT_LINE = {
   de: "Richte Hermes by Sundartha für mich ein:",
 };
 export const AGENT_PROMPT = `${AGENT_LINE.en} ${AGENT_GUIDE_URL}`;
-export const SITE_AGENT_LINE = { en: "Set up Hermes for me:", de: "Richte Hermes für mich ein:" };
-export const SITE_AGENT_PROMPT = `${SITE_AGENT_LINE.en} ${AGENT_GUIDE_URL}`;
 export const CONTACT_EMAIL = "kontakt@sundartha.com";
 
 export const SKILL_NAME = "hermes-by-sundartha";
@@ -26,12 +24,8 @@ export const CURSOR_INSTALL_URL = `cursor://anysphere.cursor-deeplink/mcp/instal
 export const VSCODE_INSTALL_URL = `vscode:mcp/install?${encodeURIComponent(JSON.stringify(VSCODE_CONFIG))}`;
 
 export const CLAUDE_CONNECTOR_NAME = "Hermes";
-function claudeConnectUrl(page) {
-  const query = `modal=add-custom-connector&connectorName=${encodeURIComponent(CLAUDE_CONNECTOR_NAME)}&connectorUrl=${encodeURIComponent(MCP_URL)}`;
-  return `https://claude.ai/${page}/connectors?${query}`;
-}
-export const CLAUDE_CONNECT_URL = claudeConnectUrl("customize");
-export const CLAUDE_ADMIN_CONNECT_URL = claudeConnectUrl("admin-settings");
+const CLAUDE_CONNECT_QUERY = `modal=add-custom-connector&connectorName=${encodeURIComponent(CLAUDE_CONNECTOR_NAME)}&connectorUrl=${encodeURIComponent(MCP_URL)}`;
+export const CLAUDE_CONNECT_URL = `https://claude.ai/customize/connectors?${CLAUDE_CONNECT_QUERY}`;
 const CHATGPT_KEINE_APP_UEBERGABE = "#no_universal_links";
 export const CHATGPT_PLUGINS_URL = `https://chatgpt.com/plugins${CHATGPT_KEINE_APP_UEBERGABE}`;
 
