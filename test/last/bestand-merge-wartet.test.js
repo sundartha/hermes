@@ -3,14 +3,15 @@ import { test } from "node:test";
 
 import { STUFEN, teileVon } from "../../scripts/last/bestand-stufen.mjs";
 import { STAGING_TAKTE } from "../../tools/deploy-weg/takt.mjs";
+import { ladeLasttest, VON_HAND } from "../helpers/lasttest-reihe.js";
 import { EREIGNISSE, brichtAb, gruppe, workflow } from "../helpers/workflow-ausdruck.js";
 
 const BESTAND = workflow("bestand.yml");
 const STAGING = workflow("staging.yml");
 const DEPLOY = STAGING.jobs.staging;
 const VORBEREITEN = BESTAND.jobs.vorbereiten;
-const LASTLAUF = STAGING.jobs.lastlauf;
-const HANDSTART_LASTLAUF = { github: { event_name: "workflow_dispatch" }, inputs: { lastlauf: true, art: "last" } };
+const LASTTEST = ladeLasttest();
+const REIHE = VON_HAND("voll");
 const MS_JE_MINUTE = 60_000;
 const AUSLIEFERBARE_DIENSTE = 2;
 const FRIST_OHNE_AUSLIEFERN_MIN = 15;
@@ -42,9 +43,9 @@ test("Laeuft ein Lastlauf, wartet das Vorbereiten des Bestands, bis Staging frei
   const kontext = { github: { event_name: "workflow_dispatch" }, inputs: { bestand: "S1" } };
   const { concurrency } = VORBEREITEN;
   assert.ok(concurrency, "der Job vorbereiten belegt Staging nicht: er liefert aus und setzt die Abfragestatistik zurueck und traefe damit einen laufenden Lastlauf");
-  assert.equal(gruppe(concurrency, kontext), gruppe(LASTLAUF.concurrency, HANDSTART_LASTLAUF));
+  assert.equal(gruppe(concurrency, kontext), gruppe(LASTTEST.concurrency, REIHE));
   assert.equal(brichtAb(concurrency, kontext), false, "das Vorbereiten darf den laufenden Lastlauf nicht abbrechen");
-  assert.equal(brichtAb(LASTLAUF.concurrency, HANDSTART_LASTLAUF), false, "der Lastlauf darf das laufende Vorbereiten nicht abbrechen");
+  assert.equal(brichtAb(LASTTEST.concurrency, REIHE), false, "der Lastlauf darf das laufende Vorbereiten nicht abbrechen");
   assert.equal(concurrency.queue, "max", "ohne queue: max bricht GitHub das wartende Vorbereiten ab, sobald ein weiterer Eintrag dazukommt");
 });
 

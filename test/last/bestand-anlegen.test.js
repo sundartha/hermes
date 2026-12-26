@@ -5,6 +5,7 @@ import { parse } from "yaml";
 
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
+import { artJobs, ladeLasttest } from "../helpers/lasttest-reihe.js";
 import { laeuft, textMitAusdruecken } from "../helpers/workflow-ausdruck.js";
 import { befuellteDatenbank, DATENBANK_ADRESSE, DATENBANK_KENNWORT, statistikErlaubt, UNERREICHBARE_DATENBANK, verbunden } from "./bestand-welt.js";
 import { baueErsatz, kenntDenWegNicht } from "./ersatz-attrappe.js";
@@ -53,7 +54,6 @@ const WORKFLOW_TEXT = (() => {
     return "";
   }
 })();
-const STAGING_WORKFLOW = parse(readFileSync(new URL("../../.github/workflows/staging.yml", import.meta.url), "utf8"));
 
 function funktion(modul, datei, name) {
   assert.equal(typeof modul[name], "function", `${datei} exportiert ${name}`);
@@ -813,10 +813,13 @@ test("Bestand H2 Workflow: vorbereiten gibt Teile, Groesse und Beginn aus, anleg
   assert.equal(anlegen.strategy?.["fail-fast"], true);
   assert.match(String(anlegen.strategy?.matrix?.teil), /^\$\{\{ fromJSON\(needs\.vorbereiten\.outputs\.teile\) \}\}$/);
   assert.match(JSON.stringify(anlegen.steps), /node scripts\/last\/bestand\.mjs teil/);
-  const lastlaufSchritte = STAGING_WORKFLOW.jobs.lastlauf.steps;
-  const k6Staging = lastlaufSchritte.find((schritt) => String(schritt.uses).startsWith("grafana/setup-k6-action@"));
+  const lastlaeufe = artJobs(ladeLasttest());
+  assert.ok(lastlaeufe.length > 0, "der Ablauf „Lasttest“ kennt die Arten gegen Staging");
   const k6Bestand = (anlegen.steps ?? []).find((schritt) => String(schritt.uses).startsWith("grafana/setup-k6-action@"));
-  assert.deepEqual(k6Bestand, k6Staging, "k6 kommt aus derselben gepinnten Action und Version wie im Staging-Lastlauf");
+  for (const { art, job: { steps } } of lastlaeufe) {
+    const k6Lasttest = steps.find((schritt) => String(schritt.uses).startsWith("grafana/setup-k6-action@"));
+    assert.deepEqual(k6Bestand, k6Lasttest, `k6 kommt aus derselben gepinnten Action und Version wie im Lasttest ${art}`);
+  }
   const abschliessen = job("abschliessen");
   assert.deepEqual([abschliessen.needs].flat().sort(), ["anlegen", "vorbereiten"]);
   assert.match(String(abschliessen.if), /always\(\)/);

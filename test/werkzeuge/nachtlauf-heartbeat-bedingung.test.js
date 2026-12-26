@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { workflow } from "../helpers/workflow-ausdruck.js";
+
 const WORKFLOW = readFileSync(new URL("../../.github/workflows/staging.yml", import.meta.url), "utf8");
 
 function schrittBlock(name) {
@@ -51,8 +53,9 @@ test("Nachtlauf-Heartbeat: grüner Zeitplan-Lauf sendet ihn, die Probe-Schritte 
   assert.match(schrittBlock("Prüfung der Prüfung (monatlich)"), /if: success\(\) && github\.event_name == 'schedule'/);
 });
 
-test("Nachtlauf-Heartbeat: Schritt ruft den Heartbeat Nachtlauf auf und steht vor lastlauf", () => {
+test("Nachtlauf-Heartbeat: Schritt ruft den Heartbeat Nachtlauf auf und gehört zum Job staging", () => {
   assert.match(schrittBlock("Heartbeat Nachtlauf"), /run: node tools\/deploy-weg\.mjs heartbeat --name nachtlauf\s*$/);
-  assert.ok(WORKFLOW.indexOf("- name: Heartbeat Nachtlauf") < WORKFLOW.indexOf("\n  lastlauf:\n"));
+  const { staging } = workflow("staging.yml").jobs;
+  assert.ok(staging.steps.some(({ name }) => name === "Heartbeat Nachtlauf"), "der Heartbeat gehört zum Job staging");
   assert.equal(WORKFLOW.match(/BETTER_STACK_HEARTBEAT_NACHTLAUF/g).length, 2);
 });

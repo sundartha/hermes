@@ -61,7 +61,7 @@ export function wirksameWerte(einstellungen) {
   };
 }
 
-export function erzeugeEinstellungsWeg(werte, verzoegerung) {
+export function erzeugeEinstellungsWeg(werte, { verzoegerung, gescheitertesAuflegen }) {
   return {
     name: "ersatz",
     zugang: () => "bearer",
@@ -73,6 +73,7 @@ export function erzeugeEinstellungsWeg(werte, verzoegerung) {
           fehler: `erlaubt sind nur gueltige Werte fuer ${[...REGELN.keys()].join(", ")}`,
         });
       Object.assign(werte, Object.fromEntries(aenderungen));
+      gescheitertesAuflegen.beginneVonVorn();
       if (aenderungen.some(([name]) => name === "wartezeiten")) verzoegerung.beginneVonVorn();
       return antworteJson(antwort, HTTP_OK, einstellbareWerte(werte));
     },

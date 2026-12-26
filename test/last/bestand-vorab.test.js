@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { teileVon } from "../../scripts/last/bestand-stufen.mjs";
+import { artJobs, ladeLasttest } from "../helpers/lasttest-reihe.js";
 import { workflow } from "../helpers/workflow-ausdruck.js";
 import { ALTER_COMMIT, ERSATZ_SERVER, laufeMitAusliefern, MINUTE_MS, STAGING } from "./ausliefern-welt.js";
 import { starteVorbereiten } from "./bestand-vorbereiten-welt.js";
@@ -136,11 +137,13 @@ test("SG-30 Bestand Vorbereiten: meldet Staging nach dem Ausliefern echte Telefo
   assert.deepEqual(gruende(lauf.meldung), [TELEFONIE]);
 });
 
-test("Bestand Workflow: das Vorbereiten bekommt dieselben Zugaenge aus denselben Quellen wie der Lastlauf", () => {
+test("Bestand Workflow: das Vorbereiten bekommt dieselben Zugaenge aus denselben Quellen wie jede Art des Lasttests", () => {
   const umgebungDes = ({ steps }, befehl) => {
     const { env } = steps.find(({ run }) => run?.includes(befehl)) ?? assert.fail(`kein Schritt startet ${befehl}`);
     return Object.fromEntries(Object.keys(ZUGAENGE).filter((name) => name !== "GITHUB_SHA").map((name) => [name, env[name]]));
   };
-  const lastlauf = umgebungDes(workflow("staging.yml").jobs.lastlauf, "node scripts/last/staging.mjs");
-  assert.deepEqual(umgebungDes(workflow("bestand.yml").jobs.vorbereiten, "node scripts/last/bestand.mjs vorbereiten"), lastlauf);
+  const vorbereiten = umgebungDes(workflow("bestand.yml").jobs.vorbereiten, "node scripts/last/bestand.mjs vorbereiten");
+  const jobs = artJobs(ladeLasttest());
+  assert.ok(jobs.length > 0, "der Ablauf „Lasttest“ kennt die Arten gegen Staging");
+  for (const { art, job } of jobs) assert.deepEqual(vorbereiten, umgebungDes(job, "node scripts/last/staging.mjs"), art);
 });
