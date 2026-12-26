@@ -386,29 +386,29 @@ describe("/app/bezahlen: Rückkehr nach einem Zahlungsversuch", { skip: SKIP }, 
   });
 
   for (const [who, subscription] of [["Besucher ohne Anmeldung", ANONYMOUS], ["Angemeldeter Kunde ohne Abo", WITHOUT_SUBSCRIPTION]]) {
-    test(`?card=error, ${who}: „Wir prüfen deine Zahlung“ statt Kaufformular`, async () => {
-      await visit({ search: "?tarif=starter&card=error", subscription }, async ({ tab, orders }) => {
-        assertNoOrder(await messageLike(tab, "„Wir prüfen deine Zahlung“ steht da", /wir prüfen deine zahlung/i));
-        assert.deepEqual(orders, [], "Es wird trotzdem eine Stripe-Sitzung bestellt");
+    test(`Alte Adresse mit ?card=error, ${who}: Die Bestellung steht da wie ohne „card“, und der Kauf geht`, async () => {
+      await visit({ search: "?tarif=starter&card=error", subscription }, async ({ tab }) => {
+        await shownOrder(tab);
+        await fill(tab, COMPLETE);
+        await buy(tab);
+        assert.equal((await confirmedPurchases(tab)).length, 1);
       });
     });
   }
 
-  test("?card=error mit laufendem Abo: Das Abo steht da", async () => {
+  test("Alte Adresse mit ?card=error, Kunde mit laufendem Abo: Das Abo steht da", async () => {
     await visit({ search: "?tarif=starter&card=error", subscription: RUNNING_SUBSCRIPTION }, async ({ tab }) => {
       await shownSubscription(tab);
     });
   });
 
-  for (const [query, message] of [["sub=account_exists", /already.*account|account.*already/i], ["card=error", /check.*payment|payment.*check/i]]) {
-    test(`?${query} auf Englisch auf dem Handy (320 px): englische Meldung, nichts ragt über den Rand`, async () => {
-      await visit({ search: `?tarif=starter&${query}`, browserLanguage: "en-US", size: PHONE }, async ({ tab }) => {
-        const seen = await messageLike(tab, "Die englische Meldung steht da", message);
-        assertNoOrder(seen);
-        assert.ok(seen.overflow <= 0, `waagrechter Überlauf von ${seen.overflow} px`);
-      });
+  test("?sub=account_exists auf Englisch auf dem Handy (320 px): englische Meldung, nichts ragt über den Rand", async () => {
+    await visit({ search: "?tarif=starter&sub=account_exists", browserLanguage: "en-US", size: PHONE }, async ({ tab }) => {
+      const seen = await messageLike(tab, "Die englische Meldung steht da", /already.*account|account.*already/i);
+      assertNoOrder(seen);
+      assert.ok(seen.overflow <= 0, `waagrechter Überlauf von ${seen.overflow} px`);
     });
-  }
+  });
 });
 
 describe("/app/bezahlen: Browser, die sich anders verhalten", { skip: SKIP }, () => {

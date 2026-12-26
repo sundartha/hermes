@@ -17,7 +17,7 @@ const SESSION_GEHEIMNIS = webLoginBasisKonfiguration("").auth.sessionSecret;
 const SUB = "sub-statuszeile";
 const TENANT = "t_sub-statuszeile";
 const PUBLIC_URL = "https://test.local";
-const KUNDENPORTAL = `${PUBLIC_URL}/app#kundenportal`;
+const DEIN_ABO = `${PUBLIC_URL}/app#kundenportal`;
 const NUMMER = "+4930123456";
 const SEKUNDEN_PRO_MS = 1000;
 const PERIODENANFANG = Date.UTC(2026, 0, 1) / SEKUNDEN_PRO_MS;
@@ -32,8 +32,8 @@ const WORKOS_BASIS = "https://api.workos.test";
 
 const KONTAKT_EN = "Contact: kontakt@sundartha.com";
 const KONTAKT_DE = "Kontakt: kontakt@sundartha.com";
-const NAECHSTER_AKTIV_EN = "Next: manage plan, card and invoices in the customer portal";
-const NAECHSTER_AKTIV_DE = "Nächster Schritt: Tarif, Karte und Rechnungen im Kundenportal verwalten";
+const NAECHSTER_AKTIV_EN = "Next: manage plan, card and invoices under “Your subscription”";
+const NAECHSTER_AKTIV_DE = "Nächster Schritt: Tarif, Karte und Rechnungen unter „Dein Abo“ verwalten";
 
 function konfiguration() {
   const basis = webLoginBasisKonfiguration(WORKOS_BASIS);
@@ -79,40 +79,40 @@ const FAELLE = [
     abo: laufendesAbo("aktiv", true),
     nummer: "active",
     verbraucht: VERBRAUCHT_BEI_RESTMINUTEN_112,
-    en: `Active until 2027-01-31 · Number ${NUMMER} · 112 minutes left · Next: you can withdraw the cancellation in the customer portal · ${KONTAKT_EN}`,
-    de: `Aktiv bis 2027-01-31 · Nummer ${NUMMER} · 112 Minuten übrig · Nächster Schritt: Kündigung im Kundenportal zurücknehmen · ${KONTAKT_DE}`,
+    en: `Active until 2027-01-31 · Number ${NUMMER} · 112 minutes left · Next: you can withdraw the cancellation under “Your subscription” · ${KONTAKT_EN}`,
+    de: `Aktiv bis 2027-01-31 · Nummer ${NUMMER} · 112 Minuten übrig · Nächster Schritt: Kündigung unter „Dein Abo“ zurücknehmen · ${KONTAKT_DE}`,
   },
   {
     fall: "zahlung_offen",
     abo: laufendesAbo("zahlung_offen"),
     nummer: "active",
     verbraucht: VERBRAUCHT_BEI_RESTMINUTEN_112,
-    en: `Payment due · Number ${NUMMER} · 112 minutes left · Next: pay the open invoice in the customer portal · ${KONTAKT_EN}`,
-    de: `Zahlung offen · Nummer ${NUMMER} · 112 Minuten übrig · Nächster Schritt: offene Rechnung im Kundenportal bezahlen · ${KONTAKT_DE}`,
+    en: `Payment due · Number ${NUMMER} · 112 minutes left · Next: pay the open invoice under “Your subscription” · ${KONTAKT_EN}`,
+    de: `Zahlung offen · Nummer ${NUMMER} · 112 Minuten übrig · Nächster Schritt: offene Rechnung unter „Dein Abo“ bezahlen · ${KONTAKT_DE}`,
   },
   {
     fall: "beendet, Nummer freigegeben, Tarif und Periode noch in der Kopie",
     abo: laufendesAbo("beendet"),
     nummer: "released",
     verbraucht: VERBRAUCHT_BEI_RESTMINUTEN_112,
-    en: `Ended · No number · No minutes · Next: choose a new plan under Billing · ${KONTAKT_EN}`,
-    de: `Beendet · Keine Nummer · Keine Minuten · Nächster Schritt: unter Abrechnung einen neuen Tarif wählen · ${KONTAKT_DE}`,
+    en: `Ended · No number · No minutes · Next: choose a new plan under “Your subscription” · ${KONTAKT_EN}`,
+    de: `Beendet · Keine Nummer · Keine Minuten · Nächster Schritt: unter „Dein Abo“ einen neuen Tarif wählen · ${KONTAKT_DE}`,
   },
   {
     fall: "beendet, Nummer noch nicht freigegeben",
     abo: laufendesAbo("beendet"),
     nummer: "active",
     verbraucht: VERBRAUCHT_BEI_RESTMINUTEN_112,
-    en: `Ended · Number ${NUMMER} · No minutes · Next: choose a new plan under Billing · ${KONTAKT_EN}`,
-    de: `Beendet · Nummer ${NUMMER} · Keine Minuten · Nächster Schritt: unter Abrechnung einen neuen Tarif wählen · ${KONTAKT_DE}`,
+    en: `Ended · Number ${NUMMER} · No minutes · Next: choose a new plan under “Your subscription” · ${KONTAKT_EN}`,
+    de: `Beendet · Nummer ${NUMMER} · Keine Minuten · Nächster Schritt: unter „Dein Abo“ einen neuen Tarif wählen · ${KONTAKT_DE}`,
   },
   {
     fall: "ohne_abo, keine Nummer",
     abo: { zustand: "ohne_abo" },
     nummer: null,
     verbraucht: 0,
-    en: `No plan · No number · No minutes · Next: choose a plan under Billing · ${KONTAKT_EN}`,
-    de: `Kein Tarif · Keine Nummer · Keine Minuten · Nächster Schritt: unter Abrechnung einen Tarif wählen · ${KONTAKT_DE}`,
+    en: `No plan · No number · No minutes · Next: choose a plan under “Your subscription” · ${KONTAKT_EN}`,
+    de: `Kein Tarif · Keine Nummer · Keine Minuten · Nächster Schritt: unter „Dein Abo“ einen Tarif wählen · ${KONTAKT_DE}`,
   },
   {
     fall: "Zustand leer, keine Nummer",
@@ -236,13 +236,13 @@ for (const fall of FAELLE) {
   });
 }
 
-test("get_agent_status nennt das Kundenportal als portalUrl in structuredContent und im Text", async () => {
+test("get_agent_status nennt den Link zu „Dein Abo“ als portalUrl in structuredContent und im Text", async () => {
   const app = await setup(FAELLE[0]);
   try {
     const mcp = await agentStatus(app.base, "en");
-    assert.equal(mcp.structuredContent.portalUrl, KUNDENPORTAL, "portalUrl zeigt auf <PUBLIC_URL>/app#kundenportal");
+    assert.equal(mcp.structuredContent.portalUrl, DEIN_ABO, "portalUrl zeigt auf <PUBLIC_URL>/app#kundenportal");
     const text = mcp.content.map((teil) => teil.text).join("\n");
-    assert.ok(text.includes(KUNDENPORTAL), `der Text von get_agent_status nennt das Kundenportal, Text:\n${text}`);
+    assert.ok(text.includes(DEIN_ABO), `der Text von get_agent_status nennt den Link zu „Dein Abo“, Text:\n${text}`);
   } finally {
     await app.close();
   }
