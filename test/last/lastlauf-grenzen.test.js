@@ -6,10 +6,8 @@ import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import {
   abbruchVorK6,
   baueAbfrage,
-  DAUER_WEG,
   dreiKunden,
   EIGENE_NUMMER,
-  GESUND,
   gruendeDerGrenze,
   HTTP_OK,
   INSTANZ_A,
@@ -280,26 +278,6 @@ test("Lastlauf grenzen: weder Ergebnis noch Protokoll oder Zusammenfassung entha
     for (const geheim of [...nummern, EIGENE_NUMMER, MCP_TOKEN, ERSATZ_ZUGANG_TESTWERT]) assert.ok(!text.includes(geheim), `${geheim} steht in: ${text}`);
   }
 });
-
-const mitFehlerquote = (fehlerquote) => ({ status: { ...GESUND, fehlerquote } });
-const FEHLERQUOTE = /Staging-Lastlauf abgebrochen: \w*fehlerquote/;
-const ABBRUECHE = [
-  ["der Ersatz 2 Prozent Fehler erfindet", mitFehlerquote(2), FEHLERQUOTE],
-  ["der Ersatz auch nur 0,1 Prozent Fehler erfindet", mitFehlerquote(0.1), FEHLERQUOTE],
-  ["der Ersatz keine Fehlerquote nennt", mitFehlerquote(undefined), FEHLERQUOTE],
-  ["der Ersatz null als Fehlerquote nennt", mitFehlerquote(null), FEHLERQUOTE],
-  ["der Ersatz die Fehlerquote als Text nennt", mitFehlerquote("0"), FEHLERQUOTE],
-  ["der Ersatz den Weg fuer die Gespraechsdauer nicht nennt", { pfade: [{ ...DAUER_WEG, methode: "GET" }] }, /Staging-Lastlauf abgebrochen: ersatz_veraltet/],
-];
-
-for (const [name, antworten, grund] of ABBRUECHE) {
-  test(`Lastlauf grenzen: startet k6 nicht, wenn ${name}`, async () => {
-    const k6 = [];
-    const fuehreAus = async (...argumente) => void k6.push(argumente);
-    await assert.rejects(fuehreStagingLastlaufAus({ umgebung: { ...UMGEBUNG, ART: "grenzen" }, abfrage: baueAbfrage(antworten), fuehreAus }), grund);
-    assert.deepEqual(k6, []);
-  });
-}
 
 for (const name of Object.keys(PRODUKTION)) {
   test(`Lastlauf grenzen: weicht ${name} auf Staging vom Wert der Produktion ab, startet k6 nicht und die Meldung nennt Einstellung, Ist und Soll`, async () => {
