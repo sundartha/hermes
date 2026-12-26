@@ -10,6 +10,7 @@ import { EREIGNISSE, GRUEN, ROT, bashSchritt, gruppe, laufendeSchritte, laeuft, 
 const AUSFUEHRBAR = 0o755;
 const PROGRAMM = "scripts/last/vergleich.mjs";
 const NUTZT_GEHEIMNIS_ODER_VARIABLE = /\b(secrets|vars)\b/;
+const NUTZT_TOKEN = /\bgithub\.token\b/;
 const NACHT_ENDET_UTC = 5;
 const BELEGEN_STAGING = ["staging.yml", "bestand.yml"];
 
@@ -63,6 +64,20 @@ for (const { fall, alt, neu } of EINGABEN) {
   });
 }
 
+test("Lasttest von Hand: als Bestand stehen ohne, S1, S2 und S3 zur Wahl, vorausgewählt ist ohne", () => {
+  const { bestand } = ladeAblauf().on.workflow_dispatch.inputs;
+  assert.equal(bestand?.type, "choice", "es gibt die Auswahl bestand");
+  assert.deepEqual(bestand.options, ["ohne", "S1", "S2", "S3"]);
+  assert.equal(bestand.default ?? bestand.options[0], "ohne");
+});
+
+for (const bestand of ["ohne", "S1", "S2", "S3"]) {
+  test(`Lasttest von Hand: der Bestand ${bestand} kommt unverändert beim Vergleich an`, async () => {
+    const { argumente } = await startAufruf({ ...VON_HAND, bestand });
+    assert.ok(argumente.includes(`--bestand=${bestand}`), JSON.stringify(argumente));
+  });
+}
+
 test("Lasttest: er startet jede Nacht genau einmal von selbst", () => {
   const termine = (ladeAblauf().on.schedule ?? []).map(({ cron }) => cron);
   assert.equal(termine.length, 1, `genau ein Termin im Zeitplan, war: ${JSON.stringify(termine)}`);
@@ -74,7 +89,7 @@ test("Lasttest: er startet jede Nacht genau einmal von selbst", () => {
 test("Lasttest: nachts läuft der Vergleich ohne Angaben, also mit Produktion und Stand des Laufs", async () => {
   const { argumente } = await startAufruf({}, nachts);
   assert.ok(argumente[0].endsWith(PROGRAMM), argumente.join(" "));
-  assert.deepEqual(argumente.filter((argument) => /^--(alt|neu)=./.test(argument)), [], "der Zeitplan nennt keinen Stand");
+  assert.deepEqual(argumente.filter((argument) => /^--(alt|neu|bestand)=./.test(argument)), [], "der Zeitplan nennt keinen Stand und keinen Bestand");
 });
 
 for (const [ausgang, status] of Object.entries({ grün: GRUEN, rot: ROT })) {
@@ -100,14 +115,23 @@ test("Lasttest: der Vergleich nutzt kein Geheimnis und keine Variable, und der A
   const ablauf = ladeAblauf();
   assert.doesNotMatch(JSON.stringify(ablauf.jobs.vergleich), NUTZT_GEHEIMNIS_ODER_VARIABLE);
   assert.deepEqual(ablauf.permissions, { contents: "read" });
-  const zusammenfassung = reihenlage.zusammenfassungJob(ablauf)?.name;
+  const mitEigenenRechten = ["vergleich", reihenlage.zusammenfassungJob(ablauf)?.name];
   for (const [name, job] of Object.entries(ablauf.jobs)) {
-    if (name !== zusammenfassung) assert.deepEqual(job.permissions ?? ablauf.permissions, { contents: "read" }, name);
+    if (!mitEigenenRechten.includes(name)) assert.deepEqual(job.permissions ?? ablauf.permissions, { contents: "read" }, name);
     assert.equal(job.environment, undefined, "eine Umgebung brächte eigene Geheimnisse und Freigaben mit");
   }
 });
 
-test("Lasttest: nur die Zusammenfassung der Reihe darf zusätzlich die Jobs des Laufs lesen, und schreiben darf sie nichts", () => {
+test("Lasttest: der Vergleich darf zusätzlich die Artefakte des Repos lesen, und nur der Schritt, der ihn startet, bekommt das Token", () => {
+  const ablauf = ladeAblauf();
+  const { steps, permissions, ...job } = ablauf.jobs.vergleich;
+  assert.deepEqual(permissions, { contents: "read", actions: "read" });
+  assert.deepEqual(steps.filter((schritt) => NUTZT_TOKEN.test(JSON.stringify(schritt))).map(({ run }) => run?.includes(PROGRAMM)), [true]);
+  assert.equal(steps.find(({ run }) => run?.includes(PROGRAMM)).env.GH_TOKEN, "${{ github.token }}", "gh liest das Token aus GH_TOKEN");
+  assert.doesNotMatch(JSON.stringify([job, ablauf.env ?? {}]), NUTZT_TOKEN);
+});
+
+test("Lasttest: die Zusammenfassung der Reihe darf zusätzlich die Jobs des Laufs lesen, und schreiben darf sie nichts", () => {
   assert.deepEqual(reihenlage.zusammenfassungJob(ladeAblauf())?.job.permissions, { contents: "read", actions: "read" });
 });
 
