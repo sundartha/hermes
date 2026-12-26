@@ -151,9 +151,13 @@ Der Stand gilt schon, wenn die zugehörige Meldung bei Hermes eintrifft. Beendet
 
 Beantwortet Hermes ein Ereignis an `/voice/vorspann` oder den Endstatus an `/voice/status` mit `503`, stellt der Ersatz denselben Körper mit neuem Zeitstempel und neuer Signatur erneut zu. Anzahl und Pause: `stelleZu` in `scripts/ersatz/hilfe.mjs`. Andere Fehler und TeXML-Abrufe wie `/voice/incoming` wiederholt er nicht. Telnyx dokumentiert Anzahl und Abstände nicht, die Werte sind also gewählt, nicht gemessen.
 
+## `POST /ersatz/einstellungen`
+
+Ändert mit `Authorization: Bearer <ERSATZ_ZUGANG>` die wirksamen Werte im laufenden Betrieb: `fehlerquote`, `rueckfrageAnteil` und `gespraechMs`, einzeln oder zusammen. Sie gelten sofort für alle folgenden Anfragen und bis zum nächsten Neustart; ein laufendes Gespräch behält seine Dauer. Die Antwort nennt alle drei wirksamen Werte. Ist ein Feld ungültig oder unbekannt oder fehlt jedes Feld: `400`, und nichts ändert sich. Grenzen: `scripts/ersatz/einstellungen.mjs`.
+
 ## `POST /ersatz/gespraechsdauer`
 
-Legt mit `{"nummer", "dauerMs"}` und `Authorization: Bearer <ERSATZ_ZUGANG>` fest, wie lange das nächste Gespräch mit dieser Rufnummer dauert (ausgehend `to`, eingehend `from`), ohne Streuung. Die Angabe gilt für einen Anruf, auch wenn er scheitert, und verfällt ohne Anruf nach 10 Minuten. Eine neue Meldung ersetzt die alte. Ungültige Werte: `400`; zu viele offene Angaben: `429`. Grenzen: `scripts/ersatz/elevenlabs.mjs` und `hilfe.mjs`.
+Legt mit `{"nummer", "dauerMs"}` und `Authorization: Bearer <ERSATZ_ZUGANG>` fest, wie lange das nächste Gespräch mit dieser Rufnummer dauert (ausgehend `to`, eingehend `from`), ohne Streuung. Die Angabe gilt für einen Anruf, auch wenn er scheitert, und verfällt ohne Anruf nach 10 Minuten. Eine neue Meldung ersetzt die alte. Ungültige Werte: `400`; zu viele offene Angaben: `429`. Grenzen: `scripts/ersatz/einstellungen.mjs` und `hilfe.mjs`.
 
 ## `POST /ersatz/kasse-bezahlen`
 
@@ -174,4 +178,5 @@ Die festen Fassungen liegen unter `test/last/anbieter-beschreibungen/`; Quelle u
 | `fehlerquote` | wirksamer Anteil erfundener Fehler in Prozent; Staging-Lastlauf und Anlegen des Bestands starten nur bei 0 |
 | `rueckfrageAnteil` | wirksamer Anteil der Anrufe mit Rückfrage in Prozent (`ERSATZ_RUECKFRAGE_ANTEIL`); der Staging-Lastlauf startet nur, wenn er `ANTEILE.rueckfrageProzent` (Quelle: `scripts/last/arten.mjs`) gleicht |
 | `gespraechMs` | wirksame mittlere Gesprächsdauer |
+| `commit` | Commit, mit dem der Ersatz läuft (bei Render aus `RENDER_GIT_COMMIT`), sonst leer |
 | `unbekanntePfade` | Pfade, die der Ersatz nicht kennt (Antwort `501`); nach einem Smoke-Lauf soll die Liste leer sein |
