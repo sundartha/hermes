@@ -71,7 +71,7 @@ export async function oeffneSpeicherMitHaltestellen(t, konfiguration = {}) {
   await store.oeffneSpeicher();
   const verwaltung = await db.verbinden();
   verwaltung.on("error", () => {});
-  return { store, sql: (text, werte) => verwaltung.query(text, werte) };
+  return { store, db, sql: (text, werte) => verwaltung.query(text, werte) };
 }
 
 export async function datenbankAntwortetWeiter({ sql }) {
