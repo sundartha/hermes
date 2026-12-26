@@ -62,6 +62,7 @@ const RETRY_DELAY_MAX_SECONDS = 600;
 const EXPIRE_SECONDS = 300;
 const RETENTION_SECONDS = 604800;
 const DELETE_AFTER_SECONDS = 86400;
+const ZEITPLAN_DELETE_AFTER_SECONDS = 172800;
 const DEAD_LETTER_RETENTION_SECONDS = 2592000;
 const FETCH_BATCH_SIZE = 5;
 const STOP_TIMEOUT_MS = 20000;
@@ -157,7 +158,7 @@ async function ensureZeitplanQueue(instance: PgBoss, queueName: string): Promise
     expireInSeconds: ZEITPLAN_FRIST_MAX_SEKUNDEN,
     heartbeatSeconds: ZEITPLAN_HERZSCHLAG_SEKUNDEN,
     retentionSeconds: RETENTION_SECONDS,
-    deleteAfterSeconds: DELETE_AFTER_SECONDS,
+    deleteAfterSeconds: ZEITPLAN_DELETE_AFTER_SECONDS,
   };
   await instance.createQueue(queueName, { policy: "exclusive", ...optionen });
   await instance.updateQueue(queueName, optionen);
