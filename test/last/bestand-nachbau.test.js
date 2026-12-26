@@ -28,6 +28,7 @@ const INHALT_SQL = `SELECT (SELECT count(*)::int FROM account WHERE email ~ '^k6
   (SELECT count(*)::int FROM anruf_frist) AS fristen,
   (SELECT count(*)::int FROM leitung_auflegen) AS auflegen,
   (SELECT count(*)::int FROM kundenmail WHERE freigegeben_at IS NOT NULL AND versendet_at IS NULL AND entfallen_at IS NULL) AS offene_mails`;
+const GROESSE_SQL = "SELECT pg_database_size(current_database())::float8 AS bytes";
 const MAILS_SQL = `SELECT array_agg(anlass ORDER BY anlass) AS versendet FROM kundenmail
   WHERE versendet_at IS NOT NULL AND anbieter_kennung IS NOT NULL AND empfaenger = '${KUNDE_ECHT}'`;
 const MAILS_DIE_NIE_HINAUSGEHEN = [mailSql({ kunde: 1, spalten: "freigegeben_at, entfallen_at", werte: "now(), now()" }), mailSql({ kunde: 2 })];
@@ -72,18 +73,22 @@ test("Bestand im Nachbau: S1 wird mit 1.000 Kunden und 50.000 Anrufen zum Abbild
     assert.deepEqual(lauf.beobachtung.mailversand, { eingerichtet: true, anErsatz: true });
   });
 
-  await t.test("die Beschreibung nennt Stufe, Zahlen, Commit, Zeitpunkt und Größe", () => {
-    const { migration, zeitpunkt, ...rest } = beschreibung;
+  await t.test("die Beschreibung nennt Stufe, Zahlen, Commit, Zeitpunkt und die Größe von Abbild und Datenbank", () => {
+    const { migration, zeitpunkt, datenbankBytes, ...rest } = beschreibung;
     const commit = execFileSync("git", ["-C", ROOT, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
     assert.deepEqual(rest, { stufe: "S1", kunden: 1000, anrufe: 50_000, commit, groesseBytes: statSync(abbild).size });
     assert.equal(new Date(zeitpunkt).toISOString(), zeitpunkt, "der Zeitpunkt steht als ISO 8601 da");
     assert.ok(migration, "die Beschreibung nennt die neueste Migration");
+    assert.ok(Number.isSafeInteger(datenbankBytes), `datenbankBytes nennt die Größe der Datenbank als ganze Zahl, da steht: ${JSON.stringify(datenbankBytes)}`);
+    assert.ok(datenbankBytes > rest.groesseBytes, `die Datenbank (${datenbankBytes} Bytes) ist größer als ihr komprimiertes Abbild (${rest.groesseBytes} Bytes)`);
   });
 
   await t.test("ein frischer Aufbau hat genau den beschriebenen Bestand ohne offene Arbeit, und ein Kunde daraus behält seine Nummer und telefoniert", async (t2) => {
     const aufbau = await frischerAufbau(t2, abbild);
     const { kunden, anrufe, migration } = beschreibung;
     assert.deepEqual(await abfrage(aufbau, INHALT_SQL), { kunden, anrufe, migration, unfertig: 0, ohne_beleg: 0, fristen: 0, auflegen: 0, offene_mails: 0 });
+    const { bytes } = await abfrage(aufbau, GROESSE_SQL);
+    assert.ok(beschreibung.datenbankBytes >= bytes, `die beschriebene Größe reicht für den eingespielten Bestand: er belegt ${bytes} Bytes, die Beschreibung nennt ${beschreibung.datenbankBytes}`);
     assert.deepEqual((await abfrage(aufbau, MAILS_SQL)).versendet, ["vertrag", "willkommen"], "die Willkommens- und die Vertragsmail des Kunden sind verschickt");
     const wieder = await kundinRuftAn(aufbau, KUNDE_ECHT);
     assert.deepEqual({ hatteNummer: wieder.hatteNummer, nummer: wieder.nummer }, { hatteNummer: true, nummer: kunde.nummer }, "der Kunde aus dem Abbild behält seine Nummer");

@@ -1,0 +1,64 @@
+import { once } from "node:events";
+import { createServer } from "node:http";
+
+import { STAGING_DIENST } from "../../scripts/last/ziel.mjs";
+import { PRODUKTION_DIENST } from "./produktion-soll.js";
+import { prometheus, reiheSeit } from "./prometheus-nachbau.js";
+import { ZUGAENGE } from "./staging-zugaenge.js";
+
+const MS_JE_S = 1000;
+const LEBT_DANACH_MS = 3_600_000;
+const PFAD = "/erfundener-mandant";
+const DAUER = "hermes_anbieter_dauer_milliseconds";
+const GRENZEN_MS = [10, 50, 100, 250, 500, 1000, 2500, 10_000];
+const FREMDER_DIENST = "srv-fremd0123456789abcdef";
+export const JETZT_MS = 1_800_000_000_000;
+export const DIENSTE = Object.freeze({ test: STAGING_DIENST, produktion: PRODUKTION_DIENST, fremd: FREMDER_DIENST });
+export const UNERREICHBAR = "keine Antwort";
+
+export function anbieterReihen({ dienst, instanz = "a", anbieter = "telnyx", vorgang, aufrufe, lebtBisMs }) {
+  const labels = { instance: `${dienst}-68f8bd56b6-${instanz}`, job: "hermes", anbieter, vorgang };
+  const zeiten = aufrufe.map(({ umMs }) => umMs);
+  const [ersterMs, endeMs] = [Math.min(...zeiten), lebtBisMs ?? Math.max(...zeiten) + LEBT_DANACH_MS];
+  const zaehler = (wertVon) => (vorS) => {
+    const umMs = JETZT_MS - vorS * MS_JE_S;
+    if (umMs < ersterMs || umMs > endeMs) return undefined;
+    return aufrufe.reduce((summe, aufruf) => (aufruf.umMs <= umMs ? summe + aufruf.anzahl * wertVon(aufruf) : summe), 0);
+  };
+  const neu = (name, weitere, wertVon) => reiheSeit((JETZT_MS - ersterMs) / MS_JE_S, { name: `${DAUER}_${name}`, labels: { ...labels, ...weitere }, wertVor: zaehler(wertVon) });
+  return [
+    neu("sum", {}, ({ ms }) => ms),
+    neu("count", {}, () => 1),
+    ...[...GRENZEN_MS, Infinity].map((grenze) => neu("bucket", { le: grenze === Infinity ? "+Inf" : String(grenze) }, ({ ms }) => (ms <= grenze ? 1 : 0))),
+  ];
+}
+
+export async function starteGrafana(t, reihen, stoerung = () => undefined) {
+  const rechne = prometheus(reihen);
+  const anfragen = [];
+  const beantworte = async (anfrage) => {
+    const { pathname, searchParams } = new URL(anfrage.url, "http://grafana.example.invalid");
+    const frage = searchParams.get("query") ?? "";
+    anfragen.push({ methode: anfrage.method, frage });
+    if (anfrage.headers.authorization !== `Bearer ${ZUGAENGE.STAGING_METRIK_TOKEN}`) return { status: 401, text: "unauthorized" };
+    if (pathname !== `${PFAD}/api/v1/query`) return { status: 404, text: "not found" };
+    const gestoert = stoerung(frage);
+    if (gestoert !== undefined) return gestoert;
+    const zeit = searchParams.get("time");
+    const zeitpunktS = zeit === null ? JETZT_MS / MS_JE_S : Number(zeit) || Date.parse(zeit) / MS_JE_S;
+    const antwort = rechne(frage, { jetztS: JETZT_MS / MS_JE_S, zeitpunktS });
+    return { status: antwort.status, text: await antwort.text() };
+  };
+  const server = createServer(async (anfrage, antwort) => {
+    const inhalt = await beantworte(anfrage);
+    if (inhalt === UNERREICHBAR) return anfrage.socket.destroy();
+    antwort.writeHead(inhalt.status, { "content-type": "application/json" });
+    return antwort.end(inhalt.text);
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  server.unref();
+  t.after?.(() => server.close());
+  const { port } = server.address();
+  return { adresse: `http://127.0.0.1:${port}${PFAD}`, jetztMs: JETZT_MS, anfragen, geheim: [`127.0.0.1:${port}`, PFAD, ZUGAENGE.STAGING_METRIK_TOKEN] };
+}

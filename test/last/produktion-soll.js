@@ -6,7 +6,7 @@ import { COMMIT, ZUGAENGE } from "./staging-zugaenge.js";
 const RENDER = "https://api.render.com";
 const NICHT_GEFUNDEN = { status: 404, koerper: { message: "not found" } };
 const DATENBANK_NAME = "hermes-db";
-const PRODUKTION_DIENST = "srv-d8m0fhflk1mc73bno570";
+export const PRODUKTION_DIENST = "srv-d8m0fhflk1mc73bno570";
 export const PRODUKTION_HEALTHZ = "https://app.sundartha.com/healthz";
 export const PRODUKTION_DATENBANK_ID = "dpg-erfundenproduktion12-a";
 export const STAGING_INZWISCHEN = Object.freeze({ plan: "16c-32gb", numInstances: 7, datenbankPlan: "pro-512gb" });

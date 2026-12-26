@@ -1,9 +1,6 @@
 import { uebernehmeOhneArmierung } from "./reattach.ts";
-import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import { MINUTEN_WACHE_TAKT_MS } from "../begriffe/anrufe.ts";
-import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
-import { jetztMs } from "../utils/zeitquelle.ts";
-import { messeFristenRunde } from "../utils/betriebsmessung.ts";
+import { ANRUF_AKTIV, MINUTEN_WACHE_TAKT_MS, BOOTSTRAP_TENANT_ID } from "../begriffe/eingang.ts";
+import { jetztMs, messeFristenRunde } from "../utils/eingang.ts";
 
 const HOECHSTDAUER = "hoechstdauer";
 const GELD = "geld";

@@ -23,7 +23,19 @@ const NOCH_OFFENE_GRUNDLAGEN = [
   { baustein: "basis", eingang: "src/utils/eingang.ts" },
   { baustein: "begriffe", eingang: "src/begriffe/eingang.ts" },
 ];
-const UMGESTELLT = ["src/store/", "src/store.js", "src/db/", "src/i18n/", "src/konfiguration/", "src/config.ts", "src/boot-guard.ts", "src/begriffe/"];
+const UMGESTELLT = [
+  "src/store/",
+  "src/store.js",
+  "src/db/",
+  "src/i18n/",
+  "src/konfiguration/",
+  "src/config.ts",
+  "src/boot-guard.ts",
+  "src/begriffe/",
+  "src/anrufe/",
+  "src/consult/",
+  "src/conversation/",
+];
 
 const roh = echteKarte();
 const karte = karteAus(roh);

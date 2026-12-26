@@ -1,6 +1,13 @@
-import { nurTelefonmenue, type GegenseitenUrteil, type TerminBeleg } from "../begriffe/call-result.ts";
-import { AUSWERTUNG } from "../begriffe/auswertung.ts";
-import { CONTENT_GUARDRAIL, PROVIDER_ERROR, anbieterAbbruchAus, failureReasonBase } from "../begriffe/failure-reason.ts";
+import {
+  nurTelefonmenue,
+  type GegenseitenUrteil,
+  type TerminBeleg,
+  AUSWERTUNG,
+  CONTENT_GUARDRAIL,
+  PROVIDER_ERROR,
+  anbieterAbbruchAus,
+  failureReasonBase,
+} from "../begriffe/eingang.ts";
 
 export const RESULT_STATE = Object.freeze({
   DONE_CONFIRMED: "done_confirmed",

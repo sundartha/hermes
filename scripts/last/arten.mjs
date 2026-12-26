@@ -4,6 +4,7 @@ export const ART_KURZ = "kurz";
 export const ART_STRESS = "stress";
 const ART_AUFRAEUMEN = "aufraeumen";
 export const STAGING_ARTEN = Object.freeze([ART_KURZ, "last", "spitze", ART_STRESS, "dauer", "ausfall", ART_AUFRAEUMEN, "grenzen"]);
+export const REIHE_NACHT = "nacht";
 const ART_NACHBAU = "vergleich";
 export const STUFE_DAUER = "3m";
 export const GRENZ_VERSUCHE = 10;
