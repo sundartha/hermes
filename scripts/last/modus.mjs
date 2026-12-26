@@ -8,7 +8,7 @@ import { abwarten, ECHTE_UHR, STAGING_TAKTE, wiederholenBisFrist } from "../../t
 import { LASTMODUS_ARTEN } from "./arten.mjs";
 import { abweichendeWerte, lastmodusAmDienst, normalmodusAmDienst } from "./soll.mjs";
 import { beauftrage, bringeErsatzAufStand, DIENST_STAGING, leseInstanz, leseVorabKontext, leseZugaenge, ZUGAENGE } from "./vorab.mjs";
-import { antwortText, leseRenderDienst, leseRenderZugang, pruefeAutoDeployAus, renderNichtLesbar, zaehleInstanzen } from "./wechsel.mjs";
+import { antwortText, laufendeInstanzen, leseRenderDienst, leseRenderZugang, pruefeAutoDeployAus, renderNichtLesbar } from "./wechsel.mjs";
 import { abbruch, pruefeUmstellZiel, STAGING_ADRESSE, STAGING_DIENST, STAGING_GRUPPEN } from "./ziel.mjs";
 
 const ARGUMENTE_AB = 2;
@@ -18,7 +18,7 @@ const HTTP_ERFOLG_BIS = 300;
 const HTTP_UNBEKANNT = 404;
 const HTTP_NICHT_BEREIT = 503;
 const STATUS_LESBAR = Object.freeze([HTTP_OK, HTTP_NICHT_BEREIT]);
-const STATUS_TAKTE = Object.freeze({ taktMs: 20_000, fristMs: 80_000 });
+const LESE_TAKTE = Object.freeze({ taktMs: 20_000, fristMs: 80_000 });
 const ZUGAENGE_NORMAL = Object.freeze({ statusToken: ZUGAENGE.statusToken, renderSchluessel: ZUGAENGE.renderSchluessel, commit: ZUGAENGE.commit });
 const LAST = "last";
 const NORMAL = "normal";
@@ -89,15 +89,33 @@ async function fuehreAus({ text, aendere }) {
   abbruch("umstellen_gescheitert", `Schritt „${text}“ bei Render: ${antwortText(status)}. Prüfen, ob RENDER_API_KEY hermes-staging ändern darf und ob Render gestört ist.`);
 }
 
-async function leseGemeldet({ abfrage, werte }) {
+async function leseAbweichende({ abfrage, werte }, soll) {
   const { http, grenzen } = await leseInstanz({ abfrage, basis: STAGING_ADRESSE, statusToken: werte.statusToken }).catch(() => ({}));
-  const lesbar = STATUS_LESBAR.includes(http);
-  return { fertig: lesbar, abweichend: (soll) => (lesbar ? abweichendeWerte(soll.gemeldet, grenzen).map(([name]) => name) : undefined) };
+  return STATUS_LESBAR.includes(http) ? abweichendeWerte(soll.gemeldet, grenzen).map(([name]) => name) : undefined;
 }
 
-async function meldetSoll(kontext, soll) {
-  const gelesen = await wiederholenBisFrist({ uhr: kontext.uhr, ...STATUS_TAKTE }, () => leseGemeldet(kontext));
-  return gelesen.abweichend(soll)?.length === 0;
+async function fehltNochAufStaging(kontext, soll, alte = new Set()) {
+  const laufend = await laufendeInstanzen(kontext.zugangRender).catch(() => undefined);
+  if (laufend === undefined) return "Render gibt die laufenden Instanzen nicht lesbar heraus";
+  if (laufend.some((id) => alte.has(id))) return "bei Render läuft noch eine alte Instanz";
+  if (laufend.length !== soll.instanzen) return "bei Render läuft nicht die verlangte Zahl an Instanzen";
+  const abweichend = await leseAbweichende(kontext, soll);
+  if (abweichend === undefined) return "/intern/status antwortet nicht lesbar";
+  return abweichend.length === 0 ? undefined : `/intern/status meldet andere Werte für ${abweichend.join(", ")}`;
+}
+
+async function laeuftSchonImSoll(kontext, soll) {
+  const { fertig } = await wiederholenBisFrist({ uhr: kontext.uhr, ...LESE_TAKTE }, async () => ({ fertig: (await fehltNochAufStaging(kontext, soll)) === undefined }));
+  return fertig;
+}
+
+async function leseAlteInstanzenNachDemSkalieren({ zugangRender, uhr }, soll) {
+  const { alte } = await wiederholenBisFrist({ uhr, ...LESE_TAKTE }, async ({ letzter }) => {
+    const gelesen = laufendeInstanzen(zugangRender);
+    const laufend = await (letzter ? gelesen : gelesen.catch(() => []));
+    return { fertig: laufend.length >= soll.instanzen, alte: laufend };
+  });
+  return new Set(alte);
 }
 
 async function leseDeploys(render) {
@@ -128,22 +146,15 @@ function deployBeobachter({ render, bekannte, commit, ausgabe }) {
   };
 }
 
-async function fehltNochAufStaging(kontext, soll) {
-  const laufend = await zaehleInstanzen(kontext.zugangRender).catch(() => undefined);
-  if (laufend !== soll.instanzen) return "bei Render läuft nicht die verlangte Zahl an Instanzen";
-  const abweichend = (await leseGemeldet(kontext)).abweichend(soll);
-  if (abweichend === undefined) return "/intern/status antwortet nicht lesbar";
-  return abweichend.length === 0 ? undefined : `/intern/status meldet andere Werte für ${abweichend.join(", ")}`;
-}
-
 async function liefereAus(kontext, { render, soll, bekannte, ausgabe }) {
+  const alte = await leseAlteInstanzenNachDemSkalieren(kontext, soll);
   await beauftrage(DIENST_STAGING, kontext);
   const istLive = deployBeobachter({ render, bekannte, commit: kontext.werte.commit, ausgabe });
   let live = false;
   let fehlt = "der Deploy ist nicht live";
   const { schutzgrenze, minuten } = await abwarten({ uhr: kontext.uhr, ...STAGING_TAKTE }, async () => {
     live ||= await istLive();
-    if (live) fehlt = await fehltNochAufStaging(kontext, soll);
+    if (live) fehlt = await fehltNochAufStaging(kontext, soll, alte);
     return fehlt === undefined ? true : undefined;
   });
   if (schutzgrenze) abbruch("modus_nicht_erreicht", `hermes-staging ist ${minuten} Minuten nach dem Ausliefern nicht im verlangten Modus: ${fehlt}. Den Deploy bei Render ansehen.`);
@@ -167,7 +178,7 @@ export async function stelleModusHer({
   const konto = renderKonto(zugang);
   const ist = await leseIst({ zugang, render, konto, dienst, gruppen, modus, namen: Object.keys(soll.werte) });
   const schritte = planeSchritte({ ist, soll, modus, dienst, render, konto });
-  if (schritte.length === 0 && (await meldetSoll(kontext, soll))) {
+  if (schritte.length === 0 && (await laeuftSchonImSoll(kontext, soll))) {
     ausgabe(`Render, hermes-staging: Modus ${modus} ist schon eingestellt`);
     return;
   }
