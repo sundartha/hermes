@@ -7,7 +7,6 @@ interface Anruf {
 
 interface NachlaufPolitik {
   ankerNachziehen: boolean;
-  anbieterZusammenfassung: boolean;
   naechsteSchritteAlsAufgabe: boolean;
   beendeVersuch: string;
   fristAnker: string;
@@ -21,7 +20,6 @@ export const ENDE_ANKER = Object.freeze({ JETZT: "jetzt", CARRIER_ENDE: "carrier
 
 const HEUTIGE_POLITIK = Object.freeze({
   ankerNachziehen: true,
-  anbieterZusammenfassung: true,
   naechsteSchritteAlsAufgabe: true,
   beendeVersuch: BEENDE_VERSUCH.EL,
   fristAnker: FRIST_ANKER.ANBIETER_CAP,
@@ -31,7 +29,6 @@ const HEUTIGE_POLITIK = Object.freeze({
 
 const INBOUND_EL_POLITIK = Object.freeze({
   ankerNachziehen: false,
-  anbieterZusammenfassung: false,
   naechsteSchritteAlsAufgabe: false,
   beendeVersuch: BEENDE_VERSUCH.TRAEGER,
   fristAnker: FRIST_ANKER.NACHLAUF_START,
@@ -41,7 +38,6 @@ const INBOUND_EL_POLITIK = Object.freeze({
 
 const OUTBOUND_EL_POLITIK = Object.freeze({
   ...INBOUND_EL_POLITIK,
-  anbieterZusammenfassung: true,
   naechsteSchritteAlsAufgabe: true,
 });
 
