@@ -13,7 +13,7 @@ import { adminAdresse, postgresVorhanden, starteHermesAufEchtemPostgres } from "
 const ZEITGRENZE_MS = 120_000;
 const PUFFER_MS = 1_500;
 const ANFRAGE = Object.freeze({ tenantId: "tenant_frist", weg: "elevenlabs", hoechstzahlKunde: 2 });
-const BELEGEN = Object.freeze({ callId: "call_frist", tenantId: "tenant_frist", weg: "elevenlabs", maxDauerS: 60, hoechstzahlKunde: 2 });
+const BELEGEN = Object.freeze({ callId: "call_frist", tenantId: "tenant_frist", weg: "elevenlabs", hoechstzahlKunde: 2 });
 const STORE_URL = new URL("../../src/store.js", import.meta.url).href;
 const KIND_SKRIPT = `
 const speicher = await import(${JSON.stringify(STORE_URL)});

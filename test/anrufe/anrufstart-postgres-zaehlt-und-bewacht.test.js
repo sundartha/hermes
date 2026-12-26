@@ -74,7 +74,6 @@ function anrufApp(store) {
         pruefenAusgehend: async () => "frei",
         belegenAusgehend: async () => ({ entscheidung: "frei" }),
         belegenWartend: async () => "frei",
-        freigeben: () => {},
       },
       config: routenKonfig(),
       audit: () => {},

@@ -134,14 +134,6 @@ export function makePostgresLeitungsplaetze(runner) {
     }
   }
 
-  async function freigeben(callId) {
-    try {
-      await inTransaktion((client) => client.query(FREIGEBEN_SQL, [callId]));
-    } catch (fehler) {
-      console.error("[leitungsplaetze] Platz nicht freigegeben, bleibt bis zum Ende des Anrufs belegt:", fehler.message);
-    }
-  }
-
   async function belegung() {
     const { rows } = await inTransaktion((client) => client.query(AKTUELLE_ZEILEN_SQL));
     return belegungAus(rows, await ladeGrenzen());
@@ -152,5 +144,5 @@ export function makePostgresLeitungsplaetze(runner) {
     return new Set(rows.map((zeile) => zeile.callId));
   }
 
-  return { pruefenAusgehend, belegenAusgehend, belegenEingehend, freigeben, belegung, belegteAnrufe };
+  return { pruefenAusgehend, belegenAusgehend, belegenEingehend, belegung, belegteAnrufe };
 }

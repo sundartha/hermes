@@ -251,9 +251,9 @@ const TELNYX_RESERVE = 10;
 const EL_PLAETZE = 6;
 const EL_RESERVE = 2;
 
-const belege = (plaetze, nummern, { weg, maxDauerS = 300 }) =>
+const belege = (plaetze, nummern, { weg }) =>
   Promise.all(
-    nummern.map((nummer) => plaetze.belegenAusgehend({ callId: `call_${weg}_${nummer}`, tenantId: "t", weg, maxDauerS })),
+    nummern.map((nummer) => plaetze.belegenAusgehend({ callId: `call_${weg}_${nummer}`, tenantId: "t", weg })),
   );
 
 const spanne = (anzahl) => Array.from({ length: anzahl }, (_, index) => index);
@@ -263,7 +263,7 @@ test("Entscheidung: Telnyx-Ausgang bleibt um die Reserve unter den Kanaelen, bei
   const grenze = TELNYX_KANAELE - TELNYX_RESERVE;
   const bis = await belege(plaetze, spanne(grenze), { weg: "telnyx" });
   assert.deepEqual(new Set(bis.map((r) => r.entscheidung)), new Set(["frei"]));
-  const darueber = await plaetze.belegenAusgehend({ callId: "call_zu_viel", tenantId: "t", weg: "telnyx", maxDauerS: 300 });
+  const darueber = await plaetze.belegenAusgehend({ callId: "call_zu_viel", tenantId: "t", weg: "telnyx" });
   assert.equal(darueber.entscheidung, "anbieter_voll");
 });
 
