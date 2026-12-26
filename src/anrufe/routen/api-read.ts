@@ -12,7 +12,7 @@ import { nummerStatusText } from "../../i18n/eingang.ts";
 import { publicCall, speicherBereiche, upcomingCalendar } from "../../store.js";
 import { KUNDENPORTAL_PFAD } from "../../begriffe/app-pfad.ts";
 import { jetztDatum } from "../../utils/zeitquelle.ts";
-import type { MinutenJeTarif } from "../../konfiguration/minuten-je-tarif.ts";
+import type { MinutenJeTarif } from "../../config.ts";
 
 type AnrufSicht = Parameters<typeof publicCall>[0];
 

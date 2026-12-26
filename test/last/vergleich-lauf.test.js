@@ -27,6 +27,7 @@ function pruefeRunden(protokoll, { alt, neu, repo }) {
   assert.deepEqual([...new Set(beginne.map(({ art }) => art))], ["vergleich"], "jede Last ist von der Art vergleich");
   assert.deepEqual([...new Set(beginne.map(({ treiber }) => treiber))], [join(repo, "scripts/last/ablaeufe.js")], "beide Seiten bekommen den Lasttreiber aus dem Stand des Laufs");
   assert.deepEqual([...new Set(beginne.map(({ mailversand }) => mailversand))], [false], "Hermes läuft ohne Mailversand, ein älterer Stand schriebe sonst an den echten Anbieter");
+  assert.deepEqual([...new Set(beginne.map(({ kenntToken }) => kenntToken))], [false], "der Lasttreiber bekommt das Token von GitHub nicht");
 }
 
 function platzDer({ kerne }) {

@@ -179,6 +179,24 @@ test("P4 (T-19/T-20 Regel): jedes Werkzeug mit outputSchema liefert in jedem Rue
   });
 });
 
+const OHNE_SCHEMA = [
+  { name: "cancel_call", args: { call_id: "call_1" }, body: { status: "cancel_requested" }, imText: /cancel_requested/ },
+  { name: "list_action_items", args: {}, body: { actionItems: [] }, imText: /\S/ },
+];
+
+for (const { name, args, body, imText } of OHNE_SCHEMA) {
+  test(`${name} hat kein Ausgabeschema und antwortet deshalb nur mit Text, ohne structuredContent`, async () => {
+    const { config, handler } = captureToolsWithConfig({ identity: null }).get(name);
+    assert.equal(config.outputSchema, undefined, `${name}: kein outputSchema`);
+    await withMock({ body }, async () => {
+      const result = await handler(args);
+      assert.notEqual(result.isError, true, `${name}: der Aufruf gelingt`);
+      assert.match(toolResultText(result), imText, `${name}: das Ergebnis steht im Text`);
+      assert.equal(result.structuredContent, undefined, `${name}: kein structuredContent`);
+    });
+  });
+}
+
 const INSTRUCTIONS_HEAD_CHARS = 512;
 
 test("P4 (T-21 Konstanten): MCP_CONSULT_INSTRUCTIONS traegt den Geld-Satz in den ersten 512 Zeichen, nicht mehr die Werkzeug-Aufzaehlung", () => {

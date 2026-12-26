@@ -4,7 +4,7 @@ import { MS_PER_MINUTE, MS_PER_SECOND } from "../utils/timer.ts";
 import { resolvePeriodStartIso } from "../begriffe/period.ts";
 import { kontingentFuerTarif, restminuten, restsekunden } from "./restminuten.ts";
 import type { LaufenderAnruf } from "./restminuten.ts";
-import type { MinutenJeTarif } from "../konfiguration/minuten-je-tarif.ts";
+import type { MinutenJeTarif } from "../config.ts";
 
 interface Abo {
   planSlug?: string | null | undefined;
