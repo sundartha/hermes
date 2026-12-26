@@ -172,14 +172,16 @@ function aufbau({ ergebnisJeStufe = () => ergebnis(), metrik = () => RUHIG, k6Da
   return { stand, optionen: { umgebung: UMGEBUNG, abfrage, oeffneDatenbank: gestellterBestand(), fuehreAus, k6Befehl: ["k6"], jetztMs: () => uhr.ms, kerne: RUHENDER_RECHNER } };
 }
 
-const ergebnis = ({ fehler = 0.1, p95 = 200, wartezeit = 3, verloren = 0 } = {}) => ({
+const PLACE_CALL_BUDGET_MS = 4680;
+const APP_LOGIN_BUDGET_MS = 1500;
+const ergebnis = ({ fehler = 0.1, p95 = 200, statusP95 = 100, wartezeit = 3, verloren = 0 } = {}) => ({
   fehlerquoteProzent: fehler,
   verloreneAnrufe: verloren,
   wartezeitSekunden: wartezeit,
   kundenwege: { bestandskunden: 0, neukunden: 1 },
   routen: [
-    { name: "route_place_call", budgetMs: 1000, istMs: p95 },
-    { name: "route_anruf_status", budgetMs: 500, istMs: 100 },
+    { name: "route_place_call", budgetMs: PLACE_CALL_BUDGET_MS, istMs: p95 },
+    { name: "route_anruf_status", budgetMs: 500, istMs: statusP95 },
   ],
 });
 
@@ -313,7 +315,7 @@ test("Stresslauf: war der Stau zu Beginn der Erholungsstufe noch da, ist an ihre
 const NICHT_ERHOLT = [
   ["liegt die Fehlerquote bei 0,7 Prozent", { fehler: 0.7 }, {}, ["fehlerquote"]],
   ["geht ein Anruf verloren", { verloren: 1 }, {}, ["verlorene_anrufe"]],
-  ["ist place_call zu langsam", { p95: 1001 }, {}, ["route_ueber_budget:route_place_call"]],
+  ["ist place_call zu langsam", { p95: PLACE_CALL_BUDGET_MS + 1 }, {}, ["route_ueber_budget:route_place_call"]],
   ["wartet am Ende ein Datenbankzugriff", {}, { poolAmEnde: 1 }, ["db_pool_wartend"]],
   ["ist der aelteste Auftrag am Ende 121 s alt", {}, { alterAmEnde: 121 }, ["warteschlangenalter"]],
   ["reisst alles zugleich", { fehler: 0.7, verloren: 1 }, { poolAmEnde: 1, alterAmEnde: 121 }, ["db_pool_wartend", "fehlerquote", "verlorene_anrufe", "warteschlangenalter"]],
@@ -393,7 +395,7 @@ test("Stresslauf: die Kurvendatei enthaelt alle Stufen in Fahrreihenfolge und ke
 
 test("A6 Kurve: je Stufe Anrufe je Minute, Kundenwege, Fehlerquote, http p95, Eventloop p99, Pool wartend, Warteschlangenalter und hoechste CPU des Ersatzes", async (t) => {
   const { optionen } = aufbau({
-    ergebnisJeStufe: (stufe) => ({ ...ergebnis({ fehler: stufe / 1000, p95: stufe * 15 }), kundenwege: { bestandskunden: stufe * 3 - 1, neukunden: 1 } }),
+    ergebnisJeStufe: (stufe) => ({ ...ergebnis({ fehler: stufe / 1000, p95: 0, statusP95: stufe * 15 }), kundenwege: { bestandskunden: stufe * 3 - 1, neukunden: 1 } }),
     metrik: (stufe) => ({ eventloop: stufe + 1, pool: 0, alter: stufe + 2 }),
     t,
     cpuJeStufe: (stufe) => stufe * CPU_JE_ANRUF_JE_MINUTE,
@@ -412,6 +414,36 @@ test("A6 Kurve: je Stufe Anrufe je Minute, Kundenwege, Fehlerquote, http p95, Ev
     ersatzCpuHoechstProzent: 20,
     schwellen: [],
   });
+});
+
+const mitRouten = (abweichend) => {
+  const gemessen = { route_place_call: 3300, route_anruf_status: 100, route_kontostand: 90, route_app_login: 80, ...abweichend };
+  const budgets = { route_place_call: PLACE_CALL_BUDGET_MS, route_anruf_status: 500, route_kontostand: 1000, route_app_login: APP_LOGIN_BUDGET_MS };
+  return { ...ergebnis(), routen: Object.entries(budgets).map(([name, budgetMs]) => ({ name, budgetMs, istMs: gemessen[name] })) };
+};
+
+const ANTEIL_VON_HERMES = [
+  ["place_call braucht 3300 ms, das ist die uebliche Wartezeit auf Sprachausgabe und Waehlen", {}, 100, undefined],
+  ["place_call braucht 4680 ms, davon 1000 ms in Hermes", { route_place_call: 4680 }, 1000, undefined],
+  ["place_call braucht 4681 ms, davon 1001 ms in Hermes", { route_place_call: 4681 }, 1001, 1001],
+  ["der Login braucht 1500 ms, davon 1000 ms in Hermes", { route_app_login: 1500 }, 1000, undefined],
+  ["der Login braucht 1501 ms, davon 1001 ms in Hermes", { route_app_login: 1501 }, 1001, 1001],
+  ["der Kontostand wartet auf keinen Anbieter und braucht 1001 ms", { route_kontostand: 1001 }, 1001, 1001],
+];
+
+for (const [name, routen, httpP95Ms, engpassWert] of ANTEIL_VON_HERMES) {
+  test(`Stresslauf: ${name}: ${engpassWert === undefined ? "kein Engpass" : "Engpass http_p95"}, die Kurve nennt ${httpP95Ms} ms`, async () => {
+    const { optionen } = aufbau({ ergebnisJeStufe: () => mitRouten(routen) });
+    const lauf = await laufeOhneAbbruch(optionen);
+    assert.deepEqual([...new Set(lauf.kurve.map((eintrag) => eintrag.httpP95Ms))], [httpP95Ms], "die Kurve zeigt den Anteil von Hermes ohne die nachgespielte Wartezeit der Anbieter");
+    assert.deepEqual(lauf.engpass, engpassWert === undefined ? undefined : { stufe: 5, groesse: "http_p95", wert: engpassWert, grenze: 1000 });
+  });
+}
+
+test("Stresslauf: fehlt der Messwert von place_call, gilt das als Engpass und nicht als 0 ms", async () => {
+  const { optionen } = aufbau({ ergebnisJeStufe: () => mitRouten({ route_place_call: undefined }) });
+  const lauf = await laufeOhneAbbruch(optionen);
+  assert.deepEqual(lauf.engpass, { stufe: 5, groesse: "http_p95", wert: null, grenze: 1000 });
 });
 
 test("H2 Kurve: jeder Kurvenpunkt traegt die hoechste CPU des Ersatzes waehrend genau seiner Stufe", async (t) => {

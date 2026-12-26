@@ -306,7 +306,7 @@ export function grenzeMinuten() {
 
 function ergebnisAus(daten) {
   if (konfig.nachschau) return zaehleNachschau(daten);
-  const ergebnis = baueErgebnis(daten, konfig.kundenweg === true ? STAGING_ROUTEN : CI_ROUTEN);
+  const ergebnis = baueErgebnis(daten, konfig.kundenweg === true ? STAGING_ROUTEN : CI_ROUTEN, konfig.wartezeiten);
   if (Object.hasOwn(szenarien, "kunde")) ergebnis.kundenwege = zaehleKundenwege(daten);
   return ergebnis;
 }

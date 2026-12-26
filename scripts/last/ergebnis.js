@@ -1,3 +1,5 @@
+import { WARTEZEITEN } from "../ersatz/wartezeiten.mjs";
+
 const PROZENT = 100;
 const MS_JE_SEKUNDE = 1000;
 const FEHLERTEXT_MAX = 120;
@@ -83,6 +85,25 @@ export const STAGING_ROUTEN = Object.freeze({
   route_einstellungen: null,
 });
 
+const WARTET_AUF = Object.freeze({
+  route_app_login: [["workos", "POST", "/user_management/authenticate"]],
+  route_place_call: [
+    ["elevenlabs", "POST", "/v1/text-to-speech/{voice_id}/stream"],
+    ["telnyx", "POST", "/v2/calls"],
+  ],
+});
+
+function p95Des([anbieter, methode, vorlage]) {
+  const zeile = WARTEZEITEN[anbieter].wege.find((weg) => weg.methode === methode && weg.vorlage === vorlage);
+  if (zeile === undefined) throw new Error(`Keine Wartezeit hinterlegt für ${methode} ${vorlage} (${anbieter})`);
+  return zeile.p95Ms;
+}
+
+export function anbieterWartezeitMs(route, wartezeiten) {
+  if (wartezeiten !== "echt") return 0;
+  return (WARTET_AUF[route] ?? []).reduce((summe, weg) => summe + p95Des(weg), 0);
+}
+
 function messwert(daten, name, schluessel) {
   const metriken = daten?.metrics;
   const werte = metriken?.[name]?.values;
@@ -110,10 +131,10 @@ function wartezeitSekunden(daten) {
   return laengste === undefined ? undefined : laengste / MS_JE_SEKUNDE;
 }
 
-function routen(daten, liste) {
+function routen(daten, liste, wartezeiten) {
   return Object.entries(liste).map(([name, budgetMs]) => ({
     name,
-    budgetMs,
+    budgetMs: budgetMs === null ? null : budgetMs + anbieterWartezeitMs(name, wartezeiten),
     mittelMs: messwert(daten, name, "avg"),
     istMs: messwert(daten, name, "p(95)"),
   }));
@@ -135,7 +156,7 @@ export function zaehleNachschau(daten) {
   return { nachschauErledigt: messwert(daten, "nachschau_erledigt", "count") ?? 0 };
 }
 
-export function baueErgebnis(daten, liste = CI_ROUTEN) {
+export function baueErgebnis(daten, liste = CI_ROUTEN, wartezeiten = "aus") {
   return {
     anfragen: messwert(daten, "http_reqs", "count"),
     httpFehlgeschlagen: messwert(daten, "http_req_failed", "passes"),
@@ -145,7 +166,7 @@ export function baueErgebnis(daten, liste = CI_ROUTEN) {
     verloreneAnrufe: verloreneAnrufe(daten),
     wartezeitSekunden: wartezeitSekunden(daten),
     verpassteStarts: messwert(daten, "dropped_iterations", "count") ?? 0,
-    routen: routen(daten, liste),
+    routen: routen(daten, liste, wartezeiten),
   };
 }
 
