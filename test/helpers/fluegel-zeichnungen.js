@@ -1,11 +1,11 @@
 import { fingerabdruck, fluegelBrowser } from "./fluegel-browser.js";
 
-export const KARTE_PX = 112;
+const KARTE_PX = 112;
 const ANRUFLISTE_PX = 48;
 const AGENT_STATUS_PX = 86;
 const BILDRATE_RUHEND = 24;
 const ZWEI_SEKUNDEN_IN_BILDERN = 50;
-export const KURZE_FOLGE = 12;
+const KURZE_FOLGE = 12;
 const BIS_MITTEN_IM_SCHLAG = 10;
 const REDUZIERT_NACH_DEM_WECHSEL = 3;
 
