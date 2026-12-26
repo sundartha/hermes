@@ -11,6 +11,7 @@ import {
 import { bookTokenUsage, kiAntwortErfassen } from "../billing/eingang.ts";
 import { spracheVon, kundentext } from "../i18n/eingang.ts";
 import { metrics } from "./metrics.ts";
+import { todayIn } from "./time-context.ts";
 import { BESTAETIGUNGS_KLAUSEL, gegenseitenUrteil } from "./llm/gegenseiten-urteil.ts";
 
 const bereiche = speicherBereiche(store);
@@ -39,7 +40,7 @@ function anrufDatumZeile(call, { timezone, label }) {
   const callMoment = call.startedAt || call.createdAt;
   if (!callMoment) return "";
   const timeZone = resolveTimezone(timezone);
-  const callDate = new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date(callMoment));
+  const callDate = todayIn(timeZone, () => new Date(callMoment));
   return `\n${label} ${callDate} (${timeZone})`;
 }
 
