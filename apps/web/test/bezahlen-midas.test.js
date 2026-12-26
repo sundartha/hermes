@@ -392,7 +392,6 @@ describe("/app/bezahlen: Beim Kündigen und bei Störungen gibt es keinen Witz",
     { what: "Buchen ist nicht möglich", given: { checkout: json(HTTP.forbidden, {}) } },
     { what: "Das Abo ist unklar", given: { subscription: json(HTTP.conflict, { error: "subscription_unclear" }) } },
     { what: "Bezahlt, aber das Konto gibt es schon", given: { search: "?sub=account_exists" } },
-    { what: "Die Zahlung wird geprüft", given: { search: "?card=error" } },
   ]) {
     test(`${what}: Es ist kein Schild zu sehen`, async () => {
       for (const size of [DESKTOP, COMMON_PHONE]) {

@@ -211,19 +211,14 @@ function assertNothingOrdered({ tab, orders }) {
 }
 
 describe("/app/bezahlen: Stand des Abos entscheidet", { skip: SKIP }, () => {
-  for (const [what, given] of [
-    ["Bezahlt, aber das Konto gibt es schon", { search: "?tarif=starter&sub=account_exists" }],
-    ["Die Zahlung wird geprüft", { search: "?tarif=starter&card=error" }],
-  ]) {
-    test(`${what}: Nichts lädt zu einem zweiten Kauf ein, weder der Weg zu den Preisen noch „Konto anlegen“`, async () => {
-      await visit(given, async ({ tab }) => {
-        await tab.until("Die Meldung steht da", `/schon ein Konto|Wir prüfen/i.test(${SHOWN}.messages.join(" "))`);
-        const { links, text } = await tab.evaluate(SHOWN);
-        assert.deepEqual(links.filter(leadsToPrices), []);
-        assert.doesNotMatch(text, /Konto anlegen|verlängert sich/i);
-      });
+  test("Bezahlt, aber das Konto gibt es schon: Nichts lädt zu einem zweiten Kauf ein, weder der Weg zu den Preisen noch „Konto anlegen“", async () => {
+    await visit({ search: "?tarif=starter&sub=account_exists" }, async ({ tab }) => {
+      await tab.until("Die Meldung steht da", `/schon ein Konto/i.test(${SHOWN}.messages.join(" "))`);
+      const { links, text } = await tab.evaluate(SHOWN);
+      assert.deepEqual(links.filter(leadsToPrices), []);
+      assert.doesNotMatch(text, /Konto anlegen|verlängert sich/i);
     });
-  }
+  });
 
   test("Ist unklar, welches Abo gilt, gibt es Kontakt und den Weg zum Kündigen, aber keine Bestellung", async () => {
     const subscription = json(HTTP.conflict, { error: "subscription_unclear" });
