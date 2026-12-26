@@ -5,10 +5,10 @@ import { OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedStat
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import {
-  AUFGABE, FERTIG, GESCHEITERT, NICHT_MEHR_DA, OHNE_GESPROCHENE_ZEILE, TEXT_VON_ELEVENLABS, ZUSAMMENFASSUNG,
+  AUFGABE, FERTIG, GESCHEITERT, NICHT_MEHR_DA, NUR_AGENT, OHNE_GESPROCHENE_ZEILE, TEXT_VON_ELEVENLABS, ZUSAMMENFASSUNG,
   beideLeitungenAufgelegt, folgenVon, legeVerbundenenAnrufAn, letzteZeile, starteModell, starteTelnyxUndGespraeche, umgebungNachAuflegen, werkzeug,
 } from "./gespraech-nach-auflegen.js";
-import { ANRUF_ANLEGEN_SQL, MINUTENTAKT_AUF_SIGNAL, MINUTE_MS, ZEILE_ANLEGEN_SQL, starteMinutenlauf } from "./transkript-lauf-hilfen.js";
+import { ANRUF_ANLEGEN_SQL, MINUTENTAKT_AUF_SIGNAL, MINUTE_MS, STUNDE_MS, ZEILE_ANLEGEN_SQL, starteMinutenlauf } from "./transkript-lauf-hilfen.js";
 import { transkriptGeschlossen } from "./transkript-protokoll.js";
 
 const START = { timeout: 120_000 };
@@ -22,13 +22,17 @@ const WARTEZEIT_MS = 600 * SEKUNDE_MS;
 const KURZ_VOR_ABLAUF_MS = 590 * SEKUNDE_MS;
 const ZWEITER_VERSUCH_NACH_MS = 5 * MINUTE_MS + SEKUNDE_MS;
 const DRITTER_VERSUCH_NACH_MS = 30 * MINUTE_MS + SEKUNDE_MS;
+const TRANSKRIPT_FRIST_UM_MS = 24 * STUNDE_MS + SEKUNDE_MS;
 const KOSTENLAUF_AB_MS = 2 * MINUTE_MS;
 
 const NAECHSTE_ABFRAGE_SQL = `SELECT (extract(epoch FROM faellig_um) * 1000)::float8 AS ms FROM anruf_frist WHERE call_id = $1 AND art = 'abfrage'`;
 const KOSTEN_SQL = "SELECT count(*)::int AS anzahl FROM anruf_kosten WHERE call_id = $1";
 const SCHEITERN_SQL = "UPDATE call SET status = 'failed', ended_at = $2 WHERE id = $1";
+const AUFGABEN_STOEREN_SQL = `CREATE FUNCTION aufgabe_gestoert() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Datenbank gestoert'; END $$`;
+const aufgabenStoerenFuerSql = (callId) => `CREATE TRIGGER aufgabe_gestoert BEFORE INSERT ON action_item FOR EACH ROW WHEN (NEW.call_id = '${callId}') EXECUTE FUNCTION aufgabe_gestoert()`;
+const AUFGABEN_BEHEBEN_SQL = "DROP FUNCTION IF EXISTS aufgabe_gestoert() CASCADE";
 
-async function starteWelt({ allowSummaries = true, uhrVorMs = 0 } = {}) {
+async function starteWelt({ allowSummaries = true, uhrVorMs = 0, umgebung = {} } = {}) {
   const anbieter = await starteTelnyxUndGespraeche();
   const modell = await starteModell();
   const signer = makeTelnyxSigner();
@@ -38,7 +42,7 @@ async function starteWelt({ allowSummaries = true, uhrVorMs = 0 } = {}) {
   };
   try {
     const srv = await starteHermesAufPglite({
-      env: { ...umgebungNachAuflegen({ anbieter, modell, signer, taktMs: TAKT_MS, pollMs: ABSTAND_MS }), ...MINUTENTAKT_AUF_SIGNAL },
+      env: { ...umgebungNachAuflegen({ anbieter, modell, signer, taktMs: TAKT_MS, pollMs: ABSTAND_MS }), ...MINUTENTAKT_AUF_SIGNAL, ...umgebung },
       seed: seedState({
         settings: { allowSummaries },
         tenants: [{ id: BETREIBER, status: "active", ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME }],
@@ -144,10 +148,19 @@ async function erwarteKeineAuswertungMoeglich(t, welt, { callId, modellaufrufe =
 
 const anfragenZu = ({ modell }, callId) => modell.aufrufe(callId).length;
 
+const bewertungBegonnen = (t, welt, { callId, aufrufe }) =>
+  warte(t, welt, { worauf: `${aufrufe}. Versuch, ${callId} zu bewerten`, bis: () => anfragenZu(welt, callId) >= aufrufe });
+
 async function bewertungGescheitert(t, welt, { callId, aufrufe }) {
-  await warte(t, welt, { worauf: `${aufrufe}. Versuch, ${callId} zu bewerten`, bis: () => anfragenZu(welt, callId) >= aufrufe });
+  await bewertungBegonnen(t, welt, { callId, aufrufe });
   await erwarteNochOffen(welt, callId);
   assert.equal(anfragenZu(welt, callId), aufrufe);
+}
+
+async function anrufMitErgebnis(t, welt, callId) {
+  welt.anbieter.gespraechIst(callId, FERTIG);
+  await aufgelegt(t, welt, callId);
+  await erwarteErgebnisAusGanzemGespraech(t, welt, { callId });
 }
 
 async function minutenlauf(t, welt) {
@@ -265,6 +278,35 @@ test("scheitert die Bewertung dreimal, wartet get_call_result nicht für immer, 
   await erwarteKeinenTextVonElevenLabs();
 });
 
+test("antwortet das Modell auf eine hängende Bewertung erst, wenn die nächste das Ergebnis schon geliefert hat, bekommt der Kunde keine zweite Meldung und keine zweite Aufgabe", GRENZE, async (t) => {
+  const id = "call_ueberholte_bewertung";
+  welt.anbieter.gespraechIst(id, FERTIG);
+  welt.modell.halteFest(id);
+  await aufgelegt(t, welt, id);
+  await bewertungBegonnen(t, welt, { callId: id, aufrufe: 1 });
+  welt.modell.antworteWieder(id);
+  await welt.vergehen(ZWEITER_VERSUCH_NACH_MS);
+  await erwarteErgebnisAusGanzemGespraech(t, welt, { callId: id, modellaufrufe: 2 });
+  welt.modell.gibFrei();
+  await anrufMitErgebnis(t, welt, "call_nach_spaeter_antwort");
+  await erwarteErgebnisAusGanzemGespraech(t, welt, { callId: id, modellaufrufe: 2 });
+});
+
+test("meldet die Datenbank beim Speichern des Ergebnisses einmal einen Fehler, geht das Ergebnis nicht verloren, sondern entsteht fünf Minuten später genau einmal", GRENZE, async (t) => {
+  const id = "call_speichern_scheitert";
+  t.after(() => welt.srv.sql(AUFGABEN_BEHEBEN_SQL));
+  await welt.srv.sql(AUFGABEN_STOEREN_SQL);
+  await welt.srv.sql(aufgabenStoerenFuerSql(id));
+  welt.anbieter.gespraechIst(id, FERTIG);
+  await aufgelegt(t, welt, id);
+  await bewertungBegonnen(t, welt, { callId: id, aufrufe: 1 });
+  await anrufMitErgebnis(t, welt, "call_waehrend_der_stoerung");
+  await erwarteNochOffen(welt, id);
+  await welt.srv.sql(AUFGABEN_BEHEBEN_SQL);
+  await welt.vergehen(ZWEITER_VERSUCH_NACH_MS);
+  await erwarteErgebnisAusGanzemGespraech(t, welt, { callId: id, modellaufrufe: 2 });
+});
+
 test("verlangt ElevenLabs, dass Hermes das Gespräch dort löscht, geschieht das erst, wenn das Ergebnis da ist oder keine Auswertung möglich ist", GRENZE, async (t) => {
   const mitErgebnis = "call_loeschen_nach_ergebnis";
   const ohneErgebnis = "call_loeschen_nach_ablauf";
@@ -328,4 +370,57 @@ test("hat der Kunde Zusammenfassungen abgeschaltet, wird nichts bewertet, das Tr
   assert.equal(eigene.modell.aufrufe(id).length, 0);
   assert.equal((await folgenVon(eigene.srv.sql, id)).zeilen, 0);
   assert.ok(!JSON.stringify(await werkzeug(eigene.srv, "list_calls")).includes(TEXT_VON_ELEVENLABS));
+});
+
+test("spricht im fertigen Gespräch nur der Agent, sagt get_call_result auch bei abgeschalteten Zusammenfassungen, dass nur ein Telefonmenü erreicht wurde", START, async (t) => {
+  const eigene = await starteWelt({ allowSummaries: false });
+  t.after(() => eigene.stop());
+  const id = "call_nur_menue_ohne_zusammenfassung";
+  eigene.anbieter.gespraechIst(id, NUR_AGENT);
+  await aufgelegt(t, eigene, id);
+  const { result_state: stand, result_reason: grund } = await ergebnisDa(t, eigene, id);
+  assert.deepEqual({ stand, grund }, { stand: "not_done", grund: "menu-only" });
+});
+
+test("startet Hermes während des dritten und letzten Bewertungsversuchs neu, wartet get_call_result nicht für immer, sondern sagt, dass keine Auswertung möglich ist", START, async (t) => {
+  const eigene = await starteWelt();
+  t.after(() => eigene.stop());
+  const id = "call_neustart_im_dritten_versuch";
+  eigene.anbieter.gespraechIst(id, FERTIG);
+  eigene.modell.stoere(id);
+  await aufgelegt(t, eigene, id);
+  await bewertungGescheitert(t, eigene, { callId: id, aufrufe: 1 });
+  await eigene.vergehen(ZWEITER_VERSUCH_NACH_MS);
+  await bewertungGescheitert(t, eigene, { callId: id, aufrufe: 2 });
+  eigene.modell.halteFest(id);
+  await eigene.vergehen(DRITTER_VERSUCH_NACH_MS);
+  await bewertungBegonnen(t, eigene, { callId: id, aufrufe: 3 });
+  eigene.srv = await eigene.srv.neustart();
+  await eigene.vergehen(DRITTER_VERSUCH_NACH_MS);
+  await erwarteKeineAuswertungMoeglich(t, eigene, { callId: id, modellaufrufe: 3 });
+});
+
+test("ist das Transkript nach 24 Stunden gelöscht, bevor eine Bewertung gelang, wartet get_call_result nicht für immer, sondern sagt, dass keine Auswertung möglich ist", START, async (t) => {
+  const eigene = await starteWelt();
+  t.after(() => eigene.stop());
+  const id = "call_transkript_nach_24_h_weg";
+  eigene.anbieter.gespraechIst(id, FERTIG);
+  eigene.modell.stoere(id);
+  await aufgelegt(t, eigene, id);
+  await bewertungGescheitert(t, eigene, { callId: id, aufrufe: 1 });
+  await eigene.vergehen(TRANSKRIPT_FRIST_UM_MS);
+  await bewertungGescheitert(t, eigene, { callId: id, aufrufe: 2 });
+  starteMinutenlauf(eigene.srv);
+  await warte(t, eigene, { worauf: `das Transkript von ${id} ist 24 Stunden nach dem Anruf gelöscht`, bis: () => transkriptGeschlossen(eigene.srv.sql, id) });
+  await eigene.vergehen(DRITTER_VERSUCH_NACH_MS);
+  await erwarteKeineAuswertungMoeglich(t, eigene, { callId: id, modellaufrufe: 2 });
+});
+
+test("haben frühere Anrufe eines Kunden ihr Ergebnis, halten sie das Ergebnis eines späteren Anrufs nicht auf, auch wenn Hermes je Takt nur einen Anruf abfragt", START, async (t) => {
+  const eigene = await starteWelt({ uhrVorMs: 10 * MINUTE_MS, umgebung: { FRISTEN_LIMIT_JE_MANDANT: "1" } });
+  t.after(() => eigene.stop());
+  for (const nr of [1, 2, 3, 4]) await anrufMitErgebnis(t, eigene, `call_frueher_${nr}`);
+  eigene.srv = await eigene.srv.neustart();
+  eigene.jetztMs = nowSeconds() * SEKUNDE_MS;
+  await anrufMitErgebnis(t, eigene, "call_spaeter");
 });
