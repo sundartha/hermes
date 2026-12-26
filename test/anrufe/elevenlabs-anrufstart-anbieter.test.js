@@ -15,7 +15,7 @@ import { CONVERSATION_DONE_WITH_ANALYSIS, ERROR_ENVELOPES } from "../fixtures/el
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { beinLegtAuf, starteSchaltbarenAnbieter } from "../gemeinsam/vorspann-fahrzeug.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { calleeVon, elVon } from "./el-bein-attrappe.js";
+import { calleeVon, elVon, meldePfad } from "./el-bein-attrappe.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 
@@ -115,7 +115,7 @@ async function withAnbieter(options, run) {
 async function sendeEreignis(srv, { callId, typ, bein, status }) {
   const payload = { call_control_id: bein, ...(status ? { status } : {}) };
   const ereignis = { data: { id: `evt-start-${typ}-${bein}`, event_type: typ, payload } };
-  const antwort = await abrufMitFrist(`${srv.localUrl}/voice/vorspann?callId=${callId}`, {
+  const antwort = await abrufMitFrist(`${srv.localUrl}${meldePfad(callId, bein)}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(ereignis),

@@ -5,7 +5,7 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { TELNYX_TEST_OWNER_NUMBER, mcpPost, readToolResult, seedCall, seedState, toolCall } from "../helpers.js";
 import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { beinLegtAuf, initInhaltFuer } from "../gemeinsam/vorspann-fahrzeug.js";
+import { beinLegtAuf, elGewaehlt, initInhaltFuer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { KLINGEL_WERKZEUG_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -230,6 +230,7 @@ async function anrufBeendet(srv, callId) {
 }
 
 async function legeAuf(srv, callId, t) {
+  await elGewaehlt(srv, callId);
   await beinLegtAuf(srv, callId);
   await beinLegtAuf(srv, callId, { vomElBein: true });
   await srv.warteBis(t, () => anrufBeendet(srv, callId));
