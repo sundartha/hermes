@@ -19,19 +19,19 @@ export const CALL_STATUS_OUTPUT = {
   failure_reason: z.string().nullable(),
 };
 
+const NEXT_STEP_OUTPUT = z.object({
+  who: z.string().nullable(),
+  what: z.string(),
+  until: z.string().nullable(),
+});
+
 const RESULT_CARD_OUTPUT = {
   outcome: z.string().nullable(),
   commitments: z.array(z.string()),
   counterparty_commitments: z.array(z.string()),
   open_points: z.array(z.string()),
-  next_step: z.string().nullable(),
+  next_steps: z.array(NEXT_STEP_OUTPUT),
 };
-
-const NEXT_STEP_OUTPUT = z.object({
-  type: z.string(),
-  text: z.string(),
-  at: z.string().nullable(),
-});
 
 const APPOINTMENT_OUTPUT = z.object({
   confirmed: z.boolean(),
@@ -50,7 +50,6 @@ export const CALL_RESULT_OUTPUT = {
   result_state: z.string(),
   result_reason: z.string().nullable(),
   ...RESULT_CARD_OUTPUT,
-  next_steps: z.array(NEXT_STEP_OUTPUT),
 };
 
 export const AWAIT_EVENT_OUTPUT = {
@@ -66,7 +65,6 @@ export const AWAIT_EVENT_OUTPUT = {
   result_state: z.string().nullable(),
   result_reason: z.string().nullable(),
   ...RESULT_CARD_OUTPUT,
-  next_steps: z.array(NEXT_STEP_OUTPUT),
 };
 
 export const ANSWER_CONSULT_OUTPUT = {

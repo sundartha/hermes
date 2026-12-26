@@ -6,14 +6,13 @@ export const RESULT_LIST_MAX_ITEMS = 3;
 export const RESULT_TEXT_MAX_CHARS = 200;
 export const RESULT_EVIDENCE_MAX_ITEMS = 2;
 export const RESULT_EVIDENCE_MAX_CHARS = 160;
-export const RESULT_NEXT_STEP_TYPES = ["appointment", "callback", "task", "other"] as const;
-
-export type NaechsterSchrittArt = (typeof RESULT_NEXT_STEP_TYPES)[number];
+const RESULT_NEXT_STEPS_MAX_ITEMS = 8;
+const SCHRITT_WER = ["assistant", "customer", "counterparty"] as const;
 
 export interface NaechsterSchritt {
-  type: NaechsterSchrittArt;
-  text: string;
-  at: string | null;
+  who: (typeof SCHRITT_WER)[number] | null;
+  what: string;
+  until: string | null;
 }
 
 const ZEITPUNKT_FORM =
@@ -36,7 +35,6 @@ export interface ErgebnisKarte {
   commitments: string[];
   counterpartyCommitments: string[];
   openPoints: string[];
-  nextStep: string | null;
   nextSteps: NaechsterSchritt[];
   facts: string[];
   evidence?: string[];
@@ -48,7 +46,6 @@ interface GelesenesErgebnis {
   commitments?: unknown;
   counterparty_commitments?: unknown;
   open_points?: unknown;
-  next_step?: unknown;
   next_steps?: unknown;
   facts?: unknown;
   evidence?: unknown;
@@ -59,7 +56,7 @@ interface AnsichtKarte {
   commitments: string[];
   counterparty_commitments: string[];
   open_points: string[];
-  next_step: string | null;
+  next_steps: NaechsterSchritt[];
 }
 
 export function evidenceRetentionEnabled(privacy: { evidenceRetentionDays: number }): boolean {
@@ -93,14 +90,14 @@ export function gueltigerZeitpunkt(value: unknown): string | null {
   return Number(tag) <= letzterTag ? text : null;
 }
 
-const SchrittSchema = z.object({ type: z.unknown(), text: z.unknown(), at: z.unknown() });
+const SchrittSchema = z.object({ who: z.unknown(), what: z.unknown(), until: z.unknown() });
 
 function schrittAus(value: unknown): NaechsterSchritt | null {
   const roh = SchrittSchema.safeParse(value);
-  const text = roh.success ? clampedText(roh.data.text, RESULT_TEXT_MAX_CHARS) : null;
-  if (!roh.success || !text) return null;
-  const art = RESULT_NEXT_STEP_TYPES.find((kandidat) => kandidat === roh.data.type) ?? "other";
-  return { type: art, text, at: gueltigerZeitpunkt(roh.data.at) };
+  const what = roh.success ? clampedText(roh.data.what, RESULT_TEXT_MAX_CHARS) : null;
+  if (!roh.success || !what) return null;
+  const who = SCHRITT_WER.find((kandidat) => kandidat === roh.data.who) ?? null;
+  return { who, what, until: gueltigerZeitpunkt(roh.data.until) };
 }
 
 function schrittListe(value: unknown): NaechsterSchritt[] {
@@ -109,7 +106,7 @@ function schrittListe(value: unknown): NaechsterSchritt[] {
   for (const eintrag of value) {
     const schritt = schrittAus(eintrag);
     if (schritt) schritte.push(schritt);
-    if (schritte.length >= RESULT_LIST_MAX_ITEMS) break;
+    if (schritte.length >= RESULT_NEXT_STEPS_MAX_ITEMS) break;
   }
   return schritte;
 }
@@ -123,7 +120,7 @@ function kartenHatInhalt(card: ErgebnisKarte) {
     card.facts,
     card.evidence ?? [],
   ];
-  return card.outcome !== null || card.nextStep !== null || card.counterparty !== undefined || listen.some((liste) => liste.length > 0);
+  return card.outcome !== null || card.counterparty !== undefined || listen.some((liste) => liste.length > 0);
 }
 
 function karteAus(parsed: GelesenesErgebnis | null | undefined): ErgebnisKarte {
@@ -136,7 +133,6 @@ function karteAus(parsed: GelesenesErgebnis | null | undefined): ErgebnisKarte {
       RESULT_TEXT_MAX_CHARS,
     ),
     openPoints: clampedList(parsed?.open_points, RESULT_LIST_MAX_ITEMS, RESULT_TEXT_MAX_CHARS),
-    nextStep: clampedText(parsed?.next_step, RESULT_TEXT_MAX_CHARS),
     nextSteps: schrittListe(parsed?.next_steps),
     facts: clampedList(parsed?.facts, RESULT_LIST_MAX_ITEMS, RESULT_TEXT_MAX_CHARS),
   };
@@ -157,6 +153,20 @@ export function normalizeCallResult(
   return kartenHatInhalt(card) ? card : null;
 }
 
+const AlterSchrittSchema = z.object({ text: z.string(), at: z.unknown() });
+
+function schrittAusBestand(value: unknown): unknown {
+  const alt = AlterSchrittSchema.safeParse(value);
+  return alt.success ? { what: alt.data.text, until: alt.data.at } : value;
+}
+
+export function ergebnisAusBestand(gespeichert: Record<string, unknown> | null | undefined): Record<string, unknown> | null {
+  if (!gespeichert) return null;
+  const { nextStep, nextSteps, ...uebrige } = gespeichert;
+  const schritte = schrittListe(Array.isArray(nextSteps) ? nextSteps.map(schrittAusBestand) : []);
+  return { ...uebrige, nextSteps: schritte.length > 0 ? schritte : schrittListe([{ who: "customer", what: nextStep }]) };
+}
+
 export function stripResultEvidence(call: { result?: Record<string, unknown> | null }): Record<string, unknown> | null {
   if (!call.result || !("evidence" in call.result)) return null;
   return Object.fromEntries(Object.entries(call.result).filter(([schluessel]) => schluessel !== "evidence"));
@@ -169,7 +179,7 @@ export function resultCardView(result: Partial<ErgebnisKarte> | null | undefined
     commitments: card.commitments ?? [],
     counterparty_commitments: card.counterpartyCommitments ?? [],
     open_points: card.openPoints ?? [],
-    next_step: card.nextStep ?? null,
+    next_steps: card.nextSteps ?? [],
   };
 }
 

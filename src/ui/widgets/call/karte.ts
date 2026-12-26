@@ -101,7 +101,6 @@ export class Karte implements Ziel {
     this.zeigeZusammenfassung(objekt, wartet);
     this.zeigeZustand(objekt, wartet);
     if (wartet) this.abfrage.ladeErgebnisNach();
-    this.anzeige.applyResultRow("next_step", feld(objekt, "next_step"));
     applyNextSteps(this.anzeige, objekt);
   }
 

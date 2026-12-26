@@ -24,10 +24,8 @@ interface MaskierteKarte {
   commitments: string[];
   counterparty_commitments: string[];
   open_points: string[];
-  next_step: string | null;
+  next_steps: ErgebnisKarteAnsicht["next_steps"];
 }
-
-interface MaskierterSchritt { type: string; text: string; at: unknown }
 
 export function callOutcomeView(call: AnrufAnsicht): { status: ReturnType<typeof mapStatus>; failure_reason: ReturnType<typeof failureReasonBase> } {
   return { status: mapStatus(call), failure_reason: failureReasonBase(call.failureReason) };
@@ -66,14 +64,6 @@ export function pickTranscript(callId: string, call: AnrufAnsicht): ReturnType<t
   };
 }
 
-export function maskedNextSteps(result: Ergebnis): MaskierterSchritt[] {
-  return (result?.nextSteps ?? []).map((step) => ({
-    type: step.type,
-    text: maskRestrictedText(step.text),
-    at: step.at,
-  }));
-}
-
 export function maskedTranscript(lines: { role?: string; text: string }[]): { role: string; text: string }[] {
   return lines.map((line) => ({
     role: line.role === "agent" ? "agent" : "counterparty",
@@ -87,7 +77,7 @@ export function maskResultCardFields(card: ErgebnisKarteAnsicht): MaskierteKarte
     commitments: card.commitments.map(maskRestrictedText),
     counterparty_commitments: card.counterparty_commitments.map(maskRestrictedText),
     open_points: card.open_points.map(maskRestrictedText),
-    next_step: maskedOrNull(card.next_step),
+    next_steps: card.next_steps.map(({ who, what, until }) => ({ who, what: maskRestrictedText(what), until })),
   };
 }
 

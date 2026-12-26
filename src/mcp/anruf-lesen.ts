@@ -18,7 +18,7 @@ import {
 } from "./beschreibungen.ts";
 import { TOOL_ANNOTATIONS } from "./metadaten.ts";
 import { MS_PER_SECOND } from "../utils/timer.ts";
-import { mapStatus, callOutcomeView, pickTranscript, maskedNextSteps, maskedTranscript, stimmenMeta } from "./anruf-ergebnis.ts";
+import { mapStatus, callOutcomeView, pickTranscript, maskedTranscript, stimmenMeta } from "./anruf-ergebnis.ts";
 import { jetztDatum } from "../utils/zeitquelle.ts";
 import type { Texterzeugung } from "../anrufe/eingang.ts";
 import { anzeigeSpracheMeta } from "./widget-beschriftungen.ts";
@@ -125,7 +125,6 @@ async function callResultReply(texte: Texterzeugung, { call_id: callId, language
     ...pickTranscript(callId, callRecord),
     failure_reason: callOutcomeView(callRecord).failure_reason,
     ...callSubjectView(callRecord),
-    next_steps: maskedNextSteps(callRecord.result),
   };
   const text = JSON.stringify({
     result_summary: data.result_summary,
@@ -139,7 +138,6 @@ async function callResultReply(texte: Texterzeugung, { call_id: callId, language
     commitments: data.commitments,
     counterparty_commitments: data.counterparty_commitments,
     open_points: data.open_points,
-    next_step: data.next_step,
     next_steps: data.next_steps,
   });
   return {

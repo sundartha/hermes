@@ -123,7 +123,7 @@ function story(call) {
     ...paragraphs.filter(([, text]) => text).map(([className, text]) => node("p", className, text)),
     definitions("kb-punkte", [
       ["konto.zugesagt", ...(call.result?.counterpartyCommitments ?? [])],
-      ["konto.naechster", call.result?.nextStep],
+      ["konto.naechste", ...(call.result?.nextSteps ?? []).map(({ what }) => what)],
     ]),
     ...conversation(call),
   ];
