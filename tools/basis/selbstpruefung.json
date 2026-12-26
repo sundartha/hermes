@@ -190,7 +190,6 @@
     "test/mandant/sperre-zwei-instanzen.test.js",
     "test/nummern/bootstrap-halt.test.js",
     "test/nummern/f1-provisioning-geo.test.js",
-    "test/nummern/number-gate.test.js",
     "test/nummern/nummerntausch-absender.test.js",
     "test/nummern/nummerntausch-gesperrte-wege.test.js",
     "test/nummern/provisioning-enqueue-order.test.js",
