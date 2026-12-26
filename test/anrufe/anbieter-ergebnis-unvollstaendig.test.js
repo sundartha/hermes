@@ -2,11 +2,10 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
 import { KOSTENART, KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
-import { MS_PER_SECOND } from "../../src/utils/timer.ts";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { CONVERSATION_IN_PROGRESS } from "../fixtures/elevenlabs-conversations.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { seedCall, seedState, startTelnyxProvisioningMock } from "../helpers.js";
+import { nowSeconds, seedCall, seedState, startTelnyxProvisioningMock } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
 import { geschriebeneZeilen, protokolliereTranskript } from "./transkript-protokoll.js";
@@ -21,7 +20,7 @@ const BEGRUESSUNG = "Guten Tag, hier spricht ein KI-Assistent im Auftrag von Jon
 const AGENT_ZEILE = { role: "agent", message: BEGRUESSUNG, time_in_call_secs: 3 };
 const ANRUFER_ZEILE = { role: "user", message: "Hallo", time_in_call_secs: 1 };
 const METADATEN = {
-  start_time_unix_secs: Date.parse(ABGEHOBEN) / MS_PER_SECOND,
+  start_time_unix_secs: nowSeconds() - GESPRAECH_S,
   call_duration_secs: GESPRAECH_S,
   cost_fiat: 0.12,
   phone_call: { direction: "inbound", call_id: "sip_unvollstaendig", agent_number: ABSENDER },
