@@ -7,7 +7,9 @@ import { fileURLToPath } from "node:url";
 
 import { laufeMitDateien } from "../../scripts/last/lauf.mjs";
 import { fuehreStagingLastlaufAus, meldeLauf } from "../../scripts/last/staging.mjs";
+import { MCP_ERROR_CODE, MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
+import { baueErsatz } from "./ersatz-attrappe.js";
 
 const K6_ATTRAPPE = fileURLToPath(new URL("./k6-attrappe-kundenweg.mjs", import.meta.url));
 const K6_SCHEITERT = Object.freeze([process.execPath, "--eval", "process.exit(1)", "--"]);
@@ -17,7 +19,6 @@ const MCP_TOKEN = "mcp-zugriff-endstatus-wert";
 const EIGENE_NUMMER = "+493012345678";
 const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
-const RUECKFRAGE_ANTEIL_PROZENT = 10;
 const JETZT_MS = 1_800_000_000_000;
 const STUFE_MS = 1_800_000;
 const EINE_MINUTE_MS = 60_000;
@@ -59,7 +60,8 @@ const beginnVon = (start) => JETZT_MS + start * STUFE_MS;
 
 function baueAbfrage(starts) {
   const endwerteNach = [];
-  const abfrage = async (url) => {
+  const ersatz = baueErsatz();
+  const abfrage = async (url, optionen) => {
     const adresse = new URL(url);
     if (adresse.origin === UMGEBUNG.STAGING_METRIK_URL) {
       const frage = adresse.searchParams.get("query");
@@ -67,7 +69,7 @@ function baueAbfrage(starts) {
       const reisst = starts.length - 1 === RATEN.indexOf(10) && frage.includes("pool");
       return json({ status: "success", data: { result: [{ value: [0, reisst ? "1" : "0"] }] } });
     }
-    if (adresse.origin === ERSATZ) return json({ cpu: 5, rueckfrageAnteil: RUECKFRAGE_ANTEIL_PROZENT, fehlerquote: 0 });
+    if (adresse.origin === ERSATZ) return ersatz.abfrage(url, optionen);
     if (adresse.pathname === "/healthz") return json({ commit: COMMIT });
     if (adresse.pathname === "/auth/login") return new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?state=s` } });
     return new Response("{}", { status: HTTP_OK, headers: { "x-hermes-anrufe": "attrappe" } });
@@ -192,22 +194,29 @@ for (const endstatus of GESCHEITERT) {
   });
 }
 
+const meldetHermes = (code) => ({ startFehlertext: MCP_TEXTS.en.errors[code] });
+
 const UNKLARE_STARTS = [
-  ["ausgehender", AUSGEHEND, "mit 502 beantwortet wird", "gateway"],
-  ["ausgehender", AUSGEHEND, "keine Antwort bekommt", "verbindungWeg"],
-  ["ausgehender", AUSGEHEND, "eine unlesbare Antwort bekommt", "abgeschnitten"],
-  ["eingehender", EINGEHEND, "mit 502 beantwortet wird", "gateway"],
-  ["eingehender", EINGEHEND, "keine Antwort bekommt", "verbindungWeg"],
+  ["ausgehender", AUSGEHEND, "mit 502 beantwortet wird", { startAntwort: "gateway" }],
+  ["ausgehender", AUSGEHEND, "keine Antwort bekommt", { startAntwort: "verbindungWeg" }],
+  ["ausgehender", AUSGEHEND, "eine unlesbare Antwort bekommt", { startAntwort: "abgeschnitten" }],
+  ["ausgehender", AUSGEHEND, "laut Hermes nicht rechtzeitig bestaetigt wurde", meldetHermes(MCP_ERROR_CODE.CALL_START_UNCONFIRMED)],
+  ["ausgehender", AUSGEHEND, "in Hermes an einem Serverfehler scheitert", meldetHermes(MCP_ERROR_CODE.CALL_START_REJECTED)],
+  ["ausgehender", AUSGEHEND, "in Hermes an einer abgerissenen Verbindung scheitert", meldetHermes(MCP_ERROR_CODE.UPSTREAM_UNREACHABLE)],
+  ["ausgehender", AUSGEHEND, "in Hermes eine unvollstaendige Antwort ergibt", meldetHermes(MCP_ERROR_CODE.UPSTREAM_INCOMPLETE)],
+  ["ausgehender", AUSGEHEND, "in Hermes eine ungueltige Antwort ergibt", meldetHermes(MCP_ERROR_CODE.UPSTREAM_INVALID)],
+  ["eingehender", EINGEHEND, "mit 502 beantwortet wird", { startAntwort: "gateway" }],
+  ["eingehender", EINGEHEND, "keine Antwort bekommt", { startAntwort: "verbindungWeg" }],
 ];
 
-for (const [richtung, kunde, name, startAntwort] of UNKLARE_STARTS) {
+for (const [richtung, kunde, name, start] of UNKLARE_STARTS) {
   for (const [folge, stand, anzahl] of [
     ["entstand kein Anruf, zaehlt nichts", NICHT_DA, 0],
     ["entstand doch einer und laeuft noch, zaehlt er", LAEUFT_NOCH, 1],
     ["entstand doch einer und ist beendet, zaehlt nichts", "completed", 0],
   ]) {
     test(`Stresslauf: ein ${richtung} Anruf, dessen Start in der Ueberlast ${name}: ${folge}`, async (t) => {
-      const lauf = await laufe(t, { ueberlast: { [kunde]: { startAntwort, haengt: true } }, danach: { [kunde]: stand } });
+      const lauf = await laufe(t, { ueberlast: { [kunde]: { ...start, haengt: true } }, danach: { [kunde]: stand } });
       pruefeAnrufeOhneEndstatus(lauf, anzahl);
     });
   }

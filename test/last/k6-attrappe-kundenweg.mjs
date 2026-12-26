@@ -224,6 +224,7 @@ function waehle({ to }, kunde) {
   if (fall().ausgelastet) return auslastung();
   if (fall().abgelehnt) return werkzeugFehler("This number cannot be called.");
   const { id } = beginneAnruf("ausgehend", to, kunde);
+  if (fall().startFehlertext) return werkzeugFehler(fall().startFehlertext);
   return STOERUNGEN[fall().startAntwort]?.() ?? werkzeugAntwort({ call_id: id, status: "dialing", deduplicated: false });
 }
 
