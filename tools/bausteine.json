@@ -40,13 +40,12 @@
     },
     {
       "baustein": "basis",
-      "zweck": "Reine technische Hilfen ohne Fachwissen: Zeit, Text, Sperren, Log-Maske. Uhrzeit und Wecker holt der Code nur aus `src/utils/zeitquelle.ts`, getrennt von den Zeiteinheiten in `src/utils/timer.ts`. Zeiteinheiten in Millisekunden (`MS_PER_SECOND`, `MS_PER_MINUTE`, `MS_PER_HOUR`, `MS_PER_DAY`) nur aus `src/utils/timer.ts`, nie als eigene Konstante oder Rohzahl. Monate verschieben und Monatsschlüssel bilden nur über `src/utils/month.ts` (`yearMonthKey`, `monthStart`, `previousMonthStart`, `lastDayOfMonth`, `oneMonthBack`), nie mit `getUTCMonth() ± n`, `setUTCMonth` oder `Date.UTC` mit Monatsrechnung. Anfragen nach außen nur mit `anfrage()` aus `src/utils/anfrage.ts`. Antwort-Statuscodes nur über die Namen `HTTP_…` und `antworteFehler` aus `src/utils/http.ts`, nie als Zahl in `res.status()`. Anbieteraufrufe misst nur `umhuelleAnbieter` aus `src/utils/anbieter-messung.ts`; Anbieter, Vorgänge und Ergebnisse stehen dort in festen Listen, nie ein Wert mit Inhalt oder ID als Label. Innere Rückgaben, die gelingen oder scheitern können, haben den Typ `Ergebnis<T, F>` aus `src/utils/ergebnis.ts` und entstehen nur mit `ok(wert)` und `fehler(grund)`, nie als Objektliteral `{ ok: false, … }`; der Zweig wird mit `ergebnis.ok` verengt.",
+      "zweck": "Reine technische Hilfen ohne Fachwissen: Zeit, Text, Sperren, gemerkte Geheimnisse fürs Log. Uhrzeit und Wecker holt der Code nur aus `src/utils/zeitquelle.ts`, getrennt von den Zeiteinheiten in `src/utils/timer.ts`. Zeiteinheiten in Millisekunden (`MS_PER_SECOND`, `MS_PER_MINUTE`, `MS_PER_HOUR`, `MS_PER_DAY`) nur aus `src/utils/timer.ts`, nie als eigene Konstante oder Rohzahl. Monate verschieben und Monatsschlüssel bilden nur über `src/utils/month.ts` (`yearMonthKey`, `monthStart`, `previousMonthStart`, `lastDayOfMonth`, `oneMonthBack`), nie mit `getUTCMonth() ± n`, `setUTCMonth` oder `Date.UTC` mit Monatsrechnung. Anfragen nach außen nur mit `anfrage()` aus `src/utils/anfrage.ts`. Antwort-Statuscodes nur über die Namen `HTTP_…` und `antworteFehler` aus `src/utils/http.ts`, nie als Zahl in `res.status()`. Anbieteraufrufe misst nur `umhuelleAnbieter` aus `src/utils/anbieter-messung.ts`; Anbieter, Vorgänge und Ergebnisse stehen dort in festen Listen, nie ein Wert mit Inhalt oder ID als Label. Innere Rückgaben, die gelingen oder scheitern können, haben den Typ `Ergebnis<T, F>` aus `src/utils/ergebnis.ts` und entstehen nur mit `ok(wert)` und `fehler(grund)`, nie als Objektliteral `{ ok: false, … }`; der Zweig wird mit `ergebnis.ok` verengt.",
       "quellen": [
         "src/utils/",
         "src/util.ts",
         "src/chain-mutex.ts",
         "src/single-flight.ts",
-        "src/log-maske.ts",
         "src/middleware.ts",
         "src/config-fingerprint.js",
         "src/brand-icon-data.js",
@@ -126,9 +125,9 @@
     },
     {
       "baustein": "sperrdaten",
-      "zweck": "Erkennen und Maskieren eingeschränkter Daten.",
-      "quellen": ["src/restricted-data.ts"],
-      "eingaenge": ["src/restricted-data.ts"],
+      "zweck": "Erkennen und Maskieren eingeschränkter Daten, auch in jeder Logzeile (Log-Maske).",
+      "quellen": ["src/restricted-data.ts", "src/sperrdaten/"],
+      "eingaenge": ["src/sperrdaten/eingang.ts"],
       "nutzt": [],
       "fachlogik": [
         "^src/restricted-data\\.[jt]s$"
@@ -287,11 +286,12 @@
     }
   ],
   "altlast": [
-    { "von": "basis", "nach": "sperrdaten" },
     { "von": "posteingang", "nach": "anrufe" }
   ],
   "testEingaenge": [
     "^src/utils/zeitquelle\\.ts$",
+    "^src/utils/log-geheimnisse\\.ts$",
+    "^src/sperrdaten/eingang\\.ts$",
     "^src/anrufe/eingang\\.ts$",
     "^src/anrufe/routen/[^_/][^/]*\\.[jt]s$",
     "^src/routes/api-inbox\\.[jt]s$",

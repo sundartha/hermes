@@ -1,5 +1,5 @@
 import path from "node:path";
-import { mitLogMaske } from "./log-maske.ts";
+import { mitLogMaske } from "./sperrdaten/eingang.ts";
 import { SCHADEN_FEHLER, meldeSchaden } from "./utils/lokale-gesundheit.ts";
 import { mitAnfrageKennung } from "./utils/anfrage-kennung.ts";
 
