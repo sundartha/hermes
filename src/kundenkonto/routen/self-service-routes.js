@@ -48,6 +48,7 @@ import {
   upcomingCalendar,
 } from "../../store.js";
 import { EINRICHTUNG_RUFNUMMER, isKnownPlanSlug } from "../../begriffe/plans.ts";
+import { kauflaender } from "../../begriffe/rufnummern.ts";
 import { CHECKOUT_RETURN, PORTAL_RETURN, rueckkehrZiel } from "../portal-paths.js";
 import {
   HTTP_BAD_GATEWAY,
@@ -445,7 +446,14 @@ function kasseAusgeben(req, res, { config, session, locale }) {
   res.append("Set-Cookie", cookieAttrs(KAUF_COOKIE, kauf, KAUF_COOKIE_TTL_S));
   const publishableKey = config.billing.stripePublishableKey;
   const email = req.tenant?.email ?? null;
-  res.json({ kasse: session.sessionId, clientSecret: session.clientSecret, publishableKey, email, zustimmung: widerrufZustimmung(locale) });
+  res.json({
+    kasse: session.sessionId,
+    clientSecret: session.clientSecret,
+    publishableKey,
+    email,
+    zustimmung: widerrufZustimmung(locale),
+    nummernlaender: kauflaender(),
+  });
 }
 
 async function emailHindernis({ emailHatKonto }, eingabe) {

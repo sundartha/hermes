@@ -22,6 +22,8 @@ export default {
     "buchen.schonKonto": "Already have an account?",
     "buchen.kurz": kurzsatz("en", ["Booking creates your Hermes account; the ", datenschutz.en, " applies."]),
     "buchen.kurzAngemeldet": kurzsatz("en", ["The ", datenschutz.en, " applies."]),
+    "buchen.nummernland":
+      "Numbers from your own country are available for: {laender}. Your billing address decides. Everyone else gets a US number, and so do you if no number is free in your country right now.",
     "buchen.steuerEnthalten": ", VAT included",
     "buchen.steuerOffen": "; tax may be added depending on your country",
     "buchen.jedenMonat": "Every month",
@@ -183,6 +185,8 @@ export default {
     "buchen.schonKonto": "Schon ein Konto?",
     "buchen.kurz": kurzsatz("de", ["Mit der Buchung legst du dein Hermes-Konto an; es gilt die ", datenschutz.de, "."]),
     "buchen.kurzAngemeldet": kurzsatz("de", ["Es gilt die ", datenschutz.de, "."]),
+    "buchen.nummernland":
+      "Eine Nummer aus dem eigenen Land gibt es für: {laender}. Es zählt deine Rechnungsadresse. Alle anderen bekommen eine US-Nummer, ebenso, wenn im eigenen Land gerade keine Nummer frei ist.",
     "buchen.steuerEnthalten": ", inklusive Mehrwertsteuer",
     "buchen.steuerOffen": "; je nach Land kann Steuer dazukommen",
     "buchen.jedenMonat": "Jeden Monat",

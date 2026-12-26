@@ -5,6 +5,7 @@ import {
   CLIENT_SECRET,
   DESKTOP,
   HTTP,
+  OTHERS_GET_US_NUMBER,
   PHONE,
   PUBLISHABLE_KEY,
   SHOWN,
@@ -78,20 +79,22 @@ describe("/neu/app/bezahlen: Bestellung mit Tarif und Beträgen", { skip: SKIP }
     });
   });
 
-  test("Englischer Browser auf dem Handy (320 px): Bestellung auf Englisch, nichts ragt über den Rand", async () => {
+  test("Englischer Browser auf dem Handy (320 px): Bestellung auf Englisch mit dem Hinweis zum Land der Nummer, nichts ragt über den Rand", async () => {
     await visit({ search: "?tarif=starter", size: PHONE, browserLanguage: "en-US", session: sessionOf(STARTER_EN) }, async ({ tab, orders }) => {
       const seen = await shownOrder(tab);
       assertAmounts(seen, STARTER_EN, "en");
       assert.equal(seen.lang, "en");
       assert.equal(orders[0].body.sprache, "en", "Der Server legt die Sitzung auf Englisch an");
+      assert.match(seen.text, OTHERS_GET_US_NUMBER.en, "Der Hinweis zum Land der Nummer fehlt");
       assert.ok(seen.overflow <= 0, `waagrechter Überlauf von ${seen.overflow} px`);
     });
   });
 
-  test("Deutsch auf dem Handy (320 px): nichts ragt über den Rand", async () => {
+  test("Deutsch auf dem Handy (320 px): Der Hinweis zum Land der Nummer steht da, und nichts ragt über den Rand", async () => {
     await visit({ size: PHONE, session: sessionOf(PRO) }, async ({ tab }) => {
       const seen = await shownOrder(tab);
       assert.equal(seen.lang, "de");
+      assert.match(seen.text, OTHERS_GET_US_NUMBER.de, "Der Hinweis zum Land der Nummer fehlt");
       assert.ok(seen.overflow <= 0, `waagrechter Überlauf von ${seen.overflow} px`);
     });
   });
