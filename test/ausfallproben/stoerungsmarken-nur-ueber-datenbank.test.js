@@ -3,7 +3,7 @@ import { afterEach, test } from "node:test";
 
 import { speicherBereiche } from "../../src/store.js";
 import { makeCallFinish } from "../../src/anrufe/eingang.ts";
-import { makePgStore, makePgStoreMitSperre, makePgTestStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { legeAnrufeAn, makePgStore, makePgStoreMitSperre, makePgTestStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 import { ohneZuWarten } from "../gemeinsam/speicher-mit-haltestellen.js";
 import { markeSaeen, markenLesen } from "../gemeinsam/ausfall-speicher.js";
 
@@ -35,7 +35,7 @@ const OFFENE_MARKE = Object.freeze({
 const AUSFALL_FUNKTIONEN_MIT_EINGABE = Object.freeze({
   sendeplatzReserviert: [{ bucket: BUCKET, nowMs: 1 }],
   sendeplatzReservieren: [{ bucket: BUCKET, nowMs: 1, frei: () => true }],
-  urteilClaimen: [{ bucket: BUCKET, nowMs: 1, beurteile: () => ({ alarm: true }), istAlarm: () => true }],
+  urteilClaimen: [{ bucket: BUCKET, nowMs: 1, windowMs: 1, beurteile: () => ({ alarm: true }), istAlarm: () => true }],
   alarmVersendet: [{ code: BUCKET, nowMs: 1, channels: [] }],
   notizClaimen: [{ code: BUCKET, nowMs: 1 }],
   markerSchliessen: [{ code: BUCKET, nowMs: 1 }],
@@ -43,7 +43,7 @@ const AUSFALL_FUNKTIONEN_MIT_EINGABE = Object.freeze({
   selbsttestClaimen: [{ bucket: BUCKET, nowMs: 1, faellig: () => true }],
   offeneMarkerSchliessen: [{ istZuSchliessen: () => true, nowMs: 1 }],
   offenerMarker: [{ code: BUCKET }],
-  offeneAusfallZustand: [],
+  anrufeImFenster: [{ nowMs: 1, windowMs: 1 }],
   offeneMarkerListe: [],
   beanspruchMarker: [{ code: BUCKET, nowMs: 1, istFaellig: () => true }],
 });
@@ -98,10 +98,9 @@ function anrufBeenden({ store, call, mailer, messaging }) {
   return finish.finishCall(call);
 }
 
-function mitAnrufen(speicher, calls, ersetzt = {}) {
+function mitErsetzten(speicher, ersetzt) {
   return new Proxy(speicher, {
     get: (ziel, name) => {
-      if (name === "exportTenantDataGelesen") return async () => ({ calls });
       if (Object.hasOwn(ersetzt, name)) return ersetzt[name];
       return Reflect.get(ziel, name);
     },
@@ -144,9 +143,10 @@ async function zweiInstanzenAnEinerDatenbank() {
 test("Störungsmeldung: ohne Datenbank-Weg für die Störungsmarken geht keine Nachricht raus, und der Melder schreibt eine Fehlerzeile", async (t) => {
   const { db } = await makePgTestStore();
   await markeSaeen(db, OFFENE_MARKE);
-  const store = await neuGeoeffnet(db);
   const calls = ausfallAnrufe();
-  const ohneSql = mitAnrufen(store, calls, { ausfallSql: undefined });
+  await legeAnrufeAn(db, calls);
+  const store = await neuGeoeffnet(db);
+  const ohneSql = mitErsetzten(store, { ausfallSql: undefined });
   const { gesendet, mailer, messaging } = versandZaehlen();
   const fehler = fehlerzeilen(t);
 
@@ -160,7 +160,7 @@ test("Störungsmeldung: ohne Datenbank-Weg für die Störungsmarken geht keine N
 
 test("Störungsmarken: ohne Datenbank-Weg lehnt jede Ausfall-Funktion ab, statt aus einer Kopie zu lesen oder zu schreiben", async () => {
   const { store } = await makePgTestStore();
-  const ausfall = speicherBereiche(mitAnrufen(store, [], { ausfallSql: undefined })).ausfall;
+  const ausfall = speicherBereiche(mitErsetzten(store, { ausfallSql: undefined })).ausfall;
   for (const [name, eingabe] of Object.entries(AUSFALL_FUNKTIONEN_MIT_EINGABE)) {
     await assert.rejects(Promise.resolve().then(() => ausfall[name](...eingabe)), Error, `${name} lief ohne ausfallSql durch`);
   }
@@ -170,12 +170,13 @@ test("Störungsmeldung: melden zwei Instanzen dieselbe Störung gleichzeitig, ge
   const { a, b, db } = await zweiInstanzenAnEinerDatenbank();
   await markeSaeen(db, OFFENE_MARKE);
   const calls = ausfallAnrufe();
+  await legeAnrufeAn(db, calls);
   const { gesendet, mailer, messaging } = versandZaehlen();
   fehlerzeilen(t);
 
   await Promise.all(
     [a, b].map((instanz) =>
-      anrufBeenden({ store: mitAnrufen(instanz, calls), call: calls[2], mailer, messaging }),
+      anrufBeenden({ store: instanz, call: calls[2], mailer, messaging }),
     ),
   );
 
@@ -205,7 +206,7 @@ test("Störungsmarken: hängt ein Schreiben in der Schreibreihe, werden Marken t
   await speicher.init();
   const call = speicher.createCall({ direction: "outbound", from: "+49", to: "+4915112345678", tenantId: "t_user_01ABC" });
   const haengend = speicher.persistCall(call.id).catch(() => {});
-  const ausfall = speicherBereiche(mitAnrufen(speicher, [])).ausfall;
+  const ausfall = speicherBereiche(speicher).ausfall;
   try {
     assert.equal(await trotzHaengendemSchreiben(ausfall.sendeplatzReservieren({ bucket: BUCKET, nowMs: 1000, frei: () => true }), "sendeplatzReservieren"), true);
     await trotzHaengendemSchreiben(ausfall.alarmVersendet({ code: BUCKET, nowMs: 2000, channels: ["better-stack"] }), "alarmVersendet");
@@ -222,11 +223,12 @@ test("Störungsmarken: hängt ein Schreiben in der Schreibreihe, werden Marken t
 test("Störungsmarken: die Ausfall-Wege kommen ohne Kopie, Sperre und save() des Speichers aus", async () => {
   const { store, db } = await makePgTestStore();
   await markeSaeen(db, OFFENE_MARKE);
+  await legeAnrufeAn(db, ausfallAnrufe());
   const verboten = (name) => () => {
     throw new Error(`Ausfall-Weg benutzt ${name}()`);
   };
   const ausfall = speicherBereiche(
-    mitAnrufen(store, ausfallAnrufe(), Object.fromEntries(KOPIE_UND_SPERRE.map((name) => [name, verboten(name)]))),
+    mitErsetzten(store, Object.fromEntries(KOPIE_UND_SPERRE.map((name) => [name, verboten(name)]))),
   ).ausfall;
   for (const [name, eingabe] of Object.entries(AUSFALL_FUNKTIONEN_MIT_EINGABE)) {
     await assert.doesNotReject(Promise.resolve().then(() => ausfall[name](...eingabe)), `${name} braucht die Kopie`);
