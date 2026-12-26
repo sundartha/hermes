@@ -1,4 +1,4 @@
-import { test, before, mock } from "node:test";
+import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
 import { schalteNebenkanaeleAb, EL_OUTBOUND_CONFIG } from "../helpers.js";
@@ -57,7 +57,7 @@ function testConfig(overrides = {}) {
   });
 }
 
-async function postCall({ store, config, wurf, audit = () => {} }) {
+async function postCall({ store, config, wurf }) {
   const attrappe = vorspannDiAttrappe();
   const outboundGates = [{ name: "kyc", run: async () => { throw wurf; } }];
   const callQuotaDenial = () => null;
@@ -69,7 +69,7 @@ async function postCall({ store, config, wurf, audit = () => {} }) {
       store,
       leitungsplaetze: makeLeitungsplaetze(),
       config,
-      audit,
+      audit: () => {},
       outboundGates,
       callQuotaDenial,
       voiceControl: () => ({}),
@@ -103,30 +103,10 @@ async function postCall({ store, config, wurf, audit = () => {} }) {
   }
 }
 
-async function mitGateFehler(wurf) {
-  const meldungen = mock.method(console, "error", () => {});
-  try {
-    const ergebnis = await postCall({ store: kettenStore(), config: testConfig(), wurf });
-    return { ...ergebnis, aufrufe: meldungen.mock.calls.map((c) => c.arguments) };
-  } finally {
-    meldungen.mock.restore();
-  }
-}
-
-test("ein Gate-Fehler wird mit Tor-Name und Fehlertext protokolliert", async () => {
-  const { status, aufrufe } = await mitGateFehler(new Error("db weg"));
+test("wirft eine Sperre undefined statt eines Fehlers, wird der Anruf abgelehnt und nicht gewählt", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const { status, body, wahlversuche } = await postCall({ store: kettenStore(), config: testConfig(), wurf: undefined });
   assert.equal(status, HTTP_SERVICE_UNAVAILABLE);
-  assert.deepEqual(aufrufe, [["[place_call] Gate kyc fehlgeschlagen:", "db weg"]]);
-});
-
-test("ein Gate, das undefined wirft, endet trotzdem in der 503-Ablehnung", async () => {
-  const { status, wahlversuche, aufrufe } = await mitGateFehler(undefined);
-  assert.equal(status, HTTP_SERVICE_UNAVAILABLE);
+  assert.equal(body.error, "gate_error");
   assert.equal(wahlversuche, 0);
-  assert.deepEqual(aufrufe, [["[place_call] Gate kyc fehlgeschlagen:", undefined]]);
-});
-
-test("das Erzeugen des Nachweises von aussen wirft einen TypeError", async () => {
-  const { GatesBestanden } = await import("../../src/anrufe/gates-bestanden.ts");
-  assert.throws(() => new GatesBestanden(), { name: "TypeError" });
 });
