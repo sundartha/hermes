@@ -282,7 +282,6 @@ export const {
   recordElCallControlId,
   bindInboundElConversation,
   markInboundElFallback,
-  markInboundElNachlaufStarted,
   recordCallCostEvidence,
   callCostEvidence,
   recordActualSender,

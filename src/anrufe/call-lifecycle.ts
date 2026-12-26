@@ -13,7 +13,6 @@ import type { Endespeicher } from "./anruf-abschluss.ts";
 import { auflegenNachEnde, elevenLabsHangUpAction, vermerkeFehlergrund } from "./call-termination.ts";
 import type { Anspruchsspeicher } from "./ende-anspruch.ts";
 import type { AbrechnungsSchritt, EndeSchritt } from "./call-termination.ts";
-import { carrierEndMsOf } from "../begriffe/anrufdauer.ts";
 import { inDatenbankBeendet } from "./reattach.ts";
 import { MS_PER_MINUTE } from "../utils/timer.ts";
 import { VERSAEUMTE_FRIST, zaehleFristVersaeumt } from "../utils/betriebsmessung.ts";
@@ -42,7 +41,6 @@ const LESE_FEHLER = "[max-duration] Anruf nicht lesbar:";
 const FRIST_FEHLER = "[fristen] Hoechstdauer-Frist schreiben fehlgeschlagen:";
 
 
-const carrierEndMs: (call: Call, nowMs: number) => number = carrierEndMsOf;
 
 interface Call {
   id: string;
@@ -106,7 +104,7 @@ interface CallLifecycleDeps {
   billThunk: (finishCall: unknown, store: Store, callId: string) => AbrechnungsSchritt;
   endActiveCall: ((callId: string) => Promise<unknown>) | null | undefined;
   reattachActiveCallCore: (callId: string, options: Record<string, unknown>) => Promise<ReattachResult>;
-  cappedEndedAtMs: (call: Call, carrierEndMs: number, capS: number) => number;
+  cappedEndedAtMs: (call: Call, endeMs: number, capS: number) => number;
   classifyCallTime: (call: Call, nowMs: number, capS: number) => { remaining: number; expired: boolean };
 }
 
@@ -227,7 +225,7 @@ export function makeCallLifecycle({
         return;
       }
       const endedAtIso = new Date(
-        cappedEndedAtMs(call, carrierEndMs(call, jetztMs()), ELEVENLABS_HOECHSTDAUER_S),
+        cappedEndedAtMs(call, jetztMs(), ELEVENLABS_HOECHSTDAUER_S),
       ).toISOString();
       await beendeAnruf(
         { id: callId },

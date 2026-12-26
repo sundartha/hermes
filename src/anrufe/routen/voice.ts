@@ -47,7 +47,7 @@ import { fehlerText } from "../../utils/fehler-text.ts";
 import { ANBIETER, speicherBereiche } from "../../store.js";
 import type { EingehendAnfrage } from "../../begriffe/speicher.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../begriffe/mandant.ts";
-import { cappedEndedAtMs, carrierEndMsOf, endeZwischenBeginnUndJetzt } from "../../begriffe/anrufdauer.ts";
+import { cappedEndedAtMs, endeZwischenBeginnUndJetzt } from "../../begriffe/anrufdauer.ts";
 import { KUNDENZUSTAND } from "../../begriffe/abrechnung.ts";
 import { abgehobenAtVon, liesRestminuten as liesRestminutenAusSpeicher } from "../../billing/eingang.ts";
 import type { MinutenJeTarif } from "../../config.ts";
@@ -860,7 +860,7 @@ function endeAusStatus({ status = "completed", diagnostics }: Pick<GemeldetesEnd
 
 type GemeldetesEnde = Pick<Leitungsende, "status"> & { endeUm: string | undefined; diagnostics?: Diagnose; meldeErledigt?: MeldeErledigt };
 
-const leitungsendeIso = (call: Anruf, endeUm: string): string => new Date(cappedEndedAtMs(call, carrierEndMsOf(call, Date.parse(endeUm)), ELEVENLABS_HOECHSTDAUER_S)).toISOString();
+const leitungsendeIso = (call: Anruf, endeUm: string): string => new Date(cappedEndedAtMs(call, Date.parse(endeUm), ELEVENLABS_HOECHSTDAUER_S)).toISOString();
 
 async function beendeNachLeitungsende(call: Anruf, { endeUm, meldeErledigt, ...gemeldet }: GemeldetesEnde, deps: VoiceDeps): Promise<void> {
   const gebunden = bridgeStateOf(call) === BRIDGE_STATE.GEBUNDEN;

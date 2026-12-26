@@ -26,7 +26,7 @@ const TRANSKRIPT_GESCHLOSSEN_SQL = `UPDATE call SET menu_only = COALESCE(menu_on
 
 const TRANSKRIPT_STAND_SQL = `SELECT transcript_closed_at IS NOT NULL AS closed FROM call WHERE tenant_id = $1 AND id = $2`;
 
-const ZUSAMMENFASSUNG_SQL = `UPDATE call SET summary = $3, objective_achieved = $4, result = $5::jsonb,
+const ZUSAMMENFASSUNG_SQL = `UPDATE call SET summary = $3, objective_achieved = $4, result = $5::jsonb, inbox_entry_at = COALESCE(inbox_entry_at, $6),
   auswertung = CASE WHEN auswertung = '${AUSWERTUNG.OFFEN}' THEN '${AUSWERTUNG.FERTIG}' ELSE auswertung END
   WHERE tenant_id = $1 AND id = $2 AND transcript_closed_at IS NULL RETURNING auswertung`;
 const ERGEBNIS_BEANSPRUCHEN_SQL = `UPDATE anruf_frist f SET faellig_um = $3::timestamptz, lease_bis = NULL, versuche = 0 FROM call c
@@ -240,17 +240,10 @@ const TRANSKRIPT_ZEILEN = `EXISTS (SELECT 1 FROM transcript_segment s WHERE s.ca
 const TRANSKRIPT_FAELLIG_SQL = `SELECT id FROM call WHERE tenant_id = $1 AND ${TRANSKRIPT_ZEILEN}
   AND (transcript_closed_at IS NOT NULL OR transcript_delete_by <= $2::timestamptz) ORDER BY id`;
 const VERSUCHE_JE_ANRUF = 3;
-const ENDE_NACH_ZWEI_MINUTEN = `anruf_frist_lesbar(ended_at, '-infinity') + interval '2 minutes'`;
 const VERSUCH_ABSTAND = `CASE WHEN summary_attempts >= 2 THEN interval '30 minutes' ELSE interval '5 minutes' END`;
 const VERSUCH_FREI_AB = `COALESCE(summary_attempt_at + ${VERSUCH_ABSTAND}, '-infinity'::timestamptz)`;
-const NAECHSTES_TRANSKRIPT_SQL = `SELECT min(CASE WHEN transcript_closed_at IS NOT NULL THEN '-infinity'::timestamptz
-    WHEN auswertung IS NOT NULL OR summary_attempts >= ${VERSUCHE_JE_ANRUF} THEN transcript_delete_by
-    ELSE LEAST(transcript_delete_by, GREATEST(${ENDE_NACH_ZWEI_MINUTEN}, ${VERSUCH_FREI_AB})) END) AS ab
+const NAECHSTES_TRANSKRIPT_SQL = `SELECT min(CASE WHEN transcript_closed_at IS NOT NULL THEN '-infinity'::timestamptz ELSE transcript_delete_by END) AS ab
   FROM call WHERE ${TRANSKRIPT_ZEILEN} AND (transcript_closed_at IS NOT NULL OR transcript_delete_by IS NOT NULL)`;
-const NACHHOLEN_JE_MANDANT = 20;
-const TRANSKRIPT_NACHHOLEN_SQL = `SELECT id FROM call WHERE tenant_id = $1 AND ${TRANSKRIPT_ZEILEN} AND transcript_closed_at IS NULL
-  AND auswertung IS NULL AND status <> 'active' AND transcript_delete_by > $2::timestamptz AND summary_attempts < ${VERSUCHE_JE_ANRUF}
-  AND ${ENDE_NACH_ZWEI_MINUTEN} <= $2::timestamptz AND ${VERSUCH_FREI_AB} <= $2::timestamptz ORDER BY id LIMIT ${NACHHOLEN_JE_MANDANT}`;
 const VERSUCH_BELEGEN_SQL = `WITH belegt AS (UPDATE call SET summary_attempt_at = $3::timestamptz, summary_attempts = summary_attempts + 1
   WHERE tenant_id = $1 AND id = $2 AND transcript_closed_at IS NULL AND summary_attempts < ${VERSUCHE_JE_ANRUF}
   AND ${VERSUCH_FREI_AB} <= $3::timestamptz RETURNING id, summary_attempts, auswertung),
@@ -281,7 +274,7 @@ async function transkriptLoeschenEinzeln(client, tenantId, id) {
 
 async function transkripteAufraeumenJeMandant(runner) {
   const jetzt = new Date(jetztMs()).toISOString();
-  const summe = { geloescht: 0, ueberfaellig: 0, nachzuholen: [] };
+  const summe = { geloescht: 0, ueberfaellig: 0 };
   await jeMandantMitArbeit(runner, {
     art: "transkript",
     bis: jetzt,
@@ -297,8 +290,6 @@ async function transkripteAufraeumenJeMandant(runner) {
         if (await transkriptLoeschenEinzeln(client, tenantId, id)) summe.geloescht += 1;
         else summe.ueberfaellig += 1;
       }
-      const { rows: nachholbar } = await client.query(TRANSKRIPT_NACHHOLEN_SQL, [tenantId, jetzt]);
-      for (const { id } of nachholbar) summe.nachzuholen.push(id);
     },
   });
   if (summe.geloescht > 0) console.log(`[transkript] geschlossen: ${summe.geloescht} Anrufe`);
@@ -336,13 +327,13 @@ const SCHON_ABGESCHLOSSEN = new Error("Transkript schon geschlossen");
 function ergebnisSchritte({ schreibeMitVerbindung, anhaengen }) {
   const amAnruf = ({ id, tenantId }, arbeit) => schreibeMitVerbindung(id, (client) => imMandantenArbeit(client, { tenantId }, () => arbeit(client)));
   return {
-    zusammenfassungAbschliessen: (callId, { summary, objectiveAchieved, result, actionItems }) =>
+    zusammenfassungAbschliessen: (callId, { summary, objectiveAchieved, result, actionItems, imPosteingang }) =>
       schreibeMitVerbindung(callId, async (client) => {
         const call = await anhaengen(callId, client);
         if (!call) return false;
         return imMandantenArbeit(client, { tenantId: call.tenantId }, async () => {
           for (const text of actionItems) await aktionspunktEinfuegen(client, { callId, tenantId: call.tenantId }, neuerAktionspunkt(callId, { text, type: "todo" }));
-          const { rows } = await client.query(ZUSAMMENFASSUNG_SQL, [call.tenantId, callId, summary, objectiveAchieved, result]);
+          const { rows } = await client.query(ZUSAMMENFASSUNG_SQL, [call.tenantId, callId, summary, objectiveAchieved, result, imPosteingang ? jetztDatum().toISOString() : null]);
           if (rows.length === 0) throw SCHON_ABGESCHLOSSEN;
           if (rows[0].auswertung) await client.query(ERGEBNIS_FRIST_LOESCHEN_SQL, [call.tenantId, callId]);
           await transkriptSchliessenIn(client, call);

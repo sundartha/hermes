@@ -15,7 +15,7 @@ import {
   afterGreeting,
   entferneKlammern,
 } from "../i18n/eingang.ts";
-import { callLimitMs, cappedEndedAtMs, carrierEndMsOf, classifyCallTime } from "../begriffe/anrufdauer.ts";
+import { callLimitMs, cappedEndedAtMs, classifyCallTime } from "../begriffe/anrufdauer.ts";
 import { FROM_SOURCE, openingLineHash } from "../begriffe/ausgehender-anruf.ts";
 import { istKlingelRueckfrage } from "../begriffe/rueckfrage.ts";
 import { ELEVENLABS_HOECHSTDAUER_S } from "../begriffe/anrufe.ts";
@@ -529,8 +529,8 @@ export function anrufSprechtextHatKlammer({ ownerName, firstName, language }) {
   }
 }
 
-function carrierEndeIso(call, nowMs) {
-  return new Date(cappedEndedAtMs(call, carrierEndMsOf(call, nowMs), ELEVENLABS_HOECHSTDAUER_S)).toISOString();
+function gekapptesEndeIso(call, nowMs) {
+  return new Date(cappedEndedAtMs(call, nowMs, ELEVENLABS_HOECHSTDAUER_S)).toISOString();
 }
 
 const TRAEGER_ANKER_BLEIBT = keepAnchor(null);
@@ -546,12 +546,7 @@ async function fehlerserieBeendet({ store, call, permanent }) {
 
 export function endeZeitpunktFuer({ store, callId, politik, nowMs }) {
   if (politik.endeAnker !== ENDE_ANKER.CARRIER_ENDE) return undefined;
-  return async () => carrierEndeIso(await store.leseCall(callId), nowMs);
-}
-
-function endeOhneErgebnisIso({ call, nowMs, politik }) {
-  if (politik.endeAnker === ENDE_ANKER.CARRIER_ENDE) return carrierEndeIso(call, nowMs);
-  return new Date(cappedEndedAtMs(call, nowMs, ELEVENLABS_HOECHSTDAUER_S)).toISOString();
+  return async () => gekapptesEndeIso(await store.leseCall(callId), nowMs);
 }
 
 async function finishWithoutProviderResult({
@@ -569,7 +564,7 @@ async function finishWithoutProviderResult({
   const call = await store.leseCall(callId);
   if (!call) return;
   const politik = nachlaufPolitikFuer(call);
-  const endedAtIso = endeOhneErgebnisIso({ call, nowMs, politik });
+  const endedAtIso = gekapptesEndeIso(call, nowMs);
   const ueberTraeger = politik.beendeVersuch === BEENDE_VERSUCH.TRAEGER;
   const beenden = ueberTraeger ? endCarrierCall : endActiveCall;
   await beendeAnruf(
