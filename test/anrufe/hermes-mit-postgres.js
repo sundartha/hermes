@@ -48,7 +48,7 @@ let instanzZaehler = 0;
 const mitPinnung = (env, mandantGepinnt = true) =>
   mandantGepinnt ? env : { ELEVENLABS_INBOUND_TENANT_IDS: "", ...env };
 
-const AENDERUNG_KANAL = "hermes_test_aenderung";
+export const AENDERUNG_KANAL = "hermes_test_aenderung";
 const AENDERUNG_TRIGGER_SQL = `CREATE OR REPLACE FUNCTION ${AENDERUNG_KANAL}() RETURNS trigger LANGUAGE plpgsql AS $f$
   BEGIN PERFORM pg_notify('${AENDERUNG_KANAL}', TG_TABLE_NAME); RETURN NULL; END $f$;
 DO $d$ DECLARE tabelle text; BEGIN

@@ -46,7 +46,8 @@ export async function stelleErsatzEin({ abfrage, ersatz, zugang, werte }) {
 }
 
 export function baueKonfiguration({ basis, werte, art, ersatz }) {
-  return { art, kundenweg: true, ziele: [basis], ersatz, ersatzZugang: werte.ersatzZugang, ...anrufProfil(art) };
+  const { wartezeiten } = ERSATZ_WERTE_LASTLAUF;
+  return { art, kundenweg: true, ziele: [basis], ersatz, ersatzZugang: werte.ersatzZugang, wartezeiten, ...anrufProfil(art) };
 }
 
 async function waehleBestandskunden({ oeffneDatenbank, adresse, jetztMs }) {

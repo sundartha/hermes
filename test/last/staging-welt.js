@@ -11,7 +11,7 @@ import { COMMIT, ERSATZ, messwertAntwort, METRIK_ADRESSE, RENDER_LOKAL, UMGEBUNG
 const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
 export const ARTEN = Object.freeze(["kurz", "last", "spitze", "dauer", "stress", "ausfall", "grenzen"]);
-export const VOM_LETZTEN_LAUF = Object.freeze({ fehlerquote: 2, rueckfrageAnteil: 0, gespraechMs: 2000 });
+export const VOM_LETZTEN_LAUF = Object.freeze({ fehlerquote: 2, rueckfrageAnteil: 0, gespraechMs: 2000, wartezeiten: "aus" });
 export const K6_GESTARTET = new Error("k6 gestartet");
 const UHR = { jetzt: () => 0, warten: () => new Promise((weiter) => setImmediate(weiter)) };
 
@@ -79,13 +79,13 @@ export function maengel(meldung) {
 
 export const gruende = (meldung) => maengel(meldung).map(({ grund }) => grund);
 
-export async function echterErsatzNachLetztemLauf(t) {
+export async function echterErsatzNachLetztemLauf(t, abweichend = {}) {
   const server = await starteErsatz(t);
-  const antwort = await server.hole(SETZEN_PFAD, { method: "POST", headers: ZUGANGS_KOPF, body: JSON.stringify(VOM_LETZTEN_LAUF) });
+  const antwort = await server.hole(SETZEN_PFAD, { method: "POST", headers: ZUGANGS_KOPF, body: JSON.stringify({ ...VOM_LETZTEN_LAUF, ...abweichend }) });
   assert.equal(antwort.status, HTTP_OK);
   const werte = async () => {
-    const { fehlerquote, rueckfrageAnteil, gespraechMs } = await server.status();
-    return { fehlerquote, rueckfrageAnteil, gespraechMs };
+    const { fehlerquote, rueckfrageAnteil, gespraechMs, wartezeiten } = await server.status();
+    return { fehlerquote, rueckfrageAnteil, gespraechMs, wartezeiten };
   };
   return { werte, abfrage: (adresse, optionen) => server.hole(new URL(adresse).pathname, optionen) };
 }

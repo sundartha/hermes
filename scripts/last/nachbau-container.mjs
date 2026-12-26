@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { open } from "node:fs/promises";
 import { env } from "node:process";
 import { setTimeout as warte } from "node:timers/promises";
 
@@ -13,10 +14,10 @@ const KENNZEICHEN = "hermes-nachbau";
 const STAND_ORDNER = "/stand";
 export const WEB_ORDNER = "/nachbau-web";
 
-function docker(argumente, { signal } = {}) {
+function docker(argumente, { signal, eingabe = "ignore" } = {}) {
   const umgebung = Object.fromEntries(Object.entries(env).filter(([name]) => FUER_DEN_DOCKER_CLIENT.test(name)));
   return new Promise((fertig, fehler) => {
-    const kind = spawn("docker", argumente, { env: umgebung, signal, ...UNBERUEHRT_VON_STRG_C, stdio: ["ignore", "pipe", "pipe"] });
+    const kind = spawn("docker", argumente, { env: umgebung, signal, ...UNBERUEHRT_VON_STRG_C, stdio: [eingabe, "pipe", "pipe"] });
     const ausgabe = { stdout: "", stderr: "" };
     let grund;
     for (const strom of Object.keys(ausgabe)) {
@@ -64,8 +65,8 @@ async function holeImage(image, signal) {
   }
 }
 
-function groesse(speicher) {
-  return ["--cpus", CPU, "--memory", speicher, "--memory-swap", speicher];
+function groesse(speicher, ohneCpuGrenze) {
+  return [...(ohneCpuGrenze ? [] : ["--cpus", CPU]), "--memory", speicher, "--memory-swap", speicher];
 }
 
 function umgebungsArgumente(umgebung) {
@@ -87,28 +88,39 @@ export function containerNamen(kennung) {
   return { hermes: `${KENNZEICHEN}-${kennung}-hermes`, postgres: `${KENNZEICHEN}-${kennung}-postgres` };
 }
 
-export function startePostgres({ kennung, port, signal }) {
+export function startePostgres({ kennung, port, ohneCpuGrenze, signal }) {
   return starteContainer({
     name: containerNamen(kennung).postgres,
     kennung,
     image: POSTGRES_IMAGE,
-    optionen: [...groesse("1g"), "--shm-size", "256m"],
+    optionen: [...groesse("1g", ohneCpuGrenze), "--shm-size", "256m"],
     umgebung: { PGPORT: port, POSTGRES_HOST_AUTH_METHOD: "trust" },
     befehl: ["-c", "listen_addresses=127.0.0.1", "-c", "shared_preload_libraries=pg_stat_statements"],
     signal,
   });
 }
 
-export function starteHermes({ kennung, verzeichnis, nodeVersion, webQuelle, umgebung, signal }) {
+export function starteHermes({ kennung, verzeichnis, nodeVersion, webQuelle, umgebung, ohneCpuGrenze, signal }) {
   return starteContainer({
     name: containerNamen(kennung).hermes,
     kennung,
     image: `node:${nodeVersion}-bookworm-slim`,
-    optionen: [...groesse("512m"), ...nurLesend(verzeichnis, STAND_ORDNER), ...nurLesend(webQuelle, WEB_ORDNER), "--workdir", STAND_ORDNER],
+    optionen: [...groesse("512m", ohneCpuGrenze), ...nurLesend(verzeichnis, STAND_ORDNER), ...nurLesend(webQuelle, WEB_ORDNER), "--workdir", STAND_ORDNER],
     umgebung,
     befehl: ["npm", "run", "start"],
     signal,
   });
+}
+
+export async function spieleAbbildEin({ container, datenbank, abbild, signal }) {
+  const ziel = ["--username", "postgres", "--dbname", datenbank];
+  const datei = await open(abbild);
+  try {
+    await docker(["exec", "--interactive", container, "pg_restore", ...ziel, "--no-owner", `--role=${datenbank}`, "--exit-on-error"], { signal, eingabe: datei.fd });
+  } finally {
+    await datei.close();
+  }
+  await docker(["exec", container, "psql", ...ziel, "--command", "VACUUM ANALYZE"], { signal });
 }
 
 export async function containerProzess(container) {

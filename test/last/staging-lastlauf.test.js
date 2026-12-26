@@ -22,7 +22,7 @@ const ECHTES_WORKOS = "https://api.workos.com";
 const SCHLUESSEL = crypto.generateKeyPairSync("ed25519");
 const PEM = SCHLUESSEL.privateKey.export({ format: "pem", type: "pkcs8" }).toString();
 const { STAGING_STATUS_TOKEN: STATUS_TOKEN } = UMGEBUNG;
-const VOM_LETZTEN_LAUF = Object.freeze({ fehlerquote: 2, rueckfrageAnteil: 0, gespraechMs: 2000 });
+const VOM_LETZTEN_LAUF = Object.freeze({ fehlerquote: 2, rueckfrageAnteil: 0, gespraechMs: 2000, wartezeiten: "aus" });
 const GRUEN = {
   fehlerquoteProzent: 0.1,
   verloreneAnrufe: 0,

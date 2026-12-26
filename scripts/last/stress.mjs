@@ -1,4 +1,5 @@
 import { ersterEngpass, GRENZEN, gruendeFuerStau } from "./engpass.mjs";
+import { anbieterWartezeitMs } from "./ergebnis.js";
 import { gueltigkeit } from "./ressourcen.mjs";
 import { bewerteLauf } from "./schwellen.mjs";
 
@@ -14,9 +15,9 @@ const STUFENART_UEBERLAST = "ueberlast";
 const STUFENART_ERHOLUNG = "erholung";
 const STUFENART_TEXT = Object.freeze({ [STUFENART_UEBERLAST]: "Überlast", [STUFENART_ERHOLUNG]: "Erholung" });
 
-function hoechsteRoute(routen) {
+function hoechsterAnteilVonHermes(routen, wartezeiten) {
   const bewertet = (routen ?? []).filter((route) => route.budgetMs !== null);
-  return Math.max(...bewertet.map((route) => route.istMs));
+  return Math.max(...bewertet.map((route) => Math.max(0, route.istMs - anbieterWartezeitMs(route.name, wartezeiten))));
 }
 
 async function messeStufe({ rate, nummer, fuehreAus, k6Befehl, konfiguration, jetztMs }) {
@@ -27,7 +28,7 @@ async function messeStufe({ rate, nummer, fuehreAus, k6Befehl, konfiguration, je
     anrufeJeMinute: rate,
     kundenwege: ergebnis.kundenwege,
     fehlerquoteProzent: ergebnis.fehlerquoteProzent,
-    httpP95Ms: hoechsteRoute(ergebnis.routen),
+    httpP95Ms: hoechsterAnteilVonHermes(ergebnis.routen, konfiguration.wartezeiten),
     eventloopP99Ms: ressourcen.server.eventloopP99Ms.hoechst ?? null,
     dbPoolWartend: ressourcen.server.dbPoolWartend.hoechst ?? null,
     warteschlangeAlterS: ressourcen.server.warteschlangeAlterS.hoechst ?? null,

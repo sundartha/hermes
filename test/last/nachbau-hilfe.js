@@ -124,13 +124,15 @@ export async function nachbauBisZumEnde(t, argumente, { pfad = process.env.PATH,
   });
 }
 
-export function mitBeobachter(last) {
+export function mitBeobachter(last, schalter = []) {
   const ordner = neuerTempOrdner();
   const ergebnisDatei = join(ordner, "ergebnis.json");
   const beobachtungsDatei = join(ordner, "beobachtung.json");
+  const k6Befehl = [process.execPath, BEOBACHTER, beobachtungsDatei, last];
   return {
     ergebnisDatei,
-    argumente: ["--verzeichnis", ROOT, "--art", "vergleich", "--ergebnis", ergebnisDatei, "--", process.execPath, BEOBACHTER, beobachtungsDatei, last],
+    k6Befehl,
+    argumente: ["--verzeichnis", ROOT, "--art", "vergleich", "--ergebnis", ergebnisDatei, ...schalter, "--", ...k6Befehl],
     beobachtung: (lauf) => {
       assert.ok(existsSync(beobachtungsDatei), `der Nachbau startet Hermes und danach die Last, endete aber vorher mit ${lauf.status}:\n${lauf.ausgabe}`);
       return JSON.parse(readFileSync(beobachtungsDatei, "utf8"));
