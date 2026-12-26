@@ -6,6 +6,7 @@ import { OWNER_TEST_FIRST_NAME, seedCall, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { SIP_PASSWORT_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const TENANT_ID = seedCall().tenantId;
 const HTTP_OK = 200;
@@ -17,6 +18,13 @@ const ZIEL = "+4915112484799";
 const AGENT_ID = "agent_4847_h2";
 const ZEITGRENZE_MS = 120_000;
 const TARIF_CENTS = "20";
+const NUMMERN_PFAD = "/v1/convai/phone-numbers";
+const REGISTRIERUNG_MOEGLICH = Object.freeze({
+  PROVISIONING_ENABLED: "true",
+  ELEVENLABS_NUMBER_REGISTRATION_ENABLED: "true",
+  TELNYX_SIP_TRUNK_USERNAME: "sip-user-4847",
+  TELNYX_SIP_TRUNK_PASSWORD: SIP_PASSWORT_BEISPIEL,
+});
 
 async function starteAttrappe({ ttsFehler = false } = {}) {
   const anfragen = [];
@@ -24,7 +32,7 @@ async function starteAttrappe({ ttsFehler = false } = {}) {
     let roh = "";
     req.on("data", (teil) => (roh += teil));
     req.on("end", () => {
-      anfragen.push(req.url);
+      anfragen.push({ methode: req.method, pfad: req.url });
       if (req.url.startsWith("/v1/text-to-speech/") && ttsFehler) {
         res.writeHead(HTTP_SERVER_ERROR, { "content-type": "application/json" });
         return res.end("{}");
@@ -34,6 +42,7 @@ async function starteAttrappe({ ttsFehler = false } = {}) {
         return res.end(Buffer.alloc(AUDIO_BYTES, 1));
       }
       res.writeHead(HTTP_OK, { "content-type": "application/json" });
+      if (req.url === NUMMERN_PFAD) return res.end(JSON.stringify(req.method === "GET" ? [] : { phone_number_id: "phnum_nachgeholt_4847" }));
       const kennung = roh.startsWith("{") ? JSON.parse(roh).command_id : "x";
       res.end(JSON.stringify({ data: { call_control_id: `cc_${kennung}`, sid: "v3:ob-4847", result: "ok" } }));
     });
@@ -101,13 +110,15 @@ async function anrufMitServer(t, { umgebung = {}, numbers, ttsFehler = false, zu
   }
 }
 
-const wahlen = (anfragen) => anfragen.filter((pfad) => pfad === "/v2/calls");
+const wahlen = (anfragen) => anfragen.filter(({ pfad }) => pfad === "/v2/calls");
+const registrierungsversuche = (anfragen) => anfragen.filter(({ methode, pfad }) => methode === "POST" && pfad === NUMMERN_PFAD);
 
-test("ausgehend-nur-vorspann: ohne Schalter waehlt der Anruf ueber den Vorspann-Weg", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const ergebnis = await anrufMitServer(t, { numbers: [nummer("phnum_4847")] });
+test("ausgehend-nur-vorspann: ohne Schalter waehlt der Anruf einmal ueber den Vorspann-Weg, von der eigenen Nummer und ohne sie neu zu registrieren", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ergebnis = await anrufMitServer(t, { umgebung: REGISTRIERUNG_MOEGLICH, numbers: [nummer("phnum_4847")] });
   assert.equal(ergebnis.status, HTTP_OK);
-  assert.equal(wahlen(ergebnis.anfragen).length > 0, true);
-  assert.equal(ergebnis.anfragen.some((pfad) => pfad.startsWith("/v1/text-to-speech/")), true);
+  assert.equal(wahlen(ergebnis.anfragen).length, 1);
+  assert.equal(registrierungsversuche(ergebnis.anfragen).length, 0);
+  assert.equal(ergebnis.anfragen.some(({ pfad }) => pfad.startsWith("/v1/text-to-speech/")), true);
   assert.equal(ergebnis.anruf.from, EIGENE_NUMMER);
   assert.match(ergebnis.stdout, /^\[el-vorspann\] bereit call=/m);
   assert.doesNotMatch(ergebnis.stdout, /^\[el-vorspann\] rueckfall /m);
@@ -137,11 +148,13 @@ test("ausgehend-nur-vorspann: ohne TELNYX_CALL_CONTROL_APP_ID bricht der Anruf m
   assert.match(ergebnis.stdout, /^\[el-outbound-weg\] weg=abbruch grund=keine_call_control_app call=/m);
 });
 
-test("ausgehend-nur-vorspann: Mandantennummer ohne Registrierung bricht ab, die globale Nummer springt nicht ein", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const ergebnis = await anrufMitServer(t, { numbers: [nummer(null)] });
+test("ausgehend-nur-vorspann: Mandantennummer ohne Registrierung bricht ab, die globale Nummer springt nicht ein, und zur Anrufzeit wird nichts registriert", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ergebnis = await anrufMitServer(t, { umgebung: REGISTRIERUNG_MOEGLICH, numbers: [nummer(null)] });
   assert.equal(ergebnis.status, HTTP_CONFLICT);
   assert.equal(ergebnis.koerper.grund, "keine_eigene_registrierung");
   assert.equal(wahlen(ergebnis.anfragen).length, 0);
+  assert.equal(registrierungsversuche(ergebnis.anfragen).length, 0);
+  assert.equal(ergebnis.anruf.from, EIGENE_NUMMER);
   assert.equal(ergebnis.anruf.status, "failed");
   assert.equal(ergebnis.anruf.failureReason, "not-placed:keine_eigene_registrierung");
 });
