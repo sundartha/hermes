@@ -5,7 +5,7 @@ import { parse } from "yaml";
 import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 
 const WURZEL = resolve(import.meta.dirname, "../..");
-const KONTEXT_NAMEN = ["github", "inputs", "needs", "steps", "matrix", "strategy", "runner", "env"];
+const KONTEXT_NAMEN = ["github", "inputs", "needs", "steps", "matrix", "strategy", "runner", "env", "secrets", "vars"];
 const STATUSFUNKTION = /\b(?:always|success|failure|cancelled)\(\)/;
 const PR_NUMMER = 7;
 const KOPF = "kopf";
@@ -13,6 +13,7 @@ const REPO_IM_EREIGNIS = { default_branch: "master" };
 
 export const GRUEN = { always: () => true, success: () => true, failure: () => false, cancelled: () => false };
 export const ROT = { always: () => true, success: () => false, failure: () => true, cancelled: () => false };
+export const ABGEBROCHEN = { always: () => true, success: () => false, failure: () => false, cancelled: () => true };
 
 export const AUFRUF_EINGABEN = {
   hermes_ref: "master",

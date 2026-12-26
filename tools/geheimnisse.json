@@ -50,7 +50,8 @@
     "STRIPE_BUSINESS_PRICE_ID",
     "STRIPE_STARTER_PRICE_ID",
     "TELNYX_API_BASE",
-    "TELNYX_API_KEY"
+    "TELNYX_API_KEY",
+    "WAS"
   ],
   "anrufprobe": [
     "ABSICHTLICH_ROT",
