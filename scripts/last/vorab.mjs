@@ -46,6 +46,15 @@ export const ZUGAENGE = Object.freeze({
   renderSchluessel: "RENDER_API_KEY",
   commit: "GITHUB_SHA",
 });
+const OEFFENTLICHE_ZUGAENGE = Object.freeze([ZUGAENGE.ersatzAdresse, ZUGAENGE.commit]);
+const GESCHWAERZT = "***";
+
+export function ohneGeheimnisse(json, umgebung) {
+  const namen = Object.values(ZUGAENGE).filter((name) => !OEFFENTLICHE_ZUGAENGE.includes(name));
+  const werte = namen.map((name) => (umgebung[name] ?? "").trim()).filter((wert) => wert !== "");
+  const laengsteZuerst = werte.sort((einer, anderer) => anderer.length - einer.length);
+  return laengsteZuerst.reduce((text, wert) => text.replaceAll(JSON.stringify(wert).slice(1, -1), GESCHWAERZT), json);
+}
 
 const NICHT_ERREICHBAR = Object.freeze({
   staging: ["staging_nicht_erreichbar", "Prüfen, ob hermes-staging bei Render läuft."],

@@ -6,26 +6,41 @@ on:
   workflow_dispatch:
     inputs:
       was:
-        description: Was gemessen wird (vergleich misst zwei Stände von Hermes gleichzeitig im Nachbau)
+        description: Was gemessen wird (vergleich misst zwei Stände im Nachbau, alles andere fährt gegen Staging und hält es belegt; nacht und voll sind Reihen, eine einzelne Art läuft nach kurz)
         type: choice
         default: vergleich
         options:
           - vergleich
+          - nacht
+          - voll
+          - kurz
+          - last
+          - spitze
+          - stress
+          - dauer
+          - ausfall
+          - grenzen
       alt:
-        description: Alter Stand als Commit, Zweig oder Tag (leer ist der Commit der Produktion)
+        description: Nur für vergleich, alter Stand als Commit, Zweig oder Tag (leer ist der Commit der Produktion)
         type: string
         required: false
       neu:
-        description: Neuer Stand als Commit, Zweig oder Tag (leer ist der Commit dieses Laufs)
+        description: Nur für vergleich, neuer Stand als Commit, Zweig oder Tag (leer ist der Commit dieses Laufs)
         type: string
         required: false
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ (github.event_name == 'schedule' || inputs.was == 'vergleich') && format('lasttest-vergleich-{0}', github.run_id) || 'staging-belegt' }}
+  queue: max
+  cancel-in-progress: false
+
 jobs:
   vergleich:
     name: Zwei Stände vergleichen
+    if: github.event_name == 'schedule' || inputs.was == 'vergleich'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -57,3 +72,139 @@ jobs:
         with:
           name: lasttest-vergleich
           path: lasttest-ergebnisse
+
+  reihe:
+    name: Reihe festlegen
+    if: github.event_name == 'workflow_dispatch' && inputs.was != 'vergleich'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      arten: ${{ steps.reihe.outputs.arten }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Node 22 und npm ci
+        uses: ./.github/actions/node-npm-ci
+        with:
+          web: "false"
+
+      - name: Arten der Reihe bestimmen (Reihen in scripts/last/reihe.mjs)
+        id: reihe
+        env:
+          WAS: ${{ inputs.was }}
+        run: node scripts/last/reihe.mjs
+
+  kurz:
+    name: Kurze Probe (kurz)
+    needs: reihe
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      ART: kurz
+    steps: &art_fahren
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Node 22 und npm ci
+        uses: ./.github/actions/node-npm-ci
+        with:
+          web: "false"
+
+      - name: k6 installieren
+        uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece
+        with:
+          k6-version: "1.8.2"
+
+      - name: Lastlauf gegen Staging, Abbruch ohne Last bei jedem Zweifel
+        id: lastlauf
+        env:
+          ERGEBNIS_DATEI: lasttest-ergebnis/ergebnis.json
+          KURVE_DATEI: lasttest-ergebnis/kapazitaetskurve.json
+          STAGING_STATUS_TOKEN: ${{ secrets.STAGING_STATUS_TOKEN }}
+          STAGING_ERSATZ_ZUGANG: ${{ secrets.STAGING_ERSATZ_ZUGANG }}
+          STAGING_ERSATZ_ADRESSE: ${{ vars.STAGING_ERSATZ_ADRESSE }}
+          STAGING_DATENBANK_URL: ${{ secrets.STAGING_DATENBANK_URL }}
+          STAGING_METRIK_URL: ${{ secrets.STAGING_METRIK_URL }}
+          STAGING_METRIK_TOKEN: ${{ secrets.STAGING_METRIK_TOKEN }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+        run: node scripts/last/staging.mjs k6
+
+      - name: Teuerste Datenbankabfragen melden
+        if: ${{ always() && steps.lastlauf.outputs.abfragen == 'zurueckgesetzt' }}
+        env:
+          STAGING_DATENBANK_URL: ${{ secrets.STAGING_DATENBANK_URL }}
+        run: node scripts/last/abfragen.mjs melden
+
+      - name: Ergebnis der Art ablegen
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: lasttest-${{ env.ART }}
+          path: lasttest-ergebnis
+          overwrite: true
+          if-no-files-found: ignore
+
+  last:
+    name: Normallast (last)
+    needs: [reihe, kurz]
+    if: ${{ !cancelled() && needs.kurz.result == 'success' && contains(fromJSON(needs.reihe.outputs.arten), 'last') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 85
+    env:
+      ART: last
+    steps: *art_fahren
+
+  spitze:
+    name: Spitze (spitze)
+    needs: [reihe, kurz, last]
+    if: ${{ !cancelled() && needs.kurz.result == 'success' && contains(fromJSON(needs.reihe.outputs.arten), 'spitze') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    env:
+      ART: spitze
+    steps: *art_fahren
+
+  stress:
+    name: Stress (stress)
+    needs: [reihe, kurz, spitze]
+    if: ${{ !cancelled() && needs.kurz.result == 'success' && contains(fromJSON(needs.reihe.outputs.arten), 'stress') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      ART: stress
+    steps: *art_fahren
+
+  dauer:
+    name: Dauer (dauer)
+    needs: [reihe, kurz, stress]
+    if: ${{ !cancelled() && needs.kurz.result == 'success' && contains(fromJSON(needs.reihe.outputs.arten), 'dauer') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      ART: dauer
+    steps: *art_fahren
+
+  ausfall:
+    name: Ausfall (ausfall)
+    needs: [reihe, kurz, dauer]
+    if: ${{ !cancelled() && needs.kurz.result == 'success' && contains(fromJSON(needs.reihe.outputs.arten), 'ausfall') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    env:
+      ART: ausfall
+    steps: *art_fahren
+
+  grenzen:
+    name: Grenzen (grenzen)
+    needs: [reihe, kurz, ausfall]
+    if: ${{ !cancelled() && needs.kurz.result == 'success' && contains(fromJSON(needs.reihe.outputs.arten), 'grenzen') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 85
+    env:
+      ART: grenzen
+    steps: *art_fahren

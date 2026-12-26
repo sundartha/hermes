@@ -140,11 +140,25 @@ Außer in der Art `grenzen` zählt der Staging-Lastlauf vor der Last den Bestand
 
 ## Lasttest
 
-Der Ablauf „Lasttest“ (`.github/workflows/lasttest.yml`) vergleicht zwei Stände von Hermes und zeigt den Bericht auf der Seite des Laufs. Ohne Angaben vergleicht er die Produktion mit dem Commit des Laufs. Auf dem eigenen Rechner macht dasselbe `node scripts/last/vergleich.mjs [--alt=<Stand>] [--neu=<Stand>] --ergebnisse <Ordner> [-- <k6-Befehl>]`, mit zwei Aufbauten des Nachbaus nebeneinander.
+Der Ablauf „Lasttest“ (`.github/workflows/lasttest.yml`) misst, was bei `was` gewählt ist: `vergleich` vergleicht zwei Stände im Nachbau, alles andere fährt eine Reihe von Arten gegen Staging.
+
+### Zwei Stände vergleichen
+
+Mit `vergleich` misst der Ablauf zwei Stände von Hermes nebeneinander und zeigt den Bericht auf der Seite des Laufs. Ohne Angaben vergleicht er die Produktion mit dem Commit des Laufs. Auf dem eigenen Rechner macht dasselbe `node scripts/last/vergleich.mjs [--alt=<Stand>] [--neu=<Stand>] --ergebnisse <Ordner> [-- <k6-Befehl>]`, mit zwei Aufbauten des Nachbaus nebeneinander.
 
 Bei einem Zweig gilt der gepushte Stand (`origin/<Zweig>`). Noch nicht gepushte Commits misst `--neu=HEAD` oder der Commit selbst. Jede Seite rechnet auf der Hälfte der CPU-Kerne, in der zweiten von drei Runden tauschen die Seiten die Kerne. Der Rechner braucht deshalb mindestens 4 Kerne.
 
 Jede Nacht um 1:23 Uhr UTC startet der Ablauf von selbst ohne Angaben. Rot endet er, wenn der neue Stand mehr Fehler, verlorene oder abgelehnte Anrufe hat als der alte (es zählt die Anzahl, nicht die Quote), wenn sich das nicht vergleichen lässt oder wenn der Vergleich selbst scheitert. Ist der neue Stand nur langsamer, steht das im ersten Satz des Berichts, und der Lauf bleibt grün.
+
+### Reihe gegen Staging
+
+`nacht` und `voll` fahren mehrere Arten nacheinander (`scripts/last/reihe.mjs`), eine einzelne Art läuft nach `kurz`. Alle messen den Commit des Laufs. Endet `kurz` nicht grün, startet keine weitere Art; nach jeder anderen Art geht es weiter, auch wenn sie rot ist.
+
+Jede Art legt ihr Ergebnis als Artefakt `lasttest-<art>` ab: `ergebnis.json` mit Art, Commit und den Werten aus dem Protokoll oder dem Grund des Abbruchs (`abbruch`), bei `stress` dazu `kapazitaetskurve.json`. Die Werte der Zugänge sind darin geschwärzt, weil Artefakte öffentlich sind.
+
+Die Reihe belegt Staging vom ersten bis zum letzten Job (Gruppe `staging-belegt`) und wartet selbst, bis es frei ist. So lange warten Deploys, der Bestand und der Nachtlauf von „staging“; Better Stack kann den Nachtlauf dann als ausbleibend melden. `voll` dauert rund 5 Stunden, nach den Fristen der Jobs höchstens etwa 14. Auch eine Freigabe für die Produktion wartet, weil sie einen grünen Lauf von „staging“ braucht: Ist sie dringend, die Reihe abbrechen, danach läuft der wartende Ablauf. Ein Vergleich wartet nie auf Staging.
+
+`grenzen` braucht ein anderes Soll als die übrigen Arten (siehe „Soll je Art“) und bricht deshalb in jeder Reihe zunächst in der Vorabprüfung ab. Danach Staging umstellen und am Job `grenzen` selbst „Re-run job“ wählen. „Re-run failed jobs“ würde auch andere rote Arten wiederholen, und die brechen auf dem umgestellten Staging ab.
 
 ## Nachbau
 
