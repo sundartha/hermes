@@ -191,6 +191,17 @@ test("ist kein veröffentlichbarer Schlüssel eingestellt: 503 publishable_key_u
   );
 });
 
+const WIDERRUF_ERLISCHT = { de: /Widerrufsrecht.*erlischt/, en: /right of withdrawal.*expires/ };
+
+for (const [sprache, erlischt] of Object.entries(WIDERRUF_ERLISCHT)) {
+  test(`Kunde stimmt auf unserer Kaufseite zu (${sprache}): der Text sagt ihm, dass sein Widerrufsrecht erlöschen kann`, async () => {
+    await mitHermes("ohne_abo", async (hermes) => {
+      const { koerper } = await oeffne(hermes, "starter", { sprache });
+      assert.match(koerper.zustimmung.text, erlischt, "ohne diesen Hinweis verliert der Kunde sein Widerrufsrecht nicht wirksam");
+    });
+  });
+}
+
 const NUR_PRIVAT = { de: /privat.*nicht für ein Unternehmen/, en: /private.*not for a business/ };
 
 for (const [sprache, nurPrivat] of Object.entries(NUR_PRIVAT)) {
