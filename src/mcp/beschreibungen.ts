@@ -56,7 +56,7 @@ export const AGENT_STATUS_DESCRIPTION =
   "far), callsThisMonth (number of calls started since the beginning of the current calendar month), planUsagePercent (share of the monthly minute quota used, in percent, or null if " +
   "no quota is set), permissions (what the agent may share: summaries, personal data, bank " +
   "data), statusLine (one line with the subscription state, phone number, minutes left, " +
-  "next step and contact), portalUrl (link to the customer portal for plan, card, " +
+  "next step and contact), portalUrl (link to \"Your subscription\" in the Hermes dashboard for plan, card, " +
   "invoices and cancellation), numberStatusText (one sentence on the phone number setup, " +
   "empty once the number is active).";
 

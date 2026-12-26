@@ -6,6 +6,7 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { makePgTestStore, makePgStore, legeMandantAn } from "../pg-helpers.js";
 import { kundeAttrappe } from "../helpers.js";
+import { ohneZuWarten } from "../gemeinsam/speicher-mit-haltestellen.js";
 import { mitAboGelesen } from "../helpers/abo-gelesen-attrappe.js";
 
 const EIGENTUEMER = "owner";
@@ -14,6 +15,7 @@ const MORGEN = "2030-03-01T10:00:00.000Z";
 const MORGEN_ENDE = "2030-03-01T11:00:00.000Z";
 const SPAETER = "2030-03-02T10:00:00.000Z";
 const SPAETER_ENDE = "2030-03-02T11:00:00.000Z";
+const ZEITGRENZE = { timeout: 120_000 };
 const ZEILEN_SQL =
   "SELECT id, tenant_id, title, starts_at, ends_at FROM calendar_event WHERE title LIKE 'T-%' ORDER BY title";
 
@@ -47,6 +49,31 @@ test("Instanz A ueberschreibt den Termin von Instanz B nicht", async () => {
       ["T-B", SPAETER, SPAETER_ENDE],
     ],
   );
+});
+
+test("Haengt das Anlegen eines Anrufs in der Datenbank, liest der Kunde seinen Kalender trotzdem sofort", ZEITGRENZE, async () => {
+  const { db } = await makePgTestStore();
+  const anlegen = { angekommen: Promise.withResolvers(), weiter: Promise.withResolvers() };
+  const abfrage = async (text, werte) => {
+    if (/INSERT\s+INTO\s+call\b/i.test(text)) {
+      anlegen.angekommen.resolve();
+      await anlegen.weiter.promise;
+    }
+    return db.query(text, werte);
+  };
+  const store = makePgStore({ withClient: (arbeit) => arbeit({ query: abfrage, exec: (sql) => db.exec(sql) }) });
+  await store.init();
+  await store.addCalendarEvent(termin(EIGENTUEMER, "T-A", FRUEH));
+  const call = store.createCall({ direction: "outbound", from: "+49", to: "+4915112345678", tenantId: EIGENTUEMER });
+  const haengend = store.persistCall(call.id);
+  try {
+    await ohneZuWarten(anlegen.angekommen.promise, "Testaufbau: das Anlegen des Anrufs kam nicht bei der Datenbank an");
+    const gelesen = await ohneZuWarten(store.getCalendar(EIGENTUEMER), "Der Kalender wartet auf das haengende Anlegen eines Anrufs");
+    assert.ok(gelesen.some((ev) => ev.title === "T-A"));
+  } finally {
+    anlegen.weiter.resolve();
+    await haengend;
+  }
 });
 
 test("Der Kalender ist nach Beginn sortiert", async () => {

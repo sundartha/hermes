@@ -1,12 +1,9 @@
 import { config } from "../config.ts";
-import { jetztMs, schlafe } from "../utils/zeitquelle.ts";
+import { jetztMs, schlafe, fehlerText, type TranscriptLine } from "../utils/eingang.ts";
 import { CONSULT_POLL_TICK_MS } from "../consult/delivery.ts";
 import { sanitizeConsultQuestion } from "../consult/question.ts";
-import { CONSULT_STATUS, CONSULT_TIMEOUT_REASON } from "../begriffe/rueckfrage.ts";
-import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
+import { CONSULT_STATUS, CONSULT_TIMEOUT_REASON, ANRUF_AKTIV } from "../begriffe/eingang.ts";
 import { speicherBereiche } from "../store.js";
-import { fehlerText } from "../utils/fehler-text.ts";
-import type { TranscriptLine } from "../utils/text.ts";
 
 interface Rueckfrage {
   id: string;

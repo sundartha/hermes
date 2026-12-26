@@ -1,4 +1,4 @@
-import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
+import { ANRUF_AKTIV } from "../begriffe/eingang.ts";
 import { beendeAnruf } from "./anruf-abschluss.ts";
 import type { Abschlusswege, Endespeicher } from "./anruf-abschluss.ts";
 import { CALL_CONTROL_EREIGNIS } from "../telephony/registry.ts";

@@ -1,10 +1,9 @@
 import { config } from "../config.ts";
-import { jetztMs } from "../utils/zeitquelle.ts";
+import { jetztMs, type TranscriptLine } from "../utils/eingang.ts";
 import * as store from "../store.js";
 import { speicherBereiche } from "../store.js";
-import { CONSULT_WAIT } from "../begriffe/rueckfrage.ts";
+import { CONSULT_WAIT } from "../begriffe/eingang.ts";
 import { consultAnswerAwaitingDelivery as consultAnswerAwaitingDeliveryOp } from "../store.js";
-import type { TranscriptLine } from "../utils/text.ts";
 
 interface ConsultAnruf {
   id: string;

@@ -1,4 +1,4 @@
-import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
+import { ANRUF_AKTIV } from "../begriffe/eingang.ts";
 import { STAND } from "./vorspann-bruecke.ts";
 import type { VorspannZustand } from "./vorspann-bruecke.ts";
 

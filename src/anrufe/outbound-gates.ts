@@ -1,33 +1,35 @@
 import { config as defaultConfig } from "../config.ts";
-import { BOOTSTRAP_TENANT_ID, KYC_OUTBOUND_MIN } from "../begriffe/mandant.ts";
-import { resolveProfileFrom } from "../begriffe/profil.ts";
 import {
+  BOOTSTRAP_TENANT_ID,
+  KYC_OUTBOUND_MIN,
+  resolveProfileFrom,
   E164,
   countryForE164,
   hatKaufbareVorwahl,
   hasTrunkZeroAfterCountryCode,
   homeCountryCode,
   normalizeDialTarget,
-} from "../begriffe/rufnummern.ts";
-import { KUNDENZUSTAND } from "../begriffe/abrechnung.ts";
+  KUNDENZUSTAND,
+  deniedPrefix,
+  isDenied,
+} from "../begriffe/eingang.ts";
 import { ownerSelfCallGranted } from "./callee-is-owner.ts";
 import { eingabefehlerKoerper, invalidText, validateAssistantContext, validateMandate } from "../i18n/eingang.ts";
 import { liesRestminuten } from "../billing/eingang.ts";
-import { deniedPrefix, isDenied } from "../begriffe/number-denylist.ts";
-import { anrufpauseGilt } from "../utils/anrufpause.ts";
-import type { PausenSpeicher } from "../utils/anrufpause.ts";
 import {
+  anrufpauseGilt,
+  type PausenSpeicher,
   HTTP_BAD_REQUEST,
   HTTP_FORBIDDEN,
   HTTP_PAYMENT_REQUIRED,
   HTTP_SERVICE_UNAVAILABLE,
   HTTP_TOO_MANY_REQUESTS,
-} from "../utils/http.ts";
+  MS_PER_HOUR,
+  jetztMs,
+} from "../utils/eingang.ts";
 import { LEITUNGSPLATZ_ENTSCHEIDUNG } from "../store.js";
 import { fuehreToreAus } from "./gates-bestanden.ts";
-import { MS_PER_HOUR } from "../utils/timer.ts";
 import type { GatesBestanden, OffeneAblehnung, Tor } from "./gates-bestanden.ts";
-import { jetztMs } from "../utils/zeitquelle.ts";
 import { elevenlabsOutbound } from "../elevenlabs/registry.ts";
 
 type Konfiguration = typeof defaultConfig;

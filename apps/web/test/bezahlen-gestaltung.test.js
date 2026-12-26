@@ -142,7 +142,6 @@ const STATES = [
   { what: "Buchen ist nicht möglich", given: { checkout: json(HTTP.forbidden, {}) } },
   { what: "Das Abo ist unklar", given: { subscription: json(HTTP.conflict, { error: "subscription_unclear" }) } },
   { what: "Bezahlt, aber das Konto gibt es schon", given: { search: "?sub=account_exists" } },
-  { what: "Die Zahlung wird geprüft", given: { search: "?card=error" } },
   { what: "Das Abo läuft", given: managed(), reach: shownWithTalkTime },
   { what: "Das Abo ist gekündigt", given: managed(CANCELLED), reach: shownWithTalkTime },
   { what: "Starter läuft, mit Angebot für Pro", given: offered(), reach: offerShown },

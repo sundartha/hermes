@@ -22,12 +22,12 @@ const BEREIT = /\bready\b|\bbereit\b/i;
 const ALTE_UEBERSETZUNG = Object.freeze({ "Hermes is": "Hermes ist", "ready.": "bereit." });
 
 const ZEILEN = Object.freeze({
-  verbraucht: `Active · Number +4930123456 · No minutes · Next: manage plan, card and invoices in the customer portal · Contact: ${KONTAKT}`,
-  beendet: `Ended · No number · No minutes · Next: choose a new plan under Billing · Contact: ${KONTAKT}`,
-  ohneNummer: `No plan · No number · No minutes · Next: choose a plan under Billing · Contact: ${KONTAKT}`,
-  beendetDe: `Beendet · Keine Nummer · Keine Minuten · Nächster Schritt: unter Abrechnung einen neuen Tarif wählen · Kontakt: ${KONTAKT}`,
+  verbraucht: `Active · Number +4930123456 · No minutes · Next: manage plan, card and invoices under “Your subscription” · Contact: ${KONTAKT}`,
+  beendet: `Ended · No number · No minutes · Next: choose a new plan under “Your subscription” · Contact: ${KONTAKT}`,
+  ohneNummer: `No plan · No number · No minutes · Next: choose a plan under “Your subscription” · Contact: ${KONTAKT}`,
+  beendetDe: `Beendet · Keine Nummer · Keine Minuten · Nächster Schritt: unter „Dein Abo“ einen neuen Tarif wählen · Kontakt: ${KONTAKT}`,
   lang:
-    "Zahlung offen · Nummer +4930123456 · Keine Minuten · Nächster Schritt: offene Rechnung im Kundenportal bezahlen · " +
+    "Zahlung offen · Nummer +4930123456 · Keine Minuten · Nächster Schritt: offene Rechnung unter „Dein Abo“ bezahlen · " +
     "Kontakt: kundenservice.abrechnung.vertragsangelegenheiten@beispielunternehmen-mit-sehr-langem-firmennamen.de",
 });
 
