@@ -1,9 +1,7 @@
 import { ANRUFKOSTEN_TAKT_MS } from "./billing/anrufkosten-lauf.ts";
 import { NACHBUCHEN_LOG } from "./billing/sprachminute-nachbuchen.ts";
 import { starteFristenTakt as starteFristenTaktMitUhr } from "./anrufe/fristen-lauf.ts";
-import { MS_PER_MINUTE } from "./utils/timer.ts";
-import { zaehleTranskriptUeberfaellig } from "./utils/betriebsmessung.ts";
-import { loescheTakt, stelleTakt } from "./utils/zeitquelle.ts";
+import { MS_PER_MINUTE, zaehleTranskriptUeberfaellig, loescheTakt, stelleTakt } from "./utils/eingang.ts";
 
 const MINUTES_PER_HOUR = 60;
 const RETENTION_SWEEP_INTERVAL_HOURS = 6;

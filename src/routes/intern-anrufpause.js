@@ -1,11 +1,8 @@
 import { Router } from "express";
-import { ANRUFPAUSE_PATH } from "../begriffe/betriebswege.ts";
+import { ANRUFPAUSE_PATH } from "../begriffe/eingang.ts";
 import { z } from "zod";
-import { audit } from "../util.ts";
+import { audit, anrufpauseGilt, pruefeKoerper, HTTP_SERVICE_UNAVAILABLE, antworteFehler } from "../utils/eingang.ts";
 import { deployTokenAbgewiesen } from "./intern-anrufe-laufend.js";
-import { anrufpauseGilt } from "../utils/anrufpause.ts";
-import { pruefeKoerper } from "../utils/eingabe-pruefen.ts";
-import { HTTP_SERVICE_UNAVAILABLE, antworteFehler } from "../utils/http.ts";
 
 const NICHT_GESPEICHERT = "persist_failed";
 

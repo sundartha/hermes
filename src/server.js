@@ -8,7 +8,7 @@ import { makeNachholliste } from "./billing/abrechnung-nachholen.ts";
 import { makeVorspannAblauf } from "./anrufe/vorspann-ablauf.ts";
 import { makeLeitungAuflegen } from "./anrufe/leitung-auflegen.ts";
 import { makeLeitungNachfrage } from "./anrufe/leitung-nachfrage.ts";
-import { audit } from "./util.ts";
+import { audit, anfrage, setzeKennungInLogzeilen, starteTelemetrie, jetztDatum, jetztMs } from "./utils/eingang.ts";
 import { voiceControl, messaging, numberProvisioning } from "./telephony/registry.ts";
 import { makeVoiceRender } from "./telephony/voice-render.ts";
 import { erzeugeAbrechnungsverfolgung, hangUpAction, billThunk } from "./anrufe/call-termination.ts";
@@ -26,7 +26,7 @@ import { makeOutboundGates, ausgehendGesperrt } from "./anrufe/outbound-gates.ts
 import { reattachActiveCall as reattachActiveCallCore } from "./anrufe/reattach.ts";
 import { makeCallLifecycle } from "./anrufe/call-lifecycle.ts";
 import { classifyQueuedProvisioningJobs, makeDurableAudit } from "./store.js";
-import { classifyCallTime, cappedEndedAtMs } from "./begriffe/anrufdauer.ts";
+import { classifyCallTime, cappedEndedAtMs } from "./begriffe/eingang.ts";
 import {
   createQueue,
   elevenlabsNummern,
@@ -56,10 +56,6 @@ import { buildApp } from "./app.js";
 import { makeAbschaltweiche } from "./abschaltweiche.js";
 import { bootServer } from "./boot.js";
 import { zaehleAbschluesse } from "./abschalten.js";
-import { anfrage } from "./utils/anfrage.ts";
-import { setzeKennungInLogzeilen } from "./utils/anfrage-kennung.ts";
-import { starteTelemetrie } from "./utils/telemetrie.ts";
-import { jetztDatum, jetztMs } from "./utils/zeitquelle.ts";
 
 await store.oeffneSpeicher();
 
