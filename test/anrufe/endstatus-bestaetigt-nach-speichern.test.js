@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
-import { CONVERSATION_DONE_WITH_ANALYSIS, CONVERSATION_IN_PROGRESS } from "../fixtures/elevenlabs-conversations.js";
+import { CONVERSATION_IN_PROGRESS } from "../fixtures/elevenlabs-conversations.js";
 import { OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { auflegewunschErledigenScheitert, endeSchreibenScheitert, lesenDesAnrufsScheitertEinmal, nachlaufVermerkenScheitert } from "./datenbank-stoerung.js";
+import { auflegewunschErledigenScheitert, endeSchreibenScheitert, lesenDesAnrufsScheitertEinmal } from "./datenbank-stoerung.js";
 import { EINGEHEND_SQL, ENDE_SQL, gespraechVon, nachfrageUmgebung, sidVon, starteTelnyxUndElevenLabs } from "./leitung-nachfrage-attrappe.js";
 
 const START = { timeout: 120_000 };
@@ -21,15 +21,13 @@ const AUFGELEGT_VOR_S = 40;
 const BETREIBER = seedCall().tenantId;
 
 const umgebung = {};
-const elevenLabs = { haelt: null, fertig: new Set(), abgerufen: new Set() };
+const elevenLabs = { haelt: null };
 
 before(async () => {
   umgebung.attrappe = await starteTelnyxUndElevenLabs({
     gespraech: async (_stand, kennung) => {
-      elevenLabs.abgerufen.add(kennung);
-      umgebung.attrappe.ereignisse.emit("aenderung", "gespraech");
       await elevenLabs.haelt?.promise;
-      return { ...(elevenLabs.fertig.has(kennung) ? CONVERSATION_DONE_WITH_ANALYSIS : CONVERSATION_IN_PROGRESS), conversation_id: kennung };
+      return { ...CONVERSATION_IN_PROGRESS, conversation_id: kennung };
     },
   });
   umgebung.signer = makeTelnyxSigner();
@@ -64,8 +62,8 @@ async function stand(callId) {
   return { status, grund, ende: ende && new Date(ende).toISOString(), buchungen, minuten };
 }
 
-async function leitungsendeGespeichert(callId) {
-  const { rows } = await umgebung.srv.sql("SELECT status <> 'active' OR el_nachlauf_started_at IS NOT NULL AS gespeichert FROM call WHERE id = $1", [callId]);
+async function endeGespeichert(callId) {
+  const { rows } = await umgebung.srv.sql("SELECT status <> 'active' AS gespeichert FROM call WHERE id = $1", [callId]);
   return rows[0].gespeichert;
 }
 
@@ -78,12 +76,6 @@ async function meldeStatus(callId, felder = { CallStatus: "completed" }) {
     body: roh,
   });
   return antwort.status;
-}
-
-async function endetMitDemErgebnis(t, callId) {
-  elevenLabs.fertig.add(gespraechVon(callId));
-  await umgebung.srv.warteBis(t, async () => (await stand(callId)).buchungen >= 1, [umgebung.attrappe.ereignisse]);
-  return stand(callId);
 }
 
 for (const status of ["completed", "failed"])
@@ -107,17 +99,17 @@ for (const status of ["completed", "failed"])
     assert.deepEqual(await stand(id), ende, "sie aendert nichts mehr");
   });
 
-test("9011 Endstatus K2: laesst sich das Leitungsende eines verbundenen eingehenden Anrufs nicht speichern, bekommt Telnyx 503; die naechste Zustellung bekommt 200, und der Anruf endet und bucht genau einmal, sobald ElevenLabs das Ergebnis liefert", GRENZE, async (t) => {
+test("9011 Endstatus K2: laesst sich das Ende eines verbundenen eingehenden Anrufs nicht speichern, bekommt Telnyx 503; die naechste Zustellung bekommt 200, und der Anruf endet und bucht genau einmal, ohne auf ElevenLabs zu warten", GRENZE, async () => {
   const id = await laufenderAnruf({ verbunden: true });
-  const stoerung = await nachlaufVermerkenScheitert(umgebung.srv.sql, id);
-  assert.equal(await meldeStatus(id), HTTP_NICHT_ERREICHBAR, "ohne gespeichertes Leitungsende darf Telnyx die Meldung nicht fuer erledigt halten");
-  assert.ok((await stoerung.versuche()) >= 1, "Vorbedingung: Hermes hat versucht, das Leitungsende zu speichern");
-  assert.equal(await leitungsendeGespeichert(id), false);
+  const stoerung = await endeSchreibenScheitert(umgebung.srv.sql, id);
+  assert.equal(await meldeStatus(id), HTTP_NICHT_ERREICHBAR, "ohne gespeichertes Ende darf Telnyx die Meldung nicht fuer erledigt halten");
+  assert.ok((await stoerung.versuche()) >= 1, "Vorbedingung: Hermes hat versucht, das Ende zu speichern");
+  assert.equal(await endeGespeichert(id), false);
   await stoerung.beheben();
 
   assert.equal(await meldeStatus(id), HTTP_OK);
-  assert.equal(await leitungsendeGespeichert(id), true, "mit der 200 ist das Leitungsende gespeichert");
-  const ende = await endetMitDemErgebnis(t, id);
+  assert.equal(await endeGespeichert(id), true, "mit der 200 ist das Ende gespeichert");
+  const ende = await stand(id);
   assert.deepEqual([ende.status, ende.grund, ende.buchungen], ["completed", null, 1]);
 
   assert.equal(await meldeStatus(id), HTTP_OK);
@@ -132,13 +124,13 @@ for (const [art, verbunden] of [["nicht verbundenen", false], ["verbundenen", tr
       const stoerung = await lesenDesAnrufsScheitertEinmal(umgebung.srv.sql, id, { beimZugriff });
       const antwort = await meldeStatus(id);
       const gescheitert = await stoerung.gescheitert();
-      const gespeichert = await leitungsendeGespeichert(id);
+      const gespeichert = await endeGespeichert(id);
       await stoerung.beheben();
 
       if (gespeichert) assert.ok([HTTP_OK, HTTP_NICHT_ERREICHBAR].includes(antwort), `Lesen Nr. ${beimZugriff}: Antwort ${antwort}`);
       else assert.equal(antwort, HTTP_NICHT_ERREICHBAR, `Lesen Nr. ${beimZugriff} scheitert und das Ende ist nicht gespeichert: Telnyx muss erneut zustellen`);
       assert.equal(await meldeStatus(id), HTTP_OK, `Lesen Nr. ${beimZugriff}: die naechste Zustellung gelingt`);
-      assert.equal(await leitungsendeGespeichert(id), true, `Lesen Nr. ${beimZugriff}: nach der naechsten Zustellung ist das Ende gespeichert`);
+      assert.equal(await endeGespeichert(id), true, `Lesen Nr. ${beimZugriff}: nach der naechsten Zustellung ist das Ende gespeichert`);
       if (!gescheitert) break;
       getroffen += 1;
     }
@@ -182,7 +174,7 @@ for (const [fall, felder] of [
       await umgebung.srv.warteBis({ signal: AbortSignal.timeout(GRENZE.timeout) }, stoerung.gescheitert);
       await stoerung.beheben();
       assert.equal((await stand(id)).status, "active");
-      assert.equal(await leitungsendeGespeichert(id), false);
+      assert.equal(await endeGespeichert(id), false);
     }
   });
 
@@ -190,19 +182,18 @@ test("9011 Endstatus K4: ein Endstatus zu einem unbekannten Anruf bekommt 200, s
   assert.equal(await meldeStatus("call_9011_gibt_es_nicht"), HTTP_OK);
 });
 
-test("9011 Endstatus K5: haelt ElevenLabs die Antwort auf die Ergebnisabfrage zurueck, bekommt Telnyx trotzdem 200, und das Leitungsende ist dann schon gespeichert", GRENZE, async (t) => {
+test("9011 Endstatus K5: haelt ElevenLabs die Antwort auf die Ergebnisabfrage zurueck, bekommt Telnyx trotzdem 200, und das Ende ist dann schon gespeichert und gebucht", GRENZE, async () => {
   const id = await laufenderAnruf({ verbunden: true });
   elevenLabs.haelt = Promise.withResolvers();
   try {
     assert.equal(await meldeStatus(id), HTTP_OK);
-    assert.equal(await leitungsendeGespeichert(id), true);
-    await umgebung.srv.warteBis(t, () => elevenLabs.abgerufen.has(gespraechVon(id)), [umgebung.attrappe.ereignisse]);
-    assert.equal((await stand(id)).status, "active", "Vorbedingung: das Ergebnis steht noch aus");
+    assert.equal(await endeGespeichert(id), true);
+    const { status, buchungen } = await stand(id);
+    assert.deepEqual({ status, buchungen }, { status: "completed", buchungen: 1 });
   } finally {
     elevenLabs.haelt.resolve();
     elevenLabs.haelt = null;
   }
-  assert.equal((await endetMitDemErgebnis(t, id)).buchungen, 1);
 });
 
 const SCHREIBWEISEN = [
@@ -227,16 +218,16 @@ for (const [schreibweise, schreibe] of SCHREIBWEISEN)
     assert.deepEqual([ende.status, ende.ende, ende.minuten], ["completed", endeUm, 1], "50 s bis zum Auflegen sind eine Minute");
   });
 
-test("9011 Endstatus: gelingt das Speichern bei einem verbundenen Anruf erst mit einer spaeteren Zustellung, endet er mit dem Timestamp der Meldung", GRENZE, async (t) => {
+test("9011 Endstatus: gelingt das Speichern bei einem verbundenen Anruf erst mit einer spaeteren Zustellung, endet er mit dem Timestamp der Meldung", GRENZE, async () => {
   const id = await laufenderAnruf({ verbunden: true });
   const endeUm = aufgelegtUm();
   const meldung = { CallStatus: "completed", Timestamp: endeUm };
-  const stoerung = await nachlaufVermerkenScheitert(umgebung.srv.sql, id);
+  const stoerung = await endeSchreibenScheitert(umgebung.srv.sql, id);
   assert.equal(await meldeStatus(id, meldung), HTTP_NICHT_ERREICHBAR);
   await stoerung.beheben();
 
   assert.equal(await meldeStatus(id, meldung), HTTP_OK);
-  const ende = await endetMitDemErgebnis(t, id);
+  const ende = await stand(id);
   assert.deepEqual([ende.status, ende.ende, ende.minuten], ["completed", endeUm, 1]);
 });
 

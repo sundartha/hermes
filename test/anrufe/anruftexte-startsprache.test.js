@@ -54,7 +54,7 @@ async function ergebnisVon(anruf) {
 }
 
 test("get_call_result: ein Anruf mit language=fr bekommt kein Platzhaltertext, sondern result_pending, und Widget-Sprache fr", async () => {
-  const antwort = await ergebnisVon(abgeschlossen({ language: "fr" }));
+  const antwort = await ergebnisVon(abgeschlossen({ language: "fr", auswertung: "offen" }));
   assert.equal(antwort.structuredContent.result_summary, null, "ohne ausgewertetes Ergebnis steht kein franzoesischer Platzhalter in result_summary");
   assert.equal(antwort.structuredContent.result_pending, true, "ohne ausgewertetes Ergebnis meldet get_call_result result_pending");
   assert.equal(antwort._meta[WIDGET_SPRACHE_META], "fr");
@@ -62,7 +62,7 @@ test("get_call_result: ein Anruf mit language=fr bekommt kein Platzhaltertext, s
 });
 
 test("get_call_result: ein Anruf ohne language bekommt kein Platzhaltertext, sondern result_pending, und Widget-Sprache de", async () => {
-  const antwort = await ergebnisVon(abgeschlossen({}));
+  const antwort = await ergebnisVon(abgeschlossen({ auswertung: "offen" }));
   assert.equal(antwort.structuredContent.result_summary, null, "ohne ausgewertetes Ergebnis steht kein deutscher Platzhalter in result_summary");
   assert.equal(antwort.structuredContent.result_pending, true, "ohne ausgewertetes Ergebnis meldet get_call_result result_pending");
   assert.equal(antwort._meta[WIDGET_SPRACHE_META], "de");

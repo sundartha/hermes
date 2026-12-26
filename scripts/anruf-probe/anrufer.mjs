@@ -1,6 +1,6 @@
 import { env } from "node:process";
 
-import { EL_ABORT_PROVIDER_TIMEOUT_MS, EL_TERMINATION_RESULT_ATTEMPTS } from "../../src/elevenlabs/outbound.js";
+import { EL_ABORT_PROVIDER_TIMEOUT_MS } from "../../src/elevenlabs/outbound.js";
 import { VORSPANN_WAHL_GRUND } from "../../src/elevenlabs/vorspann-pruefung.ts";
 import { STIMMEN_FRIST_MS } from "../../src/elevenlabs/wirksame-stimme.ts";
 import { ELEVENLABS_RESULT_POLL_STANDARD_MS } from "../../src/konfiguration/rohwerte-voice.ts";
@@ -53,8 +53,9 @@ const ZIEL_BEGRUESSUNGSSATZ = "I am calling to check the connection and the gree
 const TAG_LAENGE = 10;
 export const LISTE_OBERGRENZE = 30;
 const ERGEBNIS_FRIST_MS = DAUER_GRENZE_S * MS_JE_SEKUNDE;
+const STIMMEN_NACHLAUF_VERSUCHE = 3;
 export const STIMMEN_NACHLAUF_QUELLEN = Object.freeze({
-  versuche: EL_TERMINATION_RESULT_ATTEMPTS,
+  versuche: STIMMEN_NACHLAUF_VERSUCHE,
   abrufFristMs: EL_ABORT_PROVIDER_TIMEOUT_MS,
   pauseMs: ELEVENLABS_RESULT_POLL_STANDARD_MS,
   stimmenFristMs: STIMMEN_FRIST_MS,

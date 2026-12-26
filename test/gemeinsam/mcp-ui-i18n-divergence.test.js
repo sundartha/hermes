@@ -129,7 +129,7 @@ test("WSP-S1: get_call_result nennt die Sprache des Anrufs als Widget-Sprache, a
 
 test("WSP-S2: ein wartendes Ergebnis liefert in keiner Sprache einen Platzhaltertext, sondern result_pending", async () => {
   for (const sprache of ["de", "en", "fr"]) {
-    const { result } = await widgetSprache({ tool: "get_call_result", mandant: "de", gateway: { ...FERTIGER_ANRUF, language: sprache }, args: { call_id: "call_1", language: sprache } });
+    const { result } = await widgetSprache({ tool: "get_call_result", mandant: "de", gateway: { ...FERTIGER_ANRUF, auswertung: "offen", language: sprache }, args: { call_id: "call_1", language: sprache } });
     assert.equal(result.structuredContent.result_summary, null, `${sprache}: kein Wartetext in result_summary`);
     assert.equal(result.structuredContent.result_pending, true, `${sprache}: das Ergebnis meldet result_pending`);
     const text = result.content.map((teil) => teil.text).join("\n");

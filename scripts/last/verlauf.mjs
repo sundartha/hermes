@@ -1,15 +1,13 @@
-import { execFile } from "node:child_process";
 import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { argv, env, exit } from "node:process";
-import { promisify } from "node:util";
 
 import { api } from "../../tools/github.mjs";
+import { eigeneNeuesteZuerst, ladeArtefakt } from "./artefakte.mjs";
 import { baueBericht } from "./bericht.mjs";
 import { letzteAnsteigendeStufe } from "./stress.mjs";
 
-const starte = promisify(execFile);
 const ERGEBNIS_NAME = "ergebnis.json";
 const KURVE_NAME = "kapazitaetskurve.json";
 const VERLAUF_NAME = "verlauf.json";
@@ -54,17 +52,15 @@ function leseMessung(ordner) {
 
 async function fruehereLaeufe() {
   const { artifacts } = await api(`/actions/artifacts?name=${ARTEFAKT}&per_page=100`);
-  const eigene = artifacts.filter(({ expired, workflow_run: lauf }) =>
-    !expired && lauf.head_repository_id === lauf.repository_id && String(lauf.id) !== env.GITHUB_RUN_ID);
-  const neuesteZuerst = eigene.sort((links, rechts) => Date.parse(rechts.created_at) - Date.parse(links.created_at));
-  return new Set(neuesteZuerst.map(({ workflow_run: lauf }) => String(lauf.id)));
+  const laeufe = eigeneNeuesteZuerst(artifacts).map(({ workflow_run: lauf }) => String(lauf.id));
+  return new Set(laeufe.filter((laufId) => laufId !== env.GITHUB_RUN_ID));
 }
 
 async function ladeHerunter(laufId, ziel, signal) {
   try {
-    await starte("gh", ["run", "download", laufId, "-R", env.GITHUB_REPOSITORY, "-n", ARTEFAKT, "-D", ziel], { signal });
+    await ladeArtefakt(laufId, { name: ARTEFAKT, ordner: ziel, signal });
   } catch (fehler) {
-    throw new Error(`Lauf ${laufId} nicht ladbar: ${fehler.stderr?.trim() || fehler.message}`, { cause: fehler });
+    throw new Error(`Lauf ${laufId} nicht ladbar: ${fehler.message}`, { cause: fehler });
   }
 }
 

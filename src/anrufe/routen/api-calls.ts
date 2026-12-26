@@ -36,7 +36,7 @@ import { ownerSelfCallGranted } from "../callee-is-owner.ts";
 import { beendeAnruf } from "../anruf-abschluss.ts";
 import type { Abschlusswege, Endespeicher } from "../anruf-abschluss.ts";
 import type { Anspruchsspeicher } from "../ende-anspruch.ts";
-import { auflegenNachEnde, hangUpForCall } from "../call-termination.ts";
+import { auflegenNachEnde } from "../call-termination.ts";
 import type { LeitungAuflegen } from "../leitung-auflegen.ts";
 import type { BeendeUndRechneAb, HangUp, billThunk } from "../call-termination.ts";
 import {
@@ -260,7 +260,6 @@ interface Abhaengigkeiten {
   hangUpAction: (auflegen: LeitungAuflegen, call: Anruf, sid: string | undefined) => (() => Promise<unknown>) | null;
   elevenLabsHangUpAction?: (endActiveCall: (callId: string) => Promise<unknown>, call: Anruf) => (() => Promise<unknown>) | null;
   endActiveCall: (callId: string) => Promise<unknown>;
-  awaitAndPersistInboundElResult: (callId: string) => Promise<unknown>;
   billThunk: typeof billThunk;
   finishCall: Parameters<typeof billThunk>[0];
   arm: {
@@ -1026,7 +1025,7 @@ async function beantworteConsult(werk: Werk, req: Request<{ id: string }>, res: 
 }
 
 function abbruchAuflegen(werk: Werk, call: Anruf) {
-  const { auflegen: vermerk, hangUpAction, elevenLabsHangUpAction, endActiveCall, awaitAndPersistInboundElResult } = werk;
+  const { auflegen: vermerk, hangUpAction, elevenLabsHangUpAction, endActiveCall } = werk;
   const bestimme = (mitBeinen: Anruf) => {
     const providerHangUp = hangUpAction(vermerk, mitBeinen, mitBeinen.twilioSid);
     const elHangUp = providerHangUp ? null : elevenLabsHangUpAction(endActiveCall, mitBeinen);
@@ -1035,7 +1034,7 @@ function abbruchAuflegen(werk: Werk, call: Anruf) {
   let weg: ReturnType<typeof bestimme> | undefined;
   const auflegen = auflegenNachEnde(call, (mitBeinen) => {
     weg = bestimme(mitBeinen);
-    return hangUpForCall({ call: mitBeinen, hangUp: weg.providerHangUp ?? weg.elHangUp, awaitAndPersistInboundElResult });
+    return weg.providerHangUp ?? weg.elHangUp;
   });
   return { auflegen, gewaehlterWeg: () => weg ?? bestimme(call) };
 }

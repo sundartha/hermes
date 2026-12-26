@@ -260,14 +260,14 @@ test("#8555 K4.2: scheitert die Zusammenfassung und endet danach der Prozess, ho
   }
 });
 
-test("#8555 K4.3: ausgehender ElevenLabs-Anruf mit gespeicherter Kurzfassung, die eigene Zusammenfassung scheitert -> Transkript bleibt, Ergebnis ausstehend, keine Meldung mit der Kurzfassung; der Lauf ersetzt sie", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("#8555 K4.3: ausgehender ElevenLabs-Anruf mit gespeicherter Kurzfassung, die eigene Zusammenfassung scheitert -> Transkript bleibt, kein Ergebnis, keine Meldung mit der Kurzfassung; der Lauf ersetzt sie", { timeout: ZEITGRENZE_MS }, async (t) => {
   modell.art = "fehler";
   const srv = await starte({ anrufe: [laufenderElAnruf("k43")], numbers: [EL_NUMMER] });
   try {
     await beende(srv, "k43");
     await warteAufGescheiterteZusammenfassung(t, srv, "k43");
     await erwarteTranskriptBleibt(srv, "k43");
-    assert.equal((await ergebnisVon(srv, "k43")).result_pending, true, "die Kurzfassung ist kein fertiges Ergebnis");
+    assert.equal((await ergebnisVon(srv, "k43")).result_summary, null, "die Kurzfassung ist kein fertiges Ergebnis");
     assert.deepEqual(await meldungenMit(srv, "k43", KURZFASSUNG), [], "keine Benachrichtigung trägt die Kurzfassung als Zusammenfassung");
 
     modell.art = "ok";
@@ -384,7 +384,7 @@ for (const { fall, name, antwort } of UNBRAUCHBARE_ANTWORTEN) {
       await beende(srv, name);
       await srv.warteBis(t, async () => modellAnfragenFuer(name) >= 1 && (srv.stdout.includes("[summary]") || (await transkriptGeschlossen(srv.sql, callId(name)))), [modell.ereignisse]);
       await erwarteTranskriptBleibt(srv, name);
-      assert.equal((await ergebnisVon(srv, name)).result_pending, true, "eine unbrauchbare Modellantwort ist kein fertiges Ergebnis, auch nicht zusammen mit der Kurzfassung");
+      assert.equal((await ergebnisVon(srv, name)).result_summary, null, "eine unbrauchbare Modellantwort ist kein fertiges Ergebnis, auch nicht zusammen mit der Kurzfassung");
       assert.deepEqual(await meldungenZu(srv, name), [], "ohne brauchbare Zusammenfassung gibt es keine Meldung, auch keine leere");
 
       modell.antwortFuer.delete(name);

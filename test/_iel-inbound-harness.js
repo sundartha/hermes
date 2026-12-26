@@ -163,10 +163,6 @@ function mitFristenlauf(echt, store) {
     abfrageDurchLauf: async (callId) => {
       treibe(callId);
     },
-    startInboundNachlauf: async (callId) => {
-      await echt.startInboundNachlauf(callId);
-      treibe(callId);
-    },
   };
 }
 

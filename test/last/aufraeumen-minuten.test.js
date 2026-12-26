@@ -191,7 +191,7 @@ test("Lastlauf aufraeumen: treffen mehrere Maengel zugleich zu, nennt das Urteil
     gescheiterteAuflegebefehle: 0,
     anrufe: {
       [EINGEHEND]: { status: "active" },
-      [AUSGEHEND]: { abgehoben: true, ergebnis: {} },
+      [AUSGEHEND]: { abgehoben: true, ergebnis: { auswertung: "offen" } },
       [DRITTER_AUSGEHENDER]: { ...GESPRAECH_61_S, gebucht: 1 },
     },
     plaetze: [{ kunde: ZWEITER_AUSGEHENDER, anruf: anrufVon(ZWEITER_AUSGEHENDER) }],

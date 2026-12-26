@@ -5,15 +5,20 @@ import { delimiter, join } from "node:path";
 
 import { neuerTempOrdner } from "../gemeinsam/temp-ordner.mjs";
 import { ROOT } from "../helpers.js";
-import { nachbauBisZumEnde } from "./nachbau-hilfe.js";
+import { dockerMitschrift, nachbauBisZumEnde } from "./nachbau-hilfe.js";
 
 const LAST = join(ROOT, "test/last/vergleich-last.mjs");
+const GH = join(ROOT, "test/last/gh-attrappe.mjs");
 const PRODUKTION = join(ROOT, "test/last/vergleich-produktion.mjs");
 const AUTOR = ["-c", "user.name=vergleich-test", "-c", "user.email=vergleich-test@last.invalid"];
 const AUSFUEHRBAR = 0o755;
 const DATEI_MODUS = "100644";
 const NPM_EIGENER_ZWISCHENSPEICHER = "node-compile-cache";
 const HTTP_OK = 200;
+const REPOSITORY = "sundartha/hermes";
+const GITHUB_ANTWORTET_NICHT = Object.freeze({ verhalten: "antwortet nicht" });
+export const STARTET_CONTAINER = /^(run|create|start)\b/m;
+export const PAKET_FEHLT = "echo 'npm error Probe: Paket fehlt' >&2; exit 1";
 
 export function git(verzeichnis, ...argumente) {
   return execFileSync("git", ["-C", verzeichnis, ...argumente], { encoding: "utf8" }).trim();
@@ -92,25 +97,41 @@ function gelesen(datei) {
   return existsSync(datei) ? readFileSync(datei, "utf8") : "";
 }
 
-export async function vergleiche(t, { repo, staende = [], produktion = "antwortet nicht", pfad, last = {}, davor }) {
+const zeilenAus = (datei) => gelesen(datei).split("\n").filter(Boolean).map((zeile) => JSON.parse(zeile));
+
+function ghImPfad(github, pfad) {
+  const [auftrag, mitschrift] = ["auftrag.json", "mitschrift"].map((name) => join(neuerTempOrdner(), name));
+  writeFileSync(auftrag, JSON.stringify({ ...github, mitschrift }));
+  const eintraege = (was) => zeilenAus(mitschrift).filter((eintrag) => eintrag.was === was);
+  return {
+    pfad: befehlImPfad("gh", `exec '${process.execPath}' '${GH}' '${auftrag}' "$@"`, pfad),
+    aufrufe: () => eintraege("aufruf").map(({ argumente }) => argumente.join(" ")),
+    geladen: () => eintraege("geladen").map(({ lauf, name }) => ({ lauf, name })),
+  };
+}
+
+export async function vergleiche(t, { repo, staende = [], produktion = "antwortet nicht", github = GITHUB_ANTWORTET_NICHT, pfad = process.env.PATH, last = {}, davor }) {
+  const gh = ghImPfad(github, pfad);
   const ordner = neuerTempOrdner();
   const arbeitsordner = neuerTempOrdner();
   const ergebnisse = join(ordner, "ergebnisse");
   const [zusammenfassung, anfragen, protokoll] = ["zusammenfassung.md", "anfragen", "protokoll"].map((name) => join(ordner, name));
   for (const datei of [zusammenfassung, anfragen, protokoll]) writeFileSync(datei, "");
   const lauf = await nachbauBisZumEnde(t, [...staende, "--ergebnisse", ergebnisse, "--", process.execPath, LAST, protokoll, JSON.stringify(last)], {
-    pfad,
+    pfad: gh.pfad,
     davor,
     programm: join(repo, "scripts/last/vergleich.mjs"),
     vorspann: ["--import", PRODUKTION],
-    umgebung: { TMPDIR: arbeitsordner, GITHUB_STEP_SUMMARY: zusammenfassung, TEST_PRODUKTION: produktion, TEST_PRODUKTION_ANFRAGEN: anfragen },
+    umgebung: { TMPDIR: arbeitsordner, GITHUB_STEP_SUMMARY: zusammenfassung, GITHUB_REPOSITORY: REPOSITORY, TEST_PRODUKTION: produktion, TEST_PRODUKTION_ANFRAGEN: anfragen },
     cwd: repo,
   });
   return {
     ...lauf,
     zusammenfassung: gelesen(zusammenfassung),
     fragtProduktion: gelesen(anfragen).split("\n").filter(Boolean),
-    protokoll: gelesen(protokoll).split("\n").filter(Boolean).map((zeile) => JSON.parse(zeile)),
+    fragtGithub: gh.aufrufe(),
+    geladen: gh.geladen(),
+    protokoll: zeilenAus(protokoll),
     dateien: existsSync(ergebnisse) ? readdirSync(ergebnisse).sort() : [],
     lies: (name) => gelesen(join(ergebnisse, name)),
     uebrigeOrdner: readdirSync(arbeitsordner).filter((name) => name !== NPM_EIGENER_ZWISCHENSPEICHER),
@@ -121,6 +142,21 @@ export function pruefeAufgeraeumt(lauf, docker) {
   assert.deepEqual(lauf.uebrigeProzesse, [], "kein Prozess des Vergleichs läuft weiter");
   assert.deepEqual(lauf.uebrigeOrdner, [], "kein ausgecheckter Stand bleibt auf der Platte");
   if (docker) assert.deepEqual(docker.uebrig(), [], "es gibt keinen Container des Vergleichs mehr, auch keinen gestoppten");
+}
+
+export async function pruefeEndeVorDemAufbau(t, { repo, commit, nennt, nenntNicht, ...angaben }) {
+  const docker = dockerMitschrift();
+  const npm = npmAufBeidenSeiten({ pfad: docker.pfad, commit, tut: PAKET_FEHLT });
+  const lauf = await vergleiche(t, { repo, pfad: npm.pfad, ...angaben });
+  assert.notEqual(lauf.status, 0, lauf.ausgabe);
+  for (const [ort, text] of Object.entries({ Zusammenfassung: lauf.zusammenfassung, Protokoll: lauf.ausgabe })) {
+    assert.ok(text.split("\n").some((zeile) => nennt.every((muster) => muster.test(zeile))), `${ort} nennt in einem Satz ${nennt.join(" und ")}:\n${text}`);
+    if (nenntNicht) assert.doesNotMatch(text, nenntNicht, `${ort} nennt keinen falschen Grund`);
+  }
+  assert.deepEqual(npm.installiert(), [], "nichts wird installiert");
+  assert.doesNotMatch(docker.aufrufe(), STARTET_CONTAINER, "Docker startet keinen Container");
+  pruefeAufgeraeumt(lauf);
+  return lauf;
 }
 
 export function pruefeGrundBeiSeite(lauf, { seite, andere, grund }) {

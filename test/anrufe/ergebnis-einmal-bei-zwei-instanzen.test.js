@@ -8,8 +8,9 @@ import { makeTelnyxSigner, nowSeconds } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
 import {
   AUFGABE, FERTIG, ZUSAMMENFASSUNG,
-  beideLeitungenAufgelegt, folgenVon, legeVerbundenenAnrufAn, letzteZeile, starteModell, starteTelnyxUndGespraeche, umgebungNachAuflegen, werkzeug,
+  beideLeitungenAufgelegt, folgenVon, legeEingehendenAnrufAn, legeVerbundenenAnrufAn, letzteZeile, meldeEndstatus, starteModell, starteTelnyxUndGespraeche, umgebungNachAuflegen, werkzeug,
 } from "./gespraech-nach-auflegen.js";
+import { ENDE_SQL } from "./leitung-nachfrage-attrappe.js";
 import { postgresAenderungen, starteHermesAufEchtemPostgres } from "./hermes-mit-postgres.js";
 
 const ZEITGRENZE_MS = 180_000;
@@ -18,6 +19,7 @@ const MS_JE_S = 1_000;
 const TAKT_MS = 50;
 const ABSTAND_MS = 100;
 const ANRUFE = Array.from({ length: 10 }, (_leer, nr) => `call_zwei_instanzen_${nr}_ende`);
+const EINGEHENDE = Array.from({ length: 10 }, (_leer, nr) => `call_zwei_instanzen_eingehend_${nr}_ende`);
 const WEITERE_ABFRAGEN = 4;
 const ZUSAMMENFASSUNGEN_AN_SQL = `INSERT INTO settings (tenant_id, agent_name, greeting, allow_calendar, allow_booking, allow_summaries, allow_personal_data, allow_bank_data)
   VALUES ($1, 'Hermes', 'Guten Tag', false, false, true, false, false)
@@ -64,6 +66,17 @@ const bisGemeldet = ({ sql, warte }, anrufe) =>
     return folgen.every(({ meldungen }) => meldungen.length > 0);
   });
 
+const eingehendAufgelegtAnBeidenInstanzen = ({ instanzen, sql, signer }, anrufe) =>
+  Promise.all(
+    anrufe.map(async (callId) => {
+      const jetztMs = nowSeconds() * MS_JE_S;
+      await legeEingehendenAnrufAn(sql, { callId, tenantId: BOOTSTRAP_TENANT_ID, jetztMs });
+      const antworten = await Promise.all(instanzen.map((instanz) => meldeEndstatus(instanz, { callId, signer, jetztMs })));
+      assert.ok(antworten.includes(HTTP_OK), `${callId}: mindestens eine Instanz bestätigt das Ende: ${antworten}`);
+      assert.equal(await meldeEndstatus(instanzen[0], { callId, signer, jetztMs }), HTTP_OK, `${callId}: spätestens die nächste Zustellung wird bestätigt`);
+    }),
+  );
+
 test("arbeiten zwei Instanzen an denselben beendeten Anrufen, wird jedes Gespräch erst bewertet, wenn ElevenLabs es fertig hat, und dann genau einmal", { timeout: ZEITGRENZE_MS }, (t) =>
   mitZweiInstanzen(t, async (welt) => {
     const { instanzen, sql, anbieter, modell, warte } = welt;
@@ -88,5 +101,38 @@ test("arbeiten zwei Instanzen an denselben beendeten Anrufen, wird jedes Gesprä
       const ergebnis = await werkzeug(instanzen[nr % instanzen.length], "get_call_result", { call_id: callId });
       assert.deepEqual([ergebnis.result_pending, ergebnis.result_summary], [false, ZUSAMMENFASSUNG], callId);
     }
+  }),
+);
+
+test("meldet Telnyx das Ende eingehender Anrufe an zwei Instanzen zugleich, endet jeder Anruf sofort und wird einmal gebucht; bewertet und in den Posteingang gestellt wird er genau einmal, sobald ElevenLabs fertig ist", { timeout: ZEITGRENZE_MS }, (t) =>
+  mitZweiInstanzen(t, async (welt) => {
+    const { instanzen, sql, anbieter, modell, warte } = welt;
+    const endenVon = () => Promise.all(EINGEHENDE.map(async (callId) => (await sql(ENDE_SQL, [callId])).rows[0]));
+    await eingehendAufgelegtAnBeidenInstanzen(welt, EINGEHENDE);
+    const enden = await endenVon();
+    assert.deepEqual(enden.map(({ status, buchungen }) => [status, buchungen]), EINGEHENDE.map(() => ["completed", 1]));
+
+    const bewertet = () => EINGEHENDE.filter((callId) => modell.aufrufe(callId).length > 0);
+    await warte(() => bewertet().length > 0 || EINGEHENDE.every((callId) => anbieter.gefragt(callId) >= WEITERE_ABFRAGEN));
+    assert.deepEqual(bewertet(), [], "solange ElevenLabs die Gespräche nicht fertig hat, darf keine der beiden Instanzen sie bewerten");
+
+    for (const callId of EINGEHENDE) anbieter.gespraechIst(callId, FERTIG);
+    await bisGemeldet(welt, EINGEHENDE);
+    const spaeter = "call_zwei_instanzen_eingehend_spaeter";
+    anbieter.gespraechIst(spaeter, FERTIG);
+    await eingehendAufgelegtAnBeidenInstanzen(welt, [spaeter]);
+    await bisGemeldet(welt, [spaeter]);
+
+    const { entries } = await werkzeug(instanzen[1], "check_inbox", { include_seen: true });
+    for (const callId of EINGEHENDE) {
+      const { meldungen, aufgaben, zeilen } = await folgenVon(sql, callId);
+      const imPosteingang = entries.filter((eintrag) => eintrag.call_id === callId).map(({ summary }) => summary);
+      assert.deepEqual(
+        { bewertungen: modell.aufrufe(callId).length, meldungen: meldungen.length, aufgaben, zeilen, imPosteingang },
+        { bewertungen: 1, meldungen: 1, aufgaben: [AUFGABE], zeilen: 0, imPosteingang: [ZUSAMMENFASSUNG] },
+        callId,
+      );
+    }
+    assert.deepEqual(await endenVon(), enden, "das Ergebnis ändert weder Ende noch Minuten");
   }),
 );

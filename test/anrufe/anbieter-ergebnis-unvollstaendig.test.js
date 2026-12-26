@@ -8,7 +8,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { nowSeconds, seedCall, seedState, startTelnyxProvisioningMock } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
-import { geschriebeneZeilen, protokolliereTranskript } from "./transkript-protokoll.js";
+import { geschriebeneZeilen, protokolliereTranskript, transkriptAbgeschlossen } from "./transkript-protokoll.js";
 
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
@@ -130,7 +130,8 @@ const telnyxMeldetEnde = (callId) =>
     body: new URLSearchParams({ CallStatus: "completed" }),
   });
 
-const abgerechneterAnruf = (callId) => async () => {
+const abgerechneterAnrufMitErgebnis = (callId) => async () => {
+  if (!(await transkriptAbgeschlossen(umgebung.srv.sql, callId))) return null;
   const { calls } = await umgebung.srv.leseSpeicher();
   const anruf = calls.find(({ id }) => id === callId);
   return anruf?.billedAt ? anruf : null;
@@ -147,7 +148,7 @@ for (const fall of FAELLE) {
     beendeteGespraeche.add(fall.id);
     assert.equal((await telnyxMeldetEnde(callId)).status, HTTP_OK);
 
-    const anruf = await umgebung.srv.warteBis(t, abgerechneterAnruf(callId));
+    const anruf = await umgebung.srv.warteBis(t, abgerechneterAnrufMitErgebnis(callId));
 
     assert.equal(anruf.status, "completed");
     const zeilen = await geschriebeneZeilen(umgebung.srv.sql, callId);
