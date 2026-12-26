@@ -17,8 +17,10 @@ const LAUFEND = "active";
 
 const BEGINN_SQL = "SELECT now()::text AS beginn";
 const KONTEN_SQL = "SELECT email, tenant_id FROM account WHERE email = ANY($1)";
-const PLAETZE_SQL =
-  "SELECT DISTINCT call_id FROM leitungsplatz WHERE tenant_id = ANY($1) AND ablauf_um > now() ORDER BY call_id";
+const BELEGT_OHNE_LAUFENDEN_ANRUF_SQL = `SELECT DISTINCT call_id FROM leitungsplatz
+  WHERE tenant_id = current_setting('app.current_tenant') AND ablauf_um > now()
+    AND NOT EXISTS (SELECT 1 FROM call WHERE call.id = call_id AND status = ${pg.escapeLiteral(LAUFEND)})
+  ORDER BY call_id`;
 const anrufeUndMinutenSeitSql = (beginn) => {
   const ab = `${pg.escapeLiteral(beginn)}::timestamptz`;
   return `WITH gebucht AS (
@@ -53,14 +55,14 @@ async function leseStand({ abfrage }, { emails, beginn }) {
   const kundeJeMandant = new Map(konten.map(({ tenant_id: mandant, email }) => [mandant, email]));
   const mandanten = [...kundeJeMandant.keys()];
   const jeMandant = await leseJeMandant(abfrage, mandanten, anrufeUndMinutenSeitSql(beginn));
-  const { rows: plaetze } = await abfrage(PLAETZE_SQL, [mandanten]);
+  const plaetze = await leseJeMandant(abfrage, mandanten, BELEGT_OHNE_LAUFENDEN_ANRUF_SQL);
   return {
     bekannt: new Set(konten.map(({ email }) => email)),
     anrufe: jeMandant.flat().filter((zeile) => zeile.im_lauf),
     abweichungen: jeMandant.flatMap((zeilen, stelle) =>
       minutenAbweichung(kundeJeMandant.get(mandanten[stelle]), zeilen),
     ),
-    belegt: plaetze.map((platz) => platz.call_id),
+    belegt: plaetze.flat().map((platz) => platz.call_id),
   };
 }
 
@@ -90,13 +92,12 @@ async function seheNach({ oeffneDatenbank, adresse }, gesucht) {
       (datenbank) => leseStand(datenbank, gesucht),
     );
     const kennungen = new Set(anrufe.map(({ id }) => id));
-    const laufend = anrufe.filter(({ status }) => status === LAUFEND).map(({ id }) => id);
     const beendet = anrufe.filter(({ status }) => status !== LAUFEND);
     return {
       anrufe: anrufe.length,
-      laufend,
+      laufend: anrufe.filter(({ status }) => status === LAUFEND).map(({ id }) => id),
       ohneErgebnis: beendet.filter(gesucht.ergebnisKommtNoch).map(({ id }) => id),
-      belegt: belegt.filter((id) => !laufend.includes(id)),
+      belegt,
       abweichungen,
       ergebnisNichtMoeglich: beendet.filter(
         ({ auswertung }) => auswertung === AUSWERTUNG.NICHT_MOEGLICH,
@@ -173,7 +174,7 @@ function berichte(aufraeumen, gruende) {
   const befunde =
     gruende.length === 0
       ? [
-          "Alle Anrufe sind beendet, auf kein Ergebnis wartet noch ein Kunde, kein Leitungsplatz ist mehr belegt, und die gebuchten Minuten passen zu den Gesprächen.",
+          "Alle Anrufe sind beendet, auf kein Ergebnis wartet noch ein Kunde, kein beendeter Anruf belegt noch einen Leitungsplatz, und die gebuchten Minuten passen zu den Gesprächen.",
         ]
       : gruende;
   return ["## Aufräumen", zahlen, befunde.map((befund) => `- ${befund}`).join("\n")].join("\n\n");

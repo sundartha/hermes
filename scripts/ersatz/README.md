@@ -206,7 +206,7 @@ Nach der Last sieht der Lauf jede Minute nach, höchstens 45 Minuten lang, und n
 
 Steht fest, dass ein Ergebnis nicht möglich ist (`auswertung = 'nicht_moeglich'`), wartet der Kunde auf nichts mehr. Solche Anrufe machen den Lauf nicht rot, die Zusammenfassung nennt ihre Zahl.
 
-Verglichen werden die Minuten je Anruf, damit sich zu viel und zu wenig nicht aufheben. Der Grund nennt je Kunde die Anrufe mit gebuchten und erwarteten Minuten und dem Unterschied. Belege aus früheren Läufen zählen nicht mit. Ein Leitungsplatz zählt auch dann, wenn er noch aus einem früheren Lauf stammt.
+Verglichen werden die Minuten je Anruf, damit sich zu viel und zu wenig nicht aufheben. Der Grund nennt je Kunde die Anrufe mit gebuchten und erwarteten Minuten und dem Unterschied. Belege aus früheren Läufen zählen nicht mit. Ein Leitungsplatz zählt auch dann, wenn er noch aus einem früheren Lauf stammt, sofern der Anruf dazu nicht mehr läuft.
 
 Bricht jemand den Job hart ab, bleibt die Fehlerquote auf 5 stehen. Das stört keinen anderen Lauf, denn jeder stellt seine Werte selbst ein.
 
