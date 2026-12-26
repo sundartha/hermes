@@ -31,6 +31,7 @@ function speicher({ spaet }) {
     gebuchteSprachminuten: async () => 0,
     tenantContext: () => antwort({ settings: { greeting: "hallo" }, ownerName: "Jonas" }),
     kundeOderRueckfall: () => antwort(kundeAttrappe({ settings: { greeting: "hallo" }, ownerName: "Jonas" })),
+    kunde: () => antwort(kundeAttrappe({ settings: { greeting: "hallo" }, ownerName: "Jonas" })),
     exportTenantData: () => antwort(auszug()),
     exportTenantDataGelesen: () => antwort(auszug()),
     zaehleAnrufeSeit: () => 0,
@@ -133,26 +134,29 @@ for (const [pfad, name] of [
   ["/api/state", "kundeOderRueckfall"],
   ["/api/state", "exportTenantDataGelesen"],
   ["/api/tenant-data/export", "exportTenantDataGelesen"],
+  ["/api/tenant-data/export", "kunde"],
 ]) {
   test(`${pfad}: ein Wurf von ${name} landet im Fehlerhandler der Anwendung`, async () => {
     const store = speicher({ spaet: false });
     store[name] = () => {
       throw new Error("speicher kaputt");
     };
-    await mitApp(store, async ({ base }) => {
+    await mitApp(store, async ({ base, audits }) => {
       const antwort = await abrufMitFrist(`${base}${pfad}`);
       assert.equal(antwort.status, HTTP_SERVER_FEHLER);
       assert.match(await antwort.text(), /speicher kaputt/);
+      assert.deepEqual(audits, [], "ein gescheiterter Export steht nicht im Protokoll");
     });
   });
 
   test(`${pfad}: eine abgelehnte Zusage von ${name} landet im Fehlerhandler der Anwendung`, async () => {
     const store = speicher({ spaet: true });
     store[name] = () => Promise.reject(new Error("speicher spaet kaputt"));
-    await mitApp(store, async ({ base }) => {
+    await mitApp(store, async ({ base, audits }) => {
       const antwort = await abrufMitFrist(`${base}${pfad}`);
       assert.equal(antwort.status, HTTP_SERVER_FEHLER);
       assert.match(await antwort.text(), /speicher spaet kaputt/);
+      assert.deepEqual(audits, [], "ein gescheiterter Export steht nicht im Protokoll");
     });
   });
 }
@@ -232,6 +236,7 @@ function lesespeicher(ueberschreibung = {}) {
     }),
     tenantContext: () => ({ settings: {}, ownerName: "Jonas" }),
     kundeOderRueckfall: async () => kundeAttrappe({ settings: {}, ownerName: "Jonas" }),
+    kunde: async () => kundeAttrappe({ settings: {}, ownerName: "Jonas" }),
     exportTenantData: () => lesbarerAuszug(),
     exportTenantDataGelesen: () => lesbarerAuszug(),
     zaehleAnrufeSeit: () => 0,
