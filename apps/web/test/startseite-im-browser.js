@@ -11,7 +11,9 @@ const TALK_MINUTES = /\d+\s*(?:\p{L}+\s+)?\p{L}*minut/iu;
 const RATING = /[★☆⭐]|\bstars?\b|\bsterne?\b|\d[.,]\d\s*(?:\/|von|out of)\s*5/iu;
 
 export const SAFARI_GIVES_CLICKED_BUTTONS_NO_FOCUS = `addEventListener("mousedown", (event) => {
-  if (event.target.closest("button")) event.preventDefault();
+  if (!event.target.closest("button")) return;
+  event.preventDefault();
+  document.activeElement?.blur();
 }, true);`;
 
 export const DESKTOP_VERSION = '[data-fassung="desktop"]';

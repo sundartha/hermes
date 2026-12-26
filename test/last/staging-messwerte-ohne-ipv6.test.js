@@ -8,9 +8,8 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
-import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
-import { DATENBANK_ADRESSE } from "./bestand-welt.js";
 import { skriptLauf } from "../gemeinsam/skript-lauf.js";
+import { ZUGAENGE } from "./staging-zugaenge.js";
 
 const pfad = (name) => fileURLToPath(new URL(name, import.meta.url));
 const STAGING_LAUF = pfad("../../scripts/last/staging.mjs");
@@ -19,6 +18,7 @@ const VORSPANN = new URL("./staging-netz-vorspann.mjs", import.meta.url).href;
 const MESSWERT = 37;
 const OHNE_STAU = 0;
 const PORT_OHNE_SERVER = 2;
+const K6_DARF_NICHT_STARTEN = ["k6-darf-nicht-starten"];
 
 async function starteMesswertServerNurIpv4(t) {
   const server = createServer((anfrage, antwort) => {
@@ -32,24 +32,19 @@ async function starteMesswertServerNurIpv4(t) {
   return server.address().port;
 }
 
-async function stresslauf(t, metrikPort) {
+async function stresslauf(t, metrikPort, k6Befehl = [process.execPath, K6_ATTRAPPE]) {
   const ordner = await mkdtemp(join(tmpdir(), "hermes-messwerte-"));
   t.after(() => rm(ordner, { recursive: true, force: true }));
   const kurveDatei = join(ordner, "kurve.json");
   const env = {
     PATH: process.env.PATH,
     ART: "stress",
-    STAGING_STATUS_TOKEN: "status-token-nur-im-test-0123456789abcdef",
-    STAGING_ERSATZ_ZUGANG: ERSATZ_ZUGANG_TESTWERT,
-    STAGING_ERSATZ_ADRESSE: "https://ersatz-last.example.invalid",
-    STAGING_DATENBANK_URL: DATENBANK_ADRESSE,
+    ...ZUGAENGE,
     STAGING_METRIK_URL: `http://metriken.example.invalid:${metrikPort}`,
-    STAGING_METRIK_TOKEN: "metrik-token-nur-im-test",
-    GITHUB_SHA: "0123456789abcdef0123456789abcdef01234567",
     KURVE_DATEI: kurveDatei,
     TEST_STAGING_ADRESSE: STAGING_ADRESSE,
   };
-  const lauf = await skriptLauf("Stresslauf gegen Staging", [process.execPath, "--import", VORSPANN, STAGING_LAUF, process.execPath, K6_ATTRAPPE], { env });
+  const lauf = await skriptLauf("Stresslauf gegen Staging", [process.execPath, "--import", VORSPANN, STAGING_LAUF, ...k6Befehl], { env });
   return { status: lauf.status, abbruch: lauf.stderr.split("\n").filter((zeile) => zeile.includes("abgebrochen")), ausgabe: lauf.ausgabe, kurveDatei };
 }
 
@@ -61,8 +56,9 @@ test("Stresslauf gegen Staging: ist die IPv6-Adresse der Messwerte nicht erreich
   assert.equal(ersteStufe.eventloopP99Ms, MESSWERT);
 });
 
-test("Stresslauf gegen Staging: antwortet unter keiner Adresse der Messwerte ein Server, nennt der Abbruch den Fehlercode", async (t) => {
-  const { status, abbruch } = await stresslauf(t, PORT_OHNE_SERVER);
-  assert.deepEqual(abbruch, ["Staging-Lastlauf abgebrochen: metrik_nicht_erreichbar (ECONNREFUSED)"]);
+test("Stresslauf gegen Staging: antwortet unter keiner Adresse der Messwerte ein Server, nennt der Abbruch den Fehlercode, und k6 startet nicht", async (t) => {
+  const { status, abbruch, ausgabe } = await stresslauf(t, PORT_OHNE_SERVER, K6_DARF_NICHT_STARTEN);
+  assert.equal(abbruch.length, 1, ausgabe);
+  assert.match(abbruch[0], /^Staging-Lastlauf abgebrochen: metrik_nicht_erreichbar\b.*\bECONNREFUSED\b/);
   assert.equal(status, 1);
 });

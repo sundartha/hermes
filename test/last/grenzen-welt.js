@@ -7,13 +7,13 @@ import { fileURLToPath } from "node:url";
 
 import { fuehreStagingLastlaufAus, meldeLauf } from "../../scripts/last/staging.mjs";
 import { STAGING_ADRESSE, STAGING_DIENST } from "../../scripts/last/ziel.mjs";
-import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
-import { DATENBANK_ADRESSE, gestellterBestand } from "./bestand-welt.js";
+import { gestellterBestand } from "./bestand-welt.js";
 import { baueErsatz } from "./ersatz-attrappe.js";
+import { COMMIT, ERSATZ, messwertAntwort, UMGEBUNG } from "./staging-zugaenge.js";
+
+export { UMGEBUNG };
 
 const K6_ATTRAPPE = fileURLToPath(new URL("./k6-attrappe-kundenweg.mjs", import.meta.url));
-const ERSATZ = "https://ersatz-last.example.invalid";
-const COMMIT = "0123456789abcdef0123456789abcdef01234567";
 export const MCP_TOKEN = "mcp-zugriff-grenzen-wert";
 export const EIGENE_NUMMER = "+493012345678";
 const START_MS = 1_800_000_000_000;
@@ -54,19 +54,12 @@ export const WIRKSAM = Object.freeze({
   TELNYX_PLAETZE: PLATZ_BEDARF + RESERVE + 1,
   TELNYX_PLAETZE_RESERVE: RESERVE + 1,
 });
-export const UMGEBUNG = Object.freeze({
-  STAGING_STATUS_TOKEN: "status-token-nur-im-test-0123456789abcdef",
-  STAGING_ERSATZ_ZUGANG: ERSATZ_ZUGANG_TESTWERT,
-  STAGING_ERSATZ_ADRESSE: ERSATZ,
-  GITHUB_SHA: COMMIT,
-  STAGING_METRIK_URL: "https://metriken.example.invalid",
-  STAGING_METRIK_TOKEN: "metrik-token-nur-im-test",
-});
 
 const json = (wert) => new Response(JSON.stringify(wert), { status: HTTP_OK });
 
 const RUNDE = "hermes_deadline_round_max_milliseconds";
 const VERSAEUMT = "hermes_call_deadline_missed_total";
+const EVENTLOOP = "hermes_eventloop_delay_p99_milliseconds";
 export const LAUFZEIT_S = 2400;
 const KURZ_NACH_BEGINN_S = 2300;
 const SEKUNDEN_JE = Object.freeze({ s: 1, m: 60, h: 3600 });
@@ -132,7 +125,10 @@ export function baueAbfrage({ ersatz = baueErsatz(), hermes = { grenzen: WIRKSAM
   };
   return async (adresse, optionen) => {
     const { origin, pathname, searchParams } = new URL(adresse);
-    if (origin === UMGEBUNG.STAGING_METRIK_URL) return metrik(searchParams.get("query"));
+    if (origin === UMGEBUNG.STAGING_METRIK_URL) {
+      const frage = searchParams.get("query");
+      return frage.includes(EVENTLOOP) ? messwertAntwort() : metrik(frage);
+    }
     gefragt.push(pathname);
     if (origin === ERSATZ) return ersatz.abfrage(adresse, optionen);
     return wege[`${origin}${pathname}`]();
@@ -151,7 +147,7 @@ export async function laufe(t, { art = "grenzen", kunden = NORMALE_KUNDEN, faell
   });
   try {
     const lauf = await fuehreStagingLastlaufAus({
-      umgebung: { ...UMGEBUNG, ...(art === "grenzen" ? {} : { STAGING_DATENBANK_URL: DATENBANK_ADRESSE }), ART: art },
+      umgebung: { ...UMGEBUNG, ART: art },
       oeffneDatenbank: gestellterBestand(),
       abfrage: baueAbfrage(antworten),
       jetztMs: () => (existsSync(protokoll) ? START_MS + LAUFZEIT_S * MS_JE_SEKUNDE : START_MS),
@@ -173,7 +169,7 @@ export const mitWerten = (abweichend) => ({ hermes: { grenzen: { ...WIRKSAM, ...
 export async function abbruchVorK6(antworten, umgebung = UMGEBUNG) {
   const k6 = [];
   const fuehreAus = async (...argumente) => void k6.push(argumente);
-  const lauf = fuehreStagingLastlaufAus({ umgebung: { ...umgebung, ART: "grenzen" }, abfrage: baueAbfrage(antworten), fuehreAus });
+  const lauf = fuehreStagingLastlaufAus({ umgebung: { ...umgebung, ART: "grenzen" }, abfrage: baueAbfrage(antworten), oeffneDatenbank: gestellterBestand(), fuehreAus });
   const fehler = await lauf.then(
     () => undefined,
     (grund) => grund,

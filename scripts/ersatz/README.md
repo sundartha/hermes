@@ -36,7 +36,6 @@ Die Namen, die der Ersatz liest, stehen auch in der Namensliste `tools/geheimnis
 | `ERSATZ_STRIPE_GEHEIMNIS` | Pflicht, sonst endet der Start mit Exit-Code 1; zufällig erzeugt |
 | `ERSATZ_TELNYX_SCHLUESSEL` | privater Ed25519-Schlüssel als PKCS#8 (Base64 der DER-Form oder PEM), etwa `openssl genpkey -algorithm ed25519 -outform DER \| base64`; damit übersteht der Schlüssel einen Neustart |
 | `ERSATZ_ADRESSE` | öffentliche https-Adresse des Ersatz-Dienstes; in `staging-last` Pflicht, weil Hermes sonst jedes MCP-Token ablehnt |
-| `ERSATZ_WARTEZEIT_MS_*` | freiwillig; Namen und Standard in `scripts/ersatz/einstellungen.mjs` |
 
 ### Hermes
 
@@ -65,14 +64,40 @@ Die Namen, die der Ersatz liest, stehen auch in der Namensliste `tools/geheimnis
 
 Hermes schickt selbst kein `login_hint`. Der Treiber hängt `login_hint=<E-Mail>` an die Adresse an, auf die Hermes beim Login weiterleitet, und nennt dieselbe E-Mail am `authorization_endpoint` der MCP-Anmeldung. Nur dann gehören Web-Sitzung und MCP-Token zum selben Kunden. Ohne `login_hint` entsteht ein neuer Kunde.
 
-Der Staging-Lastlauf (`scripts/last/staging.mjs`) liest zwei Werte: das Secret `STAGING_ERSATZ_ZUGANG` (derselbe Wert wie `ERSATZ_ZUGANG`) und die Variable `STAGING_ERSATZ_ADRESSE` (derselbe Wert wie `ERSATZ_ADRESSE`). Fehlt einer, startet kein Lauf.
+Jede Art des Staging-Lastlaufs (`scripts/last/staging.mjs`) braucht dieselben Zugänge:
+
+| Name | Herkunft |
+|---|---|
+| Secret `STAGING_STATUS_TOKEN` | Schlüssel für `GET /intern/status` von `staging-last` |
+| Secret `STAGING_ERSATZ_ZUGANG` | derselbe Wert wie `ERSATZ_ZUGANG` |
+| Variable `STAGING_ERSATZ_ADRESSE` | derselbe Wert wie `ERSATZ_ADRESSE` |
+| Secret `STAGING_DATENBANK_URL` | siehe „Bestand anlegen“ |
+| Secrets `STAGING_METRIK_URL`, `STAGING_METRIK_TOKEN` | Leseadresse und Token der Servermesswerte in Grafana |
+| Secret `RENDER_API_KEY` | Schlüssel für die Render-API |
+
+Den Commit (`GITHUB_SHA`) setzt GitHub selbst.
+
+Vor dem ersten Kunden prüft der Lauf alles, was er braucht (`scripts/last/vorab.mjs`), und nennt alle Mängel in einer Zeile: `Staging-Lastlauf abgebrochen: <grund>: <Satz> | <grund>: <Satz>`. Fehlt ein Zugang, endet er vor der ersten Anfrage.
+
+| Grund | Was zu tun ist |
+|---|---|
+| `zugaenge_fehlen` | Die genannten Namen im Repository anlegen. |
+| `stand_unerwartet` | `hermes-staging` auf den Commit des Laufs ausliefern. |
+| `status_token_abgelehnt` | `STAGING_STATUS_TOKEN` stimmt nicht mit dem Schlüssel von `staging-last` überein. |
+| `anrufe_nicht_belegt_ohne_echte_telefonie` | Staging telefoniert echt, ist gesperrt oder nennt die Lage nicht. Einstellungen von `staging-last` prüfen. |
+| `ersatz_nicht_angebunden` | Der Login von Staging führt nicht zum Ersatz. Dessen Adresse in `staging-last` mit `STAGING_ERSATZ_ADRESSE` vergleichen. |
+| `metrik_nicht_erreichbar`, `metrik_unlesbar` | `STAGING_METRIK_URL` und `STAGING_METRIK_TOKEN` prüfen und ob Staging Messwerte sendet. |
+| `datenbank_nicht_erreichbar`, `datenbank_fehler`, `datenbank_ohne_tls` | `STAGING_DATENBANK_URL` prüfen (siehe „Bestand anlegen“). |
+| `abfragen_…` | siehe „Teuerste Datenbankabfragen“ |
+| `ersatz_…` | siehe nächste Tabelle |
 
 Fehlerquote, Rückfrage-Anteil und Gesprächsdauer stellt jeder Staging-Lastlauf, jeder Teil des Bestands und der Nachbau vor dem ersten Kunden selbst ein (`POST /ersatz/einstellungen`) und liest sie über `GET /status` zurück. Von Hand ist nichts zu setzen. Die Werte stehen in `scripts/last/arten.mjs` (`ERSATZ_WERTE_LASTLAUF`, `ERSATZ_WERTE_BESTAND`). Klappt das nicht, startet keine Last:
 
 | Grund | Was zu tun ist |
 |---|---|
 | `ersatz_veraltet` | Der Ersatz kennt den Weg noch nicht. `hermes-ersatz` bei Render auf den Stand des Laufs ausliefern. |
-| `ersatz_einstellungen_nicht_bestaetigt` | Die Meldung nennt den HTTP-Status des Setzens oder Name, Soll und Ist. Bei `401` stimmt `STAGING_ERSATZ_ZUGANG` nicht mit `ERSATZ_ZUGANG` überein. |
+| `ersatz_einstellungen_nicht_bestaetigt` | Die Meldung nennt den HTTP-Status des Setzens oder Name, Soll und Ist. |
+| `ersatz_zugang_abgelehnt` | `STAGING_ERSATZ_ZUGANG` stimmt nicht mit `ERSATZ_ZUGANG` überein. |
 | `ersatz_nicht_erreichbar` | Prüfen, ob `hermes-ersatz` läuft und `STAGING_ERSATZ_ADRESSE` stimmt. |
 
 Auf dem Staging-Hermes muss `LOGIN_RATE_LIMIT_PER_MIN` (Quelle: `src/konfiguration/rohwerte-auth.ts`) höher stehen als das Doppelte der höchsten Kundenrate je Minute der gewählten Art (Quelle: `scripts/last/arten.mjs`): Jeder Kunde schickt zwei `/auth`-Anfragen von derselben Adresse (Start und Rückleitung des Logins), jeder Web-Besuch noch einmal zwei (die Besuche steigen mit der Zahl der angelegten Kunden, Anteil: `ANTEILE` in `scripts/last/arten.mjs`), dazu kommt die eine Vorabprüfung. In `spitze` melden sich außerdem die Neukunden der Welle (Szenario `neukunden`) zugleich an. Sonst endet jeder Kunde über der Grenze mit `login_begrenzt`.
@@ -83,7 +108,6 @@ Alle Kunden kommen von einer Adresse. Darum zählt auch die allgemeine Drossel j
 
 Außer in der Art `grenzen` zählt der Staging-Lastlauf vor der Last den Bestand (siehe „Bestand anlegen“) und lässt die meisten Kundenwege von Kunden daraus gehen, die schon einen Anruf haben. Den Anteil neuer Kunden nennt `ANTEILE` in `scripts/last/arten.mjs`. Gibt es keinen solchen Kunden, legt der Lauf nur neue an; das Ergebnis nennt beide Zahlen (`kundenwege`). Er braucht dafür:
 
-- Das Secret `STAGING_DATENBANK_URL`. Fehlt es oder ist die Datenbank nicht erreichbar, startet kein Lauf (`STAGING_DATENBANK_URL_fehlt`, `datenbank_nicht_erreichbar`).
 - In `staging-last` `MINUTEN_STARTER` über dem Verbrauch eines Bestandskunden aus dem Aufbau **und allen bisherigen Läufen**, dazu die Anrufe des neuen Laufs. Nach einem Neustart des Ersatzes beginnt für Bestandskunden kein neuer Abrechnungszeitraum, der Verbrauch wächst also weiter. Reicht der Wert nicht, weist Hermes ihre Anrufe ab.
 - Am Ersatz einen festen `ERSATZ_TELNYX_SCHLUESSEL`. Sonst passt nach einem Neustart des Ersatzes `TELNYX_PUBLIC_KEY` nicht mehr, und Hermes lehnt seine Meldungen ab.
 
@@ -105,12 +129,12 @@ Die Art prüft die Grenzen je Kunde und braucht in `staging-last` diese Werte. D
 - `MAX_CALLS_PER_HOUR`, `PER_TARGET_WINDOW_MS` und `MINUTEN_STARTER` wie in der Produktion (Wert aus `render.yaml`, sonst der Standard im Code). Zum Anlegen des Bestands stehen andere Werte, also vor dem Lauf zurücksetzen.
 - `PER_TARGET_CALL_CAP` über 0 und unter `MAX_CALLS_PER_HOUR`, zum Beispiel 3: Das Stundenlimit greift zuerst, sonst bliebe die Zielgrenze ungeprüft.
 - `ELEVENLABS_PLAETZE` und `TELNYX_PLAETZE`: abzüglich der jeweiligen Reserve mindestens `GRENZ_PLATZ_BEDARF` (Quelle: `scripts/last/arten.mjs`), sonst reiht Hermes Anrufe ein und die Grenze bleibt ungeprüft
-- die Secrets `STAGING_METRIK_URL` und `STAGING_METRIK_TOKEN`: Am Ende liest der Lauf die längste Fristen-Runde und die versäumten Fristen aus Grafana und ist ohne sie rot
+- Servermesswerte: Am Ende liest der Lauf die längste Fristen-Runde und die versäumten Fristen aus Grafana und ist ohne sie rot
 - `RATE_LIMIT_PER_MIN` und `LOGIN_RATE_LIMIT_PER_MIN` hoch (siehe „Lasttreiber“); die Zusammenfassung nennt die verwendeten Werte
 
 ## Teuerste Datenbankabfragen
 
-Jeder Staging-Lastlauf setzt vorher die Statistik von `pg_stat_statements` zurück und nennt nachher in der Zusammenfassung die 20 Abfragen mit der größten Gesamtzeit (`scripts/last/abfragen.mjs`). Werte und Kommentare sind aus den Texten entfernt; von Verwaltungsbefehlen steht nur das erste Wort da. Dafür braucht auch der Lastlauf das Secret `STAGING_DATENBANK_URL` (siehe „Bestand anlegen“), mit derselben Rolle, die Hermes auf `staging-last` nutzt.
+Jeder Staging-Lastlauf setzt die Statistik von `pg_stat_statements` in der Vorabprüfung und noch einmal direkt vor der Last zurück, nach dem Zählen des Bestands. Nachher nennt er in der Zusammenfassung die 20 Abfragen mit der größten Gesamtzeit (`scripts/last/abfragen.mjs`). Werte und Kommentare sind aus den Texten entfernt; von Verwaltungsbefehlen steht nur das erste Wort da. Dafür braucht `STAGING_DATENBANK_URL` dieselbe Rolle, die Hermes auf `staging-last` nutzt.
 
 Lässt sich nicht messen, startet der Lauf nicht (beim Bestand: der Teil bricht vor seinem ersten Kunden ab):
 
@@ -176,7 +200,9 @@ Beantwortet Hermes ein Ereignis an `/voice/vorspann` oder den Endstatus an `/voi
 
 ## `POST /ersatz/einstellungen`
 
-Ändert mit `Authorization: Bearer <ERSATZ_ZUGANG>` die wirksamen Werte im laufenden Betrieb: `fehlerquote`, `rueckfrageAnteil` und `gespraechMs`, einzeln oder zusammen. Sie gelten sofort für alle folgenden Anfragen und bis zum nächsten Neustart; ein laufendes Gespräch behält seine Dauer. Nach jedem Start gelten feste Werte: keine erfundenen Fehler, keine Rückfragen, 50 Sekunden Gesprächsdauer (`STARTWERTE` in `scripts/ersatz/einstellungen.mjs`). Die Antwort nennt alle drei wirksamen Werte. Ist ein Feld ungültig oder unbekannt oder fehlt jedes Feld: `400`, und nichts ändert sich. Grenzen: `scripts/ersatz/einstellungen.mjs`.
+Ändert mit `Authorization: Bearer <ERSATZ_ZUGANG>` die wirksamen Werte im laufenden Betrieb: `fehlerquote`, `rueckfrageAnteil`, `gespraechMs` und `wartezeiten`, einzeln oder zusammen. Sie gelten sofort für alle folgenden Anfragen und bis zum nächsten Neustart; ein laufendes Gespräch behält seine Dauer. Nach jedem Start gelten feste Werte: keine erfundenen Fehler, keine Rückfragen, 50 Sekunden Gesprächsdauer, keine Wartezeiten (`STARTWERTE` in `scripts/ersatz/einstellungen.mjs`). Die Antwort nennt alle vier wirksamen Werte. Ist ein Feld ungültig oder unbekannt oder fehlt jedes Feld: `400`, und nichts ändert sich. Grenzen: `scripts/ersatz/einstellungen.mjs`.
+
+`wartezeiten` ist `aus` oder `echt`. Mit `echt` antwortet jeder Weg eines Anbieters so langsam wie in der Produktion, auch mit einem erfundenen Fehler. Median, p95 und Quelle je Anbieter und Weg stehen in `scripts/ersatz/wartezeiten.mjs`, gezogen wird daraus mit Streuung (logarithmische Normalverteilung, `verzoegerung.mjs`). Jeder Anbieter hat seine eigene, immer gleiche Folge; jedes Setzen von `wartezeiten` beginnt sie von vorn. Die Sprachausgabe schickt das erste Tonstück sofort und den Rest nach der Wartezeit, weil die Produktion die Zeit bis zum vollständigen Ton misst und Hermes ohne frühes erstes Stück abbricht. `/status` und Wege unter `/ersatz/` warten nie.
 
 ## `POST /ersatz/gespraechsdauer`
 
@@ -202,5 +228,6 @@ Die festen Fassungen liegen unter `test/last/anbieter-beschreibungen/`; Quelle u
 | `fehlerquote` | wirksamer Anteil erfundener Fehler in Prozent |
 | `rueckfrageAnteil` | wirksamer Anteil der Anrufe mit Rückfrage in Prozent |
 | `gespraechMs` | wirksame mittlere Gesprächsdauer |
+| `wartezeiten` | `echt`, wenn die Anbieter-Wege so langsam wie in der Produktion antworten, sonst `aus` |
 | `commit` | Commit, mit dem der Ersatz läuft (bei Render aus `RENDER_GIT_COMMIT`), sonst leer |
 | `unbekanntePfade` | Pfade, die der Ersatz nicht kennt (Antwort `501`); nach einem Smoke-Lauf soll die Liste leer sein |

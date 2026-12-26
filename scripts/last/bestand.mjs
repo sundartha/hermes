@@ -6,7 +6,8 @@ import { ERSATZ_WERTE_BESTAND } from "./arten.mjs";
 import { laufeMitDateien } from "./lauf.mjs";
 import { mitDatenbank, oeffneBestandDatenbank } from "./bestand-datenbank.mjs";
 import { GROESSE_GRENZE_BYTES, sollAnrufe, STUFEN, teileVon, vorigeStufe } from "./bestand-stufen.mjs";
-import { leseErsatzUrsprung, pruefeLoginAmErsatz, pruefeStand, pruefeTelefonie, stelleErsatzEin } from "./staging.mjs";
+import { stelleErsatzEin } from "./staging.mjs";
+import { leseErsatzUrsprung, pruefeLoginAmErsatz, pruefeStand, pruefeTelefonie } from "./vorab.mjs";
 import { abbruch, fuehreAusWennErlaubt, STAGING_ADRESSE } from "./ziel.mjs";
 
 const UMGEBUNG_STAGING = "staging";

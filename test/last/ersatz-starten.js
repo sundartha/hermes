@@ -131,12 +131,12 @@ export async function starteErsatz(t, umgebung = {}, einstellungen = undefined) 
 
 const GLEICHZEITIGE_ANFRAGEN = 50;
 
-export async function legeVieleAn(anzahl, legeAn) {
+export async function legeVieleAn(anzahl, legeAn, gleichzeitig = GLEICHZEITIGE_ANFRAGEN) {
   let naechste = 0;
   const arbeite = async () => {
     while (naechste < anzahl) await legeAn(naechste++);
   };
-  await Promise.all(Array.from({ length: GLEICHZEITIGE_ANFRAGEN }, arbeite));
+  await Promise.all(Array.from({ length: gleichzeitig }, arbeite));
 }
 
 const HTTP_OK = 200;

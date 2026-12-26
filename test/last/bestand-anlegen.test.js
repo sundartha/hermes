@@ -19,6 +19,7 @@ const EINE_STUNDE_MS = 3_600_000;
 const EINE_STUNDE_S = 3600;
 const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
+const HTTP_UNAUTHORIZED = 401;
 const STANDARD_GESPRAECH_MS = 50_000;
 const GROESSE_VORHER = 400_000_000;
 const GROESSE_NACHHER = 600_000_000;
@@ -74,6 +75,7 @@ const loginNach = (ursprung) => new Response(null, { status: HTTP_WEITERLEITUNG,
 
 const STANDARD_AUFBAU = Object.freeze({
   anrufe: "attrappe",
+  statusHttp: HTTP_OK,
   commit: COMMIT,
   ersatz: {},
   loginZiel: ERSATZ,
@@ -88,14 +90,14 @@ const loginAntwort = (loginZiel) => (loginZiel === null ? new Response("<html></
 const mitAdresse = (adresse) => (adresse === undefined ? {} : { adresse });
 
 function aufbau(einstellungen = {}) {
-  const { anrufe, commit, ersatz: ersatzFall, loginZiel, adresse, bestand, groesse, umgebung, jetztMs } = { ...STANDARD_AUFBAU, ...einstellungen };
+  const { anrufe, statusHttp, commit, ersatz: ersatzFall, loginZiel, adresse, bestand, groesse, umgebung, jetztMs } = { ...STANDARD_AUFBAU, ...einstellungen };
   const ersatz = baueErsatz(ersatzFall);
   const stand = { ersatz, urls: [], k6: [], datenbanken: [], datenbankAufrufe: [], angehaengt: [], ausgabe: [] };
   const staging = {
     "/healthz": () => new Response(JSON.stringify({ ok: true, commit }), { status: HTTP_OK }),
     "/intern/status": (anfrage) => {
       const kopf = anrufe === null || anfrage.headers.authorization !== `Bearer ${STATUS_TOKEN}` ? {} : { "x-hermes-anrufe": anrufe };
-      return new Response("{}", { status: HTTP_OK, headers: kopf });
+      return new Response("{}", { status: statusHttp, headers: kopf });
     },
     "/auth/login": () => loginAntwort(loginZiel),
   };
@@ -171,7 +173,10 @@ const HTTP_FEHLER = 503;
 
 const ZIEL_ABBRUCH = ["das Ziel ist nicht die Staging-Adresse", { adresse: FREMDES_ZIEL }, /ziel_nicht_erlaubt/];
 
+const TOKEN_ABGELEHNT = ["Staging lehnt den Status-Token ab", { statusHttp: HTTP_UNAUTHORIZED, anrufe: null }, /status_token_abgelehnt\b.*STAGING_STATUS_TOKEN/];
+
 const VORBEREITEN_ABBRUECHE = [
+  TOKEN_ABGELEHNT,
   ["Staging meldet echte Telefonie", { anrufe: "echt" }, /anrufe_nicht_belegt_ohne_echte_telefonie/],
   ["Staging meldet die Anruflage gar nicht", { anrufe: null }, /anrufe_nicht_belegt_ohne_echte_telefonie/],
   ["Staging meldet einen anderen Stand", { commit: "f".repeat(40) }, /stand_unerwartet/],
@@ -326,6 +331,7 @@ test("Bestand H2 Teil: nach erneuter Pruefung von Ziel und Telefonie und dem Ein
 });
 
 const TEIL_ABBRUECHE = [
+  TOKEN_ABGELEHNT,
   ["Staging meldet echte Telefonie", { anrufe: "echt" }, /anrufe_nicht_belegt_ohne_echte_telefonie/],
   ["Staging meldet die Anruflage gar nicht", { anrufe: null }, /anrufe_nicht_belegt_ohne_echte_telefonie/],
   ["der Ersatz antwortet auf /status mit einem Fehler", { ersatz: { status: () => new Response("{}", { status: HTTP_FEHLER }) } }, /ersatz_nicht_erreichbar/],
