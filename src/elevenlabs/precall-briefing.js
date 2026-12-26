@@ -12,7 +12,7 @@ import { LLM_TOOL_CHOICE, forcedTool } from "./llm/tool-choice.ts";
 import { validateAssistantContext, validateMandate } from "../i18n/eingang.ts";
 import * as store from "../store.js";
 import { speicherBereiche } from "../store.js";
-import { fehlerText } from "../utils/fehler-text.ts";
+import { fehlerText } from "../utils/eingang.ts";
 import { precallResearchProvider, inCallSearchProvider } from "./research/registry.ts";
 import { LOOK_UP_TOOL_NAME } from "./research/in-call.ts";
 import { researchEgressInput } from "./research/sanitize.ts";

@@ -8,17 +8,20 @@ import { HERMES_SERVER_INFO, mcpServerOptions } from "../mcp-server-info.js";
 import { applyToolSecuritySchemes } from "../mcp-security-schemes.js";
 import { consultAllowedFor, consultToreFor } from "../../consult/gate.ts";
 import { ANON_IDENTITY, makeMcpAuth, TENANT_REJECT } from "../../kundenkonto/eingang.ts";
-import { audit, hashEmail } from "../../util.ts";
-import { speicherBereiche } from "../../store.js";
 import {
+  audit,
+  hashEmail,
   createMcpOriginGuard,
   createMcpCors,
   mcpErlaubteOrigins,
   RATE_LIMIT_BODY,
   respondTooManyRequests,
-} from "../../middleware.ts";
+  HTTP_FORBIDDEN,
+  HTTP_METHOD_NOT_ALLOWED,
+  HTTP_SERVER_ERROR,
+} from "../../utils/eingang.ts";
+import { speicherBereiche } from "../../store.js";
 import { isChatGptEgressIp } from "../../ui/chatgpt-egress.ts";
-import { HTTP_FORBIDDEN, HTTP_METHOD_NOT_ALLOWED, HTTP_SERVER_ERROR } from "../../utils/http.ts";
 
 const WERKZEUGNAME = z.string().min(1);
 
