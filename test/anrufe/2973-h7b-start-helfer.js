@@ -6,7 +6,7 @@ import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testd
 export const MANDANT = "t_start_h7b";
 const ANRUFE_LESEN = "SELECT * FROM call WHERE tenant_id = $1";
 const LAUFENDE_ANRUFE_LESEN = "FROM anruf_frist WHERE art = 'beginn'";
-const ZAEHLER = { gelesen: 0, rueckfrageImGespraech: false };
+const ZUSTAND = { gelesen: false, rueckfrageImGespraech: false };
 const ANGENOMMEN_VOR_DER_FRAGE_MS = 60_000;
 export const GELESEN_BEI_DER_UEBERNAHME = [];
 
@@ -18,14 +18,15 @@ const OFFENE_FRAGE = { id: "c0", seq: 0, questions: ["Passt Donnerstag?"], statu
 const ANRUF_EINFUEGEN = `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, max_duration_s, consults, instanz)
   VALUES ($1, $2, 'token', 'outbound', $6, $3, 3600, $4::jsonb, $5)`;
 
-function zaehlendeDatenbank(db, scheiterndAb, nachNeuemAnruf) {
+function beobachteteDatenbank(db, { lesenScheitert, neuerAnruf }) {
   const beobachtet = (ausfuehren) => async (text, ...rest) => {
     if (String(text).includes(LAUFENDE_ANRUFE_LESEN)) {
-      ZAEHLER.gelesen += 1;
-      if (ZAEHLER.gelesen === nachNeuemAnruf) await anrufNurInDerDatenbank(db);
-      if (ZAEHLER.gelesen > scheiterndAb) throw new Error(LESEFEHLER);
+      if (lesenScheitert) throw new Error(LESEFEHLER);
+      const erstesLesen = !ZUSTAND.gelesen;
+      ZUSTAND.gelesen = true;
+      if (neuerAnruf && erstesLesen) await anrufNurInDerDatenbank(db);
     }
-    if (String(text).startsWith(ANRUFE_LESEN) && ZAEHLER.gelesen > LESEN_VOR_DEN_RUECKFRAGEN) GELESEN_BEI_DER_UEBERNAHME.push(String(text));
+    if (String(text).startsWith(ANRUFE_LESEN) && ZUSTAND.gelesen) GELESEN_BEI_DER_UEBERNAHME.push(String(text));
     return ausfuehren(text, ...rest);
   };
   return new Proxy(db, {
@@ -44,26 +45,26 @@ async function anrufNurInDerDatenbank(db) {
     await tx.query(ANRUF_EINFUEGEN, [FREMDER_ANRUF, MANDANT, jetzt, fragen("open"), TOTE_INSTANZ, "active"]);
     await tx.query(ANRUF_EINFUEGEN, [BEENDETER_ANRUF, MANDANT, jetzt, fragen("open"), TOTE_INSTANZ, "completed"]);
     await tx.query(ANRUF_EINFUEGEN, [BEANTWORTETER_ANRUF, MANDANT, jetzt, fragen("answered"), TOTE_INSTANZ, "active"]);
-    if (!ZAEHLER.rueckfrageImGespraech) return;
+    if (!ZUSTAND.rueckfrageImGespraech) return;
     const angenommen = new Date(Date.parse(OFFENE_FRAGE.askedAt) - ANGENOMMEN_VOR_DER_FRAGE_MS).toISOString();
     await tx.query(`UPDATE call SET answered_at = $2 WHERE id = $1`, [FREMDER_ANRUF, angenommen]);
   });
 }
 
-export async function startMitDatenbank(scheiterndAb, nachNeuemAnruf = -1, { rueckfrageImGespraech = false, beiMeldung = () => {} } = {}) {
+export async function startMitDatenbank({ lesenScheitert = false, neuerAnruf = false, rueckfrageImGespraech = false, beiMeldung = () => {} }) {
   Object.assign(process.env, BASE_ENV, pgSpeicherUmgebung("postgres://start-h7b-attrappe.invalid/hermes"), {
     SESSION_SECRET: "start-h7b-signierwert",
   });
-  ZAEHLER.gelesen = 0;
+  ZUSTAND.gelesen = false;
   GELESEN_BEI_DER_UEBERNAHME.length = 0;
-  ZAEHLER.rueckfrageImGespraech = rueckfrageImGespraech;
+  ZUSTAND.rueckfrageImGespraech = rueckfrageImGespraech;
   let store = null;
   const anlegen = aufraeumenVormerken(() => store);
   const db = await anlegen(await vorlage("leer", async () => {}, []));
   await db.exec(`CREATE ROLE start_h7b_app NOSUPERUSER NOBYPASSRLS;
     GRANT CREATE, USAGE ON SCHEMA public TO start_h7b_app;
     SET ROLE start_h7b_app;`);
-  poolAufPglite(zaehlendeDatenbank(db, scheiterndAb, nachNeuemAnruf));
+  poolAufPglite(beobachteteDatenbank(db, { lesenScheitert, neuerAnruf }));
   store = await import("../../src/store.js");
   await store.oeffneSpeicher();
   const { legeMandantAn, legeNummernAn } = await import("../pg-helpers.js");
@@ -98,5 +99,4 @@ export async function startMitDatenbank(scheiterndAb, nachNeuemAnruf = -1, { rue
   return { ...ergebnis, db, meldungen };
 }
 
-export const LESEN_VOR_DEN_RUECKFRAGEN = 1;
 export const LESEFEHLER = "Start ohne Datenbank (h7b-test)";

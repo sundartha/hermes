@@ -36,7 +36,6 @@ Die Namen, die der Ersatz liest, stehen auch in der Namensliste `tools/geheimnis
 | `ERSATZ_STRIPE_GEHEIMNIS` | Pflicht, sonst endet der Start mit Exit-Code 1; zufällig erzeugt |
 | `ERSATZ_TELNYX_SCHLUESSEL` | privater Ed25519-Schlüssel als PKCS#8 (Base64 der DER-Form oder PEM), etwa `openssl genpkey -algorithm ed25519 -outform DER \| base64`; damit übersteht der Schlüssel einen Neustart |
 | `ERSATZ_ADRESSE` | öffentliche https-Adresse des Ersatz-Dienstes; in `staging-last` Pflicht, weil Hermes sonst jedes MCP-Token ablehnt |
-| `ERSATZ_WARTEZEIT_MS_*` | freiwillig; Namen und Standard in `scripts/ersatz/einstellungen.mjs` |
 
 ### Hermes
 
@@ -117,6 +116,8 @@ Außer in der Art `grenzen` zählt der Staging-Lastlauf vor der Last den Bestand
 `node scripts/last/nachbau.mjs --verzeichnis <Stand> --art vergleich --ergebnis <Datei> [-- <k6-Befehl>]` misst einen ausgecheckten Stand von Hermes (mit installierten Abhängigkeiten) auf dem eigenen Rechner, ohne Staging. Hermes und Postgres laufen als Container in der Größe der Render-Dienste, dieser Ersatz-Server als Prozess daneben. Lasttreiber und Ersatz kommen immer aus dem Stand, in dem das Programm liegt. Es braucht Linux mit Docker und cgroup v2.
 
 Die Einstellungen von Hermes und vom Ersatz stehen in `scripts/last/nachbau-einstellungen.mjs`, alle Schlüssel sind erfunden. Der Exit-Code sagt nur, ob gemessen wurde, nicht ob das Ergebnis gut ist.
+
+Das Ergebnis nennt neben den Zahlen des Lasttreibers je Anruf die CPU-Zeit von Hermes und Postgres sowie Zahl und Zeit der Datenbankanweisungen von Hermes (`jeAnruf`, ohne Anruf `null`), dazu den höchsten Arbeitsspeicher von Hermes (`serverSpeicherHoechstMb`) und die zehn Anweisungen mit der größten Gesamtzeit ohne Werte (`abfragen`). Alles gilt nur für diese Last (`scripts/last/nachbau-messung.mjs`).
 
 Strg+C oder SIGTERM bricht ab und räumt auf (Exit-Code 130 oder 143, keine Ergebnisdatei). Startet ein Teil nicht oder fällt er während der Last aus, nennt die Meldung ihn mit seinen letzten Protokollzeilen. Die Arten `stress`, `grenzen` und `ausfall` brauchen Staging, der Nachbau lehnt sie ab.
 
@@ -201,7 +202,9 @@ Beantwortet Hermes ein Ereignis an `/voice/vorspann` oder den Endstatus an `/voi
 
 ## `POST /ersatz/einstellungen`
 
-Ändert mit `Authorization: Bearer <ERSATZ_ZUGANG>` die wirksamen Werte im laufenden Betrieb: `fehlerquote`, `rueckfrageAnteil` und `gespraechMs`, einzeln oder zusammen. Sie gelten sofort für alle folgenden Anfragen und bis zum nächsten Neustart; ein laufendes Gespräch behält seine Dauer. Nach jedem Start gelten feste Werte: keine erfundenen Fehler, keine Rückfragen, 50 Sekunden Gesprächsdauer (`STARTWERTE` in `scripts/ersatz/einstellungen.mjs`). Die Antwort nennt alle drei wirksamen Werte. Ist ein Feld ungültig oder unbekannt oder fehlt jedes Feld: `400`, und nichts ändert sich. Grenzen: `scripts/ersatz/einstellungen.mjs`.
+Ändert mit `Authorization: Bearer <ERSATZ_ZUGANG>` die wirksamen Werte im laufenden Betrieb: `fehlerquote`, `rueckfrageAnteil`, `gespraechMs` und `wartezeiten`, einzeln oder zusammen. Sie gelten sofort für alle folgenden Anfragen und bis zum nächsten Neustart; ein laufendes Gespräch behält seine Dauer. Nach jedem Start gelten feste Werte: keine erfundenen Fehler, keine Rückfragen, 50 Sekunden Gesprächsdauer, keine Wartezeiten (`STARTWERTE` in `scripts/ersatz/einstellungen.mjs`). Die Antwort nennt alle vier wirksamen Werte. Ist ein Feld ungültig oder unbekannt oder fehlt jedes Feld: `400`, und nichts ändert sich. Grenzen: `scripts/ersatz/einstellungen.mjs`.
+
+`wartezeiten` ist `aus` oder `echt`. Mit `echt` antwortet jeder Weg eines Anbieters so langsam wie in der Produktion, auch mit einem erfundenen Fehler. Median, p95 und Quelle je Anbieter und Weg stehen in `scripts/ersatz/wartezeiten.mjs`, gezogen wird daraus mit Streuung (logarithmische Normalverteilung, `verzoegerung.mjs`). Jeder Anbieter hat seine eigene, immer gleiche Folge; jedes Setzen von `wartezeiten` beginnt sie von vorn. Die Sprachausgabe schickt das erste Tonstück sofort und den Rest nach der Wartezeit, weil die Produktion die Zeit bis zum vollständigen Ton misst und Hermes ohne frühes erstes Stück abbricht. `/status` und Wege unter `/ersatz/` warten nie.
 
 ## `POST /ersatz/gespraechsdauer`
 
@@ -227,5 +230,6 @@ Die festen Fassungen liegen unter `test/last/anbieter-beschreibungen/`; Quelle u
 | `fehlerquote` | wirksamer Anteil erfundener Fehler in Prozent |
 | `rueckfrageAnteil` | wirksamer Anteil der Anrufe mit Rückfrage in Prozent |
 | `gespraechMs` | wirksame mittlere Gesprächsdauer |
+| `wartezeiten` | `echt`, wenn die Anbieter-Wege so langsam wie in der Produktion antworten, sonst `aus` |
 | `commit` | Commit, mit dem der Ersatz läuft (bei Render aus `RENDER_GIT_COMMIT`), sonst leer |
 | `unbekanntePfade` | Pfade, die der Ersatz nicht kennt (Antwort `501`); nach einem Smoke-Lauf soll die Liste leer sein |
