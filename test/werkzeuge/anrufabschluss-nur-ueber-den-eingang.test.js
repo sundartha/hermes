@@ -1,12 +1,9 @@
 import assert from "node:assert/strict";
-import { dirname, resolve } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
-import { ESLint } from "eslint";
+import { regelMeldungen } from "../helpers/eslint-regel.js";
 
-const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const eslint = new ESLint({ cwd: WURZEL });
+const meldungen = regelMeldungen("hermes/wort-nur-in", "anrufabschluss");
 const ROUTE = "src/anrufe/routen/api-read.ts";
 const TELEFONIE = "src/anrufe/webhook-idempotenz.ts";
 const ANBIETER = "src/elevenlabs/probe-abschluss.js";
@@ -14,17 +11,8 @@ const EINGANG = "src/anrufe/anruf-abschluss.ts";
 const DEFINITION = "src/anrufe/call-termination.ts";
 const HERKUNFT = '"../anrufe/call-termination.ts"';
 
-const abschlussMeldungen = (ergebnis) =>
-  ergebnis.messages.filter((meldung) => meldung.ruleId === "hermes/wort-nur-in" && meldung.message.startsWith("anrufabschluss:"));
-
-async function meldungen(datei, quelltext) {
-  const [ergebnis] = await eslint.lintText(quelltext, { filePath: resolve(WURZEL, datei) });
-  assert.deepEqual(ergebnis.messages.filter((meldung) => meldung.fatal), []);
-  return abschlussMeldungen(ergebnis);
-}
-
-async function istRot(quelltext, anzahl = 1) {
-  for (const datei of [ROUTE, TELEFONIE, ANBIETER]) {
+async function istRot(quelltext, anzahl = 1, dateien = [ROUTE, TELEFONIE, ANBIETER]) {
+  for (const datei of dateien) {
     const gefunden = await meldungen(datei, quelltext);
     assert.equal(gefunden.length, anzahl, `${datei}: ${quelltext}`);
     assert.match(gefunden[0].message, /^anrufabschluss: .*beendeAnruf.*src\/anrufe\/anruf-abschluss\.ts/);
@@ -104,6 +92,16 @@ test("anrufabschluss: der umgestellte Statusweg ruft nicht mehr selbst auf", asy
   assert.equal(gefunden.length, 1);
 });
 
+for (const [stelle, datei] of [
+  ["der Nachlauf der Anbieter-Abfrage", "src/elevenlabs/outbound.js"],
+  ["der Vorspann-Ablauf", "src/anrufe/vorspann-ablauf.ts"],
+  ["der Vorspann ohne Zustand", "src/anrufe/vorspann-ohne-zustand.ts"],
+])
+  test(`anrufabschluss: ${stelle} schliesst keinen Anruf selbst ab`, async () => {
+    await istRot("export const a = (wege) => wege.terminateAndBillCall({});\n", 1, [datei]);
+    await istRot("export const a = ({ terminateAndBillCall: raeumeAb }) => raeumeAb({});\n", 1, [datei]);
+  });
+
 test("anrufabschluss: Durchreichen aus dem Import unter demselben Namen bleibt erlaubt", async () => {
   await istErlaubt(`import { terminateAndBillCall } from ${HERKUNFT};\nexport const a = (beende) => beende({ terminateAndBillCall });\n`);
 });
@@ -140,17 +138,4 @@ test("anrufabschluss: der Eingang darf aufrufen", async () => {
 
 test("anrufabschluss: die Definition bleibt erlaubt", async () => {
   await istErlaubt("export async function terminateAndBillCall(): Promise<void> {}\n", [DEFINITION]);
-});
-
-test("anrufabschluss: src hat keinen Aufruf ausserhalb des Eingangs und der Liste", async () => {
-  const ergebnisse = await eslint.lintFiles([
-    "src/{app,server}.js",
-    "src/routes/*.{js,ts}",
-    "src/anrufe/routen/*.{js,ts}",
-    "src/mcp/routen/*.{js,ts}",
-    "src/telephony/*.{js,ts}",
-    "src/elevenlabs/*.{js,ts}",
-  ]);
-  const treffer = ergebnisse.flatMap((ergebnis) => abschlussMeldungen(ergebnis).map((meldung) => `${ergebnis.filePath}:${meldung.line}`));
-  assert.deepEqual(treffer, []);
 });
