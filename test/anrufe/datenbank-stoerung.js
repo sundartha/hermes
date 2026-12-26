@@ -1,0 +1,30 @@
+let zaehler = 0;
+
+async function mitZaehler(sql, name) {
+  await sql(`CREATE SEQUENCE ${name}_zaehler`);
+  return async () => {
+    const { rows } = await sql(`SELECT CASE WHEN is_called THEN last_value ELSE 0 END::int AS anzahl FROM ${name}_zaehler`);
+    return rows[0].anzahl;
+  };
+}
+
+export async function endeSchreibenScheitert(sql, callId, { nurEinmal = false } = {}) {
+  const name = `ende_scheitert_${(zaehler += 1)}`;
+  const versuche = await mitZaehler(sql, name);
+  await sql(`CREATE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$ BEGIN
+    IF nextval('${name}_zaehler') ${nurEinmal ? "= 1" : "> 0"} THEN RAISE EXCEPTION 'Testaufbau: Ende nicht speicherbar'; END IF;
+    RETURN NEW; END $$`);
+  await sql(`CREATE TRIGGER ${name} BEFORE UPDATE OF status ON call FOR EACH ROW
+    WHEN (OLD.status = 'active' AND NEW.status <> 'active' AND NEW.id = '${callId}') EXECUTE FUNCTION ${name}()`);
+  return { versuche, beheben: () => sql(`DROP TRIGGER ${name} ON call`) };
+}
+
+export async function lesenDesAnrufsScheitertEinmal(sql, callId, { beimZugriff }) {
+  const name = `lesen_scheitert_${(zaehler += 1)}`;
+  const zugriffe = await mitZaehler(sql, name);
+  await sql(`CREATE FUNCTION ${name}(gelesen text) RETURNS boolean LANGUAGE plpgsql VOLATILE SECURITY DEFINER AS $$ BEGIN
+    IF gelesen = '${callId}' AND nextval('${name}_zaehler') = ${beimZugriff} THEN RAISE EXCEPTION 'Testaufbau: Anruf nicht lesbar'; END IF;
+    RETURN true; END $$`);
+  await sql(`CREATE POLICY ${name} ON call AS RESTRICTIVE FOR SELECT USING (${name}(id))`);
+  return { gescheitert: async () => (await zugriffe()) >= beimZugriff, beheben: () => sql(`DROP POLICY ${name} ON call`) };
+}

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 
+import { stelleZu } from "../../scripts/ersatz/hilfe.mjs";
 import { CONVERSATION_IN_PROGRESS } from "../fixtures/elevenlabs-conversations.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { attrappenFehler } from "../gemeinsam/instanz-ausgabe.js";
@@ -27,6 +28,7 @@ const elVon = (callId) => `cc_el_${callId}`;
 let ereignisZaehler = 0;
 const meldeFehler = (fehler) => console.error("[attrappe] ereignis:", fehler.message);
 const AUFLEGEN_SCHRITT = "Auflegen";
+const AUFGELEGT = "call.hangup";
 
 function zaehlendesWarten(kontext, wartestellen, ereignisse) {
   return async ({ name, callId }, optionen, bedingung) => {
@@ -86,11 +88,13 @@ async function sendeEreignis({ url, signer }, callId, { typ, bein, status }) {
   const payload = { call_control_id: bein, ...(status ? { status } : {}) };
   const ereignis = { data: { id: `evt-pg-${(ereignisZaehler += 1)}`, event_type: typ, payload } };
   const roh = JSON.stringify(ereignis);
-  const antwort = await abrufMitFrist(`${url}/voice/vorspann?callId=${callId}`, {
-    method: "POST",
-    headers: { "content-type": "application/json", ...signaturKopf(signer, roh) },
-    body: roh,
-  });
+  const sende = () =>
+    abrufMitFrist(`${url}/voice/vorspann?callId=${callId}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...signaturKopf(signer, roh) },
+      body: roh,
+    });
+  const antwort = await (typ === AUFGELEGT ? stelleZu(sende) : sende());
   assert.equal(antwort.status, HTTP_OK, await antwort.text());
 }
 
@@ -189,7 +193,7 @@ export async function starteAnrufstartAttrappe({ signer, t } = {}) {
   function beantworteAufgelegt([, bein, callId], res) {
     aufgelegteAnrufe.add(callId);
     imHintergrund(() =>
-      mitSchritt(callId, AUFLEGEN_SCHRITT, () => sende(besitzerVon(callId).url, callId, { typ: "call.hangup", bein })),
+      mitSchritt(callId, AUFLEGEN_SCHRITT, () => sende(besitzerVon(callId).url, callId, { typ: AUFGELEGT, bein })),
     );
     jsonAntwort(res, { data: { result: "ok" } });
   }
@@ -234,7 +238,7 @@ export async function starteAnrufstartAttrappe({ signer, t } = {}) {
     verbinde: (ziel) => instanzen.set(ziel.host, ziel),
     legtAuf: (konversation) => {
       const callId = konversation.slice(KONVERSATION_VORSATZ.length);
-      return sende(besitzerVon(callId).url, callId, { typ: "call.hangup", bein: calleeVon(callId) });
+      return sende(besitzerVon(callId).url, callId, { typ: AUFGELEGT, bein: calleeVon(callId) });
     },
     fehler: () => [...eigeneFehler],
     schliessen: async () => {

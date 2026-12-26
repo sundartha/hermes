@@ -263,6 +263,8 @@ jobs:
       teile: ${{ steps.verteilen.outputs.teile || steps.verteilen_aufruf.outputs.teile }}
       anzahl: ${{ steps.verteilen.outputs.anzahl || steps.verteilen_aufruf.outputs.anzahl }}
       verteilung: ${{ steps.verteilen.outputs.verteilung || steps.verteilen_aufruf.outputs.verteilung }}
+      web_teile: ${{ steps.verteilen_web.outputs.teile }}
+      web_verteilung: ${{ steps.verteilen_web.outputs.verteilung }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -309,7 +311,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/dauern"
           lauf=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$CI_DATEI/runs?event=merge_group&status=success&per_page=1" --jq '.workflow_runs[0].id // empty') || lauf=""
-          if [ -z "$lauf" ] || ! gh run download "$lauf" -R "$GITHUB_REPOSITORY" -p 'testlauf-*' -D "$RUNNER_TEMP/dauern"; then
+          if [ -z "$lauf" ] || ! gh run download "$lauf" -R "$GITHUB_REPOSITORY" -p 'testlauf-*' -p 'web-dauer-*' -D "$RUNNER_TEMP/dauern"; then
             echo "::warning::Keine Dauern aus der Merge-Schlange abrufbar, jede Testdatei zählt gleich."
           fi
 
@@ -317,6 +319,13 @@ jobs:
         id: verteilen
         if: ${{ !inputs.hermes_ref }}
         run: node tools/testverteilung.mjs verteilen --dauern "$RUNNER_TEMP/dauern" --ausgabe "$GITHUB_OUTPUT"
+
+      - name: Web-Testdateien nach Dauer auf Teile verteilen
+        id: verteilen_web
+        if: ${{ !inputs.hermes_ref }}
+        env:
+          TESTDATEIEN_MUSTER: "apps/web/test/**/*.test.js"
+        run: node tools/testverteilung.mjs verteilen --teile 3 --dauern "$RUNNER_TEMP/dauern" --ausgabe "$GITHUB_OUTPUT"
 
       - name: Testdateien des aufrufenden Repos nach Dauer auf Teile verteilen
         id: verteilen_aufruf
@@ -353,8 +362,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 0
+          fetch-depth: 2147483647
           persist-credentials: false
+
+      - name: Hauptzweig ist der Elternteil des Merge-Commits
+        env:
+          STAMM: ${{ github.event.repository.default_branch }}
+        run: git update-ref "refs/remotes/origin/$STAMM" HEAD^1
 
       - name: Postgres starten
         if: ${{ !inputs.hermes_ref }}
@@ -485,6 +499,7 @@ jobs:
 
   webtests:
     name: Web-Tests
+    needs: verteilung
     if: github.event_name != 'push'
       && github.event_name != 'schedule'
       && !inputs.hermes_ref
@@ -493,7 +508,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        teil: [1, 2, 3]
+        teil: ${{ fromJSON(needs.verteilung.outputs.web_teile) }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -510,7 +525,17 @@ jobs:
         env:
           NODE_ENV: test
           PUBLIC_GATEWAY_URL: https://gateway.example
-        run: npm test -- "apps/web/test/**/*.test.js" --ohne-ueberspringen --chrome-pruefen -- --test-concurrency=4 --test-shard=${{ matrix.teil }}/${{ strategy.job-total }}
+          DATEIEN: ${{ toJSON(fromJSON(needs.verteilung.outputs.web_verteilung)[strategy.job-index]) }}
+          TESTDAUER_DATEI: dauer-${{ matrix.teil }}.json
+        run: |
+          set -euo pipefail
+          liste=$(jq -r '.[]' <<< "$DATEIEN")
+          if [ -z "$liste" ]; then
+            echo "Die Liste der Web-Testdateien dieses Teils ist leer."
+            exit 1
+          fi
+          mapfile -t dateien <<< "$liste"
+          exec npm test -- "${dateien[@]}" --ohne-ueberspringen --chrome-pruefen -- --test-concurrency=4
 
       - name: Protokoll bei Rot hochladen
         if: failure()
@@ -518,6 +543,16 @@ jobs:
         with:
           name: protokoll-webtests-${{ matrix.teil }}
           path: .pruefung/regression.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Dauern hochladen
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: web-dauer-${{ matrix.teil }}
+          path: dauer-${{ matrix.teil }}.json
           if-no-files-found: ignore
           retention-days: 14
 
@@ -537,8 +572,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 0
+          fetch-depth: 2147483647
           persist-credentials: false
+
+      - name: Hauptzweig ist der Elternteil des Merge-Commits
+        env:
+          STAMM: ${{ github.event.repository.default_branch }}
+        run: git update-ref "refs/remotes/origin/$STAMM" HEAD^1
 
       - name: Basis ist der Elternteil des Merge-Commits
         if: github.event_name == 'pull_request'
@@ -632,8 +672,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 0
+          fetch-depth: 2147483647
           persist-credentials: false
+
+      - name: Hauptzweig ist der Elternteil des Merge-Commits
+        env:
+          STAMM: ${{ github.event.repository.default_branch }}
+        run: git update-ref "refs/remotes/origin/$STAMM" HEAD^1
 
       - name: Code unter src/ geändert?
         id: src

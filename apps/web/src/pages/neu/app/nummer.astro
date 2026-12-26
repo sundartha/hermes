@@ -3,7 +3,7 @@
 // scripts/bezahlen/nummer.js zeigt einen. Texte: lib/texte/bezahlen.js.
 import Rahmen from "../../../layouts/Rahmen.astro";
 import Marke from "../../../components/site/Marke.astro";
-import AssistentLogo from "../../../components/startseite/AssistentLogo.astro";
+import AssistentLogos from "../../../components/startseite/AssistentLogos.astro";
 import { t } from "../../../lib/i18n.js";
 import { LOGIN_URL } from "../../../lib/routes.js";
 import "../../../styles/bezahlen/nummer.css";
@@ -35,10 +35,7 @@ const CONTACT = "kontakt@sundartha.com";
         <p id="nrKopiert" class="nr-leise" role="status"></p>
         <a class="nr-knopf nr-verbinden" href="/app#verbinden">
           <span class="nr-logos">
-            <AssistentLogo name="claude" />
-            <AssistentLogo name="openai" />
-            <AssistentLogo name="gemini" datei="gemini-farbe" />
-            <AssistentLogo name="muse" />
+            <AssistentLogos />
           </span>
           <span data-i18n="vb.knopf">{t("vb.knopf", "en")}</span>
         </a>
@@ -75,6 +72,11 @@ const CONTACT = "kontakt@sundartha.com";
 
     <div data-ansicht="laeuft" role="status" hidden>
       <h1 data-i18n="nummer.zahlungLaeuft">{t("nummer.zahlungLaeuft", "en")}</h1>
+      <p><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
+    </div>
+
+    <div data-ansicht="beendet" role="status" hidden>
+      <h1 data-i18n="nummer.keinAbo">{t("nummer.keinAbo", "en")}</h1>
       <p><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
     </div>
 

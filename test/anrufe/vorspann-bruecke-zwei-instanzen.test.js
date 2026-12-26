@@ -11,6 +11,7 @@ import { mitZweiHermesAufPostgres, postgresVorhanden } from "./hermes-mit-postgr
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
+const HTTP_NICHT_ERREICHBAR = 503;
 const AUDIO = Buffer.alloc(200_000, 0xab);
 const CALLEE_BEIN = "cc_callee_bruecke";
 const EL_BEIN = "cc_el_bruecke";
@@ -153,8 +154,10 @@ test("Das Auflegen auf einer Instanz ohne eigenen Zustand beendet den Anruf einm
       ereignis(srv.signer, srv.a, { callId, art: "call.hangup", kennung: "a" }),
       ereignis(srv.signer, srv.b, { callId, art: "call.hangup", kennung: "b" }),
     ]);
-    assert.deepEqual(antworten.map((antwort) => antwort.status), [HTTP_OK, HTTP_OK]);
-    await srv.bis(async () => (await statusVon(srv.sql, callId)) !== "active");
+    const codes = antworten.map((antwort) => antwort.status);
+    assert.ok(codes.includes(HTTP_OK), "wer das Ende gespeichert hat, bestaetigt es");
+    assert.ok(codes.every((code) => code === HTTP_OK || code === HTTP_NICHT_ERREICHBAR), codes.join());
+    assert.notEqual(await statusVon(srv.sql, callId), "active");
     await srv.bis(async () => (await abrufen(srv.b, token)).status === HTTP_NOT_FOUND);
     await srv.bis(() => elAuflegen(srv.aufrufe).length >= 1);
     assert.equal(elAuflegen(srv.aufrufe).length, 1);

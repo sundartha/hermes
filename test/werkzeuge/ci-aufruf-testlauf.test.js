@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -36,10 +37,19 @@ function kontext(verteilung, eingaben = {}) {
   };
 }
 
+function alsRepoMitElternteil(ordner) {
+  const git = (...argumente) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...argumente], { cwd: ordner });
+  git("init", "-q");
+  git("commit", "-q", "--allow-empty", "-m", "Basis");
+  git("add", ".");
+  git("commit", "-qm", "Testdateien");
+}
+
 async function testlauf(verteilung, eingaben) {
   const platz = arbeitsplatz("ci-aufruf-tests");
   plaetze.push(platz);
   schreibeDateien(platz.arbeit, DATEIEN);
+  alsRepoMitElternteil(platz.arbeit);
   const lauf = await jobAusfuehren(WORKFLOW, "tests", { kontext: kontext(verteilung, eingaben), platz });
   const dauerPfad = join(platz.arbeit, DAUER_DATEI);
   const dauern = existsSync(dauerPfad) ? JSON.parse(readFileSync(dauerPfad, "utf8")) : undefined;
