@@ -113,11 +113,13 @@ Außer in der Art `grenzen` zählt der Staging-Lastlauf vor der Last den Bestand
 
 ## Nachbau
 
-`node scripts/last/nachbau.mjs --verzeichnis <Stand> --art vergleich --ergebnis <Datei> [-- <k6-Befehl>]` misst einen ausgecheckten Stand von Hermes (mit installierten Abhängigkeiten) auf dem eigenen Rechner, ohne Staging. Hermes und Postgres laufen als Container in der Größe der Render-Dienste, dieser Ersatz-Server als Prozess daneben. Lasttreiber und Ersatz kommen immer aus dem Stand, in dem das Programm liegt. Es braucht Linux mit Docker und cgroup v2.
+`node scripts/last/nachbau.mjs --verzeichnis <Stand> --art vergleich --ergebnis <Datei> [--abbild <Datei>] [--ohne-cpu-grenze] [-- <k6-Befehl>]` misst einen ausgecheckten Stand von Hermes (mit installierten Abhängigkeiten) auf dem eigenen Rechner, ohne Staging. Hermes und Postgres laufen als Container in der Größe der Render-Dienste, dieser Ersatz-Server als Prozess daneben. Lasttreiber und Ersatz kommen immer aus dem Stand, in dem das Programm liegt. Es braucht Linux mit Docker und cgroup v2.
 
 Die Einstellungen von Hermes und vom Ersatz stehen in `scripts/last/nachbau-einstellungen.mjs`, alle Schlüssel sind erfunden. Der Exit-Code sagt nur, ob gemessen wurde, nicht ob das Ergebnis gut ist.
 
 Das Ergebnis nennt neben den Zahlen des Lasttreibers je Anruf die CPU-Zeit von Hermes und Postgres sowie Zahl und Zeit der Datenbankanweisungen von Hermes (`jeAnruf`, ohne Anruf `null`), dazu den höchsten Arbeitsspeicher von Hermes (`serverSpeicherHoechstMb`) und die zehn Anweisungen mit der größten Gesamtzeit ohne Werte (`abfragen`). Alles gilt nur für diese Last (`scripts/last/nachbau-messung.mjs`).
+
+`--abbild <Datei>` füllt die Datenbank vor dem Start von Hermes aus einem Abbild (`pg_dump --format custom` der Datenbank von Hermes). Hermes bringt das Schema danach mit seinen Migrationen auf seinen Stand, `anrufe` zählt nur die Anrufe der Last. Scheitert das Einspielen, startet Hermes nicht, und die Meldung zeigt die Fehlerzeilen von `pg_restore`. `--ohne-cpu-grenze` lässt Hermes und Postgres ohne CPU-Grenze laufen, die Speichergrenzen bleiben. Solche Messwerte sind nicht mit denen in Render-Größe vergleichbar.
 
 Strg+C oder SIGTERM bricht ab und räumt auf (Exit-Code 130 oder 143, keine Ergebnisdatei). Startet ein Teil nicht oder fällt er während der Last aus, nennt die Meldung ihn mit seinen letzten Protokollzeilen. Die Arten `stress`, `grenzen` und `ausfall` brauchen Staging, der Nachbau lehnt sie ab.
 
