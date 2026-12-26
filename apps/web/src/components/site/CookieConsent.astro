@@ -1,14 +1,10 @@
 ---
 // Einwilligungs-Karte fuer Cookies & lokale Speicherung (§ 25 TDDDG). Wird in
-// jede oeffentliche Huelle eingebunden (index.astro, layouts/Hermes.astro).
+// jede oeffentliche Huelle eingebunden (layouts/Rahmen.astro).
 //
-// Sprache: die Karte rendert serverseitig in der Sprache ihrer Seite. Die
-// Startseite ist seit dem Default-Wechsel 2026-09-10 englisch und bindet sie als
-// <CookieConsent lang="en" /> ein; die ruhenden Unterseiten (layouts/Hermes.astro)
-// bleiben deutsch und nutzen den Default. Auf der Startseite tauscht der
-// Sprachumschalter (scripts/home.js applyLang) zusaetzlich zur Laufzeit das
-// innerHTML aller [data-i18n]-Elemente — die deutschen Texte liegen darum
-// ZUSAETZLICH im DE-Woerterbuch von scripts/home.js (Praefix "ck...").
+// Sprache: die Karte rendert serverseitig in der Sprache ihrer Seite. Der
+// Sprachumschalter (scripts/sprachwahl.js) tauscht zur Laufzeit das innerHTML aller
+// [data-i18n]-Elemente gegen das Woerterbuch in lib/i18n.js (Praefix "ck...").
 //
 // Verhalten: scripts/consent.js. Kein Inline-Style, kein Inline-Script — die
 // Produktions-CSP (default-src 'self') laesst beides nicht zu. Startet mit
@@ -21,14 +17,10 @@
 import "../../styles/consent.css";
 import { COOKIE_CONSENT_URL } from "../../lib/routes.js";
 
-// placement="hero": die Startseite. Nur dort weicht die Karte am Handy und im
-// gestapelten Hochformat nach oben ueber das Bild aus (styles/consent.css) - Hero-
-// Ueberschrift, Text und Buttons stehen unten und bleiben frei. Auf den scrollenden
-// Unterseiten stuende oben die Ueberschrift, dort bleibt sie unten.
-const { lang = "de", placement = "page" } = Astro.props;
+const { lang = "de" } = Astro.props;
 
 // Werte mit Inline-HTML (&amp;, <a>) werden per set:html gesetzt, damit sie
-// ZEICHENGLEICH zu den Woerterbuch-Eintraegen in scripts/home.js sind — sonst
+// ZEICHENGLEICH zu den Woerterbuch-Eintraegen in lib/i18n.js sind — sonst
 // flackert der Text beim ersten Umschalten.
 const TEXT = {
   de: {
@@ -66,7 +58,7 @@ const TEXT = {
 const c = TEXT[lang === "en" ? "en" : "de"];
 ---
 
-<div class="consent" data-consent-root data-prefs="0" data-placement={placement} data-consent-log={COOKIE_CONSENT_URL} hidden>
+<div class="consent" data-consent-root data-prefs="0" data-consent-log={COOKIE_CONSENT_URL} hidden>
   <section class="consent__card" role="dialog" aria-labelledby="consent-title" aria-describedby="consent-text" tabindex="-1">
     <h2 class="consent__title" id="consent-title" data-i18n="ckTitle" set:html={c.title}></h2>
     <p class="consent__text" id="consent-text" data-i18n="ckText" set:html={c.text}></p>
