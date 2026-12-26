@@ -1,6 +1,8 @@
 name: Lasttest
 
 on:
+  schedule:
+    - cron: "23 1 * * *"
   workflow_dispatch:
     inputs:
       was:

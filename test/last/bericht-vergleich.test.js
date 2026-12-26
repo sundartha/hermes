@@ -108,20 +108,19 @@ test("Verlorene Anrufe sind nur besser, wenn jedes Paar sinkt", () => {
   assert.equal(urteil([0, 0, 2]), "kein Unterschied");
 });
 
-test("Dieselben Fehlerquoten in anderer Reihenfolge sind kein Unterschied", () => {
-  for (const [vorher, nachher] of [[[0.1, 0.2, 0.3], [0.3, 0.2, 0.1]], [[0.3, 0.2, 0.1], [0.1, 0.2, 0.3]]]) {
-    const bericht = vergleiche({ fehlerquoteProzent: vorher }, { fehlerquoteProzent: nachher });
-    assert.equal(zeile(bericht, "fehlerquoteProzent").urteil, "kein Unterschied");
+test("Dieselben Fehlerzahlen in anderer Reihenfolge sind kein Unterschied", () => {
+  for (const [vorher, nachher] of [[[1, 2, 3], [3, 2, 1]], [[3, 2, 1], [1, 2, 3]]]) {
+    const bericht = vergleiche({ ablaufFehler: vorher }, { ablaufFehler: nachher });
+    assert.equal(zeile(bericht, "fehler").urteil, "kein Unterschied");
     assert.equal(bericht.urteil, "kein Unterschied");
   }
 });
 
-test("Eine winzige neue Fehlerquote ist schlechter und wird nicht als 0 angezeigt", () => {
-  const bericht = vergleiche({}, { fehlerquoteProzent: [0, 0.004, 0] });
-  assert.equal(zeile(bericht, "fehlerquoteProzent").urteil, "schlechter");
-  assert.match(bericht.satz, /Fehlerquote/i);
-  const tabellenzeile = bericht.markdown.split("\n").find((text) => text.startsWith("|") && /Fehlerquote/i.test(text));
-  assert.match(tabellenzeile ?? "", /0\.00133/);
+test("Ein einziger neuer Fehler ist schlechter und wird nicht als 0 angezeigt", () => {
+  const bericht = vergleiche({}, { ablaufFehler: [0, 1, 0] });
+  assert.equal(zeile(bericht, "fehler").urteil, "schlechter");
+  assert.match(bericht.satz, /\bFehler\b/);
+  assert.match(bericht.markdown, /^\| Fehler \| 0 \| 0\.333 \|/m);
 });
 
 const VOLL = {
@@ -136,8 +135,9 @@ const VOLL = {
 test("Die Zeilen stehen in fester Reihenfolge, je Route Durchschnitt und direkt danach p95", () => {
   const { zeilen } = vergleiche(VOLL, VOLL);
   assert.deepEqual(zeilen.map(({ kennzahl, route }) => (route === undefined ? kennzahl : `${route} ${kennzahl}`)), [
-    "fehlerquoteProzent",
+    "fehler",
     "verloreneAnrufe",
+    "abgelehnt",
     "anweisungen",
     "serverCpuMs",
     "datenbankCpuMs",
@@ -152,7 +152,7 @@ test("Die Zeilen stehen in fester Reihenfolge, je Route Durchschnitt und direkt 
 
 test("Im Markdown stehen die Kennzahlen in derselben Reihenfolge untereinander", () => {
   const zeilen = vergleiche(VOLL, VOLL).markdown.split("\n").filter((text) => text.startsWith("|"));
-  const stellen = [/Fehlerquote/i, VERLORENE_ANRUFE, /anweisungen/i, /CPU.*Server|Server.*CPU/i, /CPU.*Datenbank|Datenbank.*CPU/i, /Datenbank-?zeit/i, /speicher/i, /route_b/, /route_a/].map((muster) =>
+  const stellen = [/^\| Fehler \|/, VERLORENE_ANRUFE, /abgelehnte Anrufe/i, /anweisungen/i, /CPU.*Server|Server.*CPU/i, /CPU.*Datenbank|Datenbank.*CPU/i, /Datenbank-?zeit/i, /speicher/i, /route_b/, /route_a/].map((muster) =>
     zeilen.findIndex((text) => muster.test(text)),
   );
   assert.ok(!stellen.includes(-1), `jede Kennzahl hat eine Tabellenzeile: ${stellen}\n${zeilen.join("\n")}`);
@@ -176,6 +176,7 @@ test("Ein Ergebnis von heute ergibt einen Bericht ohne CPU-, Datenbank- und Spei
       http_reqs: { values: { count: 1000 } },
       http_req_failed: { values: { passes: 0 } },
       ablauf_fehler: { values: { count: 0 } },
+      abgelehnt: { values: { count: 0 } },
       anrufe_gestartet: { values: { count: 10 } },
       anrufe_beendet: { values: { count: 10 } },
       route_app: { values: { avg: 80, "p(95)": 120 } },
@@ -184,7 +185,7 @@ test("Ein Ergebnis von heute ergibt einen Bericht ohne CPU-, Datenbank- und Spei
   const lauf = baueErgebnis(messung, { route_app: 1000, route_ohne_messwert: null });
   for (const eingabe of [lauf, JSON.parse(JSON.stringify(lauf))]) {
     const bericht = baueBericht({ vorher: [eingabe], nachher: [eingabe], gepaart: true });
-    assert.deepEqual(bericht.zeilen.map(({ kennzahl }) => kennzahl), ["fehlerquoteProzent", "verloreneAnrufe", "mittelMs", "istMs"]);
+    assert.deepEqual(bericht.zeilen.map(({ kennzahl }) => kennzahl), ["fehler", "verloreneAnrufe", "abgelehnt", "mittelMs", "istMs"]);
     assert.equal(bericht.urteil, "kein Unterschied");
     assert.doesNotMatch(bericht.markdown, /CPU|speicher|datenbank|route_ohne_messwert|undefined|NaN/i);
   }
@@ -214,7 +215,8 @@ test("Ohne ein vollständiges Paar zeigt die Zeile die vorhandenen Werte, aber k
 });
 
 test("Ist keine Zeile vergleichbar, lautet das Gesamturteil nicht vergleichbar", () => {
-  const ohneFehlerwerte = { fehlerquoteProzent: [FEHLT, FEHLT, FEHLT], verloreneAnrufe: [FEHLT, FEHLT, FEHLT] };
+  const ungemessen = [FEHLT, FEHLT, FEHLT];
+  const ohneFehlerwerte = { httpFehlgeschlagen: ungemessen, ablaufFehler: ungemessen, verloreneAnrufe: ungemessen, abgelehnt: ungemessen };
   const bericht = vergleiche(ohneFehlerwerte, { ...ohneFehlerwerte, anweisungen: BASIS });
   assert.equal(bericht.urteil, "nicht vergleichbar");
   assert.match(bericht.satz, /nicht vergleichbar/i);
@@ -250,9 +252,9 @@ test("Fehlt die Zahl verlorener Anrufe in einem Paar, meldet der Bericht trotz b
 });
 
 test("Eine nicht vergleichbare Fehlerkennzahl steht auch dann im ersten Satz, wenn die Leistung schlechter wurde", () => {
-  const bericht = vergleiche({ anweisungen: BASIS }, { anweisungen: alle(1.5), fehlerquoteProzent: [0, FEHLT, 0] });
+  const bericht = vergleiche({ anweisungen: BASIS }, { anweisungen: alle(1.5), ablaufFehler: [0, FEHLT, 0] });
   assert.equal(bericht.urteil, "schlechter");
-  assert.match(bericht.satz, /Fehlerquote/i);
+  assert.match(bericht.satz, /\bFehler\b/);
   assert.match(bericht.satz, /anweisungen/i);
 });
 

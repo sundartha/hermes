@@ -175,7 +175,7 @@ async function vergleiche({ alt, neu, ergebnisse, k6Befehl }, signal) {
   const staende = await bestimmeStaende({ alt, neu }, signal);
   console.log(`Vergleich von ${staende.alt} (alt) mit ${staende.neu} (neu)`);
   const messungen = await messe(staende, { ergebnisse, k6Befehl, signal });
-  return baueBericht({ ...messungen, gepaart: true, kopf: kopfZeilen(staende) }).markdown;
+  return baueBericht({ ...messungen, gepaart: true, kopf: kopfZeilen(staende) });
 }
 
 function veroeffentliche(ergebnisse, markdown) {
@@ -193,16 +193,20 @@ function leseArgumente(argumente) {
 async function main(argumente, signal) {
   const auftrag = leseArgumente(argumente);
   mkdirSync(auftrag.ergebnisse, { recursive: true });
-  let markdown;
+  let bericht;
   try {
-    markdown = await vergleiche(auftrag, signal);
+    bericht = await vergleiche(auftrag, signal);
   } catch (fehler) {
     const grund = signal.aborted ? signal.reason : fehler;
     const [ersteZeile] = grund.message.split("\n");
     veroeffentliche(auftrag.ergebnisse, `Kein Vergleich. ${ersteZeile}\n`);
     throw grund;
   }
-  veroeffentliche(auftrag.ergebnisse, markdown);
+  veroeffentliche(auftrag.ergebnisse, bericht.markdown);
+  if (!bericht.ohneNeueFehler) {
+    const [ersterSatz] = bericht.markdown.split("\n");
+    throw new Error(`Der neue Stand hat neue Fehler, oder der Vergleich kann sie nicht ausschließen. ${ersterSatz}`);
+  }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) await starteAlsProgramm("Vergleich", main);
