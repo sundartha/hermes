@@ -1,50 +1,46 @@
 import assert from "node:assert/strict";
 import { clickByText, shownText } from "./neue-seite-im-browser.js";
 import { assistantInHeadline, assistantOnPhone, CALLER_FUNCTIONS, FULLY_SHOWN, opacityOf, PHONE_UNDER_TEST, phoneOnStart } from "./startbildschirm-im-browser.js";
-import { focusLook, HALF, inPage, inScope, nameOf } from "./startseite-im-browser.js";
+import { focusLook, HALF, inPage, inScope, isClipped, isCovered, isInWindow, nameOf } from "./startseite-im-browser.js";
 
 const HOME = "/neu/";
 const HTTP_OK = 200;
 const CLOCK_TOLERANCE_S = 2;
 const MS_PER_SECOND = 1000;
 export const CLOSE_PX = 15;
-const SENTENCE_DEADLINE_MS = 10_000;
+const MIN_FONT_PX = 9;
 
 export const WORDS = Object.freeze({
   en: {
     answer: "Answer call",
     hangUp: "Hang up",
-    state: "Preview without sound",
-    ended: "Call ended",
     slide: "Slide to answer",
-    sentences: [
-      "Hello, this is Hermes.",
-      "I make phone calls for your assistant.",
-      "I book tables and check in with the doctor’s office.",
-      "I pick up when someone calls back.",
-      "Afterwards, your chat shows what came of it.",
-    ],
+    caller: "AI assistant via Hermes",
+    connecting: "connecting …",
+    listening: "Hermes is listening",
+    speaking: "Hermes is speaking",
+    ended: "Call ended",
+    noCall: "No call",
+    unreachable: "Hermes cannot be reached right now. Please try again in a moment.",
+    dropped: "The connection dropped. Just pick up again.",
+    quoted: (sentence) => `“${sentence}”`,
   },
   de: {
     answer: "Anruf annehmen",
     hangUp: "Auflegen",
-    state: "Vorschau ohne Ton",
-    ended: "Anruf beendet",
     slide: "Zum Annehmen streichen",
-    sentences: [
-      "Guten Tag, hier ist Hermes.",
-      "Ich telefoniere für deinen Assistenten.",
-      "Ich reserviere Tische und frage beim Arzt nach.",
-      "Ich gehe ran, wenn jemand zurückruft.",
-      "Danach steht in deinem Chat, was dabei herauskam.",
-    ],
+    caller: "KI-Assistent über Hermes",
+    connecting: "verbindet …",
+    listening: "Hermes hört zu",
+    speaking: "Hermes spricht",
+    ended: "Anruf beendet",
+    noCall: "Kein Gespräch",
+    unreachable: "Hermes ist gerade nicht erreichbar. Versuch es gleich noch einmal.",
+    dropped: "Die Verbindung ist abgerissen. Nimm einfach noch einmal an.",
+    quoted: (sentence) => `„${sentence}“`,
   },
 });
-export const ALL_SENTENCES = WORDS.en.sentences.map((_sentence, index) => index);
-
-export const RECORD_MICROPHONE = `window.microphoneAsked = [];
-MediaDevices.prototype.getUserMedia = async () => { window.microphoneAsked.push("getUserMedia"); throw new DOMException("denied", "NotAllowedError"); };
-Navigator.prototype.webkitGetUserMedia = (_wanted, _granted, refused) => { window.microphoneAsked.push("webkitGetUserMedia"); refused(new DOMException("denied", "NotAllowedError")); };`;
+export const SENTENCE = Object.freeze({ en: "Hello, this is Hermes. How can I help you?", de: "Guten Tag, hier ist Hermes. Was kann ich für dich tun?" });
 
 function markPhone() {
   phoneOnStart()?.setAttribute("data-telefon-im-test", "");
@@ -70,21 +66,17 @@ export function isRinging(lang) {
   return !fading && opacityOf(button) >= FULLY_SHOWN && !phoneButton(WORDS[lang].hangUp);
 }
 
-export function isPreviewShown(lang) {
-  return saysOnPhone(WORDS[lang].state) && Boolean(phoneButton(WORDS[lang].hangUp));
+export function isInCall(lang) {
+  return ["connecting", "listening", "speaking"].some((state) => isShownInCall(state, lang));
+}
+
+export function isShownInCall(state, lang) {
+  return saysOnPhone(WORDS[lang][state]) && Boolean(phoneButton(WORDS[lang].hangUp));
 }
 
 export function textPartsOfPhone() {
   const phone = phoneOnStart();
   return inScope(":not(svg, svg *)").filter((element) => phone.contains(element));
-}
-
-function sentencesShown(lang) {
-  const parts = textPartsOfPhone();
-  return WORDS[lang].sentences.flatMap((sentence, index) => {
-    const holder = parts.findLast((element) => shownText(element).includes(sentence));
-    return holder && [holder, ...holder.querySelectorAll("*")].every((part) => opacityOf(part) >= FULLY_SHOWN) ? [index] : [];
-  });
 }
 
 function clockSeconds() {
@@ -95,17 +87,13 @@ function clockSeconds() {
   return minutes * secondsPerMinute + seconds;
 }
 
-function watchPreview(lang) {
-  const seen = { sentences: [], clock: [] };
-  window.previewSeen = seen;
-  let before = [];
+function watchClock() {
+  const seen = [];
+  window.clockSeen = seen;
   const look = () => {
-    if (window.previewSeen !== seen) return;
-    const now = sentencesShown(lang);
-    seen.sentences.push(...now.filter((index) => !before.includes(index)));
-    before = now;
+    if (window.clockSeen !== seen) return;
     const seconds = clockSeconds();
-    if (seconds !== null && seconds !== seen.clock.at(-1)?.seconds) seen.clock.push({ seconds, at: performance.now() });
+    if (seconds !== null && seconds !== seen.at(-1)?.seconds) seen.push({ seconds, at: performance.now() });
     requestAnimationFrame(look);
   };
   look();
@@ -163,20 +151,55 @@ function clickLikeTalkBackInChrome() {
   button.dispatchEvent(new PointerEvent("click", pointer));
 }
 
-async function switchLanguageDuring(index, { from, to }) {
-  const giveUpAt = performance.now() + SENTENCE_DEADLINE_MS;
-  while (!sentencesShown(from).includes(index)) {
-    if (performance.now() > giveUpAt) return null;
-    await new Promise(requestAnimationFrame);
+function drawnScale(element) {
+  let matrix = new DOMMatrix();
+  for (let part = element; part; part = part.parentElement) {
+    const { transform, scale } = getComputedStyle(part);
+    if (scale !== "none") matrix = new DOMMatrix().scale(parseFloat(scale)).multiply(matrix);
+    if (transform !== "none") matrix = new DOMMatrix(transform).multiply(matrix);
   }
-  [...document.querySelectorAll("footer button")].find((button) => shownText(button).toLowerCase() === to).click();
-  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-  return textOnPhone();
+  return Math.hypot(matrix.a, matrix.b) * (element.currentCSSZoom ?? 1);
 }
 
-export const PREVIEW_FUNCTIONS = [
-  `const WORDS = ${JSON.stringify(WORDS)}; const SENTENCE_DEADLINE_MS = ${SENTENCE_DEADLINE_MS};`, ...CALLER_FUNCTIONS, markPhone, phoneButton, textOnPhone, saysOnPhone, isRinging, isPreviewShown, textPartsOfPhone, sentencesShown,
-  clockSeconds, watchPreview, callerIsSteady, placeOfKnob, knobAtRest, looksOfFocusedButton, centerOfButton, clickLikeTalkBackInChrome, switchLanguageDuring,
+export function problemsOf(element, { text = true } = {}) {
+  if (!element) return ["fehlt"];
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  const boxes = text ? [...range.getClientRects()].filter((box) => box.width > 0) : [element.getBoundingClientRect()];
+  const fontPx = parseFloat(getComputedStyle(element).fontSize) * drawnScale(element);
+  return [
+    !isInWindow(element) && "nicht ganz im Fenster",
+    boxes.some((box) => isClipped(element, box)) && "abgeschnitten",
+    boxes.some((box) => isCovered(element, box)) && "verdeckt",
+    text && fontPx < MIN_FONT_PX && `nur ${fontPx.toFixed(1)} px groß`,
+  ].filter(Boolean);
+}
+
+export function partSaying(wording) {
+  const onlyForScreenReaders = (element) => element.getBoundingClientRect().height <= 1;
+  return textPartsOfPhone().findLast((element) => shownText(element).toLowerCase() === wording.toLowerCase() && !onlyForScreenReaders(element));
+}
+
+function problemsOfCaller(lang) {
+  const line = partSaying(WORDS[lang].caller);
+  const problems = problemsOf(line).filter((problem) => problem !== "verdeckt");
+  if (!line) return problems;
+  const box = line.getBoundingClientRect();
+  const [onTop] = document.elementsFromPoint(box.left + box.width / HALF, box.top + box.height / HALF).filter((element) => opacityOf(element) > 0);
+  return line === onTop ? problems : [...problems, "verdeckt"];
+}
+
+function problemsOnPhone(wordings, lang) {
+  const seen = wordings.map((wording) => [`„${wording}“`, problemsOf(partSaying(wording))]);
+  const { hangUp } = WORDS[lang];
+  seen.push([`Knopf „${hangUp}“`, problemsOf(phoneButton(hangUp), { text: false })]);
+  return seen.flatMap(([part, problems]) => problems.map((problem) => `${part} ${problem}`));
+}
+
+export const CALL_FUNCTIONS = [
+  `const WORDS = ${JSON.stringify(WORDS)}; const MIN_FONT_PX = ${MIN_FONT_PX};`, ...CALLER_FUNCTIONS, isInWindow, markPhone, phoneButton, textOnPhone, saysOnPhone, isRinging,
+  isShownInCall, isInCall, textPartsOfPhone, clockSeconds, watchClock, callerIsSteady, placeOfKnob, knobAtRest, looksOfFocusedButton, centerOfButton, clickLikeTalkBackInChrome,
+  drawnScale, problemsOf, partSaying, problemsOfCaller, problemsOnPhone,
 ];
 
 export const MOUSE = Object.freeze({
@@ -201,13 +224,34 @@ export function assertClockRan(clock) {
   assert.ok(Math.abs(last.seconds - passed) <= CLOCK_TOLERANCE_S, `Die Uhr zeigt ${last.seconds} s, vergangen sind ${passed.toFixed(1)} s`);
 }
 
+export async function assertMicrophoneOff(tab) {
+  await tab.until("Das Mikrofon ist aus, alle Spuren sind beendet", "window.elevenLabs.openMicrophones() === 0");
+}
+
+export async function assertCallEnded(tab) {
+  await tab.until("Das Gespräch bei ElevenLabs ist beendet", `window.elevenLabs.lastCall()?.state === "beendet"`);
+  await assertMicrophoneOff(tab);
+}
+
+export function hermes(tab, does) {
+  return tab.evaluate(`window.elevenLabs.lastCall().${does}`);
+}
+
+export const HANGS_UP = `end({ reason: "agent", context: { type: "end_call", reason: "Agent ended the call" } })`;
+export const DROPS = `end({ reason: "error", message: "LiveKit connection state changed to disconnected", context: { type: "connection_state_changed" } })`;
+export const REACHES_ITS_LIMIT = `end({ reason: "error", message: "Maximum duration exceeded", context: { type: "max_duration_exceeded" } })`;
+
+export function says(sentence) {
+  return `says(${JSON.stringify(sentence)})`;
+}
+
 export function buttonNames(nodes) {
   return nodes.filter((node) => node.role === "button").map((node) => node.name);
 }
 
-export function previewTools(scope, { phoneInWindow = "center" } = {}) {
+export function callTools(scope, { phoneInWindow = "center", functions = [] } = {}) {
   function onStart(call) {
-    return inPage(call, { scope, functions: PREVIEW_FUNCTIONS });
+    return inPage(call, { scope, functions: [...CALL_FUNCTIONS, ...functions] });
   }
 
   function ask(tab, call) {
@@ -218,12 +262,22 @@ export function previewTools(scope, { phoneInWindow = "center" } = {}) {
     await tab.until(`Das Telefon klingelt und hat einen Knopf „${WORDS[lang].answer}“`, onStart(`isRinging("${lang}")`));
   }
 
-  async function waitForPreview(tab, lang = "en") {
-    await tab.until(`Am Telefon stehen „${WORDS[lang].state}“ und der Knopf „${WORDS[lang].hangUp}“`, onStart(`isPreviewShown("${lang}")`));
+  async function waitForState(tab, state, lang = "en") {
+    await tab.until(`Am Telefon stehen „${WORDS[lang][state]}“ und der Knopf „${WORDS[lang].hangUp}“`, onStart(`isShownInCall("${state}", "${lang}")`));
   }
 
-  async function waitForSentence(tab, index, lang = "en") {
-    await tab.until(`Am Telefon steht „${WORDS[lang].sentences[index]}“`, onStart(`sentencesShown("${lang}").includes(${index})`));
+  async function waitForText(tab, wording) {
+    await tab.until(`Am Telefon steht „${wording}“`, onStart(`saysOnPhone(${JSON.stringify(wording)})`));
+  }
+
+  async function answerAtOnce(tab, lang = "en") {
+    await ask(tab, `phoneButton(${JSON.stringify(WORDS[lang].answer)}).click()`);
+  }
+
+  async function hangUpAtOnce(tab, lang = "en") {
+    const button = `phoneButton(${JSON.stringify(WORDS[lang].hangUp)})`;
+    await tab.until(`Am Telefon ist der Knopf „${WORDS[lang].hangUp}“`, onStart(`Boolean(${button})`));
+    await ask(tab, `${button}.click()`);
   }
 
   async function openRingingPhone(tab) {
@@ -252,5 +306,5 @@ export function previewTools(scope, { phoneInWindow = "center" } = {}) {
     await tab.until(`Der Fokus liegt auf „${label}“`, onStart(`nameOf(document.activeElement) === ${JSON.stringify(label)}`));
   }
 
-  return { onStart, ask, waitUntilRinging, waitForPreview, waitForSentence, openRingingPhone, pullKnob, waitForFocus };
+  return { onStart, ask, waitUntilRinging, waitForState, waitForText, answerAtOnce, hangUpAtOnce, openRingingPhone, pullKnob, waitForFocus };
 }

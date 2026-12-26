@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { EMAIL, HTTP, NAME, PAID_INVOICES, SHOWN, SKIP, WITHOUT_SUBSCRIPTION, checkoutReady, json, paymentPage, runningSubscription, shownManagement, shownMessage, visibleControl } from "./bezahlseite.js";
 import { SAFARI_GIVES_CLICKED_BUTTONS_NO_FOCUS } from "./startseite-im-browser.js";
 import { failPaymentField } from "./stripe-attrappe.js";
-import { CALL, FIELDS, LANGUAGES, SIGN, assertWholeCall, clickInto, focusOn, inCall, leaveForm, nameOfSize, orderingOn, shownInOrder, shownNow, tabTo, throughTheCall, untilShows } from "./telefonat-im-browser.js";
+import { CALL, FIELDS, LANGUAGES, REFUSED_FIELDS, SIGN, assertWholeCall, clickInto, enterIsRefused, focusOn, inCall, leaveForm, nameOfSize, orderingOn, shownInOrder, shownNow, tabTo, throughTheCall, untilShows } from "./telefonat-im-browser.js";
 
 const WIDEST_STACKED = Object.freeze({ width: 1000, height: 800 });
 const COMMON_PHONE = Object.freeze({ width: 390, height: 844 });
@@ -50,6 +50,16 @@ describe("/neu/app/bezahlen: Beim Ausfüllen telefoniert Hermes für König Mida
         await untilShows(tab, "3");
         await wait(LONGER_THAN_ONE_SENTENCE_MS);
         assert.deepEqual((await shownInOrder(tab)).order, [SIGN, "1", "2", "3"]);
+      });
+    });
+  }
+
+  for (const refused of REFUSED_FIELDS) {
+    test(`Wer ${refused.what} Enter drückt, sieht weiter Satz 1, und die Bank verspricht nie, die Karte zu schicken`, async () => {
+      await ordering({}, async ({ tab }) => {
+        await enterIsRefused(tab, refused, () => untilShows(tab, "1"));
+        await wait(LONGER_THAN_ONE_SENTENCE_MS);
+        assert.deepEqual((await shownInOrder(tab)).order, [SIGN, "1"]);
       });
     });
   }
