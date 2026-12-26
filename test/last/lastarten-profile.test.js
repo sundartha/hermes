@@ -8,6 +8,7 @@ import { fuehreStagingLastlaufAus } from "../../scripts/last/staging.mjs";
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { ERSATZ_ZUGANG_TESTWERT, RENDER_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { DATENBANK_ADRESSE, gestellterBestand } from "./bestand-welt.js";
+import { baueErsatz } from "./ersatz-attrappe.js";
 
 const STAGING = readFileSync(new URL("../../.github/workflows/staging.yml", import.meta.url), "utf8");
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
@@ -28,7 +29,6 @@ const AUSLAUF_MIN = 10;
 const AUSLAUF_AUSFALL_MIN = 13;
 const FRIST_RESERVE_MIN = 3;
 const ERSATZ = "https://ersatz-last.example.invalid";
-const RUECKFRAGE_ANTEIL_PROZENT = 10;
 const UMGEBUNG = Object.freeze({
   STAGING_STATUS_TOKEN: "status-token-nur-im-test-0123456789abcdef",
   STAGING_ERSATZ_ZUGANG: ERSATZ_ZUGANG_TESTWERT,
@@ -93,10 +93,11 @@ function kern(profil) {
 
 function aufbau(art) {
   const stand = { urls: [], k6: [] };
-  const abfrage = async (url) => {
+  const ersatz = baueErsatz();
+  const abfrage = async (url, anfrage) => {
     stand.urls.push(url);
     const adresse = new URL(url);
-    if (adresse.origin === ERSATZ) return new Response(JSON.stringify({ cpu: 5, rueckfrageAnteil: RUECKFRAGE_ANTEIL_PROZENT, fehlerquote: 0 }), { status: HTTP_OK });
+    if (adresse.origin === ERSATZ) return ersatz.abfrage(url, anfrage);
     if (adresse.pathname === "/healthz") return new Response(JSON.stringify({ ok: true, commit: COMMIT }), { status: HTTP_OK });
     if (adresse.pathname === "/auth/login") return new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?state=s` } });
     return new Response("{}", { status: HTTP_OK, headers: { "x-hermes-anrufe": "attrappe" } });

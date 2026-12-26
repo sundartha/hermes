@@ -1,6 +1,8 @@
 import dns from "node:dns";
 import pg from "pg";
 
+import { baueErsatz } from "./ersatz-attrappe.js";
+
 const HTTP_OK = 200;
 const HTTP_WEITERLEITUNG = 302;
 const IPV6_OHNE_SERVER = { address: "::1", family: 6 };
@@ -30,11 +32,12 @@ const ANTWORTEN = {
   [`${STAGING}/healthz`]: () => json({ commit: GITHUB_SHA }),
   [`${STAGING}/intern/status`]: () => json({}, { "x-hermes-anrufe": "attrappe" }),
   [`${STAGING}/auth/login`]: () => new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize` } }),
-  [`${ERSATZ}/status`]: () => json({ cpu: 5, rueckfrageAnteil: 10, fehlerquote: 0 }),
 };
+const ersatz = baueErsatz();
 const echtesFetch = globalThis.fetch;
 
 globalThis.fetch = async (adresse, optionen) => {
   if (new URL(adresse).origin === METRIK.origin) return echtesFetch(adresse, optionen);
+  if (new URL(adresse).origin === ERSATZ) return ersatz.abfrage(adresse, optionen);
   return ANTWORTEN[adresse]();
 };

@@ -11,7 +11,7 @@ const EXIT_ROT = 1;
 const EXIT_GRUEN = 0;
 const ARGUMENTE_AB = 2;
 
-const HOECHSTENS_ZEILEN = 20;
+export const HOECHSTENS_ZEILEN = 20;
 const HOECHSTENS_ZEICHEN = 200;
 const LESERECHT_PAUSE_MS = 1000;
 const LESERECHT_PAUSEN = 20;
@@ -144,7 +144,7 @@ function zaehleZusammen(zeilen) {
   return [...jeText.values()].sort((erste, zweite) => zweite.gesamt - erste.gesamt);
 }
 
-function zelle(text) {
+export function zelle(text) {
   const zeile = text.replace(/\s+/g, " ").replaceAll("`", "'");
   const gekuerzt = zeile.length > HOECHSTENS_ZEICHEN ? `${zeile.slice(0, HOECHSTENS_ZEICHEN)}…` : zeile;
   return `\`${gekuerzt.replaceAll("|", "\\|")}\``;

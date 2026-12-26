@@ -8,6 +8,7 @@ import { fuehreStagingLastlaufAus, meldeLauf } from "../../scripts/last/staging.
 import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { DATENBANK_ADRESSE, gestellterBestand } from "./bestand-welt.js";
+import { baueErsatz } from "./ersatz-attrappe.js";
 
 const STAGING = readFileSync(new URL("../../.github/workflows/staging.yml", import.meta.url), "utf8");
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
@@ -22,7 +23,6 @@ const MESSTAKT_S = 60;
 const MS_JE_SEKUNDE = 1000;
 const STUFE_LAST_S = 180;
 const STUFE_MIT_AUSLAUF_S = 540;
-const RUECKFRAGE_ANTEIL_PROZENT = 10;
 const VORAB_CPU_PROZENT = 99;
 const CPU_TAKT_MS = 10_000;
 const K6_TAKTE = 3;
@@ -140,6 +140,7 @@ function aufbau({ ergebnisJeStufe = () => ergebnis(), metrik = () => RUHIG, k6Da
   t?.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
   const stand = { urls: [], k6: [], metrikUrls: [], imK6: false };
   const uhr = { ms: JETZT_MS };
+  const ersatz = baueErsatz({ cpu: () => (stand.imK6 ? cpuJeStufe(stand.k6.at(-1).rate) : VORAB_CPU_PROZENT) });
   const abfrage = async (url, optionen) => {
     const adresse = new URL(url);
     if (adresse.origin === UMGEBUNG.STAGING_METRIK_URL) {
@@ -151,10 +152,7 @@ function aufbau({ ergebnisJeStufe = () => ergebnis(), metrik = () => RUHIG, k6Da
       return new Response(JSON.stringify({ status: "success", data: { result } }), { status: HTTP_OK });
     }
     stand.urls.push(url);
-    if (adresse.origin === ERSATZ) {
-      const cpu = stand.imK6 ? cpuJeStufe(stand.k6.at(-1).rate) : VORAB_CPU_PROZENT;
-      return new Response(JSON.stringify({ cpu, rueckfrageAnteil: RUECKFRAGE_ANTEIL_PROZENT, fehlerquote: 0 }), { status: HTTP_OK });
-    }
+    if (adresse.origin === ERSATZ) return ersatz.abfrage(url, optionen);
     if (adresse.pathname === "/healthz") return new Response(JSON.stringify({ commit: COMMIT }), { status: HTTP_OK });
     if (adresse.pathname === "/auth/login") return new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?state=s` } });
     return new Response("{}", { status: HTTP_OK, headers: { "x-hermes-anrufe": "attrappe" } });

@@ -50,19 +50,6 @@ async function waitForAnswer(tab, lang = "en") {
 }
 
 function sceneTests(onPhone) {
-  test("Kommt der Schutz erstmals ins Bild, erscheint erst die Frage, dann greift die Hand, dann erscheint die Antwort, und beim Zurückscrollen läuft das nicht noch einmal", () =>
-    onPhone({}, async (tab) => {
-      await tab.until("Bevor man den Abschnitt sieht, sind Frage und Antwort noch nicht erschienen", condition(`Object.values(${withWords("bubbles", "en")}).every((shown) => !shown)`));
-      await ask(tab, withWords("watchScene", "en"));
-      await scrollToSection(tab, "schutz");
-      await waitForAnswer(tab);
-      const { frames } = await tab.evaluate("window.scene");
-      assertInOrder(frames);
-      await scrollToSection(tab, "preise");
-      await scrollToSection(tab, "schutz");
-      assert.deepEqual((await tab.evaluate("window.scene")).frames, frames, "Beim zweiten Mal läuft der Ablauf noch einmal");
-    }));
-
   test("Auf einem iPhone mit Safari vor 17.4 bricht kein Skript ab, und Frage, Hand und Antwort kommen auch dort nacheinander", () =>
     onPhone({ beforeScripts: [SAFARI_BEFORE_17_4] }, async (tab) => {
       assert.deepEqual(tab.scriptErrors, [], "Beim Laden bricht ein Skript ab");

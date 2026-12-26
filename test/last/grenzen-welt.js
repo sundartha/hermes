@@ -9,6 +9,7 @@ import { fuehreStagingLastlaufAus, meldeLauf } from "../../scripts/last/staging.
 import { STAGING_ADRESSE, STAGING_DIENST } from "../../scripts/last/ziel.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { DATENBANK_ADRESSE, gestellterBestand } from "./bestand-welt.js";
+import { baueErsatz } from "./ersatz-attrappe.js";
 
 const K6_ATTRAPPE = fileURLToPath(new URL("./k6-attrappe-kundenweg.mjs", import.meta.url));
 const ERSATZ = "https://ersatz-last.example.invalid";
@@ -27,8 +28,6 @@ export const TEXTE = Object.freeze({
   ausgelastet: "Hermes is at capacity right now. No call was placed. Please try again in a few minutes.",
 });
 export const NORMALE_KUNDEN = [0, 1, 2, 3, 4, 5];
-export const DAUER_WEG = { dienst: "elevenlabs", methode: "POST", vorlage: "/ersatz/gespraechsdauer" };
-export const GESUND = Object.freeze({ cpu: 5, rueckfrageAnteil: 10, fehlerquote: 0 });
 export const INSTANZ_A = "srv-last-a";
 export const INSTANZ_B = "srv-last-b";
 export const ZWEI_INSTANZEN = [INSTANZ_A, INSTANZ_B];
@@ -123,20 +122,19 @@ export function grafana({ runden = RUHIGE_RUNDEN, versaeumt = OHNE_VERSAEUMNIS }
   };
 }
 
-export function baueAbfrage({ status = GESUND, pfade = [DAUER_WEG], hermes = { grenzen: WIRKSAM }, instanzen = ZWEI_INSTANZEN, gefragt = [], statusroute, metrik = grafana() } = {}) {
+export function baueAbfrage({ ersatz = baueErsatz(), hermes = { grenzen: WIRKSAM }, instanzen = ZWEI_INSTANZEN, gefragt = [], statusroute, metrik = grafana() } = {}) {
   let healthz = 0;
   const naechsteInstanz = () => instanzen[healthz++ % instanzen.length];
   const wege = {
     [`${STAGING_ADRESSE}/healthz`]: () => json({ ok: true, commit: COMMIT, instanz: naechsteInstanz() }),
     [`${STAGING_ADRESSE}/intern/status`]: statusroute ?? (() => new Response(JSON.stringify(hermes), { status: HTTP_OK, headers: { "x-hermes-anrufe": "attrappe" } })),
     [`${STAGING_ADRESSE}/auth/login`]: () => new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?state=s` } }),
-    [`${ERSATZ}/status`]: () => json(status),
-    [`${ERSATZ}/ersatz/pfade`]: () => json(pfade),
   };
-  return async (adresse) => {
+  return async (adresse, optionen) => {
     const { origin, pathname, searchParams } = new URL(adresse);
     if (origin === UMGEBUNG.STAGING_METRIK_URL) return metrik(searchParams.get("query"));
     gefragt.push(pathname);
+    if (origin === ERSATZ) return ersatz.abfrage(adresse, optionen);
     return wege[`${origin}${pathname}`]();
   };
 }

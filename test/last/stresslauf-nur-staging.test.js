@@ -8,6 +8,7 @@ import { fuehreStagingLastlaufAus } from "../../scripts/last/staging.mjs";
 import * as ziel from "../../scripts/last/ziel.mjs";
 import { ERSATZ_ZUGANG_TESTWERT } from "../gemeinsam/erfundene-geheimnisse.js";
 import { DATENBANK_ADRESSE, gestellterBestand } from "./bestand-welt.js";
+import { baueErsatz } from "./ersatz-attrappe.js";
 
 const WURZEL = fileURLToPath(new URL("../..", import.meta.url));
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
@@ -17,8 +18,6 @@ const HTTP_WEITERLEITUNG = 302;
 const JETZT_MS = 1_800_000_000_000;
 const ERSATZ = "https://ersatz-last.example.invalid";
 const STUFEN_JE_MINUTE = Object.freeze([5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 100, 5]);
-const CPU_PROZENT = 10;
-const RUECKFRAGE_ANTEIL_PROZENT = 10;
 const PRODUKTION = "srv-d8m0fhflk1mc73bno570-68f8bd56b6-hb8jm";
 const UMGEBUNG = Object.freeze({
   ART: "stress",
@@ -69,7 +68,8 @@ function grafanaWertetSelektorWiePrometheusAus(alleReihen, frage) {
 
 function aufbau(alleReihen) {
   const stand = { k6: [], fragen: [] };
-  const abfrage = async (url) => {
+  const ersatz = baueErsatz();
+  const abfrage = async (url, anfrage) => {
     const adresse = new URL(url);
     if (adresse.origin === UMGEBUNG.STAGING_METRIK_URL) {
       const frage = adresse.searchParams.get("query");
@@ -77,7 +77,7 @@ function aufbau(alleReihen) {
       const { status, koerper } = grafanaWertetSelektorWiePrometheusAus(alleReihen, frage);
       return new Response(JSON.stringify(koerper), { status });
     }
-    if (adresse.origin === ERSATZ) return new Response(JSON.stringify({ cpu: CPU_PROZENT, rueckfrageAnteil: RUECKFRAGE_ANTEIL_PROZENT, fehlerquote: 0 }), { status: HTTP_OK });
+    if (adresse.origin === ERSATZ) return ersatz.abfrage(url, anfrage);
     if (adresse.pathname === "/healthz") return new Response(JSON.stringify({ commit: COMMIT }), { status: HTTP_OK });
     if (adresse.pathname === "/auth/login") return new Response(null, { status: HTTP_WEITERLEITUNG, headers: { location: `${ERSATZ}/user_management/authorize?state=s` } });
     return new Response("{}", { status: HTTP_OK, headers: { "x-hermes-anrufe": "attrappe" } });
