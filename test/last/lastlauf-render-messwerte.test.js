@@ -36,10 +36,12 @@ const DATENBANK = Object.freeze({
   speicher: { durchschnitt: 0.08, hoechst: 0.11, einheit: "GB", durchschnittProzent: 8, hoechstProzent: 11 },
 });
 
-const laufeMitRender = (t, antwort, fall = {}) => {
+async function laufeMitRender(t, antwort, fall = {}) {
   const anfragen = stelleRender(t, antwort);
-  return laufe(t, { dauerMs: DAUER_MS, umgebung: MIT_DATENBANK, ...fall }).then((lauf) => ({ ...lauf, anfragen }));
-};
+  const lauf = await laufe(t, { dauerMs: DAUER_MS, umgebung: MIT_DATENBANK, ...fall });
+  assert.ok(anfragen.some(({ pfad }) => pfad.startsWith("/metrics/")), "der Lauf fragt die gestellten Messwerte von Render ab");
+  return { ...lauf, anfragen };
+}
 
 function istMesswert(wert, erwartet, name) {
   const gemessen = JSON.stringify(wert);
@@ -119,13 +121,15 @@ const kaputt = () => Response.json({ message: `failed: ${RENDER_GEHEIM.join(" ")
 const ohneMesspunkte = () => Response.json([{ labels: [], values: [], unit: "cpu" }]);
 const ohneGrenze = ({ cpu, speicher }) => Object.fromEntries(Object.entries({ cpu, speicher }).map(([name, { durchschnitt, hoechst, einheit }]) => [name, { durchschnitt, hoechst, einheit }]));
 const NULL_ALS_GRENZE = () => Response.json([{ labels: [], values: [{ timestamp: new Date(1_800_000_010_000).toISOString(), value: 0 }], unit: "cpu" }]);
-const GRENZE_UNLESBAR = [
+const ANDERE_EINHEIT = () => Response.json([{ labels: [], values: [{ timestamp: new Date(1_800_000_010_000).toISOString(), value: 512 }], unit: "MB" }]);
+const GRENZE_UNBRAUCHBAR = [
   ["mit 500 antwortet", kaputt],
   ["keine Messpunkte hat", ohneMesspunkte],
   ["0 ist", NULL_ALS_GRENZE],
+  ["eine andere Einheit als der Verbrauch nennt", ANDERE_EINHEIT],
 ];
 
-for (const [name, antwort] of GRENZE_UNLESBAR) {
+for (const [name, antwort] of GRENZE_UNBRAUCHBAR) {
   test(`Lastlauf Render: wenn nur die Abfrage der Grenze ${name}, stehen CPU und Arbeitsspeicher ohne Prozent in Ergebnis und Tabelle`, async (t) => {
     const metriken = renderMetriken(beiRender(DAUER_S));
     const lauf = await laufeMitRender(t, (url, optionen) => (url.pathname.endsWith("-limit") ? antwort() : metriken(url, optionen)));
