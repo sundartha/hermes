@@ -10,7 +10,6 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 function onboardConfig(overrides = {}) {
   return withConfigNamespaces({
-    maxNumbers: 20,
     maxNumbersPerTenant: 5,
     provisioningEnabled: false,
     provisioningCountry: "DE",

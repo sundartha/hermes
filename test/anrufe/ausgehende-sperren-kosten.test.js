@@ -14,6 +14,7 @@ import {
   rufe,
   anrufeVon,
   abgelehnt,
+  wahlenBeimAnbieter,
 } from "../helpers/ausgehende-sperren.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
@@ -48,12 +49,14 @@ test("3395-R4: Plan-Minuten - ohne Tarif oder ohne Periode gesperrt, Betreiber-M
     { name: "ohneperiode", tenant: { stripePlanSlug: "starter" } },
     { name: "gueltig", tenant: periode },
   ];
-  await mitServer({ seed: aufbau(zeilen), env: ZAHLUNG_ENV }, async (srv) => {
+  await mitServer({ seed: aufbau(zeilen), env: { ...ZAHLUNG_ENV, FAKE_ORIGINATE: "false" } }, async (srv) => {
     for (const name of ["ohneplan", "ohneperiode"]) {
       abgelehnt(await rufe(srv, name), [HTTP_PAYMENT_REQUIRED, "minutes"], "minutes");
       assert.deepEqual(await anrufeVon(srv, name), [], name);
     }
+    assert.equal(wahlenBeimAnbieter(srv), 0, "ohne Minuten wird beim Anbieter nicht gewaehlt");
     assert.equal((await rufe(srv, "gueltig")).status, HTTP_OK);
+    assert.equal(wahlenBeimAnbieter(srv), 1, "mit Minuten wird beim Anbieter genau einmal gewaehlt");
     const betreiber = await rufe(srv, null);
     assert.equal(betreiber.status, HTTP_OK, JSON.stringify(betreiber.body));
   });

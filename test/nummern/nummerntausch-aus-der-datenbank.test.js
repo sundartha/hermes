@@ -18,7 +18,6 @@ const ALT_E164 = "+4915799990077";
 const ERSATZ_E164 = "+12025550177";
 const ERSATZ_E164_VON_A = "+12025550199";
 const ANGELEGT_AM = "2026-12-01T10:00:00.000Z";
-const VIEL_PLATZ = 50;
 const KANDIDATEN_GEFUNDEN = "[kundennummern]";
 
 const MANDANT_SETZEN = "SELECT set_config('app.current_tenant', $1, false)";
@@ -33,7 +32,7 @@ const ANSPRUCH_SETZEN = "UPDATE number SET kauf_lauf = 'lauf_server_a', kauf_ans
 const NUMMERN_LESEN = /^\s*SELECT[\s\S]*\bFROM\s+(number|nummern_aller_mandanten)\b/i;
 
 const konfiguration = () =>
-  withConfigNamespaces({ provisioningEnabled: true, maxNumbers: VIEL_PLATZ, maxNumbersPerTenant: 1, paymentEnabled: true });
+  withConfigNamespaces({ provisioningEnabled: true, maxNumbersPerTenant: 1, paymentEnabled: true });
 
 function anbieter() {
   const spur = { anfragen: 0, bestellungen: [] };

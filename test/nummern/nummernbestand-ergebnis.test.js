@@ -14,7 +14,6 @@ import { makePgTestStore, nummernIn } from "../pg-helpers.js";
 const MANDANT = "t_nummernbestand";
 const ALT = "num_bestand_alt";
 const NEU = "+12025550188";
-const WEIT = 50;
 
 const ERSATZ_LESEN = `SELECT n.id, n.status, j.attempts FROM number n
   JOIN provisioning_job j ON j.number_id = n.id AND j.kind = 'number_swap'
@@ -48,7 +47,7 @@ async function tauschlauf(store) {
   let bestellungen = 0;
   await runNummerntausch({
     store,
-    config: withConfigNamespaces({ provisioningEnabled: true, maxNumbers: WEIT, maxNumbersPerTenant: 1, paymentEnabled: true }),
+    config: withConfigNamespaces({ provisioningEnabled: true, maxNumbersPerTenant: 1, paymentEnabled: true }),
     numberProvisioning: () => ({
       searchNumbers: async () => [{ e164: NEU }],
       bestellungenZurReferenz: async () => [],
@@ -117,7 +116,6 @@ async function aufnehmen(t, { maxNumbersPerTenant = 1, sperre } = {}) {
     makeOnboardRoutes({
       store,
       config: withConfigNamespaces({
-        maxNumbers: WEIT,
         maxNumbersPerTenant,
         provisioningEnabled: false,
         provisioningCountry: "DE",
@@ -135,8 +133,7 @@ async function aufnehmen(t, { maxNumbersPerTenant = 1, sperre } = {}) {
     return { status: antwort.status, text: await antwort.text() };
   });
   await store.schreibvorgaengeAbwarten();
-  const [mandant] = (await db.query("SELECT number_provision_skip_reason AS vermerk FROM tenant WHERE id = $1", [MANDANT])).rows;
-  return { status, text, nummern: await nummernIn(db), vermerk: mandant?.vermerk ?? null, pruefprotokoll };
+  return { status, text, nummern: await nummernIn(db), pruefprotokoll };
 }
 
 test("aufnahme: eine angenommene Anfrage antwortet unveraendert und wird gespeichert", async (t) => {
@@ -151,18 +148,17 @@ test("aufnahme: eine angenommene Anfrage antwortet unveraendert und wird gespeic
   assert.deepEqual(nummern, [{ id: numberId, status: "provisioning", e164: null }]);
 });
 
-async function pruefeAblehnung(t, decken, { status, grund, vermerk }) {
+async function pruefeAblehnung(t, decken, { status, grund }) {
   const antwort = await aufnehmen(t, decken);
 
   assert.equal(antwort.status, status);
   assert.equal(antwort.text, JSON.stringify({ error: grund }), "error ist der Grund der Ablehnung");
   assert.deepEqual(antwort.nummern, []);
-  assert.equal(antwort.vermerk, vermerk);
   assert.deepEqual(antwort.pruefprotokoll, [["onboard_denied", `tenant=${MANDANT} grund=${grund}`]]);
 }
 
-test("aufnahme: an der Mandantendecke bleibt die 409-Antwort gleich, ohne Nummer und ohne Vermerk", async (t) => {
-  await pruefeAblehnung(t, { maxNumbersPerTenant: 0 }, { status: 409, grund: "tenant_cap", vermerk: null });
+test("aufnahme: an der Mandantendecke bleibt die 409-Antwort gleich, ohne Nummer", async (t) => {
+  await pruefeAblehnung(t, { maxNumbersPerTenant: 0 }, { status: 409, grund: "tenant_cap" });
 });
 
 test("aufnahme: scheitert die Speicherung, bleibt die 503-Antwort gleich und keine Nummer zurueck", async (t) => {

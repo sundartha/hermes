@@ -66,11 +66,7 @@ function stringBlaetter(wert) {
   return Object.values(wert).flatMap(stringBlaetter);
 }
 
-export function agentMaterial(inhalt) {
-  return stringBlaetter([inhalt.dynamic_variables, inhalt.conversation_config_override]).join("\n");
-}
-
 export const agentPrompt = (datei) => agentKonfig(datei).agent.prompt.prompt;
 
 export const materialMitAgentDatei = (inhalt, datei) =>
-  [agentMaterial(inhalt), rendern(agentPrompt(datei), inhalt.dynamic_variables)].join("\n");
+  [...stringBlaetter(inhalt.conversation_config_override), rendern(agentPrompt(datei), inhalt.dynamic_variables)].join("\n");

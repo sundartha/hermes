@@ -142,7 +142,6 @@ test("Nummerntausch: eine Nummer, die dem alten PLATFORM_ANI_E164 gleicht, ist w
     store,
     config: withConfigNamespaces({
       provisioningEnabled: true,
-      maxNumbers: 50,
       maxNumbersPerTenant: 1,
       platformAniE164: ALTE_NUMMER,
       paymentEnabled: true,
