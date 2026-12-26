@@ -35,12 +35,13 @@ const FENSTER_ERGEBNIS = zustand("Hermes-Fenster zeigt das Ergebnis", "hermes-fe
 const KLEO_KLINGELT = zustand("Kleopatras Anruf klingelt an Caesars Telefon", "telefon-kleopatra", ["tag.kleopatra", "tag.ablehnen", "tag.annehmen"]);
 const KLEO_HERMES = zustand("Hermes nimmt Kleopatras Anruf an", "telefon-kleopatra", ["tag.sprichtFuerDich"]);
 const PLAN_MAHL = zustand("Tagesplan: Gastmahl wird erledigt", "tagesplan", ["tag.planMahl", "tag.wirdErledigt"]);
+const PLAN_MORGEN = zustand("Tagesplan am Desktop: Gruß und drei Karten", "tagesplan", ["tag.assistent", "tag.planMorgen", "tag.deinTag", "tag.planRede", "tag.planUhr14", "tag.planKleo", "tag.planHeuteAbend", "tag.planMahl40", "tag.wirdErledigt", "tag.hermesRuft"]);
 const GASTMAHL_40 = zustand("Gastmahl-Karte 40 Gäste", "gastmahl", ["tag.um19mit40"]);
 const GASTMAHL_52 = zustand("Gastmahl-Karte 52 Gäste", "gastmahl", ["tag.um19mit52"]);
 const GASTMAHL_FERTIG = zustand("Gastmahl-Karte alles erledigt", "gastmahl", ["tag.allesErledigt"]);
 const ZUSTAENDE = Object.freeze([
   KOCH_KLINGELT, KOCH_VERBUNDEN, FENSTER_WAEHLT, FENSTER_GESPRAECH, FENSTER_ERGEBNIS,
-  KLEO_KLINGELT, KLEO_HERMES, PLAN_MAHL, GASTMAHL_40, GASTMAHL_52, GASTMAHL_FERTIG,
+  KLEO_KLINGELT, KLEO_HERMES, PLAN_MAHL, PLAN_MORGEN, GASTMAHL_40, GASTMAHL_52, GASTMAHL_FERTIG,
 ]);
 
 function normal(text) {

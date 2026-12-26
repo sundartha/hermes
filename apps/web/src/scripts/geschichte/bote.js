@@ -2,9 +2,6 @@ import daten from "../../lib/geschichte/ablauf.json";
 import { senkungBei } from "./einblendungen.js";
 import { klemme, glatt, imRahmen, spur, strecke } from "./rechnen.js";
 
-const TELEFON_BREITE = 14.5;
-const TELEFON_HOEHE = 30;
-const BREITE_JE_HOEHE = TELEFON_BREITE / TELEFON_HOEHE;
 const HALB = 2;
 const ZIFFERN = 2;
 const GROESSE_STELLEN = 3;
@@ -12,15 +9,17 @@ const SICHTBAR_AB = 0.01;
 const SPALTEN_ANZAHL = 4;
 const SPALTEN = [...Array(SPALTEN_ANZAHL).keys()].map((nummer) => nummer + 1);
 
-function telefonBreite(telefon) {
-  return telefon.art === "karte" ? telefon.breite : telefon.h * BREITE_JE_HOEHE;
+function gemesseneOberkante(ort) {
+  const geraet = ort.querySelector(".fp-halter, .f-karte");
+  if (!geraet) return null;
+  const em = parseFloat(getComputedStyle(ort).fontSize);
+  return { "mitte": Number(ort.dataset.x) + (geraet.offsetLeft + geraet.offsetWidth / HALB) / em, "oben": geraet.offsetTop / em };
 }
 
 function festePunkt(sitz, welt, stand) {
-  const { lage, ortX, kamera } = welt;
-  const telefon = lage.telefone[sitz.ort];
-  const mitte = ortX[sitz.ort] + telefon.x + telefonBreite(telefon) / HALB;
-  return [...kamera.imBild(stand, mitte, telefon.y + daten.bote.fuss), sitz.dreh, sitz.groesse * kamera.zoomBei(stand)];
+  const { kanten, kamera } = welt;
+  const { mitte, oben } = kanten[sitz.ort];
+  return [...kamera.imBild(stand, mitte, oben + daten.bote.fuss), sitz.dreh, sitz.groesse * kamera.zoomBei(stand)];
 }
 
 function sitzeAmZettel({ lage, kamera, zettel }) {
@@ -49,11 +48,11 @@ function frachtBei(stand) {
 }
 
 export function neuerBote(element, { orte, kamera, teile }) {
-  const ortX = Object.fromEntries(orte.map((ort) => [ort.dataset.teil, Number(ort.dataset.x)]));
-  const welt = { lage: null, ortX, kamera, "zettel": teile.gastmahl };
+  const welt = { lage: null, kanten: {}, kamera, "zettel": teile.gastmahl };
   let bahn = [];
   const messe = (lage) => {
     welt.lage = lage;
+    welt.kanten = Object.fromEntries(orte.map((ort) => [ort.dataset.teil, gemesseneOberkante(ort)]));
     bahn = bahnDer(welt);
   };
   const lageBei = (stand) => {
