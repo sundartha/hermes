@@ -53,11 +53,9 @@ function gelesen(lies, ersatz) {
   }
 }
 
-export function dauernAus(pfad) {
+function dauernAus(pfad) {
   const dateien = gelesen(() => dauerDateien(pfad), []);
-  const dauern = Object.assign({}, ...dateien.map((datei) => gelesen(() => JSON.parse(readFileSync(datei, "utf8")), {})));
-  if (Object.keys(dauern).length === 0) warne("keine Dauern vorhanden, jede Datei zählt gleich");
-  return dauern;
+  return Object.assign({}, ...dateien.map((datei) => gelesen(() => JSON.parse(readFileSync(datei, "utf8")), {})));
 }
 
 function ausgabeVon(befehl, argumente) {
@@ -89,7 +87,9 @@ function verteilen(argumente) {
     process.exitCode = 1;
     return;
   }
-  const verteilung = verteile(dateien, values.dauern === undefined ? {} : dauernAus(values.dauern), Number(values.teile ?? TEILE));
+  const dauern = values.dauern === undefined ? {} : dauernAus(values.dauern);
+  if (values.dauern !== undefined && !dateien.some((datei) => Number.isFinite(dauern[datei]))) warne("keine Dauer für die Testdateien vorhanden, jede Datei zählt gleich");
+  const verteilung = verteile(dateien, dauern, Number(values.teile ?? TEILE));
   if (values.ausgabe === undefined) console.log(JSON.stringify(verteilung));
   else appendFileSync(values.ausgabe, alsAusgaben(verteilung));
 }

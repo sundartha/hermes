@@ -4,9 +4,10 @@ import test from "node:test";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { nowSeconds } from "../helpers.js";
 import { postgresVorhanden } from "./hermes-mit-postgres.js";
-import { CALLEE_BEIN, EL_BEIN, HTTP_OK, bisWartende, elAuflegen, istVerarbeitet, mitAnbieter as mitAnbieterMitStandardfrist, mitFremdemWartenden, platziereUndHebeAb, zaehleMarke } from "./vorspann-zwei-instanzen-hilfen.js";
+import { CALLEE_BEIN, EL_BEIN, HTTP_OK, bisWartende, elAuflegen, istVerarbeitet, mitAnbieter as mitAnbieterMitStandardfrist, mitFremdemWartenden, platziereUndHebeAb } from "./vorspann-zwei-instanzen-hilfen.js";
 
 const ZEITGRENZE_MS = 120_000;
+const HTTP_NICHT_ERREICHBAR = 503;
 const ZUGRIFFSFRIST_MS = 10_000;
 const GROSSE_ZUGRIFFSFRIST = { WEBHOOK_ZUSTELLUNG_ZUGRIFF_FRIST_MS: String(ZUGRIFFSFRIST_MS) };
 const mitAnbieter = (t, lauf) => mitAnbieterMitStandardfrist(t, lauf, GROSSE_ZUGRIFFSFRIST);
@@ -65,7 +66,7 @@ test("Hangup eines Beins legt das andere Bein nicht noch einmal auf, wenn es wir
   });
 });
 
-test("Hangup eines Beins, dessen Zeile eine andere Instanz inzwischen entnommen hat, legt kein Bein auf und endet ohne Fehler", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Hangup eines Beins, dessen Zeile eine andere Instanz inzwischen entnommen hat, legt kein Bein auf und bekommt 503, weil noch kein Ende gespeichert ist", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
   await mitFremdemWartenden(t, () => mitAnbieter(t, async ({ a, sql, sperren, signer, aufrufe, warteBis }) => {
     const { callId } = await platziereUndHebeAb(t, { a, b: a, sql, signer, aufrufe, warteBis });
@@ -76,9 +77,8 @@ test("Hangup eines Beins, dessen Zeile eine andere Instanz inzwischen entnommen 
     await bisWartende(t, { sperren }, 1);
     await sql("DELETE FROM vorspann_zustand WHERE call_id = $1", [callId]);
     await sql("COMMIT");
-    assert.equal((await antwort).status, HTTP_OK);
-    await warteBis(t, () => a.stdout.includes(`[vorspann] verarbeitet {"callId":"${callId}","ereignis":"aufgelegt"}`));
-    assert.equal(zaehleMarke([a], "ereignis fehlgeschlagen"), 0);
+    assert.equal((await antwort).status, HTTP_NICHT_ERREICHBAR);
+    assert.equal((await sql("SELECT status FROM call WHERE id = $1", [callId])).rows[0].status, "active");
     assert.deepEqual(elAuflegen(aufrufe), []);
     assert.deepEqual(calleeAuflegen(aufrufe), []);
   }));

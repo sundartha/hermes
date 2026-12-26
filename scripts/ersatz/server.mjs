@@ -5,7 +5,7 @@ import { exit } from "node:process";
 import { erzeugeAnthropic } from "./anthropic.mjs";
 import { erzeugeElevenlabs } from "./elevenlabs.mjs";
 import { erzeugeExa } from "./exa.mjs";
-import { liesEinstellungen, ungueltigeNamen, wirksameWerte } from "./einstellungen.mjs";
+import { einstellbareWerte, erzeugeEinstellungsWeg, liesEinstellungen, ungueltigeNamen, wirksameWerte } from "./einstellungen.mjs";
 import { antworteJson, HTTP_FEHLER, HTTP_NICHT_BERECHTIGT, HTTP_NICHT_UMGESETZT, HTTP_OK, HTTP_ZU_GROSS, passtAufWege, wartePause } from "./hilfe.mjs";
 import { erzeugeStripe } from "./stripe.mjs";
 import { erzeugeTelnyx } from "./telnyx.mjs";
@@ -15,7 +15,6 @@ const STATUS_PFAD = "/status";
 const HILFSVORSATZ = "/ersatz/";
 const PFADE_PFAD = "/ersatz/pfade";
 const EIGENE_WEGE = [STATUS_PFAD, PFADE_PFAD].map((vorlage) => ({ dienst: "ersatz", methode: "GET", vorlage }));
-const STANDARD_GESPRAECH_MS = 50_000;
 const BYTES_JE_KIB = 1024;
 const KOERPER_HOECHSTENS_BYTES = BYTES_JE_KIB * BYTES_JE_KIB;
 
@@ -98,8 +97,8 @@ function messeCpu(cpuAnzahl) {
 
 function erzeugeBehandlung(umgebung) {
   const werte = wirksameWerte(umgebung);
-  const elevenlabs = erzeugeElevenlabs(umgebung);
-  const DIENSTE = [erzeugeTelnyx(umgebung, elevenlabs), elevenlabs, erzeugeAnthropic(umgebung), erzeugeWorkos(umgebung), erzeugeStripe(umgebung), erzeugeExa()].map((dienst) => ({ ...dienst, passt: passtAufWege(dienst.wege) }));
+  const elevenlabs = erzeugeElevenlabs(umgebung, werte);
+  const DIENSTE = [erzeugeEinstellungsWeg(werte), erzeugeTelnyx(umgebung, { elevenlabs, werte }), elevenlabs, erzeugeAnthropic(umgebung), erzeugeWorkos(umgebung), erzeugeStripe(umgebung), erzeugeExa()].map((dienst) => ({ ...dienst, passt: passtAufWege(dienst.wege) }));
   const unbekannt = erzeugeZaehlung();
   const offen = { anzahl: 0 };
   const cpu = messeCpu(werte.cpuAnzahl);
@@ -114,9 +113,8 @@ function erzeugeBehandlung(umgebung) {
       cpu: cpu(),
       cpuAnzahl: werte.cpuAnzahl,
       offeneAnfragen: offen.anzahl,
-      fehlerquote: werte.fehlerquote,
-      rueckfrageAnteil: werte.rueckfrageAnteil,
-      gespraechMs: Number(umgebung.ERSATZ_GESPRAECH_MS ?? STANDARD_GESPRAECH_MS),
+      ...einstellbareWerte(werte),
+      commit: umgebung.RENDER_GIT_COMMIT,
       unbekanntePfade: unbekannt.liste(),
     });
 
@@ -168,12 +166,10 @@ const bricheAb = (name) => {
   console.error(`[ersatz] Einstellung fehlt oder ist ungueltig: ${name}`);
   exit(1);
 };
-const istPositiveZahl = (wert) => Number.isFinite(wert) && wert > 0;
 if (!einstellungen.ERSATZ_ZUGANG) bricheAb("ERSATZ_ZUGANG");
 if (!einstellungen.ERSATZ_STRIPE_GEHEIMNIS) bricheAb("ERSATZ_STRIPE_GEHEIMNIS");
 const port = einstellungen.PORT ? Number(einstellungen.PORT) : Number.NaN;
 if (!Number.isInteger(port) || port < 0) bricheAb("PORT");
-if (einstellungen.ERSATZ_GESPRAECH_MS !== undefined && !istPositiveZahl(Number(einstellungen.ERSATZ_GESPRAECH_MS))) bricheAb("ERSATZ_GESPRAECH_MS");
 for (const name of ungueltigeNamen(einstellungen)) bricheAb(name);
 const server = http.createServer();
 server.listen(port, () => {

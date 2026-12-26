@@ -2,7 +2,7 @@ import type { AnrufZustand } from "../begriffe/anruf-zustand.ts";
 import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
 import { persistEndMitErgebnis } from "./call-termination.ts";
 import { beanspruchtesEnde } from "./ende-anspruch.ts";
-import type { Anspruchsspeicher, Endefehler } from "./ende-anspruch.ts";
+import type { Anspruchsspeicher, Endefehler, MeldeErledigt } from "./ende-anspruch.ts";
 import type { AbrechnungsSchritt, BeendetesErgebnis, EndeSchritt, HangUp, HangUpFehler } from "./call-termination.ts";
 
 interface Anruf {
@@ -35,6 +35,7 @@ interface Endeangabe {
   grundVorAnspruch?: boolean;
   beiGewonnen?: () => void;
   beiEndefehler?: ((fehler: Endefehler) => void | Promise<void>) | undefined;
+  meldeErledigt?: MeldeErledigt | undefined;
 }
 
 interface Abschlussgrund {
@@ -114,7 +115,7 @@ interface Endeauftrag {
 
 function schritteAus({ call, ende, auflegen, store }: Endeauftrag): { ende: EndeSchritt; auflegen: HangUp } {
   if (ende.nurEinmal === undefined || !store.beendeAnrufEinmal) return { ende: vermerkSchritt(call, ende, store), auflegen };
-  const { endstatus, fehlergrund, zeitpunkt, beiGewonnen, beiEndefehler } = ende;
+  const { endstatus, fehlergrund, zeitpunkt, beiGewonnen, beiEndefehler, meldeErledigt } = ende;
   const anspruch = beanspruchtesEnde({
     store: { beendeAnrufEinmal: store.beendeAnrufEinmal.bind(store) },
     callId: call.id,
@@ -122,6 +123,7 @@ function schritteAus({ call, ende, auflegen, store }: Endeauftrag): { ende: Ende
     grund: fehlergrund ?? null,
     auflegen,
     nurEinmal: ende.nurEinmal,
+    meldeErledigt,
     ...(zeitpunkt === undefined ? {} : { zeitpunkt: () => zeitpunktAufloesen(zeitpunkt) }),
     ...(beiGewonnen ? { beiGewonnen } : {}),
     ...(beiEndefehler ? { beiEndefehler } : {}),
