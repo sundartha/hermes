@@ -10,34 +10,38 @@ const ENDWERT_FENSTER_S = 120;
 export const EVENTLOOP_METRIK = "hermes_eventloop_delay_p99_milliseconds";
 export const OHNE_REIHE = "staging_meldet_keinen_wert";
 
-const vonStaging = (name) => `${name}{instance=~"${STAGING_DIENST}-.+"}`;
+export const METRIK_STAGING = Object.freeze({ name: "Staging", dienst: STAGING_DIENST });
+
+const vonDienst = (dienst, name) => `${name}{instance=~"${dienst}-.+"}`;
+const vonStaging = (name) => vonDienst(STAGING_DIENST, name);
 
 export function fensterSeit(beginnMs, jetztMs) {
   return Math.max(MIN_FENSTER_S, Math.ceil((jetztMs - beginnMs) / MS_JE_S) + FENSTER_LUFT_S);
 }
 
-const unlesbar = () =>
-  abbruch("metrik_unlesbar", "Die Servermesswerte liefern keinen Wert von Staging. STAGING_METRIK_URL und STAGING_METRIK_TOKEN prüfen und ob Staging Messwerte sendet.");
+const unlesbar = ({ name }) =>
+  abbruch("metrik_unlesbar", `Die Servermesswerte liefern keinen Wert für ${name}. STAGING_METRIK_URL und STAGING_METRIK_TOKEN prüfen und ob ${name} Messwerte sendet.`);
 
-const nichtErreichbar = (fehler) =>
-  abbruch(`metrik_nicht_erreichbar (${fehlercode(fehler)})`, "Die Servermesswerte antworten nicht. Prüfen, ob STAGING_METRIK_URL stimmt und der Dienst läuft.");
+const nichtErreichbar = ({ name }, fehler) =>
+  abbruch(`metrik_nicht_erreichbar (${fehlercode(fehler)})`, `Die Servermesswerte antworten nicht auf die Abfrage für ${name}. Prüfen, ob STAGING_METRIK_URL stimmt und der Dienst läuft.`);
 
-function abfrageAdresse(adresse, ausdruck) {
+function abfrageAdresse({ adresse, quelle, zeitpunktS }, ausdruck) {
   const text = `${adresse}/api/v1/query`;
-  const url = URL.canParse(text) ? new URL(text) : unlesbar();
+  const url = URL.canParse(text) ? new URL(text) : unlesbar(quelle);
   url.searchParams.set("query", ausdruck);
+  if (zeitpunktS !== undefined) url.searchParams.set("time", String(zeitpunktS));
   return url.href;
 }
 
-async function frageReihen({ abfrage, adresse, token }, ausdruck) {
-  const url = abfrageAdresse(adresse, ausdruck);
+async function frageReihen({ abfrage, adresse, token, quelle = METRIK_STAGING, zeitpunktS }, ausdruck) {
+  const url = abfrageAdresse({ adresse, quelle, zeitpunktS }, ausdruck);
   const optionen = { headers: { authorization: `Bearer ${token}` }, redirect: "error", signal: AbortSignal.timeout(ABFRAGE_FRIST_MS) };
-  const antwort = await abfrage(url, optionen).catch(nichtErreichbar);
+  const antwort = await abfrage(url, optionen).catch((fehler) => nichtErreichbar(quelle, fehler));
   const koerper = antwort.status === HTTP_OK ? await antwort.json().catch(() => ({})) : {};
   const ergebnis = koerper?.data?.result;
-  if (!Array.isArray(ergebnis)) return unlesbar();
+  if (!Array.isArray(ergebnis)) return unlesbar(quelle);
   const reihen = ergebnis.map((reihe) => ({ labels: reihe?.metric ?? {}, werte: (reihe?.values ?? [reihe?.value]).map((punkt) => Number(punkt?.[1])) }));
-  return reihen.every(({ werte }) => werte.every(Number.isFinite)) ? reihen : unlesbar();
+  return reihen.every(({ werte }) => werte.every(Number.isFinite)) ? reihen : unlesbar(quelle);
 }
 
 async function frage(zugang, ausdruck) {
@@ -55,7 +59,7 @@ export async function leseHoechstwerteJeAnbieter(zugang, name, fensterS) {
 }
 
 export async function probeMesswerte(zugang) {
-  return (await leseHoechstwert(zugang, EVENTLOOP_METRIK, MIN_FENSTER_S)) ?? unlesbar();
+  return (await leseHoechstwert(zugang, EVENTLOOP_METRIK, MIN_FENSTER_S)) ?? unlesbar(METRIK_STAGING);
 }
 
 export function leseEndwert(zugang, name, fensterS = ENDWERT_FENSTER_S) {
@@ -84,4 +88,13 @@ export async function leseZunahme(zugang, name, fensterS) {
   if (reihen.length === 0) return undefined;
   const anfangswerte = new Map(davor.map(({ labels, werte: [wert] }) => [kennung(labels), wert]));
   return reihen.reduce((summe, { labels, werte }) => summe + summeDerZuwaechse(werte, anfangswerte.get(kennung(labels)) ?? 0), 0);
+}
+
+export async function leseZuwachsJe(zugang, { name, nach, fensterS, zeitpunktS }) {
+  const zaehler = vonDienst(zugang.quelle.dienst, name);
+  const hoechststand = `max_over_time(${zaehler}[${fensterS}s])`;
+  const anfangsstand = `(${zaehler} offset ${fensterS}s or ${hoechststand} * 0)`;
+  const reihen = await frageReihen({ ...zugang, zeitpunktS }, `sum by (${nach.join(", ")}) (clamp_min(${hoechststand} - ${anfangsstand}, 0))`);
+  if (reihen.length === 0) return unlesbar(zugang.quelle);
+  return reihen.map(({ labels, werte: [wert] }) => ({ labels, wert }));
 }
