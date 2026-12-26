@@ -761,6 +761,7 @@ function mandantEinstellungenMethoden(kontext) {
     identitaetSetzenFallsLeer: (tenantId, identitaet) => kunde.identitaetSetzenFallsLeer(tenantId, identitaet),
 
     kunde: (tenantId) => kunde.lesen(tenantId),
+    kundeMitAbo: (tenantId) => kunde.lesenMitAbo(tenantId),
     kundeOderRueckfall: (tenantId) => kunde.lesenOderRueckfall(tenantId),
 
     setPrivateNumber: (tenantId, raw) => kunde.privateNummerSetzen(tenantId, raw),

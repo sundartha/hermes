@@ -134,18 +134,21 @@ type Schreiben = <T>(tenantId: string, arbeit: (client: Client) => Promise<T>) =
 
 function macheLeser({ runner, spalteJeFeld, aboSpalten, aboLesungAus, fristMs, protokoll }: Optionen): {
   lesen: (tenantId: string) => Promise<Kunde>;
+  lesenMitAbo: (tenantId: string) => Promise<Kunde>;
   lesenOderRueckfall: (tenantId: string) => Promise<Kunde>;
 } {
-  const spalten = [...Object.values(spalteJeFeld), ...aboSpalten].map((spalte) => `t.${spalte}`);
-  const kundeSql = `SELECT ${spalten.join(", ")}, s.*, p.data AS profil
+  const stammdatenSpalten = Object.values(spalteJeFeld);
+  const kundeSql = (spalten: readonly string[]): string => `SELECT ${spalten.map((spalte) => `t.${spalte}`).join(", ")}, s.*, p.data AS profil
     FROM tenant t
     RIGHT JOIN (SELECT $1::text AS id) i ON t.id = i.id
     LEFT JOIN settings s ON s.tenant_id = i.id
     LEFT JOIN profile p ON p.tenant_id = i.id`;
+  const ohneAboSql = kundeSql(stammdatenSpalten);
+  const mitAboSql = kundeSql([...stammdatenSpalten, ...aboSpalten]);
 
-  async function zeileLesen(tenantId: string): Promise<Zeile | undefined> {
+  async function zeileLesen(tenantId: string, sql: string): Promise<Zeile | undefined> {
     const gelesen = runner.withClient((client) =>
-      inTransaktion(client, tenantId, async () => (await client.query(kundeSql, [tenantId])).rows[0]),
+      inTransaktion(client, tenantId, async () => (await client.query(sql, [tenantId])).rows[0]),
     );
     const zeile: unknown = await innerhalbFrist(gelesen, fristMs, () => {
       protokoll.error(LESEFEHLER, FRIST_ABGELAUFEN);
@@ -155,20 +158,24 @@ function macheLeser({ runner, spalteJeFeld, aboSpalten, aboLesungAus, fristMs, p
   }
 
   async function lesen(tenantId: string): Promise<Kunde> {
-    const zeile = await zeileLesen(tenantId);
+    return kundeAusZeile(spalteJeFeld, await zeileLesen(tenantId, ohneAboSql));
+  }
+
+  async function lesenMitAbo(tenantId: string): Promise<Kunde> {
+    const zeile = await zeileLesen(tenantId, mitAboSql);
     return { ...kundeAusZeile(spalteJeFeld, zeile), aboLesung: aboLesungAus(tenantId, zeile) };
   }
 
   async function lesenOderRueckfall(tenantId: string): Promise<Kunde> {
     try {
-      return kundeAusZeile(spalteJeFeld, await zeileLesen(tenantId));
+      return await lesen(tenantId);
     } catch (err) {
       protokoll.error(LESEFEHLER, fehlertext(err));
       return rueckfallVon(spalteJeFeld);
     }
   }
 
-  return { lesen, lesenOderRueckfall };
+  return { lesen, lesenMitAbo, lesenOderRueckfall };
 }
 
 export async function onboardingSchreiben(

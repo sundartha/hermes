@@ -185,12 +185,12 @@ async function zeigeBillingStatus({ bereiche, config, store }, req, res) {
 }
 
 async function zeigeZustand(dienste, req, res) {
-  const { bereiche } = dienste;
+  const { bereiche, store } = dienste;
   const abfrage = pruefeAbfrage(res, { schema: ZUSTAND_ABFRAGE }, req.query);
   if (!abfrage) return;
   const { tenantId: tenant, kaufUnbestaetigt } = req.tenant;
   const data = await bereiche.konto.exportTenantDataGelesen(tenant);
-  const kunde = await bereiche.mandant.kunde(tenant);
+  const kunde = await store.kundeMitAbo(tenant);
   const nummernsicht = await bereiche.nummern.nummernsicht(tenant, kunde.aboLesung.felder);
   await zustandAntworten(dienste, { res, tenant, abfrage, data, kunde, nummernsicht, emailBerichtigbar: Boolean(kaufUnbestaetigt) });
 }
