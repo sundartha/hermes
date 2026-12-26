@@ -260,6 +260,17 @@ test("3365-D2: Auflegen waehrend der EL-Wahl -> das danach angelegte EL-Bein wir
   });
 });
 
+test("3365-D2: Wiedergabe scheitert waehrend der EL-Wahl -> das danach angelegte EL-Bein wird sofort aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { attrappe } = umgebung;
+  await mitHaengenderElWahl(t, async (callId, freigeben) => {
+    await sendeEreignis(callId, "call.playback.ended");
+    await warteAuf(t, () => aktionen(attrappe, calleeVon(callId), "hangup").length === EINMAL);
+    assert.equal(aktionen(attrappe, elVon(callId), "hangup").length, 0);
+    freigeben();
+    await warteAuf(t, () => aktionen(attrappe, elVon(callId), "hangup").length === EINMAL);
+  });
+});
+
 test("3365-D2: scheitert die Wiedergabe -> beide Beine aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { attrappe, srv } = umgebung;
   await mitSteuerung({ wiedergabeFehler: true }, async () => {
