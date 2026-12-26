@@ -65,11 +65,11 @@ for (const { fall, alt, neu } of EINGABEN) {
   });
 }
 
-test("Lasttest von Hand: als Bestand stehen ohne, eine Stufe und je zwei Stufen zur Wahl, vorausgewählt ist ohne", () => {
+test("Lasttest von Hand: als Bestand stehen ohne, eine Stufe und je zwei Stufen zur Wahl, vorausgewählt ist S1", () => {
   const { bestand } = ladeAblauf().on.workflow_dispatch.inputs;
   assert.equal(bestand?.type, "choice", "es gibt die Auswahl bestand");
   assert.deepEqual(bestand.options, BESTAENDE);
-  assert.equal(bestand.default ?? bestand.options[0], "ohne");
+  assert.equal(bestand.default ?? bestand.options[0], "S1");
 });
 
 for (const bestand of BESTAENDE) {
