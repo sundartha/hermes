@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
-import { EventEmitter } from "node:events";
 import { test, mock } from "node:test";
 import express from "express";
 import { importNachUmgebung } from "../gemeinsam/umgebung-import.js";
@@ -11,7 +10,7 @@ import { PERIODE, PREIS_JE_TARIF, stripeAbo } from "../helpers/abo-abgleich-mit-
 import { nummerEinfuegen } from "../helpers/nummern-in-datenbank.js";
 import { kundenreferenz, telnyxMitBestellungen } from "../helpers/telnyx-bestellungen.js";
 
-const [{ config }, { wireWebLogin }, webAuth, { makePgTestStore, warteBis }, { jetztMs }, nummernEingang, speicher, { numberProvisioning }] = await importNachUmgebung(
+const [{ config }, { wireWebLogin }, webAuth, { bisDatenbankRuhig, makePgTestStore }, { jetztMs }, nummernEingang, speicher, { numberProvisioning }] = await importNachUmgebung(
   {},
   () => import("../../src/config.ts"),
   () => import("../../src/wiring/web-login.js"),
@@ -110,7 +109,6 @@ async function hermesStarten(t, pg, { nummern, kaufweg }) {
   app.use(express.json({ verify: (req, _res, buf) => Object.assign(req, { rawBody: buf }) }));
   const plaene = [];
   const kaeufe = [];
-  const laeufe = { beendet: 0, aenderungen: new EventEmitter() };
   const { zeitplaeneAnmelden } = await wireWebLogin({
     sendeAlarm: () => {},
     app,
@@ -127,19 +125,13 @@ async function hermesStarten(t, pg, { nummern, kaufweg }) {
     appPath: "/app",
     messaging: () => ({ sendSms: async () => {} }),
     zeitplan: { plane: async (name, intervallMs, lauf) => plaene.push({ name, intervallMs, lauf }) },
-    anrufAbschluss: {
-      abgleichen: async () => {
-        laeufe.beendet += 1;
-        laeufe.aenderungen.emit("aenderung");
-      },
-    },
     nummern,
   });
   const server = await new Promise((fertig) => {
     const laufend = app.listen(0, LOKAL, () => fertig(laufend));
   });
   t.after(() => new Promise((zu) => server.close(zu)));
-  return { plaene, kaeufe, laeufe, zeitplaeneAnmelden, basis: `http://${LOKAL}:${server.address().port}` };
+  return { plaene, kaeufe, zeitplaeneAnmelden, basis: `http://${LOKAL}:${server.address().port}` };
 }
 
 async function signiertSenden(basis, meldung) {
@@ -205,17 +197,17 @@ async function mitHermes(t, { mandanten, nummern, mitTelnyxKauf = false, vorbere
   }
 }
 
-async function abgleichPlan(t, { hermes }) {
+async function abgleichPlan({ hermes, runner }) {
   await hermes.zeitplaeneAnmelden();
   const plan = hermes.plaene.find((p) => p.name === "abgleich");
   assert.ok(plan, "zeitplaeneAnmelden meldet den stuendlichen Zeitplan abgleich an");
   assert.equal(plan.intervallMs, STUNDE_MS, "der Zeitplan abgleich laeuft jede Stunde");
-  await warteBis(t, { quellen: [hermes.laeufe.aenderungen] }, () => hermes.laeufe.beendet >= 1);
+  await bisDatenbankRuhig(runner);
   return plan;
 }
 
-async function abgleichLaufen(t, umgebung) {
-  const plan = await abgleichPlan(t, umgebung);
+async function abgleichLaufen(umgebung) {
+  const plan = await abgleichPlan(umgebung);
   umgebung.stripe.ereignisAbrufe.splice(0);
   umgebung.stripe.aboAbrufe.splice(0);
   return () => plan.lauf.lauf();
@@ -232,7 +224,7 @@ const PER_MELDUNG = Object.freeze({ tenant: "t_abgleich_meldung", kunde: "cus_ab
 test("Stundenabgleich-1: verlorene Meldung bezahlt, nach einem Lauf von abgleich ist der Mandant aktiv wie nach der Meldung an den Webhook", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitHermes(t, { mandanten: [BEZAHLT, PER_MELDUNG] }, async (umgebung) => {
     const { store, db, stripe, hermes } = umgebung;
-    const lauf = await abgleichLaufen(t, umgebung);
+    const lauf = await abgleichLaufen(umgebung);
     stripe.abos[BEZAHLT.kunde] = [stripeAbo({ id: `sub_${BEZAHLT.kunde}` })];
     stripe.abos[PER_MELDUNG.kunde] = [stripeAbo({ id: `sub_${PER_MELDUNG.kunde}` })];
     stripe.seiten = [[ereignis(BEZAHLT.kunde, "checkout.session.completed"), ereignis(BEZAHLT.kunde)]];
@@ -260,7 +252,7 @@ const BEENDET = Object.freeze({ tenant: "t_abgleich_beendet", kunde: "cus_abglei
 test("Stundenabgleich-2: Ereignis zu einem bei Stripe beendeten Abo, nach einem Lauf ist der Mandant beendet und gesperrt", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitHermes(t, { mandanten: [BEENDET] }, async (umgebung) => {
     const { store, db, stripe } = umgebung;
-    const lauf = await abgleichLaufen(t, umgebung);
+    const lauf = await abgleichLaufen(umgebung);
     stripe.abos[BEENDET.kunde] = [stripeAbo({ id: BEENDET.abo, status: "canceled" })];
     stripe.seiten = [[ereignis(BEENDET.kunde, "customer.subscription.deleted")]];
     await lauf();
@@ -276,7 +268,7 @@ const FREMDER_KUNDE = "cus_ohne_mandant";
 test("Stundenabgleich-3: der Lauf liest zwei Stunden zurueck ueber alle Seiten, gleicht je Kunde einmal ab und laesst fremde Kunden aus", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitHermes(t, { mandanten: [ZWEI_SEITEN] }, async (umgebung) => {
     const { store, stripe } = umgebung;
-    const lauf = await abgleichLaufen(t, umgebung);
+    const lauf = await abgleichLaufen(umgebung);
     stripe.abos[ZWEI_SEITEN.kunde] = [stripeAbo({ id: `sub_${ZWEI_SEITEN.kunde}` })];
     const ersteSeite = [ereignis(ZWEI_SEITEN.kunde), ereignis(FREMDER_KUNDE)];
     stripe.seiten = [ersteSeite, [ereignis(ZWEI_SEITEN.kunde, "invoice.paid")]];
@@ -299,7 +291,7 @@ const UNGESEHEN = Object.freeze({ tenant: "t_abgleich_kaputt", kunde: "cus_abgle
 test("Stundenabgleich-4: scheitert die Ereignisliste bei Stripe, aendert der Lauf nichts und meldet [abgleich] stripe", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitHermes(t, { mandanten: [UNGESEHEN] }, async (umgebung) => {
     const { store, db, stripe, hermes, meldungen } = umgebung;
-    const lauf = await abgleichLaufen(t, umgebung);
+    const lauf = await abgleichLaufen(umgebung);
     stripe.abos[UNGESEHEN.kunde] = [stripeAbo({ id: `sub_${UNGESEHEN.kunde}` })];
     stripe.seiten = [[ereignis(UNGESEHEN.kunde)]];
     stripe.ereignisseKaputt = true;
@@ -331,7 +323,7 @@ test("Stundenabgleich-5: mit hineingereichter Freigabe gibt der Lauf von abgleic
   const nummern = { freigabe: nummernFreigabe, abgleich: runNummernAbgleich };
   await mitHermes(t, { mandanten: [MIT_NUMMER], nummern, vorbereiten: nummerDesMandanten }, async (umgebung) => {
     const { store, stripe } = umgebung;
-    const lauf = await abgleichLaufen(t, umgebung);
+    const lauf = await abgleichLaufen(umgebung);
     stripe.abos[MIT_NUMMER.kunde] = [stripeAbo({ id: MIT_NUMMER.abo, status: "canceled" })];
     stripe.seiten = [[ereignis(MIT_NUMMER.kunde, "customer.subscription.deleted")]];
     await lauf();
@@ -345,7 +337,7 @@ test("Stundenabgleich-5: mit hineingereichter Freigabe gibt der Lauf von abgleic
 test("Stundenabgleich-6: ohne hineingereichte Freigabe gibt der Lauf von abgleich keine Nummer frei, die Freigabe bleibt offen und eine Warnung nennt [contract-end] … Freigabe offen", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitHermes(t, { mandanten: [MIT_NUMMER], vorbereiten: nummerDesMandanten }, async (umgebung) => {
     const { store, stripe, meldungen } = umgebung;
-    const lauf = await abgleichLaufen(t, umgebung);
+    const lauf = await abgleichLaufen(umgebung);
     stripe.abos[MIT_NUMMER.kunde] = [stripeAbo({ id: MIT_NUMMER.abo, status: "canceled" })];
     stripe.seiten = [[ereignis(MIT_NUMMER.kunde, "customer.subscription.deleted")]];
     meldungen.length = 0;
@@ -371,7 +363,7 @@ test("Stundenabgleich-7: der Lauf gleicht einen Kunden ab, dessen Kundennummer e
   const vorbereiten = ({ db }) => db.query(KUNDENNUMMER_SETZEN_SQL, [VON_ANDERER_INSTANZ.tenant, VON_ANDERER_INSTANZ.kunde]);
   await mitHermes(t, { mandanten: [{ tenant: VON_ANDERER_INSTANZ.tenant }], vorbereiten }, async (umgebung) => {
     const { db, stripe } = umgebung;
-    const lauf = await abgleichLaufen(t, umgebung);
+    const lauf = await abgleichLaufen(umgebung);
     stripe.abos[VON_ANDERER_INSTANZ.kunde] = [stripeAbo({ id: `sub_${VON_ANDERER_INSTANZ.kunde}` })];
     stripe.seiten = [[ereignis(VON_ANDERER_INSTANZ.kunde)]];
     await lauf();
@@ -390,7 +382,7 @@ test("Stundenabgleich-8: hat eine Kundennummer zwei Kunden, meldet der Lauf den 
   };
   await mitHermes(t, { mandanten: [...DOPPELT, DANEBEN], vorbereiten }, async (umgebung) => {
     const { db, stripe, meldungen } = umgebung;
-    const lauf = await abgleichLaufen(t, umgebung);
+    const lauf = await abgleichLaufen(umgebung);
     stripe.abos[DOPPELT_KUNDE] = [stripeAbo({ id: `sub_${DOPPELT_KUNDE}` })];
     stripe.abos[DANEBEN.kunde] = [stripeAbo({ id: `sub_${DANEBEN.kunde}` })];
     stripe.seiten = [[ereignis(DOPPELT_KUNDE), ereignis(DANEBEN.kunde)]];
@@ -449,7 +441,7 @@ const OHNE_ABO_KENNUNG = bestandskunde("ohne_abo_kennung", { abo: null });
 test("Stundenabgleich-9: ein freigeschalteter Bestandskunde ohne Abo-Zustand bekommt ohne neues Stripe-Ereignis Zustand, Tarif und Zeitraum von Stripe, mit und ohne gespeicherte Abo-Kennung", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitHermes(t, { mandanten: [], vorbereiten: bestandAnlegen([UMZUSTELLEN, OHNE_ABO_KENNUNG]) }, async (umgebung) => {
     const { db, stripe } = umgebung;
-    const lauf = await abgleichLaufen(t, umgebung);
+    const lauf = await abgleichLaufen(umgebung);
     for (const { kunde } of [UMZUSTELLEN, OHNE_ABO_KENNUNG]) stripe.abos[kunde] = [stripeAbo({ id: kunde.replace("cus_", "sub_"), tarif: "business" })];
     await lauf();
     for (const kunde of [UMZUSTELLEN, OHNE_ABO_KENNUNG]) {
@@ -474,7 +466,7 @@ test("Stundenabgleich-10: beim Umstellen behält ein Bestandskunde seine Nummer 
   const vorbereiten = bestandAnlegen([HAT_NUMMER, OHNE_NUMMER], [vorhanden]);
   await mitHermes(t, { mandanten: [], mitTelnyxKauf: true, vorbereiten }, async (umgebung) => {
     const { store, db, stripe, kaufweg } = umgebung;
-    const lauf = await abgleichLaufen(t, umgebung);
+    const lauf = await abgleichLaufen(umgebung);
     for (const { kunde, abo } of [HAT_NUMMER, OHNE_NUMMER]) stripe.abos[kunde] = [stripeAbo({ id: abo })];
     for (let nr = 0; nr < 2; nr += 1) {
       await lauf();
@@ -501,7 +493,7 @@ const ZAHLT_NICHT = bestandskunde("zahlt_nicht", { zustand: "zahlung_offen" });
 test("Stundenabgleich-11: ein Kunde mit offener Zahlung wird ohne neues Stripe-Ereignis aktiv, sobald Stripe das Abo als bezahlt führt, und bleibt sonst bei offener Zahlung", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitHermes(t, { mandanten: [], vorbereiten: bestandAnlegen([ZAHLT_NICHT, HAT_BEZAHLT]) }, async (umgebung) => {
     const { db, stripe } = umgebung;
-    const lauf = await abgleichLaufen(t, umgebung);
+    const lauf = await abgleichLaufen(umgebung);
     stripe.abos[HAT_BEZAHLT.kunde] = [stripeAbo({ id: HAT_BEZAHLT.abo })];
     stripe.abos[ZAHLT_NICHT.kunde] = [stripeAbo({ id: ZAHLT_NICHT.abo, status: "past_due" })];
     await lauf();
@@ -519,7 +511,7 @@ test("Stundenabgleich-12: der Lauf schaltet gesperrte und geschlossene Konten ni
   await mitHermes(t, { mandanten: [], vorbereiten: bestandAnlegen([...unberuehrt, UMZUSTELLEN]) }, async (umgebung) => {
     const { db, stripe, hermes } = umgebung;
     const vorher = await Promise.all(unberuehrt.map((kunde) => kundenstand(db, kunde)));
-    const lauf = await abgleichLaufen(t, umgebung);
+    const lauf = await abgleichLaufen(umgebung);
     for (const { kunde, abo } of [...unberuehrt, UMZUSTELLEN]) stripe.abos[kunde] = [stripeAbo({ id: abo })];
     await lauf();
     await wirdUmgestellt(db);
@@ -539,7 +531,7 @@ test("Stundenabgleich-13: ist das bekannte Abo eines Bestandskunden bei Stripe b
   await mitHermes(t, { mandanten: [], nummern, vorbereiten: bestandAnlegen([...kunden, UMZUSTELLEN], [endet, bleibt]) }, async (umgebung) => {
     const { store, db, stripe, meldungen } = umgebung;
     const vorher = await kundenstand(db, GEKUENDIGT_OHNE_KENNUNG);
-    const lauf = await abgleichLaufen(t, umgebung);
+    const lauf = await abgleichLaufen(umgebung);
     for (const { kunde } of kunden) stripe.abos[kunde] = [stripeAbo({ id: GEKUENDIGT.abo, status: "canceled" })];
     stripe.abos[UMZUSTELLEN.kunde] = [stripeAbo({ id: UMZUSTELLEN.abo })];
     meldungen.length = 0;
@@ -564,7 +556,7 @@ test("Stundenabgleich-14: bei unbekanntem Preis oder zwei laufenden Abos behält
     const { db, stripe, meldungen } = umgebung;
     const stand = () => Promise.all(kunden.map(async (kunde) => ({ kunde: await kundenstand(db, kunde), nummern: await nummernVon(db, kunde) })));
     const vorher = await stand();
-    const lauf = await abgleichLaufen(t, umgebung);
+    const lauf = await abgleichLaufen(umgebung);
     stripe.abos[FREMDER_PREIS.kunde] = [stripeAbo({ id: FREMDER_PREIS.abo, preis: "price_unbekannt" })];
     stripe.abos[ZWEI_ABOS.kunde] = [stripeAbo({ id: ZWEI_ABOS.abo, tarif: "business" }), stripeAbo({ id: "sub_bestand_zweites", tarif: "business" })];
     stripe.abos[UMZUSTELLEN.kunde] = [stripeAbo({ id: UMZUSTELLEN.abo })];
@@ -584,7 +576,7 @@ test("Stundenabgleich-15: teilen sich zwei Bestandskunden eine Stripe-Kundennumm
     const { db, stripe, meldungen } = umgebung;
     const stand = () => Promise.all(GETEILTE_KUNDENNUMMER.map((kunde) => kundenstand(db, kunde)));
     const vorher = await stand();
-    const lauf = await abgleichLaufen(t, umgebung);
+    const lauf = await abgleichLaufen(umgebung);
     for (const { kunde, abo } of [...GETEILTE_KUNDENNUMMER, UMZUSTELLEN]) stripe.abos[kunde] = [stripeAbo({ id: abo })];
     meldungen.length = 0;
     await lauf();
@@ -601,7 +593,7 @@ const OHNE_KUNDENNUMMER = bestandskunde("ohne_kundennummer", { kunde: null, abo:
 test("Stundenabgleich-16: der Lauf fragt Stripe nur nach Bestandskunden mit offenem Zustand, nicht nach aktiven oder beendeten und nach umgestellten kein zweites Mal", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitHermes(t, { mandanten: [], vorbereiten: bestandAnlegen([SCHON_AKTIV, SCHON_BEENDET, OHNE_KUNDENNUMMER, UMZUSTELLEN]) }, async (umgebung) => {
     const { db, stripe } = umgebung;
-    const lauf = await abgleichLaufen(t, umgebung);
+    const lauf = await abgleichLaufen(umgebung);
     stripe.abos[UMZUSTELLEN.kunde] = [stripeAbo({ id: UMZUSTELLEN.abo })];
     await lauf();
     await lauf();
@@ -616,7 +608,7 @@ const NACH_DEM_FEHLER = bestandskunde("nach_dem_fehler");
 test("Stundenabgleich-17: scheitern die Ereignisliste und die Abfrage eines Bestandskunden bei Stripe, stellt der Lauf die übrigen trotzdem um", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitHermes(t, { mandanten: [], vorbereiten: bestandAnlegen([UMZUSTELLEN, STRIPE_SCHEITERT, ...GETEILTE_KUNDENNUMMER, NACH_DEM_FEHLER]) }, async (umgebung) => {
     const { db, stripe, meldungen } = umgebung;
-    const lauf = await abgleichLaufen(t, umgebung);
+    const lauf = await abgleichLaufen(umgebung);
     for (const { kunde, abo } of [UMZUSTELLEN, NACH_DEM_FEHLER]) stripe.abos[kunde] = [stripeAbo({ id: abo })];
     stripe.ereignisseKaputt = true;
     stripe.kaputteKunden = [STRIPE_SCHEITERT.kunde];

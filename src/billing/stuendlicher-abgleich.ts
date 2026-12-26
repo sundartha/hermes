@@ -16,7 +16,6 @@ interface Abhaengigkeiten {
     nummernkauf: { mandantenMitHaengenderNummer: () => Promise<string[]> };
   };
   provision: (tenantId: string) => Promise<unknown>;
-  anrufe: () => Promise<void>;
   billing: { listEvents: (abfrage: { seitSekunden: number }) => Promise<unknown[]> };
   abgleichDeps: AbgleichAbhaengigkeiten["deps"];
   logger?: Logger;
@@ -72,7 +71,6 @@ export async function runStuendlicherAbgleich(abhaengigkeiten: Abhaengigkeiten):
     { name: "stripe", lauf: () => stripeSchritt(deps) },
     { name: "bestand", lauf: () => bestandSchritt(deps) },
     { name: "bestellungen", lauf: () => bestellungenSchritt(deps) },
-    { name: "anrufe", lauf: () => deps.anrufe() },
   ];
   for (const { name, lauf } of schritte) {
     try {
