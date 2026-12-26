@@ -257,6 +257,79 @@
   line-height: 1.14;
 }
 
+/* Das Fenster ist so breit wie die Blasen und wächst mit der Höhe des Schirms, damit darunter das Telefon des Kochs Platz hat. */
+[data-fassung="handy"] .ff {
+  left: 16px;
+  top: calc(6.6 * var(--o));
+  width: min(calc(100 * var(--bw) - 32px), 44em);
+  font-size: min(calc(var(--voll) * 0.01185), 11px);
+}
+
+[data-fassung="handy"] .zt {
+  left: auto;
+  right: 1.2em;
+  top: 10.6em;
+  z-index: 10;
+  width: 29.6em;
+  padding: 1.3em 1.5em 0.3em;
+  font-size: var(--o);
+  box-shadow: 0.4em 0.5em 0 rgb(20 8 4 / 30%);
+}
+
+[data-fassung="handy"] .zt-nadel {
+  top: -0.6em;
+  width: 1.4em;
+  height: 1.4em;
+  margin-left: -0.7em;
+}
+
+[data-fassung="handy"] .zt-kopf {
+  gap: 0.4em;
+  margin-bottom: 0.55em;
+  font-size: max(var(--klein), 1.3em);
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+[data-fassung="handy"] .zt-kopf .lk {
+  width: 1.6em;
+  height: 1.6em;
+  border-radius: 0.4em;
+}
+
+[data-fassung="handy"] .zt-titel {
+  gap: 0.8em;
+  margin-bottom: 0.6em;
+}
+
+[data-fassung="handy"] .zt-titel b {
+  font-size: 2.7em;
+}
+
+[data-fassung="handy"] .zt-um {
+  font-size: max(var(--klein), 1.4em);
+}
+
+[data-fassung="handy"] .zt-zeile {
+  gap: 0.9em;
+  height: 3em;
+  border-top-width: 0.1em;
+}
+
+[data-fassung="handy"] .zt-zeile > span {
+  font-size: 1.6em;
+}
+
+[data-fassung="handy"] .zt-zeile i {
+  width: 1.7em;
+  height: 1.7em;
+  border-width: 0.2em;
+}
+
+[data-fassung="handy"] .zt-zeile em {
+  font-size: max(var(--klein), 1.3em);
+}
+
 [data-fassung="handy"] .fa-schluss {
   left: 20px;
   top: calc(var(--voll) * 0.13);
