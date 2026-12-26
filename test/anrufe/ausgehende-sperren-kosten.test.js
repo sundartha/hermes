@@ -1,11 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { nowSeconds } from "../helpers.js";
+import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
+import { findPlan } from "../../src/begriffe/plans.ts";
 import {
+  ANBIETER_WIRD_GEWAEHLT,
   HTTP_OK,
   HTTP_BAD_REQUEST,
   HTTP_PAYMENT_REQUIRED,
   HTTP_FORBIDDEN,
+  MIN_S,
   STUNDE_S,
   ZAHLUNG_ENV,
   AT_ZIEL,
@@ -13,11 +17,16 @@ import {
   mitServer,
   rufe,
   anrufeVon,
+  neueAnrufe,
+  nurErlaubteWerdenGewaehlt,
   abgelehnt,
 } from "../helpers/ausgehende-sperren.js";
+import { isoVor } from "../_iel-inbound-harness.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
 const E164_FEHLER = "invalid_e164";
+const MINUTEN_GEBUCHT_SQL = `INSERT INTO usage_event (id, tenant_id, kind, quantity, cost_cents, occurred_at)
+  VALUES ($1, $2, $3, $4, 0, $5)`;
 
 test("3395-R4: Zielnummer - Gesperrte Bereiche vor Format, Laengengrenzen der E.164-Nummer", async () => {
   await mitServer({ seed: aufbau([{ name: "a", tenant: kontingentSaat() }]) }, async (srv) => {
@@ -41,25 +50,26 @@ test("3395-R4: Zielnummer - Gesperrte Bereiche vor Format, Laengengrenzen der E.
   });
 });
 
-test("3395-R4: Plan-Minuten - ohne Tarif oder ohne Periode gesperrt, Betreiber-Mandant ausgenommen", async () => {
+test("3395-R4: Plan-Minuten - verbraucht, ohne Tarif oder ohne Periode gesperrt und nicht gewaehlt, Betreiber-Mandant ausgenommen", async (t) => {
   const periode = { stripePlanSlug: "starter", stripeCurrentPeriodStart: nowSeconds() - STUNDE_S };
   const zeilen = [
+    { name: "verbraucht", tenant: periode },
     { name: "ohneplan" },
     { name: "ohneperiode", tenant: { stripePlanSlug: "starter" } },
     { name: "gueltig", tenant: periode },
   ];
-  await mitServer({ seed: aufbau(zeilen), env: ZAHLUNG_ENV }, async (srv) => {
-    for (const name of ["ohneplan", "ohneperiode"]) {
+  await mitServer({ seed: aufbau(zeilen), env: { ...ZAHLUNG_ENV, ...ANBIETER_WIRD_GEWAEHLT } }, async (srv) => {
+    await srv.sql(MINUTEN_GEBUCHT_SQL, ["ue_verbraucht", "t-verbraucht", USAGE_EVENT_KIND.VOICE_MINUTE, findPlan("starter").includedMinutes, isoVor(MIN_S)]);
+    for (const name of ["verbraucht", "ohneplan", "ohneperiode"]) {
       abgelehnt(await rufe(srv, name), [HTTP_PAYMENT_REQUIRED, "minutes"], "minutes");
-      assert.deepEqual(await anrufeVon(srv, name), [], name);
+      assert.deepEqual(await neueAnrufe(srv), [], name);
     }
-    assert.equal((await rufe(srv, "gueltig")).status, HTTP_OK);
-    const betreiber = await rufe(srv, null);
-    assert.equal(betreiber.status, HTTP_OK, JSON.stringify(betreiber.body));
+    await nurErlaubteWerdenGewaehlt(t, srv, ["gueltig", null]);
   });
-  await mitServer({ seed: aufbau([{ name: "ohneplan" }]) }, async (srv) => {
+  await mitServer({ seed: aufbau([{ name: "ohneplan" }, { name: "gueltig", tenant: periode }]), env: ANBIETER_WIRD_GEWAEHLT }, async (srv) => {
     abgelehnt(await rufe(srv, "ohneplan"), [HTTP_PAYMENT_REQUIRED, "minutes"], "minutes");
-    assert.deepEqual(await anrufeVon(srv, "ohneplan"), [], "ohne Plan auch ohne Zahlungs-Umgebung kein Anruf");
+    assert.deepEqual(await neueAnrufe(srv), [], "ohne Plan auch ohne Zahlungs-Umgebung kein Anruf");
+    await nurErlaubteWerdenGewaehlt(t, srv, ["gueltig"]);
   });
 });
 

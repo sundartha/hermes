@@ -34,6 +34,8 @@ export const BASIS_ENV = {
   ASSISTANT_CONTEXT_ENABLED: "false",
 };
 
+export const ANBIETER_WIRD_GEWAEHLT = { FAKE_ORIGINATE: "false" };
+
 const mandant = (name, extra = {}) => ({
   id: `t-${name}`,
   status: "active",
@@ -91,6 +93,22 @@ export async function rufe(srv, name, koerper = {}) {
 }
 
 export const anrufeVon = async (srv, name) => (await srv.leseSpeicher()).calls.filter((call) => call.tenantId === `t-${name}`);
+
+export const neueAnrufe = async (srv) => (await srv.leseSpeicher()).calls.filter((call) => !call.id.startsWith("alt_"));
+
+export const gewaehlteAbsender = ({ vorspannAttrappe: { pfade, rohkoerper } }) =>
+  pfade.flatMap((pfad, stelle) => (pfad === "/v2/calls" ? [JSON.parse(rohkoerper[stelle]).from] : []));
+
+export async function nurErlaubteWerdenGewaehlt(t, srv, erlaubte) {
+  for (const name of erlaubte) {
+    const antwort = await rufe(srv, name);
+    assert.equal(antwort.status, HTTP_OK, `${name ?? "Betreiber"} darf anrufen: ${JSON.stringify(antwort.body)}`);
+  }
+  const absender = (await neueAnrufe(srv)).map(({ from }) => from).toSorted();
+  assert.equal(absender.length, erlaubte.length, "nur die erlaubten Anrufe sind gespeichert");
+  await srv.warteBis(t, () => absender.every((nr) => gewaehlteAbsender(srv).includes(nr)), [srv.vorspannAttrappe.ereignisse]);
+  assert.deepEqual(gewaehlteAbsender(srv).toSorted(), absender, "beim Anbieter kommen genau die erlaubten Anrufe an, kein abgelehnter");
+}
 
 export function abgelehnt(antwort, [status, grund], text) {
   assert.equal(antwort.status, status, JSON.stringify(antwort.body));
