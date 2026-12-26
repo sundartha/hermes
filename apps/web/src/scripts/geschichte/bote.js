@@ -1,4 +1,5 @@
 import daten from "../../lib/geschichte/ablauf.json";
+import { senkungBei } from "./einblendungen.js";
 import { klemme, glatt, imRahmen, spur, strecke } from "./rechnen.js";
 
 const TELEFON_BREITE = 14.5;
@@ -22,6 +23,14 @@ function festePunkt(sitz, welt, stand) {
   return [...kamera.imBild(stand, mitte, telefon.y + daten.bote.fuss), sitz.dreh, sitz.groesse * kamera.zoomBei(stand)];
 }
 
+function sitzeAmZettel({ lage, kamera, zettel }) {
+  if (!lage.fluegelAmZettel) return [];
+  const { em } = kamera.mass;
+  const { staende, sitz: [quer, tief, ...rest] } = lage.fluegelAmZettel;
+  const zettelEm = parseFloat(getComputedStyle(zettel).fontSize);
+  return staende.map((stand) => [stand, zettel.offsetLeft / em + quer, (zettel.offsetTop + senkungBei(lage.zettel, stand) * zettelEm) / em + tief, ...rest]);
+}
+
 function bahnDer(welt) {
   const { lage, kamera } = welt;
   const { vor, nach } = lage.flug;
@@ -31,7 +40,7 @@ function bahnDer(welt) {
     [sitz.bis, ...festePunkt(sitz, welt, sitz.bis)],
     ...imBild(nach[nummer]),
   ]);
-  return [...imBild(vor), ...sitze];
+  return [...imBild(vor), ...sitze, ...sitzeAmZettel(welt)];
 }
 
 function frachtBei(stand) {
@@ -39,9 +48,9 @@ function frachtBei(stand) {
   return Math.max(0, ...daten.bote.fracht.map(([von, bis]) => strecke(stand, von, von + auf) * (1 - glatt(strecke(stand, bis - ab, bis)))));
 }
 
-export function neuerBote(element, { orte, kamera }) {
+export function neuerBote(element, { orte, kamera, teile }) {
   const ortX = Object.fromEntries(orte.map((ort) => [ort.dataset.teil, Number(ort.dataset.x)]));
-  const welt = { lage: null, ortX, kamera };
+  const welt = { lage: null, ortX, kamera, "zettel": teile.gastmahl };
   let bahn = [];
   const messe = (lage) => {
     welt.lage = lage;

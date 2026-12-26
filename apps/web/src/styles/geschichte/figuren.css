@@ -478,7 +478,8 @@
   display: block;
 }
 
-/* Feste Einblendungen im Rahmen der Welt: Hermes-Fenster und Auftragszettel */
+/* Feste Einblendungen im Rahmen der Welt: Hermes-Fenster und Auftragszettel. Ihr Platz und ihre Einheit (1em) stehen je Fassung
+   in desktop.css und handy.css. --klein ist die kleinste Schrift: 12px, nur in sehr niedrigen Fenstern schrumpft sie mit. */
 .f-fest {
   position: absolute;
   inset: 0;
@@ -487,78 +488,203 @@
 
 .ff,
 .zt {
+  --klein: min(12px, 1.9em);
   position: absolute;
   box-sizing: border-box;
   visibility: hidden;
   font-family: var(--sans);
-}
-
-.ff {
-  z-index: 6;
-  padding: 2em 2.4em 2.4em;
-  border-radius: 2em;
-  background: #fdf9f0;
   color: #1e1b17;
-  font-size: 1em;
-  box-shadow: 1em 1.1em 0 rgb(60 20 8 / 30%);
 }
 
-.ff p {
-  margin: 0;
+/* Das helle Anruf-Widget: 1em sind 10px des Widgets. Die weichen Lichter sind Verläufe statt Weichzeichner, damit das Scrollen am Handy nicht ruckelt. */
+.ff {
+  --licht: 0.3;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  width: 44em;
+  min-height: 49.2em;
+  padding: 2.4em 2.4em 1.2em;
+  border-radius: 3.6em;
+  background:
+    radial-gradient(circle at 36em 26em, rgb(200 166 115 / var(--licht)), rgb(200 166 115 / calc(var(--licht) * 0.5)) 13em, transparent 22em),
+    radial-gradient(circle at 28em -1em, rgb(196 140 128 / 38%), rgb(196 140 128 / 20%) 11em, transparent 20em),
+    radial-gradient(circle at 5em calc(100% - 1em), rgb(255 255 255 / 85%), rgb(255 255 255 / 45%) 14em, transparent 23em),
+    #e8e0d4;
+  box-shadow: inset 0 0.1em 0 rgb(255 255 255 / 95%), inset 0 0 0 0.1em rgb(255 255 255 / 35%), 0.5em 0.6em 0 rgb(60 20 8 / 30%);
+}
+
+.ff[data-stand~="gespraech"] {
+  --licht: 0.6;
+}
+
+.ff[data-stand~="ergebnis"] {
+  --licht: 0.48;
+}
+
+.ff:not([data-stand~="waehlt"]) .ff-waehlt,
+.ff:not([data-stand~="gespraech"]) .ff-gespraech,
+.ff:not([data-stand~="ergebnis"]) .ff-ergebnis {
+  display: none;
+}
+
+.ff-marke {
+  font: 600 max(var(--klein), 1.3em)/1.85 var(--sans);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
 }
 
 .ff-kopf {
+  min-height: 9.2em;
+  margin-top: 2em;
+}
+
+.ff-kopf span {
+  display: block;
+  font: 400 4.4em/1.045 var(--serif);
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.ff-verbindung {
   display: flex;
   align-items: center;
   gap: 0.6em;
-  font-size: 2.6em;
+  height: 7.2em;
+  margin-top: 1.6em;
 }
 
-.ff-kopf img {
-  width: 1.4em;
-  height: 1.4em;
-  object-fit: contain;
+.ff-verbindung img {
+  width: auto;
+  height: 5.4em;
+  margin: 0 0.6em;
+  filter: brightness(0.25);
 }
 
-.ff-ziel {
-  margin-top: 0.8em !important;
-  font: 600 2.4em/1.2 var(--sans);
+.ff-leitung {
+  position: relative;
+  flex: 1;
+  height: max(1px, 0.1em);
+  background: #4a433b;
 }
 
-.ff-stand,
-.ff-ergebnis {
+.ff-laeufer {
+  position: absolute;
+  left: 45%;
+  top: -0.4em;
+  width: 0.9em;
+  height: 0.9em;
+  border-radius: 50%;
+  background: #1e1b17;
+}
+
+.ff:not([data-stand~="waehlt"]) .ff-laeufer {
   display: none;
-  margin-top: 0.8em !important;
-  padding: 0.5em 0.8em;
-  font: 600 2em/1.2 var(--sans);
-  border-radius: 0.6em;
 }
 
-.ff-stand {
-  background: #d2ab6a;
+.ff-dauer {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: 4.4em;
+  height: 4.4em;
+  border-radius: 2.2em;
+  background: rgb(255 255 255 / 50%);
+  box-shadow: inset 0 0.1em 0 rgb(255 255 255 / 95%), inset 0 0 0 0.1em rgb(255 255 255 / 35%);
 }
 
-.ff-ergebnis {
-  background: #cfe6d3;
+.ff:not([data-stand~="waehlt"]) .ff-dauer {
+  min-width: 9.6em;
 }
 
-[data-stand~="waehlt"] .ff-waehlt,
-[data-stand~="gespraech"] .ff-gespraech,
-[data-stand~="ergebnis"] .ff-ergebnis {
-  display: block;
+.ff[data-stand~="ergebnis"] .ff-dauer {
+  background: #f2ece3;
+}
+
+.ff-dauer i {
+  width: 0.8em;
+  height: 0.8em;
+  border-radius: 50%;
+  background: #1e1b17;
+}
+
+.ff-dauer span {
+  font: 400 max(var(--klein), 1.6em)/1 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.ff-blatt {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  margin: 1.6em -1.2em 0;
+  padding: 0.4em 1.2em 1.2em;
+  border-radius: 2.4em;
+  background: rgb(255 255 255 / 44%);
+  box-shadow: inset 0 0.1em 0 rgb(255 255 255 / 95%), inset 0 0 0 0.1em rgb(255 255 255 / 35%), 0 1.8em 3.6em -1.8em rgb(74 60 40 / 22%);
+}
+
+.ff-zeile {
+  display: grid;
+  grid-template-columns: 11.2em minmax(0, 1fr);
+  column-gap: 1.6em;
+  align-items: start;
+  padding: 1.2em 0;
+  border-bottom: max(1px, 0.1em) solid rgb(30 27 23 / 12%);
+}
+
+.ff-zeile > :first-child {
+  font: 400 max(var(--klein), 1.3em)/1.6 var(--sans);
+  color: #4a433b;
+}
+
+.ff-zeile > :last-child {
+  font: 400 max(var(--klein), 1.5em)/1.4 var(--sans);
+}
+
+.ff-zeile > .ff-zustand {
+  justify-self: start;
+  padding: 0.15em 0.7em;
+  border-radius: 0.95em;
+  background: #1e1b17;
+  color: #e8e0d4;
+}
+
+.ff-fuss {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+  height: 4.4em;
+  margin-top: auto;
+  padding-top: 1.2em;
+  white-space: nowrap;
+}
+
+.ff-fuss span {
+  font: 400 max(var(--klein), 1.3em)/1 var(--sans);
+  font-variant-numeric: tabular-nums;
+  color: #4a433b;
+}
+
+.ff-fuss .ff-knopf {
+  padding: 1.1em 1.3em;
+  border-radius: 2em;
+  background: rgb(255 255 255 / 50%);
+  font-weight: 500;
+  color: #1e1b17;
+}
+
+.ff[data-stand~="ergebnis"] .ff-knopf {
+  display: none;
 }
 
 .zt {
   z-index: 8;
   padding: 2em 2.4em 0.8em;
   background: #fdf9f0;
-  color: #1e1b17;
   box-shadow: 0.9em 1em 0 rgb(20 8 4 / 30%);
   transform-origin: 50% 0;
-}
-
-.zt p {
-  margin: 0 0 1em;
 }
 
 .zt-nadel {
@@ -574,9 +700,24 @@
 }
 
 .zt-kopf {
-  font: 700 1.5em/1 var(--sans);
-  letter-spacing: 0.15em;
+  --papier: #fdf9f0;
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  margin: 0 0 0.9em;
+  font: 700 max(var(--klein), 1.35em)/1 var(--sans);
+  letter-spacing: 0.08em;
   text-transform: uppercase;
+}
+
+.zt-kopf .fa-kis {
+  margin-right: 0.5em;
+}
+
+.zt-kopf .lk {
+  width: 2.1em;
+  height: 2.1em;
+  border-radius: 0.56em;
 }
 
 .zt-titel {
@@ -584,16 +725,17 @@
   justify-content: space-between;
   align-items: baseline;
   gap: 1em;
+  margin: 0 0 1em;
 }
 
 .zt-titel b {
-  font: 400 3.6em/0.9 var(--serif);
+  font: 400 4.3em/0.9 var(--serif);
   letter-spacing: -0.02em;
 }
 
 .zt-um {
   display: none;
-  font: 600 1.75em/1 var(--sans);
+  font: 600 max(var(--klein), 1.75em)/1 var(--sans);
   white-space: nowrap;
 }
 
@@ -611,8 +753,8 @@
   border-top: 0.14em solid rgb(30 27 23 / 22%);
 }
 
-.zt-zeile:not([data-stand]) {
-  opacity: 0.5;
+.zt-zeile[data-stand~="lf"] {
+  background: linear-gradient(90deg, transparent, rgb(210 171 106 / 28%));
 }
 
 [data-teil="zeile-gaeste"]:not([data-stand~="da"]) {
@@ -627,6 +769,7 @@
 .zt-zeile i {
   flex: none;
   position: relative;
+  box-sizing: border-box;
   width: 2.5em;
   height: 2.5em;
   border: 0.26em solid #1e1b17;
@@ -641,7 +784,7 @@
   overflow: visible;
   fill: none;
   stroke: #c9532f;
-  stroke-width: 2.2;
+  stroke-width: 4.4;
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-dasharray: 34;
@@ -652,19 +795,30 @@
   stroke-dashoffset: 0;
 }
 
+/* Erledigtes tritt zurück, bleibt aber lesbar: #6b6259 hat auf dem Papier 5,7:1. */
+.zt-zeile[data-stand~="ok"] > :is(span, em) {
+  color: #6b6259;
+}
+
 .zt-zeile[data-stand~="ok"] > span {
-  opacity: 0.5;
   text-decoration: line-through;
+  text-decoration-thickness: 0.07em;
 }
 
 .zt-zeile em {
   display: none;
   align-items: center;
+  gap: 0.4em;
   margin-left: auto;
   padding: 0.42em 0.7em 0.46em;
-  font: 600 1.6em/1 var(--sans);
+  font: 600 max(var(--klein), 1.6em)/1 var(--sans);
   font-style: normal;
   white-space: nowrap;
+}
+
+.zt-zeile em img {
+  width: auto;
+  height: 1.3em;
 }
 
 .zt-zeile[data-stand~="lf"] em,
@@ -676,6 +830,10 @@
   background: #d2ab6a;
 }
 
+.zt-zeile[data-stand~="ok"] em img {
+  filter: brightness(0.6);
+}
+
 .zt-lf,
 .zt-ok {
   display: none;
@@ -684,6 +842,29 @@
 .zt-zeile[data-stand~="lf"] .zt-lf,
 .zt-zeile[data-stand~="ok"] .zt-ok {
   display: inline;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ff-laeufer {
+    animation: ff-lauf 2.1s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+  }
+}
+
+@keyframes ff-lauf {
+  0% {
+    left: 0;
+    opacity: 0;
+  }
+
+  12%,
+  88% {
+    opacity: 1;
+  }
+
+  100% {
+    left: 100%;
+    opacity: 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
