@@ -85,6 +85,7 @@ const anzahlen = (reihe) => reihe.map(({ merkmale, anzahl }) => ({ ...merkmale, 
 async function legeAnrufAn(id, felder) {
   const gegenstelle = neueAnrufNummer((nummer += 1));
   const eingehend = felder.direction === "inbound";
+  const jetztMs = Date.parse(isoVor(0));
   const werte = {
     id,
     tenantId: BOOTSTRAP_TENANT_ID,
@@ -93,8 +94,8 @@ async function legeAnrufAn(id, felder) {
     from: eingehend ? gegenstelle : EIGENE_NUMMER,
     to: eingehend ? EIGENE_NUMMER : gegenstelle,
     status: "active",
-    startedAt: isoVor(GEWAEHLT_VOR_S),
-    answeredAt: isoVor(ANGENOMMEN_VOR_S),
+    startedAt: isoVor(GEWAEHLT_VOR_S, jetztMs),
+    answeredAt: isoVor(ANGENOMMEN_VOR_S, jetztMs),
     maxDurationS: 600,
     ...felder,
   };
