@@ -1,9 +1,21 @@
 import { Router } from "express";
 import { z } from "zod";
-import { pruefeAbfrage, pruefeKoerper } from "../../utils/eingabe-pruefen.ts";
-import { createRateLimiter, createSameOriginGuard } from "../../middleware.ts";
+import {
+  pruefeAbfrage,
+  pruefeKoerper,
+  createRateLimiter,
+  createSameOriginGuard,
+  anteiligesLimit,
+  jetztDatum,
+  HTTP_BAD_GATEWAY,
+  HTTP_BAD_REQUEST,
+  HTTP_CONFLICT,
+  HTTP_NOT_FOUND,
+  HTTP_SERVER_ERROR,
+  HTTP_SERVICE_UNAVAILABLE,
+  MS_PER_MINUTE,
+} from "../../utils/eingang.ts";
 import { config } from "../../config.ts";
-import { anteiligesLimit } from "../../utils/rate-limit-anteil.ts";
 import { promptLineRejection } from "../../routes/_validation.ts";
 import { selfServicePatch, lockedSelfServiceKeys } from "../self-service.js";
 import { greetingTemplatesFor, PERSONA_STYLE_IDS, localeFor, widerrufZustimmung, nummerStatusText } from "../../i18n/eingang.ts";
@@ -36,25 +48,19 @@ import {
 } from "../web-auth.js";
 import { asyncBilling, billingUnavailable } from "./billing-fehler.ts";
 import { makeAboVerwaltenRoutes } from "./abo-verwalten.ts";
-import { KAUF_OHNE_KONTO_MERKMAL, KUNDENZUSTAND } from "../../begriffe/abrechnung.ts";
-import { jetztDatum } from "../../utils/zeitquelle.ts";
+import {
+  KAUF_OHNE_KONTO_MERKMAL,
+  KUNDENZUSTAND,
+  EINRICHTUNG_RUFNUMMER,
+  isKnownPlanSlug,
+  kauflaender,
+} from "../../begriffe/eingang.ts";
 import {
   publicCall,
   speicherBereiche,
   upcomingCalendar,
 } from "../../store.js";
-import { EINRICHTUNG_RUFNUMMER, isKnownPlanSlug } from "../../begriffe/plans.ts";
-import { kauflaender } from "../../begriffe/rufnummern.ts";
 import { CHECKOUT_RETURN, rueckkehrZiel } from "../portal-paths.js";
-import {
-  HTTP_BAD_GATEWAY,
-  HTTP_BAD_REQUEST,
-  HTTP_CONFLICT,
-  HTTP_NOT_FOUND,
-  HTTP_SERVER_ERROR,
-  HTTP_SERVICE_UNAVAILABLE,
-} from "../../utils/http.ts";
-import { MS_PER_MINUTE } from "../../utils/timer.ts";
 
 function agentView({ number, numberStatus, numberCountry }, { ownerName, sprache }) {
   return {

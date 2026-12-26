@@ -3,9 +3,14 @@ import { z } from "zod";
 import { verifyStripeSignature } from "../billing/webhook.ts";
 import { aboAbgleichen, type AbgleichAbhaengigkeiten, type AbgleichErgebnis } from "../billing/abo-abgleich.ts";
 import { provisionAuditDetail } from "../billing/provision-outcome.ts";
-import { HTTP_BAD_REQUEST, HTTP_SERVICE_UNAVAILABLE, antworteFehler } from "../utils/http.ts";
-import { MS_PER_SECOND } from "../utils/timer.ts";
-import { jetztDatum, jetztMs } from "../utils/zeitquelle.ts";
+import {
+  HTTP_BAD_REQUEST,
+  HTTP_SERVICE_UNAVAILABLE,
+  antworteFehler,
+  MS_PER_SECOND,
+  jetztDatum,
+  jetztMs,
+} from "../utils/eingang.ts";
 
 type AbgleichDeps = AbgleichAbhaengigkeiten["deps"];
 
