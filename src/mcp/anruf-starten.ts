@@ -14,7 +14,7 @@ import {
 } from "./beschreibungen.ts";
 import { TOOL_ANNOTATIONS } from "./metadaten.ts";
 import { callTimestamps } from "./anruf-lesen.ts";
-import { MCP_TEXTS } from "../i18n/mcp-texts.ts";
+import { MCP_TEXTS } from "../i18n/eingang.ts";
 
 interface KontextEmpfangen {
   active?: unknown;

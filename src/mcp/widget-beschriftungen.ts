@@ -1,6 +1,5 @@
 import type { Bestand, Texterzeugung } from "../anrufe/eingang.ts";
-import { ergebnisVorbefuellung } from "../i18n/ergebnis-zustand-texte.ts";
-import { spracheVon } from "../i18n/sprache.ts";
+import { ergebnisVorbefuellung, spracheVon } from "../i18n/eingang.ts";
 import {
   ERGEBNIS_SAETZE,
   ERGEBNIS_SCHLUESSEL,

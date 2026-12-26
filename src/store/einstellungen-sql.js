@@ -1,5 +1,5 @@
 import { defaultSettings } from "./leerzustaende.js";
-import { mitRueckfallHinweis } from "../i18n/inbound-notice.ts";
+import { mitRueckfallHinweis } from "../i18n/eingang.ts";
 import { loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
 
 const SPALTE_JE_SCHLUESSEL = Object.freeze({

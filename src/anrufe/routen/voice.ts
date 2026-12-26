@@ -1,14 +1,13 @@
 import { Router } from "express";
 import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
-import { RUECKFALL_SPRACHE } from "../../i18n/sprache.ts";
+import { RUECKFALL_SPRACHE, kundentext } from "../../i18n/eingang.ts";
 import { normNum } from "../../begriffe/rufnummern.ts";
 import { ANRUF_AKTIV } from "../../begriffe/anruf-zustand.ts";
 import { DEFAULT_PROVIDER } from "../../begriffe/nummern-vergabe.ts";
 import { ELEVENLABS_HOECHSTDAUER_S, MINUTEN_LESEN_FRIST_MS } from "../../begriffe/anrufe.ts";
 import { say as sayD, hangup as hangupD, type VoiceProfile } from "../../begriffe/directives.ts";
 import { SPEAK_OUTCOME } from "../../telephony/registry.ts";
-import { kundentext } from "../../i18n/kundentext.ts";
 import { callFailureReason } from "../../begriffe/failure-reason.ts";
 import { zaehleAnrufAbgelehnt, zaehleAnrufGestartet } from "../../utils/betriebsmessung.ts";
 import { logInboundPath } from "../inbound-path.ts";

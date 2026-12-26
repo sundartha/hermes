@@ -8,7 +8,7 @@ import { monthStart } from "../../utils/month.ts";
 import { anrufAusgewertet } from "../../begriffe/call-result.ts";
 import { pruefeAbfrage } from "../../utils/eingabe-pruefen.ts";
 import { z } from "zod";
-import { nummerStatusText } from "../../i18n/nummer-status-text.ts";
+import { nummerStatusText } from "../../i18n/eingang.ts";
 import { publicCall, speicherBereiche, upcomingCalendar } from "../../store.js";
 import { KUNDENPORTAL_PFAD } from "../../begriffe/app-pfad.ts";
 import { jetztDatum } from "../../utils/zeitquelle.ts";

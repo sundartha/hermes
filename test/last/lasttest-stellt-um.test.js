@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { artJobs, fahreAblauf, ladeLasttest, NACHTS, VON_HAND, vorfahren, zurueckstellJob } from "../helpers/lasttest-reihe.js";
+import { artJobs, fahreAblauf, ladeLasttest, NACHTS, reiheNachts, VON_HAND, vorfahren, zurueckstellJob } from "../helpers/lasttest-reihe.js";
 import { fasseZusammen } from "./lasttest-zusammenfassung-welt.js";
 import { GRENZEN, LAST, NORMAL, pruefeOhneWerte, starteRender } from "./modus-welt.js";
 import { fahreJob } from "./reihe-modus-welt.js";
@@ -80,10 +80,11 @@ test("Lasttest: Staging kommt nach jeder Reihe zurück in den Normalmodus, ob gr
     [`${art} an der Frist beendet`, { ausgaenge: { [art]: "cancelled" } }],
     [`von Hand abgebrochen bei ${art}`, { vonHandAbgebrochenBei: art }],
   ]);
-  for (const was of ["nacht", "voll", ...ARTEN.map(({ art }) => art)]) {
+  const vonHand = ["nacht", "voll", ...ARTEN.map(({ art }) => art)].map((was) => [was, VON_HAND(was)]);
+  for (const [reihe, lage] of [...vonHand, ["nachts von selbst", (await reiheNachts()).lage]]) {
     for (const [ende, optionen] of [["alles grün", {}], ...enden]) {
-      const { jobs } = await fahreAblauf(VON_HAND(was), optionen);
-      assert.ok(jobs.includes(name), `Reihe ${was}, ${ende}: gelaufen sind nur ${jobs.join(", ")}`);
+      const { jobs } = await fahreAblauf(lage, optionen);
+      assert.ok(jobs.includes(name), `Reihe ${reihe}, ${ende}: gelaufen sind nur ${jobs.join(", ")}`);
     }
   }
 });

@@ -1,4 +1,4 @@
-import { LOCALES } from "../i18n/locales.ts";
+import { LOCALES } from "../i18n/eingang.ts";
 
 const STT_LOCALE_BY_VOICE_PROFILE = Object.freeze(
   Object.fromEntries(

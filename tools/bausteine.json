@@ -107,7 +107,7 @@
       "baustein": "texte",
       "zweck": "Alle Texte und Sprachen.",
       "quellen": ["src/i18n/"],
-      "eingaenge": "alle",
+      "eingaenge": ["src/i18n/eingang.ts"],
       "nutzt": [],
       "fachlogik": [
         "^src/i18n/anruf-eingabe-texte\\.[jt]s$",
@@ -315,6 +315,7 @@
     "^src/config\\.[jt]s$",
     "^src/boot-guard\\.[jt]s$",
     "^src/betrieb/eingang\\.ts$",
+    "^src/i18n/eingang\\.ts$",
     "^src/(telephony|elevenlabs|ui)/registry\\.[jt]s$",
     "^src/elevenlabs/(llm|research)/registry\\.[jt]s$",
     "^src/kundenkonto/geo/registry\\.[jt]s$"

@@ -1,5 +1,4 @@
-import { MCP_ERROR_CODE, MCP_TEXTS } from "../i18n/mcp-texts.ts";
-import { MCP_EINGABE_TEXTE } from "../i18n/mcp-eingabe-texte.ts";
+import { MCP_ERROR_CODE, MCP_TEXTS, MCP_EINGABE_TEXTE } from "../i18n/eingang.ts";
 
 type FehlerText = string | ((feldName: string) => string);
 

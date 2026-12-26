@@ -8,7 +8,7 @@ import { declineOf, declineDetail, attachProviderDecline } from "./decline.ts";
 import { anfrage as anfrageJs } from "../utils/anfrage.ts";
 import { umhuelleAnbieter } from "../utils/anbieter-messung.ts";
 import { HTTP_NOT_FOUND } from "../utils/http.ts";
-import { widerrufZustimmungText } from "../i18n/widerruf-zustimmung-text.ts";
+import { widerrufZustimmungText } from "../i18n/eingang.ts";
 
 const paymentMethodTypeVon: (paymentMethod: unknown) => string | null = paymentMethodTypeOf;
 const anfrage: (
