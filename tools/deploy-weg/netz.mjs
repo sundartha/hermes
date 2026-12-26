@@ -132,6 +132,7 @@ export function renderZugang({ renderUrl, renderSchluessel, serviceId }) {
     lesen: (id) => anfrage(einzeln(id), { kopf }),
     abbrechen: (id) => anfrage(einzeln(id) + "/cancel", { methode: "POST", kopf }),
     dienst: () => anfrage(dienst, { kopf }),
+    instanzen: () => anfrage(dienst + "/instances", { kopf }),
     neustarten: () => anfrage(dienst + "/restart", { methode: "POST", kopf }),
     dienstAendern: (koerper) => anfrage(dienst, { methode: "PATCH", kopf, koerper }),
     zurueckrollen: (deployId) =>

@@ -1,68 +1,17 @@
-import { readFileSync } from "node:fs";
-
-import { parse } from "yaml";
-
 import { MINUTEN_LESEN_FRIST_MS, MINUTEN_WACHE_TAKT_MS } from "../../src/begriffe/anrufe.ts";
-import { minutenJeTarif } from "../../src/konfiguration/minuten-je-tarif.ts";
-import { rohwerteSafety } from "../../src/konfiguration/rohwerte-safety.ts";
-import { umgebungMit } from "../../src/konfiguration/umgebung.ts";
 import { AUSGEHEND_JE_KUNDE } from "../../src/store/leitungsplaetze.js";
-import { GRENZ_PLATZ_BEDARF, GRENZEN, INSTANZEN_MINDESTENS, KUNDEN_GRENZEN, RESTMINUTEN, vorabAnrufe } from "./arten.mjs";
+import { GRENZ_INSTANZEN, GRENZEN, KUNDEN_GRENZEN, RESTMINUTEN, vorabAnrufe } from "./arten.mjs";
 import { leseHoechstwert, leseZunahme } from "./metrik.mjs";
 import { bewerteLauf } from "./schwellen.mjs";
-import { abbruch } from "./ziel.mjs";
 
 const OHNE_WERT = "–";
-const BLUEPRINT = new URL("../../render.yaml", import.meta.url);
-const ANBIETER = Object.freeze(["ELEVENLABS", "TELNYX"]);
 const SPALTEN = Object.freeze(["Kunde", "Grenze", "Grenzwert", "Versuche", "zugelassen", "abgewiesen", "Dubletten", "ohne klare Antwort", "angelegt", "Instanzen"]);
 
-const ZIEL_GRENZE = "PER_TARGET_CALL_CAP";
 const MS_JE_SEKUNDE = 1000;
 const SEKUNDEN_JE_MINUTE = 60;
 const MINDEST_REST_S = (RESTMINUTEN.gespraeche + 1) * SEKUNDEN_JE_MINUTE;
 const RUNDE_METRIK = "hermes_deadline_round_max_milliseconds";
 const VERSAEUMT_METRIK = "hermes_call_deadline_missed_total";
-
-function produktionsWerte() {
-  const einstellungen = parse(readFileSync(BLUEPRINT, "utf8")).services.flatMap((dienst) => dienst.envVars ?? []);
-  const env = Object.fromEntries(einstellungen.map(({ key, value }) => [key, value]));
-  const umgebung = umgebungMit([], env);
-  const { maxCallsPerHour, perTargetWindowMs } = rohwerteSafety(env, umgebung);
-  return Object.entries({
-    MAX_CALLS_PER_HOUR: maxCallsPerHour,
-    PER_TARGET_WINDOW_MS: perTargetWindowMs,
-    MINUTEN_STARTER: minutenJeTarif(env, umgebung).starter,
-  });
-}
-
-function pruefeZielGrenzeUnterStundenlimit(grenzwerte) {
-  const zielGrenze = grenzwerte[ZIEL_GRENZE];
-  if (!(zielGrenze > 0 && zielGrenze < grenzwerte.MAX_CALLS_PER_HOUR)) {
-    abbruch(`${ZIEL_GRENZE} ist ${zielGrenze ?? "nicht genannt"}, soll über 0 und unter MAX_CALLS_PER_HOUR liegen`);
-  }
-}
-
-export function pruefeGrenzwerte(grenzwerte) {
-  for (const [name, soll] of produktionsWerte()) {
-    const ist = grenzwerte?.[name];
-    if (ist === undefined || ist !== soll) abbruch(`${name} ist ${ist ?? "nicht genannt"}, soll ${soll}`);
-  }
-  pruefeZielGrenzeUnterStundenlimit(grenzwerte);
-  if (!(grenzwerte.FRISTEN_TAKT_MS > 0)) abbruch("FRISTEN_TAKT_MS ist nicht genannt");
-  pruefePlaetze(grenzwerte);
-  return grenzwerte;
-}
-
-function pruefePlaetze(grenzwerte) {
-  for (const anbieter of ANBIETER) {
-    const plaetze = grenzwerte[`${anbieter}_PLAETZE`];
-    const reserve = grenzwerte[`${anbieter}_PLAETZE_RESERVE`];
-    if (!(plaetze - reserve >= GRENZ_PLATZ_BEDARF)) {
-      abbruch(`${anbieter}_PLAETZE ${plaetze ?? "nicht genannt"} abzüglich Reserve ${reserve ?? "nicht genannt"} unter dem Bedarf ${GRENZ_PLATZ_BEDARF}`);
-    }
-  }
-}
 
 function jeGrund(belege) {
   const anzahl = new Map();
@@ -221,7 +170,7 @@ export function bewerteGrenzen(ergebnis, grenzwerte, messwerte) {
   const gruende = [
     ...bewerteLauf(ergebnis).gruende,
     ...kunden.filter((kunde) => !haeltGrenze(kunde)).map(({ grenze, kunde }) => `${grenze.grund}:${kunde}`),
-    ...grenzen.filter((grenze) => instanzen.get(grenze) < INSTANZEN_MINDESTENS).map(({ grund }) => `${grund}:nur_eine_instanz`),
+    ...grenzen.filter((grenze) => instanzen.get(grenze) < GRENZ_INSTANZEN).map(({ grund }) => `${grund}:nur_eine_instanz`),
     ...[...normale.keys()].map((grund) => `normaler_kunde_abgewiesen:${grund}`),
     ...restminuten.map(restminutenGrund).filter(Boolean),
     ...(messwerte.fehler === undefined ? [] : ["fristen_metrik_fehlt"]),

@@ -11,7 +11,7 @@ export const GRENZEN = Object.freeze([
   Object.freeze({ ...JE_GRENZE, name: "stunde", szenario: "grenze_stunde", exec: "grenzeStunde", grund: "stundenlimit", einstellung: "MAX_CALLS_PER_HOUR", stoesse: 1, gespraechMs: KURZES_GESPRAECH_MS }),
   Object.freeze({ ...JE_GRENZE, name: "ziel", szenario: "grenze_ziel", exec: "grenzeZiel", grund: "ziel_limit", einstellung: "PER_TARGET_CALL_CAP", eineNummer: true, stoesse: 2, gespraechMs: KURZES_GESPRAECH_MS }),
 ]);
-export const INSTANZEN_MINDESTENS = 2;
+export const GRENZ_INSTANZEN = 2;
 export const RESTMINUTEN = Object.freeze({
   name: "minuten",
   szenario: "grenze_minuten",
