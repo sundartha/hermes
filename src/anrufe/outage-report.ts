@@ -310,6 +310,21 @@ function ausfallTrefferAmAnrufEnde(call: Anruf): Treffer | null {
     : null;
 }
 
+async function urteilBleibtStumm({ store, call, bucket, schwellen, zaehlweise, nowMs }: {
+  store: Speicher;
+  call: Anruf;
+  bucket: string;
+  schwellen: Schwellen;
+  zaehlweise: Zaehlweise;
+  nowMs: number;
+}): Promise<boolean> {
+  const { fehler } = outageWindow([call], { nowMs, windowMs: schwellen.windowMs, bucket, zaehlweise });
+  if (fehler === 0) return false;
+  const bereiche = await bereicheVon(store);
+  const marker = await bereiche.ausfall.offenerMarker({ code: bucket });
+  return !!marker && !meldeErlaubt(marker, nowMs, schwellen);
+}
+
 export async function reportSystematicOutage({ store, config, call, audit, messaging, mailer }: Omit<Sweep, "nowMs"> & {
   call: Anruf;
 }): Promise<void> {
@@ -319,7 +334,9 @@ export async function reportSystematicOutage({ store, config, call, audit, messa
     const { klasse, bucket } = treffer;
     const nowMs = Date.parse(call.endedAt) || jetztMs();
     const schwellen = klasse.schwellen(config);
-    const { urteil, zahlen } = await claimVerdict({ store, bucket, schwellen, zaehlweise: klasse.zaehlweise, nowMs });
+    const { zaehlweise } = klasse;
+    if (await urteilBleibtStumm({ store, call, bucket, schwellen, zaehlweise, nowMs })) return;
+    const { urteil, zahlen } = await claimVerdict({ store, bucket, schwellen, zaehlweise, nowMs });
     await applyOutageVerdict({ urteil, bucket, zahlen, schwellen, nowMs, store, config, audit, messaging, mailer });
   } catch (err) {
     console.error("[outage] Ausfall-Melder fehlgeschlagen:", err instanceof Error ? err.message : String(err));
