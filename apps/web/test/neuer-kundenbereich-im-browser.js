@@ -180,6 +180,11 @@ function cardText() {
   return card ? shownTexts(card).join(" ") : "";
 }
 
+function planLine() {
+  const line = document.getElementById("kb-abo-wert");
+  return line && isShown(line) ? oneLine(line.innerText) : "";
+}
+
 function isAccountAreaShown() {
   return Boolean(shownCard()) || /\bkopieren\b|\bcopy\b|nummer von hermes|hermes.s number/i.test(shownTexts().join(" "));
 }
@@ -208,6 +213,7 @@ function whatIsShown() {
     texts: shownTexts(),
     area: isAccountAreaShown(),
     card: cardText(),
+    planLine: planLine(),
     links: shownElements("a[href]"),
     cardLinks: shownElements("aside a[href]"),
     cardButtons: shownElements("aside button"),
@@ -218,7 +224,7 @@ function whatIsShown() {
   };
 }
 
-export const IN_PAGE = [oneLine, shownTexts, isShown, boxOf, shownElements, boxOfText, shownCard, cardText, isAccountAreaShown, shownButton, callRow, openSheet, whatIsShown].map(String).join("\n");
+export const IN_PAGE = [oneLine, shownTexts, isShown, boxOf, shownElements, boxOfText, shownCard, cardText, planLine, isAccountAreaShown, shownButton, callRow, openSheet, whatIsShown].map(String).join("\n");
 const SHOWN = `(() => { ${IN_PAGE}; return whatIsShown(); })()`;
 
 export function textIsShown(text) {
@@ -229,6 +235,14 @@ export const CARD_TEXT = `(() => { ${IN_PAGE}; return cardText(); })()`;
 
 export function cardSays(text) {
   return `${CARD_TEXT}.includes(${JSON.stringify(text)})`;
+}
+
+const PLAN_LINE = `(() => { ${IN_PAGE}; return planLine(); })()`;
+
+export async function planLineBecomes(tab, plan) {
+  await tab.until(`Die Tarifzeile heißt genau „${plan}“`, `${PLAN_LINE} === ${JSON.stringify(plan)}`).catch(async () => {
+    assert.equal(await tab.evaluate(PLAN_LINE), plan, "In der Tarifzeile der Karte steht etwas anderes");
+  });
 }
 
 export const COUNTRY_LABEL = /\bLand\b|\b[Cc]ountry\b/;
