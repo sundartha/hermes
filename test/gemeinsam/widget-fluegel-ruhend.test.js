@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { ausgelieferteWidgets } from "./hilfe-7235-widgets.js";
+import { findChrome } from "./widget-im-rahmen.js";
+import { OHNE_CHROMIUM, zeigeKarten } from "./widget-schmal-messen.mjs";
+
 const MODUL = "src/ui/widgets/gemeinsam/fluegel-ruhend.ts";
 const GROESSE_OHNE_ANGABE_PX = 86;
 const GROESSE_ANRUFLISTE_PX = 48;
@@ -103,4 +107,33 @@ test("Ruhend: wirft mount, wird der Fehler geschluckt und .wing bleibt sichtbar"
   assert.doesNotThrow(() => ruhend(fenster, dokument));
   assert.equal(aufrufe.length, 1, "mount wurde versucht");
   assert.equal(teile.fluegel.style.display, undefined, ".wing bleibt sichtbar");
+});
+
+const chrome = findChrome();
+const IM_BROWSER = { skip: chrome ? false : OHNE_CHROMIUM, timeout: 120000 };
+const BILDER_HOECHSTENS = 60;
+
+const FLUEGEL = `async (doc) => {
+  const sichtbar = [...doc.querySelectorAll(".marke img, .marke canvas")].filter((teil) => teil.checkVisibility());
+  const leinwand = sichtbar.find((teil) => teil.tagName === "CANVAS");
+  if (!leinwand) return { fluegel: sichtbar.length, gezeichnet: false, bewegt: false };
+  const { data } = leinwand.getContext("2d").getImageData(0, 0, leinwand.width, leinwand.height);
+  const anfang = leinwand.toDataURL();
+  let bewegt = false;
+  for (let bild = 0; bild < ${String(BILDER_HOECHSTENS)} && !bewegt; bild += 1) {
+    await new Promise((weiter) => requestAnimationFrame(weiter));
+    bewegt = leinwand.toDataURL() !== anfang;
+  }
+  return { fluegel: sichtbar.length, gezeichnet: data.some((wert) => wert > 0), bewegt };
+}`;
+
+test("Anrufliste, Statuskarte und Nummernkarte zeigen genau einen Flügel, er bewegt sich, außer bei reduzierter Bewegung", IM_BROWSER, async () => {
+  const widgets = await ausgelieferteWidgets();
+  const karten = ["calls", "agent-status", "my-number"];
+  const faelle = karten.flatMap((karte) => ["no-preference", "reduce"].map((bewegung) => ({ karte, bewegung })));
+  const gemessen = await zeigeKarten(chrome, faelle.map(({ karte, bewegung }) => ({ html: widgets[karte], breite: 420, bewegung })), FLUEGEL);
+  assert.deepEqual(
+    faelle.map((fall, i) => ({ ...fall, ...gemessen[i] })),
+    faelle.map((fall) => ({ ...fall, fluegel: 1, gezeichnet: true, bewegt: fall.bewegung === "no-preference" })),
+  );
 });

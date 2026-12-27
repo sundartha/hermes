@@ -11,7 +11,7 @@ const OPTIONS = { skip: chrome ? false : OHNE_CHROMIUM, timeout: 120000 };
 
 const ANGABEN = { owner: "Antonio", number: "+49 211 5550142", callsThisMonth: 19, permissions: "Shares no data" };
 const mitNutzung = (planUsagePercent) => ({ structuredContent: { ...ANGABEN, planUsagePercent } });
-const karte = (werkzeugergebnis, bewegung = "reduce") => ({ html: STATUS, breite: 420, bewegung, werkzeugergebnis });
+const karte = (werkzeugergebnis, bewegung = "reduce", nachrichten = []) => ({ html: STATUS, breite: 420, bewegung, werkzeugergebnis, nachrichten });
 
 const BALKEN = `(doc) => {
   const stil = (wahl) => doc.defaultView.getComputedStyle(doc.querySelector(wahl));
@@ -39,6 +39,11 @@ const NUTZUNG = [
   ["kein Wert im Ergebnis", { structuredContent: ANGABEN }, OHNE_WERT],
   ["noch kein Ergebnis", null, OHNE_WERT],
 ];
+
+test("Statuskarte: kommt ein neuer Nutzungswert, folgt der Balken", OPTIONS, async () => {
+  const neuerWert = { method: "ui/notifications/tool-result", params: mitNutzung(42) };
+  assert.deepEqual(await zeigeKarten(chrome, [karte(mitNutzung(80), "reduce", [neuerWert])], BALKEN), [beiProzent(42)]);
+});
 
 test("Statuskarte: der Balken zeigt die Monatsnutzung und bleibt in seinen Grenzen, ohne Wert fehlen Satz, Prozentzeichen und Kreis", OPTIONS, async () => {
   const gemessen = await zeigeKarten(chrome, NUTZUNG.map(([, ergebnis]) => karte(ergebnis)), BALKEN);
