@@ -49,7 +49,6 @@ const SIGNED_OUT = json(HTTP_UNAUTHORIZED, { error: "unauthorized" });
 
 const APP_STATES = [
   { name: "angemeldet ohne laufendes Abo", answer: json(HTTP_OK, TENANT_STATE) },
-  { name: "abgemeldet", answer: SIGNED_OUT },
   { name: "gesperrt oder wartend", answer: json(HTTP_FORBIDDEN, { error: "forbidden" }) },
   { name: "Ladefehler", answer: json(HTTP_SERVER_ERROR, { error: "internal" }) },
   { name: "lädt noch", answer: () => new Promise(() => {}), stateNeverArrives: true },
