@@ -170,16 +170,28 @@ function assertUebrigeHaltenSichZurueck(ergebnisse, gekauft) {
   }
 }
 
-test("Gleichzeitiges Ausloesen auf zwei Instanzen ergibt eine Nummer, einen Auftrag und eine Bestellung", { timeout: ZEITGRENZE_MS }, async (t) => {
+for (const maxNumbersPerTenant of [1, 2]) {
+  test(`Sind je Kunde ${maxNumbersPerTenant} Nummern erlaubt, ergibt gleichzeitiges Ausloesen auf zwei Instanzen eine Nummer, einen Auftrag und eine Bestellung`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const umgebung = await aufbau(t);
+    if (!umgebung) return;
+    const grenze = konfig({ maxNumbersPerTenant });
+    const [a, b] = [await umgebung.instanz(undefined, grenze), await umgebung.instanz(undefined, grenze)];
+    const ergebnisse = await Promise.all([ausloesenUndAbarbeiten(a), ausloesenUndAbarbeiten(b)]);
+    const [gekauft, ...weitere] = ergebnisse.filter((e) => e.wert?.reason === "queued");
+    assert.deepEqual(weitere, [], JSON.stringify(ergebnisse));
+    assertUebrigeHaltenSichZurueck(ergebnisse, gekauft);
+    assert.deepEqual(await umgebung.zaehlen(), { nummern: 1, auftraege: 1 });
+    assert.deepEqual(umgebung.attrappe.bestellungen, [E164]);
+  });
+}
+
+test("Sind je Kunde 0 Nummern erlaubt, wird keine Nummer angelegt und keine bestellt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const umgebung = await aufbau(t);
   if (!umgebung) return;
-  const [a, b] = [await umgebung.instanz(), await umgebung.instanz()];
-  const ergebnisse = await Promise.all([ausloesenUndAbarbeiten(a), ausloesenUndAbarbeiten(b)]);
-  const [gekauft, ...weitere] = ergebnisse.filter((e) => e.wert?.reason === "queued");
-  assert.deepEqual(weitere, [], JSON.stringify(ergebnisse));
-  assertUebrigeHaltenSichZurueck(ergebnisse, gekauft);
-  assert.deepEqual(await umgebung.zaehlen(), { nummern: 1, auftraege: 1 });
-  assert.deepEqual(umgebung.attrappe.bestellungen, [E164]);
+  const a = await umgebung.instanz(undefined, konfig({ maxNumbersPerTenant: 0 }));
+  assert.deepEqual(await ausloesenUndAbarbeiten(a), { ok: false, fehler: "already_provisioned" });
+  assert.deepEqual(await umgebung.zaehlen(), { nummern: 0, auftraege: 0 });
+  assert.deepEqual(umgebung.attrappe.bestellungen, []);
 });
 
 test("Gleichzeitiges Ausloesen auf drei Instanzen haelt die Nummerngrenze je Mandant", { timeout: ZEITGRENZE_MS }, async (t) => {

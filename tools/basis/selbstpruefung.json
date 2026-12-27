@@ -170,7 +170,6 @@
     "test/helpers.js",
     "test/helpers/uhr-festlegen.mjs",
     "test/mandant/sperre-place-call.test.js",
-    "test/mandant/sperre-zwei-instanzen.test.js",
     "test/nummern/bootstrap-halt.test.js",
     "test/nummern/f1-provisioning-geo.test.js",
     "test/nummern/nummerntausch-absender.test.js",
