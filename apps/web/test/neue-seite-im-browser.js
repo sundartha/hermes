@@ -31,6 +31,7 @@ const SWIPE_FROM_EDGE_PX = 10;
 const SWIPE_STEP_PX = 10;
 const FINGER_RESTS_MS = 200;
 const FINGERS = 5;
+export const TOUCH_DEVICE_EVEN_WHILE_LEAVING = Object.freeze(["--blink-settings=primaryPointerType=2,availablePointerTypes=2,primaryHoverType=1,availableHoverTypes=1"]);
 export const NO_ANSWER = Symbol("keine Antwort");
 const VIOLATIONS = "__cspVerstoesse";
 const MOTIONS = "__bewegungen";
@@ -458,8 +459,8 @@ function observePage({ origin, send, sessionId, answer }) {
   return { foreign, requests, scriptErrors, hold: own.hold, loads: () => loads, handle };
 }
 
-export async function startBrowser(chrome, origin) {
-  const browser = launch(chrome);
+export async function startBrowser(chrome, origin, browserArgs = []) {
+  const browser = launch(chrome, browserArgs);
   const client = connect(await browser.endpoint);
   await client.opened;
   const { send } = client;

@@ -158,7 +158,6 @@
   }
 
   [data-fassung="desktop"] .ablauf .auswahl {
-    gap: calc(0.375 * var(--e));
     margin-top: calc(0.5 * var(--e));
   }
 

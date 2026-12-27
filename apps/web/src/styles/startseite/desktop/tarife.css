@@ -336,7 +336,7 @@
 }
 
 /* Ist das Handy niedrig, etwa mit offener Leiste des Browsers, rücken die Zeilen zusammen. */
-@media (max-width: 700px) and (max-height: 760px) {
+@media (max-width: 700px) and (max-height: 760px), (max-width: 480px) and (min-aspect-ratio: 12/25) {
   [data-fassung="desktop"] .preise {
     padding: calc(1.25 * var(--e)) 0;
   }
