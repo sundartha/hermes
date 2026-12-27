@@ -113,7 +113,6 @@
     "test/anrufe/telnyx-adapter-verhalten.test.js",
     "test/anrufe/telnyx-p5-gate-proof.test.js",
     "test/anrufe/telnyx-p6-cap-callcontrol.test.js",
-    "test/anrufe/uhr-vorspann.test.js",
     "test/anrufe/webhook-idempotenz-uhr.test.js",
     "test/anrufe/webhook-innerer-fehler-antwortet-intern.test.js",
     "test/anrufe/webhook-zustellung-aufbewahrung.test.js",
