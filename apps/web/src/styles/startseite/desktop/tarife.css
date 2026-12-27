@@ -367,6 +367,13 @@
   }
 }
 
+/* In schmalen Fenstern bleibt so neben der deutschen Überschrift Platz für den Flügel. */
+@media (min-width: 560px) and (max-width: 620px) {
+  [data-fassung="desktop"] .preise h2 {
+    font-size: 7vw;
+  }
+}
+
 /* Halber Bildschirm und Tablet: Hier ist Platz für breitere Ränder und etwas größere Schrift. */
 @media (min-width: 700.02px) and (max-aspect-ratio: 1/1) {
   [data-fassung="desktop"] .tarife {

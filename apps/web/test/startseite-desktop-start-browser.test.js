@@ -17,6 +17,7 @@ const LAPTOP = Object.freeze({ width: 1280, height: 800 });
 const LARGE_SCREEN = Object.freeze({ width: 1920, height: 1080 });
 const LOW_LAPTOP = Object.freeze({ width: 1366, height: 650 });
 const PHONE = Object.freeze({ width: 390, height: 844 });
+const TINY_PHONE = Object.freeze({ width: 320, height: 454 });
 const TABLET = Object.freeze({ width: 768, height: 1024 });
 const TABLET_SIDEWAYS = Object.freeze({ width: 1024, height: 768 });
 const NARROWEST_SIDE_BY_SIDE = Object.freeze({ width: 801, height: 800 });
@@ -262,6 +263,16 @@ function layoutTests(inTab) {
         }
       }));
   }
+
+  test("Auf einem winzigen Handy (320×454) liegt nichts auf dem Telefon", () =>
+    inTab(TINY_PHONE, async (tab) => {
+      await openHome(tab);
+      for (const lang of ["en", "de"]) {
+        await chooseLanguage(tab, lang);
+        const { Telefon } = await partsIn(tab, lang);
+        assert.equal(Telefon.uncovered, true, `320×454, ${lang}: Etwas verdeckt das Telefon`);
+      }
+    }));
 
   test("Es gibt genau eine sichtbare h1, und sie nennt, wer anruft", () =>
     inTab(LAPTOP, async (tab) => {
