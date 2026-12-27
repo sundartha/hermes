@@ -81,6 +81,30 @@ body:where(:has([data-fassung="desktop"])) > .borte {
   background-size: calc(2.25 * var(--e)) calc(2.25 * var(--e));
 }
 
+/* --fuss: Fuß und Borte zusammen. Schmal steht der Fuß in einer Spalte, ab 660 px in zwei Zeilen von je 2.75rem.
+   Hochkant ist --e groß, der Fuß behält dort die Schriftgröße, mit der seine Zeilen nebeneinander passen. */
+[data-fassung="desktop"] {
+  --fu-e: var(--e);
+  --fuss: calc(19 * var(--e));
+}
+
+@media (min-width: 660px) {
+  [data-fassung="desktop"] {
+    --fuss: calc(2.25 * var(--e) + 5.75 * var(--fu-e) + 0.0625rem + max(2.75rem, 2.18 * var(--fu-e)) + max(2.75rem, 2.5 * var(--fu-e)));
+  }
+}
+
+@media (min-width: 660px) and (max-aspect-ratio: 1/1) {
+  [data-fassung="desktop"],
+  body:where(:has([data-fassung="desktop"])) > .fu {
+    --fu-e: clamp(0.875rem, 2.1vw, 1.25rem);
+  }
+
+  body:where(:has([data-fassung="desktop"])) > .fu {
+    --e: var(--fu-e);
+  }
+}
+
 /* Fuß: .fu-unten löst sich auf, damit Marke, Sprachwahl, Verweise und Kündigen in einem Raster liegen. */
 body:where(:has([data-fassung="desktop"])) > .fu {
   display: grid;
@@ -219,9 +243,13 @@ body:where(:has([data-fassung="desktop"])) > .fu .fu-recht a {
 }
 
 /* Die mittlere Spalte gehört oben den Verweisen und unten der Sprachwahl: So nimmt keine Zeile der anderen Platz. */
-@media (min-width: 768px) {
+@media (min-width: 660px) {
   body:where(:has([data-fassung="desktop"])) > .fu {
     grid-template: "marke nav nav" "linie linie linie" "wahl wahl recht" / auto 1fr auto;
+  }
+
+  body:where(:has([data-fassung="desktop"])) > .fu nav {
+    gap: 0 clamp(0.75rem, 2vw, 1.5rem);
   }
 
   body:where(:has([data-fassung="desktop"])) > .fu :is(nav, .fu-recht) {

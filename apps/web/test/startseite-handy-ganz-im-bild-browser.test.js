@@ -18,6 +18,7 @@ const HALF_SCREENS_AND_TABLETS = [{ width: 640, height: 740 }, { width: 720, hei
 const COMPUTERS = [{ width: 1024, height: 768 }, { width: 1366, height: 600 }, { width: 1280, height: 720 }, { width: 1440, height: 900 }, { width: 1920, height: 1080 }];
 const LANGUAGES = ["en-US", "de-DE"];
 const ROUNDING_PX = 2;
+const NARROWEST_WITH_FOOTER_IN_ROWS = 660;
 const LARGEST_GAP_IN_WINDOWS = 0.08;
 const SECTIONS = Object.freeze({ Ablauf: "loslegen", Schutz: "schutz", Tarife: "preise", Fragen: "fragen" });
 
@@ -39,7 +40,12 @@ function tallerThanWindow(sections, tolerance) {
   return Object.keys(sections).filter((name) => document.getElementById(sections[name]).getBoundingClientRect().height > innerHeight + tolerance);
 }
 
-const inPage = (call) => `(() => { ${[isShown, planPlaces, largestGapInPlans, tallerThanWindow].map(String).join("\n")} return ${call}; })()`;
+function closingWithFooterIsTallerThanWindowBy() {
+  const closing = [...document.querySelectorAll("section")].findLast(isShown);
+  return Math.max(0, Math.round(document.documentElement.scrollHeight - scrollY - closing.getBoundingClientRect().top - innerHeight));
+}
+
+const inPage = (call) => `(() => { ${[isShown, planPlaces, largestGapInPlans, tallerThanWindow, closingWithFooterIsTallerThanWindowBy].map(String).join("\n")} return ${call}; })()`;
 
 describe("Startseite: nichts ist angeschnitten", { skip: SKIP }, () => {
   let site;
@@ -99,6 +105,16 @@ describe("Startseite: nichts ist angeschnitten", { skip: SKIP }, () => {
       test(`${size.width}×${size.height}, ${browserLanguage}: Ablauf, Schutz, Tarife und Fragen passen je ganz ins Fenster`, () =>
         onHome({ ...size, browserLanguage }, async (tab) => {
           assert.deepEqual(await tab.evaluate(inPage(`tallerThanWindow(${JSON.stringify(SECTIONS)}, ${ROUNDING_PX})`)), []);
+        }));
+    }
+  }
+
+  for (const size of [...HALF_SCREENS_AND_TABLETS, ...COMPUTERS].filter(({ width }) => width >= NARROWEST_WITH_FOOTER_IN_ROWS)) {
+    for (const browserLanguage of LANGUAGES) {
+      test(`${size.width}×${size.height}, ${browserLanguage}: Schluss und Fuß der Seite passen zusammen ganz ins Fenster`, () =>
+        onHome({ ...size, browserLanguage }, async (tab) => {
+          const tooTall = await tab.evaluate(inPage("closingWithFooterIsTallerThanWindowBy()"));
+          assert.ok(tooTall <= ROUNDING_PX, `Schluss und Fuß sind zusammen ${tooTall} px höher als das Fenster`);
         }));
     }
   }

@@ -316,6 +316,13 @@
     padding: calc(0.75 * var(--schrift)) var(--schrift) calc(0.83 * var(--schrift));
   }
 
+  /* In winzigen Fenstern läge das Schild auf dem Telefon. */
+  @container buehne (max-height: 11.5rem) {
+    [data-fassung="desktop"] .start-schild {
+      display: none;
+    }
+  }
+
   /* Die Cookie-Frage macht die Bühne auf kleinen Handys so niedrig, dass das Schild auf dem Telefon läge: Dann fehlt es, bis sie
      beantwortet ist. */
   @container buehne (max-height: 15rem) {

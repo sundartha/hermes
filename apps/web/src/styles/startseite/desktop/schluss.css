@@ -3,7 +3,7 @@
   position: relative;
   isolation: isolate;
   overflow: clip;
-  padding: calc(8.125 * var(--e)) 0 calc(7.5 * var(--e));
+  padding: min(2.5 * var(--e), 5vh) 0 min(2 * var(--e), 4vh);
   background: var(--aubergine);
   color: var(--wandweiss);
 }
@@ -25,7 +25,7 @@
 
 [data-fassung="desktop"] .schluss h2 {
   max-width: 13ch;
-  font-size: clamp(3 * var(--e), 6vw, 6 * var(--e));
+  font-size: clamp(3 * var(--e), min(6vw, 10vh), 6 * var(--e));
 }
 
 [data-fassung="desktop"] .schluss h2 em {
@@ -52,7 +52,7 @@
   position: absolute;
   right: max(3vw, 50% - 35 * var(--e));
   top: 50%;
-  width: min(22.5 * var(--e), 34vw);
+  width: min(22.5 * var(--e), 34vw, 43vh);
   transform: translateY(-50%);
   filter: drop-shadow(calc(1.625 * var(--e)) calc(1.375 * var(--e)) 0 rgba(0, 0, 0, 0.22));
 }
@@ -61,7 +61,6 @@
 @media (max-aspect-ratio: 1/1) {
   [data-fassung="desktop"] > .schluss {
     justify-content: flex-start;
-    min-height: calc(100vh - 19 * var(--e));
     padding: calc(4 * var(--e)) 0 calc(3 * var(--e));
   }
 

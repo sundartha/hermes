@@ -49,7 +49,7 @@ body:where(:has([data-fassung="desktop"])) > :is(.kopf, .borte, .fu) {
 }
 
 /* Jeder Abschnitt füllt das Fenster, damit beim Anhalten (scripts/startseite/haltepunkte.js) kein Nachbar mit im Bild steht.
-   Den Schluss füllt der Fuß mit Borte auf, zusammen 12.75 --e hoch (rahmen.css). */
+   Den Schluss füllt der Fuß mit Borte auf (--fuss: rahmen.css). */
 [data-fassung="desktop"] > :is(.schutz, .preise, .ablauf, .fragen, .schluss) {
   display: flex;
   flex-direction: column;
@@ -62,7 +62,7 @@ body:where(:has([data-fassung="desktop"])) > :is(.kopf, .borte, .fu) {
 }
 
 [data-fassung="desktop"] > .schluss {
-  min-height: calc(100vh - 12.75 * var(--e));
+  min-height: calc(100vh - var(--fuss));
 }
 
 /* Ein Wisch, ein Raddreh oder ein Tastendruck führt genau eine Szene oder einen Abschnitt weiter, das macht haltepunkte.js.

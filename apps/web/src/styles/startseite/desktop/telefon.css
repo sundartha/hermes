@@ -1,8 +1,7 @@
-/* Lage und Bewegung des Telefons (geraet.css) im Startbildschirm, nach vorlage/desktop. Quer verkleinert es --z;
-   kleine Schrift bleibt dabei mindestens 9 px groß (--lesbar). */
+/* Lage und Bewegung des Telefons (geraet.css) im Startbildschirm, nach vorlage/desktop. Kleine Schrift
+   bleibt mindestens 9 px groß (--lesbar). */
 [data-fassung="desktop"] .telefon {
-  --z: 0.762;
-  --lesbar: calc(9.1px / var(--z));
+  --lesbar: 9.1px;
   position: absolute;
   right: calc(45 * var(--u));
   bottom: calc(9 * var(--u));
@@ -113,7 +112,6 @@
 }
 
 [data-fassung="desktop"] .hy {
-  zoom: var(--z);
   box-shadow:
     calc(0.3125 * var(--e)) calc(0.125 * var(--e)) 0 -1px #2c2a26,
     calc(0.4375 * var(--e)) calc(0.1875 * var(--e)) 0 -1px #77716a,
@@ -176,7 +174,7 @@
   display: none;
 }
 
-@media (min-aspect-ratio: 1/1) and (max-height: 680px), (min-aspect-ratio: 1/1) and (max-width: 1180px) {
+@media (min-aspect-ratio: 1/1) and (max-height: 925px), (min-aspect-ratio: 1/1) and (max-width: 1480px) {
   [data-fassung="desktop"] .hy-txt {
     display: none;
   }
@@ -192,7 +190,7 @@
   }
 }
 
-@container buehne (max-height: 410px) or (max-width: 436px) {
+@container buehne (max-height: 490px) or (max-width: 490px) {
   [data-fassung="desktop"] .hy-txt {
     display: none;
   }
@@ -202,16 +200,29 @@
   }
 }
 
+/* In winzigen Fenstern ist neben dem Knopf für keinen Text mehr Platz. */
+@container buehne (max-height: 160px) {
+  [data-fassung="desktop"] .hy-kurz {
+    visibility: hidden;
+  }
+}
+
 @container buehne (max-height: 290px) {
   [data-fassung="desktop"] .hy-mini {
     display: none;
   }
 }
 
-/* Hochkant setzt start.css die Größe über --e, verkleinert wird dort nichts. */
+/* Quer ist das Telefon kleiner als in der Vorlage. Über --e statt über zoom, weil Safari damit Maße aus vw und svh nicht
+   verkleinert. Hochkant setzt start.css die Größe. */
+@media (min-aspect-ratio: 1001/1000) {
+  [data-fassung="desktop"] .telefon {
+    --e: calc(var(--u) / 0.558 * 0.762);
+  }
+}
+
 @media (max-aspect-ratio: 1/1) {
   [data-fassung="desktop"] .telefon {
-    --z: 1;
     right: auto;
     bottom: calc(0.75 * var(--s));
     left: var(--links);
