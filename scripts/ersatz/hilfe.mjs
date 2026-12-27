@@ -17,10 +17,12 @@ const ZUSTELL_PAUSE_MS = 1000;
 
 export const wartePause = (ms) => new Promise((fertig) => setTimeout(fertig, ms).unref());
 
-export function antworteJson(antwort, status, koerper) {
+export function antworteRoh(antwort, status, inhalt) {
   antwort.writeHead(status, { "content-type": "application/json" });
-  antwort.end(JSON.stringify(koerper));
+  antwort.end(inhalt);
 }
+
+export const antworteJson = (antwort, status, koerper) => antworteRoh(antwort, status, JSON.stringify(koerper));
 
 export function jsonVon(roh) {
   try {
@@ -72,6 +74,8 @@ export function musterVon(vorlage) {
 }
 
 export const weg = (methode, vorlage) => Object.freeze({ methode, vorlage });
+
+export const unbekannterWeg = (methode, pfad) => `${methode} ${pfad} ist kein Weg eines Anbieters, noetig sind methode und pfad ohne Abfrage wie in GET /ersatz/pfade`;
 
 export function findeInRouten(routen) {
   const uebersetzt = routen.map(([eintrag, ziel]) => ({ methode: eintrag.methode, muster: musterVon(eintrag.vorlage), ziel }));
