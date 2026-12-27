@@ -5,14 +5,17 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 
+import { ladeCiIssues } from "../helpers/ci-issues-laden.mjs";
+
+const ciIssues = await ladeCiIssues();
 const PRUEFEN = resolve(import.meta.dirname, "../../tools/pruefen.mjs");
 const AUSFUEHRBAR = 0o755;
 const VERWEIS = 'export const ziel = new URL("./ziel.js", import.meta.url);\n';
 const BERICHT_SCHREIBER = [
   'import { readFileSync, writeFileSync } from "node:fs";',
   "const konfiguration = JSON.parse(readFileSync(process.argv[4], 'utf8'));",
-  "const mutant = { id: '4', mutatorName: 'BooleanLiteral', replacement: 'false', location: { start: { line: 1 } } };",
-  "writeFileSync(konfiguration.jsonReporter.fileName, JSON.stringify({ files: { 'src/ui/ziel.js': { mutants: [mutant] } } }));",
+  "const mutant = { id: '4', mutatorName: 'BooleanLiteral', replacement: 'false', location: { start: { line: 1, column: 24 }, end: { line: 1, column: 25 } } };",
+  "writeFileSync(konfiguration.jsonReporter.fileName, JSON.stringify({ files: { 'src/ui/ziel.js': { source: readFileSync('src/ui/ziel.js', 'utf8'), mutants: [mutant] } } }));",
   "",
 ].join("\n");
 
@@ -134,4 +137,53 @@ test("Ein Mutant, bei dem eine Testdatei als Basis rot ausgeschlossen wurde, bek
     assert.match(zeilen[eigene], / → überlebt {2}\(12 s, 3 Läufe\)$/);
     assert.equal(zeilen[eigene + 1], "Basis rot: test/verweis.test.js war bei src/ui/ziel.js:1/4 zweimal ohne Mutant rot und ist für den Rest des Jobs ausgeschlossen");
   });
+});
+
+const QUELLE_MIT_SONDERZEICHEN = ["export const oder = (a, b) => a || b;", "export const text = (x) => `t${x}`;", "export function eins() {", "  return 1;", "}", ""].join("\n");
+const DREI_UNBEMERKTE_FEHLER = [
+  'import { appendFileSync, readFileSync, writeFileSync } from "node:fs";',
+  "const konfiguration = JSON.parse(readFileSync(process.argv[4], 'utf8'));",
+  "const plan = JSON.parse(readFileSync(process.env.MUTATION_PLAN, 'utf8'));",
+  "const source = readFileSync('src/ui/ziel.js', 'utf8');",
+  "const stelle = (offset) => ({ line: source.slice(0, offset).split('\\n').length, column: offset - source.lastIndexOf('\\n', offset - 1) });",
+  "const fehler = [['LogicalOperator', 'a || b', 'a && b'], ['StringLiteral', '`t${x}`', '``'], ['BlockStatement', '{\\n  return 1;\\n}', '{}']];",
+  "const mutants = fehler.map(([mutatorName, original, replacement], id) => ({ id: String(id), mutatorName, replacement, location: { start: stelle(source.indexOf(original)), end: stelle(source.indexOf(original) + original.length) } }));",
+  "writeFileSync(konfiguration.jsonReporter.fileName, JSON.stringify({ files: { 'src/ui/ziel.js': { source, mutants } } }));",
+  "for (const { id } of mutants) appendFileSync(plan.protokoll, JSON.stringify({ id, ergebnis: 'überlebt', unbemerkt: true, dauer: 1, laeufe: 1 }) + '\\n');",
+  "",
+].join("\n");
+
+async function issueNachMerge(log) {
+  const angelegt = [];
+  const antworten = {
+    "/pulls/101": { number: 101, merged_at: "2026-12-10T12:00:00Z", base: { ref: "master" }, head: { sha: "a1" }, html_url: "https://github.com/sundartha/hermes/pull/101" },
+    "/actions/workflows/ci.yml/runs": { workflow_runs: [{ id: 201, created_at: "2026-12-10T10:00:00Z", html_url: "https://github.com/sundartha/hermes/actions/runs/201" }] },
+    "/actions/runs/201/jobs": { jobs: [{ id: 1, name: "Mutation 1/1", status: "completed", conclusion: "failure" }] },
+  };
+  const github = {
+    lesen: async (pfad) => antworten[pfad.split("?")[0]],
+    alleSeiten: async () => [],
+    log: async () => log,
+    senden: async (pfad, methode, koerper) => {
+      angelegt.push(koerper);
+      return { number: 901 };
+    },
+  };
+  await ciIssues.mutationNachMerge(github, { GITHUB_EVENT_NAME: "pull_request", PR_NUMMER: "101", GITHUB_RUN_ID: "201", GITHUB_REPOSITORY: "sundartha/hermes" });
+  assert.equal(angelegt.length, 1, "Drei unbemerkte Fehler ergeben genau ein Issue");
+  return angelegt[0].body;
+}
+
+test("Das Issue zeigt zu jedem Fehler den ursprünglichen und den geänderten Code, auch mit senkrechten Strichen, Backticks und Umbrüchen", async () => {
+  const log = mitProbe((probe) => {
+    writeFileSync(join(probe.attrappen, "..", "bericht.mjs"), DREI_UNBEMERKTE_FEHLER);
+    legeAn(probe.ordner, "src/ui/ziel.js", QUELLE_MIT_SONDERZEICHEN);
+    return mutationsLauf(probe).text;
+  });
+  const zeilen = (await issueNachMerge(log)).split("\n").filter((zeile) => zeile.includes("src/ui/ziel.js"));
+  assert.deepEqual(zeilen, [
+    "- `src/ui/ziel.js:1`: `a || b` → `a && b` (überlebt)",
+    "- `src/ui/ziel.js:2`: `` `t${x}` `` → ``` `` ``` (überlebt)",
+    "- `src/ui/ziel.js:3`: `{ return 1; }` → `{}` (überlebt)",
+  ]);
 });

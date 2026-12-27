@@ -653,7 +653,9 @@ Einwilligungsformel sind Sache des Rechtstextes.
 - Einstellungen im Self-Service (`src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/settings")`): frei setzbar sind nur Name,
   Sprache und Stil des Assistenten (`src/kundenkonto/self-service.js#SELF_SERVICE_FREE_FIELDS`), dazu zwei Freigaben fuer
   persoenliche und Bankdaten, und diese nur restriktiver (`src/kundenkonto/self-service.js#SELF_SERVICE_RESTRICT_ONLY_FIELDS`). Die eigene
-  Nummer hat eine eigene Route (`src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/private-number")`).
+  Nummer hat eigene Routen: Der Nutzer oeffnet ein Fenster zum Verbinden (`src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/private-number/connect")`), ruft Hermes an und
+  bestaetigt die gesehene Nummer (`src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/private-number/confirm")`). Entfernen kann er sie jederzeit
+  (`src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/private-number/remove")`).
 
 ### Kontrollen, die fehlen
 
@@ -885,7 +887,9 @@ src/utils/render-api.ts | der Server spricht nie mit Render
 src/mcp/mcp-tools.js#uiTool("cancel_call") | "cancel_call"
 src/mcp/mcp-tools.js#uiTool("check_inbox") | "check_inbox"
 src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/settings") | router.post("/api/self-service/settings", webAuthMw
-src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/private-number") | router.post("/api/self-service/private-number", webAuthMw
+src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/private-number/connect") | router.post("/api/self-service/private-number/connect", webAuthMw
+src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/private-number/confirm") | router.post("/api/self-service/private-number/confirm", webAuthMw
+src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/private-number/remove") | router.post("/api/self-service/private-number/remove", webAuthMw
 src/db/migrate.js#defaultSettings.allowSummaries | allowSummaries: true
 src/anrufe/routen/api-read.ts#router.get("/api/tenant-data/export") | Loeschung (Art. 17) hat KEINEN Endpunkt
 src/anrufe/routen/api-read.ts#router.get("/api/tenant-data/export") | router.get("/api/tenant-data/export", internalOnly

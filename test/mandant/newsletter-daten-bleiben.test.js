@@ -5,6 +5,7 @@ import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
+import { anruferImFenster } from "../helpers/eigene-nummer-verbinden.js";
 import { aufbau } from "../nummern/zwei-server-hilfen.js";
 import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
@@ -95,7 +96,8 @@ async function kundeAendertNummerUndEinstellungen(db, store) {
     assert.equal(antwort.status, HTTP_OK, await antwort.text());
   };
   try {
-    await senden("/api/self-service/private-number", { privateNumber: NUMMER_NEU });
+    await anruferImFenster(store, TENANT, NUMMER_NEU);
+    await senden("/api/self-service/private-number/confirm", { privateNumber: NUMMER_NEU });
     await senden("/api/self-service/settings", { agentName: "Iris" });
   } finally {
     await app.close();

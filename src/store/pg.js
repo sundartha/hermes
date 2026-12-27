@@ -755,10 +755,10 @@ function mandantEinstellungenMethoden(kontext) {
     kundeMitAbo: (tenantId) => kunde.lesenMitAbo(tenantId),
     kundeOderRueckfall: (tenantId) => kunde.lesenOderRueckfall(tenantId),
 
-    setPrivateNumber: (tenantId, raw) => kunde.privateNummerSetzen(tenantId, raw),
     handyFensterOeffnen: (tenantId) => kunde.handyFensterOeffnen(tenantId),
     handyAnruferMerken: (tenantId, anrufer) => kunde.handyAnruferMerken(tenantId, anrufer),
     handyBestaetigen: (tenantId, nummer) => kunde.handyBestaetigen(tenantId, nummer),
+    privateNummerLoeschen: (tenantId) => kunde.privateNummerLoeschen(tenantId),
     tenantPrivateNumber: async (tenantId) => (await kunde.lesenOderRueckfall(tenantId)).privateNumber ?? null,
 
     setTenantGeo: (tenantId, patch) => kunde.stammdatenSetzen(tenantId, { country: patch.country, timezone: patch.timezone }),

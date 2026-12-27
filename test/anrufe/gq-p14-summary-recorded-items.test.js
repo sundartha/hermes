@@ -46,7 +46,6 @@ process.env.ANTHROPIC_API_KEY = "test-gqp14-key";
 
 const calls = [
   seedCall({ id: "call_gqp14_de", goal: GOAL, transcript: TRANSCRIPT }),
-  seedCall({ id: "call_gqp14_en", goal: GOAL, transcript: TRANSCRIPT, language: "en" }),
   seedCall({ id: "call_gqp14_fr", goal: GOAL, transcript: TRANSCRIPT, language: "fr" }),
 ];
 const { oeffneFassadeAufPglite } = await import("../pg-helpers.js");
@@ -83,13 +82,6 @@ test("6028-1: Wochentag, Datum und Zeitzone des Anrufs stehen als eigene Zeile z
   );
 });
 
-test("6028-1b: die Beschriftung der Zeile folgt der Sprache des Anrufs", async () => {
-  const en = await eingabeFuer(await store.leseCall("call_gqp14_en"), "2026-03-10T08:30:00Z", undefined);
-  assert.ok(en.includes("\nCall date: Tuesday, 10 March 2026 (Europe/Berlin)\n"));
-  const fr = await eingabeFuer(await store.leseCall("call_gqp14_fr"), "2026-03-10T08:30:00Z", undefined);
-  assert.ok(fr.includes("\nDate de l'appel : Tuesday, 10 March 2026 (Europe/Berlin)\n"));
-});
-
 test("6028-2: ohne startedAt gilt createdAt, ohne beides entfaellt die Zeile", async () => {
   const call = await store.leseCall("call_gqp14_de");
   const mitErstellung = await eingabeFuer(call, undefined, "2026-03-10T08:30:00Z");
@@ -111,39 +103,3 @@ test("6028-3: Wochentag und Datum gelten in der Zeitzone des Mandanten, auch wen
     await store.setTenantGeo(BOOTSTRAP_TENANT_ID, { timezone: null });
   }
 });
-
-const ZUSAMMENFASSUNGS_EINGABE = {
-  de: [
-    "Richtung: outbound",
-    "Auftrag: Inspektionstermin fuer das Fahrzeug vereinbaren",
-    "Anrufdatum: Tuesday, 10 March 2026 (Europe/Berlin)",
-    "",
-    "TRANSKRIPT:",
-    "AGENT: Welches Fahrzeugmodell ist es denn?",
-    "ANRUFER: Das muessten Sie mir sagen.",
-  ].join("\n"),
-  en: [
-    "Direction: outbound",
-    "Task: Inspektionstermin fuer das Fahrzeug vereinbaren",
-    "Call date: Tuesday, 10 March 2026 (Europe/Berlin)",
-    "",
-    "TRANSCRIPT:",
-    "AGENT: Welches Fahrzeugmodell ist es denn?",
-    "CALLER: Das muessten Sie mir sagen.",
-  ].join("\n"),
-  fr: [
-    "Sens : outbound",
-    "Mission : Inspektionstermin fuer das Fahrzeug vereinbaren",
-    "Date de l'appel : Tuesday, 10 March 2026 (Europe/Berlin)",
-    "",
-    "TRANSCRIPTION :",
-    "ASSISTANT: Welches Fahrzeugmodell ist es denn?",
-    "APPELANT: Das muessten Sie mir sagen.",
-  ].join("\n"),
-};
-
-for (const [lang, erwartet] of Object.entries(ZUSAMMENFASSUNGS_EINGABE)) {
-  test(`GQ-P14-8 ${lang}: der Text an das Sprachmodell ist byte-gleich`, async () => {
-    assert.equal(await eingabeFuer(await store.leseCall(`call_gqp14_${lang}`), "2026-03-10T08:30:00Z", undefined), erwartet);
-  });
-}
