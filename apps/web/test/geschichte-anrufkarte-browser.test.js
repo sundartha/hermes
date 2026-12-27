@@ -4,7 +4,7 @@ import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { WIDGET_SCHLUESSEL } from "../../../src/ui/widgets/gemeinsam/woerterbuch.ts";
 import {
   askCard, askMotion, assertCardShows, cardExpression, DESKTOP, DIALING, DONE, EVERY_FRAME_TAKES_16_MS, PHONE, readCard, scrollToMoment, shownCard, TALKING,
-  untilCard, untilCardMoves,
+  untilCard, untilCardMoves, whatCoversOnCard, whenCardRests,
 } from "./anrufkarte-im-browser.js";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { assertClean, findChrome, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
@@ -20,6 +20,9 @@ const ONE_MINUTE_MS = 60_000;
 const FIRST_SENTENCE = 0.42;
 const SECOND_SENTENCE = 0.45;
 const TALKING_ON_PHONE = 0.4;
+const DONE_ON_PHONE = 0.512;
+const WING_FLIES_PAST_ON_PHONE = 0.518;
+const BETWEEN_TWO_STOPS = 0.525;
 const CARD_WIDTH_ON_PHONE_PX = 358;
 const CARD_WIDTH_ON_DESKTOP_PX = 396;
 const WALK_FROM = 0.35;
@@ -62,22 +65,6 @@ const CLOCK_THAT_CAN_JUMP = `(() => {
   Date.now = () => date() + window.jumpedMs;
 })();`;
 const TWO_FRAMES_LATER = "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))).then(() => null)";
-
-function whenCardRests() {
-  const RESTING_FRAMES = 10;
-  const place = () => JSON.stringify(shownCard()?.getBoundingClientRect());
-  return new Promise((done) => {
-    let [last, frames] = [place(), 0];
-    const look = () => {
-      const now = place();
-      frames = now === last ? frames + 1 : 0;
-      last = now;
-      if (frames >= RESTING_FRAMES) done();
-      else requestAnimationFrame(look);
-    };
-    requestAnimationFrame(look);
-  });
-}
 
 async function placeOnScreen() {
   await whenCardRests();
@@ -127,8 +114,8 @@ let site;
 let served;
 let browser;
 
-async function openHome(context, { screen = DESKTOP, lang = "en", beforeScripts = [] } = {}) {
-  const tab = await browser.openTab({ ...screen, browserLanguage: BROWSER_LANGUAGE[lang], beforeScripts });
+async function openHome(context, { screen = DESKTOP, lang = "en", beforeScripts = [], reducedMotion = false } = {}) {
+  const tab = await browser.openTab({ ...screen, browserLanguage: BROWSER_LANGUAGE[lang], beforeScripts, reducedMotion });
   context.after(() => tab.close());
   await tab.open("/");
   return tab;
@@ -160,11 +147,33 @@ function storyInOrder() {
       await assertAt(tab, DIALING, card.dialing);
     });
 
-    test(`Wer am Handy durch die Geschichte scrollt, sieht auf der Karte Wählen und Gespräch, beim Zurückscrollen wieder das Wählen (${lang})`, async (context) => {
+    test(`Wer am Handy durch die Geschichte scrollt, sieht auf der Karte Wählen, Gespräch und Ergebnis, beim Zurückscrollen wieder Gespräch und Wählen (${lang})`, async (context) => {
       const tab = await openHome(context, { screen: PHONE, lang });
       await assertAt(tab, DIALING, card.dialing);
       await assertAt(tab, TALKING_ON_PHONE, talkingWith(card, []));
+      await assertAt(tab, DONE_ON_PHONE, card.done);
+      await assertAt(tab, TALKING_ON_PHONE, talkingWith(card, []));
       await assertAt(tab, DIALING, card.dialing);
+    });
+  }
+}
+
+function resultOnPhone() {
+  for (const lang of ["en", "de"]) {
+    const { done } = CARD[lang];
+
+    test(`Am Handy ist das Ergebnis des Anrufs ganz zu lesen, weder Flügel noch Sprechblase oder Zettel „Gastmahl“ liegen davor (${lang})`, async (context) => {
+      const tab = await openHome(context, { screen: PHONE, lang });
+      for (const moment of [DONE_ON_PHONE, WING_FLIES_PAST_ON_PHONE, BETWEEN_TWO_STOPS]) {
+        await assertAt(tab, moment, done);
+        assert.deepEqual(await whatCoversOnCard(tab, done.shows), [], `Stand ${moment}: Das liegt vor den Texten der Karte`);
+      }
+    });
+
+    test(`Mit „weniger Bewegung“ bleibt die Geschichte am Handy an einem Halt stehen, an dem das Ergebnis des Anrufs ganz zu lesen ist (${lang})`, async (context) => {
+      const tab = await openHome(context, { screen: PHONE, lang, reducedMotion: true });
+      await assertAt(tab, BETWEEN_TWO_STOPS, done);
+      assert.deepEqual(await whatCoversOnCard(tab, done.shows), [], "Das liegt vor den Texten der Karte");
     });
   }
 }
@@ -348,6 +357,7 @@ describe("Anrufkarte in der Geschichte der Startseite", { skip: SKIP }, () => {
   });
 
   storyInOrder();
+  resultOnPhone();
   waitingAndLanguage();
   placeAndPolicy();
   ornament();

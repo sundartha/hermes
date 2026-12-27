@@ -265,6 +265,11 @@
   font-size: min(calc(var(--voll) * 0.01185), 11px);
 }
 
+/* Beim Ergebnis fliegt der Bote hinter der Karte vorbei, sonst verdeckte er ihren Text. */
+[data-fassung="handy"] .ff[data-stand="ergebnis"] {
+  z-index: 9;
+}
+
 [data-fassung="handy"] .zt {
   left: auto;
   right: 1.2em;
