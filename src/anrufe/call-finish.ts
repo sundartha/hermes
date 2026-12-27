@@ -52,7 +52,6 @@ interface Anruf {
 
 interface Zusammenfassung {
   summary?: string | null;
-  actionItems: string[];
 }
 
 interface Einstellungen {

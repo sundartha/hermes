@@ -6,12 +6,17 @@ import {
   savePrivateNumber,
 } from "../../lib/api.js";
 import { t } from "../../lib/i18n.js";
+import { wireSheet } from "./blatt.js";
 import { drawAll, reload, section } from "./sitzung.js";
 
 const GOOD_NOTES = Object.freeze(["konto.gespeichert", "konto.entfernt"]);
 
 const byId = (id) => document.getElementById(id);
-const area = byId("kb-eigene");
+const shownInCard = byId("kb-handy-wert");
+const opener = byId("kb-handy-oeffnen");
+const sheet = byId("kb-handy");
+const sheetBody = byId("kb-handy-rumpf");
+const drawer = wireSheet("kb-handy");
 const saved = byId("kb-eigene-stand");
 const shownMask = byId("kb-eigene-maske");
 const change = byId("kb-eigene-aendern");
@@ -42,11 +47,14 @@ function forget() {
   noteKey = "";
   form.reset();
   shownMask.textContent = "";
+  shownInCard.textContent = "";
+  if (sheet.open) drawer.shut();
 }
 
 function draw(view) {
-  area.hidden = !view;
   if (!view) return forget();
+  shownInCard.textContent = view.stored ? view.mask : t("konto.handyKeins");
+  opener.textContent = t(view.stored ? "konto.aendern" : "konto.eintragen");
   const asking = view.editing || !view.stored;
   form.hidden = !asking;
   saved.hidden = asking;
@@ -99,4 +107,12 @@ change.addEventListener("click", () => {
 });
 cancel.addEventListener("click", () => edit(false));
 remove.addEventListener("click", () => send("", "konto.nichtEntfernt"));
+opener.addEventListener("click", () => {
+  drawer.open();
+  sheetBody.scrollTop = 0;
+});
+sheet.addEventListener("close", () => {
+  if (!sending) edit(false);
+  opener.focus({ preventScroll: true });
+});
 section({ select, draw });

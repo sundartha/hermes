@@ -11,19 +11,17 @@ import { callTimeContext, calleeTimezone, todayIn } from "../../src/elevenlabs/t
 
 const HEUTE = {
   ankerNachziehen: true,
-  naechsteSchritteAlsAufgabe: true,
   beendeVersuch: "el",
   endeAnker: "jetzt",
   frischPruefenNachAbruf: false,
 };
 const INBOUND = {
   ankerNachziehen: false,
-  naechsteSchritteAlsAufgabe: false,
   beendeVersuch: "traeger",
   endeAnker: "carrier_ende",
   frischPruefenNachAbruf: true,
 };
-const OUTBOUND = { ...INBOUND, naechsteSchritteAlsAufgabe: true };
+const OUTBOUND = INBOUND;
 const IN_EL = "telnyx_inbound_el_convai";
 const OUT_EL = "telnyx_outbound_el_convai";
 

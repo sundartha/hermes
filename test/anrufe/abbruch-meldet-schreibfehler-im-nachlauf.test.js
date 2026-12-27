@@ -7,7 +7,6 @@ import { starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js
 
 const HTTP_OK = 200;
 const CONVERSATION_ID = "conv_nachlauf_schreibfehler_4739";
-const NEXT_STEP_TEXT = "Bring the vehicle registration to the appointment on March 3.";
 const KOSTENPROFIL_OUTBOUND_EL = "telnyx_outbound_el_convai";
 const MANDANT = BOOTSTRAP_TENANT_ID;
 const ZEITGRENZE_MS = 120_000;
@@ -23,12 +22,12 @@ const CONVERSATION = {
   analysis: {
     call_successful: "success",
     transcript_summary: "Agreed on the paperwork to bring.",
-    data_collection_results: { next_steps: { data_collection_id: "next_steps", value: NEXT_STEP_TEXT } },
+    data_collection_results: { appointment_date: { data_collection_id: "appointment_date", value: "March 3" } },
   },
   metadata: { call_duration_secs: 42, termination_reason: "Client disconnected: 1000", error: null },
 };
 
-test("Schreibfehler beim Anlegen des naechsten Schritts im ElevenLabs-Nachlauf wird nach dem Abbruch mit der Anrufkennung gemeldet statt als unbehandelte Ablehnung verloren", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Schreibfehler beim Sichern der erhobenen Angaben im ElevenLabs-Nachlauf wird nach dem Abbruch mit der Anrufkennung gemeldet statt als unbehandelte Ablehnung verloren", { timeout: ZEITGRENZE_MS }, async (t) => {
   const hermes = laufendesHermes();
   const call = store.createCall({ direction: "outbound", from: "+10000000000", to: "+10000000001", tenantId: MANDANT });
   await store.persistCall(call.id);
@@ -36,7 +35,7 @@ test("Schreibfehler beim Anlegen des naechsten Schritts im ElevenLabs-Nachlauf w
   await store.markAnswered(call.id);
   await store.recordElevenlabsConversationId(call.id, CONVERSATION_ID);
   await hermes.db.query("CREATE FUNCTION schreibfehler_4739() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'db weg 4739'; END $$ LANGUAGE plpgsql");
-  await hermes.db.query("CREATE TRIGGER schreibfehler_4739 BEFORE INSERT ON action_item FOR EACH ROW EXECUTE FUNCTION schreibfehler_4739()");
+  await hermes.db.query("CREATE TRIGGER schreibfehler_4739 BEFORE UPDATE OF appointment_date ON call FOR EACH ROW EXECUTE FUNCTION schreibfehler_4739()");
 
   const zeilen = [];
   const nenntSchreibfehler = (zeile) => /(gescheitert|fehlgeschlagen)/.test(zeile) && zeile.includes(`call=${call.id}`) && zeile.includes("db weg 4739");
@@ -69,6 +68,4 @@ test("Schreibfehler beim Anlegen des naechsten Schritts im ElevenLabs-Nachlauf w
   assert.equal(antwort.status, HTTP_OK);
   assert.ok(!zeilen.some((zeile) => zeile.includes("[cancel]")), `der Abbruch selbst gelingt: ${zeilen.join("\n")}`);
   assert.deepEqual(unbehandelt, []);
-  const { rows } = await hermes.db.query("SELECT count(*)::int AS anzahl FROM action_item WHERE call_id = $1", [call.id]);
-  assert.equal(rows[0].anzahl, 0);
 });

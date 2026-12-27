@@ -31,7 +31,6 @@ const ZWEIMAL = 2;
 const HTTP_OK = 200;
 const GRUND_GESCHEITERT = "el_uebergabe_gescheitert";
 const KURZFASSUNG_VON_ELEVENLABS = "Termin am Donnerstag um 10 Uhr vereinbart.";
-const NAECHSTER_SCHRITT = "Termin am Donnerstag um 10 Uhr eintragen";
 const ZEILEN = ["Guten Tag, hier spricht ein KI-Assistent im Auftrag von Jonas Beispiel.", "Donnerstag um zehn passt."];
 const EL_KOSTEN_USD = 0.12;
 const GESPRAECH_S = 60;
@@ -40,15 +39,14 @@ const GESPRAECH_FERTIG = Object.freeze({
   conversation_id: CONV_ID,
   status: "done",
   transcript: [{ role: "agent", message: ZEILEN[0] }, { role: "user", message: ZEILEN[1] }],
-  analysis: { call_successful: "success", transcript_summary: KURZFASSUNG_VON_ELEVENLABS, data_collection_results: { appointment_date: { value: "Donnerstag" }, next_steps: { value: NAECHSTER_SCHRITT } } },
+  analysis: { call_successful: "success", transcript_summary: KURZFASSUNG_VON_ELEVENLABS, data_collection_results: { appointment_date: { value: "Donnerstag" }, next_steps: { value: "Termin am Donnerstag um 10 Uhr eintragen" } } },
   metadata: { call_duration_secs: GESPRAECH_S, cost_fiat: EL_KOSTEN_USD, phone_call: { direction: "inbound", call_id: "sip_3303" } },
 });
 
-test("3303-K3: Nachlauf-Politik ausgehend = Inbound-EL (Carrier-Ende, kein Anker) plus Aufgaben, klingelnd wie gebunden", () => {
+test("3303-K3: Nachlauf-Politik ausgehend = Inbound-EL (Carrier-Ende, kein Anker), klingelnd wie gebunden", () => {
   const inboundEl = nachlaufPolitikFuer({ costProfile: KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI });
-  const soll = { ...inboundEl, naechsteSchritteAlsAufgabe: true };
   for (const call of [{ costProfile: OUTBOUND_EL }, { costProfile: OUTBOUND_EL, answeredAt: isoVor(FRISCH_S), elevenlabsConversationId: CONV_ID }])
-    assert.deepEqual({ ...nachlaufPolitikFuer(call) }, soll);
+    assert.deepEqual({ ...nachlaufPolitikFuer(call) }, { ...inboundEl });
   assert.deepEqual(pflichtTraegerFuerProfil(OUTBOUND_EL).sort(), [KOSTENART.ELEVENLABS_CONVAI, KOSTENART.TELNYX_CALL_RECORDS].sort());
 });
 
@@ -120,7 +118,7 @@ async function pruefeGesichertesGespraech({ t, srv, meldungen = 0 }, stand, id) 
   assert.deepEqual((await geschriebeneZeilen(srv.sql, id)).map((zeile) => zeile.text), ZEILEN, "die Gespraechszeilen sind gesichert");
   await srv.warteBis(t, () => transkriptGeschlossen(srv.sql, id));
   assert.deepEqual(anrufIn(await srv.leseSpeicher(), id).transcript, [], "nach dem Abschluss ist das Transkript geloescht");
-  assert.deepEqual(stand.actionItems.filter((aufgabe) => aufgabe.callId === id).map((aufgabe) => aufgabe.text), [NAECHSTER_SCHRITT]);
+  assert.deepEqual(stand.actionItems.filter((aufgabe) => aufgabe.callId === id), [], "aus dem naechsten Schritt von ElevenLabs entsteht keine Aufgabe");
   assert.equal(call.sipCallId ?? null, null, "kein telnyx_sip-Join-Schluessel");
   assert.deepEqual(await traegerFuer(srv, id), [KOSTENART.ELEVENLABS_CONVAI], "EL-Beleg, kein telnyx_sip");
   assert.equal(meldungenFuer(stand, id).length, meldungen, meldungen > 0 ? "Abschluss genau einmal" : KEINE_MELDUNG_OHNE_ZUSAMMENFASSUNG);
