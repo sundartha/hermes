@@ -182,6 +182,7 @@ const MUTATION_ANZEIGE = 80;
 const GETOETET = "getötet";
 const AUSGENOMMEN = "Ignored";
 const TEXT_IGNORIERER = "texte";
+const AUFRUFE = new Set(["CallExpression", "OptionalCallExpression"]);
 const TEXT_GRUND = "Text einer Konsolen- oder Fehlermeldung";
 const PROTOKOLL_NAMEN = new Set(["console", "logger"]);
 const TEXT_KNOTEN = new Set(["StringLiteral", "TemplateLiteral"]);
@@ -913,7 +914,7 @@ function istProtokoll(knoten) {
 
 function textIgnorierer() {
   let klassen;
-  const istMeldung = ({ type, callee }) => (type === "CallExpression" && istProtokoll(callee.object)) || (type === "NewExpression" && (klassen ??= fehlerKlassen()).has(callee.name));
+  const istMeldung = ({ type, callee }) => (AUFRUFE.has(type) && (istProtokoll(callee.object) || (callee.name ?? callee.property?.name) === "audit")) || (type === "NewExpression" && (klassen ??= fehlerKlassen()).has(callee.name));
   return {
     shouldIgnore(pfad) {
       const { opts } = pfad.hub.file;
