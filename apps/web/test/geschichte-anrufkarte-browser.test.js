@@ -255,8 +255,8 @@ function ornament() {
   });
 
   test("Bekommt die Geschichte einen anderen Buchstabenabstand, behält jeder Text auf der Karte seine Größe", async (context) => {
-    const tab = await openHome(context);
-    await assertAt(tab, DIALING, CARD.en.dialing);
+    const tab = await openTavern(context);
+    await assertCardShows(tab, CARD.en.dialing, "beim Wählen");
     const measure = () => askCard(tab, "sizesOfTextsOnCard()", [sizesOfTextsOnCard, whenCardRests]);
     const before = await measure();
     assert.equal(await askCard(tab, "spreadLettersOfStory()", [spreadLettersOfStory]), "5px", "Testaufbau: Buchstabenabstand direkt um die Karte");
