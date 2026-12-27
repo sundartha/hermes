@@ -68,7 +68,8 @@ export function callShortTime(timestamp) {
 
 function longDay(date) {
   const near = nearDayName(date);
-  const day = date.toLocaleDateString(dateLocale(), LONG_DAY);
+  const year = date.getFullYear() === new Date().getFullYear() ? undefined : "numeric";
+  const day = date.toLocaleDateString(dateLocale(), { ...LONG_DAY, year });
   return near ? `${near}, ${day}` : day;
 }
 
