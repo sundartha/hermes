@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { ERSATZ_ZUGANG_FALSCH } from "../gemeinsam/erfundene-geheimnisse.js";
 import { frageMitschrift, leseAnfragen, starteNachbau } from "../gemeinsam/nachbau.js";
-import { starteErsatz, ZUGANGS_KOPF } from "./ersatz-starten.js";
+import { offeneAnfragenBis, starteErsatz, ZUGANGS_KOPF } from "./ersatz-starten.js";
 
 const ZEITGRENZE = Object.freeze({ timeout: 60_000 });
 const SUCHE = Object.freeze({ methode: "POST", pfad: "/search" });
@@ -94,7 +94,7 @@ test("Mitschrift des Ersatz-Servers: die Frage nach einem unbekannten Weg wird a
 for (const [fall, kopf] of [["ohne Zugang", {}], ["mit falschem Zugang", { authorization: `Bearer ${ERSATZ_ZUGANG_FALSCH}` }]]) {
   test(`Mitschrift des Ersatz-Servers: ${fall} ist sie nicht lesbar`, ZEITGRENZE, async (t) => {
     const nachbau = await starteNachbau(t);
-    assert.equal((await frageMitschrift(nachbau, {}, kopf)).status, 401);
+    assert.equal((await frageMitschrift(nachbau, {}, { kopf })).status, 401);
   });
 }
 
@@ -121,6 +121,44 @@ test("Mitschrift des Ersatz-Servers: Ausschalten leert sie", ZEITGRENZE, async (
   assert.equal(await stelleMitschrift(nachbau, "aus"), 200, "die Mitschrift laesst sich ausschalten");
   assert.equal(await stelleMitschrift(nachbau, "an"), 200, "die Mitschrift laesst sich wieder einschalten");
   assert.deepEqual(await nachbau.anfragen(), []);
+});
+
+test("Mitschrift des Ersatz-Servers: wer auf zwei Anfragen an einen Weg wartet, bekommt erst nach der zweiten eine Antwort, und andere Wege zaehlen nicht mit", ZEITGRENZE, async (t) => {
+  const nachbau = await starteNachbau(t);
+  await sucheNach(nachbau, "erste");
+  const gewartet = nachbau.warteAufAnfragen(t, SUCHE, 2);
+  await sende(nachbau, "GET /v1/convai/conversations/conv_a");
+  await sucheNach(nachbau, "zweite");
+  assert.deepEqual((await gewartet).map(({ inhalt }) => inhalt), ['{"query":"erste"}', '{"query":"zweite"}']);
+});
+
+test("Mitschrift des Ersatz-Servers: sind genug Anfragen schon da, muss niemand warten", ZEITGRENZE, async (t) => {
+  const nachbau = await starteNachbau(t);
+  await sucheNach(nachbau, "erste");
+  await sucheNach(nachbau, "zweite");
+  assert.deepEqual((await nachbau.warteAufAnfragen(t, SUCHE, 2)).map(({ inhalt }) => inhalt), ['{"query":"erste"}', '{"query":"zweite"}']);
+});
+
+for (const mindestens of ["0", "-1", "1.5", "viele", ""]) {
+  test(`Mitschrift des Ersatz-Servers: auf ${JSON.stringify(mindestens)} Anfragen kann niemand warten, die Meldung nennt die Angabe`, ZEITGRENZE, async (t) => {
+    const nachbau = await starteNachbau(t);
+    const antwort = await frageMitschrift(nachbau, { ...SUCHE, mindestens });
+    const text = await antwort.text();
+    assert.equal(antwort.status, 400, `bekam: ${text}`);
+    assert.match(JSON.parse(text).fehler, /mindestens/);
+  });
+}
+
+test("Mitschrift des Ersatz-Servers: bricht der Wartende ab, bleibt keine offene Anfrage zurueck, und die naechste wird normal beantwortet", ZEITGRENZE, async (t) => {
+  const nachbau = await starteNachbau(t);
+  const ruhe = (await nachbau.status()).offeneAnfragen;
+  const abbruch = new AbortController();
+  const gewartet = assert.rejects(nachbau.warteAufAnfragen(abbruch, SUCHE), { name: "AbortError" }, "ohne passende Anfrage bekommt der Wartende keine Antwort");
+  await sende(nachbau, "GET /v1/convai/conversations/conv_a");
+  abbruch.abort();
+  await gewartet;
+  await offeneAnfragenBis(nachbau, ruhe);
+  assert.equal(await sucheNach(nachbau, "danach"), 200);
 });
 
 test("Ersatz-Server: zwei gleichzeitig laufende Tests sehen weder Bestellungen noch Anfragen des anderen", ZEITGRENZE, async (t) => {

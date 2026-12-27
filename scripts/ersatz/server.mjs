@@ -163,15 +163,20 @@ function erzeugeBehandlung(umgebung) {
     }
     const behandle = (roh, restMs) => dienst.behandle({ methode: anfrage.method, anfrage, antwort, pfad, abfrage, roh, restMs, nichtUmgesetzt: () => nichtUmgesetzt({ anfrage, antwort, pfad }) });
     const nachWartezeit = async (roh) => {
-      if (pfad.startsWith(HILFSVORSATZ)) return behandle(roh);
-      const bestellt = bestellungen.nimmNaechste(anfrage.method, pfad);
-      if (bestellt) return antworteRoh(antwort, bestellt.status, bestellt.inhalt);
       const wartezeitMs = verzoegerung.naechsteMs(dienst.name, anfrage.method, pfad);
       const scheitert = Math.random() * PROZENT < werte.fehlerquote;
       if (!scheitert && dienst.beginntSofort?.(pfad)) return behandle(roh, wartezeitMs);
       await wartePause(wartezeitMs);
       if (antwort.destroyed) return;
       return scheitert ? dienst.fehler(antwort, { methode: anfrage.method, pfad, roh }) : behandle(roh);
+    };
+    const beantworte = async (roh) => {
+      if (pfad.startsWith(HILFSVORSATZ)) return behandle(roh);
+      const bestellt = bestellungen.nimmNaechste(anfrage.method, pfad);
+      if (!bestellt) return nachWartezeit(roh);
+      if (!bestellt.ausbleibt) return antworteRoh(antwort, bestellt.status, bestellt.inhalt);
+      await bestellungen.halte(bestellt, antwort);
+      return antwort.destroyed ? undefined : beantworte(roh);
     };
     return liesKoerper(anfrage, {
       zuGross: () => {
@@ -182,7 +187,7 @@ function erzeugeBehandlung(umgebung) {
       },
       fertig: (roh) => {
         schreibeAuf(roh);
-        sicher(antwort, () => nachWartezeit(roh).catch((fehler) => sicherFehler(antwort, fehler)));
+        sicher(antwort, () => beantworte(roh).catch((fehler) => sicherFehler(antwort, fehler)));
       },
     });
   };
