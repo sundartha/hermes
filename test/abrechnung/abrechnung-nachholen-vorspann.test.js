@@ -330,7 +330,7 @@ test("7775-K1/K2/K7/K3: scheitert das Ende beim Auflegen am gesperrten Speicher,
     const auflegen = sende(callId, "call.hangup");
     await speicherBis(t, () => endeGescheitert(callId));
     await auflegen;
-    await umgebung.srv.abschlussAbwarten();
+    await umgebung.srv.hintergrund.abwarten();
     await serverUhrVorstellen();
     await serverUhrVorstellen();
     await weitereTakte(t, FEHLVERSUCHE_IM_TAKT);
@@ -384,7 +384,7 @@ test("8136-K2: scheitert das Ende eines nie abgehobenen Anrufs beim Auflegen am 
     const auflegen = sende(callId, "call.hangup");
     await speicherBis(t, () => endeGescheitert(callId));
     await auflegen;
-    await srv.abschlussAbwarten();
+    await srv.hintergrund.abwarten();
     assert.equal((await anrufIn(callId)).billedAt, null, "am gesperrten Speicher ist der Anruf noch nicht abgerechnet");
   });
 

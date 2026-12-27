@@ -581,7 +581,7 @@ Reproduzierbar mit
 |---|---|---|
 | Telnyx | Telefonie, SMS | `src/config.ts#rawConfig.telnyxApiBase` |
 | ElevenLabs | Sprach-Agent und Sprachausgabe; erhaelt je Anruf u.a. den Namen des Auftraggebers als Variable `owner_name` | `src/config.ts#ELEVENLABS_API_BASE` |
-| DeepSeek | Sprachmodell (je nach Anbieter-Schalter) | `src/elevenlabs/llm/adapters/deepseek.ts#DEEPSEEK_API_BASE`, Schalter `src/config.ts#rawConfig.llmProvider` |
+| Eingestellter Anbieter im OpenAI-Format (`LLM_BASE_URL`) | Sprachmodell (je nach Anbieter-Schalter) | `src/konfiguration/rohwerte-llm.ts#rohwerteLlm.llmBaseUrl`, Schalter `src/config.ts#rawConfig.llmProvider` |
 | Anthropic | Sprachmodell (je nach Anbieter-Schalter), ueber das SDK; serverseitige Suche der Vorab-Recherche (nur wenn eingeschaltet) | `src/elevenlabs/llm/adapters/anthropic.ts#createAnthropicProvider` |
 | Exa | Nachschlag waehrend ein- und ausgehender Anrufe (nur wenn eingeschaltet): vom Gespraechsmodell formulierte Suchanfragen aus dem laufenden Gespraech, auch aus Aussagen des Angerufenen | `src/config.ts#rawConfig.exaApiBase` |
 | Stripe | Zahlungen | `src/config.ts#rawConfig.stripeApiBase` |
@@ -872,7 +872,7 @@ src/db/migrations/0001_ausgang.sql#call_cost_evidence | CREATE TABLE IF NOT EXIS
 src/db/migrations/0001_ausgang.sql#calendar_event | CREATE TABLE IF NOT EXISTS calendar_event
 src/config.ts#rawConfig.telnyxApiBase | https://api.telnyx.com
 src/config.ts#ELEVENLABS_API_BASE | https://api.elevenlabs.io
-src/elevenlabs/llm/adapters/deepseek.ts#DEEPSEEK_API_BASE | https://api.deepseek.com
+src/konfiguration/rohwerte-llm.ts#rohwerteLlm.llmBaseUrl | llmBaseUrl: adresseEnv("LLM_BASE_URL"
 src/config.ts#rawConfig.llmProvider | llmProvider: enumEnv("LLM_PROVIDER"
 src/elevenlabs/llm/adapters/anthropic.ts#createAnthropicProvider | import Anthropic from "@anthropic-ai/sdk";
 src/config.ts#rawConfig.exaApiBase | https://api.exa.ai

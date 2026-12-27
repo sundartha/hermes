@@ -6,7 +6,7 @@ import path from "node:path";
 import { config, assertConfig, productionAuthHints, productionFootguns } from "../../src/config.ts";
 import { makeConfigOverrides, CONFIG_REQUIRED_OK, STRIPE_KONFIGURATION_OK } from "../helpers.js";
 import { mitPflichtwertenInDerUmgebung } from "../helpers/pflicht-umgebung.js";
-import { STRIPE_START_LIVE_SCHLUESSEL } from "./erfundene-geheimnisse.js";
+import { LLM_SCHLUESSEL_BEISPIEL, STRIPE_START_LIVE_SCHLUESSEL } from "./erfundene-geheimnisse.js";
 import { fehlerausgabeVon } from "./fehlerausgabe.js";
 import { pgSpeicherKonfiguration } from "./pg-start-umgebung.js";
 import { startpruefungMit } from "./startpruefung-mit.js";
@@ -323,7 +323,8 @@ const BASIS = {
   ...CONFIG_REQUIRED_OK,
   webDistDir: "",
   llmProvider: "anthropic",
-  deepseekApiKey: "",
+  llmBaseUrl: "",
+  llmApiKey: "",
   oauthIssuerUrl: "",
   ...AUF_POSTGRES,
   sessionSecret: "",
@@ -349,9 +350,14 @@ function lauf(ueberschreibung) {
 const PFLICHT_FAELLE = [
   ["anthropicApiKey", { anthropicApiKey: "" }, "fehlt/ungueltig: ANTHROPIC_API_KEY"],
   [
-    "deepseek primaer",
-    { llmProvider: "deepseek" },
-    "fehlt/ungueltig: DEEPSEEK_API_KEY (weil LLM_PROVIDER=deepseek)",
+    "openai-kompatibel ohne Adresse",
+    { llmProvider: "openai-kompatibel", llmApiKey: LLM_SCHLUESSEL_BEISPIEL },
+    "fehlt/ungueltig: LLM_BASE_URL (weil LLM_PROVIDER=openai-kompatibel)",
+  ],
+  [
+    "openai-kompatibel ohne Schluessel",
+    { llmProvider: "openai-kompatibel", llmBaseUrl: "https://anbieter.test/v1" },
+    "fehlt/ungueltig: LLM_API_KEY (weil LLM_PROVIDER=openai-kompatibel)",
   ],
   ["publicUrl leer", { publicUrl: "" }, "fehlt/ungueltig: PUBLIC_URL"],
   ["publicUrl Platzhalter", { publicUrl: "https://CHANGE-ME.test" }, "fehlt/ungueltig: PUBLIC_URL"],

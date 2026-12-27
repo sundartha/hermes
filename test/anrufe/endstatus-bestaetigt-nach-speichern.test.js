@@ -61,7 +61,7 @@ async function laufenderAnruf({ verbunden, abgehoben = isoVor(ABGEHOBEN_VOR_S) }
 }
 
 async function stand(callId) {
-  await umgebung.srv.abschlussAbwarten();
+  await umgebung.srv.hintergrund.abwarten();
   const { rows } = await umgebung.srv.sql(ENDE_SQL, [callId]);
   const { status, failure_reason: grund, ended_at: ende, buchungen, minuten } = rows[0];
   return { status, grund, ende: ende && new Date(ende).toISOString(), buchungen, minuten };

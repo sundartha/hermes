@@ -1,4 +1,5 @@
 import { type BeendeterAnruf, BRIDGE_STATE, bridgeStateOf } from "../begriffe/eingang.ts";
+import { imHintergrund } from "../utils/eingang.ts";
 import type { LeitungAuflegen } from "./leitung-auflegen.ts";
 
 interface CallRef {
@@ -55,10 +56,15 @@ export function erzeugeAbrechnungsverfolgung(): Abrechnungsverfolgung {
       const meldung: unknown = Reflect.get(Object(fehler), "message");
       console.error(`[terminateAndBillCall] Settlement fehlgeschlagen (call=${callId ?? "unbekannt"}):`, meldung);
     };
-    const abrechnung: Promise<void> = Promise.resolve(bill(beendet))
-      .then(() => undefined, meldeFehler)
-      .finally(() => offeneAbrechnungen.delete(abrechnung));
-    offeneAbrechnungen.add(abrechnung);
+    imHintergrund(
+      () => {
+        const lauf = (async () => bill(beendet))();
+        const abrechnung: Promise<void> = lauf.catch(meldeFehler).finally(() => offeneAbrechnungen.delete(abrechnung));
+        offeneAbrechnungen.add(abrechnung);
+        return lauf;
+      },
+      () => undefined,
+    );
   }
 
   async function terminateAndBillCall({

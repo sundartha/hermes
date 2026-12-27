@@ -3,9 +3,8 @@ import { test } from "node:test";
 
 import { config } from "../../src/config.ts";
 import { createLlmProvider } from "../../src/elevenlabs/llm/registry.ts";
-import { LLM_PROVIDER } from "../../src/begriffe/llm-provider.ts";
 import { makeConfigOverrides } from "../helpers.js";
-import { DEEPSEEK_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { OPENAI_KOMPATIBEL } from "../gemeinsam/openai-anbieter.js";
 
 const { withConfigOverrides } = makeConfigOverrides(config);
 
@@ -21,7 +20,7 @@ const answer = (usage) => ({
 async function mitDeepseek(response, pruefung) {
   const seen = [];
   await withConfigOverrides(
-    { llmProvider: LLM_PROVIDER.DEEPSEEK, deepseekApiKey: DEEPSEEK_SCHLUESSEL_BEISPIEL },
+    OPENAI_KOMPATIBEL,
     async () => {
       const provider = createLlmProvider({
         chatCompletionsFetch: (url, init) => {
@@ -89,7 +88,7 @@ test("deepseek-wachen: cachePrefix und system stehen nicht als eigene Felder im 
       system: "Du bist Hermes.",
       messages: [{ role: "user", content: "x" }],
     });
-    assert.deepEqual(Object.keys(seen[0]), ["model", "messages", "thinking"]);
+    assert.deepEqual(Object.keys(seen[0]), ["model", "messages"]);
     assert.deepEqual(seen[0].messages[0], { role: "system", content: "Du bist Hermes." });
   });
 });
@@ -98,7 +97,7 @@ test("deepseek-wachen: tools ohne Wert scheitert lokal, ohne dass eine Anfrage r
   await mitDeepseek(answer(undefined), async (provider, seen) => {
     await assert.rejects(provider.complete({ model: MODEL, tools: undefined, messages: [] }), {
       name: "TypeError",
-      message: "DeepSeek-Adapter: tools fehlt",
+      message: "OpenAI-kompatibler Anbieter: tools fehlt",
     });
     assert.equal(seen.length, 0);
   });
@@ -108,7 +107,7 @@ test("deepseek-wachen: messages ohne Wert scheitert lokal, ohne dass eine Anfrag
   await mitDeepseek(answer(undefined), async (provider, seen) => {
     await assert.rejects(provider.complete({ model: MODEL, messages: undefined }), {
       name: "TypeError",
-      message: "DeepSeek-Adapter: messages fehlt",
+      message: "OpenAI-kompatibler Anbieter: messages fehlt",
     });
     assert.equal(seen.length, 0);
   });

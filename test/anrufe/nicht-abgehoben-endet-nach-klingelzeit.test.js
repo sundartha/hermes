@@ -200,7 +200,7 @@ test("9011 H1 K6: ein spaetes call.hangup nach dem Ende aendert Status, Grund, E
 
   await meldeAufgelegt(OHNE_KENNUNG.id, "cc_9011_spaet_gemeldet");
   await meldeAufgelegt(KLINGELND.id, KLINGELND.callControlId);
-  await umgebung.srv.abschlussAbwarten();
+  await umgebung.srv.hintergrund.abwarten();
 
   assert.deepEqual(await anrufende(umgebung.srv, OHNE_KENNUNG.id), ohneKennung);
   assert.deepEqual(await anrufende(umgebung.srv, KLINGELND.id), klingelnd);

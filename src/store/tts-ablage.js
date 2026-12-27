@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 import { TTS_ABLAGE_DB_FRIST_MS, TTS_ABLAGE_TAKT_MS } from "../begriffe/eingang.ts";
-import { MS_PER_SECOND, sleep } from "../utils/eingang.ts";
+import { MS_PER_SECOND, imHintergrund, sleep } from "../utils/eingang.ts";
 
 const FRIST_SQL = `SELECT set_config('statement_timeout', $1, true), set_config('lock_timeout', $1, true)`;
 const RESERVIEREN_SQL = `INSERT INTO tts_ablage (token_hash, expires_at) VALUES ($1, now() + make_interval(secs => $2))`;
@@ -13,6 +13,7 @@ const ENTNEHMEN_SQL = `DELETE FROM tts_ablage WHERE token_hash = $1 AND expires_
 const LESEN_SQL = `SELECT bytes, content_type AS "contentType" FROM tts_ablage WHERE token_hash = $1 AND expires_at > now() AND bytes IS NOT NULL`;
 const NOCH_GUELTIG_SQL = `SELECT 1 FROM tts_ablage WHERE token_hash = $1 AND expires_at > now()`;
 
+const meldeNichtAbgelegt = (fehler) => console.error("[tts-ablage] Satz nicht abgelegt:", fehler.message);
 const hashVon = (token) => createHash("sha256").update(token).digest("hex");
 
 export function makePostgresTtsAblage(runner, { ttlMs }) {
@@ -51,7 +52,7 @@ export function makePostgresTtsAblage(runner, { ttlMs }) {
       if (fehler) throw fehler;
       return await fuellen(token, { bytes, contentType });
     } catch (fehler) {
-      console.error("[tts-ablage] Satz nicht abgelegt:", fehler.message);
+      meldeNichtAbgelegt(fehler);
       await verwerfen(token);
       return false;
     }
@@ -63,7 +64,9 @@ export function makePostgresTtsAblage(runner, { ttlMs }) {
       (fehler) => ({ fehler }),
     );
     await inTransaktion((client) => client.query(RESERVIEREN_SQL, [hashVon(token), eigeneTtlMs / MS_PER_SECOND]));
-    return { fertig: fuellenOderVerwerfen(token, audio.contentType, synthese) };
+    const fertig = fuellenOderVerwerfen(token, audio.contentType, synthese);
+    imHintergrund(() => fertig, meldeNichtAbgelegt);
+    return { fertig };
   }
 
   async function entnehmenOderPruefen(token, abrufSql) {
