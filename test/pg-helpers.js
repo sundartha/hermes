@@ -11,7 +11,7 @@ import { macheSpeicherSperre } from "../src/store/pg.js";
 import { applySchema, schemaDdl } from "../src/db/migrate.js";
 import { migrate } from "../src/db/migrate.js";
 import { warteAuf } from "./gemeinsam/instanz-ausgabe.js";
-import { frageKind, uhrDesKindes } from "./gemeinsam/kind-fragen.js";
+import { frageKind, hintergrundDesKindes, uhrDesKindes } from "./gemeinsam/kind-fragen.js";
 import { ausgabeSammeln, kindBeenden, portAusStartzeile, startAbwarten } from "./gemeinsam/serverstart.js";
 import { aufraeumenVormerken, neuePglite, vorlage } from "./pglite-helfer.js";
 
@@ -348,6 +348,7 @@ function laufendesKind({ child, port, startabfragen, vorbereitet, ausgabe, ereig
     sql: (text, werte) => frageKind(child, { art: "sql", text, werte }),
     sqlAlsHermes: (mandant, text, werte) => frageKind(child, { art: "sqlAlsHermes", mandant, text, werte }),
     uhr: uhrDesKindes(child),
+    hintergrund: hintergrundDesKindes(child),
     anfragen: Object.freeze({
       zaehlen: (muster, wert) => frageKind(child, { art: "anfragenZaehlen", kennung: randomUUID(), muster: muster.source, wert }),
       gezaehlt: (kennung) => frageKind(child, { art: "anfragenGezaehlt", kennung }),

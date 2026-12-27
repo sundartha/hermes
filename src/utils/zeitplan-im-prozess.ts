@@ -1,4 +1,4 @@
-import { stelleTakt } from "./zeitquelle.ts";
+import { imHintergrund, stelleLauftakt } from "./hintergrundarbeit.ts";
 
 export type Lauf = () => unknown;
 
@@ -29,13 +29,12 @@ export async function fuehreLaufAus({ lauf, beiFehler }: LaufMitMeldung): Promis
 }
 
 export const zeitplanImProzess: Zeitplaner = {
-  plane(_name, intervallMs, lauf) {
+  plane(name, intervallMs, lauf) {
     const { lauf: arbeit, beiFehler } = normalisiereLauf(lauf);
-    stelleTakt(() => {
-      void new Promise((fertig) => {
-        fertig(arbeit());
-      }).catch(beiFehler);
-    }, intervallMs).unref();
+    const starte = () => {
+      imHintergrund(arbeit, beiFehler);
+    };
+    stelleLauftakt(name, starte, intervallMs).unref();
     return Promise.resolve();
   },
 };

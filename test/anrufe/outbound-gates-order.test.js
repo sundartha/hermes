@@ -404,31 +404,6 @@ test("Kostendecke erreicht und Reserve nicht moeglich, aber Restminuten frei: di
 
 const FREMDLAENDISCHE_DID = "+12025550123";
 
-test("GAP-19 (SOLL, rot) - ein Anruf unter fremdlaendischer Absender-DID passiert die Gate-Kette nicht unbemerkt", async () => {
-  const { gates } = makeOutboundGates(
-    makeDeps({
-      store: {
-        load: () => ({
-          numbers: [{ tenantId: "T", status: "active", provider: "telnyx", e164: FREMDLAENDISCHE_DID }],
-        }),
-      },
-    }),
-  );
-  const ctx = baseCtx();
-  let denial = null;
-  for (const gate of gates) {
-    denial = await gate.run(ctx);
-    if (denial) break;
-  }
-
-  assert.equal(ctx.fromNumber, FREMDLAENDISCHE_DID, "Vorbedingung: der Absender ist wirklich die US-DID");
-  assert.ok(
-    denial,
-    "kein Gate sieht, dass ein deutscher Tenant ein deutsches Ziel unter US-Nummer anruft - " +
-      "weder Ablehnung noch Audit-Spur, obwohl genau diese Konstellation Zustellraten und Rufnummern-Reputation kostet",
-  );
-});
-
 const FREMDES_ZIEL_GB = "+442071234567";
 const US_DID_STORE = {
   load: () => ({

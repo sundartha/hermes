@@ -5,8 +5,9 @@ import {
   normalisiereLauf,
   type Lauf,
   type LaufMitMeldung,
+  imHintergrund,
   jetztMs,
-  stelleTakt,
+  stelleLauftakt,
 } from "../../../../utils/eingang.ts";
 
 interface Job {
@@ -105,16 +106,14 @@ export function makeMemoryQueue(): MemoryQueue {
     const { lauf, beiFehler } = normalisiereLauf(laufOderMeldung);
     const eintrag: Zeitplan = { intervallMs, seitMs: jetztMs(), zuletztMs: null };
     geplant.set(name, eintrag);
-    stelleTakt(() => {
-      Promise.resolve(lauf()).then(
-        () => {
-          eintrag.zuletztMs = jetztMs();
-        },
-        (fehler: unknown) => {
-          beiFehler(fehler);
-        },
-      );
-    }, intervallMs).unref();
+    const starte = () => {
+      const begonnen = lauf();
+      imHintergrund(async () => {
+        await begonnen;
+        eintrag.zuletztMs = jetztMs();
+      }, beiFehler);
+    };
+    stelleLauftakt(name, starte, intervallMs).unref();
     return Promise.resolve();
   }
 

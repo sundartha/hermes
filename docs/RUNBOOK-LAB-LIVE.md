@@ -123,10 +123,8 @@ ansieht; GitHub fragt ihn ueber `.github/CODEOWNERS` als Pruefer an. Der Deploy 
 Produktion); es gibt keinen Sonderweg und keine neue Umgebungsvariable an Hermes.
 Keine Pruefung wird dafuer gelockert.
 
-**Regeln je Art.** Die Art eines Update-PRs bestimmt
-`updateArtBestimmen` in `tools/mutation-laeufe.mjs`. Bei mehreren Paketen in
-einem PR gewinnt die hoechste Art; ein Sammel-PR mit einem Major gilt als
-`major`.
+**Regeln je Art.** Die Art eines Update-PRs folgt aus dem hoechsten
+Versionssprung im PR; ein Sammel-PR mit einem Major gilt als `major`.
 
 | Art | Wartezeit (Quelle) | Urteil und Merge |
 |---|---|---|
