@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import anfrageMitFrist from "./anfrage-mit-frist.mjs";
 import { test } from "node:test";
-import { errorHandler } from "../../src/middleware.ts";
+import { errorHandler } from "../../src/utils/middleware.ts";
 import { fehlerausgabeVon } from "./fehlerausgabe.js";
 import { seedState, seedCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";

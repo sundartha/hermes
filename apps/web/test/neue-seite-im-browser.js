@@ -6,7 +6,7 @@ import { text as readText } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
 import { findChrome } from "../../../test/gemeinsam/widget-im-rahmen.js";
 import { launch } from "../../../test/gemeinsam/widget-ladezeit-messen.mjs";
-import { securityHeaders } from "../../../src/middleware.ts";
+import { securityHeaders } from "../../../src/utils/middleware.ts";
 
 const RENDER_YAML = fileURLToPath(new URL("../../../render.yaml", import.meta.url));
 const DEADLINE_MS = 15_000;
