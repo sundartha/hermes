@@ -1,8 +1,9 @@
 /* Ablauf: Schrift, Schnur und Auftritt der Bilder, dazu das Hochformat (components/startseite/ablauf).
    Das Querformat steht in desktop/ablauf.css. */
 .ab-hoch {
+  --form: 600 / 622;
   position: relative;
-  aspect-ratio: 360 / 622;
+  aspect-ratio: var(--form);
   container-type: inline-size;
 }
 
@@ -38,24 +39,24 @@
 }
 
 .ab-hoch .ab-caesar {
-  left: -8.3%;
-  top: 0%;
-  width: 53%;
-  height: 37.6%;
-  filter: drop-shadow(1.4cqw 1.4cqw 0 rgba(0, 0, 0, 0.3));
+  left: -3.4%;
+  top: -2.7%;
+  width: 34.4%;
+  height: 40.7%;
+  filter: drop-shadow(1cqw 1cqw 0 rgba(0, 0, 0, 0.3));
 }
 
 .ab-hoch .ab-marcus {
-  left: 60.5%;
-  top: 62.64%;
-  width: 37.8%;
-  height: 26.8%;
+  left: 70.3%;
+  top: 55.3%;
+  width: 27.6%;
+  height: 32.6%;
 }
 
 .ab-hoch .ab-fluegel {
-  left: 19%;
-  top: 49.8%;
-  width: 9%;
+  left: 22.6%;
+  top: 44%;
+  width: 5.7%;
 }
 
 .ab-c-kopf {
@@ -96,15 +97,15 @@
 }
 
 .ab-hoch .ab-zeilen text {
-  font-size: 21px;
+  font-size: 22px;
 }
 
-.ab-hoch :is(.ab-c-kopf, .ab-c-du, .ab-c-ki) {
-  font-size: 16px;
+.ab-hoch :is(.ab-c-du, .ab-c-ki) {
+  font-size: 19.5px;
 }
 
 .ab-hoch .ab-b-text {
-  font-size: 20px;
+  font-size: 23px;
 }
 
 .ab-schnur {
@@ -132,15 +133,6 @@
   opacity: 0;
   pointer-events: none;
   offset-rotate: 0deg;
-}
-
-/* Der Weg führt links an der Bildunterschrift vorbei */
-.ab-hin {
-  offset-path: path("M130 180C70 188 42 220 38 270C32 350 14 420 20 499");
-}
-
-.ab-her {
-  offset-path: path("M203 505C185 545 142 520 142 430C142 340 140 300 100 285C60 272 36 262 40 236C44 200 80 190 130 180");
 }
 
 /* .wartet und .da setzt scripts/startseite/einmal-sichtbar.js. Ein einziger Auftritt: Auftrag, der Zettel wandert zu

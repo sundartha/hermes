@@ -58,12 +58,13 @@
 
 @media (max-width: 480px) {
   .auswahl {
-    gap: calc(0.5 * var(--e));
+    gap: min(calc(0.5 * var(--e)), 1.4vw);
   }
 
+  /* Die drei Zettel bleiben in einer Zeile, auch wenn ein Browser die Schrift etwas breiter zeichnet. */
   .auswahl button {
-    padding: 0 calc(0.5625 * var(--e));
-    font-size: calc(0.8125 * var(--e));
+    padding: 0 min(calc(0.5625 * var(--e)), 1.6vw);
+    font-size: min(calc(0.8125 * var(--e)), 3.2vw);
   }
 }
 

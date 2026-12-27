@@ -10,6 +10,13 @@ export function clampAtWordBoundary(text: string, maxChars: number): string {
   return lastSpace > 0 ? cut.slice(0, lastSpace) : cut;
 }
 
+export function csvEnv(raw: string | undefined): string[] {
+  return (raw ?? "")
+    .split(",")
+    .map((eintrag) => eintrag.trim())
+    .filter(Boolean);
+}
+
 export const VERBATIM_QUOTE_MIN_WORDS = 6;
 
 const QUOTE_CHAR_CLASS = "\"'„“”«»‚‘’";

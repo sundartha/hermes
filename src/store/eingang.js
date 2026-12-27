@@ -375,6 +375,7 @@ export const {
   setPrivateNumber,
   handyFensterOeffnen,
   handyAnruferMerken,
+  handyBestaetigen,
   tenantPrivateNumber,
   setTenantGeo,
   tenantTimezone,

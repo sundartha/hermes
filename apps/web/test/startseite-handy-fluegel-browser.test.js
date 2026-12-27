@@ -4,6 +4,7 @@ import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { flyingWing } from "./fluegel-im-browser.js";
 import { assistantName, fixedWingsInSight, isOnLogo, letteringOf, lettersUnderWing, logoWing, middleOf, sitsBesideName, WING_FUNCTIONS } from "./fluegelflug-im-browser.js";
+import { assertWingSitsAt } from "./fluegelweg-im-browser.js";
 import { assertClean, clickByText, findChrome, NO_ANSWER, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { ASSISTANT_OF_LOGO, CALLER_FUNCTIONS } from "./startbildschirm-im-browser.js";
 import { HALF, inPage, isCovered, scrollToSection, wingFloatsBesideHermes } from "./startseite-im-browser.js";
@@ -223,11 +224,11 @@ function flyingAlongTests(onPhone) {
       await untilWingStandsBesideHermes(tab, "Zurück im Schutz");
     }));
 
-  test("Ein Link auf /#preise zeigt nie einen Flügel über den Tarifen; scrollt man von dort zum Schutz, steht er frei neben Hermes", () =>
+  test("Ein Link auf /#preise zeigt den Flügel auf der Karte Pro, ohne Text zu verdecken; scrollt man von dort zum Schutz, steht er frei neben Hermes", () =>
     onPhone({ path: `${HOME}#preise` }, async (tab) => {
       await tab.until("Die Zeit zum Abheben ist verstrichen", `performance.now() > ${LONGER_THAN_TAKEOFF_MS}`);
       assert.ok(await tab.evaluate(`document.getElementById("preise").contains(document.elementFromPoint(innerWidth / ${HALF}, innerHeight / ${HALF}))`), "Der Link führt nicht zu den Tarifen");
-      assert.deepEqual((await tab.evaluate("window.flight")).route, [], "Über den Tarifen war ein Flügel zu sehen");
+      await assertWingSitsAt(tab, ["preise"], "Nach dem Sprung");
       await scrollToSection(tab, "schutz");
       await untilWingStandsBesideHermes(tab, "Von den Tarifen zurückgescrollt,");
     }));

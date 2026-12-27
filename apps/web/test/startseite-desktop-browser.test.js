@@ -20,7 +20,8 @@ const LARGE_SCREEN = Object.freeze({ width: 1920, height: 1080 });
 const PHONE = Object.freeze({ width: 390, height: 844 });
 const CAMERA_CUTOUT_PX = 47;
 const PHONE_SIDEWAYS = Object.freeze({ width: 844, height: 390, cutout: CAMERA_CUTOUT_PX });
-const SIZES = [{ width: 320, height: 568 }, { width: 390, height: 664 }, { width: 430, height: 932 }, { width: 768, height: 1024 }, { width: 1024, height: 768 }, LAPTOP, LOW_LAPTOP, LARGE_SCREEN];
+const PHONES = [{ width: 320, height: 568 }, { width: 390, height: 664 }, { width: 430, height: 932 }];
+const SIZES = [{ width: 768, height: 1024 }, { width: 1024, height: 768 }, LAPTOP, LOW_LAPTOP, LARGE_SCREEN];
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
@@ -182,6 +183,17 @@ function frameTests(inTab) {
         assert.ok(seen.description.includes(PAGE_HEAD[lang].price), `Beschreibung nennt nicht „${PAGE_HEAD[lang].price}“, sondern: ${seen.description}`);
       }
     }));
+
+  test("zieht man das Fenster von 1280 auf 390 px und zurück, steht immer genau eine Fassung der Tarife da", () =>
+    inTab(LAPTOP, async (tab) => {
+      const buttons = async () => (await look(tab)).cards.map(({ button }) => button).filter((button) => button.startsWith("Choose"));
+      await openHome(tab);
+      assert.deepEqual(await buttons(), ["Choose Starter", "Choose Pro"]);
+      await tab.resize(PHONE);
+      assert.deepEqual(await buttons(), ["Choose Pro"]);
+      await tab.resize(LAPTOP);
+      assert.deepEqual(await buttons(), ["Choose Starter", "Choose Pro"]);
+    }));
 }
 
 describe("Startseite im Browser", { skip: SKIP }, () => {
@@ -230,6 +242,18 @@ describe("Startseite im Browser", { skip: SKIP }, () => {
       }));
   }
 
+  for (const size of PHONES) {
+    test(`${size.width}×${size.height}: alle Texte sind auch am Handy auf Englisch und Deutsch vollständig lesbar`, () =>
+      inTab(size, async (tab) => {
+        await openHome(tab);
+        for (const lang of ["en", "de"]) {
+          const seen = await lookIn(tab, lang);
+          assertReadable(seen, `${size.width}×${size.height}, ${lang}`);
+          assertOnlyLanguage(seen, lang, SAME_IN_BOTH_LANGUAGES);
+        }
+      }));
+  }
+
   test("Handy im Querformat (844×390): kein Text liegt unter der Kamera-Aussparung, auf Englisch und Deutsch", () =>
     inTab(PHONE_SIDEWAYS, async (tab) => {
       await openHome(tab);
@@ -272,16 +296,6 @@ describe("Startseite im Browser", { skip: SKIP }, () => {
       assert.deepEqual(controlsReached.map((entry) => entry.name), expected.map((entry) => entry.name), "Mit Tab sind nicht alle Bedienelemente der Reihe nach erreichbar");
       const unmarked = expected.filter((entry, index) => entry.look === controlsReached[index].look).map((entry) => entry.name);
       assert.deepEqual(unmarked, [], "Diese Bedienelemente zeigen den Fokus nicht");
-    }));
-
-  test("zieht man das Fenster von 1280 auf 390 px, stehen dieselben Tarife weiter da, vollständig lesbar", () =>
-    inTab(LAPTOP, async (tab) => {
-      await openHome(tab);
-      assertPlans(await look(tab), "en");
-      await tab.resize(PHONE);
-      const seen = await look(tab);
-      assertPlans(seen, "en");
-      assertReadable(seen, "Auf 390 px gezogen");
     }));
 
   edgeClickTests(inTab);

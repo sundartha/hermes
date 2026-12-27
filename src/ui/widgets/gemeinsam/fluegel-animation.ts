@@ -84,6 +84,7 @@ declare function cancelAnimationFrame(nummer: number): void;
 export interface FluegelOptionen {
   size?: number;
   status?: string;
+  still?: boolean;
   fpsCap?: number;
   grid?: { x: number; y: number };
   preset?: string;
@@ -94,6 +95,7 @@ export interface FluegelOptionen {
 
 export interface FluegelGriff {
   setStatus(status: string): void;
+  haltStill(still: boolean): void;
   destroy(): void;
 }
 
@@ -225,6 +227,7 @@ class Fluegel implements FluegelGriff {
   private raf = 0;
   private running = false;
   private stopped = false;
+  private still: boolean;
   private last = 0;
   private acc = 0;
   private onScreen = true;
@@ -238,6 +241,7 @@ class Fluegel implements FluegelGriff {
     this.host = host;
     this.opts = opts;
     this.bewegung = opts.status ?? DEFAULT_STATUS;
+    this.still = opts.still ?? false;
     this.preset = opts.preset ?? DEFAULT_PRESET;
     this.frameBudgetSec = FRAME_BUDGET_TOLERANCE / (opts.fpsCap ?? FPS_CAP_DEFAULT);
     this.reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -263,6 +267,11 @@ class Fluegel implements FluegelGriff {
     if (this.dctx && changed) this.wendeStatusAn();
   }
 
+  haltStill(still: boolean): void {
+    this.still = still;
+    this.syncRun();
+  }
+
   destroy(): void {
     this.trenne?.();
     this.stopLoop();
@@ -276,6 +285,7 @@ class Fluegel implements FluegelGriff {
     const grid = spalten && zeilen ? { spalten, zeilen } : defaultGrid(this.buehne.size);
     this.dctx = buildDeformContext(img, grid, this.host.ownerDocument);
     this.wendeStatusAn();
+    if (this.still) this.zeigeBild();
   }
 
   private zeigeBild(): void {
@@ -328,7 +338,7 @@ class Fluegel implements FluegelGriff {
 
   private syncRun(): void {
     if (!this.dctx || this.reduce || this.stopped) return;
-    if (this.onScreen && this.pageVisible) this.startLoop();
+    if (this.onScreen && this.pageVisible && !this.still) this.startLoop();
     else this.stopLoop();
   }
 
@@ -355,6 +365,9 @@ export function mount(host: Wirt, opts: FluegelOptionen = {}): FluegelGriff {
   return {
     setStatus: (status) => {
       fluegel.setStatus(status);
+    },
+    haltStill: (still) => {
+      fluegel.haltStill(still);
     },
     destroy: () => {
       fluegel.destroy();

@@ -28,7 +28,7 @@ export const werkzeugAntwort = (name, argumente) => ({
   },
 });
 
-const fehlerAntwort = (message) => ({ error: { message, type: "invalid_request_error", param: null, code: null } });
+export const fehlerAntwort = (message) => ({ error: { message, type: "invalid_request_error", param: null, code: null } });
 
 const erfolg = (anfrage, auswahl, verbrauch) => ({
   id: "chatcmpl-1",
@@ -39,21 +39,22 @@ const erfolg = (anfrage, auswahl, verbrauch) => ({
   usage: verbrauch,
 });
 
-export async function starteOpenaiAnbieter(antworte, { verbrauch = VERBRAUCH } = {}) {
+export async function starteOpenaiAnbieter(antworte, { verbrauch = VERBRAUCH, alsKoerper = JSON.stringify } = {}) {
   const anbieter = await starteAnbieterServer(({ req, body, res, vermerke }) => {
     const sende = (status, antwort) => {
       res.writeHead(status, { "content-type": "application/json" });
-      res.end(JSON.stringify(antwort));
+      res.end(antwort);
     };
+    const lehneAb = (status, meldung) => sende(status, JSON.stringify(fehlerAntwort(meldung)));
     const { authorization = "" } = req.headers;
     const weg = `${req.method} ${req.url}`;
-    if (weg !== `POST ${CHAT_PFAD}`) return sende(HTTP_NICHT_GEFUNDEN, fehlerAntwort(`Unknown request URL: ${weg}`));
-    if (authorization !== `Bearer ${LLM_SCHLUESSEL_BEISPIEL}`) {
-      return sende(HTTP_NICHT_ANGEMELDET, fehlerAntwort(`Incorrect API key provided: ${authorization.replace("Bearer ", "")}`));
-    }
+    if (weg !== `POST ${CHAT_PFAD}`) return lehneAb(HTTP_NICHT_GEFUNDEN, `Unknown request URL: ${weg}`);
     const anfrage = JSON.parse(body);
     vermerke({ weg, authorization, anfrage });
-    return sende(HTTP_OK, erfolg(anfrage, antworte(anfrage), verbrauch));
+    if (authorization !== `Bearer ${LLM_SCHLUESSEL_BEISPIEL}`) {
+      return lehneAb(HTTP_NICHT_ANGEMELDET, `Incorrect API key provided: ${authorization.replace("Bearer ", "")}`);
+    }
+    return sende(HTTP_OK, alsKoerper(erfolg(anfrage, antworte(anfrage), verbrauch)));
   });
   return {
     ...anbieter,

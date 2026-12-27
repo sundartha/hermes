@@ -14,9 +14,17 @@ function nebenDemNamen(name, anrufer) {
   return [box.right + quer * schrift, box.top + hoch * schrift];
 }
 
-function platzNebenHermes(buehne) {
-  const platz = matchMedia(HOCHKANT_WIE_IN_SCHUTZ_CSS).matches ? MASS.hermes.hoch : MASS.hermes.quer;
-  const box = buehne.getBoundingClientRect();
+const abschnittVon = (fassung, stellen) => fassung.querySelector(stellen.map(({ an }) => an).join(", ")).closest("section");
+
+function sichtbareStelle(fassung, stellen) {
+  const vorhanden = stellen.map((stelle) => ({ ...stelle, element: fassung.querySelector(stelle.an) })).filter(({ element }) => element);
+  return vorhanden.find(({ element }) => element.getClientRects().length > 0) ?? vorhanden[0];
+}
+
+function platzAn(fassung, stellen) {
+  const { element, quer, hoch } = sichtbareStelle(fassung, stellen);
+  const platz = matchMedia(HOCHKANT_WIE_IN_SCHUTZ_CSS).matches ? hoch : quer;
+  const box = element.getBoundingClientRect();
   return { links: box.left + box.width * platz.quer, oben: box.top + box.height * platz.hoch, breite: box.width * platz.breite, dreh: platz.dreh, luft: platz.luft };
 }
 
@@ -31,10 +39,17 @@ function neuesGleiten() {
   };
 }
 
+function anteilImFenster(abschnitt) {
+  const { top } = abschnitt.getBoundingClientRect();
+  const nochZuScrollen = document.documentElement.scrollHeight - innerHeight - scrollY;
+  const amSeitenende = Math.max(0, top - nochZuScrollen);
+  return klemme((innerHeight - top) / Math.max(1, innerHeight - amSeitenende));
+}
+
 function neuerWechsel(abschnitt) {
   const gleite = neuesGleiten();
   return (dt) => {
-    const weg = gleite(klemme(1 - abschnitt.getBoundingClientRect().top / innerHeight), dt);
+    const weg = gleite(anteilImFenster(abschnitt), dt);
     return { angekommen: weg > HALB, draussen: 1 - Math.abs(weg - HALB) / HALB };
   };
 }
@@ -53,18 +68,20 @@ function vomRand(lage, draussen) {
 
 export function neueBahn(fassung, { logo, hoeheJeBreite, beimAbheben, signal }) {
   const namensplatz = neuerNamensplatz(fassung, { mass: MASS.name, zielBei: nebenDemNamen });
-  const buehne = fassung.querySelector(".sw-buehne");
   const zurGeschichte = neuerWechsel(fassung.querySelector("[data-geschichte]"));
-  const zumSchutz = neuerWechsel(buehne.closest("section"));
+  const wechsel = MASS.stationen.map((stellen) => neuerWechsel(abschnittVon(fassung, stellen)));
   const auftakt = neuerAuftakt(logo, { mass: MASS.auftakt, beimAbheben });
   const huepfe = neuerSprung(fassung, { mass: MASS.wechsel, signal });
 
   return (jetzt, dt, fuehrung) => {
-    const [geschichte, schutz] = [zurGeschichte(dt), zumSchutz(dt)];
+    const geschichte = zurGeschichte(dt);
+    const stationen = wechsel.map((lies) => lies(dt));
+    const letzte = stationen.findLastIndex(({ angekommen }) => angekommen);
+    const zurNaechsten = stationen[letzte + 1]?.draussen ?? 0;
     const amNamen = huepfe({ ...namensplatz(jetzt), luft: 0 }, jetzt);
     if (!auftakt.istVorbei()) return halteUnterAnmelden(auftakt.fliege(amNamen, jetzt, dt), hoeheJeBreite);
-    if (schutz.angekommen) return vomRand(platzNebenHermes(buehne), schutz.draussen);
-    if (geschichte.angekommen && fuehrung) return vomRand(platzInDerGeschichte(fuehrung), Math.max(geschichte.draussen, schutz.draussen));
+    if (letzte >= 0) return vomRand(platzAn(fassung, MASS.stationen[letzte]), Math.max(stationen[letzte].draussen, zurNaechsten));
+    if (geschichte.angekommen && fuehrung) return vomRand(platzInDerGeschichte(fuehrung), Math.max(geschichte.draussen, zurNaechsten));
     return halteUnterAnmelden(amNamen, hoeheJeBreite);
   };
 }

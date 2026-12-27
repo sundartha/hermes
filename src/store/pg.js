@@ -764,6 +764,7 @@ function mandantEinstellungenMethoden(kontext) {
     setPrivateNumber: (tenantId, raw) => kunde.privateNummerSetzen(tenantId, raw),
     handyFensterOeffnen: (tenantId) => kunde.handyFensterOeffnen(tenantId),
     handyAnruferMerken: (tenantId, anrufer) => kunde.handyAnruferMerken(tenantId, anrufer),
+    handyBestaetigen: (tenantId, nummer) => kunde.handyBestaetigen(tenantId, nummer),
     tenantPrivateNumber: async (tenantId) => (await kunde.lesenOderRueckfall(tenantId)).privateNumber ?? null,
 
     setTenantGeo: (tenantId, patch) => kunde.stammdatenSetzen(tenantId, { country: patch.country, timezone: patch.timezone }),

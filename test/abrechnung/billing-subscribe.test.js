@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   priceIdForPlan,
   hasActiveSubscription,
+  tarifZuPreis,
 } from "../../src/billing/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { config as realConfig } from "../../src/config.ts";
@@ -24,6 +25,26 @@ test("priceIdForPlan: bekannte Slugs -> Price, unbekannt/unkonfiguriert -> null"
   assert.equal(priceIdForPlan("business", CONFIG), "price_business");
   assert.equal(priceIdForPlan("enterprise", CONFIG), null, "unbekannter Slug -> null");
   assert.equal(priceIdForPlan("starter", withConfigNamespaces({})), null, "fehlende Price-Id -> null");
+});
+
+const VERKAUFSPREIS = [
+  { fall: "eine Kennung", einstellung: "neu", verkauft: "neu" },
+  { fall: "zwei Kennungen", einstellung: "neu,alt", verkauft: "neu" },
+  { fall: "Leerzeichen um die Kennungen", einstellung: " neu , alt ", verkauft: "neu" },
+  { fall: "leerer Eintrag am Anfang", einstellung: ",alt", verkauft: "alt" },
+  { fall: "leer", einstellung: "", verkauft: null },
+  { fall: "nur ein Komma", einstellung: ",", verkauft: null },
+];
+
+for (const { fall, einstellung, verkauft } of VERKAUFSPREIS) {
+  test(`Preise für Pro sind "${einstellung}" (${fall}): verkauft wird ${verkauft ?? "nichts"}`, () => {
+    assert.equal(priceIdForPlan("business", withConfigNamespaces({ stripeBusinessPriceId: einstellung })), verkauft);
+  });
+}
+
+test("Pro hat zwei Preise, Starter einen: jeder der drei Preise wird als sein Tarif erkannt", () => {
+  const tarife = tarifZuPreis(withConfigNamespaces({ stripeStarterPriceId: "s", stripeBusinessPriceId: "neu, alt" }));
+  assert.deepEqual(tarife, new Map([["s", "starter"], ["neu", "business"], ["alt", "business"]]));
 });
 
 test("priceIdForPlan: liest config.billing[key] vom ECHTEN config-Singleton (kein Bracket-Blindflug)", () => {

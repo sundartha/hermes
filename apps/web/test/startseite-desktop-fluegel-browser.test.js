@@ -4,6 +4,7 @@ import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { flyingWing } from "./fluegel-im-browser.js";
 import { fixedWingsInSight, isOnLogo, lettersUnderWing, logoWing, sitsBesideName, WING_FUNCTIONS } from "./fluegelflug-im-browser.js";
+import { assertOnlyFixedWings, assertWingFollowsDownAndUp, assertWingFollowsNewHeading } from "./fluegelweg-im-browser.js";
 import { assertClean, clickByText, findChrome, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { ASSISTANT_OF_LOGO } from "./startbildschirm-im-browser.js";
 import { DESKTOP_VERSION, HALF, inPage, wingFloatsBesideHermes } from "./startseite-im-browser.js";
@@ -16,6 +17,7 @@ const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
 const LAPTOP = Object.freeze({ width: 1280, height: 800 });
+const HALF_WINDOW = Object.freeze({ width: 740, height: 990 });
 const PHONE = Object.freeze({ width: 390, height: 844 });
 const LONGER_THAN_TAKEOFF_MS = 4000;
 const HOME_LINK = "Hermes by Sundartha, to the homepage";
@@ -138,6 +140,23 @@ function storyTests(inTab) {
     }));
 }
 
+function wayTests(inTab) {
+  for (const size of [LAPTOP, HALF_WINDOW, PHONE]) {
+    test(`${size.width}×${size.height}: Vom Ablauf bis zum Schluss und zurück sitzt genau ein Flügel an seinem Platz, auf der Karte Pro, neben den Fragen und groß im Schluss, und verdeckt keinen Text`, () =>
+      inTab({}, async (tab) => {
+        await tab.resize(size);
+        await untilWingSitsOn(tab, NAME, "Nach dem Abheben");
+        await assertWingFollowsDownAndUp(tab);
+      }));
+  }
+
+  test("Nach „DE“ und „EN“ sitzt der Flügel neben der neuen Überschrift der Fragen", () =>
+    inTab({}, async (tab) => {
+      await untilWingSitsOn(tab, NAME, "Nach dem Abheben");
+      await assertWingFollowsNewHeading(tab);
+    }));
+}
+
 function fixedWingTests(inTab) {
   test("Zieht man das Fenster von 1280 auf 390 px und zurück, fliegt der Flügel weiter: oben sitzt er neben dem Namen, beim Schutz steht genau einer frei neben Hermes", () =>
     inTab({}, async (tab) => {
@@ -151,7 +170,7 @@ function fixedWingTests(inTab) {
       }
     }));
 
-  test("Mit „weniger Bewegung“ fliegt kein Flügel: im Logo und neben Hermes bleiben die festen", () =>
+  test("Mit „weniger Bewegung“ fliegt kein Flügel: im Logo, bei Hermes und im Schluss bleiben die festen", () =>
     inTab({}, async (tab) => {
       await untilWingSitsOn(tab, NAME, "Ohne die Einstellung");
       await tab.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
@@ -160,6 +179,7 @@ function fixedWingTests(inTab) {
       assert.deepEqual((await tab.evaluate("window.flight")).route, [], "Trotz „weniger Bewegung“ fliegt der Flügel");
       assert.ok(await ask(tab, "isShown(logoWing())"), "Dem Logo fehlt sein Flügel");
       await untilFixedWingBesideHermes(tab, "Mit „weniger Bewegung“");
+      await assertOnlyFixedWings(tab);
     }));
 }
 
@@ -195,5 +215,6 @@ describe("Startseite am Desktop: der Flügel", { skip: SKIP, concurrency: 3 }, (
 
   flightTests(inTab);
   storyTests(inTab);
+  wayTests(inTab);
   fixedWingTests(inTab);
 });
