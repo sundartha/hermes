@@ -4,13 +4,12 @@ export { APP_PATH };
 
 export const LEGACY_PORTAL_PATH = "/tenant.html";
 
-const NUMMER_PFAD = `${APP_PATH}/nummer`;
 const BEZAHL_PFAD = `${APP_PATH}/bezahlen`;
 
 export const CHECKOUT_RETURN = Object.freeze({
-  SUB_OK: `${NUMMER_PFAD}?sub=ok`,
+  SUB_OK: `${APP_PATH}?sub=ok`,
   SUB_FAILED: `${BEZAHL_PFAD}?sub=failed`,
-  SUB_PENDING: `${NUMMER_PFAD}?sub=pending`,
+  SUB_PENDING: `${APP_PATH}?sub=pending`,
   SUB_ACCOUNT_EXISTS: `${BEZAHL_PFAD}?sub=account_exists`,
 });
 

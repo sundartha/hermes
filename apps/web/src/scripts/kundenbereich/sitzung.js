@@ -140,7 +140,7 @@ export async function reload() {
   const result = await load();
   await domReady;
   if (run !== latestRun) return;
-  receive(result);
+  receive({ ...result, loadedIn: run });
   schedulePoll();
 }
 
