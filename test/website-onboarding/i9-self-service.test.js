@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import express from "express";
-import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
+import { legeMandantAn, legeTerminAn, makePgTestStore } from "../pg-helpers.js";
 import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
 import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
 import { greetingTemplatesFor } from "../../src/i18n/eingang.ts";
@@ -74,11 +74,11 @@ async function setup({ bankData } = {}) {
   });
   await store.persistCall(ownerCall.id);
   await store.persistCall(bCall.id);
-  await store.addCalendarEvent({
+  await legeTerminAn(db, {
     tenantId: TENANT_B,
     title: "B-Termin",
-    startIso: "2030-02-01T10:00:00.000Z",
-    endIso: "2030-02-01T11:00:00.000Z",
+    start: "2030-02-01T10:00:00.000Z",
+    end: "2030-02-01T11:00:00.000Z",
   });
   const { id: sessionId } = await sessions.create({
     sub: SUB_B,

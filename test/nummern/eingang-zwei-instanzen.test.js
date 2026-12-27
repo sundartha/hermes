@@ -142,7 +142,7 @@ test("28a: eine auf A gekaufte aktive Nummer nimmt auf B ohne Neustart an", asyn
   await nummerKaufenAufA(db);
   const ergebnis = await anrufAn(b, E164);
   assert.equal(angenommen(ergebnis), true, ergebnis.text);
-  assert.equal((await b.anrufeDesMandanten(MANDANT)).some((anruf) => anruf.tenantId === MANDANT && anruf.to === E164), true);
+  assert.equal((await b.exportTenantDataGelesen(MANDANT)).calls.some((anruf) => anruf.tenantId === MANDANT && anruf.to === E164), true);
 });
 test("28a: ist der Mandant erst nach dem Start von B entstanden, nimmt B den Anruf auf seine Nummer an", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
