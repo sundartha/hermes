@@ -3,13 +3,22 @@ import { aufGebaut, fehltBeiStripe, kennung, stempel, unterfelder, vollBeiStripe
 
 export function erzeugeKunden() {
   const kunden = new Map();
+  const kundeNeu = ({ invoice_settings: rechnung, ...angaben }) => ({
+    id: kennung("cus"),
+    object: "customer",
+    ...stempel(),
+    invoice_settings: { default_payment_method: null, ...rechnung },
+    ...angaben,
+  });
   const neuerKunde = (angaben) => {
-    const kunde = { id: kennung("cus"), object: "customer", ...stempel(), ...angaben };
+    const kunde = kundeNeu(angaben);
     kunden.set(kunde.id, kunde);
     return kunde;
   };
 
   return {
+    speicher: kunden,
+    kundeNeu,
     platzFrei: () => Boolean(aufGebaut(kunden)),
     neuerKunde,
     emailVon: (id) => kunden.get(id)?.email ?? null,
