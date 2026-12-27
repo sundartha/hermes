@@ -52,13 +52,6 @@ async function laufeMitSchreibfehler(t, ausfall) {
   return { call, zeilen, belege, sipKennungen };
 }
 
-test("addActionItem scheitert im Abfrage-Weg: EL-Kostenbeleg ist trotzdem gebucht, Fehler wird gemeldet, Anruf beendet", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { call, zeilen, belege } = await laufeMitSchreibfehler(t, "addActionItem");
-  assert.ok(belege.some((beleg) => beleg.traeger === "elevenlabs_convai"), JSON.stringify(belege));
-  assert.ok(zeilen.some((z) => z.includes("[el-nachlauf] Anbieter-Ergebnis nicht gesichert") && z.includes("db weg 5747")), zeilen.join("\n"));
-  assert.equal(call.status, "completed");
-});
-
 test("recordProviderCollectedFields scheitert im Abfrage-Weg: SIP-Kennung und Absender sind trotzdem gespeichert, Fehler wird gemeldet, Anruf beendet", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { call, zeilen, belege, sipKennungen } = await laufeMitSchreibfehler(t, "recordProviderCollectedFields");
   assert.deepEqual(sipKennungen, [[call.id, SIP_KENNUNG]]);

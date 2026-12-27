@@ -311,7 +311,7 @@ test("unlesbare Modellantwort: die Zusammenfassung scheitert, am Anruf entsteht 
 });
 
 test("Modellantwort mit Text und Codezaun um das JSON: Zusammenfassung und Aufgabe werden trotzdem gespeichert", async () => {
-  const antwort = JSON.stringify({ summary: "Umhuellt.", actionItems: ["Unterlagen mitbringen"] });
+  const antwort = JSON.stringify({ summary: "Umhuellt.", next_steps: [{ who: "customer", what: "Unterlagen mitbringen", until: null }] });
   mockDecision = `Hier ist die Auswertung:\n\`\`\`json\n${antwort}\n\`\`\`\nIch hoffe, das hilft.`;
   const call = await store.leseCall(UMHUELLT_ID);
   call.summary = null;

@@ -27,7 +27,7 @@ test("Fristabbruch beim Sichern des Anbieter-Ergebnisses im Nachlauf wird nicht 
   const state = leererZustand();
   const call = seedAusgehenderElCall(state, { answeredVorS: ABGEHOBEN_VOR_S, mitGespraech: true });
   const { el, store, gebucht } = baueHarness(state);
-  store.addActionItem = () => {
+  store.recordProviderCollectedFields = () => {
     throw Object.assign(new Error("webhook_zustellung: Zugriffsfrist abgelaufen"), { frist: true });
   };
   const abgelehnt = [];
@@ -80,7 +80,7 @@ test("Ein Schreibfehler, dessen Text von einer Frist spricht, aber kein Fristabb
   const state = leererZustand();
   const call = seedAusgehenderElCall(state, { answeredVorS: ABGEHOBEN_VOR_S, mitGespraech: true });
   const { el, store, gebucht, ereignisse } = baueHarness(state);
-  store.addActionItem = () => {
+  store.recordProviderCollectedFields = () => {
     throw new Error("Zugriffsfrist abgelaufen, aber nur im Text");
   };
   const zeilen = await fehlerausgabeVonAsync(() =>
@@ -103,7 +103,7 @@ for (const [name, ablehnen] of [["null", () => Promise.reject(null)], ["undefine
     const state = leererZustand();
     const call = seedAusgehenderElCall(state, { answeredVorS: ABGEHOBEN_VOR_S, mitGespraech: true });
     const { el, store, gebucht, ereignisse } = baueHarness(state);
-    store.addActionItem = ablehnen;
+    store.recordProviderCollectedFields = ablehnen;
     const zeilen = await fehlerausgabeVonAsync(() =>
       withFetch(
         async () => ({ ok: true, status: HTTP_OK, json: async () => GESPRAECH }),

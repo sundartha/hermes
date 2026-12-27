@@ -135,7 +135,7 @@ async function beendeAnruf(t, fall, { antwort, bis = ergebnisFertig }) {
 
 test("Nach dem Anruf bekommt das Modell Auftrag und Transkript, und Zusammenfassung, Ergebnis, Hinweis und Aktionspunkt sind gespeichert", GRENZE, async (t) => {
   const { anruf, hinweise, aktionspunkte } = await beendeAnruf(t, "gelungen", {
-    antwort: text(JSON.stringify({ summary: "Tisch ist reserviert.", actionItems: ["Bestaetigung abwarten"], objective_achieved: "yes" })),
+    antwort: text(JSON.stringify({ summary: "Tisch ist reserviert.", next_steps: [{ who: "customer", what: "Bestaetigung abwarten", until: null }], objective_achieved: "yes" })),
   });
   const gesendet = anfragenZu("gelungen");
   assert.equal(gesendet.length, 1);

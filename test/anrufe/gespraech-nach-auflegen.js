@@ -22,13 +22,12 @@ export const TEXT_VON_ELEVENLABS = "The assistant hung up right after the greeti
 
 export const URTEIL = {
   summary: ZUSAMMENFASSUNG,
-  actionItems: [AUFGABE],
+  next_steps: [{ who: "customer", what: AUFGABE, until: null }],
   objective_achieved: true,
   outcome: "Termin am Dienstag um 14 Uhr.",
   commitments: [],
   counterparty_commitments: [],
   open_points: [],
-  next_step: null,
   facts: [],
 };
 
