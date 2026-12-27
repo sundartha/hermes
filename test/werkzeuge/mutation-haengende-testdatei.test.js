@@ -57,7 +57,7 @@ async function haengenderLauf(ordner) {
   return readFileSync(protokoll, "utf8").trim().split("\n").map((zeile) => JSON.parse(zeile));
 }
 
-test("Hängt unter dem Mutanten eine Testdatei, aber läuft sie ohne Mutant grün, gilt der Mutant als von genau dieser Datei getötet, nicht als „nicht geprüft (Frist)“", { timeout: ZEITGRENZE_MS }, async () => {
+test("Hängt unter dem Mutanten eine Testdatei, aber läuft sie ohne Mutant grün, gilt der Mutant als von genau dieser Datei getötet, nicht als „nicht zu Ende geprüft“", { timeout: ZEITGRENZE_MS }, async () => {
   await mitOrdner(async (ordner) => {
     const zeilen = await haengenderLauf(ordner);
     assert.equal(zeilen.length, 1);
@@ -102,11 +102,12 @@ async function basisHaengtLauf(ordner) {
   return readFileSync(protokoll, "utf8").trim().split("\n").map((zeile) => JSON.parse(zeile));
 }
 
-test("Hängt eine Testdatei auch ohne Mutant (Basis), bleibt das sichtbar „nicht geprüft (Frist)“, nennt die Datei mit ihrer Laufzeit als liefNoch und gilt nicht als getötet", { timeout: ZEITGRENZE_MS }, async () => {
+test("Hängt eine Testdatei auch ohne Mutant (Basis), bleibt das sichtbar „nicht zu Ende geprüft, 0 von 1 Tests, Frist abgelaufen“, nennt die Datei mit ihrer Laufzeit als liefNoch und gilt nicht als getötet", { timeout: ZEITGRENZE_MS }, async () => {
   await mitOrdner(async (ordner) => {
     const zeilen = await basisHaengtLauf(ordner);
     assert.equal(zeilen.length, 1);
-    assert.equal(zeilen[0].ergebnis, "nicht geprüft (Frist)");
+    assert.equal(zeilen[0].ergebnis, "nicht zu Ende geprüft, 0 von 1 Tests, Frist abgelaufen");
+    assert.equal(Object.hasOwn(zeilen[0], "unbemerkt"), false, "Nach abgelaufener Frist ist offen, ob der Fehler unbemerkt bliebe");
     assert.notEqual(zeilen[0].ergebnis, "getötet");
     assert.equal(Object.hasOwn(zeilen[0], "test"), false);
     const { liefNoch } = zeilen[0];
@@ -135,10 +136,15 @@ const LAST_TIMEOUT_TESTLAUF = [
   "",
 ].join("\n");
 
-async function lastTimeoutLauf(ordner) {
+const FRIST_WAEHREND_BESTAETIGUNG_MS = 500;
+const FRIST_BEI_BESTAETIGUNG_TESTLAUF = LAST_TIMEOUT_TESTLAUF
+  .replace(" && aufrufe[datei] === 1) {", ") {")
+  .replace(`.write("${TESTDATEI_FRIST_MS}")`, `.write(aufrufe[datei] === 1 ? "${TESTDATEI_FRIST_MS}" : "${FRIST_WAEHREND_BESTAETIGUNG_MS - TESTDATEI_FRIST_MS}")`);
+
+async function lastTimeoutLauf(ordner, { testlauf = LAST_TIMEOUT_TESTLAUF, frist = GESAMTFRIST_MS } = {}) {
   mkdirSync(join(ordner, "test"));
-  writeFileSync(join(ordner, "test/testbaenke-run.mjs"), LAST_TIMEOUT_TESTLAUF);
-  const plan = { frist: GESAMTFRIST_MS, testdateiFrist: TESTDATEI_FRIST_MS, tests: ["test/haengt.test.js"], dateien: [], eingebettete: {}, abdeckung: {}, protokoll: join(ordner, "protokoll.jsonl"), basisRot: join(ordner, "basis-rot.json") };
+  writeFileSync(join(ordner, "test/testbaenke-run.mjs"), testlauf);
+  const plan = { frist, testdateiFrist: TESTDATEI_FRIST_MS, tests: ["test/haengt.test.js"], dateien: [], eingebettete: {}, abdeckung: {}, protokoll: join(ordner, "protokoll.jsonl"), basisRot: join(ordner, "basis-rot.json") };
   writeFileSync(join(ordner, "plan.json"), JSON.stringify(plan));
   const { ausgabe } = await skriptLauf("pruefen.mjs mutant", [process.execPath, "--import", GESTELLTE_UHR, PRUEFEN, "mutant"], { cwd: ordner, env: { ...process.env, TEIL: "0", TEILE: "1", __STRYKER_ACTIVE_MUTANT__: "1", MUTATION_PLAN: join(ordner, "plan.json") } });
   const protokoll = join(ordner, "protokoll.jsonl");
@@ -146,12 +152,21 @@ async function lastTimeoutLauf(ordner) {
   return readFileSync(protokoll, "utf8").trim().split("\n").map((zeile) => JSON.parse(zeile));
 }
 
-test("Hängt eine Testdatei beim ersten Mutant-Lauf nur wegen Last, läuft derselbe Lauf bei der Bestätigung grün, gilt der Mutant nicht als von dieser Datei getötet", { timeout: ZEITGRENZE_MS }, async () => {
+test("Hängt eine Testdatei beim ersten Mutant-Lauf nur wegen Last, läuft derselbe Lauf bei der Bestätigung grün, gilt der Mutant nicht als von dieser Datei getötet, sondern als überlebt", { timeout: ZEITGRENZE_MS }, async () => {
   await mitOrdner(async (ordner) => {
     const zeilen = await lastTimeoutLauf(ordner);
     assert.equal(zeilen.length, 1);
-    assert.notEqual(zeilen[0].ergebnis, "getötet");
+    assert.equal(zeilen[0].ergebnis, "überlebt");
+    assert.equal(zeilen[0].unbemerkt, true);
     assert.equal(Object.hasOwn(zeilen[0], "test"), false);
+  });
+});
+
+test("Läuft die Gesamtfrist bei der Bestätigung mit Mutant ab, zählt der grüne Kontrolllauf ohne Mutant nicht als geprüfter Test", { timeout: ZEITGRENZE_MS }, async () => {
+  await mitOrdner(async (ordner) => {
+    const zeilen = await lastTimeoutLauf(ordner, { testlauf: FRIST_BEI_BESTAETIGUNG_TESTLAUF, frist: FRIST_WAEHREND_BESTAETIGUNG_MS });
+    assert.equal(zeilen.length, 1);
+    assert.equal(zeilen[0].ergebnis, "nicht zu Ende geprüft, 0 von 1 Tests, Frist abgelaufen");
   });
 });
 
@@ -161,10 +176,10 @@ test("Die Zusammenfassung nennt jede Testdatei aus liefNoch mit Laufzeit in der 
   const vorher = { GITHUB_STEP_SUMMARY: process.env.GITHUB_STEP_SUMMARY };
   process.env.GITHUB_STEP_SUMMARY = zusammenfassung;
   try {
-    const mutant = { schluessel: "src/quelle.mjs:3/1", mutation: "StringLiteral: \"\"", ergebnis: "nicht geprüft (Frist)", liefNoch: [{ datei: "test/a.test.js", sekunden: 1234 }, { datei: "test/b.test.js", sekunden: 7 }] };
+    const mutant = { schluessel: "src/quelle.mjs:3/1", mutation: "StringLiteral: \"\"", ergebnis: "nicht zu Ende geprüft, 0 von 1 Tests, Frist abgelaufen", liefNoch: [{ datei: "test/a.test.js", sekunden: 1234 }, { datei: "test/b.test.js", sekunden: 7 }] };
     assert.equal(mutationUrteil([mutant], 1), false);
     const zeile = readFileSync(zusammenfassung, "utf8").split("\n").find((text) => text.includes("src/quelle.mjs:3/1`"));
-    assert.ok(zeile.endsWith("| nicht geprüft (Frist), lief noch: test/a.test.js 1234 s, test/b.test.js 7 s |"), `Die Zeile endet mit Ergebnis und Laufzeiten, ohne Spalte für eine Begründung: ${zeile}`);
+    assert.ok(zeile.endsWith("| nicht zu Ende geprüft, 0 von 1 Tests, Frist abgelaufen, lief noch: test/a.test.js 1234 s, test/b.test.js 7 s |"), `Die Zeile endet mit Ergebnis und Laufzeiten, ohne Spalte für eine Begründung: ${zeile}`);
     assert.equal(zeile.includes("hängt"), false);
   } finally {
     for (const [name, wert] of Object.entries(vorher)) {
@@ -181,8 +196,8 @@ test("Ohne hängende Testdatei bleibt die Zeile der Tabelle ohne Zusatz", () => 
   const vorher = process.env.GITHUB_STEP_SUMMARY;
   process.env.GITHUB_STEP_SUMMARY = zusammenfassung;
   try {
-    mutationUrteil([{ schluessel: "src/quelle.mjs:3/1", mutation: "StringLiteral: \"\"", ergebnis: "nicht geprüft (Frist)" }], 1);
-    assert.match(readFileSync(zusammenfassung, "utf8"), /\| nicht geprüft \(Frist\) \|$/m, "Die Zeile endet mit dem Ergebnis, ohne Spalte für eine Begründung");
+    mutationUrteil([{ schluessel: "src/quelle.mjs:3/1", mutation: "StringLiteral: \"\"", ergebnis: "nicht zu Ende geprüft, 0 von 1 Tests, Frist abgelaufen" }], 1);
+    assert.match(readFileSync(zusammenfassung, "utf8"), /\| nicht zu Ende geprüft, 0 von 1 Tests, Frist abgelaufen \|$/m, "Die Zeile endet mit dem Ergebnis, ohne Spalte für eine Begründung");
   } finally {
     if (vorher === undefined) delete process.env.GITHUB_STEP_SUMMARY;
     else process.env.GITHUB_STEP_SUMMARY = vorher;
