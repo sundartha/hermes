@@ -1,11 +1,8 @@
 import assert from "node:assert/strict";
 import { ACCOUNT_PAGE, ANONYMOUS, BUY, HTTP, json, paymentPage } from "./bezahlseite.js";
-import { IN_PAGE, LEAVE_TAB, NUMBER_SHOWN, PAYMENT_PATH, RETURN_TO_TAB, TAB_AND_CLOCK, account, cardSays } from "./neuer-kundenbereich-im-browser.js";
+import { HIDEABLE_TAB, IN_PAGE, LEAVE_TAB, NUMBER_SHOWN, PAYMENT_PATH, RETURN_TO_TAB, account, cardSays } from "./neuer-kundenbereich-im-browser.js";
 
 export const PENDING = "?sub=pending&tarif=starter";
-const WAIT_MS = 50;
-const MOST_WAITS = 300;
-export const LONG_ENOUGH_FOR_A_REQUEST_MS = 500;
 
 export const ZEITGRENZE_MS = 120_000;
 export const NEXT_LOOK_AT_PAYMENT_MS = 4000;
@@ -58,13 +55,6 @@ export const shownAccount = (tab) => look(tab, "Der Kundenbereich mit der Nummer
 
 export const click = (tab, pattern) => tab.clickOn(`Knopf ${pattern}`, button(pattern));
 
-export const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-export async function waitUntil(reached, message) {
-  for (let tries = 0; !reached() && tries < MOST_WAITS; tries += 1) await pause(WAIT_MS);
-  assert.ok(reached(), message);
-}
-
 export async function leaveAndReturn(tab) {
   await tab.evaluate(LEAVE_TAB);
   await tab.evaluate(RETURN_TO_TAB);
@@ -81,6 +71,6 @@ export function assertNoSecondPurchase(seen, { tab, orders }) {
 
 export function accountPage(buildName) {
   const visitSite = paymentPage(buildName);
-  const visit = (given, check) => visitSite({ page: ACCOUNT_PAGE, beforeScripts: [TAB_AND_CLOCK], ...given }, check);
+  const visit = (given, check) => visitSite({ page: ACCOUNT_PAGE, beforeScripts: [HIDEABLE_TAB], testuhr: true, ...given }, check);
   return { visit, comesBackFromPayment: (given, check) => visit({ search: PENDING, ...given }, check) };
 }
