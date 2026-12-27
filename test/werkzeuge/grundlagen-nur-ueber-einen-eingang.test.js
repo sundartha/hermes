@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -11,7 +12,7 @@ const WURZEL = fileURLToPath(new URL("../../", import.meta.url));
 const NUTZER = "src/anrufe/eingang.ts";
 const ZEITGRENZE = { timeout: 120_000 };
 const GRUNDLAGEN = [
-  { baustein: "basis", eingang: "src/utils/eingang.ts", innen: ["src/util.ts", "src/utils/http.ts"] },
+  { baustein: "basis", eingang: "src/utils/eingang.ts", innen: ["src/utils/util.ts", "src/utils/http.ts"] },
   { baustein: "begriffe", eingang: "src/begriffe/eingang.ts", innen: ["src/begriffe/anrufe.ts"] },
   { baustein: "texte", eingang: "src/i18n/eingang.ts", innen: ["src/i18n/locales.ts"] },
   {
@@ -67,6 +68,10 @@ for (const { baustein, eingang, innen } of GRUNDLAGEN) {
   }
 }
 
+test("Grundlagen-Eingang: alle Kleinhelfer liegen in src/utils/, keiner lose in der Wurzel von src/", () => {
+  assert.deepEqual(roh.bausteine.find(({ baustein }) => baustein === "basis").quellen, ["src/utils/"]);
+});
+
 for (const { baustein, eingang } of GRUNDLAGEN) {
   test(`Grundlagen-Eingang: keine Datei in src/ aus einem anderen Baustein, auch nicht der Start, importiert ${baustein} an ${eingang} vorbei, auch nicht als Typ`, ZEITGRENZE, async () => {
     const vonAussen = (await importeInSrc()).filter(({ von, nach }) => bausteinVon(nach) === baustein && bausteinVon(von) !== baustein);
@@ -85,8 +90,9 @@ for (const { baustein, eingang } of GRUNDLAGEN) {
   });
 }
 
-for (const datei of ["src/util.ts", "src/utils/log-geheimnisse.ts", "src/i18n/mcp-texts.ts", "src/sperrdaten/log-maske.ts"]) {
+for (const datei of ["src/utils/util.ts", "src/utils/log-geheimnisse.ts", "src/i18n/mcp-texts.ts", "src/sperrdaten/log-maske.ts"]) {
   test(`Grundlagen-Eingang: Tests dürfen das Innenteil ${datei} nicht direkt importieren`, () => {
+    assert.ok(existsSync(join(WURZEL, datei)), `${datei} gibt es nicht, der Test prüft nichts`);
     assert.ok(!istTestZugang(datei), `${datei} steht in ${KARTE} als Test-Zugang, obwohl der Eingang des Bausteins dafür da ist`);
   });
 }
