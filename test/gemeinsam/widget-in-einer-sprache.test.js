@@ -472,7 +472,7 @@ function callWidgetImBrowser() {
 }
 
 const PUSH_STATUS = { call_id: "call_1", status: "completed", duration_s: 5, last_transcript_lines: [], failure_reason: null };
-const PUSH_ERGEBNIS = { call_id: "call_1", result_summary: "Summary", outcome: null, next_step: null };
+const PUSH_ERGEBNIS = { call_id: "call_1", result_summary: "Summary", result_pending: false, outcome: null, next_step: null };
 
 function anzeige(widget) {
   return {
@@ -486,10 +486,10 @@ test("WSP-9 (Call-Widget) - Status, HUD-Phase und Ziel-erreicht stehen komplett 
   const widget = callWidgetImBrowser();
   widget.emit({ method: METHOD_TOOL_RESULT, params: { _meta: tenant("de"), structuredContent: PUSH_STATUS } });
   widget.emit({ method: METHOD_TOOL_RESULT, params: { structuredContent: PUSH_ERGEBNIS } });
-  assert.deepEqual(anzeige(widget), { pille: "Abgeschlossen", phase: "Der Anruf ist erledigt.", ziel: "" }, "alles Deutsch");
+  assert.deepEqual(anzeige(widget), { pille: "Abgeschlossen", phase: "Der Anruf ist beendet.", ziel: "" }, "alles Deutsch");
 
   widget.emit({ method: METHOD_TOOL_RESULT, params: { _meta: content(null), structuredContent: PUSH_ERGEBNIS } });
-  assert.deepEqual(anzeige(widget), { pille: "Abgeschlossen", phase: "Der Anruf ist erledigt.", ziel: "" }, "unbekannter Inhalt -> weiter alles Deutsch");
+  assert.deepEqual(anzeige(widget), { pille: "Abgeschlossen", phase: "Der Anruf ist beendet.", ziel: "" }, "unbekannter Inhalt -> weiter alles Deutsch");
 });
 
 test("WSP-10 (Call-Widget) - die Antwort auf den eigenen get_call_result-Aufruf laesst die Karte in der Anrufsprache, auch bei Zusammenfassung ohne Ergebnis", () => {
@@ -499,7 +499,7 @@ test("WSP-10 (Call-Widget) - die Antwort auf den eigenen get_call_result-Aufruf 
     const anfrage = widget.gesendet.find((nachricht) => nachricht.params?.name === "get_call_result");
     assert.ok(anfrage, "completed loest get_call_result aus");
     widget.emit({ jsonrpc: "2.0", id: anfrage.id, result: { _meta: meta, structuredContent: PUSH_ERGEBNIS } });
-    assert.deepEqual(anzeige(widget), { pille: "Abgeschlossen", phase: "Der Anruf ist erledigt.", ziel: "" }, JSON.stringify(meta));
+    assert.deepEqual(anzeige(widget), { pille: "Abgeschlossen", phase: "Der Anruf ist beendet.", ziel: "" }, JSON.stringify(meta));
   }
 });
 
@@ -509,7 +509,7 @@ test("WSP-20 (Call-Widget) - die Karte eines fr-Anrufs bleibt franzoesisch, auch
   widget.emit({ method: METHOD_TOOL_RESULT, params: { _meta: tenant("fr"), structuredContent: PUSH_STATUS } });
   widget.emit({ jsonrpc: "2.0", method: METHOD_HOST_CONTEXT_CHANGED, params: { locale: "en-US" } });
   assert.equal(anzeige(widget).pille, FR.Completed, "Status-Pille franzoesisch");
-  assert.equal(anzeige(widget).phase, FR["The call is done."], "HUD-Phase franzoesisch");
+  assert.equal(anzeige(widget).phase, FR["The call has ended."], "HUD-Phase franzoesisch");
 });
 
 test("WSP-18 (Call-Widget) - ein Anzeigefeld, das erst mit Beschriftung und dann ohne geschrieben wird, behaelt beim Sprachwechsel die neue Anzeige", () => {
@@ -542,6 +542,7 @@ const KENNUNG_OHNE_SPRACHE = Object.freeze({
 const IN_NUTZERSPRACHE = Object.freeze({
   result_summary: "Ergebnis-Text in der Anrufsprache",
   "data-failure-display": "Beschriftung mit Schluessel",
+  "data-reached-display": "Beschriftung mit Schluessel",
   "data-assignment-display": "Auftragssatz in der Anrufsprache",
   "data-hud-phase": "Beschriftung mit Schluessel",
 });

@@ -341,10 +341,6 @@ function laufendesKind({ child, port, startabfragen, vorbereitet, ausgabe, ereig
       return ausgabe.text;
     },
     leseSpeicher: () => frageKind(child, { art: "leseSpeicher" }),
-    abschlussAbwarten: async () => {
-      const { gewartet } = await frageKind(child, { art: "abschlussAbwarten" });
-      assert.equal(gewartet, true, "src/server.js stellt die Abrechnungsverfolgung des laufenden Dienstes als Export abrechnungsverfolgung bereit, und abschlussAbwarten wartet auf deren laufende Abrechnungen");
-    },
     sql: (text, werte) => frageKind(child, { art: "sql", text, werte }),
     sqlAlsHermes: (mandant, text, werte) => frageKind(child, { art: "sqlAlsHermes", mandant, text, werte }),
     uhr: uhrDesKindes(child),

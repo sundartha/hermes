@@ -63,13 +63,6 @@ const rawToolCall = (id, name, args) => ({
   function: { name, arguments: args },
 });
 
-const usageOf = (hit, miss, completion, prompt = hit + miss) => ({
-  prompt_tokens: prompt,
-  prompt_cache_hit_tokens: hit,
-  prompt_cache_miss_tokens: miss,
-  completion_tokens: completion,
-});
-
 const completeWith = (response, request) => providerReturning(response).provider.complete(request);
 
 test("B5-1: Anfrage-Form - system wird ERSTE Nachricht, maxTokens/tools uebersetzt", async () => {
@@ -292,52 +285,105 @@ test("B5-7: W2-Rand - arguments parsen zu einem Nicht-Objekt -> derselbe fail-cl
   }
 });
 
-test("B5-8: Verbrauch - miss/hit/completion auf die vier Sorten, Schreib-Sorte 0, billingModelId = ANGEFORDERTE ID", async () => {
-  const turn = await completeWith(
-    jsonResponse(chatResponse({ usage: usageOf(960, 40, 17) })),
-    { model: MODEL, system: "S", messages: [] },
-  );
-  assert.deepEqual(turn.usage, {
-    inputUncachedTokens: 40,
-    inputCacheWriteTokens: 0,
-    inputCacheReadTokens: 960,
-    outputTokens: 17,
-    estimated: false,
-    billingModelId: MODEL,
+for (const { gemeldet, usage, vollerPreis, zwischenspeicher, ausgabe, geschaetzt } of [
+  {
+    gemeldet: "nur Eingabe 1000 und Ausgabe 17",
+    usage: { prompt_tokens: 1000, completion_tokens: 17 },
+    vollerPreis: 1000, zwischenspeicher: 0, ausgabe: 17, geschaetzt: false,
+  },
+  {
+    gemeldet: "Ausgabe 0",
+    usage: { prompt_tokens: 1000, completion_tokens: 0 },
+    vollerPreis: 1000, zwischenspeicher: 0, ausgabe: 0, geschaetzt: false,
+  },
+  {
+    gemeldet: "960 von 1000 aus dem Zwischenspeicher",
+    usage: { prompt_tokens: 1000, completion_tokens: 17, prompt_tokens_details: { cached_tokens: 960 } },
+    vollerPreis: 40, zwischenspeicher: 960, ausgabe: 17, geschaetzt: false,
+  },
+  {
+    gemeldet: "die ganze Eingabe aus dem Zwischenspeicher",
+    usage: { prompt_tokens: 1000, completion_tokens: 17, prompt_tokens_details: { cached_tokens: 1000 } },
+    vollerPreis: 0, zwischenspeicher: 1000, ausgabe: 17, geschaetzt: false,
+  },
+  {
+    gemeldet: "Zwischenspeicher 0",
+    usage: { prompt_tokens: 1000, completion_tokens: 17, prompt_tokens_details: { cached_tokens: 0 } },
+    vollerPreis: 1000, zwischenspeicher: 0, ausgabe: 17, geschaetzt: false,
+  },
+  {
+    gemeldet: "Zwischenspeicher null",
+    usage: { prompt_tokens: 1000, completion_tokens: 17, prompt_tokens_details: { cached_tokens: null } },
+    vollerPreis: 1000, zwischenspeicher: 0, ausgabe: 17, geschaetzt: false,
+  },
+  {
+    gemeldet: "Einzelheiten zur Eingabe null",
+    usage: { prompt_tokens: 1000, completion_tokens: 17, prompt_tokens_details: null },
+    vollerPreis: 1000, zwischenspeicher: 0, ausgabe: 17, geschaetzt: false,
+  },
+  {
+    gemeldet: "mehr Zwischenspeicher als Eingabe",
+    usage: { prompt_tokens: 1000, completion_tokens: 17, prompt_tokens_details: { cached_tokens: 1200 } },
+    vollerPreis: 1000, zwischenspeicher: 0, ausgabe: 17, geschaetzt: true,
+  },
+  {
+    gemeldet: "Zwischenspeicher -1",
+    usage: { prompt_tokens: 1000, completion_tokens: 17, prompt_tokens_details: { cached_tokens: -1 } },
+    vollerPreis: 1000, zwischenspeicher: 0, ausgabe: 17, geschaetzt: true,
+  },
+  {
+    gemeldet: "Zwischenspeicher als Text",
+    usage: { prompt_tokens: 1000, completion_tokens: 17, prompt_tokens_details: { cached_tokens: "960" } },
+    vollerPreis: 1000, zwischenspeicher: 0, ausgabe: 17, geschaetzt: true,
+  },
+  {
+    gemeldet: "keine Ausgabe",
+    usage: { prompt_tokens: 1000 },
+    vollerPreis: 1000, zwischenspeicher: 0, ausgabe: 0, geschaetzt: true,
+  },
+  {
+    gemeldet: "Ausgabe -1",
+    usage: { prompt_tokens: 1000, completion_tokens: -1 },
+    vollerPreis: 1000, zwischenspeicher: 0, ausgabe: 0, geschaetzt: true,
+  },
+  {
+    gemeldet: "Ausgabe als Text",
+    usage: { prompt_tokens: 1000, completion_tokens: "17" },
+    vollerPreis: 1000, zwischenspeicher: 0, ausgabe: 0, geschaetzt: true,
+  },
+  {
+    gemeldet: "keine Eingabe",
+    usage: { completion_tokens: 17 },
+    vollerPreis: 0, zwischenspeicher: 0, ausgabe: 17, geschaetzt: true,
+  },
+  {
+    gemeldet: "Eingabe -1",
+    usage: { prompt_tokens: -1, completion_tokens: 17 },
+    vollerPreis: 0, zwischenspeicher: 0, ausgabe: 17, geschaetzt: true,
+  },
+  {
+    gemeldet: "Eingabe als Text",
+    usage: { prompt_tokens: "1000", completion_tokens: 17 },
+    vollerPreis: 0, zwischenspeicher: 0, ausgabe: 17, geschaetzt: true,
+  },
+  {
+    gemeldet: "gar keinen Verbrauch",
+    usage: undefined,
+    vollerPreis: 0, zwischenspeicher: 0, ausgabe: 0, geschaetzt: true,
+  },
+]) {
+  test(`Meldet der Anbieter ${gemeldet}, gilt der Verbrauch des angefragten Modells als ${geschaetzt ? "geschätzt" : "gemessen"}`, async () => {
+    const turn = await completeWith(jsonResponse(chatResponse({ usage })), { model: MODEL, system: "S", messages: [] });
+    assert.deepEqual(turn.usage, {
+      inputUncachedTokens: vollerPreis,
+      inputCacheWriteTokens: 0,
+      inputCacheReadTokens: zwischenspeicher,
+      outputTokens: ausgabe,
+      estimated: geschaetzt,
+      billingModelId: MODEL,
+    });
   });
-  assert.notEqual(turn.usage.billingModelId, ANSWERED_MODEL);
-});
-
-test("B5-9: verletzte Vollstaendigkeits-Invariante (prompt_tokens != hit+miss) -> estimated:true, alles auf der ungecachten Sorte", async () => {
-  const turn = await completeWith(
-    jsonResponse(chatResponse({ usage: usageOf(960, 40, 17, 1200) })),
-    { model: MODEL, system: "S", messages: [] },
-  );
-  assert.deepEqual(turn.usage, {
-    inputUncachedTokens: 1200,
-    inputCacheWriteTokens: 0,
-    inputCacheReadTokens: 0,
-    outputTokens: 17,
-    estimated: true,
-    billingModelId: MODEL,
-  });
-});
-
-test("B5-10: usage fehlt ganz -> Nullen plus estimated:true (0 heisst nie 'unbekannt')", async () => {
-  const turn = await completeWith(jsonResponse(chatResponse()), {
-    model: MODEL,
-    system: "S",
-    messages: [],
-  });
-  assert.deepEqual(turn.usage, {
-    inputUncachedTokens: 0,
-    inputCacheWriteTokens: 0,
-    inputCacheReadTokens: 0,
-    outputTokens: 0,
-    estimated: true,
-    billingModelId: MODEL,
-  });
-});
+}
 
 test("B5-15: Fehlerklassifikation - Last-/Transportklasse transient, 4xx endgueltig", () => {
   for (const status of [408, 409, 429, 500, 503])

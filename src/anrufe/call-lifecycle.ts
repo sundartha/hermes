@@ -11,6 +11,7 @@ import {
 import type { MinutenJeTarif } from "../config.ts";
 import {
   ergebnisOderNull,
+  imHintergrund,
   MS_PER_MINUTE,
   VERSAEUMTE_FRIST,
   zaehleFristVersaeumt,
@@ -134,9 +135,12 @@ interface FristZiel {
 
 function schreibeFrist({ schreibe, fehlerText }: FristZiel, call: Call, ms: number): void {
   const faelligAt = new Date(jetztMs() + ms).toISOString();
-  Promise.resolve(schreibe({ callId: call.id, tenantId: call.tenantId, faelligAt })).catch((fehler: unknown) => {
-    console.error(fehlerText, call.id, String(fehler));
-  });
+  imHintergrund(
+    () => schreibe({ callId: call.id, tenantId: call.tenantId, faelligAt }),
+    (fehler) => {
+      console.error(fehlerText, call.id, String(fehler));
+    },
+  );
 }
 
 async function loescheElKonversation(call: Call, endActiveCall: CallLifecycleDeps["endActiveCall"]): Promise<void> {

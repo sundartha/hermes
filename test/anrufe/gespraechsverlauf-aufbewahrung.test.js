@@ -273,7 +273,7 @@ for (const [name, antwort, retentionDays] of SCHEITERNDE_ZUSAMMENFASSUNG) {
       async ({ srv, el }) => {
         el.setzeAntwort(antwort);
         await srv.warteBis(t, () => summaryZeileDa(srv));
-        await srv.abschlussAbwarten();
+        await srv.hintergrund.abwarten();
         const stand = await srv.leseSpeicher();
         assert.notDeepEqual(texteIn(stand), [], "ohne gespeicherte Zusammenfassung bleibt das Transkript");
         assert.equal(hatBenachrichtigung(stand), false, "keine Meldung trägt die Kurzfassung als Zusammenfassung");

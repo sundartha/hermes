@@ -66,7 +66,7 @@ async function auflegenWaehrendStoerung(callId) {
 
 async function nachgeholt(t, callId) {
   await umgebung.srv.warteBis(t, async () => (await stand(callId)).abgerechnet, [umgebung.attrappe.ereignisse]);
-  await umgebung.srv.abschlussAbwarten();
+  await umgebung.srv.hintergrund.abwarten();
   return stand(callId);
 }
 

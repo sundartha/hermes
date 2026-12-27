@@ -35,6 +35,7 @@ import {
   HTTP_OK,
   HTTP_SERVICE_UNAVAILABLE,
   ergebnisOderNull,
+  imHintergrund,
   pruefeAbfrage,
   pruefeKoerper,
   zaehleAbgewiesenenWebhook,
@@ -407,7 +408,10 @@ async function wiederanbinden(
 ): Promise<Wiederanbindung> {
   if (hierBewacht(store, call)) return { call };
   if (call?.status === ANRUF_AKTIV) {
-    Promise.resolve(lifecycle.reattachActiveCall(callId)).catch(() => undefined);
+    imHintergrund(
+      () => lifecycle.reattachActiveCall(callId),
+      () => undefined,
+    );
     return { call };
   }
   return lifecycle.reattachActiveCall(callId);
@@ -740,11 +744,12 @@ function armiereAbAbheben({ call, sid }: { call: Anruf; sid: string | undefined 
   const frist = (abgehobenAt: string): void => {
     lifecycle.armMaxDurationTimer({ ...call, answeredAt: abgehobenAt }, sid);
   };
-  Promise.resolve(store.markAnswered(call.id)).then(
-    (abgehoben) => {
+  imHintergrund(
+    async () => {
+      const abgehoben = await store.markAnswered(call.id);
       frist(abgehobenAtVon(abgehoben) ?? jetztIso());
     },
-    (fehler: unknown) => {
+    (fehler) => {
       console.error(ABHEBEN_LOG_PREFIX, call.id, fehlerText(fehler));
       frist(jetztIso());
     },
@@ -928,19 +933,19 @@ export function makeVoiceRoutes(parameter: VoiceRoutenParameter): Router {
   router.use("/voice", makeSignaturPruefung(parameter));
 
   router.post("/voice/incoming", idempotenz.forIncoming, (req, res, next) => {
-    nimmEingehendAn(req, res, eingangDeps).catch(next);
+    imHintergrund(() => nimmEingehendAn(req, res, eingangDeps), next);
   });
   router.post(EL_RUECKFALL_PFAD, idempotenz.forElRueckfall, (req, res, next) => {
-    antworteAufElRueckfall(req, res, voiceDeps).catch(next);
+    imHintergrund(() => antworteAufElRueckfall(req, res, voiceDeps), next);
   });
   router.post(EL_BEIN_PFAD, idempotenz.forElBein, (req, res, next) => {
-    vermerkeElBein(req, res, voiceDeps).catch(next);
+    imHintergrund(() => vermerkeElBein(req, res, voiceDeps), next);
   });
   router.post(VORSPANN_PFAD, idempotenz.forVorspann, (req, res, next) => {
-    antworteAufVorspannEreignis(req, res, voiceDeps).catch(next);
+    imHintergrund(() => antworteAufVorspannEreignis(req, res, voiceDeps), next);
   });
   router.post("/voice/status", idempotenz.forStatus, (req, res, next) => {
-    beantworteStatus(req, res, voiceDeps).catch(next);
+    imHintergrund(() => beantworteStatus(req, res, voiceDeps), next);
   });
 
   return router;

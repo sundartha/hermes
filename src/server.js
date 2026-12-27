@@ -148,7 +148,7 @@ const abschlussKern = makeCallFinish({
 });
 
 const abschluesse = zaehleAbschluesse();
-export const abrechnungsverfolgung = erzeugeAbrechnungsverfolgung();
+const abrechnungsverfolgung = erzeugeAbrechnungsverfolgung();
 const { terminateAndBillCall } = abrechnungsverfolgung;
 const callFinish = { ...abschlussKern, finishCall: abschluesse.umhuelle(abschlussKern.finishCall) };
 

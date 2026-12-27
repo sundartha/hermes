@@ -205,23 +205,21 @@ function assertNotFoundText(seen, { origin, lang }) {
   assert.ok(main.links.some((link) => link.href === home), "Inhalt: kein Verweis zurück auf die Startseite");
 }
 
-function assertFooterLinks(links, { origin, lang, phone }) {
+function assertFooterLinks(links, { origin, lang }) {
   const words = TEXT[lang];
-  const [only, absent, onlyHref, where] = phone
-    ? [words.questions, words.setup, "/#fragen", "Fuß (Handy)"]
-    : [words.setup, words.questions, "/#loslegen", "Fuß (Desktop)"];
+  const where = "Fuß";
   assertLink(links, { label: words.pricing, href: `${origin}/#preise`, where });
-  assertLink(links, { label: only, href: `${origin}${onlyHref}`, where });
-  assert.equal(linkTo(links, absent), undefined, `${where}: „${absent}“ gehört in die andere Fassung`);
+  assertLink(links, { label: words.questions, href: `${origin}/#fragen`, where });
+  assert.equal(linkTo(links, words.setup), undefined, `${where}: Den Verweis „${words.setup}“ gibt es noch`);
   assert.ok(linkTo(links, words.contact), `${where}: kein Verweis „${words.contact}“`);
   for (const [slug, label] of Object.entries(words.legal)) assertLink(links, { label, href: `${origin}${LEGAL_PATHS[slug]}`, where });
 }
 
-function assertFooter(seen, { origin, lang, phone }) {
+function assertFooter(seen, { origin, lang }) {
   const words = TEXT[lang];
   const { footer } = seen;
   assert.ok(footer.shown, "Fuß fehlt");
-  assertFooterLinks(footer.links, { origin, lang, phone });
+  assertFooterLinks(footer.links, { origin, lang });
   assertLink(footer.links, { label: words.cancel, href: `${origin}${CANCEL_PATH}`, where: "Fuß" });
   assertLink(footer.links, { label: words.withdraw, href: `${origin}${WITHDRAW_PATH}`, where: "Fuß" });
   assert.ok(linkTo(footer.links, words.pricing).inLinkRow, "Fuß: Preise und AGB stehen nicht in einer Verweiszeile");
@@ -354,7 +352,7 @@ function homePageTests(context) {
         await openNewPage(tab, HOME);
         assertCard(await tab.evaluate(SHOWN), "en");
         const decided = await decideNecessaryOnly(tab, "en");
-        assertHomeFrame(decided, { origin: context().server.origin, lang: "en", phone: size === PHONE_HOME });
+        assertHomeFrame(decided, { origin: context().server.origin, lang: "en" });
         await assertClean(tab);
       } finally {
         await tab.close();
@@ -367,7 +365,7 @@ function homePageTests(context) {
     try {
       await openNewPage(tab, HOME);
       assertCard(await tab.evaluate(SHOWN), "de");
-      assertHomeFrame(await decideNecessaryOnly(tab, "de"), { origin: context().server.origin, lang: "de", phone: true });
+      assertHomeFrame(await decideNecessaryOnly(tab, "de"), { origin: context().server.origin, lang: "de" });
       await assertClean(tab);
     } finally {
       await tab.close();
@@ -401,7 +399,7 @@ describe("Rahmen der Website: Seite für unbekannte Adressen und Startseite im B
         assertCard(await tab.evaluate(SHOWN), "en");
         const decided = await decideNecessaryOnly(tab, "en");
         assert.equal(decided.card, null, "Nach „Necessary only“ ist die Cookie-Karte noch zu sehen");
-        assertFrame(decided, { origin: server.origin, lang: "en", phone: size === PHONE });
+        assertFrame(decided, { origin: server.origin, lang: "en" });
         const reopened = await click(tab, { scope: "footer button", label: TEXT.en.cookieSettings });
         assert.ok(reopened.card, "„Cookie settings“ öffnet die Cookie-Karte nicht wieder");
         await assertClean(tab);
@@ -416,7 +414,7 @@ describe("Rahmen der Website: Seite für unbekannte Adressen und Startseite im B
     try {
       await openNewPage(tab);
       assertCard(await tab.evaluate(SHOWN), "de");
-      assertFrame(await decideNecessaryOnly(tab, "de"), { origin: server.origin, lang: "de", phone: true });
+      assertFrame(await decideNecessaryOnly(tab, "de"), { origin: server.origin, lang: "de" });
       await assertClean(tab);
     } finally {
       await tab.close();
@@ -431,8 +429,8 @@ describe("Rahmen der Website: Seite für unbekannte Adressen und Startseite im B
       assertCard(await click(tab, { scope: "footer button", label: "DE" }), "de");
       await tab.reload();
       assertCard(await tab.evaluate(SHOWN), "de");
-      assertFrame(await decideNecessaryOnly(tab, "de"), { origin: server.origin, lang: "de", phone: false });
-      assertFrame(await click(tab, { scope: "footer button", label: "EN" }), { origin: server.origin, lang: "en", phone: false });
+      assertFrame(await decideNecessaryOnly(tab, "de"), { origin: server.origin, lang: "de" });
+      assertFrame(await click(tab, { scope: "footer button", label: "EN" }), { origin: server.origin, lang: "en" });
       await assertClean(tab);
     } finally {
       await tab.close();
