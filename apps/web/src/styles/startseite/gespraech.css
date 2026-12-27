@@ -92,21 +92,236 @@
   text-transform: uppercase;
 }
 
-.hy-gespraech.beendet .hg-stand {
-  visibility: hidden;
+/* „Beispielanruf“ steht als Marke unter der Uhr, in der Messingfarbe der Seite. */
+.hg-stand {
+  left: 50%;
+  right: auto;
+  translate: -50%;
+  padding: calc(0.25 * var(--e)) calc(0.625 * var(--e));
+  border: max(1px, 0.0625 * var(--e)) solid rgba(200, 166, 115, 0.6);
+  border-radius: calc(1 * var(--e));
+  color: var(--messing);
+  white-space: nowrap;
 }
 
+/* Die Sätze kommen von allein nacheinander. Passt ein neuer nicht mehr, geht der älteste als Ganzes
+   (scripts/startseite/annehmen.js): Angeschnitten ist nie einer. */
 .hg-text {
   position: absolute;
-  display: grid;
-  align-content: safe center;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: calc(0.5625 * var(--e));
+  overflow: hidden;
 }
 
 .hg-text p {
+  position: relative;
+  flex: none;
+  display: grid;
+  gap: calc(0.25 * var(--e));
   margin: 0;
+}
+
+.hg-text p[hidden] {
+  display: none;
+}
+
+.hg-text .hg-geist {
+  position: absolute;
+  pointer-events: none;
+}
+
+.hg-satz .hg-wer {
+  display: flex;
+  align-items: center;
+  gap: calc(0.3125 * var(--e));
+  padding-inline: calc(0.25 * var(--e));
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+/* Wer gerade spricht, trägt neben dem Namen einen kleinen Pegel. Er steht nur am neuesten Satz. */
+.hg-satz .hg-wer::after {
+  content: "";
+  width: calc(0.625 * var(--e));
+  height: calc(0.5625 * var(--e));
+  margin-left: calc(0.0625 * var(--e));
+  opacity: 0;
+  background:
+    linear-gradient(var(--messing) 0 0) 0 50%,
+    linear-gradient(var(--messing) 0 0) 50% 50%,
+    linear-gradient(var(--messing) 0 0) 100% 50%;
+  background-repeat: no-repeat;
+  background-size:
+    22% 45%,
+    22% 100%,
+    22% 65%;
+  transition: opacity 0.2s;
+}
+
+.hy-gespraech[data-spricht] .hg-satz:not([hidden], .hg-geist):not(:has(~ .hg-satz:not([hidden], .hg-geist))) .hg-wer::after {
+  opacity: 1;
+}
+
+/* Spricht Hermes gleich weiter, steht sein Name nur über der ersten Blase. Vorleseprogramme hören ihn bei jeder. */
+.hg-satz[data-wer="hermes"]:not([hidden]) + .hg-satz[data-wer="hermes"] .hg-wer {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.hg-satz .hg-blase {
+  max-width: 90%;
+  padding: calc(0.5 * var(--e)) calc(0.75 * var(--e)) calc(0.5625 * var(--e));
+  border-radius: calc(1.0625 * var(--e));
+  text-wrap: pretty;
+}
+
+.hg-satz[data-wer="hermes"] {
+  justify-items: start;
+}
+
+.hg-satz[data-wer="hermes"] .hg-wer::before {
+  content: "";
+  width: calc(0.6875 * var(--e));
+  height: calc(0.8125 * var(--e));
+  margin-top: calc(-0.125 * var(--e));
+  background: url("/assets/gestaltung/geschichte/reel-fluegel.png") center / contain no-repeat;
+}
+
+.hg-satz[data-wer="hermes"] .hg-blase {
+  --voll: var(--tinte);
+  --blass: rgba(30, 27, 23, 0.32);
+  border-top-left-radius: calc(0.3125 * var(--e));
+  background: var(--wandweiss);
+  color: var(--tinte);
+}
+
+.hg-satz[data-wer="taverne"] {
+  justify-items: end;
+}
+
+.hg-satz[data-wer="taverne"] .hg-blase {
+  --voll: #fff;
+  --blass: rgba(255, 255, 255, 0.36);
+  border-top-right-radius: calc(0.3125 * var(--e));
+  background: rgba(255, 255, 255, 0.15);
+  color: #fff;
+}
+
+/* Was schon gesagt ist, steht kräftig da, der Rest des Satzes blass. --gesagt läuft von 0 bis 1
+   (scripts/startseite/annehmen.js). Der Verlauf zieht sich über alle Zeilen des Satzes. */
+@supports ((background-clip: text) or (-webkit-background-clip: text)) {
+  @media (forced-colors: none) {
+    .hg-satz.spricht .hg-worte {
+      background: linear-gradient(90deg, var(--voll) calc(var(--gesagt, 1) * 108% - 8%), var(--blass) calc(var(--gesagt, 1) * 108%));
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+  }
+}
+
+/* Das Ergebnis meldet der Assistent, der gerade anruft, wie eine Mitteilung auf dem Sperrbildschirm. */
+.hg-text .hg-ergebnis {
+  gap: calc(0.5 * var(--e));
+  margin-top: calc(0.25 * var(--e));
+  padding: calc(0.6875 * var(--e)) calc(0.8125 * var(--e)) calc(0.75 * var(--e));
+  border: max(1px, 0.0625 * var(--e)) solid var(--ocker);
+  border-radius: calc(1.0625 * var(--e));
+  background: linear-gradient(rgba(201, 153, 63, 0.26), rgba(201, 153, 63, 0.12)), #1b1814;
+  box-shadow: 0 0 calc(1.75 * var(--e)) rgba(201, 153, 63, 0.2);
+  color: #fff;
+}
+
+/* Zeichen links, daneben Name und Zeitpunkt untereinander: So sieht der Kopf bei jedem Assistenten gleich aus. */
+.hg-von {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: calc(0.125 * var(--e)) calc(0.5 * var(--e));
+  line-height: 1.15;
+}
+
+.hg-von :is(.lk, b):not(.an) {
+  display: none;
+}
+
+.hg-von .lk {
+  grid-row: 1 / span 2;
+  width: calc(1.875 * var(--e));
+  height: calc(1.875 * var(--e));
+  border-radius: calc(0.5 * var(--e));
+}
+
+.hg-von b {
+  grid-column: 2;
+  align-self: end;
+  font-weight: 600;
+}
+
+.hg-von .hg-wann {
+  grid-column: 2;
+  align-self: start;
+  color: var(--messing);
+}
+
+.hg-ergebnis .hg-worte {
+  text-wrap: balance;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hg-text p {
+    animation: hg-kommt 0.46s var(--weich);
+  }
+
+  .hg-satz[data-wer="hermes"] {
+    transform-origin: 0 100%;
+  }
+
+  .hg-satz[data-wer="taverne"] {
+    transform-origin: 100% 100%;
+  }
+
+  .hg-text .hg-ergebnis {
+    animation: hg-meldet 0.62s cubic-bezier(0.3, 1.35, 0.5, 1);
+  }
+
+  .hg-text .hg-geist {
+    animation: none;
+  }
+
+  .hy-gespraech[data-spricht] .hg-satz .hg-wer::after {
+    animation: hg-spricht 0.42s ease-in-out infinite alternate;
+  }
+
+  @keyframes hg-spricht {
+    to {
+      background-size:
+        22% 100%,
+        22% 40%,
+        22% 90%;
+    }
+  }
+
+  @keyframes hg-kommt {
+    from {
+      opacity: 0;
+      transform: translateY(calc(0.625 * var(--e))) scale(0.94);
+    }
+  }
+
+  @keyframes hg-meldet {
+    from {
+      opacity: 0;
+      transform: translateY(calc(1 * var(--e))) scale(0.9);
+    }
+  }
 }
 
 .hg-taste {
@@ -138,13 +353,51 @@
   background: #ff3b30;
 }
 
+/* Der Ton ist an, bis der Besucher ihn abstellt. An: helle Taste wie der Lautsprecher am echten Telefon. */
+.hg-ton b {
+  background: var(--wandweiss);
+}
+
+.hg-ton svg {
+  fill: none;
+  stroke: var(--tinte);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.hg-ton .hg-box {
+  fill: var(--tinte);
+}
+
+.hg-ton .hg-strich,
+.hg-ton[aria-pressed="false"] .hg-schall {
+  opacity: 0;
+}
+
+.hg-ton[aria-pressed="false"] b {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.hg-ton[aria-pressed="false"] svg {
+  stroke: #fff;
+}
+
+.hg-ton[aria-pressed="false"] .hg-box {
+  fill: #fff;
+}
+
+.hg-ton[aria-pressed="false"] .hg-strich {
+  opacity: 1;
+}
+
 .hg-auflegen svg {
   fill: #fff;
   transform: rotate(135deg);
 }
 
 /* Nur für Vorleseprogramme. Auf dem Handy trägt der rote Knopf wie in der Vorlage keine sichtbare Schrift. */
-.hs .hg-auflegen > span {
+.hs .hg-taste > span {
   position: absolute;
   width: 1px;
   height: 1px;

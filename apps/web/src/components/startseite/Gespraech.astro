@@ -1,20 +1,50 @@
 ---
-// Das Bild während des Gesprächs, für beide Fassungen. Bedient von scripts/startseite/annehmen.js.
-// Vorleseprogramme sagen nur den Fehlersatz von selbst an. Hermes' Worte hört man schon.
+// Das Bild während des Anrufs, für beide Fassungen: ein Beispielanruf ohne Mikrofon. Der Ton lässt sich abstellen. Alle Sätze stehen schon
+// hier und erscheinen nacheinander, bedient von scripts/startseite/annehmen.js. Am Ende meldet der Assistent, der
+// gerade anruft, das Ergebnis.
+import AssistentLogo from "./AssistentLogo.astro";
 import Hoerer from "./Hoerer.astro";
 import Text from "../geschichte/Text.astro";
+import { assistenten } from "../../scripts/startseite/assistenten.json";
 import "../../styles/startseite/gespraech.css";
+
+// Hermes eröffnet in zwei Blasen: erst das Anliegen, dann für wen er als KI anruft.
+const SPRECHER = ["hermes", "hermes", "taverne", "hermes", "taverne", "hermes", "taverne", "hermes"];
+const zuerst = (id) => (id === "claude" ? "an" : undefined);
 ---
 
 <div class="hy-gespraech">
   <div class="hg-zeit" role="timer"></div>
+  <Text tag="div" class="hg-stand" schluessel="ruf.beispiel" />
   <slot />
-  <Text tag="div" class="hg-stand" schluessel="ruf.verbindet" />
-  <div class="hg-text">
-    <p class="hg-satz"></p>
-    <p class="hg-fehler" role="alert"></p>
+  <div class="hg-text" role="log">
+    {SPRECHER.map((wer, i) => (
+      <p class="hg-satz" data-wer={wer} hidden>
+        <Text class="hg-wer" schluessel={`ruf.${wer}`} />
+        <span class="hg-blase">
+          <Text class="hg-worte" schluessel={`ruf.satz${i + 1}`} />
+        </span>
+      </p>
+    ))}
+    <p class="hg-ergebnis" hidden>
+      <span class="hg-von">
+        {assistenten.map(({ id }) => <AssistentLogo name={id} class={zuerst(id)} data-ki={id} />)}
+        {assistenten.map(({ id, name }) => <b class={zuerst(id)} data-ki={id}>{name}</b>)}
+        <Text class="hg-wann" schluessel="ruf.danach" />
+      </span>
+      <Text class="hg-worte" schluessel="ruf.ergebnis" />
+    </p>
   </div>
-  <slot name="stumm" />
+  <button type="button" class="hg-taste hg-ton" aria-pressed="true">
+    <b>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path class="hg-box" d="M4 9.5v5h3.6l4.4 4v-13l-4.4 4z" />
+        <path class="hg-schall" d="M15.4 9.2a4 4 0 0 1 0 5.6M17.9 6.7a7.5 7.5 0 0 1 0 10.6" />
+        <path class="hg-strich" d="M15.5 9.5l5 5m0-5l-5 5" />
+      </svg>
+    </b>
+    <Text schluessel="ruf.ton" />
+  </button>
   <button type="button" class="hg-taste hg-auflegen">
     <b><Hoerer /></b>
     <Text schluessel="ruf.auflegen" />

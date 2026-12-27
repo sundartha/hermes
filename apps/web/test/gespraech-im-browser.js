@@ -9,54 +9,52 @@ const CLOCK_TOLERANCE_S = 2;
 const MS_PER_SECOND = 1000;
 export const CLOSE_PX = 15;
 const MIN_FONT_PX = 9;
+const SKIPPED_AT_ONCE_S = 10;
+const MOST_SKIPS = 40;
+export const RESULT_STAYS_S = 6;
 
 export const WORDS = Object.freeze({
   en: {
     answer: "Answer call",
     hangUp: "Hang up",
-    mute: "Mute",
-    muted: "You’re muted",
+    sound: "Sound",
     slide: "Slide to answer",
     caller: "AI assistant via Hermes",
-    connecting: "connecting …",
-    listening: "Hermes is listening",
-    speaking: "Hermes is speaking",
+    example: "Example call",
     ended: "Call ended",
-    noCall: "No call",
-    unreachable: "Hermes cannot be reached right now. Please try again in a moment.",
-    dropped: "The connection dropped. Just pick up again.",
-    notAllowed: "The microphone is not allowed. Allow it in your browser and pick up again.",
-    noMicrophone: "No microphone found. Hermes needs one to talk to you.",
-    microphoneFails: "The microphone cannot be opened right now.",
-    unsupported: "This browser cannot use the microphone here.",
-    offline: "No network connection. Please try again in a moment.",
-    enough: "That is enough chatting for today. Connect your assistant, and I will make calls for you.",
-    quoted: (sentence) => `“${sentence}”`,
+    result: "Booked: Friday, 8 pm, table for four.",
+    sentences: [
+      "Hello, this is Hermes. I’m calling to book a table.",
+      "I’m Julius’s AI assistant, and I’ll summarise this conversation for him.",
+      "Good evening! For when, and for how many?",
+      "Friday at 8 pm, for four people.",
+      "Friday at eight? Noted. What name?",
+      "Caesar.",
+      "The Caesar?",
+      "The very one. Thank you, see you Friday!",
+    ],
   },
   de: {
     answer: "Anruf annehmen",
     hangUp: "Auflegen",
-    mute: "Stumm",
-    muted: "Du bist stumm",
+    sound: "Ton",
     slide: "Zum Annehmen streichen",
     caller: "KI-Assistent über Hermes",
-    connecting: "verbindet …",
-    listening: "Hermes hört zu",
-    speaking: "Hermes spricht",
+    example: "Beispielanruf",
     ended: "Anruf beendet",
-    noCall: "Kein Gespräch",
-    unreachable: "Hermes ist gerade nicht erreichbar. Versuch es gleich noch einmal.",
-    dropped: "Die Verbindung ist abgerissen. Nimm einfach noch einmal an.",
-    notAllowed: "Das Mikrofon ist nicht freigegeben. Erlaube es im Browser und nimm noch einmal an.",
-    noMicrophone: "Kein Mikrofon gefunden. Zum Sprechen braucht Hermes eines.",
-    microphoneFails: "Das Mikrofon lässt sich gerade nicht öffnen.",
-    unsupported: "In diesem Browser lässt sich das Mikrofon hier nicht nutzen.",
-    offline: "Keine Verbindung zum Netz. Versuch es gleich noch einmal.",
-    enough: "Für heute haben wir genug geplaudert. Verbinde deinen Assistenten, dann telefoniere ich für dich.",
-    quoted: (sentence) => `„${sentence}“`,
+    result: "Reserviert: Freitag, 20 Uhr, Tisch für vier.",
+    sentences: [
+      "Hallo, hier ist Hermes. Ich möchte einen Tisch reservieren.",
+      "Ich bin der KI-Assistent von Julius und fasse das Gespräch für ihn zusammen.",
+      "Guten Abend! Für wann und für wie viele?",
+      "Freitag um 20 Uhr, für vier Personen.",
+      "Freitag um acht? Ist notiert. Auf welchen Namen?",
+      "Caesar.",
+      "Der Caesar?",
+      "Genau der. Vielen Dank, bis Freitag!",
+    ],
   },
 });
-export const SENTENCE = Object.freeze({ en: "Hello, this is Hermes. How can I help you?", de: "Guten Tag, hier ist Hermes. Was kann ich für dich tun?" });
 
 function markPhone() {
   phoneOnStart()?.setAttribute("data-telefon-im-test", "");
@@ -83,11 +81,7 @@ export function isRinging(lang) {
 }
 
 export function isInCall(lang) {
-  return ["connecting", "listening", "speaking"].some((state) => isShownInCall(state, lang));
-}
-
-export function isShownInCall(state, lang) {
-  return saysOnPhone(WORDS[lang][state]) && Boolean(phoneButton(WORDS[lang].hangUp));
+  return saysOnPhone(WORDS[lang].example) && Boolean(phoneButton(WORDS[lang].hangUp)) && !saysOnPhone(WORDS[lang].ended);
 }
 
 export function textPartsOfPhone() {
@@ -207,14 +201,13 @@ function problemsOfCaller(lang) {
 
 function problemsOnPhone(wordings, lang) {
   const seen = wordings.map((wording) => [`„${wording}“`, problemsOf(partSaying(wording))]);
-  const { hangUp } = WORDS[lang];
-  seen.push([`Knopf „${hangUp}“`, problemsOf(phoneButton(hangUp), { text: false })]);
+  for (const name of [WORDS[lang].hangUp, WORDS[lang].sound]) seen.push([`Knopf „${name}“`, problemsOf(phoneButton(name), { text: false })]);
   return seen.flatMap(([part, problems]) => problems.map((problem) => `${part} ${problem}`));
 }
 
 export const CALL_FUNCTIONS = [
   `const WORDS = ${JSON.stringify(WORDS)}; const MIN_FONT_PX = ${MIN_FONT_PX};`, ...CALLER_FUNCTIONS, isInWindow, markPhone, phoneButton, textOnPhone, saysOnPhone, isRinging,
-  isShownInCall, isInCall, textPartsOfPhone, clockSeconds, watchClock, callerIsSteady, placeOfKnob, knobAtRest, looksOfFocusedButton, centerOfButton, clickLikeTalkBackInChrome,
+  isInCall, textPartsOfPhone, clockSeconds, watchClock, callerIsSteady, placeOfKnob, knobAtRest, looksOfFocusedButton, centerOfButton, clickLikeTalkBackInChrome,
   drawnScale, problemsOf, partSaying, problemsOfCaller, problemsOnPhone,
 ];
 
@@ -240,27 +233,6 @@ export function assertClockRan(clock) {
   assert.ok(Math.abs(last.seconds - passed) <= CLOCK_TOLERANCE_S, `Die Uhr zeigt ${last.seconds} s, vergangen sind ${passed.toFixed(1)} s`);
 }
 
-export async function assertMicrophoneOff(tab) {
-  await tab.until("Das Mikrofon ist aus, alle Spuren sind beendet", "window.elevenLabs.openMicrophones() === 0");
-}
-
-export async function assertCallEnded(tab) {
-  await tab.until("Das Gespräch bei ElevenLabs ist beendet", `window.elevenLabs.lastCall()?.state === "beendet"`);
-  await assertMicrophoneOff(tab);
-}
-
-export function hermes(tab, does) {
-  return tab.evaluate(`window.elevenLabs.lastCall().${does}`);
-}
-
-export const HANGS_UP = `end({ reason: "agent", context: { type: "end_call", reason: "Agent ended the call" } })`;
-export const DROPS = `end({ reason: "error", message: "LiveKit connection state changed to disconnected", context: { type: "connection_state_changed" } })`;
-export const REACHES_ITS_LIMIT = `end({ reason: "error", message: "Maximum duration exceeded", context: { type: "max_duration_exceeded" } })`;
-
-export function says(sentence) {
-  return `says(${JSON.stringify(sentence)})`;
-}
-
 export function buttonNames(nodes) {
   return nodes.filter((node) => node.role === "button").map((node) => node.name);
 }
@@ -278,12 +250,25 @@ export function callTools(scope, { phoneInWindow = "center", functions = [] } = 
     await tab.until(`Das Telefon klingelt und hat einen Knopf „${WORDS[lang].answer}“`, onStart(`isRinging("${lang}")`));
   }
 
-  async function waitForState(tab, state, lang = "en") {
-    await tab.until(`Am Telefon stehen „${WORDS[lang][state]}“ und der Knopf „${WORDS[lang].hangUp}“`, onStart(`isShownInCall("${state}", "${lang}")`));
+  async function waitForCall(tab, lang = "en") {
+    await tab.until(`Am Telefon stehen „${WORDS[lang].example}“ und der Knopf „${WORDS[lang].hangUp}“`, onStart(`isInCall("${lang}")`));
   }
 
   async function waitForText(tab, wording) {
     await tab.until(`Am Telefon steht „${wording}“`, onStart(`saysOnPhone(${JSON.stringify(wording)})`));
+  }
+
+  async function playUntil(tab, wording) {
+    for (let step = 0; step < MOST_SKIPS && !(await ask(tab, `saysOnPhone(${JSON.stringify(wording)})`)); step += 1) {
+      await tab.evaluate(`window.skipSeconds(${SKIPPED_AT_ONCE_S})`);
+      await tab.settle();
+    }
+    await waitForText(tab, wording);
+  }
+
+  async function playToTheEnd(tab, lang = "en") {
+    await playUntil(tab, WORDS[lang].result);
+    await tab.evaluate(`window.skipSeconds(${RESULT_STAYS_S})`);
   }
 
   async function answerAtOnce(tab, lang = "en") {
@@ -299,11 +284,6 @@ export function callTools(scope, { phoneInWindow = "center", functions = [] } = 
   async function openRingingPhone(tab) {
     assert.equal(await tab.open(HOME), HTTP_OK, `Die gebaute Website hat keine Seite ${HOME}`);
     assert.ok(await tab.evaluate(clickByText('[role="dialog"] button', "Necessary only")), "Die Cookie-Karte hat keinen Knopf „Necessary only“");
-    await showRingingPhone(tab);
-  }
-
-  async function reloadRingingPhone(tab) {
-    await tab.reload();
     await showRingingPhone(tab);
   }
 
@@ -331,5 +311,5 @@ export function callTools(scope, { phoneInWindow = "center", functions = [] } = 
     await tab.until(`Der Fokus liegt auf „${label}“`, onStart(`nameOf(document.activeElement) === ${JSON.stringify(label)}`));
   }
 
-  return { onStart, ask, waitUntilRinging, waitForState, waitForText, answerAtOnce, hangUpAtOnce, openRingingPhone, reloadRingingPhone, pullKnob, waitForFocus };
+  return { onStart, ask, waitUntilRinging, waitForCall, waitForText, playUntil, playToTheEnd, answerAtOnce, hangUpAtOnce, openRingingPhone, pullKnob, waitForFocus };
 }
