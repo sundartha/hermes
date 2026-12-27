@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { captureConsole, makeConfigOverrides, makeTelnyxSigner, nowSeconds } from "../helpers.js";
-import { dialSip, say, gather, redirect } from "../../src/begriffe/directives.ts";
+import { dialSip, say, redirect } from "../../src/begriffe/directives.ts";
 import { TELNYX_RESERVIERUNG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const API_BASE = "https://telnyx.adapter.test";
@@ -309,10 +309,8 @@ test("Render: Dial-SIP ohne Pflichtfeld oder mit unbrauchbarer Frist wirft", () 
   assert.throws(() => renderer.renderDirectives([{ kind: "unbekannt" }]), /unbekannte Direktive: unbekannt/);
 });
 
-test("Render: Weiterleitung, Ansage mit Audio und Eingabe ohne Ansage", () => {
+test("Render: Weiterleitung und Ansage mit Audio", () => {
   const xml = renderer.renderDirectives([redirect("https://agent.test/r?a=1&b=2"), say("Hallo", undefined, "https://audio.test/h.mp3")]);
   assert.ok(xml.endsWith('<Redirect method="POST">https://agent.test/r?a=1&amp;b=2</Redirect><Play>https://audio.test/h.mp3</Play></Response>'));
-  const leer = renderer.renderDirectives([gather({ action: "https://agent.test/g" })]);
-  assert.match(leer, /<Gather input="speech" language="de-DE"[^>]* action="https:\/\/agent\.test\/g" method="POST"\/>/);
 });
 

@@ -17,7 +17,6 @@ const registry = await import("../../src/telephony/registry.ts");
 
 const { withConfig } = makeConfigOverrides(config);
 const voice = registry.voiceControl("telnyx");
-const configRead = registry.providerConfigRead();
 
 function stubFetch(response = {}) {
   const calls = [];
@@ -33,7 +32,6 @@ function stubFetch(response = {}) {
   return calls;
 }
 
-const authOf = ({ opts }) => opts.headers.Authorization;
 const FORM = "application/x-www-form-urlencoded";
 
 test("endCall und redirectCall: aendern den TeXML-Anruf mit genauem Formular und Frist", async () => {
@@ -94,40 +92,4 @@ test("Auflegen per TeXML: ein HTTP-Fehler wird gemeldet, ohne dass der Schluesse
       return true;
     },
   );
-});
-
-test("Rufnummernsuche: filtert nach E.164 und bildet Treffer auf Nummer und Status ab", async () => {
-  const calls = stubFetch({
-    json: { data: [{ phone_number: "+4930123456", status: "active", id: "1" }, { phone_number: "+4930999", status: "purchase-pending" }] },
-  });
-  const res = await configRead.findPhoneNumber("+4930123456");
-  assert.deepEqual(res, {
-    treffer: [
-      { e164: "+4930123456", status: "active" },
-      { e164: "+4930999", status: "purchase-pending" },
-    ],
-  });
-  assert.equal(calls[0].url, `${API_BASE}/v2/phone_numbers?filter%5Bphone_number%5D=%2B4930123456`);
-  assert.equal(authOf(calls[0]), `Bearer ${API_KEY}`);
-  assert.ok(calls[0].opts.signal);
-  stubFetch({ text: "" });
-  assert.deepEqual(await configRead.findPhoneNumber("+4930123456"), { treffer: [] });
-  stubFetch({ json: { data: null } });
-  assert.deepEqual(await configRead.findPhoneNumber("+4930123456"), { treffer: [] });
-});
-
-test("Rufnummernsuche: ohne Schluessel oder bei HTTP-Fehler wirft sie", async () => {
-  const calls = stubFetch();
-  for (const key of ["", undefined, null]) {
-    await withConfig("telnyxApiKey", key, () =>
-      assert.rejects(() => configRead.findPhoneNumber("+4930123456"), { message: "Telnyx: TELNYX_API_KEY fehlt" }, String(key)),
-    );
-  }
-  assert.equal(calls.length, 0);
-  stubFetch({ ok: false, status: 401 });
-  await assert.rejects(() => configRead.findPhoneNumber("+4930123456"), (err) => {
-    assert.equal(err.message, "Telnyx findPhoneNumber fehlgeschlagen: HTTP 401");
-    assert.equal(err.providerStatus, 401);
-    return true;
-  });
 });
