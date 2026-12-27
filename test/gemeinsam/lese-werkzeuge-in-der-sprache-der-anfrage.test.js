@@ -18,6 +18,7 @@ import {
   ohneBeschriftungen,
   pruefeBeschriftungen,
 } from "../helpers/beschriftungen-server.js";
+import { sprachcodeDerAnweisung } from "../helpers/sprachcode-der-anweisung.js";
 import { starteUebersetzungsmodell } from "../helpers/uebersetzungsmodell-attrappe.js";
 import { STATUSFELDER } from "../helpers/statusfelder.js";
 
@@ -59,7 +60,7 @@ const argumenteFuer = (name, language) => {
 };
 
 const gefragteSprachen = (modell) =>
-  Array.from({ length: modell.anfragen() }, (_, index) => modell.systemanweisung(index + 1).match(/BCP-47 code "([^"]+)"/)?.[1]);
+  Array.from({ length: modell.anfragen() }, (_, index) => sprachcodeDerAnweisung(modell.systemanweisung(index + 1)));
 
 async function ohneUebersetzung(modell, lauf) {
   const vorher = modell.anfragen();

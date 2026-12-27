@@ -9,6 +9,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { ausgelieferteWidgets, kartenSkript } from "../gemeinsam/hilfe-7235-widgets.js";
 import { ergebniszeileDerKarte } from "../helpers/anrufkarte-ergebniszeile.js";
+import { sprachcodeDerAnweisung, textDerAnweisung } from "../helpers/sprachcode-der-anweisung.js";
 import { mcpPost, readToolResult, seedCall, seedState, toolCall, seedLaufenderAnruf } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 
@@ -24,7 +25,6 @@ const VORLAEUFIGE_ZUSAMMENFASSUNG = "Provider draft summary: the caller asked ab
 const ERGEBNIS_NOCH_OFFEN = "Result being evaluated";
 const PLATZHALTER = /\{[^}]+\}/g;
 const MARKE_DER_UEBERSETZUNG = /«([a-z-]+):([0-9a-f]{8})»/g;
-const SPRACHCODE_IN_ANWEISUNG = /"([a-z]{2,3}(?:-[A-Za-z0-9]+)*)"/;
 const BELIEBIGE_ANRUFSPRACHE = /(^|[^\p{L}-])es([^\p{L}-]|$)/u;
 
 const ENGLISCH_ODER_DEUTSCH = Object.freeze([
@@ -97,8 +97,6 @@ function uebersetzung(schluessel, sprache) {
   return [`«${sprache}:${kurzHash(schluessel)}»`, ...platzhalter].join(" ");
 }
 
-const textDerAnweisung = (system) => (Array.isArray(system) ? system.map((teil) => String(teil?.text ?? "")).join("\n") : String(system ?? ""));
-
 let modell;
 let gespraeche;
 let srv;
@@ -120,18 +118,17 @@ function modellAntwortFuer(body) {
 
 function antworteWieModell({ body, res }) {
   const anfrage = JSON.parse(body);
-  const system = textDerAnweisung(anfrage.system);
   res.setHeader("content-type", "application/json");
   const werkzeug = anfrage.tool_choice?.name ?? anfrage.tools?.[0]?.name;
   if (werkzeug) {
-    const sprache = SPRACHCODE_IN_ANWEISUNG.exec(system)?.[1] ?? "unbekannt";
+    const sprache = sprachcodeDerAnweisung(anfrage.system);
     zaehleUebersetzung(sprache);
     for (const schluessel of angefragteSchluessel(anfrage)) angefragteTexte.add(schluessel);
     const texte = Object.fromEntries(angefragteSchluessel(anfrage).map((schluessel) => [schluessel, uebersetzung(schluessel, sprache)]));
     return res.end(JSON.stringify(makeJsonMessage("msg_7652_texte")([toolUse(werkzeug, { texte })])));
   }
   const name = fallIn(FAELLE, body);
-  if (name) auswertungen.set(name, system);
+  if (name) auswertungen.set(name, textDerAnweisung(anfrage.system));
   const antwort = JSON.stringify({ summary: KURZ, actionItems: [], ...modellAntwortFuer(body) });
   return res.end(JSON.stringify(makeJsonMessage("msg_7652_auswertung")([text(antwort)])));
 }
