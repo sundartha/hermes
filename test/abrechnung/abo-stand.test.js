@@ -54,32 +54,6 @@ async function gelesenerStand(stripe, optionen) {
   return body;
 }
 
-test("Laufendes Starter-Abo: Tarif, Preis, nächste Abbuchung, Karte und Rechnungen kommen von Stripe, geändert wird nichts", async () => {
-  const mitGuthabenBezahlt = rechnung({ id: "in_guthaben", created: VORPERIODE, amount_due: 0, invoice_pdf: "https://pay.stripe.test/in_guthaben/pdf" });
-  const stripe = stripeMit({ abos: [abo()], rechnungen: [rechnung(), mitGuthabenBezahlt] });
-
-  assert.deepEqual(await gelesenerStand(stripe), {
-    subscription: {
-      planSlug: "starter",
-      zustand: "aktiv",
-      priceCents: 499,
-      currency: "eur",
-      currentPeriodEnd: PERIODE.ende,
-      cancelAt: null,
-      scheduledChange: null,
-      nextCharge: { amountCents: STARTER_MIT_STEUER, currency: "eur", at: PERIODE.ende },
-    },
-    paymentMethod: { id: "pm_visa", type: "card", last4: "4242" },
-    invoices: [
-      RECHNUNG_ANGEZEIGT,
-      { ...RECHNUNG_ANGEZEIGT, createdAt: VORPERIODE, pdfUrl: "https://pay.stripe.test/in_guthaben/pdf" },
-    ],
-    publishableKey: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH,
-  });
-  const schreibend = stripe.aufrufe.filter(({ methode, name }) => methode !== "GET" && name !== STRIPE_AUFRUF.VORSCHAU);
-  assert.deepEqual(schreibend, [], "Ansehen ändert bei Stripe nichts");
-});
-
 for (const { fall, veroeffentlichbarerSchluessel, erwartet } of [
   { fall: "ist eingestellt", veroeffentlichbarerSchluessel: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH, erwartet: STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH },
   { fall: "fehlt", veroeffentlichbarerSchluessel: "", erwartet: null },
@@ -334,14 +308,6 @@ for (const { fall, antwort, aufrufe } of KAPUTTE_ANTWORTEN) {
     });
   }
 }
-
-test("Ohne Anmeldung: 401 und kein Stripe-Aufruf", async () => {
-  const stripe = stripeMit({ abos: [abo()] });
-  await mitKunde({ stripe }, async ({ hole }) => {
-    assert.equal((await hole(STAND, {})).status, 401);
-  });
-  assert.equal(stripe.aufrufe.length, 0);
-});
 
 test("Stripe nennt beim Zahlungsmittel keine Art: 502 statt eines lückenhaften Stands", async () => {
   const ohneArt = { id: "pm_ohne_art", object: "payment_method" };

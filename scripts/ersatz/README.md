@@ -365,6 +365,16 @@ Legt mit `{"nummer", "dauerMs"}` und `Authorization: Bearer <ERSATZ_ZUGANG>` fes
 
 Eine Kasse auf der eigenen Seite (`ui_mode=elements`) bleibt offen, weil im echten Betrieb der Browser gegen Stripe bezahlt. Diesen Schritt ersetzt `{"kasse", "email", "name"}` mit `Authorization: Bearer <ERSATZ_ZUGANG>`; `kasse` ist die Kennung aus der Antwort von `checkout-session`. Hat die Kasse noch keinen Kunden, legt der Ersatz ihn an (`email` Pflicht), dann Abo und Meldung an Hermes. Die Antwort ist die bezahlte Sitzung samt `return_url`. Unbekannte oder nicht offene Kasse: `400`. Eine Sitzung ohne `ui_mode=elements`, also eine Bezahlseite bei Stripe, lehnt der Ersatz schon beim Anlegen mit `400` ab. So kauft auch jeder neue Kunde im Lasttest: `checkout-session`, `checkout-bereit`, dieser Schritt, `return` (Quelle: `schliesseAboAb` in `scripts/last/kundenweg.js`).
 
+## `POST /ersatz/stripe-bestand`
+
+Legt mit `Authorization: Bearer <ERSATZ_ZUGANG>` fest, was es bei Stripe schon gibt: `{"preise", "zahlungsmittel", "kunden", "abos", "zeitplaene", "rechnungen"}`, jede Angabe eine Liste, mindestens eine ist nötig. Ein Eintrag hat Stripes Feldnamen und immer eine `id`; übrige Pflichtfelder ergänzt der Ersatz. Auf andere Einträge verweist er mit ihrer Kennung, auch beim `price` im Abo-Posten. Einen Preis, den niemand angelegt hat, behandelt der Ersatz wie im Lasttest als einen der beiden Tarife. Ein Abo merkt sich den Preis beim Anlegen, ein später ersetzter Preis ändert es nicht. Dieselbe Kennung noch einmal ersetzt den Eintrag. Unbekannte Liste oder Eintrag ohne `id`: `400`, voller Speicher: `429`; in beiden Fällen ist nichts angelegt. Im Test: `legeStripeBestandAn(bestand)`, ein Beispiel ist `starterBestand` in `test/gemeinsam/stripe-bestand.js`.
+
+Der Lasttest braucht den Weg nicht, dort entstehen Kunden und Abos beim Kauf. Für beide gilt:
+
+- **Abos** nennen Kunde, Zahlungsmittel und Zeitplan als Kennung. Mit `expand[]` zeigt der Ersatz sie ganz; eine Kennung, die er nicht kennt, bleibt stehen. Ein Feld, das sich nicht aufklappen lässt: `400`. Die Liste lässt beendete Abos weg, außer mit `status=all` oder `status=canceled`.
+- **Rechnungen** filtert die Liste nach `customer`, `subscription` und `status`, die neueste steht vorn. Ein Kauf legt keine Rechnung an.
+- **Die nächste Rechnung** (`create_preview`) rechnet der Ersatz aus dem Preis, mit `automatic_tax` kommen 19 % Steuer dazu. Mit `schedule` gilt der Preis der Phase, die nach der laufenden Periode dran ist. Rechnungszeilen nennt er nicht. Die Vorschau eines Tarifwechsels (`subscription_details`) lehnt er mit `400` ab.
+
 ## `GET /ersatz/pfade`
 
 Liste aller Wege des Ersatzes (`dienst`, `methode`, `vorlage` in OpenAPI-Form), ohne Zugang, ohne Geheimnisse. Die Weiche nimmt nur Anfragen an, die zu einem Eintrag passen. Der Test `test/last/ersatz-beschreibung-abdeckung.test.js` prüft jeden Eintrag gegen die festen Fassungen der Anbieter-Beschreibungen.

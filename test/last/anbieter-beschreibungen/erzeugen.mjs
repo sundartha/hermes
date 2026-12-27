@@ -65,6 +65,8 @@ const AUSWAHL = Object.freeze({
       ["post", "/v1/checkout/sessions/{session}/expire"],
       ["get", "/v1/subscriptions"],
       ["get", "/v1/subscriptions/{subscription_exposed_id}"],
+      ["get", "/v1/invoices"],
+      ["post", "/v1/invoices/create_preview"],
       ["get", "/v1/events"],
       ["get", "/v1/payment_methods/{payment_method}"],
       ["get", "/v1/prices/{price}"],
