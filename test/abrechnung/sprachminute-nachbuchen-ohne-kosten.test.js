@@ -25,21 +25,25 @@ import {
 const ZEITGRENZE_MS = 120_000;
 const AUSSERHALB_STUNDEN = 73;
 const UHR = pathToFileURL("test/abrechnung/nachbuchlauf-uhr.js").href;
-const CALL_ID = "call_ohne_kosten_zwei_instanzen";
+const MONATSSTAND_CENT = 100;
+const GLEICHZEITIGE_ANRUFE = [
+  { callId: "call_ohne_kosten_zwei_instanzen", schaetzung: null },
+  { callId: "call_alte_schaetzung_zwei_instanzen", schaetzung: 100 },
+];
 const BEENDEN_SQL = (callId, ende) => `SELECT set_config('app.current_tenant', '${MANDANT_A}', false);
   UPDATE call SET status = 'completed', ended_at = '${ende}' WHERE id = '${callId}'`;
 const ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, from_e164, to_e164, goal,
     started_at, answered_at, ended_at, max_duration_s, provider, estimated_cost_cents)
-  VALUES ($1, $2, 'tok_ohne_kosten', 'outbound', 'completed', '+4915112345678', '+4915199999999', 'Test',
-    $3, $3, $4, 600, 'telnyx', NULL)`;
-const NUTZUNG_SQL = `INSERT INTO usage (tenant_id, spend_month_cost_cents) VALUES ($1, 0)
-  ON CONFLICT (tenant_id) DO NOTHING`;
+  VALUES ($1, $2, 'tok_' || $1, 'outbound', 'completed', '+4915112345678', '+4915199999999', 'Test',
+    $3, $3, $4, 600, 'telnyx', $5)`;
+const NUTZUNG_SQL = `INSERT INTO usage (tenant_id, spend_month_cost_cents) VALUES ($1, $2)
+  ON CONFLICT (tenant_id) DO UPDATE SET spend_month_cost_cents = EXCLUDED.spend_month_cost_cents`;
 const WARTENDE_SQL = `SELECT count(*)::int AS anzahl FROM pg_stat_activity
   WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE 'INSERT INTO usage_event%'`;
 const EREIGNISSE_SQL = `SELECT id, kind, call_id, quantity::int AS quantity, cost_cents::int AS cost_cents, occurred_at
-  FROM usage_event WHERE call_id = $1 ORDER BY id`;
-const STAND_SQL = `SELECT c.billed_at IS NOT NULL AS abgerechnet, c.estimated_cost_cents::int AS kosten, u.spend_month_cost_cents::int AS cent
-  FROM call c JOIN usage u ON u.tenant_id = c.tenant_id WHERE c.id = $1`;
+  FROM usage_event ORDER BY id`;
+const STAND_SQL = `SELECT c.id, c.billed_at IS NOT NULL AS abgerechnet, c.estimated_cost_cents::int AS kosten, u.spend_month_cost_cents::int AS cent
+  FROM call c JOIN usage u ON u.tenant_id = c.tenant_id ORDER BY c.seq`;
 
 async function unberuehrt(hermes, anruf) {
   assert.deepEqual(await hermes.ereignisse(anruf), []);
@@ -100,13 +104,18 @@ test("Außerhalb des Fensters, laufend und ohne Dauer bleibt ein Anruf ohne Kost
 async function gleichzeitigNachbuchen({ t, aenderungen, sperren, starte, verwaltung, sperre }) {
   await sperre.query("BEGIN; LOCK TABLE usage_event IN SHARE MODE");
   const instanzen = await Promise.all([starte(), starte()]);
-  const ersteZeile = async (sql, werte) => (await verwaltung.query(sql, werte)).rows[0];
-  const wartende = async () => (await ersteZeile(WARTENDE_SQL)).anzahl;
+  const wartende = async () => {
+    const { rows } = await verwaltung.query(WARTENDE_SQL);
+    return rows[0].anzahl;
+  };
   try {
-    await warteBis(t, { quellen: [sperren] }, async () => Boolean(await sperren.lesen()) && (await wartende()) >= 1);
+    await warteBis(t, { quellen: [sperren] }, async () => Boolean(await sperren.lesen()) && (await wartende()) === instanzen.length);
     await sperre.query("COMMIT");
-    const abgerechnet = async () => (await ersteZeile(STAND_SQL, [CALL_ID])).abgerechnet;
-    await warteBis(t, { quellen: [aenderungen] }, abgerechnet);
+    const alleAbgerechnet = async () => {
+      const { rows } = await verwaltung.query(STAND_SQL);
+      return rows.every((zeile) => zeile.abgerechnet);
+    };
+    await warteBis(t, { quellen: [aenderungen] }, alleAbgerechnet);
     await warteBis(t, { quellen: [sperren] }, async () => Boolean(await sperren.lesen()) && (await wartende()) === 0);
   } finally {
     await sperre.query("ROLLBACK");
@@ -116,7 +125,7 @@ async function gleichzeitigNachbuchen({ t, aenderungen, sperren, starte, verwalt
 }
 
 test(
-  "Zwei Instanzen auf derselben Datenbank buchen einen Anruf ohne Kosten gleichzeitig genau einmal nach",
+  "Zwei Instanzen auf derselben Datenbank buchen Anrufe ohne und mit alter Cent-Schätzung gleichzeitig je genau einmal nach, der Monatsstand bleibt",
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     const db = await echteDatenbankMitRolle(t);
@@ -130,8 +139,10 @@ test(
     url.pathname = new URL(db.adresse).pathname;
     await mitVerbindung(url.href, async (verwaltung) => {
       const beginn = new Date(Date.parse(JETZT) - MINUTEN * MS_JE_MINUTE).toISOString();
-      await verwaltung.query(NUTZUNG_SQL, [BOOTSTRAP_TENANT_ID]);
-      await verwaltung.query(ANRUF_SQL, [CALL_ID, BOOTSTRAP_TENANT_ID, beginn, JETZT]);
+      await verwaltung.query(NUTZUNG_SQL, [BOOTSTRAP_TENANT_ID, MONATSSTAND_CENT]);
+      for (const { callId, schaetzung } of GLEICHZEITIGE_ANRUFE) {
+        await verwaltung.query(ANRUF_SQL, [callId, BOOTSTRAP_TENANT_ID, beginn, JETZT, schaetzung]);
+      }
       const aenderungen = await postgresAenderungen(t, db.adresse);
       const sperren = await sperrAenderungen(t, db.adresse);
       const sperre = new pg.Client({ connectionString: url.href });
@@ -143,8 +154,12 @@ test(
         await sperre.end();
       }
 
-      assert.deepEqual((await verwaltung.query(EREIGNISSE_SQL, [CALL_ID])).rows, [minutenEreignis({ callId: CALL_ID, angenommen: beginn })]);
-      assert.deepEqual((await verwaltung.query(STAND_SQL, [CALL_ID])).rows, [{ abgerechnet: true, kosten: null, cent: KEINE_CENT }]);
+      const ereignisse = GLEICHZEITIGE_ANRUFE.map(({ callId }) => minutenEreignis({ callId, angenommen: beginn }));
+      assert.deepEqual((await verwaltung.query(EREIGNISSE_SQL)).rows, ereignisse.sort((a, b) => a.id.localeCompare(b.id)));
+      assert.deepEqual(
+        (await verwaltung.query(STAND_SQL)).rows,
+        GLEICHZEITIGE_ANRUFE.map(({ callId, schaetzung }) => ({ id: callId, abgerechnet: true, kosten: schaetzung, cent: MONATSSTAND_CENT })),
+      );
       for (const ausgabe of ausgaben) assert.doesNotMatch(ausgabe, /\[billing\] nachbuchen:/);
     });
   },

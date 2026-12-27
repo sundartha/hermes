@@ -100,6 +100,12 @@ test("Kriterium 19: verschiedene Felder von A und B stehen beide in der Zeile", 
   const zeile = await aboZeile(tenant);
   assert.equal(zeile.stripe_plan_slug, "business");
   assert.equal(Number(zeile.stripe_current_period_start), NEUER_START);
+
+  await a.setTenantSubscription(tenant, { subscriptionId: "sub_folge" });
+
+  const danach = await aboZeile(tenant);
+  assert.equal(danach.stripe_subscription_id, "sub_folge");
+  assert.equal(Number(danach.stripe_current_period_start), NEUER_START, "eine Folgeänderung lässt den Beginn des Abrechnungszeitraums stehen");
 });
 
 test("Kriterium 19: Plan und Kopie des Kundenzustands in einem Aufruf stehen beide in der Zeile", async () => {
