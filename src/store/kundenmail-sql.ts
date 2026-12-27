@@ -61,6 +61,7 @@ interface Zeile {
   betreff: string | null;
   text: string | null;
   html: string | null;
+  grund?: string | null;
 }
 
 interface Client {
@@ -93,6 +94,9 @@ const FREIGEBEN_SQL = `UPDATE kundenmail
 const VERWERFEN_SQL = `UPDATE kundenmail SET entfallen_at = $3
   WHERE thema = $1 AND abo_kennung = $2 AND versendet_at IS NULL AND entfallen_at IS NULL
     AND split_part(anlass, ':', 1) <> 'ruecknahme'`;
+const ABLEGEN_SQL = `UPDATE kundenmail
+  SET entfallen_at = $3, daten = daten || jsonb_build_object('entfallen_grund', $2::text)
+  WHERE id = $1 AND versendet_at IS NULL AND entfallen_at IS NULL`;
 const ENTFALLEN_SQL = "SELECT 1 FROM kundenmail WHERE id = $1 AND entfallen_at IS NOT NULL";
 const RESERVIEREN_SQL = `UPDATE kundenmail
   SET zustellung_ab = $1::timestamptz + LEAST(
@@ -110,10 +114,10 @@ const VERSENDET_SQL = "UPDATE kundenmail SET versendet_at = $2, anbieter_kennung
 const ALARMIEREN_SQL = `UPDATE kundenmail SET alarmiert_at = $1
   WHERE id IN (
     SELECT id FROM kundenmail
-    WHERE versendet_at IS NULL AND alarmiert_at IS NULL AND freigegeben_at IS NOT NULL AND entfallen_at IS NULL
-      AND freigegeben_at <= $2
+    WHERE versendet_at IS NULL AND alarmiert_at IS NULL AND freigegeben_at IS NOT NULL
+      AND ((entfallen_at IS NULL AND freigegeben_at <= $2) OR daten ? 'entfallen_grund')
     FOR UPDATE SKIP LOCKED
-  ) RETURNING id, tenant_id, anlass`;
+  ) RETURNING id, tenant_id, anlass, daten->>'entfallen_grund' AS grund`;
 const LOESCHEN_SQL = `DELETE FROM kundenmail
   WHERE angelegt_at < date_trunc('year', $1::timestamptz, 'Europe/Berlin') - interval '6 years'`;
 
@@ -132,7 +136,8 @@ export interface KundenmailAblage {
   naechsteOffene: (jetzt: Date) => Promise<OffeneKundenmail | null>;
   festschreiben: (id: string, inhalt: Festgeschrieben) => Promise<void>;
   alsVersendetMerken: (id: string, jetzt: Date, anbieterKennung: string | null) => Promise<void>;
-  ueberfaelligeAlarmieren: (jetzt: Date) => Promise<{ id: string; tenantId: string; anlass: string }[]>;
+  ablegen: (id: string, grund: string, jetzt: Date) => Promise<void>;
+  gescheiterteAlarmieren: (jetzt: Date) => Promise<{ id: string; tenantId: string; anlass: string; grund: string | null }[]>;
   abgelaufeneLoeschen: (jetzt: Date) => Promise<void>;
 }
 
@@ -197,10 +202,18 @@ export function makeKundenmailAblage(runner: KundenmailRunner): KundenmailAblage
     async alsVersendetMerken(id, jetzt, anbieterKennung) {
       await runner.withClient((client) => client.query(VERSENDET_SQL, [id, jetzt, anbieterKennung]));
     },
-    async ueberfaelligeAlarmieren(jetzt) {
+    async ablegen(id, grund, jetzt) {
+      await runner.withClient((client) => client.query(ABLEGEN_SQL, [id, grund, jetzt]));
+    },
+    async gescheiterteAlarmieren(jetzt) {
       const vor = new Date(jetzt.getTime() - ALARM_NACH_MS);
       const { rows } = await runner.withClient((client) => client.query(ALARMIEREN_SQL, [jetzt, vor]));
-      return rows.map((zeile) => ({ id: String(zeile.id), tenantId: zeile.tenant_id, anlass: ohneNummer(zeile.anlass) }));
+      return rows.map(({ id, tenant_id: tenantId, anlass, grund }) => ({
+        id: String(id),
+        tenantId,
+        anlass: ohneNummer(anlass),
+        grund: grund ?? null,
+      }));
     },
     async abgelaufeneLoeschen(jetzt) {
       await runner.withClient((client) => client.query(LOESCHEN_SQL, [jetzt]));
