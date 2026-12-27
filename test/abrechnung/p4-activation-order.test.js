@@ -18,13 +18,13 @@ function fakeAccounts() {
   return { calls, setStatus: async (t, st) => calls.setStatus.push([t, st]) };
 }
 
-async function runActivation(t, reason) {
+async function runActivation(t, ergebnis) {
   const store = await speicherMitKunde("t_order", "starter");
   const accounts = fakeAccounts();
   const antwort = await bezahltMitTarif(t, {
     store,
     accounts,
-    provision: async () => (reason == null ? { ok: false, fehler: reason } : { ok: true, wert: { reason } }),
+    provision: async () => ergebnis,
     tenant: "t_order",
   });
   assert.equal(antwort.statusCode, HTTP_OK, "die bezahlte Meldung wird angenommen, auch wenn das Provisioning nicht geklaert ist");
@@ -36,21 +36,22 @@ async function runActivation(t, reason) {
 
 for (const reason of Object.values(PROVISION_REASON)) {
   const cleared = provisionCleared({ ok: true, wert: { reason } });
+  const ergebnis = cleared ? { ok: true, wert: { reason } } : { ok: false, fehler: reason };
   test(`Grund '${reason}' -> ${cleared ? "aktiviert" : "aktiviert NICHT"}`, async (t) => {
-    const { accounts, r } = await runActivation(t, reason);
+    const { accounts, r } = await runActivation(t, ergebnis);
     assert.equal(r.activated, cleared);
     assert.deepEqual(accounts.calls.setStatus, cleared ? [["t_order", "active"]] : []);
   });
 }
 
 test("unbekannter Grund -> NICHT geklaert, aktiviert nicht (fail-closed, nie raten)", async (t) => {
-  const { accounts, r } = await runActivation(t, "ein_frei_erfundener_grund");
+  const { accounts, r } = await runActivation(t, { ok: true, wert: { reason: "ein_frei_erfundener_grund" } });
   assert.equal(r.activated, false);
   assert.deepEqual(accounts.calls.setStatus, []);
 });
 
 test("already_provisioned aktiviert (Reaktivierungs-Regression: ein wieder zahlender, gesperrter Kunde bleibt nicht haengen)", async (t) => {
-  const { accounts, r } = await runActivation(t, PROVISION_REASON.ALREADY_PROVISIONED);
+  const { accounts, r } = await runActivation(t, { ok: false, fehler: PROVISION_REASON.ALREADY_PROVISIONED });
   assert.equal(r.activated, true);
   assert.deepEqual(accounts.calls.setStatus, [["t_order", "active"]]);
 });

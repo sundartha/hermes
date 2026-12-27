@@ -25,6 +25,8 @@ test(
 
 const LOESCHTAKT_MS = "60000";
 const LOESCHTAKT_CRON = "*/1 * * * *";
+const SWEEP_TAKT_MS = "7200000";
+const SWEEP_TAKT_CRON = "0 */2 * * *";
 const ANRUFKOSTEN_CRON = "*/1 * * * *";
 const TRANSKRIPT_CRON = "*/1 * * * *";
 
@@ -47,13 +49,14 @@ test(
     const srv = await starteHermesAufEchtemPostgres(db.adresse, {
       QUEUE_BACKEND: "pgboss",
       WEBHOOK_ZUSTELLUNG_LOESCHTAKT_MS: LOESCHTAKT_MS,
+      COST_TRUING_SWEEP_INTERVAL_MS: SWEEP_TAKT_MS,
     });
     t.after(() => srv.stop());
     assert.equal((await abrufMitFrist(`${srv.localUrl}/healthz`)).status, HTTP_OK);
     const { rows } = await mitVerbindung(db.adresse, (verbindung) =>
       verbindung.query("SELECT name, cron FROM pgboss.schedule ORDER BY name"),
     );
-    const erwartet = SWEEP_NAMEN.map((name) => ({ name: `zeitplan_${name}`, cron: "0 */1 * * *" }));
+    const erwartet = SWEEP_NAMEN.map((name) => ({ name: `zeitplan_${name}`, cron: SWEEP_TAKT_CRON }));
     erwartet.push({ name: "zeitplan_webhook-zustellung", cron: LOESCHTAKT_CRON });
     erwartet.push({ name: "zeitplan_anrufkosten", cron: ANRUFKOSTEN_CRON });
     erwartet.push({ name: "zeitplan_transkript", cron: TRANSKRIPT_CRON });
