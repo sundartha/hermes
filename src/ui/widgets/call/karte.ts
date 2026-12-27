@@ -4,7 +4,7 @@ import { gruppen } from "../gemeinsam/rufnummer.ts";
 import { stelleWecker } from "../gemeinsam/zeitquelle.ts";
 import { Abfrage, type Ziel } from "./abfrage.ts";
 import { Anzeige } from "./anzeige.ts";
-import { failureReasonKey, isAwaitPlaceholder, resultLine, type Texte } from "./ergebnis.ts";
+import { failureReasonKey, isAwaitPlaceholder, nenntErgebnisOderGrund, resultLine, type Texte } from "./ergebnis.ts";
 import type { ErgebnisSaetze, KartenFenster, Uebersetzen } from "./fenster.ts";
 import { Fluegel } from "./fluegel.ts";
 import { isTerminalStatus } from "./konstanten.ts";
@@ -152,15 +152,15 @@ export class Karte implements Ziel {
 
   private zeigeZusammenfassung(daten: object, wartet: boolean): void {
     const zeile = this.anzeige.feldVon(this.anzeige.slot("result_summary"));
-    const text = resultLine(daten, this.texte());
     if (wartet) zeile.schreibe("Result being evaluated");
-    else zeile.schreibe(null, text);
-    this.ergebniszeileGefuellt = wartet || text !== "";
+    else if ("result_summary" in daten) zeile.schreibe(null, resultLine(daten, this.texte()));
+    this.ergebniszeileGefuellt = wartet || nenntErgebnisOderGrund(daten, this.saetze);
     this.zeigeErgebniszeile();
   }
 
   private zeigeErgebniszeile(): void {
-    this.anzeige.setRowVisible("summary", isTerminalStatus(this.aktuell) && this.ergebniszeileGefuellt);
+    const sichtbar = isTerminalStatus(this.aktuell) && this.ergebniszeileGefuellt;
+    this.anzeige.setRowVisible("summary", sichtbar);
   }
 
   private zeigeStatus(status: string): void {

@@ -66,16 +66,30 @@ for (const { reached, kopf } of [
     assert.equal(karte.text("[data-hud-phase]"), kopf);
   });
 
-for (const reached of ["nobody", "mailbox", null])
+for (const reached of ["mailbox", null])
   test(`Anrufkarte: ist keine Auswertung möglich und Hermes meldet als erreicht „${reached}“, fehlt die Zeile „Ergebnis“, statt leer dazustehen`, () => {
     assert.equal(karteBei({ result_summary: null, reached }).sichtbar, false);
   });
 
-for (const status of ["completed", "failed"])
-  test(`Anrufkarte: hat der Sprachdienst den Anruf beendet (${status}) und es gibt keine Zusammenfassung, steht dieser Grund in der Zeile „Ergebnis“`, () => {
-    const { sichtbar, text } = ergebniszeileDerKarte(KARTE, {
+for (const { fall, status, grund, satz } of [
+  { fall: "hat der Sprachdienst den Anruf wegen eines Fehlers beendet", status: "failed", grund: "provider-error", satz: DIENSTFEHLER },
+  { fall: "hat der Sprachdienst ein geführtes Gespräch wegen eines Fehlers beendet", status: "completed", grund: "provider-error", satz: DIENSTFEHLER },
+  { fall: "hat die Inhaltsprüfung des Sprachdienstes den Anruf beendet", status: "failed", grund: "content-guardrail", satz: INHALTSPRUEFUNG },
+])
+  test(`Anrufkarte: ${fall}, steht dieser Grund auch ohne Zusammenfassung in der Zeile Ergebnis`, () => {
+    const zeile = ergebniszeileDerKarte(KARTE, {
       status,
-      ergebnis: { result_summary: null, result_pending: false, failure_reason: "provider-error", reached: null, counterparty_answer: null, next_steps: [], no_next_steps: false },
+      ergebnis: { result_summary: null, result_pending: false, reached: null, failure_reason: grund },
     });
-    assert.deepEqual({ sichtbar, text }, { sichtbar: true, text: DIENSTFEHLER });
+    assert.equal(zeile.text, satz);
+    assert.equal(zeile.sichtbar, true, `die Zeile „Ergebnis“ mit dem Text „${satz}“ ist sichtbar`);
   });
+
+test("Anrufkarte: ging nur ein Telefonmenü dran und hat der Kunde Zusammenfassungen ausgeschaltet, steht „Nobody“ in der Zeile „Erreicht“ und keine leere Zeile „Ergebnis“ da", () => {
+  const { erreicht, sichtbar } = ergebniszeileDerKarte(KARTE, {
+    status: "completed",
+    ergebnis: { result_summary: null, result_pending: false, reached: "nobody", failure_reason: null },
+  });
+  assert.equal(erreicht, "Nobody");
+  assert.equal(sichtbar, false, "die Zeile „Ergebnis“ ohne Text ist verborgen");
+});

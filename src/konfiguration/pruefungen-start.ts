@@ -15,6 +15,7 @@ export type StartKonfiguration = PruefungenKonfiguration & {
     llmBaseUrl: string;
     llmApiKey: string;
   };
+  research: { researchEnabled: boolean };
   server: { webDistDir: string; publicDir: string };
   auth: {
     sessionSecret: string | undefined;
@@ -72,7 +73,7 @@ export interface StartAbhaengigkeiten {
     isProduction: boolean;
     istStaging: boolean;
   }) => Befund[];
-  llmProvider: { OPENAI_KOMPATIBEL: string };
+  llmProvider: { ANTHROPIC: string; OPENAI_KOMPATIBEL: string };
   begruessungslautPfad: string;
   umgebung: {
     PROFILES_JSON?: string | undefined;
@@ -86,6 +87,11 @@ const REQUIRED_CONFIG = (
   config: StartKonfiguration,
   { llmProvider, begruessungslautPfad }: StartAbhaengigkeiten,
 ): Voraussetzung[] => [
+  {
+    fehlt: () =>
+      config.llm.llmProvider === llmProvider.ANTHROPIC && !config.llm.anthropicApiKey?.trim(),
+    name: "ANTHROPIC_API_KEY (weil LLM_PROVIDER=anthropic)",
+  },
   {
     fehlt: () =>
       config.llm.llmProvider === llmProvider.OPENAI_KOMPATIBEL && !config.llm.llmBaseUrl,
@@ -139,6 +145,16 @@ function sharedTokenFindings({
   return befunde;
 }
 
+function rechercheFindings(
+  { llm, research }: StartKonfiguration,
+  { llmProvider }: StartAbhaengigkeiten,
+): string[] {
+  if (!research.researchEnabled || llm.llmProvider === llmProvider.ANTHROPIC) return [];
+  return [
+    "RESEARCH_ENABLED=true geht nur mit LLM_PROVIDER=anthropic - die Vorab-Recherche nutzt die Websuche von Anthropic.",
+  ];
+}
+
 const fatalMessages = (findings: Befund[]): string[] =>
   findings.filter((befund) => befund.fatal).map((befund) => befund.message);
 
@@ -164,6 +180,7 @@ function fatalConfigFindings(
     ...fehlerliste(),
     ...productionFootguns(config, isProduction),
     ...sharedTokenFindings(config.auth),
+    ...rechercheFindings(config, abhaengigkeiten),
     ...fatalMessages(alarmEingangFindings({ betterstackAlertUrl, isProduction, istStaging })),
     ...fatalMessages(alertChannelFindings(alertChannelConfig)),
     ...fatalMessages(

@@ -187,9 +187,18 @@ test("B5-R6: openai-kompatibel ohne Adresse und Schluessel verweigert den Boot u
   assert.match(output, /LLM_API_KEY \(weil LLM_PROVIDER=openai-kompatibel\)/);
 });
 
-test("B5-R7: der Beweis der Phase - Anbieterwechsel ist eine reine Env-Operation, der Dienst startet und hat Preise", async () => {
+test("B5-R8: ohne LLM_PROVIDER gilt anthropic, und ein leerer ANTHROPIC_API_KEY verweigert den Boot", async () => {
+  const { code, output } = await starteHermesAufPgliteBisAbbruch({
+    env: { LLM_PROVIDER: undefined, ANTHROPIC_API_KEY: "" },
+  });
+  assert.equal(code, 1);
+  assert.match(output, /fehlt\/ungueltig: ANTHROPIC_API_KEY \(weil LLM_PROVIDER=anthropic\)/);
+});
+
+test("B5-R7: der Anbieterwechsel ist eine reine Env-Operation - der Dienst startet ohne ANTHROPIC_API_KEY und hat Preise", async () => {
   const srv = await starteHermesAufPglite({
     env: {
+      ANTHROPIC_API_KEY: "",
       LLM_PROVIDER: "openai-kompatibel",
       LLM_BASE_URL: "https://anbieter.test/v1",
       LLM_API_KEY: LLM_SCHLUESSEL_BEISPIEL,

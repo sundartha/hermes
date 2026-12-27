@@ -10,7 +10,6 @@ import {
 } from "../gemeinsam/erfundene-geheimnisse.js";
 
 export const PFLICHT_IN_JEDER_UMGEBUNG = Object.freeze([
-  "ANTHROPIC_API_KEY",
   "DATABASE_URL",
   "STRIPE_SECRET_KEY",
   "STRIPE_WEBHOOK_SECRET",
@@ -64,7 +63,6 @@ export function mitUmgebung(werte, aufgabe) {
 }
 
 const KONFIG_FELD_ZU_NAME = Object.freeze({
-  anthropicApiKey: "ANTHROPIC_API_KEY",
   databaseUrl: "DATABASE_URL",
   stripeSecretKey: "STRIPE_SECRET_KEY",
   stripeWebhookSecret: "STRIPE_WEBHOOK_SECRET",

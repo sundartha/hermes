@@ -153,6 +153,23 @@ async function setzePrivateNummer({ bereiche, audit }, req, res) {
   res.json({ ok: true, hasPrivateNumber: stored });
 }
 
+async function verbindeHandy({ bereiche, audit }, req, res) {
+  const tenant = req.tenant.tenantId;
+  try {
+    if (!(await bereiche.nummern.aktiveNummerVon(tenant))) {
+      audit("self_service_private_number", req, "outcome=connect_no_number");
+      return res.status(HTTP_CONFLICT).json({ error: "no_active_number" });
+    }
+    await bereiche.konto.handyFensterOeffnen(tenant);
+  } catch (fehler) {
+    console.error("[self-service] Handy verbinden nicht gestartet:", fehler.message);
+    audit("self_service_private_number", req, "outcome=not_saved");
+    return res.status(HTTP_SERVICE_UNAVAILABLE).json({ error: "private_number_not_saved" });
+  }
+  audit("self_service_private_number", req, "outcome=connect_opened");
+  res.json({ ok: true });
+}
+
 async function berichtigeEmail({ bereiche, emailBerichtigen, audit }, req, res) {
   const email = KAEUFER_EMAIL.safeParse(pruefeKoerper(res, { schema: KONTO_EMAIL_KOERPER }, req.body).email);
   if (!email.success) return res.status(HTTP_BAD_REQUEST).json({ error: "email_invalid" });
@@ -221,6 +238,7 @@ async function zustandAntworten({ accounts, config, store }, ergebnis) {
     greetingTemplates: greetingTemplatesFor(language),
     personaStyleIds: PERSONA_STYLE_IDS,
     privateNumber: maskPrivateNumber(kunde.privateNumber),
+    handyFenster: kunde.handyFenster,
     accountEmail,
     emailBerichtigbar,
     ...(await paymentView({ config, store }, { tenant, sprache: language, aboLesung: kunde.aboLesung, nummernsicht })),
@@ -562,6 +580,10 @@ export function makeSelfServiceRoutes({
 
   router.post("/api/self-service/private-number", webAuthMw, (req, res, next) => {
     setzePrivateNummer({ bereiche, audit }, req, res).catch(next);
+  });
+
+  router.post("/api/self-service/private-number/connect", webAuthMw, (req, res, next) => {
+    verbindeHandy({ bereiche, audit }, req, res).catch(next);
   });
 
   router.post("/api/self-service/konto-email", webAuthPendingMw, (req, res, next) => {
