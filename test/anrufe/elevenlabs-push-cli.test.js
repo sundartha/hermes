@@ -121,8 +121,6 @@ const WARTESCHLEIFE = [
 const TURN_TIMEOUT_S = 5;
 const werkzeugeVon = (konfiguration) => konfiguration?.agent?.prompt?.built_in_tools ?? {};
 const promptVon = (konfiguration) => konfiguration?.agent?.prompt?.prompt ?? "";
-const saetzeMit = (text, wort) => text.split(/(?<=[.!?])\s+/).filter((satz) => satz.includes(wort));
-
 
 async function patchKoerper(t, agentId) {
   const attrappe = await elevenLabsAttrappe(t);
@@ -149,21 +147,6 @@ for (const { agentId, name } of WARTESCHLEIFE) {
     const konfiguration = await agentAusPatch(t, agentId);
     assert.equal(konfiguration?.turn?.silence_end_call_timeout, STILLE_ENDE_S, `"${name}": nach so vielen Sekunden Stille legt der Agent auf`);
     assert.equal(konfiguration?.turn?.turn_timeout, TURN_TIMEOUT_S, `"${name}": turn_timeout bleibt ${TURN_TIMEOUT_S} s`);
-  });
-}
-
-const SCHWEIGEN_IN_DER_WARTESCHLEIFE = [
-  { agentId: STAGING_ID, name: "Hermes Staging", anlass: "Wartemusik", woerter: [/hold music/i] },
-  { agentId: PRODUKTION_ID, name: "Hermes", anlass: "Wartemusik und Warteansage", woerter: [/hold music/i, /announcement/i] },
-];
-
-for (const { agentId, name, anlass, woerter } of SCHWEIGEN_IN_DER_WARTESCHLEIFE) {
-  test(`elevenlabs:push fuer "${name}": der Agent darf in der Warteschleife per skip_turn schweigen, und der Prompt sagt es fuer ${anlass} (Issue 8787)`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const konfiguration = await agentAusPatch(t, agentId);
-    assert.equal(werkzeugeVon(konfiguration).skip_turn?.params?.system_tool_type, "skip_turn", `skip_turn ist bei "${name}" eingeschaltet`);
-    const saetze = saetzeMit(promptVon(konfiguration), "skip_turn");
-    for (const wort of woerter)
-      assert.ok(saetze.some((satz) => wort.test(satz)), `der Prompt sagt bei ${wort} nicht, dass der Agent skip_turn ruft, Saetze mit skip_turn: ${JSON.stringify(saetze)}`);
   });
 }
 

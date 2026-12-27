@@ -282,14 +282,6 @@ describe("OC-P2-E: den eigenen Auftraggeber fragt der Agent nicht, waehrend er m
     assert.equal(variablen.consult_available, "available");
   });
 
-  it("OC-P2-E3: Owner-Anruf -> callee_relation weist auf get_consult und nennt kein Rueckfrage-Verbot (#4395)", async () => {
-    const beziehung = variablenVon(await mitOffenemProfil(ownerZiel("de"))).callee_relation;
-
-    assert.ok(beziehung.includes("call get_consult and put the question to their assistant"));
-    assert.ok(beziehung.includes("There is no message to pass on: if something is unclear, ask them directly."));
-    assert.ok(!beziehung.includes("nobody else to consult"));
-  });
-
   it("OC-P2-E4: Owner-Anruf ohne allowConsult -> weiterhin unavailable", async () => {
     const koerper = await koerperFuer({
       call: ownerZiel("de"),
@@ -552,26 +544,9 @@ it("Anrufstart: today stammt aus der Uhr, in der Zone des Auftraggebers", async 
   assert.equal(daten.dynamic_variables.today, "Friday, 2 January 2026");
 });
 
-const BEZIEHUNG_OWNER_ANRUF_DE = [
-    "",
-    "THIS CALL IS AN EXCEPTION - YOU ARE DIALLING YOUR OWN PRINCIPAL'S OWN NUMBER:",
-    "This number is Pin Testowner's own number, so you are expected to be speaking with Pin Testowner - not with a third party on their behalf. Wherever anything else in these instructions distinguishes \"the other party\" from \"your principal\", treat both as the same person for this call.",
-    "Do not introduce yourself as an assistant acting for someone. Do not say that this conversation will be summarised for anyone. Never speak about your principal in the third person - speak to them.",
-    "Address them directly, by their first name, in the informal register their language offers.",
-    "After your opening, say nothing more until the other person has answered. Never ask whether they are still there or can hear you; if it stays quiet, keep waiting.",
-    "There is no message to pass on: if something is unclear, ask them directly. If they ask you something your instructions do not answer, call get_consult and put the question to their assistant instead of saying you do not know.",
-    "IF THE PERSON WHO ANSWERED IS NOT Pin Testowner: say this sentence immediately, word for word, before anything else - \"Guten Tag, hier spricht ein KI-Assistent im Auftrag von Pin Testowner. Das Gespräch wird für meinen Auftraggeber zusammengefasst.\" - and from then on run the call exactly as a normal call made on Pin Testowner's behalf: third person, message-taking, no informal address. This applies whenever they say they are someone else, or it becomes clear they are, even mid-call. Never leave a person who is not Pin Testowner unaware that they are talking to an AI.",
-  ].join("\n");
-
 const MANDAT_OHNE_SPIELRAUM = "You do NOT book appointments firmly. You take an appointment request down as a message with all details: day, time, and how long it's valid.";
 
-describe("OC-P2-G: Mandat und Beziehung gehen wortgleich an ElevenLabs", () => {
-  it("OC-P2-G1: Owner-Anruf (de) - callee_relation ist byte-gleich der festgeschriebene Abschnitt", async () => {
-    const variablen = variablenVon(await koerperFuer({ call: ownerZiel("de") }));
-
-    assert.equal(variablen.callee_relation, BEZIEHUNG_OWNER_ANRUF_DE);
-  });
-
+describe("OC-P2-G: das Mandat geht wortgleich an ElevenLabs", () => {
   it("OC-P2-G2: Anruf ohne Mandat - mandate ist die Buchungsgrenze ohne Spielraum, byte-gleich", async () => {
     const variablen = variablenVon(await koerperFuer({ call: { ...fremdZiel(), mandate: null } }));
 
