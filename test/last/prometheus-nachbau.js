@@ -5,6 +5,7 @@ const JUENGSTER_PUNKT_S = 5;
 const GEDAECHTNIS_S = 14_400;
 const RUECKSCHAU_S = 300;
 const SCHRITT_S = 60;
+const GEMERKTE_ZEITPUNKTE = 2;
 const JETZT_S = 1_800_000_000;
 const RANDLUFT = 1.1;
 const SEKUNDEN_JE = Object.freeze({ s: 1, m: 60, h: 3600, d: 86_400 });
@@ -102,26 +103,39 @@ function gruppiere(art, reihen, nach) {
   return [...gruppen.values()].map(({ labels, werte }) => ({ labels, wert: FASSE_ZUSAMMEN[art](werte) }));
 }
 
-function ersteStelleNach(punkte, vorS) {
-  let [von, bis] = [0, punkte.length];
+function ersteStelleNach(zeitenS, vorS) {
+  let [von, bis] = [0, zeitenS.length];
   while (von < bis) {
     const mitte = Math.floor((von + bis) / 2);
-    if (punkte[mitte].vorS >= vorS) von = mitte + 1;
+    if (zeitenS[mitte] >= vorS) von = mitte + 1;
     else bis = mitte;
   }
   return von;
 }
 
+function merkeLetzte(anzahl, berechne) {
+  const gemerkt = new Map();
+  return (vorS) => {
+    if (gemerkt.has(vorS)) return gemerkt.get(vorS);
+    const ergebnis = berechne(vorS);
+    if (gemerkt.size === anzahl) gemerkt.delete(gemerkt.keys().next().value);
+    gemerkt.set(vorS, ergebnis);
+    return ergebnis;
+  };
+}
+
 function auswahl(alleReihen, name, matcher) {
-  const passend = alleReihen.filter((reihe) => reihe.name === name && matcher.every(([label, art, soll]) => PRUEFE[art](reihe.labels[label] ?? "", soll)));
-  const punkte = (reihe, vonS, dauerS) => reihe.punkte.slice(ersteStelleNach(reihe.punkte, vonS + dauerS), ersteStelleNach(reihe.punkte, vonS));
+  const passend = alleReihen
+    .filter((reihe) => reihe.name === name && reihe.punkte.length > 0 && matcher.every(([label, art, soll]) => PRUEFE[art](reihe.labels[label] ?? "", soll)))
+    .map(({ labels, punkte }) => ({ labels, punkte, zeitenS: Float64Array.from(punkte, ({ vorS }) => vorS), aeltesterS: punkte[0].vorS, juengsterS: punkte.at(-1).vorS }));
+  const ausschnitt = ({ punkte, zeitenS }, vonS, dauerS) => punkte.slice(ersteStelleNach(zeitenS, vonS + dauerS), ersteStelleNach(zeitenS, vonS));
   return {
-    um: (vorS) => {
-      const lebend = passend.filter((reihe) => reihe.punkte.length > 0 && reihe.punkte[0].vorS >= vorS && reihe.punkte.at(-1).vorS < vorS + RUECKSCHAU_S);
-      const juengste = lebend.map(({ labels, punkte: eigene }) => ({ labels, punkt: eigene[ersteStelleNach(eigene, vorS) - 1] }));
+    um: merkeLetzte(GEMERKTE_ZEITPUNKTE, (vorS) => {
+      const lebend = passend.filter(({ aeltesterS, juengsterS }) => aeltesterS >= vorS && juengsterS < vorS + RUECKSCHAU_S);
+      const juengste = lebend.map(({ labels, punkte, zeitenS }) => ({ labels, punkt: punkte[ersteStelleNach(zeitenS, vorS) - 1] }));
       return juengste.filter(({ punkt }) => punkt.vorS < vorS + RUECKSCHAU_S).map(({ labels, punkt }) => ({ labels, wert: punkt.wert }));
-    },
-    bereich: (vorS, dauerS) => passend.map((reihe) => ({ labels: reihe.labels, punkte: punkte(reihe, vorS, dauerS) })).filter((reihe) => reihe.punkte.length > 0),
+    }),
+    bereich: (vorS, dauerS) => passend.map((reihe) => ({ labels: reihe.labels, punkte: ausschnitt(reihe, vorS, dauerS) })).filter((reihe) => reihe.punkte.length > 0),
   };
 }
 
@@ -139,7 +153,16 @@ function unterabfrage(ausdruck, dauerS, schrittS) {
   };
 }
 
-function lese(frage, alleReihen) {
+function auswahlenAus(alleReihen) {
+  const bekannte = new Map();
+  return (name, matcher) => {
+    const kennung = JSON.stringify([name, matcher]);
+    if (!bekannte.has(kennung)) bekannte.set(kennung, auswahl(alleReihen, name, matcher));
+    return bekannte.get(kennung);
+  };
+}
+
+function lese(frage, waehle) {
   const teile = zerlege(frage);
   let stelle = 0;
   const kommt = (wert) => teile[stelle]?.wert === wert;
@@ -209,9 +232,9 @@ function lese(frage, alleReihen) {
   function benannt(name) {
     if (FASSE_ZUSAMMEN[name] !== undefined) return zusammenfassung(name);
     if (kommt("(")) return funktion(name);
-    if (!kommt("{")) return auswahl(alleReihen, name, []);
+    if (!kommt("{")) return waehle(name, []);
     nimm("{");
-    return auswahl(alleReihen, name, liste("}", () => [nimm(), nimm(), JSON.parse(nimm())]));
+    return waehle(name, liste("}", () => [nimm(), nimm(), JSON.parse(nimm())]));
   }
 
   function einzeln() {
@@ -267,9 +290,10 @@ function werteAus({ um, fenster }, { jetztS, zeitpunktS }) {
 }
 
 export function prometheus(alleReihen) {
+  const waehle = auswahlenAus(alleReihen);
   return (frage, { jetztS = JETZT_S, zeitpunktS = jetztS } = {}) => {
     try {
-      return Response.json({ status: "success", data: werteAus(lese(frage, alleReihen), { jetztS, zeitpunktS }) }, { status: HTTP_OK });
+      return Response.json({ status: "success", data: werteAus(lese(frage, waehle), { jetztS, zeitpunktS }) }, { status: HTTP_OK });
     } catch (fehler) {
       return Response.json({ status: "error", errorType: "bad_data", error: fehler.message }, { status: HTTP_UNGUELTIG });
     }
