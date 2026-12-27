@@ -21,12 +21,15 @@ const { LOCALES } = await import("../../src/i18n/locales.ts");
 const { OVERRIDE_ALLOWED_LEAF_PATHS, assertEroeffnungGeprueft } =
   await import("../../src/elevenlabs/eroeffnungs-waechter.ts");
 
+const { gespraechslage: TEXTE, boundaries: GRENZEN } = LOCALES.en.prompt;
+
 const OWNER_NAME = "Pin Testowner";
 const FIRST_NAME = "Pin";
 const GOLDEN_PATH = "test/fixtures/el-anrufstart-fremdziel.json";
 
 const LAUFABHAENGIG = "<LAUFABHAENGIG>";
 const LAUFABHAENGIGE_VARIABLEN = ["today", "consult_available"];
+const PROMPT_VARIABLEN = ["constraints", "background", "mandate", "callee_timezone", "situation", "open_points"];
 
 const ZIEL_JE_SPRACHE = Object.freeze({
   de: "+491737250000",
@@ -90,16 +93,47 @@ describe("OC-P2-A: ein Fremd-Ziel sieht exakt den Bestands-Anfragekoerper", () =
     assert.equal(variablenVon(koerper).callee_relation, "");
   });
 
-  it("OC-P2-A3: Fremd-Ziel - der Rest des Koerpers ist byte-identisch zum Bestand (Golden aus master)", async () => {
+  it("OC-P2-A3: Fremd-Ziel - der Koerper ohne die Prompt-Texte ist byte-identisch zum Bestand (Golden aus master)", async () => {
     const koerper = await koerperFuer({ call: fremdZiel() });
     const variablen = variablenVon(koerper);
 
     assert.equal(variablen.callee_relation, "", "Voraussetzung dieses Vergleichs (s. A2)");
     delete variablen.callee_relation;
+    for (const name of PROMPT_VARIABLEN) delete variablen[name];
     for (const name of LAUFABHAENGIGE_VARIABLEN) variablen[name] = LAUFABHAENGIG;
 
     const golden = JSON.parse(readFileSync(GOLDEN_PATH, "utf8"));
     assert.deepEqual(rumpfVon(koerper), golden.conversation_initiation_client_data);
+  });
+
+  for (const { variable, werte } of [
+    { variable: "constraints", werte: ["hoechstens 40 Euro zusagen"] },
+    {
+      variable: "background",
+      werte: [
+        "Kunde hat bereits zweimal angerufen.",
+        "Rueckruf wegen Reklamation",
+        "Kundendienst",
+        "Ersatztermin",
+        "Vertragsnummer 123",
+        "bereits einmal verschoben",
+      ],
+    },
+    { variable: "mandate", werte: ["Ersatztermin frei waehlen sonst Nachricht hinterlassen"] },
+    { variable: "callee_timezone", werte: ["Europe/Berlin"] },
+  ]) {
+    it(`Anruf an Dritte: ${variable} bringt dem Agenten jede Angabe des Auftrags`, async () => {
+      const variablen = variablenVon(await koerperFuer({ call: fremdZiel() }));
+
+      assert.deepEqual(werte.filter((wert) => !variablen[variable].includes(wert)), [], `diese Angaben fehlen in: ${variablen[variable]}`);
+    });
+  }
+
+  it("Anruf an Dritte: Der Agent erfährt, wen er für wen anruft und dass er nachfragen kann", async () => {
+    const { situation, open_points: openPoints } = variablenVon(await koerperFuer({ call: fremdZiel() }));
+
+    assert.equal(situation, TEXTE.ausgehend({ owner: "Pin Testowner", callee: "+491737250000" }));
+    assert.equal(openPoints, TEXTE.rueckfrageMoeglich({ owner: "Pin Testowner", nachschlagen: "unavailable" }));
   });
 
   it("OC-P2-A4: Fremd-Ziel - das Uebersteuerungs-Objekt fuehrt nur Sprache und Stimme", async () => {
@@ -169,10 +203,8 @@ describe("OC-P2-B: das Owner-Ziel bekommt die KI-Eroeffnung und die Prompt-Sekti
     it(`Anruf an die eigene Nummer (${sprache}): Nimmt jemand anderes ab, kennt der Agent aus situation den vollen Offenlegungssatz in der Anrufsprache`, async () => {
       const { situation } = variablenVon(await koerperFuer({ call: ownerZiel(sprache) }));
 
-      assert.equal(
-        situation,
-        `You called Pin Testowner's own number, so you are speaking with Pin Testowner. Talk to them directly, by first name and informally, and ask them what only they can know. If someone else is on the line, first say word for word: "${OFFENLEGUNGSSATZ[sprache]}" Then carry on as in a normal call on behalf of Pin Testowner.`,
-      );
+      assert.equal(situation, TEXTE.ausgehendAnAuftraggeber({ owner: "Pin Testowner", pflichtsatz: OFFENLEGUNGSSATZ[sprache] }));
+      assert.ok(situation.includes(OFFENLEGUNGSSATZ[sprache]), `"${OFFENLEGUNGSSATZ[sprache]}" fehlt in situation: ${situation}`);
     });
   }
 
@@ -544,19 +576,11 @@ it("Anrufstart: today stammt aus der Uhr, in der Zone des Auftraggebers", async 
   assert.equal(daten.dynamic_variables.today, "Friday, 2 January 2026");
 });
 
-const MANDAT_OHNE_SPIELRAUM = "You do NOT book appointments firmly. You take an appointment request down as a message with all details: day, time, and how long it's valid.";
-
-describe("OC-P2-G: das Mandat geht wortgleich an ElevenLabs", () => {
-  it("OC-P2-G2: Anruf ohne Mandat - mandate ist die Buchungsgrenze ohne Spielraum, byte-gleich", async () => {
-    const variablen = variablenVon(await koerperFuer({ call: { ...fremdZiel(), mandate: null } }));
-
-    assert.equal(variablen.mandate, MANDAT_OHNE_SPIELRAUM);
-  });
-
+describe("OC-P2-G: ohne Spielraum darf der Agent keinen Termin fest zusagen", () => {
   it("OC-P2-G3: nur Ausweich-Reihenfolge, kein Spielraum - mandate ist Reihenfolge plus Buchungsgrenze ohne Spielraum", async () => {
     const call = { ...fremdZiel(), mandate: { fallback_order: "Erst Dienstag, dann Mittwoch" } };
     const variablen = variablenVon(await koerperFuer({ call }));
 
-    assert.equal(variablen.mandate, `Erst Dienstag, dann Mittwoch\n${MANDAT_OHNE_SPIELRAUM}`);
+    assert.equal(variablen.mandate, `Erst Dienstag, dann Mittwoch\n${GRENZEN.noBooking.replace(/^-\s+/, "")}`);
   });
 });

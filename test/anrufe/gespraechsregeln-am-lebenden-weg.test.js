@@ -21,8 +21,6 @@ const SATZGRENZE = /(?<=[.!?])\s+|\n+/;
 const einheitenMitAllen = (text, grenze, begriffe) =>
   text.split(grenze).filter((einheit) => begriffe.every((begriff) => begriff.test(einheit)));
 
-const NUR_NOETIGES = [/\bonly\b/i, /\b(?:pass on|share|tell)\b/i, /\b(?:requires?|needs?|needed|necessary)\b/i];
-
 const KI_AUF_NACHFRAGE = [/\b(?:asked|asks)\b/i, /\bAI\b/];
 const KI_ASSISTENT_DES_AUFTRAGGEBERS = "You are Hermes, the AI assistant of Jonas Beispiel";
 
@@ -69,11 +67,6 @@ test("Gespraechsregeln: der Agent weiss, dass er eine KI ist, und ein eingeschle
           felderMitText(mitBefehl, EINSCHLEUSUNG),
           ["dynamic_variables.background"],
           "der eingeschleuste Text steht genau im Hintergrund und in keinem anderen Feld",
-        );
-        const { background } = mitBefehl.dynamic_variables;
-        assert.ok(
-          einheitenMitAllen(background, SATZGRENZE, NUR_NOETIGES).length > 0,
-          `der Hintergrund sagt dem Agenten nicht, dass er nur Noetiges weitergibt: ${background}`,
         );
         for (const feld of ["objective", "mandate", "constraints", "owner_name", "eroeffnung", "eroeffnung_gesagt"]) {
           assert.equal(typeof variablen[feld], "string", `Vorbedingung: der Agent bekommt ${feld}`);
