@@ -110,3 +110,25 @@ describe("Kundenbereich nach dem Bezahlen: „sub“ und „tarif“ verschwinde
     });
   });
 });
+
+describe("Kundenbereich: Die frühere Seite /app/nummer aus offenen Tabs und alten Lesezeichen", { skip: SKIP }, () => {
+  const FORMER_PAGE = "/app/nummer";
+
+  test(`${FORMER_PAGE}${PENDING}: Die Zahlung läuft noch. Wird sie fertig, steht der Kundenbereich ohne Neuladen da`, async () => {
+    await visit({ page: FORMER_PAGE, search: PENDING, state: NOT_ACTIVATED, billingStatus: PAYMENT_RUNNING }, async ({ tab, orders, answerWith }) => {
+      await shownMessage(tab, PAYMENT_STILL_RUNNING);
+      assert.deepEqual(orders, [], "Schon das Öffnen legt eine neue Bestellung an");
+      answerWith(SETTLED);
+      await shownAccount(tab);
+      assert.equal(tab.loads(), 1, "Die Seite wurde neu geladen");
+    });
+  });
+
+  for (const search of ["", "?sub=ok&tarif=starter"]) {
+    test(`${FORMER_PAGE}${search} mit aktivem Abo: Der Kundenbereich steht da`, async () => {
+      await visit({ page: FORMER_PAGE, search, ...SETTLED }, async ({ tab }) => {
+        await shownAccount(tab);
+      });
+    });
+  }
+});
