@@ -51,11 +51,16 @@ function moeglichesAngebot({ subscription, publishableKey }) {
   return null;
 }
 
-export async function zeigeAngebot(stand) {
+export function verwirfAngebot() {
   lauf += 1;
-  const meinLauf = lauf;
+  angebot = null;
   element("aboPro").hidden = true;
   element("aboStarter").hidden = true;
+}
+
+export async function zeigeAngebot(stand) {
+  verwirfAngebot();
+  const meinLauf = lauf;
   const moeglich = moeglichesAngebot(stand);
   if (!moeglich) return;
   try {

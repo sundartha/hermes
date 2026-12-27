@@ -2,6 +2,13 @@ import { ApiError, HTTP_CONFLICT, HTTP_UNAUTHORIZED, fetchSubscription } from ".
 import { anmeldeAdresse, gewaehlterTarif, zeichneTarif, zeigeAnsicht } from "./seite.js";
 import { zeigeVerwaltung } from "./verwaltung.js";
 
+const BEZAHLSEITE = Object.freeze({ anmeldung: () => anmeldeAdresse(gewaehlterTarif()), nachAuftrag() {} });
+let ort = BEZAHLSEITE;
+export function verwalteAnAnderemOrt(anderer) {
+  ort = anderer;
+}
+export const meldeAuftragsende = (gefunden) => ort.nachAuftrag(gefunden);
+
 export async function standDesAbos() {
   try {
     const stand = await fetchSubscription();
@@ -25,8 +32,9 @@ export function zeigeStand({ ansicht, stand }) {
 }
 
 export function zeigeStandNachAuftrag(gefunden) {
+  if (gefunden.angemeldet === false) return location.assign(ort.anmeldung());
+  meldeAuftragsende(gefunden);
   if (gefunden.ansicht !== "frei") return zeigeStand(gefunden);
-  if (!gefunden.angemeldet) return location.assign(anmeldeAdresse(gewaehlterTarif()));
   zeichneTarif(null);
   zeigeAnsicht("keinAbo");
 }

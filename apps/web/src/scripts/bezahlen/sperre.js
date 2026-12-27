@@ -1,4 +1,5 @@
 let laufende = 0;
+export const auftragLaeuft = () => laufende > 0;
 
 function sperreAlleKnoepfeWaehrendEinAuftragLaeuft(schritt) {
   laufende += schritt;

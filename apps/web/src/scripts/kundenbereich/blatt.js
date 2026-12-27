@@ -13,11 +13,17 @@ export function wireSheet(id) {
     sheet.close();
   }
 
+  function open() {
+    sheet.classList.remove(CLOSING);
+    if (!sheet.open) sheet.showModal();
+  }
+
   async function close() {
     if (!sheet.open || sheet.classList.contains(CLOSING)) return;
     sheet.classList.add(CLOSING);
     await Promise.allSettled(sheet.getAnimations().map((animation) => animation.finished));
-    shut();
+    const openedAgain = !sheet.classList.contains(CLOSING);
+    if (!openedAgain) shut();
   }
 
   function letGo() {
@@ -54,5 +60,5 @@ export function wireSheet(id) {
   handle.addEventListener("touchend", letGo);
   handle.addEventListener("touchcancel", letGo);
 
-  return { shut, open: () => sheet.showModal() };
+  return { shut, open };
 }
