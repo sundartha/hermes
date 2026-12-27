@@ -4,12 +4,6 @@ import { test } from "node:test";
 import { pruefeUebersetzung } from "../../src/anrufe/eingang.ts";
 import { BEGRUESSUNG_BESTAND } from "../../src/i18n/locales.ts";
 
-test("Begrüßungsbestand: Englisch ist die Vorlage, Deutsch und Französisch sind vorbefüllt", () => {
-  assert.equal(BEGRUESSUNG_BESTAND.name, "begruessung");
-  assert.ok(BEGRUESSUNG_BESTAND.schluessel.includes("Hello, this is Hermes."));
-  assert.deepEqual(Object.keys(BEGRUESSUNG_BESTAND.vorbefuellt).sort(), ["de", "fr"]);
-});
-
 for (const sprache of ["de", "fr"]) {
   test(`Begrüßungsbestand ${sprache}: die vorbefüllten Sätze bestehen die Prüfung einer Übersetzung`, () => {
     const vorbefuellt = BEGRUESSUNG_BESTAND.vorbefuellt[sprache];

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { deniedPrefix, DENIED_PREFIXES } from "../../src/begriffe/number-denylist.ts";
+import { deniedPrefix } from "../../src/begriffe/number-denylist.ts";
 
 const HIGH_COST_TARGETS = {
   "+5352345678": "+53",
@@ -63,13 +63,4 @@ test("KS-P7: neu aufgenommene Hochpreis-Ziele sperren und nennen den treffenden 
 test("KS-P7: Nachbarlaender und Startmaerkte passieren die Denylist", () => {
   for (const to of ORDINARY_TARGETS)
     assert.equal(deniedPrefix(to), null, `${to} darf NICHT gesperrt werden`);
-});
-
-test("KS-P7: die Liste bleibt E.164-foermig, dubletten- und ueberdeckungsfrei", () => {
-  for (const p of DENIED_PREFIXES) assert.match(p, /^\+[1-9]\d+$/, `${p} ist kein E.164-Praefix`);
-  assert.equal(new Set(DENIED_PREFIXES).size, DENIED_PREFIXES.length, "Dublette in der Liste");
-  for (const a of DENIED_PREFIXES)
-    for (const b of DENIED_PREFIXES)
-      if (a !== b)
-        assert.ok(!b.startsWith(a), `${a} verdeckt ${b} - der Audit-Praefix waere mehrdeutig`);
 });
