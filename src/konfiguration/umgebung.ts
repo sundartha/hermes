@@ -1,4 +1,5 @@
 import { csvEnv } from "../utils/eingang.ts";
+import { preisAusEinstellung, type PreisAusEinstellung } from "./preise.ts";
 
 const NUM_ENV_INTEGER_PATTERN = /^[+-]?\d+$/;
 const NUM_ENV_DECIMAL_PATTERN = /^[+-]?(\d+(\.\d*)?|\.\d+)$/;
@@ -225,6 +226,48 @@ function routeCentsEnvMit(fehlerliste: string[]) {
   };
 }
 
+interface ModellpreisEintrag {
+  modell: string;
+  eingabe: number;
+  ausgabe: number;
+}
+
+function parsePreis(text: string): number | null {
+  const preis = parseNumEnv(text.trim(), false);
+  return preis !== null && preis >= 0 ? preis : null;
+}
+
+function parseModellpreis(eintrag: string): ModellpreisEintrag | null {
+  const [name, preise, ...weitereZuweisungen] = eintrag.split("=");
+  const modell = name?.trim();
+  if (!modell || preise === undefined || weitereZuweisungen.length > 0) return null;
+  const [eingabe = null, ausgabe = null, ...weiterePreise] = preise.split("/").map(parsePreis);
+  if (eingabe === null || ausgabe === null || weiterePreise.length > 0) return null;
+  return { modell, eingabe, ausgabe };
+}
+
+function modellPreiseEnvMit(fehlerliste: string[]) {
+  return (name: string, raw: string | undefined): Record<string, PreisAusEinstellung> => {
+    const preise = new Map<string, PreisAusEinstellung>();
+    for (const eintrag of csvEnv(raw)) {
+      const gelesen = parseModellpreis(eintrag);
+      if (gelesen === null) {
+        fehlerliste.push(
+          `${name}="${eintrag}" ist kein gueltiger Modellpreis (erwartet: Modell=Eingabe/Ausgabe ` +
+            "in US-Dollar je Million Token, mehrere mit Komma getrennt, z.B. modell-a=0.10/0.30,modell-b=0.05/0.20).",
+        );
+        continue;
+      }
+      if (preise.has(gelesen.modell)) {
+        fehlerliste.push(`${name} nennt das Modell "${gelesen.modell}" mehrfach (erwartet: ein Preis je Modell).`);
+        continue;
+      }
+      preise.set(gelesen.modell, preisAusEinstellung(name, gelesen.eingabe, gelesen.ausgabe));
+    }
+    return Object.fromEntries(preise);
+  };
+}
+
 interface UmgebungsHelfer {
   numEnv: ReturnType<typeof numEnvMit>;
   plaetzeEnv: ReturnType<typeof plaetzeEnvMit>;
@@ -235,6 +278,7 @@ interface UmgebungsHelfer {
   schluesselEnv: ReturnType<typeof schluesselEnvMit>;
   isoInstantEnv: ReturnType<typeof isoInstantEnvMit>;
   routeCentsEnv: ReturnType<typeof routeCentsEnvMit>;
+  modellPreiseEnv: ReturnType<typeof modellPreiseEnvMit>;
   csvEnv: typeof csvEnv;
   textEnv: typeof textEnv;
   stripTrailingSlash: typeof stripTrailingSlash;
@@ -256,6 +300,7 @@ export function umgebungMit(
     schluesselEnv: schluesselEnvMit(fehlerliste),
     isoInstantEnv: isoInstantEnvMit(fehlerliste),
     routeCentsEnv: routeCentsEnvMit(fehlerliste),
+    modellPreiseEnv: modellPreiseEnvMit(fehlerliste),
     csvEnv,
     textEnv,
     stripTrailingSlash,
