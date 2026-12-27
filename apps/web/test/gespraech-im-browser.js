@@ -288,7 +288,7 @@ export function callTools(scope, { phoneInWindow = "center", functions = [] } = 
 
   async function openRingingPhone(tab) {
     assert.equal(await tab.open(HOME), HTTP_OK, `Die gebaute Website hat keine Seite ${HOME}`);
-    assert.ok(await tab.evaluate(clickByText('[role="dialog"] button', "Necessary only")), "Die Cookie-Karte hat keinen Knopf „Necessary only“");
+    assert.ok(await tab.evaluate(clickByText("[data-consent-root] button", "Necessary only")), "Die Cookie-Frage hat keinen Knopf „Necessary only“");
     await showRingingPhone(tab);
   }
 

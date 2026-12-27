@@ -104,7 +104,47 @@
   font-size: calc(1.0625 * var(--e, 1rem));
 }
 
+/* Auf dem Handy enger gesetzt, damit er zwischen den Rändern bleibt. */
+@media (max-width: 480px) {
+  .k.verbinden {
+    gap: calc(0.7 * var(--e, 1rem));
+    padding: 0 calc(1.1 * var(--e, 1rem)) 0 var(--e, 1rem);
+  }
+}
+
+/* Großer Knopf und daneben, leiser, der zweite Weg für alle, die schon eine Nummer haben. */
+.knopf-paar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(0.375 * var(--e, 1rem)) calc(1.5 * var(--e, 1rem));
+}
+
+.k-verweis {
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 500 max(0.875rem, 0.9375 * var(--e, 1rem)) / 1 var(--sans);
+  text-decoration: underline;
+  text-decoration-color: var(--ocker);
+  text-decoration-thickness: max(1px, 0.0938rem);
+  text-underline-offset: 0.35em;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.k-verweis:focus-visible {
+  outline: 0.125rem solid var(--ocker);
+  outline-offset: 0.1875rem;
+}
+
 @media (hover: hover) and (pointer: fine) {
+  .k-verweis:hover {
+    text-decoration-color: currentColor;
+  }
+
   .k.k-glas:hover {
     --k-flaeche: var(--wandweiss);
     --k-text: var(--tinte);

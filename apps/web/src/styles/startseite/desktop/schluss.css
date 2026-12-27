@@ -32,7 +32,7 @@
   color: #f2a688;
 }
 
-[data-fassung="desktop"] .schluss .k {
+[data-fassung="desktop"] .schluss .knopf-paar {
   margin-top: calc(2.375 * var(--e));
 }
 
@@ -83,9 +83,9 @@
   }
 }
 
-/* Auf dem schmalsten Handy passt der Knopf nur so ganz ins Fenster. */
-@media (max-width: 374.98px) {
+/* Auf dem Handy passt der Knopf nur so zwischen die Ränder. */
+@media (max-width: 480px) {
   [data-fassung="desktop"] .schluss .k {
-    --e: min(0.8125rem, 3.7vw);
+    --e: min(1rem, 3.7vw);
   }
 }

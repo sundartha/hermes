@@ -26,12 +26,12 @@ const SENTENCE_WITH_MAIL = Object.freeze({
   de: "Etwas anderes? Schreib uns: kontakt@sundartha.com",
 });
 const PAGE_ORDER = [
-  "is calling.",
+  "makes your calls.",
   "Julius Caesar",
+  "How your assistant picks up the phone.",
   "Hermes can’t give away what it doesn’t know.",
   "Two plans. Cancel any month.",
-  "How your assistant picks up the phone.",
-  "Five questions, five answers.",
+  "Six questions, six answers.",
   "Will the other person know an AI is calling?",
   "Your assistant is waiting for its number.",
 ];
@@ -54,7 +54,7 @@ const { assertOnlyOpen, tapQuestion, tapThroughQuestions, openQuestionsWithKeybo
 
 function questionTests(onDesktop) {
   for (const [visitor, options] of Object.entries({ "": {}, "Ohne JavaScript: ": { scripts: false } })) {
-    test(`${visitor}Ein Klick auf eine der fünf Fragen zeigt ihre Antwort und schließt die vorher offene`, () =>
+    test(`${visitor}Ein Klick auf eine der sechs Fragen zeigt ihre Antwort und schließt die vorher offene`, () =>
       onDesktop(options, tapThroughQuestions));
   }
 
@@ -96,7 +96,7 @@ function pageTests(onDesktop) {
   }
 
   for (const size of [LAPTOP, PHONE]) {
-    test(`${size.width}×${size.height}: Die Seite zeigt von oben nach unten Start, Geschichte, Schutz, Tarife, Ablauf, Fragen und Schluss`, () =>
+    test(`${size.width}×${size.height}: Die Seite zeigt von oben nach unten Start, Geschichte, Ablauf, Schutz, Tarife, Fragen und Schluss`, () =>
       onDesktop({ ...size, reducedMotion: true }, async (tab) => {
         const places = await tab.evaluate(`(() => {
           const shown = [...document.querySelectorAll('${DESKTOP_VERSION} :is(h1, h2, summary)')].filter((element) => element.checkVisibility());
@@ -111,7 +111,7 @@ function pageTests(onDesktop) {
   }
 }
 
-describe("Startseite: Fünf Fragen, fünf Antworten", { skip: SKIP }, () => {
+describe("Startseite: Sechs Fragen, sechs Antworten", { skip: SKIP }, () => {
   let site;
   let server;
   let browser;
@@ -133,7 +133,7 @@ describe("Startseite: Fünf Fragen, fünf Antworten", { skip: SKIP }, () => {
     try {
       assert.equal(await tab.open(HOME, { scripts }), HTTP_OK, `Die gebaute Website hat keine Seite ${HOME}`);
       if (scripts) {
-        assert.ok(await tab.evaluate(clickByText('[role="dialog"] button', "Necessary only")), "Die Cookie-Karte hat keinen Knopf „Necessary only“");
+        assert.ok(await tab.evaluate(clickByText("[data-consent-root] button", "Necessary only")), "Die Cookie-Frage hat keinen Knopf „Necessary only“");
         await tab.settle();
       }
       await check(tab);

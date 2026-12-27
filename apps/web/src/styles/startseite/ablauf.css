@@ -2,7 +2,7 @@
    Das Querformat steht in desktop/ablauf.css. */
 .ab-hoch {
   position: relative;
-  aspect-ratio: 360 / 732;
+  aspect-ratio: 360 / 622;
   container-type: inline-size;
 }
 
@@ -37,27 +37,25 @@
   transform: rotate(-14deg) scaleX(-1);
 }
 
-/* Caesar steht rechts und blickt auf seinen Satz */
 .ab-hoch .ab-caesar {
-  right: 3%;
-  top: 0.55%;
-  width: 31.1%;
-  height: 18.7%;
-  scale: -1 1;
-  filter: drop-shadow(-1.9cqw 1.9cqw 0 rgba(0, 0, 0, 0.3));
+  left: -8.3%;
+  top: 0%;
+  width: 53%;
+  height: 37.6%;
+  filter: drop-shadow(1.4cqw 1.4cqw 0 rgba(0, 0, 0, 0.3));
 }
 
 .ab-hoch .ab-marcus {
-  left: 58.4%;
-  top: 70.11%;
-  width: 34.75%;
-  height: 20.94%;
+  left: 60.5%;
+  top: 62.64%;
+  width: 37.8%;
+  height: 26.8%;
 }
 
 .ab-hoch .ab-fluegel {
-  left: 18.47%;
-  top: 61%;
-  width: 7.5%;
+  left: 19%;
+  top: 49.8%;
+  width: 9%;
 }
 
 .ab-c-kopf {
@@ -97,8 +95,16 @@
   font-style: italic;
 }
 
-.ab-zeilen.ab-z3 text {
-  font-size: 22px;
+.ab-hoch .ab-zeilen text {
+  font-size: 21px;
+}
+
+.ab-hoch :is(.ab-c-kopf, .ab-c-du, .ab-c-ki) {
+  font-size: 16px;
+}
+
+.ab-hoch .ab-b-text {
+  font-size: 20px;
 }
 
 .ab-schnur {
@@ -128,12 +134,13 @@
   offset-rotate: 0deg;
 }
 
+/* Der Weg führt links an der Bildunterschrift vorbei */
 .ab-hin {
-  offset-path: path("M58 300C44 380 30 420 22 470C12 530 6 570 32 607");
+  offset-path: path("M130 180C70 188 42 220 38 270C32 350 14 420 20 499");
 }
 
 .ab-her {
-  offset-path: path("M300 665C262 640 222 615 196 618C170 604 138 578 110 557C88 575 56 595 32 607C6 570 12 530 22 470C30 420 44 380 58 300");
+  offset-path: path("M203 505C185 545 142 520 142 430C142 340 140 300 100 285C60 272 36 262 40 236C44 200 80 190 130 180");
 }
 
 /* .wartet und .da setzt scripts/startseite/einmal-sichtbar.js. Ein einziger Auftritt: Auftrag, der Zettel wandert zu
