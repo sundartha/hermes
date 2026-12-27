@@ -23,16 +23,12 @@ function inSequenzZaehlenUndWerfen(name, { abMal, hoechstens, ...bestellung }) {
 
 function einmalSchreiben(name, { schreibt, ...bestellung }) {
   const ohneZeile = `Testaufbau: Das Schreiben der anderen Instanz trifft keine Zeile: ${schreibt}, ${beschreibung(bestellung)}`;
-  return `zugriff := nextval('${name}_zaehler');
-    IF zugriff = 1 THEN
-      BEGIN
-        EXECUTE ${alsText(schreibt)};
-        GET DIAGNOSTICS geschrieben = ROW_COUNT;
-        IF geschrieben = 0 THEN RAISE EXCEPTION USING MESSAGE = ${alsText(ohneZeile)}; END IF;
-      EXCEPTION WHEN OTHERS THEN
-        PERFORM setval('${name}_zaehler', 1, false);
-        RAISE;
-      END;
+  return `INSERT INTO ${name}_geschrieben VALUES (1) ON CONFLICT DO NOTHING;
+    IF FOUND THEN
+      EXECUTE ${alsText(schreibt)};
+      GET DIAGNOSTICS geschrieben = ROW_COUNT;
+      IF geschrieben = 0 THEN RAISE EXCEPTION USING MESSAGE = ${alsText(ohneZeile)}; END IF;
+      ${bestellung.bei === LESEN ? "" : "RETURN NULL;"}
     END IF;`;
 }
 
@@ -78,7 +74,7 @@ function beimLesen(name, { tabelle, wenn }, eingriff) {
 function beimSchreiben(name, { tabelle, bei, wenn }, eingriff) {
   return {
     einrichten: [
-      `CREATE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $stoerung$ DECLARE zugriff bigint; BEGIN
+      `CREATE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $stoerung$ DECLARE zugriff bigint; geschrieben bigint; BEGIN
         ${eingriff}
         RETURN ${bei === "DELETE" ? "OLD" : "NEW"}; END $stoerung$`,
       `CREATE TRIGGER ${name} BEFORE ${bei} ON ${tabelle} FOR EACH ${wenn ? `ROW WHEN (${wenn})` : "STATEMENT"} EXECUTE FUNCTION ${name}()`,
@@ -113,6 +109,16 @@ function mitZaehler(sql, name, { abMal, hoechstens }) {
   };
 }
 
+const mitMerkzeile = (sql, name) => ({
+  anlegen: () => sql(`CREATE TABLE ${name}_geschrieben (mal int PRIMARY KEY)`),
+  async nachsehen() {
+    const { rows } = await sql(`SELECT count(*)::int AS mal FROM ${name}_geschrieben`);
+    return rows[0].mal;
+  },
+  loslassen: async () => undefined,
+  abbauen: () => sql(`DROP TABLE ${name}_geschrieben`),
+});
+
 const mitHalt = (halt, name) => ({
   anlegen: async () => undefined,
   nachsehen: () => halt.anzahl(name),
@@ -130,15 +136,20 @@ async function bestellen(t, sql, { name, bestellung, eingriff, zaehlwerk }) {
     return zuletzt;
   }
 
-  async function beheben() {
-    if (behoben) return;
+  async function zurueckziehen() {
+    if (behoben) return zuletzt > 0;
     await zaehlwerk.loslassen();
     await sql(entfernen);
     await treffer();
     behoben = true;
     await sql(`DROP FUNCTION ${name}`);
     await zaehlwerk.abbauen();
-    if (zuletzt === 0) throw nieGegriffen(bestellung);
+    return zuletzt > 0;
+  }
+
+  async function beheben() {
+    if (behoben) return;
+    if (!(await zurueckziehen())) throw nieGegriffen(bestellung);
   }
 
   await zaehlwerk.anlegen();
@@ -151,7 +162,7 @@ async function bestellen(t, sql, { name, bestellung, eingriff, zaehlwerk }) {
     });
     await beheben();
   });
-  return { treffer, beheben };
+  return { treffer, beheben, zurueckziehen };
 }
 
 export async function stoereDatenbank(t, sql, { tabelle, bei, wenn, abMal = 1, hoechstens }) {
@@ -162,12 +173,23 @@ export async function stoereDatenbank(t, sql, { tabelle, bei, wenn, abMal = 1, h
   return { ...stoerung, meldung: stoerungsmeldung(bestellung) };
 }
 
-export async function andereInstanzSchreibtZuerst(t, sql, { tabelle, wenn, schreibt }) {
-  if (!wenn || !schreibt) throw new Error("andereInstanzSchreibtZuerst braucht die gelesene Zeile (wenn) und das SQL der anderen Instanz (schreibt)");
-  const bestellung = { was: "Die andere Instanz hat nie geschrieben", tabelle, bei: LESEN, wenn, schreibt, abMal: 1, hoechstens: 1 };
-  const name = neuerName(LESEN);
-  return bestellen(t, sql, { name, bestellung, eingriff: einmalSchreiben(name, bestellung), zaehlwerk: mitZaehler(sql, name, bestellung) });
+export async function andereInstanzSchreibtZuerst(t, sql, { tabelle, bei = LESEN, wenn, schreibt }) {
+  if (!wenn || !schreibt) throw new Error("andereInstanzSchreibtZuerst braucht die Zeile (wenn) und das SQL der anderen Instanz (schreibt)");
+  if (![LESEN, "UPDATE"].includes(bei)) throw new Error(`andereInstanzSchreibtZuerst: bei ist ${LESEN} oder UPDATE, nicht ${bei}`);
+  const bestellung = { was: "Die andere Instanz hat nie geschrieben", tabelle, bei, wenn: bei === LESEN ? wenn : `pg_trigger_depth() = 0 AND (${wenn})`, schreibt };
+  const name = neuerName(bei);
+  const { treffer, beheben } = await bestellen(t, sql, { name, bestellung, eingriff: einmalSchreiben(name, bestellung), zaehlwerk: mitMerkzeile(sql, name) });
+  return { treffer, beheben };
 }
+
+export const lesenDesAnrufs = (callId) => ({ tabelle: "call", bei: LESEN, wenn: `gelesen.id = ${alsText(callId)}` });
+
+export const speichernDesEndes = (callId) => ({ tabelle: "call", bei: "UPDATE", wenn: `NEW.id = ${alsText(callId)} AND OLD.status = 'active' AND NEW.status <> 'active'` });
+
+export const andereInstanzSpeichertEnde = (callId, { status, grund, endeUm }) => ({
+  ...speichernDesEndes(callId),
+  schreibt: `UPDATE call SET status = ${alsText(status)}, failure_reason = ${alsText(grund)}, ended_at = ${alsText(endeUm)} WHERE id = ${alsText(callId)}`,
+});
 
 export const hermesImSelbenProzess = (sql) => ({
   sql,

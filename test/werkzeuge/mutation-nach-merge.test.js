@@ -20,12 +20,29 @@ const CI = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.ur
 const JOB = parse(CI).jobs["mutation-nach-merge"];
 const HERMES_EINGABEN = {};
 
-const UEBERLEBT = { schluessel: "src/anrufe/frist.ts:12/3", mutation: "ConditionalExpression: false", ergebnis: "überlebt" };
-const FRIST = { schluessel: "src/anrufe/frist.ts:20/4", mutation: "EqualityOperator: a >= b", ergebnis: "nicht geprüft (Frist)" };
-const OHNE_ERGEBNIS = { schluessel: "src/nummern/binden.ts:7/5", mutation: "BooleanLiteral: true", ergebnis: "ohne Ergebnis" };
-const GETOETET = { schluessel: "src/anrufe/frist.ts:14/6", mutation: "BlockStatement: {}", ergebnis: "getötet", test: "test/anrufe/frist.test.js (4 s, 2 Läufe)" };
-const ZWEITER_UEBERLEBT = { schluessel: "src/billing/decke.ts:40/1", mutation: "ArithmeticOperator: a - b", ergebnis: "überlebt" };
-const ALTER_UEBERLEBT = { schluessel: "src/anrufe/frist.ts:99/9", mutation: "StringLiteral: \"\"", ergebnis: "überlebt" };
+const UEBERLEBT = { schluessel: "src/anrufe/frist.ts:12/3", mutation: "LogicalOperator: a && b", original: "a || b", ersatz: "a && b", ergebnis: "überlebt", unbemerkt: true };
+const TEILWEISE = { schluessel: "src/anrufe/frist.ts:16/8", mutation: "BooleanLiteral: false", original: "true", ersatz: "false", ergebnis: "nicht zu Ende geprüft, 159 von 872 Tests", unbemerkt: true };
+const FRIST = { schluessel: "src/anrufe/frist.ts:20/4", mutation: "EqualityOperator: a >= b", original: "a > b", ersatz: "a >= b", ergebnis: "nicht zu Ende geprüft, 40 von 872 Tests, Frist abgelaufen" };
+const OHNE_ERGEBNIS = { schluessel: "src/nummern/binden.ts:7/5", mutation: "BooleanLiteral: true", original: "false", ersatz: "true", ergebnis: "ohne Ergebnis" };
+const ZWEITER_OHNE_ERGEBNIS = { schluessel: "src/nummern/binden.ts:9/7", mutation: "BlockStatement: {}", original: "{ binde(); }", ersatz: "{}", ergebnis: "ohne Ergebnis" };
+const GETOETET = { schluessel: "src/anrufe/frist.ts:14/6", mutation: "BlockStatement: {}", original: "{ ende(); }", ersatz: "{}", ergebnis: "getötet", test: "test/anrufe/frist.test.js (4 s, 2 Läufe)" };
+const ZWEITER_UEBERLEBT = { schluessel: "src/billing/decke.ts:40/1", mutation: "ArithmeticOperator: a - b", original: "a + b", ersatz: "a - b", ergebnis: "überlebt", unbemerkt: true };
+const ALTER_UEBERLEBT = { schluessel: "src/anrufe/frist.ts:99/9", mutation: "StringLiteral: \"\"", original: "\"alt\"", ersatz: "\"\"", ergebnis: "überlebt", unbemerkt: true };
+
+const UEBERLEBT_ZEILE = "- `src/anrufe/frist.ts:12`: `a || b` → `a && b` (überlebt)";
+const TEILWEISE_ZEILE = "- `src/anrufe/frist.ts:16`: `true` → `false` (nicht zu Ende geprüft, 159 von 872 Tests)";
+const FRIST_ZEILE = "- `src/anrufe/frist.ts:20`: `a > b` → `a >= b` (nicht zu Ende geprüft, 40 von 872 Tests, Frist abgelaufen)";
+const ZWEITER_UEBERLEBT_ZEILE = "- `src/billing/decke.ts:40`: `a + b` → `a - b` (überlebt)";
+
+const LOG_OHNE_DATENZEILEN = [
+  "### Mutation 1/2 auf den geänderten Zeilen unter src/",
+  "",
+  "0 von 1 Mutanten getötet, 1 nicht getötet, 1.5 min.",
+  "",
+  "| Mutant | Mutation | Ergebnis |",
+  "|---|---|---|",
+  "| `src/anrufe/frist.ts:12/3` | `LogicalOperator: a && b` | überlebt |",
+].map((zeile) => `${ZEIT}${zeile}`).join("\n");
 
 function mitUmgebung(werte, wirkung) {
   const namen = ["TEIL", "TEILE", "PR_TEXT", "GITHUB_STEP_SUMMARY"];
@@ -78,11 +95,11 @@ class Welt {
     ];
     teile.forEach((teil, index) => {
       const jobId = id * 100 + 10 + index;
-      const { mutanten = [], status = "completed", ohneTabelle = false } = teil;
+      const { mutanten = [], status = "completed", ohneTabelle = false, log } = teil;
       const lebend = mutanten.some(({ ergebnis }) => ergebnis !== "getötet");
       const conclusion = teil.conclusion ?? (status === "completed" ? (lebend ? "failure" : "success") : null);
       jobs.push({ id: jobId, name: `Mutation ${index + 1}/${teile.length}`, status, conclusion });
-      this.logs[jobId] = ohneTabelle ? `${ZEIT}npx stryker run\n${ZEIT}Error: Stryker ist abgestuerzt\n` : mutationsLog(mutanten, index + 1, teile.length);
+      this.logs[jobId] = log ?? (ohneTabelle ? `${ZEIT}npx stryker run\n${ZEIT}Error: Stryker ist abgestuerzt\n` : mutationsLog(mutanten, index + 1, teile.length));
     });
     this.jobs[id] = jobs;
   }
@@ -188,21 +205,28 @@ function angelegt(github) {
   return github.gesendet.filter(({ pfad, methode }) => pfad === "/issues" && methode === "POST").map(({ koerper }) => koerper);
 }
 
-function zellen(zeile) {
-  return zeile.split("|").map((zelle) => zelle.trim().replaceAll("`", "")).filter((zelle) => zelle !== "");
-}
-
 function zeileMit(body, inhalt) {
   return body.split("\n").find((zeile) => zeile.includes(inhalt));
 }
 
-function pruefeMutantenzeile(body, { schluessel, mutation, ergebnis }) {
-  const zeile = zeileMit(body, schluessel);
-  assert.ok(zeile, `Zeile für ${schluessel} fehlt im Issue`);
-  const ort = schluessel.slice(0, schluessel.lastIndexOf("/"));
-  const datei = ort.slice(0, ort.lastIndexOf(":"));
-  const nummer = ort.slice(ort.lastIndexOf(":") + 1);
-  for (const erwartet of [schluessel, datei, nummer, mutation, ergebnis]) assert.ok(zellen(zeile).includes(erwartet), `Spalte „${erwartet}“ fehlt in „${zeile}“`);
+function pruefeMutantenzeile(body, erwartet) {
+  assert.ok(body.split("\n").includes(erwartet), `Listenpunkt „${erwartet}“ fehlt im Issue:\n${body}`);
+}
+
+function mutantenzeilen(body) {
+  return body.split("\n").filter((zeile) => zeile.includes("`src/"));
+}
+
+async function einzigesIssueNachPush(teile) {
+  const w = welt();
+  w.gemergterPr({ nummer: 101, kopf: "a1" });
+  w.vergleiche["c0...a1"] = ["a1"];
+  w.prLauf({ id: 201, kopf: "a1", minute: 1, teile });
+  const github = fakeGithub(w);
+  await auswerten(github, pushUmgebung("c0", "a1"));
+  const issues = angelegt(github);
+  assert.equal(issues.length, 1, `Der gemergte PR bekommt genau ein Issue, angelegt wurden ${issues.length}`);
+  return issues[0];
 }
 
 test("Ein Push mit zwei gemergten PRs, beide mit Überlebenden, legt zwei Issues an, je eins mit seiner Nummer", async () => {
@@ -219,10 +243,10 @@ test("Ein Push mit zwei gemergten PRs, beide mit Überlebenden, legt zwei Issues
   assert.deepEqual(issues.map(({ title }) => title).sort(), ["Mutation nach dem Merge: #101", "Mutation nach dem Merge: #102"], "Der PR, dessen letzter Commit nicht der letzte des Pushs ist, geht nicht verloren; der offene PR bekommt keins");
   const erstes = issues.find(({ title }) => title.endsWith("#101"));
   const zweites = issues.find(({ title }) => title.endsWith("#102"));
-  pruefeMutantenzeile(erstes.body, UEBERLEBT);
-  pruefeMutantenzeile(zweites.body, ZWEITER_UEBERLEBT);
-  assert.equal(zeileMit(erstes.body, ZWEITER_UEBERLEBT.schluessel), undefined, "Jedes Issue nennt nur die Mutanten seines PRs");
-  assert.equal(zeileMit(erstes.body, GETOETET.schluessel), undefined, "Getötete Mutanten stehen nicht im Issue");
+  pruefeMutantenzeile(erstes.body, UEBERLEBT_ZEILE);
+  pruefeMutantenzeile(zweites.body, ZWEITER_UEBERLEBT_ZEILE);
+  assert.equal(zeileMit(erstes.body, "src/billing/decke.ts:40"), undefined, "Jedes Issue nennt nur die Mutanten seines PRs");
+  assert.equal(zeileMit(erstes.body, "src/anrufe/frist.ts:14"), undefined, "Getötete Mutanten stehen nicht im Issue");
 });
 
 test("Das Issue hat Titel, Labels, erste Zeile Kurz, Links auf PR und Lauf und den Auftrag an die Sitzung", async () => {
@@ -239,8 +263,9 @@ test("Das Issue hat Titel, Labels, erste Zeile Kurz, Links auf PR und Lauf und d
   assert.match(issue.body.split("\n")[0], /^Kurz: \S/);
   assert.ok(issue.body.includes(`${SERVER}/${REPO}/pull/101`), "Link auf den PR fehlt");
   assert.ok(issue.body.includes(`${SERVER}/${REPO}/actions/runs/201`), "Link auf den Lauf fehlt");
-  for (const mutant of [UEBERLEBT, FRIST, OHNE_ERGEBNIS]) pruefeMutantenzeile(issue.body, mutant);
-  assert.equal(zeileMit(issue.body, "kein Ergebnis"), undefined, "Teile mit Ergebnistabelle sind nicht ohne Ergebnis");
+  assert.deepEqual(mutantenzeilen(issue.body), [UEBERLEBT_ZEILE, FRIST_ZEILE]);
+  pruefeMutantenzeile(issue.body, "- Mutation 2/2: 1 Fehler ohne Ergebnis");
+  assert.equal(zeileMit(issue.body, "kein Ergebnis"), undefined, "Teile mit Ergebnis gelten nicht als ausgefallen");
   assert.match(issue.body, /Test/, "Auftrag: je Überlebendem einen Test schreiben, der ihn tötet");
   assert.match(issue.body, /harmlos/, "Auftrag: oder feststellen, dass er harmlos ist");
   assert.match(issue.body, /schließ/, "Auftrag: danach das Issue schließen");
@@ -256,7 +281,7 @@ test("Weder Token noch fremder Text aus dem Log kommen ins Issue oder in einen A
   assert.equal(angelegt(github).length, 1);
   const gesendet = JSON.stringify(github.gesendet);
   assert.ok(!gesendet.includes(LANGE_TOKEN.githubPat), "Kein Token im Issue");
-  assert.ok(!gesendet.includes(FREMDTEXT_IM_LOG), "Nur Schlüssel, Mutation und Ergebnis kommen aus dem Log");
+  assert.ok(!gesendet.includes(FREMDTEXT_IM_LOG), "Nur Stelle, Code und Ergebnis der Fehler kommen aus dem Log");
 });
 
 test("Bei before aus lauter Nullen zählt nur der Commit after", async () => {
@@ -319,8 +344,8 @@ test("Hat der letzte Lauf Überlebende, nennt das Issue nur dessen Mutanten", as
   const github = fakeGithub(w);
   await auswerten(github, pushUmgebung("c0", "a1"));
   const [issue] = angelegt(github);
-  pruefeMutantenzeile(issue.body, UEBERLEBT);
-  assert.equal(zeileMit(issue.body, ALTER_UEBERLEBT.schluessel), undefined, "Mutanten älterer Läufe stehen nicht im Issue");
+  pruefeMutantenzeile(issue.body, UEBERLEBT_ZEILE);
+  assert.equal(zeileMit(issue.body, "src/anrufe/frist.ts:99"), undefined, "Mutanten älterer Läufe stehen nicht im Issue");
   assert.ok(issue.body.includes(`${SERVER}/${REPO}/actions/runs/211`), "Link auf den letzten Lauf");
 });
 
@@ -414,7 +439,35 @@ test("Ein roter Job Mutanten zählen ergibt ein Issue ohne Ergebnis", async () =
   assert.ok(zeileMit(issue.body, "Mutanten zählen: kein Ergebnis (failure)"), "Zeile Mutanten zählen: kein Ergebnis (failure) fehlt");
 });
 
+test("Überstand ein Fehler 159 von 872 passenden Tests unbemerkt, steht im Issue „nicht zu Ende geprüft, 159 von 872 Tests“ statt „überlebt“", async () => {
+  const issue = await einzigesIssueNachPush([{ mutanten: [TEILWEISE] }]);
+  assert.deepEqual(mutantenzeilen(issue.body), [TEILWEISE_ZEILE]);
+});
+
+test("Ist neben einem unbemerkten Fehler eine Frist abgelaufen, nennt das Issue beide mit ihrem jeweiligen Ergebnis", async () => {
+  const issue = await einzigesIssueNachPush([{ mutanten: [FRIST] }, { mutanten: [TEILWEISE] }]);
+  assert.deepEqual(mutantenzeilen(issue.body).sort(), [TEILWEISE_ZEILE, FRIST_ZEILE]);
+});
+
+test("Fällt ein Mutationsteil aus und lief im anderen nur eine Frist ab, nennt das Issue den Ausfall, aber keine Fristzeile", async () => {
+  const issue = await einzigesIssueNachPush([{ ohneTabelle: true, conclusion: "failure" }, { mutanten: [FRIST] }]);
+  pruefeMutantenzeile(issue.body, "- Mutation 1/2: kein Ergebnis (failure)");
+  assert.deepEqual(mutantenzeilen(issue.body), []);
+});
+
+test("Ein roter Mutationsteil mit Überschrift, aber ohne lesbare Ergebnisse, steht als kein Ergebnis im Issue", async () => {
+  const issue = await einzigesIssueNachPush([{ log: LOG_OHNE_DATENZEILEN, conclusion: "failure" }, { mutanten: [GETOETET] }]);
+  pruefeMutantenzeile(issue.body, "- Mutation 1/2: kein Ergebnis (failure)");
+});
+
+test("Bleiben Fehler ohne Ergebnis, weil der Prüflauf abstürzte, meldet das Issue sie je Teil als Anzahl, auch wenn sonst nur Fristen abliefen", async () => {
+  const issue = await einzigesIssueNachPush([{ mutanten: [OHNE_ERGEBNIS, ZWEITER_OHNE_ERGEBNIS] }, { mutanten: [FRIST] }]);
+  pruefeMutantenzeile(issue.body, "- Mutation 1/2: 2 Fehler ohne Ergebnis");
+  assert.deepEqual(mutantenzeilen(issue.body), []);
+});
+
 const KEIN_ISSUE = [
+  ["nur Fristen abgelaufen sind, obwohl die Mutationsjobs rot sind", [{ mutanten: [FRIST, GETOETET] }, { mutanten: [FRIST] }]],
   ["alle Mutanten getötet", [{ mutanten: [GETOETET] }, { mutanten: [GETOETET] }]],
   ["PR ohne Mutanten (leerer Lauf)", [{ mutanten: [] }]],
 ];
@@ -450,7 +503,7 @@ test("PR-Lauf nach seinen Mutationsjobs: gemergter PR mit Überlebenden bekommt 
   const [issue, ...weitere] = angelegt(github);
   assert.equal(weitere.length, 0);
   assert.equal(issue.title, "Mutation nach dem Merge: #101");
-  pruefeMutantenzeile(issue.body, UEBERLEBT);
+  pruefeMutantenzeile(issue.body, UEBERLEBT_ZEILE);
 });
 
 test("PR-Lauf eines nicht gemergten PRs legt nie ein Issue an", async () => {

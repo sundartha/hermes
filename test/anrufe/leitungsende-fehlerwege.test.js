@@ -10,7 +10,7 @@ import { ELEVENLABS_AUFLEGEN_SCHLUESSEL, TELNYX_AUFLEGEN_SCHLUESSEL } from "../g
 import { CONVERSATION_DONE_WITH_ANALYSIS, CONVERSATION_IN_PROGRESS } from "../fixtures/elevenlabs-conversations.js";
 import { starteGelingendesZusammenfassungsModell } from "../helpers/zusammenfassungs-modell.js";
 import { starteAttrappe } from "./attrappen-server.js";
-import { auflegewunschSpeichernScheitert, endeSchreibenScheitert } from "./datenbank-stoerung.js";
+import { speichernDesEndes, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 
 const ZEITGRENZE_MS = 120_000;
 const GRENZE = { timeout: ZEITGRENZE_MS };
@@ -300,38 +300,7 @@ async function verbundenerVorspannAnruf(t) {
   return callId;
 }
 
-const ENDE_SCHREIBEN = Object.freeze({ name: "ende_scheitert", tabelle: "call", ereignis: "UPDATE OF status", bedingung: (callId) => `OLD.status = 'active' AND NEW.status <> 'active' AND NEW.id = '${callId}'` });
-
-const ZUSTAND_ENTNEHMEN = Object.freeze({ name: "zustand_entnehmen_scheitert", tabelle: "vorspann_zustand", ereignis: "DELETE", bedingung: (callId) => `OLD.call_id = '${callId}'` });
-const IMMER = "> 0";
-const EINMAL = "= 1";
-
-async function scheitertEinmal(stelle, callId, kennung) {
-  return scheitertImmer({ ...stelle, wie: EINMAL }, callId, kennung);
-}
-
-async function scheitertImmer(stelle, callId, kennung) {
-  const wie = stelle.wie ?? IMMER;
-  const name = `${stelle.name}_${kennung}`;
-  await umgebung.srv.sql(`CREATE SEQUENCE ${name}_zaehler`);
-  await umgebung.srv.sql(`CREATE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$ BEGIN
-  IF nextval('${name}_zaehler') ${wie} THEN RAISE EXCEPTION 'Datenbank scheitert (${name})'; END IF;
-  RETURN COALESCE(NEW, OLD); END $$`);
-  await umgebung.srv.sql(`CREATE TRIGGER ${name} BEFORE ${stelle.ereignis} ON ${stelle.tabelle} FOR EACH ROW
-    WHEN (${stelle.bedingung(callId)}) EXECUTE FUNCTION ${name}()`);
-  return { name, tabelle: stelle.tabelle };
-}
-
-async function fehlschlaege({ name }) {
-  const {
-    rows: [zeile],
-  } = await umgebung.srv.sql(`SELECT CASE WHEN is_called THEN last_value ELSE 0 END::int AS anzahl FROM ${name}_zaehler`);
-  return zeile.anzahl;
-}
-
-async function scheitertNichtMehr({ name, tabelle }) {
-  await umgebung.srv.sql(`DROP TRIGGER ${name} ON ${tabelle}`);
-}
+const hermesSql = (...abfrage) => umgebung.srv.sql(...abfrage);
 
 const VERMERK_SQL = `INSERT INTO leitung_auflegen (leitung, weg, provider, call_id, tenant_id, faellig_um, lease_bis, versuche)
   VALUES ($1, $2, 'telnyx', $3, $4, now() + $5::double precision * interval '1 millisecond', NULL, 0) RETURNING gewollt_um`;
@@ -356,16 +325,16 @@ const WUNSCH_MIT_MS_SQL = `INSERT INTO leitung_auflegen (leitung, weg, provider,
 
 test("9173 K1: scheitert nach call.hangup eines verbundenen Vorspann-Anrufs das Schreiben des Endes einige Sekunden lang, bekommt Telnyx 503, und der Anruf endet danach mit dem Moment des ersten call.hangup als Ende, nicht mit dem Ende der Stoerung", GRENZE, async (t) => {
   const callId = await verbundenerVorspannAnruf(t);
-  const ausloeser = await scheitertImmer(ENDE_SCHREIBEN, callId, "k1");
+  const stoerung = await stoereDatenbank(t, hermesSql, speichernDesEndes(callId));
 
   const aufgelegt = await datenbankJetzt();
   assert.equal((await sende(callId, "call.hangup")).status, HTTP_NICHT_ERREICHBAR, "solange das Ende nicht gespeichert ist, bekommt Telnyx auf call.hangup 503");
-  assert.ok((await fehlschlaege(ausloeser)) >= 1, "Vorbedingung: Hermes hat versucht, das Ende zu schreiben, und ist gescheitert");
+  assert.ok((await stoerung.treffer()) >= 1, "Vorbedingung: Hermes hat versucht, das Ende zu schreiben, und ist gescheitert");
   await verstrichen(STOERUNG_MS);
   assert.equal((await sende(callId, "call.hangup")).status, HTTP_NICHT_ERREICHBAR, "auch die erneute Zustellung waehrend der Stoerung bekommt 503");
   assert.equal((await anrufende(callId)).status, "active", "Vorbedingung: waehrend der Stoerung ist das Ende nicht gespeichert");
   const stoerungVorbei = await datenbankJetzt();
-  await scheitertNichtMehr(ausloeser);
+  await stoerung.beheben();
 
   const ende = await nichtMehrAktiv(callId);
   assert.notEqual(ende.status, "active", "nach der Stoerung holt Hermes das Ende nach, statt den Anruf auf active zu lassen");
@@ -382,18 +351,18 @@ test("9173 K3: bestaetigt Telnyx das Ende der Leitung eines Anrufs ohne Vorspann
   const leitung = OHNE_ZUSTAND.callControlId;
   telnyx.antworten.set(leitung, () => SCHON_BEENDET);
   telnyx.antworten.set(OHNE_ZUSTAND.elCallControlId, () => ANGENOMMEN);
-  const ausloeser = await scheitertImmer(ENDE_SCHREIBEN, OHNE_ZUSTAND.id, "k3");
+  const stoerung = await stoereDatenbank(t, hermesSql, speichernDesEndes(OHNE_ZUSTAND.id));
   const gewollt = await vermerke({ leitung, weg: "callControl", callId: OHNE_ZUSTAND.id });
 
   await umgebung.srv.warteBis(t, () => befehleFuer(telnyx.auflegen, leitung).length >= 1, [umgebung.attrappe.ereignisse]);
-  await warteHoechstens(ENDE_SPAETESTENS_MS, async () => (await fehlschlaege(ausloeser)) >= 1);
-  assert.ok((await fehlschlaege(ausloeser)) >= 1, "Vorbedingung: Hermes hat nach der Bestaetigung versucht, das Ende zu schreiben, und ist gescheitert");
+  await warteHoechstens(ENDE_SPAETESTENS_MS, async () => (await stoerung.treffer()) >= 1);
+  assert.ok((await stoerung.treffer()) >= 1, "Vorbedingung: Hermes hat nach der Bestaetigung versucht, das Ende zu schreiben, und ist gescheitert");
   await verstrichen(STILLE_MS);
   assert.equal((await anrufende(OHNE_ZUSTAND.id)).status, "active", "Vorbedingung: vor dem Neustart ist der Anruf noch nicht beendet");
 
   umgebung.srv = await umgebung.srv.neustart();
   const neustartUm = await datenbankJetzt();
-  await scheitertNichtMehr(ausloeser);
+  await stoerung.beheben();
   assert.ok(neustartUm - gewollt > TOLERANZ_MS, "Vorbedingung: der Neustart liegt deutlich nach dem Auflegewunsch");
 
   const ende = await nichtMehrAktiv(OHNE_ZUSTAND.id, NACH_NEUSTART_SPAETESTENS_MS);
@@ -470,10 +439,10 @@ test("9173 K6: scheitert nach call.hangup eines verbundenen Vorspann-Anrufs einm
   assert.notEqual(referenzEnde.status, "active", "Vorbedingung: ohne Fehler endet der Referenzanruf mit dem call.hangup");
 
   const callId = await verbundenerVorspannAnruf(t);
-  const ausloeser = await scheitertEinmal(ZUSTAND_ENTNEHMEN, callId, "k6");
+  const stoerung = await stoereDatenbank(t, hermesSql, { tabelle: "vorspann_zustand", bei: "DELETE", wenn: `OLD.call_id = '${callId}'`, hoechstens: 1 });
   const aufgelegt = await datenbankJetzt();
   assert.equal((await sende(callId, "call.hangup")).status, HTTP_NICHT_ERREICHBAR, "Telnyx bekommt auf call.hangup 503 und stellt es deshalb noch einmal zu");
-  assert.ok((await fehlschlaege(ausloeser)) >= 1, "Vorbedingung: Hermes hat versucht, den Vorspann-Zustand zu entnehmen, und ist einmal gescheitert");
+  assert.ok((await stoerung.treffer()) >= 1, "Vorbedingung: Hermes hat versucht, den Vorspann-Zustand zu entnehmen, und ist einmal gescheitert");
 
   assert.equal((await sende(callId, "call.hangup")).status, HTTP_OK, "die erneute Zustellung bekommt 200");
   const ende = await anrufende(callId);
@@ -503,16 +472,16 @@ const GESTOERTES_ENDE = [
   },
 ];
 
-for (const [nummer, { fall, aufbau }] of GESTOERTES_ENDE.entries()) {
+for (const { fall, aufbau } of GESTOERTES_ENDE) {
   test(`9173 K7 (${fall}): scheitert nach call.hangup das Schreiben des Endes einige Sekunden lang, bekommt der Kunde keine Fehlermeldung zum laufenden Anruf, das Transkript bleibt, und abgerechnet wird erst nach dem gespeicherten Ende`, GRENZE, async (t) => {
     const { callId, calleeLeitung, andereLeitung } = await aufbau(t);
     await umgebung.srv.sql(TRANSKRIPT_SQL, [callId, BETREIBER]);
     const vorher = await nachDemEnde(callId);
     assert.ok(vorher.transkript >= 1, "Vorbedingung: der Anruf hat ein Transkript");
-    const ausloeser = await scheitertImmer(ENDE_SCHREIBEN, callId, `k7_${nummer}`);
+    const stoerung = await stoereDatenbank(t, hermesSql, speichernDesEndes(callId));
 
     assert.equal((await sende(callId, "call.hangup", calleeLeitung)).status, HTTP_NICHT_ERREICHBAR, "Telnyx bekommt auf call.hangup 503");
-    assert.ok((await fehlschlaege(ausloeser)) >= 1, "Vorbedingung: Hermes hat versucht, das Ende zu schreiben, und ist gescheitert");
+    assert.ok((await stoerung.treffer()) >= 1, "Vorbedingung: Hermes hat versucht, das Ende zu schreiben, und ist gescheitert");
     await verstrichen(STOERUNG_MS);
     assert.equal((await anrufende(callId)).status, "active", "Vorbedingung: waehrend der Stoerung ist das Ende nicht gespeichert");
     assert.ok(befehleFuer(telnyx.auflegen, andereLeitung).length >= 1, "die andere Leitung wird trotz des gescheiterten Endes aufgelegt");
@@ -522,7 +491,7 @@ for (const [nummer, { fall, aufbau }] of GESTOERTES_ENDE.entries()) {
       "solange das Ende nicht gespeichert ist, meldet Hermes dem Kunden keinen gescheiterten Anruf, loescht das Transkript nicht und rechnet nicht ab",
     );
 
-    await scheitertNichtMehr(ausloeser);
+    await stoerung.beheben();
     assert.equal((await sende(callId, "call.hangup", calleeLeitung)).status, HTTP_OK, "nach der Stoerung bekommt die erneute Zustellung 200");
     assert.notEqual((await anrufende(callId)).status, "active", "mit der 200 ist das Ende gespeichert");
     await warteHoechstens(NACH_STOERUNG_SPAETESTENS_MS, async () => (await nachDemEnde(callId)).abgerechnet);
@@ -531,8 +500,8 @@ for (const [nummer, { fall, aufbau }] of GESTOERTES_ENDE.entries()) {
 }
 
 const NICHT_VERBUNDEN = [
-  { fall: "der Angerufene legt nach dem Abheben vor der Verbindung auf", kennung: "abgehoben", aufbau: abgehobenerVorspannAnruf },
-  { fall: "niemand hebt ab", kennung: "klingelt", aufbau: klingelnderVorspannAnruf },
+  { fall: "der Angerufene legt nach dem Abheben vor der Verbindung auf", aufbau: abgehobenerVorspannAnruf },
+  { fall: "niemand hebt ab", aufbau: klingelnderVorspannAnruf },
 ];
 
 async function klingelnderVorspannAnruf() {
@@ -549,7 +518,7 @@ async function abgehobenerVorspannAnruf(t) {
   return callId;
 }
 
-for (const { fall, kennung, aufbau } of NICHT_VERBUNDEN) {
+for (const { fall, aufbau } of NICHT_VERBUNDEN) {
   test(`9173 K8 (${fall}): scheitert nach call.hangup das Schreiben des Endes und stellt Telnyx sofort nach der 503 erneut zu, sieht der Kunde denselben Status und Grund wie ohne Fehler`, GRENZE, async (t) => {
     const referenz = await aufbau(t);
     assert.equal((await sende(referenz, "call.hangup")).status, HTTP_OK);
@@ -557,10 +526,10 @@ for (const { fall, kennung, aufbau } of NICHT_VERBUNDEN) {
     assert.notEqual(ohneFehler.status, "active", "Vorbedingung: ohne Fehler endet der Referenzanruf mit dem call.hangup");
 
     const callId = await aufbau(t);
-    const ausloeser = await scheitertEinmal(ENDE_SCHREIBEN, callId, `k8_${kennung}`);
+    const stoerung = await stoereDatenbank(t, hermesSql, { ...speichernDesEndes(callId), hoechstens: 1 });
     assert.equal((await sende(callId, "call.hangup")).status, HTTP_NICHT_ERREICHBAR);
     assert.equal((await sende(callId, "call.hangup")).status, HTTP_OK, "die erneute Zustellung bekommt 200");
-    assert.ok((await fehlschlaege(ausloeser)) >= 1, "Vorbedingung: Hermes hat versucht, das Ende zu schreiben, und ist gescheitert");
+    assert.ok((await stoerung.treffer()) >= 1, "Vorbedingung: Hermes hat versucht, das Ende zu schreiben, und ist gescheitert");
 
     const ende = await anrufende(callId);
     assert.deepEqual(
@@ -573,9 +542,9 @@ for (const { fall, kennung, aufbau } of NICHT_VERBUNDEN) {
 
 test("9011 Aufgelegt: beendet Hermes einen abgehobenen, nie verbundenen Anruf nach einer Stoerung selbst, bevor Telnyx erneut zustellt, bekommt der Kunde trotzdem genau eine Meldung ueber den gescheiterten Anruf", GRENZE, async (t) => {
   const callId = await abgehobenerVorspannAnruf(t);
-  const ausloeser = await scheitertImmer(ENDE_SCHREIBEN, callId, "9011_meldung");
+  const stoerung = await stoereDatenbank(t, hermesSql, speichernDesEndes(callId));
   assert.equal((await sende(callId, "call.hangup")).status, HTTP_NICHT_ERREICHBAR);
-  await scheitertNichtMehr(ausloeser);
+  await stoerung.beheben();
 
   assert.notEqual((await nichtMehrAktiv(callId)).status, "active", "Vorbedingung: Hermes beendet den Anruf ohne erneute Zustellung");
   await warteHoechstens(NACH_STOERUNG_SPAETESTENS_MS, async () => (await nachDemEnde(callId)).meldungen >= 1);
@@ -622,9 +591,9 @@ test("9011 Aufgelegt: beendet Hermes ein verbundenes Gespraech nach einer Stoeru
   assert.deepEqual(await fuerDenKunden(ohneStoerung), erwartet, "Vorbedingung: ohne Stoerung beruht die Meldung auf dem Gespraech");
 
   const callId = await verbundenesGespraech(t);
-  const ausloeser = await scheitertImmer(ENDE_SCHREIBEN, callId, "9011_gespraech");
+  const stoerung = await stoereDatenbank(t, hermesSql, speichernDesEndes(callId));
   assert.equal((await sende(callId, "call.hangup")).status, HTTP_NICHT_ERREICHBAR);
-  await scheitertNichtMehr(ausloeser);
+  await stoerung.beheben();
   assert.notEqual((await nichtMehrAktiv(callId)).status, "active", "Vorbedingung: Hermes beendet den Anruf ohne erneute Zustellung");
   await liefertDasGespraechSpaeter(callId);
   assert.deepEqual(await fuerDenKunden(callId), erwartet, "nach der Stoerung bekommt der Kunde dasselbe wie ohne: eine Meldung ueber das Gespraech, eine Buchung, und keine verspaeteten Gespraechszeilen");
@@ -639,13 +608,13 @@ const auflegeBefehle = (leitung) => befehleFuer(telnyx.auflegen, leitung).length
 test("9012: legt der Angerufene auf und lassen sich weder das Ende noch der Auflegewunsch speichern und scheitert der Befehl an die Leitung zu ElevenLabs, legt Hermes sie ohne Ereignis von aussen erneut auf, sobald es das Ende nachgeholt hat", GRENZE, async (t) => {
   const callId = await verbundenerVorspannAnruf(t);
   telnyx.antworten.set(elVon(callId), () => SCHEITERT);
-  const ende = await endeSchreibenScheitert(umgebung.srv.sql, callId);
-  const wunsch = await auflegewunschSpeichernScheitert(umgebung.srv.sql, elVon(callId));
+  const ende = await stoereDatenbank(t, hermesSql, speichernDesEndes(callId));
+  const wunsch = await stoereDatenbank(t, hermesSql, { tabelle: "leitung_auflegen", bei: "INSERT", wenn: `NEW.leitung = '${elVon(callId)}'` });
 
   assert.equal((await sende(callId, "call.hangup")).status, HTTP_NICHT_ERREICHBAR);
   await umgebung.srv.warteBis(t, () => auflegeBefehle(elVon(callId)) >= 1, [umgebung.attrappe.ereignisse]);
-  assert.ok((await ende.versuche()) >= 1, "Vorbedingung: Hermes konnte das Ende nicht speichern");
-  assert.ok((await wunsch.versuche()) >= 1, "Vorbedingung: Hermes konnte den Auflegewunsch nicht speichern");
+  assert.ok((await ende.treffer()) >= 1, "Vorbedingung: Hermes konnte das Ende nicht speichern");
+  assert.ok((await wunsch.treffer()) >= 1, "Vorbedingung: Hermes konnte den Auflegewunsch nicht speichern");
   await verstrichen(STILLE_MS);
   assert.equal((await anrufende(callId)).status, "active", "Vorbedingung: waehrend der Stoerung ist das Ende nicht gespeichert");
   const vorher = auflegeBefehle(elVon(callId));

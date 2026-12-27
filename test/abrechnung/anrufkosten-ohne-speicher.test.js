@@ -18,12 +18,18 @@ const KOSTENZEILE = Object.freeze({
 const ANFRAGE = Object.freeze({
   seitIso: "2026-03-01T10:00:00.000Z",
   bisIso: "2026-03-04T09:58:00.000Z",
+  bepreisteZiele: [],
 });
 
 const AUFRUFE = [
   { fall: "ablegen tut nichts", aufruf: () => anrufkosten.ablegen(KOSTENZEILE), ergebnis: undefined },
   { fall: "gespraechGeloescht tut nichts", aufruf: () => anrufkosten.gespraechGeloescht({ tenantId: MANDANT, callId: ANRUF }), ergebnis: undefined },
   { fall: "offeneAnrufe liefert keine Anrufe", aufruf: () => anrufkosten.offeneAnrufe(ANFRAGE), ergebnis: [] },
+  {
+    fall: "unbestimmbarVermerken vermerkt nichts",
+    aufruf: () => anrufkosten.unbestimmbarVermerken({ tenantId: MANDANT, callId: ANRUF, grund: "kein_minutenpreis" }),
+    ergebnis: false,
+  },
 ];
 
 for (const { fall, aufruf, ergebnis } of AUFRUFE)

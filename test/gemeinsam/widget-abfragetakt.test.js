@@ -8,6 +8,7 @@ const FRIST_OHNE_ANTWORT_MS = 15000;
 const WIDGET_SKRIPT = kartenSkript((await ausgelieferteWidgets()).call);
 
 function fakeElement() {
+  const klickHoerer = [];
   return {
     textContent: "",
     className: "",
@@ -17,7 +18,8 @@ function fakeElement() {
     appendChild(kind) { this.children.push(kind); return kind; },
     removeChild() {},
     setAttribute() {},
-    addEventListener() {},
+    addEventListener(art, hoerer) { if (art === "click") klickHoerer.push(hoerer); },
+    click() { for (const hoerer of klickHoerer) hoerer(); },
     animate() {},
     classList: { add() {}, remove() {}, toggle() {} },
   };
@@ -77,8 +79,9 @@ function buildWidget() {
   });
   const fehler = (anfrage) => emit({ jsonrpc: "2.0", id: anfrage.id, error: { code: -32000, message: "denied" } });
   const ready = () => { sandbox.__hermesUiReady = true; sandbox.dispatchEvent(new sandbox.CustomEvent("hermes:ui-ready")); };
+  const brichAnrufAb = () => sandbox.document.querySelector("[data-cancel]").click();
   const ergebnisAbrufe = () => posted.filter((m) => m.params?.name === "get_call_result").length;
-  return { push, takt, tick, ready, gestartet, posted, letzteAnfrage, antworte, fehler, ergebnisAbrufe, fristen };
+  return { push, takt, tick, ready, gestartet, posted, letzteAnfrage, antworte, fehler, ergebnisAbrufe, brichAnrufAb, fristen };
 }
 
 function startedWidget(status) {
@@ -153,6 +156,18 @@ test("Abfragetakt: nach drei Fehlern in Folge wird nicht weitergefragt, auch nic
   widget.push({ status: "in_progress" });
   assert.deepEqual(widget.takt(), []);
   assert.deepEqual(widget.gestartet, [3000]);
+});
+
+test("Abfragetakt: ein gescheitertes Abbrechen zählt als Fehler, nach zwei weiteren Fehlern fragt die Karte nicht weiter", () => {
+  const widget = startedWidget("in_progress");
+  widget.brichAnrufAb();
+  assert.equal(widget.letzteAnfrage().params.name, "cancel_call", "der Tipp auf „Anruf abbrechen“ schickt das Abbrechen an den Chat");
+  widget.fehler(widget.letzteAnfrage());
+  for (let i = 0; i < 2; i += 1) {
+    widget.tick();
+    widget.fehler(widget.letzteAnfrage());
+  }
+  assert.deepEqual(widget.takt(), []);
 });
 
 test("Abfragetakt: ein Erfolg setzt den Fehlerzaehler zurueck, der Takt bleibt", () => {

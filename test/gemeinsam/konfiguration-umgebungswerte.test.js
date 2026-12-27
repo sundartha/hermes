@@ -1434,6 +1434,7 @@ for (const eintrag of [
   "modell-a=0.10/0.30;modell-b=0.05/0.20",
   "modell-a=0.10/0.30 modell-b=0.05/0.20",
   "modell-a=0.10/0.30\nmodell-b=0.05/0.20",
+  "modell-a=0.10/0.30=0.50",
 ]) {
   test(`Der Eintrag ${JSON.stringify(eintrag)} in LLM_PRICES ist ein Startfehler, der ihn nennt, und ergibt keinen Preis`, () => {
     const { fehler, preise } = lesePreise(eintrag);
@@ -1443,6 +1444,15 @@ for (const eintrag of [
     assert.deepEqual(Object.keys(preise), []);
   });
 }
+
+test("Der Startfehler zu einem ungültigen Preis in LLM_PRICES nennt die Form und die Einheit US-Dollar je Million Token", () => {
+  const { fehler } = lesePreise("modell-a=billig/0.30");
+  assert.equal(fehler.length, 1, `Startfehler: ${JSON.stringify(fehler)}`);
+  assert.ok(
+    fehler[0].includes("Modell=Eingabe/Ausgabe in US-Dollar je Million Token"),
+    `Erwartet: "Modell=Eingabe/Ausgabe in US-Dollar je Million Token", Startfehler: ${fehler[0]}`,
+  );
+});
 
 for (const wert of ["modell-a=0.10/0.30,modell-a=0.20/0.40", "modell-a=0.10/0.30,modell-a=0.10/0.30"]) {
   test(`Steht ein Modell zweimal in LLM_PRICES (${wert}), ist das ein Startfehler, der das Modell nennt`, () => {

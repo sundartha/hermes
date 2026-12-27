@@ -10,7 +10,7 @@ import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { uhrVorstellen } from "../helpers/test-uhr.js";
 import { starteGelingendesZusammenfassungsModell } from "../helpers/zusammenfassungs-modell.js";
 import { CONVERSATION_DONE_WITH_ANALYSIS } from "../fixtures/elevenlabs-conversations.js";
-import { lesenDesAnrufsScheitertEinmal } from "./datenbank-stoerung.js";
+import { lesenDesAnrufs, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import {
   BEENDET_OHNE_ZEIT, ENDE_SQL, KEINE_ANTWORT, KEIN_JSON, LEBT, OHNE_ANGABE, VERBUNDEN_SQL,
   beendetUm, calleeVon, elVon, fehler, lebtLaut, nachfrageUmgebung, starteTelnyxUndElevenLabs, unbekannt,
@@ -559,11 +559,10 @@ for (const beimZugriff of [1, 2])
     const lauf = fristenLauf();
     await offeneAbfrage(t, id);
 
-    const stoerung = await lesenDesAnrufsScheitertEinmal(umgebung.srv.sql, id, { beimZugriff });
+    const stoerung = await stoereDatenbank(t, umgebung.srv.sql, { ...lesenDesAnrufs(id), abMal: beimZugriff, hoechstens: 1 });
     umgebung.attrappe.antworte(calleeVon(id), unbekannt(UNBEKANNT_CODE));
     umgebung.attrappe.gibFrei(unbekannt(UNBEKANNT_CODE));
-    await assert.rejects(lauf, { message: "Testaufbau: Anruf nicht lesbar" });
-    assert.ok(await stoerung.gescheitert(), "Vorbedingung: das Lesen ist gescheitert");
+    await assert.rejects(lauf, { message: stoerung.meldung });
     await stoerung.beheben();
 
     await stelleVor(NACHFRAGE_ABSTAND_S);

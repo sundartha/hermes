@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 import { CAP_FAILURE_REASON } from "../../src/anrufe/eingang.ts";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { seedCall } from "../helpers.js";
-import { endeSchreibenScheitert, posteingangSpeichernScheitert } from "./datenbank-stoerung.js";
+import { speichernDesEndes, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { FERTIG, GESCHEITERT, LAEUFT_NOCH, ZUSAMMENFASSUNG, folgenVon, werkzeug } from "./gespraech-nach-auflegen.js";
 import { MINUTE_MS, ZEILE_ANLEGEN_SQL } from "./transkript-lauf-hilfen.js";
 import {
@@ -122,7 +122,7 @@ test("hat der Anrufer nur „Hallo?“ gesagt und liefert ElevenLabs kein auswer
 
 test("kann Hermes das Ende eines eingehenden Anrufs nicht speichern, bekommt Telnyx 503; die nächste Zustellung beendet und bucht den Anruf, und das Ergebnis kommt", GRENZE, async (t) => {
   const id = await eingehend(welt, "call_eingehend_ende_nicht_speicherbar");
-  const stoerung = await endeSchreibenScheitert(welt.srv.sql, id);
+  const stoerung = await stoereDatenbank(t, welt.srv.sql, speichernDesEndes(id));
   assert.equal(await endstatus(welt, id), HTTP_NICHT_ERREICHBAR, "nur bei einem Fehler stellt Telnyx die Meldung noch einmal zu");
   await stoerung.beheben();
   assert.equal(await endstatus(welt, id), HTTP_OK);
@@ -200,10 +200,10 @@ test("löscht Hermes das Transkript eines eingehenden Gesprächs, während die B
 
 test("kann Hermes den Eintrag im Posteingang nicht speichern, geht nichts verloren: Beim nächsten Versuch bekommt der Kunde Ergebnis, Eintrag und Meldung je einmal", GRENZE, async (t) => {
   const id = "call_eingehend_posteingang_gestoert";
-  const stoerung = await posteingangSpeichernScheitert(welt.srv.sql, id);
+  const stoerung = await stoereDatenbank(t, welt.srv.sql, { tabelle: "call", bei: "UPDATE", wenn: `NEW.id = '${id}' AND OLD.inbox_entry_at IS NULL AND NEW.inbox_entry_at IS NOT NULL` });
   welt.anbieter.gespraechIst(id, FERTIG);
   await eingehendAufgelegt(welt, id);
-  await warte(t, welt, { worauf: `Hermes will ${id} in den Posteingang legen`, bis: async () => (await stoerung.versuche()) > 0 });
+  await warte(t, welt, { worauf: `Hermes will ${id} in den Posteingang legen`, bis: async () => (await stoerung.treffer()) > 0 });
   assert.equal((await ergebnisVon(welt, id)).result_pending, true, "Ergebnis und Eintrag gehören zusammen: Fehlt der Eintrag, ist auch das Ergebnis noch nicht fertig, sonst holt niemand Eintrag und Meldung nach");
   await stoerung.beheben();
   await welt.vergehen(ZWEITER_VERSUCH_NACH_MS);

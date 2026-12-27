@@ -1,6 +1,6 @@
 import { AUTH_STATE, hasRunningSubscription } from "../../lib/api.js";
-import { getLang, t } from "../../lib/i18n.js";
-import { findPlan, formatPlanPrice } from "../../lib/plans.js";
+import { t } from "../../lib/i18n.js";
+import { planName } from "../../lib/plans.js";
 import { fill, periodEndDay } from "../../lib/subscribe.js";
 import { section } from "./sitzung.js";
 
@@ -16,12 +16,6 @@ function select({ state, data }) {
   return { due: zustand === "zahlung_offen", planSlug, currentPeriodEnd, cancelled: Boolean(cancelAtPeriodEnd) };
 }
 
-function planLine(slug) {
-  const plan = findPlan(slug);
-  if (!plan) return "";
-  return fill(t("konto.tarifZeile"), { name: plan.name, preis: formatPlanPrice(plan.amountCents, plan.currency, getLang()) });
-}
-
 function subscriptionTexts(subscription) {
   if (!subscription) return { value: "", opener: "", ending: "" };
   const { due, planSlug, currentPeriodEnd, cancelled } = subscription;
@@ -29,7 +23,7 @@ function subscriptionTexts(subscription) {
   const end = day ? fill(t("konto.endetAm"), { tag: day }) : t("konto.gekuendigt");
   const release = t(day ? "konto.nummerFrei" : "konto.nummerFreiOhneTag");
   if (due) return { value: t("konto.zahlungOffen"), opener: "konto.klaeren", ending: cancelled ? `${end}. ${release}` : "" };
-  return { value: cancelled ? end : planLine(planSlug), opener: "konto.verwalten", ending: cancelled ? release : "" };
+  return { value: cancelled ? end : planName(planSlug), opener: "konto.verwalten", ending: cancelled ? release : "" };
 }
 
 function draw(view) {

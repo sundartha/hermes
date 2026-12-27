@@ -1,3 +1,4 @@
+import { renderSVG } from "uqr";
 import {
   ApiError,
   AUTH_STATE,
@@ -27,20 +28,28 @@ const drawer = wireSheet("kb-handy");
 const announcement = byId("kb-eigene-ansage");
 const sentence = byId("kb-eigene-satz");
 const bigNumber = byId("kb-eigene-nummer");
+const qrCode = byId("kb-eigene-qr");
 const connect = byId("kb-eigene-verbinden");
 const call = byId("kb-eigene-anrufen");
 const yes = byId("kb-eigene-ja");
 const no = byId("kb-eigene-nein");
+const again = byId("kb-eigene-nochmal");
 const change = byId("kb-eigene-aendern");
 const remove = byId("kb-eigene-entfernen");
 const hint = byId("kb-eigene-hinweis");
-const controls = [connect, call, yes, no, change, remove];
+const controls = [connect, call, yes, no, again, change, remove];
 
 const canCall = /iPhone|Android.*Mobile/.test(navigator.userAgent);
+
+const QUIET_ZONE = 4;
+
+const callLink = (hermesNummer) => `tel:${hermesNummer}`;
+const qrPicture = (text) => `data:image/svg+xml,${encodeURIComponent(renderSVG(text, { border: QUIET_ZONE }))}`;
 
 const WAITING = {
   sentence: "konto.eigeneAnrufen",
   number: ({ hermesNummer }) => (canCall ? "" : shownNumber(hermesNummer)),
+  scannable: !canCall,
   controls: () => (canCall ? [call] : []),
 };
 const VIEWS = {
@@ -50,8 +59,9 @@ const VIEWS = {
     controls: ({ hermesNummer }) => (hermesNummer ? [connect] : []),
   },
   [HANDY_ANSICHT.WARTET]: WAITING,
-  [HANDY_ANSICHT.UNTERDRUECKT]: WAITING,
+  [HANDY_ANSICHT.UNTERDRUECKT]: { ...WAITING, sentence: "konto.eigeneUnterdrueckt" },
   [HANDY_ANSICHT.GESEHEN]: { sentence: "konto.eigeneFrage", number: ({ seen }) => seen, controls: () => [yes, no] },
+  [HANDY_ANSICHT.ABGELAUFEN]: { sentence: "konto.eigeneZeitUm", number: () => "", controls: () => [again] },
   [HANDY_ANSICHT.VERBUNDEN]: {
     sentence: "konto.eigeneVerbunden",
     number: () => "",
@@ -61,29 +71,48 @@ const VIEWS = {
 
 let phone = null;
 let phoneKey = "";
+let connecting = null;
 let sending = false;
 let note = null;
 
 function select({ state, data }) {
+  trackConnecting(state === AUTH_STATE.AUTHENTICATED ? data : null);
   phone = state === AUTH_STATE.AUTHENTICATED ? phoneFrom(data) : null;
   phoneKey = JSON.stringify(phone);
   if (note?.phoneKey !== phoneKey) note = null;
   return phone && { ...phone, sending, noteKey: note?.key ?? "" };
 }
 
-function phoneFrom({ agent, privateNumber, handyFenster }) {
+function trackConnecting(data) {
+  if (!data) connecting = null;
+  else if (data.handyFenster) connecting = { confirmed: false, ...connecting, storedNumber: data.privateNumber };
+  else if (!sending && !timeIsUp(data)) connecting = null;
+}
+
+const timeIsUp = ({ privateNumber, handyFenster }) =>
+  Boolean(connecting) && !handyFenster && !connecting.confirmed && connecting.storedNumber === privateNumber;
+
+function phoneFrom(data) {
+  const { agent, privateNumber, handyFenster } = data;
   const hermesNummer = agentInfo({ agent }).number;
   return {
-    ansicht: handyAnsicht({ hermesNummer, privateNumber, handyFenster }),
+    ansicht: handyAnsicht({ hermesNummer, privateNumber, handyFenster, abgelaufen: timeIsUp(data) }),
     hermesNummer,
     mask: privateNumber || "",
     seen: handyFenster?.nummer || "",
   };
 }
 
+function showQrCode(text) {
+  qrCode.hidden = !text;
+  if (text) qrCode.src = qrPicture(text);
+  else qrCode.removeAttribute("src");
+}
+
 function forget() {
   for (const node of [shownInCard, sentence, bigNumber, call, hint]) node.textContent = "";
   call.removeAttribute("href");
+  showQrCode("");
   if (sheet.open) drawer.shut();
 }
 
@@ -101,8 +130,9 @@ function draw(view) {
   fuelleText(sentence, shown.sentence, { nummer: view.mask });
   bigNumber.textContent = shown.number(view);
   bigNumber.hidden = !bigNumber.textContent;
+  showQrCode(shown.scannable ? callLink(view.hermesNummer) : "");
   fuelleText(call, "konto.eigeneWaehlen", { nummer: shownNumber(view.hermesNummer) });
-  call.href = `tel:${view.hermesNummer}`;
+  call.href = callLink(view.hermesNummer);
   showControls(shown.controls(view));
   for (const control of controls) control.setAttribute("aria-disabled", String(view.sending));
   hint.textContent = view.noteKey ? t(view.noteKey) : "";
@@ -134,12 +164,19 @@ async function send(request, { doneKey, failedKey = FAILED } = {}) {
 
 async function openWindow() {
   await connectPhone();
+  connecting = null;
   return { handyFenster: { stand: HANDY_ANSICHT.WARTET, nummer: null } };
 }
 
 async function confirmSeen() {
-  const { privateNumber } = await confirmPhone(phone.seen);
-  return { privateNumber, handyFenster: null };
+  connecting.confirmed = true;
+  try {
+    const { privateNumber } = await confirmPhone(phone.seen);
+    return { privateNumber, handyFenster: null };
+  } catch (err) {
+    if (connecting && err instanceof ApiError && err.status === HTTP_CONFLICT) connecting.confirmed = false;
+    throw err;
+  }
 }
 
 async function removeStored() {
@@ -147,7 +184,7 @@ async function removeStored() {
   return { privateNumber: null, handyFenster: null };
 }
 
-for (const button of [connect, no, change]) button.addEventListener("click", () => send(openWindow));
+for (const button of [connect, no, again, change]) button.addEventListener("click", () => send(openWindow));
 yes.addEventListener("click", () => send(confirmSeen));
 remove.addEventListener("click", () => send(removeStored, { doneKey: REMOVED, failedKey: "konto.nichtEntfernt" }));
 opener.addEventListener("click", () => {
@@ -156,6 +193,7 @@ opener.addEventListener("click", () => {
 });
 sheet.addEventListener("close", () => {
   note = null;
+  if (phone?.ansicht === HANDY_ANSICHT.ABGELAUFEN) connecting = null;
   drawAll();
   opener.focus({ preventScroll: true });
 });
