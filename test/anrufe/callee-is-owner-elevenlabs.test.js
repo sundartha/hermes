@@ -10,7 +10,7 @@ import {
 import { SPOKEN_TRANSLITERATION_STEMS } from "../umlaut-stems-helper.js";
 import { begruessungszeile } from "../helpers.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
-import { AGENT_DATEIEN, ladeAgentDatei } from "../helpers/el-vorlage-variablen.mjs";
+import { AGENT_DATEIEN, agentKonfig, ladeAgentDatei, rendern } from "../helpers/el-vorlage-variablen.mjs";
 
 process.env.CONSULT_ENABLED = "true";
 process.env.ASSISTANT_CONTEXT_ENABLED = "true";
@@ -329,15 +329,23 @@ describe("OC-P2-F: jede Agent-Datei traegt die Erlaubnis und den Platzhalter an 
     );
   });
 
-  it(`OC-P2-F3 ${datei}: {{callee_relation}} steht im Prompt`, () => {
-    const { agent } = ladeAgentDatei(datei).conversation_config;
+  }
+
+  it("OC-P2-F3 produktion.json: {{callee_relation}} steht im Prompt", () => {
+    const { agent } = ladeAgentDatei("produktion.json").conversation_config;
 
     assert.ok(
       agent.prompt.prompt.includes("{{callee_relation}}"),
       "der Platzhalter fehlt im Prompt der Vorlage",
     );
   });
-  }
+
+  it("staging.json: Nimmt an der eigenen Nummer des Auftraggebers jemand anderes ab, liest der Agent den vollen Offenlegungssatz", async () => {
+    const variablen = variablenVon(await koerperFuer({ call: ownerZiel("de") }));
+    const gelesen = rendern(agentKonfig("staging.json").agent.prompt.prompt, variablen);
+
+    assert.ok(gelesen.includes(OFFENLEGUNGSSATZ.de), `"${OFFENLEGUNGSSATZ.de}" erreicht den Agenten nicht. Er liest: ${gelesen}`);
+  });
 });
 
 describe("OC-P2-G: die neuen gesprochenen Strings tragen keine Transliteration", () => {

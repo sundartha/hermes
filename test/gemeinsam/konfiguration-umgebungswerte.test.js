@@ -1414,6 +1414,70 @@ for (const zusatzfelder of ["{geheim", '["geheim"]', '"geheim"', "4711", "null"]
   });
 }
 
+function lesePreise(wert) {
+  const fehler = [];
+  const preise = umgebungMit(fehler, {}).modellPreiseEnv("LLM_PRICES", wert);
+  return { fehler, preise };
+}
+
+for (const eintrag of [
+  "modell-a",
+  "modell-a=",
+  "modell-a=0.10",
+  "modell-a=0.10/",
+  "modell-a=/0.30",
+  "modell-a=-0.10/0.30",
+  "modell-a=0.10/-0.30",
+  "modell-a=billig/0.30",
+  "modell-a=0.10/0.30/0.50",
+  "=0.10/0.30",
+  "modell-a=0.10/0.30;modell-b=0.05/0.20",
+  "modell-a=0.10/0.30 modell-b=0.05/0.20",
+  "modell-a=0.10/0.30\nmodell-b=0.05/0.20",
+]) {
+  test(`Der Eintrag ${JSON.stringify(eintrag)} in LLM_PRICES ist ein Startfehler, der ihn nennt, und ergibt keinen Preis`, () => {
+    const { fehler, preise } = lesePreise(eintrag);
+    assert.equal(fehler.length, 1, `Startfehler: ${JSON.stringify(fehler)}`);
+    assert.ok(fehler[0].includes("LLM_PRICES"), `Startfehler: ${fehler[0]}`);
+    assert.ok(fehler[0].includes(eintrag), `Startfehler: ${fehler[0]}`);
+    assert.deepEqual(Object.keys(preise), []);
+  });
+}
+
+for (const wert of ["modell-a=0.10/0.30,modell-a=0.20/0.40", "modell-a=0.10/0.30,modell-a=0.10/0.30"]) {
+  test(`Steht ein Modell zweimal in LLM_PRICES (${wert}), ist das ein Startfehler, der das Modell nennt`, () => {
+    const { fehler } = lesePreise(wert);
+    assert.equal(fehler.length, 1, `Startfehler: ${JSON.stringify(fehler)}`);
+    assert.match(fehler[0], /LLM_PRICES.*modell-a/);
+  });
+}
+
+test("Ein Preis mit Dezimalkomma in LLM_PRICES ist ein Startfehler", () => {
+  const { fehler } = lesePreise("modell-a=0,10/0,30");
+  assert.notDeepEqual(fehler, []);
+});
+
+for (const [fall, wert, erwartet] of [
+  ["Preis 0", "modell-a=0/0", { "modell-a": { eingabe: 0, ausgabe: 0 } }],
+  [
+    "zwei Modelle mit Leerzeichen um Namen und Zahlen",
+    " modell-a = 0.10 / 0.30 , modell-b=0.05/0.20 ",
+    { "modell-a": { eingabe: 0.1, ausgabe: 0.3 }, "modell-b": { eingabe: 0.05, ausgabe: 0.2 } },
+  ],
+  ["ein Modellname mit Schrägstrich", "mistralai/mistral-small=0.10/0.30", { "mistralai/mistral-small": { eingabe: 0.1, ausgabe: 0.3 } }],
+  ["eine leere Einstellung", "", {}],
+  ["eine fehlende Einstellung", undefined, {}],
+]) {
+  test(`LLM_PRICES: ${fall} ist gültig und ergibt genau die genannten Preise`, () => {
+    const { fehler, preise } = lesePreise(wert);
+    assert.deepEqual(fehler, []);
+    const gelesen = Object.fromEntries(
+      Object.entries(preise).map(([modell, preis]) => [modell, { eingabe: preis.inPerMTok, ausgabe: preis.outPerMTok }]),
+    );
+    assert.deepEqual(gelesen, erwartet);
+  });
+}
+
 for (const [fall, schluessel] of [
   ["einem Leerzeichen in der Mitte", `${LLM_SCHLUESSEL_BEISPIEL} x`],
   ["einem Leerzeichen am Ende", `${LLM_SCHLUESSEL_BEISPIEL} `],

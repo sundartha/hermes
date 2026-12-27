@@ -131,6 +131,7 @@ export const BASE_ENV = {
   LLM_BASE_URL: "",
   LLM_API_KEY: "",
   LLM_EXTRA_BODY: "",
+  LLM_PRICES: "",
   CLAUDE_MODEL: "claude-haiku-4-5",
   MINUTEN_STARTER: "30",
   MINUTEN_PRO: "120",

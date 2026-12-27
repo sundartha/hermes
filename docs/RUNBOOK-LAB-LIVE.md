@@ -162,8 +162,11 @@ Merge-Commit; `git revert` des Commits als neuer PR nimmt ihn zurueck.
   `elevenlabs/agents.json`. Ablauf: erst `staging.json` aendern und mergen, auf
   Staging testen, dann dieselbe Aenderung in `produktion.json` uebernehmen und
   die Produktion ausrollen (das Ausrollen uebertraegt den Agenten,
-  siehe "Uebertragung"). Ein Merge nur an `staging.json` baut Staging nicht
-  sofort (`STAGING_SOFORT_PFADE` in `tools/deploy-weg/einstellungen.mjs`); zum
+  siehe "Uebertragung"). Die `tool_ids` nicht mit uebernehmen: Jede Umgebung hat
+  eigene Werkzeuge. Was sich an den Staging-Werkzeugen geaendert hat, von Hand an
+  den Produktions-Werkzeugen bei ElevenLabs und in
+  `elevenlabs/tool_configs/produktion/` nachziehen. Ein Merge nur an
+  `staging.json` baut Staging nicht sofort (`STAGING_SOFORT_PFADE` in `tools/deploy-weg/einstellungen.mjs`); zum
   Testen den Staging-Bau von Hand ausloesen.
 - Uebertragung: Die Produktion (`Hermes`) hat in `render.yaml` den
   `preDeployCommand` `npm run elevenlabs:push` (ohne Schalter), jedes Ausrollen
@@ -180,8 +183,8 @@ Merge-Commit; `git revert` des Commits als neuer PR nimmt ihn zurueck.
   `preDeployCommand` lesen. Wertabweichungen faengt nur die Staging-Probe, und
   nur fuer die Felder aus `PROBE_AGENT_FELDER` (`src/begriffe/anrufe.ts`).
   Den `preDeployCommand` aendern nur Antonio oder Jonas (Staging zuerst).
-  `tool_configs/` wird beim Deploy nicht
-  uebertragen. Das Workspace-Geheimnis `hermes_init_webhook_token` muss vorher
+  `elevenlabs/tool_configs/<umgebung>/` beschreibt die Werkzeuge nur und wird
+  nicht uebertragen. Das Workspace-Geheimnis `hermes_init_webhook_token` muss vorher
   bei ElevenLabs angelegt sein, je ein Wert fuer `production` und `staging`.
 - Dienste, die auf Free laufen: 750 Free-Stunden je Workspace und Monat;
   danach setzt Render alle Free-Dienste bis Monatsende aus. Ist ein

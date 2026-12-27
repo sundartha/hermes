@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { zustandInPgBoss } from "../gemeinsam/auftrag-ausgang.js";
 import { neueUhr, pgBossUmgebung } from "../gemeinsam/pgboss-umgebung.js";
 import { fakeBilling, fakeProvisioner } from "../helpers.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -92,6 +93,6 @@ test("Abruf-Stopp: ein nach dem Stopp faelliger Auftrag wird nicht gekauft, sond
   assert.equal(bestellt.length, EIN_KAUF, "orderNumber nur fuer Nummer A");
   assert.deepEqual((await nummernIn(db)).map((zeile) => zeile.status), [NUMBER.ACTIVE, NUMBER.PROVISIONING]);
   assert.deepEqual((await auftraegeIn(db)).map((zeile) => zeile.status), [JOB.DONE, JOB.QUEUED]);
-  assert.equal(await umgebung.queue.jobStatus(idB), JOB.QUEUED);
+  assert.equal(await zustandInPgBoss(umgebung.db, idB), JOB.QUEUED);
   assert.deepEqual(ausstiege, [EXIT_OK]);
 });
