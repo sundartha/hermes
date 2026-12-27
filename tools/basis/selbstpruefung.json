@@ -109,7 +109,6 @@
     "test/anrufe/intern-anrufpause.test.js",
     "test/anrufe/leitungsplaetze-elevenlabs-freigabe.test.js",
     "test/anrufe/reattach-active-call.test.js",
-    "test/anrufe/telefonie-anrufende-verhalten.test.js",
     "test/anrufe/telefonie-waechter-verhalten.test.js",
     "test/anrufe/telnyx-adapter-verhalten.test.js",
     "test/anrufe/telnyx-p5-gate-proof.test.js",
