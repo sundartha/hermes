@@ -163,6 +163,11 @@ function assertHinweisAufFehlendenTarif(result) {
     /\bbefore\s+(?:you\s+)?(?:pay|buy|purchas)/i,
     `nach dem Link steht, dass sie sich vor dem Bezahlen anmelden, sonst lehnt die Kasse ihre E-Mail ab: ${text}`,
   );
+  assert.match(
+    nachDemLink,
+    /\b(?:without|no need to|not|don['’]t)\b[^.]*\b(?:reconnect|connect(?:ing)? again\b)/i,
+    `nach dem Link steht, dass sie ihren Assistenten danach nicht neu verbinden müssen: ${text}`,
+  );
 }
 
 test("T05-1 (unbekannter sub, localhost): initialize/tools/list unveraendert, place_call -> Challenge und Hinweis auf den fehlenden Tarif mit Preisuebersicht, Spion 0, kein Anruf im Store", { timeout: ZEITGRENZE_MS }, async (t) => {
