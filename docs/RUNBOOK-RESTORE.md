@@ -104,6 +104,11 @@ Wertvollste Daten: **`audit_log`** (immutable, append-only) und **`usage_event`*
      CREATE ROLE hermes_system_leser NOLOGIN;
      GRANT hermes_system_leser TO "<app_user>" WITH INHERIT FALSE, SET TRUE;
      ```
+   - Hat die Quelle die Rolle `kennzahlen_leser`, sie ebenfalls **vor** `pg_restore` anlegen, weil das
+     Abbild auch ihr Rechte gibt. Das Passwort steht in `KENNZAHLEN_DATABASE_URL` (Secret, Abschnitt 0):
+     ```sql
+     CREATE ROLE kennzahlen_leser LOGIN CONNECTION LIMIT 2 PASSWORD '<passwort>';
+     ```
    - `pg_restore` **ohne** `--no-privileges` aufrufen, sonst fehlt der Rolle das Leserecht.
    - **Danach pruefen**, in der wiederhergestellten Datenbank:
      ```sql
@@ -113,8 +118,8 @@ Wertvollste Daten: **`audit_log`** (immutable, append-only) und **`usage_event`*
        FROM pg_policies p WHERE p.policyname = 'system_leser' ORDER BY 1;
      -- erwartet: jede Tabelle aus den Migrationen mit der Regel system_leser, ueberall t
      ```
-     `erbt = t` ist gefaehrlich: Hermes saehe dann ohne Wechsel alle Kunden. Nicht umhaengen, erst die
-     Mitgliedschaft mit `INHERIT FALSE` neu vergeben.
+     `erbt = t` ist gefaehrlich: Hermes saehe dann ohne Wechsel alle Kunden und startet nicht
+     (`[F5]`). Nicht umhaengen, erst die Mitgliedschaft mit `INHERIT FALSE` neu vergeben.
 6. Weiter mit **Abschnitt 6 (Umhaengen)** — aber erst nach **Abschnitt 7 (Verifikation)**.
 
 ---

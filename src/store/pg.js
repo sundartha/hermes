@@ -108,6 +108,7 @@ async function mitStartFrist(client, arbeit) {
 }
 
 export { macheRueckfrageSql };
+export { liesUeberAlleKunden } from "../db/ueber-alle-kunden.ts";
 
 const NUMMER_FREIGEBEN_SQL = `UPDATE number SET status = '${NUMBER_STATUS.RELEASED}', e164 = NULL, provider_agent_phone_number_id = NULL,
   el_inbound_trunk_belegt_at = NULL, el_inbound_trunk_zugang_fp = NULL

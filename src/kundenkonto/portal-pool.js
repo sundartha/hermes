@@ -1,4 +1,5 @@
 import pg from "pg";
+import { SYSTEM_LESER } from "../begriffe/eingang.ts";
 import { config } from "../config.ts";
 import { poolFehlerZeile, portalPoolOptionen, ueberwacheClients } from "../utils/eingang.ts";
 
@@ -8,10 +9,12 @@ export async function assertNoBypassRls(client) {
   const { rows } = await client.query(
     `SELECT current_user                   AS rolname,
             current_setting('is_superuser') AS is_su,
-            r.rolbypassrls                  AS rolbypassrls
+            r.rolbypassrls                  AS rolbypassrls,
+            EXISTS (SELECT 1 FROM pg_roles s
+                    WHERE s.rolname = $1 AND pg_has_role(current_user, s.oid, 'USAGE')) AS erbt_system_leser
      FROM   pg_roles r
      WHERE  r.rolname = current_user`,
-    [],
+    [SYSTEM_LESER],
   );
   const row = rows[0];
   if (!row) {
@@ -32,6 +35,12 @@ export async function assertNoBypassRls(client) {
       `[F5] Portal-Pool hat BYPASSRLS (current_user=${row.rolname}). ` +
         "BYPASSRLS umgeht FORCE-RLS vollstaendig. Entferne BYPASSRLS von der Rolle " +
         "oder nutze eine dedizierte NOBYPASSRLS-Rolle fuer DATABASE_URL.",
+    );
+  }
+  if (row.erbt_system_leser === true) {
+    throw new Error(
+      `[F5] Portal-Pool erbt die Rolle ${SYSTEM_LESER} (current_user=${row.rolname}) und saehe ` +
+        "ohne Wechsel alle Kunden. Vergib die Mitgliedschaft neu WITH INHERIT FALSE, SET TRUE.",
     );
   }
 }

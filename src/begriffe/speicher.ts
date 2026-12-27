@@ -76,3 +76,5 @@ export type AnspruchErgebnis<A = Anruf, V = object> =
   | { vorab: V }
   | { abgelehnt: string }
   | { call: A; wartet: boolean };
+
+export const SYSTEM_LESER = "hermes_system_leser";
