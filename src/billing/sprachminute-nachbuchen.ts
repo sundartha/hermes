@@ -1,5 +1,4 @@
-import { fehlerText } from "../utils/fehler-text.ts";
-import { MS_PER_HOUR } from "../utils/timer.ts";
+import { fehlerText, MS_PER_HOUR } from "../utils/eingang.ts";
 import type { Nachbuchung } from "./metering.ts";
 
 const FENSTER_STUNDEN = 72;

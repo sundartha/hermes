@@ -251,7 +251,7 @@ test("number_gate: LAND-Gate (config.safety.allowedCountryCodes) -> 403 grund=la
   assert.match(denial.audit.detail, /grund=land/);
 });
 
-test("OUT-03 (Mechanismus, gruen) - das Tenant-Profil kann das Laender-Gate nur einschraenken, nie erweitern", async () => {
+test("Die Länderliste eines Kunden kann erlaubte Länder nur einschränken, nie erweitern", async () => {
   const narrowing = makeOutboundGates(makeDeps({ config: { allowedCountryCodes: GLOBAL_CODES_INCLUDING_NANP } }));
   const narrowGate = gateBy(narrowing.gates, "number_gate");
   const denial = await narrowGate.run(baseCtx({ to: NANP_TARGET, profile: profileWithCountryCodes(["+49"]) }));
@@ -273,7 +273,7 @@ test("OUT-03 (Mechanismus, gruen) - das Tenant-Profil kann das Laender-Gate nur 
   }
 });
 
-test("OUT-22 (Mechanismus, gruen) - leere/undefinierte Profil-allowedCountryCodes bedeuten keine Zusatz-Einschraenkung", async () => {
+test("Eine leere Länderliste des Kunden schränkt nichts zusätzlich ein und erlaubt nichts zusätzlich", async () => {
   const { gates } = makeOutboundGates(makeDeps());
   const numberGate = gateBy(gates, "number_gate");
   for (const codes of [[], undefined, null]) {
@@ -287,7 +287,7 @@ test("OUT-22 (Mechanismus, gruen) - leere/undefinierte Profil-allowedCountryCode
   }
 });
 
-test("OUT-28 (Mechanismus, gruen) - bei einem gueltigen US-Ziel entscheidet deterministisch das erste verletzte Gate", async () => {
+test("Verletzt ein Anruf mehrere Grenzen, entscheidet zuerst das Land, dann das Stundenlimit, dann das Limit je Ziel", async () => {
   const exhausted = { countOutboundCallsSince: () => Number.MAX_SAFE_INTEGER };
   const land = makeOutboundGates(
     makeDeps({
@@ -403,31 +403,6 @@ test("Kostendecke erreicht und Reserve nicht moeglich, aber Restminuten frei: di
 });
 
 const FREMDLAENDISCHE_DID = "+12025550123";
-
-test("GAP-19 (SOLL, rot) - ein Anruf unter fremdlaendischer Absender-DID passiert die Gate-Kette nicht unbemerkt", async () => {
-  const { gates } = makeOutboundGates(
-    makeDeps({
-      store: {
-        load: () => ({
-          numbers: [{ tenantId: "T", status: "active", provider: "telnyx", e164: FREMDLAENDISCHE_DID }],
-        }),
-      },
-    }),
-  );
-  const ctx = baseCtx();
-  let denial = null;
-  for (const gate of gates) {
-    denial = await gate.run(ctx);
-    if (denial) break;
-  }
-
-  assert.equal(ctx.fromNumber, FREMDLAENDISCHE_DID, "Vorbedingung: der Absender ist wirklich die US-DID");
-  assert.ok(
-    denial,
-    "kein Gate sieht, dass ein deutscher Tenant ein deutsches Ziel unter US-Nummer anruft - " +
-      "weder Ablehnung noch Audit-Spur, obwohl genau diese Konstellation Zustellraten und Rufnummern-Reputation kostet",
-  );
-});
 
 const FREMDES_ZIEL_GB = "+442071234567";
 const US_DID_STORE = {

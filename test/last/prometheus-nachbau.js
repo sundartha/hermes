@@ -8,7 +8,7 @@ const SCHRITT_S = 60;
 const JETZT_S = 1_800_000_000;
 const RANDLUFT = 1.1;
 const SEKUNDEN_JE = Object.freeze({ s: 1, m: 60, h: 3600, d: 86_400 });
-const TEIL = /\s*(?:(?<dauer>\d+[smhd])|(?<zahl>\d+(?:\.\d+)?)|(?<wort>[a-zA-Z_]\w*)|(?<text>"(?:[^"\\]|\\.)*")|(?<zeichen>=~|!~|!=|[-+*/(){}[\],=:]))\s*/y;
+const TEIL = /\s*(?:(?<dauer>\d+[smhd])|(?<zahl>\d+(?:\.\d+)?)|(?<wort>[a-zA-Z_]\w*)|(?<text>"(?:[^"\\]|\\.)*")|(?<zeichen>=~|!~|!=|==|<=|>=|[-+*/(){}[\],=:<>]))\s*/y;
 const PRUEFE = {
   "=": (wert, soll) => wert === soll,
   "!=": (wert, soll) => wert !== soll,
@@ -16,6 +16,7 @@ const PRUEFE = {
   "!~": (wert, soll) => !new RegExp(`^(?:${soll})$`).test(wert),
 };
 const RECHNE = { "+": (a, b) => a + b, "-": (a, b) => a - b, "*": (a, b) => a * b, "/": (a, b) => a / b };
+const VERGLEICHE = { "==": (a, b) => a === b, "!=": (a, b) => a !== b, "<=": (a, b) => a <= b, ">=": (a, b) => a >= b, "<": (a, b) => a < b, ">": (a, b) => a > b };
 const FASSE_ZUSAMMEN = {
   sum: (werte) => werte.reduce((summe, wert) => summe + wert, 0),
   max: (werte) => Math.max(...werte),
@@ -41,6 +42,8 @@ const UEBER_ZEIT = {
   min_over_time: ausWerten((werte) => Math.min(...werte)),
   last_over_time: ausWerten((werte) => werte.at(-1)),
   count_over_time: ausWerten((werte) => werte.length),
+  sum_over_time: ausWerten(FASSE_ZUSAMMEN.sum),
+  resets: ausWerten((werte) => werte.filter((wert, stelle) => wert < werte[stelle - 1]).length),
   increase: hochgerechneteZunahme,
 };
 
@@ -57,7 +60,12 @@ function zerlege(frage) {
   return teile;
 }
 
-const schluessel = (labels) => JSON.stringify(Object.entries(labels).toSorted(([a], [b]) => a.localeCompare(b)));
+const bekannteSchluessel = new WeakMap();
+function schluessel(labels) {
+  const bekannt = bekannteSchluessel.get(labels) ?? JSON.stringify(Object.entries(labels).toSorted(([a], [b]) => a.localeCompare(b)));
+  bekannteSchluessel.set(labels, bekannt);
+  return bekannt;
+}
 const istZahl = (wert) => typeof wert === "number";
 const sekunden = (dauer) => Number(dauer.slice(0, -1)) * SEKUNDEN_JE[dauer.at(-1)];
 
@@ -68,6 +76,14 @@ function verrechne(zeichen, links, rechts) {
   if (istZahl(links)) return rechts.map(({ labels, wert }) => ({ labels, wert: rechne(links, wert) }));
   const partner = new Map(rechts.map(({ labels, wert }) => [schluessel(labels), wert]));
   return links.filter(({ labels }) => partner.has(schluessel(labels))).map(({ labels, wert }) => ({ labels, wert: rechne(wert, partner.get(schluessel(labels))) }));
+}
+
+function filtere(zeichen, links, rechts) {
+  const gilt = VERGLEICHE[zeichen];
+  if (istZahl(links)) throw new Error(`links von ${zeichen} braucht der Nachbau eine Reihe`);
+  if (istZahl(rechts)) return links.filter(({ wert }) => gilt(wert, rechts));
+  const partner = new Map(rechts.map(({ labels, wert }) => [schluessel(labels), wert]));
+  return links.filter(({ labels, wert }) => partner.has(schluessel(labels)) && gilt(wert, partner.get(schluessel(labels))));
 }
 
 function oder(links, rechts) {
@@ -86,12 +102,44 @@ function gruppiere(art, reihen, nach) {
   return [...gruppen.values()].map(({ labels, werte }) => ({ labels, wert: FASSE_ZUSAMMEN[art](werte) }));
 }
 
+function ersteStelleNach(punkte, vorS) {
+  let [von, bis] = [0, punkte.length];
+  while (von < bis) {
+    const mitte = Math.floor((von + bis) / 2);
+    if (punkte[mitte].vorS >= vorS) von = mitte + 1;
+    else bis = mitte;
+  }
+  return von;
+}
+
+function jeZeitpunktEinmal(lies) {
+  const bekannt = new Map();
+  return (vorS) => {
+    if (!bekannt.has(vorS)) bekannt.set(vorS, lies(vorS));
+    return bekannt.get(vorS);
+  };
+}
+
 function auswahl(alleReihen, name, matcher) {
   const passend = alleReihen.filter((reihe) => reihe.name === name && matcher.every(([label, art, soll]) => PRUEFE[art](reihe.labels[label] ?? "", soll)));
-  const punkte = (reihe, vonS, dauerS) => reihe.punkte.filter(({ vorS }) => vorS >= vonS && vorS < vonS + dauerS);
+  const spannen = passend.filter(({ punkte: eigene }) => eigene.length > 0).map(({ labels, punkte: eigene }) => ({ labels, eigene, aeltesterS: eigene[0].vorS, juengsterS: eigene.at(-1).vorS }));
+  const punkte = (reihe, vonS, dauerS) => reihe.punkte.slice(ersteStelleNach(reihe.punkte, vonS + dauerS), ersteStelleNach(reihe.punkte, vonS));
   return {
-    um: (vorS) => passend.map((reihe) => ({ labels: reihe.labels, wert: punkte(reihe, vorS, RUECKSCHAU_S).at(-1)?.wert })).filter(({ wert }) => wert !== undefined),
+    um: jeZeitpunktEinmal((vorS) => {
+      const lebend = spannen.filter(({ aeltesterS, juengsterS }) => aeltesterS >= vorS && juengsterS < vorS + RUECKSCHAU_S);
+      const juengste = lebend.map(({ labels, eigene }) => ({ labels, punkt: eigene[ersteStelleNach(eigene, vorS) - 1] }));
+      return juengste.filter(({ punkt }) => punkt.vorS < vorS + RUECKSCHAU_S).map(({ labels, punkt }) => ({ labels, wert: punkt.wert }));
+    }),
     bereich: (vorS, dauerS) => passend.map((reihe) => ({ labels: reihe.labels, punkte: punkte(reihe, vorS, dauerS) })).filter((reihe) => reihe.punkte.length > 0),
+  };
+}
+
+function jeAuswahlEinmal(alleReihen) {
+  const bekannt = new Map();
+  return (name, matcher) => {
+    const kennung = JSON.stringify([name, matcher]);
+    if (!bekannt.has(kennung)) bekannt.set(kennung, auswahl(alleReihen, name, matcher));
+    return bekannt.get(kennung);
   };
 }
 
@@ -111,6 +159,7 @@ function unterabfrage(ausdruck, dauerS, schrittS) {
 
 function lese(frage, alleReihen) {
   const teile = zerlege(frage);
+  const waehle = jeAuswahlEinmal(alleReihen);
   let stelle = 0;
   const kommt = (wert) => teile[stelle]?.wert === wert;
   const nimm = (erwartet) => {
@@ -179,9 +228,9 @@ function lese(frage, alleReihen) {
   function benannt(name) {
     if (FASSE_ZUSAMMEN[name] !== undefined) return zusammenfassung(name);
     if (kommt("(")) return funktion(name);
-    if (!kommt("{")) return auswahl(alleReihen, name, []);
+    if (!kommt("{")) return waehle(name, []);
     nimm("{");
-    return auswahl(alleReihen, name, liste("}", () => [nimm(), nimm(), JSON.parse(nimm())]));
+    return waehle(name, liste("}", () => [nimm(), nimm(), JSON.parse(nimm())]));
   }
 
   function einzeln() {
@@ -206,8 +255,9 @@ function lese(frage, alleReihen) {
 
   const punktrechnung = () => kette(["*", "/"], einzeln, verrechne);
   const strichrechnung = () => kette(["+", "-"], punktrechnung, verrechne);
+  const vergleich = () => kette(Object.keys(VERGLEICHE), strichrechnung, filtere);
   function veroderung() {
-    return kette(["or"], strichrechnung, (_art, links, rechts) => oder(links, rechts));
+    return kette(["or"], vergleich, (_art, links, rechts) => oder(links, rechts));
   }
 
   const ausdruck = veroderung();
@@ -215,27 +265,30 @@ function lese(frage, alleReihen) {
   return ausdruck;
 }
 
-export function reihe(name, labels, wertVor) {
+export function reiheSeit(seitS, { name, labels, wertVor }) {
   const punkte = [];
-  for (let vorS = GEDAECHTNIS_S + JUENGSTER_PUNKT_S; vorS >= 0; vorS -= SENDETAKT_S) {
+  for (let vorS = Math.floor(seitS / SENDETAKT_S) * SENDETAKT_S + JUENGSTER_PUNKT_S; vorS >= 0; vorS -= SENDETAKT_S) {
     const wert = wertVor(vorS);
     if (wert !== undefined) punkte.push({ vorS, wert });
   }
   return { name, labels, punkte };
 }
 
-function werteAus({ um, fenster }, jetztS) {
+export const reihe = (name, labels, wertVor) => reiheSeit(GEDAECHTNIS_S, { name, labels, wertVor });
+
+function werteAus({ um, fenster }, { jetztS, zeitpunktS }) {
+  const vorher = jetztS - zeitpunktS;
   if (um === undefined) {
-    const result = fenster(0).map(({ labels, punkte }) => ({ metric: labels, values: punkte.map(({ vorS, wert }) => [jetztS - vorS, String(wert)]) }));
+    const result = fenster(vorher).map(({ labels, punkte }) => ({ metric: labels, values: punkte.map(({ vorS, wert }) => [jetztS - vorS, String(wert)]) }));
     return { resultType: "matrix", result };
   }
-  return { resultType: "vector", result: um(0).map(({ labels, wert }) => ({ metric: labels, value: [jetztS, String(wert)] })) };
+  return { resultType: "vector", result: um(vorher).map(({ labels, wert }) => ({ metric: labels, value: [zeitpunktS, String(wert)] })) };
 }
 
 export function prometheus(alleReihen) {
-  return (frage, { jetztS = JETZT_S } = {}) => {
+  return (frage, { jetztS = JETZT_S, zeitpunktS = jetztS } = {}) => {
     try {
-      return Response.json({ status: "success", data: werteAus(lese(frage, alleReihen), jetztS) }, { status: HTTP_OK });
+      return Response.json({ status: "success", data: werteAus(lese(frage, alleReihen), { jetztS, zeitpunktS }) }, { status: HTTP_OK });
     } catch (fehler) {
       return Response.json({ status: "error", errorType: "bad_data", error: fehler.message }, { status: HTTP_UNGUELTIG });
     }

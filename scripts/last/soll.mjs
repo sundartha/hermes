@@ -24,8 +24,9 @@ const SOLL_OHNE_GRENZEN = Object.freeze({
 const NUR_AM_DIENST = Object.freeze({
   SHUTDOWN_DRAIN_TIMEOUT_MS: 25_000,
   LLM_PROVIDER: "anthropic",
-  CLAUDE_MODEL: "claude-haiku-4-5",
+  LLM_MODEL: "claude-haiku-4-5",
   PRECALL_BRIEFING_MODEL: "claude-sonnet-5",
+  RETENTION_DAYS: 0,
 });
 const ZIEL_GRENZE_LASTMODUS = 3;
 const NORMAL_INSTANZEN = 1;

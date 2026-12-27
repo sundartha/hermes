@@ -72,7 +72,7 @@ forwarding of the old name).
 
 | old name | new name | why |
 |---|---|---|
-| get_transcript | get_call_result | The tool never returned a transcript - it returns a result summary and whether the objective was achieved. The old name promised content the tool never delivered. |
+| get_transcript | get_call_result | The tool never returned a transcript - it returns a result summary, who was reached and the next steps. The old name promised content the tool never delivered. |
 | get_my_number | get_agent_number | "my" suggested the caller's own number; the tool returns the phone agent's number instead. |
 
 ### Removed tools
@@ -158,6 +158,9 @@ to an external party on at least one path is `true`, even if some invocations se
     timestamp, which each call overwrites with the current time (`src/store/state-ops.js#noteConsultPoll`);
     it is stored on the call record (`src/store/anrufe.js#noteConsultPoll`). A repeated identical call therefore refreshes that one
     timestamp and adds nothing else.
+  - `language` (optional) - the language the user writes in. Once the call has ended, the result
+    texts come in that language, without it in English
+    (`src/mcp/rueckfrage.ts#registerAwaitCallEvent`).
 - **answer_consult** (registered `src/mcp/mcp-tools.js#uiTool("answer_consult")`, REST
   `POST /api/calls/:id/consult/answer`, `src/anrufe/routen/api-calls.ts#router.post("/api/calls/:id/consult/answer")`).
   - `readOnlyHint: false` - with `status="final"` it adds the answers to the running call's
@@ -221,8 +224,9 @@ to an external party on at least one path is `true`, even if some invocations se
   - `idempotentHint` not set - read-only tool.
 - **check_inbox** (registered `src/mcp/mcp-tools.js#uiTool("check_inbox")`, REST `POST /api/inbox/poll`,
   `src/routes/api-inbox.ts#router.post("/api/inbox/poll")`).
-  - `readOnlyHint: false` - in its default mode it marks every entry it returns as seen
-    (`inboxSeenAt`, `src/store/state-ops.js#takeInboxEntries`); its description calls it "CONSUMING". With
+  - `readOnlyHint: false` - in its default mode it marks every entry it returns as seen,
+    except calls whose result is still being evaluated (`result_pending: true`)
+    (`inboxSeenAt`, `src/store/posteingang-anrufe-sql.ts#abrufen`); its description calls it "CONSUMING". With
     `include_seen: true` it re-reads seen entries and marks nothing.
   - `destructiveHint: false` - marking an entry seen deletes nothing: the call stays in the
     call history (list_calls) and the entry can be read again with `include_seen: true`. The
@@ -231,7 +235,7 @@ to an external party on at least one path is `true`, even if some invocations se
     announces ("will NOT appear again").
   - `openWorldHint: false` (O3) - own store only.
   - `idempotentHint: false` - one call returns at most 20 unseen entries
-    (`src/routes/api-inbox.ts#INBOX_MAX_ENTRIES`) and marks those as seen. An identical
+    (`src/routes/api-inbox.ts#INBOX_MAX_ENTRIES`) and marks those as seen that are no longer being evaluated. An identical
     second call therefore returns and marks the next entries (those reported as `remaining`)
     or calls that ended in between - each repeat can change state further.
 - **list_action_items** (registered `src/mcp/mcp-tools.js#uiTool("list_action_items")`, REST `GET /api/state`).
@@ -330,7 +334,8 @@ characters still sees the essentials: `place_call` is called only when the user 
 and starts it at once, with no confirmation step, the same four purpose exclusions as the full rule above (not the shorter three-item
 wording used in the `place_call` description), condensed into one sentence, and not to retry a call whose
 failure reason starts with `not-placed`; in consult mode the core also states the follow-up loop
-(`await_call_event` until `event="done"`) and the immediate acknowledgement (`answer_consult`
+(`await_call_event` until `event="done"`, which comes only once the result is stored or no
+evaluation is possible; until then it returns `event="evaluating"`) and the immediate acknowledgement (`answer_consult`
 with `status="working"`). The full sentences quoted above follow, unchanged, right after this
 core.
 

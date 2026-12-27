@@ -24,7 +24,6 @@ const laufendesHermes = await starteHermesMitPglite({
   zusatzRollen: [ROLLE],
   appRolleDatenbankAnlegen: true,
   appRolleVerwaltetZusatzRollen: true,
-  appRolleErstelltRollen: true,
   clientBruecke: true,
   unterKennzahlenLeser: true,
   kennzahlenAdresse: "postgres://kennzahlen-leser-attrappe.invalid/hermes",
@@ -49,7 +48,7 @@ afterEach(() => {
 
 async function speicher() {
   laufClients.at(-1)?.emit("error", new Error("neu beginnen"));
-  return import("../../src/store.js");
+  return import("../../src/store/eingang.js");
 }
 
 async function gesund() {

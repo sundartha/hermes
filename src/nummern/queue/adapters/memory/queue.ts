@@ -1,8 +1,14 @@
-import { PROVISIONING_JOB_STATUS } from "../../../../begriffe/nummern.ts";
+import { PROVISIONING_JOB_STATUS } from "../../../../begriffe/eingang.ts";
 import { requireIdempotencyKey } from "../../idempotency-key.ts";
 import { herzschlagUeberfaellig } from "../../zeitplan-frist.ts";
-import { normalisiereLauf, type Lauf, type LaufMitMeldung } from "../../../../utils/zeitplan-im-prozess.ts";
-import { jetztMs, stelleTakt } from "../../../../utils/zeitquelle.ts";
+import {
+  normalisiereLauf,
+  type Lauf,
+  type LaufMitMeldung,
+  imHintergrund,
+  jetztMs,
+  stelleLauftakt,
+} from "../../../../utils/eingang.ts";
 
 interface Job {
   id: string;
@@ -21,7 +27,6 @@ interface Auftrag {
 interface MemoryQueue {
   enqueue: (auftrag: Auftrag) => string;
   drain: (handler: (job: Job) => unknown, art?: string, optionen?: DrainOptionen) => Promise<number>;
-  jobStatus: (id: string) => Job["status"] | null;
   plane: (name: string, intervallMs: number, lauf: Lauf | LaufMitMeldung) => Promise<void>;
   ueberfaellige: () => Promise<string[]>;
 }
@@ -93,23 +98,20 @@ export function makeMemoryQueue(): MemoryQueue {
     return processed;
   }
 
-  const jobStatus = (id: string) => jobs.find((j) => j.id === id)?.status ?? null;
   const geplant = new Map<string, Zeitplan>();
 
   function plane(name: string, intervallMs: number, laufOderMeldung: Lauf | LaufMitMeldung): Promise<void> {
     const { lauf, beiFehler } = normalisiereLauf(laufOderMeldung);
     const eintrag: Zeitplan = { intervallMs, seitMs: jetztMs(), zuletztMs: null };
     geplant.set(name, eintrag);
-    stelleTakt(() => {
-      Promise.resolve(lauf()).then(
-        () => {
-          eintrag.zuletztMs = jetztMs();
-        },
-        (fehler: unknown) => {
-          beiFehler(fehler);
-        },
-      );
-    }, intervallMs).unref();
+    const starte = () => {
+      const begonnen = lauf();
+      imHintergrund(async () => {
+        await begonnen;
+        eintrag.zuletztMs = jetztMs();
+      }, beiFehler);
+    };
+    stelleLauftakt(name, starte, intervallMs).unref();
     return Promise.resolve();
   }
 
@@ -120,5 +122,5 @@ export function makeMemoryQueue(): MemoryQueue {
     );
   }
 
-  return { enqueue, drain, jobStatus, plane, ueberfaellige };
+  return { enqueue, drain, plane, ueberfaellige };
 }

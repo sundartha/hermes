@@ -33,8 +33,8 @@ function runsNodeTestDirectly(command) {
   );
 }
 
-function main() {
-  const command = readInput().tool_input?.command;
+async function main() {
+  const command = (await readInput()).tool_input?.command;
   if (typeof command !== "string" || !runsNodeTestDirectly(command)) return;
   block("hooks/leise-befehle", [
     "`node --test` direkt ist blockiert, weil es die ganze Ausgabe ins Gespräch schreibt.",
@@ -42,4 +42,4 @@ function main() {
   ]);
 }
 
-main();
+await main();

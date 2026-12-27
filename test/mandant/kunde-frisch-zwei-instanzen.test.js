@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { speicherBereiche } from "../../src/store.js";
+import { speicherBereiche } from "../../src/store/eingang.js";
+import { anruferImFenster, eigeneNummerVerbinden } from "../helpers/eigene-nummer-verbinden.js";
 import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 import { starteSelfServiceApp } from "../gemeinsam/self-service-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -9,7 +10,6 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const HTTP_OK = 200;
-const HTTP_BAD_REQUEST = 400;
 const HTTP_SERVICE_UNAVAILABLE = 503;
 const HTTP_SERVER_ERROR = 500;
 const NUMMER_ALT = "+4915100000001";
@@ -117,8 +117,9 @@ test("Kriterium 1: ändert A im Portal eigene Nummer und Einstellungen, zeigt da
   const mandant = await zweiInstanzen();
   const { a, b } = mandant;
 
+  await anruferImFenster(a, mandant.tenant, NUMMER_NEU);
   await mitPortal(a, mandant, async (app) => {
-    assert.equal((await senden(app, "/api/self-service/private-number", { privateNumber: NUMMER_NEU })).status, HTTP_OK);
+    assert.equal((await senden(app, "/api/self-service/private-number/confirm", { privateNumber: NUMMER_NEU })).status, HTTP_OK);
     assert.equal((await senden(app, "/api/self-service/settings", { agentName: "Iris" })).status, HTTP_OK);
   });
 
@@ -126,7 +127,7 @@ test("Kriterium 1: ändert A im Portal eigene Nummer und Einstellungen, zeigt da
     const res = await zustandAbrufen(app);
     assert.equal(res.status, HTTP_OK);
     const antwort = await res.json();
-    assert.equal(antwort.privateNumber, "+49…0002");
+    assert.equal(antwort.privateNumber, "+49 151 ••• 02");
     assert.equal(antwort.settings.agentName, "Iris");
   });
 });
@@ -153,7 +154,7 @@ test("Kriterium 1: setzt A Name, Land und Zeitzone, liefern die Leser auf B beim
 test("Kriterium 1: eine Änderung von A ist bestätigt, sobald der Aufruf zurückkehrt, ohne auf die Schreibreihe zu warten", async () => {
   const { a, tenant } = await zweiInstanzen();
 
-  await a.setPrivateNumber(tenant, NUMMER_NEU);
+  await eigeneNummerVerbinden(a, tenant, NUMMER_NEU);
   await a.setTenantGeo(tenant, { timezone: "Europe/Vienna" });
   await speicherBereiche(a).mandantProfil.identitaetSetzen(tenant, { firstName: "Ada", lastName: "Lovelace" });
 
@@ -189,15 +190,17 @@ test("Kriterium 5b: ändert jemand die Kundenzeile und die Einstellungen direkt 
   assert.equal(await bereiche.konto.tenantPrivateNumber(tenant), NUMMER_NEU);
   await mitPortal(a, mandant, async (app) => {
     const antwort = await (await zustandAbrufen(app)).json();
-    assert.equal(antwort.privateNumber, "+49…0002");
+    assert.equal(antwort.privateNumber, "+49 151 ••• 02");
     assert.equal(antwort.settings.agentName, "Iris");
   });
 });
 
-test("Kriterium 4 (Schutz): A setzt die eigene Nummer, B zugleich die Zeitzone, beide stehen danach in der Kundenzeile", async () => {
+test("Kriterium 4 (Schutz): A bestätigt die eigene Nummer, B zugleich die Zeitzone, beide stehen danach in der Kundenzeile", async () => {
   const { a, b, tenant } = await zweiInstanzen();
 
-  await Promise.all([a.setPrivateNumber(tenant, NUMMER_NEU), b.setTenantGeo(tenant, { timezone: "Europe/Vienna" })]);
+  await anruferImFenster(a, tenant, NUMMER_NEU);
+
+  await Promise.all([a.handyBestaetigen(tenant, NUMMER_NEU), b.setTenantGeo(tenant, { timezone: "Europe/Vienna" })]);
 
   const stand = await zeile(tenant);
   assert.equal(stand.private_number, NUMMER_NEU);
@@ -222,34 +225,23 @@ test("Kriterium 8d: ist die Kundenzeile auf B nicht lesbar, antwortet GET /api/s
   });
 });
 
-test("Kriterium 8d: scheitert das Speichern der eigenen Nummer an der Datenbank, antwortet das Portal 503 und nicht „ungültige Eingabe“", async (t) => {
+test("Kriterium 8d: scheitert das Speichern der eigenen Nummer an der Datenbank, antwortet das Portal 503, und die alte Nummer bleibt", async (t) => {
   const kaputt = { an: false };
   const mandant = await zweiInstanzen((text) => {
     if (kaputt.an && KUNDENZEILE_SCHREIBEN.test(text)) throw new Error("Datenbank weg");
   });
   fehlerSammeln(t);
+  await anruferImFenster(mandant.a, mandant.tenant, NUMMER_NEU);
 
   await mitPortal(mandant.b, mandant, async (app) => {
     kaputt.an = true;
-    const res = await senden(app, "/api/self-service/private-number", { privateNumber: NUMMER_NEU });
+    const res = await senden(app, "/api/self-service/private-number/confirm", { privateNumber: NUMMER_NEU });
     kaputt.an = false;
 
     assert.equal(res.status, HTTP_SERVICE_UNAVAILABLE);
     assert.deepEqual(await res.json(), { error: "private_number_not_saved" });
   });
   await Promise.allSettled([mandant.b.schreibvorgaengeAbwarten()]);
-  assert.equal((await zeile(mandant.tenant)).private_number, NUMMER_ALT);
-});
-
-test("Kriterium 8d: eine ungültige eigene Nummer bleibt 400 invalid_private_number und ändert die Zeile nicht", async () => {
-  const mandant = await zweiInstanzen();
-
-  await mitPortal(mandant.b, mandant, async (app) => {
-    const res = await senden(app, "/api/self-service/private-number", { privateNumber: "keine nummer" });
-
-    assert.equal(res.status, HTTP_BAD_REQUEST);
-    assert.deepEqual(await res.json(), { error: "invalid_private_number" });
-  });
   assert.equal((await zeile(mandant.tenant)).private_number, NUMMER_ALT);
 });
 

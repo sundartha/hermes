@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { STRIPE_EREIGNIS_ABFRAGE_FRIST_MS, STRIPE_EREIGNIS_SPERRE_ABLAUF_MS } from "../begriffe/speicher.ts";
+import {
+  STRIPE_EREIGNIS_ABFRAGE_FRIST_MS,
+  STRIPE_EREIGNIS_SPERRE_ABLAUF_MS,
+} from "../begriffe/eingang.ts";
 import { wartenBisFrei } from "./stripe-ereignis-regeln.js";
-import { jetztMs, schlafe } from "../utils/zeitquelle.ts";
+import { jetztMs, schlafe } from "../utils/eingang.ts";
 
 const FRIST_SQL = `SELECT set_config('statement_timeout', $1, true)`;
 const NEHMEN_SQL = `

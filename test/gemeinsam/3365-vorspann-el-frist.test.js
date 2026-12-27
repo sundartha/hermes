@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, test } from "node:test";
+import { after, before, beforeEach, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { EventEmitter } from "node:events";
@@ -8,15 +8,16 @@ import {
   OWNER_TEST_FIRST_NAME,
   makeTelnyxSigner,
   nowSeconds,
-  seedCall,
   seedState,
 } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
+import { calleeVon, elVon, meldePfad } from "../anrufe/el-bein-attrappe.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { serverUhrUmgebung, serverUhrVersatzMs, stelleServerUhrVor } from "../helpers/server-uhr.mjs";
+import { pruefeUhrVorAnrufstart, vorspannMandanten } from "./vorspann-fahrzeug.js";
 
-const TENANT_ID = seedCall().tenantId;
+const MANDANTEN_ANZAHL = 4;
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const UHR_SCHRITT_MS = 30_000;
@@ -27,6 +28,7 @@ const EL_FRIST_SCHRITTE = 2;
 const STANDARD_WIEDERGABE_FRIST_MS = 20_000;
 const STANDARD_EL_FRIST_MS = 30_000;
 const EINMAL = 1;
+const EREIGNISSE_BIS_ZUR_SPAETEN_ANNAHME = 3;
 const NIE = 0;
 const TARIF_CENTS = 7;
 const NUMMER_PRAEFIX = "+4915112395";
@@ -64,8 +66,6 @@ const elFristAblaufen = async () => {
 };
 const koerper = (anfrage) => JSON.parse(anfrage.roh);
 const istEl = (anfrage) => koerper(anfrage).command_id.endsWith("-el");
-const calleeVon = (callId) => `cc_callee_${callId}`;
-const elVon = (callId) => `cc_el_${callId}`;
 const aktionen = (attrappe, bein, aktion) =>
   attrappe.anfragen.filter((anfrage) => anfrage.path === `/v2/calls/${bein}/actions/${aktion}`);
 const aufleger = (attrappe, callId) => [
@@ -121,16 +121,16 @@ async function starteAttrappe() {
 
 const umgebung = { nummer: 0 };
 
-beforeEach(async () => {
+async function starteHermes() {
+  umgebung.mandanten = vorspannMandanten({ kennung: "elfrist", anzahl: MANDANTEN_ANZAHL, angaben: { ownerName: "Jonas Beispiel", firstName: OWNER_TEST_FIRST_NAME } });
   umgebung.attrappe = await starteAttrappe();
   umgebung.signer = makeTelnyxSigner();
   const env = {
     ...elInboundInitSpawnEnv("agent_3365_fristen"),
     ...EL_INBOUND_ACCESS_BOOT_ENV,
+    ...umgebung.mandanten.env,
     ...uhrUndTaktUmgebung(),
     ELEVENLABS_OUTBOUND_ENABLED: "true",
-    ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true",
-    ELEVENLABS_OUTBOUND_VORSPANN: "true",
     TELNYX_CALL_CONTROL_APP_ID: "cc_app_3365_fristen",
     ELEVENLABS_API_KEY: "test-key-3365",
     ELEVENLABS_API_BASE: umgebung.attrappe.url,
@@ -149,26 +149,13 @@ beforeEach(async () => {
     EL_BRIDGE_START_DEADLINE_MS: String(EL_FRIST_MS),
     FRISTEN_TAKT_MS: "200",
   };
-  umgebung.env = env;
-  umgebung.srv = await starteHermesAufPglite({
-    env,
-    seed: seedState({
-      tenants: [
-        {
-          id: TENANT_ID,
-          status: "active",
-          ownerName: "Jonas Beispiel",
-          firstName: OWNER_TEST_FIRST_NAME,
-        },
-      ],
-    }),
-  });
-});
+  umgebung.srv = await starteHermesAufPglite({ env, seed: seedState(umgebung.mandanten.saat) });
+}
 
-afterEach(async () => {
-  await umgebung.srv.stop();
-  await umgebung.attrappe.close();
-});
+async function stoppeHermes() {
+  await umgebung.srv?.stop();
+  await umgebung.attrappe?.close();
+}
 
 const anrufIn = async (id) => {
   const { calls } = await umgebung.srv.leseSpeicher();
@@ -188,7 +175,7 @@ function sende(callId, typ, { bein = calleeVon(callId), status = "completed" } =
     },
   });
   const zeit = String(nowSeconds() + serverUhrVersatzMs(umgebung.srv) / MS_PRO_SEKUNDE);
-  return abrufMitFrist(`${umgebung.srv.localUrl}/voice/vorspann?callId=${callId}`, {
+  return abrufMitFrist(`${umgebung.srv.localUrl}${meldePfad(callId, bein)}`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -203,16 +190,19 @@ const elBeinGespeichert = (t, callId) =>
   warteAuf(t, async () => (await anrufIn(callId)).elCallControlId === elVon(callId));
 
 async function abgehobenerAnruf(t) {
+  pruefeUhrVorAnrufstart(umgebung.srv);
   const antwort = await abrufMitFrist(`${umgebung.srv.localUrl}/api/calls`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...umgebung.mandant.kopf },
     body: JSON.stringify({
       to: `${NUMMER_PRAEFIX}${String((umgebung.nummer += EINMAL)).padStart(3, "0")}`,
       objective: "Termin am Donnerstag vereinbaren",
       opening_sentence: "Es geht um Folgendes: Termin am Donnerstag vereinbaren.",
     }),
   });
-  const { callId } = await antwort.json();
+  const text = await antwort.text();
+  assert.equal(antwort.status, HTTP_OK, `Der Anruf wurde nicht angenommen: ${text}`);
+  const { callId } = JSON.parse(text);
   assert.equal((await sende(callId, "call.answered")).status, HTTP_OK);
   const { attrappe } = umgebung;
   await warteAuf(t, () =>
@@ -238,58 +228,63 @@ async function nachWiedergabeFrist(t) {
   await warteAuf(t, () => gleich(umgebung.attrappe, callId, [EINMAL, EINMAL]));
 }
 
-const elAngenommenGemeldet = (t, callId) =>
-  warteAuf(t, () =>
-    new RegExp(`el_angenommen ms_seit_abheben=\\d+ call=${callId}`).test(umgebung.srv.stdout),
-  );
+const ereignisseVerarbeitet = (t, callId, anzahl) =>
+  warteAuf(t, () => vorkommen(umgebung.srv.stdout, `[vorspann] verarbeitet {"callId":"${callId}"`) === anzahl);
 
 const gleich = (attrappe, callId, soll) => aufleger(attrappe, callId).join() === soll.join();
 
-test("3365-F11c: nach der EL-Frist bleibt el_frist der Grund und der Anruf failed", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const callId = await abgehobenerAnruf(t);
-  await sende(callId, "call.playback.ended");
-  await elFristAblaufen();
-  await warteAuf(t, async () => (await anrufIn(callId)).failureReason === "el_frist");
-  await sende(callId, "call.hangup");
-  await warteAuf(t, () => abgerechnet(callId));
-  assert.equal((await anrufIn(callId)).status, "failed");
-  assert.equal((await anrufIn(callId)).failureReason, "el_frist");
-});
+describe("Fristen am laufenden Hermes", () => {
+  before(starteHermes);
+  beforeEach(() => {
+    umgebung.mandant = umgebung.mandanten.naechster();
+  });
+  after(stoppeHermes);
 
-test("3365-F5: EL-Annahme vor der EL-Frist fuehrt zur Bruecke, nach der Frist passiert nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { attrappe } = umgebung;
-  const callId = await abgehobenerAnruf(t);
-  await sende(callId, "call.answered", { bein: elVon(callId) });
-  await sende(callId, "call.playback.ended");
-  await warteAuf(t, () => bruecken(attrappe, callId) === EINMAL);
-  await nachElFrist(t);
-  assert.deepEqual(aufleger(attrappe, callId), [NIE, NIE]);
-  assert.notEqual((await anrufIn(callId)).failureReason, "el_frist");
-});
+  test("3365-F11c: nach der EL-Frist bleibt el_frist der Grund und der Anruf failed", { timeout: ZEITGRENZE_MS }, async (t) => {
+    const callId = await abgehobenerAnruf(t);
+    await sende(callId, "call.playback.ended");
+    await elFristAblaufen();
+    await warteAuf(t, async () => (await anrufIn(callId)).failureReason === "el_frist");
+    await sende(callId, "call.hangup");
+    await warteAuf(t, () => abgerechnet(callId));
+    assert.equal((await anrufIn(callId)).status, "failed");
+    assert.equal((await anrufIn(callId)).failureReason, "el_frist");
+  });
 
-test("3365-F6: ohne EL-Annahme wird el_frist vermerkt und es werden beide Beine aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { attrappe, srv } = umgebung;
-  const callId = await abgehobenerAnruf(t);
-  await sende(callId, "call.playback.ended");
-  await nachWiedergabeFrist(t);
-  assert.deepEqual(aufleger(attrappe, callId), [NIE, NIE]);
-  await stelleServerUhrVor(umgebung.srv);
-  await warteAuf(t, () => gleich(attrappe, callId, [EINMAL, EINMAL]));
-  assert.equal((await anrufIn(callId)).failureReason, "el_frist");
-  assert.equal(vorkommen(srv.stdout, rueckfallLog("el_frist", callId)), EINMAL);
-  assert.equal(bruecken(attrappe, callId), NIE);
-});
+  test("3365-F5: EL-Annahme vor der EL-Frist fuehrt zur Bruecke, nach der Frist passiert nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
+    const { attrappe } = umgebung;
+    const callId = await abgehobenerAnruf(t);
+    await sende(callId, "call.answered", { bein: elVon(callId) });
+    await sende(callId, "call.playback.ended");
+    await warteAuf(t, () => bruecken(attrappe, callId) === EINMAL);
+    await nachElFrist(t);
+    assert.deepEqual(aufleger(attrappe, callId), [NIE, NIE]);
+    assert.notEqual((await anrufIn(callId)).failureReason, "el_frist");
+  });
 
+  test("3365-F6: ohne EL-Annahme wird el_frist vermerkt und es werden beide Beine aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
+    const { attrappe, srv } = umgebung;
+    const callId = await abgehobenerAnruf(t);
+    await sende(callId, "call.playback.ended");
+    await nachWiedergabeFrist(t);
+    assert.deepEqual(aufleger(attrappe, callId), [NIE, NIE]);
+    await stelleServerUhrVor(umgebung.srv);
+    await warteAuf(t, () => gleich(attrappe, callId, [EINMAL, EINMAL]));
+    assert.equal((await anrufIn(callId)).failureReason, "el_frist");
+    assert.equal(vorkommen(srv.stdout, rueckfallLog("el_frist", callId)), EINMAL);
+    assert.equal(bruecken(attrappe, callId), NIE);
+  });
 
-test("3365-F6a: spaete EL-Annahme nach der EL-Frist ergibt keine Bruecke, auch wenn der Satz abgespielt ist", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const { attrappe } = umgebung;
-  const callId = await abgehobenerAnruf(t);
-  await sende(callId, "call.playback.ended");
-  await elFristAblaufen();
-  await warteAuf(t, () => gleich(attrappe, callId, [EINMAL, EINMAL]));
-  await sende(callId, "call.answered", { bein: elVon(callId) });
-  await elAngenommenGemeldet(t, callId);
-  assert.equal(bruecken(attrappe, callId), NIE);
+  test("3365-F6a: spaete EL-Annahme nach der EL-Frist ergibt keine Bruecke, auch wenn der Satz abgespielt ist", { timeout: ZEITGRENZE_MS }, async (t) => {
+    const { attrappe } = umgebung;
+    const callId = await abgehobenerAnruf(t);
+    await sende(callId, "call.playback.ended");
+    await elFristAblaufen();
+    await warteAuf(t, () => gleich(attrappe, callId, [EINMAL, EINMAL]));
+    await sende(callId, "call.answered", { bein: elVon(callId) });
+    await ereignisseVerarbeitet(t, callId, EREIGNISSE_BIS_ZUR_SPAETEN_ANNAHME);
+    assert.equal(bruecken(attrappe, callId), NIE);
+  });
 });
 
 test("3365-F8: ohne gesetzte Variablen gelten 20000 ms und 30000 ms", async () => {

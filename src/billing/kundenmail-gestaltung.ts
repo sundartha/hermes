@@ -1,5 +1,6 @@
-import { KONTAKT_ADRESSE } from "../begriffe/kontakt.ts";
-import { escapeXml } from "../utils/text.ts";
+import { z } from "zod";
+import { KONTAKT_ADRESSE } from "../begriffe/eingang.ts";
+import { escapeXml } from "../utils/eingang.ts";
 
 export type Sprache = "de" | "en";
 
@@ -36,6 +37,19 @@ export const KUNDENBEREICH = "https://app.sundartha.com/app";
 export function betrag(cent: number, sprache: Sprache): string {
   const zahl = (cent / CENT_JE_EURO).toFixed(CENT_STELLEN);
   return sprache === "de" ? `${zahl.replace(".", ",")} €` : `€${zahl}`;
+}
+
+const GANZE_ZAHL = z.number().int();
+const PREIS_DATEN = z.object({ preisCents: GANZE_ZAHL.nullish().catch(null) });
+
+const PREIS_WORTE = {
+  de: (preis: string) => ["Preis", `${preis} im Monat`] as const,
+  en: (preis: string) => ["Price", `${preis} per month`] as const,
+};
+
+export function preiszeile(daten: Record<string, unknown>, sprache: Sprache): readonly (readonly [string, string])[] {
+  const { preisCents } = PREIS_DATEN.parse(daten);
+  return preisCents == null ? [] : [PREIS_WORTE[sprache](betrag(preisCents, sprache))];
 }
 
 export const absatz = (text: string): Baustein => ({ art: "absatz", text });

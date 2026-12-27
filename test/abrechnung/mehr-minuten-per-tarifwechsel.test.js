@@ -30,7 +30,7 @@ const SITZUNG_DAUER_S = 3600;
 
 const NEUER_MINUTEN_TEXT =
   "The call minutes included in your plan are used up. No call was placed. For more minutes right away, " +
-  "upgrade your plan in the customer portal (Hermes dashboard, Billing).";
+  "upgrade your plan under “Your subscription” in the Hermes dashboard.";
 const ALTER_SATZ = "More minutes become available when the next billing period starts.";
 
 const NUTZUNG_SQL = `INSERT INTO usage_event (id, tenant_id, call_id, kind, quantity, cost_cents, occurred_at, stripe_meter_sent)
@@ -157,7 +157,7 @@ async function mitHermes(lauf) {
   }
 }
 
-test("Kriterium 15: aufgebrauchtes Kontingent -> place_call nennt den Tarifwechsel im Kundenportal, nicht die nächste Periode", async () => {
+test("Kriterium 15: aufgebrauchtes Kontingent -> place_call nennt den Tarifwechsel unter „Your subscription“, nicht die nächste Periode", async () => {
   await mitHermes(async ({ srv, stripe, idp }) => {
     await starterMitAufgebrauchtenMinuten(srv, stripe);
     const ergebnis = await placeCall(srv, idp);
@@ -166,7 +166,7 @@ test("Kriterium 15: aufgebrauchtes Kontingent -> place_call nennt den Tarifwechs
     assert.equal(
       text,
       NEUER_MINUTEN_TEXT,
-      "die Ablehnung wegen aufgebrauchter Minuten nennt den sofortigen Tarifwechsel im Kundenportal",
+      "die Ablehnung wegen aufgebrauchter Minuten nennt den sofortigen Tarifwechsel unter „Your subscription“",
     );
     assert.ok(!text.includes(ALTER_SATZ), "der Satz zur nächsten Abrechnungsperiode kommt nicht mehr vor");
     const rest = await rufe(srv, NAME);

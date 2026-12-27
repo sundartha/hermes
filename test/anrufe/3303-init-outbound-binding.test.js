@@ -6,6 +6,7 @@ import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/begriffe/anrufe.ts";
 import { INIT_ANTWORT } from "../../src/anrufe/routen/webhooks-elevenlabs-init.ts";
+import { LOCALES } from "../../src/i18n/locales.ts";
 import { EL_INBOUND_ACCESS_BOOT_ENV, OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, begruessungszeile, seedCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { INBOUND_FROM, INBOUND_TO, elInboundInitSpawnEnv, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
@@ -29,7 +30,10 @@ const QUESTION = "Darf ich den Termin am Donnerstag zusagen?";
 const FR_ZIEL = "+33612345678";
 const OWNER_OPENING_DE = "Hey, hier ist Hermes, dein KI-Assistent.";
 const TOKEN_BREITE = 32;
-const DYNAMIC_VARIABLES_KEYS = "background call_limit_s callee callee_relation callee_timezone constraints consult_available eroeffnung eroeffnung_gesagt inbound_situation lookup_available mandate objective opening_line owner_name owner_timezone tenant_token today voicemail_line".split(" ");
+const DYNAMIC_VARIABLES_KEYS = "background call_limit_s callee callee_relation callee_timezone constraints consult_available eroeffnung eroeffnung_gesagt inbound_situation lookup_available mandate may_agree objective open_points opening_line owner_name owner_timezone situation task tenant_token today voicemail_line".split(" ");
+const TEXTE = LOCALES.en.prompt.gespraechslage;
+const RUECKFRAGE_MOEGLICH = TEXTE.rueckfrageMoeglich({ owner: "Jonas Beispiel", nachschlagen: "unavailable" });
+const OFFENLEGUNGSSATZ_DE = "Guten Tag, hier spricht ein KI-Assistent im Auftrag von Jonas Beispiel. Das Gespräch wird für meinen Auftraggeber zusammengefasst.";
 const CONSULT_ENV = { CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true", IN_CALL_CONSULT_ENABLED: "true", EL_CONSULT_ANSWER_MS: "1500" };
 
 const bindungsToken = (nummer) => String(nummer).padStart(TOKEN_BREITE, "0");
@@ -91,7 +95,46 @@ const CALLS = {
   formatiert: ausgehenderAnruf(8),
   konformerZwilling: ausgehenderAnruf(9, { to: FR_ZIEL, language: "ar", ...BEGRUESSUNGSZEILE_EN }),
   consult: ausgehenderAnruf(10),
+  lageDritter: ausgehenderAnruf(11),
+  lageAndereZone: ausgehenderAnruf(12, { to: FR_ZIEL }),
+  lageEigeneNummer: ausgehenderAnruf(13, { calleeIsOwner: true }),
 };
+
+async function pruefeGespraechslage(ctx, srv) {
+  await ctx.test("Anruf bei einem Dritten: Der Agent erfährt, wen er für wen anruft, seinen Auftrag und dass er nachfragen kann", async () => {
+    const antwort = await init(srv, CALLS.lageDritter);
+    assert.equal(antwort.status, HTTP_OK, antwort.text);
+    const { situation, task, may_agree: mayAgree, open_points: openPoints } = antwort.json.dynamic_variables;
+    assert.deepEqual(
+      { situation, task, mayAgree, openPoints },
+      {
+        situation: TEXTE.ausgehend({ owner: "Jonas Beispiel", callee: "+491737250000" }),
+        task: "Termin vereinbaren",
+        mayAgree: TEXTE.keineZusage,
+        openPoints: RUECKFRAGE_MOEGLICH,
+      },
+    );
+  });
+  await ctx.test("Anruf bei einem Dritten in Frankreich: Der Agent erfährt beide Zeitzonen", async () => {
+    const antwort = await init(srv, CALLS.lageAndereZone);
+    assert.equal(antwort.status, HTTP_OK, antwort.text);
+    assert.equal(
+      antwort.json.dynamic_variables.situation,
+      [
+        TEXTE.ausgehend({ owner: "Jonas Beispiel", callee: "+33612345678" }),
+        TEXTE.zoneBekannt({ owner: "Jonas Beispiel", ownerZone: "Europe/Berlin", zone: "Europe/Paris" }),
+      ].join(" "),
+    );
+  });
+  await ctx.test("Anruf an die eigene Nummer: Der Agent spricht den Auftraggeber direkt an und kennt den Offenlegungssatz für jeden anderen, der abnimmt", async () => {
+    const antwort = await init(srv, CALLS.lageEigeneNummer);
+    assert.equal(antwort.status, HTTP_OK, antwort.text);
+    const { situation, open_points: openPoints } = antwort.json.dynamic_variables;
+    assert.equal(situation, TEXTE.ausgehendAnAuftraggeber({ owner: "Jonas Beispiel", pflichtsatz: OFFENLEGUNGSSATZ_DE }));
+    assert.ok(situation.includes(OFFENLEGUNGSSATZ_DE), `"${OFFENLEGUNGSSATZ_DE}" fehlt in situation: ${situation}`);
+    assert.equal(openPoints, RUECKFRAGE_MOEGLICH);
+  });
+}
 
 test("3303-Init-Outbound-Binding am echten Server", async (ctx) => {
   const srv = await starteHermesAufPglite({
@@ -160,6 +203,7 @@ test("3303-Init-Outbound-Binding am echten Server", async (ctx) => {
       assert.ok(angenommen.ok, `2xx erwartet, war ${angenommen.status}`);
       assert.equal((await consult("falsches-tenant-token")).status, HTTP_NOT_FOUND);
     });
+    await pruefeGespraechslage(ctx, srv);
   } finally {
     await srv.stop();
   }

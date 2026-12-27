@@ -97,9 +97,9 @@ const WORT_NUR_IN_EINTRAEGE = [
   },
   {
     name: "telnyx-belegabruf",
-    nurIn: ["src/telephony/adapters/telnyx/voice.js"],
+    nurIn: [],
     meldung:
-      "Den Telnyx-Belegabruf gibt es nur im Telnyx-Adapter (LCT P3); Geld- und Gate-Pfade rufen ihn nie auf. Ein neuer Nutzer braucht einen Eintrag in eslint.config.js mit Freigabe der Owner.",
+      "Hermes ruft unter src/ keine Kostenbelege von Telnyx ab. Ein neuer Nutzer braucht einen Eintrag in eslint.config.js mit Freigabe der Owner.",
   },
   {
     name: "kein-anrufzeit-gate",
@@ -112,7 +112,7 @@ const WORT_NUR_IN_EINTRAEGE = [
       "src/elevenlabs/outbound.ts",
       "src/elevenlabs/time-context.ts",
       "src/kundenkonto/geo/resolve.js",
-      "src/store.js",
+      "src/store/eingang.js",
       "src/begriffe/sprache-zeit.js",
       "src/store/pg.js",
       "src/store/state-ops.js",
@@ -135,9 +135,9 @@ const WORT_NUR_IN_EINTRAEGE = [
   },
   {
     name: "anthropic-vokabular",
-    nurIn: ["src/elevenlabs/llm/adapters/anthropic.ts", "src/elevenlabs/llm/adapters/deepseek.ts"],
+    nurIn: ["src/elevenlabs/llm/adapters/anthropic.ts", "src/elevenlabs/llm/adapters/openai-kompatibel.ts"],
     meldung:
-      "Anbieter-Vokabular der LLM-Schnittstelle (input_schema, cache_control, max_tokens, tool_choice) steht nur in den LLM-Adaptern (B3B-1); der übrige Code bleibt anbieterneutral und ruft die Schnittstelle in src/elevenlabs/llm/adapters/anthropic.ts oder deepseek.ts über den Adapter-Eingang auf.",
+      "Anbieter-Vokabular der LLM-Schnittstelle (input_schema, cache_control, max_tokens, tool_choice) steht nur in den LLM-Adaptern (B3B-1); der übrige Code bleibt anbieterneutral und ruft die Schnittstelle in src/elevenlabs/llm/adapters/anthropic.ts oder openai-kompatibel.ts über den Adapter-Eingang auf.",
   },
   {
     name: "keine-aufnahme",
@@ -277,7 +277,7 @@ const WIDGET_DATEIEN = `src/ui/widgets/**/*.${ENDUNGEN}`;
 const MONAT_MODUL = "src/utils/month.ts";
 const ERGEBNIS_MODUL = "src/utils/ergebnis.ts";
 const SPEICHER_FASSADE = {
-  fassade: "src/store.js",
+  fassade: "src/store/eingang.js",
   speicher: [{ datei: "src/store/pg.js", fabrik: "makePgStore" }],
 };
 const ABLEHNUNGS_TABELLE = {
@@ -291,9 +291,6 @@ const FESTER_IMPORTPFAD_BESTAND = "tools/basis/fester-importpfad.json";
 const SPEICHER_ATTRAPPE_BESTAND = "tools/basis/keine-speicher-attrappe.json";
 const ECHT_WARTEN_BESTAND = "tools/basis/echte-wartezeiten.json";
 const WACKEL_MUSTER_BESTAND = "tools/basis/wackel-muster.json";
-const WACKEL_MUSTER_ZUSATZ = {
-  "test/anrufe/el-lookup-webhook.test.js": { "feste-wartezeit": 1 },
-};
 const WANDUHR_OBERGRENZE_AUSNAHMEN = {
   "test/ausfallproben/ausfallprobe-deploy-bei-anruf-meldet-gruen-oder-rot.test.js": 1,
   "test/ausfallproben/ausfallprobe-elevenlabs-langsam-meldet-gruen-oder-rot.test.js": 2,
@@ -461,7 +458,7 @@ const testRegelBloecke = [
       "hermes-tests/keine-speicher-attrappe": ["error", { bestand: SPEICHER_ATTRAPPE_BESTAND }],
       "hermes-tests/testdatei-im-bereich": "error",
       "hermes-tests/kein-echt-warten": ["error", { bestand: ECHT_WARTEN_BESTAND, meldung: ZEITGLIEDER_MELDUNG }],
-      "hermes-tests/kein-wackel-muster": ["error", { bestand: WACKEL_MUSTER_BESTAND, zusatz: WACKEL_MUSTER_ZUSATZ }],
+      "hermes-tests/kein-wackel-muster": ["error", { bestand: WACKEL_MUSTER_BESTAND }],
       "hermes-tests/keine-wanduhr-obergrenze": ["error", { ausnahmen: WANDUHR_OBERGRENZE_AUSNAHMEN }],
     },
   },
@@ -478,6 +475,23 @@ const testRegelBloecke = [
 const demeterChainSelector =
   "MemberExpression MemberExpression MemberExpression MemberExpression";
 const ZEITGLIEDER_MODULE = ["node:timers", "timers", "node:timers/promises", "timers/promises"];
+const UHR_IMPORT_PFADE = ZEITGLIEDER_MODULE.map((name) => ({ name, message: UHR_MELDUNG }));
+const UHR_IMPORT_MUSTER = {
+  regex: "(^|/)utils/(timer|uhr-warten|eingang)(\\.(js|ts))?$",
+  importNames: ["sleep", "defaultSetTimer"],
+  message: UHR_MELDUNG,
+};
+const FACHLOGIK_NETZ_MUSTER = {
+  regex: "(^|/)utils/eingang(\\.(js|ts))?$",
+  importNames: ["anfrage"],
+  message:
+    "Fachlogik der Anrufbereiche rechnet nur und geht nicht ins Netz: `anfrage` gehört in eine Datei außerhalb der Listen fachlogik in tools/bausteine.json, die das Ergebnis an die Fachlogik übergibt.",
+};
+const FACHLOGIK_BAUSTEINE = ["anrufe", "telefonie", "elevenlabs", "begriffe"];
+const BAUSTEINKARTE = JSON.parse(readFileSync(new URL("./tools/bausteine.json", import.meta.url), "utf8"));
+const FACHLOGIK_LISTEN = BAUSTEINKARTE.bausteine.filter(({ baustein }) => FACHLOGIK_BAUSTEINE.includes(baustein));
+const FACHLOGIK_MUSTER = FACHLOGIK_LISTEN.flatMap(({ fachlogik }) => fachlogik.map((muster) => new RegExp(muster)));
+const FACHLOGIK_DATEIEN = quellDateienIn("src/").filter((datei) => FACHLOGIK_MUSTER.some((muster) => muster.test(datei)));
 const demeterChainMessage =
   "Aufrufkette zu tief (mehr als 4 verkettete Zugriffe) - Gesetz von Demeter (G36). Leg das Zwischenergebnis in eine benannte Variable oder in eine kleine Funktion.";
 const demeterRegel = { selector: demeterChainSelector, message: demeterChainMessage };
@@ -579,7 +593,7 @@ const dateiBloecke = [
   },
   {
     name: "speicher-ohne-kopie",
-    files: [`src/store/**/*.${ENDUNGEN}`, `src/store.${ENDUNGEN}`],
+    files: [`src/store/**/*.${ENDUNGEN}`],
     plugins: { "hermes-speicher": { rules: { "ohne-kopie": builtinRules.get("no-restricted-syntax") } } },
     rules: {
       "hermes-speicher/ohne-kopie": [
@@ -855,13 +869,7 @@ export default [
         { name: "setInterval", message: UHR_MELDUNG },
         { name: "setImmediate", message: UHR_MELDUNG },
       ],
-      "no-restricted-imports": [
-        "error",
-        {
-          paths: ZEITGLIEDER_MODULE.map((name) => ({ name, message: UHR_MELDUNG })),
-          patterns: [{ regex: "(^|/)utils/(timer|uhr-warten)(\\.(js|ts))?$", importNames: ["sleep", "defaultSetTimer"], message: UHR_MELDUNG }],
-        },
-      ],
+      "no-restricted-imports": ["error", { paths: UHR_IMPORT_PFADE, patterns: [UHR_IMPORT_MUSTER] }],
       "no-restricted-syntax": [
         "error",
         { selector: demeterChainSelector, message: demeterChainMessage },
@@ -879,6 +887,13 @@ export default [
       ],
     },
   },
+  {
+    name: "fachlogik-ohne-netz-und-uhr",
+    files: FACHLOGIK_DATEIEN,
+    rules: {
+      "no-restricted-imports": ["error", { paths: UHR_IMPORT_PFADE, patterns: [UHR_IMPORT_MUSTER, FACHLOGIK_NETZ_MUSTER] }],
+    },
+  },
   ...dateiBloecke,
   ...hermesBloecke,
   ...testRegelBloecke,
@@ -893,13 +908,7 @@ export default [
         { name: "setInterval", message: UHR_MELDUNG },
         { name: "setImmediate", message: UHR_MELDUNG },
       ],
-      "no-restricted-imports": [
-        "error",
-        {
-          paths: ZEITGLIEDER_MODULE.map((name) => ({ name, message: UHR_MELDUNG })),
-          patterns: [{ regex: "(^|/)utils/(timer|uhr-warten)(\\.(js|ts))?$", importNames: ["sleep", "defaultSetTimer"], message: UHR_MELDUNG }],
-        },
-      ],
+      "no-restricted-imports": ["error", { paths: UHR_IMPORT_PFADE, patterns: [UHR_IMPORT_MUSTER] }],
       "no-restricted-syntax": ["error", demeterRegel, UHR_DATUM_REGEL],
       "no-restricted-properties": [
         "error",

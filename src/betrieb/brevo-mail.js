@@ -1,5 +1,4 @@
-import { anfrage } from "../utils/anfrage.ts";
-import { fristSignal } from "../utils/zeitquelle.ts";
+import { anfrage, fristSignal } from "../utils/eingang.ts";
 const MAIL_SENDEN_FRIST_MS = 10_000;
 const KONTO_PRUEFEN_FRIST_MS = 5_000;
 

@@ -37,12 +37,6 @@ export class Anzeige {
     if (knoten?.style) knoten.style.display = sichtbar ? "" : "none";
   }
 
-  applyResultRow(zeile: string, wert: unknown): void {
-    const vorhanden = typeof wert === "string" && wert.length > 0;
-    this.setRowVisible(zeile, vorhanden);
-    if (vorhanden) this.setSlotText(zeile, wert);
-  }
-
   setCancelDisabled(gesperrt: boolean): void {
     const knopf = this.element("[data-cancel]");
     if (!knopf) return;

@@ -123,15 +123,6 @@ const FEHLERANTWORTEN = Object.freeze([
     kennung: "forbidden",
   },
   {
-    fall: "Anmeldung: Fehler bei der Sitzungspruefung",
-    ueberschreibungen: { sessions: { get: ausfall } },
-    methode: "GET",
-    pfad: "/probe",
-    sitzung: "cookie",
-    status: HTTP_UNAUTHORIZED,
-    kennung: "unauthorized",
-  },
-  {
     fall: "Admin: Tenant-Liste ohne Sitzung",
     ueberschreibungen: {},
     methode: "GET",

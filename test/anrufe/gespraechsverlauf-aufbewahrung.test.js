@@ -100,7 +100,7 @@ async function beendeterAnruf(store, tenantId, beitraege = zeilen("a")) {
   for (const { role, text } of beitraege) await store.addTranscript(call.id, role, text);
   await store.endCallRecord(call.id, "completed");
   const gespeichert = await store.leseCall(call.id);
-  await store.setzeZusammenfassung(call.id, "Termin vereinbart.");
+  await store.recordProviderCallResult(call.id, { summary: "Termin vereinbart." });
   await store.persistCall(call.id);
   await store.ensureTenant(tenantId);
   return gespeichert;
@@ -273,7 +273,7 @@ for (const [name, antwort, retentionDays] of SCHEITERNDE_ZUSAMMENFASSUNG) {
       async ({ srv, el }) => {
         el.setzeAntwort(antwort);
         await srv.warteBis(t, () => summaryZeileDa(srv));
-        await srv.abschlussAbwarten();
+        await srv.hintergrund.abwarten();
         const stand = await srv.leseSpeicher();
         assert.notDeepEqual(texteIn(stand), [], "ohne gespeicherte Zusammenfassung bleibt das Transkript");
         assert.equal(hatBenachrichtigung(stand), false, "keine Meldung trägt die Kurzfassung als Zusammenfassung");

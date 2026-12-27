@@ -4,6 +4,7 @@ import { after, before, test } from "node:test";
 import { makeJsonMessage, text } from "../anthropic-sse-fixtures.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { seedCall, seedState, seedLaufenderAnruf } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 
@@ -18,6 +19,7 @@ const EINGEHEND_SUMME = "Rueckruf erbeten.";
 
 const MAILBOX = "call_7882_mailbox";
 const NICHT_ANGENOMMEN = "call_7882_keine_antwort";
+const BESETZT = "call_7882_besetzt";
 const EINGEHEND = "call_7882_eingehend";
 const EINGEHEND_VERPASST = "call_7882_eingehend_verpasst";
 
@@ -26,20 +28,20 @@ const AGENT = { role: "agent", text: "Guten Tag, ich rufe wegen eines Termins an
 const ANSAGE = { role: "caller", text: "Sie sind mit der Mailbox verbunden.", at: ANGENOMMEN_UM };
 
 const MODELL_ANTWORT = {
-  [MAILBOX]: { summary: MAILBOX_SUMME, actionItems: [], mailbox_only: true },
+  [MAILBOX]: { summary: MAILBOX_SUMME, actionItems: [], reached: "mailbox" },
   [EINGEHEND]: { summary: EINGEHEND_SUMME, actionItems: [] },
 };
 
 const ANRUFE = [
   {
-    anruf: seedLaufenderAnruf({
+    anruf: mitGespraech(seedLaufenderAnruf({
       id: MAILBOX,
       goal: marke(MAILBOX),
       direction: "outbound",
       from: ANRUFER,
       to: ZIEL,
       transcript: [AGENT, ANSAGE],
-    }),
+    })),
     status: "completed",
   },
   {
@@ -47,14 +49,18 @@ const ANRUFE = [
     status: "no-answer",
   },
   {
-    anruf: seedLaufenderAnruf({
+    anruf: seedCall({ id: BESETZT, goal: marke(BESETZT), direction: "outbound", from: ANRUFER, to: ZIEL }),
+    status: "busy",
+  },
+  {
+    anruf: mitGespraech(seedLaufenderAnruf({
       id: EINGEHEND,
       goal: marke(EINGEHEND),
       direction: "inbound",
       from: ANRUFER,
       to: ZIEL,
       transcript: [AGENT, { ...ANSAGE, text: "Bitte rufen Sie zurueck." }],
-    }),
+    })),
     status: "completed",
   },
   {
@@ -66,6 +72,7 @@ const ANRUFE = [
 const modellAntwort = makeJsonMessage("msg_7882");
 
 let modell;
+let gespraeche;
 let srv;
 let gelesen;
 
@@ -91,8 +98,9 @@ before(async (t) => {
     res.setHeader("content-type", "application/json");
     res.end(JSON.stringify(modellAntwort([text(antwort)])));
   });
+  gespraeche = await starteFertigeGespraeche(ANRUFE.map(({ anruf }) => anruf));
   const erster = await starteHermesAufPglite({
-    env: { ANTHROPIC_BASE_URL: modell.url, ANTHROPIC_API_KEY: "test-7882-key" },
+    env: { ...gespraeche.env, ANTHROPIC_BASE_URL: modell.url, ANTHROPIC_API_KEY: "test-7882-key" },
     seed: seedState({ settings: { allowSummaries: true }, calls: ANRUFE.map(({ anruf }) => anruf) }),
   });
   srv = erster;
@@ -115,36 +123,38 @@ before(async (t) => {
 after(async () => {
   await srv?.stop();
   await modell?.close();
+  await gespraeche?.close();
 });
 
 function pruefeGruende(meldungen, weg) {
   const mailbox = meldungZu(meldungen, MAILBOX);
   assert.equal(mailbox.body, `Anruf bei ${ZIEL}: ${MAILBOX_SUMME}`, `${weg}: die Benachrichtigung traegt keinen angehaengten Satz`);
-  assert.equal(mailbox.reason, "mailbox", `${weg}: die Benachrichtigung eines ausgehenden Anrufs mit Mailbox traegt das Kennwort mailbox`);
+  assert.equal(mailbox.reason, null, `${weg}: eine erreichte Mailbox ist kein Fehlergrund`);
   const nichtAngenommen = meldungZu(meldungen, NICHT_ANGENOMMEN);
   assert.ok(nichtAngenommen.body.startsWith(ZIEL), `${weg}: ${nichtAngenommen.body}`);
   assert.ok(!nichtAngenommen.body.includes("Nicht erledigt"), `${weg}: nur der Statustext: ${nichtAngenommen.body}`);
   assert.equal(nichtAngenommen.reason, "no-answer", `${weg}: die Benachrichtigung eines nicht angenommenen Anrufs traegt das Kennwort no-answer`);
+  assert.equal(meldungZu(meldungen, BESETZT).reason, "busy", `${weg}: war die Gegenseite besetzt, nennt die Benachrichtigung genau das`);
   const eingehend = meldungZu(meldungen, EINGEHEND);
   assert.equal(eingehend.body, `Anruf von ${ANRUFER}: ${EINGEHEND_SUMME}`);
   assert.equal(eingehend.reason, null, `${weg}: die Benachrichtigung eines eingehenden Anrufs traegt reason null`);
   const eingehendVerpasst = meldungZu(meldungen, EINGEHEND_VERPASST);
   assert.ok(eingehendVerpasst.body.startsWith(ANRUFER), `${weg}: ${eingehendVerpasst.body}`);
-  assert.equal(eingehendVerpasst.reason, null, `${weg}: Benachrichtigung eines nicht angenommenen eingehenden Anrufs traegt reason null`);
+  assert.equal(eingehendVerpasst.reason, "no-answer", `${weg}: auch ein nicht angenommener eingehender Anruf nennt seinen Fehlergrund`);
 }
 
-test("Kriterium 12: /api/state liefert je Benachrichtigung das Kennwort des Grundes", () => {
+test("Kriterium 12: /api/state liefert je Benachrichtigung den Fehlergrund des Anrufs", () => {
   pruefeGruende(gelesen.vorher.zustand, "/api/state");
 });
 
-test("Kriterium 12: die Benachrichtigungen im Zustand des Speichers tragen das Kennwort des Grundes", () => {
+test("Kriterium 12: die Benachrichtigungen im Zustand des Speichers tragen den Fehlergrund des Anrufs", () => {
   pruefeGruende(gelesen.vorher.speicher, "Speicher");
 });
 
-test("Kriterium 12: nach dem Neuladen aus Postgres steht das Kennwort des Grundes weiter in /api/state", () => {
+test("Kriterium 12: nach dem Neuladen aus Postgres steht der Fehlergrund des Anrufs weiter in /api/state", () => {
   pruefeGruende(gelesen.nachher.zustand, "/api/state nach Neustart");
 });
 
-test("Kriterium 12: nach dem Neuladen aus Postgres steht das Kennwort des Grundes weiter im Zustand des Speichers", () => {
+test("Kriterium 12: nach dem Neuladen aus Postgres steht der Fehlergrund des Anrufs weiter im Zustand des Speichers", () => {
   pruefeGruende(gelesen.nachher.speicher, "Speicher nach Neustart");
 });

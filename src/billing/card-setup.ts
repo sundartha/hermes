@@ -1,5 +1,5 @@
 import { CustomerMissingError } from "./errors.ts";
-import { schlafe } from "../utils/zeitquelle.ts";
+import { schlafe } from "../utils/eingang.ts";
 
 interface Store {
   aboGelesen: (tenant: string) => Promise<{ stripe: { customerId?: string | null } }>;

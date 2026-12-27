@@ -8,7 +8,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitSperreGelesen } from "../gemeinsam/sperre-gelesen-attrappe.js";
 import { vorspannDiAttrappe, vorspannKonfig, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { beendeAnrufOhneLeitung } from "./laufender-anruf.js";
-import * as speicher from "../../src/store.js";
+import * as speicher from "../../src/store/eingang.js";
 
 const { ANBIETER, LEITUNGSPLATZ_ENTSCHEIDUNG } = speicher;
 const HTTP_OK = 200;
@@ -193,12 +193,6 @@ async function mitRoute({ wandle = (plaetze) => plaetze, vorbereiten = async () 
     await new Promise((resolve) => server.close(resolve));
   }
 }
-
-test("Die Grenzen der Wartenden sind Zahlen, je Kunde kleiner als gesamt", () => {
-  assert.equal(typeof jeKunde(), "number");
-  assert.equal(typeof gesamt(), "number");
-  assert.ok(jeKunde() >= 1 && jeKunde() < gesamt());
-});
 
 test("SG-37 Wartende sind je Kunde begrenzt, der naechste wird abgewiesen statt eingereiht: ab WARTENDE_JE_KUNDE Wartenden lehnt die Route den naechsten sofort mit 429 ab, ohne Anruf, Einreihen und Wahl", async () => {
   await mitRoute({

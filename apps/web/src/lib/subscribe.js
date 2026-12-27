@@ -14,6 +14,11 @@ export function quotaUsedPercent(quota) {
   return Math.min(PERCENT_MAX, Math.max(PERCENT_MIN, percent));
 }
 
+export function quotaLeftPercent(quota) {
+  const left = PERCENT_MAX - quotaUsedPercent(quota);
+  return quota.remainingMinutes > 0 ? Math.max(1, left) : PERCENT_MIN;
+}
+
 const MS_PER_SECOND = 1000;
 
 const dateLocale = () => (getLang() === "de" ? "de-DE" : "en-US");
@@ -61,25 +66,27 @@ export function callShortTime(timestamp) {
   return `${nearDayName(date) || date.toLocaleDateString(dateLocale(), SHORT_DAY)}, ${clockTime(date)}`;
 }
 
+function longDay(date) {
+  const near = nearDayName(date);
+  const year = date.getFullYear() === new Date().getFullYear() ? undefined : "numeric";
+  const day = date.toLocaleDateString(dateLocale(), { ...LONG_DAY, year });
+  return near ? `${near}, ${day}` : day;
+}
+
 export function callLongTime(timestamp) {
   const date = validDate(timestamp);
-  if (!date) return "";
-  const near = nearDayName(date);
-  const day = date.toLocaleDateString(dateLocale(), LONG_DAY);
-  return fill(t("konto.wannUhr"), { tag: near ? `${near}, ${day}` : day, uhr: clockTime(date) });
+  return date ? fill(t("konto.wannUhr"), { tag: longDay(date), uhr: clockTime(date) }) : "";
+}
+
+export function dueTime(until) {
+  if (!until || until.includes("T")) return callLongTime(until);
+  const date = validDate(`${until}T00:00`);
+  return date ? longDay(date) : "";
 }
 
 export function talkMinutes({ answeredAt, endedAt }) {
   const milliseconds = Date.parse(endedAt) - Date.parse(answeredAt);
   return milliseconds > 0 ? Math.max(1, Math.round(milliseconds / MS_PER_MINUTE)) : 0;
-}
-
-export function showsSwitchToPro(subscription) {
-  return (
-    subscription?.zustand === "aktiv" &&
-    subscription.planSlug === "starter" &&
-    subscription.cancelAtPeriodEnd === false
-  );
 }
 
 export const CANCEL_BUTTON_LABEL = "Verträge hier kündigen";

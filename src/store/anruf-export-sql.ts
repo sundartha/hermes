@@ -1,8 +1,6 @@
-import { fehlerText } from "../utils/fehler-text.ts";
+import { fehlerText } from "../utils/eingang.ts";
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
-import { jeMandantMitArbeit } from "./mandant-arbeit.ts";
 
-const ANRUFE_NAECHSTES_SQL = `SELECT CASE WHEN EXISTS (SELECT 1 FROM call) THEN '-infinity'::timestamptz END AS ab`;
 const ANRUFE_SQL = `SELECT * FROM call WHERE tenant_id = $1 ORDER BY seq DESC`;
 const SEGMENTE_SQL = `SELECT * FROM transcript_segment WHERE tenant_id = $1 ORDER BY id ASC`;
 const PUNKTE_SQL = `SELECT * FROM action_item WHERE tenant_id = $1 ORDER BY seq DESC`;
@@ -34,11 +32,28 @@ interface Abhaengigkeiten {
   zeilenZuAnrufen: ZeilenZuAnrufen;
 }
 
+interface Aufgabe {
+  id: string;
+  callId: unknown;
+  text: unknown;
+  type: unknown;
+  done: unknown;
+  createdAt: unknown;
+}
+
+interface AnrufeMitAufgaben {
+  calls: { id: string }[];
+  actionItems: Aufgabe[];
+}
+
 interface AnrufExport {
-  lies: (tenantId: string) => Promise<{ id: string }[]>;
-  berichte: () => Promise<{ id: string }[]>;
+  lies: (tenantId: string) => Promise<AnrufeMitAufgaben>;
   zaehleSeit: (tenantId: string, seitIso: string) => Promise<number>;
-  neueste: (tenantId: string, limit: number) => Promise<{ id: string }[]>;
+  neueste: (tenantId: string, limit: number) => Promise<AnrufeMitAufgaben>;
+}
+
+function zeileZuAufgabe({ id, call_id: callId, text, type, done, created_at: createdAt }: Zeile): Aufgabe {
+  return { id, callId, text, type, done, createdAt };
 }
 
 export function macheAnrufExport({ runner, zeilenZuAnrufen }: Abhaengigkeiten): AnrufExport {
@@ -49,29 +64,18 @@ export function macheAnrufExport({ runner, zeilenZuAnrufen }: Abhaengigkeiten): 
     });
   const imKontext = <T>(tenantId: string, lesen: (client: Client) => Promise<T>): Promise<T> =>
     lesend((client) => imMandantenArbeit(client, { tenantId }, () => lesen(client)));
+  const mitAufgaben = (anrufe: Zeile[], segmente: Zeile[], punkte: Zeile[]): AnrufeMitAufgaben => ({
+    calls: zeilenZuAnrufen(anrufe, segmente, punkte),
+    actionItems: punkte.map(zeileZuAufgabe),
+  });
   return {
     lies: (tenantId: string) =>
       imKontext(tenantId, async (client) => {
         const anrufe = (await client.query(ANRUFE_SQL, [tenantId])).rows;
         const segmente = (await client.query(SEGMENTE_SQL, [tenantId])).rows;
         const punkte = (await client.query(PUNKTE_SQL, [tenantId])).rows;
-        return zeilenZuAnrufen(anrufe, segmente, punkte);
+        return mitAufgaben(anrufe, segmente, punkte);
       }),
-    berichte: async () =>
-      (
-        await jeMandantMitArbeit<{ id: string }[], Zeile>(runner, {
-          art: "anrufe",
-          bis: "infinity",
-          arbeit: async (client, tenantId) => {
-            const { rows } = await client.query(ANRUFE_SQL, [tenantId]);
-            return zeilenZuAnrufen(rows, [], []);
-          },
-          naechstesSql: ANRUFE_NAECHSTES_SQL,
-        }).catch((err: unknown) => {
-          console.error(FEHLER, fehlerText(err));
-          throw err;
-        })
-      ).flat(),
     zaehleSeit: (tenantId: string, seitIso: string) =>
       imKontext(tenantId, async (client) => {
         const { rows } = await client.query(SEIT_SQL, [tenantId, seitIso]);
@@ -83,7 +87,7 @@ export function macheAnrufExport({ runner, zeilenZuAnrufen }: Abhaengigkeiten): 
         const ids = anrufe.map((zeile) => zeile.id);
         const segmente = (await client.query(NEUESTE_SEGMENTE_SQL, [tenantId, ids])).rows;
         const punkte = (await client.query(NEUESTE_PUNKTE_SQL, [tenantId, ids])).rows;
-        return zeilenZuAnrufen(anrufe, segmente, punkte);
+        return mitAufgaben(anrufe, segmente, punkte);
       }),
   };
 }

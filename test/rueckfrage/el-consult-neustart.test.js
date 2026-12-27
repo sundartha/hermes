@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import pg from "pg";
-import { CONSULT_POLL_HOLD_MS } from "../../src/consult/delivery.ts";
 import { CONSULT_STATUS } from "../../src/begriffe/rueckfrage.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { LEBENSZEICHEN_FRIST_S } from "../../src/begriffe/speicher.ts";
@@ -10,6 +9,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { postgresAenderungen, postgresVorhanden, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
+import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 import { warteBis } from "../pg-helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -35,7 +35,7 @@ const ZWEITE_ANTWORT = "Nein, die Adresse bleibt privat.";
 
 const OPEN_MS = 20000;
 const DRAIN_TIMEOUT_MS = 4000;
-const DRAIN_ANTWORT_MAX_MS = 8000;
+const HALTEFRIST_MS = 22_000;
 
 const KURZ_OFFEN_MS = 3000;
 
@@ -77,6 +77,7 @@ const LAUFENDER_ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, dire
     'Testziel', $4, $4, $5, $6)`;
 const ANRUF_SQL = "SELECT status, consults, instanz FROM call WHERE id = $1";
 const ABFRAGE_NOTIERT_SQL = "SELECT consult_polled_at_ms > 0 AS notiert FROM call WHERE id = $1";
+const PLAETZE_SQL = "SELECT platz_id::text AS platz FROM konsult_platz";
 const LEBENSZEICHEN_SQL = `SELECT kennung, gemeldet_um > now() - make_interval(secs => $2) AS lebt
   FROM instanz_lebenszeichen WHERE kennung = $1`;
 const ZURUECKDATIEREN_SQL = `UPDATE instanz_lebenszeichen SET gemeldet_um = now() - make_interval(secs => $2)
@@ -117,7 +118,12 @@ async function mitDatenbank(t, anrufe, lauf) {
         MAX_DURATION_S,
       ]);
     }
-    await lauf({ sql, aenderungen, starte: (env) => starteHermesAufEchtemPostgres(db.adresse, env) });
+    const starteMitStehenderUhr = async (env) => {
+      const srv = await starteHermesAufEchtemPostgres(db.adresse, env);
+      await uhrAnhalten(srv);
+      return srv;
+    };
+    await lauf({ sql, aenderungen, starte: starteMitStehenderUhr });
   } finally {
     await aenderungen.schliessen();
     await verwaltung.end();
@@ -144,16 +150,15 @@ async function nichtMehrLebend(db, instanz) {
   );
 }
 
-function mitDauer(anfrage) {
-  const started = Date.now();
-  return anfrage().then(
-    async (res) => ({ status: res.status, body: await res.json(), ms: Date.now() - started }),
-    (err) => ({ status: null, fehler: String(err), ms: Date.now() - started }),
+function alsErgebnis(anfrage) {
+  return anfrage.then(
+    async (res) => ({ status: res.status, body: await res.json() }),
+    (err) => ({ status: null, fehler: String(err) }),
   );
 }
 
 function raiseConsult(srv, conversationId = CONVERSATION_ID, question = QUESTION) {
-  return mitDauer(() =>
+  return alsErgebnis(
     abrufMitFrist(`${srv.localUrl}${CONSULT_PATH}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", [TOOL_TOKEN_HEADER]: TOOL_TOKEN },
@@ -163,13 +168,13 @@ function raiseConsult(srv, conversationId = CONVERSATION_ID, question = QUESTION
 }
 
 function pollAfterOpenConsult(srv) {
-  return mitDauer(() =>
+  return alsErgebnis(
     abrufMitFrist(`${srv.localUrl}/api/calls/${CALL_ID}/consult?after=${EVENT_ID}`),
   );
 }
 
 function pollNextConsult(srv, callId = CALL_ID) {
-  return mitDauer(() =>
+  return alsErgebnis(
     abrufMitFrist(`${srv.localUrl}/api/calls/${callId}/consult`),
   );
 }
@@ -200,16 +205,14 @@ async function startWithExpiredConsult(t, db) {
   const srv = await db.starte(KURZE_FRIST_ENV);
   const webhook = raiseConsult(srv);
   await rueckfrageGestellt(t, srv);
+  await uhrVorstellen(srv, KURZ_OFFEN_MS);
   return { srv, abgelaufen: await webhook };
 }
 
 function shutdown(srv) {
-  const sentAt = Date.now();
-  const exited = new Promise((resolve) =>
-    srv.child.once("exit", (code) => resolve({ code, ms: Date.now() - sentAt })),
-  );
+  const exited = new Promise((resolve) => srv.child.once("exit", (code) => resolve({ code })));
   srv.child.kill("SIGTERM");
-  return { sentAt, exited };
+  return { exited };
 }
 
 function hardKill(srv) {
@@ -220,30 +223,53 @@ function hardKill(srv) {
   return exited;
 }
 
-async function pruefeAblaufOhneAntwort(ctx, abgelaufen) {
-  await ctx.test("Vorbedingung: die Rueckfrage lief ab, weil niemand geantwortet hat", () => {
+async function pruefeAblaufOhneAntwort(ctx, db, abgelaufen) {
+  await ctx.test("Vorbedingung: die Rueckfrage lief ab, weil niemand geantwortet hat", async () => {
     assert.equal(
       abgelaufen.status,
       HTTP_OK,
       `beantwortet erwartet, war ${abgelaufen.fehler ?? abgelaufen.status}`,
     );
     assert.equal(abgelaufen.body.status, "timeout", "abgelaufen, NICHT beantwortet");
-    assert.ok(
-      abgelaufen.ms >= KURZ_OFFEN_MS,
-      `nach ${abgelaufen.ms} ms zurueck - erst die volle Haltefrist ${KURZ_OFFEN_MS} ms ` +
-        "ist die Gespraechszeit, die diese Rueckfrage gekostet hat. Kaeme die Absage " +
-        "frueher, maesse der Fall einen abgerissenen Warter statt eines Fristablaufs.",
+    assert.equal(
+      (await persistedCall(db)).consults[0].status,
+      CONSULT_STATUS.TIMED_OUT,
+      "die Frist ist abgelaufen - sonst maesse der Fall einen abgerissenen Warter",
     );
   });
 }
 
-async function rueckfrageOderAbsage(t, db, { srv, versuch }) {
+function meldetAntwort(versuch) {
   const antwort = Object.assign(new EventEmitter(), { da: false });
   const melden = () => {
     antwort.da = true;
     antwort.emit("aenderung");
   };
   versuch.then(melden, melden);
+  return antwort;
+}
+
+async function plaetze(db) {
+  return (await db.sql(PLAETZE_SQL)).rows.map((zeile) => zeile.platz);
+}
+
+async function haltendeAbfrage(t, db, srv) {
+  const vorher = await plaetze(db);
+  const abfrage = pollNextConsult(srv);
+  const antwort = meldetAntwort(abfrage);
+  await warteBis(
+    t,
+    { quellen: [db.aenderungen, antwort], kind: srv.child, ausgabe: () => srv.stdout },
+    async () => antwort.da || (await plaetze(db)).some((platz) => !vorher.includes(platz)),
+  );
+  return async function nachAblaufDerHaltefrist() {
+    await uhrVorstellen(srv, HALTEFRIST_MS);
+    return abfrage;
+  };
+}
+
+async function rueckfrageOderAbsage(t, db, { srv, versuch }) {
+  const antwort = meldetAntwort(versuch);
   const { datensatz } = await warteBis(
     t,
     { quellen: [db.aenderungen, antwort], kind: srv.child, ausgabe: () => srv.stdout },
@@ -318,9 +344,8 @@ test("EL-NEUSTART 2: faehrt der Dienst herunter, bekommt der wartende Anbieter-A
   mitDatenbank(ctx, seed(), async (db) => {
     const { srv, webhook } = await startWithOpenConsult(ctx, db);
     try {
-      const { sentAt, exited } = shutdown(srv);
+      const { exited } = shutdown(srv);
       const result = await webhook;
-      const antwortNachMs = Date.now() - sentAt;
       const ende = await exited;
 
       await ctx.test("die Verbindung wird beantwortet, nicht gekappt", () => {
@@ -331,13 +356,6 @@ test("EL-NEUSTART 2: faehrt der Dienst herunter, bekommt der wartende Anbieter-A
         );
         assert.equal(result.body.status, "timeout", "klare Absage, kein Erfolg vorgetaeuscht");
         assert.ok(result.body.answer, "der Anbieter bekommt einen aussprechbaren Text");
-      });
-
-      await ctx.test("die Absage kommt aus der Freigabe, nicht aus dem Aussitzen der Frist", () => {
-        assert.ok(
-          antwortNachMs < DRAIN_ANTWORT_MAX_MS,
-          `Antwort erst nach ${antwortNachMs} ms - die Haltefrist ist ${OPEN_MS} ms`,
-        );
       });
 
       await ctx.test("der Dienst endet mit 0, nicht am Signal-Kill", () => {
@@ -363,9 +381,8 @@ test("EL-NEUSTART 3: faehrt der Dienst herunter, wird der wartende Auftraggeber-
           return rows[0].notiert;
         },
       );
-      const { sentAt } = shutdown(srv);
+      const { exited } = shutdown(srv);
       const result = await poll;
-      const antwortNachMs = Date.now() - sentAt;
 
       await ctx.test("der Poll kehrt zurueck, statt bis zum Prozesstod zu haengen", () => {
         assert.equal(
@@ -376,14 +393,12 @@ test("EL-NEUSTART 3: faehrt der Dienst herunter, wird der wartende Auftraggeber-
         assert.equal(result.body.event, "none", "kein Ereignis - der Klient hoert auf zu warten");
       });
 
-      await ctx.test("auch hier aus der Freigabe, nicht aus dem Aussitzen der Haltezeit", () => {
-        assert.ok(
-          antwortNachMs < DRAIN_ANTWORT_MAX_MS,
-          `Antwort erst nach ${antwortNachMs} ms - die Haltezeit ist ${CONSULT_POLL_HOLD_MS} ms`,
-        );
-      });
-
       await webhook;
+      const ende = await exited;
+
+      await ctx.test("der Dienst endet mit 0, nicht am Signal-Kill", () => {
+        assert.equal(ende.code, 0);
+      });
     } finally {
       await srv.stop();
     }
@@ -417,11 +432,12 @@ test("EL-NEUSTART 4: nach dem Neustart steht die verwaiste Rueckfrage nicht mehr
       await ctx.test(
         "der Auftraggeber bekommt die verwaiste Frage nicht erneut vorgelegt",
         async () => {
-          const vorgelegt = await pollNextConsult(neu);
+          const nachAblaufDerHaltefrist = await haltendeAbfrage(ctx, db, neu);
+          const vorgelegt = await nachAblaufDerHaltefrist();
           assert.equal(vorgelegt.status, HTTP_OK);
-          assert.notEqual(
+          assert.equal(
             vorgelegt.body.event,
-            "consult",
+            "none",
             "die Antwort auf diese Frage kann niemanden mehr erreichen - sie darf nicht " +
               "noch einmal gestellt werden",
           );
@@ -471,7 +487,7 @@ test("EL-NEUSTART 5: nach einem HARTEN Abbruch schliesst der Neustart die verwai
       await nichtMehrLebend(db, besitzer.instanz);
       neu = await db.starte(CONSULT_ON_ENV);
 
-      const verwaisterPoll = pollNextConsult(neu);
+      const nachAblaufDerHaltefrist = await haltendeAbfrage(ctx, db, neu);
 
       await ctx.test(
         "Positiv-Kontrolle: beide Anrufe laufen nach dem Neustart weiter",
@@ -526,7 +542,7 @@ test("EL-NEUSTART 5: nach einem HARTEN Abbruch schliesst der Neustart die verwai
         assert.equal(result.body.answer, ANSWER_FACT);
       });
 
-      const verwaist = await verwaisterPoll;
+      const verwaist = await nachAblaufDerHaltefrist();
 
       await ctx.test("dem frischen Poll wird die verwaiste Frage nicht mehr vorgelegt", () => {
         assert.equal(
@@ -631,7 +647,7 @@ test("EL-NEUSTART 7: nach einer Rueckfrage, die ABLIEF, weil niemand geantwortet
   mitDatenbank(ctx, seed(), async (db) => {
     const { srv, abgelaufen } = await startWithExpiredConsult(ctx, db);
     try {
-      await pruefeAblaufOhneAntwort(ctx, abgelaufen);
+      await pruefeAblaufOhneAntwort(ctx, db, abgelaufen);
       await pruefeNaechsteRueckfrage(ctx, db, srv);
     } finally {
       await srv.stop();
@@ -688,11 +704,6 @@ test("EL-NEUSTART 9: nach einem GEORDNETEN Herunterfahren darf DERSELBE Anruf wi
               "Verbindung hiesse, der Drain ist gar nicht gelaufen",
           );
           assert.equal(abgesagt.body.status, "timeout", "abgelaufen, NICHT beantwortet");
-          assert.ok(
-            abgesagt.ms < OPEN_MS,
-            `erst nach ${abgesagt.ms} ms zurueck - die Haltefrist ist ${OPEN_MS} ms. Dann ` +
-              "kaeme die Absage aus dem Fristablauf statt aus dem Herunterfahren.",
-          );
         },
       );
 
@@ -755,7 +766,7 @@ test("EL-NEUSTART 10: lief eine Rueckfrage VOR dem geordneten Herunterfahren ab,
     const { srv, abgelaufen } = await startWithExpiredConsult(ctx, db);
     let neu = null;
     try {
-      await pruefeAblaufOhneAntwort(ctx, abgelaufen);
+      await pruefeAblaufOhneAntwort(ctx, db, abgelaufen);
 
       await srv.stop();
       neu = await db.starte(CONSULT_ON_ENV);
@@ -776,7 +787,7 @@ test("EL-NEUSTART 11: after-Abfrage-Parameter als Liste gilt als fehlend, die of
     const { srv, webhook } = await startWithOpenConsult(ctx, db);
     try {
       const fehlend = await pollNextConsult(srv);
-      const liste = await mitDauer(() =>
+      const liste = await alsErgebnis(
         abrufMitFrist(`${srv.localUrl}/api/calls/${CALL_ID}/consult?after=${EVENT_ID}&after=${ZWEITES_EVENT_ID}`),
       );
 

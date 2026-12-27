@@ -116,7 +116,12 @@ export async function starteErsatz(t, umgebung = {}, einstellungen = undefined) 
   if (port === undefined) assert.fail(`der Ersatz-Server soll lauschen, endet aber mit code ${code}. Ausgabe:\n${ausgabe()}`);
   assert.ok(port > 0, `der Ersatz-Server soll in der Startzeile den Port nennen, auf dem er wirklich lauscht. Ausgabe:\n${ausgabe()}`);
   const url = `http://127.0.0.1:${port}`;
-  if (einstellungen !== undefined) await stelleEin(url, einstellungen);
+  try {
+    if (einstellungen !== undefined) await stelleEin(url, einstellungen);
+  } catch (fehler) {
+    await stoppe();
+    throw fehler;
+  }
   return {
     url,
     port,
@@ -127,6 +132,17 @@ export async function starteErsatz(t, umgebung = {}, einstellungen = undefined) 
     hole: (pfad, optionen = {}) => abrufMitFrist(`${url}${pfad}`, optionen),
     status: async () => (await abrufMitFrist(`${url}${STATUS_PFAD}`)).json(),
   };
+}
+
+export const zweiRunden = () => new Promise((weiter) => setImmediate(() => setImmediate(weiter)));
+
+export async function offeneAnfragenBis(ersatz, erwartet) {
+  let zuletzt = await ersatz.status();
+  while (zuletzt.offeneAnfragen !== erwartet) {
+    await zweiRunden();
+    zuletzt = await ersatz.status();
+  }
+  return zuletzt.offeneAnfragen;
 }
 
 const GLEICHZEITIGE_ANFRAGEN = 50;

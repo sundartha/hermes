@@ -17,6 +17,7 @@ import {
   rufe,
   anrufeVon,
   abgelehnt,
+  wahlenBeimAnbieter,
 } from "../helpers/ausgehende-sperren.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 
@@ -44,7 +45,7 @@ test("3395-R4: Mandanten-Sperren - KYC, Abo, Zahlung offen, Name, Nummer, unbeka
     { name: "ohnename", tenant: { ownerName: "", ...kontingentSaat() } },
     { name: "ohnenummer", nr: null, tenant: kontingentSaat() },
   ];
-  await mitServer({ seed: aufbau(zeilen) }, async (srv) => {
+  await mitServer({ seed: aufbau(zeilen), env: { FAKE_ORIGINATE: "false" } }, async (srv) => {
     await kopieSetzen(srv, "offen", "zahlung_offen");
     await kopieSetzen(srv, "beendet", "beendet");
     await kopieSetzen(srv, "aktiv", "aktiv");
@@ -62,12 +63,15 @@ test("3395-R4: Mandanten-Sperren - KYC, Abo, Zahlung offen, Name, Nummer, unbeka
     );
     for (const name of ["otp", "none", "ohnekyc", "gesperrt", "offen", "beendet", "ohnename", "ohnenummer"])
       assert.deepEqual(await anrufeVon(srv, name), [], `${name}: kein Call-Datensatz`);
+    assert.equal(wahlenBeimAnbieter(srv), 0, "kein abgelehnter Kunde loest beim Anbieter eine Wahl aus");
 
-    for (const name of ["ok", "aktiv"]) {
+    const erlaubt = ["ok", "aktiv"];
+    for (const name of erlaubt) {
       const antwort = await rufe(srv, name);
       assert.equal(antwort.status, HTTP_OK, `${name}: ein freigeschalteter Mandant wird nicht abgelehnt (${JSON.stringify(antwort.body)})`);
       assert.equal((await anrufeVon(srv, name)).length, 1);
     }
+    assert.equal(wahlenBeimAnbieter(srv), erlaubt.length, "jeder erlaubte Anruf wird beim Anbieter genau einmal gewaehlt");
   });
 });
 

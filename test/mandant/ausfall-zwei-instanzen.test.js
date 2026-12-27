@@ -1,14 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { speicherBereiche } from "../../src/store.js";
+import { speicherBereiche } from "../../src/store/eingang.js";
 import { makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 const SCHREIBFEHLER_LOG = "[pg] ausfall schreiben fehlgeschlagen:";
-const OFFENE_SQL = `SELECT code, last_attempt_at, reported_at, delivered_channels FROM outage_alert
+const OFFENE_SQL = `SELECT id, code, last_seen_at, last_attempt_at, reported_at, delivered_channels FROM outage_alert
   WHERE code = $1 AND closed_at IS NULL`;
 const ALLE_SQL = `SELECT count(*)::int AS anzahl FROM outage_alert WHERE code = $1`;
 const JETZT_MS = Date.parse("2026-09-01T10:00:00.000Z");
+const FENSTER_MS = 3_600_000;
 const FRUEHER_MS = JETZT_MS - 60_000;
 
 const gemeinsam = await pgliteAlsRolleOhneSuperuser();
@@ -161,9 +162,9 @@ test("Marker: urteilClaimen reicht den Marker an beurteile und claimt nur bei Al
   };
   const istAlarm = (ergebnis) => ergebnis.alarm;
 
-  await a.ausfall.urteilClaimen({ bucket: code, nowMs: JETZT_MS, beurteile, istAlarm });
+  await a.ausfall.urteilClaimen({ bucket: code, nowMs: JETZT_MS, windowMs: FENSTER_MS, beurteile, istAlarm });
   assert.equal(await alle(code), 0);
-  const ergebnis = await a.ausfall.urteilClaimen({ bucket: code, nowMs: JETZT_MS, beurteile, istAlarm });
+  const ergebnis = await a.ausfall.urteilClaimen({ bucket: code, nowMs: JETZT_MS, windowMs: FENSTER_MS, beurteile, istAlarm });
 
   assert.deepEqual(ergebnis, { alarm: true });
   assert.equal(gesehen[0].marker, undefined);
@@ -182,10 +183,9 @@ test("Marker: offeneMarkerSchliessen schliesst nur die gewählten Marker und zä
   assert.equal(anzahl, 1);
   assert.equal((await offene(code)).length, 0);
   assert.equal((await offene(anderer)).length, 1);
-  const zustand = await b.ausfall.offeneAusfallZustand();
-  assert.ok(zustand.outageAlerts.some((alert) => alert.code === anderer));
-  assert.ok(!zustand.outageAlerts.some((alert) => alert.code === code));
-  assert.ok(Array.isArray(zustand.calls));
+  const offeneCodes = (await b.ausfall.offeneMarkerListe()).map((marker) => marker.code);
+  assert.ok(offeneCodes.includes(anderer));
+  assert.ok(!offeneCodes.includes(code));
 });
 
 test("Kriterium 5: ist die Datenbank beim Claim nicht erreichbar, wirft die Operation und der Fehler steht im Log", async (t) => {
@@ -210,7 +210,7 @@ test("Kriterium 5: ist die Datenbank beim Claim nicht erreichbar, wirft die Oper
   assert.equal(await alle(code), 0);
 });
 
-test("Kriterium 5: ein Lesefehler wirft bei offenerMarker und offeneAusfallZustand", async () => {
+test("Kriterium 5: ein Lesefehler wirft bei offenerMarker und offeneMarkerListe", async () => {
   const zustand = { kaputt: false };
   const { b, code } = await zweiInstanzen((text) => {
     if (zustand.kaputt && /FROM outage_alert/.test(text)) throw new Error("Lesen weg");
@@ -219,10 +219,10 @@ test("Kriterium 5: ein Lesefehler wirft bei offenerMarker und offeneAusfallZusta
   zustand.kaputt = true;
 
   await assert.rejects(b.ausfall.offenerMarker({ code }), /Lesen weg/);
-  await assert.rejects(b.ausfall.offeneAusfallZustand(), /Lesen weg/);
+  await assert.rejects(b.ausfall.offeneMarkerListe(), /Lesen weg/);
 });
 
-test("Kriterium 23: legt eine andere Instanz den Marker vor dem Anlegen an, liefert sendeplatzReservieren false und es bleibt eine offene Zeile", async () => {
+async function andereInstanzLegtZuerstAn() {
   const zustand = { angelegt: false, code: "" };
   const { b, code } = await zweiInstanzen(async (text) => {
     if (zustand.angelegt || !/^\s*INSERT INTO outage_alert/.test(text)) return;
@@ -230,10 +230,15 @@ test("Kriterium 23: legt eine andere Instanz den Marker vor dem Anlegen an, lief
     await gemeinsam.query(
       `INSERT INTO outage_alert (id, code, first_seen_at, last_seen_at, last_attempt_at, reported_at, delivered_channels)
        VALUES ($1, $2, $3, $3, $3, $3, $4)`,
-      ["otg-andere-instanz", zustand.code, new Date(FRUEHER_MS).toISOString(), "email"],
+      [`fremd-${zustand.code}`, zustand.code, new Date(FRUEHER_MS).toISOString(), "email"],
     );
   });
   zustand.code = code;
+  return { b, code, zustand, fremdeKennung: `fremd-${code}` };
+}
+
+test("Kriterium 23: legt eine andere Instanz den Marker vor dem Anlegen an, liefert sendeplatzReservieren false und es bleibt eine offene Zeile", async () => {
+  const { b, code, zustand } = await andereInstanzLegtZuerstAn();
   const frei = (marker) => !marker;
 
   const reserviert = await b.ausfall.sendeplatzReservieren({ bucket: code, nowMs: JETZT_MS, frei });
@@ -242,6 +247,36 @@ test("Kriterium 23: legt eine andere Instanz den Marker vor dem Anlegen an, lief
   assert.equal(reserviert, false);
   assert.equal((await offene(code)).length, 1);
   assert.equal(await alle(code), 1);
+});
+
+test("Legt eine andere Instanz den Marker kurz vorher an und ist der Sendeplatz trotzdem frei, wird er reserviert und der fremde Marker aktualisiert statt ein zweiter angelegt", async () => {
+  const { b, code, zustand, fremdeKennung } = await andereInstanzLegtZuerstAn();
+
+  const reserviert = await b.ausfall.sendeplatzReservieren({ bucket: code, nowMs: JETZT_MS, frei: () => true });
+
+  assert.equal(zustand.angelegt, true);
+  assert.equal(reserviert, true);
+  assert.equal(await alle(code), 1);
+  const [zeile] = await offene(code);
+  assert.equal(zeile.id, fremdeKennung);
+  assert.equal(zeile.last_seen_at.toISOString(), new Date(JETZT_MS).toISOString());
+  assert.equal(zeile.last_attempt_at.toISOString(), new Date(JETZT_MS).toISOString());
+});
+
+test("Scheitert das Abschliessen des Reservierens, kommt der Fehler an und es bleibt kein Marker zurueck, der den Alarm unterdrueckt", async (t) => {
+  const zustand = { kaputt: false };
+  const { b, code } = await zweiInstanzen((text) => {
+    if (zustand.kaputt && text === "COMMIT") throw new Error("Abschliessen weg");
+  });
+  t.mock.method(console, "error", () => {});
+
+  zustand.kaputt = true;
+  await assert.rejects(
+    b.ausfall.sendeplatzReservieren({ bucket: code, nowMs: JETZT_MS, frei: () => true }),
+    /Abschliessen weg/,
+  );
+
+  assert.equal(await alle(code), 0);
 });
 
 function logzeilenMitAnfang(fehlerausgabe, anfang) {

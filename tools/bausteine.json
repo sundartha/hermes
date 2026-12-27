@@ -40,19 +40,9 @@
     },
     {
       "baustein": "basis",
-      "zweck": "Reine technische Hilfen ohne Fachwissen: Zeit, Text, Sperren, Log-Maske. Uhrzeit und Wecker holt der Code nur aus `src/utils/zeitquelle.ts`, getrennt von den Zeiteinheiten in `src/utils/timer.ts`. Zeiteinheiten in Millisekunden (`MS_PER_SECOND`, `MS_PER_MINUTE`, `MS_PER_HOUR`, `MS_PER_DAY`) nur aus `src/utils/timer.ts`, nie als eigene Konstante oder Rohzahl. Monate verschieben und Monatsschlüssel bilden nur über `src/utils/month.ts` (`yearMonthKey`, `monthStart`, `previousMonthStart`, `lastDayOfMonth`, `oneMonthBack`), nie mit `getUTCMonth() ± n`, `setUTCMonth` oder `Date.UTC` mit Monatsrechnung. Anfragen nach außen nur mit `anfrage()` aus `src/utils/anfrage.ts`. Antwort-Statuscodes nur über die Namen `HTTP_…` und `antworteFehler` aus `src/utils/http.ts`, nie als Zahl in `res.status()`. Anbieteraufrufe misst nur `umhuelleAnbieter` aus `src/utils/anbieter-messung.ts`; Anbieter, Vorgänge und Ergebnisse stehen dort in festen Listen, nie ein Wert mit Inhalt oder ID als Label. Innere Rückgaben, die gelingen oder scheitern können, haben den Typ `Ergebnis<T, F>` aus `src/utils/ergebnis.ts` und entstehen nur mit `ok(wert)` und `fehler(grund)`, nie als Objektliteral `{ ok: false, … }`; der Zweig wird mit `ergebnis.ok` verengt.",
-      "quellen": [
-        "src/utils/",
-        "src/util.ts",
-        "src/chain-mutex.ts",
-        "src/single-flight.ts",
-        "src/log-maske.ts",
-        "src/middleware.ts",
-        "src/config-fingerprint.js",
-        "src/brand-icon-data.js",
-        "src/render-api.ts"
-      ],
-      "eingaenge": "alle",
+      "zweck": "Reine technische Hilfen ohne Fachwissen: Zeit, Text, Sperren, gemerkte Geheimnisse fürs Log. Andere Bausteine importieren nur aus dem Eingang `src/utils/eingang.ts`; die Dateien unten sagen, wo etwas definiert ist. Uhrzeit und Wecker holt der Code nur aus `src/utils/zeitquelle.ts`, getrennt von den Zeiteinheiten in `src/utils/timer.ts`. Zeiteinheiten in Millisekunden (`MS_PER_SECOND`, `MS_PER_MINUTE`, `MS_PER_HOUR`, `MS_PER_DAY`) nur aus `src/utils/timer.ts`, nie als eigene Konstante oder Rohzahl. Monate verschieben und Monatsschlüssel bilden nur über `src/utils/month.ts` (`yearMonthKey`, `monthStart`, `previousMonthStart`, `lastDayOfMonth`, `oneMonthBack`), nie mit `getUTCMonth() ± n`, `setUTCMonth` oder `Date.UTC` mit Monatsrechnung. Anfragen nach außen nur mit `anfrage()` aus `src/utils/anfrage.ts`. Antwort-Statuscodes nur über die Namen `HTTP_…` und `antworteFehler` aus `src/utils/http.ts`, nie als Zahl in `res.status()`. Anbieteraufrufe misst nur `umhuelleAnbieter` aus `src/utils/anbieter-messung.ts`; Anbieter, Vorgänge und Ergebnisse stehen dort in festen Listen, nie ein Wert mit Inhalt oder ID als Label. Innere Rückgaben, die gelingen oder scheitern können, haben den Typ `Ergebnis<T, F>` aus `src/utils/ergebnis.ts` und entstehen nur mit `ok(wert)` und `fehler(grund)`, nie als Objektliteral `{ ok: false, … }`; der Zweig wird mit `ergebnis.ok` verengt.",
+      "quellen": ["src/utils/"],
+      "eingaenge": ["src/utils/eingang.ts"],
       "nutzt": [],
       "fachlogik": [
         "^src/utils/month\\.[jt]s$",
@@ -66,35 +56,38 @@
     },
     {
       "baustein": "begriffe",
-      "zweck": "Feste Begriffe ohne Zustand, ohne Texte, ohne Ein-/Ausgabe. Neuer Begriff in die passende `src/begriffe/<thema>.js`, nie in eine Sammeldatei.",
+      "zweck": "Feste Begriffe ohne Zustand, ohne Texte, ohne Ein-/Ausgabe. Andere Bausteine importieren nur aus dem Eingang `src/begriffe/eingang.ts`. Neuer Begriff in die passende `src/begriffe/<thema>.ts`, nie in eine Sammeldatei; eine neue Themendatei reicht der Eingang mit `export *` weiter.",
       "quellen": ["src/begriffe/"],
-      "eingaenge": "alle",
+      "eingaenge": ["src/begriffe/eingang.ts"],
       "nutzt": [],
       "fachlogik": ["^src/begriffe/"]
     },
     {
       "baustein": "konfiguration",
       "zweck": "Liest Umgebungsvariablen, prüft sie beim Start und liefert config nach Namensräumen.",
-      "quellen": ["src/config.ts", "src/konfiguration/", "src/boot-guard.ts"],
+      "quellen": ["src/config.ts", "src/konfiguration/"],
       "eingaenge": ["src/config.ts"],
-      "nutzt": []
+      "nutzt": [],
+      "fachlogik": [
+        "^src/konfiguration/rohwerte-llm\\.[jt]s$",
+        "^src/konfiguration/umgebung\\.[jt]s$"
+      ]
     },
     {
       "baustein": "speicher",
-      "zweck": "Hält und speichert den Zustand, eine Fassade für alle. Neuer Begriff in die passende `src/begriffe/<thema>.js`, nie in eine Sammeldatei. Fachliches SQL gehört in den Bereich als `src/<bereich>/<thema>-sql.ts` mit dem Läufer aus `src/store.js`; der Speicher selbst hält nur Verbindung, Läufer, Schreibreihe, Mandanten-Arbeit, Besitz und Migrationen.",
+      "zweck": "Hält und speichert den Zustand, eine Fassade für alle. Neuer Begriff in die passende `src/begriffe/<thema>.js`, nie in eine Sammeldatei. Fachliches SQL gehört in den Bereich als `src/<bereich>/<thema>-sql.ts` mit dem Läufer aus `src/store/eingang.js`; der Speicher selbst hält nur Verbindung, Läufer, Schreibreihe, Mandanten-Arbeit, Besitz und Migrationen.",
       "quellen": [
         "src/store/",
-        "src/store.js",
         "src/db/"
       ],
       "eingaenge": [
-        "src/store.js"
+        "src/store/eingang.js"
       ],
       "innereien": [
         {
           "pfad": "src/store/",
-          "nurAus": ["src/store/", "src/store.js"],
-          "weg": "Innereien aus src/store/ nicht direkt importieren, sondern über die Speicher-Fassade src/store.js."
+          "nurAus": ["src/store/"],
+          "weg": "Innereien aus src/store/ nicht direkt importieren, sondern über die Speicher-Fassade src/store/eingang.js."
         }
       ],
       "nutzt": [],
@@ -121,17 +114,17 @@
       "zweck": "MCP-Werkzeuge und Widgets: Eingabe prüfen, Gateway rufen, Ergebnis aufbereiten und als Karte zeigen.",
       "quellen": ["src/mcp/", "src/ui/"],
       "eingaenge": ["src/mcp/eingang.ts"],
-      "fachlogik": ["^src/ui/widgets/[^/]+/[^/]+\\.ts$"],
+      "fachlogik": ["^src/ui/widgets/[^/]+/[^/]+\\.ts$", "^src/ui/karte-zusammensetzen\\.ts$"],
       "nutzt": []
     },
     {
       "baustein": "sperrdaten",
-      "zweck": "Erkennen und Maskieren eingeschränkter Daten.",
-      "quellen": ["src/restricted-data.ts"],
-      "eingaenge": ["src/restricted-data.ts"],
+      "zweck": "Erkennen und Maskieren eingeschränkter Daten, auch in jeder Logzeile (Log-Maske).",
+      "quellen": ["src/sperrdaten/"],
+      "eingaenge": ["src/sperrdaten/eingang.ts"],
       "nutzt": [],
       "fachlogik": [
-        "^src/restricted-data\\.[jt]s$"
+        "^src/sperrdaten/restricted-data\\.[jt]s$"
       ]
     },
     {
@@ -170,11 +163,14 @@
       "baustein": "posteingang",
       "zweck": "Posteingang und Zusammenfassungen nach dem Anruf.",
       "quellen": [
-        "src/inbox-entry.ts",
+        "src/posteingang/",
         "src/routes/api-inbox.ts"
       ],
       "eingaenge": [],
-      "nutzt": []
+      "nutzt": [],
+      "fachlogik": [
+        "^src/posteingang/inbox-entry\\.[jt]s$"
+      ]
     },
     {
       "baustein": "abrechnung",
@@ -189,7 +185,7 @@
       ],
       "nutzt": [],
       "fachlogik": [
-        "^src/billing/(call-leg-ref|cost-ledger-map|decline|errors|kundenzustand|payment-gate|plan-profile-resolver|provider-enum|provision-outcome|restminuten|statuszeile|telnyx-minutenpreise)\\.[jt]s$"
+        "^src/billing/(call-leg-ref|cost-ledger-map|decline|errors|kundenmail-vorlagen|kundenzustand|payment-gate|plan-profile-resolver|provider-enum|provision-outcome|restminuten|statuszeile|telnyx-minutenpreise)\\.[jt]s$"
       ]
     },
     {
@@ -208,7 +204,6 @@
       "zweck": "Login, Mandant zur Anfrage, Rechte, Website-Anmeldung, Portal und Geo.",
       "quellen": [
         "src/kundenkonto/",
-        "src/route-policy.js",
         "src/routes/_validation.ts"
       ],
       "eingaenge": [
@@ -217,7 +212,7 @@
       "nutzt": ["abrechnung"],
       "testordner": ["anmeldung", "website-onboarding"],
       "fachlogik": [
-        "^src/kundenkonto/(self-service|onboard-guard|portal-paths)\\.[jt]s$",
+        "^src/kundenkonto/(self-service|onboard-guard|portal-paths|nummer-kuerzen)\\.[jt]s$",
         "^src/kundenkonto/geo/resolve\\.[jt]s$"
       ]
     },
@@ -232,7 +227,7 @@
       ],
       "nutzt": ["rueckfrage", "abrechnung", "telefonie", "elevenlabs"],
       "fachlogik": [
-        "^src/anrufe/(call-duration|callee-is-owner|anruf-fristen|call-dedup|ergebnis-zustand|gates-bestanden|outage-classes|outage-detection|sprechpfad|vorfall-koerper)\\.[jt]s$"
+        "^src/anrufe/(call-duration|callee-is-owner|anruf-fristen|call-dedup|gates-bestanden|outage-classes|outage-detection|sprechpfad|vorfall-koerper)\\.[jt]s$"
       ]
     },
     {
@@ -249,7 +244,7 @@
       ],
       "nutzt": [],
       "fachlogik": [
-        "^src/telephony/(answered-by|voice-locale)\\.[jt]s$"
+        "^src/telephony/voice-locale\\.[jt]s$"
       ]
     },
     {
@@ -280,18 +275,19 @@
       ],
       "nutzt": ["abrechnung"],
       "fachlogik": [
-        "^src/elevenlabs/(agent-stimme|b1-doppelankaendigung|inbound-sip-uri|medienweg|nachlauf-politik|nanp-area-codes|nicht-erreicht-frist|time-context|vorspann-pruefung|vorspann-erzeugen|anrufstart-auftrag|eroeffnungs-waechter)\\.[jt]s$",
+        "^src/elevenlabs/(agent-stimme|b1-doppelankaendigung|inbound-sip-uri|medienweg|nachlauf-politik|nanp-area-codes|nicht-erreicht-frist|time-context|vorspann-pruefung|vorspann-erzeugen|anrufstart-auftrag|eroeffnungs-waechter|gespraechslage)\\.[jt]s$",
         "^src/elevenlabs/llm/(gegenseiten-urteil|messages|tool-choice|transient-errors)\\.[jt]s$",
         "^src/elevenlabs/research/(lookup-guard|sanitize)\\.[jt]s$"
       ]
     }
   ],
   "altlast": [
-    { "von": "basis", "nach": "sperrdaten" },
     { "von": "posteingang", "nach": "anrufe" }
   ],
   "testEingaenge": [
     "^src/utils/zeitquelle\\.ts$",
+    "^src/utils/eingang\\.ts$",
+    "^src/sperrdaten/eingang\\.ts$",
     "^src/anrufe/eingang\\.ts$",
     "^src/anrufe/routen/[^_/][^/]*\\.[jt]s$",
     "^src/routes/api-inbox\\.[jt]s$",
@@ -303,15 +299,15 @@
     "^src/kundenkonto/routen/[^_/][^/]*\\.[jt]s$",
     "^src/(server|mcp-server|abschalten)\\.[jt]s$",
     "^src/app\\.[jt]s$",
-    "^src/middleware\\.[jt]s$",
+    "^src/utils/middleware\\.[jt]s$",
     "^src/routes/[^_/][^/]*\\.[jt]s$",
     "^src/mcp/eingang\\.ts$",
     "^src/mcp/mcp-tools\\.[jt]s$",
     "^src/mcp/mcp-server-info\\.[jt]s$",
     "^src/mcp/routen/[^_/][^/]*\\.[jt]s$",
-    "^src/store\\.[jt]s$",
+    "^src/store/eingang\\.[jt]s$",
     "^src/config\\.[jt]s$",
-    "^src/boot-guard\\.[jt]s$",
+    "^src/konfiguration/boot-guard\\.[jt]s$",
     "^src/betrieb/eingang\\.ts$",
     "^src/i18n/eingang\\.ts$",
     "^src/(telephony|elevenlabs|ui)/registry\\.[jt]s$",
@@ -330,8 +326,6 @@
     "src/billing/llm-usage.js",
     "src/billing/meter.js",
     "src/boot.js",
-    "src/brand-icon-data.js",
-    "src/config-fingerprint.js",
     "src/db/migrate.js",
     "src/elevenlabs/claude.js",
     "src/elevenlabs/llm/client.js",
@@ -345,6 +339,7 @@
     "src/kundenkonto/portal-paths.js",
     "src/kundenkonto/portal-pool.js",
     "src/kundenkonto/request-tenant.js",
+    "src/kundenkonto/route-policy.js",
     "src/kundenkonto/routen/api-onboard.js",
     "src/kundenkonto/routen/self-service-routes.js",
     "src/kundenkonto/self-service.js",
@@ -359,14 +354,12 @@
     "src/mcp/routen/intern-probe-mcp.js",
     "src/mcp/routen/mcp.js",
     "src/process-guards.js",
-    "src/route-policy.js",
     "src/routes/api-deploy-info.js",
     "src/routes/bearer-schluessel.js",
     "src/routes/intern-anrufe-laufend.js",
     "src/routes/intern-anrufpause.js",
     "src/routes/intern-status.js",
     "src/server.js",
-    "src/store.js",
     "src/store/aktive-anrufe-sql.js",
     "src/store/anruf-nummern-sql.js",
     "src/store/anruf-suche-sql.js",
@@ -376,6 +369,7 @@
     "src/store/audit-store.js",
     "src/store/bereiche.js",
     "src/store/durable-audit.js",
+    "src/store/eingang.js",
     "src/store/einstellungen-sql.js",
     "src/store/fristen-sql.js",
     "src/store/instanz-besitz.js",
@@ -408,11 +402,12 @@
     "src/store/zustand/besitz.js",
     "src/store/zustand/grundlagen.js",
     "src/store/zustand/nutzung.js",
-    "src/telephony/adapters/telnyx/config-read.js",
     "src/telephony/adapters/telnyx/messaging.js",
     "src/telephony/adapters/telnyx/numbers.js",
     "src/telephony/adapters/telnyx/voice.js",
     "src/telephony/adapters/telnyx/webhook-events.js",
+    "src/utils/brand-icon-data.js",
+    "src/utils/config-fingerprint.js",
     "src/utils/healthz-route.js",
     "src/wiring/web-login.js",
     "src/zeitsteuerung.js"

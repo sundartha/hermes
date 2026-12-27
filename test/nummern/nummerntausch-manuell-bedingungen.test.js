@@ -34,7 +34,7 @@ async function lauf(store, telnyx) {
   const logger = { log: (zeile) => zeilen.push(zeile), warn() {}, error() {} };
   await runNummerntausch({
     store,
-    config: withConfigNamespaces({ provisioningEnabled: true, maxNumbers: 50, maxNumbersPerTenant: 1, paymentEnabled: true }),
+    config: withConfigNamespaces({ provisioningEnabled: true, maxNumbersPerTenant: 1, paymentEnabled: true }),
     numberProvisioning: () => telnyx,
     sipRegistrar: { ensureRegistration: async ({ numberId }) => ({ phoneNumberId: `phnum_${numberId}`, angelegt: true }) },
     inboundTrunkSchreiber: null,
@@ -97,7 +97,7 @@ test("Ersatznummer provisioning und nicht released -> wird erneut gekauft", asyn
 const { starteNummerntausch } = await import("../../src/nummern/eingang.ts");
 
 function konfiguration() {
-  return withConfigNamespaces({ provisioningEnabled: true, maxNumbers: 50, maxNumbersPerTenant: 1, paymentEnabled: true });
+  return withConfigNamespaces({ provisioningEnabled: true, maxNumbersPerTenant: 1, paymentEnabled: true });
 }
 
 async function protokollierterLauf({ store, telnyx, sipRegistrar, config = konfiguration() }) {
@@ -180,7 +180,7 @@ test("Bricht der Gesamtlauf ab, steht der Grund im Fehlerprotokoll", async () =>
 
   await starteNummerntausch({
     store,
-    config: withConfigNamespaces({ provisioningEnabled: true, maxNumbers: 50, maxNumbersPerTenant: 1 }),
+    config: withConfigNamespaces({ provisioningEnabled: true, maxNumbersPerTenant: 1 }),
     numberProvisioning: () => anbieter(),
     sipRegistrar: null,
     inboundTrunkSchreiber: null,

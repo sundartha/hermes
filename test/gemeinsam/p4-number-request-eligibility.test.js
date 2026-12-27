@@ -4,7 +4,7 @@ import { tenantMayRequestNumber, requestNumber } from "../../src/store/state-ops
 import { TENANT_STATUS } from "../../src/begriffe/mandant.ts";
 import { REQUEST_NUMBER_REASON } from "../../src/begriffe/nummern-vergabe.ts";
 
-const CAPS = { maxNumbers: 10, maxNumbersPerTenant: 10 };
+const CAPS = { maxNumbersPerTenant: 10 };
 
 const SPERRZEIT = "2026-01-01T00:00:00.000Z";
 

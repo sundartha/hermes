@@ -211,19 +211,14 @@ function assertNothingOrdered({ tab, orders }) {
 }
 
 describe("/app/bezahlen: Stand des Abos entscheidet", { skip: SKIP }, () => {
-  for (const [what, given] of [
-    ["Bezahlt, aber das Konto gibt es schon", { search: "?tarif=starter&sub=account_exists" }],
-    ["Die Zahlung wird geprüft", { search: "?tarif=starter&card=error" }],
-  ]) {
-    test(`${what}: Nichts lädt zu einem zweiten Kauf ein, weder der Weg zu den Preisen noch „Konto anlegen“`, async () => {
-      await visit(given, async ({ tab }) => {
-        await tab.until("Die Meldung steht da", `/schon ein Konto|Wir prüfen/i.test(${SHOWN}.messages.join(" "))`);
-        const { links, text } = await tab.evaluate(SHOWN);
-        assert.deepEqual(links.filter(leadsToPrices), []);
-        assert.doesNotMatch(text, /Konto anlegen|verlängert sich/i);
-      });
+  test("Bezahlt, aber das Konto gibt es schon: Nichts lädt zu einem zweiten Kauf ein, weder der Weg zu den Preisen noch „Konto anlegen“", async () => {
+    await visit({ search: "?tarif=starter&sub=account_exists" }, async ({ tab }) => {
+      await tab.until("Die Meldung steht da", `/schon ein Konto/i.test(${SHOWN}.messages.join(" "))`);
+      const { links, text } = await tab.evaluate(SHOWN);
+      assert.deepEqual(links.filter(leadsToPrices), []);
+      assert.doesNotMatch(text, /Konto anlegen|verlängert sich/i);
     });
-  }
+  });
 
   test("Ist unklar, welches Abo gilt, gibt es Kontakt und den Weg zum Kündigen, aber keine Bestellung", async () => {
     const subscription = json(HTTP.conflict, { error: "subscription_unclear" });
@@ -260,7 +255,7 @@ describe("/app/bezahlen: Stripe, Inhaltsrichtlinie und Rahmen", { skip: SKIP }, 
     await visit({ search: "?tarif=starter" }, async ({ tab }) => {
       await shownOrder(tab);
       assert.ok(tab.requests.includes(STRIPE_JS), `Stripe.js kommt nicht von ${STRIPE_JS}`);
-      assert.deepEqual(await tab.violations(), [], "Die Seite verstößt gegen die Content-Security-Policy aus src/middleware.ts");
+      assert.deepEqual(await tab.violations(), [], "Die Seite verstößt gegen die Content-Security-Policy aus src/utils/middleware.ts");
       assert.deepEqual(tab.foreign, [], "Die Seite fragt außer Stripe einen fremden Ursprung an");
     });
   });

@@ -38,7 +38,7 @@ function umgebungSetzen() {
 async function datenbankAnlegen(storeHolen) {
   const anlegen = aufraeumenVormerken(storeHolen);
   const db = await anlegen(await vorlage("leer", async () => {}, []));
-  await db.exec(`CREATE ROLE abfrage_boot_app NOSUPERUSER NOBYPASSRLS;
+  await db.exec(`CREATE ROLE abfrage_boot_app NOSUPERUSER NOBYPASSRLS CREATEROLE;
     GRANT CREATE, USAGE ON SCHEMA public TO abfrage_boot_app;
     SET ROLE abfrage_boot_app;`);
   poolAufPglite(db);
@@ -110,7 +110,7 @@ globalThis.fetch = async (url) => {
       : { status: "in-progress", transcript: [], metadata: {} };
   return new Response(JSON.stringify(antwort), { status: 200 });
 };
-store = await import("../../src/store.js");
+store = await import("../../src/store/eingang.js");
 await store.oeffneSpeicher();
 const { legeMandantAn, legeNummernAn } = await import("../pg-helpers.js");
 await legeMandantAn(db, MANDANT, { kycLevel: "card", ownerName: "Abfrage Boot", ...kontingentSaat() });

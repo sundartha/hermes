@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { after, before, test } from "node:test";
 
-import { createGeteilterRateLimiter, createRateLimiter, sende429WennGesperrt } from "../../src/middleware.ts";
+import { createGeteilterRateLimiter, createRateLimiter, sende429WennGesperrt } from "../../src/utils/middleware.ts";
 import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";

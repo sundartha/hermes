@@ -50,6 +50,11 @@ nichts beweist, solange die Luecke offen ist:
   sicherstellen, dass der Testagent kein Recherche-Werkzeug angehaengt hat,
   sonst prueft A9 nichts.
 
+**Die Definitionen passen nicht zum Staging-Agenten.** Sie gehoeren zum alten
+Prompt und zu den Werkzeugen der Produktion. Vor einem Lauf gegen Staging
+muessen Variablen und Werkzeug-IDs angepasst werden, sonst besteht jeder
+`verify_absence`-Test, ohne etwas zu pruefen.
+
 ## Ablage: `test_configs/` + `tests.json`
 
 Was die ElevenLabs-CLI erwartet (belegt,
@@ -65,6 +70,8 @@ your_project/
 ├── tool_configs/
 └── test_configs/
 ```
+
+Bei uns hat `tool_configs/` je Umgebung einen Ordner: `produktion/` und `staging/`.
 
 Die CLI erwartet also eine Registry-Datei `tests.json` im Projekt-Wurzel-
 verzeichnis plus einen Ordner `test_configs/` fuer die einzelnen Testdateien.

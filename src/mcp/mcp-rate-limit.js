@@ -1,5 +1,9 @@
-import { makeFixedWindowCounter, RATE_WINDOW_MS, RATE_SWEEP_INTERVAL_MS } from "../middleware.ts";
-import { isTrustedLocalCaller } from "../utils/vertrauter-aufruf.ts";
+import {
+  makeFixedWindowCounter,
+  RATE_WINDOW_MS,
+  RATE_SWEEP_INTERVAL_MS,
+  isTrustedLocalCaller,
+} from "../utils/eingang.ts";
 import { TENANT_REJECT } from "../kundenkonto/eingang.ts";
 
 export function ablehnungsSchluessel(req, verifizierteSub) {

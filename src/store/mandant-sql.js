@@ -23,12 +23,11 @@ export const SPALTE_JE_SCHLUESSEL = Object.freeze({
   stripeCancelAtPeriodEnd: "stripe_cancel_at_period_end",
   stripeAboZustand: "abo_zustand",
   stripeEndetAm: "stripe_endet_am",
-  numberProvisionSkipReason: "number_provision_skip_reason",
-  numberProvisionSkipAt: "number_provision_skip_at",
   numberReleasePending: "number_release_pending",
 });
 
-const SPERRE_SPALTEN = ["status", ...Object.values(SPALTE_JE_SCHLUESSEL)].join(", ");
+export const ABO_SPALTEN = Object.freeze(["status", ...Object.values(SPALTE_JE_SCHLUESSEL)]);
+const SPERRE_SPALTEN = ABO_SPALTEN.join(", ");
 const LESEN_SQL = `SELECT ${SPERRE_SPALTEN} FROM tenant WHERE id = $1`;
 const ERSTER_WERT_PLATZHALTER = 2;
 
@@ -62,6 +61,18 @@ export function aboAusZeile(zeile) {
   return felder;
 }
 
+export function aboLesungAus(tenantId, zeile) {
+  const felder = Object.fromEntries(
+    Object.entries(zeile ? aboAusZeile(zeile) : {}).filter(([, wert]) => wert !== null),
+  );
+  const zustand = { tenants: [{ id: tenantId, ...felder }] };
+  return {
+    abo: tenantSubscription(zustand, tenantId),
+    stripe: tenantStripe(zustand, tenantId),
+    felder,
+  };
+}
+
 const schreiberFuer = (spalten) => async (client, tenantId, werte) => {
   const schluessel = Object.keys(werte);
   const setzen = schluessel.map(
@@ -93,22 +104,12 @@ const unbestaetigtSql = (mandant) =>
   `EXISTS (SELECT 1 FROM account k WHERE k.tenant_id = ${mandant} AND k.kauf_unbestaetigt) AS unbestaetigt`;
 
 function macheAboSql({ runner, schreiber }) {
-  async function aboLesen(tenantId) {
-    const zeile = await runner.withClient((client) => sperreZeile(client, tenantId));
-    const felder = Object.fromEntries(
-      Object.entries(zeile ? aboAusZeile(zeile) : {}).filter(([, wert]) => wert !== null),
-    );
-    const zustand = { tenants: [{ id: tenantId, ...felder }] };
-    return {
-      abo: tenantSubscription(zustand, tenantId),
-      stripe: tenantStripe(zustand, tenantId),
-      felder,
-    };
-  }
+  const aboLesen = async (tenantId) =>
+    aboLesungAus(tenantId, await runner.withClient((client) => sperreZeile(client, tenantId)));
 
-  async function mandantenSperren() {
+  async function mandantenSperren({ ids = null } = {}) {
     const { rows } = await runner.withClient((client) =>
-      client.query(`SELECT id, ${SPERRE_SPALTEN} FROM tenant`),
+      client.query(`SELECT id, ${SPERRE_SPALTEN} FROM tenant WHERE $1::text[] IS NULL OR id = ANY($1)`, [ids]),
     );
     return rows.map((zeile) => ({ id: zeile.id, ...aboAusZeile(zeile) }));
   }

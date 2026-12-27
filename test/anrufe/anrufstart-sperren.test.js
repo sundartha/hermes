@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { ANRUFSTART_AUSGANG, ANRUFSTART_SPERRE, makeAnrufstartAuftrag } from "../../src/elevenlabs/anrufstart-auftrag.ts";
-import * as speicher from "../../src/store.js";
+import * as speicher from "../../src/store/eingang.js";
 import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 
 const MANDANT = "t_anrufstart_sperre";
@@ -15,6 +15,8 @@ const ZEHN_MINUTEN_MS = 600 * MS_JE_SEKUNDE;
 const gespraech = (callee) => ({
   conversation_initiation_client_data: { dynamic_variables: { callee, tenant_token: "token-sperre" } },
 });
+
+const torAntwort = (sperre) => (typeof sperre === "function" ? sperre() : (sperre ?? false));
 
 async function neuerAufbau({ sperren = {}, startFehler = null, markerVorMs = null, anbieterListe = [] } = {}) {
   const { store: db, runner } = await makePgTestStore();
@@ -40,10 +42,10 @@ async function neuerAufbau({ sperren = {}, startFehler = null, markerVorMs = nul
       spur.push("unklar");
     },
     sperren: {
-      eingefroren: () => sperren.eingefroren ?? false,
+      eingefroren: () => torAntwort(sperren.eingefroren),
       pausiert: (angelegt) => {
         spur.push(`pause-fuer:${angelegt.tenantId}`);
-        return sperren.pausiert ?? false;
+        return torAntwort(sperren.pausiert);
       },
       abgebrochen: (angelegt) => {
         spur.push(`abbruch-fuer:${angelegt.id}`);
@@ -84,6 +86,21 @@ for (const [name, sperren, grund] of [
     assert.equal(starts(aufbau.spur), 0);
     assert.ok(aufbau.spur.includes(`ohne-wahl:${aufbau.call.id}:${grund}`));
     assert.equal(aufbau.spur.some((eintrag) => eintrag.startsWith("timer")), false);
+    assert.equal(await aufbau.marker.lies(aufbau.call.id), null);
+  });
+}
+
+for (const [name, tor] of [
+  ["OUTBOUND_FROZEN", "eingefroren"],
+  ["die Anrufpause", "pausiert"],
+]) {
+  test(`Anrufstart-Sperren: Ist ${name} nicht lesbar, wird nichts gewaehlt und kein Marker gesetzt`, async () => {
+    const nichtLesbar = () => {
+      throw new Error("Sperre nicht lesbar");
+    };
+    const aufbau = await neuerAufbau({ sperren: { [tor]: nichtLesbar } });
+    await assert.rejects(lauf(aufbau), /Sperre nicht lesbar/);
+    assert.equal(starts(aufbau.spur), 0);
     assert.equal(await aufbau.marker.lies(aufbau.call.id), null);
   });
 }

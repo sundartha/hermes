@@ -11,14 +11,14 @@ import {
   type AboAuftrag,
   type AboSchreiber,
 } from "../../billing/eingang.ts";
-import { ok } from "../../utils/ergebnis.ts";
-import { pruefeKoerper } from "../../utils/eingabe-pruefen.ts";
 import {
+  ok,
+  pruefeKoerper,
   HTTP_CONFLICT,
   HTTP_NOT_FOUND,
   HTTP_PAYMENT_REQUIRED,
   antworteFehler,
-} from "../../utils/http.ts";
+} from "../../utils/eingang.ts";
 import { asyncBilling, billingUnavailable } from "./billing-fehler.ts";
 
 export const ABO_STAND_PATH = "/api/self-service/billing/subscription";

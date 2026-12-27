@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
-import { isoVor } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
-import { EL_OUTBOUND_BOOT_ENV, seedCall, seedState } from "../helpers.js";
+import { EL_OUTBOUND_BOOT_ENV, seedState } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
 import { neueAnrufNummer } from "./el-bein-attrappe.js";
@@ -12,12 +11,7 @@ import { neueAnrufNummer } from "./el-bein-attrappe.js";
 const HTTP_OK = 200;
 const HTTP_UNAVAILABLE = 503;
 const GRENZE = { timeout: 120_000 };
-const PLATZ_FUER_ALLE_FELDER_DER_ZUSAMMENFASSUNG = 1500;
-const ANGENOMMEN_VOR_S = 20;
-const HOECHSTDAUER_S = 3600;
-const OHNE_ZUSAMMENFASSUNGEN = "t_ohne_zusammenfassungen";
 const AUFTRAG = "Tisch reservieren";
-const MODELLTEXT_OHNE_JSON = "Der Tisch ist reserviert.";
 
 const nachricht = (content, stop = "end_turn") => ({
   id: "msg_7b",
@@ -48,42 +42,6 @@ const nachrichtenIn = (anfrage) => JSON.stringify(anfrage.messages);
 const umgebung = {};
 let nummer = 0;
 
-const ENDE_FAELLE = {
-  gelungen: {},
-  ohne_urteil: { goal: "" },
-  kein_json: {},
-  ausfall_am_ende: {},
-  abgeschaltet: { tenantId: OHNE_ZUSAMMENFASSUNGEN },
-};
-const endeId = (fall) => `ende_7b_${fall}`;
-
-function laufenderAnruf([fall, felder]) {
-  const angenommenUm = isoVor(ANGENOMMEN_VOR_S);
-  return seedCall({
-    id: endeId(fall),
-    startedAt: angenommenUm,
-    answeredAt: angenommenUm,
-    maxDurationS: HOECHSTDAUER_S,
-    goal: AUFTRAG,
-    transcript: [
-      { role: "agent", text: "Guten Tag", at: angenommenUm },
-      { role: "caller", text: `Ja bitte ${kennung(fall)}`, at: angenommenUm },
-    ],
-    ...felder,
-  });
-}
-
-function bestand() {
-  const gesaet = seedState({
-    calls: Object.entries(ENDE_FAELLE).map(laufenderAnruf),
-    tenants: [
-      { id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas Beispiel" },
-      { id: OHNE_ZUSAMMENFASSUNGEN, status: "active", ownerName: "Ohne Zusammenfassungen" },
-    ],
-  });
-  return { ...gesaet, settings: { [BOOTSTRAP_TENANT_ID]: gesaet.settings, [OHNE_ZUSAMMENFASSUNGEN]: { ...gesaet.settings, allowSummaries: false } } };
-}
-
 before(async () => {
   umgebung.modell = await starteAttrappe((req, res) => {
     let roh = "";
@@ -105,7 +63,7 @@ before(async () => {
       ASSISTANT_CONTEXT_ENABLED: "true",
       LLM_MAX_RETRIES: "2",
     },
-    seed: bestand(),
+    seed: seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas Beispiel" }] }),
   });
 }, GRENZE);
 
@@ -134,22 +92,6 @@ async function starteAnruf(fall, antwort, angaben = {}) {
   assert.equal(anfragenZu(fall).length, 1, "Hermes fragt das Modell vor dem Anruf genau einmal");
   const { calls } = await umgebung.srv.leseSpeicher();
   return calls.find((anruf) => anruf.id === callId);
-}
-
-async function beendeAnruf(fall, antwort) {
-  antwortFuer.set(fall, antwort);
-  const gemeldet = await abrufMitFrist(`${umgebung.srv.localUrl}/voice/status?callId=${endeId(fall)}`, {
-    method: "POST",
-    body: new URLSearchParams({ CallStatus: "completed" }),
-  });
-  assert.equal(gemeldet.status, HTTP_OK);
-  await umgebung.srv.abschlussAbwarten();
-  const { calls, notifications, actionItems } = await umgebung.srv.leseSpeicher();
-  const zumAnruf = (eintrag) => eintrag.callId === endeId(fall);
-  const anruf = calls.find(({ id }) => id === endeId(fall));
-  assert.equal(anruf.status, "completed");
-  assert.ok(anruf.billedAt, "der Anruf ist abgerechnet");
-  return { anruf, hinweise: notifications.filter(zumAnruf), aktionspunkte: actionItems.filter(zumAnruf).map((punkt) => punkt.text) };
 }
 
 test("Vor dem Anruf bekommt das Modell Auftrag, Zusatz und Grenzen, und sein Hintergrund steht am Anruf", GRENZE, async () => {
@@ -198,50 +140,3 @@ for (const { fall, name, antwort } of [
     assert.equal(anruf.mandate ?? null, null);
   });
 }
-
-test("Nach dem Anruf bekommt das Modell Auftrag und Transkript, und Zusammenfassung, Ergebnis, Hinweis und Aktionspunkt sind gespeichert", GRENZE, async () => {
-  const { anruf, hinweise, aktionspunkte } = await beendeAnruf(
-    "gelungen",
-    text(JSON.stringify({ summary: "Tisch ist reserviert.", actionItems: ["Bestaetigung abwarten"], objective_achieved: "yes" })),
-  );
-  const gesendet = anfragenZu("gelungen");
-  assert.equal(gesendet.length, 1);
-  for (const angabe of [AUFTRAG, "Guten Tag", "Ja bitte"]) assert.ok(nachrichtenIn(gesendet[0]).includes(angabe), `das Modell bekommt „${angabe}“`);
-  assert.ok(
-    gesendet[0].max_tokens >= PLATZ_FUER_ALLE_FELDER_DER_ZUSAMMENFASSUNG,
-    `abgeschnittenes JSON gilt als gescheitert (#8555), die Antwort braucht Platz: max_tokens ${gesendet[0].max_tokens}`,
-  );
-  assert.equal(anruf.summary, "Tisch ist reserviert.");
-  assert.equal(anruf.objectiveAchieved, "yes");
-  assert.equal(hinweise.length, 1);
-  assert.ok(hinweise[0].body.includes(anruf.to), "der Hinweis nennt die angerufene Nummer");
-  assert.ok(hinweise[0].body.includes("Tisch ist reserviert."), "der Hinweis trägt die Zusammenfassung");
-  assert.deepEqual(aktionspunkte, ["Bestaetigung abwarten"]);
-});
-
-test("Sagt das Modell nach dem Anruf nicht, ob das Ziel erreicht ist, gilt es als unklar, und es gibt keine Aktionspunkte", GRENZE, async () => {
-  const { anruf, hinweise, aktionspunkte } = await beendeAnruf("ohne_urteil", text(JSON.stringify({ summary: "Gespraech gefuehrt." })));
-  assert.equal(anruf.summary, "Gespraech gefuehrt.");
-  assert.equal(anruf.objectiveAchieved, "unclear");
-  assert.equal(hinweise.length, 1);
-  assert.deepEqual(aktionspunkte, []);
-});
-
-for (const { fall, name, antwort } of [
-  { fall: "kein_json", name: "Antwortet das Modell nach dem Anruf ohne JSON", antwort: text(MODELLTEXT_OHNE_JSON) },
-  { fall: "ausfall_am_ende", name: "Fällt das Modell nach dem Anruf mit 503 aus", antwort: AUSFALL },
-]) {
-  test(`${name}, bleibt es bei einer Anfrage ohne Zusammenfassung und Hinweis, und das Transkript bleibt für den nächsten Versuch`, GRENZE, async () => {
-    const { anruf, hinweise } = await beendeAnruf(fall, antwort);
-    assert.equal(anfragenZu(fall).length, 1, "beim Abschluss keine sofortige Wiederholung");
-    assert.equal(anruf.summary ?? null, null, "der Modelltext wird nicht zur Zusammenfassung");
-    assert.deepEqual(hinweise, [], "ohne brauchbare Zusammenfassung kein Hinweis");
-    assert.equal(anruf.transcript.length, 2);
-  });
-}
-
-test("Hat der Kunde Zusammenfassungen ausgeschaltet, wird der Anruf ohne Modell-Anfrage und ohne Hinweis abgerechnet", GRENZE, async () => {
-  const { hinweise } = await beendeAnruf("abgeschaltet", text(JSON.stringify({ summary: "x" })));
-  assert.equal(anfragenZu("abgeschaltet").length, 0);
-  assert.deepEqual(hinweise, []);
-});

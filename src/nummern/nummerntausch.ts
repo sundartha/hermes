@@ -4,8 +4,8 @@ import { kaufeUnterAnspruch, type Nummernkauf } from "./provisioning.ts";
 import { searchParamsForCountry } from "./provisioning-geo.ts";
 import { elevenlabsNummern } from "./nummern-port.ts";
 import { performNumberRelease } from "./release-reconcile.ts";
-import { TAUSCH_ERGEBNIS, NUMBER_STATUS, speicherBereiche } from "../store.js";
-import type { Ergebnis } from "../utils/ergebnis.ts";
+import { TAUSCH_ERGEBNIS, NUMBER_STATUS, speicherBereiche } from "../store/eingang.js";
+import type { Ergebnis } from "../utils/eingang.ts";
 
 type Nummer = Awaited<ReturnType<typeof provisionNumber>>["number"];
 type Alt = Nummer;
@@ -16,7 +16,6 @@ interface NummernBereich {
   ersatzAnfordern: (eingabe: {
     tenantId: string;
     oldNumberId: string;
-    maxNumbers: number;
     lauf: string;
   }) => Promise<Anspruch>;
   registrierungEintragen: (eingabe: {
@@ -38,7 +37,7 @@ type SipRegistrar = NonNullable<ProvisionDeps["sipRegistrar"]>;
 type NummernPort = ReturnType<typeof elevenlabsNummern>;
 type Konfiguration = Parameters<NummernPort["sipRegistrarWennAktiv"]>[0] &
   Parameters<NummernPort["inboundTrunkSchreiberWennErlaubt"]>[0] & {
-    provisioning: { maxNumbers: number; provisioningEnabled: boolean };
+    provisioning: { provisioningEnabled: boolean };
   };
 type ProvisionDeps = Parameters<typeof provisionNumber>[1];
 type FreigabeDeps = Parameters<typeof performNumberRelease>[0];
@@ -86,11 +85,10 @@ function logge(logger: Logger, { tenantId, alt, neu, ergebnis }: Eintrag): void 
   );
 }
 
-async function fordereErsatzAn({ bereiche, config }: Kontext, alt: Alt, lauf: string): Promise<Anspruch> {
+async function fordereErsatzAn({ bereiche }: Kontext, alt: Alt, lauf: string): Promise<Anspruch> {
   return bereiche.nummern.ersatzAnfordern({
     tenantId: alt.tenantId,
     oldNumberId: alt.id,
-    maxNumbers: config.provisioning.maxNumbers,
     lauf,
   });
 }

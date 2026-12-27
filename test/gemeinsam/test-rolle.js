@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 
 import { echteDatenbank, mitVerbindung, POSTGRES_VARIABLE } from "./echtes-postgres.js";
+import { gibSystemLeser } from "./system-leser.js";
 import { nameMitProzess } from "./testdatenbank-namen.js";
 
 const KENNWORTBYTES = 16;
@@ -32,6 +33,7 @@ export async function echteDatenbankMitRolle(t) {
     await verwaltung.query(
       `CREATE ROLE ${rolle} LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD '${kennwort}'`,
     );
+    await gibSystemLeser(verwaltung, rolle);
     await verwaltung.query(`ALTER DATABASE ${datenbank} OWNER TO ${rolle}`);
   });
   return {

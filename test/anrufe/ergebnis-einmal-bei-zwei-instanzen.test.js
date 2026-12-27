@@ -128,7 +128,7 @@ test("meldet Telnyx das Ende eingehender Anrufe an zwei Instanzen zugleich, ende
     const { entries } = await werkzeug(instanzen[1], "check_inbox", { include_seen: true });
     for (const callId of EINGEHENDE) {
       const { meldungen, aufgaben, zeilen } = await folgenVon(sql, callId);
-      const imPosteingang = entries.filter((eintrag) => eintrag.call_id === callId).map(({ summary }) => summary);
+      const imPosteingang = entries.filter((eintrag) => eintrag.call_id === callId).map(({ result_summary }) => result_summary);
       assert.deepEqual(
         { bewertungen: modell.aufrufe(callId).length, meldungen: meldungen.length, aufgaben, zeilen, imPosteingang },
         { bewertungen: 1, meldungen: 1, aufgaben: [AUFGABE], zeilen: 0, imPosteingang: [ZUSAMMENFASSUNG] },

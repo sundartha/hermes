@@ -1,13 +1,6 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import path from "node:path";
-import { QUELLORDNER } from "../config.ts";
 import { gemeinsamesSkript, widgetSeite, widgetSkript } from "./widget-bauen.ts";
-import {
-  WING_CSS_DARK_STATIC, WING_MARKUP_DARK_STATIC,
-  WING_CSS_DARK_LIVE, WING_MARKUP_DARK_LIVE,
-} from "./wing-markup.ts";
-import { HUD_CARD_CSS } from "./hud-card-css.ts";
+import { WING_DARK_LIVE, WING_DARK_STATIC, type WingVariant } from "./karte-zusammensetzen.ts";
 
 export const WIDGET_AGENT_STATUS = "agent-status";
 export const WIDGET_MY_NUMBER = "my-number";
@@ -20,20 +13,10 @@ export type WidgetId =
   | typeof WIDGET_CALLS
   | typeof WIDGET_CALL;
 
-const WING_DARK_STATIC = "dark-static";
-const WING_DARK_LIVE = "dark-live";
-type WingVariant = typeof WING_DARK_STATIC | typeof WING_DARK_LIVE;
-
 interface WidgetDef {
-  file?: string;
   title: string;
   wing: WingVariant;
 }
-
-const WING_ASSETS_BY_VARIANT = {
-  [WING_DARK_STATIC]: { css: WING_CSS_DARK_STATIC, markup: WING_MARKUP_DARK_STATIC },
-  [WING_DARK_LIVE]: { css: WING_CSS_DARK_LIVE, markup: WING_MARKUP_DARK_LIVE },
-};
 
 const WING_ENGINE_PLACEHOLDER = "<!--__WING_ENGINE__-->";
 const WING_ENGINE_SCRIPT = `<script>\n${gemeinsamesSkript("fluegel-animation", "HermesWingCanvas")}\n</script>`;
@@ -60,13 +43,6 @@ function withI18nScript(html: string): string {
   return html.replace(I18N_PLACEHOLDER, () => I18N_SCRIPT);
 }
 
-const HUD_CARD_CSS_PLACEHOLDER = "/*__HUD_CARD_CSS__*/";
-
-function withHudCardCss(html: string): string {
-  if (!html.includes(HUD_CARD_CSS_PLACEHOLDER)) return html;
-  return html.replace(HUD_CARD_CSS_PLACEHOLDER, HUD_CARD_CSS);
-}
-
 const WIDGET_DEFS: Record<WidgetId, WidgetDef> = {
   [WIDGET_AGENT_STATUS]: { title: "Hermes Agent Status", wing: WING_DARK_STATIC },
   [WIDGET_MY_NUMBER]: { title: "Hermes Agent Number", wing: WING_DARK_STATIC },
@@ -83,21 +59,9 @@ function withBindScript(html: string): string {
   return html.slice(0, idx) + BRUECKEN_SKRIPT + html.slice(idx);
 }
 
-const WING_CSS_PLACEHOLDER = "/*__WING_CSS__*/";
-const WING_MARKUP_PLACEHOLDER = "<!--__WING_MARKUP__-->";
-
-function withWingAssets(html: string, def: WidgetDef): string {
-  const assets = WING_ASSETS_BY_VARIANT[def.wing];
-  return html.replace(WING_CSS_PLACEHOLDER, assets.css).replace(WING_MARKUP_PLACEHOLDER, assets.markup);
-}
-
-const widgetDir = path.join(QUELLORDNER, "ui", "widgets") + path.sep;
 const WIDGET_BASE_HTML = Object.fromEntries(
   Object.entries(WIDGET_DEFS).map(([id, def]): [string, string] => {
-    const raw = def.file ? readFileSync(widgetDir + def.file, "utf8") : widgetSeite(id);
-    const withCss = withHudCardCss(raw);
-    const withAssets = withWingAssets(withCss, def);
-    const withEngine = withWingEngine(withAssets);
+    const withEngine = withWingEngine(widgetSeite(id, def.wing));
     const withMount = withWingCanvasMount(withEngine);
     const withI18n = withI18nScript(withMount);
     return [id, withBindScript(withI18n)];

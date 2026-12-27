@@ -1,20 +1,17 @@
-import { postToHost, UI_READY_FLAG } from "../gemeinsam/bruecke-host.ts";
 import { alsObjekt, feld } from "../gemeinsam/ist-objekt.ts";
 import { METHOD_TOOL_RESULT } from "../gemeinsam/nachrichten.ts";
-import { jetztMs, loescheTakt, loescheWecker, stelleTakt, stelleWecker } from "../gemeinsam/zeitquelle.ts";
+import { Nachfrage } from "../gemeinsam/nachfrage.ts";
+import { TOOL_GET_CALL_RESULT, Werkzeuge, type Antwort } from "../gemeinsam/werkzeuge.ts";
+import { loescheTakt, loescheWecker, stelleTakt, stelleWecker } from "../gemeinsam/zeitquelle.ts";
 import type { Anzeige } from "./anzeige.ts";
 import type { KartenFenster } from "./fenster.ts";
 import {
   EMDASH,
   FALLBACK_TIMEOUT_MS,
-  MAX_CONSECUTIVE_RPC_ERRORS,
-  MAX_RESULT_RETRIES,
-  METHOD_TOOLS_CALL,
+  isTerminalStatus,
   POLL_CONNECTING_MS,
   POLL_INTERVAL_MS,
-  RESULT_RETRY_MS,
   TOOL_CANCEL,
-  TOOL_GET_CALL_RESULT,
   TOOL_GET_STATUS,
 } from "./konstanten.ts";
 
@@ -24,34 +21,28 @@ export function pollPeriodFor(status: string): number {
 
 export interface Ziel {
   status(): string;
-  ergebnisNachladbar(): boolean;
+  ergebnisSteht(): boolean;
   aktualisierungGestoppt(): void;
   anrufStatus(daten: unknown): void;
   anrufErgebnis(daten: unknown): void;
 }
 
-interface Offen {
-  werkzeug: string;
-  gesendetMs: number;
-}
-
 export class Abfrage {
   umlaufMs = 0;
-  private readonly fenster: KartenFenster;
+  private readonly werkzeuge: Werkzeuge;
   private readonly anzeige: Anzeige;
   private readonly ziel: Ziel;
-  private readonly offen = new Map<unknown, Offen>();
+  private readonly nachfrage = new Nachfrage(() => {
+    this.frage(TOOL_GET_CALL_RESULT);
+  });
   private takt: ReturnType<typeof stelleTakt> | null = null;
   private taktMs = 0;
   private notfrist: ReturnType<typeof stelleWecker> | null = null;
   private beantwortet = false;
   private ergebnisGeholt = false;
-  private nachladungen = 0;
-  private fehlerInFolge = 0;
-  private laufnummer = 0;
 
   constructor(fenster: KartenFenster, anzeige: Anzeige, ziel: Ziel) {
-    this.fenster = fenster;
+    this.werkzeuge = new Werkzeuge(fenster);
     this.anzeige = anzeige;
     this.ziel = ziel;
   }
@@ -82,26 +73,24 @@ export class Abfrage {
 
   holeErgebnisEinmal(): void {
     if (this.ergebnisGeholt) return;
-    const callId = this.callId();
-    if (callId && this.sende(TOOL_GET_CALL_RESULT, this.anzeigeAbfrage(callId))) this.ergebnisGeholt = true;
+    this.ergebnisGeholt = this.frage(TOOL_GET_CALL_RESULT);
   }
 
-  ladeErgebnisNach(): void {
-    if (this.nachladungen >= MAX_RESULT_RETRIES) {
-      this.ziel.aktualisierungGestoppt();
-      return;
-    }
-    this.nachladungen += 1;
-    stelleWecker(() => {
-      const callId = this.callId();
-      if (callId) this.sende(TOOL_GET_CALL_RESULT, this.anzeigeAbfrage(callId));
-    }, RESULT_RETRY_MS);
+  planeNachfrage(): void {
+    this.nachfrage.plane();
+  }
+
+  beendeNachfrage(): void {
+    this.nachfrage.beende();
   }
 
   brichAb(): void {
     const callId = this.callId();
     if (!callId) return;
-    if (this.sende(TOOL_CANCEL, { call_id: callId })) this.anzeige.setCancelDisabled(true);
+    const gesendet = this.werkzeuge.rufe(TOOL_CANCEL, { call_id: callId }, (antwort) => {
+      this.verbuche(TOOL_CANCEL, antwort);
+    });
+    if (gesendet) this.anzeige.setCancelDisabled(true);
   }
 
   empfange(nachricht: unknown): void {
@@ -110,43 +99,38 @@ export class Abfrage {
     if (feld(nachricht, "method") === METHOD_TOOL_RESULT && geschoben) {
       this.umlaufMs = 0;
       this.beantwortet = true;
-      if ("result_summary" in geschoben) this.ziel.anrufErgebnis(geschoben);
-      else this.ziel.anrufStatus(geschoben);
+      if ("result_pending" in geschoben) this.ziel.anrufErgebnis(geschoben);
+      else this.meldeStatus(geschoben);
       return;
     }
-    this.empfangeAntwort(nachricht);
+    this.werkzeuge.empfange(nachricht);
   }
 
-  private empfangeAntwort(nachricht: unknown): void {
-    const id = feld(nachricht, "id");
-    const anfrage = this.offen.get(id);
-    if (!anfrage) return;
-    this.offen.delete(id);
-    this.umlaufMs = Math.max(0, jetztMs() - anfrage.gesendetMs);
-    const ergebnis = alsObjekt(feld(nachricht, "result"));
-    if (ergebnis) this.fenster.HermesI18n?.observe?.(feld(ergebnis, "_meta"));
-    if (feld(nachricht, "error")) {
-      this.verbucheFehler(anfrage.werkzeug);
+  private verbuche(werkzeug: string, { daten, fehler, umlaufMs }: Antwort): void {
+    this.umlaufMs = umlaufMs;
+    if (fehler) {
+      this.verbucheFehler(werkzeug);
       return;
     }
-    this.fehlerInFolge = 0;
-    const istErgebnis = anfrage.werkzeug === TOOL_GET_CALL_RESULT;
+    this.nachfrage.gelungen();
     this.beantwortet = true;
-    const daten = feld(ergebnis, "structuredContent");
-    if (istErgebnis) this.ziel.anrufErgebnis(daten);
-    else this.ziel.anrufStatus(daten);
+    if (werkzeug === TOOL_GET_CALL_RESULT) this.ziel.anrufErgebnis(daten);
+    else this.meldeStatus(daten);
+  }
+
+  private meldeStatus(daten: unknown): void {
+    const status = feld(daten, "status");
+    if (status && isTerminalStatus(this.ziel.status()) && !isTerminalStatus(status)) return;
+    this.ziel.anrufStatus(daten);
   }
 
   private verbucheFehler(werkzeug: string): void {
-    if (werkzeug === TOOL_GET_CALL_RESULT && this.ziel.ergebnisNachladbar()) {
-      this.ladeErgebnisNach();
-      return;
-    }
-    this.fehlerInFolge += 1;
-    if (this.fehlerInFolge >= MAX_CONSECUTIVE_RPC_ERRORS) {
+    if (this.nachfrage.endgueltigGescheitert()) {
       this.stoppe();
       this.ziel.aktualisierungGestoppt();
+      return;
     }
+    if (werkzeug === TOOL_GET_CALL_RESULT && !this.ziel.ergebnisSteht()) this.planeNachfrage();
   }
 
   private callId(): string {
@@ -155,24 +139,16 @@ export class Abfrage {
     return wert && wert !== EMDASH ? wert : "";
   }
 
-  private anzeigeAbfrage(callId: string): { call_id: string; language: string } {
-    return { call_id: callId, language: this.fenster.HermesI18n?.locale ?? "en" };
-  }
-
-  private sende(werkzeug: string, argumente: object): boolean {
-    if (!this.fenster[UI_READY_FLAG]) return false;
-    const eltern = this.fenster.parent;
-    if (!eltern || typeof eltern.postMessage !== "function") return false;
-    this.laufnummer += 1;
-    const id = `call-widget-${String(this.laufnummer)}`;
-    this.offen.set(id, { werkzeug, gesendetMs: jetztMs() });
-    postToHost({ parent: eltern }, { jsonrpc: "2.0", id, method: METHOD_TOOLS_CALL, params: { name: werkzeug, arguments: argumente } });
-    return true;
+  private frage(werkzeug: string): boolean {
+    const callId = this.callId();
+    if (!callId) return false;
+    return this.werkzeuge.rufeZuAnruf(werkzeug, callId, (antwort) => {
+      this.verbuche(werkzeug, antwort);
+    });
   }
 
   private readonly tick = (): void => {
-    const callId = this.callId();
-    if (callId) this.sende(TOOL_GET_STATUS, this.anzeigeAbfrage(callId));
+    this.frage(TOOL_GET_STATUS);
   };
 
   private beendeTakt(): void {

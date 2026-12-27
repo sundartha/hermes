@@ -98,7 +98,7 @@ async function oeffneSpeicher(runner) {
 function orchestratorAuf(store) {
   return makeProvisioningOrchestrator({
     store,
-    config: withConfigNamespaces({ ...OHNE_EL_ZUGANG, paymentEnabled: true, maxNumbers: 5, maxNumbersPerTenant: 5 }),
+    config: withConfigNamespaces({ ...OHNE_EL_ZUGANG, paymentEnabled: true, maxNumbersPerTenant: 5 }),
     queue: makeMemoryQueue(),
     billing: {},
     metering: makeMetering({ store }),

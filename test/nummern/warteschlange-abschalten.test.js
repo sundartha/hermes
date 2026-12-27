@@ -1,6 +1,7 @@
 import http from "node:http";
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
+import { zustandInPgBoss } from "../gemeinsam/auftrag-ausgang.js";
 import { neueUhr, pgBossUmgebung } from "../gemeinsam/pgboss-umgebung.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { fakeBilling, fakeProvisioner } from "../helpers.js";
@@ -10,7 +11,7 @@ import { auftraegeIn, nummernIn, speicherMitNummern, starteHermesAufPglite } fro
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makeGracefulShutdown } from "../../src/abschalten.js";
 import { makeProvisioningOrchestrator, handleProvisionJob } from "../../src/nummern/eingang.ts";
-import { findNumber } from "../../src/store.js";
+import { findNumber } from "../../src/store/eingang.js";
 
 const KIND = "provision_number";
 const NUMBER = { PROVISIONING: "provisioning", ACTIVE: "active" };
@@ -202,7 +203,7 @@ test("K1b-A2: ein laufender Kauf wird beim SIGTERM abgewartet, bevor die Wartesc
   });
   await lauf.gracefulShutdown("SIGTERM");
   assert.deepEqual(lauf.flushStaende, [[NUMBER.ACTIVE, JOB.DONE]]);
-  assert.equal(await umgebung.queue.jobStatus(id), JOB.DONE);
+  assert.equal(await zustandInPgBoss(umgebung.db, id), JOB.DONE);
   const kaufEnde = ereignisse.indexOf(KAUF_ENDE);
   const gestoppt = ereignisse.indexOf(GESTOPPT);
   assert.ok(kaufEnde >= 0 && gestoppt > kaufEnde, ereignisse.join("\n"));

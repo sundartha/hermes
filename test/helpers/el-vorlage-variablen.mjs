@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { basename } from "node:path";
 
 const AGENT_ORDNER = "elevenlabs/agent_configs";
 const WERKZEUG_ORDNER = "elevenlabs/tool_configs";
@@ -15,8 +16,12 @@ export function agentDateiPfad(datei) {
   return `${AGENT_ORDNER}/${datei}`;
 }
 
-export function werkzeugDateiPfad(name) {
-  return `${WERKZEUG_ORDNER}/${name}.json`;
+export function werkzeugOrdner(datei) {
+  return `${WERKZEUG_ORDNER}/${basename(datei, ".json")}`;
+}
+
+export function werkzeugDateiPfad(name, datei) {
+  return `${werkzeugOrdner(datei)}/${name}.json`;
 }
 
 export function ladeAgentDatei(datei) {
@@ -27,9 +32,12 @@ export function agentKonfig(datei) {
   return ladeAgentDatei(datei).conversation_config;
 }
 
-export function ladeWerkzeug(name) {
-  return JSON.parse(readFileSync(werkzeugDateiPfad(name), "utf8"));
+export function ladeWerkzeug(name, datei) {
+  return JSON.parse(readFileSync(werkzeugDateiPfad(name, datei), "utf8"));
 }
+
+export const rendern = (satz, variablen) =>
+  satz.replace(PLACEHOLDER_PATTERN, (_treffer, name) => String(variablen[name] ?? ""));
 
 function placeholderNamesIn(text) {
   const gefunden = new Set();
@@ -71,6 +79,6 @@ function agentPlaceholderNames(datei) {
 export function templatePlaceholderNames(dateien = AGENT_DATEIEN) {
   return new Set([
     ...dateien.flatMap(agentPlaceholderNames),
-    ...WERKZEUG_NAMEN.flatMap((name) => [...toolVariableNamesIn(ladeWerkzeug(name))]),
+    ...dateien.flatMap((datei) => WERKZEUG_NAMEN.flatMap((name) => [...toolVariableNamesIn(ladeWerkzeug(name, datei))])),
   ]);
 }

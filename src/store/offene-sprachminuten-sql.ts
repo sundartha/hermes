@@ -1,5 +1,4 @@
-import { USAGE_EVENT_KIND } from "../begriffe/abrechnung.ts";
-import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
+import { USAGE_EVENT_KIND, ANRUF_AKTIV } from "../begriffe/eingang.ts";
 import { jeMandantMitArbeit } from "./mandant-arbeit.ts";
 
 const OFFENE_SQL = `SELECT call.*, EXISTS (SELECT 1 FROM usage_event

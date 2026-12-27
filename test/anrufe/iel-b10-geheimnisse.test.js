@@ -4,7 +4,7 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import { pathToFileURL } from "node:url";
 
-import { RENDER_API_BASE, schreibeRenderEnvVar } from "../../src/render-api.ts";
+import { RENDER_API_BASE, schreibeRenderEnvVar } from "../../src/utils/eingang.ts";
 import { makeAusgabeWaechter } from "../../scripts/iel-geheimnisse-ausgabe.mjs";
 import { stimmenUrteil } from "../../scripts/iel-geheimnisse-belege.mjs";
 import { ERSTE_ZEILE_MAX_ZEICHEN, ersterAgentEintragUnterbrochen, variablenBeleg } from "../../scripts/iel-geheimnisse-conversation.mjs";
@@ -876,7 +876,7 @@ describe("IEL-B10 ohne Store und Quelltext-Pins", () => {
       assert.ok(treffer.length > 0 && treffer.every((eintrag) => eintrag.methode === METHODE_GET), JSON.stringify(treffer));
     });
     const kontrolle = await sammleKind({
-      nodeArgs: [...spion, "--input-type=module", "-e", 'await import("./src/store.js")'],
+      nodeArgs: [...spion, "--input-type=module", "-e", 'await import("./src/store/eingang.js")'],
       env: pgSpeicherUmgebung(UNERREICHBARE_DATENBANK),
     });
     assert.ok(kontrolle.ausgabe.includes(SPION_MARKE), `Positiv-Kontrolle: der Spion sieht nichts\n${kontrolle.ausgabe}`);

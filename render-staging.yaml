@@ -28,8 +28,6 @@ services:
         value: "telnyx"
       - key: CALL_SUMMARY_TIMEOUT_MS
         value: "20000"
-      - key: CLAUDE_MODEL
-        value: "claude-haiku-4-5"
       - key: CONSULT_ENABLED
         value: "true"
       - key: CONSULT_OPEN_MS
@@ -114,6 +112,8 @@ services:
         value: "10000"
       - key: LLM_MAX_RETRIES
         value: "2"
+      - key: LLM_MODEL
+        value: "claude-haiku-5-5"
       - key: LLM_PROVIDER
         value: "anthropic"
       - key: LLM_REQUEST_TIMEOUT_MS
@@ -177,7 +177,7 @@ services:
       - key: PRECALL_BRIEFING_ENABLED
         value: "false"
       - key: PRECALL_BRIEFING_MODEL
-        value: "claude-haiku-4-5"
+        value: "claude-haiku-5-5"
       - key: PRECALL_BRIEFING_TIMEOUT_MS
         value: "6000"
       - key: PRICE_DRIFT_MIN_INTERVAL_MS
@@ -235,11 +235,10 @@ services:
       # Gruppe staging-echt mit diesen Namen (Render nimmt sync: false in Gruppen nicht an):
       #   ANTHROPIC_API_KEY
       #   BETTERSTACK_ALERT_URL
-      #   DEEPSEEK_API_KEY
       #   ELEVENLABS_API_BASE
       #   ELEVENLABS_API_KEY
       #   EXA_API_KEY
-      #   MAX_NUMBERS
+      #   LLM_API_KEY
       #   METRIKEN_OTLP_BENUTZER
       #   METRIKEN_OTLP_TOKEN
       #   METRIKEN_OTLP_URL
@@ -266,6 +265,12 @@ services:
     envVars:
       - key: PUBLIC_GATEWAY_URL
         value: "https://hermes-staging-erpv.onrender.com"
+    buildFilter:
+      paths:
+        - "apps/web/**"
+        - "src/ui/**"
+      ignoredPaths:
+        - "apps/web/test/**"
     headers:
       - path: /*
         name: X-Robots-Tag

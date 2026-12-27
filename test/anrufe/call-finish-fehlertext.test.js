@@ -35,7 +35,7 @@ const aufrufe = (spion) => spion.mock.calls.map((aufruf) => aufruf.arguments);
 test("Abrechnung scheitert mit einem Text: finishCall lehnt mit dem Text ab, ohne eigene Logzeile, und der Anruf wird trotzdem abgeschlossen", async (t) => {
   const fehler = fange(t, "error");
   const abgeschlossen = [];
-  const speicher = { markInboxEntry: async (id) => abgeschlossen.push(id) };
+  const speicher = { purgeTranscript: async (id) => abgeschlossen.push(id) };
   const metering = {
     recordVoiceMinuteMeter: async () => {
       throw "Abrechnung kaputt";
@@ -59,29 +59,6 @@ test("Abrechnung scheitert mit einem Error: finishCall lehnt mit genau diesem Er
   const { abschluss, call } = await baue({ metering });
   await assert.rejects(abschluss.finishCall(call), { message: "Abrechnung defekt" });
   assert.deepEqual(aufrufe(fehler), [], "keine Logzeile [billing] settle: mehr, der Fehler steht einmal beim Aufrufer");
-});
-
-test("Zusammenfassung scheitert mit einem Text: das Betreiber-Log nennt den Text und das Transkript bleibt für den nächsten Versuch", async (t) => {
-  const fehler = fange(t, "error");
-  const geloescht = [];
-  const speicher = { purgeTranscript: async (id) => geloescht.push(id) };
-  const summarizeCall = async () => {
-    throw "Zusammenfassung kaputt";
-  };
-  const { abschluss, call } = await baue({ speicher, summarizeCall });
-  await abschluss.finishCall(call);
-  assert.deepEqual(aufrufe(fehler), [["[summary]", "Zusammenfassung kaputt"]]);
-  assert.deepEqual(geloescht, [], "ohne gespeicherte Zusammenfassung bleibt das Transkript, damit sie nachgeholt werden kann");
-});
-
-test("Zusammenfassung scheitert mit einem Error: das Betreiber-Log nennt dessen Meldung", async (t) => {
-  const fehler = fange(t, "error");
-  const summarizeCall = async () => {
-    throw new Error("Zusammenfassung defekt");
-  };
-  const { abschluss, call } = await baue({ summarizeCall });
-  await abschluss.finishCall(call);
-  assert.deepEqual(aufrufe(fehler), [["[summary]", "Zusammenfassung defekt"]]);
 });
 
 test("Benachrichtigung scheitert mit einem Text: das Betreiber-Log nennt den Text ohne Einzelheiten", async (t) => {

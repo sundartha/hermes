@@ -1,6 +1,6 @@
-import type { BeendeterAnruf } from "../begriffe/anruf-zustand.ts";
+import { type BeendeterAnruf, BRIDGE_STATE, bridgeStateOf } from "../begriffe/eingang.ts";
+import { imHintergrund } from "../utils/eingang.ts";
 import type { LeitungAuflegen } from "./leitung-auflegen.ts";
-import { BRIDGE_STATE, bridgeStateOf } from "../begriffe/inbound-bridge-state.ts";
 
 interface CallRef {
   id: string;
@@ -56,10 +56,15 @@ export function erzeugeAbrechnungsverfolgung(): Abrechnungsverfolgung {
       const meldung: unknown = Reflect.get(Object(fehler), "message");
       console.error(`[terminateAndBillCall] Settlement fehlgeschlagen (call=${callId ?? "unbekannt"}):`, meldung);
     };
-    const abrechnung: Promise<void> = Promise.resolve(bill(beendet))
-      .then(() => undefined, meldeFehler)
-      .finally(() => offeneAbrechnungen.delete(abrechnung));
-    offeneAbrechnungen.add(abrechnung);
+    imHintergrund(
+      () => {
+        const lauf = (async () => bill(beendet))();
+        const abrechnung: Promise<void> = lauf.catch(meldeFehler).finally(() => offeneAbrechnungen.delete(abrechnung));
+        offeneAbrechnungen.add(abrechnung);
+        return lauf;
+      },
+      () => undefined,
+    );
   }
 
   async function terminateAndBillCall({
@@ -109,8 +114,9 @@ export function billThunk(
 ): AbrechnungsSchritt {
   return (beendet) => {
     const fertigMit = (gelesen: unknown) => finishCall(mitAbhebezeit(gelesen, beendet));
-    const zeile = store.leseCallUngebunden ? store.leseCallUngebunden(callId) : store.getCall(callId);
-    return zeile instanceof Promise ? zeile.then(fertigMit) : fertigMit(zeile);
+    const lese = () => (store.leseCallUngebunden ? store.leseCallUngebunden(callId) : store.getCall(callId));
+    const zeile = lese();
+    return zeile instanceof Promise ? zeile.catch(lese).then(fertigMit) : fertigMit(zeile);
   };
 }
 

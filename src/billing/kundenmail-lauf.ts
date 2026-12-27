@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { jetztDatum } from "../utils/zeitquelle.ts";
+import { jetztDatum } from "../utils/eingang.ts";
 import { fehlerKennung } from "./mail-hilfen.ts";
 import { VORLAGEN } from "./kundenmail-vorlagen.ts";
 
@@ -31,7 +31,8 @@ export interface KundenmailAblage {
   naechsteOffene: (jetzt: Date) => Promise<OffeneKundenmail | null>;
   festschreiben: (id: string, inhalt: Inhalt) => Promise<void>;
   alsVersendetMerken: (id: string, jetzt: Date, anbieterKennung: string | null) => Promise<void>;
-  ueberfaelligeAlarmieren: (jetzt: Date) => Promise<{ id: string; tenantId: string; anlass: string }[]>;
+  ablegen: (id: string, grund: string, jetzt: Date) => Promise<void>;
+  gescheiterteAlarmieren: (jetzt: Date) => Promise<{ id: string; tenantId: string; anlass: string; grund: string | null }[]>;
   abgelaufeneLoeschen: (jetzt: Date) => Promise<void>;
 }
 
@@ -39,7 +40,10 @@ export interface KundenmailDienste {
   ablage: KundenmailAblage;
   mailer: { sendMail: (mail: { to: string; subject: string; text: string; html: string | null; idempotencyKey: string }) => Promise<unknown> } | null;
   alarmieren: (alarm: { prefix: string; detail: string }) => void;
-  accounts: { accountByTenant: (tenantId: string) => Promise<{ email?: string | null } | null | undefined> };
+  accounts: {
+    accountByTenant: (tenantId: string) => Promise<{ email?: string | null } | null | undefined>;
+    hatKonto: (tenantId: string) => Promise<boolean>;
+  };
 }
 
 interface Inhalt {
@@ -51,18 +55,31 @@ interface Inhalt {
 
 export const ALARM_PRAEFIX = "[Hermes] Kundenmail nicht zugestellt: ";
 
+const ANLASS_UNBEKANNT = "anlass_unbekannt";
+const KEIN_EMPFAENGER = "KEIN_EMPFAENGER";
+const EMPFAENGER_UNEINDEUTIG = "EMPFAENGER_UNEINDEUTIG";
+const ENDGUELTIG: ReadonlySet<string> = new Set([ANLASS_UNBEKANNT, KEIN_EMPFAENGER]);
+
 const ANTWORT = z.object({ messageId: z.string() });
 
-async function inhaltVon({ ablage, accounts }: KundenmailDienste, auftrag: OffeneKundenmail): Promise<Inhalt> {
+async function empfaengerVon({ accounts }: KundenmailDienste, tenantId: string): Promise<string> {
+  const adresse = (await accounts.accountByTenant(tenantId))?.email;
+  if (adresse) return adresse;
+  if (await accounts.hatKonto(tenantId)) {
+    throw Object.assign(new Error("Empfänger nicht eindeutig"), { code: EMPFAENGER_UNEINDEUTIG });
+  }
+  throw Object.assign(new Error("Kein Empfänger"), { code: KEIN_EMPFAENGER });
+}
+
+async function inhaltVon(dienste: KundenmailDienste, auftrag: OffeneKundenmail): Promise<Inhalt> {
   const { id, empfaenger, betreff, text, html } = auftrag;
   if (empfaenger && betreff && text) return { empfaenger, betreff, text, html };
   const vorlage = VORLAGEN[auftrag.anlass];
-  if (!vorlage) throw Object.assign(new Error("Anlass unbekannt"), { code: "anlass_unbekannt" });
-  const adresse = (await accounts.accountByTenant(auftrag.tenantId))?.email;
-  if (!adresse) throw Object.assign(new Error("Kein Empfänger"), { code: "KEIN_EMPFAENGER" });
+  if (!vorlage) throw Object.assign(new Error("Anlass unbekannt"), { code: ANLASS_UNBEKANNT });
+  const adresse = await empfaengerVon(dienste, auftrag.tenantId);
   const mail = vorlage(auftrag);
   const inhalt = { empfaenger: adresse, betreff: mail.subject, text: mail.text, html: mail.html };
-  await ablage.festschreiben(id, inhalt);
+  await dienste.ablage.festschreiben(id, inhalt);
   return inhalt;
 }
 
@@ -93,12 +110,15 @@ export async function kundenmailLauf(dienste: KundenmailDienste): Promise<void> 
     try {
       await verschicken(dienste, offen);
     } catch (err) {
-      console.error(`[kundenmail] Versand fehlgeschlagen id=${offen.id}: ${fehlerKennung(err)}`);
+      const grund = fehlerKennung(err);
+      console.error(`[kundenmail] Versand fehlgeschlagen id=${offen.id}: ${grund}`);
+      if (ENDGUELTIG.has(grund)) await ablage.ablegen(offen.id, grund, jetztDatum());
     }
     offen = await ablage.naechsteOffene(jetztDatum());
   }
-  for (const { id, tenantId, anlass } of await ablage.ueberfaelligeAlarmieren(jetztDatum())) {
-    dienste.alarmieren({ prefix: ALARM_PRAEFIX, detail: `id=${id} tenant=${tenantId} anlass=${anlass}` });
+  for (const { id, tenantId, anlass, grund } of await ablage.gescheiterteAlarmieren(jetztDatum())) {
+    const detail = `id=${id} tenant=${tenantId} anlass=${anlass}${grund ? ` grund=${grund}` : ""}`;
+    dienste.alarmieren({ prefix: ALARM_PRAEFIX, detail });
   }
   await ablage.abgelaufeneLoeschen(jetztDatum());
 }

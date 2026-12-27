@@ -67,6 +67,12 @@ function inhalt(root, datei) {
   return readFileSync(join(root, datei), "utf8");
 }
 
+function namenAus(text, pfad) {
+  const zeile = text.split("\n").find((kandidat) => kandidat.startsWith("import {") && kandidat.endsWith(` from "${pfad}";`)) ?? "";
+  const namen = zeile.replace(/^import \{|\} from .*$|\btype /g, "");
+  return namen.split(",").map((name) => name.trim()).sort();
+}
+
 before(() => {
   wurzel = wegwerfWurzel();
   for (const argumente of [["route", "betrieb", "intern-anrufpause"], ["fachdatei", "abrechnung", "probe-abruf"], ["test", "rueckfrage", "probe-test"]]) {
@@ -80,14 +86,13 @@ test("die Art route erzeugt die Router-Form wie in der Fixture, mit webAuthMw un
   assert.equal(text, readFileSync(join(WURZEL, "test/fixtures/neu-intern-anrufpause.ts.txt"), "utf8"));
   assert.match(text, /export function makeInternAnrufpauseRoutes\(\{ webAuthMw \}: \{ webAuthMw: RequestHandler \}\): Router \{/);
   assert.match(text, /router\.post\(INTERN_ANRUFPAUSE_PATH, webAuthMw,/);
-  assert.doesNotMatch(inhalt(wurzel, "src/route-policy.js"), /probe-abruf|api\/intern-anrufpause/);
+  assert.doesNotMatch(inhalt(wurzel, "src/kundenkonto/route-policy.js"), /probe-abruf|api\/intern-anrufpause/);
 });
 
-test("die Art fachdatei liegt im Ordner des Bausteins und nutzt anfrage() und timer", () => {
+test("die Art fachdatei liegt im Ordner des Bausteins und holt anfrage(), Zeiteinheiten und Begriff über die Eingänge der Grundlagen", () => {
   const text = inhalt(wurzel, FACHDATEI);
-  assert.match(text, /^import \{ anfrage \} from "\.\.\/utils\/anfrage\.ts";$/m);
-  assert.match(text, /^import \{ MS_PER_SECOND \} from "\.\.\/utils\/timer\.ts";$/m);
-  assert.match(text, /^import \{ USAGE_EVENT_KIND \} from "\.\.\/begriffe\/abrechnung\.ts";$/m);
+  assert.deepEqual(namenAus(text, "../utils/eingang.ts"), ["Ergebnis", "MS_PER_SECOND", "anfrage", "ok"]);
+  assert.deepEqual(namenAus(text, "../begriffe/eingang.ts"), ["USAGE_EVENT_KIND"]);
   assert.match(text, /^export const PROBE_ABRUF_BEGRIFF = USAGE_EVENT_KIND;$/m);
   assert.match(text, /export async function holeProbeAbruf\(url/);
 });
@@ -155,7 +160,7 @@ test("unbekannte Art, unbekannter Baustein oder Bereich, ungültiger Name und vo
     [["test", "gibtsnicht", "x-y"], /Unbekannter Bereich gibtsnicht/],
     [["fachdatei", "abrechnung", "GrossName"], /muss klein geschrieben/],
     [["route", "betrieb", "intern-status"], /gibt es schon/],
-    [["fachdatei", "posteingang", "x-y"], /keinen Ordner/],
+    [["fachdatei", "start", "x-y"], /keinen Ordner/],
   ];
   for (const [argumente, meldung] of faelle) {
     const ergebnis = neu(root, ...argumente);
@@ -179,9 +184,8 @@ test("ohne tools/hinweise-erzeugen.mjs legt neu die Route an, meldet angelegt, e
   assert.deepEqual(ordnerHinweise(root), vorher, "neu darf keine CLAUDE.md anlegen oder ändern");
 });
 
-test("die Art fachdatei gibt ein Ergebnis zurück und nennt ok() aus ergebnis.ts", () => {
+test("die Art fachdatei gibt ein Ergebnis zurück und nennt ok()", () => {
   const text = inhalt(wurzel, FACHDATEI);
-  assert.match(text, /^import \{ ok, type Ergebnis \} from "\.\.\/utils\/ergebnis\.ts";$/m);
   assert.match(text, /Promise<Ergebnis<unknown>>/);
   assert.match(text, /return ok\(await antwort\.json\(\)\);/);
 });

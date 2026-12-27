@@ -25,7 +25,7 @@ const RUECKFRAGE_ENV = Object.freeze({
 });
 
 const GESTELLT_ZEILE = new RegExp(
-  `\\[consult-raised\\] gestellt call=${ANRUF} event=\\S+ zustellung_ms=\\d+ quittung_ms=(\\d+) antwort_ms=(\\d+)`,
+  `\\[consult-raised\\] gestellt call=${ANRUF} event=\\S+ zustellung_ms=(\\d+) quittung_ms=(\\d+) antwort_ms=(\\d+)`,
 );
 
 const offeneRueckfrage = (askedAt) => ({
@@ -80,8 +80,9 @@ const gespeicherteRueckfrage = async (srv) => (await gespeicherterAnruf(srv)).co
 
 async function gestellteFristen(t, srv) {
   await srv.warteBis(t, () => GESTELLT_ZEILE.test(srv.stdout));
-  const [, quittungMs, antwortMs] = srv.stdout.match(GESTELLT_ZEILE);
+  const [, zustellungMs, quittungMs, antwortMs] = srv.stdout.match(GESTELLT_ZEILE);
   return {
+    zustellungMs: Number(zustellungMs),
     quittungMs: Number(quittungMs),
     antwortMs: Number(antwortMs),
   };
@@ -147,6 +148,26 @@ test("beim Start werden offene Rueckfragen verwaister Anrufe als expired gespeic
   try {
     await srv.warteBis(t, () => /verwaiste Rueckfragen geschlossen/.test(srv.stdout));
     assert.equal((await gespeicherteRueckfrage(srv)).status, "expired");
+  } finally {
+    await srv.stop();
+  }
+});
+
+test("eine nie zugestellte Rueckfrage endet mit not_delivered, steht als timed_out im Speicher und als consult_timeout im Audit", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const srv = await starteHermesAufPglite({ env: RUECKFRAGE_ENV, seed: anrufMit({}) });
+  try {
+    await uhrAnhalten(srv);
+    const gestellt = rueckfrageStellen(srv);
+    gestellt.catch(() => {});
+    const { zustellungMs } = await gestellteFristen(t, srv);
+    await uhrVorstellen(srv, zustellungMs);
+    const antwort = await gestellt;
+
+    assert.equal(antwort.status, ERFOLG);
+    assert.equal((await antwort.json()).reason, "not_delivered");
+    assert.equal((await gespeicherteRueckfrage(srv)).status, "timed_out");
+    assert.equal((await gespeicherteRueckfrage(srv)).timeoutReason, "not_delivered");
+    await srv.warteBis(t, () => new RegExp(`\\[audit\\] consult_timeout .*call=${ANRUF} `).test(srv.stdout));
   } finally {
     await srv.stop();
   }

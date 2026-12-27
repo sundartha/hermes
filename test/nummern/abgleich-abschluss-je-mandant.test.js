@@ -8,7 +8,7 @@ const SPERRE = "test_sperre_6811";
 const { starteHermesMitPglite } = await import("../abrechnung/server-mit-testdatenbank.js");
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "postfach@abgleich.invalid", ohneStartanruf: true });
 const { OHNE_EL_ZUGANG, withConfigNamespaces } = await import("../config-namespaces-helper.js");
-const speicher = await import("../../src/store.js");
+const speicher = await import("../../src/store/eingang.js");
 const { legeNummernAn } = await import("../pg-helpers.js");
 const { makeProvisioningOrchestrator } = await import("../../src/nummern/eingang.ts");
 

@@ -1,7 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { makeReadRoutes } from "../../src/anrufe/routen/api-read.ts";
+import { withConfigNamespaces } from "../config-namespaces-helper.js";
+import { startRouterApp } from "../operator-route-app.js";
+import { eigeneNummerVerbinden } from "../helpers/eigene-nummer-verbinden.js";
 import { neuePglite } from "../pglite-helfer.js";
 import { makePgStore, BOOTSTRAP_TENANT_ID } from "../../src/store/pg.js";
+import { abrufMitFrist } from "./antwortfrist.mjs";
 
 const NUM = "+491701234567";
 
@@ -19,11 +24,27 @@ async function frischerSpeicher() {
   return { db, store: await reopen(db) };
 }
 
-const exportierteNummer = async (store, tenantId) => (await store.exportTenantDataGelesen(tenantId)).privateNumber;
+async function exportierteNummer(store, tenantId) {
+  const { base, close } = await startRouterApp(
+    makeReadRoutes({
+      store,
+      config: withConfigNamespaces({}),
+      audit: () => {},
+      tenant: { requestTenant: () => tenantId, requireTenant: () => tenantId, tenantOwnsCall: () => true },
+    }),
+  );
+  try {
+    const antwort = await abrufMitFrist(`${base}/api/tenant-data/export`);
+    assert.equal(antwort.status, 200);
+    return (await antwort.json()).privateNumber;
+  } finally {
+    await close();
+  }
+}
 
 test("Export enthaelt privateNumber; Erase entfernt sie (Art. 15 <-> Art. 17)", async () => {
   const { db, store } = await frischerSpeicher();
-  await store.setPrivateNumber(BOOTSTRAP_TENANT_ID, NUM);
+  await eigeneNummerVerbinden(store, BOOTSTRAP_TENANT_ID, NUM);
 
   assert.equal(await exportierteNummer(store, BOOTSTRAP_TENANT_ID), NUM, "Export enthaelt die Nummer");
 
@@ -43,7 +64,7 @@ test("ohne gesetzte privateNumber: Export null, Erase-Zaehler 0 (kein Phantom-Lo
 
 test("AK4: Loesch-Zaehler ist PII-frei (Zahl, nicht der Nummern-Wert)", async () => {
   const { store } = await frischerSpeicher();
-  await store.setPrivateNumber(BOOTSTRAP_TENANT_ID, NUM);
+  await eigeneNummerVerbinden(store, BOOTSTRAP_TENANT_ID, NUM);
   const removed = await store.eraseTenantData(BOOTSTRAP_TENANT_ID);
   assert.equal(typeof removed.privateNumber, "number", "Zaehler ist eine Zahl");
   assert.notEqual(removed.privateNumber, NUM, "Zaehler ist NICHT der Nummern-Wert");
@@ -57,7 +78,7 @@ test("AK4: Loesch-Zaehler ist PII-frei (Zahl, nicht der Nummern-Wert)", async ()
 test("Erase persistiert ueber Restart, auch ohne Calls", async () => {
   const db = await neuePglite();
   const store = await reopen(db);
-  await store.setPrivateNumber(BOOTSTRAP_TENANT_ID, NUM);
+  await eigeneNummerVerbinden(store, BOOTSTRAP_TENANT_ID, NUM);
 
   assert.equal(
     await (await reopen(db)).tenantPrivateNumber(BOOTSTRAP_TENANT_ID),
@@ -81,8 +102,8 @@ test("Erase persistiert ueber Restart, auch ohne Calls", async () => {
 test("Erase ist tenant-scoped: fremde privateNumber bleibt unberuehrt", async () => {
   const { db, store } = await frischerSpeicher();
   await db.query("INSERT INTO tenant (id, status, country) VALUES ('other', 'active', 'DE')");
-  await store.setPrivateNumber(BOOTSTRAP_TENANT_ID, NUM);
-  await store.setPrivateNumber("other", "+491729998877");
+  await eigeneNummerVerbinden(store, BOOTSTRAP_TENANT_ID, NUM);
+  await eigeneNummerVerbinden(store, "other", "+491729998877");
 
   await store.eraseTenantData(BOOTSTRAP_TENANT_ID);
 

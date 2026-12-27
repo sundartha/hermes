@@ -21,7 +21,7 @@ const STARTER_PREIS = "price_starter_nur_us";
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
 const { config } = await import("../../src/config.ts");
-const store = await import("../../src/store.js");
+const store = await import("../../src/store/eingang.js");
 const { legeMandantAn } = await import("../pg-helpers.js");
 
 const stripeKunde = (tenantId) => `cus_${tenantId}`;
@@ -106,7 +106,6 @@ for (const { land, kaufland } of KUNDENLAENDER) {
       });
       Object.assign(config.provisioning, {
         provisioningEnabled: false,
-        maxNumbers: NUMMERN_OBERGRENZE,
         maxNumbersPerTenant: NUMMERN_OBERGRENZE,
         provisioningCountry: PLATTFORMLAND,
       });

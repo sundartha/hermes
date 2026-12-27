@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { latentCostPathFindings, LATENT_COST_PATH_FINDING } from "../../src/boot-guard.ts";
+import { latentCostPathFindings, LATENT_COST_PATH_FINDING } from "../../src/konfiguration/boot-guard.ts";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 

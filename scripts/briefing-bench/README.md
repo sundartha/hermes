@@ -81,13 +81,14 @@ Doku-Zitate haengen am neuen Wortlaut. Zurueckzunehmen sind gemeinsam:
 - Kern-Vorspann (Wichtigstes in den ersten 512 Zeichen): die Kern-Konstanten und der Bauer
   `instructionsCore()` in `src/mcp/mcp-server-info.js`, sowie die Komposition von
   `MCP_BASE_INSTRUCTIONS`/`MCP_CONSULT_INSTRUCTIONS` aus Kern + `BASE_DETAILS` (+
-  `CONSULT_BLOCK`); dazu `test/openai-t2-17-instructions-kern.test.js` und die exportierten
-  Snapshot-Bausteine (`legacySnapshot`/`oauthSnapshot`/`stdioSnapshot` und der
-  `OAUTH_SUBJECT`-Export) in `test/mcp-draht-pfade.js`.
-- Tests: `test/openai-t2-16-place-call-texte.test.js`, die Anker in
+  `CONSULT_BLOCK`).
+- Tests: die Faelle zu Zweckregel und Rueckfrage-Werkzeugen in
+  `test/gemeinsam/mcp-kompatibilitaetsvertrag.test.js`, die festgehaltenen Werkzeugtexte in
+  `test/sicherheit/werkzeugtexte.json`, die Anker in
   `test/rueckfrage/gq-b1-briefing-openness.test.js`,
   `test/anrufe/elevenlabs-anrufstart.test.js`.
 - Doku: Zitate und Zeilenanker in `docs/OPENAI-POLICY-ABGLEICH.md` und
   `docs/OPENAI-TOOL-INVENTORY.md` (dort auch der Absatz zum Kern-Vorspann).
 
-Danach `npm test`: rote Pins zeigen jede vergessene Stelle.
+Danach `npm test`: Es zeigt vergessene Werkzeugtexte. Den Wortlaut der Server-Instructions und die
+Doku-Zitate haelt kein Test fest, sie sind von Hand abzugleichen.

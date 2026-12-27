@@ -10,7 +10,7 @@ import { parseArgs } from "node:util";
 import { fuehreBefehlAus, umgebungOhneZugaenge } from "./befehl.mjs";
 import { baueBericht } from "./bericht.mjs";
 import { holeBestandAbbild } from "./bestand-abbild.mjs";
-import { STUFEN } from "./bestand-stufen.mjs";
+import { STANDARD_BESTAND, STUFEN } from "./bestand-stufen.mjs";
 import { baueAb, leseSekunden, messeLast, STARTABGLEICH_FRIST_S, starteAlsProgramm, starteAufbau } from "./nachbau.mjs";
 
 const WURZEL = fileURLToPath(new URL("../..", import.meta.url));
@@ -202,7 +202,7 @@ function kopfZeilen([links, rechts], bestaende) {
 }
 
 function waehleStufen({ alt, bestand }) {
-  const stufen = STUFEN_JE_BESTAND.get(bestand || OHNE_BESTAND);
+  const stufen = STUFEN_JE_BESTAND.get(bestand || STANDARD_BESTAND);
   if (stufen === undefined) throw new Error(`Den Bestand „${bestand}“ gibt es nicht, erlaubt sind ${[...STUFEN_JE_BESTAND.keys()].join(", ")}`);
   if (stufen.length === SEITEN && alt) throw new Error(`Bei zwei Stufen (${bestand}) wird nur ein Stand gemessen: „alt“ muss leer bleiben, der Stand steht in „neu“`);
   return stufen;

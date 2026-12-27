@@ -15,6 +15,7 @@ import {
   mitServer,
   rufe,
   anrufeVon,
+  wahlenBeimAnbieter,
 } from "../helpers/ausgehende-sperren.js";
 
 const ELEVENLABS_ANRUFE_JE_SERVER = 4;
@@ -64,8 +65,8 @@ const deutschSeed = () =>
   seedState({ tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Jonas Beispiel" }] });
 
 test("3395-R4: place_call ueber MCP - Betreiber-Sperre und gesperrte Nummer nennen den Grund, kein Anruf entsteht", async () => {
-  const env = { ...BASIS_ENV, MULTI_TENANT: "false", OUTBOUND_FROZEN: "true" };
-  const frozen = await starteHermesAufPglite({ env, seed: deutschSeed() });
+  const env = { ...BASIS_ENV, ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]), MULTI_TENANT: "false", FAKE_ORIGINATE: "false" };
+  const frozen = await starteHermesAufPglite({ env: { ...env, OUTBOUND_FROZEN: "true" }, seed: deutschSeed() });
   try {
     const ergebnis = await readToolResult(
       await mcpPost(`${frozen.localUrl}/mcp`, null, toolCall("place_call", { to: ZIEL, objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin.", language: "de" })),
@@ -77,13 +78,11 @@ test("3395-R4: place_call ueber MCP - Betreiber-Sperre und gesperrte Nummer nenn
       "der Pausentext an die KI ist auch bei deutschem Auftrag englisch",
     );
     assert.deepEqual((await frozen.leseSpeicher()).calls, []);
+    assert.equal(wahlenBeimAnbieter(frozen), 0, "bei Betreiber-Sperre wird beim Anbieter nicht gewaehlt");
   } finally {
     await frozen.stop();
   }
-  const offen = await starteHermesAufPglite({
-    env: { ...BASIS_ENV, ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]), MULTI_TENANT: "false" },
-    seed: deutschSeed(),
-  });
+  const offen = await starteHermesAufPglite({ env, seed: deutschSeed() });
   try {
     const mcp = async (to) =>
       readToolResult(await mcpPost(`${offen.localUrl}/mcp`, null, toolCall("place_call", { to, objective: "Termin", opening_sentence: "Es geht um Folgendes: Termin.", language: "de" })));
@@ -95,9 +94,11 @@ test("3395-R4: place_call ueber MCP - Betreiber-Sperre und gesperrte Nummer nenn
       "der Sperrtext an die KI ist auch bei deutschem Auftrag englisch",
     );
     assert.deepEqual((await offen.leseSpeicher()).calls, []);
+    assert.equal(wahlenBeimAnbieter(offen), 0, "eine gesperrte Nummer wird beim Anbieter nicht gewaehlt");
     const gestartet = await mcp(ZIEL);
     assert.notEqual(gestartet.isError, true, JSON.stringify(gestartet));
     assert.match(gestartet.structuredContent.call_id, /^call_/);
+    assert.equal(wahlenBeimAnbieter(offen), 1, "der erlaubte Anruf wird beim Anbieter genau einmal gewaehlt");
   } finally {
     await offen.stop();
   }

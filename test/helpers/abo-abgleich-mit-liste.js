@@ -2,6 +2,8 @@ import { aboAbgleichen } from "../../src/billing/eingang.ts";
 
 export const PREIS_JE_TARIF = Object.freeze({ starter: "price_test_starter", business: "price_test_business" });
 
+export const BETRAG_JE_TARIF = Object.freeze({ starter: 499, business: 1999 });
+
 export const ABGLEICH_KONFIG = Object.freeze({
   billing: Object.freeze({
     stripeStarterPriceId: PREIS_JE_TARIF.starter,
@@ -16,6 +18,7 @@ export function stripeAbo({
   status = "active",
   tarif = "starter",
   preis = PREIS_JE_TARIF[tarif],
+  betrag = BETRAG_JE_TARIF[tarif],
   beginn = PERIODE.beginn,
   ende = PERIODE.ende,
   zahlungsart = null,
@@ -29,7 +32,7 @@ export function stripeAbo({
     cancel_at_period_end: kuendigungZumEnde,
     cancel_at: kuendigungAm,
     default_payment_method: zahlungsart,
-    items: { data: [{ price: { id: preis }, current_period_start: beginn, current_period_end: ende }] },
+    items: { data: [{ price: { id: preis, unit_amount: betrag, currency: "eur" }, current_period_start: beginn, current_period_end: ende }] },
   };
 }
 

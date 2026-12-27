@@ -25,6 +25,7 @@ const SWEEP_UEBERSPRUNGEN = "[el-trunk] sweep uebersprungen grund=andere_instanz
 const ZWEI_SCHLUESSEL_FORM = 2;
 const AGENT_ID = "agent_start_sperre";
 const SIP_USER = EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INBOUND_SIP_USER;
+const NUMMERNLISTE = "GET /v1/convai/phone-numbers";
 const ALARM_ZIEL = "+15005550009";
 const DIDS = Object.freeze([
   { id: "num_start_a", e164: "+15005550101", registrierung: "phnum_start_a" },
@@ -136,16 +137,16 @@ async function starteElAttrappe(t, { halten = false } = {}) {
   const gehalten = [];
   let offen = !halten;
   const attrappe = await starteAnbieterServer(({ req, res, vermerke }) => {
-    const registrierung = req.url.split("/").pop();
-    const nummer = DIDS.find((did) => did.registrierung === registrierung);
-    abfragen.push(registrierung);
-    vermerke(registrierung);
-    const antwort = {
-      phone_number: nummer?.e164,
+    const abfrage = `${req.method} ${req.url}`;
+    abfragen.push(abfrage);
+    vermerke(abfrage);
+    const antwort = DIDS.map(({ registrierung, e164 }) => ({
+      phone_number_id: registrierung,
+      phone_number: e164,
       assigned_agent: { agent_id: AGENT_ID },
-      inbound_trunk: { has_auth_credentials: true, username: SIP_USER, allowed_numbers: [nummer?.e164] },
+      inbound_trunk: { has_auth_credentials: true, username: SIP_USER, allowed_numbers: [e164] },
       outbound_trunk: {},
-    };
+    }));
     const antworten = () => res.writeHead(HTTP_OK, { "content-type": "application/json" }).end(JSON.stringify(antwort));
     if (offen) antworten();
     else gehalten.push(antworten);
@@ -294,7 +295,7 @@ test(
 );
 
 test(
-  "Start-Sweep: B startet, waehrend der Sweep von A laeuft, und fragt keine Nummer ein zweites Mal ab",
+  "Start-Sweep: B startet, waehrend der Sweep von A laeuft, und fragt die Nummernliste kein zweites Mal ab",
   { timeout: ZEITGRENZE_MS },
   (t) =>
     mitRollenDatenbank(t, async (db) => {
@@ -310,7 +311,7 @@ test(
         `beide Instanzen laufen:\n${instanzen.map((instanz) => instanz.ausgabe()).join("\n---\n")}`,
       );
       await nebenherBis(t, { instanzen }, () => zaehleZeilen(instanzen, "[el-trunk] sweep fertig") >= EINMAL);
-      assert.deepEqual([...el.abfragen].sort(), DIDS.map((did) => did.registrierung), "je aktiver Nummer genau eine Abfrage");
+      assert.deepEqual(el.abfragen, [NUMMERNLISTE], "eine einzige Abfrage fuer alle aktiven Nummern");
       assert.equal(zaehleZeilen(instanzen, SWEEP_UEBERSPRUNGEN), EINMAL, "die andere Instanz meldet das Ueberspringen");
     }),
 );
@@ -337,6 +338,6 @@ test(
       assert.equal(rows.length, EINMAL, "der Sweep haelt genau eine Sperre in der Zwei-Schluessel-Form");
       el.freigeben();
       await nebenherBis(t, { instanzen: [instanz] }, () => instanz.ausgabe().includes("[el-trunk] sweep fertig"));
-      assert.deepEqual([...el.abfragen].sort(), DIDS.map((did) => did.registrierung), "je aktiver Nummer genau eine Abfrage");
+      assert.deepEqual(el.abfragen, [NUMMERNLISTE], "eine einzige Abfrage fuer alle aktiven Nummern");
     }),
 );

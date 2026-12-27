@@ -2,14 +2,16 @@ import {
   AT_CAPACITY,
   NOT_PLACED,
   meldetAlsNichtGestartet,
-} from "../begriffe/failure-reason.ts";
+  BRIDGE_STATE,
+  bridgeStateOf,
+  istOutboundElProfil,
+  NUMBER_HOLD_REASON,
+} from "../begriffe/eingang.ts";
 import { outageBucket, outageWindow, beurteileAusfall, alarmZeile, meldeErlaubt, OUTAGE_VERDICT } from "./outage-detection.ts";
 import type { AusfallFenster, Zaehlweise } from "./outage-detection.ts";
 import { AUSFALL_KLASSE, INBOUND_EL_OUTAGE_CODE, OUTBOUND_EL_OUTAGE_CODE } from "./outage-classes.ts";
-import { BRIDGE_STATE, bridgeStateOf, istOutboundElProfil } from "../begriffe/inbound-bridge-state.ts";
 import { sendeVorfall } from "./alert-sms.ts";
-import { NUMBER_HOLD_REASON } from "../begriffe/nummern-vergabe.ts";
-import { jetztMs } from "../utils/zeitquelle.ts";
+import { jetztMs } from "../utils/eingang.ts";
 
 type Speicher = unknown;
 type Audit = (event: string, actor: null, detail: string) => unknown;
@@ -81,10 +83,12 @@ interface Bereiche {
     urteilClaimen: (auftrag: {
       bucket: string;
       nowMs: number;
+      windowMs: number;
       beurteile: (eingabe: { calls: Anruf[]; marker: Marker | null | undefined }) => { urteil: string; zahlen: AusfallFenster };
       istAlarm: (ergebnis: { urteil: string }) => boolean;
     }) => Promise<{ urteil: string; zahlen: AusfallFenster }>;
-    offeneAusfallZustand: () => Promise<{ outageAlerts: Marker[]; calls: Anruf[] }>;
+    offeneMarkerListe: () => Promise<Marker[]>;
+    anrufeImFenster: (fenster: { nowMs: number; windowMs: number }) => Promise<Anruf[]>;
     selbsttestClaimen: (auftrag: {
       bucket: string;
       nowMs: number;
@@ -123,7 +127,7 @@ interface Sweep {
 }
 
 async function bereicheVon(store: Speicher): Promise<Bereiche> {
-  const { speicherBereiche } = await import("../store.js");
+  const { speicherBereiche } = await import("../store/eingang.js");
   return speicherBereiche(store);
 }
 
@@ -272,11 +276,13 @@ async function claimVerdict({ store, bucket, schwellen, zaehlweise, nowMs }: {
   nowMs: number;
 }): Promise<{ urteil: string; zahlen: AusfallFenster }> {
   const bereiche = await bereicheVon(store);
+  const { windowMs } = schwellen;
   return bereiche.ausfall.urteilClaimen({
     bucket,
     nowMs,
+    windowMs,
     beurteile: ({ calls, marker }) => {
-      const fenster = outageWindow(calls, { nowMs, windowMs: schwellen.windowMs, bucket, zaehlweise });
+      const fenster = outageWindow(calls, { nowMs, windowMs, bucket, zaehlweise });
       return beurteileAusfall({ fenster, marker, schwellen, nowMs });
     },
     istAlarm: (ergebnis) => ergebnis.urteil === OUTAGE_VERDICT.ALERT,
@@ -304,6 +310,21 @@ function ausfallTrefferAmAnrufEnde(call: Anruf): Treffer | null {
     : null;
 }
 
+async function urteilBleibtStumm({ store, call, bucket, schwellen, zaehlweise, nowMs }: {
+  store: Speicher;
+  call: Anruf;
+  bucket: string;
+  schwellen: Schwellen;
+  zaehlweise: Zaehlweise;
+  nowMs: number;
+}): Promise<boolean> {
+  const { fehler } = outageWindow([call], { nowMs, windowMs: schwellen.windowMs, bucket, zaehlweise });
+  if (fehler === 0) return false;
+  const bereiche = await bereicheVon(store);
+  const marker = await bereiche.ausfall.offenerMarker({ code: bucket });
+  return !!marker && !meldeErlaubt(marker, nowMs, schwellen);
+}
+
 export async function reportSystematicOutage({ store, config, call, audit, messaging, mailer }: Omit<Sweep, "nowMs"> & {
   call: Anruf;
 }): Promise<void> {
@@ -313,29 +334,30 @@ export async function reportSystematicOutage({ store, config, call, audit, messa
     const { klasse, bucket } = treffer;
     const nowMs = Date.parse(call.endedAt) || jetztMs();
     const schwellen = klasse.schwellen(config);
-    const { urteil, zahlen } = await claimVerdict({ store, bucket, schwellen, zaehlweise: klasse.zaehlweise, nowMs });
+    const { zaehlweise } = klasse;
+    if (await urteilBleibtStumm({ store, call, bucket, schwellen, zaehlweise, nowMs })) return;
+    const { urteil, zahlen } = await claimVerdict({ store, bucket, schwellen, zaehlweise, nowMs });
     await applyOutageVerdict({ urteil, bucket, zahlen, schwellen, nowMs, store, config, audit, messaging, mailer });
   } catch (err) {
     console.error("[outage] Ausfall-Melder fehlgeschlagen:", err instanceof Error ? err.message : String(err));
   }
 }
 
-function offeneAusfallMarker(outageAlerts: Marker[]): { marker: Marker; klasse: Ausfallklasse }[] {
-  const offene = outageAlerts.filter((alert) => alert.closedAt === null);
-  return offene.flatMap((marker) => {
+function offeneAusfaelle(offeneMarker: Marker[], config: AlarmConfig): { marker: Marker; zaehlweise: Zaehlweise; schwellen: Schwellen }[] {
+  return offeneMarker.flatMap((marker) => {
     const klasse = ausfallKlasseVonMarker(marker.code);
-    return klasse === null ? [] : [{ marker, klasse }];
+    return klasse === null ? [] : [{ marker, zaehlweise: klasse.zaehlweise, schwellen: klasse.schwellen(config) }];
   });
 }
 
 export async function runOutageRecoverySweep({ store, config, audit, nowMs = jetztMs(), entwarnungInArbeit = new Set<string>() }: Sweep): Promise<void> {
   const bereiche = await bereicheVon(store);
-  const state = await bereiche.ausfall.offeneAusfallZustand();
-  for (const { marker, klasse } of offeneAusfallMarker(state.outageAlerts)) {
-    const schwellen = klasse.schwellen(config);
-    const fenster = outageWindow(state.calls, {
-      nowMs, windowMs: schwellen.windowMs, bucket: marker.code, zaehlweise: klasse.zaehlweise,
-    });
+  const ausfaelle = offeneAusfaelle(await bereiche.ausfall.offeneMarkerListe(), config);
+  if (ausfaelle.length === 0) return;
+  const groesstesFensterMs = Math.max(...ausfaelle.map(({ schwellen }) => schwellen.windowMs));
+  const calls = await bereiche.ausfall.anrufeImFenster({ nowMs, windowMs: groesstesFensterMs });
+  for (const { marker, zaehlweise, schwellen } of ausfaelle) {
+    const fenster = outageWindow(calls, { nowMs, windowMs: schwellen.windowMs, bucket: marker.code, zaehlweise });
     const { urteil } = beurteileAusfall({ fenster, marker, schwellen, nowMs });
     if (urteil !== OUTAGE_VERDICT.RECOVERED || entwarnungInArbeit.has(marker.code)) continue;
     entwarnungInArbeit.add(marker.code);

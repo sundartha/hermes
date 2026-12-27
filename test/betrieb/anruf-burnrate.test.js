@@ -60,6 +60,33 @@ function fensterwerte(quote, anrufe) {
   return Object.fromEntries(["1h", "5m", "6h", "30m"].map((name) => [name, { quote, anrufe }]));
 }
 
+function ausdruck(uid) {
+  const lauf = spawnSync(process.execPath, [SKRIPT, "--wurzel", kopiere(), "--regeln"], { encoding: "utf8" });
+  assert.equal(lauf.status, 0, lauf.stderr);
+  return JSON.parse(lauf.stdout).find((regel) => regel.uid === uid).expr;
+}
+
+const VERGLEICHE = {
+  "=": (ist, soll) => ist === soll,
+  "!=": (ist, soll) => ist !== soll,
+  "=~": (ist, soll) => new RegExp(`^(?:${soll})$`).test(ist),
+  "!~": (ist, soll) => !new RegExp(`^(?:${soll})$`).test(ist),
+};
+
+function zaehlt(filter, anruf) {
+  return [...filter.matchAll(/(\w+)(=~|!~|!=|=)"([^"]*)"/g)].every(([, name, vergleich, soll]) =>
+    VERGLEICHE[vergleich](anruf[name] ?? "", soll),
+  );
+}
+
+function beendeteAnrufeJeQuote(expr) {
+  const summe = String.raw`sum\(increase\(hermes_call_ended_total(\{[^}]*\})?\[\w+\]\)\)`;
+  return [...expr.matchAll(new RegExp(`${summe} / ${summe}`, "g"))].map(([, fehler = "", gesamt = ""]) => ({
+    fehler,
+    gesamt,
+  }));
+}
+
 describe("Anruf-Alarme mit Burn-Rate", () => {
   it("hohe Fehlerquote löst im schnellen Fensterpaar aus", () => {
     const ausgeloest = probe(fensterwerte(0.2, 20));
@@ -154,4 +181,38 @@ describe("Anruf-Alarme mit Burn-Rate", () => {
     );
   });
 
+});
+
+describe("Anrufregeln: fehlende Daten und was als Fehler zählt", () => {
+  it("fehlt noDataState in einer Anrufregel, meldet das Skript genau diese Regel", () => {
+    const wurzel = kopiere();
+    const datei = path.join(wurzel, ANRUFREGELN);
+    const regeln = JSON.parse(fs.readFileSync(datei, "utf8"));
+    delete regeln.find((regel) => regel.uid === "anruf-annahmezeit").noDataState;
+    fs.writeFileSync(datei, JSON.stringify(regeln));
+    const lauf = spawnSync(process.execPath, [SKRIPT, "--wurzel", wurzel], { encoding: "utf8" });
+    assert.equal(lauf.status, 1);
+    assert.equal(lauf.stderr.trim(), "anruf-annahmezeit: noDataState muss OK sein");
+  });
+
+  it("Erfolgsquote: nicht angenommene und besetzte Anrufe sind kein Fehler, gescheiterte schon", () => {
+    const quoten = beendeteAnrufeJeQuote(ausdruck("anruf-erfolgsquote"));
+    assert.equal(quoten.length, 4, "je Zeitfenster eine Fehlerquote der beendeten Anrufe");
+    const faelle = [
+      [{ ergebnis: "failed", grund: "no-answer" }, false],
+      [{ ergebnis: "failed", grund: "busy" }, false],
+      [{ ergebnis: "failed", grund: "keiner" }, false],
+      [{ ergebnis: "completed", grund: "keiner" }, false],
+      [{ ergebnis: "failed", grund: "not-placed" }, true],
+      [{ ergebnis: "failed", grund: "at-capacity" }, true],
+      [{ ergebnis: "failed", grund: "sonstig" }, true],
+    ];
+    for (const { fehler, gesamt } of quoten) {
+      for (const [anruf, istFehler] of faelle) {
+        const name = `${anruf.ergebnis}, ${anruf.grund}`;
+        assert.equal(zaehlt(fehler, anruf), istFehler, `${name}: als Fehler gezählt`);
+        assert.equal(zaehlt(gesamt, anruf), true, `${name}: unter allen beendeten Anrufen gezählt`);
+      }
+    }
+  });
 });

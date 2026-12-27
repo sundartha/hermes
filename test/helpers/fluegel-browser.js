@@ -69,6 +69,10 @@ export function fluegelBrowser({ reduziert = false, pixelDichte = 1 } = {}) {
     return text;
   }
 
+  function zeitVergeht(ms) {
+    lauf.uhrMs += ms;
+  }
+
   function naechstesBild(ms = SCHRITT_MS) {
     const rueckruf = lauf.naechstesBild;
     if (!rueckruf) return null;
@@ -89,7 +93,7 @@ export function fluegelBrowser({ reduziert = false, pixelDichte = 1 } = {}) {
     return folge;
   }
 
-  return { fenster, host, bild, bisher, naechstesBild, bilder, laeuft: () => lauf.naechstesBild !== null };
+  return { fenster, host, bild, bisher, zeitVergeht, naechstesBild, bilder };
 }
 
 export function alsGlobal(fenster) {

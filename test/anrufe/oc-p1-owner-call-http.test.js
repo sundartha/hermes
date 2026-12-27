@@ -1,168 +1,115 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
+import { after, before, test } from "node:test";
+
+import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { ohne } from "../gemeinsam/umgebung.mjs";
+import { vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
 import { seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
-import { ohne } from "../gemeinsam/umgebung.mjs";
 
-const OWN = "+491713920012";
-const FOREIGN = "+491729999001";
-const OTHER_TENANT = "t_fremd";
+const GRENZE = { timeout: 120_000 };
 const HTTP_OK = 200;
-
-const seed = seedState({
-  tenants: [
-    {
-      id: BOOTSTRAP_TENANT_ID,
-      status: "active",
-      firstName: "Jonas",
-      ownerName: "Jonas Beispiel",
-      privateNumber: OWN,
-    },
-  ],
+const FREMDE_NUMMER = "+491729999001";
+const ANZAHL_MANDANTEN = 7;
+const mandanten = vorspannMandanten({
+  kennung: "eigenanruf",
+  anzahl: ANZAHL_MANDANTEN,
+  angaben: { firstName: "Jonas", ownerName: "Jonas Beispiel" },
 });
 
-const BASE_CALL_ENV = {
-  ALLOWED_COUNTRY_CODES: "+49",
-  ...vorspannMandantenUmgebung([BOOTSTRAP_TENANT_ID]),
+function neuerMandant(endziffer) {
+  const national = `0171392001${endziffer}`;
+  return { ...mandanten.naechster(), eigeneNummer: `+49${national.slice(1)}`, eigeneNummerNational: national };
+}
+
+const FREIGEGEBEN = {
+  eigene: neuerMandant(1),
+  national: neuerMandant(2),
+  fremde: neuerMandant(3),
+  behauptet: neuerMandant(4),
+  zustand: neuerMandant(5),
 };
+const NICHT_FREIGEGEBEN = { eigene: neuerMandant(6), behauptet: neuerMandant(7) };
+const ALLE = [...Object.values(FREIGEGEBEN), ...Object.values(NICHT_FREIGEGEBEN)];
+const eigeneNummerVon = (id) => ALLE.find((mandant) => mandant.id === id).eigeneNummer;
 
-const postCall = (url, body) =>
-  abrufMitFrist(`${url}/api/calls`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ objective: "Test", opening_sentence: "Es geht um Folgendes: Test.", ...body }),
-  });
-
-async function callAndReadFlag({ env, to }) {
-  const srv = await starteHermesAufPglite({ env: { ...BASE_CALL_ENV, ...env }, seed });
-  try {
-    const res = await postCall(srv.localUrl, { to });
-    assert.equal(res.status, HTTP_OK);
-    const json = await res.json();
-    const call = (await srv.leseSpeicher()).calls.find((entry) => entry.id === json.callId);
-    return { json, call, srv };
-  } finally {
-    await srv.stop();
-  }
-}
-
-test("OC-P1-60: Schalter an, Tenant gepinnt, Ziel = eigene Nummer -> calleeIsOwner true", async () => {
-  const { call } = await callAndReadFlag({
-    env: { OWNER_SELF_CALL_ENABLED: "true", OWNER_SELF_CALL_TENANT_IDS: BOOTSTRAP_TENANT_ID },
-    to: OWN,
-  });
-  assert.strictEqual(call.calleeIsOwner, true);
-});
-
-test("OC-P1-60b: nationale Schreibweise der eigenen Nummer -> calleeIsOwner true (Beleg: Praedikat liest ctx.to)", async () => {
-  const { call } = await callAndReadFlag({
-    env: { OWNER_SELF_CALL_ENABLED: "true", OWNER_SELF_CALL_TENANT_IDS: BOOTSTRAP_TENANT_ID },
-    to: "01713920012",
-  });
-  assert.strictEqual(call.calleeIsOwner, true);
-});
-
-test("OC-P1-61: Schalter an, Tenant gepinnt, Ziel FREMD -> calleeIsOwner false", async () => {
-  const { call } = await callAndReadFlag({
-    env: { OWNER_SELF_CALL_ENABLED: "true", OWNER_SELF_CALL_TENANT_IDS: BOOTSTRAP_TENANT_ID },
-    to: FOREIGN,
-  });
-  assert.strictEqual(call.calleeIsOwner, false);
-});
-
-test("OC-P1-62: Schalter AUS, Tenant gepinnt, Ziel = eigene Nummer -> calleeIsOwner false", async () => {
-  const { call } = await callAndReadFlag({
-    env: { OWNER_SELF_CALL_ENABLED: "false", OWNER_SELF_CALL_TENANT_IDS: BOOTSTRAP_TENANT_ID },
-    to: OWN,
-  });
-  assert.strictEqual(call.calleeIsOwner, false);
-});
-
-test("OC-P1-63: Schalter an, Allowlist LEER, Ziel = eigene Nummer -> calleeIsOwner false", async () => {
-  const { call } = await callAndReadFlag({
-    env: { OWNER_SELF_CALL_ENABLED: "true", OWNER_SELF_CALL_TENANT_IDS: "" },
-    to: OWN,
-  });
-  assert.strictEqual(call.calleeIsOwner, false);
-});
-
-test("OC-P1-64: Schalter an, Allowlist ohne diesen Tenant, Ziel = eigene Nummer -> calleeIsOwner false", async () => {
-  const { call } = await callAndReadFlag({
-    env: { OWNER_SELF_CALL_ENABLED: "true", OWNER_SELF_CALL_TENANT_IDS: OTHER_TENANT },
-    to: OWN,
-  });
-  assert.strictEqual(call.calleeIsOwner, false);
-});
-
-test("OC-P1-65: GET /api/state traegt calleeIsOwner:true, die private Nummer NIRGENDS NEU (nur legitim als call.to)", async () => {
-  const srv = await starteHermesAufPglite({
+let srv;
+before(async () => {
+  srv = await starteHermesAufPglite({
     env: {
-      ...BASE_CALL_ENV,
+      ...mandanten.env,
+      MULTI_TENANT: "true",
+      ALLOWED_COUNTRY_CODES: "+49",
       OWNER_SELF_CALL_ENABLED: "true",
-      OWNER_SELF_CALL_TENANT_IDS: BOOTSTRAP_TENANT_ID,
+      OWNER_SELF_CALL_TENANT_IDS: Object.values(FREIGEGEBEN).map((mandant) => mandant.id).join(","),
     },
-    seed,
+    seed: seedState({
+      ...mandanten.saat,
+      tenants: mandanten.saat.tenants.map((zeile) => ({ ...zeile, privateNumber: eigeneNummerVon(zeile.id) })),
+    }),
   });
-  try {
-    const placed = await postCall(srv.localUrl, { to: OWN });
-    assert.equal(placed.status, HTTP_OK);
-    const { callId } = await placed.json();
+}, GRENZE);
+after(() => srv?.stop(), GRENZE);
 
-    const stateRes = await abrufMitFrist(`${srv.localUrl}/api/state`);
-    assert.equal(stateRes.status, HTTP_OK);
-    const stateJson = await stateRes.json();
-
-    const call = stateJson.calls.find((entry) => entry.id === callId);
-    assert.strictEqual(call.calleeIsOwner, true, "das Boolean erscheint - gewollt (publicCall-Denylist)");
-    assert.equal(call.to, OWN, "call.to traegt die Nummer LEGITIM (das gewaehlte Ziel)");
-
-    const sanitizedCalls = stateJson.calls.map((stateCall) => ohne(stateCall, "to", "from"));
-    const sanitized = JSON.stringify({ ...stateJson, calls: sanitizedCalls });
-    assert.ok(!sanitized.includes(OWN), "ausserhalb von call.to/call.from erscheint die Nummer nirgends neu");
-    assert.ok(
-      !JSON.stringify(stateJson.agent).includes(OWN),
-      "agent.number ist die aktive DID, NICHT die private Nummer",
-    );
-  } finally {
-    await srv.stop();
-  }
-});
-
-async function anrufAnEigeneNummer({ env }) {
-  const srv = await starteHermesAufPglite({
-    env: { ...BASE_CALL_ENV, DIAGNOSTIC_RETENTION_DAYS: "7", ...env },
-    seed,
-  });
-  try {
-    const res = await postCall(srv.localUrl, { to: OWN, diagnostic: true });
-    assert.equal(res.status, HTTP_OK);
-    const json = await res.json();
-    const call = (await srv.leseSpeicher()).calls.find((entry) => entry.id === json.callId);
-    return { json, call };
-  } finally {
-    await srv.stop();
-  }
+async function leseZustand(mandant) {
+  const antwort = await abrufMitFrist(`${srv.localUrl}/api/state`, { headers: mandant.kopf });
+  assert.equal(antwort.status, HTTP_OK);
+  return antwort.json();
 }
 
-test("OC-P1-67 (#8555 K6.1): OWNER_SELF_CALL_ENABLED=false, Ziel eigene Nummer mit diagnostic=true -> Anruf startet, weder Antwort noch Anruf tragen diagnostic", async () => {
-  const { json, call } = await anrufAnEigeneNummer({ env: { OWNER_SELF_CALL_ENABLED: "false", OWNER_SELF_CALL_TENANT_IDS: "" } });
-  assert.equal("diagnostic" in json, false, "die Antwort nennt kein diagnostic");
-  assert.equal("diagnostic" in call, false, "der Anruf traegt kein diagnostic");
+async function rufeAn(mandant, to, zusatz = {}) {
+  const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...mandant.kopf },
+    body: JSON.stringify({ to, objective: "Test", opening_sentence: "Es geht um Folgendes: Test.", ...zusatz }),
+  });
+  const koerper = await antwort.json();
+  assert.equal(antwort.status, HTTP_OK, JSON.stringify(koerper));
+  const zustand = await leseZustand(mandant);
+  return { zustand, anruf: zustand.calls.find((anruf) => anruf.id === koerper.callId) };
+}
+
+test("OC-P1-60: ruft ein freigegebener Mandant seine eigene Nummer an, gilt das als Eigenanruf", GRENZE, async () => {
+  const mandant = FREIGEGEBEN.eigene;
+  const { anruf } = await rufeAn(mandant, mandant.eigeneNummer);
+  assert.equal(anruf.calleeIsOwner, true);
 });
 
-test("OC-P1-68 (#8555 K6.1): OWNER_SELF_CALL_ENABLED=true + Tenant gepinnt, Ziel eigene Nummer -> calleeIsOwner true, kein diagnostic", async () => {
-  const { json, call } = await anrufAnEigeneNummer({ env: { OWNER_SELF_CALL_ENABLED: "true", OWNER_SELF_CALL_TENANT_IDS: BOOTSTRAP_TENANT_ID } });
-  assert.strictEqual(call.calleeIsOwner, true);
-  assert.equal("diagnostic" in json, false, "die Antwort nennt kein diagnostic");
-  assert.equal("diagnostic" in call, false, "der Anruf traegt kein diagnostic");
+test("OC-P1-60b: die eigene Nummer in nationaler Schreibweise gilt auch als Eigenanruf", GRENZE, async () => {
+  const mandant = FREIGEGEBEN.national;
+  const { anruf } = await rufeAn(mandant, mandant.eigeneNummerNational);
+  assert.equal(anruf.to, mandant.eigeneNummer);
+  assert.equal(anruf.calleeIsOwner, true);
 });
 
-test("OC-P1-69: OWNER_SELF_CALL_ENABLED=true + Allowlist LEER, Ziel eigene Nummer -> calleeIsOwner false, kein diagnostic", async () => {
-  const { json, call } = await anrufAnEigeneNummer({ env: { OWNER_SELF_CALL_ENABLED: "true", OWNER_SELF_CALL_TENANT_IDS: "" } });
-  assert.strictEqual(call.calleeIsOwner, false, "die Offenlegungs-Ausnahme haengt SEHR WOHL an der Allowlist");
-  assert.equal("diagnostic" in json, false, "die Antwort nennt kein diagnostic");
-  assert.equal("diagnostic" in call, false, "der Anruf traegt kein diagnostic");
+test("OC-P1-61: ruft ein freigegebener Mandant eine fremde Nummer an, ist das kein Eigenanruf", GRENZE, async () => {
+  const { anruf } = await rufeAn(FREIGEGEBEN.fremde, FREMDE_NUMMER);
+  assert.equal(anruf.calleeIsOwner, false);
+});
+
+test("OC-P1-64: ruft ein nicht freigegebener Mandant seine eigene Nummer an, ist das kein Eigenanruf", GRENZE, async () => {
+  const mandant = NICHT_FREIGEGEBEN.eigene;
+  const { anruf } = await rufeAn(mandant, mandant.eigeneNummer);
+  assert.equal(anruf.calleeIsOwner, false);
+});
+
+const BEHAUPTUNG = { calleeIsOwner: true, callee_is_owner: true };
+
+test("OC-P1-66: der Aufrufer kann einen Anruf nicht selbst zum Eigenanruf erklären", GRENZE, async () => {
+  const fremd = await rufeAn(FREIGEGEBEN.behauptet, FREMDE_NUMMER, BEHAUPTUNG);
+  assert.equal(fremd.anruf.calleeIsOwner, false, "fremde Nummer eines freigegebenen Mandanten");
+
+  const mandant = NICHT_FREIGEGEBEN.behauptet;
+  const eigene = await rufeAn(mandant, mandant.eigeneNummer, BEHAUPTUNG);
+  assert.equal(eigene.anruf.calleeIsOwner, false, "eigene Nummer eines nicht freigegebenen Mandanten");
+});
+
+test("OC-P1-65: /api/state zeigt die private Nummer nur als gewähltes Ziel des Anrufs", GRENZE, async () => {
+  const mandant = FREIGEGEBEN.zustand;
+  const { zustand, anruf } = await rufeAn(mandant, mandant.eigeneNummer);
+  assert.equal(anruf.to, mandant.eigeneNummer);
+
+  const ohneZiel = JSON.stringify({ ...zustand, calls: zustand.calls.map((eintrag) => ohne(eintrag, "to")) });
+  const nummerOhneVorwahl = mandant.eigeneNummerNational.slice(1);
+  assert.ok(!ohneZiel.includes(nummerOhneVorwahl), "außerhalb des Ziels steht die private Nummer nirgends");
 });

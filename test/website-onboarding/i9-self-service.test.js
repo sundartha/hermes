@@ -5,10 +5,10 @@ import express from "express";
 import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
 import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
-import { greetingTemplatesFor } from "../../src/i18n/greeting-catalog.ts";
+import { greetingTemplatesFor } from "../../src/i18n/eingang.ts";
 import { PERSONA_STYLE_IDS } from "../../src/i18n/locales.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-import { defaultSettings } from "../../src/store.js";
+import { defaultSettings } from "../../src/store/eingang.js";
 import { STRIPE_START_TEST_SCHLUESSEL_OEFFENTLICH } from "../gemeinsam/erfundene-geheimnisse.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 
@@ -370,7 +370,7 @@ test("(g6) Fail-closed: GESCHLOSSENER Tenant -> 403 an der Kasse (P5: suspended 
   }
 });
 
-test("(p4-1) gueltiger agentStyle persistiert + /state spiegelt; Reset auf null", async () => {
+test("(p4-1) gueltiger agentStyle persistiert + /state spiegelt; null und leerer Text setzen auf den Standard zurueck", async () => {
   const s = await setup();
   try {
     const set = await postSettings(s, { agentStyle: PERSONA_STYLE_IDS[0] });
@@ -384,9 +384,17 @@ test("(p4-1) gueltiger agentStyle persistiert + /state spiegelt; Reset auf null"
     assert.equal(state.settings.agentStyle, PERSONA_STYLE_IDS[0], "/state spiegelt den Wert");
     assert.deepEqual(state.personaStyleIds, PERSONA_STYLE_IDS, "Katalog-IDs fuers Dropdown geliefert");
 
-    const reset = await postSettings(s, { agentStyle: "" });
-    assert.equal(reset.status, 200);
-    assert.equal((await einstellungenVon(s.store, TENANT_B)).agentStyle, null, "Reset auf null");
+    for (const leer of [null, ""]) {
+      await postSettings(s, { agentStyle: PERSONA_STYLE_IDS[0] });
+      assert.equal((await einstellungenVon(s.store, TENANT_B)).agentStyle, PERSONA_STYLE_IDS[0], "Vorbedingung: Stil gesetzt");
+      const reset = await postSettings(s, { agentStyle: leer });
+      assert.equal(reset.status, 200);
+      assert.equal(
+        (await einstellungenVon(s.store, TENANT_B)).agentStyle,
+        defaultSettings().agentStyle,
+        `${JSON.stringify(leer)} setzt auf den Standard zurueck`,
+      );
+    }
   } finally {
     await s.close();
   }

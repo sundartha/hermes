@@ -1,7 +1,35 @@
-import { HTTP_NOT_FOUND, HTTP_UNAUTHORIZED } from "../utils/http.ts";
-import { ANBIETER_GESPRAECH_DONE, fertigesAnbieterErgebnis } from "../begriffe/anbieter-gespraech.ts";
-import { AUSWERTUNG } from "../begriffe/auswertung.ts";
-import { anrufStart, eroeffnungsVariablen, offenlegungssatz, providerVoicemailMessage } from "../begriffe/anrufstart.ts";
+import {
+  HTTP_NOT_FOUND,
+  HTTP_UNAUTHORIZED,
+  MS_PER_SECOND,
+  anfrage as anfrageNachAussen,
+  jetztDatum,
+  jetztMs,
+} from "../utils/eingang.ts";
+import {
+  ANBIETER_GESPRAECH_DONE,
+  fertigesAnbieterErgebnis,
+  AUSWERTUNG,
+  anrufStart,
+  eroeffnungsVariablen,
+  offenlegungssatz,
+  providerVoicemailMessage,
+  callLimitMs,
+  cappedEndedAtMs,
+  classifyCallTime,
+  FROM_SOURCE,
+  openingLineHash,
+  istKlingelRueckfrage,
+  ELEVENLABS_HOECHSTDAUER_S,
+  BUSY_INVITE_REASON,
+  anbieterAbbruchGrund,
+  POLL_TIMEOUT_REASON,
+  START_UNKLAR_REASON,
+  pollProviderErrorReason,
+  providerErrorReason,
+  reasonWithoutCarrier,
+  resolveProfileFrom,
+} from "../begriffe/eingang.ts";
 import { callLocaleOf } from "./call-locale.ts";
 import {
   BEGRUESSUNG_BESTAND,
@@ -15,16 +43,9 @@ import {
   afterGreeting,
   entferneKlammern,
 } from "../i18n/eingang.ts";
-import { callLimitMs, cappedEndedAtMs, carrierEndMsOf, classifyCallTime } from "../begriffe/anrufdauer.ts";
-import { FROM_SOURCE, openingLineHash } from "../begriffe/ausgehender-anruf.ts";
-import { istKlingelRueckfrage } from "../begriffe/rueckfrage.ts";
-import { ELEVENLABS_HOECHSTDAUER_S } from "../begriffe/anrufe.ts";
 import { BEENDE_VERSUCH, ENDE_ANKER, nachlaufPolitikFuer, pollDarfWirken } from "./nachlauf-politik.ts";
-import { BUSY_INVITE_REASON, anbieterAbbruchGrund, POLL_TIMEOUT_REASON, START_UNKLAR_REASON, pollProviderErrorReason, providerErrorReason, reasonWithoutCarrier } from "../begriffe/failure-reason.ts";
 import { besitzerAnlassEroeffnung } from "./besitzer-anlass.ts";
 import { tenantToolToken } from "./tenant-tool-token.ts";
-import { MS_PER_SECOND } from "../utils/timer.ts";
-import { anfrage as anfrageNachAussen } from "../utils/anfrage.ts";
 import { assertEroeffnungGeprueft } from "./eroeffnungs-waechter.ts";
 import { REQUEST_TIMEOUT_MS, endConversation, fetchConversation, listConversations } from "./convai.ts";
 import { makeAnrufstartAuftrag } from "./anrufstart-auftrag.ts";
@@ -32,6 +53,7 @@ import { AUDIO_TAG, findeB1Treffer } from "./b1-doppelankaendigung.ts";
 import { medienwegZeilen } from "./medienweg.ts";
 import { spokenTimezoneName } from "./nanp-area-codes.ts";
 import { callTimeContext } from "./time-context.ts";
+import { alsText, gespraechslage, mandatsRahmen, werkzeugTor } from "./gespraechslage.ts";
 import { ergebnisSchritt } from "./ergebnis-schritt.ts";
 import { permanentErrorStreakExceeded } from "./fehlerserie.ts";
 import { NICHT_ANGENOMMEN_GRUND, nichtErreichtNachFrist } from "./nicht-erreicht-frist.ts";
@@ -40,8 +62,6 @@ import { agentTtsModell } from "./agent-stimme.ts";
 import { KlammerImSprechtext, sprechtext } from "./sprechtext.ts";
 import { meldeBegruessung, meldeVorspannEroeffnung } from "./vorspann-erzeugen.ts";
 import { ermittleStimmenAnzahl } from "./wirksame-stimme.ts";
-import { jetztDatum, jetztMs } from "../utils/zeitquelle.ts";
-import { resolveProfileFrom } from "../begriffe/profil.ts";
 
 const CALL_COMPLETED = "completed";
 const CALL_FAILED = "failed";
@@ -75,10 +95,7 @@ const DATA_COLLECTION_ID = Object.freeze({
   AMOUNT: "amount",
   CURRENCY: "currency",
   CONFIRMED_TIMEZONE: "confirmed_timezone",
-  NEXT_STEPS: "next_steps",
 });
-
-const ACTION_ITEM_TYPE = Object.freeze({ TODO: "todo", APPOINTMENT: "appointment" });
 
 const CALLEE_TIMEZONE_ORIGIN_ELEVENLABS = "elevenlabs_data_collection";
 
@@ -99,7 +116,7 @@ export function collectedFieldsOf(conversation) {
   };
 }
 
-async function persistCollectedFields({ store, callId, conversation, politik }) {
+async function persistCollectedFields({ store, callId, conversation }) {
   const collected = collectedFieldsOf(conversation);
   await store.recordProviderCollectedFields(callId, collected);
   if (collected.confirmedTimezone) {
@@ -109,18 +126,6 @@ async function persistCollectedFields({ store, callId, conversation, politik }) 
       confirmedAt: jetztDatum().toISOString(),
     });
   }
-  const nextStep = politik.naechsteSchritteAlsAufgabe ? nextStepActionItemOf(conversation, collected) : null;
-  if (nextStep) await store.addActionItem(callId, nextStep.text, nextStep.type);
-}
-
-function nextStepActionItemOf(conversation, collected) {
-  const text = collectedValue(
-    conversation.analysis?.data_collection_results,
-    DATA_COLLECTION_ID.NEXT_STEPS,
-  );
-  if (!text) return null;
-  const istTermin = Boolean(collected.appointmentDate) || Boolean(collected.appointmentTime);
-  return { text, type: istTermin ? ACTION_ITEM_TYPE.APPOINTMENT : ACTION_ITEM_TYPE.TODO };
 }
 
 const EN_PROMPT = LOCALES.en.prompt;
@@ -132,8 +137,6 @@ const CONSTRAINTS_PRECEDENCE = EN_PROMPT.mandate.constraintsPrecedence.trim();
 const BRIEFING_LABEL = `${EN_PROMPT.briefingLabel} `;
 
 const LIST_DASH = /^-\s+/;
-
-const alsText = (wert) => (typeof wert === "string" ? wert.trim() : "");
 
 export function auftraggeberAusdruck(ownerName, ersatz) {
   return alsText(ownerName) || ersatz;
@@ -208,9 +211,8 @@ const bookingBoundary = (spielraumGegeben) =>
   ).replace(LIST_DASH, "");
 
 function mandateText(mandate) {
-  const spielraum = alsText(mandate?.decide_freely);
-  const rahmen = [spielraum, alsText(mandate?.fallback_order)].filter(Boolean).join(" ");
-  const grenze = bookingBoundary(Boolean(spielraum));
+  const rahmen = mandatsRahmen(mandate);
+  const grenze = bookingBoundary(Boolean(alsText(mandate?.decide_freely)));
   return rahmen ? `${rahmen}\n${grenze}` : grenze;
 }
 
@@ -285,9 +287,6 @@ function keyFactsText(keyFacts) {
   return keyFacts.map(alsText).filter(Boolean).join(KEY_FACT_SEPARATOR);
 }
 
-const GATE_AVAILABLE = "available";
-const GATE_UNAVAILABLE = "unavailable";
-
 const ohneRueckfrageTor = () => false;
 
 const ohneRechercheTor = () => false;
@@ -307,8 +306,8 @@ export function dynamicVariables({
 }) {
   return {
     eroeffnung_gesagt: eroeffnungGesagt || eroeffnung,
-    consult_available: consultAllowed === true ? GATE_AVAILABLE : GATE_UNAVAILABLE,
-    lookup_available: lookupAllowed === true ? GATE_AVAILABLE : GATE_UNAVAILABLE,
+    consult_available: werkzeugTor(consultAllowed),
+    lookup_available: werkzeugTor(lookupAllowed),
     ...eroeffnungsVariablen({ openingLine: afterGreeting(openingLine), eroeffnung }),
     owner_name: owner,
     callee: alsText(call.to),
@@ -366,9 +365,9 @@ function schreibeNeueAnbieterZeilen(store, callId, zeilen) {
   return ergebnis;
 }
 
-async function sichereFelder({ store, callId, conversation, politik }) {
+async function sichereFelder({ store, callId, conversation }) {
   try {
-    await persistCollectedFields({ store, callId, conversation, politik });
+    await persistCollectedFields({ store, callId, conversation });
     return null;
   } catch (fehler) {
     return { fehler };
@@ -385,7 +384,7 @@ async function sichereAnbieterKennungen({ store, callId, conversation, fuehrtTel
   }
 }
 
-async function persistProviderResult({ store, callId, conversation, belegNachreifbar, politik, stimmenAnzahlFuer }) {
+async function persistProviderResult({ store, callId, conversation, belegNachreifbar, stimmenAnzahlFuer }) {
   const zeilen = spokenLines(conversation);
   const marken = audioTagMarken(zeilen);
   const b1Treffer = reportDoubleAnnouncements(callId, zeilen);
@@ -396,7 +395,7 @@ async function persistProviderResult({ store, callId, conversation, belegNachrei
     ...(stimmenAnzahl === null ? {} : { stimmenAnzahl }),
   });
   await schreibeNeueAnbieterZeilen(store, callId, zeilen);
-  const speicherFehler = await sichereFelder({ store, callId, conversation, politik });
+  const speicherFehler = await sichereFelder({ store, callId, conversation });
   const call = await store.leseCall(callId);
   if (call) meldeAgentErsteRede({ call, conversation });
   const { anrufFuehrtTelnyxSip, recordElevenLabsKostenBelege } = await import("../billing/eingang.ts");
@@ -477,6 +476,21 @@ function nurSprechtext(inhalt) {
   return inhalt;
 }
 
+function ausgehendeLage({ call, owner, begruessung, time, consultAllowed, lookupAllowed }) {
+  return gespraechslage({
+    eingehend: false,
+    owner,
+    callee: alsText(call.to),
+    ownerAmTelefon: call.calleeIsOwner === true,
+    pflichtsatz: offenlegungssatz(sprachwahlAus(begruessung), owner),
+    objective: alsText(call.goal),
+    mandate: call.mandate,
+    time,
+    consultAllowed,
+    lookupAllowed,
+  });
+}
+
 export function initiationContent({
   call,
   ownerName,
@@ -499,19 +513,22 @@ export function initiationContent({
     eroeffnungGesagt: Boolean(eroeffnungGesagt),
   });
   return nurSprechtext({
-    dynamic_variables: dynamicVariables({
-      call,
-      owner,
-      begruessung,
-      openingLine,
-      eroeffnung: start.eroeffnung,
-      time,
-      consultAllowed,
-      lookupAllowed,
-      tenantToken,
-      eroeffnungGesagt,
-      callLimitS: String(callLimitMs(call, ELEVENLABS_HOECHSTDAUER_S) / MS_PER_SECOND),
-    }),
+    dynamic_variables: {
+      ...dynamicVariables({
+        call,
+        owner,
+        begruessung,
+        openingLine,
+        eroeffnung: start.eroeffnung,
+        time,
+        consultAllowed,
+        lookupAllowed,
+        tenantToken,
+        eroeffnungGesagt,
+        callLimitS: String(callLimitMs(call, ELEVENLABS_HOECHSTDAUER_S) / MS_PER_SECOND),
+      }),
+      ...ausgehendeLage({ call, owner, begruessung, time, consultAllowed, lookupAllowed }),
+    },
     conversation_config_override: start.override,
     ...(environment === "production" ? {} : { environment }),
   });
@@ -529,8 +546,8 @@ export function anrufSprechtextHatKlammer({ ownerName, firstName, language }) {
   }
 }
 
-function carrierEndeIso(call, nowMs) {
-  return new Date(cappedEndedAtMs(call, carrierEndMsOf(call, nowMs), ELEVENLABS_HOECHSTDAUER_S)).toISOString();
+function gekapptesEndeIso(call, nowMs) {
+  return new Date(cappedEndedAtMs(call, nowMs, ELEVENLABS_HOECHSTDAUER_S)).toISOString();
 }
 
 const TRAEGER_ANKER_BLEIBT = keepAnchor(null);
@@ -546,12 +563,7 @@ async function fehlerserieBeendet({ store, call, permanent }) {
 
 export function endeZeitpunktFuer({ store, callId, politik, nowMs }) {
   if (politik.endeAnker !== ENDE_ANKER.CARRIER_ENDE) return undefined;
-  return async () => carrierEndeIso(await store.leseCall(callId), nowMs);
-}
-
-function endeOhneErgebnisIso({ call, nowMs, politik }) {
-  if (politik.endeAnker === ENDE_ANKER.CARRIER_ENDE) return carrierEndeIso(call, nowMs);
-  return new Date(cappedEndedAtMs(call, nowMs, ELEVENLABS_HOECHSTDAUER_S)).toISOString();
+  return async () => gekapptesEndeIso(await store.leseCall(callId), nowMs);
 }
 
 async function finishWithoutProviderResult({
@@ -569,7 +581,7 @@ async function finishWithoutProviderResult({
   const call = await store.leseCall(callId);
   if (!call) return;
   const politik = nachlaufPolitikFuer(call);
-  const endedAtIso = endeOhneErgebnisIso({ call, nowMs, politik });
+  const endedAtIso = gekapptesEndeIso(call, nowMs);
   const ueberTraeger = politik.beendeVersuch === BEENDE_VERSUCH.TRAEGER;
   const beenden = ueberTraeger ? endCarrierCall : endActiveCall;
   await beendeAnruf(
@@ -623,7 +635,7 @@ async function finishFromConversationOnce({ store, beendeAnruf, terminateAndBill
   const call = await store.leseCall(callId);
   const politik = nachlaufPolitikFuer(call);
   try {
-    await persistProviderResult({ store, callId, conversation, belegNachreifbar: true, politik, stimmenAnzahlFuer });
+    await persistProviderResult({ store, callId, conversation, belegNachreifbar: true, stimmenAnzahlFuer });
   } catch (fehler) {
     if (Reflect.get(Object(fehler), "frist")) throw fehler;
     console.error(ERGEBNIS_SICHERN_FEHLER, `(call=${callId})`, String(fehler));
@@ -669,7 +681,7 @@ async function saveProviderResultIfFetched({ store, fetchConversationSoft, stimm
   const { conversation } = await fetchConversationSoft(conversationId, callId, EL_ABORT_PROVIDER_TIMEOUT_MS);
   if (conversation) {
     const politik = nachlaufPolitikFuer(call);
-    await persistProviderResult({ store, callId, conversation, belegNachreifbar: false, politik, stimmenAnzahlFuer });
+    await persistProviderResult({ store, callId, conversation, belegNachreifbar: false, stimmenAnzahlFuer });
     await vermerkeAnkerGrund(store, callId, ankerFuerPolitik(politik, answeredAnchorOutcome(call.endedAt, conversation)));
   }
   return { callId, conversationId };
@@ -808,7 +820,7 @@ function makeErgebnisSchritt({ store, ergebnisSchreiben, fetchConversationSoft, 
     ergebnisSchreiben,
     holeGespraech: async (call) => (await fetchConversationSoft(call.elevenlabsConversationId, call.id, EL_ABORT_PROVIDER_TIMEOUT_MS)).conversation,
     sichereGespraech: (call, conversation) =>
-      persistProviderResult({ store, callId: call.id, conversation, belegNachreifbar: true, politik: nachlaufPolitikFuer(call), stimmenAnzahlFuer }),
+      persistProviderResult({ store, callId: call.id, conversation, belegNachreifbar: true, stimmenAnzahlFuer }),
     hatGesprocheneZeile: (conversation) => spokenLines(conversation).length > 0,
     schrittMs: EL_ABORT_PROVIDER_TIMEOUT_MS + ABFRAGE_UEBERNAHME_MS,
     abstandMs: resultPollMs,

@@ -1,29 +1,27 @@
 import { agentStimme } from "../elevenlabs-agent-config.ts";
-import { anfrage } from "../../utils/anfrage.ts";
+import { anfrage, ergebnisOderNull, jetztMs } from "../../utils/eingang.ts";
 import { synthesizeSpeechStream, type SynthErgebnis } from "./synth.ts";
-import { providerSupports, CAPABILITY } from "../../begriffe/anbieter-faehigkeiten.ts";
 import {
+  providerSupports,
+  CAPABILITY,
   DIRECTIVE,
   type DialSipDirective,
-  type GatherDirective,
   type HangupDirective,
   type RedirectDirective,
   type SayMitStimme,
-} from "../../begriffe/directives.ts";
-import { ergebnisOderNull } from "../../utils/ergebnis-oder-null.ts";
+  PROVIDER_WEBHOOK_HARDCUT_MS,
+  TURN_NETWORK_RESERVE_MS,
+} from "../../begriffe/eingang.ts";
 import { sprechtext, KlammerImSprechtext, KLAMMER_IM_SPRECHTEXT } from "../sprechtext.ts";
 import { entferneKlammern } from "../../i18n/eingang.ts";
 import { EINE_STIMME_ID } from "../stimme-festlegen.ts";
-import { PROVIDER_WEBHOOK_HARDCUT_MS, TURN_NETWORK_RESERVE_MS } from "../../begriffe/turn-budget.ts";
-import { jetztMs } from "../../utils/zeitquelle.ts";
 
 type NichtSprechend = (HangupDirective | RedirectDirective | DialSipDirective) & {
   text?: undefined;
-  promptText?: undefined;
   voiceId?: undefined;
 };
 
-type Direktive = SayMitStimme | GatherDirective | NichtSprechend;
+type Direktive = SayMitStimme | NichtSprechend;
 
 interface Stimmkonfiguration {
   apiKey: string;
@@ -86,12 +84,8 @@ const ohneKlammerzeichen = (text?: string) => entferneKlammern(text).replace(/[[
 function ohneKlammern(direktive: Direktive, modell: string) {
   console.warn(`[play-tts] ${KLAMMER_IM_SPRECHTEXT} -> Azure-Fallback ohne Klammern`);
   console.warn(`[el-tags] quelle=hermes-tts treffer=1 modell=${modell}`);
-  return direktive.kind === DIRECTIVE.GATHER
-    ? { ...direktive, promptText: ohneKlammerzeichen(direktive.promptText) }
-    : { ...direktive, text: ohneKlammerzeichen(direktive.text) };
+  return { ...direktive, text: ohneKlammerzeichen(direktive.text) };
 }
-
-const textDer = (direktive: Direktive) => (direktive.kind === DIRECTIVE.GATHER ? direktive.promptText : direktive.text);
 
 export function makeDirectiveSynth({ config, ttsStore, store }: DirektivenSynthAbhaengigkeiten): DirektivenSynth {
   async function synthesizeDirectiveAudio(call: { provider: string }, directives: Direktive[], eingangMs = jetztMs()) {
@@ -111,14 +105,12 @@ export function makeDirectiveSynth({ config, ttsStore, store }: DirektivenSynthA
   }
 
   async function withPlayAudio(direktive: Direktive, cfg: Stimmkonfiguration, ablage: Ablage) {
-    const text = textDer(direktive);
+    const { text } = direktive;
     if (!text) return direktive;
     const voiceId = direktive.voiceId?.length ? direktive.voiceId : EINE_STIMME_ID;
     const url = await synthToServeUrl(text, { ...cfg, voiceId }, ablage).catch((err: unknown) => klammerRueckfall(err, direktive, cfg.model));
     if (typeof url !== "string") return url ?? direktive;
-    return direktive.kind === DIRECTIVE.GATHER
-      ? { ...direktive, promptAudioUrl: url }
-      : { ...direktive, audioUrl: url };
+    return { ...direktive, audioUrl: url };
   }
 
   async function synthToServeUrl(text: string, cfg: Stimmkonfiguration, ablage: Ablage) {

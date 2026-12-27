@@ -6,8 +6,6 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 import { makeBillingRoutes } from "../../src/routes/api-billing.ts";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { makeDefaultState } from "../../src/store/state-ops.js";
-import { countActiveNumbers } from "../../src/store/views.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -28,14 +26,14 @@ const PLATFORM_COSTS_CONFIG = withConfigNamespaces({
 const PII_PHONE = "+4915155599999";
 const PII_TENANT = "kunde-pii-klarname";
 
-async function startPlatformCostsApp(state, config = PLATFORM_COSTS_CONFIG) {
+const nummernAus = (state) => async ({ status } = {}) => state.numbers.filter((eintrag) => !status || eintrag.status === status);
+
+async function startPlatformCostsApp(state, config = PLATFORM_COSTS_CONFIG, alleNummern = nummernAus(state)) {
   const app = express();
   app.use(
     makeBillingRoutes({
       config,
-      store: {
-        alleNummern: async ({ status } = {}) => state.numbers.filter((eintrag) => !status || eintrag.status === status),
-      },
+      store: { alleNummern },
       audit: () => {},
       billing: {},
       tenant: {},
@@ -149,6 +147,17 @@ test("GET /api/billing/platform-costs: Kurs-Produkt ausserhalb des sicheren Ganz
   }
 });
 
+test("GET /api/billing/platform-costs: sind die Nummern nicht lesbar, antwortet Hermes mit 500, statt die Anfrage hängen zu lassen", async () => {
+  const app = await startPlatformCostsApp(mixedSeed(), PLATFORM_COSTS_CONFIG, async () => {
+    throw new Error("nummern nicht lesbar");
+  });
+  try {
+    assert.equal((await fetchCosts(app)).status, HTTP_SERVER_ERROR);
+  } finally {
+    await app.close();
+  }
+});
+
 const ABWEICHENDE_MONATSMIETE_CENTS = 137;
 const ABWEICHENDE_MIETE_CONFIG = withConfigNamespaces({
   ...PLATFORM_COSTS_CONFIG.billing,
@@ -186,28 +195,4 @@ test("GET /api/billing/platform-costs: nennt die eingestellte Monatsmiete je Num
   } finally {
     await ohneNummern.close();
   }
-});
-
-test("countActiveNumbers: leerer Nummernbestand -> 0", () => {
-  assert.equal(countActiveNumbers({ ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] }), 0);
-});
-
-test("countActiveNumbers: alle aktiv -> volle Zahl", () => {
-  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
-  s.numbers = [
-    number("a", "+491", BOOTSTRAP_TENANT_ID, NUMBER_STATUS.ACTIVE),
-    number("b", "+492", "kunde-1", NUMBER_STATUS.ACTIVE),
-  ];
-  assert.equal(countActiveNumbers(s), 2);
-});
-
-test("countActiveNumbers: gemischt -> nur ACTIVE zaehlt", () => {
-  const s = { ...makeDefaultState(), numbers: [], numberAssignments: [], provisioningJobs: [] };
-  s.numbers = [
-    number("a", "+491", BOOTSTRAP_TENANT_ID, NUMBER_STATUS.ACTIVE),
-    number("b", "+492", "kunde-1", NUMBER_STATUS.PROVISIONING),
-    number("c", "+493", "kunde-1", NUMBER_STATUS.RELEASED),
-    number("d", "+494", "kunde-2", NUMBER_STATUS.ACTIVE),
-  ];
-  assert.equal(countActiveNumbers(s), 2);
 });

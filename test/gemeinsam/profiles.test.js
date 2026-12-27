@@ -10,8 +10,7 @@ import {
   readToolResult,
   assertReauthChallenge,
 } from "../helpers.js";
-import { hashEmail } from "../../src/util.ts";
-import { maskNumber } from "../../src/util.ts";
+import { hashEmail, maskNumber } from "../../src/utils/eingang.ts";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kontingentSaat } from "./kontingent-saat.js";

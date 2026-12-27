@@ -1,14 +1,15 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import http from "node:http";
-import { seedState, seedCall } from "../helpers.js";
-import { starteHermesAufPglite } from "../pg-helpers.js";
-import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
+import { after, before, test } from "node:test";
+
 import { planProfileFor } from "../../src/begriffe/plans.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { seedCall, seedState } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
+const GRENZE = { timeout: 120_000 };
 const HTTP_OK = 200;
-const ZEITGRENZE_MS = 120_000;
 const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
 
@@ -16,275 +17,217 @@ const LOOKUP_PATH = "/webhooks/elevenlabs/lookup";
 const TOOL_TOKEN_HEADER = "x-hermes-tool-token";
 const TOOL_TOKEN = "el-lookup-token-testgeheim";
 
-const OWN_CALL_ID = "call_el_lookup_eigen";
-const OWN_CONVERSATION_ID = "conv_el_lookup_eigen_1";
-const ENDED_CALL_ID = "call_el_lookup_beendet";
-const ENDED_CONVERSATION_ID = "conv_el_lookup_beendet_1";
-const FOREIGN_TENANT_ID = "tenant_fremd";
-const INBOUND_CALL_ID = "call_el_lookup_inbound";
-const INBOUND_CONVERSATION_ID = "conv_el_lookup_inbound_1";
-const FOREIGN_CALL_ID = "call_el_lookup_fremd";
-const FOREIGN_CONVERSATION_ID = "conv_el_lookup_fremd_1";
-const INVENTED_CONVERSATION_ID = "conv_el_lookup_erfunden";
-
-const QUERY = "opening hours Grove Street Auto Repair Portland";
 const FACT_TITLE = "Grove Street Auto Repair";
 const FACT_TEXT = "Open Monday to Friday, 8am to 6pm";
-const EXA_DELAY_BEYOND_TIMEOUT_MS = 6500;
+const GEBUEHR_JE_SUCHE_CENTS = 1;
+const SUCHFRIST_MS = 6000;
 
-const LOOKUP_ON_ENV = Object.freeze({
-  EXA_API_KEY: "exa-test-key",
-  ELEVENLABS_TOOL_TOKEN: TOOL_TOKEN,
-  SKIP_TWILIO_SIGNATURE_CHECK: "false",
-  MULTI_TENANT: "true",
-});
+const mandantVon = (fall) => `tenant_lookup_${fall}`;
+const anrufVon = (fall) => `call_lookup_${fall}`;
+const gespraechVon = (fall) => `conv_lookup_${fall}`;
+const frageVon = (fall) => `opening hours Grove Street Auto Repair Portland ${fall}`;
 
-const post = (srv, body, { headers = {} } = {}) =>
-  abrufMitFrist(
-    `${srv.localUrl}${LOOKUP_PATH}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...headers },
-      body: JSON.stringify(body),
-    },
-  );
+const LAUFENDE_ANRUFE = [
+  { fall: "starter", profil: planProfileFor("starter") },
+  { fall: "business", profil: planProfileFor("business") },
+  { fall: "altprofil", profil: planProfileFor("starter") },
+  { fall: "ohneprofil" },
+  { fall: "eingehend", profil: planProfileFor("starter"), direction: "inbound" },
+  { fall: "langsam", profil: planProfileFor("starter") },
+  { fall: "nebenbei", profil: planProfileFor("starter") },
+  { fall: "token", profil: planProfileFor("starter") },
+];
+const BEENDETER_ANRUF = { fall: "beendet", profil: planProfileFor("starter"), status: "completed" };
 
-const withToken = (srv, body, token = TOOL_TOKEN) =>
-  post(srv, body, { headers: { [TOOL_TOKEN_HEADER]: token } });
-
-const callOf = async (srv, id) => (await srv.leseSpeicher()).calls.find((call) => call.id === id);
-const lookupLogOf = (call) => (Array.isArray(call.lookupLog) ? call.lookupLog : []);
-const usageCostOf = async (srv, tenantId) => {
-  const bucket = (await srv.leseSpeicher()).usage?.[tenantId];
-  return bucket?.costCents ?? 0;
-};
-
-const activeCall = (overrides) => seedCall({ status: "active", maxDurationS: 300, ...overrides });
-
-function seedOwnAndForeign(extra = {}) {
-  return {
-    ...seedState({
-      tenants: [{ id: FOREIGN_TENANT_ID }],
-      calls: [
-        activeCall({ id: OWN_CALL_ID, elevenlabsConversationId: OWN_CONVERSATION_ID }),
-        activeCall({
-          id: FOREIGN_CALL_ID,
-          tenantId: FOREIGN_TENANT_ID,
-          elevenlabsConversationId: FOREIGN_CONVERSATION_ID,
-        }),
-        seedCall({
-          id: ENDED_CALL_ID,
-          status: "completed",
-          elevenlabsConversationId: ENDED_CONVERSATION_ID,
-        }),
-        activeCall({
-          id: INBOUND_CALL_ID,
-          direction: "inbound",
-          elevenlabsConversationId: INBOUND_CONVERSATION_ID,
-        }),
-      ],
-    }),
-    ...extra,
-  };
+function bestand() {
+  const faelle = [...LAUFENDE_ANRUFE, BEENDETER_ANRUF];
+  return seedState({
+    tenants: faelle.map(({ fall }) => ({ id: mandantVon(fall), status: "active" })),
+    calls: faelle.map(({ fall, direction = "outbound", status = "active" }) =>
+      seedCall({ id: anrufVon(fall), tenantId: mandantVon(fall), elevenlabsConversationId: gespraechVon(fall), direction, status, maxDurationS: 300 }),
+    ),
+    profiles: Object.fromEntries(faelle.filter(({ profil }) => profil).map(({ fall, profil }) => [mandantVon(fall), profil])),
+  });
 }
 
-async function startExaFake() {
-  const requests = [];
-  const mode = { delayMs: 0 };
+async function starteSuchdienst() {
+  const ereignisse = new EventEmitter();
+  const anfragen = [];
+  const ohneAntwort = new Set();
   const server = http.createServer((req, res) => {
     let raw = "";
     req.on("data", (chunk) => (raw += chunk));
     req.on("end", () => {
-      requests.push({ url: req.url, body: JSON.parse(raw || "{}") });
-      const antwort = () => {
-        res.writeHead(HTTP_OK, { "content-type": "application/json" });
-        res.end(
-          JSON.stringify({ results: [{ title: FACT_TITLE, url: "https://x.invalid", highlights: [FACT_TEXT] }] }),
-        );
-      };
-      if (mode.delayMs > 0) setTimeout(antwort, mode.delayMs);
-      else antwort();
+      const { query } = JSON.parse(raw);
+      anfragen.push(query);
+      ereignisse.emit("aenderung");
+      if (ohneAntwort.has(query)) return;
+      res.writeHead(HTTP_OK, { "content-type": "application/json" });
+      res.end(JSON.stringify({ results: [{ title: FACT_TITLE, url: "https://x.invalid", highlights: [FACT_TEXT] }] }));
     });
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   return {
     url: `http://127.0.0.1:${server.address().port}`,
-    requests,
-    delay: (ms) => {
-      mode.delayMs = ms;
-    },
-    close: () => new Promise((resolve) => server.close(resolve)),
+    ereignisse,
+    anfragen,
+    ohneAntwort,
+    close: () =>
+      new Promise((resolve) => {
+        server.close(resolve);
+        server.closeAllConnections();
+      }),
   };
 }
 
-async function withLookupServer({ env = {}, seed = seedOwnAndForeign() } = {}, run) {
-  const exa = await startExaFake();
-  try {
-    const srv = await starteHermesAufPglite({ env: { ...LOOKUP_ON_ENV, EXA_API_BASE: exa.url, ...env }, seed });
-    try {
-      return await run({ srv, exa });
-    } finally {
-      await srv.stop();
-    }
-  } finally {
-    await exa.close();
-  }
+const umgebung = {};
+
+const starteHermes = (toolToken) =>
+  starteHermesAufPglite({
+    env: {
+      EXA_API_KEY: "exa-test-key",
+      EXA_API_BASE: umgebung.suchdienst.url,
+      ELEVENLABS_TOOL_TOKEN: toolToken,
+      SKIP_TWILIO_SIGNATURE_CHECK: "false",
+      MULTI_TENANT: "true",
+    },
+    seed: bestand(),
+  });
+
+before(async () => {
+  umgebung.suchdienst = await starteSuchdienst();
+  umgebung.srv = await starteHermes(TOOL_TOKEN);
+}, GRENZE);
+
+after(async () => {
+  await umgebung.srv?.stop();
+  await umgebung.suchdienst?.close();
+}, GRENZE);
+
+const schlageNach = (srv, { gespraech, frage, token }) =>
+  abrufMitFrist(`${srv.localUrl}${LOOKUP_PATH}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...(token === undefined ? {} : { [TOOL_TOKEN_HEADER]: token }) },
+    body: JSON.stringify({ conversation_id: gespraech, query: frage }),
+  });
+
+const schlageImAnrufNach = (fall) => schlageNach(umgebung.srv, { gespraech: gespraechVon(fall), frage: frageVon(fall), token: TOOL_TOKEN });
+
+async function gebuehrenUndEintraege(srv) {
+  const { calls, usage = {} } = await srv.leseSpeicher();
+  return {
+    gebuehren: Object.fromEntries(Object.entries(usage).map(([mandant, { costCents = 0 }]) => [mandant, costCents]).filter(([, cents]) => cents > 0)),
+    eintraege: Object.fromEntries(calls.filter(({ lookupLog }) => lookupLog?.length).map(({ id, lookupLog }) => [id, lookupLog])),
+  };
 }
 
-async function logBarrier(t, srv) {
+async function warteBisProtokollGeschrieben(t, srv) {
+  const ab = srv.stdout.length;
   const res = await abrufMitFrist(`${srv.localUrl}/voice/status`, { method: "POST" });
   assert.equal(res.status, HTTP_FORBIDDEN, "Log-Schranke: /voice/status ohne Signatur = 403");
-  await srv.warteBis(t, () => /\[voice-signature\][^\n]*provider=unknown/.test(srv.stdout));
+  await srv.warteBis(t, () => srv.stdout.slice(ab).includes("[voice-signature]"));
 }
 
-test("EL-LOOKUP L1: fehlender/gefaelschter Token -> 403, kein Suchdienst-Aufruf, nichts aus der Nutzlast im Protokoll", { timeout: ZEITGRENZE_MS }, async (ctx) => {
-  await withLookupServer({}, async ({ srv, exa }) => {
-    const body = { conversation_id: OWN_CONVERSATION_ID, query: QUERY };
-    const angriffe = {
-      "kein Header": undefined,
-      "leerer Header": "",
-      "falscher Token": "voellig-anderer-token",
-      "Token als Praefix": TOOL_TOKEN.slice(0, TOOL_TOKEN.length - 1),
-      "Token mit Anhang": `${TOOL_TOKEN}x`,
-    };
-    for (const [name, token] of Object.entries(angriffe)) {
-      await ctx.test(`${name} -> 403`, async () => {
-        const res = token === undefined ? post(srv, body) : withToken(srv, body, token);
-        assert.equal((await res).status, HTTP_FORBIDDEN);
-      });
-    }
-    await ctx.test("leerer ELEVENLABS_TOOL_TOKEN am Server lehnt JEDEN Aufruf ab (Empty-Secret-Trap)", async () => {
-      const leer = await starteHermesAufPglite({
-        env: { ...LOOKUP_ON_ENV, ELEVENLABS_TOOL_TOKEN: "", EXA_API_BASE: exa.url },
-        seed: seedOwnAndForeign(),
-      });
-      try {
-        const res = await abrufMitFrist(`${leer.localUrl}${LOOKUP_PATH}`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", [TOOL_TOKEN_HEADER]: "" },
-          body: JSON.stringify(body),
-        });
-        assert.equal(res.status, HTTP_FORBIDDEN);
-      } finally {
-        await leer.stop();
-      }
-    });
-    await ctx.test("keine Wirkung: kein Protokoll-Eintrag, kein Suchdienst-Aufruf, keine Gebuehr", async () => {
-      assert.equal(lookupLogOf(await callOf(srv, OWN_CALL_ID)).length, 0);
-      assert.equal(exa.requests.length, 0);
-      assert.equal(await usageCostOf(srv, BOOTSTRAP_TENANT_ID), 0);
-    });
-    await ctx.test("keine Protokollzeile traegt die Query (Regel 4)", { timeout: ZEITGRENZE_MS }, async (t) => {
-      await logBarrier(t, srv);
-      assert.ok(!srv.stdout.includes(QUERY), `Query im Log:\n${srv.stdout}`);
-    });
-  });
-});
+async function pruefeAblehnung(t, srv, { gespraech, frage, token, status }) {
+  const { anfragen } = umgebung.suchdienst;
+  const anfragenVorher = anfragen.length;
+  const vorher = await gebuehrenUndEintraege(srv);
 
-test("EL-LOOKUP L2: erfundene Kennung und beendeter Anruf -> 404, kein Suchdienst-Aufruf", async (ctx) => {
-  await withLookupServer({}, async ({ srv, exa }) => {
-    for (const [name, kennung] of [
-      ["erfundene Kennung", INVENTED_CONVERSATION_ID],
-      ["beendeter Anruf", ENDED_CONVERSATION_ID],
-    ]) {
-      await ctx.test(`${name} -> 404 kein_laufender_anruf`, async () => {
-        const res = await withToken(srv, { conversation_id: kennung, query: QUERY });
-        assert.equal(res.status, HTTP_NOT_FOUND);
-        assert.deepEqual(await res.json(), { error: "kein_laufender_anruf" });
-      });
-    }
-    assert.equal(exa.requests.length, 0);
-  });
-});
+  const res = await schlageNach(srv, { gespraech, frage, token });
 
-const TARIF_TENANT_ID = "tenant_tarif";
-const TARIF_CALL_ID = "call_el_lookup_tarif";
-const TARIF_CONVERSATION_ID = "conv_el_lookup_tarif_1";
-const GEBUEHR_JE_SUCHE_CENTS = 1;
-
-function seedMitTarif(tarif) {
-  const basis = seedOwnAndForeign();
-  return {
-    ...basis,
-    tenants: [...basis.tenants, { id: TARIF_TENANT_ID, status: "active" }],
-    calls: [
-      ...basis.calls,
-      activeCall({ id: TARIF_CALL_ID, tenantId: TARIF_TENANT_ID, elevenlabsConversationId: TARIF_CONVERSATION_ID }),
-    ],
-    profiles: { ...basis.profiles, [TARIF_TENANT_ID]: planProfileFor(tarif) },
-  };
+  assert.equal(res.status, status);
+  if (status === HTTP_NOT_FOUND) assert.deepEqual(await res.json(), { error: "kein_laufender_anruf" });
+  assert.equal(anfragen.length, anfragenVorher, "keine Anfrage beim Suchdienst");
+  assert.deepEqual(await gebuehrenUndEintraege(srv), vorher, "keine Gebühr und kein Eintrag am Anruf");
+  await warteBisProtokollGeschrieben(t, srv);
+  assert.equal(srv.stdout.includes(frage), false, "die Suchfrage steht nicht im Protokoll");
 }
 
-async function sucheLiefertTreffer(srv, exa, { conversationId, tenantId }) {
-  const res = await withToken(srv, { conversation_id: conversationId, query: QUERY });
-  assert.equal(res.status, HTTP_OK, `Kunde ohne Sonderrecht muss nachschlagen koennen: ${await res.clone().text()}`);
+async function pruefeTreffer(fall) {
+  const { srv, suchdienst } = umgebung;
+  const anfragenVorher = suchdienst.anfragen.length;
+
+  const res = await schlageImAnrufNach(fall);
+
+  assert.equal(res.status, HTTP_OK);
   const antwort = await res.json();
   assert.equal(antwort.status, "ok");
-  assert.ok(antwort.answer.includes(FACT_TEXT), `Antwort traegt den Treffer: ${antwort.answer}`);
-  assert.equal(exa.requests.length, 1, "genau eine Anfrage beim Suchdienst");
-  assert.equal(await usageCostOf(srv, tenantId), GEBUEHR_JE_SUCHE_CENTS, "genau 1 Cent beim Mandanten gebucht");
+  assert.ok(antwort.answer.includes(FACT_TEXT), `die Antwort trägt den Treffer: ${antwort.answer}`);
+  assert.equal(suchdienst.anfragen.length - anfragenVorher, 1, "genau eine Anfrage beim Suchdienst");
+  assert.equal((await gebuehrenUndEintraege(srv)).gebuehren[mandantVon(fall)], GEBUEHR_JE_SUCHE_CENTS, "genau 1 Cent beim Mandanten gebucht");
 }
 
-for (const tarif of ["starter", "business"]) {
-  test(`EL-LOOKUP L3 (#8549): Konto mit Tarif ${tarif} schlaegt im ausgehenden Anruf nach -> 200 ok mit Treffer, eine Suchanfrage, 1 Cent`, async () => {
-    await withLookupServer({ seed: seedMitTarif(tarif) }, async ({ srv, exa }) => {
-      await sucheLiefertTreffer(srv, exa, { conversationId: TARIF_CONVERSATION_ID, tenantId: TARIF_TENANT_ID });
-    });
-  });
+const profilVon = async (fall) => (await umgebung.srv.sql("SELECT data FROM profile WHERE tenant_id = $1", [mandantVon(fall)])).rows;
+
+for (const { fall, name } of [
+  { fall: "starter", name: "ausgehend, Tarif starter" },
+  { fall: "business", name: "ausgehend, Tarif business" },
+  { fall: "eingehend", name: "eingehend, Tarif starter" },
+]) {
+  test(`Im laufenden Anruf schlägt der Agent nach und bekommt den Treffer, der Kunde zahlt 1 Cent (#8549): ${name}`, GRENZE, () => pruefeTreffer(fall));
 }
 
-test("EL-LOOKUP L3a (#8549): gespeichertes Profil traegt noch allowLookup: false -> die Suche laeuft trotzdem", async () => {
-  await withLookupServer({ seed: seedMitTarif("starter") }, async ({ srv, exa }) => {
-    await srv.sql("UPDATE profile SET data = data || $2::jsonb WHERE tenant_id = $1", [
-      TARIF_TENANT_ID,
-      JSON.stringify({ allowLookup: false }),
-    ]);
-    const [{ data }] = (await srv.sql("SELECT data FROM profile WHERE tenant_id = $1", [TARIF_TENANT_ID])).rows;
-    assert.equal(data.allowLookup, false, "Vorbedingung: der alte Wert steht in der Tabelle profile");
-    await sucheLiefertTreffer(srv, exa, { conversationId: TARIF_CONVERSATION_ID, tenantId: TARIF_TENANT_ID });
-  });
+test("Im laufenden Anruf schlägt der Agent auch nach, wenn im gespeicherten Profil noch allowLookup: false steht (#8549)", GRENZE, async () => {
+  await umgebung.srv.sql("UPDATE profile SET data = data || $2::jsonb WHERE tenant_id = $1", [mandantVon("altprofil"), JSON.stringify({ allowLookup: false })]);
+  const [{ data }] = await profilVon("altprofil");
+  assert.equal(data.allowLookup, false, "Vorbedingung: der alte Wert ist gespeichert");
+  await pruefeTreffer("altprofil");
 });
 
-test("EL-LOOKUP L3d (#8549): Konto ganz ohne gespeichertes Profil schlaegt ebenfalls nach", async () => {
-  await withLookupServer({}, async ({ srv, exa }) => {
-    await sucheLiefertTreffer(srv, exa, { conversationId: FOREIGN_CONVERSATION_ID, tenantId: FOREIGN_TENANT_ID });
-  });
+test("Im laufenden Anruf schlägt der Agent auch für ein Konto ohne gespeichertes Profil nach (#8549)", GRENZE, async () => {
+  assert.deepEqual(await profilVon("ohneprofil"), [], "Vorbedingung: das Konto hat kein Profil");
+  await pruefeTreffer("ohneprofil");
 });
 
-test("EL-LOOKUP L3c (#8549): auch im laufenden eingehenden Anruf schlaegt der Agent nach -> 200 ok mit Treffer, eine Suchanfrage, 1 Cent", async () => {
-  await withLookupServer({}, async ({ srv, exa }) => {
-    await sucheLiefertTreffer(srv, exa, { conversationId: INBOUND_CONVERSATION_ID, tenantId: BOOTSTRAP_TENANT_ID });
-  });
+test("Antwortet der Suchdienst 6 Sekunden lang nicht, bekommt der Agent einen Text zum Weiterreden, und die Suche ist bezahlt", GRENZE, async (t) => {
+  const { srv, suchdienst } = umgebung;
+  suchdienst.ohneAntwort.add(frageVon("langsam"));
+  await srv.uhr.anhalten();
+  let beantwortet = false;
+  const abruf = schlageImAnrufNach("langsam").finally(() => (beantwortet = true));
+  await srv.warteBis(t, () => suchdienst.anfragen.includes(frageVon("langsam")), [suchdienst.ereignisse]);
+
+  await srv.uhr.vorstellen(SUCHFRIST_MS - 1);
+  assert.equal((await schlageImAnrufNach("nebenbei")).status, HTTP_OK);
+  assert.equal(beantwortet, false, "1 ms vor Ablauf der Frist wartet Hermes noch auf den Suchdienst");
+  await srv.uhr.vorstellen(1);
+
+  const res = await abruf;
+  assert.equal(res.status, HTTP_OK);
+  const antwort = await res.json();
+  assert.equal(antwort.status, "no_results");
+  assert.ok(antwort.answer.trim().length > 0, "der Agent bekommt einen Text zum Weiterreden");
+  const { gebuehren, eintraege } = await gebuehrenUndEintraege(srv);
+  assert.equal(gebuehren[mandantVon("langsam")], GEBUEHR_JE_SUCHE_CENTS, "die ausgelöste Suche ist bezahlt");
+  assert.deepEqual(eintraege[anrufVon("langsam")].map(({ ok }) => ok), [false], "am Anruf steht eine erfolglose Suche");
 });
 
-test("EL-LOOKUP L3b (#8549): ohne EXA_API_KEY -> 404, auch fuer den Owner (fail-closed), nichts beim Suchdienst, nichts gebucht", async () => {
-  await withLookupServer({ env: { EXA_API_KEY: "" } }, async ({ srv, exa }) => {
-    const res = await withToken(srv, { conversation_id: OWN_CONVERSATION_ID, query: QUERY });
-    assert.equal(res.status, HTTP_NOT_FOUND);
-    assert.deepEqual(await res.json(), { error: "kein_laufender_anruf" });
-    assert.equal(exa.requests.length, 0);
-    assert.equal(await usageCostOf(srv, BOOTSTRAP_TENANT_ID), 0);
-  });
-});
+for (const [nr, [name, token]] of [
+  ["ohne Token", undefined],
+  ["leeres Token", ""],
+  ["falsches Token", "voellig-anderer-token"],
+  ["Anfang des Tokens", TOOL_TOKEN.slice(0, -1)],
+  ["Token mit Anhang", `${TOOL_TOKEN}x`],
+].entries()) {
+  test(`Ohne gültiges Token schlägt niemand nach, nichts wird gesucht, gebucht oder protokolliert: ${name}`, GRENZE, (t) =>
+    pruefeAblehnung(t, umgebung.srv, { gespraech: gespraechVon("token"), frage: frageVon(`token ${nr}`), token, status: HTTP_FORBIDDEN }));
+}
 
-test("EL-LOOKUP L9 (B2, zu langsam): Suchdienst antwortet nach der Frist -> no_results mit Weiterred-Text, Gebuehr trotzdem gebucht", async () => {
-  await withLookupServer({}, async ({ srv, exa }) => {
-    exa.delay(EXA_DELAY_BEYOND_TIMEOUT_MS);
-    const res = await post(
-      srv,
-      { conversation_id: OWN_CONVERSATION_ID, query: QUERY },
-      { headers: { [TOOL_TOKEN_HEADER]: TOOL_TOKEN } },
-    );
-    assert.equal(res.status, HTTP_OK);
-    const antwort = await res.json();
-    assert.equal(antwort.status, "no_results");
-    assert.ok(antwort.answer.length > 0, "Weiterred-Text statt Haengen");
-    const log = lookupLogOf(await callOf(srv, OWN_CALL_ID));
-    assert.equal(log.length, 1);
-    assert.equal(log[0].ok, false);
-    assert.ok(
-      await usageCostOf(srv, BOOTSTRAP_TENANT_ID) > 0,
-      "eine ausgeloeste Suche ist bezahlt, auch wenn die Antwort nie ankommt",
-    );
-  });
+for (const [name, fall] of [
+  ["erfundene Gesprächskennung", "erfunden"],
+  ["beendeter Anruf", BEENDETER_ANRUF.fall],
+]) {
+  test(`Ohne laufenden Anruf wird nichts gesucht, gebucht oder protokolliert: ${name}`, GRENZE, (t) =>
+    pruefeAblehnung(t, umgebung.srv, { gespraech: gespraechVon(fall), frage: frageVon(fall), token: TOOL_TOKEN, status: HTTP_NOT_FOUND }));
+}
+
+test("Ist am Server kein Token gesetzt, wird jeder Aufruf abgelehnt, auch einer mit leerem Token", GRENZE, async (t) => {
+  const srv = await starteHermes("");
+  try {
+    for (const [nr, token] of [undefined, "", TOOL_TOKEN].entries()) {
+      await pruefeAblehnung(t, srv, { gespraech: gespraechVon("token"), frage: frageVon(`serverleer ${nr}`), token, status: HTTP_FORBIDDEN });
+    }
+  } finally {
+    await srv.stop();
+  }
 });

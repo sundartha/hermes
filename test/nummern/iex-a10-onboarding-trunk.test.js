@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { elevenlabsConvai } from "../../src/elevenlabs/registry.ts";
+import { elevenlabsConvai, elevenlabsNummernKonto } from "../../src/elevenlabs/registry.ts";
 import {
   makeMemoryQueue,
   makeProvisioningOrchestrator,
@@ -139,7 +139,10 @@ function fakeEl({ registrierungen = {}, getStatus = {}, patchStatus = HTTP_OK, p
 }
 
 function elReadVon(fetchImpl) {
-  return { fetchPhoneNumber: (phoneNumberId) => elevenlabsConvai().fetchPhoneNumber({ fetchImpl, account: EL_OUTBOUND, phoneNumberId }) };
+  return {
+    listPhoneNumbers: () => elevenlabsNummernKonto().listPhoneNumbers({ fetchImpl, account: EL_OUTBOUND }),
+    fetchPhoneNumber: (phoneNumberId) => elevenlabsConvai().fetchPhoneNumber({ fetchImpl, account: EL_OUTBOUND, phoneNumberId }),
+  };
 }
 
 function fakeLogger() {

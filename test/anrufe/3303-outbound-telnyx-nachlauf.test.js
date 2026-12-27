@@ -31,25 +31,22 @@ const ZWEIMAL = 2;
 const HTTP_OK = 200;
 const GRUND_GESCHEITERT = "el_uebergabe_gescheitert";
 const KURZFASSUNG_VON_ELEVENLABS = "Termin am Donnerstag um 10 Uhr vereinbart.";
-const NAECHSTER_SCHRITT = "Termin am Donnerstag um 10 Uhr eintragen";
 const ZEILEN = ["Guten Tag, hier spricht ein KI-Assistent im Auftrag von Jonas Beispiel.", "Donnerstag um zehn passt."];
 const EL_KOSTEN_USD = 0.12;
 const GESPRAECH_S = 60;
-const NACHLAUF_BEGONNEN_VOR_S = 20;
 
 const GESPRAECH_FERTIG = Object.freeze({
   conversation_id: CONV_ID,
   status: "done",
   transcript: [{ role: "agent", message: ZEILEN[0] }, { role: "user", message: ZEILEN[1] }],
-  analysis: { call_successful: "success", transcript_summary: KURZFASSUNG_VON_ELEVENLABS, data_collection_results: { appointment_date: { value: "Donnerstag" }, next_steps: { value: NAECHSTER_SCHRITT } } },
+  analysis: { call_successful: "success", transcript_summary: KURZFASSUNG_VON_ELEVENLABS, data_collection_results: { appointment_date: { value: "Donnerstag" }, next_steps: { value: "Termin am Donnerstag um 10 Uhr eintragen" } } },
   metadata: { call_duration_secs: GESPRAECH_S, cost_fiat: EL_KOSTEN_USD, phone_call: { direction: "inbound", call_id: "sip_3303" } },
 });
 
-test("3303-K3: Nachlauf-Politik ausgehend = Inbound-EL (Carrier-Ende, kein Anker) plus Aufgaben, klingelnd wie gebunden", () => {
+test("3303-K3: Nachlauf-Politik ausgehend = Inbound-EL (Carrier-Ende, kein Anker), klingelnd wie gebunden", () => {
   const inboundEl = nachlaufPolitikFuer({ costProfile: KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI });
-  const soll = { ...inboundEl, naechsteSchritteAlsAufgabe: true };
   for (const call of [{ costProfile: OUTBOUND_EL }, { costProfile: OUTBOUND_EL, answeredAt: isoVor(FRISCH_S), elevenlabsConversationId: CONV_ID }])
-    assert.deepEqual({ ...nachlaufPolitikFuer(call) }, soll);
+    assert.deepEqual({ ...nachlaufPolitikFuer(call) }, { ...inboundEl });
   assert.deepEqual(pflichtTraegerFuerProfil(OUTBOUND_EL).sort(), [KOSTENART.ELEVENLABS_CONVAI, KOSTENART.TELNYX_CALL_RECORDS].sort());
 });
 
@@ -117,11 +114,11 @@ const postRueckfall = async (srv, id, quelle) => (await post(srv, `/voice/el-rue
 async function pruefeGesichertesGespraech({ t, srv, meldungen = 0 }, stand, id) {
   const call = anrufIn(stand, id);
   assert.equal(call.summary, null, "die Kurzfassung von ElevenLabs steht nicht am Anruf");
-  assert.equal(call.objectiveAchieved, null, "ohne Bewertung durch Hermes steht am Anruf kein Ziel");
+  assert.equal(call.result, null, "ohne Bewertung durch Hermes steht am Anruf kein Ergebnis");
   assert.deepEqual((await geschriebeneZeilen(srv.sql, id)).map((zeile) => zeile.text), ZEILEN, "die Gespraechszeilen sind gesichert");
   await srv.warteBis(t, () => transkriptGeschlossen(srv.sql, id));
   assert.deepEqual(anrufIn(await srv.leseSpeicher(), id).transcript, [], "nach dem Abschluss ist das Transkript geloescht");
-  assert.deepEqual(stand.actionItems.filter((aufgabe) => aufgabe.callId === id).map((aufgabe) => aufgabe.text), [NAECHSTER_SCHRITT]);
+  assert.deepEqual(stand.actionItems.filter((aufgabe) => aufgabe.callId === id), [], "aus dem naechsten Schritt von ElevenLabs entsteht keine Aufgabe");
   assert.equal(call.sipCallId ?? null, null, "kein telnyx_sip-Join-Schluessel");
   assert.deepEqual(await traegerFuer(srv, id), [KOSTENART.ELEVENLABS_CONVAI], "EL-Beleg, kein telnyx_sip");
   assert.equal(meldungenFuer(stand, id).length, meldungen, meldungen > 0 ? "Abschluss genau einmal" : KEINE_MELDUNG_OHNE_ZUSAMMENFASSUNG);
@@ -158,26 +155,6 @@ test("3303-K10: cancel_call auf einen gebundenen Auftrag -> Telnyx-Leitung 1x be
     assert.equal(telnyx.requests.filter((anfrage) => anfrage.method === "POST" && anfrage.path.endsWith(`/Calls/v3:${id}`)).length, EINMAL);
     assert.equal(el.deletes().length, 0);
     await pruefeGesichertesGespraech({ t, srv, meldungen: EINMAL }, stand, id);
-  });
-});
-
-const NACHLAUF_SETZEN_SQL = "UPDATE call SET el_nachlauf_started_at = now() - make_interval(secs => $1) WHERE id = $2";
-
-test("6185: cancel_call auf einen gebundenen Auftrag mit begonnenem Nachlauf -> cancelled mit dem Traeger-Ende als Endzeitpunkt, Abschluss 1x", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const id = "call_6185_traeger_ende";
-  await mitServer({ calls: [gebunden(id)], pollMs: LANGER_TAKT_MS }, async ({ srv, el }) => {
-    await srv.warteBis(t, () => el.gets().length >= EINMAL, [el.ereignisse]);
-    el.setzeAntwort(GESPRAECH_FERTIG);
-    await srv.sql(NACHLAUF_SETZEN_SQL, [NACHLAUF_BEGONNEN_VOR_S, id]);
-    const traegerEnde = anrufIn(await srv.leseSpeicher(), id).elNachlaufStartedAt;
-    assert.ok(traegerEnde, "der Nachlauf hat begonnen");
-    const res = await abrufMitFrist(`${srv.localUrl}/api/calls/${id}/cancel`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
-    assert.deepEqual(await res.json(), { status: "cancelled" });
-    const stand = await srv.warteBis(t, abgeschlossen(srv, [id]));
-    const call = anrufIn(stand, id);
-    assert.equal(call.status, "cancelled");
-    assert.equal(call.endedAt, traegerEnde, "bei Traeger-Ende-Politik ist der Endzeitpunkt der Nachlaufbeginn, nicht der Abbruchzeitpunkt");
-    assert.equal(meldungenFuer(stand, id).length, EINMAL, "Abschluss genau einmal");
   });
 });
 

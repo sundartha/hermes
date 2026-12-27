@@ -18,7 +18,6 @@ const laufendesHermes = await starteHermesMitPglite({
   zusatzRollen: [ROLLE],
   appRolleDatenbankAnlegen: true,
   appRolleVerwaltetZusatzRollen: true,
-  appRolleErstelltRollen: true,
   clientBruecke: true,
   unterKennzahlenLeser: true,
   kennzahlenAdresse: "postgres://kennzahlen-leser-attrappe.invalid/hermes",
@@ -50,7 +49,7 @@ test("Der Lauf liest die Sicht alle 60 Sekunden erneut", { timeout: ZEITGRENZE_M
 });
 
 test("Ein zweiter Start des Laufs stellt keinen zweiten Minutentakt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const store = await import("../../src/store.js");
+  const store = await import("../../src/store/eingang.js");
   await store.starteKennzahlenLauf();
   const echtesVerbinden = pg.Pool.prototype.connect;
   let rollenPruefungen = 0;
@@ -82,7 +81,7 @@ test("Der Minutentakt hält den Prozess nicht offen: ein Prozess mit gestartetem
   const [datenbankHilfe, poolHilfe, speicher] = [
     new URL("../pglite-helfer.js", import.meta.url).href,
     new URL("../abrechnung/server-mit-testdatenbank.js", import.meta.url).href,
-    new URL("../../src/store.js", import.meta.url).href,
+    new URL("../../src/store/eingang.js", import.meta.url).href,
   ].map((adresse) => JSON.stringify(adresse));
   const skript = [
     'import { test } from "node:test";',

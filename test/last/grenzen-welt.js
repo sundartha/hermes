@@ -28,7 +28,7 @@ export const TEXTE = Object.freeze({
   ziel_limit: "The repeat limit for this destination has been reached. No call was placed. Please try again later.",
   gleichzeitig_limit: "This Hermes account already has as many calls running at once as allowed. No call was placed. Please wait until a running call ends.",
   minutes:
-    "The call minutes included in your plan are used up. No call was placed. For more minutes right away, upgrade your plan in the customer portal (Hermes dashboard, Billing).",
+    "The call minutes included in your plan are used up. No call was placed. For more minutes right away, upgrade your plan under “Your subscription” in the Hermes dashboard.",
   ausgelastet: "Hermes is at capacity right now. No call was placed. Please try again in a few minutes.",
 });
 export const NORMALE_KUNDEN = [0, 1, 2, 3, 4, 5];

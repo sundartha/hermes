@@ -1,9 +1,9 @@
 import { appendFileSync } from "node:fs";
 import { env } from "node:process";
 
-import { ART_KURZ, STAGING_ARTEN } from "./arten.mjs";
+import { ART_KURZ, REIHE_NACHT, STAGING_ARTEN } from "./arten.mjs";
 
-const REIHEN = Object.freeze({ nacht: [ART_KURZ, "last"], voll: STAGING_ARTEN });
+const REIHEN = Object.freeze({ [REIHE_NACHT]: [ART_KURZ, "last"], voll: STAGING_ARTEN });
 
 function reiheFuer(was) {
   if (Object.hasOwn(REIHEN, was)) return REIHEN[was];
@@ -12,8 +12,9 @@ function reiheFuer(was) {
 }
 
 try {
-  const arten = reiheFuer(env.WAS ?? "");
-  appendFileSync(env.GITHUB_OUTPUT, `arten=${JSON.stringify(arten)}\n`);
+  const was = env.WAS ?? "";
+  const arten = reiheFuer(was);
+  appendFileSync(env.GITHUB_OUTPUT, `arten=${JSON.stringify(arten)}\nreihe=${was}\n`);
   console.log(`Reihe: ${arten.join(", ")}`);
 } catch (fehler) {
   console.error(fehler.message);

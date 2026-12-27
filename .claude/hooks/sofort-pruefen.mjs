@@ -161,7 +161,7 @@ function uebersprungen(fehler) {
 }
 
 async function main() {
-  const ziel = zuPruefendeDatei(readInput());
+  const ziel = zuPruefendeDatei(await readInput());
   if (ziel === undefined) return;
   chdir(ziel.wurzel);
   const uebersprungene = [];

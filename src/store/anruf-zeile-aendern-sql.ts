@@ -1,4 +1,4 @@
-import { LEITUNGSPLATZ_DB_FRIST_MS } from "../begriffe/speicher.ts";
+import { LEITUNGSPLATZ_DB_FRIST_MS } from "../begriffe/eingang.ts";
 
 const FRIST_SQL = `SELECT set_config('statement_timeout', $1, true), set_config('lock_timeout', $1, true)`;
 const MANDANT_SQL = `SELECT set_config('app.current_tenant', $1, true)`;

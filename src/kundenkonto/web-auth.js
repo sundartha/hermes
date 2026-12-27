@@ -1,19 +1,29 @@
 import crypto from "crypto";
 import { Router } from "express";
 import { z } from "zod";
-import { EMAIL_HINDERNIS } from "../begriffe/abrechnung.ts";
-import { tenantIdForSubject, TENANT_STATUS } from "../begriffe/mandant.ts";
-import { isKnownPlanSlug } from "../begriffe/plans.ts";
-import { safeEqual, auditAuthFailed, AUTH_FAILED_GRUND } from "../util.ts";
-import { kaufBestaetigen } from "../store.js";
+import { EMAIL_HINDERNIS, tenantIdForSubject, TENANT_STATUS, isKnownPlanSlug } from "../begriffe/eingang.ts";
+import {
+  safeEqual,
+  auditAuthFailed,
+  AUTH_FAILED_GRUND,
+  pruefeKoerper,
+  anfrage,
+  jetztMs,
+  fristSignal,
+  createRateLimiter,
+  anteiligesLimit,
+  HTTP_BAD_REQUEST,
+  HTTP_FORBIDDEN,
+  HTTP_FOUND,
+  HTTP_NOT_FOUND,
+  HTTP_NO_CONTENT,
+  HTTP_OK,
+  HTTP_SERVER_ERROR,
+  HTTP_UNAUTHORIZED,
+} from "../utils/eingang.ts";
+import { kaufBestaetigen } from "../store/eingang.js";
 import { resolveOnboardCountry, tenantGeoForCountry } from "./geo/resolve.ts";
-import { pruefeKoerper } from "../utils/eingabe-pruefen.ts";
-import { anfrage } from "../utils/anfrage.ts";
-import { jetztMs, fristSignal } from "../utils/zeitquelle.ts";
 import { config } from "../config.ts";
-import { createRateLimiter } from "../middleware.ts";
-import { anteiligesLimit } from "../utils/rate-limit-anteil.ts";
-import { HTTP_BAD_REQUEST,HTTP_FORBIDDEN, HTTP_FOUND, HTTP_NOT_FOUND, HTTP_NO_CONTENT, HTTP_OK, HTTP_SERVER_ERROR, HTTP_UNAUTHORIZED } from "../utils/http.ts";
 
 const RANDOM_BYTES = 16;
 const PKCE_VERIFIER_BYTES = 32;
@@ -434,6 +444,14 @@ async function emailBerichtigenSchreiben(client, { sub, email }, beimAnbieter) {
   return { hindernis };
 }
 
+async function kontenDesMandanten(client, tenantId) {
+  const { rows } = await client.query(
+    `SELECT sub, email FROM account WHERE tenant_id = $1 ORDER BY created_at DESC, sub ASC`,
+    [tenantId],
+  );
+  return rows;
+}
+
 export function newestAccountIfUnanimousEmail(rows) {
   if (rows.length === 0) return null;
   const [newest] = rows;
@@ -483,13 +501,11 @@ export function makeAccounts(runner, { defaultCountry, willkommenVormerken } = {
     },
 
     async accountByTenant(tenantId) {
-      return runner.withClient(async (client) => {
-        const { rows } = await client.query(
-          `SELECT sub, email FROM account WHERE tenant_id = $1 ORDER BY created_at DESC, sub ASC`,
-          [tenantId],
-        );
-        return newestAccountIfUnanimousEmail(rows);
-      });
+      return newestAccountIfUnanimousEmail(await runner.withClient((client) => kontenDesMandanten(client, tenantId)));
+    },
+
+    async hatKonto(tenantId) {
+      return (await runner.withClient((client) => kontenDesMandanten(client, tenantId))).length > 0;
     },
 
     async accountsForOrphanReconcile() {
@@ -594,8 +610,8 @@ function webAuthWithStatusGate(statusAllowed, { besucherErlaubt = false } = {}) 
         }
         Object.assign(req, { tenant: tenantContextOf(ctx) });
         next();
-      } catch {
-        res.status(HTTP_UNAUTHORIZED).json({ error: "unauthorized" });
+      } catch (err) {
+        next(err);
       }
     }
     if (!besucherErlaubt) return webAuthGateMiddleware;

@@ -10,7 +10,7 @@ const METHOD_TOOL_RESULT = "ui/notifications/tool-result";
 const WIDGETS = await ausgelieferteWidgets();
 const SKRIPT_CALL = kartenSkript(WIDGETS.call);
 const NACHLADE_ABSTAND_MS = 3000;
-const MAX_NACHLADEN = 5;
+const VIELE_NACHFRAGEN = 10;
 
 function element() {
   const attrs = {};
@@ -87,7 +87,6 @@ function widgetImBrowser(sprache) {
     },
     nachladeUhren,
     laufeAb: () => nachladeUhren().at(-1).fn(),
-    ziel: () => ({ sichtbar: hole('[data-row="objective"]').style.display !== "none", text: hole("[data-objective-display]").textContent }),
     zusammenfassung: () => hole('[data-mcp="result_summary"]').textContent,
     zusammenfassungSichtbar: () => hole('[data-row="summary"]').style.display !== "none",
   };
@@ -108,9 +107,8 @@ async function wartendesErgebnisAusMcp(sprache) {
       mitTexterzeugung({ uiHost: { enabled: true }, language: sprache }),
     );
     const ergebnis = await werkzeuge.get("get_call_result")({ call_id: "call_1", language: sprache });
-    assert.equal(ergebnis.structuredContent.objective_achieved, "unclear");
-    const { result_summary: zusammenfassung, result_pending: wartet, objective_achieved: ziel } = ergebnis.structuredContent;
-    return { result_summary: zusammenfassung, result_pending: wartet, objective_achieved: ziel };
+    const { result_summary: zusammenfassung, result_pending: wartet } = ergebnis.structuredContent;
+    return { result_summary: zusammenfassung, result_pending: wartet };
   } finally {
     if (vorher === undefined) delete process.env.GATEWAY_URL;
     else process.env.GATEWAY_URL = vorher;
@@ -136,32 +134,30 @@ for (const [sprache, wartend] of WARTEND) {
     widget.beantworte(wartend);
     widget.laufeAb();
     assert.equal(widget.abrufe().length, 3);
-    widget.beantworte({ result_summary: "Termin gebucht.", result_pending: false, objective_achieved: true });
+    widget.beantworte({ result_summary: "Termin gebucht.", result_pending: false });
     assert.equal(widget.zusammenfassung(), "Termin gebucht.");
     assert.equal(widget.zusammenfassungSichtbar(), true);
-    assert.equal(widget.ziel().sichtbar, true);
     assert.equal(widget.nachladeUhren().length, 2);
   });
 }
 
-test("Ergebnis nachladen: nach fuenf Wiederholungen ohne Ergebnis kein sechster Abruf, Ziel-Zeile entfaellt", () => {
+test("Ergebnis nachladen: auch nach zehn Wiederholungen ohne Ergebnis ist der naechste Abruf geplant", () => {
   const widget = widgetImBrowser("de");
   widget.beantworte(WARTEND_DE);
-  assert.equal(widget.ziel().sichtbar, true);
   assert.equal(widget.nachladeUhren().length, 1, "bei result_pending wird nachgeladen");
-  for (let i = 0; i < MAX_NACHLADEN; i += 1) {
+  for (let i = 0; i < VIELE_NACHFRAGEN; i += 1) {
     widget.laufeAb();
     widget.beantworte(WARTEND_DE);
   }
-  assert.equal(widget.abrufe().length, 1 + MAX_NACHLADEN);
-  assert.equal(widget.nachladeUhren().length, MAX_NACHLADEN);
+  assert.equal(widget.abrufe().length, 1 + VIELE_NACHFRAGEN);
+  assert.equal(widget.nachladeUhren().length, 1 + VIELE_NACHFRAGEN);
   assert.equal(widget.zusammenfassungSichtbar(), true);
-  assert.notEqual(widget.zusammenfassung(), "");
+  assert.equal(widget.zusammenfassung(), HINWEIS_OHNE_BESCHRIFTUNG);
 });
 
 test("Ergebnis nachladen: ohne Platzhalter bleibt es bei einem Abruf", () => {
   const widget = widgetImBrowser("en");
-  widget.beantworte({ result_summary: "Es gab ein Gespraech.", result_pending: false, objective_achieved: "unclear" });
+  widget.beantworte({ result_summary: "Es gab ein Gespraech.", result_pending: false });
   assert.equal(widget.nachladeUhren().length, 0);
   assert.equal(widget.abrufe().length, 1);
 });
@@ -174,6 +170,6 @@ test("Kein Widget traegt eine Liste von Wartetexten", () => {
 
 for (const [sprache, wartend] of WARTEND) {
   test(`Wartendes Ergebnis ${sprache}: get_call_result liefert result_pending statt eines Textes`, () => {
-    assert.deepEqual(wartend, { result_summary: null, result_pending: true, objective_achieved: "unclear" }, "ohne ausgewertetes Ergebnis liefert get_call_result result_pending und keinen Wartetext");
+    assert.deepEqual(wartend, { result_summary: null, result_pending: true }, "ohne ausgewertetes Ergebnis liefert get_call_result result_pending und keinen Wartetext");
   });
 }

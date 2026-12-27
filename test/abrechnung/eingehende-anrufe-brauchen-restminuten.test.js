@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { after, before, test } from "node:test";
 
 import { seedState, postTelnyxIncoming } from "../helpers.js";
 import { starteHermesAufPgliteMitNutzungsereignissen, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
@@ -11,201 +11,214 @@ import { isoVor } from "../_iel-inbound-harness.js";
 import { vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 
 const HTTP_OK = 200;
-const GLEICHZEITIGE_SERVER = 3;
-const SEKUNDEN_JE_TAG = 86_400;
 const MS_JE_SEKUNDE = 1000;
+const SEKUNDEN_JE_TAG = 86_400;
+const JETZT_MS = Date.parse("2027-06-20T10:00:00.000Z");
+const GEBUCHT_VOR_SEKUNDEN = 60;
+const VORIGE_PERIODE_VOR_SEKUNDEN = 10 * SEKUNDEN_JE_TAG;
+const LAUFEND_SEIT_SEKUNDEN = 61;
 
-const KUNDE = "tenant-minuten";
-const KUNDEN_NUMMER = "+4915110000071";
 const BETREIBER_NUMMER = "+4915110000072";
 const ANRUFER = "+4915199999971";
-
-const PERIODE_SEIT_TAGEN = 5;
-const VORIGE_PERIODE_VOR_TAGEN = 10;
-const STARTER_KONTINGENT = 30;
-const PRO_KONTINGENT = 120;
-
-const MINUTEN_UMGEBUNG = { MULTI_TENANT: "true", MINUTEN_STARTER: String(STARTER_KONTINGENT), MINUTEN_PRO: String(PRO_KONTINGENT) };
-
 const ABSAGE = LOCALES.en.budgetExhaustedHangup;
 
-const sekundenVor = (tage) => Math.floor(Date.parse(isoVor(tage * SEKUNDEN_JE_TAG)) / MS_JE_SEKUNDE);
+const seitFuenfTagen = (plan) => ({ stripePlanSlug: plan, stripeCurrentPeriodStart: JETZT_MS / MS_JE_SEKUNDE - 5 * SEKUNDEN_JE_TAG });
+const STARTER = seitFuenfTagen("starter");
+const BUSINESS = seitFuenfTagen("business");
 
-function kundenAbo({ plan = "starter" } = {}) {
-  return { stripePlanSlug: plan, stripeCurrentPeriodStart: sekundenVor(PERIODE_SEIT_TAGEN) };
-}
+const KUNDEN = {
+  "starter-30": { abo: STARTER, gebucht: 30 },
+  "starter-29": { abo: STARTER, gebucht: 29 },
+  "starter-35": { abo: STARTER, gebucht: 35 },
+  "business-100": { abo: BUSINESS, gebucht: 100 },
+  "zahlung-offen": { abo: STARTER, zustand: "zahlung_offen" },
+  beendet: { abo: STARTER, zustand: "beendet" },
+  "ohne-abo": { abo: STARTER, zustand: "ohne_abo" },
+  "ohne-zustand": { abo: STARTER, zustand: null },
+  "ohne-periode": { abo: { stripePlanSlug: "starter" } },
+  "vorige-periode": { abo: STARTER, gebucht: 30, vorSekunden: VORIGE_PERIODE_VOR_SEKUNDEN },
+  "laufend-28": { abo: STARTER, gebucht: 28 },
+  "laufend-27": { abo: STARTER, gebucht: 27 },
+  "ohne-verbrauch": { abo: STARTER },
+  "minuten-unlesbar": { abo: STARTER },
+  "sperre-unlesbar": { abo: STARTER },
+};
+const KENNUNGEN = Object.keys(KUNDEN);
 
-const GEBUCHT_VOR_SEKUNDEN = 60;
+const nummerVon = (kennung) =>
+  kennung === BOOTSTRAP_TENANT_ID ? BETREIBER_NUMMER : `+49151100001${String(KENNUNGEN.indexOf(kennung) + 1).padStart(2, "0")}`;
 
-function gebuchteMinuten(menge, { vorSekunden = GEBUCHT_VOR_SEKUNDEN, kennung = "a" } = {}) {
-  return {
-    id: `ue_${KUNDE}_${kennung}`,
-    tenantId: KUNDE,
-    callId: null,
-    kind: USAGE_EVENT_KIND.VOICE_MINUTE,
-    quantity: menge,
-    costCents: 0,
-    occurredAt: isoVor(vorSekunden),
-    stripeMeterSent: false,
-  };
-}
-
-function saat({ abo = {}, gebucht = [] } = {}) {
-  const bestand = seedState({
+function bestand() {
+  const kunden = Object.entries(KUNDEN);
+  const saat = seedState({
     tenants: [
       { id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: "Antonio" },
-      { id: KUNDE, status: "active", idpSubject: "sub-minuten", ownerName: "Kunde", kycLevel: "card", ...abo },
+      ...kunden.map(([id, { abo }]) => ({ id, status: "active", idpSubject: `sub-${id}`, ownerName: "Kunde", kycLevel: "card", ...abo })),
     ],
-    numbers: [
-      vorspannSeedNummer({ tenantId: KUNDE, nummer: KUNDEN_NUMMER }),
-      vorspannSeedNummer({ tenantId: BOOTSTRAP_TENANT_ID, nummer: BETREIBER_NUMMER }),
-    ],
+    numbers: [BOOTSTRAP_TENANT_ID, ...KENNUNGEN].map((id) => vorspannSeedNummer({ tenantId: id, nummer: nummerVon(id) })),
   });
-  bestand.usageEvents = gebucht;
-  return bestand;
+  saat.usageEvents = kunden
+    .filter(([, { gebucht }]) => gebucht)
+    .map(([id, { gebucht, vorSekunden = GEBUCHT_VOR_SEKUNDEN }]) => ({
+      id: `ue_${id}`,
+      tenantId: id,
+      callId: null,
+      kind: USAGE_EVENT_KIND.VOICE_MINUTE,
+      quantity: gebucht,
+      costCents: 0,
+      occurredAt: isoVor(vorSekunden, JETZT_MS),
+      stripeMeterSent: false,
+    }));
+  return saat;
 }
 
-const KOPIE_SETZEN_SQL = "UPDATE tenant SET abo_zustand = $2 WHERE id = $1";
+const aufraeumen = [];
+let starter30Business120;
+let starter40Business100;
+let ohneKontingent;
+
+async function starteMitKontingent({ starter, business }) {
+  const start = starteHermesAufPgliteMitNutzungsereignissen({
+    env: { MULTI_TENANT: "true", MINUTEN_STARTER: starter, MINUTEN_PRO: business },
+    seed: bestand(),
+  });
+  aufraeumen.push(() => start.then((srv) => srv.stop(), () => undefined));
+  const srv = await start;
+  for (const [id, { zustand = "aktiv" }] of Object.entries(KUNDEN)) {
+    await srv.sql("UPDATE tenant SET abo_zustand = $2 WHERE id = $1", [id, zustand]);
+  }
+  await srv.uhr.stellen(new Date(JETZT_MS).toISOString());
+  return srv;
+}
+
+before(async () => {
+  [starter30Business120, starter40Business100, ohneKontingent] = await Promise.all([
+    starteMitKontingent({ starter: "30", business: "120" }),
+    starteMitKontingent({ starter: "40", business: "100" }),
+    starteMitKontingent({ starter: "", business: "" }),
+  ]);
+});
+
+after(() => Promise.all(aufraeumen.map((beenden) => beenden())));
+
+let anrufNr = 0;
+
+async function anrufBei(srv, kennung) {
+  anrufNr += 1;
+  const antwort = await postTelnyxIncoming(srv, { callSid: `CA-minuten-${anrufNr}`, from: ANRUFER, to: nummerVon(kennung) });
+  assert.equal(antwort.status, HTTP_OK);
+  return antwort.text();
+}
+
+async function hoertAbsage(srv, kennung) {
+  const texml = await anrufBei(srv, kennung);
+  assert.ok(texml.includes(ABSAGE), `der Anrufer hoert die Absage, bekommen:\n${texml}`);
+  assert.match(texml, /<Hangup\/>/, "danach wird aufgelegt");
+  assert.doesNotMatch(texml, /<Dial\b/, "es wird nicht durchgestellt");
+}
+
+async function wirdDurchgestellt(srv, kennung) {
+  const texml = await anrufBei(srv, kennung);
+  assert.match(texml, /<Dial\b/, `der Anrufer wird durchgestellt, bekommen:\n${texml}`);
+  assert.ok(!texml.includes(ABSAGE), "er hoert keine Absage");
+}
 
 const LAUFENDER_ANRUF_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, answered_at, max_duration_s)
   VALUES ($1, $2, $3, 'inbound', 'active', $4, $4, 1800)`;
 
-async function anrufLaeuftInAnderemProzess(srv, { kennung, seitSekunden }) {
-  await srv.sql(LAUFENDER_ANRUF_SQL, [kennung, KUNDE, `token-${kennung}`, isoVor(seitSekunden)]);
+const anrufLaeuftInAnderemProzess = (srv, kennung) =>
+  srv.sql(LAUFENDER_ANRUF_SQL, [`call-${kennung}`, kennung, `token-${kennung}`, isoVor(LAUFEND_SEIT_SEKUNDEN, JETZT_MS)]);
+
+test("Sind alle Minuten des Tarifs gebucht, hoert der Anrufer die Absage", () => hoertAbsage(starter30Business120, "starter-30"));
+
+test("Ist noch eine Minute frei, wird der Anrufer durchgestellt", () => wirdDurchgestellt(starter30Business120, "starter-29"));
+
+for (const kennung of ["zahlung-offen", "beendet", "ohne-abo", "ohne-zustand"]) {
+  test(`Kunde ohne aktives Abo (${kennung}): trotz freier Minuten hoert der Anrufer die Absage`, () => hoertAbsage(starter30Business120, kennung));
 }
 
-async function eingehendAn(nummer, { env = {}, abo, zustand = "aktiv", gebucht, vorher } = {}) {
-  const srv = await starteHermesAufPgliteMitNutzungsereignissen({ env: { ...MINUTEN_UMGEBUNG, ...env }, seed: saat({ abo, gebucht }) });
-  try {
-    await srv.sql(KOPIE_SETZEN_SQL, [KUNDE, zustand]);
-    if (vorher) await vorher(srv);
-    const res = await postTelnyxIncoming(srv, { callSid: `CA-minuten-${nummer.slice(-4)}`, from: ANRUFER, to: nummer });
-    assert.equal(res.status, HTTP_OK);
-    return await res.text();
-  } finally {
-    await srv.stop();
-  }
-}
+test("Ist kein Beginn der Abrechnungsperiode bekannt, hoert der Anrufer die Absage", () => hoertAbsage(starter30Business120, "ohne-periode"));
 
-function abgesagt(texml, warum) {
-  assert.ok(texml.includes(ABSAGE), `${warum}: erwartet die Ansage budgetExhaustedHangup, bekommen:\n${texml}`);
-  assert.match(texml, /<Hangup\/>/, `${warum}: erwartet <Hangup/>`);
-  assert.doesNotMatch(texml, /<Dial\b/, `${warum}: es wird nicht durchgestellt`);
-}
+test("Minuten aus der vorigen Periode zaehlen nicht, der Anrufer wird durchgestellt", () => wirdDurchgestellt(starter30Business120, "vorige-periode"));
 
-function durchgestellt(texml, warum) {
-  assert.match(texml, /<Dial\b/, `${warum}: erwartet die Uebergabe per <Dial>, bekommen:\n${texml}`);
-  assert.ok(!texml.includes(ABSAGE), `${warum}: keine Absage-Ansage`);
-}
-
-describe("Eingehende Anrufe eines Kunden nach Zustand und Restminuten", { concurrency: GLEICHZEITIGE_SERVER }, () => {
-  test("Aktiver Starter-Kunde mit 0 Restminuten: eingehender Anruf hoert die Absage und wird aufgelegt", async () => {
-    const texml = await eingehendAn(KUNDEN_NUMMER, { abo: kundenAbo(), gebucht: [gebuchteMinuten(STARTER_KONTINGENT)] });
-    abgesagt(texml, "30 von 30 Minuten gebucht");
-  });
-
-  test("Aktiver Starter-Kunde mit freien Minuten: eingehender Anruf wird durchgestellt", async () => {
-    const texml = await eingehendAn(KUNDEN_NUMMER, { abo: kundenAbo(), gebucht: [gebuchteMinuten(STARTER_KONTINGENT - 1)] });
-    durchgestellt(texml, "29 von 30 Minuten gebucht, 1 Restminute");
-  });
-
-  for (const zustand of ["zahlung_offen", "beendet", "ohne_abo"]) {
-    test(`Kunde im Zustand ${zustand} mit freien Minuten: eingehender Anruf hoert die Absage und wird aufgelegt`, async () => {
-      const texml = await eingehendAn(KUNDEN_NUMMER, { abo: kundenAbo(), zustand });
-      abgesagt(texml, `Zustand ${zustand}`);
-    });
-  }
-
-  test("Kunde ohne Zustand in der Kopie (null) mit freien Minuten: eingehender Anruf hoert die Absage", async () => {
-    const texml = await eingehendAn(KUNDEN_NUMMER, { abo: kundenAbo(), zustand: null });
-    abgesagt(texml, "Zustand null");
-  });
-
-  test("Aktiver Kunde ohne Periode in der Kopie hat 0 Restminuten: eingehender Anruf hoert die Absage", async () => {
-    const texml = await eingehendAn(KUNDEN_NUMMER, { abo: { stripePlanSlug: "starter" } });
-    abgesagt(texml, "ohne Periodenbeginn");
-  });
-
-  test("Minuten aus der vorigen Periode zaehlen nicht: aktiver Kunde mit vollem Kontingent wird durchgestellt", async () => {
-    const vorigePeriode = gebuchteMinuten(STARTER_KONTINGENT, { vorSekunden: VORIGE_PERIODE_VOR_TAGEN * SEKUNDEN_JE_TAG });
-    const texml = await eingehendAn(KUNDEN_NUMMER, { abo: kundenAbo(), gebucht: [vorigePeriode] });
-    durchgestellt(texml, "30 Minuten in der vorigen Periode, 0 in dieser");
-  });
-
-  test("SG-32 Zwei Prozesse: Kontingent 30, gebucht 28, ein laufender Anruf seit 61 s in einem anderen Prozess (2 angefangene Minuten): der naechste eingehende Anruf wird abgelehnt", async () => {
-    const texml = await eingehendAn(KUNDEN_NUMMER, {
-      abo: kundenAbo(),
-      gebucht: [gebuchteMinuten(28)],
-      vorher: (srv) => anrufLaeuftInAnderemProzess(srv, { kennung: "call_laufend_61", seitSekunden: 61 }),
-    });
-    abgesagt(texml, "30 - 28 - 2 laufende Minuten = 0 Restminuten");
-  });
-
-  test("Kontingent 30, gebucht 27, ein laufender Anruf seit 61 s (2 angefangene Minuten): 1 Restminute, der naechste eingehende Anruf wird durchgestellt", async () => {
-    const texml = await eingehendAn(KUNDEN_NUMMER, {
-      abo: kundenAbo(),
-      gebucht: [gebuchteMinuten(27)],
-      vorher: (srv) => anrufLaeuftInAnderemProzess(srv, { kennung: "call_laufend_61b", seitSekunden: 61 }),
-    });
-    durchgestellt(texml, "30 - 27 - 2 laufende Minuten = 1 Restminute");
-  });
+test("Kontingent 30, 28 gebucht, ein Anruf laeuft seit 61 s in einem anderen Prozess: seine 2 angefangenen Minuten zaehlen, Absage", async () => {
+  await anrufLaeuftInAnderemProzess(starter30Business120, "laufend-28");
+  await hoertAbsage(starter30Business120, "laufend-28");
 });
 
-describe("Eingehende Anrufe bei Lesefehler und nach dem Kontingent aus den Einstellungen", { concurrency: GLEICHZEITIGE_SERVER }, () => {
-  const NUTZUNG_LESEN_WEG_FUNKTION = `CREATE FUNCTION nutzung_lesen_weg() RETURNS boolean LANGUAGE plpgsql AS $$
-    BEGIN RAISE EXCEPTION 'Datenbank weg'; END $$`;
-  const NUTZUNG_LESEN_WEG_REGEL = "CREATE POLICY nutzung_lesen_weg ON usage_event AS RESTRICTIVE FOR SELECT USING (nutzung_lesen_weg())";
+test("Kontingent 30, 27 gebucht, ein Anruf laeuft seit 61 s in einem anderen Prozess: 1 Restminute, durchgestellt", async () => {
+  await anrufLaeuftInAnderemProzess(starter30Business120, "laufend-27");
+  await wirdDurchgestellt(starter30Business120, "laufend-27");
+});
 
-  async function gebuchteMinutenNichtLesbar(srv) {
-    await srv.sql(NUTZUNG_LESEN_WEG_FUNKTION);
-    await srv.sql(NUTZUNG_LESEN_WEG_REGEL);
-  }
-
-  test("Scheitert das Lesen der gebuchten Minuten in der Datenbank, hoert der eingehende Anruf die Absage und wird nie durchgestellt", async () => {
-    const texml = await eingehendAn(KUNDEN_NUMMER, {
-      abo: kundenAbo(),
-      gebucht: [gebuchteMinuten(STARTER_KONTINGENT)],
-      vorher: gebuchteMinutenNichtLesbar,
-    });
-    abgesagt(texml, "Lesefehler bei den gebuchten Minuten");
+for (const { was, kennung, muster } of [
+  { was: "Sind die gebuchten Minuten", kennung: "minuten-unlesbar", muster: /usage_event/ },
+  { was: "Ist das Abo des Kunden", kennung: "sperre-unlesbar", muster: /abo_zustand/ },
+]) {
+  test(`${was} nicht lesbar, hoert der Anrufer trotz freier Minuten die Absage; danach wird er durchgestellt`, async () => {
+    const srv = starter30Business120;
+    await srv.stoeren.mitFehler(muster);
+    try {
+      await hoertAbsage(srv, kennung);
+    } finally {
+      await srv.stoeren.aufheben();
+    }
+    await wirdDurchgestellt(srv, kennung);
   });
+}
 
-  test("MINUTEN_STARTER bestimmt das Kontingent: bei 35 gebuchten Minuten sperrt 30 und laesst 40 durch", async () => {
-    const gebucht = [gebuchteMinuten(35)];
-    abgesagt(await eingehendAn(KUNDEN_NUMMER, { env: { MINUTEN_STARTER: "30" }, abo: kundenAbo(), gebucht }), "MINUTEN_STARTER=30, 35 gebucht");
-    durchgestellt(await eingehendAn(KUNDEN_NUMMER, { env: { MINUTEN_STARTER: "40" }, abo: kundenAbo(), gebucht }), "MINUTEN_STARTER=40, 35 gebucht");
-  });
+test("35 gebuchte Minuten im Tarif starter: MINUTEN_STARTER=30 sperrt, 40 laesst durch", async () => {
+  await hoertAbsage(starter30Business120, "starter-35");
+  await wirdDurchgestellt(starter40Business100, "starter-35");
+});
 
-  test("MINUTEN_PRO bestimmt das Kontingent des Tarifs business: bei 100 gebuchten Minuten sperrt 100 und laesst 120 durch", async () => {
-    const gebucht = [gebuchteMinuten(100)];
-    const abo = kundenAbo({ plan: "business" });
-    abgesagt(await eingehendAn(KUNDEN_NUMMER, { env: { MINUTEN_PRO: "100", MINUTEN_STARTER: "500" }, abo, gebucht }), "MINUTEN_PRO=100, 100 gebucht");
-    durchgestellt(await eingehendAn(KUNDEN_NUMMER, { env: { MINUTEN_PRO: "120", MINUTEN_STARTER: "0" }, abo, gebucht }), "MINUTEN_PRO=120, 100 gebucht");
-  });
+test("100 gebuchte Minuten im Tarif business: MINUTEN_PRO=100 sperrt, 120 laesst durch", async () => {
+  await hoertAbsage(starter40Business100, "business-100");
+  await wirdDurchgestellt(starter30Business120, "business-100");
+});
 
-  test("Im Test ohne MINUTEN_STARTER gilt Kontingent 0: aktiver Kunde ohne Verbrauch hoert die Absage", async () => {
-    const texml = await eingehendAn(KUNDEN_NUMMER, { env: { MINUTEN_STARTER: "" }, abo: kundenAbo() });
-    abgesagt(texml, "MINUTEN_STARTER leer");
-  });
+test("Ist MINUTEN_STARTER leer, hat der Tarif keine Minuten: auch ohne Verbrauch hoert der Anrufer die Absage", () =>
+  hoertAbsage(ohneKontingent, "ohne-verbrauch"));
 
-  test("Der Betreiber-Mandant ist ausgenommen: ohne Kontingent, Zustand und Periode wird sein eingehender Anruf durchgestellt", async () => {
-    const texml = await eingehendAn(BETREIBER_NUMMER, { env: { MINUTEN_STARTER: "", MINUTEN_PRO: "" } });
-    durchgestellt(texml, "Betreiber-Nummer");
-  });
+test("Der Betreiber-Mandant ist ausgenommen: ohne Kontingent, Abo und Periode wird sein Anrufer durchgestellt", () =>
+  wirdDurchgestellt(ohneKontingent, BOOTSTRAP_TENANT_ID));
 
-  for (const name of ["MINUTEN_STARTER", "MINUTEN_PRO"]) {
-    for (const wert of ["abc", "-1", "2.5"]) {
-      test(`Start mit ${name}=${wert} (keine ganze Zahl >= 0) bricht auch im Test ab`, async () => {
-        const { code, output } = await starteHermesAufPgliteBisAbbruch({ env: { [name]: wert } });
-        assert.notEqual(code, 0, `erwartet: Start mit ${name}=${wert} endet mit Fehler, Ausgabe:\n${output}`);
-        assert.match(output, new RegExp(name), `die Meldung nennt ${name}`);
-      });
+test("Ein Start mit MINUTEN_STARTER=abc bricht ab und nennt die Variable", async () => {
+  const { code, output } = await starteHermesAufPgliteBisAbbruch({ env: { MINUTEN_STARTER: "abc" } });
+  assert.notEqual(code, 0, `der Start endet mit Fehler, Ausgabe:\n${output}`);
+  assert.match(output, /MINUTEN_STARTER/);
+});
+
+const MINUTEN_VARIABLEN = ["MINUTEN_STARTER", "MINUTEN_PRO"];
+
+async function startfehlerBei(wert, laden) {
+  const gemerkt = MINUTEN_VARIABLEN.map((name) => [name, process.env[name]]);
+  try {
+    for (const name of MINUTEN_VARIABLEN) process.env[name] = wert;
+    return (await laden()).configFatalErrors();
+  } finally {
+    for (const [name, alt] of gemerkt) {
+      if (alt === undefined) delete process.env[name];
+      else process.env[name] = alt;
     }
   }
-});
+}
 
-const JETZT_MS = Date.parse("2026-06-20T10:00:00.000Z");
-const abgehobenVor = (sekunden) => ({ answeredAt: new Date(JETZT_MS - sekunden * MS_JE_SEKUNDE).toISOString() });
+for (const { wert, laden, gueltig = false } of [
+  { wert: "abc", laden: () => import("../../src/config.ts?minuten-text") },
+  { wert: "-1", laden: () => import("../../src/config.ts?minuten-negativ") },
+  { wert: "2.5", laden: () => import("../../src/config.ts?minuten-bruch") },
+  { wert: "0", laden: () => import("../../src/config.ts?minuten-null"), gueltig: true },
+]) {
+  test(`MINUTEN_STARTER und MINUTEN_PRO gleich ${wert}: ${gueltig ? "kein Startfehler" : "je ein Startfehler"}`, async () => {
+    const fehler = await startfehlerBei(wert, laden);
+    for (const name of MINUTEN_VARIABLEN) {
+      assert.equal(fehler.some((zeile) => zeile.includes(name)), !gueltig, `${name}=${wert}, gemeldet: ${fehler.join(" | ")}`);
+    }
+  });
+}
+
+const abgehobenVor = (sekunden) => ({ answeredAt: isoVor(sekunden, JETZT_MS) });
 
 const RESTMINUTEN_TABELLE = [
   { fall: "nichts gebucht, nichts laufend: volles Kontingent", kontingent: 30, gebucht: 0, laufende: [], rest: 30 },
@@ -242,10 +255,3 @@ for (const { fall, kontingent, gebucht, laufende, rest } of RESTSEKUNDEN_TABELLE
     assert.equal(restsekunden({ kontingent, gebuchteMinuten: gebucht, laufende, jetztMs: JETZT_MS }), rest);
   });
 }
-
-const SPERRE_UNLESBAR_SQL = "ALTER TABLE tenant RENAME COLUMN abo_zustand TO abo_zustand_unlesbar";
-
-test("Aktiver Starter-Kunde mit freien Minuten, die Sperre des Mandanten ist nicht lesbar: eingehender Anruf hoert die Absage und wird nie durchgestellt", async () => {
-  const texml = await eingehendAn(KUNDEN_NUMMER, { abo: kundenAbo(), vorher: (srv) => srv.sql(SPERRE_UNLESBAR_SQL) });
-  abgesagt(texml, "Lesefehler bei der Sperre des Mandanten");
-});

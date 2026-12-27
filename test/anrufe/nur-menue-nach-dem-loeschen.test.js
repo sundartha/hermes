@@ -92,24 +92,19 @@ async function ergebnisVon(srv, name) {
   return (await readToolResult(antwort)).structuredContent;
 }
 
-test("#6287 nach dem Löschen: angenommener Anruf, nur der Agent hat gesprochen, ohne Zusammenfassung -> Transkript weg, get_call_result meldet weiter nur Telefonmenü", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("#6287 nach dem Löschen: angenommener Anruf, nur der Agent hat gesprochen, ohne Zusammenfassung -> Transkript weg, get_call_result meldet weiter, dass keine Person erreicht wurde", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitServer("nurMenue", async (srv) => {
     await warteBisTranskriptLeer(t, srv, "nurMenue");
     const ergebnis = await ergebnisVon(srv, "nurMenue");
-    assert.deepEqual(
-      [ergebnis.result_state, ergebnis.result_reason],
-      ["not_done", "menu-only"],
-      "das Ergebnis 'nur im Telefonmenü gelandet' muss das Löschen des Transkripts überleben",
-    );
+    assert.equal(ergebnis.reached, "nobody", "dass keine Person sprach, muss das Löschen des Transkripts überleben");
   });
 });
 
-test("#6287 nach dem Löschen: hat die Gegenseite gesprochen, wird der gelöschte Anruf nicht zu 'nur Telefonmenü'", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("#6287 nach dem Löschen: hat die Gegenseite gesprochen, behauptet der gelöschte Anruf nicht, dass niemand erreicht wurde", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitServer("mitGegenseite", async (srv) => {
     await warteBisTranskriptLeer(t, srv, "mitGegenseite");
     const ergebnis = await ergebnisVon(srv, "mitGegenseite");
-    assert.notEqual(ergebnis.result_reason, "menu-only", "eine Person hat gesprochen, das war kein Telefonmenü");
-    assert.equal(ergebnis.result_state, "unconfirmed");
+    assert.equal(ergebnis.reached, null, "ohne Auswertung weiß Hermes nicht, ob ein Mensch oder eine Ansage sprach");
   });
 });
 

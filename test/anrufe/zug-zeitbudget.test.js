@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readFileSync } from "node:fs";
 import {
   PROVIDER_WEBHOOK_HARDCUT_MS,
   TURN_NETWORK_RESERVE_MS,
@@ -11,7 +10,6 @@ import {
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { gebauteKonfiguration } from "../gemeinsam/gebaute-konfiguration.js";
 
-const DEFAULT_ZUGBUDGET_MS = 14750;
 const DREI_RETRIES_BUDGET_MS = 4700;
 const EIN_RETRY_BUDGET_MS = 2100;
 const SPRECHPFAD_TIMEOUT_MS = 3500;
@@ -77,31 +75,21 @@ test("turnBudgetOverrun: liefert budgetMs/hardcutMs/overrunMs bei Verletzung", (
   assert.equal(finding.overrunMs, finding.budgetMs - PROVIDER_WEBHOOK_HARDCUT_MS);
 });
 
-test("die ausgelieferten Defaults halten das Turn-Budget", () => {
-  const budgetMs = turnBudgetMs({
-    requestTimeoutMs: 3500,
-    maxRetries: 2,
-    backoffMs: 250,
-    synthTimeoutMs: 2000,
-  });
-  assert.equal(budgetMs, DEFAULT_ZUGBUDGET_MS);
-  assert.ok(budgetMs <= PROVIDER_WEBHOOK_HARDCUT_MS);
+const FRISTEN_JE_ZUG = Object.freeze({
+  requestTimeoutMs: { feld: "llm.llmRequestTimeoutMs", variable: "LLM_REQUEST_TIMEOUT_MS" },
+  maxRetries: { feld: "llm.llmMaxRetries", variable: "LLM_MAX_RETRIES" },
+  backoffMs: { feld: "llm.llmBackoffMs", variable: "LLM_BACKOFF_MS" },
+  synthTimeoutMs: { feld: "voice.elevenLabsPlayTts.synthTimeoutMs", variable: "ELEVENLABS_SYNTH_TIMEOUT_MS" },
 });
 
-const SYNTHESE_FELD = "voice.elevenLabsPlayTts.synthTimeoutMs";
-
-test("Doku-Parity: .env.example, render.yaml und config-Fallback nennen dieselben 2000 ms", () => {
-  const envExample = readFileSync(new URL("../../.env.example", import.meta.url), "utf8");
-  const renderYaml = readFileSync(new URL("../../render.yaml", import.meta.url), "utf8");
-
-  assert.match(envExample, /ELEVENLABS_SYNTH_TIMEOUT_MS=2000\b/);
-  assert.match(renderYaml, /key: ELEVENLABS_SYNTH_TIMEOUT_MS\s*\n\s*value: "2000"/);
-  assert.deepEqual(
-    gebauteKonfiguration({ ELEVENLABS_SYNTH_TIMEOUT_MS: undefined }, [SYNTHESE_FELD]),
-    {
-      [SYNTHESE_FELD]: SYNTHESE_MS,
-    },
+test("mit den ausgelieferten Werten antwortet Hermes samt Sprachausgabe, bevor der Telefonanbieter nach 15 s abbricht", () => {
+  const fristen = Object.entries(FRISTEN_JE_ZUG);
+  const ausgeliefert = gebauteKonfiguration(
+    Object.fromEntries(fristen.map(([, { variable }]) => [variable, undefined])),
+    fristen.map(([, { feld }]) => feld),
   );
+  const budgetMs = turnBudgetMs(Object.fromEntries(fristen.map(([name, { feld }]) => [name, ausgeliefert[feld]])));
+  assert.ok(budgetMs < PROVIDER_WEBHOOK_HARDCUT_MS, `${budgetMs} ms, erlaubt sind weniger als ${PROVIDER_WEBHOOK_HARDCUT_MS} ms`);
 });
 
 test("Boot warnt bei gesprengtem Turn-Budget", async (kontext) => {

@@ -5,7 +5,7 @@ import BiText from "../site/BiText.astro";
 import { LEGAL_CONTENT } from "../../lib/legal-content.js";
 import { legalFooterLinks } from "../../lib/legal.js";
 import { t } from "../../lib/i18n.js";
-import { CANCEL_PAGE_PATH, PAYMENT_PAGE_PATH, WIDERRUF_PAGE_PATH } from "../../lib/routes.js";
+import { CANCEL_PAGE_PATH, WIDERRUF_PAGE_PATH } from "../../lib/routes.js";
 import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN } from "../../lib/subscribe.js";
 import { WIDERRUF_LABEL } from "../../lib/widerruf.js";
 
@@ -24,7 +24,6 @@ const legal = [
 <footer class="kb-fuss">
   <nav aria-label="Pages" data-i18n-attr="aria-label:fuss.navAria">
     <a href={`mailto:${CONTACT}`} data-i18n="konto.hilfe">{t("konto.hilfe", "en")}</a>
-    <a href={PAYMENT_PAGE_PATH} data-i18n="konto.rechnungen">{t("konto.rechnungen", "en")}</a>
     {legal.map((item) => (
       <a href={item.href} data-href-de={item.hrefDe} data-i18n={item.key}>{t(item.key, "en")}</a>
     ))}
@@ -42,11 +41,12 @@ const legal = [
 <script>
   import { section } from "../../scripts/kundenbereich/sitzung.js";
   import { hasRunningSubscription } from "../../lib/api.js";
-  import { CANCEL_PAGE_PATH, PAYMENT_PAGE_PATH } from "../../lib/routes.js";
+  import { ACCOUNT_PATH, CANCEL_PAGE_PATH } from "../../lib/routes.js";
+  import { CANCEL_HASH } from "../../lib/window-intent.js";
 
   const cancel = document.getElementById("kb-kuendigen");
   section({
     select: ({ data }) => hasRunningSubscription(data),
-    draw: (running) => cancel.setAttribute("href", running ? `${PAYMENT_PAGE_PATH}#kuendigen` : CANCEL_PAGE_PATH),
+    draw: (running) => cancel.setAttribute("href", running ? `${ACCOUNT_PATH}${CANCEL_HASH}` : CANCEL_PAGE_PATH),
   });
 </script>

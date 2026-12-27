@@ -1,45 +1,47 @@
 import { Router } from "express";
 import { z } from "zod";
-import { speicherBereiche } from "../../store.js";
-import { pruefeKoerper } from "../../utils/eingabe-pruefen.ts";
-import { validIdentity } from "../../routes/_validation.ts";
-import { checkSubAlreadyMerged } from "../onboard-guard.js";
-import { geoLookupAdapter } from "../geo/registry.ts";
-import { resolveOnboardCountry, tenantGeoForCountry } from "../geo/resolve.ts";
-import { GLOBAL_CAP_REASON, PROVIDER, REQUEST_NUMBER_REASON, kaufSchluessel } from "../../begriffe/nummern-vergabe.ts";
-import { fehler, ok } from "../../utils/ergebnis.ts";
-import { KYC_OUTBOUND_MIN, tenantIdForSubject } from "../../begriffe/mandant.ts";
-import { provisionReason } from "../../billing/eingang.ts";
-import { kauflandFuer } from "../../begriffe/rufnummern.ts";
-import { kaufNummer, normalizePrivateNumber } from "../../store.js";
-import { operatorRoutes } from "../../utils/betreiber-routen.ts";
+import { speicherBereiche } from "../../store/eingang.js";
 import {
+  pruefeKoerper,
+  fehler,
+  ok,
+  operatorRoutes,
   HTTP_BAD_REQUEST,
   HTTP_CONFLICT,
   HTTP_FORBIDDEN,
   HTTP_SERVICE_UNAVAILABLE,
-  HTTP_TOO_MANY_REQUESTS,
   antworteFehler,
   lehneEingabeAb,
-} from "../../utils/http.ts";
-import { jetztMs } from "../../utils/zeitquelle.ts";
+  jetztMs,
+} from "../../utils/eingang.ts";
+import { validIdentity } from "../../routes/_validation.ts";
+import { checkSubAlreadyMerged } from "../onboard-guard.js";
+import { geoLookupAdapter } from "../geo/registry.ts";
+import { resolveOnboardCountry, tenantGeoForCountry } from "../geo/resolve.ts";
+import {
+  PROVIDER,
+  REQUEST_NUMBER_REASON,
+  kaufSchluessel,
+  KYC_OUTBOUND_MIN,
+  tenantIdForSubject,
+  kauflandFuer,
+} from "../../begriffe/eingang.ts";
+import { provisionReason } from "../../billing/eingang.ts";
+import { kaufNummer } from "../../store/eingang.js";
 
 const ONBOARD_REASON_STATUS = {
   tenant_inactive: HTTP_FORBIDDEN,
   tenant_cap: HTTP_CONFLICT,
-  global_cap: HTTP_TOO_MANY_REQUESTS,
 };
 
 const ABLEHNUNG_JE_GRUND = {
   inaktiv: REQUEST_NUMBER_REASON.TENANT_INACTIVE,
-  plattform: GLOBAL_CAP_REASON,
   mandant: REQUEST_NUMBER_REASON.TENANT_CAP,
 };
 
 const RETRY_REASON_STATUS = {
   already_provisioned: HTTP_CONFLICT,
   tenant_cap: HTTP_CONFLICT,
-  global_cap: HTTP_TOO_MANY_REQUESTS,
   persist_error: HTTP_SERVICE_UNAVAILABLE,
 };
 const KENNUNG_ZEICHEN = "abcdefghijklmnopqrstuvwxyz0123456789_";
@@ -63,7 +65,6 @@ const ONBOARD_KOERPER = z
     country: z.unknown(),
     firstName: z.unknown(),
     lastName: z.unknown(),
-    privateNumber: z.unknown(),
   })
   .catch({});
 const RETRY_KOERPER = z.object({ tenantId: z.unknown() }).catch({});
@@ -96,14 +97,13 @@ function persistFehler(ursache) {
 }
 
 async function meldeKundenAn({ store, config }, tenantId, { idpSubject, numberCountry, ergaenzung }) {
-  const { maxNumbers, maxNumbersPerTenant, provisioningEnabled } = config.provisioning;
+  const { maxNumbersPerTenant, provisioningEnabled } = config.provisioning;
   const number = kaufNummer({ tenantId, provider: PROVIDER.TELNYX, country: numberCountry });
   const gebucht = await speicherBereiche(store).nummernkauf.meldeKundenAn({
     tenantId,
     idpSubject,
     number,
     hoechstens: maxNumbersPerTenant,
-    plattformHoechstens: maxNumbers,
     ergaenzung,
     auftrag: provisioningEnabled
       ? { idempotencyKey: kaufSchluessel(number.id), jetztIso: new Date(jetztMs()).toISOString() }
@@ -153,7 +153,7 @@ export function makeOnboardRoutes({ store, config, audit, provisioning, operator
     const identitaet = onboardIdentitaet(koerper, res);
     if (!identitaet) return;
     const { sub, tenantId } = identitaet;
-    const { firstName, lastName, privateNumber } = koerper;
+    const { firstName, lastName } = koerper;
 
     let onboardGuardHit;
     try {
@@ -173,14 +173,7 @@ export function makeOnboardRoutes({ store, config, audit, provisioning, operator
 
     const { country, geo, numberCountry } = onboardStandort({ config, geoLookup }, req, koerper.country);
 
-    let eigeneNummer;
-    try {
-      eigeneNummer = normalizePrivateNumber(privateNumber, country);
-    } catch {
-      return antworteFehler(res, HTTP_BAD_REQUEST, "invalid_private_number");
-    }
-
-    const ergaenzung = { firstName, lastName, privateNumber: eigeneNummer, ...geo };
+    const ergaenzung = { firstName, lastName, ...geo };
     const anmeldung = { idpSubject: sub, numberCountry, ergaenzung };
     const gebucht = await meldeKundenAn({ store, config }, tenantId, anmeldung).catch(persistFehler);
     if (!gebucht) return antworteFehler(res, HTTP_SERVICE_UNAVAILABLE, "persistence_failed");

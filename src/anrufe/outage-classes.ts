@@ -1,4 +1,4 @@
-import { BRIDGE_STATE, bridgeStateOf, istOutboundElProfil } from "../begriffe/inbound-bridge-state.ts";
+import { BRIDGE_STATE, bridgeStateOf, istOutboundElProfil } from "../begriffe/eingang.ts";
 import { ZAEHLWEISE_OUTBOUND } from "./outage-detection.ts";
 
 export const INBOUND_EL_OUTAGE_CODE = "inbound-el:uebergabe";
@@ -54,7 +54,7 @@ const ZAEHLWEISE_OUTBOUND_EL = Object.freeze({
 });
 
 const outboundSchwellen = (config: AusfallConfig): AusfallSchwellen => ({
-  windowMs: config.billing.outageAlertWindowMs,
+  windowMs: fensterOderAus(config.billing.outageAlertWindowMs),
   minFailures: config.billing.outageAlertMinFailures,
   minAttempts: config.billing.outageAlertMinAttempts,
   failSharePercent: config.billing.outageAlertFailSharePercent,

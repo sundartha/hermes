@@ -75,6 +75,10 @@ test("Uebernahme im Takt: Eintragung des Besitzers und Aufruf im Takt", { timeou
       assert.equal(await besitzer(sql, "call_beendet_eintragung"), ALT);
       assert.equal(await besitzer(sql, "call_anderer_mandant"), ALT);
     });
+    await haupt.test("Eintragung: ein unbekannter Anruf laesst sich nicht uebernehmen", async () => {
+      assert.equal((await eintragen(speicher, { callId: "call_unbekannt", alt: ALT })).gewonnen, false);
+      assert.equal((await eintragen(speicher, { callId: "call_unbekannt" })).gewonnen, false);
+    });
     await haupt.test("Eintragung: ein Fehler beim Schreiben wirft, und die Verbindung ist danach fuer die naechste Eintragung brauchbar", async () => {
       await aktiverAnruf(sql, { id: "call_fehler", besitzer: ALT });
       await sql.query(`

@@ -6,9 +6,10 @@ import pg from "pg";
 import { BASE_ENV } from "../helpers.js";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
-import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
+import { poolAufPglite, serverImportieren, sqlWieHermes } from "../abrechnung/server-mit-testdatenbank.js";
 import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 
 const MANDANT = "t_wache_rueckfall";
@@ -30,6 +31,7 @@ const GRENZE = { timeout: ZEITGRENZE_MS };
 const CAP_FAILURE_REASON = "max-duration-cap";
 const ISO_JETZT_SQL = `to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
 const ISO_VOR_ABLAUF_SQL = `to_char((now() - $5::int * interval '1 second') at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
+const FAELLIG_IN_JEDEM_TAKT = "call_wache_ohne_anruf";
 const FRISTEN_FEHLER = "faellige Fristen lesen fehlgeschlagen";
 
 function umgebungSetzen() {
@@ -42,28 +44,15 @@ function umgebungSetzen() {
   });
 }
 
-const stoerung = { fristenLesen: false };
 const aussenwelt = new EventEmitter();
-
-function fristenLesenStoerbar(db) {
-  return {
-    query: (text, params) => {
-      const istFristenLesen =
-        String(text).includes("FROM anruf_frist") && String(text).includes("SKIP LOCKED") && JSON.stringify(params ?? []).includes('"hoechstdauer"');
-      if (stoerung.fristenLesen && istFristenLesen) return Promise.reject(new Error("Fristen-Tabelle gestört (Test)"));
-      return db.query(text, params);
-    },
-    exec: (sql) => db.exec(sql),
-  };
-}
 
 async function datenbankAnlegen(storeHolen) {
   const anlegen = aufraeumenVormerken(storeHolen);
   const db = await anlegen(await vorlage("leer", async () => {}, []));
-  await db.exec(`CREATE ROLE wache_rueckfall_app NOSUPERUSER NOBYPASSRLS;
+  await db.exec(`CREATE ROLE wache_rueckfall_app NOSUPERUSER NOBYPASSRLS CREATEROLE;
     GRANT CREATE, USAGE ON SCHEMA public TO wache_rueckfall_app;
     SET ROLE wache_rueckfall_app;`);
-  poolAufPglite(fristenLesenStoerbar(db));
+  poolAufPglite(db);
   return db;
 }
 
@@ -164,13 +153,12 @@ console.error = (...teile) => {
   aussenwelt.emit("aenderung");
   echtesError(...teile);
 };
-store = await import("../../src/store.js");
+store = await import("../../src/store/eingang.js");
 const { warteBis } = await import("../pg-helpers.js");
 await store.oeffneSpeicher();
 await mandantenAnlegen();
 const server = await serverImportieren();
 after(() => {
-  stoerung.fristenLesen = false;
   server.closeAllConnections();
   server.close();
 });
@@ -179,10 +167,16 @@ const fristenFehler = () => fehlerzeilen.filter((zeile) => zeile.includes(FRISTE
 
 const warteAuf = (t, bedingung) => warteBis(t, { quellen: [aussenwelt] }, bedingung);
 
-async function zweiFehltakteAbwarten(t) {
+async function fristenHolenScheitert(t) {
   const vorher = fristenFehler();
-  stoerung.fristenLesen = true;
+  const stoerung = await stoereDatenbank(t, sqlWieHermes, { tabelle: "anruf_frist", bei: "UPDATE", wenn: "OLD.art = 'hoechstdauer'" });
+  await sqlWieHermes(`INSERT INTO anruf_frist (call_id, art, tenant_id, faellig_um)
+    VALUES ('${FAELLIG_IN_JEDEM_TAKT}', 'hoechstdauer', '${MANDANT}', '2000-01-01T00:00:00Z')`);
   await warteAuf(t, () => fristenFehler() >= vorher + FEHLTAKTE_ABWARTEN);
+  return async function fristenWiederHolbar() {
+    await sqlWieHermes(`DELETE FROM anruf_frist WHERE call_id = '${FAELLIG_IN_JEDEM_TAKT}'`);
+    await stoerung.beheben();
+  };
 }
 
 const aufgelegt = (kennung) => auflegen.some((pfad) => pfad.includes(kennung));
@@ -206,8 +200,8 @@ test("Wache-Register (1): ein nur gelesener fremder Anruf ist nicht bewacht, und
   await fremderAbgelaufenerAnruf(db, { id, carrierId });
   assert.equal((await store.leseCall(id))?.id, id);
   assert.equal(store.anrufHierBewacht(id), false);
-  await zweiFehltakteAbwarten(t);
-  stoerung.fristenLesen = false;
+  const fristenWiederHolbar = await fristenHolenScheitert(t);
+  await fristenWiederHolbar();
   assert.equal(aufgelegt(carrierId), false, "der Rückfall der Höchstdauer legt einen nur gelesenen fremden Anruf nicht auf");
   assert.deepEqual(await zeile(db, id), { status: "active", failure_reason: null }, "der nur gelesene fremde Anruf bleibt auf der Zeile laufend und ohne Fehlergrund");
 });
@@ -223,8 +217,8 @@ test("Wache-Register (3): A legt an, B beendet, A liest über attachActiveCall i
   assert.equal(await store.attachActiveCall(call.id, { mandant: MANDANT }), null);
   assert.equal(store.anrufHierBewacht(call.id), false);
   steuereTestUhr({ art: "vorstellen", ms: NACH_ABLAUF_MS });
-  await zweiFehltakteAbwarten(t);
-  stoerung.fristenLesen = false;
+  const fristenWiederHolbar = await fristenHolenScheitert(t);
+  await fristenWiederHolbar();
   assert.equal(aufgelegt(carrierId), false, "der Rückfall legt einen Anruf nicht auf, den eine andere Instanz beendet hat");
   assert.deepEqual(await zeile(db, call.id), { status: "completed", failure_reason: null }, "der Rückfall schreibt keinen Fehlergrund auf einen anderswo beendeten Anruf");
 });
@@ -247,9 +241,9 @@ test("Wache-Register (4): solange das Anlegen angehalten ist, finden Datenbank-L
   await bestaetigt;
   assert.equal(store.anrufHierBewacht(call.id), true);
   steuereTestUhr({ art: "vorstellen", ms: NACH_ABLAUF_MS });
-  await zweiFehltakteAbwarten(t);
+  const fristenWiederHolbar = await fristenHolenScheitert(t);
   await warteAuf(t, () => aufgelegt(carrierId));
-  stoerung.fristenLesen = false;
+  await fristenWiederHolbar();
   await store.schreibvorgaengeAbwarten();
   assert.deepEqual(await zeile(db, call.id), { status: "completed", failure_reason: CAP_FAILURE_REASON });
 });
@@ -263,12 +257,12 @@ test("Wache-Register (2): ein eigener Anruf, der nach dem Eintragen abgehoben wi
   steuereTestUhr({ art: "vorstellen", ms: VOR_DEM_ABHEBEN_MS });
   await store.markAnswered(call.id);
   steuereTestUhr({ art: "vorstellen", ms: NACH_START_UEBER_HOECHSTDAUER_MS });
-  await zweiFehltakteAbwarten(t);
+  const fristenWiederHolbar = await fristenHolenScheitert(t);
   assert.equal(aufgelegt(callControlId), false, "vor answeredAt plus Höchstdauer beendet der Rückfall den Anruf nicht, auch wenn der Start länger zurückliegt");
   assert.equal((await zeile(db, call.id)).status, "active");
   steuereTestUhr({ art: "vorstellen", ms: VOR_DEM_ABHEBEN_MS });
   await warteAuf(t, () => aufgelegt(callControlId));
-  stoerung.fristenLesen = false;
+  await fristenWiederHolbar();
   await store.schreibvorgaengeAbwarten();
   assert.deepEqual(await zeile(db, call.id), { status: "completed", failure_reason: CAP_FAILURE_REASON });
 });
@@ -276,7 +270,6 @@ test("Wache-Register (2): ein eigener Anruf, der nach dem Eintragen abgehoben wi
 const EL_EINGANG_PROFIL = "telnyx_inbound_el_convai";
 const GEBUNDEN_AM = "2026-12-10T12:00:00.000Z";
 const BRUECKE_AM = "2026-12-10T12:00:01.000Z";
-const NACHLAUF_AM = "2026-12-10T12:00:02.000Z";
 const RUECKFALL_AM = "2026-12-10T12:00:03.000Z";
 const BEENDET_AM = "2026-12-10T12:00:04.000Z";
 
@@ -313,7 +306,7 @@ test("Wache-Register (5): findet ein Schreiber die Zeile eines hier bestätigt a
   const bleibt = await bestaetigterEigenerAnruf();
   assert.equal(store.anrufHierBewacht(verschwunden.id), true);
   await zeileLoeschenAufAndererInstanz(db, verschwunden.id);
-  assert.equal(await store.setzeZusammenfassung(verschwunden.id, "Zusammenfassung ohne Zeile"), null);
+  assert.equal(await store.recordProviderCallResult(verschwunden.id, { summary: "Zusammenfassung ohne Zeile" }), null);
   assert.equal(store.anrufHierBewacht(verschwunden.id), false, "ein bestätigt angelegter Anruf ohne Zeile verlässt das Register");
   assert.equal(bewachteKennungen().includes(verschwunden.id), false);
   assert.equal(store.anrufHierBewacht(bleibt.id), true, "ein anderer eigener Anruf bleibt bewacht");
@@ -341,7 +334,7 @@ test("Wache-Register (7): ein bestätigter Schreiber an einem nur gelesenen frem
   assert.equal(bewachteKennungen().includes(id), false);
 });
 
-test("Wache-Register (8): das Register führt Kostenprofil, Bindung, Brücke, Nachlauf und Rückfall nach bestätigtem Schreiben nach und hält nur Felder der Feldliste", async () => {
+test("Wache-Register (8): das Register führt Kostenprofil, Bindung, Brücke und Rückfall nach bestätigtem Schreiben nach und hält nur Felder der Feldliste", async () => {
   const call = await bestaetigterEigenerAnruf();
   const konversation = "conv_wache_nachgefuehrt";
   await store.recordCostProfile(call.id, EL_EINGANG_PROFIL);
@@ -351,12 +344,10 @@ test("Wache-Register (8): das Register führt Kostenprofil, Bindung, Brücke, Na
   const eintragNachBindung = () => store.bewachteAnrufe().find((eintrag) => eintrag.id === call.id);
   assert.equal(eintragNachBindung().elevenlabsConversationId, konversation, "die bestätigte Bindung steht im Register");
   await store.recordBridgedAt(call.id, BRUECKE_AM);
-  await store.markInboundElNachlaufStarted(call.id, NACHLAUF_AM);
   await store.markInboundElFallback(call.id, RUECKFALL_AM);
   const eintrag = eintragNachBindung();
   assert.equal(eintrag.costProfile, EL_EINGANG_PROFIL);
   assert.equal(eintrag.bridgedAt, BRUECKE_AM);
-  assert.equal(eintrag.elNachlaufStartedAt, NACHLAUF_AM);
   assert.equal(eintrag.elFallbackAt, RUECKFALL_AM);
   assert.equal(eintrag.tenantId, MANDANT);
   assert.equal(eintrag.to, ZIEL);
@@ -395,7 +386,7 @@ test("Wache-Register (11): findet ein Schreiber die Zeile eines eigenen Anrufs m
   const call = eigenerAnruf();
   await store.schreibvorgaengeAbwarten();
   await zeileLoeschenAufAndererInstanz(db, call.id);
-  assert.equal(await store.setzeZusammenfassung(call.id, "Zusammenfassung vor der Bestätigung"), null);
+  assert.equal(await store.recordProviderCallResult(call.id, { summary: "Zusammenfassung vor der Bestätigung" }), null);
   assert.equal(store.anrufHierBewacht(call.id), true, "eine fehlende Zeile bei unbestätigtem Anlegen trägt den eigenen Anruf nicht aus");
   assert.equal(bewachteKennungen().includes(call.id), true);
   await store.persistCall(call.id);

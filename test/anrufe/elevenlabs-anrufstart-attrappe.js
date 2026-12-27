@@ -10,6 +10,7 @@ import { EL_INBOUND_ACCESS_BOOT_ENV, nowSeconds } from "../helpers.js";
 import { initBindungsKoerper } from "../_iel-inbound-harness.js";
 import { warteBis } from "../pg-helpers.js";
 import { starteAttrappe } from "./attrappen-server.js";
+import { calleeVon, elVon, meldePfad } from "./el-bein-attrappe.js";
 
 const HTTP_OK = 200;
 const START_PFAD = "/v1/convai/sip-trunk/outbound-call";
@@ -23,8 +24,6 @@ const INIT_PFAD = "/webhooks/elevenlabs/init";
 const INIT_TOKEN_KOPF = "x-hermes-init-token";
 const KONVERSATION_VORSATZ = "conv_";
 const AUFLEGEN = /^\/v2\/calls\/(cc_(?:callee|el)_(.+))\/actions\/hangup$/;
-const calleeVon = (callId) => `cc_callee_${callId}`;
-const elVon = (callId) => `cc_el_${callId}`;
 let ereignisZaehler = 0;
 const meldeFehler = (fehler) => console.error("[attrappe] ereignis:", fehler.message);
 const AUFLEGEN_SCHRITT = "Auflegen";
@@ -89,7 +88,7 @@ async function sendeEreignis({ url, signer }, callId, { typ, bein, status }) {
   const ereignis = { data: { id: `evt-pg-${(ereignisZaehler += 1)}`, event_type: typ, payload } };
   const roh = JSON.stringify(ereignis);
   const sende = () =>
-    abrufMitFrist(`${url}/voice/vorspann?callId=${callId}`, {
+    abrufMitFrist(`${url}${meldePfad(callId, bein)}`, {
       method: "POST",
       headers: { "content-type": "application/json", ...signaturKopf(signer, roh) },
       body: roh,

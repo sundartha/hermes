@@ -6,11 +6,10 @@ const HTTP_SERVICE_UNAVAILABLE = 503;
 const FEHLERTEXT = { error: "persistence_failed" };
 const PRIVATE_NUMMER = "+4917312345690";
 
-process.env.MAX_NUMBERS = "20";
 
 const { starteHermesMitPglite, LOGIN_SUB } = await import("../abrechnung/server-mit-testdatenbank.js");
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "postfach@onboard.invalid", ohneStartanruf: true });
-const speicher = await import("../../src/store.js");
+const speicher = await import("../../src/store/eingang.js");
 const { tenantIdForSubject } = await import("../../src/begriffe/mandant.ts");
 
 let sitzung = "";
@@ -61,7 +60,7 @@ async function nummerSchreibenSperren(tenantId) {
 test("K1: Mandant, Stammdaten und Nummer stehen nach dem Onboarding in der Datenbank", async () => {
   const tenantId = tenantIdForSubject("k1-neu");
 
-  const antwort = await onboard({ idpSubject: "k1-neu", firstName: "Erika", lastName: "Muster", privateNumber: PRIVATE_NUMMER });
+  const antwort = await onboard({ idpSubject: "k1-neu", firstName: "Erika", lastName: "Muster" });
   assert.equal(antwort.status, HTTP_OK);
   const { numberId } = await antwort.json();
   await speicher.schreibvorgaengeAbwarten();
@@ -71,7 +70,7 @@ test("K1: Mandant, Stammdaten und Nummer stehen nach dem Onboarding in der Daten
       status: "active",
       owner_name: "Erika Muster",
       first_name: "Erika",
-      private_number: PRIVATE_NUMMER,
+      private_number: null,
       country: "DE",
       timezone: "Europe/Berlin",
       idp_subject: "k1-neu",
@@ -133,7 +132,6 @@ async function mitEingeschaltetemProvisioning(provisioning, aktion) {
         provisioningEnabled: true,
         geoEnabled: false,
         provisioningCountry: "DE",
-        maxNumbers: 20,
         maxNumbersPerTenant: 1,
         defaultTenantBudgetCents: 0,
       }),

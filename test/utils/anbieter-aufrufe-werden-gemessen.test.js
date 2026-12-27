@@ -42,9 +42,7 @@ const { makePgTestStore, starteHermesAufPglite } = await import("../pg-helpers.j
 const { starteTelemetrie } = await import("../../src/utils/telemetrie.ts");
 const { makeOnboardRoutes } = await import("../../src/kundenkonto/routen/api-onboard.js");
 const { kaufAn } = await import("../nummern/kauf-hilfen.js");
-const { voiceControl, messaging, numberProvisioning, providerConfigRead } = await import(
-  "../../src/telephony/registry.ts"
-);
+const { voiceControl, messaging, numberProvisioning } = await import("../../src/telephony/registry.ts");
 
 after(() => new Promise((fertig) => telnyxStub.close(fertig)));
 
@@ -128,7 +126,6 @@ async function einrichtungStarten() {
     makeOnboardRoutes({
       store,
       config: withConfigNamespaces({
-        maxNumbers: 10,
         maxNumbersPerTenant: 1,
         provisioningEnabled: true,
         provisioningCountry: "DE",
@@ -311,6 +308,7 @@ test("B4: ein Status-Webhook CallStatus=completed erzeugt keinen Telnyx-Zaehler"
 });
 
 const VORGAENGE = [
+  ["anruf-waehlen", () => voiceControl("telnyx").dialCallControl({ to: "+12025550100", from: "+12025550101" })],
   ["anruf-beenden", () => voiceControl("telnyx").endCall("CAx")],
   ["anruf-beenden-callcontrol", () => voiceControl("telnyx").endCallViaCallControl("ccx")],
   ["leitung-abfragen", () => voiceControl("telnyx").leitungsstand("ccx")],
@@ -321,7 +319,6 @@ const VORGAENGE = [
   ["nummer-kaufen", () => numberProvisioning("telnyx").orderNumber({ e164: "+12025550100" })],
   ["bestellungen-nachfragen", () => numberProvisioning("telnyx").bestellungenZurReferenz("hermes-num_x")],
   ["nummer-freigeben", () => numberProvisioning("telnyx").releaseNumber("pn_x")],
-  ["nummer-nachschlagen", () => providerConfigRead("telnyx").findPhoneNumber("+12025550100")],
 ];
 
 test("R3: jede gemessene Telnyx-Methode zaehlt unter ihrem festen Vorgangsnamen", async () => {
@@ -334,6 +331,23 @@ test("R3: jede gemessene Telnyx-Methode zaehlt unter ihrem festen Vorgangsnamen"
   const gezaehlt = zaehlerPunkte(exporte).map((p) => p.vorgang).sort();
   assert.deepEqual(gezaehlt, VORGAENGE.map(([name]) => name).sort());
   for (const punkt of zaehlerPunkte(exporte)) assert.equal(punkt.anbieter, "telnyx");
+});
+
+test("Scheitert das Erfassen, liefert das Waehlen trotzdem die Kennung der Leitung", async () => {
+  telnyxAntwort = { verzoegerungMs: 0, status: HTTP_OK, koerper: { data: { call_control_id: "cc_gewaehlt" } } };
+  await mitTelemetrie(async ({ telemetrie }) => {
+    const erfassen = mock.method(telemetrie, "messeAnbieter", () => {
+      throw new Error("Erfassen kaputt");
+    });
+    const warnung = mock.method(console, "warn", () => {});
+    try {
+      const gewaehlt = await voiceControl("telnyx").dialCallControl({ to: "+12025550100", from: "+12025550101" });
+      assert.deepEqual(gewaehlt, { callControlId: "cc_gewaehlt" });
+    } finally {
+      warnung.mock.restore();
+    }
+    assert.equal(erfassen.mock.callCount(), 1, "das Waehlen wird genau einmal erfasst");
+  });
 });
 
 test("Rueckgabe und Fehler: die Huelle gibt dieselbe Antwort und denselben Fehlerwert weiter", async () => {
@@ -411,17 +425,14 @@ test("Drosselcode: beim Nummernkauf zaehlt 429 mit Telnyx-Code 10011 (ohne Statu
   ]);
 });
 
-test("SMS und Nummernnachschlag: ein 429 von Telnyx zaehlt bei beiden als 429", async () => {
+test("SMS: ein 429 von Telnyx zaehlt als 429", async () => {
   telnyxAntwort = { verzoegerungMs: 0, ...SUCHE_429 };
   const exporte = await mitTelemetrie(async ({ telemetrie, empfaenger }) => {
     await messaging("telnyx").sendSms({ from: "+1", to: "+2", body: "x" }).catch(() => {});
-    await providerConfigRead("telnyx").findPhoneNumber("+12025550100").catch(() => {});
     await telemetrie.spuele();
     return empfaenger.empfangen;
   });
-  const punkte = zaehlerPunkte(exporte).sort((a, b) => a.vorgang.localeCompare(b.vorgang));
-  assert.deepEqual(punkte, [
-    { anbieter: "telnyx", vorgang: "nummer-nachschlagen", ergebnis: "429", wert: 1 },
+  assert.deepEqual(zaehlerPunkte(exporte), [
     { anbieter: "telnyx", vorgang: "sms-senden", ergebnis: "429", wert: 1 },
   ]);
 });

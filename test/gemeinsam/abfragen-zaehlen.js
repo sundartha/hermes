@@ -23,3 +23,10 @@ export async function abfragenWaehrend(zaehler, arbeit) {
   const ergebnis = await arbeit();
   return { abfragen: zaehler.abfragen - vorher, ergebnis };
 }
+
+export function mitAbfrage(runner, abfrage) {
+  return {
+    withClient: (arbeit) =>
+      runner.withClient((client) => arbeit({ ...client, query: (sql, werte) => abfrage(client, sql, werte) })),
+  };
+}

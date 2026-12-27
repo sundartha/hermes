@@ -79,3 +79,42 @@ test("el-b1: Treffer tragen NUR zeile und cues (R8-Vertrag beginnt an der Datens
     assert.deepEqual(Object.keys(einzeltreffer).sort(), ["cues", "zeile"]);
   }
 });
+
+test("el-b1: erst zwei gemeinsame Inhaltswoerter machen eine Doppelankuendigung, kurze Woerter und reine Zahlen zaehlen nicht", () => {
+  const tabelle = [
+    ["Gut, Tisch. Klar, Tisch.", false],
+    ["Gut, Tisch Freitag. Klar, Tisch Freitag.", true],
+    ["Gut, Tisch, Freitag! Klar, tisch; freitag.", true],
+    ["Gut, hu mu. Klar, hu mu.", false],
+    ["Gut, Tisch hu mu. Klar, Tisch hu mu.", false],
+    ["Gut, Tisch 2020. Klar, Tisch 2020.", false],
+    ["Gut, 123 456. Klar, 123 456.", false],
+    ["Gut, Tisch 20uhr. Klar, Tisch 20uhr.", true],
+    ["Gut, Tisch abc1. Klar, Tisch abc1.", true],
+  ];
+  for (const [text, doppelt] of tabelle) {
+    assert.deepEqual(findeB1Treffer([agentZeile(text)]), doppelt ? [{ zeile: 0, cues: ["gut", "klar"] }] : [], text);
+  }
+});
+
+test("el-b1: ein neuer Satz beginnt nach Punkt, Ausrufe- oder Fragezeichen mit Leerraum und nach einem Zeilenumbruch", () => {
+  const tabelle = [
+    ["Gut, Tisch Freitag! Klar, Tisch Freitag?", true],
+    ["Gut, Tisch Freitag?   Klar, Tisch Freitag.", true],
+    ["Gut, Tisch Freitag\nKlar, Tisch Freitag", true],
+    ["Gut, Tisch Freitag, Klar, Tisch Freitag.", false],
+    ["Gut, Tisch Freitag; Klar, Tisch Freitag.", false],
+  ];
+  for (const [text, doppelt] of tabelle) {
+    assert.deepEqual(findeB1Treffer([agentZeile(text)]), doppelt ? [{ zeile: 0, cues: ["gut", "klar"] }] : [], text);
+  }
+});
+
+test("el-b1: nach einem unverdaechtigen Satzpaar wird weitergesucht, und jeder Treffer nennt seine Zeile im Gespraech", () => {
+  assert.deepEqual(findeB1Treffer([agentZeile("Gut, Montag. Klar, Tisch Freitag. Gut, Tisch Freitag.")]), [{ zeile: 0, cues: ["klar", "gut"] }]);
+  const paar = "Gut, Tisch Freitag. Klar, Tisch Freitag.";
+  assert.deepEqual(findeB1Treffer([null, agentZeile(paar), { role: "user", message: paar }, agentZeile(paar)]), [
+    { zeile: 1, cues: ["gut", "klar"] },
+    { zeile: 3, cues: ["gut", "klar"] },
+  ]);
+});

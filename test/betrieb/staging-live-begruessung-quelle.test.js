@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { after, before, test } from "node:test";
 
 import { initBindungsKoerper } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
@@ -18,6 +18,7 @@ import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 const MANDANT = "owner";
 const AUFTRAGGEBER = /Jonas/;
 const HTTP_OK = 200;
+const ZEITGRENZE_MS = 120_000;
 const INIT_PFAD = "/webhooks/elevenlabs/init";
 const INIT_TOKEN_KOPF = "x-hermes-init-token";
 
@@ -37,8 +38,9 @@ const LIVE = Object.freeze({
   ELEVENLABS_ENVIRONMENT: "production",
 });
 
-async function mitSeite(seite, lauf) {
-  const srv = await starteHermesAufPglite({
+const starteSeite = async (seite) => ({
+  seite,
+  srv: await starteHermesAufPglite({
     env: {
       ELEVENLABS_INBOUND_ENABLED: "true",
       ELEVENLABS_OUTBOUND_ENABLED: "true",
@@ -47,61 +49,67 @@ async function mitSeite(seite, lauf) {
       ...seite,
     },
     seed: seedWithTelnyxNumber(),
+  }),
+});
+
+let starts = [];
+let staging;
+let live;
+before(
+  async () => {
+    starts = [starteSeite(STAGING), starteSeite(LIVE)];
+    [staging, live] = await Promise.all(starts);
+  },
+  { timeout: ZEITGRENZE_MS },
+);
+after(async () => {
+  const gestartet = (await Promise.allSettled(starts)).filter(({ status }) => status === "fulfilled");
+  await Promise.all(gestartet.map(({ value }) => value.srv.stop()));
+});
+
+async function eingehenderStart({ seite, srv }) {
+  const angenommen = await postTelnyxIncoming(srv, { callSid: "CAbegruessung" });
+  assert.equal(angenommen.status, HTTP_OK);
+  await angenommen.text();
+  const { streamToken } = (await srv.leseSpeicher()).calls.find((anruf) => anruf.direction === "inbound");
+  const koerper = {
+    ...initBindungsKoerper({ bindung: streamToken, agentId: seite.ELEVENLABS_AGENT_ID, conversationId: "conv_begruessung" }),
+    called_number: TELNYX_TEST_TENANT_NUMBER,
+  };
+  const init = await abrufMitFrist(`${srv.localUrl}${INIT_PFAD}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", [INIT_TOKEN_KOPF]: EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INIT_WEBHOOK_TOKEN },
+    body: JSON.stringify(koerper),
   });
-  try {
-    return await lauf(srv);
-  } finally {
-    await srv.stop();
-  }
+  const text = await init.text();
+  assert.equal(init.status, HTTP_OK, text);
+  const { language, first_message } = JSON.parse(text).conversation_config_override.agent;
+  return { language, first_message };
 }
 
-const eingehenderStart = (seite) =>
-  mitSeite(seite, async (srv) => {
-    const angenommen = await postTelnyxIncoming(srv, { callSid: "CAbegruessung" });
-    assert.equal(angenommen.status, HTTP_OK);
-    await angenommen.text();
-    const { streamToken } = (await srv.leseSpeicher()).calls.at(-1);
-    const koerper = {
-      ...initBindungsKoerper({ bindung: streamToken, agentId: seite.ELEVENLABS_AGENT_ID, conversationId: "conv_begruessung" }),
-      called_number: TELNYX_TEST_TENANT_NUMBER,
-    };
-    const init = await abrufMitFrist(`${srv.localUrl}${INIT_PFAD}`, {
-      method: "POST",
-      headers: { "content-type": "application/json", [INIT_TOKEN_KOPF]: EL_INBOUND_ACCESS_BOOT_ENV.ELEVENLABS_INIT_WEBHOOK_TOKEN },
-      body: JSON.stringify(koerper),
-    });
-    const text = await init.text();
-    assert.equal(init.status, HTTP_OK, text);
-    const { language, first_message } = JSON.parse(text).conversation_config_override.agent;
-    return { language, first_message };
+async function ausgehenderStart({ seite, srv }, sprache) {
+  const gestartet = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ to: "+4915112340095", objective: "Termin vereinbaren", opening_sentence: satzAusAuftrag("Termin vereinbaren", sprache), language: sprache }),
   });
-
-const ausgehenderStart = (seite, sprache) =>
-  mitSeite(seite, async (srv) => {
-    const gestartet = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ to: "+4915112340095", objective: "Termin vereinbaren", opening_sentence: satzAusAuftrag("Termin vereinbaren", sprache), language: sprache }),
-    });
-    const { callId } = await gestartet.json();
-    const inhalt = await initInhaltAufPglite(srv, { callId, agentId: seite.ELEVENLABS_AGENT_ID });
-    const { language, first_message } = inhalt.conversation_config_override.agent;
-    return { language, first_message, eroeffnung: inhalt.dynamic_variables.eroeffnung_gesagt };
-  });
+  const { callId } = await gestartet.json();
+  const inhalt = await initInhaltAufPglite(srv, { callId, agentId: seite.ELEVENLABS_AGENT_ID });
+  const { language, first_message } = inhalt.conversation_config_override.agent;
+  return { language, first_message, eroeffnung: inhalt.dynamic_variables.eroeffnung_gesagt };
+}
 
 test("Eingehender Anrufstart: Staging- und Live-Konfiguration begruessen mit demselben first_message", async () => {
-  const staging = await eingehenderStart(STAGING);
-  const live = await eingehenderStart(LIVE);
-  assert.equal(staging.language, "en", "eingehender Anruf startet auf Englisch");
-  assert.match(staging.first_message, AUFTRAGGEBER);
-  assert.deepEqual(live, staging);
+  const [aufStaging, aufLive] = await Promise.all([staging, live].map(eingehenderStart));
+  assert.equal(aufStaging.language, "en", "eingehender Anruf startet auf Englisch");
+  assert.match(aufStaging.first_message, AUFTRAGGEBER);
+  assert.deepEqual(aufLive, aufStaging);
 });
 
 test("Ausgehender Anrufstart auf Franzoesisch: Staging- und Live-Konfiguration liefern denselben first_message und dieselbe Eroeffnung", async () => {
-  const staging = await ausgehenderStart(STAGING, "fr");
-  const live = await ausgehenderStart(LIVE, "fr");
-  assert.equal(staging.language, "fr");
-  assert.match(staging.eroeffnung, AUFTRAGGEBER);
-  assert.equal(staging.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
-  assert.deepEqual(live, staging);
+  const [aufStaging, aufLive] = await Promise.all([staging, live].map((start) => ausgehenderStart(start, "fr")));
+  assert.equal(aufStaging.language, "fr");
+  assert.match(aufStaging.eroeffnung, AUFTRAGGEBER);
+  assert.equal(aufStaging.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
+  assert.deepEqual(aufLive, aufStaging);
 });

@@ -1,5 +1,4 @@
-import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
-import { KUNDENZUSTAND } from "../begriffe/abrechnung.ts";
+import { BOOTSTRAP_TENANT_ID, KUNDENZUSTAND } from "../begriffe/eingang.ts";
 
 interface Zeile {
   id: string;

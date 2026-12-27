@@ -1,6 +1,7 @@
 import * as ops from "./state-ops.js";
 import { inMandantTransaktion as mandantTransaktion } from "./nutzung-pg.js";
-import { fehlerText } from "../utils/fehler-text.ts";
+import { fehlerText } from "../utils/eingang.ts";
+import { AUSWERTUNG } from "../begriffe/eingang.ts";
 
 interface Zeile {
   id: string;
@@ -17,6 +18,7 @@ interface Client {
 
 interface Anruf {
   id: string;
+  auswertung?: string | null;
 }
 
 interface Abhaengigkeiten {
@@ -46,11 +48,14 @@ type InTransaktion = <T>(client: Client, tenantId: string, arbeit: () => Promise
 
 const inMandantTransaktion: InTransaktion = mandantTransaktion;
 const OFFEN_BEDINGUNG = `tenant_id = $1 AND inbox_entry_at IS NOT NULL AND ($2 OR inbox_seen_at IS NULL)`;
-const LESEN_SQL = `WITH wahl AS (SELECT * FROM call WHERE ${OFFEN_BEDINGUNG} ORDER BY started_at COLLATE "C", seq LIMIT $3)
+const OFFENE_ZULETZT = `(NOT $2 AND auswertung IS NOT DISTINCT FROM '${AUSWERTUNG.OFFEN}')`;
+const LESEN_SQL = `WITH wahl AS (SELECT * FROM call WHERE ${OFFEN_BEDINGUNG} ORDER BY ${OFFENE_ZULETZT}, started_at COLLATE "C", seq LIMIT $3)
   SELECT wahl.*, (SELECT count(*)::int FROM call WHERE ${OFFEN_BEDINGUNG}) AS offen_anzahl
-  FROM (SELECT 1) AS anker LEFT JOIN wahl ON true ORDER BY wahl.started_at COLLATE "C", wahl.seq`;
+  FROM (SELECT 1) AS anker LEFT JOIN wahl ON true ORDER BY ${OFFENE_ZULETZT}, wahl.started_at COLLATE "C", wahl.seq`;
 const MARKIEREN_SQL = `UPDATE call SET inbox_seen_at = $1 WHERE tenant_id = $2 AND id = ANY($3) AND inbox_seen_at IS NULL RETURNING id`;
 const FEHLER = "[pg] posteingang lesen fehlgeschlagen:";
+
+const inAuswertung = (anruf: Anruf): boolean => anruf.auswertung === AUSWERTUNG.OFFEN;
 
 const eintragAnsicht = (anruf: Anruf, offeneTexte: unknown): unknown => ops.inboxEntryView(anruf, offeneTexte);
 
@@ -74,9 +79,10 @@ export function macheAnrufePosteingangSql({ runner, schreiber, zeilenZuAnrufen }
     async abrufen(tenantId, { limit, includeSeen, offeneTexte, uhr }) {
       const gelesen = await lesen(tenantId, { includeSeen, limit });
       const anrufe = zeilenZuAnrufen(gelesen.rows, [], []);
-      const markiert = new Set(includeSeen ? [] : await markieren(tenantId, anrufe.map((call) => call.id), uhr().toISOString()));
+      const zuMarkieren = includeSeen ? [] : anrufe.filter((call) => !inAuswertung(call)).map((call) => call.id);
+      const markiert = new Set(zuMarkieren.length > 0 ? await markieren(tenantId, zuMarkieren, uhr().toISOString()) : []);
       const entries = anrufe
-        .filter((call) => includeSeen || markiert.has(call.id))
+        .filter((call) => includeSeen || inAuswertung(call) || markiert.has(call.id))
         .map((call) => eintragAnsicht(call, offeneTexte(call.id)));
       return { entries, remaining: gelesen.anzahl - anrufe.length, marked: markiert.size };
     },

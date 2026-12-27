@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { beendeAnruf, ergebnisSchreiben, erzeugeTexte } from "../../src/anrufe/eingang.ts";
+import { beendeAnruf, erzeugeTexte } from "../../src/anrufe/eingang.ts";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import {
   FROM_SOURCE,
@@ -99,7 +99,7 @@ async function pollFixtureConversation(t, fixture) {
     store,
     config: withConfigNamespaces({ elevenLabsOutbound: ACCOUNT }),
     beendeAnruf,
-    ergebnisSchreiben,
+    ergebnisSchreiben: async () => {},
     terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     billThunk: () => () => {
       billed = true;
@@ -229,7 +229,7 @@ const vollsaetzeVon = (transcript) =>
     .flatMap((eintrag) => eintrag.message.split(/\n+|(?<=[.!?])\s+/))
     .filter((satz) => satz.length > MINIMALE_VOLLSATZ_LAENGE);
 
-test("[abgenommen AS7] Vorfalls-Fixture 2026-09-02: [el-b1] feuert genau 1x, [fröhlich] wird gezaehlt ohne [el-tags]-Fehlerzeile, Transkript unveraendert gespeichert, Meldung ohne Vollsaetze, Fixture anonymisiert", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Vorfalls-Fixture 2026-09-02: [el-b1] feuert genau 1x, [fröhlich] wird gezaehlt ohne [el-tags]-Fehlerzeile, Transkript unveraendert gespeichert, Meldung ohne Vollsaetze, Fixture anonymisiert", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitAufgezeichnetemFehlerlog(async (zeilen) => {
     const { call, captured } = await mitAgentDatei("produktion.json", () => pollFixtureConversation(t, CONVERSATION_VORFALL_2026_09_02));
 
@@ -272,7 +272,7 @@ test("[abgenommen AS7] Vorfalls-Fixture 2026-09-02: [el-b1] feuert genau 1x, [fr
   });
 });
 
-test("[abgenommen AS8] Gegenprobe an sauberen Echtfall-Fixtures (Anruf-7/8-Charakter): beide Detektoren still, Zaehlfeld 0", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Gegenprobe an sauberen Echtfall-Fixtures (Anruf-7/8-Charakter): beide Detektoren still, Zaehlfeld 0", { timeout: ZEITGRENZE_MS }, async (t) => {
   const saubereFixtures = [
     CONVERSATION_DONE_WITH_ANALYSIS,
     CONVERSATION_DONE_MIT_KOSTEN,
@@ -367,7 +367,7 @@ async function pollMitAgent(t, { agentAntwort, richtung = "outbound", sprache = 
       telnyxElevenLabs: { voiceId: "standard" },
     }),
     beendeAnruf,
-    ergebnisSchreiben,
+    ergebnisSchreiben: async () => {},
     terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     billThunk: () => () => {
       billed = true;
@@ -473,7 +473,7 @@ test("Stimmen am Anrufdatensatz: das Auflegen beim Abbruch wartet nicht auf die 
       telnyxElevenLabs: { voiceId: "standard" },
     }),
     beendeAnruf,
-    ergebnisSchreiben,
+    ergebnisSchreiben: async () => {},
     terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     billThunk: () => () => {},
     finishCall: () => {},

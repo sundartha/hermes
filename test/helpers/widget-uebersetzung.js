@@ -115,13 +115,33 @@ export function uebersetzungDerSeite(html, optionen) {
   return seite;
 }
 
-export function seiteKenntSchluessel(html, schluesselListe) {
-  const seite = uebersetzungDerSeite(html);
-  const probe = (schluessel) => `«${schluessel}»`;
-  seite.werkzeugergebnis({
+const probe = (schluessel) => `«${schluessel}»`;
+
+function probeBeschriftungen(schluesselListe) {
+  return {
     [SPRACHE_META_KEY]: PROBESPRACHE,
     [BESCHRIFTUNGEN_META_KEY]: Object.fromEntries(schluesselListe.map((schluessel) => [schluessel, probe(schluessel)])),
-  });
+  };
+}
+
+export function probeMeta() {
+  const { WIDGET_SCHLUESSEL, ERGEBNIS_SCHLUESSEL } = woerterbuch();
+  return probeBeschriftungen([...WIDGET_SCHLUESSEL, ...ERGEBNIS_SCHLUESSEL]);
+}
+
+export const UNUEBERSETZTE_TEXTE = `(doc) => {
+  const gang = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+  const texte = [];
+  for (let knoten = gang.nextNode(); knoten; knoten = gang.nextNode()) {
+    const text = knoten.data.trim();
+    if (text && !text.includes("«") && knoten.parentElement.checkVisibility()) texte.push(text);
+  }
+  return texte;
+}`;
+
+export function seiteKenntSchluessel(html, schluesselListe) {
+  const seite = uebersetzungDerSeite(html);
+  seite.werkzeugergebnis(probeBeschriftungen(schluesselListe));
   const unbekannt = schluesselListe.filter((schluessel) => seite.fenster.HermesI18n.uebersetze(schluessel) !== probe(schluessel));
   assert.deepEqual(unbekannt, [], "das Uebersetzungsskript der Seite kennt jeden Schluessel aus src/ui/widgets/gemeinsam/woerterbuch.ts");
 }

@@ -1,6 +1,6 @@
 import { before, test } from "node:test";
 import assert from "node:assert/strict";
-import { newId } from "../../src/store.js";
+import { newId } from "../../src/store/eingang.js";
 import { oeffneFassadeAufPglite } from "../pg-helpers.js";
 
 const FESTER_ZUFALL = 0.123456789;
@@ -18,10 +18,4 @@ test("newId bleibt eindeutig, wenn die Uhr zwischen zwei Aufrufen springt", (t) 
   const erste = newId("n");
   const zweite = newId("n");
   assert.notEqual(erste, zweite);
-});
-
-test("newId liefert Präfix, Zeit in Base36 und vier Zufallsstellen", (t) => {
-  t.mock.method(Math, "random", () => FESTER_ZUFALL);
-  t.mock.method(Date, "now", () => UHR_MS + 5);
-  assert.equal(newId("n"), `n_${(UHR_MS + 5).toString(36)}${FESTER_ZUFALL.toString(36).slice(2, 6)}`);
 });

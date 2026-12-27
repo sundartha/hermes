@@ -113,6 +113,13 @@ test("Lastlauf kurz: zwei Kundenwege von Bestandskunden ergeben einen eingehende
   assert.equal(lauf.ergebnis.ablaufFehler, 0);
 });
 
+test("Lastlauf: endet der eingehende Anruf eines Bestandskunden nicht, zählt sein früherer, schon beendeter eingehender Anruf nicht an seiner Stelle", async (t) => {
+  const frueher = { iteration: null, kunde: "k6-bestand-0@last.invalid", id: "call_frueher", nummer: "+4915100000001", richtung: "eingehend", ausgeloest: 0, beginn: 0, ende: 1, dauerMs: 1, regulaeresEnde: 1, rueckfrage: null, gestoerteAbfragen: 0, fall: {} };
+  const beendete = async (faelle) => (await laufe(t, { art: "kurz", kunden: 1, bestandskunden: { bereiche: TAUSEND, start: 0 }, fruehereAnrufe: [frueher], faelle })).ergebnis.verloreneAnrufe;
+  assert.equal(await beendete({}), 0, "ein beendeter Anruf ist nicht verloren");
+  assert.equal(await beendete({ 0: { haengt: true } }), 1, "der hängende Anruf ist verloren");
+});
+
 test("Lastlauf: gibt es mehr Kundenwege als Bestandskunden, kommt jeder einmal dran, bevor einer zum zweiten Mal kommt", async (t) => {
   const lauf = await laufe(t, { kunden: 40, bestandskunden: { bereiche: [{ ab: 0, kunden: 7 }], start: 3 } });
   const nummern = bestandsnummern(lauf);

@@ -1,3 +1,4 @@
+import { PREISUEBERSICHT_URL } from "../begriffe/eingang.ts";
 import { MCP_DENIAL_TEXTS } from "./mcp-denial-texts.ts";
 
 function countedText(lang: string, singular: (count: number) => string, plural: (count: number) => string) {
@@ -9,6 +10,10 @@ function joinWithAnd(items: string[], and: string) {
   return front.length === 0 ? items.join("") : `${front.join(", ")} ${and} ${items.slice(-1).join()}`;
 }
 
+const ohneTarif = (folge: string, grund: string) =>
+  `${folge}: this Hermes account has no active plan, and ${grund}. ` +
+  `The plans are described at ${PREISUEBERSICHT_URL}`;
+
 export const MCP_ERROR_CODE = Object.freeze({
   UPSTREAM_INVALID: "upstream_invalid",
   UPSTREAM_INCOMPLETE: "upstream_incomplete",
@@ -16,6 +21,7 @@ export const MCP_ERROR_CODE = Object.freeze({
   CALL_START_UNCONFIRMED: "call_start_unconfirmed",
   HOP_TIMEOUT: "hop_timeout",
   NO_TENANT_LINKED: "no_tenant_linked",
+  NO_PLAN: "no_plan",
   DENIAL_UNKNOWN: "denial_unknown",
   NOT_FOUND: "not_found",
   NOT_PERMITTED: "not_permitted",
@@ -49,8 +55,12 @@ export const MCP_TEXTS = Object.freeze({
         "Timed out while waiting for a response - the action may have completed anyway. Please " +
         "check the current status instead of blindly retrying the action.",
       [MCP_ERROR_CODE.NO_TENANT_LINKED]:
-        "No Hermes account is linked to this sign-in. Please sign in again with the account you " +
-        "use for Hermes. Without a Hermes account this tool is not available.",
+        "You're connected, but this sign-in has no Hermes plan yet, so this tool is not available. " +
+        "Already a Hermes customer? Don't buy again, sign in with the account you use for Hermes. " +
+        `New here? The plans are described at ${PREISUEBERSICHT_URL} . If you decide on one, sign in on ` +
+        "the website with the same email address before you pay, then this connection works without " +
+        "reconnecting.",
+      [MCP_ERROR_CODE.NO_PLAN]: ohneTarif("No call was placed", "outbound calls need one"),
       [MCP_ERROR_CODE.DENIAL_UNKNOWN]:
         "The call was refused by a safety or account check. No call was placed. Details are " +
         "shown in the Hermes dashboard.",
@@ -77,9 +87,13 @@ export const MCP_TEXTS = Object.freeze({
         "try again.",
     }),
     denials: MCP_DENIAL_TEXTS.en,
+    noNumberWithoutPlan: ohneTarif("No phone number", "a phone number needs one"),
     emptyCalls: "No calls yet.",
     emptyInbox: "No new calls.",
-    inboxSummaryUnavailable: "Summary unavailable (technical error).",
+    resultPending: "Result is still being evaluated",
+    reached: "Reached",
+    nextSteps: "Next steps",
+    noNextSteps: "No next steps",
     callStillRunning: "Call is still running. Please poll get_call_status and try again later.",
     consultNotReleasedHint: (tore: string[]) =>
       `Note: the consult question to the principal is NOT released for this call (closed: ${tore.map((tor: string) => `[${tor}]`).join(", ")}). Hermes cannot ask the principal if a problem comes up during the call.`,

@@ -22,7 +22,7 @@ const TOKEN_FIXTURE = "t2-18-vertrag-probe";
 export const OAUTH_SUBJECT = "sub-mcp-draht-pfade";
 export const NO_TENANT_SUBJECT = "sub-mcp-draht-pfade-ohne-mandant";
 
-async function httpToolsList(url, token) {
+export async function httpToolsList(url, token) {
   return (await readToolResult(await mcpPost(url, token, TOOLS_LIST_BODY))).tools;
 }
 

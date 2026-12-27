@@ -1,5 +1,5 @@
 import { HERMES_RENDER_SERVICE_ID } from "../src/elevenlabs/init-webhook-ziel.ts";
-import { leseRenderDienst, leseRenderEnvVar, schreibeRenderEnvVar } from "../src/render-api.ts";
+import { leseRenderDienst, leseRenderEnvVar, schreibeRenderEnvVar } from "../src/utils/render-api.ts";
 
 export const RENDER_SCHLUESSEL = Object.freeze({
   SIP_USER: "ELEVENLABS_INBOUND_SIP_USER",

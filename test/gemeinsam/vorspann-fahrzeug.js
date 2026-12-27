@@ -80,10 +80,11 @@ const angenommeneAnrufzeile = (srv, callId, testSignal) => {
   return warteAuf(() => `Annahme des Anrufs ${callId}`, bisAngenommen, testSignal);
 };
 
-export async function meldeEreignis(srv, callId, { typ, bein, status }) {
+export async function meldeEreignis(srv, callId, { typ, bein, status, angaben = {} }) {
   const { abrufMitFrist } = await import("./antwortfrist.mjs");
-  const ereignis = { data: { id: `evt-fahrzeug-${(ereignisZaehler += 1)}`, event_type: typ, payload: { call_control_id: bein, ...(status && { status }) } } };
-  const antwort = await abrufMitFrist(`${srv.localUrl}/voice/vorspann?callId=${callId}`, {
+  const { meldePfad } = await import("../anrufe/el-bein-attrappe.js");
+  const ereignis = { data: { id: `evt-fahrzeug-${(ereignisZaehler += 1)}`, event_type: typ, payload: { call_control_id: bein, ...(status && { status }), ...angaben } } };
+  const antwort = await abrufMitFrist(`${srv.localUrl}${meldePfad(callId, bein)}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(ereignis),
@@ -112,10 +113,16 @@ const verbindungsSchritt = (srv, callId, { spalte, signal: testSignal }) => {
   return warteAuf(() => `${spalte} des Anrufs ${callId}`, bisGesetzt, testSignal);
 };
 
+export const elGewaehlt = (srv, callId, signal) => verbindungsSchritt(srv, callId, { spalte: "el_call_control_id", signal });
+
+export async function abhebenBisElGewaehlt(srv, callId, signal) {
+  await angerufenerHebtAb(srv, callId, signal);
+  await elGewaehlt(srv, callId, signal);
+}
+
 export async function gespraechVerbinden(srv, callId, signal) {
   const { calleeVon, elVon } = await import("../anrufe/el-bein-attrappe.js");
-  await angerufenerHebtAb(srv, callId, signal);
-  await verbindungsSchritt(srv, callId, { spalte: "el_call_control_id", signal });
+  await abhebenBisElGewaehlt(srv, callId, signal);
   await meldeEreignis(srv, callId, { typ: "call.playback.ended", bein: calleeVon(callId), status: "completed" });
   await meldeEreignis(srv, callId, { typ: "call.answered", bein: elVon(callId) });
   await verbindungsSchritt(srv, callId, { spalte: "bridged_at", signal });
@@ -148,19 +155,21 @@ const ERSTE_MANDANTENNUMMER = 12_025_553_000;
 
 export function vorspannMandanten({ kennung, anzahl, angaben = {} }) {
   const ids = Array.from({ length: anzahl }, (_, index) => `t_${kennung}_${index}`);
+  const nummerVon = (index) => `+${ERSTE_MANDANTENNUMMER + index}`;
   let vergeben = 0;
   return {
     env: { ...vorspannMandantenUmgebung(ids), ELEVENLABS_PLAETZE: GENUG_ELEVENLABS_PLAETZE },
     saat: {
       tenants: ids.map((id) => ({ id, status: "active", kycLevel: "card", ...kontingentSaat(), ...angaben })),
-      numbers: ids.map((tenantId, index) => vorspannSeedNummer({ tenantId, nummer: `+${ERSTE_MANDANTENNUMMER + index}` })),
+      numbers: ids.map((tenantId, index) => vorspannSeedNummer({ tenantId, nummer: nummerVon(index) })),
       profiles: Object.fromEntries(ids.map((id) => [id, { maxCallsPerHour: null }])),
     },
     naechster: () => {
       assert.ok(vergeben < anzahl, `Nur ${anzahl} Mandanten angelegt: anzahl in vorspannMandanten erhoehen`);
       const id = ids[vergeben];
+      const e164 = nummerVon(vergeben);
       vergeben += 1;
-      return { id, kopf: { "X-Internal-Tenant": id } };
+      return { id, e164, kopf: { "X-Internal-Tenant": id } };
     },
   };
 }
@@ -187,12 +196,13 @@ export const vorspannKonfig = (tenantIds, ausgehend = {}) => ({
   telnyxCallControlAppId: "cc-app-fahrzeug",
 });
 
-export async function beinLegtAuf(srv, callId, { vomElBein = false } = {}) {
+export async function beinLegtAuf(srv, callId, { vomElBein = false, angaben } = {}) {
   const { calleeVon, elVon } = await import("../anrufe/el-bein-attrappe.js");
-  await meldeEreignis(srv, callId, { typ: "call.hangup", bein: (vomElBein ? elVon : calleeVon)(callId) });
+  await meldeEreignis(srv, callId, { typ: "call.hangup", bein: (vomElBein ? elVon : calleeVon)(callId), angaben });
 }
 
 const TTS_PFAD = "/v1/text-to-speech/";
+const WAHL_PFAD = "/v2/calls";
 const AUDIO_BYTES = 200_000;
 const ABGELEHNT_KOERPER = JSON.stringify({ errors: [{ code: "10000", title: "abgelehnt" }] });
 
@@ -225,15 +235,20 @@ async function starteVorspannAnbieter(behandeln, kennung, tenantIds) {
   return { env, close: attrappe.close };
 }
 
-export const starteAbbrechendeAttrappe = (kennung, tenantIds) =>
-  starteVorspannAnbieter((anfrage, antwort) => {
-    anfrage.resume();
+export async function starteAbbrechendeAttrappe(kennung, tenantIds) {
+  const waehlaufrufe = [];
+  const behandeln = (anfrage, antwort) => {
+    let roh = "";
+    anfrage.on("data", (teil) => (roh += teil));
     anfrage.on("end", () => {
+      if (anfrage.url === WAHL_PFAD) waehlaufrufe.push(JSON.parse(roh));
       if (!anfrage.url.startsWith(TTS_PFAD)) return antwort.destroy();
       antwort.writeHead(HTTP_OK, { "content-type": AUDIO_TYP });
       antwort.end(Buffer.alloc(AUDIO_BYTES, 1));
     });
-  }, kennung, tenantIds);
+  };
+  return { ...(await starteVorspannAnbieter(behandeln, kennung, tenantIds)), waehlaufrufe };
+}
 
 export async function starteErfolgreicheAttrappe(kennung, tenantIds) {
   const { makeTelnyxSigner, starteAttrappe, vorspannUmgebung } = await import("../anrufe/el-bein-attrappe.js");

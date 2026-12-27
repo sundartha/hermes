@@ -84,6 +84,7 @@ declare function cancelAnimationFrame(nummer: number): void;
 export interface FluegelOptionen {
   size?: number;
   status?: string;
+  still?: boolean;
   fpsCap?: number;
   grid?: { x: number; y: number };
   preset?: string;
@@ -94,6 +95,7 @@ export interface FluegelOptionen {
 
 export interface FluegelGriff {
   setStatus(status: string): void;
+  haltStill(still: boolean): void;
   destroy(): void;
 }
 
@@ -219,12 +221,14 @@ class Fluegel implements FluegelGriff {
   private readonly reduce: boolean;
   private readonly buehne: Buehne;
   private readonly zustand = restState();
-  private readonly uhrBeginn: number;
+  private uhrBeginn: number;
+  private stillSeit: number;
   private ablauf: Ablauf | null = null;
   private dctx: Kontext | null = null;
   private raf = 0;
   private running = false;
   private stopped = false;
+  private still: boolean;
   private last = 0;
   private acc = 0;
   private onScreen = true;
@@ -238,11 +242,13 @@ class Fluegel implements FluegelGriff {
     this.host = host;
     this.opts = opts;
     this.bewegung = opts.status ?? DEFAULT_STATUS;
+    this.still = opts.still ?? false;
     this.preset = opts.preset ?? DEFAULT_PRESET;
     this.frameBudgetSec = FRAME_BUDGET_TOLERANCE / (opts.fpsCap ?? FPS_CAP_DEFAULT);
     this.reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     this.buehne = baueBuehne(host, opts.size ?? DEFAULT_SIZE_PX);
     this.uhrBeginn = performance.now();
+    this.stillSeit = this.uhrBeginn;
   }
 
   starte(): void {
@@ -263,6 +269,15 @@ class Fluegel implements FluegelGriff {
     if (this.dctx && changed) this.wendeStatusAn();
   }
 
+  haltStill(still: boolean): void {
+    if (still === this.still) return;
+    const jetzt = performance.now();
+    if (still) this.stillSeit = jetzt;
+    else this.uhrBeginn += jetzt - this.stillSeit;
+    this.still = still;
+    this.syncRun();
+  }
+
   destroy(): void {
     this.trenne?.();
     this.stopLoop();
@@ -276,12 +291,14 @@ class Fluegel implements FluegelGriff {
     const grid = spalten && zeilen ? { spalten, zeilen } : defaultGrid(this.buehne.size);
     this.dctx = buildDeformContext(img, grid, this.host.ownerDocument);
     this.wendeStatusAn();
+    if (this.still) this.zeigeBild();
   }
 
   private zeigeBild(): void {
     const { dctx, buehne, zustand } = this;
     if (!dctx) return;
-    const sekunden = this.reduce ? null : (performance.now() - this.uhrBeginn) / MS_JE_SEKUNDE;
+    const jetzt = this.still ? this.stillSeit : performance.now();
+    const sekunden = this.reduce ? null : (jetzt - this.uhrBeginn) / MS_JE_SEKUNDE;
     berechneBildschirm(buehne, dctx, { zustand, sekunden });
     zeichne(buehne, dctx, this.opts.gold ? zustand : null);
   }
@@ -328,7 +345,7 @@ class Fluegel implements FluegelGriff {
 
   private syncRun(): void {
     if (!this.dctx || this.reduce || this.stopped) return;
-    if (this.onScreen && this.pageVisible) this.startLoop();
+    if (this.onScreen && this.pageVisible && !this.still) this.startLoop();
     else this.stopLoop();
   }
 
@@ -355,6 +372,9 @@ export function mount(host: Wirt, opts: FluegelOptionen = {}): FluegelGriff {
   return {
     setStatus: (status) => {
       fluegel.setStatus(status);
+    },
+    haltStill: (still) => {
+      fluegel.haltStill(still);
     },
     destroy: () => {
       fluegel.destroy();

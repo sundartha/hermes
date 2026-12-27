@@ -1,27 +1,26 @@
-import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../begriffe/nummern.ts";
-import { NUMBER_SWAP_JOB, PROVISION_NUMBER_JOB } from "../begriffe/nummern-vergabe.ts";
-import { normNum } from "../begriffe/rufnummern.ts";
-import { jetztDatum } from "../utils/zeitquelle.ts";
+import {
+  NUMBER_STATUS,
+  PROVISIONING_JOB_STATUS,
+  NUMBER_SWAP_JOB,
+  PROVISION_NUMBER_JOB,
+  normNum,
+  EINSTELLUNGEN_NACHLADEN_FRIST_MS,
+} from "../begriffe/eingang.ts";
+import { jetztDatum, POOL_GRENZEN } from "../utils/eingang.ts";
 import { newId } from "./zustand/grundlagen.js";
 import { startnummer, swapKey } from "./zustand/nummern.ts";
-import { EINSTELLUNGEN_NACHLADEN_FRIST_MS } from "../begriffe/speicher.ts";
 import { innerhalbFrist } from "./einstellungen-sql.js";
 import { EIGENE_KENNUNG } from "./eigene-kennung.ts";
-import { POOL_GRENZEN } from "../utils/pg-pool.ts";
 import { findActiveNumber } from "./views.ts";
 import { AUFTRAG_SPALTEN, KONTEXT_SQL, alsAuftrag, offeneLesen } from "./offene-auftraege-sql.js";
 import { innerhalbSchreibfrist } from "./schreibfrist.ts";
 import { onboardingSchreiben } from "./kunde-sql.ts";
-import { GLOBAL_CAP_REASON } from "../begriffe/nummern-vergabe.ts";
 import { registerTenant, tenantMayRequestNumber } from "./zustand/mandant.ts";
 
 const FEHLER = "[pg] Nummern schreiben fehlgeschlagen:";
 export const SPERRE_SQL = `SELECT status, suspended_at, abo_zustand FROM tenant WHERE id = $1 FOR UPDATE`;
 const LOGIN_SETZEN_SQL = `UPDATE tenant SET idp_subject = COALESCE(idp_subject, $2) WHERE id = $1`;
-const KAUFVERMERK_SQL = `UPDATE tenant SET number_provision_skip_reason = $2, number_provision_skip_at = $3 WHERE id = $1`;
 const LEBENDE_SQL = `SELECT count(*)::int AS anzahl FROM number WHERE tenant_id = $1 AND status <> ALL($2) AND id <> $3`;
-export const PLATTFORM_SPERRE_SQL = `SELECT pg_advisory_xact_lock(5787, 1)`;
-export const PLATTFORM_LEBENDE_SQL = `SELECT (nummern_lebend_gesamt() - (SELECT count(*) FROM number WHERE id = $1 AND status <> ALL($2)))::int AS anzahl`;
 const NUMMER_SQL = `INSERT INTO number (id, tenant_id, provider, status, country)
   VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING`;
 const STARTNUMMER_SQL = `INSERT INTO number (id, tenant_id, e164, provider, status, country)
@@ -47,7 +46,7 @@ const BEKANNTE_SQL = `SELECT id, status, provider_number_id, e164 FROM nummern_a
 const AKTIVE_VORHANDEN_SQL = `SELECT EXISTS (SELECT 1 FROM nummern_aller_mandanten() WHERE status = '${NUMBER_STATUS.ACTIVE}') AS vorhanden`;
 const ALLE_AKTIV_SQL = `SELECT * FROM nummern_aller_mandanten() WHERE ($1::text IS NULL OR status = $1::text) ORDER BY created_at, id`;
 const BINDUNGEN_SQL = `SELECT provider_number_id, e164 FROM platform_number_use WHERE released_at IS NULL`;
-export const NICHT_ZAEHLEND = [NUMBER_STATUS.RELEASED, NUMBER_STATUS.FAILED];
+const NICHT_ZAEHLEND = [NUMBER_STATUS.RELEASED, NUMBER_STATUS.FAILED];
 const AKTIVE_SPERREN_SQL = `SELECT id FROM number WHERE tenant_id = $1 AND e164 = $2 AND status = '${NUMBER_STATUS.ACTIVE}' FOR UPDATE`;
 export const SPUR_LESEN_SQL = `SELECT id, number_id FROM provisioning_job WHERE tenant_id = $1 AND kind = '${NUMBER_SWAP_JOB}' AND idempotency_key = $2`;
 export const SPUR_SQL = `INSERT INTO provisioning_job (id, tenant_id, number_id, kind, status, idempotency_key, attempts, created_at)
@@ -70,7 +69,7 @@ async function unterMandantenSperre(client, { tenantId, vorher }, arbeit) {
     const { rows } = await client.query(SPERRE_SQL, [tenantId]);
     if (rows.length === 0) throw new Error("Mandant nicht in der Datenbank");
     const ergebnis = await arbeit(rows[0]);
-    await client.query(ergebnis?.ok === false && !ergebnis.festhalten ? "ROLLBACK" : "COMMIT");
+    await client.query(ergebnis?.ok === false ? "ROLLBACK" : "COMMIT");
     return ergebnis;
   } catch (fehler) {
     await client.query("ROLLBACK").catch(() => {});
@@ -89,25 +88,18 @@ const nummerEinfuegen = (client, tenantId, number) =>
   ]);
 
 async function nummerAnlegen(client, { kennung, stammdatenSpalten }, eingabe) {
-  const { tenantId, number, hoechstens, plattformHoechstens, auftrag = null, ergaenzung = null } = eingabe;
-  await client.query(PLATTFORM_SPERRE_SQL);
-  const { rows: plattform } = await client.query(PLATTFORM_LEBENDE_SQL, [number.id, NICHT_ZAEHLEND]);
-  if (plattform[0].anzahl >= plattformHoechstens) {
-    await client.query(KAUFVERMERK_SQL, [tenantId, GLOBAL_CAP_REASON, jetztDatum().toISOString()]);
-    return { ok: false, grund: "plattform", festhalten: true };
-  }
+  const { tenantId, number, hoechstens, auftrag = null, ergaenzung = null } = eingabe;
   const { rows } = await client.query(LEBENDE_SQL, [tenantId, NICHT_ZAEHLEND, number.id]);
   if (rows[0].anzahl >= hoechstens) return { ok: false, grund: "mandant" };
   if (ergaenzung) await onboardingSchreiben(client, { spalteJeFeld: stammdatenSpalten, tenantId, werte: ergaenzung });
   await nummerEinfuegen(client, tenantId, number);
-  await client.query(KAUFVERMERK_SQL, [tenantId, null, null]);
   const job = auftrag && (await auftragSchreiben(client, kennung, { ...auftrag, tenantId, numberId: number.id }));
   return { ok: true, ...(job && { job }) };
 }
 
 function neuerMandant({ tenantId, idpSubject, ergaenzung }) {
-  const { firstName, lastName, privateNumber, ...standort } = ergaenzung;
-  const mandant = registerTenant({ tenants: [] }, tenantId, { firstName, lastName, privateNumber, idpSubject, country: standort.country });
+  const { firstName, lastName, ...standort } = ergaenzung;
+  const mandant = registerTenant({ tenants: [] }, tenantId, { firstName, lastName, idpSubject });
   return Object.assign(mandant, standort);
 }
 

@@ -1,4 +1,4 @@
-import { ANRUF_AKTIV } from "../../begriffe/anruf-zustand.ts";
+import { ANRUF_AKTIV } from "../../begriffe/eingang.ts";
 import { Router } from "express";
 import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
@@ -13,22 +13,23 @@ import {
 } from "../../elevenlabs/registry.ts";
 import { kundentext } from "../../i18n/eingang.ts";
 import { bookLookupSearchFee, sucheKostenErfassen } from "../../billing/eingang.ts";
-import { speicherBereiche } from "../../store.js";
+import { speicherBereiche } from "../../store/eingang.js";
 import {
   klingelRueckfrageWartbar,
   zustellbareKlingelAntwort,
-} from "../../store.js";
-import { safeEqual } from "../../util.ts";
+} from "../../store/eingang.js";
 import {
+  safeEqual,
+  imHintergrund,
   HTTP_BAD_REQUEST,
   HTTP_FORBIDDEN,
   HTTP_NOT_FOUND,
   HTTP_SERVER_ERROR,
   antworteFehler,
-} from "../../utils/http.ts";
-import { pruefeKoerper } from "../../utils/eingabe-pruefen.ts";
-import type { TranscriptLine } from "../../utils/text.ts";
-import { jetztMs } from "../../utils/zeitquelle.ts";
+  pruefeKoerper,
+  type TranscriptLine,
+  jetztMs,
+} from "../../utils/eingang.ts";
 
 export const ELEVENLABS_CONSULT_PATH = "/webhooks/elevenlabs/consult";
 export const ELEVENLABS_LOOKUP_PATH = "/webhooks/elevenlabs/lookup";
@@ -547,13 +548,13 @@ export function makeElevenLabsWebhookRoutes({
   }
 
   router.post(ELEVENLABS_CONSULT_PATH, (req: Request, res: Response, next: NextFunction): void => {
-    antworteSicher({ tag: CONSULT_LOG_TAG, handler: handleConsult, req, res }).catch(next);
+    imHintergrund(() => antworteSicher({ tag: CONSULT_LOG_TAG, handler: handleConsult, req, res }), next);
   });
 
 
   router.post(ELEVENLABS_LOOKUP_PATH, (req: Request, res: Response, next: NextFunction): void => {
     const handler = (rq: Request, rs: Response): Promise<unknown> => handleLookup(rq, rs, { store, config });
-    antworteSicher({ tag: LOOKUP_LOG_TAG, handler, req, res }).catch(next);
+    imHintergrund(() => antworteSicher({ tag: LOOKUP_LOG_TAG, handler, req, res }), next);
   });
 
   return router;

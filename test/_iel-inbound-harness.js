@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import http from "node:http";
-import { beendeAnruf, billThunk, ergebnisSchreiben, erzeugeTexte, makeCallFinish } from "../src/anrufe/eingang.ts";
+import { beendeAnruf, billThunk, erzeugeTexte, makeCallFinish } from "../src/anrufe/eingang.ts";
 import { voiceMinutesOf } from "../src/billing/eingang.ts";
 import { KOSTENPROFIL } from "../src/begriffe/kostenarten.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../src/elevenlabs/inbound-sip-uri.ts";
@@ -8,7 +8,7 @@ import { elevenlabsOutbound } from "../src/elevenlabs/registry.ts";
 import * as ops from "../src/store/state-ops.js";
 import { BOOTSTRAP_TENANT_ID } from "../src/begriffe/mandant.ts";
 import { neueAbrechnungsverfolgung } from "./helpers/abrechnungsverfolgung.js";
-import { MS_PER_SECOND } from "../src/utils/timer.ts";
+import { MS_PER_SECOND } from "../src/utils/eingang.ts";
 import { withConfigNamespaces } from "./config-namespaces-helper.js";
 import { CONVERSATION_DONE_WITH_ANALYSIS, CONVERSATION_IN_PROGRESS } from "./fixtures/elevenlabs-conversations.js";
 import { kundenkontextAusZustand } from "./gemeinsam/kundenkontext-aus-zustand.js";
@@ -47,11 +47,10 @@ export function seedWartenderElCall(state, { answeredVorS, jetztMs = Date.now() 
   return call;
 }
 
-export function seedInboundElCall(state, { answeredVorS, nachlaufVorS = null }) {
+export function seedInboundElCall(state, { answeredVorS }) {
   const jetztMs = Date.now();
   const call = seedWartenderElCall(state, { answeredVorS, jetztMs });
   ops.bindInboundElConversation(state, call.id, { conversationId: CONV_ID, nowIso: new Date().toISOString() });
-  if (nachlaufVorS !== null) ops.markInboundElNachlaufStarted(state, call.id, isoVor(nachlaufVorS, jetztMs));
   return call;
 }
 
@@ -124,13 +123,12 @@ export function baueStore(state, beobachtung) {
   return {
     ...storeOpsFacade(state),
     setCallEndedAt: (id, status, iso) => ops.setCallEndedAt(state, id, status, iso).call,
-    markInboundElNachlaufStarted: (id, iso) => ops.markInboundElNachlaufStarted(state, id, iso),
     markAnswered: (id) => ops.markAnswered(state, id),
     recordElDetectorCounts: (id) => beobachtung.detektorZaehlungen.push(id),
     purgeTranscript: (id) => {
-      const ergebnis = ops.purgeTranscript(state, id);
+      const call = state.calls.find((eintrag) => eintrag.id === id);
+      if (call) call.transcript = [];
       melde();
-      return ergebnis;
     },
     markBilled: (id) => {
       const ergebnis = ops.markBilled(state, id);
@@ -167,7 +165,7 @@ function mitFristenlauf(echt, store) {
 }
 
 export function baueHarness(state) {
-  const beobachtung = { gebucht: [], zusammenfassungen: [], detektorZaehlungen: [], traegerAuflegen: [], ereignisse: new EventEmitter() };
+  const beobachtung = { gebucht: [], detektorZaehlungen: [], traegerAuflegen: [], ereignisse: new EventEmitter() };
   const store = baueStore(state, beobachtung);
   const callFinish = makeCallFinish({
     store,
@@ -180,11 +178,7 @@ export function baueHarness(state) {
       reconcileVoiceBudget: () => {},
     },
     messaging: () => ({ sendSms: async () => {} }),
-    summarizeCall: async (call) => {
-      beobachtung.zusammenfassungen.push({ summary: call.summary, rollen: call.transcript.map((zeile) => zeile.role) });
-      beobachtung.ereignisse.emit(EREIGNIS_AENDERUNG);
-      return null;
-    },
+    summarizeCall: async () => null,
     planSummarySms: () => ({ send: false }),
     audit: () => {},
   });
@@ -193,7 +187,7 @@ export function baueHarness(state) {
     store,
     config: withConfigNamespaces({ elevenLabsOutbound: { ...ACCOUNT, resultPollMs: POLL_MS } }),
     beendeAnruf,
-    ergebnisSchreiben,
+    ergebnisSchreiben: async () => {},
     terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     billThunk,
     finishCall: callFinish.finishCall,
@@ -291,7 +285,7 @@ export function baueElMitStore(store) {
     store,
     config: withConfigNamespaces({ elevenLabsOutbound: { ...ACCOUNT, resultPollMs: POLL_MS } }),
     beendeAnruf,
-    ergebnisSchreiben,
+    ergebnisSchreiben: async () => {},
     terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     billThunk,
     finishCall: async () => {},

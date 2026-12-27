@@ -1,6 +1,6 @@
 import { AUTH_STATE, agentInfo } from "../../lib/api.js";
 import { t } from "../../lib/i18n.js";
-import { nobodyAnswers } from "./kopfband.js";
+import { nobodyAnswers } from "./karte.js";
 import { copyButton } from "./kopierknopf.js";
 import { section } from "./sitzung.js";
 

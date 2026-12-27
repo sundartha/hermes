@@ -1,14 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
-  CANCELLED,
   DESKTOP,
-  DONE,
   EMAIL,
   HTTP,
   NAME,
-  PAID_INVOICES,
-  PAYMENT_OPEN,
   PHONE,
   SHOWN,
   SKIP,
@@ -19,17 +15,12 @@ import {
   fill,
   json,
   paymentPage,
-  runningSubscription,
-  shownManagement,
   shownMessage,
   shownOrder,
   visibleControl,
 } from "./bezahlseite.js";
-import { tooSmall } from "./lesbarkeit.js";
-import { account } from "./neuer-kundenbereich-im-browser.js";
 import { isShown } from "./neue-seite-im-browser.js";
-import { assertReadable, inPage, inScope } from "./startseite-im-browser.js";
-import { failPaymentField } from "./stripe-attrappe.js";
+import { inPage, inScope } from "./startseite-im-browser.js";
 
 const SMALL_DESKTOP = Object.freeze({ width: 1001, height: 640 });
 const WIDEST_STACKED = Object.freeze({ width: 1000, height: 800 });
@@ -41,35 +32,16 @@ const LANGUAGES = Object.freeze({ de: "de-DE", en: "en-US" });
 const nameOfSize = ({ width, height }) => `${width} × ${height}`;
 
 const RECEIVER = Object.freeze({ drawing: ["hoerer"], sign: { de: /Hörer/i, en: /receiver/i }, spoken: { de: /Midas.*Hörer|Hörer.*Midas/i, en: /Midas.*receiver|receiver.*Midas/i } });
-const CARD = Object.freeze({ drawing: ["karte"], sign: { de: /Karte/i, en: /card/i }, spoken: { de: /Midas.*karte|karte.*Midas/i, en: /Midas.*card|card.*Midas/i } });
-const INVOICE = Object.freeze({ drawing: ["rolle"], sign: { de: /Rechnung/i, en: /invoice/i }, spoken: { de: /Midas.*Rechnung|Rechnung.*Midas/i, en: /Midas.*invoice|invoice.*Midas/i } });
 
 const TILES_REM = 2.25;
 const TILES_ON_PHONE_REM = 1.5;
 const ROUNDING_PX = 1;
-const LONGER_THAN_THE_WAY_BACK_MS = 2600;
-
-const CHANGE = Object.freeze({ de: /^Ändern$/i, en: /^Change$/i });
-const CHANGE_IN_BOX = Object.freeze({ de: /^Zahlungsmittel ändern$/i, en: /^Change payment method$/i });
-const ANY_PDF = /^PDF$/;
-const SAVE = /^Zahlungsmittel speichern$/i;
-const ABORT = /^Abbrechen$/i;
-const OPEN_CANCEL = /^Verträge hier kündigen$/i;
-const CANCEL_NOW = /^Jetzt kündigen$/i;
 
 const TRY_AGAIN = /^Erneut versuchen$/i;
-const MOST_TRIES = 100;
-const cancelAreaOpen = (tab) => tab.until("Der Kündigungsbereich ist offen", `Boolean(${visibleControl(CANCEL_NOW)})`);
 
 const visit = paymentPage("bezahlen-midas-");
-const managed = (subscription) => ({
-  subscription: runningSubscription({ invoices: PAID_INVOICES, ...subscription }),
-  state: (language) => json(HTTP.ok, JSON.parse(account({ language }).body)),
-  setup: json(HTTP.ok, { clientSecret: "seti_attrappe_secret_attrappe" }),
-});
 const VIEWS = [
   { what: "Beim Buchen", given: {}, reach: shownOrder },
-  { what: "In „Dein Abo“", given: managed(), reach: shownManagement },
 ];
 
 function exhibit() {
@@ -244,155 +216,11 @@ describe("/app/bezahlen: Midas steht da und stört nicht", { skip: SKIP }, () =>
   }
 });
 
-const focusOn = (pattern) => `${visibleControl(pattern)}.focus()`;
-const clickWithoutFocus = (pattern) => `(() => {
-  addEventListener("click", (event) => { if (event.target.closest("a")) event.preventDefault(); }, true);
-  ${visibleControl(pattern)}.click();
-})()`;
-
-describe("/app/bezahlen: In „Dein Abo“ liegt auf der Säule, worum es gerade geht", { skip: SKIP }, () => {
-  const OCCASIONS = [
-    { what: "„Ändern“ in der Liste", control: CHANGE, piece: CARD },
-    { what: "„Zahlungsmittel ändern“ im Kasten zur offenen Zahlung", given: managed(PAYMENT_OPEN), control: CHANGE_IN_BOX, piece: CARD },
-    { what: "PDF einer Rechnung", control: { de: ANY_PDF, en: ANY_PDF }, piece: INVOICE },
-  ];
-
-  for (const { what, given = managed(), control, piece } of OCCASIONS) {
-    for (const [lang, browserLanguage] of Object.entries(LANGUAGES)) {
-      test(`${what} (${lang}): Mit Tastatur und mit Klick passen Stück, Schild und Beschreibung, alles bleibt lesbar`, async () => {
-        for (const size of SIDE_BY_SIDE) {
-          for (const [way, use] of Object.entries({ Tastatur: focusOn, Klick: clickWithoutFocus })) {
-            await visit({ ...given, size, browserLanguage }, async ({ tab }) => {
-              const where = `${way}, ${size.width} px`;
-              await shownManagement(tab);
-              await tab.evaluate(use(control[lang]));
-              await assertExhibited(tab, piece, { lang, where });
-              assert.deepEqual(await tab.evaluate(inExhibit("textsUnderDrawing()")), [], `${where}: Midas liegt auf diesen Texten`);
-              const seen = await tab.evaluate(inExhibit("whatIsShown()"));
-              assertReadable(seen, where);
-              assert.deepEqual(tooSmall(seen.texts), [], `${where}: Diese Texte sind zu klein`);
-            });
-          }
-        }
-      });
-    }
-
-    test(`${what}: Bis 1000 px Breite bleibt der Hörer mit seinem Schild`, async () => {
-      for (const size of [WIDEST_STACKED, COMMON_PHONE]) {
-        for (const use of [focusOn, clickWithoutFocus]) {
-          await visit({ ...given, size }, async ({ tab }) => {
-            await shownManagement(tab);
-            await tab.evaluate(use(control.de));
-            await assertExhibited(tab, RECEIVER, { where: `${size.width} px` });
-          });
-        }
-      }
-    });
-  }
-
-  test("Solange das Feld für das neue Zahlungsmittel offen ist, bleibt die Karte liegen, nach dem Abbrechen und Verlassen liegt wieder der Hörer da", async () => {
-    await visit(managed(), async ({ tab }) => {
-      await shownManagement(tab);
-      await tab.evaluate(focusOn(CHANGE.de));
-      await tab.press("Enter");
-      await tab.until("Das Zahlungsfeld und der Knopf zum Speichern stehen da", `${SHOWN}.paymentFields === 1 && ${visibleControl(SAVE)}?.disabled === false`);
-      await tab.press("Tab");
-      await new Promise((resolve) => setTimeout(resolve, LONGER_THAN_THE_WAY_BACK_MS));
-      await assertExhibited(tab, CARD, { where: "Das Feld ist offen" });
-      await tab.evaluate(`${visibleControl(ABORT)}.click()`);
-      await tab.evaluate("document.activeElement.blur()");
-      await tab.until("Der Hörer liegt wieder auf der Säule", inExhibit(`onColumn().join() === "hoerer"`));
-      await assertExhibited(tab, RECEIVER, { where: "Nach dem Verlassen" });
-    });
-  });
-
-  test("Schließt eine Störung das Feld für das neue Zahlungsmittel, nachdem man es längst verlassen hat, liegt wieder der Hörer da", async () => {
-    await visit(managed(), async ({ tab }) => {
-      await shownManagement(tab);
-      await tab.evaluate(`${visibleControl(CHANGE.de)}.click()`);
-      await tab.until("Das Zahlungsfeld steht da", `${SHOWN}.paymentFields === 1`);
-      await tab.clickOn("Überschrift der Bestellkarte", `document.querySelector("main h1")`);
-      await new Promise((resolve) => setTimeout(resolve, LONGER_THAN_THE_WAY_BACK_MS));
-      assert.deepEqual(await tab.evaluate(inExhibit("onColumn()")), CARD.drawing, "Bei offenem Feld liegt die Karte nicht da, der Test misst nichts");
-      await failPaymentField(tab);
-      await tab.until("Das Zahlungsfeld ist zu", `${SHOWN}.paymentFields === 0`);
-      await tab.until("Der Hörer liegt wieder auf der Säule", inExhibit(`onColumn().join() === "hoerer"`));
-    });
-  });
-
-  test("Bei abgeschalteten Bewegungen wechseln Stück und Schild ohne Animation", async () => {
-    await visit({ ...managed(), reducedMotion: true }, async ({ tab }) => {
-      await shownManagement(tab);
-      await tab.evaluate(focusOn(ANY_PDF));
-      await assertExhibited(tab, INVOICE, { where: "PDF" });
-      await tab.evaluate(focusOn(CHANGE.de));
-      await assertExhibited(tab, CARD, { where: "Ändern" });
-      assert.deepEqual(await tab.motions(), [], "Trotz abgeschalteter Bewegungen läuft eine Animation");
-    });
-  });
-});
-
-describe("/app/bezahlen: Beim Kündigen und bei Störungen gibt es keinen Witz", { skip: SKIP }, () => {
-  for (const size of [DESKTOP, COMMON_PHONE]) {
-    test(`${size.width} px breit: Mit „Verträge hier kündigen“ verschwindet das Schild und kommt auch nicht wieder, wenn man einen anderen Knopf benutzt`, async () => {
-      await visit({ ...managed(), size }, async ({ tab }) => {
-        await shownManagement(tab);
-        await signThere(tab);
-        await tab.evaluate(`${visibleControl(OPEN_CANCEL)}.click()`);
-        await cancelAreaOpen(tab);
-        await assertNoSign(tab, "Der Kündigungsbereich ist offen");
-        await tab.evaluate(focusOn(ANY_PDF));
-        await assertNoSign(tab, "Kündigungsbereich offen, Fokus auf einer Rechnung");
-        await tab.evaluate(`${visibleControl(CHANGE.de)}.click()`);
-        await assertNoSign(tab, "Kündigungsbereich offen, Zahlungsmittel ändern angeklickt");
-        await tab.evaluate("document.activeElement.blur()");
-        await new Promise((resolve) => setTimeout(resolve, LONGER_THAN_THE_WAY_BACK_MS));
-        await assertNoSign(tab, "Kündigungsbereich offen, kein Knopf mehr benutzt");
-      });
-    });
-  }
-
-  test("Nach gespeicherter Kündigung steht neben der Bestätigung kein Schild", async () => {
-    let subscription = managed().subscription;
-    const cancel = () => {
-      subscription = managed(CANCELLED).subscription;
-      return DONE;
-    };
-    await visit({ ...managed(), subscription: () => subscription, cancel }, async ({ tab, cancelRequests }) => {
-      await shownManagement(tab);
-      await signThere(tab);
-      await tab.evaluate(`${visibleControl(OPEN_CANCEL)}.click()`);
-      await cancelAreaOpen(tab);
-      await tab.evaluate(`${visibleControl(CANCEL_NOW)}.click()`);
-      await tab.until("Die Bestätigung steht da, der Kündigungsbereich ist zu", `${SHOWN}.messages.length > 0 && !${visibleControl(CANCEL_NOW)}`);
-      assert.equal(cancelRequests.length, 1);
-      await assertNoSign(tab, "Die Kündigung ist gespeichert");
-    });
-  });
-
-  test("Wer über #kuendigen kommt, sieht das Schild nie, auch nicht beim Laden", async () => {
-    await visit({ search: "#kuendigen", subscription: null }, async ({ tab }) => {
-      await shownMessage(tab);
-      const held = tab.hold(/\/billing\/subscription$/);
-      await tab.reload();
-      await tab.until("Die Seite lädt den Stand des Abos", `${SHOWN}.messages.length > 0`);
-      assert.equal(held.count(), 1, "Die Seite wartet nicht auf den Server, der Test misst nichts");
-      await assertNoSign(tab, "Beim Laden");
-      held.release();
-    });
-    await visit({ ...managed(), search: "#kuendigen" }, async ({ tab }) => {
-      await cancelAreaOpen(tab);
-      await assertNoSign(tab, "Kündigungsbereich");
-    });
-  });
-
+describe("/app/bezahlen: Bei Störungen gibt es keinen Witz", { skip: SKIP }, () => {
   for (const { what, given } of [
-    { what: "Kündigen ohne Anmeldung", given: { search: "#kuendigen" } },
-    { what: "Kündigen ohne laufendes Abo", given: { search: "#kuendigen", subscription: WITHOUT_SUBSCRIPTION } },
     { what: "Buchen ist nicht möglich", given: { checkout: json(HTTP.forbidden, {}) } },
     { what: "Das Abo ist unklar", given: { subscription: json(HTTP.conflict, { error: "subscription_unclear" }) } },
     { what: "Bezahlt, aber das Konto gibt es schon", given: { search: "?sub=account_exists" } },
-    { what: "Die Zahlung wird geprüft", given: { search: "?card=error" } },
   ]) {
     test(`${what}: Es ist kein Schild zu sehen`, async () => {
       for (const size of [DESKTOP, COMMON_PHONE]) {
@@ -405,7 +233,7 @@ describe("/app/bezahlen: Beim Kündigen und bei Störungen gibt es keinen Witz",
   }
 
   for (const { what, broken, repaired, reach } of [
-    { what: "Der Stand des Abos lässt sich nicht laden", broken: { subscription: json(HTTP.serverError, {}) }, repaired: managed(), reach: shownManagement },
+    { what: "Der Stand des Abos lässt sich nicht laden", broken: { subscription: json(HTTP.serverError, {}) }, repaired: { subscription: WITHOUT_SUBSCRIPTION }, reach: shownOrder },
     { what: "Das Zahlungsfeld lädt nicht", broken: { checkout: json(HTTP.unavailable, {}) }, repaired: { checkout: checkoutReady() }, reach: shownOrder },
   ]) {
     test(`${what}: Das Schild fehlt, bis „Erneut versuchen“ geklappt hat`, async () => {
@@ -421,7 +249,7 @@ describe("/app/bezahlen: Beim Kündigen und bei Störungen gibt es keinen Witz",
   }
 });
 
-describe("/app/bezahlen: Fällt Midas aus, gehen Bezahlen und Kündigen trotzdem", { skip: SKIP }, () => {
+describe("/app/bezahlen: Fällt Midas aus, geht das Bezahlen trotzdem", { skip: SKIP }, () => {
   const REMOVE_MIDAS = `window.__midasEntfernt = 0;
   new MutationObserver(() => {
     for (const picture of document.querySelectorAll('main [role="img"]')) {
@@ -439,20 +267,6 @@ describe("/app/bezahlen: Fällt Midas aus, gehen Bezahlen und Kündigen trotzdem
       await fill(tab, { name: NAME, email: EMAIL, consent: true });
       await buy(tab);
       assert.equal((await confirmedPurchases(tab)).length, 1);
-    });
-  });
-
-  test("Sein Skript findet das Bild nicht: Das Zahlungsfeld öffnet sich, und die Kündigung kommt beim Server an", async () => {
-    await visit({ ...managed(), ...withoutMidas }, async ({ tab, cancelRequests }) => {
-      await shownManagement(tab);
-      await assertRemoved(tab);
-      await tab.evaluate(`${visibleControl(CHANGE.de)}.click()`);
-      await tab.until("Das Zahlungsfeld steht da", `${SHOWN}.paymentFields === 1`);
-      await tab.evaluate(`${visibleControl(OPEN_CANCEL)}.click()`);
-      await cancelAreaOpen(tab);
-      await tab.evaluate(`${visibleControl(CANCEL_NOW)}.click()`);
-      for (let tries = 0; cancelRequests.length === 0 && tries < MOST_TRIES; tries += 1) await tab.settle();
-      assert.equal(cancelRequests.length, 1, "Die Kündigung kommt nicht beim Server an");
     });
   });
 });

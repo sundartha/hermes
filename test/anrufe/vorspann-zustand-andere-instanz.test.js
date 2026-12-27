@@ -281,7 +281,7 @@ const FAELLE = {
     await melde(paar.b, callId, { art: "call.answered" });
     await sobald(() => paar.anbieter.wiedergabenVon(callId).length >= 1);
     await melde(paar.b, callId, { art: "call.playback.ended", status: "ok" });
-    await sobald(() => paar.anbieter.aufgelegtVon(callId).length >= 1);
+    await sobald(() => paar.anbieter.aufgelegtVon(callId).includes(calleeVon(callId)));
     await sobald(() => zeilenMit("[el-vorspann] auflegen fehlgeschlagen", callId) >= 1);
     const zeile = await eineZeile(ZEILE_SQL, callId);
     assert.ok("ABGEBROCHEN" in zeile.stand);

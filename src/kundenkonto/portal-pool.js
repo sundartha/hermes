@@ -1,6 +1,6 @@
 import pg from "pg";
 import { config } from "../config.ts";
-import { poolFehlerZeile, portalPoolOptionen, ueberwacheClients } from "../utils/pg-pool.ts";
+import { poolFehlerZeile, portalPoolOptionen, ueberwacheClients } from "../utils/eingang.ts";
 
 const IS_SUPERUSER_ON = "on";
 

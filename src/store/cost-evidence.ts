@@ -4,10 +4,14 @@ import {
   REIFE_TERMINAL,
   isProviderMicroCents,
   isBelegRef,
-} from "../begriffe/abrechnung.ts";
-import { KOSTENARTEN } from "../begriffe/kostenarten.ts";
+  KOSTENARTEN,
+} from "../begriffe/eingang.ts";
 
-export { isBelegRef, summierbareBelegzeilen, costEvidenceSumMicroCents } from "../begriffe/abrechnung.ts";
+export {
+  isBelegRef,
+  summierbareBelegzeilen,
+  costEvidenceSumMicroCents,
+} from "../begriffe/eingang.ts";
 
 interface Wertfelder {
   betragMikroCents?: number | null;

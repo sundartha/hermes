@@ -1,13 +1,14 @@
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
+import { zustandInPgBoss } from "../gemeinsam/auftrag-ausgang.js";
 import { neueUhr, pgBossUmgebung, wackeligeWarteschlange } from "../gemeinsam/pgboss-umgebung.js";
 import { fakeBilling, fakeProvisioner } from "../helpers.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { config } from "../../src/config.ts";
 import { createQueue, makeProvisioningOrchestrator, handleProvisionJob } from "../../src/nummern/eingang.ts";
 import { makeConfigOverrides } from "../helpers.js";
-import { findNumber } from "../../src/store.js";
+import { findNumber } from "../../src/store/eingang.js";
 import { auftraegeIn, nummernIn, speicherMitNummern, warteBis } from "../pg-helpers.js";
 
 const { withConfigOverrides } = makeConfigOverrides(config);
@@ -124,7 +125,7 @@ test("K1b-T1: scheitert der erste Versuch vor dem Kauf, holt der Takt die Wieder
   await betrieb.clock.tick(MINUTE_MS);
   await taktenUndAbwarten(betrieb.beobachter);
   assert.equal(handler.aufrufe, 2);
-  assert.equal(await betrieb.queue.jobStatus(id), "done");
+  assert.equal(await zustandInPgBoss(betrieb.db, id), "done");
 });
 
 test("K1b-T1b: ein gescheiterter Kauf bleibt in der Job-Spur failed, die übersprungene Wiederholung überschreibt ihn nicht", async (t) => {
@@ -163,7 +164,7 @@ test("K1b-T2: ein nach Absturz liegengebliebener Auftrag wird nach Ablauf beim n
   await betrieb.clock.tick(ABLAUF_MS);
   await taktenUndAbwarten(betrieb.beobachter);
   assert.equal(handler.aufrufe, 1);
-  assert.equal(await betrieb.queue.jobStatus(id), "done");
+  assert.equal(await zustandInPgBoss(betrieb.db, id), "done");
 });
 
 test("K1b-T3: mit memory gibt es keinen Takt, der Auftrag wartet weiter", async (t) => {
@@ -172,11 +173,11 @@ test("K1b-T3: mit memory gibt es keinen Takt, der Auftrag wartet weiter", async 
   const queue = withConfigOverrides({ queueBackend: "memory" }, () => createQueue());
   takteSimulieren(t);
   const betrieb = baueOrchestrator({ queue, store, handle: handler.handle, anbieter: {} });
-  const id = await queue.enqueue(auftrag(numberId));
+  await queue.enqueue(auftrag(numberId));
   await betrieb.orchestrator.startQueue();
   await taktenUndAbwarten(betrieb.beobachter, MINUTE_MS);
   assert.equal(handler.aufrufe, 0);
-  assert.equal(queue.jobStatus(id), "queued");
+  assert.equal(await queue.drain(() => undefined, KIND), 1, "der Auftrag wartet noch");
 });
 
 test("K1b-T4: im Dry-Run (PROVISIONING_ENABLED=false) gibt es keinen Takt, der Auftrag wartet weiter", async (t) => {
@@ -191,7 +192,7 @@ test("K1b-T4: im Dry-Run (PROVISIONING_ENABLED=false) gibt es keinen Takt, der A
   const id = await betrieb.queue.enqueue(auftrag(numberId));
   await taktenUndAbwarten(betrieb.beobachter, MINUTE_MS);
   assert.equal(handler.aufrufe, 0);
-  assert.equal(await betrieb.queue.jobStatus(id), "queued");
+  assert.equal(await zustandInPgBoss(betrieb.db, id), "queued");
 });
 
 test("K1b-T5: während ein Abruf läuft, beginnt kein Takt einen zweiten, danach beginnt der nächste wieder einen", async (t) => {
@@ -233,7 +234,7 @@ test("K1b-T5: während ein Abruf läuft, beginnt kein Takt einen zweiten, danach
 test("K1b-T6: ein Datenbankfehler im Takt wird mit [provision-takt] geloggt, der nächste Takt arbeitet den Auftrag ab", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { store, numberId } = await speicherMitNummer();
   const handler = zaehlenderHandler();
-  const { queue, zustand } = await wackeligeWarteschlange(t);
+  const { db, queue, zustand } = await wackeligeWarteschlange(t);
   zustand.ausfall = false;
   takteSimulieren(t);
   const betrieb = baueOrchestrator({ queue, store, handle: handler.handle, anbieter: {} });
@@ -261,6 +262,6 @@ test("K1b-T6: ein Datenbankfehler im Takt wird mit [provision-takt] geloggt, der
   zustand.ausfall = false;
   await taktenUndAbwarten(betrieb.beobachter);
   assert.equal(handler.aufrufe, 1);
-  assert.equal(await queue.jobStatus(id), "done");
+  assert.equal(await zustandInPgBoss(db, id), "done");
   assert.deepEqual(unbehandelt, []);
 });

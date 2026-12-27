@@ -66,3 +66,18 @@ test("Trunk-Schreiben scheitert mit Anbieterstatus: die Warnung nennt genau dies
   await schreiber.ensureInboundTrunk(NUMMER);
   assert.ok(zeilen.includes("[el-trunk] schreiben_fehlgeschlagen nummer_id=n_1 status=502"));
 });
+
+for (const { fall, fetchErsatz, status } of [
+  { fall: "der Anbieter antwortet 500", fetchErsatz: async () => new Response("{}", { status: 500 }), status: "500" },
+  { fall: "der Anbieter antwortet 429", fetchErsatz: async () => new Response("{}", { status: 429 }), status: "429" },
+  { fall: "geworfen wird null", fetchErsatz: () => Promise.reject(null), status: "unbekannt" },
+  { fall: "geworfen wird undefined", fetchErsatz: () => Promise.reject(undefined), status: "unbekannt" },
+  { fall: "geworfen wird ein Text", fetchErsatz: () => Promise.reject("kaputt"), status: "unbekannt" },
+]) {
+  test(`Trunk-Schreiben scheitert, ${fall}: genau eine Warnung nennt status=${status}, der Beleg ist unbekannt`, async (t) => {
+    const zeilen = mitFetch(t, fetchErsatz);
+    const schreiber = elevenlabsNummern().inboundTrunkSchreiberWennErlaubt(KONFIG);
+    assert.equal(await schreiber.ensureInboundTrunk(NUMMER), "unbekannt");
+    assert.deepEqual(zeilen, [`[el-trunk] schreiben_fehlgeschlagen nummer_id=n_1 status=${status}`]);
+  });
+}

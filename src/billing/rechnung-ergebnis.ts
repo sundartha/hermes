@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { fehler, ok, type Ergebnis } from "../utils/ergebnis.ts";
+import { fehler, ok, type Ergebnis } from "../utils/eingang.ts";
 
 export const ZAHLUNG_GESCHEITERT = "payment_failed";
 

@@ -1,7 +1,5 @@
-import {
-  REQUEST_NUMBER_REASON,
-} from "../begriffe/nummern-vergabe.ts";
-import type { Ergebnis } from "../utils/ergebnis.ts";
+import { REQUEST_NUMBER_REASON } from "../begriffe/eingang.ts";
+import type { Ergebnis } from "../utils/eingang.ts";
 
 interface Grund {
   reason?: string;
@@ -15,7 +13,6 @@ export const PROVISION_REASON = Object.freeze({
   DRY_RUN: "dry_run",
   ALREADY_PROVISIONED: "already_provisioned",
   TENANT_CAP: REQUEST_NUMBER_REASON.TENANT_CAP,
-  GLOBAL_CAP: REQUEST_NUMBER_REASON.GLOBAL_CAP,
   PERSIST_ERROR: "persist_error",
 });
 

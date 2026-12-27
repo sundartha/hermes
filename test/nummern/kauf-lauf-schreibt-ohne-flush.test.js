@@ -14,7 +14,7 @@ const { OHNE_EL_ZUGANG, withConfigNamespaces } = await import("../config-namespa
 const { fakeBilling, fakeProvisioner } = await import("../helpers.js");
 const { BESTELLSTATUS } = await import("../helpers/telnyx-bestellungen.js");
 const { legeNummernAn } = await import("../pg-helpers.js");
-const speicher = await import("../../src/store.js");
+const speicher = await import("../../src/store/eingang.js");
 const { makeProvisioningOrchestrator } = await import("../../src/nummern/eingang.ts");
 const { handleProvisionJob } = await import("../../src/nummern/eingang.ts");
 const { PROVISION_NUMBER_JOB } = await import("../../src/begriffe/nummern-vergabe.ts");
@@ -85,7 +85,6 @@ function orchestrator({ fassade = speicher, bezahlt = false, provisioner, billin
     numberSetupFeeCents: SETUP_GEBUEHR_CENT,
     paymentCurrency: "eur",
     provisioningEnabled: true,
-    maxNumbers: 50,
     maxNumbersPerTenant: 1,
     provisioningRedriveMaxAgeMs: 3_600_000,
     geoEnabled: false,

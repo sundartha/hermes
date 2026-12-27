@@ -27,6 +27,7 @@ const KUNDE_MAIL = "kunde@zeitplan-app-nummern.invalid";
 const STRIPE_KUNDE = "cus_zeitplan_app_nummern";
 const ABO = "sub_zeitplan_app_nummern";
 const NUMMER_ID = "num_zeitplan_app";
+const FEHLGESCHLAGENE_NUMMER_ID = "num_zeitplan_app_fehlgeschlagen";
 const ANBIETER_NUMMER_ID = "pnum_zeitplan_app";
 const REGISTRIERUNG_ID = "phnum_zeitplan_app";
 const REGISTRIERUNG_LOESCHEN = `DELETE /v1/convai/phone-numbers/${REGISTRIERUNG_ID}`;
@@ -170,6 +171,10 @@ async function kundeMitBeendetemVertrag({ store, db }) {
     `INSERT INTO number (id, tenant_id, e164, provider, status, provider_number_id, provider_agent_phone_number_id) VALUES ($1, $2, $3, 'telnyx', 'active', $4, $5)`,
     [NUMMER_ID, KUNDE, NUMMER, ANBIETER_NUMMER_ID, REGISTRIERUNG_ID],
   );
+  await db.query(`INSERT INTO number (id, tenant_id, e164, provider, status) VALUES ($1, $2, NULL, 'telnyx', 'failed')`, [
+    FEHLGESCHLAGENE_NUMMER_ID,
+    KUNDE,
+  ]);
   await store.init();
   await store.setTenantSubscription(KUNDE, { dauerhaft: true, zustand: "beendet" });
   await store.setContractEndCleanupPending(KUNDE, { numberReleasePending: true });
@@ -241,8 +246,8 @@ async function sitzungsCookie(runner) {
 
 const freigabeOffen = async (store) => (await store.tenantsPendingContractEndCleanup()).some((eintrag) => eintrag.id === KUNDE);
 
-async function nummerStatus(db) {
-  const { rows } = await db.query(`SELECT status FROM number WHERE id = $1`, [NUMMER_ID]);
+async function nummerStatus(db, id = NUMMER_ID) {
+  const { rows } = await db.query(`SELECT status FROM number WHERE id = $1`, [id]);
   return rows[0]?.status;
 }
 
@@ -261,15 +266,18 @@ async function pruefeFreigabeOhneElevenlabs({ anbieter, db }) {
   assert.deepEqual(anbieter.elevenlabs, [], "ist die Bereitstellung aus, geht kein Aufruf an ElevenLabs");
 }
 
-test("Zeitplan-App-Nummern-1: vom echten Start aus gibt der Lauf contract-end die Nummer bei Telnyx frei und löscht ihre Registrierung bei ElevenLabs, danach ist keine Freigabe offen", async (t) => {
+test("Zeitplan-App-Nummern-1: vom echten Start aus gibt der Lauf contract-end die Nummer bei Telnyx frei, löscht ihre Registrierung bei ElevenLabs und schließt auch eine fehlgeschlagene Nummer ab, danach ist keine Freigabe offen", async (t) => {
   const hermes = await hermesStarten(t);
   await kundeMitBeendetemVertrag(hermes);
+
+  assert.equal(await nummerStatus(hermes.db, FEHLGESCHLAGENE_NUMMER_ID), "failed", "Ausgangslage: die Nummer ist fehlgeschlagen");
 
   const { lauf } = hermes.laeufe.get(VERTRAGSENDE_LAUF);
   await lauf.lauf();
 
   assert.deepEqual(hermes.telnyx.freigaben, [ANBIETER_NUMMER_ID], "Telnyx bekommt die Freigabe der Nummer");
   await pruefeRegistrierungGeloescht(hermes);
+  assert.equal(await nummerStatus(hermes.db, FEHLGESCHLAGENE_NUMMER_ID), "released", "auch die fehlgeschlagene Nummer ist freigegeben");
   assert.equal(await freigabeOffen(hermes.store), false, "nach gelungener Freigabe ist numberReleasePending: false");
 });
 

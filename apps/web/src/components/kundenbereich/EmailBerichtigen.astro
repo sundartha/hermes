@@ -1,0 +1,23 @@
+---
+// Das Fenster, in dem ein Käufer eine vertippte E-Mail berichtigt. Die Zeile in der Karte (EmailZeile.astro) öffnet es.
+import "../../styles/kundenbereich/felder.css";
+import { t } from "../../lib/i18n.js";
+import Fenster from "./Fenster.astro";
+---
+
+<Fenster id="kb-email-fenster" titel="konto.emailFenster">
+  <div class="kb-feld">
+    <div class="kb-feld-text">
+      <label for="kb-email-feld" data-i18n="nummer.feld">{t("nummer.feld", "en")}</label>
+    </div>
+    <form class="kb-form" id="kb-email-form" novalidate>
+      <input id="kb-email-feld" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" enterkeyhint="done" aria-describedby="kb-email-fehler" />
+      <button class="kb-knopf kb-knopf-dunkel" id="kb-email-speichern" type="submit" data-i18n="nummer.speichern">{t("nummer.speichern", "en")}</button>
+    </form>
+    <p class="kb-notiz ist-fehler" id="kb-email-fehler" role="alert"></p>
+  </div>
+</Fenster>
+
+<script>
+  import "../../scripts/kundenbereich/email-berichtigen.js";
+</script>

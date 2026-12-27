@@ -23,8 +23,9 @@ const KOSTENLAUF_AB_MS = 2 * MINUTE_MS;
 const REGULAER_BEENDET = Object.freeze({ status: "completed", grund: null });
 
 const NAECHSTE_ABFRAGE_SQL = `SELECT (extract(epoch FROM faellig_um) * 1000)::float8 AS ms FROM anruf_frist WHERE call_id = $1 AND art = 'abfrage'`;
+const ZEILEN_LOESCHEN_SQL = "DELETE FROM transcript_segment WHERE call_id = $1";
 const KOSTEN_SQL = "SELECT count(*)::int AS anzahl FROM anruf_kosten WHERE call_id = $1";
-const SCHEITERN_SQL = "UPDATE call SET status = 'failed', ended_at = $2 WHERE id = $1";
+const SCHEITERN_UND_SCHLIESSEN_SQL = "UPDATE call SET status = 'failed', ended_at = $2::text, transcript_closed_at = $2::text::timestamptz WHERE id = $1";
 
 export async function starteWelt({ allowSummaries = true, uhrVorMs = 0, env = {}, weitereMandanten = [] } = {}) {
   const anbieter = await starteTelnyxUndGespraeche();
@@ -77,6 +78,12 @@ export async function verbunden({ srv, jetztMs }, callId) {
   return callId;
 }
 
+export async function verbundenOhneZeilen(welt, callId) {
+  await verbunden(welt, callId);
+  await welt.srv.sql(ZEILEN_LOESCHEN_SQL, [callId]);
+  return callId;
+}
+
 export async function legeAuf({ srv, signer, jetztMs }, callId) {
   assert.deepEqual(await beideLeitungenAufgelegt([srv, srv], { callId, signer, jetztMs }), [HTTP_OK, HTTP_OK]);
 }
@@ -107,7 +114,7 @@ export async function endeVon({ srv }, callId) {
 
 export async function posteingang({ srv }, callId) {
   const { entries } = await werkzeug(srv, "check_inbox", { include_seen: true });
-  return entries.filter((eintrag) => eintrag.call_id === callId).map(({ summary }) => summary);
+  return entries.filter((eintrag) => eintrag.call_id === callId).map(({ result_summary }) => result_summary);
 }
 
 export async function gefragtOhneErgebnis(t, welt, callId) {
@@ -130,11 +137,11 @@ export const ergebnisDa = (t, welt, callId) =>
 export async function erwarteNochOffen(welt, callId, { ende = REGULAER_BEENDET, meldungen = 0 } = {}) {
   const { status, failure_reason: grund } = await werkzeug(welt.srv, "get_call_status", { call_id: callId });
   assert.deepEqual({ status, grund }, ende);
-  const { result_pending, result_summary, result_state, result_reason } = await ergebnisVon(welt, callId);
+  const { result_pending, result_summary, reached } = await ergebnisVon(welt, callId);
   assert.deepEqual(
-    { result_pending, result_summary, result_state, result_reason },
-    { result_pending: true, result_summary: null, result_state: "unconfirmed", result_reason: null },
-    "solange das Gespräch nicht fertig ist, sagt Hermes, dass das Ergebnis noch kommt, und urteilt nicht aus der Begrüßung",
+    { result_pending, result_summary, reached },
+    { result_pending: true, result_summary: null, reached: null },
+    "solange das Gespräch nicht fertig ist, sagt Hermes, dass das Ergebnis noch kommt, und schließt nicht aus der Begrüßung, wer erreicht wurde",
   );
   const { meldungen: bisher } = await folgenVon(welt.srv.sql, callId);
   assert.equal(bisher.length, meldungen, JSON.stringify(bisher));
@@ -161,9 +168,9 @@ export async function erwarteErgebnisAusGanzemGespraech(t, welt, { callId, model
 export async function erwarteKeineAuswertungMoeglich(t, welt, { callId, modellaufrufe = 0, ende = REGULAER_BEENDET, meldungen: erwarteteMeldungen = 0 }) {
   const ergebnis = await ergebnisDa(t, welt, callId);
   assert.deepEqual(
-    { summary: ergebnis.result_summary, state: ergebnis.result_state, grund: ergebnis.result_reason },
-    { summary: null, state: "unconfirmed", grund: null },
-    "ohne Auswertung gibt es kein Urteil, auch nicht „nur Telefonmenü“ aus der Begrüßung",
+    { summary: ergebnis.result_summary, reached: ergebnis.reached },
+    { summary: null, reached: null },
+    "ohne Auswertung bleibt offen, wer erreicht wurde, auch wenn nur die Begrüßung vorliegt",
   );
   const { status, failure_reason: grund } = await werkzeug(welt.srv, "get_call_status", { call_id: callId });
   assert.deepEqual({ status, grund }, ende, "das Ausbleiben der Auswertung ändert nichts daran, wie der Anruf endete");
@@ -189,8 +196,8 @@ export async function minutenlauf(t, welt) {
   const zeuge = welt.neuerZeuge();
   const vor = (ms) => new Date(jetztMs - ms).toISOString();
   await srv.sql(ANRUF_ANLEGEN_SQL, [zeuge, BETREIBER, vor(KOSTENLAUF_AB_MS + MINUTE_MS)]);
-  await srv.sql(ZEILE_ANLEGEN_SQL, [zeuge, BETREIBER, "agent", "Guten Tag.", vor(KOSTENLAUF_AB_MS + MINUTE_MS)]);
-  await srv.sql(SCHEITERN_SQL, [zeuge, vor(KOSTENLAUF_AB_MS)]);
+  await srv.sql(SCHEITERN_UND_SCHLIESSEN_SQL, [zeuge, vor(KOSTENLAUF_AB_MS)]);
+  await srv.sql(ZEILE_ANLEGEN_SQL, [zeuge, BETREIBER, "agent", "Guten Tag.", vor(KOSTENLAUF_AB_MS)]);
   starteMinutenlauf(srv);
   await srv.warteBis(t, async () => (await kostenzeilen(srv, zeuge)) === 1 && transkriptGeschlossen(srv.sql, zeuge));
 }

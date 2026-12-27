@@ -76,8 +76,8 @@ for (const [mutanten, teile] of TABELLE) {
   });
 }
 
-const VOLLER_MUTANT = "({ id: String(index), mutatorName: 'm', replacement: 'r', location: { start: { line: 3 } } })";
-const STRYKER_ATTRAPPE_VOLL = STRYKER_ATTRAPPE.replace("({ id: String(index) })", VOLLER_MUTANT);
+const VOLLER_MUTANT = "({ id: String(index), mutatorName: 'm', replacement: 'r', location: { start: { line: 3, column: 3 }, end: { line: 3, column: 9 } } })";
+const STRYKER_ATTRAPPE_VOLL = STRYKER_ATTRAPPE.replace("({ id: String(index) })", VOLLER_MUTANT).replace("{ mutants }", "{ source: readFileSync('src/quelle.mjs', 'utf8'), mutants }");
 
 function meldungenJeTeil(anzahl, teile) {
   const arbeit = mkdtempSync(join(tmpdir(), "mutation-verteilung-"));

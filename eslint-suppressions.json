@@ -136,7 +136,7 @@
   },
   "scripts/check-setup.js": {
     "id-length": {
-      "count": 16
+      "count": 12
     },
     "max-depth": {
       "count": 2
@@ -186,11 +186,6 @@
       "count": 1
     }
   },
-  "src/boot-guard.ts": {
-    "id-length": {
-      "count": 1
-    }
-  },
   "src/db/migrate.js": {
     "id-length": {
       "count": 1
@@ -201,14 +196,8 @@
       "count": 1
     }
   },
-  "src/middleware.ts": {
+  "src/konfiguration/boot-guard.ts": {
     "id-length": {
-      "count": 2
-    },
-    "max-params": {
-      "count": 1
-    },
-    "no-magic-numbers": {
       "count": 1
     }
   },
@@ -244,7 +233,7 @@
       "count": 2
     },
     "no-restricted-syntax": {
-      "count": 6
+      "count": 1
     }
   },
   "src/telephony/adapters/telnyx/errors.ts": {
@@ -266,23 +255,15 @@
       "count": 1
     }
   },
-  "src/telephony/adapters/telnyx/voice.js": {
-    "complexity": {
-      "count": 1
-    },
+  "src/utils/middleware.ts": {
     "id-length": {
       "count": 2
     },
-    "no-magic-numbers": {
+    "max-params": {
       "count": 1
     },
-    "no-restricted-syntax": {
+    "no-magic-numbers": {
       "count": 1
-    }
-  },
-  "src/util.ts": {
-    "id-length": {
-      "count": 4
     }
   },
   "src/utils/text.ts": {
@@ -293,6 +274,11 @@
   "src/utils/timer.ts": {
     "no-magic-numbers": {
       "count": 1
+    }
+  },
+  "src/utils/util.ts": {
+    "id-length": {
+      "count": 4
     }
   },
   "src/wiring/web-login.js": {
@@ -361,23 +347,8 @@
       "count": 1
     }
   },
-  "test/anrufe/al-p11-result-card.test.js": {
-    "max-params": {
-      "count": 1
-    }
-  },
   "test/anrufe/cq-p8-briefing-breaker.test.js": {
     "no-param-reassign": {
-      "count": 1
-    }
-  },
-  "test/anrufe/llm-sdk-learning.test.js": {
-    "no-param-reassign": {
-      "count": 2
-    }
-  },
-  "test/anrufe/telnyx-call-control.test.js": {
-    "no-restricted-syntax": {
       "count": 1
     }
   },
@@ -391,14 +362,6 @@
       "count": 2
     }
   },
-  "test/gemeinsam/b5-deepseek-adapter.test.js": {
-    "max-params": {
-      "count": 1
-    },
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "test/gemeinsam/b5-llm-registry.test.js": {
     "no-restricted-syntax": {
       "count": 3
@@ -409,23 +372,8 @@
       "count": 3
     }
   },
-  "test/gemeinsam/config-shape.test.js": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "test/gemeinsam/cq-p8-briefing-http.test.js": {
     "no-param-reassign": {
-      "count": 1
-    }
-  },
-  "test/gemeinsam/dial-target-normalization.test.js": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "test/gemeinsam/l0-metrics.test.js": {
-    "no-restricted-syntax": {
       "count": 1
     }
   },
@@ -501,23 +449,8 @@
       "count": 19
     }
   },
-  "test/rueckfrage/gq-p13-consult-answer-without-facts.test.js": {
-    "no-restricted-syntax": {
-      "count": 2
-    }
-  },
   "test/rueckfrage/gq-p2-consult-deadline.test.js": {
     "no-param-reassign": {
-      "count": 1
-    }
-  },
-  "test/rueckfrage/gq-p8-consult-arrival-marker.test.js": {
-    "no-restricted-syntax": {
-      "count": 2
-    }
-  },
-  "test/start/gap-38-plan-free-predeploy.test.js": {
-    "no-sparse-arrays": {
       "count": 1
     }
   }

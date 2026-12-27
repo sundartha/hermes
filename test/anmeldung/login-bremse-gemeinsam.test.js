@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
 import { createHash, createHmac } from "node:crypto";
-import { test } from "node:test";
+import { after, before, test } from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
+import { adresseOderUeberspringen, mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
-import { beenden, zweiProzesseAnAdresse } from "../gemeinsam/zwei-prozesse-an-adresse.js";
+import {
+  beenden,
+  prozessAnAdresse,
+  zweiProzesseAnAdresse,
+} from "../gemeinsam/zwei-prozesse-an-adresse.js";
 
 const ZEITGRENZE_MS = 180_000;
 const GRENZE = 10;
@@ -19,13 +23,11 @@ const LOGIN_PFAD = "/auth/login";
 const CALLBACK_PFAD = "/auth/callback";
 const KOPF_ABSENDER = "x-forwarded-for";
 const GESPERRT_KOERPER = { error: "too_many_requests" };
-const ABSENDER = "198.51.100.1";
-const ANDERER_ABSENDER = "198.51.100.2";
 const GEHEIMNIS = "login-bremse-sitzungsgeheimnis-mind-32-zeichen";
 const ANDERES_GEHEIMNIS = "login-bremse-anderes-geheimnis-mind-32-zeichen";
 const ABGELAUFENE_ZEILEN = 5;
 const ABGELAUFEN_VOR_MS = 2 * FENSTER_MS;
-const KEINE_FRISCHE_ADRESSE = "203.0.113.";
+const ADRESSBEREICH = "203.0.113.";
 
 const UMGEBUNG = {
   SESSION_SECRET: GEHEIMNIS,
@@ -34,11 +36,11 @@ const UMGEBUNG = {
   LOGIN_RATE_LIMIT_PER_MIN: String(GRENZE),
 };
 
-let frischeAdresse = 0;
+let letzteAdresse = 0;
 
-function naechsteFrischeAdresse() {
-  frischeAdresse += 1;
-  return `${KEINE_FRISCHE_ADRESSE}${frischeAdresse}`;
+function neueAdresse() {
+  letzteAdresse += 1;
+  return `${ADRESSBEREICH}${letzteAdresse}`;
 }
 
 async function abruf(prozess, absender, pfad = LOGIN_PFAD) {
@@ -68,33 +70,36 @@ async function nacheinander(orte, absender, pfad) {
   return stati;
 }
 
-async function mitSitzung(t, arbeit, env = {}) {
-  if (process.env.CI && !process.env[POSTGRES_VARIABLE]) {
-    assert.fail(`${POSTGRES_VARIABLE} fehlt in der CI, der Test darf nicht überspringen`);
-  }
-  const rolle = await echteDatenbankMitRolle(t);
-  if (!rolle) return;
-  const umgebung = { ...UMGEBUNG, ...env };
-  const prozesse = await zweiProzesseAnAdresse(t, rolle.adresse, umgebung);
-  const sitzung = { t, adresse: rolle.adresse, umgebung, a: prozesse.a, b: prozesse.b };
-  await positivKontrolle(sitzung);
-  await arbeit(sitzung);
-}
+const aufraeumen = [];
+const datei = { after: (schritt) => aufraeumen.push(schritt) };
+let sitzung;
 
-async function positivKontrolle({ a, b }) {
-  assert.deepEqual(
-    [await status(a, naechsteFrischeAdresse()), await status(b, naechsteFrischeAdresse())],
-    [HTTP_FOUND, HTTP_FOUND],
-    "Positiv-Kontrolle: /auth/login muss für eine frische Adresse umleiten",
-  );
-}
+before(
+  async () => {
+    if (!process.env[POSTGRES_VARIABLE]) {
+      assert.ok(!process.env.CI, `${POSTGRES_VARIABLE} fehlt in der CI, der Test darf nicht überspringen`);
+      return;
+    }
+    const { adresse } = await echteDatenbankMitRolle(datei);
+    sitzung = { adresse, ...(await zweiProzesseAnAdresse(datei, adresse, UMGEBUNG)) };
+    assert.deepEqual(
+      await statusAlle([sitzung.a, sitzung.b], neueAdresse()),
+      [HTTP_FOUND, HTTP_FOUND],
+      "Positiv-Kontrolle: /auth/login muss für eine frische Adresse umleiten",
+    );
+  },
+  { timeout: ZEITGRENZE_MS },
+);
 
-async function neustarten(sitzung, env = {}) {
-  await beenden(sitzung.a);
-  await beenden(sitzung.b);
-  const umgebung = { ...sitzung.umgebung, ...env };
-  const { a, b } = await zweiProzesseAnAdresse(sitzung.t, sitzung.adresse, umgebung);
-  Object.assign(sitzung, { a, b, umgebung });
+after(async () => {
+  for (const schritt of aufraeumen.reverse()) await schritt();
+});
+
+function fall(name, arbeit) {
+  test(name, { timeout: ZEITGRENZE_MS }, async (t) => {
+    if (!adresseOderUeberspringen(t)) return;
+    await arbeit({ t, absender: neueAdresse() });
+  });
 }
 
 function bremseZeilen(adresse) {
@@ -121,14 +126,22 @@ function abgelaufeneZeilenAnlegen(adresse) {
   return mitVerbindung(adresse, (verbindung) =>
     verbindung.query(
       `INSERT INTO login_bremse (schluessel, anzahl, beginn_ms)
-       SELECT 'abgelaufen-' || n, $1, $2 FROM generate_series(1, $3) AS n`,
-      [GRENZE - 1, Date.now() - ABGELAUFEN_VOR_MS, ABGELAUFENE_ZEILEN],
+       SELECT 'abgelaufen-' || n, $1, extract(epoch FROM now()) * 1000 - $2::bigint
+       FROM generate_series(1, $3) AS n`,
+      [GRENZE - 1, ABGELAUFEN_VOR_MS, ABGELAUFENE_ZEILEN],
     ),
   );
 }
 
-function tabelleEntfernen(adresse) {
-  return mitVerbindung(adresse, (verbindung) => verbindung.query("DROP TABLE login_bremse"));
+async function ohneBremsentabelle(adresse, arbeit) {
+  const umbenennen = (von, nach) =>
+    mitVerbindung(adresse, (verbindung) => verbindung.query(`ALTER TABLE ${von} RENAME TO ${nach}`));
+  await umbenennen("login_bremse", "login_bremse_weg");
+  try {
+    await arbeit();
+  } finally {
+    await umbenennen("login_bremse_weg", "login_bremse");
+  }
 }
 
 function darstellungen(wert) {
@@ -141,7 +154,7 @@ function verbotene(absender, geheimnis) {
   return [absender, ...darstellungen(roh), ...darstellungen(mac)];
 }
 
-async function bisZurGrenze(sitzung, absender) {
+async function bisZurGrenze(absender) {
   const stati = await nacheinander(
     [...mal(sitzung.a, HAELFTE), ...mal(sitzung.b, HAELFTE)],
     absender,
@@ -149,134 +162,116 @@ async function bisZurGrenze(sitzung, absender) {
   assert.deepEqual(stati, Array(GRENZE).fill(HTTP_FOUND), "die ersten 10 Anfragen laufen durch");
 }
 
-test(
+fall(
   "Login-Bremse: 5 Anfragen an A und 5 an B laufen durch, die 11. wird an beiden Prozessen mit 429 abgelehnt",
-  { timeout: ZEITGRENZE_MS },
-  (t) =>
-    mitSitzung(t, async (sitzung) => {
-      await bisZurGrenze(sitzung, ABSENDER);
-      for (const prozess of [sitzung.a, sitzung.b]) {
-        const antwort = await abruf(prozess, ABSENDER);
-        assert.equal(antwort.status, HTTP_TOO_MANY, "die 11. Anfrage wird gesperrt");
-        assert.deepEqual(JSON.parse(antwort.text), GESPERRT_KOERPER);
-        const retryAfter = antwort.headers.get("retry-after");
-        assert.match(retryAfter, /^\d+$/, "Retry-After ist eine ganze Zahl");
-        assert.ok(
-          Number(retryAfter) >= 1 && Number(retryAfter) <= RETRY_AFTER_MAX_S,
-          `Retry-After liegt zwischen 1 und 60, war ${retryAfter}`,
-        );
-      }
-    }),
+  async ({ absender }) => {
+    await bisZurGrenze(absender);
+    for (const prozess of [sitzung.a, sitzung.b]) {
+      const antwort = await abruf(prozess, absender);
+      assert.equal(antwort.status, HTTP_TOO_MANY, "die 11. Anfrage wird gesperrt");
+      assert.deepEqual(JSON.parse(antwort.text), GESPERRT_KOERPER);
+      const retryAfter = antwort.headers.get("retry-after");
+      assert.match(retryAfter, /^\d+$/, "Retry-After ist eine ganze Zahl");
+      assert.ok(
+        Number(retryAfter) >= 1 && Number(retryAfter) <= RETRY_AFTER_MAX_S,
+        `Retry-After liegt zwischen 1 und 60, war ${retryAfter}`,
+      );
+    }
+  },
 );
 
-test(
+fall(
   "Login-Bremse: ist eine Adresse über 5+5 gesperrt, bleibt eine andere Adresse an A und B frei",
-  { timeout: ZEITGRENZE_MS },
-  (t) =>
-    mitSitzung(t, async (sitzung) => {
-      await bisZurGrenze(sitzung, ABSENDER);
-      assert.equal(await status(sitzung.a, ABSENDER), HTTP_TOO_MANY);
-      assert.deepEqual(await statusAlle([sitzung.a, sitzung.b], ANDERER_ABSENDER), [
-        HTTP_FOUND,
-        HTTP_FOUND,
-      ]);
-    }),
+  async ({ absender }) => {
+    await bisZurGrenze(absender);
+    assert.equal(await status(sitzung.a, absender), HTTP_TOO_MANY);
+    assert.deepEqual(await statusAlle([sitzung.a, sitzung.b], neueAdresse()), [
+      HTTP_FOUND,
+      HTTP_FOUND,
+    ]);
+  },
 );
 
-test(
-  "Login-Bremse: ein Neustart beider Prozesse im selben Fenster hebt die Sperre nicht auf",
-  { timeout: ZEITGRENZE_MS },
-  (t) =>
-    mitSitzung(t, async (sitzung) => {
-      await bisZurGrenze(sitzung, ABSENDER);
-      await neustarten(sitzung);
-      assert.equal(await status(sitzung.a, ABSENDER), HTTP_TOO_MANY, "11. Anfrage an neues A");
-      assert.equal(await status(sitzung.b, ABSENDER), HTTP_TOO_MANY, "12. Anfrage an neues B");
-    }),
-);
-
-test(
+fall(
   "Login-Bremse: nach Ablauf des Fensters beginnt der Zähler bei 1 und lässt genau 10 Anfragen durch",
-  { timeout: ZEITGRENZE_MS },
-  (t) =>
-    mitSitzung(t, async (sitzung) => {
-      await bisZurGrenze(sitzung, ABSENDER);
-      assert.equal(await status(sitzung.a, ABSENDER), HTTP_TOO_MANY);
-      await fensterZuruecksetzen(sitzung.adresse);
-      const neuesFenster = await nacheinander(
-        [...mal(sitzung.a, HAELFTE), ...mal(sitzung.b, HAELFTE)],
-        ABSENDER,
-      );
-      assert.deepEqual(neuesFenster, Array(GRENZE).fill(HTTP_FOUND), "10 Anfragen im neuen Fenster");
-      assert.equal(await status(sitzung.a, ABSENDER), HTTP_TOO_MANY, "die 11. im neuen Fenster");
-    }),
+  async ({ absender }) => {
+    await bisZurGrenze(absender);
+    assert.equal(await status(sitzung.a, absender), HTTP_TOO_MANY);
+    await fensterZuruecksetzen(sitzung.adresse);
+    await bisZurGrenze(absender);
+    assert.equal(await status(sitzung.a, absender), HTTP_TOO_MANY, "die 11. im neuen Fenster");
+  },
 );
 
-test(
+fall(
   "Login-Bremse: 20 gleichzeitige Anfragen bei abgelaufenen Fremdzeilen ergeben genau 10 mal 302 und 10 mal 429",
-  { timeout: ZEITGRENZE_MS },
-  (t) =>
-    mitSitzung(t, async (sitzung) => {
-      await abgelaufeneZeilenAnlegen(sitzung.adresse);
-      const stati = await statusAlle(
-        [...mal(sitzung.a, GRENZE), ...mal(sitzung.b, GRENZE)],
-        ABSENDER,
-      );
-      assert.deepEqual(
-        stati.filter((wert) => wert >= HTTP_SERVER_ERROR),
-        [],
-        "kein Status ab 500",
-      );
-      assert.equal(stati.filter((wert) => wert === HTTP_FOUND).length, GRENZE);
-      assert.equal(stati.filter((wert) => wert === HTTP_TOO_MANY).length, GRENZE);
-    }),
+  async ({ absender }) => {
+    await abgelaufeneZeilenAnlegen(sitzung.adresse);
+    const stati = await statusAlle(
+      [...mal(sitzung.a, GRENZE), ...mal(sitzung.b, GRENZE)],
+      absender,
+    );
+    assert.deepEqual(
+      stati.filter((wert) => wert >= HTTP_SERVER_ERROR),
+      [],
+      "kein Status ab 500",
+    );
+    assert.equal(stati.filter((wert) => wert === HTTP_FOUND).length, GRENZE);
+    assert.equal(stati.filter((wert) => wert === HTTP_TOO_MANY).length, GRENZE);
+  },
 );
 
-test(
+fall(
   "Login-Bremse: die Tabelle enthält weder die Adresse noch deren SHA-256 oder HMAC mit dem Sitzungsgeheimnis, und ein anderes Geheimnis ergibt einen anderen Schlüssel",
-  { timeout: ZEITGRENZE_MS },
-  (t) =>
-    mitSitzung(t, async (sitzung) => {
-      assert.equal(await status(sitzung.a, ABSENDER), HTTP_FOUND);
-      const zeilen = (await bremseZeilen(sitzung.adresse)).join("\n");
-      assert.ok(zeilen.length > 0, "die Anfrage hinterlässt eine Zeile");
-      const treffer = verbotene(ABSENDER, GEHEIMNIS).filter((wert) => zeilen.includes(wert));
-      assert.deepEqual(treffer, [], "geschützte Darstellung der Adresse in der Tabelle");
+  async ({ t, absender }) => {
+    const anderesGeheimnis = await prozessAnAdresse(t, sitzung.adresse, {
+      ...UMGEBUNG,
+      SESSION_SECRET: ANDERES_GEHEIMNIS,
+    });
+    for (const [prozess, geheimnis] of [
+      [sitzung.a, GEHEIMNIS],
+      [anderesGeheimnis, ANDERES_GEHEIMNIS],
+    ]) {
       const vorher = await schluessel(sitzung.adresse);
-      await neustarten(sitzung, { SESSION_SECRET: ANDERES_GEHEIMNIS });
-      assert.equal(await status(sitzung.a, ABSENDER), HTTP_FOUND);
-      const nachher = await schluessel(sitzung.adresse);
-      const neu = nachher.filter((wert) => !vorher.includes(wert));
-      assert.equal(neu.length, 1, "mit anderem Geheimnis entsteht ein weiterer Schlüssel");
-      const andererMac = verbotene(ABSENDER, ANDERES_GEHEIMNIS);
-      assert.deepEqual(
-        andererMac.filter((wert) => (neu[0] ?? "").includes(wert)),
-        [],
-        "auch der neue Schlüssel enthält keine geschützte Darstellung",
-      );
-    }),
+      assert.equal(await status(prozess, absender), HTTP_FOUND);
+      const neu = (await schluessel(sitzung.adresse)).filter((wert) => !vorher.includes(wert));
+      assert.equal(neu.length, 1, "je Geheimnis entsteht ein eigener Schlüssel");
+      const zeilen = (await bremseZeilen(sitzung.adresse)).join("\n");
+      const treffer = verbotene(absender, geheimnis).filter((wert) => zeilen.includes(wert));
+      assert.deepEqual(treffer, [], "geschützte Darstellung der Adresse in der Tabelle");
+    }
+  },
 );
 
-test(
+fall(
   "Login-Bremse: scheitert das Zählen, erreicht die Anfrage die Login-Route nicht",
-  { timeout: ZEITGRENZE_MS },
-  (t) =>
-    mitSitzung(t, async (sitzung) => {
-      await tabelleEntfernen(sitzung.adresse);
-      const antwort = await abruf(sitzung.a, naechsteFrischeAdresse());
+  async ({ absender }) => {
+    await ohneBremsentabelle(sitzung.adresse, async () => {
+      const antwort = await abruf(sitzung.a, absender);
       assert.notEqual(antwort.status, HTTP_FOUND, "ohne Zähler kein Redirect zum Anbieter");
       const cookies = antwort.headers.getSetCookie().join("\n");
       assert.ok(!cookies.includes("pkce_verifier"), "kein Anmelde-Cookie ohne Zähler");
-    }),
+    });
+    assert.equal(await status(sitzung.a, absender), HTTP_FOUND, "mit Zähler geht die Anmeldung wieder");
+  },
 );
 
-test(
+fall(
   "Login-Bremse: Treffer zählen gemeinsam über alle Pfade unter /auth",
-  { timeout: ZEITGRENZE_MS },
-  (t) =>
-    mitSitzung(t, async (sitzung) => {
-      await bisZurGrenze(sitzung, ABSENDER);
-      assert.equal(await status(sitzung.b, ABSENDER, CALLBACK_PFAD), HTTP_TOO_MANY);
-      assert.equal(await status(sitzung.a, ABSENDER, CALLBACK_PFAD), HTTP_TOO_MANY);
-    }),
+  async ({ absender }) => {
+    await bisZurGrenze(absender);
+    assert.equal(await status(sitzung.b, absender, CALLBACK_PFAD), HTTP_TOO_MANY);
+    assert.equal(await status(sitzung.a, absender, CALLBACK_PFAD), HTTP_TOO_MANY);
+  },
+);
+
+fall(
+  "Login-Bremse: ein Neustart beider Prozesse im selben Fenster hebt die Sperre nicht auf",
+  async ({ t, absender }) => {
+    await bisZurGrenze(absender);
+    await Promise.all([beenden(sitzung.a), beenden(sitzung.b)]);
+    const neu = await zweiProzesseAnAdresse(t, sitzung.adresse, UMGEBUNG);
+    assert.equal(await status(neu.a, absender), HTTP_TOO_MANY, "11. Anfrage an neues A");
+    assert.equal(await status(neu.b, absender), HTTP_TOO_MANY, "12. Anfrage an neues B");
+  },
 );

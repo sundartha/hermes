@@ -8,6 +8,7 @@ import { NUMBER_SWAP_JOB, PROVISION_NUMBER_JOB } from "../../src/begriffe/nummer
 import { config as basisKonfiguration } from "../../src/config.ts";
 import { createQueue, handleProvisionJob, makeProvisioningOrchestrator } from "../../src/nummern/eingang.ts";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
+import { mitAusgang } from "../gemeinsam/auftrag-ausgang.js";
 import { STDIN_FUER_ELTERNWAECHTER } from "../gemeinsam/elternwaechter.mjs";
 import { TELNYX_KAUF_ECHT_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
@@ -238,13 +239,13 @@ async function orchestratorMitBeleg(t, { ablehnung } = {}) {
   const fehlerausgabe = t.mock.method(console, "error", () => {});
   t.mock.method(console, "log", () => {});
   const { store, db } = await speicherMitNummern({ numbers: [aktiveNummer("num_job", null, { tenantId: BOOTSTRAP_TENANT_ID, status: "provisioning" })] });
-  const queue = withConfigOverrides({ queueBackend: "memory" }, () => createQueue());
+  const { queue, ausgang } = mitAusgang(withConfigOverrides({ queueBackend: "memory" }, () => createQueue()));
   const einreihen = t.mock.method(queue, "enqueue");
   const bestaetigung = () => (ablehnung ? Promise.reject(ablehnung) : Promise.resolve());
   const abgelehnt = ablehnung && { status: "rejected", reason: ablehnung };
   const orchestrator = makeProvisioningOrchestrator({
     store,
-    config: withConfigNamespaces({ ...OHNE_EL_ZUGANG, paymentEnabled: true, maxNumbers: 5, maxNumbersPerTenant: 5 }),
+    config: withConfigNamespaces({ ...OHNE_EL_ZUGANG, paymentEnabled: true, maxNumbersPerTenant: 5 }),
     queue,
     billing: {},
     metering: {
@@ -266,7 +267,7 @@ async function orchestratorMitBeleg(t, { ablehnung } = {}) {
     const jobId = eingereiht.result;
     const { rows } = await db.query("SELECT status FROM number WHERE tenant_id = $1 AND id = $2", [BOOTSTRAP_TENANT_ID, "num_job"]);
     const auftraege = await auftraegeIn(db);
-    return { job: queue.jobStatus(jobId), auftraege: auftraege.map(({ status }) => status), nummer: rows[0] };
+    return { job: ausgang(jobId), auftraege: auftraege.map(({ status }) => status), nummer: rows[0] };
   }
   const meldungen = () => fehlerausgabe.mock.calls.map((aufruf) => aufruf.arguments);
   return { orchestrator, lauf, meldungen };

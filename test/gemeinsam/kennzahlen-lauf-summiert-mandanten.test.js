@@ -11,7 +11,6 @@ const laufendesHermes = await starteHermesMitPglite({
   zusatzRollen: [ROLLE],
   appRolleDatenbankAnlegen: true,
   appRolleVerwaltetZusatzRollen: true,
-  appRolleErstelltRollen: true,
   clientBruecke: true,
   unterKennzahlenLeser: true,
   kennzahlenAdresse: ADRESSE,
@@ -37,7 +36,7 @@ test("S13: die Leserolle ohne BYPASSRLS zählt die Anrufe zweier Kunden zusammen
   assert.equal(rolle.rows[0].rolbypassrls, false);
   await beantwortetenAnrufFuerNeuenKunden(db, "kunde_a");
   await beantwortetenAnrufFuerNeuenKunden(db, "kunde_b");
-  const store = await import("../../src/store.js");
+  const store = await import("../../src/store/eingang.js");
   await store.kennzahlenTakt();
   const zeilen = store.kennzahlenMomentaufnahme();
   assert.equal(wertVon(zeilen, "anrufe_heute", { richtung: "outbound", ergebnis: "angenommen" }), 2);

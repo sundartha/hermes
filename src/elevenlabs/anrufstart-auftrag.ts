@@ -1,6 +1,5 @@
 import { z } from "zod";
-import { MS_PER_SECOND } from "../utils/timer.ts";
-import { safeEqual } from "../util.ts";
+import { MS_PER_SECOND, safeEqual } from "../utils/eingang.ts";
 import { REQUEST_TIMEOUT_MS } from "./convai.ts";
 
 const AUFTRAG = z.object({ callId: z.string().min(1) });

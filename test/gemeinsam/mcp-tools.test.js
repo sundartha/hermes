@@ -461,7 +461,7 @@ test("[NIE1] Werkzeuge und Widget-Ressourcen erscheinen in der festen Folge, mit
 const EXPECTED_GATEWAY_ROUTES = [
   "POST /api/calls",
   `GET /api/calls/${CALL_ID}/consult`,
-  `GET /api/calls/${CALL_ID}`,
+  `GET /api/calls/${CALL_ID}?language=en`,
   `POST /api/calls/${CALL_ID}/consult/answer`,
   `GET /api/calls/${CALL_ID}`,
   `GET /api/calls/${CALL_ID}?language=en`,
@@ -604,6 +604,7 @@ const LISTED_CALLS = [
     status: "completed",
     startedAt: "2026-06-26T10:00:00.000Z",
     summary: "Termin am Dienstag",
+    result: { reached: "person", counterpartyAnswer: null, nextSteps: [] },
   },
   {
     id: "c2",
@@ -614,14 +615,14 @@ const LISTED_CALLS = [
   },
 ];
 
-test("list_calls: Zeile mit Zusammenfassung haengt sie mit ' | ' an, Zeile ohne endet am Startzeitpunkt", async () => {
+test("list_calls: Zeile mit Ergebnis nennt die Zusammenfassung nach dem Startzeitpunkt, Zeile ohne endet dort", async () => {
   const result = await callTool(
     { "GET /api/state": { calls: LISTED_CALLS } },
     { tool: "list_calls", args: { language: "en" } },
   );
-  const [withSummary, withoutSummary] = result.structuredContent.calls;
-  assert.deepEqual(toolText(result).split("\n"), [
-    `[c1] -> +4917212345678 | completed | ${withSummary.startedAt} | Termin am Dienstag`,
-    `[c2] <- +4930987654 | completed | ${withoutSummary.startedAt}`,
-  ]);
+  const [withResult, withoutResult] = result.structuredContent.calls;
+  const [first, ...others] = toolText(result).split("\n");
+  assert.ok(first.startsWith(`[c1] -> +4917212345678 | completed | ${withResult.startedAt} | `), first);
+  assert.ok(first.includes("Termin am Dienstag"), first);
+  assert.deepEqual(others, [`[c2] <- +4930987654 | completed | ${withoutResult.startedAt}`]);
 });

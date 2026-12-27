@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { voiceMinutesOf } from "../../src/billing/eingang.ts";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { ELEVENLABS_HOECHSTDAUER_S } from "../../src/begriffe/anrufe.ts";
 import { nachlaufPolitikFuer, pollDarfWirken } from "../../src/elevenlabs/nachlauf-politik.ts";
@@ -32,9 +31,7 @@ import {
 const MINDEST_TAKTE = 3;
 const ZWANZIG_MINUTEN_S = 1200;
 const NEXT_STEP_TEXT = "Rueckruf am Montag";
-const ENDE_NACH_S = 90;
 const GESPRAECH_S = 240;
-const GESPRAECH_MINUTEN_BIS_MARKER = 3;
 const FRIST_UEBERZUG_S = 1;
 const ZWEI_SCHLEIFEN = 2;
 const ZEITGRENZE_MS = 120_000;
@@ -69,14 +66,12 @@ function seedOutboundElCall(state, { answeredVorS }) {
 
 const ERWARTET_HEUTE = {
   ankerNachziehen: true,
-  naechsteSchritteAlsAufgabe: true,
   beendeVersuch: "el",
   endeAnker: "jetzt",
   frischPruefenNachAbruf: false,
 };
 const ERWARTET_INBOUND_EL = {
   ankerNachziehen: false,
-  naechsteSchritteAlsAufgabe: false,
   beendeVersuch: "traeger",
   endeAnker: "carrier_ende",
   frischPruefenNachAbruf: true,
@@ -100,21 +95,20 @@ test("IEL-B4-1: nachlaufPolitikFuer waehlt je Brueckenzustand die richtige Polit
   assert.equal(pollDarfWirken(null), false);
 });
 
-test("IEL-B4-2: Inbound done -> summarizeCall laeuft auf dem EL-Transkript, kein next_steps-Item, Anker und Leitung unberuehrt", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("IEL-B4-2: Inbound done -> einmal gebucht, kein next_steps-Item, Anker und Leitung unberuehrt", { timeout: ZEITGRENZE_MS }, async (t) => {
   schleifeWachHalten(t);
   const state = ops.makeDefaultState();
-  const call = seedInboundElCall(state, { answeredVorS: GESPRAECH_S, nachlaufVorS: ENDE_NACH_S });
+  const call = seedInboundElCall(state, { answeredVorS: GESPRAECH_S });
   const ankerVorher = call.answeredAt;
   const harness = baueHarness(state);
   const anbieter = makeAnbieter(async () => okAntwort(INBOUND_DONE));
 
   await mitAnbieter({ state, anbieter }, async () => {
     await harness.el.abfrageDurchLauf(call.id);
-    await warteBis(t, { quellen: [harness.ereignisse] }, () => harness.zusammenfassungen.length === 1);
+    await warteBis(t, { quellen: [harness.ereignisse] }, () => harness.gebucht.length === 1);
   });
 
-  assert.deepEqual(harness.zusammenfassungen, [{ summary: null, rollen: ["agent", "caller"] }]);
-  assert.deepEqual(await harness.store.callActionItems(call.id), []);
+  assert.deepEqual(harness.store.aufgaben, []);
   assert.equal(harness.gebucht.length, 1);
   assert.ok(call.billedAt);
   assert.equal(call.answeredAt, ankerVorher);
@@ -122,7 +116,7 @@ test("IEL-B4-2: Inbound done -> summarizeCall laeuft auf dem EL-Transkript, kein
   assert.deepEqual(harness.traegerAuflegen, []);
 });
 
-test("IEL-B4-2P: Positiv-Kontrolle - dieselbe Fixture als Outbound-EL-Call schreibt das next_steps-Item, aber keine Anbieter-Zusammenfassung", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("IEL-B4-2P: dieselbe Fixture als Outbound-EL-Call -> weder eine Aufgabe noch eine Zusammenfassung vom Anbieter", { timeout: ZEITGRENZE_MS }, async (t) => {
   schleifeWachHalten(t);
   const state = ops.makeDefaultState();
   const call = seedOutboundElCall(state, { answeredVorS: GESPRAECH_S });
@@ -135,7 +129,7 @@ test("IEL-B4-2P: Positiv-Kontrolle - dieselbe Fixture als Outbound-EL-Call schre
   });
 
   assert.equal(call.summary, null);
-  assert.deepEqual((await harness.store.callActionItems(call.id)).map((item) => item.text), [NEXT_STEP_TEXT]);
+  assert.deepEqual(harness.store.aufgaben, []);
 });
 
 const ERGEBNIS_SICHERN_FEHLER_FRAGMENT = "Anbieter-Ergebnis nicht gesichert";
@@ -172,23 +166,6 @@ test("IEL-B4-2Q: leseCall liefert beim Diagnose-Schreiben null -> kein Absturz, 
   assert.ok(call.billedAt);
 });
 
-test("IEL-B4-3: Inbound done 90 s nach dem Carrier-Ende -> endedAt ist der Nachlauf-Marker, gebucht wird bis dorthin", { timeout: ZEITGRENZE_MS }, async (t) => {
-  schleifeWachHalten(t);
-  const state = ops.makeDefaultState();
-  const call = seedInboundElCall(state, { answeredVorS: GESPRAECH_S, nachlaufVorS: ENDE_NACH_S });
-  const marker = call.elNachlaufStartedAt;
-  const harness = baueHarness(state);
-  const anbieter = makeAnbieter(async () => okAntwort(INBOUND_DONE));
-
-  await mitAnbieter({ state, anbieter }, async () => {
-    await harness.el.abfrageDurchLauf(call.id);
-    await warteBis(t, { quellen: [harness.ereignisse] }, () => harness.gebucht.length === 1);
-  });
-
-  assert.equal(call.endedAt, marker);
-  assert.equal(voiceMinutesOf(call), GESPRAECH_MINUTEN_BIS_MARKER);
-});
-
 test("IEL-B4-5O: ein vor 20 min abgehobener Outbound-EL-Call ohne eigene Hoechstdauer wird weiter abgefragt, kein Deckel von 600 s beendet ihn", { timeout: ZEITGRENZE_MS }, async (t) => {
   schleifeWachHalten(t);
   const state = ops.makeDefaultState();
@@ -223,7 +200,7 @@ test("IEL-B4-5P: Positiv-Kontrolle - Outbound-EL-Call ohne eigene Hoechstdauer s
 
 async function zweiSchleifenImSelbenAbruf(t) {
   const state = ops.makeDefaultState();
-  const call = seedInboundElCall(state, { answeredVorS: GESPRAECH_S, nachlaufVorS: ENDE_NACH_S });
+  const call = seedInboundElCall(state, { answeredVorS: GESPRAECH_S });
   const erste = baueHarness(state);
   const zweite = baueHarness(state);
   let freigeben;
@@ -238,7 +215,7 @@ async function zweiSchleifenImSelbenAbruf(t) {
     for (const harness of beide()) await harness.el.abfrageDurchLauf(call.id);
     await warteBis(t, { quellen: [anbieter.ereignisse] }, () => anbieter.offen === ZWEI_SCHLEIFEN);
     freigeben(okAntwort(INBOUND_DONE));
-    await warteBis(t, { quellen: [...beide().map((harness) => harness.ereignisse)] }, () => summe("zusammenfassungen") === 1);
+    await warteBis(t, { quellen: [...beide().map((harness) => harness.ereignisse)] }, () => summe("gebucht") === 1);
     await ruhe(RUHE_TAKTE);
   });
   return { state, call, beide, summe, anbieter };
@@ -247,7 +224,6 @@ async function zweiSchleifenImSelbenAbruf(t) {
 test("IEL-B4-10: zwei Schleifen im selben Abruf -> genau ein Abschluss, eine Buchung, eine Detektor-Zaehlung", { timeout: ZEITGRENZE_MS }, async (t) => {
   schleifeWachHalten(t);
   const { summe } = await zweiSchleifenImSelbenAbruf(t);
-  assert.equal(summe("zusammenfassungen"), 1);
   assert.equal(summe("gebucht"), 1);
   assert.equal(summe("detektorZaehlungen"), 1);
 });
@@ -328,7 +304,7 @@ test("IEL-B4-14: GEBUNDEN ohne Nachlauf-Start -> keine eigene Frist; done schlie
 
 test("IEL-B4-16: endActiveCall fuer Inbound-EL -> keine Anbieter-Zusammenfassung, Anker unveraendert", async () => {
   const state = ops.makeDefaultState();
-  const call = seedInboundElCall(state, { answeredVorS: GESPRAECH_S, nachlaufVorS: ENDE_NACH_S });
+  const call = seedInboundElCall(state, { answeredVorS: GESPRAECH_S });
   const ankerVorher = call.answeredAt;
   const harness = baueHarness(state);
   const anbieter = makeAnbieter(async () => okAntwort(INBOUND_DONE));

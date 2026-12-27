@@ -5,7 +5,6 @@ const { runNummerntausch } = await import("../../src/nummern/eingang.ts");
 const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
 const { speicherMitNummern, tauschspurEinfuegen } = await import("../helpers/nummern-in-datenbank.js");
 
-const DECKE = 50;
 const MANDANT = "t_ersatz_aktiv";
 const ALT = `num_${MANDANT}`;
 const ERSATZ = `num_${MANDANT}_ersatz`;
@@ -33,7 +32,7 @@ test("Nummerntausch: eine schon aktive Ersatznummer wird nicht noch einmal gekau
 
   await runNummerntausch({
     store,
-    config: withConfigNamespaces({ provisioningEnabled: true, maxNumbers: DECKE, maxNumbersPerTenant: 1, paymentEnabled: true }),
+    config: withConfigNamespaces({ provisioningEnabled: true, maxNumbersPerTenant: 1, paymentEnabled: true }),
     numberProvisioning: () => ({ searchNumbers: zaehlen, bestellungenZurReferenz: zaehlen, orderNumber: zaehlen, releaseNumber: zaehlen }),
     sipRegistrar: null,
     inboundTrunkSchreiber: null,

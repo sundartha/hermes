@@ -1,11 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
-  CANCELLED,
   DESKTOP,
   HTTP,
-  PAID_INVOICES,
-  PAYMENT_OPEN,
   PHONE,
   PRO,
   SHOWN,
@@ -15,14 +12,12 @@ import {
   field,
   json,
   paymentPage,
-  runningSubscription,
   sessionOf,
-  shownManagement,
   shownMessage,
   shownOrder,
 } from "./bezahlseite.js";
 import { AA_NORMAL_TEXT, RATIO_DECIMALS } from "./kontrast.js";
-import { BADGE, LOGO_SUFFIX, LOOK_FUNCTIONS, MIN_BADGE_PX, MIN_TEXT_PX, colorBytes, contrastBetween, hexOf, pictureOfArea, tooSmall } from "./lesbarkeit.js";
+import { LOGO_SUFFIX, LOOK_FUNCTIONS, MIN_TEXT_PX, colorBytes, contrastBetween, hexOf, pictureOfArea, tooSmall } from "./lesbarkeit.js";
 import { isShown, shownText } from "./neue-seite-im-browser.js";
 import { inPage, inScope, isCovered } from "./startseite-im-browser.js";
 
@@ -53,7 +48,6 @@ const ANY_BACK = [...Object.values(BACK.prices), ...Object.values(BACK.overview)
 const LEGAL_PAGES = [/kontakt@sundartha\.com$/, /impressum|imprint/, /datenschutz|privacy/, /agb|terms/, /\/kuendigen$/, /widerruf/];
 
 const visit = paymentPage("bezahlen-aussehen-");
-const managed = (subscription) => ({ subscription: runningSubscription({ invoices: PAID_INVOICES, ...subscription }) });
 const nameOfSize = ({ width, height }) => `${width} × ${height}`;
 
 function orderCard() {
@@ -218,7 +212,6 @@ describe("/app/bezahlen am Rechner: Ist das Formular höher als das Fenster, rol
 describe("/app/bezahlen: Der Rückverweis passt zur Ansicht und steht am richtigen Platz", { skip: SKIP }, () => {
   const VIEWS = [
     { what: "Beim Buchen", labels: BACK.prices, given: {}, reach: shownOrder },
-    { what: "In „Dein Abo“", labels: BACK.overview, given: managed(), reach: shownManagement },
   ];
   const seenBackLinks = async (tab) => {
     const { links } = await tab.evaluate(SHOWN);
@@ -300,15 +293,6 @@ describe("/app/bezahlen am Rechner: Die Schrift wächst mit dem Fenster, wird ab
         assert.deepEqual(tooSmall(texts), [], "Diese Texte der Störungsansicht sind zu klein");
       });
     });
-
-    test(`${nameOfSize(size)}: Auf der Karte des laufenden Abos hat das Abzeichen mindestens ${MIN_BADGE_PX} px Schrift, jeder andere Text ${MIN_TEXT_PX} px`, async () => {
-      await visit({ ...managed(), size }, async ({ tab }) => {
-        await shownManagement(tab);
-        const texts = await tab.evaluate(inTheCheckout("textsOnCard()"));
-        assert.equal(texts.filter(({ text }) => BADGE.test(text)).length, 1, `Auf der Karte steht kein Abzeichen, der Test misst nichts: ${texts.map(({ text }) => text).join(" | ")}`);
-        assert.deepEqual(tooSmall(texts), [], "Diese Texte auf der Karte sind zu klein");
-      });
-    });
   }
 });
 
@@ -341,9 +325,6 @@ describe("/app/bezahlen: Auf der Bestellkarte ist jeder Text auch über dem Schi
 
   for (const { what, given, reach } of [
     { what: "Beim Buchen", given: { search: "?tarif=business", session: sessionOf(PRO) }, reach: shownOrder },
-    { what: "Das Abo läuft", given: managed(), reach: shownManagement },
-    { what: "Das Abo ist gekündigt", given: managed(CANCELLED), reach: shownManagement },
-    { what: "Eine Zahlung ist offen", given: managed(PAYMENT_OPEN), reach: shownManagement },
   ]) {
     test(`${what}: Der Tarifname hat mindestens ${LARGE_TEXT_CONTRAST}:1 Kontrast, jeder andere Text ${AA_NORMAL_TEXT}:1`, async () => {
       for (const size of [DESKTOP, COMMON_PHONE]) {
@@ -367,11 +348,4 @@ describe("/app/bezahlen: Auf der Bestellkarte ist jeder Text auch über dem Schi
       }
     });
   }
-
-  test("Mit laufendem Abo steht die Karte still, wenn Bewegungen abgeschaltet sind", async () => {
-    await visit({ ...managed(), reducedMotion: true }, async ({ tab }) => {
-      await shownManagement(tab);
-      assert.deepEqual(await tab.motions(), [], "Trotz abgeschalteter Bewegungen läuft eine Animation");
-    });
-  });
 });

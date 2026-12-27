@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { providerRateOutOfBand, PROVIDER_RATE_FINDING } from "../../src/boot-guard.ts";
+import { providerRateOutOfBand, PROVIDER_RATE_FINDING } from "../../src/konfiguration/boot-guard.ts";
 import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 

@@ -1,5 +1,5 @@
-import { ANRUF_STEUERN_FRIST_MS } from "../begriffe/anrufe.ts";
-import { MS_PER_MINUTE, MS_PER_SECOND } from "../utils/timer.ts";
+import { ANRUF_STEUERN_FRIST_MS } from "../begriffe/eingang.ts";
+import { MS_PER_MINUTE, MS_PER_SECOND } from "../utils/eingang.ts";
 import { legeAnrufAuf, type VoiceControl } from "./call-termination.ts";
 
 const LOG_TAG = "[auflegen]";

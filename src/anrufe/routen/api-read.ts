@@ -1,26 +1,42 @@
 import { Router } from "express";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
-import { ANRUF_AKTIV } from "../../begriffe/anruf-zustand.ts";
-import { statuszeileAusKopie, tenantQuotaView, planUsagePercent } from "../../billing/eingang.ts";
-import { internalOnly } from "../../utils/vertrauter-aufruf.ts";
-import { antworteFehler, HTTP_NOT_FOUND } from "../../utils/http.ts";
-import { monthStart } from "../../utils/month.ts";
-import { anrufAusgewertet } from "../../begriffe/call-result.ts";
-import { pruefeAbfrage } from "../../utils/eingabe-pruefen.ts";
+import { ANRUF_AKTIV, KUNDENPORTAL_PFAD, PREISUEBERSICHT_URL } from "../../begriffe/eingang.ts";
+import { hatLaufendesAbo, statuszeileAusKopie, tarifFehlt, tenantQuotaView, planUsagePercent } from "../../billing/eingang.ts";
+import {
+  internalOnly,
+  antworteFehler,
+  HTTP_NOT_FOUND,
+  monthStart,
+  pruefeAbfrage,
+  jetztDatum,
+} from "../../utils/eingang.ts";
 import { z } from "zod";
 import { nummerStatusText } from "../../i18n/eingang.ts";
-import { publicCall, speicherBereiche, upcomingCalendar } from "../../store.js";
-import { KUNDENPORTAL_PFAD } from "../../begriffe/app-pfad.ts";
-import { jetztDatum } from "../../utils/zeitquelle.ts";
+import { publicCall, speicherBereiche, upcomingCalendar } from "../../store/eingang.js";
 import type { MinutenJeTarif } from "../../config.ts";
+import type { ErgebnisseIn, UebersetzbarerAnruf } from "../ergebnis-uebersetzen.ts";
 
 type AnrufSicht = Parameters<typeof publicCall>[0];
 
+interface AboLesung {
+  abo: {
+    subscriptionId?: string | null;
+    planSlug?: string | null;
+    zustand?: string | null;
+    cancelAtPeriodEnd?: boolean | null;
+    endetAm?: number | null;
+    currentPeriodStart?: number | null;
+    currentPeriodEnd?: number | null;
+  };
+  felder?: { status?: string };
+}
+
 interface Speicher {
+  aboGelesen: (tenantId: string) => Promise<AboLesung>;
   getCalendar: (tenantId: string) => { end: string }[] | Promise<{ end: string }[]>;
   usageOf: (tenantId: string) => Promise<{ inputTokens: number; outputTokens: number; calls: number }>;
   getCall: (id: string | undefined) => unknown;
-  leseCallUngebunden: (id: string) => Promise<AnrufSicht | null | undefined>;
+  leseCallUngebunden: (id: string) => Promise<(AnrufSicht & UebersetzbarerAnruf) | null | undefined>;
   leitungsplaetze?: { belegteAnrufe: (callIds: string[]) => Promise<Set<string>> };
 }
 
@@ -42,32 +58,17 @@ interface Bereiche {
   };
   nummern: { nummernsicht: (tenantId: string) => Promise<{ number: string | null; numberStatus: string }> };
   konto: {
-    tenantSubscription: (tenantId: string) => Promise<{
-      zustand?: string | null;
-      cancelAtPeriodEnd?: boolean | null;
-      endetAm?: number | null;
-      currentPeriodEnd?: number | null;
-    }>;
+    tenantPrivateNumber: (tenantId: string) => Promise<unknown>;
     exportTenantDataGelesen: (tenantId: string) => Promise<AnrufAuszug>;
   };
 }
 
 interface Konfiguration {
   billing: { minutenJeTarif: MinutenJeTarif };
-  llm: { claudeModel: string };
+  llm: { llmModel: string };
   voice: { voiceEngine: string };
   server: { publicUrl?: string };
 }
-
-export interface ZusammenfassungAnfrage {
-  tenantId: string;
-  callId: string;
-  text: string;
-  von: unknown;
-  nach: unknown;
-}
-
-type ZusammenfassungUebersetzen = (anfrage: ZusammenfassungAnfrage) => Promise<string | null>;
 
 type Protokoll = (aktion: string, req: Request, detail: string) => unknown;
 
@@ -120,6 +121,9 @@ async function markiereWartende<T extends AnrufAnsicht>(store: Speicher, anrufe:
   }
 }
 
+const kundenportalUrl = (config: Konfiguration): string =>
+  `${(config.server.publicUrl ?? "").replace(/\/+$/, "")}${KUNDENPORTAL_PFAD}`;
+
 async function zeigeZustand({
   store,
   bereiche,
@@ -140,17 +144,20 @@ async function zeigeZustand({
   const jetzt = jetztDatum();
   const monatsanfang = monthStart(jetzt);
   const callsThisMonth = await bereiche.zustandAnrufe.anzahlSeit(tenantId, monatsanfang.toISOString());
-  const quota = await tenantQuotaView(store, tenantId, config.billing.minutenJeTarif);
+  const aboLesung = await store.aboGelesen(tenantId);
+  const { abo } = aboLesung;
+  const quota = await tenantQuotaView(store, tenantId, { abo, minutenJeTarif: config.billing.minutenJeTarif });
   const agentNummer = await bereiche.nummern.nummernsicht(tenantId);
   const { numberStatus } = agentNummer;
   res.json({
     statusLine: statuszeileAusKopie({
       sprache: language,
-      abo: await bereiche.konto.tenantSubscription(tenantId),
+      aboLesung,
       agent: agentNummer,
       quota,
     }),
-    portalUrl: `${(config.server.publicUrl ?? "").replace(/\/+$/, "")}${KUNDENPORTAL_PFAD}`,
+    portalUrl: hatLaufendesAbo(abo) ? kundenportalUrl(config) : PREISUEBERSICHT_URL,
+    tarifFehlt: tarifFehlt(aboLesung),
     settings: ctx.settings,
     calls: await markiereWartende(store, auszug.calls.map(publicCall)),
     actionItems: auszug.actionItems.slice(0, STATE_ACTION_ITEMS),
@@ -166,42 +173,19 @@ async function zeigeZustand({
       numberStatus,
       numberStatusText: nummerStatusText(language, numberStatus),
       owner: ctx.ownerName,
-      model: config.llm.claudeModel,
+      model: config.llm.llmModel,
       voiceEngine: config.voice.voiceEngine,
     },
   });
 }
 
-const ZUSAMMENFASSUNG_ERLAUBT = z.object({ allowSummaries: z.literal(true) });
 const SPRACHANGABE_HOECHSTENS = 35;
 const SPRACHANGABE = z.string().min(1).max(SPRACHANGABE_HOECHSTENS);
 const ANRUF_ABFRAGE = z.object({ language: SPRACHANGABE.optional() });
 
-async function uebersetzteZusammenfassung({
-  bereiche,
-  uebersetzen,
-  call,
-  tenantId,
-  language,
-}: {
-  bereiche: Bereiche;
-  uebersetzen: ZusammenfassungUebersetzen;
-  call: AnrufAnsicht;
-  tenantId: string;
-  language: string | undefined;
-}): Promise<string | null> {
-  const summary = call["summary"];
-  if (!language || call["status"] === ANRUF_AKTIV || !anrufAusgewertet({ result: call["result"], objectiveAchieved: call["objectiveAchieved"] })) return null;
-  if (typeof summary !== "string" || summary === "") return null;
-  const { settings } = await bereiche.mandant.tenantContext(tenantId);
-  if (!ZUSAMMENFASSUNG_ERLAUBT.safeParse(settings).success) return null;
-  return uebersetzen({ tenantId, callId: String(call["id"]), text: summary, von: call["language"], nach: language });
-}
-
 async function zeigeAnruf({
   store,
-  bereiche,
-  uebersetzen,
+  ergebnisseIn,
   tenant,
   callId,
   tenantId,
@@ -209,8 +193,7 @@ async function zeigeAnruf({
   res,
 }: {
   store: Speicher;
-  bereiche: Bereiche;
-  uebersetzen: ZusammenfassungUebersetzen;
+  ergebnisseIn: ErgebnisseIn;
   tenant: Mandant;
   callId: string;
   tenantId: string;
@@ -222,9 +205,9 @@ async function zeigeAnruf({
     antworteFehler(res, HTTP_NOT_FOUND, "not_found");
     return;
   }
-  const [antwort] = await markiereWartende(store, [publicCall(call)]);
-  const uebersetzt = await uebersetzteZusammenfassung({ bereiche, uebersetzen, call, tenantId, language });
-  res.json(uebersetzt === null ? antwort : { ...antwort, summary: uebersetzt });
+  const anrufe = language ? await ergebnisseIn({ tenantId, sprache: language, anrufe: [call] }) : [call];
+  const [antwort] = await markiereWartende(store, anrufe.map(publicCall));
+  res.json(antwort);
 }
 
 async function zeigeExport({
@@ -241,12 +224,13 @@ async function zeigeExport({
   tenantId: string;
 }): Promise<void> {
   const data = await bereiche.konto.exportTenantDataGelesen(tenantId);
+  const privateNumber = await bereiche.konto.tenantPrivateNumber(tenantId);
   audit(
     "data_export",
     req,
     `calls=${String(data.calls.length)} actionItems=${String(data.actionItems.length)} notifications=${String(data.notifications.length)}`,
   );
-  res.json({ ...data, calls: data.calls.map(publicCall) });
+  res.json({ ...data, privateNumber, calls: data.calls.map(publicCall) });
 }
 
 export function makeReadRoutes({
@@ -258,14 +242,14 @@ export function makeReadRoutes({
     (_req: Request, _res: Response, next: NextFunction) => {
       next();
     },
-  zusammenfassungUebersetzen = (): Promise<null> => Promise.resolve(null),
+  ergebnisseIn = ({ anrufe }) => Promise.resolve(anrufe),
 }: {
   store: Speicher;
   config: Konfiguration;
   audit: Protokoll;
   tenant: Mandant;
   neuerBegrenzer?: () => RequestHandler;
-  zusammenfassungUebersetzen?: ZusammenfassungUebersetzen;
+  ergebnisseIn?: ErgebnisseIn;
 }): Router {
   const { requestTenant, requireTenant } = tenant;
   const router = Router();
@@ -286,7 +270,7 @@ export function makeReadRoutes({
     const abfrage = pruefeAbfrage(res, { schema: ANRUF_ABFRAGE }, req.query);
     if (!abfrage) return;
     const tenantId = requestTenant(req);
-    zeigeAnruf({ store, bereiche, uebersetzen: zusammenfassungUebersetzen, tenant, callId: req.params.id, tenantId, language: abfrage.language, res }).catch(next);
+    zeigeAnruf({ store, ergebnisseIn, tenant, callId: req.params.id, tenantId, language: abfrage.language, res }).catch(next);
   });
 
   router.get("/api/tenant-data/export", internalOnly, neuerBegrenzer(), (req, res, next) => {

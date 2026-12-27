@@ -9,8 +9,8 @@ export { makeCallFinish } from "./call-finish.ts";
 export { reattachActiveCall } from "./reattach.ts";
 export { erzeugeTexte, pruefeUebersetzung } from "./texte-erzeugen.ts";
 export type { Bestand, Texterzeugung } from "./texte-erzeugen.ts";
+export type { ErgebnisseIn, UebersetzbarerAnruf } from "./ergebnis-uebersetzen.ts";
 export { placeCallHopFristMs } from "./anruf-fristen.ts";
-export { ergebnisZustand, terminLage } from "./ergebnis-zustand.ts";
 export { isSubstantialCallerText } from "./anrufertext.ts";
 export {
   makeOutageWatch,
@@ -23,14 +23,12 @@ export {
   runPlatformHoldEscalationSweep,
 } from "./outage-report.ts";
 export {
-  platformAlertSender,
   resolveBootstrapAlertSender,
   sendBootstrapAlertSms,
   sendeVorfall,
-  sendFailSoftAlertSms,
 } from "./alert-sms.ts";
 export { logInboundPath } from "./inbound-path.ts";
-export { beendeAnruf, ergebnisSchreiben } from "./anruf-abschluss.ts";
+export { beendeAnruf } from "./anruf-abschluss.ts";
 export { classifySprechpfad, SPRECHPFAD } from "./sprechpfad.ts";
 export {
   aeussereRestfristMs,

@@ -46,8 +46,9 @@ for (const ereignis of EREIGNISSE) {
       const ergebnis = await aufrufen({ GITHUB_EVENT_NAME: ereignis, [name]: "" });
       assert.equal(ergebnis.code, 1);
       assert.match(ergebnis.ausgabe, new RegExp(`probe_uebersprungen_${name.toLowerCase()}_fehlt`));
-      assert.ok(!ergebnis.ausgabe.includes("Probe grün"));
-      assert.ok(!ergebnis.ausgabe.includes("ANRUF"));
+      for (const unerwartet of ["Probe grün", "ANRUF", "probe_ziel_unerlaubt", "offenlegung"]) {
+        assert.ok(!ergebnis.ausgabe.includes(unerwartet), `${unerwartet} steht im Protokoll:\n${ergebnis.ausgabe}`);
+      }
     });
   }
 
@@ -57,6 +58,14 @@ for (const ereignis of EREIGNISSE) {
     assert.match(ergebnis.ausgabe, /probe_uebersprungen_better_stack_alert_url_fehlt/);
   });
 }
+
+test("Alle Werte gesetzt: die Probe läuft, und das Protokoll maskiert das Token", async () => {
+  const ergebnis = await aufrufen({});
+  assert.equal(ergebnis.code, 0);
+  assert.match(ergebnis.ausgabe, /Probe grün/);
+  const zeilen = ergebnis.ausgabe.split("\n");
+  assert.deepEqual(zeilen.filter((zeile) => zeile.includes(PROBE_STAGING_TEST_TOKEN)), [`::add-mask::${PROBE_STAGING_TEST_TOKEN}`]);
+});
 
 test("auflegen ohne STAGING_PROBE_ZIEL bleibt grün übersprungen", async () => {
   const kind = spawn("node", ["scripts/anruf-probe/probe.mjs", "auflegen"], {

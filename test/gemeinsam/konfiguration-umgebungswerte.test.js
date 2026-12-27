@@ -16,7 +16,10 @@ import { makeConfigOverrides, CONFIG_REQUIRED_OK } from "../helpers.js";
 import { mitPflichtwertenInDerUmgebung } from "../helpers/pflicht-umgebung.js";
 import { BASE_ENV, ROOT } from "../helpers.js";
 import { kindUmgebung } from "./kind-umgebung.mjs";
+import { LLM_SCHLUESSEL_BEISPIEL } from "./erfundene-geheimnisse.js";
 import { fehlerausgabeVon } from "./fehlerausgabe.js";
+import { rohwerteLlm } from "../../src/konfiguration/rohwerte-llm.ts";
+import { umgebungMit } from "../../src/konfiguration/umgebung.ts";
 
 const BETRAG_EUR_GUELTIG = 12.5;
 const NEUNUNDZWANZIG_CENT_IN_EUR = 0.29;
@@ -990,7 +993,6 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: ohne Umgebung gelten die St
     elConsultAnswerMs: 30000,
   });
   assert.deepEqual(ist.provisioning, {
-    maxNumbers: 5,
     maxNumbersPerTenant: 1,
     provisioningEnabled: false,
     provisioningRedriveMaxAgeMs: 0,
@@ -1024,7 +1026,6 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: gesetzte Werte werden geles
     EL_CONSULT_DELIVERY_MS: "3333",
     EL_CONSULT_ACK_MS: "4444",
     EL_CONSULT_ANSWER_MS: "5555",
-    MAX_NUMBERS: "7",
     MAX_NUMBERS_PER_TENANT: "2",
     PROVISIONING_ENABLED: "true",
     PROVISIONING_REDRIVE_MAX_AGE_MS: "1000",
@@ -1060,7 +1061,6 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: gesetzte Werte werden geles
     elConsultAnswerMs: 5555,
   });
   assert.deepEqual(ist.provisioning, {
-    maxNumbers: 7,
     maxNumbersPerTenant: 2,
     provisioningEnabled: true,
     provisioningRedriveMaxAgeMs: 1000,
@@ -1079,7 +1079,6 @@ const GROSSE_ROHWERTE_AM_MINIMUM = {
   EL_CONSULT_DELIVERY_MS: "0",
   EL_CONSULT_ACK_MS: "0",
   EL_CONSULT_ANSWER_MS: "0",
-  MAX_NUMBERS: "0",
   MAX_NUMBERS_PER_TENANT: "0",
   PROVISIONING_REDRIVE_MAX_AGE_MS: "0",
 };
@@ -1092,7 +1091,6 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: genau am Minimum gilt der W
   assert.equal(ist.tenancy.elConsultDeliveryMs, 0);
   assert.equal(ist.tenancy.elConsultAckMs, 0);
   assert.equal(ist.tenancy.elConsultAnswerMs, 0);
-  assert.equal(ist.provisioning.maxNumbers, 0);
   assert.equal(ist.provisioning.maxNumbersPerTenant, 0);
 });
 
@@ -1106,10 +1104,9 @@ test("Rohwerte Telefonie, Mandanten, Nummernvergabe: unter dem Minimum gilt der 
   assert.equal(ist.tenancy.elConsultDeliveryMs, 5000);
   assert.equal(ist.tenancy.elConsultAckMs, 5000);
   assert.equal(ist.tenancy.elConsultAnswerMs, 30000);
-  assert.equal(ist.provisioning.maxNumbers, 5);
   assert.equal(ist.provisioning.maxNumbersPerTenant, 1);
   assert.equal(ist.provisioning.provisioningRedriveMaxAgeMs, 0);
-  assert.equal(ist.fehler.length, 8);
+  assert.equal(ist.fehler.length, 7);
   for (const name of Object.keys(GROSSE_ROHWERTE_AM_MINIMUM)) {
     assert.equal(ist.fehler.filter((befund) => befund.startsWith(`${name}=`)).length, 1, name);
   }
@@ -1218,8 +1215,10 @@ test("Rohwerte Anmeldung und Sprachmodell: ohne Umgebung gelten die Standardwert
   });
   assert.equal(ist.llm.anthropicApiKey, "");
   assert.equal(ist.llm.llmProvider, "anthropic");
-  assert.equal(ist.llm.deepseekApiKey, "");
-  assert.equal(ist.llm.claudeModel, "claude-haiku-4-5");
+  assert.equal(ist.llm.llmBaseUrl, "");
+  assert.equal(ist.llm.llmApiKey, "");
+  assert.deepEqual(ist.llm.llmExtraBody, {});
+  assert.equal(ist.llm.llmModel, "claude-haiku-4-5");
   assert.equal(ist.llm.llmRequestTimeoutMs, 3500);
   assert.equal(ist.llm.llmMaxRetries, 2);
   assert.equal(ist.llm.llmBackoffMs, 250);
@@ -1254,9 +1253,11 @@ test("Rohwerte Anmeldung und Sprachmodell: gesetzte Werte werden gelesen, gekuer
     OWNER_IDP_SUBJECT: "sub1",
     DEV_LOGIN_ENABLED: "true",
     ANTHROPIC_API_KEY: "ak",
-    LLM_PROVIDER: "deepseek",
-    DEEPSEEK_API_KEY: "dk",
-    CLAUDE_MODEL: "modell-x",
+    LLM_PROVIDER: "openai-kompatibel",
+    LLM_BASE_URL: "http://127.0.0.1:8080/v1",
+    LLM_API_KEY: "dk",
+    LLM_EXTRA_BODY: '{"thinking":{"type":"disabled"}}',
+    LLM_MODEL: "modell-x",
     LLM_REQUEST_TIMEOUT_MS: "11",
     LLM_MAX_RETRIES: "3",
     LLM_BACKOFF_MS: "12",
@@ -1291,9 +1292,11 @@ test("Rohwerte Anmeldung und Sprachmodell: gesetzte Werte werden gelesen, gekuer
     probeToken: "probe",
   });
   assert.equal(ist.llm.anthropicApiKey, "ak");
-  assert.equal(ist.llm.llmProvider, "deepseek");
-  assert.equal(ist.llm.deepseekApiKey, "dk");
-  assert.equal(ist.llm.claudeModel, "modell-x");
+  assert.equal(ist.llm.llmProvider, "openai-kompatibel");
+  assert.equal(ist.llm.llmBaseUrl, "http://127.0.0.1:8080/v1");
+  assert.equal(ist.llm.llmApiKey, "dk");
+  assert.deepEqual(ist.llm.llmExtraBody, { thinking: { type: "disabled" } });
+  assert.equal(ist.llm.llmModel, "modell-x");
   assert.equal(ist.llm.llmRequestTimeoutMs, 11);
   assert.equal(ist.llm.llmMaxRetries, 3);
   assert.equal(ist.llm.llmBackoffMs, 12);
@@ -1378,6 +1381,126 @@ test("Rohwerte Anmeldung und Sprachmodell: unbekannter Anbieter und ungueltiger 
   assert.equal(ist.llm.llmProvider, "anthropic");
   assert.equal(ist.auth.devLoginEnabled, false);
 });
+
+function startfehlerLlm(umgebung) {
+  const fehler = [];
+  rohwerteLlm(umgebung, umgebungMit(fehler, {}));
+  return fehler;
+}
+
+for (const adresse of [
+  "geheim.test/v1",
+  "ftp://geheim.test",
+  "https://nutzer:geheim@x.test/v1",
+  "https://x.test/v1?a=geheim",
+  "https://x.test/v1#geheim",
+  "https://geheim.test/v1?",
+  "https://geheim.test/v1#",
+]) {
+  test(`Der Startfehler zu LLM_BASE_URL="${adresse}" nennt ein Beispiel und nicht den Wert`, () => {
+    const fehler = startfehlerLlm({ LLM_BASE_URL: adresse });
+    assert.equal(fehler.length, 1, `Startfehler: ${JSON.stringify(fehler)}`);
+    assert.match(fehler[0], /LLM_BASE_URL.*https:\/\//);
+    assert.doesNotMatch(fehler[0], /geheim/);
+  });
+}
+
+for (const zusatzfelder of ["{geheim", '["geheim"]', '"geheim"', "4711", "null"]) {
+  test(`Der Startfehler zu LLM_EXTRA_BODY=${zusatzfelder} verlangt ein JSON-Objekt und nennt nicht den Wert`, () => {
+    const fehler = startfehlerLlm({ LLM_EXTRA_BODY: zusatzfelder });
+    assert.equal(fehler.length, 1, `Startfehler: ${JSON.stringify(fehler)}`);
+    assert.match(fehler[0], /LLM_EXTRA_BODY.*JSON-Objekt/);
+    assert.doesNotMatch(fehler[0], /geheim|4711/);
+  });
+}
+
+function lesePreise(wert) {
+  const fehler = [];
+  const preise = umgebungMit(fehler, {}).modellPreiseEnv("LLM_PRICES", wert);
+  return { fehler, preise };
+}
+
+for (const eintrag of [
+  "modell-a",
+  "modell-a=",
+  "modell-a=0.10",
+  "modell-a=0.10/",
+  "modell-a=/0.30",
+  "modell-a=-0.10/0.30",
+  "modell-a=0.10/-0.30",
+  "modell-a=billig/0.30",
+  "modell-a=0.10/0.30/0.50",
+  "=0.10/0.30",
+  "modell-a=0.10/0.30;modell-b=0.05/0.20",
+  "modell-a=0.10/0.30 modell-b=0.05/0.20",
+  "modell-a=0.10/0.30\nmodell-b=0.05/0.20",
+  "modell-a=0.10/0.30=0.50",
+]) {
+  test(`Der Eintrag ${JSON.stringify(eintrag)} in LLM_PRICES ist ein Startfehler, der ihn nennt, und ergibt keinen Preis`, () => {
+    const { fehler, preise } = lesePreise(eintrag);
+    assert.equal(fehler.length, 1, `Startfehler: ${JSON.stringify(fehler)}`);
+    assert.ok(fehler[0].includes("LLM_PRICES"), `Startfehler: ${fehler[0]}`);
+    assert.ok(fehler[0].includes(eintrag), `Startfehler: ${fehler[0]}`);
+    assert.deepEqual(Object.keys(preise), []);
+  });
+}
+
+test("Der Startfehler zu einem ungültigen Preis in LLM_PRICES nennt die Form und die Einheit US-Dollar je Million Token", () => {
+  const { fehler } = lesePreise("modell-a=billig/0.30");
+  assert.equal(fehler.length, 1, `Startfehler: ${JSON.stringify(fehler)}`);
+  assert.ok(
+    fehler[0].includes("Modell=Eingabe/Ausgabe in US-Dollar je Million Token"),
+    `Erwartet: "Modell=Eingabe/Ausgabe in US-Dollar je Million Token", Startfehler: ${fehler[0]}`,
+  );
+});
+
+for (const wert of ["modell-a=0.10/0.30,modell-a=0.20/0.40", "modell-a=0.10/0.30,modell-a=0.10/0.30"]) {
+  test(`Steht ein Modell zweimal in LLM_PRICES (${wert}), ist das ein Startfehler, der das Modell nennt`, () => {
+    const { fehler } = lesePreise(wert);
+    assert.equal(fehler.length, 1, `Startfehler: ${JSON.stringify(fehler)}`);
+    assert.match(fehler[0], /LLM_PRICES.*modell-a/);
+  });
+}
+
+test("Ein Preis mit Dezimalkomma in LLM_PRICES ist ein Startfehler", () => {
+  const { fehler } = lesePreise("modell-a=0,10/0,30");
+  assert.notDeepEqual(fehler, []);
+});
+
+for (const [fall, wert, erwartet] of [
+  ["Preis 0", "modell-a=0/0", { "modell-a": { eingabe: 0, ausgabe: 0 } }],
+  [
+    "zwei Modelle mit Leerzeichen um Namen und Zahlen",
+    " modell-a = 0.10 / 0.30 , modell-b=0.05/0.20 ",
+    { "modell-a": { eingabe: 0.1, ausgabe: 0.3 }, "modell-b": { eingabe: 0.05, ausgabe: 0.2 } },
+  ],
+  ["ein Modellname mit Schrägstrich", "mistralai/mistral-small=0.10/0.30", { "mistralai/mistral-small": { eingabe: 0.1, ausgabe: 0.3 } }],
+  ["eine leere Einstellung", "", {}],
+  ["eine fehlende Einstellung", undefined, {}],
+]) {
+  test(`LLM_PRICES: ${fall} ist gültig und ergibt genau die genannten Preise`, () => {
+    const { fehler, preise } = lesePreise(wert);
+    assert.deepEqual(fehler, []);
+    const gelesen = Object.fromEntries(
+      Object.entries(preise).map(([modell, preis]) => [modell, { eingabe: preis.inPerMTok, ausgabe: preis.outPerMTok }]),
+    );
+    assert.deepEqual(gelesen, erwartet);
+  });
+}
+
+for (const [fall, schluessel] of [
+  ["einem Leerzeichen in der Mitte", `${LLM_SCHLUESSEL_BEISPIEL} x`],
+  ["einem Leerzeichen am Ende", `${LLM_SCHLUESSEL_BEISPIEL} `],
+  ["einem Zeilenumbruch", `${LLM_SCHLUESSEL_BEISPIEL}\nx`],
+  ["einem Umlaut", `${LLM_SCHLUESSEL_BEISPIEL}ü`],
+]) {
+  test(`Ein LLM_API_KEY mit ${fall} ist ein Startfehler, der den Schlüssel nicht nennt`, () => {
+    const fehler = startfehlerLlm({ LLM_API_KEY: schluessel });
+    assert.equal(fehler.length, 1, `Startfehler: ${JSON.stringify(fehler)}`);
+    assert.match(fehler[0], /LLM_API_KEY/);
+    assert.ok(!fehler[0].includes(LLM_SCHLUESSEL_BEISPIEL), `Startfehler: ${fehler[0]}`);
+  });
+}
 
 function ladeSicherheitStimmeRohwerte(umgebung) {
   const script = [
@@ -1798,9 +1921,9 @@ test("Rohwerte: leere Werte für BREVO_API_BASE, EXA_API_BASE, QUEUE_BACKEND und
   assert.equal(gross.telephony.telnyxApiBase, "https://api.telnyx.com");
 });
 
-test("Rohwerte: leere Werte für PROVISIONING_COUNTRY, CLAUDE_MODEL und PRECALL_BRIEFING_MODEL ergeben den Standardwert", () => {
-  const leer = ladeAuthLlmRohwerte({ CLAUDE_MODEL: "", PRECALL_BRIEFING_MODEL: "" });
-  assert.equal(leer.llm.claudeModel, "claude-haiku-4-5");
+test("Rohwerte: leere Werte für PROVISIONING_COUNTRY, LLM_MODEL und PRECALL_BRIEFING_MODEL ergeben den Standardwert", () => {
+  const leer = ladeAuthLlmRohwerte({ LLM_MODEL: "", PRECALL_BRIEFING_MODEL: "" });
+  assert.equal(leer.llm.llmModel, "claude-haiku-4-5");
   assert.equal(leer.llm.briefingModel, "claude-sonnet-5");
   assert.equal(ladeGrosseRohwerte({ PROVISIONING_COUNTRY: "" }).provisioning.provisioningCountry, "DE");
 });

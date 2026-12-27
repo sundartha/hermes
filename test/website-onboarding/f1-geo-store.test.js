@@ -7,7 +7,7 @@ import { DEFAULT_COUNTRY } from "../../src/begriffe/sprache-zeit.ts";
 import { applySchema, migrate } from "../../src/db/migrate.js";
 
 const A = "tenant_a";
-const CAPS = { maxNumbers: 5, maxNumbersPerTenant: 5 };
+const CAPS = { maxNumbersPerTenant: 5 };
 
 async function reopen(db) {
   const runner = {
@@ -26,7 +26,7 @@ before(async () => {
   [{ makePgStore }, { makePgTestStore, legeNummernAn }, { defaultSettings }] = await Promise.all([
     import("../../src/store/pg.js"),
     import("../pg-helpers.js"),
-    import("../../src/store.js"),
+    import("../../src/store/eingang.js"),
   ]);
 });
 
@@ -37,7 +37,7 @@ test("defaultSettings() traegt kein language", () => {
 
 const einstellungenVon = async (store) => (await store.kunde(BOOTSTRAP_TENANT_ID)).settings;
 
-test("LANG-19 - updateSettings nimmt language='EN' nicht an", async () => {
+test("Die Einstellung language in Großbuchstaben wird nicht übernommen", async () => {
   const { store } = await makePgTestStore();
   const res = await store.updateSettings(BOOTSTRAP_TENANT_ID, { language: "EN" });
   assert.deepEqual(res.changed, []);
@@ -93,12 +93,15 @@ const geoVon = async (store, tenantId) => {
   return { country, timezone };
 };
 
-test("setTenantGeo: selektiver Patch - country setzen laesst timezone stehen; spaeterer Patch setzt nur timezone", async () => {
+test("setTenantGeo: ein Kunde ohne Land liest null; wer nur sein Land aendert, behaelt seine Zeitzone, und umgekehrt", async () => {
   const store = await speicherMitKunde();
+  assert.deepEqual(await geoVon(store, A), { country: null, timezone: null }, "ohne Angabe kein geratenes Land");
   await store.setTenantGeo(A, { country: "FR" });
   assert.deepEqual(await geoVon(store, A), { country: "FR", timezone: null });
   await store.setTenantGeo(A, { timezone: "Europe/Paris" });
   assert.deepEqual(await geoVon(store, A), { country: "FR", timezone: "Europe/Paris" }, "country bleibt erhalten");
+  await store.setTenantGeo(A, { country: "AT" });
+  assert.deepEqual(await geoVon(store, A), { country: "AT", timezone: "Europe/Paris" }, "timezone bleibt erhalten");
 });
 
 test("setTenantGeo: fehlender Kunde wirft (fail-closed, kein stilles No-Op)", async () => {
@@ -172,7 +175,7 @@ async function seedAndMigrate(numbers) {
   return { conn, rows };
 }
 
-test("GAP-34 (SOLL, rot) - die Migration zieht die Nummernsprache auf das Land der Nummer nach, ohne Kollateralschaden, idempotent", async () => {
+test("Die Migration lässt das gespeicherte Land einer Nummer unverändert, auch beim zweiten Lauf", async () => {
   const { conn, rows } = await seedAndMigrate([
     { id: "num_at", e164: LEGACY_AT_E164, country: "AT" },
     { id: "num_fr", e164: LEGACY_FR_E164, country: "FR" },
@@ -194,7 +197,7 @@ test("GAP-34 (SOLL, rot) - die Migration zieht die Nummernsprache auf das Land d
   assert.deepEqual(await rows(), nach, "zweiter Lauf aendert nichts (idempotent)");
 });
 
-test("GAP-34 (SOLL, rot) - fehlendes Land wird aus der DID-Vorwahl abgeleitet, ohne Vorwahl bleibt es leer (E2: kein Raten)", async () => {
+test("Fehlt das Land, ergibt es sich aus der Vorwahl, ohne Nummer bleibt es leer", async () => {
   const { rows } = await seedAndMigrate([
     { id: "num_de_legacy", e164: LEGACY_DE_E164, country: null },
     { id: "num_ohne_did", e164: null, country: null },

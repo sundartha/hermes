@@ -47,6 +47,18 @@ describe("Mindestmenge der Anrufregeln nach Richtung", () => {
     assert.ok(!expr.includes("hermes_call_started_total["));
   });
 
+  it("Annahmezeit misst nur eingehende Anrufe und gilt bis 5 Sekunden als gut", () => {
+    const messreihen = ausdruecke()["anruf-annahmezeit"].match(/hermes_call_answer_time\w*(\{[^}]*\})?/g);
+    assert.deepEqual(
+      messreihen.filter((reihe) => !reihe.includes('direction="inbound"')),
+      [],
+      "keine Messreihe der Annahmezeit enthält ausgehende Anrufe",
+    );
+    const gute = messreihen.filter((reihe) => reihe.includes("_bucket"));
+    assert.ok(gute.length > 0, "die Regel zählt rechtzeitig angenommene Anrufe");
+    assert.deepEqual(gute.filter((reihe) => !reihe.includes('le="5"')), []);
+  });
+
   it("Der Ausdruck in der Regeldatei stimmt mit dem aus burnrate erzeugten überein", () => {
     const ergebnis = lauf(kopiere());
     assert.equal(ergebnis.status, 0, ergebnis.stderr);

@@ -5,40 +5,33 @@ import { config } from "../../src/config.ts";
 import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import { PRICES, TEST_MODEL_CHEAP, TEST_MODEL_EXPENSIVE, tokensOf, tokensWithCache } from "../_prices.js";
 
-const T = "tenant_p7a";
 const ONE_M = 1_000_000;
 const centsFor = (m) => Math.round(PRICES.modelPricesUsd[m].inPerMTok * PRICES.usdToEur * 100);
 
-async function speicherMitKunden(...kunden) {
-  const { store } = await makePgTestStore();
-  for (const kunde of kunden) await legeMandantAn(store, kunde);
-  return store;
-}
+const { store } = await makePgTestStore();
 
 async function gebuchteCents(tenantId, tokens, preise = PRICES) {
-  const store = await speicherMitKunden(tenantId);
+  await legeMandantAn(store, tenantId);
   await store.trackUsage(tenantId, tokens, preise);
   return (await store.usageOf(tenantId)).costCents;
 }
 
 test("P7a: ein Nicht-Haiku-Modell bucht zu SEINEM hinterlegten Preis", async () => {
-  assert.equal(await gebuchteCents(T, tokensOf(ONE_M, 0, TEST_MODEL_EXPENSIVE)), centsFor(TEST_MODEL_EXPENSIVE));
+  assert.equal(await gebuchteCents("p7a_eigener_preis", tokensOf(ONE_M, 0, TEST_MODEL_EXPENSIVE)), centsFor(TEST_MODEL_EXPENSIVE));
 });
 
 test("P7a: dieselben Token kosten unter zwei Modellen VERSCHIEDEN (Modell-ID wird nicht ignoriert)", async () => {
-  const store = await speicherMitKunden("cheap", "expensive");
-  await store.trackUsage("cheap", tokensOf(ONE_M, 0, TEST_MODEL_CHEAP), PRICES);
-  await store.trackUsage("expensive", tokensOf(ONE_M, 0, TEST_MODEL_EXPENSIVE), PRICES);
-  const guenstig = (await store.usageOf("cheap")).costCents;
+  const guenstig = await gebuchteCents("p7a_guenstig", tokensOf(ONE_M, 0, TEST_MODEL_CHEAP));
+  const teuer = await gebuchteCents("p7a_teuer", tokensOf(ONE_M, 0, TEST_MODEL_EXPENSIVE));
   assert.equal(guenstig, centsFor(TEST_MODEL_CHEAP));
   assert.ok(
-    (await store.usageOf("expensive")).costCents > guenstig,
+    teuer > guenstig,
     "eine Implementierung, die das model-Argument annimmt aber ignoriert, faellt hier durch",
   );
 });
 
 test("P7a FAIL-CLOSED: unbekannte Modell-ID bucht zur TEUERSTEN Rate - nie Haiku, nie 0", async () => {
-  const booked = await gebuchteCents(T, tokensOf(ONE_M, 0, "claude-gibt-es-nicht-9"));
+  const booked = await gebuchteCents("p7a_unbekanntes_modell", tokensOf(ONE_M, 0, "claude-gibt-es-nicht-9"));
   assert.notEqual(booked, 0, "unbekanntes Modell darf NIE gratis sein");
   assert.notEqual(booked, centsFor(TEST_MODEL_CHEAP), "unbekanntes Modell darf NICHT auf Haiku fallen");
   assert.equal(booked, centsFor(TEST_MODEL_EXPENSIVE), "teuerste hinterlegte Rate");
@@ -51,21 +44,19 @@ test("P7a: aiCostCents (Stripe-Ledger) nutzt DIESELBE Preistabelle wie das Live-
 });
 
 test("P7a: unbekannte Modell-ID wirft NICHT auf der echten config-Oberflaeche (Proxy-Trap)", async () => {
-  const store = await speicherMitKunden(T);
-  await assert.doesNotReject(async () => store.trackUsage(T, tokensOf(ONE_M, 0, "claude-gibt-es-nicht-9"), config.llm));
-  assert.ok((await store.usageOf(T)).costCents > 0, "und bucht dabei einen echten Betrag, nicht 0");
+  const gebucht = await gebuchteCents("p7a_echte_config", tokensOf(ONE_M, 0, "claude-gibt-es-nicht-9"), config.llm);
+  assert.ok(gebucht > 0, "und bucht dabei einen echten Betrag, nicht 0");
 });
 
 const CACHE_MIX = { uncached: 5, cacheWrite: 20, cacheRead: 100, output: 7 };
 const MICRO_CENTS_AFTER = 6975;
-const MICRO_CENTS_BEFORE = 14880;
+const MICRO_CENTS_OHNE_CACHE = 14880;
 
 test("B4A-FORM-1: jede Token-Sorte rechnet mit IHRER Rate - der gebuchte Betrag sinkt bei Cache-Treffern", () => {
   assert.equal(tokenCostMicroCents(tokensWithCache({ ...CACHE_MIX }), PRICES), MICRO_CENTS_AFTER);
-  assert.ok(
-    MICRO_CENTS_AFTER < MICRO_CENTS_BEFORE,
-    "der Rueckgang ist beziffert, nicht behauptet: 6975 statt 14880 Mikro-Cent bei diesem Cache-Mix",
-  );
+  const { uncached, cacheWrite, cacheRead, output } = CACHE_MIX;
+  const ohneCache = tokensWithCache({ uncached: uncached + cacheWrite + cacheRead, output });
+  assert.equal(tokenCostMicroCents(ohneCache, PRICES), MICRO_CENTS_OHNE_CACHE, "dieselbe Menge ohne Cache-Treffer kostet mehr");
 });
 
 test("B4A-FORM-2: getauschte Sorten ergeben einen ANDEREN Betrag (ein Copy-Paste-Fehler an einer Rate faellt auf)", () => {
@@ -107,8 +98,6 @@ test("B4A-WORST-2: eine LEERE Preistabelle wirft weiterhin mit der woertlich erh
 });
 
 test("B4A-WORST-3: der Fail-closed-Zweig wirft auch MIT Cache-Sorten nicht auf der echten config-Oberflaeche", async () => {
-  const store = await speicherMitKunden("b4a_proxy");
   const tokens = tokensWithCache({ ...CACHE_MIX, uncached: ONE_M, model: "claude-gibt-es-nicht-9" });
-  await assert.doesNotReject(async () => store.trackUsage("b4a_proxy", tokens, config.llm));
-  assert.ok((await store.usageOf("b4a_proxy")).costCents > 0, "und bucht dabei einen echten Betrag, nicht 0");
+  assert.ok((await gebuchteCents("b4a_proxy", tokens, config.llm)) > 0, "und bucht dabei einen echten Betrag, nicht 0");
 });

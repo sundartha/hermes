@@ -1,27 +1,28 @@
 ---
-// Eigene Nummer des Kunden (vorlage/handy/dashboard.html). Alles mit Kundendaten füllt eigene-nummer.js.
+// Eigenes Handy des Kunden verbinden (vorlage/handy/dashboard.html). Satz, Nummer und sichtbare Knöpfe setzt eigene-nummer.js.
 import "../../styles/kundenbereich/felder.css";
 import { t } from "../../lib/i18n.js";
 ---
 
-<section class="kb-feld" id="kb-eigene" aria-labelledby="kb-eigene-titel" hidden>
+<section class="kb-feld" aria-labelledby="kb-eigene-titel">
   <div class="kb-feld-text">
-    <h2 id="kb-eigene-titel" data-i18n="konto.eigeneTitel">{t("konto.eigeneTitel", "en")}</h2>
-    <p data-i18n="konto.eigeneText">{t("konto.eigeneText", "en")}</p>
-  </div>
-  <div>
-    <div class="kb-gespeichert" id="kb-eigene-stand" hidden>
-      <b id="kb-eigene-maske"></b>
-      <button class="kb-textknopf" id="kb-eigene-aendern" type="button" data-i18n="konto.aendern">{t("konto.aendern", "en")}</button>
-      <button class="kb-textknopf" id="kb-eigene-entfernen" type="button" data-i18n="konto.entfernen">{t("konto.entfernen", "en")}</button>
+    <h3 id="kb-eigene-titel" data-i18n="konto.eigeneTitel">{t("konto.eigeneTitel", "en")}</h3>
+    <div id="kb-eigene-ansage" aria-live="polite" tabindex="-1">
+      <p id="kb-eigene-satz"></p>
+      <b id="kb-eigene-nummer" hidden></b>
     </div>
-    <form class="kb-form" id="kb-eigene-form" novalidate hidden>
-      <input id="kb-eigene-feld" type="tel" autocomplete="tel" enterkeyhint="done" placeholder="+49 151 23456789" aria-label={t("konto.eigeneAria", "en")} data-i18n-attr="aria-label:konto.eigeneAria" aria-describedby="kb-eigene-hinweis" />
-      <button class="kb-knopf kb-knopf-dunkel" id="kb-eigene-speichern" type="submit"></button>
-      <button class="kb-textknopf" id="kb-eigene-abbrechen" type="button" data-i18n="konto.abbrechen">{t("konto.abbrechen", "en")}</button>
-    </form>
-    <p class="kb-notiz" id="kb-eigene-hinweis" aria-live="polite" hidden></p>
+    <img class="kb-qr" id="kb-eigene-qr" alt={t("konto.eigeneQr", "en")} data-i18n-attr="alt:konto.eigeneQr" width="160" height="160" hidden />
   </div>
+  <div class="kb-knopfreihe">
+    <button class="kb-knopf kb-knopf-dunkel" id="kb-eigene-verbinden" type="button" data-i18n="konto.eigeneVerbinden" hidden>{t("konto.eigeneVerbinden", "en")}</button>
+    <a class="kb-knopf kb-knopf-dunkel" id="kb-eigene-anrufen" hidden></a>
+    <button class="kb-knopf kb-knopf-dunkel" id="kb-eigene-ja" type="button" data-i18n="konto.eigeneJa" hidden>{t("konto.eigeneJa", "en")}</button>
+    <button class="kb-textknopf" id="kb-eigene-nein" type="button" data-i18n="konto.eigeneNein" hidden>{t("konto.eigeneNein", "en")}</button>
+    <button class="kb-knopf kb-knopf-dunkel" id="kb-eigene-nochmal" type="button" data-i18n="konto.eigeneNochmal" hidden>{t("konto.eigeneNochmal", "en")}</button>
+    <button class="kb-textknopf" id="kb-eigene-aendern" type="button" data-i18n="konto.aendern" hidden>{t("konto.aendern", "en")}</button>
+    <button class="kb-textknopf" id="kb-eigene-entfernen" type="button" data-i18n="konto.entfernen" hidden>{t("konto.entfernen", "en")}</button>
+  </div>
+  <p class="kb-notiz" id="kb-eigene-hinweis" aria-live="polite"></p>
 </section>
 
 <script>

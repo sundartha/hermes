@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -14,8 +14,7 @@ const ZEITGRENZE = { timeout: 120_000 };
 const VERSTOSS_EXIT = 2;
 const LEER = "";
 const WEG = /So geht es richtig: \S/;
-const ECHTE_CI = readFileSync(fileURLToPath(new URL("../../.github/workflows/ci.yml", import.meta.url)), "utf8");
-const DATEIEN_WEIT_UEBER_DER_ALTEN_GRENZE = 100;
+const EINGABE_SPAETER_SEKUNDEN = "0.5";
 const arbeitsbaeume = [];
 
 after(() => {
@@ -54,6 +53,12 @@ function hook(ordner, pfad) {
   return skriptLauf(`Hook sofort-pruefen für ${pfad}`, ["node", HOOK], { input: eingabe, env: ohneGitUmgebung() });
 }
 
+function hookMitSpaeterEingabe(ordner, pfad) {
+  const eingabe = JSON.stringify({ cwd: ordner, tool_input: { file_path: join(ordner, pfad) } });
+  const befehl = '(sleep "$1"; printf %s "$2") | node "$3"';
+  return skriptLauf(`Hook sofort-pruefen für ${pfad} mit später Eingabe`, ["sh", "-c", befehl, "sh", EINGABE_SPAETER_SEKUNDEN, eingabe, HOOK], { env: ohneGitUmgebung() });
+}
+
 function still(lauf, name) {
   assert.equal(lauf.status, 0, name);
   assert.equal(lauf.stderr, LEER, name);
@@ -73,6 +78,13 @@ test("Syntaxfehler in src/ und scripts/ wird mit Datei, Zeile und Weg gemeldet",
   assert.equal(skripte.status, VERSTOSS_EXIT);
   assert.match(skripte.stderr, /^scripts\/kaputt\.mjs:1 {2}syntax {2}SyntaxError[^\n]*So geht es richtig: \S/m);
   still(await hook(ordner, "scripts/ganz.mjs"), "scripts/ganz.mjs");
+});
+
+test("Kommt die Eingabe erst nach dem Start des Hooks an, meldet er den Syntaxfehler trotzdem", ZEITGRENZE, async () => {
+  const ordner = arbeitsbaum({ "src/kaputt.js": "const = 1;\n" });
+  const lauf = await hookMitSpaeterEingabe(ordner, "src/kaputt.js");
+  assert.equal(lauf.status, VERSTOSS_EXIT, "der Hook hat die Eingabe nicht abgewartet und nichts geprüft");
+  assert.match(lauf.stderr, /^src\/kaputt\.js:1 {2}syntax {2}SyntaxError/m);
 });
 
 test("Syntax wird nur fuer js und mjs unter src/ und scripts/ geprueft", ZEITGRENZE, async () => {
@@ -105,42 +117,3 @@ test("ein neuer Eintrag in einem Bestand unter tools/basis wird gemeldet", ZEITG
   assert.equal(lauf.status, VERSTOSS_EXIT);
   assert.match(lauf.stderr, /^tools\/basis\/zeitglieder-bestand\.json:1 {2}eingefrorene-bestaende/m);
 });
-
-function vieleToolsDateien() {
-  return Object.fromEntries(Array.from({ length: DATEIEN_WEIT_UEBER_DER_ALTEN_GRENZE }, (_, nummer) => [`tools/probe-${nummer}.mjs`, `export const PROBE = ${nummer};\n`]));
-}
-
-function ohneWachstumsbremse(lauf, name) {
-  assert.doesNotMatch(lauf.stderr, /wachstumsbremse/, `${name}: die Wachstumsbremse ist entfallen, der Hook meldet keine Dateizahl mehr`);
-  still(lauf, name);
-}
-
-test("Hook meldet bei 100 Dateien unter tools/ mit der echten ci.yml keine Wachstumsbremse und bleibt still", ZEITGRENZE, async () => {
-  const ordner = arbeitsbaum({ ...vieleToolsDateien(), ".github/workflows/ci.yml": ECHTE_CI }, { zweig: "system/probe" });
-  ohneWachstumsbremse(await hook(ordner, "tools/probe-99.mjs"), "100 Dateien unter tools/ mit der echten ci.yml");
-});
-
-const SCHRANKE = [
-  ["gitleaks.toml", "paket/1-x", false],
-  ["eslint.config.js", "paket/1-x", false],
-  [".claude/hooks/lib.mjs", "paket/1-x", false],
-  ["tools/eslint-rules/index.js", "paket/1-x", false],
-  ["CLAUDE.md", "paket/1-x", false],
-  ["gitleaks.toml", "system/3477-x", false],
-  ["gitleaks.toml", "dependabot/npm/x", false],
-  ["tools/andere.mjs", "paket/1-x", false],
-  ["docs/x.md", "paket/1-x", false],
-  ["tools/github.mjs", "paket/1-x", false],
-];
-
-for (const [pfad, zweig, gemeldet] of SCHRANKE) {
-  test(`Freigabe-Schranke: ${pfad} auf ${zweig} ${gemeldet ? "wird gemeldet" : "bleibt still"}`, ZEITGRENZE, async () => {
-    const ordner = arbeitsbaum({ [pfad]: "x\n" }, { zweig });
-    const lauf = await hook(ordner, pfad);
-    if (!gemeldet) return still(lauf, `${pfad} auf ${zweig} bleibt still, eine Freigabe-Schranke gibt es nicht mehr`);
-    assert.equal(lauf.status, VERSTOSS_EXIT);
-    assert.match(lauf.stderr, new RegExp(`^${pfad.replaceAll(".", "\\.")}:1 {2}freigabe-schranke {2}[^\\n]*Prüfregel[^\\n]*${zweig.replace("/", "\\/")}`, "m"));
-    assert.match(lauf.stderr, WEG);
-    assert.match(lauf.stderr, /nie umbenennen/);
-  });
-}

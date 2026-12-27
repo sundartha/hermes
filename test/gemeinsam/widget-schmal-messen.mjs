@@ -16,6 +16,7 @@ function gastseite(fall, messung) {
 const messe = ${messung};
 const frame = document.getElementById("f");
 const ergebnis = ${JSON.stringify(fall.werkzeugergebnis ?? null)};
+const nachrichten = ${JSON.stringify(fall.nachrichten ?? [])};
 const schaltenAuf = ${JSON.stringify(fall.schaltenAuf ?? null)};
 const antworten = ${JSON.stringify(fall.antworten ?? {})};
 const offen = new Set(Object.keys(antworten));
@@ -23,9 +24,9 @@ let begonnen = false;
 let meldungWartet = false;
 function senden(nachricht) { frame.contentWindow.postMessage(Object.assign({ jsonrpc: "2.0" }, nachricht), "*"); }
 function nachZweiBildern(fn) { requestAnimationFrame(() => requestAnimationFrame(fn)); }
-function gemessen() {
+async function gemessen() {
   try {
-    return JSON.stringify({ wert: messe(frame.contentDocument) });
+    return JSON.stringify({ wert: await messe(frame.contentDocument) });
   } catch (fehler) {
     return JSON.stringify({ messfehler: String(fehler && fehler.stack || fehler) });
   }
@@ -33,7 +34,7 @@ function gemessen() {
 function melden() {
   meldungWartet = offen.size > 0;
   if (meldungWartet) return;
-  frame.contentDocument.fonts.ready.then(() => setTimeout(() => nachZweiBildern(() => window.${FERTIG}(gemessen())), ${String(RUHE_MS)}));
+  frame.contentDocument.fonts.ready.then(() => setTimeout(() => nachZweiBildern(async () => window.${FERTIG}(await gemessen())), ${String(RUHE_MS)}));
 }
 window.addEventListener("message", (event) => {
   const m = event.data;
@@ -49,6 +50,7 @@ window.addEventListener("message", (event) => {
   begonnen = true;
   nachZweiBildern(() => {
     if (ergebnis) senden({ method: "ui/notifications/tool-result", params: ergebnis });
+    for (const nachricht of nachrichten) senden(nachricht);
     if (schaltenAuf) {
       document.documentElement.style.colorScheme = schaltenAuf;
       senden({ method: "ui/notifications/host-context-changed", params: { theme: schaltenAuf } });
@@ -82,7 +84,11 @@ async function einFall({ send, nextBinding }, url, fall) {
   const { targetId } = await send("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
   await send("Emulation.setDeviceMetricsOverride", { width: fall.breite, height: HOEHE, deviceScaleFactor: 1, mobile: false }, sessionId);
-  if (fall.geraet) await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: fall.geraet }] }, sessionId);
+  const features = [
+    { name: "prefers-color-scheme", value: fall.geraet },
+    { name: "prefers-reduced-motion", value: fall.bewegung },
+  ].filter((merkmal) => merkmal.value);
+  if (features.length > 0) await send("Emulation.setEmulatedMedia", { features }, sessionId);
   await send("Runtime.enable", {}, sessionId);
   await send("Runtime.addBinding", { name: FERTIG }, sessionId);
   const fertig = nextBinding();
@@ -112,6 +118,8 @@ export async function zeigeKarten(chrome, faelle, messung) {
     server.close();
   }
 }
+
+export const LAUFENDE_ANIMATIONEN = `(doc) => doc.getAnimations().map((a) => a.animationName ?? a.transitionProperty ?? "ohne Namen")`;
 
 export const FARBE_DER_KARTE = `(doc) => {
   const stil = doc.defaultView.getComputedStyle(doc.querySelector(".w"));

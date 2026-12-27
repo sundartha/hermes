@@ -12,7 +12,6 @@ export const ANRUF_BEGRIFFE = Object.freeze([
   "src/begriffe/failure-reason.ts",
   "src/begriffe/sip-call-id.ts",
   "src/begriffe/number-denylist.ts",
-  "src/begriffe/call-memory.ts",
   "src/begriffe/call-result.ts",
   "src/begriffe/inbound-bridge-state.ts",
   "src/begriffe/inbound-path-decision.ts",

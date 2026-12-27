@@ -3,8 +3,9 @@ import { test } from "node:test";
 
 import { PROVIDER_WEBHOOK_HARDCUT_MS } from "../../src/begriffe/turn-budget.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { nowSeconds } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, warteBis } from "../pg-helpers.js";
+import { warteBis } from "../pg-helpers.js";
 import {
   WEBHOOK_ZUSTELLUNG_SECRET,
   mitDatenbankVorDemStart,
@@ -19,8 +20,12 @@ const ANRUF_HAENGT = "call_status2";
 const EINE_ZUSAMMENFASSUNG = 1;
 const ZAUN_ANRUFE = ["call_zaun1", "call_zaun2"];
 const ZUSAMMENFASSUNGEN_MIT_ZAUN = EINE_ZUSAMMENFASSUNG + ZAUN_ANRUFE.length;
-const SEGMENT_SQL =
-  "INSERT INTO transcript_segment (call_id, tenant_id, role, text, at) VALUES ($1, $2, $3, $4, now()::text)";
+const ZEILEN = [
+  { role: "caller", text: "Ich moechte einen Termin" },
+  { role: "agent", text: "Gern, wann passt es Ihnen?" },
+];
+const GESPRAECHE = [ANRUF, ...ZAUN_ANRUFE].map((id) => mitGespraech({ id, direction: "outbound", transcript: ZEILEN }));
+const GESPRAECH_SQL = "UPDATE call SET cost_profile = $2, elevenlabs_conversation_id = $3, bridged_at = answered_at::timestamptz WHERE id = $1";
 const STATUS_SQL = "SELECT status FROM call WHERE id = $1";
 const OHNE_ERKENNUNG = "[webhook-idempotenz] wiederholte_zustellung weg=status art=ohne_erkennung grund=frist";
 
@@ -47,14 +52,13 @@ const senden = async (instanz, zustellung) => {
 };
 
 test("Status-Endzustellung gleichzeitig an zwei Instanzen: dieselbe Antwort, die Zusammenfassung entsteht genau einmal", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const gespraeche = await starteFertigeGespraeche(GESPRAECHE);
+  t.after(() => gespraeche.close());
   await mitDatenbankVorDemStart(
     t,
-    { anrufe: [ANRUF, ...ZAUN_ANRUFE], env: { WEBHOOK_ZUSTELLUNG_SECRET }, aenderungen: true },
+    { anrufe: [ANRUF, ...ZAUN_ANRUFE], env: { ...gespraeche.env, WEBHOOK_ZUSTELLUNG_SECRET }, aenderungen: true },
     async ({ sql, signer, modell, starte, aenderungen }) => {
-      for (const anruf of [ANRUF, ...ZAUN_ANRUFE]) {
-        await sql(SEGMENT_SQL, [anruf, BOOTSTRAP_TENANT_ID, "caller", "Ich moechte einen Termin"]);
-        await sql(SEGMENT_SQL, [anruf, BOOTSTRAP_TENANT_ID, "agent", "Gern, wann passt es Ihnen?"]);
-      }
+      for (const { id, costProfile, elevenlabsConversationId } of GESPRAECHE) await sql(GESPRAECH_SQL, [id, costProfile, elevenlabsConversationId]);
       const [a, b] = [await starte(), await starte()];
       const vorher = modell.count();
       const quellen = { quellen: [aenderungen, a.ereignisse, b.ereignisse] };

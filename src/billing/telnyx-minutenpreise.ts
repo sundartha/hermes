@@ -1,4 +1,4 @@
-import { MS_PER_MINUTE } from "../utils/timer.ts";
+import { MS_PER_MINUTE } from "../utils/eingang.ts";
 
 interface Minutenpreis {
   richtung: "outbound" | "inbound";
@@ -24,6 +24,10 @@ export function telnyxMinuten(answeredAt: string | null, endedAt: string | null)
   const dauerMs = zeitpunkt(endedAt ?? "") - zeitpunkt(answeredAt);
   if (!Number.isFinite(dauerMs) || dauerMs < 0) return null;
   return Math.max(1, Math.ceil(dauerMs / MS_PER_MINUTE));
+}
+
+export function bepreisteZiele(): Pick<Minutenpreis, "richtung" | "praefix">[] {
+  return MINUTENPREISE.map(({ richtung, praefix }) => ({ richtung, praefix }));
 }
 
 export function minutenpreis(richtung: string, nummer: string | null): number | null {

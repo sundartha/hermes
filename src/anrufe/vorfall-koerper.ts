@@ -1,4 +1,4 @@
-import { alarmEingangArt } from "../begriffe/alarm-eingang.ts";
+import { alarmEingangArt } from "../begriffe/eingang.ts";
 
 export const MELDEZEILE_MAX_ZEICHEN = 1000;
 

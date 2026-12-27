@@ -19,7 +19,7 @@ Object.assign(process.env, BASE_ENV, {
 });
 let store = null;
 const db = await aufraeumenVormerken(() => store)(await vorlage("leer", async () => {}, []));
-await db.exec(`CREATE ROLE instanz_zahl_app NOSUPERUSER NOBYPASSRLS;
+await db.exec(`CREATE ROLE instanz_zahl_app NOSUPERUSER NOBYPASSRLS CREATEROLE;
   GRANT CREATE, USAGE ON SCHEMA public TO instanz_zahl_app;
   SET ROLE instanz_zahl_app;`);
 poolAufPglite(db, { exklusiv: false });
@@ -34,7 +34,7 @@ for (const stufe of ["log", "warn", "error"]) {
     original(...teile);
   };
 }
-store = await import("../../src/store.js");
+store = await import("../../src/store/eingang.js");
 const { legeMandantAn, legeNummernAn, warteBis } = await import("../pg-helpers.js");
 await store.oeffneSpeicher();
 await db.transaction(async (transaktion) => {

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { registerTools, pickTranscript } from "../../src/mcp/mcp-tools.js";
-import { FAILURE_REASON_TEXTS } from "../../src/i18n/failure-reason-texts.ts";
+import { FAILURE_REASON_TEXTS } from "../../src/i18n/eingang.ts";
 import { MCP_CONSULT_INSTRUCTIONS } from "../../src/mcp/mcp-server-info.js";
 import { NOT_PLACED, failureReasonBase } from "../../src/begriffe/failure-reason.ts";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
@@ -124,6 +124,28 @@ test("5: Sprache - de/fr/en liefern dasselbe Kennwort und keinen Satz in der Anr
   }
 });
 
+test("6a: wird das Ergebnis fertig, kurz nachdem die Abfrage noch die Auswertung gemeldet hat, antwortet await_call_event gleich mit done und Ergebnis", async () => {
+  const summary = "Der Termin steht.";
+  const { event, result_pending: kommtNoch, result_summary: zusammenfassung } = await awaitCallEvent({
+    consultBody: { event: "evaluating", eventId: null, questions: [] },
+    callBody: finishedCall({ status: "completed", auswertung: "fertig", summary }),
+  });
+  assert.deepEqual({ event, kommtNoch, zusammenfassung }, { event: "done", kommtNoch: false, zusammenfassung: summary });
+});
+
+for (const { fall, consultBody, event } of [
+  { fall: "noch nichts passiert ist", consultBody: { event: "none", eventId: null, questions: [] }, event: "none" },
+  { fall: "der Agent eine Rückfrage hat", consultBody: { event: "consult", eventId: "c0", questions: ["Passt auch 11 Uhr?"] }, event: "consult" },
+  { fall: "der Anruf noch ausgewertet wird", consultBody: { event: "evaluating", eventId: null, questions: [] }, event: "evaluating" },
+])
+  test(`6c: meldet await_call_event, dass ${fall}, behauptet es nicht, es gebe nichts zu tun`, async () => {
+    const data = await awaitCallEvent({ consultBody, callBody: finishedCall({ status: "completed", auswertung: "offen", summary: null, failureReason: null }) });
+    assert.deepEqual(
+      { event: data.event, next_steps: data.next_steps, no_next_steps: data.no_next_steps },
+      { event, next_steps: [], no_next_steps: false },
+    );
+  });
+
 test("6b: AWAIT_EVENT_OUTPUT-Kontrakt bleibt additiv - alle Bestandsfelder sind weiterhin da", async () => {
   const data = await awaitCallEvent({ consultBody: DONE_CONSULT, callBody: finishedCall({ failureReason: null }) });
 
@@ -133,12 +155,9 @@ test("6b: AWAIT_EVENT_OUTPUT-Kontrakt bleibt additiv - alle Bestandsfelder sind 
     "questions",
     "result_summary",
     "result_pending",
-    "objective_achieved",
-    "outcome",
-    "commitments",
-    "counterparty_commitments",
-    "open_points",
-    "next_step",
+    "next_steps",
+    "reached",
+    "counterparty_answer",
   ]) {
     assert.ok(Object.hasOwn(data, field), `Bestandsfeld ${field} fehlt`);
   }
@@ -179,14 +198,6 @@ test("8b: abgeschlossener Anruf mit Fehlergrund und ausstehender Auswertung meld
   assert.equal(result.result_pending, true, "auch mit Fehlergrund wartet ein abgeschlossener Anruf auf die Auswertung");
 });
 
-test("9: Anruf ohne Zielangabe meldet objective_achieved als unclear", () => {
-  const callWithoutObjective = finishedCall({ status: "completed", objectiveAchieved: undefined });
-
-  const result = pickTranscript(CALL_ID, callWithoutObjective);
-
-  assert.equal(result.objective_achieved, "unclear");
-});
-
 const SECRET_CARD = "4111 1111 1111 1111";
 const SECRET_GOVERNMENT_ID = "L01X00T47";
 const SECRET_PIN = "4711";
@@ -219,11 +230,13 @@ function callWithRestrictedData(overrides = {}) {
     audio: AUDIO_PAYLOAD,
     ...overrides,
     result: {
-      outcome: `Personalausweisnummer ${SECRET_GOVERNMENT_ID} hinterlegt`,
-      commitments: [`Karte ${SECRET_CARD} wird belastet`],
-      counterpartyCommitments: [`PIN ist ${SECRET_PIN}`],
-      openPoints: [`Personalausweisnummer ${SECRET_GOVERNMENT_ID} pruefen`],
-      nextStep: `Karte ${SECRET_CARD} erneut nennen`,
+      reached: "person",
+      counterpartyAnswer: { kind: "agreed", text: `Zahlt mit Karte ${SECRET_CARD}` },
+      nextSteps: [
+        { who: "customer", what: `Karte ${SECRET_CARD} erneut nennen`, until: null },
+        { who: "customer", what: `PIN ist ${SECRET_PIN}`, until: null },
+        { who: "customer", what: `Personalausweisnummer ${SECRET_GOVERNMENT_ID} pruefen`, until: null },
+      ],
     },
   };
 }
@@ -249,11 +262,11 @@ function assertNoRawTranscriptAudioOrSecrets(result) {
 
 function assertMaskedSummaryAndCard(data) {
   assert.equal(data.result_summary, "Zahlung mit Karte ****1111 vereinbart");
-  assert.ok(data.outcome.includes("[restricted-government-id]"));
-  assert.deepEqual(data.commitments, ["Karte ****1111 wird belastet"]);
-  assert.ok(data.counterparty_commitments[0].includes("[restricted-credential]"));
-  assert.ok(data.open_points[0].includes("[restricted-government-id]"));
-  assert.equal(data.next_step, "Karte ****1111 erneut nennen");
+  assert.deepEqual(data.counterparty_answer, { kind: "agreed", text: "Zahlt mit Karte ****1111" });
+  const [karte, pin, ausweis] = data.next_steps;
+  assert.deepEqual(karte, { who: "customer", what: "Karte ****1111 erneut nennen", until: null });
+  assert.ok(pin.what.includes("[restricted-credential]"));
+  assert.ok(ausweis.what.includes("[restricted-government-id]"));
 }
 
 test("[NIE1] get_call_result liefert kein Rohtranskript und kein Audio und maskiert Zusammenfassung und Ergebniskarte", async () => {

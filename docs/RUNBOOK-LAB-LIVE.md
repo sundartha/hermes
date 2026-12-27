@@ -123,10 +123,8 @@ ansieht; GitHub fragt ihn ueber `.github/CODEOWNERS` als Pruefer an. Der Deploy 
 Produktion); es gibt keinen Sonderweg und keine neue Umgebungsvariable an Hermes.
 Keine Pruefung wird dafuer gelockert.
 
-**Regeln je Art.** Die Art eines Update-PRs bestimmt
-`updateArtBestimmen` in `tools/mutation-laeufe.mjs`. Bei mehreren Paketen in
-einem PR gewinnt die hoechste Art; ein Sammel-PR mit einem Major gilt als
-`major`.
+**Regeln je Art.** Die Art eines Update-PRs folgt aus dem hoechsten
+Versionssprung im PR; ein Sammel-PR mit einem Major gilt als `major`.
 
 | Art | Wartezeit (Quelle) | Urteil und Merge |
 |---|---|---|
@@ -164,8 +162,11 @@ Merge-Commit; `git revert` des Commits als neuer PR nimmt ihn zurueck.
   `elevenlabs/agents.json`. Ablauf: erst `staging.json` aendern und mergen, auf
   Staging testen, dann dieselbe Aenderung in `produktion.json` uebernehmen und
   die Produktion ausrollen (das Ausrollen uebertraegt den Agenten,
-  siehe "Uebertragung"). Ein Merge nur an `staging.json` baut Staging nicht
-  sofort (`STAGING_SOFORT_PFADE` in `tools/deploy-weg/einstellungen.mjs`); zum
+  siehe "Uebertragung"). Die `tool_ids` nicht mit uebernehmen: Jede Umgebung hat
+  eigene Werkzeuge. Was sich an den Staging-Werkzeugen geaendert hat, von Hand an
+  den Produktions-Werkzeugen bei ElevenLabs und in
+  `elevenlabs/tool_configs/produktion/` nachziehen. Ein Merge nur an
+  `staging.json` baut Staging nicht sofort (`STAGING_SOFORT_PFADE` in `tools/deploy-weg/einstellungen.mjs`); zum
   Testen den Staging-Bau von Hand ausloesen.
 - Uebertragung: Die Produktion (`Hermes`) hat in `render.yaml` den
   `preDeployCommand` `npm run elevenlabs:push` (ohne Schalter), jedes Ausrollen
@@ -182,8 +183,8 @@ Merge-Commit; `git revert` des Commits als neuer PR nimmt ihn zurueck.
   `preDeployCommand` lesen. Wertabweichungen faengt nur die Staging-Probe, und
   nur fuer die Felder aus `PROBE_AGENT_FELDER` (`src/begriffe/anrufe.ts`).
   Den `preDeployCommand` aendern nur Antonio oder Jonas (Staging zuerst).
-  `tool_configs/` wird beim Deploy nicht
-  uebertragen. Das Workspace-Geheimnis `hermes_init_webhook_token` muss vorher
+  `elevenlabs/tool_configs/<umgebung>/` beschreibt die Werkzeuge nur und wird
+  nicht uebertragen. Das Workspace-Geheimnis `hermes_init_webhook_token` muss vorher
   bei ElevenLabs angelegt sein, je ein Wert fuer `production` und `staging`.
 - Dienste, die auf Free laufen: 750 Free-Stunden je Workspace und Monat;
   danach setzt Render alle Free-Dienste bis Monatsende aus. Ist ein
@@ -197,9 +198,10 @@ Merge-Commit; `git revert` des Commits als neuer PR nimmt ihn zurueck.
   des Stoppens bis zum Ablauf der Gesamtfrist `503` sehen.
 - Notaus: erster Schritt ist `POST /intern/anrufpause`, damit keine neuen
   Anrufe ausgeloest werden; erst danach Dienst stoppen oder Schalter setzen.
-- `hermes-web` baut nicht bei jedem Merge: eine Aenderung unter `apps/web/`
-  geht auf der Live-Website erst mit einem Handstart live, auch ein
-  Abhaengigkeits-Update oder dessen Ruecknahme. Stand und Ruecknahme: "Auto-Deploy bei Render".
+- `hermes-web` baut nicht bei jedem Merge: eine Aenderung unter `apps/web/` oder
+  `src/ui/` (von dort kommt die Anrufkarte der Startseite) geht auf der
+  Live-Website erst mit einem Handstart live, auch ein Abhaengigkeits-Update
+  oder dessen Ruecknahme. Stand und Ruecknahme: "Auto-Deploy bei Render".
 - Welche Pfade bei Render keinen Bau ausloesen, steht in `render.yaml` unter
   `buildFilter` bei `Hermes` und `hermes-web`; die Liste ist
   `RENDER_AUSGENOMMENE_PFADE` in `tools/deploy-weg/einstellungen.mjs`, ein Test
@@ -350,9 +352,8 @@ Stunden. Schritt 4 und 5 gelten fuer Staging so:
   verknuepft, die Datei nennt aber `staging-echt`. Solange ein Lasttest laeuft
   oder `staging-last` verknuepft ist, nichts freigeben.
 - Die Gruppe im Dashboard nicht von Hand wechseln: Der Ablauf „Lasttest“ stellt
-  um und am Ende zurueck. Ist `staging-last` noch verknuepft, obwohl weder ein
-  Lasttest noch ein Bestand auf Staging laeuft, den Ablauf „staging“ auf
-  `master` starten. Er stellt vor dem Bauen den Normalmodus her.
+  um und am Ende zurueck. Ist `staging-last` noch verknuepft, obwohl kein
+  Lasttest laeuft, den Ablauf „staging“ auf `master` starten. Er stellt vor dem Bauen den Normalmodus her.
 - Vor jeder Freigabe muss der Plan ohne geaenderte Werte sein. Weicht ein Wert
   ab, weil er bei Render inzwischen anders steht, zuerst die Datei per Pull
   Request nachziehen.

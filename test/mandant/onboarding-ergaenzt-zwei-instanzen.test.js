@@ -12,8 +12,6 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 const HTTP_OK = 200;
 const HTTP_SERVICE_UNAVAILABLE = 503;
 const TENANT = "t_onboarding_ergaenzt";
-const EINGABE_NUMMER = "+49 151 1234-5678";
-const GESPEICHERTE_NUMMER = "+4915112345678";
 const VORHANDENE_NUMMER = "+4915100000009";
 const ONBOARDING_SCHREIBEN = /^\s*UPDATE\s+tenant\b[\s\S]*\bowner_name\b/i;
 const ZEILE_SQL = `SELECT owner_name, first_name, country, timezone, private_number FROM tenant WHERE id = $1`;
@@ -78,7 +76,6 @@ async function onboarden(store, body, { provisioning, audit = () => {} }) {
         provisioningCountry: "DE",
         provisioningEnabled: true,
         maxNumbersPerTenant: 10,
-        maxNumbers: 100,
       }),
     }),
   );
@@ -98,27 +95,23 @@ async function onboarden(store, body, { provisioning, audit = () => {} }) {
 
 const ONBOARDING = {
   tenantId: TENANT,
-  privateNumber: EINGABE_NUMMER,
   firstName: "Ada",
   lastName: "Lovelace",
   country: "DE",
 };
 
-test("Kriterium 9: Onboarding auf A ergänzt einen bestehenden Kunden ohne Nummer und Namen dauerhaft, B liest die normalisierte Nummer, den Namen und Land/Zeitzone", async () => {
-  const { db, a, b } = await zweiInstanzen();
+test("Kriterium 9: Onboarding auf A ergänzt einen bestehenden Kunden ohne Namen dauerhaft, B liest den Namen und Land/Zeitzone", async () => {
+  const { a, b } = await zweiInstanzen();
   const { provisioning } = provisioningZaehler();
 
   const antwort = await onboarden(a, ONBOARDING, { provisioning });
 
   assert.equal(antwort.status, HTTP_OK, JSON.stringify(antwort.body));
   const kunde = await b.kunde(TENANT);
-  assert.equal(kunde.privateNumber, GESPEICHERTE_NUMMER, "die normalisierte E.164-Form, nie die Eingabe");
   assert.equal(kunde.ownerName, "Ada Lovelace");
   assert.equal(kunde.firstName, "Ada");
   assert.equal(kunde.country, "DE");
   assert.equal(kunde.timezone, "Europe/Berlin");
-  const zeile = (await db.query(ZEILE_SQL, [TENANT])).rows[0];
-  assert.equal(zeile.private_number, GESPEICHERTE_NUMMER);
 });
 
 test("Kriterium 9: hat der bestehende Kunde schon Nummer und Namen, bleiben sie beim Onboarding unverändert, Land und Zeitzone kommen aus dem Onboarding", async () => {
@@ -139,20 +132,6 @@ test("Kriterium 9: hat der bestehende Kunde schon Nummer und Namen, bleiben sie 
   assert.equal(kunde.country, "DE");
   assert.equal(kunde.timezone, "Europe/Berlin");
 });
-
-for (const [eingabe, privateNumber] of [["fehlt", undefined], ["ist leer", ""]]) {
-  test(`Onboarding ohne private Nummer (Feld ${eingabe}) gelingt, speichert den Namen und lässt die private Nummer leer`, async () => {
-    const { db, a } = await zweiInstanzen();
-    const { provisioning } = provisioningZaehler();
-
-    const antwort = await onboarden(a, { ...ONBOARDING, privateNumber }, { provisioning });
-
-    assert.equal(antwort.status, HTTP_OK, JSON.stringify(antwort.body));
-    const zeile = (await db.query(ZEILE_SQL, [TENANT])).rows[0];
-    assert.equal(zeile.owner_name, "Ada Lovelace");
-    assert.equal(zeile.private_number, null);
-  });
-}
 
 test("Kriterium 9: scheitert das Ergänzen in der Datenbank, antwortet das Onboarding 503 persistence_failed, stellt keine Nummer bereit und die Kundenzeile bleibt unverändert", async (t) => {
   const kaputt = { an: false };

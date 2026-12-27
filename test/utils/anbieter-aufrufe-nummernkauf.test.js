@@ -40,7 +40,7 @@ const { makeProvisioningOrchestrator } = await import("../../src/nummern/eingang
 const { handleProvisionJob } = await import("../../src/nummern/eingang.ts");
 const { numberProvisioning } = await import("../../src/telephony/registry.ts");
 const { createQueue } = await import("../../src/nummern/eingang.ts");
-const { NUMBER_STATUS } = await import("../../src/store.js");
+const { NUMBER_STATUS } = await import("../../src/store/eingang.js");
 
 const ZAHLUNGSART_KARTE = "card";
 
@@ -112,7 +112,6 @@ async function aufbau() {
     provisioningCountry: "US",
     forceNumberCountry: "",
     geoEnabled: false,
-    maxNumbers: 10,
     maxNumbersPerTenant: 1,
     defaultTenantBudgetCents: 0,
   });

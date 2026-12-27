@@ -11,7 +11,6 @@ const laufendesHermes = await starteHermesMitPglite({
   zusatzRollen: [ROLLE],
   appRolleDatenbankAnlegen: true,
   appRolleVerwaltetZusatzRollen: true,
-  appRolleErstelltRollen: true,
   clientBruecke: true,
   unterKennzahlenLeser: true,
   kennzahlenAdresse: ADRESSE,
@@ -29,7 +28,7 @@ function werkzeuge() {
 }
 
 test("B1: der Kennzahlen-Lauf lässt get_call_status eines laufenden Anrufs auf in_progress", async () => {
-  const store = await import("../../src/store.js");
+  const store = await import("../../src/store/eingang.js");
   const call = store.createCall({ direction: "outbound", from: "+4930000001", to: "+4930000002", tenantId: BOOTSTRAP_TENANT_ID });
   Object.assign(call, { status: "active", startedAt: zeitpunkt(0, "09:00:00"), answeredAt: zeitpunkt(0, "09:01:00") });
   await store.persistCall(call.id);

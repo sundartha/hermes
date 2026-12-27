@@ -19,7 +19,6 @@ test("Je Anruf werden zwei Plaetze vergeben, der dritte wird abgewiesen, andere 
   assert.notEqual(await plaetze.belegen(ANRUF("c1")), null);
   assert.equal(await plaetze.belegen(ANRUF("c1")), null);
   assert.notEqual(await plaetze.belegen(ANRUF("c2")), null);
-  assert.equal(plaetze.offenJeAnruf("c1"), 2);
 });
 
 test("Je Mandant werden vier Plaetze vergeben, der fuenfte wird abgewiesen, ein anderer Mandant bleibt frei", async () => {
@@ -37,7 +36,7 @@ test("Ein freigegebener Platz ist sofort wieder frei, und die Platzkennungen sin
   assert.equal(await plaetze.belegen(ANRUF("c1")), null);
   await plaetze.freigeben(erster);
   assert.notEqual(await plaetze.belegen(ANRUF("c1")), null);
-  assert.equal(plaetze.offenJeAnruf("c1"), 2);
+  assert.equal(await plaetze.belegen(ANRUF("c1")), null, "nach einer Freigabe ist genau ein Platz frei");
 });
 
 test("Ein Platz verfaellt genau mit seiner Haltefrist, eine Millisekunde davor zaehlt er noch", async () => {
@@ -48,7 +47,7 @@ test("Ein Platz verfaellt genau mit seiner Haltefrist, eine Millisekunde davor z
   assert.equal(await plaetze.belegen(ANRUF("c1")), null);
   uhr.jetzt += 1;
   assert.notEqual(await plaetze.belegen(ANRUF("c1")), null);
-  assert.equal(plaetze.offenJeAnruf("c1"), 1);
+  assert.notEqual(await plaetze.belegen(ANRUF("c1")), null, "beide alten Plaetze sind verfallen");
 });
 
 test("Die Platzablage der Fassade vergibt mit geoeffnetem Postgres Plaetze und zaehlt sie je Anruf", async () => {
@@ -57,26 +56,15 @@ test("Die Platzablage der Fassade vergibt mit geoeffnetem Postgres Plaetze und z
   assert.notEqual(erster, null);
   assert.notEqual(zweiter, null);
   assert.notEqual(erster, zweiter);
-  assert.equal(await konsultPlaetze.offenJeAnruf("fassade-c1"), 2);
-  assert.equal(await konsultPlaetze.offenJeAnruf("fassade-anderer"), 0);
+  assert.equal(await konsultPlaetze.belegen(ANRUF("fassade-c1")), null, "der dritte Abruf desselben Anrufs bekommt keinen Platz");
+  assert.notEqual(await konsultPlaetze.belegen(ANRUF("fassade-anderer")), null, "ein anderer Anruf bekommt einen Platz");
   await konsultPlaetze.freigeben(erster);
-  assert.equal(await konsultPlaetze.offenJeAnruf("fassade-c1"), 1);
-  await konsultPlaetze.freigeben(zweiter);
-  assert.equal(await konsultPlaetze.offenJeAnruf("fassade-c1"), 0);
+  assert.notEqual(await konsultPlaetze.belegen(ANRUF("fassade-c1")), null, "der freigegebene Platz ist wieder zu haben");
+  assert.equal(await konsultPlaetze.belegen(ANRUF("fassade-c1")), null, "nach einer Freigabe ist genau ein Platz frei");
 });
 
 test("Platzkennungen zaehlen aufwaerts ab 1", async () => {
   const { plaetze } = mitUhr();
   assert.equal(await plaetze.belegen(ANRUF("c1")), 1);
   assert.equal(await plaetze.belegen(ANRUF("c1")), 2);
-});
-
-test("offenJeAnruf zaehlt nur die Plaetze des gefragten Anrufs", async () => {
-  const { plaetze } = mitUhr();
-  await plaetze.belegen(ANRUF("c1"));
-  await plaetze.belegen(ANRUF("c2"));
-  await plaetze.belegen(ANRUF("c2"));
-  assert.equal(plaetze.offenJeAnruf("c1"), 1);
-  assert.equal(plaetze.offenJeAnruf("c2"), 2);
-  assert.equal(plaetze.offenJeAnruf("c3"), 0);
 });

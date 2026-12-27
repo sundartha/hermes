@@ -27,7 +27,7 @@ const { warteBis } = await import("../pg-helpers.js");
 let store = null;
 const anlegen = aufraeumenVormerken(() => store);
 const db = await anlegen(await vorlage("leer", async () => {}, []));
-await db.exec(`CREATE ROLE uebergabe_ohne_zuschlag_app NOSUPERUSER NOBYPASSRLS;
+await db.exec(`CREATE ROLE uebergabe_ohne_zuschlag_app NOSUPERUSER NOBYPASSRLS CREATEROLE;
   GRANT CREATE, USAGE ON SCHEMA public TO uebergabe_ohne_zuschlag_app;
   SET ROLE uebergabe_ohne_zuschlag_app;`);
 poolAufPglite(db);
@@ -38,7 +38,7 @@ const imMandanten = (anweisung, parameter = []) =>
     return (await tx.query(anweisung, parameter)).rows;
   });
 
-store = await import("../../src/store.js");
+store = await import("../../src/store/eingang.js");
 await store.oeffneSpeicher();
 const { legeMandantAn, legeNummernAn } = await import("../pg-helpers.js");
 await legeMandantAn(db, MANDANT, { kycLevel: "card", ownerName: "Uebergabe Ohne Zuschlag", ...kontingentSaat() });

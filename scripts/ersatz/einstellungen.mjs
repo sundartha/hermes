@@ -8,6 +8,7 @@ const STARTWERTE = Object.freeze({
   rueckfrageAnteil: 0,
   gespraechMs: 50_000,
   wartezeiten: "aus",
+  mitschrift: "aus",
 });
 const PROZENT_HOECHSTENS = 100;
 export const GESPRAECH_HOECHSTENS_MS = 7_200_000;
@@ -37,12 +38,14 @@ const istProzent = (wert) => Number.isFinite(wert) && wert >= 0 && wert <= PROZE
 const istGespraechsdauer = (wert) =>
   Number.isFinite(wert) && wert > 0 && wert <= GESPRAECH_HOECHSTENS_MS;
 const istWartezeiten = (wert) => wert === "echt" || wert === "aus";
+const istMitschrift = (wert) => wert === "an" || wert === "aus";
 
 const REGELN = new Map([
   ["fehlerquote", istProzent],
   ["rueckfrageAnteil", istProzent],
   ["gespraechMs", istGespraechsdauer],
   ["wartezeiten", istWartezeiten],
+  ["mitschrift", istMitschrift],
 ]);
 const istGueltig = ([name, wert]) => REGELN.get(name)?.(wert) ?? false;
 
@@ -61,7 +64,7 @@ export function wirksameWerte(einstellungen) {
   };
 }
 
-export function erzeugeEinstellungsWeg(werte, { verzoegerung, gescheitertesAuflegen }) {
+export function erzeugeEinstellungsWeg(werte, { verzoegerung, gescheitertesAuflegen, mitschrift }) {
   return {
     name: "ersatz",
     zugang: () => "bearer",
@@ -75,6 +78,7 @@ export function erzeugeEinstellungsWeg(werte, { verzoegerung, gescheitertesAufle
       Object.assign(werte, Object.fromEntries(aenderungen));
       gescheitertesAuflegen.beginneVonVorn();
       if (aenderungen.some(([name]) => name === "wartezeiten")) verzoegerung.beginneVonVorn();
+      if (werte.mitschrift === "aus") mitschrift.leere();
       return antworteJson(antwort, HTTP_OK, einstellbareWerte(werte));
     },
   };

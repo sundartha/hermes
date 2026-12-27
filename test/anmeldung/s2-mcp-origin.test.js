@@ -11,8 +11,8 @@ import {
   mcpOriginErlaubt,
   originLogWert,
   mcpCorsOrigin,
-} from "../../src/middleware.ts";
-import { angekuendigterOriginFindings, kanonischeAudience } from "../../src/boot-guard.ts";
+} from "../../src/utils/middleware.ts";
+import { angekuendigterOriginFindings, kanonischeAudience } from "../../src/konfiguration/boot-guard.ts";
 import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 

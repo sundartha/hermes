@@ -16,6 +16,7 @@ const AUFTRAGGEBER = "Erika Beispiel";
 const DEUTSCHLAND = TELNYX_TEST_PEER_NUMBER;
 const FRANKREICH = "+33612345678";
 const PORTUGAL = "+351912345678";
+const BRASILIEN = "+5511912345678";
 const JAPAN = "+819012345678";
 const USA = "+15125550143";
 
@@ -32,6 +33,7 @@ const FAELLE = [
   { name: "ohne Sprache an eine deutsche Nummer", to: DEUTSCHLAND, gespraech: "en", begruessung: "en" },
   { name: "ohne Sprache an eine japanische Nummer", to: JAPAN, gespraech: "en", begruessung: "en" },
   { name: "ohne Sprache an eine US-Nummer", to: USA, gespraech: "en", begruessung: "en" },
+  { name: "ohne Sprache an eine brasilianische Nummer", to: BRASILIEN, gespraech: "en", begruessung: "en" },
   { name: "ja ohne Übersetzung", language: "ja", to: DEUTSCHLAND, gespraech: "ja", begruessung: "en" },
   { name: "ar ohne Übersetzung", language: "ar", to: DEUTSCHLAND, gespraech: "ar", begruessung: "en" },
   { name: "es ohne Übersetzung", language: "es", to: DEUTSCHLAND, gespraech: "es", begruessung: "en" },

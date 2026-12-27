@@ -1,23 +1,30 @@
 import { liesRestsekunden } from "../billing/eingang.ts";
 import type { RestminutenSpeicher } from "../billing/eingang.ts";
-import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
+import {
+  BOOTSTRAP_TENANT_ID,
+  ELEVENLABS_HOECHSTDAUER_S,
+  MINUTEN_LESEN_FRIST_MS,
+  type AnrufZustand,
+  ANRUF_AKTIV,
+  START_UNKLAR_REASON,
+} from "../begriffe/eingang.ts";
 import type { MinutenJeTarif } from "../config.ts";
-import { ergebnisOderNull } from "../utils/ergebnis-oder-null.ts";
+import {
+  ergebnisOderNull,
+  imHintergrund,
+  MS_PER_MINUTE,
+  VERSAEUMTE_FRIST,
+  zaehleFristVersaeumt,
+  jetztDatum,
+  jetztMs,
+} from "../utils/eingang.ts";
 import { callMaxDurationMs as computeMaxDurationMs } from "./call-duration.ts";
-import { ELEVENLABS_HOECHSTDAUER_S, MINUTEN_LESEN_FRIST_MS } from "../begriffe/anrufe.ts";
-import type { AnrufZustand } from "../begriffe/anruf-zustand.ts";
-import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import { START_UNKLAR_REASON } from "../begriffe/failure-reason.ts";
 import { beendeAnruf } from "./anruf-abschluss.ts";
 import type { Endespeicher } from "./anruf-abschluss.ts";
 import { auflegenNachEnde, elevenLabsHangUpAction, vermerkeFehlergrund } from "./call-termination.ts";
 import type { Anspruchsspeicher } from "./ende-anspruch.ts";
 import type { AbrechnungsSchritt, EndeSchritt } from "./call-termination.ts";
-import { carrierEndMsOf } from "../begriffe/anrufdauer.ts";
 import { inDatenbankBeendet } from "./reattach.ts";
-import { MS_PER_MINUTE } from "../utils/timer.ts";
-import { VERSAEUMTE_FRIST, zaehleFristVersaeumt } from "../utils/betriebsmessung.ts";
-import { jetztDatum, jetztMs } from "../utils/zeitquelle.ts";
 import type { LeitungAuflegen } from "./leitung-auflegen.ts";
 
 export const CAP_FAILURE_REASON = "max-duration-cap";
@@ -40,9 +47,6 @@ const EL_ENDE_FEHLER = "[fristen] EL-Konversation loeschen fehlgeschlagen:";
 const LESE_FEHLER = "[max-duration] Anruf nicht lesbar:";
 
 const FRIST_FEHLER = "[fristen] Hoechstdauer-Frist schreiben fehlgeschlagen:";
-
-
-const carrierEndMs: (call: Call, nowMs: number) => number = carrierEndMsOf;
 
 interface Call {
   id: string;
@@ -106,7 +110,7 @@ interface CallLifecycleDeps {
   billThunk: (finishCall: unknown, store: Store, callId: string) => AbrechnungsSchritt;
   endActiveCall: ((callId: string) => Promise<unknown>) | null | undefined;
   reattachActiveCallCore: (callId: string, options: Record<string, unknown>) => Promise<ReattachResult>;
-  cappedEndedAtMs: (call: Call, carrierEndMs: number, capS: number) => number;
+  cappedEndedAtMs: (call: Call, endeMs: number, capS: number) => number;
   classifyCallTime: (call: Call, nowMs: number, capS: number) => { remaining: number; expired: boolean };
 }
 
@@ -131,9 +135,12 @@ interface FristZiel {
 
 function schreibeFrist({ schreibe, fehlerText }: FristZiel, call: Call, ms: number): void {
   const faelligAt = new Date(jetztMs() + ms).toISOString();
-  Promise.resolve(schreibe({ callId: call.id, tenantId: call.tenantId, faelligAt })).catch((fehler: unknown) => {
-    console.error(fehlerText, call.id, String(fehler));
-  });
+  imHintergrund(
+    () => schreibe({ callId: call.id, tenantId: call.tenantId, faelligAt }),
+    (fehler) => {
+      console.error(fehlerText, call.id, String(fehler));
+    },
+  );
 }
 
 async function loescheElKonversation(call: Call, endActiveCall: CallLifecycleDeps["endActiveCall"]): Promise<void> {
@@ -227,7 +234,7 @@ export function makeCallLifecycle({
         return;
       }
       const endedAtIso = new Date(
-        cappedEndedAtMs(call, carrierEndMs(call, jetztMs()), ELEVENLABS_HOECHSTDAUER_S),
+        cappedEndedAtMs(call, jetztMs(), ELEVENLABS_HOECHSTDAUER_S),
       ).toISOString();
       await beendeAnruf(
         { id: callId },

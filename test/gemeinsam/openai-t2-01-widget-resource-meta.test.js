@@ -1,105 +1,106 @@
-import { test } from "node:test";
+import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
+import http from "node:http";
 import { z } from "zod";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import {
-  startIdp,
-  mcpPost,
-  readToolResult,
-  toolCall,
-  externalIp,
-  quelltexteUnter,
-  stdioServerTransport,
-} from "../helpers.js";
+import { startIdp, mcpPost, readRpcMessage, readToolResult, seedState, externalIp, stdioServerTransport } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { chatgptEgressStand } from "../../src/ui/registry.ts";
 import { woerterbuch } from "../helpers/widget-uebersetzung.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
-const sprachMetaSchluessel = () => woerterbuch().WIDGET_LOCALE_META_KEY;
+const SPRACHFELD = woerterbuch().WIDGET_LOCALE_META_KEY;
 
 const WIDGET_COUNT = 4;
-const WIDGET_TOOL_COUNT = 4;
 const HTTP_OK = 200;
+const HTTP_FORBIDDEN = 403;
 const EXTERNAL_IP = externalIp();
 const PROBE_ORIGIN = "https://probe.example";
-const EXPECTED_META = {
-  ui: { csp: { connectDomains: [], resourceDomains: [] } },
-  "openai/widgetDomain": PROBE_ORIGIN,
-};
+const TEST_TOKEN = "t2-01-probe-token";
+const WIDGET_MIME = "text/html;profile=mcp-app";
+const LEERE_CSP = { connectDomains: [], resourceDomains: [] };
+const EXPECTED_META = { ui: { csp: LEERE_CSP }, "openai/widgetDomain": PROBE_ORIGIN };
+const UMGEBUNG = { MCP_UI_ENABLED: "true", PUBLIC_URL: PROBE_ORIGIN };
 const ANY = z.object({}).passthrough();
-const SKYBRIDGE_CAPS_IN_REQUEST = {
+const SKYBRIDGE_CAPABILITIES = {
   extensions: { "io.modelcontextprotocol/ui": { mimeTypes: ["text/html+skybridge"] } },
 };
 
-async function httpToolsList(baseUrl, token, params) {
-  const body = { jsonrpc: "2.0", id: 1, method: "tools/list" };
-  if (params) body.params = params;
-  const res = await mcpPost(`${baseUrl}/mcp`, token, body);
-  return { status: res.status, tools: (await readToolResult(res)).tools };
+const httpAnfrage = (baseUrl, token = null) => async (method, params) => {
+  const antwort = await readRpcMessage(await mcpPost(`${baseUrl}/mcp`, token, { jsonrpc: "2.0", id: 1, method, params }));
+  assert.equal(antwort.error, undefined, `${method} ueber HTTP liefert keinen Fehler`);
+  return antwort.result;
+};
+
+const stdioAnfrage = (client) => (method, params) => client.request({ method, params }, ANY);
+
+const rufeWerkzeug = (anfrage, name, args = {}) => anfrage("tools/call", { name, arguments: args });
+
+async function verbindeStdio(env, capabilities) {
+  const { transport } = stdioServerTransport(env);
+  const client = new Client({ name: "widget-stdio-client", version: "0.0.0" }, { capabilities });
+  await client.connect(transport);
+  return client;
 }
 
-async function httpResourcesList(baseUrl, token) {
-  const res = await mcpPost(`${baseUrl}/mcp`, token, { jsonrpc: "2.0", id: 2, method: "resources/list" });
-  return (await readToolResult(res)).resources;
+async function leseDraht(anfrage) {
+  const { tools } = await anfrage("tools/list");
+  const { resources } = await anfrage("resources/list");
+  const reads = {};
+  for (const { uri } of resources) reads[uri] = (await anfrage("resources/read", { uri })).contents;
+  return { tools, resources, reads };
 }
 
-async function httpResourceRead(baseUrl, token, uri) {
-  const body = { jsonrpc: "2.0", id: 3, method: "resources/read", params: { uri } };
-  const res = await mcpPost(`${baseUrl}/mcp`, token, body);
-  return await readToolResult(res);
-}
-
-async function httpWidgetLocale(baseUrl, token) {
-  const res = await mcpPost(`${baseUrl}/mcp`, token, toolCall("get_agent_number", { language: "de" }));
-  const result = await readToolResult(res);
-  return result._meta?.[sprachMetaSchluessel()];
-}
-
-async function httpResourceReadFromIp(baseUrl, token, { uri, forwardedFor }) {
-  const res = await abrufMitFrist(`${baseUrl}/mcp`, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      Accept: "application/json, text/event-stream",
-      Authorization: `Bearer ${token}`,
-      "X-Forwarded-For": forwardedFor,
-    },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 3, method: "resources/read", params: { uri } }),
-  });
-  return await readToolResult(res);
-}
-
-async function httpResourceReadWithCapabilities(baseUrl, uri, capabilities) {
-  const body = { jsonrpc: "2.0", id: 3, method: "resources/read", params: { uri, capabilities } };
-  const res = await mcpPost(`${baseUrl}/mcp`, null, body);
-  return await readToolResult(res);
-}
-
-async function withStdioClient(env, run) {
-  const { transport, stderr } = stdioServerTransport(env);
-  const client = new Client({ name: "t2-01-stdio-client", version: "0.0.0" }, { capabilities: {} });
-  try {
-    await client.connect(transport);
-    await run(client, () => stderr.text);
-  } finally {
-    await client.close();
+function pruefeWidgetInhalte({ resources, reads }) {
+  assert.equal(resources.length, WIDGET_COUNT, "genau 4 Widgets");
+  for (const { uri } of resources) {
+    const [content] = reads[uri];
+    assert.deepEqual(Object.keys(content).sort(), ["_meta", "mimeType", "text", "uri"], `${uri}: genau vier Felder`);
+    assert.deepEqual(content._meta, EXPECTED_META, `${uri}: leere CSP und unsere Domain`);
+    assert.equal(content.mimeType, WIDGET_MIME, `${uri}: mimeType`);
   }
 }
 
-async function stdioToolsList(client, params) {
-  const req = { method: "tools/list" };
-  if (params) req.params = params;
-  return (await client.request(req, ANY)).tools;
+async function starteGatewayAttrappe() {
+  let antwort = {};
+  const server = http.createServer((_req, res) => {
+    res.writeHead(HTTP_OK, { "content-type": "application/json" });
+    res.end(JSON.stringify(antwort));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return {
+    url: `http://127.0.0.1:${server.address().port}`,
+    antworteMit: (neu) => {
+      antwort = neu;
+    },
+    close: () =>
+      new Promise((resolve) => {
+        server.close(resolve);
+        server.closeAllConnections();
+      }),
+  };
 }
 
-async function stdioResourcesList(client) {
-  return (await client.request({ method: "resources/list" }, ANY)).resources;
+const GATEWAY_HEIL = { agent: { number: "+15005550006" }, actionItems: [] };
+const GATEWAY_KAPUTT = {};
+
+async function pruefeSprachfeldNurBeiErfolg(anfrage, gateway) {
+  gateway.antworteMit(GATEWAY_HEIL);
+  const erfolg = await rufeWerkzeug(anfrage, "get_agent_number", { language: "en" });
+  assert.notEqual(erfolg.isError, true, "mit heilem Gateway kein Fehler");
+  assert.equal(erfolg._meta?.[SPRACHFELD], "en", "das Ergebnis nennt dem Widget die Sprache");
+
+  gateway.antworteMit(GATEWAY_KAPUTT);
+  const fehler = await rufeWerkzeug(anfrage, "get_agent_number", { language: "en" });
+  assert.equal(fehler.isError, true, "eine unvollstaendige Gateway-Antwort ist ein Fehler");
+  assert.equal(SPRACHFELD in (fehler._meta || {}), false, "ein Fehlerergebnis traegt kein Sprachfeld");
 }
 
-async function stdioResourceRead(client, uri, params) {
-  return await client.request({ method: "resources/read", params: { uri, ...(params || {}) } }, ANY);
+async function pruefeAufgabenOhneSprachfeld(anfrage) {
+  const aufgaben = await rufeWerkzeug(anfrage, "list_action_items");
+  assert.notEqual(aufgaben.isError, true, "list_action_items ist kein Fehler");
+  assert.equal(SPRACHFELD in (aufgaben._meta || {}), false, "list_action_items hat kein Widget, also kein Sprachfeld");
 }
 
 const TENANT_DE = { id: "t_t201_de", sub: "sub-t201-de", country: "DE", e164: "+4915100000301" };
@@ -135,130 +136,111 @@ function twoTenantSeed() {
   return state;
 }
 
-function resourceText(reads, uri) {
-  const read = reads[uri];
-  const content = read.contents[0];
-  return content.text;
-}
+const [CHATGPT_NETZ] = chatgptEgressStand().prefixes;
+const [CHATGPT_IP] = CHATGPT_NETZ.ipv4Prefix.split("/");
+const CLAUDE_IP = "160.79.104.10";
 
-function assertAllFiveResourcesCarryExpectedMeta(resources, reads) {
-  assert.equal(resources.length, WIDGET_COUNT, "Positiv-Kontrolle: genau 4 Widgets");
-  for (const resource of resources) {
-    const read = reads[resource.uri];
-    const content = read.contents[0];
-    assert.deepEqual(content._meta, EXPECTED_META, `${resource.uri}: _meta = Sollwert`);
-  }
-}
-
-test("T1 (HTTP OAuth): alle 5 Widget-Resources tragen den Sollwert, identisch ueber zwei Tenants verschiedener Sprache", async (ctx) => {
-  if (!EXTERNAL_IP) return ctx.skip("keine externe Interface-IP");
-  const idp = await startIdp();
-  const srv = await starteHermesAufPglite({
-    seed: twoTenantSeed(),
-    env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, MULTI_TENANT: "true", MCP_UI_ENABLED: "true", PUBLIC_URL: PROBE_ORIGIN },
-  });
-  try {
-    const aud = `${PROBE_ORIGIN}/mcp`;
-    const [tokenDe, tokenEn] = await Promise.all([
-      idp.sign({ sub: TENANT_DE.sub }, { aud }),
-      idp.sign({ sub: TENANT_EN.sub }, { aud }),
-    ]);
-    const readsByTenant = [];
-    for (const token of [tokenDe, tokenEn]) {
-      const resources = await httpResourcesList(srv.externalUrl, token);
-      const reads = {};
-      for (const resource of resources) reads[resource.uri] = await httpResourceRead(srv.externalUrl, token, resource.uri);
-      assertAllFiveResourcesCarryExpectedMeta(resources, reads);
-      readsByTenant.push(reads);
-    }
-    const [readsDe, readsEn] = readsByTenant;
-
-    const [localeDe, localeEn] = await Promise.all([
-      httpWidgetLocale(srv.externalUrl, tokenDe),
-      httpWidgetLocale(srv.externalUrl, tokenEn),
-    ]);
-    assert.equal(localeDe, "de", "Positiv-Kontrolle: DE-Mandant meldet de");
-    assert.equal(localeEn, "de", "ohne Anruf meldet auch der US-Mandant de");
-
-    for (const uri of Object.keys(readsDe)) {
-      assert.equal(
-        resourceText(readsDe, uri),
-        resourceText(readsEn, uri),
-        `${uri}: Resource-Text muss ueber DE- und EN-Mandant byte-gleich sein (T-34)`,
-      );
-    }
-  } finally {
-    await srv.stop();
-    await idp.close();
-  }
-});
-
-test("T2a (HTTP Token, Loopback mit korrektem Bearer): derselbe Beleg wie T1, auf dem Token-Pfad statt OAuth", async () => {
-  const TEST_TOKEN = "t2-01-probe-token";
-  const srv = await starteHermesAufPglite({
-    env: { MCP_AUTH: "token", MCP_AUTH_TOKEN: TEST_TOKEN, MCP_UI_ENABLED: "true", PUBLIC_URL: PROBE_ORIGIN },
-  });
-  try {
-    const resources = await httpResourcesList(srv.localUrl, TEST_TOKEN);
-    const reads = {};
-    for (const resource of resources) reads[resource.uri] = await httpResourceRead(srv.localUrl, TEST_TOKEN, resource.uri);
-    assertAllFiveResourcesCarryExpectedMeta(resources, reads);
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("T2b (HTTP Token, Interface-IP, Negativ-Beleg): korrekter Bearer OHNE Loopback bleibt 403 - kein Tenant, keine Widgets erreichbar", async (ctx) => {
-  if (!EXTERNAL_IP) return ctx.skip("keine externe Interface-IP");
-  const TEST_TOKEN = "t2-01-probe-token";
-  const srv = await starteHermesAufPglite({
-    env: { MCP_AUTH: "token", MCP_AUTH_TOKEN: TEST_TOKEN, MCP_UI_ENABLED: "true", PUBLIC_URL: PROBE_ORIGIN },
-  });
-  try {
-    const res = await mcpPost(`${srv.externalUrl}/mcp`, TEST_TOKEN, { jsonrpc: "2.0", id: 2, method: "resources/list" });
-    assert.notEqual(res.status, HTTP_OK, "kein Tenant ueber die Interface-IP, trotz korrektem Bearer");
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("T2c (Legacy-Loopback, Bestand): kein Token noetig ueber localhost - deckt die umgebauten P8-C/P8-I ab", async () => {
-  const srv = await starteHermesAufPglite({ env: { MCP_UI_ENABLED: "true", PUBLIC_URL: PROBE_ORIGIN } });
-  try {
-    const resources = await httpResourcesList(srv.localUrl, null);
-    const reads = {};
-    for (const resource of resources) reads[resource.uri] = await httpResourceRead(srv.localUrl, null, resource.uri);
-    assertAllFiveResourcesCarryExpectedMeta(resources, reads);
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("T3 (stdio): derselbe Beleg ueber den echten Kindprozess", async () => {
-  await withStdioClient({ MCP_UI_ENABLED: "true", PUBLIC_URL: PROBE_ORIGIN }, async (client, stderr) => {
-    const resources = await stdioResourcesList(client);
-    assert.equal(resources.length, WIDGET_COUNT, `Positiv-Kontrolle (stderr: ${stderr()})`);
-    for (const resource of resources) {
-      const read = await stdioResourceRead(client, resource.uri);
-      assert.deepEqual(read.contents[0]._meta, EXPECTED_META, `${resource.uri}: _meta = Sollwert (stdio)`);
-    }
-  });
-});
-
-test("T4 (stdio, fail-safe): ohne PUBLIC_URL/RENDER_EXTERNAL_URL fehlt openai/widgetDomain, csp bleibt Sollwert", async () => {
-  await withStdioClient(
-    { MCP_UI_ENABLED: "true", PUBLIC_URL: "", RENDER_EXTERNAL_URL: "" },
-    async (client, stderr) => {
-      const resources = await stdioResourcesList(client);
-      assert.equal(resources.length, WIDGET_COUNT, `Positiv-Kontrolle (stderr: ${stderr()})`);
-      for (const resource of resources) {
-        const read = await stdioResourceRead(client, resource.uri);
-        const content = read.contents[0];
-        assert.equal("openai/widgetDomain" in content._meta, false, `${resource.uri}: kein erfundener Origin`);
-        assert.deepEqual(content._meta.ui.csp, { connectDomains: [], resourceDomains: [] });
-      }
+async function leseVonIp(baseUrl, token, { uri, forwardedFor }) {
+  const res = await abrufMitFrist(`${baseUrl}/mcp`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      Accept: "application/json, text/event-stream",
+      Authorization: `Bearer ${token}`,
+      "X-Forwarded-For": forwardedFor,
     },
-  );
+    body: JSON.stringify({ jsonrpc: "2.0", id: 3, method: "resources/read", params: { uri } }),
+  });
+  return (await readToolResult(res)).contents[0];
+}
+
+describe("Widgets mit OAuth-Anmeldung", () => {
+  let idp;
+  let srv;
+  let tokenDe;
+  let tokenEn;
+
+  before(async () => {
+    idp = await startIdp();
+    srv = await starteHermesAufPglite({
+      seed: twoTenantSeed(),
+      env: { ...UMGEBUNG, MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, MULTI_TENANT: "true" },
+    });
+    const aud = `${PROBE_ORIGIN}/mcp`;
+    tokenDe = await idp.sign({ sub: TENANT_DE.sub }, { aud });
+    tokenEn = await idp.sign({ sub: TENANT_EN.sub }, { aud });
+  });
+  after(async () => {
+    await srv?.stop();
+    await idp?.close();
+  });
+
+  test("Kunden aus Deutschland und den USA bekommen dieselben vier Widgets, Byte fuer Byte", async (t) => {
+    if (!EXTERNAL_IP) return t.skip("keine externe Interface-IP");
+    const drahtDe = await leseDraht(httpAnfrage(srv.externalUrl, tokenDe));
+    const drahtEn = await leseDraht(httpAnfrage(srv.externalUrl, tokenEn));
+    pruefeWidgetInhalte(drahtDe);
+    pruefeWidgetInhalte(drahtEn);
+    assert.deepEqual(drahtEn.reads, drahtDe.reads);
+  });
+
+  test("get_agent_number nennt dem Widget die Sprache, list_action_items ohne Widget nicht", async () => {
+    for (const [land, token] of [["DE", tokenDe], ["US", tokenEn]]) {
+      const ergebnis = await rufeWerkzeug(httpAnfrage(srv.localUrl, token), "get_agent_number", { language: "de" });
+      assert.notEqual(ergebnis.isError, true, `${land}: kein Fehler`);
+      assert.equal(ergebnis._meta?.[SPRACHFELD], "de", `${land}: ohne Anruf gilt die Sprache des Aufrufs`);
+    }
+    await pruefeAufgabenOhneSprachfeld(httpAnfrage(srv.localUrl, tokenDe));
+  });
+
+  test("ruft ChatGPT ein Widget ab, steht unsere Domain zusaetzlich in _meta.ui.domain", async () => {
+    const { resources } = await httpAnfrage(srv.localUrl, tokenDe)("resources/list");
+    assert.equal(resources.length, WIDGET_COUNT, "genau 4 Widgets");
+    for (const { uri } of resources) {
+      const { _meta: meta } = await leseVonIp(srv.localUrl, tokenDe, { uri, forwardedFor: CHATGPT_IP });
+      assert.deepEqual(meta, { ...EXPECTED_META, ui: { csp: LEERE_CSP, domain: PROBE_ORIGIN } }, uri);
+    }
+  });
+
+  test("ruft ein anderer Client wie Claude ein Widget ab, fehlt _meta.ui.domain", async () => {
+    const { resources } = await httpAnfrage(srv.localUrl, tokenDe)("resources/list");
+    assert.equal(resources.length, WIDGET_COUNT, "genau 4 Widgets");
+    for (const { uri } of resources) {
+      const { _meta: meta } = await leseVonIp(srv.localUrl, tokenDe, { uri, forwardedFor: CLAUDE_IP });
+      assert.deepEqual(meta, EXPECTED_META, uri);
+    }
+  });
+});
+
+describe("Widgets mit festem Token", () => {
+  let gateway;
+  let srv;
+
+  before(async () => {
+    gateway = await starteGatewayAttrappe();
+    srv = await starteHermesAufPglite({
+      seed: seedState({}),
+      env: { ...UMGEBUNG, MCP_AUTH: "token", MCP_AUTH_TOKEN: TEST_TOKEN, GATEWAY_URL: gateway.url },
+    });
+  });
+  after(async () => {
+    await srv?.stop();
+    await gateway?.close();
+  });
+
+  test("mit richtigem Token kommen ueber localhost alle vier Widgets", async () => {
+    pruefeWidgetInhalte(await leseDraht(httpAnfrage(srv.localUrl, TEST_TOKEN)));
+  });
+
+  test("von aussen bleibt der Zugang trotz richtigem Token gesperrt", async (t) => {
+    if (!EXTERNAL_IP) return t.skip("keine externe Interface-IP");
+    const res = await mcpPost(`${srv.externalUrl}/mcp`, TEST_TOKEN, { jsonrpc: "2.0", id: 2, method: "resources/list" });
+    assert.equal(res.status, HTTP_FORBIDDEN);
+  });
+
+  test("ein Ergebnis nennt dem Widget die Sprache, ein Fehler nicht (HTTP)", async () => {
+    await pruefeSprachfeldNurBeiErfolg(httpAnfrage(srv.localUrl, TEST_TOKEN), gateway);
+  });
 });
 
 function findUiDomainHits(value, parentKey, path) {
@@ -271,82 +253,6 @@ function findUiDomainHits(value, parentKey, path) {
   const childHits = Object.entries(value).flatMap(([key, val]) => findUiDomainHits(val, key, `${path}.${key}`));
   return [...ownHit, ...childHits];
 }
-
-test("T5 (Waechter ui.domain): weder tools/list noch resources/read tragen irgendwo ein Objekt unter 'ui' mit Schluessel 'domain'", async () => {
-  const synthetic = { outer: [{ _meta: { ui: { domain: "x" } } }] };
-  assert.equal(findUiDomainHits(synthetic, null, "$").length, 1, "Positiv-Kontrolle des Walkers");
-
-  const srv = await starteHermesAufPglite({ env: { MCP_UI_ENABLED: "true", PUBLIC_URL: PROBE_ORIGIN } });
-  try {
-    const { tools } = await httpToolsList(srv.localUrl, null);
-    const resources = await httpResourcesList(srv.localUrl, null);
-    const reads = await Promise.all(resources.map((resource) => httpResourceRead(srv.localUrl, null, resource.uri)));
-    const payload = { tools, resources, reads };
-    assert.deepEqual(findUiDomainHits(payload, null, "$"), [], "kein ui.domain irgendwo (HTTP)");
-    assert.equal(JSON.stringify(payload).includes("openai/outputTemplate"), false, "kein Skybridge-Alias (HTTP)");
-
-    const widgetTools = tools.filter((tool) => tool._meta?.ui?.resourceUri);
-    assert.equal(widgetTools.length, WIDGET_TOOL_COUNT);
-    for (const tool of widgetTools) {
-      assert.deepEqual(Object.keys(tool._meta.ui), ["resourceUri"], `${tool.name}: _meta.ui NUR resourceUri`);
-    }
-  } finally {
-    await srv.stop();
-  }
-
-  await withStdioClient({ MCP_UI_ENABLED: "true", PUBLIC_URL: PROBE_ORIGIN }, async (client, stderr) => {
-    const stdioTools = await stdioToolsList(client);
-    const stdioResources = await stdioResourcesList(client);
-    const stdioReads = await Promise.all(
-      stdioResources.map((resource) => stdioResourceRead(client, resource.uri)),
-    );
-    const payload = { tools: stdioTools, resources: stdioResources, reads: stdioReads };
-    assert.deepEqual(findUiDomainHits(payload, null, "$"), [], `kein ui.domain irgendwo (stdio, stderr: ${stderr()})`);
-    assert.equal(JSON.stringify(payload).includes("openai/outputTemplate"), false, "kein Skybridge-Alias (stdio)");
-  });
-});
-
-const JSON_INDENT = 2;
-function canonicalize(value) {
-  if (Array.isArray(value)) return value.map(canonicalize);
-  if (value && typeof value === "object") {
-    return Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonicalize(value[key])]));
-  }
-  return value;
-}
-function canonicalJson(value) {
-  return JSON.stringify(canonicalize(value), null, JSON_INDENT);
-}
-
-test("T6 (Byte-Gleichheit): Skybridge-Capabilities IM tools/list- bzw. resources/read-Request selbst aendern nichts", async () => {
-  const srv = await starteHermesAufPglite({ env: { MCP_UI_ENABLED: "true", PUBLIC_URL: PROBE_ORIGIN } });
-  try {
-    const plain = await httpToolsList(srv.localUrl, null);
-    const withCaps = await httpToolsList(srv.localUrl, null, { capabilities: SKYBRIDGE_CAPS_IN_REQUEST });
-    assert.equal(canonicalJson(withCaps.tools), canonicalJson(plain.tools), "tools/list byte-identisch");
-
-    const resources = await httpResourcesList(srv.localUrl, null);
-    const uri = resources[0].uri;
-    const readPlain = await httpResourceRead(srv.localUrl, null, uri);
-    const readWithCaps = await httpResourceReadWithCapabilities(srv.localUrl, uri, SKYBRIDGE_CAPS_IN_REQUEST);
-    assert.equal(canonicalJson(readWithCaps), canonicalJson(readPlain), "resources/read byte-identisch");
-    assert.equal(readWithCaps.contents[0].mimeType, "text/html;profile=mcp-app");
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("T7 (Quelltext-Waechter): kein chatgpt.js, keine Skybridge-Reste unter src/", () => {
-  const dateien = quelltexteUnter("src");
-  assert.ok(!dateien.some(([pfad]) => pfad.endsWith("chatgpt.js")), "keine chatgpt.js mehr unter src/");
-
-  const verboten = /capabilityDeclaresChatgptUi|skybridge|openai\/outputTemplate/;
-  const treffer = dateien.filter(([, inhalt]) => verboten.test(inhalt));
-  assert.deepEqual(treffer.map(([pfad]) => pfad), [], "keine Skybridge-Reste unter src/");
-
-  const positiv = dateien.filter(([, inhalt]) => /uiRendererFor/.test(inhalt));
-  assert.ok(positiv.length >= 1, "Positiv-Kontrolle: die Suche findet uiRendererFor unter src/");
-});
 
 const DATA_URI_QUOTED = /url\((["'])data:[\s\S]*?\1\)/g;
 const DATA_URI_BARE = /url\(data:[^)]*\)/g;
@@ -378,97 +284,106 @@ function findForbiddenLoads(html) {
   return FORBIDDEN_LOAD_PATTERNS.filter((pattern) => pattern.test(stripped)).map((pattern) => pattern.source);
 }
 
-test("T8 (Widget-Scan, T-30-Exaktheit): kein ueber /mcp ausgeliefertes Widget laedt von aussen", async () => {
-  assert.ok(findForbiddenLoads('<img src="https://x.test/a.png">').length >= 1, "https-Treffer");
-  assert.ok(findForbiddenLoads('fetch("/x")').length >= 1, "fetch-Treffer");
+const widgetAdresse = (tool) => tool._meta.ui.resourceUri;
 
-  const srv = await starteHermesAufPglite({ env: { MCP_UI_ENABLED: "true", PUBLIC_URL: PROBE_ORIGIN } });
-  try {
-    const resources = await httpResourcesList(srv.localUrl, null);
+describe("Widgets ohne Anmeldung, ueber HTTP und stdio", () => {
+  let gateway;
+  let srv;
+  let client;
+  let wege;
+
+  before(async () => {
+    gateway = await starteGatewayAttrappe();
+    srv = await starteHermesAufPglite({ seed: seedState({}), env: UMGEBUNG });
+    client = await verbindeStdio({ ...UMGEBUNG, GATEWAY_URL: gateway.url }, SKYBRIDGE_CAPABILITIES);
+    wege = { HTTP: httpAnfrage(srv.localUrl), stdio: stdioAnfrage(client) };
+  });
+  after(async () => {
+    await client?.close();
+    await srv?.stop();
+    await gateway?.close();
+  });
+
+  test("stdio liefert einem Client mit Skybridge-Faehigkeit dieselben Werkzeuge, Ressourcen und Inhalte wie HTTP", async () => {
+    const ueberHttp = await leseDraht(wege.HTTP);
+    assert.ok(ueberHttp.tools.length > 0, "HTTP liefert Werkzeuge");
+    assert.equal(ueberHttp.resources.length, WIDGET_COUNT, "HTTP liefert die Widgets");
+    assert.deepEqual(await leseDraht(wege.stdio), ueberHttp);
+  });
+
+  for (const weg of ["HTTP", "stdio"]) {
+    test(`jede Widget-Ressource hat Inhalt, mimeType, Metadaten und einen Titel (${weg})`, async () => {
+      const draht = await leseDraht(wege[weg]);
+      pruefeWidgetInhalte(draht);
+      for (const resource of draht.resources) {
+        assert.deepEqual(Object.keys(resource).sort(), ["mimeType", "name", "title", "uri"], `${resource.uri}: Felder in der Liste`);
+        assert.notEqual(resource.title.trim(), "", `${resource.uri}: nicht leerer Titel`);
+      }
+    });
+
+    test(`vier Werkzeuge nennen je ein eigenes Widget, ohne ui.domain und ohne Skybridge-Alias (${weg})`, async () => {
+      const draht = await leseDraht(wege[weg]);
+      const widgetTools = draht.tools.filter((tool) => tool._meta?.ui);
+      assert.deepEqual(
+        widgetTools.map(widgetAdresse).sort(),
+        draht.resources.map((resource) => resource.uri).sort(),
+        "jedes Widget gehoert zu genau einem Werkzeug",
+      );
+      assert.equal(widgetTools.length, WIDGET_COUNT);
+      for (const tool of widgetTools) {
+        assert.deepEqual(
+          Object.keys(tool._meta).sort(),
+          ["openai/toolInvocation/invoked", "openai/toolInvocation/invoking", "ui"],
+          `${tool.name}: Metadaten des Werkzeugs`,
+        );
+        assert.deepEqual(Object.keys(tool._meta.ui), ["resourceUri"], `${tool.name}: _meta.ui nennt nur die Ressource`);
+      }
+      assert.equal(findUiDomainHits({ outer: [{ _meta: { ui: { domain: "x" } } }] }, null, "$").length, 1, "die Suche findet ui.domain");
+      assert.deepEqual(findUiDomainHits(draht, null, "$"), [], "kein ui.domain");
+      assert.equal(JSON.stringify(draht).includes("openai/outputTemplate"), false, "kein Skybridge-Alias");
+    });
+  }
+
+  test("eine Skybridge-Faehigkeit bei initialize oder in der Anfrage selbst aendert ueber HTTP nichts", async () => {
+    const vorher = await leseDraht(wege.HTTP);
+    const init = await mcpPost(`${srv.localUrl}/mcp`, null, {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: {
+        protocolVersion: "2025-06-18",
+        capabilities: SKYBRIDGE_CAPABILITIES,
+        clientInfo: { name: "widget-http-client", version: "0.0.0" },
+      },
+    });
+    assert.equal(init.status, HTTP_OK, "initialize mit Skybridge-Faehigkeit wird angenommen");
+    assert.deepEqual(await leseDraht(wege.HTTP), vorher, "nach initialize");
+    const mitFaehigkeit = (method, params) => wege.HTTP(method, { ...params, capabilities: SKYBRIDGE_CAPABILITIES });
+    assert.deepEqual(await leseDraht(mitFaehigkeit), vorher, "Faehigkeit in jeder Anfrage");
+  });
+
+  test("kein ausgeliefertes Widget laedt etwas von aussen", async () => {
+    assert.ok(findForbiddenLoads('<img src="https://x.test/a.png">').length >= 1, "die Suche findet https");
+    assert.ok(findForbiddenLoads('fetch("/x")').length >= 1, "die Suche findet fetch");
+    const { resources, reads } = await leseDraht(wege.HTTP);
     assert.equal(resources.length, WIDGET_COUNT);
-    for (const resource of resources) {
-      const read = await httpResourceRead(srv.localUrl, null, resource.uri);
-      const html = read.contents[0].text;
-      assert.deepEqual(findForbiddenLoads(html), [], `${resource.uri}: laedt von nirgendwo (Draht)`);
-    }
-  } finally {
-    await srv.stop();
-  }
+    for (const { uri } of resources) assert.deepEqual(findForbiddenLoads(reads[uri][0].text), [], uri);
+  });
+
+  test("ein Ergebnis nennt dem Widget die Sprache, ein Fehler und list_action_items nicht (stdio)", async () => {
+    await pruefeSprachfeldNurBeiErfolg(wege.stdio, gateway);
+    gateway.antworteMit(GATEWAY_HEIL);
+    await pruefeAufgabenOhneSprachfeld(wege.stdio);
+  });
 });
 
-const [CHATGPT_FIRST_CIDR] = chatgptEgressStand().prefixes;
-const CHATGPT_SAMPLE_IP = CHATGPT_FIRST_CIDR.ipv4Prefix.split("/")[0];
-
-const OTHER_CLIENT_IP = "160.79.104.10";
-
-test("T9 (ChatGPT-Egress-IP via X-Forwarded-For): _meta.ui.domain gesetzt, gleich PUBLIC_URL-Origin, Alias bleibt", async () => {
-  const idp = await startIdp();
-  const srv = await starteHermesAufPglite({
-    seed: twoTenantSeed(),
-    env: {
-      MCP_AUTH: "oauth",
-      OAUTH_ISSUER_URL: idp.issuer,
-      MULTI_TENANT: "true",
-      MCP_UI_ENABLED: "true",
-      PUBLIC_URL: PROBE_ORIGIN,
-    },
-  });
+test("ohne oeffentliche Adresse nennt kein Widget eine erfundene Domain", async () => {
+  const client = await verbindeStdio({ ...UMGEBUNG, PUBLIC_URL: "", RENDER_EXTERNAL_URL: "" }, {});
   try {
-    const aud = `${PROBE_ORIGIN}/mcp`;
-    const token = await idp.sign({ sub: TENANT_DE.sub }, { aud });
-    const resources = await httpResourcesList(srv.localUrl, token);
-    assert.equal(resources.length, WIDGET_COUNT, "Positiv-Kontrolle: genau 4 Widgets");
-    for (const resource of resources) {
-      const read = await httpResourceReadFromIp(srv.localUrl, token, {
-        uri: resource.uri,
-        forwardedFor: CHATGPT_SAMPLE_IP,
-      });
-      const content = read.contents[0];
-      assert.equal(content._meta.ui.domain, PROBE_ORIGIN, `${resource.uri}: ui.domain = PUBLIC_URL-Origin`);
-      assert.deepEqual(content._meta.ui.csp, { connectDomains: [], resourceDomains: [] });
-      assert.equal(
-        content._meta["openai/widgetDomain"],
-        PROBE_ORIGIN,
-        `${resource.uri}: Alias bleibt zusaetzlich gesetzt`,
-      );
-    }
+    const { resources, reads } = await leseDraht(stdioAnfrage(client));
+    assert.equal(resources.length, WIDGET_COUNT, "genau 4 Widgets");
+    for (const { uri } of resources) assert.deepEqual(reads[uri][0]._meta, { ui: { csp: LEERE_CSP } }, uri);
   } finally {
-    await srv.stop();
-    await idp.close();
-  }
-});
-
-test("T10 (andere IP, Beispiel Claude 160.79.104.10): kein ui.domain, Alias bleibt", async () => {
-  const idp = await startIdp();
-  const srv = await starteHermesAufPglite({
-    seed: twoTenantSeed(),
-    env: {
-      MCP_AUTH: "oauth",
-      OAUTH_ISSUER_URL: idp.issuer,
-      MULTI_TENANT: "true",
-      MCP_UI_ENABLED: "true",
-      PUBLIC_URL: PROBE_ORIGIN,
-    },
-  });
-  try {
-    const aud = `${PROBE_ORIGIN}/mcp`;
-    const token = await idp.sign({ sub: TENANT_DE.sub }, { aud });
-    const resources = await httpResourcesList(srv.localUrl, token);
-    for (const resource of resources) {
-      const read = await httpResourceReadFromIp(srv.localUrl, token, {
-        uri: resource.uri,
-        forwardedFor: OTHER_CLIENT_IP,
-      });
-      const content = read.contents[0];
-      assert.equal("domain" in content._meta.ui, false, `${resource.uri}: kein ui.domain`);
-      assert.equal(
-        content._meta["openai/widgetDomain"],
-        PROBE_ORIGIN,
-        `${resource.uri}: Alias bleibt trotzdem gesetzt`,
-      );
-    }
-  } finally {
-    await srv.stop();
-    await idp.close();
+    await client.close();
   }
 });

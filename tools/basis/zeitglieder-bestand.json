@@ -5,7 +5,6 @@
   "test/anrufe/cq-p8-briefing.test.js": 1,
   "test/anrufe/el-consult-timeout-spur.test.js": 3,
   "test/anrufe/el-geldpfad-s1.test.js": 1,
-  "test/anrufe/el-lookup-webhook.test.js": 1,
   "test/anrufe/fix1-summary-timeout.test.js": 1,
   "test/gemeinsam/graceful-shutdown.test.js": 1,
   "test/anrufe/ie2-geld-wache.test.js": 3,

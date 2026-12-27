@@ -42,7 +42,7 @@ function umgebungSetzen() {
 async function datenbankAnlegen(storeHolen) {
   const anlegen = aufraeumenVormerken(storeHolen);
   const db = await anlegen(await vorlage("leer", async () => {}, []));
-  await db.exec(`CREATE ROLE tausch_boot_app NOSUPERUSER NOBYPASSRLS;
+  await db.exec(`CREATE ROLE tausch_boot_app NOSUPERUSER NOBYPASSRLS CREATEROLE;
     GRANT CREATE, USAGE ON SCHEMA public TO tausch_boot_app;
     SET ROLE tausch_boot_app;`);
   poolAufPglite(db);
@@ -116,7 +116,7 @@ umgebungSetzen();
 const db = await datenbankAnlegen(() => store);
 const freigaben = aussenweltAbfangen();
 const protokoll = protokollMitschreiben();
-store = await import("../../src/store.js");
+store = await import("../../src/store/eingang.js");
 await store.oeffneSpeicher();
 await mandantMitDeutscherNummer();
 const server = await serverImportieren();

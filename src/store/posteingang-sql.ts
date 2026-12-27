@@ -1,9 +1,9 @@
 import * as ops from "./state-ops.js";
 import { neueBenachrichtigung } from "./zustand/einstellungen.ts";
-import { MAX_NOTIFICATIONS } from "../begriffe/speicher.ts";
+import { MAX_NOTIFICATIONS } from "../begriffe/eingang.ts";
 import { inMandantTransaktion } from "./nutzung-pg.js";
 import { newId } from "./zustand/grundlagen.js";
-import { jetztDatum } from "../utils/zeitquelle.ts";
+import { jetztDatum } from "../utils/eingang.ts";
 
 const SPERRE_SQL = `SELECT pg_advisory_xact_lock(hashtext($1))`;
 const MANDANT_SPERRE_SQL = `SELECT 1 FROM tenant WHERE id = $1 FOR KEY SHARE`;
@@ -98,8 +98,8 @@ interface AktionspunkteSql {
   benachrichtigen: (eingabe: { title: string; body: string; callId: string; reason?: string | null }) => Promise<void>;
   umschalten: (tenantId: string, id: string) => Promise<Zeile | null>;
   anlegen: (callId: string, eingabe: { text: string; type: string }) => Promise<Angelegt | null>;
-  mandantLesen: (tenantId: string) => Promise<{ actionItems: Zeile[]; notifications: Zeile[] }>;
-  lesen: (callId: string) => Promise<Zeile[]>;
+  aufgabenLesen: (tenantId: string) => Promise<Zeile[]>;
+  meldungenLesen: (tenantId: string) => Promise<Zeile[]>;
 }
 
 export function macheAktionspunkteSql({ runner, schreiber, schluesselZu }: Abhaengigkeiten): AktionspunkteSql {
@@ -107,6 +107,8 @@ export function macheAktionspunkteSql({ runner, schreiber, schluesselZu }: Abhae
     const anruf = await schluesselZu(client, callId);
     return anruf ? arbeit(anruf) : null;
   };
+  const amMandanten = (tenantId: string, sql: string): Promise<Zeile[]> =>
+    runner.withClient((client) => inTransaktion(client, tenantId, async () => (await client.query(sql, [tenantId])).rows));
   return {
     benachrichtigen: async ({ title, body, callId, reason }: { title: string; body: string; callId: string; reason?: string | null }) => {
       const meldung = neueBenachrichtigung({ title, body, reason: reason ?? null });
@@ -125,16 +127,7 @@ export function macheAktionspunkteSql({ runner, schreiber, schluesselZu }: Abhae
             if (ergebnis.zeile) return { item: ergebnis.zeile, duplicate: true };
             return ergebnis.angelegt ? { item: neu, duplicate: false } : null;
           }))),
-    mandantLesen: (tenantId: string) =>
-      runner.withClient((client) =>
-        inTransaktion(client, tenantId, async () => {
-          const { rows: actionItems } = await client.query(MANDANT_PUNKTE_SQL, [tenantId]);
-          const { rows: notifications } = await client.query(MANDANT_MELDUNGEN_SQL, [tenantId]);
-          return { actionItems, notifications };
-        })),
-    lesen: (callId: string) =>
-      runner.withClient(async (client) =>
-        (await amAnruf(client, callId, (anruf) =>
-          inTransaktion(client, anruf.tenantId, async () => (await client.query(LESEN_SQL, [anruf.tenantId, anruf.callId])).rows))) ?? []),
+    aufgabenLesen: (tenantId: string) => amMandanten(tenantId, MANDANT_PUNKTE_SQL),
+    meldungenLesen: (tenantId: string) => amMandanten(tenantId, MANDANT_MELDUNGEN_SQL),
   };
 }

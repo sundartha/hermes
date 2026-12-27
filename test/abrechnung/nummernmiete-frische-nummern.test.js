@@ -31,7 +31,7 @@ const beleg = (numberId) => ({ id: mieteId(numberId), cost_cents: MIETE_CENT });
 function orchestratorAuf(store) {
   return makeProvisioningOrchestrator({
     store,
-    config: withConfigNamespaces({ ...OHNE_EL_ZUGANG, paymentEnabled: true, maxNumbers: 5, maxNumbersPerTenant: 5 }),
+    config: withConfigNamespaces({ ...OHNE_EL_ZUGANG, paymentEnabled: true, maxNumbersPerTenant: 5 }),
     queue: makeMemoryQueue(),
     billing: {},
     metering: makeMetering({ store }),

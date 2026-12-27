@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 import { TELNYX_TEST_SIGNATURE_HEADERS, TELNYX_TEST_TENANT_NUMBER, seedCall, seedState, seedWithTelnyxNumber } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 import { starteGelingendesZusammenfassungsModell } from "../helpers/zusammenfassungs-modell.js";
@@ -43,7 +44,7 @@ const SONDE_ENV = { NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComp
 const vorSekunden = (s) => new Date(Date.now() - s * MS_JE_S).toISOString();
 
 const anrufMitTranskript = () =>
-  seedCall({
+  mitGespraech(seedCall({
     id: ID,
     direction: "outbound",
     twilioSid: `CA${ID}`,
@@ -55,13 +56,15 @@ const anrufMitTranskript = () =>
       { role: "agent", text: "Guten Tag, ich rufe wegen eines Termins an.", at: vorSekunden(80) },
       { role: "user", text: "Donnerstag um zehn passt.", at: vorSekunden(70) },
     ],
-  });
+  }));
 
 async function beendeAnruf(t, env) {
   const empfaenger = await startEmpfaenger();
+  const anruf = anrufMitTranskript();
+  const gespraeche = await starteFertigeGespraeche([anruf]);
   const srv = await starteHermesAufPglite({
-    seed: seedState({ ...seedWithTelnyxNumber(), calls: [anrufMitTranskript()] }),
-    env: { ...BASIS_ENV, METRIKEN_OTLP_URL: empfaenger.url, ...env },
+    seed: seedState({ ...seedWithTelnyxNumber(), calls: [anruf] }),
+    env: { ...BASIS_ENV, ...gespraeche.env, METRIKEN_OTLP_URL: empfaenger.url, ...env },
   });
   try {
     const antwort = await abrufMitFrist(`${srv.localUrl}/voice/status?callId=${ID}`, {
@@ -75,6 +78,7 @@ async function beendeAnruf(t, env) {
     return { antwort: antwort.status, call: stand.calls.find((c) => c.id === ID), meldungen: stand.notifications.filter((n) => n.callId === ID), log: srv.stdout };
   } finally {
     await srv.stop();
+    await gespraeche.close();
     await empfaenger.stop();
   }
 }

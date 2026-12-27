@@ -2,14 +2,14 @@ import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
-import { beendeAnruf, billThunk, elevenLabsHangUpAction, ergebnisSchreiben, erzeugeTexte, hangUpAction, makeCallLifecycle } from "../../src/anrufe/eingang.ts";
+import { beendeAnruf, billThunk, elevenLabsHangUpAction, erzeugeTexte, hangUpAction, makeCallLifecycle } from "../../src/anrufe/eingang.ts";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { makeCallRoutes } from "../../src/anrufe/routen/api-calls.ts";
 import { cappedEndedAtMs, classifyCallTime } from "../../src/store/state-ops.js";
 import { VOICE_ENGINE } from "../../src/config.ts";
 import { ELEVENLABS_HOECHSTDAUER_S } from "../../src/begriffe/anrufe.ts";
-import { MS_PER_SECOND } from "../../src/utils/timer.ts";
+import { MS_PER_SECOND } from "../../src/utils/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { withFetch } from "../helpers.js";
 import { warteBis } from "../pg-helpers.js";
@@ -62,7 +62,7 @@ function makeOutbound(store) {
     store,
     config: elConfig(),
     beendeAnruf,
-    ergebnisSchreiben,
+    ergebnisSchreiben: async () => {},
     terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     billThunk: () => () => {},
     finishCall: () => {},
@@ -574,7 +574,7 @@ test("Poll-Obergrenze: ein Call aelter als ELEVENLABS_HOECHSTDAUER_S terminiert 
     store,
     config: elConfig(),
     beendeAnruf,
-    ergebnisSchreiben,
+    ergebnisSchreiben: async () => {},
     terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     billThunk: () => () => {
       billed = true;
@@ -634,7 +634,7 @@ for (const fall of PERMANENT_ERROR_FAELLE) {
       store,
       config: elConfig(),
       beendeAnruf,
-      ergebnisSchreiben,
+      ergebnisSchreiben: async () => {},
       terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
       billThunk: () => () => {
         billed = true;
@@ -705,7 +705,7 @@ test("F3: ein ungemessener Fehlerstatus (500) bleibt VORUEBERGEHEND - der Poll h
       elevenLabsOutbound: { ...ACCOUNT, resultPollMs: WAIT_UNTIL_POLL_INTERVAL_MS },
     }),
     beendeAnruf,
-    ergebnisSchreiben,
+    ergebnisSchreiben: async () => {},
     terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     billThunk: () => () => {
       billed = true;
@@ -734,7 +734,7 @@ test("F3: ein ungemessener Fehlerstatus (500) bleibt VORUEBERGEHEND - der Poll h
 
 for (const fehlend of ["beendeAnruf", "ergebnisSchreiben"]) {
   test(`Der Anrufstart lässt sich ohne ${fehlend} nicht aufbauen und nennt die fehlende Funktion, statt erst am Ende eines Anrufs zu scheitern`, () => {
-    const abschluss = { beendeAnruf, ergebnisSchreiben, [fehlend]: undefined };
+    const abschluss = { beendeAnruf, ergebnisSchreiben: async () => {}, [fehlend]: undefined };
     assert.throws(() => makeElevenLabsOutbound({ store: {}, config: elConfig(), ...abschluss }), new RegExp(`\\b${fehlend}\\b`));
   });
 }

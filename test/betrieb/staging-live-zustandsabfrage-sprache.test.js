@@ -1,20 +1,22 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { after, before, test } from "node:test";
 
 import { mcpPost, readToolResult, seedCall, seedState, startIdp, toolCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const TENANT = "t_zustandssprache";
 const SUB = "sub-zustandssprache";
-const ANRUF_ID = "call_zustandssprache";
-const AGENT_SATZ = "Eins";
-const GEGEN_SATZ = "Zwei";
-const MANDANTENEINSTELLUNG_SQL = `INSERT INTO settings (tenant_id, agent_name, greeting, allow_calendar, allow_booking, allow_summaries, allow_personal_data, allow_bank_data)
-  SELECT $1, agent_name, greeting, allow_calendar, allow_booking, allow_summaries, allow_personal_data, allow_bank_data FROM settings WHERE tenant_id = 'owner'
-  ON CONFLICT (tenant_id) DO NOTHING`;
+const ZEITGRENZE_MS = 120_000;
 
-function seed(startsprache) {
-  return seedState({
+const FAELLE = [
+  { name: "franzoesisch", sprache: "fr", agent: "Bonjour, je vous appelle pour un rendez-vous.", gegenseite: "Oui, jeudi me convient." },
+  { name: "deutsch", sprache: "de", agent: "Guten Tag, es geht um einen Termin.", gegenseite: "Ja, Donnerstag passt." },
+  { name: "englisch", sprache: "en", agent: "Hello, I am calling about an appointment.", gegenseite: "Yes, Thursday works." },
+];
+const anrufId = (sprache) => `call_zustandssprache_${sprache}`;
+
+const saat = () =>
+  seedState({
     tenants: [{ id: TENANT, idpSubject: SUB, status: "active", ownerName: "Kunde", kycLevel: "card" }],
     numbers: [
       {
@@ -26,58 +28,44 @@ function seed(startsprache) {
         providerNumberId: null,
       },
     ],
-    calls: [
+    calls: FAELLE.map(({ sprache, agent, gegenseite }) =>
       seedCall({
-        id: ANRUF_ID,
+        id: anrufId(sprache),
         tenantId: TENANT,
-        language: startsprache,
+        language: sprache,
         transcript: [
-          { role: "agent", text: AGENT_SATZ },
-          { role: "callee", text: GEGEN_SATZ },
+          { role: "agent", text: agent },
+          { role: "callee", text: gegenseite },
         ],
       }),
-    ],
+    ),
   });
-}
 
-async function zeilenDerSeite(startsprache) {
-  const idp = await startIdp();
-  const srv = await starteHermesAufPglite({
-    env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, MULTI_TENANT: "true" },
-    seed: seed(startsprache),
-  }).catch(async (fehler) => {
-    await idp.close();
-    throw fehler;
-  });
-  try {
-    await srv.sql(MANDANTENEINSTELLUNG_SQL, [TENANT]);
-    const body = toolCall("get_call_status", { call_id: ANRUF_ID, language: startsprache });
-    const antwort = await readToolResult(await mcpPost(`${srv.localUrl}/mcp`, await idp.sign({ sub: SUB }), body));
+let idp;
+let hermes;
+before(
+  async () => {
+    idp = await startIdp();
+    hermes = await starteHermesAufPglite({
+      env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, MULTI_TENANT: "true" },
+      seed: saat(),
+    });
+  },
+  { timeout: ZEITGRENZE_MS },
+);
+after(async () => {
+  await hermes?.stop();
+  await idp?.close();
+});
+
+for (const { name, sprache, agent, gegenseite } of FAELLE) {
+  test(`Zustandsabfrage zu einem ${name} gestarteten Anruf liefert das Gesagte mit den Rollen als Kennwort`, async () => {
+    const abfrage = toolCall("get_call_status", { call_id: anrufId(sprache), language: sprache });
+    const antwort = await readToolResult(await mcpPost(`${hermes.localUrl}/mcp`, await idp.sign({ sub: SUB }), abfrage));
     assert.notEqual(antwort.isError, true, JSON.stringify(antwort));
-    return antwort.structuredContent.last_transcript_lines;
-  } finally {
-    await srv.stop();
-    await idp.close();
-  }
+    assert.deepEqual(antwort.structuredContent.last_transcript_lines, [
+      { role: "agent", text: agent },
+      { role: "counterparty", text: gegenseite },
+    ]);
+  });
 }
-
-async function beideSeitenAntwortenIn(startsprache, { staging, live }) {
-  const erwartet = [
-    { role: "agent", text: AGENT_SATZ },
-    { role: "counterparty", text: GEGEN_SATZ },
-  ];
-  assert.deepEqual(await zeilenDerSeite(startsprache), erwartet, `Staging, Mandantensprache ${staging}`);
-  assert.deepEqual(await zeilenDerSeite(startsprache), erwartet, `Live, Mandantensprache ${live}`);
-}
-
-test("Zustandsabfrage zu einem franzoesisch gestarteten Anruf liefert auf beiden Seiten die Rollen als Kennwort, unabhaengig von der Mandantensprache", async () => {
-  await beideSeitenAntwortenIn("fr", { staging: "de", live: "en" });
-});
-
-test("Zustandsabfrage zu einem deutsch gestarteten Anruf liefert auf beiden Seiten die Rollen als Kennwort, unabhaengig von der Mandantensprache", async () => {
-  await beideSeitenAntwortenIn("de", { staging: "en", live: "fr" });
-});
-
-test("Zustandsabfrage zu einem englisch gestarteten Anruf antwortet auf beiden Seiten englisch, nicht in der Mandantensprache", async () => {
-  await beideSeitenAntwortenIn("en", { staging: "de", live: "fr" });
-});

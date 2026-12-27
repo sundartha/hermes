@@ -130,6 +130,23 @@ const BESTAND_ROT = [
     suppressions(["test/x.test.js", "no-undef", 2]),
     suppressions(["test/x.test.js", "no-undef", 2], ["test/sicherheit/x.test.js", "no-undef", 2]),
   ],
+  ["Datei zieht aus der Wurzel von src in einen Ordner, Zähler wächst", suppressions(["src/a.ts", "no-undef", 3]), suppressions(["src/utils/a.ts", "no-undef", 4])],
+  [
+    "Datei zieht aus der Wurzel von src in einen Ordner, alter Eintrag bleibt zusätzlich",
+    suppressions(["src/a.ts", "no-undef", 3]),
+    suppressions(["src/a.ts", "no-undef", 3], ["src/utils/a.ts", "no-undef", 3]),
+  ],
+  [
+    "Datei zieht aus der Wurzel von src in einen Ordner, alter Eintrag schrumpft nur",
+    suppressions(["src/a.ts", "no-undef", 3]),
+    suppressions(["src/a.ts", "no-undef", 1], ["src/utils/a.ts", "no-undef", 2]),
+  ],
+  ["Datei zieht aus der Wurzel von src in einen Ordner, Regelname ändert sich", suppressions(["src/a.ts", "no-undef", 3]), suppressions(["src/utils/a.ts", "id-length", 3])],
+  ["Datei zieht aus der Wurzel von src in einen Ordner und heißt anders", suppressions(["src/a.ts", "no-undef", 3]), suppressions(["src/utils/b.ts", "no-undef", 3])],
+  ["Datei zieht aus der Wurzel von src zwei Ordner tief", suppressions(["src/a.ts", "no-undef", 3]), suppressions(["src/utils/tief/a.ts", "no-undef", 3])],
+  ["Datei zieht von einem Ordner in src in einen anderen", suppressions(["src/alt/a.ts", "no-undef", 3]), suppressions(["src/utils/a.ts", "no-undef", 3])],
+  ["Datei zieht aus einem Ordner zurück in die Wurzel von src", suppressions(["src/utils/a.ts", "no-undef", 3]), suppressions(["src/a.ts", "no-undef", 3])],
+  ["Datei zieht im src-Ordner der Website um", suppressions(["apps/web/src/a.js", "no-undef", 3]), suppressions(["apps/web/src/lib/a.js", "no-undef", 3])],
 ];
 
 for (const [name, vorher, nachher] of BESTAND_ROT) {
@@ -139,6 +156,29 @@ for (const [name, vorher, nachher] of BESTAND_ROT) {
     assert.match(ergebnis.text, /neu oder öfter eingefroren/);
   });
 }
+
+const AUS_DER_WURZEL = [
+  ["src/a.ts", "src/utils/a.ts"],
+  ["src/zwei-worte.js", "src/ziel-ordner/zwei-worte.js"],
+];
+
+for (const [alt, neu] of AUS_DER_WURZEL) {
+  test(`SG-21 Bestände: Ausnahme zieht mit ihrer Datei von ${alt} nach ${neu} um, kein gewachsener Eintrag`, () => {
+    const ergebnis = bestaende({ [SUPPRESSIONS]: suppressions([alt, "no-undef", 3]) }, { [SUPPRESSIONS]: suppressions([neu, "no-undef", 3]) });
+    assert.match(ergebnis.text, /kein Eintrag neu oder gewachsen/);
+    assert.equal(ergebnis.gruen, true);
+  });
+}
+
+test("SG-21 Bestände: Ein Eintrag aus der Wurzel von src deckt nur einen neuen Ort, der zweite bleibt rot", () => {
+  const ergebnis = bestaende(
+    { [SUPPRESSIONS]: suppressions(["src/a.ts", "no-undef", 3]) },
+    { [SUPPRESSIONS]: suppressions(["src/utils/a.ts", "no-undef", 3], ["src/zweiter/a.ts", "no-undef", 3]) },
+  );
+  assert.equal(ergebnis.gruen, false);
+  const gemeldet = ergebnis.text.split("\n").filter((zeile) => zeile.includes("neu oder öfter eingefroren"));
+  assert.deepEqual(gemeldet, [`${SUPPRESSIONS}: neu oder öfter eingefroren: src/zweiter/a.ts|no-undef|count`]);
+});
 
 test("SG-21 Bestände: Wachstum ohne Umzug und Schrumpfen verhalten sich wie bisher", () => {
   const wachsen = bestaende({ [SUPPRESSIONS]: suppressions(["src/a.js", "no-undef", 3]) }, { [SUPPRESSIONS]: suppressions(["src/a.js", "no-undef", 4]) });
@@ -234,6 +274,21 @@ for (const [name, { alt, neu, altInhalt = IMPORT_B_FLACH, inhalt = IMPORT_B_BERE
     assert.equal(ergebnis.gruen, false);
   });
 }
+
+const WURZEL_ALT = { ...grundlage(REGEL, "^src/(utils/)?a\\\\.ts$"), "src/a.ts": IMPORT_B };
+const WURZEL_NEU = { "src/utils/a.ts": 'import { b } from "../b.js"; export const a = b;\n' };
+
+test("SG-21 Architektur: Verstoß zieht mit seiner Datei aus der Wurzel von src in einen Ordner um, kein neuer Verstoß", () => {
+  const ergebnis = architektur(WURZEL_ALT, WURZEL_NEU, ["src/a.ts"]);
+  assert.match(ergebnis.text, /Architektur: 0 neue Verstöße .*\(1 auf der Basis\)/);
+  assert.equal(ergebnis.gruen, true);
+});
+
+test("SG-21 Architektur: Datei aus der Wurzel von src steht zusätzlich in einem Ordner, der Verstoß ist neu", () => {
+  const ergebnis = architektur(WURZEL_ALT, WURZEL_NEU);
+  assert.ok(ergebnis.text.includes(`Neuer Architekturverstoß: ${REGEL}: src/utils/a.ts → src/b.js`), ergebnis.text);
+  assert.equal(ergebnis.gruen, false);
+});
 
 test("SG-21 Bestände: Ziel-Schlüssel steht schon in der Basis, Suppressions bleiben rot", () => {
   const ergebnis = bestaende(

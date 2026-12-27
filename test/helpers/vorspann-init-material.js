@@ -5,7 +5,7 @@ import { initInhaltAufPglite } from "../anrufe/init-inhalt-pglite.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { TELNYX_TEST_PEER_NUMBER } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { agentKonfig } from "./el-vorlage-variablen.mjs";
+import { agentKonfig, rendern } from "./el-vorlage-variablen.mjs";
 
 const HTTP_OK = 200;
 
@@ -55,22 +55,13 @@ export async function vorspannInit(srv, identity, auftrag = {}) {
   return initInhaltAufPglite(srv, { callId: JSON.parse(antwort).callId });
 }
 
-const PLATZHALTER = /\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g;
-const LEER = "";
-export const rendern = (satz, variablen) =>
-  satz.replace(PLATZHALTER, (treffer, name) => String(variablen[name] ?? LEER));
-
 function stringBlaetter(wert) {
   if (typeof wert === "string") return [wert];
   if (!wert || typeof wert !== "object") return [];
   return Object.values(wert).flatMap(stringBlaetter);
 }
 
-export function agentMaterial(inhalt) {
-  return stringBlaetter([inhalt.dynamic_variables, inhalt.conversation_config_override]).join("\n");
-}
-
 export const agentPrompt = (datei) => agentKonfig(datei).agent.prompt.prompt;
 
 export const materialMitAgentDatei = (inhalt, datei) =>
-  [agentMaterial(inhalt), rendern(agentPrompt(datei), inhalt.dynamic_variables)].join("\n");
+  [...stringBlaetter(inhalt.conversation_config_override), rendern(agentPrompt(datei), inhalt.dynamic_variables)].join("\n");

@@ -4,7 +4,7 @@ import { before, test } from "node:test";
 
 import express from "express";
 import { makeAnrufstartAuftrag } from "../../src/elevenlabs/anrufstart-auftrag.ts";
-import { LEITUNGSPLATZ_ENTSCHEIDUNG, makePostgresAnrufstartMarker } from "../../src/store.js";
+import { LEITUNGSPLATZ_ENTSCHEIDUNG, makePostgresAnrufstartMarker } from "../../src/store/eingang.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { EL_OUTBOUND_CONFIG } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore } from "../pg-helpers.js";

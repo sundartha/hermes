@@ -2,25 +2,57 @@ import { Router } from "express";
 import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
 import { RUECKFALL_SPRACHE, kundentext } from "../../i18n/eingang.ts";
-import { normNum } from "../../begriffe/rufnummern.ts";
-import { ANRUF_AKTIV } from "../../begriffe/anruf-zustand.ts";
-import { DEFAULT_PROVIDER } from "../../begriffe/nummern-vergabe.ts";
-import { ELEVENLABS_HOECHSTDAUER_S, MINUTEN_LESEN_FRIST_MS } from "../../begriffe/anrufe.ts";
-import { say as sayD, hangup as hangupD, type VoiceProfile } from "../../begriffe/directives.ts";
+import {
+  normNum,
+  ANRUF_AKTIV,
+  DEFAULT_PROVIDER,
+  ELEVENLABS_HOECHSTDAUER_S,
+  MINUTEN_LESEN_FRIST_MS,
+  say as sayD,
+  hangup as hangupD,
+  reject as rejectD,
+  gemerkterAnrufer,
+  type VoiceProfile,
+  callFailureReason,
+  INBOUND_PATH,
+  KOSTENPROFIL,
+  BRIDGE_STATE,
+  bridgeStateOf,
+  inboundAbgewiesen,
+  istOutboundElProfil,
+  e164Endung,
+  inboundPfadEntscheidung,
+  type EingehendAnfrage,
+  BOOTSTRAP_TENANT_ID,
+  cappedEndedAtMs,
+  endeZwischenBeginnUndJetzt,
+  KUNDENZUSTAND,
+} from "../../begriffe/eingang.ts";
 import { SPEAK_OUTCOME } from "../../telephony/registry.ts";
-import { callFailureReason } from "../../begriffe/failure-reason.ts";
-import { zaehleAnrufAbgelehnt, zaehleAnrufGestartet } from "../../utils/betriebsmessung.ts";
+import {
+  zaehleAnrufAbgelehnt,
+  zaehleAnrufGestartet,
+  HTTP_FORBIDDEN,
+  HTTP_NOT_FOUND,
+  HTTP_OK,
+  HTTP_SERVICE_UNAVAILABLE,
+  ergebnisOderNull,
+  imHintergrund,
+  pruefeAbfrage,
+  pruefeKoerper,
+  zaehleAbgewiesenenWebhook,
+  fehlerText,
+  jetztDatum,
+  jetztMs,
+  schlafe,
+} from "../../utils/eingang.ts";
 import { logInboundPath } from "../inbound-path.ts";
-import { INBOUND_PATH } from "../../begriffe/anrufe.ts";
 import { beendeAnruf } from "../anruf-abschluss.ts";
 import type { Endespeicher } from "../anruf-abschluss.ts";
 import type { MeldeErledigt } from "../ende-anspruch.ts";
 import type { BeendeUndRechneAb, billThunk } from "../call-termination.ts";
 import type { Leitungsende, LeitungAuflegen } from "../leitung-auflegen.ts";
-import { KOSTENPROFIL } from "../../begriffe/kostenarten.ts";
 import { makeWebhookIdempotenz } from "../webhook-idempotenz.ts";
-import { BRIDGE_STATE, bridgeStateOf, inboundAbgewiesen, istOutboundElProfil } from "../../begriffe/inbound-bridge-state.ts";
-import { e164Endung, inboundPfadEntscheidung } from "../../begriffe/inbound-path-decision.ts";
 import { elevenlabsOutbound } from "../../elevenlabs/registry.ts";
 import { EL_RUECKFALL_PFAD } from "../inbound-bridges.ts";
 import {
@@ -36,22 +68,12 @@ import {
   rueckfallQuelleFuerLog,
 } from "../inbound-rueckfall.ts";
 import { CALL_CONTROL_EREIGNIS } from "../../telephony/registry.ts";
-import { VORSPANN_PFAD } from "../vorspann-ablauf.ts";
+import { EL_BEIN_ABFRAGE, VORSPANN_PFAD } from "../vorspann-ablauf.ts";
 import { INBOUND_EL_GRUND, vermerkeUebergabeGescheitert } from "../inbound-uebergabe-gescheitert.ts";
 import { callerIsOwnerGranted } from "../callee-is-owner.ts";
-import { HTTP_FORBIDDEN, HTTP_NOT_FOUND, HTTP_OK, HTTP_SERVICE_UNAVAILABLE } from "../../utils/http.ts";
-import { ergebnisOderNull } from "../../utils/ergebnis-oder-null.ts";
-import { pruefeAbfrage, pruefeKoerper } from "../../utils/eingabe-pruefen.ts";
-import { zaehleAbgewiesenenWebhook } from "../../utils/webhook-abweisungen.ts";
-import { fehlerText } from "../../utils/fehler-text.ts";
-import { ANBIETER, speicherBereiche } from "../../store.js";
-import type { EingehendAnfrage } from "../../begriffe/speicher.ts";
-import { BOOTSTRAP_TENANT_ID } from "../../begriffe/mandant.ts";
-import { cappedEndedAtMs, carrierEndMsOf, endeZwischenBeginnUndJetzt } from "../../begriffe/anrufdauer.ts";
-import { KUNDENZUSTAND } from "../../begriffe/abrechnung.ts";
+import { ANBIETER, speicherBereiche } from "../../store/eingang.js";
 import { abgehobenAtVon, liesRestminuten as liesRestminutenAusSpeicher } from "../../billing/eingang.ts";
 import type { MinutenJeTarif } from "../../config.ts";
-import { jetztMs, schlafe } from "../../utils/zeitquelle.ts";
 
 type Gesetzt<T> = { [Schluessel in keyof T]-?: NonNullable<T[Schluessel]> };
 type InboundKonfiguration = Parameters<typeof inboundPfadEntscheidung>[0]["config"]["voice"]["elevenLabsInbound"];
@@ -122,6 +144,7 @@ interface Bereiche {
     numberRecordByE164: (e164: string) => Promise<NummernBeleg | null | undefined>;
   };
   mandant: { tenantContext: (tenantId: string) => Promise<{ ownerName: unknown }> };
+  konto: { handyAnruferMerken: (tenantId: string, anrufer: string) => Promise<boolean> };
   einstellungen: { recordCostProfile: (callId: string, profil: string) => Promise<unknown> };
 }
 
@@ -143,7 +166,7 @@ interface Synthese {
 }
 
 interface VorspannAblauf {
-  behandle: (anfrage: { call: Anruf; ereignis: object; zugang: Zugang; meldeErledigt?: MeldeErledigt; endeUm?: string | undefined }) => Promise<unknown>;
+  behandle: (anfrage: { call: Anruf; ereignis: object; anElAdresse?: boolean; zugang: Zugang; meldeErledigt?: MeldeErledigt; endeUm?: string | undefined }) => Promise<unknown>;
 }
 
 interface Zugang {
@@ -154,7 +177,7 @@ interface Zugang {
 type Render = (directives: unknown[], provider: string | undefined) => string;
 type SendeXml = (res: Antwort, call: Anruf, directives: unknown[]) => Promise<void>;
 interface Aufruf {
-  query: { callId?: unknown; quelle?: unknown };
+  query: { callId?: unknown; quelle?: unknown; bein?: unknown };
   body: unknown;
   headers: Request["headers"];
 }
@@ -238,7 +261,7 @@ const queryText = (wert: unknown): string => z.string().catch("").parse(wert);
 const TTS_TOKEN_MAX = 128;
 const TTS_TOKEN = z.string().max(TTS_TOKEN_MAX).regex(/^[A-Za-z0-9_-]+$/);
 const TEXT_FELD = z.string().optional();
-const VOICE_ABFRAGE = z.object({ callId: TEXT_FELD });
+const VOICE_ABFRAGE = z.object({ callId: TEXT_FELD, bein: TEXT_FELD });
 const ZAHL_ODER_TEXT = z.union([z.string(), z.number()]).optional();
 const STATUS_FELDER = {
   CallSid: TEXT_FELD,
@@ -363,6 +386,19 @@ async function eingehendeHoechstdauerS(tenantId: string, deps: VoiceDeps): Promi
   }
 }
 
+async function istBestaetigungsanruf({ tenantId, from }: { tenantId: string; from: unknown }, { bereiche }: VoiceDeps): Promise<boolean> {
+  const nichtGemerkt = (grund: string): boolean => {
+    console.error(`${INBOUND_LOG_PREFIX} bestaetigungsanruf nicht pruefbar tenant=${tenantId}: ${grund}`);
+    return false;
+  };
+  try {
+    const gemerkt = await ergebnisOderNull(bereiche.konto.handyAnruferMerken(tenantId, gemerkterAnrufer(from)), MINUTEN_LESEN_FRIST_MS);
+    return gemerkt ?? nichtGemerkt("Frist abgelaufen");
+  } catch (fehler) {
+    return nichtGemerkt(fehlerText(fehler));
+  }
+}
+
 async function sendTechnischesEnde(
   { res, call, provider }: { res: Antwort; call: AnrufOderLeer; provider: string },
   { directiveSynth, render }: VoiceDeps,
@@ -388,7 +424,10 @@ async function wiederanbinden(
 ): Promise<Wiederanbindung> {
   if (hierBewacht(store, call)) return { call };
   if (call?.status === ANRUF_AKTIV) {
-    Promise.resolve(lifecycle.reattachActiveCall(callId)).catch(() => undefined);
+    imHintergrund(
+      () => lifecycle.reattachActiveCall(callId),
+      () => undefined,
+    );
     return { call };
   }
   return lifecycle.reattachActiveCall(callId);
@@ -609,7 +648,6 @@ async function antworteAufVorspannEreignis(
   const ereignisse = webhookEvents(DEFAULT_PROVIDER);
   const ereignis = { ...ereignisse.parseCallControlEvent(req.body), wiedergabeStatus: ereignisse.parseWiedergabeStatus(req.body) };
   const beendeteLeitung = ereignis.ereignis === CALL_CONTROL_EREIGNIS.AUFGELEGT ? ereignis.callControlId : undefined;
-  if (!beendeteLeitung) antworte(true);
   const { call, fehler: unlesbar } = await leseCallMitFehler(store, queryText(req.query.callId), VORSPANN_LOG_PREFIX);
   if (!call) {
     antworte(!unlesbar);
@@ -617,8 +655,8 @@ async function antworteAufVorspannEreignis(
   }
   try {
     const meldeErledigt = await bestaetigeEnde(beendeteLeitung, antworte, auflegen);
-    await vorspannAblauf.behandle({ call, ereignis, zugang: elZugangVon(config), meldeErledigt, endeUm: endeUmAus(call, ereignis.gemeldetUm) });
-    if (!res.headersSent) meldeErledigt((await leseCall(store, call.id))?.status !== ANRUF_AKTIV);
+    await vorspannAblauf.behandle({ call, ereignis, anElAdresse: req.query.bein === EL_BEIN_ABFRAGE.bein, zugang: elZugangVon(config), meldeErledigt, endeUm: endeUmAus(call, ereignis.gemeldetUm) });
+    if (!res.headersSent) meldeErledigt(!beendeteLeitung || (await leseCall(store, call.id))?.status !== ANRUF_AKTIV);
   } catch (fehler) {
     antworte(false);
     console.error(VORSPANN_LOG_PREFIX, fehlerText(fehler));
@@ -722,11 +760,12 @@ function armiereAbAbheben({ call, sid }: { call: Anruf; sid: string | undefined 
   const frist = (abgehobenAt: string): void => {
     lifecycle.armMaxDurationTimer({ ...call, answeredAt: abgehobenAt }, sid);
   };
-  Promise.resolve(store.markAnswered(call.id)).then(
-    (abgehoben) => {
+  imHintergrund(
+    async () => {
+      const abgehoben = await store.markAnswered(call.id);
       frist(abgehobenAtVon(abgehoben) ?? jetztIso());
     },
-    (fehler: unknown) => {
+    (fehler) => {
       console.error(ABHEBEN_LOG_PREFIX, call.id, fehlerText(fehler));
       frist(jetztIso());
     },
@@ -748,6 +787,10 @@ async function nimmEingehendAn(req: Aufruf, res: Antwort, deps: EingangDeps): Pr
       return;
     }
     const tenantId = numberRecord.tenantId;
+    if (await istBestaetigungsanruf({ tenantId, from: body.From }, deps)) {
+      res.type("text/xml").send(render([rejectD()], provider));
+      return;
+    }
     const language = RUECKFALL_SPRACHE;
     const locale = kundentext(language, (paket) => paket);
 
@@ -846,9 +889,10 @@ async function verarbeiteStatus(req: Aufruf, { endet, antworte }: { endet: boole
   meldeErledigt(true);
 }
 
-function endeUmAus({ answeredAt, startedAt }: Anruf, gemeldetUm: string | undefined): string | undefined {
-  const seit = answeredAt ?? startedAt;
-  return seit && gemeldetUm ? endeZwischenBeginnUndJetzt(seit, gemeldetUm) : undefined;
+function endeUmAus(call: Anruf, gemeldetUm: string | undefined): string {
+  const seit = call.answeredAt ?? call.startedAt;
+  const endeUm = seit && gemeldetUm ? endeZwischenBeginnUndJetzt(seit, gemeldetUm) : jetztDatum().toISOString();
+  return new Date(cappedEndedAtMs(call, Date.parse(endeUm), ELEVENLABS_HOECHSTDAUER_S)).toISOString();
 }
 
 function endeAusStatus({ status = "completed", diagnostics }: Pick<GemeldetesEnde, "status" | "diagnostics">) {
@@ -858,15 +902,12 @@ function endeAusStatus({ status = "completed", diagnostics }: Pick<GemeldetesEnd
   };
 }
 
-type GemeldetesEnde = Pick<Leitungsende, "status"> & { endeUm: string | undefined; diagnostics?: Diagnose; meldeErledigt?: MeldeErledigt };
-
-const leitungsendeIso = (call: Anruf, endeUm: string): string => new Date(cappedEndedAtMs(call, carrierEndMsOf(call, Date.parse(endeUm)), ELEVENLABS_HOECHSTDAUER_S)).toISOString();
+type GemeldetesEnde = Pick<Leitungsende, "status" | "endeUm"> & { diagnostics?: Diagnose; meldeErledigt?: MeldeErledigt };
 
 async function beendeNachLeitungsende(call: Anruf, { endeUm, meldeErledigt, ...gemeldet }: GemeldetesEnde, deps: VoiceDeps): Promise<void> {
   const gebunden = bridgeStateOf(call) === BRIDGE_STATE.GEBUNDEN;
   if (gebunden && call.status !== ANRUF_AKTIV) return;
-  const zeitpunkt = leitungsendeIso(call, endeUm ?? new Date(jetztMs()).toISOString());
-  await beendeAnruf(call, { ende: { ...endeAusStatus(gebunden ? { status: "completed" } : gemeldet), zeitpunkt: gebunden || endeUm ? zeitpunkt : undefined, meldeErledigt } }, deps);
+  await beendeAnruf(call, { ende: { ...endeAusStatus(gebunden ? { status: "completed" } : gemeldet), zeitpunkt: endeUm, meldeErledigt } }, deps);
 }
 
 function baueVoiceDeps({ store, config, voiceRender, directiveSynth, lifecycle, webhookEvents, inboundBridges, vorspannAblauf, auflegen, finishCall, terminateAndBillCall, billThunk }: VoiceRoutenParameter): VoiceDeps {
@@ -887,10 +928,11 @@ export function makeVoiceRoutes(parameter: VoiceRoutenParameter): Router {
   const eingangDeps: EingangDeps = { ...voiceDeps, audit, providerFromHeaders };
 
   auflegen?.beiLeitungsende(async (leitungsende) => {
-    const { leitung, weg, callId, endeUm } = leitungsende;
+    const { leitung, weg, callId, status } = leitungsende;
     const call = await store.leseCall?.(callId);
     if (call?.status !== ANRUF_AKTIV) return;
-    if (weg === "texml") return beendeNachLeitungsende(call, leitungsende, voiceDeps);
+    const endeUm = endeUmAus(call, leitungsende.endeUm);
+    if (weg === "texml") return beendeNachLeitungsende(call, { endeUm, status }, voiceDeps);
     await voiceDeps.vorspannAblauf.behandle({ call, ereignis: { ereignis: CALL_CONTROL_EREIGNIS.AUFGELEGT, callControlId: leitung }, zugang: elZugangVon(config), endeUm });
   });
 
@@ -911,19 +953,19 @@ export function makeVoiceRoutes(parameter: VoiceRoutenParameter): Router {
   router.use("/voice", makeSignaturPruefung(parameter));
 
   router.post("/voice/incoming", idempotenz.forIncoming, (req, res, next) => {
-    nimmEingehendAn(req, res, eingangDeps).catch(next);
+    imHintergrund(() => nimmEingehendAn(req, res, eingangDeps), next);
   });
   router.post(EL_RUECKFALL_PFAD, idempotenz.forElRueckfall, (req, res, next) => {
-    antworteAufElRueckfall(req, res, voiceDeps).catch(next);
+    imHintergrund(() => antworteAufElRueckfall(req, res, voiceDeps), next);
   });
   router.post(EL_BEIN_PFAD, idempotenz.forElBein, (req, res, next) => {
-    vermerkeElBein(req, res, voiceDeps).catch(next);
+    imHintergrund(() => vermerkeElBein(req, res, voiceDeps), next);
   });
   router.post(VORSPANN_PFAD, idempotenz.forVorspann, (req, res, next) => {
-    antworteAufVorspannEreignis(req, res, voiceDeps).catch(next);
+    imHintergrund(() => antworteAufVorspannEreignis(req, res, voiceDeps), next);
   });
   router.post("/voice/status", idempotenz.forStatus, (req, res, next) => {
-    beantworteStatus(req, res, voiceDeps).catch(next);
+    imHintergrund(() => beantworteStatus(req, res, voiceDeps), next);
   });
 
   return router;

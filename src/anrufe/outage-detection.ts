@@ -1,5 +1,5 @@
-import { MS_PER_MINUTE } from "../utils/timer.ts";
-import { reasonWithoutCarrier } from "../begriffe/failure-reason.ts";
+import { MS_PER_MINUTE } from "../utils/eingang.ts";
+import { reasonWithoutCarrier } from "../begriffe/eingang.ts";
 
 interface Anruf {
   direction?: string | undefined;

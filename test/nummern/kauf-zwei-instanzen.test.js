@@ -5,7 +5,6 @@ import pg from "pg";
 import { randomUUID } from "node:crypto";
 
 import { config as basisKonfiguration } from "../../src/config.ts";
-import { GLOBAL_CAP_REASON } from "../../src/begriffe/nummern-vergabe.ts";
 import { createQueue, makeProvisioningOrchestrator, handleProvisionJob } from "../../src/nummern/eingang.ts";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
@@ -91,7 +90,6 @@ const konfig = (aenderung = {}) => withConfigNamespaces({
   ...OHNE_EL_ZUGANG,
   paymentEnabled: false,
   provisioningEnabled: true,
-  maxNumbers: 50,
   maxNumbersPerTenant: 1,
   provisioningRedriveMaxAgeMs: 3_600_000,
   geoEnabled: false,
@@ -145,19 +143,18 @@ async function aufbau(t, { status = "active" } = {}) {
     });
     return { store, orchestrator };
   };
-  const sqlAls = async (mandant, text, werte = []) => {
+  const sql = async (text, werte = []) => {
     await Promise.all(speicher.map((store) => store.schreibvorgaengeAbwarten()));
     const abfrage = await start.connect();
     try {
-      await abfrage.query(KONTEXT, [mandant]);
+      await abfrage.query(KONTEXT, [MANDANT]);
       return (await abfrage.query(text, werte)).rows;
     } finally {
       abfrage.release();
     }
   };
-  const sql = (text, werte = []) => sqlAls(MANDANT, text, werte);
   const zaehlen = async () => (await sql(ZAEHLEN))[0];
-  return { instanz, attrappe, zaehlen, sql, sqlAls };
+  return { instanz, attrappe, zaehlen, sql };
 }
 
 async function ausloesenUndAbarbeiten(instanz) {
@@ -173,16 +170,28 @@ function assertUebrigeHaltenSichZurueck(ergebnisse, gekauft) {
   }
 }
 
-test("Gleichzeitiges Ausloesen auf zwei Instanzen ergibt eine Nummer, einen Auftrag und eine Bestellung", { timeout: ZEITGRENZE_MS }, async (t) => {
+for (const maxNumbersPerTenant of [1, 2]) {
+  test(`Sind je Kunde ${maxNumbersPerTenant} Nummern erlaubt, ergibt gleichzeitiges Ausloesen auf zwei Instanzen eine Nummer, einen Auftrag und eine Bestellung`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const umgebung = await aufbau(t);
+    if (!umgebung) return;
+    const grenze = konfig({ maxNumbersPerTenant });
+    const [a, b] = [await umgebung.instanz(undefined, grenze), await umgebung.instanz(undefined, grenze)];
+    const ergebnisse = await Promise.all([ausloesenUndAbarbeiten(a), ausloesenUndAbarbeiten(b)]);
+    const [gekauft, ...weitere] = ergebnisse.filter((e) => e.wert?.reason === "queued");
+    assert.deepEqual(weitere, [], JSON.stringify(ergebnisse));
+    assertUebrigeHaltenSichZurueck(ergebnisse, gekauft);
+    assert.deepEqual(await umgebung.zaehlen(), { nummern: 1, auftraege: 1 });
+    assert.deepEqual(umgebung.attrappe.bestellungen, [E164]);
+  });
+}
+
+test("Sind je Kunde 0 Nummern erlaubt, wird keine Nummer angelegt und keine bestellt", { timeout: ZEITGRENZE_MS }, async (t) => {
   const umgebung = await aufbau(t);
   if (!umgebung) return;
-  const [a, b] = [await umgebung.instanz(), await umgebung.instanz()];
-  const ergebnisse = await Promise.all([ausloesenUndAbarbeiten(a), ausloesenUndAbarbeiten(b)]);
-  const [gekauft, ...weitere] = ergebnisse.filter((e) => e.wert?.reason === "queued");
-  assert.deepEqual(weitere, [], JSON.stringify(ergebnisse));
-  assertUebrigeHaltenSichZurueck(ergebnisse, gekauft);
-  assert.deepEqual(await umgebung.zaehlen(), { nummern: 1, auftraege: 1 });
-  assert.deepEqual(umgebung.attrappe.bestellungen, [E164]);
+  const a = await umgebung.instanz(undefined, konfig({ maxNumbersPerTenant: 0 }));
+  assert.deepEqual(await ausloesenUndAbarbeiten(a), { ok: false, fehler: "already_provisioned" });
+  assert.deepEqual(await umgebung.zaehlen(), { nummern: 0, auftraege: 0 });
+  assert.deepEqual(umgebung.attrappe.bestellungen, []);
 });
 
 test("Gleichzeitiges Ausloesen auf drei Instanzen haelt die Nummerngrenze je Mandant", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -302,35 +311,6 @@ test("Eine bestehende Nummer einer anderen Instanz sperrt den Kauf", { timeout: 
   assert.deepEqual(await ausloesenUndAbarbeiten(a), { ok: false, fehler: "already_provisioned" });
   assert.deepEqual(umgebung.attrappe.bestellungen, []);
   assert.equal((await umgebung.zaehlen()).nummern, 1);
-});
-
-const FREMDER_MANDANT = "t_kauf_fremd";
-const FREMDER_MANDANT_ANLEGEN = "INSERT INTO tenant (id, status, idp_subject, country) VALUES ($1, 'active', $1, 'US')";
-const HAENGENDE_TRANSAKTIONEN = "SELECT count(*)::int AS anzahl FROM pg_stat_activity WHERE datname = current_database() AND state = 'idle in transaction'";
-const EIGENE_ZAEHLEN = "SELECT (SELECT count(*)::int FROM number WHERE tenant_id = $1) AS nummern, (SELECT count(*)::int FROM provisioning_job WHERE tenant_id = $1) AS auftraege";
-
-test("Lehnt die Datenbank einen Kauf an der Plattformgrenze ab, bleibt keine Sperre haengen und eine andere Instanz kauft sofort", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const umgebung = await aufbau(t);
-  if (!umgebung) return;
-  await umgebung.sqlAls(FREMDER_MANDANT, FREMDER_MANDANT_ANLEGEN, [FREMDER_MANDANT]);
-  await umgebung.sqlAls(FREMDER_MANDANT, ALTE_NUMMER, ["num_fremd_aktiv", FREMDER_MANDANT, "active"]);
-  const a = await umgebung.instanz(undefined, konfig({ maxNumbers: 1 }));
-  assert.deepEqual(await ausloesenUndAbarbeiten(a), { ok: false, fehler: GLOBAL_CAP_REASON });
-  assert.deepEqual(umgebung.attrappe.bestellungen, []);
-  assert.deepEqual(
-    await umgebung.sql(HAENGENDE_TRANSAKTIONEN),
-    [{ anzahl: 0 }],
-    "nach der Ablehnung haelt keine Verbindung eine offene Transaktion mit Mandanten- und Plattformsperre",
-  );
-  const b = await umgebung.instanz();
-  const gekauft = await ausloesenUndAbarbeiten(b);
-  assert.equal(gekauft.ok, true, JSON.stringify(gekauft));
-  assert.deepEqual(umgebung.attrappe.bestellungen, [E164]);
-  assert.deepEqual(
-    await umgebung.sql(EIGENE_ZAEHLEN, [MANDANT]),
-    [{ nummern: 1, auftraege: 1 }],
-    "der Kauf auf B ist fest gespeichert und fuer andere Verbindungen sichtbar",
-  );
 });
 
 test("Fehlt der Mandant in der Datenbank, wird nichts gekauft", { timeout: ZEITGRENZE_MS }, async (t) => {

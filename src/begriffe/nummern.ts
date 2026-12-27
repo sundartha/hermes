@@ -16,7 +16,6 @@ export const NUMBER_DISPLAY_STATUS = Object.freeze({
   ACTIVE: "active",
   PROVISIONING: "provisioning",
   FAILED: "failed",
-  BLOCKED: "blocked",
   NONE: "none",
 });
 

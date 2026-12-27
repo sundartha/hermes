@@ -127,11 +127,32 @@ test("Timer live: Anzeige zaehlt zwischen den Polls jede Sekunde einzeln hoch", 
   assert.deepEqual([...new Set(seen)], [3, 4, 5, 6, 7, 8]);
 });
 
-test("Timer live: vor dem Abheben bleibt die Anzeige auf 0:00", () => {
+for (const { fall, anruf, dauer } of [
+  { fall: "Wartet der Anruf auf eine Leitung, steht keine Dauer da", anruf: { status: "queued", answered_at: null, duration_s: 0 }, dauer: "" },
+  { fall: "Klingelt es noch, steht keine Dauer da", anruf: { status: "dialing", answered_at: null, duration_s: 0 }, dauer: "" },
+  { fall: "Im Gespräch steht die Dauer da", anruf: { status: "in_progress", duration_s: 6 }, dauer: "0:06" },
+  { fall: "Nach einem Gespräch steht seine Dauer da", anruf: { status: "completed", duration_s: 754 }, dauer: "12:34" },
+  { fall: "Bricht ein Gespräch ab, steht seine Dauer da", anruf: { status: "failed", answered_at: ANSWERED_AT, duration_s: 42 }, dauer: "0:42" },
+  { fall: "Legt jemand in der ersten Sekunde auf, steht 0:00 da", anruf: { status: "completed", answered_at: ANSWERED_AT, duration_s: 0 }, dauer: "0:00" },
+  { fall: "Endet ein Anruf ohne Abheben, steht keine Dauer da", anruf: { status: "completed", answered_at: null, duration_s: 0 }, dauer: "" },
+  { fall: "Scheitert ein Anruf ohne Abheben, steht keine Dauer da", anruf: { status: "failed", answered_at: null, duration_s: 0 }, dauer: "" },
+  { fall: "Wird ein Anruf vor dem Abheben abgebrochen, steht keine Dauer da", anruf: { status: "cancelled", answered_at: null, duration_s: 0 }, dauer: "" },
+]) {
+  test(`Dauer auf der Anrufkarte: ${fall}`, () => {
+    const widget = startedWidget();
+    widget.poll(anruf);
+    widget.advance(5000);
+    assert.equal(widget.display(), dauer);
+  });
+}
+
+test("Dauer auf der Anrufkarte: Folgt auf das Gespräch wieder das Wählen, verschwindet die Dauer und läuft nicht weiter", () => {
   const widget = startedWidget();
-  widget.poll({ answered_at: null, duration_s: 0 });
-  widget.advance(5000);
-  assert.equal(widget.display(), "0:00");
+  widget.poll({ answered_at: ANSWERED_AT, duration_s: 6 }, { serverOffsetMs: 6000 });
+  assert.equal(widget.display(), "0:06");
+  widget.poll({ status: "dialing" });
+  widget.advance(3000);
+  assert.equal(widget.display(), "");
 });
 
 test("Timer live: Antwort 8 s verzoegert, Anzeige springt nie und liegt hoechstens 1 s daneben", () => {

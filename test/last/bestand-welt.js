@@ -21,8 +21,7 @@ export const statistikErlaubt = async () => ({ rows: [{ darf: true }] });
 
 export function gestellterBestand({ bereiche = [], notiere = () => {}, zaehlung, groesse = 0, statistik = statistikErlaubt } = {}) {
   const kunden = bereiche.reduce((summe, bereich) => summe + bereich.kunden, 0);
-  const letzter = bereiche.at(-1);
-  const bestand = { kunden, anrufe: kunden, ohneAnruf: 0, naechsteNummer: letzter ? letzter.ab + letzter.kunden : 0, bereiche };
+  const bestand = { kunden, anrufe: kunden, ohneAnruf: 0, bereiche };
   return async (adresse) => {
     notiere(`geöffnet: ${adresse}`);
     return {
@@ -50,10 +49,8 @@ export async function verbunden(adresse) {
   return verbindung;
 }
 
-export async function befuellteDatenbank(t, datenbestand) {
-  const db = await echteDatenbankMitRolle(t);
-  if (!db) return null;
-  const verbindung = await verbunden(db.adresse);
+export async function befuelle(adresse, datenbestand) {
+  const verbindung = await verbunden(adresse);
   try {
     const runner = { withClient: (arbeit) => arbeit({ query: (text, werte) => verbindung.query(text, werte), exec: (sql) => verbindung.query(sql) }) };
     await makePgStoreMitSperre(runner).init();
@@ -66,5 +63,11 @@ export async function befuellteDatenbank(t, datenbestand) {
   } finally {
     await verbindung.end();
   }
+}
+
+export async function befuellteDatenbank(t, datenbestand) {
+  const db = await echteDatenbankMitRolle(t);
+  if (!db) return null;
+  await befuelle(db.adresse, datenbestand);
   return db;
 }

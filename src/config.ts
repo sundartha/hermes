@@ -1,7 +1,13 @@
 import dotenv from "dotenv";
 import os from "os";
 import path from "path";
-import { CENTS_PER_EUR, MODEL_PRICE_RATE_FIELDS } from "./begriffe/abrechnung.ts";
+import {
+  CENTS_PER_EUR,
+  MODEL_PRICE_RATE_FIELDS,
+  DEFAULT_STT_PROFILE,
+  EL_BEGRUESSUNGSLAUT_PFAD,
+  LLM_PROVIDER,
+} from "./begriffe/eingang.ts";
 import {
   EXCHANGE_RATE_DEFAULTS,
   FX_MICRO_PER_UNIT,
@@ -43,12 +49,8 @@ import {
   fuerAudienceVergleich,
   kanonischeAudience,
   stripeSchluesselModusFindings,
-} from "./boot-guard.ts";
-import { DEFAULT_STT_PROFILE } from "./begriffe/stt-profile.ts";
-import { EL_BEGRUESSUNGSLAUT_PFAD } from "./begriffe/anrufe.ts";
-import { LLM_PROVIDER } from "./begriffe/llm-provider.ts";
-import { MS_PER_DAY, MS_PER_MINUTE } from "./utils/timer.ts";
-import { merkeLogGeheimnisse } from "./log-maske.ts";
+} from "./konfiguration/boot-guard.ts";
+import { MS_PER_DAY, MS_PER_MINUTE, merkeLogGeheimnisse } from "./utils/eingang.ts";
 
 const __dirname = QUELLORDNER;
 const env: {
@@ -63,6 +65,7 @@ const env: {
   ELEVENLABS_INBOUND_SIP_PASSWORD?: string | undefined;
   ELEVENLABS_INIT_WEBHOOK_TOKEN?: string | undefined;
   PROVIDER_TO_BUCKET_RATE_MICRO?: string | undefined;
+  LLM_PRICES?: string | undefined;
 } = process.env;
 if (env.NODE_ENV !== "test") {
   dotenv.config({ path: path.join(__dirname, "..", ".env") });
@@ -83,7 +86,7 @@ export const {
   csvEnv,
   stripTrailingSlash,
 } = umgebung;
-const { detectProduction, textEnv } = umgebung;
+const { detectProduction, modellPreiseEnv, textEnv } = umgebung;
 
 export const fristenEinstellungen = Object.freeze(rohwerteFristen(process.env, umgebung));
 export const ergebnisWartezeitMs = numEnv("ERGEBNIS_WARTEZEIT_MS", process.env["ERGEBNIS_WARTEZEIT_MS"], {
@@ -113,7 +116,7 @@ export {
   sttProfileFindings,
   unpricedModels,
   unpricedPlanSlugs,
-} from "./boot-guard.ts";
+} from "./konfiguration/boot-guard.ts";
 export { DEPLOYED_COMMIT_UNKNOWN } from "./konfiguration/rohwerte-server.ts";
 export { TELNYX_API_BASE_STANDARD } from "./konfiguration/rohwerte-telephony.ts";
 export { ELEVENLABS_API_BASE_STANDARD } from "./konfiguration/rohwerte-voice.ts";
@@ -186,7 +189,10 @@ const rawConfig = {
   voiceEngine: VOICE_ENGINE.BUDGET,
 
 
-  modelPricesUsd: resolveModelPrices(MODEL_PRICE_SCHEDULES, todayIsoDate()),
+  modelPricesUsd: {
+    ...resolveModelPrices(MODEL_PRICE_SCHEDULES, todayIsoDate()),
+    ...modellPreiseEnv("LLM_PRICES", env.LLM_PRICES),
+  },
   usdToEur:
     numEnv("PROVIDER_TO_BUCKET_RATE_MICRO", env.PROVIDER_TO_BUCKET_RATE_MICRO, {
       fallback: Math.round(EXCHANGE_RATE_DEFAULTS.usdToEur * FX_MICRO_PER_UNIT),
@@ -197,10 +203,10 @@ const rawConfig = {
 export const CONFIG_NAMESPACES = Object.freeze({
   safety: ["outboundFrozen", "allowedCountryCodes", "maxCallsPerHour", "perTargetCallCap", "perTargetWindowMs", "rateLimitPerMin", "serverInstanzen", "csrfEnforce", "mcpAllowedOrigins", "mcpOriginEnforce", "skipTwilioSignatureCheck", "fakeOriginate"],
   billing: ["minutenJeTarif", "stripeSecretKey", "stripePublishableKey", "stripeApiBase", "paymentCurrency", "providerCurrency", "providerToBucketRateMicro", "costTruingSweepIntervalMs", "platformAlertSmsTo", "betterstackAlertUrl", "outageAlertWindowMs", "outageAlertMinFailures", "outageAlertMinAttempts", "outageAlertFailSharePercent", "outageAlertDebounceMs", "outageAlertRetryMs", "outageAlertSelfTestIntervalMs", "inboundOutageAlertWindowMs", "inboundOutageAlertMinFailures", "inboundOutageAlertMinAttempts", "inboundOutageAlertFailSharePercent", "platformHoldEscalationMaxAgeMs", "platformFixedCostUsdCentsPerMonth", "numberMonthlyCostCents", "stripeStarterPriceId", "stripeBusinessPriceId", "stripeNumberSetupPriceId", "stripeWebhookSecret", "stripeCustomerRetryDelayMs", "priceDriftMinIntervalMs", "priceDriftUnknownEscalateAfter"],
-  provisioning: ["maxNumbers", "maxNumbersPerTenant", "provisioningEnabled", "provisioningRedriveMaxAgeMs", "provisioningCountry", "geoEnabled", "geoDbPath", "bootstrapE164", "bootstrapProvider", "nummernOhneKontoLoeschen"],
+  provisioning: ["maxNumbersPerTenant", "provisioningEnabled", "provisioningRedriveMaxAgeMs", "provisioningCountry", "geoEnabled", "geoDbPath", "bootstrapE164", "bootstrapProvider", "nummernOhneKontoLoeschen"],
   auth: ["mcpAuthToken", "mcpAuth", "oauthIssuerUrl", "oauthAudience", "sessionSecret", "oidcClientId", "oidcClientSecret", "workosApiBase", "workosManagementApiKey", "adminEmails", "loginRateLimitPerMin", "sessionTtlSeconds", "loginCookieTtlSeconds", "dashboardPassword", "ownerIdpSubject", "devLoginEnabled", "webhookZustellungSecret", "deployToken", "statusToken", "probeToken"],
   mail: ["brevoApiBase", "brevoApiKey", "smtpHost", "smtpPort", "smtpUser", "smtpPassword", "mailFrom", "platformAlertMailTo"],
-  llm: ["anthropicApiKey", "llmProvider", "deepseekApiKey", "claudeModel", "llmRequestTimeoutMs", "llmMaxRetries", "llmBackoffMs", "llmBreakerThreshold", "llmBreakerWindowMs", "llmBreakerCooldownMs", "modelPricesUsd", "usdToEur", "briefingModel", "briefingTimeoutMs", "summaryTimeoutMs", "texteFristMs", "texteSperrfensterMs"],
+  llm: ["anthropicApiKey", "llmProvider", "llmBaseUrl", "llmApiKey", "llmExtraBody", "llmModel", "llmRequestTimeoutMs", "llmMaxRetries", "llmBackoffMs", "llmBreakerThreshold", "llmBreakerWindowMs", "llmBreakerCooldownMs", "modelPricesUsd", "usdToEur", "briefingModel", "briefingTimeoutMs", "summaryTimeoutMs", "texteFristMs", "ergebnisFristMs", "texteSperrfensterMs"],
   voice: ["voiceEngine", "elevenLabsPlayTts", "elevenLabsToolToken", "elevenLabsTenantTokenRequired", "elevenLabsOutbound", "elevenLabsInbound", "sttProfile", "sttSpeechTimeoutSec", "callerSubstanceMinLen", "toolFollowUpEnabled", "ownerSelfCallEnabled", "ownerSelfCallTenantIds", "inboundOwnerGreetingEnabled", "inboundOwnerGreetingTenantIds"],
   telephony: ["telnyxApiKey", "telnyxPublicKey", "telnyxApiBase", "telnyxConnectionId", "telnyxCallControlAppId", "telnyxAccountSid"],
   tenancy: ["multiTenant", "mcpUiEnabled", "assistantContextEnabled", "selfServiceEnabled", "precallBriefingEnabled", "consultEnabled", "inCallConsultEnabled", "consultWaitMs", "consultOpenMs", "elConsultDeliveryMs", "elConsultAckMs", "elConsultAnswerMs"],
@@ -231,6 +237,7 @@ const pruefSicht = () => ({
   server: rawConfig,
   tenancy: rawConfig,
   llm: rawConfig,
+  research: rawConfig,
   billing: rawConfig,
   voice: rawConfig,
   provisioning: rawConfig,
@@ -245,7 +252,7 @@ export const { productionFootguns, productionAuthHints } = pruefungenProduktionM
   kanonischeAudience,
 });
 
-export const { assertConfig } = pruefungenStartMit({
+export const { assertConfig, fehlendeLlmEinstellungen } = pruefungenStartMit({
   standardConfig: pruefSicht,
   fehlerliste: configFatalErrors,
   erkenneProduktion: detectProduction,

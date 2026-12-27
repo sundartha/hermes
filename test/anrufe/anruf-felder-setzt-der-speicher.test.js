@@ -4,6 +4,7 @@ import { after, before, test } from "node:test";
 import { makeJsonMessage, text } from "../anthropic-sse-fixtures.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { seedCall, seedLaufenderAnruf, seedState } from "../helpers.js";
 import { oeffneFassadeAufPglite, starteHermesAufPglite } from "../pg-helpers.js";
 import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
@@ -15,7 +16,6 @@ const BEGINN = "2026-03-03T09:55:00.000Z";
 const TENANT = seedCall().tenantId;
 const TRANSCRIPT = [{ role: "caller", text: "Guten Tag, Dienstag passt.", at: BEGINN }];
 const KENNUNGEN = {
-  setzen: "call_felder_setzen",
   ende: "call_felder_ende",
   abschluss: "call_felder_abschluss",
   anbieter: "call_felder_anbieter",
@@ -26,6 +26,7 @@ const MODELL = {
 };
 
 let modell;
+let gespraeche;
 let srv;
 let nachDemAbschluss;
 
@@ -36,18 +37,19 @@ function antworteWieModell({ body, res }) {
 }
 
 const laufend = ([id, { marke }]) =>
-  seedLaufenderAnruf({
+  mitGespraech(seedLaufenderAnruf({
     id,
     goal: marke,
     direction: "inbound",
     summary: "",
     transcript: TRANSCRIPT,
-  });
+  }));
 
 async function zusammenfassungenNachDemAbschluss(t) {
   const calls = Object.entries(MODELL).map(laufend);
+  gespraeche = await starteFertigeGespraeche(calls);
   srv = await starteHermesAufPglite({
-    env: { ANTHROPIC_BASE_URL: modell.url, ANTHROPIC_API_KEY: "test-anruf-felder-key" },
+    env: { ...gespraeche.env, ANTHROPIC_BASE_URL: modell.url, ANTHROPIC_API_KEY: "test-anruf-felder-key" },
     seed: seedState({
       tenants: [{ id: TENANT, status: "active", ownerName: "Jonas Beispiel" }],
       settings: { allowSummaries: true },
@@ -80,38 +82,10 @@ before(async (t) => {
 after(async () => {
   await srv?.stop();
   await modell?.close();
+  await gespraeche?.close();
 });
-
-async function gesaeteAnrufe() {
-  const anrufe = [];
-  for (const callId of Object.values(KENNUNGEN)) anrufe.push(structuredClone(await store.leseCall(callId)));
-  return anrufe;
-}
 
 const zusammenfassungVon = (callId) => nachDemAbschluss.calls.find((call) => call.id === callId).summary;
-
-test("anruf-felder: der Speicher setzt eine Zusammenfassung ohne Klammerfilter", async () => {
-  assert.equal(typeof store.setzeZusammenfassung, "function");
-  const call = await store.leseCall(KENNUNGEN.setzen);
-  await store.setzeZusammenfassung(KENNUNGEN.setzen, "[leise] Termin steht.");
-  const gesetzt = await store.leseCall(KENNUNGEN.setzen);
-  assert.deepEqual([gesetzt.id, gesetzt.status], [call.id, call.status]);
-  assert.equal(gesetzt.summary, "[leise] Termin steht.");
-  await store.setzeZusammenfassung(KENNUNGEN.setzen, null);
-  assert.equal((await store.leseCall(KENNUNGEN.setzen)).summary, null);
-});
-
-test("anruf-felder: eine Zusammenfassung zu einer unbekannten Kennung aendert keinen Anruf", async () => {
-  const vorher = await gesaeteAnrufe();
-  assert.deepEqual(
-    vorher.map((call) => call?.id),
-    Object.values(KENNUNGEN),
-    "die vier gesaeten Anrufe stehen vor dem Vergleich im Speicher",
-  );
-  await store.setzeZusammenfassung("call_felder_unbekannt", "Termin steht.");
-  assert.equal(await store.leseCall("call_felder_unbekannt"), null);
-  assert.deepEqual(await gesaeteAnrufe(), vorher);
-});
 
 test("anruf-felder: ein Ende setzt Status und Zeitpunkt genau einmal", async () => {
   await store.setCallEndedAt(KENNUNGEN.ende, "failed", ENDE);
@@ -130,15 +104,13 @@ test("anruf-felder: ein Abschluss ohne Status endet als completed mit Zeitpunkt"
 });
 
 test("anruf-felder: das Anbieter-Ergebnis speichert die Zusammenfassung ohne Klammern", async () => {
-  await store.recordProviderCallResult(KENNUNGEN.anbieter, { summary: "[laughs] Termin steht.", objectiveAchieved: true });
+  await store.recordProviderCallResult(KENNUNGEN.anbieter, { summary: "[laughs] Termin steht." });
   assert.equal((await store.leseCall(KENNUNGEN.anbieter)).summary, "Termin steht.");
-  assert.equal((await store.leseCall(KENNUNGEN.anbieter)).objectiveAchieved, true);
 });
 
 test("anruf-felder: ein Anbieter-Ergebnis ohne Zusammenfassung speichert null", async () => {
-  await store.recordProviderCallResult(KENNUNGEN.anbieter, { summary: null, objectiveAchieved: false });
+  await store.recordProviderCallResult(KENNUNGEN.anbieter, { summary: null });
   assert.equal((await store.leseCall(KENNUNGEN.anbieter)).summary, null);
-  assert.equal((await store.leseCall(KENNUNGEN.anbieter)).objectiveAchieved, false);
 });
 
 test("anruf-felder: die Zusammenfassung des Modells steht nach dem Anrufende mit Klammern am Anruf", () => {

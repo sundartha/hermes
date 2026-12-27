@@ -1,21 +1,36 @@
 const PULL_TO_CLOSE_PX = 90;
 const CLOSING = "geht";
 
-export function wireSheet(elements) {
-  const { sheet, handle, closeButton } = elements;
+export function wireSheet(id) {
+  const sheet = document.getElementById(id);
+  const handle = sheet.querySelector(".kb-zettel-kopf");
   let startY = null;
   let pulled = 0;
+  let pressStartedBeside = false;
+
+  function straighten() {
+    startY = null;
+    sheet.style.transition = "";
+    sheet.style.transform = "";
+  }
 
   function shut() {
     sheet.classList.remove(CLOSING);
     sheet.close();
   }
 
+  function open() {
+    sheet.classList.remove(CLOSING);
+    straighten();
+    if (!sheet.open) sheet.showModal();
+  }
+
   async function close() {
     if (!sheet.open || sheet.classList.contains(CLOSING)) return;
     sheet.classList.add(CLOSING);
     await Promise.allSettled(sheet.getAnimations().map((animation) => animation.finished));
-    shut();
+    const openedAgain = !sheet.classList.contains(CLOSING);
+    if (!openedAgain) shut();
   }
 
   function letGo() {
@@ -26,14 +41,13 @@ export function wireSheet(elements) {
     else sheet.style.transform = "";
   }
 
-  sheet.addEventListener("close", () => {
-    startY = null;
-    sheet.style.transition = "";
-    sheet.style.transform = "";
+  sheet.addEventListener("close", straighten);
+  sheet.querySelector(".kb-zettel-zu").addEventListener("click", close);
+  sheet.addEventListener("pointerdown", (event) => {
+    pressStartedBeside = event.target === sheet;
   });
-  closeButton.addEventListener("click", close);
   sheet.addEventListener("click", (event) => {
-    if (event.target === sheet) close();
+    if (pressStartedBeside && event.target === sheet) close();
   });
   handle.addEventListener("touchstart", (event) => {
     if (sheet.classList.contains(CLOSING) || event.touches.length !== 1 || event.target.closest("button")) return;
@@ -49,5 +63,5 @@ export function wireSheet(elements) {
   handle.addEventListener("touchend", letGo);
   handle.addEventListener("touchcancel", letGo);
 
-  return { shut, open: () => sheet.showModal() };
+  return { shut, open };
 }

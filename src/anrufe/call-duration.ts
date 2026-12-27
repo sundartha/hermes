@@ -1,1 +1,1 @@
-export { callLimitMs as callMaxDurationMs } from "../begriffe/anrufdauer.ts";
+export { callLimitMs as callMaxDurationMs } from "../begriffe/eingang.ts";

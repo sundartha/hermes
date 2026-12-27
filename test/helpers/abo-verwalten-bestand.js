@@ -6,6 +6,8 @@ export const PERIODE = Object.freeze({ beginn: 1767225600, ende: 1893456000 });
 export const FOLGEPERIODE = Object.freeze({ beginn: PERIODE.ende, ende: 1896134400 });
 export const STARTER = Object.freeze({ id: PREIS_KENNUNG.starter, object: "price", unit_amount: 499, currency: "eur" });
 export const PRO = Object.freeze({ id: PREIS_KENNUNG.business, object: "price", unit_amount: 999, currency: "eur" });
+export const PRO_NEU = Object.freeze({ id: "price_pro_neu_verwalten", object: "price", unit_amount: 1999, currency: "eur" });
+export const PRO_VERKAUFT_NEU_ERKENNT_ALT = Object.freeze({ ...PREIS_KENNUNG, business: `${PRO_NEU.id},${PRO.id}` });
 export const STARTER_MIT_STEUER = 594;
 export const PRO_MIT_STEUER = 1189;
 export const ZEITPLAN = "sub_sched_kunde";
@@ -80,7 +82,7 @@ export const stripeKunde = (karte = null) => ({ id: KUNDE.stripe, object: "custo
 export const stripeMit = ({ kundenkarte, objekte = [], naechsterBetrag, ...rest }) =>
   stripeMitGedaechtnis({
     ...rest,
-    objekte: [VISA, MASTERCARD, LASTSCHRIFT, PAYPAL, STARTER, PRO, stripeKunde(kundenkarte), ...objekte],
+    objekte: [VISA, MASTERCARD, LASTSCHRIFT, PAYPAL, STARTER, PRO, PRO_NEU, stripeKunde(kundenkarte), ...objekte],
     naechsterBetrag: naechsterBetrag ?? { [KUNDE.abo]: { amount_due: STARTER_MIT_STEUER } },
   });
 

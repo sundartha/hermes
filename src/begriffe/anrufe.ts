@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MS_PER_MINUTE } from "../utils/timer.ts";
+import { MS_PER_MINUTE } from "../utils/eingang.ts";
 export const ELEVENLABS_HOECHSTDAUER_S = 7200;
 
 export const MINUTEN_WACHE_TAKT_MS = 15_000;

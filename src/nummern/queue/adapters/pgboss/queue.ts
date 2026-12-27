@@ -1,10 +1,19 @@
 import type { Clock, ConstructorOptions, Job, PgBoss } from "pg-boss";
-import { ANRUFSTART_JOB } from "../../../../begriffe/anrufe.ts";
-import { MS_PER_HOUR, MS_PER_MINUTE, MS_PER_SECOND } from "../../../../utils/timer.ts";
-import { jetztMs, loescheWecker, stelleWecker } from "../../../../utils/zeitquelle.ts";
+import { ANRUFSTART_JOB } from "../../../../begriffe/eingang.ts";
+import {
+  MS_PER_HOUR,
+  MS_PER_MINUTE,
+  MS_PER_SECOND,
+  jetztMs,
+  loescheWecker,
+  stelleWecker,
+  fuehreLaufAus,
+  normalisiereLauf,
+  type Lauf,
+  type LaufMitMeldung,
+} from "../../../../utils/eingang.ts";
 import { requireIdempotencyKey } from "../../idempotency-key.ts";
 import { herzschlagUeberfaellig } from "../../zeitplan-frist.ts";
-import { fuehreLaufAus, normalisiereLauf, type Lauf, type LaufMitMeldung } from "../../../../utils/zeitplan-im-prozess.ts";
 
 interface JobDaten {
   payload: unknown;
@@ -40,7 +49,6 @@ interface PgBossQueue {
   drain: (handler: Handler, art?: string, optionen?: DrainOptionen) => Promise<number>;
   plane: (name: string, intervallMs: number, lauf: Lauf | LaufMitMeldung) => Promise<void>;
   ueberfaellige: () => Promise<string[]>;
-  jobStatus: (id: string) => Promise<"queued" | "done" | "failed" | null>;
   warteschlangeZustand: () => Promise<{ art: string; laenge: number; aeltesteSekunden: number }[]>;
   start: () => Promise<PgBoss>;
   stop: () => Promise<void>;
@@ -62,10 +70,12 @@ const RETRY_DELAY_MAX_SECONDS = 600;
 const EXPIRE_SECONDS = 300;
 const RETENTION_SECONDS = 604800;
 const DELETE_AFTER_SECONDS = 86400;
+const ZEITPLAN_DELETE_AFTER_SECONDS = 172800;
 const DEAD_LETTER_RETENTION_SECONDS = 2592000;
 const FETCH_BATCH_SIZE = 5;
 const STOP_TIMEOUT_MS = 20000;
 const ZEITPLAN_ABFRAGE_FRIST_MS = 2000;
+const ZEITPLAN_MERKDAUER_MS = MS_PER_MINUTE;
 const ID_SEPARATOR = "/";
 const MS_JE_SEKUNDE = MS_PER_SECOND;
 const MINUTEN_JE_STUNDE = 60;
@@ -75,15 +85,6 @@ const INTERNER_PRAEFIX = "__pgboss__";
 const ZEITPLAN_ABRUF_SEKUNDEN = 30;
 const ZEITPLAN_HERZSCHLAG_SEKUNDEN = 30;
 const ZEITPLAN_FRIST_MAX_SEKUNDEN = STUNDEN_JE_TAG * MINUTEN_JE_STUNDE * MINUTEN_JE_STUNDE;
-
-const STATE_TO_STATUS: Readonly<Record<string, "queued" | "done" | "failed">> = Object.freeze({
-  created: "queued",
-  retry: "queued",
-  active: "queued",
-  completed: "done",
-  failed: "failed",
-  cancelled: "failed",
-});
 
 function publicId(kind: string, id: string): string {
   return `${kind}${ID_SEPARATOR}${id}`;
@@ -157,7 +158,7 @@ async function ensureZeitplanQueue(instance: PgBoss, queueName: string): Promise
     expireInSeconds: ZEITPLAN_FRIST_MAX_SEKUNDEN,
     heartbeatSeconds: ZEITPLAN_HERZSCHLAG_SEKUNDEN,
     retentionSeconds: RETENTION_SECONDS,
-    deleteAfterSeconds: DELETE_AFTER_SECONDS,
+    deleteAfterSeconds: ZEITPLAN_DELETE_AFTER_SECONDS,
   };
   await instance.createQueue(queueName, { policy: "exclusive", ...optionen });
   await instance.updateQueue(queueName, optionen);
@@ -211,36 +212,77 @@ async function drainKind(instance: PgBoss, kind: string, optionen: { handler: Ha
 
 type GeplanteZeitplaene = Map<string, { intervallMs: number; seitMs: number }>;
 
-async function letzterErfolg(instance: PgBoss, name: string): Promise<number | null> {
-  const jobs = await instance.findJobs<JobDaten>(ZEITPLAN_PRAEFIX + name, {});
-  const erledigt = jobs.flatMap((job) => (job.state === "completed" && job.completedOn ? [job.completedOn.getTime()] : []));
-  return erledigt.length > 0 ? Math.max(...erledigt) : null;
+interface ZeitplanAbfrage {
+  schema: string;
+  start: () => Promise<PgBoss>;
+  jetzt: () => number;
 }
 
-async function istUeberfaellig(name: string, zeitplan: { intervallMs: number; seitMs: number }, abfrage: { start: () => Promise<PgBoss>; jetzt: () => number }): Promise<boolean> {
-  try {
-    const zuletztMs = await letzterErfolg(await abfrage.start(), name);
-    return herzschlagUeberfaellig({ ...zeitplan, zuletztMs, jetztMs: abfrage.jetzt() });
-  } catch {
-    return true;
-  }
+async function letzteErfolge(instance: PgBoss, schema: string, namen: string[]): Promise<Map<string, number>> {
+  const { rows } = await instance.getDb().executeSql(
+    `SELECT plan.name, (extract(epoch FROM erfolg.completed_on) * ${String(MS_JE_SEKUNDE)})::float8 AS "zuletztMs"
+     FROM unnest($1::text[]) AS plan(name)
+     CROSS JOIN LATERAL (
+       SELECT completed_on FROM ${schema}.job
+       WHERE job.name = plan.name AND state = 'completed' AND completed_on IS NOT NULL
+       ORDER BY completed_on DESC LIMIT 1
+     ) AS erfolg`,
+    [namen.map((name) => ZEITPLAN_PRAEFIX + name)],
+  );
+  return new Map(
+    rows.map((zeile: unknown) => [
+      String(Reflect.get(Object(zeile), "name")).slice(ZEITPLAN_PRAEFIX.length),
+      Number(Reflect.get(Object(zeile), "zuletztMs")),
+    ]),
+  );
 }
 
-async function ueberfaelligeZeitplaene(geplant: GeplanteZeitplaene, start: () => Promise<PgBoss>, jetzt: () => number): Promise<string[]> {
-  const namen = [...geplant.keys()];
+async function pruefeZeitplaene(geplant: GeplanteZeitplaene, { schema, start, jetzt }: ZeitplanAbfrage): Promise<string[]> {
+  const erfolge = await letzteErfolge(await start(), schema, [...geplant.keys()]);
+  const nachAbfrageMs = jetzt();
+  return [...geplant]
+    .filter(([name, zeitplan]) => herzschlagUeberfaellig({ ...zeitplan, zuletztMs: erfolge.get(name) ?? null, jetztMs: nachAbfrageMs }))
+    .map(([name]) => name);
+}
+
+async function mitAbfrageFrist<T>(abfrage: Promise<T>): Promise<T> {
   let frist: NodeJS.Timeout | undefined;
-  const abgelaufen = new Promise<boolean[]>((resolve) => {
+  const abgelaufen = new Promise<never>((_resolve, reject) => {
     frist = stelleWecker(() => {
-      resolve(namen.map(() => true));
+      reject(new Error(`Zeitplan-Abfrage dauert länger als ${String(ZEITPLAN_ABFRAGE_FRIST_MS)} ms`));
     }, ZEITPLAN_ABFRAGE_FRIST_MS);
   });
-  const abfrage = Promise.all([...geplant].map(([name, zeitplan]) => istUeberfaellig(name, zeitplan, { start, jetzt })));
   try {
-    const ueberfaellig = await Promise.race([abfrage, abgelaufen]);
-    return namen.filter((_name, index) => ueberfaellig[index]);
+    return await Promise.race([abfrage, abgelaufen]);
   } finally {
     loescheWecker(frist);
   }
+}
+
+function gemerktePruefung({ pruefe, jetzt }: { pruefe: () => Promise<string[]>; jetzt: () => number }): () => Promise<string[]> {
+  let gemerkt: { beginnMs: number; ergebnis: Promise<string[]> } | null = null;
+  return () => {
+    const beginnMs = jetzt();
+    if (gemerkt && beginnMs - gemerkt.beginnMs < ZEITPLAN_MERKDAUER_MS) return gemerkt.ergebnis;
+    const eintrag = { beginnMs, ergebnis: pruefe() };
+    gemerkt = eintrag;
+    eintrag.ergebnis.catch(() => {
+      if (gemerkt === eintrag) gemerkt = null;
+    });
+    return eintrag.ergebnis;
+  };
+}
+
+function makeUeberfaellige(geplant: GeplanteZeitplaene, abfrage: ZeitplanAbfrage): () => Promise<string[]> {
+  const pruefung = gemerktePruefung({ pruefe: () => mitAbfrageFrist(pruefeZeitplaene(geplant, abfrage)), jetzt: abfrage.jetzt });
+  return async () => {
+    if (geplant.size === 0) return [];
+    try {
+      return await pruefung();
+    } catch {
+      return [...geplant.keys()];
+    }
+  };
 }
 
 export function makePgBossQueue({
@@ -317,13 +359,6 @@ export function makePgBossQueue({
     geplant.set(name, { intervallMs, seitMs: jetzt() });
   }
 
-  async function jobStatus(id: string) {
-    const instance = await start();
-    const at = id.indexOf(ID_SEPARATOR);
-    const [job] = await instance.findJobs<JobDaten>(id.slice(0, at), { id: id.slice(at + 1) });
-    return job ? (STATE_TO_STATUS[job.state] ?? null) : null;
-  }
-
   async function warteschlangeZustand() {
     const instance = await start();
     const jetztMs = jetzt();
@@ -347,5 +382,5 @@ export function makePgBossQueue({
     if (instance) await instance.stop({ graceful: true, timeout: STOP_TIMEOUT_MS, close: true });
   }
 
-  return { enqueue, drain, plane, ueberfaellige: () => ueberfaelligeZeitplaene(geplant, start, jetzt), jobStatus, warteschlangeZustand, start, stop };
+  return { enqueue, drain, plane, ueberfaellige: makeUeberfaellige(geplant, { schema, start, jetzt }), warteschlangeZustand, start, stop };
 }

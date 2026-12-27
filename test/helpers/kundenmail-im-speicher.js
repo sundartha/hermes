@@ -21,7 +21,7 @@ export function kundenmailImSpeicher() {
       const auftrag = zeilen.find(
         (zeile) => zeile.anlass === freigabe?.anlass && zeile.aboKennung === freigabe?.aboKennung && !zeile.freigegeben,
       );
-      if (auftrag) Object.assign(auftrag, { freigegeben: true, planSlug: freigabe.planSlug ?? auftrag.planSlug });
+      if (auftrag) Object.assign(auftrag, { freigegeben: true, planSlug: freigabe.planSlug ?? auftrag.planSlug, daten: freigabe.daten });
     },
   };
 }

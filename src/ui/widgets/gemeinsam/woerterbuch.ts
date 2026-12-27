@@ -49,9 +49,9 @@ export const WIDGET_SCHLUESSEL = Object.freeze([
   "Call ended",
   "Hermes is calling.",
   "Hermes is on the call.",
-  "The call is done.",
+  "The call has ended.",
   "Hermes is calling {name}.",
-  "The call to {name} is done.",
+  "The call to {name} has ended.",
   "Nobody picked up.",
   "The call was",
   "cancelled.",
@@ -59,12 +59,11 @@ export const WIDGET_SCHLUESSEL = Object.freeze([
   "Reason",
   "Result",
   "Assignment",
-  "Next step",
+  "Reached",
   "Next steps",
-  "Appointment",
-  "Callback",
-  "Task",
-  "Other",
+  "No next steps",
+  "Your assistant",
+  "You",
   "Other party",
   "Cancel call",
   "No answer",
@@ -77,37 +76,17 @@ export const WIDGET_SCHLUESSEL = Object.freeze([
   "Budget used up",
   "Result being evaluated",
   "No longer updating",
-  "Status",
-  "Done, confirmed by the other side",
-  "Unconfirmed: nothing was confirmed",
-  "Not done",
-  "Not done: only an automated menu was reached",
-  "Not done: only a voicemail box was reached",
-  "Not done: nobody answered",
-  "Not done: the other side declined",
 ]);
 
 export const ERGEBNIS_SAETZE = Object.freeze({
-  grund: Object.freeze({
-    "menu-only": "Not done: only an automated menu was reached, no person.",
-    "mailbox": "Not done: only a voicemail box was reached, no person.",
-    "declined": "Not done: the other side declined.",
-    "content-guardrail": "Not done: the call was ended by the voice service's content check.",
-    "provider-error": "Not done: the voice service ended the call because of an error.",
-  }),
-  terminOffen: "Nothing was confirmed about the appointment. Next step: check the status directly with the other side.",
-  terminBestaetigt: "Confirmed by {who}. Appointment date: {date}. Time: {time}.",
-  gegenseite: "the other side",
-  nichtGenannt: "not stated",
+  "person": "A person",
+  "mailbox": "Only a voicemail box",
+  "nobody": "Nobody",
+  "content-guardrail": "The call was ended by the voice service's content check.",
+  "provider-error": "The voice service ended the call because of an error.",
 });
 
-export const ERGEBNIS_SCHLUESSEL = Object.freeze([
-  ...Object.values(ERGEBNIS_SAETZE.grund),
-  ERGEBNIS_SAETZE.terminOffen,
-  ERGEBNIS_SAETZE.terminBestaetigt,
-  ERGEBNIS_SAETZE.gegenseite,
-  ERGEBNIS_SAETZE.nichtGenannt,
-]);
+export const ERGEBNIS_SCHLUESSEL = Object.freeze(Object.values(ERGEBNIS_SAETZE));
 
 export const WIDGET_LOCALE_META_KEY = "hermes/locale";
 export const WIDGET_LABELS_META_KEY = "hermes/labels";

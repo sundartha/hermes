@@ -3,8 +3,13 @@ import assert from "node:assert/strict";
 
 const STARTER_PREIS = "price_starter_zuordnung";
 const BUSINESS_PREIS = "price_business_zuordnung";
+const ALTER_BUSINESS_PREIS = "price_business_alt_zuordnung";
 const FREMDER_PREIS = "price_fremd_zuordnung";
-const TARIF_ZU_PREIS = Object.freeze({ starter: STARTER_PREIS, business: BUSINESS_PREIS });
+const TARIF_ZU_PREIS = new Map([
+  [STARTER_PREIS, "starter"],
+  [BUSINESS_PREIS, "business"],
+  [ALTER_BUSINESS_PREIS, "business"],
+]);
 const WEISS_NICHT = "weiss_nicht";
 const ZWEI_LAUFENDE = "zwei_laufende";
 
@@ -54,6 +59,13 @@ test("Kriterium 1: jeder Stripe-Status eines einzelnen Abos ergibt genau einen K
   }
 });
 
+for (const [fall, preis] of [["neuen", BUSINESS_PREIS], ["alten", ALTER_BUSINESS_PREIS]]) {
+  test(`Pro hat zwei Preise, das Abo läuft auf dem ${fall}: es ist ein aktives Pro-Abo`, async () => {
+    const { ergebnis, planSlug } = await kundenzustandAus([abo("sub_1", "active", preis)], { tarifZuPreis: TARIF_ZU_PREIS, kennungInKopie: null });
+    assert.deepEqual({ ergebnis, planSlug }, { ergebnis: "aktiv", planSlug: "business" });
+  });
+}
+
 test("Kriterium 1: altes Abo canceled und neues Abo active ergibt aktiv mit der Kennung des neuen Abos", async () => {
   for (const kennungInKopie of [null, "sub_alt", "sub_neu"]) {
     const zustand = await kundenzustandAus([abo("sub_alt", "canceled"), abo("sub_neu", "active")], {
@@ -87,6 +99,25 @@ test("ein lesbares Abo active neben einem unlesbaren Abo ergibt weiß nicht, in 
     assert.equal(zustand.ergebnis, WEISS_NICHT, `Reihenfolge ${abos.map((eintrag) => eintrag.id || "leer").join(", ")}: unlesbares Abo ergibt weiß nicht, nicht aktiv`);
   }
 });
+
+const PREIS_DES_ABOS = [
+  { fall: "fester Betrag", preis: { unit_amount: 777 }, preisCents: 777 },
+  { fall: "Betrag ist null", preis: { unit_amount: null }, preisCents: null },
+  { fall: "Betrag fehlt", preis: {}, preisCents: null },
+];
+
+for (const { fall, preis, preisCents } of PREIS_DES_ABOS) {
+  test(`Preis des Abos, ${fall}: das Abo bleibt aktives Pro, der Preis ist ${preisCents ?? "unbekannt"}`, async () => {
+    const pro = abo("sub_1", "active", BUSINESS_PREIS);
+    const [posten] = pro.items.data;
+    Object.assign(posten.price, preis);
+    const zustand = await kundenzustandAus([pro], { tarifZuPreis: TARIF_ZU_PREIS, kennungInKopie: null });
+    assert.deepEqual(
+      { ergebnis: zustand.ergebnis, planSlug: zustand.planSlug, preisCents: zustand.preisCents },
+      { ergebnis: "aktiv", planSlug: "business", preisCents },
+    );
+  });
+}
 
 const VERTRAGSSCHLUSS = [
   { fall: "start_date und created", felder: { start_date: 1_798_150_000, created: 1_798_160_000 }, abgeschlossenAm: 1_798_150_000 },

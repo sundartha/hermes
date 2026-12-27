@@ -14,7 +14,7 @@ import {
   mailerKonstruierbar,
   ALERT_CHANNEL_FINDING,
   BOOTSTRAP_HEAL,
-} from "../../src/boot-guard.ts";
+} from "../../src/konfiguration/boot-guard.ts";
 import { createPortalRunner } from "../../src/kundenkonto/eingang.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { fehlerausgabeVonAsync } from "../gemeinsam/fehlerausgabe.js";
@@ -80,7 +80,7 @@ test("T-P0-05: Portal-Fault -> /healthz 200, /auth/login 404, Server lebt", asyn
   }
 });
 
-test("OUT-05 F2: fakeOriginateBootBlocked-Wahrheitstabelle", () => {
+test("Nachgestellte Anrufe verhindern den Start genau dann, wenn die Signaturprüfung an ist", () => {
   assert.equal(fakeOriginateBootBlocked({ fakeOriginate: true, skipTwilioSignatureCheck: false }), true);
   assert.equal(fakeOriginateBootBlocked({ fakeOriginate: true, skipTwilioSignatureCheck: true }), false);
   assert.equal(fakeOriginateBootBlocked({ fakeOriginate: false, skipTwilioSignatureCheck: false }), false);

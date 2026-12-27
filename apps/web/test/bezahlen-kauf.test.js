@@ -163,6 +163,22 @@ describe("/app/bezahlen: Kaufen ohne Anmeldung", { skip: SKIP }, () => {
     });
   }
 
+  for (const { what, size } of [
+    { what: "Am Rechner", size: DESKTOP },
+    { what: "Auf dem Handy", size: PHONE },
+  ]) {
+    test(`${what}: Vom Öffnen über jedes Feld bis zur Zahlung bricht kein Skript ab`, async () => {
+      await visit({ ...STARTER_SEARCH, size }, async ({ tab }) => {
+        await shownOrder(tab);
+        await tab.clickOn("Zahlungsfeld", `document.querySelector("main iframe")`);
+        await fill(tab, { name: NAME, email: EMAIL, consent: true });
+        await buy(tab);
+        await confirmedPurchases(tab);
+        assert.deepEqual(tab.scriptErrors, [], "Ein Skript bricht ab");
+      });
+    });
+  }
+
   test("Ein Doppelklick auf den Kaufknopf bezahlt nur einmal, ein weiterer Klick danach auch nicht noch einmal", async () => {
     await visit(STARTER_SEARCH, async ({ tab, readyRequests }) => {
       await shownOrder(tab);

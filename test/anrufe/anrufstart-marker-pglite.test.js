@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import * as speicher from "../../src/store.js";
+import * as speicher from "../../src/store/eingang.js";
 import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 
 const MANDANT = "t_marker_kunde";
@@ -23,13 +23,4 @@ test("Anrufstart-Marker (Postgres): der erste Eintrag gilt, jeder weitere meldet
 
   const { rows } = await db.query("SELECT call_id, tenant_id FROM anrufstart_marker");
   assert.deepEqual(rows, [{ call_id: call.id, tenant_id: MANDANT }]);
-});
-
-test("Anrufstart-Marker (Speicher): der erste Eintrag gilt, jeder weitere meldet false", async () => {
-  const marker = speicher.makeAnrufstartMarker();
-  assert.equal(await marker.lies("c1"), null);
-  assert.equal(await marker.setze({ callId: "c1", tenantId: MANDANT, jetztIso: ERSTER_ZEITPUNKT }), true);
-  assert.equal(await marker.setze({ callId: "c1", tenantId: MANDANT, jetztIso: ZWEITER_ZEITPUNKT }), false);
-  assert.equal(await marker.lies("c1"), ERSTER_ZEITPUNKT);
-  assert.equal(await marker.lies("c2"), null);
 });

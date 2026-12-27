@@ -1,5 +1,5 @@
-import { KONTAKT_ADRESSE } from "../begriffe/kontakt.ts";
-import { jetztDatum } from "../utils/zeitquelle.ts";
+import { KONTAKT_ADRESSE } from "../begriffe/eingang.ts";
+import { jetztDatum } from "../utils/eingang.ts";
 import { fehlerKennung } from "./mail-hilfen.ts";
 import type { OffenerWiderruf, WiderrufAblage } from "./widerruf-ablage.ts";
 import type { Widerruf } from "./widerruf-erklaerung.ts";

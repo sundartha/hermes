@@ -79,7 +79,7 @@ function cookieWerte(kopf) {
 const formular = (koerper) => (typeof koerper === "string" ? Object.fromEntries(new URLSearchParams(koerper)) : { ...koerper });
 const rpc = (structuredContent) => json({ jsonrpc: "2.0", id: 1, result: { structuredContent, content: [{ type: "text", text: JSON.stringify(structuredContent) }] } });
 
-function anrufErgebnis({ zusammenfassung = "Tisch fuer zwei reserviert", offen = false, zustand = "achieved" } = {}) {
+function anrufErgebnis({ zusammenfassung = "Tisch fuer zwei reserviert", offen = false, reached = "person" } = {}) {
   return {
     call_id: ANRUF,
     result_summary: zusammenfassung,
@@ -87,12 +87,8 @@ function anrufErgebnis({ zusammenfassung = "Tisch fuer zwei reserviert", offen =
     failure_reason: null,
     appointment: null,
     objective_achieved: !offen,
-    result_state: zustand,
-    result_reason: null,
-    outcome: null,
-    commitments: [],
-    counterparty_commitments: [],
-    open_points: [],
+    reached,
+    counterparty_answer: null,
     next_step: null,
     next_steps: [],
   };
@@ -495,6 +491,14 @@ test("Neukunde H1: eine Rueckfrage mit zwei Fragen beantwortet der Kunde sofort 
   assert.equal(zaehler("anrufe_beendet"), 1);
 });
 
+test("Neukunde: jedes Warten auf ein Ereignis nennt die Sprache des Anrufs, damit der Lastlauf keine Uebersetzung ausloest", (t) => {
+  const { stand } = laufeKunde(t);
+  const aufrufe = mcpAufrufe(stand);
+  const anrufsprache = aufrufe.find(({ name }) => name === "place_call").arguments.language;
+  const sprachenBeimWarten = aufrufe.filter(({ name }) => name === "await_call_event").map(({ arguments: angaben }) => angaben.language ?? null);
+  assert.deepEqual([...new Set(sprachenBeimWarten)], [anrufsprache]);
+});
+
 test("Neukunde H1: klingelt ein Anruf 3 s, misst anruf_wartezeit diese 3 s ueber get_call_status und nicht das Warten auf ein Ereignis", (t) => {
   const { stand, trend } = laufeKunde(t, { welt: { ereignisDauerMs: LANGES_WARTEN_MS } });
   const [wartezeit, ...weitere] = trend("anruf_wartezeit");
@@ -573,7 +577,7 @@ test("Neukunde H1: meldet get_call_status schon einen Endstatus, entfaellt das W
 
 test("Neukunde H1: ohne done wartet der Kunde hoechstens 90 s seit place_call auf Ereignisse und holt dann das Ergebnis", (t) => {
   const ereignisse = [{ event: "none", event_id: null, questions: [] }];
-  const ergebnis = anrufErgebnis({ zusammenfassung: null, offen: true, zustand: "pending" });
+  const ergebnis = anrufErgebnis({ zusammenfassung: null, offen: true, reached: null });
   const { stand, zaehler } = laufeKunde(t, { welt: { ereignisse, ereignisDauerMs: LANGES_WARTEN_MS, ergebnis } });
   const warten = werkzeugNamen(stand).filter((name) => name === "await_call_event").length;
   assert.ok(warten >= 1 && warten <= Math.ceil(ANRUF_FRIST_MS / LANGES_WARTEN_MS), `das Warten endet nach 90 s, await_call_event lief ${warten} Mal`);

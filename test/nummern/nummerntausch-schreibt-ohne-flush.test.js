@@ -2,20 +2,18 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
 
-const NUMMERN_OBERGRENZE = 100;
 const alteNummer = (nr) => `+491579999${String(nr).padStart(4, "0")}`;
 const MONATSPREIS = { currency: "USD", upfrontMicroCents: 100_000_000, monthlyMicroCents: 100_000_000 };
 const ersatzNummer = (nr) => `+1202555${String(nr).padStart(4, "0")}`;
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
 const { config } = await import("../../src/config.ts");
-const store = await import("../../src/store.js");
+const store = await import("../../src/store/eingang.js");
 const { legeMandantAn, legeNummernAn } = await import("../pg-helpers.js");
 const { runNummerntausch } = await import("../../src/nummern/eingang.ts");
 
 Object.assign(config.provisioning, {
   provisioningEnabled: true,
-  maxNumbers: NUMMERN_OBERGRENZE,
   maxNumbersPerTenant: 1,
 });
 

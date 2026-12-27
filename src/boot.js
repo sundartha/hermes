@@ -23,28 +23,29 @@ import {
   angekuendigterOriginFindings,
   instanzZahlFindings,
 } from "./config.ts";
-import { configFingerprint } from "./config-fingerprint.js";
-import { sleep } from "./utils/uhr-warten.ts";
-import { arbeitGehoertLebenderFremder } from "./store.js";
+import { configFingerprint, sleep, audit, jetztDatum, jetztMs } from "./utils/eingang.ts";
+import { arbeitGehoertLebenderFremder } from "./store/eingang.js";
 import { sendBootstrapAlertSms, resolveBootstrapAlertSender } from "./anrufe/alert-sms.ts";
 import { armedInboundSprechpfad, SPRECHPFAD } from "./anrufe/sprechpfad.ts";
-import { pflichtTraegerFuerProfil, KOSTENPROFIL } from "./begriffe/kostenarten.ts";
-import { BOOTSTRAP_TENANT_ID } from "./begriffe/mandant.ts";
-import { ANRUF_AKTIV } from "./begriffe/anruf-zustand.ts";
-import { NUMBER_STATUS } from "./begriffe/nummern.ts";
-import { normNum } from "./begriffe/rufnummern.ts";
-import { PLATFORM_NUMBER_PURPOSE, DEFAULT_PROVIDER } from "./begriffe/nummern-vergabe.ts";
-import { BOOTSTRAP_NUMBER_HOLD_PURPOSE } from "./begriffe/bootstrap-halt.ts";
-import { START_ROUTINE } from "./begriffe/speicher.ts";
+import {
+  pflichtTraegerFuerProfil,
+  KOSTENPROFIL,
+  BOOTSTRAP_TENANT_ID,
+  ANRUF_AKTIV,
+  NUMBER_STATUS,
+  normNum,
+  PLATFORM_NUMBER_PURPOSE,
+  DEFAULT_PROVIDER,
+  BOOTSTRAP_NUMBER_HOLD_PURPOSE,
+  START_ROUTINE,
+  CATALOG_SLUGS,
+  turnBudgetOverrun,
+} from "./begriffe/eingang.ts";
 import {
   hasPrunedSomething,
   pendingConsultImZustand as pendingConsult,
-} from "./store.js";
-import { CATALOG_SLUGS } from "./begriffe/plans.ts";
+} from "./store/eingang.js";
 import { priceIdForPlan } from "./billing/subscribe.ts";
-import { audit } from "./util.ts";
-import { turnBudgetOverrun } from "./begriffe/turn-budget.ts";
-import { evidenceRetentionEnabled } from "./begriffe/call-result.ts";
 import { probeMailBoot, starteLebenszeichen } from "./betrieb/eingang.ts";
 import { elevenlabsNummern, starteNummerntausch, loeschtaktBefund } from "./nummern/eingang.ts";
 import { numberProvisioning, inboundSignatureVerifier } from "./telephony/registry.ts";
@@ -52,10 +53,9 @@ import { makeGracefulShutdown } from "./abschalten.js";
 import { starteAnrufkosten, starteAufbewahrung, starteTranskriptLauf, starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";
 import { starteKiNachholen } from "./billing/ki-kosten.ts";
 import { NACHBUCHEN_LOG } from "./billing/sprachminute-nachbuchen.ts";
-import { jetztDatum, jetztMs } from "./utils/zeitquelle.ts";
 
 export { makeGracefulShutdown, zaehleAbschluesse } from "./abschalten.js";
-export { runSweepTick, starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";
+export { starteSweepTakt, starteFristenTakt } from "./zeitsteuerung.js";
 
 const BOOTSTRAP_HEAL_SMS_PREFIX = "[Hermes] Bootstrap: ";
 const HEILUNG_WARTE_FRIST_MS = 30_000;
@@ -73,12 +73,12 @@ async function runRetention(store, config) {
 }
 
 function assertPricedModels(config) {
-  const unpriced = unpricedModels([config.llm.claudeModel, config.llm.briefingModel], config.llm.modelPricesUsd);
+  const unpriced = unpricedModels([config.llm.llmModel, config.llm.briefingModel], config.llm.modelPricesUsd);
   if (!unpriced.length) return;
   console.error(
-    `[boot] Start abgebrochen: Modell(e) ohne Preis in modelPricesUsd: ${unpriced.join(",")} - ` +
-      "jedes konfigurierte Modell braucht eine Staffel in MODEL_PRICE_SCHEDULES (src/config.ts), " +
-      "BEVOR CLAUDE_MODEL/PRECALL_BRIEFING_MODEL darauf gestellt wird. Eine DATIERTE " +
+    `[boot] Start abgebrochen: Modell(e) ohne Preis: ${unpriced.join(",")} - ` +
+      "bitte in LLM_PRICES eintragen (Modell=Eingabe/Ausgabe in US-Dollar je Million Token, " +
+      "mehrere mit Komma getrennt, z.B. modell-a=0.10/0.30,modell-b=0.05/0.20). Eine DATIERTE " +
       "Snapshot-ID ist ein ANDERER Schluessel als der Alias.",
   );
   process.exit(1);
@@ -343,29 +343,18 @@ function consultProbeLine(tenancy) {
   );
 }
 
-function evidenceProbeLine(privacy) {
-  const days = privacy.evidenceRetentionDays;
-  const collecting = evidenceRetentionEnabled(privacy);
-  return probeLine(
-    "Ergebnis-Zitate",
-    envState("EVIDENCE_RETENTION_DAYS", days, collecting),
-    collecting ? `Zitate werden erhoben und nach ${days} Tagen geloescht` : "0 = keine Zitate",
-  );
-}
-
-export function capabilityProbeLines({ tenancy, research, privacy }) {
+export function capabilityProbeLines({ tenancy, research }) {
   return [
     precallBriefingProbeLine(tenancy),
     researchProbeLine(research),
     lookupProbeLine(research),
     consultProbeLine(tenancy),
-    evidenceProbeLine(privacy),
   ];
 }
 
 function modelConfigBannerLine(llm, voice) {
   return (
-    `Modelle: CLAUDE_MODEL=${llm.claudeModel} | ` +
+    `Modelle: LLM_MODEL=${llm.llmModel} | ` +
     `PRECALL_BRIEFING_MODEL=${llm.briefingModel} | ` +
     `${envFlagState("ELEVENLABS_PLAY_TTS_ENABLED", voice.elevenLabsPlayTts.enabled)}`
   );
@@ -380,9 +369,10 @@ const NO_NEXT_SCHEDULE_LABEL = "keine";
 export function modelPriceScheduleBannerLine(llm) {
   const label = (modelId) => {
     const price = llm.modelPricesUsd[modelId];
+    if (price.validFrom === null) return `${modelId} aus ${price.source}`;
     return `${modelId} ab ${price.validFrom} (naechste: ${price.nextValidFrom || NO_NEXT_SCHEDULE_LABEL})`;
   };
-  return `Preisstaffeln: ${label(llm.claudeModel)} | ${label(llm.briefingModel)}`;
+  return `Preisstaffeln: ${label(llm.llmModel)} | ${label(llm.briefingModel)}`;
 }
 
 function publicUrlOrHint(server) {
@@ -539,7 +529,7 @@ export async function bootServer({
   durableAudit,
   outageWatch,
   priceDriftWatch,
-  nachbuchlauf, anrufkostenLauf, nachholliste, callFinish,
+  nachbuchlauf, anrufkostenLauf, nachholliste,
   messaging,
   consultDelivery,
   elevenLabsOutbound,
@@ -579,7 +569,7 @@ export async function bootServer({
 
   await store.starteZustellungsLoeschtakt(provisioning);
   await starteAufbewahrung(() => runRetention(store, config), provisioning);
-  await starteTranskriptLauf(store.transkripteAufraeumen, provisioning, callFinish.abschlussNachholen);
+  await starteTranskriptLauf(store.transkripteAufraeumen, provisioning);
   await starteAnrufkosten(anrufkostenLauf, provisioning);
   await starteKiNachholen();
 

@@ -13,7 +13,7 @@ import {
   sipHeadersFormOf,
 } from "../../src/elevenlabs/registry.ts";
 import { INIT_WEBHOOK_TOKEN_MIN_LENGTH, zugangsFingerabdruck } from "../../src/begriffe/inbound-path-decision.ts";
-import { hasInboundNotice } from "../../src/i18n/inbound-notice.ts";
+import { hasInboundNotice } from "../../src/i18n/eingang.ts";
 import { LOCALES, localeFor } from "../../src/i18n/locales.ts";
 import {
   ELEVENLABS_INIT_PATH,
@@ -288,22 +288,37 @@ test("IEL-B6-6e: der eingehende Anruf bekommt den Mandanten-Nachweis seines Kont
   }
 });
 
-function pruefeKalenderUndTerminverbot(ergebnis) {
-  const situation = JSON.parse(ergebnis.text).dynamic_variables.inbound_situation;
-  const saetze = situation.split(/(?<=[.!?])\s+|\n+/);
-  const mitAllen = (...begriffe) => saetze.some((satz) => begriffe.every((begriff) => begriff.test(satz)));
-  assert.ok(
-    mitAllen(/\b(?:cannot|can't|do not) see\b|\bno access\b/i, /\bcalendar\b/i),
-    `der Agent erfaehrt nicht, dass er den Kalender nicht sieht: ${situation}`,
-  );
-  assert.ok(
-    mitAllen(/\b(?:do not|never|cannot)\b[^.]*\bconfirm\b[^.]*\bpromise\b[^.]*\bappointment/i),
-    `der Agent darf einem Anrufer einen Termin bestaetigen oder zusagen: ${situation}`,
-  );
+async function lageVon(zustand) {
+  const ergebnis = await einzelFall({ zustand });
+  assert.equal(ergebnis.status, HTTP_OK, ergebnis.text);
+  const { situation, task, may_agree: mayAgree, open_points: openPoints } = JSON.parse(ergebnis.text).dynamic_variables;
+  return { situation, task, mayAgree, openPoints };
 }
 
-test("IEL-B6-6a (Termin): ein fremder Anrufer bekommt keinen Termin zugesagt, der Agent sieht den Kalender nicht", async () => {
-  pruefeKalenderUndTerminverbot(await einzelFall());
+const TEXTE = LOCALES.en.prompt.gespraechslage;
+const EROEFFNUNG_MIT_KI_HINWEIS =
+  "Hallo, hier ist der KI-Assistent von Jonas Beispiel. Das Gespräch wird transkribiert und zusammengefasst. Wie kann ich helfen?";
+
+test("Ein Fremder ruft an: Der Agent erfährt, für wen er abnimmt, darf nichts zusagen und verspricht nur, es auszurichten", async () => {
+  assert.deepEqual(await lageVon(baueZustand()), {
+    situation: TEXTE.eingehend({ owner: "Jonas Beispiel" }),
+    task: TEXTE.aufgabeEingehend,
+    mayAgree: TEXTE.keineZusage,
+    openPoints: `${TEXTE.rueckfrageUnmoeglich({ owner: "Jonas Beispiel" })} ${TEXTE.nurNachschlagen({ nachschlagen: "unavailable" })}`,
+  });
+});
+
+test("Der Auftraggeber ruft von seiner eigenen Nummer an: Der Agent spricht ihn direkt an und kennt den KI-Hinweis für jeden anderen am Apparat", async () => {
+  const zustand = baueZustand();
+  zustand.call.callerIsOwner = true;
+  const lage = await lageVon(zustand);
+  assert.deepEqual(lage, {
+    situation: TEXTE.eingehendVomAuftraggeber({ owner: "Jonas Beispiel", pflichtsatz: EROEFFNUNG_MIT_KI_HINWEIS }),
+    task: TEXTE.aufgabeEingehend,
+    mayAgree: TEXTE.keineZusage,
+    openPoints: TEXTE.nurNachschlagen({ nachschlagen: "unavailable" }),
+  });
+  assert.ok(lage.situation.includes(EROEFFNUNG_MIT_KI_HINWEIS), `"${EROEFFNUNG_MIT_KI_HINWEIS}" fehlt in situation: ${lage.situation}`);
 });
 
 test("IEL-B6-6b: Treffer -> first_message = inboundEroeffnung(ownerName) der aufgeloesten Sprache, Sprache und Stimme aus inboundElLocaleOf", async () => {
@@ -575,18 +590,6 @@ test("IEX-A3-8b: callerIsOwner=true -> Owner-Eroeffnung als first_message; ohne 
 
   const fremd = agentDerAntwort(await einzelFall({ zustand: baueZustand() }));
   assert.equal(fremd.first_message, VORLAGE_DE.inboundEroeffnung(OWNER_NAME));
-});
-
-test("IEX-A3-8b (Termin): auch dem Auftraggeber selbst sagt der Agent keinen Termin zu, er sieht den Kalender nicht", async () => {
-  const owner = baueZustand();
-  owner.call.callerIsOwner = true;
-  const ergebnis = await einzelFall({ zustand: owner });
-  assert.equal(
-    agentDerAntwort(ergebnis).first_message,
-    VORLAGE_DE.inboundEroeffnungOwner("Jonas"),
-    "Vorbedingung: der Anruf laeuft als Anruf des Auftraggebers",
-  );
-  pruefeKalenderUndTerminverbot(ergebnis);
 });
 
 test("IEX-A3-9: [el-init] gebunden traegt ms_seit_annahme deterministisch, die Wiederholung nicht", async () => {

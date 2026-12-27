@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { makeKeyedChainMutex } from "../chain-mutex.ts";
+import { makeKeyedChainMutex } from "../utils/eingang.ts";
 
 interface Register {
   mitSchluessel: <T>(key: string, fn: () => Promise<T>) => Promise<T>;

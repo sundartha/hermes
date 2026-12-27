@@ -988,6 +988,10 @@
           },
           "after_event_id": {
             "type": "string"
+          },
+          "language": {
+            "type": "string",
+            "minLength": 1
           }
         }
       },
@@ -995,21 +999,15 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "appointment",
-          "commitments",
-          "counterparty_commitments",
+          "counterparty_answer",
           "event",
           "event_id",
           "failure_reason",
-          "next_step",
           "next_steps",
-          "objective_achieved",
-          "open_points",
-          "outcome",
+          "no_next_steps",
           "questions",
+          "reached",
           "result_pending",
-          "result_reason",
-          "result_state",
           "result_summary",
           "status"
         ],
@@ -1053,31 +1051,27 @@
               "null"
             ]
           },
-          "appointment": {
+          "reached": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "counterparty_answer": {
             "anyOf": [
               {
                 "type": "object",
                 "additionalProperties": false,
                 "required": [
-                  "at",
-                  "confirmed",
-                  "confirmed_by"
+                  "kind",
+                  "text"
                 ],
                 "properties": {
-                  "confirmed": {
-                    "type": "boolean"
+                  "kind": {
+                    "type": "string"
                   },
-                  "at": {
-                    "type": [
-                      "null",
-                      "string"
-                    ]
-                  },
-                  "confirmed_by": {
-                    "type": [
-                      "null",
-                      "string"
-                    ]
+                  "text": {
+                    "type": "string"
                   }
                 }
               },
@@ -1086,79 +1080,27 @@
               }
             ]
           },
-          "objective_achieved": {
-            "anyOf": [
-              {
-                "type": [
-                  "boolean",
-                  "string"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "result_state": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "result_reason": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "outcome": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "commitments": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "counterparty_commitments": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "open_points": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "next_step": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
           "next_steps": {
             "type": "array",
             "items": {
               "type": "object",
               "additionalProperties": false,
               "required": [
-                "at",
-                "text",
-                "type"
+                "until",
+                "what",
+                "who"
               ],
               "properties": {
-                "type": {
+                "who": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "what": {
                   "type": "string"
                 },
-                "text": {
-                  "type": "string"
-                },
-                "at": {
+                "until": {
                   "type": [
                     "null",
                     "string"
@@ -1166,6 +1108,9 @@
                 }
               }
             }
+          },
+          "no_next_steps": {
+            "type": "boolean"
           }
         }
       },
@@ -1232,13 +1177,12 @@
                 "at",
                 "call_id",
                 "caller",
-                "commitments",
-                "counterparty_commitments",
-                "next_step",
-                "open_points",
-                "outcome",
-                "summary",
-                "summary_unavailable"
+                "counterparty_answer",
+                "next_steps",
+                "no_next_steps",
+                "reached",
+                "result_pending",
+                "result_summary"
               ],
               "properties": {
                 "call_id": {
@@ -1256,44 +1200,75 @@
                     "string"
                   ]
                 },
-                "summary": {
+                "result_summary": {
                   "type": [
                     "null",
                     "string"
                   ]
                 },
-                "summary_unavailable": {
+                "result_pending": {
                   "type": "boolean"
                 },
-                "outcome": {
+                "reached": {
                   "type": [
                     "null",
                     "string"
                   ]
                 },
-                "commitments": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                "counterparty_commitments": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                "open_points": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                "next_step": {
-                  "type": [
-                    "null",
-                    "string"
+                "counterparty_answer": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "kind",
+                        "text"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "type": "string"
+                        },
+                        "text": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
                   ]
+                },
+                "next_steps": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "until",
+                      "what",
+                      "who"
+                    ],
+                    "properties": {
+                      "who": {
+                        "type": [
+                          "null",
+                          "string"
+                        ]
+                      },
+                      "what": {
+                        "type": "string"
+                      },
+                      "until": {
+                        "type": [
+                          "null",
+                          "string"
+                        ]
+                      }
+                    }
+                  }
+                },
+                "no_next_steps": {
+                  "type": "boolean"
                 },
                 "action_items": {
                   "type": "array",
@@ -1464,19 +1439,13 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "appointment",
           "call_id",
-          "commitments",
-          "counterparty_commitments",
+          "counterparty_answer",
           "failure_reason",
-          "next_step",
           "next_steps",
-          "objective_achieved",
-          "open_points",
-          "outcome",
+          "no_next_steps",
+          "reached",
           "result_pending",
-          "result_reason",
-          "result_state",
           "result_summary"
         ],
         "properties": {
@@ -1495,6 +1464,12 @@
               "string"
             ]
           },
+          "failure_reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "result_summary": {
             "type": [
               "null",
@@ -1504,37 +1479,27 @@
           "result_pending": {
             "type": "boolean"
           },
-          "failure_reason": {
+          "reached": {
             "type": [
               "null",
               "string"
             ]
           },
-          "appointment": {
+          "counterparty_answer": {
             "anyOf": [
               {
                 "type": "object",
                 "additionalProperties": false,
                 "required": [
-                  "at",
-                  "confirmed",
-                  "confirmed_by"
+                  "kind",
+                  "text"
                 ],
                 "properties": {
-                  "confirmed": {
-                    "type": "boolean"
+                  "kind": {
+                    "type": "string"
                   },
-                  "at": {
-                    "type": [
-                      "null",
-                      "string"
-                    ]
-                  },
-                  "confirmed_by": {
-                    "type": [
-                      "null",
-                      "string"
-                    ]
+                  "text": {
+                    "type": "string"
                   }
                 }
               },
@@ -1543,69 +1508,27 @@
               }
             ]
           },
-          "objective_achieved": {
-            "type": [
-              "boolean",
-              "string"
-            ]
-          },
-          "result_state": {
-            "type": "string"
-          },
-          "result_reason": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "outcome": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "commitments": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "counterparty_commitments": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "open_points": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "next_step": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
           "next_steps": {
             "type": "array",
             "items": {
               "type": "object",
               "additionalProperties": false,
               "required": [
-                "at",
-                "text",
-                "type"
+                "until",
+                "what",
+                "who"
               ],
               "properties": {
-                "type": {
+                "who": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "what": {
                   "type": "string"
                 },
-                "text": {
-                  "type": "string"
-                },
-                "at": {
+                "until": {
                   "type": [
                     "null",
                     "string"
@@ -1613,6 +1536,9 @@
                 }
               }
             }
+          },
+          "no_next_steps": {
+            "type": "boolean"
           }
         }
       },
@@ -1772,8 +1698,14 @@
               "additionalProperties": false,
               "required": [
                 "counterparty",
+                "counterparty_answer",
                 "direction",
                 "id",
+                "next_steps",
+                "no_next_steps",
+                "reached",
+                "result_pending",
+                "result_summary",
                 "startedAt",
                 "status"
               ],
@@ -1796,8 +1728,75 @@
                 "startedAt": {
                   "type": "string"
                 },
-                "summary": {
-                  "type": "string"
+                "result_summary": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "result_pending": {
+                  "type": "boolean"
+                },
+                "reached": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "counterparty_answer": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "kind",
+                        "text"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "type": "string"
+                        },
+                        "text": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "next_steps": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "until",
+                      "what",
+                      "who"
+                    ],
+                    "properties": {
+                      "who": {
+                        "type": [
+                          "null",
+                          "string"
+                        ]
+                      },
+                      "what": {
+                        "type": "string"
+                      },
+                      "until": {
+                        "type": [
+                          "null",
+                          "string"
+                        ]
+                      }
+                    }
+                  }
+                },
+                "no_next_steps": {
+                  "type": "boolean"
                 }
               }
             }
@@ -1901,7 +1900,6 @@
           "duration_s",
           "failure_reason",
           "last_transcript_lines",
-          "objective_achieved",
           "result_summary",
           "status"
         ],
@@ -1977,19 +1975,6 @@
             "type": [
               "null",
               "string"
-            ]
-          },
-          "objective_achieved": {
-            "anyOf": [
-              {
-                "type": [
-                  "boolean",
-                  "string"
-                ]
-              },
-              {
-                "type": "null"
-              }
             ]
           },
           "context_received": {
@@ -2511,6 +2496,48 @@
       "art": "bruch",
       "begruendung": "#8555: das Eingabefeld diagnostic von place_call entfaellt; Transkripte von Anrufen an die eigene Nummer werden nicht mehr laenger aufbewahrt. Noch nichts veroeffentlicht.",
       "stand_sha256": "7a8eccb23da805a8aa252a614dc6c198dbc59bc332328d78cf34e11c0dae4204"
+    },
+    {
+      "datum": "2026-12-26",
+      "art": "bruch",
+      "begruendung": "#9209: next_steps ist die eine Liste der naechsten Schritte mit who, what und until statt type, text und at; das Feld next_step entfaellt, check_inbox liefert next_steps statt next_step. Noch nichts veroeffentlicht.",
+      "stand_sha256": "8ace5235103342775a346dea93003d82c2e1e478747f69b2bda801912e500ae2"
+    },
+    {
+      "datum": "2026-12-27",
+      "art": "bruch",
+      "begruendung": "#9209: get_call_result, await_call_event und check_inbox nennen mit reached, wer erreicht wurde, und mit counterparty_answer eine Zusage oder Absage, die ein im Transkript wiedergefundenes Zitat belegt. Noch nichts veroeffentlicht.",
+      "stand_sha256": "75d6ff0c1865122bc031ae36c1fee3285b240d0f2312b208414c0aa5f29a785e"
+    },
+    {
+      "datum": "2026-12-27",
+      "art": "bruch",
+      "begruendung": "#9209: Hermes beurteilt nicht mehr, ob das Ziel erreicht ist. result_state, result_reason, appointment und objective_achieved entfallen in get_call_result und await_call_event, objective_achieved auch in place_call. Noch nichts veroeffentlicht.",
+      "stand_sha256": "dc1f2eabff445741a55cf9c53010abfd86cb2b8be09c8b0796321e463dae7b41"
+    },
+    {
+      "datum": "2026-12-27",
+      "art": "bruch",
+      "begruendung": "#9209: Das Ergebnis besteht nur noch aus Zusammenfassung, reached, counterparty_answer und next_steps. outcome, commitments, counterparty_commitments und open_points entfallen in get_call_result, await_call_event und check_inbox. Noch nichts veroeffentlicht.",
+      "stand_sha256": "39c00bcd4f33c16853a03c721ae54579bfb8eae2d914c1f33f1542321c98abf1"
+    },
+    {
+      "datum": "2026-12-27",
+      "art": "bruch",
+      "begruendung": "#9210: get_call_result, await_call_event und list_calls liefern dasselbe Ergebnis mit denselben sechs Feldern. no_next_steps sagt ausdruecklich, dass nichts zu tun bleibt. In list_calls ersetzt result_summary das Feld summary. Noch nichts veroeffentlicht.",
+      "stand_sha256": "e90155d747f4137ff658d80468006485b28a66c5eec2511e4878d55fccf173b4"
+    },
+    {
+      "datum": "2026-12-27",
+      "art": "bruch",
+      "begruendung": "#9210: check_inbox liefert dasselbe Ergebnis mit denselben sechs Feldern wie get_call_result, await_call_event und list_calls. result_summary ersetzt summary, summary_unavailable entfaellt, result_pending und no_next_steps kommen dazu. Noch nichts veroeffentlicht.",
+      "stand_sha256": "0d656474eb22773da60271f1d2d6348bdb05509b39fefc71b91ac7fb7644ce0a"
+    },
+    {
+      "datum": "2026-12-27",
+      "art": "additiv",
+      "begruendung": "#9211: await_call_event nimmt das freiwillige Feld language. Es bestimmt die Sprache der Ergebnistexte, ohne Angabe kommen sie auf Englisch. Noch nichts veroeffentlicht.",
+      "stand_sha256": "c31766da5c13616b19b3722f33b904bd0638b13e6888cad01d2bf55aafa2457b"
     }
   ]
 }

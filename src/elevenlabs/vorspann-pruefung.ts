@@ -1,4 +1,4 @@
-import { VORSPANN_TTS_FRIST_MS } from "../begriffe/anrufe.ts";
+import { VORSPANN_TTS_FRIST_MS } from "../begriffe/eingang.ts";
 
 export { VORSPANN_TTS_FRIST_MS };
 

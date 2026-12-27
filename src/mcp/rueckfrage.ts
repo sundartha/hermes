@@ -1,6 +1,6 @@
 import { CONSULT_EVENT } from "../consult/delivery.ts";
-import { maskRestrictedText } from "../restricted-data.ts";
-import { MCP_TEXTS } from "../i18n/eingang.ts";
+import { maskRestrictedText } from "../sperrdaten/eingang.ts";
+import { MCP_TEXTS, RUECKFALL_SPRACHE } from "../i18n/eingang.ts";
 import { jsonText, notAccepted } from "./ausgabe.ts";
 import { rejectRestrictedData } from "./eingabe.ts";
 import {
@@ -11,10 +11,10 @@ import {
 } from "./schemata.ts";
 import { AWAIT_CALL_EVENT_DESCRIPTION, answerConsultDescription } from "./beschreibungen.ts";
 import { TOOL_ANNOTATIONS } from "./metadaten.ts";
-import { callOutcomeView, pickTranscript, maskedResultCard, maskedNextSteps } from "./anruf-ergebnis.ts";
+import { callOutcomeView, maskiertesErgebnis } from "./anruf-ergebnis.ts";
 
-type Anruf = Parameters<typeof pickTranscript>[1];
-type Ende = ReturnType<typeof pickTranscript>;
+type Anruf = Parameters<typeof maskiertesErgebnis>[0];
+type Ende = ReturnType<typeof maskiertesErgebnis>;
 
 interface Rueckfrage {
   event: string;
@@ -22,10 +22,16 @@ interface Rueckfrage {
   questions?: unknown;
 }
 
+interface WartenArgumente {
+  call_id: string;
+  after_event_id?: string | undefined;
+  language?: string | undefined;
+}
+
 interface WartenAbfrage {
   call: (method: string, path: string) => Promise<Anruf>;
   pollConsult: (path: string) => Promise<Rueckfrage>;
-  uiTool: (name: string, config: Record<string, unknown>, handler: (args: { call_id: string; after_event_id?: string | undefined }) => Promise<unknown>) => void;
+  uiTool: (name: string, config: Record<string, unknown>, handler: (args: WartenArgumente) => Promise<unknown>) => void;
 }
 
 interface AntwortArgumente {
@@ -41,32 +47,31 @@ interface AntwortAbfrage {
   uiTool: (name: string, config: Record<string, unknown>, handler: (args: AntwortArgumente) => Promise<unknown>) => void;
 }
 
+const ANRUF_BEENDET: readonly string[] = [CONSULT_EVENT.EVALUATING, CONSULT_EVENT.DONE];
+
 const KEIN_ENDE = Object.freeze({
   result_summary: null,
   result_pending: null,
-  appointment: null,
-  objective_achieved: null,
-  result_state: null,
-  result_reason: null,
+  reached: null,
+  counterparty_answer: null,
+  next_steps: [],
+  no_next_steps: false,
 });
 
-function endeFelder(done: Ende | null) {
-  const { result_summary, result_pending, appointment, objective_achieved, result_state, result_reason } = done ?? KEIN_ENDE;
-  return { result_summary, result_pending, appointment, objective_achieved, result_state, result_reason };
+function ereignisName(event: Rueckfrage, done: Ende | null): string {
+  if (!done) return event.event;
+  return done.result_pending ? CONSULT_EVENT.EVALUATING : CONSULT_EVENT.DONE;
 }
 
-function awaitEventView({ callId, event, finished }: { callId: string; event: Rueckfrage; finished: Anruf | null }) {
-  const done = finished ? pickTranscript(callId, finished) : null;
-  const result = finished?.result;
+function awaitEventView({ event, finished }: { event: Rueckfrage; finished: Anruf | null }) {
+  const done = finished ? maskiertesErgebnis(finished) : null;
   const outcome = finished ? callOutcomeView(finished) : { status: null, failure_reason: null };
   return {
-    event: event.event,
+    event: ereignisName(event, done),
     event_id: event.eventId ?? null,
     questions: Array.isArray(event.questions) ? event.questions.map(maskRestrictedText) : [],
     ...outcome,
-    ...endeFelder(done),
-    ...maskedResultCard(result),
-    next_steps: maskedNextSteps(result),
+    ...(done ?? KEIN_ENDE),
   };
 }
 
@@ -82,12 +87,13 @@ export function registerAwaitCallEvent({ call, pollConsult, uiTool }: WartenAbfr
       inputSchema: awaitCallEventInputSchema(),
       outputSchema: AWAIT_EVENT_OUTPUT,
     },
-    async ({ call_id, after_event_id }) => {
+    async ({ call_id, after_event_id, language = RUECKFALL_SPRACHE }) => {
       const query = after_event_id ? `?after=${encodeURIComponent(after_event_id)}` : "";
       const event = await pollConsult(`/api/calls/${call_id}/consult${query}`);
-      const finished =
-        event.event === CONSULT_EVENT.DONE ? await call("GET", `/api/calls/${call_id}`) : null;
-      const data = awaitEventView({ callId: call_id, event, finished });
+      const finished = ANRUF_BEENDET.includes(event.event)
+        ? await call("GET", `/api/calls/${call_id}?language=${encodeURIComponent(language)}`)
+        : null;
+      const data = awaitEventView({ event, finished });
       return {
         content: [{ type: "text", text: jsonText(data) }],
         structuredContent: data,

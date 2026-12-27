@@ -1,8 +1,6 @@
 import { z } from "zod";
-import { EMAIL_HINDERNIS } from "../begriffe/abrechnung.ts";
-import { anfrage } from "../utils/anfrage.ts";
-import { fristSignal } from "../utils/zeitquelle.ts";
-import { HTTP_BAD_REQUEST, HTTP_NOT_FOUND, HTTP_SERVER_ERROR } from "../utils/http.ts";
+import { EMAIL_HINDERNIS } from "../begriffe/eingang.ts";
+import { anfrage, fristSignal, HTTP_BAD_REQUEST, HTTP_NOT_FOUND, HTTP_SERVER_ERROR } from "../utils/eingang.ts";
 const NUTZER_PRUEFEN_FRIST_MS = 10_000;
 const NUTZER = z.object({ id: z.string().min(1), external_id: z.string().nullish() });
 const NUTZER_LISTE = z.object({ data: z.array(NUTZER) });

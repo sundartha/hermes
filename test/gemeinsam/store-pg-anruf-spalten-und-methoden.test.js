@@ -18,7 +18,7 @@ const EINDEUTIGE_ANRUFWERTE = {
   currency: "waehrung-eindeutig-21", calleeConfirmedTimezone: "Europe/Lisbon",
   calleeConfirmedTimezoneOrigin: "herkunft-eindeutig-23",
   calleeConfirmedTimezoneAt: "2026-03-01T08:15:38.000Z", endedAt: "2026-03-01T08:19:49.000Z",
-  summary: "zusammenfassung-eindeutig-26", objectiveAchieved: "unclear",
+  summary: "zusammenfassung-eindeutig-26",
   failureReason: "grund-eindeutig-30", billedAt: "2026-03-01T08:20:03.000Z",
   callControlId: "steuerung-eindeutig-32", assistantId: "assistent-eindeutig-33",
   calleeIsOwner: true, callerIsOwner: false, inboxEntryAt: "2026-03-01T08:20:04.000Z",
@@ -26,12 +26,12 @@ const EINDEUTIGE_ANRUFWERTE = {
   costTruedAt: "2026-03-01T08:20:06.000Z", costTruedSource: "quelle-eindeutig-43", costTruingAttempts: 4403,
   telnyxConversationId: "telnyx-eindeutig-45", elevenlabsConversationId: "elevenlabs-eindeutig-46",
   sipCallId: "sip-eindeutig-47", costProfile: "profil-eindeutig-48", callerTurns: 4904,
-  result: { schluessel: "ergebnis-eindeutig-50" }, consults: [{ schluessel: "rueckfrage-eindeutig-51" }],
+  result: { reached: "mailbox", counterpartyAnswer: null, nextSteps: [{ who: "customer", what: "ergebnis-eindeutig-50", until: null }] }, consults: [{ schluessel: "rueckfrage-eindeutig-51" }],
   lookupLog: [{ schluessel: "recherche-eindeutig-52" }],
   webhookAnchors: [{ schluessel: "anker-eindeutig-53" }], fromActualE164: "+4915100000054",
   fromSource: "absender-quelle-eindeutig-55",
   elDetectorCounts: { schluessel: 57 }, elBoundAt: "2026-03-01T08:20:07.000Z",
-  elFallbackAt: "2026-03-01T08:20:08.000Z", elNachlaufStartedAt: "2026-03-01T08:20:09.000Z",
+  elFallbackAt: "2026-03-01T08:20:08.000Z",
   bridgedAt: "2026-03-01T08:20:11.000Z", elCallControlId: "el-bein-eindeutig-60",
   instanz: "instanz-eindeutig-61",
   noSpeechStreak: 6201, consultPolledAtMs: 1760000000063,
@@ -107,7 +107,7 @@ test("Anruf-Spalten: eine Altzeile mit from_registration_source bleibt beim erne
   const angelegt = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   await store.persistCall(angelegt.id);
   await db.query("UPDATE call SET from_registration_source = $1 WHERE id = $2", ["altwert-tenant-did", angelegt.id]);
-  await store.setzeZusammenfassung(angelegt.id, "neu-gespeichert");
+  await store.recordProviderCallResult(angelegt.id, { summary: "neu-gespeichert" });
   await store.recordActualSender(angelegt.id, { e164: "+4930111222333", source: "neu-quelle" });
 
   const { rows } = await db.query("SELECT from_registration_source, from_source, summary FROM call WHERE id = $1", [angelegt.id]);

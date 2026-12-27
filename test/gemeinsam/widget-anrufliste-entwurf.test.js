@@ -1,299 +1,279 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { BESCHRIFTUNGEN } from "../helpers/widget-beschriftungen-de-fr.js";
+import { anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
 import { ausgelieferteWidgets } from "./hilfe-7235-widgets.js";
+import { findChrome } from "./widget-im-rahmen.js";
+import { LAUFENDE_ANIMATIONEN, OHNE_CHROMIUM, zeigeKarten } from "./widget-schmal-messen.mjs";
 
-const WIDGETS = await ausgelieferteWidgets();
-const LISTE = WIDGETS.calls;
-const BYTES_DER_SEITE_V46 = 63719;
+const { calls: LISTE, call: ANRUFKARTE } = await ausgelieferteWidgets();
+const chrome = findChrome();
+const OPTIONS = { skip: chrome ? false : OHNE_CHROMIUM, timeout: 120000 };
 const ERGEBNIS = "ui/notifications/tool-result";
-const WOERTERBUCH = BESCHRIFTUNGEN;
-const anrufliste = await import("../../src/ui/widgets/calls/anrufliste.ts").catch(() => ({}));
 
-function anruflisteStarten(fenster) {
-  assert.equal(typeof anrufliste.anruflisteStarten, "function", "src/ui/widgets/calls/anrufliste.ts stellt anruflisteStarten(fenster) bereit");
-  anrufliste.anruflisteStarten(fenster);
-}
+const anruf = (felder = {}) => ({ direction: "outbound", counterparty: "Praxis Lehmann", status: "completed", startedAt: "2026-12-10T13:30:00.000Z", result_summary: "Termin bestätigt.", ...felder });
+const anrufe = (anzahl) => Array.from({ length: anzahl }, () => anruf());
+const ergebnis = (calls, sprache = "en") => ({ _meta: anrufMeta(sprache), structuredContent: { calls } });
+const danach = (params) => ({ method: ERGEBNIS, params });
+const karte = (werkzeugergebnis, weiteres = {}) => ({ html: LISTE, breite: 420, bewegung: "reduce", werkzeugergebnis, ...weiteres });
 
-function uebersetze(sprache, key) {
-  return sprache === "en" ? key : (WOERTERBUCH[sprache]?.[key] ?? key);
-}
+const ZEILEN = `async (doc) => {
+  const fenster = doc.defaultView;
+  const pfeil = async (kreis) => {
+    const bild = new Image();
+    bild.src = /url\\("(.*)"\\)/.exec(fenster.getComputedStyle(kreis, "::before").maskImage)[1];
+    await bild.decode();
+    const flaeche = Object.assign(document.createElement("canvas"), { width: 56, height: 56 }).getContext("2d");
+    flaeche.drawImage(bild, 0, 0, 56, 56);
+    const tinte = (y) => flaeche.getImageData(0, y, 56, 28).data.reduce((summe, wert) => summe + wert, 0);
+    return tinte(0) > tinte(28) ? "hinauf" : "hinab";
+  };
+  const zeilen = [];
+  for (const zeile of doc.querySelectorAll(".liste > *")) {
+    const kreise = [...zeile.querySelectorAll('[role="img"]')];
+    const name = zeile.querySelector('[data-field="counterparty"]');
+    const [kreis] = kreise;
+    const stil = kreis && fenster.getComputedStyle(kreis);
+    zeilen.push({
+      kreise: kreise.length,
+      vorgelesen: kreis?.getAttribute("aria-label"),
+      pfeil: kreis && await pfeil(kreis),
+      rand: stil?.borderTopStyle,
+      gefuellt: stil && stil.backgroundColor !== "rgba(0, 0, 0, 0)",
+      vorDemNamen: kreis && kreis.getBoundingClientRect().right <= name.getBoundingClientRect().left,
+      name: name.innerText,
+    });
+  }
+  return zeilen;
+}`;
 
-function stil(html) {
-  return [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]).join("\n");
-}
+const UEBERSCHRIFT = `(doc) => doc.querySelector("h1").innerText.replace(/\\s+/g, " ").trim()`;
 
-function regel(css, selektor) {
-  const start = css.indexOf(selektor + "{");
-  assert.notEqual(start, -1, "Regel " + selektor + " fehlt");
-  return css.slice(start + selektor.length + 1, css.indexOf("}", start)).replace(/\s+/g, "");
-}
+test("Anrufliste: jede Zeile hat vor dem Namen einen Kreis, der Richtung und Ergebnis zeigt und vorliest", OPTIONS, async () => {
+  const calls = [
+    anruf({ direction: "outbound", status: "completed" }),
+    anruf({ direction: "inbound", status: "completed" }),
+    anruf({ direction: "outbound", status: "failed" }),
+    anruf({ direction: "inbound", status: "cancelled" }),
+  ];
+  const [zeilen] = await zeigeKarten(chrome, [karte(ergebnis(calls, "de"))], ZEILEN);
+  assert.deepEqual(zeilen.map(({ kreise, vorgelesen, pfeil, vorDemNamen }) => ({ kreise, vorgelesen, pfeil, vorDemNamen })), [
+    { kreise: 1, vorgelesen: "Ausgehend, Abgeschlossen", pfeil: "hinauf", vorDemNamen: true },
+    { kreise: 1, vorgelesen: "Eingehend, Abgeschlossen", pfeil: "hinab", vorDemNamen: true },
+    { kreise: 1, vorgelesen: "Ausgehend, Fehlgeschlagen", pfeil: "hinauf", vorDemNamen: true },
+    { kreise: 1, vorgelesen: "Eingehend, Abgebrochen", pfeil: "hinab", vorDemNamen: true },
+  ]);
+  const [hinaus, herein, gescheitert, abgebrochen] = zeilen.map(({ rand, gefuellt }) => ({ rand, gefuellt }));
+  assert.notDeepEqual(hinaus, herein, "ausgehend und eingehend sehen verschieden aus");
+  assert.deepEqual(gescheitert, abgebrochen, "gescheitert und abgebrochen tragen dieselbe Kennzeichnung");
+  assert.notDeepEqual(gescheitert, hinaus, "ein gescheiterter ausgehender Anruf fällt auf");
+  assert.notDeepEqual(abgebrochen, herein, "ein abgebrochener eingehender Anruf fällt auf");
+});
 
-function knoten(tag, klasse = "") {
-  const klassen = new Set();
+test("Anrufliste: ein zweites Ergebnis ersetzt das erste, keine Zeile und kein Kreis steht doppelt da", OPTIONS, async () => {
+  const erste = ergebnis([anruf({ counterparty: "Praxis Lehmann" }), anruf({ counterparty: "Hotel Seeblick" })]);
+  const zweite = ergebnis([anruf({ counterparty: "Hotel Seeblick" }), anruf({ counterparty: "Autohaus Nord" })]);
+  const faelle = [karte(erste, { nachrichten: [danach(erste)] }), karte(erste, { nachrichten: [danach(zweite)] })];
+  const gemessen = await zeigeKarten(chrome, faelle, ZEILEN);
+  const gesehen = gemessen.map((zeilen) => zeilen.map(({ name, kreise }) => [name, kreise]));
+  assert.deepEqual(gesehen, [
+    [["Praxis Lehmann", 1], ["Hotel Seeblick", 1]],
+    [["Hotel Seeblick", 1], ["Autohaus Nord", 1]],
+  ]);
+});
+
+const VORHER = "Recent calls";
+const UEBERSCHRIFTEN = [
+  ["vor dem ersten Ergebnis", karte(null), VORHER],
+  ["en, drei Anrufe", karte(ergebnis(anrufe(3))), "Hermes handled 3 calls recently."],
+  ["en, ein Anruf", karte(ergebnis(anrufe(1))), "Hermes handled 1 call recently."],
+  ["en, kein Anruf", karte(ergebnis([])), "Hermes has handled no calls yet."],
+  ["de, zwei Anrufe", karte(ergebnis(anrufe(2), "de")), "Hermes hat zuletzt zwei Anrufe geführt."],
+  ["de, ein Anruf", karte(ergebnis(anrufe(1), "de")), "Hermes hat zuletzt einen Anruf geführt."],
+  ["de, kein Anruf", karte(ergebnis([], "de")), "Hermes hat noch keine Anrufe geführt."],
+  ["fr, zwei Anrufe", karte(ergebnis(anrufe(2), "fr")), "Hermes a traité deux appels récemment."],
+  ["fr, ein Anruf", karte(ergebnis(anrufe(1), "fr")), "Hermes a traité un appel récemment."],
+  ["fr, kein Anruf", karte(ergebnis([], "fr")), "Hermes n'a traité aucun appel pour l'instant."],
+  ["erst de mit zwei, dann fr mit drei Anrufen", karte(ergebnis(anrufe(2), "de"), { nachrichten: [danach(ergebnis(anrufe(3), "fr"))] }), "Hermes a traité trois appels récemment."],
+  ["nach zwei Anrufen nur die Sprache fr", karte(ergebnis(anrufe(2), "de"), { nachrichten: [danach({ _meta: anrufMeta("fr") })] }), "Hermes a traité deux appels récemment."],
+  ["Ergebnis ohne Anrufliste", karte({ structuredContent: { number: "+492115550142" } }), VORHER],
+  ["Anrufliste ist keine Liste", karte({ structuredContent: { calls: "keine Liste" } }), VORHER],
+  ["Ergebnis ohne Inhalt", karte({}), VORHER],
+  ["Anrufliste in einer anderen Nachricht", karte(null, { nachrichten: [{ method: "andere/methode", params: ergebnis(anrufe(1)) }] }), VORHER],
+];
+
+test("Anrufliste: die Überschrift nennt die Anzahl der Anrufe in der Sprache des Kunden und ändert sich nur durch eine Anrufliste", OPTIONS, async () => {
+  const gemessen = await zeigeKarten(chrome, UEBERSCHRIFTEN.map(([, fall]) => fall), UEBERSCHRIFT);
+  const gesehen = Object.fromEntries(UEBERSCHRIFTEN.map(([name], i) => [name, gemessen[i]]));
+  assert.deepEqual(gesehen, Object.fromEntries(UEBERSCHRIFTEN.map(([name, , erwartet]) => [name, erwartet])));
+});
+
+test("Anrufliste: ein Anruf ohne Namen heißt in der Sprache des Kunden unbekannte Nummer, ein vorhandener Name bleibt", OPTIONS, async () => {
+  const calls = [anruf({ counterparty: "" }), anruf({ counterparty: null }), anruf()];
+  const gemessen = await zeigeKarten(chrome, ["en", "de", "fr"].map((sprache) => karte(ergebnis(calls, sprache))), ZEILEN);
+  assert.deepEqual(gemessen.map((zeilen) => zeilen.map(({ name }) => name)), [
+    ["Unknown number", "Unknown number", "Praxis Lehmann"],
+    ["Unbekannte Nummer", "Unbekannte Nummer", "Praxis Lehmann"],
+    ["Numéro inconnu", "Numéro inconnu", "Praxis Lehmann"],
+  ]);
+});
+
+test("Anrufliste: ohne Anrufe steht kein leeres Feld in der Karte, ohne Zusammenfassung keine leere Zeile", OPTIONS, async () => {
+  const hoehen = `(doc) => ({ liste: doc.querySelector(".liste").getBoundingClientRect().height, zeilen: [...doc.querySelectorAll(".liste > *")].map((zeile) => zeile.getBoundingClientRect().height) })`;
+  const [leer, zwei] = await zeigeKarten(chrome, [karte(ergebnis([])), karte(ergebnis([anruf(), anruf({ result_summary: null })]))], hoehen);
+  assert.deepEqual(leer, { liste: 0, zeilen: [] });
+  const [mitText, ohneText] = zwei.zeilen;
+  assert.ok(ohneText > 0 && ohneText < mitText, `ohne Zusammenfassung ${ohneText} px, mit ${mitText} px`);
+});
+
+test("Anrufliste: wer reduzierte Bewegung eingestellt hat, sieht keine Animation", OPTIONS, async () => {
+  const faelle = ["no-preference", "reduce"].map((bewegung) => karte(ergebnis(anrufe(2)), { bewegung }));
+  const [normal, reduziert] = await zeigeKarten(chrome, faelle, LAUFENDE_ANIMATIONEN);
+  assert.ok(normal.length > 0, "ohne die Einstellung bewegt sich die Karte, sonst misst dieser Fall nichts");
+  assert.deepEqual(reduziert, []);
+});
+
+const EINGEHEND_MIT_RUECKRUF = {
+  direction: "inbound",
+  counterparty: "Salon Weber",
+  result_summary: "Der Salon bittet um Rückruf.",
+  result_pending: false,
+  reached: "person",
+  counterparty_answer: null,
+  next_steps: [
+    { who: "assistant", what: "Salon Weber zurückrufen", until: "2026-12-11" },
+    { who: "customer", what: "Wunschtermin nennen", until: null },
+    { who: null, what: "Gutschein mitbringen", until: null },
+  ],
+  no_next_steps: false,
+};
+const NICHTS_ZU_TUN = { result_summary: "Termin abgesagt.", result_pending: false, reached: "person", counterparty_answer: null, next_steps: [], no_next_steps: true };
+const WIRD_AUSGEWERTET = { result_summary: null, result_pending: true, reached: null, counterparty_answer: null, next_steps: [], no_next_steps: false };
+const OHNE_AUSWERTUNG = { ...WIRD_AUSGEWERTET, result_pending: false };
+
+const UNTER_NAME_UND_ZEIT = `(doc) => [...doc.querySelectorAll(".liste > *")].map((zeile) => {
+  const kasten = zeile.getBoundingClientRect();
+  const name = zeile.querySelector('[data-field="counterparty"]').getBoundingClientRect();
+  const zeit = zeile.querySelector('[data-field="startedAt"]');
+  const texte = [...zeile.querySelectorAll("*")].filter((el) => el.childElementCount === 0 && el.checkVisibility() && el.textContent.trim() !== "");
+  const unten = Math.max(...texte.map((el) => el.getBoundingClientRect().bottom));
+  const darunter = texte.filter((el) => el !== zeit && el.getBoundingClientRect().top >= zeit.getBoundingClientRect().bottom - 1);
   return {
-    tag,
-    kinder: [],
-    attribute: {},
-    style: {},
-    text: "",
-    className: klasse,
-    klassen,
-    classList: {
-      add: (name) => klassen.add(name),
-    },
-    setAttribute(name, wert) {
-      this.attribute[name] = wert;
-    },
-    getAttribute(name) {
-      return this.attribute[name] ?? null;
-    },
-    appendChild(kind) {
-      this.kinder.push(kind);
-      return kind;
-    },
-    insertBefore(kind, vor) {
-      this.kinder.splice(this.kinder.indexOf(vor), 0, kind);
-      return kind;
-    },
-    get firstChild() {
-      return this.kinder[0] ?? null;
-    },
-    get children() {
-      return this.kinder;
-    },
-    get textContent() {
-      return this.text;
-    },
-    set textContent(wert) {
-      this.text = wert;
-    },
-    querySelector(sel) {
-      const feld = /^\[data-field="(\w+)"\]$/.exec(sel);
-      if (feld) return this.kinder.find((k) => k.attribute["data-field"] === feld[1]) ?? null;
-      if (sel === ".kreis") return this.kinder.find((k) => k.className.split(" ").includes("kreis")) ?? null;
-      return null;
-    },
+    texte: darunter.map((el) => el.textContent.trim()),
+    nebenDemKreis: darunter.every((el) => el.getBoundingClientRect().left >= name.left - 1),
+    leereZeile: kasten.bottom - unten - parseFloat(doc.defaultView.getComputedStyle(zeile).paddingBottom) > 10,
   };
-}
+})`;
+const texteJeAnruf = (zeilen) => zeilen.map(({ texte }) => texte);
 
-function zeile({ richtung, status, name, zeit = "11:35", text = "" }) {
-  const z = knoten("div", "row");
-  const felder = [
-    ["direction", richtung === "inbound" ? "Inbound" : "Outbound", richtung === "inbound" ? "Inbound" : "Outbound"],
-    ["counterparty", name, null],
-    ["status", status.text, status.key],
-    ["startedAt", zeit, null],
-    ["summary", text, null],
-  ];
-  for (const [feld, inhalt, schluessel] of felder) {
-    const z2 = knoten("span", "cell");
-    z2.setAttribute("data-field", feld);
-    if (schluessel) z2.setAttribute("data-i18n", schluessel);
-    z2.text = inhalt;
-    z.kinder.push(z2);
-  }
-  return z;
-}
-
-const FERTIG = { key: "Completed", text: "Completed" };
-const FEHLER = { key: "Failed", text: "Failed" };
-const ABBRUCH = { key: "Cancelled", text: "Cancelled" };
-
-function seite(sprache = "en") {
-  const liste = knoten("div", "sheet liste");
-  const vor = knoten("span");
-  vor.text = "Recent calls";
-  vor.setAttribute("data-i18n", "Recent calls");
-  const zahl = knoten("em");
-  const nach = knoten("span");
-  const beobachter = [];
-  const hoerer = [];
-  const dokument = {
-    documentElement: knoten("html"),
-    querySelector(sel) {
-      return { '[data-mcp="calls"]': liste, '[data-kopf="vor"]': vor, '[data-kopf="zahl"]': zahl, '[data-kopf="nach"]': nach }[sel] ?? null;
-    },
-    createElement: (tag) => knoten(tag),
-    createElementNS: (ns, tag) => ({ ...knoten(tag), ns }),
-  };
-  class MutationObserver {
-    constructor(rueckruf) {
-      this.rueckruf = rueckruf;
-    }
-    observe(ziel, optionen) {
-      beobachter.push({ ziel, optionen, rueckruf: this.rueckruf });
-    }
-  }
-  const fenster = {
-    document: dokument,
-    MutationObserver,
-    HermesI18n: { uebersetze: (key) => uebersetze(sprache, key) },
-    addEventListener: (art, f) => hoerer.push({ art, f }),
-  };
-  anruflisteStarten(fenster);
-  const senden = (daten) => hoerer.find((h) => h.art === "message").f({ data: daten });
-  const meldung = (aufrufe) => senden({ method: ERGEBNIS, params: { structuredContent: { calls: aufrufe } } });
-  const zeilenNeu = (zeilen) => {
-    liste.kinder = zeilen;
-    beobachter.find((b) => b.ziel === liste).rueckruf();
-  };
-  const spracheNeu = () => beobachter.find((b) => b.ziel === dokument.documentElement).rueckruf();
-  return { liste, vor, zahl, nach, beobachter, dokument, senden, meldung, zeilenNeu, spracheNeu };
-}
-
-test("widget-anrufliste K3: Richtungskreis 36 px, eingehend Umriss, ausgehend gefüllt, nicht erreicht gestrichelt", () => {
-  const css = stil(LISTE);
-  assert.match(regel(css, ".kreis"), /width:36px;height:36px;margin-top:3px;border-radius:50%/);
-  assert.match(regel(css, ".kreis.ein"), /border:1pxsolidvar\(--fg\);color:var\(--fg\)/);
-  assert.match(regel(css, ".kreis.aus"), /background:var\(--fg\);color:var\(--bg\)/);
-  assert.match(regel(css, ".kreis::before"), /width:14px;height:14px;background:currentColor/);
-  assert.match(regel(css, ".kreis.ein"), /--pfeil:url\("data:image\/svg\+xml,[^"]*viewBox='001414'[^"]*stroke-width='1\.5'[^"]*d='M44l66M105v5H5'/);
-  assert.match(regel(css, ".kreis.aus"), /--pfeil:url\("data:image\/svg\+xml,[^"]*stroke-width='1\.5'[^"]*d='M410L104M54h5v5'/);
-  assert.match(regel(css, ".kreis.verpasst"), /border:1pxdashedvar\(--line2\);color:var\(--fg2\)/);
-  assert.match(regel(css, ".liste .row"), /column-gap:14px;align-items:start;padding:14px0/);
-  assert.match(regel(css, ".liste .cell[data-field=\"counterparty\"]"), /font-size:16px;line-height:22px;font-weight:500/);
-  assert.match(regel(css, ".liste .cell[data-field=\"summary\"]"), /font-size:14px;line-height:20px;color:var\(--fg2\)/);
-  assert.match(regel(css, ".liste .cell[data-field=\"startedAt\"]"), /font-size:13px;line-height:22px;color:var\(--fg2\);font-variant-numeric:tabular-nums/);
-  assert.match(regel(css, ".liste .row+.row"), /border-top:1pxsolidvar\(--hair\)/);
-  assert.match(LISTE, /<div class="sheet liste" data-mcp="calls" data-mcp-row="direction,counterparty,status,startedAt,summary"><\/div>/);
-});
-
-test("widget-anrufliste K3: je Zeile ein Kreis vor dem Namen, Pfeilrichtung nach Richtung, Klasse nach Richtung und Ergebnis", () => {
-  const s = seite();
-  const zeilen = [
-    zeile({ richtung: "outbound", status: FEHLER, name: "+4930111" }),
-    zeile({ richtung: "outbound", status: FERTIG, name: "+4930222" }),
-    zeile({ richtung: "inbound", status: FERTIG, name: "+4930333" }),
-    zeile({ richtung: "inbound", status: ABBRUCH, name: "+4930444" }),
-  ];
-  s.zeilenNeu(zeilen);
-  const kreise = zeilen.map((z) => z.kinder[0]);
-  assert.deepEqual(kreise.map((k) => k.className), ["kreis aus verpasst", "kreis aus", "kreis ein", "kreis ein verpasst"]);
-  assert.deepEqual(kreise.map((k) => k.attribute["aria-label"]), [
-    "Outbound, Failed",
-    "Outbound, Completed",
-    "Inbound, Completed",
-    "Inbound, Cancelled",
+test("Anrufliste: bittet ein Anrufer um Rückruf, stehen unter der Zusammenfassung die nächsten Schritte mit Text, wer und bis wann, soweit bekannt", OPTIONS, async () => {
+  const [[zeile]] = await zeigeKarten(chrome, [karte(ergebnis([anruf(EINGEHEND_MIT_RUECKRUF)], "de"))], UNTER_NAME_UND_ZEIT);
+  assert.deepEqual(zeile.texte, [
+    "Der Salon bittet um Rückruf.",
+    "Nächste Schritte",
+    "Salon Weber zurückrufen", "Dein Assistent", "11.12.2026",
+    "Wunschtermin nennen", "Du",
+    "Gutschein mitbringen",
   ]);
-  assert.equal(kreise[0].attribute.role, "img");
-  assert.equal(zeilen[0].kinder.length, 6);
+  assert.equal(zeile.nebenDemKreis, true, "die Schritte stehen in der Spalte des Namens, nicht unter dem Kreis");
 });
 
-test("widget-anrufliste K3: die Zeilen blenden mit 90 ms Versatz ein, ein zweiter Durchlauf legt keinen zweiten Kreis an", () => {
-  const s = seite();
-  const zeilen = [0, 1, 2].map((i) => zeile({ richtung: "outbound", status: FERTIG, name: "N" + i }));
-  s.zeilenNeu(zeilen);
-  assert.deepEqual(zeilen.map((z) => z.style.animationDelay), ["0ms", "90ms", "180ms"]);
-  assert.ok(zeilen.every((z) => z.klassen.has("rise")));
-  s.zeilenNeu(zeilen);
-  assert.ok(zeilen.every((z) => z.kinder.length === 6));
-  assert.match(regel(stil(LISTE), ".sheet"), /backdrop-filter:blur\(26px\)saturate\(1\.5\)/);
+test("Anrufliste und Anrufkarte zeigen für dasselbe Ergebnis dieselbe Zusammenfassung und dieselben nächsten Schritte", OPTIONS, async () => {
+  const aufDerKarte = `(doc) => ["summary", "next_steps"].flatMap((name) => doc.querySelector('[data-row="' + name + '"]').innerText.split("\\n").map((text) => text.trim()).filter(Boolean))`;
+  const ergebnisse = [EINGEHEND_MIT_RUECKRUF, NICHTS_ZU_TUN];
+  const karten = ergebnisse.map((felder) => ({
+    ...karte({ _meta: anrufMeta("de"), structuredContent: { call_id: "c1", status: "completed", failure_reason: null, duration_s: 5, last_transcript_lines: [] } }),
+    html: ANRUFKARTE,
+    antworten: { get_call_result: { _meta: anrufMeta("de"), structuredContent: { call_id: "c1", failure_reason: null, ...felder } } },
+  }));
+  const [zeilen] = await zeigeKarten(chrome, [karte(ergebnis(ergebnisse.map(anruf), "de"))], UNTER_NAME_UND_ZEIT);
+  const gezeigt = await zeigeKarten(chrome, karten, aufDerKarte);
+  assert.deepEqual(texteJeAnruf(zeilen), gezeigt.map(([titel, ...texte]) => {
+    assert.equal(titel, "Ergebnis");
+    return texte;
+  }));
 });
 
-test("widget-anrufliste K3: die Überschrift nennt die Anzahl, einzeln und mehrfach, nur über textContent", () => {
-  const s = seite();
-  s.meldung([{}, {}, {}]);
-  assert.deepEqual([s.vor.text, s.zahl.text, s.nach.text], ["Hermes handled", "3 calls", "recently."]);
-  assert.equal(s.vor.attribute["data-i18n"], "Hermes handled");
-  assert.equal(s.nach.attribute["data-i18n"], "recently.");
-  s.meldung([{}]);
-  assert.equal(s.zahl.text, "1 call");
-  assert.match(LISTE, /<h1 class="rise"><span data-kopf="vor" data-i18n="Recent calls">Recent calls<\/span> <em data-kopf="zahl"><\/em> <span data-kopf="nach"><\/span><\/h1>/);
-  assert.ok(!LISTE.includes("innerHTML"));
+test("Der Titel „Nächste Schritte“ sieht in der Anrufliste genauso aus wie auf der Anrufkarte", OPTIONS, async () => {
+  const titelDerSchritte = `(doc) => {
+    const mitText = (text) => [...doc.querySelectorAll("*")].find((el) => el.childElementCount === 0 && el.checkVisibility() && el.textContent.trim() === text);
+    const titel = mitText("Nächste Schritte");
+    const ersterSchritt = mitText("Salon Weber zurückrufen");
+    if (!titel || !ersterSchritt) return null;
+    const { fontSize, color } = doc.defaultView.getComputedStyle(titel);
+    return { schriftgroesse: fontSize, farbe: color, abstandZumErstenSchritt: ersterSchritt.getBoundingClientRect().top - titel.getBoundingClientRect().bottom };
+  }`;
+  const anrufkarte = {
+    ...karte({ _meta: anrufMeta("de"), structuredContent: { call_id: "c1", status: "completed", failure_reason: null, duration_s: 5, last_transcript_lines: [] } }),
+    html: ANRUFKARTE,
+    antworten: { get_call_result: { _meta: anrufMeta("de"), structuredContent: { call_id: "c1", failure_reason: null, ...EINGEHEND_MIT_RUECKRUF } } },
+  };
+  const [inDerListe, aufDerKarte] = await zeigeKarten(chrome, [karte(ergebnis([anruf(EINGEHEND_MIT_RUECKRUF)], "de")), anrufkarte], titelDerSchritte);
+  assert.ok(aufDerKarte, "die Anrufkarte zeigt „Nächste Schritte“ und den ersten Schritt");
+  assert.deepEqual(inDerListe, aufDerKarte);
 });
 
-test("widget-anrufliste K7: Überschrift und Fallbacks stehen in en, de und fr, auch nach einem Sprachwechsel", () => {
-  const de = seite("de");
-  de.meldung([{}, {}]);
-  assert.deepEqual([de.vor.text, de.zahl.text, de.nach.text], ["Hermes hat zuletzt", "zwei Anrufe", "geführt."]);
-  de.meldung([{}]);
-  assert.equal(de.zahl.text, "einen Anruf");
-  de.meldung([]);
-  assert.deepEqual([de.vor.text, de.zahl.text, de.nach.text], ["Hermes hat", "noch keine Anrufe", "geführt."]);
-  const fr = seite("fr");
-  fr.meldung([{}, {}]);
-  assert.deepEqual([fr.vor.text, fr.zahl.text, fr.nach.text], ["Hermes a traité", "deux appels", "récemment."]);
-  fr.meldung([{}]);
-  assert.equal(fr.zahl.text, "un appel");
-  fr.meldung([]);
-  assert.deepEqual([fr.vor.text, fr.zahl.text, fr.nach.text], ["Hermes n'a traité", "aucun appel", "pour l'instant."]);
-  const en = seite("en");
-  en.meldung([]);
-  assert.deepEqual([en.vor.text, en.zahl.text, en.nach.text], ["Hermes has handled", "no calls", "yet."]);
-  for (const [sprache, erwartet] of [["de", "Unbekannte Nummer"], ["fr", "Numéro inconnu"]]) {
-    const mitBeschriftung = seite(sprache);
-    const ohneName = zeile({ richtung: "inbound", status: FERTIG, name: "" });
-    mitBeschriftung.zeilenNeu([ohneName]);
-    assert.equal(ohneName.querySelector('[data-field="counterparty"]').text, erwartet, "Gegenstelle ohne Namen heißt in " + sprache + " " + erwartet);
-  }
-  const wechsel = seite("en");
-  wechsel.meldung([{}, {}]);
-  wechsel.spracheNeu();
-  assert.equal(wechsel.zahl.text, "2 calls");
+for (const { fall, felder, erwartet } of [
+  { fall: "bleibt nach der Auswertung nichts zu tun, steht das ausdrücklich da", felder: NICHTS_ZU_TUN, erwartet: ["Termin abgesagt.", "Nächste Schritte", "Keine nächsten Schritte"] },
+  { fall: "solange ein Anruf ausgewertet wird, steht nur dieser Hinweis da", felder: WIRD_AUSGEWERTET, erwartet: ["Wird ausgewertet"] },
+  { fall: "gab es keine Auswertung, steht nichts da", felder: OHNE_AUSWERTUNG, erwartet: [] },
+  { fall: "sind die nächsten Schritte nicht bekannt, steht nur die Zusammenfassung da", felder: { ...NICHTS_ZU_TUN, no_next_steps: false }, erwartet: ["Termin abgesagt."] },
+])
+  test(`Anrufliste: ${fall}, und keine leere Zeile`, OPTIONS, async () => {
+    const [[zeile]] = await zeigeKarten(chrome, [karte(ergebnis([anruf(felder)], "de"))], UNTER_NAME_UND_ZEIT);
+    assert.deepEqual({ texte: zeile.texte, leereZeile: zeile.leereZeile }, { texte: erwartet, leereZeile: false });
+  });
+
+test("Anrufliste: ein weiteres Ergebnis ersetzt die Schritte des vorigen, jeder Anruf behält seine eigenen und nichts steht doppelt da", OPTIONS, async () => {
+  const offen = anruf(WIRD_AUSGEWERTET);
+  const fertig = anruf({ ...NICHTS_ZU_TUN, next_steps: [{ who: "counterparty", what: "Rechnung schicken", until: null }], no_next_steps: false });
+  const nichtsZuTun = anruf(NICHTS_ZU_TUN);
+  const erste = ergebnis([offen, nichtsZuTun], "de");
+  const faelle = [erste, ergebnis([nichtsZuTun, fertig], "de")].map((zweite) => karte(erste, { nachrichten: [danach(zweite)] }));
+  const [gleich, anders] = await zeigeKarten(chrome, faelle, UNTER_NAME_UND_ZEIT);
+  const nichts = ["Termin abgesagt.", "Nächste Schritte", "Keine nächsten Schritte"];
+  assert.deepEqual(texteJeAnruf(gleich), [["Wird ausgewertet"], nichts]);
+  assert.deepEqual(texteJeAnruf(anders), [nichts, ["Termin abgesagt.", "Nächste Schritte", "Rechnung schicken", "Gegenüber"]]);
 });
 
-test("widget-anrufliste K9: vor dem ersten Ergebnis bleibt die ruhige Überschrift, eine leere Liste verschwindet, ein fehlender Name wird ersetzt", () => {
-  const s = seite();
-  s.spracheNeu();
-  assert.deepEqual([s.vor.text, s.zahl.text, s.nach.text], ["Recent calls", "", ""]);
-  assert.match(regel(stil(LISTE), ".liste:empty"), /display:none/);
-  assert.match(regel(stil(LISTE), '.liste .cell[data-field="summary"]:empty'), /display:none/);
-  const ohneName = zeile({ richtung: "inbound", status: FERTIG, name: "" });
-  const mitName = zeile({ richtung: "inbound", status: FERTIG, name: "+4930555" });
-  s.zeilenNeu([ohneName, mitName]);
-  assert.equal(ohneName.querySelector('[data-field="counterparty"]').text, "Unknown number");
-  assert.equal(mitName.querySelector('[data-field="counterparty"]').text, "+4930555");
-  const de = seite("de");
-  const z = zeile({ richtung: "inbound", status: FERTIG, name: "" });
-  de.zeilenNeu([z]);
-  assert.equal(z.querySelector('[data-field="counterparty"]').text, "Unbekannte Nummer");
-  assert.doesNotMatch(LISTE.slice(LISTE.indexOf("<body>"), LISTE.indexOf("<script")), /undefined|null/);
-});
-
-test("widget-anrufliste K3: beobachtet werden nur die Zeilen der Liste und das Sprachattribut der Seite", () => {
-  const s = seite();
-  assert.deepEqual(s.beobachter.map((b) => b.ziel), [s.liste, s.dokument.documentElement]);
-  assert.deepEqual(s.beobachter.map((b) => JSON.stringify(b.optionen)), [
-    '{"childList":true}',
-    '{"attributes":true,"attributeFilter":["lang"]}',
+test("Anrufliste: wechselt danach nur die Sprache, wechseln auch die Beschriftungen der nächsten Schritte", OPTIONS, async () => {
+  const calls = [anruf({ ...NICHTS_ZU_TUN, next_steps: [{ who: "customer", what: "Rechnung zahlen", until: null }], no_next_steps: false }), anruf(NICHTS_ZU_TUN), anruf(WIRD_AUSGEWERTET)];
+  const [zeilen] = await zeigeKarten(chrome, [karte(ergebnis(calls, "de"), { nachrichten: [danach({ _meta: anrufMeta("fr") })] })], UNTER_NAME_UND_ZEIT);
+  assert.deepEqual(texteJeAnruf(zeilen), [
+    ["Termin abgesagt.", "Prochaines étapes", "Rechnung zahlen", "Vous"],
+    ["Termin abgesagt.", "Prochaines étapes", "Aucune prochaine étape"],
+    ["Évaluation en cours"],
   ]);
 });
 
-test("widget-anrufliste K9: die Überschrift ändert sich nur durch ein Ergebnis mit einer Anrufliste", () => {
-  const s = seite();
-  s.senden({ method: "andere/methode", params: { structuredContent: { calls: [{}] } } });
-  s.senden({ method: ERGEBNIS, params: { structuredContent: { number: "+49" } } });
-  s.senden({ method: ERGEBNIS, params: { structuredContent: { calls: "keine Liste" } } });
-  s.senden({ method: ERGEBNIS, params: {} });
-  s.senden(null);
-  assert.deepEqual([s.vor.text, s.zahl.text, s.nach.text], ["Recent calls", "", ""]);
-});
+const LANGES_WORT = "Haftpflichtversicherungsvertragsänderungsbestätigung";
+const LANGER_TEXT = `${LANGES_WORT} ${LANGES_WORT.repeat(4)}`;
+const AM_ENDE_DER_LISTE = `(doc) => {
+  const liste = doc.querySelector(".liste");
+  liste.scrollTop = liste.scrollHeight;
+  const rand = liste.getBoundingClientRect();
+  const texte = [...liste.querySelectorAll("*")].filter((el) => el.checkVisibility() && el.textContent.trim() !== "");
+  return {
+    text: liste.innerText,
+    ragtHeraus: texte.filter((el) => el.getBoundingClientRect().right > rand.right + 0.5 || el.scrollWidth > el.clientWidth + 1 && doc.defaultView.getComputedStyle(el).display !== "inline").map((el) => el.textContent.slice(0, 40)),
+    seiteZuBreit: doc.documentElement.scrollWidth > doc.documentElement.clientWidth,
+    hoehe: rand.height,
+    scrollt: liste.scrollHeight > liste.clientHeight,
+    endeLesbar: texte.at(-1).getBoundingClientRect().bottom <= rand.bottom,
+    fremdeElemente: liste.querySelectorAll("b, i, img").length,
+  };
+}`;
 
-test("widget-anrufliste K6: Lichtszene, beide Themen, Drift 17/23/29 s und Ruhe bei reduzierter Bewegung", () => {
-  const css = stil(LISTE);
-  assert.match(regel(css, ".ga"), /animation:driftA17sease-in-outinfinitealternate/);
-  assert.match(regel(css, ".gb"), /animation:driftB23sease-in-outinfinitealternate/);
-  assert.match(regel(css, ".gc"), /animation:driftA29sease-in-outinfinitealternate-reverse/);
-  assert.match(regel(css, ".rise"), /animation:rise\.7scubic-bezier\(\.22,1,\.36,1\)both/);
-  assert.match(css.replace(/\s+/g, ""), /@media\(prefers-reduced-motion:reduce\)\{\.rise,\.glow\{animation:none!important\}/);
-  assert.equal((LISTE.match(/<span class="glow g[abc]"/g) || []).length, 3);
-  assert.match(LISTE, /<div class="w klein">/);
-  assert.match(LISTE, /<b>Hermes<\/b>/);
-  assert.match(LISTE, /class="wing-canvas-mount" data-wing-canvas/);
-});
-
-test("widget-anrufliste K6: die Kopfzeile trägt die Montagestelle des Flügels mit 48 px", () => {
-  assert.match(LISTE, /<span class="wing-canvas-mount" data-wing-canvas data-wing-size="48">/);
-});
-
-test("widget-anrufliste #4204: die Karte trägt keine Pillen-Marke, nur die Kartenwurzel .w", () => {
-  assert.ok(!LISTE.includes("data-status-pill"));
-  assert.ok(LISTE.includes('class="w klein"'));
-});
-
-test(`widget-anrufliste #8070: die ausgelieferte Seite ist höchstens so groß wie v46 (${String(BYTES_DER_SEITE_V46)} B)`, () => {
-  const bytes = Buffer.byteLength(LISTE, "utf8");
-  assert.ok(bytes <= BYTES_DER_SEITE_V46, `die Seite hat ${String(bytes)} B, v46 hatte ${String(BYTES_DER_SEITE_V46)} B`);
+test("Anrufliste: lange Schritte brechen bei 320 und 420 px um, die Liste bleibt höchstens 480 px hoch und ist bis zum letzten Schritt zu lesen, HTML bleibt Text", OPTIONS, async () => {
+  const next_steps = [
+    ...["assistant", "customer", "counterparty", null].map((who) => ({ who, what: LANGER_TEXT, until: "2026-12-11T14:00" })),
+    { who: "customer", what: "<b>fett</b>", until: "<i>bald</i>" },
+  ];
+  const calls = [1, 2].map(() => anruf({ ...EINGEHEND_MIT_RUECKRUF, result_summary: `${LANGER_TEXT} <img src=x>`, next_steps }));
+  const faelle = [320, 420].map((breite) => karte(ergebnis(calls, "de"), { breite }));
+  for (const { text, hoehe, ...gemessen } of await zeigeKarten(chrome, faelle, AM_ENDE_DER_LISTE)) {
+    assert.deepEqual(gemessen, { ragtHeraus: [], seiteZuBreit: false, scrollt: true, endeLesbar: true, fremdeElemente: 0 });
+    assert.ok(hoehe <= 480, `die Liste ist ${hoehe} px hoch`);
+    for (const teil of ["<img src=x>", "<b>fett</b>", "<i>bald</i>"]) assert.ok(text.includes(teil), `„${teil}“ steht als Text in der Liste`);
+  }
 });

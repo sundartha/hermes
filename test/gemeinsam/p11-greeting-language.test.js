@@ -1,11 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  greetingForLanguage,
-  greetingTemplatesFor,
-  ALL_GREETING_TEMPLATES,
-} from "../../src/i18n/greeting-catalog.ts";
-import { withInboundNotice } from "../../src/i18n/inbound-notice.ts";
+import { greetingForLanguage, greetingTemplatesFor, ALL_GREETING_TEMPLATES, withInboundNotice } from "../../src/i18n/eingang.ts";
 import { DEFAULT_GREETING, LOCALES, SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
 
 test("P11-G1 DE-Seed-Default auf einem EN-Tenant wird zur EN-Standardvorlage", () => {

@@ -1,4 +1,4 @@
-import { makePostgresFristen } from "../../src/store.js";
+import { makePostgresFristen } from "../../src/store/eingang.js";
 import { makePgTestStore } from "../pg-helpers.js";
 
 export async function pgSpeicherMitAbfrageFristen() {

@@ -1,9 +1,10 @@
 import dns from "node:dns";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, existsSync } from "node:fs";
 import pg from "pg";
 
 import { STAGING_DIENST } from "../../scripts/last/ziel.mjs";
 import { baueErsatz } from "./ersatz-attrappe.js";
+import { stelleUhr } from "./gestellte-uhr.js";
 import { renderAntwort, statusAntwort } from "./staging-soll.js";
 
 const HTTP_OK = 200;
@@ -11,8 +12,13 @@ const HTTP_WEITERLEITUNG = 302;
 const IPV6_OHNE_SERVER = { address: "::1", family: 6 };
 const IPV4 = { address: "127.0.0.1", family: 4 };
 const RENDER = "https://api.render.com";
-const { ART, STAGING_ERSATZ_ADRESSE: ERSATZ, STAGING_METRIK_URL, GITHUB_SHA, TEST_STAGING_ADRESSE: STAGING, TEST_ANRUFE = "attrappe", TEST_DATENBANK_FEHLER, TEST_RENDER = "{}", TEST_ANFRAGEN_DATEI } = process.env;
+const { ART, STAGING_ERSATZ_ADRESSE: ERSATZ, STAGING_METRIK_URL, GITHUB_SHA, TEST_STAGING_ADRESSE: STAGING, TEST_ANRUFE = "attrappe", TEST_DATENBANK_FEHLER, TEST_RENDER = "{}", TEST_ANFRAGEN_DATEI, TEST_UHR } = process.env;
 const METRIK = URL.canParse(STAGING_METRIK_URL) ? new URL(STAGING_METRIK_URL) : undefined;
+
+if (TEST_UHR) {
+  const { beginnMs, dauerMs, fertigDatei } = JSON.parse(TEST_UHR);
+  stelleUhr(beginnMs, () => (existsSync(fertigDatei) ? dauerMs : 0));
+}
 
 const echteAbfrage = dns.lookup;
 

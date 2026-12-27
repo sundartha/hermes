@@ -32,7 +32,6 @@ const JEDES_SCHREIBEN_GESPERRT_SQL = `CREATE FUNCTION zeile_gesperrt() RETURNS t
 
 const MARKEN = [
   { name: "markInboundElFallback", spalte: "el_fallback_at" },
-  { name: "markInboundElNachlaufStarted", spalte: "el_nachlauf_started_at" },
 ];
 
 const markeGesperrtSql = (spalte) => `CREATE FUNCTION marke_gesperrt() RETURNS trigger AS $$ BEGIN

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { renderDirectives as renderTelnyx } from "../../src/telephony/adapters/telnyx/render.ts";
 import { sttLocaleForVoiceProfile } from "../../src/telephony/voice-locale.ts";
-import { say, gather, VOICE_PROFILE } from "../../src/begriffe/directives.ts";
+import { say, VOICE_PROFILE } from "../../src/begriffe/directives.ts";
 import { LOCALES, SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
 
 const EL = { apiKeyRef: "elevenlabs_prod", voiceId: "platform-de", model: "Default" };
@@ -11,11 +11,11 @@ const OPTS = { elevenLabs: EL };
 test("Voice-Tabellen fuehren die STT-Locale nicht mehr selbst - der Renderer folgt dem Locale-Buendel", () => {
   for (const language of SUPPORTED_LANGUAGES) {
     const { voiceProfile, sttLocale } = LOCALES[language];
-    const dirs = [gather({ promptText: "Hallo?", action: "/x", voiceProfile })];
+    const dirs = [say("Hallo?", voiceProfile)];
     assert.match(
       renderTelnyx(dirs),
-      new RegExp(`<Gather\\b[^>]*\\blanguage="${sttLocale}"`),
-      `Telnyx-Gather ${language} -> ${sttLocale}`,
+      new RegExp(`<Say\\b[^>]*\\blanguage="${sttLocale}"`),
+      `Telnyx-Say ${language} -> ${sttLocale}`,
     );
     assert.equal(sttLocaleForVoiceProfile(voiceProfile), sttLocale);
   }
@@ -24,6 +24,10 @@ test("Voice-Tabellen fuehren die STT-Locale nicht mehr selbst - der Renderer fol
 test("sttLocaleForVoiceProfile wirft fail-closed beim Fremdprofil - kein stiller de-DE-Fallback", () => {
   assert.throws(() => sttLocaleForVoiceProfile("en-US-female-neural"), /unbekanntes voiceProfile/);
   assert.throws(() => sttLocaleForVoiceProfile(undefined), /unbekanntes voiceProfile/);
+});
+
+test("ein fremdes Stimmprofil wirft beim Rendern statt in einer falschen Sprache zu sprechen", () => {
+  assert.throws(() => renderTelnyx([say("Hallo", "en-US-female-neural")]), /unbekanntes voiceProfile/);
 });
 
 test("opts.elevenLabs erreicht den TeXML-Renderer nicht mehr (IP3): jedes Profil rendert Azure - die kuratierten IDs sind am Play-TTS-Pfad gepinnt", () => {

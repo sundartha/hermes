@@ -7,7 +7,6 @@ const HTTP_SERVICE_UNAVAILABLE = 503;
 const ZEITGRENZE_MS = 120_000;
 const ANBIETER = "https://telnyx.k8.invalid";
 
-process.env.MAX_NUMBERS = "20";
 process.env.PROVISIONING_ENABLED = "true";
 process.env.TELNYX_API_KEY = "KEYtest-k8";
 process.env.TELNYX_CONNECTION_ID = "k8-verbindung";
@@ -15,7 +14,7 @@ process.env.TELNYX_API_BASE = ANBIETER;
 
 const { starteHermesMitPglite, LOGIN_SUB } = await import("../abrechnung/server-mit-testdatenbank.js");
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "postfach@onboard.invalid", ohneStartanruf: true });
-const speicher = await import("../../src/store.js");
+const speicher = await import("../../src/store/eingang.js");
 const { BOOTSTRAP_TENANT_ID } = await import("../../src/begriffe/mandant.ts");
 
 const anbieterAufrufe = [];

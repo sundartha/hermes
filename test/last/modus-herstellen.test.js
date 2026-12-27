@@ -4,6 +4,8 @@ import { test } from "node:test";
 import { STAGING_DIENST } from "../../scripts/last/ziel.mjs";
 import {
   ABGEBROCHEN,
+  adresseAmDienst,
+  adresseVonAussen,
   GRENZEN,
   GRUPPE_ECHT,
   GRUPPE_LAST,
@@ -17,6 +19,7 @@ import {
   stelleHer,
   WERTE_GRENZEN,
   WERTE_LAST,
+  zugaengeFuer,
 } from "./modus-welt.js";
 
 const ARTEN_OHNE_GRENZEN = ["kurz", "last", "spitze", "stress", "dauer", "ausfall", "aufraeumen"];
@@ -62,7 +65,7 @@ for (const art of ARTEN_OHNE_GRENZEN) {
   test(`Lastmodus für ${art}: aus dem Normalmodus wird staging-last statt staging-echt verknüpft, die Lastwerte stehen am Dienst, alles andere bleibt`, async (t) => {
     const render = await starteRender(t);
     const ausgabe = await stelltUm(render, { argumente: ["last"], art, ziel: LAST });
-    const geaendert = Object.keys(WERTE_LAST).filter((name) => LAST.werte[name] !== NORMAL.werte[name]);
+    const geaendert = Object.keys(LAST.werte).filter((name) => LAST.werte[name] !== NORMAL.werte[name]);
     for (const name of [...geaendert, GRUPPE_LAST, GRUPPE_ECHT]) assert.ok(ausgabe.includes(name), `die Ausgabe nennt ${name}, war: ${ausgabe}`);
   });
 }
@@ -108,7 +111,11 @@ const ohneWert = (stand, name) => ({ ...stand, werte: Object.fromEntries(Object.
 
 for (const [abweichung, { start, auftrag, ziel, aenderung }] of Object.entries({
   "MAX_CALLS_PER_HOUR steht falsch": { start: mitWerten(LAST, { MAX_CALLS_PER_HOUR: "6" }), auftrag: AUFTRAG_LAST, ziel: LAST, aenderung: `PUT ${WERT}/MAX_CALLS_PER_HOUR` },
-  "CLAUDE_MODEL fehlt am Dienst": { start: ohneWert(NORMAL, "CLAUDE_MODEL"), auftrag: AUFTRAG_NORMAL, ziel: NORMAL, aenderung: `PUT ${WERT}/CLAUDE_MODEL` },
+  "LLM_MODEL fehlt am Dienst": { start: ohneWert(NORMAL, "LLM_MODEL"), auftrag: AUFTRAG_NORMAL, ziel: NORMAL, aenderung: `PUT ${WERT}/LLM_MODEL` },
+  "DATABASE_URL nennt im Lastmodus noch die normale Datenbank": { start: mitWerten(LAST, { DATABASE_URL: NORMAL.werte.DATABASE_URL }), auftrag: AUFTRAG_LAST, ziel: LAST, aenderung: `PUT ${WERT}/DATABASE_URL` },
+  "DATABASE_URL nennt im Normalmodus noch hermes_last": { start: mitWerten(NORMAL, { DATABASE_URL: LAST.werte.DATABASE_URL }), auftrag: AUFTRAG_NORMAL, ziel: NORMAL, aenderung: `PUT ${WERT}/DATABASE_URL` },
+  "im Lastmodus steht noch die normale Aufbewahrung, mit der Hermes ältere Anrufe des Bestands löscht": { start: mitWerten(LAST, { RETENTION_DAYS: "30" }), auftrag: AUFTRAG_LAST, ziel: LAST, aenderung: `PUT ${WERT}/RETENTION_DAYS` },
+  "im Normalmodus ist das Löschen alter Anrufe noch abgeschaltet": { start: mitWerten(NORMAL, { RETENTION_DAYS: "0" }), auftrag: AUFTRAG_NORMAL, ziel: NORMAL, aenderung: `PUT ${WERT}/RETENTION_DAYS` },
   "SERVER_INSTANCES steht im Normalmodus noch am Dienst": { start: mitWerten(NORMAL, { SERVER_INSTANCES: "1" }), auftrag: AUFTRAG_NORMAL, ziel: NORMAL, aenderung: `DELETE ${WERT}/SERVER_INSTANCES` },
   "die zweite Instanz läuft noch": { start: { ...NORMAL, instanzen: 2 }, auftrag: AUFTRAG_NORMAL, ziel: NORMAL, aenderung: `POST /services/${STAGING_DIENST}/scale` },
   "keine Gruppe ist verknüpft": { start: { ...NORMAL, gruppen: [] }, auftrag: AUFTRAG_NORMAL, ziel: NORMAL, aenderung: `POST /env-groups/evg-echt3/services/${STAGING_DIENST}` },
@@ -121,6 +128,47 @@ for (const [abweichung, { start, auftrag, ziel, aenderung }] of Object.entries({
     assert.equal(fehler, undefined);
     assert.deepEqual(render.aenderungen(), [aenderung]);
     assert.deepEqual(render.stand(), ziel);
+  });
+}
+
+const FREMDE_INSTANZ = "dpg-andereinstanz9876543210-a";
+const AUF_FREMDER_INSTANZ = adresseVonAussen("hermes_staging", `${FREMDE_INSTANZ}.frankfurt-postgres.render.com`);
+const mitNormalerAdresse = (modus, adresse) => ({ ...zugaengeFuer(modus), STAGING_DATENBANK_URL: adresse });
+
+test("Normalmodus: steht am Dienst schon eine andere Datenbank als hermes_last, bleibt DATABASE_URL, wie sie ist, auch wenn STAGING_DATENBANK_URL einen anderen Namen oder eine andere Instanz nennt", async (t) => {
+  const start = mitWerten(NORMAL, { DATABASE_URL: adresseAmDienst("nach_der_wiederherstellung") });
+  for (const adresse of [adresseVonAussen(), AUF_FREMDER_INSTANZ]) {
+    const render = await starteRender(t, { start });
+    const { fehler } = await stelleHer(render, { ...AUFTRAG_NORMAL, zugaenge: mitNormalerAdresse("normal", adresse) });
+    assert.equal(fehler, undefined);
+    assert.deepEqual(render.aenderungen(), []);
+    assert.deepEqual(render.auftraege(), []);
+  }
+});
+
+const VON_NORMAL_ZU_LAST = [AUFTRAG_LAST, NORMAL];
+const VON_LAST_ZU_NORMAL = [AUFTRAG_NORMAL, LAST];
+const SCHON_IM_LASTMODUS = [AUFTRAG_LAST, LAST];
+const SCHON_IM_NORMALMODUS = [AUFTRAG_NORMAL, NORMAL];
+const nichtBeiRender = (stand) => mitWerten(stand, { DATABASE_URL: stand.werte.DATABASE_URL.replace(/@[^:]+:/, "@datenbank-eins.example.invalid:") });
+
+for (const [name, { wechsel, am = (stand) => stand, normaleAdresse = adresseVonAussen(), nennt = /STAGING_DATENBANK_URL/ }] of Object.entries({
+  "DATABASE_URL fehlt am Dienst": { wechsel: [VON_NORMAL_ZU_LAST, SCHON_IM_NORMALMODUS], am: (stand) => ohneWert(stand, "DATABASE_URL"), nennt: /\bDATABASE_URL\b/ },
+  "DATABASE_URL am Dienst ist keine lesbare Adresse": { wechsel: [VON_NORMAL_ZU_LAST, SCHON_IM_NORMALMODUS], am: (stand) => mitWerten(stand, { DATABASE_URL: "postgresql://rolle_erfunden:geheim@" }), nennt: /\bDATABASE_URL\b/ },
+  "STAGING_DATENBANK_URL nennt selbst hermes_last": { wechsel: [VON_NORMAL_ZU_LAST, VON_LAST_ZU_NORMAL], normaleAdresse: adresseVonAussen("hermes_last") },
+  "die beiden Adressen nennen verschiedene Datenbank-Instanzen": { wechsel: [VON_NORMAL_ZU_LAST, SCHON_IM_LASTMODUS, VON_LAST_ZU_NORMAL], normaleAdresse: AUF_FREMDER_INSTANZ },
+  "keine der beiden Adressen nennt eine Instanz bei Render": { wechsel: [VON_NORMAL_ZU_LAST, VON_LAST_ZU_NORMAL], am: nichtBeiRender, normaleAdresse: adresseVonAussen("hermes_staging", "datenbank-zwei.example.invalid") },
+})) {
+  test(`Modus herstellen: ${name}, dann endet der Befehl mit Grund und ohne Adresse, und bei Render ändert sich nichts`, async (t) => {
+    for (const [auftrag, stand] of wechsel) {
+      const render = await starteRender(t, { start: am(stand) });
+      const { fehler, ausgabe } = await stelleHer(render, { ...auftrag, zugaenge: mitNormalerAdresse(auftrag.modus, normaleAdresse) });
+      pruefeAblehnung(render, fehler);
+      assert.match(fehler.message, nennt);
+      const gesagt = ausgabe + fehler.message;
+      pruefeOhneWerte(gesagt);
+      for (const rechner of [FREMDE_INSTANZ, "example.invalid"]) assert.ok(!gesagt.includes(rechner), `der Rechner der Datenbank steht in der Ausgabe: ${gesagt}`);
+    }
   });
 }
 
@@ -241,7 +289,7 @@ function schrittMuster(aenderung) {
 }
 
 for (const [name, antwort, imText] of [
-  ["mit HTTP 500", [HTTP_SERVERFEHLER, { message: `ungültig: ${WERTE_GRENZEN.CLAUDE_MODEL} ${WERTE_LAST.RATE_LIMIT_PER_MIN}` }], /HTTP 500/],
+  ["mit HTTP 500", [HTTP_SERVERFEHLER, { message: `ungültig: ${WERTE_GRENZEN.LLM_MODEL} ${WERTE_LAST.RATE_LIMIT_PER_MIN}` }], /HTTP 500/],
   ["ohne Antwort", KEINE_ANTWORT, /keine Antwort/],
 ]) {
   test(`Modus herstellen: scheitert eine Änderung ${name}, folgt keine weitere, und die Meldung nennt den Schritt und keinen Wert`, async (t) => {

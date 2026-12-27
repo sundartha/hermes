@@ -84,20 +84,19 @@ test("6759 H14-1: B hat den Anruf von A gelesen, A beendet ihn, B liefert ueber 
   assert.equal(body.status, "completed");
 });
 
-test("6759 H14-2: B hat den Anruf gelesen, A schreibt Zusammenfassung, Ergebnis, erfasste Felder und Zeitzone, ein zweites leseCall auf B liefert die Werte von A", async () => {
+test("6759 H14-2: B hat den Anruf gelesen, A schreibt Zusammenfassung, erfasste Felder und Zeitzone, ein zweites leseCall auf B liefert die Werte von A", async () => {
   const db = await datenbankMitKunde();
   const a = await neueInstanz(db);
   const b = await neueInstanz(db);
   const call = await angelegt(a);
   await b.leseCall(call.id);
 
-  await a.recordProviderCallResult(call.id, { summary: "Termin am Freitag vereinbart", objectiveAchieved: "yes" });
+  await a.recordProviderCallResult(call.id, { summary: "Termin am Freitag vereinbart" });
   await a.recordProviderCollectedFields(call.id, { appointmentDate: "2026-12-18", appointmentTime: "10:30", amount: 45, currency: "EUR" });
   await a.recordCalleeConfirmedTimezone(call.id, { timezone: "Europe/Vienna", origin: "callee", confirmedAt: ANGENOMMEN_AM });
 
   const gelesen = await b.leseCall(call.id);
   assert.equal(gelesen.summary, "Termin am Freitag vereinbart", "B liest die Zusammenfassung von A aus der Zeile");
-  assert.equal(gelesen.objectiveAchieved, "yes");
   assert.deepEqual(
     [gelesen.appointmentDate, gelesen.appointmentTime, Number(gelesen.amount), gelesen.currency],
     ["2026-12-18", "10:30", 45, "EUR"],
@@ -126,19 +125,6 @@ test("6759 H14-3: nach einem Neustart liefert GET /api/calls/:id den laufenden A
   assert.notEqual((await nachher.json()).status, "active");
 });
 
-test("6759 H14-4: ein auf A angelegter Aktionspunkt ist auf B ueber callActionItems lesbar, ohne dass B den Anruf gelesen hat", async () => {
-  const db = await datenbankMitKunde();
-  const a = await neueInstanz(db);
-  const b = await neueInstanz(db);
-  const call = await angelegt(a);
-  await a.addActionItem(call.id, "Fahrzeugschein mitbringen", "todo");
-  await a.addActionItem(call.id, "Rueckruf am Montag", "todo");
-
-  const gelesen = await b.callActionItems(call.id);
-
-  assert.deepEqual(gelesen.map((punkt) => punkt.text), ["Fahrzeugschein mitbringen", "Rueckruf am Montag"]);
-});
-
 async function vonAndererInstanzBeendet() {
   const db = await datenbankMitKunde();
   const lage = { kaputt: false };
@@ -147,7 +133,7 @@ async function vonAndererInstanzBeendet() {
   const call = await angelegt(a, { answeredAt: ANGENOMMEN_AM });
   await b.leseCall(call.id);
   await b.addTranscript(call.id, "agent", "Guten Tag");
-  await b.setzeZusammenfassung(call.id, "Termin vereinbart");
+  await b.recordProviderCallResult(call.id, { summary: "Termin vereinbart" });
   await b.endCallRecord(call.id, "failed", { grund: "el_uebergabe_gescheitert" });
   return { a, b, lage, id: call.id };
 }

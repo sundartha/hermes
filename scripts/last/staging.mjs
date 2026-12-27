@@ -96,6 +96,7 @@ export async function fuehreStagingLastlaufAus({
   return fuehreAusWennErlaubt(adresse, UMGEBUNG_STAGING, async (basis) => {
     const { grenzwerte, render } = await pruefeVoraussetzungen({ ...vorab, basis });
     const stand = await leseStagingStand(zugangRender, werte.datenbank);
+    const beginnMs = jetztMs();
     const lauf = await mitErsatzWerten({ abfrage, ersatz, zugang: werte.ersatzZugang, werte: ersatzWerte(art) }, async () => {
       const profil = baueKonfiguration({ basis, werte, art, ersatz });
       const bestandskunden = await mitDatenbankAbhilfe(async () => {
@@ -123,7 +124,7 @@ export async function fuehreStagingLastlaufAus({
       }
       return { ergebnis, urteil: bewerteLauf(ergebnis) };
     });
-    return { ...lauf, stand };
+    return { ...lauf, stand, zeitfenster: { beginnMs, endeMs: jetztMs() } };
   });
 }
 
@@ -157,11 +158,11 @@ function baueZusammenfassung(lauf) {
 }
 
 export function meldeLauf(lauf, umgebung, { schreibe, haengeAn, ausgabe }) {
-  const { ergebnis, urteil, kurve, engpass, hoechsteStufeOhneEngpass, ueberlast, erholung, stand } = lauf;
+  const { ergebnis, urteil, kurve, engpass, hoechsteStufeOhneEngpass, ueberlast, erholung, stand, zeitfenster } = lauf;
   if (kurve !== undefined) schreibe(umgebung.KURVE_DATEI ?? KURVE_STANDARD, JSON.stringify(kurve));
   const bloecke = baueZusammenfassung(lauf);
   if (bloecke.length > 0 && umgebung.GITHUB_STEP_SUMMARY) haengeAn(umgebung.GITHUB_STEP_SUMMARY, `${bloecke.join("\n\n")}\n`);
-  const protokoll = { ergebnis, urteil, engpass, hoechsteStufeOhneEngpass, ueberlast, erholung, stand };
+  const protokoll = { ergebnis, urteil, engpass, hoechsteStufeOhneEngpass, ueberlast, erholung, stand, zeitfenster };
   ausgabe(JSON.stringify(protokoll));
   legeErgebnisAb(protokoll, umgebung, schreibe);
   return urteil.gruen ? 0 : EXIT_ROT;

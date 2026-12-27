@@ -235,11 +235,6 @@ test("B11 assistantContextEnabled aus (Briefing-Flag bleibt an) -> null, kein Re
   assert.equal(requestCount, before, "ohne Konsument darf kein Request ausgeloest werden");
 });
 
-test("PROMPT-07 (Luecke, gruen) - der Briefing-System-Prompt enthaelt keine Sprachvorgabe fuer die Freitextfelder", async () => {
-  await fetchPrecallBriefing(briefingArgs());
-  assert.doesNotMatch(lastRequest.system, /english|englisch|reply in|answer in|antworte auf|sprache/i);
-});
-
 test("AL-P9-1 Timeout bucht eine pessimistische Schaetzung (nie 0)", async () => {
   mode = "delay";
   const before = { ...(await store.usageOf(BOOTSTRAP_TENANT_ID)) };

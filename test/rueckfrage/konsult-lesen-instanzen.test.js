@@ -7,6 +7,7 @@ import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { sperrAenderungen } from "../gemeinsam/sperr-aenderungen.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
+import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 import { postgresAenderungen, postgresVorhanden, seedeMandant, starteHermesAufEchtemPostgres } from "../anrufe/hermes-mit-postgres.js";
 import { warteBis } from "../pg-helpers.js";
 
@@ -34,10 +35,17 @@ const BEENDEN_SQL = "UPDATE call SET status = 'completed' WHERE id = $1";
 const ENDE_EREIGNIS = Object.freeze({ event: "done", eventId: null, questions: [] });
 const KEIN_EREIGNIS = Object.freeze({ event: "none", eventId: null, questions: [] });
 const HTTP_SERVER_ERROR = 500;
-const MELDUNGSSPRACHE_SQL = `DO $$ BEGIN
-  EXECUTE format('ALTER DATABASE %I SET lc_messages = ''C''', current_database());
-END $$`;
-const DB_FRIST_FEHLER = /canceling statement due to (lock|statement) timeout/;
+const HALTEFRIST_MS = 22_000;
+const OFFENE_ABFRAGEN_SQL = "SELECT count(*)::int AS anzahl FROM konsult_platz";
+const LESEFRIST_LAEUFT_AB_SQL = `CREATE FUNCTION lesefrist_laeuft_ab() RETURNS boolean LANGUAGE plpgsql AS $$
+  BEGIN
+    IF current_setting('lock_timeout') <> '0' THEN
+      RAISE EXCEPTION 'canceling statement due to lock timeout' USING ERRCODE = 'lock_not_available';
+    END IF;
+    RETURN true;
+  END $$;
+  CREATE POLICY lesefrist_laeuft_ab ON call AS RESTRICTIVE FOR SELECT USING (lesefrist_laeuft_ab())`;
+const LESEN_WIEDER_FREI_SQL = "DROP POLICY lesefrist_laeuft_ab ON call; DROP FUNCTION lesefrist_laeuft_ab()";
 
 function adminAdresse(rollenAdresse) {
   const url = new URL(process.env[POSTGRES_VARIABLE]);
@@ -49,7 +57,6 @@ async function mitInstanzen(t, { anrufId, mitA }, lauf) {
   const db = await echteDatenbankMitRolle(t);
   const verwaltung = new pg.Client({ connectionString: adminAdresse(db.adresse) });
   await verwaltung.connect();
-  await verwaltung.query(MELDUNGSSPRACHE_SQL);
   const sperren = await sperrAenderungen(t, db.adresse);
   const gestartet = [];
   const starte = async (takt = {}) => {
@@ -75,6 +82,17 @@ async function mitInstanzen(t, { anrufId, mitA }, lauf) {
   };
   const keineOffenenTransaktionen = () =>
     warteBis(t, { quellen: [sperren] }, async () => Boolean(await sperren.lesen()) && (await offeneTransaktionen()) === 0);
+  const abfrageWirdGehalten = (instanz) =>
+    warteBis(
+      t,
+      { quellen: [aenderungen, instanz.ereignisse], kind: instanz.child, ausgabe: () => instanz.stdout },
+      async () => (await sql(OFFENE_ABFRAGEN_SQL)).rows[0].anzahl === 1,
+    );
+  const nachAblaufDerHaltefrist = async (instanz, abfrage) => {
+    await abfrageWirdGehalten(instanz);
+    await uhrVorstellen(instanz, HALTEFRIST_MS);
+    return abfrage;
+  };
   const offene = [];
   let aenderungen;
   const frageAuf = (instanz) => {
@@ -96,7 +114,7 @@ async function mitInstanzen(t, { anrufId, mitA }, lauf) {
     await sql(ANRUF_SQL, [anrufId, MANDANT.id]);
     await setzeFrist(sql, { callId: anrufId, art: "abfrage", inZeit: "-1 minute" });
     const a = mitA ? await starte(SCHNELLER_TAKT) : null;
-    return await lauf({ a, b, sql, aenderungen, hole, holeRoh, holeAlsFremder, holeOhneMandant, frageAuf, keineOffenenTransaktionen });
+    return await lauf({ a, b, sql, aenderungen, hole, holeRoh, holeAlsFremder, holeOhneMandant, frageAuf, keineOffenenTransaktionen, abfrageWirdGehalten, nachAblaufDerHaltefrist });
   } finally {
     for (const abbruch of offene) abbruch.abort();
     await Promise.all(gestartet.map((instanz) => instanz.stop()));
@@ -108,13 +126,12 @@ async function mitInstanzen(t, { anrufId, mitA }, lauf) {
 const mitZweiInstanzen = (t, anrufId, lauf) => mitInstanzen(t, { anrufId, mitA: true }, lauf);
 const mitInstanzB = (t, anrufId, lauf) => mitInstanzen(t, { anrufId, mitA: false }, lauf);
 
-const unterSperre = async (sql, arbeit) => {
-  await sql("BEGIN");
-  await sql("LOCK TABLE call IN ACCESS EXCLUSIVE MODE");
+const waehrendDatenbankNichtAntwortet = async (sql, arbeit) => {
+  await sql(LESEFRIST_LAEUFT_AB_SQL);
   try {
     return await arbeit();
   } finally {
-    await sql("COMMIT");
+    await sql(LESEN_WIEDER_FREI_SQL);
   }
 };
 
@@ -136,8 +153,10 @@ test(
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
-    await mitZweiInstanzen(t, "call_kl_1", async ({ a, b, sql, aenderungen, hole, frageAuf }) => {
+    await mitZweiInstanzen(t, "call_kl_1", async ({ a, b, sql, aenderungen, hole, frageAuf, nachAblaufDerHaltefrist }) => {
       await bisAusgabe(t, a, ABFRAGE_MELDUNG);
+      await uhrAnhalten(a);
+      await uhrAnhalten(b);
       const frage = frageAuf(a);
       const [gestellt] = await fragenBis(
         t,
@@ -157,7 +176,7 @@ test(
       assert.equal(antwort.status, 200);
       await frage;
       await fragenBis(t, { sql, aenderungen, anrufId: "call_kl_1" }, (fragen) => fragen[0].status !== "open");
-      assert.deepEqual(await hole(b), KEIN_EREIGNIS);
+      assert.deepEqual(await nachAblaufDerHaltefrist(b, hole(b)), KEIN_EREIGNIS);
     });
   },
 );
@@ -182,13 +201,30 @@ test(
     await mitInstanzB(t, "call_kl_3", async ({ b, sql, hole, holeRoh, keineOffenenTransaktionen }) => {
       await sql(BEENDEN_SQL, ["call_kl_3"]);
       assert.deepEqual(await hole(b), ENDE_EREIGNIS);
-      const antwort = await unterSperre(sql, async () => {
+      const antwort = await waehrendDatenbankNichtAntwortet(sql, async () => {
         const roh = await holeRoh(b);
         await keineOffenenTransaktionen();
         return roh;
       });
       assert.equal(antwort.status, HTTP_SERVER_ERROR);
-      assert.match(b.stdout, DB_FRIST_FEHLER, b.stdout);
+    });
+  },
+);
+
+test(
+  "Antwortet die Datenbank erst waehrend des Haltens nicht mehr, liefert der Abruf 500 statt none",
+  { timeout: ZEITGRENZE_MS },
+  async (t) => {
+    if (!postgresVorhanden()) return;
+    await mitInstanzB(t, "call_kl_6", async ({ b, sql, holeRoh, abfrageWirdGehalten }) => {
+      await uhrAnhalten(b);
+      const abfrage = holeRoh(b);
+      await abfrageWirdGehalten(b);
+      const antwort = await waehrendDatenbankNichtAntwortet(sql, async () => {
+        await uhrVorstellen(b, HALTEFRIST_MS);
+        return abfrage;
+      });
+      assert.equal(antwort.status, HTTP_SERVER_ERROR);
     });
   },
 );
@@ -200,9 +236,8 @@ test(
     if (!postgresVorhanden()) return;
     await mitZweiInstanzen(t, "call_kl_5", async ({ a, sql, holeRoh }) => {
       await sql(BEENDEN_SQL, ["call_kl_5"]);
-      const antwort = await unterSperre(sql, () => holeRoh(a));
+      const antwort = await waehrendDatenbankNichtAntwortet(sql, () => holeRoh(a));
       assert.equal(antwort.status, HTTP_SERVER_ERROR);
-      assert.match(a.stdout, DB_FRIST_FEHLER, a.stdout);
     });
   },
 );
@@ -212,12 +247,13 @@ test(
   { timeout: ZEITGRENZE_MS },
   async (t) => {
     if (!postgresVorhanden()) return;
-    await mitInstanzB(t, "call_kl_4", async ({ b, holeRoh, holeAlsFremder, holeOhneMandant, keineOffenenTransaktionen }) => {
+    await mitInstanzB(t, "call_kl_4", async ({ b, holeRoh, holeAlsFremder, holeOhneMandant, keineOffenenTransaktionen, nachAblaufDerHaltefrist }) => {
       assert.equal((await holeAlsFremder(b)).status, 404);
       assert.equal((await holeOhneMandant(b)).status, 404);
       assert.equal((await holeRoh(b, "call_kl_unbekannt")).status, 404);
       await keineOffenenTransaktionen();
-      assert.equal((await holeRoh(b)).status, 200);
+      await uhrAnhalten(b);
+      assert.equal((await nachAblaufDerHaltefrist(b, holeRoh(b))).status, 200);
     });
   },
 );

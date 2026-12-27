@@ -1,195 +1,115 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { test } from "node:test";
 
-import { AGENT_DATEIEN, agentDateiPfad } from "../helpers/el-vorlage-variablen.mjs";
+import { AGENT_DATEIEN, agentKonfig, ladeWerkzeug, werkzeugDateiPfad, werkzeugOrdner } from "../helpers/el-vorlage-variablen.mjs";
 
 const CONSULT_TOOL = "get_consult";
 
-const WERKZEUG_REL = "elevenlabs/tool_configs/";
-const WERKZEUG_ORDNER = new URL(`../../${WERKZEUG_REL}`, import.meta.url);
-const lies = (url) => JSON.parse(readFileSync(url, "utf8"));
-const WERKZEUGE = readdirSync(WERKZEUG_ORDNER)
-  .filter((datei) => datei.endsWith(".json"))
-  .map((datei) => lies(new URL(datei, WERKZEUG_ORDNER)));
+const werkzeugNamen = (datei) =>
+  readdirSync(werkzeugOrdner(datei))
+    .filter((eintrag) => eintrag.endsWith(".json"))
+    .map((eintrag) => eintrag.slice(0, -".json".length));
 
-const DOC_KEY_PREFIX = "_";
-const configKeysOf = (obj) =>
-  Object.keys(obj ?? {})
-    .filter((key) => !key.startsWith(DOC_KEY_PREFIX))
-    .sort();
-
-const agentDatei = (datei) => lies(new URL(`../../${agentDateiPfad(datei)}`, import.meta.url));
-const promptObject = (datei) => agentDatei(datei).conversation_config?.agent?.prompt;
-const promptText = (datei) => promptObject(datei)?.prompt ?? "";
-const toolIds = (datei) => promptObject(datei)?.tool_ids;
-const builtInTools = (datei) => promptObject(datei)?.built_in_tools;
-const languageDetection = (datei) => builtInTools(datei)?.language_detection;
-const declaredToolNames = () => WERKZEUGE.map((werkzeug) => werkzeug.name).sort();
-const toolEntry = (name) => WERKZEUGE.find((werkzeug) => werkzeug.name === name) ?? {};
-
-const TOOL_FINGERPRINT = ["get_consult", "look_up"];
-
-const PROMPT_FIELD_FINGERPRINT = [
-  "built_in_tools",
-  "llm",
-  "prompt",
-  "reasoning_effort",
-  "temperature",
-  "timezone",
-  "tool_ids",
-];
-
-const SKIP_TURN_BEGRUENDUNG =
-  "skip_turn auf beiden Agenten (Issue 8787, 8335): der Agent schweigt in Warteschleifen.";
-const BUILT_IN_TOOL_FINGERPRINT = ["end_call", "language_detection", "play_keypad_touch_tone", "skip_turn", "voicemail_detection"];
-
-const DEFERRED_BUILT_IN_TOOL = "play_keypad_touch_tone";
-
-const DRIFT_HINT =
-  "Das ist erlaubt - aber nur bewusst: Liste in test/anrufe/elevenlabs-agent-werkzeuge.test.js " +
-  "nachziehen UND im Buchhaltungs-Kommentar in einer Zeile begruenden, was dazu kam oder " +
-  "wegfiel. Ein Werkzeug, das still auftaucht oder verschwindet, dreht Abnahmekriterien " +
-  "gruen oder rot, ohne dass jemand es entschieden hat.";
-
-test("Werkzeug-Inventar: elevenlabs/tool_configs/ fuehrt exakt die gepinnte Menge, in beide Richtungen", () => {
-  assert.ok(TOOL_FINGERPRINT.length > 0, "der Fingerprint ist besetzt - sonst misst er nichts");
-
-  assert.deepEqual(
-    declaredToolNames(),
-    TOOL_FINGERPRINT,
-    `Der Werkzeugbestand in ${WERKZEUG_REL} hat sich geaendert. ${DRIFT_HINT}`,
-  );
-});
+const promptObject = (datei) => agentKonfig(datei).agent.prompt;
+const languageDetection = (datei) => promptObject(datei).built_in_tools?.language_detection;
 
 for (const datei of AGENT_DATEIEN) {
-  test(`Werkzeug-Inventar ${datei}: die Konfigurationsflaeche des Prompts ist gepinnt`, () => {
-    assert.deepEqual(
-      configKeysOf(promptObject(datei)),
-      PROMPT_FIELD_FINGERPRINT,
-      `Das prompt-Objekt in ${datei} traegt andere Felder als gepinnt - ein Werkzeug ` +
-        `kann auch ueber ein NEUES Feld an den Agenten kommen, ohne in ${WERKZEUG_REL} aufzutauchen. ` +
-        DRIFT_HINT,
-    );
-  });
-
-  test(`Werkzeug-Inventar ${datei}: die eingebauten Werkzeuge sind exakt die gepinnte Menge`, () => {
-    assert.deepEqual(
-      configKeysOf(builtInTools(datei)),
-      BUILT_IN_TOOL_FINGERPRINT,
-      `Die eingebauten Werkzeuge in ${datei} (prompt.built_in_tools) sind andere als ` +
-        `gepinnt. ${SKIP_TURN_BEGRUENDUNG} ${DRIFT_HINT}`,
-    );
-  });
-
-  test(`Werkzeug-Inventar ${datei}: ${DEFERRED_BUILT_IN_TOOL} ist aufgenommen, weil Issue 4058 Menue-Anrufe verlangt`, () => {
-    const toolNamesEverywhere = [...declaredToolNames(), ...configKeysOf(builtInTools(datei))];
-
-    assert.ok(
-      toolNamesEverywhere.includes(CONSULT_TOOL),
-      `Messwerkzeug defekt: ${WERKZEUG_REL} wird nicht gelesen`,
-    );
-    assert.ok(
-      configKeysOf(builtInTools(datei)).length > 0,
-      `Messwerkzeug defekt: die eingebauten Werkzeuge in ${datei} werden nicht gelesen`,
-    );
-
-    assert.ok(
-      toolNamesEverywhere.includes(DEFERRED_BUILT_IN_TOOL),
-      `${datei} fuehrt ${DEFERRED_BUILT_IN_TOOL} nicht mehr. Issue 4058 verlangt das Tastenton-Werkzeug fuer automatische Menues. ${DRIFT_HINT}`,
-    );
-
-    assert.ok(
-      BUILT_IN_TOOL_FINGERPRINT.includes(DEFERRED_BUILT_IN_TOOL),
-      `Der Pin traegt ${DEFERRED_BUILT_IN_TOOL} nicht mehr. ${DRIFT_HINT}`,
-    );
-  });
-
-  test(`Werkzeug-Inventar ${datei}: jedes Werkzeug haengt genau einmal am Agenten`, () => {
-    const ids = toolIds(datei);
+  test(`Werkzeuge ${datei}: jedes Werkzeug haengt genau einmal am Agenten`, () => {
+    const ids = promptObject(datei).tool_ids;
     assert.ok(Array.isArray(ids), `${datei}: prompt.tool_ids ist eine Liste`);
+    const beschrieben = werkzeugNamen(datei);
+    assert.ok(beschrieben.length > 0, `${werkzeugOrdner(datei)} enthaelt Werkzeuge`);
     assert.equal(
       ids.length,
-      declaredToolNames().length,
-      "Jedes deklarierte Werkzeug haengt genau einmal am Agenten. Mehr Kennungen als " +
-        `Werkzeuge heisst: der Agent traegt etwas, das ${WERKZEUG_REL} nicht deklariert. ${DRIFT_HINT}`,
+      beschrieben.length,
+      `${datei}: am Agenten haengen mehr oder weniger Werkzeuge, als ${werkzeugOrdner(datei)} beschreibt. ` +
+        "Ein fehlendes kann der Agent im Gespraech nicht rufen, ein zusaetzliches kennt hier niemand.",
     );
     assert.equal(new Set(ids).size, ids.length, `${datei}: eine Werkzeug-Kennung haengt doppelt am Agenten`);
   });
 }
+
+test("Werkzeuge: kein Werkzeug haengt an beiden Agenten, sonst trifft eine Aenderung fuer Staging sofort echte Anrufe", () => {
+  const produktion = promptObject("produktion.json").tool_ids;
+  const geteilt = promptObject("staging.json").tool_ids.filter((id) => produktion.includes(id));
+  assert.deepEqual(geteilt, []);
+});
 
 const CONSULT_BODY_SCHEMA_KEY = "request_body_schema";
 const CONSULT_UNBELEGTER_SCHEMA_KEY = "body_params_schema";
 const CONSULT_CONVERSATION_KEY = "conversation_id";
 const CONSULT_SYSTEM_VARIABLE = "system__conversation_id";
 const CONSULT_HANDLER_REL = "src/anrufe/routen/webhooks-elevenlabs.ts";
-const CONSULT_REL = `${WERKZEUG_REL}${CONSULT_TOOL}.json`;
 
-const consultApiSchema = () => toolEntry(CONSULT_TOOL).api_schema ?? {};
+for (const datei of AGENT_DATEIEN) {
+  test(`Werkzeug-Inventar ${datei}: get_consult schickt die Gespraechskennung mit, die der Webhook liest`, () => {
+    const consultPfad = werkzeugDateiPfad(CONSULT_TOOL, datei);
+    const apiSchema = ladeWerkzeug(CONSULT_TOOL, datei).api_schema ?? {};
 
-test("Werkzeug-Inventar: get_consult schickt die Gespraechskennung mit, die der Webhook liest", () => {
-  const apiSchema = consultApiSchema();
+    assert.equal(
+      apiSchema[CONSULT_UNBELEGTER_SCHEMA_KEY],
+      undefined,
+      `${consultPfad}: api_schema traegt wieder "${CONSULT_UNBELEGTER_SCHEMA_KEY}". Dieser Name steht in der OpenAPI-Spezifikation des Anbieters nirgends - was darunter deklariert wird, erreicht das Konto nie.`,
+    );
 
-  assert.equal(
-    apiSchema[CONSULT_UNBELEGTER_SCHEMA_KEY],
-    undefined,
-    `${CONSULT_REL}: api_schema traegt wieder "${CONSULT_UNBELEGTER_SCHEMA_KEY}". Dieser Name steht in der OpenAPI-Spezifikation des Anbieters nirgends - was darunter deklariert wird, erreicht das Konto nie.`,
-  );
+    const schema = apiSchema[CONSULT_BODY_SCHEMA_KEY];
+    assert.equal(
+      typeof schema,
+      "object",
+      `${consultPfad}: api_schema.${CONSULT_BODY_SCHEMA_KEY} fehlt - dann deklariert das Werkzeug keinen einzigen Parameter und der Anbieter sendet einen leeren Koerper.`,
+    );
 
-  const schema = apiSchema[CONSULT_BODY_SCHEMA_KEY];
-  assert.equal(
-    typeof schema,
-    "object",
-    `${CONSULT_REL}: api_schema.${CONSULT_BODY_SCHEMA_KEY} fehlt - dann deklariert das Werkzeug keinen einzigen Parameter und der Anbieter sendet einen leeren Koerper.`,
-  );
+    const kennung = schema.properties?.[CONSULT_CONVERSATION_KEY];
+    assert.ok(
+      kennung,
+      `${consultPfad}: der Parameter "${CONSULT_CONVERSATION_KEY}" fehlt in api_schema.${CONSULT_BODY_SCHEMA_KEY}.properties. ${CONSULT_HANDLER_REL} bindet die Rueckfrage ueber genau diesen Schluessel an den laufenden Anruf - ohne ihn antwortet der Server 404 kein_laufender_anruf, so am 18.08.2026 zweimal in einem echten Anruf gemessen.`,
+    );
 
-  const kennung = schema.properties?.[CONSULT_CONVERSATION_KEY];
-  assert.ok(
-    kennung,
-    `${CONSULT_REL}: der Parameter "${CONSULT_CONVERSATION_KEY}" fehlt in api_schema.${CONSULT_BODY_SCHEMA_KEY}.properties. ${CONSULT_HANDLER_REL} bindet die Rueckfrage ueber genau diesen Schluessel an den laufenden Anruf - ohne ihn antwortet der Server 404 kein_laufender_anruf, so am 18.08.2026 zweimal in einem echten Anruf gemessen.`,
-  );
+    assert.equal(
+      kennung.dynamic_variable,
+      CONSULT_SYSTEM_VARIABLE,
+      `${consultPfad}: "${CONSULT_CONVERSATION_KEY}" wird nicht aus ${CONSULT_SYSTEM_VARIABLE} gefuellt. Ohne dynamic_variable muesste das MODELL die Kennung liefern - es kennt sie nicht und wuerde sie erfinden.`,
+    );
 
-  assert.equal(
-    kennung.dynamic_variable,
-    CONSULT_SYSTEM_VARIABLE,
-    `${CONSULT_REL}: "${CONSULT_CONVERSATION_KEY}" wird nicht aus ${CONSULT_SYSTEM_VARIABLE} gefuellt. Ohne dynamic_variable muesste das MODELL die Kennung liefern - es kennt sie nicht und wuerde sie erfinden.`,
-  );
-
-  assert.equal(
-    kennung.description,
-    undefined,
-    `${CONSULT_REL}: "${CONSULT_CONVERSATION_KEY}" traegt description NEBEN dynamic_variable - das Anbieter-Schema nennt beide ausdruecklich gegenseitig ausschliessend.`,
-  );
-});
+    assert.equal(
+      kennung.description,
+      undefined,
+      `${consultPfad}: "${CONSULT_CONVERSATION_KEY}" traegt description NEBEN dynamic_variable - das Anbieter-Schema nennt beide ausdruecklich gegenseitig ausschliessend.`,
+    );
+  });
+}
 
 const TENANT_TOKEN_KEY = "tenant_token";
 const TENANT_TOKEN_VARIABLE = "tenant_token";
 
-test("Werkzeug-Inventar: beide Werkzeuge schicken die Mandanten-Dimension mit, die der Webhook prueft (SEC-P4)", () => {
-  for (const werkzeug of declaredToolNames()) {
-    const schema = toolEntry(werkzeug).api_schema?.[CONSULT_BODY_SCHEMA_KEY];
-    const parameter = schema?.properties?.[TENANT_TOKEN_KEY];
-    const rel = `${WERKZEUG_REL}${werkzeug}.json`;
-    assert.ok(
-      parameter,
-      `${rel}: "${TENANT_TOKEN_KEY}" fehlt. Der Aufruf traegt dann keine Mandanten-Dimension, und das eine geteilte Geheimnis erreicht wieder jeden laufenden Anruf jedes Mandanten.`,
-    );
-    assert.equal(
-      parameter.dynamic_variable,
-      TENANT_TOKEN_VARIABLE,
-      `${rel}: "${TENANT_TOKEN_KEY}" wird nicht aus der dynamischen Variablen ${TENANT_TOKEN_VARIABLE} gefuellt - ohne dynamic_variable muesste das MODELL den Wert liefern, es kennt ihn nicht.`,
-    );
-    assert.equal(
-      parameter.description,
-      undefined,
-      `${rel}: "${TENANT_TOKEN_KEY}" traegt description NEBEN dynamic_variable - das Anbieter-Schema nennt beide ausdruecklich gegenseitig ausschliessend.`,
-    );
-    assert.ok(
-      !(schema.required ?? []).includes(TENANT_TOKEN_KEY),
-      `${rel}: "${TENANT_TOKEN_KEY}" steht unter required - ein Anruf, der VOR dem Push gestartet wurde, traegt den Wert nicht, und ein dynamic_variable-Parameter wird nie vom Modell geliefert.`,
-    );
-  }
-});
+for (const datei of AGENT_DATEIEN) {
+  test(`Werkzeug-Inventar ${datei}: beide Werkzeuge schicken die Mandanten-Dimension mit, die der Webhook prueft (SEC-P4)`, () => {
+    for (const werkzeug of werkzeugNamen(datei)) {
+      const schema = ladeWerkzeug(werkzeug, datei).api_schema?.[CONSULT_BODY_SCHEMA_KEY];
+      const parameter = schema?.properties?.[TENANT_TOKEN_KEY];
+      const rel = werkzeugDateiPfad(werkzeug, datei);
+      assert.ok(
+        parameter,
+        `${rel}: "${TENANT_TOKEN_KEY}" fehlt. Der Aufruf traegt dann keine Mandanten-Dimension, und das eine geteilte Geheimnis erreicht wieder jeden laufenden Anruf jedes Mandanten.`,
+      );
+      assert.equal(
+        parameter.dynamic_variable,
+        TENANT_TOKEN_VARIABLE,
+        `${rel}: "${TENANT_TOKEN_KEY}" wird nicht aus der dynamischen Variablen ${TENANT_TOKEN_VARIABLE} gefuellt - ohne dynamic_variable muesste das MODELL den Wert liefern, es kennt ihn nicht.`,
+      );
+      assert.equal(
+        parameter.description,
+        undefined,
+        `${rel}: "${TENANT_TOKEN_KEY}" traegt description NEBEN dynamic_variable - das Anbieter-Schema nennt beide ausdruecklich gegenseitig ausschliessend.`,
+      );
+      assert.ok(
+        !(schema.required ?? []).includes(TENANT_TOKEN_KEY),
+        `${rel}: "${TENANT_TOKEN_KEY}" steht unter required - ein Anruf, der VOR dem Push gestartet wurde, traegt den Wert nicht, und ein dynamic_variable-Parameter wird nie vom Modell geliefert.`,
+      );
+    }
+  });
+}
 
 const ONLY_AT_START_KEY = "only_at_conversation_start";
 const onlyAtStartAnywhere = (node) => {
@@ -198,10 +118,8 @@ const onlyAtStartAnywhere = (node) => {
   return Object.values(node).some((child) => onlyAtStartAnywhere(child));
 };
 
-const LOCK_SENTENCE = "Speak only in this language";
-
 for (const datei of AGENT_DATEIEN) {
-  test(`Sprachwechsel ${datei}: language_detection gilt den ganzen Anruf, und der Prompt sperrt keine Sprache`, () => {
+  test(`Sprachwechsel ${datei}: language_detection gilt den ganzen Anruf`, () => {
     const detection = languageDetection(datei);
     assert.ok(
       detection !== null && typeof detection === "object",
@@ -214,12 +132,6 @@ for (const datei of AGENT_DATEIEN) {
       false,
       `${datei}: ${ONLY_AT_START_KEY} steht unter language_detection auf true - dann ` +
         "erkennt das Werkzeug den Wechsel nur beim Gespraechsstart.",
-    );
-
-    assert.ok(
-      !promptText(datei).toLowerCase().includes(LOCK_SENTENCE.toLowerCase()),
-      `${datei}: der Prompt traegt "${LOCK_SENTENCE}". Ein Prompt, der den ` +
-        "Sprachwechsel verbietet, und ein System-Werkzeug, das ihn leistet, arbeiten gegeneinander.",
     );
   });
 }

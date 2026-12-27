@@ -3,8 +3,8 @@ import {
   containsVerbatimQuote,
   stripQuotedSpans,
   VERBATIM_QUOTE_MIN_WORDS,
-} from "../utils/text.ts";
-import type { TranscriptLine } from "../utils/text.ts";
+  type TranscriptLine,
+} from "../utils/eingang.ts";
 
 export { VERBATIM_QUOTE_MIN_WORDS };
 

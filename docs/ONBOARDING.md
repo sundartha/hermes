@@ -20,7 +20,7 @@ cd hermes
 npm install
 cp .env.example .env   # Werte bekommst du PRIVAT von Jonas (Signal/persönlich - NIE per Git/Issue/Chat-Tool)
 npm start              # http://localhost:3000
-npm run check          # prüft Keys, Owner-Nummer, Tunnel
+npm run check          # prüft KI-Anbieter, Owner-Nummer, Tunnel
 ```
 
 Für lokale Telefonie-Tests brauchst du einen eigenen Tunnel (ngrok) ODER du testest gegen die Render-Instanz. `node scripts/set-public-url.js <url>` setzt nur `PUBLIC_URL` in der `.env`; die **TeXML-Voice-URL** biegst du im Telnyx-Portal von Hand auf deine Tunnel-URL um. Achtung: es gibt nur EINE TeXML-Application – wer sie umbiegt, klaut die Produktion. Danach zurückstellen auf `https://vodafone-agent.onrender.com/voice/incoming`.
@@ -39,7 +39,7 @@ src/server.js      Gateway: Provider-Webhooks, REST-API, MCP über HTTP (/mcp), 
 src/elevenlabs/claude.js  Zusammenfassung nach dem Anruf
 src/mcp/mcp-tools.js   MCP-Tool-Definitionen (place_call, get_call_status, get_call_result, ...)
 src/mcp-server.js  MCP stdio-Variante für Claude Desktop
-src/store.js       JSON-Persistenz (auf Render ephemer - reset bei jedem Deploy)
+src/store/eingang.js  Speicher-Eingang (Postgres): Calls, Transkripte, Action Items, Kalender, Budget
 src/config.ts      Konfiguration aus Env-Vars
 public/tenant.html Dashboard (Navy-Design, Polling auf /api/state)
 scripts/           check-setup.js (npm run check), set-public-url.js
@@ -47,7 +47,6 @@ scripts/           check-setup.js (npm run check), set-public-url.js
 
 ## Sinnvolle nächste Aufgaben
 
-- Persistenz: `store.js` auf eine echte DB heben (z. B. Render Postgres free / Supabase free)
 - Google/Outlook-Kalender statt lokalem Demo-Kalender
 - OAuth 2.1 für /mcp: Code steht (`MCP_AUTH=oauth`, Resource Server). Offen ist
   nur noch der Betreiber-Teil — IdP-Account (WorkOS) + scharf schalten. Einstellungen:

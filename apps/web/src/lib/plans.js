@@ -12,7 +12,7 @@ export const PLAN_CATALOG = Object.freeze([
   Object.freeze({
     slug: "business",
     name: "Pro",
-    amountCents: 999,
+    amountCents: 1999,
     currency: "eur",
     cadence: "month",
     includedMinutes: 120,
@@ -39,4 +39,8 @@ export function formatPlanPrice(amountCents, currency, lang) {
 
 export function findPlan(slug) {
   return PLAN_CATALOG.find((p) => p.slug === slug) ?? null;
+}
+
+export function planName(slug) {
+  return findPlan(slug)?.name ?? "";
 }

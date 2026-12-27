@@ -1,5 +1,5 @@
-import { KUNDENZUSTAND } from "../begriffe/abrechnung.ts";
-import { fehlerText } from "../utils/fehler-text.ts";
+import { KUNDENZUSTAND } from "../begriffe/eingang.ts";
+import { fehlerText } from "../utils/eingang.ts";
 
 type Logger = Console;
 

@@ -12,7 +12,6 @@ const MS_PER_S = 1000;
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
 const STRIPE_BASIS = "https://stripe.kennzahlen.invalid";
-const NUMMERN_PLATTFORM_HOECHSTENS = 20;
 const PREIS_JE_TARIF = { starter: "price_starter_kennzahlen", business: "price_business_kennzahlen" };
 
 const laufendesHermes = await starteHermesMitPglite({
@@ -20,14 +19,13 @@ const laufendesHermes = await starteHermesMitPglite({
   zusatzRollen: [ROLLE],
   appRolleDatenbankAnlegen: true,
   appRolleVerwaltetZusatzRollen: true,
-  appRolleErstelltRollen: true,
   clientBruecke: true,
   unterKennzahlenLeser: true,
   kennzahlenAdresse: ADRESSE,
   ohneStartanruf: true,
 });
 const { config } = await import("../../src/config.ts");
-const store = await import("../../src/store.js");
+const store = await import("../../src/store/eingang.js");
 const { legeMandantAn } = await import("../pg-helpers.js");
 Object.assign(config.billing, {
   stripeWebhookSecret: STRIPE_ROUTEN_GEHEIMNIS,
@@ -36,7 +34,6 @@ Object.assign(config.billing, {
   stripeStarterPriceId: PREIS_JE_TARIF.starter,
   stripeBusinessPriceId: PREIS_JE_TARIF.business,
 });
-Object.assign(config.provisioning, { maxNumbers: NUMMERN_PLATTFORM_HOECHSTENS });
 const abosBeiStripe = new Map();
 const stripeKunde = (tenantId) => `cus_${tenantId}`;
 

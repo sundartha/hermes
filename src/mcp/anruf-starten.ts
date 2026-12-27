@@ -1,7 +1,7 @@
 import { text, jsonText, errText } from "./ausgabe.ts";
 import type { Texterzeugung } from "../anrufe/eingang.ts";
 import { anzeigeSpracheMeta } from "./widget-beschriftungen.ts";
-import { toolErrorText } from "./fehler.ts";
+import { ToolError, feld, toolErrorText } from "./fehler.ts";
 import { requireFields } from "./gateway.ts";
 import {
   CALL_OUTPUT,
@@ -14,7 +14,7 @@ import {
 } from "./beschreibungen.ts";
 import { TOOL_ANNOTATIONS } from "./metadaten.ts";
 import { callTimestamps } from "./anruf-lesen.ts";
-import { MCP_TEXTS } from "../i18n/eingang.ts";
+import { MCP_ERROR_CODE, MCP_TEXTS } from "../i18n/eingang.ts";
 
 interface KontextEmpfangen {
   active?: unknown;
@@ -44,6 +44,7 @@ interface PlaceCallKontext {
   texte: Texterzeugung;
   consultAllowed: boolean;
   consultTore: Readonly<Record<string, boolean>>;
+  call: (method: string, path: string) => Promise<unknown>;
   placeCallHopCall: (body: PlaceCallArgumente) => Promise<Platziert>;
   uiTool: (
     name: string,
@@ -77,10 +78,24 @@ function bereinigterName(name: string | undefined): string | null {
   return bereinigt === "" ? null : bereinigt;
 }
 
+const GRUENDE_BEI_FEHLENDEM_TARIF: ReadonlySet<unknown> = new Set(["kyc", "abo", "allowlist"]);
+
+async function mitFehlendemTarif(err: unknown, call: PlaceCallKontext["call"]): Promise<unknown> {
+  if (!GRUENDE_BEI_FEHLENDEM_TARIF.has(feld(err, "reason"))) return err;
+  try {
+    const zustand = await call("GET", "/api/state");
+    return feld(zustand, "tarifFehlt") === true ? new ToolError(MCP_ERROR_CODE.NO_PLAN) : err;
+  } catch (lesefehler) {
+    console.warn("[mcp] Tarifstand nach abgelehntem Anruf nicht lesbar:", feld(lesefehler, "message"));
+    return err;
+  }
+}
+
 export function registerPlaceCall({
   texte,
   consultAllowed,
   consultTore,
+  call,
   placeCallHopCall,
   uiTool,
   callWidgetUi,
@@ -99,7 +114,7 @@ export function registerPlaceCall({
       try {
         placed = await placeCallHopCall(args);
       } catch (err) {
-        return errText(toolErrorText(err));
+        return errText(toolErrorText(await mitFehlendemTarif(err, call)));
       }
       requireFields(placed, { callId: "string" });
       const data = {
@@ -113,7 +128,6 @@ export function registerPlaceCall({
         last_transcript_lines: [],
         failure_reason: null,
         result_summary: null,
-        objective_achieved: null,
         context_received: normalizeContextReceived(placed.context_received),
         deduplicated: !!placed.deduplicated,
       };

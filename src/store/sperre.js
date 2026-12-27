@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { makeChainMutex } from "../chain-mutex.ts";
+import { makeChainMutex } from "../utils/eingang.ts";
 
 const REENTRANCY_MARKER = Symbol("store-lock-active");
 

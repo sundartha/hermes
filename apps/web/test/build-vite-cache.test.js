@@ -44,13 +44,14 @@ function cacheOf(workDir) {
   return cacheDir;
 }
 
-test("Zwei gleichzeitige Builds nutzen je einen eigenen Vite-Cache-Pfad und enden beide ohne Fehler", async () => {
+test("Zwei gleichzeitige Builds nutzen je einen eigenen Vite- und Astro-Cache und enden beide ohne Fehler", async () => {
   mkdirSync(MODULES, { recursive: true });
   const erster = mkdtempSync(join(MODULES, ".cache-test-"));
   const zweiter = mkdtempSync(join(MODULES, ".cache-test-"));
   try {
     await Promise.all([startBuild(erster), startBuild(zweiter)]);
     assert.notEqual(cacheOf(erster), cacheOf(zweiter));
+    assert.notEqual(String(astroCacheOf(erster)), String(astroCacheOf(zweiter)));
     assert.ok(existsSync(join(erster, "dist", "index.html")));
     assert.ok(existsSync(join(zweiter, "dist", "index.html")));
   } finally {

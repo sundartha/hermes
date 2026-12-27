@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
 import { config } from "../../src/config.ts";
-import { maskRestrictedText } from "../../src/restricted-data.ts";
+import { maskRestrictedText } from "../../src/sperrdaten/restricted-data.ts";
 import { makeJsonMessage, text, toolUse } from "../anthropic-sse-fixtures.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { saeeBestand } from "../gemeinsam/pglite-bestand.js";
+import { uebersetzungNachSchema } from "../helpers/uebersetzung-nach-schema.js";
 import { readToolResult, seedCall, seedState, startIdp, toolCall } from "../helpers.js";
 import { makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
 
@@ -51,7 +52,9 @@ const ANRUFE = Object.freeze({
   zweiterAnruf: { summary: "Zweiter Anruf: Lieferung verschiebt sich um eine Woche." },
   transkript: { summary: "Transkript bleibt: Die Praxis ruft zurueck.", transcript: TRANSKRIPT },
   karte: { summary: `Bezahlt mit der Karte ${KARTENNUMMER}, Beleg folgt.` },
-  nichtAusgewertet: { summary: "Noch nicht ausgewertet: Gespraech ueber die Rechnung.", result: null, objectiveAchieved: null },
+  nichtAusgewertet: { summary: "Noch nicht ausgewertet: Gespraech ueber die Rechnung.", result: null },
+  altErreicht: { summary: "Alter Anruf: Reservierung bestaetigt.", result: null },
+  altVerfehlt: { summary: "Alter Anruf: Werkstatt hatte geschlossen.", result: null },
   fehler: { summary: "Modell gestoert: Antwort mit Fehler." },
   ohneWerkzeug: { summary: "Modell gestoert: Antwort ohne Werkzeugaufruf." },
   leererText: { summary: "Modell gestoert: Antwort mit leerem Text." },
@@ -78,7 +81,7 @@ const beendeterAnruf = ([name, { tenantId = MANDANT.id, transcript = [], ...feld
     startedAt: ANGENOMMEN_UM,
     answeredAt: ANGENOMMEN_UM,
     endedAt: BEENDET_UM,
-    objectiveAchieved: true,
+    result: { reached: "person", counterpartyAnswer: null, nextSteps: [] },
     transcript,
     ...felder,
   });
@@ -112,7 +115,7 @@ function modellAntwort(anfrage, art, texte) {
   const werkzeugName = anfrage.tool_choice?.name ?? anfrage.tools?.[0]?.name;
   const nachricht = makeJsonMessage("msg_7884_uebersetzung");
   if (art === MODELL.OHNE_WERKZEUG || !werkzeugName) return nachricht([text(texte.map((eintrag) => uebersetzt(eintrag, sprache)).join("\n"))]);
-  const antworten = Object.fromEntries(texte.map((eintrag) => [eintrag, art === MODELL.LEERER_TEXT ? "" : uebersetzt(eintrag, sprache)]));
+  const antworten = uebersetzungNachSchema(anfrage, texte, (eintrag) => (art === MODELL.LEERER_TEXT ? "" : uebersetzt(eintrag, sprache)));
   return nachricht([toolUse(art === MODELL.FREMDES_WERKZEUG ? FREMDER_WERKZEUGNAME : werkzeugName, { texte: antworten })]);
 }
 
@@ -210,7 +213,7 @@ const anfragenZu = (name) => {
 async function gespeicherteUebersetzungen(name) {
   const { rows: tabelle } = await lage.srv.sql("SELECT to_regclass($1) AS gefunden", [TABELLE]);
   assert.ok(tabelle[0]?.gefunden, `die Tabelle ${TABELLE} fuer die uebersetzten Zusammenfassungen ist angelegt`);
-  const { rows } = await lage.srv.sql(`SELECT sprache, text FROM ${TABELLE} WHERE call_id = $1 ORDER BY sprache`, [kennung(name)]);
+  const { rows } = await lage.srv.sql(`SELECT sprache, texte FROM ${TABELLE} WHERE call_id = $1 ORDER BY sprache`, [kennung(name)]);
   return rows;
 }
 
@@ -233,7 +236,7 @@ test("Kriterium 2 (Rueckfall Englisch): ein Anruf mit leerer Sprachangabe gilt a
   const erwartet = uebersetzt(zusammenfassungVon("ohneSprache"), "de");
   assert.equal(await zusammenfassungIn("ohneSprache", "de"), erwartet, "in de wird die Zusammenfassung eines Anrufs ohne Sprache uebersetzt");
   assert.equal(anfragenZu("ohneSprache").length, 1, "fuer de wird das Modell genau einmal gefragt");
-  assert.deepEqual(await gespeicherteUebersetzungen("ohneSprache"), [{ sprache: "de", text: erwartet }]);
+  assert.deepEqual(await gespeicherteUebersetzungen("ohneSprache"), [{ sprache: "de", texte: { [zusammenfassungVon("ohneSprache")]: erwartet } }]);
 });
 
 test("Kriterium 3: in es wird die Zusammenfassung einmal uebersetzt, gespeichert und danach auch nach dem Neustart aus der Datenbank geliefert", { timeout: ZEITGRENZE_MS }, async () => {
@@ -245,7 +248,7 @@ test("Kriterium 3: in es wird die Zusammenfassung einmal uebersetzt, gespeichert
   const anfragen = anfragenZu("deutsch");
   assert.equal(anfragen.length, 1, "fuer es wird das Modell insgesamt genau einmal gefragt");
   assert.equal(zielspracheIn(anfragen[0].anfrage), "es", "die Systemanweisung nennt es als Zielsprache");
-  assert.deepEqual(await gespeicherteUebersetzungen("deutsch"), [{ sprache: "es", text: erwartet }]);
+  assert.deepEqual(await gespeicherteUebersetzungen("deutsch"), [{ sprache: "es", texte: { [zusammenfassungVon("deutsch")]: erwartet } }]);
 });
 
 test("Kriterium 4: zwei gleichzeitige Abrufe in fr loesen genau eine Modellanfrage aus und liefern dieselbe Uebersetzung", { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -296,6 +299,16 @@ test("Kriterium 6: ein nicht ausgewerteter Anruf mit Zusammenfassung wird in es 
   assert.deepEqual(await gespeicherteUebersetzungen("nichtAusgewertet"), [], "nichts gespeichert");
 });
 
+for (const { name, ziel } of [
+  { name: "altErreicht", ziel: "true" },
+  { name: "altVerfehlt", ziel: "false" },
+])
+  test(`ein alter Anruf, zu dem nur Zusammenfassung und Ziel ${ziel} gespeichert sind, zeigt seine Zusammenfassung weiter, auch uebersetzt`, async () => {
+    await lage.srv.sql("UPDATE call SET objective_achieved = $2 WHERE id = $1", [kennung(name), ziel]);
+    assert.equal(await zusammenfassungIn(name, "de"), zusammenfassungVon(name));
+    assert.equal(await zusammenfassungIn(name, "es"), uebersetzt(zusammenfassungVon(name), "es"));
+  });
+
 test("Kriterium 7 (a): die Loeschfrist loescht die Uebersetzung mit dem abgelaufenen Anruf, ein nicht abgelaufener Anruf behaelt seine", { timeout: ZEITGRENZE_MS }, async () => {
   for (const name of ["abgelaufen", "frisch"]) {
     assert.equal(await zusammenfassungIn(name, "es"), uebersetzt(zusammenfassungVon(name), "es"), `${name}: uebersetzt`);
@@ -306,7 +319,7 @@ test("Kriterium 7 (a): die Loeschfrist loescht die Uebersetzung mit dem abgelauf
   const { rows } = await lage.srv.sql("SELECT id FROM call WHERE id = $1", [kennung("abgelaufen")]);
   assert.deepEqual(rows, [], "der Lauf der Aufbewahrung beim Start hat den abgelaufenen Anruf geloescht");
   assert.deepEqual(await gespeicherteUebersetzungen("abgelaufen"), [], "die Uebersetzung des abgelaufenen Anrufs ist weg");
-  assert.deepEqual(await gespeicherteUebersetzungen("frisch"), [{ sprache: "es", text: uebersetzt(zusammenfassungVon("frisch"), "es") }], "der nicht abgelaufene Anruf behaelt seine Uebersetzung");
+  assert.deepEqual(await gespeicherteUebersetzungen("frisch"), [{ sprache: "es", texte: { [zusammenfassungVon("frisch")]: uebersetzt(zusammenfassungVon("frisch"), "es") } }], "der nicht abgelaufene Anruf behaelt seine Uebersetzung");
 });
 
 test("Kriterium 7 (b): das Loeschen des Mandanten loescht die Uebersetzungen seiner Anrufe, ein anderer Mandant behaelt seine", async () => {
@@ -319,7 +332,7 @@ test("Kriterium 7 (b): das Loeschen des Mandanten loescht die Uebersetzungen sei
   const { rows: tabelle } = await db.query("SELECT to_regclass($1) AS gefunden", [TABELLE]);
   assert.ok(tabelle[0]?.gefunden, `die Tabelle ${TABELLE} fuer die uebersetzten Zusammenfassungen ist angelegt`);
   for (const { id, tenantId } of [eigener, andererMandant]) {
-    await db.query(`INSERT INTO ${TABELLE} (call_id, tenant_id, sprache, text) VALUES ($1, $2, 'es', $3)`, [id, tenantId, uebersetzt("Termin vereinbart.", "es")]);
+    await db.query(`INSERT INTO ${TABELLE} (call_id, tenant_id, sprache, texte) VALUES ($1, $2, 'es', $3)`, [id, tenantId, JSON.stringify({ "Termin vereinbart.": uebersetzt("Termin vereinbart.", "es") })]);
   }
   await store.eraseTenantData(MANDANT.id);
   const zeilenVon = async ({ id }) => (await db.query(`SELECT sprache FROM ${TABELLE} WHERE call_id = $1`, [id])).rows;

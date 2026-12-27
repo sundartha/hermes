@@ -1,9 +1,7 @@
-import { HTTP_OK, HTTP_SERVER_ERROR } from "../utils/http.ts";
+import { HTTP_OK, HTTP_SERVER_ERROR, ergebnisOderNull, imHintergrund } from "../utils/eingang.ts";
 import crypto from "node:crypto";
 import { z } from "zod";
-import { PROVIDER_WEBHOOK_HARDCUT_MS } from "../begriffe/turn-budget.ts";
-import { NUTZUNG_AUFFRISCHEN_FRIST_MS } from "../begriffe/speicher.ts";
-import { ergebnisOderNull } from "../utils/ergebnis-oder-null.ts";
+import { PROVIDER_WEBHOOK_HARDCUT_MS, NUTZUNG_AUFFRISCHEN_FRIST_MS } from "../begriffe/eingang.ts";
 import { escapeXml, TS_HEADER } from "../telephony/registry.ts";
 
 interface Anfrage {
@@ -32,7 +30,7 @@ type Weiter = (fehler?: unknown) => unknown;
 type Wartende = Promise<Antwort | null>;
 type Anker = string[];
 type Geheimnis = () => string | undefined;
-type Freigeben = (grund: string) => unknown;
+type Freigeben = (grund: string) => void;
 
 interface Deferred {
   answer: Wartende;
@@ -96,7 +94,6 @@ interface WachParameter {
   weg: string;
   anchorsOf: (req: Anfrage) => Anker | Promise<Anker>;
   seenBefore: (req: Anfrage, anchors: Anker) => Anruf | null | undefined | Promise<Anruf | null | undefined>;
-  remember: (req: Anfrage, anchors: Anker) => unknown;
   ablage?: Ablage | null;
   geheimnis: Geheimnis;
 }
@@ -121,11 +118,8 @@ interface AblageParameter extends Wartebedarf {
 }
 
 interface SendeParameter {
-  req: Anfrage;
   res: Antwortkanal;
-  anchors: Anker;
   deferred: Deferred;
-  remember: WachParameter["remember"];
   ablegen: (answer: Antwort) => void;
   freigeben: Freigeben;
   verwerfen: () => void;
@@ -345,15 +339,17 @@ async function wartenAufFremdeAntwort({ ablage, weg, angenommen, bindung, ankunf
 
 function freigabeFuer({ ablage, weg, angenommen, bindung }: Wartebedarf): Freigeben {
   if (!ablage || !angenommen?.eigen) return () => undefined;
-  return (grund: string) =>
-    ablage
-      .freigeben(angenommen.kennung, bindung)
-      .then(() => {
+  return (grund: string) => {
+    imHintergrund(
+      async () => {
+        await ablage.freigeben(angenommen.kennung, bindung);
         logFreigabe(weg, grund);
-      })
-      .catch((err: unknown) => {
+      },
+      (err) => {
         logOhneErkennung(weg, err);
-      });
+      },
+    );
+  };
 }
 
 function antwortAblegen({ ablage, weg, angenommen, bindung, geheimnis, freigeben }: AblageParameter): (answer: Antwort) => void {
@@ -361,16 +357,18 @@ function antwortAblegen({ ablage, weg, angenommen, bindung, geheimnis, freigeben
   if (!ablage || !angenommen?.eigen) return () => undefined;
   return (answer: Antwort) => {
     if (typeof answer.body !== "string" && !Buffer.isBuffer(answer.body)) return;
-    ablage
-      .beantworten(angenommen.kennung, bindung, geheimnisRaus(answer, geheimnis))
-      .catch((err: unknown) => {
+    const abzulegen = geheimnisRaus(answer, geheimnis);
+    imHintergrund(
+      () => ablage.beantworten(angenommen.kennung, bindung, abzulegen),
+      (err) => {
         logOhneErkennung(weg, err);
-        return freigeben(FREIGABE_GRUND.ABLEGEN_FEHLGESCHLAGEN);
-      });
+        freigeben(FREIGABE_GRUND.ABLEGEN_FEHLGESCHLAGEN);
+      },
+    );
   };
 }
 
-function rememberAnswerOnSend({ req, res, anchors, deferred, remember, ablegen, freigeben, verwerfen }: SendeParameter): void {
+function rememberAnswerOnSend({ res, deferred, ablegen, freigeben, verwerfen }: SendeParameter): void {
   const send = res.send.bind(res);
   let gesendet = false;
   Object.assign(res, {
@@ -379,9 +377,6 @@ function rememberAnswerOnSend({ req, res, anchors, deferred, remember, ablegen, 
       try {
         const answer = { status: res.statusCode, contentType: res.get("Content-Type"), body };
         deferred.settle(answer);
-        Promise.resolve(remember(req, anchors)).catch((err: unknown) => {
-          console.error(REPLAY_LOG_PREFIX, Reflect.get(Object(err), "message"));
-        });
         ablegen(answer);
       } catch (err) {
         console.error(REPLAY_LOG_PREFIX, Reflect.get(Object(err), "message"));
@@ -420,7 +415,7 @@ export function makeWebhookIdempotenz({ store, keepAliveXml, elPasswort, jetzt, 
     for (const anchor of anchors) if (deliveries.get(anchor) === pending) deliveries.delete(anchor);
   }
 
-  function makeGuard({ weg, anchorsOf, seenBefore, remember, ablage = null, geheimnis }: WachParameter): Wache {
+  function makeGuard({ weg, anchorsOf, seenBefore, ablage = null, geheimnis }: WachParameter): Wache {
     const pruefeZustellung = async (req: Anfrage, res: Antwortkanal, next: Weiter): Promise<unknown> => {
       const ankunft = jetzt();
       const gelesenAnker = await versuche(() => anchorsOf(req));
@@ -454,11 +449,11 @@ export function makeWebhookIdempotenz({ store, keepAliveXml, elPasswort, jetzt, 
       const verwerfen = () => {
         if (angenommen?.eigen) releaseAnchors(anchors, deferred.answer);
       };
-      rememberAnswerOnSend({ req, res, anchors, deferred, remember, ablegen, freigeben, verwerfen });
+      rememberAnswerOnSend({ res, deferred, ablegen, freigeben, verwerfen });
       return next();
     };
     return function webhookIdempotenzGuard(req, res, next): void {
-      pruefeZustellung(req, res, next).catch(next);
+      imHintergrund(() => pruefeZustellung(req, res, next), next);
     };
   }
 
@@ -470,10 +465,9 @@ export function makeWebhookIdempotenz({ store, keepAliveXml, elPasswort, jetzt, 
     geheimnis: elPasswort,
     anchorsOf: incomingAnchors,
     seenBefore: (req) => leseAnruf(signierterCallSid(req)),
-    remember: () => undefined,
   });
 
-  const ohneNeustartSchicht = { seenBefore: () => undefined, remember: () => undefined };
+  const ohneNeustartSchicht = { seenBefore: () => undefined };
   const forElRueckfall = makeGuard({
     weg: "el-rueckfall",
     ablage: store.webhookZustellung ?? null,

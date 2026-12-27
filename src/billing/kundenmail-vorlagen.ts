@@ -1,16 +1,16 @@
-import { KONTAKT_ADRESSE } from "../begriffe/kontakt.ts";
-import { EINRICHTUNG_RUFNUMMER, findPlan } from "../begriffe/plans.ts";
+import { KONTAKT_ADRESSE, EINRICHTUNG_RUFNUMMER, findPlan } from "../begriffe/eingang.ts";
 import { RECHTSTEXTE } from "./rechtstexte.ts";
 import { widerrufZustimmungText } from "../i18n/eingang.ts";
 import { datumFormat } from "./mail-hilfen.ts";
 import { aboEnde, kuendigung, ruecknahme, tarifwechsel, zahlungsproblem } from "./kundenmail-abo-vorlagen.ts";
-import { KUNDENBEREICH, absatz, betrag, gestalteKundenmail, type Baustein, type Mailtext, type Sprache } from "./kundenmail-gestaltung.ts";
+import { KUNDENBEREICH, absatz, betrag, gestalteKundenmail, preiszeile, type Baustein, type Mailtext, type Sprache } from "./kundenmail-gestaltung.ts";
 import type { OffeneKundenmail } from "./kundenmail-lauf.ts";
 
 interface VertragsDaten {
   sprache: Sprache;
   planSlug: string | null;
   vertragsschlussAt: Date;
+  daten: Record<string, unknown>;
 }
 
 const WORTE = {
@@ -23,7 +23,6 @@ const WORTE = {
     einleitung: "dein Abo läuft. Hier steht alles, was wir vereinbart haben. Heb die E-Mail gut auf.",
     tarif: (name: string) => ["Tarif", `Hermes ${name}`] as const,
     datum: (datum: string) => ["Vertragsschluss", datum] as const,
-    preis: (preis: string) => ["Preis", `${preis} im Monat`] as const,
     einrichtung: (preis: string) => ["Einrichtung, einmalig", preis] as const,
     enthalten: (nummern: number, minuten: number) =>
       ["Enthalten", `${String(nummern)} Rufnummer, ${String(minuten)} Gesprächsminuten im Monat`] as const,
@@ -45,7 +44,6 @@ const WORTE = {
     einleitung: "your subscription is running. Here is everything we agreed. Please keep this email.",
     tarif: (name: string) => ["Plan", `Hermes ${name}`] as const,
     datum: (datum: string) => ["Date of contract", datum] as const,
-    preis: (preis: string) => ["Price", `${preis} per month`] as const,
     einrichtung: (preis: string) => ["Set-up, one-off", preis] as const,
     enthalten: (nummern: number, minuten: number) =>
       ["Included", `${String(nummern)} phone number, ${String(minuten)} call minutes per month`] as const,
@@ -63,7 +61,7 @@ const WORTE = {
 const ueberschrift = (text: string): Baustein => ({ art: "ueberschrift", text });
 const abschnitt = (inhalt: { heading: string; text: string }): Baustein => ({ art: "abschnitt", ...inhalt });
 
-export function vertragsbestaetigung({ sprache, planSlug, vertragsschlussAt }: VertragsDaten): Mailtext {
+export function vertragsbestaetigung({ sprache, planSlug, vertragsschlussAt, daten }: VertragsDaten): Mailtext {
   const plan = planSlug ? findPlan(planSlug) : null;
   if (!plan) throw new Error(`Tarif ${String(planSlug)} unbekannt`);
   const worte = WORTE[sprache];
@@ -83,7 +81,7 @@ export function vertragsbestaetigung({ sprache, planSlug, vertragsschlussAt }: V
         zeilen: [
           worte.tarif(plan.name),
           worte.datum(datumFormat(sprache, false).format(vertragsschlussAt)),
-          worte.preis(betrag(plan.amountCents, sprache)),
+          ...preiszeile(daten, sprache),
           worte.einrichtung(betrag(EINRICHTUNG_RUFNUMMER.amountCents, sprache)),
           worte.enthalten(plan.numberCount, plan.includedMinutes),
           worte.laufzeit,

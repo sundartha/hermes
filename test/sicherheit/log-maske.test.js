@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "node:test";
 
-import { maskiereLogText, merkeLogGeheimnisse, mitLogMaske } from "../../src/log-maske.ts";
 import { installProcessGuards } from "../../src/process-guards.js";
-import { hashEmail, maskNumber } from "../../src/util.ts";
+import { maskiereLogText, mitLogMaske } from "../../src/sperrdaten/eingang.ts";
+import { hashEmail, maskNumber, merkeLogGeheimnisse } from "../../src/utils/eingang.ts";
 import { mitKennung, setzeKennungInLogzeilen } from "../../src/utils/anfrage-kennung.ts";
 import { WEB_SITZUNGS_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 
@@ -82,6 +82,13 @@ const ZEILEN_MIT_GEHEIMNIS = [
   ["authorization aus util.inspect", `{ authorization: '${"E".repeat(RUMPF_LAENGE)}' }`, "{ authorization: '***' }"],
 ];
 
+const KARTEN_FORMEN = [
+  ["mit Leerzeichen", "4111 1111 1111 1111"],
+  ["mit Bindestrichen", "4111-1111-1111-1111"],
+  ["mit Punkten", "4111.1111.1111.1111"],
+  ["ohne Trenner", "4111111111111111"],
+];
+
 const HARMLOS = [
   ["ISO-Datum", "Preisstaffeln: claude-haiku-4-5 ab 2026-10-04 (naechste: -)"],
   ["ISO-Zeitstempel", "2026-10-04T18:33:12.123Z"],
@@ -92,7 +99,7 @@ const HARMLOS = [
   ["kurze Zahl", "neu=123456 rest=42"],
   ["IP-Adresse", "ip=192.168.100.200"],
   ["IPv6-Adresse", "ip=::ffff:127.0.0.1"],
-  ["datierte Modell-ID", "CLAUDE_MODEL=claude-haiku-4-5-20251001"],
+  ["datierte Modell-ID", "LLM_MODEL=claude-haiku-4-5-20251001"],
   ["Hex-Hash", "[boot] configHash=4f1c9e2a7712345678b0c3d9e8f71234567aa0b1c2d3e4f5a6b7c8d9e0f1a2b3"],
   ["UUID", "call=550e8400-e29b-41d4-a716-446655440000"],
   ["lange Kennung zwischen Buchstaben", "id=abc1234567890123456789xyz"],
@@ -137,6 +144,12 @@ test("SG-13 Token und Schlüssel werden im Log verdeckt", () => {
   }
   for (const [form, zeile, erwartet] of ZEILEN_MIT_GEHEIMNIS) {
     pruefeMaskiert(form, zeile, erwartet);
+  }
+});
+
+test("SG-13 von einer Kartennummer bleiben im Log nur die letzten vier Ziffern", () => {
+  for (const [form, karte] of KARTEN_FORMEN) {
+    pruefeMaskiert(form, `karte=${karte} ende`, "karte=****1111 ende");
   }
 });
 
@@ -216,6 +229,14 @@ test("SG-13 ein Geheimnis in einem längeren Geheimnis lässt vom längeren nich
   const lang = `vor${kurz}nach`;
   merkeLogGeheimnisse({ LOGMASKE_TEIL_TOKEN: kurz, LOGMASKE_GANZ_TOKEN: lang });
   assert.equal(maskiereLogText(`a=${lang} b=${kurz}`), "a=*** b=***");
+});
+
+test("SG-13 ein Geheimnis, in dem eine Nummer, eine E-Mail-Adresse oder ein Token steckt, wird als Ganzes verdeckt", () => {
+  for (const [form, inhalt] of [["Nummer", NUMMER], ["E-Mail", EMAIL], ["Token", TOKEN.github], ["Bearer", "Bearer abc"]]) {
+    const geheimnis = `anfang ${inhalt} schluss`;
+    merkeLogGeheimnisse({ LOGMASKE_GEMISCHT_SECRET: geheimnis });
+    pruefeMaskiert(form, `a=${geheimnis} b`, "a=*** b");
+  }
 });
 
 test("SG-13 Werte eigener Schlüssel aus der Umgebung werden im Log maskiert", async () => {

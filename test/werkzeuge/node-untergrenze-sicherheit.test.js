@@ -30,6 +30,12 @@ test("engines.node in apps/web/package.json beginnt ab 22.23.5", () => {
   assert.ok(mindestens(untergrenze(JSON.parse(lies("apps/web/package.json")).engines.node)));
 });
 
+test("CI, Hermes und Website verlangen dieselbe Node-Version", () => {
+  const wurzel = JSON.parse(lies("package.json")).engines.node;
+  assert.equal(JSON.parse(lies("apps/web/package.json")).engines.node, wurzel);
+  assert.equal(`>=${lies(".nvmrc").trim()} <27`, wurzel);
+});
+
 test("die Untergrenze 22.23.5 ist selbst erlaubt", () => {
   assert.ok(mindestens([22, 23, 5]));
   assert.ok(!mindestens([22, 23, 4]));

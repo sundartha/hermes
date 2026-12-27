@@ -1,0 +1,39 @@
+---
+// Die Karte neben den Anrufen (vorlage/kundenbereich, .karte): Nummer, Gesprächszeit, Assistent, Handy, Abo und, solange sie sich berichtigen lässt, die E-Mail.
+// Ohne geladene Kundendaten ist sie nicht zu sehen. Nummer und Sichtbarkeit füllt karte.js, den Assistenten verbinden.js, das Handy eigene-nummer.js.
+import "../../styles/kundenbereich/karte.css";
+import Abo from "./Abo.astro";
+import AssistentWahl from "./AssistentWahl.astro";
+import EmailZeile from "./EmailZeile.astro";
+import Verbrauch from "./Verbrauch.astro";
+import { t } from "../../lib/i18n.js";
+---
+
+<aside class="kb-karte" id="kb-karte" aria-label={t("konto.karte", "en")} data-i18n-attr="aria-label:konto.karte" hidden>
+  <section class="kb-posten" aria-labelledby="kb-nummer-titel">
+    <h2 id="kb-nummer-titel" data-i18n="konto.nummerTitel">{t("konto.nummerTitel", "en")}</h2>
+    <p class="kb-wert kb-ziffern" id="kb-nummer-ziffern"></p>
+    <button class="kb-tun" id="kb-nummer-kopieren" type="button" hidden></button>
+    <p class="kb-dazu" id="kb-nummer-land" hidden></p>
+    <p class="kb-dazu" id="kb-nummer-hinweis" aria-live="polite"></p>
+    <p class="kb-dazu kb-stand" id="kb-nummer-stand" aria-live="polite" hidden></p>
+    <a class="kb-tun kb-kontakt" id="kb-nummer-kontakt" href="mailto:kontakt@sundartha.com" data-i18n="konto.schreibUns" hidden>{t("konto.schreibUns", "en")}</a>
+  </section>
+  <Verbrauch />
+  <section class="kb-posten" id="kb-assistent" aria-labelledby="kb-assistent-titel" hidden>
+    <h2 id="kb-assistent-titel" data-i18n="konto.assistentTitel">{t("konto.assistentTitel", "en")}</h2>
+    <button class="kb-tun kb-andere" type="button" aria-haspopup="dialog" data-fenster="kb-andere" data-i18n="konto.andereKi">{t("konto.andereKi", "en")}</button>
+    <AssistentWahl />
+  </section>
+  <section class="kb-posten" aria-labelledby="kb-handy-zeile">
+    <h2 id="kb-handy-zeile" data-i18n="konto.handyTitel">{t("konto.handyTitel", "en")}</h2>
+    <p class="kb-wert kb-ziffern" id="kb-handy-wert"></p>
+    <button class="kb-tun" id="kb-handy-oeffnen" type="button" aria-haspopup="dialog" aria-describedby="kb-handy-zeile"></button>
+  </section>
+  <Abo />
+  <EmailZeile />
+</aside>
+
+<script>
+  import "../../scripts/kundenbereich/karte.js";
+</script>

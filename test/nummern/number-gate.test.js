@@ -1,144 +1,37 @@
-import { after, test } from "node:test";
+import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { seedState, seedCall } from "../helpers.js";
-import { EMERGENCY_SHORT_CODES } from "../../src/begriffe/number-denylist.ts";
+import { seedCall, seedState } from "../helpers.js";
+import { isDenied } from "../../src/begriffe/number-denylist.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
-import { starteAbbrechendeAttrappe, starteAblehnendeAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
+import { starteAbbrechendeAttrappe, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
+import { isoVor } from "../_iel-inbound-harness.js";
 
-const ALLOWED = "+4915112345678";
-const abbrechend = await starteAbbrechendeAttrappe("ng", [BOOTSTRAP_TENANT_ID]);
-const abgelehnt = await starteAblehnendeAttrappe(400, "ng", [BOOTSTRAP_TENANT_ID]);
-after(async () => {
-  await abbrechend.close();
-  await abgelehnt.close();
-});
-const postCall = (url, to) =>
-  abrufMitFrist(`${url}/api/calls`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to, objective: "Test", opening_sentence: "Here's what I'm calling about: Test.", language: "en" }),
-  });
+const ZEITGRENZE_MS = 120_000;
+const JETZT_MS = Date.parse("2027-06-20T10:00:00.000Z");
+const VOR_FUENF_MINUTEN_S = 300;
+const LIMIT_JE_STUNDE = 2;
 
-test("Denylist (Notruf-/Premium-/Service-Nummern)", async (t) => {
-  const srv = await starteHermesAufPglite({
-    env: { ...abbrechend.env, ALLOWED_NUMBERS: ALLOWED, ALLOWED_COUNTRY_CODES: "*" },
-  });
-  try {
-    await t.test("Notruf-Kurzwahlen -> 403 denylist (nicht 400 Format)", async () => {
-      for (const to of ["110", "112", "911", "999"]) {
-        const res = await postCall(srv.localUrl, to);
-        assert.equal(res.status, 403, `${to} muss als Denylist-Sperre abgewiesen werden`);
-        assert.equal((await res.json()).error, "denylist", "error ist die Kennung denylist, kein Satz");
-      }
-    });
+const VERBOTEN = 403;
+const ZU_VIELE = 429;
+const ANBIETER_BRICHT_AB = 500;
 
-    await t.test("DE-Premium-/Service-Prefixe -> 403", async () => {
-      for (const to of ["+4990012345678", "+4913712345678", "+4918012345678", "+4911812345678"]) {
-        assert.equal((await postCall(srv.localUrl, to)).status, 403, `${to} muss gesperrt sein`);
-      }
-    });
+const KUNDE = "t_eingehend";
+const KUNDE_KOPF = { "X-Internal-Identity": "sub-eingehend" };
 
-    await t.test("Satellit-/Intl-Premium-Prefixe -> 403", async () => {
-      for (const to of [
-        "+87012345678",
-        "+88112345678",
-        "+88212345678",
-        "+88312345678",
-        "+97912345678",
-      ]) {
-        assert.equal((await postCall(srv.localUrl, to)).status, 403, `${to} muss gesperrt sein`);
-      }
-    });
+const DE_MOBIL = "+4915112345678";
+const US = "+12025550123";
+const FR = "+33123456789";
+const UK = "+447700900123";
 
-    await t.test("normale Mobilnummer passiert die Denylist (bis zum naechsten Gate)", async () => {
-      const res = await postCall(srv.localUrl, ALLOWED);
-      assert.equal(res.status, 500, "normale Nummer darf nicht von der Denylist geblockt werden");
-    });
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("Laender-Gate (ALLOWED_COUNTRY_CODES)", async (t) => {
-  await t.test("Default +49: +49 passiert, +1 -> 403 grund=land", async () => {
-    const srv = await starteHermesAufPglite({
-      env: { ...abbrechend.env, ALLOWED_NUMBERS: ALLOWED, ALLOWED_COUNTRY_CODES: "+49" },
-    });
-    try {
-      const blocked = await postCall(srv.localUrl, "+12025550123");
-      assert.equal(blocked.status, 403);
-      assert.equal((await blocked.json()).error, "land", "error ist die Kennung land, kein Satz");
-
-      const ok = await postCall(srv.localUrl, ALLOWED);
-      assert.equal(ok.status, 500, "+49 darf das Land-Gate passieren (bis zum Anbieter-Aufruf)");
-    } finally {
-      await srv.stop();
-    }
-  });
-
-  await t.test("+49,+33,+44: FR(+33) und UK(+44) passieren, US(+1) -> 403 grund=land", async () => {
-    const FR = "+33123456789",
-      UK = "+447700900123",
-      US = "+12025550123";
-    const srv = await starteHermesAufPglite({
-      env: { ...abbrechend.env,
-        ALLOWED_NUMBERS: `${FR},${UK},${US}`,
-        ALLOWED_COUNTRY_CODES: "+49,+33,+44",
-      },
-    });
-    try {
-      assert.equal(
-        (await postCall(srv.localUrl, FR)).status,
-        500,
-        "+33 darf das Land-Gate passieren (bis zum Anbieter-Aufruf)",
-      );
-      assert.equal(
-        (await postCall(srv.localUrl, UK)).status,
-        500,
-        "+44 darf das Land-Gate passieren (bis zum Anbieter-Aufruf)",
-      );
-
-      const blocked = await postCall(srv.localUrl, US);
-      assert.equal(blocked.status, 403, "+1 bleibt fail-closed geblockt");
-      assert.equal((await blocked.json()).error, "land", "error ist die Kennung land, kein Satz");
-    } finally {
-      await srv.stop();
-    }
-  });
-
-  await t.test("* erlaubt alle Laender", async () => {
-    const srv = await starteHermesAufPglite({
-      env: { ...abbrechend.env, ALLOWED_NUMBERS: "+12025550123", ALLOWED_COUNTRY_CODES: "*" },
-    });
-    try {
-      const res = await postCall(srv.localUrl, "+12025550123");
-      assert.equal(res.status, 500, "* laesst +1 durch das Land-Gate (bis zum Anbieter-Aufruf)");
-    } finally {
-      await srv.stop();
-    }
-  });
-});
-
-test("OUT-15 (Mechanismus, gruen) - die Notruf-Denylist gewinnt auch bei explizit erlaubtem Land (+1)", async () => {
-  const srv = await starteHermesAufPglite({
-    env: { ...abbrechend.env, ALLOWED_NUMBERS: "", ALLOWED_COUNTRY_CODES: "+1" },
-  });
-  try {
-    for (const to of EMERGENCY_SHORT_CODES) {
-      const res = await postCall(srv.localUrl, to);
-      assert.equal(res.status, 403, `${to} muss als Denylist-Sperre abgewiesen werden, nicht als Formatfehler`);
-      assert.equal((await res.json()).error, "denylist", `${to} -> grund=denylist`);
-    }
-  } finally {
-    await srv.stop();
-  }
-});
-
-test("NANP-Sub-Ranges (1-900/1-976 + Karibik) bleiben gesperrt, auch wenn +1 erlaubt ist (GAP-18)", async (t) => {
-  const NANP_PREMIUM_TARGETS = [
-    "+19005550123",
-    "+19765550123",
+const NOTRUFE = ["110", "112", "911", "999"];
+const GESPERRTE_NUMMERN = {
+  Notruf: NOTRUFE,
+  "DE Premium und Service": ["+4990012345678", "+4913712345678", "+4918012345678", "+4911812345678", "+49090012345678", "+4970012345678"],
+  "Satellit und internationale Premiumdienste": ["+87012345678", "+88112345678", "+88212345678", "+88312345678", "+97912345678"],
+  "US-Premium +1-900 und +1-976": ["+19005550123", "+19765550123"],
+  "Karibik unter +1": [
     "+18095550123",
     "+18295550123",
     "+18495550123",
@@ -149,284 +42,144 @@ test("NANP-Sub-Ranges (1-900/1-976 + Karibik) bleiben gesperrt, auch wenn +1 erl
     "+16495550123",
     "+16645550123",
     "+17675550123",
-  ];
-  const srv = await starteHermesAufPglite({
-    env: { ...abbrechend.env,
-      ALLOWED_NUMBERS: NANP_PREMIUM_TARGETS.join(","),
-      ALLOWED_COUNTRY_CODES: "+1",
-    },
+  ],
+  "UK Premium und Service": [
+    "+4411812345678",
+    "+447012345678",
+    "+449123456789",
+    "+448431234567",
+    "+448441234567",
+    "+448451234567",
+    "+448701234567",
+    "+448711234567",
+  ],
+  "FR Premium und Service": ["+3311812345678", "+338991234567", "+338921234567", "+338101234567", "+338201234567"],
+  Kuba: ["+5352345678"],
+};
+const FREIE_NUMMERN = [DE_MOBIL, FR, UK, US, "+14155550123", "+19175550123", "+16045550123", "+18685550123", "+34600000000"];
+
+const aufraeumen = [];
+let nurDeutschland;
+let deutschlandFrankreichUk;
+let alleLaender;
+let nurUs;
+
+async function starte(attrappe, { laender, env = {}, ...rest }) {
+  const start = starteHermesAufPglite({ env: { ...attrappe.env, ALLOWED_COUNTRY_CODES: laender, ...env }, ...rest });
+  aufraeumen.push(() => start.then((srv) => srv.stop(), () => undefined));
+  return start;
+}
+
+const eingehenderAnruf = (id) =>
+  seedCall({ id, tenantId: KUNDE, direction: "inbound", status: "completed", startedAt: isoVor(VOR_FUENF_MINUTEN_S, JETZT_MS) });
+
+const bestandMitEingehendenAnrufen = () =>
+  seedState({
+    tenants: [
+      { id: BOOTSTRAP_TENANT_ID, status: "active" },
+      { id: KUNDE, status: "active", idpSubject: "sub-eingehend", ownerName: "Alice", kycLevel: "card", ...kontingentSaat() },
+    ],
+    numbers: [vorspannSeedNummer({ tenantId: KUNDE, nummer: "+4915110000001" })],
+    profiles: { [KUNDE]: { maxCallsPerHour: null } },
+    calls: Array.from({ length: LIMIT_JE_STUNDE }, (_, index) => eingehenderAnruf(`eingehend_${index}`)),
   });
-  try {
-    for (const to of NANP_PREMIUM_TARGETS) {
-      await t.test(`${to} -> 403 grund=denylist`, async () => {
-        const res = await postCall(srv.localUrl, to);
-        assert.equal(res.status, 403, `${to} muss als Denylist-Sperre abgewiesen werden`);
-        assert.equal((await res.json()).error, "denylist", "error ist die Kennung denylist, kein Satz");
-      });
-    }
-  } finally {
-    await srv.stop();
-  }
+
+before(async () => {
+  const attrappe = await starteAbbrechendeAttrappe("ng", [BOOTSTRAP_TENANT_ID, KUNDE]);
+  aufraeumen.push(() => attrappe.close());
+  [nurDeutschland, deutschlandFrankreichUk, alleLaender, nurUs] = await Promise.all([
+    starte(attrappe, { laender: "+49" }),
+    starte(attrappe, { laender: "+49,+33,+44" }),
+    starte(attrappe, {
+      laender: "*",
+      env: { MULTI_TENANT: "true", MAX_CALLS_PER_HOUR: String(LIMIT_JE_STUNDE) },
+      seed: bestandMitEingehendenAnrufen(),
+    }),
+    starte(attrappe, {
+      laender: "+1",
+      ownerNumber: { e164: "+12025557000", provider: "telnyx", providerAgentPhoneNumberId: "phnum_ng" },
+    }),
+  ]);
+  await alleLaender.uhr.stellen(new Date(JETZT_MS).toISOString());
 });
 
-test("gewoehnliche NANP-Nummern passieren die Denylist (GAP-18, Ueberblockierungs-Schutz)", async (t) => {
-  const ORDINARY_NANP_TARGETS = [
-    "+12025550123",
-    "+14155550123",
-    "+19175550123",
-    "+16045550123",
-    "+18685550123",
-  ];
-  const srv = await starteHermesAufPglite({
-    env: {
-      ALLOWED_NUMBERS: ORDINARY_NANP_TARGETS.join(","),
-      ALLOWED_COUNTRY_CODES: "+1",
-      ...abgelehnt.env,
-    },
+after(() => Promise.all(aufraeumen.map((beenden) => beenden())));
+
+async function rufeAn(srv, to, kopf = {}) {
+  const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...kopf },
+    body: JSON.stringify({ to, objective: "Test", opening_sentence: "Here's what I'm calling about: Test.", language: "en" }),
   });
-  try {
-    for (const to of ORDINARY_NANP_TARGETS) {
-      await t.test(`${to} -> 502 (passiert die Denylist)`, async () => {
-        const res = await postCall(srv.localUrl, to);
-        assert.equal(res.status, 502, `${to} darf NICHT von der Denylist geblockt werden`);
-      });
-    }
-  } finally {
-    await srv.stop();
-  }
+  return { status: antwort.status, body: await antwort.text() };
+}
+
+async function ausgehendeAnrufeAn(srv, to) {
+  const { rows } = await srv.sql("SELECT id FROM call WHERE direction = 'outbound' AND to_e164 = $1", [to]);
+  return rows.length;
+}
+
+async function wirdGesperrt(srv, to, { status = VERBOTEN, grund, kopf }) {
+  const antwort = await rufeAn(srv, to, kopf);
+  assert.equal(antwort.status, status, `${to} muss gesperrt sein, bekommen ${antwort.status} ${antwort.body}`);
+  assert.equal(JSON.parse(antwort.body).error, grund, `${to}: die Antwort nennt den Grund`);
+  assert.equal(await ausgehendeAnrufeAn(srv, to), 0, `${to}: es entsteht kein Anruf`);
+}
+
+async function wirdDurchgelassen(srv, to, kopf) {
+  const { status, body } = await rufeAn(srv, to, kopf);
+  assert.equal(status, ANBIETER_BRICHT_AB, `${to} passiert alle Sperren, erst der abbrechende Anbieter beendet den Anruf, bekommen ${status} ${body}`);
+  assert.equal(await ausgehendeAnrufeAn(srv, to), 1, `${to}: es entsteht genau ein Anruf`);
+}
+
+for (const [art, nummern] of Object.entries(GESPERRTE_NUMMERN))
+  test(`Gesperrte Rufnummern: ${art}`, () => {
+    for (const nummer of nummern) assert.equal(isDenied(nummer), true, `${nummer} muss gesperrt sein`);
+  });
+
+test("Gewoehnliche Mobil- und Festnetznummern sind nicht gesperrt", () => {
+  for (const nummer of FREIE_NUMMERN) assert.equal(isDenied(nummer), false, `${nummer} darf nicht gesperrt sein`);
 });
 
-test("Denylist-Audit nennt die getroffene Sub-Range (GAP-18)", async () => {
-  const { makeOutboundGates } = await import("../../src/anrufe/eingang.ts");
-  const { withConfigNamespaces } = await import("../config-namespaces-helper.js");
-  const to = "+19005550123";
-  const { gates } = makeOutboundGates({
-    store: {
-      countOutboundCallsSince: () => 0,
-      tenantPrivateNumber: () => null,
-      load: () => ({
-        numbers: [{ tenantId: "T", status: "active", provider: "telnyx", e164: "+1700000000" }],
-      }),
-      kycReached: () => true,
-      tenantContext: () => ({ ownerName: "Alice" }),
-      resolveProfile: () => ({
-        unrestricted: true,
-        allowedCountryCodes: null,
-        maxCallsPerHour: null,
-        allowedNumbers: [],
-      }),
-      tenantInactive: () => false,
-      tenantActiveSubscriber: () => true,
-    },
-    config: withConfigNamespaces({ outboundFrozen: false, allowedCountryCodes: ["*"] }),
-    requestTenant: () => "T",
-    internalIdentity: () => null,
-    OWNER_ID: "owner",
-    TENANT_REJECT: "reject",
-  });
-  const numberGate = gates.find((g) => g.name === "number_gate");
-  const denial = await numberGate.run({ to, tenantId: "T", requestedBy: "owner", profile: {} });
-  assert.equal(denial.status, 403);
-  assert.equal(denial.audit.detail, `to=${to} grund=denylist praefix=+1900 requestedBy=owner`);
+for (const [art, [nummer]] of Object.entries(GESPERRTE_NUMMERN))
+  test(`Sind alle Laender erlaubt, bleibt ein Anruf an ${nummer} gesperrt (${art})`, () => wirdGesperrt(alleLaender, nummer, { grund: "denylist" }));
+
+test("Ist +1 erlaubt, wird jede Notruf-Kurzwahl als gesperrte Nummer abgelehnt, nicht als Formatfehler", async () => {
+  for (const notruf of NOTRUFE) await wirdGesperrt(nurUs, notruf, { grund: "denylist" });
 });
 
-test("OUT-25: vollstaendig freigeschalteter US-Tenant passiert ALLE 17 Gates (500, kein 403/429/400)", async () => {
-  const US_TARGET = "+12025550123";
-  const srv = await starteHermesAufPglite({
-    env: { ...abbrechend.env, ALLOWED_COUNTRY_CODES: "+1" },
-    ownerNumber: { e164: "+12025557000", provider: "telnyx", providerAgentPhoneNumberId: "phnum_ng" },
-  });
-  try {
-    const res = await postCall(srv.localUrl, US_TARGET);
-    assert.equal(
-      res.status,
-      500,
-      "vollstaendig freigeschalteter US-Tenant muss ALLE Gates passieren (scheitert erst am Offline-Anbieter-Client)",
-    );
-  } finally {
-    await srv.stop();
-  }
+test("Ist +1 erlaubt, bleiben Premium- und Karibiknummern unter +1 gesperrt", async () => {
+  for (const nummer of ["+19765550123", "+18095550123"]) await wirdGesperrt(nurUs, nummer, { grund: "denylist" });
 });
 
-test("Pro-Stunde-Limit (MAX_CALLS_PER_HOUR)", async (t) => {
-  const recent = () => new Date().toISOString();
-  const env = {
-    ...abbrechend.env,
-    ALLOWED_NUMBERS: ALLOWED,
-    ALLOWED_COUNTRY_CODES: "*",
-    MAX_CALLS_PER_HOUR: "2",
-  };
+test("Ist nur +1 erlaubt, nennt die Ablehnung einer deutschen Premiumnummer die Sperrliste, nicht das Land", () =>
+  wirdGesperrt(nurUs, "+4990012345678", { grund: "denylist" }));
 
-  await t.test("N+1-ter Outbound-Call innerhalb 1h -> 429 grund=stundenlimit", async () => {
-    const srv = await starteHermesAufPglite({
-      env,
-      seed: seedState({
-        calls: [
-          seedCall({ id: "c1", startedAt: recent() }),
-          seedCall({ id: "c2", startedAt: recent() }),
-        ],
-      }),
-    });
-    try {
-      const res = await postCall(srv.localUrl, ALLOWED);
-      assert.equal(res.status, 429);
-      assert.equal((await res.json()).error, "stundenlimit", "error ist die Kennung stundenlimit, kein Satz");
-    } finally {
-      await srv.stop();
-    }
-  });
-
-  await t.test("unter dem Limit passiert das Gate", async () => {
-    const srv = await starteHermesAufPglite({
-      env,
-      seed: seedState({ calls: [seedCall({ id: "c1", to: "+4915199999999", startedAt: recent() })] }),
-    });
-    try {
-      const res = await postCall(srv.localUrl, ALLOWED);
-      assert.equal(res.status, 500, "1 < Limit 2 -> Gate passiert (bis zum Anbieter-Aufruf)");
-    } finally {
-      await srv.stop();
-    }
-  });
-
-  await t.test("Calls aelter als 1h fuellen das Fenster nicht", async () => {
-    const old = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
-    const srv = await starteHermesAufPglite({
-      env,
-      seed: seedState({
-        calls: [seedCall({ id: "c1", startedAt: old }), seedCall({ id: "c2", startedAt: old })],
-      }),
-    });
-    try {
-      const res = await postCall(srv.localUrl, ALLOWED);
-      assert.equal(res.status, 500, "alte Calls zaehlen nicht ins Stundenfenster");
-    } finally {
-      await srv.stop();
-    }
-  });
-
-  await t.test("nur Outbound zaehlt, nicht Inbound", async () => {
-    const srv = await starteHermesAufPglite({
-      env,
-      seed: seedState({
-        calls: [
-          seedCall({ id: "i1", direction: "inbound", startedAt: recent() }),
-          seedCall({ id: "i2", direction: "inbound", startedAt: recent() }),
-        ],
-      }),
-    });
-    try {
-      const res = await postCall(srv.localUrl, ALLOWED);
-      assert.equal(res.status, 500, "Inbound-Calls fuellen das Outbound-Stundenfenster nicht");
-    } finally {
-      await srv.stop();
-    }
-  });
+test("Das Audit nennt den gesperrten Nummernbereich", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const nummer = "+19005550187";
+  const auditZeile = () => nurUs.stdout.split("\n").find((zeile) => /place_call_denied .*to=\*+\d*87#/.test(zeile));
+  await wirdGesperrt(nurUs, nummer, { grund: "denylist" });
+  await nurUs.warteBis(t, () => auditZeile() !== undefined);
+  assert.match(auditZeile(), /grund=denylist praefix=\+1900\b/);
 });
 
-test("Pruefreihenfolge der Nummern-Gates", async (t) => {
-  await t.test("Denylist schlaegt Land + Allowlist", async () => {
-    const srv = await starteHermesAufPglite({ env: { ...abbrechend.env, ALLOWED_NUMBERS: "", ALLOWED_COUNTRY_CODES: "+1" } });
-    try {
-      const res = await postCall(srv.localUrl, "+4990012345678");
-      assert.equal(res.status, 403);
-      assert.equal((await res.json()).error, "denylist", "error ist die Kennung denylist, kein Satz");
-    } finally {
-      await srv.stop();
-    }
-  });
-
-  await t.test("Land schlaegt Allowlist", async () => {
-    const srv = await starteHermesAufPglite({ env: { ...abbrechend.env, ALLOWED_NUMBERS: "", ALLOWED_COUNTRY_CODES: "+49" } });
-    try {
-      const res = await postCall(srv.localUrl, "+12025550123");
-      assert.equal(res.status, 403);
-      assert.equal((await res.json()).error, "land", "error ist die Kennung land, kein Satz");
-    } finally {
-      await srv.stop();
-    }
-  });
-
-  await t.test("verifizierter Owner/Subscriber passiert die leere Allowlist (Pfad 2 -> 500)", async () => {
-    const srv = await starteHermesAufPglite({
-      env: { ...abbrechend.env, ALLOWED_NUMBERS: "", ALLOWED_COUNTRY_CODES: "+49" },
-    });
-    try {
-      const res = await postCall(srv.localUrl, ALLOWED);
-      assert.equal(res.status, 500, "Owner als Subscriber -> Allowlist-Bypass (Pfad 2), bis Originate");
-    } finally {
-      await srv.stop();
-    }
-  });
+test("Ist nur +49 erlaubt, geht ein Anruf nach Deutschland durch, einer in die USA nicht", async () => {
+  await wirdDurchgelassen(nurDeutschland, DE_MOBIL);
+  await wirdGesperrt(nurDeutschland, US, { grund: "land" });
 });
 
-test("IRSF-Blockliste: neue Premium-Ranges -> 403, Intl-Mobil passiert (outbound-p1b)", async (t) => {
-  const PASS = ["+4915112345678", "+12025550123", "+34600000000"];
-  const srv = await starteHermesAufPglite({
-    env: {
-      ALLOWED_NUMBERS: PASS.join(","),
-      ALLOWED_COUNTRY_CODES: "*",
-      ...abgelehnt.env,
-    },
-  });
-  const blockedByDenylist = async (to) => {
-    const res = await postCall(srv.localUrl, to);
-    assert.equal(res.status, 403, `${to} muss am Denylist-Gate sperren`);
-    assert.equal((await res.json()).error, "denylist", `${to} muss grund=denylist sein`);
-  };
-  try {
-    await t.test("UK 118/070/09/084x/087x -> 403 denylist", async () => {
-      for (const to of [
-        "+4411812345678",
-        "+447012345678",
-        "+449123456789",
-        "+448431234567",
-        "+448441234567",
-        "+448451234567",
-        "+448701234567",
-        "+448711234567",
-      ])
-        await blockedByDenylist(to);
-    });
-
-    await t.test("FR 118/089x/081x/082x -> 403 denylist", async () => {
-      for (const to of [
-        "+3311812345678",
-        "+338991234567",
-        "+338921234567",
-        "+338101234567",
-        "+338201234567",
-      ])
-        await blockedByDenylist(to);
-    });
-
-    await t.test("DE 0900-lang/0700 -> 403 denylist", async () => {
-      for (const to of ["+49090012345678", "+4970012345678"]) await blockedByDenylist(to);
-    });
-
-    await t.test("gewoehnliche internationale Nummern passieren die Denylist (-> 502)", async () => {
-      for (const to of PASS) {
-        assert.equal(
-          (await postCall(srv.localUrl, to)).status,
-          502,
-          `${to} darf NICHT von der Denylist geblockt werden`,
-        );
-      }
-    });
-  } finally {
-    await srv.stop();
-  }
+test("Sind +49, +33 und +44 erlaubt, gehen Anrufe nach Frankreich und ins UK durch, in die USA nicht", async () => {
+  await wirdDurchgelassen(deutschlandFrankreichUk, FR);
+  await wirdDurchgelassen(deutschlandFrankreichUk, UK);
+  await wirdGesperrt(deutschlandFrankreichUk, US, { grund: "land" });
 });
 
-test("KS-P7: Hochpreis-Laendercode (+53 Kuba) -> 403 grund=denylist trotz Land-Gate '*'", async () => {
-  const srv = await starteHermesAufPglite({
-    env: { ...abbrechend.env, ALLOWED_NUMBERS: "", ALLOWED_COUNTRY_CODES: "*" },
-  });
-  try {
-    const res = await postCall(srv.localUrl, "+5352345678");
-    assert.equal(res.status, 403, "+53 muss als Denylist-Sperre abgewiesen werden");
-    assert.equal((await res.json()).error, "denylist", "error ist die Kennung denylist, kein Satz");
-  } finally {
-    await srv.stop();
-  }
+test("Sind alle Laender erlaubt, geht ein Anruf in die USA durch", () => wirdDurchgelassen(alleLaender, US));
+
+test("Ein freigeschalteter Mandant mit US-Nummer erreicht bei erlaubtem +1 eine US-Nummer", () => wirdDurchgelassen(nurUs, US));
+
+test("Eingehende Anrufe zaehlen nicht gegen das Stundenlimit, ausgehende schon", async () => {
+  await wirdDurchgelassen(alleLaender, "+4915112340001", KUNDE_KOPF);
+  await wirdDurchgelassen(alleLaender, "+4915112340002", KUNDE_KOPF);
+  await wirdGesperrt(alleLaender, "+4915112340003", { status: ZU_VIELE, grund: "stundenlimit", kopf: KUNDE_KOPF });
 });

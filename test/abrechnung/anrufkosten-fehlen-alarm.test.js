@@ -6,6 +6,7 @@ import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { OTLP_MESSWERTE_TOKEN } from "../gemeinsam/erfundene-geheimnisse.js";
 import { startEmpfaenger } from "../gemeinsam/otlp-empfaenger.js";
+import { uebersetzungNachSchema } from "../helpers/uebersetzung-nach-schema.js";
 import { seedCall, seedState } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 
@@ -71,7 +72,7 @@ function angefragteTexte(anfrage) {
 const modell = await starteAnbieterServer(({ body, res }) => {
   const anfrage = JSON.parse(body);
   const texte = angefragteTexte(anfrage);
-  const inhalt = [toolUse(anfrage.tool_choice.name, { texte: Object.fromEntries(texte.map((t) => [t, uebersetzt(t)])) })];
+  const inhalt = [toolUse(anfrage.tool_choice.name, { texte: uebersetzungNachSchema(anfrage, texte, uebersetzt) })];
   const nachricht = { ...makeJsonMessage("msg_af")(inhalt), model: anfrage.model, usage: { input_tokens: 1000, output_tokens: 500 } };
   if (texte.includes(OHNE_NUTZUNG)) delete nachricht.usage;
   res.writeHead(HTTP_OK, { "content-type": "application/json" });
@@ -116,7 +117,7 @@ const beendeterAnruf = ({ id, to = MOBILNUMMER, gespraechId = null, summary = nu
     answeredAt: ALTES_DATUM,
     endedAt: ALTES_DATUM,
     billedAt: ALTES_DATUM,
-    objectiveAchieved: true,
+    result: { reached: "person", counterpartyAnswer: null, nextSteps: [] },
     elevenlabsConversationId: gespraechId,
     summary,
   });
@@ -137,7 +138,7 @@ async function mitDienst(t, anrufe, ablauf) {
       env: {
         ANTHROPIC_BASE_URL: modell.url,
         ANTHROPIC_API_KEY: "test-anrufkosten-fehlen-key",
-        CLAUDE_MODEL: MODELL,
+        LLM_MODEL: MODELL,
         ELEVENLABS_API_BASE: elevenlabs.url,
         RETENTION_DAYS: String(AUFBEWAHRUNG_TAGE),
         METRIKEN_OTLP_URL: empfaenger.url,
@@ -190,7 +191,7 @@ async function einLauf(dienst) {
   await dienst.srv.warteBis(dienst.t, () => zeileSteht(dienst.srv, LAUFENDE));
 }
 
-test("anrufkosten-fehlen: ElevenLabs zählt je Anruf und Lauf bei gestörtem Abruf und bei noch nicht fertigem Gespräch, Telnyx ohne Minutenpreis ebenso, nach Erfolg steigt nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("anrufkosten-fehlen: ElevenLabs zählt je Anruf und Lauf bei gestörtem Abruf und bei noch nicht fertigem Gespräch, Telnyx ohne Minutenpreis je Anruf nur einmal, nach Erfolg steigt nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
   const anrufe = [
     beendeterAnruf({ id: "call_af_gestoert", gespraechId: "conv_af_gestoert" }),
     beendeterAnruf({ id: "call_af_in_arbeit", gespraechId: GESPRAECH_IN_ARBEIT }),
@@ -207,13 +208,13 @@ test("anrufkosten-fehlen: ElevenLabs zählt je Anruf und Lauf bei gestörtem Abr
     assert.equal(await zeileSteht(srv, "call_af_in_arbeit"), false, "solange ElevenLabs das Gespräch noch verarbeitet, steht keine Kostenzeile");
     await erwarteFehlend(dienst, { ...NICHTS_FEHLT, elevenlabs: 2, telnyx: 1 }, "erster Lauf: ElevenLabs fehlt bei zwei Anrufen, Telnyx bei einem");
     await einLauf(dienst);
-    await erwarteFehlend(dienst, { ...NICHTS_FEHLT, elevenlabs: 4, telnyx: 2 }, "zweiter Lauf: dieselben Anrufe zählen noch einmal");
+    await erwarteFehlend(dienst, { ...NICHTS_FEHLT, elevenlabs: 4, telnyx: 1 }, "zweiter Lauf: ElevenLabs zählt dieselben Anrufe noch einmal, der Anruf ohne Minutenpreis zählt nicht wieder");
 
     Object.assign(gespraeche, { status: HTTP_OK, inArbeit: false });
     await srv.sql("UPDATE call SET to_e164 = $2 WHERE id = $1", ["call_af_ohne_preis", MOBILNUMMER]);
     await einLauf(dienst);
     for (const { id } of anrufe) assert.ok(await zeileSteht(srv, id), `Voraussetzung: ${id} hat jetzt eine Kostenzeile`);
-    await erwarteFehlend(dienst, { ...NICHTS_FEHLT, elevenlabs: 4, telnyx: 2 }, "gelingt alles, steigt nichts");
+    await erwarteFehlend(dienst, { ...NICHTS_FEHLT, elevenlabs: 4, telnyx: 1 }, "gelingt alles, steigt nichts");
   });
 });
 

@@ -1,11 +1,9 @@
-import { MS_PER_SECOND } from "../utils/timer.ts";
-import { jetztMs } from "../utils/zeitquelle.ts";
+import { MS_PER_SECOND, jetztMs } from "../utils/eingang.ts";
 
 interface AnrufZeiten {
   answeredAt?: string | null | undefined;
   startedAt?: string | null | undefined;
   maxDurationS?: number | null | undefined;
-  elNachlaufStartedAt?: string | null | undefined;
 }
 
 export function callStartAnchorMs(call: AnrufZeiten): number {
@@ -45,10 +43,4 @@ export function cappedEndedAtMs(
 
 export function endeZwischenBeginnUndJetzt(seit: string, endeUm: string): string {
   return new Date(Math.max(Date.parse(seit), Math.min(Date.parse(endeUm), jetztMs()))).toISOString();
-}
-
-export function carrierEndMsOf(call: AnrufZeiten, nowMs: number): number {
-  const nachlaufStartIso = call.elNachlaufStartedAt;
-  if (!nachlaufStartIso) return nowMs;
-  return Math.min(nowMs, Date.parse(nachlaufStartIso));
 }

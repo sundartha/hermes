@@ -6,14 +6,16 @@ import {
   TAUSCH_ERGEBNIS,
   REQUEST_NUMBER_REASON,
   NUMBER_HOLD_REASON,
-} from "../../begriffe/nummern-vergabe.ts";
-import { DEFAULT_COUNTRY } from "../../begriffe/sprache-zeit.ts";
-import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../begriffe/nummern.ts";
-import { ANRUF_AKTIV } from "../../begriffe/anruf-zustand.ts";
-import { KUNDENZUSTAND } from "../../begriffe/abrechnung.ts";
-import { BOOTSTRAP_TENANT_ID } from "../../begriffe/mandant.ts";
-import { hatKaufbareVorwahl, normNum } from "../../begriffe/rufnummern.ts";
-import { ok, fehler, type Ergebnis } from "../../utils/ergebnis.ts";
+  DEFAULT_COUNTRY,
+  NUMBER_STATUS,
+  PROVISIONING_JOB_STATUS,
+  ANRUF_AKTIV,
+  KUNDENZUSTAND,
+  BOOTSTRAP_TENANT_ID,
+  hatKaufbareVorwahl,
+  normNum,
+} from "../../begriffe/eingang.ts";
+import { ok, fehler, type Ergebnis } from "../../utils/eingang.ts";
 import { newId, tenantsOf } from "./grundlagen.js";
 import { swapKey, ersatzZuAlterNummer } from "./tauschschluessel.ts";
 export { swapKey, ersatzZuAlterNummer } from "./tauschschluessel.ts";
@@ -175,8 +177,6 @@ export interface ErsatzLage {
   spur: { attempts: number } | null;
   ersatz: { status: string; e164: string | null } | null;
   anspruchGilt: boolean;
-  lebendOhneErsatz: number;
-  maxNumbers: number;
 }
 
 export type ErsatzSchritt = "neu" | "fertig" | "fortsetzen";
@@ -185,19 +185,17 @@ function ersatzKaufBestaetigt(ersatz: { status: string; e164: string | null }): 
   return ersatz.status === NUMBER_STATUS.PROVISIONING && Boolean(ersatz.e164);
 }
 
-function ersatzFortsetzen({ spur, ersatz, anspruchGilt, lebendOhneErsatz, maxNumbers }: ErsatzLage & { spur: { attempts: number } }): Ergebnis<ErsatzSchritt> {
+function ersatzFortsetzen({ spur, ersatz, anspruchGilt }: ErsatzLage & { spur: { attempts: number } }): Ergebnis<ErsatzSchritt> {
   if (ersatz?.status === NUMBER_STATUS.ACTIVE) return ok("fertig");
   if (!ersatz || ersatz.status === NUMBER_STATUS.RELEASED || spur.attempts >= SWAP_ATTEMPTS_MAX || ersatzKaufBestaetigt(ersatz))
     return fehler(TAUSCH_ERGEBNIS.MANUELL);
   if (anspruchGilt) return fehler(TAUSCH_ERGEBNIS.KAUF_FEHLGESCHLAGEN);
-  if (lebendOhneErsatz >= maxNumbers) return fehler(TAUSCH_ERGEBNIS.PLATTFORMDECKE);
   return ok("fortsetzen");
 }
 
 export function ersatzEntscheidung(lage: ErsatzLage): Ergebnis<ErsatzSchritt> {
   if (lage.spur) return ersatzFortsetzen({ ...lage, spur: lage.spur });
   if (lage.altStatus !== NUMBER_STATUS.ACTIVE) return fehler(TAUSCH_ERGEBNIS.KAUF_FEHLGESCHLAGEN);
-  if (lage.lebendOhneErsatz >= lage.maxNumbers) return fehler(TAUSCH_ERGEBNIS.PLATTFORMDECKE);
   return ok("neu");
 }
 
@@ -208,10 +206,6 @@ function isOpenBinding(binding: PlattformBindung): boolean {
 export function platformNumberBindings(bild: MitBindungen, e164: Kennung): PlattformBindung[] {
   if (!e164) return [];
   return bild.platformNumberUse.filter((binding) => binding.e164 === e164 && isOpenBinding(binding));
-}
-
-export function openPlatformBindingByPurpose(bild: MitBindungen, purpose: string): PlattformBindung | undefined {
-  return bild.platformNumberUse.find((binding) => binding.purpose === purpose && isOpenBinding(binding));
 }
 
 function bindingBelongsTo(binding: PlattformBindung, tenantId: string): boolean {

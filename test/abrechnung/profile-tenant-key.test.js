@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { seedState, startIdp, mcpPost, toolCall } from "../helpers.js";
 import { starteHermesAufPglite, makePgTestStore } from "../pg-helpers.js";
-import { maskNumber } from "../../src/util.ts";
+import { maskNumber } from "../../src/utils/eingang.ts";
 import { KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { planProfileFor } from "../../src/begriffe/plans.ts";
 

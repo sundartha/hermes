@@ -4,12 +4,12 @@ import { after, before, test } from "node:test";
 import { CAP_FAILURE_REASON } from "../../src/anrufe/eingang.ts";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { seedCall } from "../helpers.js";
-import { endeSchreibenScheitert } from "./datenbank-stoerung.js";
+import { speichernDesEndes, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { FERTIG, GESCHEITERT, LAEUFT_NOCH, ZUSAMMENFASSUNG, folgenVon, werkzeug } from "./gespraech-nach-auflegen.js";
 import { MINUTE_MS, ZEILE_ANLEGEN_SQL } from "./transkript-lauf-hilfen.js";
 import {
   ABSTAND_MS, DRITTER_VERSUCH_NACH_MS, SEKUNDE_MS, ZWEITER_VERSUCH_NACH_MS,
-  bewertungGescheitert, eingehend, eingehendAufgelegt, endeVon, endstatus, ergebnisVon, erwarteErgebnisAusGanzemGespraech, erwarteKeineAuswertungMoeglich, erwarteNochOffen, gefragtOhneErgebnis, posteingang, starteWelt, verbunden, warte,
+  bewertungBegonnen, bewertungGescheitert, eingehend, eingehendAufgelegt, endeVon, endstatus, ergebnisVon, erwarteErgebnisAusGanzemGespraech, erwarteKeineAuswertungMoeglich, erwarteNochOffen, gefragtOhneErgebnis, posteingang, starteWelt, verbunden, warte,
 } from "./welt-nach-auflegen.js";
 
 const START = { timeout: 120_000 };
@@ -27,6 +27,8 @@ const KUNDE_FREISCHALTEN_SQL = "UPDATE tenant SET abo_zustand = 'aktiv' WHERE id
 const ZUSAMMENFASSUNGEN_AN_SQL = `INSERT INTO settings (tenant_id, agent_name, greeting, allow_calendar, allow_booking, allow_summaries, allow_personal_data, allow_bank_data)
   VALUES ($1, 'Hermes', 'Guten Tag', false, false, true, false, false)
   ON CONFLICT (tenant_id) DO UPDATE SET allow_summaries = true`;
+const WIE_NACH_24_STUNDEN_GELOESCHT_SQL = `WITH zeilen AS (DELETE FROM transcript_segment WHERE call_id = $1)
+  UPDATE call SET transcript_closed_at = $2 WHERE id = $1`;
 
 const beendetUm = (ms) => ({ status: "completed", grund: null, ende: new Date(ms).toISOString(), minuten: MINUTEN_BIS_ZUM_AUFLEGEN, buchungen: 1 });
 
@@ -120,7 +122,7 @@ test("hat der Anrufer nur „Hallo?“ gesagt und liefert ElevenLabs kein auswer
 
 test("kann Hermes das Ende eines eingehenden Anrufs nicht speichern, bekommt Telnyx 503; die nächste Zustellung beendet und bucht den Anruf, und das Ergebnis kommt", GRENZE, async (t) => {
   const id = await eingehend(welt, "call_eingehend_ende_nicht_speicherbar");
-  const stoerung = await endeSchreibenScheitert(welt.srv.sql, id);
+  const stoerung = await stoereDatenbank(t, welt.srv.sql, speichernDesEndes(id));
   assert.equal(await endstatus(welt, id), HTTP_NICHT_ERREICHBAR, "nur bei einem Fehler stellt Telnyx die Meldung noch einmal zu");
   await stoerung.beheben();
   assert.equal(await endstatus(welt, id), HTTP_OK);
@@ -183,6 +185,31 @@ test("scheitert die Bewertung eines eingehenden Gesprächs, steht der Anruf trot
   assert.deepEqual(await posteingang(welt, id), [OHNE_ZUSAMMENFASSUNG]);
 });
 
+test("löscht Hermes das Transkript eines eingehenden Gesprächs, während die Bewertung noch läuft, steht der Anrufer mit seinem Anliegen trotzdem genau einmal im Posteingang, ohne Zusammenfassung, und der Kunde wartet nicht länger auf ein Ergebnis", GRENZE, async (t) => {
+  const id = "call_eingehend_geloescht_waehrend_bewertung";
+  welt.anbieter.gespraechIst(id, FERTIG);
+  welt.modell.halteFest(id);
+  await eingehendAufgelegt(welt, id);
+  await bewertungBegonnen(t, welt, { callId: id, aufrufe: 1 });
+  await welt.srv.sql(WIE_NACH_24_STUNDEN_GELOESCHT_SQL, [id, new Date(welt.jetztMs).toISOString()]);
+  welt.modell.gibFrei();
+  await erwarteKeineAuswertungMoeglich(t, welt, { callId: id, modellaufrufe: 1 });
+  assert.deepEqual(await posteingang(welt, id), [OHNE_ZUSAMMENFASSUNG], "sonst erfährt der Kunde nie, dass jemand mit einem Anliegen angerufen hat");
+  assert.deepEqual((await folgenVon(welt.srv.sql, id)).aufgaben, [], "aus der verworfenen Bewertung bleibt nichts liegen");
+});
+
+test("kann Hermes den Eintrag im Posteingang nicht speichern, geht nichts verloren: Beim nächsten Versuch bekommt der Kunde Ergebnis, Eintrag und Meldung je einmal", GRENZE, async (t) => {
+  const id = "call_eingehend_posteingang_gestoert";
+  const stoerung = await stoereDatenbank(t, welt.srv.sql, { tabelle: "call", bei: "UPDATE", wenn: `NEW.id = '${id}' AND OLD.inbox_entry_at IS NULL AND NEW.inbox_entry_at IS NOT NULL` });
+  welt.anbieter.gespraechIst(id, FERTIG);
+  await eingehendAufgelegt(welt, id);
+  await warte(t, welt, { worauf: `Hermes will ${id} in den Posteingang legen`, bis: async () => (await stoerung.treffer()) > 0 });
+  assert.equal((await ergebnisVon(welt, id)).result_pending, true, "Ergebnis und Eintrag gehören zusammen: Fehlt der Eintrag, ist auch das Ergebnis noch nicht fertig, sonst holt niemand Eintrag und Meldung nach");
+  await stoerung.beheben();
+  await welt.vergehen(ZWEITER_VERSUCH_NACH_MS);
+  await erwarteErgebnisUndPosteingang(t, welt, { callId: id, modellaufrufe: 2 });
+});
+
 for (const { richtung, lege, id } of [
   { richtung: "eingehender", id: "call_eingehend_ohne_gespraech", lege: (callId) => eingehend(welt, callId, { mitGespraech: false }) },
   { richtung: "ausgehender", id: "call_ausgehend_ohne_gespraech", lege: async (callId) => {
@@ -197,6 +224,17 @@ for (const { richtung, lege, id } of [
     assert.equal((await endeVon(welt, id)).status, "completed", "Vorbedingung: der Anruf ist regulär beendet");
     assert.equal((await ergebnisVon(welt, id)).result_pending, false);
   });
+
+test("hat der Kunde Zusammenfassungen abgeschaltet, steht auch ein Anrufer mit Anliegen nicht im Posteingang, und bewertet wird nichts", START, async (t) => {
+  const eigene = await starteWelt({ allowSummaries: false });
+  t.after(() => eigene.stop());
+  const id = "call_eingehend_ohne_zusammenfassungen";
+  eigene.anbieter.gespraechIst(id, FERTIG);
+  await eingehendAufgelegt(eigene, id);
+  await warte(t, eigene, { worauf: `das Ergebnis von ${id} steht fest`, bis: async () => (await ergebnisVon(eigene, id)).result_pending === false });
+  assert.deepEqual(await posteingang(eigene, id), []);
+  assert.equal(eigene.modell.aufrufe(id).length, 0);
+});
 
 test("startet Hermes nach dem Auflegen eines eingehenden Anrufs neu, entsteht das Ergebnis trotzdem genau einmal", START, async (t) => {
   const eigene = await starteWelt();

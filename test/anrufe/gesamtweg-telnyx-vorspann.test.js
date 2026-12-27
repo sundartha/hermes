@@ -21,7 +21,7 @@ import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { CONV_ID } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
-import { calleeVon, elVon, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
+import { calleeVon, elVon, meldePfad, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { starteGelingendesZusammenfassungsModell } from "../helpers/zusammenfassungs-modell.js";
 import { geschriebeneZeilen, protokolliereTranskript, transkriptGeschlossen } from "./transkript-protokoll.js";
@@ -118,7 +118,7 @@ function telnyxEreignis({ srv, signer, callId }, typ, { bein = calleeVon(callId)
   const payload = { call_control_id: bein, ...(status ? { status } : {}) };
   const roh = JSON.stringify({ data: { id: `evt-6182-${(ereignisZaehler += 1)}`, event_type: typ, payload } });
   const zeit = String(nowSeconds());
-  return abrufMitFrist(`${srv.localUrl}/voice/vorspann?callId=${callId}`, {
+  return abrufMitFrist(`${srv.localUrl}${meldePfad(callId, bein)}`, {
     method: "POST",
     headers: { "content-type": "application/json", "telnyx-timestamp": zeit, "telnyx-signature-ed25519": signer.sign(zeit, roh) },
     body: roh,

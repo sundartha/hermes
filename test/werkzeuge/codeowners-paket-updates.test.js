@@ -4,22 +4,27 @@ import { test } from "node:test";
 
 const CODEOWNERS = readFileSync(new URL("../../.github/CODEOWNERS", import.meta.url), "utf8");
 const ANTONIO = "@Antonio20045";
-const PAKETDATEIEN = ["package.json", "package-lock.json", "apps/web/package.json", "apps/web/package-lock.json"];
-const AKTIONS_DATEI = ".github/workflows/ci.yml";
-const BISHERIGE_ZEILEN = [
-  "/tools/ @Antonio20045 @jonas986",
-  "/.github/ @Antonio20045 @jonas986",
-  "/.claude/ @Antonio20045 @jonas986",
-  "/CLAUDE.md @Antonio20045 @jonas986",
-  "eslint.config.* @Antonio20045 @jonas986",
-  "eslint-suppressions*.json @Antonio20045 @jonas986",
-  "tsconfig*.json @Antonio20045 @jonas986",
-  "/.dependency-cruiser.cjs @Antonio20045 @jonas986",
-  "/gitleaks.toml @Antonio20045 @jonas986",
-  "/test/testbaenke-run.mjs @Antonio20045 @jonas986",
-  "/test/gemeinsam/erfundene-geheimnisse.js @Antonio20045 @jonas986",
-  "/src/db/migrations/rueckbau/ @Antonio20045 @jonas986",
-  "/scripts/ci/ @Antonio20045 @jonas986",
+const JONAS = "@jonas986";
+const GESCHUETZT = [
+  ["tools/pruefen.mjs", [ANTONIO, JONAS]],
+  [".github/workflows/ci.yml", [ANTONIO, JONAS]],
+  [".github/CODEOWNERS", [ANTONIO, JONAS]],
+  [".claude/settings.json", [ANTONIO, JONAS]],
+  ["CLAUDE.md", [ANTONIO, JONAS]],
+  ["eslint.config.js", [ANTONIO, JONAS]],
+  ["eslint-suppressions.json", [ANTONIO, JONAS]],
+  ["tsconfig.json", [ANTONIO, JONAS]],
+  ["src/ui/widgets/tsconfig.json", [ANTONIO, JONAS]],
+  [".dependency-cruiser.cjs", [ANTONIO, JONAS]],
+  ["gitleaks.toml", [ANTONIO, JONAS]],
+  ["test/testbaenke-run.mjs", [ANTONIO, JONAS]],
+  ["test/gemeinsam/erfundene-geheimnisse.js", [ANTONIO, JONAS]],
+  ["src/db/migrations/rueckbau/beispiel.sql", [ANTONIO, JONAS]],
+  ["scripts/ci/ueberholt.mjs", [ANTONIO, JONAS]],
+  ["package.json", [ANTONIO]],
+  ["package-lock.json", [ANTONIO]],
+  ["apps/web/package.json", [ANTONIO]],
+  ["apps/web/package-lock.json", [ANTONIO]],
 ];
 
 function eintraege() {
@@ -54,24 +59,8 @@ function letzterPassenderEintrag(pfad) {
     .at(-1);
 }
 
-for (const pfad of PAKETDATEIEN) {
-  test(`CODEOWNERS: die zuletzt passende Zeile für /${pfad} nennt ${ANTONIO}`, () => {
-    const eintrag = letzterPassenderEintrag(pfad);
-    assert.ok(eintrag, `In .github/CODEOWNERS passt eine Zeile auf /${pfad}, damit GitHub ${ANTONIO} bei Paket-Updates anfragt`);
-    assert.ok(
-      eintrag.owner.includes(ANTONIO),
-      `Die zuletzt passende Zeile „${eintrag.muster}“ für /${pfad} nennt ${ANTONIO} als Owner`,
-    );
+for (const [pfad, personen] of GESCHUETZT) {
+  test(`CODEOWNERS: eine Änderung an ${pfad} fragt ${personen.join(" und ")} an`, () => {
+    assert.deepEqual(letzterPassenderEintrag(pfad)?.owner.toSorted(), personen);
   });
 }
-
-test(`CODEOWNERS: Aktions-Updates unter /.github/ fragen weiter ${ANTONIO} an`, () => {
-  const eintrag = letzterPassenderEintrag(AKTIONS_DATEI);
-  assert.equal(eintrag?.muster, "/.github/", "Die zuletzt passende Zeile für Workflows ist /.github/");
-  assert.ok(eintrag.owner.includes(ANTONIO), `/.github/ nennt ${ANTONIO}`);
-});
-
-test("CODEOWNERS: die bisherigen 13 Zeilen stehen unverändert am Anfang", () => {
-  const zeilen = CODEOWNERS.split("\n").slice(0, BISHERIGE_ZEILEN.length);
-  assert.deepEqual(zeilen, BISHERIGE_ZEILEN, "Bestehende Zeilen in .github/CODEOWNERS bleiben unverändert");
-});

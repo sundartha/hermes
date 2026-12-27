@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:net";
 import fs from "node:fs";
 import { config as globalConfig } from "../../src/config.ts";
-import { say, gather, hangup, VOICE_PROFILE } from "../../src/begriffe/directives.ts";
+import { say, hangup, VOICE_PROFILE } from "../../src/begriffe/directives.ts";
 import { PROVIDER_WEBHOOK_HARDCUT_MS } from "../../src/begriffe/turn-budget.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { playTtsVoiceIdsFor, PROBE_PLATTFORM_STIMME } from "../helpers/play-tts-stimm-probe.mjs";
@@ -18,7 +18,6 @@ const UNSUPPORTED_PROVIDER = "altanbieter";
 
 const PUBLIC_URL = "https://agent.test";
 const FIXED_TOKEN = "fixed-token-abc";
-const EXPECTED_PUT_CALLS_FOR_GATHER_AND_SAY = 2;
 
 function fakeTtsStore() {
   const putCalls = [];
@@ -103,7 +102,7 @@ test("Anbieter ohne Play-TTS-Faehigkeit (Flag AN) -> Direktiven unveraendert, ke
   assert.equal(ttsStore.putCalls.length, 0);
 });
 
-test("Telnyx + Flag AN + Synth-OK -> GATHER bekommt promptAudioUrl, SAY bekommt audioUrl, EIN put je sprechender Direktive", async () => {
+test("Telnyx + Flag AN + Synth-OK -> SAY bekommt audioUrl, EIN put je sprechender Direktive", async () => {
   const ttsStore = fakeTtsStore();
   const { synthesizeDirectiveAudio } = makeDirectiveSynth({
     config: fakeConfig({ enabled: true }),
@@ -111,13 +110,13 @@ test("Telnyx + Flag AN + Synth-OK -> GATHER bekommt promptAudioUrl, SAY bekommt 
     store: fakeCounterStore(),
   });
   const call = { provider: "telnyx" };
-  const directives = [say("Guten Tag"), gather({ promptText: "Wie kann ich helfen?", action: "/voice/turn" })];
+  const directives = [say("Guten Tag"), say("Wie kann ich helfen?")];
   const out = await withFakeFetch(okFetch(), () => synthesizeDirectiveAudio(call, directives));
   assert.equal(out[0].audioUrl, `${PUBLIC_URL}/voice/tts/${FIXED_TOKEN}`);
-  assert.equal(out[1].promptAudioUrl, `${PUBLIC_URL}/voice/tts/${FIXED_TOKEN}`);
+  assert.equal(out[1].audioUrl, `${PUBLIC_URL}/voice/tts/${FIXED_TOKEN}`);
   assert.equal(
     ttsStore.putCalls.length,
-    EXPECTED_PUT_CALLS_FOR_GATHER_AND_SAY,
+    2,
     "genau ein put je sprechender Direktive",
   );
 });
@@ -137,7 +136,7 @@ test("Telnyx + Flag AN -> Voice-ID der Vorabsynthese ist fuer DE/FR/EN die eine 
   );
 });
 
-test("VOICE-12 - TTS-Stimme ist fuer alle Sprachen dieselbe eine ID (Messpunkt: Play-TTS-Vorabsynthese)", async () => {
+test("Vorab erzeugte Ansagen sprechen auf Deutsch, Französisch und Englisch mit derselben Stimme", async () => {
   const profiles = [
     VOICE_PROFILE.DE_FEMALE_NEURAL,
     VOICE_PROFILE.FR_FEMALE_NEURAL,
@@ -496,16 +495,6 @@ test("K1: Klammer im Sprechtext bei Modell ohne Tags -> keine Anbieteranfrage, A
   assert.ok(zeilen.includes("[el-tags] quelle=hermes-tts treffer=1 modell=eleven_v4_turbo"));
 });
 
-test("K1: Klammer im Gather-Text -> promptText ohne Klammer, kein promptAudioUrl", async () => {
-  const { synth } = aufbau6184("eleven_v4_turbo");
-  const { out, rec } = await mitFetch6184(async () => ({
-    out: await synth.synthesizeDirectiveAudio(call6184, [gather({ promptText: "Frage [softly]", action: "/voice/turn" })]),
-  }));
-  assert.equal(rec.urls.length, 0);
-  assert.equal(out[0].promptText, "Frage");
-  assert.equal(out[0].promptAudioUrl, undefined);
-});
-
 test("K1: Modell mit Tags laesst Klammer durch und schickt den Text unveraendert", async () => {
   const { synth } = aufbau6184("eleven_v3");
   const { out, rec } = await mitFetch6184(async () => ({
@@ -621,16 +610,6 @@ test("Say mit einzelner oder umbrochener Klammer: keine Anbieteranfrage, Azure s
     assert.deepEqual(gesendet6441(rec), ["Zweiter Satz"], roh);
     assert.equal(out[0].text, azure, roh);
     assert.equal(out[0].audioUrl, undefined, roh);
-    assert.equal(out[1].audioUrl, `${URL_PRAEFIX_6184}t1`, roh);
-  }
-});
-
-test("Gather mit einzelner oder umbrochener Klammer: keine Anbieteranfrage, Azure fragt ohne Klammerzeichen", async () => {
-  for (const [roh, azure] of TEXTE_6441) {
-    const { out, rec } = await synthese6441(gather({ promptText: roh, action: "/voice/turn" }));
-    assert.deepEqual(gesendet6441(rec), ["Zweiter Satz"], roh);
-    assert.equal(out[0].promptText, azure, roh);
-    assert.equal(out[0].promptAudioUrl, undefined, roh);
     assert.equal(out[1].audioUrl, `${URL_PRAEFIX_6184}t1`, roh);
   }
 });

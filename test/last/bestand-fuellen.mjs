@@ -13,6 +13,7 @@ const NUMMERN_SQL = `INSERT INTO number (id, tenant_id, e164, provider, status, 
   SELECT 'nummer-' || n, 'bestand-' || n, '+1212' || (5550000 + n), 'telnyx', 'active', 'telnyx-' || n, 'phnum_bestand_' || n, 'US' FROM generate_series($1::int, $2::int) n`;
 const INHALT_SQL = `SELECT (SELECT count(*)::int FROM account) AS kunden, (SELECT md5(string_agg(email, ',' ORDER BY email)) FROM account) AS kundenliste,
   (SELECT count(*)::int FROM call) AS anrufe, (SELECT md5(string_agg(id, ',' ORDER BY id)) FROM call) AS anrufliste`;
+const NUMMERN_JE_TRANSAKTION = 1000;
 
 const grenzen = ({ kundenAb, kunden }) => [kundenAb, kundenAb + kunden - 1];
 
@@ -22,8 +23,11 @@ export async function fuelleBestand(verbindung, { anrufe, ...bereich } = S1) {
   await verbindung.query(ANRUFE_SQL, [anrufe]);
 }
 
-export function gibJedemKundenEineNummer(verbindung, bereich = S1) {
-  return verbindung.query(NUMMERN_SQL, grenzen(bereich));
+export async function gibJedemKundenEineNummer(verbindung, bereich = S1) {
+  const [erste, letzte] = grenzen(bereich);
+  for (let ab = erste; ab <= letzte; ab += NUMMERN_JE_TRANSAKTION) {
+    await verbindung.query(NUMMERN_SQL, [ab, Math.min(ab + NUMMERN_JE_TRANSAKTION - 1, letzte)]);
+  }
 }
 
 export async function leseInhalt(verbindung) {

@@ -1,9 +1,12 @@
-import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import { endeZwischenBeginnUndJetzt } from "../begriffe/anrufdauer.ts";
-import { fehlerText } from "../utils/fehler-text.ts";
-import { HTTP_TOO_MANY_REQUESTS } from "../utils/http.ts";
-import { MS_PER_MINUTE } from "../utils/timer.ts";
-import { jetztDatum, jetztMs } from "../utils/zeitquelle.ts";
+import { ANRUF_AKTIV } from "../begriffe/eingang.ts";
+import {
+  fehlerText,
+  HTTP_TOO_MANY_REQUESTS,
+  imHintergrund,
+  MS_PER_MINUTE,
+  jetztDatum,
+  jetztMs,
+} from "../utils/eingang.ts";
 import type { Leitungsende, Leitungsstand, LeitungAuflegen } from "./leitung-auflegen.ts";
 
 const LOG_TAG = "[leitung-nachfrage]";
@@ -67,9 +70,8 @@ export function makeLeitungNachfrage({ store, voiceControl, auflegen }: Abhaengi
     return weg === "texml" ? steuerung.texmlStand(leitung) : steuerung.leitungsstand(leitung);
   }
 
-  async function beende(gefragt: GefragteLeitung, endeUm: string, status: string | undefined): Promise<void> {
-    const { call, leitung, weg, seit } = gefragt;
-    await auflegen.meldeLeitungsende({ leitung, weg, callId: call.id, endeUm: endeZwischenBeginnUndJetzt(seit, endeUm), status });
+  async function beende({ call, leitung, weg }: GefragteLeitung, endeUm: string, status: string | undefined): Promise<void> {
+    await auflegen.meldeLeitungsende({ leitung, weg, callId: call.id, endeUm, status });
   }
 
   async function beendeUndLegeDanachAuf(gefragt: GefragteLeitung, status: string | undefined): Promise<void> {
@@ -78,8 +80,8 @@ export function makeLeitungNachfrage({ store, voiceControl, auflegen }: Abhaengi
     await auflegen.legeAuf({ call, leitung, weg });
   }
 
-  function starteOhneZuWarten(callId: string, abschluss: Promise<void>): void {
-    abschluss.catch((fehler: unknown) => {
+  function starteOhneZuWarten(callId: string, abschluss: () => Promise<void>): void {
+    imHintergrund(abschluss, (fehler) => {
       console.error(`${LOG_TAG} Abschluss fehlgeschlagen call=${callId}: ${fehlerText(fehler)}`);
     });
   }
@@ -90,8 +92,8 @@ export function makeLeitungNachfrage({ store, voiceControl, auflegen }: Abhaengi
     const gefragtUm = jetztDatum().toISOString();
     const ergebnis = await frageStand(gefragt);
     if (ergebnis.stand === "lebt") await store.vermerkeLeitungLebt({ callId, lebteUm: gefragtUm });
-    else if (ergebnis.stand === "beendet") starteOhneZuWarten(callId, beende(gefragt, ergebnis.endeUm, ergebnis.status));
-    else if (!kannTelnyxNochUnbekanntSein(gefragt)) starteOhneZuWarten(callId, beendeUndLegeDanachAuf(gefragt, ergebnis.status));
+    else if (ergebnis.stand === "beendet") starteOhneZuWarten(callId, () => beende(gefragt, ergebnis.endeUm, ergebnis.status));
+    else if (!kannTelnyxNochUnbekanntSein(gefragt)) starteOhneZuWarten(callId, () => beendeUndLegeDanachAuf(gefragt, ergebnis.status));
   }
 
   async function frageGemeinsam(faellige: Nachfrage[]): Promise<unknown[]> {

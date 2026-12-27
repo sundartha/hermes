@@ -13,18 +13,39 @@ export const SIGNED_OUT_PATH = "/abgemeldet-beim-anbieter";
 const STATE_PATH = "/api/self-service/state";
 const LOGOUT_PATH = "/auth/logout";
 const PRIVATE_NUMBER_PATH = "/api/self-service/private-number";
+const PHONE_ACTIONS = Object.freeze({
+  [`${PRIVATE_NUMBER_PATH}/connect`]: "connect",
+  [`${PRIVATE_NUMBER_PATH}/confirm`]: "confirm",
+  [`${PRIVATE_NUMBER_PATH}/remove`]: "remove",
+});
 
 export const NUMBER = "+14155550123";
 export const NUMBER_SHOWN = "+1 415 555 0123";
 export const EMAIL = "kunde@example.com";
 export const LONG_EMAIL = "katharina.mustermann-schulze@beispielunternehmen.example";
 export const ANSWERS = "Hermes geht ran, wenn hier jemand anruft.";
-export const SIGN_IN = "Melde dich an";
+export const CONNECT_TITLE = "Verbinde Hermes mit deinem Assistenten.";
+export const CONNECT_TITLE_EN = "Connect Hermes to your assistant.";
 
-export const SMALL_PHONE = Object.freeze({ width: 320, height: 640 });
+export const CALL = Object.freeze({
+  id: "call_lucullus",
+  direction: "outbound",
+  status: "completed",
+  from: NUMBER,
+  to: "+493023125117",
+  recipientName: "Trattoria Lucullus",
+  callerName: null,
+  goal: "Tisch für vier am Freitag",
+  summary: "Am Freitag ist um acht ein Tisch am Fenster frei.",
+  startedAt: "2027-01-10T14:32:05+01:00",
+  answeredAt: "2027-01-10T14:32:10+01:00",
+  endedAt: "2027-01-10T14:36:10+01:00",
+  transcript: [],
+  result: { reached: "person", counterpartyAnswer: null, nextSteps: [] },
+});
+
 export const PHONE = Object.freeze({ width: 390, height: 844 });
 export const DESKTOP = Object.freeze({ width: 1280, height: 800 });
-export const SMALLEST_TOUCH_HEIGHT = 44;
 const BROWSER_LANGUAGE = Object.freeze({ de: "de-DE", en: "en-US" });
 const MS_PER_SECOND = 1000;
 const PERIOD_END_S = Date.parse("2027-01-14T12:00:00Z") / MS_PER_SECOND;
@@ -32,27 +53,31 @@ const INCLUDED_MINUTES = 120;
 const REMAINING_MINUTES = 73;
 const HTTP_OK = 200;
 const HTTP_NO_CONTENT = 204;
+const HTTP_FOUND = 302;
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
 const HTTP_SERVER_ERROR = 500;
 
 export const ONE_MINUTE_MS = 60_000;
-export const TAB_AND_CLOCK = `(() => {
-  let ahead = 0;
+export const HIDEABLE_TAB = `(() => {
   let hidden = false;
-  for (const clock of [Date, performance]) {
-    const now = clock.now.bind(clock);
-    clock.now = () => now() + ahead;
-  }
   Object.defineProperty(Document.prototype, "hidden", { configurable: true, get: () => hidden });
   Object.defineProperty(Document.prototype, "visibilityState", { configurable: true, get: () => (hidden ? "hidden" : "visible") });
-  window.__spaeter = (ms) => { ahead += ms; };
   window.__verbergen = (value) => {
     hidden = value;
     document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
   };
 })();`;
+const CLOCK = `(() => {
+  let ahead = 0;
+  for (const clock of [Date, performance]) {
+    const now = clock.now.bind(clock);
+    clock.now = () => now() + ahead;
+  }
+  window.__spaeter = (ms) => { ahead += ms; };
+})();`;
+export const TAB_AND_CLOCK = `${HIDEABLE_TAB}\n${CLOCK}`;
 export const LEAVE_TAB = "__verbergen(true)";
 export const RETURN_TO_TAB = "__verbergen(false)";
 
@@ -83,6 +108,7 @@ const ACCOUNT = Object.freeze({
   numberStatus: "active",
   accountEmail: EMAIL,
   privateNumber: null,
+  handyFenster: null,
   planSlug: "business",
   includedMinutes: INCLUDED_MINUTES,
   remainingMinutes: REMAINING_MINUTES,
@@ -93,19 +119,25 @@ const ACCOUNT = Object.freeze({
 
 export function account(options) {
   const customer = { ...ACCOUNT, ...options };
-  const { language, zustand, numberStatus, accountEmail, privateNumber, calls } = customer;
+  const { language, zustand, numberStatus, accountEmail, privateNumber, handyFenster, calls } = customer;
   const active = numberStatus === "active";
   const { numberCountry = active ? "US" : null } = customer;
   const booked = zustand === "aktiv" || zustand === "zahlung_offen";
   return json(HTTP_OK, {
     accountEmail,
     privateNumber,
+    handyFenster,
     agent: { number: active ? NUMBER : "", numberCountry, numberStatus, numberStatusText: nummerStatusText(language, numberStatus) },
     subscription: subscriptionPart(customer, booked),
     quota: booked ? quotaPart(customer) : null,
     calls,
   });
 }
+
+const WINDOW_ENDS = "2099-01-01T12:00:00.000Z";
+export const WAITING_FOR_CALL = Object.freeze({ bis: WINDOW_ENDS, stand: "wartet", nummer: null });
+export const CALLER_HIDDEN = Object.freeze({ bis: WINDOW_ENDS, stand: "unterdrueckt", nummer: null });
+export const callerSeen = (nummer) => ({ bis: WINDOW_ENDS, stand: "gesehen", nummer });
 
 export const signedOut = () => json(HTTP_UNAUTHORIZED, { error: "unauthorized" });
 export const notActivated = () => json(HTTP_FORBIDDEN, { error: "tenant_not_active" });
@@ -154,8 +186,22 @@ function boxOfText(wanted) {
   return holders.length ? boxOf(holders.at(-1)) : null;
 }
 
+function shownCard() {
+  return [...document.querySelectorAll("aside")].find(isShown) ?? null;
+}
+
+function cardText() {
+  const card = shownCard();
+  return card ? shownTexts(card).join(" ") : "";
+}
+
+function planLine() {
+  const line = document.getElementById("kb-abo-wert");
+  return line && isShown(line) ? oneLine(line.innerText) : "";
+}
+
 function isAccountAreaShown() {
-  return /\bkopieren\b|\bcopy\b|nummer deines assistenten|your assistant.s number/i.test(shownTexts().join(" "));
+  return Boolean(shownCard()) || /\bkopieren\b|\bcopy\b|nummer von hermes|hermes.s number/i.test(shownTexts().join(" "));
 }
 
 function shownButton(name, { exact = true, scope = document } = {}) {
@@ -174,31 +220,46 @@ function openSheet() {
   return { ...boxOf(sheet), texts: shownTexts(sheet), buttons };
 }
 
-function whatIsShown(number) {
+function whatIsShown() {
   return {
     lang: document.documentElement.lang,
     title: document.title,
     path: location.pathname,
     texts: shownTexts(),
     area: isAccountAreaShown(),
-    number: boxOfText(number),
+    card: cardText(),
+    planLine: planLine(),
     links: shownElements("a[href]"),
+    cardLinks: shownElements("aside a[href]"),
+    cardButtons: shownElements("aside button"),
     footerLinks: shownElements("footer a[href]"),
     buttons: shownElements("button"),
     scrollWidth: document.documentElement.scrollWidth,
-    viewport: { width: innerWidth, height: innerHeight },
     robots: document.querySelector('meta[name="robots"]')?.content ?? null,
   };
 }
 
-export const IN_PAGE = [oneLine, shownTexts, isShown, boxOf, shownElements, boxOfText, isAccountAreaShown, shownButton, callRow, openSheet, whatIsShown].map(String).join("\n");
-const SHOWN = `(() => { ${IN_PAGE}; return whatIsShown(${JSON.stringify(NUMBER_SHOWN)}); })()`;
+export const IN_PAGE = [oneLine, shownTexts, isShown, boxOf, shownElements, boxOfText, shownCard, cardText, planLine, isAccountAreaShown, shownButton, callRow, openSheet, whatIsShown].map(String).join("\n");
+const SHOWN = `(() => { ${IN_PAGE}; return whatIsShown(); })()`;
 
 export function textIsShown(text) {
   return `(() => { ${IN_PAGE}; return shownTexts().join(" ").includes(${JSON.stringify(text)}); })()`;
 }
 
-export const TEXT_BESIDE_NUMBER = `(() => { ${IN_PAGE}; return shownTexts(document.querySelector("header")).join(" "); })()`;
+export const CARD_TEXT = `(() => { ${IN_PAGE}; return cardText(); })()`;
+
+export function cardSays(text) {
+  return `${CARD_TEXT}.includes(${JSON.stringify(text)})`;
+}
+
+const PLAN_LINE = `(() => { ${IN_PAGE}; return planLine(); })()`;
+
+export async function planLineBecomes(tab, plan) {
+  await tab.until(`Die Tarifzeile heißt genau „${plan}“`, `${PLAN_LINE} === ${JSON.stringify(plan)}`).catch(async () => {
+    assert.equal(await tab.evaluate(PLAN_LINE), plan, "In der Tarifzeile der Karte steht etwas anderes");
+  });
+}
+
 export const COUNTRY_LABEL = /\bLand\b|\b[Cc]ountry\b/;
 const COUNTRY_LINE = Object.freeze({
   de: { US: /\bLand\b.*\bUSA\b/, CA: /\bLand\b.*\bKanada\b/ },
@@ -206,7 +267,7 @@ const COUNTRY_LINE = Object.freeze({
 });
 
 export function countryIsShown(lang, country) {
-  return `${COUNTRY_LINE[lang][country]}.test(${TEXT_BESIDE_NUMBER})`;
+  return `${COUNTRY_LINE[lang][country]}.test(${CARD_TEXT})`;
 }
 
 export function linkIsShown(href) {
@@ -221,7 +282,7 @@ export function clickLanguage(label) {
   })()`;
 }
 
-const SAME_IN_BOTH_LANGUAGES = [NUMBER_SHOWN, EMAIL, "DE", "EN", "Hermes", "Starter", "Pro", "GAIUS JULIUS CAESAR"];
+const SAME_IN_BOTH_LANGUAGES = [NUMBER_SHOWN, EMAIL, "DE", "EN", "Hermes", "Starter", "Pro", "Claude", "ChatGPT"];
 
 export function assertTranslated(seen, other, customerData = []) {
   const everything = ({ title, texts, buttons, links }) => [title, ...texts, ...[...buttons, ...links].map(({ label }) => label).filter(Boolean)];
@@ -231,6 +292,7 @@ export function assertTranslated(seen, other, customerData = []) {
   assert.deepEqual(untranslated, [], `Diese Texte stehen auf „${other.lang}“ und „${seen.lang}“ gleich da, sind also nicht übersetzt`);
 }
 
+const loginPage = () => ({ headers: { "Content-Type": "text/html; charset=utf-8" }, body: "<!doctype html><title>Anmeldung</title><p>Anmeldung</p>" });
 const plainPage = (title) => ({ status: HTTP_OK, type: "text/html; charset=utf-8", body: `<!doctype html><title>${title}</title><p>${title}</p>` });
 export const WEBSITE = "https://sundartha.com";
 const PAGES = { [SIGNED_OUT_PATH]: plainPage("Abgemeldet") };
@@ -242,8 +304,9 @@ let browser;
 let answerState;
 let answerLogout;
 let logouts = 0;
-let answerPrivateNumber;
-let privateNumberBodies = [];
+let phoneAnswers = {};
+let sentPhoneRequests = [];
+let answerLogin;
 
 function respond({ method, path, query, body }) {
   if (path === STATE_PATH) return answerState({ language: query.get("sprache") });
@@ -251,10 +314,11 @@ function respond({ method, path, query, body }) {
     logouts += 1;
     return answerLogout();
   }
-  if (path === PRIVATE_NUMBER_PATH && method === "POST") {
-    const sent = JSON.parse(body);
-    privateNumberBodies.push(sent);
-    return answerPrivateNumber(sent);
+  const phoneAction = method === "POST" ? PHONE_ACTIONS[path] : undefined;
+  if (phoneAction) {
+    const sent = body ? JSON.parse(body) : null;
+    sentPhoneRequests.push({ action: phoneAction, sent });
+    return phoneAnswers[phoneAction](sent);
   }
   if (PAGES[path]) return PAGES[path];
   return path.startsWith("/api/") || path.startsWith("/auth/") ? notFound() : null;
@@ -272,6 +336,10 @@ export async function stopAccountSite() {
   removeBuild(site?.workDir);
 }
 
+function answerAsLogin({ url }) {
+  return url === LOGIN_TARGET ? answerLogin() : null;
+}
+
 function answerAsWebsiteOrGateway({ url }) {
   const { origin, pathname } = new URL(url);
   if (origin === GATEWAY) return { headers: { "Content-Type": "text/html; charset=utf-8" }, body: "<!doctype html><title>Gateway</title>" };
@@ -286,7 +354,7 @@ function answerAsWebsiteOrGateway({ url }) {
 
 export const siteOrigin = () => server.origin;
 export const logoutCount = () => logouts;
-export const sentPrivateNumbers = () => privateNumberBodies;
+export const phoneRequests = () => sentPhoneRequests;
 
 export function answerStateWith(reply) {
   answerState = reply;
@@ -296,8 +364,22 @@ export function answerLogoutWith(reply) {
   answerLogout = reply;
 }
 
-export function answerPrivateNumberWith(reply) {
-  answerPrivateNumber = reply;
+export function answerLoginWith(reply) {
+  answerLogin = reply;
+}
+
+export function backToAccountAfterLogin() {
+  return { status: HTTP_FOUND, headers: { Location: `${server.origin}${PAGE}` } };
+}
+
+export function answerPhoneWith(replies) {
+  phoneAnswers = { ...phoneAnswers, ...replies };
+}
+
+export const BROWSER_IS_AT_LOGIN = `location.href === ${JSON.stringify(LOGIN_TARGET)} && document.readyState === "complete"`;
+
+export function loginRequests(tab) {
+  return tab.requests.filter((url) => url === LOGIN_TARGET).length;
 }
 
 export function stateRequests(tab) {
@@ -308,9 +390,10 @@ export async function withTab({ size = DESKTOP, lang = "de", beforeScripts, user
   answerStateWith(reply);
   answerLogoutWith(notFound);
   logouts = 0;
-  answerPrivateNumberWith(notFound);
-  privateNumberBodies = [];
-  const tab = await browser.openTab({ ...size, browserLanguage: BROWSER_LANGUAGE[lang], beforeScripts, userAgent, answer: onWebsite ? answerAsWebsiteOrGateway : undefined });
+  answerPhoneWith({ connect: notFound, confirm: notFound, remove: notFound });
+  answerLoginWith(loginPage);
+  sentPhoneRequests = [];
+  const tab = await browser.openTab({ ...size, browserLanguage: BROWSER_LANGUAGE[lang], beforeScripts, userAgent, answer: onWebsite ? answerAsWebsiteOrGateway : answerAsLogin });
   try {
     await check(tab);
   } finally {

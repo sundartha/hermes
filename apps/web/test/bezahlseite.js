@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
 import { after, before } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
+import { uhrAnhalten } from "../../../test/helpers/test-uhr.js";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
+import { account } from "./neuer-kundenbereich-im-browser.js";
 import { findChrome, gatewayCsp, serveSite, startBrowser, statusExpectedAt } from "./neue-seite-im-browser.js";
 import { STRIPE_JS, amount, answerAsStripe, lineItem, seenByStripe, stripeSession } from "./stripe-attrappe.js";
 
 const PAGE = "/app/bezahlen";
+export const ACCOUNT_PAGE = "/app";
+export const OWN_SUBSCRIPTION = "#kundenportal";
 const APP = "https://app.sundartha.com";
 const SUBSCRIPTION = "/api/self-service/billing/subscription";
 const CANCEL = `${SUBSCRIPTION}/cancel`;
@@ -24,10 +28,15 @@ const READY = "/api/self-service/billing/checkout-bereit";
 const STATE = "/api/self-service/state";
 const BILLING_STATUS = "/api/self-service/billing/status";
 const CHANGE_EMAIL = "/api/self-service/konto-email";
+const PRIVATE_NUMBER = "/api/self-service/private-number";
+const CONNECT_PHONE = `${PRIVATE_NUMBER}/connect`;
+const CONFIRM_PHONE = `${PRIVATE_NUMBER}/confirm`;
+const REMOVE_PHONE = `${PRIVATE_NUMBER}/remove`;
 export const PUBLISHABLE_KEY = "pk_test_attrappe";
 export const KASSE = "cs_test_attrappe";
 export const CLIENT_SECRET = `${KASSE}_secret_attrappe`;
 const MOST_TAB_STOPS = 40;
+const MS_PER_MINUTE = 60_000;
 export const NAME = "Max Muster";
 export const EMAIL = "max@kunde.example";
 export const CONSENT = Object.freeze({ text: "Ich will, dass es sofort losgeht (Wortlaut vom Server).", fassung: "0123456789abcdef" });
@@ -102,30 +111,45 @@ export const PLAN_PRICES = json(HTTP.ok, [
   { slug: "starter", name: "Starter", amountCents: 511, currency: "eur", cadence: "month", includedMinutes: 30 },
   { slug: "business", name: "Pro", amountCents: 1031, currency: "eur", cadence: "month", includedMinutes: 120 },
 ]);
+export const NOT_ACTIVATED = json(HTTP.forbidden, { error: "tenant_not_active" });
 export const upgradePreview = (amountCents, prorationDate) => json(HTTP.ok, { amountCents, currency: "eur", prorationDate });
+
+export function accountMatching(reply, language, more) {
+  if (reply?.status === HTTP.unauthorized) return ANONYMOUS;
+  const known = reply?.status === HTTP.ok ? JSON.parse(reply.body).subscription : undefined;
+  const without = known === null && { zustand: "ohne_abo", numberStatus: "none" };
+  const running = known && { zustand: known.zustand, planSlug: known.planSlug, currentPeriodEnd: known.currentPeriodEnd, cancelAtPeriodEnd: Boolean(known.cancelAt) };
+  return json(HTTP.ok, JSON.parse(account({ language, ...without, ...running, ...more }).body));
+}
+
+const AREA = `(document.querySelector("dialog[open]") ?? document.querySelector("main") ?? document.body)`;
 
 function whatIsShown() {
   const shown = (element) => element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && element.getClientRects().length > 0;
   const words = (element) => (element.innerText ?? "").replace(/\s+/g, " ").trim();
-  const main = document.querySelector("main");
-  const inMain = (selector) => [...main.querySelectorAll(selector)].filter(shown);
+  const openWindow = document.querySelector("dialog[open]");
+  const area = openWindow ?? document.querySelector("main") ?? document.body;
+  const inArea = (selector) => [...area.querySelectorAll(selector)].filter(shown);
   const link = (anchor) => ({ text: words(anchor), href: anchor.href });
-  const amountsWithTheirRow = inMain("*")
+  const amountsWithTheirRow = inArea("*")
     .filter((element) => element.children.length === 0 && /^(?:€\s?[\d.,]+|[\d.,]+\s?€)$/.test(words(element)))
     .map((element) => {
       let row = element;
-      while (row !== main && words(row) === words(element)) row = row.parentElement;
+      while (row !== area && words(row) === words(element)) row = row.parentElement;
       return { amount: words(element), row: words(row) };
     });
+  const planInWindow = inArea("p").map(words).filter((text) => text.startsWith("Hermes "));
   return {
-    text: words(main),
-    title: inMain("h1").map(words).join(" "),
+    path: location.pathname.replace(/\/$/, ""),
+    inWindow: Boolean(openWindow),
+    text: words(area),
+    title: (openWindow ? planInWindow : inArea("h1").map(words)).join(" "),
     amounts: amountsWithTheirRow,
-    choices: inMain("button, a, select, input, [role=radio], [role=tab]").map((element) => words(element) || element.value || ""),
-    links: inMain("a").map(link),
-    buttons: inMain("button").map(words),
-    messages: inMain('[role="alert"], [role="status"], [aria-live]').map(words).filter(Boolean),
-    paymentFields: inMain("iframe").filter((frame) => new URL(frame.src).origin === "https://js.stripe.com").length,
+    choices: inArea("button, a, select, input, [role=radio], [role=tab]").map((element) => words(element) || element.value || ""),
+    links: inArea("a").map(link),
+    buttons: inArea("button").map(words),
+    messages: inArea('[role="alert"], [role="status"], [aria-live]').map(words).filter(Boolean),
+    paymentFields: inArea("iframe").filter((frame) => new URL(frame.src).origin === "https://js.stripe.com").length,
     overflow: document.documentElement.scrollWidth - innerWidth,
     lang: document.documentElement.lang,
     noindex: document.querySelector('meta[name="robots"]')?.content ?? "",
@@ -159,10 +183,23 @@ async function fetchedFrom(origin, { pathname, search }) {
 
 const answerFrom = (given, body) => (typeof given === "function" ? given(body) : given);
 
+const recordIn = (list, { method, body }) => list.push({ method, body });
+
+const phoneRoutes = (answers) => ({
+  [CONNECT_PHONE]: () => answerFrom(answers.connectPhone),
+  [CONFIRM_PHONE]: ({ body }) => answerFrom(answers.confirmPhone, body),
+  [REMOVE_PHONE]: () => answerFrom(answers.removePhone),
+});
+
 function answerFromElsewhere({ url }, { signIn, returnPage, stripeJs }) {
   if (new URL(url).pathname === SIGN_IN) return signIn;
   if (url === RETURN_URL) return returnPage;
   return url === STRIPE_JS ? stripeJs : null;
+}
+
+async function openGivenPage(tab, { page, search, testuhr }) {
+  if (testuhr) await uhrAnhalten(tab);
+  assert.equal(await tab.open(`${page}${search}`), statusExpectedAt(page), `Die gebaute Website hat keine Seite ${page}`);
 }
 
 export function paymentPage(buildName) {
@@ -183,7 +220,7 @@ export function paymentPage(buildName) {
     removeBuild(site?.workDir);
   });
 
-  return async function visit({ search = "", page = PAGE, size = DESKTOP, browserLanguage = "de-DE", reducedMotion = false, contrastTheme = null, cutout = 0, beforeScripts, gatewayServesWebsite = false, ...given }, check) {
+  return async function visit({ search = "", page = PAGE, size = DESKTOP, browserLanguage = "de-DE", reducedMotion = false, contrastTheme = null, cutout = 0, beforeScripts, gatewayServesWebsite = false, testuhr = false, ...given }, check) {
     const answers = { subscription: ANONYMOUS, signIn: SERVER_PAGE, returnPage: SERVER_PAGE, checkout: checkoutReady(), ready: READY_TO_PAY, cancel: DONE, resume: DONE, session: sessionOf(STARTER), ...given };
     const answerWith = (next) => Object.assign(answers, next);
     const orders = [];
@@ -197,7 +234,6 @@ export function paymentPage(buildName) {
     const keepProRequests = [];
     const setupRequests = [];
     const methodRequests = [];
-    const recordIn = (list, { method, body }) => list.push({ method, body });
     const own = {
       [SUBSCRIPTION]: () => answerFrom(answers.subscription),
       [CANCEL](sent) {
@@ -234,7 +270,7 @@ export function paymentPage(buildName) {
         recordIn(methodRequests, sent);
         return answerFrom(answers.confirmMethod, sent.body);
       },
-      [STATE]: ({ language }) => answerFrom(answers.state, language),
+      [STATE]: ({ language }) => (answers.state === undefined ? accountMatching(answerFrom(answers.subscription), language) : answerFrom(answers.state, language)),
       [BILLING_STATUS]: () => answerFrom(answers.billingStatus),
       [CHECKOUT](sent) {
         recordIn(orders, sent);
@@ -248,6 +284,7 @@ export function paymentPage(buildName) {
         recordIn(emailRequests, sent);
         return answerFrom(answers.changeEmail, sent.body);
       },
+      ...phoneRoutes(answers),
     };
     const answer = (request) => {
       const address = new URL(request.url);
@@ -261,12 +298,17 @@ export function paymentPage(buildName) {
     };
     const tab = await browser.openTab({ ...size, browserLanguage, reducedMotion, contrastTheme, cutout, beforeScripts, answer });
     try {
-      assert.equal(await tab.open(`${page}${search}`), statusExpectedAt(page), `Die gebaute Website hat keine Seite ${page}`);
+      await openGivenPage(tab, { page, search, testuhr });
       await check({ tab, orders, readyRequests, emailRequests, cancelRequests, resumeRequests, upgradeRequests, downgradeRequests, abortRequests, keepProRequests, setupRequests, methodRequests, answerWith });
     } finally {
       await tab.close();
     }
   };
+}
+
+export function subscriptionWindow(buildName) {
+  const visit = paymentPage(buildName);
+  return (given, check) => visit({ page: ACCOUNT_PAGE, search: OWN_SUBSCRIPTION, ...given }, check);
 }
 
 export async function shownOrder(tab) {
@@ -285,18 +327,16 @@ export function assertMessageWithContact(seen) {
   assert.ok(seen.links.some(({ href }) => href.startsWith("mailto:kontakt@sundartha.com")), "Bei der Meldung fehlt der Kontakt");
 }
 
-export async function leadsToSignIn(tab, orders) {
-  await tab.until("Der Browser ist bei der Anmeldung, oder ein Verweis führt dorthin", `location.pathname === "/auth/login" || ${SHOWN}.links.some(({ href }) => new URL(href).pathname === "/auth/login")`);
-  await tab.settle();
-  if (await tab.evaluate(`Boolean(document.querySelector("main"))`)) assertNoOrder(await tab.evaluate(SHOWN));
-  assert.deepEqual(orders, []);
+export async function atSignIn(tab) {
+  await tab.until("Der Browser ist bei der Anmeldung", `location.pathname === "${SIGN_IN}" && document.readyState === "complete"`);
+  assert.equal(await tab.evaluate("location.search"), "", "Mit einem Tarif in der Adresse führt die Anmeldung zum Bezahlen statt nach /app");
 }
 
 const leadsToPrices = ({ href }) => /^#(?:preise|pricing)$/.test(new URL(href).hash) || new URL(href).pathname === "/preise";
-const LEADS_BACK = `links.some(({ href }) => { const { pathname, hash } = new URL(href); return pathname === "/app" && hash === ""; })`;
+const SUBSCRIPTION_IN_WINDOW = `(({ path, inWindow, text }) => path === "${ACCOUNT_PAGE}" && inWindow && text.includes("€"))(${SHOWN})`;
 
 export async function shownManagement(tab) {
-  await tab.until("Das laufende Abo steht da: sein Preis und der Weg zurück in den Kundenbereich (/app)", `(({ text, links }) => text.includes("€") && ${LEADS_BACK})(${SHOWN})`);
+  await tab.until("Das laufende Abo steht mit seinem Preis im Fenster auf /app", SUBSCRIPTION_IN_WINDOW);
   await tab.settle();
   const seen = await tab.evaluate(SHOWN);
   assert.equal(seen.paymentFields, 0, "Ein Kunde mit laufendem Abo sieht ein Zahlungsfeld");
@@ -306,6 +346,27 @@ export async function shownManagement(tab) {
   assert.doesNotMatch(seen.text, /undefined|null|NaN|Invalid|1970|\{\w+\}/, "Statt einer Angabe steht ein Platzhalter da");
   return seen;
 }
+
+const OPEN_WINDOW = `[...document.querySelectorAll("aside button")].find((button) => button.checkVisibility() && /^(?:Verwalten|Klären|Manage|Resolve)$/.test(button.innerText.trim()))`;
+
+export async function openedManagement(tab) {
+  await tab.until("Das Abo-Fenster ist offen, oder „Verwalten“ oder „Klären“ steht in der Karte", `${SHOWN}.inWindow || Boolean(${OPEN_WINDOW})`);
+  await tab.settle();
+  await tab.evaluate(`${SHOWN}.inWindow || ${OPEN_WINDOW}.click()`);
+  return shownManagement(tab);
+}
+
+export const minutesPass = (tab, minutes) =>
+  tab.cdp("Page.addScriptToEvaluateOnNewDocument", {
+    source: `{
+      const RealDate = Date;
+      const later = () => RealDate.now() + ${minutes} * ${MS_PER_MINUTE};
+      window.Date = class extends RealDate {
+        constructor(...given) { super(...(given.length > 0 ? given : [later()])); }
+        static now() { return later(); }
+      };
+    }`,
+  });
 
 export async function shownMessage(tab) {
   const messageWithNextStep = `(({ messages, links, buttons }) => messages.length > 0 && (links.some(({ href }) => href.startsWith("mailto:")) || buttons.length > 0))(${SHOWN})`;
@@ -332,7 +393,7 @@ function wordsAt(input) {
 }
 export const wordsAtField = (which) => `(${wordsAt})(${field(which)})`;
 
-export const visibleControl = (pattern) => `[...document.querySelectorAll("main a, main button")].find((control) => control.checkVisibility() && ${pattern}.test(control.innerText.trim()))`;
+export const visibleControl = (pattern) => `[...${AREA}.querySelectorAll("a, button")].find((control) => control.checkVisibility() && ${pattern}.test(control.innerText.trim()))`;
 
 export async function pressWithKeyboard(tab, pattern) {
   const focused = `(() => { const wanted = ${visibleControl(pattern)}; return Boolean(wanted) && wanted === document.activeElement; })()`;

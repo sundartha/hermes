@@ -1,6 +1,5 @@
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
-import { MS_PER_SECOND } from "../utils/timer.ts";
-import { loescheWecker, stelleEchtenWecker } from "../utils/zeitquelle.ts";
+import { MS_PER_SECOND, imHintergrund, loescheWecker, stelleEchtenWecker } from "../utils/eingang.ts";
 
 export const WEBHOOK_ZUSTELLUNG_SECRET_MIN_LENGTH = 32;
 const GUELTIGKEIT_S = 300;
@@ -79,10 +78,14 @@ export async function mitZeitgrenze(runner, transaktion, beiSpaeterBestaetigung 
   }, fristMs);
   try {
     const zugriff = runner.withClient((client, verwerfen) => inTransaktion(client, verwerfen, { frist, ...transaktion }));
-    zugriff.then(
-      (ergebnis) => {
-        if (frist.abgelaufen) beiSpaeterBestaetigung(ergebnis);
-      },
+    imHintergrund(
+      () =>
+        zugriff.then(
+          (ergebnis) => {
+            if (frist.abgelaufen) beiSpaeterBestaetigung(ergebnis);
+          },
+          () => {},
+        ),
       () => {},
     );
     return await Promise.race([zugriff, ablauf.promise]);
@@ -190,7 +193,7 @@ export function makeWebhookZustellung({ runner, schluessel }) {
     mitZeitgrenze(runner, { arbeit: (client) => client.query(FREIGEBEN_SQL, [kennung, hashes]) });
 
   const spaetFreigeben = (hashes, { beiSpaeterFreigabe, beiSpaeterFehler }) => (ergebnis) => {
-    if (ergebnis.eigen) freigebenHashes(ergebnis.kennung, hashes).then(beiSpaeterFreigabe, beiSpaeterFehler);
+    if (ergebnis.eigen) imHintergrund(() => freigebenHashes(ergebnis.kennung, hashes).then(beiSpaeterFreigabe), beiSpaeterFehler);
   };
 
   return {

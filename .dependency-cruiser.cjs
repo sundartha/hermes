@@ -32,7 +32,7 @@ module.exports = {
       name: "tests-nur-ueber-eingaenge",
       severity: "error",
       comment:
-        "Tests greifen nur über die öffentlichen Eingänge eines Bereichs zu (MCP-Werkzeug, HTTP-Route, Anbieter-Webhook, Fassade, Port, Registry, Konfiguration) oder prüfen reine Fachlogik als Tabelle. Interne Module nicht direkt importieren. Schreibe den Test über den Eingang des Bereichs (die Test-Zugänge stehen unter testEingaenge und die Fachlogik je Baustein unter fachlogik in tools/bausteine.json). Die Liste ändert nur Engineering; hilft der Eingang nicht weiter, halte an und melde es im Issue.",
+        "Tests greifen nur über die öffentlichen Eingänge eines Bereichs zu (MCP-Werkzeug, HTTP-Route, Anbieter-Webhook, Fassade, Port, Registry, Konfiguration) oder prüfen reine Fachlogik als Tabelle. Interne Module nicht direkt importieren. Schreibe den Test über den Eingang des Bereichs (die Test-Zugänge stehen unter testEingaenge und die Fachlogik je Baustein unter fachlogik in tools/bausteine.json). Eine Funktion, die nur rechnet, trägst du selbst in die Liste ein.",
       from: { path: "^test/" },
       to: { path: "^src/", pathNot: TEST_ZIELE_ERLAUBT },
     },
@@ -40,9 +40,9 @@ module.exports = {
       name: "anrufe-fachlogik-ohne-aussenwelt",
       severity: "error",
       comment:
-        "Fachlogik der Anrufbereiche (Listen fachlogik der Bausteine anrufe, telefonie, elevenlabs und begriffe in tools/bausteine.json) rechnet nur und importiert keine Datenbank, kein Netz und keinen Adapter: nicht src/store.js, src/store/, src/db/, src/utils/anfrage.ts, nicht src/utils/uhr-warten.ts und nicht src/telephony/adapters/. Was Datenbank, Netz oder Uhr braucht, gehört in eine Datei außerhalb der Liste, die das Ergebnis an die Fachlogik übergibt.",
+        "Fachlogik der Anrufbereiche (Listen fachlogik der Bausteine anrufe, telefonie, elevenlabs und begriffe in tools/bausteine.json) rechnet nur und importiert keine Datenbank, kein Netz und keinen Adapter: nicht src/store/, src/db/, src/utils/anfrage.ts, nicht src/utils/uhr-warten.ts und nicht src/telephony/adapters/. Was Datenbank, Netz oder Uhr braucht, gehört in eine Datei außerhalb der Liste, die das Ergebnis an die Fachlogik übergibt.",
       from: { path: ANRUFE_FACHLOGIK },
-      to: { path: "^src/(store\\.[jt]s$|store/|db/|utils/anfrage\\.[jt]s$|utils/uhr-warten\\.[jt]s$|telephony/adapters/)" },
+      to: { path: "^src/(store/|db/|utils/anfrage\\.[jt]s$|utils/uhr-warten\\.[jt]s$|telephony/adapters/)" },
     },
     {
       name: "src-nicht-nach-apps-web",

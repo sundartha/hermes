@@ -63,12 +63,12 @@ async function beendeAnruf({ failWrite, overrides }) {
   return log;
 }
 
-const ABGESCHLOSSEN = { status: "completed", summary: "Termin steht" };
+const ABGEBROCHEN = { status: "cancelled", transcript: [] };
 const GESCHEITERT = { status: "failed", transcript: [], failureReason: "at-capacity:leitungen-voll" };
 
-test("Zusammenfassung: Schreibfehler im Posteingang, es geht weder SMS noch Mail raus", async () => {
-  const ok = await beendeAnruf({ failWrite: false, overrides: ABGESCHLOSSEN });
-  const kaputt = await beendeAnruf({ failWrite: true, overrides: ABGESCHLOSSEN });
+test("Meldung: Schreibfehler im Posteingang, es geht weder SMS noch Mail raus", async () => {
+  const ok = await beendeAnruf({ failWrite: false, overrides: ABGEBROCHEN });
+  const kaputt = await beendeAnruf({ failWrite: true, overrides: ABGEBROCHEN });
   assert.equal(ok.sms.length, 0);
   assert.equal(ok.mails.length, 0);
   assert.equal(kaputt.sms.length, 0);
@@ -92,15 +92,15 @@ test("Abgebrochener Anruf: Schreibfehler stoppt die Fehlerbehandlung nicht", asy
 });
 
 test("Schreibfehler wird protokolliert und nicht als gespeichert gemeldet", async () => {
-  const kaputt = await beendeAnruf({ failWrite: true, overrides: ABGESCHLOSSEN });
+  const kaputt = await beendeAnruf({ failWrite: true, overrides: ABGEBROCHEN });
   assert.deepEqual(kaputt.errors, [["[notification]", WRITE_ERROR]]);
   assert.equal(kaputt.notes.length, 0);
 });
 
 test("Erfolgreiches Schreiben: Eintrag mit Titel und Anruf, nichts protokolliert", async () => {
-  const ok = await beendeAnruf({ failWrite: false, overrides: ABGESCHLOSSEN });
+  const ok = await beendeAnruf({ failWrite: false, overrides: ABGEBROCHEN });
   assert.equal(ok.notes.length, 1);
-  assert.match(ok.notes[0].body, /Termin steht/);
+  assert.match(ok.notes[0].body, /\+4915112345678/);
   assert.ok(ok.notes[0].callId);
   assert.deepEqual(ok.errors, []);
 });

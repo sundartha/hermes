@@ -1,7 +1,6 @@
-import { oneMonthBack } from "../utils/month.ts";
-import { MS_PER_SECOND } from "../utils/timer.ts";
+import { oneMonthBack, MS_PER_SECOND } from "../utils/eingang.ts";
 
-export { MS_PER_SECOND } from "../utils/timer.ts";
+export { MS_PER_SECOND } from "../utils/eingang.ts";
 
 interface PeriodSeconds {
   currentPeriodStart?: number | null | undefined;

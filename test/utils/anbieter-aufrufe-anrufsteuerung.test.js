@@ -45,7 +45,6 @@ const AUFLEGE_ANTWORTEN = [
     ergebnis: "fehler",
   },
 ];
-const BELEG_MIKRO_CENT = 5_000_000;
 const SOLL_RUFNUMMER = "+4930123456";
 const HOECHSTDAUER_S = 60;
 const ZEITGRENZE_MS = 120_000;
@@ -55,7 +54,6 @@ const telnyx = {
   anrufStart: { status: HTTP_OK, koerper: { sid: "CAmessung_start" } },
   auflegen: { status: HTTP_OK, koerper: {} },
   suche: { status: HTTP_OK, koerper: { data: [] } },
-  belege: () => ({ data: [] }),
 };
 
 const telnyxStub = http.createServer(async (req, res) => {
@@ -66,8 +64,6 @@ const telnyxStub = http.createServer(async (req, res) => {
   if (req.url.startsWith("/v2/texml/calls/")) antwort = telnyx.anrufStart;
   else if (req.url.startsWith("/v2/texml/Accounts/") || req.url.endsWith("/actions/hangup")) antwort = telnyx.auflegen;
   else if (req.url.startsWith("/v2/number_orders?")) antwort = { status: HTTP_OK, koerper: { data: [] } };
-  else if (req.url.startsWith("/v2/detail_records"))
-    antwort = { status: HTTP_OK, koerper: telnyx.belege(new URL(req.url, "http://x").searchParams) };
   res.writeHead(antwort.status, { "content-type": "application/json" });
   res.end(JSON.stringify(antwort.koerper));
 });
@@ -76,7 +72,6 @@ process.env.TELNYX_API_BASE = `http://127.0.0.1:${telnyxStub.address().port}`;
 process.env.TELNYX_API_KEY = "KEYtest-anrufsteuerung";
 process.env.TELNYX_CONNECTION_ID = "conn_test";
 process.env.TELNYX_ACCOUNT_SID = "acct_test";
-process.env.PROVIDER_CURRENCY = "USD";
 
 const helfer = await import("../helpers.js");
 const { seedCall, seedState, schalteNebenkanaeleAb } = helfer;
@@ -105,7 +100,6 @@ const { appOhneAbhaengigkeiten } = await import("../gemeinsam/app-ohne-abhaengig
 const { kaufAn } = await import("../nummern/kauf-hilfen.js");
 const { voiceControl, numberProvisioning } = await import("../../src/telephony/registry.ts");
 const { config: hermesConfig } = await import("../../src/config.ts");
-const telephonie = hermesConfig.telephony;
 const ANRUF_FUER = (nummer) => `anruf_${nummer}`;
 
 after(() => new Promise((fertig) => telnyxStub.close(fertig)));
@@ -115,7 +109,6 @@ function zuruecksetzen() {
   telnyx.anrufStart = { status: HTTP_OK, koerper: { sid: "CAmessung_start" } };
   telnyx.auflegen = { status: HTTP_OK, koerper: {} };
   telnyx.suche = { status: HTTP_OK, koerper: { data: [] } };
-  telnyx.belege = () => ({ data: [] });
 }
 
 function startEmpfaenger() {
@@ -232,7 +225,6 @@ async function einrichtungStarten() {
     makeOnboardRoutes({
       store: speicher,
       config: withConfigNamespaces({
-        maxNumbers: 10,
         maxNumbersPerTenant: 1,
         provisioningEnabled: true,
         provisioningCountry: "DE",
@@ -282,85 +274,6 @@ test("S7: weder Nummern noch Fehlertext tauchen im Export auf, die Label-Namen s
   const labelNamen = (metrik, punkte) => [...new Set(punkte.flatMap((p) => p.attributes.map((a) => a.key)))].sort();
   assert.deepEqual(labelNamen(zaehler, zaehler.sum.dataPoints), ["anbieter", "ergebnis", "vorgang"]);
   assert.deepEqual(labelNamen(dauer, dauer.histogram.dataPoints), ["anbieter", "vorgang"]);
-});
-
-const BELEGZEIT = "2026-11-10T12:00:00.000Z";
-const CALL_BEGINN = "2026-11-10T11:58:00.000Z";
-const CALL_ENDE = "2026-11-10T12:01:00.000Z";
-
-function belegeFuerAnruf() {
-  const zeit = BELEGZEIT;
-  telnyx.belege = (abfrage) => {
-    const typ = abfrage.get("filter[record_type]");
-    if (typ !== "sip-trunking" && typ !== "call-control") return { data: [] };
-    return {
-      data: [
-        {
-          record_type: typ,
-          cost: typ === "sip-trunking" ? "0.05" : "0",
-          currency: "USD",
-          telnyx_session_id: "sess_steuerung",
-          call_control_id: "cc_steuerung",
-          started_at: zeit,
-          finished_at: zeit,
-          billed_sec: 120,
-        },
-      ],
-    };
-  };
-}
-
-async function belegeAbrufen({ mitMessung, ohneSchluessel = false }) {
-  zuruecksetzen();
-  belegeFuerAnruf();
-  const gespeicherterSchluessel = telephonie.telnyxApiKey;
-  if (ohneSchluessel) telephonie.telnyxApiKey = "";
-  const stummgeschaltet = mock.method(console, "log", () => {});
-  const abrufen = async () => {
-    const steuerung = voiceControl("telnyx");
-    const pool = await steuerung.fetchCostRecordPool({});
-    const zugeordnet = steuerung.assignCostRecords(pool, {
-      legId: "cc_steuerung",
-      startedAt: CALL_BEGINN,
-      endedAt: CALL_ENDE,
-    });
-    return { pool, zugeordnet };
-  };
-  try {
-    if (!mitMessung) return { ...(await abrufen()), exporte: [] };
-    return await mitTelemetrie(async ({ telemetrie, empfaenger }) => {
-      const ergebnis = await abrufen();
-      await telemetrie.spuele();
-      return { ...ergebnis, exporte: empfaenger.empfangen };
-    });
-  } finally {
-    stummgeschaltet.mock.restore();
-    telephonie.telnyxApiKey = gespeicherterSchluessel;
-  }
-}
-
-test("B5: die Kostenbelege des Anrufs sind mit und ohne Messung gleich und die Zuordnung bleibt synchron", async () => {
-  const ohne = await belegeAbrufen({ mitMessung: false });
-  const mit = await belegeAbrufen({ mitMessung: true });
-  assert.equal(typeof mit.zugeordnet.then, "undefined");
-  assert.equal(mit.zugeordnet.ok, true);
-  assert.deepEqual(
-    mit.zugeordnet.records.map((r) => [r.recordType, r.costMicroCents]),
-    [
-      ["sip-trunking", BELEG_MIKRO_CENT],
-      ["call-control", 0],
-    ],
-  );
-  assert.deepEqual(mit.zugeordnet, ohne.zugeordnet);
-  assert.deepEqual(mit.pool, ohne.pool);
-  assert.deepEqual(zaehlerPunkte(mit.exporte), []);
-});
-
-test("B8: ohne Telnyx-Schluessel geht keine Anfrage raus und der Export hat keinen Zaehler telnyx/fehler", async () => {
-  const lauf = await belegeAbrufen({ mitMessung: true, ohneSchluessel: true });
-  assert.deepEqual(lauf.pool, { ok: false, reason: "config_missing", requests: 0, pages: 0 });
-  assert.deepEqual(telnyx.anfragen, []);
-  assert.deepEqual(zaehlerPunkte(lauf.exporte).filter((p) => p.anbieter === "telnyx"), []);
 });
 
 async function bricheAb(url, kennung) {

@@ -1,4 +1,4 @@
-import { MCP_URL } from "../agent-docs.js";
+import { CHATGPT_VERBINDUNG, MCP_URL } from "../agent-docs.js";
 import { PLAN_CATALOG, SETUP_FEE_CENTS, findPlan, formatPlanPrice } from "../plans.js";
 
 const DAYS_PER_MONTH = 30;
@@ -11,6 +11,14 @@ const price = (cents, lang) => formatPlanPrice(cents, "eur", lang);
 const setupEuros = SETUP_FEE_CENTS / CENTS_PER_EURO;
 const centsPerDay = Math.round(pro.amountCents / DAYS_PER_MONTH);
 const talkTimeFactor = pro.includedMinutes / starter.includedMinutes;
+
+const chatgptSchritte = (lang) =>
+  Object.fromEntries(
+    CHATGPT_VERBINDUNG.schritte.flatMap(({ [lang]: text, wennKopiert }, index) => [
+      [`vb.schritt.${index}`, text],
+      ...(wennKopiert ? [[`vb.schritt.${index}.kopiert`, wennKopiert[lang]]] : []),
+    ]),
+  );
 
 export default {
   en: {
@@ -42,7 +50,9 @@ export default {
     "schutz.antwort1": "“I don’t know it.",
     "schutz.antwort2": "Wouldn’t tell you if I did.”",
     "ablauf.titel": ["How your assistant ", { tag: "em", text: "picks up the phone." }],
-    "ablauf.bildAriaHoch": "From top to bottom: Caesar tells his assistant in the chat “Table for four, Friday, 8 pm”. The assistant calls the Hermes tool. Hermes phones the tavern. The tavern says yes, and the summary appears in the chat.",
+    "ablauf.bildAriaHoch": "From top to bottom: Caesar asks his assistant in the chat for a “Table for four, Friday, 8 pm”. Hermes phones the tavern. The tavern says yes, and the answer appears in the chat.",
+    "ablauf.bildAriaQuer": "From left to right: Caesar asks his assistant in the chat for a “Table for four, Friday, 8 pm”. Hermes phones the tavern. The tavern says yes, and the answer appears in the chat.",
+    "ablauf.taverneSagtZu": [{ tag: "tspan", text: "The tavern" }, " says yes."],
     "ablauf.duSagst": [{ tag: "tspan", text: "You" }, " say"],
     "ablauf.wasAnsteht": "what you need.",
     "ablauf.deinAssistent": "Your assistant",
@@ -50,22 +60,11 @@ export default {
     "ablauf.fazit1": "Booked: Friday, 8 pm,",
     "ablauf.fazit2": "table for four.",
     "ablauf.fazit3": "The tavern can’t wait.",
-    "ablauf.gibtAuftrag": "hands over the task.",
     "ablauf.wirt1": "“Friday at eight?",
     "ablauf.wirt2": "Noted.”",
     "ablauf.schild": "Tavern",
     "ablauf.hermesRuft": [{ tag: "tspan", text: "Hermes" }, " makes the call."],
-    "ablauf.taverneHebt": [{ tag: "tspan", text: "The tavern" }, " picks up."],
-    "ablauf.lede": "Hermes is a tool your assistant uses on its own: it hands over the task, Hermes makes the call from a real number, and afterwards the chat shows what came of it.",
-    "ablauf.bildAriaQuerMcp": "From left to right: Caesar tells his assistant in the chat “Table for four, Friday, 8 pm”. The assistant calls the Hermes tool, connected via MCP. Hermes phones the tavern over the phone network. The tavern says yes, and the summary appears in the chat.",
-    "ablauf.werkzeug": "Tool",
-    "ablauf.zusammenfassung": "Summary",
-    "ablauf.fazit23": "table for four. The tavern can’t wait.",
-    "ablauf.telefonnetz": "Phone network",
     "ablauf.duSagstGanz": [{ tag: "tspan", text: "You" }, " say what you need."],
-    "ablauf.assistentGibt": [{ tag: "tspan", text: "Your assistant" }, " hands over the task."],
-    "ablauf.einrichten": ["Setup is ", { tag: "em", text: "one click" }, " in Claude or ChatGPT. Any other assistant gets this address:"],
-    "ablauf.kopieren": "Copy",
     "tarif.titel": ["Two plans. ", { tag: "em", text: "Cancel any month." }],
     "tarif.wahlAria": "Plan",
     "tarif.starterSatz": "For anyone who never wants to miss a call again.",
@@ -108,6 +107,10 @@ export default {
     "vb.marke": ["Hermes ", { tag: "span", text: "by Sundartha" }],
     "vb.titel": "Which assistant do you use?",
     "vb.einKlick": "One click to connect",
+    "vb.einfuegen": "Paste address",
+    "vb.chatgptTitel": "Connect ChatGPT",
+    "vb.chatgptOeffnen": "Open ChatGPT",
+    ...chatgptSchritte("en"),
     "vb.andere": [{ tag: "b", text: "A different AI?" }, " Gemini, Muse, Copilot or something else entirely: give it this prompt."],
     "vb.auftrag": `Please set up Hermes for me. Hermes is an MCP server that gives you a phone number of your own. Its address is ${MCP_URL}. Connect to it and tell me step by step what I need to do.`,
     "vb.kopieren": "Copy prompt",
@@ -143,7 +146,9 @@ export default {
     "schutz.antwort1": "„Kenne ich nicht.",
     "schutz.antwort2": "Würde ich dir auch nicht sagen.“",
     "ablauf.titel": ["Wie dein Assistent ", { tag: "em", text: "zum Hörer greift." }],
-    "ablauf.bildAriaHoch": "Von oben nach unten: Caesar sagt seinem Assistenten im Chat „Tisch für vier, Freitag, 20 Uhr“. Der Assistent ruft das Werkzeug Hermes auf. Hermes telefoniert mit der Taverne. Die Taverne sagt zu, und die Zusammenfassung erscheint im Chat.",
+    "ablauf.bildAriaHoch": "Von oben nach unten: Caesar bittet seinen Assistenten im Chat um einen „Tisch für vier, Freitag, 20 Uhr“. Hermes ruft in der Taverne an. Die Taverne sagt zu, und die Antwort steht im Chat.",
+    "ablauf.bildAriaQuer": "Von links nach rechts: Caesar bittet seinen Assistenten im Chat um einen „Tisch für vier, Freitag, 20 Uhr“. Hermes ruft in der Taverne an. Die Taverne sagt zu, und die Antwort steht im Chat.",
+    "ablauf.taverneSagtZu": [{ tag: "tspan", text: "Die Taverne" }, " sagt zu."],
     "ablauf.duSagst": [{ tag: "tspan", text: "Du" }, " sagst,"],
     "ablauf.wasAnsteht": "was ansteht.",
     "ablauf.deinAssistent": "Dein Assistent",
@@ -151,22 +156,11 @@ export default {
     "ablauf.fazit1": "Reserviert: Freitag, 20 Uhr,",
     "ablauf.fazit2": "Tisch für vier.",
     "ablauf.fazit3": "Die Taverne freut sich.",
-    "ablauf.gibtAuftrag": "gibt den Auftrag.",
     "ablauf.wirt1": "„Freitag um acht?",
     "ablauf.wirt2": "Ist notiert.“",
     "ablauf.schild": "Taverne",
     "ablauf.hermesRuft": [{ tag: "tspan", text: "Hermes" }, " ruft an."],
-    "ablauf.taverneHebt": [{ tag: "tspan", text: "Die Taverne" }, " hebt ab."],
-    "ablauf.lede": "Hermes ist ein Werkzeug, das dein Assistent selbst bedient: Er gibt den Auftrag, Hermes telefoniert über eine echte Nummer, und danach steht im Chat, was herauskam.",
-    "ablauf.bildAriaQuerMcp": "Von links nach rechts: Caesar sagt seinem Assistenten im Chat „Tisch für vier, Freitag, 20 Uhr“. Der Assistent ruft das Werkzeug Hermes auf, verbunden über MCP. Hermes telefoniert über das Telefonnetz mit der Taverne. Die Taverne sagt zu, und die Zusammenfassung erscheint im Chat.",
-    "ablauf.werkzeug": "Werkzeug",
-    "ablauf.zusammenfassung": "Zusammenfassung",
-    "ablauf.fazit23": "Tisch für vier. Die Taverne freut sich.",
-    "ablauf.telefonnetz": "Telefonnetz",
     "ablauf.duSagstGanz": [{ tag: "tspan", text: "Du" }, " sagst, was ansteht."],
-    "ablauf.assistentGibt": [{ tag: "tspan", text: "Dein Assistent" }, " gibt den Auftrag."],
-    "ablauf.einrichten": ["Einrichten ist ", { tag: "em", text: "ein Klick" }, " in Claude oder ChatGPT. Jeder andere Assistent bekommt diese Adresse:"],
-    "ablauf.kopieren": "Kopieren",
     "tarif.titel": ["Zwei Tarife. ", { tag: "em", text: "Jeden Monat kündbar." }],
     "tarif.wahlAria": "Tarif",
     "tarif.starterSatz": "Für alle, die keinen Anruf mehr verpassen wollen.",
@@ -209,6 +203,10 @@ export default {
     "vb.marke": ["Hermes ", { tag: "span", text: "von Sundartha" }],
     "vb.titel": "Welchen Assistenten nutzt du?",
     "vb.einKlick": "Ein Klick, dann verbunden",
+    "vb.einfuegen": "Adresse einfügen",
+    "vb.chatgptTitel": "ChatGPT verbinden",
+    "vb.chatgptOeffnen": "ChatGPT öffnen",
+    ...chatgptSchritte("de"),
     "vb.andere": [{ tag: "b", text: "Eine andere KI?" }, " Gemini, Muse, Copilot oder eine ganz andere: Gib ihr diesen Auftrag."],
     "vb.auftrag": `Richte bitte Hermes für mich ein. Hermes ist ein MCP-Server, der dir eine eigene Telefonnummer gibt. Seine Adresse ist ${MCP_URL}. Verbinde dich damit und sag mir Schritt für Schritt, was ich dafür tun muss.`,
     "vb.kopieren": "Auftrag kopieren",

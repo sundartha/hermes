@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { captureConsole, makeConfigOverrides, makeTelnyxSigner } from "../helpers.js";
-import { dialSip, say, gather, redirect } from "../../src/begriffe/directives.ts";
+import { captureConsole, makeConfigOverrides, makeTelnyxSigner, nowSeconds } from "../helpers.js";
+import { dialSip, say, redirect } from "../../src/begriffe/directives.ts";
 import { TELNYX_RESERVIERUNG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
 
 const API_BASE = "https://telnyx.adapter.test";
@@ -16,7 +16,7 @@ process.env.TELNYX_ACCOUNT_SID = ACCOUNT_SID;
 const { config } = await import("../../src/config.ts");
 const registry = await import("../../src/telephony/registry.ts");
 
-const { withConfig } = makeConfigOverrides(config);
+const { withConfig, withBlankedConfig } = makeConfigOverrides(config);
 const voice = registry.voiceControl("telnyx");
 
 function stubFetch(response = {}) {
@@ -107,6 +107,46 @@ test("Signatur: ein Body, der kein Buffer ist, wirft nicht, sondern lehnt ab", a
   });
 });
 
+test("Signatur: mit einem gueltigen PEM-Schluessel gilt eine echte Signatur", async () => {
+  const signer = makeTelnyxSigner();
+  await withConfig("telnyxPublicKey", signer.publicKeyPem, () => {
+    assert.equal(verify(signer, { ts: String(nowSeconds()), body: "{}" }), true);
+  });
+});
+
+test("Signatur: veraenderter Inhalt, fehlender Inhalt sowie fehlende oder leere Signatur werden abgelehnt", async () => {
+  const signer = makeTelnyxSigner();
+  const ts = String(nowSeconds());
+  const rawBody = Buffer.from("original");
+  const signatur = signer.sign(ts, rawBody);
+  const faelle = [
+    ["unveraendert", { signatur, rawBody }, true],
+    ["veraenderter Inhalt", { signatur, rawBody: Buffer.from("manipuliert") }, false],
+    ["fehlender Inhalt", { signatur, rawBody: undefined }, false],
+    ["fehlende Signatur", { signatur: undefined, rawBody }, false],
+    ["leere Signatur", { signatur: "", rawBody }, false],
+  ];
+  await withConfig("telnyxPublicKey", signer.publicKeyBase64, () => {
+    const pruefer = registry.inboundSignatureVerifier();
+    for (const [name, fall, erwartet] of faelle) {
+      const headers = { "telnyx-timestamp": ts };
+      if (fall.signatur !== undefined) headers["telnyx-signature-ed25519"] = fall.signatur;
+      assert.equal(pruefer.verifyInboundSignature({ headers, rawBody: fall.rawBody }), erwartet, name);
+    }
+    assert.equal(pruefer.verifyInboundSignature({ headers: {}, rawBody }), false, "ganz ohne Kopfzeilen");
+  });
+});
+
+test("Signatur: ohne hinterlegten Schluessel wird jede Signatur abgelehnt", async () => {
+  const signer = makeTelnyxSigner();
+  const ts = String(nowSeconds());
+  for (const key of ["", undefined, null, 5, {}]) {
+    await withConfig("telnyxPublicKey", key, () => {
+      assert.equal(verify(signer, { ts, body: "{}" }), false, JSON.stringify(key));
+    });
+  }
+});
+
 test("Call-Steuerung: playbackStart und bridge senden Bearer, JSON und den genauen Aktionskoerper", async () => {
   const calls = stubFetch();
   await voice.playbackStart("cc_1", { audioUrl: "https://audio.test/a.mp3" });
@@ -139,6 +179,34 @@ test("Call-Steuerung: Erfolg loggt Operation und Status, Fehler wirft mit Status
       return true;
     },
   );
+});
+
+test("Auflegen per Call Control: genau eine Anfrage an die Hangup-Aktion der Leitung", async () => {
+  const calls = stubFetch();
+  await voice.endCallViaCallControl("cc_1");
+  assert.deepEqual(
+    calls.map((c) => [c.url, c.opts.method, c.opts.headers["Content-Type"]]),
+    [[`${API_BASE}/v2/calls/cc_1/actions/hangup`, "POST", "application/json"]],
+  );
+});
+
+test("Auflegen per Call Control: ein HTTP-Fehler wird gemeldet, ohne dass der Schluessel in der Meldung steht", async () => {
+  stubFetch({ ok: false, status: 404 });
+  await assert.rejects(
+    () => voice.endCallViaCallControl("cc_1"),
+    (err) => {
+      assert.match(err.message, /HTTP 404/);
+      assert.ok(!err.message.includes(API_KEY));
+      return true;
+    },
+  );
+});
+
+test("Auflegen per Call Control: ohne Schluessel oder ohne Leitungs-ID geht nichts hinaus", async () => {
+  const calls = stubFetch();
+  await withBlankedConfig("telnyxApiKey", () => assert.rejects(() => voice.endCallViaCallControl("cc_1")));
+  await assert.rejects(() => voice.endCallViaCallControl(""));
+  assert.deepEqual(calls, []);
 });
 
 test("dialCallControl: bildet jedes Feld auf den Telnyx-Koerper ab und liefert die Leitungs-ID", async () => {
@@ -241,10 +309,8 @@ test("Render: Dial-SIP ohne Pflichtfeld oder mit unbrauchbarer Frist wirft", () 
   assert.throws(() => renderer.renderDirectives([{ kind: "unbekannt" }]), /unbekannte Direktive: unbekannt/);
 });
 
-test("Render: Weiterleitung, Ansage mit Audio und Eingabe ohne Ansage", () => {
+test("Render: Weiterleitung und Ansage mit Audio", () => {
   const xml = renderer.renderDirectives([redirect("https://agent.test/r?a=1&b=2"), say("Hallo", undefined, "https://audio.test/h.mp3")]);
   assert.ok(xml.endsWith('<Redirect method="POST">https://agent.test/r?a=1&amp;b=2</Redirect><Play>https://audio.test/h.mp3</Play></Response>'));
-  const leer = renderer.renderDirectives([gather({ action: "https://agent.test/g" })]);
-  assert.match(leer, /<Gather input="speech" language="de-DE"[^>]* action="https:\/\/agent\.test\/g" method="POST"\/>/);
 });
 

@@ -18,7 +18,9 @@ const JSON_KOPF = { "content-type": "application/json" };
 const FORM_KOPF = { "content-type": "application/x-www-form-urlencoded" };
 const UNGUELTIG = { error: "invalid_body" };
 
-async function mitTtsAbruf(run) {
+const TON = Buffer.from([1, 2, 3]);
+
+async function mitTtsAbruf(run, entnimm = async () => ({ contentType: "audio/mpeg", bytes: TON })) {
   const angefragt = [];
   const app = express();
   app.use(
@@ -31,7 +33,7 @@ async function mitTtsAbruf(run) {
       ttsStore: {
         takeOnce: async (token) => {
           angefragt.push(token);
-          return { contentType: "audio/mpeg", bytes: Buffer.from([1, 2, 3]) };
+          return entnimm();
         },
       },
       lifecycle: { reattachActiveCall: async () => ({ call: null }) },
@@ -68,9 +70,21 @@ test("voice-eingaben: ein ungueltiges TTS-Token liefert 404 ohne Zugriff auf den
       const res = await abrufMitFrist(`${basis}/voice/tts/${token}`);
       assert.equal(res.status, HTTP_OK, token);
       assert.equal(res.headers.get("content-type"), "audio/mpeg");
+      assert.deepEqual(Buffer.from(await res.arrayBuffer()), TON, token);
     }
     assert.deepEqual(angefragt, gueltig);
   });
+});
+
+test("voice-eingaben: ist die Audio-Ablage nicht lesbar, antwortet der Audio-Abruf 404 statt zu haengen", async () => {
+  await mitTtsAbruf(
+    async (basis, angefragt) => {
+      const res = await abrufMitFrist(`${basis}/voice/tts/abc`);
+      assert.equal(res.status, HTTP_NOT_FOUND);
+      assert.deepEqual(angefragt, ["abc"]);
+    },
+    () => Promise.reject(new Error("Ablage kaputt")),
+  );
 });
 
 const anrufIn = (stand, id) => stand.calls.find((call) => call.id === id);

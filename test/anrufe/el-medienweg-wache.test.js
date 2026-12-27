@@ -33,6 +33,8 @@ test("medienwegAus leitet den Weg aus dem call_sid-Praefix ab", () => {
     [mitSid(SCL_SID), "livekit"],
     [mitSid(OTB_SID), "sipgo"],
     [mitSid("xyz_1234"), "unbekannt"],
+    [mitSid("SCLabc"), "unbekannt"],
+    [mitSid("xSCL_abc"), "unbekannt"],
     [gespraechMit(undefined), null],
     [gespraechMit({ call_id: OTB_SID }), null],
     [null, null],

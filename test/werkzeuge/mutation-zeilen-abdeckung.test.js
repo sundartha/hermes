@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 
-import { ausgefuehrteMutanten, schutzOrte } from "../../tools/pruefen.mjs";
+import { ausgefuehrteStellen, schutzOrte } from "../../tools/pruefen.mjs";
 import { abdeckungImPlan, eintrag, testlaufMessen } from "../helpers/abdeckung-im-plan.mjs";
 
 const PRUEFEN = resolve(import.meta.dirname, "../../tools/pruefen.mjs");
@@ -50,19 +50,8 @@ test("Ein Mutant gilt als ausgeführt, wenn der Test seinen Schutzaufruf erreich
     const lauf = spawnSync(process.execPath, [join(ordner, "test.mjs")], { env: { ...process.env, NODE_V8_COVERAGE: abdeckung } });
     assert.equal(lauf.status, 0);
     const prozesse = readdirSync(abdeckung).map((name) => JSON.parse(readFileSync(join(abdeckung, name), "utf8")).result);
-    assert.deepEqual(ausgefuehrteMutanten(prozesse, schutzOrte([quelle])), ["1"]);
+    assert.deepEqual(ausgefuehrteStellen(prozesse, schutzOrte([quelle])), ["1"]);
   });
-});
-
-test("Eine Datei, die ein Prozess nie lädt, führt keinen Mutanten aus", () => {
-  const prozesse = [[{ url: "file:///anders.mjs", functions: [{ ranges: [{ startOffset: 0, endOffset: 99, count: 1 }] }] }]];
-  assert.deepEqual(ausgefuehrteMutanten(prozesse, { 1: { datei: "/quelle.mjs", offset: 5 } }), []);
-});
-
-test("Die Ausführung in irgendeinem Prozess genügt", () => {
-  const skript = (count) => [{ url: "file:///quelle.mjs", functions: [{ ranges: [{ startOffset: 0, endOffset: 99, count: 1 }, { startOffset: 4, endOffset: 9, count }] }] }];
-  assert.deepEqual(ausgefuehrteMutanten([skript(0), skript(1)], { 1: { datei: "/quelle.mjs", offset: 5 } }), ["1"]);
-  assert.deepEqual(ausgefuehrteMutanten([skript(0)], { 1: { datei: "/quelle.mjs", offset: 5 } }), []);
 });
 
 function aufbauen(ordner, abdeckung = {}) {
@@ -142,7 +131,7 @@ test("Ein Mutant in einer Zeile, die nur eine Testdatei ausführt, wird von gena
 test("Ein Mutant, den die Testdatei mit seiner Zeile nicht tötet, überlebt; die anderen Dateien laufen nicht", async () => {
   await mitOrdner(async (ordner) => {
     aufbauen(ordner, GEMESSEN);
-    assert.deepEqual(mutantLauf(ordner, "2"), { id: "2", ergebnis: "überlebt", laeufe: 1 });
+    assert.deepEqual(mutantLauf(ordner, "2"), { id: "2", ergebnis: "überlebt", unbemerkt: true, laeufe: 1 });
     assert.deepEqual(ausgefuehrt(ordner), { "test/zwei.test.js": 1 });
   });
 });
@@ -150,7 +139,7 @@ test("Ein Mutant, den die Testdatei mit seiner Zeile nicht tötet, überlebt; di
 test("Eine Zeile, die keine Testdatei ausführt, überlebt, ohne dass eine Testdatei läuft", async () => {
   await mitOrdner(async (ordner) => {
     aufbauen(ordner, GEMESSEN);
-    assert.deepEqual(mutantLauf(ordner, "9"), { id: "9", ergebnis: "überlebt", laeufe: 0 });
+    assert.deepEqual(mutantLauf(ordner, "9"), { id: "9", ergebnis: "überlebt", unbemerkt: true, laeufe: 0 });
     assert.deepEqual(ausgefuehrt(ordner), {});
   });
 });
@@ -158,8 +147,17 @@ test("Eine Zeile, die keine Testdatei ausführt, überlebt, ohne dass eine Testd
 test("Eine Testdatei ohne Abdeckung oder mit null zählt als alles und läuft für jeden Mutanten", async () => {
   await mitOrdner(async (ordner) => {
     aufbauen(ordner, { "test/eins.test.js": null });
-    assert.deepEqual(mutantLauf(ordner, "2"), { id: "2", ergebnis: "überlebt", laeufe: 3 });
+    assert.deepEqual(mutantLauf(ordner, "2"), { id: "2", ergebnis: "überlebt", unbemerkt: true, laeufe: 3 });
     assert.deepEqual(ausgefuehrt(ordner), { "test/eins.test.js": 1, "test/keins.test.js": 1, "test/zwei.test.js": 1 });
+  });
+});
+
+test("Passt eine Testdatei nicht mehr ins Zeitbudget, heißt der unbemerkte Mutant „nicht zu Ende geprüft, 2 von 3 Tests“", async () => {
+  await mitOrdner(async (ordner) => {
+    const plan = aufbauen(ordner);
+    writeFileSync(join(ordner, "plan.json"), JSON.stringify({ ...plan, dauer: { "test/keins.test.js": 86_400_000 } }));
+    assert.deepEqual(mutantLauf(ordner, "2"), { id: "2", ergebnis: "nicht zu Ende geprüft, 2 von 3 Tests", unbemerkt: true, laeufe: 2 });
+    assert.deepEqual(ausgefuehrt(ordner), { "test/eins.test.js": 1, "test/zwei.test.js": 1 });
   });
 });
 
@@ -199,8 +197,8 @@ test("Die Messung eines Sechstels deckt nur dessen Testdateien ab; alle Teile zu
 test("Ein Import mit Query oder Hash zählt als dieselbe Datei", () => {
   const skript = (url) => [{ url, functions: [{ ranges: [{ startOffset: 0, endOffset: 99, count: 1 }] }] }];
   const orte = { 1: { datei: "/quelle.mjs", offset: 5 } };
-  for (const url of ["file:///quelle.mjs?x", "file:///quelle.mjs#y", "file:///quelle.mjs?x=1#y"]) assert.deepEqual(ausgefuehrteMutanten([skript(url)], orte), ["1"]);
-  assert.deepEqual(ausgefuehrteMutanten([skript("file:///quelle.mjs2?x")], orte), []);
+  for (const url of ["file:///quelle.mjs?x", "file:///quelle.mjs#y", "file:///quelle.mjs?x=1#y"]) assert.deepEqual(ausgefuehrteStellen([skript(url)], orte), ["1"]);
+  assert.deepEqual(ausgefuehrteStellen([skript("file:///quelle.mjs2?x")], orte), []);
 });
 
 test("Eine Zeile, die nur ein vom Elternwächter sanft beendeter Kindprozess mit frischer Umgebung ausführt, zählt als ausgeführt", async () => {
@@ -217,7 +215,7 @@ test("Eine Zeile, die nur ein vom Elternwächter sanft beendeter Kindprozess mit
     assert.equal(signal, null);
     assert.equal(code, 143);
     const prozesse = readdirSync(abdeckung).map((name) => JSON.parse(readFileSync(join(abdeckung, name), "utf8")).result);
-    assert.deepEqual(ausgefuehrteMutanten(prozesse, schutzOrte([quelle])), ["1"]);
+    assert.deepEqual(ausgefuehrteStellen(prozesse, schutzOrte([quelle])), ["1"]);
   } finally {
     rmSync(ordner, { recursive: true, force: true });
   }
@@ -255,14 +253,14 @@ test("Ein Mutant, den nur ein zuvor einmal wackelnder Test tötet, wird getötet
   });
 });
 
-test("Eine Testdatei, die zweimal ohne Mutant rot ist, fliegt mit Logzeile für den Rest des Jobs raus; der Mutant überlebt", async () => {
+test("Eine Testdatei, die zweimal ohne Mutant rot ist, fliegt mit Logzeile für den Rest des Jobs raus; jeder weitere Mutant nennt sie als ausgeschlossen statt „überlebt“", async () => {
   await mitOrdner(async (ordner) => {
     aufbauenMitKontrolle(ordner, ["test/rot.test.js", "test/zwei.test.js"]);
     const erster = mutantLauf(ordner, "2");
-    assert.deepEqual(erster, { id: "2", ergebnis: "überlebt", ausgeschlossen: ["test/rot.test.js"], laeufe: 4 });
+    assert.deepEqual(erster, { id: "2", ergebnis: "nicht zu Ende geprüft, 1 von 2 Tests, 1 ausgeschlossen, weil schon ohne Fehler rot", unbemerkt: true, ausgeschlossen: ["test/rot.test.js"], laeufe: 4 });
     assert.deepEqual(basisRotZeilen({ schluessel: "src/quelle.mjs:6/2", ...erster }), ["Basis rot: test/rot.test.js war bei src/quelle.mjs:6/2 zweimal ohne Mutant rot und ist für den Rest des Jobs ausgeschlossen"]);
     assert.equal(ausgefuehrt(ordner)["test/rot.test.js"], 3);
-    assert.deepEqual(mutantLauf(ordner, "9"), { id: "9", ergebnis: "überlebt", laeufe: 1 });
+    assert.deepEqual(mutantLauf(ordner, "9"), { id: "9", ergebnis: "nicht zu Ende geprüft, 1 von 2 Tests, 1 ausgeschlossen, weil schon ohne Fehler rot", unbemerkt: true, laeufe: 1 });
     assert.equal(ausgefuehrt(ordner)["test/rot.test.js"], 3);
   });
 });
@@ -291,19 +289,19 @@ test("Namen in einer echt instrumentierten Zeile mit zwei Schutzaufrufen sind Me
   });
 });
 
-test("Ein nicht getöteter Mutant bleibt rot, auch bei „nicht geprüft (Frist)“", () => {
+test("Ein nicht getöteter Mutant bleibt rot, auch bei abgelaufener Frist", () => {
   const mutant = (ergebnis) => ({ schluessel: "src/quelle.mjs:3/1", mutation: "StringLiteral: \"\"", ergebnis });
   assert.equal(mutationUrteil([mutant("getötet")], 1), true);
-  for (const ergebnis of ["überlebt", "nicht geprüft (Frist)"]) assert.equal(mutationUrteil([mutant(ergebnis)], 1), false);
+  for (const ergebnis of ["überlebt", "nicht zu Ende geprüft, 40 von 872 Tests, Frist abgelaufen"]) assert.equal(mutationUrteil([mutant(ergebnis)], 1), false);
 });
 
-test("Eine Begründung im PR-Text macht weder einen überlebenden Mutanten noch einen „nicht geprüft (Frist)“ grün", () => {
+test("Eine Begründung im PR-Text macht weder einen überlebenden Mutanten noch einen mit abgelaufener Frist grün", () => {
   const mutant = (ergebnis) => ({ schluessel: "src/quelle.mjs:3/1", mutation: "StringLiteral: \"\"", ergebnis });
   const vorher = process.env.PR_TEXT;
   process.env.PR_TEXT = "## Überlebende Mutanten\n\n- `src/quelle.mjs:3/1`: äquivalent, der Text ändert nur die Anzeige und kein Ergebnis\n";
   try {
     assert.equal(mutationUrteil([mutant("überlebt")], 1), false, "Ein überlebender Mutant bleibt rot, auch mit Begründung im PR-Text");
-    assert.equal(mutationUrteil([mutant("nicht geprüft (Frist)")], 1), false);
+    assert.equal(mutationUrteil([mutant("nicht zu Ende geprüft, 40 von 872 Tests, Frist abgelaufen")], 1), false);
   } finally {
     if (vorher === undefined) delete process.env.PR_TEXT;
     else process.env.PR_TEXT = vorher;

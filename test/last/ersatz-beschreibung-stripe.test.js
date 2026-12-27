@@ -56,24 +56,7 @@ const kundeAnlegen = (ersatz) =>
     felder: { "metadata[tenant_ref]": MANDANT },
   });
 
-const checkoutStarten = (ersatz, kunde) =>
-  stripe(ersatz, {
-    methode: "POST",
-    pfad: "/v1/checkout/sessions",
-    felder: {
-      mode: "subscription",
-      customer: kunde,
-      success_url: `${RUECKKEHR}?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${RUECKKEHR}?abgebrochen=1`,
-      "line_items[0][price]": TARIF_PREIS,
-      "line_items[0][quantity]": "1",
-      "metadata[tenant_ref]": MANDANT,
-      "subscription_data[metadata][tenant_ref]": MANDANT,
-      "subscription_data[metadata][plan_slug]": "starter",
-    },
-  });
-
-const kasseOeffnen = (ersatz) =>
+const kasseOeffnen = (ersatz, kunde) =>
   stripe(ersatz, {
     methode: "POST",
     pfad: "/v1/checkout/sessions",
@@ -83,10 +66,21 @@ const kasseOeffnen = (ersatz) =>
       return_url: `${RUECKKEHR}?session_id={CHECKOUT_SESSION_ID}`,
       "line_items[0][price]": TARIF_PREIS,
       "line_items[0][quantity]": "1",
-      "metadata[kauf_ohne_konto]": "1",
       "subscription_data[metadata][plan_slug]": "starter",
+      ...(kunde ? { customer: kunde } : { "metadata[kauf_ohne_konto]": "1" }),
     },
   });
+
+async function kasseBezahlen(ersatz, kasse) {
+  const antwort = await ersatz.hole("/ersatz/kasse-bezahlen", {
+    method: "POST",
+    headers: { ...ZUGANGS_KOPF, "content-type": "application/json" },
+    body: JSON.stringify({ kasse, email: "kaeufer@last.invalid", name: "Max Muster" }),
+  });
+  const text = await antwort.text();
+  assert.equal(antwort.status, HTTP_OK, `die offene Kasse lässt sich bezahlen: ${text}`);
+  return JSON.parse(text);
+}
 
 const aboAbfrage = (kunde) =>
   `/v1/subscriptions?customer=${encodeURIComponent(kunde)}&status=all&limit=100&expand[]=data.default_payment_method`;
@@ -96,12 +90,14 @@ const offeneSitzungen = (kunde) =>
 
 async function legeAboAn(ersatz) {
   const kunde = await (await kundeAnlegen(ersatz)).json();
-  await (await checkoutStarten(ersatz, kunde.id)).arrayBuffer();
+  const kasse = await (await kasseOeffnen(ersatz, kunde.id)).json();
+  await kasseBezahlen(ersatz, kasse.id);
   const liste = await stripeJson(ersatz, { pfad: aboAbfrage(kunde.id) });
   const [abo] = liste.data;
-  assert.ok(abo, `nach dem Checkout hat der Kunde ${kunde.id} ein Abo`);
+  assert.ok(abo, `nach dem Bezahlen hat der Kunde ${kunde.id} ein Abo`);
   return {
     kunde: kunde.id,
+    kasse: kasse.id,
     abo: abo.id,
     zahlungsmittel: abo.default_payment_method?.id ?? abo.default_payment_method,
   };
@@ -116,14 +112,11 @@ const AUFRUFE = Object.freeze({
       felder: { email: "kaeufer@last.invalid" },
     }),
   "POST /v1/checkout/sessions": async (ersatz) =>
-    checkoutStarten(ersatz, (await (await kundeAnlegen(ersatz)).json()).id),
+    kasseOeffnen(ersatz, (await (await kundeAnlegen(ersatz)).json()).id),
   "GET /v1/checkout/sessions": (ersatz, { kunde }) =>
     stripe(ersatz, { pfad: offeneSitzungen(kunde) }),
-  "GET /v1/checkout/sessions/{session}": async (ersatz) => {
-    const kunde = (await (await kundeAnlegen(ersatz)).json()).id;
-    const sitzung = await (await checkoutStarten(ersatz, kunde)).json();
-    return stripe(ersatz, { pfad: `/v1/checkout/sessions/${encodeURIComponent(sitzung.id)}` });
-  },
+  "GET /v1/checkout/sessions/{session}": (ersatz, { kasse }) =>
+    stripe(ersatz, { pfad: `/v1/checkout/sessions/${encodeURIComponent(kasse)}` }),
   "POST /v1/checkout/sessions/{session}": async (ersatz) => {
     const { id } = await (await kasseOeffnen(ersatz)).json();
     return stripe(ersatz, {
@@ -133,20 +126,13 @@ const AUFRUFE = Object.freeze({
     });
   },
   "POST /v1/checkout/sessions/{session}/expire": async (ersatz) => {
-    const kunde = (await (await kundeAnlegen(ersatz)).json()).id;
-    const sitzung = await (await checkoutStarten(ersatz, kunde)).json();
+    const { id } = await (await kasseOeffnen(ersatz)).json();
     return stripe(ersatz, {
       methode: "POST",
-      pfad: `/v1/checkout/sessions/${encodeURIComponent(sitzung.id)}/expire`,
+      pfad: `/v1/checkout/sessions/${encodeURIComponent(id)}/expire`,
       felder: {},
     });
   },
-  "POST /v1/billing_portal/sessions": (ersatz, { kunde }) =>
-    stripe(ersatz, {
-      methode: "POST",
-      pfad: "/v1/billing_portal/sessions",
-      felder: { customer: kunde, return_url: RUECKKEHR },
-    }),
   "GET /v1/subscriptions": (ersatz, { kunde }) => stripe(ersatz, { pfad: aboAbfrage(kunde) }),
   "GET /v1/subscriptions/{subscription_exposed_id}": (ersatz, { abo }) =>
     stripe(ersatz, { pfad: `/v1/subscriptions/${encodeURIComponent(abo)}` }),
@@ -249,18 +235,7 @@ test(
       vorlage: "/v1/checkout/sessions",
       ...offen,
     });
-    const antwort = await ersatz.hole("/ersatz/kasse-bezahlen", {
-      method: "POST",
-      headers: { ...ZUGANGS_KOPF, "content-type": "application/json" },
-      body: JSON.stringify({
-        kasse: JSON.parse(offen.text).id,
-        email: "kaeufer@last.invalid",
-        name: "Max Muster",
-      }),
-    });
-    const text = await antwort.text();
-    assert.equal(antwort.status, HTTP_OK, `die offene Kasse lässt sich bezahlen: ${text}`);
-    const bezahlt = JSON.parse(text);
+    const bezahlt = await kasseBezahlen(ersatz, JSON.parse(offen.text).id);
     befunde.push(
       ...pruefeWert({ fassung, schemaTeile: SITZUNG_SCHEMA, wert: bezahlt, weg: "bezahlte Kasse" }),
       ...pruefeAntwort({

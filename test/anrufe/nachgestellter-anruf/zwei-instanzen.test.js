@@ -16,7 +16,7 @@ import { warteBis } from "../../pg-helpers.js";
 import { satzAusAuftrag } from "../../helpers/begruessungssatz.js";
 import { CONV_ID } from "../../_iel-inbound-harness.js";
 import VERTRAG from "../../../docs/mcp-vertrag.json" with { type: "json" };
-import { calleeVon, elVon, starteAttrappe, vorspannUmgebung } from "../el-bein-attrappe.js";
+import { calleeVon, elVon, meldePfad, starteAttrappe, vorspannUmgebung } from "../el-bein-attrappe.js";
 import { mandantenAbruf, postgresAenderungen, postgresVorhanden, seedeMandant, starteHermesAufEchtemPostgres } from "../hermes-mit-postgres.js";
 
 const ROTPROBE = process.env.NACHGESTELLTER_ANRUF_ROTPROBE ?? "";
@@ -53,8 +53,8 @@ const MODELL_URTEIL = Object.freeze({
   summary: ZUSAMMENFASSUNG,
   actionItems: [],
   objective_achieved: true,
-  confirmed_by_counterparty: true,
-  confirmation_quote: ZEILEN[1],
+  reached: "person",
+  counterparty_answer: { kind: "agreed", text: "Der Termin steht.", quote: ZEILEN[1] },
 });
 const modellAntwort = makeJsonMessage("msg_7220");
 const ANRUF_SQL = "SELECT status, answered_at, stream_token, from_e164, elevenlabs_conversation_id, billed_at FROM call WHERE id = $1";
@@ -166,8 +166,8 @@ function telnyxRumpf(callId, typ, { bein = calleeVon(callId), status } = {}) {
   return JSON.stringify({ data: { id: `evt-7220-${(ereignisZaehler += 1)}`, event_type: typ, payload } });
 }
 
-function sendeTelnyx(srv, { callId, rumpf, koepfe }) {
-  return abrufMitFrist(`${srv.localUrl}/voice/vorspann?callId=${callId}`, {
+function sendeTelnyx(srv, { callId, bein = calleeVon(callId), rumpf, koepfe }) {
+  return abrufMitFrist(`${srv.localUrl}${meldePfad(callId, bein)}`, {
     method: "POST",
     headers: { "content-type": "application/json", ...koepfe },
     body: rumpf,
@@ -181,7 +181,7 @@ function signiert(signer, rumpf) {
 
 const telnyxEreignis = (srv, { signer, callId, typ, ...optionen }) => {
   const rumpf = telnyxRumpf(callId, typ, optionen);
-  return sendeTelnyx(srv, { callId, rumpf, koepfe: signiert(signer, rumpf) });
+  return sendeTelnyx(srv, { callId, bein: optionen.bein, rumpf, koepfe: signiert(signer, rumpf) });
 };
 
 async function mcp(srv, token, nachricht) {

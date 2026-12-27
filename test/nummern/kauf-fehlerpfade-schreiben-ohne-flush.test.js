@@ -11,7 +11,7 @@ const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "postfach@k
 const { OHNE_EL_ZUGANG, withConfigNamespaces } = await import("../config-namespaces-helper.js");
 const { fakeBilling, fakeProvisioner } = await import("../helpers.js");
 const { legeNummernAn } = await import("../pg-helpers.js");
-const speicher = await import("../../src/store.js");
+const speicher = await import("../../src/store/eingang.js");
 const { makeProvisioningOrchestrator } = await import("../../src/nummern/eingang.ts");
 const { handleProvisionJob } = await import("../../src/nummern/eingang.ts");
 
@@ -55,7 +55,6 @@ function kaufen({ nummer, auftrag, tenantId }, { provisioner, bezahlt = false, b
     numberSetupFeeCents: 500,
     paymentCurrency: "eur",
     provisioningEnabled: true,
-    maxNumbers: 50,
     maxNumbersPerTenant: 1,
     provisioningRedriveMaxAgeMs: 3_600_000,
     geoEnabled: false,

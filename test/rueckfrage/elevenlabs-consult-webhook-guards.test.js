@@ -24,6 +24,7 @@ const OWNER_CALL_ID = "call_el_owner";
 const OWNER_CONVERSATION_ID = "conv_el_owner_1";
 
 const QUESTION = "Darf ich den Termin am Donnerstag zusagen?";
+const ANBIETER_FRAGE = "Welche Automarke, welches Modell und Baujahr hat das Auto für die Bremsenprüfung?";
 const ZUSTELLFRIST_MS = 400;
 const ZEITTOLERANZ_MS = 100;
 const ZEITGRENZE_MS = 120_000;
@@ -57,21 +58,18 @@ const consultCount = (call) => (Array.isArray(call.consults) ? call.consults.len
 
 const activeCall = (overrides) => seedCall({ status: "active", maxDurationS: 300, ...overrides });
 
-function seedOwnAndForeign(extra = {}) {
-  return {
-    ...seedState({
-      tenants: [{ id: FOREIGN_TENANT_ID, status: "active", ownerName: "Fremd", kycLevel: "card" }],
-      calls: [
-        activeCall({ id: OWN_CALL_ID, elevenlabsConversationId: OWN_CONVERSATION_ID }),
-        activeCall({
-          id: FOREIGN_CALL_ID,
-          tenantId: FOREIGN_TENANT_ID,
-          elevenlabsConversationId: FOREIGN_CONVERSATION_ID,
-        }),
-      ],
-    }),
-    ...extra,
-  };
+function seedOwnAndForeign(ownCall = {}) {
+  return seedState({
+    tenants: [{ id: FOREIGN_TENANT_ID, status: "active", ownerName: "Fremd", kycLevel: "card" }],
+    calls: [
+      activeCall({ id: OWN_CALL_ID, elevenlabsConversationId: OWN_CONVERSATION_ID, ...ownCall }),
+      activeCall({
+        id: FOREIGN_CALL_ID,
+        tenantId: FOREIGN_TENANT_ID,
+        elevenlabsConversationId: FOREIGN_CONVERSATION_ID,
+      }),
+    ],
+  });
 }
 
 async function logBarrier(t, srv) {
@@ -269,19 +267,19 @@ describe("Rueckfrage-Webhook: Protokoll", { concurrency: GLEICHZEITIGE_SERVER },
 });
 
 describe("Rueckfrage-Webhook: Gutfall und Betreiber-Anruf", { concurrency: GLEICHZEITIGE_SERVER }, () => {
-  test("EL-CONSULT Gutfall: gueltiger Token + laufender eigener Anruf + freies Budget -> angenommen, Rueckfrage nur am eigenen Anruf", async (ctx) => {
+  test("EL-CONSULT Gutfall: die erste Rueckfrage eines abgehobenen ausgehenden Anrufs wird angenommen und steht wortgleich nur an diesem Anruf", async (ctx) => {
     const srv = await starteHermesAufPglite({
       env: {
         ...CONSULT_ON_ENV,
         ELEVENLABS_TOOL_TOKEN: TOOL_TOKEN,
         ...SHORT_CONSULT_ENV,
       },
-      seed: seedOwnAndForeign(),
+      seed: seedOwnAndForeign({ direction: "outbound", answeredAt: new Date().toISOString() }),
     });
     try {
       const res = await withToken(srv, {
+        question: ANBIETER_FRAGE,
         conversation_id: OWN_CONVERSATION_ID,
-        question: QUESTION,
       });
 
       await ctx.test("kein Gate hat gesperrt (2xx)", async () => {
@@ -294,6 +292,11 @@ describe("Rueckfrage-Webhook: Gutfall und Betreiber-Anruf", { concurrency: GLEIC
       await ctx.test("die Rueckfrage haengt am eigenen Anruf - und nur dort", async () => {
         assert.equal(consultCount(await callOf(srv, OWN_CALL_ID)), 1, "Consult am gebundenen Anruf");
         assert.equal(consultCount(await callOf(srv, FOREIGN_CALL_ID)), 0, "fremder Anruf unberuehrt");
+      });
+
+      await ctx.test("die Frage steht wortgleich in der Rueckfrage", async () => {
+        const [rueckfrage] = (await callOf(srv, OWN_CALL_ID)).consults;
+        assert.deepEqual(rueckfrage.questions, [ANBIETER_FRAGE]);
       });
     } finally {
       await srv.stop();
@@ -376,22 +379,25 @@ describe("Rueckfrage-Webhook: Nutzlast aus der Hand gegeben", { concurrency: GLE
     }
   });
 
-  test("EL-CONSULT 3479-5b: question als Zahl, Liste, null, leer oder nur Leerraum -> 400 keine_frage, keine Rueckfrage", async (ctx) => {
+  test("EL-CONSULT 3479-5b: ohne eine Frage als Text auf oberster Ebene -> 400 keine_frage, keine Rueckfrage", async (ctx) => {
     const srv = await starteHermesAufPglite({
       env: { ...CONSULT_ON_ENV, ELEVENLABS_TOOL_TOKEN: TOOL_TOKEN, ...SHORT_CONSULT_ENV },
       seed: seedOwnAndForeign(),
     });
     try {
-      for (const [name, question] of [
-        ["Zahl", 42],
-        ["Liste", [QUESTION]],
-        ["null", null],
-        ["leer", ""],
-        ["Leerraum", "   "],
-        ["fehlt", undefined],
+      for (const [name, nutzlast] of [
+        ["question Zahl", { question: 42 }],
+        ["question Liste", { question: [QUESTION] }],
+        ["question Objekt", { question: { text: QUESTION } }],
+        ["question true", { question: true }],
+        ["question null", { question: null }],
+        ["question leer", { question: "" }],
+        ["question Leerraum", { question: "   \n\t " }],
+        ["question fehlt", {}],
+        ["question im parameters-Umschlag", { tool_name: "get_consult", parameters: { question: QUESTION } }],
       ]) {
-        await ctx.test(`question ${name} -> 400`, async () => {
-          const res = await withToken(srv, { conversation_id: OWN_CONVERSATION_ID, question });
+        await ctx.test(`${name} -> 400`, async () => {
+          const res = await withToken(srv, { conversation_id: OWN_CONVERSATION_ID, ...nutzlast });
           assert.equal(res.status, 400);
           assert.deepEqual(await res.json(), { error: "keine_frage" });
         });

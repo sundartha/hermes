@@ -1,5 +1,5 @@
-import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import { angehalteneZeit } from "../utils/zeitquelle.ts";
+import { ANRUF_AKTIV } from "../begriffe/eingang.ts";
+import { angehalteneZeit } from "../utils/eingang.ts";
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import { holeFaellige, imMandanten } from "./fristen-sql.js";
 

@@ -3,7 +3,7 @@ import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import {
-  CLIPBOARD_ALLOWED, CLIPBOARD_REFUSED, assertClean, clickByText, findChrome, headingInWindow, isShown, serveSite, shownText, startBrowser,
+  CLIPBOARD_ALLOWED, CLIPBOARD_REFUSED, assertClean, clickByText, findChrome, isShown, serveSite, shownText, startBrowser,
 } from "./neue-seite-im-browser.js";
 import {
   SAFARI_GIVES_CLICKED_BUTTONS_NO_FOCUS, assertCardWalk, assertNothingForbidden, assertOnlyLanguage, assertReadable, chooseLanguage, inPage, isCovered, named,
@@ -29,7 +29,7 @@ const SIZES = [{ width: 430, height: 740 }, PHONE, { width: 375, height: 553 }, 
 const PHONE_VERSION = '[data-fassung="handy"]';
 const SHEET = "dialog[open]";
 const WORDS = Object.freeze({
-  en: { connect: "Connect your assistant", title: "Which assistant do you use?", close: "Close", copy: "Copy prompt", copied: "Copied", marked: "Selected: copy now", plans: "Two plans. Cancel any month." },
+  en: { connect: "Connect your assistant", title: "Which assistant do you use?", close: "Close", copy: "Copy prompt", copied: "Copied", marked: "Selected: copy now" },
   de: { connect: "Assistenten verbinden", title: "Welchen Assistenten nutzt du?", close: "Schließen", copy: "Auftrag kopieren", copied: "Kopiert" },
 });
 const NOT_TRANSLATED = ["Claude", "ChatGPT", "→", "×"];
@@ -59,7 +59,7 @@ function noteButtonTexts() {
   }).observe(sheet, { childList: true, characterData: true, subtree: true });
 }
 
-const FUNCTIONS = [named, spotOf, sheetPlace, sheetIsOpen, noteButtonTexts, headingInWindow];
+const FUNCTIONS = [named, spotOf, sheetPlace, sheetIsOpen, noteButtonTexts];
 
 function condition(call, scope = PHONE_VERSION) {
   return inPage(call, { scope, functions: FUNCTIONS });
@@ -158,19 +158,6 @@ function closeTests(onPhone) {
         await close(tab);
         await assertSheetClosed(tab, closing);
         await assertFocusBackOnButton(tab, closing);
-      }));
-  }
-
-  for (const [assistant, act] of Object.entries({ Claude: tapOn, ChatGPT: enterOn })) {
-    test(`Wählt man „${assistant}“, geht das Blatt zu, und die Tarife stehen im Fenster`, () =>
-      onPhone({}, async (tab) => {
-        await openSheet(tab);
-        await act(tab, assistant, SHEET);
-        await assertSheetClosed(tab, `„${assistant}“`);
-        const plansSeen = condition(`headingInWindow(${JSON.stringify(WORDS.en.plans)})`);
-        await tab.until("Die Überschrift der Tarife ist im Fenster zu sehen", plansSeen);
-        await tab.settle();
-        assert.ok(await tab.evaluate(plansSeen), "Die Seite ist von den Tarifen wieder weggesprungen");
       }));
   }
 }

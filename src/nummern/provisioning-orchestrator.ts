@@ -1,9 +1,12 @@
-import { makeSingleFlight } from "../single-flight.ts";
-import type { Lauf, LaufMitMeldung } from "../utils/zeitplan-im-prozess.ts";
-import { PROVISION_NUMBER_JOB } from "../begriffe/nummern-vergabe.ts";
-import { ANRUFSTART_JOB } from "../begriffe/anrufe.ts";
-import { speicherBereiche } from "../store.js";
-import { jetztMs, stelleTakt } from "../utils/zeitquelle.ts";
+import {
+  makeSingleFlight,
+  type Lauf,
+  type LaufMitMeldung,
+  jetztMs,
+  stelleTakt,
+} from "../utils/eingang.ts";
+import { PROVISION_NUMBER_JOB, ANRUFSTART_JOB } from "../begriffe/eingang.ts";
+import { speicherBereiche } from "../store/eingang.js";
 import {
   makeProvisioningAbgleich,
   type Bereitstellung,
@@ -29,7 +32,6 @@ import {
 
 type Konfiguration = LaufAbhaengigkeiten["config"] & {
   provisioning: {
-    maxNumbers: number;
     maxNumbersPerTenant: number;
     provisioningEnabled: boolean;
     provisioningRedriveMaxAgeMs: number;

@@ -1,5 +1,5 @@
 import { activeLlmErrors, createLlmProvider } from "./anbieter.ts";
-import { jetztMs, stelleWecker } from "../../utils/zeitquelle.ts";
+import { jetztMs, stelleWecker } from "../../utils/eingang.ts";
 
 const BACKOFF_FACTOR = 2;
 
@@ -20,6 +20,9 @@ export class LlmUnavailableError extends Error {
 export function attemptReachedProvider(err) {
   return err instanceof LlmUnavailableError && err.reason !== LLM_UNAVAILABLE_REASON.CIRCUIT_OPEN;
 }
+
+export const istSchutzschaltungOffen = (err) =>
+  err instanceof LlmUnavailableError && err.reason === LLM_UNAVAILABLE_REASON.CIRCUIT_OPEN;
 
 export const isFristAblauf = (err) => activeLlmErrors().isTimeout(err.ursache ?? err);
 

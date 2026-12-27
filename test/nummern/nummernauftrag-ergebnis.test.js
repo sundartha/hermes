@@ -33,7 +33,6 @@ async function aufbau(t, { auftragsspurScheitert = false } = {}) {
     forceNumberCountry: "",
     geoEnabled: false,
     defaultTenantBudgetCents: 0,
-    maxNumbers: 5,
     maxNumbersPerTenant: 1,
   });
   const orchestrator = makeProvisioningOrchestrator({

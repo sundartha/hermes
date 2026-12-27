@@ -10,6 +10,7 @@ const KOPIE_OFFEN = "zahlung_offen";
 const KOPIE_AKTIV = "aktiv";
 const KOPIE_BEENDET = "beendet";
 const SUSPENDIERT = "2026-01-01T00:00:00.000Z";
+const EINE_MINUTE_MS = 60_000;
 const SPERRE_ZEILE_SQL = `SELECT status, kyc_level, suspended_at, abo_zustand FROM tenant WHERE id = $1`;
 const SPERRE_SETZEN_SQL = `UPDATE tenant SET abo_zustand = $2 WHERE id = $1`;
 const SUSPENDIEREN_SQL = `UPDATE tenant SET status = 'suspended', suspended_at = $2 WHERE id = $1`;
@@ -162,6 +163,17 @@ test("sperrt B, nachdem A die Suspendierung aufgehoben hat, die B noch gelesen h
   assert.ok(await a.tenantSuspendedAt(tenant), "auch A liest die neue Sperre");
 });
 
+test("hat A nach dem Start von B gesperrt, behaelt die Sperre den Zeitpunkt von A, wenn B sie spaeter noch einmal setzt", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse(SUSPENDIERT) });
+  const { db, a, b, tenant } = await zweiInstanzen();
+  await a.setSuspendedAtIfAbsent(tenant);
+  t.mock.timers.tick(EINE_MINUTE_MS);
+
+  await b.setSuspendedAtIfAbsent(tenant);
+
+  assert.equal((await sperreZeile(db, tenant)).suspended_at, SUSPENDIERT);
+});
+
 test("Kriterium 17: setzt A die Kopie wieder auf aktiv, sieht B, dieselbe Instanz, das sofort", async () => {
   const { a, b, tenant } = await zweiInstanzen();
   await kopieSetzen(a, tenant, KOPIE_OFFEN);
@@ -243,7 +255,7 @@ test("Kriterium 16: eine gescheiterte Kopie zahlung_offen steht weder in der Dat
   assert.equal(await kopieVon(b, tenant), null);
 });
 
-test("Kriterium 16: eine gescheiterte Suspendierung schreibt B beim naechsten Setzen erneut", async () => {
+test("Kriterium 16: eine gescheiterte Suspendierung liest B nicht als Sperre und schreibt sie beim naechsten Setzen erneut", async () => {
   let schreibenKaputt = false;
   const { db, b, tenant } = await zweiInstanzen(undefined, (text) => {
     if (schreibenKaputt && SUSPENDIERUNG_SCHREIBEN.test(text)) throw new Error("Datenbank weg");
@@ -252,6 +264,7 @@ test("Kriterium 16: eine gescheiterte Suspendierung schreibt B beim naechsten Se
   schreibenKaputt = true;
   await assert.rejects(b.setSuspendedAtIfAbsent(tenant));
   schreibenKaputt = false;
+  assert.equal(await b.tenantSuspendedAt(tenant), null, "B liest keine Sperre, die nicht in der Datenbank steht");
   await b.setSuspendedAtIfAbsent(tenant);
 
   assert.ok((await sperreZeile(db, tenant)).suspended_at, "suspended_at steht in der Datenbank");

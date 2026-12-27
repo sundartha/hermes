@@ -1,0 +1,383 @@
+import { TOOL_RESULTS_ROLE } from "../messages.ts";
+import { LLM_TOOL_CHOICE } from "../tool-choice.ts";
+import { makeTransientClassifier } from "../transient-errors.ts";
+import { anfrage, fristSignal } from "../../../utils/eingang.ts";
+
+const CHAT_COMPLETIONS_PATH = "/chat/completions";
+const HTTP_POST = "POST";
+const JSON_CONTENT_TYPE = "application/json";
+
+interface OpenaiKompatibelUsage {
+  prompt_tokens?: unknown;
+  completion_tokens?: unknown;
+  prompt_tokens_details?: { cached_tokens?: unknown } | null;
+}
+
+interface RawToolCall {
+  id?: string;
+  type?: string;
+  function?: { name?: unknown; arguments?: unknown };
+}
+
+interface AssistantTurn {
+  role: typeof ASSISTANT_ROLE;
+  content: string;
+  tool_calls?: RawToolCall[];
+}
+
+interface RawMessage {
+  content?: unknown;
+  tool_calls?: RawToolCall[] | null | undefined;
+}
+
+interface OpenaiKompatibelChoice {
+  finish_reason?: string | null;
+  message?: RawMessage | null;
+}
+
+interface ParsedJson {
+  [key: string]: unknown;
+  error?: { message?: unknown } | null;
+}
+
+interface ToolResult {
+  toolCallId: string;
+  text: string;
+}
+
+type LlmMessage =
+  | { role: typeof ASSISTANT_ROLE; providerTurn: AssistantTurn; results?: undefined }
+  | { role: typeof TOOL_RESULTS_ROLE; results: ToolResult[]; providerTurn?: undefined }
+  | {
+      role: "user" | "assistant" | "system" | "tool";
+      content?: string | null | undefined;
+      providerTurn?: undefined;
+      results?: undefined;
+    };
+
+interface LlmTool {
+  [key: string]: unknown;
+  name: string;
+  description?: string | undefined;
+  parameters?: Record<string, unknown> | undefined;
+}
+
+type LlmToolChoice =
+  | typeof LLM_TOOL_CHOICE.AUTO
+  | typeof LLM_TOOL_CHOICE.REQUIRED
+  | { tool: string };
+
+interface LlmRequest {
+  [key: string]: unknown;
+  model: string;
+  cachePrefix?: boolean | undefined;
+  maxTokens?: number | undefined;
+  system?: string | undefined;
+  tools?: LlmTool[] | undefined;
+  toolChoice?: LlmToolChoice | undefined;
+  messages?: LlmMessage[] | undefined;
+}
+
+interface WireMessage {
+  role: string;
+  content?: string | null | undefined;
+  tool_call_id?: string;
+  tool_calls?: RawToolCall[];
+}
+
+interface WireTool {
+  type: typeof FUNCTION_TOOL_TYPE;
+  function: {
+    name: string;
+    description: string | undefined;
+    parameters: Record<string, unknown>;
+  };
+}
+
+type WireToolChoice =
+  | typeof TOOL_CHOICE_AUTO
+  | typeof TOOL_CHOICE_REQUIRED
+  | { type: typeof FUNCTION_TOOL_TYPE; function: { name: string } };
+
+interface OpenaiKompatibelBody {
+  [key: string]: unknown;
+  max_tokens?: number | undefined;
+  tools?: WireTool[];
+  tool_choice?: WireToolChoice;
+  messages?: WireMessage[];
+}
+
+interface OpenaiKompatibelResponse {
+  choices?: OpenaiKompatibelChoice[] | null;
+  usage?: OpenaiKompatibelUsage | null;
+}
+
+interface ResponseLike {
+  ok: boolean;
+  status: number;
+  json(): Promise<OpenaiKompatibelResponse | null | undefined>;
+  text(): Promise<string>;
+}
+
+interface PostInit {
+  method: string;
+  headers: Record<string, string>;
+  body: string;
+  signal: AbortSignal | undefined;
+}
+
+type Post = (url: string, init: PostInit) => Promise<ResponseLike>;
+
+interface ProviderOptions {
+  apiKey: string;
+  baseUrl: string;
+  extraBody: Record<string, unknown>;
+  requestTimeoutMs?: number | undefined;
+  chatCompletionsFetch?: Post | undefined;
+}
+
+const SYSTEM_ROLE = "system";
+const ASSISTANT_ROLE = "assistant";
+const TOOL_ROLE = "tool";
+const FUNCTION_TOOL_TYPE = "function";
+const TOOL_CHOICE_AUTO = "auto";
+const TOOL_CHOICE_REQUIRED = "required";
+
+const PROVIDER_ERROR_MESSAGE_MAX_CHARS = 200;
+const OPENAI_KOMPATIBEL_ANFRAGE_FRIST_MS = 120_000;
+
+const isTransient = makeTransientClassifier();
+
+const isTimeout = (err: unknown): boolean => Reflect.get(Object(err), "name") === "TimeoutError";
+
+export const openaiKompatibelErrors = { isTransient, isTimeout };
+
+const finiteNumber = (value: unknown): number | undefined =>
+  typeof value === "number" && Number.isFinite(value) ? value : undefined;
+
+const tokenCount = (value: unknown): number | undefined => {
+  const count = finiteNumber(value);
+  return count !== undefined && count >= 0 ? count : undefined;
+};
+
+const parseJson: (text: string) => ParsedJson = JSON.parse;
+
+function safeJsonParse(text: string): ParsedJson | null {
+  try {
+    return parseJson(text);
+  } catch {
+    return null;
+  }
+}
+
+function toolArgumentsError(call: { id: string | undefined; name: string }): Error {
+  return new Error(
+    `OpenAI-kompatibler Anbieter: Werkzeug-Argumente von '${call.name}' (Aufruf ${String(call.id)}) sind kein JSON-Objekt`,
+  );
+}
+
+function parseToolArguments(
+  raw: unknown,
+  call: { id: string | undefined; name: string },
+): Record<string, unknown> {
+  if (raw === undefined || raw === null) return {};
+  if (typeof raw === "string" && raw.trim() === "") return {};
+  const parsed: unknown = typeof raw === "string" ? safeJsonParse(raw) : raw;
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed))
+    throw toolArgumentsError(call);
+  return { ...parsed };
+}
+
+function toolCallName(rawCall: RawToolCall): string {
+  const name = rawCall.function?.name;
+  if (typeof name !== "string" || name === "")
+    throw new Error(`OpenAI-kompatibler Anbieter: Werkzeugaufruf ohne Namen (Aufruf ${String(rawCall.id)})`);
+  return name;
+}
+
+function toolCallsOf(rawToolCalls: RawToolCall[]) {
+  return rawToolCalls.map((rawCall) => {
+    const call = { id: rawCall.id, name: toolCallName(rawCall) };
+    return { ...call, input: parseToolArguments(rawCall.function?.arguments, call) };
+  });
+}
+
+function cacheReadTokens(usage: OpenaiKompatibelUsage | null | undefined, input: number): number | undefined {
+  const cached = tokenCount(usage?.prompt_tokens_details?.cached_tokens ?? 0);
+  return cached !== undefined && cached <= input ? cached : undefined;
+}
+
+function toTokenUsage(usage: OpenaiKompatibelUsage | null | undefined, billingModelId: string) {
+  const prompt = tokenCount(usage?.prompt_tokens);
+  const completion = tokenCount(usage?.completion_tokens);
+  const input = prompt ?? 0;
+  const cacheRead = cacheReadTokens(usage, input);
+  return {
+    inputUncachedTokens: input - (cacheRead ?? 0),
+    inputCacheWriteTokens: 0,
+    inputCacheReadTokens: cacheRead ?? 0,
+    outputTokens: completion ?? 0,
+    estimated: prompt === undefined || completion === undefined || cacheRead === undefined,
+    billingModelId,
+  };
+}
+
+function assistantTurn(text: string, toolCalls: RawToolCall[]): AssistantTurn {
+  return toolCalls.length
+    ? { role: ASSISTANT_ROLE, content: text, tool_calls: toolCalls }
+    : { role: ASSISTANT_ROLE, content: text };
+}
+
+function toLlmTurn({
+  message,
+  usage,
+  finishReason,
+  billingModelId,
+}: {
+  message: RawMessage | null | undefined;
+  usage: OpenaiKompatibelUsage | null | undefined;
+  finishReason: string | null | undefined;
+  billingModelId: string;
+}) {
+  const text = typeof message?.content === "string" ? message.content : "";
+  const reportedToolCalls = message?.tool_calls;
+  const rawToolCalls = Array.isArray(reportedToolCalls) ? reportedToolCalls : [];
+  return {
+    text,
+    toolCalls: toolCallsOf(rawToolCalls),
+    usage: toTokenUsage(usage, billingModelId),
+    providerTurn: assistantTurn(text, rawToolCalls),
+    stopReason: finishReason ?? null,
+  };
+}
+
+function openaiKompatibelMessage(message: LlmMessage): WireMessage[] {
+  if (message.providerTurn) return [message.providerTurn];
+  if (message.role === TOOL_RESULTS_ROLE)
+    return message.results.map((result) => ({
+      role: TOOL_ROLE,
+      tool_call_id: result.toolCallId,
+      content: result.text,
+    }));
+  return [message];
+}
+
+function openaiKompatibelTool(tool: LlmTool): WireTool {
+  if (!tool.parameters)
+    throw new Error(
+      `OpenAI-kompatibler Anbieter: Werkzeug '${tool.name}' ohne parameters ist ein fremdes Serverwerkzeug und wird nicht unterstuetzt`,
+    );
+  return {
+    type: FUNCTION_TOOL_TYPE,
+    function: { name: tool.name, description: tool.description, parameters: tool.parameters },
+  };
+}
+
+function openaiKompatibelToolChoice(choice: LlmToolChoice | undefined): WireToolChoice {
+  if (choice === LLM_TOOL_CHOICE.AUTO) return TOOL_CHOICE_AUTO;
+  if (choice === LLM_TOOL_CHOICE.REQUIRED) return TOOL_CHOICE_REQUIRED;
+  if (typeof choice?.tool === "string")
+    return { type: FUNCTION_TOOL_TYPE, function: { name: choice.tool } };
+  throw new Error(`OpenAI-kompatibler Anbieter: unbekannte Werkzeugwahl ${JSON.stringify(choice)}`);
+}
+
+function required<T extends object>(value: T | undefined, fehlt: string): T {
+  if (!value) throw new TypeError(fehlt);
+  return value;
+}
+
+function toOpenaiKompatibelBody(request: LlmRequest): OpenaiKompatibelBody {
+  const out: OpenaiKompatibelBody = {};
+  for (const [key, value] of Object.entries(request)) {
+    switch (key) {
+      case "maxTokens":
+        out.max_tokens = request.maxTokens;
+        break;
+      case "tools":
+        out.tools = required(request.tools, "OpenAI-kompatibler Anbieter: tools fehlt").map(openaiKompatibelTool);
+        break;
+      case "toolChoice":
+        out.tool_choice = openaiKompatibelToolChoice(request.toolChoice);
+        break;
+      case "messages":
+        out.messages = required(request.messages, "OpenAI-kompatibler Anbieter: messages fehlt").flatMap(
+          openaiKompatibelMessage,
+        );
+        break;
+      case "cachePrefix":
+      case "system":
+        break;
+      default:
+        out[key] = value;
+    }
+  }
+  const messages = out.messages ?? [];
+  const { system } = request;
+  out.messages =
+    system === undefined ? messages : [{ role: SYSTEM_ROLE, content: system }, ...messages];
+  return out;
+}
+
+function armedSignal(callerSignal: AbortSignal | undefined, timeoutMs: number | undefined): AbortSignal | undefined {
+  const signals: AbortSignal[] = [];
+  if (callerSignal) signals.push(callerSignal);
+  const timeout = finiteNumber(timeoutMs);
+  if (timeout !== undefined && timeout > 0) signals.push(fristSignal(timeout));
+  if (signals.length === 0) return undefined;
+  return signals.length === 1 ? signals[0] : AbortSignal.any(signals);
+}
+
+async function providerError(res: ResponseLike, apiKey: string): Promise<Error & { status: number }> {
+  const raw = await res.text().catch(() => "");
+  const reported = safeJsonParse(raw)?.error?.message;
+  const detail =
+    typeof reported === "string" && reported !== ""
+      ? ` - ${reported.replaceAll(apiKey, "***").slice(0, PROVIDER_ERROR_MESSAGE_MAX_CHARS)}`
+      : "";
+  return Object.assign(new Error(`OpenAI-kompatibler Anbieter: HTTP ${String(res.status)}${detail}`), {
+    status: res.status,
+  });
+}
+
+interface OpenaiKompatibelProvider {
+  complete(request: LlmRequest & { signal?: AbortSignal | undefined }): Promise<LlmTurn>;
+  errors: typeof openaiKompatibelErrors;
+}
+
+type LlmTurn = ReturnType<typeof toLlmTurn>;
+
+export function createOpenaiKompatibelProvider({
+  apiKey,
+  baseUrl,
+  extraBody,
+  requestTimeoutMs,
+  chatCompletionsFetch,
+}: ProviderOptions): OpenaiKompatibelProvider {
+  const url = `${baseUrl}${CHAT_COMPLETIONS_PATH}`;
+  const post: Post = chatCompletionsFetch ?? ((target, init) => anfrage(target, { ...init, fristMs: OPENAI_KOMPATIBEL_ANFRAGE_FRIST_MS }));
+
+  async function send(body: OpenaiKompatibelBody, signal: AbortSignal | undefined) {
+    const res = await post(url, {
+      method: HTTP_POST,
+      headers: { authorization: `Bearer ${apiKey}`, "content-type": JSON_CONTENT_TYPE },
+      body: JSON.stringify({ ...extraBody, ...body }),
+      signal,
+    });
+    if (!res.ok) throw await providerError(res, apiKey);
+    return res;
+  }
+
+  async function complete({ signal, ...request }: LlmRequest & { signal?: AbortSignal | undefined }) {
+    const res = await send(toOpenaiKompatibelBody(request), armedSignal(signal, requestTimeoutMs));
+    const json = await res.json();
+    const choice = json?.choices?.[0];
+    return toLlmTurn({
+      message: choice?.message,
+      usage: json?.usage,
+      finishReason: choice?.finish_reason,
+      billingModelId: request.model,
+    });
+  }
+
+  return { complete, errors: openaiKompatibelErrors };
+}

@@ -2,8 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { config, resolveModelPrices } from "../../src/config.ts";
 import { modelPriceScheduleBannerLine } from "../../src/boot.js";
-import { stalePriceFindings, MODEL_PRICE_MAX_AGE_DAYS } from "../../src/boot-guard.ts";
+import { stalePriceFindings, MODEL_PRICE_MAX_AGE_DAYS } from "../../src/konfiguration/boot-guard.ts";
 import { MODEL_PRICE_RATE_FIELDS } from "../../src/begriffe/abrechnung.ts";
+import { umgebungMit } from "../../src/konfiguration/umgebung.ts";
 
 const HAIKU = "claude-haiku-4-5";
 const SONNET = "claude-sonnet-5";
@@ -147,12 +148,12 @@ test("B4A-TAB-2: die AUFGELOESTE Tabelle ist NICHT eingefroren (guardedConfig-Pr
     false,
     "Object.freeze am Blatt liesse guardedConfig bei JEDEM Zugriff TypeError werfen",
   );
-  assert.doesNotThrow(() => config.llm.modelPricesUsd[config.llm.claudeModel].inPerMTok);
+  assert.doesNotThrow(() => config.llm.modelPricesUsd[config.llm.llmModel].inPerMTok);
 });
 
 test("B4A-BAN-1: die Banner-Zeile nennt je konfiguriertem Modell die gewaehlte und die naechste validFrom", () => {
   const line = modelPriceScheduleBannerLine({
-    claudeModel: HAIKU,
+    llmModel: HAIKU,
     briefingModel: SONNET,
     modelPricesUsd: resolveModelPrices(SCHEDULES, ANCHOR_DAY),
   });
@@ -160,6 +161,26 @@ test("B4A-BAN-1: die Banner-Zeile nennt je konfiguriertem Modell die gewaehlte u
     line,
     `Preisstaffeln: ${HAIKU} ab ${ANCHOR_DAY} (naechste: keine) | ${SONNET} ab ${ANCHOR_DAY} (naechste: ${SWITCH_DAY})`,
   );
+});
+
+const preiseAusEinstellung = (wert) => umgebungMit([], {}).modellPreiseEnv("LLM_PRICES", wert);
+
+test("Die Startzeile zeigt beim Preis aus der Einstellung LLM_PRICES und beim Listenpreis dessen Datum", () => {
+  const line = modelPriceScheduleBannerLine({
+    llmModel: "modell-neu",
+    briefingModel: SONNET,
+    modelPricesUsd: { ...resolveModelPrices(SCHEDULES, ANCHOR_DAY), ...preiseAusEinstellung("modell-neu=0.50/2.00") },
+  });
+  assert.equal(
+    line,
+    "Preisstaffeln: modell-neu aus LLM_PRICES | claude-sonnet-5 ab 2026-08-08 (naechste: 2026-09-01)",
+  );
+});
+
+test("Ein Preis aus LLM_PRICES gilt nie als veraltet, weil er kein Abrufdatum hat", () => {
+  const preise = preiseAusEinstellung("modell-neu=0.50/2.00");
+  assert.deepEqual(Object.keys(preise), ["modell-neu"]);
+  assert.deepEqual(stalePriceFindings(preise, "2099-01-01"), []);
 });
 
 const STALE_PRICES = { [HAIKU]: { asOf: ANCHOR_DAY, source: SOURCE } };
@@ -225,6 +246,40 @@ test("B4A-RES-11: ein fehlender Staffel-Eintrag (undefined oder null) wirft die 
       () => resolveModelPrices({ [HAIKU]: [missing] }, ANCHOR_DAY),
       (err) =>
         err.message === `modelPricesUsd: Staffel '${HAIKU}' ohne gueltiges validFrom (YYYY-MM-DD)`,
+    );
+  }
+});
+
+test("Ein falscher Eintrag beim Preis für lange Prompts wird abgelehnt, und die Meldung nennt Modell und Feld", () => {
+  const langerPrompt = {
+    ueberTokens: 100_000,
+    inPerMTok: 2.0,
+    cacheWritePerMTok: 2.5,
+    cacheReadPerMTok: 0.2,
+    outPerMTok: 10.0,
+  };
+  const preiseMit = (falsch) =>
+    resolveModelPrices(
+      { [HAIKU]: [entry({ langerPrompt: { ...langerPrompt, ...falsch } })] },
+      ANCHOR_DAY,
+    );
+
+  assert.deepEqual(preiseMit({})[HAIKU].langerPrompt, langerPrompt, "ein gültiger Eintrag gilt");
+
+  for (const [feld, wert] of [
+    ["ueberTokens", 0],
+    ["ueberTokens", -1],
+    ["ueberTokens", 1.5],
+    ["ueberTokens", NaN],
+    ["ueberTokens", undefined],
+    ["inPerMTok", -1],
+    ["outPerMTok", NaN],
+    ["cacheReadPerMTok", undefined],
+  ]) {
+    assert.throws(
+      () => preiseMit({ [feld]: wert }),
+      (err) => err.message.includes(HAIKU) && err.message.includes(feld),
+      `${feld} = ${String(wert)} muss abgelehnt werden, mit Modell und Feld in der Meldung`,
     );
   }
 });

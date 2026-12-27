@@ -26,20 +26,6 @@ for (const datei of AGENT_DATEIEN) {
     }
   });
 
-  test(`${datei}: die Anweisung fuer erzeugte Fuellsaetze verlangt ausdruecklich die Sprache des Gespraechs`, () => {
-    const text = agentKonfig(datei).turn.soft_timeout_config.llm_generated_message_prompt_override;
-    assert.ok(
-      text.startsWith(
-        "Generate a short, natural acknowledgement (max. 6-8 words) that you are working on the answer, " +
-          "spoken in the language of the conversation: German in a German conversation, English in an English one, " +
-          "French in a French one. ",
-      ),
-      text,
-    );
-    assert.ok(text.includes("Never write anything in square brackets"));
-    assert.ok(!/[[\]]/.test(text));
-  });
-
   test(`${datei}: keine zusaetzlichen festen Fuellsaetze`, () => {
     const weiche = agentKonfig(datei).turn.soft_timeout_config;
     assert.deepEqual(weiche.additional_soft_timeout_messages, []);

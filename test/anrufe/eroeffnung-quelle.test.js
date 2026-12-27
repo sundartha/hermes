@@ -1,96 +1,80 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import { after, before, describe, it } from "node:test";
 
-import { OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, TELNYX_TEST_OWNER_NUMBER, seedState } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { vorspannMandanten } from "../gemeinsam/vorspann-fahrzeug.js";
+import { seedState } from "../helpers.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
 const HTTP_OK = 200;
-const OWNER = `${OWNER_TEST_FIRST_NAME} ${OWNER_TEST_LAST_NAME}`;
+const AUFTRAGGEBER = "Jonas Beispiel";
+const PLATZHALTER = "{{x}}";
 
-const EL_WEG = Object.freeze({
-  ELEVENLABS_OUTBOUND_ENABLED: "true",
-  ELEVENLABS_OUTBOUND_UEBER_TELNYX: "true",
-  ELEVENLABS_OUTBOUND_VORSPANN: "true",
-  ELEVENLABS_RESULT_POLL_MS: "60000",
-});
-
-const FAELLE = [
-  {
-    sprache: "de",
-    ziel: "+4915112345678",
-    auftrag: "Termin vereinbaren",
-    anlass: "es geht um Folgendes: Termin vereinbaren.",
-    mitVorname:
-      "Hallo, hier ist Hermes. Es geht um Folgendes: Termin vereinbaren – ich bin der KI-Assistent von Jonas Beispiel, und ich fasse das Gespräch für Jonas zusammen.",
-    ohneVorname:
-      "Hallo, hier ist Hermes. Es geht um Folgendes: Termin vereinbaren – ich bin der KI-Assistent von Jonas Beispiel, und ich fasse das Gespräch für meinen Auftraggeber zusammen.",
-  },
-  {
-    sprache: "en",
-    ziel: "+447700900123",
-    auftrag: "arrange an appointment",
-    anlass: "here's what I'm calling about: arrange an appointment.",
-    mitVorname:
-      "Hello, this is Hermes. Here's what I'm calling about: arrange an appointment – I am the AI assistant of Jonas Beispiel, and I will summarise this conversation for Jonas.",
-    ohneVorname:
-      "Hello, this is Hermes. Here's what I'm calling about: arrange an appointment – I am the AI assistant of Jonas Beispiel, and I will summarise this conversation for the person I represent.",
-  },
-  {
-    sprache: "fr",
-    ziel: "+33612345678",
-    auftrag: "prendre rendez-vous",
-    anlass: "voici l'objet de mon appel : prendre rendez-vous.",
-    mitVorname:
-      "Bonjour, ici Hermes. Voici l'objet de mon appel : prendre rendez-vous – je suis l'assistant IA de Jonas Beispiel, et je résume cette conversation pour Jonas.",
-    ohneVorname:
-      "Bonjour, ici Hermes. Voici l'objet de mon appel : prendre rendez-vous – je suis l'assistant IA de Jonas Beispiel, et je résume cette conversation pour mon mandant.",
-  },
+const SPRACHEN = [
+  { sprache: "de", ziel: "+4915112345678", auftrag: "Termin vereinbaren", vorname: "Mika", kiHinweis: /KI-Assistent/, ohneVorname: /meinen Auftraggeber/ },
+  { sprache: "en", ziel: "+447700900123", auftrag: "arrange an appointment", vorname: "Robin", kiHinweis: /AI assistant/, ohneVorname: /the person I represent/ },
+  { sprache: "fr", ziel: "+33612345678", auftrag: "prendre rendez-vous", vorname: "Camille", kiHinweis: /assistant IA/, ohneVorname: /mon mandant/ },
 ];
+const SCHLUSSZEICHEN = { ...SPRACHEN[0], auftrag: "Termin vereinbaren!!", vorname: "Toni" };
 
-async function anrufstart({ sprache, ziel, auftrag }, firstName) {
-  const srv = await starteHermesAufPglite({
-    env: { ...EL_WEG },
-    seed: seedState({
-      tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER, ...(firstName ? { firstName } : {}) }],
-    }),
-    ownerNumber: TELNYX_TEST_OWNER_NUMBER,
+const VORNAMEN = [...SPRACHEN.flatMap(({ vorname }) => [vorname, PLATZHALTER]), SCHLUSSZEICHEN.vorname];
+
+describe("Eröffnung an Dritte: Anlass, KI im Namen des Auftraggebers, für wen zusammengefasst wird", () => {
+  const mandanten = vorspannMandanten({ kennung: "eroeffnung", anzahl: VORNAMEN.length, angaben: { ownerName: AUFTRAGGEBER } });
+  const tenants = mandanten.saat.tenants.map((mandant, index) => ({ ...mandant, firstName: VORNAMEN[index] }));
+  let srv;
+
+  before(async () => {
+    srv = await starteHermesAufPglite({
+      env: { ELEVENLABS_OUTBOUND_ENABLED: "true", ...mandanten.env },
+      seed: seedState({ ...mandanten.saat, tenants }),
+    });
   });
-  try {
-    const res = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
+
+  after(() => srv?.stop());
+
+  async function eroeffnung(t, { sprache, ziel, auftrag }, vorname) {
+    const kunde = mandanten.naechster();
+    assert.equal(tenants.find(({ id }) => id === kunde.id).firstName, vorname, "Vorbedingung: der Kunde dieses Falls hat diesen Vornamen");
+    const antwort = await abrufMitFrist(`${srv.localUrl}/api/calls`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...kunde.kopf },
       body: JSON.stringify({ to: ziel, objective: auftrag, opening_sentence: satzAusAuftrag(auftrag, sprache), language: sprache }),
     });
-    const antwort = await res.text();
-    assert.equal(res.status, HTTP_OK, antwort);
-    assert.ok(srv.vorspannAttrappe.pfade.includes("/v2/calls"));
-    return await initInhaltAufPglite(srv, { callId: JSON.parse(antwort).callId });
-  } finally {
-    await srv.stop();
+    const text = await antwort.text();
+    assert.equal(antwort.status, HTTP_OK, text);
+    const inhalt = await initInhaltAufPglite(srv, { callId: JSON.parse(text).callId, signal: t.signal });
+    return { gesagt: inhalt.dynamic_variables.eroeffnung_gesagt, anlass: inhalt.dynamic_variables.opening_line, agent: inhalt.conversation_config_override.agent };
   }
-}
 
-for (const fall of FAELLE) {
-  test(`Eroeffnung an Dritte (${fall.sprache}): Anlass, Hermes mit Auftraggeber, Zusammenfassung fuer den Vornamen`, async () => {
-    const daten = await anrufstart(fall, "");
-    assert.equal(daten.dynamic_variables.eroeffnung_gesagt, fall.mitVorname);
-    assert.equal(daten.dynamic_variables.opening_line, fall.anlass);
-    assert.equal(daten.conversation_config_override.agent.first_message, "", "nach dem Vorspann ist die erste Nachricht des Agenten leer");
+  function pruefeOffenlegung(gesagt, { auftrag, kiHinweis }) {
+    assert.ok(gesagt.includes(auftrag), `nennt den Anlass: ${gesagt}`);
+    assert.match(gesagt, kiHinweis, "nennt die KI");
+    assert.ok(gesagt.includes(AUFTRAGGEBER), `nennt den Auftraggeber: ${gesagt}`);
+  }
+
+  for (const fall of SPRACHEN) {
+    it(`${fall.sprache}: nennt Anlass, KI und Auftraggeber und fasst für den Vornamen zusammen`, async (t) => {
+      const { gesagt, anlass, agent } = await eroeffnung(t, fall, fall.vorname);
+      pruefeOffenlegung(gesagt, fall);
+      assert.ok(gesagt.includes(fall.vorname), `fasst für ${fall.vorname} zusammen: ${gesagt}`);
+      assert.ok(anlass.includes(fall.auftrag), `der Agent kennt den Anlass: ${anlass}`);
+      assert.equal(agent.first_message, "", "der Agent wiederholt die schon gesprochene Eröffnung nicht");
+    });
+
+    it(`${fall.sprache}: ein Vorname mit Platzhalter wird nicht gesprochen, der Satz nennt stattdessen den Auftraggeber`, async (t) => {
+      const { gesagt } = await eroeffnung(t, fall, PLATZHALTER);
+      pruefeOffenlegung(gesagt, fall);
+      assert.doesNotMatch(gesagt, /[{}]/, "kein Platzhalter wird gesprochen");
+      assert.match(gesagt, fall.ohneVorname, "die Zusammenfassung geht an den Auftraggeber");
+    });
+  }
+
+  it("mehrere Schlusszeichen des Anlasses werden nicht mitten im Satz gesprochen", async (t) => {
+    const { gesagt } = await eroeffnung(t, SCHLUSSZEICHEN, SCHLUSSZEICHEN.vorname);
+    pruefeOffenlegung(gesagt, SPRACHEN[0]);
+    assert.doesNotMatch(gesagt, /!|vereinbaren\./, `kein Satzende zwischen Anlass und KI-Hinweis: ${gesagt}`);
   });
-
-  test(`Eroeffnung an Dritte (${fall.sprache}): ein Vorname mit Platzhalter wird nicht gesprochen, der Satz faellt auf den Auftraggeber zurueck`, async () => {
-    const daten = await anrufstart(fall, "{{x}}");
-    assert.equal(daten.dynamic_variables.eroeffnung_gesagt, fall.ohneVorname);
-  });
-}
-
-test("Eroeffnung an Dritte: mehrere Schlusszeichen des Anlasses werden vor dem Gedankenstrich alle entfernt", async () => {
-  const daten = await anrufstart({ sprache: "de", ziel: "+4915112345678", auftrag: "Termin vereinbaren!!" }, "");
-  assert.equal(
-    daten.dynamic_variables.eroeffnung_gesagt,
-    "Hallo, hier ist Hermes. Es geht um Folgendes: Termin vereinbaren – ich bin der KI-Assistent von Jonas Beispiel, und ich fasse das Gespräch für Jonas zusammen.",
-  );
 });

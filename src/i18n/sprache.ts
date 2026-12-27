@@ -1,4 +1,4 @@
-import { fehler, ok, type Ergebnis } from "../utils/ergebnis.ts";
+import { fehler, ok, type Ergebnis } from "../utils/eingang.ts";
 
 const SPRACHANGABE_FORM = /^[a-z]{2,3}(?:-[a-z0-9]{2,8})?$/;
 export const RUECKFALL_SPRACHE = "en";

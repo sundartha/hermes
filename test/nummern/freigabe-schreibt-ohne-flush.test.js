@@ -7,11 +7,11 @@ const ersatzNummer = (nr) => `+1202558${String(nr).padStart(4, "0")}`;
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
 const { config } = await import("../../src/config.ts");
-const store = await import("../../src/store.js");
+const store = await import("../../src/store/eingang.js");
 const { runNummerntausch } = await import("../../src/nummern/eingang.ts");
 const { legeNummernAn } = await import("../pg-helpers.js");
 
-Object.assign(config.provisioning, { provisioningEnabled: true, maxNumbers: 100, maxNumbersPerTenant: 1 });
+Object.assign(config.provisioning, { provisioningEnabled: true, maxNumbersPerTenant: 1 });
 
 let zaehler = 0;
 

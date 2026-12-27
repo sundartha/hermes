@@ -1,4 +1,4 @@
-import { alarmEingangArt } from "../begriffe/alarm-eingang.ts";
+import { alarmEingangArt } from "../begriffe/eingang.ts";
 
 export function leseBetterStackAlertUrl(env: { BETTERSTACK_ALERT_URL?: string | undefined }): string {
   const adresse = env.BETTERSTACK_ALERT_URL ?? "";

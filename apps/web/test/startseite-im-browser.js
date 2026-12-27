@@ -121,6 +121,33 @@ export function inPage(call, { scope = DESKTOP_VERSION, functions = [] } = {}) {
   })()`;
 }
 
+function placeOfAmount(cards, amount) {
+  const holds = (node) => node.data.replace(/\s+/g, " ").trim() === amount;
+  for (const card of cards.filter(isShown)) {
+    const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      if (!holds(walker.currentNode) || !isShown(walker.currentNode.parentElement)) continue;
+      const range = document.createRange();
+      range.selectNodeContents(walker.currentNode);
+      const boxes = [...range.getClientRects()].filter((box) => box.width > 0);
+      const frame = card.getBoundingClientRect();
+      const inside = (box) => box.left >= frame.left && box.right <= frame.right && box.top >= frame.top && box.bottom <= frame.bottom;
+      return { amount, lines: new Set(boxes.map((box) => box.top)).size, insideCard: boxes.every(inside) };
+    }
+  }
+  return { amount, lines: 0, insideCard: false };
+}
+
+export async function assertAmountsFit(tab, { cards, amounts, where }) {
+  const seen = await tab.evaluate(`(() => {
+    ${[isShown, placeOfAmount].map(String).join("\n")}
+    const cards = [...document.querySelectorAll(${JSON.stringify(cards)})];
+    return ${JSON.stringify(amounts)}.map((amount) => placeOfAmount(cards, amount));
+  })()`);
+  const expected = amounts.map((amount) => ({ amount, lines: 1, insideCard: true }));
+  assert.deepEqual(seen, expected, `${where}: Der Betrag steht nicht auf genau einer Zeile innerhalb seiner Tarifkarte (0 Zeilen heißt: keine sichtbare Karte nennt ihn)`);
+}
+
 export function assertReadable(seen, where) {
   assert.ok(seen.scrollWidth <= seen.viewportWidth, `${where}: Seite läuft seitlich über (${seen.scrollWidth} px bei ${seen.viewportWidth} px)`);
   const having = (problem) => seen.texts.filter(problem).map((entry) => entry.text);
@@ -163,6 +190,11 @@ export function withPromptAllowedToBeShortened(seen, lang) {
 export async function assertCardWalk(tab, ask) {
   const names = (await ask("controls()")).map(({ name }) => name);
   for (const name of ["Claude", "ChatGPT"]) assert.ok(names.some((candidate) => candidate.startsWith(name)), `In der Karte fehlt „${name}“`);
+  await assertTabReachesEverything(tab, ask);
+}
+
+export async function assertTabReachesEverything(tab, ask) {
+  const names = (await ask("controls()")).map(({ name }) => name);
   const focusedLook = new Map();
   const restingLook = new Map();
   for (let step = 0; step <= names.length + 1; step += 1) {
@@ -266,7 +298,7 @@ export function wingOnAnkle() {
   return wings.some((wing) => {
     const middle = wing.left + wing.width / HALF;
     const besideFoot = middle > hermes.left && middle < hermes.right;
-    const atFootHeight = wing.bottom > hermes.top + hermes.height * FOOT_STARTS_AT && wing.bottom < hermes.bottom + ROUNDING_PX;
+    const atFootHeight = wing.bottom > hermes.top + hermes.height * FOOT_STARTS_AT && wing.top + wing.height / HALF < hermes.bottom;
     return besideFoot && atFootHeight && wing.height < hermes.height / HALF;
   });
 }

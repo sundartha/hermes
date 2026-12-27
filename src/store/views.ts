@@ -1,10 +1,11 @@
-import { NUMBER_DISPLAY_STATUS, NUMBER_STATUS } from "../begriffe/nummern.ts";
-import { GLOBAL_CAP_REASON } from "../begriffe/nummern-vergabe.ts";
-import { findTenant, ersatzZuAlterNummer } from "./state-ops.js";
-import { omitKeys } from "../utils/object.ts";
+import {
+  NUMBER_DISPLAY_STATUS,
+  NUMBER_STATUS,
+  ANRUF_AKTIV,
+} from "../begriffe/eingang.ts";
+import { ersatzZuAlterNummer } from "./state-ops.js";
+import { omitKeys, jetztDatum } from "../utils/eingang.ts";
 import type { MandantZustand } from "./zustand/mandant.ts";
-import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import { jetztDatum } from "../utils/zeitquelle.ts";
 
 interface Nummer {
   id: string;
@@ -46,7 +47,6 @@ const CALL_FIELDS_HIDDEN_FROM_VIEW = [
   "webhookAnchors",
   "elBoundAt",
   "elFallbackAt",
-  "elNachlaufStartedAt",
   "instanz",
 ];
 
@@ -75,14 +75,6 @@ export function findActiveNumber(
   );
 }
 
-export function hasActiveNumber(state: Zustand): boolean {
-  return state.numbers.some((number) => number.status === NUMBER_STATUS.ACTIVE);
-}
-
-export function countActiveNumbers(state: Zustand): number {
-  return state.numbers.filter((number) => number.status === NUMBER_STATUS.ACTIVE).length;
-}
-
 export function activeNumberFor(state: Zustand, tenantId: string): string | null {
   const hit = findActiveNumber(state, tenantId);
   return hit ? hit.e164 : "";
@@ -98,8 +90,6 @@ export function numberStatusFor(state: Zustand, tenantId: string): string {
     return NUMBER_DISPLAY_STATUS.PROVISIONING;
   if (own.some((number) => number.status === NUMBER_STATUS.FAILED))
     return NUMBER_DISPLAY_STATUS.FAILED;
-  if (findTenant(state, tenantId)?.numberProvisionSkipReason === GLOBAL_CAP_REASON)
-    return NUMBER_DISPLAY_STATUS.BLOCKED;
   return NUMBER_DISPLAY_STATUS.NONE;
 }
 

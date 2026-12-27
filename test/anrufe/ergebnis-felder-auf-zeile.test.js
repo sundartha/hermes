@@ -5,19 +5,15 @@ import { after, test } from "node:test";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { DOMESTIC_TEST_NUMBER, seedState, seedLaufenderAnruf } from "../helpers.js";
 import { makePgStore, pgliteAlsRolleOhneSuperuser, starteHermesAufPglite } from "../pg-helpers.js";
 
 const MODELL_URTEIL = {
   summary: "Termin am Dienstag vereinbart.",
-  actionItems: [],
-  objective_achieved: true,
-  outcome: "Termin am Dienstag um 14 Uhr.",
-  commitments: [],
-  counterparty_commitments: [],
-  open_points: [],
-  next_step: null,
-  facts: [],
+  reached: "person",
+  counterparty_answer: null,
+  next_steps: [],
 };
 
 const modellServer = http.createServer((anfrage, antwort) => {
@@ -120,7 +116,7 @@ async function fehlerVon(schreiben) {
 
 function traegtWerte(anruf, eigenschaften, meldung) {
   assert.ok(anruf, meldung);
-  for (const [eigenschaft, wert] of Object.entries(eigenschaften)) assert.equal(anruf[eigenschaft], wert, `${meldung}: ${eigenschaft}`);
+  for (const [eigenschaft, wert] of Object.entries(eigenschaften)) assert.deepEqual(anruf[eigenschaft], wert, `${meldung}: ${eigenschaft}`);
 }
 
 function felderVon(anruf, eigenschaften) {
@@ -134,15 +130,9 @@ function traegtKeinenWert(anruf, eigenschaften, meldung) {
 const SCHREIBER = [
   {
     name: "recordProviderCallResult",
-    schreibe: (store, id) => store.recordProviderCallResult(id, { summary: "[laughs] Termin steht.", objectiveAchieved: true }),
-    erwartet: { summary: "Termin steht.", objective_achieved: "true" },
-    eigenschaften: { summary: "Termin steht.", objectiveAchieved: true },
-  },
-  {
-    name: "recordCallAssessment",
-    schreibe: (store, id) => store.recordCallAssessment(id, { objectiveAchieved: false, result: "Kein Termin frei." }),
-    erwartet: { objective_achieved: "false", result: "Kein Termin frei." },
-    eigenschaften: { objectiveAchieved: false, result: "Kein Termin frei." },
+    schreibe: (store, id) => store.recordProviderCallResult(id, { summary: "[laughs] Termin steht." }),
+    erwartet: { summary: "Termin steht." },
+    eigenschaften: { summary: "Termin steht." },
   },
   {
     name: "recordProviderCollectedFields",
@@ -155,12 +145,6 @@ const SCHREIBER = [
     schreibe: (store, id) => store.recordCalleeConfirmedTimezone(id, { timezone: "Europe/Vienna", origin: "elevenlabs_data_collection", confirmedAt: BESTAETIGT_UM }),
     erwartet: { callee_confirmed_timezone: "Europe/Vienna", callee_confirmed_timezone_origin: "elevenlabs_data_collection", callee_confirmed_timezone_at: BESTAETIGT_UM },
     eigenschaften: { calleeConfirmedTimezone: "Europe/Vienna", calleeConfirmedTimezoneOrigin: "elevenlabs_data_collection", calleeConfirmedTimezoneAt: BESTAETIGT_UM },
-  },
-  {
-    name: "setzeZusammenfassung",
-    schreibe: (store, id) => store.setzeZusammenfassung(id, "[leise] Termin steht."),
-    erwartet: { summary: "[leise] Termin steht." },
-    eigenschaften: { summary: "[leise] Termin steht." },
   },
 ];
 
@@ -254,7 +238,7 @@ const ZUSAMMENFASSUNG_GESPERRT_FUNKTION_SQL = `CREATE FUNCTION zusammenfassung_g
   RAISE EXCEPTION '${FEHLERTEXT_DER_DATENBANK}'; END $$ LANGUAGE plpgsql`;
 const ZUSAMMENFASSUNG_GESPERRT_TRIGGER_SQL = `CREATE TRIGGER zusammenfassung_gesperrt BEFORE UPDATE ON call FOR EACH ROW
   WHEN (NEW.summary IS DISTINCT FROM OLD.summary) EXECUTE FUNCTION zusammenfassung_gesperrt()`;
-const ABSCHLUSS_ZEILE_SQL = "SELECT status, summary, objective_achieved, result FROM call WHERE id = $1";
+const ABSCHLUSS_ZEILE_SQL = "SELECT status, summary, result FROM call WHERE id = $1";
 
 function beendeterAnrufMitGespraech() {
   return seedState({
@@ -267,7 +251,7 @@ function beendeterAnrufMitGespraech() {
       status: "active",
       providerNumberId: null,
     }],
-    calls: [seedLaufenderAnruf({
+    calls: [mitGespraech(seedLaufenderAnruf({
       id: ABSCHLUSS_ANRUF,
       direction: "outbound",
       provider: "telnyx",
@@ -278,14 +262,17 @@ function beendeterAnrufMitGespraech() {
         { role: "agent", text: "Passt Dienstag?", at: BEANTWORTET_UM },
         { role: "caller", text: "Ja, Dienstag 14 Uhr.", at: BEANTWORTET_UM },
       ],
-    })],
+    }))],
   });
 }
 
-test("6759 K6 / #8555: lehnt die Datenbank beim Abschluss ueber /voice/status das Schreiben der Zusammenfassung ab, steht der Fehler mit Schritt im Protokoll und auch die Bewertung nicht auf der Zeile", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("6759 K6 / #8555: lehnt die Datenbank beim Abschluss ueber /voice/status das Schreiben der Zusammenfassung ab, steht der Fehler mit Schritt im Protokoll und auch das Ergebnis nicht auf der Zeile", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const seed = beendeterAnrufMitGespraech();
+  const gespraeche = await starteFertigeGespraeche(seed.calls);
+  t.after(() => gespraeche.close());
   const srv = await starteHermesAufPglite({
-    env: { ANTHROPIC_BASE_URL: `http://127.0.0.1:${modellServer.address().port}` },
-    seed: beendeterAnrufMitGespraech(),
+    env: { ...gespraeche.env, ANTHROPIC_BASE_URL: `http://127.0.0.1:${modellServer.address().port}` },
+    seed,
   });
   try {
     await srv.sql(ZUSAMMENFASSUNG_GESPERRT_FUNKTION_SQL);
@@ -295,14 +282,13 @@ test("6759 K6 / #8555: lehnt die Datenbank beim Abschluss ueber /voice/status da
       method: "POST",
       body: new URLSearchParams({ CallStatus: "completed" }),
     });
-    await srv.abschlussAbwarten();
+    await srv.hintergrund.abwarten();
 
     assert.equal(antwort.status, HTTP_OK);
     await srv.warteBis(t, () => srv.stdout.includes(FEHLERTEXT_DER_DATENBANK));
     const { rows: zeilen } = await srv.sql(ABSCHLUSS_ZEILE_SQL, [ABSCHLUSS_ANRUF]);
     assert.equal(zeilen[0].status, "completed", "der Anruf ist nach der abgelehnten Zusammenfassung beendet");
     assert.equal(zeilen[0].summary, null, "die abgelehnte Zusammenfassung steht nicht auf der Zeile");
-    assert.equal(zeilen[0].objective_achieved, null, "Zusammenfassung und Bewertung werden zusammen gespeichert: ohne Zusammenfassung keine Bewertung");
     assert.equal(zeilen[0].result, null, "Zusammenfassung und Ergebnis werden zusammen gespeichert: ohne Zusammenfassung kein Ergebnis");
     const fehlerzeilen = srv.stdout.split("\n").filter((zeile) => zeile.includes(FEHLERTEXT_DER_DATENBANK));
     assert.ok(fehlerzeilen.length > 0, `der Fehler der Datenbank steht mit seinem Text im Protokoll, Ausgabe:\n${srv.stdout}`);

@@ -1,6 +1,5 @@
-import { KUNDENZUSTAND } from "../begriffe/abrechnung.ts";
-import { safeEqual } from "../util.ts";
-import { jetztDatum } from "../utils/zeitquelle.ts";
+import { KUNDENZUSTAND } from "../begriffe/eingang.ts";
+import { safeEqual, jetztDatum } from "../utils/eingang.ts";
 import type { GespeicherterWiderruf, WiderrufAblage } from "./widerruf-ablage.ts";
 import type { Widerruf } from "./widerruf-erklaerung.ts";
 import { vertragsLage, type ZustellDienste } from "./widerruf-zustellung.ts";

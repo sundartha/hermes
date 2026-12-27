@@ -1,5 +1,5 @@
-import { ANRUFSTART_WARTEFRIST_MAX_MS, NICHT_ERREICHT_FRIST_MS } from "../begriffe/anrufe.ts";
-import { MS_PER_MINUTE } from "../utils/timer.ts";
+import { ANRUFSTART_WARTEFRIST_MAX_MS, NICHT_ERREICHT_FRIST_MS } from "../begriffe/eingang.ts";
+import { MS_PER_MINUTE } from "../utils/eingang.ts";
 import type { umgebungMit } from "./umgebung.ts";
 
 export const ELEVENLABS_RESULT_POLL_STANDARD_MS = 5000;

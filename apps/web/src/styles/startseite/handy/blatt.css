@@ -18,8 +18,9 @@ body:has([data-fassung="handy"]) {
    Erst ab dem ersten Wisch (scripts/startseite/handy/einrasten.js): Rastet die Seite schon beim Laden ein,
    springt sie nach Neuladen und „Zurück“ von der alten Stelle weg zum Abschnitt, der zuerst im Bild war.
    Rastet sie schon beim Aufsetzen des Fingers ein, springt sie beim Tippen unter ihm weg.
-   Das Skript wartet nach dem Loslassen noch ein Bild lang: Ist das Handy beschäftigt, meldet der Browser
-   das Scrollen erst danach. */
+   Das Skript wartet nach der ersten Fingerbewegung auf das erste Scrollen, egal wie spät es kommt: Ein
+   beschäftigtes Handy meldet es erst nach dem Loslassen. Bewegt sich nur der Finger, etwa am
+   Annehmen-Schieber, bleibt die Seite stehen. */
 @media (max-width: 559.98px) and (pointer: coarse) {
   html[data-rastet-ein] {
     scroll-snap-type: y mandatory;

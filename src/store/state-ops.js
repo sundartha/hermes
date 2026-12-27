@@ -1,27 +1,33 @@
 import crypto from "crypto";
-import { jetztDatum, jetztMs } from "../utils/zeitquelle.ts";
-import { BOOTSTRAP_TENANT_ID, TENANT_STATUS } from "../begriffe/mandant.ts";
-import { WEBHOOK_ANCHOR_HISTORY } from "../begriffe/speicher.ts";
-import { DEFAULT_PROVIDER } from "../begriffe/nummern-vergabe.ts";
-import { E164 } from "../begriffe/rufnummern.ts";
+import { jetztDatum, jetztMs } from "../utils/eingang.ts";
+import {
+  BOOTSTRAP_TENANT_ID,
+  TENANT_STATUS,
+  WEBHOOK_ANCHOR_HISTORY,
+  DEFAULT_PROVIDER,
+  E164,
+  ANRUF_AKTIV,
+  CONSULT_STATUS,
+  CONSULT_ANSWER,
+  CONSULT_WAIT,
+  istKlingelRueckfrage,
+  openingLineHash,
+  istBekanntesKostenprofil,
+  BRIDGE_STATE,
+  bridgeStateOf,
+  isTelnyxSipCallId,
+  ergebnisAnsicht,
+} from "../begriffe/eingang.ts";
 import { RUECKFALL_SPRACHE, entferneKlammern } from "../i18n/eingang.ts";
-import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import { CONSULT_STATUS, CONSULT_ANSWER, CONSULT_WAIT, istKlingelRueckfrage } from "../begriffe/rueckfrage.ts";
-import { openingLineHash } from "../begriffe/ausgehender-anruf.ts";
-import { istBekanntesKostenprofil } from "../begriffe/kostenarten.ts";
-import { BRIDGE_STATE, bridgeStateOf } from "../begriffe/inbound-bridge-state.ts";
-import { isTelnyxSipCallId } from "../begriffe/sip-call-id.ts";
-import { resultCardView } from "../begriffe/call-result.ts";
-import { MEMORY_MAX_CALLS } from "../begriffe/call-memory.ts";
 import { setzeEnde, setzeZusammenfassung } from "./anruf-ende.ts";
 export {
   callStartAnchorMs,
   remainingMaxDurationMs,
   classifyCallTime,
   cappedEndedAtMs,
-  carrierEndMsOf,
-} from "../begriffe/anrufdauer.ts";
-export { FROM_SOURCE, openingLineHash } from "../begriffe/ausgehender-anruf.ts";
+  FROM_SOURCE,
+  openingLineHash,
+} from "../begriffe/eingang.ts";
 export { istKlingelRueckfrage };
 import { newId, getCall } from "./zustand/grundlagen.js";
 export { newId, tenantsOf, getCall } from "./zustand/grundlagen.js";
@@ -43,7 +49,6 @@ export {
   setTenantSubscription,
   tenantSubscription,
   findTenantByCustomer,
-  normalizePrivateNumber,
   tenantMayRequestNumber,
 } from "./zustand/mandant.ts";
 export {
@@ -62,7 +67,6 @@ export {
   requestNumber,
   kaufNummer,
   platformNumberBindings,
-  openPlatformBindingByPurpose,
   numberBusyReason,
   activeCallOnNumber,
   kaufAufgegebenFuer,
@@ -144,7 +148,6 @@ export function neuerAnruf(
     endedAt: null,
     transcript: [],
     summary: null,
-    objectiveAchieved: null,
     result: null,
     consults: null,
     lookupLog: null,
@@ -164,7 +167,7 @@ export function neuerAnruf(
     consultPolledAtMs: 0,
     telnyxConversationId: null,
     elevenlabsConversationId: null,
-    elBoundAt: null, elFallbackAt: null, elNachlaufStartedAt: null,
+    elBoundAt: null, elFallbackAt: null,
     sipCallId: null, instanz: instanz || null,
     costProfile: null,
     appointmentDate: null,
@@ -197,18 +200,6 @@ export function addTranscript(s, callId, role, text) {
   if (!call) return false;
   call.transcript.push({ role, text: entferneKlammern(text), at: zeitpunktDer(s) });
   return true;
-}
-
-export function purgeTranscript(state, callId) {
-  const call = getCall(state, callId);
-  if (!call || call.transcript.length === 0) return false;
-  call.transcript = [];
-  return true;
-}
-
-export function tenantCallScope(state, tenantId) {
-  const calls = state.calls.filter((call) => call.tenantId === tenantId);
-  return { calls, callIds: new Set(calls.map((call) => call.id)) };
 }
 
 function setOnceTimestamp(call, fieldName, atIso = jetztDatum().toISOString()) {
@@ -255,15 +246,11 @@ function istKanonischerIsoZeitpunkt(wert) {
   return new Date(wert).toISOString() === wert;
 }
 
-const markOnceAt = (fieldName) => (state, callId, atIso) => {
+export function markInboundElFallback(state, callId, atIso) {
   const call = getCall(state, callId);
   if (!istKanonischerIsoZeitpunkt(atIso)) return { call, changed: false };
-  return setOnceTimestamp(call, fieldName, atIso);
-};
-
-export const markInboundElFallback = markOnceAt("elFallbackAt");
-
-export const markInboundElNachlaufStarted = markOnceAt("elNachlaufStartedAt");
+  return setOnceTimestamp(call, "elFallbackAt", atIso);
+}
 
 const BRUECKENFELDER = Object.freeze(["answeredAt", "elevenlabsConversationId", "elBoundAt"]);
 
@@ -309,34 +296,14 @@ export function markInboxEntry(state, callId, qualifies) {
 }
 
 export function inboxEntryView(call, actionItemTexts) {
-  const summary = call.summary ?? null;
   return {
     call_id: call.id,
     caller: call.from ?? null,
     started_at: call.startedAt ?? null,
-    summary,
-    summary_unavailable: summary === null,
-    ...resultCardView(call.result),
+    ...ergebnisAnsicht(call),
     action_items: actionItemTexts,
     action_required: actionItemTexts.length > 0,
   };
-}
-
-export function takeInboxEntries(state, tenantId, { limit, includeSeen, offeneTexte }) {
-  const { calls } = tenantCallScope(state, tenantId);
-  const candidates = calls
-    .filter((call) => Boolean(call.inboxEntryAt) && (includeSeen || !call.inboxSeenAt))
-    .sort((left, right) =>
-      left.startedAt < right.startedAt ? -1 : left.startedAt > right.startedAt ? 1 : 0,
-    );
-  const delivered = candidates.slice(0, limit);
-  let marked = 0;
-  const entries = delivered.map((call) => {
-    const entry = inboxEntryView(call, offeneTexte(call.id));
-    if (!includeSeen && setOnceTimestamp(call, "inboxSeenAt").changed) marked += 1;
-    return entry;
-  });
-  return { entries, remaining: candidates.length - delivered.length, marked };
 }
 
 export function recordFailureReason(state, callId, reason) {
@@ -407,19 +374,10 @@ export function recordActualSender(state, callId, { e164, source }) {
   return { call, changed: true };
 }
 
-export function recordProviderCallResult(state, callId, { summary, objectiveAchieved }) {
+export function recordProviderCallResult(state, callId, { summary }) {
   const call = getCall(state, callId);
   if (!call) return { call: null, changed: false };
   if (summary !== undefined) setzeZusammenfassung(state, callId, summary ? entferneKlammern(summary) : summary);
-  call.objectiveAchieved = objectiveAchieved;
-  return { call, changed: true };
-}
-
-export function recordCallAssessment(state, callId, { objectiveAchieved, result }) {
-  const call = getCall(state, callId);
-  if (!call) return { call: null, changed: false };
-  call.objectiveAchieved = objectiveAchieved;
-  call.result = result;
   return { call, changed: true };
 }
 
@@ -439,13 +397,6 @@ export function recordCalleeConfirmedTimezone(state, callId, { timezone, origin,
   call.calleeConfirmedTimezone = timezone;
   call.calleeConfirmedTimezoneOrigin = origin;
   call.calleeConfirmedTimezoneAt = confirmedAt;
-  return { call, changed: true };
-}
-
-export function countCallerTurn(state, callId) {
-  const call = getCall(state, callId);
-  if (!call) return { call: null, changed: false };
-  call.callerTurns = (Number.isSafeInteger(call.callerTurns) ? call.callerTurns : 0) + 1;
   return { call, changed: true };
 }
 
@@ -593,11 +544,6 @@ export function isInCallConsult(call, consult) {
   return askedAtMs >= answeredAtMs;
 }
 
-export function inCallConsults(call) {
-  if (!Array.isArray(call?.consults)) return [];
-  return call.consults.filter((consult) => isInCallConsult(call, consult));
-}
-
 export function zustellbareKlingelAntwort(call) {
   const grenzeMs = Date.parse(call?.elBoundAt);
   return (call?.consults ?? []).filter(
@@ -645,31 +591,6 @@ export function claimOpeningWait(state, callId) {
   return { call, changed: Boolean(consult), consultId: consult?.id ?? null };
 }
 
-function answerAwaitsDelivery(consult) {
-  return (
-    consult.status === CONSULT_STATUS.ANSWERED &&
-    !consult.deliveredAt &&
-    consult.answeredFacts > 0
-  );
-}
-
-export function consultAnswerAwaitingDelivery(call) {
-  return inCallConsults(call).some(answerAwaitsDelivery);
-}
-
-export function markConsultAnswerDelivered(state, callId) {
-  const call = getCall(state, callId);
-  if (!call) return { call: null, changed: false, marked: 0 };
-  const deliveredAt = jetztDatum().toISOString();
-  let marked = 0;
-  for (const consult of inCallConsults(call))
-    if (answerAwaitsDelivery(consult)) {
-      consult.deliveredAt = deliveredAt;
-      marked += 1;
-    }
-  return { call, changed: marked > 0, marked };
-}
-
 export function markConsultAskDelivered(state, callId, eventId) {
   const call = getCall(state, callId);
   const consult = Array.isArray(call?.consults)
@@ -705,30 +626,6 @@ export function noteConsultPoll(state, callId, nowMs = jetztMs()) {
   if (call) call.consultPolledAtMs = nowMs;
 }
 
-export function advanceInCallConsult(state, callId, { nowMs, waitMs, openMs }) {
-  const call = getCall(state, callId);
-  const idle = { call: call || null, changed: false, wait: CONSULT_WAIT.NONE };
-  if (!call) return idle;
-  if (consultAnswerAwaitingDelivery(call))
-    return { call, changed: false, wait: CONSULT_WAIT.ANSWERED };
-  const consult = inCallConsults(call).find((consultEntry) => consultEntry.status === CONSULT_STATUS.OPEN);
-  if (!consult) return idle;
-  const ageMs = consultAgeMs(consult, nowMs);
-  if (!consultAlive(ageMs, openMs)) {
-    consult.status = CONSULT_STATUS.TIMED_OUT;
-    return { call, changed: true, wait: CONSULT_WAIT.TIMED_OUT };
-  }
-  if (!consult.held && ageMs < waitMs) {
-    consult.held = true;
-    return { call, changed: true, wait: CONSULT_WAIT.HOLD };
-  }
-  if (!consult.pendingNoted) {
-    consult.pendingNoted = true;
-    return { call, changed: true, wait: CONSULT_WAIT.PENDING };
-  }
-  return idle;
-}
-
 export function countNoSpeechTurn(state, callId) {
   const call = getCall(state, callId);
   if (!call) return 0;
@@ -758,24 +655,6 @@ export function countOutboundCallsSince(
 
 export function activeCallsFor(state, tenantId) {
   return state.calls.filter((call) => call.tenantId === tenantId && call.status === ANRUF_AKTIV);
-}
-
-export function callMemoryAllowed(settings, e164) {
-  return Boolean(e164) && settings.allowCallMemory === true;
-}
-
-export function memoryEntries(calls) {
-  return [...calls]
-    .sort((neuer, aelter) => (neuer.startedAt < aelter.startedAt ? 1 : neuer.startedAt > aelter.startedAt ? -1 : 0))
-    .map(memoryEntryOf)
-    .filter(Boolean)
-    .slice(0, MEMORY_MAX_CALLS);
-}
-
-function memoryEntryOf(call) {
-  const outcome = call.result?.outcome ?? null;
-  const facts = Array.isArray(call.result?.facts) ? call.result.facts : [];
-  return outcome || facts.length ? { outcome, facts } : null;
 }
 
 const ACTION_ITEM_TRAILING_PUNCTUATION = /[.,;:!?\s]+$/;

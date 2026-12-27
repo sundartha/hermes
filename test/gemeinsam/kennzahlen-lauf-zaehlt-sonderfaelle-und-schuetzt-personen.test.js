@@ -11,7 +11,6 @@ const laufendesHermes = await starteHermesMitPglite({
   zusatzRollen: [ROLLE],
   appRolleDatenbankAnlegen: true,
   appRolleVerwaltetZusatzRollen: true,
-  appRolleErstelltRollen: true,
   clientBruecke: true,
   unterKennzahlenLeser: true,
   kennzahlenAdresse: ADRESSE,
@@ -28,7 +27,7 @@ async function neuerLauf() {
 }
 
 async function takt() {
-  const store = await import("../../src/store.js");
+  const store = await import("../../src/store/eingang.js");
   await store.kennzahlenTakt();
   return store.kennzahlenMomentaufnahme();
 }

@@ -15,7 +15,6 @@ import {
   reasonWithoutCarrier,
   startRejectionReason,
 } from "../../src/begriffe/failure-reason.ts";
-import { ANSWERED_BY, classifyAnsweredBy, parseAnsweredBy } from "../../src/telephony/answered-by.ts";
 import { DEDUP_WINDOW_MS, findDuplicateOutboundCall } from "../../src/anrufe/call-dedup.ts";
 
 function tabelle(name, faelle, fn) {
@@ -197,21 +196,6 @@ tabelle(
   ],
   pollProviderErrorReason,
 );
-
-test("AnsweredBy: Maschinen, Mensch und Unbekannt", () => {
-  assert.deepEqual({ ...ANSWERED_BY }, { MACHINE: "machine", HUMAN: "human", UNKNOWN: "unknown" });
-  assert.ok(Object.isFrozen(ANSWERED_BY));
-  for (const token of ["machine_start", "machine_end_beep", "machine_end_silence", "machine_end_other", "fax"]) {
-    assert.equal(classifyAnsweredBy(token), "machine", token);
-  }
-  assert.equal(classifyAnsweredBy("human"), "human");
-  for (const roh of ["Human", "machine", "unknown", "", undefined, null, 5, ["human"], {}]) {
-    assert.equal(classifyAnsweredBy(roh), "unknown", String(roh));
-  }
-  assert.equal(parseAnsweredBy({ AnsweredBy: "fax" }), "machine");
-  assert.equal(parseAnsweredBy({ AnsweredBy: "human" }), "human");
-  assert.equal(parseAnsweredBy({}), "unknown");
-});
 
 const NOW = Date.parse("2026-05-01T12:00:00.000Z");
 const vorMs = (ms) => new Date(NOW - ms).toISOString();

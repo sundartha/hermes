@@ -127,22 +127,27 @@ test("B3A-8: die zwei neutralen Nachrichtenformen werden in Anthropic-Form ueber
   ]);
 });
 
-test("B3A-9: die Schluessel-Reihenfolge der Anfrage bleibt erhalten, auch wenn messages nicht letztes Feld ist", async () => {
+test("B3A-9: alle Werte der Anfrage kommen richtig an, auch wenn messages nicht letztes Feld ist", async () => {
   const { provider, seen } = providerReturning({ content: [] });
+  const messages = [{ role: "user", content: "Hallo" }];
   await provider.complete({
     model: MODEL,
     maxTokens: 300,
     system: "s",
-    messages: [],
-    tools: [],
+    messages,
+    tools: [{ name: "a", description: "d", parameters: { type: "object" } }],
     toolChoice: LLM_TOOL_CHOICE.REQUIRED,
   });
-  assert.deepEqual(Object.keys(seen[0]), [
-    "model",
-    "max_tokens",
-    "system",
-    "messages",
-    "tools",
-    "tool_choice",
-  ]);
+  const { model, max_tokens: grenze, system, messages: gesendet, tools, tool_choice: wahl } = seen[0];
+  assert.deepEqual(
+    { model, grenze, system, gesendet, tools, wahl },
+    {
+      model: MODEL,
+      grenze: 300,
+      system: "s",
+      gesendet: messages,
+      tools: [{ name: "a", description: "d", input_schema: { type: "object" } }],
+      wahl: { type: "any" },
+    },
+  );
 });

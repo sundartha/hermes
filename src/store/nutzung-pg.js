@@ -1,5 +1,10 @@
-import { CENTS_PER_EUR, MICRO_CENTS_PER_CENT, isBookableCents, USAGE_CORRUPT_REASON } from "../begriffe/abrechnung.ts";
-import { NUTZUNG_DB_FRIST_MS } from "../begriffe/speicher.ts";
+import {
+  CENTS_PER_EUR,
+  MICRO_CENTS_PER_CENT,
+  isBookableCents,
+  USAGE_CORRUPT_REASON,
+  NUTZUNG_DB_FRIST_MS,
+} from "../begriffe/eingang.ts";
 import { emptyUsage } from "./leerzustaende.js";
 import {
   discardCorruptWrite,

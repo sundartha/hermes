@@ -9,6 +9,7 @@ import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../src/begriffe/numme
 import { PROVIDER, PROVISION_NUMBER_JOB } from "../../src/begriffe/nummern-vergabe.ts";
 import { config } from "../../src/config.ts";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
+import { mitAusgang } from "../gemeinsam/auftrag-ausgang.js";
 import { fakeProvisioner } from "../helpers.js";
 import { auftraegeIn, legeMandantAn, nummernIn, speicherMitNummern, warteBis } from "../pg-helpers.js";
 
@@ -98,7 +99,7 @@ function makeOrchestrator(
     close = [],
   } = {},
 ) {
-  const queue = makeMemoryQueue();
+  const { queue, ausgang } = mitAusgang(makeMemoryQueue());
   const orchestrator = makeProvisioningOrchestrator({
     store,
     config: withConfigNamespaces({
@@ -118,7 +119,7 @@ function makeOrchestrator(
     classifyQueuedProvisioningJobs: () => ({ close, hold: [], redrive }),
     findNumber,
   });
-  return { orchestrator, queue };
+  return { orchestrator, queue, ausgang };
 }
 
 test("PA-2: kein enqueue vor persistierter Job-Spur - persist-Fehler wird nicht verwaist gekauft", async (t) => {
@@ -252,7 +253,7 @@ test("Uebersprungener Job (Nummer schon aktiv oder weg) bucht keinen Monatsbeleg
   const aktiv = { ...makeNumber("num-aktiv", "t1"), status: NUMBER_STATUS.ACTIVE, e164: "+12025550101" };
   const { store, db } = await speicherMitNummern({ numbers: [aktiv] });
   const metering = meteringStub();
-  const { orchestrator, queue } = makeOrchestrator(store, { paymentEnabled: true, metering, handleProvisionJob });
+  const { orchestrator, queue, ausgang } = makeOrchestrator(store, { paymentEnabled: true, metering, handleProvisionJob });
 
   await orchestrator.queueProvisioning("num-aktiv", "t1");
   const weg = queue.enqueue({ kind: PROVISION_NUMBER_JOB, payload: { numberId: "num-weg" }, idempotencyKey: "provision_num-weg" });
@@ -261,7 +262,7 @@ test("Uebersprungener Job (Nummer schon aktiv oder weg) bucht keinen Monatsbeleg
 
   assert.deepEqual(metering.belege, [], "der Monatsbeleg wird gar nicht erst aufgerufen");
   assert.deepEqual(await auftragZu(db, "num-aktiv"), ERLEDIGT);
-  assert.equal(queue.jobStatus(weg), PROVISIONING_JOB_STATUS.DONE);
+  assert.equal(ausgang(weg), PROVISIONING_JOB_STATUS.DONE);
   assert.equal((await nummerInDatenbank(db, "num-aktiv")).e164, "+12025550101");
 });
 
@@ -269,7 +270,7 @@ test("Fehlerpfad des Kaufs: Job failed mit Grund, gespeichert, Queue-Job failed,
   const { store, db } = await speicherMitNummern({ numbers: [makeNumber("num1", "t1")] });
   const errors = silenceErrors(t);
   const metering = meteringStub();
-  const { orchestrator, queue } = makeOrchestrator(store, {
+  const { orchestrator, queue, ausgang } = makeOrchestrator(store, {
     paymentEnabled: true,
     metering,
     handleProvisionJob: async () => {
@@ -285,7 +286,7 @@ test("Fehlerpfad des Kaufs: Job failed mit Grund, gespeichert, Queue-Job failed,
   assert.deepEqual(await auftragZu(db, "num1"), { status: PROVISIONING_JOB_STATUS.FAILED, lastError: "Telnyx 402: Guthaben leer" });
   const [eingereiht] = einreihen.mock.calls;
   const queueId = eingereiht.result;
-  assert.equal(queue.jobStatus(queueId), PROVISIONING_JOB_STATUS.FAILED, "der Fehler erreicht die Queue");
+  assert.equal(ausgang(queueId), PROVISIONING_JOB_STATUS.FAILED, "der Fehler erreicht die Queue");
   assert.deepEqual(metering.belege, []);
   assert.deepEqual(loggedErrors(errors), ["[provision-worker] Telnyx 402: Guthaben leer"]);
 });
@@ -293,7 +294,7 @@ test("Fehlerpfad des Kaufs: Job failed mit Grund, gespeichert, Queue-Job failed,
 test("Queue-Job ohne Job-Spur: Kauf laeuft durch, ein Kauffehler wird mit seinem Grund gemeldet", async (t) => {
   const { store, db } = await speicherMitNummern({ numbers: [makeNumber("num1", "t1"), makeNumber("num2", "t1")] });
   const errors = silenceErrors(t);
-  const { orchestrator, queue } = makeOrchestrator(store, {
+  const { orchestrator, queue, ausgang } = makeOrchestrator(store, {
     handleProvisionJob: async (...auftrag) => {
       const [, queuedJob] = auftrag;
       if (queuedJob.payload.numberId === "num2") throw new Error("Telnyx 500");
@@ -306,9 +307,9 @@ test("Queue-Job ohne Job-Spur: Kauf laeuft durch, ein Kauffehler wird mit seinem
   await orchestrator.runProvisioningDrainExclusive();
   await store.schreibvorgaengeAbwarten();
 
-  assert.equal(queue.jobStatus(ok), PROVISIONING_JOB_STATUS.DONE);
+  assert.equal(ausgang(ok), PROVISIONING_JOB_STATUS.DONE);
   assert.equal((await nummerInDatenbank(db, "num1")).status, NUMBER_STATUS.ACTIVE);
-  assert.equal(queue.jobStatus(kaputt), PROVISIONING_JOB_STATUS.FAILED);
+  assert.equal(ausgang(kaputt), PROVISIONING_JOB_STATUS.FAILED);
   assert.deepEqual(loggedErrors(errors), ["[provision-worker] Telnyx 500"]);
 });
 
@@ -319,7 +320,7 @@ test("Wurf im Monatsbeleg laesst den Job der gekauften Nummer done", async (t) =
   metering.recordNumberMonthMeter = () => {
     throw new Error("Ledger nicht schreibbar");
   };
-  const { orchestrator, queue } = makeOrchestrator(store, { paymentEnabled: true, metering });
+  const { orchestrator, queue, ausgang } = makeOrchestrator(store, { paymentEnabled: true, metering });
   const einreihen = t.mock.method(queue, "enqueue");
 
   await orchestrator.queueProvisioning("num1", "t1");
@@ -330,7 +331,7 @@ test("Wurf im Monatsbeleg laesst den Job der gekauften Nummer done", async (t) =
   assert.deepEqual(await auftragZu(db, "num1"), ERLEDIGT, "der Kauf traegt keinen Fehlergrund");
   const [eingereiht] = einreihen.mock.calls;
   const queueId = eingereiht.result;
-  assert.equal(queue.jobStatus(queueId), PROVISIONING_JOB_STATUS.DONE);
+  assert.equal(ausgang(queueId), PROVISIONING_JOB_STATUS.DONE);
   assert.deepEqual(loggedErrors(errors), ["[provision-worker] Monatsbeleg fehlgeschlagen: Ledger nicht schreibbar"]);
 });
 
@@ -426,7 +427,6 @@ test("Ist die Warteschlange beim Abarbeiten nach dem Einreihen nicht erreichbar,
       ...OHNE_EL_ZUGANG,
       paymentEnabled: false,
       provisioningEnabled: true,
-      maxNumbers: 5,
       maxNumbersPerTenant: 5,
     }),
     queue,

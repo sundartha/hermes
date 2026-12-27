@@ -5,7 +5,7 @@ import { anrufEinfuegen, wertVon, zeitpunkt } from "./kennzahlen-anrufe.js";
 
 const ROLLE = "kennzahlen_leser";
 const ADRESSE = "postgres://kennzahlen-leser-attrappe.invalid/hermes";
-const RASTER_GROESSE = 25;
+const RASTER_GROESSE = 22;
 const FRIST_MS = 5000;
 
 const laufendesHermes = await starteHermesMitPglite({
@@ -13,7 +13,6 @@ const laufendesHermes = await starteHermesMitPglite({
   zusatzRollen: [ROLLE],
   appRolleDatenbankAnlegen: true,
   appRolleVerwaltetZusatzRollen: true,
-  appRolleErstelltRollen: true,
   clientBruecke: true,
   unterKennzahlenLeser: true,
   kennzahlenAdresse: ADRESSE,
@@ -21,7 +20,7 @@ const laufendesHermes = await starteHermesMitPglite({
 });
 
 async function takt() {
-  const store = await import("../../src/store.js");
+  const store = await import("../../src/store/eingang.js");
   await store.kennzahlenTakt();
   return store.kennzahlenMomentaufnahme();
 }
@@ -37,7 +36,7 @@ const anrufe = (zeilen, richtung, ergebnis) => wertVon(zeilen, "anrufe_heute", {
 
 test("S1: der Start meldet sofort das volle Raster mit Nullen, über eine eigene Verbindung der Leserolle", async () => {
   const hermes = laufendesHermes();
-  const store = await import("../../src/store.js");
+  const store = await import("../../src/store/eingang.js");
   const erste = store.kennzahlenMomentaufnahme();
   assert.equal(erste.length, RASTER_GROESSE);
   assert.equal(anrufe(erste, "outbound", "angenommen"), 0);
@@ -83,7 +82,7 @@ test("S18: ein beantworteter, noch nicht beendeter Anruf zählt als laufend", as
 });
 
 test("Ein Fehler der Verbindung löscht die Momentaufnahme, der nächste Takt öffnet eine neue Verbindung", async () => {
-  const store = await import("../../src/store.js");
+  const store = await import("../../src/store/eingang.js");
   const verbunden = laufClients.length;
   laufClients.at(-1).query = async () => {
     throw Object.assign(new Error("Verbindung weg"), { code: "08006" });
@@ -104,13 +103,13 @@ test("Ein Fehler der Verbindung löscht die Momentaufnahme, der nächste Takt ö
 });
 
 test("Ein error-Ereignis der Verbindung im Leerlauf verwirft sie und löscht die Momentaufnahme", async () => {
-  const store = await import("../../src/store.js");
+  const store = await import("../../src/store/eingang.js");
   laufClients.at(-1).emit("error", new Error("Server beendet die Sitzung"));
   assert.equal(store.kennzahlenMomentaufnahme(), null);
 });
 
 test("Eine hängende Abfrage endet nach 5 Sekunden: Momentaufnahme gelöscht, Verbindung verworfen, kein zweiter Lauf zugleich", async () => {
-  const store = await import("../../src/store.js");
+  const store = await import("../../src/store/eingang.js");
   await takt();
   const verbunden = laufClients.length;
   laufClients.at(-1).query = () => new Promise(() => {});
@@ -138,7 +137,7 @@ test("Eine hängende Abfrage endet nach 5 Sekunden: Momentaufnahme gelöscht, Ve
 
 test("Verschwindet die Leserolle, löscht der Lauf die Momentaufnahme und öffnet nichts; mit der Rolle meldet er wieder", async () => {
   const { db } = laufendesHermes();
-  const store = await import("../../src/store.js");
+  const store = await import("../../src/store/eingang.js");
   await takt();
   await db.exec(`ALTER ROLE ${ROLLE} RENAME TO kennzahlen_leser_weg`);
   await store.starteKennzahlenLauf();

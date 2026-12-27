@@ -58,7 +58,7 @@ async function sendeAnrufEreignis(sendeSigniert, anruf, { bein, typ, status }) {
   const roh = JSON.stringify({
     data: { id: randomUUID(), event_type: typ, payload: { call_control_id: callControlId(bein, anruf.callId), ...(status ? { status } : {}) } },
   });
-  const { status: antwortStatus } = await stelleZu(() => sendeSigniert(anruf.webhookPfad, roh));
+  const { status: antwortStatus } = await stelleZu(() => sendeSigniert(anruf.webhookPfade[bein] ?? anruf.webhookPfade.callee, roh));
   if (antwortStatus !== HTTP_OK) console.error(`[ersatz] Hermes lehnte ${typ} fuer ${anruf.callId} mit ${antwortStatus} ab`);
 }
 
@@ -134,12 +134,19 @@ function neuerAnruf(callId, koerper, dauerMs) {
     dauerMs,
     von: koerper.from,
     konversation: `${KONVERSATION_VORSATZ}${callId}`,
-    webhookPfad: pfadMitAbfrage(koerper.webhook_url ?? `http://x${VORSPANN_PFAD}?callId=${callId}`),
+    webhookPfade: { callee: pfadMitAbfrage(koerper.webhook_url ?? `http://x${VORSPANN_PFAD}?callId=${callId}`) },
     el: warteAufEl(),
     gewaehlt: new Set(["callee"]),
     abgehoben: new Set(),
     aufgelegt: new Map(),
   };
+}
+
+function ergaenzeElBein(anruf, koerper) {
+  Object.assign(anruf, { token: bindungsToken(koerper) });
+  if (koerper.webhook_url) Object.assign(anruf.webhookPfade, { el: pfadMitAbfrage(koerper.webhook_url) });
+  anruf.gewaehlt.add("el");
+  anruf.el.fertig();
 }
 
 const laeuftNoch = (anruf) => [...anruf.gewaehlt].some((bein) => !anruf.aufgelegt.has(bein));
@@ -229,13 +236,16 @@ export function erzeugeTelnyx(umgebung, { elevenlabs, werte, gescheitertesAufleg
   const privat = privaterSchluessel(umgebung.ERSATZ_TELNYX_SCHLUESSEL);
   const oeffentlich = oeffentlichBase64(privat);
   const hermes = (umgebung.HERMES_ADRESSE ?? "").replace(/\/+$/, "");
+  if (!hermes) console.warn("[ersatz] ohne HERMES_ADRESSE spielt der Ersatz keine Anrufe durch");
   const anrufe = new Map();
   const timer = new Map();
 
   const sendeSigniert = erzeugeSender(privat, hermes);
   const eingehend = erzeugeEingehend({ umgebung, hermes, elevenlabs, sendeSigniert });
 
-  const sendeEreignis = (anruf, ereignis) => sendeAnrufEreignis(sendeSigniert, anruf, ereignis);
+  const sendeEreignis = async (anruf, ereignis) => {
+    if (hermes) await sendeAnrufEreignis(sendeSigniert, anruf, ereignis);
+  };
 
   function vergiss(anruf) {
     clearTimeout(timer.get(anruf.callId));
@@ -292,15 +302,11 @@ export function erzeugeTelnyx(umgebung, { elevenlabs, werte, gescheitertesAufleg
     const el = befehl.endsWith(EL_ENDUNG);
     const callId = befehl.slice(BEFEHL_VORSATZ.length, el ? -EL_ENDUNG.length : undefined);
     const bekannt = anrufe.get(callId);
-    if (el && bekannt) {
-      bekannt.token = bindungsToken(koerper);
-      bekannt.gewaehlt.add("el");
-      bekannt.el.fertig();
-    }
+    if (el && bekannt) ergaenzeElBein(bekannt, koerper);
     if (!el && !bekannt) {
       const anruf = neuerAnruf(callId, koerper, elevenlabs.dauerFuerGespraech(koerper.to));
       anrufe.set(callId, anruf);
-      nimmAn(anruf).catch((fehler) => brichAb(anruf, fehler));
+      if (hermes) nimmAn(anruf).catch((fehler) => brichAb(anruf, fehler));
     }
     antworteJson(antwort, HTTP_OK, { data: leitungsDaten(el ? "el" : "callee", callId, { is_alive: false }) });
   }

@@ -1,8 +1,8 @@
 import { konfiguration } from "./konfiguration-bei-bedarf.ts";
-import { fehlerText } from "../utils/fehler-text.ts";
-import * as store from "../store.js";
-import { USAGE_EVENT_KIND } from "../begriffe/abrechnung.ts";
-import { aiCostCents, buchungVerloren, inputTokensOf, tokenCostMicroCents } from "../store.js";
+import { fehlerText } from "../utils/eingang.ts";
+import * as store from "../store/eingang.js";
+import { USAGE_EVENT_KIND } from "../begriffe/eingang.ts";
+import { aiCostCents, buchungVerloren, inputTokensOf, tokenCostMicroCents } from "../store/eingang.js";
 
 function meterAiTokens({ tenantId, callId, tokens }) {
   return store.recordUsageEventOhneVormerkung({

@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { neuePglite } from "../pglite-helfer.js";
+import { aufgabenAmAnruf } from "../gemeinsam/aufgaben-am-anruf.js";
 import { makePgStore, BOOTSTRAP_TENANT_ID } from "../../src/store/pg.js";
 import { seedDefaults } from "../../src/db/migrate.js";
 import { config } from "../../src/config.ts";
-import { defaultSettings, demoCalendar, speicherBereiche } from "../../src/store.js";
+import { defaultSettings, demoCalendar, speicherBereiche } from "../../src/store/eingang.js";
 import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../src/begriffe/nummern.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
@@ -118,10 +119,10 @@ test("addActionItem haengt id an call.actionItemIds + persistiert", async () => 
   const call = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   await store.persistCall(call.id);
   const { item } = await store.addActionItem(call.id, "Rueckruf", "todo");
-  assert.deepEqual((await store.callActionItems(call.id)).map((punkt) => punkt.id), [item.id]);
+  assert.deepEqual((await aufgabenAmAnruf(store, call.id)).map((punkt) => punkt.id), [item.id]);
   const reopened = await reopen(db);
   assert.deepEqual((await reopened.leseCall(call.id)).actionItemIds, [item.id]);
-  assert.equal((await reopened.callActionItems(call.id))[0].id, item.id);
+  assert.equal((await aufgabenAmAnruf(reopened, call.id))[0].id, item.id);
 });
 
 test("toggleActionItem kippt done und persistiert", async () => {
@@ -132,7 +133,7 @@ test("toggleActionItem kippt done und persistiert", async () => {
   assert.equal(item.done, false);
   assert.equal((await store.toggleActionItem(BOOTSTRAP_TENANT_ID, item.id)).done, true);
   const reopened = await reopen(db);
-  assert.equal((await reopened.callActionItems(call.id))[0].done, true);
+  assert.equal((await aufgabenAmAnruf(reopened, call.id))[0].done, true);
 });
 
 test("markAnswered + endCallRecord: Statusuebergaenge + Idempotenz", async () => {
@@ -299,13 +300,12 @@ test("Anbieter-Kennung in der Zeile und bestaetigte Schreiber ueberleben den Neu
   const call = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   await store.persistCall(call.id);
   await db.query("UPDATE call SET twilio_sid = $2 WHERE id = $1", [call.id, "CA-test-sid"]);
-  await store.recordProviderCallResult(call.id, { summary: "Gespraech zusammengefasst", objectiveAchieved: true });
+  await store.recordProviderCallResult(call.id, { summary: "Gespraech zusammengefasst" });
   await store.recordFailureReason(call.id, "no-answer");
   const reopened = await reopen(db);
   const got = await reopened.leseCall(call.id);
   assert.equal(got.twilioSid, "CA-test-sid");
   assert.equal(got.summary, "Gespraech zusammengefasst");
-  assert.equal(got.objectiveAchieved, true);
   assert.equal(got.failureReason, "no-answer");
   assert.equal((await reopened.leseCall("CA-test-sid")).id, call.id);
 });
@@ -407,7 +407,7 @@ test("purgeTranscript loescht NUR die Segmente des Ziel-Calls; Summary + anderer
   await store.addTranscript(c1.id, "caller", "Geheim");
   await store.addTranscript(c2.id, "caller", "Bleibt");
   await store.persistCall(c1.id);
-  await store.recordProviderCallResult(c1.id, { summary: "Zusammenfassung 1", objectiveAchieved: true });
+  await store.recordProviderCallResult(c1.id, { summary: "Zusammenfassung 1" });
 
   const r1 = await reopen(db);
   assert.equal((await r1.leseCall(c1.id)).transcript.length, 2);

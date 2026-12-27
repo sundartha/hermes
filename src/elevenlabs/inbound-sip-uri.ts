@@ -1,4 +1,4 @@
-import { E164 } from "../begriffe/rufnummern.ts";
+import { E164 } from "../begriffe/eingang.ts";
 
 const EL_SIP_HOST = "sip.rtc.elevenlabs.io";
 const EL_SIP_PORT = "5060";

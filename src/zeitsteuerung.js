@@ -1,13 +1,12 @@
 import { ANRUFKOSTEN_TAKT_MS } from "./billing/anrufkosten-lauf.ts";
 import { NACHBUCHEN_LOG } from "./billing/sprachminute-nachbuchen.ts";
 import { starteFristenTakt as starteFristenTaktMitUhr } from "./anrufe/fristen-lauf.ts";
-import { MS_PER_MINUTE } from "./utils/timer.ts";
-import { zaehleTranskriptUeberfaellig } from "./utils/betriebsmessung.ts";
-import { loescheTakt, stelleTakt } from "./utils/zeitquelle.ts";
+import { MS_PER_MINUTE, zaehleTranskriptUeberfaellig, loescheTakt, stelleLauftakt } from "./utils/eingang.ts";
 
 const MINUTES_PER_HOUR = 60;
 const RETENTION_SWEEP_INTERVAL_HOURS = 6;
 const RETENTION_SWEEP_NAME = "aufbewahrung";
+const FRISTEN_LAUF_NAME = "fristen";
 const RETENTION_SWEEP_INTERVAL_MS = RETENTION_SWEEP_INTERVAL_HOURS * MINUTES_PER_HOUR * MS_PER_MINUTE;
 
 export async function starteAufbewahrung(aufraeumen, zeitplan) {
@@ -15,14 +14,11 @@ export async function starteAufbewahrung(aufraeumen, zeitplan) {
   await zeitplan.plane(RETENTION_SWEEP_NAME, RETENTION_SWEEP_INTERVAL_MS, aufraeumen);
 }
 
-export async function starteTranskriptLauf(transkripteAufraeumen, zeitplan, abschlussNachholen) {
+export async function starteTranskriptLauf(transkripteAufraeumen, zeitplan) {
   await zeitplan.plane("transkript", MS_PER_MINUTE, {
     lauf: async () => {
-      const { ueberfaellig, nachzuholen } = await transkripteAufraeumen();
+      const { ueberfaellig } = await transkripteAufraeumen();
       if (ueberfaellig > 0) zaehleTranskriptUeberfaellig(ueberfaellig);
-      for (const callId of nachzuholen) {
-        await abschlussNachholen(callId).catch((err) => console.error(`[transkript] Abschluss nachholen fehlgeschlagen call=${callId}:`, err.message));
-      }
     },
     beiFehler: (err) => console.error("[transkript]", err.message),
   });
@@ -53,10 +49,6 @@ export async function starteSweepTakt(config, waechter, zeitplan) {
     });
 }
 
-export function runSweepTick(waechter) {
-  for (const { logTag, lauf } of TEILLAEUFE) void lauf(waechter).catch((err) => console.error(logTag, err.message));
-}
-
 export function starteFristenTakt({ store, lifecycle, fristen, abfrage, uebergabe, vorspann, auflegen, nachfragen, nachholen }) {
   return starteFristenTaktMitUhr({
     store,
@@ -73,6 +65,6 @@ export function starteFristenTakt({ store, lifecycle, fristen, abfrage, uebergab
     limitJeMandant: fristen.fristenLimitJeMandant,
     leaseMs: fristen.fristenTaktMs,
     taktMs: fristen.fristenTaktMs,
-    uhr: { setzeTakt: stelleTakt, loescheTakt },
+    uhr: { setzeTakt: (aufgabe, ms) => stelleLauftakt(FRISTEN_LAUF_NAME, aufgabe, ms), loescheTakt },
   });
 }

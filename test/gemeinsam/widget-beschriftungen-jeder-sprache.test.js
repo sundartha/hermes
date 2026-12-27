@@ -255,12 +255,11 @@ const STATUS = Object.freeze({ call_id: "anruf_1", to: "+34911234567", recipient
 const AUSWERTUNG = Object.freeze({
   call_id: "anruf_1",
   result_summary: "Mesa reservada para el jueves.",
-  objective_achieved: true,
+  result_pending: false,
+  failure_reason: null,
+  reached: "person",
   outcome: "Mesa reservada",
-  next_step: "Llegar a las ocho.",
-  result_state: "done_confirmed",
-  result_reason: null,
-  next_steps: ["appointment", "callback", "task", "other"].map((type) => ({ type, text: "Jueves", at: null })),
+  next_steps: ["assistant", "customer", "counterparty", null].map((who) => ({ who, what: "Llegar a las ocho.", until: null })),
   transcript: [
     { role: "agent", text: "Hola." },
     { role: "counterparty", text: "Dígame." },
@@ -278,26 +277,20 @@ const ANRUFFOLGEN = Object.freeze({
   nichtAngenommen: [
     { ...STATUS, status: "dialing", last_transcript_lines: [] },
     { ...STATUS, status: "failed", failure_reason: "no-answer", last_transcript_lines: [] },
-    { ...AUSWERTUNG, objective_achieved: false, result_state: "not_done", result_reason: "no-answer" },
+    { ...AUSWERTUNG, failure_reason: "no-answer", reached: "nobody" },
   ],
-  mailboxMitTermin: [
+  mailbox: [
     { ...STATUS, status: "in_progress", last_transcript_lines: [] },
     { ...STATUS, status: "completed", last_transcript_lines: [] },
-    {
-      ...AUSWERTUNG,
-      objective_achieved: false,
-      result_state: "not_done",
-      result_reason: "mailbox",
-      appointment: { confirmed: true, at: "2026-12-20T15:00", confirmed_by: null },
-    },
+    { ...AUSWERTUNG, reached: "mailbox" },
   ],
-  terminBestaetigt: [
+  keinePerson: [
     { ...STATUS, status: "completed", last_transcript_lines: [] },
-    { ...AUSWERTUNG, appointment: { confirmed: true, at: "2026-12-20", confirmed_by: "Frau Lehmann" } },
+    { ...AUSWERTUNG, reached: "nobody" },
   ],
-  terminOffen: [
+  ohneSchritte: [
     { ...STATUS, status: "completed", last_transcript_lines: [] },
-    { ...AUSWERTUNG, result_state: "unconfirmed", appointment: { confirmed: false, at: "2026-12-20T15:00", confirmed_by: null } },
+    { ...AUSWERTUNG, next_steps: [], no_next_steps: true },
   ],
   abgebrochen: [
     { ...STATUS, status: "dialing", last_transcript_lines: [] },
@@ -317,9 +310,9 @@ for (const sprache of TESTSPRACHEN) {
         ergebnis(karte, anrufMeta(sprache), daten);
         assert.deepEqual(englischeReste(karte), [], `${sprache}, Schritt ${String(schritt + 1)}: Beschriftungen kommen aus hermes/labels`);
       }
-      if (folge.at(-1).appointment) {
-        const zeile = karte.wurzel.querySelector('[data-mcp="result_summary"]').textContent;
-        assert.ok(zeile.startsWith(`${AUSWERTUNG.result_summary} ${WORT_JE_SPRACHE[sprache]}`), `${sprache}: an die Zusammenfassung haengt die Karte Grund- und Terminsatz aus hermes/labels an: ${zeile}`);
+      if (["mailbox", "keinePerson"].includes(name)) {
+        const erreicht = karte.wurzel.querySelector("[data-reached-display]")?.textContent ?? "keine Zeile, wer erreicht wurde";
+        assert.ok(erreicht.startsWith(WORT_JE_SPRACHE[sprache]), `${sprache}: wer erreicht wurde, steht mit dem Text aus hermes/labels da: ${erreicht}`);
       }
     });
   }
@@ -347,7 +340,7 @@ for (const sprache of TESTSPRACHEN) {
     ergebnis(karte, anrufMeta(sprache), { ...STATUS, status: "completed", last_transcript_lines: [] });
     karte.melde({ jsonrpc: "2.0", method: HOST_KONTEXT_GEAENDERT, params: { locale: "en-US" } });
     const erwartet = beschriftungenFuer(sprache);
-    const kopf = erwartet["The call to {name} is done."].replace("{name}", STATUS.recipient_name);
+    const kopf = erwartet["The call to {name} has ended."].replace("{name}", STATUS.recipient_name);
     assert.equal(karte.wurzel.querySelector("[data-hud-phase]").textContent, kopf, "Kopf in der Anrufsprache");
     assert.deepEqual(englischeReste(karte), [], "keine Beschriftung faellt auf die Hostsprache oder Englisch");
     assert.equal(karte.wurzel.lang, sprache, "lang ist die Anrufsprache, nicht die des Hosts");
@@ -394,13 +387,13 @@ test("Kriterium 9: die Anrufliste mit language de zeigt startedAt jeder Zeile im
 test("Anrufkarte: ohne mitgelieferte Beschriftungen zeigt sie die englischen Schluessel, auch fuer de, es gibt kein eingechecktes Woerterbuch", () => {
   const karte = anrufkarte();
   ergebnis(karte, { [SPRACHE]: "de" }, { ...STATUS, recipient_name: null, status: "completed", last_transcript_lines: [] });
-  assert.equal(karte.wurzel.querySelector("[data-hud-phase]").textContent, "The call is done.");
+  assert.equal(karte.wurzel.querySelector("[data-hud-phase]").textContent, "The call has ended.");
   assert.equal(karte.fenster.HermesI18n.uebersetze("Duration"), "Duration");
 });
 
 test("Anrufkarte: aus hermes/labels gelten nur Texte zu bekannten Schluesseln, ein Nicht-Text zaehlt nicht, HTML bleibt Text", () => {
   const karte = anrufkarte();
-  const beschriftungen = { ...beschriftungenFuer("es"), "The call is done.": "<b>Hecho</b>", Duration: 7, "Erfundener Schluessel": "inventado" };
+  const beschriftungen = { ...beschriftungenFuer("es"), "The call has ended.": "<b>Hecho</b>", Duration: 7, "Erfundener Schluessel": "inventado" };
   ergebnis(karte, { [SPRACHE]: "es", [BESCHRIFTUNGEN]: beschriftungen }, { ...STATUS, recipient_name: null, status: "completed", last_transcript_lines: [] });
   const kopf = karte.wurzel.querySelector("[data-hud-phase]");
   assert.equal(kopf.textContent, "<b>Hecho</b>", "der Wert steht als Text im Kopf");

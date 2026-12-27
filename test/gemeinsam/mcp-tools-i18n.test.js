@@ -54,7 +54,7 @@ function toolText(result) {
   return (result?.content || []).map((item) => item.text).join("\n");
 }
 
-test("MCP-05: wrapHandler-Fallback bei Netzwerkfehler zeigt einem EN-Tenant keinen deutschen Text", async () => {
+test("Ist Hermes nicht erreichbar, sieht ein englischer Kunde weder deutschen Text noch die rohe Fehlermeldung", async () => {
   const prev = process.env.GATEWAY_URL;
   process.env.GATEWAY_URL = "http://127.0.0.1:1";
   try {
@@ -85,7 +85,7 @@ const GERMAN_STAGE0_PROBES = [
 ];
 const CAPABLE_UI_HOST = { enabled: true };
 
-test("MCP-14 (SOLL, rot) - Stufe-0-Text eines EN-Tenants traegt keine deutschen Artefakte, auch bei faehigem Host", async () => {
+test("Die Aufgabenliste eines englischen Kunden enthält keinen deutschen Text", async () => {
   for (const probe of GERMAN_STAGE0_PROBES) {
     await withGateway(probe.body, async () => {
       const handlers = captureTools({ scopedTenant: EN_TENANT, language: "en", uiHost: CAPABLE_UI_HOST });
@@ -94,7 +94,7 @@ test("MCP-14 (SOLL, rot) - Stufe-0-Text eines EN-Tenants traegt keine deutschen 
   }
 });
 
-test("MCP-14 (Mechanismus, gruen) - der Stufe-0-Text ist host-unabhaengig: ein reiner Widget-Fix aendert ihn nicht", async () => {
+test("Der Text von list_calls ist mit und ohne Widget derselbe", async () => {
   await withGateway(CALLS_FIXTURE, async () => {
     const withoutHost = toolText(
       await captureTools({ scopedTenant: EN_TENANT, language: "en" }).get("list_calls")({ language: "en" }),
@@ -143,7 +143,7 @@ function twoLanguageTenantSeed() {
   return state;
 }
 
-test("MCP-16 (Mechanismus, gruen) - parallele /mcp-Requests zweier Tenants leaken keine Sprache", async () => {
+test("Zwei Kunden, die gleichzeitig über /mcp fragen, bekommen beide den englischen Leertext", async () => {
   const idp = await startIdp();
   const srv = await starteHermesAufPglite({
     env: { MCP_AUTH: "oauth", OAUTH_ISSUER_URL: idp.issuer, MULTI_TENANT: "true" },

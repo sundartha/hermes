@@ -3,13 +3,7 @@ import type { UI_READY_FLAG } from "../gemeinsam/bruecke-host.ts";
 
 export type Uebersetzen = (schluessel: string) => string;
 
-export interface ErgebnisSaetze {
-  grund: Readonly<Record<string, string>>;
-  terminOffen?: string;
-  terminBestaetigt?: string;
-  gegenseite?: string;
-  nichtGenannt?: string;
-}
+export type ErgebnisSaetze = Readonly<Record<string, string>>;
 
 interface Uebersetzung {
   locale?: string;
@@ -33,6 +27,7 @@ export interface Knoten extends FluegelWirt, FluegelBild {
   addEventListener(art: string, hoerer: () => void): void;
   setAttribute?(name: string, wert: string): void;
   removeAttribute?(name: string): void;
+  toggleAttribute?(name: string, an: boolean): unknown;
   animate?(bilder: { opacity: number }[], optionen: { duration: number; easing: string }): unknown;
 }
 

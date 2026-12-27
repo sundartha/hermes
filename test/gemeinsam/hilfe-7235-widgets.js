@@ -25,14 +25,6 @@ export function kartenSkript(html) {
   return skript;
 }
 
-const ENGINE_ANFANG = "var HermesWingCanvas=";
-
-export function fluegelEngineSkript(html) {
-  const engine = skriptbloecke(html).find((block) => block.startsWith(ENGINE_ANFANG));
-  if (engine === undefined) throw new Error("die ausgelieferte Seite trägt die Flügel-Engine als eigenes Skript, das window.HermesWingCanvas setzt");
-  return engine;
-}
-
 export function fluegelEngineAusKarte(html, fenster) {
   const karte = Object.create(fenster, {
     document: {

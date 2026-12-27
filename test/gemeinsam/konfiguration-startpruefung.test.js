@@ -6,9 +6,11 @@ import path from "node:path";
 import { config, assertConfig, productionAuthHints, productionFootguns } from "../../src/config.ts";
 import { makeConfigOverrides, CONFIG_REQUIRED_OK, STRIPE_KONFIGURATION_OK } from "../helpers.js";
 import { mitPflichtwertenInDerUmgebung } from "../helpers/pflicht-umgebung.js";
-import { STRIPE_START_LIVE_SCHLUESSEL } from "./erfundene-geheimnisse.js";
+import { LLM_SCHLUESSEL_BEISPIEL, STRIPE_START_LIVE_SCHLUESSEL } from "./erfundene-geheimnisse.js";
 import { fehlerausgabeVon } from "./fehlerausgabe.js";
+import { OPENAI_KOMPATIBEL } from "./openai-anbieter.js";
 import { pgSpeicherKonfiguration } from "./pg-start-umgebung.js";
+import { startpruefungMit } from "./startpruefung-mit.js";
 
 const withConfigOverrides = mitPflichtwertenInDerUmgebung(makeConfigOverrides(config).withConfigOverrides);
 const AUF_POSTGRES = Object.freeze(pgSpeicherKonfiguration("postgres://x"));
@@ -146,6 +148,48 @@ test("T-P0-5-09: assertConfig im Hosting + alles entschaerft -> kein Footgun-Ref
   }));
 });
 
+const HOSTING_STARTFAEHIG = {
+  RENDER_EXTERNAL_URL: "https://agent.onrender.com",
+  PUBLIC_URL: "https://agent.onrender.com",
+  DASHBOARD_PASSWORD: "prod-geheim",
+  SKIP_TWILIO_SIGNATURE_CHECK: "false",
+  STRIPE_SECRET_KEY: STRIPE_START_LIVE_SCHLUESSEL,
+  BETTERSTACK_ALERT_URL: "https://in.logs.betterstack.com/x",
+};
+
+const SPERRGRUENDE_IM_HOSTING = [
+  { umgebung: { MCP_AUTH: "off" }, nennt: ["MCP_AUTH=off"], laden: () => import("../../src/config.ts?sperrgrund-mcp-auth") },
+  { umgebung: { SKIP_TWILIO_SIGNATURE_CHECK: "true" }, nennt: ["SKIP_TWILIO_SIGNATURE_CHECK"], laden: () => import("../../src/config.ts?sperrgrund-signatur") },
+  { umgebung: { OAUTH_ISSUER_URL: "http://idp.example" }, nennt: ["OAUTH_ISSUER_URL"], laden: () => import("../../src/config.ts?sperrgrund-issuer") },
+  { umgebung: { OAUTH_ISSUER_URL: "http://localhost.evil.example" }, nennt: ["OAUTH_ISSUER_URL"], laden: () => import("../../src/config.ts?sperrgrund-issuer-fremder-localhost") },
+  { umgebung: { OAUTH_AUDIENCE: "https://fremd.example/mcp" }, nennt: ["OAUTH_AUDIENCE"], laden: () => import("../../src/config.ts?sperrgrund-audience") },
+  { umgebung: { PUBLIC_URL: "" }, nennt: ["PUBLIC_URL", "https://<host>"], laden: () => import("../../src/config.ts?sperrgrund-public-url") },
+];
+
+for (const { umgebung, nennt, laden } of SPERRGRUENDE_IM_HOSTING) {
+  const [[name, wert]] = Object.entries(umgebung);
+  test(`Hosting mit ${name}=${wert || "(leer)"} in der Umgebung: kein Start, genau ein Befund nennt die Variable`, async () => {
+    const { startet, ausgabe, befunde } = await startpruefungMit({ ...HOSTING_STARTFAEHIG, ...umgebung }, laden);
+    assert.equal(startet, false, ausgabe);
+    assert.equal(befunde.length, 1, ausgabe);
+    for (const teil of nennt) assert.ok(befunde[0].includes(teil), ausgabe);
+  });
+}
+
+const ISSUER_STARTET_IM_HOSTING = [
+  ["http://[::1]:3000", () => import("../../src/config.ts?issuer-ipv6-loopback")],
+  ["http://localhost", () => import("../../src/config.ts?issuer-localhost-ohne-port")],
+  ["http://localhost/pfad", () => import("../../src/config.ts?issuer-localhost-pfad")],
+  ["", () => import("../../src/config.ts?issuer-leer")],
+];
+
+for (const [adresse, laden] of ISSUER_STARTET_IM_HOSTING) {
+  test(`Hosting mit OAUTH_ISSUER_URL=${adresse || "(leer)"}: Hermes startet`, async () => {
+    const { startet, ausgabe } = await startpruefungMit({ ...HOSTING_STARTFAEHIG, OAUTH_ISSUER_URL: adresse }, laden);
+    assert.equal(startet, true, ausgabe);
+  });
+}
+
 test("T2-04-01: Produktion + publicUrlExplicit=false -> genau ein Befund, nennt Var + Sollform, kein Wert-Echo", () => {
   const errors = productionFootguns(
     { ...SAFE_PROD, server: { ...SAFE_PROD.server, publicUrlExplicit: false } },
@@ -280,7 +324,8 @@ const BASIS = {
   ...CONFIG_REQUIRED_OK,
   webDistDir: "",
   llmProvider: "anthropic",
-  deepseekApiKey: "",
+  llmBaseUrl: "",
+  llmApiKey: "",
   oauthIssuerUrl: "",
   ...AUF_POSTGRES,
   sessionSecret: "",
@@ -304,11 +349,20 @@ function lauf(ueberschreibung) {
 }
 
 const PFLICHT_FAELLE = [
-  ["anthropicApiKey", { anthropicApiKey: "" }, "fehlt/ungueltig: ANTHROPIC_API_KEY"],
   [
-    "deepseek primaer",
-    { llmProvider: "deepseek" },
-    "fehlt/ungueltig: DEEPSEEK_API_KEY (weil LLM_PROVIDER=deepseek)",
+    "anthropic mit einem Schluessel nur aus Leerzeichen",
+    { anthropicApiKey: "  " },
+    "fehlt/ungueltig: ANTHROPIC_API_KEY (weil LLM_PROVIDER=anthropic)",
+  ],
+  [
+    "openai-kompatibel ohne Adresse",
+    { llmProvider: "openai-kompatibel", llmApiKey: LLM_SCHLUESSEL_BEISPIEL },
+    "fehlt/ungueltig: LLM_BASE_URL (weil LLM_PROVIDER=openai-kompatibel)",
+  ],
+  [
+    "openai-kompatibel ohne Schluessel",
+    { llmProvider: "openai-kompatibel", llmBaseUrl: "https://anbieter.test/v1" },
+    "fehlt/ungueltig: LLM_API_KEY (weil LLM_PROVIDER=openai-kompatibel)",
   ],
   ["publicUrl leer", { publicUrl: "" }, "fehlt/ungueltig: PUBLIC_URL"],
   ["publicUrl Platzhalter", { publicUrl: "https://CHANGE-ME.test" }, "fehlt/ungueltig: PUBLIC_URL"],
@@ -338,6 +392,21 @@ for (const [name, ueberschreibung, erwartet] of PFLICHT_FAELLE) {
     assert.match(text, /\(\.env pruefen; \.env\.example kopieren: cp \.env\.example \.env\)/);
   });
 }
+
+test("assertConfig: Vorab-Recherche mit openai-kompatibel verweigert den Boot und sagt, dass sie nur mit anthropic geht", () => {
+  const { ergebnis, text } = lauf({ ...OPENAI_KOMPATIBEL, researchEnabled: true });
+  assert.equal(ergebnis, false, "RESEARCH_ENABLED=true mit openai-kompatibel darf nicht starten");
+  const meldungen = text.split("\n").filter((zeile) => zeile.startsWith("  - "));
+  assert.equal(meldungen.length, 1, text);
+  assert.match(meldungen[0], /RESEARCH_ENABLED/);
+  assert.match(meldungen[0], /LLM_PROVIDER/);
+  assert.match(meldungen[0], /nur mit (LLM_PROVIDER=)?anthropic/);
+});
+
+test("assertConfig: Vorab-Recherche mit anthropic startet", () => {
+  const { ergebnis, text } = lauf({ llmProvider: "anthropic", researchEnabled: true });
+  assert.equal(ergebnis, true, text);
+});
 
 test("assertConfig: vollstaendige Pflichtangaben liefern true ohne Fatal-Meldung", () => {
   const { ergebnis, text } = lauf({});

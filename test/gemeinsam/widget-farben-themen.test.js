@@ -14,8 +14,11 @@ const STIL = /<style\b[^>]*>([\s\S]*?)<\/style>/gi;
 const VAR = /var\(\s*(--[\w-]+)\s*\)/g;
 const REGEL = /([^{}]+)\{([^{}]*)\}/g;
 const TEXTFARBE = /(?<![\w-])color\s*:\s*([^;}]+)/;
+const EIGENSCHAFT = /(--[\w-]+)\s*:\s*([^;{}]+);/g;
+const KARTENGRUND = /\.card\{[^}]*?background:([^;]+);/;
+const NUR_AUF_DUNKEL = /var\(--color-(?:white|on-night-\d)\)/;
 const HINTERGRUND = /(?<![\w-])background\s*:\s*([^;}]+)/;
-const HEX = /#([0-9a-fA-F]{6})(?![0-9a-zA-Z])/;
+const HEX = /#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})(?![0-9a-zA-Z])/;
 const RGB = /rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(?:,\s*([\d.]+)\s*)?\)/;
 const THEMEN = ["nacht", "stein"];
 const HOST_SCHEMA = { nacht: "dark", stein: "light" };
@@ -38,7 +41,10 @@ function aufloesen(wert, props) {
 
 function farbe(wert) {
   const hex = HEX.exec(wert);
-  if (hex) return { rgb: [0, 2, 4].map((i) => parseInt(hex[1].slice(i, i + 2), 16)), alpha: 1 };
+  if (hex) {
+    const voll = hex[1].length === 3 ? [...hex[1]].map((z) => z + z).join("") : hex[1];
+    return { rgb: [0, 2, 4].map((i) => parseInt(voll.slice(i, i + 2), 16)), alpha: 1 };
+  }
   const fn = RGB.exec(wert);
   if (fn) return { rgb: [fn[1], fn[2], fn[3]].map(Number), alpha: Number(fn[4] ?? 1) };
   return null;
@@ -61,21 +67,34 @@ function mischen(vorn, alpha, hinten) {
   return vorn.map((k, i) => k * alpha + hinten[i] * (1 - alpha));
 }
 
-function gruende(props) {
-  const bg = farbe(aufloesen("var(--bg)", props)).rgb;
-  const glas = farbe(aufloesen("var(--glass)", props));
-  return [bg, mischen(glas.rgb, glas.alpha, bg)];
+function alleFarben(wert) {
+  return [...wert.matchAll(new RegExp(`${HEX.source}|${RGB.source}`, "g"))].map(([treffer]) => farbe(treffer));
 }
 
-function textmessungen(css, props) {
-  const grundflaechen = gruende(props);
+function hellsteKartenstelle(css, props) {
+  const farben = alleFarben(aufloesen(KARTENGRUND.exec(css)[1], props));
+  const [hellste] = farben.filter((f) => f.alpha === 1).sort((a, b) => luminanz(b.rgb) - luminanz(a.rgb));
+  return farben.filter((f) => f.alpha < 1).reduce((unten, schicht) => mischen(schicht.rgb, schicht.alpha, unten), hellste.rgb);
+}
+
+function gruende(css, props, thema) {
+  const bg = farbe(aufloesen("var(--bg)", props)).rgb;
+  const glas = farbe(aufloesen("var(--glass)", props));
+  const flaechen = [bg, mischen(glas.rgb, glas.alpha, bg)];
+  return thema === "nacht" ? [...flaechen, hellsteKartenstelle(css, props)] : flaechen;
+}
+
+function textmessungen(css, tokensDerKarte, thema) {
+  const props = new Map([...[...css.matchAll(EIGENSCHAFT)].map((m) => [m[1], m[2].trim()]), ...tokensDerKarte]);
+  const grundflaechen = gruende(css, props, thema);
   return [...css.matchAll(REGEL)].flatMap(([, selektor, inhalt]) => {
     const text = TEXTFARBE.exec(inhalt);
-    if (!text || !/var\(--(fg2?|bg)\)/.test(text[1])) return [];
+    if (!text || (thema === "stein" && NUR_AUF_DUNKEL.test(text[1]))) return [];
     const eigen = HINTERGRUND.exec(inhalt);
     const eigenerGrund = eigen ? farbe(aufloesen(eigen[1].trim(), props)) : null;
     const gruendeDieserRegel = eigenerGrund && eigenerGrund.alpha === 1 ? [eigenerGrund.rgb] : grundflaechen;
     const vorn = farbe(aufloesen(text[1].trim(), props));
+    assert.ok(vorn, `${selektor.trim()}: Textfarbe ${text[1].trim()} ist nicht lesbar`);
     return gruendeDieserRegel.map((grund) => ({ selektor: selektor.trim(), wert: text[1].trim(), vorn, grund }));
   });
 }
@@ -84,7 +103,7 @@ for (const thema of THEMEN) {
   test("Thema " + thema + ": jede Textfarbe erreicht auf dem Grund der Karte und auf Glas mindestens 4,5:1", OPTIONS, async () => {
     const jeKarte = await tokens(thema);
     for (const id of WIDGET_IDS) {
-      const messungen = textmessungen(stile(WIDGETS[id]), jeKarte[id]);
+      const messungen = textmessungen(stile(WIDGETS[id]), jeKarte[id], thema);
       assert.ok(messungen.length >= 4, id + ": zu wenige Textfarben (" + messungen.length + ")");
       for (const m of messungen) {
         const wert = kontrast(mischen(m.vorn.rgb, m.vorn.alpha, m.grund), m.grund);

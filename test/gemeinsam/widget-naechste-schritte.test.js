@@ -6,7 +6,7 @@ import { schluesselbestandAus } from "../helpers/widget-schluesselbestand.js";
 import { anrufMeta } from "../helpers/widget-beschriftungen-de-fr.js";
 import { ausgelieferteWidgets, kartenSkript } from "./hilfe-7235-widgets.js";
 import { findChrome } from "./widget-im-rahmen.js";
-import { mitAnruffolge } from "./widget-anruffolge-attrappe.mjs";
+import { OHNE_CHROMIUM, zeigeKarten } from "./widget-schmal-messen.mjs";
 
 const WIDGET = (await ausgelieferteWidgets()).call;
 const WIDGET_SCHLUESSEL = schluesselbestandAus(WIDGET);
@@ -14,12 +14,6 @@ const ERGEBNIS = "ui/notifications/tool-result";
 const ZEILE = '[data-row="next_steps"]';
 const LISTE = "[data-next-steps]";
 const FORMAT = { dateStyle: "medium", timeStyle: "short" };
-const ARTEN = ["appointment", "callback", "task", "other"];
-const BESCHRIFTUNG = {
-  en: { titel: "Next steps", appointment: "Appointment", callback: "Callback", task: "Task", other: "Other" },
-  de: { titel: "Nächste Schritte", appointment: "Termin", callback: "Rückruf", task: "Aufgabe", other: "Sonstiges" },
-  fr: { titel: "Prochaines étapes", appointment: "Rendez-vous", callback: "Rappel", task: "Tâche", other: "Autre" },
-};
 
 function element() {
   const attrs = {};
@@ -81,117 +75,93 @@ function karte(sprache = "en") {
   vm.runInContext(kartenSkript(WIDGET), sandbox);
   hole('[data-mcp="call_id"]').textContent = "c1";
   const meta = anrufMeta(sprache);
-  const schicke = (inhalt) => hoerer.forEach((h) => h({ data: { method: ERGEBNIS, params: { _meta: meta, structuredContent: { call_id: "c1", status: "completed", result_summary: "Termin gebucht.", ...inhalt } } } }));
+  const melde = (inhalt) => hoerer.forEach((h) => h({ data: { method: ERGEBNIS, params: { _meta: meta, structuredContent: { call_id: "c1", ...inhalt } } } }));
+  melde({ status: "completed" });
+  const schicke = (inhalt) => melde({ result_summary: "Termin gebucht.", result_pending: false, no_next_steps: false, ...inhalt });
   const sichtbar = () => hole(ZEILE).style.display === "";
-  const zeilen = () =>
-    hole(LISTE).kinder.map((zeile) => ({
-      art: zeile.kinder[0].textContent,
-      text: zeile.kinder[1].textContent,
-      zeitpunkt: zeile.kinder[2]?.textContent ?? null,
-      klasse: zeile.className,
-    }));
+  const texte = (el) => (el.kinder.length > 0 ? el.kinder.flatMap(texte) : [el.textContent]);
+  const zeilen = () => hole(LISTE).kinder.map(texte);
   return { schicke, sichtbar, zeilen, hole };
 }
 
-test("widget-naechste-schritte K1: ein Termin zeigt den Abschnitt mit Art, Text und Zeitpunkt in der Kartensprache", () => {
-  const s = karte("de");
-  s.schicke({ next_steps: [{ type: "appointment", text: "Termin Donnerstag", at: "2026-11-20T14:00" }] });
-  assert.equal(s.sichtbar(), true);
-  assert.deepEqual(s.zeilen(), [{ art: "Termin", text: "Termin Donnerstag", zeitpunkt: new Date("2026-11-20T14:00").toLocaleString("de", FORMAT), klasse: "schritt" }]);
-  assert.match(s.zeilen()[0].zeitpunkt, /20/);
-  assert.match(s.zeilen()[0].zeitpunkt, /14/);
-  const f = karte("fr");
-  f.schicke({ next_steps: [{ type: "appointment", text: "x", at: "2026-11-20T14:00" }] });
-  assert.equal(f.zeilen()[0].zeitpunkt, new Date("2026-11-20T14:00").toLocaleString("fr", FORMAT));
-});
+const UHRZEIT = "2026-11-20T14:00";
+const mitUhrzeit = (sprache) => new Date(UHRZEIT).toLocaleString(sprache, FORMAT);
+const nurDatum = (sprache) => new Date(2026, 10, 20).toLocaleDateString(sprache, { dateStyle: "medium" });
 
-test("widget-naechste-schritte K1: ein voller Sprachcode des Anrufs (de-AT) zeigt Art und Zeitpunkt in der Hauptsprache de", () => {
-  const s = karte("de-AT");
-  s.schicke({ next_steps: [{ type: "appointment", text: "Termin Donnerstag", at: "2026-11-20T14:00" }] });
-  assert.equal(s.zeilen()[0].art, BESCHRIFTUNG.de.appointment);
-  assert.equal(s.zeilen()[0].zeitpunkt, new Date("2026-11-20T14:00").toLocaleString("de", FORMAT));
-});
-
-test("widget-naechste-schritte K1: ein wohlgeformter Code, den Intl als Ganzes nicht kennt (zh-yue), zeigt den Termin im Format der Hauptsprache zh statt zu scheitern", () => {
-  const s = karte("zh-yue");
-  s.schicke({ next_steps: [{ type: "appointment", text: "x", at: "2026-11-20T14:00" }] });
-  assert.equal(s.sichtbar(), true, "der Abschnitt erscheint trotz zh-yue");
-  assert.equal(s.zeilen()[0].zeitpunkt, new Date("2026-11-20T14:00").toLocaleString("zh", FORMAT));
-  s.schicke({ next_steps: [{ type: "task", text: "x", at: "2026-11-20" }] });
-  assert.equal(s.zeilen()[0].zeitpunkt, new Date(2026, 10, 20).toLocaleDateString("zh", { dateStyle: "medium" }));
-});
-
-test("widget-naechste-schritte K1: ein Zeitpunkt nur mit Datum zeigt das lokale Datum ohne Uhrzeit", () => {
-  const s = karte("de");
-  s.schicke({ next_steps: [{ type: "task", text: "x", at: "2026-11-20" }] });
-  assert.equal(s.zeilen()[0].zeitpunkt, new Date(2026, 10, 20).toLocaleDateString("de", { dateStyle: "medium" }));
-});
-
-test("widget-naechste-schritte K1: ein Zeitpunkt, der kein Datum ist, erscheint wörtlich", () => {
-  const s = karte("en");
-  s.schicke({ next_steps: [{ type: "task", text: "x", at: "bald" }] });
-  assert.equal(s.zeilen()[0].zeitpunkt, "bald");
-});
-
-test("widget-naechste-schritte K2: fünf Einträge erscheinen alle, ohne Zeitpunkt gibt es keine dritte Zelle und keinen Strich", () => {
-  const s = karte("en");
-  const schritte = [...ARTEN, "unbekannt"].map((type, i) => ({ type, text: `Schritt ${i}`, at: i === 1 ? null : "2026-11-20T14:00" }));
-  s.schicke({ next_steps: schritte });
-  const zeilen = s.zeilen();
-  assert.deepEqual(zeilen.map((z) => z.art), ["Appointment", "Callback", "Task", "Other", "Other"]);
-  assert.deepEqual(zeilen.map((z) => z.text), schritte.map((x) => x.text));
-  assert.equal(zeilen[1].zeitpunkt, null);
-  const ohneZeit = s.hole(LISTE).kinder[1];
-  assert.equal(ohneZeit.kinder.length, 2);
-  assert.notEqual(zeilen[0].zeitpunkt, null);
-  assert.ok(zeilen.every((z) => z.zeitpunkt !== "—"));
-});
-
-for (const leer of [{ next_steps: [] }, {}, { next_steps: "kein Array" }, { next_steps: null }]) {
-  test(`widget-naechste-schritte K3: ${JSON.stringify(leer)} lässt den Abschnitt weg`, () => {
-    const s = karte("en");
-    s.schicke(leer);
-    assert.equal(s.hole(ZEILE).style.display, "none");
-    assert.equal(s.zeilen().length, 0);
-  });
-}
-
-test("widget-naechste-schritte K3: Einträge blenden den Abschnitt ein, eine leere Liste danach wieder aus und leert ihn", () => {
-  const s = karte("en");
-  s.schicke({ next_steps: [] });
-  assert.equal(s.sichtbar(), false);
-  s.schicke({ next_steps: [{ type: "task", text: "A", at: null }] });
-  assert.equal(s.sichtbar(), true);
-  s.schicke({ next_steps: [{ type: "task", text: "B", at: null }, { type: "task", text: "C", at: null }] });
-  assert.deepEqual(s.zeilen().map((z) => z.text), ["B", "C"]);
-  s.schicke({ next_steps: [] });
-  assert.equal(s.hole(ZEILE).style.display, "none");
-  assert.equal(s.zeilen().length, 0);
-});
-
-test("widget-naechste-schritte K3: Einträge ohne lesbaren Text zählen nicht", () => {
-  const s = karte("en");
-  s.schicke({ next_steps: [null, { type: "task" }, { type: "task", text: "  ", at: null }, "x", { type: "task", text: "Echt", at: null }] });
-  assert.deepEqual(s.zeilen().map((z) => z.text), ["Echt"]);
-  s.schicke({ next_steps: [null, { type: "task", text: "" }] });
-  assert.equal(s.hole(ZEILE).style.display, "none");
-});
-
-test("widget-naechste-schritte K4: Text und Zeitpunkt stehen als Text, nie als HTML", () => {
-  const s = karte("en");
-  s.schicke({ next_steps: [{ type: "other", text: "<b>x</b>", at: "<i>y</i>" }] });
-  assert.deepEqual([s.zeilen()[0].text, s.zeilen()[0].zeitpunkt], ["<b>x</b>", "<i>y</i>"]);
-  assert.equal(typeof s.hole(LISTE).innerHTML, "undefined");
-});
-
-test("widget-naechste-schritte K5: Titel und die vier Arten stehen in en, de und fr", () => {
-  for (const [sprache, woerter] of Object.entries(BESCHRIFTUNG)) {
+for (const { sprache, who, until, erwartet } of [
+  { sprache: "de", who: "assistant", until: UHRZEIT, erwartet: ["Tisch bestätigen", "Dein Assistent", mitUhrzeit("de")] },
+  { sprache: "de", who: "customer", until: "2026-11-20", erwartet: ["Tisch bestätigen", "Du", nurDatum("de")] },
+  { sprache: "de", who: "counterparty", until: null, erwartet: ["Tisch bestätigen", "Gegenüber"] },
+  { sprache: "de", who: null, until: "2026-11-20", erwartet: ["Tisch bestätigen", nurDatum("de")] },
+  { sprache: "de", who: null, until: null, erwartet: ["Tisch bestätigen"] },
+  { sprache: "de", who: "toString", until: null, erwartet: ["Tisch bestätigen"] },
+  { sprache: "en", who: "assistant", until: "bald", erwartet: ["Tisch bestätigen", "Your assistant", "bald"] },
+  { sprache: "en", who: "customer", until: null, erwartet: ["Tisch bestätigen", "You"] },
+  { sprache: "en", who: "counterparty", until: null, erwartet: ["Tisch bestätigen", "Other party"] },
+  { sprache: "fr", who: "customer", until: UHRZEIT, erwartet: ["Tisch bestätigen", "Vous", mitUhrzeit("fr")] },
+  { sprache: "de-AT", who: "customer", until: UHRZEIT, erwartet: ["Tisch bestätigen", "Du", mitUhrzeit("de")] },
+  { sprache: "zh-yue", who: null, until: UHRZEIT, erwartet: ["Tisch bestätigen", mitUhrzeit("zh")] },
+  { sprache: "zh-yue", who: null, until: "2026-11-20", erwartet: ["Tisch bestätigen", nurDatum("zh")] },
+])
+  test(`Nächster Schritt auf der Anrufkarte (${sprache}) mit who ${who} und until ${until}: zuerst der Text, dann wer und bis wann, soweit bekannt`, () => {
     const s = karte(sprache);
-    s.schicke({ next_steps: ARTEN.map((type) => ({ type, text: "t", at: null })) });
-    assert.deepEqual(s.zeilen().map((z) => z.art), ARTEN.map((a) => woerter[a]), sprache);
-  }
+    s.schicke({ next_steps: [{ who, what: "Tisch bestätigen", until }] });
+    assert.equal(s.sichtbar(), true);
+    assert.deepEqual(s.zeilen(), [erwartet]);
+  });
+
+test("Fünf nächste Schritte erscheinen alle und in der gelieferten Reihenfolge", () => {
+  const s = karte("en");
+  s.schicke({ next_steps: ["A", "B", "C", "D", "E"].map((what) => ({ who: null, what, until: null })) });
+  assert.deepEqual(s.zeilen(), [["A"], ["B"], ["C"], ["D"], ["E"]]);
+});
+
+for (const [sprache, erwartet] of Object.entries({ de: "Keine nächsten Schritte", en: "No next steps", fr: "Aucune prochaine étape" }))
+  test(`Bleibt nach der Auswertung nichts zu tun, steht im Block „Nächste Schritte“ (${sprache}) ausdrücklich „${erwartet}“`, () => {
+    const s = karte(sprache);
+    s.schicke({ next_steps: [], no_next_steps: true });
+    assert.equal(s.sichtbar(), true);
+    assert.deepEqual(s.zeilen(), [[erwartet]]);
+  });
+
+for (const { fall, inhalt } of [
+  { fall: "noch ausgewertet wird", inhalt: { result_summary: null, result_pending: true, next_steps: [], no_next_steps: false } },
+  { fall: "keine Auswertung möglich war", inhalt: { result_summary: null, next_steps: [], no_next_steps: false } },
+  { fall: "die Schritte in der Antwort fehlen", inhalt: {} },
+  { fall: "statt der Schritte ein Text kommt", inhalt: { next_steps: "kein Array" } },
+  { fall: "statt der Schritte null kommt", inhalt: { next_steps: null } },
+])
+  test(`Der Block „Nächste Schritte“ fehlt, wenn ${fall}`, () => {
+    const s = karte("en");
+    s.schicke(inhalt);
+    assert.equal(s.hole(ZEILE).style.display, "none");
+    assert.deepEqual(s.zeilen(), []);
+  });
+
+test("Kommt ein weiteres Ergebnis an, ersetzt es die Schritte des vorigen, nichts steht doppelt da", () => {
+  const s = karte("en");
+  s.schicke({ next_steps: [{ who: null, what: "A", until: null }] });
+  s.schicke({ next_steps: [{ who: null, what: "B", until: null }, { who: null, what: "C", until: null }] });
+  assert.deepEqual(s.zeilen(), [["B"], ["C"]]);
+  s.schicke({ next_steps: [], no_next_steps: true });
+  assert.deepEqual(s.zeilen(), [["No next steps"]]);
+  s.schicke({ next_steps: [{ who: null, what: "D", until: null }] });
+  assert.deepEqual(s.zeilen(), [["D"]]);
+});
+
+test("Schritte ohne lesbaren Text erscheinen nicht, bleibt keiner übrig, fehlt der Block", () => {
+  const s = karte("en");
+  s.schicke({ next_steps: [null, { who: "customer" }, { who: "customer", what: "  ", until: null }, "x", { who: null, what: "Echt", until: null }] });
+  assert.deepEqual(s.zeilen(), [["Echt"]]);
+  s.schicke({ next_steps: [null, { who: "customer", what: "" }] });
+  assert.equal(s.hole(ZEILE).style.display, "none");
+});
+
+test("widget-naechste-schritte K5: der Abschnitt trägt den Titel „Next steps“, eine eigene Zeile für einen einzelnen Schritt gibt es nicht", () => {
   assert.match(WIDGET, /<div class="chat-titel" data-i18n="Next steps">Next steps<\/div>/);
   assert.ok(WIDGET_SCHLUESSEL.includes("Next steps"), "der Titel steht im englischen Schluesselbestand");
+  assert.ok(!WIDGET.includes('data-row="next_step"'), "die Zeile „Nächster Schritt“ ist weg");
+  assert.ok(!WIDGET_SCHLUESSEL.includes("Next step"), "ihre Beschriftung wird nicht mehr übersetzt");
 });
 
 test("widget-naechste-schritte: der Abschnitt ist im Markup zunächst verborgen und bricht lange Texte um", () => {
@@ -201,37 +171,88 @@ test("widget-naechste-schritte: der Abschnitt ist im Markup zunächst verborgen 
 });
 
 const chrome = findChrome();
-const OPTIONS = { skip: chrome ? false : "kein Chromium gefunden (CHROME_BIN setzen)", timeout: 180000 };
+const OPTIONS = { skip: chrome ? false : OHNE_CHROMIUM, timeout: 180000 };
 const LANGES_WORT = "Haftpflichtversicherungsvertragsänderungsbestätigung";
+const LANGER_TEXT = `${LANGES_WORT} ${LANGES_WORT.repeat(4)}`;
 
-function mitSchritten(schritte) {
-  const einspeisung = `<script>window.addEventListener("message",function(e){var m=e.data;if(m&&m.result&&m.result.structuredContent&&"result_summary" in m.result.structuredContent){m.result.structuredContent.next_steps=${JSON.stringify(schritte)}}})</script>`;
-  return WIDGET.replace("<head>", () => "<head>" + einspeisung);
-}
+const fertigerAnruf = (breite, ergebnis) => ({
+  html: WIDGET,
+  breite,
+  werkzeugergebnis: { _meta: anrufMeta("de"), structuredContent: { call_id: "c1", status: "completed", failure_reason: null, duration_s: 5, last_transcript_lines: [] } },
+  antworten: {
+    get_call_result: {
+      _meta: anrufMeta("de"),
+      structuredContent: { call_id: "c1", result_pending: false, reached: "mailbox", counterparty_answer: null, no_next_steps: false, ...ergebnis },
+    },
+  },
+});
 
-const MESSUNG = `(() => {
-  const doc = document.getElementById("f").contentDocument;
-  const kasten = (el) => { const r = el.getBoundingClientRect(); return { links: r.left, rechts: r.right }; };
-  const abschnitt = doc.querySelector('[data-row="next_steps"]');
-  const zeilen = [...doc.querySelector("[data-next-steps]").children].map((z) => ({ kasten: kasten(z), abgeschnitten: z.scrollWidth > z.clientWidth, text: z.textContent }));
-  return JSON.stringify({ sichtbar: abschnitt.style.display !== "none", abschnitt: kasten(abschnitt), zeilen, karte: doc.querySelector(".w").getBoundingClientRect().height, seitenbreite: doc.documentElement.scrollWidth, rahmenbreite: document.getElementById("f").getBoundingClientRect().width });
-})()`;
-
-test("widget-naechste-schritte K6: längste Texte bei 420 px brechen um, nichts ragt heraus, die Kartenhöhe bleibt unter 760 px", OPTIONS, async () => {
-  const schritte = ARTEN.map((type) => ({ type, text: `${LANGES_WORT} ${LANGES_WORT.repeat(4)}`, at: "2026-11-20T14:00" }));
-  const lies = async (_meldung, { send, sessionId }) => {
-    const { result } = await send("Runtime.evaluate", { expression: MESSUNG, returnByValue: true }, sessionId);
-    return JSON.parse(result.value);
+const MESSUNG = `(doc) => {
+  const karte = doc.querySelector(".w").getBoundingClientRect();
+  const inhalt = doc.querySelector(".inhalt");
+  const bloecke = [...inhalt.children].filter((el) => el.checkVisibility() && el.textContent.trim() !== "");
+  const oberkanten = [doc.querySelector("[data-hud-phase]"), ...bloecke].map((el) => el.getBoundingClientRect().top);
+  const texte = [...inhalt.querySelectorAll("*")].filter((el) => el.checkVisibility() && el.textContent.trim() !== "");
+  return {
+    kopf: doc.querySelector("[data-hud-phase]").textContent,
+    bloecke: bloecke.map((el) => el.innerText.split("\\n").map((zeile) => zeile.trim()).filter(Boolean)),
+    vonObenNachUnten: oberkanten.every((oben, i) => i === 0 || oben > oberkanten[i - 1]),
+    ragtHeraus: texte.filter((el) => el.getBoundingClientRect().right > karte.right + 0.5 || el.scrollWidth > el.clientWidth + 1 && doc.defaultView.getComputedStyle(el).display !== "inline").map((el) => el.textContent.slice(0, 40)),
+    seiteZuBreit: doc.documentElement.scrollWidth > doc.documentElement.clientWidth,
+    hoehe: karte.height,
+    fremdeElemente: inhalt.querySelectorAll("b, i, img").length,
   };
-  const szenario = { locale: "de", inhaltssprache: "de", erwartet: "de", breite: 420, waehlenS: 1, gespraechS: 1, zeilen: [], ergebnis: { status: "completed", failure_reason: null, objective_achieved: true, result_summary: "Termin gebucht." } };
-  const m = await mitAnruffolge(chrome, mitSchritten(schritte), { szenario, tempo: 0.05, lies });
-  assert.equal(m.sichtbar, true);
-  assert.equal(m.zeilen.length, 4);
-  assert.ok(m.seitenbreite <= m.rahmenbreite);
-  assert.ok(m.karte <= 760);
-  for (const zeile of m.zeilen) {
-    assert.ok(zeile.kasten.rechts <= m.abschnitt.rechts + 0.5);
-    assert.equal(zeile.abgeschnitten, false);
-    assert.ok(zeile.text.includes(LANGES_WORT));
+}`;
+
+test("Nach einem Anruf stehen Kopf, Erreicht, Ergebnis und Nächste Schritte in dieser Reihenfolge untereinander, wer und bis wann unter dem Text des Schritts", OPTIONS, async () => {
+  const schritte = [{ who: "assistant", what: "Morgen noch einmal anrufen", until: "2026-11-20" }];
+  const [karte] = await zeigeKarten(chrome, [fertigerAnruf(420, { result_summary: "Nachricht hinterlassen.", next_steps: schritte })], MESSUNG);
+  assert.equal(karte.kopf, "Der Anruf ist beendet.");
+  assert.deepEqual(karte.bloecke.slice(0, 2), [["Erreicht", "Nur eine Mailbox"], ["Ergebnis", "Nachricht hinterlassen."]]);
+  const [titel, text, ...werUndBisWann] = karte.bloecke[2];
+  assert.deepEqual([titel, text], ["Nächste Schritte", "Morgen noch einmal anrufen"]);
+  assert.match(werUndBisWann.join(" "), /Dein Assistent.*20\.11\.2026/);
+  assert.equal(karte.bloecke.length, 3);
+  assert.equal(karte.vonObenNachUnten, true);
+});
+
+const AUSSEHEN_DES_SCHRITTS = `(doc) => {
+  const block = doc.querySelector("[data-next-steps]");
+  const text = doc.createTreeWalker(block, 4).nextNode();
+  if (!text) return null;
+  const bereich = doc.createRange();
+  bereich.selectNodeContents(text);
+  return {
+    text: text.data,
+    linkerRand: bereich.getBoundingClientRect().left,
+    schriftgroesse: doc.defaultView.getComputedStyle(text.parentElement).fontSize,
+    zeilenhoehe: block.getBoundingClientRect().height,
+  };
+}`;
+
+test("„Keine nächsten Schritte“ sieht auf der Karte aus wie sonst ein Schritt: gleicher linker Rand, gleiche Schriftgröße, gleiche Zeilenhöhe", OPTIONS, async () => {
+  const gelieferterSchritt = { who: null, what: "Keine nächsten Schritte", until: null };
+  const [schritt, keine] = await zeigeKarten(
+    chrome,
+    [fertigerAnruf(420, { result_summary: "Termin gebucht.", next_steps: [gelieferterSchritt] }), fertigerAnruf(420, { result_summary: "Termin gebucht.", next_steps: [], no_next_steps: true })],
+    AUSSEHEN_DES_SCHRITTS,
+  );
+  assert.equal(keine?.text, "Keine nächsten Schritte");
+  assert.deepEqual(keine, schritt);
+});
+
+test("Bei 320 und 420 px Breite brechen lange Texte um, nichts ragt heraus, HTML bleibt Text und die Karte bleibt höchstens 760 px hoch", OPTIONS, async () => {
+  const schritte = [
+    ...["assistant", "customer", "counterparty", null].map((who) => ({ who, what: LANGER_TEXT, until: "2026-11-20T14:00" })),
+    { who: "customer", what: "<b>fett</b>", until: "<i>bald</i>" },
+  ];
+  const faelle = [320, 420].map((breite) => fertigerAnruf(breite, { result_summary: `${LANGER_TEXT} <img src=x>`, next_steps: schritte }));
+  for (const karte of await zeigeKarten(chrome, faelle, MESSUNG)) {
+    assert.deepEqual(karte.ragtHeraus, []);
+    assert.equal(karte.seiteZuBreit, false);
+    assert.ok(karte.hoehe <= 760, `Höhe ${karte.hoehe} px`);
+    assert.equal(karte.fremdeElemente, 0);
+    const alles = karte.bloecke.flat().join(" ");
+    for (const text of ["<b>fett</b>", "<i>bald</i>", "<img src=x>", "Dein Assistent", "Du", "Gegenüber"]) assert.ok(alles.includes(text), `„${text}“ steht auf der Karte`);
   }
 });

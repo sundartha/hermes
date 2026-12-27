@@ -9,7 +9,6 @@ const laufendesHermes = await starteHermesMitPglite({
   zusatzRollen: ["kennzahlen_leser"],
   appRolleDatenbankAnlegen: true,
   appRolleVerwaltetZusatzRollen: true,
-  appRolleErstelltRollen: true,
   clientBruecke: true,
   ohneStartanruf: true,
 });
@@ -19,7 +18,7 @@ test("Ohne KENNZAHLEN_DATABASE_URL startet der Lauf nicht, auch wenn Sicht und R
   assert.equal((await hermes.anfrage("/healthz")).status, HTTP_OK);
   const sicht = await hermes.db.query("SELECT to_regclass('kennzahlen.messwerte') AS sicht");
   assert.equal(sicht.rows[0].sicht, "kennzahlen.messwerte");
-  const store = await import("../../src/store.js");
+  const store = await import("../../src/store/eingang.js");
   assert.equal(store.kennzahlenMomentaufnahme(), null);
   assert.equal(laufClients.length, 0);
 });

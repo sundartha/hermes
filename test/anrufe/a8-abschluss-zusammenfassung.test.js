@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { test } from "node:test";
-import { beendeAnruf, ergebnisSchreiben, erzeugeTexte } from "../../src/anrufe/eingang.ts";
+import { beendeAnruf, erzeugeTexte } from "../../src/anrufe/eingang.ts";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -61,7 +61,7 @@ function makeCapturingStore(conversationId) {
   return { call, store, captured };
 }
 
-test("[abgenommen D1] Datum, Uhrzeit und Betrag kommen als eigene Angaben im Ergebnis an", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Datum, Uhrzeit und Betrag kommen als eigene Angaben im Ergebnis an", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { call, store, captured } = makeCapturingStore(CONVERSATION_DONE_WITH_DATA_COLLECTION.conversation_id);
   let billed = false;
   const abrechnung = new EventEmitter();
@@ -70,7 +70,7 @@ test("[abgenommen D1] Datum, Uhrzeit und Betrag kommen als eigene Angaben im Erg
     store,
     config: withConfigNamespaces({ elevenLabsOutbound: { apiKey: "test-key", apiBase: "https://el.test" } }),
     beendeAnruf,
-    ergebnisSchreiben,
+    ergebnisSchreiben: async () => {},
     terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     billThunk: () => () => {
       billed = true;

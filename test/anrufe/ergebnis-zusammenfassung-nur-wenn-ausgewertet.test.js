@@ -57,7 +57,7 @@ const FAELLE = [
   },
   {
     name: "ein ausgewerteter Anruf mit leerer Zusammenfassung liefert result_summary null statt eines leeren Texts",
-    zusatz: { objectiveAchieved: true, result: { outcome: "Erledigt" }, summary: "" },
+    zusatz: { objectiveAchieved: true, result: { reached: "person", counterpartyAnswer: null, nextSteps: [] }, summary: "" },
     wartetAufErgebnis: false,
   },
 ];

@@ -16,14 +16,13 @@ const SLOT_NAMES = [
   "last_transcript_lines",
   "call_id",
   "result_summary",
-  "next_step",
 ];
 const DISPLAY_SELECTORS = [
   "[data-duration-display]",
   "[data-failure-display]",
 ];
 const REMOVED_SLOT_NAMES = ["duration_s", "failure_reason", "objective_achieved", "bridge_format", "last_update"];
-const ROW_NAMES = ["lines", "failure", "summary", "objective", "outcome", "next_step"];
+const ROW_NAMES = ["lines", "failure", "summary", "objective", "outcome"];
 
 function makeFakeElement() {
   const listeners = {};
@@ -295,7 +294,7 @@ test("T-W1-call-AC5/AC7a: Terminal-Notification (completed) fuellt Slots, deakti
   env.emit({
     jsonrpc: "2.0",
     id: transcriptReq.id,
-    result: { structuredContent: { call_id: "call_1", result_summary: "Termin gebucht.", objective_achieved: true } },
+    result: { structuredContent: { call_id: "call_1", result_summary: "Termin gebucht." } },
   });
   assert.equal(doc.slot("result_summary").textContent, "Termin gebucht.");
   assert.equal(doc.row("summary").style.display, "", "Ergebnis-Zeile sichtbar nach completed");
@@ -749,7 +748,7 @@ test("T-W1-call-AC-hud-ring: Status -> HUD-Phasentext (STATUS_VIEW.hudPhase) + S
       `${RING_ARC_DIALING_PX} ${RING_CIRCUMFERENCE - RING_ARC_DIALING_PX}`],
     ["in_progress", "Hermes is on the call.", "ring ring--spin ring--accent-strong",
       `${RING_ARC_IN_PROGRESS_PX} ${RING_CIRCUMFERENCE - RING_ARC_IN_PROGRESS_PX}`],
-    ["completed", "The call is done.", "ring ring--accent-solid", `${RING_CIRCUMFERENCE} 0`],
+    ["completed", "The call has ended.", "ring ring--accent-solid", `${RING_CIRCUMFERENCE} 0`],
     ["failed", "Nobody picked up.", "ring ring--muted", `${RING_ARC_INTERRUPTED_DASH_PX} ${RING_ARC_INTERRUPTED_GAP_PX}`],
     ["cancelled", "The call was", "ring ring--muted", `${RING_ARC_INTERRUPTED_DASH_PX} ${RING_ARC_INTERRUPTED_GAP_PX}`],
   ];

@@ -13,6 +13,7 @@ const EXIT_SIGTERM = 143;
 const MEHR_ALS_EINE_SEITE = 120;
 const RICHTIG = 700;
 const ABLAUF_MUSS_LAUFEN = /Bestand.*(laufen|starten)/;
+const WAHL_DES_ORTES = /\bort\b/i;
 
 const { repo, commit: LAUF } = standDesLaufs();
 const ALT = weitererCommit(repo, "alter Stand");
@@ -63,7 +64,7 @@ const KEIN_ABBILD = [
 
 for (const { fall, artefakte } of KEIN_ABBILD) {
   test(`Lasttest mit Bestand S1, aber ${fall}: der Lauf endet vor dem ersten Aufbau und sagt, dass der Ablauf „Bestand“ für S1 laufen muss`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const lauf = await pruefeEndeVorDemAufbau(t, { repo, commit: ALT, staende: mitBestand("S1"), github: { artefakte, ordner: abgelegterBestand() }, nennt: [ABLAUF_MUSS_LAUFEN, /\bS1\b/] });
+    const lauf = await pruefeEndeVorDemAufbau(t, { repo, commit: ALT, staende: mitBestand("S1"), github: { artefakte, ordner: abgelegterBestand() }, nennt: [ABLAUF_MUSS_LAUFEN, /\bS1\b/], nenntNicht: WAHL_DES_ORTES });
     assert.deepEqual(lauf.geladen, [], "nichts wird geladen");
   });
 }
@@ -86,17 +87,26 @@ test("Lasttest mit Bestand S1: SIGTERM während des Ladens endet mit 143 und lä
   pruefeAufgeraeumt(lauf);
 });
 
-for (const [fall, bestand] of [
-  ["ohne", "ohne"],
-  ["mit leerer Angabe, wie GitHub sie nachts übergibt,", ""],
+test("Lasttest: Bestand ohne misst ohne Abbild und fragt GitHub nicht", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const docker = dockerMitschrift();
+  const npm = npmAufBeidenSeiten({ pfad: docker.pfad, commit: ALT, tut: PAKET_FEHLT });
+  const lauf = await vergleiche(t, { repo, staende: mitBestand("ohne"), pfad: npm.pfad });
+  assert.deepEqual(npm.installiert(), [ALT, NEU].sort(), `beide Stände werden installiert:\n${lauf.ausgabe}`);
+  assert.deepEqual(lauf.fragtGithub, [], "GitHub wird nicht gefragt");
+  assert.doesNotMatch(docker.aufrufe(), STARTET_CONTAINER, "Docker startet keinen Container");
+});
+
+for (const [fall, staende] of [
+  ["ohne Angabe zum Bestand", STAENDE],
+  ["mit leerer Angabe zum Bestand, wie GitHub sie nachts übergibt,", mitBestand("")],
 ]) {
-  test(`Lasttest: Bestand ${fall} misst wie bisher ohne Abbild und fragt GitHub nicht`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const docker = dockerMitschrift();
-    const npm = npmAufBeidenSeiten({ pfad: docker.pfad, commit: ALT, tut: PAKET_FEHLT });
-    const lauf = await vergleiche(t, { repo, staende: mitBestand(bestand), pfad: npm.pfad });
-    assert.deepEqual(npm.installiert(), [ALT, NEU].sort(), `beide Stände werden installiert:\n${lauf.ausgabe}`);
-    assert.deepEqual(lauf.fragtGithub, [], "GitHub wird nicht gefragt");
-    assert.doesNotMatch(docker.aufrufe(), STARTET_CONTAINER, "Docker startet keinen Container");
+  test(`Lasttest ${fall} misst beide Stände auf dem Bestand S1`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const npm = npmAufBeidenSeiten({ pfad: dockerMitschrift().pfad, commit: ALT, tut: PAKET_FEHLT });
+    const github = { artefakte: [artefakt({ lauf: RICHTIG })], ordner: abgelegterBestand() };
+    const lauf = await vergleiche(t, { repo, vorgaben: [], staende, pfad: npm.pfad, github });
+    assert.deepEqual(lauf.geladen, [{ lauf: RICHTIG, name: "bestand-S1" }], `geladen wird das Abbild von S1:\n${lauf.ausgabe}`);
+    assert.deepEqual(npm.installiert(), [ALT, NEU].sort(), `mit dem Abbild geht es weiter zum Aufbau beider Stände:\n${lauf.ausgabe}`);
+    pruefeAufgeraeumt(lauf);
   });
 }
 

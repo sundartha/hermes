@@ -29,7 +29,6 @@
       </span>
       <div class="track" aria-hidden="true"><span class="runner"></span></div>
       <span class="anstoss" data-wing-nudge aria-hidden="true"></span>
-      <div class="pill lens"><i aria-hidden="true"></i><span data-duration-display>0:00</span></div>
     </div>
     <div class="sheet">
       <div class="inhalt">
@@ -40,14 +39,11 @@
       <div class="zeile rise" data-row="failure" style="display:none">
         <span data-i18n="Reason">Reason</span><span data-failure-display>—</span>
       </div>
-      <div class="zeile rise" data-row="state" style="display:none">
-        <span data-i18n="Status">Status</span><span class="zustand" data-state-display></span>
+      <div class="zeile rise" data-row="reached" style="display:none">
+        <span data-i18n="Reached">Reached</span><span data-reached-display></span>
       </div>
       <div class="zeile rise" data-row="summary" style="display:none">
         <span data-i18n="Result">Result</span><span data-mcp="result_summary">—</span>
-      </div>
-      <div class="zeile rise d1" data-row="next_step" style="display:none">
-        <span data-i18n="Next step">Next step</span><span data-mcp="next_step">—</span>
       </div>
       <div class="chatblock" data-row="next_steps" style="display:none">
         <div class="chat-titel" data-i18n="Next steps">Next steps</div>
@@ -55,7 +51,7 @@
       </div>
       </div>
       <div class="fuss">
-        <span data-number-display></span>
+        <span><span data-number-display></span><span data-duration-display></span></span>
         <button type="button" class="quiet lens hud-cancel" data-cancel data-i18n="Cancel call">Cancel call</button>
       </div>
     </div>

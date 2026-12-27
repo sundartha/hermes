@@ -2,6 +2,7 @@ import pg from "pg";
 
 import { monotonMs } from "../../src/utils/zeitquelle.ts";
 import { adresseFuer, mitVerbindung, POSTGRES_VARIABLE, resteEinmalLoeschen } from "./echtes-postgres.js";
+import { SYSTEM_LESER } from "./system-leser.js";
 import { datenbankLoeschenWennFrei, nameMitProzess, rolleLoeschenWennFrei, unterSperre } from "./testdatenbank-namen.js";
 
 const { Client } = pg;
@@ -35,7 +36,6 @@ const TEXT_ODER_SERVERBEFEHL = new RegExp(
   "gi",
 );
 const LESEROLLE = "kennzahlen_leser";
-const LESEROLLE_IM_SQL = new RegExp(LESEROLLE, "gi");
 const NICHTS_TUN = "DO $hermes$ BEGIN END $hermes$";
 const ZAEHLT_ALS_AENDERUNG = new Set(["INSERT", "UPDATE", "DELETE", "COPY", "MERGE"]);
 const FELDTYPEN_DER_LISTEN = "SELECT typarray::int AS liste, oid::int AS element FROM pg_type WHERE typarray <> 0";
@@ -95,46 +95,86 @@ function ablehnen(befehl) {
 
 const nackterName = (name) => (name.startsWith('"') ? name.slice(1, -1) : name.toLowerCase());
 
-const rolleAnlegen = (befehl) => `DO $hermes$ BEGIN ${befehl}
-; EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END $hermes$`;
+const DARF_ROLLEN_ANLEGEN = /\sCREATEROLE\b/i;
+
+const rechtNachreichenWennEsFehlt = (rolle) => {
+  const fehlt = `EXISTS (SELECT FROM pg_roles WHERE rolname = '${nackterName(rolle)}' AND NOT rolcreaterole)`;
+  return `IF ${fehlt} THEN
+    LOCK TABLE pg_authid IN SHARE ROW EXCLUSIVE MODE;
+    IF ${fehlt} THEN ALTER ROLE ${rolle} CREATEROLE; END IF;
+  END IF`;
+};
+
+const rolleAnlegen = (befehl, rolle) => {
+  const rechtNachreichen = DARF_ROLLEN_ANLEGEN.test(befehl) ? rechtNachreichenWennEsFehlt(rolle) : "NULL";
+  return `DO $hermes$ BEGIN ${befehl}
+; EXCEPTION WHEN duplicate_object OR unique_violation THEN ${rechtNachreichen}; END $hermes$`;
+};
 
 const eigeneLeserolle = (datenbank) => datenbank.replace(/^hermes_pg_/, "hermes_test_");
+const eigenerSystemLeser = (datenbank) => `${eigeneLeserolle(datenbank)}_leser`;
 
-function werteFuerServer(wert, eigeneRolle) {
-  if (Array.isArray(wert)) return wert.map((einzelner) => werteFuerServer(einzelner, eigeneRolle));
-  return typeof wert === "string" ? wert.replaceAll(LESEROLLE, eigeneRolle) : wert;
+const mitEigenenRollen = (text, datenbank) => text.replace(new RegExp(SYSTEM_LESER, "gi"), eigenerSystemLeser(datenbank)).replace(new RegExp(LESEROLLE, "gi"), eigeneLeserolle(datenbank));
+const mitProduktionsnamen = (text, datenbank) => text.replaceAll(eigenerSystemLeser(datenbank), SYSTEM_LESER).replaceAll(eigeneLeserolle(datenbank), LESEROLLE);
+
+function werteFuerServer(wert, datenbank) {
+  if (Array.isArray(wert)) return wert.map((einzelner) => werteFuerServer(einzelner, datenbank));
+  return typeof wert === "string" ? mitEigenenRollen(wert, datenbank) : wert;
 }
 
-const leserMitProduktionsnamen = (verbindung, eigeneRolle) => ({
+const leserMitProduktionsnamen = (verbindung) => ({
   getTypeParser(typ, format) {
     const lesen = verbindung.getTypeParser(typ, format);
-    return (text) => lesen(text.replaceAll(eigeneRolle, LESEROLLE));
+    return (text) => lesen(mitProduktionsnamen(text, verbindung.database));
   },
 });
 
+const LESERECHT_UEBERNEHMEN_SQL = `DO $$ DECLARE vorher oid; tabelle regclass; mitglied regrole;
+BEGIN
+  SELECT DISTINCT polroles[1] INTO STRICT vorher FROM pg_policy WHERE polname = 'system_leser';
+  CREATE ROLE ${SYSTEM_LESER} NOLOGIN;
+  GRANT USAGE ON SCHEMA public TO ${SYSTEM_LESER};
+  FOR tabelle IN SELECT polrelid FROM pg_policy WHERE polname = 'system_leser' LOOP
+    EXECUTE format('GRANT SELECT ON %s TO ${SYSTEM_LESER}', tabelle);
+    EXECUTE format('ALTER POLICY system_leser ON %s TO ${SYSTEM_LESER}', tabelle);
+  END LOOP;
+  FOR mitglied IN SELECT DISTINCT member FROM pg_auth_members WHERE roleid = vorher LOOP
+    EXECUTE format('GRANT ${SYSTEM_LESER} TO %s WITH INHERIT FALSE, SET TRUE', mitglied);
+  END LOOP;
+  EXECUTE format('DROP OWNED BY %s', vorher::regrole);
+END $$`;
+
+async function leserechtUebernehmen(kopie) {
+  const { rows } = await kopie.query("SELECT 1 FROM pg_policy WHERE polname = 'system_leser' LIMIT 1");
+  if (rows.length > 0) await kopie.exec(LESERECHT_UEBERNEHMEN_SQL);
+}
+
 const ROLLENBEFEHLE = {
   DROP: () => NICHTS_TUN,
-  CREATE: (befehl) => rolleAnlegen(befehl),
+  CREATE: (befehl, rolle) => rolleAnlegen(befehl, rolle),
   ALTER: (befehl, rolle, eigeneRolle) => (nackterName(rolle).startsWith(eigeneRolle) ? befehl : ablehnen(befehl)),
 };
 
+function betrifftFremdeRolle(rumpf, datenbank) {
+  const ohneEigenen = rumpf.replace(new RegExp(String.raw`\bCREATE\s+ROLE\s+${eigenerSystemLeser(datenbank)}\b`, "gi"), "");
+  return ROLLENBEFEHL.test(ohneEigenen);
+}
+
 function fuerGeteiltenServer(text, eigeneDatenbank) {
-  const eigeneRolle = eigeneLeserolle(eigeneDatenbank);
-  return text.replace(LESEROLLE_IM_SQL, eigeneRolle).replace(TEXT_ODER_SERVERBEFEHL, (treffer, ...rest) => {
+  return mitEigenenRollen(text, eigeneDatenbank).replace(TEXT_ODER_SERVERBEFEHL, (treffer, ...rest) => {
     const { rumpf = "", verb, rolle, datenbank } = rest.at(-1);
     const fremdesRecht = datenbank !== undefined && nackterName(datenbank) !== eigeneDatenbank;
-    if (fremdesRecht || ROLLENBEFEHL.test(rumpf)) ablehnen(treffer);
-    return verb === undefined ? treffer : ROLLENBEFEHLE[verb.toUpperCase()](treffer, rolle, eigeneRolle);
+    if (fremdesRecht || betrifftFremdeRolle(rumpf, eigeneDatenbank)) ablehnen(treffer);
+    return verb === undefined ? treffer : ROLLENBEFEHLE[verb.toUpperCase()](treffer, rolle, eigeneLeserolle(eigeneDatenbank));
   });
 }
 
 function anfrageFuerServer(anfrage, verbindung) {
-  const eigeneRolle = eigeneLeserolle(verbindung.database);
   return {
     ...anfrage,
     text: fuerGeteiltenServer(anfrage.text, verbindung.database),
-    values: werteFuerServer(anfrage.values, eigeneRolle),
-    types: leserMitProduktionsnamen(verbindung, eigeneRolle),
+    values: werteFuerServer(anfrage.values, verbindung.database),
+    types: leserMitProduktionsnamen(verbindung),
   };
 }
 
@@ -203,29 +243,32 @@ async function uhrStellen({ verbindung, jetzt }) {
 
 const transaktionsstandAbwarten = (verbindung) => verbindung.query("").catch(() => undefined);
 
-async function absenden(verbindung, anfrage) {
+async function absenden(verbindung, anfrage, onNotice = () => undefined) {
+  verbindung.on("notice", onNotice);
   try {
     return await verbindung.query(anfrage);
   } catch (fehler) {
     await transaktionsstandAbwarten(verbindung);
     throw fehler;
+  } finally {
+    verbindung.off("notice", onNotice);
   }
 }
 
 function abfragenAn(sitzung, vorJeder) {
   const nacheinander = warteschlange();
-  const senden = (anfrage) =>
+  const senden = (anfrage, onNotice) =>
     nacheinander(async () => {
       vorJeder();
       const { verbindung } = sitzung;
       const uebersetzt = anfrageFuerServer(anfrage, verbindung);
       await uhrStellen(sitzung);
-      return wieVonPglite(await absenden(verbindung, uebersetzt));
+      return wieVonPglite(await absenden(verbindung, uebersetzt, onNotice));
     });
-  const query = async (text, werte = [], { rowMode } = {}) => (await senden({ text, values: werte, rowMode, queryMode: "extended" }))[0];
+  const query = async (text, werte = [], { rowMode, onNotice } = {}) => (await senden({ text, values: werte, rowMode, queryMode: "extended" }, onNotice))[0];
   return {
     query,
-    exec: (text, { rowMode } = {}) => senden({ text, rowMode }),
+    exec: (text, { rowMode, onNotice } = {}) => senden({ text, rowMode }, onNotice),
     sql: (teile, ...werte) => query(teile.reduce((text, teil, stelle) => `${text}$${stelle}${teil}`), werte),
   };
 }
@@ -356,7 +399,7 @@ export async function testdatenbankenAufPostgres({ pruefwert, types, jetzt }) {
   const loeschen = (name) =>
     verwalten(async (verwaltung) => {
       await verwaltung.query(`DROP DATABASE IF EXISTS "${name}"`);
-      await rolleLoeschenWennFrei(verwaltung, eigeneLeserolle(name));
+      for (const rolle of [eigeneLeserolle(name), eigenerSystemLeser(name)]) await rolleLoeschenWennFrei(verwaltung, rolle);
     });
 
   async function datenbankAnlegen(angaben) {
@@ -380,7 +423,13 @@ export async function testdatenbankenAufPostgres({ pruefwert, types, jetzt }) {
 
   async function kopieVon(quelle) {
     const { datenbank } = await anlegen(alsKopieVon(quelle), loeschen);
-    return datenbank;
+    try {
+      await leserechtUebernehmen(datenbank);
+      return datenbank;
+    } catch (fehler) {
+      await datenbank.close();
+      throw fehler;
+    }
   }
 
   async function eingerichtet(einrichten) {

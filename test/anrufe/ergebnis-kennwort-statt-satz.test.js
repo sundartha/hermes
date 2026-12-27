@@ -63,11 +63,10 @@ test("Kriterium 1: ein abgeschlossener Anruf mit ausstehender Auswertung liefert
 
 test("Kriterium 2: ein ausgewertetes unklares Ergebnis liefert seine Zusammenfassung woertlich und result_pending false", async () => {
   const ergebnis = await mitGateway(
-    abgeschlossen({ language: "de", summary: FRUEHERER_WARTETEXT_EN, objectiveAchieved: "unclear", result: { outcome: "Offen" } }),
+    abgeschlossen({ language: "de", summary: FRUEHERER_WARTETEXT_EN, objectiveAchieved: "unclear", result: { reached: "person", counterpartyAnswer: null, nextSteps: [] } }),
     (werkzeuge) => werkzeuge.get("get_call_result")({ call_id: CALL_ID, language: "de" }),
   );
   assert.equal(ergebnis.structuredContent.result_pending, false, "mit ausgewertetem Ergebnis wartet die Karte nicht");
-  assert.equal(ergebnis.structuredContent.objective_achieved, "unclear");
   assert.equal(ergebnis.structuredContent.result_summary, FRUEHERER_WARTETEXT_EN);
 });
 

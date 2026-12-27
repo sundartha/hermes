@@ -1,23 +1,29 @@
 import * as ops from "./state-ops.js";
-import { USAGE_EVENT_KIND } from "../begriffe/abrechnung.ts";
+import {
+  USAGE_EVENT_KIND,
+  nurTelefonmenue,
+  AUSWERTUNG,
+  KOSTENPROFIL,
+} from "../begriffe/eingang.ts";
 import { MENGE_SQL } from "./nutzungsereignis-sql.ts";
-import { MS_PER_DAY, MS_PER_MINUTE, MS_PER_SECOND } from "../utils/timer.ts";
-import { angehalteneZeit, jetztDatum, jetztMs, loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
+import {
+  MS_PER_DAY,
+  MS_PER_MINUTE,
+  MS_PER_SECOND,
+  angehalteneZeit,
+  jetztDatum,
+  jetztMs,
+  loescheWecker,
+  stelleWecker,
+} from "../utils/eingang.ts";
 import { imMandanten } from "./fristen-sql.js";
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
 import { jeMandantMitArbeit } from "./mandant-arbeit.ts";
-import { nurTelefonmenue } from "../begriffe/call-result.ts";
-import { AUSWERTUNG } from "../begriffe/auswertung.ts";
-import { KOSTENPROFIL } from "../begriffe/kostenarten.ts";
 import { einfuegen as aktionspunktEinfuegen, neuerAktionspunkt } from "./posteingang-sql.ts";
 
 export const ZAEHLEN_SQL = `SELECT count(*)::int AS anzahl FROM call
   WHERE tenant_id = $1 AND direction = 'outbound' AND started_at >= $2 COLLATE "C"
     AND ($3::text IS NULL OR requested_by = $3) AND ($4::text IS NULL OR to_e164 = $4)`;
-
-const GEDAECHTNIS_SQL = `SELECT started_at AS "startedAt", result FROM call
-  WHERE tenant_id = $1 AND direction = 'outbound' AND to_e164 = $2 ORDER BY seq DESC`;
-const GEDAECHTNIS_FEHLER = "[pg] gedaechtnis lesen fehlgeschlagen:";
 
 const TRANSKRIPT_ANHAENGEN_SQL = `INSERT INTO transcript_segment (call_id, tenant_id, role, text, at) VALUES ($1,$2,$3,$4,$5)`;
 const TRANSKRIPT_LOESCHEN_SQL = `DELETE FROM transcript_segment WHERE tenant_id = $1 AND call_id = $2 RETURNING role, text`;
@@ -26,7 +32,7 @@ const TRANSKRIPT_GESCHLOSSEN_SQL = `UPDATE call SET menu_only = COALESCE(menu_on
 
 const TRANSKRIPT_STAND_SQL = `SELECT transcript_closed_at IS NOT NULL AS closed FROM call WHERE tenant_id = $1 AND id = $2`;
 
-const ZUSAMMENFASSUNG_SQL = `UPDATE call SET summary = $3, objective_achieved = $4, result = $5::jsonb,
+const ZUSAMMENFASSUNG_SQL = `UPDATE call SET summary = $3, result = $4::jsonb, inbox_entry_at = COALESCE(inbox_entry_at, $5),
   auswertung = CASE WHEN auswertung = '${AUSWERTUNG.OFFEN}' THEN '${AUSWERTUNG.FERTIG}' ELSE auswertung END
   WHERE tenant_id = $1 AND id = $2 AND transcript_closed_at IS NULL RETURNING auswertung`;
 const ERGEBNIS_BEANSPRUCHEN_SQL = `UPDATE anruf_frist f SET faellig_um = $3::timestamptz, lease_bis = NULL, versuche = 0 FROM call c
@@ -240,17 +246,10 @@ const TRANSKRIPT_ZEILEN = `EXISTS (SELECT 1 FROM transcript_segment s WHERE s.ca
 const TRANSKRIPT_FAELLIG_SQL = `SELECT id FROM call WHERE tenant_id = $1 AND ${TRANSKRIPT_ZEILEN}
   AND (transcript_closed_at IS NOT NULL OR transcript_delete_by <= $2::timestamptz) ORDER BY id`;
 const VERSUCHE_JE_ANRUF = 3;
-const ENDE_NACH_ZWEI_MINUTEN = `anruf_frist_lesbar(ended_at, '-infinity') + interval '2 minutes'`;
 const VERSUCH_ABSTAND = `CASE WHEN summary_attempts >= 2 THEN interval '30 minutes' ELSE interval '5 minutes' END`;
 const VERSUCH_FREI_AB = `COALESCE(summary_attempt_at + ${VERSUCH_ABSTAND}, '-infinity'::timestamptz)`;
-const NAECHSTES_TRANSKRIPT_SQL = `SELECT min(CASE WHEN transcript_closed_at IS NOT NULL THEN '-infinity'::timestamptz
-    WHEN auswertung IS NOT NULL OR summary_attempts >= ${VERSUCHE_JE_ANRUF} THEN transcript_delete_by
-    ELSE LEAST(transcript_delete_by, GREATEST(${ENDE_NACH_ZWEI_MINUTEN}, ${VERSUCH_FREI_AB})) END) AS ab
+const NAECHSTES_TRANSKRIPT_SQL = `SELECT min(CASE WHEN transcript_closed_at IS NOT NULL THEN '-infinity'::timestamptz ELSE transcript_delete_by END) AS ab
   FROM call WHERE ${TRANSKRIPT_ZEILEN} AND (transcript_closed_at IS NOT NULL OR transcript_delete_by IS NOT NULL)`;
-const NACHHOLEN_JE_MANDANT = 20;
-const TRANSKRIPT_NACHHOLEN_SQL = `SELECT id FROM call WHERE tenant_id = $1 AND ${TRANSKRIPT_ZEILEN} AND transcript_closed_at IS NULL
-  AND auswertung IS NULL AND status <> 'active' AND transcript_delete_by > $2::timestamptz AND summary_attempts < ${VERSUCHE_JE_ANRUF}
-  AND ${ENDE_NACH_ZWEI_MINUTEN} <= $2::timestamptz AND ${VERSUCH_FREI_AB} <= $2::timestamptz ORDER BY id LIMIT ${NACHHOLEN_JE_MANDANT}`;
 const VERSUCH_BELEGEN_SQL = `WITH belegt AS (UPDATE call SET summary_attempt_at = $3::timestamptz, summary_attempts = summary_attempts + 1
   WHERE tenant_id = $1 AND id = $2 AND transcript_closed_at IS NULL AND summary_attempts < ${VERSUCHE_JE_ANRUF}
   AND ${VERSUCH_FREI_AB} <= $3::timestamptz RETURNING id, summary_attempts, auswertung),
@@ -281,7 +280,7 @@ async function transkriptLoeschenEinzeln(client, tenantId, id) {
 
 async function transkripteAufraeumenJeMandant(runner) {
   const jetzt = new Date(jetztMs()).toISOString();
-  const summe = { geloescht: 0, ueberfaellig: 0, nachzuholen: [] };
+  const summe = { geloescht: 0, ueberfaellig: 0 };
   await jeMandantMitArbeit(runner, {
     art: "transkript",
     bis: jetzt,
@@ -297,8 +296,6 @@ async function transkripteAufraeumenJeMandant(runner) {
         if (await transkriptLoeschenEinzeln(client, tenantId, id)) summe.geloescht += 1;
         else summe.ueberfaellig += 1;
       }
-      const { rows: nachholbar } = await client.query(TRANSKRIPT_NACHHOLEN_SQL, [tenantId, jetzt]);
-      for (const { id } of nachholbar) summe.nachzuholen.push(id);
     },
   });
   if (summe.geloescht > 0) console.log(`[transkript] geschlossen: ${summe.geloescht} Anrufe`);
@@ -336,13 +333,13 @@ const SCHON_ABGESCHLOSSEN = new Error("Transkript schon geschlossen");
 function ergebnisSchritte({ schreibeMitVerbindung, anhaengen }) {
   const amAnruf = ({ id, tenantId }, arbeit) => schreibeMitVerbindung(id, (client) => imMandantenArbeit(client, { tenantId }, () => arbeit(client)));
   return {
-    zusammenfassungAbschliessen: (callId, { summary, objectiveAchieved, result, actionItems }) =>
+    zusammenfassungAbschliessen: (callId, { summary, result, actionItems, imPosteingang }) =>
       schreibeMitVerbindung(callId, async (client) => {
         const call = await anhaengen(callId, client);
         if (!call) return false;
         return imMandantenArbeit(client, { tenantId: call.tenantId }, async () => {
           for (const text of actionItems) await aktionspunktEinfuegen(client, { callId, tenantId: call.tenantId }, neuerAktionspunkt(callId, { text, type: "todo" }));
-          const { rows } = await client.query(ZUSAMMENFASSUNG_SQL, [call.tenantId, callId, summary, objectiveAchieved, result]);
+          const { rows } = await client.query(ZUSAMMENFASSUNG_SQL, [call.tenantId, callId, summary, result, imPosteingang ? jetztDatum().toISOString() : null]);
           if (rows.length === 0) throw SCHON_ABGESCHLOSSEN;
           if (rows[0].auswertung) await client.query(ERGEBNIS_FRIST_LOESCHEN_SQL, [call.tenantId, callId]);
           await transkriptSchliessenIn(client, call);
@@ -370,7 +367,7 @@ function ergebnisSchritte({ schreibeMitVerbindung, anhaengen }) {
   };
 }
 
-export function macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMitVerbindung, lese, anhaengen, zeileFehlt, merke, kundeOderRueckfall }) {
+export function macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMitVerbindung, lese, anhaengen, zeileFehlt, merke }) {
   const schreibeOhneMerken = (tabelle, art, zeitpunkt) => async (kontext, callId, ...args) => {
     const { sql, werte } = tabelle[art];
     const ergebnis = await rechne({ callId, lese, art: tabelle[art], args, zeitpunkt });
@@ -444,17 +441,6 @@ export function macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMit
       ),
     transkripteAufraeumen: () => schreiber.withClient((client) => transkripteAufraeumenJeMandant({ withClient: (arbeit) => arbeit(client) })),
     aufbewahren: (fristen) => schreiber.withClient((client) => aufbewahrenJeMandant({ withClient: (arbeit) => arbeit(client) }, fristen)),
-    gedaechtnis: async (tenantId, e164) => {
-      const { settings } = await kundeOderRueckfall(tenantId);
-      if (!ops.callMemoryAllowed(settings, e164)) return [];
-      const gelesen = await runner
-        .withClient((client) => imMandanten(client, tenantId, [GEDAECHTNIS_SQL, [tenantId, e164]]))
-        .catch((err) => {
-          console.error(GEDAECHTNIS_FEHLER, err.message);
-          return [];
-        });
-      return ops.memoryEntries(gelesen);
-    },
     zaehleAusgehend: async (sinceIso, { tenantId, requestedBy = null, to = null }) => {
       if (!tenantId) throw new Error("countOutboundCallsSince: tenantId ist Pflicht");
       const rows = await runner.withClient((client) => imMandanten(client, tenantId, [ZAEHLEN_SQL, [tenantId, sinceIso, requestedBy, to]]));

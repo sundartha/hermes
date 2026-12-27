@@ -7,7 +7,7 @@ import {
   platformAlertSenderFindings,
   PLATFORM_ALERT_SENDER_FINDING,
   mailerKonstruierbar,
-} from "../../src/boot-guard.ts";
+} from "../../src/konfiguration/boot-guard.ts";
 import { PLATFORM_NUMBER_PURPOSE } from "../../src/begriffe/nummern-vergabe.ts";
 
 test("beide Kanaele leer + EL-Outbound an + Fenster > 0 -> fatal, neuer Code", () => {

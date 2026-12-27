@@ -1,4 +1,4 @@
-import { NUMBER_SWAP_JOB } from "../../begriffe/nummern-vergabe.ts";
+import { NUMBER_SWAP_JOB } from "../../begriffe/eingang.ts";
 
 interface TauschJob {
   kind: string;

@@ -45,7 +45,6 @@ for (const { gesendet, herkunft, kaufland } of ANMELDUNGEN) {
       Object.assign(config.provisioning, {
         provisioningEnabled: false,
         geoEnabled: false,
-        maxNumbers: NUMMERN_OBERGRENZE,
         maxNumbersPerTenant: NUMMERN_OBERGRENZE,
         provisioningCountry: PLATTFORMLAND,
       });

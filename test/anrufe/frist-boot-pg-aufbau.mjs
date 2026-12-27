@@ -21,7 +21,7 @@ function umgebungSetzen(umgebung) {
 async function datenbankAnlegen(storeHolen) {
   const anlegen = aufraeumenVormerken(storeHolen);
   const db = await anlegen(await vorlage("leer", async () => {}, []));
-  await db.exec(`CREATE ROLE frist_boot_pg_app NOSUPERUSER NOBYPASSRLS;
+  await db.exec(`CREATE ROLE frist_boot_pg_app NOSUPERUSER NOBYPASSRLS CREATEROLE;
     GRANT CREATE, USAGE ON SCHEMA public TO frist_boot_pg_app;
     SET ROLE frist_boot_pg_app;`);
   poolAufPglite(db);
@@ -66,7 +66,7 @@ export async function fristBootPgStarten({ mandant, umgebung = {}, vorDemServer 
   umgebungSetzen(umgebung);
   const db = await datenbankAnlegen(() => store);
   const aufgelegt = aussenweltAbfangen();
-  store = await import("../../src/store.js");
+  store = await import("../../src/store/eingang.js");
   await store.oeffneSpeicher();
   await mandantAnlegen(db, mandant);
   await vorDemServer(db);

@@ -18,7 +18,7 @@ const [{ config }, { wireWebLogin }, webAuth, { bisDatenbankRuhig, makePgTestSto
   () => import("../pg-helpers.js"),
   () => import("../../src/utils/zeitquelle.ts"),
   () => import("../../src/nummern/eingang.ts"),
-  () => import("../../src/store.js"),
+  () => import("../../src/store/eingang.js"),
   () => import("../../src/telephony/registry.ts"),
 );
 const { nummernFreigabe, runNummernAbgleich } = nummernEingang;
@@ -163,7 +163,6 @@ function telnyxKaufweg(store) {
       provisioningCountry: "US",
       forceNumberCountry: "",
       geoEnabled: false,
-      maxNumbers: 10,
       maxNumbersPerTenant: 1,
     }),
     queue: withConfigOverrides({ queueBackend: "memory" }, () => createQueue()),

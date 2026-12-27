@@ -139,7 +139,7 @@ for (const [name, kunde, anruf] of [
   [
     "ein eingehender Anruf mit Ergebniskarte und unklarem Ziel",
     EINGEHEND,
-    { abgehoben: true, ergebnis: { zielErreicht: "unclear", karte: { outcome: "Rückruf" } } },
+    { abgehoben: true, ergebnis: { zielErreicht: "unclear", karte: { reached: "person", counterpartyAnswer: null, nextSteps: [] } } },
   ],
 ]) {
   test(`Lastlauf aufraeumen: wartet der Kunde auf nichts mehr, ist er ohne Warten gruen: ${name}`, async (t) => {

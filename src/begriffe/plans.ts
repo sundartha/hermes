@@ -12,7 +12,7 @@ export const PLAN_CATALOG = Object.freeze([
   Object.freeze({
     slug: "business",
     name: "Pro",
-    amountCents: 999,
+    amountCents: 1999,
     currency: "eur",
     cadence: "month",
     includedMinutes: 120,

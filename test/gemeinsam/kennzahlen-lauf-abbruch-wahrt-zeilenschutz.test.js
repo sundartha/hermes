@@ -20,7 +20,6 @@ const laufendesHermes = await starteHermesMitPglite({
   zusatzRollen: [ROLLE],
   appRolleDatenbankAnlegen: true,
   appRolleVerwaltetZusatzRollen: true,
-  appRolleErstelltRollen: true,
   clientBruecke: true,
   unterKennzahlenLeser: true,
   kennzahlenAdresse: "postgres://kennzahlen-leser-attrappe.invalid/hermes",
@@ -41,7 +40,7 @@ async function anrufFuer(db, tenantId, kennung) {
 test("B2: nach einem durch die Frist abgebrochenen Lauf enthält der Portal-Status von Kunde A nur den Anruf von Kunde A", { timeout: ZEITGRENZE_MS }, async (t) => {
   const hermes = laufendesHermes();
   const { sessionCookie } = await hermes.anmelden();
-  const store = await import("../../src/store.js");
+  const store = await import("../../src/store/eingang.js");
   const kundeA = await store.mandantZuAnmeldung(LOGIN_SUB);
   await hermes.db.query("UPDATE tenant SET status = 'active' WHERE id = $1", [kundeA]);
   await hermes.db.query("INSERT INTO tenant (id, status) VALUES ('tenant_kunde_b', 'active')");

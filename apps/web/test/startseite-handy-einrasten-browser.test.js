@@ -3,6 +3,7 @@ import { after, before, describe, test } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
+import { callTools, CLOSE_PX, FINGER } from "./gespraech-im-browser.js";
 import { clickByText, findChrome, isShown, serveSite, shownText, startBrowser, whenScrollingRests, UNKNOWN_ADDRESS } from "./neue-seite-im-browser.js";
 import { HALF, inPage, inScope, isCovered, isInWindow, scrollToSection } from "./startseite-im-browser.js";
 
@@ -35,10 +36,12 @@ const PAGE_IS_THERE = `location.pathname === "${HOME}" && document.readyState !=
 const EARLY_SWIPE_PX = 250;
 const FLICK_PX = 200;
 const FLICK_STEPS = 5;
-const FLICK_STEP_MS = 16;
 const FLICK_FROM_EDGE_PX = 60;
-const BUSY_FROM_STEP = 1;
-const BUSY_MS = 300;
+const BUSY_TASK_MS = 100;
+const BUSY_MS = 1500;
+const FIRST_FLICKS = 3;
+const INSIDE_START_PX = 150;
+const KNOB_PULL_PX = 40;
 const SKIP_BUTTON = `[...document.querySelectorAll('[data-geschichte="handy"] button')].find((button) => button.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && button.innerText.trim() === "Skip")`;
 const FINGER_TOUCHES_MS = 60;
 const HELD_DEADLINE_MS = 15_000;
@@ -80,6 +83,8 @@ function notFullySeenInFooter(labels) {
     return !control || !isInWindow(control) || isCovered(control, control.getBoundingClientRect());
   });
 }
+
+const phoneCall = callTools(`${PHONE_VERSION} [data-anker="top"]`);
 
 const FUNCTIONS = [partAt, partsAtEdges, whenScrollingRests, storyRange, endOfPage, notFullySeenInFooter, isInWindow, placeForFinger];
 
@@ -193,29 +198,69 @@ async function tapOnce(tab) {
   return tab.evaluate("window.recordedTap");
 }
 
+function keepBusy(taskMs, wholeMs) {
+  const until = performance.now() + wholeMs;
+  const tasks = new MessageChannel();
+  window.phoneIsBusy = true;
+  window.pageScrolled = false;
+  addEventListener("scroll", () => { window.pageScrolled = true; }, { once: true });
+  tasks.port1.onmessage = () => {
+    const end = performance.now() + taskMs;
+    while (performance.now() < end);
+    window.phoneIsBusy = performance.now() < until;
+    if (window.phoneIsBusy) tasks.port2.postMessage(null);
+  };
+  tasks.port2.postMessage(null);
+}
+
 async function flickWhileBusy(tab, distanceDown) {
   const touch = (type, touchPoints) => tab.cdp("Input.dispatchTouchEvent", { type, touchPoints });
   const start = { "x": PHONE.width / HALF, "y": PHONE.height - FLICK_FROM_EDGE_PX };
+  await tab.evaluate(`(${keepBusy})(${BUSY_TASK_MS}, ${BUSY_MS})`);
   const sent = [touch("touchStart", [start])];
   for (let step = 1; step <= FLICK_STEPS; step += 1) {
-    await pause(FLICK_STEP_MS);
-    if (step === BUSY_FROM_STEP) sent.push(tab.evaluate(`(() => { const end = performance.now() + ${BUSY_MS}; while (performance.now() < end); })()`));
     sent.push(touch("touchMove", [{ ...start, "y": start.y - (distanceDown * step) / FLICK_STEPS }]));
   }
-  await pause(FLICK_STEP_MS);
   sent.push(touch("touchEnd", []));
   await Promise.all(sent);
-  return ask(tab, "whenScrollingRests()");
+  await tab.until("Das Handy ist nicht mehr beschäftigt", "window.phoneIsBusy === false");
+  await ask(tab, "whenScrollingRests()");
 }
 
 function busyPhoneTests(onPhone) {
-  test("Auch ein schneller Wisch endet auf genau einem Abschnitt, wenn das Handy gerade beschäftigt ist", () =>
+  test("Auch ein schneller Wisch endet auf genau einem Abschnitt, wenn das Handy gerade beschäftigt ist", async () => {
+    for (let flick = 1; flick <= FIRST_FLICKS; flick += 1) {
+      await onPhone(PHONE, async (tab) => {
+        await scrollToSection(tab, "preise");
+        await ask(tab, "whenScrollingRests()");
+        await flickWhileBusy(tab, FLICK_PX);
+        assert.ok(await tab.evaluate("window.pageScrolled"), "Der Wisch bewegt die Seite nicht, der Test misst nichts");
+        await assertOnePartFillsWindow(tab, `Seite ${flick} von ${FIRST_FLICKS} frisch geladen und schnell gewischt, während das Handy beschäftigt ist`);
+      });
+    }
+  });
+}
+
+function answerKnobTests(onPhone) {
+  test("Wer mitten auf dem Startbildschirm neu lädt und den Annehmen-Knopf zieht, dem springt die Seite nicht unter dem Finger weg", () =>
     onPhone(PHONE, async (tab) => {
-      await scrollToSection(tab, "preise");
-      const before = await ask(tab, "whenScrollingRests()");
-      const after = await flickWhileBusy(tab, FLICK_PX);
-      assert.notEqual(after, before, "Der Wisch bewegt die Seite nicht, der Test misst nichts");
-      await assertOnePartFillsWindow(tab, "Schnell gewischt, während das Handy beschäftigt ist");
+      await goTo(tab, INSIDE_START_PX);
+      await tab.reload();
+      const assertStays = async (when) => {
+        const place = await ask(tab, "whenScrollingRests()");
+        assert.ok(Math.abs(place - INSIDE_START_PX) <= ROUNDING_PX, `${when} steht die Seite bei ${Math.round(place)} px statt bei ${INSIDE_START_PX} px`);
+      };
+      await assertStays("Nach dem Neuladen");
+
+      await phoneCall.ask(tab, "markPhone()");
+      await phoneCall.waitUntilRinging(tab);
+      const { phoneWidth } = await phoneCall.ask(tab, "knobAtRest()");
+      const pull = await phoneCall.pullKnob(tab, FINGER, KNOB_PULL_PX / phoneWidth);
+      const followed = (await phoneCall.ask(tab, "placeOfKnob()")).left - pull.start.left;
+      assert.ok(Math.abs(followed - KNOB_PULL_PX) <= CLOSE_PX, `Der Finger zieht ${KNOB_PULL_PX} px weit, der Knopf folgt ${Math.round(followed)} px, der Test misst nichts`);
+      await assertStays("Vor dem Loslassen des Knopfs");
+      await pull.release();
+      await assertStays("Nach dem Loslassen des Knopfs");
     }));
 }
 
@@ -403,6 +448,7 @@ describe("Startseite auf dem Handy: Einrasten der Abschnitte", { skip: SKIP }, (
   freeScrollingTests(onPhone);
   slowNetworkTests(onPhone);
   busyPhoneTests(onPhone);
+  answerKnobTests(onPhone);
   skipTests(onPhone);
   mouseTests(inTab);
 });

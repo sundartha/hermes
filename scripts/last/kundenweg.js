@@ -266,17 +266,20 @@ function beantworteRueckfrage(kunde, anruf, ereignis) {
 }
 
 function frageEreignis(kunde, anruf, letztes) {
-  const argumente = letztes === undefined ? { call_id: anruf.id } : { call_id: anruf.id, after_event_id: letztes };
+  const abfrage = { call_id: anruf.id, language: SPRACHE };
+  const argumente = letztes === undefined ? abfrage : { ...abfrage, after_event_id: letztes };
   const ereignis = kunde.hilfen.werkzeugErgebnis({ ...anruf.zugang, route: "route_anruf_ereignis", name: "await_call_event", argumente });
   if (!ereignis) sleep(STATUS_TAKT_S);
   return ereignis;
 }
 
+const ANRUF_BEENDET = ["evaluating", "done"];
+
 export function warteAufEreignisse(kunde, anruf) {
   let letztes;
   while (inDerFrist(kunde, anruf)) {
     const ereignis = frageEreignis(kunde, anruf, letztes);
-    if (ereignis?.event === "done") return ereignis.status;
+    if (ANRUF_BEENDET.includes(ereignis?.event)) return ereignis.status;
     if (ereignis?.event === "consult" && ereignis.event_id) beantworteRueckfrage(kunde, anruf, ereignis);
     letztes = ereignis?.event_id ?? letztes;
   }
@@ -346,9 +349,7 @@ function schliesseAb(kunde, anruf, status) {
   meldeBeleg(kunde, {
     status,
     ...serverZeiten(stand),
-    result_state: ergebnis?.result_state,
-    result_reason: ergebnis?.result_reason,
-    objective_achieved: ergebnis?.objective_achieved,
+    reached: ergebnis?.reached,
     zusammenfassung: Boolean(ergebnis?.result_summary) && !ergebnis.result_pending,
   });
 }
@@ -466,7 +467,8 @@ export function bestandEmail(index) {
   return `k6-bestand-${index}@last.invalid`;
 }
 
-function wirdAngerufen(nummerInGruppe, eingehendProzent = ANTEILE.eingehendProzent) {
+function wirdAngerufen(nummerInGruppe) {
+  const { eingehendProzent } = ANTEILE;
   return (nummerInGruppe * eingehendProzent) % PROZENT < eingehendProzent;
 }
 
@@ -498,7 +500,7 @@ export function schaueNach(kunde) {
 }
 
 export function bestandskunde(kunde) {
-  const { stufe, kundenAb, eingehendProzent } = kunde.konfig.bestand;
+  const { stufe, kundenAb } = kunde.konfig.bestand;
   const { anrufe } = STUFEN[stufe];
   const index = kundenAb + exec.scenario.iterationInTest;
   const email = bestandEmail(index);
@@ -506,9 +508,7 @@ export function bestandskunde(kunde) {
   const token = neu ? holeToken(kunde, email) : null;
   if (!token) return;
   for (let nummer = 0; nummer < anrufe; nummer += 1) {
-    const ziel = zielnummer(index * anrufe + nummer);
-    if (wirdAngerufen(nummer, eingehendProzent)) lasseAnrufen(kunde, { ...neu, token }, ziel);
-    else rufeAn(kunde, { ...neu, token }, ziel);
+    rufeAn(kunde, { ...neu, token }, zielnummer(index * anrufe + nummer));
   }
 }
 

@@ -26,7 +26,7 @@ import {
   zaehleSeedAnrufeImFenster,
 } from "../../scripts/lib/reviewer-demo-seed.mjs";
 import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
-import { MS_PER_HOUR } from "../../src/utils/timer.ts";
+import { MS_PER_HOUR } from "../../src/utils/eingang.ts";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { mitVerbindung, POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
@@ -285,6 +285,7 @@ function assertSeedCalls(calls) {
     assert.equal(call.answeredAt ?? null, null, "answeredAt nie gesetzt");
     assert.ok(SEED_SUMMARIES.has(call.summary), "summary = Seed-Text");
     assert.equal(call.costProfile ?? null, null, "kein costProfile");
+    assert.equal(call.inboxEntryAt ?? null, null, "der Posteingang des Pruefers bleibt leer");
   }
 }
 
@@ -303,11 +304,21 @@ async function callTool(url, token, aufruf) {
 
 async function assertWireShowsSeed(url, token) {
   const calls = (await callTool(url, token, toolCall("list_calls", { language: "en" }))).structuredContent.calls;
-  for (const summary of SEED_SUMMARIES) {
-    const entry = calls.find((call) => call.summary === summary);
+  for (const { summary, actionItems } of REVIEWER_SEED_CALLS) {
+    const entry = calls.find((call) => call.result_summary === summary);
     assert.ok(entry, `list_calls zeigt: ${summary}`);
     assert.equal(entry.direction, "inbound");
     assert.equal(entry.status, "completed");
+    const { structuredContent } = await callTool(url, token, toolCall("get_call_result", { call_id: entry.id, language: "en" }));
+    assert.equal(structuredContent.result_summary, summary, "get_call_result zeigt dieselbe Zusammenfassung");
+    for (const [werkzeug, ansicht] of Object.entries({ list_calls: entry, get_call_result: structuredContent })) {
+      const { result_pending: pending, reached, next_steps: schritte, no_next_steps: keine } = ansicht;
+      assert.deepEqual(
+        { pending, reached, schritte, keine },
+        { pending: false, reached: "person", schritte: actionItems.map((what) => ({ who: "customer", what, until: null })), keine: false },
+        `${werkzeug}: Ergebnis zu "${summary}"`,
+      );
+    }
   }
   const itemsText = (await callTool(url, token, toolCall("list_action_items"))).content[0].text;
   for (const text of SEED_ITEM_TEXTS)
@@ -332,6 +343,7 @@ const anrufAusZeile = (zeile) => ({
   endedAt: zeile.ended_at,
   summary: zeile.summary,
   costProfile: zeile.cost_profile,
+  inboxEntryAt: zeile.inbox_entry_at,
 });
 
 const itemAusZeile = (zeile) => ({

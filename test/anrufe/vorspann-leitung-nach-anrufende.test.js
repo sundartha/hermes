@@ -12,6 +12,7 @@ const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const HTTP_NICHT_VERARBEITBAR = 422;
 const HTTP_SERVER_FEHLER = 500;
+const HTTP_NICHT_ERREICHBAR = 503;
 const AUDIO_BYTES = 200_000;
 const WAHL_PFAD = "/v2/calls";
 const ZIEL_FRIST = "+4915112387831";
@@ -442,23 +443,44 @@ function zustandFehlerzeile(callId) {
   return zeilen.some((zeile) => zeile.startsWith(anfang) && INSTANZ_ANHANG.test(zeile.slice(anfang.length)));
 }
 
-test("8823: scheitert das Merken der als angelegt gemeldeten Leitung, steht eine Fehlerzeile mit Schritt, Anruf und Fehlertext im Log und der Server laeuft weiter", { timeout: ZEITGRENZE_MS }, async (t) => {
+async function mitCalleeSperre(callId, lauf) {
+  await umgebung.srv.sql(CALLEE_SPERRE_FUNKTION_SQL);
+  try {
+    await umgebung.srv.sql(calleeSperreSql(callId));
+    await lauf();
+  } finally {
+    for (const anweisung of CALLEE_SPERRE_WEG_SQL) await umgebung.srv.sql(anweisung);
+  }
+}
+
+test("8823: scheitert das Merken der als angelegt gemeldeten Leitung, bekommt Telnyx 503, eine Fehlerzeile mit Schritt, Anruf und Fehlertext steht im Log und der Server laeuft weiter", { timeout: ZEITGRENZE_MS }, async (t) => {
   let gemeldet;
   await starteMitHaengenderWahl(t, "+4915112387839", {
     ausgang: WAHL_AUSGANG.GELINGT,
     waehrend: async (id) => {
       gemeldet = id;
-      await umgebung.srv.sql(CALLEE_SPERRE_FUNKTION_SQL);
-      try {
-        await umgebung.srv.sql(calleeSperreSql(id));
-        await melde(t, id, { typ: "call.initiated", leitung: "cc_8823_gesperrt" });
-      } finally {
-        for (const anweisung of CALLEE_SPERRE_WEG_SQL) await umgebung.srv.sql(anweisung);
-      }
+      await mitCalleeSperre(id, async () => {
+        assert.equal((await sende(id, "call.initiated", { leitung: "cc_8823_gesperrt" })).status, HTTP_NICHT_ERREICHBAR);
+      });
     },
   });
   assert.ok(zustandFehlerzeile(gemeldet), umgebung.srv.stdout);
   assert.equal((await abrufMitFrist(`${umgebung.srv.localUrl}/healthz`)).status, HTTP_OK);
+});
+
+test("9467: liess sich die als angelegt gemeldete Leitung erst nicht merken und stellt Telnyx die Meldung erneut zu, wird genau diese Leitung aufgelegt, wenn die Wahl dann in die Frist laeuft", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ziel = { leitung: "cc_9467_erneut_gemeldet", id: neueKennung() };
+  const { callId, befehle } = await starteMitHaengenderWahl(t, "+4915112387841", {
+    ausgang: WAHL_AUSGANG.FRIST,
+    waehrend: async (id) => {
+      await mitCalleeSperre(id, async () => {
+        assert.equal((await sende(id, "call.initiated", ziel)).status, HTTP_NICHT_ERREICHBAR);
+      });
+      await melde(t, id, { typ: "call.initiated", ...ziel });
+    },
+  });
+  await pruefeAufgelegt(t, befehle, [ziel.leitung]);
+  assert.equal((await anrufIn(callId)).status, "failed");
 });
 
 test("8823: meldet Telnyx angelegt erst ohne Leitungskennung und dann mit Leitung und laeuft die Wahl in die Frist, wird genau diese Leitung einmal aufgelegt und der Anruf ist failed", { timeout: ZEITGRENZE_MS }, async (t) => {

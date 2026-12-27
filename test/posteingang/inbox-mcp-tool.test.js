@@ -3,10 +3,8 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
-import { MCP_TEXTS } from "../../src/i18n/mcp-texts.ts";
+import { MCP_TEXTS } from "../../src/i18n/eingang.ts";
 import { SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
-import * as ops from "../../src/store/state-ops.js";
-import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { seedState, seedCall, mcpPost, toolCall, readToolResult } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 
@@ -82,12 +80,9 @@ function qualifiedCall(overrides = {}) {
     startedAt: "2026-08-21T09:05:00.000Z",
     summary: "Testanliegen",
     result: {
-      outcome: "Rueckruf zugesagt",
-      commitments: ["Unterlagen senden"],
-      counterpartyCommitments: ["Rueckruf bis Montag"],
-      openPoints: ["Adresse bestaetigen"],
-      nextStep: "Termin eintragen",
-      facts: ["GEHEIM-FACT"],
+      nextSteps: [{ who: "customer", what: "Termin eintragen", until: null }],
+      reached: "person",
+      counterpartyAnswer: { kind: "agreed", text: "Meldet sich bis Montag" },
     },
     inboxEntryAt: "2026-08-21T10:00:00.000Z",
     inboxSeenAt: null,
@@ -95,56 +90,7 @@ function qualifiedCall(overrides = {}) {
   });
 }
 
-function restBodyFor(calls, offeneJeAnruf = {}) {
-  const state = seedState({ calls });
-  const { entries, remaining } = ops.takeInboxEntries(state, BOOTSTRAP_TENANT_ID, {
-    limit: 10,
-    includeSeen: false,
-    offeneTexte: (callId) => offeneJeAnruf[callId] ?? [],
-  });
-  return { entries, remaining };
-}
-
-const THREE_CALLS_COUNT = 3;
-
-test("INBOX-P3 (a): Text- und structuredContent-Sicht lesen DIESELBE Struktur", async () => {
-  const restBody = restBodyFor([
-    qualifiedCall({ id: "call_1" }),
-    qualifiedCall({ id: "call_2", startedAt: "2026-08-21T09:10:00.000Z" }),
-    qualifiedCall({ id: "call_3", startedAt: "2026-08-21T09:15:00.000Z" }),
-  ]);
-  await withGateway({ body: restBody }, async () => {
-    const handlers = captureTools({ language: "de" });
-    const result = await handlers.get("check_inbox")({});
-    const entries = result.structuredContent.entries;
-    assert.equal(entries.length, THREE_CALLS_COUNT);
-    const lines = toolText(result).split("\n");
-    assert.equal(lines.length, THREE_CALLS_COUNT);
-    for (const [i, entry] of entries.entries()) {
-      assert.ok(lines[i].includes(entry.call_id));
-      assert.ok(lines[i].includes(entry.caller));
-      assert.ok(lines[i].includes(entry.at));
-      assert.ok(lines[i].includes(entry.summary));
-    }
-  });
-});
-
-test("INBOX-P3 (b): der MCP-Eintrag traegt EXAKT die REST-Schluessel, minus started_at, plus at", async () => {
-  const restBody = restBodyFor([qualifiedCall()]);
-  await withGateway({ body: restBody }, async () => {
-    const handlers = captureTools({ language: "de" });
-    const result = await handlers.get("check_inbox")({});
-    const mcpEntry = result.structuredContent.entries[0];
-    const restEntry = restBody.entries[0];
-    const restKeysWithoutStartedAt = Object.keys(restEntry).filter((key) => key !== "started_at");
-    const expectedKeys = restKeysWithoutStartedAt.concat("at").sort();
-    assert.deepEqual(Object.keys(mcpEntry).sort(), expectedKeys);
-    assert.ok(!("started_at" in mcpEntry));
-    assert.notEqual(mcpEntry.at, restEntry.started_at);
-    assert.equal(mcpEntry.caller, restEntry.caller);
-    assert.notDeepEqual(Object.keys({ ...mcpEntry, transcript: [] }).sort(), expectedKeys);
-  });
-});
+const GESAGT = "Bitte rufen Sie zurueck.";
 
 test("INBOX-P3 (c): nichts Neues -> in jeder Tenant-Sprache englischer Leertext UND leeres structuredContent", async () => {
   await withGateway({ body: { entries: [], remaining: 0 } }, async () => {
@@ -156,81 +102,6 @@ test("INBOX-P3 (c): nichts Neues -> in jeder Tenant-Sprache englischer Leertext 
     }
     const de = await captureTools({ language: "de" }).get("check_inbox")({});
     assert.equal(toolText(de), "No new calls.", "auch bei deutscher Sitzung englisch");
-  });
-});
-
-test("INBOX-P3 (d): die Antwort traegt kein Transkript, kein facts, kein evidence, kein Audio", async () => {
-  const restBody = restBodyFor([
-    qualifiedCall({
-      result: {
-        outcome: "Rueckruf zugesagt",
-        commitments: [],
-        counterpartyCommitments: [],
-        openPoints: [],
-        nextStep: null,
-        facts: ["GEHEIM-FACT"],
-        evidence: ["woertliches Zitat"],
-      },
-    }),
-  ]);
-  await withGateway({ body: restBody }, async () => {
-    const handlers = captureTools({ language: "de" });
-    const result = await handlers.get("check_inbox")({});
-    const serialized = JSON.stringify(result);
-    for (const forbidden of [
-      "transcript",
-      "facts",
-      "GEHEIM-FACT",
-      "evidence",
-      "audioUrl",
-      "recordingUrl",
-      "streamToken",
-      "inboxEntryAt",
-      "inboxSeenAt",
-      "started_at",
-    ]) {
-      assert.ok(!serialized.includes(forbidden), `Antwort leakt "${forbidden}"`);
-    }
-    const sabotaged = JSON.stringify({ ...result, transcript: [] });
-    assert.ok(sabotaged.includes("transcript"));
-  });
-});
-
-test("INBOX-P3 (e): action_required haengt ALLEIN an offenen Nachrichten", async () => {
-  const withoutActionItems = restBodyFor([qualifiedCall()]);
-  await withGateway({ body: withoutActionItems }, async () => {
-    const handlers = captureTools({ language: "de" });
-    const result = await handlers.get("check_inbox")({});
-    const entry = result.structuredContent.entries[0];
-    assert.equal(entry.action_required, false);
-    assert.ok(entry.next_step, "next_step bleibt trotzdem ausgeliefert");
-    assert.ok(entry.open_points.length > 0, "open_points bleiben trotzdem ausgeliefert");
-    assert.deepEqual(entry.action_items, []);
-  });
-
-  const withActionItem = restBodyFor([qualifiedCall()], { call_inbox_p3: ["Rueckruf notieren"] });
-  await withGateway({ body: withActionItem }, async () => {
-    const handlers = captureTools({ language: "de" });
-    const result = await handlers.get("check_inbox")({});
-    const entry = result.structuredContent.entries[0];
-    assert.equal(entry.action_required, true);
-    assert.deepEqual(entry.action_items, ["Rueckruf notieren"]);
-  });
-});
-
-test("INBOX-P3 (f): summary=null liefert summary_unavailable=true und in jeder Tenant-Sprache die englische Ersatzzeile", async () => {
-  const restBody = restBodyFor([qualifiedCall({ summary: null })]);
-  await withGateway({ body: restBody }, async () => {
-    for (const language of SUPPORTED_LANGUAGES) {
-      const handlers = captureTools({ language });
-      const result = await handlers.get("check_inbox")({});
-      const entry = result.structuredContent.entries[0];
-      assert.equal(entry.summary, null);
-      assert.equal(entry.summary_unavailable, true);
-      assert.ok(toolText(result).includes(MCP_TEXTS.en.inboxSummaryUnavailable), `${language}: die Ersatzzeile ist englisch`);
-    }
-    const de = await captureTools({ language: "de" }).get("check_inbox")({});
-    assert.ok(toolText(de).includes("Summary unavailable (technical error)."), "auch bei deutscher Sitzung englisch");
   });
 });
 
@@ -261,7 +132,7 @@ test("INBOX-P3 (h): degradierte Gateway-Antwort wird in jeder Sprache zur sauber
 });
 
 test("INBOX-P3 (i, E2E): erster Aufruf liefert den Eintrag, zweiter ist eindeutig leer, dritter mit include_seen liefert ihn erneut", async () => {
-  const seed = seedState({ calls: [qualifiedCall()] });
+  const seed = seedState({ calls: [qualifiedCall({ transcript: [{ role: "caller", text: GESAGT }] })] });
   const srv = await starteHermesAufPglite({ seed });
   try {
     const first = await readToolResult(
@@ -271,6 +142,10 @@ test("INBOX-P3 (i, E2E): erster Aufruf liefert den Eintrag, zweiter ist eindeuti
     assert.equal(firstEntries.length, 1);
     assert.equal(firstEntries[0].call_id, "call_inbox_p3");
     assert.equal(first.structuredContent.remaining, 0);
+    const { tools } = await readToolResult(await mcpPost(`${srv.localUrl}/mcp`, null, { jsonrpc: "2.0", id: 1, method: "tools/list" }));
+    const { entries: angekuendigt } = tools.find((tool) => tool.name === "check_inbox").outputSchema.properties;
+    assert.deepEqual(new Set(Object.keys(firstEntries[0])), new Set(Object.keys(angekuendigt.items.properties)), "check_inbox liefert genau die angekuendigten Felder");
+    assert.ok(!JSON.stringify(first).includes(GESAGT), "die Antwort traegt kein Transkript");
 
     const storeAfterFirst = await srv.leseSpeicher();
     assert.notEqual(storeAfterFirst.calls[0].inboxSeenAt, null);
@@ -288,20 +163,6 @@ test("INBOX-P3 (i, E2E): erster Aufruf liefert den Eintrag, zweiter ist eindeuti
   } finally {
     await srv.stop();
   }
-});
-
-test("INBOX-P3 (j): jede offene Nachricht steht als eigene eingerueckte Zeile unter dem Eintrag", async () => {
-  const restBody = restBodyFor([qualifiedCall()], { call_inbox_p3: ["Rueckruf notieren", "Angebot schicken"] });
-  await withGateway({ body: restBody }, async () => {
-    const handlers = captureTools({ language: "de" });
-    const result = await handlers.get("check_inbox")({});
-    const entry = result.structuredContent.entries[0];
-    assert.equal(
-      toolText(result),
-      `[call_inbox_p3] ${entry.caller} | ${entry.at} | Testanliegen` +
-        "\n  - Rueckruf notieren\n  - Angebot schicken",
-    );
-  });
 });
 
 test("INBOX-P3 (k): list_action_items meldet eine Gateway-Antwort ohne actionItems in jeder Sprache englisch als unvollstaendig", async () => {

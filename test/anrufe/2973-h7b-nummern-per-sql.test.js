@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { TAUSCH_ERGEBNIS } from "../../src/store.js";
+import { TAUSCH_ERGEBNIS } from "../../src/store/eingang.js";
 import { runNummerntausch } from "../../src/nummern/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { bindungEinfuegen, nummerEinfuegen } from "../helpers/nummern-in-datenbank.js";
@@ -24,8 +24,8 @@ async function zweiInstanzen() {
   return { a, b, db };
 }
 
-async function aktiverAnruf(store, { tenantId = KUNDE, from = NUMMER, to = GEGENSTELLE } = {}) {
-  const call = store.createCall({ direction: "outbound", from, to, goal: "Test", tenantId, provider: "telnyx" });
+async function aktiverAnruf(store, { tenantId = KUNDE, direction = "outbound", from = NUMMER, to = GEGENSTELLE } = {}) {
+  const call = store.createCall({ direction, from, to, goal: "Test", tenantId, provider: "telnyx" });
   await store.persistCall(call.id);
   return call;
 }
@@ -55,9 +55,9 @@ test("H7b-1: ein aktiver Anruf von Instanz A mit dieser Nummer als Absender sper
   assert.equal(await b.numberHasActiveCall(NUMMER), true);
 });
 
-test("H7b-2: ein aktiver Anruf von Instanz A mit dieser Nummer als Ziel sperrt sie auf Instanz B", async () => {
+test("H7b-2: ein laufender eingehender Anruf auf Instanz A an diese Nummer sperrt sie auf Instanz B", async () => {
   const { a, b } = await zweiInstanzen();
-  await aktiverAnruf(a, { from: GEGENSTELLE, to: NUMMER });
+  await aktiverAnruf(a, { direction: "inbound", from: GEGENSTELLE, to: NUMMER });
   assert.equal(await b.numberHasActiveCall(NUMMER), true);
 });
 
@@ -127,10 +127,8 @@ test("H7b-8b: der Lesefehler wird mit seinem Text ins Log geschrieben", async ()
 
 const ALTE_NUMMER = "+4915799990771";
 const ERSATZ = "+12025550771";
-const NUMMERN_OBERGRENZE = 50;
 const KONFIGURATION = withConfigNamespaces({
   provisioningEnabled: true,
-  maxNumbers: NUMMERN_OBERGRENZE,
   maxNumbersPerTenant: 1,
   paymentEnabled: true,
 });

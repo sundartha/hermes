@@ -1,13 +1,11 @@
 import { z } from "zod";
-import { KAUF_OHNE_KONTO_MERKMAL } from "../begriffe/abrechnung.ts";
+import { KAUF_OHNE_KONTO_MERKMAL } from "../begriffe/eingang.ts";
 import { konfiguration } from "./konfiguration-bei-bedarf.ts";
 import { paymentMethodTypeOf } from "./webhook.ts";
 import type { ProWechsel } from "./pro-wechsel.ts";
 import { CustomerMissingError, PaymentAuthenticationRequiredError } from "./errors.ts";
 import { declineOf, declineDetail, attachProviderDecline } from "./decline.ts";
-import { anfrage as anfrageJs } from "../utils/anfrage.ts";
-import { umhuelleAnbieter } from "../utils/anbieter-messung.ts";
-import { HTTP_NOT_FOUND } from "../utils/http.ts";
+import { anfrage as anfrageJs, umhuelleAnbieter, HTTP_NOT_FOUND } from "../utils/eingang.ts";
 
 const paymentMethodTypeVon: (paymentMethod: unknown) => string | null = paymentMethodTypeOf;
 const anfrage: (
@@ -48,9 +46,6 @@ interface StripeAntwort extends FehlerKoerper {
   client_secret?: string;
   unit_amount?: unknown;
   currency?: unknown;
-  metadata?: { plan_slug?: string } | null;
-  status?: unknown;
-  cancel_at_period_end?: unknown;
 }
 
 interface Antwort {
@@ -502,20 +497,5 @@ export const stripeBilling = umhuelleAnbieter("stripe", {
   async retrieveInvoice(invoiceId: string): Promise<unknown> {
     const abfrage = new URLSearchParams({ "expand[]": "payments.data.payment.payment_intent" });
     return stripeJson("retrieveInvoice", `${INVOICES_PATH}/${encodeURIComponent(invoiceId)}?${abfrage.toString()}`);
-  },
-
-  async retrieveSubscription(subscriptionId: string) {
-    const res = await anfrage(`${url(SUBSCRIPTIONS_PATH)}/${subscriptionId}`, {
-      method: "GET",
-      headers: authHeaders(),
-      fristMs: STRIPE_LESEN_FRIST_MS,
-    });
-    assertOk(res, "retrieveSubscription");
-    const json: StripeAntwort = await res.json().catch(() => ({}));
-    return {
-      planSlug: json.metadata?.plan_slug ?? null,
-      status: typeof json.status === "string" ? json.status : null,
-      cancelAtPeriodEnd: typeof json.cancel_at_period_end === "boolean" ? json.cancel_at_period_end : null,
-    };
   },
 });

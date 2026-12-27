@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { kundenzustandAus, nacheinanderJeSchluessel, SperreStore, tarifZuPreis } from "../billing/eingang.ts";
-import { EMAIL_HINDERNIS, KAUF_OHNE_KONTO_MERKMAL, KUNDENZUSTAND } from "../begriffe/abrechnung.ts";
+import { EMAIL_HINDERNIS, KAUF_OHNE_KONTO_MERKMAL, KUNDENZUSTAND } from "../begriffe/eingang.ts";
 import { normalizeEmail } from "./web-auth.js";
 
 const MERKMAL = z.object({ [KAUF_OHNE_KONTO_MERKMAL]: z.literal("1"), zustimmung_am: z.string().optional() }).passthrough();

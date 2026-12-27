@@ -15,6 +15,7 @@ import { starteHermesAufPglite, warteBis } from "../pg-helpers.js";
 import { startHermesMitAnmeldung } from "../sicherheit/hermes-mit-anmeldung.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "./erfundene-geheimnisse.js";
+import { konfigurationMit } from "./konfiguration-mit.js";
 
 const TELEFONNUMMER = "4915112345678";
 const BENUTZER = "123456";
@@ -411,23 +412,6 @@ function messe(telemetrie, { method = "GET", status = 200, route = "/messung", v
 
 const attributeDerRoute = (export_, route, schluessel) =>
   new Set(punkteVon(export_).filter((p) => attribute(p).route === route).map((p) => attribute(p)[schluessel]));
-
-async function konfigurationMit(umgebung, ladeFrisch) {
-  const namen = Object.keys(umgebung);
-  const gesichert = Object.fromEntries(namen.map((name) => [name, process.env[name]]));
-  const setze = (werte) => {
-    for (const [name, wert] of Object.entries(werte)) {
-      if (wert === undefined) delete process.env[name];
-      else process.env[name] = wert;
-    }
-  };
-  try {
-    setze(umgebung);
-    return await ladeFrisch();
-  } finally {
-    setze(gesichert);
-  }
-}
 
 test("Messwerte direkt: Metrikname, Einheit, jede erlaubte Methode und die Statusklassen stehen im Export", async () => {
   await mitDirekterMessung({}, async ({ telemetrie, empfaenger }) => {

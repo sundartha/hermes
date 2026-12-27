@@ -3,7 +3,7 @@ name: Lasttest
 on:
   schedule:
     - cron: "23 1 * * *"
-    - cron: "41 22 * * *"
+    - cron: "41 21 * * *"
   workflow_dispatch:
     inputs:
       was:
@@ -31,9 +31,9 @@ on:
         type: string
         required: false
       bestand:
-        description: Nur für vergleich, Datenbestand auf beiden Seiten; zwei Stufen wie S1:S3 messen nur den neuen Stand, links mit der ersten und rechts mit der zweiten, alt bleibt dann leer (Stufen in scripts/last/bestand-stufen.mjs, das Abbild legt der Ablauf „Bestand“ ab)
+        description: Datenbestand; eine Reihe gegen Staging braucht genau eine Stufe (S1, S2 oder S3) und baut daraus vorher die Datenbank hermes_last neu auf; bei vergleich gilt er auf beiden Seiten, und zwei Stufen wie S1:S3 messen nur den neuen Stand, links mit der ersten und rechts mit der zweiten, alt bleibt dann leer (Stufen in scripts/last/bestand-stufen.mjs, das Abbild legt der Ablauf „Bestand“ ab)
         type: choice
-        default: ohne
+        default: S1
         options:
           - ohne
           - S1
@@ -47,14 +47,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ ((github.event_name == 'schedule' && github.event.schedule != '41 22 * * *') || inputs.was == 'vergleich') && format('lasttest-vergleich-{0}', github.run_id) || 'staging-belegt' }}
+  group: ${{ ((github.event_name == 'schedule' && github.event.schedule != '41 21 * * *') || inputs.was == 'vergleich') && format('lasttest-vergleich-{0}', github.run_id) || 'staging-belegt' }}
   queue: max
   cancel-in-progress: false
 
 jobs:
   vergleich:
     name: Zwei Stände vergleichen
-    if: (github.event_name == 'schedule' && github.event.schedule != '41 22 * * *') || inputs.was == 'vergleich'
+    if: (github.event_name == 'schedule' && github.event.schedule != '41 21 * * *') || inputs.was == 'vergleich'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
@@ -94,11 +94,12 @@ jobs:
 
   reihe:
     name: Reihe festlegen
-    if: github.event.schedule == '41 22 * * *' || (github.event_name == 'workflow_dispatch' && inputs.was != 'vergleich')
+    if: github.event.schedule == '41 21 * * *' || (github.event_name == 'workflow_dispatch' && inputs.was != 'vergleich')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
       arten: ${{ steps.reihe.outputs.arten }}
+      reihe: ${{ steps.reihe.outputs.reihe }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -113,14 +114,14 @@ jobs:
       - name: Arten der Reihe bestimmen (Reihen in scripts/last/reihe.mjs)
         id: reihe
         env:
-          WAS: ${{ github.event.schedule == '41 22 * * *' && 'nacht' || inputs.was }}
+          WAS: ${{ github.event.schedule == '41 21 * * *' && 'nacht' || inputs.was }}
         run: node scripts/last/reihe.mjs
 
   kurz:
     name: Kurze Probe (kurz)
     needs: reihe
     runs-on: ubuntu-24.04
-    timeout-minutes: 55
+    timeout-minutes: 110
     permissions:
       contents: read
       actions: read
@@ -141,6 +142,17 @@ jobs:
         uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece
         with:
           k6-version: "1.8.2"
+
+      - name: Datenbank hermes_last neu aus dem Abbild des Bestands aufbauen
+        if: ${{ env.ART == 'kurz' }}
+        env:
+          BESTAND: ${{ inputs.bestand }}
+          ERGEBNIS_DATEI: lasttest-ergebnis/ergebnis.json
+          GH_TOKEN: ${{ github.token }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          STAGING_DATENBANK_URL: ${{ secrets.STAGING_DATENBANK_URL }}
+          STAGING_STATUS_TOKEN: ${{ secrets.STAGING_STATUS_TOKEN }}
+        run: node scripts/last/bestand-einspielen.mjs
 
       - name: Staging in den Lastmodus der Art stellen (Soll in scripts/last/soll.mjs)
         env: &zugaenge_lastlauf
@@ -293,6 +305,7 @@ jobs:
       - name: Staging in den Normalmodus stellen und ausliefern
         env:
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          STAGING_DATENBANK_URL: ${{ secrets.STAGING_DATENBANK_URL }}
           STAGING_STATUS_TOKEN: ${{ secrets.STAGING_STATUS_TOKEN }}
         run: node scripts/last/modus.mjs normal
 
@@ -329,4 +342,6 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           JOBS: ${{ toJSON(needs) }}
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          STAGING_METRIK_URL: ${{ secrets.STAGING_METRIK_URL }}
+          STAGING_METRIK_TOKEN: ${{ secrets.STAGING_METRIK_TOKEN }}
         run: node scripts/last/reihe-zusammenfassung.mjs lasttest-ergebnisse

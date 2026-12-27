@@ -6,6 +6,7 @@ import type { AnrufStart } from "../../src/begriffe/anrufstart.ts";
 const DE = { language: "de", providerLanguage: "de", voiceId: "voice-1" };
 const PT = { language: "pt", providerLanguage: "pt", voiceId: "voice-1" };
 const DRITT = "Guten Tag, hier spricht ein KI-Assistent im Auftrag von Jonas Beispiel.";
+const BEGRUESSUNG = "Guten Tag, hier spricht der KI-Assistent von Jonas Beispiel.";
 const BESITZER = "Hallo Jonas. Ich rufe an wegen Ihres Termins.";
 
 const EINGABE = { sprachen: DE, dritt: DRITT, ownerEroeffnung: "", eroeffnungGesagt: false };
@@ -80,6 +81,21 @@ describe("anrufStart: ein Erzeuger fuer Sprache und Eroeffnung", () => {
     const start = vorspannStart(anrufStart, { ...EINGABE, sprachen: PT, eroeffnungGesagt: true });
     assert.equal(start.sprecher, "vorspann");
     assert.deepEqual(start.override, { agent: { language: "pt", first_message: "" }, tts: { voice_id: "voice-1" } });
+  });
+
+  it("eingehend, Anrufer ist ein Dritter: die Begruessung ist die erste Nachricht, auch in gleicher Sprache", async () => {
+    const { anrufStart } = await modul();
+    const start = anrufStart({ ...EINGABE, dritt: BEGRUESSUNG, eingehend: true });
+    assert.equal(start.sprecher, "agent");
+    assert.equal(start.firstMessage, BEGRUESSUNG);
+    assert.deepEqual(start.override, { agent: { language: "de", first_message: BEGRUESSUNG }, tts: { voice_id: "voice-1" } });
+  });
+
+  it("eingehend, Anrufer ist der Auftraggeber: dessen Begruessung ersetzt die fremde", async () => {
+    const { anrufStart } = await modul();
+    const start = anrufStart({ ...EINGABE, dritt: BEGRUESSUNG, ownerEroeffnung: BESITZER, eingehend: true });
+    assert.equal(start.firstMessage, BESITZER);
+    assert.equal(start.override.agent.first_message, BESITZER);
   });
 
   it("ohne Stimme steht keine tts im Override", async () => {

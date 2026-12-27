@@ -4,7 +4,6 @@ import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { consultAllowedForCall } from "../../src/consult/gate.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { pinCall, pinCallMitZeile, pinStore, sendeAnrufstart } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
-import { AGENT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
 
 const { makeElevenLabsOutbound } = elevenlabsOutbound();
 
@@ -29,21 +28,15 @@ const BESTANDS_SCHLUESSEL = Object.freeze([
   "voicemail_line",
   "call_limit_s",
   "tenant_token",
+  "situation",
+  "task",
+  "may_agree",
+  "open_points",
 ]);
-const AUFGEHOBENE_UEBERSCHRIFT = "SITUATION AND TASK";
 const TEST_OWNER = "Quinn Beispielowner";
 const ZIFFER = /\d/;
 const OWNER_ZIEL = Object.freeze({ calleeIsOwner: true });
 const EN_PROMPT = LOCALES.en.prompt;
-
-const ueberschriftVon = (zeile) => {
-  const ohneZeichen = zeile.replace(/^#+\s*/, "").replace(/:$/, "");
-  return ohneZeichen.trim().toUpperCase();
-};
-
-function vorlagenPrompt(datei) {
-  return agentKonfig(datei).agent.prompt.prompt;
-}
 
 const gesendet = (call = pinCallMitZeile()) =>
   sendeAnrufstart({ makeElevenLabsOutbound, consultAllowedForCall, store: pinStore(), call });
@@ -56,8 +49,8 @@ test("IEL-B3-1: Outbound-Koerper = Bestand + genau inbound_situation, direkt vor
   const schluessel = Object.keys(await gesendet());
 
   assert.deepEqual(
-    schluessel.filter((name) => name !== VARIABLE),
-    BESTANDS_SCHLUESSEL,
+    schluessel.filter((name) => name !== VARIABLE).sort(),
+    [...BESTANDS_SCHLUESSEL].sort(),
   );
   assert.equal(schluessel.indexOf(VARIABLE), schluessel.indexOf(LETZTER_SCHLUESSEL) - 1);
 });
@@ -89,13 +82,3 @@ test("IEL-B3-8: Blocktext traegt keine Nummer (Positiv-Kontrolle an der Anrufern
   assert.ok(!ZIFFER.test(blockText()), "Inbound-Blocktext traegt eine Ziffer");
   assert.ok(!ZIFFER.test(blockTextOwner()), "Owner-Inbound-Blocktext traegt eine Ziffer");
 });
-
-for (const datei of AGENT_DATEIEN) {
-  test(`${datei}: IEL-B3-9: die Sektion, die der Inbound-Block aufhebt, gibt es in der Vorlage`, () => {
-    const ueberschriften = vorlagenPrompt(datei).split("\n").map(ueberschriftVon);
-
-    assert.ok(blockText().includes(AUFGEHOBENE_UEBERSCHRIFT));
-    assert.ok(blockTextOwner().includes(AUFGEHOBENE_UEBERSCHRIFT));
-    assert.ok(ueberschriften.includes(AUFGEHOBENE_UEBERSCHRIFT), `keine Ueberschrift der Vorlage heisst "${AUFGEHOBENE_UEBERSCHRIFT}"`);
-  });
-}

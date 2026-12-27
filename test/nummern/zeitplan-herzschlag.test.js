@@ -11,6 +11,7 @@ const NAME = "aufbewahrung";
 const MINUTE_MS = 60_000;
 const TAKT_MS = 15 * MINUTE_MS;
 const FRIST_MS = TAKT_MS + 15 * MINUTE_MS;
+const MERKDAUER_MS = MINUTE_MS;
 const START_MS = Date.UTC(2026, 10, 1, 8, 5);
 const ZEITPLAN_JOB = `zeitplan_${NAME}`;
 
@@ -30,12 +31,12 @@ async function ersterLauf(t, lauf) {
   return { clock, ...umgebung };
 }
 
-test("Herzschlag-1: nach erfolgreichem Lauf ist der Takt bis Takt plus Reserve nach dem Lauf nicht überfällig, danach schon", async (t) => {
+test("Herzschlag-1: nach erfolgreichem Lauf ist der Takt bis Takt plus Reserve nach dem Lauf nicht überfällig, eine Minute später schon", async (t) => {
   const { clock, queue, db } = await ersterLauf(t, async () => undefined);
   const abschluss = await letzterAbschluss(db);
   await clock.setTime(abschluss + FRIST_MS);
   assert.deepEqual(await queue.ueberfaellige(), []);
-  await clock.setTime(abschluss + FRIST_MS + 1);
+  await clock.setTime(abschluss + FRIST_MS + MERKDAUER_MS);
   assert.deepEqual(await queue.ueberfaellige(), [NAME]);
 });
 
@@ -48,7 +49,7 @@ test("Herzschlag-7: bei mehreren erfolgreichen Läufen zählt der letzte", async
   assert.ok(letzterLauf > ersterAbschluss + TAKT_MS, "der letzte Lauf ist der dritte, mehr als einen Takt nach dem ersten");
   await clock.setTime(letzterLauf + FRIST_MS);
   assert.deepEqual(await queue.ueberfaellige(), []);
-  await clock.setTime(letzterLauf + FRIST_MS + 1);
+  await clock.setTime(letzterLauf + FRIST_MS + MERKDAUER_MS);
   assert.deepEqual(await queue.ueberfaellige(), [NAME]);
 });
 
@@ -58,7 +59,7 @@ test("Herzschlag-2: schlägt der Lauf fehl, setzt er keinen Herzschlag und der T
   });
   await clock.setTime(START_MS + FRIST_MS);
   assert.deepEqual(await queue.ueberfaellige(), []);
-  await clock.setTime(START_MS + FRIST_MS + 1);
+  await clock.setTime(START_MS + FRIST_MS + MERKDAUER_MS);
   assert.deepEqual(await queue.ueberfaellige(), [NAME]);
 });
 

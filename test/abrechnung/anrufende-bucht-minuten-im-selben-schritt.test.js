@@ -467,12 +467,12 @@ const AUFLEGEN_API = "call_ende_auflegen_api";
 const HOECHSTDAUER_S = 60;
 const LANGE_FRIST_S = 3600;
 const ABGELAUFEN_SEIT = "2026-12-18T09:00:00.000Z";
-const HTTP_FEHLER = 500;
 const ZWEI_MINUTEN = 2;
 
+const ABSCHLUSS_ABGELEHNT = "Abschluss abgelehnt";
 const ABSCHLUSS_GESTOERT = [
   `CREATE FUNCTION abschluss_abgelehnt() RETURNS trigger LANGUAGE plpgsql AS $$
-    BEGIN RAISE EXCEPTION 'Abschluss abgelehnt'; END $$`,
+    BEGIN RAISE EXCEPTION '${ABSCHLUSS_ABGELEHNT}'; END $$`,
   `CREATE TRIGGER abschluss_abgelehnt BEFORE UPDATE ON call FOR EACH ROW
     WHEN (NEW.id = '${STATUS_ABSCHLUSS_GESTOERT}' AND NEW.billed_at IS NOT NULL AND OLD.billed_at IS NULL)
     EXECUTE FUNCTION abschluss_abgelehnt()`,
@@ -484,16 +484,6 @@ async function starteServerMitWaechter() {
     req.resume();
     res.writeHead(HTTP_OK, { "content-type": "application/json" });
     res.end(JSON.stringify({ data: { result: "ok" } }));
-  });
-  const modell = await starteAttrappe((req, res) => {
-    req.resume();
-    res.writeHead(HTTP_FEHLER, { "content-type": "application/json" });
-    res.end(
-      JSON.stringify({
-        type: "error",
-        error: { type: "api_error", message: "Zusammenfassung gestört" },
-      }),
-    );
   });
   const laufend = (id, abgehobenVorS, weiteres = {}) =>
     seedCall({
@@ -510,23 +500,17 @@ async function starteServerMitWaechter() {
       FRISTEN_TAKT_MS: "40",
       TELNYX_API_BASE: anbieter.url,
       TELNYX_API_KEY: "test",
-      ANTHROPIC_BASE_URL: modell.url,
     },
     seed: seedState({
       calls: [
         laufend(STATUS_MELDUNG, 61),
-        laufend(STATUS_ABSCHLUSS_GESTOERT, 61, {
-          transcript: [
-            { role: "agent", text: "Guten Tag, hier spricht ein KI-Assistent." },
-            { role: "caller", text: "Freitag um sieben passt." },
-          ],
-        }),
+        laufend(STATUS_ABSCHLUSS_GESTOERT, 61),
         laufend(AUFLEGEN_API, 61),
       ],
     }),
     vorStart: [...WAECHTER, ...ABSCHLUSS_GESTOERT],
   });
-  return { anbieter, modell, srv };
+  return { anbieter, srv };
 }
 
 async function genauEinEreignisBeimEnde(srv, callId) {
@@ -544,17 +528,15 @@ async function genauEinEreignisBeimEnde(srv, callId) {
 
 describe("Auf jedem Weg, auf dem ein Anruf endet, steht beim Festschreiben des Endes schon sein Minuten-Ereignis", () => {
   let anbieter;
-  let modell;
   let srv;
 
   before(async () => {
-    ({ anbieter, modell, srv } = await starteServerMitWaechter());
+    ({ anbieter, srv } = await starteServerMitWaechter());
   });
 
   after(async () => {
     await srv?.stop();
     await anbieter?.close();
-    await modell?.close();
   });
 
   const zeile = async (callId) => (await srv.sql(ANRUF_SQL, [callId])).rows[0];
@@ -581,19 +563,12 @@ describe("Auf jedem Weg, auf dem ein Anruf endet, steht beim Festschreiben des E
   );
 
   test(
-    "Status-Meldung completed nach 61 s Gespräch: scheitern danach Zusammenfassung und Abschluss, stehen die 2 Minuten trotzdem",
+    "Status-Meldung completed nach 61 s Gespräch: scheitert danach der Abschluss, stehen die 2 Minuten trotzdem",
     { timeout: ZEITGRENZE_MS },
     async (t) => {
-      let zusammenfassungVersucht = false;
-      const versucht = () => {
-        zusammenfassungVersucht = true;
-      };
-      modell.ereignisse.on("aenderung", versucht);
-      t.after(() => modell.ereignisse.off("aenderung", versucht));
-
       const antwort = await statusCompleted(STATUS_ABSCHLUSS_GESTOERT);
       assert.equal(antwort.status, HTTP_OK);
-      await srv.warteBis(t, () => zusammenfassungVersucht, [modell.ereignisse]);
+      await srv.warteBis(t, () => srv.stdout.includes(ABSCHLUSS_ABGELEHNT));
 
       await genauEinEreignisBeimEnde(srv, STATUS_ABSCHLUSS_GESTOERT);
       assert.deepEqual(

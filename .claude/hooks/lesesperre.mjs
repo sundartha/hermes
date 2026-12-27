@@ -19,8 +19,8 @@ function isBounded({ offset, limit }) {
   return offset !== undefined || limit !== undefined;
 }
 
-function main() {
-  const { file_path: path, ...range } = readInput().tool_input ?? {};
+async function main() {
+  const { file_path: path, ...range } = (await readInput()).tool_input ?? {};
   if (typeof path !== "string" || isBounded(range)) return;
   if (BINARY_EXTENSIONS.has(extname(path).toLowerCase())) return;
   const lines = lineCount(path);
@@ -31,4 +31,4 @@ function main() {
   ]);
 }
 
-main();
+await main();

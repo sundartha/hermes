@@ -1,7 +1,9 @@
-import { ELEVENLABS_HOECHSTDAUER_S } from "../begriffe/anrufe.ts";
-import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
-import { MS_PER_MINUTE, MS_PER_SECOND } from "../utils/timer.ts";
-import { resolvePeriodStartIso } from "../begriffe/period.ts";
+import {
+  ELEVENLABS_HOECHSTDAUER_S,
+  BOOTSTRAP_TENANT_ID,
+  resolvePeriodStartIso,
+} from "../begriffe/eingang.ts";
+import { MS_PER_MINUTE, MS_PER_SECOND } from "../utils/eingang.ts";
 import { kontingentFuerTarif, restminuten, restsekunden } from "./restminuten.ts";
 import type { LaufenderAnruf } from "./restminuten.ts";
 import type { MinutenJeTarif } from "../config.ts";

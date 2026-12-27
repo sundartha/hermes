@@ -84,6 +84,17 @@ for (const [plan, tarifpreis] of Object.entries(PREIS)) {
   }
 }
 
+test("Pro hat einen neuen und einen alten Preis, ein Kunde ohne Abo kauft Pro: er bezahlt den neuen", async () => {
+  await mitHermes(
+    "ohne_abo",
+    async (hermes, stripe) => {
+      await geoeffnet(hermes, "business");
+      assert.equal(einzigeAngelegte(stripe).get("line_items[0][price]"), "price_pro_neu");
+    },
+    { abrechnung: { stripeBusinessPriceId: `price_pro_neu,${PREIS.business}` } },
+  );
+});
+
 test("das Öffnen bindet die Sitzung an diesen Browser: Cookie __Host-kauf, 24 Stunden, für Skripte und fremde Seiten nicht nutzbar", async () => {
   await mitHermes("ohne_abo", async (hermes) => {
     const { gesetzt } = await geoeffnet(hermes, "starter");

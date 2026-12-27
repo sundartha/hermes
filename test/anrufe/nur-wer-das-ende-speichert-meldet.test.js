@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
-import { andereInstanzSpeichertEndeZuerst } from "./datenbank-stoerung.js";
+import { andereInstanzSchreibtZuerst, andereInstanzSpeichertEnde, liestNur, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { GESCHEITERT, LAEUFT_NOCH, folgenVon, meldeLeitungAufgelegt, meldeRueckfall, werkzeug } from "./gespraech-nach-auflegen.js";
 import { VORSPANN_ZUSTAND_SQL, calleeVon, elVon } from "./leitung-nachfrage-attrappe.js";
 import { eingehend, endeVon, endstatus, starteWelt, verbunden, warte } from "./welt-nach-auflegen.js";
@@ -120,7 +120,7 @@ const wartetAufEnde = (t, callId) =>
 async function erwarteNurDasAndereEnde(t, callId, endeUm) {
   await wartetAufEnde(t, callId);
   await weitererAnrufGemeldet(t, callId);
-  await welt.srv.abschlussAbwarten();
+  await welt.srv.hintergrund.abwarten();
   const { status, grund, ende } = await endeVon(welt, callId);
   assert.deepEqual({ status, grund, ende }, { ...ANDERES_ENDE, ende: endeUm }, "es gilt das Ende, das die andere Instanz gespeichert hat");
   assert.deepEqual(await meldungenZu(callId), [], "die Meldung schickt die Instanz, die das Ende gespeichert hat; eine zweite von hier wäre doppelt");
@@ -130,7 +130,7 @@ for (const { fall, id, anlegen, loeseAus } of AUSLOESER)
   test(`${fall}, während eine andere Instanz das Ende schon speichert, bekommt der Kunde von dieser Instanz keine zweite Meldung`, GRENZE, async (t) => {
     await anlegen(id);
     const endeUm = isoZeit(welt.jetztMs - ENDE_VOR_MS);
-    await andereInstanzSpeichertEndeZuerst(welt.srv.sql, id, { ...ANDERES_ENDE, endeUm });
+    await andereInstanzSchreibtZuerst(t, welt.srv.sql, andereInstanzSpeichertEnde(id, { ...ANDERES_ENDE, endeUm }));
     await loeseAus(id);
     await erwarteNurDasAndereEnde(t, id, endeUm);
   });
@@ -150,7 +150,7 @@ test("kommt der Anruf nicht bis zur Wahl, während eine andere Instanz ihn schon
       return rows[0];
     } });
     const endeUm = isoZeit(welt.jetztMs);
-    await andereInstanzSpeichertEndeZuerst(welt.srv.sql, id, { ...ANDERES_ENDE, endeUm });
+    await andereInstanzSchreibtZuerst(t, welt.srv.sql, andereInstanzSpeichertEnde(id, { ...ANDERES_ENDE, endeUm }));
     vorspann.resolve({ status: 500, rumpf: { detail: "gestört" } });
     assert.equal((await antwort).status, HTTP_KONFLIKT);
     await erwarteNurDasAndereEnde(t, id, endeUm);
@@ -162,7 +162,7 @@ test("kommt der Anruf nicht bis zur Wahl, während eine andere Instanz ihn schon
 
 test("legt ElevenLabs vor der Verbindung auf und hat eine andere Instanz das Ende schon gespeichert, legt Hermes die Leitung zum Angerufenen trotzdem auf", GRENZE, async (t) => {
   const id = await mitVorspann("call_verloren_leitung");
-  await andereInstanzSpeichertEndeZuerst(welt.srv.sql, id, { ...ANDERES_ENDE, endeUm: isoZeit(welt.jetztMs) });
+  await andereInstanzSchreibtZuerst(t, welt.srv.sql, andereInstanzSpeichertEnde(id, { ...ANDERES_ENDE, endeUm: isoZeit(welt.jetztMs) }));
   await legtAuf(elVon)(id);
   await warte(t, welt, { worauf: "Hermes legt die Leitung zum Angerufenen auf, statt ihn in der Stille hängen zu lassen", bis: () => welt.anbieter.aufgelegt(calleeVon(id)) > 0 });
 });
@@ -181,7 +181,7 @@ const MIT_ODER_OHNE_VORSPANN = [
 async function erwarteEinmalAbgeschlossen(t, callId) {
   await abgeschlossen(t, callId);
   await weitererAnrufGemeldet(t, callId);
-  await welt.srv.abschlussAbwarten();
+  await welt.srv.hintergrund.abwarten();
   const meldungen = await meldungenZu(callId);
   assert.equal(meldungen.length, 1, JSON.stringify(meldungen));
   assert.equal((await endeVon(welt, callId)).buchungen, 1);
@@ -212,7 +212,7 @@ test("bricht der Kunde ab, während Hermes bei ElevenLabs nachfragt, und meldet 
   }
   await abgeschlossen(t, id);
   await weitererAnrufGemeldet(t, id);
-  await welt.srv.abschlussAbwarten();
+  await welt.srv.hintergrund.abwarten();
   const meldungen = await meldungenZu(id);
   assert.equal(meldungen.length, 1, JSON.stringify(meldungen));
   const { status, grund } = await endeVon(welt, id);
@@ -227,7 +227,7 @@ test("kommt die zweite Meldung über das Auflegen erst nach einem Neustart, blei
   for (const id of [ausgehend, eingehender]) await abgeschlossen(t, id);
   const vorher = await Promise.all([ausgehend, eingehender].map((id) => endeVon(welt, id)));
 
-  await welt.srv.abschlussAbwarten();
+  await welt.srv.hintergrund.abwarten();
   welt.srv = await welt.srv.neustart();
   await welt.vergehen(0);
   await legtAuf(elVon)(ausgehend);
@@ -244,5 +244,13 @@ test("beendet Hermes einen Anruf, weil die Übergabe an ElevenLabs scheiterte, m
   const { status, grund } = await endeVon(welt, id);
   assert.deepEqual({ status, grund }, { status: "failed", grund: UEBERGABE_GESCHEITERT });
   assert.equal(await endstatus(welt, id), HTTP_OK);
+  await erwarteEinmalAbgeschlossen(t, id);
+});
+
+test("kann Hermes einen Anruf gleich nach dem gespeicherten Ende einmal nicht lesen, bekommt der Kunde seine Meldung trotzdem, denn kein anderer Auslöser holt sie nach", GRENZE, async (t) => {
+  const id = await nichtVerbunden("call_nach_ende_nicht_lesbar");
+  const stoerung = await stoereDatenbank(t, welt.srv.sql, { tabelle: "call", bei: "lesen", wenn: `gelesen.id = '${id}' AND gelesen.status <> 'active' AND ${liestNur("call")}`, hoechstens: 1 });
+  await legtAuf(calleeVon)(id);
+  await warte(t, welt, { worauf: `das Lesen von ${id} nach dem Ende ist gescheitert`, bis: async () => (await stoerung.treffer()) > 0 });
   await erwarteEinmalAbgeschlossen(t, id);
 });

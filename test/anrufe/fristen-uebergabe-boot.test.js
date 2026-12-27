@@ -28,7 +28,7 @@ function umgebungSetzen() {
 async function datenbankAnlegen(storeHolen) {
   const anlegen = aufraeumenVormerken(storeHolen);
   const db = await anlegen(await vorlage("leer", async () => {}, []));
-  await db.exec(`CREATE ROLE uebergabe_boot_app NOSUPERUSER NOBYPASSRLS;
+  await db.exec(`CREATE ROLE uebergabe_boot_app NOSUPERUSER NOBYPASSRLS CREATEROLE;
     GRANT CREATE, USAGE ON SCHEMA public TO uebergabe_boot_app;
     SET ROLE uebergabe_boot_app;`);
   poolAufPglite(db);
@@ -69,7 +69,7 @@ globalThis.fetch = async (url, optionen = {}) => {
   anfrageMeldungen.emit("aenderung", "anfrage");
   return new Response("{}", { status: form.get("Url") ? 500 : 200 });
 };
-store = await import("../../src/store.js");
+store = await import("../../src/store/eingang.js");
 await store.oeffneSpeicher();
 const { legeMandantAn, legeNummernAn } = await import("../pg-helpers.js");
 await legeMandantAn(db, MANDANT, { kycLevel: "card", ownerName: "Uebergabe Boot", ...kontingentSaat() });

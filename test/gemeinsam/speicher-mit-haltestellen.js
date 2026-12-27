@@ -66,12 +66,12 @@ export async function oeffneSpeicherMitHaltestellen(t, konfiguration = {}) {
       auth: { webhookZustellungSecret: WEB_SITZUNGS_GEHEIMNIS },
       ...konfiguration,
     },
-    () => import("../../src/store.js"),
+    () => import("../../src/store/eingang.js"),
   );
   await store.oeffneSpeicher();
   const verwaltung = await db.verbinden();
   verwaltung.on("error", () => {});
-  return { store, sql: (text, werte) => verwaltung.query(text, werte) };
+  return { store, db, sql: (text, werte) => verwaltung.query(text, werte) };
 }
 
 export async function datenbankAntwortetWeiter({ sql }) {

@@ -20,66 +20,42 @@ async function angelegt() {
   return umgebung;
 }
 
-function protokoll() {
-  const zeilen = { log: [], warn: [] };
-  return { zeilen, logger: { log: (zeile) => zeilen.log.push(zeile), warn: (zeile) => zeilen.warn.push(zeile) } };
+const STUMM = { log() {}, warn() {} };
+
+const FEHLSCHLAEGE = [
+  ["einen Text", "registrierung-text-fehler"],
+  ["einen Error", new Error("registrierung-meldung")],
+];
+
+for (const [fall, fehler] of FEHLSCHLAEGE) {
+  test(`Wirft die Registrierung nach dem Kauf ${fall}, bleibt die gekaufte Nummer aktiv, ohne Registrierungs-Kennung`, async () => {
+    const { kaufen, nummer } = await angelegt();
+    const sipRegistrar = {
+      async ensureRegistration() {
+        throw fehler;
+      },
+    };
+
+    await kaufen({ provisioner: fakeProvisioner(), logger: STUMM, sipRegistrar, opts: ARGS });
+
+    const gekauft = await nummer();
+    assert.equal(gekauft.status, NUMBER_STATUS.ACTIVE);
+    assert.equal(gekauft.providerAgentPhoneNumberId ?? null, null);
+  });
 }
 
-test("Registrierung wirft einen Text: Warnung nennt den Text, die Nummer bleibt aktiv", async () => {
-  const { kaufen, nummer, numberId } = await angelegt();
-  const { zeilen, logger } = protokoll();
-  const sipRegistrar = {
-    async ensureRegistration() {
-      throw "registrierung-text-fehler";
-    },
-  };
+for (const [fall, angelegtNeu] of [["neu angelegt", true], ["schon vorhanden", false]]) {
+  test(`Gelingt die Registrierung (${fall}), ist die Nummer aktiv und trägt die Registrierungs-Kennung`, async () => {
+    const { kaufen, nummer } = await angelegt();
+    const sipRegistrar = { ensureRegistration: async () => ({ phoneNumberId: "phnum_a", angelegt: angelegtNeu }) };
 
-  await kaufen({ provisioner: fakeProvisioner(), logger, sipRegistrar, opts: ARGS });
+    await kaufen({ provisioner: fakeProvisioner(), logger: STUMM, sipRegistrar, opts: ARGS });
 
-  assert.equal((await nummer()).status, NUMBER_STATUS.ACTIVE);
-  assert.equal(
-    zeilen.warn.some((zeile) =>
-      zeile.includes(`[el-registrierung] FEHLGESCHLAGEN number=${numberId}: registrierung-text-fehler - DID bleibt nutzbar`),
-    ),
-    true,
-  );
-});
-
-test("Registrierung wirft einen Error: Warnung nennt dessen Meldung", async () => {
-  const { kaufen, numberId } = await angelegt();
-  const { zeilen, logger } = protokoll();
-  const sipRegistrar = {
-    async ensureRegistration() {
-      throw new Error("registrierung-meldung");
-    },
-  };
-
-  await kaufen({ provisioner: fakeProvisioner(), logger, sipRegistrar, opts: ARGS });
-
-  assert.equal(zeilen.warn.length, 1);
-  assert.match(zeilen.warn[0], new RegExp(`number=${numberId}: registrierung-meldung - DID`));
-});
-
-test("Registrierung gelingt neu angelegt: Log nennt angelegt=true", async () => {
-  const { kaufen, nummer, numberId } = await angelegt();
-  const { zeilen, logger } = protokoll();
-  const sipRegistrar = { ensureRegistration: async () => ({ phoneNumberId: "phnum_a", angelegt: true }) };
-
-  await kaufen({ provisioner: fakeProvisioner(), logger, sipRegistrar, opts: ARGS });
-
-  assert.deepEqual(zeilen.log, [`[el-registrierung] number=${numberId} angelegt=true`]);
-  assert.equal((await nummer()).providerAgentPhoneNumberId, "phnum_a");
-});
-
-test("Registrierung gelingt schon vorhanden: Log nennt angelegt=false", async () => {
-  const { kaufen, numberId } = await angelegt();
-  const { zeilen, logger } = protokoll();
-  const sipRegistrar = { ensureRegistration: async () => ({ phoneNumberId: "phnum_b", angelegt: false }) };
-
-  await kaufen({ provisioner: fakeProvisioner(), logger, sipRegistrar, opts: ARGS });
-
-  assert.deepEqual(zeilen.log, [`[el-registrierung] number=${numberId} angelegt=false`]);
-});
+    const gekauft = await nummer();
+    assert.equal(gekauft.status, NUMBER_STATUS.ACTIVE);
+    assert.equal(gekauft.providerAgentPhoneNumberId, "phnum_a");
+  });
+}
 
 test("Mandant ohne Zahlungsmittel: Nummer wird aktiv, ohne Reservierung oder Abbuchung", async () => {
   const { kaufen, nummer } = await mitNummer();

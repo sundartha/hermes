@@ -5,14 +5,13 @@ import express from "express";
 import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { resolveOnboardCountry, timezoneForCountry } from "../../src/kundenkonto/geo/resolve.ts";
+import { normCountry, resolveOnboardCountry, timezoneForCountry } from "../../src/kundenkonto/geo/resolve.ts";
 import { makePgTestStore } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 async function startApp() {
   const { store } = await makePgTestStore();
   const config = withConfigNamespaces({
-    maxNumbers: 5,
     maxNumbersPerTenant: 1,
     provisioningEnabled: false,
     provisioningCountry: "AT",
@@ -75,16 +74,32 @@ test("resolveOnboardCountry: Reihenfolge Eingabe, Vorschlag, Rückfall, Standard
     [{ userCountry: "fr", proposedCountry: "AT", fallbackCountry: "US" }, "FR"],
     [{ userCountry: "x", proposedCountry: "at", fallbackCountry: "US" }, "AT"],
     [{ userCountry: null, proposedCountry: undefined, fallbackCountry: "US" }, "US"],
+    [{ userCountry: "", proposedCountry: "GB", fallbackCountry: "DE" }, "GB"],
+    [{ userCountry: "xx!", proposedCountry: "12", fallbackCountry: "FR" }, "FR"],
     [{ userCountry: 49, proposedCountry: ["at"] }, "DE"],
     [{ fallbackCountry: "" }, "DE"],
     [undefined, "DE"],
   ];
-  for (const [eingabe, erwartet] of faelle) assert.equal(resolveOnboardCountry(eingabe), erwartet);
+  for (const [eingabe, erwartet] of faelle) assert.equal(resolveOnboardCountry(eingabe), erwartet, JSON.stringify(eingabe));
+});
+
+test("normCountry: zwei Buchstaben ergeben den Ländercode in Großschrift, alles andere kein Land", () => {
+  const faelle = [
+    ["fr", "FR"],
+    [" gb ", "GB"],
+    ["DEU", null],
+    ["F1", null],
+    ["", null],
+    [null, null],
+    [undefined, null],
+  ];
+  for (const [eingabe, erwartet] of faelle) assert.equal(normCountry(eingabe), erwartet, `Eingabe ${JSON.stringify(eingabe)}`);
 });
 
 test("timezoneForCountry: bekannte Länder, unbekannte und leere Werte fallen auf die Standard-Zeitzone", () => {
   assert.equal(timezoneForCountry("at"), timezoneForCountry("AT"));
   const standard = timezoneForCountry("ZZ");
+  assert.equal(standard, "Europe/Berlin");
   assert.equal(timezoneForCountry(null), standard);
   assert.equal(timezoneForCountry(undefined), standard);
   assert.equal(timezoneForCountry(""), standard);

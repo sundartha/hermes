@@ -3,6 +3,7 @@ import { once } from "node:events";
 import net from "node:net";
 import { test } from "node:test";
 
+import { PASSWORT_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
 import { startServerExpectExit } from "../helpers.js";
 
 const HOSTING_SICHER = {
@@ -52,7 +53,7 @@ for (const [name, umgebung] of FAELLE) {
   });
 }
 
-test("Start mit nicht erreichbarer Datenbank: Hermes startet nicht und endet mit Exit 1", async () => {
+test("Start mit nicht erreichbarer Datenbank: Hermes endet mit Exit 1, das Log nennt den Grund, aber weder Verbindungsadresse noch Passwort", async () => {
   const dienst = net.createServer();
   dienst.listen(0, "127.0.0.1");
   await once(dienst, "listening");
@@ -60,8 +61,13 @@ test("Start mit nicht erreichbarer Datenbank: Hermes startet nicht und endet mit
   dienst.close();
   await once(dienst, "close");
 
-  const { code, output } = await startServerExpectExit({ env: { DATABASE_URL: `postgres://hermes@127.0.0.1:${port}/hermes` } });
+  const adresse = `postgres://hermes:${PASSWORT_BEISPIEL}@127.0.0.1:${port}/hermes`;
+
+  const { code, output } = await startServerExpectExit({ env: { DATABASE_URL: adresse } });
 
   assert.equal(code, 1, `erwartet: Exit 1, erhalten ${code}:\n${output}`);
   assert.doesNotMatch(output, /Gateway laeuft/, `erwartet: Hermes nimmt keine Anfragen an:\n${output}`);
+  assert.match(output, /ECONNREFUSED/, `erwartet: das Log nennt den Grund, die abgelehnte Verbindung:\n${output}`);
+  assert.ok(!output.includes(adresse), `erwartet: die Verbindungsadresse steht nicht im Log:\n${output}`);
+  assert.ok(!output.includes(PASSWORT_BEISPIEL), `erwartet: das Datenbank-Passwort steht nicht im Log:\n${output}`);
 });

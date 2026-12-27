@@ -25,7 +25,7 @@ const NUMMERN_LESEN = /^\s*SELECT[\s\S]*\bFROM\s+(number|nummern_aller_mandanten
 const REGISTRIERUNG_SCHREIBEN = /^\s*(UPDATE|INSERT)[\s\S]*\bprovider_agent_phone_number_id\b/i;
 
 const konfiguration = () =>
-  withConfigNamespaces({ provisioningEnabled: true, maxNumbers: 50, maxNumbersPerTenant: 1, paymentEnabled: true });
+  withConfigNamespaces({ provisioningEnabled: true, maxNumbersPerTenant: 1, paymentEnabled: true });
 
 function anbieter() {
   const spur = { suchen: 0, bestellungen: [], freigaben: [] };

@@ -1,6 +1,5 @@
-import { ANRUFSTART_WARTEFRIST_MAX_MS } from "../begriffe/anrufe.ts";
-import { MS_PER_SECOND } from "../utils/timer.ts";
-import { jetztMs as zeitquelleMs } from "../utils/zeitquelle.ts";
+import { ANRUFSTART_WARTEFRIST_MAX_MS } from "../begriffe/eingang.ts";
+import { MS_PER_SECOND, jetztMs as zeitquelleMs } from "../utils/eingang.ts";
 
 export const ANBIETER = Object.freeze({ TELNYX: "telnyx", ELEVENLABS: "elevenlabs" });
 

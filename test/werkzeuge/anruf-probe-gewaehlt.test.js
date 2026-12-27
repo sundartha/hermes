@@ -55,12 +55,18 @@ async function laufen({ fall = {}, umgebung = {}, mitOutput = true } = {}) {
   return { code, ausgabe, inhalt };
 }
 
-test("Tageslimit erreicht: kein gewaehlt=true, Ausgabe und Exit 0 bleiben", async () => {
-  const { code, ausgabe, inhalt } = await laufen({ fall: { stand: { erstversuche: 5, anrufe: 5 } } });
-  assert.equal(code, 1);
-  assert.match(ausgabe, /probe_tageslimit_erreicht/);
-  assert.doesNotMatch(inhalt, /gewaehlt=true/);
-});
+for (const stand of [
+  { erstversuche: 5, anrufe: 5 },
+  { erstversuche: 1, anrufe: 9 },
+]) {
+  test(`Tageslimit erreicht (${stand.erstversuche} Erstversuche, ${stand.anrufe} Anrufe): Lauf rot, kein Anruf, kein gewaehlt`, async () => {
+    const { code, ausgabe, inhalt } = await laufen({ fall: { stand } });
+    assert.equal(code, 1);
+    assert.equal(ausgabe.trimEnd().split("\n").at(-1), "probe_tageslimit_erreicht");
+    assert.doesNotMatch(ausgabe, /^ANRUF/m);
+    assert.equal(inhalt, "");
+  });
+}
 
 test("Grüne Probe und grüne Wiederholung: genau die Zeile gewaehlt=true", async () => {
   const gruen = await laufen();

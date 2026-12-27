@@ -13,14 +13,9 @@ const JSON_KOPF = { "content-type": "application/json" };
 const PREIS_PFAD = "/v1/prices";
 
 let preisAufrufe = 0;
-let antwortenFreigeben;
-const antwortenFrei = new Promise((frei) => {
-  antwortenFreigeben = frei;
-});
-const stripeStub = http.createServer(async (req, res) => {
+const stripeStub = http.createServer((req, res) => {
   req.resume();
   if (req.url.startsWith(PREIS_PFAD)) preisAufrufe += 1;
-  await antwortenFrei;
   res.writeHead(HTTP_FEHLER, JSON_KOPF).end(JSON.stringify({ error: { message: FEHLERTEXT_MIT_429 } }));
 });
 await new Promise((bereit) => stripeStub.listen(0, "127.0.0.1", bereit));
@@ -48,7 +43,6 @@ const PREISPROBE_ZEILE = "[price-drift]";
 function erfasseKonsole() {
   const logzeilen = [];
   const warnzeilen = [];
-  const fehlerzeilen = [];
   const preisprobe = new Promise((fertig, scheitert) => {
     mock.method(console, "log", (...teile) => {
       const zeile = teile.join(" ");
@@ -58,14 +52,11 @@ function erfasseKonsole() {
     mock.method(console, "warn", (...teile) => warnzeilen.push(teile.join(" ")));
     mock.method(console, "error", (...teile) => {
       const zeile = teile.join(" ");
-      fehlerzeilen.push(zeile);
-      if (zeile.startsWith(PREISPROBE_ZEILE)) {
-        scheitert(new Error(`Preisprobe ohne Logzeile, console.error: ${fehlerzeilen.join("|")}, bisherige Logzeilen: ${logzeilen.join("|")}`));
-      }
+      if (zeile.startsWith(PREISPROBE_ZEILE)) scheitert(new Error(`Die Preisprobe beim Start scheitert: ${zeile}`));
     });
   });
   preisprobe.catch(() => {});
-  return { logzeilen, warnzeilen, fehlerzeilen, preisprobe };
+  return { logzeilen, warnzeilen, preisprobe };
 }
 
 const boot = await mitTelemetrie(starteTelemetrie, async ({ telemetrie }) => {
@@ -76,11 +67,9 @@ const boot = await mitTelemetrie(starteTelemetrie, async ({ telemetrie }) => {
   });
   const { logzeilen, warnzeilen, preisprobe } = erfasseKonsole();
   await starteHermesMitPglite({ alarmPostfach: "" });
-  const probeVorFreigabe = logzeilen.some((zeile) => zeile.startsWith(PREISPROBE_ZEILE));
-  antwortenFreigeben();
   await preisprobe;
   mock.restoreAll();
-  return { erfasst, logzeilen, warnzeilen, probeVorFreigabe };
+  return { erfasst, logzeilen, warnzeilen };
 });
 
 test("preis-lesen: Stripe 500 mit 429 im Text wird als fehler gemessen", () => {
@@ -103,21 +92,4 @@ test("preis-lesen: wirft das Erfassen, laeuft die Preisprobe weiter und die Logz
     "[anbieter-messung] Erfassen fehlgeschlagen anbieter=stripe vorgang=preis-lesen",
     "[anbieter-messung] Erfassen fehlgeschlagen anbieter=stripe vorgang=preis-lesen",
   ]);
-});
-
-test("preis-lesen: antwortet Stripe erst nach dem Boot, wartet der Test auf die Logzeile statt auf eine Frist", () => {
-  assert.equal(boot.probeVorFreigabe, false);
-  assert.ok(boot.logzeilen.some((zeile) => zeile.startsWith(PREISPROBE_ZEILE)));
-});
-
-test("preis-lesen: scheitert die Preisprobe, nennt die Meldung console.error und die bisherigen Logzeilen", async () => {
-  const konsole = erfasseKonsole();
-  console.log("[boot] bereit");
-  console.error("[price-drift]", "Speicher weg");
-  mock.restoreAll();
-  await assert.rejects(
-    konsole.preisprobe,
-    (fehler) => fehler.message === "Preisprobe ohne Logzeile, console.error: [price-drift] Speicher weg, bisherige Logzeilen: [boot] bereit",
-  );
-  assert.deepEqual(konsole.fehlerzeilen, ["[price-drift] Speicher weg"]);
 });

@@ -18,8 +18,7 @@ const GRUPPE = /\(([^)|]+)(?:\|[^)]*)?\)/g;
 
 const ROUTE = `import { Router, type RequestHandler } from "express";
 import { z } from "zod";
-import { pruefeKoerper } from "../utils/eingabe-pruefen.ts";
-import { HTTP_NOT_FOUND, antworteFehler } from "../utils/http.ts";
+import { HTTP_NOT_FOUND, antworteFehler, pruefeKoerper } from "../utils/eingang.ts";
 
 export const %KONSTANTE%_PATH = "/api/%NAME%";
 
@@ -40,9 +39,7 @@ export function make%PASCAL%Routes({ webAuthMw }: { webAuthMw: RequestHandler })
 `;
 
 const FACHDATEI = `import { %BEGRIFF% } from "%ZU_BEGRIFFEN%";
-import { anfrage } from "%ZU_ANFRAGE%";
-import { MS_PER_SECOND } from "%ZU_TIMER%";
-import { ok, type Ergebnis } from "%ZU_ERGEBNIS%";
+import { MS_PER_SECOND, anfrage, ok, type Ergebnis } from "%ZU_KLEINHELFERN%";
 
 const FRIST_SEKUNDEN = 10;
 const FRIST_MS = FRIST_SEKUNDEN * MS_PER_SECOND;
@@ -123,10 +120,8 @@ function planeFachdatei(wurzel, baustein, name) {
     PASCAL: pascal(name),
     KONSTANTE: name.toUpperCase().replaceAll("-", "_"),
     BEGRIFF: begriff[1],
-    ZU_BEGRIFFEN: relativ(datei, quelle),
-    ZU_ANFRAGE: relativ(datei, "src/utils/anfrage.ts"),
-    ZU_TIMER: relativ(datei, "src/utils/timer.ts"),
-    ZU_ERGEBNIS: relativ(datei, "src/utils/ergebnis.ts"),
+    ZU_BEGRIFFEN: relativ(datei, "src/begriffe/eingang.ts"),
+    ZU_KLEINHELFERN: relativ(datei, "src/utils/eingang.ts"),
   };
   return { datei, inhalt: ausfuellen(FACHDATEI, werte), karte: { baustein } };
 }

@@ -1,4 +1,4 @@
-import { modellHatTags } from "../begriffe/tts-modelle.ts";
+import { modellHatTags } from "../begriffe/eingang.ts";
 
 export const KLAMMER_IM_SPRECHTEXT = "klammer_im_sprechtext";
 

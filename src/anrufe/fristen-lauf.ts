@@ -1,9 +1,6 @@
 import { uebernehmeOhneArmierung } from "./reattach.ts";
-import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import { MINUTEN_WACHE_TAKT_MS } from "../begriffe/anrufe.ts";
-import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
-import { jetztMs } from "../utils/zeitquelle.ts";
-import { messeFristenRunde } from "../utils/betriebsmessung.ts";
+import { ANRUF_AKTIV, MINUTEN_WACHE_TAKT_MS, BOOTSTRAP_TENANT_ID } from "../begriffe/eingang.ts";
+import { imHintergrund, jetztMs, messeFristenRunde } from "../utils/eingang.ts";
 
 const HOECHSTDAUER = "hoechstdauer";
 const GELD = "geld";
@@ -14,6 +11,7 @@ const BEGINN = "beginn";
 const MAX_VERSUCHE = 3;
 const LESEFEHLER_BIS_ENDE = 2;
 const TAKT_SPIEL_MS = 1000;
+const ABFRAGE_MINDEST_LEASE_MS = 15_000;
 
 interface Anruf {
   id: string;
@@ -199,7 +197,7 @@ export function makeFristenLauf({
 
   async function lies(art: string): Promise<Treffer[] | null> {
     try {
-      return await store.faelligeFristen({ art, limitJeMandant, leaseMs });
+      return await store.faelligeFristen({ art, limitJeMandant, leaseMs: art === ABFRAGE ? Math.max(leaseMs, ABFRAGE_MINDEST_LEASE_MS) : leaseMs });
     } catch (fehler) {
       console.error(`[fristen] Takt: faellige Fristen lesen fehlgeschlagen: ${String(Reflect.get(Object(fehler), "message"))}`);
       return null;
@@ -249,7 +247,7 @@ interface FristenTaktAbhaengigkeiten<Takt extends { unref: () => unknown }> exte
 }
 
 const losgeloest = (name: string, takt: () => Promise<unknown>) => (): Promise<void> => {
-  takt().catch((fehler: unknown) => {
+  imHintergrund(takt, (fehler) => {
     console.error(`[fristen] ${name}-Runde abgebrochen: ${String(fehler)}`);
   });
   return Promise.resolve();
@@ -292,13 +290,15 @@ export function starteFristenTakt<Takt extends { unref: () => unknown }>({
   const takt = uhr.setzeTakt(() => {
     if (laeuft) return;
     laeuft = true;
-    messeFristenRunde(() => alleRunden({ ...lauf, auflegenTakt: async () => abhaengigkeiten.auflegen?.(), nachfrageTakt: async () => abhaengigkeiten.nachfragen?.(), nachholenTakt: async () => abhaengigkeiten.nachholen?.() }))
-      .catch((fehler: unknown) => {
+    imHintergrund(
+      () =>
+        messeFristenRunde(() => alleRunden({ ...lauf, auflegenTakt: async () => abhaengigkeiten.auflegen?.(), nachfrageTakt: async () => abhaengigkeiten.nachfragen?.(), nachholenTakt: async () => abhaengigkeiten.nachholen?.() })).finally(() => {
+          laeuft = false;
+        }),
+      (fehler) => {
         console.error(`[fristen] Takt abgebrochen: ${String(fehler)}`);
-      })
-      .finally(() => {
-        laeuft = false;
-      });
+      },
+    );
   }, taktMs);
   takt.unref();
   return {

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makeMemoryQueue } from "../../src/nummern/eingang.ts";
+import { mitAusgang, zustandInPgBoss } from "../gemeinsam/auftrag-ausgang.js";
 import { neueUhr, pgBossUmgebung } from "../gemeinsam/pgboss-umgebung.js";
 import { fakeProvisioner, fakeBilling } from "../helpers.js";
 import { kaufAn, nummerZumKaufen } from "./kauf-hilfen.js";
@@ -13,7 +14,7 @@ const auftragFuer = (numberId) => ({ kind: PROVISION_NUMBER_JOB, payload: { numb
 
 test("enqueue -> drain -> active: Number aktiv, e164 gesetzt, Job 'done'", async () => {
   const { kaufen, nummer, numberId } = await nummerZumKaufen();
-  const queue = makeMemoryQueue();
+  const { queue, ausgang } = mitAusgang(makeMemoryQueue());
   const queueJobId = queue.enqueue(auftragFuer(numberId));
 
   const processed = await queue.drain(() => kaufen({ provisioner: fakeProvisioner(), opts: ARGS }));
@@ -22,7 +23,7 @@ test("enqueue -> drain -> active: Number aktiv, e164 gesetzt, Job 'done'", async
   const num = await nummer();
   assert.equal(num.status, NUMBER_STATUS.ACTIVE);
   assert.equal(num.e164, "+12025550101");
-  assert.equal(queue.jobStatus(queueJobId), PROVISIONING_JOB_STATUS.DONE, "Adapter-Job 'done'");
+  assert.equal(ausgang(queueJobId), PROVISIONING_JOB_STATUS.DONE, "Adapter-Job 'done'");
 });
 
 test("Worker nur fuer 'provisioning': andere Zustaende -> skipped, KEIN Provider-Call", async () => {
@@ -61,6 +62,7 @@ test("Queue: enqueue ohne, mit leerem oder mit nicht-textlichem idempotencyKey w
   assert.throws(() => queue.enqueue(ohneSchluessel), abgewiesen);
   assert.throws(() => queue.enqueue({ ...ohneSchluessel, idempotencyKey: "" }), abgewiesen);
   assert.throws(() => queue.enqueue({ ...ohneSchluessel, idempotencyKey: KEIN_TEXT }), abgewiesen);
+  assert.throws(() => queue.enqueue({ ...ohneSchluessel, idempotencyKey: null }), abgewiesen);
 
   const jobId = queue.enqueue({ ...ohneSchluessel, idempotencyKey: "provision_num_a" });
   const verarbeitet = [];
@@ -101,7 +103,7 @@ test("K1-7: nach Absturz nach dem Kauf stellt pg-boss den Auftrag erneut zu, der
   assert.equal(verarbeitet, 1, "der Auftrag wird nach dem Absturz erneut zugestellt");
   assert.deepEqual(ergebnisse, [{ skipped: true, status: NUMBER_STATUS.ACTIVE }]);
   assert.equal(prov.orderCalls.length, 1, "Nummernkauf genau einmal");
-  assert.equal(await queue.jobStatus(queueId), PROVISIONING_JOB_STATUS.DONE);
+  assert.equal(await zustandInPgBoss(db, queueId), PROVISIONING_JOB_STATUS.DONE);
 });
 
 test("K1-8: ein erneutes enqueue nach erledigtem Auftrag kauft keine zweite Nummer", async (t) => {

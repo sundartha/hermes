@@ -1,17 +1,19 @@
-import { NUMBER_STATUS } from "../begriffe/nummern.ts";
-import { BOOTSTRAP_TENANT_ID } from "../begriffe/mandant.ts";
-import { hatKaufbareVorwahl } from "../begriffe/rufnummern.ts";
+import {
+  NUMBER_STATUS,
+  BOOTSTRAP_TENANT_ID,
+  hatKaufbareVorwahl,
+  resolveProfileFrom,
+} from "../begriffe/eingang.ts";
 import { activeNumberFor, findActiveNumber, numberStatusFor } from "./views.ts";
 import * as ausfall from "./zustand/ausfall.ts";
 import { bestandsKundennummern } from "./zustand/mandant.ts";
-import { resolveProfileFrom } from "../begriffe/profil.ts";
 import { kontextAusKunde } from "./kunde-sql.ts";
 import {
   aktiveKundenOhneNummer,
   mandantenMitHaengenderNummer,
   nummerntauschKandidaten,
 } from "./zustand/nummern.ts";
-import { loescheWecker, stelleWecker } from "../utils/zeitquelle.ts";
+import { imHintergrund, loescheWecker, stelleWecker } from "../utils/eingang.ts";
 
 const TRANSKRIPT_FRIST_MS = 500;
 
@@ -19,11 +21,12 @@ async function transkriptMitFrist(callId, ergebnis) {
   const schreiben = Promise.resolve(ergebnis);
   let zeitgeber;
   let abgelaufen = false;
-  schreiben.catch((fehler) => {
-    if (abgelaufen) {
-      console.error(`[transkript] schreiben nach der Frist fehlgeschlagen call=${callId}: ${fehler?.message ?? fehler}`);
-    }
-  });
+  imHintergrund(
+    () => schreiben,
+    (fehler) => {
+      if (abgelaufen) console.error(`[transkript] schreiben nach der Frist fehlgeschlagen call=${callId}: ${fehler?.message ?? fehler}`);
+    },
+  );
   const ablauf = new Promise((aufgeloest) => {
     zeitgeber = stelleWecker(() => {
       abgelaufen = true;
@@ -53,16 +56,10 @@ function ausfallBereich(speicher) {
     if (!sql?.[name]) throw new Error(`Ausfall-Marken brauchen die Datenbank: ${name} ohne ausfallSql`);
     return sql[name](...eingabe);
   };
-  const mitAnrufen = (name) => async (...eingabe) => {
-    const sql = speicher.ausfallSql?.();
-    if (!sql?.[name]) throw new Error(`Ausfall-Marken brauchen die Datenbank: ${name} ohne ausfallSql`);
-    const calls = await anrufeFuerBericht(speicher);
-    return name === "urteilClaimen" ? sql[name](eingabe[0], calls) : sql[name](calls);
-  };
   return {
     sendeplatzReserviert: ueberSql("sendeplatzReserviert"),
     sendeplatzReservieren: ueberSql("sendeplatzReservieren"),
-    urteilClaimen: mitAnrufen("urteilClaimen"),
+    urteilClaimen: ueberSql("urteilClaimen"),
     alarmVersendet: ueberSql("alarmVersendet"),
     notizClaimen: ueberSql("notizClaimen"),
     markerSchliessen: ueberSql("markerSchliessen"),
@@ -71,7 +68,7 @@ function ausfallBereich(speicher) {
     beanspruchMarker: ueberSql("beanspruchMarker"),
     offeneMarkerSchliessen: ueberSql("offeneMarkerSchliessen"),
     offenerMarker: ueberSql("offenerMarker"),
-    offeneAusfallZustand: mitAnrufen("offeneAusfallZustand"),
+    anrufeImFenster: ueberSql("anrufeImFenster"),
     offeneMarkerListe: ueberSql("offeneMarkerListe"),
     holdKandidaten: async (eingabe) =>
       ausfall.holdKandidaten(
@@ -99,27 +96,6 @@ function kostenbelegeBereich(speicher) {
   };
 }
 
-async function anrufeFuerBericht(speicher) {
-  return (await speicher.exportTenantDataGelesen(null, { bericht: true })).calls;
-}
-
-async function kandidatenGebunden(speicher, istKandidat) {
-  const kandidaten = (await anrufeFuerBericht(speicher)).filter(istKandidat);
-  if (!speicher.leseCall) return kandidaten;
-  const gebunden = [];
-  for (const kandidat of kandidaten) {
-    const call = await speicher.leseCall(kandidat.id);
-    if (call) gebunden.push(call);
-  }
-  return gebunden;
-}
-
-function kostenkorrekturBereich(speicher) {
-  return {
-    sweepKandidaten: (istKandidat) => kandidatenGebunden(speicher, istKandidat),
-  };
-}
-
 function kuendigungBereich(speicher) {
   return {
     setTenantSubscription: async (tenantId, patch) =>
@@ -128,12 +104,11 @@ function kuendigungBereich(speicher) {
 }
 
 async function ladeFremdeOffeneAuftraege(speicher, sql, eigene) {
-  const kandidaten = [];
-  for (const { job, nummer, instanz } of await sql.offene()) {
-    if (instanz === eigene || !(await speicher.ensureTenant(job.tenantId))) continue;
-    kandidaten.push({ job, nummer, instanz });
-  }
-  return { tenants: await speicher.mandantenSperren(), kandidaten };
+  const fremde = (await sql.offene()).filter(({ instanz }) => instanz !== eigene);
+  if (fremde.length === 0) return { tenants: [], kandidaten: [] };
+  const tenants = await speicher.mandantenSperren({ ids: [...new Set(fremde.map(({ job }) => job.tenantId))] });
+  const vorhanden = new Set(tenants.map(({ id }) => id));
+  return { tenants, kandidaten: fremde.filter(({ job }) => vorhanden.has(job.tenantId)) };
 }
 
 async function uebernimmAuftrag(speicher, sql, eingabe) {
@@ -196,9 +171,7 @@ function nummernBereich(speicher) {
     ersatzAnfordern: async (eingabe) => speicher.ersatzAnfordern(eingabe),
     aktiveNummerVon: async (tenantId) => speicher.aktiveNummerVon(tenantId),
     nummernsicht: async (tenantId) => {
-      const bild = await speicher.nummernbildVon(tenantId);
-      const { felder } = await speicher.aboGelesen(tenantId);
-      const zustand = { ...bild, tenants: [{ id: tenantId, ...felder }] };
+      const zustand = await speicher.nummernbildVon(tenantId);
       return {
         number: activeNumberFor(zustand, tenantId),
         numberStatus: numberStatusFor(zustand, tenantId),
@@ -283,8 +256,6 @@ export function speicherBereiche(speicher) {
       ackConsult: async (callId, eingabe) => speicher.ackConsult(callId, eingabe),
       answerConsult: async (callId, eingabe) => speicher.answerConsult(callId, eingabe),
       emitConsult: async (callId, fragen) => speicher.emitConsult(callId, fragen),
-      advanceInCallConsult: async (callId, eingabe) =>
-        speicher.advanceInCallConsult(callId, eingabe),
       noteConsultPoll: async (callId) => speicher.noteConsultPoll(callId),
       markConsultAskDelivered: async (callId, eventId) =>
         speicher.markConsultAskDelivered(callId, eventId),
@@ -304,7 +275,6 @@ export function speicherBereiche(speicher) {
         speicher.finishCallLookup(callId, laufnummer, eingabe),
     },
     posteingang: {
-      callActionItems: async (callId) => speicher.callActionItems(callId),
       addActionItem: async (callId, text, art) => speicher.addActionItem(callId, text, art),
       markInboxEntry: async (callId, qualifiziert) => speicher.markInboxEntry(callId, qualifiziert),
       takeInboxEntries: async (tenantId, optionen) => speicher.takeInboxEntries(tenantId, optionen),
@@ -317,10 +287,8 @@ export function speicherBereiche(speicher) {
     },
     gespraech: {
       getCall: async (callId) => (speicher.leseCall ? speicher.leseCall(callId) : speicher.getCall(callId)),
-      countCallerTurn: async (callId) => speicher.countCallerTurn(callId),
     },
     kostenbelege: kostenbelegeBereich(speicher),
-    kostenkorrektur: kostenkorrekturBereich(speicher),
     mandant: {
       tenantContext: async (tenantId) => {
         const kunde = await speicher.kundeOderRueckfall(tenantId);
@@ -329,12 +297,14 @@ export function speicherBereiche(speicher) {
       kunde: async (tenantId) => speicher.kunde(tenantId),
     },
     zustandAnrufe: { auszugFuerZustand: auszugFuerZustandVon(speicher), anzahlSeit: anzahlAnrufeSeitVon(speicher) },
-    berichtAnrufe: { anrufeFuerBericht: () => anrufeFuerBericht(speicher) },
     mandantProfil: mandantProfilBereich(speicher),
     konto: {
       exportTenantDataGelesen: async (tenantId) => speicher.exportTenantDataGelesen(tenantId),
       tenantPrivateNumber: async (tenantId) => (await speicher.kunde(tenantId)).privateNumber,
-      setPrivateNumber: async (tenantId, nummer) => speicher.setPrivateNumber(tenantId, nummer),
+      handyFensterOeffnen: async (tenantId) => speicher.handyFensterOeffnen(tenantId),
+      handyAnruferMerken: async (tenantId, anrufer) => speicher.handyAnruferMerken(tenantId, anrufer),
+      handyBestaetigen: async (tenantId, nummer) => speicher.handyBestaetigen(tenantId, nummer),
+      privateNummerLoeschen: async (tenantId) => speicher.privateNummerLoeschen(tenantId),
       tenantStripe: async (tenantId) => (await speicher.aboGelesen(tenantId)).stripe,
       tenantSubscription: async (tenantId) => (await speicher.aboGelesen(tenantId)).abo,
     },

@@ -23,7 +23,6 @@ const OPERATOR_ROUTES = [
 
 const OPERATOR_CONFIG = withConfigNamespaces({
   paymentEnabled: true,
-  maxNumbers: 10,
   maxNumbersPerTenant: 5,
   provisioningEnabled: false,
   provisioningCountry: "DE",

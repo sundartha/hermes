@@ -56,7 +56,7 @@ const db = {
 };
 const pools = poolAufPglite(db);
 const { BOOTSTRAP_TENANT_ID, legeNummernAn, makePgStore, warteBis } = await import("../pg-helpers.js");
-const store = await import("../../src/store.js");
+const store = await import("../../src/store/eingang.js");
 await store.oeffneSpeicher();
 await pglite.transaction((tx) => legeNummernAn(tx, { numbers: [{ id: "num_2662", ...OWNER_TEST_NUMBER, tenantId: BOOTSTRAP_TENANT_ID, status: "active", providerNumberId: null }] }));
 const [hauptPool] = pools;

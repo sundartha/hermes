@@ -57,7 +57,7 @@ pg.Pool = class HaengenderPool extends PoolAufPglite {
 };
 
 Object.assign(process.env, pgSpeicherUmgebung(ADRESSE));
-const speicher = await import("../../src/store.js").then(oeffneSpeicherAn);
+const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 const { warteBis } = await import("../pg-helpers.js");
 const { makeOnboardRoutes } = await import("../../src/kundenkonto/routen/api-onboard.js");
 const { OHNE_EL_ZUGANG, withConfigNamespaces } = await import("../config-namespaces-helper.js");
@@ -183,7 +183,6 @@ for (const { was, haengt } of [
           geoEnabled: false,
           provisioningCountry: "US",
           forceNumberCountry: "",
-          maxNumbers: 50,
           maxNumbersPerTenant: 1,
         }),
         audit: () => {},

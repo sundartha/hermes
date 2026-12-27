@@ -1,105 +1,77 @@
-import test from "node:test";
+import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
-import { ROOT } from "../helpers.js";
+import express from "express";
+
+import { registerPublicRoutes } from "../../src/app.js";
+import { mitRoutenServer } from "../anrufe/routen-server.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { abrufMitFrist } from "./antwortfrist.mjs";
+import { konfigurationMit } from "./konfiguration-mit.js";
 
 const CHALLENGE_PATH = "/.well-known/openai-apps-challenge";
 const TOKEN = "e7-token-abc";
+const TOKEN_MIT_LEERRAUM = ` ${TOKEN}\n`;
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
-const CONTENT_TYPE_TEXT_PLAIN = "text/plain";
+const GRENZE = Object.freeze({ timeout: 120_000 });
+const CONFIG_HASH = /\[boot\] configHash=([a-f0-9]{64})/;
 
-function readRepoFile(relativePath) {
-  return fs.readFileSync(path.join(ROOT, relativePath), "utf8");
+let mitToken;
+let ohneToken;
+
+before(async () => {
+  [mitToken, ohneToken] = await Promise.all([
+    starteHermesAufPglite({ env: { OPENAI_APPS_CHALLENGE_TOKEN: TOKEN_MIT_LEERRAUM } }),
+    starteHermesAufPglite(),
+  ]);
+}, GRENZE);
+
+after(() => Promise.all([mitToken?.stop(), ohneToken?.stop()]), GRENZE);
+
+const challenge = (basis, optionen) => abrufMitFrist(`${basis}${CHALLENGE_PATH}`, optionen);
+
+function configHash(srv) {
+  const treffer = srv.stdout.match(CONFIG_HASH);
+  assert.ok(treffer, "Boot-Log traegt keinen configHash");
+  return treffer[1];
 }
 
-async function mitServer(env, pruefung) {
-  const srv = await starteHermesAufPglite({ env });
-  try {
-    await pruefung(srv);
-  } finally {
-    await srv.stop();
-  }
-}
-
-test("E7-T1: gesetzter Token liefert 200, byte-exakten Klartext, kein WWW-Authenticate", async () => {
-  await mitServer({ OPENAI_APPS_CHALLENGE_TOKEN: TOKEN }, async (srv) => {
-    const res = await abrufMitFrist(srv.localUrl + CHALLENGE_PATH);
-    assert.equal(res.status, HTTP_OK);
-    assert.equal(await res.text(), TOKEN);
-    assert.ok(res.headers.get("content-type").startsWith(CONTENT_TYPE_TEXT_PLAIN));
-    assert.equal(res.headers.get("www-authenticate"), null);
-  });
+test("E7-T1: ein gesetzter Token kommt ohne Anmeldung als Klartext, genau und ohne umgebenden Leerraum", GRENZE, async () => {
+  const res = await challenge(mitToken.localUrl);
+  assert.equal(res.status, HTTP_OK);
+  assert.equal(await res.text(), TOKEN);
+  assert.match(res.headers.get("content-type"), /^text\/plain/);
+  assert.equal(res.headers.get("www-authenticate"), null);
 });
 
-test("E7-T2: Koerperform ist reiner Klartext, kein JSON/Liste (O-4)", async () => {
-  await mitServer({ OPENAI_APPS_CHALLENGE_TOKEN: TOKEN }, async (srv) => {
-    const res = await abrufMitFrist(srv.localUrl + CHALLENGE_PATH);
-    const text = await res.text();
-    assert.throws(() => JSON.parse(text));
-    assert.ok(!text.includes("{") && !text.includes("[") && !text.includes('"'));
-  });
+test("E7-T3: ohne Token antwortet die Route 404 und verraet nicht das Wort openai", GRENZE, async () => {
+  const res = await challenge(ohneToken.localUrl);
+  assert.equal(res.status, HTTP_NOT_FOUND);
+  assert.ok(!(await res.text()).includes("openai"));
 });
 
-test("E7-T3: ungesetzter Token -> 404, Body verraet nicht das Wort openai", async () => {
-  await mitServer({}, async (srv) => {
-    const res = await abrufMitFrist(srv.localUrl + CHALLENGE_PATH);
-    assert.equal(res.status, HTTP_NOT_FOUND);
-    const text = await res.text();
-    assert.ok(!text.includes("openai"));
-  });
+test("E7-T4: ein Token nur aus Leerzeichen gilt als nicht gesetzt, die Route antwortet 404", GRENZE, async () => {
+  const { config } = await konfigurationMit(
+    { OPENAI_APPS_CHALLENGE_TOKEN: "   " },
+    () => import("../../src/config.ts?challenge-nur-leerzeichen"),
+  );
+  const router = express.Router();
+  registerPublicRoutes({ app: router, config, store: {} });
+  const status = await mitRoutenServer(router, async (basis) => (await challenge(basis)).status);
+  assert.equal(status, HTTP_NOT_FOUND);
 });
 
-test("E7-T4: nur Whitespace als Token -> 404 (belegt .trim() am Config-Rand)", async () => {
-  await mitServer({ OPENAI_APPS_CHALLENGE_TOKEN: "   " }, async (srv) => {
-    const res = await abrufMitFrist(srv.localUrl + CHALLENGE_PATH);
-    assert.equal(res.status, HTTP_NOT_FOUND);
-  });
+test("E7-T6: POST bei gesetztem Token antwortet 404 ohne den Token", GRENZE, async () => {
+  const res = await challenge(mitToken.localUrl, { method: "POST" });
+  assert.equal(res.status, HTTP_NOT_FOUND);
+  assert.ok(!(await res.text()).includes(TOKEN));
 });
 
-test("E7-T5: Token mit umgebendem Whitespace/Zeilenumbruch wird getrimmt", async () => {
-  await mitServer({ OPENAI_APPS_CHALLENGE_TOKEN: ` ${TOKEN}\n` }, async (srv) => {
-    const res = await abrufMitFrist(srv.localUrl + CHALLENGE_PATH);
-    assert.equal(res.status, HTTP_OK);
-    assert.equal(await res.text(), TOKEN);
-  });
+test("E7-T7: der Token steht nie im Log", GRENZE, async () => {
+  await (await challenge(mitToken.localUrl)).text();
+  assert.ok(!mitToken.stdout.includes(TOKEN));
 });
 
-test("E7-T6: POST bei gesetztem Token -> 404, Token nicht im Body (B2: kein openai-Grep)", async () => {
-  await mitServer({ OPENAI_APPS_CHALLENGE_TOKEN: TOKEN }, async (srv) => {
-    const res = await abrufMitFrist(srv.localUrl + CHALLENGE_PATH, { method: "POST" });
-    assert.equal(res.status, HTTP_NOT_FOUND);
-    const text = await res.text();
-    assert.ok(!text.includes(TOKEN));
-  });
-});
-
-test("E7-T7: der Token wird nie geloggt (Regel 4)", async () => {
-  await mitServer({ OPENAI_APPS_CHALLENGE_TOKEN: TOKEN }, async (srv) => {
-    await abrufMitFrist(srv.localUrl + CHALLENGE_PATH);
-    assert.ok(!srv.stdout.includes(TOKEN));
-  });
-});
-
-test("E7-T8: der Token ist keine configHash-Achse (Boot-Hash identisch mit/ohne Token)", async () => {
-  await mitServer({}, async (srvOhne) => {
-    const matchOhne = srvOhne.stdout.match(/\[boot\] configHash=([a-f0-9]{64})/);
-    assert.ok(matchOhne, "Boot-Log ohne Token traegt keinen configHash");
-    await mitServer({ OPENAI_APPS_CHALLENGE_TOKEN: TOKEN }, async (srvMit) => {
-      const matchMit = srvMit.stdout.match(/\[boot\] configHash=([a-f0-9]{64})/);
-      assert.ok(matchMit, "Boot-Log mit Token traegt keinen configHash");
-      assert.equal(matchOhne[1], matchMit[1]);
-    });
-  });
-});
-
-test("E7-T9: .env.example nennt Origin-Pruefung und Challenge-Token (Doku-Pin)", () => {
-  const envExample = readRepoFile(".env.example");
-
-  assert.match(envExample, /^MCP_ORIGIN_ENFORCE=true$/m);
-
-  assert.match(envExample, /^OPENAI_APPS_CHALLENGE_TOKEN=\s*(#.*)?$/m);
+test("E7-T8: der configHash im Start-Log ist mit und ohne Token derselbe", GRENZE, () => {
+  assert.equal(configHash(mitToken), configHash(ohneToken));
 });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { speicherBereiche } from "../../src/store.js";
+import { speicherBereiche } from "../../src/store/eingang.js";
 import { runNummernAbgleich, starteNummerntausch } from "../../src/nummern/eingang.ts";
 import { runStuendlicherAbgleich } from "../../src/billing/eingang.ts";
 import { runPlatformHoldEscalationSweep } from "../../src/anrufe/eingang.ts";
@@ -258,7 +258,7 @@ test("7f: ist die Kundentabelle nicht lesbar, tauscht der Nummerntausch nichts u
   const { zeilen, logger } = logSpion();
   const ergebnis = await starteNummerntausch({
     store: a.store,
-    config: { provisioning: { provisioningEnabled: true, maxNumbers: 100, maxNumbersPerTenant: 1 } },
+    config: { provisioning: { provisioningEnabled: true, maxNumbersPerTenant: 1 } },
     numberProvisioning,
     sipRegistrar: null,
     inboundTrunkSchreiber: null,

@@ -1,10 +1,23 @@
 import { Router } from "express";
 import { z } from "zod";
-import { pruefeAbfrage, pruefeKoerper } from "../../utils/eingabe-pruefen.ts";
-import { createRateLimiter, createSameOriginGuard } from "../../middleware.ts";
+import {
+  pruefeAbfrage,
+  pruefeKoerper,
+  createRateLimiter,
+  createSameOriginGuard,
+  anteiligesLimit,
+  jetztDatum,
+  HTTP_BAD_GATEWAY,
+  HTTP_BAD_REQUEST,
+  HTTP_CONFLICT,
+  HTTP_NOT_FOUND,
+  HTTP_SERVER_ERROR,
+  HTTP_SERVICE_UNAVAILABLE,
+  MS_PER_MINUTE,
+} from "../../utils/eingang.ts";
 import { config } from "../../config.ts";
-import { anteiligesLimit } from "../../utils/rate-limit-anteil.ts";
 import { promptLineRejection } from "../../routes/_validation.ts";
+import { gekuerzteNummer } from "../nummer-kuerzen.ts";
 import { selfServicePatch, lockedSelfServiceKeys } from "../self-service.js";
 import { greetingTemplatesFor, PERSONA_STYLE_IDS, localeFor, widerrufZustimmung, nummerStatusText } from "../../i18n/eingang.ts";
 import {
@@ -36,25 +49,19 @@ import {
 } from "../web-auth.js";
 import { asyncBilling, billingUnavailable } from "./billing-fehler.ts";
 import { makeAboVerwaltenRoutes } from "./abo-verwalten.ts";
-import { KAUF_OHNE_KONTO_MERKMAL, KUNDENZUSTAND } from "../../begriffe/abrechnung.ts";
-import { jetztDatum } from "../../utils/zeitquelle.ts";
+import {
+  KAUF_OHNE_KONTO_MERKMAL,
+  KUNDENZUSTAND,
+  EINRICHTUNG_RUFNUMMER,
+  isKnownPlanSlug,
+  kauflaender,
+} from "../../begriffe/eingang.ts";
 import {
   publicCall,
   speicherBereiche,
   upcomingCalendar,
-} from "../../store.js";
-import { EINRICHTUNG_RUFNUMMER, isKnownPlanSlug } from "../../begriffe/plans.ts";
-import { kauflaender } from "../../begriffe/rufnummern.ts";
+} from "../../store/eingang.js";
 import { CHECKOUT_RETURN, rueckkehrZiel } from "../portal-paths.js";
-import {
-  HTTP_BAD_GATEWAY,
-  HTTP_BAD_REQUEST,
-  HTTP_CONFLICT,
-  HTTP_NOT_FOUND,
-  HTTP_SERVER_ERROR,
-  HTTP_SERVICE_UNAVAILABLE,
-} from "../../utils/http.ts";
-import { MS_PER_MINUTE } from "../../utils/timer.ts";
 
 function agentView({ number, numberStatus, numberCountry }, { ownerName, sprache }) {
   return {
@@ -66,30 +73,15 @@ function agentView({ number, numberStatus, numberCountry }, { ownerName, sprache
   };
 }
 
-const MASKE_VORNE = 3;
-const MASKE_HINTEN = 4;
-
-function maskPrivateNumber(e164) {
-  if (!e164) return null;
-  return `${e164.slice(0, MASKE_VORNE)}…${e164.slice(-MASKE_HINTEN)}`;
-}
-
-async function statuszeileFuer({ bereiche, config, store }, tenant, sprache) {
-  return statuszeileAusKopie({
-    sprache,
-    abo: await bereiche.konto.tenantSubscription(tenant),
-    agent: await bereiche.nummern.nummernsicht(tenant),
-    quota: await tenantQuotaView(store, tenant, config.billing.minutenJeTarif),
-  });
-}
-
-async function paymentView({ bereiche, config, store }, { tenant, sprache }) {
-  const { planSlug, currentPeriodEnd, cancelAtPeriodEnd, zustand } = await bereiche.konto.tenantSubscription(tenant);
+async function paymentView({ config, store }, { tenant, sprache, aboLesung, nummernsicht }) {
+  const { abo, stripe } = aboLesung;
+  const { planSlug, currentPeriodEnd, cancelAtPeriodEnd, zustand } = abo;
+  const quota = await tenantQuotaView(store, tenant, { abo, minutenJeTarif: config.billing.minutenJeTarif });
   return {
-    statusLine: await statuszeileFuer({ bereiche, config, store }, tenant, sprache),
-    hasCard: hasCardOnFile(await bereiche.konto.tenantStripe(tenant)),
+    statusLine: statuszeileAusKopie({ sprache, aboLesung, agent: nummernsicht, quota }),
+    hasCard: hasCardOnFile(stripe),
     subscription: { planSlug, currentPeriodEnd, cancelAtPeriodEnd, zustand },
-    quota: await tenantQuotaView(store, tenant, config.billing.minutenJeTarif),
+    quota,
   };
 }
 
@@ -135,23 +127,48 @@ const KAEUFER_EMAIL = z.string().transform(normalizeEmail).pipe(z.string().email
 const KONTO_EMAIL_KOERPER = koerperMit({ email: z.unknown() });
 const AGENT_NAME_KOERPER = koerperMit({ agentName: z.unknown() });
 
-async function setzePrivateNummer({ bereiche, audit }, req, res) {
+async function verbindeHandy({ bereiche, audit }, req, res) {
   const tenant = req.tenant.tenantId;
-  const { privateNumber } = pruefeKoerper(res, { schema: PRIVATE_NUMBER_KOERPER }, req.body);
-  let stored;
   try {
-    stored = (await bereiche.konto.setPrivateNumber(tenant, privateNumber)) != null;
-  } catch (err) {
-    if (err?.pruefung !== true) {
-      console.error("[self-service] eigene Nummer nicht gespeichert:", err?.message);
-      audit("self_service_private_number", req, "outcome=not_saved");
-      return res.status(HTTP_SERVICE_UNAVAILABLE).json({ error: "private_number_not_saved" });
+    if (!(await bereiche.nummern.aktiveNummerVon(tenant))) {
+      audit("self_service_private_number", req, "outcome=connect_no_number");
+      return res.status(HTTP_CONFLICT).json({ error: "no_active_number" });
     }
-    audit("self_service_private_number", req, "outcome=rejected");
-    return res.status(HTTP_BAD_REQUEST).json({ error: "invalid_private_number" });
+    await bereiche.konto.handyFensterOeffnen(tenant);
+  } catch (fehler) {
+    console.error("[self-service] Handy verbinden nicht gestartet:", fehler.message);
+    audit("self_service_private_number", req, "outcome=not_saved");
+    return res.status(HTTP_SERVICE_UNAVAILABLE).json({ error: "private_number_not_saved" });
   }
-  audit("self_service_private_number", req, `outcome=${stored ? "set" : "cleared"}`);
-  res.json({ ok: true, hasPrivateNumber: stored });
+  audit("self_service_private_number", req, "outcome=connect_opened");
+  res.json({ ok: true });
+}
+
+async function bestaetigeHandy({ bereiche, audit }, req, res) {
+  const { privateNumber } = pruefeKoerper(res, { schema: PRIVATE_NUMBER_KOERPER }, req.body);
+  let bestaetigt;
+  try {
+    bestaetigt = await bereiche.konto.handyBestaetigen(req.tenant.tenantId, privateNumber);
+  } catch (fehler) {
+    console.error("[self-service] Handy nicht bestätigt:", fehler.message);
+    audit("self_service_private_number", req, "outcome=not_saved");
+    return res.status(HTTP_SERVICE_UNAVAILABLE).json({ error: "private_number_not_saved" });
+  }
+  audit("self_service_private_number", req, `outcome=${bestaetigt ? "confirmed" : "confirm_rejected"}`);
+  if (!bestaetigt) return res.status(HTTP_CONFLICT).json({ error: "private_number_not_confirmed" });
+  res.json({ ok: true, privateNumber: gekuerzteNummer(privateNumber) });
+}
+
+async function entferneHandy({ bereiche, audit }, req, res) {
+  try {
+    await bereiche.konto.privateNummerLoeschen(req.tenant.tenantId);
+  } catch (fehler) {
+    console.error("[self-service] eigene Nummer nicht entfernt:", fehler.message);
+    audit("self_service_private_number", req, "outcome=not_saved");
+    return res.status(HTTP_SERVICE_UNAVAILABLE).json({ error: "private_number_not_saved" });
+  }
+  audit("self_service_private_number", req, "outcome=cleared");
+  res.json({ ok: true });
 }
 
 async function berichtigeEmail({ bereiche, emailBerichtigen, audit }, req, res) {
@@ -174,12 +191,17 @@ async function zeigeBillingStatus({ bereiche, config, store }, req, res) {
   const abfrage = pruefeAbfrage(res, { schema: ZUSTAND_ABFRAGE }, req.query);
   if (!abfrage) return;
   const tenant = req.tenant.tenantId;
-  const { planSlug, zustand } = await bereiche.konto.tenantSubscription(tenant);
+  const aboLesung = await store.aboGelesen(tenant);
+  const nummernsicht = await bereiche.nummern.nummernsicht(tenant);
+  const { statusLine, hasCard, subscription } = await paymentView(
+    { config, store },
+    { tenant, sprache: abfrage.sprache, aboLesung, nummernsicht },
+  );
   res.json({
-    statusLine: await statuszeileFuer({ bereiche, config, store }, tenant, abfrage.sprache),
-    hasCard: hasCardOnFile(await bereiche.konto.tenantStripe(tenant)),
-    planSlug,
-    zustand,
+    statusLine,
+    hasCard,
+    planSlug: subscription.planSlug,
+    zustand: subscription.zustand,
     status: req.tenant.status,
     numberSetupFeeCents: EINRICHTUNG_RUFNUMMER.amountCents,
     currency: config.billing.paymentCurrency,
@@ -187,17 +209,17 @@ async function zeigeBillingStatus({ bereiche, config, store }, req, res) {
 }
 
 async function zeigeZustand(dienste, req, res) {
-  const { bereiche } = dienste;
+  const { bereiche, store } = dienste;
   const abfrage = pruefeAbfrage(res, { schema: ZUSTAND_ABFRAGE }, req.query);
   if (!abfrage) return;
   const { tenantId: tenant, kaufUnbestaetigt } = req.tenant;
   const data = await bereiche.konto.exportTenantDataGelesen(tenant);
-  const kunde = await bereiche.mandant.kunde(tenant);
+  const kunde = await store.kundeMitAbo(tenant);
   const nummernsicht = await bereiche.nummern.nummernsicht(tenant);
   await zustandAntworten(dienste, { res, tenant, abfrage, data, kunde, nummernsicht, emailBerichtigbar: Boolean(kaufUnbestaetigt) });
 }
 
-async function zustandAntworten({ bereiche, accounts, config, store }, ergebnis) {
+async function zustandAntworten({ accounts, config, store }, ergebnis) {
   const { res, tenant, abfrage, data, kunde, nummernsicht, emailBerichtigbar } = ergebnis;
   const ctx = { settings: kunde.settings, ownerName: kunde.ownerName ?? "" };
   const language = localeFor(abfrage.sprache).language;
@@ -216,10 +238,11 @@ async function zustandAntworten({ bereiche, accounts, config, store }, ergebnis)
     formatLocale: localeFor(language).dateLocale,
     greetingTemplates: greetingTemplatesFor(language),
     personaStyleIds: PERSONA_STYLE_IDS,
-    privateNumber: maskPrivateNumber(kunde.privateNumber),
+    privateNumber: gekuerzteNummer(kunde.privateNumber),
+    handyFenster: kunde.handyFenster,
     accountEmail,
     emailBerichtigbar,
-    ...(await paymentView({ bereiche, config, store }, { tenant, sprache: language })),
+    ...(await paymentView({ config, store }, { tenant, sprache: language, aboLesung: kunde.aboLesung, nummernsicht })),
     numberSetupFeeCents: EINRICHTUNG_RUFNUMMER.amountCents,
     currency: config.billing.paymentCurrency,
     calls: data.calls.map(publicCall),
@@ -556,8 +579,16 @@ export function makeSelfServiceRoutes({
     speichereEinstellungen({ bereiche, audit }, req, res),
   );
 
-  router.post("/api/self-service/private-number", webAuthMw, (req, res, next) => {
-    setzePrivateNummer({ bereiche, audit }, req, res).catch(next);
+  router.post("/api/self-service/private-number/connect", webAuthMw, (req, res, next) => {
+    verbindeHandy({ bereiche, audit }, req, res).catch(next);
+  });
+
+  router.post("/api/self-service/private-number/confirm", webAuthMw, (req, res, next) => {
+    bestaetigeHandy({ bereiche, audit }, req, res).catch(next);
+  });
+
+  router.post("/api/self-service/private-number/remove", webAuthMw, (req, res, next) => {
+    entferneHandy({ bereiche, audit }, req, res).catch(next);
   });
 
   router.post("/api/self-service/konto-email", webAuthPendingMw, (req, res, next) => {

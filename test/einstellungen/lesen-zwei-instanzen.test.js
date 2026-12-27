@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
+import { eigeneNummerVerbinden } from "../helpers/eigene-nummer-verbinden.js";
 import {
   BOOTSTRAP_TENANT_ID,
   makePgStore,
@@ -143,7 +144,7 @@ test("Kriterium 7: GET /api/state auf B liefert nach einer Aenderung auf A die n
   await a.updateSettings(TENANT_ID, { agentName: "Neu" });
 
   const tenant = { requestTenant: () => TENANT_ID, requireTenant: () => TENANT_ID, tenantOwnsCall: () => true };
-  const config = withConfigNamespaces({ multiTenant: false, claudeModel: "m", voiceEngine: "budget" });
+  const config = withConfigNamespaces({ multiTenant: false, llmModel: "m", voiceEngine: "budget" });
   const app = express();
   app.use(makeReadRoutes({ store: b, config, audit: () => {}, tenant }));
   const server = await new Promise((fertig) => {
@@ -171,22 +172,6 @@ test("Kriterium 6: Sprache einer veralteten Instanz folgt der Datenbank (Nachste
   assert.equal(await sprache(b), "Neu", "B liest beim naechsten Mal den Stand der Datenbank, ohne nachzuladen");
 });
 
-test("Kriterium 8: A schaltet das Anrufgedaechtnis ab, B nutzt es beim naechsten Anruf nicht mehr", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
-  const runner = runnerFuer(db);
-  const a = await instanz(runner);
-  await a.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: true });
-  const b = await instanz(runner);
-  const frueher = b.createCall({ direction: "outbound", from: BOOT_NUMMER, to: ANRUFER, tenantId: BOOTSTRAP_TENANT_ID });
-  await b.persistCall(frueher.id);
-  await b.recordCallAssessment(frueher.id, { objectiveAchieved: null, result: { outcome: "Termin vereinbart", facts: [] } });
-  assert.equal((await b.counterpartyMemoryGelesen(BOOTSTRAP_TENANT_ID, ANRUFER)).length, 1, "B erinnert sich");
-
-  await a.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: false });
-
-  assert.deepEqual(await b.counterpartyMemoryGelesen(BOOTSTRAP_TENANT_ID, ANRUFER), []);
-});
-
 test("Kriterium 9: scheitert das Lesen, gelten alle Rechte-Felder als false, der alte Stand gilt nicht, das Log meldet es und der naechste Leser heilt", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   let lesenKaputt = false;
@@ -201,22 +186,29 @@ test("Kriterium 9: scheitert das Lesen, gelten alle Rechte-Felder als false, der
     allowPersonalData: true,
     allowResearch: true,
   });
+  await a.setTenantGeo(BOOTSTRAP_TENANT_ID, { timezone: "Europe/Vienna" });
+  await eigeneNummerVerbinden(a, BOOTSTRAP_TENANT_ID, ANRUFER);
   const b = await instanz(runner);
   await a.updateSettings(BOOTSTRAP_TENANT_ID, { agentName: "Neu" });
   const log = fehlerSammeln();
   try {
     lesenKaputt = true;
     const kontext = await b.tenantContext(BOOTSTRAP_TENANT_ID);
+    const eigeneNummer = await b.tenantPrivateNumber(BOOTSTRAP_TENANT_ID);
     lesenKaputt = false;
 
     for (const recht of RECHTE) assert.equal(kontext.settings[recht], false, recht);
     assert.notEqual(kontext.settings.agentName, "Alt", "kein alter Stand aus einer Kopie");
     assert.equal(kontext.ownerName, "", "kein alter Name aus einer Kopie");
+    assert.equal(kontext.timezone, null, "keine Zeitzone, die niemand gelesen hat");
+    assert.equal(eigeneNummer, null, "keine eigene Nummer, die niemand gelesen hat");
     assert.ok(log.meldungen.some((m) => m.includes(KUNDE_LESEN_LOG)), "Fehler wird geloggt");
 
     const danach = await b.tenantContext(BOOTSTRAP_TENANT_ID);
     assert.equal(danach.settings.agentName, "Neu", "naechster Leser heilt");
     assert.equal(danach.settings.allowBankData, true);
+    assert.equal(danach.timezone, "Europe/Vienna");
+    assert.equal(await b.tenantPrivateNumber(BOOTSTRAP_TENANT_ID), ANRUFER);
   } finally {
     log.wiederherstellen();
   }
@@ -227,8 +219,9 @@ test("Kriterium 9: haengt das Lesen, bricht es nach der Frist ab und der Leser b
   const lesen = haengendesLesen();
   const runner = runnerFuer(db, lesen.vorQuery);
   const a = await instanz(runner);
-  await a.updateSettings(BOOTSTRAP_TENANT_ID, { agentName: "Alt", allowBankData: true });
+  await a.updateSettings(BOOTSTRAP_TENANT_ID, { agentName: "Alt", allowBankData: true, allowCallMemory: true });
   const b = await instanz(runner);
+  assert.equal((await b.tenantContext(BOOTSTRAP_TENANT_ID)).settings.allowCallMemory, true, "Vorbedingung: B kennt das Anrufgedaechtnis als eingeschaltet");
   const log = fehlerSammeln();
   try {
     lesen.zustandLesen.haengt = true;
@@ -245,7 +238,9 @@ test("Kriterium 9: haengt das Lesen, bricht es nach der Frist ab und der Leser b
     lesen.freigeben();
     log.wiederherstellen();
   }
-  assert.equal((await b.tenantContext(BOOTSTRAP_TENANT_ID)).settings.allowBankData, true, "nach dem Haenger heilt der Stand");
+  const { settings } = await b.tenantContext(BOOTSTRAP_TENANT_ID);
+  assert.equal(settings.allowBankData, true, "nach dem Haenger heilt der Stand");
+  assert.equal(settings.allowCallMemory, true, "nach dem Haenger gilt auch das Anrufgedaechtnis wieder");
 });
 
 test("Kriterium 11: POST /api/self-service/settings prueft die Nur-Abschalten-Felder gegen den Stand der Datenbank", async () => {

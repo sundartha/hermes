@@ -1,4 +1,4 @@
-import { USAGE_EVENT_KIND } from "../begriffe/abrechnung.ts";
+import { USAGE_EVENT_KIND } from "../begriffe/eingang.ts";
 
 interface LedgerRow {
   kind: string | null;
@@ -100,7 +100,7 @@ export const COST_LEDGER_MAP: Readonly<Record<string, LedgerRow>> = Object.freez
       "(PLATFORM_FIXED_COST_CENTS_PER_MONTH), kein Betrag pro Anruf (KV-P7-Klaerung, " +
       "tasks/kv-p7-tts-klaerung.md). KORREKTUR (KV-P7, C2): das gilt NUR fuer diese Zeile - " +
       "von TELNYX selbst berechnetes TTS-Geld ist eine ANDERE Kostenart und erreicht die " +
-      "Gate-Achse sehr wohl, weil text-to-speech ein ASSIGNABLE_COST_RECORD_TYPES-Beleg ist " +
+      "Gate-Achse sehr wohl, weil text-to-speech ein je Anruf zuordenbarer Beleg ist " +
       "(sumRecordMicroCents ist typ-blind).",
   },
 });

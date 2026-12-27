@@ -1,4 +1,4 @@
-import { speicherBereiche } from "../../src/store.js";
+import { speicherBereiche } from "../../src/store/eingang.js";
 import { kundeAusZustand } from "../helpers.js";
 
 export async function kundenkontextAusZustand(state, tenantId) {

@@ -47,9 +47,12 @@ test("auflegen ohne STAGING_PROBE_ZIEL: übersprungen wie bisher", async () => {
   assert.ok(!ergebnis.ausgabe.includes("AUFGELEGT"));
 });
 
-test("auflegen mit beiden Werten beendet offene Anrufe", async () => {
-  const ergebnis = await auflegen({ GITHUB_EVENT_NAME: "push" });
-  assert.equal(ergebnis.code, 0);
-  assert.match(ergebnis.ausgabe, /AUFGELEGT/);
-  assert.match(ergebnis.ausgabe, /probe_aufgelegt_3/);
-});
+for (const ereignis of ["push", "schedule"]) {
+  test(`auflegen im ${ereignis}-Lauf beendet offene Anrufe auch ohne Auftraggeber und Vorname`, async () => {
+    const ergebnis = await auflegen({ GITHUB_EVENT_NAME: ereignis });
+    assert.equal(ergebnis.code, 0);
+    assert.match(ergebnis.ausgabe, /AUFGELEGT/);
+    assert.match(ergebnis.ausgabe, /probe_aufgelegt_3/);
+    assert.ok(!ergebnis.ausgabe.includes("probe_uebersprungen"));
+  });
+}

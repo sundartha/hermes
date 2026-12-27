@@ -6,6 +6,7 @@ import { makeGracefulShutdown } from "../../src/abschalten.js";
 import { REIFE, USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { KOSTENART, KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
+import { anruferImFenster } from "../helpers/eigene-nummer-verbinden.js";
 import { bisAngehalten, DATENBANKFEHLER, datenbankAntwortetWeiter, halteAn, oeffneSpeicherMitHaltestellen, vergissHaltestellen } from "./speicher-mit-haltestellen.js";
 
 const ZEITGRENZE_MS = 240_000;
@@ -254,7 +255,7 @@ const NUMMERN_SCHREIBER = [
     schreibt: /INSERT INTO number \(/,
     ohneAnruf: true,
     vorher: NUMMER_AKTIV,
-    starte: ({ store, tenantId, numberId }) => store.ersatzAnfordern({ tenantId, oldNumberId: numberId, maxNumbers: 1_000, lauf: "lauf_1" }),
+    starte: ({ store, tenantId, numberId }) => store.ersatzAnfordern({ tenantId, oldNumberId: numberId, lauf: "lauf_1" }),
     beweis: ({ sql, tenantId }) => zeileDa(sql, "SELECT 1 FROM number WHERE tenant_id = $1 AND status = 'provisioning'", [tenantId]),
   },
   {
@@ -321,10 +322,18 @@ const KUNDEN_SCHREIBER = [
   },
   {
     name: "die private Nummer,",
-    schreibt: /UPDATE tenant SET private_number = \$2/,
+    schreibt: /UPDATE tenant SET private_number = handy_anrufer/,
     ohneAnruf: true,
-    starte: ({ store, tenantId }) => store.setPrivateNumber(tenantId, "+4915112340077"),
+    vorher: ({ store, tenantId }) => anruferImFenster(store, tenantId, "+4915112340077"),
+    starte: ({ store, tenantId }) => store.handyBestaetigen(tenantId, "+4915112340077"),
     beweis: ({ sql, tenantId }) => zeileDa(sql, "SELECT 1 FROM tenant WHERE id = $1 AND private_number = '+4915112340077'", [tenantId]),
+  },
+  {
+    name: "das Entfernen der privaten Nummer,",
+    schreibt: /UPDATE tenant SET private_number = NULL/,
+    ohneAnruf: true,
+    starte: ({ store, tenantId }) => store.privateNummerLoeschen(tenantId),
+    beweis: ({ sql, tenantId }) => zeileDa(sql, "SELECT 1 FROM tenant WHERE id = $1 AND private_number IS NULL", [tenantId]),
   },
   {
     name: "ein Kalendertermin,",
@@ -419,6 +428,12 @@ const ANRUF_SCHREIBER = [
       store.anrufkosten.ablegen({ callId, tenantId, elevenlabsMikroUsd: 1, telnyxMinuten: 1, telnyxMikroUsd: 1, elevenlabsLoeschenOffen: true }).then(() => ({})),
     starte: ({ store, callId, tenantId }) => store.anrufkosten.gespraechGeloescht({ callId, tenantId }),
     beweis: ({ sql, callId }) => zeileDa(sql, "SELECT 1 FROM anruf_kosten WHERE call_id = $1 AND NOT elevenlabs_loeschen_offen", [callId]),
+  },
+  {
+    name: "der Vermerk, dass die Kosten eines Anrufs nicht bestimmbar sind,",
+    schreibt: /UPDATE call SET kosten_unbestimmbar/,
+    starte: ({ store, callId, tenantId }) => store.anrufkosten.unbestimmbarVermerken({ callId, tenantId, grund: "kein_minutenpreis" }),
+    beweis: ({ sql, callId }) => zeileDa(sql, "SELECT 1 FROM call WHERE id = $1 AND kosten_unbestimmbar = 'kein_minutenpreis'", [callId]),
   },
   {
     name: "die Übernahme eines Anrufs von einer anderen Instanz,",
@@ -614,20 +629,6 @@ async function ohneVerlorenesSchreiben(t, lage) {
       pruefeExit0(lauf);
     });
   }
-
-  await t.test("speichert ein Kunde beim Abschalten eine ungültige private Nummer, bekommt er seine Fehlermeldung, und Hermes endet mit Exit 0", FALL_GRENZE, async () => {
-    const tenantId = await neuerKunde(lage);
-    const halt = halteAn(/^SELECT country FROM tenant/);
-    const gespeichert = lage.store.setPrivateNumber(tenantId, "keine Nummer");
-    await bisAngehalten(halt, gespeichert);
-    const lauf = abschalten(lage);
-    halt.weiter();
-    await assert.rejects(gespeichert, { pruefung: true });
-    await lauf.beendet;
-
-    pruefeExit0(lauf);
-    assert.equal(await zeileDa(lage.sql, "SELECT 1 FROM tenant WHERE id = $1 AND private_number = '+4915112340099'", [tenantId]), true, "die bisherige Nummer bleibt");
-  });
 }
 
 async function aufeinanderfolgendeBuchungen(t, lage) {

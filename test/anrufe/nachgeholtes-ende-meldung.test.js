@@ -5,7 +5,7 @@ import { OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedStat
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { andereInstanzSpeichertEndeZuerst, endeSchreibenScheitert } from "./datenbank-stoerung.js";
+import { andereInstanzSchreibtZuerst, andereInstanzSpeichertEnde, speichernDesEndes, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { VERBUNDEN_SQL, calleeVon, nachfrageUmgebung, starteTelnyxUndElevenLabs } from "./leitung-nachfrage-attrappe.js";
 
 const START = { timeout: 120_000 };
@@ -57,8 +57,8 @@ function meldeAufgelegt(callId) {
   });
 }
 
-async function auflegenWaehrendStoerung(callId) {
-  const stoerung = await endeSchreibenScheitert(umgebung.srv.sql, callId);
+async function auflegenWaehrendStoerung(t, callId) {
+  const stoerung = await stoereDatenbank(t, umgebung.srv.sql, speichernDesEndes(callId));
   assert.equal((await meldeAufgelegt(callId)).status, HTTP_NICHT_ERREICHBAR, "Vorbedingung: das Ende liess sich nicht speichern");
   assert.equal((await stand(callId)).status, "active", "Vorbedingung: der Anruf gilt noch als laufend");
   return stoerung;
@@ -66,13 +66,13 @@ async function auflegenWaehrendStoerung(callId) {
 
 async function nachgeholt(t, callId) {
   await umgebung.srv.warteBis(t, async () => (await stand(callId)).abgerechnet, [umgebung.attrappe.ereignisse]);
-  await umgebung.srv.abschlussAbwarten();
+  await umgebung.srv.hintergrund.abwarten();
   return stand(callId);
 }
 
 test("holt Hermes das Ende eines gescheiterten Anrufs nach einer Datenbankstoerung selbst nach, bleibt der Fehlergrund erhalten, und es gibt genau eine Buchung und eine Meldung an den Kunden", GRENZE, async (t) => {
   const id = await abgehobenerAnruf("call_nachgeholt_grund");
-  const stoerung = await auflegenWaehrendStoerung(id);
+  const stoerung = await auflegenWaehrendStoerung(t, id);
   await stoerung.beheben();
 
   const { status, grund, buchungen, meldungen } = await nachgeholt(t, id);
@@ -82,8 +82,8 @@ test("holt Hermes das Ende eines gescheiterten Anrufs nach einer Datenbankstoeru
 test("speichert eine andere Instanz das Ende, bevor diese es nach einer Datenbankstoerung nachholt, rechnet diese den Anruf einmal ab und schickt dem Kunden keine zweite Meldung", GRENZE, async (t) => {
   const id = await abgehobenerAnruf("call_nachgeholt_verloren");
   const endeUm = isoVor(30);
-  await andereInstanzSpeichertEndeZuerst(umgebung.srv.sql, id, { status: "failed", grund: GRUND, endeUm });
-  const stoerung = await auflegenWaehrendStoerung(id);
+  await andereInstanzSchreibtZuerst(t, umgebung.srv.sql, andereInstanzSpeichertEnde(id, { status: "failed", grund: GRUND, endeUm }));
+  const stoerung = await auflegenWaehrendStoerung(t, id);
   await stoerung.beheben();
 
   const { ende, buchungen, meldungen } = await nachgeholt(t, id);

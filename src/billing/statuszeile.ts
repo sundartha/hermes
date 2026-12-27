@@ -1,7 +1,11 @@
-import { KONTAKT_ADRESSE } from "../begriffe/kontakt.ts";
-import { KUNDENZUSTAND } from "../begriffe/abrechnung.ts";
-import { NUMBER_DISPLAY_STATUS, NUMBER_STATUS } from "../begriffe/nummern.ts";
+import {
+  KONTAKT_ADRESSE,
+  KUNDENZUSTAND,
+  NUMBER_DISPLAY_STATUS,
+  NUMBER_STATUS,
+} from "../begriffe/eingang.ts";
 import { STATUSZEILE_TEXTE, type StatuszeilenTexte, spracheVon } from "../i18n/eingang.ts";
+import { tarifFehlt, type TarifLesung } from "./subscribe.ts";
 
 const TRENNER = " · ";
 const MS_PRO_S = 1000;
@@ -62,6 +66,7 @@ export function statuszeile(eingabe: StatuszeilenEingabe): string {
 }
 
 interface Kopie {
+  subscriptionId?: string | null;
   zustand?: string | null;
   cancelAtPeriodEnd?: boolean | null;
   endetAm?: number | null;
@@ -70,18 +75,19 @@ interface Kopie {
 
 export function statuszeileAusKopie({
   sprache,
-  abo,
+  aboLesung,
   agent,
   quota,
 }: {
   sprache: unknown;
-  abo: Kopie;
+  aboLesung: TarifLesung & { abo: Kopie };
   agent: { number: string | null; numberStatus: string | null | undefined };
   quota: { remainingMinutes: number } | null;
 }): string {
+  const { abo } = aboLesung;
   return statuszeile({
     sprache,
-    zustand: abo.zustand,
+    zustand: abo.zustand ?? (tarifFehlt(aboLesung) ? KUNDENZUSTAND.OHNE_ABO : null),
     cancelAtPeriodEnd: abo.cancelAtPeriodEnd,
     endetAm: abo.endetAm ?? abo.currentPeriodEnd,
     nummer: agent.number,

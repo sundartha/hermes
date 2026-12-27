@@ -24,14 +24,14 @@ Die Namen, die der Ersatz liest, stehen auch in der Namensliste `tools/geheimnis
 | `ELEVENLABS_TOOL_TOKEN` | zufällig erzeugt |
 | `ELEVENLABS_INIT_WEBHOOK_TOKEN` | zufällig erzeugt |
 | `ELEVENLABS_AGENT_ID` | frei gewählte Kennung |
-| `STRIPE_STARTER_PRICE_ID`, `STRIPE_BUSINESS_PRICE_ID` | frei gewählte, verschiedene Kennungen |
+| `STRIPE_STARTER_PRICE_ID`, `STRIPE_BUSINESS_PRICE_ID` | frei gewählte, verschiedene Kennungen, je Tarif genau eine; eine Liste mit Komma versteht der Ersatz nicht |
 
 ### Ersatz
 
 | Name | Herkunft |
 |---|---|
 | `PORT` | vom Dienst vorgegeben; `0` holt einen freien Port vom Betriebssystem, die Startzeile nennt ihn |
-| `HERMES_ADRESSE` | öffentliche Adresse des Hermes-Dienstes |
+| `HERMES_ADRESSE` | öffentliche Adresse des Hermes-Dienstes; für den Lasttest nötig. Ohne sie spielt der Ersatz keine ausgehenden Anrufe durch und sagt das beim Start |
 | `ERSATZ_ZUGANG` | Pflicht, sonst endet der Start mit Exit-Code 1 |
 | `ERSATZ_STRIPE_GEHEIMNIS` | Pflicht, sonst endet der Start mit Exit-Code 1; zufällig erzeugt |
 | `ERSATZ_TELNYX_SCHLUESSEL` | privater Ed25519-Schlüssel als PKCS#8 (Base64 der DER-Form oder PEM), etwa `openssl genpkey -algorithm ed25519 -outform DER \| base64`; damit übersteht der Schlüssel einen Neustart |
@@ -49,13 +49,13 @@ Die Namen, die der Ersatz liest, stehen auch in der Namensliste `tools/geheimnis
 | `MCP_AUTH` | `oauth` |
 | `ANTHROPIC_API_KEY`, `EXA_API_KEY`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | erfundene Werte, der Ersatz prüft sie nicht |
 | `WORKOS_MANAGEMENT_API_KEY` | erfundener Wert, der Ersatz prüft ihn nicht |
-| `STRIPE_PUBLISHABLE_KEY` | erfundener Wert, der mit `pk_test_` beginnt, sonst bricht der Start in Staging ab (`src/boot-guard.ts`) |
+| `STRIPE_PUBLISHABLE_KEY` | erfundener Wert, der mit `pk_test_` beginnt, sonst bricht der Start in Staging ab (`src/konfiguration/boot-guard.ts`) |
 | `SESSION_SECRET` | zufällig erzeugt |
-| `DATABASE_URL` | Datenbank von `staging-last`, nie die einer Umgebung mit echten Kunden |
+| `DATABASE_URL` | im Lastmodus die Datenbank `hermes_last`; der Wert steht am Dienst und nicht in der Gruppe, `scripts/last/modus.mjs` stellt ihn um. Nie die Datenbank einer Umgebung mit echten Kunden |
 | `PUBLIC_URL` | öffentliche https-Adresse des Hermes-Dienstes, derselbe Wert wie `HERMES_ADRESSE` |
 | `MINUTEN_STARTER`, `MINUTEN_PRO` | Minutenkontingent je Tarif, frei gewählt; ohne Wert sind alle Anrufe gesperrt |
 | `ELEVENLABS_INBOUND_SIP_USER`, `ELEVENLABS_INBOUND_SIP_PASSWORD` | erfundene Werte; ohne sie weist Hermes eingehende Anrufe ab (Mindestlängen: `src/begriffe/inbound-path-decision.ts`) |
-| `OUTAGE_ALERT_WINDOW_MS` | `0`, wenn `staging-last` keinen Alarmkanal hat, sonst bricht der Start ab (`src/boot-guard.ts`) |
+| `OUTAGE_ALERT_WINDOW_MS` | `0`, wenn `staging-last` keinen Alarmkanal hat, sonst bricht der Start ab (`src/konfiguration/boot-guard.ts`) |
 | `TELNYX_CALL_CONTROL_APP_ID`, `TELNYX_CONNECTION_ID`, `TELNYX_ACCOUNT_SID`, `TELNYX_SIP_TRUNK_USERNAME`, `TELNYX_SIP_TRUNK_PASSWORD`, `STRIPE_NUMBER_SETUP_PRICE_ID` | erfundene Werte |
 | `MULTI_TENANT`, `SELF_SERVICE_ENABLED`, `PROVISIONING_ENABLED`, `ELEVENLABS_OUTBOUND_ENABLED`, `ELEVENLABS_OUTBOUND_UEBER_TELNYX`, `ELEVENLABS_OUTBOUND_VORSPANN`, `ELEVENLABS_NUMBER_REGISTRATION_ENABLED` | `true` |
 | `DEV_LOGIN_ENABLED`, `SKIP_TWILIO_SIGNATURE_CHECK` | `false` |
@@ -64,18 +64,20 @@ Die Namen, die der Ersatz liest, stehen auch in der Namensliste `tools/geheimnis
 
 Hermes schickt selbst kein `login_hint`. Der Treiber hängt `login_hint=<E-Mail>` an die Adresse an, auf die Hermes beim Login weiterleitet, und nennt dieselbe E-Mail am `authorization_endpoint` der MCP-Anmeldung. Nur dann gehören Web-Sitzung und MCP-Token zum selben Kunden. Ohne `login_hint` entsteht ein neuer Kunde.
 
-Jede Art des Staging-Lastlaufs (`scripts/last/staging.mjs`) und das Vorbereiten des Bestands (`scripts/last/bestand.mjs`) brauchen dieselben Zugänge:
+Jede Art des Staging-Lastlaufs (`scripts/last/staging.mjs`) braucht dieselben Zugänge:
 
 | Name | Herkunft |
 |---|---|
 | Secret `STAGING_STATUS_TOKEN` | Schlüssel für `GET /intern/status` von `staging-last` |
 | Secret `STAGING_ERSATZ_ZUGANG` | derselbe Wert wie `ERSATZ_ZUGANG` |
 | Variable `STAGING_ERSATZ_ADRESSE` | derselbe Wert wie `ERSATZ_ADRESSE` |
-| Secret `STAGING_DATENBANK_URL` | siehe „Bestand anlegen“ |
-| Secrets `STAGING_METRIK_URL`, `STAGING_METRIK_TOKEN` | Leseadresse und Token der Servermesswerte in Grafana |
+| Secret `STAGING_DATENBANK_URL` | externe Adresse der normalen Datenbank von Staging mit `?sslmode=require`, siehe unten |
+| Secrets `STAGING_METRIK_URL`, `STAGING_METRIK_TOKEN` | Leseadresse und Token der Servermesswerte in Grafana, von Staging und für den Abgleich nach `nacht` auch von der Produktion |
 | Secret `RENDER_API_KEY` | Schlüssel für die Render-API |
 
 Den Commit (`GITHUB_SHA`) setzt GitHub selbst.
+
+`STAGING_DATENBANK_URL` ist im Render-Dashboard die „External Database URL“, nicht die interne `DATABASE_URL`, die ein GitHub-Runner nicht erreicht. Sie nennt immer die normale Datenbank; die Adresse von `hermes_last` leitet der Lauf daraus ab (`scripts/last/lastdatenbank.mjs`) und liest nur dort. Ohne verifizierte TLS-Verbindung öffnet er die Datenbank nicht. Keine der beiden Adressen erscheint in keiner Ausgabe.
 
 Vor dem ersten Kunden prüft der Lauf alles, was er braucht (`scripts/last/vorab.mjs`), und nennt alle Mängel in einer Zeile: `Staging-Lastlauf abgebrochen: <grund>: <Satz> | <grund>: <Satz>`. Fehlt ein Zugang, endet er vor der ersten Anfrage.
 
@@ -87,7 +89,7 @@ Laufen `hermes-ersatz` oder `hermes-staging` nicht mit dem Commit des Laufs, lie
 | `stand_nicht_erreicht` | Der genannte Dienst läuft auch nach dem Ausliefern nicht mit dem Commit des Laufs. Seinen Deploy bei Render ansehen. |
 | `ausliefern_abgelehnt` | Render hat den Auftrag für den genannten Dienst mit dem genannten HTTP-Status abgelehnt. Prüfen, ob `RENDER_API_KEY` ausliefern darf. |
 | `render_dienst_unbekannt` | Render nennt keinen Dienst dieses Namens. Prüfen, ob es ihn gibt und ob `RENDER_API_KEY` ihn sehen darf. |
-| `staging_ohne_datenbank` | Eine Instanz von Staging erreicht ihre Datenbank nicht. `DATABASE_URL` in `staging-last` prüfen und ob die Datenbank läuft. |
+| `staging_ohne_datenbank` | Eine Instanz von Staging erreicht ihre Datenbank nicht. `DATABASE_URL` am Dienst `hermes-staging` prüfen und ob die Datenbank läuft. |
 | `status_token_abgelehnt` | `STAGING_STATUS_TOKEN` stimmt nicht mit dem Schlüssel von `staging-last` überein. |
 | `anrufe_nicht_belegt_ohne_echte_telefonie` | Staging telefoniert echt, ist gesperrt oder nennt die Lage nicht. Einstellungen von `staging-last` prüfen. |
 | `ersatz_nicht_angebunden` | Der Login von Staging führt nicht zum Ersatz. Dessen Adresse in `staging-last` mit `STAGING_ERSATZ_ADRESSE` vergleichen. |
@@ -101,11 +103,13 @@ Laufen `hermes-ersatz` oder `hermes-staging` nicht mit dem Commit des Laufs, lie
 | `render_dienst_unerwartet` | Der Dienst bei Render ist nicht `hermes-staging`. Kennung und Adresse in `scripts/last/ziel.mjs` prüfen. |
 | `autodeploy_an` | Auto-Deploy von `hermes-staging` abschalten, sonst wechselt der Stand mitten im Lauf. |
 | `metrik_nicht_erreichbar`, `metrik_unlesbar` | `STAGING_METRIK_URL` und `STAGING_METRIK_TOKEN` prüfen und ob Staging Messwerte sendet. |
-| `datenbank_nicht_erreichbar`, `datenbank_fehler`, `datenbank_ohne_tls` | `STAGING_DATENBANK_URL` prüfen (siehe „Bestand anlegen“). |
+| `datenbank_nicht_erreichbar`, `datenbank_fehler`, `datenbank_ohne_tls` | `STAGING_DATENBANK_URL` prüfen (siehe oben). |
+| `datenbank_adresse_unbrauchbar` | Die Meldung nennt, welche Adresse zu berichtigen ist: `STAGING_DATENBANK_URL` ist nicht lesbar, nennt keine Datenbank oder selbst `hermes_last`, oder `DATABASE_URL` fehlt am Dienst `hermes-staging` oder ist nicht lesbar. |
+| `datenbank_instanz_verschieden` | `DATABASE_URL` am Dienst und `STAGING_DATENBANK_URL` nennen nicht dieselbe Postgres-Instanz bei Render (`dpg-…`), etwa nach einer Wiederherstellung. Die veraltete Adresse berichtigen. |
 | `abfragen_…` | siehe „Teuerste Datenbankabfragen“ |
 | `ersatz_…` | siehe nächste Tabelle |
 
-Fehlerquote, Rückfrage-Anteil, Gesprächsdauer und Wartezeiten stellt jeder Staging-Lastlauf, jeder Teil des Bestands und der Nachbau vor dem ersten Kunden selbst ein (`POST /ersatz/einstellungen`) und liest sie über `GET /status` zurück. Von Hand ist nichts zu setzen. Die Werte stehen in `scripts/last/arten.mjs` (`ersatzWerte` je Art, `ERSATZ_WERTE_BESTAND`). Klappt das nicht, startet keine Last:
+Fehlerquote, Rückfrage-Anteil, Gesprächsdauer und Wartezeiten stellt jeder Staging-Lastlauf und der Nachbau, auch beim Anlegen des Bestands, vor dem ersten Kunden selbst ein (`POST /ersatz/einstellungen`) und liest sie über `GET /status` zurück. Von Hand ist nichts zu setzen. Die Werte stehen in `scripts/last/arten.mjs` (`ersatzWerte` je Art, `ERSATZ_WERTE_BESTAND`). Klappt das nicht, startet keine Last:
 
 | Grund | Was zu tun ist |
 |---|---|
@@ -126,14 +130,14 @@ Jeder Lastlauf und der Nachbau fahren mit `wartezeiten: echt`, der Bestand wird 
 
 ### Soll je Art
 
-Vor jeder Art und vor dem Bestand liest der Lauf die Zahl der laufenden Instanzen bei Render und die wirksamen Grenzwerte jeder Instanz aus `GET /intern/status` (Feld `grenzen`). Beides muss dem Soll in `scripts/last/soll.mjs` entsprechen, und `SERVER_INSTANCES` der Zahl der Instanzen. Alle Arten außer `grenzen` und der Bestand haben dasselbe Soll mit einer Instanz wie in der Produktion; für `grenzen` siehe „Art `grenzen`“.
+Vor jeder Art liest der Lauf die Zahl der laufenden Instanzen bei Render und die wirksamen Grenzwerte jeder Instanz aus `GET /intern/status` (Feld `grenzen`). Beides muss dem Soll in `scripts/last/soll.mjs` entsprechen, und `SERVER_INSTANCES` der Zahl der Instanzen. Im Lastmodus steht am Dienst außerdem `DATABASE_URL` mit der Datenbank `hermes_last` und `RETENTION_DAYS=0`, damit Hermes keine Anrufe des Bestands wegen ihres Alters löscht. Alle Arten außer `grenzen` haben dasselbe Soll mit einer Instanz wie in der Produktion; für `grenzen` siehe „Art `grenzen`“.
 
-`node scripts/last/modus.mjs` stellt `hermes-staging` um und liefert aus, wenn etwas abweicht. Es ändert die Variablengruppe, die Werte am Dienst und die Zahl der Instanzen; Werte am Dienst gehen denen der Gruppe vor.
+`node scripts/last/modus.mjs` stellt `hermes-staging` um und liefert aus, wenn etwas abweicht. Es ändert die Variablengruppe, die Werte am Dienst und die Zahl der Instanzen; Werte am Dienst gehen denen der Gruppe vor. In `DATABASE_URL` tauscht es nur den Datenbanknamen.
 
 - `ART=<art> node scripts/last/modus.mjs last` stellt den Lastmodus der Art her: Gruppe `staging-last` und das Soll der Art. Es braucht dieselben Zugänge wie der Lastlauf.
-- `node scripts/last/modus.mjs normal` stellt den Normalmodus her: Gruppe `staging-echt`, eine Instanz und die Werte aus `render-staging.yaml`. Es braucht `RENDER_API_KEY`, `STAGING_STATUS_TOKEN` und `GITHUB_SHA`.
+- `node scripts/last/modus.mjs normal` stellt den Normalmodus her: Gruppe `staging-echt`, eine Instanz und die Werte aus `render-staging.yaml`. Steht in `DATABASE_URL` `hermes_last`, kommt der Name aus `STAGING_DATENBANK_URL` hinein, sonst bleibt sie, wie sie ist. Es braucht `RENDER_API_KEY`, `STAGING_STATUS_TOKEN`, `STAGING_DATENBANK_URL` und `GITHUB_SHA`.
 
-Der Ablauf „Lasttest“ ruft beides selbst auf (siehe „Reihe gegen Staging“), der Ablauf „staging“ ruft `normal` auf, bevor er baut und prüft. Last gegen Staging startet nur über den Ablauf „Lasttest“, weil nur er Staging belegt: Sonst kann „staging“ mitten in der Last auf echte Telefonie umstellen. Nur vor dem Bestand auf Staging startet jemand `last` selbst, danach `normal`.
+Der Ablauf „Lasttest“ ruft beides selbst auf (siehe „Reihe gegen Staging“), der Ablauf „staging“ ruft `normal` auf, bevor er baut und prüft. Last gegen Staging startet nur über den Ablauf „Lasttest“, weil nur er Staging belegt: Sonst kann „staging“ mitten in der Last auf echte Telefonie umstellen.
 
 Auf dem Staging-Hermes muss `LOGIN_RATE_LIMIT_PER_MIN` (Quelle: `src/konfiguration/rohwerte-auth.ts`) höher stehen als das Doppelte der höchsten Kundenrate je Minute der gewählten Art (Quelle: `scripts/last/arten.mjs`): Jeder Kunde schickt zwei `/auth`-Anfragen von derselben Adresse (Start und Rückleitung des Logins), jeder Web-Besuch noch einmal zwei (die Besuche steigen mit der Zahl der angelegten Kunden, Anteil: `ANTEILE` in `scripts/last/arten.mjs`), dazu kommt die eine Vorabprüfung. In `spitze` melden sich außerdem die Neukunden der Welle (Szenario `neukunden`) zugleich an. Sonst endet jeder Kunde über der Grenze mit `login_begrenzt`.
 
@@ -141,9 +145,9 @@ Alle Kunden kommen von einer Adresse. Darum zählt auch die allgemeine Drossel j
 
 ## Bestandskunden im Staging-Lastlauf
 
-Außer in der Art `grenzen` zählt der Staging-Lastlauf vor der Last den Bestand (siehe „Bestand anlegen“) und lässt die meisten Kundenwege von Kunden daraus gehen, die schon einen Anruf haben. Den Anteil neuer Kunden nennt `ANTEILE` in `scripts/last/arten.mjs`. Gibt es keinen solchen Kunden, legt der Lauf nur neue an; das Ergebnis nennt beide Zahlen (`kundenwege`). Er braucht dafür:
+Außer in der Art `grenzen` zählt der Staging-Lastlauf vor der Last den Bestand in `hermes_last` (siehe „Reihe gegen Staging“) und lässt die meisten Kundenwege von Kunden daraus gehen, die schon einen Anruf haben. Den Anteil neuer Kunden nennt `ANTEILE` in `scripts/last/arten.mjs`. Gibt es keinen solchen Kunden, legt der Lauf nur neue an; das Ergebnis nennt beide Zahlen (`kundenwege`). Er braucht dafür:
 
-- Im Lastmodus `MINUTEN_STARTER` (`scripts/last/soll.mjs`) über dem Verbrauch eines Bestandskunden aus dem Aufbau **und allen bisherigen Läufen**, dazu die Anrufe des neuen Laufs. Nach einem Neustart des Ersatzes beginnt für Bestandskunden kein neuer Abrechnungszeitraum, der Verbrauch wächst also weiter. Reicht der Wert nicht, weist Hermes ihre Anrufe ab.
+- Im Lastmodus `MINUTEN_STARTER` (`scripts/last/soll.mjs`) über dem Verbrauch eines Bestandskunden aus dem Abbild **und allen Läufen seit dem letzten Aufbau von `hermes_last`**, dazu die Anrufe des neuen Laufs. Nach einem Neustart des Ersatzes beginnt für Bestandskunden kein neuer Abrechnungszeitraum, der Verbrauch wächst also weiter. Reicht der Wert nicht, weist Hermes ihre Anrufe ab.
 - Am Ersatz einen festen `ERSATZ_TELNYX_SCHLUESSEL`. Sonst passt nach einem Neustart des Ersatzes `TELNYX_PUBLIC_KEY` nicht mehr, und Hermes lehnt seine Meldungen ab.
 
 ## Lasttest
@@ -156,21 +160,21 @@ Mit `vergleich` misst der Ablauf zwei Stände von Hermes nebeneinander und zeigt
 
 Bei einem Zweig gilt der gepushte Stand (`origin/<Zweig>`). Noch nicht gepushte Commits misst `--neu=HEAD` oder der Commit selbst. Jede Seite rechnet auf der Hälfte der CPU-Kerne, in der zweiten von drei Runden tauschen die Seiten die Kerne. Der Rechner braucht deshalb mindestens 4 Kerne.
 
-Mit `bestand` (`S1`, `S2` oder `S3`, ohne Angabe `ohne`) beginnen beide Seiten mit demselben Abbild einer Stufe, und die meisten Kundenwege kommen von Kunden daraus. Der Kopf des Berichts nennt Stufe, Alter und Commit des Abbilds.
+Mit `bestand` (`S1`, `S2` oder `S3`, ohne Angabe `S1`) beginnen beide Seiten mit demselben Abbild einer Stufe, und die meisten Kundenwege kommen von Kunden daraus. Der Kopf des Berichts nennt Stufe, Alter und Commit des Abbilds. Mit `ohne` beginnen beide Seiten mit einer leeren Datenbank.
 
-Mit zwei Stufen (`S1:S2`, `S1:S3` oder `S2:S3`) läuft auf beiden Seiten derselbe Stand, links (Vorher) mit der ersten und rechts (Nachher) mit der zweiten Stufe. Das zeigt, wie stark die Datenmenge die Kennzahlen ändert. Gemessen wird `neu`, ohne Angabe der Commit des Laufs, und `alt` muss leer bleiben. Ergebnisdateien und Fehlermeldungen nennen die Seiten dann nach ihrer Stufe (`runde-1-S1.json`), und rot endet der Vergleich, wenn die rechte Seite mehr Fehler hat als die linke.
+Mit zwei Stufen (`S1:S2`, `S1:S3` oder `S2:S3`) läuft auf beiden Seiten derselbe Stand, links (Vorher) mit der ersten und rechts (Nachher) mit der zweiten Stufe. Das zeigt, wie stark die Datenmenge die Kennzahlen ändert. `S1:S2` vergleicht bei gleich vielen Anrufen je Kunde; S3 hat je Kunde nur 5 statt 50, Paare mit S3 zeigen deshalb vor allem die Wirkung von mehr Kunden. Gemessen wird `neu`, ohne Angabe der Commit des Laufs, und `alt` muss leer bleiben. Der gemessene Stand sollte nicht älter sein als die Abbilder, sonst können sich ihre Datenbankschemas unterscheiden. Ergebnisdateien und Fehlermeldungen nennen die Seiten dann nach ihrer Stufe (`runde-1-S1.json`), und rot endet der Vergleich, wenn die rechte Seite mehr Fehler hat als die linke.
 
 - Genommen wird das neueste Artefakt `bestand-<Stufe>`, das nicht abgelaufen ist und aus einem Lauf dieses Repos auf `master` stammt. Andere zählen nicht, weil das Repo öffentlich ist und sonst ein fremder Pull Request den Bestand unterschieben könnte.
 - Gibt es keines, endet der Vergleich vor dem ersten Aufbau: Zuerst muss der Ablauf „Bestand“ für diese Stufe laufen. Antwortet GitHub nicht, nennt er diesen Grund. Geladen wird mit `gh`, auf dem eigenen Rechner also mit der eigenen Anmeldung.
-- Nach dem Start gleicht Hermes jede Nummer einzeln bei ElevenLabs ab. Die Last beginnt erst, wenn der Ersatz-Server auf beiden Seiten mindestens so viele Abfragen bekam (`nummernabfragen` in `GET /status`), wie das Abbild registrierte aktive Nummern hat, und danach 10 Sekunden lang keine weitere kam und niemand in die Tabelle `number` schrieb. Dauert das länger als 15 Minuten, endet der Vergleich rot und nennt die Seite.
+- Nach dem Start gleicht Hermes seine Nummern mit einer Abfrage der Nummernliste bei ElevenLabs ab und fragt nur auffällige einzeln nach; ältere Stände fragen jede Nummer einzeln ab. Die Last beginnt erst, wenn der Ersatz-Server auf beiden Seiten mindestens eine Abfrage bekam (`nummernabfragen` in `GET /status`), falls das Abbild registrierte aktive Nummern hat, und danach 10 Sekunden lang keine weitere kam und niemand in die Tabelle `number` schrieb. Dauert das länger als 15 Minuten, endet der Vergleich rot und nennt die Seite.
 
-Jede Nacht um 1:23 Uhr UTC startet der Vergleich von selbst ohne Angaben. Rot endet er, wenn der neue Stand mehr Fehler, verlorene oder abgelehnte Anrufe hat als der alte (es zählt die Anzahl, nicht die Quote), wenn sich das nicht vergleichen lässt oder wenn der Vergleich selbst scheitert. Ist der neue Stand nur langsamer, steht das im ersten Satz des Berichts, und der Lauf bleibt grün.
+Jede Nacht um 1:23 Uhr UTC startet der Vergleich von selbst ohne Angaben, also auf dem Bestand `S1`. Rot endet er, wenn der neue Stand mehr Fehler, verlorene oder abgelehnte Anrufe hat als der alte (es zählt die Anzahl, nicht die Quote), wenn sich das nicht vergleichen lässt oder wenn der Vergleich selbst scheitert. Ist der neue Stand nur langsamer, steht das im ersten Satz des Berichts, und der Lauf bleibt grün.
 
 ### Reihe gegen Staging
 
-`nacht` und `voll` fahren mehrere Arten nacheinander (`scripts/last/reihe.mjs`), eine einzelne Art läuft nach `kurz`. Alle messen den Commit des Laufs. `nacht` startet jede Nacht um 22:41 Uhr UTC von selbst, damit sie auch mit ausgeschöpften Fristen vor dem Nachtlauf von „staging“ fertig ist. Endet `kurz` nicht grün, startet keine weitere Art; nach jeder anderen Art geht es weiter, auch wenn sie rot ist.
+`nacht` und `voll` fahren mehrere Arten nacheinander (`scripts/last/reihe.mjs`), eine einzelne Art läuft nach `kurz`. Alle messen den Commit des Laufs. `nacht` startet jede Nacht um 21:41 Uhr UTC von selbst, damit sie auch mit ausgeschöpften Fristen vor dem Nachtlauf von „staging“ fertig ist. Endet `kurz` nicht grün, startet keine weitere Art; nach jeder anderen Art geht es weiter, auch wenn sie rot ist.
 
-Jede Art legt ihr Ergebnis als Artefakt `lasttest-<art>` ab: `ergebnis.json` mit Art, Commit und den Werten aus dem Protokoll (darunter `stand`: Server-Plan, Instanzen und Datenbank-Plan von Staging vor der Messung) oder dem Grund des Abbruchs (`abbruch`), bei `stress` dazu `kapazitaetskurve.json`. Hat die Art ein Ergebnis, liegt daneben `verlauf.json` mit der Kurzfassung des Verlaufs oder dem Grund, warum er fehlt. Die Werte der Zugänge sind darin geschwärzt, weil Artefakte öffentlich sind.
+Jede Art legt ihr Ergebnis als Artefakt `lasttest-<art>` ab: `ergebnis.json` mit Art, Commit und den Werten aus dem Protokoll (darunter `stand`: Server-Plan, Instanzen und Datenbank-Plan von Staging vor der Messung, und `zeitfenster`: Beginn und Ende der Messung) oder dem Grund des Abbruchs (`abbruch`), bei `stress` dazu `kapazitaetskurve.json`. Hat die Art ein Ergebnis, liegt daneben `verlauf.json` mit der Kurzfassung des Verlaufs oder dem Grund, warum er fehlt. Die Werte der Zugänge sind darin geschwärzt, weil Artefakte öffentlich sind.
 
 Auf der Seite jedes Jobs steht der Verlauf (`scripts/last/verlauf.mjs`): jede Kennzahl neben dem letzten Lauf derselben Art und neben Durchschnitt und Spanne der letzten fünf gültigen Läufe, dazu der Link zum Vergleich der Commits. Dazu gehören CPU und Arbeitsspeicher von Server und Datenbank (Anteil am Limit), wartende Datenbankzugriffe und die Verzögerung der Ereignisschleife. Bei `stress` kommt die höchste Stufe ohne Engpass hinzu, die übrigen Zahlen gelten dort für die erste Stufe. Was nicht gemessen wurde, steht als „–“ da und zählt nie als 0. `auffällig` heißt eine Kennzahl außerhalb der Spanne und deutlich neben dem Durchschnitt. Der Verlauf ändert die Farbe des Jobs nicht, auch nicht, wenn sich die früheren Ergebnisse nicht laden lassen.
 
@@ -178,7 +182,24 @@ Am Ende steht auf der Seite des Laufs eine Tabelle: je Art Urteil, Fehlerquote, 
 
 Über dieser Tabelle stehen Server-Plan, Instanzen, Datenbank-Plan und Commit von Staging und Produktion nebeneinander (`scripts/last/umgebungsstand.mjs`), Unterschiede fett und mit „weicht ab“. Staging steht dort so, wie es bei der Messung war; hatte eine Art einen anderen Stand, steht er mit ihrem Namen dahinter. Die Produktion wird beim Schreiben der Seite nur gelesen: bei Render und mit einer Anfrage an `/healthz`. „nicht lesbar“ nennt den Grund und zählt nie als Unterschied.
 
-Die Reihe belegt Staging vom ersten bis zum letzten Job (Gruppe `staging-belegt`) und wartet selbst, bis es frei ist. So lange warten Deploys, der Bestand und der Nachtlauf von „staging“; Better Stack kann den Nachtlauf dann als ausbleibend melden. `voll` dauert rund 6 Stunden, nach den Fristen der Jobs höchstens etwa 16,5. Auch eine Freigabe für die Produktion wartet, weil sie einen grünen Lauf von „staging“ braucht: Ist sie dringend, die Reihe abbrechen, danach läuft der wartende Ablauf. Ein Vergleich wartet nie auf Staging.
+Nach `nacht` steht darunter der Abgleich (`scripts/last/abgleich.mjs`): Durchschnitt und p95 des Tests neben denen der Produktion, beides aus Grafana. Je Anbieter und Vorgang gelten für die Produktion die letzten 7 Tage, je Route (Methode und Pfad) die letzten 24 Stunden. Für den Test gilt das Zeitfenster von `last`, ohne Ergebnis von `last` das von `kurz`.
+
+- `weicht ab` heißt, dass der größere Durchschnitt mehr als das Doppelte des kleineren ist oder dass die p95 so weit auseinanderliegen. p95 ist nur aus Stufen geschätzt und zählt deshalb erst, wenn die Grenzen der Stufen das Doppelte belegen.
+- `zu wenige Messungen` heißt: Die Produktion hat im Zeitraum weniger als 20. Dann stehen dort keine Zahlen. Die Zahl der Messungen nennt die Seite nie, weil sie öffentlich ist.
+- `im Test nicht gemessen` heißt: Der Vorgang kam nur in der Produktion vor. Routen, die der Test nicht aufrief, stehen nicht da, weil fremde Suchprogramme in der Produktion beliebige Pfade aufrufen.
+- Neue Instanzen und Neustarts zählen mit. Meldet eine Instanz länger als 5 Minuten nichts und danach wieder, zählen ihre früheren Messungen noch einmal.
+- Fehlt der Abgleich der Anbieter oder der Routen, nennt ein Satz den Grund, und der andere steht trotzdem da. Urteil und Farbe des Laufs ändert er nie.
+
+Die Reihe belegt Staging vom ersten bis zum letzten Job (Gruppe `staging-belegt`) und wartet selbst, bis es frei ist. So lange warten Deploys und der Nachtlauf von „staging“; Better Stack kann den Nachtlauf dann als ausbleibend melden. `voll` dauert rund 6 Stunden, nach den Fristen der Jobs höchstens etwa 17,5. Auch eine Freigabe für die Produktion wartet, weil sie einen grünen Lauf von „staging“ braucht: Ist sie dringend, die Reihe abbrechen, danach läuft der wartende Ablauf. Ein Vergleich und der Ablauf „Bestand“ warten nie auf Staging.
+
+Vor dem Umstellen baut `kurz` die Datenbank `hermes_last` neu auf (`scripts/last/bestand-einspielen.mjs`), in derselben Postgres-Instanz wie die normale Datenbank von Staging. Das neueste Abbild der Stufe aus `bestand` (`S1`, `S2` oder `S3`, ohne Angabe `S1`) legt der Ablauf „Bestand“ ab. Die Last läuft nur dort, die normale Datenbank bleibt unberührt.
+
+- Gelöscht und angelegt wird nur `hermes_last` (`scripts/last/lastdatenbank.mjs`). Nennt `STAGING_DATENBANK_URL` selbst diesen Namen, fehlt das Abbild oder passt es neben der normalen Datenbank nicht unter `GROESSE_GRENZE_BYTES` (`scripts/last/bestand-stufen.mjs`), endet `kurz` vor jeder Änderung mit dem Grund.
+- Die Grenze sind 80 % von `STAGING_SPEICHER_BYTES`. Der Wert muss der Speichergröße der Datenbank im Render-Dashboard entsprechen.
+- Die Rolle aus `STAGING_DATENBANK_URL` braucht das Recht, Datenbanken anzulegen (`CREATEDB`).
+- Läuft Staging noch im Lastmodus, stellt `kurz` es nach diesen Prüfungen und vor dem Löschen in den Normalmodus zurück. Gelingt das nicht, bleibt `hermes_last` stehen, weil Hermes noch darin arbeitet.
+- Nach dem Einspielen müssen Kunden und Anrufe genau den Zahlen in der Beschreibung des Abbilds entsprechen, sonst ist `kurz` rot und keine Last startet.
+- Wird `kurz` wiederholt, baut es `hermes_last` wieder neu auf. Wird nur eine spätere Art wiederholt, bleibt `hermes_last`, wie sie ist: Für einen frischen Bestand die ganze Reihe neu starten.
 
 Jede Art stellt Staging vor ihrer Last selbst in ihren Lastmodus (siehe „Soll je Art“). Stimmt er schon, wird nichts geändert und nicht ausgeliefert. Scheitert das Umstellen, startet keine Last, und der Grund steht als Abbruch der Art in der Zusammenfassung. Auch „Re-run failed jobs“ stellt deshalb selbst wieder um.
 
@@ -232,9 +253,9 @@ Bricht jemand den Job hart ab, bleibt die Fehlerquote auf 5 stehen. Das stört k
 
 ## Teuerste Datenbankabfragen
 
-Jeder Staging-Lastlauf setzt die Statistik von `pg_stat_statements` in der Vorabprüfung und noch einmal direkt vor der Last zurück, nach dem Zählen des Bestands. Nachher nennt er in der Zusammenfassung die 20 Abfragen mit der größten Gesamtzeit (`scripts/last/abfragen.mjs`). Werte und Kommentare sind aus den Texten entfernt; von Verwaltungsbefehlen steht nur das erste Wort da. Dafür braucht `STAGING_DATENBANK_URL` dieselbe Rolle, die Hermes auf `staging-last` nutzt.
+Jeder Staging-Lastlauf setzt die Statistik von `pg_stat_statements` in der Vorabprüfung und noch einmal direkt vor der Last zurück, nach dem Zählen des Bestands. Nachher nennt er in der Zusammenfassung die 20 Abfragen mit der größten Gesamtzeit (`scripts/last/abfragen.mjs`). Werte und Kommentare sind aus den Texten entfernt; von Verwaltungsbefehlen steht nur das erste Wort da. Dafür braucht `STAGING_DATENBANK_URL` dieselbe Rolle wie `DATABASE_URL` am Dienst `hermes-staging`.
 
-Lässt sich nicht messen, startet der Lauf nicht (beim Bestand: der Teil bricht vor seinem ersten Kunden ab):
+Lässt sich nicht messen, startet der Lauf nicht:
 
 | Grund | Was zu tun ist |
 |---|---|
@@ -246,34 +267,15 @@ Scheitert erst das Lesen nach dem Lauf, steht `Datenbankabfragen nicht gemessen:
 
 ## Bestand anlegen
 
-Der Workflow `bestand` (`.github/workflows/bestand.yml`) legt Testkunden samt Anrufverlauf an, immer über die echten Wege von Hermes. Die Eingabe `ort` wählt, wo: im Nachbau auf dem GitHub-Rechner (Standard) oder auf Staging. Stufen, Anrufe je Kunde, Gesprächsdauer, Gleichzeitigkeit und Größengrenze stehen in `scripts/last/bestand-stufen.mjs`; Testkunden tragen die E-Mail `k6-bestand-<laufende Nummer>@last.invalid` (Quelle: `bestandEmail` in `scripts/last/kundenweg.js`).
+Der Workflow `bestand` (`.github/workflows/bestand.yml`) legt Testkunden samt Anrufverlauf über die echten Wege von Hermes an, im Nachbau auf dem GitHub-Rechner. Die Stufe wählt die Eingabe `bestand`. Stufen, Anrufe je Kunde, Gesprächsdauer, Gleichzeitigkeit und Größengrenze stehen in `scripts/last/bestand-stufen.mjs`; Testkunden tragen die E-Mail `k6-bestand-<laufende Nummer>@last.invalid` (Quelle: `bestandEmail` in `scripts/last/kundenweg.js`).
 
-### Im Nachbau, als Abbild
-
-`node scripts/last/bestand-nachbau.mjs --stufe <Stufe> --ziel <Ordner> [--teil <Nummer> --vorher <Ordner>] [--nacharbeit-frist-s <Sekunden>] [-- <k6-Befehl>]` legt einen Teil der Stufe in einem frischen Nachbau ohne CPU-Grenze an und schreibt `bestand.dump` und `beschreibung.json` (Stufe, Kunden, Anrufe, Commit, neueste Migration, Zeitpunkt, Größe) in den Ordner. Der Workflow hängt den fertigen Bestand 90 Tage lang als Artefakt `bestand-<Stufe>` an den Lauf, S1 jeden Sonntag von selbst, S2 und S3 nur auf Handstart. Er braucht kein Geheimnis und belegt Staging nicht. Eine Datenbankadresse nimmt das Programm nicht an, deshalb enthält ein Abbild nur erfundene Daten.
+`node scripts/last/bestand-nachbau.mjs --stufe <Stufe> --ziel <Ordner> [--teil <Nummer> --vorher <Ordner>] [--nacharbeit-frist-s <Sekunden>] [-- <k6-Befehl>]` legt einen Teil der Stufe in einem frischen Nachbau ohne CPU-Grenze an und schreibt `bestand.dump` und `beschreibung.json` (Stufe, Kunden, Anrufe, Commit, neueste Migration, Zeitpunkt, `groesseBytes` für das komprimierte Abbild, `datenbankBytes` für die Datenbank beim Ablegen) in den Ordner. Der Workflow hängt den fertigen Bestand 90 Tage lang als Artefakt `bestand-<Stufe>` an den Lauf, S1 jeden Sonntag von selbst, S2 und S3 nur auf Handstart. Er braucht kein Geheimnis und belegt Staging nicht. Eine Datenbankadresse nimmt das Programm nicht an, deshalb enthält ein Abbild nur erfundene Daten.
 
 - Ein Job auf GitHub läuft höchstens 6 Stunden. S1 passt in einen Teil, S2 und S3 entstehen in mehreren nacheinander (`teileVon` in `scripts/last/bestand-stufen.mjs`, `--teile` gibt sie samt Artefaktnamen aus). Jeder Teil ab Nummer 1 spielt das Abbild des vorigen aus dem Ordner `--vorher` ein, zählt es nach und legt seine eigenen Kunden dazu. Zwischenstände heißen `bestand-<Stufe>-teil-<Nummer>` und bleiben 3 Tage. Scheitert ein Teil, startet kein weiterer, und `bestand-<Stufe>` entsteht nicht. „Re-run failed jobs“ setzt beim gescheiterten Teil fort, solange der Zwischenstand davor noch da ist.
 - Ein Abbild ist immer vollständig: Fehlt ein Kunde oder ein Anruf, endet das Programm rot, nennt Ist und Soll und legt nichts ab.
 - Ein Abbild enthält keine offene Arbeit: Nach der Last wartet das Programm, bis jeder Anruf beendet, ausgewertet, aufgelegt und mit Kostenbeleg versehen und jede freigegebene Kundenmail verschickt ist. Sonst würde jeder Lasttest auf dem Abbild dieses Nachholen mitmessen, und das Ergebnis hinge vom Alter des Abbilds ab.
 - Nur hier verschickt Hermes im Nachbau Mails, und zwar an den Ersatz-Server. Im Vergleich hat es keinen Mailzugang: Ein Stand, der `BREVO_API_BASE` nicht kennt, würde sonst beim echten Anbieter anfragen.
 - Alle Anrufe sind ausgehend. Für eingehende Anrufe auf US-Nummern kennt Hermes keinen Minutenpreis (`src/billing/telnyx-minutenpreise.ts`), sie bekämen nie einen Kostenbeleg.
-
-### Auf Staging
-
-Mit `ort: staging` füllt der Workflow die Staging-Datenbank. Er braucht den Lastmodus (`ART=kurz node scripts/last/modus.mjs last`, danach `normal`, siehe „Soll je Art“) und diese Werte:
-
-- Die Speichergröße der Staging-Datenbank (`STAGING_SPEICHER_BYTES`) muss der im Render-Dashboard entsprechen; der Bestand legt bis 80 % davon an.
-- In `staging-last` `MAX_NUMBERS` mindestens die Kunden der Stufe und `MAX_NUMBERS_PER_TENANT` (Quelle: `src/konfiguration/rohwerte-provisioning.ts`). Diese Werte prüft niemand vorab. Die übrigen Grenzwerte und die Zahl der Instanzen stehen unter „Soll je Art“.
-- In `staging-last` `RETENTION_DAYS=0` (Quelle: `src/konfiguration/rohwerte-privacy.ts`): Sonst löscht Hermes beendete Anrufe nach Ablauf der Frist, und ein fertiger Bestand gilt als halb angelegt.
-- Das Secret `STAGING_DATENBANK_URL`: die externe Adresse der Datenbank von `staging-last` (im Render-Dashboard „External Database URL“, nicht die interne `DATABASE_URL`, die ein GitHub-Runner nicht erreicht), mit `?sslmode=require`; ohne verifizierte TLS-Verbindung öffnet das Skript sie nicht. Sie erscheint in keiner Ausgabe.
-
-Das Vorbereiten nutzt dieselbe Vorabprüfung wie der Lastlauf und liefert wie er einen fremden Stand selbst aus (Gründe und Abhilfe unter „Lasttreiber“). Erst danach zählt es den Bestand und legt die Teile fest. Die Einstellungen am Ersatz ändert es nicht, das macht jeder Teil.
-
-Das Anlegen bricht vor dem ersten Kunden ab, wenn Staging nicht `attrappe` meldet, die Zahl der Testkunden nicht 0 ist und auch nicht zwischen der Kundenzahl der vorigen Stufe und der der Stufe liegt (`bestand_passt_nicht`) oder die Datenbank die Größengrenze erreicht hat. Auf einem vorhandenen Bestand, etwa dem der vorigen Stufe oder dem eines abgebrochenen Laufs, legt es nur die fehlenden Kunden an, unter Nummern hinter der höchsten vergebenen. Kunden ohne Anruf sperren den Start nicht; der Abschluss meldet sie. Der Abschluss ist nur grün, wenn die Zahl der Testkunden genau die der Stufe ist und jeder mindestens einen Anruf hat. Die Zusammenfassung nennt gezählte, vorhandene und neu angelegte Kunden, Kunden ohne Anruf, gezählte Anrufe, Laufzeit und `pg_database_size` vorher und nachher.
-
-Jeder Teil misst seine Datenbankabfragen selbst, weil zwischen zwei Teilen ein Deploy oder Lastlauf laufen darf. Der Abschluss zählt die Teile zusammen und nennt die 20 teuersten Abfragen; Teile ohne Messung stehen mit ihrer Nummer darunter. Abbruchgründe siehe „Teuerste Datenbankabfragen“.
-
-Das Vorbereiten und jeder Teil belegen Staging (Gruppe `staging-belegt`), dazwischen ist es frei. Stellt in so einer Lücke eine Reihe oder der Ablauf „staging“ den Normalmodus her, bricht der nächste Teil vor seinem ersten Kunden ab, echte Anrufe entstehen nicht. Dann den Lastmodus wieder herstellen und den Teil noch einmal starten. Vorbereiten und Teile warten auf einen laufenden Lastlauf, und Deploys warten bis zu ihrem Ende, auch der des Nachtlaufs. Der Nachtlauf kann sich dadurch um Stunden verschieben, und Better Stack kann das als ausbleibend melden.
 
 ## Auflegen (`POST /v2/calls/{call_control_id}/actions/hangup`)
 
@@ -314,9 +316,46 @@ Beantwortet Hermes ein Ereignis an `/voice/vorspann` oder den Endstatus an `/voi
 
 ## `POST /ersatz/einstellungen`
 
-Ändert mit `Authorization: Bearer <ERSATZ_ZUGANG>` die wirksamen Werte im laufenden Betrieb: `fehlerquote`, `rueckfrageAnteil`, `gespraechMs` und `wartezeiten`, einzeln oder zusammen. Sie gelten sofort für alle folgenden Anfragen und bis zum nächsten Neustart; ein laufendes Gespräch behält seine Dauer. Nach jedem Start gelten feste Werte: keine erfundenen Fehler, keine Rückfragen, 50 Sekunden Gesprächsdauer, keine Wartezeiten (`STARTWERTE` in `scripts/ersatz/einstellungen.mjs`). Die Antwort nennt alle vier wirksamen Werte. Jedes angenommene Setzen beginnt `gescheiterteAuflegebefehle` in `GET /status` wieder bei 0, auch wenn sich kein Wert ändert. Ist ein Feld ungültig oder unbekannt oder fehlt jedes Feld: `400`, und nichts ändert sich. Grenzen: `scripts/ersatz/einstellungen.mjs`.
+Ändert mit `Authorization: Bearer <ERSATZ_ZUGANG>` die wirksamen Werte im laufenden Betrieb: `fehlerquote`, `rueckfrageAnteil`, `gespraechMs`, `wartezeiten` und `mitschrift`, einzeln oder zusammen. Sie gelten sofort für alle folgenden Anfragen und bis zum nächsten Neustart; ein laufendes Gespräch behält seine Dauer. Nach jedem Start gelten feste Werte: keine erfundenen Fehler, keine Rückfragen, 50 Sekunden Gesprächsdauer, keine Wartezeiten, keine Mitschrift (`STARTWERTE` in `scripts/ersatz/einstellungen.mjs`). Die Antwort nennt alle wirksamen Werte. Jedes angenommene Setzen beginnt `gescheiterteAuflegebefehle` in `GET /status` wieder bei 0, auch wenn sich kein Wert ändert. Ist ein Feld ungültig oder unbekannt oder fehlt jedes Feld: `400`, und nichts ändert sich. Grenzen: `scripts/ersatz/einstellungen.mjs`.
 
 `wartezeiten` ist `aus` oder `echt`. Mit `echt` antwortet jeder Weg eines Anbieters so langsam wie in der Produktion, auch mit einem erfundenen Fehler. Median, p95 und Quelle je Anbieter und Weg stehen in `scripts/ersatz/wartezeiten.mjs`, gezogen wird daraus mit Streuung (logarithmische Normalverteilung, `verzoegerung.mjs`). Jeder Anbieter hat seine eigene, immer gleiche Folge; jedes Setzen von `wartezeiten` beginnt sie von vorn. Die Sprachausgabe schickt das erste Tonstück sofort und den Rest nach der Wartezeit, weil die Produktion die Zeit bis zum vollständigen Ton misst und Hermes ohne frühes erstes Stück abbricht. `/status` und Wege unter `/ersatz/` warten nie.
+
+`mitschrift` ist `aus` oder `an`. Mit `an` hebt der Ersatz jede Anfrage an einen Anbieter auf, `aus` leert die Mitschrift. Im Lasttest bleibt sie aus, sonst wüchse der Speicher mit der Last. Kein Lastlauf schaltet sie aus: Wer sie an einem gemeinsamen Ersatz von Hand einschaltet, schaltet sie danach wieder aus.
+
+## In gewöhnlichen Tests
+
+`starteNachbau(t)` aus `test/gemeinsam/nachbau.js` startet einen eigenen Ersatz mit eingeschalteter Mitschrift. `umgebungFuerHermes` enthält die Adressen aller Anbieter und die Schlüssel für Hermes. Bestellungen und Mitschrift gehören dieser einen Instanz, gleichzeitige Tests sehen voneinander nichts.
+
+**Wo er startet:** in einem einzelnen Test mit dessen `t`. Für die ganze Datei auf oberster Ebene, mit `await starteNachbau({ after })` und `after` aus `node:test`, vor `before` und den Tests. Nie innerhalb von `before`: Ein dort angemeldetes `after` läuft gleich nach dem `before`, und der Ersatz ist vor dem ersten Test beendet.
+
+**Anrufe:** `HERMES_ADRESSE` ist hier leer, der Test steuert den Anruf selbst. Der Ersatz nimmt Wahl und Auflegen an, meldet Hermes aber nichts und beendet keinen Anruf von sich aus. Abheben, Ende der Ansage und Auflegen meldet der Test an Hermes. Davon erfährt der Ersatz nichts: Soll Hermes eine Leitung als abgehoben sehen, bestellt der Test `GET /v2/calls/{call_control_id}` mit `is_alive: true`.
+
+**Verbindungen:** Eine ruhende Verbindung hält der Ersatz eine Stunde offen, auch im Lasttest. Mit dem Standard von Node (5 Sekunden) träfe die nächste Anfrage eines lange beschäftigten Testprozesses auf eine getrennte Verbindung (`ECONNRESET`).
+
+Alle drei Wege verlangen `Authorization: Bearer <ERSATZ_ZUGANG>`. `pfad` ist eine Vorlage aus `GET /ersatz/pfade` oder ein konkreter Pfad dazu, ohne Abfrage (`?…`). Ein konkreter Pfad steht so da, wie Hermes ihn sendet, also kodiert: `conv%3Aa` statt `conv:a`. Einen Weg, den kein Anbieter im Ersatz hat, lehnen Bestellen und Nachlesen mit `400` ab.
+
+### `POST /ersatz/bestellungen`
+
+Bestellt mit `{"methode", "pfad", "status", "inhalt", "anzahl"}` die nächste Antwort eines Weges oder mit `{"methode", "pfad", "ausbleibt": true, "anzahl"}`, dass sie ausbleibt. Antwortet mit `{"id"}`.
+
+| Angabe | Bedeutung |
+|---|---|
+| `status` | 200 bis 599; Pflicht, außer mit `ausbleibt` |
+| `inhalt` | Text, der unverändert als `application/json` hinausgeht; ohne Angabe leer |
+| `ausbleibt` | `true`: Der Ersatz nimmt die Anfrage an und schweigt, bis die Bestellung zurückgenommen wird oder der Anrufer abbricht; nur ohne `status` und `inhalt` |
+| `anzahl` | für wie viele Anfragen sie gilt: ab 1 oder `"alle"`; ohne Angabe 1 |
+
+Mehrere Bestellungen für einen Weg gelten der Reihe nach, danach antwortet der Ersatz wieder wie gewohnt. Eine Bestellung geht vor `fehlerquote` und `wartezeiten`. Eine Anfrage mit falschem Schlüssel bekommt weiter `401` und verbraucht keine Bestellung. Eine ungültige oder unbekannte Angabe ergibt `400`.
+
+### `DELETE /ersatz/bestellungen/{id}`
+
+Nimmt eine Bestellung zurück, im Test mit `nimmZurueck(id)`. Danach gilt sofort die nächste passende, sonst das gewohnte Verhalten. Anfragen, die wegen `ausbleibt` noch warten, beantwortet der Ersatz dann in der Reihenfolge ihres Eingangs, als kämen sie gerade an. Das geht auch, wenn die Bestellung schon verbraucht ist. Unbekannte oder schon zurückgenommene Kennung: `404`.
+
+### `GET /ersatz/anfragen`
+
+Liefert mit `?methode=…&pfad=…` die Anfragen an einen Weg in der Reihenfolge des Eingangs, ohne Abfrage alle. Jede hat `methode`, `pfad`, `abfrage`, `kopf` (Namen klein geschrieben) und `inhalt` (Text). `abfrage` ist der Text hinter dem `?`, so wie er ankam, ohne Abfrage leer; einzelne Werte liest ein Test mit `new URLSearchParams(abfrage).getAll("expand[]")`. `inhalt` ist `null`, wenn der Ersatz die Anfrage mit `401`, `413` oder `501` abgelehnt hat, ohne sie ganz zu lesen. Anfragen an `/status` und `/ersatz/…` stehen nie darin. Ist die Mitschrift aus: `409`.
+
+Mit `mindestens=<n>` (ganze Zahl ab 1, sonst `400`) kommt die Antwort erst, wenn so viele passende Anfragen da sind. Im Test wartet so `warteAufAnfragen(t, weg, mindestens)`. Eine eigene Frist gibt es nicht, das Warten endet mit dem Test (`t.signal`). Schaltet jemand die Mitschrift währenddessen aus, bekommt der Wartende `409`.
 
 ## `POST /ersatz/gespraechsdauer`
 
@@ -324,7 +363,7 @@ Legt mit `{"nummer", "dauerMs"}` und `Authorization: Bearer <ERSATZ_ZUGANG>` fes
 
 ## `POST /ersatz/kasse-bezahlen`
 
-Eine Kasse auf der eigenen Seite (`ui_mode=elements`) bleibt offen, weil im echten Betrieb der Browser gegen Stripe bezahlt. Diesen Schritt ersetzt `{"kasse", "email", "name"}` mit `Authorization: Bearer <ERSATZ_ZUGANG>`; `kasse` ist die Kennung aus der Antwort von `checkout-session`. Hat die Kasse noch keinen Kunden, legt der Ersatz ihn an (`email` Pflicht), dann Abo und Meldung an Hermes. Die Antwort ist die bezahlte Sitzung samt `return_url`. Unbekannte oder nicht offene Kasse: `400`. So kauft auch jeder neue Kunde im Lasttest: `checkout-session`, `checkout-bereit`, dieser Schritt, `return` (Quelle: `schliesseAboAb` in `scripts/last/kundenweg.js`).
+Eine Kasse auf der eigenen Seite (`ui_mode=elements`) bleibt offen, weil im echten Betrieb der Browser gegen Stripe bezahlt. Diesen Schritt ersetzt `{"kasse", "email", "name"}` mit `Authorization: Bearer <ERSATZ_ZUGANG>`; `kasse` ist die Kennung aus der Antwort von `checkout-session`. Hat die Kasse noch keinen Kunden, legt der Ersatz ihn an (`email` Pflicht), dann Abo und Meldung an Hermes. Die Antwort ist die bezahlte Sitzung samt `return_url`. Unbekannte oder nicht offene Kasse: `400`. Eine Sitzung ohne `ui_mode=elements`, also eine Bezahlseite bei Stripe, lehnt der Ersatz schon beim Anlegen mit `400` ab. So kauft auch jeder neue Kunde im Lasttest: `checkout-session`, `checkout-bereit`, dieser Schritt, `return` (Quelle: `schliesseAboAb` in `scripts/last/kundenweg.js`).
 
 ## `GET /ersatz/pfade`
 
@@ -343,7 +382,8 @@ Die festen Fassungen liegen unter `test/last/anbieter-beschreibungen/`; Quelle u
 | `rueckfrageAnteil` | wirksamer Anteil der Anrufe mit Rückfrage in Prozent |
 | `gespraechMs` | wirksame mittlere Gesprächsdauer |
 | `wartezeiten` | `echt`, wenn die Anbieter-Wege so langsam wie in der Produktion antworten, sonst `aus` |
+| `mitschrift` | `an`, wenn der Ersatz Anfragen für `GET /ersatz/anfragen` aufhebt, sonst `aus` |
 | `gescheiterteAuflegebefehle` | Auflegebefehle für aus- und eingehende Anrufe, die der Ersatz seit dem Start oder dem letzten angenommenen `POST /ersatz/einstellungen` mit einem erfundenen Fehler beantwortet hat |
-| `nummernabfragen` | Abfragen einzelner Nummern bei ElevenLabs (`GET /v1/convai/phone-numbers/{phone_number_id}`) seit dem Start |
+| `nummernabfragen` | Abfragen der Nummernliste (`GET /v1/convai/phone-numbers`) und einzelner Nummern (`GET /v1/convai/phone-numbers/{phone_number_id}`) bei ElevenLabs seit dem Start |
 | `commit` | Commit, mit dem der Ersatz läuft (bei Render aus `RENDER_GIT_COMMIT`), sonst leer |
 | `unbekanntePfade` | Pfade, die der Ersatz nicht kennt (Antwort `501`); nach einem Smoke-Lauf soll die Liste leer sein |

@@ -17,6 +17,7 @@ const NPM_EIGENER_ZWISCHENSPEICHER = "node-compile-cache";
 const HTTP_OK = 200;
 const REPOSITORY = "sundartha/hermes";
 const LAUF_TOKEN = "lauf-token-nur-im-test";
+const OHNE_BESTAND = Object.freeze(["--bestand=ohne"]);
 const GITHUB_ANTWORTET_NICHT = Object.freeze({ verhalten: "antwortet nicht" });
 export const STARTET_CONTAINER = /^(run|create|start)\b/m;
 export const PAKET_FEHLT = "echo 'npm error Probe: Paket fehlt' >&2; exit 1";
@@ -111,14 +112,14 @@ function ghImPfad(github, pfad) {
   };
 }
 
-export async function vergleiche(t, { repo, staende = [], produktion = "antwortet nicht", github = GITHUB_ANTWORTET_NICHT, pfad = process.env.PATH, last = {}, davor }) {
+export async function vergleiche(t, { repo, staende = [], vorgaben = OHNE_BESTAND, produktion = "antwortet nicht", github = GITHUB_ANTWORTET_NICHT, pfad = process.env.PATH, last = {}, davor }) {
   const gh = ghImPfad(github, pfad);
   const ordner = neuerTempOrdner();
   const arbeitsordner = neuerTempOrdner();
   const ergebnisse = join(ordner, "ergebnisse");
   const [zusammenfassung, anfragen, protokoll] = ["zusammenfassung.md", "anfragen", "protokoll"].map((name) => join(ordner, name));
   for (const datei of [zusammenfassung, anfragen, protokoll]) writeFileSync(datei, "");
-  const lauf = await nachbauBisZumEnde(t, [...staende, "--ergebnisse", ergebnisse, "--", process.execPath, LAST, protokoll, JSON.stringify(last)], {
+  const lauf = await nachbauBisZumEnde(t, [...vorgaben, ...staende, "--ergebnisse", ergebnisse, "--", process.execPath, LAST, protokoll, JSON.stringify(last)], {
     pfad: gh.pfad,
     davor,
     programm: join(repo, "scripts/last/vergleich.mjs"),

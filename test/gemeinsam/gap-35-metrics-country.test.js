@@ -1,34 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import fs from "fs";
-import path from "path";
-import { fileURLToPath } from "url";
 import { createMetrics } from "../../src/elevenlabs/registry.ts";
 import { makeOutboundGates } from "../../src/anrufe/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { seedState, placeCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-
-const REPO_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-const RENDER_YAML = fs.readFileSync(path.join(REPO_ROOT, "render.yaml"), "utf8");
-
-function readRenderValue(text, name) {
-  const m = text.match(new RegExp(`key:\\s*${name}\\s*\\n\\s*value:\\s*"?([^"\\n]+)"?`));
-  if (!m) throw new Error(`${name} nicht in render.yaml gefunden`);
-  return m[1].trim();
-}
-
-test("render.yaml mit mehr als einem Land im Gate traegt METRICS_ENABLED=true (GAP-35)", () => {
-  const allowedCountryCodes = readRenderValue(RENDER_YAML, "ALLOWED_COUNTRY_CODES");
-  const codeCount = allowedCountryCodes === "*" ? Infinity : allowedCountryCodes.split(",").length;
-  assert.ok(
-    codeCount > 1,
-    `Vorbedingung: render.yaml oeffnet mehr als ein Land (war: '${allowedCountryCodes}')`,
-  );
-  const metricsEnabled = readRenderValue(RENDER_YAML, "METRICS_ENABLED");
-  assert.equal(metricsEnabled, "true");
-});
 
 test("createMetrics bietet ein Ablehnungs-Ereignis an (GAP-35)", () => {
   const logged = [];

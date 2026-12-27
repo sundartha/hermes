@@ -10,15 +10,29 @@ import { parse } from "yaml";
 
 import { STAGING_ADRESSE, STAGING_DIENST } from "../../scripts/last/ziel.mjs";
 import { RENDER_SCHLUESSEL_BEISPIEL, TELNYX_RESERVIERUNG_SCHLUESSEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { DATENBANK_KENNWORT } from "./bestand-welt.js";
 import { DIENSTE, stelleAuslieferung } from "./modus-auslieferung.js";
 import { stelleUhr } from "./staging-welt.js";
-import { COMMIT, ERSATZ, ZUGAENGE } from "./staging-zugaenge.js";
+import { COMMIT, ERSATZ, ZUGAENGE as ZUGAENGE_ALLGEMEIN } from "./staging-zugaenge.js";
 
 const PROGRAMM = "scripts/last/modus.mjs";
 const VORSPANN = fileURLToPath(new URL("./modus-netz-vorspann.mjs", import.meta.url));
-const NUR_FUER_NORMAL = ["RENDER_API_KEY", "STAGING_STATUS_TOKEN", "GITHUB_SHA"];
+const NUR_FUER_NORMAL = ["RENDER_API_KEY", "STAGING_STATUS_TOKEN", "STAGING_DATENBANK_URL", "GITHUB_SHA"];
 const OEFFENTLICH = [COMMIT, ERSATZ];
-const GEHEIM = [TELNYX_RESERVIERUNG_SCHLUESSEL, ...Object.values(ZUGAENGE).filter((wert) => !OEFFENTLICH.includes(wert))];
+const DATENBANK_ROLLE = "rolle_erfunden";
+const DATENBANK_KENNWORT_KODIERT = `${DATENBANK_KENNWORT}%2Fkodiert`;
+const DATENBANK_KENNUNG = "dpg-modusprobe0123456789-a";
+export const RECHNER_VON_AUSSEN = `${DATENBANK_KENNUNG}.frankfurt-postgres.render.com`;
+const NORMALE_DATENBANK = "hermes_staging";
+
+export const adresseAmDienst = (datenbank) =>
+  `postgresql://${DATENBANK_ROLLE}:${DATENBANK_KENNWORT_KODIERT}@${DATENBANK_KENNUNG}:5433/${datenbank}?sslmode=require&application_name=hermes`;
+export const adresseVonAussen = (datenbank = NORMALE_DATENBANK, rechner = RECHNER_VON_AUSSEN) =>
+  `postgresql://${DATENBANK_ROLLE}:${DATENBANK_KENNWORT_KODIERT}@${rechner}/${datenbank}?sslmode=require`;
+
+export const ZUGAENGE = Object.freeze({ ...ZUGAENGE_ALLGEMEIN, STAGING_DATENBANK_URL: adresseVonAussen() });
+const AUS_DER_DATENBANKADRESSE = [DATENBANK_KENNUNG, DATENBANK_ROLLE, DATENBANK_KENNWORT, "postgresql://"];
+const GEHEIM = [TELNYX_RESERVIERUNG_SCHLUESSEL, ...AUS_DER_DATENBANKADRESSE, ...Object.values(ZUGAENGE).filter((wert) => !OEFFENTLICH.includes(wert))];
 const WARTEZEIT = /\b\d+ Minuten\b/g;
 const DIENST_NAME = "hermes-staging";
 const FREMDER_DIENST = "srv-fremderfunden9";
@@ -42,8 +56,9 @@ export const WERTE_LAST = Object.freeze({
   RATE_LIMIT_PER_MIN: "20000",
   SHUTDOWN_DRAIN_TIMEOUT_MS: "25000",
   LLM_PROVIDER: "anthropic",
-  CLAUDE_MODEL: "claude-haiku-4-5",
+  LLM_MODEL: "claude-haiku-4-5",
   PRECALL_BRIEFING_MODEL: "claude-sonnet-5",
+  RETENTION_DAYS: "0",
   SERVER_INSTANCES: "1",
 });
 export const WERTE_GRENZEN = Object.freeze({
@@ -61,10 +76,11 @@ function werteImNormalmodus() {
   return Object.fromEntries(envVars.filter(({ key }) => key !== undefined).map(({ key, value }) => [key, value ?? `erfunden-${key}`]));
 }
 
-const NORMALWERTE = Object.freeze(werteImNormalmodus());
+const NORMALWERTE = Object.freeze({ ...werteImNormalmodus(), DATABASE_URL: adresseAmDienst(NORMALE_DATENBANK) });
+const AUF_DER_LASTDATENBANK = Object.freeze({ DATABASE_URL: adresseAmDienst("hermes_last") });
 export const NORMAL = Object.freeze({ gruppen: [GRUPPE_ECHT], instanzen: 1, werte: NORMALWERTE });
-export const LAST = Object.freeze({ gruppen: [GRUPPE_LAST], instanzen: 1, werte: Object.freeze({ ...NORMALWERTE, ...WERTE_LAST }) });
-export const GRENZEN = Object.freeze({ gruppen: [GRUPPE_LAST], instanzen: 2, werte: Object.freeze({ ...NORMALWERTE, ...WERTE_GRENZEN }) });
+export const LAST = Object.freeze({ gruppen: [GRUPPE_LAST], instanzen: 1, werte: Object.freeze({ ...NORMALWERTE, ...AUF_DER_LASTDATENBANK, ...WERTE_LAST }) });
+export const GRENZEN = Object.freeze({ gruppen: [GRUPPE_LAST], instanzen: 2, werte: Object.freeze({ ...NORMALWERTE, ...AUF_DER_LASTDATENBANK, ...WERTE_GRENZEN }) });
 
 const UMGESTELLTE_WERTE = new Set(Object.keys(WERTE_GRENZEN).flatMap((name) => [NORMAL, LAST, GRENZEN].map(({ werte }) => werte[name])));
 const nieInDerAusgabe = [...UMGESTELLTE_WERTE].filter((wert) => wert?.length >= KUERZESTER_GEPRUEFTER_WERT);

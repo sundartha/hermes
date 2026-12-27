@@ -1,6 +1,6 @@
 import { imMandantenArbeit } from "../db/im-mandanten-arbeit.ts";
-import { ANRUF_BEGINN_FRIST_MS } from "../begriffe/anrufe.ts";
-import { angehalteneZeit } from "../utils/zeitquelle.ts";
+import { ANRUF_BEGINN_FRIST_MS } from "../begriffe/eingang.ts";
+import { angehalteneZeit } from "../utils/eingang.ts";
 
 const FEHLER = "[fristen] faellige Fristen lesen fehlgeschlagen:";
 const NUR_OHNE_LEBENDEN_BESITZER = Object.freeze(new Set(["abfrage", "uebergabe"]));

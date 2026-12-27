@@ -61,18 +61,20 @@ test("recordVoiceMinuteMeter: 0 Minuten -> kein Event", () => {
   assert.equal(store.usageEvents.length, 0);
 });
 
-test("recordVoiceMinuteMeter: N Minuten -> Event mit kind und quantity", () => {
-  const store = fakeStore();
-  const { recordVoiceMinuteMeter } = makeMetering({ store });
-  const call = makeCall();
-  recordVoiceMinuteMeter(call);
-  assert.equal(store.usageEvents.length, 1);
-  const [ev] = store.usageEvents;
-  assert.equal(ev.tenantId, TENANT_A);
-  assert.equal(ev.callId, call.id);
-  assert.equal(ev.kind, USAGE_EVENT_KIND.VOICE_MINUTE);
-  assert.equal(ev.quantity, 1);
-});
+for (const direction of ["outbound", "inbound"]) {
+  test(`recordVoiceMinuteMeter: N Minuten (${direction}) -> Event mit kind und quantity`, () => {
+    const store = fakeStore();
+    const { recordVoiceMinuteMeter } = makeMetering({ store });
+    const call = makeCall({ direction });
+    recordVoiceMinuteMeter(call);
+    assert.equal(store.usageEvents.length, 1);
+    const [ev] = store.usageEvents;
+    assert.equal(ev.tenantId, TENANT_A);
+    assert.equal(ev.callId, call.id);
+    assert.equal(ev.kind, USAGE_EVENT_KIND.VOICE_MINUTE);
+    assert.equal(ev.quantity, 1);
+  });
+}
 
 function makeNumber({ id = "num_1", tenantId = TENANT_A, monthlyCostCents } = {}) {
   return {
@@ -152,7 +154,7 @@ test("recordNumberMonthMeter: ohne gelernten Preis -> kein Event (fail-closed)",
   );
 });
 
-test("GAP-06: der wiederkehrende Ausloeser bucht ueber drei Kalendermonate genau drei Belege (einen je Monat)", async () => {
+test("Die Monatsmiete einer Nummer wird über drei Monate genau dreimal gebucht, einmal je Monat", async () => {
   const { s, store } = stateWithNumbers([makeNumber({ monthlyCostCents: MONTHLY_RENT_CENTS })]);
   const lauf = monatslauf(makeMetering({ store }).recordDueNumberMonthMeters, s);
 
@@ -171,7 +173,7 @@ test("GAP-06: der wiederkehrende Ausloeser bucht ueber drei Kalendermonate genau
   }
 });
 
-test("GAP-06: derselbe Ausloeser zweimal im selben Monat -> ein Beleg, nicht zwei", async () => {
+test("Läuft die Buchung im selben Monat mehrmals, entsteht nur ein Beleg", async () => {
   const { s, store } = stateWithNumbers([makeNumber({ monthlyCostCents: MONTHLY_RENT_CENTS })]);
   const lauf = monatslauf(makeMetering({ store }).recordDueNumberMonthMeters, s);
 
@@ -182,7 +184,7 @@ test("GAP-06: derselbe Ausloeser zweimal im selben Monat -> ein Beleg, nicht zwe
   assert.equal(numberMonthBelege(s).length, 1);
 });
 
-test("GAP-06: der zweite Ausloeser bucht den vom ersten bereits gebuchten Monat nicht nach", async () => {
+test("Ist die Miete beim Kauf schon gebucht, bucht der Monatslauf sie im selben Monat nicht noch einmal", async () => {
   const number = makeNumber({ monthlyCostCents: MONTHLY_RENT_CENTS });
   const { s, store } = stateWithNumbers([number]);
   const { recordNumberMonthMeter, recordDueNumberMonthMeters } = makeMetering({ store });

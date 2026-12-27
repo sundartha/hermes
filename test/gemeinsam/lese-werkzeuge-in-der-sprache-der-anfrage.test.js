@@ -25,7 +25,7 @@ const SPRACHE = "hermes/locale";
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 180_000;
 const LESE_WERKZEUGE = ["get_call_status", "get_call_result", "list_calls", "get_agent_status", "get_agent_number"];
-const OHNE_SPRACHFELD = ["cancel_call", "await_call_event", "answer_consult", "check_inbox", "list_action_items"];
+const OHNE_SPRACHFELD = ["cancel_call", "answer_consult", "check_inbox", "list_action_items"];
 const SPRACHFELD_BESCHREIBUNG =
   "REQUIRED. The language the user writes in this conversation with you - any language code, e.g. es or pt-br. " +
   "There is no default. It is the language of the labels shown to the user with this result; it does not change the language of the call. " +

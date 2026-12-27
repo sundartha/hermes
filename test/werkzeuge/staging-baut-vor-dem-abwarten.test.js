@@ -5,11 +5,17 @@ import { after, test } from "node:test";
 import { ausgabeAnlegen } from "../../tools/deploy-weg/ausgabe.mjs";
 import { einstellungenLesen } from "../../tools/deploy-weg/einstellungen.mjs";
 import { staging } from "../../tools/deploy-weg/staging.mjs";
-import { workflow } from "../helpers/workflow-ausdruck.js";
+import { laeuft, laufendeSchritte, textMitAusdruecken, umgebungVon, workflow } from "../helpers/workflow-ausdruck.js";
 
 const { entscheiden, staging: stagingJob } = workflow("staging.yml").jobs;
-const schrittStelle = (befehl) => stagingJob.steps.findIndex(({ run }) => run === `node tools/deploy-weg.mjs ${befehl} --commit "$GITHUB_SHA"`);
-const bauSchritt = stagingJob.steps[schrittStelle("staging-bauen")];
+const befehlVon = (befehl) => `node tools/deploy-weg.mjs ${befehl} --commit "$GITHUB_SHA"`;
+const BAUEN = befehlVon("staging-bauen");
+const ABWARTEN = befehlVon("staging");
+const schrittMit = (job, befehl) => {
+  const schritt = job.steps.find(({ run }) => run === befehl);
+  assert.ok(schritt, `kein Schritt führt „${befehl}“ aus`);
+  return schritt;
+};
 
 const COMMIT = "e2132525" + "a".repeat(32);
 const ALT = "41e3ddbe" + "b".repeat(32);
@@ -21,28 +27,38 @@ after(() => {
   for (const eintrag of server) eintrag.close();
 });
 
-test("ein eigener Job entscheidet vor dem Staging-Job, ob gebaut wird", () => {
-  assert.ok(entscheiden.steps.some(({ run }) => run === 'node tools/deploy-weg.mjs staging-entscheiden --commit "$GITHUB_SHA"'));
-  assert.equal(entscheiden.permissions.actions, "read");
-  assert.equal(entscheiden.outputs.bauen, "${{ steps.urteil.outputs.bauen }}");
-  assert.equal(stagingJob.needs, "entscheiden");
-  assert.equal(stagingJob.if, "needs.entscheiden.outputs.bauen == 'ja'");
+test("der Staging-Job läuft genau dann, wenn der Schritt staging-entscheiden „ja“ meldet, und der darf die früheren Läufe lesen", () => {
+  const urteil = schrittMit(entscheiden, befehlVon("staging-entscheiden"));
+  for (const [bauen, erwartet] of [["ja", true], ["nein", false], ["", false]]) {
+    const gemeldet = textMitAusdruecken(entscheiden.outputs.bauen, { steps: { [urteil.id]: { outputs: { bauen } } } });
+    const needs = { [stagingJob.needs]: { result: "success", outputs: { bauen: gemeldet } } };
+    assert.equal(laeuft(stagingJob.if, { github: { event_name: "push" }, inputs: {}, needs }), erwartet, `entscheiden meldet „${bauen}“`);
+  }
+  assert.equal(entscheiden.permissions.actions, "read", "ohne dieses Recht sieht die Entscheidung keinen gebauten Stand und baut bei jedem Merge");
 });
 
-test("der Staging-Job löst den Bau vor dem Abwarten aus, mit dem Render-Schlüssel und für genau den Commit", () => {
-  assert.ok(bauSchritt, "der Job staging baut genau den Commit des Laufs");
-  assert.ok(schrittStelle("staging-bauen") < schrittStelle("staging"), "gebaut wird vor dem Abwarten");
-  assert.equal(bauSchritt.env.RENDER_API_KEY, "${{ secrets.RENDER_API_KEY }}");
+const ANLAESSE = [
+  { anlass: "nach einem Merge", ereignis: "push", eingaben: {}, erwartet: [BAUEN, ABWARTEN] },
+  { anlass: "im Zeitplan", ereignis: "schedule", eingaben: {}, erwartet: [BAUEN, ABWARTEN] },
+  { anlass: "von Hand", ereignis: "workflow_dispatch", eingaben: { alarmprobe: false }, erwartet: [BAUEN, ABWARTEN] },
+  { anlass: "bei der Alarmprobe", ereignis: "workflow_dispatch", eingaben: { alarmprobe: true }, erwartet: [] },
+];
+
+for (const { anlass, ereignis, eingaben, erwartet } of ANLAESSE) {
+  test(`der Staging-Job ${anlass}: ${erwartet.length > 0 ? "erst bauen, dann abwarten, für genau den Commit des Laufs" : "weder bauen noch abwarten"}`, () => {
+    const befehle = laufendeSchritte(stagingJob, { github: { event_name: ereignis }, inputs: eingaben }).map(({ run }) => run);
+    assert.deepEqual(befehle.filter((befehl) => /deploy-weg\.mjs staging/.test(befehl ?? "")), erwartet);
+  });
+}
+
+test("der Bau bekommt den Render-Schlüssel", () => {
+  assert.equal(umgebungVon(schrittMit(stagingJob, BAUEN), { secrets: { RENDER_API_KEY: SCHLUESSEL } }).RENDER_API_KEY, SCHLUESSEL);
 });
 
 test("der Staging-Job bekommt den privaten Telnyx-Schlüssel nicht", () => {
-  const { env } = stagingJob.steps[schrittStelle("staging")];
+  const { env } = schrittMit(stagingJob, ABWARTEN);
   assert.equal(env.STAGING_STATUS_TOKEN, "${{ secrets.STAGING_STATUS_TOKEN }}");
   assert.doesNotMatch(JSON.stringify(stagingJob), /STAGING_TELNYX_PRIVATE_KEY/, "der Job staging nennt STAGING_TELNYX_PRIVATE_KEY nicht");
-});
-
-test("die Probemeldung nach Slack baut nicht", () => {
-  assert.equal(bauSchritt.if, "github.event_name != 'workflow_dispatch' || !inputs.alarmprobe");
 });
 
 test("der Befehl staging liest den Render-Schlüssel für die Diagnose", () => {

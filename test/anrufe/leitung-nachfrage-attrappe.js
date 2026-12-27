@@ -152,10 +152,10 @@ export const VORSPANN_ZUSTAND_SQL = `INSERT INTO vorspann_zustand (call_id, tena
   VALUES ($1, $2, 'vorspann-' || $1, 'Guten Tag', now() + interval '1 hour', 'cc_callee_' || $1, '{}'::jsonb, '[]'::jsonb, true)`;
 
 export const EINGEHEND_SQL = `INSERT INTO call (id, tenant_id, stream_token, direction, status, provider, cost_profile, from_e164, to_e164, language,
-    twilio_sid, elevenlabs_conversation_id, el_nachlauf_started_at, started_at, answered_at, max_duration_s)
+    twilio_sid, elevenlabs_conversation_id, started_at, answered_at, max_duration_s)
   SELECT a.id, a.tenant_id, 'token-' || a.id, 'inbound', 'active', 'telnyx', 'telnyx_inbound_el_convai', '+4915112345678', '+15005550006', 'de',
-    'v3:' || a.id, a.gespraech, a.nachlauf::timestamptz, a.begonnen, a.abgehoben, a.dauer
-  FROM jsonb_to_recordset($1::jsonb) AS a(id text, tenant_id text, gespraech text, nachlauf text, begonnen text, abgehoben text, dauer int)`;
+    'v3:' || a.id, a.gespraech, a.begonnen, a.abgehoben, a.dauer
+  FROM jsonb_to_recordset($1::jsonb) AS a(id text, tenant_id text, gespraech text, begonnen text, abgehoben text, dauer int)`;
 
 export const ENDE_SQL = `SELECT c.status, c.failure_reason, c.answered_at, c.ended_at, c.bridged_at, c.call_control_id, c.el_call_control_id,
     (SELECT COALESCE(sum(quantity), 0)::int FROM usage_event u WHERE u.call_id = c.id AND u.kind = 'voice_minute') AS minuten,

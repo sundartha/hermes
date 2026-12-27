@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { RECIPIENT_NAME_MAX_LENGTH, openingSentenceSchema } from "../begriffe/anrufe.ts";
+import { RECIPIENT_NAME_MAX_LENGTH, openingSentenceSchema } from "../begriffe/eingang.ts";
 import { sprachangabeOf } from "../i18n/eingang.ts";
 
 const CALL_SUBJECT_OUTPUT = {
@@ -19,38 +19,28 @@ export const CALL_STATUS_OUTPUT = {
   failure_reason: z.string().nullable(),
 };
 
-const RESULT_CARD_OUTPUT = {
-  outcome: z.string().nullable(),
-  commitments: z.array(z.string()),
-  counterparty_commitments: z.array(z.string()),
-  open_points: z.array(z.string()),
-  next_step: z.string().nullable(),
-};
-
 const NEXT_STEP_OUTPUT = z.object({
-  type: z.string(),
-  text: z.string(),
-  at: z.string().nullable(),
+  who: z.string().nullable(),
+  what: z.string(),
+  until: z.string().nullable(),
 });
 
-const APPOINTMENT_OUTPUT = z.object({
-  confirmed: z.boolean(),
-  at: z.string().nullable(),
-  confirmed_by: z.string().nullable(),
-});
+const COUNTERPARTY_ANSWER_OUTPUT = z.object({ kind: z.string(), text: z.string() });
+
+const ERGEBNIS_OUTPUT = {
+  result_summary: z.string().nullable(),
+  result_pending: z.boolean(),
+  reached: z.string().nullable(),
+  counterparty_answer: COUNTERPARTY_ANSWER_OUTPUT.nullable(),
+  next_steps: z.array(NEXT_STEP_OUTPUT),
+  no_next_steps: z.boolean(),
+};
 
 export const CALL_RESULT_OUTPUT = {
   call_id: z.string(),
   ...CALL_SUBJECT_OUTPUT,
-  result_summary: z.string().nullable(),
-  result_pending: z.boolean(),
   failure_reason: z.string().nullable(),
-  appointment: APPOINTMENT_OUTPUT.nullable(),
-  objective_achieved: z.union([z.boolean(), z.string()]),
-  result_state: z.string(),
-  result_reason: z.string().nullable(),
-  ...RESULT_CARD_OUTPUT,
-  next_steps: z.array(NEXT_STEP_OUTPUT),
+  ...ERGEBNIS_OUTPUT,
 };
 
 export const AWAIT_EVENT_OUTPUT = {
@@ -59,14 +49,8 @@ export const AWAIT_EVENT_OUTPUT = {
   questions: z.array(z.string()),
   status: z.string().nullable(),
   failure_reason: z.string().nullable(),
-  result_summary: z.string().nullable(),
+  ...ERGEBNIS_OUTPUT,
   result_pending: z.boolean().nullable(),
-  appointment: APPOINTMENT_OUTPUT.nullable(),
-  objective_achieved: z.union([z.boolean(), z.string()]).nullable(),
-  result_state: z.string().nullable(),
-  result_reason: z.string().nullable(),
-  ...RESULT_CARD_OUTPUT,
-  next_steps: z.array(NEXT_STEP_OUTPUT),
 };
 
 export const ANSWER_CONSULT_OUTPUT = {
@@ -86,7 +70,6 @@ export const CALL_OUTPUT = {
   ...CALL_STATUS_OUTPUT,
   recipient_name: z.string().nullable().optional(),
   result_summary: z.string().nullable(),
-  objective_achieved: z.union([z.boolean(), z.string()]).nullable(),
   context_received: CONTEXT_RECEIVED_OUTPUT,
   deduplicated: z.boolean(),
 };
@@ -111,7 +94,7 @@ const CALL_LIST_ENTRY = z.object({
   counterparty: z.string().nullable(),
   status: z.string(),
   startedAt: z.string(),
-  summary: z.string().optional(),
+  ...ERGEBNIS_OUTPUT,
 });
 export const CALLS_OUTPUT = { calls: z.array(CALL_LIST_ENTRY) };
 
@@ -119,9 +102,7 @@ const INBOX_ENTRY = z.object({
   call_id: z.string(),
   caller: z.string().nullable(),
   at: z.string().nullable(),
-  summary: z.string().nullable(),
-  summary_unavailable: z.boolean(),
-  ...RESULT_CARD_OUTPUT,
+  ...ERGEBNIS_OUTPUT,
   action_items: z.array(z.string()),
   action_required: z.boolean(),
 });
@@ -257,13 +238,26 @@ export function callIdInputSchema(): z.ZodRawShape {
   return { call_id: z.string().describe("The call_id from place_call") };
 }
 
-function anzeigeSpracheField() {
+function sprachangabeField() {
   const eingabe = z.string().min(1);
-  return eingabe
-    .refine((angabe) => sprachangabeOf(angabe).ok)
+  return eingabe.refine((angabe) => sprachangabeOf(angabe).ok);
+}
+
+function anzeigeSpracheField() {
+  return sprachangabeField().describe(
+    "REQUIRED. The language the user writes in this conversation with you - any language code, e.g. es or pt-br. " +
+      "There is no default. It is the language of the labels shown to the user with this result; it does not change the language of the call. " +
+      "A malformed code is REJECTED with an error.",
+  );
+}
+
+function ergebnisSpracheField() {
+  return sprachangabeField()
+    .optional()
     .describe(
-      "REQUIRED. The language the user writes in this conversation with you - any language code, e.g. es or pt-br. " +
-        "There is no default. It is the language of the labels shown to the user with this result; it does not change the language of the call. " +
+      "The language the user writes in this conversation with you - any language code, e.g. es or pt-br. " +
+        "ALWAYS pass it: it is the language of the result texts (summary, answer of the other party and next steps). " +
+        "Without it they come in English. It does not change the language of the call. " +
         "A malformed code is REJECTED with an error.",
     );
 }
@@ -285,6 +279,7 @@ export function awaitCallEventInputSchema(): z.ZodRawShape {
       .describe(
         "The event_id you last handled. Pass it so you do not receive the same question twice.",
       ),
+    language: ergebnisSpracheField(),
   };
 }
 

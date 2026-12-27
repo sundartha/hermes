@@ -1,11 +1,17 @@
 import { assertTelnyxOk } from "./errors.ts";
-import { parseDecimalToMicroCents } from "../../../begriffe/kosten-umrechnung.ts";
+import {
+  parseDecimalToMicroCents,
+  assertKaufbareRufnummer,
+  assertKaufbaresLand,
+  BESTELLSTATUS,
+} from "../../../begriffe/eingang.ts";
 import { telnyxAuthHeaders as authHeaders, telnyxUrl as url } from "./http.ts";
-import { assertKaufbareRufnummer, assertKaufbaresLand } from "../../../begriffe/rufnummern.ts";
-import { BESTELLSTATUS } from "../../../begriffe/nummern-vergabe.ts";
-import { HTTP_SERVER_ERROR, HTTP_TOO_MANY_REQUESTS } from "../../../utils/http.ts";
-import { anfrage } from "../../../utils/anfrage.ts";
-import { stelleWecker } from "../../../utils/zeitquelle.ts";
+import {
+  HTTP_SERVER_ERROR,
+  HTTP_TOO_MANY_REQUESTS,
+  anfrage,
+  stelleWecker,
+} from "../../../utils/eingang.ts";
 
 const AVAILABLE_PATH = "/v2/available_phone_numbers";
 const ORDERS_PATH = "/v2/number_orders";

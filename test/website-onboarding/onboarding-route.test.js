@@ -5,7 +5,6 @@ import express from "express";
 import { makeOnboardRoutes } from "../../src/kundenkonto/routen/api-onboard.js";
 import { operatorAuthPassThrough } from "../operator-route-app.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { OWNER_TEST_NUMBER } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { speicherMitNummern, warteBis } from "../pg-helpers.js";
 
@@ -18,11 +17,8 @@ const postJson = (app, path, body) =>
     body: JSON.stringify(body),
   });
 
-const FREMDE_NUMMER = { numbers: [{ id: "num_owner_seed", tenantId: "t_fremd", status: "active", e164: OWNER_TEST_NUMBER.e164 }] };
-
 function onboardConfig(overrides = {}) {
   return withConfigNamespaces({
-    maxNumbers: 5,
     maxNumbersPerTenant: 1,
     provisioningEnabled: false,
     provisioningCountry: "DE",
@@ -50,8 +46,8 @@ function fakeProvisioning() {
   };
 }
 
-async function startOnboardApp({ bestand = {}, config = onboardConfig(), provisioning = fakeProvisioning() } = {}) {
-  const { store, db } = await speicherMitNummern(bestand);
+async function startOnboardApp({ config = onboardConfig(), provisioning = fakeProvisioning() } = {}) {
+  const { store, db } = await speicherMitNummern({});
   const app = express();
   app.use(express.json());
   app.use(
@@ -124,18 +120,8 @@ test("Fehlende tenantId -> 400 mit demselben Text wie /api/onboard (POST /api/on
   }
 });
 
-test("Globaler Cap (Kosten-Notbremse) blockt -> 429", async () => {
-  const app = await startOnboardApp({ bestand: FREMDE_NUMMER, config: onboardConfig({ maxNumbers: 1 }) });
-  try {
-    const res = await postJson(app, "/api/onboard", { tenantId: "t_user1" });
-    assert.equal(res.status, 429);
-  } finally {
-    await app.close();
-  }
-});
-
 test("Per-Tenant-Cap blockt die zweite Nummer desselben Tenants -> 409", async () => {
-  const app = await startOnboardApp({ config: onboardConfig({ maxNumbers: 10, maxNumbersPerTenant: 1 }) });
+  const app = await startOnboardApp({ config: onboardConfig({ maxNumbersPerTenant: 1 }) });
   try {
     assert.equal((await postJson(app, "/api/onboard", { tenantId: "t_user1" })).status, 200);
     const second = await postJson(app, "/api/onboard", { tenantId: "t_user1" });
@@ -145,34 +131,27 @@ test("Per-Tenant-Cap blockt die zweite Nummer desselben Tenants -> 409", async (
   }
 });
 
-test("S1-9a: ungueltige privateNumber -> 400, kein persist_error-503", async () => {
-  const app = await startOnboardApp();
-  try {
-    const res = await postJson(app, "/api/onboard", { tenantId: "t_pn", privateNumber: "not-a-number" });
-    assert.equal(res.status, 400);
-    const json = await res.json();
-    assert.equal(json.error, "invalid_private_number", "Kennung statt Satz");
-  } finally {
-    await app.close();
-  }
-});
-
-test("S1-9b: gueltige privateNumber -> 200 (Dry-Run), Nummer wird am Tenant persistiert", async () => {
-  const app = await startOnboardApp();
-  try {
-    const res = await postJson(app, "/api/onboard", { tenantId: "t_pn2", privateNumber: "+4915112345678" });
-    assert.equal(res.status, 200);
-    const json = await res.json();
-    assert.equal(json.status, "provisioning");
-    assert.equal(json.provisioning, "disabled");
-    assert.equal((await app.kunde("t_pn2")).privateNumber, "+4915112345678");
-  } finally {
-    await app.close();
-  }
-});
+for (const [eingabe, privateNumber] of [
+  ["eine gültige Nummer", "+4915112345678"],
+  ["keine Nummer, sondern Text", "not-a-number"],
+]) {
+  test(`Enthält die Anmeldung eines neuen Kunden als eigene Nummer ${eingabe}, wird er angelegt, und seine eigene Nummer bleibt leer`, async () => {
+    const app = await startOnboardApp();
+    try {
+      const res = await postJson(app, "/api/onboard", { tenantId: "t_eigene_nummer", firstName: "Ada", privateNumber });
+      const antwort = await res.json();
+      assert.equal(res.status, 200, JSON.stringify(antwort));
+      assert.equal(antwort.status, "provisioning");
+      const { ownerName, privateNumber: gespeichert } = await app.kunde("t_eigene_nummer");
+      assert.deepEqual({ ownerName, gespeichert }, { ownerName: "Ada", gespeichert: null });
+    } finally {
+      await app.close();
+    }
+  });
+}
 
 test("PROVISIONING_ENABLED: Route antwortet SOFORT 'queued', queueProvisioning bekommt numberId+tenantId, Drain angestossen", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const app = await startOnboardApp({ config: onboardConfig({ provisioningEnabled: true, maxNumbers: 10 }) });
+  const app = await startOnboardApp({ config: onboardConfig({ provisioningEnabled: true }) });
   try {
     const res = await postJson(app, "/api/onboard", { tenantId: "t_user1" });
     assert.equal(res.status, 200);

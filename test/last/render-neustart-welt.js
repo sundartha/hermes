@@ -53,8 +53,8 @@ const MESSWERTE = Object.freeze({
   routen: [{ name: "route_place_call", budgetMs: 1000, istMs: 200 }],
 });
 const ERGEBNIS_JE_RICHTUNG = Object.freeze({
-  ausgehend: { result_state: "done_confirmed", result_reason: null, objective_achieved: true },
-  eingehend: { result_state: "unconfirmed", result_reason: "no_objective", objective_achieved: "unclear" },
+  ausgehend: { reached: "person" },
+  eingehend: { reached: "mailbox" },
 });
 
 export const json = (wert, status = HTTP_OK) => new Response(JSON.stringify(wert), { status, headers: { "content-type": "application/json" } });

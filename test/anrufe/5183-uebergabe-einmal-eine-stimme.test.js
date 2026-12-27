@@ -228,7 +228,9 @@ const stimmeVon = (anfrage) => anfrage.path.split("/")[3];
 for (const [fall, extra] of FAELLE) {
   test(`5183-K1/K2: ${fall} -> der Angerufene hoert die Eroeffnung genau einmal, und der Agent spricht mit derselben Stimme weiter`, { timeout: ZEITGRENZE_MS }, async (t) => {
     const { callId, ansagen } = await angenommenerAnruf(t, extra);
-    const antwort = await init(await anrufIn(callId));
+    const anruf = await anrufIn(callId);
+    assert.equal(anruf.calleeIsOwner, extra.to === EIGENE_NUMMER, "nur der Anruf an die eigene Nummer gilt als Anruf beim Besitzer");
+    const antwort = await init(anruf);
     assert.equal(ansagen().length, EINMAL, "die Eroeffnung wird genau einmal vertont");
     assert.equal(aktionen(umgebung.attrappe, calleeVon(callId), "playback_start").length, EINMAL, "die Eroeffnung wird genau einmal abgespielt");
     const [ansage] = ansagen();
@@ -257,4 +259,32 @@ test("5183-K3: ohne Vorspann tragen eroeffnung und eroeffnung_gesagt die Eroeffn
     "ohne Uebersetzung fuer ar gelten die englischen festen Saetze im Dritt-Satz",
   );
   assert.equal(andere.dynamic_variables.eroeffnung_gesagt, andere.dynamic_variables.eroeffnung);
+});
+
+async function eroeffnungFuer(t, { to, objective }) {
+  const { callId, ansagen } = await angenommenerAnruf(t, { to, objective });
+  const antwort = await init(await anrufIn(callId));
+  const { conversation_config_override: override, dynamic_variables: variablen } = antwort;
+  const gehoert = ansagen().map((ansage) => koerper(ansage).text);
+  const abgespielt = aktionen(umgebung.attrappe, calleeVon(callId), "playback_start").length;
+  await beideLeitungenAuflegen(t, callId);
+  return { callId, gehoert, abgespielt, ersteNachricht: override.agent.first_message, gesagt: variablen.eroeffnung_gesagt, agentWeiss: JSON.stringify(antwort) };
+}
+
+test("5183-K4: zwei Anrufe nacheinander an dieselbe Nummer mit verschiedenem Anlass -> jeder hoert seine Eroeffnung genau einmal, und der Agent kennt nur den eigenen Anlass", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const to = `${NUMMER_PRAEFIX}777`;
+  const zahnarzt = await eroeffnungFuer(t, { to, objective: "Zahnarzttermin am Montag verschieben" });
+  const blumen = await eroeffnungFuer(t, { to, objective: "Blumen fuer Freitag bestellen" });
+  assert.notEqual(blumen.callId, zahnarzt.callId);
+  for (const { anruf, eigener, fremder } of [
+    { anruf: zahnarzt, eigener: /zahnarzt/i, fremder: /blumen/i },
+    { anruf: blumen, eigener: /blumen/i, fremder: /zahnarzt/i },
+  ]) {
+    assert.equal(anruf.gehoert.length, EINMAL, "die Eroeffnung wird genau einmal vertont");
+    assert.equal(anruf.abgespielt, EINMAL, "die Eroeffnung wird genau einmal abgespielt");
+    assert.match(anruf.gehoert[0], eigener, "der Angerufene hoert den Anlass seines Anrufs");
+    assert.equal(anruf.ersteNachricht, "", "der Agent wiederholt die Eroeffnung nicht");
+    assert.equal(anruf.gesagt, anruf.gehoert[0], "der Agent kennt den Satz, den der Angerufene gehoert hat");
+    assert.doesNotMatch(anruf.agentWeiss, fremder, "der Agent erfaehrt nichts vom Anlass des anderen Anrufs");
+  }
 });

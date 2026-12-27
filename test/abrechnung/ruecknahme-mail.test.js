@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { PREIS_JE_TARIF } from "../helpers/abo-abgleich-mit-liste.js";
+import { BETRAG_JE_TARIF, PREIS_JE_TARIF } from "../helpers/abo-abgleich-mit-liste.js";
 import { KAUF, aboAngelegt, aboGeaendert, gekauftesAbo, mitHermes } from "../helpers/vertragsbestaetigung-ablauf.js";
 
 const ZEITGRENZE_MS = 180_000;
@@ -17,13 +17,15 @@ const KUENDIGUNG_DE = "Bestätigung deiner Kündigung";
 const KUENDIGUNG_EN = "Confirmation of your cancellation";
 const KUENDIGUNGSZEILEN = "SELECT * FROM kundenmail WHERE tenant_id = $1 AND anlass = 'kuendigung' ORDER BY id";
 
+const PRO_PREIS = Object.freeze({ id: PREIS_JE_TARIF.business, unit_amount: BETRAG_JE_TARIF.business, currency: "eur" });
+
 const proAbo = ({ periodenende = ENDE_S, ...weiteres } = {}) =>
   gekauftesAbo({
     tarif: "business",
     abgeschlossen: KAUF_S,
     latest_invoice: "in_bezahlt",
     items: {
-      data: [{ id: "si_vertrag_kauf", price: { id: PREIS_JE_TARIF.business }, current_period_start: KAUF_S, current_period_end: periodenende }],
+      data: [{ id: "si_vertrag_kauf", price: PRO_PREIS, current_period_start: KAUF_S, current_period_end: periodenende }],
     },
     ...weiteres,
   });
@@ -71,7 +73,7 @@ for (const { sprache, betreff, titel, zeilen, saetze, schild, datum } of [
     sprache: "de",
     betreff: BETREFF_DE,
     titel: "Schön, dass du bleibst.",
-    zeilen: ["Tarif: Hermes Pro", "Preis: 9,99 € im Monat", "Nächste Abbuchung: 24.01.2027"],
+    zeilen: ["Tarif: Hermes Pro", "Preis: 19,99 € im Monat", "Nächste Abbuchung: 24.01.2027"],
     saetze: ["Hallo,", "deine Kündigung ist zurückgenommen. Dein Abo läuft weiter wie bisher."],
     schild: "Glaubt an zweite Chancen.",
     datum: "24.01.2027",
@@ -80,7 +82,7 @@ for (const { sprache, betreff, titel, zeilen, saetze, schild, datum } of [
     sprache: "en",
     betreff: BETREFF_EN,
     titel: "Glad you're staying.",
-    zeilen: ["Plan: Hermes Pro", "Price: €9.99 per month", "Next payment: 24 Jan 2027"],
+    zeilen: ["Plan: Hermes Pro", "Price: €19.99 per month", "Next payment: 24 Jan 2027"],
     saetze: ["Hello,", "your cancellation has been withdrawn. Your subscription continues as before."],
     schild: "Believes in second chances.",
     datum: "24 Jan 2027",
@@ -291,8 +293,8 @@ test("Bestandskunde, dessen Abo-Kopie die Kündigung, aber keinen Tarif kennt, n
 });
 
 for (const { sprache, betreff, zeilen } of [
-  { sprache: "de", betreff: BETREFF_DE, zeilen: ["Tarif: Hermes Pro", "Preis: 9,99 € im Monat"] },
-  { sprache: "en", betreff: BETREFF_EN, zeilen: ["Plan: Hermes Pro", "Price: €9.99 per month"] },
+  { sprache: "de", betreff: BETREFF_DE, zeilen: ["Tarif: Hermes Pro", "Preis: 19,99 € im Monat"] },
+  { sprache: "en", betreff: BETREFF_EN, zeilen: ["Plan: Hermes Pro", "Price: €19.99 per month"] },
 ]) {
   test(`Rücknahme (${sprache}), zu der Stripe kein Periodenende nennt: die Datentabelle der Mail hat genau Tarif und Preis, keine nächste Abbuchung und keine weitere Zeile`, { timeout: ZEITGRENZE_MS }, async (t) => {
     t.mock.method(console, "error", () => {});
@@ -303,7 +305,7 @@ for (const { sprache, betreff, zeilen } of [
       await hermes.kundenmailLauf();
       assert.equal(kuendigungen(hermes).length, 1, "Testaufbau: die Kündigung wurde bestätigt");
 
-      const ohneEnde = { data: [{ id: "si_vertrag_kauf", price: { id: PREIS_JE_TARIF.business }, current_period_start: KAUF_S }] };
+      const ohneEnde = { data: [{ id: "si_vertrag_kauf", price: PRO_PREIS, current_period_start: KAUF_S }] };
       await stripeMeldet(hermes, zurueckgenommen({ sprache, items: ohneEnde }));
       await hermes.kundenmailLauf();
 

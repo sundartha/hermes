@@ -9,7 +9,7 @@ import { fasseZusammen, VOLL } from "./lasttest-zusammenfassung-welt.js";
 import { PRODUKTION_DATENBANK_ID, PRODUKTION_HEALTHZ, produktionsDatenbank, produktionsDienst, STAGING_INZWISCHEN } from "./produktion-soll.js";
 import { DATENBANK_ID, RENDER_GEHEIM } from "./render-metriken.js";
 import { STAGING_STAND } from "./staging-soll.js";
-import { COMMIT } from "./staging-zugaenge.js";
+import { COMMIT, METRIK_ADRESSE } from "./staging-zugaenge.js";
 
 const ANDERER_COMMIT = "fedcba9876543210fedcba9876543210fedcba98";
 const ANDERER_DATENBANK_PLAN = "basic-256mb";
@@ -169,6 +169,6 @@ test("Lasttest: für den Vergleich wird die Produktion nur gelesen, ihr Server b
   const [beiRender, uebrige] = [true, false].map((soll) => seite.anfragen.filter((anfrage) => anfrage.includes(" https://api.render.com/") === soll));
   assert.ok(beiRender.some((anfrage) => anfrage.includes("/v1/postgres")), `Render wird nach der Datenbank gefragt: ${seite.anfragen.join(", ")}`);
   assert.deepEqual(beiRender.filter((anfrage) => !anfrage.startsWith("GET ")), []);
-  assert.deepEqual(uebrige.filter((anfrage) => !anfrage.startsWith("GET https://api.github.com/")), [`GET ${PRODUKTION_HEALTHZ}`]);
+  assert.deepEqual(uebrige.filter((anfrage) => !["https://api.github.com/", `${METRIK_ADRESSE}/`].some((lesbar) => anfrage.startsWith(`GET ${lesbar}`))), [`GET ${PRODUKTION_HEALTHZ}`]);
   for (const geheim of [...RENDER_GEHEIM, DATENBANK_ID, PRODUKTION_DATENBANK_ID]) assert.ok(!seite.veroeffentlicht.includes(geheim), `${geheim} steht auf der Seite oder im Protokoll`);
 });

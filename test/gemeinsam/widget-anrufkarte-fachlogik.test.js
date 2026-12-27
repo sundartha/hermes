@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { ERGEBNIS_SAETZE } from "../../src/ui/widgets/gemeinsam/woerterbuch.ts";
 import { ausKarte } from "../helpers/anrufkarte-quelle.js";
 
 const SPRACHE = "de";
@@ -66,46 +65,13 @@ tabelle("Schlüssel für den Fehlergrund", {
   ],
 });
 
-tabelle("Schlüssel für den Ergebniszustand (Ergebnis, Status des Anrufs)", {
-  datei: "ergebnis",
-  name: "stateLabelKey",
-  faelle: [
-    { fall: "bestätigt", eingabe: [{ result_state: "done_confirmed" }, "completed"], erwartet: "Done, confirmed by the other side" },
-    { fall: "unbestätigt nennt keinen Grund", eingabe: [{ result_state: "unconfirmed", result_reason: "mailbox" }, "completed"], erwartet: "Unconfirmed: nothing was confirmed" },
-    { fall: "nicht erledigt mit Grund", eingabe: [{ result_state: "not_done", result_reason: "mailbox" }, "completed"], erwartet: "Not done: only a voicemail box was reached" },
-    { fall: "nicht erledigt mit unbekanntem Grund", eingabe: [{ result_state: "not_done", result_reason: "sonst" }, "completed"], erwartet: "Not done" },
-    { fall: "niemand nahm ab, Anruf beendet", eingabe: [{ result_state: "not_done", result_reason: "no-answer" }, "completed"], erwartet: "Not done: nobody answered" },
-    { fall: "niemand nahm ab, die Fehlerzeile nennt es schon", eingabe: [{ result_state: "not_done", result_reason: "no-answer" }, "failed"], erwartet: "Not done" },
-    { fall: "fehlgeschlagen mit anderem Grund", eingabe: [{ result_state: "not_done", result_reason: "declined" }, "failed"], erwartet: "Not done: the other side declined" },
-    { fall: "unbekannter Zustand", eingabe: [{ result_state: "sonst" }, "completed"], erwartet: undefined },
-  ],
-});
-
-tabelle("Platzhalter statt Ergebnis (Ergebnis, Status des Anrufs)", {
+tabelle("Platzhalter statt Ergebnis", {
   datei: "ergebnis",
   name: "isAwaitPlaceholder",
   faelle: [
-    { fall: "Ziel steht fest", eingabe: [{ objective_achieved: true, result_pending: true }, "completed"], erwartet: false },
-    { fall: "unklar und noch in Auswertung", eingabe: [{ objective_achieved: "unclear", result_pending: true }, "completed"], erwartet: true },
-    { fall: "unklar und fertig ausgewertet", eingabe: [{ objective_achieved: "unclear" }, "completed"], erwartet: false },
-    { fall: "unklar, solange der Anruf läuft", eingabe: [{ objective_achieved: "unclear" }, "in_progress"], erwartet: true },
-  ],
-});
-
-const TEXTE = { uebersetze: (schluessel) => schluessel, saetze: ERGEBNIS_SAETZE, sprache: SPRACHE };
-
-tabelle("Satz zum Termin", {
-  datei: "ergebnis",
-  name: "appointmentSentence",
-  faelle: [
-    { fall: "kein Termin", eingabe: [null, TEXTE], erwartet: "" },
-    { fall: "nicht bestätigt", eingabe: [{ confirmed: "true", at: "2026-03-05" }, TEXTE], erwartet: ERGEBNIS_SAETZE.terminOffen },
-    { fall: "bestätigt mit Tag und Uhrzeit", eingabe: [{ confirmed: true, confirmed_by: "Frau Muster", at: "2026-03-05T14:30" }, TEXTE], erwartet: "Confirmed by Frau Muster. Appointment date: 05.03.2026. Time: 14:30." },
-    { fall: "bestätigt nur mit Tag", eingabe: [{ confirmed: true, confirmed_by: "Frau Muster", at: "2026-03-05" }, TEXTE], erwartet: "Confirmed by Frau Muster. Appointment date: 05.03.2026. Time: not stated." },
-    { fall: "bestätigt ohne Person und Zeit", eingabe: [{ confirmed: true }, TEXTE], erwartet: "Confirmed by the other side. Appointment date: not stated. Time: not stated." },
-    { fall: "unlesbarer Tag bleibt wörtlich", eingabe: [{ confirmed: true, confirmed_by: "", at: "bald" }, TEXTE], erwartet: "Confirmed by the other side. Appointment date: bald. Time: not stated." },
-    { fall: "Tag im Jahr 0 bleibt als Rohwert", eingabe: [{ confirmed: true, at: "0000-03-05T14:30" }, TEXTE], erwartet: "Confirmed by the other side. Appointment date: 0000-03-05. Time: 14:30." },
-    { fall: "ein Name mit Platzhalter wird nicht noch einmal ersetzt", eingabe: [{ confirmed: true, confirmed_by: "{date}", at: "2026-03-05" }, TEXTE], erwartet: "Confirmed by {date}. Appointment date: 05.03.2026. Time: not stated." },
+    { fall: "noch in Auswertung", eingabe: [{ result_pending: true }], erwartet: true },
+    { fall: "fertig ausgewertet", eingabe: [{ result_pending: false }], erwartet: false },
+    { fall: "ohne Angabe", eingabe: [{}], erwartet: false },
   ],
 });
 

@@ -1,7 +1,5 @@
-import { makeKonsultPlaetze } from "../utils/konsult-plaetze.ts";
-import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
-import { AUSWERTUNG } from "../begriffe/auswertung.ts";
-import { jetztMs, schlafe } from "../utils/zeitquelle.ts";
+import { makeKonsultPlaetze, jetztMs, schlafe } from "../utils/eingang.ts";
+import { ANRUF_AKTIV, AUSWERTUNG } from "../begriffe/eingang.ts";
 
 interface KonsultPlaetze {
   belegen(anfrage: {
@@ -12,7 +10,6 @@ interface KonsultPlaetze {
     haltefristMs: number;
   }): Promise<number | null>;
   freigeben(platzId: number): Promise<void>;
-  offenJeAnruf(callId: string): number;
 }
 
 interface Rueckfrage {
@@ -23,6 +20,7 @@ interface Rueckfrage {
 interface RueckfrageStand {
   consult: Rueckfrage | null | undefined;
   status: string | null;
+  auswertung?: unknown;
 }
 
 type RueckfrageLeser = (
@@ -34,9 +32,6 @@ type RueckfrageLeser = (
 interface AnrufSicht {
   status?: string;
   auswertung?: unknown;
-  summary?: unknown;
-  transcript?: unknown[];
-  tenantId: string;
 }
 
 interface ZustellSpeicher {
@@ -45,7 +40,6 @@ interface ZustellSpeicher {
     afterEventId: string | null | undefined,
   ): Rueckfrage | null | undefined | Promise<Rueckfrage | null | undefined>;
   leseCallUngebunden(callId: string): Promise<AnrufSicht | null | undefined>;
-  tenantContext(tenantId: string): Promise<{ settings: { allowSummaries?: unknown } }> | { settings: { allowSummaries?: unknown } };
   konsultPlaetze?: KonsultPlaetze;
   rueckfrageGelesen?: RueckfrageLeser;
 }
@@ -56,7 +50,6 @@ interface ZustellOptionen {
   holdMs?: number;
   webhookHoldMs?: number;
   tickMs?: number;
-  summaryWaitMs?: number;
   rueckfrageGelesen?: RueckfrageLeser;
 }
 
@@ -75,7 +68,6 @@ interface KonsultZustellung {
   ): Promise<{ granted: boolean; value: unknown }>;
   releaseOpenPolls(): void;
   isDraining(): boolean;
-  openPollCount(callId: string): number;
 }
 
 interface WarteAnfrage {
@@ -89,23 +81,29 @@ export const CONSULT_POLL_HOLD_MS = 22000;
 export const CONSULT_POLL_TICK_MS = 250;
 export const CONSULT_POLL_ABORT_MARGIN_MS = 3000;
 export const CONSULT_POLL_ABORT_MS = CONSULT_POLL_HOLD_MS + CONSULT_POLL_ABORT_MARGIN_MS;
-export const CONSULT_DONE_SUMMARY_WAIT_MS = 15000;
 export const MAX_OPEN_POLLS_PER_CALL = 2;
 export const MAX_OPEN_POLLS_PER_TENANT = 4;
 
-export const CONSULT_EVENT = Object.freeze({ CONSULT: "consult", DONE: "done", NONE: "none" });
+export const CONSULT_EVENT = Object.freeze({
+  CONSULT: "consult",
+  EVALUATING: "evaluating",
+  DONE: "done",
+  NONE: "none",
+});
 
 const NO_SLOT = Object.freeze({ granted: false, value: null });
 
 const NO_EVENT = Object.freeze({ event: CONSULT_EVENT.NONE, eventId: null, questions: [] });
+const EVALUATING_EVENT = Object.freeze({ event: CONSULT_EVENT.EVALUATING, eventId: null, questions: [] });
 const DONE_EVENT = Object.freeze({ event: CONSULT_EVENT.DONE, eventId: null, questions: [] });
 
 const rueckfrageAusSpeicher =
   (store: ZustellSpeicher): RueckfrageLeser =>
-  async (callId, _tenantId, afterEventId) => ({
-    consult: await store.pendingConsult(callId, afterEventId),
-    status: (await store.leseCallUngebunden(callId))?.status ?? null,
-  });
+  async (callId, _tenantId, afterEventId) => {
+    const consult = await store.pendingConsult(callId, afterEventId);
+    const call = await store.leseCallUngebunden(callId);
+    return { consult, status: call?.status ?? null, auswertung: call?.auswertung };
+  };
 
 export function makeConsultDelivery({
   store,
@@ -113,7 +111,6 @@ export function makeConsultDelivery({
   holdMs = CONSULT_POLL_HOLD_MS,
   webhookHoldMs = holdMs,
   tickMs = CONSULT_POLL_TICK_MS,
-  summaryWaitMs = CONSULT_DONE_SUMMARY_WAIT_MS,
   rueckfrageGelesen = store.rueckfrageGelesen ?? rueckfrageAusSpeicher(store),
 }: ZustellOptionen): KonsultZustellung {
   let draining = false;
@@ -131,32 +128,16 @@ export function makeConsultDelivery({
     callId: string,
     tenantId: string,
     afterEventId: string | null | undefined,
-  ) {
-    const { consult, status } = await rueckfrageGelesen(callId, tenantId, afterEventId);
+  ): Promise<KonsultEreignis> {
+    const { consult, status, auswertung } = await rueckfrageGelesen(callId, tenantId, afterEventId);
     if (consult)
       return {
         event: CONSULT_EVENT.CONSULT,
         eventId: consult.id,
         questions: consult.questions,
       };
-    return status !== null && status !== ANRUF_AKTIV ? DONE_EVENT : NO_EVENT;
-  }
-
-  async function awaitsSummary(callId: string) {
-    const call = await store.leseCallUngebunden(callId);
-    if (call?.auswertung) return call.auswertung === AUSWERTUNG.OFFEN;
-    if (call?.status !== "completed" || call.summary || !call.transcript?.length) return false;
-    return (await store.tenantContext(call.tenantId)).settings.allowSummaries === true;
-  }
-
-  function summaryWait() {
-    let until: number | null = null;
-    return async (callId: string, event: { event: string }) => {
-      if (event.event !== CONSULT_EVENT.DONE || draining) return false;
-      if (!(await awaitsSummary(callId))) return false;
-      until ??= jetztMs() + summaryWaitMs;
-      return jetztMs() < until;
-    };
+    if (status === null || status === ANRUF_AKTIV) return NO_EVENT;
+    return auswertung === AUSWERTUNG.OFFEN ? EVALUATING_EVENT : DONE_EVENT;
   }
 
   async function waitForEvent({
@@ -168,13 +149,11 @@ export function makeConsultDelivery({
     const platzId = await claimSlot(callId, tenantId, holdMs);
     if (platzId === null) return NO_EVENT;
     const deadline = jetztMs() + holdMs;
-    const summaryPending = summaryWait();
     try {
       for (;;) {
         const event = await currentEvent(callId, tenantId, afterEventId);
-        if (event.event !== CONSULT_EVENT.NONE && !(await summaryPending(callId, event)))
-          return event;
-        if (draining || signal?.aborted || jetztMs() >= deadline) return NO_EVENT;
+        if (event.event === CONSULT_EVENT.CONSULT || event.event === CONSULT_EVENT.DONE) return event;
+        if (draining || signal?.aborted || jetztMs() >= deadline) return event;
         await schlafe(tickMs);
       }
     } finally {
@@ -203,6 +182,5 @@ export function makeConsultDelivery({
       draining = true;
     },
     isDraining: () => draining,
-    openPollCount: (callId: string) => konsultPlaetze.offenJeAnruf(callId),
   };
 }

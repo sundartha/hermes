@@ -146,11 +146,10 @@ export const NUMBER_STATUS = Object.freeze({
   ACTIVE: "active",
   PROVISIONING: "provisioning",
   FAILED: "failed",
-  BLOCKED: "blocked",
   NONE: "none",
 });
 
-export function isNumberProvisioning(data) {
+function isNumberProvisioning(data) {
   const { numberStatus } = agentInfo(data);
   return numberStatus === NUMBER_STATUS.PROVISIONING;
 }
@@ -170,6 +169,7 @@ export function pollDelayMs(attempt) {
 }
 
 export function numberPollDelayMs(data, attempt) {
+  if (data?.handyFenster) return NUMBER_POLL_INTERVAL_MS;
   if (!hasRunningSubscription(data) || agentInfo(data).numberStatus === NUMBER_STATUS.ACTIVE) return null;
   return pollDelayMs(attempt);
 }
@@ -179,7 +179,6 @@ export function numberPlaceholderText(data) {
   if (numberStatusText) return numberStatusText;
   if (isNumberProvisioning(data)) return t("dashNumSettingUp");
   if (numberStatus === NUMBER_STATUS.FAILED) return t("dashNumFailed");
-  if (numberStatus === NUMBER_STATUS.BLOCKED) return t("dashNumBlocked");
   return t("dashNumNone");
 }
 
@@ -238,13 +237,18 @@ export function callSummary(call) {
   return typeof summary === "string" ? summary : "";
 }
 
-export const ERROR_INVALID_PRIVATE_NUMBER = "invalid_private_number";
+const PRIVATE_NUMBER_PATH = "/api/self-service/private-number";
 
-export function savePrivateNumber(privateNumber) {
-  return apiRequest("/api/self-service/private-number", {
-    method: "POST",
-    body: { privateNumber: String(privateNumber ?? "") },
-  });
+export function connectPhone() {
+  return apiRequest(`${PRIVATE_NUMBER_PATH}/connect`, { method: "POST" });
+}
+
+export function confirmPhone(privateNumber) {
+  return apiRequest(`${PRIVATE_NUMBER_PATH}/confirm`, { method: "POST", body: { privateNumber } });
+}
+
+export function removePhone() {
+  return apiRequest(`${PRIVATE_NUMBER_PATH}/remove`, { method: "POST" });
 }
 
 export async function loadAuthState() {

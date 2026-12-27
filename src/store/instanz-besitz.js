@@ -2,8 +2,8 @@ import {
   LEBENSZEICHEN_FRIST_S,
   LEBENSZEICHEN_LOESCHALTER_MIN,
   LEBENSZEICHEN_TAKT_MS,
-} from "../begriffe/speicher.ts";
-import { loescheTakt, stelleTakt } from "../utils/zeitquelle.ts";
+} from "../begriffe/eingang.ts";
+import { loescheTakt, stelleTakt } from "../utils/eingang.ts";
 
 const MELDEN_SQL = `
   INSERT INTO instanz_lebenszeichen (kennung, gemeldet_um) VALUES ($1, now())

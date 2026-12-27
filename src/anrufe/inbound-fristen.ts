@@ -1,5 +1,5 @@
-import { BRIDGE_STATE, bridgeStateOf } from "../begriffe/inbound-bridge-state.ts";
-import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
+import { BRIDGE_STATE, bridgeStateOf, ANRUF_AKTIV } from "../begriffe/eingang.ts";
+import { imHintergrund } from "../utils/eingang.ts";
 
 export const EL_BRIDGE_START_DEADLINE_MS = 30000;
 export const EL_BINDING_AFTER_ANSWER_MS = 8000;
@@ -58,14 +58,23 @@ export function makeInboundBridges({
   now: () => number;
   uebernahmeMs?: number;
 }): InboundBridges {
+  const meldeFristfehler = (callId: string) => (fehler: unknown) => {
+    console.error(`[fristen] Uebergabe-Frist schreiben fehlgeschlagen: ${callId} ${String(fehler)}`);
+  };
+
   function mitAnruf(callId: string, weiter: (call: Anruf | null | undefined) => void): void {
-    if (!store.leseCallUngebunden) {
+    const gelesen = store.leseCallUngebunden?.(callId);
+    if (!gelesen) {
       weiter(store.getCall(callId));
       return;
     }
-    store.leseCallUngebunden(callId).then(weiter, () => {
-      weiter(null);
-    });
+    imHintergrund(
+      () =>
+        gelesen.then(weiter, () => {
+          weiter(null);
+        }),
+      meldeFristfehler(callId),
+    );
   }
 
   function leiteUmWennWartend(callId: string, art: string, call: Anruf | null | undefined): unknown {
@@ -84,9 +93,7 @@ export function makeInboundBridges({
     mitAnruf(callId, (call) => {
       if (!call) return;
       const faelligAt = faelligMs === null ? null : new Date(faelligMs + uebernahmeMs).toISOString();
-      store.setzeUebergabeFrist?.({ callId, tenantId: call.tenantId, faelligAt }).catch((fehler: unknown) => {
-        console.error(`[fristen] Uebergabe-Frist schreiben fehlgeschlagen: ${callId} ${String(fehler)}`);
-      });
+      imHintergrund(() => store.setzeUebergabeFrist?.({ callId, tenantId: call.tenantId, faelligAt }), meldeFristfehler(callId));
     });
   }
 

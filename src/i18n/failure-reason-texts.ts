@@ -1,4 +1,4 @@
-import { failureReasonBase } from "../begriffe/failure-reason.ts";
+import { failureReasonBase } from "../begriffe/eingang.ts";
 
 interface FailureBundle {
   reasonLabel: string;

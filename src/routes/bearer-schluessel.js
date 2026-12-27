@@ -1,5 +1,4 @@
-import { auditAuthFailed, safeEqual } from "../util.ts";
-import { HTTP_UNAUTHORIZED, antworteFehler } from "../utils/http.ts";
+import { auditAuthFailed, safeEqual, HTTP_UNAUTHORIZED, antworteFehler } from "../utils/eingang.ts";
 
 const BEARER_PRAEFIX = "Bearer ";
 const KEIN_ZWISCHENSPEICHER = "no-store";

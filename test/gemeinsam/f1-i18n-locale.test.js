@@ -6,8 +6,6 @@ import { localeFor, LOCALES, SUPPORTED_LANGUAGES } from "../../src/i18n/locales.
 const OWNER_NAME = "Jonas Beispiel";
 const DE_DISCLOSURE =
   "Guten Tag, hier spricht ein KI-Assistent im Auftrag von Jonas Beispiel. Das Gespräch wird für meinen Auftraggeber zusammengefasst.";
-const DE_SUMMARY =
-  'Du fasst ein Telefonat des KI-Assistenten von Jonas Beispiel zusammen. Antworte NUR mit validem JSON: {"summary": "2-3 Saetze auf Deutsch", "actionItems": ["..."], "objective_achieved": true|false|"unclear", "outcome": "1 Satz", "commitments": ["..."], "counterparty_commitments": ["..."], "open_points": ["..."], "next_step": "..."|null, "facts": ["..."]}. Nenne in der summary konkrete Ergebnisse (vereinbartes Datum/Uhrzeit, Preis, Name der Kontaktperson), sofern im Transkript vorhanden, statt allgemeiner Umschreibungen. objective_achieved bewertet AUSSCHLIESSLICH den unter "Auftrag" genannten urspruenglichen Auftrag (bei Inbound-Calls: ob das Anliegen des Anrufers geloest wurde). Vom Assistenten oder Angerufenen selbst eroeffnete Nebenthemen (z.B. ein angebotener oder abgebrochener Termin-Folgeschritt) sind fuer diese Bewertung IRRELEVANT. true = der Auftrag wurde genug beantwortet, auch wenn der Anruf mitten in einem Folgeschritt endete; false = der Auftrag wurde klar nicht erreicht; "unclear" = aus dem Auftrag heraus echt nicht beurteilbar. Action Items nur, wenn Jonas Beispiel wirklich etwas tun muss (max. 3). Bereits fest gebuchte Termine sind KEIN Action Item. Ergebnis-Karte: outcome ist EIN Satz mit dem konkreten Ergebnis (vereinbartes Datum/Uhrzeit, Preis, Name) oder - wenn nichts erreicht wurde - woran es lag. commitments sind Zusagen, die der Assistent im Namen von Jonas Beispiel gemacht hat; counterparty_commitments sind Zusagen der Gegenstelle. open_points sind Fragen, die offen blieben. next_step ist der EINE naechste Schritt fuer Jonas Beispiel, sonst null. facts sind dauerhaft nuetzliche Angaben ueber die Gegenstelle (Oeffnungszeiten, Ansprechpartner, Preise). Jede Liste hoechstens 3 Eintraege, jeder Eintrag hoechstens 200 Zeichen. Erfinde nichts: fehlt eine Angabe im Transkript, bleibt die Liste leer bzw. das Feld null.';
 
 test("localeFor: bekannte Sprache liefert das passende Locale (de/fr/en)", () => {
   assert.equal(localeFor("de").language, "de");
@@ -49,27 +47,6 @@ test("localeFor: eine Sprache ohne eigenes Bundle (es) liefert das EN-Locale", (
   assert.equal(localeFor("es").language, "en");
 });
 
-const UNGENUTZTE_TELEFONSAETZE = [
-  "noSpeechReprompt",
-  "noSpeechRepromptAgain",
-  "noSpeechFarewell",
-  "capFarewellSpeech",
-  "turnFallbackSpeech",
-  "consultHoldSpeech",
-];
-
-test("Bundle: die sechs ungenutzten Telefonsaetze stehen in keiner Sprache mehr", () => {
-  for (const lang of SUPPORTED_LANGUAGES) {
-    for (const satz of UNGENUTZTE_TELEFONSAETZE) {
-      assert.equal(
-        Object.hasOwn(LOCALES[lang], satz),
-        false,
-        `${satz} (${lang}) ist ohne Leser und darf nicht mehr im Bundle stehen`,
-      );
-    }
-  }
-});
-
 test("Bundle-Vertrag: STT-Locale ist volles BCP-47 + Voice-Profil je Sprache gesetzt", () => {
   assert.deepEqual([...SUPPORTED_LANGUAGES].sort(), ["de", "en", "fr"]);
   assert.equal(LOCALES.de.sttLocale, "de-DE");
@@ -84,32 +61,12 @@ test("Bundle-Vertrag: STT-Locale ist volles BCP-47 + Voice-Profil je Sprache ges
   }
 });
 
-test("VOICE-01 (Mechanismus, gruen) - Bundle fuer Sprachcode 'en' bleibt auf en-GB gepinnt (sttLocale+dateLocale)", () => {
+test("Englisch bedeutet britisches Englisch für Spracherkennung und Datum", () => {
   assert.equal(LOCALES.en.sttLocale, "en-GB");
   assert.equal(LOCALES.en.dateLocale, "en-GB");
 });
 
-test("Bundle: DE-Summary-Prompt ist byte-identisch zum Bestand; FR ist franzoesisch mit gleichen JSON-Keys", () => {
-  assert.equal(LOCALES.de.summarySystem(OWNER_NAME), DE_SUMMARY);
-  const fr = LOCALES.fr.summarySystem(OWNER_NAME);
-  assert.ok(fr.includes("2-3 phrases en français"), `FR-Summary muss franzoesisch sein: ${fr}`);
-  for (const key of [
-    '"summary"',
-    '"actionItems"',
-    '"objective_achieved"',
-    '"outcome"',
-    '"commitments"',
-    '"counterparty_commitments"',
-    '"open_points"',
-    '"next_step"',
-    '"facts"',
-  ]) {
-    assert.ok(LOCALES.de.summarySystem(OWNER_NAME).includes(key), `DE-Key ${key} fehlt`);
-    assert.ok(fr.includes(key), `FR-Key ${key} fehlt`);
-  }
-});
-
-test("OUT-24 (Mechanismus, gruen) - EN-Offenlegungssatz ist byte-stabil und nicht abschaltbar", () => {
+test("Der englische Offenlegungssatz hat genau den festgelegten Wortlaut", () => {
   const a = LOCALES.en.disclosure(OWNER_NAME);
   assert.equal(
     a,
@@ -119,7 +76,7 @@ test("OUT-24 (Mechanismus, gruen) - EN-Offenlegungssatz ist byte-stabil und nich
   assert.equal(a, b, "EN-Offenlegung muss byte-stabil/deterministisch sein");
 });
 
-test("EN-Bundle: kuratierte EN-Offenlegung (R8, nur ownerName gebunden) + EN-Summary mit gleichen JSON-Keys", () => {
+test("EN-Bundle: kuratierte EN-Offenlegung (R8, nur ownerName gebunden)", () => {
   const disc = LOCALES.en.disclosure(OWNER_NAME);
   assert.ok(
     disc.startsWith("Hello, this is an AI assistant calling on behalf of "),
@@ -130,21 +87,6 @@ test("EN-Bundle: kuratierte EN-Offenlegung (R8, nur ownerName gebunden) + EN-Sum
     !disc.includes("Guten Tag") && !disc.includes("Bonjour"),
     "EN darf keinen DE/FR-Rest tragen",
   );
-  const sum = LOCALES.en.summarySystem(OWNER_NAME);
-  assert.ok(sum.includes("2-3 sentences in English"), `EN-Summary muss englisch sein: ${sum}`);
-  for (const key of [
-    '"summary"',
-    '"actionItems"',
-    '"objective_achieved"',
-    '"outcome"',
-    '"commitments"',
-    '"counterparty_commitments"',
-    '"open_points"',
-    '"next_step"',
-    '"facts"',
-  ]) {
-    assert.ok(sum.includes(key), `EN-Key ${key} fehlt`);
-  }
 });
 
 test("EN-Bundle: statische Server-Texte (Reprompt/Fehler/Hangup/Greeting) sind englisch + nicht-leer", () => {
@@ -192,10 +134,20 @@ test("FR: offenlegungssatz(fr) liefert die kuratierte FR-Variante (mit ownerName
   assert.ok(!fr.includes("Guten Tag"), `FR darf keinen DE-Rest tragen: ${fr}`);
 });
 
-test("LAW-02 (Mechanismus, gruen) - EN: offenlegungssatz(en) liefert die kuratierte EN-Offenlegung", () => {
+test("Auf Englisch kommt der englische Offenlegungssatz mit dem Namen des Auftraggebers", () => {
   const en = offenlegungssatz(localeFor("en"), OWNER_NAME);
   assert.equal(en, LOCALES.en.disclosure(OWNER_NAME), "EN-Offenlegung muss aus dem Bundle kommen");
   assert.ok(en.includes(OWNER_NAME), "ownerName muss gebunden sein");
   assert.notEqual(en, DE_DISCLOSURE, "EN darf nicht die DE-Offenlegung sein");
   assert.ok(!en.includes("Guten Tag"), `EN darf keinen DE-Rest tragen: ${en}`);
 });
+
+const KI_JE_SPRACHE = { de: /\bKI\b/, en: /\bAI\b/, fr: /\bIA\b/ };
+
+for (const [sprache, ki] of Object.entries(KI_JE_SPRACHE)) {
+  test(`Offenlegung (${sprache}): Der Satz sagt, dass eine KI anruft und in wessen Auftrag`, () => {
+    const satz = offenlegungssatz(localeFor(sprache), OWNER_NAME);
+    assert.match(satz, ki, `der Angerufene erfährt nicht, dass eine KI spricht: ${satz}`);
+    assert.ok(satz.includes(OWNER_NAME), `der Angerufene erfährt nicht, für wen die KI anruft: ${satz}`);
+  });
+}

@@ -1,33 +1,29 @@
 import { STIMMEN_ANZAHL_META_KEY } from "../ui/widgets/gemeinsam/woerterbuch.ts";
-import { AUSWERTUNG } from "../begriffe/auswertung.ts";
-import { anrufAusgewertet, mapStatus, resultCardView } from "../begriffe/call-result.ts";
-import { maskRestrictedText } from "../restricted-data.ts";
-import { failureReasonBase } from "../begriffe/failure-reason.ts";
-import { ergebnisZustand, terminLage } from "../anrufe/eingang.ts";
+import {
+  type AnrufErgebnis,
+  ergebnisAnsicht,
+  type ErgebnisAnsicht,
+  type NaechsterSchritt,
+  mapStatus,
+  failureReasonBase,
+} from "../begriffe/eingang.ts";
+import { MCP_TEXTS } from "../i18n/eingang.ts";
+import { maskRestrictedText } from "../sperrdaten/eingang.ts";
 
 export { mapStatus };
 
-type ErgebnisKarteAnsicht = ReturnType<typeof resultCardView>;
-type Ergebnis = Parameters<typeof resultCardView>[0];
-
-type AnrufAnsicht = Parameters<typeof ergebnisZustand>[0] & {
+interface AnrufAnsicht {
   status: string;
   queued?: boolean;
+  answeredAt?: string | null;
+  auswertung?: string | null;
+  failureReason?: string | null;
+  menuOnly?: boolean | null;
   summary?: unknown;
   direction?: string;
   stimmenAnzahl?: unknown;
-  result?: Ergebnis;
-};
-
-interface MaskierteKarte {
-  outcome: string | null;
-  commitments: string[];
-  counterparty_commitments: string[];
-  open_points: string[];
-  next_step: string | null;
+  result?: Partial<AnrufErgebnis> | null;
 }
-
-interface MaskierterSchritt { type: string; text: string; at: unknown }
 
 export function callOutcomeView(call: AnrufAnsicht): { status: ReturnType<typeof mapStatus>; failure_reason: ReturnType<typeof failureReasonBase> } {
   return { status: mapStatus(call), failure_reason: failureReasonBase(call.failureReason) };
@@ -37,41 +33,45 @@ export function stimmenMeta(call: AnrufAnsicht): Record<string, unknown> {
   return Number.isInteger(call.stimmenAnzahl) ? { [STIMMEN_ANZAHL_META_KEY]: call.stimmenAnzahl } : {};
 }
 
-function maskedOrNull(text: string | null): string | null {
-  return text === null ? null : maskRestrictedText(text);
-}
-
-const ergebnisSteht = (call: AnrufAnsicht): boolean =>
-  call.auswertung ? call.auswertung !== AUSWERTUNG.OFFEN : anrufAusgewertet(call);
-
-const ergebnisKommtNoch = (call: AnrufAnsicht): boolean => call.auswertung === AUSWERTUNG.OFFEN;
-
-interface TerminDaten { confirmed: boolean; at: string | null; confirmed_by: string | null }
-
-export function terminAlsDaten(call: AnrufAnsicht): TerminDaten | null {
-  const lage = call.direction === "outbound" ? terminLage(call) : null;
-  if (!lage) return null;
-  return { confirmed: lage.bestaetigt, at: lage.at, confirmed_by: maskedOrNull(lage.confirmedBy) };
-}
-
-export function pickTranscript(callId: string, call: AnrufAnsicht): ReturnType<typeof ergebnisZustand> & MaskierteKarte & { call_id: string; result_summary: string | null; result_pending: boolean; objective_achieved: unknown; appointment: TerminDaten | null } {
+export function maskiereErgebnis(ergebnis: ErgebnisAnsicht): ErgebnisAnsicht {
+  const { result_summary: zusammenfassung, counterparty_answer: antwort, next_steps: schritte } = ergebnis;
   return {
-    call_id: callId,
-    result_summary: ergebnisSteht(call) && typeof call.summary === "string" && call.summary !== "" ? maskRestrictedText(call.summary) : null,
-    result_pending: ergebnisKommtNoch(call),
-    objective_achieved: call.objectiveAchieved ?? "unclear",
-    appointment: terminAlsDaten(call),
-    ...ergebnisZustand(call),
-    ...maskedResultCard(call.result),
+    result_summary: zusammenfassung && maskRestrictedText(zusammenfassung),
+    result_pending: ergebnis.result_pending,
+    reached: ergebnis.reached,
+    counterparty_answer: antwort && { kind: antwort.kind, text: maskRestrictedText(antwort.text) },
+    next_steps: schritte.map(({ who, what, until }) => ({ who, what: maskRestrictedText(what), until })),
+    no_next_steps: ergebnis.no_next_steps,
   };
 }
 
-export function maskedNextSteps(result: Ergebnis): MaskierterSchritt[] {
-  return (result?.nextSteps ?? []).map((step) => ({
-    type: step.type,
-    text: maskRestrictedText(step.text),
-    at: step.at,
-  }));
+export function maskiertesErgebnis(call: AnrufAnsicht): ErgebnisAnsicht {
+  return maskiereErgebnis(ergebnisAnsicht(call));
+}
+
+export function pickTranscript(callId: string, call: AnrufAnsicht): ErgebnisAnsicht & { call_id: string } {
+  return { call_id: callId, ...maskiertesErgebnis(call) };
+}
+
+function schrittText({ who, what, until }: NaechsterSchritt): string {
+  return `${who ? `${who}: ` : ""}${what}${until ? ` (until ${until})` : ""}`;
+}
+
+function schritteText({ next_steps: schritte, no_next_steps: keine }: ErgebnisAnsicht): string | null {
+  if (keine) return MCP_TEXTS.en.noNextSteps;
+  return schritte.length > 0 ? `${MCP_TEXTS.en.nextSteps}: ${schritte.map(schrittText).join("; ")}` : null;
+}
+
+export function ergebnisZeile(ergebnis: ErgebnisAnsicht): string {
+  const { result_pending: pending, reached, result_summary: zusammenfassung, counterparty_answer: antwort } = ergebnis;
+  const teile = [
+    pending ? MCP_TEXTS.en.resultPending : null,
+    reached && `${MCP_TEXTS.en.reached}: ${reached}`,
+    zusammenfassung,
+    antwort && `${antwort.kind}: ${antwort.text}`,
+    schritteText(ergebnis),
+  ];
+  return teile.filter(Boolean).join(" | ").replace(/\s+/g, " ");
 }
 
 export function maskedTranscript(lines: { role?: string; text: string }[]): { role: string; text: string }[] {
@@ -79,18 +79,4 @@ export function maskedTranscript(lines: { role?: string; text: string }[]): { ro
     role: line.role === "agent" ? "agent" : "counterparty",
     text: maskRestrictedText(line.text),
   }));
-}
-
-export function maskResultCardFields(card: ErgebnisKarteAnsicht): MaskierteKarte {
-  return {
-    outcome: maskedOrNull(card.outcome),
-    commitments: card.commitments.map(maskRestrictedText),
-    counterparty_commitments: card.counterparty_commitments.map(maskRestrictedText),
-    open_points: card.open_points.map(maskRestrictedText),
-    next_step: maskedOrNull(card.next_step),
-  };
-}
-
-export function maskedResultCard(result: Ergebnis): MaskierteKarte {
-  return maskResultCardFields(resultCardView(result));
 }

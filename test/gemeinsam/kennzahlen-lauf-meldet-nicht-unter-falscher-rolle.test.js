@@ -11,7 +11,6 @@ const laufendesHermes = await starteHermesMitPglite({
   zusatzRollen: [ROLLE],
   appRolleDatenbankAnlegen: true,
   appRolleVerwaltetZusatzRollen: true,
-  appRolleErstelltRollen: true,
   clientBruecke: true,
   unterKennzahlenLeser: true,
   kennzahlenAdresse: "postgres://kennzahlen-leser-attrappe.invalid/hermes",
@@ -48,7 +47,7 @@ const FAELLE = [
 ];
 
 async function takt() {
-  const store = await import("../../src/store.js");
+  const store = await import("../../src/store/eingang.js");
   const zeilen = [];
   mock.method(console, "error", (...teile) => zeilen.push(teile.join(" ")));
   await store.kennzahlenTakt();

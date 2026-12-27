@@ -27,8 +27,8 @@ function blockMainCheckout(path, target, checkout) {
   ]);
 }
 
-function main() {
-  const input = readInput();
+async function main() {
+  const input = await readInput();
   const path = input.tool_input?.file_path;
   if (typeof path !== "string") return;
   const directory = startDirectory(input);
@@ -37,4 +37,4 @@ function main() {
   blockMainCheckout(path, target, checkout);
 }
 
-main();
+await main();

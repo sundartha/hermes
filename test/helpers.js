@@ -21,13 +21,14 @@ import {
   STRIPE_GRUNDUMGEBUNG_SCHLUESSEL,
 } from "./gemeinsam/erfundene-geheimnisse.js";
 import { STDIN_FUER_ELTERNWAECHTER } from "./gemeinsam/elternwaechter.mjs";
+import { uhrDesKindes } from "./gemeinsam/kind-fragen.js";
 import { kindUmgebung } from "./gemeinsam/kind-umgebung.mjs";
 import { vorspannFuerStart, vorspannSeedNummer } from "./gemeinsam/vorspann-fahrzeug.js";
 import { MCP_STDIO_ARGS } from "./gemeinsam/ppid-waechter.mjs";
 import { ausgabeSammeln, bereitOderBeendet, kindBeenden, portAusStartzeile, startAbwarten } from "./gemeinsam/serverstart.js";
 import { BOOTSTRAP_TENANT_ID } from "../src/begriffe/mandant.ts";
 import { makeDefaultState } from "../src/store/state-ops.js";
-import { defaultSettings } from "../src/store.js";
+import { defaultSettings } from "../src/store/eingang.js";
 import * as stateOps from "../src/store/state-ops.js";
 import {
   SIP_PASSWORD_MIN_LENGTH,
@@ -127,8 +128,11 @@ export const BASE_ENV = {
   DATA_DIR: "",
   ANTHROPIC_API_KEY: "test-anthropic-key",
   LLM_PROVIDER: "anthropic",
-  DEEPSEEK_API_KEY: "",
-  CLAUDE_MODEL: "claude-haiku-4-5",
+  LLM_BASE_URL: "",
+  LLM_API_KEY: "",
+  LLM_EXTRA_BODY: "",
+  LLM_PRICES: "",
+  LLM_MODEL: "claude-haiku-4-5",
   MINUTEN_STARTER: "30",
   MINUTEN_PRO: "120",
   LLM_REQUEST_TIMEOUT_MS: "3500",
@@ -208,7 +212,6 @@ export const BASE_ENV = {
   DATABASE_URL: "",
   KENNZAHLEN_DATABASE_URL: "",
   QUEUE_BACKEND: "memory",
-  MAX_NUMBERS: "5",
   MAX_NUMBERS_PER_TENANT: "1",
   PROVISIONING_ENABLED: "false",
   PROVISIONING_COUNTRY: "DE",
@@ -408,7 +411,6 @@ export function seedCall(overrides = {}) {
     endedAt: null,
     transcript: [],
     summary: null,
-    objectiveAchieved: null,
     actionItemIds: [],
     ...overrides,
   };
@@ -470,7 +472,6 @@ function facadeAufgaben() {
       aufgaben.push(item);
       return { item, duplicate: false };
     },
-    callActionItems: async (callId) => aufgaben.filter((aufgabe) => aufgabe.callId === callId),
   };
 }
 
@@ -921,7 +922,7 @@ export async function startServer({
   const child = spawn(process.execPath, ["test/helpers/server-mit-elternwaechter.mjs"], {
     cwd: ROOT,
     env: serverUmgebung(elFakeFuerStart(fahrzeug.env), dataDir),
-    stdio: [STDIN_FUER_ELTERNWAECHTER, "pipe", "pipe"],
+    stdio: [STDIN_FUER_ELTERNWAECHTER, "pipe", "pipe", "ipc"],
   });
 
   const gesammelt = ausgabeSammeln(child);
@@ -941,6 +942,7 @@ export async function startServer({
     externalUrl: externalIp() ? `http://${externalIp()}:${port}` : null,
     vorspannAttrappe: fahrzeug.attrappe,
     ereignisse,
+    uhr: uhrDesKindes(child),
     get stdout() {
       return ausgabe.text;
     },

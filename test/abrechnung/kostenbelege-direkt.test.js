@@ -4,7 +4,7 @@ import { mock, test } from "node:test";
 import { REIFE } from "../../src/begriffe/abrechnung.ts";
 import { KOSTENART } from "../../src/begriffe/kostenarten.ts";
 import { recordElevenLabsKostenBelege } from "../../src/billing/eingang.ts";
-import * as fassade from "../../src/store.js";
+import * as fassade from "../../src/store/eingang.js";
 import { CONVERSATION_DONE_MIT_KOSTEN } from "../fixtures/elevenlabs-conversations.js";
 import { makePgStore, makePgTestStore } from "../pg-helpers.js";
 
@@ -270,6 +270,6 @@ test("Der Start und das Nachladen eines Kunden lesen keine Kostenbelege", GRENZE
 
 test("Speicher und Fassade bieten kein Nachladen der Kostenbelege mehr an, weil es keine Kopie mehr gibt", GRENZE, async () => {
   const { a } = await zweiInstanzen();
-  assert.equal(NACHLADEN in fassade, false, "Fassade src/store.js");
+  assert.equal(NACHLADEN in fassade, false, "Fassade src/store/eingang.js");
   assert.equal(NACHLADEN in a.store, false, "pg-Speicher");
 });

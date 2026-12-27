@@ -27,6 +27,12 @@ const UEBERSETZUNG_SCHEMA = Object.freeze({
   required: ["texte"],
 });
 
+const LISTEN_SCHEMA = Object.freeze({
+  type: "object",
+  properties: { texte: { type: "array", items: { type: "string" } } },
+  required: ["texte"],
+});
+
 const BRIEFING_SCHEMA = Object.freeze({
   type: "object",
   properties: { ziel: { type: "string" }, fragen: { type: "array", items: { type: "string" } }, hinweis: { type: "string" } },
@@ -114,6 +120,15 @@ test("ERSATZ-ANTHROPIC-5: die Uebersetzung ueber das Werkzeug mit Feld texte bil
   assert.equal(aufruf.name, UEBERSETZUNG_WERKZEUG);
   const erwartet = Object.fromEntries(ZU_UEBERSETZEN.map((text) => [text, text]));
   assert.deepEqual(aufruf.input?.texte, erwartet, "texte bildet jeden Text der Nutzernachricht auf sich selbst ab");
+});
+
+test("Verlangt das Schema des Übersetzungswerkzeugs eine Liste, gibt der Ersatz die angefragten Texte als Liste in derselben Reihenfolge zurück", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const aufruf = await erzwungenesWerkzeug(t, {
+    name: UEBERSETZUNG_WERKZEUG,
+    schema: LISTEN_SCHEMA,
+    nachricht: JSON.stringify(ZU_UEBERSETZEN),
+  });
+  assert.deepEqual(aufruf.input?.texte, ["Call ended", "Calls this month: {n}"]);
 });
 
 test("ERSATZ-ANTHROPIC-6: verlangt die Systemanweisung JSON mit summary, ist der Text gueltiges JSON mit nicht leerer summary", { timeout: ZEITGRENZE_MS }, async (t) => {

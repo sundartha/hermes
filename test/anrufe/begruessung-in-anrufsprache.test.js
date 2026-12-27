@@ -6,7 +6,7 @@ import { OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, TELNYX_TEST_OWNER_NUMBER, 
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
-import { beinLegtAuf } from "../gemeinsam/vorspann-fahrzeug.js";
+import { beinLegtAuf, elGewaehlt } from "../gemeinsam/vorspann-fahrzeug.js";
 import { ENGLISCHE_SAETZE, JAPANISCH, JAPANISCH_NAME_VOR_OWNER, PORTUGIESISCH, UEBERSETZER, starteBegruessungsUebersetzer, wahlenAn } from "../helpers/begruessung-uebersetzer.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";
 
@@ -90,6 +90,7 @@ const LAUFENDE_ANRUFE = new Set(["queued", "dialing", "ringing", "active"]);
 async function anrufUndAuflegen(t, srv, auftrag) {
   const callId = await anrufen(srv, auftrag);
   const inhalt = await initInhaltAufPglite(srv, { callId });
+  await elGewaehlt(srv, callId);
   await beinLegtAuf(srv, callId);
   await beinLegtAuf(srv, callId, { vomElBein: true });
   await srv.warteBis(t, async () => {
@@ -137,10 +138,11 @@ describe("Ausgehende Begruessung auf Portugiesisch (language: pt)", () => {
   it("an die eigene Nummer des Besitzers: portugiesischer Gruss an den Besitzer und Grund; nimmt jemand anderes ab, kennt der Agent den vollen Satz auf Portugiesisch", { timeout: ZEITGRENZE_MS }, async () => {
     await mitServer({ env: BESITZER_ENV, seed: seedState({ tenants: [mandant({ privateNumber: EIGENE_NUMMER })] }) }, async ({ srv }) => {
       const inhalt = await anrufInhalt(srv, { to: EIGENE_NUMMER, language: "pt", grund: GRUND_PT });
-      const { eroeffnung_gesagt: gesagt, callee_relation: beziehung } = inhalt.dynamic_variables;
+      const { eroeffnung_gesagt: gesagt, callee_relation: beziehung, situation } = inhalt.dynamic_variables;
       assert.equal(gesagt, `${PORTUGIESISCH.besitzer} ${GRUND_PT}`);
       ohneEnglisch(gesagt, "eroeffnung_gesagt");
       assert.ok(beziehung.includes(PORTUGIESISCH.offenlegung.replace("{owner}", OWNER)), `callee_relation traegt den vollen Satz auf Portugiesisch: ${beziehung}`);
+      assert.ok(String(situation).includes(PORTUGIESISCH.offenlegung.replace("{owner}", OWNER)), `situation traegt den vollen Satz auf Portugiesisch: ${situation}`);
       vorspannGenutzt(inhalt);
     });
   });

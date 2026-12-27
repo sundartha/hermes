@@ -2,14 +2,15 @@ import { createHash } from "node:crypto";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import { BOOTSTRAP_TENANT_ID, TENANT_STATUS } from "../begriffe/mandant.ts";
-import { countryForE164 } from "../begriffe/rufnummern.ts";
+import {
+  BOOTSTRAP_TENANT_ID,
+  TENANT_STATUS,
+  countryForE164,
+  periodStartFromEnd,
+} from "../begriffe/eingang.ts";
 import { DEFAULT_GREETING } from "../i18n/eingang.ts";
-import { periodStartFromEnd } from "../begriffe/period.ts";
-import { MS_PER_SECOND } from "../utils/timer.ts";
-import { POOL_GRENZEN } from "../utils/pg-pool.ts";
+import { MS_PER_SECOND, POOL_GRENZEN, jetztDatum, jetztMs, schlafe } from "../utils/eingang.ts";
 import { imMandantenArbeit } from "./im-mandanten-arbeit.ts";
-import { jetztDatum, jetztMs, schlafe } from "../utils/zeitquelle.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OHNE_TRANSAKTION_ENDUNG = "_ohne_transaktion.sql";

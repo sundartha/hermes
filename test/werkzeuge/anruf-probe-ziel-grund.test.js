@@ -106,11 +106,15 @@ function anruferFuerZiel(ziel, status) {
     status,
   }));
   const aufgerufen = [];
+  const gewaehlt = [];
   const abfrage = async (_url, optionen) => {
     const { name, arguments: argumente } = JSON.parse(optionen.body).params;
     aufgerufen.push(name);
+    if (name === "place_call") gewaehlt.push(argumente.to);
     const strukturiert =
-      name === "list_calls" ? { calls } : { call_id: argumente.call_id, status: "completed", started_at: HEUTE };
+      name === "list_calls"
+        ? { calls }
+        : { call_id: argumente.call_id ?? "neu", status: "completed", started_at: HEUTE, last_transcript_lines: [] };
     const rpc = { jsonrpc: "2.0", id: 1, result: { structuredContent: strukturiert } };
     return { ok: true, status: 200, text: async () => JSON.stringify(rpc) };
   };
@@ -123,10 +127,16 @@ function anruferFuerZiel(ziel, status) {
     abfrage,
     uhr: { jetzt: () => JETZT, warte: async () => {} },
   });
-  return { anrufer, aufgerufen };
+  return { anrufer, aufgerufen, gewaehlt };
 }
 
 for (const [name, ziel] of [["glatt", NUMMER], ...SCHREIBWEISE]) {
+  test(`place_call bekommt die Zielnummer ohne Trennzeichen: ${name}`, async () => {
+    const { anrufer, gewaehlt } = anruferFuerZiel(ziel, "completed");
+    await anrufer.anrufen({ ziel });
+    assert.deepEqual(gewaehlt, [NUMMER]);
+  });
+
   test(`Tageszählung erkennt Anrufe an die Zielnummer trotz Schreibweise: ${name}`, async () => {
     const { anrufer } = anruferFuerZiel(ziel, "completed");
     assert.deepEqual(await anrufer.tagesstand(), { erstversuche: 6, anrufe: 6 });

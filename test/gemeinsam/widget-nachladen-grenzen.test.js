@@ -8,7 +8,7 @@ const METHOD_TOOL_RESULT = "ui/notifications/tool-result";
 const WIDGETS = await ausgelieferteWidgets();
 const SKRIPT_CALL = kartenSkript(WIDGETS.call);
 const NACHLADE_ABSTAND_MS = 3000;
-const MAX_NACHLADEN = 5;
+const VIELE_NACHFRAGEN = 10;
 const FEHLER_GRENZE = 3;
 const HINWEIS = {
   warten: { de: "Wird ausgewertet", en: "Result being evaluated", fr: "Évaluation en cours" },
@@ -135,40 +135,42 @@ for (const sprache of Object.keys(HINWEIS.stehen)) {
 
 test("Nachladen: ein abgeschlossener Anruf mit echtem Ergebnis behaelt es auch nach drei Fehlerantworten", () => {
   const widget = widgetImBrowser("de", "completed");
-  widget.beantworte({ result_summary: "Termin gebucht.", objective_achieved: true });
+  widget.beantworte({ result_summary: "Termin gebucht." });
   for (let i = 0; i < FEHLER_GRENZE; i += 1) widget.fehler();
   assert.equal(widget.text(), "Termin gebucht.");
 });
 
 test("Platzhalter: ein abgeschlossener Anruf mit result_pending wird nachgeladen", () => {
   const widget = widgetImBrowser("de", "completed");
-  widget.beantworte({ result_summary: null, result_pending: true, objective_achieved: "unclear" });
+  widget.beantworte({ result_summary: null, result_pending: true });
   assert.equal(widget.text(), HINWEIS.warten.de, "bei result_pending zeigt die Karte den Hinweis");
   assert.equal(widget.uhren(), 1);
 });
 
 for (const text of [null, "Zwischenstand: Rueckfrage laeuft"]) {
-  test(`Platzhalter: unclear mit ${JSON.stringify(text)} ohne abgeschlossenen Anruf wird nachgeladen, bis zur Grenze`, () => {
+  test(`Platzhalter: result_pending mit ${JSON.stringify(text)} bei gescheitertem Anruf wird auch nach zehn Nachfragen weiter nachgeladen`, () => {
     const widget = widgetImBrowser("de", "failed");
-    widget.beantworte({ result_summary: text, objective_achieved: "unclear" });
+    widget.beantworte({ result_summary: text, result_pending: true });
     assert.equal(widget.text(), HINWEIS.warten.de);
-    for (let i = 0; i < MAX_NACHLADEN + 2; i += 1) {
-      if (widget.uhren() > i) widget.laufeAb();
-      widget.beantworte({ result_summary: text, objective_achieved: "unclear" });
+    for (let i = 0; i < VIELE_NACHFRAGEN; i += 1) {
+      widget.laufeAb();
+      widget.beantworte({ result_summary: text, result_pending: true });
     }
-    assert.equal(widget.uhren(), MAX_NACHLADEN);
+    assert.equal(widget.uhren(), VIELE_NACHFRAGEN + 1);
     assert.equal(widget.text(), HINWEIS.warten.de);
   });
 }
 
-test("Platzhalter: bei abgeschlossenem Anruf ist unclear mit eigenem Text das endgueltige Ergebnis", () => {
-  const widget = widgetImBrowser("de", "completed");
-  widget.beantworte({ result_summary: "Die Gegenseite war unentschlossen.", objective_achieved: "unclear" });
-  assert.equal(widget.text(), "Die Gegenseite war unentschlossen.");
-  assert.equal(widget.uhren(), 0);
-});
+for (const status of ["completed", "failed"]) {
+  test(`Platzhalter: result_pending false ist bei Status ${status} das endgueltige Ergebnis, ohne Wartetext und ohne Nachfrage`, () => {
+    const widget = widgetImBrowser("de", status);
+    widget.beantworte({ result_summary: "Die Gegenseite war unentschlossen.", result_pending: false, objective_achieved: "unclear" });
+    assert.equal(widget.text(), "Die Gegenseite war unentschlossen.");
+    assert.equal(widget.uhren(), 0);
+  });
+}
 
-const PLATZHALTER = { result_summary: null, result_pending: true, objective_achieved: "unclear" };
+const PLATZHALTER = { result_summary: null, result_pending: true };
 
 function beantworteWartend(widget) {
   widget.beantworte(PLATZHALTER);
@@ -185,28 +187,37 @@ test("Nachladen: Fehlerantwort auf das Ergebnis bei abgeschlossenem Anruf plant 
 });
 
 for (const sprache of Object.keys(HINWEIS.stehen)) {
-  test(`Nachladen ${sprache}: Fehlerantworten bis zur Grenze zeigen Nicht mehr aktualisiert bei abgeschlossenem Anruf`, () => {
+  test(`Nachladen ${sprache}: drei Fehlerantworten in Folge auf das Ergebnis zeigen Nicht mehr aktualisiert bei abgeschlossenem Anruf`, () => {
     const widget = widgetImBrowser(sprache, "completed");
     beantworteWartend(widget);
-    for (let i = 0; i < MAX_NACHLADEN; i += 1) {
+    for (let i = 0; i < FEHLER_GRENZE; i += 1) {
       assert.equal(widget.text(), HINWEIS.warten[sprache]);
       widget.laufeAb();
       widget.ergebnisFehler();
     }
-    assert.equal(widget.uhren(), MAX_NACHLADEN);
+    assert.equal(widget.uhren(), FEHLER_GRENZE, "nach der dritten Fehlerantwort ist kein Abruf mehr geplant");
     assert.equal(widget.text(), HINWEIS.stehen[sprache]);
     assert.equal(widget.anzeige(), "");
   });
 }
 
-test("Nachladen: erneuter Platzhalter beim letzten Versuch zeigt Nicht mehr aktualisiert", () => {
+test("Nachladen: ein Platzhalter nach zwei Fehlerantworten setzt den Zaehler zurueck, zwei weitere Fehler beenden die Nachfrage nicht", () => {
   const widget = widgetImBrowser("de", "completed");
   beantworteWartend(widget);
-  for (let i = 0; i < MAX_NACHLADEN; i += 1) {
-    widget.laufeAb();
-    widget.beantworte(PLATZHALTER);
-  }
-  assert.equal(widget.text(), HINWEIS.stehen.de);
+  const zweiFehler = () => {
+    for (let i = 0; i < FEHLER_GRENZE - 1; i += 1) {
+      widget.laufeAb();
+      widget.ergebnisFehler();
+    }
+  };
+  zweiFehler();
+  widget.laufeAb();
+  widget.beantworte(PLATZHALTER);
+  zweiFehler();
+  assert.equal(widget.text(), HINWEIS.warten.de);
+  widget.laufeAb();
+  widget.beantworte({ result_summary: "Termin gebucht." });
+  assert.equal(widget.text(), "Termin gebucht.");
 });
 
 test("Nachladen: ein Ergebnis nach einem Fehlversuch ersetzt den Platzhalter", () => {
@@ -215,7 +226,7 @@ test("Nachladen: ein Ergebnis nach einem Fehlversuch ersetzt den Platzhalter", (
   widget.laufeAb();
   widget.ergebnisFehler();
   widget.laufeAb();
-  widget.beantworte({ result_summary: "Termin gebucht.", objective_achieved: true });
+  widget.beantworte({ result_summary: "Termin gebucht." });
   assert.equal(widget.text(), "Termin gebucht.");
   assert.equal(widget.uhren(), 2);
 });
@@ -234,18 +245,16 @@ test("Erster Abruf: Fehlerantwort ohne Platzhalter plant bei abgeschlossenem Anr
 });
 
 for (const sprache of Object.keys(HINWEIS.stehen)) {
-  test(`Erster Abruf ${sprache}: Fehlerantworten bis zur Grenze zeigen Nicht mehr aktualisiert`, () => {
+  test(`Erster Abruf ${sprache}: drei Fehlerantworten in Folge zeigen Nicht mehr aktualisiert`, () => {
     const widget = widgetImBrowser(sprache, "completed");
     widget.ergebnisFehler();
-    for (let i = 1; i < MAX_NACHLADEN; i += 1) {
-      widget.laufeAb();
-      widget.ergebnisFehler();
-    }
-    assert.equal(widget.uhren(), MAX_NACHLADEN);
+    widget.laufeAb();
+    widget.ergebnisFehler();
+    assert.equal(widget.uhren(), FEHLER_GRENZE - 1);
     assert.notEqual(widget.text(), HINWEIS.stehen[sprache]);
     widget.laufeAb();
     widget.ergebnisFehler();
-    assert.equal(widget.uhren(), MAX_NACHLADEN);
+    assert.equal(widget.uhren(), FEHLER_GRENZE - 1);
     assert.equal(widget.text(), HINWEIS.stehen[sprache]);
     assert.equal(widget.anzeige(), "");
   });
@@ -255,7 +264,7 @@ test("Erster Abruf: ein Ergebnis bei der Wiederholung wird angezeigt und plant n
   const widget = widgetImBrowser("de", "completed");
   widget.ergebnisFehler();
   widget.laufeAb();
-  widget.beantworte({ result_summary: "Termin gebucht.", objective_achieved: true });
+  widget.beantworte({ result_summary: "Termin gebucht." });
   assert.equal(widget.text(), "Termin gebucht.");
   assert.equal(widget.uhren(), 1);
   widget.ergebnisFehler();

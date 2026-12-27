@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { DESKTOP, EMAIL, NAME, SKIP, buy, confirmedPurchases, fill, paymentPage, shownOrder } from "./bezahlseite.js";
-import { LONGER_THAN_THE_WAY_BACK_MS, SMALL_DESKTOP, assertHidesNothing, flightSoFar, ofWing, orderingWithWing, untilAt, untilInLogo, wait } from "./fluegel-beim-bezahlen.js";
+import { LONGER_THAN_THE_WAY_BACK_MS, SMALL_DESKTOP, WIDEST_STACKED, assertHidesNothing, assertNeverLeftLogo, flightSoFar, ofWing, orderingWithWing, untilAt, untilInLogo, wait } from "./fluegel-beim-bezahlen.js";
 import { SAFARI_GIVES_CLICKED_BUTTONS_NO_FOCUS } from "./startseite-im-browser.js";
 import { FIELDS, LANGUAGES, REFUSED_FIELDS, clickInto, enterIsRefused, focusOn, leaveForm, nameOfSize, tabTo } from "./telefonat-im-browser.js";
 
 const LARGE_DESKTOP = Object.freeze({ width: 1920, height: 1080 });
+const COMMON_PHONE = Object.freeze({ width: 390, height: 844 });
 const FEWEST_PLACES_IN_FLIGHT = 3;
 const EARLIEST_WAY_BACK_MS = 1000;
 const LATEST_WAY_BACK_MS = 5000;
@@ -104,6 +105,24 @@ describe("/app/bezahlen: Beim Buchen fliegt der Flügel aus dem Logo mit", { ski
       assert.equal(await tab.evaluate(ofWing(leadsHome)), true, "Ein Klick auf den Flügel im Logo führt nicht zur Startseite");
     });
   });
+});
+
+describe("/app/bezahlen: Bis 1000 px Breite und bei abgeschalteten Bewegungen bleibt der Flügel im Logo", { skip: SKIP }, () => {
+  for (const { what, given } of [
+    { what: nameOfSize(WIDEST_STACKED), given: { size: WIDEST_STACKED } },
+    { what: nameOfSize(COMMON_PHONE), given: { size: COMMON_PHONE } },
+    { what: "Bewegungen abgeschaltet", given: { reducedMotion: true } },
+  ]) {
+    test(`${what}: Beim Buchen verlässt er das Logo nicht`, async () => {
+      await ordering(given, async ({ tab }) => {
+        for (const which of Object.keys(FIELDS)) {
+          await focusOn(tab, which);
+          await tab.settle();
+        }
+        await assertNeverLeftLogo(tab);
+      });
+    });
+  }
 });
 
 describe("/app/bezahlen: Fällt der Flügel aus, geht das Bezahlen trotzdem", { skip: SKIP }, () => {

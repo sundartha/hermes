@@ -1,6 +1,12 @@
-import { HTTP_NOT_FOUND, HTTP_OK } from "../utils/http.ts";
-import { ELEVENLABS_INIT_PATH } from "../begriffe/anrufe.ts";
-import { leseRenderDienst, leseRenderEnvVar, renderAnfrage, renderDienstPfad } from "../render-api.ts";
+import {
+  HTTP_NOT_FOUND,
+  HTTP_OK,
+  leseRenderDienst,
+  leseRenderEnvVar,
+  renderAnfrage,
+  renderDienstPfad,
+} from "../utils/eingang.ts";
+import { ELEVENLABS_INIT_PATH } from "../begriffe/eingang.ts";
 
 export const INIT_WEBHOOK_ORIGIN = "https://app.sundartha.com";
 export const HERMES_GATEWAY_ORIGINS = Object.freeze(["https://app.sundartha.com", "https://vodafone-agent.onrender.com"]);

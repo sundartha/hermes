@@ -12,7 +12,6 @@ const laufendesHermes = await starteHermesMitPglite({
   zusatzRollen: [ROLLE],
   appRolleDatenbankAnlegen: true,
   appRolleVerwaltetZusatzRollen: true,
-  appRolleErstelltRollen: true,
   clientBruecke: true,
   unterKennzahlenLeser: true,
   kennzahlenAdresse: ADRESSE,
@@ -37,7 +36,7 @@ test("S14: nach dem Löschen der Daten von Kunde A steht anrufe_heute outbound a
       [tenantId, zeitpunkt(0, "09:00:00"), zeitpunkt(0, "09:01:00"), zeitpunkt(0, "09:05:00")],
     ),
   );
-  const store = await import("../../src/store.js");
+  const store = await import("../../src/store/eingang.js");
   await store.kennzahlenTakt();
   assert.equal(wertVon(store.kennzahlenMomentaufnahme(), "anrufe_heute", ANGENOMMEN), 1);
 

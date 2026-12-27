@@ -4,14 +4,14 @@ import { config } from "../../src/config.ts";
 import { stripeBilling } from "../../src/billing/eingang.ts";
 import { makePriceDriftWatch, priceDriftBucket } from "../../src/billing/eingang.ts";
 import { beurteilePreis, PREIS_URTEIL } from "../../src/billing/eingang.ts";
-import { unpricedPlanSlugs } from "../../src/boot-guard.ts";
+import { unpricedPlanSlugs } from "../../src/konfiguration/boot-guard.ts";
 import { CATALOG_SLUGS, PLAN_CATALOG } from "../../src/begriffe/plans.ts";
 import { NOT_PLACED } from "../../src/begriffe/failure-reason.ts";
 import { meldeBetreiberNotiz, meldeVollBefund } from "../../src/anrufe/eingang.ts";
 import { makeStripeStub } from "../helpers.js";
-import { starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
+import { makePgTestStore, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
-import { ausfallSpeicher } from "../gemeinsam/ausfall-speicher.js";
+import { anrufLesungenBeobachten, ausfallSpeicher } from "../gemeinsam/ausfall-speicher.js";
 import { EINGANG_URL, fangeVorfaelle } from "../gemeinsam/vorfall-fang.js";
 
 const STARTER_PRICE = "price_starter";
@@ -26,7 +26,7 @@ const T0 = Date.parse("2026-09-11T00:00:00.000Z");
 
 const GESUNDE_PREISE = Object.freeze({
   [STARTER_PRICE]: { unitAmountCents: 499, currency: "eur" },
-  [BUSINESS_PRICE]: { unitAmountCents: 999, currency: "eur" },
+  [BUSINESS_PRICE]: { unitAmountCents: 1999, currency: "eur" },
 });
 
 function fakeConfig(overrides = {}) {
@@ -47,8 +47,9 @@ function fakeConfig(overrides = {}) {
 
 const hilfen = new WeakMap();
 
-async function fakeStore(alerts = []) {
+async function fakeStore(alerts = [], { db } = {}) {
   const hilfe = await ausfallSpeicher({
+    db,
     outageAlerts: alerts,
     zustand: {
       platformNumberUse: [
@@ -331,6 +332,17 @@ test("GP-P6: P6-8 der Waechter prueft JEDEN Katalog-Tarif, nicht nur den ersten"
   assert.equal(protokoll.abrufe.length, PLAN_CATALOG.length);
 });
 
+test("Pro hat einen neuen und einen alten Preis: der Wächter fragt nur den neuen ab, der abweichende alte löst keine Meldung aus", async () => {
+  const { watch, protokoll } = await baueWaechter({
+    config: fakeConfig({ stripeBusinessPriceId: `${BUSINESS_PRICE},price_business_alt` }),
+    preise: { ...GESUNDE_PREISE, price_business_alt: { unitAmountCents: 777, currency: "eur" } },
+  });
+  await watch.runPriceDriftSweep();
+  assert.deepEqual(protokoll.abrufe, [STARTER_PRICE, BUSINESS_PRICE]);
+  assert.deepEqual(preisAudit(protokoll), []);
+  assert.deepEqual(protokoll.vorfaelle, []);
+});
+
 const H7A_PLAN = { slug: "starter", amountCents: 499, currency: "eur" };
 const H7A_UNLESBAR = "slug=starter anbieter=unlesbar";
 
@@ -515,15 +527,13 @@ test("GP-P6: die Nummer des Unwissenheits-Slots zaehlt nur offene Slots, weder g
 });
 
 test("GP-P6: OFFENE-MARKER der Sweep mit unbekanntem Preis liest keine Anrufe, auch wenn die Anruftabelle nicht lesbar ist", async (t) => {
-  const store = await fakeStore();
-  let anrufLesungen = 0;
-  store.exportTenantDataGelesen = async () => {
-    anrufLesungen += 1;
-    throw new Error("anrufe-lesen-ausgefallen");
-  };
+  const beobachtet = anrufLesungenBeobachten((await makePgTestStore()).db);
+  const store = await fakeStore([], { db: beobachtet.db });
+  beobachtet.vonVorn();
+  beobachtet.stoeren();
   const { lauf, protokoll } = await baueWaechter({ t, preise: werfendesLesen, store });
   await lauf(T0);
-  assert.equal(anrufLesungen, 0);
+  assert.equal(beobachtet.gesehen.abfragen, 0);
   assert.deepEqual(preisAudit(protokoll), ["price_drift_unknown"]);
   assert.deepEqual((await offeneMarker(store)).filter((code) => code.startsWith("price-drift:unbekannt:")), [
     "price-drift:unbekannt:1",

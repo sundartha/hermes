@@ -86,10 +86,20 @@ function assertEndedAtIso(endedAtIso) {
   }
 }
 
+function seedErgebnis({ actionItems }) {
+  const nextSteps = actionItems.map((what) => ({ who: "customer", what, until: null }));
+  return { reached: "person", counterpartyAnswer: null, nextSteps };
+}
+
 async function legeBeendetenAnrufAnAbgewartet(store, { tenantId, entry, endedAtIso }) {
   const call = store.createCall({ direction: INBOUND, from: entry.from, to: null, tenantId });
   await store.persistCall(call.id);
-  await store.recordProviderCallResult(call.id, { summary: entry.summary, objectiveAchieved: null });
+  await store.zusammenfassungAbschliessen(call.id, {
+    summary: entry.summary,
+    result: seedErgebnis(entry),
+    actionItems: [],
+    imPosteingang: false,
+  });
   await store.setCallEndedAt(call.id, ENDED_STATUS, endedAtIso);
   return call.id;
 }

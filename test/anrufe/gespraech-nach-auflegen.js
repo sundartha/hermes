@@ -20,16 +20,11 @@ export const ZUSAMMENFASSUNG = "Termin am Dienstag um 14 Uhr vereinbart.";
 export const AUFGABE = "Termin am Dienstag in den Kalender eintragen";
 export const TEXT_VON_ELEVENLABS = "The assistant hung up right after the greeting.";
 
-const URTEIL = {
+export const URTEIL = {
   summary: ZUSAMMENFASSUNG,
-  actionItems: [AUFGABE],
-  objective_achieved: true,
-  outcome: "Termin am Dienstag um 14 Uhr.",
-  commitments: [],
-  counterparty_commitments: [],
-  open_points: [],
-  next_step: null,
-  facts: [],
+  next_steps: [{ who: "customer", what: AUFGABE, until: null }],
+  reached: "person",
+  counterparty_answer: null,
 };
 
 export const begruessung = (callId) => `Guten Tag, hier spricht ein KI-Assistent im Auftrag von Jonas Beispiel, Vorgang ${callId}.`;
@@ -61,6 +56,7 @@ export const LAEUFT_NOCH = (callId) => gespraech(callId, { status: "in-progress"
 export const FERTIG = (callId) => gespraech(callId, { status: "done", transcript: gesprochen(callId), analysis: { transcript_summary: TEXT_VON_ELEVENLABS } });
 export const OHNE_GESPROCHENE_ZEILE = (callId) => gespraech(callId, { status: "done", transcript: [], analysis: { transcript_summary: TEXT_VON_ELEVENLABS } });
 export const NUR_AGENT = (callId) => gespraech(callId, { status: "done", transcript: gesprochen(callId).filter(({ role }) => role === "agent"), analysis: { transcript_summary: TEXT_VON_ELEVENLABS } });
+export const NUR_EINE_ZEILE = (callId) => gespraech(callId, { status: "done", transcript: [{ role: "user", message: letzteZeile(callId) }], analysis: { transcript_summary: TEXT_VON_ELEVENLABS } });
 export const VON_SCHUTZREGEL_BEENDET = (callId) => {
   const { status, rumpf } = FERTIG(callId);
   return { status, rumpf: { ...rumpf, metadata: { ...rumpf.metadata, termination_reason: "Conversation was stopped because the 'Religion and Politics' guardrail was triggered" } } };
@@ -113,6 +109,7 @@ export async function starteModell() {
   const gestoert = new Set();
   const festzuhalten = new Set();
   const wartende = [];
+  const eigeneAntworten = new Map();
   const attrappe = await starteAttrappe(async (anfrage, antwort) => {
     const rumpf = await leseRumpf(anfrage);
     gelesen.push(rumpf);
@@ -120,6 +117,7 @@ export async function starteModell() {
     if ([...festzuhalten].some((callId) => rumpf.includes(callId))) await new Promise((weiter) => wartende.push(weiter));
     if ([...gestoert].some((callId) => rumpf.includes(callId)))
       return sende(antwort, { status: HTTP_SERVERFEHLER, rumpf: { type: "error", error: { type: "api_error", message: "Modell gestört" } } });
+    const eigene = [...eigeneAntworten].find(([callId]) => rumpf.includes(callId));
     return sende(antwort, {
       status: HTTP_OK,
       rumpf: {
@@ -127,7 +125,7 @@ export async function starteModell() {
         type: "message",
         role: "assistant",
         model: "claude-haiku-4-5",
-        content: [{ type: "text", text: JSON.stringify(URTEIL) }],
+        content: [{ type: "text", text: eigene ? eigene[1] : JSON.stringify(URTEIL) }],
         stop_reason: "end_turn",
         stop_sequence: null,
         usage: { input_tokens: 20, output_tokens: 30 },
@@ -148,6 +146,8 @@ export async function starteModell() {
     antworteWieder: (callId) => festzuhalten.delete(callId),
     gibFrei,
     aufrufe: (callId) => gelesen.filter((rumpf) => rumpf.includes(callId)),
+    antworteMit: (callId, text) => eigeneAntworten.set(callId, text),
+    antworteNormal: (callId) => eigeneAntworten.delete(callId),
     stoere: (callId) => gestoert.add(callId),
     behebe: (callId) => gestoert.delete(callId),
   };

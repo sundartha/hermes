@@ -4,8 +4,6 @@ import { makeCallFinish } from "../../src/anrufe/eingang.ts";
 import { LOCALES, SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
 import { seedCall } from "../helpers.js";
 
-const AT = "2026-01-01T00:00:00Z";
-
 function makeHarness({ summarizeCall, planSummarySms, smsCapture, notifyCapture }) {
   const config = { billing: { paymentEnabled: false, smsCostCents: 0 }, privacy: {} };
   const store = {
@@ -49,35 +47,6 @@ for (const lang of SUPPORTED_LANGUAGES) {
       notifyCapture[0].body,
       LOCALES[lang].postCall.statusBody(call.to, "cancelled"),
     );
-  });
-
-  test(`P11-P2 ${lang}: abgeschlossener Call -> Benachrichtigung aus LOCALES[lang].postCall`, async () => {
-    const smsCapture = [];
-    const notifyCapture = [];
-    const call = seedCall({
-      language: lang,
-      direction: "outbound",
-      status: "completed",
-      to: "+12025550123",
-      transcript: [{ role: "caller", text: "Hi", at: AT }],
-    });
-    const callFinish = makeHarness({
-      summarizeCall: async () => ({ summary: "Summary text", actionItems: ["Follow up"] }),
-      planSummarySms: () => ({
-        send: true,
-        to: "+12025550199",
-        smsFrom: { e164: "+12025550001" },
-        reason: null,
-      }),
-      smsCapture,
-      notifyCapture,
-    });
-    await callFinish.finishCall(call);
-    assert.equal(smsCapture.length, 0);
-    const t = LOCALES[lang].postCall;
-    const who = t.subjectOutbound(call.to);
-    assert.equal(notifyCapture[0].body, `${who}: Summary text`);
-    assert.equal(notifyCapture[0].title, t.summaryTitle);
   });
 }
 

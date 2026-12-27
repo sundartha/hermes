@@ -1,4 +1,4 @@
-import { mitKennung } from "../utils/anfrage-kennung.ts";
+import { mitKennung } from "../utils/eingang.ts";
 
 const LOG_PREFIX = "[voice-antwort]";
 

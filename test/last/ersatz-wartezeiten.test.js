@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { legeVieleAn, starteErsatz, ZUGANGS_KOPF } from "./ersatz-starten.js";
+import { erzeugeVerzoegerung } from "../../scripts/ersatz/verzoegerung.mjs";
+import { starteErsatz, ZUGANGS_KOPF } from "./ersatz-starten.js";
 
 const ZEITGRENZE = Object.freeze({ timeout: 60_000 });
-const ZEITGRENZE_VERTEILUNG = Object.freeze({ timeout: 120_000 });
 const HTTP_OK = 200;
 const HTTP_FEHLER = 500;
 const EINSTELLUNGEN_PFAD = "/ersatz/einstellungen";
@@ -21,24 +21,27 @@ const sende = (koerper, kopf = {}) => ({ method: "POST", headers: { "content-typ
 
 const SPRACHAUSGABE = Object.freeze({
   name: "ElevenLabs Sprachausgabe",
+  anbieter: "elevenlabs",
   pfad: "/v1/text-to-speech/stimme_ersatz/stream",
   optionen: () => sende({ text: "Guten Tag, hier spricht eine KI.", model_id: "eleven_flash_v2_5" }),
 });
 const ANRUFSTART = Object.freeze({
   name: "Telnyx Anruf starten",
+  anbieter: "telnyx",
   pfad: "/v2/calls",
   optionen: (nummer) => sende({ command_id: `vorspann-wartezeit${nummer}`, from: "+4930555000321", to: "+4915112340795", webhook_url: `http://hermes.invalid/voice/vorspann?callId=wartezeit${nummer}` }, ZUGANGS_KOPF),
 });
-const TELNYX = Object.freeze({ name: "Telnyx", pfad: "/v2/calls/cc_callee_wartezeit/actions/playback_start", optionen: () => sende({}, ZUGANGS_KOPF) });
-const ELEVENLABS = Object.freeze({ name: "ElevenLabs", pfad: "/v1/convai/conversations", optionen: () => ({}) });
-const STRIPE = Object.freeze({ name: "Stripe", pfad: "/v1/events", optionen: () => ({ headers: ZUGANGS_KOPF }) });
-const WORKOS = Object.freeze({ name: "WorkOS", pfad: "/.well-known/openid-configuration", optionen: () => ({}) });
+const TELNYX = Object.freeze({ name: "Telnyx", anbieter: "telnyx", pfad: "/v2/calls/cc_callee_wartezeit/actions/playback_start", optionen: () => sende({}, ZUGANGS_KOPF) });
+const ELEVENLABS = Object.freeze({ name: "ElevenLabs", anbieter: "elevenlabs", pfad: "/v1/convai/conversations", optionen: () => ({}) });
+const STRIPE = Object.freeze({ name: "Stripe", anbieter: "stripe", pfad: "/v1/events", optionen: () => ({ headers: ZUGANGS_KOPF }) });
+const WORKOS = Object.freeze({ name: "WorkOS", anbieter: "workos", pfad: "/.well-known/openid-configuration", optionen: () => ({}) });
 const SPRACHMODELL = Object.freeze({
   name: "Sprachmodell",
+  anbieter: "anthropic",
   pfad: "/v1/messages",
   optionen: () => sende({ model: "claude-haiku-4-5", max_tokens: 64, messages: [{ role: "user", content: "Hallo" }] }, { "x-api-key": "erfunden" }),
 });
-const EXA = Object.freeze({ name: "Exa", pfad: "/search", optionen: () => sende({ query: "Bürgeramt Mitte", numResults: 1 }) });
+const EXA = Object.freeze({ name: "Exa", anbieter: "exa", pfad: "/search", optionen: () => sende({ query: "Bürgeramt Mitte", numResults: 1 }) });
 
 const ANBIETER_WEGE = Object.freeze([SPRACHAUSGABE, ANRUFSTART, TELNYX, ELEVENLABS, STRIPE, WORKOS, SPRACHMODELL, EXA]);
 const EIGENE_WEGE = Object.freeze([
@@ -112,39 +115,47 @@ for (const wert of ["300", "abc"]) {
   });
 }
 
-async function messeAnteile(ersatz, weg, { anzahl, gleichzeitig, fristenMs }) {
-  const gemessen = [];
-  await legeVieleAn(anzahl, async (nummer) => gemessen.push(await ueberschrittene(fristenMs, () => rufe(ersatz, weg, { nummer }))), gleichzeitig);
-  return fristenMs.map((leer, stelle) => (gemessen.filter((fristen) => fristen[stelle]).length / anzahl) * 100);
+const naechsteWartezeitMs = (verzoegerung, { anbieter, pfad, optionen }) => verzoegerung.naechsteMs(anbieter, optionen(0).method ?? "GET", pfad);
+
+const ZIEHUNGEN = 1000;
+const STELLE_MEDIAN = 499;
+const STELLE_P95 = 949;
+const ABWEICHUNG_HOECHSTENS = 0.08;
+
+function erwarteNahe(bekommenMs, erwartetMs, was) {
+  const abweichung = Math.abs(bekommenMs / erwartetMs - 1);
+  assert.ok(abweichung <= ABWEICHUNG_HOECHSTENS, `${was} liegt höchstens 8 % neben ${erwartetMs} ms, bekam ${Math.round(bekommenMs)} ms`);
 }
 
-function erwarteMedian([nachFruehestens, nachSpaetestens], [fruehestensMs, spaetestensMs]) {
-  assert.ok(nachFruehestens >= 50, `mindestens die Hälfte der Antworten braucht ${fruehestensMs} ms oder länger, es waren ${nachFruehestens} %`);
-  assert.ok(nachSpaetestens <= 50, `höchstens die Hälfte der Antworten braucht länger als ${spaetestensMs} ms, es waren ${nachSpaetestens} %`);
-}
-
-test("Ersatz-Server: mit wartezeiten echt liegt der Median der Sprachausgabe über 1000 Anfragen zwischen 1200 und 1550 ms, 3 bis 7 % brauchen länger als 2650 ms", ZEITGRENZE_VERTEILUNG, async (t) => {
-  const ersatz = await starteErsatz(t, {}, ECHT);
-  const medianMs = [1200, 1550];
-  const [frueh, spaet, langsam] = await messeAnteile(ersatz, SPRACHAUSGABE, { anzahl: 1000, gleichzeitig: 100, fristenMs: [...medianMs, 2650] });
-  erwarteMedian([frueh, spaet], medianMs);
-  assert.ok(langsam >= 3 && langsam <= 7, `zwischen 3 und 7 % der Antworten brauchen länger als 2650 ms, es waren ${langsam} %`);
-});
-
-for (const [weg, medianMs] of [
-  [ANRUFSTART, [400, 1070]],
-  [TELNYX, [100, 300]],
-  [ELEVENLABS, [140, 400]],
-  [STRIPE, [210, 600]],
-  [WORKOS, [140, 400]],
-  [SPRACHMODELL, [1050, 3000]],
-  [EXA, [700, 2000]],
+for (const [weg, medianMs, p95Ms] of [
+  [SPRACHAUSGABE, 1370, 2650],
+  [ANRUFSTART, 535, 1030],
+  [TELNYX, 150, 400],
+  [ELEVENLABS, 200, 500],
+  [STRIPE, 300, 800],
+  [WORKOS, 200, 500],
+  [SPRACHMODELL, 1500, 4000],
+  [EXA, 1000, 2500],
 ]) {
-  test(`Ersatz-Server: mit wartezeiten echt liegt der Median von ${weg.name} zwischen ${medianMs.join(" und ")} ms`, ZEITGRENZE, async (t) => {
-    const ersatz = await starteErsatz(t, {}, ECHT);
-    erwarteMedian(await messeAnteile(ersatz, weg, { anzahl: 100, gleichzeitig: 25, fristenMs: medianMs }), medianMs);
+  test(`Wartezeiten des Ersatz-Servers: ${weg.name} braucht mit echt im Median rund ${medianMs} ms, und 95 % der Antworten brauchen höchstens rund ${p95Ms} ms`, () => {
+    const verzoegerung = erzeugeVerzoegerung(ECHT);
+    const sortiert = Array.from({ length: ZIEHUNGEN }, () => naechsteWartezeitMs(verzoegerung, weg)).sort((a, b) => a - b);
+    erwarteNahe(sortiert[STELLE_MEDIAN], medianMs, `der Median von ${weg.name}`);
+    erwarteNahe(sortiert[STELLE_P95], p95Ms, `das p95 von ${weg.name}`);
   });
 }
+
+const RUNDUNG_DER_ZEITGEBER_MS = 5;
+
+test("Ersatz-Server: mit wartezeiten echt ist keine Antwort vollständig, bevor ihre Wartezeit abgelaufen ist", ZEITGRENZE, async (t) => {
+  const ersatz = await starteErsatz(t, {}, ECHT);
+  const verzoegerung = erzeugeVerzoegerung(ECHT);
+  for (const weg of ANBIETER_WEGE) {
+    const mindestensMs = Math.floor(naechsteWartezeitMs(verzoegerung, weg)) - RUNDUNG_DER_ZEITGEBER_MS;
+    const [abgewartet] = await ueberschrittene([mindestensMs], () => rufe(ersatz, weg));
+    assert.ok(abgewartet, `${weg.name} (${weg.pfad}) antwortet frühestens nach ${mindestensMs} ms, die Antwort war aber früher vollständig`);
+  }
+});
 
 async function beginneSprachausgabe(ersatz) {
   const antwort = await ersatz.hole(SPRACHAUSGABE.pfad, SPRACHAUSGABE.optionen());

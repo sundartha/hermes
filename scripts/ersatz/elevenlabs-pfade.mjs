@@ -58,6 +58,10 @@ export function erzeugeConvaiPfade(nummernabfragen) {
     if (!eintrag) return unbekannt(antwort);
     return ok(antwort, uebernehme(eintrag, { ...koerper, phone_number_id: treffer[1] }));
   };
+  const nummernListe = ({ antwort }) => {
+    nummernabfragen.zaehle();
+    return ok(antwort, [...nummern.values()]);
+  };
   const nummerLoeschen = ({ antwort, treffer }) => (nummern.delete(treffer[1]) ? ok(antwort, {}) : unbekannt(antwort));
   const nummerAnlegen = ({ antwort, koerper }) => {
     if (nummern.size >= HOECHSTENS_KUNDEN) return voll(antwort);
@@ -86,7 +90,7 @@ export function erzeugeConvaiPfade(nummernabfragen) {
     ok(antwort, { ...koerper, agent_id: treffer[1], name: koerper.name ?? AGENT_NAME, conversation_config: koerper.conversation_config ?? {}, metadata: { created_at_unix_secs: angelegt, updated_at_unix_secs: angelegt } });
 
   const ROUTEN = [
-    [weg("GET", NUMMERN_VORLAGE), ({ antwort }) => ok(antwort, [...nummern.values()])],
+    [weg("GET", NUMMERN_VORLAGE), nummernListe],
     [weg("POST", NUMMERN_VORLAGE), nummerAnlegen],
     [weg("GET", NUMMER_VORLAGE), nummerLesen],
     [weg("PATCH", NUMMER_VORLAGE), nummerAendern],

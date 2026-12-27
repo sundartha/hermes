@@ -127,7 +127,6 @@ const TENANT_2 = tenantIdForSubject(SUB_2);
 
 function onboardKonfiguration({ maxNumbersPerTenant = 1 } = {}) {
   return withConfigNamespaces({
-    maxNumbers: 5,
     maxNumbersPerTenant,
     provisioningEnabled: true,
     provisioningCountry: "DE",
@@ -298,7 +297,6 @@ test("[NIE1] vollstaendige, sonst gueltige Onboard-Anfrage eines gemergten Zweit
       idpSubject: SUB_2,
       firstName: "Zweit",
       lastName: "Konto",
-      privateNumber: "+491701234567",
     });
     assert.equal(antwort.status, HTTP_CONFLICT);
     assert.deepEqual(antwort.body, { error: SUB_GEMERGT_KENNUNG }, "Kennung statt Satz");
@@ -318,31 +316,21 @@ test("[NIE1] vollstaendige, sonst gueltige Onboard-Anfrage eines gemergten Zweit
 });
 
 const HTTP_BAD_REQUEST = 400;
-const HTTP_TOO_MANY_REQUESTS = 429;
 const HTTP_SERVICE_UNAVAILABLE = 503;
 const KENNUNG = /^[a-z0-9_]+$/;
 
 const ONBOARD_FEHLERTABELLE = [
   ["tenantId fehlt", { body: {} }, HTTP_BAD_REQUEST, "invalid_tenant_id"],
   ["tenantId mit Leerzeichen", { body: { tenantId: "t mit leer" } }, HTTP_BAD_REQUEST, "invalid_tenant_id"],
+  ["tenantId leer", { body: { tenantId: "" } }, HTTP_BAD_REQUEST, "invalid_tenant_id"],
+  ["tenantId als Zahl", { body: { tenantId: 42 } }, HTTP_BAD_REQUEST, "invalid_tenant_id"],
   ["idpSubject leer", { body: { tenantId: "t_tabelle", idpSubject: "" } }, HTTP_BAD_REQUEST, "invalid_idp_subject"],
-  [
-    "privateNumber keine Nummer",
-    { body: { tenantId: "t_tabelle_pn", privateNumber: "not-a-number" } },
-    HTTP_BAD_REQUEST,
-    "invalid_private_number",
-  ],
+  ["idpSubject als Zahl", { body: { tenantId: "t_tabelle", idpSubject: 42 } }, HTTP_BAD_REQUEST, "invalid_idp_subject"],
   [
     "Mandantendecke erreicht",
     { body: { tenantId: "t_tabelle_decke" }, nummern: { maxNumbersPerTenant: 0 } },
     HTTP_CONFLICT,
     "tenant_cap",
-  ],
-  [
-    "Plattformdecke erreicht",
-    { body: { tenantId: "t_tabelle_voll" }, nummern: { maxNumbers: 0 } },
-    HTTP_TOO_MANY_REQUESTS,
-    "global_cap",
   ],
   [
     "Warteschlange nimmt den Kauf nicht auf",
@@ -355,7 +343,6 @@ const ONBOARD_FEHLERTABELLE = [
 const WIEDERHOLUNG_FEHLERTABELLE = [
   ["already_provisioned", HTTP_CONFLICT, "already_provisioned"],
   ["tenant_cap", HTTP_CONFLICT, "tenant_cap"],
-  ["global_cap", HTTP_TOO_MANY_REQUESTS, "global_cap"],
   ["persist_error", HTTP_SERVICE_UNAVAILABLE, "persist_error"],
   ["grund_den_niemand_kennt", HTTP_BAD_REQUEST, "grund_den_niemand_kennt"],
   ["Grund mit Leerzeichen", HTTP_BAD_REQUEST, "retry_rejected"],
@@ -369,7 +356,6 @@ async function onboardTabellenApp({ store, nummern = {}, warteschlangeKaputt = f
     triggerTenantProvisioning: async () => retryErgebnis,
   };
   const konfiguration = withConfigNamespaces({
-    maxNumbers: 5,
     maxNumbersPerTenant: 1,
     provisioningEnabled: true,
     provisioningCountry: "DE",
@@ -393,15 +379,18 @@ async function onboardTabellenApp({ store, nummern = {}, warteschlangeKaputt = f
   return { senden, close: app.close };
 }
 
-test("Fehlertabelle POST /api/onboard: je Fall Status wie heute und eine Kennung in error", async () => {
+test("Fehlertabelle POST /api/onboard: je Fall Status wie heute und eine Kennung in error, eine ungueltige Eingabe legt weder Tenant noch Nummer an", async () => {
   for (const [fall, { body, ...umgebung }, status, kennung] of ONBOARD_FEHLERTABELLE) {
-    const { store } = await makePgTestStore();
+    const { store, runner } = await makePgTestStore();
+    const bestandVorher = bestandAus(await bestandVon(store));
     const app = await onboardTabellenApp({ store, ...umgebung });
     try {
       const antwort = await app.senden("/api/onboard", body);
       assert.equal(antwort.status, status, `${fall}: Status wie heute`);
       assert.deepEqual(antwort.body, { error: kennung }, `${fall}: error ist die Kennung ${kennung}`);
       assert.match(antwort.body.error, KENNUNG, `${fall}: error ist eine Kennung`);
+      if (status === HTTP_BAD_REQUEST)
+        assert.deepEqual(bestandAus(await frischGeladen(store, runner)), bestandVorher, `${fall}: Tenants und Nummern unveraendert`);
     } finally {
       await app.close();
     }

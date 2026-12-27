@@ -1,5 +1,5 @@
-import type { AnrufZustand, BeendeterAnruf } from "../begriffe/anruf-zustand.ts";
-import { jetztDatum } from "../utils/zeitquelle.ts";
+import type { AnrufZustand, BeendeterAnruf } from "../begriffe/eingang.ts";
+import { jetztDatum } from "../utils/eingang.ts";
 import type { BeendetesErgebnis, HangUp } from "./call-termination.ts";
 
 export interface Anspruchsspeicher {

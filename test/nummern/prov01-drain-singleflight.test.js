@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makeSingleFlight } from "../../src/single-flight.ts";
+import { makeSingleFlight } from "../../src/utils/eingang.ts";
 import { makeMemoryQueue } from "../../src/nummern/eingang.ts";
 import { PROVISION_NUMBER_JOB } from "../../src/begriffe/nummern-vergabe.ts";
 

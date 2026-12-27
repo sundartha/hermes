@@ -1,11 +1,5 @@
 import { CALL_PURPOSE_SHORT_RULE } from "./mcp-server-info.js";
 
-export const CHECK_INBOX_DESCRIPTION =
-  "Check the call inbox: inbound calls that finished since the last check - who called, " +
-  "what they wanted, what was promised, and what to do now. CONSUMING: entries returned " +
-  "here are marked as seen and will NOT appear again. Do NOT use this to browse or re-read " +
-  "call history - use list_calls for that.";
-
 const PLACE_CALL_DESCRIPTION =
   "Starts a real phone call by the AI agent to a phone number, pursuing the given objective. The call starts as soon as this tool is called - there is no confirmation step, so only call it once the user has asked for this call, and it is NOT reversible once placed; billed per minute to the caller's account. Which destinations are allowed is decided by the server through its safety gates. It returns at once with the call_id; with no free line it waits up to 2 minutes, then ends without dialling and without charge. A live card is NOT shown on every host, so ALWAYS track it via get_call_status until a final status. " +
   CALL_PURPOSE_SHORT_RULE +
@@ -23,24 +17,45 @@ export function placeCallDescription(consultLoop: boolean): string {
 export const CANCEL_CALL_DESCRIPTION =
   "Cancels the call record and stops billing right away. Whether the phone line itself actually drops is NOT guaranteed on every call path - when it is not, the response says so explicitly instead of claiming a clean hangup.";
 
+const NEXT_STEPS_TEXT =
+  "next_steps (a list of {who, what, until} for everything that remains to be done after the call, including requests such as a callback; " +
+  'who is "assistant" (you), "customer" (your user), "counterparty" (the other party on the phone) or null if unknown; ' +
+  "until is a deadline or agreed time as an optional date or date-time; Hermes enters nothing into any calendar) " +
+  "with no_next_steps (true only if the call was evaluated and nothing remains to be done; " +
+  "an empty list with no_next_steps=false means that this is not known)";
+
+const COUNTERPARTY_TEXT =
+  'reached (who answered: "person", "mailbox", "nobody" or null if unknown), ' +
+  'counterparty_answer ({kind, text} with kind "agreed" or "declined", only when words of the other party in the call prove it, otherwise null)';
+
+const JUDGE_YOURSELF_TEXT =
+  "Hermes does not judge whether the objective of the call was achieved: decide that yourself from these facts. " +
+  "The next_steps may stem from what the other party said on the phone and may already be done: " +
+  "suggest them to the user and carry them out only once the user agrees. ";
+
 export const AWAIT_CALL_EVENT_DESCRIPTION =
   "Waits briefly (up to ~20 seconds) for the next event of a running call and returns " +
-  "either a question from the agent, the final result, or nothing. Call this REPEATEDLY " +
+  "either a question from the agent, the final result, the notice that the result is still being evaluated, or nothing. " +
+  "Call this REPEATEDLY " +
   'right after place_call and keep going until it returns event="done" - that final ' +
-  "answer carries the complete result (summary, whether the objective was achieved, the result card and " +
-  "next_steps (a list of {type, text, at} follow-ups agreed in the call, such as a requested callback; " +
-  "\"at\" is an optional date or date-time; Hermes enters nothing into any calendar)), " +
-  'so there is no need to call get_call_result separately, unless it says result_pending=true: then the result is still ' +
-  'being evaluated, so call get_call_result until result_pending=false. event="none" simply means ' +
+  `answer carries the complete result (summary, ${COUNTERPARTY_TEXT} and ` +
+  `${NEXT_STEPS_TEXT}), ` +
+  "so there is no need to call get_call_result separately. " +
+  'event="evaluating" means the call has ended and its result is still being evaluated: call this tool again. ' +
+  "That usually takes seconds to a few minutes, after failed attempts up to about 45 minutes. " +
+  "If it drags on, tell the user and ask later with get_call_result instead of waiting here. " +
+  JUDGE_YOURSELF_TEXT +
+  'event="none" simply means ' +
   "nothing happened yet: call it again. This tool NEVER returns audio. Each call also " +
   "writes to the call record: it notes that you polled and marks a pending question as " +
-  "delivered. Pass after_event_id so you do not receive the same question twice.";
+  "delivered. Pass after_event_id so you do not receive the same question twice. " +
+  "ALWAYS pass language, the language the user writes in, so that the result arrives in it; " +
+  "without it the result is in English.";
 
 export const CALL_RESULT_DESCRIPTION =
-  "After the call has ended, returns call_id, result_summary, result_pending, failure_reason, objective_achieved and the " +
-  "result card: outcome, commitments, counterparty_commitments, open_points, next_step, and next_steps (a list of {type, text, at} follow-ups agreed in the call; \"at\" is an optional date or date-time; Hermes enters nothing into any calendar), " +
-  "result_state (done_confirmed, not_done or unconfirmed), result_reason (menu-only, mailbox, no-answer, declined, content-guardrail, provider-error or null) " +
-  "and appointment ({confirmed, at, confirmed_by} for an outbound appointment request, otherwise null; the widget builds the sentence in the requested language). " +
+  `After the call has ended, returns call_id, result_summary, result_pending, failure_reason, ${COUNTERPARTY_TEXT} and ` +
+  `${NEXT_STEPS_TEXT}. ` +
+  JUDGE_YOURSELF_TEXT +
   "This tool NEVER returns the raw transcript - Hermes deletes it as soon as the summary is stored, " +
   "at the latest 24 hours after the call ends, and shows no conversation history for an ended call " +
   "anywhere, not in the user's customer area either. " +
@@ -56,8 +71,9 @@ export const AGENT_STATUS_DESCRIPTION =
   "far), callsThisMonth (number of calls started since the beginning of the current calendar month), planUsagePercent (share of the monthly minute quota used, in percent, or null if " +
   "no quota is set), permissions (what the agent may share: summaries, personal data, bank " +
   "data), statusLine (one line with the subscription state, phone number, minutes left, " +
-  "next step and contact), portalUrl (link to the customer portal for plan, card, " +
-  "invoices and cancellation), numberStatusText (one sentence on the phone number setup, " +
+  "next step and contact), portalUrl (link to \"Your subscription\" in the Hermes dashboard for plan, card, " +
+  "invoices and cancellation; without a running subscription, link to the overview of plans on the " +
+  "Hermes website), numberStatusText (one sentence on the phone number setup, " +
   "empty once the number is active).";
 
 export function answerConsultDescription(keyFactsLimits: { maxLen: number }): string {
@@ -81,6 +97,22 @@ export const GET_CALL_STATUS_DESCRIPTION =
 export const GET_AGENT_NUMBER_DESCRIPTION = "Returns the phone number of the phone agent.";
 
 export const LIST_CALLS_DESCRIPTION =
-  "Lists the agent's most recent calls (inbound and outbound) with status and summary.";
+  "Lists the agent's most recent calls (inbound and outbound) with status and result: " +
+  `result_summary, result_pending (true while the result is still being evaluated), ${COUNTERPARTY_TEXT} and ` +
+  `${NEXT_STEPS_TEXT}. ` +
+  JUDGE_YOURSELF_TEXT +
+  "This tool NEVER returns the raw transcript.";
+
+export const CHECK_INBOX_DESCRIPTION =
+  "Check the call inbox: inbound calls that finished since the last check. " +
+  `Each entry names the caller, the time (at), result_summary, result_pending, ${COUNTERPARTY_TEXT} and ` +
+  `${NEXT_STEPS_TEXT}. ` +
+  JUDGE_YOURSELF_TEXT +
+  "CONSUMING: an entry returned here is marked as seen and will NOT appear again, " +
+  "except for entries with result_pending=true: their result is still being evaluated, " +
+  "and they come back in later checks until the result is there. " +
+  "Check again later for them, not right away in a loop. " +
+  "result_pending=false with result_summary=null means that no evaluation was possible and none will follow. " +
+  "Do NOT use this to browse or re-read call history - use list_calls for that.";
 
 export const LIST_ACTION_ITEMS_DESCRIPTION = "Lists open action items from all calls.";

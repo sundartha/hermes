@@ -1,10 +1,4 @@
 export const PROMPT_DE = Object.freeze({
-  recorded: {
-    heading: "SCHON NOTIERT (in diesem Gespräch, geht automatisch an deinen Auftraggeber):",
-    summaryGuardrail:
-      "Diese Einträge sind bereits gespeichert und erreichen deinen Auftraggeber. Nimm sie NICHT erneut in actionItems auf, auch nicht anders formuliert, zusammengefasst oder ergänzt. In actionItems gehört NUR ein WIRKLICH neuer Sachverhalt, der oben nicht steht; gibt es keinen, bleibt die Liste leer.",
-  },
-
   summaryInput: {
     directionLabel: "Richtung:",
     goalLabel: "Auftrag:",

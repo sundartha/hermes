@@ -1,4 +1,4 @@
-import { ANRUF_AKTIV } from "../begriffe/anruf-zustand.ts";
+import { ANRUF_AKTIV } from "../begriffe/eingang.ts";
 import {
   meldeVorspannAbgespielt,
   meldeVorspannMessung,
@@ -6,6 +6,8 @@ import {
   statusUrsache,
   VORSPANN_WAHL_GRUND,
 } from "../elevenlabs/registry.ts";
+import type { MeldeErledigt } from "./ende-anspruch.ts";
+import type { Anruf } from "./vorspann-ablauf-typen.ts";
 
 export type Stand = Map<symbol | undefined, number>;
 
@@ -46,12 +48,16 @@ interface BrueckenAuftrag {
   zustand: VorspannZustand;
 }
 
-interface WiedergabeEndeAuftrag extends BrueckenAuftrag {
+interface EreignisAuftrag extends BrueckenAuftrag {
+  meldeErledigt?: MeldeErledigt | undefined;
+}
+
+interface WiedergabeEndeAuftrag extends EreignisAuftrag {
   ereignis: { wiedergabeStatus?: string | null };
 }
 
 export interface VorspannBruecke {
-  beiElAngenommen: (auftrag: BrueckenAuftrag) => Promise<void>;
+  beiElAngenommen: (auftrag: EreignisAuftrag) => Promise<void>;
   beiWiedergabeEnde: (auftrag: WiedergabeEndeAuftrag) => Promise<void>;
 }
 
@@ -59,6 +65,7 @@ export interface VorspannBruecke {
 interface BrueckenAbhaengigkeiten {
   voiceControl: (provider: string | undefined) => Steuerung;
   store: {
+    leseCall: (callId: string) => Promise<Anruf>;
     recordBridgedAt: (callId: string, zeitpunkt: string) => Promise<unknown>;
     addTranscript: (callId: string, rolle: string, text: string | undefined) => Promise<unknown>;
   };
@@ -131,14 +138,15 @@ export function makeVorspannBruecke({
     return Boolean(stand);
   }
 
-  async function bruecke({ call, zustand }: BrueckenAuftrag): Promise<void> {
+  async function bruecke({ call, zustand, meldeErledigt }: EreignisAuftrag): Promise<void> {
     const { stand } = zustand;
     if (!stand.has(STAND.WIEDERGABE) || !stand.has(STAND.EL_BEIN) || stand.has(STAND.BRUECKE) || stand.has(STAND.ABGEBROCHEN)) return;
     if (call.status !== ANRUF_AKTIV) return;
     if (!(await beanspruche({ call, zustand, marke: STAND.BRUECKE }))) return;
+    meldeErledigt?.(true);
     const steuerung = voiceControl(call.provider);
     try {
-      await steuerung.bridge(zustand.calleeId, { zielId: elBeinVon(call, zustand) });
+      await steuerung.bridge(zustand.calleeId, { zielId: elBeinVon(call, zustand) ?? (await store.leseCall(call.id)).elCallControlId });
     } catch (fehler) {
       logFehler("bruecke", call.id, fehler);
       await vermerkeElFehler(call);
@@ -148,30 +156,34 @@ export function makeVorspannBruecke({
     await store.recordBridgedAt(call.id, new Date(now()).toISOString());
   }
 
-  async function beiElAngenommen({ call, zustand }: BrueckenAuftrag): Promise<void> {
-    if (!(await beanspruche({ call, zustand, marke: STAND.EL_BEIN }))) return;
-    messeSeit({ callId: call.id, messung: "el_angenommen", bezug: "ms_seit_abheben", stand: zustand.stand, seit: STAND.ABGEHOBEN, jetzt: now() });
-    await bruecke({ call, zustand });
+  async function beiElAngenommen({ call, zustand, meldeErledigt }: EreignisAuftrag): Promise<void> {
+    if (await beanspruche({ call, zustand, marke: STAND.EL_BEIN })) {
+      messeSeit({ callId: call.id, messung: "el_angenommen", bezug: "ms_seit_abheben", stand: zustand.stand, seit: STAND.ABGEHOBEN, jetzt: now() });
+    }
+    await bruecke({ call, zustand, meldeErledigt });
   }
 
-  async function beiWiedergabeEnde({ call, zustand, ereignis }: WiedergabeEndeAuftrag): Promise<void> {
+  async function beiWiedergabeEnde({ call, zustand, ereignis, meldeErledigt }: WiedergabeEndeAuftrag): Promise<void> {
     ttsStore.release(zustand.token);
     if (zustand.stand.has(STAND.ABGEBROCHEN)) return;
     if (ereignis.wiedergabeStatus !== WIEDERGABE_VOLLSTAENDIG) {
+      meldeErledigt?.(true);
       logFehler("wiedergabe", call.id, new Error(`Status ${String(ereignis.wiedergabeStatus)}`));
       meldeVorspannRueckfall({ callId: call.id, grund: VORSPANN_WAHL_GRUND.NICHT_ABGESPIELT, ursache: statusUrsache(ereignis.wiedergabeStatus) });
       vermerkeNichtAbgespielt(call);
       return legeBeideBeineAuf({ call, zustand });
     }
-    if (!(await beanspruche({ call, zustand, marke: STAND.WIEDERGABE }))) return;
-    try {
-      await store.addTranscript(call.id, "agent", zustand.text);
-    } catch (fehler) {
-      logFehler("transkript", call.id, fehler);
-      return legeBeideBeineAuf({ call, zustand });
+    if (await beanspruche({ call, zustand, marke: STAND.WIEDERGABE })) {
+      try {
+        await store.addTranscript(call.id, "agent", zustand.text);
+      } catch (fehler) {
+        meldeErledigt?.(true);
+        logFehler("transkript", call.id, fehler);
+        return legeBeideBeineAuf({ call, zustand });
+      }
+      meldeVorspannAbgespielt(call.id);
     }
-    meldeVorspannAbgespielt(call.id);
-    await bruecke({ call, zustand });
+    await bruecke({ call, zustand, meldeErledigt });
   }
 
   return { beiElAngenommen, beiWiedergabeEnde };

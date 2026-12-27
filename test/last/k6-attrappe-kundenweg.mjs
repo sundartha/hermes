@@ -30,8 +30,8 @@ const BESTAND_VORWAHL = "+4930";
 const BESTAND_STELLEN = 8;
 const SITZUNG = "sitzung-ausfall.";
 const INSTANZEN = Object.freeze(["srv-last-a", "srv-last-b"]);
-const ERLEDIGT = Object.freeze({ objective_achieved: true, result_state: "done_confirmed", result_reason: null });
-const NOCH_OFFEN = Object.freeze({ objective_achieved: "unclear", result_state: "unconfirmed", result_reason: null });
+const PERSON_ERREICHT = Object.freeze({ reached: "person" });
+const NOCH_OFFEN = Object.freeze({ reached: null });
 
 const welt = JSON.parse(process.argv[WELT_STELLE]);
 const START_MS = welt.startMs ?? 1_800_000_000_123;
@@ -156,14 +156,17 @@ function statusAnsicht(anruf) {
   };
 }
 
+const ausgewertetAb = (anruf) => anruf.ende + (anruf.fall.ergebnisOffenMs ?? 0);
+const wirdAusgewertet = (anruf) => beendet(anruf) && uhr.ms < ausgewertetAb(anruf);
+
 function ergebnisAnsicht(anruf) {
   if (!beendet(anruf)) return werkzeugFehler("The call is still running.");
-  const offen = uhr.ms < anruf.ende + (anruf.fall.ergebnisOffenMs ?? 0);
+  const offen = wirdAusgewertet(anruf);
   return werkzeugAntwort({
     call_id: anruf.id,
     result_summary: offen || anruf.fall.ohneZusammenfassung ? null : welt.zusammenfassung,
     result_pending: offen,
-    ...(offen ? NOCH_OFFEN : (anruf.fall.ergebnis ?? ERLEDIGT)),
+    ...(offen ? NOCH_OFFEN : (anruf.fall.ergebnis ?? PERSON_ERREICHT)),
   });
 }
 
@@ -173,8 +176,9 @@ function naechstesEreignis(anruf) {
     stelleUhr(Math.max(uhr.ms, anruf.rueckfrage.ab));
     return werkzeugAntwort({ event: "consult", event_id: `evt_${anruf.id}`, questions: ["Passt auch 20 Uhr?"] });
   }
-  stelleUhr(anruf.ende === null ? bis : Math.min(bis, Math.max(uhr.ms, anruf.ende)));
-  return werkzeugAntwort(beendet(anruf) ? { event: "done", event_id: null, questions: [], status: statusVon(anruf) } : { event: "none", event_id: null, questions: [] });
+  stelleUhr(anruf.ende === null ? bis : Math.min(bis, Math.max(uhr.ms, ausgewertetAb(anruf))));
+  if (!beendet(anruf)) return werkzeugAntwort({ event: "none", event_id: null, questions: [] });
+  return werkzeugAntwort({ event: wirdAusgewertet(anruf) ? "evaluating" : "done", event_id: null, questions: [], status: statusVon(anruf) });
 }
 
 function standAntwort(anruf) {

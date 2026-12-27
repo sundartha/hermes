@@ -8,7 +8,7 @@ import { config } from "../../src/config.ts";
 import { pgSpeicherKonfiguration } from "./pg-start-umgebung.js";
 import { oeffneSpeicherAn } from "./speicher-oeffnen.js";
 import { healBootstrapStore } from "../../src/boot.js";
-import { BOOTSTRAP_HEAL } from "../../src/boot-guard.ts";
+import { BOOTSTRAP_HEAL } from "../../src/konfiguration/boot-guard.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const BOOTSTRAP_ENV = Object.freeze({
@@ -87,7 +87,7 @@ poolAufPglite({
     return db.exec(sql);
   },
 }, { exklusiv: false });
-const speicher = await import("../../src/store.js").then(oeffneSpeicherAn);
+const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 
 afterEach(async () => {
   mock.timers.reset();

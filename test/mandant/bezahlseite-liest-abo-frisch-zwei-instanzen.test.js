@@ -207,6 +207,7 @@ test("2b: hat A eine Karte gebunden und das Abo aktiviert, zeigt B in der Kontoa
     const status = await abrufen(app, "/api/self-service/billing/status");
     assert.equal(status.status, HTTP_OK);
     const billingAnsicht = await status.json();
+    assert.equal(billingAnsicht.status, "active", "die Bezahlseite erkennt den aktiven Kunden");
     assert.equal(billingAnsicht.hasCard, true, "die Billing-Ansicht auf B kennt die Karte, die A gebunden hat");
     assert.equal(billingAnsicht.planSlug, "starter", "die Billing-Ansicht auf B zeigt den Tarif, den A aktiviert hat");
   });

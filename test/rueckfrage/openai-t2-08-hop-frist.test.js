@@ -2,7 +2,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { MCP_HOP_TIMEOUT_MS, PLACE_CALL_HOP_TIMEOUT_MS } from "../../src/mcp/mcp-tools.js";
-import { MCP_TEXTS, MCP_ERROR_CODE } from "../../src/i18n/mcp-texts.ts";
+import { MCP_TEXTS, MCP_ERROR_CODE } from "../../src/i18n/eingang.ts";
 import { CONSULT_POLL_ABORT_MS } from "../../src/consult/delivery.ts";
 import { CONSULT_EVENT } from "../../src/consult/delivery.ts";
 import { config } from "../../src/config.ts";
@@ -297,7 +297,7 @@ const KOPF_ROUTES = new Map([
 ]);
 const KOPF_TOOL_CALLS = [
   ["place_call", PLACE_CALL_ARGS, ["POST /api/calls"]],
-  ["await_call_event", { call_id: KOPF_CALL_ID }, [`GET /api/calls/${KOPF_CALL_ID}/consult`, `GET /api/calls/${KOPF_CALL_ID}`]],
+  ["await_call_event", { call_id: KOPF_CALL_ID }, [`GET /api/calls/${KOPF_CALL_ID}/consult`, `GET /api/calls/${KOPF_CALL_ID}?language=en`]],
   ["answer_consult", { call_id: KOPF_CALL_ID, event_id: "e_kopf", status: "working" }, [`POST /api/calls/${KOPF_CALL_ID}/consult/answer`]],
   ["get_call_status", { call_id: KOPF_CALL_ID, language: "de" }, [`GET /api/calls/${KOPF_CALL_ID}`]],
   ["get_call_result", { call_id: KOPF_CALL_ID, language: "de" }, [`GET /api/calls/${KOPF_CALL_ID}?language=de`]],

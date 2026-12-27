@@ -18,9 +18,10 @@
   Nie in Logs, Tickets, Chat oder Commits kopieren. Nur ueber das Render-Dashboard / die
   Env-Var setzen.
 - **Rolle pruefen (fail-closed).** Die App-Rolle hinter `DATABASE_URL` MUSS **non-superuser
-  und NOBYPASSRLS** sein, sonst greift FORCE-RLS nicht und der Start bricht ab (`[F5]`,
-  `src/kundenkonto/portal-pool.js`). Eine frisch wiederhergestellte Instanz kann eine andere
-  Eigentuemer-/Rolle-Konstellation haben -> Abschnitt 4 Schritt 4.
+  und NOBYPASSRLS** sein, sonst greift FORCE-RLS nicht. **Hermes startet dann trotzdem**, nur
+  Web-Login und Portal fallen weg (`[F5]` im Log, `src/kundenkonto/portal-pool.js`). Ein laufender
+  Prozess beweist also keine sichere Rolle, das tut nur die SQL-Pruefung. Eine frisch
+  wiederhergestellte Instanz kann eine andere Eigentuemer-/Rolle-Konstellation haben -> Abschnitt 4 Schritt 4.
 
 ---
 
@@ -28,7 +29,7 @@
 
 **Annahmen:** kleines Datenvolumen (Single-/Few-Tenant) -> Restore ist provider-dominiert,
 nicht datenmengen-dominiert. Telefonie ist der kritische Pfad: DB-Verlust beim Boot ->
-Prozess-Exit (`src/store.js`, `DATABASE_URL` + Init-Fehler -> `process.exit(1)`).
+Prozess-Exit (`src/store/eingang.js`, `DATABASE_URL` + Init-Fehler -> `process.exit(1)`).
 Wertvollste Daten: **`audit_log`** (immutable, append-only) und **`usage_event`**
 (append-only Billing-Ledger).
 
@@ -92,8 +93,46 @@ Wertvollste Daten: **`audit_log`** (immutable, append-only) und **`usage_event`*
    -- erwartet: rolsuper = f, rolbypassrls = f
    ```
    Falls die App-Rolle fehlt oder zu maechtig ist: non-superuser/NOBYPASSRLS-Rolle neu
-   anlegen und `DATABASE_URL` auf deren Credentials setzen (sonst `[F5]`-Boot-Refusal).
-5. Weiter mit **Abschnitt 6 (Umhaengen)** — aber erst nach **Abschnitt 7 (Verifikation)**.
+   anlegen und `DATABASE_URL` auf deren Credentials setzen (sonst greift FORCE-RLS nicht, siehe Abschnitt 0).
+5. **Lesende Rolle `hermes_system_leser` pruefen.** Rollen gelten fuer den ganzen Server und stehen in
+   keinem `pg_dump`. Fehlt die Rolle, legt ein Neustart sie nicht wieder an, weil die Migration schon
+   eingetragen ist.
+   - **Vor jedem `pg_restore`** auf einen Server ohne diese Rolle (sonst bricht es mit
+     `role "hermes_system_leser" does not exist` ab), oder wenn die Pruefung unten die Rolle oder die
+     Mitgliedschaft vermisst, als Verwalter ausfuehren. Meldet die erste Zeile, dass die Rolle schon
+     existiert, mit der zweiten weitermachen:
+     ```sql
+     CREATE ROLE hermes_system_leser NOLOGIN;
+     GRANT hermes_system_leser TO "<app_user>" WITH INHERIT FALSE, SET TRUE;
+     ```
+   - Hat die Quelle die Rolle `kennzahlen_leser`, sie ebenfalls **vor** `pg_restore` anlegen, weil das
+     Abbild auch ihr Rechte gibt. Das Passwort steht in `KENNZAHLEN_DATABASE_URL` (Secret, Abschnitt 0):
+     ```sql
+     CREATE ROLE kennzahlen_leser LOGIN CONNECTION LIMIT 2 PASSWORD '<passwort>';
+     ```
+   - `pg_restore` **ohne** `--no-privileges` aufrufen, sonst fehlt der Rolle das Leserecht.
+   - **Danach pruefen**, in der wiederhergestellten Datenbank:
+     ```sql
+     SELECT pg_has_role('<app_user>', 'hermes_system_leser', 'SET')   AS darf_wechseln, -- erwartet: t
+            pg_has_role('<app_user>', 'hermes_system_leser', 'USAGE') AS erbt;          -- erwartet: f
+     SELECT p.tablename, has_table_privilege('hermes_system_leser', format('%I.%I', p.schemaname, p.tablename), 'SELECT') AS darf_lesen
+       FROM pg_policies p WHERE p.policyname = 'system_leser' ORDER BY 1;
+     -- erwartet: jede Tabelle aus den Migrationen mit der Regel system_leser, ueberall t
+     ```
+     `erbt = t` ist gefaehrlich: Hermes saehe dann ohne Wechsel alle Kunden. Der Start bricht
+     deshalb mit `exit 1` ab, und die Meldung nennt je erbendem Eintrag den fertigen Befehl. Nicht
+     umhaengen, erst diese Befehle als Superuser ausfuehren. Laeuft Hermes noch nicht oder nennt die
+     Meldung nur die Migration `system_leser`, liefert diese Abfrage dieselben Befehle:
+     ```sql
+     SELECT format('GRANT hermes_system_leser TO %I WITH INHERIT FALSE, SET TRUE GRANTED BY %I;',
+                   pg_get_userbyid(m.member), pg_get_userbyid(m.grantor)) AS befehl
+       FROM pg_auth_members m JOIN pg_roles s ON s.oid = m.roleid
+      WHERE s.rolname = 'hermes_system_leser' AND m.inherit_option
+        AND pg_has_role('<app_user>', m.member, 'USAGE');
+     ```
+     `GRANTED BY` nicht weglassen: Sonst entsteht ein zweiter Eintrag, und der erbende bleibt bestehen.
+     Danach die Pruefung oben wiederholen, `erbt` muss `f` sein.
+6. Weiter mit **Abschnitt 6 (Umhaengen)** — aber erst nach **Abschnitt 7 (Verifikation)**.
 
 ---
 
@@ -116,8 +155,8 @@ Statement zu treffen — sonst stellt man den Schaden mit wieder her.
    Zielzeit `T` = **kurz vor** dem ersten schaedlichen `at`-Wert (z.B. eine Sekunde davor).
 2. **Render-Dashboard -> Postgres-Instanz -> PITR / "Restore to point in time".**
    Zeitpunkt `T` (UTC) eingeben -> Restore. Auch das erzeugt eine **neue** Instanz.
-3. Internal Connection String der neuen Instanz kopieren; **Rolle pruefen** wie in
-   Abschnitt 4 Schritt 4.
+3. Internal Connection String der neuen Instanz kopieren; **Rollen pruefen** wie in
+   Abschnitt 4 Schritte 4 und 5.
 4. Weiter mit **Abschnitt 6**, danach **Abschnitt 7** (dort wird `MAX(audit_log.at) <= T`
    geprueft — der direkte Beweis, dass `T` korrekt getroffen wurde).
 
@@ -156,7 +195,7 @@ Statement zu treffen — sonst stellt man den Schaden mit wieder her.
    - Sobald `scripts/migrate.js` als `preDeployCommand` existiert (Strategie Phase C/D),
      laeuft die Migration + DB-Erreichbarkeitspruefung **vor** Go-Live; schlaegt sie fehl,
      bricht der Deploy ab und der **alte** Service laeuft weiter (kein Halb-Zustand).
-   - Bis dahin migriert der Boot selbst (`src/store.js` Top-Level-Import).
+   - Bis dahin migriert der Boot selbst (`src/store/eingang.js` Top-Level-Import).
 5. **Noch KEINEN Inbound-Traffic / keine Nummer freigeben** — zuerst Abschnitt 7.
 
 > **Frische/leere DB (GAP-38):** eine Instanz ganz ohne Bestandsdaten heilt sich beim
@@ -179,7 +218,8 @@ Statement zu treffen — sonst stellt man den Schaden mit wieder her.
 > Telefonnummer/Inbound wieder scharf geschaltet wird.
 
 1. **Gesundheit:** `GET /healthz` -> `200 {"ok":true}`. Der Prozess lebt = pg-Init hat
-   nicht mit `exit 1` abgebrochen (DB erreichbar, Rolle ok).
+   nicht mit `exit 1` abgebrochen (DB erreichbar, `hermes_system_leser` nicht
+   geerbt). Superuser und BYPASSRLS zeigt das nicht, dafuer gilt die SQL-Pruefung aus Abschnitt 4 Schritt 4.
 2. **Richtige Version:** Im Render-Log das `[boot] deployed commit=<sha>`-Banner gegen den
    erwarteten Commit pruefen (Render setzt `RENDER_GIT_COMMIT`). So ist eindeutig, welche
    Code-Version gegen die neue DB laeuft.
@@ -243,8 +283,9 @@ Region-/Account-/Provider-Totalausfall **nicht** ab. Gegenmassnahme:
 - **Woechentlicher, verschluesselter `pg_dump`-Export** in eine zweite Region / einen
   Objektspeicher. Deckt auch "Render-Account weg" ab (was PITR strukturell nicht kann).
 - Restore-Weg im Ernstfall: frische pg-Instanz (ggf. bei anderem Provider) anlegen ->
-  `pg_restore`/`psql` des juengsten Exports -> Rolle pruefen (Abschnitt 4 Schritt 4) ->
-  Abschnitt 6-7.
+  App-Rolle, `hermes_system_leser` und Mitgliedschaft anlegen (Abschnitt 4 Schritte 4 und 5) ->
+  `pg_restore`/`psql` des juengsten Exports, ohne `--no-privileges` -> beide Rollen pruefen
+  (Abschnitt 4 Schritte 4 und 5) -> Abschnitt 6-7.
 - Automatisierung (Cron/Worker) ist noch offen; bis dahin manuell + im Drill (Abschnitt 8)
   mitpruefen.
 

@@ -1,4 +1,4 @@
-import { TEXT_LIMITS, type TextName } from "../begriffe/anruf-pruefung.ts";
+import { TEXT_LIMITS, type TextName } from "../begriffe/eingang.ts";
 
 export const IDENTITY_MAX_LEN = 254;
 export const validIdentity = (e: unknown): boolean =>

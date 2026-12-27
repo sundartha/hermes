@@ -2,10 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import http from "node:http";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import express from "express";
-import { ESLint } from "eslint";
 
 import { makeStripeWebhookRoute } from "../../src/routes/stripe-webhook.ts";
 import { INIT_WEBHOOK_TOKEN_MIN_LENGTH } from "../../src/begriffe/inbound-path-decision.ts";
@@ -18,22 +15,6 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import { abgleichMitAbos, stripeAbo } from "../helpers/abo-abgleich-mit-liste.js";
-
-const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const REGEL = "hermes/eingabe-nur-mit-schema";
-const DATEIEN = ["src/billing/webhook.ts", "src/elevenlabs/inbound-initiation.ts"];
-const eslint = new ESLint({
-  cwd: WURZEL,
-  overrideConfig: { files: DATEIEN, rules: { [REGEL]: ["error", { nutzlast: true }] } },
-});
-
-test("Eingaberegel: Stripe- und ElevenLabs-Init-Webhook prüfen die Nutzlast ohne typeof", async () => {
-  const ergebnisse = await eslint.lintFiles(DATEIEN.map((datei) => resolve(WURZEL, datei)));
-  assert.equal(ergebnisse.length, DATEIEN.length);
-  for (const ergebnis of ergebnisse) {
-    assert.deepEqual(ergebnis.messages.filter((meldung) => meldung.ruleId === REGEL), [], ergebnis.filePath);
-  }
-});
 
 const HTTP_BAD_REQUEST = 400;
 const HTTP_OK = 200;

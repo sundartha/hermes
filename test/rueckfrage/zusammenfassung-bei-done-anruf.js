@@ -21,8 +21,10 @@ const RUECKFRAGE_LESEN_JE_RUNDE = /\bSELECT status, consults\b/;
 
 export async function rundenDerAbfrage(srv, anruf) {
   const kennung = await srv.anfragen.zaehlen(RUECKFRAGE_LESEN_JE_RUNDE, anruf);
+  const gezaehlt = () => srv.anfragen.gezaehlt(kennung);
   return {
-    abwarten: (t, mindestens) => srv.warteBis(t, async () => (await srv.anfragen.gezaehlt(kennung)) >= mindestens),
+    gezaehlt,
+    abwarten: (t, mindestens) => srv.warteBis(t, async () => (await gezaehlt()) >= mindestens),
     async anhalten(t) {
       await srv.stoeren.haengend(RUECKFRAGE_LESEN_JE_RUNDE);
       await srv.warteBis(t, async () => (await srv.stoeren.gehalten()) >= 1);

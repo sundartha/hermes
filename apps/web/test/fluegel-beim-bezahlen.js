@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { HTTP, PAID_INVOICES, PLAN_PRICES, json, runningSubscription, shownManagement, shownOrder, upgradePreview } from "./bezahlseite.js";
-import { account } from "./neuer-kundenbereich-im-browser.js";
+import { shownOrder } from "./bezahlseite.js";
 import { isShown, shownText } from "./neue-seite-im-browser.js";
 import { HALF, inPage, isCovered, isInWindow } from "./startseite-im-browser.js";
 
@@ -9,21 +8,10 @@ export const WIDEST_STACKED = Object.freeze({ width: 1000, height: 800 });
 
 export const LONGER_THAN_THE_WAY_BACK_MS = 2600;
 
-const PRO_TODAY_CENTS = 520;
-const PRORATION_DATE = 1_790_000_000;
 
-export const CHANGE = /^(?:Ändern|Change)$/i;
-export const ANY_PDF = /^PDF$/;
 
 export const PAYMENT_FRAME = `document.querySelector("main iframe")`;
 export const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-export const managed = (subscription) => ({
-  subscription: runningSubscription({ invoices: PAID_INVOICES, ...subscription }),
-  state: (language) => json(HTTP.ok, JSON.parse(account({ language }).body)),
-  setup: json(HTTP.ok, { clientSecret: "seti_attrappe_secret_attrappe" }),
-  plans: PLAN_PRICES,
-  preview: upgradePreview(PRO_TODAY_CENTS, PRORATION_DATE),
-});
 
 function wings() {
   return [...document.querySelectorAll("img")].filter((image) => /fluegel|wing/i.test(image.currentSrc) && !image.closest("footer") && isShown(image));
@@ -162,13 +150,6 @@ export async function assertNeverLeftLogo(tab) {
 export const orderingWithWing = (visit) => (given, check) =>
   visit(given, async (page) => {
     await shownOrder(page.tab);
-    await startRecording(page.tab);
-    await check(page);
-  });
-
-export const managingWithWing = (visit) => (given, check) =>
-  visit({ ...managed(), ...given }, async (page) => {
-    await shownManagement(page.tab);
     await startRecording(page.tab);
     await check(page);
   });

@@ -119,20 +119,6 @@ test("leseCallUngebunden liest einen fremden Anruf aus der Datenbank", async () 
   assert.ok(zustand.abfragen > 0);
 });
 
-test("Anzeige: trägt der Spiegel den Nachlauf schon, liest die Route trotzdem die Datenbank und antwortet bei Lesefehler mit 500", async () => {
-  const { a, zustand, id } = await zweiInstanzen();
-  await a.markInboundElNachlaufStarted(id, JETZT);
-  const log = mock.method(console, "error", () => {});
-  zustand.fehler = true;
-  const antwort = await abfrage(a, id);
-  zustand.fehler = false;
-  const zeilen = log.mock.calls.map((aufruf) => String(aufruf.arguments[0]));
-  log.mock.restore();
-  assert.equal(antwort.status, 500, "auch mit Nachlauf in der Kopie zeigt die Route nur die Zeile");
-  assert.equal(antwort.body.status, undefined);
-  assert.ok(zeilen.includes("[pg] leseCall fehlgeschlagen:"), zeilen.join("|"));
-});
-
 test("Anzeige: unbekannter Anruf ergibt 404", async () => {
   const { a } = await zweiInstanzen();
   const antwort = await abfrage(a, "gibt-es-nicht");
@@ -149,7 +135,7 @@ async function beendetVonAnderer(status) {
   call.answeredAt = "2026-11-22T18:51:00.000Z";
   await a.persistCall(call.id);
   await b.leseCall(call.id);
-  await b.setzeZusammenfassung(call.id, "Termin vereinbart");
+  await b.recordProviderCallResult(call.id, { summary: "Termin vereinbart" });
   await b.addTranscript(call.id, "agent", "Guten Tag");
   await b.persistCall(call.id);
   await b.recordFailureReason(call.id, "el_uebergabe_gescheitert");
@@ -199,13 +185,19 @@ test("Anzeige: Kopie schon beendet -> die Route zeigt die abweichende Zeile, nic
   const call = a.createCall({ direction: "outbound", from: "+4930555000322", to: ZIEL, goal: "Test", tenantId: KUNDE });
   await a.persistCall(call.id);
   await b.leseCall(call.id);
-  const eigen = await a.leseCall(call.id);
-  eigen.summary = "Eigene Zusammenfassung";
   await a.endCallRecord(call.id, "completed");
-  await genauEineZeileAendern(db, call.id, "summary = 'Fremde Zusammenfassung'");
-  const { body } = await abfrage(a, call.id);
-  assert.equal(body.status, "completed");
-  assert.equal(body.summary, "Fremde Zusammenfassung", "die Zeile gilt, nicht die Zusammenfassung der Kopie");
+  Object.assign(call, { summary: "Eigene Zusammenfassung", failureReason: "eigener_grund", answeredAt: "2026-11-22T18:51:00.000Z", endedAt: "2026-11-22T19:00:00.000Z" });
+  await genauEineZeileAendern(
+    db,
+    call.id,
+    "status = 'failed', summary = 'Fremde Zusammenfassung', failure_reason = 'fremder_grund', answered_at = '2026-11-22T18:52:00.000Z', ended_at = '2026-11-22T19:30:00.000Z'",
+  );
+  const { status, summary, failureReason, answeredAt, endedAt } = (await abfrage(a, call.id)).body;
+  assert.deepEqual(
+    { status, summary, failureReason, answeredAt, endedAt },
+    { status: "failed", summary: "Fremde Zusammenfassung", failureReason: "fremder_grund", answeredAt: "2026-11-22T18:52:00.000Z", endedAt: "2026-11-22T19:30:00.000Z" },
+    "die Zeile gilt, nicht die Kopie",
+  );
 });
 
 test("Anzeige: Zeile fehlt -> 404 ohne Fehlerzeile, nie der Spiegelstand", async () => {

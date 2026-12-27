@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
 
-import { auditAuthFailed, AUTH_FAILED_GRUND } from "../util.ts";
+import { auditAuthFailed, AUTH_FAILED_GRUND } from "./util.ts";
 import { HTTP_FORBIDDEN } from "./http.ts";
 
 const LOKALE_ADRESSEN = ["127.0.0.1", "::1", "::ffff:127.0.0.1"];

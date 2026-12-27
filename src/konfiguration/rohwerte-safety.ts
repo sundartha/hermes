@@ -1,4 +1,4 @@
-import { MS_PER_DAY, MS_PER_MINUTE, MS_PER_SECOND } from "../utils/timer.ts";
+import { MS_PER_DAY, MS_PER_MINUTE, MS_PER_SECOND } from "../utils/eingang.ts";
 import type { umgebungMit } from "./umgebung.ts";
 
 const AUFLEGEN_ERNEUT_STANDARD_S = 10;

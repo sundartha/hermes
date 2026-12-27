@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { ergebnisZustand } from "../../src/anrufe/ergebnis-zustand.ts";
+import { ergebnisAnsicht } from "../../src/begriffe/eingang.ts";
 import { BOOTSTRAP_TENANT_ID, makePgTestStore } from "../pg-helpers.js";
 
 const AGENT = ["agent", "Guten Tag, hier spricht ein KI-Assistent."];
@@ -27,8 +27,8 @@ async function nachNeustart(store, callId) {
 }
 
 const FAELLE = [
-  ["erst nur Agent, danach spricht verspätet die Gegenseite", [AGENT, MENUE], [GEGENSEITE], ["not_done", "menu-only"]],
-  ["erst spricht die Gegenseite, danach kommen verspätet nur Agent-Zeilen", [AGENT, GEGENSEITE], [MENUE], ["unconfirmed", null]],
+  ["erst nur Agent, danach spricht verspätet die Gegenseite", [AGENT, MENUE], [GEGENSEITE], "nobody"],
+  ["erst spricht die Gegenseite, danach kommen verspätet nur Agent-Zeilen", [AGENT, GEGENSEITE], [MENUE], null],
 ];
 
 for (const [name, vorher, verspaetet, erwartet] of FAELLE) {
@@ -41,8 +41,7 @@ for (const [name, vorher, verspaetet, erwartet] of FAELLE) {
 
     const call = await nachNeustart(store, callId);
     assert.deepEqual(call.transcript, [], "nach dem zweiten Schließen ist keine Zeile mehr da");
-    const { result_state, result_reason } = ergebnisZustand(call);
-    assert.deepEqual([result_state, result_reason], erwartet, "die verspäteten Zeilen ändern das Ergebnis des ersten Schließens nicht");
+    assert.equal(ergebnisAnsicht(call).reached, erwartet, "die verspäteten Zeilen ändern das Ergebnis des ersten Schließens nicht");
   });
 }
 
@@ -53,8 +52,7 @@ test("Transkript geschlossen, danach wird der Anruf erneut gespeichert: 'nur Tel
   await store.markBilled(callId);
 
   const call = await nachNeustart(store, callId);
-  const { result_state, result_reason } = ergebnisZustand(call);
-  assert.deepEqual([result_state, result_reason], ["not_done", "menu-only"]);
+  assert.equal(ergebnisAnsicht(call).reached, "nobody");
 });
 
 test("Transkript eines angenommenen Anrufs ohne jede Zeile geschlossen: kein 'nur Telefonmenü', denn niemand hat etwas gesagt", async () => {
@@ -63,7 +61,7 @@ test("Transkript eines angenommenen Anrufs ohne jede Zeile geschlossen: kein 'nu
   await schliessen(store, callId);
 
   const call = await nachNeustart(store, callId);
-  assert.notEqual(ergebnisZustand(call).result_reason, "menu-only");
+  assert.equal(ergebnisAnsicht(call).reached, null);
 });
 
 test("Transkript erst ohne jede Zeile geschlossen, danach kommen verspätet nur Agent-Zeilen: das erste Schließen legt nichts fest, das Ergebnis ist 'nur Telefonmenü'", async () => {
@@ -75,6 +73,5 @@ test("Transkript erst ohne jede Zeile geschlossen, danach kommen verspätet nur 
 
   const call = await nachNeustart(store, callId);
   assert.deepEqual(call.transcript, [], "nach dem zweiten Schließen ist keine Zeile mehr da");
-  const { result_state, result_reason } = ergebnisZustand(call);
-  assert.deepEqual([result_state, result_reason], ["not_done", "menu-only"], "ein Schließen ohne gelöschte Zeile darf 'nur Telefonmenü' nicht schon verneinen");
+  assert.equal(ergebnisAnsicht(call).reached, "nobody", "ein Schließen ohne gelöschte Zeile darf 'nur Telefonmenü' nicht schon verneinen");
 });

@@ -50,7 +50,7 @@ test("anfragebremse-folgt-der-test-uhr: bei angehaltener Uhr nennt die Bremse na
     for (let anfrage = 0; anfrage < ANFRAGEN_JE_MINUTE; anfrage += 1) {
       assert.equal((await unsigniert(srv)).status, HTTP_BAD_REQUEST, "bis zum Limit prueft Hermes die Signatur");
     }
-    assert.equal(await gebremst(srv), FENSTER_S, "die erste gebremste Anfrage wartet das ganze Fenster von 60 s (RATE_WINDOW_MS in src/middleware.ts)");
+    assert.equal(await gebremst(srv), FENSTER_S, "die erste gebremste Anfrage wartet das ganze Fenster von 60 s (RATE_WINDOW_MS in src/utils/middleware.ts)");
 
     await uhrVorstellen(srv, IM_FENSTER_VORGESTELLT_MS);
     assert.equal(

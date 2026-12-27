@@ -1,5 +1,4 @@
-import { KOSTENPROFIL } from "../begriffe/kostenarten.ts";
-import { inboundElPathFor } from "../begriffe/inbound-path-decision.ts";
+import { KOSTENPROFIL, inboundElPathFor } from "../begriffe/eingang.ts";
 
 export const OUTBOUND_WEG = Object.freeze({ TELNYX_VORSPANN: "telnyx_vorspann" });
 

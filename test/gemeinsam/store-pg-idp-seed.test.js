@@ -2,10 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { neuePglite } from "../pglite-helfer.js";
 import { config } from "../../src/config.ts";
+import { KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { makePgStore, BOOTSTRAP_TENANT_ID } from "../../src/store/pg.js";
 
 const OWNER_SUB = "owner-sub-1";
 const ANDERE_ANMELDUNG = "owner-sub-2";
+const FREMDER_KUNDE = "t_fremd";
 const ANMELDUNG_SCHREIBEN = /^\s*UPDATE tenant\b[\s\S]*\bidp_subject\b/;
 const EINTRAEGE_MITZAEHLEN = `
   CREATE TABLE test_anmeldung_eintraege (wert text);
@@ -67,6 +69,20 @@ test("AM6 pg: init() bindet OWNER_IDP_SUBJECT, persistiert + mandantZuAnmeldung 
   const reopened = await starte(db, OWNER_SUB);
   assert.equal(await reopened.mandantZuAnmeldung(OWNER_SUB), BOOTSTRAP_TENANT_ID, "nach dem Neustart aufloesbar");
   assert.deepEqual(await eintraege(db), [OWNER_SUB], "der zweite Start traegt die Anmeldung nicht noch einmal ein");
+});
+
+test("Startet Hermes mit OWNER_IDP_SUBJECT, bekommt nur der Betreiber die Anmeldung und id_verified, ein fremder Kunde ohne beides bleibt ohne beides", async () => {
+  const db = await datenbankNachErstemStart();
+  await db.query("UPDATE tenant SET kyc_level = NULL, idp_subject = NULL WHERE id = $1", [BOOTSTRAP_TENANT_ID]);
+  await db.query("INSERT INTO tenant (id, status) VALUES ($1, 'active')", [FREMDER_KUNDE]);
+
+  await starte(db, OWNER_SUB);
+
+  const { rows } = await db.query("SELECT id, idp_subject, kyc_level FROM tenant WHERE id = ANY($1) ORDER BY id", [[BOOTSTRAP_TENANT_ID, FREMDER_KUNDE]]);
+  assert.deepEqual(Object.fromEntries(rows.map(({ id, idp_subject, kyc_level }) => [id, [idp_subject, kyc_level]])), {
+    [BOOTSTRAP_TENANT_ID]: [OWNER_SUB, KYC_LEVEL.ID_VERIFIED],
+    [FREMDER_KUNDE]: [null, null],
+  });
 });
 
 for (const [name, wert] of [["leer", ""], ["nur Leerzeichen", "   "], ["nicht gesetzt", undefined]]) {

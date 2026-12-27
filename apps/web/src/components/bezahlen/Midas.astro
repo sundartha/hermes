@@ -1,8 +1,8 @@
 ---
 // König Midas als Büste, daneben auf der Säule, was er gerade vergoldet hat, mit Schild (aus vorlage/handy/midas.js).
 // Beim Buchen telefoniert Hermes am Rechner für ihn mit der Bank (scripts/bezahlen/telefonat.js), dann fehlt das Schild.
-// Alle Stücke liegen in der Zeichnung, scripts/bezahlen/ausstellung.js zeigt das passende. Beides ist ein
-// eigener Skriptblock: Fällt er aus, bleibt der Hörer liegen und das Bezahlen läuft weiter. Wann das Schild sonst
+// Alle Stücke liegen in der Zeichnung, scripts/bezahlen/ausstellung.js zeigt das passende. Das Telefonat ist ein
+// eigener Skriptblock: Fällt es aus, bleibt der Hörer liegen und das Bezahlen läuft weiter. Wann das Schild sonst
 // fehlt, regeln allein data-ansicht und das CSS.
 import { t } from "../../lib/i18n.js";
 ---
@@ -68,11 +68,6 @@ import { t } from "../../lib/i18n.js";
     <path d="M376,226 l-12,-6 M388,206 l-13,-7 M400,188 l-12,-7 M392,224 l14,2 M402,204 l14,1" stroke="#8E6F45" stroke-width="2" fill="none" opacity=".8" />
     <rect x="343" y="258" width="30" height="10" fill="#DCC393" />
     <path d="M336,292 L340,268 H376 L380,292Z" fill="#A98A58" /></g></g></g>
-    <g class="stueck" data-stueck="rolle"><g filter="url(#sh)">
-    <rect x="316" y="226" width="84" height="66" fill="#C8A673" />
-    <rect x="309" y="218" width="98" height="16" rx="8" fill="#DCC393" />
-    <path d="M330,250 h40 M330,262 h56 M330,274 h56" stroke="#8E6F45" stroke-width="3" fill="none" />
-    <path d="M374,250 h12" stroke="#8F3A2C" stroke-width="3" /></g></g>
     <g class="bueste"><g filter="url(#sh)">
     <rect x="463" y="460" width="214" height="82" fill="#15130F" /></g><g filter="url(#sh)">
     <rect x="454" y="444" width="232" height="16" fill="#15130F" /></g>
@@ -123,11 +118,10 @@ import { t } from "../../lib/i18n.js";
     <span class="wer wer-bank" data-i18n="buchen.bank">{t("buchen.bank", "en")}</span>
     <p></p>
   </div>
-  <p class="etikett" data-ansicht="bestellung abo" data-i18n="buchen.stueckHoerer" hidden><b>RECEIVER, GILDED</b>On loan from King Midas.<br />He just wanted to pick up.</p>
+  <p class="etikett" data-ansicht="bestellung" data-i18n="buchen.stueckHoerer" hidden><b>RECEIVER, GILDED</b>On loan from King Midas.<br />He just wanted to pick up.</p>
   <div class="sockelband" aria-hidden="true"></div>
 </div>
 
 <script>
-  import "../../scripts/bezahlen/ausstellung.js";
   import "../../scripts/bezahlen/telefonat.js";
 </script>

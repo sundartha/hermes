@@ -48,9 +48,11 @@ export { stripeBilling } from "./stripe.ts";
 export { runStuendlicherAbgleich } from "./stuendlicher-abgleich.ts";
 export {
   hasActiveSubscription,
+  hatLaufendesAbo,
   PLAN_SLUGS,
   priceIdForPlan,
   seitenSprache,
+  tarifFehlt,
   tarifZuPreis,
 } from "./subscribe.ts";
 export { minutenpreis, telnyxMinuten } from "./telnyx-minutenpreise.ts";

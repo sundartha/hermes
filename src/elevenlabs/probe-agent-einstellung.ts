@@ -1,7 +1,11 @@
 import { z } from "zod";
-import { PROBE_AGENT_FELDER, PROBE_AGENT_NICHT_LESBAR, probeAgentWeichtAb } from "../begriffe/anrufe.ts";
+import {
+  PROBE_AGENT_FELDER,
+  PROBE_AGENT_NICHT_LESBAR,
+  probeAgentWeichtAb,
+} from "../begriffe/eingang.ts";
 import { vorlagenKonfiguration } from "./agent-stimme.ts";
-import { anfrage } from "../utils/anfrage.ts";
+import { anfrage } from "../utils/eingang.ts";
 import { fetchAgent, type ConvaiKonto } from "./convai.ts";
 import { isPlainObject, overrideValueAtPath } from "./eroeffnungs-waechter.ts";
 

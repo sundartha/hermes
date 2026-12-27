@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -10,7 +10,16 @@ import { mitTexterzeugung } from "../helpers/texterzeugung.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
+const GRENZE = Object.freeze({ timeout: 120_000 });
 const TOOLS_LIST_BODY = { jsonrpc: "2.0", id: 2, method: "tools/list" };
+
+let srv;
+
+before(async () => {
+  srv = await starteHermesAufPglite({ seed: seedState({}) });
+}, GRENZE);
+
+after(() => srv?.stop(), GRENZE);
 
 async function withMock(body, run) {
   const server = http.createServer((req, res) => {
@@ -83,66 +92,56 @@ test("P5a (O-13 Teil 1, in-process): get_agent_status wirft agent.voiceEngine/ag
   });
 });
 
-test("P5a (O-13 Teil 1, HTTP /mcp): der echte Serverprozess liefert agent.voiceEngine/model an /api/state, aber nicht mehr im Tool-Output", async () => {
-  const srv = await starteHermesAufPglite({ seed: seedState({}) });
-  try {
-    const stateRes = await abrufMitFrist(`${srv.localUrl}/api/state`);
-    const state = await stateRes.json();
-    assert.ok(
-      Object.hasOwn(state.agent, "voiceEngine") && Object.hasOwn(state.agent, "model"),
-      "Upstream /api/state traegt die Felder weiterhin (sonst beweist der Tool-Test nichts)",
-    );
+test("P5a (O-13 Teil 1, HTTP /mcp): der echte Serverprozess liefert agent.voiceEngine/model an /api/state, aber nicht mehr im Tool-Output", GRENZE, async () => {
+  const stateRes = await abrufMitFrist(`${srv.localUrl}/api/state`);
+  const state = await stateRes.json();
+  assert.ok(
+    Object.hasOwn(state.agent, "voiceEngine") && Object.hasOwn(state.agent, "model"),
+    "Upstream /api/state traegt die Felder weiterhin (sonst beweist der Tool-Test nichts)",
+  );
 
-    const callRes = await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("get_agent_status", { language: "en" }));
-    const callResult = await readToolResult(callRes);
-    assert.notEqual(callResult.isError, true, "Erfolgslauf ist kein Fehler");
-    assert.ok(
-      !Object.hasOwn(callResult.structuredContent, "voiceEngine"),
-      "structuredContent (HTTP) traegt kein voiceEngine",
-    );
-    assert.ok(
-      !Object.hasOwn(callResult.structuredContent, "model"),
-      "structuredContent (HTTP) traegt kein model",
-    );
-    assert.ok(
-      Object.hasOwn(callResult.structuredContent, "number"),
-      "Positiv-Kontrolle: number bleibt im structuredContent",
-    );
+  const callRes = await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("get_agent_status", { language: "en" }));
+  const callResult = await readToolResult(callRes);
+  assert.notEqual(callResult.isError, true, "Erfolgslauf ist kein Fehler");
+  assert.ok(
+    !Object.hasOwn(callResult.structuredContent, "voiceEngine"),
+    "structuredContent (HTTP) traegt kein voiceEngine",
+  );
+  assert.ok(
+    !Object.hasOwn(callResult.structuredContent, "model"),
+    "structuredContent (HTTP) traegt kein model",
+  );
+  assert.ok(
+    Object.hasOwn(callResult.structuredContent, "number"),
+    "Positiv-Kontrolle: number bleibt im structuredContent",
+  );
 
-    const listRes = await mcpPost(`${srv.localUrl}/mcp`, null, TOOLS_LIST_BODY);
-    const listResult = await readToolResult(listRes);
-    const tool = listResult.tools.find((entry) => entry.name === "get_agent_status");
-    assert.ok(tool, "get_agent_status erscheint in tools/list");
-    assert.ok(tool.outputSchema, "outputSchema ist deklariert");
+  const listRes = await mcpPost(`${srv.localUrl}/mcp`, null, TOOLS_LIST_BODY);
+  const listResult = await readToolResult(listRes);
+  const tool = listResult.tools.find((entry) => entry.name === "get_agent_status");
+  assert.ok(tool, "get_agent_status erscheint in tools/list");
+  assert.ok(tool.outputSchema, "outputSchema ist deklariert");
 
-    const props = tool.outputSchema.properties || {};
-    assert.ok(!Object.hasOwn(props, "voiceEngine"), "outputSchema.properties ohne voiceEngine");
-    assert.ok(!Object.hasOwn(props, "model"), "outputSchema.properties ohne model");
-    assert.ok(Object.hasOwn(props, "number"), "Positiv-Kontrolle: number bleibt im Schema");
+  const props = tool.outputSchema.properties || {};
+  assert.ok(!Object.hasOwn(props, "voiceEngine"), "outputSchema.properties ohne voiceEngine");
+  assert.ok(!Object.hasOwn(props, "model"), "outputSchema.properties ohne model");
+  assert.ok(Object.hasOwn(props, "number"), "Positiv-Kontrolle: number bleibt im Schema");
 
-    const required = tool.outputSchema.required || [];
-    assert.ok(!required.includes("voiceEngine"), "required nennt voiceEngine nicht");
-    assert.ok(!required.includes("model"), "required nennt model nicht");
-  } finally {
-    await srv.stop();
-  }
+  const required = tool.outputSchema.required || [];
+  assert.ok(!required.includes("voiceEngine"), "required nennt voiceEngine nicht");
+  assert.ok(!required.includes("model"), "required nennt model nicht");
 });
 
-test("P5a (O-13 Teil 1, Beschreibung): die ausgelieferte tools/list-Beschreibung von get_agent_status verspricht kein voice engine/model mehr", async () => {
-  const srv = await starteHermesAufPglite({ seed: seedState({}) });
-  try {
-    const listRes = await mcpPost(`${srv.localUrl}/mcp`, null, TOOLS_LIST_BODY);
-    const listResult = await readToolResult(listRes);
-    const tool = listResult.tools.find((entry) => entry.name === "get_agent_status");
-    assert.ok(tool, "get_agent_status erscheint in tools/list");
+test("P5a (O-13 Teil 1, Beschreibung): die ausgelieferte tools/list-Beschreibung von get_agent_status verspricht kein voice engine/model mehr", GRENZE, async () => {
+  const listRes = await mcpPost(`${srv.localUrl}/mcp`, null, TOOLS_LIST_BODY);
+  const listResult = await readToolResult(listRes);
+  const tool = listResult.tools.find((entry) => entry.name === "get_agent_status");
+  assert.ok(tool, "get_agent_status erscheint in tools/list");
 
-    const description = tool.description.toLowerCase();
-    assert.doesNotMatch(description, /voice engine/, "Beschreibung verspricht kein voice engine mehr");
-    assert.doesNotMatch(description, /\bmodel\b/, "Beschreibung verspricht kein model mehr");
-    assert.match(description, /phone number/, "Positiv-Kontrolle: phone number bleibt genannt");
-  } finally {
-    await srv.stop();
-  }
+  const description = tool.description.toLowerCase();
+  assert.doesNotMatch(description, /voice engine/, "Beschreibung verspricht kein voice engine mehr");
+  assert.doesNotMatch(description, /\bmodel\b/, "Beschreibung verspricht kein model mehr");
+  assert.match(description, /phone number/, "Positiv-Kontrolle: phone number bleibt genannt");
 });
 
 test("P5a (O-13 Teil 1, stdio, DP-1): der echte stdio-Kindprozess liefert get_agent_status ohne voiceEngine/model im outputSchema", async () => {

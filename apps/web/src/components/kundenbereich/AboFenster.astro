@@ -1,0 +1,38 @@
+---
+// Das Fenster „Dein Abo“ (vorlage/kundenbereich, .pos und .rech). abo-fenster.js öffnet es über die Adresse
+// (#abo, #kuendigen) und holt dabei jedes Mal den Stand neu.
+import "../../styles/kundenbereich/abo.css";
+import { t } from "../../lib/i18n.js";
+import { CANCEL_PAGE_PATH } from "../../lib/routes.js";
+import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN } from "../../lib/subscribe.js";
+import AboAngaben from "./abo/AboAngaben.astro";
+import AboAnsichten from "../bezahlen/AboAnsichten.astro";
+import AboMeldung from "./abo/AboMeldung.astro";
+import Verwaltung from "./abo/Verwaltung.astro";
+import BiText from "../site/BiText.astro";
+import Fenster from "./Fenster.astro";
+
+const CONTACT = "kontakt@sundartha.com";
+---
+
+<Fenster id="kb-abo-fenster" titel="konto.aboFenster">
+  <div class="kb-abo">
+    <AboMeldung />
+    <AboAnsichten />
+    <div data-ansicht="keinAbo" role="status" hidden>
+      <p data-i18n="buchen.keinAbo">{t("buchen.keinAbo", "en")}</p>
+      <p><a href={CANCEL_PAGE_PATH}><BiText en={CANCEL_BUTTON_LABEL_EN} de={CANCEL_BUTTON_LABEL} /></a></p>
+      <p><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
+    </div>
+    <p class="kb-abo-tarif" data-ansicht="abo" hidden>
+      <span>Hermes <span id="tarifName"></span></span>
+      <span id="aboAbzeichen" class="abzeichen"></span>
+    </p>
+    <AboAngaben />
+    <Verwaltung titelId="kb-abo-fenster-titel" />
+  </div>
+</Fenster>
+
+<script>
+  import "../../scripts/kundenbereich/abo-fenster.js";
+</script>

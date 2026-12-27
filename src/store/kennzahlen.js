@@ -1,10 +1,15 @@
 import pg from "pg";
 import { merkeKennzahlenPasswort } from "./kennzahlen-passwort.js";
-import { START_ROUTINE, START_SPERRE_NAMENSRAUM } from "../begriffe/speicher.ts";
+import { START_ROUTINE, START_SPERRE_NAMENSRAUM } from "../begriffe/eingang.ts";
 import { KENNZAHLEN_LESER_ROLLE } from "../db/migrate.js";
-import { makeKeyedSingleFlight } from "../single-flight.ts";
-import { MS_PER_MINUTE, MS_PER_SECOND } from "../utils/timer.ts";
-import { loescheWecker, stelleTakt, stelleWecker } from "../utils/zeitquelle.ts";
+import {
+  makeKeyedSingleFlight,
+  MS_PER_MINUTE,
+  MS_PER_SECOND,
+  loescheWecker,
+  stelleTakt,
+  stelleWecker,
+} from "../utils/eingang.ts";
 
 const TAKT_MS = MS_PER_MINUTE;
 const FRIST_SEKUNDEN = 5;
