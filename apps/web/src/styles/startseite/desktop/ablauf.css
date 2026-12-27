@@ -55,15 +55,15 @@
 
 [data-fassung="desktop"] .ab-hoch {
   isolation: isolate;
-  width: min(100%, max(18rem, min(27.5 * var(--e), (100vh - 16.5 * var(--e)) * 360 / 732)));
+  width: min(100%, max(18rem, min(27.5 * var(--e), (100vh - 16.5 * var(--e)) * 360 / 622)));
   margin: 0 auto;
 }
 
 [data-fassung="desktop"] .ab-hoch .ab-logo {
-  left: 11.1%;
-  top: 18.9%;
-  width: 7.2cqw;
-  height: 7.2cqw;
+  left: 36.1%;
+  top: 1.9%;
+  width: 6.7cqw;
+  height: 6.7cqw;
 }
 
 [data-fassung="desktop"] .ab-quer {
