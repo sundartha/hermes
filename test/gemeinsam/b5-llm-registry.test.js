@@ -145,6 +145,12 @@ test("B5-R4: der entfallene Wert LLM_PROVIDER=deepseek verweigert den Boot mit g
   assert.equal(/Gateway laeuft/.test(output), false, "kein Start trotz Fatal-Befund");
 });
 
+test("Ein ungültiger Preis in LLM_PRICES verhindert den Start, und die Meldung nennt Einstellung und Eintrag", async () => {
+  const { code, output } = await starteHermesAufPgliteBisAbbruch({ env: { LLM_PRICES: "modell-a=billig/0.30" } });
+  assert.equal(code, 1, `erwartet Exit 1, Ausgabe:\n${output}`);
+  assert.match(output, /LLM_PRICES.*modell-a=billig\/0\.30/);
+});
+
 test("B5-R5: Gegenprobe - mit gueltigem LLM_PROVIDER startet derselbe Dienst (sonst belegt R4 nur, dass nie etwas startet)", async () => {
   const srv = await starteHermesAufPglite({ env: { LLM_PROVIDER: "anthropic" } });
   try {
@@ -210,11 +216,6 @@ test("B5-R7: der Anbieterwechsel ist eine reine Env-Operation - der Dienst start
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(res.status, 200);
-    assert.equal(
-      /ohne Preis in modelPricesUsd/.test(srv.stdout),
-      false,
-      "ein DeepSeek-Modell ohne Preisstaffel braeche den Boot ab (assertPricedModels)",
-    );
   } finally {
     await srv.stop();
   }

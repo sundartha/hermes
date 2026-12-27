@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { AGENT_DATEIEN, WERKZEUG_NAMEN, agentKonfig, ladeAgentDatei, ladeWerkzeug } from "../helpers/el-vorlage-variablen.mjs";
+import { AGENT_DATEIEN, WERKZEUG_NAMEN, agentKonfig, ladeAgentDatei, ladeWerkzeug, werkzeugDateiPfad } from "../helpers/el-vorlage-variablen.mjs";
 
 const EROEFFNUNG_VOM_SERVER = "{{eroeffnung}}";
 const HOECHSTDAUER_SEKUNDEN = 7200;
@@ -84,8 +84,8 @@ const hatAbschnitt = (prompt, abschnitt) =>
 
 for (const name of WERKZEUG_NAMEN) {
   for (const datei of AGENT_DATEIEN) {
-    test(`tool_configs/${name}.json: die Werkzeugbeschreibung verweist auf keinen Abschnitt, den der Prompt in ${datei} nicht hat`, () => {
-      const verweise = [...ladeWerkzeug(name).description.matchAll(ABSCHNITTS_VERWEIS)].map((treffer) => treffer[1]);
+    test(`${werkzeugDateiPfad(name, datei)}: die Werkzeugbeschreibung verweist auf keinen Abschnitt, den der Prompt in ${datei} nicht hat`, () => {
+      const verweise = [...ladeWerkzeug(name, datei).description.matchAll(ABSCHNITTS_VERWEIS)].map((treffer) => treffer[1]);
       const prompt = agentKonfig(datei).agent.prompt.prompt;
       assert.deepEqual(
         verweise.filter((abschnitt) => !hatAbschnitt(prompt, abschnitt)),
