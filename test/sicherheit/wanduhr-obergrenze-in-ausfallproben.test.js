@@ -8,12 +8,22 @@ const WURZEL = resolve(import.meta.dirname, "../..");
 const eslint = new ESLint({ cwd: WURZEL });
 const REGEL = "hermes-tests/keine-wanduhr-obergrenze";
 const NEUE_DATEI = "test/ausfallproben/neu-ohne-liste.test.js";
-const AUSNAHME = "test/ausfallproben/ausfallprobe-elevenlabs-langsam-meldet-gruen-oder-rot.test.js";
+const AUSNAHME = "test/ausfallproben/erfunden-mit-zwei-grenzen.test.js";
+const GEFUEHRT = 2;
+const mitAusnahme = new ESLint({
+  cwd: WURZEL,
+  overrideConfig: { files: [AUSNAHME], rules: { [REGEL]: ["error", { ausnahmen: { [AUSNAHME]: GEFUEHRT } }] } },
+});
 const GRENZE = "const lauf = {};\nexport const a = lauf.gemessen <= 2000;\n";
 
-async function wanduhr(datei, quelltext) {
-  const [ergebnis] = await eslint.lintText(quelltext, { filePath: resolve(WURZEL, datei) });
+async function wanduhr(datei, quelltext, pruefer = eslint) {
+  const [ergebnis] = await pruefer.lintText(quelltext, { filePath: resolve(WURZEL, datei) });
   return ergebnis.messages.filter((meldung) => meldung.ruleId === REGEL);
+}
+
+function mitGrenzen(anzahl) {
+  const grenzen = Array.from({ length: anzahl }, (_, nummer) => `export const a${nummer} = lauf.gemessen <= 2000;\n`);
+  return `const lauf = {};\n${grenzen.join("")}`;
 }
 
 const FESTE_GRENZEN = [
@@ -61,12 +71,30 @@ test("Testdatei außerhalb von test/ausfallproben wird nicht geprüft", async ()
   assert.deepEqual(await wanduhr("test/anrufe/neu-ohne-liste.test.js", GRENZE), []);
 });
 
-test("eine ausgenommene Datei mit fester Grenze bleibt grün", async () => {
-  assert.deepEqual(await wanduhr(AUSNAHME, `${GRENZE}export const b = lauf.gemessen <= 2000;\n`), []);
+test("jede feste Grenze einer neuen Datei wird einzeln gemeldet", async () => {
+  const gefunden = await wanduhr(NEUE_DATEI, mitGrenzen(2));
+  assert.deepEqual(gefunden.map(({ line }) => line), [2, 3]);
+});
+
+test("eine ausgenommene Datei mit genau so vielen festen Grenzen wie geführt bleibt grün", async () => {
+  assert.deepEqual(await wanduhr(AUSNAHME, mitGrenzen(GEFUEHRT), mitAusnahme), []);
+});
+
+test("eine ausgenommene Datei mit einer Grenze mehr als geführt meldet nur die überzählige", async () => {
+  const gefunden = await wanduhr(AUSNAHME, mitGrenzen(GEFUEHRT + 1), mitAusnahme);
+  assert.equal(gefunden.length, 1);
+  assert.equal(gefunden[0].line, GEFUEHRT + 2);
+  assert.match(gefunden[0].message, /^Feste Wanduhr-Obergrenze/);
+});
+
+test("eine ausgenommene Datei mit weniger Grenzen als geführt meldet: Zahl senken", async () => {
+  const gefunden = await wanduhr(AUSNAHME, mitGrenzen(GEFUEHRT - 1), mitAusnahme);
+  assert.equal(gefunden.length, 1);
+  assert.match(gefunden[0].message, new RegExp(`^Zahl senken: ${AUSNAHME} hat nur noch 1 .* geführt sind ${GEFUEHRT} `));
 });
 
 test("eine ausgenommene Datei ohne feste Grenze meldet: Datei aus Liste streichen", async () => {
-  const gefunden = await wanduhr(AUSNAHME, "export const a = 1;\n");
+  const gefunden = await wanduhr(AUSNAHME, "export const a = 1;\n", mitAusnahme);
   assert.equal(gefunden.length, 1);
   assert.equal(gefunden[0].message, `Datei aus Liste streichen: ${AUSNAHME} hat keine feste Wanduhr-Obergrenze mehr.`);
 });
