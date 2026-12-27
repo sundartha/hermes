@@ -116,7 +116,12 @@ export async function starteErsatz(t, umgebung = {}, einstellungen = undefined) 
   if (port === undefined) assert.fail(`der Ersatz-Server soll lauschen, endet aber mit code ${code}. Ausgabe:\n${ausgabe()}`);
   assert.ok(port > 0, `der Ersatz-Server soll in der Startzeile den Port nennen, auf dem er wirklich lauscht. Ausgabe:\n${ausgabe()}`);
   const url = `http://127.0.0.1:${port}`;
-  if (einstellungen !== undefined) await stelleEin(url, einstellungen);
+  try {
+    if (einstellungen !== undefined) await stelleEin(url, einstellungen);
+  } catch (fehler) {
+    await stoppe();
+    throw fehler;
+  }
   return {
     url,
     port,

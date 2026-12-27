@@ -60,7 +60,7 @@ export async function offenerAnruf(speicher, { mandant = MANDANT_A, endeVorStund
 }
 
 async function speicherMitMandanten(db) {
-  await db.exec(`CREATE ROLE migrations_rolle NOLOGIN NOSUPERUSER NOBYPASSRLS;
+  await db.exec(`CREATE ROLE migrations_rolle NOLOGIN NOSUPERUSER NOBYPASSRLS CREATEROLE;
     GRANT CREATE ON SCHEMA public TO migrations_rolle;
     SET ROLE migrations_rolle;`);
   const runner = { withClient: (arbeit) => arbeit({ query: (sql, werte) => db.query(sql, werte), exec: (sql) => db.exec(sql) }) };

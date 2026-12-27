@@ -3,11 +3,13 @@ import http from "node:http";
 import { exit } from "node:process";
 
 import { erzeugeAnthropic } from "./anthropic.mjs";
+import { erzeugeBestellungen } from "./bestellungen.mjs";
 import { erzeugeBrevo } from "./brevo.mjs";
 import { erzeugeElevenlabs } from "./elevenlabs.mjs";
 import { erzeugeExa } from "./exa.mjs";
 import { einstellbareWerte, erzeugeEinstellungsWeg, liesEinstellungen, wirksameWerte } from "./einstellungen.mjs";
-import { antworteJson, HTTP_FEHLER, HTTP_NICHT_BERECHTIGT, HTTP_NICHT_UMGESETZT, HTTP_OK, HTTP_ZU_GROSS, passtAufWege, wartePause } from "./hilfe.mjs";
+import { antworteJson, antworteRoh, HTTP_FEHLER, HTTP_NICHT_BERECHTIGT, HTTP_NICHT_UMGESETZT, HTTP_OK, HTTP_ZU_GROSS, passtAufWege, wartePause } from "./hilfe.mjs";
+import { erzeugeMitschrift } from "./mitschrift.mjs";
 import { erzeugeStripe } from "./stripe.mjs";
 import { erzeugeTelnyx } from "./telnyx.mjs";
 import { erzeugeVerzoegerung } from "./verzoegerung.mjs";
@@ -17,6 +19,7 @@ const STATUS_PFAD = "/status";
 const HILFSVORSATZ = "/ersatz/";
 const PFADE_PFAD = "/ersatz/pfade";
 const EIGENE_WEGE = [STATUS_PFAD, PFADE_PFAD].map((vorlage) => ({ dienst: "ersatz", methode: "GET", vorlage }));
+const istSteuerweg = (pfad) => pfad === STATUS_PFAD || pfad.startsWith(HILFSVORSATZ);
 const BYTES_JE_KIB = 1024;
 const KOERPER_HOECHSTENS_BYTES = BYTES_JE_KIB * BYTES_JE_KIB;
 
@@ -112,7 +115,12 @@ function erzeugeBehandlung(umgebung) {
   const nummernabfragen = erzeugeZaehler();
   const elevenlabs = erzeugeElevenlabs(umgebung, { werte, nummernabfragen });
   const gescheitertesAuflegen = erzeugeZaehler();
-  const DIENSTE = [erzeugeEinstellungsWeg(werte, { verzoegerung, gescheitertesAuflegen }), erzeugeTelnyx(umgebung, { elevenlabs, werte, gescheitertesAuflegen }), elevenlabs, erzeugeAnthropic(umgebung), erzeugeWorkos(umgebung), erzeugeStripe(umgebung), erzeugeExa(), erzeugeBrevo()].map((dienst) => ({ ...dienst, passt: passtAufWege(dienst.wege) }));
+  const anbieter = [erzeugeTelnyx(umgebung, { elevenlabs, werte, gescheitertesAuflegen }), elevenlabs, erzeugeAnthropic(umgebung), erzeugeWorkos(umgebung), erzeugeStripe(umgebung), erzeugeExa(), erzeugeBrevo()];
+  const passtZuAnbieter = passtAufWege(anbieter.flatMap(({ wege }) => wege));
+  const kenntWeg = (methode, pfad) => typeof pfad === "string" && !pfad.includes("?") && !istSteuerweg(pfad) && passtZuAnbieter(methode, pfad);
+  const bestellungen = erzeugeBestellungen(kenntWeg);
+  const mitschrift = erzeugeMitschrift(werte, kenntWeg);
+  const DIENSTE = [erzeugeEinstellungsWeg(werte, { verzoegerung, gescheitertesAuflegen, mitschrift }), bestellungen, mitschrift, ...anbieter].map((dienst) => ({ ...dienst, passt: passtAufWege(dienst.wege) }));
   const unbekannt = erzeugeZaehlung();
   const offen = { anzahl: 0 };
   const cpu = messeCpu(werte.cpuAnzahl);
@@ -137,17 +145,27 @@ function erzeugeBehandlung(umgebung) {
   const zeigePfade = (antwort) => antworteJson(antwort, HTTP_OK, [...EIGENE_WEGE, ...DIENSTE.flatMap((dienst) => dienst.wege.map(({ methode, vorlage }) => ({ dienst: dienst.name, methode, vorlage })))]);
 
   const verarbeite = (anfrage, antwort) => {
-    const pfad = new URL(anfrage.url, "http://ersatz").pathname;
+    const { pathname: pfad, searchParams: abfrage } = new URL(anfrage.url, "http://ersatz");
+    const schreibeAuf = (inhalt) => {
+      if (!istSteuerweg(pfad)) mitschrift.schreibeAuf({ anfrage, pfad, inhalt });
+    };
     if (pfad === STATUS_PFAD && anfrage.method === "GET") return zeigeStatus(antwort);
     if (pfad === PFADE_PFAD && anfrage.method === "GET") return zeigePfade(antwort);
     const dienst = DIENSTE.find((kandidat) => kandidat.passt(anfrage.method, pfad));
-    if (!dienst) return nichtUmgesetzt({ anfrage, antwort, pfad });
+    if (!dienst) {
+      schreibeAuf(null);
+      return nichtUmgesetzt({ anfrage, antwort, pfad });
+    }
     const zugangsArt = dienst.zugang?.(anfrage.method, pfad);
-    if (zugangsArt && !zugangGueltig(zugangsArt, anfrage.headers, umgebung.ERSATZ_ZUGANG))
+    if (zugangsArt && !zugangGueltig(zugangsArt, anfrage.headers, umgebung.ERSATZ_ZUGANG)) {
+      schreibeAuf(null);
       return antworteJson(antwort, HTTP_NICHT_BERECHTIGT, { fehler: "Zugang fehlt oder ist falsch" });
-    const behandle = (roh, restMs) => dienst.behandle({ methode: anfrage.method, anfrage, antwort, pfad, abfrage: new URL(anfrage.url, "http://ersatz").searchParams, roh, restMs, nichtUmgesetzt: () => nichtUmgesetzt({ anfrage, antwort, pfad }) });
+    }
+    const behandle = (roh, restMs) => dienst.behandle({ methode: anfrage.method, anfrage, antwort, pfad, abfrage, roh, restMs, nichtUmgesetzt: () => nichtUmgesetzt({ anfrage, antwort, pfad }) });
     const nachWartezeit = async (roh) => {
       if (pfad.startsWith(HILFSVORSATZ)) return behandle(roh);
+      const bestellt = bestellungen.nimmNaechste(anfrage.method, pfad);
+      if (bestellt) return antworteRoh(antwort, bestellt.status, bestellt.inhalt);
       const wartezeitMs = verzoegerung.naechsteMs(dienst.name, anfrage.method, pfad);
       const scheitert = Math.random() * PROZENT < werte.fehlerquote;
       if (!scheitert && dienst.beginntSofort?.(pfad)) return behandle(roh, wartezeitMs);
@@ -157,11 +175,15 @@ function erzeugeBehandlung(umgebung) {
     };
     return liesKoerper(anfrage, {
       zuGross: () => {
+        schreibeAuf(null);
         antwort.once("finish", () => anfrage.destroy());
         antwort.setHeader("connection", "close");
         antworteJson(antwort, HTTP_ZU_GROSS, { fehler: "Koerper zu gross" });
       },
-      fertig: (roh) => sicher(antwort, () => nachWartezeit(roh).catch((fehler) => sicherFehler(antwort, fehler))),
+      fertig: (roh) => {
+        schreibeAuf(roh);
+        sicher(antwort, () => nachWartezeit(roh).catch((fehler) => sicherFehler(antwort, fehler)));
+      },
     });
   };
 

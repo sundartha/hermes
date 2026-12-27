@@ -28,7 +28,7 @@ const EIGENE_NUMMER_SQL = "SELECT private_number FROM tenant WHERE id = $1";
 
 async function datenbank() {
   const db = await neuePglite();
-  await db.exec("CREATE ROLE migrations_rolle NOLOGIN NOSUPERUSER NOBYPASSRLS; GRANT CREATE ON SCHEMA public TO migrations_rolle; SET ROLE migrations_rolle;");
+  await db.exec("CREATE ROLE migrations_rolle NOLOGIN NOSUPERUSER NOBYPASSRLS CREATEROLE; GRANT CREATE ON SCHEMA public TO migrations_rolle; SET ROLE migrations_rolle;");
   const runner = { withClient: (arbeit) => arbeit({ query: (t, w) => db.query(t, w), exec: (sql) => db.exec(sql) }) };
   await makePgStoreMitSperre(runner).init();
   return db;
