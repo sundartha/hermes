@@ -118,7 +118,7 @@ async function datenbankMitAlterNummer(t) {
     serverASchreibt: (schreibt, wann) => andereInstanzSchreibtZuerst(t, sql, { ...wann, schreibt }),
     starten: () => serverStarten(runner),
     nummern: (kunde = KUNDE) => alsKunde(NUMMERN_DES_KUNDEN, [kunde], kunde),
-    spuren: () => alsKunde(SPUREN_DES_KUNDEN, [KUNDE]),
+    spuren: (kunde = KUNDE) => alsKunde(SPUREN_DES_KUNDEN, [kunde], kunde),
     alteNummer: async () => (await alsKunde(NUMMERN_DES_KUNDEN, [KUNDE])).find(({ id }) => id === ALT_ID),
     ersatzNummern: async () => (await alsKunde(NUMMERN_DES_KUNDEN, [KUNDE])).filter(({ id }) => id !== ALT_ID),
     altFreigeben: () => alsKunde(freigeben(ALT_ID)),
@@ -298,15 +298,19 @@ const NACHBARN_OHNE_TAUSCHBEDARF = [
 ];
 
 for (const { wer, kunde, e164, status } of NACHBARN_OHNE_TAUSCHBEDARF)
-  test(`Neben einem Kunden mit Tauschbedarf steht ${wer}: Nur der Kunde mit Bedarf wird getauscht, die Nummer des Nachbarn bleibt unverändert`, GRENZE, async (t) => {
+  test(`Nicht lesbare Daten eines Nachbarn ohne Tauschbedarf halten den Tausch der anderen nicht auf, und seine Nummer bleibt unverändert: ${wer}`, GRENZE, async (t) => {
     const welt = await datenbankMitAlterNummer(t);
     await welt.kundeAnlegen(kunde);
     await nummerEinfuegen(welt.db, { id: "num_nachbar", tenantId: kunde, e164, status, providerNumberId: "pn_nachbar" });
+    await tauschspurEinfuegen(welt.db, { tenantId: kunde, alt: "num_nachbar_frueher", ersatz: "num_nachbar", createdAt: ANGELEGT_AM });
     const serverB = await welt.starten();
     const { provisioner } = anbieter();
+    const stoerung = await welt.stoeren({ tabelle: "provisioning_job", bei: "lesen", wenn: `gelesen.tenant_id = '${kunde}'` });
 
     await serverB.starte(provisioner);
 
+    await assert.rejects(welt.spuren(kunde), /Lesen von provisioning_job .* gestört/, "die Daten des Nachbarn sind bis zum Ende des Tauschs nicht lesbar");
+    await stoerung.beheben();
     assert.deepEqual(serverB.ergebnisse(), ["ersatz_aktiv"], "genau der Kunde mit Tauschbedarf wird getauscht");
     assert.deepEqual(await welt.nummern(kunde), [{ id: "num_nachbar", status, e164 }], "die Nummer des Nachbarn ist unverändert");
   });
