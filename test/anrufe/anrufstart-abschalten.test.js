@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { ANRUFSTART_AUSGANG, ANRUFSTART_GRUND_ABSCHALTEN, ANRUFSTART_SPERRE, makeAnrufstartAuftrag } from "../../src/elevenlabs/anrufstart-auftrag.ts";
-import * as speicher from "../../src/store.js";
+import * as speicher from "../../src/store/eingang.js";
 import { legeMandantAn, makePgTestStore, warteBis } from "../pg-helpers.js";
 import { mitHermesAufPostgres, neueAnrufe, postgresVorhanden } from "./hermes-mit-postgres.js";
 import { makeTelnyxSigner, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";

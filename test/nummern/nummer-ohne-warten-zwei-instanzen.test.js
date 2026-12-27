@@ -4,7 +4,7 @@ import pg from "pg";
 
 import { config as basisKonfiguration } from "../../src/config.ts";
 import { createQueue, handleProvisionJob, makeProvisioningOrchestrator, resolveProvisionRetry, runNummerntausch } from "../../src/nummern/eingang.ts";
-import { classifyQueuedProvisioningJobs } from "../../src/store.js";
+import { classifyQueuedProvisioningJobs } from "../../src/store/eingang.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
 import { neben, nummerVorDemCommitAnhalten } from "../gemeinsam/offene-transaktion.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";

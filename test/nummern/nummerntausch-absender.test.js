@@ -16,7 +16,7 @@ const MONATSBELEG = "number_month";
 process.env.OUTAGE_ALERT_WINDOW_MS = "0";
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "", vorspannWahlAbgelehnt: true, anrufwegWaermen: true });
 const { config } = await import("../../src/config.ts");
-const store = await import("../../src/store.js");
+const store = await import("../../src/store/eingang.js");
 const { legeMandantAn, legeNummernAn } = await import("../pg-helpers.js");
 const { runNummerntausch } = await import("../../src/nummern/eingang.ts");
 

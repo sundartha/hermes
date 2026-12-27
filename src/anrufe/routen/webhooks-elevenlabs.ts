@@ -13,11 +13,11 @@ import {
 } from "../../elevenlabs/registry.ts";
 import { kundentext } from "../../i18n/eingang.ts";
 import { bookLookupSearchFee, sucheKostenErfassen } from "../../billing/eingang.ts";
-import { speicherBereiche } from "../../store.js";
+import { speicherBereiche } from "../../store/eingang.js";
 import {
   klingelRueckfrageWartbar,
   zustellbareKlingelAntwort,
-} from "../../store.js";
+} from "../../store/eingang.js";
 import {
   safeEqual,
   HTTP_BAD_REQUEST,

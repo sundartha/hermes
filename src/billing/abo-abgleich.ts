@@ -4,7 +4,7 @@ import { bindPaymentMethodOnTenant, hasCardOnFile } from "./card-setup.ts";
 import { attemptContractEndCleanup } from "./contract-end-cleanup.ts";
 import { ABGLEICH_ERGEBNIS, KUNDENZUSTAND, kundenzustandAus, type Kundenzustand } from "./kundenzustand.ts";
 import { tenantGeoForCountry } from "../begriffe/eingang.ts";
-import { tenantHasLiveNumber } from "../store.js";
+import { tenantHasLiveNumber } from "../store/eingang.js";
 import { tarifZuPreis } from "./subscribe.ts";
 import { mitEinzelheiten, vorgemerkterWechsel } from "./abo-stand.ts";
 import { nacheinanderJeSchluessel, type SperreStore } from "./abrechnungs-sperre.ts";

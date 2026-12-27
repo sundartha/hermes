@@ -23,7 +23,7 @@ async function oeffnePostgresPlaetze(t) {
   const [{ konsultPlaetze, oeffneSpeicher }] = await importNachKonfiguration(
     {},
     { store: pgSpeicherKonfiguration(db.adresse) },
-    () => import("../../src/store.js"),
+    () => import("../../src/store/eingang.js"),
   );
   await oeffneSpeicher();
   return { konsultPlaetze, sql: (text, parameter) => verwaltung.query(text, parameter) };

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { anrufkosten } from "../store.js";
+import { anrufkosten } from "../store/eingang.js";
 import { KOSTEN_QUELLE, zaehleKostenFehlend, fehlerText } from "../utils/eingang.ts";
 
 const MIKRO_USD_JE_USD = 1_000_000;

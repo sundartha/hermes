@@ -66,7 +66,7 @@ export async function fristBootPgStarten({ mandant, umgebung = {}, vorDemServer 
   umgebungSetzen(umgebung);
   const db = await datenbankAnlegen(() => store);
   const aufgelegt = aussenweltAbfangen();
-  store = await import("../../src/store.js");
+  store = await import("../../src/store/eingang.js");
   await store.oeffneSpeicher();
   await mandantAnlegen(db, mandant);
   await vorDemServer(db);

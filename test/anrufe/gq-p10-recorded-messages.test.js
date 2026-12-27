@@ -25,7 +25,7 @@ await saeeBestand(
 );
 for (const anruf of calls) await speicher.attachActiveCall(anruf.id);
 await import("../../src/config.ts");
-store = await import("../../src/store.js");
+store = await import("../../src/store/eingang.js");
 
 function nextCall() {
   callSeq += 1;

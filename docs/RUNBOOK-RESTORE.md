@@ -28,7 +28,7 @@
 
 **Annahmen:** kleines Datenvolumen (Single-/Few-Tenant) -> Restore ist provider-dominiert,
 nicht datenmengen-dominiert. Telefonie ist der kritische Pfad: DB-Verlust beim Boot ->
-Prozess-Exit (`src/store.js`, `DATABASE_URL` + Init-Fehler -> `process.exit(1)`).
+Prozess-Exit (`src/store/eingang.js`, `DATABASE_URL` + Init-Fehler -> `process.exit(1)`).
 Wertvollste Daten: **`audit_log`** (immutable, append-only) und **`usage_event`**
 (append-only Billing-Ledger).
 
@@ -156,7 +156,7 @@ Statement zu treffen — sonst stellt man den Schaden mit wieder her.
    - Sobald `scripts/migrate.js` als `preDeployCommand` existiert (Strategie Phase C/D),
      laeuft die Migration + DB-Erreichbarkeitspruefung **vor** Go-Live; schlaegt sie fehl,
      bricht der Deploy ab und der **alte** Service laeuft weiter (kein Halb-Zustand).
-   - Bis dahin migriert der Boot selbst (`src/store.js` Top-Level-Import).
+   - Bis dahin migriert der Boot selbst (`src/store/eingang.js` Top-Level-Import).
 5. **Noch KEINEN Inbound-Traffic / keine Nummer freigeben** — zuerst Abschnitt 7.
 
 > **Frische/leere DB (GAP-38):** eine Instanz ganz ohne Bestandsdaten heilt sich beim

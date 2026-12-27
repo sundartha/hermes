@@ -29,7 +29,7 @@ const pglite = await neuePglite();
 const db = { query: (text, params) => pglite.query(text, params), exec: (sql) => pglite.exec(sql) };
 poolAufPglite(db);
 const { BOOTSTRAP_TENANT_ID, legeMandantAn, legeNummernAn, makePgStore, warteBis } = await import("../pg-helpers.js");
-const store = await import("../../src/store.js");
+const store = await import("../../src/store/eingang.js");
 await store.oeffneSpeicher();
 await legeMandantAn(db, KUNDE, {
   kycLevel: "card",

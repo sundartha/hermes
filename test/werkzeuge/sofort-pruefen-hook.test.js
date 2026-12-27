@@ -22,7 +22,7 @@ function arbeitsbaum(dateien) {
   const ordner = mkdtempSync(join(tmpdir(), "sofort-pruefen-"));
   arbeitsbaeume.push(ordner);
   writeFileSync(join(ordner, "eslint.config.js"), `export { default } from "${PROJEKTKONFIGURATION}";\n`);
-  for (const [pfad, inhalt] of Object.entries({ "src/store.js": "export const speichern = 1;\n", ...dateien })) {
+  for (const [pfad, inhalt] of Object.entries({ "src/store/eingang.js": "export const speichern = 1;\n", ...dateien })) {
     mkdirSync(dirname(join(ordner, pfad)), { recursive: true });
     writeFileSync(join(ordner, pfad), inhalt);
   }

@@ -68,7 +68,7 @@ BASE_ENV.ANTHROPIC_BASE_URL = llmAdresse;
 BASE_ENV.ELEVENLABS_API_BASE = gespraeche.env.ELEVENLABS_API_BASE;
 const { starteHermesMitPglite } = await import("./server-mit-testdatenbank.js");
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "postfach@kv2.invalid", ohneStartanruf: true });
-const store = await import("../../src/store.js");
+const store = await import("../../src/store/eingang.js");
 
 const STOERUNG_SQL = `CREATE TABLE ki_ausfall (an boolean);
   CREATE FUNCTION ki_pruefen() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN

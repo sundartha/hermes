@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { anrufkosten } from "../../src/store.js";
+import { anrufkosten } from "../../src/store/eingang.js";
 
 const MANDANT = "t_ohne_speicher";
 const ANRUF = "call_ohne_speicher";

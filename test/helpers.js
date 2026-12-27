@@ -27,7 +27,7 @@ import { MCP_STDIO_ARGS } from "./gemeinsam/ppid-waechter.mjs";
 import { ausgabeSammeln, bereitOderBeendet, kindBeenden, portAusStartzeile, startAbwarten } from "./gemeinsam/serverstart.js";
 import { BOOTSTRAP_TENANT_ID } from "../src/begriffe/mandant.ts";
 import { makeDefaultState } from "../src/store/state-ops.js";
-import { defaultSettings } from "../src/store.js";
+import { defaultSettings } from "../src/store/eingang.js";
 import * as stateOps from "../src/store/state-ops.js";
 import {
   SIP_PASSWORD_MIN_LENGTH,

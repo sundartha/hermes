@@ -12,7 +12,7 @@ const MANDANT = BOOTSTRAP_TENANT_ID;
 const ZEITGRENZE_MS = 120_000;
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "postfach@kv2.invalid", eingang: true });
-const store = await import("../../src/store.js");
+const store = await import("../../src/store/eingang.js");
 const { warteBis } = await import("../pg-helpers.js");
 
 const CONVERSATION = {

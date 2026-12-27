@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { konfiguration } from "./konfiguration-bei-bedarf.ts";
 import { ratenFuerPrompt, type ModellPreis } from "../begriffe/eingang.ts";
-import { anrufkosten } from "../store.js";
+import { anrufkosten } from "../store/eingang.js";
 import {
   KOSTEN_QUELLE,
   zaehleKostenFehlend,

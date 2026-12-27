@@ -6,7 +6,7 @@ import {
   stelleTakt,
 } from "../utils/eingang.ts";
 import { PROVISION_NUMBER_JOB, ANRUFSTART_JOB } from "../begriffe/eingang.ts";
-import { speicherBereiche } from "../store.js";
+import { speicherBereiche } from "../store/eingang.js";
 import {
   makeProvisioningAbgleich,
   type Bereitstellung,

@@ -13,7 +13,7 @@ import { echteDatenbankMitRolle } from "./test-rolle.js";
 const ZEITGRENZE_MS = 120_000;
 const A = "t_fz_a";
 const B = "t_fz_b";
-const SKRIPT = `const speicher = await import("./src/store.js");
+const SKRIPT = `const speicher = await import("./src/store/eingang.js");
 await speicher.oeffneSpeicher();
 const treffer = await speicher.faelligeFristen({ art: "hoechstdauer", limitJeMandant: 10, leaseMs: 60000 });
 process.stdout.write("ERGEBNIS:" + JSON.stringify(treffer.map((eintrag) => eintrag.callId)));

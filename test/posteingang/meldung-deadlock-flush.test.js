@@ -41,7 +41,7 @@ test("Die Abbruch-Meldung wartet auf den Flush einer anderen Instanz, statt mit 
   const [{ addNotification, createCall, oeffneSpeicher, persistCall }] = await importNachKonfiguration(
     {},
     { store: pgSpeicherKonfiguration(db.adresse) },
-    () => import("../../src/store.js"),
+    () => import("../../src/store/eingang.js"),
   );
   await oeffneSpeicher();
   await verwaltung.query(KONTEXT_SQL, [MANDANT]);

@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { speicherBereiche } from "../../store.js";
+import { speicherBereiche } from "../../store/eingang.js";
 import {
   pruefeKoerper,
   fehler,
@@ -27,7 +27,7 @@ import {
   kauflandFuer,
 } from "../../begriffe/eingang.ts";
 import { provisionReason } from "../../billing/eingang.ts";
-import { kaufNummer, normalizePrivateNumber } from "../../store.js";
+import { kaufNummer, normalizePrivateNumber } from "../../store/eingang.js";
 
 const ONBOARD_REASON_STATUS = {
   tenant_inactive: HTTP_FORBIDDEN,

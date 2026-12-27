@@ -1,6 +1,6 @@
 import { makeSingleFlight } from "../utils/eingang.ts";
 import { PROVISIONING_JOB_STATUS, KYC_OUTBOUND_MIN } from "../begriffe/eingang.ts";
-import { auftragHaltGrund } from "../store.js";
+import { auftragHaltGrund } from "../store/eingang.js";
 
 const FREMDER_AUFTRAG = "fremd";
 const KEINE_LAGE: Besitzlage = { eigene: null, lebende: [] };

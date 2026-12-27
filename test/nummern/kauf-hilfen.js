@@ -1,5 +1,5 @@
 import { handleProvisionJob } from "../../src/nummern/eingang.ts";
-import { speicherBereiche } from "../../src/store.js";
+import { speicherBereiche } from "../../src/store/eingang.js";
 import { speicherMitNummern } from "../pg-helpers.js";
 
 export function kaufAn(store) {

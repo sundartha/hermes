@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test, before } from "node:test";
 import express from "express";
 
-import { LEITUNGSPLATZ_ENTSCHEIDUNG } from "../../src/store.js";
+import { LEITUNGSPLATZ_ENTSCHEIDUNG } from "../../src/store/eingang.js";
 import { schalteNebenkanaeleAb, EL_OUTBOUND_CONFIG, seedCall, seedState } from "../helpers.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { makePgStore, makePgStoreMitSperre, pgliteAlsRolleOhneSuperuser, starteHermesAufPglite } from "../pg-helpers.js";
