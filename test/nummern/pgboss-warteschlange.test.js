@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { zustandInPgBoss } from "../gemeinsam/auftrag-ausgang.js";
 import { neueUhr, pgBossUmgebung, wackeligeWarteschlange } from "../gemeinsam/pgboss-umgebung.js";
 
 const KIND = "provision_number";
@@ -19,11 +20,11 @@ async function mitAbsturz(t, nummer) {
   return { ...umgebung, clock, id };
 }
 
-test("K1-1: pg-boss stellt einen Auftrag zu, drain führt ihn aus, jobStatus meldet done", async (t) => {
+test("K1-1: pg-boss stellt einen Auftrag zu, drain führt ihn aus, danach ist er done", async (t) => {
   const umgebung = await pgBossUmgebung(t);
-  const { queue } = umgebung;
+  const { db, queue } = umgebung;
   const id = await queue.enqueue(auftrag("num_1"));
-  assert.equal(await queue.jobStatus(id), "queued");
+  assert.equal(await zustandInPgBoss(db, id), "queued");
   const gesehen = [];
   assert.equal(await queue.drain(async (job) => gesehen.push(job)), 1);
   const [job] = gesehen;
@@ -31,7 +32,7 @@ test("K1-1: pg-boss stellt einen Auftrag zu, drain führt ihn aus, jobStatus mel
     [job.kind, job.payload, job.idempotencyKey],
     [KIND, { numberId: "num_1" }, "provision_num_1"],
   );
-  assert.equal(await queue.jobStatus(id), "done");
+  assert.equal(await zustandInPgBoss(db, id), "done");
 });
 
 test("K1-2: derselbe idempotencyKey legt keinen zweiten wartenden Auftrag an", async (t) => {
@@ -52,13 +53,13 @@ test("K1-3: enqueue ohne idempotencyKey wird abgelehnt", async (t) => {
 
 test("K1-4: ein Fehlschlag setzt den Auftrag zurück in die Warteschlange, er ist nicht verloren", async (t) => {
   const umgebung = await pgBossUmgebung(t);
-  const { queue } = umgebung;
+  const { db, queue } = umgebung;
   const id = await queue.enqueue(auftrag("num_4"));
   const scheitern = async () => {
     throw new Error("Anbieter nicht erreichbar");
   };
   assert.equal(await queue.drain(scheitern), 1);
-  assert.equal(await queue.jobStatus(id), "queued");
+  assert.equal(await zustandInPgBoss(db, id), "queued");
 });
 
 test("K1-5: nach Absturz mitten im Auftrag wird er nach Ablauf erneut zugestellt", async (t) => {
@@ -76,7 +77,7 @@ test("K1-5: nach Absturz mitten im Auftrag wird er nach Ablauf erneut zugestellt
   const gesehen = [];
   assert.equal(await queue.drain(async (job) => gesehen.push(job.idempotencyKey)), 1);
   assert.deepEqual(gesehen, ["provision_num_5"]);
-  assert.equal(await queue.jobStatus(id), "done");
+  assert.equal(await zustandInPgBoss(db, id), "done");
 });
 
 test("K1-6: nach dem vierten Fehlversuch landet der Auftrag in der Totpost-Ablage und kommt nicht wieder", async (t) => {
@@ -93,7 +94,7 @@ test("K1-6: nach dem vierten Fehlversuch landet der Auftrag in der Totpost-Ablag
   }
   assert.equal(versuche, FEHLVERSUCHE);
   assert.equal(await queue.drain(scheitern), 0);
-  assert.equal(await queue.jobStatus(id), "failed");
+  assert.equal(await zustandInPgBoss(db, id), "failed");
   const { rows } = await db.abfragen("SELECT data FROM pgboss.job WHERE name = $1", [
     `${KIND}_totpost`,
   ]);
@@ -190,20 +191,6 @@ test("K1-13: ein scheiternder Handler hinterlässt seine Fehlermeldung am Auftra
     provision_b: { message: "Textfehler" },
     provision_c: { message: "null" },
   });
-});
-
-test("K1-14: jobStatus meldet laufend als queued, abgebrochen als failed und unbekannt als null", async (t) => {
-  const umgebung = await pgBossUmgebung(t);
-  const { queue } = umgebung;
-  const laufend = await queue.enqueue(auftrag("num_14a"));
-  const abgebrochen = await queue.enqueue(auftrag("num_14b"));
-  const instanz = await queue.start();
-  await instanz.cancel(KIND, abgebrochen.slice(KIND.length + 1));
-  const gesehen = [];
-  await queue.drain(async (job) => gesehen.push(await queue.jobStatus(laufend), job.id));
-  assert.deepEqual(gesehen, ["queued", laufend]);
-  assert.equal(await queue.jobStatus(abgebrochen), "failed");
-  assert.equal(await queue.jobStatus(`${KIND}/00000000-0000-4000-8000-000000000000`), null);
 });
 
 test("K1-15: enqueue ohne Textschlüssel wird abgewiesen, nennt den idempotencyKey und reiht nichts ein", async (t) => {
@@ -319,11 +306,11 @@ test("K1-20: drain holt die Aufträge in Gruppen zu höchstens 5, nicht alle auf
 
 test("K1-21: nach einem erledigten Auftrag legt enqueue mit demselben Schlüssel einen neuen Auftrag an und liefert dessen Kennung, nicht die des alten", async (t) => {
   const umgebung = await pgBossUmgebung(t);
-  const { queue } = umgebung;
+  const { db, queue } = umgebung;
   const erste = await queue.enqueue(auftrag("num_21"));
   assert.equal(await queue.drain(async () => undefined), 1);
   const zweite = await queue.enqueue(auftrag("num_21"));
   assert.notEqual(zweite, erste);
-  assert.equal(await queue.jobStatus(zweite), "queued");
-  assert.equal(await queue.jobStatus(erste), "done");
+  assert.equal(await zustandInPgBoss(db, zweite), "queued");
+  assert.equal(await zustandInPgBoss(db, erste), "done");
 });
