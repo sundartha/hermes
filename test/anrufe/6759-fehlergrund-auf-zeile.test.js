@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 import { starteHermesMitPglite, LOGIN_SUB } from "../abrechnung/server-mit-testdatenbank.js";
 import { halteDatenbankAn, hermesImSelbenProzess, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
+import { fehlerzeilen } from "../gemeinsam/fehlerzeilen.js";
 import { OWNER_TEST_NUMBER } from "../helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -162,16 +163,6 @@ const serverSql = (text, werte) => laufendesHermes().db.query(text, werte);
 const sperreGrund = (t) => stoereDatenbank(t, serverSql, GRUND_SCHREIBEN);
 const halteGrundSchreiben = (t) => halteDatenbankAn(t, hermesImSelbenProzess(serverSql), GRUND_SCHREIBEN);
 
-function fehlerzeilen(t) {
-  const zeilen = [];
-  const quelle = new EventEmitter();
-  t.mock.method(console, "error", (...teile) => {
-    zeilen.push(teile.join(" "));
-    quelle.emit("aenderung", "fehlerzeile");
-  });
-  return { zeilen, quelle };
-}
-
 async function stelleAnrufZu(ziel) {
   const antwort = await laufendesHermes().anfrage("/api/calls", {
     method: "POST",
@@ -311,6 +302,7 @@ test("6759 K10: ist das Schreiben des Grunds noch offen, legt die gescheiterte W
   await wiedergabeScheitert(anruf);
   await warteBis(t, { quellen: [anbieter.ereignisse] }, () => anbieter.aufgelegt.length === anruf.beine.length);
   assert.deepEqual(anbieter.aufgelegt.toSorted(), anruf.beine.toSorted());
+  await halt.erreicht(t);
   assert.equal(await halt.halte(), 1);
   await halt.freigeben();
   assert.equal((await serverAnruf("id", anruf.callId)).failure_reason, WIEDERGABE_GRUND);

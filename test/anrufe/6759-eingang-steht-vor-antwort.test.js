@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
 import { halteDatenbankAn, hermesImSelbenProzess, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
+import { fehlerzeilen } from "../gemeinsam/fehlerzeilen.js";
 import { OWNER_TEST_NUMBER } from "../helpers.js";
 
 const ZEITGRENZE_MS = 120_000;
@@ -27,7 +28,7 @@ const PROBE_SQL = `CREATE TABLE anlegen_probe (anweisung text, sperre text, mand
   CREATE TRIGGER anlegen_beobachten BEFORE INSERT ON call FOR EACH ROW EXECUTE FUNCTION anlegen_beobachten()`;
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
-const { makePgStore, pgliteAlsRolleOhneSuperuser } = await import("../pg-helpers.js");
+const { makePgStore, pgliteAlsRolleOhneSuperuser, warteBis } = await import("../pg-helpers.js");
 
 const instanzAuf = async (db, optionen) => {
   const store = makePgStore({ withClient: (fn) => fn({ query: (text, werte) => db.query(text, werte), exec: (sql) => db.exec(sql) }) }, optionen);
@@ -69,16 +70,10 @@ async function spaetereAnfragenOhneDatenbank(anzahl) {
   for (let nummer = 0; nummer < anzahl; nummer += 1) await (await laufendesHermes().anfrage(PFAD_OHNE_DATENBANK)).arrayBuffer();
 }
 
-function stummeFehler(t) {
-  const zeilen = [];
-  t.mock.method(console, "error", (...teile) => zeilen.push(teile.join(" ")));
-  return zeilen;
-}
-
 test("6759 K4: lehnt die Datenbank das Anlegen ab, endet der Eingang mit der technischen Ansage, ohne Anrufzeile und ohne Leitungsplatz", async (t) => {
   const { db } = laufendesHermes();
   const gesperrt = await stoereDatenbank(t, serverSql, ANLEGEN);
-  const zeilen = stummeFehler(t);
+  const { zeilen } = fehlerzeilen(t);
   const antwort = await eingang("v3:6759-h2-abgelehnt");
   assert.equal(antwort.status, HTTP_OK);
   assert.match(antwort.xml, TECHNISCHES_ENDE);
@@ -112,7 +107,7 @@ test("6759 K4: der Eingang antwortet erst, wenn die Anrufzeile steht, und eine n
 test("6759 F4: laesst sich der Anruf bei der Wiederholungs-Pruefung nicht binnen der Frist lesen, antwortet der Eingang 500 und nimmt die naechste Zustellung an", async (t) => {
   const sid = "v3:6759-h2-lesefrist";
   const halt = await halteServerAn(t, { tabelle: "anruf_schluessel", bei: "lesen" });
-  const zeilen = stummeFehler(t);
+  const { zeilen } = fehlerzeilen(t);
   assert.deepEqual(await eingang(sid), { status: HTTP_SERVER_ERROR, xml: "" });
   assert.equal(await halt.halte(), 1);
   assert.ok(zeilen.includes("[incoming] Anruf lesen fehlgeschlagen (callId=-): Anruf nicht binnen der Frist gelesen"), zeilen.join("\n"));
@@ -124,14 +119,14 @@ test("6759 F4: laesst sich der Anruf bei der Wiederholungs-Pruefung nicht binnen
   assert.equal((await zeilenMitSid(sid)).length, 1);
 });
 
-test("6759 K4: beim Antworten traegt die Anrufzeile schon das Kostenprofil, auch wenn spaetere Schreiben noch offen sind", async (t) => {
+test("6759 K4: beim Antworten traegt die Anrufzeile schon das Kostenprofil, auch wenn das spaetere Schreiben der Annahmezeit scheitert", { timeout: ZEITGRENZE_MS }, async (t) => {
   const sid = "v3:6759-h2-profil";
-  const halt = await halteServerAn(t, { tabelle: "call", bei: "UPDATE", wenn: `NEW.twilio_sid = '${sid}' AND NEW.answered_at IS DISTINCT FROM OLD.answered_at` });
+  const { quelle } = fehlerzeilen(t);
+  const gestoert = await stoereDatenbank(t, serverSql, { tabelle: "call", bei: "UPDATE", wenn: `NEW.twilio_sid = '${sid}' AND NEW.answered_at IS DISTINCT FROM OLD.answered_at` });
   assert.equal((await eingang(sid)).status, HTTP_OK);
   const [zeile] = await zeilenMitSid(sid);
   assert.equal(zeile?.cost_profile, KOSTENPROFIL_EINGANG);
-  await halt.erreicht(t);
-  await halt.freigeben();
+  await warteBis(t, { quellen: [quelle] }, async () => (await gestoert.treffer()) > 0);
 });
 
 async function mitKunde() {

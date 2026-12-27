@@ -7,6 +7,7 @@ import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { poolAufPglite, sqlWieHermes } from "../abrechnung/server-mit-testdatenbank.js";
 
+const ZEITGRENZE_MS = 120_000;
 const ANGENOMMEN_AM = "2026-12-10T12:00:00.000Z";
 const FRUEHWARNUNG_UM = "2026-12-10T13:00:00.000Z";
 const HOECHSTDAUER_S = 3600;
@@ -147,7 +148,7 @@ test("Rückfall Kostendecke (1): wirft das Lesen der laufenden Anrufe, zählt de
   assert.deepEqual(kennungenImRueckfall(MANDANTEN.decke.id), [], "ein hier beendeter Anruf zählt im Rückfall nicht mehr");
 });
 
-test("Rückfall Kostendecke (1): hängt das Lesen der laufenden Anrufe, zählt der Rückfall den eigenen laufenden Anruf wie geschrieben", async (t) => {
+test("Rückfall Kostendecke (1): hängt das Lesen der laufenden Anrufe, zählt der Rückfall den eigenen laufenden Anruf wie geschrieben", { timeout: ZEITGRENZE_MS }, async (t) => {
   const call = await eigenerAngenommenerAnruf(MANDANTEN.decke, { direction: "outbound" });
   const erwartet = await geschriebeneFelder(call.id);
   await mitHaengendemLesen(t, [MANDANTEN.decke], async () => {
@@ -175,7 +176,7 @@ test("Rückfall Kostendecke (4): ein nur über leseCall gelesener fremder Anruf 
   assert.deepEqual(kennungenImRueckfall(MANDANTEN.fremd.id), [], "ein nur gelesener fremder Anruf zählt nach gelungenem Lesen nicht im Rückfall der Kostendecke");
 });
 
-test("Rückfall Kostendecke (4): bei laufendem oder gescheitertem letzten Lesen zählt ein fremder laufender Anruf aus dem letzten gelungenen Lesen wie heute", async (t) => {
+test("Rückfall Kostendecke (4): bei laufendem oder gescheitertem letzten Lesen zählt ein fremder laufender Anruf aus dem letzten gelungenen Lesen wie heute", { timeout: ZEITGRENZE_MS }, async (t) => {
   const id = "call_rk_fremd_gemerkt";
   const mandant = MANDANTEN.fremdGemerkt;
   await fremderAngenommenerAnruf(mandant, id);
@@ -233,7 +234,7 @@ test("Speicher mit Wache-Register: ein als Posteingangseintrag markierter Anruf 
   assert.equal(abruf.marked, 1, "der gelieferte Posteingangseintrag ist danach als gesehen markiert");
 });
 
-test("Rückfall Kostendecke (6): ist das Lesen der laufenden Anrufe gestört, zählt der eigene laufende Anruf von Mandant X nur bei X und nicht bei Mandant Y ohne eigenen Anruf", async (t) => {
+test("Rückfall Kostendecke (6): ist das Lesen der laufenden Anrufe gestört, zählt der eigene laufende Anruf von Mandant X nur bei X und nicht bei Mandant Y ohne eigenen Anruf", { timeout: ZEITGRENZE_MS }, async (t) => {
   const mitAnruf = MANDANTEN.deckeMitAnruf;
   const ohneAnruf = MANDANTEN.deckeOhneAnruf;
   const call = await eigenerAngenommenerAnruf(mitAnruf, { direction: "inbound" });
