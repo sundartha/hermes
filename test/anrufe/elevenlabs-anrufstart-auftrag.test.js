@@ -24,14 +24,11 @@ const BRIEFING = `Aus dem bisherigen Chat: ${BRIEFING_KERN}`;
 const SPIELRAUM = "Termin an jedem Werktag zwischen 9 und 12 Uhr, bis 60 Euro";
 const REIHENFOLGE = "zuerst Donnerstagvormittag, sonst Freitag, sonst naechste Woche";
 
-const { mandate: MANDAT_TEXTE, boundaries: GRENZEN } = LOCALES.en.prompt;
+const { mandate: MANDAT_TEXTE, boundaries: GRENZEN, gespraechslage: TEXTE } = LOCALES.en.prompt;
 const ohneListenstrich = (satz) => satz.replace(/^-\s+/, "");
 const VORRANG_DER_VERBOTE = MANDAT_TEXTE.constraintsPrecedence.trim();
 const BUCHEN_OHNE_MANDAT = ohneListenstrich(GRENZEN.noBooking);
 const BUCHEN_MIT_MANDAT = ohneListenstrich(GRENZEN.noBookingWithMandate);
-
-const NICHTS_ZUSAGEN = "You may agree to this yourself: nothing.";
-const SPIELRAUM_ZUSAGEN = "You may agree to this yourself: Termin an jedem Werktag zwischen 9 und 12 Uhr, bis 60 Euro";
 
 const AUFTRAEGE = [
   {
@@ -40,8 +37,8 @@ const AUFTRAEGE = [
     auftrag: {},
     liest: [],
     liestNicht: [VORRANG_DER_VERBOTE, BUCHEN_MIT_MANDAT],
-    liestJeDatei: { "staging.json": [NICHTS_ZUSAGEN], "produktion.json": [BUCHEN_OHNE_MANDAT] },
-    variablen: { constraints: "" },
+    liestJeDatei: { "produktion.json": [BUCHEN_OHNE_MANDAT] },
+    variablen: { constraints: "", may_agree: TEXTE.keineZusage },
   },
   {
     name: "verbote",
@@ -66,8 +63,9 @@ const AUFTRAEGE = [
     was: "mit Spielraum darf der Agent selbst zusagen und liest nicht zugleich das Gegenteil",
     auftrag: { mandate: { decide_freely: SPIELRAUM } },
     liest: [SPIELRAUM],
-    liestNicht: [BUCHEN_OHNE_MANDAT, NICHTS_ZUSAGEN],
-    liestJeDatei: { "staging.json": [SPIELRAUM_ZUSAGEN], "produktion.json": [BUCHEN_MIT_MANDAT] },
+    liestNicht: [BUCHEN_OHNE_MANDAT],
+    liestJeDatei: { "produktion.json": [BUCHEN_MIT_MANDAT] },
+    variablen: { may_agree: "Termin an jedem Werktag zwischen 9 und 12 Uhr, bis 60 Euro" },
   },
   ...[
     { name: "mandat", zusatz: {}, was: "der Agent bekommt genau Spielraum, Ausweich-Reihenfolge und Buchungs-Grenze" },

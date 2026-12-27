@@ -26,6 +26,7 @@ const OWNER_NAME = "Jonas Beispiel";
 const OWNER_VORNAME = "Jonas";
 const SPRACHEN = Object.freeze(["de", "en", "fr"]);
 const DE = LOCALES.de;
+const { gespraechslage: TEXTE } = LOCALES.en.prompt;
 const EIGENE_NUMMER_ALS_ZAHL = 491713920012;
 const KEIN_STRING = 42;
 const HTTP_OK = 200;
@@ -330,7 +331,7 @@ test("Eigene Nummer, aber kein Vorname hinterlegt: Der Agent behandelt den Anruf
   const kunde = { ownerName: OWNER_NAME, firstName: "", settings: {}, timezone: null };
   call.callerIsOwner = true;
   const antwort = buildInitiationResponse({ kunde, config: INIT_CONFIG, call, jetzt: () => new Date() });
-  assert.equal(antwort.dynamic_variables.situation, "Someone is calling Jonas Beispiel and you answered.");
+  assert.equal(antwort.dynamic_variables.situation, TEXTE.eingehend({ owner: "Jonas Beispiel" }));
 });
 
 test("IEP-P6-63: Nur-Ton-Invariante - die Erkennung aendert nur die Eroeffnung und die Beschreibung der Lage, keinen Datenkanal", async () => {
@@ -431,25 +432,11 @@ test("IEP-P6-71: Schalter aus bzw. Tenant nicht gepinnt -> callerIsOwner bleibt 
   }
 });
 
-const EINGEHEND_LAGE_FREMD = [
-  "THIS CALL IS AN EXCEPTION - IT IS AN INCOMING CALL:",
-  "Someone called Jonas Beispiel's number, and you answered the call for Jonas Beispiel. You are not the caller, and you are not calling anyone on Jonas Beispiel's behalf.",
-  "Your greeting and the notice that an AI assistant is answering have already been said to the caller, word for word, before you took over. Do NOT repeat them. Pick up directly from their reply.",
-  "Your task on this call: find out what the caller wants and take it down as a message for Jonas Beispiel. If they ask for an appointment, ask which day and time they would like and take both down as part of the message - you cannot see Jonas Beispiel's calendar, and you do not confirm or promise any appointment.",
-  "The section SITUATION AND TASK, and everything else in these instructions about your task, your reason for calling or the opening line of an outgoing call, does not apply to this call. Everything else still applies: how you speak, what to do when something is unclear, your boundaries, and ending the call with end_call.",
-].join("\n");
-
-const EINGEHEND_LAGE_OWNER = [
-  "THIS CALL IS AN EXCEPTION - IT IS AN INCOMING CALL FROM YOUR OWN PRINCIPAL'S OWN NUMBER:",
-  "Someone called Jonas Beispiel's number from Jonas Beispiel's own number, and you answered it. You are expected to be speaking with Jonas Beispiel themselves, not with a third party. You are not the caller, and you are not calling anyone on Jonas Beispiel's behalf.",
-  "Your greeting, including the notice that an AI assistant is speaking and that this call is transcribed and summarised, has already been said word for word before you took over. Do NOT repeat it. Pick up directly from their reply.",
-  "Speak to them directly, by their first name, in the informal register their language offers. Never speak about your principal in the third person - they are the person on the line. There is nobody else to consult and no message to pass on: if something is unclear, ask them directly.",
-  "Your task on this call: find out what they need and take it down - it is summarised for them afterwards. You cannot see Jonas Beispiel's calendar, and you do not confirm or promise any appointment.",
-  "The section SITUATION AND TASK, and everything else in these instructions about your task, your reason for calling or the opening line of an outgoing call, does not apply to this call. Everything else still applies: how you speak, what to do when something is unclear, your boundaries, and ending the call with end_call.",
-  "IF THE PERSON ON THE LINE IS NOT Jonas Beispiel: say this immediately, word for word, before anything else - \"Hallo, hier ist der KI-Assistent von Jonas Beispiel. Das Gespräch wird transkribiert und zusammengefasst. Wie kann ich helfen?\" - and from then on run the call exactly as a normal incoming call for Jonas Beispiel: third person, message-taking, no informal address. This applies whenever they say they are someone else, or it becomes clear they are, even mid-call. Never leave a person who is not Jonas Beispiel unaware that they are talking to an AI.",
-].join("\n");
-
-test("IEP-P6-65: inbound_situation geht fuer Fremde und fuer den Inhaber wortgleich an ElevenLabs", async () => {
-  assert.equal((await antwortFuer(false)).dynamic_variables.inbound_situation, EINGEHEND_LAGE_FREMD);
-  assert.equal((await antwortFuer(true)).dynamic_variables.inbound_situation, EINGEHEND_LAGE_OWNER);
+test("IEP-P6-65: ein Fremder bekommt die Anweisung fuer Fremde, der Auftraggeber die fuer sich samt KI-Hinweis fuer jeden anderen am Apparat", async () => {
+  const { inboundSituation, inboundSituationOwner } = LOCALES.en.prompt;
+  const fremd = (await antwortFuer(false)).dynamic_variables.inbound_situation;
+  const owner = (await antwortFuer(true)).dynamic_variables.inbound_situation;
+  assert.equal(fremd, inboundSituation({ owner: "Jonas Beispiel" }));
+  assert.equal(owner, inboundSituationOwner({ owner: "Jonas Beispiel", fremdEroeffnung: EROEFFNUNG_FREMD.de }));
+  assert.ok(owner.includes(EROEFFNUNG_FREMD.de), `"${EROEFFNUNG_FREMD.de}" fehlt in inbound_situation: ${owner}`);
 });
