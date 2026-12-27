@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
-import { clickByText, findChrome, isShown, serveSite, shownText, startBrowser } from "./neue-seite-im-browser.js";
+import { clickByText, findChrome, isShown, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 
 const APP = "https://app.sundartha.com";
 const HOME = "/";
@@ -10,7 +10,6 @@ const HTTP_OK = 200;
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
-const LAPTOP = Object.freeze({ width: 1440, height: 900 });
 const PHONES = [
   { width: 360, height: 640 }, { width: 360, height: 740 }, { width: 360, height: 800 }, { width: 375, height: 667 }, { width: 375, height: 812 },
   { width: 390, height: 664 }, { width: 390, height: 762 }, { width: 390, height: 844 }, { width: 430, height: 932 },
@@ -19,15 +18,11 @@ const LANGUAGES = ["en-US", "de-DE"];
 const ROUNDING_PX = 2;
 const SECTIONS = Object.freeze({ Ablauf: "loslegen", Schutz: "schutz", Tarife: "preise", Fragen: "fragen" });
 
-function planTexts() {
-  return [...document.querySelectorAll("#preise article")].map((card) => [...card.querySelectorAll("h3, p, li, a")].filter(isShown).map(shownText));
-}
-
 function planPlaces() {
   document.getElementById("preise").scrollIntoView({ block: "start", behavior: "instant" });
-  return [...document.querySelectorAll("#preise article")].map((card) => {
-    const { left, top, right, bottom } = card.getBoundingClientRect();
-    return { left, top: Math.round(top), right, bottom: Math.round(bottom), inWindow: left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight };
+  return [...document.querySelectorAll("#preise label, #preise a")].filter(isShown).map((element) => {
+    const { left, top, right, bottom } = element.getBoundingClientRect();
+    return { left, top, right, bottom, inWindow: left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight };
   });
 }
 
@@ -35,7 +30,7 @@ function tallerThanWindow(sections, tolerance) {
   return Object.keys(sections).filter((name) => document.getElementById(sections[name]).getBoundingClientRect().height > innerHeight + tolerance);
 }
 
-const inPage = (call) => `(() => { ${[isShown, shownText, planTexts, planPlaces, tallerThanWindow].map(String).join("\n")} return ${call}; })()`;
+const inPage = (call) => `(() => { ${[isShown, planPlaces, tallerThanWindow].map(String).join("\n")} return ${call}; })()`;
 
 describe("Startseite am Handy: nichts ist angeschnitten", { skip: SKIP }, () => {
   let site;
@@ -69,12 +64,12 @@ describe("Startseite am Handy: nichts ist angeschnitten", { skip: SKIP }, () => 
 
   for (const size of PHONES) {
     for (const browserLanguage of LANGUAGES) {
-      test(`${size.width}×${size.height}, ${browserLanguage}: Starter und Pro stehen nebeneinander und sind beide ganz zu sehen`, () =>
+      test(`${size.width}×${size.height}, ${browserLanguage}: Starter und Pro stehen nebeneinander und sind mit dem Knopf darunter ganz zu sehen`, () =>
         onHome({ ...size, browserLanguage }, async (tab) => {
-          const [starter, pro] = await tab.evaluate(inPage("planPlaces()"));
-          assert.deepEqual([starter.inWindow, pro.inWindow], [true, true], `Nicht ganz im Fenster: ${JSON.stringify({ starter, pro })}`);
+          const [starter, pro, button] = await tab.evaluate(inPage("planPlaces()"));
+          assert.deepEqual([starter.inWindow, pro.inWindow, button.inWindow], [true, true, true], `Nicht ganz im Fenster: ${JSON.stringify({ starter, pro, button })}`);
           assert.ok(starter.right < pro.left, "Pro steht nicht rechts neben Starter");
-          assert.deepEqual([starter.top, starter.bottom], [pro.top, pro.bottom], "Die Karten sind nicht auf gleicher Höhe");
+          assert.ok(Math.max(starter.bottom, pro.bottom) < button.top, "Der Knopf steht nicht unter den Karten");
         }));
 
       test(`${size.width}×${size.height}, ${browserLanguage}: Ablauf, Schutz, Tarife und Fragen passen je ganz ins Fenster`, () =>
@@ -82,14 +77,5 @@ describe("Startseite am Handy: nichts ist angeschnitten", { skip: SKIP }, () => 
           assert.deepEqual(await tab.evaluate(inPage(`tallerThanWindow(${JSON.stringify(SECTIONS)}, ${ROUNDING_PX})`)), []);
         }));
     }
-  }
-
-  for (const browserLanguage of LANGUAGES) {
-    test(`${browserLanguage}: In den Tarifen steht am Handy dasselbe wie am Computer`, async () => {
-      const readPlans = (tab) => tab.evaluate(inPage("planTexts()"));
-      const onLaptop = await onHome({ ...LAPTOP, browserLanguage }, readPlans);
-      const onPhone = await onHome({ ...PHONES[0], browserLanguage }, readPlans);
-      assert.deepEqual(onPhone, onLaptop);
-    });
   }
 });

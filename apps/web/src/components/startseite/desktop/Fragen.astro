@@ -1,5 +1,6 @@
 ---
-// Fragen: links die Überschrift und die Adresse für alles andere, rechts die Liste.
+// Fragen: links die Überschrift und die Adresse für alles andere, rechts die Liste. Unter 560 px steht die Adresse unter
+// der Liste, deshalb gibt es den Satz zweimal; zu sehen und zu hören ist immer nur einer.
 import Text from "../../geschichte/Text.astro";
 import FragenListe from "../FragenListe.astro";
 import "../../../styles/startseite/desktop/fragen.css";
@@ -10,8 +11,9 @@ import "../../../styles/startseite/desktop/fragen.css";
   <div class="wrap">
     <div>
       <Text tag="h2" schluessel="fragen.titel" />
-      <Text tag="p" class="fragen-mehr" schluessel="fragen.mehr" />
+      <Text tag="p" class="fragen-mehr fragen-mehr-oben" schluessel="fragen.mehr" />
     </div>
     <FragenListe name="desktop-frage" />
+    <Text tag="p" class="fragen-mehr fragen-mehr-unten" schluessel="fragen.mehr" />
   </div>
 </section>

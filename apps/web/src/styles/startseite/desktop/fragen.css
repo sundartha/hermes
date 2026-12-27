@@ -57,37 +57,70 @@
   padding: 0 calc(3.5 * var(--e)) calc(1.75 * var(--e)) 0;
 }
 
-/* Am Handy passen alle sechs Fragen zusammen ins Fenster. */
-@media (max-width: 480px) {
-  [data-fassung="desktop"] .fragen {
-    padding: calc(2.75 * var(--e)) 0;
-  }
-
-  [data-fassung="desktop"] .fragen .wrap {
-    gap: calc(1.5 * var(--e));
-  }
-
-  [data-fassung="desktop"] .fragen summary {
-    padding-block: calc(0.6875 * var(--e)) calc(0.75 * var(--e));
-  }
+[data-fassung="desktop"] .fragen-mehr-unten {
+  display: none;
 }
 
-@media (max-width: 480px) and (max-height: 760px), (max-width: 374px) {
+/* Unter 560 px steht die Adresse unten auf dem Bildschirm (vorlage/handy/seite.css, Teil 6). --u: 1 auf einem Bildschirm von
+   402 × 714, auf kleineren im selben Verhältnis kleiner. */
+@media (max-width: 559.98px) {
   [data-fassung="desktop"] .fragen {
-    padding: calc(1.75 * var(--e)) 0;
+    --u: min(calc(1vw / 4.02), calc(1svh / 7.14));
+    justify-content: flex-start;
+    padding: 0;
+  }
+
+  [data-fassung="desktop"] .fragen::before {
+    content: none;
   }
 
   [data-fassung="desktop"] .fragen .wrap {
-    gap: calc(1.125 * var(--e));
+    flex: 1 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    width: auto;
+    margin: 0;
+    padding: 0 calc(22 * var(--u)) calc(100lvh - 100svh + 16 * var(--u));
   }
 
-  [data-fassung="desktop"] .fragen-mehr {
-    margin-top: calc(0.75 * var(--e));
+  [data-fassung="desktop"] .fragen h2 {
+    margin-top: calc(24 * var(--u));
+    font-size: calc(40 * var(--u));
+    line-height: 1;
+    letter-spacing: -0.02em;
+  }
+
+  [data-fassung="desktop"] .fragen .fr-liste {
+    margin-top: calc(18 * var(--u));
   }
 
   [data-fassung="desktop"] .fragen summary {
-    padding-block: calc(0.625 * var(--e));
-    font-size: calc(1.375 * var(--e));
+    display: flex;
+    align-items: center;
+    min-height: calc(58 * var(--u));
+    padding: calc(13 * var(--u)) 44px calc(14 * var(--u)) 0;
+    font-size: calc(21.5 * var(--u));
+    text-wrap: balance;
+  }
+
+  [data-fassung="desktop"] .fragen details p {
+    margin-top: -2px;
+    padding: 0 8px calc(20 * var(--u)) 0;
+    font-size: max(0.8125rem, calc(16.5 * var(--u)));
+    line-height: 1.48;
+  }
+
+  [data-fassung="desktop"] .fragen-mehr-oben {
+    display: none;
+  }
+
+  [data-fassung="desktop"] .fragen-mehr-unten {
+    display: block;
+    margin-top: auto;
+    padding-top: calc(18 * var(--u));
+    font-size: max(0.8125rem, calc(15.5 * var(--u)));
+    line-height: 1.4;
   }
 }
 
