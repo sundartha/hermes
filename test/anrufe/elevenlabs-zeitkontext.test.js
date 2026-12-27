@@ -55,6 +55,13 @@ test("Zeitkontext: Auftraggeber-Zone fail-safe, Angerufenen-Zone ohne Rueckfall"
   assert.equal(ohne.calleeZone, KEINE_ZONE);
 });
 
+for (const tenantTimezone of [undefined, null, 123, ""]) {
+  test(`Zeitkontext: Zeitzone des Auftraggebers ist ${JSON.stringify(tenantTimezone)} -> Berliner Zeit`, () => {
+    const kontext = callTimeContext({ tenantTimezone, callee: FR_NUMBER, jetzt: () => new Date("2026-07-01T12:00:00Z") });
+    assert.equal(kontext.ownerZone, "Europe/Berlin");
+  });
+}
+
 test("Zone des Angerufenen: Land mit Zone, Land ohne Zone, ohne Land", () => {
   assert.equal(calleeTimezone("+4915123456789"), "Europe/Berlin");
   assert.equal(calleeTimezone("+447911123456"), "Europe/London");

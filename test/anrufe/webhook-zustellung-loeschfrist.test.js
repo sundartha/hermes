@@ -20,6 +20,7 @@ const ALTER_ANKER = "anker_abgelaufen";
 const FRISCHER_ANKER = "anker_vier_minuten";
 const LOESCHFEHLER_ZEILE = "[webhook-zustellung] loeschen_fehlgeschlagen";
 const FRIST_CODE = /code=(frist|55P03)$/;
+const UNBEKANNTER_CODE = /code=unbekannt$/;
 const KRITERIUM_NAME = "L1";
 const ENV_KURZER_TAKT = { WEBHOOK_ZUSTELLUNG_LOESCHTAKT_MS: KURZER_TAKT_MS };
 const ZEITGRENZE_MS = 120_000;
@@ -100,7 +101,7 @@ test("Kontrolle zu L1 und L2: Wartet in Datenbank B eine Sitzung auf die Ablage,
   }
 });
 
-test("L3: bei gesperrter Tabelle bricht die Zugriffsfrist das Löschen ab, im Log steht loeschen_fehlgeschlagen mit ihrem Code, ohne Anker oder Körper", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("L3: bei gesperrter Tabelle bricht die Zugriffsfrist das Löschen ab, im Log steht loeschen_fehlgeschlagen mit ihrem Code, nie mit code=unbekannt, ohne Anker oder Körper", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitInstanzenAufPostgres(t, { anzahl: 1, env: ENV_KURZER_TAKT }, async ({ instanzen: [a], sql }) => {
     await sql("BEGIN");
     try {
@@ -110,6 +111,7 @@ test("L3: bei gesperrter Tabelle bricht die Zugriffsfrist das Löschen ab, im Lo
       assert.ok(zeilen.some((zeile) => FRIST_CODE.test(zeile)), `Frist-Code fehlt:\n${log}`);
       for (const zeile of zeilen) {
         assert.match(zeile, /code=\w+$/, `unerwartete Zeile: ${zeile}`);
+        assert.doesNotMatch(zeile, UNBEKANNTER_CODE, `unbekannter Code: ${zeile}`);
       }
     } finally {
       await sql("ROLLBACK");
