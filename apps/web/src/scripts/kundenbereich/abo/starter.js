@@ -1,4 +1,4 @@
-import { downgradeSubscription, keepPro } from "../../lib/api.js";
+import { downgradeSubscription, keepPro } from "../../../lib/api.js";
 import { verbinde } from "./auftrag.js";
 import { zeigeStandNachAuftrag } from "./stand-anzeige.js";
 

@@ -3,7 +3,12 @@ import { clearIntent, intentStorage, readFreshIntent, saveIntent } from "./inten
 const RETURN_PARAMS = ["sub", "tarif"];
 const STORAGE_KEY = "hermes.paymentReturn";
 
-const isPending = (search) => new URLSearchParams(search).get("sub") === "pending";
+export const PAYMENT_RETURN = Object.freeze({ PAID: "ok", PENDING: "pending" });
+
+function returnIn(search) {
+  const sub = new URLSearchParams(search).get("sub");
+  return Object.values(PAYMENT_RETURN).includes(sub) ? sub : null;
+}
 
 export function rememberPaymentReturn() {
   saveIntent(intentStorage(), STORAGE_KEY, { now: Date.now(), search: location.search });
@@ -12,13 +17,13 @@ export function rememberPaymentReturn() {
 function restoreAfterSignIn() {
   const remembered = readFreshIntent(intentStorage(), STORAGE_KEY, Date.now());
   clearIntent(intentStorage(), STORAGE_KEY);
-  if (!remembered || location.search || !isPending(remembered.search)) return;
+  if (!remembered || location.search || !returnIn(remembered.search)) return;
   history.replaceState(history.state, "", location.pathname + remembered.search + location.hash);
 }
 
-export function returnsFromPendingPayment() {
+export function currentPaymentReturn() {
   restoreAfterSignIn();
-  return isPending(location.search);
+  return returnIn(location.search);
 }
 
 export function removePaymentReturnFromAddress() {
