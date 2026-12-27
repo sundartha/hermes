@@ -31,7 +31,7 @@ Die Namen, die der Ersatz liest, stehen auch in der Namensliste `tools/geheimnis
 | Name | Herkunft |
 |---|---|
 | `PORT` | vom Dienst vorgegeben; `0` holt einen freien Port vom Betriebssystem, die Startzeile nennt ihn |
-| `HERMES_ADRESSE` | öffentliche Adresse des Hermes-Dienstes |
+| `HERMES_ADRESSE` | öffentliche Adresse des Hermes-Dienstes; für den Lasttest nötig. Ohne sie spielt der Ersatz keine ausgehenden Anrufe durch und sagt das beim Start |
 | `ERSATZ_ZUGANG` | Pflicht, sonst endet der Start mit Exit-Code 1 |
 | `ERSATZ_STRIPE_GEHEIMNIS` | Pflicht, sonst endet der Start mit Exit-Code 1; zufällig erzeugt |
 | `ERSATZ_TELNYX_SCHLUESSEL` | privater Ed25519-Schlüssel als PKCS#8 (Base64 der DER-Form oder PEM), etwa `openssl genpkey -algorithm ed25519 -outform DER \| base64`; damit übersteht der Schlüssel einen Neustart |
@@ -327,6 +327,8 @@ Beantwortet Hermes ein Ereignis an `/voice/vorspann` oder den Endstatus an `/voi
 `starteNachbau(t)` aus `test/gemeinsam/nachbau.js` startet einen eigenen Ersatz mit eingeschalteter Mitschrift. `umgebungFuerHermes` enthält die Adressen aller Anbieter und die Schlüssel für Hermes. Bestellungen und Mitschrift gehören dieser einen Instanz, gleichzeitige Tests sehen voneinander nichts.
 
 **Wo er startet:** in einem einzelnen Test mit dessen `t`. Für die ganze Datei auf oberster Ebene, mit `await starteNachbau({ after })` und `after` aus `node:test`, vor `before` und den Tests. Nie innerhalb von `before`: Ein dort angemeldetes `after` läuft gleich nach dem `before`, und der Ersatz ist vor dem ersten Test beendet.
+
+**Anrufe:** `HERMES_ADRESSE` ist hier leer, der Test steuert den Anruf selbst. Der Ersatz nimmt Wahl und Auflegen an, meldet Hermes aber nichts und beendet keinen Anruf von sich aus. Abheben, Ende der Ansage und Auflegen meldet der Test an Hermes. Davon erfährt der Ersatz nichts: Soll Hermes eine Leitung als abgehoben sehen, bestellt der Test `GET /v2/calls/{call_control_id}` mit `is_alive: true`.
 
 Alle drei Wege verlangen `Authorization: Bearer <ERSATZ_ZUGANG>`. `pfad` ist eine Vorlage aus `GET /ersatz/pfade` oder ein konkreter Pfad dazu, ohne Abfrage (`?…`). Ein konkreter Pfad steht so da, wie Hermes ihn sendet, also kodiert: `conv%3Aa` statt `conv:a`. Einen Weg, den kein Anbieter im Ersatz hat, lehnen Bestellen und Nachlesen mit `400` ab.
 
