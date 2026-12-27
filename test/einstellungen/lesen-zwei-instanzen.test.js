@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
+import { eigeneNummerVerbinden } from "../helpers/eigene-nummer-verbinden.js";
 import {
   BOOTSTRAP_TENANT_ID,
   makePgStore,
@@ -186,7 +187,7 @@ test("Kriterium 9: scheitert das Lesen, gelten alle Rechte-Felder als false, der
     allowResearch: true,
   });
   await a.setTenantGeo(BOOTSTRAP_TENANT_ID, { timezone: "Europe/Vienna" });
-  await a.setPrivateNumber(BOOTSTRAP_TENANT_ID, ANRUFER);
+  await eigeneNummerVerbinden(a, BOOTSTRAP_TENANT_ID, ANRUFER);
   const b = await instanz(runner);
   await a.updateSettings(BOOTSTRAP_TENANT_ID, { agentName: "Neu" });
   const log = fehlerSammeln();

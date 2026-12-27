@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import request from "../gemeinsam/testserver-anfrage.mjs";
 import express from "express";
+import { eigeneNummerVerbinden } from "../helpers/eigene-nummer-verbinden.js";
 import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 import { SESSION_COOKIE_NAME, webAuth, webAuthAllowPending, makeAccounts, makeSessions, signValue } from "../../src/kundenkonto/web-auth.js";
 import { makeSelfServiceRoutes } from "../../src/kundenkonto/routen/self-service-routes.js";
@@ -77,7 +78,7 @@ const getState = (s, cookie = s.cookieB) =>
 test("(a) eigene gesetzte Nummer -> maskiert (+49 170 ••• 67), volle E.164 NIE im Body (H4)", async () => {
   const s = await setup();
   try {
-    await s.store.setPrivateNumber(TENANT_B, "+49 (170) 123-4567");
+    await eigeneNummerVerbinden(s.store, TENANT_B, "+491701234567");
     const res = await getState(s);
     assert.equal(res.status, 200);
     const body = JSON.parse(res.body);
@@ -104,8 +105,8 @@ test("(b) keine Nummer hinterlegt -> privateNumber: null", async () => {
 test("(c) NIE eine fremde Tenant-Nummer: B sieht nur B's Nummer, nie A's (H3)", async () => {
   const s = await setup();
   try {
-    await s.store.setPrivateNumber(TENANT_A, "+491999000111");
-    await s.store.setPrivateNumber(TENANT_B, "+491701234567");
+    await eigeneNummerVerbinden(s.store, TENANT_A, "+491999000111");
+    await eigeneNummerVerbinden(s.store, TENANT_B, "+491701234567");
     const res = await getState(s, s.cookieB);
     assert.equal(res.status, 200);
     const body = JSON.parse(res.body);
@@ -120,7 +121,7 @@ test("(c) NIE eine fremde Tenant-Nummer: B sieht nur B's Nummer, nie A's (H3)", 
 test("(d) kein Session-Cookie -> 401 (fail-closed)", async () => {
   const s = await setup();
   try {
-    await s.store.setPrivateNumber(TENANT_B, "+491701234567");
+    await eigeneNummerVerbinden(s.store, TENANT_B, "+491701234567");
     const res = await request("GET", `${s.base}/api/self-service/state`);
     assert.equal(res.status, 401);
     assert.equal(res.body.includes("491701234567"), false, "keine Nummer ohne Session");

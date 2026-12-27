@@ -9,6 +9,7 @@ const ABGEWIESEN_TEXML = '<?xml version="1.0" encoding="UTF-8"?><Response><Rejec
 
 export const KLICK_PFAD = "/api/self-service/private-number/connect";
 const BESTAETIGEN_PFAD = "/api/self-service/private-number/confirm";
+const ENTFERNEN_PFAD = "/api/self-service/private-number/remove";
 export const ABGEWIESEN = "abgewiesen";
 export const GESPRAECH = "gespraech";
 export const ANSAGE = "ansage";
@@ -28,11 +29,14 @@ export async function anmeldenAls(sql, tenantId) {
   return `${SESSION_COOKIE_NAME}=${encodeURIComponent(signValue(sitzung, WEB_SITZUNGS_GEHEIMNIS))}`;
 }
 
-export async function klicke(srv, cookie) {
-  const antwort = await abrufMitFrist(`${srv.localUrl}${KLICK_PFAD}`, { method: "POST", headers: cookie ? { cookie } : {} });
+async function sendeOhneKoerper(srv, cookie, pfad) {
+  const antwort = await abrufMitFrist(`${srv.localUrl}${pfad}`, { method: "POST", headers: cookie ? { cookie } : {} });
   const text = await antwort.text();
   return { status: antwort.status, text };
 }
+
+export const klicke = (srv, cookie) => sendeOhneKoerper(srv, cookie, KLICK_PFAD);
+export const entferne = (srv, cookie) => sendeOhneKoerper(srv, cookie, ENTFERNEN_PFAD);
 
 export async function fensterOeffnen(srv, cookie) {
   const { status, text } = await klicke(srv, cookie);
@@ -40,8 +44,8 @@ export async function fensterOeffnen(srv, cookie) {
   assert.deepEqual(JSON.parse(text), { ok: true });
 }
 
-export async function bestaetige(srv, cookie, koerper) {
-  const antwort = await abrufMitFrist(`${srv.localUrl}${BESTAETIGEN_PFAD}`, {
+export async function sendeAlsKunde(srv, cookie, { pfad, koerper }) {
+  const antwort = await abrufMitFrist(`${srv.localUrl}${pfad}`, {
     method: "POST",
     headers: { "content-type": "application/json", ...(cookie && { cookie }) },
     body: JSON.stringify(koerper),
@@ -49,6 +53,8 @@ export async function bestaetige(srv, cookie, koerper) {
   const text = await antwort.text();
   return { status: antwort.status, text };
 }
+
+export const bestaetige = (srv, cookie, koerper) => sendeAlsKunde(srv, cookie, { pfad: BESTAETIGEN_PFAD, koerper });
 
 export async function kundenbereich(srv, cookie) {
   const antwort = await abrufMitFrist(`${srv.localUrl}/api/self-service/state`, { headers: { cookie } });

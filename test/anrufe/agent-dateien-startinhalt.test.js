@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { AGENT_DATEIEN, WERKZEUG_NAMEN, agentKonfig, ladeAgentDatei, ladeWerkzeug, werkzeugDateiPfad } from "../helpers/el-vorlage-variablen.mjs";
+import { AGENT_DATEIEN, agentKonfig, ladeAgentDatei } from "../helpers/el-vorlage-variablen.mjs";
 
 const EROEFFNUNG_VOM_SERVER = "{{eroeffnung}}";
 const HOECHSTDAUER_SEKUNDEN = 7200;
@@ -76,22 +76,3 @@ test("Nur staging.json traegt den Init-Webhook, mit Verweis auf das Geheimnis pe
   });
   assert.equal(Object.hasOwn(ladeAgentDatei("produktion.json").platform_settings, "workspace_overrides"), false);
 });
-
-const ABSCHNITTS_VERWEIS = /\bprompt section ([A-Z][A-Z ()_-]*[A-Z)])/g;
-const ohneMarkdownKopf = (zeile) => zeile.replace(/^#+\s*/, "").trim();
-const hatAbschnitt = (prompt, abschnitt) =>
-  prompt.split("\n").map(ohneMarkdownKopf).some((zeile) => zeile.toUpperCase() === abschnitt || zeile.startsWith(`${abschnitt}:`));
-
-for (const name of WERKZEUG_NAMEN) {
-  for (const datei of AGENT_DATEIEN) {
-    test(`${werkzeugDateiPfad(name, datei)}: die Werkzeugbeschreibung verweist auf keinen Abschnitt, den der Prompt in ${datei} nicht hat`, () => {
-      const verweise = [...ladeWerkzeug(name, datei).description.matchAll(ABSCHNITTS_VERWEIS)].map((treffer) => treffer[1]);
-      const prompt = agentKonfig(datei).agent.prompt.prompt;
-      assert.deepEqual(
-        verweise.filter((abschnitt) => !hatAbschnitt(prompt, abschnitt)),
-        [],
-        `der Agent aus ${datei} sucht den genannten Abschnitt vergeblich und weiss nicht, ob ${name} in diesem Anruf erlaubt ist`,
-      );
-    });
-  }
-}

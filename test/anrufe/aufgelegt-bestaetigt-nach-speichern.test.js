@@ -5,7 +5,7 @@ import { OWNER_TEST_FIRST_NAME, makeTelnyxSigner, nowSeconds, seedCall, seedStat
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { endeSchreibenScheitert, lesenDesAnrufsScheitertEinmal } from "./datenbank-stoerung.js";
+import { lesenDesAnrufs, speichernDesEndes, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { ENDE_SQL, VERBUNDEN_SQL, VORSPANN_ZUSTAND_SQL, calleeVon, elVon, gespraechVon, nachfrageUmgebung, starteTelnyxUndElevenLabs } from "./leitung-nachfrage-attrappe.js";
 
 const START = { timeout: 120_000 };
@@ -76,12 +76,12 @@ const FAELLE = [
 ];
 
 for (const { fall, anruf } of FAELLE)
-  test(`9011 K1 (${fall}): laesst sich das Ende nicht speichern, bekommt Telnyx auf call.hangup 503; die naechste Zustellung bekommt 200, und der Anruf endet und bucht genau einmal`, GRENZE, async () => {
+  test(`9011 K1 (${fall}): laesst sich das Ende nicht speichern, bekommt Telnyx auf call.hangup 503; die naechste Zustellung bekommt 200, und der Anruf endet und bucht genau einmal`, GRENZE, async (t) => {
     const id = await laufenderAnruf(anruf);
-    const stoerung = await endeSchreibenScheitert(umgebung.srv.sql, id);
+    const stoerung = await stoereDatenbank(t, umgebung.srv.sql, speichernDesEndes(id));
 
     assert.equal((await meldeAufgelegt(id)).status, HTTP_NICHT_ERREICHBAR, "ohne gespeichertes Ende darf Telnyx die Meldung nicht fuer erledigt halten");
-    assert.ok((await stoerung.versuche()) >= 1, "Vorbedingung: Hermes hat versucht, das Ende zu speichern");
+    assert.ok((await stoerung.treffer()) >= 1, "Vorbedingung: Hermes hat versucht, das Ende zu speichern");
     assert.equal((await stand(id)).status, "active");
     await stoerung.beheben();
 
@@ -95,15 +95,15 @@ for (const { fall, anruf } of FAELLE)
   });
 
 for (const { fall, anruf } of FAELLE)
-  test(`9011 K2 (${fall}): scheitert waehrend call.hangup irgendein einzelnes Lesen des Anrufs, bekommt Telnyx nur dann 200, wenn der Anruf beendet ist, sonst 503, und die naechste Zustellung beendet ihn`, GRENZE, async () => {
+  test(`9011 K2 (${fall}): scheitert waehrend call.hangup irgendein einzelnes Lesen des Anrufs, bekommt Telnyx nur dann 200, wenn der Anruf beendet ist, sonst 503, und die naechste Zustellung beendet ihn`, GRENZE, async (t) => {
     let getroffen = 0;
     for (let beimZugriff = 1; beimZugriff <= HOECHSTENS_ZUGRIFFE; beimZugriff += 1) {
       const id = await laufenderAnruf(anruf);
-      const stoerung = await lesenDesAnrufsScheitertEinmal(umgebung.srv.sql, id, { beimZugriff });
+      const stoerung = await stoereDatenbank(t, umgebung.srv.sql, { ...lesenDesAnrufs(id), abMal: beimZugriff, hoechstens: 1 });
       const { status: antwort } = await meldeAufgelegt(id);
-      const gescheitert = await stoerung.gescheitert();
+      const gescheitert = (await stoerung.treffer()) > 0;
       const { status } = await stand(id);
-      await stoerung.beheben();
+      await stoerung.zurueckziehen();
 
       if (status === "active") assert.equal(antwort, HTTP_NICHT_ERREICHBAR, `Lesen Nr. ${beimZugriff} scheitert und der Anruf laeuft noch: Telnyx muss erneut zustellen`);
       else assert.ok([HTTP_OK, HTTP_NICHT_ERREICHBAR].includes(antwort), `Lesen Nr. ${beimZugriff}: Antwort ${antwort}`);
@@ -135,9 +135,9 @@ test("9011 K3: haelt ElevenLabs die Antwort auf die Ergebnisabfrage zurueck, bek
   });
 });
 
-test("9011 K3: laesst sich das Ende nicht speichern und haelt ElevenLabs die Ergebnisabfrage zurueck, bekommt Telnyx die 503, ohne auf ElevenLabs zu warten", GRENZE, async () => {
+test("9011 K3: laesst sich das Ende nicht speichern und haelt ElevenLabs die Ergebnisabfrage zurueck, bekommt Telnyx die 503, ohne auf ElevenLabs zu warten", GRENZE, async (t) => {
   const id = await laufenderAnruf();
-  const stoerung = await endeSchreibenScheitert(umgebung.srv.sql, id);
+  const stoerung = await stoereDatenbank(t, umgebung.srv.sql, speichernDesEndes(id));
   await mitHaltendemElevenLabs(id, async () => {
     assert.equal((await meldeAufgelegt(id)).status, HTTP_NICHT_ERREICHBAR);
   });
@@ -157,11 +157,11 @@ test("9011 K4: call.hangup zu einem unbekannten Anruf oder einer fremden Leitung
 });
 
 for (const { fall, anruf } of FAELLE)
-  test(`9011 Aufgelegt (${fall}): kommt beim ersten call.hangup nicht einmal das Lesen durch und gelingt erst eine spaetere Zustellung, endet der Anruf mit dem occurred_at der Meldung, und die Zeit dazwischen zahlt der Kunde nicht`, GRENZE, async () => {
+  test(`9011 Aufgelegt (${fall}): kommt beim ersten call.hangup nicht einmal das Lesen durch und gelingt erst eine spaetere Zustellung, endet der Anruf mit dem occurred_at der Meldung, und die Zeit dazwischen zahlt der Kunde nicht`, GRENZE, async (t) => {
     const id = await laufenderAnruf(anruf);
     const endeUm = isoVor(40);
     const meldung = [id, calleeVon(id), { occurred_at: endeUm }];
-    const stoerung = await lesenDesAnrufsScheitertEinmal(umgebung.srv.sql, id, { beimZugriff: 1 });
+    const stoerung = await stoereDatenbank(t, umgebung.srv.sql, { ...lesenDesAnrufs(id), hoechstens: 1 });
     assert.equal((await meldeAufgelegt(...meldung)).status, HTTP_NICHT_ERREICHBAR);
     await stoerung.beheben();
 
