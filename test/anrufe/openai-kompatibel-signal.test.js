@@ -14,7 +14,7 @@ const MESSAGES = [{ role: "user", content: "x" }];
 const answer = (json) => ({ ok: true, status: 200, json: async () => json, text: async () => "" });
 const plainAnswer = () => answer({ choices: [{ message: { content: "ok" }, finish_reason: "stop" }] });
 
-async function mitDeepseek(response, options, pruefung) {
+async function mitOpenaiKompatibel(response, options, pruefung) {
   const inits = [];
   await withConfigOverrides(
     OPENAI_KOMPATIBEL,
@@ -31,32 +31,32 @@ async function mitDeepseek(response, options, pruefung) {
   );
 }
 
-test("deepseek-signal: ohne Aufrufer-Signal und ohne Frist geht kein Signal mit", async () => {
-  await mitDeepseek(plainAnswer(), {}, async (provider, inits) => {
+test("openai-kompatibel-signal: ohne Aufrufer-Signal und ohne Frist geht kein Signal mit", async () => {
+  await mitOpenaiKompatibel(plainAnswer(), {}, async (provider, inits) => {
     await provider.complete({ model: MODEL, messages: MESSAGES });
     assert.equal(inits[0].signal, undefined);
   });
 });
 
-test("deepseek-signal: nur ein Aufrufer-Signal geht unveraendert mit", async () => {
+test("openai-kompatibel-signal: nur ein Aufrufer-Signal geht unveraendert mit", async () => {
   const controller = new AbortController();
-  await mitDeepseek(plainAnswer(), {}, async (provider, inits) => {
+  await mitOpenaiKompatibel(plainAnswer(), {}, async (provider, inits) => {
     await provider.complete({ model: MODEL, messages: MESSAGES, signal: controller.signal });
     assert.equal(inits[0].signal, controller.signal);
   });
 });
 
-test("deepseek-signal: positive Frist gibt ein noch nicht abgelaufenes Signal mit", async () => {
-  await mitDeepseek(plainAnswer(), { requestTimeoutMs: 60_000 }, async (provider, inits) => {
+test("openai-kompatibel-signal: positive Frist gibt ein noch nicht abgelaufenes Signal mit", async () => {
+  await mitOpenaiKompatibel(plainAnswer(), { requestTimeoutMs: 60_000 }, async (provider, inits) => {
     await provider.complete({ model: MODEL, messages: MESSAGES });
     assert.ok(inits[0].signal instanceof AbortSignal);
     assert.equal(inits[0].signal.aborted, false);
   });
 });
 
-test("deepseek-signal: Aufrufer-Signal und Frist zusammen brechen mit dem Aufrufer ab", async () => {
+test("openai-kompatibel-signal: Aufrufer-Signal und Frist zusammen brechen mit dem Aufrufer ab", async () => {
   const controller = new AbortController();
-  await mitDeepseek(plainAnswer(), { requestTimeoutMs: 60_000 }, async (provider, inits) => {
+  await mitOpenaiKompatibel(plainAnswer(), { requestTimeoutMs: 60_000 }, async (provider, inits) => {
     await provider.complete({ model: MODEL, messages: MESSAGES, signal: controller.signal });
     assert.notEqual(inits[0].signal, controller.signal);
     assert.equal(inits[0].signal.aborted, false);
@@ -66,16 +66,16 @@ test("deepseek-signal: Aufrufer-Signal und Frist zusammen brechen mit dem Aufruf
 });
 
 for (const frist of [0, -5, Number.NaN, "60000"]) {
-  test(`deepseek-signal: Frist ${String(frist)} gibt kein Signal mit`, async () => {
-    await mitDeepseek(plainAnswer(), { requestTimeoutMs: frist }, async (provider, inits) => {
+  test(`openai-kompatibel-signal: Frist ${String(frist)} gibt kein Signal mit`, async () => {
+    await mitOpenaiKompatibel(plainAnswer(), { requestTimeoutMs: frist }, async (provider, inits) => {
       await provider.complete({ model: MODEL, messages: MESSAGES });
       assert.equal(inits[0].signal, undefined);
     });
   });
 }
 
-test("deepseek-signal: Antwort ohne Nachricht liefert leeren Text und keine Werkzeugaufrufe", async () => {
-  await mitDeepseek(answer({ choices: [{ finish_reason: "stop" }] }), {}, async (provider) => {
+test("openai-kompatibel-signal: Antwort ohne Nachricht liefert leeren Text und keine Werkzeugaufrufe", async () => {
+  await mitOpenaiKompatibel(answer({ choices: [{ finish_reason: "stop" }] }), {}, async (provider) => {
     const turn = await provider.complete({ model: MODEL, messages: MESSAGES });
     assert.equal(turn.text, "");
     assert.deepEqual(turn.toolCalls, []);
@@ -83,9 +83,9 @@ test("deepseek-signal: Antwort ohne Nachricht liefert leeren Text und keine Werk
   });
 });
 
-test("deepseek-signal: Werkzeugaufruf ohne function-Angabe scheitert mit der Meldung ohne Namen", async () => {
+test("openai-kompatibel-signal: Werkzeugaufruf ohne function-Angabe scheitert mit der Meldung ohne Namen", async () => {
   const json = { choices: [{ message: { content: "", tool_calls: [{ id: "call_1" }] }, finish_reason: "tool_calls" }] };
-  await mitDeepseek(answer(json), {}, async (provider) => {
+  await mitOpenaiKompatibel(answer(json), {}, async (provider) => {
     await assert.rejects(provider.complete({ model: MODEL, messages: MESSAGES }), {
       message: "OpenAI-kompatibler Anbieter: Werkzeugaufruf ohne Namen (Aufruf call_1)",
     });
