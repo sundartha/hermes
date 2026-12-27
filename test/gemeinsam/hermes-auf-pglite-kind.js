@@ -9,6 +9,7 @@ import { HERMES_VERBINDUNGEN, neueHermesDatenbank } from "../pg-helpers.js";
 import { hermesVerbindungUhrStellen } from "../pglite-helfer.js";
 import { auftraegeBedienen, hintergrundAuftraege, uhrAuftraege } from "./auftraege-bedienen.js";
 import { starteElternwaechter } from "./elternwaechter.mjs";
+import { keineLesefristDurchUhrsprungAusloesen, naechsteRunde, offeneZugriffeNeuPruefen, zugriffZaehlen } from "./offene-zugriffe.js";
 import { leseBestand, saeeBestand } from "./pglite-bestand.js";
 import { SITZUNG_BELEGT } from "./postgres-datenbank.js";
 import { aenderungAnEltern, meldeNachSchreiben } from "../helpers/speicher-aenderung-melden.js";
@@ -19,7 +20,7 @@ const ZUGRIFF_FRIST_IM_TEST_MS = 120_000;
 const POOL_GETEILT = process.env.HERMES_PGLITE_POOL_GETEILT === "1";
 const ABBILD_KENNUNG = "hermes-testdatenbank-auf-postgres:";
 
-const ROLLE_ANLEGEN = `CREATE ROLE ${ROLLE} NOLOGIN NOSUPERUSER NOBYPASSRLS;
+const ROLLE_ANLEGEN = `CREATE ROLE ${ROLLE} NOLOGIN NOSUPERUSER NOBYPASSRLS CREATEROLE;
     GRANT USAGE, CREATE ON SCHEMA public TO ${ROLLE};
     GRANT ALL ON ALL TABLES IN SCHEMA public TO ${ROLLE};
     GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO ${ROLLE};`;
@@ -69,7 +70,6 @@ const melden = aenderungAnEltern(process);
 const gezaehlteAnfrageMelden = aenderungAnEltern(process, Object.freeze({ art: "aenderung", quelle: "anfragen" }));
 const stoerung = { muster: null, weise: null, haengt: null, freigeben: null, gehalten: 0 };
 const speicherHalt = { kontext: new AsyncLocalStorage(), tor: null, erreicht: null, freigeben: null, gespeichert: null };
-const zugriffe = Object.assign(new EventEmitter(), { offen: new Set() });
 const start = Object.assign(new EventEmitter(), { laeuft: true, abfragen: 0, offen: 0 });
 let bereitGemeldet = false;
 const nachBereitMelden = () => {
@@ -84,13 +84,10 @@ function zaehlen(text, werte) {
 
 function zugriffBeginnen() {
   const imStart = start.laeuft;
-  const zugriff = Symbol("zugriff");
-  zugriffe.offen.add(zugriff);
+  const zugriffBeenden = zugriffZaehlen();
   if (imStart) start.offen += 1;
   const beenden = () => {
-    if (!zugriffe.offen.delete(zugriff)) return;
-    zugriffe.emit("geaendert");
-    if (!imStart) return;
+    if (!zugriffBeenden() || !imStart) return;
     start.offen -= 1;
     start.emit("geaendert");
   };
@@ -101,17 +98,7 @@ async function startzugriffeAbwarten() {
   while (start.offen > 0) await once(start, "geaendert");
 }
 
-const naechsteRunde = () => new Promise(setImmediate);
 const testHaeltAnfragenFest = () => stoerung.gehalten > 0;
-
-async function keineLesefristDurchUhrsprungAusloesen() {
-  await naechsteRunde();
-  const vorDemSprungBegonnen = [...zugriffe.offen];
-  while (vorDemSprungBegonnen.some((zugriff) => zugriffe.offen.has(zugriff)) && !testHaeltAnfragenFest()) {
-    await once(zugriffe, "geaendert");
-    await naechsteRunde();
-  }
-}
 
 function anfragenBeobachten(vorDemAusleihen) {
   const Unbeobachtet = pg.Pool;
@@ -148,7 +135,7 @@ function anfragenBeobachten(vorDemAusleihen) {
         if (stoerung.muster?.test(String(text))) {
           if (stoerung.weise === "fehler") throw new Error("Testaufbau: Anfrage gestoert");
           stoerung.gehalten += 1;
-          zugriffe.emit("geaendert");
+          offeneZugriffeNeuPruefen();
           gezaehlteAnfrageMelden();
           await stoerung.haengt;
         }
@@ -218,7 +205,7 @@ const GEMEINSAME_AUFTRAEGE = Object.freeze({
     return { gewartet: true };
   },
   ...hintergrundAuftraege,
-  ...uhrAuftraege({ vorDemSprung: keineLesefristDurchUhrsprungAusloesen }),
+  ...uhrAuftraege({ vorDemSprung: () => keineLesefristDurchUhrsprungAusloesen({ nichtLaengerWarten: testHaeltAnfragenFest }) }),
   async anfragenZaehlen(_datenbank, { kennung, muster, wert }) {
     beobachter.set(kennung, { muster: new RegExp(muster), wert, anzahl: 0 });
     return kennung;

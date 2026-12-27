@@ -79,14 +79,13 @@ export class Karte implements Ziel {
   anrufStatus(daten: unknown): void {
     const objekt = alsObjekt(daten);
     if (!objekt) return;
-    const status = feld(objekt, "status");
-    if (status && isTerminalStatus(this.aktuell) && !isTerminalStatus(status)) return;
     this.zeigeAuftrag(objekt);
     this.zeigeKennung(objekt);
     this.laufzeit.apply(objekt, this.abfrage.umlaufMs);
     const zeilen = feld(objekt, "last_transcript_lines");
     if (Array.isArray(zeilen)) renderTranscriptLines(this.anzeige, zeilen);
     if ("failure_reason" in objekt) this.zeigeFehlergrund(objekt);
+    const status = feld(objekt, "status");
     if (!status) return;
     this.anzeige.setSlotText("status", status);
     this.zeigeStatus(alsText(status));

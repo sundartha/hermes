@@ -58,7 +58,7 @@ function grundVonPgRestore(meldung, ohneZugang) {
 async function spieleAbbildEin(abbild, { zugang, ohneZugang }, signal) {
   const umgebung = { ...umgebungOhneZugaenge(), ...zugang, PGSSLMODE: "verify-full", PGSSLROOTCERT: "system" };
   try {
-    await fuehreBefehlAus("pg_restore", ["--no-owner", "--no-privileges", "--exit-on-error", `--dbname=${LASTDATENBANK}`, abbild], { env: umgebung, signal });
+    await fuehreBefehlAus("pg_restore", ["--no-owner", "--exit-on-error", `--dbname=${LASTDATENBANK}`, abbild], { env: umgebung, signal });
   } catch (fehler) {
     abbruch("einspielen_gescheitert", grundVonPgRestore(fehler.message, ohneZugang));
   }

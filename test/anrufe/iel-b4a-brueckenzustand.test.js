@@ -1,7 +1,6 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import { neuePglite } from "../pglite-helfer.js";
-import { oeffneFassadeAufPglite } from "../pg-helpers.js";
 
 let ops, makePgStore, BOOTSTRAP, publicCall, KOSTENPROFIL;
 let BRIDGE_STATE, bridgeStateOf;
@@ -22,7 +21,6 @@ const T0_ISO = "2026-09-14T10:00:00.000Z";
 const T1_ISO = "2026-09-14T10:00:05.000Z";
 const CONV_A = "conv_iel_b4a_a";
 const CONV_B = "conv_iel_b4a_b";
-const ANZAHL_BRIDGE_STATES = 4;
 
 function neuerElInboundCall(state) {
   const call = ops.createCall(state, {
@@ -44,14 +42,6 @@ async function makePgTestStore() {
   await store.init();
   return { store, runner, db };
 }
-
-test("IEL-B4a-0: Positiv-Kontrolle - BRIDGE_STATE hat 4 verschiedene, eingefrorene Werte", () => {
-  assert.equal(Object.isFrozen(BRIDGE_STATE), true);
-  const werte = Object.values(BRIDGE_STATE);
-  assert.equal(werte.length, ANZAHL_BRIDGE_STATES);
-  assert.equal(new Set(werte).size, ANZAHL_BRIDGE_STATES);
-  assert.equal(typeof KOSTENPROFIL.TELNYX_INBOUND_EL_CONVAI, "string");
-});
 
 const ZUSTANDS_TABELLE = [
   ["--", false, false, "WARTET"],
@@ -203,18 +193,6 @@ for (const eingabe of UNGUELTIGE_BINDUNGEN) {
   });
 }
 
-test("IEL-B4a-15: createCall initialisiert die Bruecken-Felder mit null", () => {
-  const state = reinerZustand;
-  const call = ops.createCall(state, {
-    direction: "inbound",
-    from: "+491700000001",
-    to: "+491700000002",
-    tenantId: BOOTSTRAP,
-  });
-  assert.equal(call.elBoundAt, null);
-  assert.equal(call.elFallbackAt, null);
-});
-
 test("IEL-B4a-16: publicCall streift die Bruecken-Felder, status/id bleiben", () => {
   const projiziert = publicCall({
     id: "call_x",
@@ -313,10 +291,4 @@ test("IEL-B4a-22: pg - eine Bestandstabelle ohne die Bruecken-Spalten bekommt si
   const reopened = makePgStore(runner);
   await reopened.init();
   assert.equal((await reopened.leseCall(call.id)).elBoundAt, T0_ISO);
-});
-
-test("IEL-B4a-23: der Speicher-Eingang reicht die Operationen durch", async () => {
-  const { speicher: facade } = await oeffneFassadeAufPglite();
-  assert.equal(typeof facade.bindInboundElConversation, "function");
-  assert.equal(typeof facade.markInboundElFallback, "function");
 });

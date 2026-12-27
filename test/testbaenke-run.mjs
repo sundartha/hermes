@@ -1,6 +1,5 @@
 import { spawnSync } from "node:child_process";
 import { createWriteStream, globSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -9,14 +8,8 @@ import { abdeckungVerdichten, ARBEITSORDNER_VARIABLE, gemeinsamerOrdner } from "
 import { nimmLaufSperre, nimmSperreAuchFuerKindprozesse, schwerErlaubt, tiefe } from "../tools/schwerlauf/sperre.mjs";
 import { gruppenlauf } from "./gemeinsam/testgruppe.mjs";
 import { MELDEDATEI_VARIABLE } from "./gemeinsam/zeitgrenze-melden.mjs";
-import { extraArgsFrom, parseNodeSummary } from "./i18n-catalog-run.mjs";
-
-const require = createRequire(import.meta.url);
 
 const MODE_REGRESSION = "regression";
-const MODE_GATES = "gates";
-const MODE_ABNAHME = "abnahme";
-const MODES = [MODE_REGRESSION, MODE_GATES, MODE_ABNAHME];
 
 const TEST_FILES_IN_DIRECTORY = "**/*.test.{js,ts}";
 const TEST_GLOB = `test/${TEST_FILES_IN_DIRECTORY}`;
@@ -34,7 +27,6 @@ const NO_FILES_FOR_PATH = `${WITHOUT_TOOL_TESTS_OPTION}: keine Testdatei unter `
 const NO_FILES_WITHOUT_TOOL_TESTS = `${WITHOUT_TOOL_TESTS_OPTION}: keine Testdatei außerhalb von ${TOOL_TEST_DIRECTORY} ausgewählt.`;
 const FIRST_FILE_ARGUMENT = 3;
 const PATTERN_CHARACTERS = /[*?[{]/;
-const MIGRATED_LIST = new URL("./abnahme-ausgewandert.json", import.meta.url);
 const PROTOCOL_DIR = ".pruefung";
 const SECOND_RUN_VARIABLE = "TESTS_ZWEITER_LAUF";
 export const FAILURE_FILE_VARIABLE = "TESTFEHLER_DATEI";
@@ -52,6 +44,7 @@ const TIMEOUT_PREFIX = "Zeitgrenze überschritten (Datei hängt oder ist zu lang
 
 const FILE_WRAPPER_LINE = /^# Subtest: \S*test\/\S+\.test\.[jt]s$/;
 const EMPTY_PLAN_LINE = "1..0";
+const SUMMARY_LINE = /^# (tests|pass|fail) (\d+)$/;
 const CANCELLED_LINE = /^# cancelled (\d+)$/m;
 const RESULT_LINE = /^( *)(not ok|ok) \d+ - (.*)$/;
 const SUBTEST_LINE = /^( *)# Subtest: (.*)$/;
@@ -80,36 +73,19 @@ const REPORTER_MODULE = fileURLToPath(new URL("./gemeinsam/uebersprungen-bericht
 const DURATION_REPORTER_MODULE = fileURLToPath(new URL("./gemeinsam/dauer-bericht.mjs", import.meta.url));
 const COUNT_FORMAT = new Intl.NumberFormat("de-DE");
 
-const REASON_LINE = /\|\s*ROT WEIL:([^|]*)\|\s*FIX:([\s\S]*)$/;
-
-function patternsFromPackageJson() {
-  return require("../package.json").config;
-}
-
-export function patternFlagsFor(mode) {
-  const { abnahmePattern, i18nCatalogPattern } = patternsFromPackageJson();
-  switch (mode) {
-    case MODE_GATES:
-      return [`--test-name-pattern=${i18nCatalogPattern}`];
-    case MODE_ABNAHME:
-      return [`--test-name-pattern=${abnahmePattern}`];
-    case MODE_REGRESSION:
-      return [`--test-skip-pattern=${i18nCatalogPattern}`, `--test-skip-pattern=${abnahmePattern}`];
-    default:
-      throw new Error(`unbekannte Bank: ${mode}`);
-  }
-}
-
-function phantomRuleFor(mode) {
-  return mode === MODE_REGRESSION ? MODE_REGRESSION : MODE_GATES;
-}
-
-function countPhantomWrapperEntries(tapText, rule) {
+function countPhantomWrapperEntries(tapText) {
   const lines = tapText.split("\n");
-  return lines.filter(
-    (line, index) =>
-      FILE_WRAPPER_LINE.test(line) && (rule === MODE_GATES || lines[index - 1] === EMPTY_PLAN_LINE),
-  ).length;
+  return lines.filter((line, index) => FILE_WRAPPER_LINE.test(line) && lines[index - 1] === EMPTY_PLAN_LINE).length;
+}
+
+export function parseNodeSummary(tapText) {
+  const summary = {};
+  for (const line of tapText.split("\n")) {
+    const match = line.match(SUMMARY_LINE);
+    if (match) summary[match[1]] = Number(match[2]);
+  }
+  const complete = "tests" in summary && "pass" in summary && "fail" in summary;
+  return complete ? summary : null;
 }
 
 function cancelledCount(tapText) {
@@ -117,10 +93,10 @@ function cancelledCount(tapText) {
   return match ? Number(match[1]) : 0;
 }
 
-function correctedCounts(tapText, mode) {
+function correctedCounts(tapText) {
   const summary = parseNodeSummary(tapText);
   if (!summary) return null;
-  const phantoms = countPhantomWrapperEntries(tapText, phantomRuleFor(mode));
+  const phantoms = countPhantomWrapperEntries(tapText);
   return {
     tests: summary.tests - phantoms,
     pass: summary.pass - phantoms,
@@ -130,25 +106,9 @@ function correctedCounts(tapText, mode) {
   };
 }
 
-export function abnahmeScoreLine(tapText, migratedCount) {
-  const counts = correctedCounts(tapText, MODE_ABNAHME);
-  if (!counts) return null;
-  const fulfilled = counts.pass + migratedCount;
-  const criteria = counts.tests + migratedCount;
-  return `${fulfilled} von ${criteria} Abnahmekriterien erfuellt`;
-}
-
-export function reasonOf(testName) {
-  const match = testName.match(REASON_LINE);
-  if (!match) return null;
-  const [, rawWhy, rawFix] = match;
-  const why = rawWhy.trim();
-  const fix = rawFix.trim();
-  return why && fix ? { why, fix } : null;
-}
-
-function migratedCriteriaCount() {
-  return JSON.parse(readFileSync(MIGRATED_LIST, "utf8")).length;
+export function extraArgsFrom(argv) {
+  const separatorIndex = argv.indexOf("--");
+  return separatorIndex === -1 ? [] : argv.slice(separatorIndex + 1);
 }
 
 function fileArguments(argv) {
@@ -236,7 +196,7 @@ function resultReporterArguments(target) {
   return target ? [`--test-reporter=${RESULT_REPORTER_MODULE}`, `--test-reporter-destination=${target}`] : [];
 }
 
-function nodeTestArguments(mode, { extraArgs, files, skippedPath, resultPath }) {
+function nodeTestArguments({ extraArgs, files, skippedPath, resultPath }) {
   const { options, paths } = optionsAndPaths(files);
   const reporters = [
     "--test-reporter=tap",
@@ -246,7 +206,7 @@ function nodeTestArguments(mode, { extraArgs, files, skippedPath, resultPath }) 
     ...durationReporterArguments(process.env[DURATION_FILE_VARIABLE]),
     ...resultReporterArguments(resultPath),
   ];
-  return [`--import=${WAITING_PRELOAD.href}`, "--test", ...reporters, ...patternFlagsFor(mode), ...extraArgs, ...options, ...paths];
+  return [`--import=${WAITING_PRELOAD.href}`, "--test", ...reporters, ...extraArgs, ...options, ...paths];
 }
 
 function readOrEmpty(path) {
@@ -275,18 +235,9 @@ export function skippedLines(skipped) {
   );
 }
 
-function runNodeTest(
-  mode,
-  {
-    extraArgs,
-    files,
-    protocolName = mode,
-    environment,
-    resultPath,
-  },
-) {
+function runNodeTest({ extraArgs, files, environment, resultPath }) {
   mkdirSync(PROTOCOL_DIR, { recursive: true });
-  const protocolPath = join(PROTOCOL_DIR, `${protocolName}.log`);
+  const protocolPath = join(PROTOCOL_DIR, `${MODE_REGRESSION}.log`);
   const work = mkdtempSync(join(tmpdir(), "testlauf-"));
   const skippedPath = join(work, "uebersprungen");
   const waitingPath = join(work, "gewartet");
@@ -305,7 +256,7 @@ function runNodeTest(
       await closeProtocol(waiting);
     };
     const { kind: child, ende: finished } = gruppenlauf(
-      nodeTestArguments(mode, { extraArgs, files, skippedPath, resultPath }),
+      nodeTestArguments({ extraArgs, files, skippedPath, resultPath }),
       { stdio: ["inherit", "pipe", "pipe"], env: { ...environment, [MELDEDATEI_VARIABLE]: waitingPath } },
       reportAbort,
     );
@@ -466,8 +417,8 @@ function summaryLine(counts, elapsedMs, skippedCount) {
   return `${COUNT_FORMAT.format(counts.pass)} bestanden, ${COUNT_FORMAT.format(red)} rot, ${seconds} s, ${skipped}`;
 }
 
-function printReport(mode, { code, tapText, protocolPath, skipped, waiting }, elapsedMs) {
-  const counts = correctedCounts(tapText, mode);
+function printReport({ code, tapText, protocolPath, skipped, waiting }, elapsedMs) {
+  const counts = correctedCounts(tapText);
   const head = counts
     ? summaryLine(counts, elapsedMs, skipped.length)
     : `Testlauf ohne Ergebnis abgebrochen (Exit ${code})`;
@@ -476,10 +427,10 @@ function printReport(mode, { code, tapText, protocolPath, skipped, waiting }, el
   for (const line of [head, ...skippedLines(skipped), ...details]) console.log(line);
 }
 
-function writeResult(mode, tapText, recovered) {
-  const resultPath = join(PROTOCOL_DIR, `${mode}.json`);
+function writeResult(tapText, recovered) {
+  const resultPath = join(PROTOCOL_DIR, `${MODE_REGRESSION}.json`);
   rmSync(resultPath, { force: true });
-  const counts = correctedCounts(tapText, mode);
+  const counts = correctedCounts(tapText);
   if (counts) writeFileSync(resultPath, JSON.stringify({ bestanden: counts.pass + recovered }));
 }
 
@@ -518,21 +469,15 @@ function testEnvironmentFor(coverage) {
   return { ...environmentWithout(hidden), ...coverage?.environment };
 }
 
-function printAbnahmeScore(tapText) {
-  const line = abnahmeScoreLine(tapText, migratedCriteriaCount());
-  console.log(line ?? "# Abnahme-Bahn abgebrochen - keine belastbare Zahl");
-}
-
 function exitOnProblem(problem, endsOk = true) {
   if (problem !== null) console.error(problem);
   if (problem !== null || endsOk) process.exit(problem === null ? 0 : 1);
 }
 
-function finish(mode, run, { elapsedMs, withoutSkips }) {
-  printReport(mode, run, elapsedMs);
+function finish(run, { elapsedMs, withoutSkips }) {
+  printReport(run, elapsedMs);
   writeFailureMessages(run.tapText);
-  writeResult(mode, run.tapText, 0);
-  if (mode === MODE_ABNAHME) printAbnahmeScore(run.tapText);
+  writeResult(run.tapText, 0);
   const skippedRed = withoutSkips && run.skipped.length > 0;
   if (skippedRed) console.error(`${WITHOUT_SKIPS_OPTION}: ${run.skipped.length} Tests übersprungen, das ist rot.`);
   process.exit(skippedRed && run.code === 0 ? 1 : run.code);
@@ -549,9 +494,9 @@ function takeLocalLock() {
 async function main() {
   const mode = process.argv[2];
   if (mode === CHROME_CHECK_MODE) exitOnProblem(chromeProblem());
-  if (!MODES.includes(mode)) {
+  if (mode !== MODE_REGRESSION) {
     console.error(
-      `Nutzung: node test/testbaenke-run.mjs <${MODES.join("|")}> [${WITHOUT_TOOL_TESTS_OPTION}] [<Testdatei> ...] [-- <node --test-Flags>]`,
+      `Nutzung: node test/testbaenke-run.mjs ${MODE_REGRESSION} [${WITHOUT_TOOL_TESTS_OPTION}] [<Testdatei> ...] [-- <node --test-Flags>]`,
     );
     process.exit(1);
   }
@@ -570,9 +515,9 @@ async function main() {
   const coverage = prepareCoverage();
   const testEnvironment = testEnvironmentFor(coverage);
   const startedAt = Date.now();
-  const run = await runNodeTest(mode, { extraArgs: extraArgsFrom(process.argv), files, environment: testEnvironment, resultPath: coverage?.resultPath });
+  const run = await runNodeTest({ extraArgs: extraArgsFrom(process.argv), files, environment: testEnvironment, resultPath: coverage?.resultPath });
   if (coverage) condenseCoverage(coverage);
-  finish(mode, run, { elapsedMs: Date.now() - startedAt, withoutSkips: wanted(WITHOUT_SKIPS_OPTION) });
+  finish(run, { elapsedMs: Date.now() - startedAt, withoutSkips: wanted(WITHOUT_SKIPS_OPTION) });
 }
 
 const isMainModule = import.meta.url === pathToFileURL(process.argv[1]).href;

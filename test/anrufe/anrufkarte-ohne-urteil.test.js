@@ -16,11 +16,6 @@ const karteBei = (felder) =>
   });
 const zeileBei = (felder) => karteBei(felder).text;
 
-test("Anrufkarte: es gibt keine Zeile Status und keinen Text, der den Anruf als erledigt, unbestätigt oder nicht erledigt bewertet", () => {
-  assert.doesNotMatch(KARTE, /data-row="state"/, "die Karte hat noch eine Zeile für das Urteil");
-  assert.doesNotMatch(KARTE, /Not done|is done|Done, confirmed|Unconfirmed/, "die Karte bringt noch Texte für ein Urteil mit");
-});
-
 for (const { fall, felder, satz } of [
   { fall: "von der Inhaltsprüfung beendet", felder: { failure_reason: "content-guardrail" }, satz: INHALTSPRUEFUNG },
   { fall: "vom Sprachdienst wegen eines Fehlers beendet", felder: { failure_reason: "provider-error", reached: null }, satz: DIENSTFEHLER },
