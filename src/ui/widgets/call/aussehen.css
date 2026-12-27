@@ -3,6 +3,7 @@
   .w h1 em:empty{display:none}
   .verbindung{position:relative;height:72px;margin-top:16px}
   .verbindung .wing-wrap{--wing-size:72px;margin-left:-8px;z-index:1}
+  .verbindung .wing-canvas-mount{left:-8px;z-index:1}
   .verbindung .wing-inner{width:100%;height:100%}
   .verbindung :is(.wing-inner img,canvas){filter:drop-shadow(2px 3px 3px rgba(21,19,15,.26))}
   .verbindung canvas{position:absolute;left:0;top:0}
