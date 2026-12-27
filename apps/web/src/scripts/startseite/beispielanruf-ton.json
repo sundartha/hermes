@@ -1,25 +1,70 @@
 {
-  "ort": "/assets/beispielanruf",
-  "dauernMs": {
-    "de": [
-      3109,
-      3657,
-      2873,
-      2638,
-      3109,
-      731,
-      1437,
-      2456
-    ],
-    "en": [
-      2952,
-      3892,
-      3030,
-      2482,
-      2612,
-      705,
-      1437,
-      2664
-    ]
-  }
+  "de": [
+    {
+      "datei": "/assets/beispielanruf/de-1.mp3",
+      "dauerMs": 3109
+    },
+    {
+      "datei": "/assets/beispielanruf/de-2.mp3",
+      "dauerMs": 3657
+    },
+    {
+      "datei": "/assets/beispielanruf/de-3.mp3",
+      "dauerMs": 2873
+    },
+    {
+      "datei": "/assets/beispielanruf/de-4.mp3",
+      "dauerMs": 2638
+    },
+    {
+      "datei": "/assets/beispielanruf/de-5.mp3",
+      "dauerMs": 3109
+    },
+    {
+      "datei": "/assets/beispielanruf/de-6.mp3",
+      "dauerMs": 731
+    },
+    {
+      "datei": "/assets/beispielanruf/de-7.mp3",
+      "dauerMs": 1437
+    },
+    {
+      "datei": "/assets/beispielanruf/de-8.mp3",
+      "dauerMs": 2456
+    }
+  ],
+  "en": [
+    {
+      "datei": "/assets/beispielanruf/en-1.mp3",
+      "dauerMs": 2952
+    },
+    {
+      "datei": "/assets/beispielanruf/en-2.mp3",
+      "dauerMs": 3892
+    },
+    {
+      "datei": "/assets/beispielanruf/en-3.mp3",
+      "dauerMs": 3030
+    },
+    {
+      "datei": "/assets/beispielanruf/en-4.mp3",
+      "dauerMs": 2482
+    },
+    {
+      "datei": "/assets/beispielanruf/en-5.mp3",
+      "dauerMs": 2612
+    },
+    {
+      "datei": "/assets/beispielanruf/en-6.mp3",
+      "dauerMs": 705
+    },
+    {
+      "datei": "/assets/beispielanruf/en-7.mp3",
+      "dauerMs": 1437
+    },
+    {
+      "datei": "/assets/beispielanruf/en-8.mp3",
+      "dauerMs": 2664
+    }
+  ]
 }

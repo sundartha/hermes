@@ -1,7 +1,8 @@
 import { getLang } from "../../lib/i18n.js";
-import { dauernMs, ort } from "./beispielanruf-ton.json";
+import aufnahmen from "./beispielanruf-ton.json";
 
-const clip = (nummer, sprache) => `${ort}/${sprache}-${nummer}.mp3`;
+const aufnahme = (nummer, sprache) => aufnahmen[sprache]?.[nummer - 1];
+const clip = (nummer, sprache) => aufnahme(nummer, sprache).datei;
 
 export function tonDesBeispielanrufs(taste) {
   const klang = new Audio();
@@ -14,7 +15,7 @@ export function tonDesBeispielanrufs(taste) {
     an = false;
     zeigeStand();
   };
-  const legeBereit = (sprache) => dauernMs[sprache].forEach((ms, stelle) => fetch(clip(stelle + 1, sprache)).catch(() => {}));
+  const legeBereit = (sprache) => aufnahmen[sprache].forEach(({ datei }) => fetch(datei).catch(() => {}));
 
   taste.addEventListener("click", () => {
     an = !an;
@@ -24,7 +25,7 @@ export function tonDesBeispielanrufs(taste) {
   });
 
   return {
-    dauer: (nummer) => dauernMs[getLang()]?.[nummer - 1],
+    dauer: (nummer) => aufnahme(nummer, getLang())?.dauerMs,
     entsperreInDerGesteDesBesuchers() {
       if (entsperrt) return;
       const sprache = getLang();
