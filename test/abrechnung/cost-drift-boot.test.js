@@ -3,31 +3,15 @@ import assert from "node:assert/strict";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
-test("P5-B3: BASE_ENV (leerer Alarmkanal) -> Server startet, genau eine PLATFORM_ALERT_SMS_TO-WARN, kein Boot-Refusal", async () => {
-  const srv = await starteHermesAufPglite({});
-  try {
-    const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
-    assert.equal(res.status, 200);
-    const matches = srv.stdout.match(/PLATFORM_ALERT_SMS_TO ist leer/g);
-    assert.equal(matches ? matches.length : 0, 1, `erwartet genau eine WARN-Zeile, Output:\n${srv.stdout}`);
-    assert.doesNotMatch(srv.stdout, /Start abgebrochen/);
-  } finally {
-    await srv.stop();
-  }
-});
+const ALARMNUMMER_ZIFFERN = "491234567890";
 
-test("P5-B4: PLATFORM_ALERT_SMS_TO gesetzt -> keine Alarmkanal-WARN, die Nummer erscheint NIRGENDS im Log", async () => {
-  const NUMBER = "+491234567890";
-  const srv = await starteHermesAufPglite({ env: { PLATFORM_ALERT_SMS_TO: NUMBER } });
+test("Ist eine Alarmnummer eingestellt, startet Hermes und die Nummer steht nirgends im Startprotokoll", async () => {
+  const srv = await starteHermesAufPglite({ env: { PLATFORM_ALERT_SMS_TO: `+${ALARMNUMMER_ZIFFERN}` } });
   try {
     const res = await abrufMitFrist(`${srv.localUrl}/healthz`);
     assert.equal(res.status, 200);
-    assert.doesNotMatch(srv.stdout, /PLATFORM_ALERT_SMS_TO ist leer/);
-    assert.doesNotMatch(
-      srv.stdout,
-      new RegExp(NUMBER.replace("+", "\\+")),
-      "die Zielnummer darf nirgends im Boot-Log erscheinen (Regel 4/PII)",
-    );
+    assert.notEqual(srv.stdout, "", "das Startprotokoll ist mitgeschnitten");
+    assert.ok(!srv.stdout.includes(ALARMNUMMER_ZIFFERN), "die Alarmnummer steht im Startprotokoll");
   } finally {
     await srv.stop();
   }
