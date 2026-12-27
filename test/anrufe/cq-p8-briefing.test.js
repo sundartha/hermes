@@ -86,6 +86,7 @@ await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${server.address().port}`;
 process.env.ANTHROPIC_API_KEY = "test-p8-key";
 process.env.PRECALL_BRIEFING_ENABLED = "true";
+process.env.PRECALL_BRIEFING_MODEL = "claude-sonnet-5";
 process.env.ASSISTANT_CONTEXT_ENABLED = "true";
 process.env.PRECALL_BRIEFING_TIMEOUT_MS = String(BRIEFING_TEST_TIMEOUT_MS);
 process.env.LLM_BREAKER_THRESHOLD = "100";

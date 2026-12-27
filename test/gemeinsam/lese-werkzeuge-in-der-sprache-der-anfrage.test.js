@@ -29,7 +29,8 @@ const LESE_WERKZEUGE = ["get_call_status", "get_call_result", "list_calls", "get
 const OHNE_SPRACHFELD = ["cancel_call", "answer_consult", "check_inbox", "list_action_items"];
 const SPRACHFELD_BESCHREIBUNG =
   "REQUIRED. The language the user writes in this conversation with you - any language code, e.g. es or pt-br. " +
-  "There is no default. It is the language of the labels shown to the user with this result; it does not change the language of the call. " +
+  "There is no default. It is the language of the labels shown to the user and of the result texts of a call (summary, answer of the other party and next steps); " +
+  "it does not change the language of the call. " +
   "A malformed code is REJECTED with an error.";
 const FORMFALSCHE_CODES = ["x!", "", "de_DE"];
 const BERECHTIGUNG_NEUES_KONTO = Object.freeze({

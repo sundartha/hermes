@@ -6,10 +6,11 @@ import { config } from "../config.ts";
 import { spracheVon } from "../i18n/eingang.ts";
 import { maskRestrictedText } from "../sperrdaten/eingang.ts";
 import * as store from "../store/eingang.js";
-import { fehlerText } from "../utils/eingang.ts";
+import { ergebnisOderNull, fehlerText, hoechstensGleichzeitig, jetztMs } from "../utils/eingang.ts";
 import { macheUebersetzer, type Sperre, spracheBekannt, type Texte } from "./uebersetzungs-modell.ts";
 
 const TEXT_HOECHSTENS_ZEICHEN = 4000;
+const GLEICHZEITIG_HOECHSTENS = 10;
 const UEBERSETZUNG_ERLAUBT = z.object({ allowSummaries: z.literal(true) });
 const ANTWORT = z.array(z.string().max(TEXT_HOECHSTENS_ZEICHEN).refine((text) => text.trim() !== ""));
 
@@ -25,6 +26,13 @@ interface Auftrag {
   texte: string[];
   zusammenfassung: string;
 }
+
+interface Lauf {
+  ergebnis: Promise<Texte | null>;
+  wartezeit: { bisMs: number };
+}
+
+const mitPlatz = hoechstensGleichzeitig(GLEICHZEITIG_HOECHSTENS);
 
 const uebersetze = macheUebersetzer({
   fristMs: config.llm.ergebnisFristMs,
@@ -102,19 +110,26 @@ async function gespeicherteFuer(auftraege: Auftrag[], tenantId: string, sprache:
 }
 
 export function macheErgebnisUebersetzung(sperre: Sperre): ErgebnisseIn {
-  const laufend = new Map<string, Promise<Texte | null>>();
+  const laufend = new Map<string, Lauf>();
 
-  function neuUebersetzt(auftrag: Auftrag): Promise<Texte | null> {
+  function neuUebersetzt(auftrag: Auftrag, bisMs: number): Promise<Texte | null> {
     const schluessel = `ergebnis:${auftrag.callId}:${auftrag.nach}`;
     const schonUnterwegs = laufend.get(schluessel);
-    if (schonUnterwegs) return schonUnterwegs;
+    if (schonUnterwegs) {
+      schonUnterwegs.wartezeit.bisMs = Math.max(schonUnterwegs.wartezeit.bisMs, bisMs);
+      return schonUnterwegs.ergebnis;
+    }
     if (sperre.aktiv(schluessel)) return Promise.resolve(null);
-    const lauf = erzeugen(auftrag, sperre, schluessel).finally(() => laufend.delete(schluessel));
-    laufend.set(schluessel, lauf);
-    return lauf;
+    const wartezeit = { bisMs };
+    const ergebnis = mitPlatz(async () => (jetztMs() < wartezeit.bisMs ? erzeugen(auftrag, sperre, schluessel) : null)).finally(() =>
+      laufend.delete(schluessel),
+    );
+    laufend.set(schluessel, { ergebnis, wartezeit });
+    return ergebnis;
   }
 
   return async ({ tenantId, sprache, anrufe }) => {
+    const bisMs = jetztMs() + config.llm.ergebnisFristMs;
     const nach = spracheVon(sprache);
     if (!spracheBekannt(nach)) return anrufe;
     const auftraege = new Map(anrufe.map((anruf) => [anruf, auftragFuer(anruf, tenantId, nach)]));
@@ -127,7 +142,8 @@ export function macheErgebnisUebersetzung(sperre: Sperre): ErgebnisseIn {
         const auftrag = auftraege.get(anruf);
         if (!auftrag) return anruf;
         const vorhanden = nurVollstaendig(gespeichert.get(auftrag.callId), auftrag.texte);
-        const uebersetzung = vorhanden ?? nurVollstaendig(await neuUebersetzt(auftrag), auftrag.texte);
+        const uebersetzung =
+          vorhanden ?? nurVollstaendig(await ergebnisOderNull(neuUebersetzt(auftrag, bisMs), bisMs - jetztMs()), auftrag.texte);
         return uebersetzung ? eingesetzt(anruf, uebersetzung) : anruf;
       }),
     );

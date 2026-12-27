@@ -211,7 +211,7 @@ export function registerListCalls({ texte, call, enableWidgetUi, uiTool }: {
       ...enableWidgetUi(WIDGET_CALLS),
     },
     async ({ language }) => {
-      const state = await call("GET", "/api/state");
+      const state = await call("GET", `/api/state?result_language=${encodeURIComponent(language)}`);
       requireFields(state, { calls: "array" });
       return callsListReply(texte, state.calls, language);
     },
