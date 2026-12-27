@@ -10,10 +10,9 @@ const way = byId("kb-abo-weg");
 const ending = byId("kb-abo-ende");
 
 function select({ state, data }) {
-  if (state !== AUTH_STATE.AUTHENTICATED) return null;
-  if (!hasRunningSubscription(data)) return { running: false };
+  if (state !== AUTH_STATE.AUTHENTICATED || !hasRunningSubscription(data)) return null;
   const { zustand, planSlug, currentPeriodEnd, cancelAtPeriodEnd } = data.subscription;
-  return { running: true, due: zustand === "zahlung_offen", planSlug, currentPeriodEnd, cancelled: Boolean(cancelAtPeriodEnd) };
+  return { due: zustand === "zahlung_offen", planSlug, currentPeriodEnd, cancelled: Boolean(cancelAtPeriodEnd) };
 }
 
 function planLine(slug) {
@@ -22,8 +21,9 @@ function planLine(slug) {
   return fill(t("konto.tarifZeile"), { name: plan.name, preis: formatPlanPrice(plan.amountCents, plan.currency, getLang()) });
 }
 
-function subscriptionTexts({ running, due, planSlug, currentPeriodEnd, cancelled }) {
-  if (!running) return { value: "", way: "konto.waehlTarif", ending: "" };
+function subscriptionTexts(subscription) {
+  if (!subscription) return { value: "", way: "konto.waehlTarif", ending: "" };
+  const { due, planSlug, currentPeriodEnd, cancelled } = subscription;
   const day = periodEndDay(currentPeriodEnd);
   const end = day ? fill(t("konto.endetAm"), { tag: day }) : t("konto.gekuendigt");
   const release = t(day ? "konto.nummerFrei" : "konto.nummerFreiOhneTag");
@@ -32,7 +32,6 @@ function subscriptionTexts({ running, due, planSlug, currentPeriodEnd, cancelled
 }
 
 function draw(view) {
-  if (!view) return;
   const texts = subscriptionTexts(view);
   value.textContent = texts.value;
   way.textContent = t(texts.way);
