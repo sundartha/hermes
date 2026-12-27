@@ -142,15 +142,6 @@
   text-transform: uppercase;
 }
 
-[data-fassung="desktop"] .fa-regler {
-  right: calc(50% - 21em);
-  bottom: 3em;
-  width: 42em;
-  font-size: max(9px, 1em);
-  --hoch: max(3.9em, 2.25rem);
-  --scheibe: max(2.2em, 1.25rem);
-}
-
 [data-fassung="desktop"] .fa-skip svg {
   width: 1em;
   height: 1em;
@@ -403,17 +394,9 @@
     --schatten: 0.3em 0.35em 0 rgb(20 8 4 / 26%);
   }
 
-  [data-fassung="desktop"] .fa-regler {
-    right: 17.6em;
-    bottom: calc(1.2em + env(safe-area-inset-bottom, 0px));
-    width: min(32em, calc(100vw - 24.6em));
-    --hoch: 4.4em;
-    --scheibe: 2.2em;
-  }
-
   /* Mit eingeblendeter Leiste ist das Fenster in Safari niedriger als --voll. */
   @supports (height: 1dvh) {
-    [data-fassung="desktop"] :is(.fa-skip, .fa-regler) {
+    [data-fassung="desktop"] .fa-skip {
       bottom: calc(100lvh - 100dvh + 1.2em + env(safe-area-inset-bottom, 0px));
     }
   }

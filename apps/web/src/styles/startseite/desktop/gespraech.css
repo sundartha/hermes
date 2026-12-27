@@ -20,7 +20,7 @@
 [data-fassung="desktop"] .hg-zeit {
   top: calc(8.4375 * var(--e));
   font:
-    500 calc(0.9375 * var(--e))/1 Inter,
+    500 max(0.9375 * var(--e), var(--lesbar)) / 1 Inter,
     var(--sans);
 }
 

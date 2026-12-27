@@ -1,5 +1,5 @@
-/* Annehmen und Gesprächsbild im Telefon, für beide Fassungen (components/startseite/{Schieber,Gespraech}.astro).
-   --p ist der Weg des Knopfs, 0 bis 1. Maße, Lage und Bewegung stehen bei der Fassung. */
+/* Annehmen und Gesprächsbild im Telefon (components/startseite/{Schieber,Gespraech}.astro).
+   --p ist der Weg des Knopfs, 0 bis 1. Maße, Lage und Bewegung stehen in desktop/gespraech.css. */
 .hy-schieber {
   touch-action: none;
   user-select: none;

@@ -179,16 +179,6 @@ export async function assertTabReachesEverything(tab, ask) {
   assert.deepEqual(names.filter((name) => focusedLook.get(name) === restingLook.get(name)), [], "Zeigt in der Karte den Fokus nicht");
 }
 
-export function foreignPoints(parts, step) {
-  const points = [];
-  for (let top = 0; top < innerHeight; top += step) points.push(top);
-  points.push(innerHeight - 1);
-  return points
-    .flatMap((top) => [1, innerWidth / HALF, innerWidth - HALF].map((left) => ({ left, top, hit: document.elementFromPoint(left, top) })))
-    .filter(({ hit }) => !parts.some((part) => part?.contains(hit)))
-    .map(({ left, top, hit }) => `${left}/${top}: ${hit?.cloneNode().outerHTML}`);
-}
-
 export function holderOf(text) {
   const says = (element) => element.textContent.replace(/\s+/g, " ").includes(text);
   const holders = [...document.querySelector(window.scopeUnderTest).querySelectorAll("*")].filter((element) => says(element) && ![...element.children].some(says));
@@ -274,19 +264,6 @@ export function wingOnAnkle() {
     const atFootHeight = wing.bottom > hermes.top + hermes.height * FOOT_STARTS_AT && wing.bottom < hermes.bottom + ROUNDING_PX;
     return besideFoot && atFootHeight && wing.height < hermes.height / HALF;
   });
-}
-
-export async function turnPhoneAndBack(tab, upright) {
-  await tab.resize({ width: 844, height: 390 });
-  await tab.resize(upright);
-}
-
-export async function assertStaysFinishedWhenTurned(tab, ask, upright) {
-  await ask("watchTurning()");
-  await turnPhoneAndBack(tab, upright);
-  const { framesAfterwards, differences } = await tab.evaluate("window.turning");
-  assert.ok(framesAfterwards > 0, "Nach dem Zurückdrehen wurde kein Bild aufgezeichnet");
-  assert.deepEqual(differences, [], "Nach dem Zurückdrehen steht nicht durchgehend das fertige Bild da, der Ablauf läuft noch einmal");
 }
 
 export async function chooseLanguage(tab, lang) {

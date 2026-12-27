@@ -1,5 +1,5 @@
-/* Ablauf beider Fassungen: Schrift, Schnur und Auftritt der Bilder, dazu das Hochformat (components/startseite/ablauf).
-   Das Querformat der Desktop-Fassung steht in desktop/ablauf.css. */
+/* Ablauf: Schrift, Schnur und Auftritt der Bilder, dazu das Hochformat (components/startseite/ablauf).
+   Das Querformat steht in desktop/ablauf.css. */
 .ab-hoch {
   position: relative;
   aspect-ratio: 360 / 732;

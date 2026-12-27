@@ -20,7 +20,7 @@ const LARGE_SCREEN = Object.freeze({ width: 1920, height: 1080 });
 const PHONE = Object.freeze({ width: 390, height: 844 });
 const CAMERA_CUTOUT_PX = 47;
 const PHONE_SIDEWAYS = Object.freeze({ width: 844, height: 390, cutout: CAMERA_CUTOUT_PX });
-const SIZES = [{ width: 768, height: 1024 }, { width: 1024, height: 768 }, LAPTOP, LOW_LAPTOP, LARGE_SCREEN];
+const SIZES = [{ width: 320, height: 568 }, { width: 390, height: 664 }, { width: 430, height: 932 }, { width: 768, height: 1024 }, { width: 1024, height: 768 }, LAPTOP, LOW_LAPTOP, LARGE_SCREEN];
 const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
@@ -184,7 +184,7 @@ function frameTests(inTab) {
     }));
 }
 
-describe("Startseite, Desktop-Fassung im Browser", { skip: SKIP }, () => {
+describe("Startseite im Browser", { skip: SKIP }, () => {
   let site;
   let server;
   let browser;
@@ -273,13 +273,14 @@ describe("Startseite, Desktop-Fassung im Browser", { skip: SKIP }, () => {
       assert.deepEqual(unmarked, [], "Diese Bedienelemente zeigen den Fokus nicht");
     }));
 
-  test("zieht man das Fenster von 1280 auf 390 px, sind die Desktop-Tarife nicht mehr zu sehen", () =>
+  test("zieht man das Fenster von 1280 auf 390 px, stehen dieselben Tarife weiter da, vollständig lesbar", () =>
     inTab(LAPTOP, async (tab) => {
       await openHome(tab);
       assertPlans(await look(tab), "en");
       await tab.resize(PHONE);
       const seen = await look(tab);
-      assert.deepEqual(seen.texts.map((entry) => entry.text), [], "Bei 390 px sind noch Texte der Desktop-Fassung zu sehen");
+      assertPlans(seen, "en");
+      assertReadable(seen, "Auf 390 px gezogen");
     }));
 
   edgeClickTests(inTab);

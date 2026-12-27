@@ -1,5 +1,4 @@
-/* Die Ton-Taste der Geschichte: derselbe Papieranhänger wie "Überspringen" (gemeinsam.css, desktop.css), unten links. Hochkant steht
-   daneben der Sonnenregler, dort zeigt sie nur das Zeichen. */
+/* Die Ton-Taste der Geschichte: derselbe Papieranhänger wie "Überspringen" (gemeinsam.css, desktop.css), unten links. */
 [data-fassung] .fa-skip.fa-ton {
   right: auto;
   left: 2.07em;
@@ -13,23 +12,7 @@
 
 @media (max-aspect-ratio: 1/1) {
   [data-fassung] .fa-skip.fa-ton {
-    justify-content: center;
     left: 1.2em;
-    width: 4.4em;
-    padding: 0;
-  }
-
-  [data-fassung] .fa-skip.fa-ton svg {
-    width: 2.2em;
-    height: 2.2em;
-  }
-
-  [data-fassung] .fa-skip.fa-ton span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
   }
 }
 

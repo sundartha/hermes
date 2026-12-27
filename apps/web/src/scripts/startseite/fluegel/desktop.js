@@ -7,8 +7,6 @@ const FLIEGT = "(prefers-reduced-motion: no-preference)";
 function starte(fassung, bild) {
   let geschichte = null;
   const beende = starteFlug(bild, {
-    klasse: "flug",
-    einsetzen: (flaeche) => document.body.append(flaeche),
     neueBahn(vorgaben) {
       const bahn = neueBahn(fassung, vorgaben);
       return (jetzt, dt) => {

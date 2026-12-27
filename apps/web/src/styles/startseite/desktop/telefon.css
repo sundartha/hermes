@@ -163,7 +163,7 @@
 }
 
 /* Auf einem kleinen Telefon passt nur der kurze Text in den Schieber, auf einem sehr kleinen auch die Beschriftung darüber nicht.
-   Quer entscheidet die Höhe des Fensters, hochkant die Bühne (start.css), nach der sich das Telefon richtet. */
+   Quer entscheidet das Fenster, hochkant die Bühne (start.css), nach der sich das Telefon richtet. */
 [data-fassung="desktop"] .hy-txt {
   white-space: nowrap;
 }
@@ -176,7 +176,7 @@
   display: none;
 }
 
-@media (min-aspect-ratio: 1/1) and (max-height: 680px) {
+@media (min-aspect-ratio: 1/1) and (max-height: 680px), (min-aspect-ratio: 1/1) and (max-width: 1180px) {
   [data-fassung="desktop"] .hy-txt {
     display: none;
   }

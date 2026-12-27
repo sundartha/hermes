@@ -1,4 +1,4 @@
-/* „Dein Claude ruft an.“ (components/startseite/Ueberschrift.astro). Die Größe setzt die Fassung. */
+/* „Dein Claude ruft an.“ (components/startseite/Ueberschrift.astro). Die Größe setzt desktop/start.css. */
 h1 .z {
   display: block;
 }

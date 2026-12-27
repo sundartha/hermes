@@ -21,7 +21,8 @@ const [FIRST_SENTENCE] = WORDS.en.sentences;
 const FULL_WAY = 1;
 const TOO_SHORT = 0.3;
 const IN_ORDER = Object.values(ASSISTANT_OF_LOGO);
-const START = '[data-fassung="handy"] [data-anker="top"]';
+const START = '[data-fassung="desktop"] [data-anker="top"]';
+const SHORT_SLIDE_TEXT = "Answer";
 const PHONE_NODE = `document.querySelector(${JSON.stringify(PHONE_UNDER_TEST)})`;
 
 function stageOnPhone() {
@@ -46,7 +47,7 @@ function watchStages() {
 }
 
 function centerOfSlideText() {
-  const text = textPartsOfPhone().findLast((element) => shownText(element) === WORDS.en.slide);
+  const text = textPartsOfPhone().findLast((element) => shownText(element) === SHORT_SLIDE_TEXT);
   const box = text.getBoundingClientRect();
   return { left: box.left + box.width / HALF, top: box.top + box.height / HALF };
 }
@@ -55,7 +56,7 @@ function headlineProblems() {
   return problemsOf(inScope("h1")[0]);
 }
 
-const FUNCTIONS = [...CALL_FUNCTIONS, stageOnPhone, watchStages, centerOfSlideText, headlineProblems];
+const FUNCTIONS = [...CALL_FUNCTIONS, stageOnPhone, watchStages, centerOfSlideText, headlineProblems, `const SHORT_SLIDE_TEXT = "${SHORT_SLIDE_TEXT}";`];
 const { ask, waitForCall, waitForText, playToTheEnd, answerAtOnce, openRingingPhone, pullKnob, waitForFocus, waitUntilRinging } = callTools(START, { phoneInWindow: "nearest" });
 
 function onStart(call) {
@@ -119,7 +120,7 @@ function answerTests(onPhone) {
 
   const spots = {
     "den grünen Hörer": (tab) => ask(tab, "placeOfKnob()"),
-    "„Slide to answer“": (tab) => askHere(tab, "centerOfSlideText()"),
+    "„Answer“ im Schieber": (tab) => askHere(tab, "centerOfSlideText()"),
   };
   for (const [name, find] of Object.entries(spots)) {
     test(`Tippt man ${name} nur an, beginnt das Gespräch auch`, () =>

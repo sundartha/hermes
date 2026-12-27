@@ -24,9 +24,9 @@ const HOME_LINK = "Hermes by Sundartha, to the homepage";
 
 const LOGO = "Logo";
 const NAME = "Ende des Namens";
-const START = '[data-fassung="handy"] [data-anker="top"]';
-const SHIELD = '[data-fassung="handy"] [data-anker="schutz"]';
-const STORY = '[data-fassung="handy"] [data-geschichte]';
+const START = '[data-fassung="desktop"] [data-anker="top"]';
+const SHIELD = '[data-fassung="desktop"] [data-anker="schutz"]';
+const STORY = '[data-fassung="desktop"] [data-geschichte]';
 
 const STOPS_ON_THE_WAY = 24;
 const FRAMES_TO_CATCH_UP = 40;
@@ -194,12 +194,11 @@ function landingTests(onPhone) {
 function assertOneWingAtMost(stops, direction) {
   const inStory = stops.filter((stop) => stop.inStory);
   assert.ok(inStory.length > 1, "An keiner Haltestelle füllt die Geschichte das Fenster, der Test misst nichts");
-  assert.deepEqual(inStory.filter((stop) => stop.flying), [], `${direction}: Der Flügel der Seite ist zu sehen, während die Geschichte das Fenster füllt`);
   assert.deepEqual(stops.filter(({ flying, fixed }) => fixed.length + Number(flying) > 1), [], `${direction}: Es sind zwei Flügel zugleich zu sehen`);
 }
 
 function flyingAlongTests(onPhone) {
-  test("Scrollt man durch die Geschichte zum Schutz und zurück, zeigt sie nur ihren eigenen Flügel, und nirgends sind zwei zugleich zu sehen; am Ende sitzt der fliegende am Knöchel, zurück am Anfang auf dem Namen", () =>
+  test("Scrollt man durch die Geschichte zum Schutz und zurück, sind nirgends zwei Flügel zugleich zu sehen; am Ende sitzt der fliegende am Knöchel, zurück am Anfang auf dem Namen", () =>
     onPhone({ touch: false }, async (tab) => {
       await untilWingSitsOnName(tab, "Nach dem ersten Klingeln");
       const shield = await tab.evaluate(`document.querySelector('${SHIELD}').getBoundingClientRect().top + scrollY`);

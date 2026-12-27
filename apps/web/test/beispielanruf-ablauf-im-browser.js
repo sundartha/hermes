@@ -29,7 +29,7 @@ const clipsOf = (lang) => TURNS.map((turn, index) => `/assets/beispielanruf/${la
 const AUDIBLE_CLIPS = "window.heard.filter((sound) => sound.audible).map((sound) => sound.clip)";
 
 export const HANDY = Object.freeze({
-  scope: '[data-fassung="handy"] [data-anker="top"]',
+  scope: '[data-fassung="desktop"] [data-anker="top"]',
   window: { width: 390, height: 664, touch: true },
   phoneInWindow: "nearest",
   sizes: [{ width: 430, height: 740 }, { width: 390, height: 664 }, { width: 375, height: 553 }, { width: 320, height: 568 }],
@@ -38,7 +38,7 @@ export const DESKTOP = Object.freeze({
   scope: DESKTOP_VERSION,
   window: { width: 1280, height: 800 },
   phoneInWindow: "center",
-  sizes: [{ width: 768, height: 1024 }, { width: 1024, height: 768 }, { width: 1280, height: 800 }, { width: 1366, height: 650 }, { width: 1920, height: 1080 }],
+  sizes: [{ width: 844, height: 390 }, { width: 768, height: 1024 }, { width: 1024, height: 768 }, { width: 1280, height: 800 }, { width: 1366, height: 650 }, { width: 1920, height: 1080 }],
 });
 
 function sentencesOnPhone(lang) {

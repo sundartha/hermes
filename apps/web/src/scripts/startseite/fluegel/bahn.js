@@ -1,5 +1,6 @@
 import daten from "../../../lib/startseite/fluegel.json";
 import { glatt, strecke } from "../../geschichte/rechnen.js";
+import { halteUnterAnmelden } from "./decke.js";
 import { bogenBei, luftBei, mische, mischeLage, naehere, neuerAuftakt, neuerNamensplatz, neuerSprung } from "./start.js";
 
 const MASS = daten.bahn;
@@ -15,10 +16,10 @@ export function knoechelplatz(buehne) {
   return { links: box.left + box.width * platz.quer, oben: box.top + box.height * platz.hoch, breite: box.width * platz.breite, dreh: platz.dreh };
 }
 
-function wegBei(name, knoechel, hoeheJeBreite) {
+function wegBei(name, { knoechel, schutzOben }, hoeheJeBreite) {
   const { anteil, unten } = MASS.ankunft;
   const abflug = name.oben - name.breite * hoeheJeBreite - MASS.abflug;
-  const ankunft = knoechel.oben - Math.min(anteil * innerHeight, innerHeight - unten);
+  const ankunft = Math.min(schutzOben, knoechel.oben - Math.min(anteil * innerHeight, innerHeight - unten));
   return strecke(0, abflug, ankunft);
 }
 
@@ -56,6 +57,7 @@ function folgeGeschichte(lage, fuehrung) {
 export function neueBahn(fassung, { logo, hoeheJeBreite, beimAbheben, signal }) {
   const namensplatz = neuerNamensplatz(fassung, { mass: MASS.name, zielBei: amEndeDesNamens });
   const buehne = fassung.querySelector(".sw-buehne");
+  const schutz = buehne.closest("section");
   const auftakt = neuerAuftakt(logo, { mass: MASS.auftakt, beimAbheben });
   const huepfe = neuerSprung(fassung, { mass: MASS.wechsel, signal });
   const gleite = neuesGleiten();
@@ -67,8 +69,8 @@ export function neueBahn(fassung, { logo, hoeheJeBreite, beimAbheben, signal }) 
 
   return (jetzt, dt, fuehrung) => {
     const [name, knoechel] = [namensplatz(dt), knoechelplatz(buehne)];
-    const weg = gleite(wegBei(name, knoechel, hoeheJeBreite), dt);
+    const weg = gleite(wegBei(name, { knoechel, schutzOben: schutz.getBoundingClientRect().top }, hoeheJeBreite), dt);
     const lage = zwischen(name, knoechel, { weg, hoeheJeBreite });
-    return folgeGeschichte(beginne(lage, weg, { jetzt, dt }), fuehrung);
+    return folgeGeschichte(halteUnterAnmelden(beginne(lage, weg, { jetzt, dt }), hoeheJeBreite), fuehrung);
   };
 }

@@ -217,7 +217,7 @@
 
   /* In niedrigen Fenstern gibt das Bild nach, aber nur, solange seine Schrift lesbar bleibt. */
   [data-fassung="desktop"] .ablauf-bild {
-    width: min(100%, max(62 * var(--e), (100vh - 22 * var(--e)) * 2.8));
+    width: min(100%, max(62 * var(--e), 57rem, (100vh - 30 * var(--e)) * 2.8));
   }
 
   [data-fassung="desktop"] .ab-quer {

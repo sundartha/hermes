@@ -3,7 +3,7 @@
    :where hält das Gewicht klein, damit die Regeln von .flug-los (fluegel.css) gewinnen. */
 /* Dieselben Kanten wie .wrap (grund.css). */
 body:where(:has([data-fassung="desktop"])) > :is(.kopf, .fu) {
-  --rand: max(1.5 * var(--e), 4.5vw, 50% - 46 * var(--e), env(safe-area-inset-left), env(safe-area-inset-right));
+  --rand: max(1.5 * var(--e), 4.5vw, 50% - 46 * var(--e), env(safe-area-inset-left) + 0.5rem, env(safe-area-inset-right) + 0.5rem);
 }
 
 /* Der Kopf liegt auf dem Startbildschirm, der oben Platz lässt (start.css). Die feste Höhe hält „Anmelden“ und
@@ -34,6 +34,10 @@ body:where(:has([data-fassung="desktop"])) > .kopf .marke {
   gap: 0.42em;
   margin-top: calc(var(--marke-oben) - var(--leiste-oben));
   font-size: max(3.6 * var(--u), 1.25rem);
+}
+
+body:where(:has([data-fassung="desktop"])) > .kopf .marke small {
+  font-size: max(0.4em, 0.5938rem);
 }
 
 body:where(:has([data-fassung="desktop"])) > .kopf .marke picture {

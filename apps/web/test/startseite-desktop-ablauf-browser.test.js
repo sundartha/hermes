@@ -19,13 +19,13 @@ const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
 const LAPTOP = Object.freeze({ width: 1280, height: 800 });
 const TABLET = Object.freeze({ width: 768, height: 1024 });
-const WIDEST_WITH_TALL_PICTURE = Object.freeze({ width: 1259, height: 800 });
-const NARROWEST_WITH_WIDE_PICTURE = Object.freeze({ width: 1260, height: 800 });
+const WIDEST_WITH_TALL_PICTURE = Object.freeze({ width: 999, height: 800 });
+const NARROWEST_WITH_WIDE_PICTURE = Object.freeze({ width: 1000, height: 800 });
 const PHONE_SIDEWAYS = Object.freeze({ width: 844, height: 390 });
-const SIZES = [{ width: 560, height: 800 }, TABLET, { width: 1024, height: 768 }, LAPTOP, { width: 1366, height: 650 }, { width: 1920, height: 1080 }];
+const SIZES = [{ width: 320, height: 568 }, { width: 390, height: 664 }, { width: 430, height: 932 }, { width: 560, height: 800 }, TABLET, { width: 1024, height: 768 }, LAPTOP, { width: 1366, height: 650 }, { width: 1920, height: 1080 }];
 const TALL = "hoch: Die Taverne antwortet unter dem Auftrag";
 const WIDE = "quer: Die Taverne antwortet rechts vom Auftrag";
-const pictureAt = ({ width }) => (width <= WIDEST_WITH_TALL_PICTURE.width ? TALL : WIDE);
+const pictureAt = ({ width, height }) => (width < NARROWEST_WITH_WIDE_PICTURE.width || width <= height ? TALL : WIDE);
 
 const SECTION = `${DESKTOP_VERSION} [data-anker="loslegen"]`;
 const SAME_IN_BOTH_LANGUAGES = ["Hermes", "place_call", "MCP", `${APP}/mcp`];
@@ -187,7 +187,7 @@ function storyTests(onDesktop) {
 }
 
 function turningTests(onDesktop) {
-  test("Unter 1260 px Breite steht das Bild hoch, ab 1260 px quer, auch wenn man das Fenster nur zieht, und der Ablauf beginnt dabei nicht von vorn", () =>
+  test("Unter 1000 px Breite steht das Bild hoch, ab 1000 px quer, auch wenn man das Fenster nur zieht, und der Ablauf beginnt dabei nicht von vorn", () =>
     onDesktop(LAPTOP, async (tab) => {
       await bringIntoView(tab);
       await waitForFinishedPicture(tab);
@@ -303,7 +303,7 @@ async function assertReadOnce(tab, { lang, shown, where }) {
   assert.deepEqual(twice, [], `${where}: Zeilen aus dem Bild werden zusätzlich zur Bildbeschreibung vorgelesen`);
 }
 
-describe("Startseite ab 560 px Breite: Wie dein Assistent zum Hörer greift", { skip: SKIP }, () => {
+describe("Startseite: Wie dein Assistent zum Hörer greift", { skip: SKIP }, () => {
   let site;
   let server;
   let browser;
@@ -328,7 +328,7 @@ describe("Startseite ab 560 px Breite: Wie dein Assistent zum Hörer greift", { 
         assert.ok(await tab.evaluate(clickByText('[role="dialog"] button', "Necessary only")), "Die Cookie-Karte hat keinen Knopf „Necessary only“");
         await tab.settle();
       }
-      assert.ok(await tab.evaluate(`Boolean(document.querySelector('${SECTION}')?.checkVisibility())`), `Ab 560 px Breite hat ${HOME} keinen sichtbaren Abschnitt „${WORDS.en.heading}“ (Sprungziel loslegen)`);
+      assert.ok(await tab.evaluate(`Boolean(document.querySelector('${SECTION}')?.checkVisibility())`), `Die Startseite ${HOME} hat keinen sichtbaren Abschnitt „${WORDS.en.heading}“ (Sprungziel loslegen)`);
       await check(tab);
       assert.deepEqual(tab.scriptErrors, [], "Ein Skript bricht ab");
     } finally {

@@ -16,11 +16,10 @@ const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
 const LAPTOP = Object.freeze({ width: 1280, height: 800 });
 const LARGE_SCREEN = Object.freeze({ width: 1920, height: 1080 });
-const NARROWEST = Object.freeze({ width: 560, height: 900 });
-const PHONE = Object.freeze({ width: 390, height: 844 });
+const NARROWEST = Object.freeze({ width: 390, height: 844 });
 const CAMERA_CUTOUT_PX = 47;
 const PHONE_SIDEWAYS = Object.freeze({ width: 844, height: 390, cutout: CAMERA_CUTOUT_PX });
-const SIZES = [NARROWEST, { width: 768, height: 1024 }, { width: 1024, height: 768 }, LAPTOP, LARGE_SCREEN];
+const SIZES = [{ width: 320, height: 568 }, { width: 390, height: 664 }, { width: 430, height: 932 }, NARROWEST, { width: 768, height: 1024 }, { width: 1024, height: 768 }, LAPTOP, LARGE_SCREEN];
 const NARROWEST_WITH_HEADER_BUTTON_PX = 641;
 
 const TOLERANCE_PX = 2;
@@ -256,25 +255,9 @@ function untouchedTests(inTab) {
         [BRAND.en, "Cookie settings", "DE", "EN"],
       ]);
     }));
-
-  test("Handy-Fassung bei 390 px: kein Band über dem Fuß, kein Flügel im Fuß, und der Kopf lädt nicht das große Flügelbild", () =>
-    inTab({ ...PHONE, reducedMotion: true }, async (tab) => {
-      await openPage(tab, HOME);
-      const header = await ask(tab, "headerPlace()");
-      assert.ok(!header.wing?.address.includes(BIG_WING), `Im Kopf lädt das große Flügelbild: ${header.wing?.address}`);
-      assert.equal(await ask(tab, "bandAboveFooter()"), null, "Über dem Fuß steht ein Band");
-      const footer = await lookAtFooter(tab);
-      assert.equal(footer.wings, 0, "Im Fuß steht ein Flügel");
-      assert.deepEqual(footer.rows, [
-        ["Pricing", "Questions", "Contact"],
-        ["Imprint", "Privacy", "Terms"],
-        [CANCEL.en, WIDERRUF_LABEL.en],
-        [BRAND.en, "Cookie settings", "DE", "EN"],
-      ]);
-    }));
 }
 
-describe("Startseite, Kopfleiste, Band und Fuß der Desktop-Fassung im Browser", { skip: SKIP }, () => {
+describe("Startseite, Kopfleiste, Band und Fuß im Browser", { skip: SKIP }, () => {
   let site;
   let server;
   let browser;

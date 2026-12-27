@@ -61,16 +61,16 @@ function neueFlaeche(breite, hoehe, rand = 0) {
   return flaeche;
 }
 
-function verkleinere(bild, teiler) {
-  const klein = neueFlaeche(Math.round(bild.naturalWidth / teiler), Math.round(bild.naturalHeight / teiler));
-  klein.getContext("2d").drawImage(bild, 0, 0, klein.width, klein.height);
-  return klein;
+function alsFlaeche(bild) {
+  const flaeche = neueFlaeche(bild.naturalWidth, bild.naturalHeight);
+  flaeche.getContext("2d").drawImage(bild, 0, 0);
+  return flaeche;
 }
 
-export function neueZeichnung(bild, teiler) {
-  const quelle = verkleinere(bild, teiler);
+export function neueZeichnung(bild) {
+  const quelle = alsFlaeche(bild);
   const { width: breite, height: hoehe } = quelle;
-  const rand = MASS.rand / teiler;
+  const { rand } = MASS;
   const [zelleBreit, zelleHoch] = [breite / MASS.spalten, hoehe / MASS.zeilen];
   const fuss = [rand + MASS.fuss[0] * breite, rand + MASS.fuss[1] * hoehe];
   const knoten = neueKnoten(breite, hoehe);

@@ -191,6 +191,7 @@ function keyboardTests(inTab) {
       await waitForFocus(tab, WORDS.en.answer);
       await repeatWhileHeld(hangingUp);
       await hangingUp.release();
+      await waitUntilRinging(tab);
       assert.ok(await ask(tab, `Boolean(phoneButton(${JSON.stringify(WORDS.en.answer)})) && !isInCall("en")`), "Die zum Auflegen gehaltene Taste hat den nächsten Anruf angenommen");
     }));
 

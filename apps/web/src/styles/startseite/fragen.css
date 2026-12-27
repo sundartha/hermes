@@ -1,5 +1,4 @@
-/* Fragenliste beider Fassungen: Linien, Plus und Minus, Auftritt der Antwort. Maße stehen je Fassung in
-   handy/fragen.css und desktop/loslegen.css. */
+/* Fragenliste: Linien, Plus und Minus, Auftritt der Antwort. Maße stehen in desktop/loslegen.css. */
 .fr-liste {
   border-bottom: 1px solid rgba(30, 27, 23, 0.22);
 }

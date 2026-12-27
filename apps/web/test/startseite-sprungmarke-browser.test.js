@@ -13,7 +13,7 @@ const HOME = "/";
 const HOME_AT_PLANS = "/#preise";
 const IN_TWO_PARTS = "in-zwei-teilen";
 const PAUSE_BETWEEN_PARTS_MS = 400;
-const SECOND_PART_STARTS_AT = '<section class="fahrt" data-geschichte="handy"';
+const SECOND_PART_STARTS_AT = '<section class="fahrt" data-geschichte="desktop"';
 const OTHER_PAGE = UNKNOWN_ADDRESS;
 const DELIVERIES = Object.freeze({
   "": HOME_AT_PLANS,
@@ -24,9 +24,9 @@ const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 
 const PHONE = Object.freeze({ width: 390, height: 664 });
-const PHONE_MODULE = /\/handy\.[^/]*\.js$/;
+const PHONE_MODULE = /\/desktop\.[^/]*\.js$/;
 const IMAGES = /\.(png|webp)$/;
-const PHONE_MODULE_RAN = `document.querySelector('[data-fassung="handy"]').hasAttribute("data-geladen")`;
+const PHONE_MODULE_RAN = `document.querySelector('[data-fassung="desktop"]').hasAttribute("data-geladen")`;
 const BROWSER_IGNORES_ANCHOR = Object.freeze({ "Document-Policy": "force-load-at-top", "Content-Type": "text/html; charset=utf-8" });
 const SMALL_DISTANCE_PX = 40;
 const TAB_KEY = Object.freeze({ key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
@@ -100,7 +100,7 @@ async function openWhileLoading(tab, url) {
   const phoneModule = tab.hold(PHONE_MODULE);
   await tab.cdp("Page.navigate", { url });
   await waitForPlans(tab, "Während /#preise noch lädt");
-  await tab.until("Das Handy-Modul und die Bilder werden zurückgehalten", `document.readyState === "interactive"`);
+  await tab.until("Das Modul der Startseite und die Bilder werden zurückgehalten", `document.readyState === "interactive"`);
   return { images, phoneModule };
 }
 
@@ -117,10 +117,10 @@ async function assertStaysAt(tab, position, when) {
 }
 
 async function letPhoneModuleRun(tab, held) {
-  assert.ok(held.count() > 0, "Das Handy-Modul wurde nicht zurückgehalten, der Test misst nichts");
-  assert.equal(await tab.evaluate(PHONE_MODULE_RAN), false, "Das Handy-Modul lief schon, der Test misst nichts");
+  assert.ok(held.count() > 0, "Das Modul der Startseite wurde nicht zurückgehalten, der Test misst nichts");
+  assert.equal(await tab.evaluate(PHONE_MODULE_RAN), false, "Das Modul der Startseite lief schon, der Test misst nichts");
   held.release();
-  await tab.until("Das Handy-Modul ist geladen", PHONE_MODULE_RAN);
+  await tab.until("Das Modul der Startseite ist geladen", PHONE_MODULE_RAN);
   await tab.settle();
 }
 
@@ -136,7 +136,7 @@ function inputTests(onPhoneMissingAnchor) {
         await finishLoading(tab, held);
         await assertStaysAt(tab, position, "Nach dem Ende des Ladens");
         await letPhoneModuleRun(tab, held.phoneModule);
-        await assertStaysAt(tab, position, "Nach dem Laden des Handy-Moduls");
+        await assertStaysAt(tab, position, "Nach dem Laden des Moduls der Startseite");
       }));
   }
 }
@@ -147,7 +147,7 @@ function formerPageTests(onPhone) {
       onPhone(async (tab) => {
         await openPage(tab, path);
         await tab.until(`${path} führt auf die Startseite`, `location.pathname === "${HOME}"`);
-        await tab.until("Das Handy-Modul ist geladen", PHONE_MODULE_RAN);
+        await tab.until("Das Modul der Startseite ist geladen", PHONE_MODULE_RAN);
         await tab.settle();
         await tab.until(`Von ${path} aus ist die Überschrift ${name} im Fenster zu sehen`, headingSeen(heading));
       }));
@@ -187,7 +187,7 @@ describe("Ein Link auf einen Abschnitt der Startseite landet auf dem Handy dort,
     return onPhone(check, { answer: ({ url }) => (new URL(url).pathname === HOME ? home : null) });
   }
 
-  test("Springt der Browser beim Laden von /#preise weg, auch mehrmals und bevor das Handy-Modul da ist, steht die Seite am Ende auf den Tarifen", () =>
+  test("Springt der Browser beim Laden von /#preise weg, auch mehrmals und bevor das Modul der Startseite da ist, steht die Seite am Ende auf den Tarifen", () =>
     onPhone(async (tab, homeAtPlans) => {
       const held = await openWhileLoading(tab, homeAtPlans);
       for (const which of ["ersten", "zweiten", "dritten"]) {
@@ -197,7 +197,7 @@ describe("Ein Link auf einen Abschnitt der Startseite landet auf dem Handy dort,
       await finishLoading(tab, held);
       await waitForPlans(tab, "Nach dem Ende des Ladens");
       await letPhoneModuleRun(tab, held.phoneModule);
-      await waitForPlans(tab, "Nach dem Laden des Handy-Moduls");
+      await waitForPlans(tab, "Nach dem Laden des Moduls der Startseite");
     }));
 
   test("Hat der Browser das Ziel schon beim Laden verfehlt und springt nicht mehr, geht die Seite selbst zu den Tarifen", async () => {
@@ -216,7 +216,7 @@ describe("Ein Link auf einen Abschnitt der Startseite landet auf dem Handy dort,
       onPhone(async (tab) => {
         await openPage(tab, `${HOME}${anchor}`);
         await tab.until(`Nach dem Öffnen von ${HOME}${anchor} ist die Überschrift ${name} im Fenster zu sehen`, headingSeen(heading));
-        await tab.until("Das Handy-Modul ist geladen", PHONE_MODULE_RAN);
+        await tab.until("Das Modul der Startseite ist geladen", PHONE_MODULE_RAN);
         await tab.settle();
         await tab.until(`Auch fertig geladen ist die Überschrift ${name} im Fenster zu sehen`, headingSeen(heading));
         assert.deepEqual(tab.scriptErrors, [], `Mit ${anchor} bricht ein Skript ab`);
