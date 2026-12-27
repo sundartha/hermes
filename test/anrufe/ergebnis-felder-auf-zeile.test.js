@@ -132,6 +132,8 @@ function traegtKeinenWert(anruf, eigenschaften, meldung) {
   for (const eigenschaft of Object.keys(eigenschaften)) assert.equal(anruf[eigenschaft] ?? null, null, `${meldung}: ${eigenschaft}`);
 }
 
+const KEIN_TERMIN = { outcome: "Kein Termin frei.", reached: "person", counterpartyAnswer: { kind: "declined", text: "Kein Termin frei." }, nextSteps: [] };
+
 const SCHREIBER = [
   {
     name: "recordProviderCallResult",
@@ -141,9 +143,9 @@ const SCHREIBER = [
   },
   {
     name: "recordCallAssessment",
-    schreibe: (store, id) => store.recordCallAssessment(id, { objectiveAchieved: false, result: { outcome: "Kein Termin frei.", nextSteps: [] } }),
-    erwartet: { objective_achieved: "false", result: { outcome: "Kein Termin frei.", nextSteps: [] } },
-    eigenschaften: { objectiveAchieved: false, result: { outcome: "Kein Termin frei.", nextSteps: [] } },
+    schreibe: (store, id) => store.recordCallAssessment(id, { objectiveAchieved: false, result: KEIN_TERMIN }),
+    erwartet: { objective_achieved: "false", result: KEIN_TERMIN },
+    eigenschaften: { objectiveAchieved: false, result: KEIN_TERMIN },
   },
   {
     name: "recordProviderCollectedFields",

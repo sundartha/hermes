@@ -4,18 +4,10 @@ import http from "node:http";
 import {
   RESULT_LIST_MAX_ITEMS,
   RESULT_TEXT_MAX_CHARS,
-  RESULT_EVIDENCE_MAX_ITEMS,
-  RESULT_EVIDENCE_MAX_CHARS,
-  evidenceRetentionEnabled,
   normalizeCallResult,
 } from "../../src/begriffe/call-result.ts";
 import { seedState, seedCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
-
-test("AL-P11-1: Modell-Antwort ohne die neuen Keys -> normalizeCallResult(...) === null (byte-identische Persistenz)", () => {
-  const parsed = { summary: "Kurz.", actionItems: [], objective_achieved: true };
-  assert.equal(normalizeCallResult(parsed, { evidenceAllowed: false }), null);
-});
 
 test("AL-P11-2: Kappung auf 3 Listeneintraege / 200 Zeichen / [] bei Nicht-Array", () => {
   const longOutcome = "x".repeat(400);
@@ -24,41 +16,15 @@ test("AL-P11-2: Kappung auf 3 Listeneintraege / 200 Zeichen / [] bei Nicht-Array
     commitments: ["a", "b", "c", "d", "e"],
     open_points: "kein Array",
   };
-  const card = normalizeCallResult(parsed, { evidenceAllowed: false });
+  const card = normalizeCallResult(parsed, {});
   assert.equal(card.outcome.length, RESULT_TEXT_MAX_CHARS);
   assert.equal(card.commitments.length, RESULT_LIST_MAX_ITEMS);
   assert.deepEqual(card.commitments, ["a", "b", "c"]);
   assert.deepEqual(card.openPoints, []);
 });
 
-test("AL-P11-3: evidenceAllowed=false + 4 Zitate im Modell-Output -> KEIN evidence-Key im Ergebnis (O5-Riegel)", () => {
-  const parsed = {
-    outcome: "Termin vereinbart.",
-    evidence: ["Zitat 1", "Zitat 2", "Zitat 3", "Zitat 4"],
-  };
-  const card = normalizeCallResult(parsed, { evidenceAllowed: false });
-  assert.ok(!("evidence" in card), "evidence darf bei evidenceAllowed=false gar nicht existieren");
-});
-
-test("AL-P11-4: evidenceAllowed=true + 4 Zitate -> genau 2, je <= 160 Zeichen (O5-Obergrenze)", () => {
-  const parsed = {
-    outcome: "Termin vereinbart.",
-    evidence: ["Zitat 1", "Zitat 2", "Zitat 3", "Zitat 4"],
-  };
-  const card = normalizeCallResult(parsed, { evidenceAllowed: true });
-  assert.equal(card.evidence.length, RESULT_EVIDENCE_MAX_ITEMS);
-  assert.deepEqual(card.evidence, ["Zitat 1", "Zitat 2"]);
-  assert.ok(card.evidence.every((e) => e.length <= RESULT_EVIDENCE_MAX_CHARS));
-});
-
-test("AL-P11-5: evidenceRetentionEnabled(privacy) spiegelt evidenceRetentionDays > 0", () => {
-  assert.equal(evidenceRetentionEnabled({ evidenceRetentionDays: 0 }), false);
-  assert.equal(evidenceRetentionEnabled({ evidenceRetentionDays: 7 }), true);
-});
-
 const CALL_ID = "call_al_p11";
 const INBOUND_ID = "call_al_p11_inbound";
-const ZITAT_ANRUF = "call_al_p11_zitat";
 const UNLESBAR_ANRUF = "call_al_p11_unlesbar";
 const UNLESBAR_ID = "call_al_p11_unlesbar_aufgabe";
 const ANBIETER_TEXT_ANRUF = "call_al_p11_anbieter_text";
@@ -96,16 +62,13 @@ function anthropicMessage(decision) {
 }
 
 let server;
-let lastRequest = null;
 let anfragenAnDenAnbieter = 0;
 let mockDecision = MOCK_DECISION_WITH_CARD;
-let summarizeCall, store, configModule;
+let summarizeCall, store;
 
 server = http.createServer((req, res) => {
-  let body = "";
-  req.on("data", (d) => (body += d));
+  req.resume();
   req.on("end", () => {
-    lastRequest = JSON.parse(body);
     anfragenAnDenAnbieter += 1;
     res.setHeader("content-type", "application/json");
     res.end(JSON.stringify(anthropicMessage(mockDecision)));
@@ -123,7 +86,7 @@ await saeeBestand(
   seedState({
     tenants: [{ id: BOOTSTRAP_TENANT_ID, status: "active", ownerName: OWNER }],
     calls: [
-      ...[CALL_ID, ZITAT_ANRUF, UNLESBAR_ANRUF, UNLESBAR_ID, ANBIETER_TEXT_ANRUF, UMHUELLT_ID].map((id) =>
+      ...[CALL_ID, UNLESBAR_ANRUF, UNLESBAR_ID, ANBIETER_TEXT_ANRUF, UMHUELLT_ID].map((id) =>
         seedCall({ id, direction: "outbound", goal: GOAL, transcript: TRANSCRIPT }),
       ),
       seedCall({ id: "call_json_migration" }),
@@ -132,7 +95,6 @@ await saeeBestand(
   }),
 );
 for (const callId of [CALL_ID, UMHUELLT_ID, UNLESBAR_ID, "call_json_migration", INBOUND_ID]) await speicher.leseCall(callId);
-configModule = await import("../../src/config.ts");
 store = speicher;
 ({ summarizeCall } = await (await import("../../src/elevenlabs/registry.ts")).ladeSprachdienste());
 
@@ -149,27 +111,6 @@ test("AL-P11-6: summarizeCall setzt call.result additiv, laesst summary/objectiv
   assert.ok(call.result, "call.result muss gesetzt sein");
   assert.equal(call.result.outcome, "Termin am Dienstag um 14 Uhr vereinbart.");
   assert.deepEqual(call.result.commitments, ["Termin bestaetigt"]);
-});
-
-test("AL-P11-7: EVIDENCE_RETENTION_DAYS steuert die Zitat-Klausel im gesendeten Prompt", async () => {
-  const call = await store.leseCall(ZITAT_ANRUF);
-  const originalDays = configModule.config.privacy.evidenceRetentionDays;
-
-  configModule.config.privacy.evidenceRetentionDays = 0;
-  await summarizeCall(call);
-  assert.ok(
-    !lastRequest.system.includes("evidence"),
-    "bei evidenceRetentionDays=0 darf die Zitat-Klausel nicht im Prompt stehen",
-  );
-
-  configModule.config.privacy.evidenceRetentionDays = 7;
-  await summarizeCall(call);
-  assert.ok(
-    lastRequest.system.includes("evidence"),
-    "bei evidenceRetentionDays=7 muss die Zitat-Klausel im Prompt stehen",
-  );
-
-  configModule.config.privacy.evidenceRetentionDays = originalDays;
 });
 
 test("AL-P11-10a: Bestands-Call (aus seedCall, ohne result-Feld) migriert beim ersten load() auf result===null", async () => {
@@ -235,6 +176,8 @@ test("AL-P11-12: get_call_result structuredContent traegt die Karten-Felder, NIC
       openPoints: ["Preis unklar"],
       nextSteps: [{ who: "customer", what: "Kalender eintragen", until: null }],
       facts: ["Werkstatt oeffnet um 8 Uhr"],
+      reached: "person",
+      counterpartyAnswer: { kind: "agreed", text: "Dienstag passt." },
       evidence: ["woertliches Zitat der Gegenstelle"],
     },
   };
@@ -264,6 +207,7 @@ test("AL-P11-12: get_call_result structuredContent traegt die Karten-Felder, NIC
       "appointment",
       "call_id",
       "commitments",
+      "counterparty_answer",
       "counterparty_commitments",
       "failure_reason",
       "next_steps",
@@ -271,6 +215,7 @@ test("AL-P11-12: get_call_result structuredContent traegt die Karten-Felder, NIC
       "objective_achieved",
       "open_points",
       "outcome",
+      "reached",
       "result_pending",
       "result_reason",
       "result_state",

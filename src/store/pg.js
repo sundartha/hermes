@@ -1075,7 +1075,7 @@ function anrufKennungenFelder(zeile) {
     instanz: zeile.instanz ?? null,
     costProfile: zeile.cost_profile ?? null,
     callerTurns: zeile.caller_turns ?? 0,
-    result: ergebnisAusBestand(zeile.result),
+    result: ergebnisAusBestand(zeile),
     consults: zeile.consults ?? null,
     lookupLog: zeile.lookup_log ?? null,
     noSpeechStreak: Number(zeile.no_speech_streak),
