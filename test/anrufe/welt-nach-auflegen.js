@@ -114,7 +114,7 @@ export async function endeVon({ srv }, callId) {
 
 export async function posteingang({ srv }, callId) {
   const { entries } = await werkzeug(srv, "check_inbox", { include_seen: true });
-  return entries.filter((eintrag) => eintrag.call_id === callId).map(({ summary }) => summary);
+  return entries.filter((eintrag) => eintrag.call_id === callId).map(({ result_summary }) => result_summary);
 }
 
 export async function gefragtOhneErgebnis(t, welt, callId) {

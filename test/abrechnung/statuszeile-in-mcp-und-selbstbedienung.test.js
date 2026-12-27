@@ -18,6 +18,7 @@ const SUB = "sub-statuszeile";
 const TENANT = "t_sub-statuszeile";
 const PUBLIC_URL = "https://test.local";
 const DEIN_ABO = `${PUBLIC_URL}/app#kundenportal`;
+const PREISUEBERSICHT = "https://sundartha.com/#preise";
 const NUMMER = "+4930123456";
 const SEKUNDEN_PRO_MS = 1000;
 const PERIODENANFANG = Date.UTC(2026, 0, 1) / SEKUNDEN_PRO_MS;
@@ -34,6 +35,12 @@ const KONTAKT_EN = "Contact: kontakt@sundartha.com";
 const KONTAKT_DE = "Kontakt: kontakt@sundartha.com";
 const NAECHSTER_AKTIV_EN = "Next: manage plan, card and invoices under “Your subscription”";
 const NAECHSTER_AKTIV_DE = "Nächster Schritt: Tarif, Karte und Rechnungen unter „Dein Abo“ verwalten";
+
+const alsMuster = (text) => text.replaceAll(/[.+]/g, String.raw`\$&`);
+const tarifeAnsehenEn = (anfang) =>
+  new RegExp(`^${alsMuster(anfang)} · Next: (?=[^·]*\\bplans\\b)(?=[^·]*\\bwebsite\\b)(?![^·]*Your subscription)[^·]+ · ${alsMuster(KONTAKT_EN)}$`);
+const tarifeAnsehenDe = (anfang) =>
+  new RegExp(`^${alsMuster(anfang)} · Nächster Schritt: (?=[^·]*\\bTarife\\b)(?=[^·]*Website\\b)(?![^·]*Dein Abo)[^·]+ · ${alsMuster(KONTAKT_DE)}$`);
 
 function konfiguration() {
   const basis = webLoginBasisKonfiguration(WORKOS_BASIS);
@@ -65,6 +72,7 @@ const FAELLE = [
     verbraucht: VERBRAUCHT_BEI_RESTMINUTEN_112,
     en: `Active · Number ${NUMMER} · 112 minutes left · ${NAECHSTER_AKTIV_EN} · ${KONTAKT_EN}`,
     de: `Aktiv · Nummer ${NUMMER} · 112 Minuten übrig · ${NAECHSTER_AKTIV_DE} · ${KONTAKT_DE}`,
+    link: DEIN_ABO,
   },
   {
     fall: "aktiv mit Restminuten 0",
@@ -73,6 +81,7 @@ const FAELLE = [
     verbraucht: BUSINESS_MINUTEN,
     en: `Active · Number ${NUMMER} · 0 minutes left · ${NAECHSTER_AKTIV_EN} · ${KONTAKT_EN}`,
     de: `Aktiv · Nummer ${NUMMER} · 0 Minuten übrig · ${NAECHSTER_AKTIV_DE} · ${KONTAKT_DE}`,
+    link: DEIN_ABO,
   },
   {
     fall: "aktiv mit vorgemerkter Kündigung zum 2027-01-31",
@@ -81,6 +90,7 @@ const FAELLE = [
     verbraucht: VERBRAUCHT_BEI_RESTMINUTEN_112,
     en: `Active until 2027-01-31 · Number ${NUMMER} · 112 minutes left · Next: you can withdraw the cancellation under “Your subscription” · ${KONTAKT_EN}`,
     de: `Aktiv bis 2027-01-31 · Nummer ${NUMMER} · 112 Minuten übrig · Nächster Schritt: Kündigung unter „Dein Abo“ zurücknehmen · ${KONTAKT_DE}`,
+    link: DEIN_ABO,
   },
   {
     fall: "zahlung_offen",
@@ -89,38 +99,43 @@ const FAELLE = [
     verbraucht: VERBRAUCHT_BEI_RESTMINUTEN_112,
     en: `Payment due · Number ${NUMMER} · 112 minutes left · Next: pay the open invoice under “Your subscription” · ${KONTAKT_EN}`,
     de: `Zahlung offen · Nummer ${NUMMER} · 112 Minuten übrig · Nächster Schritt: offene Rechnung unter „Dein Abo“ bezahlen · ${KONTAKT_DE}`,
+    link: DEIN_ABO,
   },
   {
     fall: "beendet, Nummer freigegeben, Tarif und Periode noch in der Kopie",
     abo: laufendesAbo("beendet"),
     nummer: "released",
     verbraucht: VERBRAUCHT_BEI_RESTMINUTEN_112,
-    en: `Ended · No number · No minutes · Next: choose a new plan under “Your subscription” · ${KONTAKT_EN}`,
-    de: `Beendet · Keine Nummer · Keine Minuten · Nächster Schritt: unter „Dein Abo“ einen neuen Tarif wählen · ${KONTAKT_DE}`,
+    en: tarifeAnsehenEn("Ended · No number · No minutes"),
+    de: tarifeAnsehenDe("Beendet · Keine Nummer · Keine Minuten"),
+    link: PREISUEBERSICHT,
   },
   {
     fall: "beendet, Nummer noch nicht freigegeben",
     abo: laufendesAbo("beendet"),
     nummer: "active",
     verbraucht: VERBRAUCHT_BEI_RESTMINUTEN_112,
-    en: `Ended · Number ${NUMMER} · No minutes · Next: choose a new plan under “Your subscription” · ${KONTAKT_EN}`,
-    de: `Beendet · Nummer ${NUMMER} · Keine Minuten · Nächster Schritt: unter „Dein Abo“ einen neuen Tarif wählen · ${KONTAKT_DE}`,
+    en: tarifeAnsehenEn(`Ended · Number ${NUMMER} · No minutes`),
+    de: tarifeAnsehenDe(`Beendet · Nummer ${NUMMER} · Keine Minuten`),
+    link: PREISUEBERSICHT,
   },
   {
     fall: "ohne_abo, keine Nummer",
     abo: { zustand: "ohne_abo" },
     nummer: null,
     verbraucht: 0,
-    en: `No plan · No number · No minutes · Next: choose a plan under “Your subscription” · ${KONTAKT_EN}`,
-    de: `Kein Tarif · Keine Nummer · Keine Minuten · Nächster Schritt: unter „Dein Abo“ einen Tarif wählen · ${KONTAKT_DE}`,
+    en: tarifeAnsehenEn("No plan · No number · No minutes"),
+    de: tarifeAnsehenDe("Kein Tarif · Keine Nummer · Keine Minuten"),
+    link: PREISUEBERSICHT,
   },
   {
-    fall: "Zustand leer, keine Nummer",
+    fall: "Zustand leer, keine Nummer, vom Betreiber freigeschaltet",
     abo: { zustand: null },
     nummer: null,
     verbraucht: 0,
     en: `Status being checked · No number · No minutes · Next: reload this page in a few minutes · ${KONTAKT_EN}`,
     de: `Zustand wird geprüft · Keine Nummer · Keine Minuten · Nächster Schritt: diese Seite in einigen Minuten neu laden · ${KONTAKT_DE}`,
+    link: PREISUEBERSICHT,
   },
   {
     fall: "aktiv, Nummer wird eingerichtet",
@@ -129,14 +144,66 @@ const FAELLE = [
     verbraucht: VERBRAUCHT_BEI_RESTMINUTEN_112,
     en: `Active · Number being set up · 112 minutes left · ${NAECHSTER_AKTIV_EN} · ${KONTAKT_EN}`,
     de: `Aktiv · Nummer wird eingerichtet · 112 Minuten übrig · ${NAECHSTER_AKTIV_DE} · ${KONTAKT_DE}`,
+    link: DEIN_ABO,
+  },
+  {
+    fall: "angemeldet, nie gekauft",
+    konto: "suspended",
+    stripeKunde: null,
+    abo: { zustand: null },
+    nummer: null,
+    verbraucht: 0,
+    en: tarifeAnsehenEn("No plan · No number · No minutes"),
+    de: tarifeAnsehenDe("Kein Tarif · Keine Nummer · Keine Minuten"),
+    link: PREISUEBERSICHT,
+  },
+  {
+    fall: "Kasse geöffnet, nicht bezahlt",
+    konto: "suspended",
+    abo: { zustand: null },
+    nummer: null,
+    verbraucht: 0,
+    en: tarifeAnsehenEn("No plan · No number · No minutes"),
+    de: tarifeAnsehenDe("Kein Tarif · Keine Nummer · Keine Minuten"),
+    link: PREISUEBERSICHT,
+  },
+  {
+    fall: "beendet, Konto gesperrt",
+    konto: "suspended",
+    abo: laufendesAbo("beendet"),
+    nummer: "released",
+    verbraucht: 0,
+    en: tarifeAnsehenEn("Ended · No number · No minutes"),
+    de: tarifeAnsehenDe("Beendet · Keine Nummer · Keine Minuten"),
+    link: PREISUEBERSICHT,
+  },
+  {
+    fall: "gerade gekauft, Stand des Abos noch nicht abgeglichen",
+    konto: "suspended",
+    abo: { subscriptionId: "sub_statuszeile", zustand: null },
+    nummer: null,
+    verbraucht: 0,
+    en: `Status being checked · No number · No minutes · Next: reload this page in a few minutes · ${KONTAKT_EN}`,
+    de: `Zustand wird geprüft · Keine Nummer · Keine Minuten · Nächster Schritt: diese Seite in einigen Minuten neu laden · ${KONTAKT_DE}`,
+    link: DEIN_ABO,
+  },
+  {
+    fall: "zahlung_offen, Konto gesperrt",
+    konto: "suspended",
+    abo: laufendesAbo("zahlung_offen"),
+    nummer: "active",
+    verbraucht: VERBRAUCHT_BEI_RESTMINUTEN_112,
+    en: `Payment due · Number ${NUMMER} · 112 minutes left · Next: pay the open invoice under “Your subscription” · ${KONTAKT_EN}`,
+    de: `Zahlung offen · Nummer ${NUMMER} · 112 Minuten übrig · Nächster Schritt: offene Rechnung unter „Dein Abo“ bezahlen · ${KONTAKT_DE}`,
+    link: DEIN_ABO,
   },
 ];
 
 const NUMMER_ANLEGEN_SQL = "INSERT INTO number (id, tenant_id, e164, provider, status) VALUES ('num_statuszeile', $1, $2, 'telnyx', $3)";
 
-async function bestandAnlegen(store, { abo }) {
+async function bestandAnlegen(store, { abo, stripeKunde = "cus_statuszeile" }) {
   await legeMandantAn(store, TENANT, { idpSubject: SUB });
-  await store.setTenantStripe(TENANT, { customerId: "cus_statuszeile", paymentMethodId: "pm_statuszeile" });
+  if (stripeKunde) await store.setTenantStripe(TENANT, { customerId: stripeKunde, paymentMethodId: "pm_statuszeile" });
   await store.setTenantSubscription(TENANT, abo);
 }
 
@@ -178,7 +245,7 @@ async function setup(fall) {
   const accounts = makeAccounts(runner);
   const sessions = makeSessions(runner);
   await accounts.upsertOnFirstLogin({ sub: SUB, email: "statuszeile@kunde.de" });
-  await accounts.setStatus(TENANT, "active");
+  await accounts.setStatus(TENANT, fall.konto ?? "active");
   await verbrauchBuchen(store, fall.verbraucht);
   if (fall.nummer) await db.query(NUMMER_ANLEGEN_SQL, [TENANT, NUMMER, fall.nummer]);
   const { id } = await sessions.create({ sub: SUB, tenantId: TENANT, ttlSeconds: SITZUNG_TTL_S });
@@ -213,37 +280,46 @@ async function selbstbedienung(app, pfad, sprache) {
   return JSON.parse(res.body);
 }
 
-async function pruefeSprache(app, language, erwartet) {
+function pruefeZeile(zeile, erwartet, stelle) {
+  if (erwartet instanceof RegExp) assert.match(zeile, erwartet, stelle);
+  else assert.equal(zeile, erwartet, stelle);
+}
+
+async function pruefeSprache(app, language, { [language]: erwartet, konto = "active" }) {
   const mcp = await agentStatus(app.base, language);
-  assert.equal(mcp.structuredContent.statusLine, erwartet, `get_agent_status (${language}) liefert die Statuszeile in structuredContent`);
+  const { statusLine } = mcp.structuredContent;
+  pruefeZeile(statusLine, erwartet, `get_agent_status (${language}) liefert die Statuszeile in structuredContent`);
   const text = mcp.content.map((teil) => teil.text).join("\n");
-  assert.ok(text.split("\n").includes(erwartet), `get_agent_status (${language}) nennt die Statuszeile als eigene Zeile im Text, Text:\n${text}`);
+  assert.ok(text.split("\n").includes(statusLine), `get_agent_status (${language}) nennt die Statuszeile als eigene Zeile im Text, Text:\n${text}`);
   const status = await selbstbedienung(app, "/api/self-service/billing/status", language);
-  assert.equal(status.statusLine, erwartet, `billing/status (${language}) liefert dieselbe Statuszeile wie MCP`);
+  assert.equal(status.status, konto, "Testaufbau: das Konto hat den Status des Falls");
+  assert.equal(status.statusLine, statusLine, `billing/status (${language}) liefert dieselbe Statuszeile wie MCP`);
+  if (konto !== "active") return;
   const zustand = await selbstbedienung(app, "/api/self-service/state", language);
-  assert.equal(zustand.statusLine, erwartet, `self-service/state (${language}) liefert dieselbe Statuszeile wie MCP`);
+  assert.equal(zustand.statusLine, statusLine, `self-service/state (${language}) liefert dieselbe Statuszeile wie MCP`);
 }
 
 for (const fall of FAELLE) {
-  test(`Statuszeile ${fall.fall}: gleicher Text in MCP, billing/status und self-service/state, englisch und deutsch`, async () => {
+  test(`Statuszeile ${fall.fall}: gleicher Text in MCP und Selbstbedienung, englisch und deutsch`, async () => {
     const app = await setup(fall);
     try {
-      await pruefeSprache(app, "en", fall.en);
-      await pruefeSprache(app, "de", fall.de);
+      await pruefeSprache(app, "en", fall);
+      await pruefeSprache(app, "de", fall);
+    } finally {
+      await app.close();
+    }
+  });
+
+  const ziel = fall.link === DEIN_ABO ? "„Dein Abo“ im Kundenbereich" : "die öffentliche Preisübersicht";
+  test(`get_agent_status verlinkt bei „${fall.fall}“ ${ziel}`, async () => {
+    const app = await setup(fall);
+    try {
+      const mcp = await agentStatus(app.base, "en");
+      assert.equal(mcp.structuredContent.portalUrl, fall.link, "portalUrl in structuredContent");
+      const text = mcp.content.map((teil) => teil.text).join("\n");
+      assert.deepEqual(text.match(/https?:\/\/\S+/g), [fall.link], `der Text nennt genau diesen Link, Text:\n${text}`);
     } finally {
       await app.close();
     }
   });
 }
-
-test("get_agent_status nennt den Link zu „Dein Abo“ als portalUrl in structuredContent und im Text", async () => {
-  const app = await setup(FAELLE[0]);
-  try {
-    const mcp = await agentStatus(app.base, "en");
-    assert.equal(mcp.structuredContent.portalUrl, DEIN_ABO, "portalUrl zeigt auf <PUBLIC_URL>/app#kundenportal");
-    const text = mcp.content.map((teil) => teil.text).join("\n");
-    assert.ok(text.includes(DEIN_ABO), `der Text von get_agent_status nennt den Link zu „Dein Abo“, Text:\n${text}`);
-  } finally {
-    await app.close();
-  }
-});

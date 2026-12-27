@@ -221,8 +221,9 @@ to an external party on at least one path is `true`, even if some invocations se
   - `idempotentHint` not set - read-only tool.
 - **check_inbox** (registered `src/mcp/mcp-tools.js#uiTool("check_inbox")`, REST `POST /api/inbox/poll`,
   `src/routes/api-inbox.ts#router.post("/api/inbox/poll")`).
-  - `readOnlyHint: false` - in its default mode it marks every entry it returns as seen
-    (`inboxSeenAt`, `src/store/state-ops.js#takeInboxEntries`); its description calls it "CONSUMING". With
+  - `readOnlyHint: false` - in its default mode it marks every entry it returns as seen,
+    except calls whose result is still being evaluated (`result_pending: true`)
+    (`inboxSeenAt`, `src/store/posteingang-anrufe-sql.ts#abrufen`); its description calls it "CONSUMING". With
     `include_seen: true` it re-reads seen entries and marks nothing.
   - `destructiveHint: false` - marking an entry seen deletes nothing: the call stays in the
     call history (list_calls) and the entry can be read again with `include_seen: true`. The
@@ -231,7 +232,7 @@ to an external party on at least one path is `true`, even if some invocations se
     announces ("will NOT appear again").
   - `openWorldHint: false` (O3) - own store only.
   - `idempotentHint: false` - one call returns at most 20 unseen entries
-    (`src/routes/api-inbox.ts#INBOX_MAX_ENTRIES`) and marks those as seen. An identical
+    (`src/routes/api-inbox.ts#INBOX_MAX_ENTRIES`) and marks those as seen that are no longer being evaluated. An identical
     second call therefore returns and marks the next entries (those reported as `remaining`)
     or calls that ended in between - each repeat can change state further.
 - **list_action_items** (registered `src/mcp/mcp-tools.js#uiTool("list_action_items")`, REST `GET /api/state`).

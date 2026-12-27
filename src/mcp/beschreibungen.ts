@@ -1,11 +1,5 @@
 import { CALL_PURPOSE_SHORT_RULE } from "./mcp-server-info.js";
 
-export const CHECK_INBOX_DESCRIPTION =
-  "Check the call inbox: inbound calls that finished since the last check - who called, " +
-  "what they wanted, what was promised, and what to do now. CONSUMING: entries returned " +
-  "here are marked as seen and will NOT appear again. Do NOT use this to browse or re-read " +
-  "call history - use list_calls for that.";
-
 const PLACE_CALL_DESCRIPTION =
   "Starts a real phone call by the AI agent to a phone number, pursuing the given objective. The call starts as soon as this tool is called - there is no confirmation step, so only call it once the user has asked for this call, and it is NOT reversible once placed; billed per minute to the caller's account. Which destinations are allowed is decided by the server through its safety gates. It returns at once with the call_id; with no free line it waits up to 2 minutes, then ends without dialling and without charge. A live card is NOT shown on every host, so ALWAYS track it via get_call_status until a final status. " +
   CALL_PURPOSE_SHORT_RULE +
@@ -76,7 +70,8 @@ export const AGENT_STATUS_DESCRIPTION =
   "no quota is set), permissions (what the agent may share: summaries, personal data, bank " +
   "data), statusLine (one line with the subscription state, phone number, minutes left, " +
   "next step and contact), portalUrl (link to \"Your subscription\" in the Hermes dashboard for plan, card, " +
-  "invoices and cancellation), numberStatusText (one sentence on the phone number setup, " +
+  "invoices and cancellation; without a running subscription, link to the overview of plans on the " +
+  "Hermes website), numberStatusText (one sentence on the phone number setup, " +
   "empty once the number is active).";
 
 export function answerConsultDescription(keyFactsLimits: { maxLen: number }): string {
@@ -105,5 +100,17 @@ export const LIST_CALLS_DESCRIPTION =
   `${NEXT_STEPS_TEXT}. ` +
   JUDGE_YOURSELF_TEXT +
   "This tool NEVER returns the raw transcript.";
+
+export const CHECK_INBOX_DESCRIPTION =
+  "Check the call inbox: inbound calls that finished since the last check. " +
+  `Each entry names the caller, the time (at), result_summary, result_pending, ${COUNTERPARTY_TEXT} and ` +
+  `${NEXT_STEPS_TEXT}. ` +
+  JUDGE_YOURSELF_TEXT +
+  "CONSUMING: an entry returned here is marked as seen and will NOT appear again, " +
+  "except for entries with result_pending=true: their result is still being evaluated, " +
+  "and they come back in later checks until the result is there. " +
+  "Check again later for them, not right away in a loop. " +
+  "result_pending=false with result_summary=null means that no evaluation was possible and none will follow. " +
+  "Do NOT use this to browse or re-read call history - use list_calls for that.";
 
 export const LIST_ACTION_ITEMS_DESCRIPTION = "Lists open action items from all calls.";

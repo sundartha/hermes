@@ -99,6 +99,38 @@ test("Hat eine andere Instanz den Anruf zwischen Lesen und Markieren geliefert, 
   assert.equal(await markeVon(db, callId), "FRUEHER");
 });
 
+test("Wird ein Anruf in Auswertung zwischen Lesen und Markieren fertig, gilt er nicht als gesehen und kommt beim naechsten Abruf mit Ergebnis", async () => {
+  const { store: a, db } = await makePgTestStore();
+  const call = a.createCall({ direction: "inbound", from: "+4915112345678", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
+  await a.persistCall(call.id);
+  await a.markInboxEntry(call.id, true);
+  await db.query(`UPDATE call SET auswertung = 'offen' WHERE id = $1`, [call.id]);
+  let fertigNachLesen = true;
+  const b = makePgStore({
+    withClient: (fn) =>
+      fn({
+        query: async (text, params) => {
+          const gelesen = await db.query(text, params);
+          if (fertigNachLesen && gelesen.rows.some((zeile) => zeile.id === call.id && zeile.auswertung === "offen")) {
+            fertigNachLesen = false;
+            await db.query(`UPDATE call SET auswertung = 'fertig', summary = 'Kurz.', result = '{"reached":"person","counterpartyAnswer":null,"nextSteps":[]}' WHERE id = $1`, [call.id]);
+          }
+          return gelesen;
+        },
+        exec: (sql) => db.exec(sql),
+      }),
+  });
+  await b.init();
+  const abruf = async () => {
+    const { entries } = await b.takeInboxEntries(BOOTSTRAP_TENANT_ID, { limit: 5, includeSeen: false });
+    return entries.map((e) => [e.call_id, e.result_pending, e.result_summary]);
+  };
+  assert.deepEqual(await abruf(), [[call.id, true, null]]);
+  assert.equal(fertigNachLesen, false, "Vorbedingung: das Ergebnis kam waehrend des Abrufs");
+  assert.deepEqual(await abruf(), [[call.id, false, "Kurz."]]);
+  assert.deepEqual(await abruf(), []);
+});
+
 test("Ein Anruf, den die eigene Instanz markiert hat, kommt einmal und ist danach gesehen", async () => {
   const { store } = await makePgTestStore();
   const call = store.createCall({ direction: "inbound", from: "+4915112345678", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });

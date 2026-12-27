@@ -1175,9 +1175,10 @@
                 "caller",
                 "counterparty_answer",
                 "next_steps",
+                "no_next_steps",
                 "reached",
-                "summary",
-                "summary_unavailable"
+                "result_pending",
+                "result_summary"
               ],
               "properties": {
                 "call_id": {
@@ -1195,13 +1196,13 @@
                     "string"
                   ]
                 },
-                "summary": {
+                "result_summary": {
                   "type": [
                     "null",
                     "string"
                   ]
                 },
-                "summary_unavailable": {
+                "result_pending": {
                   "type": "boolean"
                 },
                 "reached": {
@@ -1261,6 +1262,9 @@
                       }
                     }
                   }
+                },
+                "no_next_steps": {
+                  "type": "boolean"
                 },
                 "action_items": {
                   "type": "array",
@@ -2518,6 +2522,12 @@
       "art": "bruch",
       "begruendung": "#9210: get_call_result, await_call_event und list_calls liefern dasselbe Ergebnis mit denselben sechs Feldern. no_next_steps sagt ausdruecklich, dass nichts zu tun bleibt. In list_calls ersetzt result_summary das Feld summary. Noch nichts veroeffentlicht.",
       "stand_sha256": "e90155d747f4137ff658d80468006485b28a66c5eec2511e4878d55fccf173b4"
+    },
+    {
+      "datum": "2026-12-27",
+      "art": "bruch",
+      "begruendung": "#9210: check_inbox liefert dasselbe Ergebnis mit denselben sechs Feldern wie get_call_result, await_call_event und list_calls. result_summary ersetzt summary, summary_unavailable entfaellt, result_pending und no_next_steps kommen dazu. Noch nichts veroeffentlicht.",
+      "stand_sha256": "0d656474eb22773da60271f1d2d6348bdb05509b39fefc71b91ac7fb7644ce0a"
     }
   ]
 }

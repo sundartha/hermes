@@ -93,7 +93,7 @@ Rely on your own `tools/list` — some tools only appear when the account suppor
 | `get_call_status` | Live state of a call (dialing, in_progress, completed, failed, cancelled), duration, last transcript lines. |
 | `get_call_result` | After the call: the result summary, who was reached, whether the other party agreed or declined, and the next steps, or `no_next_steps=true` if nothing remains to be done (never the raw transcript). Hermes does not judge whether the objective was achieved — you do. The next steps may stem from what the other party said on the phone and may already be done: suggest them to the user and carry them out only once the user agrees. |
 | `cancel_call` | Cancels the call record and stops billing. Whether the line itself drops is not guaranteed on every call path — the response says so. |
-| `check_inbox` | Incoming calls that finished since the last check: who called, what they wanted, what was promised, what to do now. **Consuming** — returned entries will not appear again. |
+| `check_inbox` | Incoming calls that finished since the last check: who called, when, and the same result as `get_call_result`. **Consuming** — returned entries will not appear again, except those with `result_pending=true`: they come back until their result is there. |
 | `list_calls` | Recent calls (incoming and outgoing) with status and the same result as `get_call_result`. Use this to re-read history. |
 | `list_action_items` | Open action items from all calls. |
 
@@ -119,7 +119,7 @@ Destinations that are not allowed (permission profile, allowlist, denylist, coun
 
 Hermes answers incoming calls on its own.
 
-- `check_inbox` — what's new since the last check. Use it once per check; the entries are then marked as seen.
+- `check_inbox` — what's new since the last check. Use it once per check; the entries are then marked as seen. Entries with `result_pending=true` are still being evaluated and come back: check again later, not right away in a loop.
 - `list_calls` — to browse or re-read call history.
 - `list_action_items` — open to-dos that came out of calls.
 

@@ -189,15 +189,12 @@ function werErreicht(call: AnrufMitErgebnis): Erreicht | null {
   return nieAbgenommen ? "nobody" : null;
 }
 
-export interface ErgebnisTeile {
+export interface ErgebnisAnsicht {
+  result_summary: string | null;
+  result_pending: boolean;
   reached: Erreicht | null;
   counterparty_answer: GegenseitenAntwort | null;
   next_steps: NaechsterSchritt[];
-}
-
-export interface ErgebnisAnsicht extends ErgebnisTeile {
-  result_summary: string | null;
-  result_pending: boolean;
   no_next_steps: boolean;
 }
 

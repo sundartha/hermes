@@ -42,7 +42,7 @@ If a call reports a `failure_reason` starting with `not-placed`, do not retry. T
 
 ## Incoming calls
 
-- `check_inbox`: finished incoming calls since the last check. The entries are consumed.
+- `check_inbox`: finished incoming calls since the last check. The entries are consumed, except those with `result_pending=true`: they come back until their result is there. Check again later, not in a loop.
 - `list_calls`: call history.
 - `list_action_items`: open to-dos from calls.
 

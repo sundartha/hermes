@@ -495,11 +495,12 @@ behandelt `docs/OPENAI-TOOL-INVENTORY.md`, nicht dieses Dokument.
   Preisuebersicht der Website (`src/begriffe/website.ts#PREISUEBERSICHT_URL`), nicht auf die Kasse. Preise und
   Tarifnamen nennt der Hinweis nicht.
 - Hinweis mit Hermes-Konto, aber ohne laufendes Abo: Lehnt Hermes `place_call` deshalb ab, sagt die Antwort,
-  dass der Tarif fehlt, mit demselben Link (`src/i18n/mcp-texts.ts#NO_PLAN`).
+  dass der Tarif fehlt, mit demselben Link (`src/i18n/mcp-texts.ts#NO_PLAN`). Ebenso
+  `get_agent_number`, wenn deshalb keine Nummer da ist (`src/i18n/mcp-texts.ts#noNumberWithoutPlan`).
+- Link von `get_agent_status`: Ohne laufendes Abo fuehrt er auf dieselbe Preisuebersicht, sonst in den
+  Kundenbereich (`src/anrufe/routen/api-read.ts#portalUrl`).
 - Offen: Der Ablehnungstext bei verbrauchten Minuten sagt "upgrade your plan"
   (`src/i18n/mcp-denial-texts.ts#minutes`) und kann als "promote upgrades" gelten.
-- Offen: `get_agent_status` verlinkt den Kundenbereich (`src/anrufe/routen/api-read.ts#portalUrl`), der ohne
-  laufendes Abo zur Kasse weiterleitet (#9527).
 - Nicht geprueft: der Wortlaut aller Ablehnungstexte bei erschoepftem Guthaben.
 - Status: `teilweise`.
 
@@ -566,7 +567,7 @@ danach alle 6 Stunden (`src/boot.js#RETENTION_SWEEP_INTERVAL_HOURS`, `src/boot.j
 | Woertliche Zitate im Ergebnis | `result.evidence` | nur noch Bestand: Hermes prueft das Zitat zu einer Zusage oder Absage gegen das Transkript und speichert es nicht (`src/elevenlabs/llm/gegenseiten-urteil.ts#gegenseitenUrteil`) | vorhandene Zitate entfernt der Loeschlauf (`src/config.ts#rawConfig.evidenceRetentionDays`, Code-Default 0 = beim naechsten Lauf) | - |
 | Aufgaben (Action Items) | Tabelle `action_item` (`src/db/migrations/0001_ausgang.sql#action_item`) | Nachbereitung | 30 Tage, ob offen oder erledigt (`src/store/anrufe.js#AUFBEWAHREN_AKTIONSPUNKTE_SQL`) | OpenAI/ChatGPT: offene Aufgaben ueber `list_action_items` (`src/mcp/mcp-tools.js#actionItemsText`) und je Eingangs-Eintrag ueber `check_inbox` (Feld `action_items`, `src/store/state-ops.js#inboxEntryView`) |
 | Benachrichtigungen | Tabelle `notification` (`src/db/migrations/0001_ausgang.sql#notification`) | Hinweise an den Nutzer | 30 Tage | - |
-| Eingangs-Eintraege eingehender Anrufe: Anrufernummer, Anliegen | Anruf-Datensatz, `inbox_entry_at` (`src/db/migrations/0001_ausgang.sql#call`), Gesehen-Markierung (`src/store/state-ops.js#takeInboxEntries`) | Anruf-Eingang | mit dem Anruf-Datensatz (30 Tage) | OpenAI/ChatGPT (`check_inbox`) |
+| Eingangs-Eintraege eingehender Anrufe: Anrufernummer, Anliegen | Anruf-Datensatz, `inbox_entry_at` (`src/db/migrations/0001_ausgang.sql#call`), Gesehen-Markierung (`src/store/posteingang-anrufe-sql.ts#abrufen`) | Anruf-Eingang | mit dem Anruf-Datensatz (30 Tage) | OpenAI/ChatGPT (`check_inbox`) |
 | Nutzung und Kosten | Tabellen `usage` (`src/db/migrations/0001_ausgang.sql#usage`), `usage_event` (`src/db/migrations/0001_ausgang.sql#usage_event`), `call_cost_evidence` (`src/db/migrations/0001_ausgang.sql#call_cost_evidence`) | Abrechnung, Kostendecke | keine Frist im Code | Zahlungsanbieter (Abrechnung); OpenAI/ChatGPT ueber `get_agent_status`: Zahl der Anrufe (Feld `calls`, `src/mcp/mcp-tools.js#pickAgentStatus.calls`) und Monatsnutzung in Prozent (Feld `planUsagePercent`, `src/mcp/mcp-tools.js#pickAgentStatus.planUsagePercent`), kein Geldbetrag |
 | Kalender | Tabelle `calendar_event` (`src/db/migrations/0001_ausgang.sql#calendar_event`) | Anzeige der naechsten Termine | keine Frist im Code | keiner mehr - das MCP-Kalender-Werkzeug ist entfallen, die Daten bleiben im Store, gehen aber ueber kein Werkzeug mehr nach aussen |
 | Audit-Log | Tabelle `audit_log` (`src/db/migrations/0001_ausgang.sql#audit_log`), append-only (`src/store/audit-store.js#makeAuditStore`) | Nachvollziehbarkeit sicherheitsrelevanter Aktionen | keine Frist im Code | - |
@@ -612,7 +613,7 @@ im Abschnitt "Minimale Antworten" behandelt.
 | `cancel_call` | `status`, bei einem Anruf ueber den Sprach-Agenten zusaetzlich technische Angaben zum Auflegen (`src/anrufe/routen/api-calls.ts#router.post("/api/calls/:id/cancel")`) | Anruf-Datensatz (nur Status) |
 | `get_agent_number` | `number` (`src/mcp/mcp-tools.js#pickMyNumber`) | Rufnummer des Assistenten |
 | `list_calls` | je Anruf `id`, `direction`, `counterparty`, `status`, `startedAt`, `result_summary`, `result_pending`, `reached`, `counterparty_answer`, `next_steps`, `no_next_steps` (`src/mcp/mcp-tools.js#pickCall`) | Anruf-Datensatz (Nummer der Gegenseite; bei einem Anruf an die eigene hinterlegte Nummer ist es diese), Zusammenfassung und Ergebnis |
-| `check_inbox` | je Eintrag `call_id`, `caller`, `at`, `summary`, `summary_unavailable`, `reached`, `counterparty_answer`, `next_steps`, `action_items`, `action_required`; dazu `remaining` (`src/store/state-ops.js#inboxEntryView`) | Eingangs-Eintraege, Zusammenfassung und Ergebnis, Aufgaben |
+| `check_inbox` | je Eintrag `call_id`, `caller`, `at`, `result_summary`, `result_pending`, `reached`, `counterparty_answer`, `next_steps`, `no_next_steps`, `action_items`, `action_required`; dazu `remaining` (`src/store/state-ops.js#inboxEntryView`) | Eingangs-Eintraege, Zusammenfassung und Ergebnis, Aufgaben |
 | `list_action_items` | Text je offener Aufgabe (`src/mcp/mcp-tools.js#actionItemsText`) | Aufgaben |
 | `get_agent_status` | `number`, `owner`, `calls`, `planUsagePercent`, `permissions` (`src/mcp/mcp-tools.js#pickAgentStatus`) | Rufnummer des Assistenten, Mandant (Name des Auftraggebers), Nutzung und Kosten, Einstellungen |
 
@@ -864,7 +865,7 @@ src/db/migrations/0001_ausgang.sql#action_item | CREATE TABLE IF NOT EXISTS acti
 src/store/anrufe.js#AUFBEWAHREN_AKTIONSPUNKTE_SQL | const AUFBEWAHREN_AKTIONSPUNKTE_SQL = ANZAHL(
 src/db/migrations/0001_ausgang.sql#notification | CREATE TABLE IF NOT EXISTS notification
 src/db/migrations/0001_ausgang.sql#call | inbox_entry_at
-src/store/state-ops.js#takeInboxEntries | includeSeen || !call.inboxSeenAt
+src/store/posteingang-anrufe-sql.ts#OFFEN_BEDINGUNG | $2 OR inbox_seen_at IS NULL
 src/db/migrations/0001_ausgang.sql#usage | CREATE TABLE IF NOT EXISTS usage
 src/db/migrations/0001_ausgang.sql#usage_event | CREATE TABLE IF NOT EXISTS usage_event
 src/db/migrations/0001_ausgang.sql#call_cost_evidence | CREATE TABLE IF NOT EXISTS call_cost_evidence

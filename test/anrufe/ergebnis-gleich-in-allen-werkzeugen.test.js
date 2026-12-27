@@ -3,7 +3,7 @@ import { after, before, test } from "node:test";
 
 import { mcpPost, readToolResult } from "../helpers.js";
 import {
-  ERGEBNIS_FELDER, MIT_RUECKFRAGEN, antwortVon, ausgehendAusgewertet, eingehendAusgewertet, eintragImPosteingang, eintragInListe, ergebnisFelder, ergebnisUeberall, zeileInListe,
+  ERGEBNIS_FELDER, MIT_RUECKFRAGEN, antwortVon, ausgehendAusgewertet, eingehendAusgewertet, eintragInListe, ergebnisFelder, ergebnisUeberall, zeileZu, erwarteGleichImPosteingang,
 } from "./ergebnis-ueber-werkzeuge.js";
 import { FERTIG, GESCHEITERT } from "./gespraech-nach-auflegen.js";
 import { aufgelegt, endstatus, ergebnisDa, gefragtOhneErgebnis, starteWelt, verbundenOhneZeilen } from "./welt-nach-auflegen.js";
@@ -46,7 +46,7 @@ for (const { richtung, id, werteAus } of [
     assert.deepEqual(await ergebnisUeberall(welt, id), {
       result_summary: "Kurz.", result_pending: false, reached: "person", counterparty_answer: ZUGESAGT, next_steps: SCHRITTE, no_next_steps: false,
     });
-    const zeile = zeileInListe(await listeLesen(), id);
+    const zeile = zeileZu(await listeLesen(), id);
     for (const angabe of ["person", "Kurz.", "agreed", ZUGESAGT.text, "assistant", "Morgen zurückrufen.", "2027-01-05", "customer", "Unterlagen mitbringen."]) {
       assert.ok(zeile.includes(angabe), `die Zeile an den Assistenten nennt „${angabe}“ nicht: ${zeile}`);
     }
@@ -60,14 +60,14 @@ test("bleibt nach dem Anruf nichts zu tun, sagen das alle drei Werkzeuge ausdrü
   assert.deepEqual(await ergebnisUeberall(welt, id), {
     result_summary: "Kurz.", result_pending: false, reached: "person", counterparty_answer: ABGESAGT, next_steps: [], no_next_steps: true,
   });
-  const zeile = zeileInListe(await listeLesen(), id);
+  const zeile = zeileZu(await listeLesen(), id);
   assert.match(zeile, KEINE_SCHRITTE);
   assert.ok(zeile.includes("declined") && zeile.includes(ABGESAGT.text), `die Absage steht in der Zeile: ${zeile}`);
 });
 
 async function erwarteUnbekannteSchritte(id, erwartet) {
   assert.deepEqual(await ergebnisUeberall(welt, id), { ...erwartet, result_pending: false, next_steps: [], no_next_steps: false });
-  const zeile = zeileInListe(await listeLesen(), id);
+  const zeile = zeileZu(await listeLesen(), id);
   assert.ok(zeile.includes(erwartet.result_summary), `die Zusammenfassung steht in der Zeile: ${zeile}`);
   assert.doesNotMatch(zeile, KEINE_SCHRITTE);
 }
@@ -91,7 +91,7 @@ for (const { fall, id, result, ziel } of [
     await eingehendAusgewertet(t, welt, { id, zeilen: GESPRAECH, modell: { reached: "person" } });
     await welt.srv.sql("UPDATE call SET result = $2::jsonb, objective_achieved = $3, menu_only = NULL WHERE id = $1", [id, result && JSON.stringify(result), ziel]);
     await erwarteUnbekannteSchritte(id, { result_summary: "Kurz.", reached: null, counterparty_answer: null });
-    assert.deepEqual((await eintragImPosteingang(welt, id)).next_steps, [], "check_inbox nennt weiter eine Liste");
+    await erwarteGleichImPosteingang(welt, id);
   });
 
 test("solange der Anruf ausgewertet wird, sagt list_calls genau das und behauptet nicht, es gebe nichts zu tun", GRENZE, async (t) => {
@@ -103,7 +103,7 @@ test("solange der Anruf ausgewertet wird, sagt list_calls genau das und behaupte
   assert.deepEqual(ergebnisFelder("list_calls", eintragInListe(liste, id)), erwartet);
   const { structuredContent } = await antwortVon(welt, "get_call_result", { call_id: id, language: "de" });
   assert.deepEqual(ergebnisFelder("get_call_result", structuredContent), erwartet);
-  const zeile = zeileInListe(liste, id);
+  const zeile = zeileZu(liste, id);
   assert.match(zeile, WIRD_AUSGEWERTET);
   assert.doesNotMatch(zeile, KEINE_SCHRITTE);
   assert.ok(!JSON.stringify(liste).includes("Vorläufig."), "ein vorläufiger Text ist kein Ergebnis");
@@ -111,7 +111,7 @@ test("solange der Anruf ausgewertet wird, sagt list_calls genau das und behaupte
 
 async function erwarteOhneAuswertung(quelle, id, reached) {
   assert.deepEqual(await ergebnisUeberall(quelle, id), { ...OHNE_ERGEBNIS, reached });
-  const zeile = zeileInListe(await listeLesen(quelle), id);
+  const zeile = zeileZu(await listeLesen(quelle), id);
   assert.doesNotMatch(zeile, KEINE_SCHRITTE);
   assert.doesNotMatch(zeile, WIRD_AUSGEWERTET);
 }
@@ -163,13 +163,14 @@ test("list_calls maskiert eine Kartennummer in Zusammenfassung, Antwort der Gege
   assert.ok(!JSON.stringify(liste).includes(KARTENNUMMER), "die Kartennummer steht nirgends in der Antwort, auch nicht im Text");
 });
 
-test("alle drei Werkzeuge kündigen die sechs Felder des Ergebnisses in ihrem Ausgabeschema als Pflicht an", GRENZE, async () => {
+test("alle vier Werkzeuge kündigen die sechs Felder des Ergebnisses in ihrem Ausgabeschema als Pflicht an", GRENZE, async () => {
   const { tools } = await readToolResult(await mcpPost(`${welt.srv.localUrl}/mcp`, null, { jsonrpc: "2.0", id: 1, method: "tools/list" }));
   const schemaVon = (name) => tools.find((werkzeug) => werkzeug.name === name).outputSchema;
   for (const [name, { required }] of Object.entries({
     get_call_result: schemaVon("get_call_result"),
     await_call_event: schemaVon("await_call_event"),
     list_calls: schemaVon("list_calls").properties.calls.items,
+    check_inbox: schemaVon("check_inbox").properties.entries.items,
   })) {
     assert.deepEqual(ERGEBNIS_FELDER.filter((feld) => !required.includes(feld)), [], `${name} kündigt nicht alle Felder an`);
   }
