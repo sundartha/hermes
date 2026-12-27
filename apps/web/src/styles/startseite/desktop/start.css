@@ -393,3 +393,13 @@
     padding-bottom: var(--un);
   }
 }
+
+/* Auf sehr kleinen Handys reicht die Höhe nicht für beides. Auch hier steht die Cookie-Frage deshalb gleich unter dem Kopf. */
+@media (max-aspect-ratio: 1/1) and (max-height: 511.98px) {
+  [data-fassung="desktop"] [data-consent-platz]:has(> :not([hidden])) {
+    order: -1;
+    margin-top: 1rem;
+    padding-bottom: 0;
+    border-bottom: calc(0.17 * var(--s)) solid var(--ocker);
+  }
+}
