@@ -42,4 +42,8 @@ export const hintergrundAuftraege = Object.freeze({
     const { starteGeplantenLauf } = await hintergrundarbeit();
     await starteGeplantenLauf(name);
   },
+  async offeneArbeitAbwarten() {
+    const { offeneArbeitAbwarten } = await hintergrundarbeit();
+    await offeneArbeitAbwarten();
+  },
 });

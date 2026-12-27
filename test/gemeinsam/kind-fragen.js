@@ -36,6 +36,7 @@ export const hintergrundDesKindes = (child) =>
   Object.freeze({
     anhalten: () => frageKind(child, { art: "lauftakteAnhalten" }),
     starte: (name) => frageKind(child, { art: "laufStarten", name }),
+    abwarten: () => frageKind(child, { art: "offeneArbeitAbwarten" }),
   });
 
 export const uhrDesKindes = (child) =>

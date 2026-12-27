@@ -113,3 +113,39 @@ test("Nach dem Anhalten löst kein Takt mehr aus, und das Anhalten wartet auf de
   t.mock.timers.tick(TAKT_MS);
   assert.deepEqual(ereignisse, ["begonnen", "beendet"], "der nächste Takt beginnt keinen Lauf");
 });
+
+test("Das Abwarten endet erst, wenn jede offene Arbeit samt ihrer Folgearbeit fertig ist, auch wenn eine davon scheitert", async () => {
+  const erledigt = [];
+  const gemeldet = [];
+  utils.imHintergrund(
+    async () => {
+      await naechsteRunde();
+      throw new Error("Arbeit gescheitert");
+    },
+    (fehler) => gemeldet.push(fehler.message),
+  );
+  utils.imHintergrund(async () => {
+    await naechsteRunde();
+    utils.imHintergrund(async () => {
+      await naechsteRunde();
+      await naechsteRunde();
+      erledigt.push("Folge");
+    }, assert.ifError);
+    erledigt.push("Arbeit");
+  }, assert.ifError);
+
+  await utils.offeneArbeitAbwarten();
+  assert.deepEqual({ erledigt, gemeldet }, { erledigt: ["Arbeit", "Folge"], gemeldet: ["Arbeit gescheitert"] });
+});
+
+test("Das Abwarten wartet nicht auf Arbeit, die erst nach seinem Aufruf beginnt", async (t) => {
+  const vorher = versprechen();
+  const spaeter = versprechen();
+  t.after(spaeter.erfuellen);
+  utils.imHintergrund(() => vorher.offen, assert.ifError);
+
+  const abgewartet = utils.offeneArbeitAbwarten().then(() => "abgewartet");
+  utils.imHintergrund(() => spaeter.offen, assert.ifError);
+  vorher.erfuellen();
+  assert.equal(await Promise.race([abgewartet, naechsteRunde().then(() => "wartet noch")]), "abgewartet");
+});

@@ -3,6 +3,8 @@ import { test } from "node:test";
 import { seedState, OWNER_TEST_NUMBER } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { BOOTSTRAP_TENANT_ID, startInboundHarness } from "../helpers/inbound-router-harness.js";
+import * as utils from "../../src/utils/eingang.ts";
 
 const ZEITGRENZE_MS = 120_000;
 const ZEITGRENZE_SCHREIBFEHLER_MS = 30_000;
@@ -19,19 +21,17 @@ async function starteHermes(t) {
 
 const alsAnruf = (zeile) =>
   zeile && { startedAt: zeile.started_at, answeredAt: zeile.answered_at, maxDurationS: zeile.max_duration_s, fristHoechstdauerAt: zeile.hoechstdauer_um && new Date(zeile.hoechstdauer_um).toISOString() };
+const aktiverAnruf = async (srv) => alsAnruf((await srv.sql(AKTIVE_ANRUFZEILE_SQL)).rows[0]);
 
-test("Eingehender Anruf: die Hoechstdauer-Frist steht an der Anrufzeile, genau eine Hoechstdauer nach dem Start", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Eingehender Anruf: ist die Annahme fertig verarbeitet, sind das Abheben und die Hoechstdauer-Frist gespeichert, genau eine Hoechstdauer nach dem Start", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = await starteHermes(t);
   await abrufMitFrist(`${srv.localUrl}/voice/incoming`, {
     method: "POST",
     body: new URLSearchParams({ CallSid: "CAfrist1", From: "+15005550101", To: OWNER_TEST_NUMBER.e164 }),
   });
-  const aktiv = async () => alsAnruf((await srv.sql(AKTIVE_ANRUFZEILE_SQL)).rows[0]);
-  await srv.warteBis(t, async () => {
-    const anruf = await aktiv();
-    return anruf?.fristHoechstdauerAt ? anruf : null;
-  });
-  const call = await aktiv();
+  await srv.hintergrund.abwarten();
+  const call = await aktiverAnruf(srv);
+  assert.ok(call.answeredAt, "das Abheben ist gespeichert");
   assert.ok(call.maxDurationS > 0);
   const frist = Date.parse(call.fristHoechstdauerAt);
   const erwartetMin = Date.parse(call.startedAt) + call.maxDurationS * SEKUNDE_MS;
@@ -49,11 +49,38 @@ test("Eingehender Anruf: scheitert das Speichern des Abhebens, endet das Gesprae
     method: "POST",
     body: new URLSearchParams({ CallSid: "CAfrist2", From: "+15005550101", To: OWNER_TEST_NUMBER.e164 }),
   });
-  const aktiv = async () => alsAnruf((await srv.sql(AKTIVE_ANRUFZEILE_SQL)).rows[0]);
-  await srv.warteBis(t, async () => (await aktiv())?.fristHoechstdauerAt);
-  const call = await aktiv();
+  await srv.hintergrund.abwarten();
+  const call = await aktiverAnruf(srv);
   assert.equal(call.answeredAt, null, "das Abheben darf in diesem Fall nicht gespeichert sein");
   assert.ok(call.maxDurationS > 0);
   const abweichungMs = Date.parse(call.fristHoechstdauerAt) - (Date.parse(call.startedAt) + call.maxDurationS * SEKUNDE_MS);
   assert.ok(Math.abs(abweichungMs) <= SPIELRAUM_MS, `die Frist liegt ${abweichungMs} ms neben Start plus Hoechstdauer`);
+});
+
+test("Eingehender Anruf: solange das Abheben noch gespeichert wird, ist die Annahme nicht fertig verarbeitet", async (t) => {
+  const dienst = await startInboundHarness({ configureState: (stand) => stand.numbers.push({ ...OWNER_TEST_NUMBER, tenantId: BOOTSTRAP_TENANT_ID, status: "active" }) });
+  t.after(() => dienst.stop());
+  const { promise: gespeichert, resolve: speichernFertig } = Promise.withResolvers();
+  t.after(speichernFertig);
+  const begonnen = [];
+  dienst.store.markAnswered = (callId) => {
+    begonnen.push(callId);
+    return gespeichert;
+  };
+  const antwort = await abrufMitFrist(`${dienst.url}/voice/incoming`, {
+    method: "POST",
+    body: new URLSearchParams({ CallSid: "CAfrist3", From: "+15005550101", To: OWNER_TEST_NUMBER.e164 }),
+  });
+  assert.equal(antwort.status, 200, "Telnyx bekommt die Antwort, bevor das Abheben gespeichert ist");
+  assert.equal(begonnen.length, 1, "Vorbedingung: das Abheben wird gerade gespeichert");
+
+  let fertig = false;
+  const ende = utils.offeneArbeitAbwarten().then(() => {
+    fertig = true;
+  });
+  await new Promise((weiter) => setImmediate(weiter));
+  assert.equal(fertig, false, "das Abheben ist noch nicht gespeichert");
+
+  speichernFertig();
+  await ende;
 });

@@ -211,12 +211,6 @@ const AUF_POSTGRES_AUFTRAEGE = Object.freeze({
 });
 
 const GEMEINSAME_AUFTRAEGE = Object.freeze({
-  async abschlussAbwarten() {
-    const { abrechnungsverfolgung } = await import("../../src/server.js");
-    if (!abrechnungsverfolgung) return { gewartet: false };
-    await abrechnungsverfolgung.warteAufOffeneAbrechnungen();
-    return { gewartet: true };
-  },
   ...hintergrundAuftraege,
   ...uhrAuftraege({ vorDemSprung: keineLesefristDurchUhrsprungAusloesen }),
   async anfragenZaehlen(_datenbank, { kennung, muster, wert }) {

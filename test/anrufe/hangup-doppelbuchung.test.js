@@ -34,7 +34,7 @@ const abgerechnet = (t, callId) =>
 async function erwarteEineBuchung(t, callId) {
   await abgerechnet(t, callId);
   await abgerechnet(t, await aufgelegt(welt, `${callId}_danach`));
-  await welt.srv.abschlussAbwarten();
+  await welt.srv.hintergrund.abwarten();
   const { status, minuten, buchungen } = await endeVon(welt, callId);
   assert.deepEqual({ status, minuten, buchungen }, { status: "completed", minuten: GEFUEHRTE_MINUTEN, buchungen: 1 });
   const { usage } = await welt.srv.leseSpeicher();

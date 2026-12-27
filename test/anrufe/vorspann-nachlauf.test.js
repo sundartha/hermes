@@ -174,7 +174,7 @@ async function pruefeBeendetUndAbgerechnet(t, callId) {
 
 async function pruefeErgebnisUndEineBuchung(t, { fall, callId, ansageZuEnde = false }) {
   await warteAuf(t, () => transkriptGeschlossen(umgebung.srv.sql, callId));
-  await umgebung.srv.abschlussAbwarten();
+  await umgebung.srv.hintergrund.abwarten();
   const { status, summary, transcript } = await anrufIn(callId);
   assert.equal(status, "completed");
   assert.equal(summary, EIGENE_ZUSAMMENFASSUNG, "die Zusammenfassung stammt von Hermes, nicht die Kurzfassung von ElevenLabs");
