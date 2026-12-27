@@ -1,4 +1,4 @@
-/* Tarife der Desktop-Fassung, nach vorlage/desktop (styles.css und saal.css). */
+/* Tarife, nach vorlage/desktop (styles.css und saal.css). */
 [data-fassung="desktop"] .band {
   height: calc(2.25 * var(--e));
   background: var(--fliese) 0 0 / calc(2.25 * var(--e)) calc(2.25 * var(--e));
@@ -8,7 +8,7 @@
   position: relative;
   isolation: isolate;
   overflow-x: clip;
-  padding: calc(6.875 * var(--e)) 0;
+  padding: calc(3.25 * var(--e)) 0 calc(3.75 * var(--e));
   background: var(--wandweiss);
   color: var(--tinte);
 }
@@ -36,9 +36,10 @@
 
 [data-fassung="desktop"] .tarife {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: calc(2.75 * var(--e));
-  margin-top: calc(3.25 * var(--e));
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+  align-items: center;
+  gap: calc(1.375 * var(--e));
+  margin-top: calc(2.5 * var(--e));
 }
 
 [data-fassung="desktop"] .tarif {
@@ -86,6 +87,7 @@
   font: 400 calc(4.125 * var(--e)) / 1 var(--serif);
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 [data-fassung="desktop"] .tarif-takt {
@@ -190,27 +192,98 @@
   background: var(--messing);
 }
 
-@media (min-width: 1001px) {
+[data-fassung="desktop"] .tarif-pro {
+  padding: calc(2.875 * var(--e)) calc(2.5 * var(--e));
+}
+
+[data-fassung="desktop"] .tarif-pro h3 {
+  font-size: calc(2.625 * var(--e));
+}
+
+[data-fassung="desktop"] .tarif-pro .tarif-preis b {
+  font-size: calc(4.5 * var(--e));
+}
+
+/* Hochkant auf Tablets richtet sich die Karte nach ihrer Breite. */
+@media (min-width: 700.02px) and (max-aspect-ratio: 1/1) {
+  [data-fassung="desktop"] .tarife {
+    --e: clamp(0.8125rem, 1.95vw, 1.75rem);
+  }
+}
+
+/* Zu schmal für zwei Karten nebeneinander: Sie stehen untereinander und sind so knapp gesetzt, dass beide auf einen
+   Bildschirm passen. Was in beiden Tarifen gleich ist, steht dann nur beim ersten, beim zweiten „Alles aus Starter“. */
+@media (max-width: 700px) {
   [data-fassung="desktop"] .preise {
-    padding: calc(3.25 * var(--e)) 0 calc(3.75 * var(--e));
+    padding: calc(2 * var(--e)) 0 calc(2.25 * var(--e));
+  }
+
+  [data-fassung="desktop"] .preise .sub {
+    margin-top: calc(0.5 * var(--e));
+    font-size: calc(0.9375 * var(--e));
   }
 
   [data-fassung="desktop"] .tarife {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
-    align-items: center;
+    grid-template-columns: minmax(0, 1fr);
     gap: calc(1.375 * var(--e));
-    margin-top: calc(2.5 * var(--e));
+    margin-top: calc(1.125 * var(--e));
   }
 
-  [data-fassung="desktop"] .tarif-pro {
-    padding: calc(2.875 * var(--e)) calc(2.5 * var(--e));
+  [data-fassung="desktop"] :is(.tarif, .tarif-pro) {
+    padding: calc(1.125 * var(--e)) calc(1.25 * var(--e)) calc(1.25 * var(--e));
+    box-shadow:
+      calc(0.625 * var(--e)) calc(0.625 * var(--e)) 0 rgba(60, 35, 10, 0.2),
+      0 0 0 max(1px, 0.0625rem) var(--linie);
   }
 
-  [data-fassung="desktop"] .tarif-pro h3 {
-    font-size: calc(2.625 * var(--e));
+  [data-fassung="desktop"] :is(.tarif, .tarif-pro) h3 {
+    font-size: calc(2 * var(--e));
   }
 
-  [data-fassung="desktop"] .tarif-pro .tarif-preis b {
-    font-size: calc(4.5 * var(--e));
+  [data-fassung="desktop"] .tarif-fuer {
+    max-width: none;
+    margin-top: calc(0.25 * var(--e));
+    font-size: calc(0.9375 * var(--e));
+  }
+
+  [data-fassung="desktop"] .tarif-preis {
+    flex-wrap: nowrap;
+    margin-top: calc(0.625 * var(--e));
+  }
+
+  [data-fassung="desktop"] :is(.tarif, .tarif-pro) .tarif-preis b {
+    font-size: calc(3 * var(--e));
+  }
+
+  [data-fassung="desktop"] .tarif-takt {
+    font-size: calc(0.8125 * var(--e));
+    line-height: 1.35;
+    text-wrap: balance;
+  }
+
+  [data-fassung="desktop"] .tarif-preis strong {
+    margin-top: calc(0.125 * var(--e));
+    font-size: calc(0.9375 * var(--e));
+  }
+
+  [data-fassung="desktop"] .tarif-menge {
+    margin-top: calc(0.75 * var(--e));
+    font-size: calc(0.9375 * var(--e));
+  }
+
+  [data-fassung="desktop"] .tarif ul {
+    gap: calc(0.25 * var(--e));
+    margin: calc(0.75 * var(--e)) 0 calc(0.875 * var(--e));
+    padding-top: calc(0.75 * var(--e));
+    font-size: calc(0.9375 * var(--e));
+    line-height: 1.35;
+  }
+
+  [data-fassung="desktop"] .tarif-pro li:not(.alles) {
+    display: none;
+  }
+
+  [data-fassung="desktop"] .tarif .k {
+    min-height: max(2.75rem, 2.875 * var(--e));
   }
 }

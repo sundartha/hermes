@@ -143,10 +143,6 @@ body.neu {
   text-decoration: none;
 }
 
-.fu .nur-desktop {
-  display: none;
-}
-
 /* Kündigen und Widerrufen: zwei eigene, umrandete Verweise, getrennt von der Verweiszeile */
 .fu-recht {
   display: grid;
@@ -250,14 +246,6 @@ body.neu {
     flex-wrap: wrap;
     gap: 0.25rem 1.25rem;
     justify-content: flex-start;
-  }
-
-  .fu .nur-handy {
-    display: none;
-  }
-
-  .fu .nur-desktop {
-    display: flex;
   }
 
   .fu-recht {

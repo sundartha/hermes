@@ -1,4 +1,4 @@
-/* Ablauf der Desktop-Fassung, nach vorlage/desktop (ablauf.css). Gemeinsames beider Bilder: styles/startseite/ablauf.css. */
+/* Ablauf, nach vorlage/desktop (ablauf.css). Gemeinsames beider Bilder: styles/startseite/ablauf.css. */
 [data-fassung="desktop"] .ablauf {
   position: relative;
   isolation: isolate;
@@ -63,7 +63,7 @@
 /* Hochformat: Wand und Boden stehen frei auf der hellen Seite, mit dem Schlagschatten der Vorlage. */
 [data-fassung="desktop"] .ab-hoch {
   isolation: isolate;
-  width: min(100%, 27.5 * var(--e));
+  width: min(100%, max(19rem, min(27.5 * var(--e), (100vh - 9 * var(--e)) * 360 / 732)));
   margin: 0 auto;
 }
 
@@ -179,7 +179,25 @@
   transition-delay: 2.1s;
 }
 
-@media (min-width: 1260px) {
+/* Mittlere Breite: Das hohe Bild steht links, Einrichten und Fragen rechts daneben. */
+@media (min-width: 700px) and (max-width: 999.98px) {
+  [data-fassung="desktop"] .ablauf > .wrap {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: calc(2.75 * var(--e));
+  }
+
+  [data-fassung="desktop"] .ablauf :is(.ablauf-kopf, .auswahl) {
+    grid-column: 1 / -1;
+  }
+
+  [data-fassung="desktop"] .ablauf-bild {
+    width: max(19rem, min(38vw, (100vh - 17 * var(--e)) * 360 / 732));
+  }
+}
+
+@media (min-width: 1000px) {
   [data-fassung="desktop"] .ablauf-kopf {
     display: flex;
     align-items: flex-end;
@@ -199,7 +217,7 @@
 
   /* In niedrigen Fenstern gibt das Bild nach, aber nur, solange seine Schrift lesbar bleibt. */
   [data-fassung="desktop"] .ablauf-bild {
-    width: min(100%, max(70 * var(--e), (100vh - 14 * var(--e)) * 2.8));
+    width: min(100%, max(62 * var(--e), (100vh - 22 * var(--e)) * 2.8));
   }
 
   [data-fassung="desktop"] .ab-quer {

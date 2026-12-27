@@ -1,21 +1,17 @@
 ---
-// Die Geschichte "Ein Tag im Leben von Julius Caesar" für eine Fassung. Die Fassung steht im Prop, damit
-// ids und Skripte je Fassung getrennt bleiben. Was die Geschichte tut, steht in scripts/geschichte/ablauf.js,
+// Die Geschichte "Ein Tag im Leben von Julius Caesar" . Die Fassung im Prop macht ihre ids eindeutig. Was die Geschichte tut, steht in scripts/geschichte/ablauf.js,
 // ihre Zahlen in lib/geschichte/ablauf.json.
 import Blase from "../geschichte/Blase.astro";
 import Text from "../geschichte/Text.astro";
 import Welt from "../geschichte/Welt.astro";
 import ablauf from "../../lib/geschichte/ablauf.json";
-import handy from "../../lib/geschichte/handy.json";
-import desktop from "../../lib/geschichte/desktop.json";
+import lage from "../../lib/geschichte/desktop.json";
 import "../../styles/geschichte/gemeinsam.css";
 import "../../styles/geschichte/welt.css";
 import "../../styles/geschichte/figuren.css";
-import "../../styles/geschichte/handy.css";
 import "../../styles/geschichte/desktop.css";
 
 const { fassung } = Astro.props;
-const lage = fassung === "handy" ? handy : desktop;
 ---
 
 <section
@@ -38,6 +34,7 @@ const lage = fassung === "handy" ? handy : desktop;
     <li><Text schluessel="tag.schluss1" /> <Text schluessel="tag.schluss2" /> <Text schluessel="tag.schluss3" /> <Text schluessel="tag.schluss4" /></li>
   </ol>
   <div class="fa-skip-halter">
+    <input class="fa-regler" data-teil="regler" type="range" min="0" max="1000" value="0" aria-label="Turn the day: drag the sun" data-i18n-attr="aria-label:tag.reglerAria" />
     <button class="fa-skip" type="button" data-teil="skip" data-i18n-attr="aria-label:tag.skipAria" aria-label="Skip this section"><Text schluessel="tag.skip" /><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6,1.5V10M2.4,6.6L6,10.2L9.6,6.6" /></svg></button>
   </div>
   <div class="fa-stage" data-teil="buehne" aria-hidden="true">
@@ -47,10 +44,10 @@ const lage = fassung === "handy" ? handy : desktop;
         <div class="fa-titel" data-teil="titel">
           <p><Text schluessel="tag.titelOben" /></p>
           <h2><span>Julius</span> <span>Caesar</span></h2>
-          {fassung === "desktop" && <Text class="fa-scrollen" data-teil="scrollen" schluessel="tag.scrollen" />}
+          <Text class="fa-scrollen" data-teil="scrollen" schluessel="tag.scrollen" />
         </div>
         <p class="fa-uhr" data-teil="uhr"><b data-teil="uhrzeit">06:30</b><Text schluessel={ablauf.orte[0][1]} data-teil="ort" /></p>
-        {fassung === "desktop" && <Text tag="p" class="fa-satz" data-teil="satz" schluessel={ablauf.saetze[0][2]} />}
+        <Text tag="p" class="fa-satz" data-teil="satz" schluessel={ablauf.saetze[0][2]} />
         <div class="fa-chat">
           {ablauf.blasen.map((blase) => <Blase blase={blase} />)}
         </div>
@@ -58,10 +55,9 @@ const lage = fassung === "handy" ? handy : desktop;
           <Text schluessel="tag.schluss1" /><Text schluessel="tag.schluss2" /><Text tag="em" schluessel="tag.schluss3" /><em><Text schluessel="tag.schluss4" /><span data-teil="schlusspunkt">.</span></em>
         </p>
       </div>
-      {fassung === "handy" && <Text tag="p" class="fa-weiter" data-teil="weiter" schluessel="tag.weiter" />}
     </div>
   </div>
-  {fassung === "handy" && <i class="fa-ende" aria-hidden="true"></i>}
+  <i class="fa-ende" aria-hidden="true"></i>
   <noscript>
     <style is:inline>
       .fahrt[data-geschichte] { height: auto; scroll-margin: 0; }

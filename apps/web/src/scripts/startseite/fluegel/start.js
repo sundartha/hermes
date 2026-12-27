@@ -45,7 +45,8 @@ export function neuerAuftakt(logo, { mass, beimAbheben }) {
     else if (anteil === 0) return { ...ort, oben: ort.oben - scrollY, luft: 0 };
     anteil = Math.min(1, anteil + dt / mass.dauer);
     const vomLogo = mischeLage({ ...ort, oben: ort.oben - scrollY }, lage, glatt(anteil));
-    return { ...vomLogo, oben: vomLogo.oben - bogenBei(anteil) * mass.bogen, luft: Math.max(lage.luft, luftBei(anteil)) };
+    const ganzImBild = Math.min(vomLogo.oben, vomLogo.breite * mass.hoeheJeBreite);
+    return { ...vomLogo, oben: Math.max(ganzImBild, vomLogo.oben - bogenBei(anteil) * mass.bogen), luft: Math.max(lage.luft, luftBei(anteil)) };
   };
   return { fliege, istVorbei: () => anteil === 1 };
 }

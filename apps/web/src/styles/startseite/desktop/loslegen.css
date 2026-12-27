@@ -1,7 +1,8 @@
-/* Einrichten und Fragen der Desktop-Fassung, nach vorlage/desktop (ablauf.css, ab-unten). Die Liste selbst:
+/* Einrichten und Fragen, nach vorlage/desktop (ablauf.css, ab-unten). Die Liste selbst:
    styles/startseite/fragen.css. */
 [data-fassung="desktop"] .loslegen {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: calc(2.125 * var(--e));
   margin-top: calc(2.25 * var(--e));
 }
@@ -85,7 +86,14 @@
   }
 }
 
-@media (min-width: 1260px) {
+/* Neben dem hohen Bild ist die Spalte schmal, die Adresse muss trotzdem ganz hineinpassen. */
+@media (min-width: 700px) and (max-width: 999.98px) {
+  [data-fassung="desktop"] .ein-adresse code {
+    font-size: max(0.6875rem, 0.7188 * var(--e));
+  }
+}
+
+@media (min-width: 1000px) {
   [data-fassung="desktop"] .loslegen {
     grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
     align-items: start;

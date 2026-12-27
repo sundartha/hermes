@@ -1,9 +1,20 @@
-/* Grundmaße der Desktop-Fassung. --e ersetzt das rem der Vorlage, auch in Kopf, Band und Fuß (rahmen.css).
-   Die Karte „Assistenten verbinden“ und die Cookie-Karte bleiben in rem. Ab 1260 px wächst --e mit dem
-   Fenster, nie unter 0.875rem. Zoom wirkt dort erst, wenn er diese Grenze erreicht oder das Fenster unter 1260 px bringt. */
+/* Grundmaße der Startseite. --e ersetzt das rem der Vorlage, auch in Kopf, Band und Fuß (rahmen.css), und wächst stufenlos mit
+   dem Fenster: quer mit Höhe und Breite, hochkant vor allem mit der Breite. Unter 0.875rem geht es nie, damit alles lesbar
+   bleibt. Es gibt genau zwei Anordnungen, quer und hochkant (max-aspect-ratio: 1/1, wie in der Geschichte), keine Fassung je
+   Gerät. Die Karte „Assistenten verbinden“ und die Cookie-Karte bleiben in rem. */
 [data-fassung="desktop"],
 body:where(:has([data-fassung="desktop"])) > :is(.kopf, .borte, .fu) {
-  --e: 1rem;
+  --e: clamp(0.875rem, min(1.7778vh, 1.1111vw), 4.5rem);
+  /* Einheit des Startbildschirms und des Kopfs darüber: 100 davon füllen ihn von oben bis unten, 161 von links nach rechts.
+     In sehr niedrigen Fenstern (Handy quer) füllt ihn schon die Szene ohne die Stimmen, die dann darunter stehen. */
+  --u: min(max(0.992svh, min(1.19svh, 0.325rem)), 0.62vw);
+}
+
+@media (max-aspect-ratio: 1/1) {
+  [data-fassung="desktop"],
+  body:where(:has([data-fassung="desktop"])) > :is(.kopf, .borte, .fu) {
+    --e: clamp(0.875rem, min(0.8rem + 0.82vw, 1.95vh), 4.5rem);
+  }
 }
 
 [data-fassung="desktop"] {
@@ -33,36 +44,62 @@ body:where(:has([data-fassung="desktop"])) > :is(.kopf, .borte, .fu) {
 }
 
 [data-fassung="desktop"] .wrap {
-  width: min(73.75 * var(--e), 100% - 2 * max(1.5 * var(--e), env(safe-area-inset-left), env(safe-area-inset-right)));
+  width: min(92 * var(--e), 100% - 2 * max(1.5 * var(--e), 4.5vw, env(safe-area-inset-left), env(safe-area-inset-right)));
   margin: 0 auto;
 }
 
 /* Jeder Abschnitt füllt das Fenster, damit beim Anhalten (scripts/startseite/haltepunkte.js) kein Nachbar mit im Bild steht.
    Den Schluss füllt der Fuß mit Borte auf, zusammen 12.75 --e hoch (rahmen.css). */
-@media (min-width: 1001px) {
-  [data-fassung="desktop"] > :is(.schutz, .preise, .ablauf, .schluss) {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    min-height: 100vh;
+[data-fassung="desktop"] > :is(.schutz, .preise, .ablauf, .schluss) {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 100vh;
+}
+
+[data-fassung="desktop"] > .schutz {
+  justify-content: space-between;
+}
+
+[data-fassung="desktop"] > .schluss {
+  min-height: calc(100vh - 12.75 * var(--e));
+}
+
+/* Ein Wisch führt einen Abschnitt weiter. In der langen Geschichte scrollt man zwischen Anfang und Ende frei. Nur bei Touch:
+   Ein Mausrad dreht so kurze Stücke, dass die Seite jedes Mal zurückspränge; dort hält haltepunkte.js an.
+   Erst ab dem ersten Wisch (scripts/startseite/einrasten.js): Rastet die Seite schon beim Laden ein, springt sie nach Neuladen
+   und „Zurück“ von der alten Stelle weg. Rastet sie schon beim Aufsetzen des Fingers ein, springt sie beim Tippen weg. */
+@media (pointer: coarse) {
+  html[data-rastet-ein] {
+    scroll-snap-type: y mandatory;
   }
 
-  [data-fassung="desktop"] > .schutz {
-    justify-content: space-between;
-  }
-
-  [data-fassung="desktop"] > .schluss {
-    min-height: calc(100vh - 12.75 * var(--e));
+  [data-fassung="desktop"] > section {
+    scroll-snap-align: start;
   }
 }
 
-@media (min-width: 1260px) {
-  [data-fassung="desktop"],
-  body:where(:has([data-fassung="desktop"])) > :is(.kopf, .borte, .fu) {
-    --e: clamp(0.875rem, min(1.7778vh, 1.1111vw), 4.5rem);
+/* Safari auf dem iPhone zeigt die Seite auch hinter der Uhr und hinter seiner Leiste. Jeder Abschnitt ragt dort deshalb oben und
+   unten mit seiner Farbe über den Bildschirm hinaus: So steht nie der Rand des Nachbarn im Bild. */
+@media (max-aspect-ratio: 1/1) and (pointer: coarse) {
+  [data-fassung="desktop"] {
+    --ob: 4.5rem;
+    --un: 5rem;
   }
 
-  [data-fassung="desktop"] .wrap {
-    width: min(92 * var(--e), 100% - 2 * max(1.75 * var(--e), 4.5vw, env(safe-area-inset-left), env(safe-area-inset-right)));
+  [data-fassung="desktop"] > :is(.schutz, .preise, .ablauf, .schluss) {
+    min-height: calc(var(--ob) + 100lvh + var(--un));
+    border: solid transparent;
+    border-width: var(--ob) 0 var(--un);
+    scroll-margin: calc(-1 * var(--ob)) 0 calc(-1 * var(--un));
+  }
+
+  [data-fassung="desktop"] > :is(.schutz, .preise, .ablauf, .schluss)::before {
+    inset: calc(-1 * var(--ob)) 0 calc(-1 * var(--un));
+  }
+
+  [data-fassung="desktop"] > .schluss {
+    min-height: calc(var(--ob) + 100lvh - 19 * var(--e));
+    border-bottom: 0;
   }
 }

@@ -1,0 +1,84 @@
+/* Zettel zum Antippen (components/startseite/Auswahl.astro). Der gewählte liegt flach auf, die anderen heben sich ab. */
+.auswahl {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(0.625 * var(--e));
+  margin-top: calc(1.125 * var(--e));
+}
+
+.auswahl-frage {
+  margin-right: calc(0.25 * var(--e));
+  font: 400 italic calc(1.25 * var(--e)) / 1.1 var(--serif);
+}
+
+.auswahl button {
+  position: relative;
+  min-height: calc(2.375 * var(--e));
+  padding: 0 calc(0.9375 * var(--e));
+  border: 0;
+  border-radius: 0.125rem;
+  background: var(--papier);
+  color: var(--tinte);
+  font: 600 calc(0.9375 * var(--e)) / 1 var(--sans);
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: calc(0.1875 * var(--e)) calc(0.1875 * var(--e)) 0 rgba(20, 8, 4, 0.28);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Trefferfläche mindestens 44 px hoch */
+.auswahl button::after {
+  content: "";
+  position: absolute;
+  inset: -0.3125rem 0;
+}
+
+.auswahl button:nth-of-type(odd) {
+  rotate: -0.8deg;
+}
+
+.auswahl button:nth-of-type(even) {
+  rotate: 0.7deg;
+}
+
+.auswahl button[aria-pressed="true"] {
+  background: var(--ocker);
+  box-shadow: none;
+  translate: calc(0.125 * var(--e)) calc(0.125 * var(--e));
+}
+
+/* Hochkant steht die Frage in einer eigenen Zeile, die drei Zettel darunter nebeneinander. */
+@media (max-aspect-ratio: 1/1) {
+  .auswahl-frage {
+    flex: 0 0 100%;
+  }
+}
+
+@media (max-width: 480px) {
+  .auswahl {
+    gap: calc(0.5 * var(--e));
+  }
+
+  .auswahl button {
+    padding: 0 calc(0.5625 * var(--e));
+    font-size: calc(0.8125 * var(--e));
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .auswahl button {
+    transition:
+      translate 0.2s var(--weich),
+      box-shadow 0.2s var(--weich),
+      background-color 0.2s ease;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .auswahl button[aria-pressed="false"]:hover {
+    translate: -1px -1px;
+    box-shadow: calc(0.25 * var(--e)) calc(0.25 * var(--e)) 0 rgba(20, 8, 4, 0.3);
+  }
+}

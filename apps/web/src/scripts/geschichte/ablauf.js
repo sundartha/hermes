@@ -1,6 +1,5 @@
 import { LANG_EVENT, t } from "../../lib/i18n.js";
 import daten from "../../lib/geschichte/ablauf.json";
-import handy from "../../lib/geschichte/handy.json";
 import desktop from "../../lib/geschichte/desktop.json";
 import { ausklang, glatt, klemme, spur, strecke } from "./rechnen.js";
 import { neueBlasen } from "./blasen.js";
@@ -8,8 +7,8 @@ import { zeigeFenster, zeigeZettel } from "./einblendungen.js";
 import { neuerBote } from "./bote.js";
 import { neueKamera } from "./kamera.js";
 import { neuerHimmel } from "./himmel.js";
+import { lassDrehen } from "./regler.js";
 
-const LAGEN = { handy, desktop };
 const HOCHKANT_WIE_IN_DESKTOP_CSS = "(max-aspect-ratio: 1/1)";
 
 const RUHIG_MEDIUM = "(prefers-reduced-motion: reduce)";
@@ -172,9 +171,9 @@ function zeigeStatisten(statisten, stand) {
   statisten.forEach((element) => element.style.setProperty("transform", `rotate(${(Number(element.dataset.neigung) * hoert).toFixed(ZIFFERN)}deg)`));
 }
 
-function lageFuer(fassung) {
-  const { hoch, ...lage } = LAGEN[fassung];
-  return hoch && matchMedia(HOCHKANT_WIE_IN_DESKTOP_CSS).matches ? { ...lage, ...hoch } : lage;
+function lageFuerDasFenster() {
+  const { hoch, ...lage } = desktop;
+  return matchMedia(HOCHKANT_WIE_IN_DESKTOP_CSS).matches ? { ...lage, ...hoch } : lage;
 }
 
 function setzeKlassen(box) {
@@ -219,6 +218,7 @@ class Geschichte {
     this.bote = neuerBote(this.teile.bote, this);
     this.fuehrungsdaten = { "g": 0, "x": 0, "y": 0, "w": 0, "rot": 0, "luft": 0, "nach": () => {} };
     this.weg = wegTabelle(daten.stuecke);
+    this.stelleRegler = lassDrehen(this.teile.regler, this);
     this.medium = matchMedia(RUHIG_MEDIUM);
     this.ruhig = this.medium.matches;
     this.stand = -1;
@@ -242,11 +242,13 @@ class Geschichte {
     zeigeFenster(this.teile, this.lage.fenster, stand);
     zeigeZettel(this.teile, this.lage.zettel, stand);
     this.bote.zeige(stand);
-    if (this.teile.weiter) setzeDeckkraft(this.teile.weiter, 1 - strecke(stand, ...daten.weiter));
-    if (this.teile.scrollen) setzeDeckkraft(this.teile.scrollen, 1 - strecke(stand, ...daten.scrollen));
+    setzeDeckkraft(this.teile.scrollen, 1 - strecke(stand, ...daten.scrollen));
     setzeDeckkraft(this.teile.titel, 1 - strecke(stand, ...daten.titel));
     setzeDeckkraft(this.teile.schluss, strecke(stand, ...daten.schluss));
-    klappe(this.teile.skip, this.fest && stand > daten.skip[0] && stand < daten.skip[1]);
+    const mittendrin = this.fest && stand > daten.skip[0] && stand < daten.skip[1];
+    klappe(this.teile.skip, mittendrin);
+    klappe(this.teile.regler, mittendrin);
+    this.stelleRegler({ "anteil": anteilBei(this.weg, this.ziel), "nacht": stand > daten.mond.ab, "uhrzeit": this.teile.uhrzeit.textContent });
   }
 
   schritt(jetzt) {
@@ -282,7 +284,7 @@ class Geschichte {
     const { section, vorn } = this;
     section.style.setProperty("--pa", `${section.getBoundingClientRect().top + scrollY + vorn.offsetTop}px`);
     section.style.setProperty("--pl", `${Math.max(1, section.offsetHeight - this.teile.buehne.offsetHeight)}px`);
-    this.lage = lageFuer(this.fassung);
+    this.lage = lageFuerDasFenster();
     this.kamera.messe(this.lage);
     this.blasen.messe(this.lage);
     this.himmel.messe(this.lage);
@@ -304,11 +306,14 @@ class Geschichte {
     else this.anfordern();
   }
 
-  haltepunkte() {
-    const { section, vorn, teile, weg, lage } = this;
+  stelleBei(anteil) {
+    const { section, vorn, teile } = this;
     const anfang = section.getBoundingClientRect().top + scrollY + vorn.offsetTop;
-    const laenge = section.offsetHeight - teile.buehne.offsetHeight;
-    return lage.haltepunkte.map((stand) => anfang + anteilBei(weg, stand) * laenge);
+    return anfang + anteil * (section.offsetHeight - teile.buehne.offsetHeight);
+  }
+
+  haltepunkte() {
+    return this.lage.haltepunkte.map((stand) => this.stelleBei(anteilBei(this.weg, stand)));
   }
 
   fuehrung() {

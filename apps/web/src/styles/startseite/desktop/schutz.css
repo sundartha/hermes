@@ -1,5 +1,5 @@
-/* Schutz der Desktop-Fassung, nach vorlage/desktop (schutz.css und saal.css). Bis 760 px zeigt das Bild den hohen
-   Ausschnitt der Zeichnung (800 × 980), darüber den breiten (1700 × 730) mit der Mauer. */
+/* Schutz, nach vorlage/desktop (schutz.css und saal.css). Hochkant zeigt das Bild den hohen Ausschnitt der Zeichnung
+   (800 × 980), quer den breiten (1700 × 730) mit der Mauer. */
 [data-fassung="desktop"] .schutz {
   position: relative;
   isolation: isolate;
@@ -52,13 +52,13 @@
   aspect-ratio: 800 / 980;
 }
 
-@media (max-width: 760px) {
+@media (max-aspect-ratio: 1/1) {
   [data-fassung="desktop"] .schutz {
     padding-top: calc(3.25 * var(--e));
   }
 
   [data-fassung="desktop"] .schutz h2 {
-    font-size: min(8.3vw, 2.75 * var(--e));
+    font-size: min(8.3vw, 2.9 * var(--e));
   }
 
   [data-fassung="desktop"] .schutz h2 em {
@@ -71,12 +71,12 @@
   }
 
   [data-fassung="desktop"] .sw-szene {
-    width: 100%;
+    width: min(100%, max(20rem, (100vh - 15.5 * var(--e)) * 800 / 980));
     margin-top: calc(1.125 * var(--e));
   }
 }
 
-@media (min-width: 760.02px) {
+@media (min-aspect-ratio: 1001/1000) {
   [data-fassung="desktop"] .sw-szene {
     position: relative;
     aspect-ratio: 1700 / 730;
