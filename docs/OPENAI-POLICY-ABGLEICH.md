@@ -485,16 +485,19 @@ behandelt `docs/OPENAI-TOOL-INVENTORY.md`, nicht dieses Dokument.
 
 ### Commerce: keine Abo-/Upgrade-Anzeige
 
-> "Users may sign in to an existing paid account and access features already included in their subscription. Plugins must not display subscription plans, initiate new subscriptions, or promote upgrades." - https://developers.openai.com/plugins/app-guidelines (Abschnitt "Commerce and monetization")
+> "Users may sign in to an existing paid account and access features already included in their subscription. Plugins must not display subscription plans, initiate new subscriptions, or promote upgrades. If a certain plugin feature requires a different plan or entitlement (e.g., a different subscription tier or additional credits) than the user’s, the plugin may explain that. This information should help users understand why the feature is unavailable, and should not initiate a checkout or transaction flow. Specifically, plugins may: Explain that a certain feature is not available with the user’s current plan or entitlement. Link to an informational page describing available plans or entitlement options. Plugins may not: Link directly to a checkout or other transactional page. Link to a page that explicitly initiates the process to upgrade, subscribe, or complete a purchase." - https://developers.openai.com/plugins/plugin-guidelines (Abschnitt 5.1 "Commerce and monetization", abgerufen am 2026-12-27)
 
 - Einschlaegig: ja, Hermes rechnet ueber ein Abo ab.
 - Befund: `grep -rliE 'upgrade|pricing|checkout|subscribe' src/ui src/mcp/mcp-tools.js src/mcp/mcp-server-info.js`
   liefert 0 Dateien (Gegenprobe `grep -rliE 'call_id' src/ui src/mcp/mcp-tools.js` liefert 2).
-- Hinweis mit Kauflink: Wer verbunden ist, aber kein Hermes-Konto hat, bekommt von jedem Werkzeug den
-  Hinweis, dass ein Tarif fehlt, mit Link auf `/app/bezahlen` (`src/mcp/mcp-no-tenant.js#buildNoTenantResult`).
-  Preise und Tarifnamen nennt er nicht, gekauft wird auf der Website. So am 2026-12-27 entschieden (#9527).
-- Offene Spannung: Der Hinweis kann als "initiate new subscriptions" gelten und die Aufnahme ins
-  Plugin-Verzeichnis gefaehrden. Vor einer Einreichung entscheidet der Betreiber, ob er bleibt.
+- Hinweis ohne Hermes-Konto: Wer verbunden ist, aber kein Hermes-Konto hat, erfaehrt von jedem Werkzeug,
+  dass es ohne Tarif nicht verfuegbar ist (`src/i18n/mcp-texts.ts#NO_TENANT_LINKED`). Der Link fuehrt auf die
+  Preisuebersicht der Website (`src/begriffe/website.ts#PREISUEBERSICHT_URL`), nicht auf die Kasse. Preise und
+  Tarifnamen nennt der Hinweis nicht.
+- Offen: Der Ablehnungstext bei verbrauchten Minuten sagt "upgrade your plan"
+  (`src/i18n/mcp-denial-texts.ts#minutes`) und kann als "promote upgrades" gelten.
+- Offen: `get_agent_status` verlinkt den Kundenbereich (`src/anrufe/routen/api-read.ts#portalUrl`), der ohne
+  laufendes Abo zur Kasse weiterleitet (#9527).
 - Nicht geprueft: der Wortlaut aller Ablehnungstexte bei erschoepftem Guthaben.
 - Status: `teilweise`.
 

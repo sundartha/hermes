@@ -1,3 +1,4 @@
+import { PREISUEBERSICHT_URL } from "../begriffe/eingang.ts";
 import { MCP_DENIAL_TEXTS } from "./mcp-denial-texts.ts";
 
 function countedText(lang: string, singular: (count: number) => string, plural: (count: number) => string) {
@@ -15,6 +16,7 @@ export const MCP_ERROR_CODE = Object.freeze({
   UPSTREAM_UNREACHABLE: "upstream_unreachable",
   CALL_START_UNCONFIRMED: "call_start_unconfirmed",
   HOP_TIMEOUT: "hop_timeout",
+  NO_TENANT_LINKED: "no_tenant_linked",
   DENIAL_UNKNOWN: "denial_unknown",
   NOT_FOUND: "not_found",
   NOT_PERMITTED: "not_permitted",
@@ -47,6 +49,12 @@ export const MCP_TEXTS = Object.freeze({
       [MCP_ERROR_CODE.HOP_TIMEOUT]:
         "Timed out while waiting for a response - the action may have completed anyway. Please " +
         "check the current status instead of blindly retrying the action.",
+      [MCP_ERROR_CODE.NO_TENANT_LINKED]:
+        "You're connected, but this sign-in has no Hermes plan yet, so this tool is not available. " +
+        "Already a Hermes customer? Don't buy again, sign in with the account you use for Hermes. " +
+        `New here? The plans are described at ${PREISUEBERSICHT_URL} . If you decide on one, sign in on ` +
+        "the website with the same email address before you pay, then this connection works without " +
+        "reconnecting.",
       [MCP_ERROR_CODE.DENIAL_UNKNOWN]:
         "The call was refused by a safety or account check. No call was placed. Details are " +
         "shown in the Hermes dashboard.",
@@ -73,11 +81,6 @@ export const MCP_TEXTS = Object.freeze({
         "try again.",
     }),
     denials: MCP_DENIAL_TEXTS.en,
-    noTenantLinked: (kaufUrl: string) =>
-      "You're connected, but this sign-in has no Hermes plan yet. Already a Hermes customer? " +
-      "Don't buy again, sign in with the account you use for Hermes. " +
-      `New here? Choose a plan: ${kaufUrl} - use the same email address you signed in with, ` +
-      "then this connection works right away.",
     emptyCalls: "No calls yet.",
     emptyInbox: "No new calls.",
     inboxSummaryUnavailable: "Summary unavailable (technical error).",

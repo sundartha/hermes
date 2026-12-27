@@ -111,7 +111,6 @@ export function makeMcpRoutes({ config, store, requestTenant, mandantAufloesen, 
       };
       const register = scopedTenant === TENANT_REJECT ? registerNoTenantStubs : registerTools;
       register(server, {
-        publicUrl: config.server.publicUrl,
         texte,
         identity,
         scopedTenant,
