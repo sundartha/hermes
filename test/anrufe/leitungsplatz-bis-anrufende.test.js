@@ -10,7 +10,7 @@ import { beinLegtAuf, gespraechVerbinden, meldeEreignis, starteSchaltbarenAnbiet
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { endeSchreibenScheitert } from "./datenbank-stoerung.js";
+import { speichernDesEndes, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { calleeVon, elVon } from "./el-bein-attrappe.js";
 import { fehler, TEXML_UNBEKANNT, texmlBeendet, texmlStatus } from "./leitung-nachfrage-attrappe.js";
 
@@ -406,30 +406,13 @@ test("9012 Ende (Startfehler, Ausgang unklar): meldet sich die Leitung nach dem 
   await wirdAngenommen(kunde, "die Leitung ist weg");
 });
 
-const KENNUNG_ABGELEHNT = (kunde) => ({
-  einrichten: [
-    `CREATE FUNCTION kennung_pba_abgelehnt() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'Testaufbau: Kennung nicht speicherbar'; END $$ LANGUAGE plpgsql`,
-    `CREATE TRIGGER kennung_pba_abgelehnt BEFORE UPDATE ON call FOR EACH ROW
-      WHEN (NEW.tenant_id = '${kunde}' AND NEW.call_control_id IS DISTINCT FROM OLD.call_control_id) EXECUTE FUNCTION kennung_pba_abgelehnt()`,
-  ],
-  beheben: ["DROP TRIGGER kennung_pba_abgelehnt ON call", "DROP FUNCTION kennung_pba_abgelehnt()"],
-});
-
-async function fuehreAus(anweisungen) {
-  for (const anweisung of anweisungen) await umgebung.srv.sql(anweisung);
-}
-
 test("9012 Ende (Startfehler nach der Wahl): die schon gewaehlte Leitung zaehlt mit, bis Telnyx ihr Ende meldet", GRENZE, async (t) => {
   const kunde = neuerKunde();
   await gewaehlterAnruf(kunde);
   const to = neuesZiel();
-  const stoerung = KENNUNG_ABGELEHNT(kunde);
-  await fuehreAus(stoerung.einrichten);
-  try {
-    assert.equal((await rufeAn(kunde, { to })).status, HTTP_SERVER_FEHLER, "Vorbedingung: der Start scheitert nach der Wahl");
-  } finally {
-    await fuehreAus(stoerung.beheben);
-  }
+  const stoerung = await stoereDatenbank(t, umgebung.srv.sql, { tabelle: "call", bei: "UPDATE", wenn: `NEW.tenant_id = '${kunde}' AND NEW.call_control_id IS DISTINCT FROM OLD.call_control_id` });
+  assert.equal((await rufeAn(kunde, { to })).status, HTTP_SERVER_FEHLER, "Vorbedingung: der Start scheitert nach der Wahl");
+  await stoerung.beheben();
   const { callId } = telnyx.gewaehlt.find((wahl) => wahl.to === to);
   await beendetBis(t, callId);
   await auflegenVersucht(t, [calleeVon(callId)]);
@@ -477,9 +460,9 @@ test("9012: laesst sich das Ende zunaechst nicht speichern, zaehlt der Anruf nac
   await gewaehlterAnruf(kunde);
   const callId = await verbundenesGespraech(t, kunde);
   telnyx.antworten.set(elVon(callId), SCHEITERT);
-  const stoerung = await endeSchreibenScheitert(umgebung.srv.sql, callId);
+  const stoerung = await stoereDatenbank(t, umgebung.srv.sql, speichernDesEndes(callId));
   await beinLegtAuf(umgebung.srv, callId).catch(() => undefined);
-  await umgebung.srv.warteBis(t, async () => (await stoerung.versuche()) >= 1, [telnyx.ereignisse]);
+  await umgebung.srv.warteBis(t, async () => (await stoerung.treffer()) >= 1, [telnyx.ereignisse]);
   await stoerung.beheben();
   await beendetBis(t, callId);
   await wirdAbgelehnt(kunde, "das Ende ist nachgeholt, die Leitung zu ElevenLabs besteht noch");

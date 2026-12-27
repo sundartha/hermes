@@ -13,8 +13,8 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 const ANTWORT_NACH_EINER_MINUTE = fileURLToPath(new URL("antwort-nach-einer-minute.mjs", import.meta.url));
 const MODELL = "deepseek-v4-pro";
 const ZWEITES_MODELL = "claude-sonnet-5";
-const EIN_MODELL = { CLAUDE_MODEL: MODELL, PRECALL_BRIEFING_MODEL: MODELL };
-const ZWEI_MODELLE = { CLAUDE_MODEL: MODELL, PRECALL_BRIEFING_MODEL: ZWEITES_MODELL };
+const EIN_MODELL = { LLM_MODEL: MODELL, PRECALL_BRIEFING_MODEL: MODELL };
+const ZWEI_MODELLE = { LLM_MODEL: MODELL, PRECALL_BRIEFING_MODEL: ZWEITES_MODELL };
 const NICHT_ERREICHBAR = "http://127.0.0.1:9";
 
 const INHABER_MIT_NUMMER = seedState({
@@ -160,7 +160,7 @@ test("npm run check fragt mit LLM_PROVIDER=anthropic beide Modelle unter ANTHROP
     LLM_PROVIDER: "anthropic",
     ANTHROPIC_BASE_URL: anthropic.url,
     ANTHROPIC_API_KEY: ANTHROPIC_SCHLUESSEL_BEISPIEL,
-    CLAUDE_MODEL: "claude-haiku-4-5",
+    LLM_MODEL: "claude-haiku-4-5",
     PRECALL_BRIEFING_MODEL: "claude-sonnet-5",
   });
   const nachModell = anthropic.anfragen.toSorted((links, rechts) => links.model.localeCompare(rechts.model));

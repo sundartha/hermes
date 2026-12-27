@@ -30,6 +30,12 @@ export function timerStepS(gezeigt: number, ziel: number): number {
   return abweichung < -TIMER_TOLERANCE_S ? TIMER_MAX_CATCHUP_S : 1;
 }
 
+function zeigtDauer(daten: object): boolean {
+  const status = feld(daten, "status");
+  if (!isTerminalStatus(status)) return status === "in_progress";
+  return parseTimestampMs(feld(daten, "answered_at")) !== null || Number(feld(daten, "duration_s") ?? 0) > 0;
+}
+
 interface Anker {
   answeredMs: number;
   serverMs: number;
@@ -50,6 +56,12 @@ export class Laufzeit {
   }
 
   apply(daten: object, umlaufMs: number): void {
+    if (!feld(daten, "status")) return;
+    if (!zeigtDauer(daten)) {
+      this.stoppe();
+      this.anzeige.setDisplayText(DAUER_ANZEIGE, "");
+      return;
+    }
     const answeredMs = parseTimestampMs(feld(daten, "answered_at"));
     const serverMs = parseTimestampMs(feld(daten, "server_time"));
     const live = !isTerminalStatus(feld(daten, "status"));
@@ -73,6 +85,8 @@ export class Laufzeit {
     this.anker = null;
     if (this.bildId !== null) this.fenster.cancelAnimationFrame(this.bildId);
     this.bildId = null;
+    this.gezeigtS = null;
+    this.letztesZielS = null;
   }
 
   private zielS({ answeredMs, serverMs, perfMs }: Anker): number {

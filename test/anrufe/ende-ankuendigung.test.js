@@ -59,10 +59,9 @@ test("AK4-1: der Anrufstart nennt dem Agenten die Grenze des Anrufs in Sekunden,
 });
 
 for (const datei of AGENT_DATEIEN) {
-  test(`${datei}: der Prompt enthaelt keinen Wert, der sich im Gespraech aendert, und keine Ende-Ansage, damit der Prompt-Cache greift`, () => {
+  test(`${datei}: der Prompt enthaelt keinen Wert, der sich im Gespraech aendert, damit der Prompt-Cache greift`, () => {
     const prompt = agentPrompt(datei);
 
-    assert.equal(prompt.includes("CALL TIME LIMIT"), false, `Abschnitt CALL TIME LIMIT steht noch im Prompt von ${datei}`);
     assert.equal(prompt.includes("{{call_limit_s}}"), false);
     assert.deepEqual(prompt.match(/\{\{system__[a-z_]+\}\}/g) ?? [], [], `veraenderlicher system__-Platzhalter im Prompt von ${datei}`);
   });

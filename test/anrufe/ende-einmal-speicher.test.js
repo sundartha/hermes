@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore } from "../pg-helpers.js";
+import { andereInstanzSchreibtZuerst, andereInstanzSpeichertEnde, lesenDesAnrufs } from "../gemeinsam/datenbank-stoerung.js";
+import { BOOTSTRAP_TENANT_ID, makePgStore, makePgTestStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
 
 async function instanz(runner) {
   const store = makePgStore(runner);
@@ -26,6 +27,19 @@ test("Beenden einmal: von zwei Instanzen, die den Anruf als aktiv im Spiegel hab
   assert.equal((await a.beendeAnrufEinmal(call.id, "completed"))?.id, call.id);
   assert.equal(await b.beendeAnrufEinmal(call.id, "failed"), null);
   assert.deepEqual(await zeile(db, call.id), { status: "completed", failure_reason: null });
+});
+
+test("Beenden einmal: speichert eine andere Instanz das Ende, nachdem diese den Anruf noch als laufend gelesen hat, meldet diese verloren, und das Ende der anderen bleibt", async (t) => {
+  const db = await pgliteAlsRolleOhneSuperuser();
+  const a = await instanz({ withClient: (arbeit) => arbeit(db) });
+  const call = await neuerAnruf(a);
+  const { schreibt } = andereInstanzSpeichertEnde(call.id, { status: "failed", grund: "busy", endeUm: "2026-01-15T10:30:00.000Z" });
+  const andere = await andereInstanzSchreibtZuerst(t, (text) => db.query(text), { ...lesenDesAnrufs(call.id), schreibt });
+  const beendet = await a.beendeAnrufEinmal(call.id, "completed", null);
+  await andere.beheben();
+  assert.equal(beendet, null);
+  await db.query("SELECT set_config('app.current_tenant', $1, false)", [BOOTSTRAP_TENANT_ID]);
+  assert.deepEqual(await zeile(db, call.id), { status: "failed", failure_reason: "busy" });
 });
 
 test("Beenden einmal: ein zweiter Aufruf auf derselben Instanz und ein unbekannter Anruf melden verloren", async () => {

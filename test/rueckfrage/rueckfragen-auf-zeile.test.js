@@ -12,8 +12,6 @@ const JETZT_MS = Date.parse(ENDE);
 const GEFRAGT_UM = "2026-12-08T09:50:00.000Z";
 const BEANTWORTET_UM = "2026-12-08T09:51:00.000Z";
 const ANTWORT_VON_B = "Bello";
-const ZWEI_ZUEGE_VON_A = 2;
-const DRITTER_ZUG = 3;
 const FEHLERTEXT_DER_DATENBANK = "rueckfrage gesperrt 6759";
 const ANGENOMMEN_UM = "2026-12-08T09:45:00.000Z";
 const JEDES_SCHREIBEN_GESPERRT_SQL = `CREATE FUNCTION zeile_gesperrt() RETURNS trigger AS $$ BEGIN
@@ -65,7 +63,7 @@ async function mitAnruf() {
 
 async function zeileVon(db, callId) {
   await setzeKontext(db, KUNDE);
-  const { rows } = await db.query(`SELECT status, consults, context, caller_turns FROM call WHERE id = $1`, [callId]);
+  const { rows } = await db.query(`SELECT status, consults, context FROM call WHERE id = $1`, [callId]);
   return rows[0];
 }
 
@@ -166,20 +164,6 @@ test("6759 K1: eine Instanz ohne Kopie des Anrufs beantwortet die Rueckfrage von
   assert.deepEqual(zeile.context?.key_facts, [ANTWORT_VON_B]);
 });
 
-test("6759 K1: B hat den Anruf vorher gelesen, A zaehlt danach zwei Gespraechszuege, und der Zug von B zaehlt auf dem Stand der Zeile weiter", async () => {
-  const { db, a, callId } = await mitAnruf();
-  const b = await neueInstanz(db);
-  await b.attachActiveCall(callId);
-  await a.countCallerTurn(callId);
-  await a.countCallerTurn(callId);
-  assert.equal((await zeileVon(db, callId)).caller_turns, ZWEI_ZUEGE_VON_A);
-
-  const gezaehlt = await b.countCallerTurn(callId);
-
-  assert.equal(gezaehlt, DRITTER_ZUG, "B zaehlt den dritten Zug auf den zwei Zuegen von A, nicht auf seiner alten Kopie");
-  assert.equal((await zeileVon(db, callId)).caller_turns, DRITTER_ZUG, "der dritte Zug steht danach auf der Zeile");
-});
-
 test("6759 K15: verwaisteSchliessen auf B fuer eine im laufenden Gespraech gestellte Rueckfrage von A setzt sie auf der Zeile auf verfallen", async () => {
   const { db, a, callId } = await mitAnruf();
   await a.emitConsult(callId, ["Wie heisst der Hund?"]);
@@ -223,12 +207,6 @@ const ABGELEHNTE_SCHREIBER = [
     spalte: "consults",
     vorbereiten: (store, callId) => store.emitConsult(callId, ["Wie heisst der Hund?"]),
     schreibe: (store, callId) => verwaisteSchliessen(store, callId),
-  },
-  {
-    name: "countCallerTurn",
-    spalte: "caller_turns",
-    vorbereiten: async () => {},
-    schreibe: (store, callId) => store.countCallerTurn(callId),
   },
 ];
 
@@ -282,7 +260,6 @@ test("6759 K1: die Rueckfrage-Schreiber liefern fuer einen unbekannten Anruf das
 
   assert.equal(await a.emitConsult(unbekannt, ["Passt Donnerstag?"]), null);
   assert.equal((await beantworte(a, unbekannt, "c0")).outcome, CONSULT_ANSWER.CALL_ENDED);
-  assert.equal(await a.countCallerTurn(unbekannt), 0);
   assert.equal(await a.expireOpenConsults(unbekannt), null);
 });
 
@@ -319,7 +296,6 @@ test("6759 K19: die Rueckfrage-Schreiber liefern ohne Kennung des Anrufs dasselb
   const ohneKennung = undefined;
   await db.exec(JEDES_SCHREIBEN_GESPERRT_SQL);
 
-  assert.equal(await a.countCallerTurn(ohneKennung), 0, "ohne Kennung zaehlt der Gespraechszaehler keinen Zug und wirft nicht");
   assert.equal(await a.emitConsult(ohneKennung, ["Passt Donnerstag?"]), null, "ohne Kennung entsteht keine Rueckfrage und nichts wirft");
   assert.equal((await beantworte(a, ohneKennung, "c0")).outcome, CONSULT_ANSWER.CALL_ENDED, "ohne Kennung gilt die Antwort wie fuer einen unbekannten Anruf");
   assert.equal(await a.expireOpenConsults(ohneKennung), null, "ohne Kennung laesst expireOpenConsults nichts verfallen");

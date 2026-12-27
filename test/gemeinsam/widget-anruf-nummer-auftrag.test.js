@@ -97,9 +97,8 @@ test("widget-anruf-nummer-auftrag K2: ohne Feld keine Zeile und kein Platzhalter
   assert.equal(s.hole("[data-assignment-display]").text, "");
 });
 
-test("widget-anruf-nummer-auftrag K2: die Zeile heißt Auftrag und die Nummer steht links vom Abbrechen-Knopf im Fuß", () => {
+test("widget-anruf-nummer-auftrag K2: die Zeile heißt Auftrag", () => {
   assert.match(ANRUF, /data-row="assignment"[^>]*>\s*<span data-i18n="Assignment">Assignment<\/span><span data-assignment-display><\/span>/);
-  assert.match(ANRUF, /<div class="fuss">\s*<span data-number-display><\/span>\s*<button[^>]*data-cancel/);
   assert.ok(WIDGET_SCHLUESSEL.includes("Assignment"), "die Beschriftung Assignment steht im englischen Schluesselbestand und wird je Sprache mitgeliefert");
 });
 

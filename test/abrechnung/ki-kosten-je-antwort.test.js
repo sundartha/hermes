@@ -164,7 +164,7 @@ after(async () => {
 const LLM_ENV = {
   ANTHROPIC_BASE_URL: modell.url,
   ANTHROPIC_API_KEY: "test-ki-kosten-key",
-  CLAUDE_MODEL: MODELL,
+  LLM_MODEL: MODELL,
   LLM_BREAKER_THRESHOLD: "1000",
   RETENTION_DAYS: String(AUFBEWAHRUNG_TAGE),
 };

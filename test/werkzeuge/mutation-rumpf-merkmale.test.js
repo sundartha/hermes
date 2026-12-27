@@ -60,7 +60,7 @@ test("Der Text im geleerten Funktionsrumpf bestimmt die Reihenfolge: Die Datei m
 
 test("Tötet keine erreichende Testdatei den Rumpf-Mutanten, überlebt er und alle erreichenden Dateien sind gelaufen", () => {
   mitAufbau(false, (urteil, gelaufen) => {
-    assert.deepEqual(urteil, { id: "3", ergebnis: "überlebt", laeufe: 6 });
+    assert.deepEqual(urteil, { id: "3", ergebnis: "überlebt", unbemerkt: true, laeufe: 6 });
     assert.deepEqual([...new Set(gelaufen)].sort(), TESTS);
   });
 });

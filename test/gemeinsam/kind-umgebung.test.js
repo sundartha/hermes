@@ -37,6 +37,11 @@ test("Mutant und das NODE_OPTIONS-Vorladen des Testprozesses kommen im gestartet
   assert.equal(vorgeladen, true);
 });
 
+test("Soll der Testprozess Datenbankvorlagen frisch bauen, gilt das auch für das gestartete Kind", async () => {
+  const { umgebung } = await kindMitTestprozessUmgebung({ TESTVORLAGEN_FRISCH: "1" });
+  assert.equal(umgebung.TESTVORLAGEN_FRISCH, "1");
+});
+
 test("ein Kind mit Stryker-Kopf, das den Mutanten selbst liest, bekommt ihn trotzdem", async () => {
   const ordner = mkdtempSync(join(tmpdir(), "kind-umgebung-kopf-"));
   const datei = join(ordner, "mutierte-konfiguration.mjs");

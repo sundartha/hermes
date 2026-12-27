@@ -13,7 +13,7 @@ export function rohwerteLlm(
     LLM_BASE_URL?: string | undefined;
     LLM_API_KEY?: string | undefined;
     LLM_EXTRA_BODY?: string | undefined;
-    CLAUDE_MODEL?: string | undefined;
+    LLM_MODEL?: string | undefined;
     LLM_REQUEST_TIMEOUT_MS?: string | undefined;
     LLM_MAX_RETRIES?: string | undefined;
     LLM_BACKOFF_MS?: string | undefined;
@@ -41,7 +41,7 @@ export function rohwerteLlm(
   llmBaseUrl: string;
   llmApiKey: string;
   llmExtraBody: Record<string, unknown>;
-  claudeModel: string;
+  llmModel: string;
   llmRequestTimeoutMs: number | undefined;
   llmMaxRetries: number | undefined;
   llmBackoffMs: number | undefined;
@@ -66,7 +66,7 @@ export function rohwerteLlm(
     }),
     llmApiKey: schluesselEnv("LLM_API_KEY", env.LLM_API_KEY),
     llmExtraBody: jsonObjektEnv("LLM_EXTRA_BODY", env.LLM_EXTRA_BODY),
-    claudeModel: textEnv(env.CLAUDE_MODEL, "claude-haiku-4-5"),
+    llmModel: textEnv(env.LLM_MODEL, "claude-haiku-4-5"),
 
     llmRequestTimeoutMs: numEnv("LLM_REQUEST_TIMEOUT_MS", env.LLM_REQUEST_TIMEOUT_MS, {
       fallback: 3500,

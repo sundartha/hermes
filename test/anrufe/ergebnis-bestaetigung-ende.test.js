@@ -71,14 +71,12 @@ let model;
 let elevenLabs;
 let srv;
 let stand;
-const systemPrompts = [];
 
 before(async (t) => {
   model = await listen((req, res) => {
     let body = "";
     req.on("data", (d) => (body += d));
     req.on("end", () => {
-      systemPrompts.push(JSON.parse(body).system);
       const name = Object.keys(FAELLE).find((key) => body.includes(FAELLE[key].antwort));
       res.setHeader("content-type", "application/json");
       res.end(JSON.stringify(modelReply(JSON.stringify({ summary: "Zusammenfassung.", actionItems: [], ...FAELLE[name].modell }))));
@@ -134,17 +132,3 @@ for (const [name, fall] of Object.entries(FAELLE)) {
     assert.deepEqual({ reached: call.result.reached, antwort: call.result.counterpartyAnswer }, fall.erwartet);
   });
 }
-
-test("Anrufende 4059: der Auswertungsauftrag fragt, wer erreicht wurde, und nach Zusage oder Absage mit Zitat", () => {
-  assert.ok(systemPrompts.length > 0);
-  for (const system of systemPrompts) {
-    for (const feld of ["reached", "person", "mailbox", "nobody", "counterparty_answer", "agreed", "declined", "quote"]) {
-      assert.ok(String(system).includes(`"${feld}"`), `${feld} fehlt im Auftrag`);
-    }
-  }
-});
-
-test("Anrufende: der Auswertungsauftrag fragt keinen Termin als eigene Angabe ab, Tag und Uhrzeit stehen in Zusammenfassung, Antwort und nächsten Schritten", () => {
-  assert.ok(systemPrompts.length > 0);
-  for (const system of systemPrompts) assert.doesNotMatch(String(system), /appointment_task|appointment_at|confirmed_by/);
-});

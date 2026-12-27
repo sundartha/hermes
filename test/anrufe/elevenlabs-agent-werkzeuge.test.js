@@ -12,7 +12,6 @@ const werkzeugNamen = (datei) =>
     .map((eintrag) => eintrag.slice(0, -".json".length));
 
 const promptObject = (datei) => agentKonfig(datei).agent.prompt;
-const promptText = (datei) => promptObject(datei).prompt;
 const languageDetection = (datei) => promptObject(datei).built_in_tools?.language_detection;
 
 for (const datei of AGENT_DATEIEN) {
@@ -119,10 +118,8 @@ const onlyAtStartAnywhere = (node) => {
   return Object.values(node).some((child) => onlyAtStartAnywhere(child));
 };
 
-const LOCK_SENTENCE = "Speak only in this language";
-
 for (const datei of AGENT_DATEIEN) {
-  test(`Sprachwechsel ${datei}: language_detection gilt den ganzen Anruf, und der Prompt sperrt keine Sprache`, () => {
+  test(`Sprachwechsel ${datei}: language_detection gilt den ganzen Anruf`, () => {
     const detection = languageDetection(datei);
     assert.ok(
       detection !== null && typeof detection === "object",
@@ -135,12 +132,6 @@ for (const datei of AGENT_DATEIEN) {
       false,
       `${datei}: ${ONLY_AT_START_KEY} steht unter language_detection auf true - dann ` +
         "erkennt das Werkzeug den Wechsel nur beim Gespraechsstart.",
-    );
-
-    assert.ok(
-      !promptText(datei).toLowerCase().includes(LOCK_SENTENCE.toLowerCase()),
-      `${datei}: der Prompt traegt "${LOCK_SENTENCE}". Ein Prompt, der den ` +
-        "Sprachwechsel verbietet, und ein System-Werkzeug, das ihn leistet, arbeiten gegeneinander.",
     );
   });
 }

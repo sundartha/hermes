@@ -147,6 +147,16 @@ test("Ohne beheben() ist ein Test am Ende rot, wenn seine Störung nie griff ode
   assert.match(ausgabe, /muss er vorher beheben\(\) aufrufen/);
 });
 
+for (const { fall, id, griff } of [{ fall: "griff", id: "x", griff: true }, { fall: "nie griff", id: "y", griff: false }]) {
+  test(`zurueckziehen() nimmt eine Störung weg, die ${fall}, und antwortet ${griff}, ohne den Test rot zu machen`, async (t) => {
+    const tabelle = await tabelleMitXundY();
+    const stoerung = await stoereDatenbank(t, sql, lesestoerungAuf(tabelle, "x"));
+    await versuch(lesen(tabelle, id));
+    assert.equal(await stoerung.zurueckziehen(), griff);
+    assert.equal(await versuch(lesen(tabelle, "x")), GELINGT);
+  });
+}
+
 test("Eine Tabelle ohne Zeilenregeln hat nach dem Beheben wieder keine", async (t) => {
   const tabelle = await tabelleMitXundY();
   const stoerung = await stoereDatenbank(t, sql, lesestoerungAuf(tabelle, "x"));
@@ -235,6 +245,30 @@ test("Wird die Zeile nie gelesen, wirft beheben(), weil die andere Instanz nie g
   const { tabelle } = await gescheiterteZeileX();
   const andere = await andereInstanzSchreibtZuerst(t, sql, andereAktiviertX(tabelle));
   await assert.rejects(andere.beheben(), /^Error: Die andere Instanz hat nie geschrieben: Lesen von/);
+});
+
+test("Rollt der Leser zurück, ist auch das Schreiben der anderen Instanz weg; es zählt nicht und geschieht beim nächsten Lesen erneut", async (t) => {
+  const { tabelle, zeile } = await gescheiterteZeileX();
+  const andere = await andereInstanzSchreibtZuerst(t, sql, andereAktiviertX(tabelle));
+  await assert.rejects(inTransaktion(async () => {
+    await zeile();
+    throw new Error("abgebrochen");
+  }), /abgebrochen/);
+  assert.equal(await andere.treffer(), 0);
+  await zeile();
+  assert.equal(await andere.treffer(), 1);
+  assert.deepEqual(await zeile(), { status: "active", stand: 2 });
+});
+
+test("Schreibt eine andere Instanz erst beim UPDATE derselben Zeile, trifft dieses keine Zeile, und ihr Stand gilt; das nächste UPDATE wirkt wieder", async (t) => {
+  const { tabelle, zeile } = await gescheiterteZeileX();
+  const andere = await andereInstanzSchreibtZuerst(t, sql, { ...andereAktiviertX(tabelle), bei: "UPDATE", wenn: "OLD.status = 'failed'" });
+  const aendern = (status) => sql(`UPDATE ${tabelle} SET status = '${status}' WHERE id = 'x' RETURNING id`);
+  assert.deepEqual(await zeile(), { status: "failed", stand: 1 }, "das Lesen löst noch nichts aus");
+  assert.deepEqual((await aendern("provisioning")).rows, []);
+  assert.deepEqual(await zeile(), { status: "active", stand: 2 });
+  assert.equal(await andere.treffer(), 1);
+  assert.deepEqual((await aendern("released")).rows, [{ id: "x" }]);
 });
 
 test("Mit haeltZeilenGesperrt schreibt die andere Instanz erst, wenn der Leser Zeilen der genannten Tabelle gesperrt hält", async (t) => {

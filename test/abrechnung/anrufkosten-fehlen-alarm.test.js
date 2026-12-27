@@ -138,7 +138,7 @@ async function mitDienst(t, anrufe, ablauf) {
       env: {
         ANTHROPIC_BASE_URL: modell.url,
         ANTHROPIC_API_KEY: "test-anrufkosten-fehlen-key",
-        CLAUDE_MODEL: MODELL,
+        LLM_MODEL: MODELL,
         ELEVENLABS_API_BASE: elevenlabs.url,
         RETENTION_DAYS: String(AUFBEWAHRUNG_TAGE),
         METRIKEN_OTLP_URL: empfaenger.url,

@@ -146,15 +146,14 @@ for (const [was, bei] of LESEAUSFAELLE) {
   });
 }
 
-const KUNDENDATEN = `SELECT country, timezone, owner_name, first_name, private_number FROM tenant WHERE id = '${MANDANT}'`;
-const KUNDE_IN_DEN_USA = { country: "US", timezone: "America/New_York", owner_name: null, first_name: null, private_number: null };
-const ANGABEN_AUS_DEUTSCHLAND = { country: "DE", firstName: "Ada", lastName: "Lovelace", privateNumber: "+4915112345678" };
+const KUNDENDATEN = `SELECT country, timezone, owner_name, first_name FROM tenant WHERE id = '${MANDANT}'`;
+const KUNDE_IN_DEN_USA = { country: "US", timezone: "America/New_York", owner_name: null, first_name: null };
+const ANGABEN_AUS_DEUTSCHLAND = { country: "DE", firstName: "Ada", lastName: "Lovelace" };
 const KUNDE_IN_DEUTSCHLAND = {
   country: "DE",
   timezone: "Europe/Berlin",
   owner_name: "Ada Lovelace",
   first_name: "Ada",
-  private_number: "+4915112345678",
 };
 const ZEITZONE_USA = `UPDATE tenant SET timezone = 'America/New_York' WHERE id = '${MANDANT}'`;
 
@@ -169,7 +168,7 @@ const ABLEHNUNGEN = [
 ];
 
 for (const [grund, vorbereiten, abgelehnt] of ABLEHNUNGEN) {
-  test(`Wird eine Anmeldung abgelehnt, weil ${grund}, bleiben Land, Zeitzone, Name und private Nummer des Kunden unveraendert`, async (t) => {
+  test(`Wird eine Anmeldung abgelehnt, weil ${grund}, bleiben Land, Zeitzone und Name des Kunden unveraendert`, async (t) => {
     const umgebung = await aufbau(t);
     await umgebung.ausfuehren(ZEITZONE_USA);
     await vorbereiten(umgebung);

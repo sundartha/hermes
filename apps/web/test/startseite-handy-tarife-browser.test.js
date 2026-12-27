@@ -3,7 +3,7 @@ import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { clickByText, findChrome, serveSite, shownText, startBrowser } from "./neue-seite-im-browser.js";
-import { assertReadable, inPage, inScope } from "./startseite-im-browser.js";
+import { assertAmountsFit, assertReadable, inPage, inScope } from "./startseite-im-browser.js";
 
 const APP = "https://app.sundartha.com";
 const HOME = "/";
@@ -16,15 +16,16 @@ const PHONE = Object.freeze({ width: 390, height: 844 });
 const PHONES = [{ width: 320, height: 568 }, { width: 390, height: 664 }, { width: 430, height: 932 }];
 const NARROW_WINDOW = Object.freeze({ width: 560, height: 800 });
 const PLANS = "#preise";
+const AMOUNTS = { "en-US": ["€4.99", "€19.99"], "de-DE": ["4,99 €", "19,99 €"] };
 
 const CARDS = {
   "en-US": [
     { text: "Starter €4.99 a month + €2 one-time setup fee 30 minutes of calls a month", chosen: false },
-    { text: "Pro RECOMMENDED €9.99 a month + €2 one-time setup fee 120 minutes of calls a month", chosen: true },
+    { text: "Pro RECOMMENDED €19.99 a month + €2 one-time setup fee 120 minutes of calls a month", chosen: true },
   ],
   "de-DE": [
     { text: "Starter 4,99 € im Monat + 2 € einmalige Setup-Gebühr 30 Gesprächsminuten im Monat", chosen: false },
-    { text: "Pro EMPFOHLEN 9,99 € im Monat + 2 € einmalige Setup-Gebühr 120 Gesprächsminuten im Monat", chosen: true },
+    { text: "Pro EMPFOHLEN 19,99 € im Monat + 2 € einmalige Setup-Gebühr 120 Gesprächsminuten im Monat", chosen: true },
   ],
 };
 const NOTES = {
@@ -33,7 +34,7 @@ const NOTES = {
 };
 const TO_PRO = Object.freeze({ text: "Choose Pro", href: `${APP}/app/bezahlen?tarif=business` });
 const TO_STARTER = Object.freeze({ text: "Choose Starter", href: `${APP}/app/bezahlen?tarif=starter` });
-const ABOUT_PRO = "For anyone who never wants to wait on hold again. That’s 33 cents a day.";
+const ABOUT_PRO = "For anyone who never wants to wait on hold again. That’s 67 cents a day.";
 const ABOUT_STARTER = "For anyone who never wants to miss a call again.";
 
 function planChoice() {
@@ -135,6 +136,14 @@ describe("Startseite am Handy: Man wählt zwischen Starter und Pro", { skip: SKI
           await tapStarter(tab);
           assertReadable(await ask(tab, "whatIsShown()"), "Starter gewählt");
         }));
+    }
+  }
+
+  for (const size of PHONES) {
+    for (const browserLanguage of ["en-US", "de-DE"]) {
+      test(`${size.width}×${size.height}, ${browserLanguage}: Der Betrag jedes Tarifs steht auf einer Zeile innerhalb seiner Karte`, () =>
+        onHome({ ...size, browserLanguage }, (tab) =>
+          assertAmountsFit(tab, { cards: `${PLANS} label`, amounts: AMOUNTS[browserLanguage], where: `${size.width}×${size.height}, ${browserLanguage}` })));
     }
   }
 

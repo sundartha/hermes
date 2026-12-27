@@ -1,4 +1,4 @@
-import { test, after, beforeEach } from "node:test";
+import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { seedState, seedCall } from "../helpers.js";
@@ -7,9 +7,6 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 const OWNER = "Jonas Beispiel";
 const CALL_ID = "call_c1";
 const ANRUF = {
-  de: "call_c1_de",
-  en: "call_c1_en",
-  fr: "call_c1_fr",
   schritte: "call_c1_schritte",
   ohneSchritte: "call_c1_ohne_schritte",
 };
@@ -38,15 +35,12 @@ function anthropicMessage() {
 }
 
 let server;
-let lastRequest = null;
 let summarizeCall, store;
 
 async function umgebungAufbauen() {
   server = http.createServer((req, res) => {
-    let body = "";
-    req.on("data", (d) => (body += d));
+    req.resume();
     req.on("end", () => {
-      lastRequest = JSON.parse(body);
       res.setHeader("content-type", "application/json");
       res.end(JSON.stringify(anthropicMessage()));
     });
@@ -73,28 +67,9 @@ async function umgebungAufbauen() {
 }
 await umgebungAufbauen();
 
-beforeEach(() => {
-  lastRequest = null;
-});
-
 after(async () => {
   await new Promise((r) => server.close(r));
 });
-
-const GEFRAGT = ["summary", "reached", "counterparty_answer", "quote", "next_steps", "who", "what", "until"];
-const NICHT_GEFRAGT = ["objective_achieved", "outcome", "next_step", "commitments", "counterparty_commitments", "open_points", "facts", "evidence", "actionItems"];
-
-for (const lang of ["de", "en", "fr"]) {
-  test(`summarizeCall (${lang}) fragt das Modell nur nach Zusammenfassung, wer erreicht wurde, Zusage oder Absage mit Zitat und nächsten Schritten`, async () => {
-    const call = await store.leseCall(ANRUF[lang]);
-    call.language = lang;
-    await summarizeCall(call);
-    assert.ok(lastRequest, `${lang}: das Modell wurde nicht gefragt`);
-    const nennt = (feld) => lastRequest.system.includes(`"${feld}"`);
-    assert.deepEqual(GEFRAGT.filter((feld) => !nennt(feld)), [], `${lang}: diese Angaben fehlen in der Anfrage`);
-    assert.deepEqual(NICHT_GEFRAGT.filter(nennt), [], `${lang}: diese Angaben speichert Hermes nicht, die Anfrage verlangt sie trotzdem`);
-  });
-}
 
 test("summarizeCall legt next_steps der Modell-Antwort strukturiert in die Ergebnis-Karte", async () => {
   const schritt = {

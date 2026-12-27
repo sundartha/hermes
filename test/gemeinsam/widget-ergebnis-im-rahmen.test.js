@@ -60,10 +60,7 @@ const MESSUNG = `(() => {
     zeilen[key] = { sichtbar: sichtbar(el), zeile: kasten(el), wert: wert ? kasten(wert) : null, beschriftung: beschriftung ? kasten(beschriftung) : null, abgeschnitten: wert ? wert.scrollWidth > wert.clientWidth : false };
   }
   const dauerEl = doc.querySelector("[data-duration-display]");
-  const dauerZeile = dauerEl.closest(".row, .pill");
-  const dauerBeschriftung = dauerZeile.querySelector(".row-k");
-  const dauerStil = doc.defaultView.getComputedStyle(dauerZeile);
-  const dauer = { wert: kasten(dauerEl), zeile: kasten(dauerZeile), beschriftung: dauerBeschriftung ? kasten(dauerBeschriftung) : null, abstand: parseFloat(dauerStil.columnGap), innen: parseFloat(dauerStil.paddingRight), abgeschnitten: dauerEl.scrollWidth > dauerEl.clientWidth };
+  const dauer = { wert: kasten(dauerEl), fuss: kasten(doc.querySelector(".fuss")), abgeschnitten: dauerEl.scrollWidth > dauerEl.clientWidth };
   const texte = {};
   for (const el of doc.querySelectorAll("[data-mcp]")) texte[el.getAttribute("data-mcp")] = el.textContent;
   texte.next_steps = doc.querySelector("[data-next-steps]").textContent;
@@ -111,16 +108,10 @@ function randBefunde(messung, wo) {
 }
 
 function dauerBefunde(messung, wo) {
-  const { wert, zeile, beschriftung, abstand, innen } = messung.dauer;
-  const befunde = [];
-  if (!beschriftung) {
-    if (wert.links < zeile.links - RAND_TOLERANZ || wert.rechts > zeile.rechts + RAND_TOLERANZ) befunde.push(`${wo}: Dauer liegt nicht in der Pille`);
-    return befunde;
-  }
-  if (wert.links < beschriftung.rechts + abstand - RAND_TOLERANZ) befunde.push(`${wo}: Dauer steht nicht rechts neben der Beschriftung`);
-  if (Math.abs(wert.rechts - (zeile.rechts - innen)) > RAND_TOLERANZ) befunde.push(`${wo}: Dauer nicht bündig an der rechten Innenkante`);
-  if (!(wert.oben < beschriftung.unten && wert.unten > beschriftung.oben)) befunde.push(`${wo}: Dauer steht nicht in der Zeile der Beschriftung`);
-  return befunde;
+  const { wert, fuss } = messung.dauer;
+  const inDerBreite = wert.links >= fuss.links - RAND_TOLERANZ && wert.rechts <= fuss.rechts + RAND_TOLERANZ;
+  const inDerZeile = wert.oben >= fuss.oben - RAND_TOLERANZ && wert.unten <= fuss.unten + RAND_TOLERANZ;
+  return inDerBreite && inDerZeile ? [] : [`${wo}: Dauer liegt nicht in der Fußzeile der Karte`];
 }
 
 function wortBefunde(messung, sprache, wo) {

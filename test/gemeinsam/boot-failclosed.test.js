@@ -20,7 +20,7 @@ const STARTABBRUECHE = [
     grund: "Modelle für Zusammenfassung und Vorbereitung ohne Preis, auch bei abgeschalteter Vorbereitung",
     optionen: {
       env: {
-        CLAUDE_MODEL: "modell-ohne-preis",
+        LLM_MODEL: "modell-ohne-preis",
         PRECALL_BRIEFING_MODEL: "briefing-ohne-preis",
         PRECALL_BRIEFING_ENABLED: "false",
       },

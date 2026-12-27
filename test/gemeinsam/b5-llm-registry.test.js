@@ -209,7 +209,7 @@ test("B5-R7: der Anbieterwechsel ist eine reine Env-Operation - der Dienst start
       LLM_BASE_URL: "https://anbieter.test/v1",
       LLM_API_KEY: LLM_SCHLUESSEL_BEISPIEL,
       LLM_EXTRA_BODY: '{"thinking":{"type":"disabled"}}',
-      CLAUDE_MODEL: DEEPSEEK_MODEL,
+      LLM_MODEL: DEEPSEEK_MODEL,
       PRECALL_BRIEFING_MODEL: DEEPSEEK_MODEL,
     },
   });
