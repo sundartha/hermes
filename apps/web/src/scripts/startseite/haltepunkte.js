@@ -274,4 +274,8 @@ class Anhalten {
   }
 }
 
-export const lassAnhalten = (fassung) => new Anhalten(fassung).starte();
+export function lassAnhalten(fassung) {
+  const anhalten = new Anhalten(fassung);
+  anhalten.starte();
+  return { gleiteZurSzene: (nummer, dauer) => anhalten.gleite(haltepunkte()[nummer], dauer) };
+}

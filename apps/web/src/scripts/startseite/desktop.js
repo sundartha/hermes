@@ -1,5 +1,5 @@
 document.querySelector('[data-fassung="desktop"]')?.setAttribute("data-geladen", "");
-import "../geschichte/desktop.js";
+import { lassAbspielen } from "../geschichte/desktop.js";
 import { lassKlingeln } from "./klingeln.js";
 import { einmalSichtbar } from "./einmal-sichtbar.js";
 import { lassAnhalten } from "./haltepunkte.js";
@@ -18,4 +18,4 @@ lassAbheben(start);
 lassCaesarAntworten(start);
 gibTiefe(start);
 lassAmDesktopFliegen(fassung);
-lassAnhalten(fassung);
+lassAbspielen(lassAnhalten(fassung));

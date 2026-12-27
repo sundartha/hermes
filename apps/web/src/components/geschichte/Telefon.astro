@@ -26,7 +26,7 @@ const knoepfe = [
     <div class="fp-g">
       <div class="fp-s">
         <slot name="plan" />
-        <div class="fp-ruhe"><span><Text schluessel="tag.datum" /></span><b>{uhr}</b></div>
+        <div class="fp-ruhe"><span><Text schluessel="tag.datum" /></span><b data-uhr>{uhr}</b></div>
         <div class="fp-ruf">
           <b>{nameSchluessel ? <Text schluessel={nameSchluessel} /> : name}</b>
           <p class="fp-unter">{unterSchluessel ? <Text schluessel={unterSchluessel} /> : unter}</p>
@@ -42,7 +42,7 @@ const knoepfe = [
             <i class="rot"><svg viewBox="0 0 24 24"><path d={hoerer} /></svg></i>
           </div>
         </div>
-        <p class="fp-st"><span>{uhr}</span></p>
+        <p class="fp-st"><span data-uhr>{uhr}</span></p>
         <i class="fp-insel"></i><i class="fp-strich"></i>
       </div>
     </div>

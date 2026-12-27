@@ -12,6 +12,7 @@ const CHROME = findChrome();
 const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)";
 const STORY = `document.querySelector('[data-geschichte="desktop"]')`;
 const SOUND = `[...${STORY}.querySelectorAll("button")].find((button) => ${JSON.stringify([STRINGS.en["tag.mitTon"], STRINGS.de["tag.mitTon"]])}.includes(button.textContent.trim()))`;
+const PLAY = `[...${STORY}.querySelectorAll("button")].find((button) => button.textContent.includes(${JSON.stringify(STRINGS.en["tag.abspielen"])}))`;
 const HEARD_IN_STORY = `window.heard.filter((clip) => clip.startsWith("/assets/geschichte-ton/")).map((clip) => clip.split("/").at(-1))`;
 
 const LISTEN_INSTEAD_OF_PLAYING = `window.heard = [];
@@ -30,7 +31,7 @@ const TEN_TIMES_FASTER = `(() => {
   window.requestAnimationFrame = (draw) => realFrame((time) => draw(time * 10));
 })();`;
 
-const SCENES = { title: 0, bedroom: 1, tavern: 2 };
+const SCENES = { title: 0, bedroom: 1, tavern: 2, senate: 3 };
 const LAST_STOP = 5;
 
 const goTo = (scene) => `(() => {
@@ -103,6 +104,22 @@ describe("Startseite: Die Figuren der Geschichte sprechen", { skip: SKIP }, () =
       await tab.until("Am Telefon spricht jemand", "window.heard.length > 0");
       await tab.evaluate(goTo(SCENES.bedroom));
       await heardAll(tab, ["de-a1.mp3"]);
+    }));
+
+  test("Nach einem Druck auf „Play the story“ hört man das Gespräch der Szene und danach das der nächsten, ohne dass jemand scrollt", () =>
+    inTab(async (tab) => {
+      await tab.evaluate(goTo(SCENES.bedroom));
+      await tab.until("„Play the story“ ist zu sehen", `${PLAY}.checkVisibility({ visibilityProperty: true, opacityProperty: true })`);
+      await tab.evaluate(`${PLAY}.click()`);
+      await heardAll(tab, ["en-a1.mp3", "en-a2.mp3", "en-a3.mp3", "en-b1.mp3"]);
+    }));
+
+  test("Im Senat zeigt Caesars Telefon dieselbe Uhrzeit wie das Schild oben links", () =>
+    inTab(async (tab) => {
+      await tab.evaluate(goTo(SCENES.senate));
+      await tab.until("Caesar spricht im Senat", `${openBubbles}.includes("c1")`);
+      const [sign, lockScreen, statusBar] = await tab.evaluate(`['[data-teil="uhrzeit"]', '[data-teil="telefon-kleopatra"] .fp-ruhe b', '[data-teil="telefon-kleopatra"] .fp-st'].map((clock) => ${STORY}.querySelector(clock).textContent)`);
+      assert.deepEqual({ lockScreen, statusBar }, { lockScreen: sign, statusBar: sign });
     }));
 
   test("Auf einem quer gehaltenen Handy steht „With sound“ schon beim Titel der Geschichte da", () =>

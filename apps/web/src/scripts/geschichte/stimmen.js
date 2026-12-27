@@ -37,18 +37,25 @@ export function neueStimmen(taste, { beimAnstellen }) {
     spricht = null;
   });
 
-  taste.addEventListener("click", () => {
+  const stelleAn = () => {
+    if (an) return;
     selbstGewaehlt = true;
-    schalte(!an);
-    if (!an) return schweig();
+    schalte(true);
     const [erste] = Object.values(aufnahmen[getLang()]);
     entsperreInDerGesteDesBesuchers(erste.datei).then(() => spricht || klang.pause(), () => {});
     beimAnstellen();
+  };
+
+  taste.addEventListener("click", () => {
+    if (!an) return stelleAn();
+    selbstGewaehlt = true;
+    schalte(false);
+    schweig();
   });
 
   document.addEventListener(TON_EVENT, ({ detail }) => {
     if (!selbstGewaehlt && detail !== an) schalte(detail);
   });
 
-  return { dauerMs: (clip) => aufnahme(clip).dauerMs, schweig, sprich, spricht: () => spricht !== null };
+  return { dauerMs: (clip) => aufnahme(clip).dauerMs, schweig, sprich, stelleAn, spricht: () => spricht !== null };
 }
