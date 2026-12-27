@@ -535,7 +535,7 @@ function seededTranscriptState(extraCalls = []) {
       commitments: [`Prueft SSN ${SSN_VALUE}`],
       counterpartyCommitments: [`Aendert password: ${PASSWORD_VALUE}`],
       openPoints: [`IBAN ${IBAN} noch zu pruefen`],
-      nextStep: ALL_RESTRICTED,
+      nextSteps: [{ who: "customer", what: ALL_RESTRICTED, until: null }],
     },
     inboxEntryAt: SEED_TIME,
     from: SEED_COUNTERPARTY,
@@ -642,19 +642,20 @@ describe("T4/T5 (Draht HTTP Legacy): Rueckfragen und Ausgaben", () => {
 test("T6 (Draht HTTP OAuth): place_call mit Karte/SSN/Passwort -> isError, kein Anruf; get_call_status maskiert", GRENZE, async () => {
   const idp = await startIdp();
   const OWNER_SUB = "owner-sub-t2-15";
-  const srv = await starteHermesAufPglite({
-    env: {
-      MCP_AUTH: "oauth",
-      OAUTH_ISSUER_URL: idp.issuer,
-      MULTI_TENANT: "true",
-      OWNER_IDP_SUBJECT: OWNER_SUB,
-      ...VORSPANN_ENV,
-      ALLOWED_COUNTRY_CODES: "*",
-      MCP_UI_ENABLED: "true",
-    },
-    seed: seededTranscriptState([runningRestrictedCall()]),
-  });
+  let srv;
   try {
+    srv = await starteHermesAufPglite({
+      env: {
+        MCP_AUTH: "oauth",
+        OAUTH_ISSUER_URL: idp.issuer,
+        MULTI_TENANT: "true",
+        OWNER_IDP_SUBJECT: OWNER_SUB,
+        ...VORSPANN_ENV,
+        ALLOWED_COUNTRY_CODES: "*",
+        MCP_UI_ENABLED: "true",
+      },
+      seed: seededTranscriptState([runningRestrictedCall()]),
+    });
     const token = await idp.sign({ sub: OWNER_SUB, email: "owner@team.test" });
     for (const input of RESTRICTED_INPUTS) {
       const args = placeCallArgs(nextNumber(), input.objective);
@@ -664,7 +665,7 @@ test("T6 (Draht HTTP OAuth): place_call mit Karte/SSN/Passwort -> isError, kein 
     }
     assertMasked(await callTool({ srv, token, name: "get_call_status", args: { call_id: SEED_RUNNING_CALL_ID, language: "en" } }));
   } finally {
-    await srv.stop();
+    await srv?.stop();
     await idp.close();
   }
 });

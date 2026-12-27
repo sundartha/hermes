@@ -182,7 +182,7 @@ const ANRUFE = [
       commitments: ["Termin bestaetigt"],
       counterpartyCommitments: ["Ruft zurueck"],
       openPoints: [],
-      nextStep: "Kalender eintragen",
+      nextSteps: [{ who: "customer", what: "Kalender eintragen", until: null }],
     },
   }),
 ];

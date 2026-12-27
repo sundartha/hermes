@@ -11,7 +11,7 @@ import {
 } from "./schemata.ts";
 import { AWAIT_CALL_EVENT_DESCRIPTION, answerConsultDescription } from "./beschreibungen.ts";
 import { TOOL_ANNOTATIONS } from "./metadaten.ts";
-import { callOutcomeView, pickTranscript, maskedResultCard, maskedNextSteps } from "./anruf-ergebnis.ts";
+import { callOutcomeView, pickTranscript, maskedResultCard } from "./anruf-ergebnis.ts";
 
 type Anruf = Parameters<typeof pickTranscript>[1];
 type Ende = ReturnType<typeof pickTranscript>;
@@ -66,7 +66,6 @@ function awaitEventView({ callId, event, finished }: { callId: string; event: Ru
     ...outcome,
     ...endeFelder(done),
     ...maskedResultCard(result),
-    next_steps: maskedNextSteps(result),
   };
 }
 

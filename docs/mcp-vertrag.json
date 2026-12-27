@@ -1001,7 +1001,6 @@
           "event",
           "event_id",
           "failure_reason",
-          "next_step",
           "next_steps",
           "objective_achieved",
           "open_points",
@@ -1135,30 +1134,27 @@
               "type": "string"
             }
           },
-          "next_step": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
           "next_steps": {
             "type": "array",
             "items": {
               "type": "object",
               "additionalProperties": false,
               "required": [
-                "at",
-                "text",
-                "type"
+                "until",
+                "what",
+                "who"
               ],
               "properties": {
-                "type": {
+                "who": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "what": {
                   "type": "string"
                 },
-                "text": {
-                  "type": "string"
-                },
-                "at": {
+                "until": {
                   "type": [
                     "null",
                     "string"
@@ -1234,7 +1230,7 @@
                 "caller",
                 "commitments",
                 "counterparty_commitments",
-                "next_step",
+                "next_steps",
                 "open_points",
                 "outcome",
                 "summary",
@@ -1289,11 +1285,34 @@
                     "type": "string"
                   }
                 },
-                "next_step": {
-                  "type": [
-                    "null",
-                    "string"
-                  ]
+                "next_steps": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "until",
+                      "what",
+                      "who"
+                    ],
+                    "properties": {
+                      "who": {
+                        "type": [
+                          "null",
+                          "string"
+                        ]
+                      },
+                      "what": {
+                        "type": "string"
+                      },
+                      "until": {
+                        "type": [
+                          "null",
+                          "string"
+                        ]
+                      }
+                    }
+                  }
                 },
                 "action_items": {
                   "type": "array",
@@ -1469,7 +1488,6 @@
           "commitments",
           "counterparty_commitments",
           "failure_reason",
-          "next_step",
           "next_steps",
           "objective_achieved",
           "open_points",
@@ -1582,30 +1600,27 @@
               "type": "string"
             }
           },
-          "next_step": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
           "next_steps": {
             "type": "array",
             "items": {
               "type": "object",
               "additionalProperties": false,
               "required": [
-                "at",
-                "text",
-                "type"
+                "until",
+                "what",
+                "who"
               ],
               "properties": {
-                "type": {
+                "who": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "what": {
                   "type": "string"
                 },
-                "text": {
-                  "type": "string"
-                },
-                "at": {
+                "until": {
                   "type": [
                     "null",
                     "string"
@@ -2511,6 +2526,12 @@
       "art": "bruch",
       "begruendung": "#8555: das Eingabefeld diagnostic von place_call entfaellt; Transkripte von Anrufen an die eigene Nummer werden nicht mehr laenger aufbewahrt. Noch nichts veroeffentlicht.",
       "stand_sha256": "7a8eccb23da805a8aa252a614dc6c198dbc59bc332328d78cf34e11c0dae4204"
+    },
+    {
+      "datum": "2026-12-26",
+      "art": "bruch",
+      "begruendung": "#9209: next_steps ist die eine Liste der naechsten Schritte mit who, what und until statt type, text und at; das Feld next_step entfaellt, check_inbox liefert next_steps statt next_step. Noch nichts veroeffentlicht.",
+      "stand_sha256": "8ace5235103342775a346dea93003d82c2e1e478747f69b2bda801912e500ae2"
     }
   ]
 }

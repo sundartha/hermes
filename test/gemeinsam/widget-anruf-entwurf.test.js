@@ -106,12 +106,13 @@ test("widget-anruf Haken: Abbrechen, Flügel, Slots und Zeilen behalten ihre dat
   for (const haken of ["data-cancel", "data-wing", "data-wing-canvas", "data-hud-phase", "data-duration-display", "data-failure-display"]) {
     assert.ok(ANRUF.includes(haken), haken);
   }
-  for (const slot of ["call_id", "status", "last_transcript_lines", "result_summary", "next_step"]) {
+  for (const slot of ["call_id", "status", "last_transcript_lines", "result_summary"]) {
     assert.ok(ANRUF.includes(`data-mcp="${slot}"`), slot);
   }
-  for (const zeile of ["lines", "failure", "summary", "next_step"]) {
+  for (const zeile of ["lines", "failure", "summary"]) {
     assert.match(ANRUF, new RegExp(`class="zeile[^"]*" data-row="${zeile}"`));
   }
+  assert.ok(ANRUF.includes('data-row="next_steps"') && ANRUF.includes("data-next-steps"), "nächste Schritte");
 });
 
 test("widget-anruf Verbindungszeile: Punkt beim Wählen, Pille 44 und 96 px, Linie auf halbe Länge, Messinglicht je Zustand", () => {
