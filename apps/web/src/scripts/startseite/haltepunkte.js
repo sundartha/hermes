@@ -1,69 +1,108 @@
 import { haltepunkte } from "../geschichte/desktop.js";
-import { glatt, klemme } from "../geschichte/rechnen.js";
+import { ausklang, klemme } from "../geschichte/rechnen.js";
+import { lassMitFingerWischen } from "./finger.js";
+import { neueGeste } from "./geste.js";
+import { rolltSelbst } from "./rollt-selbst.js";
+import { freierRand, halbVerlassenerHalt, haltMitElement, naechsterHalt, zoneAus } from "./zonen.js";
 
-const GLEITET = "(not (pointer: coarse)) and (prefers-reduced-motion: no-preference)";
+const RUHIG = "(prefers-reduced-motion: reduce)";
 const TASTENRICHTUNG = { "ArrowDown": 1, "PageDown": 1, " ": 1, "ArrowUp": -1, "PageUp": -1 };
-const RUHE_MS = 140;
-const EINGABE_WIRKT_MS = 1000;
-const KLEINE_BEWEGUNG_PX = 24;
-const EIN_HALT_GENUEGT = 0.06;
-const HALB = 2;
+const TASTENWEG = { pfeil: 0.12, seite: 0.85 };
+const ZEILE_PX = 33;
+const NIMMT_TASTEN_SELBST = 'input, textarea, select, [contenteditable], [role="tablist"], [role="radiogroup"], [role="listbox"], [role="menu"]';
+const DRUECKT_MIT_LEERTASTE = 'button, summary, [role="button"]';
 const RUNDUNG_PX = 2;
-const DAUER_MS = { fest: 350, jeFenster: 650, hoechstens: 1400 };
+const DAUER_MS = { fest: 250, jeFenster: 500 };
+const ROLLEN_MS = 180;
+const RUHE_MS = 250;
 
-const seitenende = () => document.documentElement.scrollHeight - innerHeight;
+const seite = document.documentElement;
+const seitenende = () => seite.scrollHeight - innerHeight;
+const offenerDialog = () => document.querySelector("dialog[open]") !== null;
+const rastetDerBrowserEin = () => seite.hasAttribute("data-rastet-ein") && !seite.hasAttribute("data-gefuehrt");
 
-function abschnittsZonen(fassung) {
-  const abschnitte = [...fassung.querySelectorAll(":scope > section:not([data-geschichte])")];
-  return abschnitte.map((abschnitt) => {
-    const { top, bottom } = abschnitt.getBoundingClientRect();
-    const von = Math.min(seitenende(), top + scrollY);
-    const letzter = abschnitt === abschnitte.at(-1);
-    const bis = Math.max(von, letzter ? seitenende() : bottom + scrollY - innerHeight);
-    if (bis - von > EIN_HALT_GENUEGT * innerHeight) return [von, bis];
-    const mittig = letzter ? bis : (von + bis) / HALB;
-    return [mittig, mittig];
-  });
+function scrolltDieSeite(ereignis) {
+  const { deltaX, deltaY, ctrlKey, target } = ereignis;
+  return !ctrlKey && deltaY !== 0 && Math.abs(deltaX) <= Math.abs(deltaY) && !rolltSelbst(target);
 }
 
-const naechster = (halte, stelle) => halte.reduce((bester, halt) => (Math.abs(halt - stelle) < Math.abs(bester - stelle) ? halt : bester));
+function richtungDerTaste({ key, shiftKey, ctrlKey, metaKey, altKey, defaultPrevented }) {
+  if (ctrlKey || metaKey || altKey || defaultPrevented || offenerDialog()) return 0;
+  return (TASTENRICHTUNG[key] ?? 0) * (key === " " && shiftKey ? -1 : 1);
+}
 
-function sucheZiel(fassung, { anfang, stelle, richtung }) {
-  const zonen = abschnittsZonen(fassung);
-  if (zonen.some(([von, bis]) => stelle > von && stelle < bis)) return stelle;
-  const halte = [...haltepunkte(), ...zonen.flat()];
-  if ((stelle - anfang) * richtung < KLEINE_BEWEGUNG_PX) return naechster(halte, stelle);
-  const voraus = halte.filter((halt) => (halt - anfang) * richtung > EIN_HALT_GENUEGT * innerHeight);
-  return voraus.length > 0 ? naechster(voraus, stelle) : stelle;
+function deltaInPixeln({ deltaY, deltaMode }) {
+  return deltaY * [1, ZEILE_PX, innerHeight][deltaMode];
+}
+
+function istZuSehen(element) {
+  const { top, bottom } = element.getBoundingClientRect();
+  return element !== document.body && !element.matches(".fa-halt") && bottom > 0 && top < innerHeight;
+}
+
+function naechsterFokus({ rastpunkte, knoepfe, szene, knopf, richtung }) {
+  const vonDenSzenenZuDenKnoepfen = knopf < 0 && richtung < 0 && szene === 1;
+  const daneben = vonDenSzenenZuDenKnoepfen ? knoepfe.at(-1) : knopf >= 0 && knoepfe[knopf + richtung];
+  return daneben || rastpunkte[szene + richtung];
 }
 
 class Anhalten {
   constructor(fassung) {
-    this.fassung = fassung;
-    this.medium = matchMedia(GLEITET);
-    this.anfang = scrollY;
-    this.richtung = 0;
-    this.eingegeben = -Infinity;
+    this.abschnitte = [...fassung.querySelectorAll(":scope > section:not([data-geschichte])")];
+    this.geschichte = fassung.querySelector(":scope > [data-geschichte]");
+    this.ruhig = matchMedia(RUHIG);
+    this.geste = neueGeste();
     this.fahrt = null;
+    this.steht = null;
+    this.mitTasten = true;
+    this.rastpunkte = [...this.geschichte.querySelectorAll(".fa-halt")];
+    this.vorTab = null;
     this.warten = 0;
   }
 
-  gleite(ziel) {
+  zonen() {
+    const letzter = this.abschnitte.at(-1);
+    return this.abschnitte.map((abschnitt) => {
+      const { top, bottom } = abschnitt.getBoundingClientRect();
+      const { scrollMarginTop, scrollMarginBottom } = getComputedStyle(abschnitt);
+      const von = Math.min(seitenende(), top + scrollY - parseFloat(scrollMarginTop));
+      const unten = bottom + scrollY - innerHeight + parseFloat(scrollMarginBottom);
+      return zoneAus({ von, bis: Math.max(von, abschnitt === letzter ? seitenende() : unten), letzter: abschnitt === letzter, hoehe: innerHeight });
+    });
+  }
+
+  halte() {
+    return [...haltepunkte(), ...this.zonen().flat()];
+  }
+
+  stelle() {
+    return this.fahrt?.ziel ?? scrollY;
+  }
+
+  fuehre() {
+    cancelAnimationFrame(this.fahrt?.bild);
+    this.fahrt = null;
+    this.steht = null;
+    seite.setAttribute("data-gefuehrt", "");
+  }
+
+  gleite(ziel, dauer) {
+    this.fuehre();
     const von = scrollY;
-    const dauer = Math.min(DAUER_MS.hoechstens, DAUER_MS.fest + (DAUER_MS.jeFenster * Math.abs(ziel - von)) / innerHeight);
-    const fahrt = { ziel, richtung: Math.sign(ziel - von), bild: 0 };
+    const weg = Math.abs(ziel - von) / innerHeight;
+    const ganz = this.ruhig.matches ? 0 : (dauer ?? DAUER_MS.fest + DAUER_MS.jeFenster * Math.min(1, weg));
+    const fahrt = { ziel, bild: 0 };
     this.fahrt = fahrt;
     let start = null;
     let gesetzt = von;
     const zeichne = (jetzt) => {
       if (Math.abs(scrollY - gesetzt) > RUNDUNG_PX) {
         this.fahrt = null;
-        this.warteAufRuhe();
         return;
       }
       start ??= jetzt;
-      const anteil = klemme((jetzt - start) / dauer);
-      gesetzt = von + (ziel - von) * glatt(anteil);
+      const anteil = ganz === 0 ? 1 : klemme((jetzt - start) / ganz);
+      gesetzt = Math.min(seitenende(), von + (ziel - von) * ausklang(anteil));
       scrollTo({ top: gesetzt, behavior: "instant" });
       if (anteil < 1) fahrt.bild = requestAnimationFrame(zeichne);
       else this.kommeAn();
@@ -73,43 +112,164 @@ class Anhalten {
 
   kommeAn() {
     this.fahrt = null;
-    this.anfang = scrollY;
-    this.eingegeben = -Infinity;
+    const nummer = this.halte().findIndex((halt) => Math.abs(halt - scrollY) <= RUNDUNG_PX);
+    this.steht = nummer < 0 ? null : { nummer, stelle: scrollY, hoehe: seite.scrollHeight };
   }
 
-  unterbrich(richtung) {
-    if (!this.fahrt) return;
-    cancelAnimationFrame(this.fahrt.bild);
-    if (richtung !== this.fahrt.richtung) this.anfang = this.fahrt.ziel;
-    this.fahrt = null;
+  schalteWeiter(richtung) {
+    const ziel = naechsterHalt(this.halte(), { stelle: this.stelle(), richtung, hoehe: innerHeight });
+    if (Math.abs(ziel - scrollY) > RUNDUNG_PX) this.gleite(ziel);
+  }
+
+  freierRand(richtung) {
+    return freierRand(this.zonen(), { stelle: this.stelle(), richtung });
+  }
+
+  rolleImAbschnitt(rand, delta) {
+    const ziel = delta > 0 ? Math.min(rand, this.stelle() + delta) : Math.max(rand, this.stelle() + delta);
+    if (ziel === rand) this.geste.verbrauche();
+    if (this.geste.gerastet()) return this.gleite(ziel, ROLLEN_MS);
+    this.zieheZu(ziel);
+  }
+
+  zieheZu(stelle) {
+    this.fuehre();
+    scrollTo({ top: stelle, behavior: "instant" });
+  }
+
+  uebernimm(richtung) {
+    const hier = this.stelle();
+    if (this.freierRand(richtung) !== null || (richtung < 0 && hier <= 0)) {
+      seite.removeAttribute("data-gefuehrt");
+      return null;
+    }
+    const nachbar = (wohin) => (this.freierRand(wohin) === null ? naechsterHalt(this.halte(), { stelle: hier, richtung: wohin, hoehe: innerHeight }) : hier);
+    return { hier, zurueck: nachbar(-1), vor: nachbar(1) };
+  }
+
+  drehe(ereignis) {
+    if (this.ruhig.matches || !scrolltDieSeite(ereignis)) return;
+    ereignis.preventDefault();
+    const { geste } = this;
+    const delta = deltaInPixeln(ereignis);
+    geste.lies({ delta, raste: ereignis.wheelDeltaY, zeit: ereignis.timeStamp, faehrt: this.fahrt !== null });
+    if (geste.verbraucht() || Math.sign(delta) !== geste.richtung()) return;
+    const rand = this.freierRand(geste.richtung());
+    if (rand !== null) this.rolleImAbschnitt(rand, delta);
+    else if (geste.reicht()) {
+      geste.verbrauche();
+      this.schalteWeiter(geste.richtung());
+    }
+  }
+
+  gehoertDemElement(taste, element) {
+    if (element.closest(NIMMT_TASTEN_SELBST)) return true;
+    return taste === " " && this.mitTasten && element.closest(DRUECKT_MIT_LEERTASTE) !== null;
+  }
+
+  druecke(ereignis) {
+    const { key, target, repeat } = ereignis;
+    if (key === "Tab") return this.tabbe(ereignis);
+    const richtung = richtungDerTaste(ereignis);
+    if (!richtung || this.gehoertDemElement(key, target)) return;
+    ereignis.preventDefault();
+    if (target.matches(DRUECKT_MIT_LEERTASTE)) target.blur();
+    const rand = this.freierRand(richtung);
+    if (rand !== null) this.blaettere(rand, richtung * (key.startsWith("Arrow") ? TASTENWEG.pfeil : TASTENWEG.seite));
+    else if (!repeat) this.schalteWeiter(richtung);
+  }
+
+  tabbe(ereignis) {
+    const richtung = ereignis.shiftKey ? -1 : 1;
+    const mitTasten = this.mitTasten;
+    this.mitTasten = true;
+    this.vorTab = scrollY;
+    if (offenerDialog()) return;
+    const szene = haltepunkte().findIndex((halt) => Math.abs(halt - this.stelle()) <= RUNDUNG_PX);
+    if (szene < 0) return this.tabbeImAbschnitt();
+    const knoepfe = [...this.geschichte.querySelectorAll("button")].filter((knopf) => knopf.checkVisibility({ visibilityProperty: true, opacityProperty: true }));
+    const knopf = mitTasten ? knoepfe.indexOf(document.activeElement) : -1;
+    const naechster = naechsterFokus({ rastpunkte: this.rastpunkte, knoepfe, szene, knopf, richtung });
+    if (naechster) ereignis.preventDefault();
+    else if (knopf >= 0) return;
+    (naechster ?? this.rastpunkte[szene]).focus({ preventScroll: true });
+  }
+
+  tabbeImAbschnitt() {
+    const nummer = this.zonen().findIndex(([von, bis]) => this.stelle() >= von - RUNDUNG_PX && this.stelle() <= bis + RUNDUNG_PX);
+    if (nummer <= 0 || istZuSehen(document.activeElement)) return;
+    const abschnitt = this.abschnitte[nummer];
+    abschnitt.setAttribute("tabindex", "-1");
+    abschnitt.focus({ preventScroll: true });
+  }
+
+  zeigeFokus(element) {
+    const von = this.vorTab;
+    if (von === null || this.abschnitte.includes(element)) return;
+    this.vorTab = null;
+    requestAnimationFrame(() => {
+      const ziel = this.haltFuer(element, von);
+      if (ziel === null || Math.abs(ziel - von) <= RUNDUNG_PX) return;
+      this.zieheZu(von);
+      this.gleite(ziel);
+    });
+  }
+
+  haltFuer(element, von) {
+    const szene = this.rastpunkte.indexOf(element);
+    if (szene >= 0) return haltepunkte()[szene];
+    const nummer = this.abschnitte.findIndex((abschnitt) => abschnitt.contains(element));
+    if (nummer < 0) return null;
+    const { top, bottom } = element.getBoundingClientRect();
+    return haltMitElement(this.zonen()[nummer], { von, oben: top + scrollY, unten: bottom + scrollY, hoehe: innerHeight });
+  }
+
+  blaettere(rand, fenster) {
+    const ziel = this.stelle() + fenster * innerHeight;
+    this.gleite(fenster > 0 ? Math.min(rand, ziel) : Math.max(rand, ziel));
+  }
+
+  bleibeAmHalt() {
+    const { steht } = this;
+    if (!steht || this.fahrt || rastetDerBrowserEin()) return;
+    scrollTo({ top: this.halte()[steht.nummer], behavior: "instant" });
+    this.kommeAn();
+  }
+
+  gescrollt() {
+    const { steht } = this;
+    if (steht && seite.scrollHeight === steht.hoehe && Math.abs(scrollY - steht.stelle) > RUNDUNG_PX) this.steht = null;
+    clearTimeout(this.warten);
+    if (!this.fahrt && !this.steht) this.warten = setTimeout(() => this.ruht(), RUHE_MS);
   }
 
   ruht() {
-    if (this.fahrt) return;
-    const stelle = scrollY;
-    const vomNutzer = this.richtung !== 0 && performance.now() - this.eingegeben < EINGABE_WIRKT_MS;
-    const ziel = vomNutzer && stelle !== this.anfang ? sucheZiel(this.fassung, { anfang: this.anfang, stelle, richtung: this.richtung }) : stelle;
-    if (Math.abs(ziel - stelle) >= 1) this.gleite(ziel);
-    else this.anfang = stelle;
+    if (this.fahrt || this.ruhig.matches || rastetDerBrowserEin()) return;
+    const ziel = halbVerlassenerHalt(haltepunkte(), scrollY);
+    if (ziel !== null) this.gleite(ziel);
   }
 
-  warteAufRuhe() {
-    clearTimeout(this.warten);
-    this.warten = setTimeout(() => this.ruht(), RUHE_MS);
-  }
-
-  eingabe(richtung) {
-    if (!richtung || !this.medium.matches || this.fassung.offsetHeight === 0) return;
-    this.unterbrich(richtung);
-    this.richtung = richtung;
-    this.eingegeben = performance.now();
-    this.warteAufRuhe();
+  setzeRastpunkte() {
+    const oben = this.geschichte.getBoundingClientRect().top + scrollY;
+    const stellen = haltepunkte();
+    this.rastpunkte.forEach((punkt, nummer) => punkt.style.setProperty("top", `${stellen[nummer] - oben}px`));
+    this.geschichte.setAttribute("data-halte", "");
   }
 
   starte() {
-    addEventListener("wheel", ({ deltaY, ctrlKey }) => this.eingabe(ctrlKey ? 0 : Math.sign(deltaY)), { passive: true });
-    addEventListener("keydown", ({ key, shiftKey }) => this.eingabe((TASTENRICHTUNG[key] ?? 0) * (key === " " && shiftKey ? -1 : 1)));
-    document.addEventListener("scroll", () => this.fahrt || this.warteAufRuhe(), { passive: true });
+    addEventListener("wheel", (ereignis) => this.drehe(ereignis), { passive: false });
+    lassMitFingerWischen(this);
+    addEventListener("keydown", (ereignis) => this.druecke(ereignis));
+    addEventListener("focusin", ({ target }) => this.zeigeFokus(target));
+    addEventListener("pointerdown", () => (this.mitTasten = false), { capture: true, passive: true });
+    document.addEventListener("scroll", () => this.gescrollt(), { passive: true });
+    const neuMessen = () => {
+      this.setzeRastpunkte();
+      this.bleibeAmHalt();
+    };
+    addEventListener("resize", neuMessen);
+    document.fonts?.ready.then(neuMessen);
+    this.setzeRastpunkte();
   }
 }
 

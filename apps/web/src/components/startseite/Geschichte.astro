@@ -5,6 +5,7 @@ import Blase from "../geschichte/Blase.astro";
 import Text from "../geschichte/Text.astro";
 import TonTaste from "../geschichte/TonTaste.astro";
 import Welt from "../geschichte/Welt.astro";
+import { t } from "../../lib/i18n.js";
 import ablauf from "../../lib/geschichte/ablauf.json";
 import lage from "../../lib/geschichte/desktop.json";
 import "../../styles/geschichte/gemeinsam.css";
@@ -13,6 +14,8 @@ import "../../styles/geschichte/figuren.css";
 import "../../styles/geschichte/desktop.css";
 
 const { fassung } = Astro.props;
+// Je Szene ein Halt, den auch die Tab-Taste ansteuert (scripts/startseite/haltepunkte.js).
+const SZENEN = ["tag.titelAria", "tag.ortZimmer", "tag.taverne", "tag.ortSenat", "tag.ortGarten", "tag.szeneSchluss"];
 ---
 
 <section
@@ -58,11 +61,12 @@ const { fassung } = Astro.props;
       </div>
     </div>
   </div>
+  {SZENEN.map((schluessel) => <div class="fa-halt" role="group" tabindex="0" aria-label={t(schluessel, "en")} data-i18n-attr={`aria-label:${schluessel}`} />)}
   <i class="fa-ende" aria-hidden="true"></i>
   <noscript>
     <style is:inline>
       .fahrt[data-geschichte] { height: auto; scroll-margin: 0; }
-      .fa-stage, .fa-skip-halter, .fa-ende { display: none; }
+      .fa-stage, .fa-skip-halter, .fa-ende, .fa-halt { display: none; }
       .lies { position: static; width: auto; height: auto; margin: 0; padding: 2rem 1.5rem; overflow: visible; clip-path: none; white-space: normal; }
     </style>
   </noscript>

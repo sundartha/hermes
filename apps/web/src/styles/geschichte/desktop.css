@@ -474,3 +474,21 @@
   pointer-events: none;
   scroll-snap-align: end;
 }
+
+/* Je Szene ein Einrastpunkt, gesetzt von scripts/startseite/haltepunkte.js. Anfang und Ende der Geschichte gehören dann dazu.
+   Die Tab-Taste geht von Punkt zu Punkt. Einen Rahmen braucht er nicht: Seine Szene füllt dann das Fenster. */
+[data-fassung="desktop"] .fa-halt {
+  position: absolute;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  outline: 0;
+  pointer-events: none;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+[data-fassung="desktop"] > [data-halte],
+[data-fassung="desktop"] > [data-halte] .fa-ende {
+  scroll-snap-align: none;
+}
