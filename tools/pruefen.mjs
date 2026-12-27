@@ -191,7 +191,7 @@ const KLASSE_ERBT = /\bclass\s+([\w$]+)(?:\s*<[^{]*?>)?\s+extends\s+([\w$]+)/g;
 const STRYKER_AUFRUF = /\bstry\w+(?:\([^()]*\))?|(["'`])\1/g;
 const MERKMAL = /["'`]([^"'`\n]{4,})["'`]|\b([A-Za-z_$][\w$]{5,})\b/g;
 const TS_ENDUNG = /(?<=\w)\.ts(?!\w)/g;
-const TESTORDNER_UMZUG = /(?<![\w/.-])test\/[\w-]+\/([\w-]+\.\w+)(?![\w/])/g;
+const ORDNER_UMZUG = /(?<![\w/.-])(src|test)\/[\w-]+\/([\w-]+\.\w+)(?![\w/])/g;
 const HUNK = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 const NEUE_DATEI = "+++ b/";
 const LEERER_LAUF = "Leerer Lauf: keine Mutanten auf geänderten Zeilen unter src/, nichts geprüft.";
@@ -468,7 +468,7 @@ function teilersetzungen(text, muster, ersatz) {
 
 function vorherformen(name) {
   const ohneTs = teilersetzungen(name, TS_ENDUNG, () => ".js");
-  return new Set(ohneTs.flatMap((text) => teilersetzungen(text, TESTORDNER_UMZUG, (fund) => `test/${fund[1]}`)));
+  return new Set(ohneTs.flatMap((text) => teilersetzungen(text, ORDNER_UMZUG, (fund) => `${fund[1]}/${fund[2]}`)));
 }
 
 function ohneUmzug(vorher, jetzt) {

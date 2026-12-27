@@ -1,7 +1,6 @@
 {
   "befunde": [
     "test/anrufe/elevenlabs-anrufstart.test.js|2f661d39e0f66857",
-    "test/abrechnung/env-docs-spend-cap-coherence.test.js|4dc41e1a903935ee",
     "test/gemeinsam/anruf-unterbrechungen-script.test.js|487c7fc0811791bb",
     "test/gemeinsam/anruf-unterbrechungen-script.test.js|507904b8e913826b",
     "test/gemeinsam/anruf-unterbrechungen-script.test.js|d6bab5f76ea2da2e",
@@ -56,7 +55,6 @@
     "test/anrufe/5183-uebergabe-einmal-eine-stimme.test.js",
     "test/anrufe/a8-abschluss-zusammenfassung.test.js",
     "test/anrufe/al-p11-result-card.test.js",
-    "test/anrufe/al-p14-in-call-consult.test.js",
     "test/anrufe/alert-sms.test.js",
     "test/anrufe/annahmezeit-ohne-messung.test.js",
     "test/anrufe/anruf-ende-null-sekunden-mit-text-zaehlt-nicht-angenommen.test.js",
@@ -111,12 +109,9 @@
     "test/anrufe/intern-anrufpause.test.js",
     "test/anrufe/leitungsplaetze-elevenlabs-freigabe.test.js",
     "test/anrufe/reattach-active-call.test.js",
-    "test/anrufe/telefonie-anrufende-verhalten.test.js",
     "test/anrufe/telefonie-waechter-verhalten.test.js",
     "test/anrufe/telnyx-adapter-verhalten.test.js",
-    "test/anrufe/telnyx-p5-gate-proof.test.js",
     "test/anrufe/telnyx-p6-cap-callcontrol.test.js",
-    "test/anrufe/uhr-vorspann.test.js",
     "test/anrufe/webhook-idempotenz-uhr.test.js",
     "test/anrufe/webhook-innerer-fehler-antwortet-intern.test.js",
     "test/anrufe/webhook-zustellung-aufbewahrung.test.js",

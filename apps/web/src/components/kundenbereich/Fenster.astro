@@ -1,0 +1,22 @@
+---
+// Das eine Fenster des Kundenbereichs (vorlage/kundenbereich, dialog). Jeder Inhalt ist eine Instanz davon.
+// Öffnen und Schließen: scripts/kundenbereich/blatt.js. Ohne titel füllt das Skript des Inhalts die Überschrift.
+import "../../styles/kundenbereich/blatt.css";
+import { t } from "../../lib/i18n.js";
+
+const { id, titel, class: className } = Astro.props;
+---
+
+<dialog class:list={["kb-zettel", className]} id={id} aria-labelledby={`${id}-titel`}>
+  <header class="kb-zettel-kopf">
+    <span class="kb-griff" aria-hidden="true"></span>
+    <h2 id={`${id}-titel`} tabindex="-1" autofocus data-i18n={titel}>{titel && t(titel, "en")}</h2>
+    <button class="kb-zettel-zu" type="button" aria-label={t("konto.schliessen", "en")} data-i18n-attr="aria-label:konto.schliessen">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg>
+    </button>
+    <slot name="kopf" />
+  </header>
+  <div class="kb-zettel-rumpf" id={`${id}-rumpf`}>
+    <slot />
+  </div>
+</dialog>

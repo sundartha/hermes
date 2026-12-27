@@ -112,6 +112,7 @@ export async function starteAttrappe(vorElAntwort = async () => {}, wahlAblehnun
     ereignisse,
     halteZurueck: halten.beginne,
     lehneWiedergabeAb: (callId) => abgelehnteWiedergaben.add(`/v2/calls/${calleeVon(callId)}/actions/playback_start`),
+    halteAntwortZurueck: (pfad) => halten.beginne((gerufen) => gerufen === pfad).gibFrei,
     url: `http://127.0.0.1:${server.address().port}`,
     close: () => {
       server.closeAllConnections();

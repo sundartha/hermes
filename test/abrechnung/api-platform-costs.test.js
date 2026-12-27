@@ -28,14 +28,14 @@ const PLATFORM_COSTS_CONFIG = withConfigNamespaces({
 const PII_PHONE = "+4915155599999";
 const PII_TENANT = "kunde-pii-klarname";
 
-async function startPlatformCostsApp(state, config = PLATFORM_COSTS_CONFIG) {
+const nummernAus = (state) => async ({ status } = {}) => state.numbers.filter((eintrag) => !status || eintrag.status === status);
+
+async function startPlatformCostsApp(state, config = PLATFORM_COSTS_CONFIG, alleNummern = nummernAus(state)) {
   const app = express();
   app.use(
     makeBillingRoutes({
       config,
-      store: {
-        alleNummern: async ({ status } = {}) => state.numbers.filter((eintrag) => !status || eintrag.status === status),
-      },
+      store: { alleNummern },
       audit: () => {},
       billing: {},
       tenant: {},
@@ -144,6 +144,17 @@ test("GET /api/billing/platform-costs: Kurs-Produkt ausserhalb des sicheren Ganz
     const body = await res.json();
     assert.deepEqual(body, { error: "fixed_costs_not_computable" }, "500 nennt nur die Kennung, keinen Konfigurationsschluessel");
     assert.equal(body.fixedCostCentsPerMonth, undefined, "keine Summe, die den ElevenLabs-Anteil still verschwinden laesst");
+  } finally {
+    await app.close();
+  }
+});
+
+test("GET /api/billing/platform-costs: sind die Nummern nicht lesbar, antwortet Hermes mit 500, statt die Anfrage hängen zu lassen", async () => {
+  const app = await startPlatformCostsApp(mixedSeed(), PLATFORM_COSTS_CONFIG, async () => {
+    throw new Error("nummern nicht lesbar");
+  });
+  try {
+    assert.equal((await fetchCosts(app)).status, HTTP_SERVER_ERROR);
   } finally {
     await app.close();
   }
