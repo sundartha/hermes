@@ -6,6 +6,7 @@ import {
   RESULT_TEXT_MAX_CHARS,
   normalizeCallResult,
 } from "../../src/begriffe/call-result.ts";
+import { aufgabenAmAnruf } from "../gemeinsam/aufgaben-am-anruf.js";
 import { seedState, seedCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
@@ -246,7 +247,7 @@ test("unlesbare Modellantwort: die Zusammenfassung scheitert, am Anruf entsteht 
   await assert.rejects(summarizeCall(await store.leseCall(UNLESBAR_ID)));
   mockDecision = MOCK_DECISION_WITH_CARD;
   assert.ok(anfragenAnDenAnbieter > anfragenVorher, "das Modell muss gefragt worden sein, sonst prueft der Test nichts");
-  assert.deepEqual(await store.callActionItems(UNLESBAR_ID), []);
+  assert.deepEqual(await aufgabenAmAnruf(store, UNLESBAR_ID), []);
 });
 
 test("Modellantwort mit Text und Codezaun um das JSON: Zusammenfassung und Aufgabe werden trotzdem gespeichert", async () => {
@@ -257,7 +258,7 @@ test("Modellantwort mit Text und Codezaun um das JSON: Zusammenfassung und Aufga
   await summarizeCall(call);
   mockDecision = MOCK_DECISION_WITH_CARD;
   assert.equal((await store.leseCall(UMHUELLT_ID)).summary, "Umhuellt.");
-  assert.deepEqual((await store.callActionItems(UMHUELLT_ID)).map((aufgabe) => aufgabe.text), ["Unterlagen mitbringen"]);
+  assert.deepEqual((await aufgabenAmAnruf(store, UMHUELLT_ID)).map((aufgabe) => aufgabe.text), ["Unterlagen mitbringen"]);
 });
 
 test("leeres Transkript: keine Zusammenfassung und keine bezahlte Anfrage an den Anbieter", async () => {

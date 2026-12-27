@@ -101,8 +101,7 @@ test("Zwei-Tenant-Round-Trip: settings/calendar/usage/numbers/owner_name/idp_sub
   assert.equal((await r.leseCall(cb.id)).tenantId, TENANT_B);
   assert.ok(await r.leseCall(co.id), "Owner-Call separat vorhanden");
   assert.equal((await r.leseCall(co.id)).tenantId, BOOTSTRAP_TENANT_ID);
-  assert.deepEqual((await r.callActionItems(cb.id)).map((a) => a.text), ["B-Item"]);
-  assert.deepEqual((await r.callActionItems(co.id)).map((a) => a.text), ["Owner-Item"]);
+  assert.deepEqual((await r.exportTenantDataGelesen(BOOTSTRAP_TENANT_ID)).actionItems.map((a) => a.text), ["Owner-Item"]);
   assert.deepEqual((await r.exportTenantDataGelesen(TENANT_B)).actionItems.map((a) => a.text), ["B-Item"]);
   assert.ok((await r.exportTenantDataGelesen(TENANT_B)).notifications.some((n) => n.callId === cb.id && n.title === "B-Notif"));
 

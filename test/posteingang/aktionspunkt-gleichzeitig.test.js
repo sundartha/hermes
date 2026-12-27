@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makePgStore, BOOTSTRAP_TENANT_ID, makePgTestStore } from "../pg-helpers.js";
+import { aufgabenAmAnruf } from "../gemeinsam/aufgaben-am-anruf.js";
 
 function poolMitEinerVerbindung(verbindung) {
   let frei = Promise.resolve();
@@ -46,7 +47,7 @@ test("Zwei gleichzeitige Aktionspunkte mit gleichem Text: einer wird angelegt, d
   assert.equal(zweiter.duplicate, true);
   assert.equal(zweiter.item.id, erster.item.id);
   assert.equal(protokoll.filter((text) => /INSERT INTO action_item/.test(text)).length, 1);
-  assert.deepEqual((await store.callActionItems(callId)).map((punkt) => punkt.id), [erster.item.id]);
+  assert.deepEqual((await aufgabenAmAnruf(store, callId)).map((punkt) => punkt.id), [erster.item.id]);
 });
 
 test("Scheitert das Schreiben des gleichzeitig doppelt angelegten Punkts, bleibt der andere Punkt in der Datenbank und in actionItemIds des Anrufs", async () => {
@@ -59,7 +60,7 @@ test("Scheitert das Schreiben des gleichzeitig doppelt angelegten Punkts, bleibt
     store.addActionItem(callId, "Rueckruf bei Meier", "todo"),
   ]);
   assert.equal(ergebnis[0].status, "rejected");
-  assert.deepEqual((await store.callActionItems(callId)).map((punkt) => punkt.text), ["Fremder Punkt"]);
+  assert.deepEqual((await aufgabenAmAnruf(store, callId)).map((punkt) => punkt.text), ["Fremder Punkt"]);
   assert.equal((await store.leseCall(callId)).actionItemIds.length, 1);
 });
 
@@ -67,7 +68,7 @@ test("Scheitert das Schreiben des einzigen Punkts, entsteht kein Punkt", async (
   let kaputt = true;
   const { store, callId } = await speicherMit([], () => kaputt);
   await assert.rejects(store.addActionItem(callId, "Einziger", "todo"), /Schreibfehler/);
-  assert.deepEqual(await store.callActionItems(callId), []);
+  assert.deepEqual(await aufgabenAmAnruf(store, callId), []);
   assert.deepEqual((await store.leseCall(callId)).actionItemIds, []);
   kaputt = false;
 });
@@ -75,5 +76,5 @@ test("Scheitert das Schreiben des einzigen Punkts, entsteht kein Punkt", async (
 test("Scheitert das Schreiben fuer einen Anruf, den die Instanz nicht gespiegelt hat, bleibt der Schreibfehler die gemeldete Ursache", async () => {
   const { store, callId } = await speicherMit([], () => true, true);
   await assert.rejects(store.addActionItem(callId, "Einziger", "todo"), /Schreibfehler/);
-  assert.deepEqual(await store.callActionItems(callId), []);
+  assert.deepEqual(await aufgabenAmAnruf(store, callId), []);
 });

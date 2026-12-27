@@ -18,7 +18,6 @@ import {
   isTelnyxSipCallId,
   gegenseitenAnsicht,
   resultCardView,
-  MEMORY_MAX_CALLS,
 } from "../begriffe/eingang.ts";
 import { RUECKFALL_SPRACHE, entferneKlammern } from "../i18n/eingang.ts";
 import { setzeEnde, setzeZusammenfassung } from "./anruf-ende.ts";
@@ -753,24 +752,6 @@ export function countOutboundCallsSince(
 
 export function activeCallsFor(state, tenantId) {
   return state.calls.filter((call) => call.tenantId === tenantId && call.status === ANRUF_AKTIV);
-}
-
-export function callMemoryAllowed(settings, e164) {
-  return Boolean(e164) && settings.allowCallMemory === true;
-}
-
-export function memoryEntries(calls) {
-  return [...calls]
-    .sort((neuer, aelter) => (neuer.startedAt < aelter.startedAt ? 1 : neuer.startedAt > aelter.startedAt ? -1 : 0))
-    .map(memoryEntryOf)
-    .filter(Boolean)
-    .slice(0, MEMORY_MAX_CALLS);
-}
-
-function memoryEntryOf(call) {
-  const outcome = call.result?.outcome ?? null;
-  const facts = Array.isArray(call.result?.facts) ? call.result.facts : [];
-  return outcome || facts.length ? { outcome, facts } : null;
 }
 
 const ACTION_ITEM_TRAILING_PUNCTUATION = /[.,;:!?\s]+$/;

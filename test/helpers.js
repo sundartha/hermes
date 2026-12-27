@@ -468,7 +468,6 @@ function facadeAufgaben() {
       aufgaben.push(item);
       return { item, duplicate: false };
     },
-    callActionItems: async (callId) => aufgaben.filter((aufgabe) => aufgabe.callId === callId),
   };
 }
 

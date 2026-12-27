@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { aufgabenAmAnruf } from "../gemeinsam/aufgaben-am-anruf.js";
 
 const KUNDE = "t_v3_fassade";
 const ABSENDER = "+4930555000388";
@@ -59,7 +60,7 @@ test("V3-F4: eine zweite Instanz liest Posteingang-Anrufe und Aktionspunkte aus 
   assert.ok(posteingang.entries.some((eintrag) => eintrag.call_id === callId));
   await b.addActionItem(callId, "Rückruf klären");
   const c = await neueInstanz(db);
-  assert.deepEqual((await c.callActionItems(callId)).map((punkt) => punkt.text), ["Rückruf klären"]);
+  assert.deepEqual((await aufgabenAmAnruf(c, callId, KUNDE)).map((punkt) => punkt.text), ["Rückruf klären"]);
 });
 
 const EXPORT_FEHLER_LOG = "[pg] anruf-export lesen fehlgeschlagen:";
