@@ -120,8 +120,18 @@ Wertvollste Daten: **`audit_log`** (immutable, append-only) und **`usage_event`*
      -- erwartet: jede Tabelle aus den Migrationen mit der Regel system_leser, ueberall t
      ```
      `erbt = t` ist gefaehrlich: Hermes saehe dann ohne Wechsel alle Kunden. Der Start bricht
-     deshalb mit `exit 1` ab, die Meldung nennt die Rolle. Nicht umhaengen, erst die Mitgliedschaft mit
-     `INHERIT FALSE` neu vergeben.
+     deshalb mit `exit 1` ab, und die Meldung nennt je erbendem Eintrag den fertigen Befehl. Nicht
+     umhaengen, erst diese Befehle als Superuser ausfuehren. Laeuft Hermes noch nicht oder nennt die
+     Meldung nur die Migration `system_leser`, liefert diese Abfrage dieselben Befehle:
+     ```sql
+     SELECT format('GRANT hermes_system_leser TO %I WITH INHERIT FALSE, SET TRUE GRANTED BY %I;',
+                   pg_get_userbyid(m.member), pg_get_userbyid(m.grantor)) AS befehl
+       FROM pg_auth_members m JOIN pg_roles s ON s.oid = m.roleid
+      WHERE s.rolname = 'hermes_system_leser' AND m.inherit_option
+        AND pg_has_role('<app_user>', m.member, 'USAGE');
+     ```
+     `GRANTED BY` nicht weglassen: Sonst entsteht ein zweiter Eintrag, und der erbende bleibt bestehen.
+     Danach die Pruefung oben wiederholen, `erbt` muss `f` sein.
 6. Weiter mit **Abschnitt 6 (Umhaengen)** — aber erst nach **Abschnitt 7 (Verifikation)**.
 
 ---

@@ -3,8 +3,13 @@ import assert from "node:assert/strict";
 
 const STARTER_PREIS = "price_starter_zuordnung";
 const BUSINESS_PREIS = "price_business_zuordnung";
+const ALTER_BUSINESS_PREIS = "price_business_alt_zuordnung";
 const FREMDER_PREIS = "price_fremd_zuordnung";
-const TARIF_ZU_PREIS = Object.freeze({ starter: STARTER_PREIS, business: BUSINESS_PREIS });
+const TARIF_ZU_PREIS = new Map([
+  [STARTER_PREIS, "starter"],
+  [BUSINESS_PREIS, "business"],
+  [ALTER_BUSINESS_PREIS, "business"],
+]);
 const WEISS_NICHT = "weiss_nicht";
 const ZWEI_LAUFENDE = "zwei_laufende";
 
@@ -53,6 +58,13 @@ test("Kriterium 1: jeder Stripe-Status eines einzelnen Abos ergibt genau einen K
     assert.equal(zustand.ergebnis, ergebnis, `${fall}: ergibt ${ergebnis}`);
   }
 });
+
+for (const [fall, preis] of [["neuen", BUSINESS_PREIS], ["alten", ALTER_BUSINESS_PREIS]]) {
+  test(`Pro hat zwei Preise, das Abo läuft auf dem ${fall}: es ist ein aktives Pro-Abo`, async () => {
+    const { ergebnis, planSlug } = await kundenzustandAus([abo("sub_1", "active", preis)], { tarifZuPreis: TARIF_ZU_PREIS, kennungInKopie: null });
+    assert.deepEqual({ ergebnis, planSlug }, { ergebnis: "aktiv", planSlug: "business" });
+  });
+}
 
 test("Kriterium 1: altes Abo canceled und neues Abo active ergibt aktiv mit der Kennung des neuen Abos", async () => {
   for (const kennungInKopie of [null, "sub_alt", "sub_neu"]) {

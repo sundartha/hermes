@@ -46,10 +46,28 @@
       "nachfuehren": 24,
       "hoechstensAnheben": 0.8
     },
-    "hermes": {
-      "quer": { "quer": 0.97, "hoch": 0.67, "breite": 0.115, "dreh": 6, "luft": 0.35 },
-      "hoch": { "quer": 0.925, "hoch": 0.62, "breite": 0.082, "dreh": -4, "luft": 0.25 }
-    },
+    "stationen": [
+      {
+        "an": ".sw-buehne",
+        "quer": { "quer": 0.97, "hoch": 0.67, "breite": 0.115, "dreh": 6, "luft": 0.35 },
+        "hoch": { "quer": 0.925, "hoch": 0.62, "breite": 0.082, "dreh": -4, "luft": 0.25 }
+      },
+      {
+        "an": ".tarif-pro",
+        "quer": { "quer": 0.88, "hoch": 0.004, "breite": 0.15, "dreh": 10, "luft": 0 },
+        "hoch": { "quer": 0.86, "hoch": 0.004, "breite": 0.17, "dreh": 10, "luft": 0 }
+      },
+      {
+        "an": ".fragen h2 em",
+        "quer": { "quer": 1.13, "hoch": 0.86, "breite": 0.19, "dreh": 12, "luft": 0 },
+        "hoch": { "quer": 1.16, "hoch": 0.86, "breite": 0.22, "dreh": 12, "luft": 0 }
+      },
+      {
+        "an": ".schluss-fluegel",
+        "quer": { "quer": 0.5, "hoch": 0.96, "breite": 1, "dreh": 0, "luft": 0 },
+        "hoch": { "quer": 0.5, "hoch": 0.96, "breite": 1, "dreh": 0, "luft": 0 }
+      }
+    ],
     "gleiten": 5.5,
     "gleich": 0.0006,
     "rand": { "ab": 0.05, "dahinter": 1.1, "bogen": 0.5 },

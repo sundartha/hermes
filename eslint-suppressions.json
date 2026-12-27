@@ -136,7 +136,7 @@
   },
   "scripts/check-setup.js": {
     "id-length": {
-      "count": 16
+      "count": 12
     },
     "max-depth": {
       "count": 2
