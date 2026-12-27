@@ -24,6 +24,7 @@ const RUNNING = "Läuft gerade";
 const PROMISED = "Zugesagt";
 const NEXT_STEP = "Nächster Schritt";
 const NUMBER_HEADING = "Nummer";
+const REQUEST_HEADING = "Anliegen";
 const TRY_AGAIN = "Noch einmal versuchen";
 
 const TIME_ZONE = "Europe/Berlin";
@@ -35,6 +36,8 @@ const SECOND_PULL = 120;
 const SLOW_MOTION = 0.2;
 const TWICE = 2;
 const MANY_TIMES = 20;
+const BESIDE_WINDOW = 15;
+const INTO_TEXT = 60;
 
 const FIXED_CLOCK = `(() => {
   const ahead = Date.parse(${JSON.stringify(NOW)}) - Date.now();
@@ -433,6 +436,34 @@ function detailTests() {
     });
   }
 
+  const goal = "Reserviere am Freitag um acht einen Tisch für vier Personen, am liebsten am Fenster. Falls nichts frei ist, frag nach Samstag zur selben Zeit.";
+  for (const size of [PHONE, DESKTOP]) {
+    for (const [title, call] of [
+      ["eines Anrufs mit Bericht", { ...OUTBOUND, goal }],
+      ["eines gescheiterten Anrufs ohne Bericht", { ...OUTBOUND, ...NOT_ANSWERED, status: "failed", goal }],
+    ]) {
+      test(`${size.width} px: Das Fenster ${title} zeigt ganz, was Hermes erledigen sollte`, async () => {
+        await withCalls({ size, calls: [call] }, async (tab) => {
+          await seeRow(tab, call.recipientName);
+          await tab.evaluate(clickRow(call.recipientName));
+          await lookWhen(tab, "Der Anruf ist offen und nennt die Nummer", detailsHaveHeading(NUMBER_HEADING));
+          const details = await shownDetails(tab);
+          assertSays(details, goal);
+          assert.ok(details.includes(REQUEST_HEADING), `Die Überschrift „${REQUEST_HEADING}“ fehlt (gesehen: ${details.join(" | ")})`);
+        });
+      });
+    }
+  }
+
+  test("Ohne Anliegen steht im Fenster eines ausgehenden Anrufs keine leere Überschrift", async () => {
+    await withCalls({ calls: [{ ...OUTBOUND, goal: null }] }, async (tab) => {
+      await openCall(tab, { name: OUTBOUND.recipientName, says: OUTBOUND.summary });
+      const details = await shownDetails(tab);
+      assertSilentAbout(details, "null", "undefined");
+      assert.ok(!details.includes(REQUEST_HEADING), `Die Überschrift „${REQUEST_HEADING}“ steht ohne Inhalt da`);
+    });
+  });
+
   test("Fehlt nur die Zusammenfassung, steht das Ergebnis trotzdem da", async () => {
     await withCalls({ calls: [{ ...OUTBOUND, summary: null }] }, async (tab) => {
       await openCall(tab, { name: OUTBOUND.recipientName, says: OUTBOUND.result.outcome });
@@ -498,10 +529,10 @@ function foreignTextTests() {
       await withCalls({ size, calls: [hostile] }, async (tab) => {
         await openCall(tab, { name: hostile.recipientName, says: hostile.summary });
         await tab.evaluate(clickButton(READ_ALONG));
-        const seen = await lookWhen(tab, "Der Wortlaut steht als Text da", sheetSays(hostile.transcript[0].text));
+        await lookWhen(tab, "Der Wortlaut steht als Text da", sheetSays(hostile.transcript[0].text));
         const { outcome, counterpartyCommitments, nextStep } = hostile.result;
-        assertSays(await shownDetails(tab), outcome, ...counterpartyCommitments, nextStep);
-        assertSays(seen.texts, hostile.goal);
+        assertSays(await shownDetails(tab), hostile.goal, outcome, ...counterpartyCommitments, nextStep);
+        assertSays([await tab.evaluate(rowText(hostile.recipientName))], hostile.goal);
         assert.equal(await tab.evaluate(`document.querySelectorAll('img[src="x"]').length`), 0, "Fremdes HTML ist Teil der Seite geworden");
         assert.equal(await tab.evaluate("window.__ausgefuehrt ?? null"), null, "Fremdes HTML wurde ausgeführt");
       });
@@ -553,6 +584,23 @@ function sheetTests() {
       });
     });
   }
+
+  test("1280 px: Wer im Fenster Text markiert und die Maus erst daneben loslässt, behält Fenster und Markierung. Ein Klick daneben schließt es danach", async () => {
+    await withCalls({ calls: SIX }, async (tab) => {
+      await openCall(tab, { name: OUTBOUND.recipientName, says: OUTBOUND.summary });
+      await tab.settle();
+      const text = await tab.evaluate(inPage(`boxOfText(${JSON.stringify(OUTBOUND.summary)})`));
+      const { left } = await tab.evaluate(SHEET);
+      const middle = (text.top + text.bottom) / TWICE;
+      const beside = { left: left - BESIDE_WINDOW, top: middle };
+      await tab.drag({ left: text.left + INTO_TEXT, top: middle }, beside);
+      await tab.settle();
+      assert.ok(await tab.evaluate(sheetSays(OUTBOUND.summary)), "Das Fenster ist beim Markieren zugegangen");
+      assert.notEqual(await tab.evaluate("getSelection().toString().trim()"), "", "Die Markierung ist weg");
+      await tab.clickAt(beside.left, beside.top);
+      await tab.until("Das Fenster ist zu", NO_SHEET);
+    });
+  });
 
   test("Ein kurzes Ziehen schließt das Blatt am Handy nicht", async () => {
     await withCalls({ size: PHONE, calls: SIX }, async (tab) => {
