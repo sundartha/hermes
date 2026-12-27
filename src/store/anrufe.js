@@ -25,10 +25,6 @@ export const ZAEHLEN_SQL = `SELECT count(*)::int AS anzahl FROM call
   WHERE tenant_id = $1 AND direction = 'outbound' AND started_at >= $2 COLLATE "C"
     AND ($3::text IS NULL OR requested_by = $3) AND ($4::text IS NULL OR to_e164 = $4)`;
 
-const GEDAECHTNIS_SQL = `SELECT started_at AS "startedAt", result FROM call
-  WHERE tenant_id = $1 AND direction = 'outbound' AND to_e164 = $2 ORDER BY seq DESC`;
-const GEDAECHTNIS_FEHLER = "[pg] gedaechtnis lesen fehlgeschlagen:";
-
 const TRANSKRIPT_ANHAENGEN_SQL = `INSERT INTO transcript_segment (call_id, tenant_id, role, text, at) VALUES ($1,$2,$3,$4,$5)`;
 const TRANSKRIPT_LOESCHEN_SQL = `DELETE FROM transcript_segment WHERE tenant_id = $1 AND call_id = $2 RETURNING role, text`;
 const TRANSKRIPT_GESCHLOSSEN_SQL = `UPDATE call SET menu_only = COALESCE(menu_only, $3::boolean),
@@ -36,7 +32,7 @@ const TRANSKRIPT_GESCHLOSSEN_SQL = `UPDATE call SET menu_only = COALESCE(menu_on
 
 const TRANSKRIPT_STAND_SQL = `SELECT transcript_closed_at IS NOT NULL AS closed FROM call WHERE tenant_id = $1 AND id = $2`;
 
-const ZUSAMMENFASSUNG_SQL = `UPDATE call SET summary = $3, objective_achieved = $4, result = $5::jsonb, inbox_entry_at = COALESCE(inbox_entry_at, $6),
+const ZUSAMMENFASSUNG_SQL = `UPDATE call SET summary = $3, result = $4::jsonb, inbox_entry_at = COALESCE(inbox_entry_at, $5),
   auswertung = CASE WHEN auswertung = '${AUSWERTUNG.OFFEN}' THEN '${AUSWERTUNG.FERTIG}' ELSE auswertung END
   WHERE tenant_id = $1 AND id = $2 AND transcript_closed_at IS NULL RETURNING auswertung`;
 const ERGEBNIS_BEANSPRUCHEN_SQL = `UPDATE anruf_frist f SET faellig_um = $3::timestamptz, lease_bis = NULL, versuche = 0 FROM call c
@@ -337,13 +333,13 @@ const SCHON_ABGESCHLOSSEN = new Error("Transkript schon geschlossen");
 function ergebnisSchritte({ schreibeMitVerbindung, anhaengen }) {
   const amAnruf = ({ id, tenantId }, arbeit) => schreibeMitVerbindung(id, (client) => imMandantenArbeit(client, { tenantId }, () => arbeit(client)));
   return {
-    zusammenfassungAbschliessen: (callId, { summary, objectiveAchieved, result, actionItems, imPosteingang }) =>
+    zusammenfassungAbschliessen: (callId, { summary, result, actionItems, imPosteingang }) =>
       schreibeMitVerbindung(callId, async (client) => {
         const call = await anhaengen(callId, client);
         if (!call) return false;
         return imMandantenArbeit(client, { tenantId: call.tenantId }, async () => {
           for (const text of actionItems) await aktionspunktEinfuegen(client, { callId, tenantId: call.tenantId }, neuerAktionspunkt(callId, { text, type: "todo" }));
-          const { rows } = await client.query(ZUSAMMENFASSUNG_SQL, [call.tenantId, callId, summary, objectiveAchieved, result, imPosteingang ? jetztDatum().toISOString() : null]);
+          const { rows } = await client.query(ZUSAMMENFASSUNG_SQL, [call.tenantId, callId, summary, result, imPosteingang ? jetztDatum().toISOString() : null]);
           if (rows.length === 0) throw SCHON_ABGESCHLOSSEN;
           if (rows[0].auswertung) await client.query(ERGEBNIS_FRIST_LOESCHEN_SQL, [call.tenantId, callId]);
           await transkriptSchliessenIn(client, call);
@@ -371,7 +367,7 @@ function ergebnisSchritte({ schreibeMitVerbindung, anhaengen }) {
   };
 }
 
-export function macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMitVerbindung, lese, anhaengen, zeileFehlt, merke, kundeOderRueckfall }) {
+export function macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMitVerbindung, lese, anhaengen, zeileFehlt, merke }) {
   const schreibeOhneMerken = (tabelle, art, zeitpunkt) => async (kontext, callId, ...args) => {
     const { sql, werte } = tabelle[art];
     const ergebnis = await rechne({ callId, lese, art: tabelle[art], args, zeitpunkt });
@@ -445,17 +441,6 @@ export function macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMit
       ),
     transkripteAufraeumen: () => schreiber.withClient((client) => transkripteAufraeumenJeMandant({ withClient: (arbeit) => arbeit(client) })),
     aufbewahren: (fristen) => schreiber.withClient((client) => aufbewahrenJeMandant({ withClient: (arbeit) => arbeit(client) }, fristen)),
-    gedaechtnis: async (tenantId, e164) => {
-      const { settings } = await kundeOderRueckfall(tenantId);
-      if (!ops.callMemoryAllowed(settings, e164)) return [];
-      const gelesen = await runner
-        .withClient((client) => imMandanten(client, tenantId, [GEDAECHTNIS_SQL, [tenantId, e164]]))
-        .catch((err) => {
-          console.error(GEDAECHTNIS_FEHLER, err.message);
-          return [];
-        });
-      return ops.memoryEntries(gelesen);
-    },
     zaehleAusgehend: async (sinceIso, { tenantId, requestedBy = null, to = null }) => {
       if (!tenantId) throw new Error("countOutboundCallsSince: tenantId ist Pflicht");
       const rows = await runner.withClient((client) => imMandanten(client, tenantId, [ZAEHLEN_SQL, [tenantId, sinceIso, requestedBy, to]]));

@@ -11,7 +11,6 @@ interface Anruf {
 
 interface NachlaufPolitik {
   ankerNachziehen: boolean;
-  naechsteSchritteAlsAufgabe: boolean;
   beendeVersuch: string;
   endeAnker: string;
   frischPruefenNachAbruf: boolean;
@@ -22,28 +21,21 @@ export const ENDE_ANKER = Object.freeze({ JETZT: "jetzt", CARRIER_ENDE: "carrier
 
 const HEUTIGE_POLITIK = Object.freeze({
   ankerNachziehen: true,
-  naechsteSchritteAlsAufgabe: true,
   beendeVersuch: BEENDE_VERSUCH.EL,
   endeAnker: ENDE_ANKER.JETZT,
   frischPruefenNachAbruf: false,
 });
 
-const INBOUND_EL_POLITIK = Object.freeze({
+const EL_POLITIK = Object.freeze({
   ankerNachziehen: false,
-  naechsteSchritteAlsAufgabe: false,
   beendeVersuch: BEENDE_VERSUCH.TRAEGER,
   endeAnker: ENDE_ANKER.CARRIER_ENDE,
   frischPruefenNachAbruf: true,
 });
 
-const OUTBOUND_EL_POLITIK = Object.freeze({
-  ...INBOUND_EL_POLITIK,
-  naechsteSchritteAlsAufgabe: true,
-});
-
 export function nachlaufPolitikFuer(call: Anruf | null | undefined): NachlaufPolitik {
-  if (istOutboundElProfil(call)) return OUTBOUND_EL_POLITIK;
-  return bridgeStateOf(call) === BRIDGE_STATE.KEIN_EL_INBOUND ? HEUTIGE_POLITIK : INBOUND_EL_POLITIK;
+  if (istOutboundElProfil(call)) return EL_POLITIK;
+  return bridgeStateOf(call) === BRIDGE_STATE.KEIN_EL_INBOUND ? HEUTIGE_POLITIK : EL_POLITIK;
 }
 
 export function pollDarfWirken(call: Anruf | null | undefined): boolean {

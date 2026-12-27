@@ -99,6 +99,7 @@ test("normCountry: zwei Buchstaben ergeben den Ländercode in Großschrift, alle
 test("timezoneForCountry: bekannte Länder, unbekannte und leere Werte fallen auf die Standard-Zeitzone", () => {
   assert.equal(timezoneForCountry("at"), timezoneForCountry("AT"));
   const standard = timezoneForCountry("ZZ");
+  assert.equal(standard, "Europe/Berlin");
   assert.equal(timezoneForCountry(null), standard);
   assert.equal(timezoneForCountry(undefined), standard);
   assert.equal(timezoneForCountry(""), standard);

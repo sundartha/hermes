@@ -26,6 +26,22 @@ test("sttLocaleForVoiceProfile wirft fail-closed beim Fremdprofil - kein stiller
   assert.throws(() => sttLocaleForVoiceProfile(undefined), /unbekanntes voiceProfile/);
 });
 
+test("jede Sprache nutzt im Gather dasselbe Erkennungsmodell, und keine laesst sich dazwischenreden", () => {
+  const modelle = new Set();
+  for (const voiceProfile of Object.values(VOICE_PROFILE)) {
+    const texml = renderTelnyx([gather({ promptText: "Hallo?", action: "/x", voiceProfile })]);
+    const modell = texml.match(/\bmodel="([^"]+)"/)?.[1];
+    assert.ok(modell, `${voiceProfile}: kein Erkennungsmodell im Gather`);
+    modelle.add(modell);
+    assert.doesNotMatch(texml, /barge|interrupt/i, voiceProfile);
+  }
+  assert.equal(modelle.size, 1, `Erkennungsmodell haengt an der Sprache: ${[...modelle].join(", ")}`);
+});
+
+test("ein fremdes Stimmprofil wirft beim Rendern statt in einer falschen Sprache zu sprechen", () => {
+  assert.throws(() => renderTelnyx([say("Hallo", "en-US-female-neural")]), /unbekanntes voiceProfile/);
+});
+
 test("opts.elevenLabs erreicht den TeXML-Renderer nicht mehr (IP3): jedes Profil rendert Azure - die kuratierten IDs sind am Play-TTS-Pfad gepinnt", () => {
   for (const voiceProfile of Object.values(VOICE_PROFILE)) {
     const dirs = [say("Text", voiceProfile)];

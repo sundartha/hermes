@@ -1,23 +1,18 @@
 import {
+  erreichtAus,
+  gegenseitenAntwortAus,
   gegenseitenTexte,
-  gueltigerZeitpunkt,
+  nurTelefonmenue,
+  type Erreicht,
+  type GegenseitenAntwort,
   type GegenseitenUrteil,
-  type TerminBeleg,
 } from "../../begriffe/eingang.ts";
-
-export const BESTAETIGUNGS_KLAUSEL =
-  ' Ergaenze ausserdem "confirmed_by_counterparty" (true nur, wenn die Gegenseite das Ergebnis AUSDRUECKLICH bestaetigt hat, z.B. "ja, Dienstag um 10 Uhr passt"; sonst false), "confirmation_quote" (das woertliche Zitat der Gegenseite aus dem Transkript, das die Bestaetigung belegt, sonst null), "declined" (true nur, wenn die Gegenseite den Auftrag ausdruecklich abgelehnt hat, sonst false) und "mailbox_only" (true nur, wenn ausser einem Anrufbeantworter oder einer Mailbox niemand erreicht wurde; sonst false). Eine Zusage des Assistenten oder ein Schweigen der Gegenseite ist keine Bestaetigung. Ergaenze ausserdem "appointment_task" (true nur, wenn der Auftrag einen Termin betrifft, also vereinbaren, verschieben oder absagen; sonst false), "appointment_at" (Datum und Uhrzeit des vereinbarten, verschobenen oder abgesagten Termins als "YYYY-MM-DDTHH:MM" oder "YYYY-MM-DD", nur wenn im Transkript genannt, sonst null) und "confirmed_by" (Name der bestaetigenden Person, woertlich wie von der Gegenseite genannt, sonst null).';
 
 type Transkript = readonly { role?: string; text?: string }[];
 
 interface ModellAntwort {
-  confirmed_by_counterparty?: unknown;
-  confirmation_quote?: unknown;
-  declined?: unknown;
-  mailbox_only?: unknown;
-  appointment_task?: unknown;
-  appointment_at?: unknown;
-  confirmed_by?: unknown;
+  reached?: unknown;
+  counterparty_answer?: unknown;
 }
 
 function normalisiert(text: string): string {
@@ -31,19 +26,20 @@ function zitatBelegt(zitat: unknown, transcript: Transkript): boolean {
   return gegenseitenTexte(transcript).some((text) => normalisiert(text).includes(gesucht));
 }
 
-function terminBeleg(antwort: ModellAntwort, transcript: Transkript): TerminBeleg {
-  const name = antwort.confirmed_by;
-  return {
-    at: gueltigerZeitpunkt(antwort.appointment_at),
-    confirmedBy: zitatBelegt(name, transcript) ? String(name).trim() : null,
-  };
+function erreicht(antwort: ModellAntwort, transcript: Transkript): Erreicht | null {
+  const reached = erreichtAus(antwort.reached);
+  return reached !== "mailbox" && nurTelefonmenue(transcript) ? "nobody" : reached;
+}
+
+function belegteAntwort(antwort: unknown, { reached, transcript }: { reached: Erreicht | null; transcript: Transkript }): GegenseitenAntwort | null {
+  const zitat: unknown = Reflect.get(Object(antwort), "quote");
+  return zitatBelegt(zitat, transcript) ? gegenseitenAntwortAus(antwort, reached) : null;
 }
 
 export function gegenseitenUrteil(antwort: ModellAntwort, transcript: Transkript): GegenseitenUrteil {
+  const reached = erreicht(antwort, transcript);
   return {
-    confirmed: antwort.confirmed_by_counterparty === true && zitatBelegt(antwort.confirmation_quote, transcript),
-    declined: antwort.declined === true,
-    ...(antwort.mailbox_only === true && { mailbox: true }),
-    ...(antwort.appointment_task === true && { appointment: terminBeleg(antwort, transcript) }),
+    reached,
+    counterpartyAnswer: belegteAntwort(antwort.counterparty_answer, { reached, transcript }),
   };
 }

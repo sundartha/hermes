@@ -1,21 +1,18 @@
 import { HTTP_UNAUTHORIZED, confirmPaymentMethod, startPaymentMethodSetup } from "../../lib/api.js";
-import { clearIntent, intentStorage, readFreshIntent, saveIntent } from "../../lib/intent-storage.js";
 import { ladeStripe, stripeAussehen } from "../../lib/stripe-laden.js";
 import { beiRueckkehrAusZwischenspeicher } from "../zurueck-taste.js";
 import { bankGibtFrei } from "./bankfreigabe.js";
-import { meldeFokusWieEinEigenesFeld } from "./benutzung.js";
+import { ANGEKUENDIGT, adresseOhneRueckkehr, merkeEinrichtung } from "./einrichtung.js";
 import { melde, verbergeMeldung } from "./meldung.js";
 import { imAuftrag } from "./sperre.js";
-import { gezeigterStand, standDesAbos, zeigeStandNachAuftrag } from "./stand.js";
+import { gezeigterStand, meldeAuftragsende, zeigeStandNachAuftrag } from "./stand-anzeige.js";
+import { standDesAbos } from "./stand.js";
 
 const NICHT_FREIGEGEBEN = "nicht_freigegeben";
 const ZAHLUNG_GESCHEITERT = ["payment_failed", NICHT_FREIGEGEBEN];
 const ZAHLUNG_UNGEWISS = "zahlung_ungewiss";
 const GESPEICHERT = ["done", "processing", ZAHLUNG_UNGEWISS, ...ZAHLUNG_GESCHEITERT];
 const ABGEMELDET = "abgemeldet";
-const ANGEKUENDIGT = "angekuendigt";
-const GEMERKTE_EINRICHTUNG = "hermes.neuesZahlungsmittel";
-const ANGABEN_DER_RUECKKEHR = ["setup_intent", "setup_intent_client_secret", "redirect_status", ANGEKUENDIGT];
 
 const element = (id) => document.getElementById(id);
 
@@ -23,6 +20,8 @@ const knoepfeZumAendern = ["mittelAendern", "offenMittelAendern"].map(element);
 
 let versuchOffen = null;
 let feld = null;
+let speichert = false;
+export const speichertGerade = () => speichert;
 
 function zeigeKnoepfeZumAendern(sichtbar) {
   for (const knopf of knoepfeZumAendern) knopf.hidden = !sichtbar;
@@ -32,35 +31,16 @@ function schliesseFeld() {
   feld?.zahlungsfeld.destroy();
   feld = null;
   versuchOffen = null;
+  speichert = false;
   element("aboMittelNeu").hidden = true;
   zeigeKnoepfeZumAendern(true);
 }
 
+export function gibUngespeichertesFeldAuf() {
+  if (versuchOffen && !speichert) schliesseFeld();
+}
+
 const faelligeCents = ({ invoices }) => invoices.reduce((summe, { dueCents }) => summe + (dueCents ?? 0), 0);
-
-function adresseOhneRueckkehr() {
-  const adresse = new URL(location.href);
-  for (const angabe of ANGABEN_DER_RUECKKEHR) adresse.searchParams.delete(angabe);
-  return adresse;
-}
-
-export function nimmEinrichtungAusDerAdresse() {
-  const angaben = new URLSearchParams(location.search);
-  const setupIntentId = angaben.get("setup_intent");
-  if (!setupIntentId) return null;
-  history.replaceState(history.state, "", adresseOhneRueckkehr());
-  return { setupIntentId, announcedCents: Number(angaben.get(ANGEKUENDIGT)) };
-}
-
-export function merkeEinrichtung({ setupIntentId, announcedCents }) {
-  saveIntent(intentStorage(), GEMERKTE_EINRICHTUNG, { now: Date.now(), setupIntentId, announcedCents });
-}
-
-export function nimmGemerkteEinrichtung() {
-  const gemerkt = readFreshIntent(intentStorage(), GEMERKTE_EINRICHTUNG, Date.now());
-  clearIntent(intentStorage(), GEMERKTE_EINRICHTUNG);
-  return gemerkt && { ...gemerkt, nachAnmeldung: true };
-}
 
 async function beauftrage(einrichtung, publishableKey) {
   let antwort;
@@ -126,9 +106,7 @@ async function ladeFeld(versuch) {
   const zahlungsfeld = elements.create("payment", { wallets: { link: "never" } });
   feld = { stripe, elements, zahlungsfeld };
   zahlungsfeld.on("loaderror", ({ error }) => gibFeldAuf(versuch, error));
-  const ort = element("mittelfeld");
-  meldeFokusWieEinEigenesFeld(zahlungsfeld, ort);
-  zahlungsfeld.mount(ort);
+  zahlungsfeld.mount(element("mittelfeld"));
   element("mittelSpeichern").disabled = false;
 }
 
@@ -171,10 +149,13 @@ async function speichere() {
   const announcedCents = faelligeCents(gezeigterStand());
   element("mittelSpeichern").disabled = true;
   element("mittelHinweis").textContent = "";
+  speichert = true;
   const { error, setupIntent } = await richteEin(feld, announcedCents);
   if (versuch !== versuchOffen) return;
   if (!error) return uebernimmZahlungsmittel({ setupIntentId: setupIntent.id, announcedCents });
   console.error("[bezahlen]", error);
+  speichert = false;
+  meldeAuftragsende();
   element("mittelHinweis").textContent = error.message;
   element("mittelSpeichern").disabled = false;
 }

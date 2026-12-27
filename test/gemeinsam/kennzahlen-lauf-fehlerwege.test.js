@@ -21,7 +21,7 @@ const laufendesHermes = await starteHermesMitPglite({
 const zeitgeber = () => process.getActiveResourcesInfo().filter((art) => art === "Timeout").length;
 
 async function speicher() {
-  return import("../../src/store.js");
+  return import("../../src/store/eingang.js");
 }
 
 function fehlerZeilen() {

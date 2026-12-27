@@ -112,7 +112,7 @@ const WORT_NUR_IN_EINTRAEGE = [
       "src/elevenlabs/outbound.ts",
       "src/elevenlabs/time-context.ts",
       "src/kundenkonto/geo/resolve.js",
-      "src/store.js",
+      "src/store/eingang.js",
       "src/begriffe/sprache-zeit.js",
       "src/store/pg.js",
       "src/store/state-ops.js",
@@ -277,7 +277,7 @@ const WIDGET_DATEIEN = `src/ui/widgets/**/*.${ENDUNGEN}`;
 const MONAT_MODUL = "src/utils/month.ts";
 const ERGEBNIS_MODUL = "src/utils/ergebnis.ts";
 const SPEICHER_FASSADE = {
-  fassade: "src/store.js",
+  fassade: "src/store/eingang.js",
   speicher: [{ datei: "src/store/pg.js", fabrik: "makePgStore" }],
 };
 const ABLEHNUNGS_TABELLE = {
@@ -593,7 +593,7 @@ const dateiBloecke = [
   },
   {
     name: "speicher-ohne-kopie",
-    files: [`src/store/**/*.${ENDUNGEN}`, `src/store.${ENDUNGEN}`],
+    files: [`src/store/**/*.${ENDUNGEN}`],
     plugins: { "hermes-speicher": { rules: { "ohne-kopie": builtinRules.get("no-restricted-syntax") } } },
     rules: {
       "hermes-speicher/ohne-kopie": [

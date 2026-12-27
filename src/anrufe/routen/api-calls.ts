@@ -50,13 +50,13 @@ import {
 import { consultAllowedFor } from "../../consult/gate.ts";
 import { CONSULT_OPEN_MS } from "../../consult/in-call.ts";
 import { CONSULT_EVENT } from "../../consult/delivery.ts";
-import { isConsultEventId, newIdImZustand as newId } from "../../store.js";
+import { isConsultEventId, newIdImZustand as newId } from "../../store/eingang.js";
 import {
   ANBIETER,
   AUSGEHEND_JE_KUNDE,
   LEITUNGSPLATZ_ENTSCHEIDUNG,
   speicherBereiche,
-} from "../../store.js";
+} from "../../store/eingang.js";
 import {
   E164_FORMAT_ERROR,
   isTrunkZeroFormatError,

@@ -9,7 +9,6 @@ const HTTP_FORBIDDEN = 403;
 const ZEITGRENZE = { timeout: 120_000 };
 const EINGETRAGEN = "2026-08-21T10:00:00.000Z";
 const BEGONNEN = "2026-08-21T09:00:00.000Z";
-const GEHEIMER_FAKT = "GEHEIM-FACT";
 const AUDIT_ZEILE = /\[audit\] inbox_poll ip=\S+ neu=1 rest=0$/m;
 
 const macheKunde = (name, nummer) => ({
@@ -40,14 +39,7 @@ function anrufeVon({ tenantId, eintrag, anrufer, anliegen }) {
       direction: "inbound",
       from: anrufer,
       summary: anliegen,
-      result: {
-        outcome: "Rueckruf zugesagt",
-        commitments: [],
-        counterpartyCommitments: [],
-        openPoints: [],
-        nextSteps: [],
-        facts: [GEHEIMER_FAKT],
-      },
+      result: { reached: "person", counterpartyAnswer: { kind: "agreed", text: "Rueckruf zugesagt" }, nextSteps: [] },
       inboxEntryAt: EINGETRAGEN,
     }),
     seedCall({ ...gemeinsam, id: `${eintrag}_ausgehend`, direction: "outbound" }),
@@ -126,14 +118,14 @@ test("Posteingang: die Rueckschau liefert Gesehenes erneut und laesst den Zeitpu
   assert.equal(await gesehenAm(KUNDEN.rueckschau), gesehen);
 });
 
-test("Posteingang: die Antwort traegt das Ergebnis, aber kein Transkript, keine Fakten und keine internen Felder", ZEITGRENZE, async () => {
+test("Posteingang: die Antwort traegt das Ergebnis, aber kein Transkript und keine internen Felder", ZEITGRENZE, async () => {
   const antwort = await abgerufen(KUNDEN.felder);
   const text = JSON.stringify(antwort);
-  for (const verboten of ["transcript", "facts", GEHEIMER_FAKT, "evidence", "streamToken", "inboxEntryAt", "inboxSeenAt"]) {
+  for (const verboten of ["transcript", "streamToken", "inboxEntryAt", "inboxSeenAt"]) {
     assert.ok(!text.includes(verboten), `Antwort verraet "${verboten}"`);
   }
   const [eintrag] = antwort.entries;
-  for (const feld of ["outcome", "commitments", "counterparty_commitments", "open_points", "next_steps", "summary_unavailable", "action_required"]) {
+  for (const feld of ["next_steps", "reached", "counterparty_answer", "summary_unavailable", "action_required"]) {
     assert.ok(feld in eintrag, `Feld ${feld} fehlt`);
   }
 });

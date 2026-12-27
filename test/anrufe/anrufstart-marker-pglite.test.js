@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import * as speicher from "../../src/store.js";
+import * as speicher from "../../src/store/eingang.js";
 import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 
 const MANDANT = "t_marker_kunde";

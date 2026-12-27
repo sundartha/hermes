@@ -7,8 +7,6 @@ CREATE OR REPLACE VIEW kennzahlen.messwerte AS
 WITH heute AS (
   SELECT
     direction,
-    ended_at IS NOT NULL AS beendet,
-    objective_achieved,
     COALESCE(estimated_cost_cents, 0) AS kosten,
     CASE WHEN jsonb_typeof(consults) = 'array' THEN jsonb_array_length(consults) ELSE 0 END AS rueckfragen,
     CASE
@@ -30,17 +28,10 @@ WITH heute AS (
 ),
 richtungen(richtung) AS (VALUES ('inbound'), ('outbound')),
 ergebnisse(ergebnis) AS (VALUES ('angenommen'), ('nicht_angenommen'), ('besetzt'), ('fehlgeschlagen'), ('laufend'), ('sonstige')),
-ziele(ziel) AS (VALUES ('erreicht'), ('nicht_erreicht'), ('unbekannt')),
 plaene(plan) AS (VALUES ('starter'), ('business'))
 SELECT 'anrufe_heute'::text AS messwert, r.richtung, e.ergebnis, ''::text AS ziel, ''::text AS plan,
        (SELECT count(*) FROM heute h WHERE h.direction = r.richtung AND h.ergebnis = e.ergebnis)::bigint AS wert
   FROM richtungen r CROSS JOIN ergebnisse e
-UNION ALL
-SELECT 'zielerreichung_heute', '', '', z.ziel, '',
-       (SELECT count(*) FROM heute h
-         WHERE h.beendet
-           AND z.ziel = CASE h.objective_achieved WHEN 'true' THEN 'erreicht' WHEN 'false' THEN 'nicht_erreicht' ELSE 'unbekannt' END)::bigint
-  FROM ziele z
 UNION ALL
 SELECT 'gespraechsdauer_sekunden_heute', r.richtung, '', '', '',
        (SELECT COALESCE(sum(h.dauer_s), 0) FROM heute h WHERE h.direction = r.richtung)::bigint

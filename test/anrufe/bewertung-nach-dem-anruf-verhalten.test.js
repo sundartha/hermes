@@ -135,7 +135,7 @@ async function beendeAnruf(t, fall, { antwort, bis = ergebnisFertig }) {
 
 test("Nach dem Anruf bekommt das Modell Auftrag und Transkript, und Zusammenfassung, Ergebnis, Hinweis und Aktionspunkt sind gespeichert", GRENZE, async (t) => {
   const { anruf, hinweise, aktionspunkte } = await beendeAnruf(t, "gelungen", {
-    antwort: text(JSON.stringify({ summary: "Tisch ist reserviert.", actionItems: ["Bestaetigung abwarten"], objective_achieved: "yes" })),
+    antwort: text(JSON.stringify({ summary: "Tisch ist reserviert.", next_steps: [{ who: "customer", what: "Bestaetigung abwarten", until: null }] })),
   });
   const gesendet = anfragenZu("gelungen");
   assert.equal(gesendet.length, 1);
@@ -145,17 +145,15 @@ test("Nach dem Anruf bekommt das Modell Auftrag und Transkript, und Zusammenfass
     `abgeschnittenes JSON gilt als gescheitert (#8555), die Antwort braucht Platz: max_tokens ${gesendet[0].max_tokens}`,
   );
   assert.equal(anruf.summary, "Tisch ist reserviert.");
-  assert.equal(anruf.objectiveAchieved, "yes");
   assert.equal(hinweise.length, 1);
   assert.ok(hinweise[0].body.includes(anruf.to), "der Hinweis nennt die angerufene Nummer");
   assert.ok(hinweise[0].body.includes("Tisch ist reserviert."), "der Hinweis trägt die Zusammenfassung");
   assert.deepEqual(aktionspunkte, ["Bestaetigung abwarten"]);
 });
 
-test("Sagt das Modell nach dem Anruf nicht, ob das Ziel erreicht ist, gilt es als unklar, und es gibt keine Aktionspunkte", GRENZE, async (t) => {
+test("Liefert das Modell nach dem Anruf nur eine Zusammenfassung, wird sie gespeichert und gemeldet, und es gibt keine Aktionspunkte", GRENZE, async (t) => {
   const { anruf, hinweise, aktionspunkte } = await beendeAnruf(t, "ohne_urteil", { antwort: text(JSON.stringify({ summary: "Gespraech gefuehrt." })) });
   assert.equal(anruf.summary, "Gespraech gefuehrt.");
-  assert.equal(anruf.objectiveAchieved, "unclear");
   assert.equal(hinweise.length, 1);
   assert.deepEqual(aktionspunkte, []);
 });

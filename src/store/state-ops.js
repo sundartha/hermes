@@ -16,8 +16,7 @@ import {
   BRIDGE_STATE,
   bridgeStateOf,
   isTelnyxSipCallId,
-  resultCardView,
-  MEMORY_MAX_CALLS,
+  ergebnisAnsicht,
 } from "../begriffe/eingang.ts";
 import { RUECKFALL_SPRACHE, entferneKlammern } from "../i18n/eingang.ts";
 import { setzeEnde, setzeZusammenfassung } from "./anruf-ende.ts";
@@ -151,7 +150,6 @@ export function neuerAnruf(
     endedAt: null,
     transcript: [],
     summary: null,
-    objectiveAchieved: null,
     result: null,
     consults: null,
     lookupLog: null,
@@ -319,7 +317,7 @@ export function inboxEntryView(call, actionItemTexts) {
     started_at: call.startedAt ?? null,
     summary,
     summary_unavailable: summary === null,
-    ...resultCardView(call.result),
+    ...ergebnisAnsicht(call),
     action_items: actionItemTexts,
     action_required: actionItemTexts.length > 0,
   };
@@ -410,19 +408,10 @@ export function recordActualSender(state, callId, { e164, source }) {
   return { call, changed: true };
 }
 
-export function recordProviderCallResult(state, callId, { summary, objectiveAchieved }) {
+export function recordProviderCallResult(state, callId, { summary }) {
   const call = getCall(state, callId);
   if (!call) return { call: null, changed: false };
   if (summary !== undefined) setzeZusammenfassung(state, callId, summary ? entferneKlammern(summary) : summary);
-  call.objectiveAchieved = objectiveAchieved;
-  return { call, changed: true };
-}
-
-export function recordCallAssessment(state, callId, { objectiveAchieved, result }) {
-  const call = getCall(state, callId);
-  if (!call) return { call: null, changed: false };
-  call.objectiveAchieved = objectiveAchieved;
-  call.result = result;
   return { call, changed: true };
 }
 
@@ -761,24 +750,6 @@ export function countOutboundCallsSince(
 
 export function activeCallsFor(state, tenantId) {
   return state.calls.filter((call) => call.tenantId === tenantId && call.status === ANRUF_AKTIV);
-}
-
-export function callMemoryAllowed(settings, e164) {
-  return Boolean(e164) && settings.allowCallMemory === true;
-}
-
-export function memoryEntries(calls) {
-  return [...calls]
-    .sort((neuer, aelter) => (neuer.startedAt < aelter.startedAt ? 1 : neuer.startedAt > aelter.startedAt ? -1 : 0))
-    .map(memoryEntryOf)
-    .filter(Boolean)
-    .slice(0, MEMORY_MAX_CALLS);
-}
-
-function memoryEntryOf(call) {
-  const outcome = call.result?.outcome ?? null;
-  const facts = Array.isArray(call.result?.facts) ? call.result.facts : [];
-  return outcome || facts.length ? { outcome, facts } : null;
 }
 
 const ACTION_ITEM_TRAILING_PUNCTUATION = /[.,;:!?\s]+$/;

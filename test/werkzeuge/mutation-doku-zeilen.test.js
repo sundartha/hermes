@@ -62,7 +62,7 @@ const ROUTE_X = [
 ];
 
 const DATEIEN = {
-  "src/route-policy.js": ROUTE_POLICY,
+  "src/kundenkonto/route-policy.js": ROUTE_POLICY,
   "src/billing/cost-ledger-map.ts": KOSTENARTEN,
   "src/begriffe/kostenarten.ts": KOSTENARTEN,
   "src/routes/x.ts": ROUTE_X,
@@ -113,24 +113,24 @@ function bereicheNach(pfad, nachher, vorher = DATEIEN[pfad]) {
   }
 }
 
-test("ein geändertes Textstück in der Fortsetzung eines Felds reason: in src/route-policy.js wird nicht mutiert", () => {
+test("ein geändertes Textstück in der Fortsetzung eines Felds reason: in src/kundenkonto/route-policy.js wird nicht mutiert", () => {
   const nachher = ersetzt(ROUTE_POLICY, 9, '      "Keep-Alive und Deploy-Wahrheit, nur der Commit-SHA " +');
-  assert.deepEqual(bereicheNach("src/route-policy.js", nachher), [], "Erwartet: eine Textzeile des Felds reason: in src/route-policy.js liefert keinen Bereich");
+  assert.deepEqual(bereicheNach("src/kundenkonto/route-policy.js", nachher), [], "Erwartet: eine Textzeile des Felds reason: in src/kundenkonto/route-policy.js liefert keinen Bereich");
 });
 
-test("ein geändertes letztes Textstück eines Felds reason: mit Komma in src/route-policy.js wird nicht mutiert", () => {
+test("ein geändertes letztes Textstück eines Felds reason: mit Komma in src/kundenkonto/route-policy.js wird nicht mutiert", () => {
   const nachher = ersetzt(ROUTE_POLICY, 10, '      "ohne Rohwert, ohne Hash und ohne Secret.",');
-  assert.deepEqual(bereicheNach("src/route-policy.js", nachher), [], "Erwartet: die letzte Textzeile des Felds reason: liefert keinen Bereich");
+  assert.deepEqual(bereicheNach("src/kundenkonto/route-policy.js", nachher), [], "Erwartet: die letzte Textzeile des Felds reason: liefert keinen Bereich");
 });
 
-test("ein einzeiliges Feld reason: mit geändertem Text in src/route-policy.js wird nicht mutiert", () => {
+test("ein einzeiliges Feld reason: mit geändertem Text in src/kundenkonto/route-policy.js wird nicht mutiert", () => {
   const nachher = ersetzt(ROUTE_POLICY, 15, '    reason: "Oeffentlicher Tarifkatalog, keine Tenant-Daten.",');
-  assert.deepEqual(bereicheNach("src/route-policy.js", nachher), [], "Erwartet: eine Zeile reason: \"…\", liefert keinen Bereich");
+  assert.deepEqual(bereicheNach("src/kundenkonto/route-policy.js", nachher), [], "Erwartet: eine Zeile reason: \"…\", liefert keinen Bereich");
 });
 
-test("geänderte Textstücke einer Konstante …_REASON in src/route-policy.js werden nicht mutiert", () => {
+test("geänderte Textstücke einer Konstante …_REASON in src/kundenkonto/route-policy.js werden nicht mutiert", () => {
   const nachher = ersetzt(ersetzt(ROUTE_POLICY, 2, '  "302-Umleitung einer getippten Adresse, liefert keine Daten " +'), 3, '  "und liest nie einen Zustand.";');
-  assert.deepEqual(bereicheNach("src/route-policy.js", nachher), [], "Erwartet: Textzeilen von ALIAS_REASON = liefern keinen Bereich");
+  assert.deepEqual(bereicheNach("src/kundenkonto/route-policy.js", nachher), [], "Erwartet: Textzeilen von ALIAS_REASON = liefern keinen Bereich");
 });
 
 test("geänderte Textstücke eines Felds preisquelle: in src/billing/cost-ledger-map.ts und src/begriffe/kostenarten.ts werden nicht mutiert", () => {
@@ -142,7 +142,7 @@ test("geänderte Textstücke eines Felds preisquelle: in src/billing/cost-ledger
 
 test("dasselbe Textstück unter dem Feld message: derselben Datei wird weiter mutiert", () => {
   const nachher = ersetzt(ROUTE_POLICY, 22, '      "Keep-Alive und Deploy-Wahrheit, nur der Commit-SHA " +');
-  assert.deepEqual(bereicheNach("src/route-policy.js", nachher), [{ datei: "src/route-policy.js", von: 22, bis: 22 }]);
+  assert.deepEqual(bereicheNach("src/kundenkonto/route-policy.js", nachher), [{ datei: "src/kundenkonto/route-policy.js", von: 22, bis: 22 }]);
 });
 
 test("ein Feld reason: in einer anderen Datei unter src wird weiter mutiert", () => {
@@ -152,26 +152,26 @@ test("ein Feld reason: in einer anderen Datei unter src wird weiter mutiert", ()
 
 test("ein Feld reason: mit Bedingung wird weiter mutiert", () => {
   const nachher = ersetzt(ROUTE_POLICY, 15, '    reason: wert ? "a" : "b",');
-  assert.deepEqual(bereicheNach("src/route-policy.js", nachher), [{ datei: "src/route-policy.js", von: 15, bis: 15 }]);
+  assert.deepEqual(bereicheNach("src/kundenkonto/route-policy.js", nachher), [{ datei: "src/kundenkonto/route-policy.js", von: 15, bis: 15 }]);
 });
 
 test("ein Template-Literal mit Platzhalter im Feld reason: wird weiter mutiert", () => {
   const nachher = ersetzt(ROUTE_POLICY, 9, "      `Keep-Alive und Deploy-Wahrheit, nur ${sha} ` +");
-  assert.deepEqual(bereicheNach("src/route-policy.js", nachher), [{ datei: "src/route-policy.js", von: 9, bis: 9 }]);
+  assert.deepEqual(bereicheNach("src/kundenkonto/route-policy.js", nachher), [{ datei: "src/kundenkonto/route-policy.js", von: 9, bis: 9 }]);
 });
 
 test("ein Textstück, dessen Kette nicht an einem Doku-Feld beginnt, wird weiter mutiert", () => {
   const vorher = [...ROUTE_POLICY.slice(0, -1), "const HINWEIS =", '  "erster Teil " +', '  "zweiter Teil.";', "export const BAU = baue(", '  "noch ein Teil " +', '  "letzter Teil.");', ""];
   const nachher = ersetzt(ersetzt(vorher, 28, '  "zweiter, geaenderter Teil.";'), 30, '  "noch ein anderer Teil " +');
-  assert.deepEqual(bereicheNach("src/route-policy.js", nachher, vorher), [
-    { datei: "src/route-policy.js", von: 28, bis: 28 },
-    { datei: "src/route-policy.js", von: 30, bis: 30 },
+  assert.deepEqual(bereicheNach("src/kundenkonto/route-policy.js", nachher, vorher), [
+    { datei: "src/kundenkonto/route-policy.js", von: 28, bis: 28 },
+    { datei: "src/kundenkonto/route-policy.js", von: 30, bis: 30 },
   ]);
 });
 
 test("eine Zeile, die Textstück und weiteren Code mischt, wird weiter mutiert", () => {
   const nachher = ersetzt(ROUTE_POLICY, 15, '    reason: "Oeffentlicher Tarifkatalog.", path: "/y",');
-  assert.deepEqual(bereicheNach("src/route-policy.js", nachher), [{ datei: "src/route-policy.js", von: 15, bis: 15 }]);
+  assert.deepEqual(bereicheNach("src/kundenkonto/route-policy.js", nachher), [{ datei: "src/kundenkonto/route-policy.js", von: 15, bis: 15 }]);
 });
 
 const STRYKER_JE_ZEILE = [
@@ -191,10 +191,10 @@ const STRYKER_JE_ZEILE = [
 
 test("eine Doku-Zeile und eine Verhaltenszeile derselben Datei: nur die Verhaltenszeile ist Bereich und mutanten zählt nur ihre Mutanten", () => {
   const nachher = ersetzt(ersetzt(ROUTE_POLICY, 7, '    path: "/gesund",'), 9, '      "Keep-Alive und Deploy-Wahrheit, nur der Commit-SHA " +');
-  assert.deepEqual(bereicheNach("src/route-policy.js", nachher), [{ datei: "src/route-policy.js", von: 7, bis: 7 }], "Erwartet: nur die Zeile path: ist Bereich, nicht die Textzeile von reason:");
+  assert.deepEqual(bereicheNach("src/kundenkonto/route-policy.js", nachher), [{ datei: "src/kundenkonto/route-policy.js", von: 7, bis: 7 }], "Erwartet: nur die Zeile path: ist Bereich, nicht die Textzeile von reason:");
   const probe = probeRepo(DATEIEN);
   try {
-    legeAn(probe.ordner, "src/route-policy.js", nachher.join("\n"));
+    legeAn(probe.ordner, "src/kundenkonto/route-policy.js", nachher.join("\n"));
     legeAn(probe.arbeit, "stryker.mjs", STRYKER_JE_ZEILE);
     legeAn(probe.arbeit, "bin/npx", `#!/bin/sh\nnode "${join(probe.arbeit, "stryker.mjs")}" "$@"\n`);
     chmodSync(join(probe.arbeit, "bin/npx"), AUSFUEHRBAR);
@@ -204,8 +204,8 @@ test("eine Doku-Zeile und eine Verhaltenszeile derselben Datei: nur die Verhalte
     delete umgebung.GITHUB_OUTPUT;
     const lauf = spawnSync(process.execPath, [PRUEFEN, "mutanten", "--basis", probe.basis], { cwd: probe.ordner, env: umgebung, encoding: "utf8" });
     const zeilen = lauf.stdout.split("\n");
-    assert.ok(zeilen.includes("src/route-policy.js:7 StringLiteral"), `Erwartet: mutanten listet den Mutanten der Zeile path:.\n${lauf.stdout}${lauf.stderr}`);
-    assert.ok(!zeilen.includes("src/route-policy.js:9 StringLiteral"), `Erwartet: mutanten listet keinen Mutanten der Textzeile von reason:.\n${lauf.stdout}`);
+    assert.ok(zeilen.includes("src/kundenkonto/route-policy.js:7 StringLiteral"), `Erwartet: mutanten listet den Mutanten der Zeile path:.\n${lauf.stdout}${lauf.stderr}`);
+    assert.ok(!zeilen.includes("src/kundenkonto/route-policy.js:9 StringLiteral"), `Erwartet: mutanten listet keinen Mutanten der Textzeile von reason:.\n${lauf.stdout}`);
     assert.ok(zeilen.includes("1 Mutanten, 1 Teile"), `Erwartet: mutanten zählt nur den Mutanten der Verhaltenszeile.\n${lauf.stdout}${lauf.stderr}`);
     assert.equal(lauf.status, 0, lauf.stdout + lauf.stderr);
   } finally {

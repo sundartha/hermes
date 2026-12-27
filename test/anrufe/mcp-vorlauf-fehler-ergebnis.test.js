@@ -104,13 +104,10 @@ const FERTIG = { status: "completed", answeredAt: "2026-01-01T10:00:00Z", transc
 
 test("Ergebnis: Zusammenfassung nur mit ausgewertetem Ergebnis, sonst leer mit result_pending ausser bei Fehlschlag", () => {
   const fehlgeschlagen = { ...FERTIG, status: "failed", failureReason: "not-placed:start-403" };
-  const ergebnis = { outcome: "Termin steht" };
+  const ergebnis = { reached: "person", counterpartyAnswer: null, nextSteps: [] };
   const termin = pickTranscript("c1", { ...fehlgeschlagen, summary: "Termin steht", result: ergebnis });
   assert.equal(termin.result_summary, "Termin steht");
   assert.equal(termin.result_pending, false);
-  const ausgewertet = pickTranscript("c1", { ...FERTIG, summary: "Termin steht", objectiveAchieved: true });
-  assert.equal(ausgewertet.result_summary, "Termin steht", "ein boolesches objectiveAchieved gilt als ausgewertetes Ergebnis");
-  assert.equal(ausgewertet.result_pending, false);
   const vorlaeufigGescheitert = pickTranscript("c1", { ...fehlgeschlagen, summary: "Termin steht" });
   assert.equal(vorlaeufigGescheitert.result_summary, null, "eine vorlaeufige Zusammenfassung ohne Ergebnis wird nicht gezeigt, auch kein Fehlertext");
   assert.equal(vorlaeufigGescheitert.result_pending, false, "ein gescheiterter Anruf wartet auf kein Ergebnis");
@@ -129,14 +126,14 @@ test("Ergebnis: Zusammenfassung nur mit ausgewertetem Ergebnis, sonst leer mit r
 
 test("Ergebnis: leere Karte bleibt null, Text im Ergebnis wird maskiert", () => {
   const leer = pickTranscript("c1", { ...FERTIG, summary: "x", result: null });
-  assert.equal(leer.outcome, null);
+  assert.deepEqual({ antwort: leer.counterparty_answer, schritte: leer.next_steps }, { antwort: null, schritte: [] });
   const karte = pickTranscript(
     "c1",
     {
       ...FERTIG,
       summary: "x",
-      result: { outcome: "Karte 4111 1111 1111 1111 genannt" },
+      result: { reached: "person", counterpartyAnswer: { kind: "agreed", text: "Karte 4111 1111 1111 1111 genannt" }, nextSteps: [] },
     },
   );
-  assert.equal(karte.outcome, "Karte ****1111 genannt");
+  assert.equal(karte.counterparty_answer.text, "Karte ****1111 genannt");
 });

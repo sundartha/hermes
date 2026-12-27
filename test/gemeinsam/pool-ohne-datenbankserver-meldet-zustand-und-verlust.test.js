@@ -15,7 +15,7 @@ const VERLUST_ZEILE = "[pool:haupt] Verbindung im Leerlauf verloren: terminating
 test("B8-Pool ohne Datenbankserver: der pg-Speicher meldet Warteschlange und offene Verbindungen seines Pools; ein Verlust im Leerlauf wird geloggt statt zu werfen", async () => {
   const pools = poolAufPglite(await neuePglite());
   Object.assign(process.env, pgSpeicherUmgebung("postgres://attrappe.invalid/hermes"));
-  const speicher = await import("../../src/store.js").then(oeffneSpeicherAn);
+  const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
   const [pool] = pools;
   assert.deepEqual(pool.optionen, hauptPoolOptionen("postgres://attrappe.invalid/hermes"));
   pool.waitingCount = WARTENDE_ANFRAGEN;

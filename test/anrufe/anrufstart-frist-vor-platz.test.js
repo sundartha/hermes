@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { ANRUFSTART_AUSGANG, makeAnrufstartAuftrag } from "../../src/elevenlabs/anrufstart-auftrag.ts";
-import { makePostgresAnrufstartMarker } from "../../src/store.js";
+import { makePostgresAnrufstartMarker } from "../../src/store/eingang.js";
 import { seedCall, seedState } from "../helpers.js";
 import { makePgTestStore } from "../pg-helpers.js";
 import { saeeBestand } from "../gemeinsam/pglite-bestand.js";

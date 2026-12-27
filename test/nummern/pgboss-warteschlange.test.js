@@ -206,13 +206,26 @@ test("K1-14: jobStatus meldet laufend als queued, abgebrochen als failed und unb
   assert.equal(await queue.jobStatus(`${KIND}/00000000-0000-4000-8000-000000000000`), null);
 });
 
-test("K1-15: enqueue ohne Textschlüssel wird abgewiesen und nennt den idempotencyKey", async (t) => {
+test("K1-15: enqueue ohne Textschlüssel wird abgewiesen, nennt den idempotencyKey und reiht nichts ein", async (t) => {
   const umgebung = await pgBossUmgebung(t);
-  for (const schluessel of [undefined, null, 42])
+  for (const schluessel of ["", undefined, null, 42])
     await assert.rejects(
       umgebung.queue.enqueue({ kind: KIND, payload: {}, idempotencyKey: schluessel }),
       { name: "TypeError", message: /idempotencyKey/ },
     );
+  const gueltig = await umgebung.queue.enqueue(auftrag("num_15"));
+  const verarbeitet = [];
+  await umgebung.queue.drain(async (job) => verarbeitet.push(job.id));
+  assert.deepEqual(verarbeitet, [gueltig]);
+});
+
+test("Ein Auftrag ohne gültigen Schlüssel wird auch ohne Datenbankverbindung wegen des Schlüssels abgelehnt", async (t) => {
+  const { queue } = await wackeligeWarteschlange(t);
+  for (const schluessel of ["", undefined, null, 42])
+    await assert.rejects(queue.enqueue({ kind: KIND, payload: {}, idempotencyKey: schluessel }), {
+      name: "TypeError",
+      message: /idempotencyKey/,
+    });
 });
 
 test("K1-16: ein wiederholtes enqueue liefert die Kennung des Auftrags mit demselben Schlüssel, nicht irgendeines anderen", async (t) => {

@@ -255,10 +255,10 @@ const STATUS = Object.freeze({ call_id: "anruf_1", to: "+34911234567", recipient
 const AUSWERTUNG = Object.freeze({
   call_id: "anruf_1",
   result_summary: "Mesa reservada para el jueves.",
-  objective_achieved: true,
+  result_pending: false,
+  failure_reason: null,
+  reached: "person",
   outcome: "Mesa reservada",
-  result_state: "done_confirmed",
-  result_reason: null,
   next_steps: ["assistant", "customer", "counterparty", null].map((who) => ({ who, what: "Llegar a las ocho.", until: null })),
   transcript: [
     { role: "agent", text: "Hola." },
@@ -277,26 +277,16 @@ const ANRUFFOLGEN = Object.freeze({
   nichtAngenommen: [
     { ...STATUS, status: "dialing", last_transcript_lines: [] },
     { ...STATUS, status: "failed", failure_reason: "no-answer", last_transcript_lines: [] },
-    { ...AUSWERTUNG, objective_achieved: false, result_state: "not_done", result_reason: "no-answer" },
+    { ...AUSWERTUNG, failure_reason: "no-answer", reached: "nobody" },
   ],
-  mailboxMitTermin: [
+  mailbox: [
     { ...STATUS, status: "in_progress", last_transcript_lines: [] },
     { ...STATUS, status: "completed", last_transcript_lines: [] },
-    {
-      ...AUSWERTUNG,
-      objective_achieved: false,
-      result_state: "not_done",
-      result_reason: "mailbox",
-      appointment: { confirmed: true, at: "2026-12-20T15:00", confirmed_by: null },
-    },
+    { ...AUSWERTUNG, reached: "mailbox" },
   ],
-  terminBestaetigt: [
+  keinePerson: [
     { ...STATUS, status: "completed", last_transcript_lines: [] },
-    { ...AUSWERTUNG, appointment: { confirmed: true, at: "2026-12-20", confirmed_by: "Frau Lehmann" } },
-  ],
-  terminOffen: [
-    { ...STATUS, status: "completed", last_transcript_lines: [] },
-    { ...AUSWERTUNG, result_state: "unconfirmed", appointment: { confirmed: false, at: "2026-12-20T15:00", confirmed_by: null } },
+    { ...AUSWERTUNG, reached: "nobody" },
   ],
   abgebrochen: [
     { ...STATUS, status: "dialing", last_transcript_lines: [] },
@@ -316,9 +306,9 @@ for (const sprache of TESTSPRACHEN) {
         ergebnis(karte, anrufMeta(sprache), daten);
         assert.deepEqual(englischeReste(karte), [], `${sprache}, Schritt ${String(schritt + 1)}: Beschriftungen kommen aus hermes/labels`);
       }
-      if (folge.at(-1).appointment) {
+      if (["mailbox", "keinePerson"].includes(name)) {
         const zeile = karte.wurzel.querySelector('[data-mcp="result_summary"]').textContent;
-        assert.ok(zeile.startsWith(`${AUSWERTUNG.result_summary} ${WORT_JE_SPRACHE[sprache]}`), `${sprache}: an die Zusammenfassung haengt die Karte Grund- und Terminsatz aus hermes/labels an: ${zeile}`);
+        assert.ok(zeile.startsWith(`${AUSWERTUNG.result_summary} ${WORT_JE_SPRACHE[sprache]}`), `${sprache}: an die Zusammenfassung haengt die Karte den Satz zu dem, wer erreicht wurde, aus hermes/labels an: ${zeile}`);
       }
     });
   }

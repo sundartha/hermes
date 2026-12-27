@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
-import { beendeAnruf, ergebnisSchreiben, erzeugeTexte } from "../../src/anrufe/eingang.ts";
+import { beendeAnruf, erzeugeTexte } from "../../src/anrufe/eingang.ts";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
@@ -171,7 +171,7 @@ async function pollFixtureConversation(t, fixture) {
     store,
     config: withConfigNamespaces({ elevenLabsOutbound: ACCOUNT }),
     beendeAnruf,
-    ergebnisSchreiben,
+    ergebnisSchreiben: async () => {},
     terminateAndBillCall: neueAbrechnungsverfolgung().terminateAndBillCall,
     billThunk: () => () => {
       billed = true;

@@ -17,7 +17,7 @@ const STARTER_PREIS = "price_starter_tausch_wege";
 
 const laufendesHermes = await starteHermesMitPglite({ alarmPostfach: "" });
 const { config } = await import("../../src/config.ts");
-const store = await import("../../src/store.js");
+const store = await import("../../src/store/eingang.js");
 const { legeMandantAn, legeNummernAn } = await import("../pg-helpers.js");
 const { runNummerntausch } = await import("../../src/nummern/eingang.ts");
 

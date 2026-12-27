@@ -258,27 +258,34 @@ test("Ist das Abo des Kunden nicht lesbar, antwortet die Meldung 503 und abo_zus
   assert.deepEqual(antwort.statusWechsel, []);
 });
 
-test("Scheitert das Schreiben des Abos eines Kunden, den B angelegt hat, antwortet die Meldung 503; die erneute Zustellung wendet sie an", async (t) => {
-  fehlerausgabeMitschreiben(t);
-  const { tenant, kunde } = neuerName("schreiben_kaputt");
-  const zustand = { kaputt: false };
-  const a = await instanz(
-    runnerFuer(gemeinsam, (text) => {
-      if (zustand.kaputt && ABO_SCHREIBEN.test(text)) throw new Error("Datenbank weg");
-    }),
-  );
-  await kundeEintragen(tenant, { stripe_customer_id: kunde, abo_zustand: "zahlung_offen" });
-  const abos = [stripeAbo({ id: `sub_${kunde}`, kunde })];
+for (const { stripeStatus, art, vorher, nachher } of [
+  { stripeStatus: "active", art: "customer.subscription.updated", vorher: "zahlung_offen", nachher: "aktiv" },
+  { stripeStatus: "paused", art: "customer.subscription.paused", vorher: "aktiv", nachher: "zahlung_offen" },
+]) {
+  test(`Meldet Stripe ${stripeStatus} und scheitert das Schreiben des Abos eines Kunden, den B angelegt hat, antwortet die Meldung 503; nach der erneuten Zustellung steht ${nachher}`, async (t) => {
+    fehlerausgabeMitschreiben(t);
+    const { tenant, kunde } = neuerName("schreiben_kaputt");
+    const zustand = { kaputt: false };
+    const a = await instanz(
+      runnerFuer(gemeinsam, (text) => {
+        if (zustand.kaputt && ABO_SCHREIBEN.test(text)) throw new Error("Datenbank weg");
+      }),
+    );
+    const aboKennung = `sub_${kunde}`;
+    await kundeEintragen(tenant, { stripe_customer_id: kunde, stripe_subscription_id: aboKennung, abo_zustand: vorher });
+    const abos = [stripeAbo({ id: aboKennung, kunde, status: stripeStatus })];
+    const meldung = ereignis(`evt_schreiben_kaputt_${stripeStatus}`, kunde, art);
 
-  zustand.kaputt = true;
-  const antwort = await meldungAn(a, ereignis("evt_schreiben_kaputt", kunde), { abos });
-  zustand.kaputt = false;
+    zustand.kaputt = true;
+    const antwort = await meldungAn(a, meldung, { abos });
+    zustand.kaputt = false;
 
-  assert.equal(antwort.status, HTTP_UNAVAILABLE);
-  assert.deepEqual(antwort.koerper, { error: "event_not_applied" });
-  assert.equal((await zeile(tenant)).abo_zustand, "zahlung_offen");
+    assert.equal(antwort.status, HTTP_UNAVAILABLE);
+    assert.deepEqual(antwort.koerper, { error: "event_not_applied" });
+    assert.equal((await zeile(tenant)).abo_zustand, vorher);
 
-  const erneut = await meldungAn(a, ereignis("evt_schreiben_kaputt", kunde), { abos });
-  assert.equal(erneut.status, HTTP_OK);
-  assert.equal((await zeile(tenant)).abo_zustand, "aktiv");
-});
+    const erneut = await meldungAn(a, meldung, { abos });
+    assert.equal(erneut.status, HTTP_OK);
+    assert.equal((await zeile(tenant)).abo_zustand, nachher);
+  });
+}

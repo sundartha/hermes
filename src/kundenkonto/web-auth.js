@@ -21,7 +21,7 @@ import {
   HTTP_SERVER_ERROR,
   HTTP_UNAUTHORIZED,
 } from "../utils/eingang.ts";
-import { kaufBestaetigen } from "../store.js";
+import { kaufBestaetigen } from "../store/eingang.js";
 import { resolveOnboardCountry, tenantGeoForCountry } from "./geo/resolve.ts";
 import { config } from "../config.ts";
 
@@ -604,8 +604,8 @@ function webAuthWithStatusGate(statusAllowed, { besucherErlaubt = false } = {}) 
         }
         Object.assign(req, { tenant: tenantContextOf(ctx) });
         next();
-      } catch {
-        res.status(HTTP_UNAUTHORIZED).json({ error: "unauthorized" });
+      } catch (err) {
+        next(err);
       }
     }
     if (!besucherErlaubt) return webAuthGateMiddleware;

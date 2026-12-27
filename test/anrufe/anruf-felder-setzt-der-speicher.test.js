@@ -134,15 +134,13 @@ test("anruf-felder: ein Abschluss ohne Status endet als completed mit Zeitpunkt"
 });
 
 test("anruf-felder: das Anbieter-Ergebnis speichert die Zusammenfassung ohne Klammern", async () => {
-  await store.recordProviderCallResult(KENNUNGEN.anbieter, { summary: "[laughs] Termin steht.", objectiveAchieved: true });
+  await store.recordProviderCallResult(KENNUNGEN.anbieter, { summary: "[laughs] Termin steht." });
   assert.equal((await store.leseCall(KENNUNGEN.anbieter)).summary, "Termin steht.");
-  assert.equal((await store.leseCall(KENNUNGEN.anbieter)).objectiveAchieved, true);
 });
 
 test("anruf-felder: ein Anbieter-Ergebnis ohne Zusammenfassung speichert null", async () => {
-  await store.recordProviderCallResult(KENNUNGEN.anbieter, { summary: null, objectiveAchieved: false });
+  await store.recordProviderCallResult(KENNUNGEN.anbieter, { summary: null });
   assert.equal((await store.leseCall(KENNUNGEN.anbieter)).summary, null);
-  assert.equal((await store.leseCall(KENNUNGEN.anbieter)).objectiveAchieved, false);
 });
 
 test("anruf-felder: die Zusammenfassung des Modells steht nach dem Anrufende mit Klammern am Anruf", () => {

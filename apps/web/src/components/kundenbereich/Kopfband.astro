@@ -1,7 +1,8 @@
 ---
-// Kopf des Kundenbereichs (vorlage/kundenbereich): Marke, Konto und Überschrift, sonst Anmeldung oder Fehler.
+// Kopf des Kundenbereichs (vorlage/kundenbereich): Marke, Konto und Überschrift, sonst der Stand nach dem Bezahlen, abgelaufene Anmeldung, fehlende Freischaltung oder Fehler.
 // Alles mit Kundendaten füllt kopfband.js.
 import "../../styles/kundenbereich/kopfband.css";
+import NachKauf from "./NachKauf.astro";
 import { LOGIN_URL } from "../../lib/routes.js";
 import { t } from "../../lib/i18n.js";
 ---
@@ -23,10 +24,16 @@ import { t } from "../../lib/i18n.js";
 
     <div class="kb-kopf">
       <h1 class="kb-titel" id="kb-titel" hidden></h1>
-      <section class="kb-anmelden" id="kb-anmelden" hidden>
-        <h1 id="kb-anmelden-titel" data-i18n="konto.anmeldenTitel">{t("konto.anmeldenTitel", "en")}</h1>
-        <p id="kb-anmelden-text" data-i18n="konto.anmeldenText">{t("konto.anmeldenText", "en")}</p>
+      <NachKauf />
+      <section class="kb-anmelden" id="kb-abgelaufen" hidden>
+        <h1 data-i18n="konto.abgelaufenTitel">{t("konto.abgelaufenTitel", "en")}</h1>
+        <p data-i18n="konto.abgelaufenText">{t("konto.abgelaufenText", "en")}</p>
         <a class="kb-knopf" href={LOGIN_URL} data-i18n="kopf.anmelden">{t("kopf.anmelden", "en")}</a>
+      </section>
+
+      <section class="kb-anmelden" id="kb-nicht-frei" hidden>
+        <h1 data-i18n="nummer.nichtFrei">{t("nummer.nichtFrei", "en")}</h1>
+        <a class="kb-knopf" href="mailto:kontakt@sundartha.com" data-i18n="konto.schreibUns">{t("konto.schreibUns", "en")}</a>
       </section>
 
       <section class="kb-anmelden" id="kb-fehler" hidden>

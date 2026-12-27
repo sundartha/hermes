@@ -58,7 +58,7 @@ Object.assign(config.auth, {
   statusToken: SCHLUESSEL,
   sessionSecret: "",
 });
-const speicher = await import("../../src/store.js").then(oeffneSpeicherAn);
+const speicher = await import("../../src/store/eingang.js").then(oeffneSpeicherAn);
 const { buildApp } = await import("../../src/app.js");
 const [pool] = pools;
 const { starteHermesAufPglite } = await import("../pg-helpers.js");

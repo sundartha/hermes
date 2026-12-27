@@ -55,7 +55,7 @@ test("UI-09: Charakterisierung heutiger Stand - drei Sprachachsen divergieren gl
     startedAt: "2026-06-26T09:59:50.000Z",
     endedAt: "2026-06-26T10:02:00.000Z",
     summary: "Rendez-vous confirmé pour samedi à onze heures.",
-    objectiveAchieved: true,
+    result: { reached: "person", counterpartyAnswer: null, nextSteps: [] },
     transcript: [
       { role: "agent", text: "Bonjour, ici Hermes." },
       { role: "callee", text: "Bonjour, de quoi s'agit-il ?" },
@@ -100,7 +100,7 @@ test("UI-09: Charakterisierung heutiger Stand - drei Sprachachsen divergieren gl
 
 const FERTIGER_ANRUF = { status: "completed", language: "fr", startedAt: "2026-06-26T09:59:50.000Z", endedAt: "2026-06-26T10:02:00.000Z", transcript: [] };
 const ANBIETER_ANRUF = { ...FERTIGER_ANRUF, language: "de", summary: "The AI agent greeted Antonio." };
-const EIGENER_ANRUF = { ...FERTIGER_ANRUF, language: "fr", summary: "Rendez-vous confirmé.", result: { outcome: "Rendez-vous samedi" } };
+const EIGENER_ANRUF = { ...FERTIGER_ANRUF, language: "fr", summary: "Rendez-vous confirmé.", result: { reached: "person", counterpartyAnswer: { kind: "agreed", text: "Rendez-vous samedi" }, nextSteps: [] } };
 
 async function widgetSprache({ tool, mandant, gateway, args = {} }) {
   return withGateway(gateway, async () => {

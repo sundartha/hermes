@@ -71,6 +71,7 @@ const WEICHE_FAELLE = [
   { name: "15 Scope *", config: { scope: "*" }, erwartet: ELEVENLABS },
   { name: "16 Scope undefined", config: {}, ohneScope: true, erwartet: ELEVENLABS },
   { name: "17 Scope ALLOWLIST (Grossschreibung)", config: { scope: "ALLOWLIST" }, erwartet: ELEVENLABS },
+  { name: "18 Zugang unvollstaendig (SIP-Benutzer leer)", config: { sipUser: "" }, erwartet: ABGEWIESEN },
 ];
 
 function entscheidungFuer(fall) {

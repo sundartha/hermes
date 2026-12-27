@@ -12,6 +12,7 @@ const LISTE_MAX_PX = 480;
 const ANRUFE = 20;
 const SCHRITTE_FUENF = 5;
 const LANGE_ZEILEN = 60;
+const LANGES_ERGEBNIS_SAETZE = 20;
 const KARTE_REGEL = /\.w\{min-height:492px;max-height:\d+px\}/;
 const LISTE_REGEL = /max-height:480px;overflow-y:auto/;
 const ZEILEN_KOPF = '<div class="zeile lines" data-row="lines"';
@@ -59,6 +60,16 @@ test("Anrufkarte mit fünf langen Nächsten Schritten wird genau so hoch wie die
   assert.ok(gemessen.inhalt_scroll_px > gemessen.inhalt_sichtbar_px, `scrollt: ${gemessen.inhalt_scroll_px} > ${gemessen.inhalt_sichtbar_px}`);
 });
 
+test("Anrufkarte mit langem Ergebnis und fünf langen Nächsten Schritten bleibt bei der Obergrenze, beides ist bis zum Ende zu lesen", OPTIONS, async () => {
+  const { messeKarteEnde } = await laden();
+  const { call } = await ausgelieferteWidgets();
+  const next_steps = Array.from({ length: SCHRITTE_FUENF }, () => ({ who: "customer", what: SATZ.repeat(2), until: null }));
+  const langes = { ...SZENARIEN.voll_de, ergebnis: { ...SZENARIEN.voll_de.ergebnis, result_summary: SATZ.repeat(LANGES_ERGEBNIS_SAETZE), next_steps } };
+  const gemessen = await messeKarteEnde(chrome, call, langes);
+  assert.equal(gemessen.karte_px, KARTE_MAX_PX);
+  assert.deepEqual(gemessen.ende_lesbar, { ergebnis: true, schritte: true });
+});
+
 test("Rotprobe: ohne Obergrenze wächst die Anrufkarte mit fünf langen Nächsten Schritten über 760 px", OPTIONS, async () => {
   const { messeKarteEnde } = await laden();
   const { call } = await ausgelieferteWidgets();
@@ -67,13 +78,14 @@ test("Rotprobe: ohne Obergrenze wächst die Anrufkarte mit fünf langen Nächste
   assert.ok(gemessen.karte_px > KARTE_MAX_PX, `ohne Grenze ${gemessen.karte_px} px`);
 });
 
-test("Anrufkarte mit langem laufendem Transkript wird genau so hoch wie die Obergrenze und scrollt intern", OPTIONS, async () => {
+test("Anrufkarte mit langem laufendem Transkript wird genau so hoch wie die Obergrenze und scrollt intern, Abbrechen bleibt dabei zu sehen", OPTIONS, async () => {
   const { messeKarteLive } = await laden();
   const { call } = await ausgelieferteWidgets();
   const gemessen = await messeKarteLive(chrome, call, livezeilen());
   assert.equal(gemessen.zeilen, LANGE_ZEILEN);
   assert.equal(gemessen.karte_px, KARTE_MAX_PX);
   assert.ok(gemessen.inhalt_scroll_px > gemessen.inhalt_sichtbar_px);
+  assert.deepEqual(gemessen.abbrechen_sichtbar, [true, true], "am Anfang und am Ende des Transkripts");
 });
 
 test("Anrufkarte mit zwei Live-Zeilen bleibt kürzer als mit sechzig und beide überschreiten die Obergrenze nicht", OPTIONS, async () => {

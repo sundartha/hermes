@@ -87,6 +87,9 @@ const BASE_DETAILS =
 const CONSULT_BLOCK =
   "While a call placed with place_call is running, keep calling await_call_event with " +
   "that call_id, again and again, until it returns event=\"done\". " +
+  "event=\"evaluating\" means the call has ended and its result is still being evaluated: " +
+  "keep calling, and if it drags on, tell the user and ask later with get_call_result " +
+  "instead of waiting in the loop. " +
   "When it returns event=\"consult\", " +
   "the instant a consult arrives, call answer_consult once with status=\"working\" and no " +
   "answers - if that acknowledgement does not arrive within seconds, the server assumes " +
@@ -95,7 +98,7 @@ const CONSULT_BLOCK =
   "answer_consult - answer from your own tools and context first; only ask the user when " +
   "they are actually present right now, and never invent an answer. " +
   "Staying in that loop pays off: the final \"done\" answer carries the summary of the " +
-  "call and whether the objective was achieved. " +
+  "call and who was reached; judge from it yourself whether the objective was achieved. " +
   "The agent is on the phone while it waits, so answer within seconds - if you cannot " +
   "find the answer that fast, say with answer_consult that you do not know instead of " +
   "waiting, so the agent can tell the other party that the principal will get back on it.";

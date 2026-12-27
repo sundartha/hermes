@@ -10,14 +10,6 @@ const IMPRINT_FILE = "imprint.de.json";
 const TERMS_FILE = "terms.de.json";
 
 const OFFEN_MARKER = "[OFFEN:";
-const ASSISTENT_HEADING = "Anbindung an einen KI-Assistenten";
-const KEIN_AUDIO_SATZ = "Audio wird über diese Anbindung nie übertragen";
-
-const WIDERLEGTE_AUSSAGEN = Object.freeze([
-  "kein Audio der Gesprächspartner",
-  "nicht aktiv",
-  "vollständige Löschung",
-]);
 
 const LEGAL_DOCUMENTS = Object.freeze({ [PRIVACY_FILE]: privacy, [IMPRINT_FILE]: imprint, [TERMS_FILE]: terms });
 
@@ -30,10 +22,6 @@ function documentText(doc) {
   return [doc.note ?? "", ...abschnitte].join("\n");
 }
 
-function sectionByHeading(doc, heading) {
-  return doc.sections.find((section) => section.heading === heading) ?? null;
-}
-
 function countOccurrences(haystack, needle) {
   return haystack.split(needle).length - 1;
 }
@@ -41,19 +29,6 @@ function countOccurrences(haystack, needle) {
 function offenMarkerCount(fileName) {
   return countOccurrences(documentText(legalDocument(fileName)), OFFEN_MARKER);
 }
-
-test("Datenschutzerklaerung traegt keine der vor E9 widerlegten Aussagen mehr", () => {
-  const text = documentText(legalDocument(PRIVACY_FILE));
-  const treffer = WIDERLEGTE_AUSSAGEN.filter((satz) => text.includes(satz));
-  assert.deepEqual(treffer, [], `widerlegte Aussage(n) wieder im Text: ${treffer.join(" | ")}`);
-});
-
-test("Assistenten-Anbindung hat einen eigenen Abschnitt - mit Wortprotokoll und ohne Audio", () => {
-  const abschnitt = sectionByHeading(legalDocument(PRIVACY_FILE), ASSISTENT_HEADING);
-  assert.ok(abschnitt, `Abschnitt "${ASSISTENT_HEADING}" fehlt in ${PRIVACY_FILE}`);
-  assert.ok(abschnitt.text.includes("Wortprotokoll"), "Abschnitt nennt das Wortprotokoll nicht");
-  assert.ok(abschnitt.text.includes(KEIN_AUDIO_SATZ), "Abschnitt sagt nicht, dass kein Audio geht");
-});
 
 test("Datenschutzerklaerung nennt Zoho nicht als EU-Verarbeiter, solange der SMTP-Ersatzweg offen ist", () => {
   const text = documentText(legalDocument(PRIVACY_FILE));

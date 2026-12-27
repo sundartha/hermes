@@ -130,15 +130,15 @@ for (const [richtung, kunde] of RICHTUNGEN) {
   });
 }
 
-test("Lastlauf ausfall: das Ergebnis nennt jeden Anruf mit Richtung, Zeiten des Servers und Ausgang, aber ohne Nummer, Token und Gespraechstext, und keiner gilt als falsch", async (t) => {
-  const abgelehnt = { objective_achieved: false, result_state: "not_done", result_reason: "declined" };
-  const unklar = { objective_achieved: "unclear", result_state: "unconfirmed", result_reason: null };
-  const erledigt = { objective_achieved: true, result_state: "done_confirmed", result_reason: null };
-  const eigene = { 2: abgelehnt, 5: unklar };
-  const lauf = await laufe(t, { faelle: { 2: { ergebnis: abgelehnt }, 5: { ergebnis: unklar } } });
+test("Lastlauf ausfall: das Ergebnis nennt jeden Anruf mit Richtung, Zeiten des Servers und wer erreicht wurde, aber ohne Nummer, Token und Gespraechstext, und keiner gilt als falsch", async (t) => {
+  const mailbox = { reached: "mailbox" };
+  const unbekannt = { reached: null };
+  const person = { reached: "person" };
+  const eigene = { 2: mailbox, 5: unbekannt };
+  const lauf = await laufe(t, { faelle: { 2: { ergebnis: mailbox }, 5: { ergebnis: unbekannt } } });
   const erwartet = ALLE_KUNDEN.map((kunde) => {
     const { richtung, beginn } = wahrerAnruf(lauf, kunde);
-    return { kennung: kunde, richtung, beginn, ende: beginn + GESPRAECH_MS, status: "completed", ...(eigene[kunde] ?? erledigt), zusammenfassung: true };
+    return { kennung: kunde, richtung, beginn, ende: beginn + GESPRAECH_MS, status: "completed", ...(eigene[kunde] ?? person), zusammenfassung: true };
   });
   const genannt = belege(lauf).map((beleg, stelle) => Object.fromEntries(Object.keys(erwartet[stelle] ?? {}).map((feld) => [feld, beleg[feld]])));
   assert.deepEqual(genannt, erwartet, "die Kennung ist die Nummer des Kunden im Lauf");
@@ -286,8 +286,8 @@ for (const [richtung, kunde] of RICHTUNGEN) {
 
   test(`Lastlauf ausfall: ist das Ergebnis eines ${richtung.replace(/er$/, "en")} Anrufs erst 60 s nach dem Ende fertig, fragt der Kunde weiter und der Anruf gilt als richtig`, async (t) => {
     const lauf = await laufe(t, { faelle: { [kunde]: { ergebnisOffenMs: ERGEBNIS_SPAETER_MS } } });
-    const { beginn, ende, zusammenfassung, result_state: zustand } = belegVon(lauf, kunde) ?? {};
-    assert.deepEqual({ dauer: ende - beginn, zusammenfassung, zustand }, { dauer: GESPRAECH_MS, zusammenfassung: true, zustand: "done_confirmed" });
+    const { beginn, ende, zusammenfassung, reached } = belegVon(lauf, kunde) ?? {};
+    assert.deepEqual({ dauer: ende - beginn, zusammenfassung, reached }, { dauer: GESPRAECH_MS, zusammenfassung: true, reached: "person" });
     assert.deepEqual(anrufGruende(lauf), []);
   });
 }

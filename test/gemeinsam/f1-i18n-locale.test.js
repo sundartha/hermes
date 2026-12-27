@@ -66,24 +66,6 @@ test("VOICE-01 (Mechanismus, gruen) - Bundle fuer Sprachcode 'en' bleibt auf en-
   assert.equal(LOCALES.en.dateLocale, "en-GB");
 });
 
-test("Der Auftrag zur Zusammenfassung verlangt auf Deutsch und Französisch alle Felder der Ergebniskarte, der französische ist französisch", () => {
-  const fr = LOCALES.fr.summarySystem(OWNER_NAME);
-  assert.ok(fr.includes("2-3 phrases en français"), `FR-Summary muss franzoesisch sein: ${fr}`);
-  for (const key of [
-    '"summary"',
-    '"actionItems"',
-    '"objective_achieved"',
-    '"outcome"',
-    '"commitments"',
-    '"counterparty_commitments"',
-    '"open_points"',
-    '"facts"',
-  ]) {
-    assert.ok(LOCALES.de.summarySystem(OWNER_NAME).includes(key), `DE-Key ${key} fehlt`);
-    assert.ok(fr.includes(key), `FR-Key ${key} fehlt`);
-  }
-});
-
 test("OUT-24 (Mechanismus, gruen) - EN-Offenlegungssatz ist byte-stabil und nicht abschaltbar", () => {
   const a = LOCALES.en.disclosure(OWNER_NAME);
   assert.equal(
@@ -94,7 +76,7 @@ test("OUT-24 (Mechanismus, gruen) - EN-Offenlegungssatz ist byte-stabil und nich
   assert.equal(a, b, "EN-Offenlegung muss byte-stabil/deterministisch sein");
 });
 
-test("EN-Bundle: kuratierte EN-Offenlegung (R8, nur ownerName gebunden) + EN-Summary mit gleichen JSON-Keys", () => {
+test("EN-Bundle: kuratierte EN-Offenlegung (R8, nur ownerName gebunden)", () => {
   const disc = LOCALES.en.disclosure(OWNER_NAME);
   assert.ok(
     disc.startsWith("Hello, this is an AI assistant calling on behalf of "),
@@ -105,20 +87,6 @@ test("EN-Bundle: kuratierte EN-Offenlegung (R8, nur ownerName gebunden) + EN-Sum
     !disc.includes("Guten Tag") && !disc.includes("Bonjour"),
     "EN darf keinen DE/FR-Rest tragen",
   );
-  const sum = LOCALES.en.summarySystem(OWNER_NAME);
-  assert.ok(sum.includes("2-3 sentences in English"), `EN-Summary muss englisch sein: ${sum}`);
-  for (const key of [
-    '"summary"',
-    '"actionItems"',
-    '"objective_achieved"',
-    '"outcome"',
-    '"commitments"',
-    '"counterparty_commitments"',
-    '"open_points"',
-    '"facts"',
-  ]) {
-    assert.ok(sum.includes(key), `EN-Key ${key} fehlt`);
-  }
 });
 
 test("EN-Bundle: statische Server-Texte (Reprompt/Fehler/Hangup/Greeting) sind englisch + nicht-leer", () => {

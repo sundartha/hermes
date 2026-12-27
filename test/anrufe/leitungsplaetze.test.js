@@ -9,7 +9,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 import { satzAusAuftrag } from "../helpers/begruessungssatz.js";
 import { captureToolHandlers } from "../gemeinsam/werkzeug-registrierung.js";
-import * as speicher from "../../src/store.js";
+import * as speicher from "../../src/store/eingang.js";
 import { beinLegtAuf, starteSchaltbarenAnbieter, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { calleeVon, elVon } from "./el-bein-attrappe.js";
 import { initInhaltAufPglite } from "./init-inhalt-pglite.js";

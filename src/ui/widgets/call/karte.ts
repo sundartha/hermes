@@ -4,14 +4,14 @@ import { gruppen } from "../gemeinsam/rufnummer.ts";
 import { stelleWecker } from "../gemeinsam/zeitquelle.ts";
 import { Abfrage, type Ziel } from "./abfrage.ts";
 import { Anzeige } from "./anzeige.ts";
-import { failureReasonKey, isAwaitPlaceholder, resultLine, stateLabelKey, type Texte } from "./ergebnis.ts";
+import { failureReasonKey, isAwaitPlaceholder, resultLine, type Texte } from "./ergebnis.ts";
 import type { ErgebnisSaetze, KartenFenster, Uebersetzen } from "./fenster.ts";
 import { Fluegel } from "./fluegel.ts";
 import { isTerminalStatus } from "./konstanten.ts";
 import { updateHudPhase, wingStatusFor, zeigeKopf } from "./kopf.ts";
 import { Laufzeit } from "./laufzeit.ts";
 import { alsText } from "./textfeld.ts";
-import { applyNextSteps, pageLanguage, renderTranscriptLines } from "./verlauf.ts";
+import { applyNextSteps, renderTranscriptLines } from "./verlauf.ts";
 
 function uebersetzerVon(fenster: KartenFenster): Uebersetzen {
   const uebersetze = fenster.HermesI18n?.uebersetze;
@@ -36,7 +36,7 @@ export class Karte implements Ziel {
     this.anzeige = new Anzeige(fenster.document, uebersetzerVon(fenster));
     this.abfrage = new Abfrage(fenster, this.anzeige, this);
     this.laufzeit = new Laufzeit(fenster, this.anzeige);
-    this.saetze = fenster.HermesI18n?.ERGEBNIS_SAETZE ?? { grund: {} };
+    this.saetze = fenster.HermesI18n?.ERGEBNIS_SAETZE ?? {};
   }
 
   init(): void {
@@ -95,17 +95,16 @@ export class Karte implements Ziel {
     if (!objekt) return;
     this.zeigeAuftrag(objekt);
     this.zeigeKennung(objekt);
-    const wartet = isAwaitPlaceholder(objekt, this.aktuell);
+    const wartet = isAwaitPlaceholder(objekt);
     this.ergebnisOffen = wartet;
     this.ergebnisFertig = !wartet;
     this.zeigeZusammenfassung(objekt, wartet);
-    this.zeigeZustand(objekt, wartet);
     if (wartet) this.abfrage.ladeErgebnisNach();
     applyNextSteps(this.anzeige, objekt);
   }
 
   private texte(): Texte {
-    return { uebersetze: this.anzeige.uebersetze, saetze: this.saetze, sprache: pageLanguage(this.anzeige.doc) };
+    return { uebersetze: this.anzeige.uebersetze, saetze: this.saetze };
   }
 
   private zeigeKennung(daten: object): void {
@@ -139,17 +138,6 @@ export class Karte implements Ziel {
     if (wartet) zeile.schreibe("Result being evaluated");
     else if ("result_summary" in daten) zeile.schreibe(null, resultLine(daten, this.texte()));
     this.anzeige.setRowVisible("summary", this.aktuell === "completed");
-  }
-
-  private zeigeZustand(daten: object, wartet: boolean): void {
-    if (!("result_state" in daten)) return;
-    const schluessel = stateLabelKey(daten, this.aktuell);
-    const sichtbar = Boolean(schluessel) && !(wartet && daten.result_state === "unconfirmed");
-    this.anzeige.setRowVisible("state", sichtbar);
-    if (!sichtbar) return;
-    const knoten = this.anzeige.element("[data-state-display]");
-    if (typeof knoten?.setAttribute === "function") knoten.setAttribute("data-state", alsText(daten.result_state));
-    this.anzeige.feldVon(knoten).schreibe(schluessel);
   }
 
   private zeigeStatus(status: string): void {

@@ -4,23 +4,22 @@ import { normalizeCallResult } from "../../src/begriffe/call-result.ts";
 
 const HOECHSTENS_SCHRITTE = 8;
 const HOECHSTENS_ZEICHEN = 200;
-const norm = (parsed) => normalizeCallResult(parsed, { evidenceAllowed: false });
+const norm = (parsed) => normalizeCallResult(parsed, {});
 
 test("4996: gueltiger Schritt mit wer, was und bis wann kommt unveraendert an", () => {
   const schritt = { who: "customer", what: "Termin mit Dr. X, bitte in den Kalender eintragen", until: "2026-11-20T10:00" };
   assert.deepEqual(norm({ next_steps: [schritt] }).nextSteps, [schritt]);
 });
 
-test("4996: Schritt allein macht die Karte nicht leer", () => {
-  const card = norm({ next_steps: [{ who: "customer", what: "Unterlagen schicken", until: null }] });
-  assert.notEqual(card, null);
-  assert.equal(card.outcome, null);
+test("4996: ein Schritt ohne weitere Angaben bleibt in der Karte", () => {
+  const schritt = { who: "customer", what: "Unterlagen schicken", until: null };
+  assert.deepEqual(norm({ next_steps: [schritt] }).nextSteps, [schritt]);
 });
 
 test("4996: keine Schritte -> leere Liste", () => {
-  assert.deepEqual(norm({ outcome: "ok" }).nextSteps, []);
-  assert.deepEqual(norm({ outcome: "ok", next_steps: [] }).nextSteps, []);
-  assert.deepEqual(norm({ outcome: "ok", next_steps: "x" }).nextSteps, []);
+  assert.deepEqual(norm({ summary: "ok" }).nextSteps, []);
+  assert.deepEqual(norm({ summary: "ok", next_steps: [] }).nextSteps, []);
+  assert.deepEqual(norm({ summary: "ok", next_steps: "x" }).nextSteps, []);
 });
 
 test("4996: ein Text wird getrimmt und bei 200 Zeichen gekappt", () => {

@@ -52,7 +52,7 @@
   {
     "name": "BETTERSTACK_ALERT_URL",
     "pflicht": [],
-    "zweck": "Adresse des Alarm-Eingangs (Better Stack oder Slack); ohne sie geht dieser Alarmweg nicht raus (Alarmkanal-Startwache in src/boot-guard.ts)."
+    "zweck": "Adresse des Alarm-Eingangs (Better Stack oder Slack); ohne sie geht dieser Alarmweg nicht raus (Alarmkanal-Startwache in src/konfiguration/boot-guard.ts)."
   },
   {
     "name": "BOOTSTRAP_E164",
@@ -82,17 +82,17 @@
   {
     "name": "ELEVENLABS_INBOUND_SIP_PASSWORD",
     "pflicht": [],
-    "zweck": "SIP-Passwort für eingehende Anrufe über ElevenLabs; Mindestlänge und Pflicht prüft die Startwache in src/boot-guard.ts."
+    "zweck": "SIP-Passwort für eingehende Anrufe über ElevenLabs; Mindestlänge und Pflicht prüft die Startwache in src/konfiguration/boot-guard.ts."
   },
   {
     "name": "ELEVENLABS_INBOUND_SIP_USER",
     "pflicht": [],
-    "zweck": "SIP-Benutzer für eingehende Anrufe über ElevenLabs; Pflicht prüft die Startwache in src/boot-guard.ts."
+    "zweck": "SIP-Benutzer für eingehende Anrufe über ElevenLabs; Pflicht prüft die Startwache in src/konfiguration/boot-guard.ts."
   },
   {
     "name": "ELEVENLABS_INIT_WEBHOOK_TOKEN",
     "pflicht": [],
-    "zweck": "Token für den Start-Webhook eingehender ElevenLabs-Anrufe; Mindestlänge und Pflicht prüft die Startwache in src/boot-guard.ts."
+    "zweck": "Token für den Start-Webhook eingehender ElevenLabs-Anrufe; Mindestlänge und Pflicht prüft die Startwache in src/konfiguration/boot-guard.ts."
   },
   {
     "name": "ELEVENLABS_TOOL_TOKEN",
@@ -202,12 +202,12 @@
   {
     "name": "PLATFORM_ALERT_MAIL_TO",
     "pflicht": [],
-    "zweck": "Empfänger-Adresse der Plattform-Alarme per Mail; Pflicht für die Spend-Warnung prüft src/boot-guard.ts."
+    "zweck": "Empfänger-Adresse der Plattform-Alarme per Mail; Pflicht für die Spend-Warnung prüft src/konfiguration/boot-guard.ts."
   },
   {
     "name": "PLATFORM_ALERT_SMS_TO",
     "pflicht": [],
-    "zweck": "Empfänger-Nummer der Plattform-Alarme per SMS; Pflicht für die Spend-Warnung prüft src/boot-guard.ts."
+    "zweck": "Empfänger-Nummer der Plattform-Alarme per SMS; Pflicht für die Spend-Warnung prüft src/konfiguration/boot-guard.ts."
   },
   {
     "name": "PUBLIC_URL",

@@ -19,12 +19,28 @@ export const NUMBER_SHOWN = "+1 415 555 0123";
 export const EMAIL = "kunde@example.com";
 export const LONG_EMAIL = "katharina.mustermann-schulze@beispielunternehmen.example";
 export const ANSWERS = "Hermes geht ran, wenn hier jemand anruft.";
-export const SIGN_IN = "Melde dich an";
+export const CONNECT_TITLE = "Verbinde Hermes mit deinem Assistenten.";
+export const CONNECT_TITLE_EN = "Connect Hermes to your assistant.";
 
-export const SMALL_PHONE = Object.freeze({ width: 320, height: 640 });
+export const CALL = Object.freeze({
+  id: "call_lucullus",
+  direction: "outbound",
+  status: "completed",
+  from: NUMBER,
+  to: "+493023125117",
+  recipientName: "Trattoria Lucullus",
+  callerName: null,
+  goal: "Tisch für vier am Freitag",
+  summary: "Am Freitag ist um acht ein Tisch am Fenster frei.",
+  startedAt: "2027-01-10T14:32:05+01:00",
+  answeredAt: "2027-01-10T14:32:10+01:00",
+  endedAt: "2027-01-10T14:36:10+01:00",
+  transcript: [],
+  result: { reached: "person", counterpartyAnswer: null, nextSteps: [] },
+});
+
 export const PHONE = Object.freeze({ width: 390, height: 844 });
 export const DESKTOP = Object.freeze({ width: 1280, height: 800 });
-export const SMALLEST_TOUCH_HEIGHT = 44;
 const BROWSER_LANGUAGE = Object.freeze({ de: "de-DE", en: "en-US" });
 const MS_PER_SECOND = 1000;
 const PERIOD_END_S = Date.parse("2027-01-14T12:00:00Z") / MS_PER_SECOND;
@@ -32,6 +48,7 @@ const INCLUDED_MINUTES = 120;
 const REMAINING_MINUTES = 73;
 const HTTP_OK = 200;
 const HTTP_NO_CONTENT = 204;
+const HTTP_FOUND = 302;
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
@@ -193,6 +210,7 @@ function whatIsShown() {
     card: cardText(),
     links: shownElements("a[href]"),
     cardLinks: shownElements("aside a[href]"),
+    cardButtons: shownElements("aside button"),
     footerLinks: shownElements("footer a[href]"),
     buttons: shownElements("button"),
     scrollWidth: document.documentElement.scrollWidth,
@@ -235,7 +253,7 @@ export function clickLanguage(label) {
   })()`;
 }
 
-const SAME_IN_BOTH_LANGUAGES = [NUMBER_SHOWN, EMAIL, "DE", "EN", "Hermes", "Starter", "Pro"];
+const SAME_IN_BOTH_LANGUAGES = [NUMBER_SHOWN, EMAIL, "DE", "EN", "Hermes", "Starter", "Pro", "Claude", "ChatGPT"];
 
 export function assertTranslated(seen, other, customerData = []) {
   const everything = ({ title, texts, buttons, links }) => [title, ...texts, ...[...buttons, ...links].map(({ label }) => label).filter(Boolean)];
@@ -245,6 +263,7 @@ export function assertTranslated(seen, other, customerData = []) {
   assert.deepEqual(untranslated, [], `Diese Texte stehen auf „${other.lang}“ und „${seen.lang}“ gleich da, sind also nicht übersetzt`);
 }
 
+const loginPage = () => ({ headers: { "Content-Type": "text/html; charset=utf-8" }, body: "<!doctype html><title>Anmeldung</title><p>Anmeldung</p>" });
 const plainPage = (title) => ({ status: HTTP_OK, type: "text/html; charset=utf-8", body: `<!doctype html><title>${title}</title><p>${title}</p>` });
 export const WEBSITE = "https://sundartha.com";
 const PAGES = { [SIGNED_OUT_PATH]: plainPage("Abgemeldet") };
@@ -258,6 +277,7 @@ let answerLogout;
 let logouts = 0;
 let answerPrivateNumber;
 let privateNumberBodies = [];
+let answerLogin;
 
 function respond({ method, path, query, body }) {
   if (path === STATE_PATH) return answerState({ language: query.get("sprache") });
@@ -286,6 +306,10 @@ export async function stopAccountSite() {
   removeBuild(site?.workDir);
 }
 
+function answerAsLogin({ url }) {
+  return url === LOGIN_TARGET ? answerLogin() : null;
+}
+
 function answerAsWebsiteOrGateway({ url }) {
   const { origin, pathname } = new URL(url);
   if (origin === GATEWAY) return { headers: { "Content-Type": "text/html; charset=utf-8" }, body: "<!doctype html><title>Gateway</title>" };
@@ -310,8 +334,22 @@ export function answerLogoutWith(reply) {
   answerLogout = reply;
 }
 
+export function answerLoginWith(reply) {
+  answerLogin = reply;
+}
+
+export function backToAccountAfterLogin() {
+  return { status: HTTP_FOUND, headers: { Location: `${server.origin}${PAGE}` } };
+}
+
 export function answerPrivateNumberWith(reply) {
   answerPrivateNumber = reply;
+}
+
+export const BROWSER_IS_AT_LOGIN = `location.href === ${JSON.stringify(LOGIN_TARGET)} && document.readyState === "complete"`;
+
+export function loginRequests(tab) {
+  return tab.requests.filter((url) => url === LOGIN_TARGET).length;
 }
 
 export function stateRequests(tab) {
@@ -323,8 +361,9 @@ export async function withTab({ size = DESKTOP, lang = "de", beforeScripts, user
   answerLogoutWith(notFound);
   logouts = 0;
   answerPrivateNumberWith(notFound);
+  answerLoginWith(loginPage);
   privateNumberBodies = [];
-  const tab = await browser.openTab({ ...size, browserLanguage: BROWSER_LANGUAGE[lang], beforeScripts, userAgent, answer: onWebsite ? answerAsWebsiteOrGateway : undefined });
+  const tab = await browser.openTab({ ...size, browserLanguage: BROWSER_LANGUAGE[lang], beforeScripts, userAgent, answer: onWebsite ? answerAsWebsiteOrGateway : answerAsLogin });
   try {
     await check(tab);
   } finally {

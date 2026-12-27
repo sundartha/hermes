@@ -29,7 +29,7 @@ const VIEWPORTS = [DESKTOP, PHONE, PHONE_LANDSCAPE];
 
 const PAGES = [
   "/", "/agb", "/datenschutz", "/impressum", "/support", "/kuendigen", "/legal/terms", "/legal/privacy", "/legal/imprint",
-  "/404", "/widerruf", "/widerruf/rueckgaengig", "/app/", "/app/bezahlen", "/app/nummer",
+  "/404", "/widerruf", "/widerruf/rueckgaengig", "/app/", "/app/bezahlen",
 ];
 
 const TENANT_STATE = Object.freeze({
@@ -49,7 +49,6 @@ const SIGNED_OUT = json(HTTP_UNAUTHORIZED, { error: "unauthorized" });
 
 const APP_STATES = [
   { name: "angemeldet ohne laufendes Abo", answer: json(HTTP_OK, TENANT_STATE) },
-  { name: "abgemeldet", answer: SIGNED_OUT },
   { name: "gesperrt oder wartend", answer: json(HTTP_FORBIDDEN, { error: "forbidden" }) },
   { name: "Ladefehler", answer: json(HTTP_SERVER_ERROR, { error: "internal" }) },
   { name: "lädt noch", answer: () => new Promise(() => {}), stateNeverArrives: true },

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { makeLeitungsplaetze } from "../../src/store.js";
+import { makeLeitungsplaetze } from "../../src/store/eingang.js";
 import { normalizeIncomingTexml, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";

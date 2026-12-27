@@ -68,7 +68,7 @@ import { CALL_CONTROL_EREIGNIS } from "../../telephony/registry.ts";
 import { EL_BEIN_ABFRAGE, VORSPANN_PFAD } from "../vorspann-ablauf.ts";
 import { INBOUND_EL_GRUND, vermerkeUebergabeGescheitert } from "../inbound-uebergabe-gescheitert.ts";
 import { callerIsOwnerGranted } from "../callee-is-owner.ts";
-import { ANBIETER, speicherBereiche } from "../../store.js";
+import { ANBIETER, speicherBereiche } from "../../store/eingang.js";
 import { abgehobenAtVon, liesRestminuten as liesRestminutenAusSpeicher } from "../../billing/eingang.ts";
 import type { MinutenJeTarif } from "../../config.ts";
 
@@ -628,7 +628,6 @@ async function antworteAufVorspannEreignis(
   const ereignisse = webhookEvents(DEFAULT_PROVIDER);
   const ereignis = { ...ereignisse.parseCallControlEvent(req.body), wiedergabeStatus: ereignisse.parseWiedergabeStatus(req.body) };
   const beendeteLeitung = ereignis.ereignis === CALL_CONTROL_EREIGNIS.AUFGELEGT ? ereignis.callControlId : undefined;
-  if (!beendeteLeitung) antworte(true);
   const { call, fehler: unlesbar } = await leseCallMitFehler(store, queryText(req.query.callId), VORSPANN_LOG_PREFIX);
   if (!call) {
     antworte(!unlesbar);
@@ -637,7 +636,7 @@ async function antworteAufVorspannEreignis(
   try {
     const meldeErledigt = await bestaetigeEnde(beendeteLeitung, antworte, auflegen);
     await vorspannAblauf.behandle({ call, ereignis, anElAdresse: req.query.bein === EL_BEIN_ABFRAGE.bein, zugang: elZugangVon(config), meldeErledigt, endeUm: endeUmAus(call, ereignis.gemeldetUm) });
-    if (!res.headersSent) meldeErledigt((await leseCall(store, call.id))?.status !== ANRUF_AKTIV);
+    if (!res.headersSent) meldeErledigt(!beendeteLeitung || (await leseCall(store, call.id))?.status !== ANRUF_AKTIV);
   } catch (fehler) {
     antworte(false);
     console.error(VORSPANN_LOG_PREFIX, fehlerText(fehler));

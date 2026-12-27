@@ -10,15 +10,18 @@ import { KARTE, echteKarte } from "../helpers/bausteinkarte.js";
 
 const WURZEL = fileURLToPath(new URL("../../", import.meta.url));
 const SPEICHER = "speicher";
-const EINGANG = "src/store.js";
+const EINGANG = "src/store/eingang.js";
 const AUDIT_UMZUG = [
   { frueher: "src/audit-store.js", jetzt: "src/store/audit-store.js" },
   { frueher: "src/durable-audit.js", jetzt: "src/store/durable-audit.js" },
 ];
+const EINGANG_UMZUG = { frueher: "src/store.js", jetzt: EINGANG };
 const AUDIT_DATEIEN = AUDIT_UMZUG.map(({ jetzt }) => jetzt);
 const FRUEHERE_AUDIT_DATEIEN = AUDIT_UMZUG.map(({ frueher }) => frueher);
-const QUELLEN = ["src/store/", "src/store.js", "src/db/"];
+const QUELLEN = ["src/store/", "src/db/"];
 const NUTZER = "src/anrufe/eingang.ts";
+const START = "src/server.js";
+const INNENTEIL = "src/store/pg.js";
 const UNTERDRUECKUNGEN = "eslint-suppressions.json";
 const ZEITGRENZE = { timeout: 120_000 };
 
@@ -30,6 +33,10 @@ const bausteinVon = (pfad) => zuordnung(karte, pfad).baustein?.baustein;
 function importBefunde(von, nach) {
   const { eingaenge, richtung } = bausteinPruefung(karte, { dateien: [von, nach], importe: [{ von, nach }] });
   return [...eingaenge, ...richtung];
+}
+
+function sperrBefunde(von, nach) {
+  return bausteinPruefung(karte, { dateien: [von, nach], importe: [{ von, nach }] }).innereien;
 }
 
 async function importeAmEingangVorbei() {
@@ -47,7 +54,7 @@ async function importeAmEingangVorbei() {
   });
 }
 
-test("Speicher-Eingang: der Baustein speicher hat in der echten Karte genau den einen Eingang src/store.js", () => {
+test("Speicher-Eingang: der Baustein speicher hat in der echten Karte genau den einen Eingang src/store/eingang.js", () => {
   assert.ok(speicher, `${KARTE} führt keinen Baustein ${SPEICHER}`);
   assert.deepEqual(speicher.eingaenge, [EINGANG]);
 });
@@ -61,19 +68,28 @@ for (const audit of AUDIT_DATEIEN) {
   });
 }
 
-test("Speicher-Eingang: importiert ein Bereich src/store.js, meldet die Prüfung nichts", () => {
+test("Speicher-Eingang: importiert ein Bereich src/store/eingang.js, meldet die Prüfung nichts", () => {
   assert.equal(bausteinVon(EINGANG), SPEICHER);
   assert.deepEqual(importBefunde(NUTZER, EINGANG), []);
 });
 
-test("Speicher-Eingang: keine Datei in src/ außerhalb des Speichers, auch nicht der Start, importiert eine Speicherdatei außer src/store.js", ZEITGRENZE, async () => {
+for (const von of [NUTZER, START]) {
+  test(`Speicher-Eingang: im gesperrten Ordner src/store/ ist für ${von} nur ${EINGANG} frei, ${INNENTEIL} bleibt gesperrt`, () => {
+    assert.deepEqual(sperrBefunde(von, EINGANG), []);
+    const zeilen = sperrBefunde(von, INNENTEIL);
+    assert.equal(zeilen.length, 1, `erwartet genau einen Befund, bekommen: ${JSON.stringify(zeilen)}`);
+    assert.ok(zeilen[0].includes(`${INNENTEIL} gehört zu den Innereien von ${SPEICHER}`), zeilen[0]);
+  });
+}
+
+test("Speicher-Eingang: keine Datei in src/ außerhalb des Speichers, auch nicht der Start, importiert eine Speicherdatei außer src/store/eingang.js", ZEITGRENZE, async () => {
   assert.deepEqual(await importeAmEingangVorbei(), [], `diese Importe müssen über ${EINGANG} laufen`);
 });
 
-test("Speicher-Eingang: src/store.js reicht makeAuditStore und makeDurableAudit als Funktionen weiter", async () => {
-  const fassade = await import("../../src/store.js");
-  assert.equal(typeof fassade.makeAuditStore, "function", "src/store.js liefert makeAuditStore nicht");
-  assert.equal(typeof fassade.makeDurableAudit, "function", "src/store.js liefert makeDurableAudit nicht");
+test("Speicher-Eingang: src/store/eingang.js reicht makeAuditStore und makeDurableAudit als Funktionen weiter", async () => {
+  const fassade = await import("../../src/store/eingang.js");
+  assert.equal(typeof fassade.makeAuditStore, "function", "src/store/eingang.js liefert makeAuditStore nicht");
+  assert.equal(typeof fassade.makeDurableAudit, "function", "src/store/eingang.js liefert makeDurableAudit nicht");
 });
 
 test("Speicher-Eingang: die Audit-Dateien brauchen weder am alten noch am neuen Ort eine ESLint-Unterdrückung", () => {
@@ -82,14 +98,14 @@ test("Speicher-Eingang: die Audit-Dateien brauchen weder am alten noch am neuen 
   assert.deepEqual(Object.keys(unterdrueckt).filter((datei) => audit.includes(datei)), []);
 });
 
-for (const { frueher, jetzt } of AUDIT_UMZUG) {
+for (const { frueher, jetzt } of [EINGANG_UMZUG, ...AUDIT_UMZUG]) {
   test(`Speicher-Umzug: ${frueher} liegt jetzt in ${jetzt}`, () => {
     assert.ok(existsSync(join(WURZEL, jetzt)), `${jetzt} fehlt`);
     assert.ok(!existsSync(join(WURZEL, frueher)), `${frueher} gibt es noch, die Datei gehört nach ${jetzt}`);
   });
 }
 
-test("Speicher-Umzug: speicher.quellen sind genau src/store/, src/store.js und src/db/", () => {
+test("Speicher-Umzug: speicher.quellen sind genau src/store/ und src/db/", () => {
   assert.deepEqual(speicher.quellen, QUELLEN);
 });
 

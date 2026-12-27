@@ -1,10 +1,8 @@
-import { AUTH_STATE, loadAuthState, quotaFrom } from "../../lib/api.js";
 import { fuelleText, getLang, t } from "../../lib/i18n.js";
 import { findPlan, formatPlanPrice } from "../../lib/plans.js";
 import { el } from "../../lib/render.js";
-import { fill, invoiceDay, periodEndDay, quotaUsedPercent } from "../../lib/subscribe.js";
-import { zeigeAngebot } from "./angebot.js";
-import { zeichneTarif } from "./seite.js";
+import { fill, invoiceDay, periodEndDay } from "../../lib/subscribe.js";
+import { verwirfAngebot, zeigeAngebot } from "./angebot.js";
 
 const MITTEL = Object.freeze({
   card: () => t("buchen.mittelKarte"),
@@ -33,8 +31,7 @@ function zustandDesAbos({ zustand, cancelAt }) {
 }
 
 function zeichneKarte(abo) {
-  zeichneTarif(findPlan(abo.planSlug));
-  element("menge").textContent = "";
+  element("tarifName").textContent = tarifName(abo.planSlug);
   const { name, text } = zustandDesAbos(abo);
   element("aboAbzeichen").dataset.zustand = name;
   element("aboAbzeichen").textContent = text;
@@ -120,16 +117,6 @@ function rechnungsZeile(rechnung) {
   return eintrag;
 }
 
-async function zeigeGespraechszeit() {
-  const { state, data } = await loadAuthState();
-  const kontingent = state === AUTH_STATE.AUTHENTICATED ? quotaFrom(data) : null;
-  element("aboZeit").hidden = !kontingent?.includedMinutes;
-  if (element("aboZeit").hidden) return;
-  const prozent = quotaUsedPercent(kontingent);
-  element("aboAnteil").textContent = fill(t("konto.prozent"), { prozent });
-  element("aboMass").style.setProperty("--anteil", `${prozent}%`);
-}
-
 export function zeigeVerwaltung({ subscription, paymentMethod, invoices, publishableKey }) {
   zeichneKarte(subscription);
   zeichneOffen(subscription, invoices, publishableKey);
@@ -138,6 +125,17 @@ export function zeigeVerwaltung({ subscription, paymentMethod, invoices, publish
   element("aboRechnungenZeile").hidden = invoices.length === 0;
   element("aboRechnungen").replaceChildren(...invoices.map(rechnungsZeile));
   zeichneKuendigung(subscription);
-  zeigeGespraechszeit();
   zeigeAngebot({ subscription, publishableKey });
+}
+
+const ANGABEN_DES_KUNDEN = [
+  "#aboMonat, #aboMittel, #aboMittelSofort, #aboOffenBetraege, #aboKuendigungEnde",
+  "#aboProPreis, #aboProText, #zuPro, #aboStarterText",
+  "#aboAbbuchung :is(dt, dd), :is(#aboEndtag, #aboOffenZeile) dd, #aboEnde h3, #aboWechsel :is(h3, p)",
+].join();
+
+export function leereVerwaltung() {
+  verwirfAngebot();
+  element("aboRechnungen").replaceChildren();
+  for (const angabe of document.querySelectorAll(ANGABEN_DES_KUNDEN)) angabe.textContent = "";
 }

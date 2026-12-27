@@ -38,6 +38,11 @@
   white-space: nowrap;
 }
 
+.kb-posten > .kb-lang {
+  font-size: 21px;
+  overflow-wrap: anywhere;
+}
+
 .kb .kb-tun {
   display: inline-flex;
   grid-area: 1 / 2 / 3 / 3;

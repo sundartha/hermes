@@ -6,4 +6,4 @@ const minutes = PLAN_CATALOG.map((plan) => plan.includedMinutes);
 const bars = Array.from({ length: Math.max(...minutes) / Math.min(...minutes) });
 ---
 
-<span class="balken" aria-hidden="true" {...Astro.props}>{bars.map(() => <i />)}</span>
+<span class="balken" aria-hidden="true">{bars.map(() => <i />)}</span>

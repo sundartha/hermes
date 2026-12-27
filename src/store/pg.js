@@ -165,7 +165,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
 
   const suche = macheAnrufSuche({ runner, wache, anrufAnlegen });
 
-  const kontext = { runner, schreiber, schreibvorgaenge, wache, anleger, ttsZaehler, plattformNutzung: machePlattformNutzungSql({ runner, schreiber }), kalender: macheKalenderSql({ runner, schreiber }), kostenbelege: macheKostenbelegeSql({ runner }), nutzungsereignisse, ...suche, mandant, kunde, anrufe: macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMitVerbindung, merke: anrufAnlegen.merke, kundeOderRueckfall: kunde.lesenOderRueckfall, lese: suche.leseAnrufInReihe, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, wache }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: andereAnrufeGeschrieben }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, schreiber, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schreiber, schluesselZu }) };
+  const kontext = { runner, schreiber, schreibvorgaenge, wache, anleger, ttsZaehler, plattformNutzung: machePlattformNutzungSql({ runner, schreiber }), kalender: macheKalenderSql({ runner, schreiber }), kostenbelege: macheKostenbelegeSql({ runner }), nutzungsereignisse, ...suche, mandant, kunde, anrufe: macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMitVerbindung, merke: anrufAnlegen.merke, lese: suche.leseAnrufInReihe, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, wache }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: andereAnrufeGeschrieben }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, schreiber, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schreiber, schluesselZu }) };
   Object.assign(kontext, { nummernSql, anlegenGescheitert });
 
   return {
@@ -427,10 +427,9 @@ function anrufStatusMethoden({ wache, attachActiveCallRow, attachActiveCallImMan
     transkriptGeschlossen: (callId) => anrufe.transkriptGeschlossen(callId),
     zusammenfassungBelegen: (callId) => anrufe.zusammenfassungBelegen(callId),
     zusammenfassungVerbraucht: (callId) => anrufe.zusammenfassungVerbraucht(callId),
-    zusammenfassungAbschliessen: (callId, { summary, objectiveAchieved, result, actionItems, imPosteingang }) =>
+    zusammenfassungAbschliessen: (callId, { summary, result, actionItems, imPosteingang }) =>
       anrufe.zusammenfassungAbschliessen(callId, {
         summary: summary ?? null,
-        objectiveAchieved: serializeObjective(objectiveAchieved),
         result: result ? JSON.stringify(result) : null,
         actionItems,
         imPosteingang,
@@ -476,8 +475,6 @@ function anrufStatusMethoden({ wache, attachActiveCallRow, attachActiveCallImMan
 }
 
 const ERGEBNIS_SPALTEN = Object.freeze({
-  anbieterErgebnis: Object.freeze([["summary", "summary"], ["objective_achieved", "objectiveAchieved", (wert) => serializeObjective(wert)]]),
-  bewertung: Object.freeze([["objective_achieved", "objectiveAchieved", (wert) => serializeObjective(wert)], ["result", "result", (wert) => (wert ? JSON.stringify(wert) : null)]]),
   erfassteFelder: Object.freeze([["appointment_date", "appointmentDate"], ["appointment_time", "appointmentTime"], ["amount", "amount"], ["currency", "currency"]]),
   zeitzone: Object.freeze([
     ["callee_confirmed_timezone", "calleeConfirmedTimezone"],
@@ -540,8 +537,7 @@ function anrufBelegMethoden({ wache, schreibvorgaenge, bindungSchreiben, anlegen
       const call = callId ? await leseAnrufUngebunden(callId) : null;
       return call ? kostenbelege.lesen(call.tenantId, callId) : [];
     },
-    recordProviderCallResult: (callId, result) => ergebnisAufZeile({ ...ergebnis, spalten: ERGEBNIS_SPALTEN.anbieterErgebnis, op: ops.recordProviderCallResult, werte: [result], callId }),
-    recordCallAssessment: (callId, assessment) => ergebnisAufZeile({ ...ergebnis, spalten: ERGEBNIS_SPALTEN.bewertung, op: ops.recordCallAssessment, werte: [assessment], callId }),
+    recordProviderCallResult: (callId, result) => ergebnisAufZeile({ ...ergebnis, spalten: ERGEBNIS_SPALTEN.zusammenfassung, op: ops.recordProviderCallResult, werte: [result], callId }),
     recordProviderCollectedFields: (callId, fields) => ergebnisAufZeile({ ...ergebnis, spalten: ERGEBNIS_SPALTEN.erfassteFelder, op: ops.recordProviderCollectedFields, werte: [fields], callId }),
     recordCalleeConfirmedTimezone: (callId, confirmed) => ergebnisAufZeile({ ...ergebnis, spalten: ERGEBNIS_SPALTEN.zeitzone, op: ops.recordCalleeConfirmedTimezone, werte: [confirmed], callId }),
     setzeZusammenfassung: (callId, summary) => ergebnisAufZeile({ ...ergebnis, spalten: ERGEBNIS_SPALTEN.zusammenfassung, op: zusammenfassungImBestand, werte: [summary], callId }),
@@ -625,14 +621,12 @@ function rueckfrageRechercheMethoden({ anrufe, anrufZeileAendern }) {
     countNoSpeechTurn: (callId) => anrufe.countNoSpeechTurn(callId),
     clearNoSpeechStreak: (callId) => anrufe.clearNoSpeechStreak(callId),
     countOutboundCallsSince: (sinceIso, filters = {}) => anrufe.zaehleAusgehend(sinceIso, filters),
-    counterpartyMemoryGelesen: (tenantId, e164) => anrufe.gedaechtnis(tenantId, e164),
   };
 }
 
 function aktionKalenderMethoden({ posteingang, kalender, kunde, mandant }) {
   return {
     addActionItem: async (callId, text, type = "todo") => posteingang.anlegen(callId, { text, type }),
-    callActionItems: (callId) => posteingang.lesen(callId),
     toggleActionItem: (tenantId, id) => posteingang.umschalten(tenantId, id),
 
     getCalendar: (tenantId) => kalender.liste(tenantId),
@@ -1046,7 +1040,6 @@ function anrufVerlaufFelder(zeile) {
 function anrufAbschlussFelder(zeile) {
   return {
     summary: zeile.summary,
-    objectiveAchieved: deserializeObjective(zeile.objective_achieved),
     failureReason: zeile.failure_reason ?? null,
     billedAt: zeile.billed_at ?? null,
     callControlId: zeile.call_control_id ?? null,
@@ -1075,7 +1068,7 @@ function anrufKennungenFelder(zeile) {
     instanz: zeile.instanz ?? null,
     costProfile: zeile.cost_profile ?? null,
     callerTurns: zeile.caller_turns ?? 0,
-    result: ergebnisAusBestand(zeile.result),
+    result: ergebnisAusBestand(zeile),
     consults: zeile.consults ?? null,
     lookupLog: zeile.lookup_log ?? null,
     noSpeechStreak: Number(zeile.no_speech_streak),
@@ -1131,7 +1124,6 @@ function anrufStammWerte(call, tenantId) {
     call.answeredAt,
     call.endedAt,
     call.summary,
-    serializeObjective(call.objectiveAchieved),
     call.provider || DEFAULT_PROVIDER,
     call.context ? JSON.stringify(call.context) : null,
     call.failureReason ?? null,
@@ -1244,7 +1236,7 @@ async function schreibeAnrufZeile(client, tenantId, call) {
       `INSERT INTO call
          (id, tenant_id, stream_token, twilio_sid, direction, from_e164, to_e164, goal,
           briefing, constraints, caller_name, language, max_duration_s, requested_by,
-          status, started_at, answered_at, ended_at, summary, objective_achieved, provider,
+          status, started_at, answered_at, ended_at, summary, provider,
           context, failure_reason, billed_at,
           call_control_id, assistant_id, mandate,
           actual_cost_micro_cents, cost_trued_at,
@@ -1260,20 +1252,9 @@ async function schreibeAnrufZeile(client, tenantId, call) {
           caller_is_owner, bridged_at, el_call_control_id, instanz,
           no_speech_streak, consult_polled_at_ms, language_explicit,
           recipient_name)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50,$51,$52,$53,$54,$55,$56,$57,$58,$59,$60,$61,$62,$63,$64,$65,$66)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50,$51,$52,$53,$54,$55,$56,$57,$58,$59,$60,$61,$62,$63,$64,$65)
        ON CONFLICT (id) DO NOTHING RETURNING status`,
       callRowValues(call, tenantId),
     );
   return eingefuegt.rows[0]?.status ?? null;
-}
-
-function serializeObjective(value) {
-  if (value === null || value === undefined) return null;
-  return typeof value === "string" ? value : String(value);
-}
-
-function deserializeObjective(value) {
-  if (value === "true") return true;
-  if (value === "false") return false;
-  return value;
 }

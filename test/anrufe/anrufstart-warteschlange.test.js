@@ -7,7 +7,7 @@ import {
   ANRUFSTART_WARTE_TAKT_MS,
   makeAnrufstartAuftrag,
 } from "../../src/elevenlabs/anrufstart-auftrag.ts";
-import { makePostgresAnrufstartMarker } from "../../src/store.js";
+import { makePostgresAnrufstartMarker } from "../../src/store/eingang.js";
 import { seedCall, seedState } from "../helpers.js";
 import { makePgTestStore } from "../pg-helpers.js";
 import { saeeBestand } from "../gemeinsam/pglite-bestand.js";

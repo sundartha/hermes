@@ -346,9 +346,7 @@ function schliesseAb(kunde, anruf, status) {
   meldeBeleg(kunde, {
     status,
     ...serverZeiten(stand),
-    result_state: ergebnis?.result_state,
-    result_reason: ergebnis?.result_reason,
-    objective_achieved: ergebnis?.objective_achieved,
+    reached: ergebnis?.reached,
     zusammenfassung: Boolean(ergebnis?.result_summary) && !ergebnis.result_pending,
   });
 }
@@ -466,7 +464,8 @@ export function bestandEmail(index) {
   return `k6-bestand-${index}@last.invalid`;
 }
 
-function wirdAngerufen(nummerInGruppe, eingehendProzent = ANTEILE.eingehendProzent) {
+function wirdAngerufen(nummerInGruppe) {
+  const { eingehendProzent } = ANTEILE;
   return (nummerInGruppe * eingehendProzent) % PROZENT < eingehendProzent;
 }
 
@@ -498,7 +497,7 @@ export function schaueNach(kunde) {
 }
 
 export function bestandskunde(kunde) {
-  const { stufe, kundenAb, eingehendProzent } = kunde.konfig.bestand;
+  const { stufe, kundenAb } = kunde.konfig.bestand;
   const { anrufe } = STUFEN[stufe];
   const index = kundenAb + exec.scenario.iterationInTest;
   const email = bestandEmail(index);
@@ -506,9 +505,7 @@ export function bestandskunde(kunde) {
   const token = neu ? holeToken(kunde, email) : null;
   if (!token) return;
   for (let nummer = 0; nummer < anrufe; nummer += 1) {
-    const ziel = zielnummer(index * anrufe + nummer);
-    if (wirdAngerufen(nummer, eingehendProzent)) lasseAnrufen(kunde, { ...neu, token }, ziel);
-    else rufeAn(kunde, { ...neu, token }, ziel);
+    rufeAn(kunde, { ...neu, token }, zielnummer(index * anrufe + nummer));
   }
 }
 

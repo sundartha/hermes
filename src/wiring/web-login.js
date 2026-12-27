@@ -25,7 +25,7 @@ import { bezahlseitenPfad } from "../kundenkonto/portal-paths.js";
 import { createPortalRunner as defaultCreatePortalRunner } from "../kundenkonto/portal-pool.js";
 import { mountCookieConsentLog } from "../kundenkonto/cookie-consent-log.js";
 import { mountSelfServiceRoutes } from "../kundenkonto/routen/self-service-routes.js";
-import { makeAuditStore, makeKundenmailAblage, makeLoginBremse, makePortalStore, speicherBereiche } from "../store.js";
+import { makeAuditStore, makeKundenmailAblage, makeLoginBremse, makePortalStore, speicherBereiche } from "../store/eingang.js";
 import { numberProvisioning } from "../telephony/registry.ts";
 import { PROVIDER } from "../begriffe/eingang.ts";
 import {

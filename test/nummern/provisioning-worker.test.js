@@ -61,6 +61,7 @@ test("Queue: enqueue ohne, mit leerem oder mit nicht-textlichem idempotencyKey w
   assert.throws(() => queue.enqueue(ohneSchluessel), abgewiesen);
   assert.throws(() => queue.enqueue({ ...ohneSchluessel, idempotencyKey: "" }), abgewiesen);
   assert.throws(() => queue.enqueue({ ...ohneSchluessel, idempotencyKey: KEIN_TEXT }), abgewiesen);
+  assert.throws(() => queue.enqueue({ ...ohneSchluessel, idempotencyKey: null }), abgewiesen);
 
   const jobId = queue.enqueue({ ...ohneSchluessel, idempotencyKey: "provision_num_a" });
   const verarbeitet = [];

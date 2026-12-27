@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { REIFE } from "../../src/begriffe/abrechnung.ts";
 import { KOSTENART } from "../../src/begriffe/kostenarten.ts";
-import { speicherBereiche } from "../../src/store.js";
+import { speicherBereiche } from "../../src/store/eingang.js";
 import { legeMandantAn, makePgStore, makePgTestStore } from "../pg-helpers.js";
 
 const MANDANT = "t_6759_kosten_kunde";

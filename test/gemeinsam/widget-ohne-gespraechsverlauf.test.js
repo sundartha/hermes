@@ -90,7 +90,7 @@ function widgetImBrowser(sprache, status) {
   };
 }
 
-const ERGEBNIS = { call_id: "call_1", outcome: null, next_step: null, result_summary: "Termin gebucht.", objective_achieved: true };
+const ERGEBNIS = { call_id: "call_1", outcome: null, next_step: null, result_summary: "Termin gebucht." };
 const DREI = [
   { role: "agent", text: "Guten Tag, hier ist Hermes." },
   { role: "counterparty", text: "Ja, bitte?" },

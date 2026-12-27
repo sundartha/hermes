@@ -15,8 +15,9 @@ const RUNDEN_BIS_AUF_ZUSAMMENFASSUNG_GEWARTET = 2;
 const SUMMARY = "Termin am Donnerstag ist vereinbart.";
 const SPRECHER = [{ role: "agent", text: "Passt Donnerstag?" }];
 const FRAGEN = ["Passt Donnerstag?"];
+const WIRD_AUSGEWERTET_SQL = "UPDATE call SET auswertung = 'offen' WHERE id = $1";
 
-async function hermesMitAngehaltenerUhr({ anruf = {}, settings = {} } = {}) {
+async function hermesMitAngehaltenerUhr({ anruf = {}, settings = {}, wirdAusgewertet = false } = {}) {
   const seed = seedState({
     settings,
     calls: [
@@ -31,6 +32,7 @@ async function hermesMitAngehaltenerUhr({ anruf = {}, settings = {} } = {}) {
   });
   const srv = await starteHermesAufPglite({ env: ENV, seed });
   await uhrAnhalten(srv);
+  if (wirdAusgewertet) await srv.sql(WIRD_AUSGEWERTET_SQL, [ANRUF]);
   return srv;
 }
 
@@ -63,7 +65,7 @@ for (const [fall, bestand] of DONE_OHNE_WARTEN) {
   });
 }
 
-test("zusammenfassung-bei-done: eine offene Rueckfrage kommt, ohne dass die Uhr weiterlaeuft, auch wenn die Zusammenfassung fehlt", { timeout: ZEITGRENZE_MS }, async () => {
+test("zusammenfassung-bei-done: eine offene Rueckfrage kommt, ohne dass die Uhr weiterlaeuft, auch wenn der Anruf noch ausgewertet wird", { timeout: ZEITGRENZE_MS }, async () => {
   const rueckfrage = {
     id: "c0",
     seq: 0,
@@ -73,13 +75,13 @@ test("zusammenfassung-bei-done: eine offene Rueckfrage kommt, ohne dass die Uhr 
     answeredAt: null,
     answeredFacts: 0,
   };
-  const { event, questions } = await antwortOhneVorstellen({ anruf: { consults: [rueckfrage] } });
+  const { event, questions } = await antwortOhneVorstellen({ anruf: { consults: [rueckfrage] }, wirdAusgewertet: true });
   assert.equal(event, "consult");
   assert.deepEqual(questions, FRAGEN);
 });
 
-test("zusammenfassung-bei-done: beim Herunterfahren endet ein auf die Zusammenfassung wartender Abruf mit done, ohne dass die Uhr weiterlaeuft", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const srv = await hermesMitAngehaltenerUhr();
+test("zusammenfassung-bei-done: beim Herunterfahren endet ein auf das Ergebnis wartender Abruf mit evaluating statt done, ohne dass die Uhr weiterlaeuft", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const srv = await hermesMitAngehaltenerUhr({ wirdAusgewertet: true });
   t.after(() => srv.stop());
   const runden = await rundenDerAbfrage(srv, ANRUF);
   const abruf = abrufen(srv);
@@ -90,6 +92,6 @@ test("zusammenfassung-bei-done: beim Herunterfahren endet ein auf die Zusammenfa
   await srv.warteBis(t, () => srv.stdout.includes("[shutdown] Signal SIGTERM"));
   await runden.weiterlaufen();
   const { event } = await abruf;
-  assert.equal(event, "done");
+  assert.equal(event, "evaluating");
   await beendet;
 });

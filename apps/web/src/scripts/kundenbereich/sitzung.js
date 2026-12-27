@@ -4,18 +4,29 @@ import {
   AUTH_STATE,
   HTTP_UNAUTHORIZED,
   agentInfo,
+  fetchBillingStatus,
   hasRunningSubscription,
   loadAuthState,
   logout,
   numberPollDelayMs,
+  pollDelayMs,
 } from "../../lib/api.js";
 import { LANG_EVENT } from "../../lib/i18n.js";
-import { PAYMENT_PAGE_PATH } from "../../lib/routes.js";
+import { rememberPaymentReturn, removePaymentReturnFromAddress, returnsFromPendingPayment } from "../../lib/payment-return.js";
+import { LOGIN_URL, PAYMENT_PAGE_PATH } from "../../lib/routes.js";
+import { rememberedWindow, windowFor } from "../../lib/window-intent.js";
+import { gemerkteEinrichtung, kommtVomZahlungsdienst } from "../bezahlen/einrichtung.js";
 import { wireSprachwahl } from "../sprachwahl.js";
 import { ziehtUm } from "../umzug.js";
 import { beiRueckkehrAusZwischenspeicher } from "../zurueck-taste.js";
 
 const RECHECK_MIN_MS = 30_000;
+
+export const PAYMENT = Object.freeze({ ARRIVED: "arrived", RUNNING: "running", ENDED: "ended" });
+
+const openedForWindow = Boolean(windowFor(location.hash) || rememberedWindow() || kommtVomZahlungsdienst() || gemerkteEinrichtung());
+
+let awaitsPayment = returnsFromPendingPayment();
 
 const sections = [];
 let lastResult = null;
@@ -24,7 +35,8 @@ let pollTimer = null;
 let pollAttempts = 0;
 let lastRecheckAt = 0;
 
-function needsPaymentPage({ state, data }) {
+function needsPaymentPage({ state, data, payment }) {
+  if (openedForWindow || payment) return false;
   if (state === AUTH_STATE.PENDING) return true;
   return state === AUTH_STATE.AUTHENTICATED && !hasRunningSubscription(data) && !agentInfo(data).number;
 }
@@ -62,11 +74,39 @@ function publish(result) {
   document.dispatchEvent(new CustomEvent(AUTH_EVENT, { detail: result }));
 }
 
+const isPaid = ({ state, data }) => state === AUTH_STATE.AUTHENTICATED && data.subscription?.zustand === "aktiv";
+
+async function loadPayment() {
+  try {
+    const { zustand } = await fetchBillingStatus();
+    return { state: AUTH_STATE.PENDING, data: null, payment: zustand === "beendet" ? PAYMENT.ENDED : PAYMENT.RUNNING };
+  } catch (err) {
+    const signedOut = err instanceof ApiError && err.status === HTTP_UNAUTHORIZED;
+    return { state: signedOut ? AUTH_STATE.ANONYMOUS : AUTH_STATE.ERROR, data: null };
+  }
+}
+
+async function load() {
+  const result = await loadAuthState();
+  const signedIn = result.state === AUTH_STATE.AUTHENTICATED || result.state === AUTH_STATE.PENDING;
+  return awaitsPayment && signedIn && !isPaid(result) ? loadPayment() : result;
+}
+
+function receiveSignedOut(result) {
+  const wasNeverSignedIn = !lastResult || lastResult.state === AUTH_STATE.ERROR;
+  if (wasNeverSignedIn && awaitsPayment) return publish({ ...result, payment: PAYMENT.ARRIVED });
+  if (wasNeverSignedIn) return window.location.replace(LOGIN_URL);
+  if (lastResult.state !== AUTH_STATE.ANONYMOUS) publish({ ...result, expired: true });
+}
+
 function receive(result) {
   if (result.state === AUTH_STATE.ERROR && lastResult && lastResult.state !== AUTH_STATE.ERROR) return;
-  if (result.state !== AUTH_STATE.ANONYMOUS) return publish(result);
-  const expired = lastResult?.state === AUTH_STATE.AUTHENTICATED || Boolean(lastResult?.expired);
-  publish({ ...result, expired });
+  if (result.state === AUTH_STATE.ANONYMOUS) return receiveSignedOut(result);
+  if (isPaid(result)) {
+    awaitsPayment = false;
+    removePaymentReturnFromAddress();
+  }
+  publish(result);
 }
 
 function supersede() {
@@ -75,8 +115,13 @@ function supersede() {
   return latestRun;
 }
 
+function nextPollMs(attempt) {
+  const signedInAndWaiting = lastResult?.state === AUTH_STATE.PENDING && lastResult.payment;
+  return signedInAndWaiting ? pollDelayMs(attempt) : numberPollDelayMs(lastResult?.data, attempt);
+}
+
 function schedulePoll() {
-  const delay = numberPollDelayMs(lastResult?.data, pollAttempts + 1);
+  const delay = nextPollMs(pollAttempts + 1);
   if (delay === null) {
     pollAttempts = 0;
     return;
@@ -92,10 +137,17 @@ const domReady = new Promise((resolve) => document.addEventListener("DOMContentL
 
 export async function reload() {
   const run = supersede();
-  const result = await loadAuthState();
+  const result = await load();
   await domReady;
   if (run !== latestRun) return;
-  receive(result);
+  receive({ ...result, loadedIn: run });
+  schedulePoll();
+}
+
+export function updateAccount(changes) {
+  if (lastResult?.state !== AUTH_STATE.AUTHENTICATED) return;
+  supersede();
+  publish({ ...lastResult, data: { ...lastResult.data, ...changes } });
   schedulePoll();
 }
 
@@ -110,7 +162,7 @@ export async function signOut() {
   }
   supersede();
   publish({ state: AUTH_STATE.ANONYMOUS, data: null });
-  if (logoutUrl) window.location.href = logoutUrl;
+  window.location.replace(logoutUrl || LOGIN_URL);
   return true;
 }
 
@@ -119,14 +171,19 @@ function checkOnReturn() {
     clearTimeout(pollTimer);
     return;
   }
-  if (lastResult?.state !== AUTH_STATE.AUTHENTICATED) return;
-  const waitingForNumber = numberPollDelayMs(lastResult.data, 1) !== null;
-  if (!waitingForNumber && Date.now() - lastRecheckAt < RECHECK_MIN_MS) return;
+  if (!awaitsPayment && lastResult?.state !== AUTH_STATE.AUTHENTICATED) return;
+  const waiting = awaitsPayment || nextPollMs(1) !== null;
+  if (!waiting && Date.now() - lastRecheckAt < RECHECK_MIN_MS) return;
   lastRecheckAt = Date.now();
   reload();
 }
 
+function keepPaymentReturnForSignIn({ target }) {
+  if (awaitsPayment && target.closest(`a[href="${LOGIN_URL}"]`)) rememberPaymentReturn();
+}
+
 function start() {
+  document.addEventListener("click", keepPaymentReturnForSignIn);
   document.addEventListener("visibilitychange", checkOnReturn);
   beiRueckkehrAusZwischenspeicher(checkOnReturn);
   wireSprachwahl(drawAll);

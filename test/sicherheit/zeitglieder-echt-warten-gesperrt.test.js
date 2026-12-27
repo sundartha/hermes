@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -8,6 +8,8 @@ import { ESLint } from "eslint";
 
 const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const LISTE = JSON.parse(readFileSync(resolve(WURZEL, "tools/basis/echte-wartezeiten.json"), "utf8"));
+const ZEITGLIEDER_BESTAND = JSON.parse(readFileSync(resolve(WURZEL, "tools/basis/zeitglieder-bestand.json"), "utf8"));
+const ZEITGLIED = /\bsetTimeout\b|\bsetInterval\b|["']node:timers(?:\/promises)?["']|["']timers(?:\/promises)?["']|\bAtomics\.wait\b/;
 const eslint = new ESLint({ cwd: WURZEL });
 const REGEL = "hermes-tests/kein-echt-warten";
 const NEUE_DATEI = "test/anrufe/neu-ohne-liste.test.js";
@@ -57,4 +59,13 @@ test("Datei ohne Bezug und nicht in der Liste bleibt grün", async () => {
 
 test("die Liste ist sortiert und ohne Doppelte", () => {
   assert.deepEqual(LISTE, [...new Set(LISTE)].sort());
+});
+
+function ueberholt(datei) {
+  const pfad = resolve(WURZEL, datei);
+  return !existsSync(pfad) || !ZEITGLIED.test(readFileSync(pfad, "utf8"));
+}
+
+test("der Zeitglieder-Bestand nennt nur Dateien, die es gibt und die noch ein Zeitglied enthalten", () => {
+  assert.deepEqual(Object.keys(ZEITGLIEDER_BESTAND).filter(ueberholt), [], "überholte Einträge aus tools/basis/zeitglieder-bestand.json streichen");
 });

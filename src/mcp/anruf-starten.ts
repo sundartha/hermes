@@ -113,7 +113,6 @@ export function registerPlaceCall({
         last_transcript_lines: [],
         failure_reason: null,
         result_summary: null,
-        objective_achieved: null,
         context_received: normalizeContextReceived(placed.context_received),
         deduplicated: !!placed.deduplicated,
       };

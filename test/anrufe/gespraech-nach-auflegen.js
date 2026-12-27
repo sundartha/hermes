@@ -22,14 +22,9 @@ export const TEXT_VON_ELEVENLABS = "The assistant hung up right after the greeti
 
 export const URTEIL = {
   summary: ZUSAMMENFASSUNG,
-  actionItems: [AUFGABE],
-  objective_achieved: true,
-  outcome: "Termin am Dienstag um 14 Uhr.",
-  commitments: [],
-  counterparty_commitments: [],
-  open_points: [],
-  next_step: null,
-  facts: [],
+  next_steps: [{ who: "customer", what: AUFGABE, until: null }],
+  reached: "person",
+  counterparty_answer: null,
 };
 
 export const begruessung = (callId) => `Guten Tag, hier spricht ein KI-Assistent im Auftrag von Jonas Beispiel, Vorgang ${callId}.`;
@@ -61,6 +56,7 @@ export const LAEUFT_NOCH = (callId) => gespraech(callId, { status: "in-progress"
 export const FERTIG = (callId) => gespraech(callId, { status: "done", transcript: gesprochen(callId), analysis: { transcript_summary: TEXT_VON_ELEVENLABS } });
 export const OHNE_GESPROCHENE_ZEILE = (callId) => gespraech(callId, { status: "done", transcript: [], analysis: { transcript_summary: TEXT_VON_ELEVENLABS } });
 export const NUR_AGENT = (callId) => gespraech(callId, { status: "done", transcript: gesprochen(callId).filter(({ role }) => role === "agent"), analysis: { transcript_summary: TEXT_VON_ELEVENLABS } });
+export const NUR_EINE_ZEILE = (callId) => gespraech(callId, { status: "done", transcript: [{ role: "user", message: letzteZeile(callId) }], analysis: { transcript_summary: TEXT_VON_ELEVENLABS } });
 export const VON_SCHUTZREGEL_BEENDET = (callId) => {
   const { status, rumpf } = FERTIG(callId);
   return { status, rumpf: { ...rumpf, metadata: { ...rumpf.metadata, termination_reason: "Conversation was stopped because the 'Religion and Politics' guardrail was triggered" } } };

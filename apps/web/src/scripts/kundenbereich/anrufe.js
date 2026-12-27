@@ -10,12 +10,13 @@ import {
 } from "../../lib/api.js";
 import { t } from "../../lib/i18n.js";
 import { el } from "../../lib/render.js";
-import { callLongTime, callShortTime, fill, talkMinutes } from "../../lib/subscribe.js";
+import { callLongTime, callShortTime, dueTime, fill, talkMinutes } from "../../lib/subscribe.js";
 import { wireSheet } from "./blatt.js";
 import { section } from "./sitzung.js";
 
 const SHOWN_AT_FIRST = 4;
 const STATUS_KEYS = Object.freeze({ failed: "konto.nichtZustande", cancelled: "konto.abgebrochen", active: "konto.laeuft" });
+const ANSWER_KEYS = Object.freeze({ agreed: "konto.zugesagt", declined: "konto.abgelehnt" });
 const ARROW_OUT = "M7 17 17 7M9 7h8v8";
 const ARROW_IN = "M17 7 7 17M15 17H7V9";
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -23,7 +24,6 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 const byId = (id) => document.getElementById(id);
 const area = byId("kb-anrufe");
 const list = byId("kb-anrufliste");
-const empty = byId("kb-kein-anruf");
 const more = byId("kb-mehr");
 const sheet = byId("kb-anruf");
 const sheetTitle = byId("kb-anruf-titel");
@@ -50,7 +50,7 @@ function directionText(call) {
 
 function subjectOf(call) {
   if (isOutbound(call)) return call.goal || "";
-  return call.result?.outcome || (missedByHermes(call) ? "" : t("konto.fuerDich"));
+  return callSummary(call) || (missedByHermes(call) ? "" : t("konto.fuerDich"));
 }
 
 const rowOf = (id) => [...list.children].find((item) => item.dataset.id === id)?.querySelector(".kb-zeile");
@@ -84,7 +84,7 @@ function definitions(entries) {
     const lines = values.filter(Boolean);
     if (!lines.length) continue;
     const dd = node("dd");
-    dd.append(...lines.map((line) => node("span", null, line)));
+    dd.append(...lines.map((line) => (typeof line === "string" ? node("span", null, line) : line)));
     dl.append(node("dt", null, t(key)), dd);
   }
   return dl;
@@ -112,15 +112,30 @@ function conversation(call) {
   return reading ? [toggle, turns(call)] : [toggle];
 }
 
+function stepOwner(call, who) {
+  if (who === "counterparty") return nameOf(call);
+  if (who === "customer") return t("konto.schrittDu");
+  return who === "assistant" ? t("konto.schrittAssistent") : "";
+}
+
+function step(call, { who, what, until }) {
+  const line = node("span", null);
+  const note = [stepOwner(call, who), dueTime(until)].filter(Boolean).join(" · ");
+  line.append(node("span", null, what));
+  if (note) line.append(" ", node("small", null, note));
+  return line;
+}
+
 function report(call) {
+  const answer = call.result?.counterpartyAnswer;
   const facts = [directionText(call), callLongTime(call.startedAt), statusText(call) || longLength(call)].filter(Boolean).join(" · ");
-  const paragraphs = [["kb-ergebnis", call.result?.outcome], ["kb-summe", callSummary(call)], ["kb-umstand", facts]];
+  const paragraphs = [["kb-summe", callSummary(call)], ["kb-umstand", facts]];
   return [
     ...paragraphs.filter(([, text]) => text).map(([className, text]) => node("p", className, text)),
     definitions([
       ["konto.anliegen", isOutbound(call) && call.goal],
-      ["konto.zugesagt", ...(call.result?.counterpartyCommitments ?? [])],
-      ["konto.naechste", ...(call.result?.nextSteps ?? []).map(({ what }) => what)],
+      [ANSWER_KEYS[answer?.kind], answer?.text],
+      ["konto.naechste", ...(call.result?.nextSteps ?? []).map((entry) => step(call, entry))],
       ["konto.eckNummer", counterpartyNumber(call)],
     ]),
     ...conversation(call),
@@ -176,8 +191,7 @@ function focusKeeper() {
 function draw(current) {
   const restoreFocus = focusKeeper();
   calls = current ?? [];
-  area.hidden = !current;
-  empty.hidden = !current || calls.length > 0;
+  area.hidden = !calls.length;
   const open = calls.find((call) => call.id === openId);
   if (!open) openId = null;
   if (!current) {

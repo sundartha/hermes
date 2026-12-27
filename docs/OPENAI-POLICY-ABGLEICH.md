@@ -395,16 +395,16 @@ nie gemessen.
   und Kategorie nennt, nie den Wert; es entsteht kein Anruf.
 - Mechanismus, Ausgabe: dieselbe Erkennung maskiert Treffer in `get_call_status`,
   `get_call_result`, `await_call_event`, `list_calls`, `check_inbox` und `list_action_items`
-  (`src/restricted-data.ts#maskRestrictedText`). Gespeichert bleibt der Rohtext; maskiert wird nur, was an
+  (`src/sperrdaten/restricted-data.ts#maskRestrictedText`). Gespeichert bleibt der Rohtext; maskiert wird nur, was an
   OpenAI/ChatGPT geht.
 - Erkannt werden: Zahlungskartennummern (15 bis 19 Ziffern mit Luhn-Pruefsumme, 13 bis 14
-  Ziffern nur mit einem Kartenwort daneben, `src/restricted-data.ts#luhnValid`); behoerdliche
+  Ziffern nur mit einem Kartenwort daneben, `src/sperrdaten/restricted-data.ts#luhnValid`); behoerdliche
   Kennnummern NUR mit Beschriftung, etwa "SSN", "Steuer-ID", "Reisepassnummer", "numero de
-  securite sociale", gefolgt von mindestens sechs Ziffern (`src/restricted-data.ts#GOVERNMENT_ID_LABELS`);
+  securite sociale", gefolgt von mindestens sechs Ziffern (`src/sperrdaten/restricted-data.ts#GOVERNMENT_ID_LABELS`);
   private Schluessel ab der Kopfzeile "BEGIN ... PRIVATE KEY" (auch PGP) und Zugangs-Tokens mit festem
   Anbieter-Praefix in jeder Laenge, stets als ganzes Token maskiert
-  (`src/restricted-data.ts#TOKEN_PATTERNS`); beschriftete Passwoerter, PINs, TANs und Einmalcodes
-  (`src/restricted-data.ts#CREDENTIAL_LABELS`).
+  (`src/sperrdaten/restricted-data.ts#TOKEN_PATTERNS`); beschriftete Passwoerter, PINs, TANs und Einmalcodes
+  (`src/sperrdaten/restricted-data.ts#CREDENTIAL_LABELS`).
 - Umgang mit Fehlalarmen: eine Ziffernfolge ohne Trennzeichen direkt nach einem Wort wie
   "Rückrufnummer" oder "Telefon" (hoechstens 15 Ziffern) oder nach einem Wort wie
   "Bestellnummer", "invoice" oder "facture" (nur ausserhalb der Praefixbereiche der
@@ -418,10 +418,10 @@ nie gemessen.
   Noetige (siehe "Werkzeugbeschreibungen" unten); eine Einwilligung holt der Server nicht ein
   (Luecke 3).
 - Nicht erkannt werden, bewusst: Gesundheitsangaben und die anderen besonderen Kategorien (keine Struktur; eine Stichwortsperre
-  wuerde gerade die Terminvereinbarung beim Arzt verhindern, `src/restricted-data.ts#RESTRICTED_CATEGORY`);
+  wuerde gerade die Terminvereinbarung beim Arzt verhindern, `src/sperrdaten/restricted-data.ts#RESTRICTED_CATEGORY`);
   Kennnummern ohne Beschriftung; beschriftete Passwoerter nur aus Buchstaben; Kartennummern
   als Zahlwoerter oder in Zweier-/Dreiergruppen. IBAN und Bankkonto sind keine der vier
-  Kategorien und werden weder abgelehnt noch maskiert (`src/restricted-data.ts#RESTRICTED_CATEGORY`).
+  Kategorien und werden weder abgelehnt noch maskiert (`src/sperrdaten/restricted-data.ts#RESTRICTED_CATEGORY`).
 - Werkzeugbeschreibungen: sie schliessen Geheimnisse, Passwoerter und Zahlungsdaten aus und
   begrenzen sensible Angaben in `briefing` und `context` auf das Noetige, ohne die
   Kategorien einzeln aufzuzaehlen; amtliche Kennnummern nennen sie nicht.
@@ -553,7 +553,7 @@ danach alle 6 Stunden (`src/boot.js#RETENTION_SWEEP_INTERVAL_HOURS`, `src/boot.j
 | Rueckfragen des Agenten an den Nutzer und dessen Antworten (nur bei freigegebenem Rueckfrage-Kanal) | Spalte `consults` am Anruf (`src/db/migrations/0001_ausgang.sql#call`) | Rueckfrage waehrend des Anrufs | mit dem Anruf-Datensatz (30 Tage) | OpenAI/ChatGPT: die Fragen des Agenten, die aus dem laufenden Gespraech stammen, ueber `await_call_event` (Feld `questions`, `src/mcp/mcp-tools.js#awaitEventView.questions`). Die Antworten kommen aus ChatGPT ueber `answer_consult` (`src/mcp/mcp-tools.js#uiTool("answer_consult")`, Route `src/anrufe/routen/api-calls.ts#router.post("/api/calls/:id/consult/answer")`) und sind fuer den Agenten im laufenden Gespraech bestimmt; der Weg von dort zum Sprachmodell- bzw. Sprach-Anbieter ist in diesem Dokument nicht Zeile fuer Zeile belegt |
 | Roh-Transkript | Tabelle `transcript_segment` (`src/db/migrations/0001_ausgang.sql#transcript_segment`) | Gespraechsfuehrung, Zusammenfassung | mit dem Speichern der Zusammenfassung gelöscht, ohne Zusammenfassung beim Abschluss, spätestens 24 Stunden nach Anrufende (`src/store/anrufe.js#zusammenfassungAbschliessen`); Rohzeilen gibt es nur während eines laufenden Anrufs | bis zu sechs letzte Zeilen an OpenAI/ChatGPT ueber `get_call_status` (`src/mcp/mcp-tools.js#LAST_TRANSCRIPT_LINES`; Zahlungskartennummern, beschriftete behoerdliche Kennnummern und Zugangsdaten darin maskiert, alles Uebrige unveraendert), nur waehrend des laufenden Anrufs (`src/store/views.ts#publicCall`); Sprachmodell- und Sprach-Anbieter; bei eingeschaltetem Nachschlag im Anruf Exa: vom Gespraechsmodell formulierte Suchanfragen aus dem Gespraech, die Aussagen des Angerufenen umschreiben koennen (Filter siehe "Privatsphaere Dritter") |
 | Zusammenfassung, Ergebnis | `summary`, `result` am Anruf (`src/db/migrations/0001_ausgang.sql#call`) | Bericht an den Nutzer | mit dem Anruf-Datensatz (30 Tage) | OpenAI/ChatGPT (Werkzeug-Antworten), Benachrichtigungswege |
-| Woertliche Zitate im Ergebnis | `result.evidence` | Beleg zur Ergebnis-Karte | Code-Default 0 = Funktion aus, es wird nichts erhoben (`src/config.ts#rawConfig.evidenceRetentionDays`) | - |
+| Woertliche Zitate im Ergebnis | `result.evidence` | nur noch Bestand: Hermes prueft das Zitat zu einer Zusage oder Absage gegen das Transkript und speichert es nicht (`src/elevenlabs/llm/gegenseiten-urteil.ts#gegenseitenUrteil`) | vorhandene Zitate entfernt der Loeschlauf (`src/config.ts#rawConfig.evidenceRetentionDays`, Code-Default 0 = beim naechsten Lauf) | - |
 | Aufgaben (Action Items) | Tabelle `action_item` (`src/db/migrations/0001_ausgang.sql#action_item`) | Nachbereitung | 30 Tage, ob offen oder erledigt (`src/store/anrufe.js#AUFBEWAHREN_AKTIONSPUNKTE_SQL`) | OpenAI/ChatGPT: offene Aufgaben ueber `list_action_items` (`src/mcp/mcp-tools.js#actionItemsText`) und je Eingangs-Eintrag ueber `check_inbox` (Feld `action_items`, `src/store/state-ops.js#inboxEntryView`) |
 | Benachrichtigungen | Tabelle `notification` (`src/db/migrations/0001_ausgang.sql#notification`) | Hinweise an den Nutzer | 30 Tage | - |
 | Eingangs-Eintraege eingehender Anrufe: Anrufernummer, Anliegen | Anruf-Datensatz, `inbox_entry_at` (`src/db/migrations/0001_ausgang.sql#call`), Gesehen-Markierung (`src/store/state-ops.js#takeInboxEntries`) | Anruf-Eingang | mit dem Anruf-Datensatz (30 Tage) | OpenAI/ChatGPT (`check_inbox`) |
@@ -576,7 +576,7 @@ Reproduzierbar mit
 | Stripe | Zahlungen | `src/config.ts#rawConfig.stripeApiBase` |
 | WorkOS | Anmeldung | `src/config.ts#rawConfig.workosApiBase` |
 | Brevo, eigenes SMTP-Postfach | E-Mail (Kuendigungsbestaetigung) | `src/config.ts#rawConfig.brevoApiBase`, `src/betrieb/smtp-mail.js#buildTransporter` |
-| OpenAI / ChatGPT | Quelle der Werkzeug-Aufrufe und der Antworten auf Rueckfragen; Empfaenger aller Werkzeug-Antworten: Zusammenfassungen und Ergebnis-Karten, Nummern der Gegenseite, Eingangs-Eintraege, letzte Gespraechszeilen, Rueckfragen des Agenten, Aufgaben, Name des Auftraggebers, Rufnummer des Assistenten, Zahl der Anrufe und Monatsnutzung in Prozent, Freigaben aus den Einstellungen (Zuordnung Feld fuer Feld im naechsten Abschnitt) | Werkzeuge in `src/mcp/mcp-tools.js` |
+| OpenAI / ChatGPT | Quelle der Werkzeug-Aufrufe und der Antworten auf Rueckfragen; Empfaenger aller Werkzeug-Antworten: Zusammenfassungen und Ergebnisse, Nummern der Gegenseite, Eingangs-Eintraege, letzte Gespraechszeilen, Rueckfragen des Agenten, Aufgaben, Name des Auftraggebers, Rufnummer des Assistenten, Zahl der Anrufe und Monatsnutzung in Prozent, Freigaben aus den Einstellungen (Zuordnung Feld fuer Feld im naechsten Abschnitt) | Werkzeuge in `src/mcp/mcp-tools.js` |
 
 Nicht Empfaenger personenbezogener Daten des Servers: die Render-API (nur Werkzeuge nutzen sie,
 `src/utils/render-api.ts`). Die Geo-Aufloesung laeuft lokal ueber eine MaxMind-Datenbank; in
@@ -594,15 +594,15 @@ im Abschnitt "Minimale Antworten" behandelt.
 
 | Werkzeug | Felder der Antwort | Kategorie |
 |---|---|---|
-| `place_call` | `call_id`, `status`, `duration_s`, `server_time`, `started_at`, `answered_at`, `last_transcript_lines` (beim Start leer), `failure_reason`, `result_summary`, `objective_achieved`, `context_received`, `deduplicated` (`src/mcp/mcp-tools.js#uiTool("place_call")`) | Anruf-Datensatz |
+| `place_call` | `call_id`, `status`, `duration_s`, `server_time`, `started_at`, `answered_at`, `last_transcript_lines` (beim Start leer), `failure_reason`, `result_summary`, `context_received`, `deduplicated` (`src/mcp/mcp-tools.js#uiTool("place_call")`) | Anruf-Datensatz |
 | `get_call_status` | `call_id`, `status`, `failure_reason`, `duration_s`, `server_time`, `started_at`, `answered_at`, `last_transcript_lines` (`src/mcp/mcp-tools.js#pickCallStatus`) | Anruf-Datensatz, Roh-Transkript |
-| `await_call_event` (nur bei freigegebenem Rueckfrage-Kanal) | `event`, `event_id`, `questions`, `status`, `failure_reason`, `result_summary`, `objective_achieved`, `result_state`, `result_reason`, fuenf Felder der Ergebnis-Karte (`src/mcp/mcp-tools.js#awaitEventView`) | Rueckfragen, Anruf-Datensatz, Zusammenfassung und Ergebnis |
+| `await_call_event` (nur bei freigegebenem Rueckfrage-Kanal) | `event`, `event_id`, `questions`, `status`, `failure_reason`, `result_summary`, `result_pending`, `reached`, `counterparty_answer`, `next_steps` (`src/mcp/mcp-tools.js#awaitEventView`) | Rueckfragen, Anruf-Datensatz, Zusammenfassung und Ergebnis |
 | `answer_consult` (nur bei freigegebenem Rueckfrage-Kanal) | `accepted`, `merged_facts` (`src/mcp/mcp-tools.js#uiTool("answer_consult")`) | keine personenbezogenen Daten in der Antwort; die Eingabe ist unter Rueckfragen erfasst |
-| `get_call_result` | `call_id`, `result_summary`, `result_pending`, `failure_reason`, `objective_achieved`, `result_state`, `result_reason`, fuenf Felder der Ergebnis-Karte (`src/mcp/mcp-tools.js#pickTranscript`; Form in `docs/mcp-vertrag.json`) | Zusammenfassung und Ergebnis |
+| `get_call_result` | `call_id`, `result_summary`, `result_pending`, `failure_reason`, `reached`, `counterparty_answer`, `next_steps` (`src/mcp/mcp-tools.js#pickTranscript`; Form in `docs/mcp-vertrag.json`) | Zusammenfassung und Ergebnis |
 | `cancel_call` | `status`, bei einem Anruf ueber den Sprach-Agenten zusaetzlich technische Angaben zum Auflegen (`src/anrufe/routen/api-calls.ts#router.post("/api/calls/:id/cancel")`) | Anruf-Datensatz (nur Status) |
 | `get_agent_number` | `number` (`src/mcp/mcp-tools.js#pickMyNumber`) | Rufnummer des Assistenten |
 | `list_calls` | je Anruf `id`, `direction`, `counterparty`, `status`, `startedAt`, `summary` (`src/mcp/mcp-tools.js#pickCall`) | Anruf-Datensatz (Nummer der Gegenseite; bei einem Anruf an die eigene hinterlegte Nummer ist es diese), Zusammenfassung |
-| `check_inbox` | je Eintrag `call_id`, `caller`, `at`, `summary`, `summary_unavailable`, fuenf Felder der Ergebnis-Karte, `action_items`, `action_required`; dazu `remaining` (`src/store/state-ops.js#inboxEntryView`) | Eingangs-Eintraege, Zusammenfassung und Ergebnis, Aufgaben |
+| `check_inbox` | je Eintrag `call_id`, `caller`, `at`, `summary`, `summary_unavailable`, `reached`, `counterparty_answer`, `next_steps`, `action_items`, `action_required`; dazu `remaining` (`src/store/state-ops.js#inboxEntryView`) | Eingangs-Eintraege, Zusammenfassung und Ergebnis, Aufgaben |
 | `list_action_items` | Text je offener Aufgabe (`src/mcp/mcp-tools.js#actionItemsText`) | Aufgaben |
 | `get_agent_status` | `number`, `owner`, `calls`, `planUsagePercent`, `permissions` (`src/mcp/mcp-tools.js#pickAgentStatus`) | Rufnummer des Assistenten, Mandant (Name des Auftraggebers), Nutzung und Kosten, Einstellungen |
 
@@ -611,12 +611,11 @@ des Auftraggebers (Feld `owner`):
 Werkzeugtext (get_agent_status): "the status of the phone agent with these fields: number"
 `get_agent_number` liefert genau die Nummer, die die Beschreibung nennt:
 Werkzeugtext (get_agent_number): "Returns the phone number of the phone agent."
-Bei einem ausgehenden Terminauftrag liefert `get_call_result` den Termin als Daten (`appointment`
-mit Datum, Uhrzeit und der bestaetigenden Person, `src/anrufe/ergebnis-zustand.ts#terminLage`);
-das Anruf-Widget setzt daraus den Satz in der Sprache der Anfrage zusammen
-(`src/ui/widgets/call/ergebnis.ts#appointmentSentence`), und ohne Bestaetigung nennt es den naechsten Schritt. Den Namen der Person uebernimmt der Server nur,
-wenn er in einer Zeile der Gegenseite steht. Das Anruf-Widget zeigt `result_state` und
-`result_reason` als eigene Zeile (`src/ui/widgets/call/ergebnis.ts#stateLabelKey`).
+Ob das Ziel des Anrufs erreicht ist, beurteilt Hermes nicht, das sagt auch die Beschreibung:
+Werkzeugtext (get_call_result): "Hermes does not judge whether the objective of the call was achieved: decide that yourself from these facts."
+Einen vereinbarten Termin nennen `result_summary`, `counterparty_answer` und `next_steps`.
+Das Anruf-Widget haengt an die Zusammenfassung hoechstens einen festen Satz an: warum der Sprachdienst
+den Anruf beendet hat oder dass keine Person erreicht wurde (`src/ui/widgets/call/ergebnis.ts#resultLine`).
 
 ### Beruehrung besonderer Kategorien (Art. 9 DSGVO)
 
@@ -768,13 +767,13 @@ src/mcp/mcp-tools.js#pickCallStatus.last_transcript_lines | maskRestrictedText(
 src/mcp/eingabe.ts#CALL_ARGS_EXEMPT_KEYS | export const CALL_ARGS_EXEMPT_KEYS = Object.freeze(["to", "confirmation_code", "language"]);
 src/mcp/gateway.ts#placeCallHop | rejectRestrictedData(body, CALL_ARGS_EXEMPT_KEYS);
 src/mcp/mcp-tools.js#uiTool("answer_consult") | rejectRestrictedData({ answers }, []);
-src/restricted-data.ts#maskRestrictedText | export function maskRestrictedText(text)
-src/restricted-data.ts#luhnValid | function luhnValid(digits)
-src/restricted-data.ts#GOVERNMENT_ID_LABELS | const GOVERNMENT_ID_LABELS
-src/restricted-data.ts#TOKEN_PATTERNS | const TOKEN_PATTERNS
-src/restricted-data.ts#CREDENTIAL_LABELS | const CREDENTIAL_LABELS
-src/restricted-data.ts#RESTRICTED_CATEGORY | Gesundheitsdaten (PHI) werden NICHT erkannt
-src/restricted-data.ts#RESTRICTED_CATEGORY | IBAN/Bankkonto ist KEINE Kategorie der Richtlinie
+src/sperrdaten/restricted-data.ts#maskRestrictedText | export function maskRestrictedText(text)
+src/sperrdaten/restricted-data.ts#luhnValid | function luhnValid(digits)
+src/sperrdaten/restricted-data.ts#GOVERNMENT_ID_LABELS | const GOVERNMENT_ID_LABELS
+src/sperrdaten/restricted-data.ts#TOKEN_PATTERNS | const TOKEN_PATTERNS
+src/sperrdaten/restricted-data.ts#CREDENTIAL_LABELS | const CREDENTIAL_LABELS
+src/sperrdaten/restricted-data.ts#RESTRICTED_CATEGORY | Gesundheitsdaten (PHI) werden NICHT erkannt
+src/sperrdaten/restricted-data.ts#RESTRICTED_CATEGORY | IBAN/Bankkonto ist KEINE Kategorie der Richtlinie
 src/anrufe/outbound-gates.ts#gate "outbound_frozen" | name: "outbound_frozen"
 src/anrufe/outbound-gates.ts#gate "kyc" | name: "kyc"
 src/anrufe/outbound-gates.ts#allowlistError | function allowlistError(

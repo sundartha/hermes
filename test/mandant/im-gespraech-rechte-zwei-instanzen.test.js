@@ -5,13 +5,7 @@ import { planProfileFor } from "../../src/begriffe/plans.ts";
 import { nowSeconds, seedCall, seedState } from "../helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
-import {
-  BOOTSTRAP_TENANT_ID,
-  makePgStore,
-  pgliteAlsRolleOhneSuperuser,
-  starteHermesAufPglite,
-} from "../pg-helpers.js";
-
+import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const TENANT = "t_im_gespraech";
 const ZEITGRENZE_MS = 120_000;
@@ -125,79 +119,4 @@ test("ist der Kunde nicht lesbar, lehnt B die Rueckfrage im laufenden Gespraech 
     await srv.stoeren.aufheben();
     assert.equal(await rueckfragenAmAnruf(srv), 0, "bei nicht lesbarem Kunden darf keine Frage beim Kunden ankommen");
   });
-});
-
-
-const BOOT_NUMMER = "+15005550006";
-const GEGENUEBER = "+4915112345678";
-
-function runnerFuer(db, vorQuery = () => {}) {
-  const client = {
-    query: async (text, params) => {
-      await vorQuery(text);
-      return db.query(text, params);
-    },
-    exec: (sql) => db.exec(sql),
-  };
-  return { withClient: (fn) => fn(client) };
-}
-
-async function instanz(runner) {
-  const speicher = makePgStore(runner);
-  await speicher.init();
-  return speicher;
-}
-
-async function gedaechtnisAufbauen({ erlaubt, vorQuery }) {
-  const db = await pgliteAlsRolleOhneSuperuser();
-  const a = await instanz(runnerFuer(db));
-  await a.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: erlaubt });
-  const b = await instanz(runnerFuer(db, vorQuery));
-  const frueher = b.createCall({ direction: "outbound", from: BOOT_NUMMER, to: GEGENUEBER, tenantId: BOOTSTRAP_TENANT_ID });
-  await b.persistCall(frueher.id);
-  await b.recordCallAssessment(frueher.id, { objectiveAchieved: null, result: { outcome: "Termin vereinbart", facts: [] } });
-  return { a, b };
-}
-
-const gedaechtnis = (speicher) => speicher.counterpartyMemoryGelesen(BOOTSTRAP_TENANT_ID, GEGENUEBER);
-
-test("schaltet A das Gespraechsgedaechtnis ab, erinnert sich B beim naechsten Gespraech nicht mehr, ohne nachzuladen", async () => {
-  const { a, b } = await gedaechtnisAufbauen({ erlaubt: true });
-  assert.equal((await gedaechtnis(b)).length, 1, "Ausgangslage: B erinnert sich an das fruehere Gespraech");
-
-  await a.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: false });
-
-  assert.deepEqual(await gedaechtnis(b), [], "B gibt das Gedaechtnis trotz abgeschaltetem Recht in das Gespraech");
-});
-
-test("schaltet A das Gespraechsgedaechtnis ein, erinnert sich B beim naechsten Gespraech, ohne nachzuladen", async () => {
-  const { a, b } = await gedaechtnisAufbauen({ erlaubt: false });
-  assert.deepEqual(await gedaechtnis(b), [], "Ausgangslage: ohne Recht kein Gedaechtnis");
-
-  await a.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: true });
-
-  const eintraege = await gedaechtnis(b);
-  assert.equal(eintraege.length, 1, "B folgt dem eingeschalteten Recht von A nicht");
-  assert.equal(eintraege[0].outcome, "Termin vereinbart");
-});
-
-test("ist der Kunde nicht lesbar, gibt B kein Gespraechsgedaechtnis heraus, obwohl seine Kopie es erlaubt, und meldet den Lesefehler", async (t) => {
-  const zustand = { kaputt: false };
-  const { b } = await gedaechtnisAufbauen({
-    erlaubt: true,
-    vorQuery: (text) => {
-      if (zustand.kaputt && KUNDE_LESEN.test(text)) throw new Error("Datenbank weg");
-    },
-  });
-  const fehlerausgabe = t.mock.method(console, "error", () => {});
-
-  zustand.kaputt = true;
-  const eintraege = await gedaechtnis(b);
-  zustand.kaputt = false;
-
-  assert.deepEqual(eintraege, [], "bei nicht lesbarem Kunden gilt das Gedaechtnis als abgeschaltet");
-  assert.ok(
-    fehlerausgabe.mock.calls.some((aufruf) => String(aufruf.arguments[0]).startsWith(KUNDE_LESEN_LOG)),
-    "der Lesefehler muss im Log stehen",
-  );
 });

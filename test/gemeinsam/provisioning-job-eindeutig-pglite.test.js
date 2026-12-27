@@ -5,7 +5,7 @@ import { pgSpeicherUmgebung } from "./pg-start-umgebung.js";
 
 Object.assign(process.env, pgSpeicherUmgebung("postgres://attrappe.invalid/hermes"));
 const { legeMandantAn, legeNummernAn, makePgTestStore } = await import("../pg-helpers.js");
-const { speicherBereiche } = await import("../../src/store.js");
+const { speicherBereiche } = await import("../../src/store/eingang.js");
 const { store, db } = await makePgTestStore();
 
 const MANDANT_A = "t_job_a";

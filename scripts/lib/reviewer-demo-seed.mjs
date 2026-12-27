@@ -89,7 +89,7 @@ function assertEndedAtIso(endedAtIso) {
 async function legeBeendetenAnrufAnAbgewartet(store, { tenantId, entry, endedAtIso }) {
   const call = store.createCall({ direction: INBOUND, from: entry.from, to: null, tenantId });
   await store.persistCall(call.id);
-  await store.recordProviderCallResult(call.id, { summary: entry.summary, objectiveAchieved: null });
+  await store.recordProviderCallResult(call.id, { summary: entry.summary });
   await store.setCallEndedAt(call.id, ENDED_STATUS, endedAtIso);
   return call.id;
 }

@@ -18,8 +18,8 @@ const ANGENOMMEN_UM = "2026-01-01T00:00:00.000Z";
 const LEERE_SPRACHANGABE = "";
 const ZUSAMMENFASSUNG = "Kurz.";
 
-const MAILBOX_SATZ_DEUTSCH = "Nicht erledigt: Erreicht wurde nur eine Mailbox, keine Person.";
-const MAILBOX_SATZ_ENGLISCH = "Not done: only a voicemail box was reached, no person.";
+const MAILBOX_SATZ_DEUTSCH = "Erreicht wurde nur eine Mailbox, keine Person.";
+const MAILBOX_SATZ_ENGLISCH = "Only a voicemail box was reached, no person.";
 
 const AUF_BAND = [
   { role: "agent", text: "Guten Tag, ich rufe wegen eines Termins an.", at: ANGENOMMEN_UM },
@@ -42,7 +42,7 @@ function systemTextDer(anfrage) {
 before(async (t) => {
   modell = await starteAnbieterServer(({ body, res }) => {
     modellAnfragen.push(body);
-    const antwort = JSON.stringify({ summary: ZUSAMMENFASSUNG, actionItems: [], mailbox_only: true });
+    const antwort = JSON.stringify({ summary: ZUSAMMENFASSUNG, actionItems: [], reached: "mailbox" });
     res.setHeader("content-type", "application/json");
     res.end(JSON.stringify(makeJsonMessage("msg_7892")([text(antwort)])));
   });
@@ -94,7 +94,7 @@ test("Anruf ohne Sprachangabe bei Standardsprache Deutsch: die Zusammenfassung b
   assert.equal(anruf.language, LEERE_SPRACHANGABE, "der Anruf ist mit leerer Sprachangabe gespeichert");
   assert.equal(anruf.summary, ZUSAMMENFASSUNG, `die gespeicherte Zusammenfassung traegt keinen angehaengten Satz: ${anruf.summary}`);
   const ergebnis = await readToolResult(await mcpPost(`${srv.localUrl}/mcp`, null, toolCall("get_call_result", { call_id: ANRUF, language: "de" })));
-  assert.equal(ergebnis.structuredContent.result_reason, "mailbox");
+  assert.equal(ergebnis.structuredContent.reached, "mailbox");
   const karte = ergebniszeileDerKarte(WIDGETS.call, { meta: ergebnis._meta, ergebnis: ergebnis.structuredContent });
   assert.equal(karte.text, `${ZUSAMMENFASSUNG} ${MAILBOX_SATZ_DEUTSCH}`, `die Karte haengt den deutschen Mailbox-Satz an: ${karte.text}`);
   assert.ok(!karte.text.includes(MAILBOX_SATZ_ENGLISCH), `die Karte zeigt den englischen Mailbox-Satz nicht: ${karte.text}`);

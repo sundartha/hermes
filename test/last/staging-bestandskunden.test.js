@@ -15,6 +15,7 @@ import { baueAbfrage as baueGrenzAbfrage, UMGEBUNG as UMGEBUNG_GRENZEN } from ".
 import { baueWelt, START_MS, UMGEBUNG } from "./render-neustart-welt.js";
 import { fuehreMitRenderAus } from "./staging-lauf.js";
 
+const LASTDATENBANK_ADRESSE = DATENBANK_ADRESSE.replace(/\/hermes$/, "/hermes_last");
 const K6_ATTRAPPE = fileURLToPath(new URL("./k6-attrappe-kundenweg.mjs", import.meta.url));
 const K6_ATTRAPPE_UMGEBUNG = fileURLToPath(new URL("./k6-attrappe-umgebung.mjs", import.meta.url));
 const ERSATZ = UMGEBUNG.STAGING_ERSATZ_ADRESSE;
@@ -64,7 +65,7 @@ function ruecksetzenVorK6Geprueft(schritte) {
   assert.ok(vorDerMessung.every(([, k6Laeufe]) => k6Laeufe === 0), "nach dem Start von k6 spricht nur noch die Messung die Datenbank an");
   const namen = vorDerMessung.map(([schritt]) => schritt);
   const geoeffnet = namen.filter((schritt) => schritt.startsWith("geöffnet"));
-  assert.deepEqual([...new Set(geoeffnet)], [`geöffnet: ${DATENBANK_ADRESSE}`]);
+  assert.deepEqual([...new Set(geoeffnet)], [`geöffnet: ${LASTDATENBANK_ADRESSE}`], "gelesen wird nur in hermes_last");
   assert.equal(namen.filter((schritt) => schritt === "geschlossen").length, geoeffnet.length, "jede Datenbankverbindung ist vor dem ersten k6-Aufruf wieder zu");
   assert.deepEqual(namen.slice(-2), ["zurückgesetzt", "geschlossen"], "die Abfragestatistik wird als letzter Datenbankschritt vor k6 zurückgesetzt");
 }
@@ -83,6 +84,15 @@ for (const art of ARTEN_MIT_BESTAND) {
     }
   });
 }
+
+test("Lastlauf gegen Staging: k6 bekommt die Bestandskunden aus hermes_last, Kunden der normalen Datenbank ruft er nie an", async (t) => {
+  const { k6, laufe } = stagingLauf(t, "last");
+  const ausDemAbbild = [{ ab: 0, kunden: 3 }];
+  const inDerNormalen = [{ ab: 5000, kunden: 7 }];
+  await laufe({ oeffneDatenbank: async (adresse) => gestellterBestand({ bereiche: new URL(adresse).pathname === "/hermes_last" ? ausDemAbbild : inDerNormalen })(adresse) });
+  assert.ok(k6.length > 0, "k6 startet");
+  for (const { bestandskunden } of k6) assert.deepEqual(bestandskunden?.bereiche, ausDemAbbild);
+});
 
 async function laufeMitKundenwegen(t, { kunden, oeffneDatenbank }) {
   const ordner = await mkdtemp(join(tmpdir(), "hermes-staging-bestand-"));

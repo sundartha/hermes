@@ -7,7 +7,8 @@ import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { neuerTempOrdner } from "../gemeinsam/temp-ordner.mjs";
 import { ladeLasttest, lastlaufSchritt, umgebungImSchritt, VON_HAND } from "../helpers/lasttest-reihe.js";
 import { bashSchritt, GRUEN, laeuft, ROT, runnerUmgebung, textMitAusdruecken } from "../helpers/workflow-ausdruck.js";
-import { COMMIT, ERSATZ, ZUGAENGE } from "./staging-zugaenge.js";
+import { ZUGAENGE } from "./modus-welt.js";
+import { COMMIT, ERSATZ } from "./staging-zugaenge.js";
 
 const WURZEL = fileURLToPath(new URL("../..", import.meta.url));
 const VORSPANN = new URL("./modus-netz-vorspann.mjs", import.meta.url).href;
@@ -16,12 +17,14 @@ const EIGENES_PROGRAMM = /^node /m;
 const NPM_CI = "./.github/actions/node-npm-ci";
 const { STAGING_ERSATZ_ADRESSE, GITHUB_SHA, ...SECRETS } = ZUGAENGE;
 
-function legeNodeAn(ordner, render) {
+const MODUS = "scripts/last/modus.mjs";
+
+function legeNodeAn(ordner, render, wirklich) {
   const programme = join(ordner, "programme");
   mkdirSync(programme);
   const netz = `RENDER_API_URL='${render.adresse}' TEST_WELT='${render.adresse}' TEST_STAGING='${STAGING_ADRESSE}' TEST_ERSATZ='${ERSATZ}'`;
-  const nurModusLaeuftWirklich = `#!/bin/sh\n[ "$1" = scripts/last/modus.mjs ] || exit 0\nshift\n${netz} exec '${process.execPath}' --import '${VORSPANN}' '${WURZEL}/scripts/last/modus.mjs' "$@"\n`;
-  writeFileSync(join(programme, "node"), nurModusLaeuftWirklich, { mode: AUSFUEHRBAR });
+  const nurDieseLaufenWirklich = `#!/bin/sh\ncase "$1" in ${wirklich.join("|")}) ;; *) exit 0 ;; esac\nskript="$1"\nshift\n${netz} exec '${process.execPath}' --import '${VORSPANN}' "${WURZEL}/$skript" "$@"\n`;
+  writeFileSync(join(programme, "node"), nurDieseLaufenWirklich, { mode: AUSFUEHRBAR });
   return programme;
 }
 
@@ -39,12 +42,12 @@ function pruefeVorbereitet(job, schritt) {
 
 const alsFehlerAnmerkung = (ausgabe) => ausgabe.split("\n").filter((zeile) => zeile.startsWith("::error"));
 
-function stelleRunner(render, job, { ablauf, start }) {
+function stelleRunner(render, job, { ablauf, start, wirklich }) {
   const ordner = neuerTempOrdner();
   const seite = join(ordner, "seite.md");
   writeFileSync(seite, "");
   const lage = { ...start, github: { ...start.github, sha: COMMIT, workspace: ordner }, runner: { temp: ordner }, steps: {}, secrets: SECRETS, vars: { STAGING_ERSATZ_ADRESSE } };
-  const vomRunner = { GITHUB_SHA, GITHUB_STEP_SUMMARY: seite, GITHUB_OUTPUT: join(ordner, "ausgaben"), PATH: `${legeNodeAn(ordner, render)}${delimiter}${process.env.PATH}` };
+  const vomRunner = { GITHUB_SHA, GITHUB_STEP_SUMMARY: seite, GITHUB_OUTPUT: join(ordner, "ausgaben"), PATH: `${legeNodeAn(ordner, render, wirklich)}${delimiter}${process.env.PATH}` };
   const lageIm = (schritt) => ({ ...lage, env: umgebungImSchritt({ ablauf, job, schritt }, lage) });
   return {
     merke: ({ id }, outcome) => {
@@ -57,11 +60,11 @@ function stelleRunner(render, job, { ablauf, start }) {
   };
 }
 
-const inDerReihe = () => ({ ablauf: ladeLasttest(), start: VON_HAND("voll"), vorSchritt: () => undefined });
+const inDerReihe = () => ({ ablauf: ladeLasttest(), start: VON_HAND("voll"), vorSchritt: () => undefined, wirklich: [] });
 
 export async function fahreJob(render, job, lauf = {}) {
-  const { ablauf, start, vorSchritt } = { ...inDerReihe(), ...lauf };
-  const runner = stelleRunner(render, job, { ablauf, start });
+  const { ablauf, start, vorSchritt, wirklich } = { ...inDerReihe(), ...lauf };
+  const runner = stelleRunner(render, job, { ablauf, start, wirklich: [MODUS, ...wirklich] });
   const lastlauf = lastlaufSchritt(job);
   const ergebnis = { ausgabe: "", beimLastlauf: undefined, artefakt: {} };
   let status = GRUEN;

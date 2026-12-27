@@ -186,17 +186,17 @@
       "count": 1
     }
   },
-  "src/boot-guard.ts": {
-    "id-length": {
-      "count": 1
-    }
-  },
   "src/db/migrate.js": {
     "id-length": {
       "count": 1
     }
   },
   "src/i18n/greeting-catalog.ts": {
+    "id-length": {
+      "count": 1
+    }
+  },
+  "src/konfiguration/boot-guard.ts": {
     "id-length": {
       "count": 1
     }
@@ -233,7 +233,7 @@
       "count": 2
     },
     "no-restricted-syntax": {
-      "count": 6
+      "count": 1
     }
   },
   "src/telephony/adapters/telnyx/errors.ts": {
@@ -358,11 +358,6 @@
   },
   "test/anmeldung/web-auth.test.js": {
     "no-param-reassign": {
-      "count": 1
-    }
-  },
-  "test/anrufe/al-p11-result-card.test.js": {
-    "max-params": {
       "count": 1
     }
   },

@@ -1,37 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
-import http from "node:http";
 
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "./antwortfrist.mjs";
 import { OTLP_MESSWERTE_TOKEN as TOKEN } from "./erfundene-geheimnisse.js";
+import { startEmpfaenger } from "./otlp-empfaenger.js";
 
 const SERIEN_BUDGET_JE_INSTANZ = 150;
 const SERIEN_JE_HISTOGRAMM_OHNE_GRENZEN = 3;
 const ZEITGRENZE_MS = 120_000;
 const FREMDE_PFADE = 40;
 const DATENPUNKT_ARTEN = ["histogram", "gauge", "sum"];
-
-function startEmpfaenger() {
-  const empfangen = [];
-  const ereignisse = new EventEmitter();
-  const empfaenger = http.createServer((req, res) => {
-    const teile = [];
-    req.on("data", (teil) => teile.push(teil));
-    req.on("end", () => {
-      empfangen.push(JSON.parse(Buffer.concat(teile).toString("utf8")));
-      ereignisse.emit("aenderung", "otlp");
-      res.writeHead(200, { "content-type": "application/json" }).end("{}");
-    });
-  });
-  return new Promise((resolve) => {
-    empfaenger.listen(0, "127.0.0.1", () => {
-      const url = `http://127.0.0.1:${empfaenger.address().port}/otlp`;
-      resolve({ url, empfangen, ereignisse, stop: () => new Promise((fertig) => empfaenger.close(fertig)) });
-    });
-  });
-}
 
 const metrikenVon = (export_) => export_.resourceMetrics.flatMap((r) => r.scopeMetrics.flatMap((s) => s.metrics));
 
@@ -50,26 +29,42 @@ const anfragenGezaehlt = (export_) => histogrammPunkte(export_).reduce((summe, p
 
 const exportEnthaeltVerkehr = (export_, gesendet) => gaugePunkte(export_).length > 0 && anfragenGezaehlt(export_) >= gesendet;
 
-const exportMit = (anzahl, gaugeAnzahl) => ({
-  resourceMetrics: [{ scopeMetrics: [{ metrics: [
-    { name: "h", histogram: { dataPoints: [{ count: String(anzahl), explicitBounds: [1] }] } },
-    { name: "g", gauge: { dataPoints: Array.from({ length: gaugeAnzahl }, () => ({ asDouble: 1 })) } },
-  ] }] }],
-});
+const exportMit = (...metriken) => ({ resourceMetrics: [{ scopeMetrics: [{ metrics: metriken }] }] });
+const histogramm = (...punkte) => ({ name: "h", histogram: { dataPoints: punkte } });
+const gauge = (anzahl) => ({ name: "g", gauge: { dataPoints: Array.from({ length: anzahl }, () => ({ asDouble: 1 })) } });
+const summe = (anzahl) => ({ name: "s", sum: { dataPoints: Array.from({ length: anzahl }, () => ({ asInt: 1 })) } });
+const punktMitAchtGrenzen = { explicitBounds: [1, 2, 3, 4, 5, 6, 7, 8] };
+
+for (const { name, metriken, serien } of [
+  { name: "Histogramm mit acht Grenzen", metriken: [histogramm(punktMitAchtGrenzen)], serien: 11 },
+  { name: "drei Gauge-Punkte", metriken: [gauge(3)], serien: 3 },
+  { name: "zwei Summen-Punkte", metriken: [summe(2)], serien: 2 },
+  { name: "alle Arten zusammen", metriken: [histogramm(punktMitAchtGrenzen), gauge(3), summe(2)], serien: 16 },
+  {
+    name: "Gauge-Punkte neben zehn Histogrammpunkten, zusammen ueber der Grenze von 150",
+    metriken: [histogramm(...Array.from({ length: 10 }, () => punktMitAchtGrenzen)), gauge(41)],
+    serien: 151,
+  },
+]) {
+  test(`Serienrechnung: ${name} ergibt ${serien} Serien`, () => {
+    assert.equal(serienGesamt(exportMit(...metriken)), serien);
+  });
+}
 
 test("Auswahl des Exports: count-Summe 44 abgelehnt, 45 angenommen", () => {
   const tabelle = [
-    { anzahl: 44, gauge: 1, erwartet: false },
-    { anzahl: 45, gauge: 1, erwartet: true },
-    { anzahl: 46, gauge: 1, erwartet: true },
-    { anzahl: 45, gauge: 0, erwartet: false },
+    { anzahl: 44, gaugePunkte: 1, erwartet: false },
+    { anzahl: 45, gaugePunkte: 1, erwartet: true },
+    { anzahl: 46, gaugePunkte: 1, erwartet: true },
+    { anzahl: 45, gaugePunkte: 0, erwartet: false },
   ];
-  for (const { anzahl, gauge, erwartet } of tabelle) {
-    assert.equal(exportEnthaeltVerkehr(exportMit(anzahl, gauge), 45), erwartet, `count ${anzahl}, Gauge ${gauge}`);
+  for (const { anzahl, gaugePunkte: punkte, erwartet } of tabelle) {
+    const export_ = exportMit(histogramm({ count: String(anzahl), explicitBounds: [1] }), gauge(punkte));
+    assert.equal(exportEnthaeltVerkehr(export_, 45), erwartet, `count ${anzahl}, Gauge ${punkte}`);
   }
 });
 
-test("Messwerte: Serien werden erst gezaehlt, wenn der Export den ganzen Verkehr enthaelt", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Messwerte: alle Serien des Exports bleiben unter 150 je Instanz, auch nach Anfragen an viele fremde Pfade", { timeout: ZEITGRENZE_MS }, async (t) => {
   const empfaenger = await startEmpfaenger();
   const srv = await starteHermesAufPglite({
     env: {
@@ -87,7 +82,7 @@ test("Messwerte: Serien werden erst gezaehlt, wenn der Export den ganzen Verkehr
       await abrufMitFrist(`${srv.localUrl}/voice/+49151${nr}/x${nr}`, { method: nr % 2 ? "GET" : "POST" });
     }
     const gesendet = pfade.length + FREMDE_PFADE;
-    const export_ = await srv.warteBis(t, () => empfaenger.empfangen.findLast((e) => exportEnthaeltVerkehr(e, gesendet)), [empfaenger.ereignisse]);
+    const export_ = await srv.warteBis(t, () => empfaenger.exporte.findLast((e) => exportEnthaeltVerkehr(e, gesendet)), [empfaenger.ereignisse]);
     assert.ok(anfragenGezaehlt(export_) >= gesendet, "der Export enthaelt alle gesendeten Anfragen");
     assert.ok(gaugePunkte(export_).length > 0, "mindestens ein Gauge-Punkt wird gezaehlt");
     const serien = serienGesamt(export_);

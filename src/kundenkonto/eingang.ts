@@ -12,4 +12,4 @@ export {
   PUBLIC_ROUTES,
   ROUTE_CLASS,
   routeKey,
-} from "../route-policy.js";
+} from "./route-policy.js";

@@ -22,7 +22,7 @@ const AUFRUFE = [
   ["speicherBereiche(fassade).ausfall.offeneMarkerListe", "fassade.speicherBereiche(fassade).ausfall.offeneMarkerListe()"],
 ];
 
-const KIND_CODE = `const fassade = await import("./src/store.js");
+const KIND_CODE = `const fassade = await import("./src/store/eingang.js");
 const aufrufe = {
 ${AUFRUFE.map(([name, aufruf]) => `  ${JSON.stringify(name)}: () => ${aufruf},`).join("\n")}
 };

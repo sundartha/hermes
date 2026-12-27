@@ -74,7 +74,7 @@ async function setup() {
 const getState = (s, cookie = s.cookieB) =>
   request("GET", `${s.base}/api/self-service/state`, { cookie });
 
-async function seedFinishedCall(store, { tenantId, summary, objectiveAchieved, notificationTitle }) {
+async function seedFinishedCall(store, { tenantId, summary, notificationTitle }) {
   const call = store.createCall({
     direction: "outbound",
     from: "+491701234000",
@@ -83,7 +83,6 @@ async function seedFinishedCall(store, { tenantId, summary, objectiveAchieved, n
   });
   await store.persistCall(call.id);
   await store.setzeZusammenfassung(call.id, summary);
-  await store.recordCallAssessment(call.id, { objectiveAchieved });
   await store.endCallRecord(call.id, "completed");
   await store.addNotification(notificationTitle, `${summary}`, call.id);
   return call;
@@ -95,7 +94,6 @@ test("P2a-1: /api/self-service/state liefert die Notifications des eigenen Tenan
     const call = await seedFinishedCall(s.store, {
       tenantId: TENANT_B,
       summary: "Termin fuer naechsten Dienstag vereinbart.",
-      objectiveAchieved: true,
       notificationTitle: "Anruf beendet",
     });
     const res = await getState(s);
@@ -119,13 +117,11 @@ test("P2a-2: NIE die Notification eines fremden Tenants (H3-Scope)", async () =>
     await seedFinishedCall(s.store, {
       tenantId: TENANT_A,
       summary: "A's vertrauliches Anliegen.",
-      objectiveAchieved: false,
       notificationTitle: "A-exklusive Meldung",
     });
     const bCall = await seedFinishedCall(s.store, {
       tenantId: TENANT_B,
       summary: "B's Anliegen.",
-      objectiveAchieved: true,
       notificationTitle: "B-Meldung",
     });
     const res = await getState(s, s.cookieB);
@@ -142,20 +138,19 @@ test("P2a-2: NIE die Notification eines fremden Tenants (H3-Scope)", async () =>
   }
 });
 
-test("P2a-3: summary + objectiveAchieved ueberleben publicCall (Datenvertrag der UI)", async () => {
+test("P2a-3: der Kundenbereich bekommt die Zusammenfassung, aber kein Urteil, ob das Ziel erreicht ist", async () => {
   const s = await setup();
   try {
     await seedFinishedCall(s.store, {
       tenantId: TENANT_B,
       summary: "Ruecktritt vom Vertrag angekuendigt.",
-      objectiveAchieved: true,
       notificationTitle: "Anruf beendet",
     });
     const res = await getState(s);
     assert.equal(res.status, 200);
     const body = JSON.parse(res.body);
     assert.equal(body.calls[0].summary, "Ruecktritt vom Vertrag angekuendigt.");
-    assert.equal(body.calls[0].objectiveAchieved, true);
+    assert.equal("objectiveAchieved" in body.calls[0], false, "ob das Ziel erreicht ist, beurteilt der Assistent des Kunden");
     assert.equal("streamToken" in body.calls[0], false);
   } finally {
     await s.close();
@@ -168,7 +163,6 @@ test("P2a-4: ohne Session-Cookie kein Notification-Body (fail-closed)", async ()
     await seedFinishedCall(s.store, {
       tenantId: TENANT_B,
       summary: "Vertraulicher Gespraechsinhalt.",
-      objectiveAchieved: true,
       notificationTitle: "Anruf beendet",
     });
     const res = await request("GET", `${s.base}/api/self-service/state`);

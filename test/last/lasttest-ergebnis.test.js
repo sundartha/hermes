@@ -80,13 +80,15 @@ test("Lasttest: wird eine Art mitten in der Messung hart beendet, nennt das Arte
   assert.ok(abbruch, "der Abbruch ist benannt");
 });
 
+const mitLastdatenbank = (secrets) => ({ ...secrets, "Adresse der Lastdatenbank": secrets.STAGING_DATENBANK_URL.replace("/hermes?", "/hermes_last?") });
+
 function ohneGeheimnis({ secrets }, datei) {
   const text = readFileSync(datei, "utf8");
-  for (const [name, wert] of Object.entries(secrets)) assert.ok(!text.includes(wert), `der Wert von ${name} steht öffentlich lesbar in ${datei}`);
+  for (const [name, wert] of Object.entries(mitLastdatenbank(secrets))) assert.ok(!text.includes(wert), `der Wert von ${name} steht öffentlich lesbar in ${datei}`);
 }
 
 test("Lasttest: im Artefakt von stress liegt auch die Kapazitätskurve, und kein Zugang steht darin, auch wenn die Messung ihn nennt", async (t) => {
-  const messung = (secrets) => ({ ...GUTE_MESSUNG, routen: [{ name: `route ${Object.values(secrets).join(" ")}`, budgetMs: 1000, istMs: 2000 }] });
+  const messung = (secrets) => ({ ...GUTE_MESSUNG, routen: [{ name: `route ${Object.values(mitLastdatenbank(secrets)).join(" ")}`, budgetMs: 1000, istMs: 2000 }] });
   const lauf = await fahreEchtenLastlaufSchritt(t, "stress", { messung });
   assert.equal(lauf.status, 1, lauf.ausgabe);
   assert.ok(lauf.kurveDatei, "der Schritt nennt mit KURVE_DATEI, wohin die Kurve kommt");
@@ -100,7 +102,7 @@ test("Lasttest: im Artefakt von stress liegt auch die Kapazitätskurve, und kein
 });
 
 test("Lasttest: nennt ein unerwarteter Fehler die Zugänge, steht im Artefakt der Abbruch ohne sie", async (t) => {
-  const lauf = await fahreEchtenLastlaufSchritt(t, "kurz", { k6: (secrets) => [`fehlt ${Object.values(secrets).join(" ")}`] });
+  const lauf = await fahreEchtenLastlaufSchritt(t, "kurz", { k6: (secrets) => [`fehlt ${Object.values(mitLastdatenbank(secrets)).join(" ")}`] });
   assert.equal(lauf.status, 1, lauf.ausgabe);
   assert.ok(lauf.stderr.includes(lauf.secrets.RENDER_API_KEY), "der Fehlertext nennt die Zugänge wirklich");
   assert.match(lies(lauf.ergebnisDatei).abbruch, /ENOENT/);

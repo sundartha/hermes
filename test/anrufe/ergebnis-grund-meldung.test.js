@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
-import { ergebnisZustand } from "../../src/anrufe/ergebnis-zustand.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { makeJsonMessage, text } from "../anthropic-sse-fixtures.js";
@@ -33,50 +32,44 @@ const AUF_BAND = [AGENT, ansage("Sie sind mit der Mailbox verbunden.")];
 const ABSAGE = [AGENT, ansage("Nein, das vergeben wir nicht.")];
 const ZUSAGE = [AGENT, ansage("Ja, Dienstag passt.")];
 
-const MAILBOX_MODELL = { mailbox_only: true };
-const ABLEHNUNG_MODELL = { declined: true };
-const ZUSAGE_MODELL = { objective_achieved: true, confirmed_by_counterparty: true, confirmation_quote: "Dienstag passt" };
+const MAILBOX_MODELL = { reached: "mailbox" };
+const ABLEHNUNG_MODELL = { counterparty_answer: { kind: "declined", text: "Es gibt keinen Termin.", quote: "das vergeben wir nicht" } };
+const ZUSAGE_MODELL = { objective_achieved: true, counterparty_answer: { kind: "agreed", text: "Der Termin steht.", quote: "Dienstag passt" } };
 
 const SUMME = "Kurz.";
 const KOPF = { de: `Anruf bei ${ZIEL}`, fr: `Appel vers ${ZIEL}`, en: `Call to ${ZIEL}` };
 
 const SATZ = {
   de: {
-    menue: "Nicht erledigt: Erreicht wurde nur eine Menü-Ansage, keine Person.",
-    mailbox: "Nicht erledigt: Erreicht wurde nur eine Mailbox, keine Person.",
+    menue: "Es wurde keine Person erreicht.",
+    mailbox: "Erreicht wurde nur eine Mailbox, keine Person.",
     ablehnung: "Nicht erledigt: Die Gegenseite hat abgelehnt.",
   },
   fr: {
-    menue: "Non effectué : seul un menu vocal a été atteint, aucune personne.",
-    mailbox: "Non effectué : seule une messagerie vocale a été atteinte, aucune personne.",
+    menue: "Aucune personne n'a été atteinte.",
+    mailbox: "Seule une messagerie vocale a été atteinte, aucune personne.",
     ablehnung: "Non effectué : votre interlocuteur a refusé.",
   },
   en: {
-    menue: "Not done: only an automated menu was reached, no person.",
-    mailbox: "Not done: only a voicemail box was reached, no person.",
+    menue: "No person was reached.",
+    mailbox: "Only a voicemail box was reached, no person.",
     ablehnung: "Not done: the other side declined.",
   },
 };
 
-const NUR_MENUE = ["not_done", "menu-only"];
-const NUR_MAILBOX = ["not_done", "mailbox"];
-const ABGELEHNT = ["not_done", "declined"];
-
 const jeSprache = (sprache) => ({
-  [`menue_${sprache}`]: { sprache, transcript: NUR_AGENT, satz: SATZ[sprache].menue, zustand: NUR_MENUE },
+  [`menue_${sprache}`]: { sprache, transcript: NUR_AGENT, satz: SATZ[sprache].menue },
   [`mailbox_${sprache}`]: {
     sprache,
     transcript: AUF_BAND,
     modell: MAILBOX_MODELL,
     satz: SATZ[sprache].mailbox,
-    zustand: NUR_MAILBOX,
   },
   [`ablehnung_${sprache}`]: {
     sprache,
     transcript: ABSAGE,
     modell: ABLEHNUNG_MODELL,
     satz: SATZ[sprache].ablehnung,
-    zustand: ABGELEHNT,
   },
 });
 
@@ -84,23 +77,21 @@ const FAELLE = {
   ...jeSprache("de"),
   ...jeSprache("fr"),
   ...jeSprache("en"),
-  fremdsprache: { sprache: "es", kopf: KOPF.en, transcript: NUR_AGENT, satz: null, zustand: NUR_MENUE },
+  fremdsprache: { sprache: "es", kopf: KOPF.en, transcript: NUR_AGENT, satz: null },
   mailboxTrotzZusage: {
     transcript: ZUSAGE,
     modell: { ...ZUSAGE_MODELL, ...MAILBOX_MODELL },
     satz: SATZ.de.mailbox,
-    zustand: NUR_MAILBOX,
   },
-  mailboxOhneAnsage: { transcript: NUR_AGENT, modell: MAILBOX_MODELL, satz: SATZ.de.mailbox, zustand: NUR_MAILBOX },
+  mailboxOhneAnsage: { transcript: NUR_AGENT, modell: MAILBOX_MODELL, satz: SATZ.de.mailbox },
   bestaetigt: {
     transcript: ZUSAGE,
     modell: ZUSAGE_MODELL,
     summary: "Termin [Dienstag] steht.",
     satz: null,
-    zustand: ["done_confirmed", null],
   },
-  mailboxAlsText: { transcript: AUF_BAND, modell: { mailbox_only: "true" }, satz: null, zustand: ["unconfirmed", null] },
-  eingehend: { direction: "inbound", transcript: NUR_AGENT, kopf: `Anruf von ${ANRUFER}`, satz: null, zustand: NUR_MENUE },
+  mailboxUnbekannt: { transcript: AUF_BAND, modell: { reached: "voicemail" }, satz: null },
+  eingehend: { direction: "inbound", transcript: NUR_AGENT, kopf: `Anruf von ${ANRUFER}`, satz: null },
 };
 
 const ABBRUCH = "abbruchImMenue";
@@ -194,9 +185,8 @@ for (const [name, fall] of Object.entries(FAELLE)) {
     const kopf = fall.kopf ?? KOPF[fall.sprache ?? "de"];
     const zusammenfassung = gespeicherteZusammenfassung(fall);
     assert.equal(anrufVon(name).summary ?? null, zusammenfassung, `die gespeicherte Zusammenfassung traegt keinen angehaengten Satz: ${anrufVon(name).summary}`);
-    const ergebnis = ergebnisZustand({ ...anrufVon(name), transcript: fall.transcript });
-    assert.deepEqual([ergebnis.result_state, ergebnis.result_reason], fall.zustand);
-    const { title: titel, body: meldung } = hinweisVon(name);
+    const { title: titel, body: meldung, reason: grund } = hinweisVon(name);
+    assert.equal(grund, null, "der Anruf ist technisch gelungen: wer erreicht wurde und was die Gegenseite sagte, ist kein Fehlergrund");
     const texte = LOCALES[fall.sprache ?? "de"] ?? LOCALES.en;
     assert.equal(titel, texte.postCall.summaryTitle, "der Titel steht in der Sprache des Anrufs");
     if (zusammenfassung !== null) assert.equal(meldung, `${kopf}: ${zusammenfassung}`, `die Benachrichtigung traegt keinen angehaengten Satz: ${meldung}`);
@@ -212,11 +202,12 @@ test("Anrufmeldung 4059: liefert das Modell keinen Zusammenfassungstext, gilt di
   assert.ok(anrufVon(OHNE_MODELL_TEXT).transcript.length > 0, "das Transkript bleibt fuer den naechsten Versuch");
 });
 
-test("Anrufmeldung 4059: nicht zustande gekommener Anruf im Menue nennt in der Benachrichtigung nur den Statustext", () => {
+test("Anrufmeldung 4059: nicht zustande gekommener Anruf im Menue nennt in der Benachrichtigung nur den Statustext und als Grund den Fehlergrund des Anrufs", () => {
   assert.equal(hinweisVon(ABBRUCH).body, `${ZIEL} (Status: failed, Grund: die Verbindung kam nicht zustande)`);
+  assert.equal(hinweisVon(ABBRUCH).reason, "failed");
 });
 
-test("Anrufmeldung 4059: der Auswertungsauftrag fragt, ob nur eine Mailbox erreicht wurde", () => {
+test("Anrufmeldung 4059: der Auswertungsauftrag fragt, wer erreicht wurde, auch nach einer Mailbox", () => {
   assert.ok(modell.anfragen.length > 0);
-  for (const auftrag of modell.anfragen) assert.ok(auftrag.includes('"mailbox_only" (true nur, wenn'), auftrag);
+  for (const auftrag of modell.anfragen) assert.ok(auftrag.includes('"reached"') && auftrag.includes('"mailbox"'), auftrag);
 });

@@ -12,7 +12,7 @@ import {
 } from "../utils/eingang.ts";
 import { bearerAbgewiesen } from "./bearer-schluessel.js";
 import { fruehwarnung as spiegelFruehwarnung } from "./intern-anrufe-laufend.js";
-import { AUSGEHEND_JE_KUNDE } from "../store.js";
+import { AUSGEHEND_JE_KUNDE } from "../store/eingang.js";
 
 export const ANRUFE_KOPF = "x-hermes-anrufe";
 const STATUS_TOKEN_MIN_LENGTH = 32;

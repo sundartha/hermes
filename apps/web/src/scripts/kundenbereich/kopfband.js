@@ -1,12 +1,11 @@
 import { AUTH_STATE, agentInfo, callsFrom } from "../../lib/api.js";
-import { fuelleText, t } from "../../lib/i18n.js";
+import { fuelleText } from "../../lib/i18n.js";
 import { nobodyAnswers } from "./karte.js";
 import { reload, section, signOut } from "./sitzung.js";
 
 const byId = (id) => document.getElementById(id);
-const signIn = byId("kb-anmelden");
-const signInTitle = byId("kb-anmelden-titel");
-const signInText = byId("kb-anmelden-text");
+const expiredNotice = byId("kb-abgelaufen");
+const notActivated = byId("kb-nicht-frei");
 const failure = byId("kb-fehler");
 const retry = byId("kb-nochmal");
 const email = byId("kb-email");
@@ -20,11 +19,11 @@ function titleKey(data) {
   return ready ? "konto.titelBereit" : "konto.titelWillkommen";
 }
 
-function select({ state, data, expired }) {
+function select({ state, data, expired, payment }) {
   const signedIn = state === AUTH_STATE.AUTHENTICATED;
   return {
-    anonymous: state === AUTH_STATE.ANONYMOUS,
     expired: Boolean(expired),
+    notActivated: state === AUTH_STATE.PENDING && !payment,
     failed: state === AUTH_STATE.ERROR,
     signedIn,
     email: (signedIn && data.accountEmail) || "",
@@ -32,15 +31,9 @@ function select({ state, data, expired }) {
   };
 }
 
-function setText(element, key) {
-  element.setAttribute("data-i18n", key);
-  element.replaceChildren(t(key));
-}
-
 function draw(view) {
-  signIn.hidden = !view.anonymous;
-  setText(signInTitle, view.expired ? "konto.abgelaufenTitel" : "konto.anmeldenTitel");
-  setText(signInText, view.expired ? "konto.abgelaufenText" : "konto.anmeldenText");
+  expiredNotice.hidden = !view.expired;
+  notActivated.hidden = !view.notActivated;
   failure.hidden = !view.failed;
   title.hidden = !view.title;
   if (view.title) fuelleText(title, view.title, {});

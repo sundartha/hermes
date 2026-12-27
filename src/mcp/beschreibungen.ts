@@ -28,23 +28,34 @@ const NEXT_STEPS_TEXT =
   'who is "assistant" (you), "customer" (your user), "counterparty" (the other party on the phone) or null if unknown; ' +
   "until is a deadline or agreed time as an optional date or date-time; the list is empty if nothing remains; Hermes enters nothing into any calendar)";
 
+const COUNTERPARTY_TEXT =
+  'reached (who answered: "person", "mailbox", "nobody" or null if unknown), ' +
+  'counterparty_answer ({kind, text} with kind "agreed" or "declined", only when words of the other party in the call prove it, otherwise null)';
+
+const JUDGE_YOURSELF_TEXT =
+  "Hermes does not judge whether the objective of the call was achieved: decide that yourself from these facts. ";
+
 export const AWAIT_CALL_EVENT_DESCRIPTION =
   "Waits briefly (up to ~20 seconds) for the next event of a running call and returns " +
-  "either a question from the agent, the final result, or nothing. Call this REPEATEDLY " +
+  "either a question from the agent, the final result, the notice that the result is still being evaluated, or nothing. " +
+  "Call this REPEATEDLY " +
   'right after place_call and keep going until it returns event="done" - that final ' +
-  "answer carries the complete result (summary, whether the objective was achieved, the result card and " +
+  `answer carries the complete result (summary, ${COUNTERPARTY_TEXT} and ` +
   `${NEXT_STEPS_TEXT}), ` +
-  'so there is no need to call get_call_result separately, unless it says result_pending=true: then the result is still ' +
-  'being evaluated, so call get_call_result until result_pending=false. event="none" simply means ' +
+  "so there is no need to call get_call_result separately. " +
+  'event="evaluating" means the call has ended and its result is still being evaluated: call this tool again. ' +
+  "That usually takes seconds to a few minutes, after failed attempts up to about 45 minutes. " +
+  "If it drags on, tell the user and ask later with get_call_result instead of waiting here. " +
+  JUDGE_YOURSELF_TEXT +
+  'event="none" simply means ' +
   "nothing happened yet: call it again. This tool NEVER returns audio. Each call also " +
   "writes to the call record: it notes that you polled and marks a pending question as " +
   "delivered. Pass after_event_id so you do not receive the same question twice.";
 
 export const CALL_RESULT_DESCRIPTION =
-  "After the call has ended, returns call_id, result_summary, result_pending, failure_reason, objective_achieved and the " +
-  `result card: outcome, commitments, counterparty_commitments, open_points, and ${NEXT_STEPS_TEXT}, ` +
-  "result_state (done_confirmed, not_done or unconfirmed), result_reason (menu-only, mailbox, no-answer, declined, content-guardrail, provider-error or null) " +
-  "and appointment ({confirmed, at, confirmed_by} for an outbound appointment request, otherwise null; the widget builds the sentence in the requested language). " +
+  `After the call has ended, returns call_id, result_summary, result_pending, failure_reason, ${COUNTERPARTY_TEXT} and ` +
+  `${NEXT_STEPS_TEXT}. ` +
+  JUDGE_YOURSELF_TEXT +
   "This tool NEVER returns the raw transcript - Hermes deletes it as soon as the summary is stored, " +
   "at the latest 24 hours after the call ends, and shows no conversation history for an ended call " +
   "anywhere, not in the user's customer area either. " +

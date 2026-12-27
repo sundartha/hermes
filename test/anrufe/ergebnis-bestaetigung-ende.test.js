@@ -3,7 +3,6 @@ import http from "node:http";
 import { test, before, after } from "node:test";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
-import { ergebnisZustand } from "../../src/anrufe/ergebnis-zustand.ts";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { seedCall, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
@@ -25,18 +24,18 @@ const OUTBOUND_EL = { costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI };
 const FAELLE = {
   bestaetigt: {
     antwort: "Ja, Dienstag um 10 Uhr passt, ist eingetragen.",
-    modell: { objective_achieved: true, confirmed_by_counterparty: true, confirmation_quote: "Dienstag um 10 Uhr passt" },
-    erwartet: ["done_confirmed", null],
+    modell: { objective_achieved: true, reached: "person", counterparty_answer: { kind: "agreed", text: "Der Termin steht.", quote: "Dienstag um 10 Uhr passt" } },
+    erwartet: { reached: "person", antwort: { kind: "agreed", text: "Der Termin steht." } },
   },
   ohneBestaetigung: {
     antwort: "Ich schaue mal nach.",
     modell: { objective_achieved: true },
-    erwartet: ["unconfirmed", null],
+    erwartet: { reached: null, antwort: null },
   },
   abgelehnt: {
     antwort: "Nein, das vergeben wir nicht.",
-    modell: { objective_achieved: false, declined: true },
-    erwartet: ["not_done", "declined"],
+    modell: { objective_achieved: false, reached: "person", counterparty_answer: { kind: "declined", text: "Es gibt keinen Termin.", quote: "das vergeben wir nicht" } },
+    erwartet: { reached: "person", antwort: { kind: "declined", text: "Es gibt keinen Termin." } },
   },
 };
 
@@ -132,16 +131,20 @@ after(async () => {
 for (const [name, fall] of Object.entries(FAELLE)) {
   test(`Anrufende 4059: ${name}`, () => {
     const call = stand.calls.find((c) => c.id === `call_4059_ende_${name}`);
-    const ergebnis = ergebnisZustand(call);
-    assert.deepEqual([ergebnis.result_state, ergebnis.result_reason], fall.erwartet);
+    assert.deepEqual({ reached: call.result.reached, antwort: call.result.counterpartyAnswer }, fall.erwartet);
   });
 }
 
-test("Anrufende 4059: der Auswertungsauftrag verlangt Bestaetigung, Zitat und Ablehnung", () => {
+test("Anrufende 4059: der Auswertungsauftrag fragt, wer erreicht wurde, und nach Zusage oder Absage mit Zitat", () => {
   assert.ok(systemPrompts.length > 0);
   for (const system of systemPrompts) {
-    for (const feld of ["confirmed_by_counterparty", "confirmation_quote", "declined"]) {
-      assert.ok(String(system).includes(feld), `${feld} fehlt im Auftrag`);
+    for (const feld of ["reached", "person", "mailbox", "nobody", "counterparty_answer", "agreed", "declined", "quote"]) {
+      assert.ok(String(system).includes(`"${feld}"`), `${feld} fehlt im Auftrag`);
     }
   }
+});
+
+test("Anrufende: der Auswertungsauftrag fragt keinen Termin als eigene Angabe ab, Tag und Uhrzeit stehen in Zusammenfassung, Antwort und nächsten Schritten", () => {
+  assert.ok(systemPrompts.length > 0);
+  for (const system of systemPrompts) assert.doesNotMatch(String(system), /appointment_task|appointment_at|confirmed_by/);
 });

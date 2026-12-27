@@ -9,7 +9,7 @@ const ADRESSE = "postgres://kennzahlen-leser-attrappe.invalid/hermes";
 const FESTE_MENGE = {
   richtung: ["", "inbound", "outbound"],
   ergebnis: ["", "angenommen", "nicht_angenommen", "besetzt", "fehlgeschlagen", "laufend", "sonstige"],
-  ziel: ["", "erreicht", "nicht_erreicht", "unbekannt"],
+  ziel: [""],
   plan: ["", "starter", "business"],
 };
 
@@ -36,7 +36,7 @@ async function zeilenMitZusammenfassung(text) {
     await transaktion.query("SELECT set_config('app.current_tenant', (SELECT id FROM tenant ORDER BY created_at LIMIT 1), true)");
     await transaktion.query("UPDATE call SET summary = $1", [text]);
   });
-  const store = await import("../../src/store.js");
+  const store = await import("../../src/store/eingang.js");
   await store.kennzahlenTakt();
   return store.kennzahlenMomentaufnahme();
 }

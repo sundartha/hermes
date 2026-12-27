@@ -10,6 +10,8 @@
 
 Während eines laufenden Anrufs ruft ElevenLabs die beiden Webhooks mit dem Werkzeug-Token auf. Der Agent des Kunden wartet mit `await_call_event`, bekommt das Ereignis `consult` und antwortet mit `answer_consult`; Hermes gibt die Antwort im noch offenen Webhook an ElevenLabs zurück.
 
+Nach dem Auflegen meldet `await_call_event` `evaluating`, solange das Ergebnis noch ausgewertet wird, und `done`, sobald es gespeichert ist oder feststeht, dass es keines gibt. Eine Abfrage wartet höchstens 22 Sekunden auf ein Ereignis.
+
 ## Steuerung mit hermes-ctl
 
 `webhook elevenlabs-lookup` und `webhook elevenlabs-consult` senden mit gültigem Token. Weil der Rückfrage-Webhook bis zur Antwort offen bleibt, laufen `await_call_event` und der Webhook im Hintergrund; das Rezept wartet zuerst das Ereignis ab, beantwortet es und prüft dann die Antwort des Webhooks.

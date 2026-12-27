@@ -1,9 +1,9 @@
 import "./process-guards.js";
 import { config, fristenEinstellungen } from "./config.ts";
 import { beendeAnruf, erzeugeTexte } from "./anrufe/eingang.ts";
-import * as store from "./store.js";
+import * as store from "./store/eingang.js";
 import { macheFruehwarnung } from "./routes/intern-anrufe-laufend.js";
-import { qualifiesAsInboxEntry } from "./inbox-entry.ts";
+import { qualifiesAsInboxEntry } from "./posteingang/inbox-entry.ts";
 import { makeNachholliste } from "./billing/abrechnung-nachholen.ts";
 import { makeVorspannAblauf } from "./anrufe/vorspann-ablauf.ts";
 import { makeLeitungAuflegen } from "./anrufe/leitung-auflegen.ts";
@@ -25,7 +25,7 @@ import { selectMailer } from "./wiring/web-login.js";
 import { makeOutboundGates, ausgehendGesperrt } from "./anrufe/outbound-gates.ts";
 import { reattachActiveCall as reattachActiveCallCore } from "./anrufe/reattach.ts";
 import { makeCallLifecycle } from "./anrufe/call-lifecycle.ts";
-import { classifyQueuedProvisioningJobs, makeDurableAudit } from "./store.js";
+import { classifyQueuedProvisioningJobs, makeDurableAudit } from "./store/eingang.js";
 import { classifyCallTime, cappedEndedAtMs } from "./begriffe/eingang.ts";
 import {
   createQueue,

@@ -4,6 +4,7 @@ import { abwarten, STAGING_TAKTE } from "../../tools/deploy-weg/takt.mjs";
 import { fehlercode } from "../anruf-probe/wiederholung.mjs";
 import { setzeAbfragenZurueck } from "./abfragen.mjs";
 import { festerGrund } from "./bestand-datenbank.mjs";
+import { leseLastdatenbank } from "./lastdatenbank.mjs";
 import { probeMesswerte } from "./metrik.mjs";
 import { ERSATZ_STATUS_PFAD } from "./ressourcen.mjs";
 import { abweichungenVomSoll, sollDerArt } from "./soll.mjs";
@@ -29,7 +30,7 @@ const DIENST_ERSATZ = "hermes-ersatz";
 
 const STAGING_OHNE_DATENBANK = Object.freeze([
   "staging_ohne_datenbank",
-  "Eine Instanz von Staging erreicht ihre Datenbank nicht. DATABASE_URL in staging-last prüfen und ob die Datenbank läuft.",
+  "Eine Instanz von Staging erreicht ihre Datenbank nicht. DATABASE_URL am Dienst hermes-staging prüfen und ob die Datenbank läuft.",
 ]);
 const UMSTELLEN = "Staging mit ART=<art> node scripts/last/modus.mjs last umstellen.";
 const TELEFONIE_NICHT_BELEGT = Object.freeze([
@@ -50,9 +51,19 @@ export const ZUGAENGE = Object.freeze({
 const OEFFENTLICHE_ZUGAENGE = Object.freeze([ZUGAENGE.ersatzAdresse, ZUGAENGE.commit]);
 const GESCHWAERZT = "***";
 
+function lastadresseWennLesbar(normaleAdresse) {
+  try {
+    return leseLastdatenbank(normaleAdresse).adresse;
+  } catch {
+    return "";
+  }
+}
+
 export function ohneGeheimnisse(json, umgebung) {
   const namen = Object.values(ZUGAENGE).filter((name) => !OEFFENTLICHE_ZUGAENGE.includes(name));
-  const werte = namen.map((name) => (umgebung[name] ?? "").trim()).filter((wert) => wert !== "");
+  const wertVon = (name) => (umgebung[name] ?? "").trim();
+  const lastadresse = lastadresseWennLesbar(wertVon(ZUGAENGE.datenbank));
+  const werte = [...namen.map(wertVon), lastadresse].filter((wert) => wert !== "");
   const laengsteZuerst = werte.sort((einer, anderer) => anderer.length - einer.length);
   return laengsteZuerst.reduce((text, wert) => text.replaceAll(JSON.stringify(wert).slice(1, -1), GESCHWAERZT), json);
 }
@@ -66,6 +77,7 @@ const DATENBANK_ABHILFE = Object.freeze({
   datenbank_nicht_erreichbar: "Prüfen, ob die Staging-Datenbank läuft und STAGING_DATENBANK_URL ihre externe Adresse mit gültigem Kennwort ist.",
   datenbank_fehler: "Prüfen, ob STAGING_DATENBANK_URL eine lesbare Adresse ist und die Staging-Datenbank Abfragen beantwortet.",
   datenbank_ohne_tls: "In STAGING_DATENBANK_URL sslmode=require setzen und andere TLS-Angaben entfernen.",
+  lastdatenbank_recht_fehlt: "Der Rolle aus STAGING_DATENBANK_URL erlauben, die Datenbank für Lasttests anzulegen und zu löschen (CREATEDB).",
   abfragen_leserecht_fehlt: "STAGING_DATENBANK_URL auf die Rolle umstellen, mit der Hermes verbunden ist, und prüfen, dass Hermes läuft.",
   abfragen_erweiterung_fehlt: "Auf der Staging-Datenbank die Erweiterung pg_stat_statements anlegen oder bei Render vorladen lassen.",
   abfragen_ruecksetzrecht_fehlt: "Der Rolle aus STAGING_DATENBANK_URL das Ausführen von pg_stat_statements_reset erlauben.",
@@ -78,7 +90,7 @@ export function leseZugaenge(umgebung, verlangt = ZUGAENGE) {
   return werte;
 }
 
-export function leseErsatzUrsprung(adresse) {
+function leseErsatzUrsprung(adresse) {
   const ziel = URL.canParse(adresse) ? new URL(adresse) : undefined;
   if (ziel === undefined || ziel.protocol !== "https:" || ziel.username !== "" || ziel.password !== "") {
     abbruch("ersatz_adresse_unerlaubt", "STAGING_ERSATZ_ADRESSE muss eine https-Adresse ohne Zugangsdaten sein.");
@@ -101,10 +113,6 @@ async function holeStatus({ abfrage, basis, statusToken }) {
 }
 
 const telefoniertOhneEchte = (antwort) => antwort.headers.get(ANRUFE_KOPF) === OHNE_ECHTE_TELEFONIE;
-
-export async function pruefeTelefonie(zugang) {
-  if (!telefoniertOhneEchte(await holeStatus(zugang))) abbruch(...TELEFONIE_NICHT_BELEGT);
-}
 
 function zeigtAufUrsprung(antwort, basis, ursprung) {
   const ziel = antwort.status >= HTTP_WEITERLEITUNG_AB && antwort.status < HTTP_WEITERLEITUNG_BIS ? antwort.headers.get("location") : null;
@@ -315,7 +323,8 @@ async function bringeAufStand(kontext, staende) {
 }
 
 export function leseVorabKontext({ art, umgebung, abfrage, oeffneDatenbank, uhr }) {
-  const werte = leseZugaenge(umgebung);
+  const zugaenge = leseZugaenge(umgebung);
+  const werte = { ...zugaenge, datenbank: leseLastdatenbank(zugaenge.datenbank).adresse };
   return {
     art,
     werte,

@@ -4,7 +4,7 @@ import pg from "pg";
 
 import { config } from "../../src/config.ts";
 import { maskiereLogText } from "../../src/sperrdaten/eingang.ts";
-import { kennzahlenTakt } from "../../src/store.js";
+import { kennzahlenTakt } from "../../src/store/eingang.js";
 import {
   KENNZAHLEN_PASSWORT_ABFRAGE,
   KENNZAHLEN_PASSWORT_ABFRAGE_KODIERT,

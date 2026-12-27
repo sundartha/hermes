@@ -7,14 +7,9 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 const OWNER = "Jonas Beispiel";
 const CALL_ID = "call_c1";
 const ANRUF = {
-  ziel: "call_c1_ziel",
-  prompt: "call_c1_prompt",
   de: "call_c1_de",
   en: "call_c1_en",
   fr: "call_c1_fr",
-  grenze_de: "call_c1_grenze_de",
-  grenze_en: "call_c1_grenze_en",
-  grenze_fr: "call_c1_grenze_fr",
   schritte: "call_c1_schritte",
   ohneSchritte: "call_c1_ohne_schritte",
 };
@@ -27,7 +22,7 @@ const TRANSCRIPT = [
   { role: "caller", text: "Nein danke." },
 ];
 
-const MOCK_DECISION = { summary: "Auftrag erfuellt.", actionItems: [], objective_achieved: true };
+const MOCK_DECISION = { summary: "Auftrag erfuellt." };
 
 function anthropicMessage() {
   return {
@@ -44,7 +39,7 @@ function anthropicMessage() {
 
 let server;
 let lastRequest = null;
-let summarizeCall, store, LOCALES;
+let summarizeCall, store;
 
 async function umgebungAufbauen() {
   server = http.createServer((req, res) => {
@@ -75,7 +70,6 @@ async function umgebungAufbauen() {
   await speicher.leseCall(CALL_ID);
   store = speicher;
   ({ summarizeCall } = await (await import("../../src/elevenlabs/registry.ts")).ladeSprachdienste());
-  ({ LOCALES } = await import("../../src/i18n/locales.ts"));
 }
 await umgebungAufbauen();
 
@@ -87,63 +81,18 @@ after(async () => {
   await new Promise((r) => server.close(r));
 });
 
-test("summarizeCall mappt objective_achieved trotz abgebrochenem Folge-Subdialog auf true", async () => {
-  const call = await store.leseCall(ANRUF.ziel);
-  await summarizeCall(call);
-  assert.equal((await store.leseCall(ANRUF.ziel)).objectiveAchieved, true);
-});
-
-test("summarizeCall sendet den auftrags-gebundenen Summary-Prompt ans Modell", async () => {
-  await summarizeCall(await store.leseCall(ANRUF.prompt));
-  assert.ok(lastRequest.system.includes("AUSSCHLIESSLICH"), "Auftrags-Bindung fehlt im Prompt");
-  assert.ok(lastRequest.system.includes("IRRELEVANT"), "Nebenthema-Regel fehlt im Prompt");
-});
-
-test("Cross-Locale: jede Sprache markiert Nebenthemen als irrelevant + behaelt die JSON-Keys", () => {
-  for (const lang of ["de", "fr", "en"]) {
-    const sys = LOCALES[lang].summarySystem(OWNER);
-    assert.match(sys, /IRRELEVANT|SANS PERTINENCE/, `${lang}: Nebenthema-Marker fehlt`);
-    for (const key of [
-      '"summary"',
-      '"actionItems"',
-      '"objective_achieved"',
-      '"outcome"',
-      '"commitments"',
-      '"counterparty_commitments"',
-      '"open_points"',
-      '"facts"',
-    ]) {
-      assert.ok(sys.includes(key), `${lang}: JSON-Key ${key} fehlt`);
-    }
-  }
-});
-
-const SCHRITT_KEYS = ["next_steps", "who", "what", "until", "assistant", "customer", "counterparty"];
+const GEFRAGT = ["summary", "reached", "counterparty_answer", "quote", "next_steps", "who", "what", "until"];
+const NICHT_GEFRAGT = ["objective_achieved", "outcome", "next_step", "commitments", "counterparty_commitments", "open_points", "facts", "evidence", "actionItems"];
 
 for (const lang of ["de", "en", "fr"]) {
-  test(`summarizeCall (${lang}) fragt das Modell nach einer Liste mit wer, was und bis wann, nicht nach einem einzelnen Schritt`, async () => {
+  test(`summarizeCall (${lang}) fragt das Modell nur nach Zusammenfassung, wer erreicht wurde, Zusage oder Absage mit Zitat und nächsten Schritten`, async () => {
     const call = await store.leseCall(ANRUF[lang]);
     call.language = lang;
     await summarizeCall(call);
     assert.ok(lastRequest, `${lang}: das Modell wurde nicht gefragt`);
-    for (const key of SCHRITT_KEYS) assert.ok(lastRequest.system.includes(`"${key}"`), `${lang}: "${key}" fehlt in der Anfrage`);
-    assert.ok(!lastRequest.system.includes('"next_step"'), `${lang}: der einzelne Schritt wird weiter erfragt`);
-  });
-}
-
-const DREIERGRENZE = {
-  de: "Jede dieser Listen hoechstens 3 Eintraege",
-  en: "Each of these lists holds at most 3 entries",
-  fr: "Chacune de ces listes contient au maximum 3 éléments",
-};
-
-for (const [lang, grenze] of Object.entries(DREIERGRENZE)) {
-  test(`summarizeCall (${lang}) begrenzt nur die übrigen Listen auf drei Einträge, sonst fehlen dem Kunden nächste Schritte ab dem vierten`, async () => {
-    const call = await store.leseCall(ANRUF[`grenze_${lang}`]);
-    call.language = lang;
-    await summarizeCall(call);
-    assert.ok(lastRequest, `${lang}: das Modell wurde nicht gefragt`);
-    assert.ok(lastRequest.system.includes(grenze), `${lang}: die Dreiergrenze gilt für jede Liste und widerspricht den acht nächsten Schritten`);
+    const nennt = (feld) => lastRequest.system.includes(`"${feld}"`);
+    assert.deepEqual(GEFRAGT.filter((feld) => !nennt(feld)), [], `${lang}: diese Angaben fehlen in der Anfrage`);
+    assert.deepEqual(NICHT_GEFRAGT.filter(nennt), [], `${lang}: diese Angaben speichert Hermes nicht, die Anfrage verlangt sie trotzdem`);
   });
 }
 
@@ -153,24 +102,17 @@ test("summarizeCall legt next_steps der Modell-Antwort strukturiert in die Ergeb
     what: "Termin mit Dr. X, bitte in den Kalender eintragen",
     until: "2026-11-20T10:00",
   };
-  Object.assign(MOCK_DECISION, { outcome: "Termin am 20.11. 10:00.", next_steps: [schritt] });
+  Object.assign(MOCK_DECISION, { next_steps: [schritt] });
   const call = await store.leseCall(ANRUF.schritte);
   try {
     await summarizeCall(call);
   } finally {
-    delete MOCK_DECISION.outcome;
     delete MOCK_DECISION.next_steps;
   }
   assert.deepEqual((await store.leseCall(ANRUF.schritte)).result.nextSteps, [schritt]);
 });
 
 test("summarizeCall ohne next_steps in der Modell-Antwort ergibt eine leere Liste", async () => {
-  Object.assign(MOCK_DECISION, { outcome: "Auskunft erhalten." });
-  const call = await store.leseCall(ANRUF.ohneSchritte);
-  try {
-    await summarizeCall(call);
-  } finally {
-    delete MOCK_DECISION.outcome;
-  }
+  await summarizeCall(await store.leseCall(ANRUF.ohneSchritte));
   assert.deepEqual((await store.leseCall(ANRUF.ohneSchritte)).result.nextSteps, []);
 });

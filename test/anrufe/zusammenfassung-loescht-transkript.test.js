@@ -18,14 +18,9 @@ const AUFBEWAHRUNG_TAGE = 30;
 
 const MODELL_URTEIL = {
   summary: ZUSAMMENFASSUNG,
-  actionItems: [AUFGABE],
-  objective_achieved: true,
-  outcome: "Termin am Dienstag um 14 Uhr.",
-  commitments: [],
-  counterparty_commitments: [],
-  open_points: [],
-  next_step: null,
-  facts: [],
+  next_steps: [{ who: "customer", what: AUFGABE, until: null }],
+  reached: "person",
+  counterparty_answer: null,
 };
 
 let modellAufrufe = 0;

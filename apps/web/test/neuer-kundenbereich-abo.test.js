@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import {
-  CARD_TEXT, DESKTOP, IN_PAGE, LOGIN_TARGET, NUMBER, NUMBER_SHOWN, PAYMENT_PATH, PHONE, SKIP, account, answerStateWith,
+  CALL, CARD_TEXT, CONNECT_TITLE, DESKTOP, IN_PAGE, LOGIN_TARGET, NUMBER_SHOWN, PAYMENT_PATH, PHONE, SKIP, account, answerStateWith,
   assertTranslated, cardSays, clickLanguage, linkIsShown, lookWhen, openPage, openWithNumber, serverError, signedOut, startAccountSite, stopAccountSite,
   textIsShown, withTab,
 } from "./neuer-kundenbereich-im-browser.js";
@@ -23,29 +23,12 @@ const TRY_AGAIN = "Noch einmal versuchen";
 const REPORTS = "Hermes berichtet.";
 const READY = "Hermes ist bereit.";
 const WELCOME = "Willkommen bei Hermes.";
-const NO_CALLS = "Noch kein Anruf";
 
 const ALL_MINUTES = 120;
 const EVERYTHING_PERCENT = 100;
 const MOSTLY_LEFT = Object.freeze({ minutes: 103, percent: 86 });
 const USUAL_PERCENT_LEFT = 61;
 
-const CALL = Object.freeze({
-  id: "call_lucullus",
-  direction: "outbound",
-  status: "completed",
-  from: NUMBER,
-  to: "+493023125117",
-  recipientName: "Trattoria Lucullus",
-  callerName: null,
-  goal: "Tisch für vier am Freitag",
-  summary: "Am Freitag ist um acht ein Tisch am Fenster frei.",
-  startedAt: "2027-01-10T14:32:05+01:00",
-  answeredAt: "2027-01-10T14:32:10+01:00",
-  endedAt: "2027-01-10T14:36:10+01:00",
-  transcript: [],
-  result: { outcome: "Der Tisch ist reserviert.", counterpartyCommitments: [], nextStep: null },
-});
 const STARTER = Object.freeze({ planSlug: "starter", includedMinutes: 30, remainingMinutes: 11 });
 const CANCELS = Object.freeze({ cancelAtPeriodEnd: true });
 const DUE = Object.freeze({ zustand: "zahlung_offen" });
@@ -81,6 +64,12 @@ function assertLeadsToPayment(seen, label) {
   assert.equal(new URL(link.href).pathname, PAYMENT_PATH, `„${label}“ führt auf ${link.href}`);
 }
 
+function assertOpensHere(seen, label) {
+  const inCard = seen.cardButtons.map(({ text }) => text);
+  assert.ok(inCard.includes(label), `In der Karte ist kein Knopf „${label}“ (dort: ${inCard.join(" | ")})`);
+  assert.equal(labelled(seen.cardLinks, label), undefined, `„${label}“ führt noch auf eine andere Seite`);
+}
+
 async function withCustomer({ size = DESKTOP, ...options }, sentence, check) {
   await withTab({ size, reply: having(options) }, async (tab) => {
     await openWithNumber(tab);
@@ -103,6 +92,7 @@ function overviewTests() {
     ["Laufendes Abo mit Nummer", {}, READY],
     ["Die Nummer wird noch eingerichtet", { numberStatus: "provisioning" }, WELCOME],
     ["Eine Zahlung ist offen", DUE, WELCOME],
+    ["Die Gesprächszeit ist aufgebraucht", { remainingMinutes: 0 }, WELCOME],
     ["Nummer ohne Abo", WITHOUT_SUBSCRIPTION, WELCOME],
   ]) {
     test(`${name}, noch keine Anrufe: Die Überschrift ist „${title}“`, async () => {
@@ -161,11 +151,11 @@ function endingTests() {
   });
 
   for (const [name, options] of [["", DUE], [", auch nach einer Kündigung", { ...DUE, ...CANCELS }]]) {
-    test(`Ist eine Zahlung offen, sagt die Karte das, dazu, dass gerade niemand rangeht, und führt zum Klären${name}`, async () => {
+    test(`Ist eine Zahlung offen, sagt die Karte das, dazu, dass gerade niemand rangeht, und bietet „Klären“ an${name}`, async () => {
       await withCustomer(options, PAYMENT_DUE, (seen) => {
         assertCardSays(seen, NOBODY_ANSWERS);
-        assertLeadsToPayment(seen, RESOLVE_PAYMENT);
-        assert.equal(labelled(seen.cardLinks, MANAGE), undefined, `Neben „${RESOLVE_PAYMENT}“ steht noch „${MANAGE}“`);
+        assertOpensHere(seen, RESOLVE_PAYMENT);
+        assert.ok(!seen.card.includes(MANAGE), `Neben „${RESOLVE_PAYMENT}“ steht noch „${MANAGE}“`);
         assertSilentAbout(seen, "von vorn", "telefoniert noch");
       });
     });
@@ -192,9 +182,9 @@ function endingTests() {
 
 function planTests() {
   for (const [name, options, line] of [["Pro", {}, PRO_LINE], ["Starter", STARTER, STARTER_LINE], ["gekündigt", CANCELS, ENDS]]) {
-    test(`Laufendes Abo (${name}): „${MANAGE}“ in der Karte ist der eine Weg zu Tarif, Zahlungsmittel und Rechnungen`, async () => {
+    test(`Laufendes Abo (${name}): „${MANAGE}“ in der Karte ist ein Knopf und führt nicht mehr auf eine andere Seite`, async () => {
       await withCustomer(options, line, (seen) => {
-        assertLeadsToPayment(seen, MANAGE);
+        assertOpensHere(seen, MANAGE);
         assertSilentAbout(seen, SWITCH_TO_PRO, RESOLVE_PAYMENT);
       });
     });
@@ -229,7 +219,7 @@ function missingDataTests() {
 
 function assertNoCard(seen, linksOutsideFooter) {
   assert.equal(seen.area, false, "Die Karte ist zu sehen");
-  assertSilentAbout(seen, "%", "übrig", "9,99", MANAGE, CHOOSE_PLAN, REPORTS, READY, NO_CALLS);
+  assertSilentAbout(seen, "%", "übrig", "9,99", MANAGE, CHOOSE_PLAN, REPORTS, READY, CONNECT_TITLE);
   assert.equal(linksOutsideFooter, 0, `Ohne geladenen Bereich führt außerhalb des Fußes ein Verweis auf ${PAYMENT_PATH}`);
 }
 

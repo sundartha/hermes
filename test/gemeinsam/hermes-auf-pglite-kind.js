@@ -176,7 +176,7 @@ async function serverMitStartabfragen() {
 }
 
 async function offeneSchreibvorgaengeAbwarten() {
-  const { schreibvorgaengeAbwarten } = await import("../../src/store.js");
+  const { schreibvorgaengeAbwarten } = await import("../../src/store/eingang.js");
   await Promise.allSettled([schreibvorgaengeAbwarten()]);
 }
 
@@ -241,7 +241,7 @@ const GEMEINSAME_AUFTRAEGE = Object.freeze({
     return true;
   },
   async speichernAnhalten() {
-    const { setKycLevel } = await import("../../src/store.js");
+    const { setKycLevel } = await import("../../src/store/eingang.js");
     const erreicht = new Promise((erfuellen) => {
       speicherHalt.erreicht = erfuellen;
     });

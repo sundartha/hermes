@@ -88,10 +88,10 @@ Rely on your own `tools/list` — some tools only appear when the account suppor
 | `get_agent_status` | Status of the phone agent: phone number, owner, number of calls, share of the monthly minutes used, permissions. |
 | `get_agent_number` | The agent's phone number. |
 | `place_call` | Places the call. It starts as soon as you call it, with no confirmation step — call it only once the user has asked for this call. |
-| `await_call_event` | Waits briefly (up to ~20 s) for the next event of a running call: a question from the phone agent, the final result, or nothing. |
+| `await_call_event` | Waits briefly (up to ~20 s) for the next event of a running call: a question from the phone agent, the final result, the notice that the result is still being evaluated, or nothing. |
 | `answer_consult` | Answers a question the phone agent asks you during a running call. |
 | `get_call_status` | Live state of a call (dialing, in_progress, completed, failed, cancelled), duration, last transcript lines. |
-| `get_call_result` | After the call: the result summary, whether the objective was achieved, commitments, open points and the next step (never the raw transcript). |
+| `get_call_result` | After the call: the result summary, who was reached, whether the other party agreed or declined, and the next steps (never the raw transcript). Hermes does not judge whether the objective was achieved — you do. |
 | `cancel_call` | Cancels the call record and stops billing. Whether the line itself drops is not guaranteed on every call path — the response says so. |
 | `check_inbox` | Incoming calls that finished since the last check: who called, what they wanted, what was promised, what to do now. **Consuming** — returned entries will not appear again. |
 | `list_calls` | Recent calls (incoming and outgoing) with status and summary. Use this to re-read history. |
@@ -107,9 +107,9 @@ Only when the user asks for it — for themselves or someone they act for, such 
 3. **Context** — put background into `briefing` (summarized, never secrets or payment data), hard limits into `constraints`, and what the agent may agree to without asking into `mandate`. Without a `mandate` the agent commits to nothing and only takes messages. Never invent a mandate.
 4. **Place the call** with `place_call` once the user has asked for it and every argument says what they asked for. The call starts at once and cannot be taken back; there is no confirmation step and no confirmation code.
 5. **Report the `call_id`** to the user.
-6. **Stay in the loop:** once you have the `call_id`, call `await_call_event` with it again and again until it returns `event="done"`.
+6. **Stay in the loop:** once you have the `call_id`, call `await_call_event` with it again and again until it returns `event="done"`. `event="evaluating"` means the call has ended and its result is still being evaluated: keep calling. If it drags on, tell the user and ask later with `get_call_result`.
 7. **When `event="consult"` arrives:** immediately call `answer_consult` once with `status="working"` and no answers — if that acknowledgement does not arrive within seconds, the phone agent moves on without you. Then answer briefly and factually from your own sources (calendar, mail, files, this chat). Ask the user only if they are present right now. Never invent an answer; if you don't know, say so through `answer_consult` so the agent can tell the other party that the user will get back to them.
-8. **Result:** the `done` event carries the summary and whether the objective was achieved. Report it to the user. `get_call_result` returns the same result later.
+8. **Result:** the `done` event carries the summary, who was reached and the next steps. Judge from them whether the objective was achieved, and report the result to the user. `get_call_result` returns the same result later.
 
 If a call reports a `failure_reason` starting with `not-placed`, the call could not be placed because of a problem on Hermes' side. **Do not retry.** Tell the user what failed, using `result_summary` as it is.
 

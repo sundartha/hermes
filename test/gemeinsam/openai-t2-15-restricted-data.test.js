@@ -1,7 +1,7 @@
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { findRestrictedData, maskRestrictedText, firstRestrictedField } from "../../src/restricted-data.ts";
+import { findRestrictedData, maskRestrictedText, firstRestrictedField } from "../../src/sperrdaten/restricted-data.ts";
 import { MCP_TEXTS, MCP_ERROR_CODE } from "../../src/i18n/eingang.ts";
 import { toolErrorText } from "../../src/mcp/mcp-tools.js";
 import {
@@ -529,13 +529,13 @@ function seededTranscriptState(extraCalls = []) {
       { role: "counterparty", text: `${ALL_RESTRICTED} und IBAN ${IBAN}` },
     ],
     summary: `Kunde nannte ${ALL_RESTRICTED}. IBAN ${IBAN} fuer die Rechnung.`,
-    objectiveAchieved: true,
     result: {
-      outcome: `Bestaetigt, Karte ${CARD} notiert.`,
-      commitments: [`Prueft SSN ${SSN_VALUE}`],
-      counterpartyCommitments: [`Aendert password: ${PASSWORD_VALUE}`],
-      openPoints: [`IBAN ${IBAN} noch zu pruefen`],
-      nextSteps: [{ who: "customer", what: ALL_RESTRICTED, until: null }],
+      nextSteps: [
+        { who: "customer", what: ALL_RESTRICTED, until: null },
+        { who: "customer", what: `IBAN ${IBAN} noch zu pruefen`, until: null },
+      ],
+      reached: "person",
+      counterpartyAnswer: { kind: "agreed", text: ALL_RESTRICTED },
     },
     inboxEntryAt: SEED_TIME,
     from: SEED_COUNTERPARTY,
@@ -573,7 +573,7 @@ function longTokenCalls() {
     endedAt: SEED_TIME,
     transcript,
     summary: `Genannt: ${spoken}`,
-    objectiveAchieved: true,
+    result: { reached: "person", counterpartyAnswer: null, nextSteps: [] },
     from: SEED_COUNTERPARTY,
   });
   return [ended, runningTranscriptCall(TOKEN_RUNNING_CALL_ID, transcript)];

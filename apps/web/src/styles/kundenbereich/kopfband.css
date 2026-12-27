@@ -1,4 +1,4 @@
-/* Kopf des Kundenbereichs: Marke, Konto, Überschrift und Büste, sonst Anmeldung oder Fehler. */
+/* Kopf des Kundenbereichs: Marke, Konto, Überschrift und Büste, sonst abgelaufene Anmeldung oder Fehler. */
 .kb-band {
   position: relative;
   isolation: isolate;
@@ -100,6 +100,19 @@
 .kb-anmelden h1 {
   margin: 0;
   font: 400 clamp(40px, 11vw, 56px)/1 var(--serif);
+}
+
+.kb .kb-nach-kauf h1 {
+  font-size: clamp(30px, 8vw, 44px);
+  line-height: 1.08;
+}
+
+.kb-nach-kauf p {
+  margin: 14px 0 0;
+}
+
+.kb-nach-kauf .kb-knopf {
+  margin-top: 20px;
 }
 
 .kb .kb-knopf {

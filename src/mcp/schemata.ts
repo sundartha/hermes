@@ -25,19 +25,13 @@ const NEXT_STEP_OUTPUT = z.object({
   until: z.string().nullable(),
 });
 
-const RESULT_CARD_OUTPUT = {
-  outcome: z.string().nullable(),
-  commitments: z.array(z.string()),
-  counterparty_commitments: z.array(z.string()),
-  open_points: z.array(z.string()),
+const COUNTERPARTY_ANSWER_OUTPUT = z.object({ kind: z.string(), text: z.string() });
+
+const ERGEBNIS_OUTPUT = {
+  reached: z.string().nullable(),
+  counterparty_answer: COUNTERPARTY_ANSWER_OUTPUT.nullable(),
   next_steps: z.array(NEXT_STEP_OUTPUT),
 };
-
-const APPOINTMENT_OUTPUT = z.object({
-  confirmed: z.boolean(),
-  at: z.string().nullable(),
-  confirmed_by: z.string().nullable(),
-});
 
 export const CALL_RESULT_OUTPUT = {
   call_id: z.string(),
@@ -45,11 +39,7 @@ export const CALL_RESULT_OUTPUT = {
   result_summary: z.string().nullable(),
   result_pending: z.boolean(),
   failure_reason: z.string().nullable(),
-  appointment: APPOINTMENT_OUTPUT.nullable(),
-  objective_achieved: z.union([z.boolean(), z.string()]),
-  result_state: z.string(),
-  result_reason: z.string().nullable(),
-  ...RESULT_CARD_OUTPUT,
+  ...ERGEBNIS_OUTPUT,
 };
 
 export const AWAIT_EVENT_OUTPUT = {
@@ -60,11 +50,7 @@ export const AWAIT_EVENT_OUTPUT = {
   failure_reason: z.string().nullable(),
   result_summary: z.string().nullable(),
   result_pending: z.boolean().nullable(),
-  appointment: APPOINTMENT_OUTPUT.nullable(),
-  objective_achieved: z.union([z.boolean(), z.string()]).nullable(),
-  result_state: z.string().nullable(),
-  result_reason: z.string().nullable(),
-  ...RESULT_CARD_OUTPUT,
+  ...ERGEBNIS_OUTPUT,
 };
 
 export const ANSWER_CONSULT_OUTPUT = {
@@ -84,7 +70,6 @@ export const CALL_OUTPUT = {
   ...CALL_STATUS_OUTPUT,
   recipient_name: z.string().nullable().optional(),
   result_summary: z.string().nullable(),
-  objective_achieved: z.union([z.boolean(), z.string()]).nullable(),
   context_received: CONTEXT_RECEIVED_OUTPUT,
   deduplicated: z.boolean(),
 };
@@ -119,7 +104,7 @@ const INBOX_ENTRY = z.object({
   at: z.string().nullable(),
   summary: z.string().nullable(),
   summary_unavailable: z.boolean(),
-  ...RESULT_CARD_OUTPUT,
+  ...ERGEBNIS_OUTPUT,
   action_items: z.array(z.string()),
   action_required: z.boolean(),
 });

@@ -120,10 +120,21 @@ test("Zeitplan-8: ein Takt in Minuten läuft bei zwei Instanzen je Takt genau ei
   assert.equal(laeufe, 1);
 });
 
-test("Zeitplan-9: Takte, die der Zeitplan nicht abbilden kann, werden abgelehnt", async (t) => {
-  const { queue } = await pgBossUmgebung(t, { clock: neueUhr() });
-  for (const takt of [0, 5 * STUNDE_MS, 7 * MINUTE_MS, 90_000])
-    await assert.rejects(queue.plane(NAME, takt, async () => assert.fail("kein Lauf")), /Takt/, String(takt));
+test("Zeitplan-9: Takte, die der Zeitplan nicht abbilden kann, werden abgelehnt und laufen nie", async (t) => {
+  const clock = neueUhr();
+  const { queue } = await pgBossUmgebung(t, { clock });
+  let laeufe = 0;
+  for (const takt of [0, -6 * STUNDE_MS, -15 * MINUTE_MS, 90_000, 7 * MINUTE_MS, 90 * MINUTE_MS, 5 * STUNDE_MS])
+    await assert.rejects(
+      queue.plane(NAME, takt, async () => {
+        laeufe++;
+      }),
+      /Takt/,
+      String(takt),
+    );
+  await springe(clock, 4 * STUNDE_MS - MINUTE_MS);
+  await clock.tick(2 * MINUTE_MS);
+  assert.equal(laeufe, 0);
 });
 
 test("Zeitplan-10: der Zeitplan-Lauf zählt nicht als Provisioning-Auftrag", async (t) => {

@@ -1,8 +1,8 @@
 import { registerHooks } from "node:module";
 
-export const SPION_MARKE = "IMPORT-SPION src/store.js geladen";
+export const SPION_MARKE = "IMPORT-SPION src/store/eingang.js geladen";
 export const PG_SPEICHER_MARKE = "IMPORT-SPION src/store/pg.js geladen";
-const STORE_MODUL_ENDUNG = "/src/store.js";
+const STORE_MODUL_ENDUNG = "/src/store/eingang.js";
 const PG_SPEICHER_ENDUNG = "/src/store/pg.js";
 
 registerHooks({

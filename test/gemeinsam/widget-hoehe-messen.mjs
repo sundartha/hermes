@@ -11,7 +11,24 @@ const MESSE_KARTE = `(() => {
   const doc = document.getElementById("f").contentDocument;
   const karte = doc.querySelector(".w").getBoundingClientRect();
   const inhalt = doc.querySelector(".inhalt");
-  return { karte_px: Math.round(karte.height), inhalt_scroll_px: inhalt.scrollHeight, inhalt_sichtbar_px: inhalt.clientHeight, zeilen: doc.querySelectorAll('[data-row="lines"] .turn').length };
+  const knopf = doc.querySelector("[data-cancel]");
+  const abbrechenSichtbar = [0, inhalt.scrollHeight].map((stelle) => {
+    inhalt.scrollTop = stelle;
+    doc.defaultView.scrollTo(0, doc.documentElement.scrollHeight);
+    const { left, right, top, bottom } = knopf.getBoundingClientRect();
+    return bottom <= doc.querySelector(".w").getBoundingClientRect().bottom && doc.elementFromPoint((left + right) / 2, (top + bottom) / 2) === knopf;
+  });
+  const endeLesbar = (auswahl) => {
+    const text = doc.querySelector(auswahl);
+    text.scrollIntoView({ block: "end" });
+    for (let huelle = text.parentElement; huelle; huelle = huelle.parentElement) {
+      if (doc.defaultView.getComputedStyle(huelle).overflowY === "hidden") huelle.scrollTop = 0;
+    }
+    const { left, bottom } = text.getBoundingClientRect();
+    return text.contains(doc.elementFromPoint(left + 2, bottom - 2));
+  };
+  const ende_lesbar = { ergebnis: endeLesbar('[data-mcp="result_summary"]'), schritte: endeLesbar("[data-next-steps]") };
+  return { karte_px: Math.round(karte.height), inhalt_scroll_px: inhalt.scrollHeight, inhalt_sichtbar_px: inhalt.clientHeight, zeilen: doc.querySelectorAll('[data-row="lines"] .turn').length, abbrechen_sichtbar: abbrechenSichtbar, ende_lesbar };
 })()`;
 
 const MESSE_LISTE = `(() => {

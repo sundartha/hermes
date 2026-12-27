@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 
 import { config } from "../../src/config.ts";
-import { makeLeitungsplaetze } from "../../src/store.js";
+import { makeLeitungsplaetze } from "../../src/store/eingang.js";
 import { starteTelemetrie } from "../../src/utils/telemetrie.ts";
 import { makeConfigOverrides } from "../helpers.js";
 import { startEmpfaenger, warteAufExport } from "./otlp-empfaenger.js";

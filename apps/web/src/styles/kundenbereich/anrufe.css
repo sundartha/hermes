@@ -112,12 +112,6 @@
   color: var(--leise);
 }
 
-.kb-ergebnis {
-  max-width: 22em;
-  margin: 0 0 14px;
-  font: 400 clamp(25px, 7.2vw, 29px)/1.14 var(--serif);
-}
-
 .kb-summe {
   max-width: 34em;
   margin: 0 0 14px;
@@ -152,6 +146,15 @@
   display: block;
 }
 
+.kb-punkte dd > span + span {
+  margin-top: 8px;
+}
+
+.kb-punkte dd small {
+  font-size: 13.5px;
+  color: var(--leise);
+}
+
 .kb-zettel .kb-nachlesen {
   min-height: 44px;
   margin-top: 8px;
@@ -182,12 +185,6 @@
 
 .kb-reden .ist-hermes b {
   color: var(--aubergine);
-}
-
-.kb-leer {
-  margin: 0;
-  font: 400 24px/1.25 var(--serif);
-  color: var(--text);
 }
 
 .kb-anrufe .kb-mehr {

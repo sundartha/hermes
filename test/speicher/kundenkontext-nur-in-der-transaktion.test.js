@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
-import { speicherBereiche } from "../../src/store.js";
+import { speicherBereiche } from "../../src/store/eingang.js";
 import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 import { makePgStore, pgliteAlsRolleOhneSuperuser, schemaMitStartdatenAnlegen } from "../pg-helpers.js";
 
@@ -100,14 +100,6 @@ test("kundenkontext: nach dem Zählen ausgehender Anrufe hängt kein Kundenkonte
   const { kunde } = await neuerKunde(w);
   const { ergebnis, sichtbar } = await danach(() => w.store.countOutboundCallsSince(LANGE_HER, { tenantId: kunde }));
   assert.equal(ergebnis, 1);
-  assert.equal(sichtbar, 0, KEIN_KONTEXT);
-});
-
-test("kundenkontext: nach dem Lesen des Gesprächsgedächtnisses hängt kein Kundenkontext an der Verbindung", async () => {
-  const { kunde } = await neuerKunde(w);
-  await w.store.updateSettings(kunde, { allowCallMemory: true });
-  const { ergebnis, sichtbar } = await danach(() => w.store.counterpartyMemoryGelesen(kunde, ZIEL));
-  assert.ok(Array.isArray(ergebnis));
   assert.equal(sichtbar, 0, KEIN_KONTEXT);
 });
 
@@ -229,9 +221,9 @@ const WEGE_OHNE_REST = [
     erwartet: () => [{ text: PUNKT }],
   },
   {
-    name: "Lesen der Aufgaben eines Anrufs",
+    name: "Lesen der Aufgaben eines Kunden",
     vorher: ({ store }, { anruf }) => store.addActionItem(anruf.id, PUNKT, "todo"),
-    weg: ({ store }, { anruf }) => store.callActionItems(anruf.id),
+    weg: async ({ store }, { kunde }) => (await store.exportTenantDataGelesen(kunde)).actionItems,
     wirkung: (_w, _daten, gelesen) => gelesen.map((punkt) => punkt.text),
     erwartet: () => [PUNKT],
   },

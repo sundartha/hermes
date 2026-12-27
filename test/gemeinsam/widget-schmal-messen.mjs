@@ -16,6 +16,7 @@ function gastseite(fall, messung) {
 const messe = ${messung};
 const frame = document.getElementById("f");
 const ergebnis = ${JSON.stringify(fall.werkzeugergebnis ?? null)};
+const nachrichten = ${JSON.stringify(fall.nachrichten ?? [])};
 const schaltenAuf = ${JSON.stringify(fall.schaltenAuf ?? null)};
 const antworten = ${JSON.stringify(fall.antworten ?? {})};
 const offen = new Set(Object.keys(antworten));
@@ -23,9 +24,9 @@ let begonnen = false;
 let meldungWartet = false;
 function senden(nachricht) { frame.contentWindow.postMessage(Object.assign({ jsonrpc: "2.0" }, nachricht), "*"); }
 function nachZweiBildern(fn) { requestAnimationFrame(() => requestAnimationFrame(fn)); }
-function gemessen() {
+async function gemessen() {
   try {
-    return JSON.stringify({ wert: messe(frame.contentDocument) });
+    return JSON.stringify({ wert: await messe(frame.contentDocument) });
   } catch (fehler) {
     return JSON.stringify({ messfehler: String(fehler && fehler.stack || fehler) });
   }
@@ -33,7 +34,7 @@ function gemessen() {
 function melden() {
   meldungWartet = offen.size > 0;
   if (meldungWartet) return;
-  frame.contentDocument.fonts.ready.then(() => setTimeout(() => nachZweiBildern(() => window.${FERTIG}(gemessen())), ${String(RUHE_MS)}));
+  frame.contentDocument.fonts.ready.then(() => setTimeout(() => nachZweiBildern(async () => window.${FERTIG}(await gemessen())), ${String(RUHE_MS)}));
 }
 window.addEventListener("message", (event) => {
   const m = event.data;
@@ -49,6 +50,7 @@ window.addEventListener("message", (event) => {
   begonnen = true;
   nachZweiBildern(() => {
     if (ergebnis) senden({ method: "ui/notifications/tool-result", params: ergebnis });
+    for (const nachricht of nachrichten) senden(nachricht);
     if (schaltenAuf) {
       document.documentElement.style.colorScheme = schaltenAuf;
       senden({ method: "ui/notifications/host-context-changed", params: { theme: schaltenAuf } });

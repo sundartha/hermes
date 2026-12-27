@@ -5,7 +5,7 @@ import { applySchema } from "../../src/db/migrate.js";
 import { makePgStore } from "../../src/store/pg.js";
 import { NUMBER_STATUS } from "../../src/begriffe/nummern.ts";
 import { PROVIDER, PLATFORM_NUMBER_PURPOSE } from "../../src/begriffe/nummern-vergabe.ts";
-import { speicherBereiche } from "../../src/store.js";
+import { speicherBereiche } from "../../src/store/eingang.js";
 import { legeNummernAn, makePgTestStore } from "../pg-helpers.js";
 
 const CUSTOMER_DID = "+4915112345678";

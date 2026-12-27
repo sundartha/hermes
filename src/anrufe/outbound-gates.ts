@@ -27,7 +27,7 @@ import {
   MS_PER_HOUR,
   jetztMs,
 } from "../utils/eingang.ts";
-import { LEITUNGSPLATZ_ENTSCHEIDUNG } from "../store.js";
+import { LEITUNGSPLATZ_ENTSCHEIDUNG } from "../store/eingang.js";
 import { fuehreToreAus } from "./gates-bestanden.ts";
 import type { GatesBestanden, OffeneAblehnung, Tor } from "./gates-bestanden.ts";
 import { elevenlabsOutbound } from "../elevenlabs/registry.ts";

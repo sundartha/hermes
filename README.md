@@ -157,7 +157,7 @@ Du gehst nicht ran → Agent übernimmt → du bekommst SMS mit Summary + Action
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `place_call`      | `to` (E.164; serverseitige Safety-Gates), `objective` (Pflicht), `opening_sentence` (Pflicht; Begrüßungssatz, höchstens 200 Zeichen, kein `?`), `briefing?`, `constraints?`, `language?` (Default de), `caller_name?` | `{call_id, status:"dialing"}`                                                                                                                                      |
 | `get_call_status` | `call_id`, `language`                                                                                                                                            | `{status: dialing\|in_progress\|completed\|failed\|cancelled, duration_s, last_transcript_lines[]}`                                                                |
-| `get_call_result`  | `call_id`, `language`                                                                                                                                            | `{result_summary, objective_achieved: true\|false\|unclear}` (Roh-Transkript wird nach der Summary geloescht, `transcript[]` daher leer fuer abgeschlossene Calls) |
+| `get_call_result`  | `call_id`, `language`                                                                                                                                            | `{result_summary, reached, counterparty_answer, next_steps, …}`, ohne Urteil über das Ziel (Roh-Transkript wird nach der Summary geloescht, `transcript[]` daher leer fuer abgeschlossene Calls) |
 | `cancel_call`     | `call_id`                                                                                                                                                        | `{status:"cancelled"}`                                                                                                                                             |
 | `get_agent_number`   | `language`                                                                                                                                                       | `{number}`                                                                                                                                                         |
 
@@ -205,7 +205,7 @@ src/server.js      Gateway: Provider-Webhooks, REST-API, MCP ueber HTTP (/mcp), 
 src/elevenlabs/claude.js  Zusammenfassung nach dem Anruf
 src/mcp/mcp-tools.js   MCP-Tool-Definitionen (gemeinsam fuer HTTP- und stdio-Transport)
 src/mcp-server.js  MCP stdio-Einstieg fuer Claude Desktop
-src/store.js       JSON-Persistenz: Calls, Transkripte, Action Items, Kalender, Budget
+src/store/eingang.js  Speicher-Eingang (Postgres): Calls, Transkripte, Action Items, Kalender, Budget
 src/config.ts      .env-Konfiguration + Validierung
 scripts/check-setup.js  Setup-Checker: npm run check
 ```

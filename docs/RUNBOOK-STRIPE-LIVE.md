@@ -104,7 +104,7 @@ Im Render-Log KEINE `[Konfiguration]`/Boot-Refusal-Zeilen zu Payment.
 > nur eben live.
 
 1. Als neuer Kunde `/app/bezahlen?tarif=starter` oeffnen: Das Zahlungsfeld erscheint auf unserer Seite.
-2. Starter mit der eigenen Karte kaufen. Erwartung: Abbuchung ueber den Live-Price, danach `/app/nummer?sub=ok`, Tenant-Plan aktiv.
+2. Starter mit der eigenen Karte kaufen. Erwartung: Abbuchung ueber den Live-Price, danach `/app?sub=ok`, Tenant-Plan aktiv.
 3. Stripe-Dashboard -> Webhook-Endpoint -> Ereignisse: `customer.subscription.created` mit **HTTP 2xx** zugestellt (nicht "Fehlgeschlagen"). Ein 4xx heisst fast immer: Test-`whsec` statt Live-`whsec` in Render.
 4. Nummern-Onboarding: Hermes reserviert und bucht nichts ueber PaymentIntents; die Nummer wird nach aktivem Abo gekauft.
 5. Nummer existiert real beim Provider (Telnyx-Portal) — echter Kauf, echte Kosten.
@@ -134,7 +134,7 @@ Keys/Preise/Webhook bleiben stehen. Abos in Stripe laufen weiter.
 
 ## 11. „Dein Abo“ (Tarif, Karte, Rechnungen, Kündigung)
 
-Abo, Kündigung und Zahlungsmittel verwaltet der Kunde auf unserer Seite `/app/bezahlen`.
+Abo, Kündigung und Zahlungsmittel verwaltet der Kunde im Abo-Fenster auf `/app` (`#abo`, `#kuendigen`).
 Ins Stripe-Kundenportal führt aus Hermes kein Weg mehr. Kündigen und Zurücknehmen kann Hermes selbst
 (`POST /api/self-service/billing/subscription/cancel` und `/resume`,
 `src/billing/abo-auftrag.ts`), den Betrag für den Wechsel zu Pro anzeigen

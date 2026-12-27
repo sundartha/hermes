@@ -137,6 +137,8 @@ function fileFor(distDir, pathname) {
   return existsSync(index) ? index : null;
 }
 
+const accountPageFor = (distDir, path) => (path.startsWith("/app/") ? fileFor(distDir, "/app") : null);
+
 export async function serveSite(distDir, { csp = websiteCsp(), respond = () => null } = {}) {
   const server = createServer(async (request, response) => {
     const { pathname: path, searchParams: query } = new URL(request.url, "http://x");
@@ -153,7 +155,7 @@ export async function serveSite(distDir, { csp = websiteCsp(), respond = () => n
       response.end(reply.body);
       return;
     }
-    const file = fileFor(distDir, path);
+    const file = fileFor(distDir, path) ?? accountPageFor(distDir, path);
     if (!file) {
       response.writeHead(HTTP_NOT_FOUND, { ...headers, "Content-Type": CONTENT_TYPES[".html"] });
       response.end(readFileSync(join(distDir, "404.html")));

@@ -22,31 +22,13 @@ const INBOUND_EL = {
 };
 const GOAL = "Preis fuer 5 l Olivenoel erfragen";
 
-const MODEL_ANSWERS = {
-  "Preis genannt": { summary: MODEL_SUMMARY, actionItems: [], objective_achieved: true },
-  Aufgelegt: { summary: "Gegenueber legte auf.", actionItems: [], objective_achieved: false },
-  Verbindungstest: { summary: "Verbindungstest.", actionItems: [], objective_achieved: "unclear" },
-};
+const MODEL_ANSWER = { summary: MODEL_SUMMARY, objective_achieved: true };
 
 const FAELLE = {
   preis: {
     lines: [
       ["agent", "Preis fuer 5 l Olivenoel?"],
       ["user", "Preis genannt: 64,50 Euro"],
-    ],
-    erfolg: "failure",
-  },
-  aufgelegt: {
-    lines: [
-      ["agent", "Hallo?"],
-      ["user", "Aufgelegt"],
-    ],
-    erfolg: "success",
-  },
-  test: {
-    lines: [
-      ["agent", "Hallo"],
-      ["user", "Verbindungstest"],
     ],
     erfolg: "failure",
   },
@@ -130,8 +112,7 @@ before(async (t) => {
         return;
       }
       res.setHeader("content-type", "application/json");
-      const key = Object.keys(MODEL_ANSWERS).find((k) => body.includes(k));
-      res.end(JSON.stringify(modelReply(JSON.stringify(MODEL_ANSWERS[key]))));
+      res.end(JSON.stringify(modelReply(JSON.stringify(MODEL_ANSWER))));
     });
   });
   elevenLabs = await listen((req, res) => {
@@ -189,41 +170,32 @@ after(async () => {
 
 const callOf = (name) => stand.calls.find((c) => c.id === `call_3491_${name}`);
 
-test("Preis erfragt und genannt, kein Termin, Anbieter meldet failure: Ziel erreicht und Ergebniskarte", () => {
-  assert.equal(callOf("preis").objectiveAchieved, true);
+test("Anruf ausgewertet: die Zusammenfassung kommt von Hermes, nicht vom Anbieter", () => {
   assert.equal(callOf("preis").summary, MODEL_SUMMARY);
 });
 
-test("Gegenueber legt auf, Anbieter meldet success: Ziel nicht erreicht", () => {
-  assert.equal(callOf("aufgelegt").objectiveAchieved, false);
-});
-
-test("Verbindungstest ohne Ziel, Anbieter meldet failure: nie false", () => {
-  assert.notEqual(callOf("test").objectiveAchieved, false);
-});
-
-test("Zusammenfassungen aus: kein Modellaufruf, kein Ziel und kein Text vom Anbieter", () => {
+test("Zusammenfassungen aus: kein Modellaufruf, kein Ergebnis und kein Text vom Anbieter", () => {
   assert.equal(modelCallsOfOtherTenant, 0);
-  assert.equal(callOf("aus").objectiveAchieved, null);
+  assert.equal(callOf("aus").result, null);
   assert.equal(callOf("aus").summary, null);
 });
 
-test("Modell faellt aus: kein Ziel, und der Anbieter-Text steht weder am Anruf noch in einer Meldung", () => {
-  assert.equal(callOf("fehler").objectiveAchieved, null);
+test("Modell faellt aus: kein Ergebnis, und der Anbieter-Text steht weder am Anruf noch in einer Meldung", () => {
+  assert.equal(callOf("fehler").result, null);
   assert.equal(callOf("fehler").summary, null);
   assert.deepEqual(stand.notifications.filter((m) => m.callId === "call_3491_fehler" && String(m.body).includes(PROVIDER_SUMMARY)), []);
 });
 
-test("Anruf nicht abgeschlossen: kein Modellaufruf fuer das Auftragsurteil", () => {
+test("Anruf nicht abgeschlossen: kein Modellaufruf", () => {
   assert.equal(callOf("gescheitert").status, "failed");
   assert.equal(modelCallsOfFailedCall, 0);
 });
 
-test("Eingehender Anruf: das Auftragsurteil laeuft nur ueber den Abschluss, ein Modellaufruf", () => {
+test("Eingehender Anruf: die Auswertung laeuft nur ueber den Abschluss, ein Modellaufruf", () => {
   assert.equal(modelCallsOfInboundCall, 1);
 });
 
-test("Modell faellt aus: das Betriebslog nennt den Fehler je ausgefallenem Urteil, ausgehend und eingehend", () => {
+test("Modell faellt aus: das Betriebslog nennt den Fehler je ausgefallener Auswertung, ausgehend und eingehend", () => {
   const zeilen = srv.stdout.split("\n").filter((z) => z.startsWith("[summary] "));
   assert.equal(zeilen.length, 2, srv.stdout);
 });

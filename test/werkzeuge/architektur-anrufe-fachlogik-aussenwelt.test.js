@@ -41,8 +41,8 @@ function relativ(von, ziel) {
 }
 
 const VERBOTEN = [
-  "src/store.js",
-  "src/store.ts",
+  "src/store/eingang.js",
+  "src/store/eingang.ts",
   "src/store/state-ops.js",
   "src/db/pool.js",
   "src/utils/anfrage.ts",
@@ -65,5 +65,5 @@ test("Fachlogik des Anrufbereichs darf reine Hilfen wie src/utils/timer.ts impor
 
 test("Fachlogik des Anrufbereichs in src/elevenlabs/ wird ebenfalls geprüft", () => {
   const von = "src/elevenlabs/medienweg.js";
-  assert.deepEqual(verstoesse(von, "src/store.js"), [`${REGEL}: ${von} → src/store.js`]);
+  assert.deepEqual(verstoesse(von, "src/store/eingang.js"), [`${REGEL}: ${von} → src/store/eingang.js`]);
 });

@@ -98,6 +98,8 @@ for (const [art, staging] of [
     const { meldung } = await endetVorK6(t, { art, staging });
     const [mangel, ...weitere] = maengel(meldung);
     assert.match(mangel.satz, /datenbank/i);
+    assert.match(mangel.satz, /\bDATABASE_URL\b/);
+    assert.doesNotMatch(mangel.satz, /staging-last/, "DATABASE_URL steht am Dienst und nicht in der Gruppe staging-last");
     assert.notEqual(mangel.grund, "datenbank_nicht_erreichbar", "dieser Grund gilt fuer den eigenen Zugang des Laufs zur Datenbank und schickt zu STAGING_DATENBANK_URL");
     assert.deepEqual(weitere, []);
   });

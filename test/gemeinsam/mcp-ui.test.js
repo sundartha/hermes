@@ -138,7 +138,6 @@ const contextReceivedOutput = z.object({
 const callOutput = z.object({
   ...callStatusOutput.shape,
   result_summary: z.string().nullable(),
-  objective_achieved: z.union([z.boolean(), z.string()]).nullable(),
   context_received: contextReceivedOutput,
 });
 
@@ -348,7 +347,7 @@ test("T-UI-server-cap: Server deklariert io.modelcontextprotocol/ui (Pflicht fue
 const RICH_TRANSCRIPT = {
   status: "completed",
   summary: "Termin Donnerstag 14:30 bei Salon Bella gebucht.",
-  objectiveAchieved: true,
+  result: { reached: "person", counterpartyAnswer: null, nextSteps: [] },
   transcript: [
     { role: "agent", text: "Guten Tag, ich rufe im Auftrag von Antonio an.", at: "2026-06-26T10:00:01.000Z" },
     { role: "callee", text: "Donnerstag 14:30 koennen wir machen.", at: "2026-06-26T10:00:05.000Z" },
@@ -362,15 +361,12 @@ const RICH_TRANSCRIPT = {
 const transcriptOutput = z.object({
   call_id: z.string(),
   result_summary: z.string(),
-  objective_achieved: z.union([z.boolean(), z.string()]),
-  outcome: z.string().nullable(),
-  commitments: z.array(z.string()),
-  counterparty_commitments: z.array(z.string()),
-  open_points: z.array(z.string()),
+  reached: z.enum(["person", "mailbox", "nobody"]).nullable(),
+  counterparty_answer: z.object({ kind: z.enum(["agreed", "declined"]), text: z.string() }).strict().nullable(),
   next_steps: z.array(z.object({ who: z.string().nullable(), what: z.string(), until: z.string().nullable() })),
 });
 
-test("T-P2-UI-AC1: Stufe 0 additiv - Textblock (Summary/Ziel) + schema-validiertes structuredContent", async () => {
+test("T-P2-UI-AC1: Stufe 0 additiv - Textblock (Ergebnis) + schema-validiertes structuredContent", async () => {
   await withGateway(RICH_TRANSCRIPT, async () => {
     const { tools } = captureUi({ uiHost: capableHost() });
     const { config, handler } = tools.get("get_call_result");
@@ -382,42 +378,29 @@ test("T-P2-UI-AC1: Stufe 0 additiv - Textblock (Summary/Ziel) + schema-validiert
     assert.deepEqual(
       Object.keys(textObj).sort(),
       [
-        "appointment",
-        "commitments",
-        "counterparty_commitments",
+        "counterparty_answer",
         "failure_reason",
         "next_steps",
-        "objective_achieved",
-        "open_points",
-        "outcome",
+        "reached",
         "result_pending",
-        "result_reason",
-        "result_state",
         "result_summary",
       ],
-      "Textblock: Summary/Ziel/Ergebnis-Karte ohne call_id (kein Roh-Transkript)",
+      "Textblock: Zusammenfassung und Ergebnis-Karte ohne call_id (kein Roh-Transkript)",
     );
 
     assert.ok(result.structuredContent, "structuredContent vorhanden");
     assert.deepEqual(Object.keys(result.structuredContent).sort(), [
-      "appointment",
       "call_id",
-      "commitments",
-      "counterparty_commitments",
+      "counterparty_answer",
       "failure_reason",
       "next_steps",
       "objective",
-      "objective_achieved",
-      "open_points",
-      "outcome",
+      "reached",
       "result_pending",
-      "result_reason",
-      "result_state",
       "result_summary",
       "to",
     ]);
     assert.equal(result.structuredContent.call_id, "call_1");
-    assert.equal(result.structuredContent.objective_achieved, true);
     assert.doesNotThrow(
       () => transcriptOutput.parse(result.structuredContent),
       "structuredContent validiert gegen outputSchema",
@@ -471,19 +454,13 @@ test("T-P2-UI-AC4: Whitelist (DSGVO) - Roh-Transkript NIE in structuredContent/T
       assert.ok(!serialized.includes(leak), `kein Leck von "${leak}" im Tool-Result`);
     }
     assert.deepEqual(Object.keys(result.structuredContent).sort(), [
-      "appointment",
       "call_id",
-      "commitments",
-      "counterparty_commitments",
+      "counterparty_answer",
       "failure_reason",
       "next_steps",
       "objective",
-      "objective_achieved",
-      "open_points",
-      "outcome",
+      "reached",
       "result_pending",
-      "result_reason",
-      "result_state",
       "result_summary",
       "to",
     ]);
@@ -1102,7 +1079,7 @@ test("T-W2-place-shape: place_call laeuft jetzt ueber registerTool, traegt _meta
     assert.ok(result.structuredContent, "structuredContent jetzt vorhanden (W0 kannte undefined)");
     assert.deepEqual(Object.keys(result.structuredContent).sort(), [
       "answered_at", "call_id", "context_received", "deduplicated", "duration_s", "failure_reason",
-      "last_transcript_lines", "objective", "objective_achieved", "recipient_name", "result_summary", "server_time", "started_at", "status", "to",
+      "last_transcript_lines", "objective", "recipient_name", "result_summary", "server_time", "started_at", "status", "to",
     ]);
     assert.equal(result.structuredContent.call_id, "call_1");
     assert.equal(result.structuredContent.status, "dialing");
@@ -1110,7 +1087,6 @@ test("T-W2-place-shape: place_call laeuft jetzt ueber registerTool, traegt _meta
     assert.deepEqual(result.structuredContent.last_transcript_lines, []);
     assert.equal(result.structuredContent.failure_reason, null);
     assert.equal(result.structuredContent.result_summary, null);
-    assert.equal(result.structuredContent.objective_achieved, null);
     assert.deepEqual(result.structuredContent.context_received, {
       active: false,
       summary: false,
