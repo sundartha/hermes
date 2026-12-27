@@ -5,7 +5,7 @@ import { initInhaltAufPglite } from "../anrufe/init-inhalt-pglite.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { TELNYX_TEST_PEER_NUMBER } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { agentKonfig } from "./el-vorlage-variablen.mjs";
+import { agentKonfig, rendern } from "./el-vorlage-variablen.mjs";
 
 const HTTP_OK = 200;
 
@@ -54,11 +54,6 @@ export async function vorspannInit(srv, identity, auftrag = {}) {
   assert.ok(srv.vorspannAttrappe.pfade.includes("/v2/calls"), "Vorbedingung: der Vorspann-Anruf wurde gewaehlt");
   return initInhaltAufPglite(srv, { callId: JSON.parse(antwort).callId });
 }
-
-const PLATZHALTER = /\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g;
-const LEER = "";
-export const rendern = (satz, variablen) =>
-  satz.replace(PLATZHALTER, (treffer, name) => String(variablen[name] ?? LEER));
 
 function stringBlaetter(wert) {
   if (typeof wert === "string") return [wert];
