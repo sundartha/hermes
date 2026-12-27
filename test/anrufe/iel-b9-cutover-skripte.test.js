@@ -196,8 +196,8 @@ describe("IEL-B9 A: Ziel-Urteil von beleg-init", () => {
     assert.equal(gemeldetesZiel(ausgabe).urteil, "GRUEN");
   });
 
-  it("IEL-B9-3: die Werkzeug-URLs aus elevenlabs/tool_configs teilen den Origin der Init-Adresse", () => {
-    const werkzeuge = WERKZEUG_NAMEN.map(ladeWerkzeug);
+  it("IEL-B9-3: die Werkzeug-URLs aus elevenlabs/tool_configs/produktion teilen den Origin der Init-Adresse", () => {
+    const werkzeuge = WERKZEUG_NAMEN.map((name) => ladeWerkzeug(name, "produktion.json"));
     const urls = [...JSON.stringify(werkzeuge).matchAll(/"url":"([^"]+)"/g)].map((treffer) => treffer[1]);
     assert.ok(urls.length >= MIN_WERKZEUG_URLS, `Positiv-Kontrolle: zu wenige URLs gefunden (${urls.length})`);
     const inProduktion = (url) => url.replace("{{system__env_hermes_host}}", SUNDARTHA_HOST);
