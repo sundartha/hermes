@@ -1,5 +1,4 @@
 import { schlafe } from "../utils/eingang.ts";
-import { PruefFehler } from "./kunde-sql.ts";
 
 export interface Runner<Argumente extends unknown[]> {
   withClient: <T>(arbeit: (...argumente: Argumente) => Promise<T>) => Promise<T>;
@@ -18,7 +17,6 @@ export function macheSchreibvorgaenge(): Schreibvorgaenge {
   const beobachter = new Set<(fehler: unknown) => void>();
 
   function meldeVerlust(fehler: unknown): void {
-    if (fehler instanceof PruefFehler) return;
     for (const melden of beobachter) melden(fehler);
   }
 

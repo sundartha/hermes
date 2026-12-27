@@ -76,7 +76,10 @@ sitzung|POST|/api/onboard/retry|401|webauth|webAuth vor adminOnly - kauft Nummer
 sitzung|GET|/api/portal/state|401|webauth|Sitzungs-Cookie fehlt
 sitzung|GET|/api/self-service/state|401|webauth|Sitzungs-Cookie fehlt
 sitzung|POST|/api/self-service/settings|401|webauth|Sitzungs-Cookie fehlt
-sitzung|POST|/api/self-service/private-number|401|webauth|Sitzungs-Cookie fehlt
+sitzung|POST|/api/self-service/private-number/connect|401|webauth|Sitzungs-Cookie fehlt
+sitzung|POST|/api/self-service/private-number/confirm|401|webauth|Sitzungs-Cookie fehlt
+sitzung|POST|/api/self-service/private-number/remove|401|webauth|Sitzungs-Cookie fehlt
+fehlt|POST|/api/self-service/private-number|404|keine|in #9697 geloescht (Nummer eintippen)
 sitzung|POST|/api/self-service/konto-email|401|webauth|Sitzungs-Cookie fehlt
 sitzung|GET|/api/self-service/billing/status|401|webauth|Sitzungs-Cookie fehlt
 fehlt|POST|/api/self-service/billing/setup-checkout|404|keine|in #8690 geloescht (Stripe-Bezahlseite)

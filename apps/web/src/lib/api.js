@@ -248,7 +248,7 @@ export function confirmPhone(privateNumber) {
 }
 
 export function removePhone() {
-  return apiRequest(PRIVATE_NUMBER_PATH, { method: "POST", body: { privateNumber: "" } });
+  return apiRequest(`${PRIVATE_NUMBER_PATH}/remove`, { method: "POST" });
 }
 
 export async function loadAuthState() {
