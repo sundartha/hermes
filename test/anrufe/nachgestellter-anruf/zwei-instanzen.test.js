@@ -53,8 +53,8 @@ const MODELL_URTEIL = Object.freeze({
   summary: ZUSAMMENFASSUNG,
   actionItems: [],
   objective_achieved: true,
-  confirmed_by_counterparty: true,
-  confirmation_quote: ZEILEN[1],
+  reached: "person",
+  counterparty_answer: { kind: "agreed", text: "Der Termin steht.", quote: ZEILEN[1] },
 });
 const modellAntwort = makeJsonMessage("msg_7220");
 const ANRUF_SQL = "SELECT status, answered_at, stream_token, from_e164, elevenlabs_conversation_id, billed_at FROM call WHERE id = $1";

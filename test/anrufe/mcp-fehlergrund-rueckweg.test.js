@@ -139,6 +139,8 @@ test("6b: AWAIT_EVENT_OUTPUT-Kontrakt bleibt additiv - alle Bestandsfelder sind 
     "counterparty_commitments",
     "open_points",
     "next_steps",
+    "reached",
+    "counterparty_answer",
   ]) {
     assert.ok(Object.hasOwn(data, field), `Bestandsfeld ${field} fehlt`);
   }
@@ -223,6 +225,8 @@ function callWithRestrictedData(overrides = {}) {
       commitments: [`Karte ${SECRET_CARD} wird belastet`],
       counterpartyCommitments: [`PIN ist ${SECRET_PIN}`],
       openPoints: [`Personalausweisnummer ${SECRET_GOVERNMENT_ID} pruefen`],
+      reached: "person",
+      counterpartyAnswer: { kind: "agreed", text: `Zahlt mit Karte ${SECRET_CARD}` },
       nextSteps: [{ who: "customer", what: `Karte ${SECRET_CARD} erneut nennen`, until: null }],
     },
   };
@@ -253,6 +257,7 @@ function assertMaskedSummaryAndCard(data) {
   assert.deepEqual(data.commitments, ["Karte ****1111 wird belastet"]);
   assert.ok(data.counterparty_commitments[0].includes("[restricted-credential]"));
   assert.ok(data.open_points[0].includes("[restricted-government-id]"));
+  assert.deepEqual(data.counterparty_answer, { kind: "agreed", text: "Zahlt mit Karte ****1111" });
   assert.deepEqual(data.next_steps, [{ who: "customer", what: "Karte ****1111 erneut nennen", until: null }]);
 }
 

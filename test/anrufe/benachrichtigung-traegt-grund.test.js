@@ -27,7 +27,7 @@ const AGENT = { role: "agent", text: "Guten Tag, ich rufe wegen eines Termins an
 const ANSAGE = { role: "caller", text: "Sie sind mit der Mailbox verbunden.", at: ANGENOMMEN_UM };
 
 const MODELL_ANTWORT = {
-  [MAILBOX]: { summary: MAILBOX_SUMME, actionItems: [], mailbox_only: true },
+  [MAILBOX]: { summary: MAILBOX_SUMME, actionItems: [], reached: "mailbox" },
   [EINGEHEND]: { summary: EINGEHEND_SUMME, actionItems: [] },
 };
 
