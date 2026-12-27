@@ -214,6 +214,17 @@ function numberStateTests() {
     }
   }
 
+  for (const [name, numberStatus, sentence] of [["wird eingerichtet", "provisioning", SETTING_UP], ["ist noch nicht zugeteilt", "none", NONE]]) {
+    test(`Eine Zahlung ist offen und die Nummer ${name}: Die Karte nennt auch die offene Zahlung und bietet „Klären“ an`, async () => {
+      await withTab({ reply: having({ zustand: "zahlung_offen", numberStatus }) }, async (tab) => {
+        const seen = await openUntil(tab, `„${sentence}“ steht in der Karte`, cardSays(sentence));
+        assert.match(seen.card, /Zahlung offen/);
+        assert.ok(seen.cardButtons.some(({ text }) => text === "Klären"), "„Klären“ fehlt in der Karte");
+        assert.ok(!allTexts(seen).includes(ANSWERS), `Zugleich steht „${ANSWERS}“ da`);
+      });
+    });
+  }
+
   for (const [name, options] of [
     ["Laufendes Abo ohne bekannte Gesprächszeit", { remainingMinutes: null }],
     ["Nummer ohne Abo", { zustand: "ohne_abo" }],

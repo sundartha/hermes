@@ -41,7 +41,6 @@ export const CALL = Object.freeze({
 
 export const PHONE = Object.freeze({ width: 390, height: 844 });
 export const DESKTOP = Object.freeze({ width: 1280, height: 800 });
-export const SMALLEST_TOUCH_HEIGHT = 44;
 const BROWSER_LANGUAGE = Object.freeze({ de: "de-DE", en: "en-US" });
 const MS_PER_SECOND = 1000;
 const PERIOD_END_S = Date.parse("2027-01-14T12:00:00Z") / MS_PER_SECOND;

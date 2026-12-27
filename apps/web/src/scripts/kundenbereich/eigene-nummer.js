@@ -27,16 +27,16 @@ const submit = byId("kb-eigene-speichern");
 const cancel = byId("kb-eigene-abbrechen");
 const note = byId("kb-eigene-hinweis");
 
-let latestData = null;
+let latestLoad = null;
 let staleSinceSave = null;
 let editing = false;
 let sending = false;
 let noteKey = "";
 
-function select({ state, data }) {
+function select({ state, data, loadedIn }) {
   if (state !== AUTH_STATE.AUTHENTICATED) return null;
-  latestData = data;
-  const sinceSaved = staleSinceSave?.data === data ? staleSinceSave : null;
+  latestLoad = loadedIn;
+  const sinceSaved = staleSinceSave?.loadedIn === loadedIn ? staleSinceSave : null;
   const mask = sinceSaved ? "" : data.privateNumber || "";
   const stored = sinceSaved ? sinceSaved.stored : Boolean(mask);
   return { mask, stored, editing, sending, noteKey };
@@ -83,7 +83,7 @@ async function send(number, failedKey) {
   show("");
   try {
     const { hasPrivateNumber } = await savePrivateNumber(number);
-    staleSinceSave = { data: latestData, stored: hasPrivateNumber };
+    staleSinceSave = { loadedIn: latestLoad, stored: hasPrivateNumber };
     sending = false;
     edit(false);
     show(number ? "konto.gespeichert" : "konto.entfernt");

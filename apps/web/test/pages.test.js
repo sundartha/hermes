@@ -38,7 +38,7 @@ const LEGAL_PAGES = [
 ];
 
 const TRANSLATED_LEGAL_PAGES = ["legal/terms/index.html", "legal/privacy/index.html", "legal/imprint/index.html"];
-const CUSTOMER_AREA = ["app/index.html", "app/bezahlen/index.html", "app/nummer/index.html"];
+const CUSTOMER_AREA = ["app/index.html", "app/bezahlen/index.html"];
 const REDIRECTS = {
   "so-funktionierts/index.html": "/#loslegen",
   "preise/index.html": "/#preise",

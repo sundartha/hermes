@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 const HERMES = "https://hermes.invalid";
 
 export const ZIEL = Object.freeze({
-  FERTIG: "/app/nummer?sub=ok",
-  GLEICH: "/app/nummer?sub=pending",
+  FERTIG: "/app?sub=ok",
+  GLEICH: "/app?sub=pending",
   FEHLGESCHLAGEN: "/app/bezahlen?sub=failed",
   KONTO_VORHANDEN: "/app/bezahlen?sub=account_exists",
   ANMELDEN: "/auth/login",

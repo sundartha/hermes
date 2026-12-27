@@ -33,10 +33,8 @@ const PAGES = [
   "legal/imprint/index.html",
   "app/index.html",
   "app/bezahlen/index.html",
-  "app/nummer/index.html",
 ];
 const SIGN_IN_AT_GATEWAY = "/auth/login";
-const OPENED_BY_SCRIPT = ["/app#verbinden"];
 
 function homeHasId(id) {
   return readFileSync(join(DIST_DIR, "index.html"), "utf8").includes(` id="${id}"`);
@@ -44,9 +42,7 @@ function homeHasId(id) {
 
 function routeExists(href) {
   const [path, anchor] = href.split("#");
-  if (anchor !== undefined) {
-    return OPENED_BY_SCRIPT.includes(href) || (path === "/" && homeHasId(anchor));
-  }
+  if (anchor !== undefined) return path === "/" && homeHasId(anchor);
   if (href === "/") return existsSync(join(DIST_DIR, "index.html"));
   const clean = href.replace(/^\//, "").replace(/\/$/, "");
   return (
