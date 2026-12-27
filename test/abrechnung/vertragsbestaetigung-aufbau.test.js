@@ -16,7 +16,7 @@ const MAILS = [
     vertragsdaten: [
       "Tarif: Hermes Pro",
       "Vertragsschluss: 24.12.2026",
-      "Preis: 9,99 € im Monat",
+      "Preis: 19,99 € im Monat",
       "Einrichtung, einmalig: 2,00 €",
       "Enthalten: 1 Rufnummer, 120 Gesprächsminuten im Monat",
       "Laufzeit: 1 Monat, verlängert sich monatlich",
@@ -50,7 +50,7 @@ const MAILS = [
     vertragsdaten: [
       "Plan: Hermes Pro",
       "Date of contract: 24 Dec 2026",
-      "Price: €9.99 per month",
+      "Price: €19.99 per month",
       "Set-up, one-off: €2.00",
       "Included: 1 phone number, 120 call minutes per month",
       "Term: 1 month, renews monthly",

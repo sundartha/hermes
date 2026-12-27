@@ -3,6 +3,7 @@ import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { assertClean, findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
+import { assertAmountsFit } from "./startseite-im-browser.js";
 
 const GATEWAY = "https://app.sundartha.com";
 const CONSENT_LOG = `${GATEWAY}/api/cookie-consent`;
@@ -18,6 +19,7 @@ const SMALL_PHONE = Object.freeze({ width: 375, height: 553 });
 const NARROW_PHONE = Object.freeze({ width: 320, height: 568 });
 
 const PLANS = "document.getElementById(\"preise\")";
+const PLAN_CARDS = "#preise label";
 const ROUNDING_PX = 1;
 const COOKIE_BUTTONS = '[role="dialog"] button';
 const PLAN_NAMES = Object.freeze(["Starter", "Pro"]);
@@ -26,9 +28,9 @@ const NAMES_IN_BOTH_LANGUAGES = new Set(PLAN_NAMES);
 const OFFER = {
   en: {
     starter: { price: "€4.99", button: "Choose Starter", href: `${GATEWAY}/app/bezahlen?tarif=starter` },
-    pro: { price: "€9.99", button: "Choose Pro", href: `${GATEWAY}/app/bezahlen?tarif=business` },
+    pro: { price: "€19.99", button: "Choose Pro", href: `${GATEWAY}/app/bezahlen?tarif=business` },
     setupFee: "+ €2 one-time setup fee",
-    perDay: "33 cents a day",
+    perDay: "67 cents a day",
     vat: "VAT",
     necessaryOnly: "Necessary only",
     title: /AI assistant/,
@@ -36,9 +38,9 @@ const OFFER = {
   },
   de: {
     starter: { price: "4,99 €", button: "Starter wählen", href: `${GATEWAY}/app/bezahlen?tarif=starter` },
-    pro: { price: "9,99 €", button: "Pro wählen", href: `${GATEWAY}/app/bezahlen?tarif=business` },
+    pro: { price: "19,99 €", button: "Pro wählen", href: `${GATEWAY}/app/bezahlen?tarif=business` },
     setupFee: "+ 2 € einmalige Setup-Gebühr",
-    perDay: "33 Cent am Tag",
+    perDay: "67 Cent am Tag",
     vat: "Mehrwertsteuer",
     necessaryOnly: "Nur notwendige",
     title: /KI-Assistent/,
@@ -229,6 +231,19 @@ function windowSizeTests(onPhone) {
   }
 }
 
+function amountTests(onPhone) {
+  for (const size of [LARGE_PHONE, PHONE, SMALL_PHONE, NARROW_PHONE]) {
+    test(`${size.width}×${size.height}: Der Betrag jedes Tarifs steht auf einer Zeile innerhalb seiner Karte, in beiden Sprachen`, () =>
+      onPhone(size, async (tab) => {
+        for (const lang of ["en", "de"]) {
+          await switchLanguage(tab, lang);
+          const { starter, pro } = OFFER[lang];
+          await assertAmountsFit(tab, { cards: PLAN_CARDS, amounts: [starter.price, pro.price], where: `${size.width}×${size.height}, ${lang}` });
+        }
+      }));
+  }
+}
+
 describe("Startseite auf dem Handy: Tarife", { skip: SKIP }, () => {
   let site;
   let server;
@@ -301,6 +316,7 @@ describe("Startseite auf dem Handy: Tarife", { skip: SKIP }, () => {
   });
 
   windowSizeTests(onPhone);
+  amountTests(onPhone);
 
   test("„DE“ übersetzt jeden sichtbaren und vorgelesenen Text der Tarife ohne Neuladen, „EN“ stellt ihn wieder her", () =>
     onPhone({}, async (tab, plans) => {
