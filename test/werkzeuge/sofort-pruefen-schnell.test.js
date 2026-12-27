@@ -15,6 +15,7 @@ const VERSTOSS_EXIT = 2;
 const LEER = "";
 const WEG = /So geht es richtig: \S/;
 const ECHTE_CI = readFileSync(fileURLToPath(new URL("../../.github/workflows/ci.yml", import.meta.url)), "utf8");
+const EINGABE_SPAETER_SEKUNDEN = "0.5";
 const DATEIEN_WEIT_UEBER_DER_ALTEN_GRENZE = 100;
 const arbeitsbaeume = [];
 
@@ -54,6 +55,12 @@ function hook(ordner, pfad) {
   return skriptLauf(`Hook sofort-pruefen für ${pfad}`, ["node", HOOK], { input: eingabe, env: ohneGitUmgebung() });
 }
 
+function hookMitSpaeterEingabe(ordner, pfad) {
+  const eingabe = JSON.stringify({ cwd: ordner, tool_input: { file_path: join(ordner, pfad) } });
+  const befehl = '(sleep "$1"; printf %s "$2") | node "$3"';
+  return skriptLauf(`Hook sofort-pruefen für ${pfad} mit später Eingabe`, ["sh", "-c", befehl, "sh", EINGABE_SPAETER_SEKUNDEN, eingabe, HOOK], { env: ohneGitUmgebung() });
+}
+
 function still(lauf, name) {
   assert.equal(lauf.status, 0, name);
   assert.equal(lauf.stderr, LEER, name);
@@ -73,6 +80,13 @@ test("Syntaxfehler in src/ und scripts/ wird mit Datei, Zeile und Weg gemeldet",
   assert.equal(skripte.status, VERSTOSS_EXIT);
   assert.match(skripte.stderr, /^scripts\/kaputt\.mjs:1 {2}syntax {2}SyntaxError[^\n]*So geht es richtig: \S/m);
   still(await hook(ordner, "scripts/ganz.mjs"), "scripts/ganz.mjs");
+});
+
+test("Kommt die Eingabe erst nach dem Start des Hooks an, meldet er den Syntaxfehler trotzdem", ZEITGRENZE, async () => {
+  const ordner = arbeitsbaum({ "src/kaputt.js": "const = 1;\n" });
+  const lauf = await hookMitSpaeterEingabe(ordner, "src/kaputt.js");
+  assert.equal(lauf.status, VERSTOSS_EXIT, "der Hook hat die Eingabe nicht abgewartet und nichts geprüft");
+  assert.match(lauf.stderr, /^src\/kaputt\.js:1 {2}syntax {2}SyntaxError/m);
 });
 
 test("Syntax wird nur fuer js und mjs unter src/ und scripts/ geprueft", ZEITGRENZE, async () => {

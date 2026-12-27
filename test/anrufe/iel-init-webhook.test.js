@@ -13,7 +13,7 @@ import {
   sipHeadersFormOf,
 } from "../../src/elevenlabs/registry.ts";
 import { INIT_WEBHOOK_TOKEN_MIN_LENGTH, zugangsFingerabdruck } from "../../src/begriffe/inbound-path-decision.ts";
-import { hasInboundNotice } from "../../src/i18n/inbound-notice.ts";
+import { hasInboundNotice } from "../../src/i18n/eingang.ts";
 import { LOCALES, localeFor } from "../../src/i18n/locales.ts";
 import {
   ELEVENLABS_INIT_PATH,

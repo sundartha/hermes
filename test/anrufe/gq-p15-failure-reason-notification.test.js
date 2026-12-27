@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { LOCALES, SUPPORTED_LANGUAGES } from "../../src/i18n/locales.ts";
 import { FAILURE_REASON_BASE_TOKENS } from "../../src/begriffe/failure-reason.ts";
 import { CAP_FAILURE_REASON, BUDGET_FAILURE_REASON, makeCallFinish } from "../../src/anrufe/eingang.ts";
-import { FAILURE_REASON_TEXTS } from "../../src/i18n/failure-reason-texts.ts";
+import { FAILURE_REASON_TEXTS } from "../../src/i18n/eingang.ts";
 import { seedCall } from "../helpers.js";
 
 const TARGET = "+4915112345678";

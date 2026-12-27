@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { SPOKEN_TRANSLITERATION_STEMS as TRANSLITERATION_STEMS } from "../umlaut-stems-helper.js";
-import { greetingTemplatesFor } from "../../src/i18n/greeting-catalog.ts";
+import { greetingTemplatesFor } from "../../src/i18n/eingang.ts";
 
 const OWNER_NAME = "Jonas Beispiel";
 const OWNER_VORNAME = "Jonas";

@@ -10,7 +10,7 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 import { ELEVENLABS_HOECHSTDAUER_S } from "../../src/begriffe/anrufe.ts";
 import { publicCall } from "../../src/store/views.ts";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
-import { MS_PER_SECOND } from "../../src/utils/timer.ts";
+import { MS_PER_SECOND } from "../../src/utils/eingang.ts";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
 import { CONVERSATION_IN_PROGRESS } from "../fixtures/elevenlabs-conversations.js";
 import { storeOpsFacade, withFetch } from "../helpers.js";

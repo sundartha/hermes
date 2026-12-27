@@ -4,11 +4,9 @@ import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
 import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
 
 export const MANDANT = "t_start_h7b";
-const ANRUFE_LESEN = "SELECT * FROM call WHERE tenant_id = $1";
 const LAUFENDE_ANRUFE_LESEN = "FROM anruf_frist WHERE art = 'beginn'";
 const ZUSTAND = { gelesen: false, rueckfrageImGespraech: false };
 const ANGENOMMEN_VOR_DER_FRAGE_MS = 60_000;
-export const GELESEN_BEI_DER_UEBERNAHME = [];
 
 export const BEENDETER_ANRUF = "call_h7b_beendet";
 export const BEANTWORTETER_ANRUF = "call_h7b_beantwortet";
@@ -26,7 +24,6 @@ function beobachteteDatenbank(db, { lesenScheitert, neuerAnruf }) {
       ZUSTAND.gelesen = true;
       if (neuerAnruf && erstesLesen) await anrufNurInDerDatenbank(db);
     }
-    if (String(text).startsWith(ANRUFE_LESEN) && ZUSTAND.gelesen) GELESEN_BEI_DER_UEBERNAHME.push(String(text));
     return ausfuehren(text, ...rest);
   };
   return new Proxy(db, {
@@ -56,7 +53,6 @@ export async function startMitDatenbank({ lesenScheitert = false, neuerAnruf = f
     SESSION_SECRET: "start-h7b-signierwert",
   });
   ZUSTAND.gelesen = false;
-  GELESEN_BEI_DER_UEBERNAHME.length = 0;
   ZUSTAND.rueckfrageImGespraech = rueckfrageImGespraech;
   let store = null;
   const anlegen = aufraeumenVormerken(() => store);

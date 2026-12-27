@@ -3,7 +3,7 @@ import { after, before, test } from "node:test";
 
 import { seedCall, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { maskNumber } from "../../src/util.ts";
+import { maskNumber } from "../../src/utils/eingang.ts";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const STORED_CALL_ID = "call_kundendaten";

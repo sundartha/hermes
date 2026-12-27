@@ -2,8 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { msSeitAnnahme } from "../../src/anrufe/eingang.ts";
-import { INBOUND_NOTICES, hasInboundNotice } from "../../src/i18n/inbound-notice.ts";
-import { EROEFFNUNG_DEFEKT, EROEFFNUNG_VARIANTE, inboundEroeffnungDefekte } from "../../src/i18n/inbound-opening.ts";
+import {
+  INBOUND_NOTICES,
+  hasInboundNotice,
+  EROEFFNUNG_DEFEKT,
+  EROEFFNUNG_VARIANTE,
+  inboundEroeffnungDefekte,
+} from "../../src/i18n/eingang.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
 
 const OWNER_NAME = "Jonas Beispiel";

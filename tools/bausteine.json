@@ -290,7 +290,7 @@
   ],
   "testEingaenge": [
     "^src/utils/zeitquelle\\.ts$",
-    "^src/utils/log-geheimnisse\\.ts$",
+    "^src/utils/eingang\\.ts$",
     "^src/sperrdaten/eingang\\.ts$",
     "^src/anrufe/eingang\\.ts$",
     "^src/anrufe/routen/[^_/][^/]*\\.[jt]s$",

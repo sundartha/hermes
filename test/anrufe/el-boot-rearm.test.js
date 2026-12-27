@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { seedCall, seedState } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
-import { MS_PER_SECOND } from "../../src/utils/timer.ts";
+import { MS_PER_SECOND } from "../../src/utils/eingang.ts";
 import {
   CONVERSATION_DONE_WITH_ANALYSIS,
   ERROR_ENVELOPES,

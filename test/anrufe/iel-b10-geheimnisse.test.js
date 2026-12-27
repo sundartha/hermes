@@ -4,7 +4,7 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import { pathToFileURL } from "node:url";
 
-import { RENDER_API_BASE, schreibeRenderEnvVar } from "../../src/render-api.ts";
+import { RENDER_API_BASE, schreibeRenderEnvVar } from "../../src/utils/eingang.ts";
 import { makeAusgabeWaechter } from "../../scripts/iel-geheimnisse-ausgabe.mjs";
 import { stimmenUrteil } from "../../scripts/iel-geheimnisse-belege.mjs";
 import { ERSTE_ZEILE_MAX_ZEICHEN, ersterAgentEintragUnterbrochen, variablenBeleg } from "../../scripts/iel-geheimnisse-conversation.mjs";

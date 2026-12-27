@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_GREETING } from "../../src/store.js";
-import { ALL_GREETING_TEMPLATES } from "../../src/i18n/greeting-catalog.ts";
+import { ALL_GREETING_TEMPLATES } from "../../src/i18n/eingang.ts";
 
 test("P1b-5 gesprochene Begruessungs-Vorlagen versprechen keine Terminbuchung mehr", () => {
   const NO_BOOKING_PROMISE = /Termin|appointment|rendez-vous/i;
