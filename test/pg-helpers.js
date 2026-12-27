@@ -204,6 +204,8 @@ export async function pgliteAlsRolleOhneSuperuser() {
 
 export const macheRueckfrageSql = (optionen) => pgSpeicher.macheRueckfrageSql(optionen);
 
+export const liesUeberAlleKunden = (runner, abfrage, werte) => pgSpeicher.liesUeberAlleKunden(runner, abfrage, werte);
+
 export { BOOTSTRAP_TENANT_ID };
 export { makePgStore };
 

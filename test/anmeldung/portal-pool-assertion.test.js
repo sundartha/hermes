@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import pg from "pg";
 import { fehlerausgabeVon, fehlerausgabeVonAsync } from "../gemeinsam/fehlerausgabe.js";
+import { gibSystemLeser, SYSTEM_LESER } from "../gemeinsam/system-leser.js";
 import { neuePglite } from "../pglite-helfer.js";
 import { createPortalRunner } from "../../src/kundenkonto/eingang.ts";
 import { portalPoolOptionen } from "../../src/utils/pg-pool.ts";
@@ -155,6 +156,29 @@ test("Portal-Pool: echte Datenbankrolle app_user mit NOBYPASSRLS -> kein Fehler"
   } finally {
     await db.query(`RESET ROLE`);
   }
+});
+
+async function poolAlsMitgliedDerSystemrolle() {
+  const db = await neuePglite();
+  await db.exec("CREATE ROLE app_user NOLOGIN NOBYPASSRLS");
+  await gibSystemLeser(db, "app_user");
+  return { db, pool: poolMitAbfrage((text, werte) => db.query(text, werte)) };
+}
+
+test("Portal-Pool: Erbt die Datenbankrolle die Systemrolle, wird der Start mit [F5] abgelehnt, sonst sähe ein Kunde ohne Wechsel fremde Daten", async () => {
+  const { db, pool } = await poolAlsMitgliedDerSystemrolle();
+  await db.exec(`GRANT ${SYSTEM_LESER} TO app_user WITH INHERIT TRUE; SET ROLE app_user`);
+  await assert.rejects(createPortalRunner({ pool }), (fehler) => {
+    assert.match(fehler.message, /\[F5\]/);
+    assert.ok(fehler.message.includes(SYSTEM_LESER), `die Meldung nennt ${SYSTEM_LESER}, war: ${fehler.message}`);
+    return true;
+  });
+});
+
+test("Portal-Pool: Darf die Datenbankrolle in die Systemrolle nur wechseln, ohne sie zu erben, startet der Pool", async () => {
+  const { db, pool } = await poolAlsMitgliedDerSystemrolle();
+  await db.exec("SET ROLE app_user");
+  await assert.doesNotReject(createPortalRunner({ pool }));
 });
 
 function installierePortalPoolMitClients(t, clients) {
