@@ -174,8 +174,9 @@ describe("Ein Link auf einen Abschnitt der Startseite landet auf dem Handy dort,
   });
 
   async function onPhone(check, options = {}) {
-    const tab = await browser.openTab({ ...PHONE, touch: true, ...options });
+    const tab = await browser.openTab({ ...PHONE, ...options });
     try {
+      assert.ok(await tab.evaluate(`matchMedia("(pointer: coarse)").matches`), "Testaufbau: Der Browser ist ein Touch-Gerät");
       await check(tab, `${server.origin}${HOME_AT_PLANS}`);
     } finally {
       await tab.close();
