@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makePgStore, BOOTSTRAP_TENANT_ID, makePgTestStore } from "../pg-helpers.js";
+import { aufgabenAmAnruf } from "../gemeinsam/aufgaben-am-anruf.js";
 
 function runnerFuer(db, fehlerBei = null) {
   return {
@@ -42,7 +43,7 @@ test("Instanz B schreibt eine Benachrichtigung zu einem Anruf, den nur A geladen
 test("Instanz B liest die Aktionspunkte von A zu einem Anruf, den B nicht geladen hat", async () => {
   const { a, b, callId } = await spaeterAngelegterAnruf();
   await a.addActionItem(callId, "Von A", "todo");
-  const gelesen = await b.callActionItems(callId);
+  const gelesen = await aufgabenAmAnruf(b, callId);
   assert.deepEqual(gelesen.map((punkt) => punkt.text), ["Von A"]);
 });
 
@@ -60,7 +61,7 @@ test("Schlaegt das Lesen des Anrufs fehl, lehnt addActionItem ab und es entsteht
   kaputt = true;
   await assert.rejects(() => b.addActionItem(callId, "Verloren", "todo"), /Lesefehler/);
   kaputt = false;
-  assert.deepEqual(await b.callActionItems(callId), []);
+  assert.deepEqual(await aufgabenAmAnruf(b, callId), []);
 });
 
 test("Schlaegt das Schreiben fehl, entsteht der Punkt nicht und der vorherige bleibt", async () => {
@@ -70,5 +71,5 @@ test("Schlaegt das Schreiben fehl, entsteht der Punkt nicht und der vorherige bl
   kaputt = true;
   await assert.rejects(() => b.addActionItem(callId, "Faellt weg", "todo"), /Lesefehler/);
   kaputt = false;
-  assert.deepEqual((await b.callActionItems(callId)).map((punkt) => punkt.id), [vorher.item.id]);
+  assert.deepEqual((await aufgabenAmAnruf(b, callId)).map((punkt) => punkt.id), [vorher.item.id]);
 });

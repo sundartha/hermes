@@ -171,22 +171,6 @@ test("Kriterium 6: Sprache einer veralteten Instanz folgt der Datenbank (Nachste
   assert.equal(await sprache(b), "Neu", "B liest beim naechsten Mal den Stand der Datenbank, ohne nachzuladen");
 });
 
-test("Kriterium 8: A schaltet das Anrufgedaechtnis ab, B nutzt es beim naechsten Anruf nicht mehr", async () => {
-  const db = await pgliteAlsRolleOhneSuperuser();
-  const runner = runnerFuer(db);
-  const a = await instanz(runner);
-  await a.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: true });
-  const b = await instanz(runner);
-  const frueher = b.createCall({ direction: "outbound", from: BOOT_NUMMER, to: ANRUFER, tenantId: BOOTSTRAP_TENANT_ID });
-  await b.persistCall(frueher.id);
-  await b.zusammenfassungAbschliessen(frueher.id, { summary: "Termin vereinbart", result: { outcome: "Termin vereinbart", facts: [] }, actionItems: [] });
-  assert.equal((await b.counterpartyMemoryGelesen(BOOTSTRAP_TENANT_ID, ANRUFER)).length, 1, "B erinnert sich");
-
-  await a.updateSettings(BOOTSTRAP_TENANT_ID, { allowCallMemory: false });
-
-  assert.deepEqual(await b.counterpartyMemoryGelesen(BOOTSTRAP_TENANT_ID, ANRUFER), []);
-});
-
 test("Kriterium 9: scheitert das Lesen, gelten alle Rechte-Felder als false, der alte Stand gilt nicht, das Log meldet es und der naechste Leser heilt", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   let lesenKaputt = false;

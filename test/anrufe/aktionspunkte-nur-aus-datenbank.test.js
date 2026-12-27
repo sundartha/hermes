@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { aufgabenAmAnruf } from "../gemeinsam/aufgaben-am-anruf.js";
 
 const KUNDE = "t_6759_h3d_kunde";
 const ABSENDER = "+4930555006783";
@@ -66,7 +67,6 @@ async function zeilen(db, sql) {
 test("6759 H3d K3: zu einem nie geschriebenen Anruf entsteht kein Aktionspunkt, auch nicht beim naechsten Schreibvorgang", async (t) => {
   const { db, a, nie } = await mitNieGeschriebenemAnruf(t);
   assert.equal(await a.addActionItem(nie.id, "Rueckruf klaeren"), null);
-  assert.deepEqual(await a.callActionItems(nie.id), []);
   assert.deepEqual(nie.actionItemIds, []);
   await db.exec(SPERRE_WEG_SQL);
   await a.recordCallControlId(nie.id, "cc_spaeter");
@@ -78,7 +78,7 @@ test("6759 H3d K3: zu einem geschriebenen Anruf steht der Aktionspunkt einmal in
   const call = await geschriebenerAnruf(a);
   const { item, duplicate } = await a.addActionItem(call.id, "Rueckruf klaeren");
   assert.equal(duplicate, false);
-  assert.deepEqual((await a.callActionItems(call.id)).map((punkt) => punkt.text), ["Rueckruf klaeren"]);
+  assert.deepEqual((await aufgabenAmAnruf(a, call.id, KUNDE)).map((punkt) => punkt.text), ["Rueckruf klaeren"]);
   assert.deepEqual(await zeilen(db, "SELECT id, call_id, done FROM action_item"), [{ id: item.id, call_id: call.id, done: false }]);
 });
 

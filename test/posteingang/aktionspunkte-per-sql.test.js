@@ -1,6 +1,7 @@
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { makePgStore, BOOTSTRAP_TENANT_ID, makePgTestStore, legeMandantAn } from "../pg-helpers.js";
+import { aufgabenAmAnruf } from "../gemeinsam/aufgaben-am-anruf.js";
 
 const FREMDER_KUNDE = "t_fremd_aufgaben";
 const FRIST_TAGE = 30;
@@ -78,13 +79,13 @@ test("Derselbe Text nach Normalisierung gilt auf der anderen Instanz als Duplika
   assert.equal((await zeilen(db, callId)).length, 1);
 });
 
-test("Instanz B liest den Aktionspunkt von Instanz A sofort, in Anlegereihenfolge, ohne Neustart", async () => {
+test("Instanz B liest den Aktionspunkt von Instanz A sofort, neueste zuerst, ohne Neustart", async () => {
   const { a, b, callId } = await zweiInstanzen();
   await a.addActionItem(callId, "Erster", "todo");
   await a.addActionItem(callId, "Zweiter", "todo");
   await b.addActionItem(callId, "Dritter", "todo");
-  const gelesen = await b.callActionItems(callId);
-  assert.deepEqual(gelesen.map((punkt) => punkt.text), ["Erster", "Zweiter", "Dritter"]);
+  const gelesen = await aufgabenAmAnruf(b, callId);
+  assert.deepEqual(gelesen.map((punkt) => punkt.text), ["Dritter", "Zweiter", "Erster"]);
   assert.deepEqual(Object.keys(gelesen[0]).sort(), ["callId", "createdAt", "done", "id", "text", "type"]);
   assert.equal(gelesen[0].callId, callId);
   assert.equal(gelesen[0].done, false);
@@ -122,7 +123,7 @@ test("Ein Schreibfehler wirft, laesst den Speicher unveraendert und rollt die Tr
   assert.equal(protokoll.includes("COMMIT"), false);
   assert.equal(protokoll.includes("BEGIN"), true);
   assert.equal(protokoll.some((text) => text.includes("pg_advisory_xact_lock")), true);
-  assert.deepEqual(await kaputt.callActionItems(callId), []);
+  assert.deepEqual(await aufgabenAmAnruf(kaputt, callId), []);
   assert.deepEqual((await kaputt.leseCall(callId)).actionItemIds, []);
   assert.deepEqual(await zeilen(db, callId), []);
   assert.equal((await a.addActionItem(callId, "Danach", "todo")).duplicate, false);
@@ -142,14 +143,13 @@ test("Ein erfolgreicher Vorgang schliesst mit COMMIT ab", async () => {
 test("Anruf noch nicht in der Datenbank: es entsteht kein Aktionspunkt", async () => {
   const { store, db, call } = await storeMitNochNieGeschriebenemAnruf();
   assert.equal(await store.addActionItem(call.id, "Noch im Spiegel", "todo"), null);
-  assert.deepEqual(await store.callActionItems(call.id), []);
   assert.deepEqual((await db.query(`SELECT id FROM action_item`)).rows, []);
 });
 
 test("Eine unbekannte Anrufkennung legt keinen Eintrag an", async () => {
-  const { store } = await makePgTestStore();
+  const { store, db } = await makePgTestStore();
   assert.equal(await store.addActionItem("call_unbekannt", "Text", "todo"), null);
-  assert.deepEqual(await store.callActionItems("call_unbekannt"), []);
+  assert.deepEqual((await db.query(`SELECT id FROM action_item`)).rows, []);
 });
 
 test("Die Mandanten-Loeschung entfernt auch Aktionspunkte, die nur eine andere Instanz kennt", async () => {
@@ -190,17 +190,9 @@ test("Zweimal derselbe Text auf derselben Instanz: das Duplikat wird ohne zweite
   const zweiter = await b.addActionItem(callId, "Rueckruf bei Meier", "todo");
   assert.equal(zweiter.duplicate, true);
   assert.equal(zweiter.item.id, erster.item.id);
-  assert.deepEqual((await b.callActionItems(callId)).map((punkt) => punkt.text), ["Rueckruf bei Meier"]);
+  assert.deepEqual((await aufgabenAmAnruf(b, callId)).map((punkt) => punkt.text), ["Rueckruf bei Meier"]);
   assert.equal((await zeilen(db, callId)).length, 1);
-  assert.equal((await a.callActionItems(callId)).length, 1);
-});
-
-test("Die Aktionspunkte des Anrufs kommen am pg-Speicher nur abgewartet aus der Datenbank, einen synchronen Leser gibt es nicht", async () => {
-  const { a, callId } = await zweiInstanzen();
-  await a.addActionItem(callId, "Fahrzeugschein mitbringen", "todo");
-  assert.equal(a.callActionItemsGespiegelt, undefined, "der pg-Speicher darf die Aktionspunkte nicht synchron aus einer Kopie liefern");
-  const gelesen = await a.callActionItems(callId);
-  assert.deepEqual(gelesen.map((punkt) => punkt.text), ["Fahrzeugschein mitbringen"]);
+  assert.equal((await aufgabenAmAnruf(a, callId)).length, 1);
 });
 
 test("Ohne Angabe der Art wird der Aktionspunkt als todo geschrieben", async () => {

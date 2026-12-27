@@ -211,7 +211,6 @@ async function makeFinishStore(state, spies) {
     addNotification: (...args) => spies.notifications.push(args),
     purgeTranscript: () => {},
     tenantContext: () => ({ settings: { agentName: "Hermes" } }),
-    callActionItems: () => [],
     recordUsageEventBestaetigt: async () => {},
     markBilled: () => {},
     markInboxEntry: () => {},
