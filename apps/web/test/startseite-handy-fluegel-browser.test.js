@@ -4,6 +4,9 @@ import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { flyingWing } from "./fluegel-im-browser.js";
 import { assistantName, fixedWingsInSight, isOnLogo, isOver, logoWing, middleOf, WING_FUNCTIONS } from "./fluegelflug-im-browser.js";
+import {
+  assertNothingBelowFooterAfterResizing, assertOnlyFixedWings, assertWingFollowsDownAndUp, assertWingFollowsNewHeading, assertWingSitsAt, placesFromShieldToEnd,
+} from "./fluegelweg-im-browser.js";
 import { assertClean, clickByText, findChrome, NO_ANSWER, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { ASSISTANT_OF_LOGO, CALLER_FUNCTIONS } from "./startbildschirm-im-browser.js";
 import { HALF, inPage, isCovered, scrollToSection, wingOnAnkle } from "./startseite-im-browser.js";
@@ -235,17 +238,42 @@ function flyingAlongTests(onPhone) {
       await untilWingSitsOnAnkle(tab, "Zurück im Schutz");
     }));
 
-  test("Ein Link auf /#preise zeigt nie einen Flügel über den Tarifen; scrollt man von dort zum Schutz, sitzt er an Hermes’ Knöchel", () =>
-    onPhone({ path: `${HOME}#preise` }, async (tab) => {
-      await tab.until("Die Zeit zum Abheben ist verstrichen", `performance.now() > ${LONGER_THAN_TAKEOFF_MS}`);
-      assert.ok(await tab.evaluate(`document.getElementById("preise").contains(document.elementFromPoint(innerWidth / ${HALF}, innerHeight / ${HALF}))`), "Der Link führt nicht zu den Tarifen");
-      assert.deepEqual((await tab.evaluate("window.flight")).route, [], "Über den Tarifen war ein Flügel zu sehen");
-      await scrollToSection(tab, "schutz");
-      await untilWingSitsOnAnkle(tab, "Von den Tarifen zurückgescrollt,");
-    }));
+  test("Ein Link auf /#preise zeigt den Flügel auf der Karte Pro; scrollt man von dort zum Schutz, sitzt er an Hermes’ Knöchel", () =>
+    onPhone({ path: `${HOME}#preise` }, (tab) => assertWingSitsAt(tab, ["preise", "schutz"], "Nach dem Sprung zu den Tarifen")));
 
   test("Ein Link auf /#schutz zeigt den fliegenden Flügel an Hermes’ Knöchel", () =>
     onPhone({ path: `${HOME}#schutz` }, (tab) => untilWingSitsOnAnkle(tab, "Nach dem Sprung")));
+}
+
+function wayToClosingTests(onPhone) {
+  for (const { width, height } of SIZES) {
+    test(`${width}×${height}: Vom Schutz bis zum Schluss und zurück sitzt der Flügel in jedem Abschnitt an seinem Platz und verdeckt keinen Text`, () =>
+      onPhone({ width, height }, async (tab) => {
+        await untilWingSitsOnName(tab, "Nach dem ersten Klingeln");
+        await assertWingFollowsDownAndUp(tab);
+      }));
+  }
+
+  test("Hält man irgendwo zwischen Schutz und Seitenende an, hinunter oder hinauf, ist genau ein Flügel zu sehen", () =>
+    onPhone({ touch: false }, async (tab) => {
+      await untilWingSitsOnName(tab, "Nach dem ersten Klingeln");
+      const places = await placesFromShieldToEnd(tab, STOPS_ON_THE_WAY);
+      const seen = [];
+      for (const place of [...places, ...places.toReversed()]) seen.push(await ask(tab, `wingsAtStop(${place})`));
+      assert.deepEqual(seen.filter(({ flying, fixed }) => !flying || fixed.length > 0), [], "An diesen Stellen fehlt der fliegende Flügel, oder ein fester ist daneben zu sehen");
+    }));
+
+  test("Schaltet man bei den Fragen die Sprache um, sitzt der Flügel danach neben der neuen Überschrift", () =>
+    onPhone({}, async (tab) => {
+      await untilWingSitsOnName(tab, "Nach dem ersten Klingeln");
+      await assertWingFollowsNewHeading(tab);
+    }));
+
+  test("Ändert man bei den Fragen oder am Seitenende die Größe des Fensters, bleibt unter dem Fuß nichts frei", () =>
+    onPhone({}, async (tab) => {
+      await untilWingSitsOnName(tab, "Nach dem ersten Klingeln");
+      await assertNothingBelowFooterAfterResizing(tab, [{ width: 390, height: 553 }, { width: 390, height: 740 }, { width: 430, height: 740 }, { width: 320, height: 454 }, PHONE]);
+    }));
 }
 
 function restingTests(onPhone) {
@@ -256,6 +284,10 @@ function restingTests(onPhone) {
   }
 
   test("Mit „weniger Bewegung“ bleibt der Flügel im Logo", () => onPhone({ reducedMotion: true }, (tab) => assertStaysInLogo(tab, "Trotz „weniger Bewegung“")));
+
+  for (const [why, options] of Object.entries({ "Mit „weniger Bewegung“": { reducedMotion: true }, "Ohne JavaScript": { scripts: false } })) {
+    test(`${why} stehen die Flügel fest im Schutz, in Abschnitt 4 und im Schluss`, () => onPhone(options, assertOnlyFixedWings));
+  }
 
   test("Lädt das Bild des Flügels nicht, bleibt der Flügel im Logo", () =>
     onPhone({ answer: ({ url }) => (WING_PICTURE.test(url) ? NO_ANSWER : null) }, async (tab) => {
@@ -281,11 +313,11 @@ describe("Startseite auf dem Handy: Der Flügel landet auf dem Namen und fliegt 
     removeBuild(site?.workDir);
   });
 
-  async function onPhone({ path = HOME, ...options }, check) {
+  async function onPhone({ path = HOME, scripts = true, ...options }, check) {
     const tab = await browser.openTab({ ...PHONE, touch: true, beforeScripts: [condition("watchWing()")], ...options });
     try {
-      assert.equal(await tab.open(path), HTTP_OK, `Die gebaute Website hat keine Seite ${path}`);
-      assert.ok(await tab.evaluate(clickByText('[role="dialog"] button', "Necessary only")), "Die Cookie-Karte hat keinen Knopf „Necessary only“");
+      assert.equal(await tab.open(path, { scripts }), HTTP_OK, `Die gebaute Website hat keine Seite ${path}`);
+      if (scripts) assert.ok(await tab.evaluate(clickByText('[role="dialog"] button', "Necessary only")), "Die Cookie-Karte hat keinen Knopf „Necessary only“");
       await check(tab);
       assert.deepEqual(tab.scriptErrors, [], "Ein Skript bricht ab");
       await clean(tab);
@@ -296,5 +328,6 @@ describe("Startseite auf dem Handy: Der Flügel landet auf dem Namen und fliegt 
 
   landingTests(onPhone);
   flyingAlongTests(onPhone);
+  wayToClosingTests(onPhone);
   restingTests(onPhone);
 });
