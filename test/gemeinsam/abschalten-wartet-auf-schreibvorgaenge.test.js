@@ -421,6 +421,12 @@ const ANRUF_SCHREIBER = [
     beweis: ({ sql, callId }) => zeileDa(sql, "SELECT 1 FROM anruf_kosten WHERE call_id = $1 AND NOT elevenlabs_loeschen_offen", [callId]),
   },
   {
+    name: "der Vermerk, dass die Kosten eines Anrufs nicht bestimmbar sind,",
+    schreibt: /UPDATE call SET kosten_unbestimmbar/,
+    starte: ({ store, callId, tenantId }) => store.anrufkosten.unbestimmbarVermerken({ callId, tenantId, grund: "kein_minutenpreis" }),
+    beweis: ({ sql, callId }) => zeileDa(sql, "SELECT 1 FROM call WHERE id = $1 AND kosten_unbestimmbar = 'kein_minutenpreis'", [callId]),
+  },
+  {
     name: "die Übernahme eines Anrufs von einer anderen Instanz,",
     schreibt: /UPDATE call SET instanz/,
     vorher: ({ sql, callId }) => sql("UPDATE call SET instanz = 'andere' WHERE id = $1", [callId]).then(() => ({})),

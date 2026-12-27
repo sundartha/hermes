@@ -50,3 +50,13 @@ test("telnyx-minutenpreise: längster passender Präfix je Richtung, unbekanntes
   const { minutenpreis } = await ladeMinutenpreise();
   for (const { fall, richtung, nummer, preis } of PREISE) assert.equal(minutenpreis(richtung, nummer), preis, fall);
 });
+
+test("telnyx-minutenpreise: die bepreisten Ziele decken genau die Anrufe ab, für die es einen Minutenpreis gibt", async () => {
+  const { bepreisteZiele } = await ladeMinutenpreise();
+  assert.equal(typeof bepreisteZiele, "function", "src/billing/telnyx-minutenpreise.ts exportiert bepreisteZiele()");
+  const ziele = bepreisteZiele();
+  for (const { fall, richtung, nummer, preis } of PREISE) {
+    const abgedeckt = ziele.some((ziel) => ziel.richtung === richtung && nummer !== null && nummer.startsWith(ziel.praefix));
+    assert.equal(abgedeckt, preis !== null, fall);
+  }
+});
