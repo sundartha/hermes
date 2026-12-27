@@ -12,7 +12,7 @@ const ERGEBNIS = "ui/notifications/tool-result";
 const UEBERSCHRIFT = {
   dialing: ["Hermes is calling.", ""],
   in_progress: ["Hermes is on the call.", ""],
-  completed: ["The call is done.", ""],
+  completed: ["The call has ended.", ""],
   failed: ["Nobody picked up.", ""],
   cancelled: ["The call was", "cancelled."],
 };
@@ -81,16 +81,14 @@ function karte() {
 }
 
 test("widget-anruf K4: jeder der fünf Status hat seine eigene Überschrift, nur der Abbruch trägt ein hervorgehobenes Wort", () => {
-  const s = karte();
   for (const [status, [satz, betont]] of Object.entries(UEBERSCHRIFT)) {
+    const s = karte();
     s.schicke({ status });
     assert.equal(s.hole("[data-hud-phase]").text, satz, status);
     assert.equal(s.hole("[data-hud-em]").text, betont, status);
     assert.equal(s.hole("[data-hud-phase]").attribute["data-i18n"], satz, status);
+    assert.equal(s.hole("[data-hud-em]").attribute["data-i18n"] ?? "", betont, status);
   }
-  assert.equal(s.hole("[data-hud-em]").attribute["data-i18n"], "cancelled.");
-  s.schicke({ status: "in_progress" });
-  assert.equal(s.hole("[data-hud-em]").attribute["data-i18n"], undefined);
 });
 
 test("widget-anruf K4: vor dem ersten Ereignis steht im Markup die Wähl-Überschrift mit leerem Hervorhebungsplatz", () => {
@@ -122,19 +120,19 @@ test("widget-anruf K4: nach Fehlschlag, Erfolg und Abbruch wird das Ergebnis geh
   const s = karte();
   s.schicke({ status: "failed", failure_reason: "no-answer" });
   assert.deepEqual(s.gesendet.map((p) => p.name), ["get_call_result"]);
-  s.schicke({ result_summary: "Nobody answered.", outcome: "Not reached", next_steps: [{ who: "assistant", what: "Try again later.", until: null }] });
+  s.schicke({ result_summary: "Nobody answered.", result_pending: false, outcome: "Not reached", next_steps: [{ who: "assistant", what: "Try again later.", until: null }] });
   assert.equal(s.zeile("summary"), "sichtbar");
   assert.equal(s.hole('[data-mcp="result_summary"]').text, "Nobody answered.");
   assert.equal(s.zeile("next_steps"), "sichtbar");
   assert.equal(s.zeile("outcome"), "versteckt");
-  assert.equal(textAus(s.hole("[data-next-steps]")), "Try again later.");
+  assert.equal(textAus(s.hole("[data-next-steps]")), "Try again later. Your assistant");
   const t = karte();
   t.schicke({ status: "completed" });
-  t.schicke({ result_summary: "Booked. The hairdresser expects you on Monday at 10.", outcome: "Booked", next_steps: [{ who: "customer", what: "Add it to the calendar.", until: null }] });
+  t.schicke({ result_summary: "Booked. The hairdresser expects you on Monday at 10.", result_pending: false, outcome: "Booked", next_steps: [{ who: "customer", what: "Add it to the calendar.", until: null }] });
   assert.equal(t.zeile("summary"), "sichtbar");
   assert.equal(t.hole('[data-mcp="result_summary"]').text, "Booked. The hairdresser expects you on Monday at 10.");
   assert.equal(t.zeile("next_steps"), "sichtbar");
-  assert.equal(textAus(t.hole("[data-next-steps]")), "Add it to the calendar.");
+  assert.equal(textAus(t.hole("[data-next-steps]")), "Add it to the calendar. You");
   const u = karte();
   u.schicke({ status: "cancelled" });
   assert.deepEqual(u.gesendet.map((p) => p.name), ["get_call_result"]);

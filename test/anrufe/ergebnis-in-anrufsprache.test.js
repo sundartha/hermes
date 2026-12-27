@@ -28,12 +28,13 @@ const SPRACHCODE_IN_ANWEISUNG = /"([a-z]{2,3}(?:-[A-Za-z0-9]+)*)"/;
 const BELIEBIGE_ANRUFSPRACHE = /(^|[^\p{L}-])es([^\p{L}-]|$)/u;
 
 const ENGLISCH_ODER_DEUTSCH = Object.freeze([
-  "No person was reached",
+  "Nobody",
   "Only a voicemail",
   "The call did not go through",
   "reason:",
   "the line was busy",
-  "keine Person",
+  "Niemand",
+  "Nur eine Mailbox",
   "nicht zustande gekommen",
   "Grund:",
   "besetzt",
@@ -50,10 +51,10 @@ const FAELLE = Object.freeze({
   abgelehnt: { transcript: ABSAGE, modell: { reached: "person", counterparty_answer: { kind: "declined", text: "No hacen eso.", quote: "eso no lo hacemos" } } },
 });
 
-const FAELLE_MIT_SATZ = Object.freeze(["nurMenue", "nurMailbox"]);
+const FAELLE_OHNE_PERSON = Object.freeze(["nurMenue", "nurMailbox"]);
 const FEHLSCHLAG_ANFANG = "The call did not go through.";
 const ABFRAGESPRACHE = "de";
-const MAILBOX_SATZ_ENGLISCH = "Only a voicemail box was reached, no person.";
+const NUR_MAILBOX_ENGLISCH = "Only a voicemail box";
 const ANRUFSPRACHE_MIT_REGION = "en-US";
 const UNBEKANNTER_GRUND = "grund-7784-unbekannt";
 
@@ -217,7 +218,7 @@ const werkzeug = async (name, args) => readToolResult(await mcpPost(`${srv.local
 
 function pruefeInAnrufsprache(satz, wo) {
   const marken = markenIn(satz);
-  assert.ok(marken.length > 0, `${wo}: der angehaengte Satz kommt aus den Texten der Anrufsprache ${ANRUFSPRACHE}: ${satz}`);
+  assert.ok(marken.length > 0, `${wo}: wer erreicht wurde, kommt aus den Texten der Anrufsprache ${ANRUFSPRACHE}: ${satz}`);
   for (const markeDerUebersetzung of marken) {
     assert.ok(markeDerUebersetzung.startsWith(`«${ANRUFSPRACHE}:`), `${wo}: Texte fuer ${ANRUFSPRACHE} angefragt, nicht ${markeDerUebersetzung}`);
   }
@@ -235,16 +236,16 @@ async function karteVon(name, sprache = ANRUFSPRACHE) {
     const ergebnis = await werkzeug("get_call_result", { call_id: kennung(name), language: sprache });
     assert.notEqual(ergebnis.isError, true, JSON.stringify(ergebnis));
     const karte = ergebniszeileDerKarte(WIDGETS.call, { meta: ergebnis._meta, ergebnis: ergebnis.structuredContent });
-    KARTEN.set(schluessel, { ergebnis: ergebnis.structuredContent, zeile: karte.text });
+    KARTEN.set(schluessel, { ergebnis: ergebnis.structuredContent, zeile: karte.text, erreicht: karte.erreicht });
   }
   return KARTEN.get(schluessel);
 }
 
-async function angehaengtInDerKarte(name, sprache = ANRUFSPRACHE) {
-  const { ergebnis, zeile } = await karteVon(name, sprache);
-  assert.equal(ergebnis.result_summary, KURZ, `${name}: der Server haengt keinen Satz an result_summary an, die Karte setzt ihn zusammen`);
-  assert.ok(zeile.startsWith(`${KURZ} `), `${name}: die Karte haengt an die Zusammenfassung einen Satz an: ${zeile}`);
-  return zeile.slice(KURZ.length + 1);
+async function erreichtLautKarte(name, sprache = ANRUFSPRACHE) {
+  const { ergebnis, zeile, erreicht } = await karteVon(name, sprache);
+  assert.equal(ergebnis.result_summary, KURZ, `${name}: get_call_result liefert die Zusammenfassung ohne Satz`);
+  assert.equal(zeile, KURZ, `${name}: auch auf der Karte steht hinter der Zusammenfassung kein Satz`);
+  return erreicht;
 }
 
 test("Kriterium 12: die Zusammenfassung eines Anrufs in es wird beim Zusammenfassungsmodell ausdruecklich in es angefordert", () => {
@@ -255,17 +256,15 @@ test("Kriterium 12: die Zusammenfassung eines Anrufs in es wird beim Zusammenfas
   }
 });
 
-for (const name of FAELLE_MIT_SATZ) {
-  test(`Kriterium 13: ${name} in es haengt an die Zusammenfassung nur Saetze in der Anrufsprache an`, async () => {
+for (const name of FAELLE_OHNE_PERSON) {
+  test(`Kriterium 13: ${name} in es nennt in der Anrufsprache, wer erreicht wurde`, async () => {
     assert.equal(zusammenfassungVon(name), KURZ, `${name}: die gespeicherte Zusammenfassung traegt keinen angehaengten Satz`);
-    const { ergebnis } = await karteVon(name);
-    assert.equal(ergebnis.result_summary, KURZ, `${name}: get_call_result liefert die Zusammenfassung ohne Satz`);
-    pruefeInAnrufsprache(await angehaengtInDerKarte(name), name);
+    pruefeInAnrufsprache(await erreichtLautKarte(name), name);
   });
 }
 
-test("Kriterium 13: Mailbox und keine Person haben in es je einen eigenen Satz", async () => {
-  const [keinePerson, mailbox] = await Promise.all(FAELLE_MIT_SATZ.map(async (name) => markenIn(await angehaengtInDerKarte(name)).join(" ")));
+test("Kriterium 13: Mailbox und niemand haben in es je einen eigenen Text", async () => {
+  const [keinePerson, mailbox] = await Promise.all(FAELLE_OHNE_PERSON.map(async (name) => markenIn(await erreichtLautKarte(name)).join(" ")));
   assert.notEqual(keinePerson, mailbox);
 });
 
@@ -301,10 +300,10 @@ test("Kriterium 5: get_call_result eines Anrufs in es mit unbekanntem Grund nenn
   assert.ok(!JSON.stringify(ergebnis.structuredContent).includes("undefined"), "kein undefined im Ergebnis");
 });
 
-test("Kriterium 6: ein Mailbox-Anruf in en-US zeigt in der Karte in en den festen englischen Satz und fragt keine Uebersetzung an", async () => {
+test("Kriterium 6: ein Mailbox-Anruf in en-US nennt in der Karte in en fest die Mailbox und fragt keine Uebersetzung an", async () => {
   assert.equal(zusammenfassungVon("mailboxEnglischMitRegion7784"), KURZ, "die gespeicherte Zusammenfassung traegt keinen angehaengten Satz");
-  const satz = await angehaengtInDerKarte("mailboxEnglischMitRegion7784", "en");
-  assert.equal(satz, MAILBOX_SATZ_ENGLISCH, `der feste englische Mailbox-Satz steht in der Karte: ${satz}`);
+  const satz = await erreichtLautKarte("mailboxEnglischMitRegion7784", "en");
+  assert.equal(satz, NUR_MAILBOX_ENGLISCH, `der feste englische Text steht in der Karte: ${satz}`);
   assert.deepEqual(markenIn(satz), [], `keine Uebersetzungsmarke in ${satz}`);
   const englischAngefragt = [...uebersetzungsanfragen.keys()].filter((sprache) => sprache.toLowerCase().split("-")[0] === "en");
   assert.deepEqual(englischAngefragt, [], "fuer Englisch wurde keine Uebersetzung angefragt");
