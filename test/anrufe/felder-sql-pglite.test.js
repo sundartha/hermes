@@ -87,12 +87,18 @@ test("FELDER-3: recordWebhookAnchors haengt neue Anker an, ohne Doppelte, und di
   assert.deepEqual((await a.leseCall(call.id)).webhookAnchors, ["anker-1", "anker-2"]);
 });
 
-test("FELDER-6: recordElDetectorCounts steht in der Datenbank", async () => {
+test("FELDER-6: recordElDetectorCounts steht in der Datenbank, und weder ein zweites noch ein anderes Schreiben aendert den ersten Wert", async () => {
   const db = await pgliteAlsRolleOhneSuperuser();
   const a = await mitKunden(db);
   const call = await legeAn(a);
   await a.recordElDetectorCounts(call.id, { elTags: 2, elB1: 1 });
   assert.deepEqual((await zeile(db, KUNDE, call.id)).el_detector_counts, { elTags: 2, elB1: 1 });
+  await a.recordElDetectorCounts(call.id, { elTags: 9, elB1: 9 });
+  assert.deepEqual((await zeile(db, KUNDE, call.id)).el_detector_counts, { elTags: 2, elB1: 1 }, "der erste Wert bleibt");
+  const b = await neueInstanz(db);
+  await b.recordFailureReason(call.id, "unreachable:probe");
+  const { elDetectorCounts, failureReason } = await b.leseCall(call.id);
+  assert.deepEqual({ elDetectorCounts, failureReason }, { elDetectorCounts: { elTags: 2, elB1: 1 }, failureReason: "unreachable:probe" });
 });
 
 test("FELDER-7: eine zweite Instanz sieht die Felder sofort, und Mandant Fremd sieht die Zeile nicht", async () => {
