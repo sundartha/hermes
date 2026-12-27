@@ -185,7 +185,7 @@
       ],
       "nutzt": [],
       "fachlogik": [
-        "^src/billing/(call-leg-ref|cost-ledger-map|decline|errors|kundenzustand|payment-gate|plan-profile-resolver|provider-enum|provision-outcome|restminuten|statuszeile|telnyx-minutenpreise)\\.[jt]s$"
+        "^src/billing/(call-leg-ref|cost-ledger-map|decline|errors|kundenmail-vorlagen|kundenzustand|payment-gate|plan-profile-resolver|provider-enum|provision-outcome|restminuten|statuszeile|telnyx-minutenpreise)\\.[jt]s$"
       ]
     },
     {
