@@ -12,7 +12,7 @@ import {
   pollDelayMs,
 } from "../../lib/api.js";
 import { LANG_EVENT } from "../../lib/i18n.js";
-import { rememberPaymentReturn, removePaymentReturnFromAddress, returnsFromPendingPayment } from "../../lib/payment-return.js";
+import { PAYMENT_RETURN, currentPaymentReturn, rememberPaymentReturn, removePaymentReturnFromAddress } from "../../lib/payment-return.js";
 import { LOGIN_URL, PAYMENT_PAGE_PATH } from "../../lib/routes.js";
 import { rememberedWindow, windowFor } from "../../lib/window-intent.js";
 import { gemerkteEinrichtung, kommtVomZahlungsdienst } from "../bezahlen/einrichtung.js";
@@ -26,7 +26,8 @@ export const PAYMENT = Object.freeze({ ARRIVED: "arrived", RUNNING: "running", E
 
 const openedForWindow = Boolean(windowFor(location.hash) || rememberedWindow() || kommtVomZahlungsdienst() || gemerkteEinrichtung());
 
-let awaitsPayment = returnsFromPendingPayment();
+let paymentReturn = currentPaymentReturn();
+const awaitsPayment = () => paymentReturn === PAYMENT_RETURN.PENDING;
 
 const sections = [];
 let lastResult = null;
@@ -37,7 +38,7 @@ let lastRecheckAt = 0;
 
 function needsPaymentPage({ state, data, payment }) {
   if (openedForWindow || payment) return false;
-  if (state === AUTH_STATE.PENDING) return true;
+  if (state === AUTH_STATE.PENDING) return paymentReturn !== PAYMENT_RETURN.PAID;
   return state === AUTH_STATE.AUTHENTICATED && !hasRunningSubscription(data) && !agentInfo(data).number;
 }
 
@@ -89,13 +90,18 @@ async function loadPayment() {
 async function load() {
   const result = await loadAuthState();
   const signedIn = result.state === AUTH_STATE.AUTHENTICATED || result.state === AUTH_STATE.PENDING;
-  return awaitsPayment && signedIn && !isPaid(result) ? loadPayment() : result;
+  return awaitsPayment() && signedIn && !isPaid(result) ? loadPayment() : result;
+}
+
+function goToSignIn() {
+  if (paymentReturn) rememberPaymentReturn();
+  window.location.replace(LOGIN_URL);
 }
 
 function receiveSignedOut(result) {
   const wasNeverSignedIn = !lastResult || lastResult.state === AUTH_STATE.ERROR;
-  if (wasNeverSignedIn && awaitsPayment) return publish({ ...result, payment: PAYMENT.ARRIVED });
-  if (wasNeverSignedIn) return window.location.replace(LOGIN_URL);
+  if (wasNeverSignedIn && awaitsPayment()) return publish({ ...result, payment: PAYMENT.ARRIVED });
+  if (wasNeverSignedIn) return goToSignIn();
   if (lastResult.state !== AUTH_STATE.ANONYMOUS) publish({ ...result, expired: true });
 }
 
@@ -103,7 +109,7 @@ function receive(result) {
   if (result.state === AUTH_STATE.ERROR && lastResult && lastResult.state !== AUTH_STATE.ERROR) return;
   if (result.state === AUTH_STATE.ANONYMOUS) return receiveSignedOut(result);
   if (isPaid(result)) {
-    awaitsPayment = false;
+    paymentReturn = null;
     removePaymentReturnFromAddress();
   }
   publish(result);
@@ -171,15 +177,15 @@ function checkOnReturn() {
     clearTimeout(pollTimer);
     return;
   }
-  if (!awaitsPayment && lastResult?.state !== AUTH_STATE.AUTHENTICATED) return;
-  const waiting = awaitsPayment || nextPollMs(1) !== null;
-  if (!waiting && Date.now() - lastRecheckAt < RECHECK_MIN_MS) return;
+  const waiting = awaitsPayment() || lastResult?.state === AUTH_STATE.PENDING || nextPollMs(1) !== null;
+  const checkedRecently = Date.now() - lastRecheckAt < RECHECK_MIN_MS;
+  if (!waiting && (checkedRecently || lastResult?.state !== AUTH_STATE.AUTHENTICATED)) return;
   lastRecheckAt = Date.now();
   reload();
 }
 
 function keepPaymentReturnForSignIn({ target }) {
-  if (awaitsPayment && target.closest(`a[href="${LOGIN_URL}"]`)) rememberPaymentReturn();
+  if (paymentReturn && target.closest(`a[href="${LOGIN_URL}"]`)) rememberPaymentReturn();
 }
 
 function start() {

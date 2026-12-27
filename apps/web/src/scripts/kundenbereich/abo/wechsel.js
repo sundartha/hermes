@@ -1,10 +1,10 @@
-import { abortUpgrade, upgradeSubscription } from "../../lib/api.js";
+import { abortUpgrade, upgradeSubscription } from "../../../lib/api.js";
 import { erlaubeNeuesAngebot, nimmAngebotAn } from "./angebot.js";
 import { bankGibtFrei } from "./bankfreigabe.js";
 import { melde, verbergeMeldung } from "./meldung.js";
 import { imAuftrag } from "./sperre.js";
 import { zeigeStandNachAuftrag } from "./stand-anzeige.js";
-import { standDesAbos } from "./stand.js";
+import { standDesAbos } from "../../bezahlen/stand.js";
 
 const ERLEDIGT = "done";
 const LAEUFT = "processing";

@@ -1,6 +1,6 @@
 import { melde, verbergeMeldung } from "./meldung.js";
 import { imAuftrag } from "./sperre.js";
-import { standDesAbos } from "./stand.js";
+import { standDesAbos } from "../../bezahlen/stand.js";
 
 async function schicke(sende) {
   try {

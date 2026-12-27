@@ -211,3 +211,13 @@
   justify-content: flex-end;
   min-height: 44px;
 }
+
+@media (max-width: 600px) {
+  .kb-abo #aboStarter {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .kb-abo #aboStarter .tun {
+    grid-area: auto;
+  }
+}

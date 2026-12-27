@@ -165,6 +165,10 @@
 }
 
 @media (max-width: 1099px) {
+  .kb-email {
+    display: none;
+  }
+
   .kb-kopf {
     min-height: 112px;
     padding: 8px 84px 20px 0;
@@ -178,5 +182,12 @@
     right: -10px;
     bottom: -26px;
     height: 122px;
+  }
+}
+
+/* Auf sehr schmalen Handys passt „Abmelden“ nur ohne den Zusatz neben das Logo. */
+@media (max-width: 379px) {
+  .kb-marke small {
+    display: none;
   }
 }

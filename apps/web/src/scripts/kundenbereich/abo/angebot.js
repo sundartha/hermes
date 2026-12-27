@@ -1,7 +1,7 @@
-import { fetchPlans, fetchUpgradePreview } from "../../lib/api.js";
-import { fuelleText, getLang, t } from "../../lib/i18n.js";
-import { formatPlanPrice } from "../../lib/plans.js";
-import { fill, periodEndDay } from "../../lib/subscribe.js";
+import { fetchPlans, fetchUpgradePreview } from "../../../lib/api.js";
+import { fuelleText, getLang, t } from "../../../lib/i18n.js";
+import { formatPlanPrice } from "../../../lib/plans.js";
+import { fill, periodEndDay } from "../../../lib/subscribe.js";
 
 const element = (id) => document.getElementById(id);
 const geld = ({ amountCents, currency }) => formatPlanPrice(amountCents, currency, getLang());
