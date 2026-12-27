@@ -120,15 +120,18 @@ function stopTests(onComputer) {
 }
 
 function resizeTests(onComputer) {
-  test("Wer am Seitenende das Fenster halbiert, bleibt am Seitenende", () =>
-    onComputer(LAPTOP, async (tab) => {
-      await scrollToSection(tab, "fragen");
-      await turnThroughPage(tab, WHEEL_TURN_PX);
-      await tab.resize(HALF_WINDOW);
-      await ask(tab, "whenScrollingRests()");
-      const { place, end } = await ask(tab, "whatIsInWindow()");
-      assert.equal(Math.round(place), end);
-    }));
+  const WAYS_DOWN = { "mit dem Mausrad": (tab) => turnThroughPage(tab, WHEEL_TURN_PX), "mit der Taste Ende": (tab) => pressAndLook(tab, "End") };
+  for (const [how, goDown] of Object.entries(WAYS_DOWN)) {
+    test(`Wer ${how} ans Seitenende kommt und das Fenster halbiert, bleibt am Seitenende`, () =>
+      onComputer(LAPTOP, async (tab) => {
+        await scrollToSection(tab, "fragen");
+        await goDown(tab);
+        await tab.resize(HALF_WINDOW);
+        await ask(tab, "whenScrollingRests()");
+        const { place, end } = await ask(tab, "whatIsInWindow()");
+        assert.equal(Math.round(place), end);
+      }));
+  }
 }
 
 async function goToScene(tab, place) {
