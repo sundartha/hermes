@@ -27,7 +27,7 @@ test("Schreibfehler beim Sichern des Anbieter-Ergebnisses im Nachlauf: Fehler wi
   const state = leererZustand();
   const call = seedAusgehenderElCall(state, { answeredVorS: ABGEHOBEN_VOR_S, mitGespraech: true });
   const { el, store, gebucht, ereignisse } = baueHarness(state);
-  store.addActionItem = () => {
+  store.recordProviderCollectedFields = () => {
     throw new Error("db weg 5113");
   };
   const unbehandelt = [];
@@ -53,5 +53,4 @@ test("Schreibfehler beim Sichern des Anbieter-Ergebnisses im Nachlauf: Fehler wi
   assert.ok(call.endedAt);
   assert.deepEqual(unbehandelt, []);
   assert.deepEqual(gebucht, [EINE_ANGEFANGENE_MINUTE], "gebucht wird ab dem Abheben nach Hermes' Uhr, nicht nach der Anbieterdauer");
-  assert.deepEqual(await store.callActionItems(call.id), []);
 });

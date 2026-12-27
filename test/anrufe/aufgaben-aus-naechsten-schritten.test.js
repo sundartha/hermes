@@ -1,0 +1,96 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+
+import { mcpPost, readToolResult, toolCall } from "../helpers.js";
+import { FERTIG } from "./gespraech-nach-auflegen.js";
+import { aufgelegt, eingehendAufgelegt, ergebnisDa, starteWelt, warte } from "./welt-nach-auflegen.js";
+
+const START = { timeout: 120_000 };
+const GRENZE = { timeout: 60_000 };
+
+let welt;
+
+before(async () => {
+  welt = await starteWelt();
+}, START);
+
+after(() => welt?.stop());
+
+const schritt = (who, what) => ({ who, what, until: null });
+
+const mitSchrittVonElevenLabs = (text) => (callId) => {
+  const { status, rumpf } = FERTIG(callId);
+  const data_collection_results = { next_steps: { data_collection_id: "next_steps", value: text } };
+  return { status, rumpf: { ...rumpf, analysis: { ...rumpf.analysis, data_collection_results } } };
+};
+
+const modellAntwortet = (callId, felder) =>
+  welt.modell.antworteMit(callId, JSON.stringify({ summary: "Die Praxis hat zurückgerufen.", objective_achieved: true, ...felder }));
+
+async function antwortVon({ srv }, name, argumente = {}) {
+  const antwort = await readToolResult(await mcpPost(`${srv.localUrl}/mcp`, null, toolCall(name, argumente)));
+  assert.notEqual(antwort.isError, true, `${name}: ${JSON.stringify(antwort)}`);
+  return antwort;
+}
+
+async function offeneAufgabenMit(welche, kennwort) {
+  const { content } = await antwortVon(welche, "list_action_items");
+  const zeilen = content.map(({ text }) => text).join("\n").split("\n");
+  return zeilen.filter((zeile) => zeile.includes(kennwort)).map((zeile) => zeile.slice(zeile.indexOf(kennwort))).sort();
+}
+
+async function eintragImPosteingang(callId) {
+  const { structuredContent } = await antwortVon(welt, "check_inbox", { include_seen: true });
+  return structuredContent.entries.find((eintrag) => eintrag.call_id === callId);
+}
+
+async function eingehendAusgewertet(t, callId, felder) {
+  welt.anbieter.gespraechIst(callId, FERTIG);
+  modellAntwortet(callId, felder);
+  await eingehendAufgelegt(welt, callId);
+  await ergebnisDa(t, welt, callId);
+  return warte(t, welt, { worauf: `${callId} steht im Posteingang`, bis: () => eintragImPosteingang(callId) });
+}
+
+test("offene Aufgaben sind genau die nächsten Schritte des Assistenten und des Kunden, nicht die der Gegenseite und nicht die ohne bekanntes „wer“", GRENZE, async (t) => {
+  const id = "call_aufgaben_wer";
+  welt.anbieter.gespraechIst(id, FERTIG);
+  modellAntwortet(id, {
+    next_steps: [
+      schritt("assistant", "Praxis: Morgen zurückrufen."),
+      schritt("customer", "Praxis: Unterlagen heraussuchen."),
+      schritt("counterparty", "Praxis: Den Befund schicken."),
+      schritt(null, "Praxis: Den Preis klären."),
+    ],
+    actionItems: ["Praxis: Aufgabe aus einer zweiten Liste."],
+  });
+  await aufgelegt(welt, id);
+  await ergebnisDa(t, welt, id);
+  assert.deepEqual(await offeneAufgabenMit(welt, "Praxis:"), ["Praxis: Morgen zurückrufen.", "Praxis: Unterlagen heraussuchen."]);
+});
+
+test("der Posteingang verlangt nach einem eingehenden Anruf nur dann eine Handlung, wenn ein Schritt beim Assistenten oder Kunden liegt", GRENZE, async (t) => {
+  const mit = await eingehendAusgewertet(t, "call_eingang_mit_aufgabe", { next_steps: [schritt("assistant", "Anrufer morgen zurückrufen.")] });
+  assert.deepEqual([mit.action_items, mit.action_required], [["Anrufer morgen zurückrufen."], true]);
+  const ohne = await eingehendAusgewertet(t, "call_eingang_ohne_aufgabe", { next_steps: [schritt("counterparty", "Anrufer schickt die Unterlagen.")] });
+  assert.deepEqual([ohne.action_items, ohne.action_required], [[], false], "was die Gegenseite tun muss, ist keine Aufgabe des Kunden");
+});
+
+test("nennt ElevenLabs einen eigenen nächsten Schritt, entsteht daraus keine zusätzliche Aufgabe", GRENZE, async (t) => {
+  const id = "call_aufgaben_elevenlabs";
+  welt.anbieter.gespraechIst(id, mitSchrittVonElevenLabs("Werkstatt: Bring the registration."));
+  modellAntwortet(id, { next_steps: [schritt("customer", "Werkstatt: Fahrzeugschein mitbringen.")] });
+  await aufgelegt(welt, id);
+  await ergebnisDa(t, welt, id);
+  assert.deepEqual(await offeneAufgabenMit(welt, "Werkstatt:"), ["Werkstatt: Fahrzeugschein mitbringen."]);
+});
+
+test("hat der Kunde Zusammenfassungen abgeschaltet, entsteht nach dem Anruf keine Aufgabe", START, async (t) => {
+  const ohneZusammenfassungen = await starteWelt({ allowSummaries: false });
+  t.after(() => ohneZusammenfassungen.stop());
+  const id = "call_aufgaben_abgeschaltet";
+  ohneZusammenfassungen.anbieter.gespraechIst(id, mitSchrittVonElevenLabs("Friseur: Call back on Monday."));
+  await aufgelegt(ohneZusammenfassungen, id);
+  await ergebnisDa(t, ohneZusammenfassungen, id);
+  assert.deepEqual(await offeneAufgabenMit(ohneZusammenfassungen, "Friseur:"), []);
+});
