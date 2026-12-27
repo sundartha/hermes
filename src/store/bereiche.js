@@ -13,7 +13,7 @@ import {
   mandantenMitHaengenderNummer,
   nummerntauschKandidaten,
 } from "./zustand/nummern.ts";
-import { loescheWecker, stelleWecker } from "../utils/eingang.ts";
+import { imHintergrund, loescheWecker, stelleWecker } from "../utils/eingang.ts";
 
 const TRANSKRIPT_FRIST_MS = 500;
 
@@ -21,11 +21,12 @@ async function transkriptMitFrist(callId, ergebnis) {
   const schreiben = Promise.resolve(ergebnis);
   let zeitgeber;
   let abgelaufen = false;
-  schreiben.catch((fehler) => {
-    if (abgelaufen) {
-      console.error(`[transkript] schreiben nach der Frist fehlgeschlagen call=${callId}: ${fehler?.message ?? fehler}`);
-    }
-  });
+  imHintergrund(
+    () => schreiben,
+    (fehler) => {
+      if (abgelaufen) console.error(`[transkript] schreiben nach der Frist fehlgeschlagen call=${callId}: ${fehler?.message ?? fehler}`);
+    },
+  );
   const ablauf = new Promise((aufgeloest) => {
     zeitgeber = stelleWecker(() => {
       abgelaufen = true;

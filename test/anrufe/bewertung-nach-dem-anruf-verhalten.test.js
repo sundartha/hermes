@@ -122,9 +122,9 @@ async function beendeAnruf(t, fall, { antwort, bis = ergebnisFertig }) {
     body: new URLSearchParams({ CallStatus: "completed" }),
   });
   assert.equal(gemeldet.status, HTTP_OK);
-  await umgebung.srv.abschlussAbwarten();
+  await umgebung.srv.hintergrund.abwarten();
   await umgebung.srv.warteBis(t, () => bis(fall));
-  await umgebung.srv.abschlussAbwarten();
+  await umgebung.srv.hintergrund.abwarten();
   const { calls, notifications, actionItems } = await umgebung.srv.leseSpeicher();
   const zumAnruf = (eintrag) => eintrag.callId === endeId(fall);
   const anruf = calls.find(({ id }) => id === endeId(fall));

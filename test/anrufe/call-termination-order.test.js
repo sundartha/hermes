@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import express from "express";
 import { billThunk, hangUpAction } from "../../src/anrufe/eingang.ts";
+import * as utils from "../../src/utils/eingang.ts";
 import { neueAbrechnungsverfolgung } from "../helpers/abrechnungsverfolgung.js";
 import {
   callAttrappenBesitztJedenAnruf,
@@ -57,6 +58,21 @@ before(async () => {
   ({ makeCallRoutes } = await import("../../src/anrufe/routen/api-calls.ts"));
   ({ makeVoiceRoutes } = await import("../../src/anrufe/routen/voice.ts"));
   ({ webhookEvents } = await import("../../src/telephony/registry.ts"));
+});
+
+test("Wer auf die offene Arbeit wartet, wartet auch auf eine angestossene Abrechnung, bis sie fertig ist", async () => {
+  const { promise: abgerechnet, resolve: abrechnungFertig } = Promise.withResolvers();
+  await neueAbrechnungsverfolgung().terminateAndBillCall({ persistEnd: endeGespeichert, bill: () => abgerechnet });
+
+  let fertig = false;
+  const ende = utils.offeneArbeitAbwarten().then(() => {
+    fertig = true;
+  });
+  await new Promise((weiter) => setImmediate(weiter));
+  assert.equal(fertig, false, "die Abrechnung laeuft noch");
+
+  abrechnungFertig();
+  await ende;
 });
 
 test("hangUp wird VOLLSTAENDIG abgewartet, BEVOR bill (Buchung/Summary/SMS) angestossen wird", async () => {
