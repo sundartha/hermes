@@ -67,5 +67,7 @@ export async function rufeAn(srv, { von, an, callSid = `CA-handy-${(anrufZaehler
     body: new URLSearchParams({ CallSid: callSid, From: von, To: an }),
   });
   assert.equal(antwort.status, HTTP_OK);
+  const typ = antwort.headers.get("content-type") ?? "";
+  assert.ok(typ.startsWith("text/xml"), `Telnyx erkennt die Antwort nur als text/xml, Content-Type war: "${typ}"`);
   return ausgang(await antwort.text());
 }
