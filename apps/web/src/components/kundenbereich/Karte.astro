@@ -1,6 +1,6 @@
 ---
-// Die Karte neben den Anrufen (vorlage/kundenbereich, .karte): Nummer, Gesprächszeit, Assistent und Abo.
-// Ohne geladene Kundendaten ist sie nicht zu sehen. Nummer und Sichtbarkeit füllt karte.js.
+// Die Karte neben den Anrufen (vorlage/kundenbereich, .karte): Nummer, Gesprächszeit, Assistent, Handy und Abo.
+// Ohne geladene Kundendaten ist sie nicht zu sehen. Nummer und Sichtbarkeit füllt karte.js, das Handy eigene-nummer.js.
 import "../../styles/kundenbereich/karte.css";
 import AssistentLogo from "../startseite/AssistentLogo.astro";
 import Abo from "./Abo.astro";
@@ -30,6 +30,11 @@ import { t } from "../../lib/i18n.js";
       <span data-i18n="vb.knopf">{t("vb.knopf", "en")}</span>
     </button>
   </div>
+  <section class="kb-posten" aria-labelledby="kb-handy-zeile">
+    <h2 id="kb-handy-zeile" data-i18n="konto.handyTitel">{t("konto.handyTitel", "en")}</h2>
+    <p class="kb-wert kb-ziffern" id="kb-handy-wert"></p>
+    <button class="kb-tun" id="kb-handy-oeffnen" type="button" aria-haspopup="dialog" aria-describedby="kb-handy-zeile"></button>
+  </section>
   <Abo />
 </aside>
 
