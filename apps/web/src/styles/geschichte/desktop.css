@@ -136,7 +136,9 @@
   right: 2.07em;
   bottom: 2.07em;
   gap: 0.7em;
-  padding: 0.85em 1.15em 0.9em 1.3em;
+  box-sizing: border-box;
+  height: 3.45em;
+  padding: 0 1.15em 0 1.3em;
   font-size: max(12px, 1.45em);
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -161,6 +163,18 @@
 
 [data-fassung="desktop"] .fa-schluss > em:first-of-type {
   margin-right: 0.16em;
+}
+
+/* Rechts hängt der Zettel, deshalb steht die Inschrift im Senat im Querformat links von ihm. Hochkant hängt er darüber im Himmel. */
+@media not all and (max-aspect-ratio: 1/1) {
+  [data-fassung="desktop"] .f-inschrift {
+    transform: translateX(-17px);
+  }
+
+  /* Im Schlussbild steht die Welt etwas kleiner, damit auch der Koch ganz im Bild ist. Die Lichterkette bleibt über dem Schlusssatz. */
+  [data-fassung="desktop"] .f-kette {
+    transform: translateY(-8px);
+  }
 }
 
 /* Hochkant ist die Welt breiter als das Fenster: Der Rahmen füllt das Bild, die Kamera (hoch.halte in desktop.json) fährt hinein.
@@ -321,7 +335,8 @@
     left: auto;
     right: 1.2em;
     top: 9.7em;
-    width: 29.6em;
+    width: max-content;
+    min-width: 29.6em;
     padding: 1.3em 1.5em 0.3em;
     font-size: var(--o);
     box-shadow: 0.4em 0.5em 0 rgb(20 8 4 / 30%);

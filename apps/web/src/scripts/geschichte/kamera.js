@@ -18,13 +18,14 @@ export function neueKamera(rahmen, welt) {
     zoomBei,
     querBei,
     mass,
-    messe({ halte }) {
+    messe({ halte }, ankerBei) {
       const em = schriftgroesse(rahmen);
       const box = rahmen.getBoundingClientRect();
       const breite = box.width / em;
       Object.assign(mass, { em, breite, "hoehe": box.height / em });
       zeichnung = schriftgroesse(welt) / em;
-      weg = halte.map(([stand, ortX, anker, zoom, senkung]) => [stand, anker * breite - ortX * zoom, zoom, senkung * zoom]);
+      const anteil = (anker, ortX) => (typeof anker === "string" ? ankerBei[anker](mass, ortX) : anker);
+      weg = halte.map(([stand, ortX, anker, zoom, senkung]) => [stand, anteil(anker, ortX) * breite - ortX * zoom, zoom, senkung * zoom]);
     },
     linksBei: (stand) => -querBei(stand) / zoomBei(stand),
     imBild: (stand, ortX, ortY) => [querBei(stand) + ortX * zoomBei(stand), mass.hoehe + tiefBei(stand) - (ORT_HOEHE - ortY) * zoomBei(stand)],

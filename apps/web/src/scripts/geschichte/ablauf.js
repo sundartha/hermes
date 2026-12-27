@@ -2,6 +2,7 @@ import { LANG_EVENT, t } from "../../lib/i18n.js";
 import daten from "../../lib/geschichte/ablauf.json";
 import desktop from "../../lib/geschichte/desktop.json";
 import { ausklang, glatt, klemme, spur, strecke } from "./rechnen.js";
+import { gemesseneAnker } from "./anker.js";
 import { neueAnrufkarte } from "./anrufkarte.js";
 import { neueBlasen } from "./blasen.js";
 import { zeigeFenster, zeigeZettel } from "./einblendungen.js";
@@ -276,7 +277,7 @@ class Geschichte {
     section.style.setProperty("--pa", `${section.getBoundingClientRect().top + scrollY + vorn.offsetTop}px`);
     section.style.setProperty("--pl", `${Math.max(1, section.offsetHeight - this.teile.buehne.offsetHeight)}px`);
     this.lage = lageFuerDasFenster();
-    this.kamera.messe(this.lage);
+    this.kamera.messe(this.lage, gemesseneAnker(this));
     this.blasen.messe(this.lage);
     this.himmel.messe(this.lage);
     this.bote.messe(this.lage);
