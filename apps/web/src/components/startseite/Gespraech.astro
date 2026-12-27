@@ -8,7 +8,8 @@ import Text from "../geschichte/Text.astro";
 import { assistenten } from "../../scripts/startseite/assistenten.json";
 import "../../styles/startseite/gespraech.css";
 
-const SPRECHER = ["hermes", "taverne", "hermes", "taverne", "hermes", "taverne", "hermes"];
+// Hermes eröffnet in zwei Blasen: erst das Anliegen, dann für wen er als KI anruft.
+const SPRECHER = ["hermes", "hermes", "taverne", "hermes", "taverne", "hermes", "taverne", "hermes"];
 const zuerst = (id) => (id === "claude" ? "an" : undefined);
 ---
 
@@ -20,7 +21,9 @@ const zuerst = (id) => (id === "claude" ? "an" : undefined);
     {SPRECHER.map((wer, i) => (
       <p class="hg-satz" data-wer={wer} hidden>
         <Text class="hg-wer" schluessel={`ruf.${wer}`} />
-        <Text class="hg-worte" schluessel={`ruf.satz${i + 1}`} />
+        <span class="hg-blase">
+          <Text class="hg-worte" schluessel={`ruf.satz${i + 1}`} />
+        </span>
       </p>
     ))}
     <p class="hg-ergebnis" hidden>

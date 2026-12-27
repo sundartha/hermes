@@ -11,11 +11,12 @@ export function starteBeispielanruf(saetze, { sprich, schweig, fertig }) {
   };
   const weiter = ([satz, ...rest]) => {
     if (!satz) return spaeter(fertig, VOR_DEM_ERGEBNIS_MS);
-    sprich(satz);
+    const dauer = Math.max(MINDESTENS_MS, satz.textContent.length * JE_ZEICHEN_MS);
+    sprich(satz, dauer);
     spaeter(() => {
       schweig();
       spaeter(() => weiter(rest), PAUSE_MS);
-    }, Math.max(MINDESTENS_MS, satz.textContent.length * JE_ZEICHEN_MS));
+    }, dauer);
   };
   spaeter(() => weiter(saetze), VOR_DEM_ERSTEN_SATZ_MS);
   return { beende: () => clearTimeout(uhr) };

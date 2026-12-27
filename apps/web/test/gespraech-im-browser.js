@@ -23,7 +23,8 @@ export const WORDS = Object.freeze({
     ended: "Call ended",
     result: "Booked: Friday, 8 pm, table for four.",
     sentences: [
-      "Hello, this is Hermes. I’m calling to book a table. I’m Julius’s AI assistant, and I’ll summarise this conversation for him.",
+      "Hello, this is Hermes. I’m calling to book a table.",
+      "I’m Julius’s AI assistant, and I’ll summarise this conversation for him.",
       "Good evening! For when, and for how many?",
       "Friday at 8 pm, for four people.",
       "Friday at eight? Noted. What name?",
@@ -41,7 +42,8 @@ export const WORDS = Object.freeze({
     ended: "Anruf beendet",
     result: "Reserviert: Freitag, 20 Uhr, Tisch für vier.",
     sentences: [
-      "Hallo, hier ist Hermes. Ich möchte einen Tisch reservieren. Ich bin der KI-Assistent von Julius und fasse das Gespräch für ihn zusammen.",
+      "Hallo, hier ist Hermes. Ich möchte einen Tisch reservieren.",
+      "Ich bin der KI-Assistent von Julius und fasse das Gespräch für ihn zusammen.",
       "Guten Abend! Für wann und für wie viele?",
       "Freitag um 20 Uhr, für vier Personen.",
       "Freitag um acht? Ist notiert. Auf welchen Namen?",

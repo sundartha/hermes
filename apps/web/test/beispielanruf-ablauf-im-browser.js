@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
-import { assertClockRan, callTools, saysOnPhone, WORDS } from "./gespraech-im-browser.js";
-import { assertClean, findChrome, serveSite, startBrowser } from "./neue-seite-im-browser.js";
+import { assertClockRan, callTools, saysOnPhone, textPartsOfPhone, WORDS } from "./gespraech-im-browser.js";
+import { assertClean, findChrome, serveSite, shownText, startBrowser } from "./neue-seite-im-browser.js";
 import { PHONE_UNDER_TEST, phoneOnStart } from "./startbildschirm-im-browser.js";
 import { chooseLanguage, DESKTOP_VERSION, HALF } from "./startseite-im-browser.js";
 import { SKIPPABLE_TIME } from "./zeit-ueberspringen.js";
@@ -16,7 +16,8 @@ export const SKIP = CHROME ? false : "kein Chromium gefunden (CHROME_BIN setzen)
 export const PHONE_NODE = `document.querySelector(${JSON.stringify(PHONE_UNDER_TEST)})`;
 const LONGER_THAN_THE_CALL_S = 60;
 const WHEEL_PX = 200;
-const SPEAKERS = Object.freeze({ en: ["Hermes", "Tavern"], de: ["Hermes", "Taverne"] });
+const SPEAKERS = Object.freeze({ en: { hermes: "Hermes", tavern: "Tavern" }, de: { hermes: "Hermes", tavern: "Taverne" } });
+const TURNS = Object.freeze(["hermes", "hermes", "tavern", "hermes", "tavern", "hermes", "tavern", "hermes"]);
 
 const NO_MICROPHONE = `window.microphoneQuestions = 0;
 MediaDevices.prototype.getUserMedia = async () => { window.microphoneQuestions += 1; throw new DOMException("Kein Mikrofon", "NotAllowedError"); };`;
@@ -38,6 +39,11 @@ function sentencesOnPhone(lang) {
   return WORDS[lang].sentences.filter((sentence) => saysOnPhone(sentence));
 }
 
+function paleTexts() {
+  const invisible = (element) => getComputedStyle(element).color.replace(/\s/g, "").endsWith(",0)");
+  return textPartsOfPhone().filter((element) => element.children.length === 0 && shownText(element) && invisible(element)).map(shownText);
+}
+
 function watchSentences(lang) {
   window.sentencesSeen = [];
   const { sentences, result } = WORDS[lang];
@@ -49,7 +55,7 @@ function watchSentences(lang) {
   new MutationObserver(look).observe(phoneOnStart(), { attributes: true, childList: true, subtree: true });
 }
 
-const FUNCTIONS = [sentencesOnPhone, watchSentences];
+const FUNCTIONS = [sentencesOnPhone, paleTexts, watchSentences];
 
 function contentTests({ inTab, tools }) {
   const { ask, waitForCall, waitForText, answerAtOnce, playUntil, waitUntilRinging } = tools;
@@ -69,11 +75,12 @@ function contentTests({ inTab, tools }) {
           const spoken = (await tab.readAloud(PHONE_NODE)).filter(({ role }) => role === "StaticText").map(({ name }) => name.replace(/\s+/g, " ").trim());
           speakers.push(spoken[spoken.indexOf(sentence) - 1]);
         }
-        assert.deepEqual(speakers, sentences.map((sentence, index) => SPEAKERS[lang][index % HALF]), "Ein Vorleseprogramm erfährt nicht, wer den Satz sagt");
+        assert.deepEqual(speakers, TURNS.map((turn) => SPEAKERS[lang][turn]), "Ein Vorleseprogramm erfährt nicht, wer den Satz sagt");
         await playUntil(tab, result);
         await waitForText(tab, ended);
         assert.deepEqual(await tab.evaluate("window.sentencesSeen"), [...sentences, result], "Die Sätze erscheinen nicht in dieser Reihenfolge");
         assert.equal(await ask(tab, "assistantOnPhone()"), "Claude", "Das Ergebnis meldet nicht der Assistent, der anruft");
+        assert.deepEqual(await ask(tab, "paleTexts()"), [], "Nach dem Anruf steht noch Text blass oder unsichtbar da");
       }));
   }
 

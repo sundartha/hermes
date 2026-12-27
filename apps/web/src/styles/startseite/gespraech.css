@@ -115,6 +115,7 @@
 }
 
 .hg-text p {
+  position: relative;
   flex: none;
   display: grid;
   gap: calc(0.25 * var(--e));
@@ -164,8 +165,18 @@
   opacity: 1;
 }
 
-.hg-satz .hg-worte {
-  max-width: 88%;
+/* Spricht Hermes gleich weiter, steht sein Name nur über der ersten Blase. Vorleseprogramme hören ihn bei jeder. */
+.hg-satz[data-wer="hermes"]:not([hidden]) + .hg-satz[data-wer="hermes"] .hg-wer {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.hg-satz .hg-blase {
+  max-width: 90%;
   padding: calc(0.5 * var(--e)) calc(0.75 * var(--e)) calc(0.5625 * var(--e));
   border-radius: calc(1.0625 * var(--e));
   text-wrap: pretty;
@@ -183,7 +194,9 @@
   background: url("/assets/gestaltung/geschichte/reel-fluegel.png") center / contain no-repeat;
 }
 
-.hg-satz[data-wer="hermes"] .hg-worte {
+.hg-satz[data-wer="hermes"] .hg-blase {
+  --voll: var(--tinte);
+  --blass: rgba(30, 27, 23, 0.32);
   border-top-left-radius: calc(0.3125 * var(--e));
   background: var(--wandweiss);
   color: var(--tinte);
@@ -193,14 +206,30 @@
   justify-items: end;
 }
 
-.hg-satz[data-wer="taverne"] .hg-worte {
+.hg-satz[data-wer="taverne"] .hg-blase {
+  --voll: #fff;
+  --blass: rgba(255, 255, 255, 0.36);
   border-top-right-radius: calc(0.3125 * var(--e));
   background: rgba(255, 255, 255, 0.15);
   color: #fff;
 }
 
+/* Was schon gesagt ist, steht kräftig da, der Rest des Satzes blass. --gesagt läuft von 0 bis 1
+   (scripts/startseite/annehmen.js). Der Verlauf zieht sich über alle Zeilen des Satzes. */
+@supports ((background-clip: text) or (-webkit-background-clip: text)) {
+  @media (forced-colors: none) {
+    .hg-satz.spricht .hg-worte {
+      background: linear-gradient(90deg, var(--voll) calc(var(--gesagt, 1) * 108% - 8%), var(--blass) calc(var(--gesagt, 1) * 108%));
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+  }
+}
+
 /* Das Ergebnis meldet der Assistent, der gerade anruft, wie eine Mitteilung auf dem Sperrbildschirm. */
 .hg-text .hg-ergebnis {
+  gap: calc(0.5 * var(--e));
   margin-top: calc(0.25 * var(--e));
   padding: calc(0.6875 * var(--e)) calc(0.8125 * var(--e)) calc(0.75 * var(--e));
   border: max(1px, 0.0625 * var(--e)) solid var(--ocker);
@@ -210,12 +239,13 @@
   color: #fff;
 }
 
+/* Zeichen links, daneben Name und Zeitpunkt untereinander: So sieht der Kopf bei jedem Assistenten gleich aus. */
 .hg-von {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: auto 1fr;
   align-items: center;
-  gap: calc(0.1875 * var(--e)) calc(0.4375 * var(--e));
-  line-height: 1.2;
+  gap: calc(0.125 * var(--e)) calc(0.5 * var(--e));
+  line-height: 1.15;
 }
 
 .hg-von :is(.lk, b):not(.an) {
@@ -223,16 +253,21 @@
 }
 
 .hg-von .lk {
-  width: calc(1.375 * var(--e));
-  height: calc(1.375 * var(--e));
-  border-radius: calc(0.375 * var(--e));
+  grid-row: 1 / span 2;
+  width: calc(1.875 * var(--e));
+  height: calc(1.875 * var(--e));
+  border-radius: calc(0.5 * var(--e));
 }
 
 .hg-von b {
+  grid-column: 2;
+  align-self: end;
   font-weight: 600;
 }
 
 .hg-von .hg-wann {
+  grid-column: 2;
+  align-self: start;
   color: var(--messing);
 }
 

@@ -21,7 +21,7 @@
 }
 
 .hs .im-gespraech .hy-wer {
-  transform: translateY(calc(-3.5 * var(--e))) scale(0.74);
+  transform: translateY(calc(-4.25 * var(--e))) scale(0.66);
 }
 
 .hs .hy-logos .hy-hermes {
@@ -58,19 +58,19 @@
 
 /* Auch auf schmalen Handys sind Uhr und Stand mindestens 9 px groß. */
 .hs .hg-zeit {
-  top: calc(11 * var(--e));
+  top: calc(9.875 * var(--e));
   font: 500 max(0.9375 * var(--e), 9.1px / var(--rs, 1)) / 1 var(--handy);
   letter-spacing: 0.01em;
 }
 
 .hs .hg-stand {
-  top: calc(12.45 * var(--e));
+  top: calc(11.25 * var(--e));
   font: 600 max(0.625 * var(--e), 9.1px / var(--rs, 1)) / 1 var(--handy);
   letter-spacing: 0.1em;
 }
 
 .hs .hg-text {
-  top: calc(14.875 * var(--e));
+  top: calc(13.5 * var(--e));
   bottom: calc(6.375 * var(--e));
   left: calc(0.875 * var(--e));
   right: calc(0.875 * var(--e));
@@ -79,7 +79,7 @@
 }
 
 .hs :is(.hg-wer, .hg-von) {
-  font-size: max(0.7188 * var(--e), 9.1px / var(--rs, 1));
+  font-size: max(0.8125 * var(--e), 9.1px / var(--rs, 1));
   letter-spacing: 0.01em;
 }
 

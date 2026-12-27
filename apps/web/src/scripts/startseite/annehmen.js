@@ -60,13 +60,43 @@ function haltePlatz(text, ruhig) {
   return { ordne, raeume };
 }
 
+function lassWoerterNachUndNachKraeftigWerden(ruhig) {
+  let bild;
+  let spricht = null;
+  const schweig = () => {
+    cancelAnimationFrame(bild);
+    spricht?.classList.remove("spricht");
+    spricht = null;
+  };
+  const sprich = (satz, dauer) => {
+    schweig();
+    if (ruhig.matches) return;
+    const beginn = performance.now();
+    spricht = satz;
+    satz.classList.add("spricht");
+    const schritt = () => {
+      const gesagt = Math.min(1, (performance.now() - beginn) / dauer);
+      satz.style.setProperty("--gesagt", gesagt);
+      if (gesagt < 1) bild = requestAnimationFrame(schritt);
+      else schweig();
+    };
+    schritt();
+  };
+  return { sprich, schweig };
+}
+
 function gespraechsBild(ebene) {
   const [uhr, text, ergebnis] = [".hg-zeit", ".hg-text", ".hg-ergebnis"].map((teil) => ebene.querySelector(teil));
   const saetze = [...ebene.querySelectorAll(".hg-satz")];
-  const platz = haltePlatz(text, window.matchMedia("(prefers-reduced-motion: reduce)"));
+  const ruhig = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const platz = haltePlatz(text, ruhig);
+  const stimme = lassWoerterNachUndNachKraeftigWerden(ruhig);
   let takt;
   const zeigeUnten = (teil) => platz.ordne(() => teil.removeAttribute("hidden"));
-  const schweig = () => ebene.removeAttribute("data-spricht");
+  const schweig = () => {
+    stimme.schweig();
+    ebene.removeAttribute("data-spricht");
+  };
 
   return {
     saetze,
@@ -80,9 +110,10 @@ function gespraechsBild(ebene) {
       uhr.textContent = alsUhrzeit(0);
       takt = setInterval(() => (uhr.textContent = alsUhrzeit(Date.now() - beginn)), UHR_TAKT_MS);
     },
-    sprich(satz) {
+    sprich(satz, dauer) {
       ebene.setAttribute("data-spricht", satz.dataset.wer);
       zeigeUnten(satz);
+      stimme.sprich(satz, dauer);
     },
     beende() {
       clearInterval(takt);

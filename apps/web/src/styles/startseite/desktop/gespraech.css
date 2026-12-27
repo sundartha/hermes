@@ -5,7 +5,7 @@
 }
 
 [data-fassung="desktop"] .hy.im-gespraech .hy-wer {
-  transform: translateY(calc(-2.75 * var(--e)));
+  transform: translateY(calc(-3.5 * var(--e)));
 }
 
 [data-fassung="desktop"] .hy-logos {
@@ -14,11 +14,11 @@
 
 /* Das Logo wird kleiner, damit darunter Platz für das Gespräch ist. */
 [data-fassung="desktop"] .hy.im-gespraech .hy-logos {
-  transform: scale(0.62);
+  transform: scale(0.5);
 }
 
 [data-fassung="desktop"] .hg-zeit {
-  top: calc(9.3125 * var(--e));
+  top: calc(8.4375 * var(--e));
   font:
     500 calc(0.9375 * var(--e))/1 Inter,
     var(--sans);
@@ -26,10 +26,10 @@
 
 [data-fassung="desktop"] .hg-pegel {
   position: absolute;
-  top: calc(12.375 * var(--e));
+  top: calc(11.3125 * var(--e));
   left: 0;
   right: 0;
-  height: calc(1.25 * var(--e));
+  height: calc(1 * var(--e));
   display: flex;
   justify-content: center;
   align-items: center;
@@ -54,7 +54,7 @@
 }
 
 [data-fassung="desktop"] .hg-stand {
-  top: calc(10.625 * var(--e));
+  top: calc(9.6875 * var(--e));
   font:
     600 max(0.5938 * var(--e), 9.1px / var(--z)) / 1 Inter,
     var(--sans);
@@ -62,8 +62,8 @@
 }
 
 [data-fassung="desktop"] .hg-text {
-  top: calc(14.125 * var(--e));
-  bottom: calc(7.875 * var(--e));
+  top: calc(12.75 * var(--e));
+  bottom: calc(7.75 * var(--e));
   left: calc(0.875 * var(--e));
   right: calc(0.875 * var(--e));
   font:
@@ -72,7 +72,7 @@
 }
 
 [data-fassung="desktop"] :is(.hg-wer, .hg-von) {
-  font-size: max(0.6562 * var(--e), 9.1px / var(--z));
+  font-size: max(0.7188 * var(--e), 9.1px / var(--z));
 }
 
 [data-fassung="desktop"] .hg-taste {
