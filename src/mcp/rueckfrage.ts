@@ -11,10 +11,10 @@ import {
 } from "./schemata.ts";
 import { AWAIT_CALL_EVENT_DESCRIPTION, answerConsultDescription } from "./beschreibungen.ts";
 import { TOOL_ANNOTATIONS } from "./metadaten.ts";
-import { callOutcomeView, pickTranscript } from "./anruf-ergebnis.ts";
+import { callOutcomeView, maskiertesErgebnis } from "./anruf-ergebnis.ts";
 
-type Anruf = Parameters<typeof pickTranscript>[1];
-type Ende = ReturnType<typeof pickTranscript>;
+type Anruf = Parameters<typeof maskiertesErgebnis>[0];
+type Ende = ReturnType<typeof maskiertesErgebnis>;
 
 interface Rueckfrage {
   event: string;
@@ -49,27 +49,23 @@ const KEIN_ENDE = Object.freeze({
   reached: null,
   counterparty_answer: null,
   next_steps: [],
+  no_next_steps: false,
 });
-
-function endeFelder(done: Ende | null) {
-  const { result_summary, result_pending, reached, counterparty_answer, next_steps } = done ?? KEIN_ENDE;
-  return { result_summary, result_pending, reached, counterparty_answer, next_steps };
-}
 
 function ereignisName(event: Rueckfrage, done: Ende | null): string {
   if (!done) return event.event;
   return done.result_pending ? CONSULT_EVENT.EVALUATING : CONSULT_EVENT.DONE;
 }
 
-function awaitEventView({ callId, event, finished }: { callId: string; event: Rueckfrage; finished: Anruf | null }) {
-  const done = finished ? pickTranscript(callId, finished) : null;
+function awaitEventView({ event, finished }: { event: Rueckfrage; finished: Anruf | null }) {
+  const done = finished ? maskiertesErgebnis(finished) : null;
   const outcome = finished ? callOutcomeView(finished) : { status: null, failure_reason: null };
   return {
     event: ereignisName(event, done),
     event_id: event.eventId ?? null,
     questions: Array.isArray(event.questions) ? event.questions.map(maskRestrictedText) : [],
     ...outcome,
-    ...endeFelder(done),
+    ...(done ?? KEIN_ENDE),
   };
 }
 
@@ -91,7 +87,7 @@ export function registerAwaitCallEvent({ call, pollConsult, uiTool }: WartenAbfr
       const finished = ANRUF_BEENDET.includes(event.event)
         ? await call("GET", `/api/calls/${call_id}`)
         : null;
-      const data = awaitEventView({ callId: call_id, event, finished });
+      const data = awaitEventView({ event, finished });
       return {
         content: [{ type: "text", text: jsonText(data) }],
         structuredContent: data,

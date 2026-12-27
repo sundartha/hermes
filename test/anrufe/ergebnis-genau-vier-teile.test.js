@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
-import { MIT_RUECKFRAGEN, antwortVon, ausgehendAusgewertet, eingehendAusgewertet, eintragImPosteingang } from "./ergebnis-ueber-werkzeuge.js";
+import { MIT_RUECKFRAGEN, antwortVon, ausgehendAusgewertet, eingehendAusgewertet, eintragImPosteingang, eintragInListe } from "./ergebnis-ueber-werkzeuge.js";
 import { starteWelt } from "./welt-nach-auflegen.js";
 
 const START = { timeout: 120_000 };
@@ -66,7 +66,7 @@ for (const { fall, id, modell, result } of [
     fall: "das Modell nur die Zusammenfassung liefert",
     id: "call_vier_teile_weniger",
     modell: { next_steps: undefined },
-    result: { reached: null, counterpartyAnswer: null, nextSteps: [] },
+    result: { reached: null, counterpartyAnswer: null, nextSteps: null },
   },
 ])
   test(`gespeichert werden genau die vier Teile (wer erreicht wurde, Zusammenfassung, Zusage oder Absage, nächste Schritte), auch wenn ${fall}`, GRENZE, async (t) => {
@@ -92,6 +92,7 @@ async function werkzeugAnsichten(id) {
     "get_call_result (Text)": JSON.parse(ergebnis.content[0].text),
     await_call_event: ende.structuredContent,
     "await_call_event (Text)": JSON.parse(ende.content[0].text),
+    list_calls: eintragInListe(await antwortVon(welt, "list_calls", { language: "de" }), id),
     check_inbox: await eintragImPosteingang(welt, id),
   };
 }

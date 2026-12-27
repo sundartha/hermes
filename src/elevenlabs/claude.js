@@ -64,7 +64,7 @@ const EIGENE_SEITE = ["assistant", "customer"];
 
 const aufgabenText = ({ what, until }) => (until ? `${what} (${until.replace("T", " ")})` : what);
 
-const aufgabenAus = (ergebnis) => ergebnis.nextSteps.filter(({ who }) => EIGENE_SEITE.includes(who)).map(aufgabenText);
+const aufgabenAus = (ergebnis) => (ergebnis.nextSteps ?? []).filter(({ who }) => EIGENE_SEITE.includes(who)).map(aufgabenText);
 
 export async function summarizeCall(call, kunde, { imPosteingang = false } = {}) {
   const ctx = kunde ?? (await store.tenantContext(call.tenantId));

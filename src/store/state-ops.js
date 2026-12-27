@@ -311,13 +311,16 @@ export function markInboxEntry(state, callId, qualifies) {
 
 export function inboxEntryView(call, actionItemTexts) {
   const summary = call.summary ?? null;
+  const { reached, counterparty_answer, next_steps } = ergebnisAnsicht(call);
   return {
     call_id: call.id,
     caller: call.from ?? null,
     started_at: call.startedAt ?? null,
     summary,
     summary_unavailable: summary === null,
-    ...ergebnisAnsicht(call),
+    reached,
+    counterparty_answer,
+    next_steps,
     action_items: actionItemTexts,
     action_required: actionItemTexts.length > 0,
   };

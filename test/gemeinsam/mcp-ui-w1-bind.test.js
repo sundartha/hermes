@@ -315,18 +315,18 @@ test("T-Wb-BIND4: applyField-Dispatch - Objekt-Liste (data-mcp-row) -> Rows; Ska
 test("T-Wb-BIND5: bind end-to-end - { calls: [...] } in den data-mcp=calls-Slot", () => {
   const { bind } = felder();
   const doc = makeDoc(["calls"]);
-  slot(doc, "calls").setAttribute("data-mcp-row", "direction,counterparty,status,startedAt,summary");
+  slot(doc, "calls").setAttribute("data-mcp-row", "direction,counterparty,status,startedAt,result_summary");
   bind(doc, {
     calls: [
-      { id: "c1", direction: "outbound", counterparty: "+49170", status: "completed", startedAt: "Fr 11:59", summary: "ok" },
+      { id: "c1", direction: "outbound", counterparty: "+49170", status: "completed", startedAt: "Fr 11:59", result_summary: "ok" },
       { id: "c2", direction: "inbound", counterparty: "+49160", status: "dialing", startedAt: "Fr 12:10" },
     ],
   });
   const container = slot(doc, "calls");
   assert.equal(container.children.length, 2, "zwei Call-Rows");
   assert.deepEqual(container.children[0].children.map((c) => c.getAttribute("data-field")),
-    ["direction", "counterparty", "status", "startedAt", "summary"]);
-  assert.equal(container.children[1].children[4].textContent, "", "c2 ohne summary -> leere Zelle");
+    ["direction", "counterparty", "status", "startedAt", "result_summary"]);
+  assert.equal(container.children[1].children[4].textContent, "", "c2 ohne result_summary -> leere Zelle");
 });
 
 const FELDER = "direction,counterparty,status";

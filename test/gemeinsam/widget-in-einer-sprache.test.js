@@ -313,7 +313,7 @@ function anrufListeImBrowser() {
     return element;
   };
   const container = neuesElement();
-  container.setAttribute("data-mcp-row", "direction,counterparty,status,startedAt,summary");
+  container.setAttribute("data-mcp-row", "direction,counterparty,status,startedAt,result_summary");
   const listeners = [];
   const sandbox = { parent: { postMessage() {} } };
   sandbox.window = sandbox;
@@ -348,7 +348,7 @@ function zellenwerte(zeile, lese) {
 }
 
 const EINTRAEGE = [
-  { direction: "outbound", counterparty: "+4930", status: "completed", startedAt: "30.10.", summary: "Termin" },
+  { direction: "outbound", counterparty: "+4930", status: "completed", startedAt: "30.10.", result_summary: "Termin" },
   { direction: "inbound", counterparty: "+4931", status: "in_progress", startedAt: "30.10." },
   { direction: "outbound", counterparty: "+4932", status: "dialing", startedAt: "30.10." },
   { direction: "outbound", counterparty: "+4933", status: "failed", startedAt: "30.10." },
@@ -378,7 +378,7 @@ test("WSP-7 (Anrufliste) - Richtung und Status erscheinen als Beschriftung der W
     assert.deepEqual(zeilen.map((zeile) => zeile.direction), erwartet.richtung, `${sprache}: Richtung`);
     assert.deepEqual(zeilen.map((zeile) => zeile.status), erwartet.status, `${sprache}: Status`);
     assert.equal(zeilen[0].counterparty, "+4930", `${sprache}: Rufnummer bleibt unveraendert`);
-    assert.equal(zeilen[0].summary, "Termin", `${sprache}: Inhalt bleibt unveraendert`);
+    assert.equal(zeilen[0].result_summary, "Termin", `${sprache}: Inhalt bleibt unveraendert`);
   }
 });
 

@@ -364,6 +364,7 @@ const transcriptOutput = z.object({
   reached: z.enum(["person", "mailbox", "nobody"]).nullable(),
   counterparty_answer: z.object({ kind: z.enum(["agreed", "declined"]), text: z.string() }).strict().nullable(),
   next_steps: z.array(z.object({ who: z.string().nullable(), what: z.string(), until: z.string().nullable() })),
+  no_next_steps: z.boolean(),
 });
 
 test("T-P2-UI-AC1: Stufe 0 additiv - Textblock (Ergebnis) + schema-validiertes structuredContent", async () => {
@@ -381,6 +382,7 @@ test("T-P2-UI-AC1: Stufe 0 additiv - Textblock (Ergebnis) + schema-validiertes s
         "counterparty_answer",
         "failure_reason",
         "next_steps",
+        "no_next_steps",
         "reached",
         "result_pending",
         "result_summary",
@@ -394,6 +396,7 @@ test("T-P2-UI-AC1: Stufe 0 additiv - Textblock (Ergebnis) + schema-validiertes s
       "counterparty_answer",
       "failure_reason",
       "next_steps",
+      "no_next_steps",
       "objective",
       "reached",
       "result_pending",
@@ -458,6 +461,7 @@ test("T-P2-UI-AC4: Whitelist (DSGVO) - Roh-Transkript NIE in structuredContent/T
       "counterparty_answer",
       "failure_reason",
       "next_steps",
+      "no_next_steps",
       "objective",
       "reached",
       "result_pending",
@@ -850,6 +854,7 @@ const RICH_STATE_BATCH = {
       answeredAt: "2026-06-26T10:00:00.000Z",
       endedAt: "2026-06-26T10:05:00.000Z",
       summary: "Termin Donnerstag 14:30 gebucht.",
+      result: { reached: "person", counterpartyAnswer: null, nextSteps: [] },
       transcript: [{ role: "agent", text: "Guten Tag, hier ist Hermes." }],
       tenantId: "tenant-XYZ",
       audioUrl: "https://example.com/rec.wav",
@@ -900,11 +905,18 @@ const callsOutput = z.object({
       counterparty: z.string().nullable(),
       status: z.string(),
       startedAt: z.string(),
-      summary: z.string().optional(),
+      result_summary: z.string().nullable(),
+      result_pending: z.boolean(),
+      reached: z.string().nullable(),
+      counterparty_answer: z.object({ kind: z.string(), text: z.string() }).nullable(),
+      next_steps: z.array(z.object({ who: z.string().nullable(), what: z.string(), until: z.string().nullable() })),
+      no_next_steps: z.boolean(),
     }),
   ),
 });
-const CALL_ENTRY_KEYS = ["counterparty", "direction", "id", "startedAt", "status"];
+const CALL_ENTRY_KEYS = [
+  "counterparty", "counterparty_answer", "direction", "id", "next_steps", "no_next_steps", "reached", "result_pending", "result_summary", "startedAt", "status",
+];
 const FALLBACK_CASES = {
   "stdio (uiHost=null)": null,
   "Master-Schalter aus trotz Capability": { enabled: false, capabilities: CAPABLE_CAPS },
@@ -992,8 +1004,9 @@ test("T-Wb-CALLS-AC1: Stufe 0 - Backward-Compat-Text + structuredContent { calls
 
     const listedCalls = result.structuredContent.calls;
     assert.equal(listedCalls.length, RICH_BATCH_CALL_COUNT);
-    assert.deepEqual(Object.keys(listedCalls[0]).sort(), [...CALL_ENTRY_KEYS, "summary"].sort(), "c1 inkl. summary");
-    assert.deepEqual(Object.keys(listedCalls[1]).sort(), CALL_ENTRY_KEYS, "c2 ohne summary");
+    for (const listed of listedCalls) assert.deepEqual(Object.keys(listed).sort(), CALL_ENTRY_KEYS, `${listed.id}: Felder des Eintrags`);
+    assert.equal(listedCalls[0].result_summary, "Termin Donnerstag 14:30 gebucht.");
+    assert.equal(listedCalls[1].result_summary, null, "ein laufender Anruf hat noch keine Zusammenfassung");
     assert.equal(listedCalls[0].counterparty, "+4917212345678", "outbound -> to");
     assert.equal(listedCalls[1].counterparty, "+49170000000", "inbound -> from");
     assert.equal(listedCalls[1].status, "dialing", "mapStatus: active ohne answeredAt");
@@ -1044,7 +1057,7 @@ test("T-Wb-CALLS-AC4: Whitelist - nur pickCall-Felder, kein Roh-Transkript/PII/S
     for (const entry of result.structuredContent.calls) {
       const keys = Object.keys(entry).sort();
       assert.ok(
-        keys.every((k) => [...CALL_ENTRY_KEYS, "summary"].includes(k)),
+        keys.every((k) => CALL_ENTRY_KEYS.includes(k)),
         `Eintrag-Keys nur Whitelist: ${keys}`,
       );
     }

@@ -31,7 +31,7 @@ export interface GegenseitenUrteil {
 }
 
 export interface AnrufErgebnis extends GegenseitenUrteil {
-  nextSteps: NaechsterSchritt[];
+  nextSteps: NaechsterSchritt[] | null;
 }
 
 function clampedText(value: unknown, maxChars: number): string | null {
@@ -60,15 +60,15 @@ function schrittAus(value: unknown): NaechsterSchritt | null {
   return { who, what, until: gueltigerZeitpunkt(roh.data.until) };
 }
 
-function schrittListe(value: unknown): NaechsterSchritt[] {
-  if (!Array.isArray(value)) return [];
+function schrittListe(value: unknown): NaechsterSchritt[] | null {
+  if (!Array.isArray(value)) return null;
   const schritte: NaechsterSchritt[] = [];
   for (const eintrag of value) {
     const schritt = schrittAus(eintrag);
     if (schritt) schritte.push(schritt);
     if (schritte.length >= RESULT_NEXT_STEPS_MAX_ITEMS) break;
   }
-  return schritte;
+  return value.length > 0 && schritte.length === 0 ? null : schritte;
 }
 
 export function erreichtAus(value: unknown): Erreicht | null {
@@ -98,9 +98,9 @@ function schrittAusBestand(value: unknown): unknown {
   return alt.success ? { what: alt.data.text, until: alt.data.at } : value;
 }
 
-function schritteAusBestand({ nextSteps, nextStep }: Record<string, unknown>): NaechsterSchritt[] {
-  const schritte = schrittListe(Array.isArray(nextSteps) ? nextSteps.map(schrittAusBestand) : []);
-  return schritte.length > 0 ? schritte : schrittListe([{ who: "customer", what: nextStep }]);
+function schritteAusBestand({ nextSteps, nextStep }: Record<string, unknown>): NaechsterSchritt[] | null {
+  const schritte = schrittListe(Array.isArray(nextSteps) ? nextSteps.map(schrittAusBestand) : null);
+  return schritte?.length ? schritte : (schrittListe([{ who: "customer", what: nextStep }]) ?? schritte);
 }
 
 const AltesUrteilSchema = z.object({
@@ -145,7 +145,7 @@ const nurZielBewertet = ({ objective_achieved: ziel }: Bestandszeile): boolean =
 
 export function ergebnisAusBestand(zeile: Bestandszeile): AnrufErgebnis | null {
   const { result } = zeile;
-  if (!result) return nurZielBewertet(zeile) ? { reached: null, counterpartyAnswer: null, nextSteps: [] } : null;
+  if (!result) return nurZielBewertet(zeile) ? { reached: null, counterpartyAnswer: null, nextSteps: null } : null;
   const urteil = "reached" in result ? gespeichertesUrteil(result) : urteilAusBestand(zeile);
   return { ...urteil, nextSteps: schritteAusBestand(result) };
 }
@@ -175,6 +175,7 @@ interface AnrufMitErgebnis {
   answeredAt?: unknown;
   auswertung?: string | null;
   menuOnly?: boolean | null;
+  summary?: unknown;
   result?: Partial<AnrufErgebnis> | null;
 }
 
@@ -188,20 +189,33 @@ function werErreicht(call: AnrufMitErgebnis): Erreicht | null {
   return nieAbgenommen ? "nobody" : null;
 }
 
-export interface GegenseitenAnsicht {
+export interface ErgebnisTeile {
   reached: Erreicht | null;
   counterparty_answer: GegenseitenAntwort | null;
-}
-
-export function gegenseitenAnsicht(call: AnrufMitErgebnis): GegenseitenAnsicht {
-  const reached = werErreicht(call);
-  return { reached, counterparty_answer: gegenseitenAntwortAus(call.result?.counterpartyAnswer, reached) };
-}
-
-export interface ErgebnisAnsicht extends GegenseitenAnsicht {
   next_steps: NaechsterSchritt[];
 }
 
+export interface ErgebnisAnsicht extends ErgebnisTeile {
+  result_summary: string | null;
+  result_pending: boolean;
+  no_next_steps: boolean;
+}
+
+function fertigeZusammenfassung({ auswertung, result, summary }: AnrufMitErgebnis): string | null {
+  const steht = auswertung ? auswertung !== AUSWERTUNG.OFFEN : Boolean(result);
+  return steht && typeof summary === "string" && summary !== "" ? summary : null;
+}
+
 export function ergebnisAnsicht(call: AnrufMitErgebnis): ErgebnisAnsicht {
-  return { ...gegenseitenAnsicht(call), next_steps: call.result?.nextSteps ?? [] };
+  const reached = werErreicht(call);
+  const pending = call.auswertung === AUSWERTUNG.OFFEN;
+  const schritte = call.result?.nextSteps;
+  return {
+    result_summary: fertigeZusammenfassung(call),
+    result_pending: pending,
+    reached,
+    counterparty_answer: gegenseitenAntwortAus(call.result?.counterpartyAnswer, reached),
+    next_steps: schritte ?? [],
+    no_next_steps: !pending && schritte?.length === 0,
+  };
 }

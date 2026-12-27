@@ -272,11 +272,13 @@ function frageEreignis(kunde, anruf, letztes) {
   return ereignis;
 }
 
+const ANRUF_BEENDET = ["evaluating", "done"];
+
 export function warteAufEreignisse(kunde, anruf) {
   let letztes;
   while (inDerFrist(kunde, anruf)) {
     const ereignis = frageEreignis(kunde, anruf, letztes);
-    if (ereignis?.event === "done") return ereignis.status;
+    if (ANRUF_BEENDET.includes(ereignis?.event)) return ereignis.status;
     if (ereignis?.event === "consult" && ereignis.event_id) beantworteRueckfrage(kunde, anruf, ereignis);
     letztes = ereignis?.event_id ?? letztes;
   }

@@ -79,6 +79,10 @@ export const MCP_TEXTS = Object.freeze({
     denials: MCP_DENIAL_TEXTS.en,
     emptyCalls: "No calls yet.",
     emptyInbox: "No new calls.",
+    resultPending: "Result is still being evaluated",
+    reached: "Reached",
+    nextSteps: "Next steps",
+    noNextSteps: "No next steps",
     inboxSummaryUnavailable: "Summary unavailable (technical error).",
     callStillRunning: "Call is still running. Please poll get_call_status and try again later.",
     consultNotReleasedHint: (tore: string[]) =>

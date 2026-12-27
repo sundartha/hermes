@@ -156,9 +156,12 @@ function statusAnsicht(anruf) {
   };
 }
 
+const ausgewertetAb = (anruf) => anruf.ende + (anruf.fall.ergebnisOffenMs ?? 0);
+const wirdAusgewertet = (anruf) => beendet(anruf) && uhr.ms < ausgewertetAb(anruf);
+
 function ergebnisAnsicht(anruf) {
   if (!beendet(anruf)) return werkzeugFehler("The call is still running.");
-  const offen = uhr.ms < anruf.ende + (anruf.fall.ergebnisOffenMs ?? 0);
+  const offen = wirdAusgewertet(anruf);
   return werkzeugAntwort({
     call_id: anruf.id,
     result_summary: offen || anruf.fall.ohneZusammenfassung ? null : welt.zusammenfassung,
@@ -173,8 +176,9 @@ function naechstesEreignis(anruf) {
     stelleUhr(Math.max(uhr.ms, anruf.rueckfrage.ab));
     return werkzeugAntwort({ event: "consult", event_id: `evt_${anruf.id}`, questions: ["Passt auch 20 Uhr?"] });
   }
-  stelleUhr(anruf.ende === null ? bis : Math.min(bis, Math.max(uhr.ms, anruf.ende)));
-  return werkzeugAntwort(beendet(anruf) ? { event: "done", event_id: null, questions: [], status: statusVon(anruf) } : { event: "none", event_id: null, questions: [] });
+  stelleUhr(anruf.ende === null ? bis : Math.min(bis, Math.max(uhr.ms, ausgewertetAb(anruf))));
+  if (!beendet(anruf)) return werkzeugAntwort({ event: "none", event_id: null, questions: [] });
+  return werkzeugAntwort({ event: wirdAusgewertet(anruf) ? "evaluating" : "done", event_id: null, questions: [], status: statusVon(anruf) });
 }
 
 function standAntwort(anruf) {

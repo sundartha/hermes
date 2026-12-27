@@ -72,6 +72,7 @@ function anrufMit(nr, { gegenstelle, zusammenfassung }) {
     status: "completed",
     startedAt: `2026-11-2${String(nr)}T10:00:00Z`,
     summary: zusammenfassung,
+    result: { reached: "person", counterpartyAnswer: null, nextSteps: [] },
     transcript: [],
   };
 }
@@ -133,7 +134,7 @@ const WOERTER_DER_LISTE = `(doc) => {
     const zeilenStil = fenster.getComputedStyle(zeile);
     const zeilenRechts = zeilenKasten.right - parseFloat(zeilenStil.paddingRight) - parseFloat(zeilenStil.borderRightWidth);
     const zelle = (name) => zeile.querySelector('[data-field="' + name + '"]');
-    for (const name of ["counterparty", "summary"]) {
+    for (const name of ["counterparty", "result_summary"]) {
       const z = zelle(name);
       if (!z || !z.firstChild) continue;
       const platz = zeilenRechts - z.getBoundingClientRect().left;
@@ -159,7 +160,7 @@ const WOERTER_DER_LISTE = `(doc) => {
       r.selectNodeContents(zeit);
       const oben = new Set([...r.getClientRects()].filter((k) => k.width > 0).map((k) => Math.round(k.top)));
       const zk = zeit.getBoundingClientRect();
-      const ueberdeckt = ["counterparty", "summary"].filter((name) => {
+      const ueberdeckt = ["counterparty", "result_summary"].filter((name) => {
         const z = zelle(name);
         if (!z || fenster.getComputedStyle(z).display === "none") return false;
         const k = z.getBoundingClientRect();
@@ -177,7 +178,11 @@ async function listeGemessen(anrufe) {
 
 test("#8785 H2 K2: list_calls mit langen Wörtern in Zusammenfassung und Gegenstelle – kein Wort, das neben den Kreis passt, wird bei 320 und 420 px mitten getrennt", OPTIONS, async () => {
   const gemessen = await listeGemessen([{ gegenstelle: GEGENSTELLE, zusammenfassung: ZUSAMMENFASSUNG }]);
-  for (const m of gemessen) assert.equal(m.zeilen, 1, `${m.fall}: die Liste zeigt den einen Anruf`);
+  for (const m of gemessen) {
+    assert.equal(m.zeilen, 1, `${m.fall}: die Liste zeigt den einen Anruf`);
+    const gezeigt = m.woerter.filter(({ feld }) => feld === "result_summary").map(({ wort }) => wort);
+    assert.deepEqual(gezeigt, ZUSAMMENFASSUNG.split(" "), `${m.fall}: die Liste zeigt die Zusammenfassung`);
+  }
   const getrennt = gemessen.flatMap((m) =>
     m.woerter
       .filter((w) => w.breite <= w.platz && w.stuecke !== 1)
