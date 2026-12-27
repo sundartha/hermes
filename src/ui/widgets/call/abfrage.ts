@@ -112,7 +112,7 @@ export class Abfrage {
     if (feld(nachricht, "method") === METHOD_TOOL_RESULT && geschoben) {
       this.umlaufMs = 0;
       this.beantwortet = true;
-      if ("result_summary" in geschoben) this.ziel.anrufErgebnis(geschoben);
+      if ("result_pending" in geschoben) this.ziel.anrufErgebnis(geschoben);
       else this.ziel.anrufStatus(geschoben);
       return;
     }

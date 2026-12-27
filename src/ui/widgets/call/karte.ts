@@ -1,5 +1,5 @@
 import { UI_READY_EVENT, UI_READY_FLAG } from "../gemeinsam/bruecke-host.ts";
-import { alsObjekt, feld } from "../gemeinsam/ist-objekt.ts";
+import { alsObjekt, eintrag, feld } from "../gemeinsam/ist-objekt.ts";
 import { gruppen } from "../gemeinsam/rufnummer.ts";
 import { stelleWecker } from "../gemeinsam/zeitquelle.ts";
 import { Abfrage, type Ziel } from "./abfrage.ts";
@@ -28,6 +28,7 @@ export class Karte implements Ziel {
   private aktuell = "dialing";
   private gezeigt: string | null = null;
   private name = "";
+  private gespraechGefuehrt = false;
   private ergebnisFertig = false;
   private ergebniszeileGefuellt = false;
 
@@ -78,13 +79,14 @@ export class Karte implements Ziel {
   anrufStatus(daten: unknown): void {
     const objekt = alsObjekt(daten);
     if (!objekt) return;
+    const status = feld(objekt, "status");
+    if (status && isTerminalStatus(this.aktuell) && !isTerminalStatus(status)) return;
     this.zeigeAuftrag(objekt);
     this.zeigeKennung(objekt);
     this.laufzeit.apply(objekt, this.abfrage.umlaufMs);
     const zeilen = feld(objekt, "last_transcript_lines");
     if (Array.isArray(zeilen)) renderTranscriptLines(this.anzeige, zeilen);
     if ("failure_reason" in objekt) this.zeigeFehlergrund(objekt);
-    const status = feld(objekt, "status");
     if (!status) return;
     this.anzeige.setSlotText("status", status);
     this.zeigeStatus(alsText(status));
@@ -98,6 +100,7 @@ export class Karte implements Ziel {
     this.zeigeAuftrag(objekt);
     this.zeigeKennung(objekt);
     this.ergebnisFertig = !wartet && isTerminalStatus(this.aktuell);
+    this.zeigeErreicht(wartet ? null : feld(objekt, "reached"));
     this.zeigeZusammenfassung(objekt, wartet);
     if (wartet) this.abfrage.planeNachfrage();
     else this.abfrage.beendeNachfrage();
@@ -125,7 +128,21 @@ export class Karte implements Ziel {
     const empfaenger = feld(daten, "recipient_name");
     const name = typeof empfaenger === "string" ? empfaenger.trim() : "";
     if (name.length > 0) this.name = name;
-    if (this.name && this.gezeigt) updateHudPhase(this.anzeige, this.gezeigt, this.name);
+    if (this.name) this.zeigeUeberschrift();
+  }
+
+  private zeigeUeberschrift(): void {
+    if (!this.gezeigt) return;
+    const beendet = this.gezeigt === "failed" && this.gespraechGefuehrt;
+    updateHudPhase(this.anzeige, beendet ? "completed" : this.gezeigt, this.name);
+  }
+
+  private zeigeErreicht(reached: unknown): void {
+    const text = eintrag(this.saetze, reached);
+    if (text) this.anzeige.feldVon(this.anzeige.element("[data-reached-display]")).schreibe(text);
+    this.anzeige.setRowVisible("reached", text !== undefined);
+    this.gespraechGefuehrt = reached === "person" || reached === "mailbox";
+    this.zeigeUeberschrift();
   }
 
   private zeigeFehlergrund(daten: object): void {
