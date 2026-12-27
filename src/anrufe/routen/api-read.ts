@@ -1,7 +1,7 @@
 import { Router } from "express";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 import { ANRUF_AKTIV, KUNDENPORTAL_PFAD } from "../../begriffe/eingang.ts";
-import { statuszeileAusKopie, tenantQuotaView, planUsagePercent } from "../../billing/eingang.ts";
+import { statuszeileAusKopie, tarifFehlt, tenantQuotaView, planUsagePercent } from "../../billing/eingang.ts";
 import {
   internalOnly,
   antworteFehler,
@@ -19,6 +19,7 @@ type AnrufSicht = Parameters<typeof publicCall>[0];
 
 interface AboLesung {
   abo: {
+    subscriptionId?: string | null;
     planSlug?: string | null;
     zustand?: string | null;
     cancelAtPeriodEnd?: boolean | null;
@@ -26,6 +27,7 @@ interface AboLesung {
     currentPeriodStart?: number | null;
     currentPeriodEnd?: number | null;
   };
+  felder?: { status?: string };
 }
 
 interface Speicher {
@@ -148,7 +150,8 @@ async function zeigeZustand({
   const jetzt = jetztDatum();
   const monatsanfang = monthStart(jetzt);
   const callsThisMonth = await bereiche.zustandAnrufe.anzahlSeit(tenantId, monatsanfang.toISOString());
-  const { abo } = await store.aboGelesen(tenantId);
+  const aboLesung = await store.aboGelesen(tenantId);
+  const { abo } = aboLesung;
   const quota = await tenantQuotaView(store, tenantId, { abo, minutenJeTarif: config.billing.minutenJeTarif });
   const agentNummer = await bereiche.nummern.nummernsicht(tenantId);
   const { numberStatus } = agentNummer;
@@ -160,6 +163,7 @@ async function zeigeZustand({
       quota,
     }),
     portalUrl: `${(config.server.publicUrl ?? "").replace(/\/+$/, "")}${KUNDENPORTAL_PFAD}`,
+    tarifFehlt: tarifFehlt(aboLesung),
     settings: ctx.settings,
     calls: await markiereWartende(store, auszug.calls.map(publicCall)),
     actionItems: auszug.actionItems.slice(0, STATE_ACTION_ITEMS),

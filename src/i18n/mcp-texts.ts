@@ -17,6 +17,7 @@ export const MCP_ERROR_CODE = Object.freeze({
   CALL_START_UNCONFIRMED: "call_start_unconfirmed",
   HOP_TIMEOUT: "hop_timeout",
   NO_TENANT_LINKED: "no_tenant_linked",
+  NO_PLAN: "no_plan",
   DENIAL_UNKNOWN: "denial_unknown",
   NOT_FOUND: "not_found",
   NOT_PERMITTED: "not_permitted",
@@ -55,6 +56,9 @@ export const MCP_TEXTS = Object.freeze({
         `New here? The plans are described at ${PREISUEBERSICHT_URL} . If you decide on one, sign in on ` +
         "the website with the same email address before you pay, then this connection works without " +
         "reconnecting.",
+      [MCP_ERROR_CODE.NO_PLAN]:
+        "No call was placed: this Hermes account has no active plan, and outbound calls need one. " +
+        `The plans are described at ${PREISUEBERSICHT_URL}`,
       [MCP_ERROR_CODE.DENIAL_UNKNOWN]:
         "The call was refused by a safety or account check. No call was placed. Details are " +
         "shown in the Hermes dashboard.",
