@@ -227,7 +227,7 @@
   }
 
   [data-fassung="desktop"] .ab-hoch {
-    --kopfhoehe: calc(10.5 * var(--e));
+    --kopfhoehe: calc(11.125 * var(--e));
   }
 
   [data-fassung="desktop"] .ab-hoch .ab-fluegel {

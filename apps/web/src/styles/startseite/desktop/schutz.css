@@ -68,7 +68,7 @@
 
 [data-fassung="desktop"] .sw-szene {
   margin: clamp(0.375 * var(--e), 1.4vh, var(--e)) auto 0;
-  width: min(100%, max(20 * var(--e), 100vh - 12.8125 * var(--e)) * 1700 / 730);
+  width: min(100%, max(20 * var(--e), 100vh - 13.375 * var(--e)) * 1700 / 730);
 }
 
 [data-fassung="desktop"] .sw-buehne {
@@ -102,7 +102,7 @@
   }
 
   [data-fassung="desktop"] .sw-szene {
-    width: min(100%, max(20rem, (100vh - 15.5 * var(--e)) * 800 / 980));
+    width: min(100%, max(20rem, (100vh - 20.25 * var(--e)) * 800 / 980));
     margin-top: calc(1.125 * var(--e));
   }
 }

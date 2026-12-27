@@ -14,7 +14,7 @@ const PHONES = [
   { width: 360, height: 640 }, { width: 360, height: 740 }, { width: 360, height: 800 }, { width: 375, height: 667 }, { width: 375, height: 812 },
   { width: 390, height: 664 }, { width: 390, height: 762 }, { width: 390, height: 844 }, { width: 430, height: 932 },
 ];
-const HALF_SCREENS_AND_TABLETS = [{ width: 720, height: 900 }, { width: 740, height: 860 }, { width: 740, height: 1000 }, { width: 820, height: 1180 }, { width: 960, height: 1000 }];
+const HALF_SCREENS_AND_TABLETS = [{ width: 640, height: 740 }, { width: 720, height: 900 }, { width: 740, height: 860 }, { width: 740, height: 1000 }, { width: 820, height: 1180 }, { width: 960, height: 1000 }];
 const COMPUTERS = [{ width: 1024, height: 768 }, { width: 1366, height: 600 }, { width: 1280, height: 720 }, { width: 1440, height: 900 }, { width: 1920, height: 1080 }];
 const LANGUAGES = ["en-US", "de-DE"];
 const ROUNDING_PX = 2;
@@ -96,9 +96,9 @@ describe("Startseite: nichts ist angeschnitten", { skip: SKIP }, () => {
 
   for (const size of [...HALF_SCREENS_AND_TABLETS, ...COMPUTERS]) {
     for (const browserLanguage of LANGUAGES) {
-      test(`${size.width}×${size.height}, ${browserLanguage}: die Tarife passen mit dem Satz darunter ganz ins Fenster`, () =>
+      test(`${size.width}×${size.height}, ${browserLanguage}: Ablauf, Schutz, Tarife und Fragen passen je ganz ins Fenster`, () =>
         onHome({ ...size, browserLanguage }, async (tab) => {
-          assert.deepEqual(await tab.evaluate(inPage(`tallerThanWindow(${JSON.stringify({ Tarife: SECTIONS.Tarife })}, ${ROUNDING_PX})`)), []);
+          assert.deepEqual(await tab.evaluate(inPage(`tallerThanWindow(${JSON.stringify(SECTIONS)}, ${ROUNDING_PX})`)), []);
         }));
     }
   }
