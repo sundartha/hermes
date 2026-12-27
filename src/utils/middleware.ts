@@ -1,15 +1,15 @@
 import type { NextFunction, Request, Response } from "express";
 import { auditAuthFailed, AUTH_FAILED_GRUND, maskNumbersInText } from "./util.ts";
-import { fehlerStapel, fehlerText } from "./utils/fehler-text.ts";
-import { MS_PER_MINUTE, MS_PER_SECOND } from "./utils/timer.ts";
+import { fehlerStapel, fehlerText } from "./fehler-text.ts";
+import { MS_PER_MINUTE, MS_PER_SECOND } from "./timer.ts";
 import {
   HTTP_FORBIDDEN,
   HTTP_NO_CONTENT,
   HTTP_SERVER_ERROR,
   HTTP_SERVICE_UNAVAILABLE,
   HTTP_TOO_MANY_REQUESTS,
-} from "./utils/http.ts";
-import { jetztMs, stelleTakt } from "./utils/zeitquelle.ts";
+} from "./http.ts";
+import { jetztMs, stelleTakt } from "./zeitquelle.ts";
 
 const LOGIN_BREMSE_RETRY_AFTER_S = 5;
 
