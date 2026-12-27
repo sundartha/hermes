@@ -5,7 +5,7 @@ import { besitzLage as besitzLageVon, makeInstanzTakt, uebernimmAnruf as ueberni
 import { macheFristenSql } from "./fristen-sql.js";
 import { macheWacheRegister } from "./wache-register.ts";
 import { macheSchreibvorgaenge } from "./schreibvorgaenge.ts";
-import { makeAnrufstartMarker, makePostgresAnrufstartMarker } from "./anrufstart-marker.js";
+import { makePostgresAnrufstartMarker } from "./anrufstart-marker.js";
 import { makePostgresLeitungsplaetze } from "./leitungsplaetze-pg.js";
 import { macheErgebnisUebersetztFassade, makePostgresErgebnisUebersetzt } from "./ergebnis-uebersetzt.ts";
 import { macheAnrufkostenFassade, makePostgresAnrufkosten } from "./anrufkosten-sql.ts";
@@ -126,7 +126,7 @@ export const texteErzeugt = macheTexteFassade(() => offenesBackend?.texteErzeugt
 export const ergebnisUebersetzt = macheErgebnisUebersetztFassade(() => offenesBackend?.ergebnisUebersetzt);
 export const anrufkosten = macheAnrufkostenFassade(() => offenesBackend?.anrufkosten);
 
-export { makeAnrufstartMarker, makePostgresAnrufstartMarker, makePostgresLeitungsplaetze };
+export { makePostgresAnrufstartMarker, makePostgresLeitungsplaetze };
 
 export const ttsAblage = {
   ablegen: (token, audio, optionen) => offenesBackend.ttsAblage.ablegen(token, audio, optionen),
@@ -289,7 +289,6 @@ export const {
   recordProviderCallResult,
   recordProviderCollectedFields,
   recordCalleeConfirmedTimezone,
-  countCallerTurn,
   emitConsult,
   answerConsult,
   markConsultAskDelivered,
@@ -420,10 +419,6 @@ export function ergebnisSchliessen(call, auswertung) {
   return backend.ergebnisSchliessen(call, auswertung);
 }
 
-export function setzeZusammenfassung(callId, summary) {
-  return backend.setzeZusammenfassung(callId, summary);
-}
-
 export {
   classifyCallTime,
   SUBSCRIPTION_PATCH_FIELDS,
@@ -436,7 +431,6 @@ export {
   inputTokensOf,
   isConsultEventId,
   klingelRueckfrageWartbar,
-  normalizePrivateNumber,
   numberBusyReason,
   numbersDueForMonthMeter,
   registerTenant,
@@ -468,7 +462,7 @@ export {
   NUMBER_STATUS,
   NUMBER_DISPLAY_STATUS,
 } from "../begriffe/eingang.ts";
-export { publicCall, findActiveNumber, hasActiveNumber, activeNumberFor, numberStatusFor, upcomingCalendar } from "./views.ts";
+export { publicCall, findActiveNumber, activeNumberFor, numberStatusFor, upcomingCalendar } from "./views.ts";
 export { makePortalStore, makeLoginBremse } from "./portal.js";
 export { DEFAULT_GREETING, defaultSettings, defaultSettingsMap, demoCalendar, emptyUsage } from "./leerzustaende.js";
 

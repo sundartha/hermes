@@ -133,7 +133,7 @@ async function vonAndererInstanzBeendet() {
   const call = await angelegt(a, { answeredAt: ANGENOMMEN_AM });
   await b.leseCall(call.id);
   await b.addTranscript(call.id, "agent", "Guten Tag");
-  await b.setzeZusammenfassung(call.id, "Termin vereinbart");
+  await b.recordProviderCallResult(call.id, { summary: "Termin vereinbart" });
   await b.endCallRecord(call.id, "failed", { grund: "el_uebergabe_gescheitert" });
   return { a, b, lage, id: call.id };
 }

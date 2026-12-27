@@ -149,8 +149,6 @@ export function normalizeDialTarget(num: unknown, homeCountry: string | null | u
   return normalizeTrunkZeroTarget(num, homeCountry);
 }
 
-const DEFAULT_PRIVATE_NUMBER_CODES = Object.freeze(["+49"]);
-
 const CALLING_CODE_FOR_COUNTRY: Readonly<Record<string, string>> = Object.freeze({
   DE: "+49",
   AT: "+43",
@@ -159,13 +157,6 @@ const CALLING_CODE_FOR_COUNTRY: Readonly<Record<string, string>> = Object.freeze
   GB: "+44",
   IE: "+353",
 });
-
-export function allowedPrivateNumberCodes(countryIso: unknown): readonly string[] {
-  const cc = landText(countryIso).toUpperCase();
-  if (isNanpCountry(cc)) return [NANP_COUNTRY_CODE];
-  const code = CALLING_CODE_FOR_COUNTRY[cc];
-  return code ? [code] : DEFAULT_PRIVATE_NUMBER_CODES;
-}
 
 const CALLING_CODES_LONGEST_FIRST = Object.freeze(
   Object.values(CALLING_CODE_FOR_COUNTRY).sort((codeA, codeB) => codeB.length - codeA.length),
@@ -178,14 +169,6 @@ export function countryForE164(e164: unknown): string | null | undefined {
   if (typeof e164 !== "string" || !E164.test(e164)) return null;
   const code = CALLING_CODES_LONGEST_FIRST.find((callingCode) => e164.startsWith(callingCode));
   return code ? COUNTRY_FOR_CALLING_CODE[code] : null;
-}
-
-export function countryAllowed(
-  e164: unknown,
-  allowedCodes: readonly string[] = DEFAULT_PRIVATE_NUMBER_CODES,
-): boolean {
-  if (typeof e164 !== "string" || !e164) return false;
-  return allowedCodes.includes("*") || allowedCodes.some((prefix) => e164.startsWith(prefix));
 }
 
 const UNBEKANNTES_LAND = "unbekannt";
