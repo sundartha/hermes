@@ -132,7 +132,7 @@ test("K5b-1-d: der Anrufstart-Takt startet den Auftrag nach 2 s, auch ohne Provi
   await warteBis(t, { quellen: [gestartet] }, () => anrufe.length >= 1);
   assert.deepEqual(anrufe, ["call_k5b_1"]);
   assert.deepEqual(kaeufe, []);
-  assert.equal(queue.jobStatus(queue.enqueue(provisionAuftrag())), "queued");
+  assert.equal(await queue.drain(() => undefined, PROVISION), 1, "der Kaufauftrag wartet noch");
 });
 
 test("K5b-1-e: der Nummernkauf-Takt arbeitet nur Nummernaufträge ab, der Anrufauftrag bleibt für seinen Takt", async (t) => {
@@ -206,9 +206,9 @@ test("K5b-1-g: ohne Anrufstart-Handler bleibt ein Anrufauftrag beim Abschalten u
   const queue = withConfigOverrides({ queueBackend: "memory" }, () => createQueue());
   const orchestrator = baueOrchestrator({ queue });
   await orchestrator.startQueue();
-  const id = queue.enqueue(anrufAuftrag());
+  queue.enqueue(anrufAuftrag());
   await orchestrator.stopQueue();
-  assert.equal(queue.jobStatus(id), "queued");
+  assert.equal(await queue.drain(() => undefined, ANRUFSTART), 1, "der Anrufauftrag wartet noch");
 });
 
 test("K5b-1-h: ein fehlgeschlagener Abruf wird mit dem Namen seines Takts gemeldet", { timeout: ZEITGRENZE_MS }, async (t) => {

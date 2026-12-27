@@ -27,7 +27,6 @@ interface Auftrag {
 interface MemoryQueue {
   enqueue: (auftrag: Auftrag) => string;
   drain: (handler: (job: Job) => unknown, art?: string, optionen?: DrainOptionen) => Promise<number>;
-  jobStatus: (id: string) => Job["status"] | null;
   plane: (name: string, intervallMs: number, lauf: Lauf | LaufMitMeldung) => Promise<void>;
   ueberfaellige: () => Promise<string[]>;
 }
@@ -99,7 +98,6 @@ export function makeMemoryQueue(): MemoryQueue {
     return processed;
   }
 
-  const jobStatus = (id: string) => jobs.find((j) => j.id === id)?.status ?? null;
   const geplant = new Map<string, Zeitplan>();
 
   function plane(name: string, intervallMs: number, laufOderMeldung: Lauf | LaufMitMeldung): Promise<void> {
@@ -124,5 +122,5 @@ export function makeMemoryQueue(): MemoryQueue {
     );
   }
 
-  return { enqueue, drain, jobStatus, plane, ueberfaellige };
+  return { enqueue, drain, plane, ueberfaellige };
 }

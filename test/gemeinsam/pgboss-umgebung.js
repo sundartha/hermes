@@ -84,7 +84,7 @@ export async function wackeligeWarteschlange(t) {
   return withConfigOverrides({ queueBackend: "pgboss" }, () => {
     const queue = createQueue({ bossOptions: { db, backend: "pglite" } });
     queues.push(queue);
-    return { queue, zustand };
+    return { db: { abfragen: (sql, parameter) => eingebettet.query(sql, parameter) }, queue, zustand };
   });
 }
 
