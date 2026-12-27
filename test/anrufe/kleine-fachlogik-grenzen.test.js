@@ -120,16 +120,36 @@ test("Gedächtniszeile: Grenzen 100 und 200 Zeichen, Trennzeichen und Leerraum",
   assert.equal(memoryLine({ outcome: "o".repeat(100), facts: ["f".repeat(98)] }).endsWith("…"), false);
 });
 
+test("Gedächtniszeile: zu langer Text endet an der Wortgrenze mit „…“", () => {
+  const outcome = "Rueckruf vereinbart, Frau Weber hat den Termin fuer die Lieferung bestaetigt am Dienstag um 15:30 Uhr";
+  assert.equal(
+    memoryLine({ outcome, facts: [] }),
+    "Rueckruf vereinbart, Frau Weber hat den Termin fuer die Lieferung bestaetigt am Dienstag um 15:30…",
+    "Ergebnis über 100 Zeichen",
+  );
+  const facts = [
+    "Ansprechpartnerin ist Frau Weber aus der Buchhaltung im zweiten Stock",
+    "Kundennummer 4711-0815 bei allen Rueckfragen angeben",
+    "Lieferung kommt per Spedition Hansen",
+  ];
+  assert.equal(
+    memoryLine({ outcome: "Rueckruf vereinbart fuer naechste Woche", facts }),
+    "Rueckruf vereinbart fuer naechste Woche; Ansprechpartnerin ist Frau Weber aus der Buchhaltung im zweiten Stock; Kundennummer 4711-0815 bei allen Rueckfragen angeben; Lieferung kommt per Spedition…",
+    "ganze Zeile über 200 Zeichen",
+  );
+});
+
 test("Gedächtniszeile: ohne Inhalt keine Zeile, Fakten ohne Liste werden ignoriert", () => {
   assert.equal(memoryLine({}), null);
   assert.equal(memoryLine(undefined), null);
+  assert.equal(memoryLine(null), null);
   assert.equal(memoryLine({ outcome: 4, facts: "kein Array" }), null);
   assert.equal(memoryLine({ outcome: "x", facts: "kein Array" }), "x");
   assert.equal(memoryLine({ outcome: "x", facts: [] }), "x");
 });
 
 test("Gedächtniszeilen: höchstens 3, leere fallen weg, Nicht-Liste ergibt leere Liste", () => {
-  const eintraege = [{ outcome: "1" }, {}, { outcome: "2" }, { outcome: "3" }, { outcome: "4" }];
+  const eintraege = [null, { outcome: "1" }, {}, { outcome: "2" }, { outcome: "3" }, { outcome: "4" }];
   assert.deepEqual(budgetedMemoryLines(eintraege), ["1", "2", "3"]);
   assert.deepEqual(budgetedMemoryLines([{ outcome: "1" }, { outcome: "2" }, { outcome: "3" }]), ["1", "2", "3"]);
   assert.deepEqual(budgetedMemoryLines("x"), []);
