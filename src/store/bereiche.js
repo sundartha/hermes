@@ -91,7 +91,6 @@ function abgleichBereich(speicher) {
 
 function kostenbelegeBereich(speicher) {
   return {
-    callCostEvidence: async (callId) => speicher.callCostEvidence(callId),
     recordCallCostEvidence: async (eintrag) => speicher.recordCallCostEvidence(eintrag),
   };
 }
