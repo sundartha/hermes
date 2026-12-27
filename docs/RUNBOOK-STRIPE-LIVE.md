@@ -83,8 +83,8 @@ Rutsch setzen, dann EIN Deploy (sonst Boot-Refusal wegen halber Konfiguration):
 | `STRIPE_SECRET_KEY` | `sk_live_...` (Schritt 5) |
 | `STRIPE_PUBLISHABLE_KEY` | `pk_live_...` (Stripe-Dashboard, Entwickler, API-Schlüssel); ohne ihn antwortet der Kauf auf unserer Seite mit 503, mit einem unpassenden Wert startet der Server nicht. Vor Live einmal im Testmodus eine Sitzung mit `ui_mode=elements` kaufen und prüfen: Nimmt Stripe alle Felder an (`locale`, `billing_address_collection`, `tax_id_collection`, `allow_promotion_codes`)? Berechnet es bei Name und Land die Steuer für Deutschland? Bleibt nach abgelehnter Karte ein Abo `incomplete` zurück (das würde einen neuen Versuch sperren)? Nimmt Stripe Metadaten an einer abgeschlossenen Sitzung an (sonst kommt der Alarm aus Abschnitt 13 mehrfach)? Lehnt Stripe die Liste der Sitzungen für einen gelöschten Kunden ab (dann bekämen seine Meldungen dauerhaft 503)? Kommt der Name aus `updateIndividualName` in `customer_details.individual_name` und auf der Rechnung an? Nimmt Stripe `name_collection` zusammen mit `tax_id_collection` an, auch für einen vorhandenen Kunden ohne Namen? Erhebt das Stripe-Feld bei `billing_address_collection=auto` das Land für jede Zahlungsart, auch für PayPal und Klarna? Hermes übernimmt dieses Land (`customer.address.country`) beim ersten Abgleich eines neuen Abos eines Kunden ohne Nummer als Land des Kunden; fehlt es, bleibt das bisherige. Bleibt die Browserkonsole ohne Verstoß gegen die Inhaltsrichtlinie, auch bei PayPal, Klarna und Bankfreigabe (`https://maps.googleapis.com` ist nicht erlaubt, weil wir kein Adressfeld zeigen)? Lädt das Stripe-Feld unsere Schrift? Nimmt Stripe `confirm({ email })` bei einem vorhandenen Kunden mit hinterlegter E-Mail an? Außerdem ohne Konto die Bezahlseite in zwei Tabs öffnen und im ersten kaufen (seine Sitzung hat der zweite beendet): Kommt dort eine neue Sitzung mit neuem Zahlungsfeld? |
 | `STRIPE_WEBHOOK_SECRET` | `whsec_...` (Schritt 4, Live!) |
-| `STRIPE_STARTER_PRICE_ID` | `price_...` Starter (Schritt 2, Live!) |
-| `STRIPE_BUSINESS_PRICE_ID` | `price_...` Business (Schritt 2, Live!) |
+| `STRIPE_STARTER_PRICE_ID` | `price_...` Starter (Schritt 2, Live!); mehrere durch Komma getrennt, die erste wird verkauft, alle werden erkannt (Abschnitt 14) |
+| `STRIPE_BUSINESS_PRICE_ID` | `price_...` Business (Schritt 2, Live!); mehrere wie bei Starter |
 | `STRIPE_NUMBER_SETUP_PRICE_ID` | `price_...` einmaliger Preis „Einrichtung Rufnummer“ (Schritt 2, Live!) |
 | `PAYMENT_CURRENCY` | `eur` (E1; steht schon so in render.yaml) |
 | `PROVISIONING_ENABLED` | `true` (sonst kein Kauf -> kein Capture) |
@@ -126,9 +126,10 @@ Keys/Preise/Webhook bleiben stehen. Abos in Stripe laufen weiter.
 2. **Falsches whsec:** Webhook ist fail-closed — mit Test-Secret werden ALLE
    Live-Events abgelehnt, Abos aktivieren nie. Symptom: 4xx in der
    Webhook-Zustellliste (Schritt 7.3).
-3. **Preis-Drift:** Stripe-Live-Preis vs. `PLAN_CATALOG` gleicht niemand
-   automatisch ab. Bei jeder Preisaenderung BEIDE Stellen pflegen (+ Spiegel
-   `apps/web/src/lib/plans.js`).
+3. **Preis-Drift:** Der Preis-Waechter (`src/billing/price-drift-watch.ts`)
+   vergleicht den verkauften Stripe-Preis je Tarif (die erste Kennung) mit
+   `PLAN_CATALOG` und meldet eine Abweichung. Er behebt sie nicht: Einen Preis
+   nur nach Abschnitt 14 aendern.
 
 ## 10. (entfaellt)
 
@@ -272,8 +273,9 @@ meint. Dann in Stripe das neue Abo kündigen und die Zahlung erstatten.
 ### `abo_unklar`
 
 Stripe zeigt zu dem Kunden kein Abo, mehrere laufende Abos oder einen Preis, der
-zu keinem Tarif gehört. Bei einem unbekannten Preis `STRIPE_STARTER_PRICE_ID` und
-`STRIPE_BUSINESS_PRICE_ID` berichtigen. Bei mehreren Abos die überzähligen
+zu keinem Tarif gehört. Bei einem unbekannten Preis die fehlende Kennung in
+`STRIPE_STARTER_PRICE_ID` oder `STRIPE_BUSINESS_PRICE_ID` hinten ergänzen, nicht die
+vorhandene ersetzen (Abschnitt 14), und ausliefern. Bei mehreren Abos die überzähligen
 kündigen und erstatten. Danach das Ereignis erneut senden.
 
 ### `konto_gescheitert`
@@ -282,3 +284,53 @@ WorkOS, Stripe oder die Datenbank hat nicht mitgemacht. Im Log nach dem
 Stripe-Kunden suchen, die Störung beheben (bei WorkOS auch
 `WORKOS_MANAGEMENT_API_KEY` und sein Schreibrecht prüfen) und das Ereignis erneut
 senden.
+
+## 14. Preis eines Tarifs ändern
+
+Ein Preis bei Stripe lässt sich nicht ändern, ein neuer Betrag ist ein neuer Preis mit
+neuer Kennung. `STRIPE_STARTER_PRICE_ID` und `STRIPE_BUSINESS_PRICE_ID` nehmen deshalb
+mehrere Kennungen, durch Komma getrennt: Die erste wird verkauft, alle werden als dieser
+Tarif erkannt. Bestehende Abos behalten ihren Preis.
+
+1. Bei Stripe am selben Produkt einen neuen Preis anlegen: monatlich, EUR,
+   Steuerverhalten „inklusive“. Der Betrag ist der Endpreis, so steht es in den AGB; bei
+   „exklusiv“ käme die Steuer obendrauf. Die Kennung notieren.
+2. Im Render-Dashboard beim Dienst `Hermes` die neue Kennung vor die alte setzen
+   (`price_neu,price_alt`). Nur speichern, nicht ausliefern: Der laufende Stand nennt
+   Käufern noch den alten Betrag.
+3. Direkt danach den Stand mit dem neuen Betrag ausliefern, `Hermes` und die Website
+   `hermes-web` (`docs/RUNBOOK-LAB-LIVE.md`). Der Betrag steht in `src/begriffe/plans.ts`,
+   `apps/web/src/lib/plans.js` und in den AGB (`apps/web/src/data/legal/terms.de.json` und
+   `terms.en.json`), die auch in der Vertragsmail stehen.
+
+Staging baut nach dem Merge von selbst. Dort Schritt 1 und 2 im Testmodus und beim Dienst
+`hermes-staging` schon vor dem Merge des neuen Betrags erledigen.
+
+**Check:** `/app/bezahlen` und die AGB auf Deutsch und Englisch nennen den neuen Betrag,
+Stripe zeigt beim Kauf für den Tarif genau diesen Betrag ohne Steuer obendrauf, und
+„Dein Abo“ zeigt bei einem bestehenden Abo weiter den alten Betrag. Der Preis-Wächter
+läuft höchstens einmal am Tag: Sein Ergebnis zählt erst, wenn nach dem Ausliefern die
+Logzeile `[price-drift] … abweichungen=0 unbekannt=0` erscheint. AGB und Steuer prüft er
+nicht.
+
+Danach gilt:
+
+- **Die alte Kennung bleibt in der Liste**, solange ein Abo darauf läuft oder ein
+  vorgemerkter Wechsel sie im Zeitplan eines Abos nennt. Sonst erkennt Hermes den Tarif
+  nicht mehr, und „Dein Abo“ antwortet mit `subscription_unclear`.
+- **Der alte Preis bleibt bei Stripe aktiv.** Der Wechsel zu Starter schreibt ihn in den
+  Zeitplan des Abos. Ob Stripe dort einen archivierten Preis annimmt, ist nicht geprüft.
+- **Zurück zum alten Betrag:** Bei `Hermes` die alte Kennung wieder nach vorn setzen
+  (`price_alt,price_neu`) und nur speichern. Direkt danach über „Manual Deploy“ den
+  früheren Commit ausliefern, bei `Hermes` und bei `hermes-web`
+  (`docs/RUNBOOK-LAB-LIVE.md`). So zahlen Käufer den angezeigten Betrag, und Abos auf dem
+  neuen Preis werden weiter erkannt.
+- **Schneller Rollback im Notfall:** Der Workflow `notfall` und der Knopf „Rollback“ bei
+  Render nehmen die Umgebungswerte des Ziel-Deploys, eine vorher gespeicherte Liste wirkt
+  dort nicht. Nach einem Rollback auf einen Deploy vor der Preisänderung kennt Hermes die
+  neue Kennung nicht: Abos auf dem neuen Preis gelten als unklar, bis der Weg darüber
+  gegangen ist.
+- **Stand vor #9730:** Der kennt keine Liste. Beim schnellen Rollback gilt der damalige
+  Wert, es ist nichts zu setzen. Vor einem „Manual Deploy“ muss je Tarif genau eine
+  Kennung gespeichert sein, die mit dem Betrag dieses Standes. Abos auf dem anderen Preis
+  gelten auf beiden Wegen als unklar.

@@ -191,7 +191,7 @@ async function einLauf(dienst) {
   await dienst.srv.warteBis(dienst.t, () => zeileSteht(dienst.srv, LAUFENDE));
 }
 
-test("anrufkosten-fehlen: ElevenLabs zählt je Anruf und Lauf bei gestörtem Abruf und bei noch nicht fertigem Gespräch, Telnyx ohne Minutenpreis ebenso, nach Erfolg steigt nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("anrufkosten-fehlen: ElevenLabs zählt je Anruf und Lauf bei gestörtem Abruf und bei noch nicht fertigem Gespräch, Telnyx ohne Minutenpreis je Anruf nur einmal, nach Erfolg steigt nichts", { timeout: ZEITGRENZE_MS }, async (t) => {
   const anrufe = [
     beendeterAnruf({ id: "call_af_gestoert", gespraechId: "conv_af_gestoert" }),
     beendeterAnruf({ id: "call_af_in_arbeit", gespraechId: GESPRAECH_IN_ARBEIT }),
@@ -208,13 +208,13 @@ test("anrufkosten-fehlen: ElevenLabs zählt je Anruf und Lauf bei gestörtem Abr
     assert.equal(await zeileSteht(srv, "call_af_in_arbeit"), false, "solange ElevenLabs das Gespräch noch verarbeitet, steht keine Kostenzeile");
     await erwarteFehlend(dienst, { ...NICHTS_FEHLT, elevenlabs: 2, telnyx: 1 }, "erster Lauf: ElevenLabs fehlt bei zwei Anrufen, Telnyx bei einem");
     await einLauf(dienst);
-    await erwarteFehlend(dienst, { ...NICHTS_FEHLT, elevenlabs: 4, telnyx: 2 }, "zweiter Lauf: dieselben Anrufe zählen noch einmal");
+    await erwarteFehlend(dienst, { ...NICHTS_FEHLT, elevenlabs: 4, telnyx: 1 }, "zweiter Lauf: ElevenLabs zählt dieselben Anrufe noch einmal, der Anruf ohne Minutenpreis zählt nicht wieder");
 
     Object.assign(gespraeche, { status: HTTP_OK, inArbeit: false });
     await srv.sql("UPDATE call SET to_e164 = $2 WHERE id = $1", ["call_af_ohne_preis", MOBILNUMMER]);
     await einLauf(dienst);
     for (const { id } of anrufe) assert.ok(await zeileSteht(srv, id), `Voraussetzung: ${id} hat jetzt eine Kostenzeile`);
-    await erwarteFehlend(dienst, { ...NICHTS_FEHLT, elevenlabs: 4, telnyx: 2 }, "gelingt alles, steigt nichts");
+    await erwarteFehlend(dienst, { ...NICHTS_FEHLT, elevenlabs: 4, telnyx: 1 }, "gelingt alles, steigt nichts");
   });
 });
 
