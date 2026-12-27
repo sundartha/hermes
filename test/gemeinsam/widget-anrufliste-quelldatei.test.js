@@ -99,7 +99,7 @@ function zeile(s, { name = "+4930111", start = START_ISO, ohne = null } = {}) {
     ["counterparty", name, null],
     ["status", "Completed", "Completed"],
     ["startedAt", start, null],
-    ["summary", "", null],
+    ["result_summary", "", null],
   ];
   for (const [feld, text, schluessel] of felder) {
     if (feld === ohne) continue;

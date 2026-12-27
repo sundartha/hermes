@@ -42,16 +42,47 @@ export async function eingehendAusgewertet(t, welt, anruf) {
   await warte(t, welt, { worauf: `${anruf.id} steht im Posteingang`, bis: () => eintragImPosteingang(welt, anruf.id) });
 }
 
-const teile = ({ reached, counterparty_answer }) => ({ reached, counterparty_answer });
+export const ERGEBNIS_FELDER = Object.freeze(["result_summary", "result_pending", "reached", "counterparty_answer", "next_steps", "no_next_steps"]);
 
-export async function ergebnisTeile(welt, callId) {
+export function ergebnisFelder(ort, ansicht) {
+  assert.deepEqual(ERGEBNIS_FELDER.filter((feld) => !(feld in ansicht)), [], `${ort} nennt nicht alle Felder des Ergebnisses`);
+  return Object.fromEntries(ERGEBNIS_FELDER.map((feld) => [feld, ansicht[feld]]));
+}
+
+export function eintragInListe({ structuredContent }, callId) {
+  const eintrag = structuredContent.calls.find(({ id }) => id === callId);
+  assert.ok(eintrag, `list_calls nennt den Anruf ${callId}`);
+  return eintrag;
+}
+
+export function zeileInListe({ content: [{ text }] }, callId) {
+  const zeilen = text.split("\n").filter((zeile) => zeile.startsWith(`[${callId}]`));
+  assert.equal(zeilen.length, 1, `der Text von list_calls nennt den Anruf ${callId} in genau einer Zeile`);
+  return zeilen[0];
+}
+
+export async function ergebnisUeberall(welt, callId) {
   const ergebnis = await antwortVon(welt, "get_call_result", { call_id: callId, language: "de" });
   const ende = await antwortVon(welt, "await_call_event", { call_id: callId });
   assert.equal(ende.structuredContent.event, "done", "Vorbedingung: der Anruf ist beendet");
-  const erwartet = teile(ergebnis.structuredContent);
-  assert.deepEqual(teile(ende.structuredContent), erwartet, "await_call_event sagt dasselbe wie get_call_result");
-  for (const { content } of [ergebnis, ende]) assert.deepEqual(teile(JSON.parse(content[0].text)), erwartet, "der Text an den Assistenten sagt dasselbe");
-  return { ...erwartet, summary: ergebnis.structuredContent.result_summary };
+  const liste = await antwortVon(welt, "list_calls", { language: "de" });
+  const erwartet = ergebnisFelder("get_call_result", ergebnis.structuredContent);
+  for (const [ort, ansicht] of Object.entries({
+    "get_call_result (Text)": JSON.parse(ergebnis.content[0].text),
+    await_call_event: ende.structuredContent,
+    "await_call_event (Text)": JSON.parse(ende.content[0].text),
+    list_calls: eintragInListe(liste, callId),
+  })) {
+    assert.deepEqual(ergebnisFelder(ort, ansicht), erwartet, `${ort} sagt dasselbe wie get_call_result`);
+  }
+  return erwartet;
+}
+
+const teile = ({ reached, counterparty_answer }) => ({ reached, counterparty_answer });
+
+export async function ergebnisTeile(welt, callId) {
+  const ergebnis = await ergebnisUeberall(welt, callId);
+  return { ...teile(ergebnis), summary: ergebnis.result_summary };
 }
 
 export async function ergebnisTeileMitPosteingang(welt, callId) {

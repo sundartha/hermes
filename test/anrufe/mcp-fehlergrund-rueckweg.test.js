@@ -133,6 +133,19 @@ test("6a: wird das Ergebnis fertig, kurz nachdem die Abfrage noch die Auswertung
   assert.deepEqual({ event, kommtNoch, zusammenfassung }, { event: "done", kommtNoch: false, zusammenfassung: summary });
 });
 
+for (const { fall, consultBody, event } of [
+  { fall: "noch nichts passiert ist", consultBody: { event: "none", eventId: null, questions: [] }, event: "none" },
+  { fall: "der Agent eine Rückfrage hat", consultBody: { event: "consult", eventId: "c0", questions: ["Passt auch 11 Uhr?"] }, event: "consult" },
+  { fall: "der Anruf noch ausgewertet wird", consultBody: { event: "evaluating", eventId: null, questions: [] }, event: "evaluating" },
+])
+  test(`6c: meldet await_call_event, dass ${fall}, behauptet es nicht, es gebe nichts zu tun`, async () => {
+    const data = await awaitCallEvent({ consultBody, callBody: finishedCall({ status: "completed", auswertung: "offen", summary: null, failureReason: null }) });
+    assert.deepEqual(
+      { event: data.event, next_steps: data.next_steps, no_next_steps: data.no_next_steps },
+      { event, next_steps: [], no_next_steps: false },
+    );
+  });
+
 test("6b: AWAIT_EVENT_OUTPUT-Kontrakt bleibt additiv - alle Bestandsfelder sind weiterhin da", async () => {
   const data = await awaitCallEvent({ consultBody: DONE_CONSULT, callBody: finishedCall({ failureReason: null }) });
 

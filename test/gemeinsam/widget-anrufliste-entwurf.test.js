@@ -11,7 +11,7 @@ const chrome = findChrome();
 const OPTIONS = { skip: chrome ? false : OHNE_CHROMIUM, timeout: 120000 };
 const ERGEBNIS = "ui/notifications/tool-result";
 
-const anruf = (felder = {}) => ({ direction: "outbound", counterparty: "Praxis Lehmann", status: "completed", startedAt: "2026-12-10T13:30:00.000Z", summary: "Termin bestätigt.", ...felder });
+const anruf = (felder = {}) => ({ direction: "outbound", counterparty: "Praxis Lehmann", status: "completed", startedAt: "2026-12-10T13:30:00.000Z", result_summary: "Termin bestätigt.", ...felder });
 const anrufe = (anzahl) => Array.from({ length: anzahl }, () => anruf());
 const ergebnis = (calls, sprache = "en") => ({ _meta: anrufMeta(sprache), structuredContent: { calls } });
 const danach = (params) => ({ method: ERGEBNIS, params });
@@ -120,7 +120,7 @@ test("Anrufliste: ein Anruf ohne Namen heißt in der Sprache des Kunden unbekann
 
 test("Anrufliste: ohne Anrufe steht kein leeres Feld in der Karte, ohne Zusammenfassung keine leere Zeile", OPTIONS, async () => {
   const hoehen = `(doc) => ({ liste: doc.querySelector(".liste").getBoundingClientRect().height, zeilen: [...doc.querySelectorAll(".liste > *")].map((zeile) => zeile.getBoundingClientRect().height) })`;
-  const [leer, zwei] = await zeigeKarten(chrome, [karte(ergebnis([])), karte(ergebnis([anruf(), anruf({ summary: "" })]))], hoehen);
+  const [leer, zwei] = await zeigeKarten(chrome, [karte(ergebnis([])), karte(ergebnis([anruf(), anruf({ result_summary: null })]))], hoehen);
   assert.deepEqual(leer, { liste: 0, zeilen: [] });
   const [mitText, ohneText] = zwei.zeilen;
   assert.ok(ohneText > 0 && ohneText < mitText, `ohne Zusammenfassung ${ohneText} px, mit ${mitText} px`);
