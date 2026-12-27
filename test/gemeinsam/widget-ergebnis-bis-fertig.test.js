@@ -59,7 +59,7 @@ function testuhr() {
   };
 }
 
-function beendeterAnruf(status) {
+function karteMitAnruf(status) {
   const uhr = testuhr();
   const gesendet = [];
   const karte = anrufkarte(KARTE, {
@@ -67,19 +67,30 @@ function beendeterAnruf(status) {
     ...uhr.browser,
   });
   const melde = (inhalt) => karte.melde({ _meta: anrufMeta("de"), structuredContent: { call_id: ANRUF, ...inhalt } });
-  const anfragen = () => gesendet.filter(({ params }) => params?.name === "get_call_result");
-  const antworte = (antwort) => {
-    const anfrage = anfragen().at(-1);
-    assert.ok(anfrage, `nach dem Ende mit ${status} fragt die Karte get_call_result`);
-    karte.empfange({ jsonrpc: "2.0", id: anfrage.id, ...antwort });
-  };
+  const anfragen = (werkzeug) => gesendet.filter(({ params }) => params?.name === werkzeug);
   melde({ status, failure_reason: null, duration_s: 5, last_transcript_lines: [] });
+  return {
+    karte,
+    melde,
+    warte: uhr.warte,
+    abrufe: (werkzeug) => anfragen(werkzeug).length,
+    antworte: (werkzeug, antwort) => {
+      const anfrage = anfragen(werkzeug).at(-1);
+      assert.ok(anfrage, `beim Stand ${status} fragt die Karte ${werkzeug}`);
+      karte.empfange({ jsonrpc: "2.0", id: anfrage.id, ...antwort });
+    },
+  };
+}
+
+function beendeterAnruf(status) {
+  const { karte, melde, warte, abrufe, antworte: antworteAuf } = karteMitAnruf(status);
+  const antworte = (antwort) => antworteAuf("get_call_result", antwort);
   return {
     melde,
     antworte,
     liefere: (ergebnis) => antworte({ result: { structuredContent: { call_id: ANRUF, ...ergebnis } } }),
-    warte: uhr.warte,
-    abrufe: () => anfragen().length,
+    warte,
+    abrufe: () => abrufe("get_call_result"),
     kopf: () => karte.text("[data-hud-phase]"),
     ergebnis: () => (karte.sichtbar("summary") ? karte.text('[data-mcp="result_summary"]') : "verborgen"),
     schritte: () => (karte.sichtbar("next_steps") ? karte.text("[data-next-steps]") : "verborgen"),
@@ -195,4 +206,25 @@ test("Liefert das Chat-Programm das fertige Ergebnis, bevor die nächste Nachfra
   karte.warte(EINE_MINUTE_S);
   assert.equal(karte.ergebnis(), "Der Salon ruft wegen des Termins zurück.");
   assert.equal(karte.abrufe(), 1);
+});
+
+test("Liefert das Chat-Programm das fertige Ergebnis, während die Karte noch fragt, bleibt es trotz einer späten Antwort „wird ausgewertet“ stehen und die Karte fragt nicht weiter", () => {
+  const karte = beendeterAnruf("completed");
+  karte.liefere(WIRD_NOCH_AUSGEWERTET);
+  karte.warte(ABSTAND_S);
+  karte.melde(FERTIG);
+  karte.liefere(WIRD_NOCH_AUSGEWERTET);
+  karte.warte(EINE_MINUTE_S);
+  assert.equal(karte.ergebnis(), "Der Salon ruft wegen des Termins zurück.");
+  assert.match(karte.schritte(), /Rückruf des Salons annehmen/);
+  assert.equal(karte.abrufe(), 2);
+});
+
+test("Scheitert während des Gesprächs eine Abfrage des Anrufstands, fragt die Karte deshalb nicht nach dem Ergebnis", () => {
+  const karte = karteMitAnruf("in_progress");
+  karte.warte(5);
+  assert.equal(karte.abrufe("get_call_status"), 1, "nach 5 Sekunden fragt die Karte den Anrufstand ab");
+  karte.antworte("get_call_status", FEHLERANTWORTEN[0].antwort);
+  karte.warte(4);
+  assert.equal(karte.abrufe("get_call_result"), 0, "Abrufe des Ergebnisses während des Gesprächs");
 });

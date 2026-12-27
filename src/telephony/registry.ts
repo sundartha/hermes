@@ -1,4 +1,4 @@
-import { telnyxVoice, ASSIGNABLE_COST_RECORD_TYPES } from "./adapters/telnyx/voice.js";
+import { telnyxVoice } from "./adapters/telnyx/voice.js";
 import { telnyxMessaging } from "./adapters/telnyx/messaging.js";
 import { renderDirectives as telnyxRenderDirectives } from "./adapters/telnyx/render.ts";
 import { verifyInboundSignature as telnyxVerify, TS_HEADER } from "./adapters/telnyx/signature.ts";
@@ -13,7 +13,7 @@ import { umhuelleAnbieter, escapeXml } from "../utils/eingang.ts";
 import crypto from "node:crypto";
 
 export { CALL_CONTROL_EREIGNIS } from "./call-control-ereignis.ts";
-export { SPEAK_OUTCOME, ASSIGNABLE_COST_RECORD_TYPES, escapeXml, TS_HEADER };
+export { SPEAK_OUTCOME, escapeXml, TS_HEADER };
 
 const fakeVoice = {
   endCall: () => Promise.resolve(),

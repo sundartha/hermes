@@ -330,6 +330,8 @@ Beantwortet Hermes ein Ereignis an `/voice/vorspann` oder den Endstatus an `/voi
 
 **Anrufe:** `HERMES_ADRESSE` ist hier leer, der Test steuert den Anruf selbst. Der Ersatz nimmt Wahl und Auflegen an, meldet Hermes aber nichts und beendet keinen Anruf von sich aus. Abheben, Ende der Ansage und Auflegen meldet der Test an Hermes. Davon erfährt der Ersatz nichts: Soll Hermes eine Leitung als abgehoben sehen, bestellt der Test `GET /v2/calls/{call_control_id}` mit `is_alive: true`.
 
+**Verbindungen:** Eine ruhende Verbindung hält der Ersatz eine Stunde offen, auch im Lasttest. Mit dem Standard von Node (5 Sekunden) träfe die nächste Anfrage eines lange beschäftigten Testprozesses auf eine getrennte Verbindung (`ECONNRESET`).
+
 Alle drei Wege verlangen `Authorization: Bearer <ERSATZ_ZUGANG>`. `pfad` ist eine Vorlage aus `GET /ersatz/pfade` oder ein konkreter Pfad dazu, ohne Abfrage (`?…`). Ein konkreter Pfad steht so da, wie Hermes ihn sendet, also kodiert: `conv%3Aa` statt `conv:a`. Einen Weg, den kein Anbieter im Ersatz hat, lehnen Bestellen und Nachlesen mit `400` ab.
 
 ### `POST /ersatz/bestellungen`
