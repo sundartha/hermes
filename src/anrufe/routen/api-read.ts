@@ -43,7 +43,7 @@ interface Speicher {
 type AnrufAnsicht = AnrufSicht;
 
 interface AnrufAuszug {
-  calls: AnrufSicht[];
+  calls: (AnrufSicht & UebersetzbarerAnruf)[];
   actionItems: unknown[];
   notifications: unknown[];
 }
@@ -124,23 +124,33 @@ async function markiereWartende<T extends AnrufAnsicht>(store: Speicher, anrufe:
 const kundenportalUrl = (config: Konfiguration): string =>
   `${(config.server.publicUrl ?? "").replace(/\/+$/, "")}${KUNDENPORTAL_PFAD}`;
 
+const inSprache = async <T extends UebersetzbarerAnruf>(
+  ergebnisseIn: ErgebnisseIn,
+  { tenantId, sprache, anrufe }: { tenantId: string; sprache: string | undefined; anrufe: T[] },
+): Promise<T[]> => (sprache ? ergebnisseIn({ tenantId, sprache, anrufe }) : anrufe);
+
 async function zeigeZustand({
   store,
+  ergebnisseIn,
   bereiche,
   config,
   tenantId,
   language,
+  ergebnisSprache,
   res,
 }: {
   store: Speicher;
+  ergebnisseIn: ErgebnisseIn;
   bereiche: Bereiche;
   config: Konfiguration;
   tenantId: string;
   language: string | undefined;
+  ergebnisSprache: string | undefined;
   res: Response;
 }): Promise<void> {
   const ctx = await bereiche.mandant.tenantContext(tenantId);
   const auszug = await bereiche.zustandAnrufe.auszugFuerZustand(tenantId, STATE_CALLS);
+  const anrufe = await inSprache(ergebnisseIn, { tenantId, sprache: ergebnisSprache, anrufe: auszug.calls });
   const jetzt = jetztDatum();
   const monatsanfang = monthStart(jetzt);
   const callsThisMonth = await bereiche.zustandAnrufe.anzahlSeit(tenantId, monatsanfang.toISOString());
@@ -159,7 +169,7 @@ async function zeigeZustand({
     portalUrl: hatLaufendesAbo(abo) ? kundenportalUrl(config) : PREISUEBERSICHT_URL,
     tarifFehlt: tarifFehlt(aboLesung),
     settings: ctx.settings,
-    calls: await markiereWartende(store, auszug.calls.map(publicCall)),
+    calls: await markiereWartende(store, anrufe.map(publicCall)),
     actionItems: auszug.actionItems.slice(0, STATE_ACTION_ITEMS),
     calendar: (await kalenderAb(store, tenantId)).slice(0, STATE_CALENDAR),
     usage: usageView({
@@ -182,6 +192,7 @@ async function zeigeZustand({
 const SPRACHANGABE_HOECHSTENS = 35;
 const SPRACHANGABE = z.string().min(1).max(SPRACHANGABE_HOECHSTENS);
 const ANRUF_ABFRAGE = z.object({ language: SPRACHANGABE.optional() });
+const ZUSTAND_ABFRAGE = ANRUF_ABFRAGE.extend({ result_language: SPRACHANGABE.optional() });
 
 async function zeigeAnruf({
   store,
@@ -205,7 +216,7 @@ async function zeigeAnruf({
     antworteFehler(res, HTTP_NOT_FOUND, "not_found");
     return;
   }
-  const anrufe = language ? await ergebnisseIn({ tenantId, sprache: language, anrufe: [call] }) : [call];
+  const anrufe = await inSprache(ergebnisseIn, { tenantId, sprache: language, anrufe: [call] });
   const [antwort] = await markiereWartende(store, anrufe.map(publicCall));
   res.json(antwort);
 }
@@ -260,9 +271,10 @@ export function makeReadRoutes({
     internalOnly,
     neuerBegrenzer(),
     (req, res, next) => {
-      const abfrage = pruefeAbfrage(res, { schema: ANRUF_ABFRAGE }, req.query);
+      const abfrage = pruefeAbfrage(res, { schema: ZUSTAND_ABFRAGE }, req.query);
       if (!abfrage) return;
-      zeigeZustand({ store, bereiche, config, tenantId: requestTenant(req), language: abfrage.language, res }).catch(next);
+      const { language, result_language: ergebnisSprache } = abfrage;
+      zeigeZustand({ store, ergebnisseIn, bereiche, config, tenantId: requestTenant(req), language, ergebnisSprache, res }).catch(next);
     },
   );
 
