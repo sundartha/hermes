@@ -112,7 +112,7 @@ test("summarizeCall legt next_steps der Modell-Antwort strukturiert in die Ergeb
   assert.deepEqual((await store.leseCall(ANRUF.schritte)).result.nextSteps, [schritt]);
 });
 
-test("summarizeCall ohne next_steps in der Modell-Antwort ergibt eine leere Liste", async () => {
+test("summarizeCall ohne next_steps in der Modell-Antwort speichert die Schritte als unbekannt, nicht als leere Liste", async () => {
   await summarizeCall(await store.leseCall(ANRUF.ohneSchritte));
-  assert.deepEqual((await store.leseCall(ANRUF.ohneSchritte)).result.nextSteps, []);
+  assert.deepEqual((await store.leseCall(ANRUF.ohneSchritte)).result.nextSteps, null);
 });

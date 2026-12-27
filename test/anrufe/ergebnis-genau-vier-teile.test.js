@@ -66,7 +66,7 @@ for (const { fall, id, modell, result } of [
     fall: "das Modell nur die Zusammenfassung liefert",
     id: "call_vier_teile_weniger",
     modell: { next_steps: undefined },
-    result: { reached: null, counterpartyAnswer: null, nextSteps: [] },
+    result: { reached: null, counterpartyAnswer: null, nextSteps: null },
   },
 ])
   test(`gespeichert werden genau die vier Teile (wer erreicht wurde, Zusammenfassung, Zusage oder Absage, nächste Schritte), auch wenn ${fall}`, GRENZE, async (t) => {

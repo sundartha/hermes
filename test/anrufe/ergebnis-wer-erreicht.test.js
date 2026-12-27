@@ -153,5 +153,5 @@ test("der Datenexport zeigt einen alten Anruf, zu dem nur Zusammenfassung und Zi
   await ausgehendAusgewertet(t, welt, { id, zeilen: MENSCH, modell: { reached: "person" } });
   await welt.srv.sql("UPDATE call SET result = NULL, menu_only = NULL, objective_achieved = 'true' WHERE id = $1", [id]);
   const { reached, counterpartyAnswer, nextSteps } = await ergebnisImDatenexport(id);
-  assert.deepEqual({ reached, counterpartyAnswer, nextSteps }, { reached: null, counterpartyAnswer: null, nextSteps: [] });
+  assert.deepEqual({ reached, counterpartyAnswer, nextSteps }, { reached: null, counterpartyAnswer: null, nextSteps: null });
 });

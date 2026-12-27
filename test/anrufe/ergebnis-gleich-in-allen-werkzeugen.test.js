@@ -3,7 +3,7 @@ import { after, before, test } from "node:test";
 
 import { mcpPost, readToolResult } from "../helpers.js";
 import {
-  ERGEBNIS_FELDER, MIT_RUECKFRAGEN, antwortVon, ausgehendAusgewertet, eingehendAusgewertet, eintragInListe, ergebnisFelder, ergebnisUeberall, zeileInListe,
+  ERGEBNIS_FELDER, MIT_RUECKFRAGEN, antwortVon, ausgehendAusgewertet, eingehendAusgewertet, eintragImPosteingang, eintragInListe, ergebnisFelder, ergebnisUeberall, zeileInListe,
 } from "./ergebnis-ueber-werkzeuge.js";
 import { FERTIG, GESCHEITERT } from "./gespraech-nach-auflegen.js";
 import { aufgelegt, endstatus, ergebnisDa, gefragtOhneErgebnis, starteWelt, verbundenOhneZeilen } from "./welt-nach-auflegen.js";
@@ -64,6 +64,35 @@ test("bleibt nach dem Anruf nichts zu tun, sagen das alle drei Werkzeuge ausdrü
   assert.match(zeile, KEINE_SCHRITTE);
   assert.ok(zeile.includes("declined") && zeile.includes(ABGESAGT.text), `die Absage steht in der Zeile: ${zeile}`);
 });
+
+async function erwarteUnbekannteSchritte(id, erwartet) {
+  assert.deepEqual(await ergebnisUeberall(welt, id), { ...erwartet, result_pending: false, next_steps: [], no_next_steps: false });
+  const zeile = zeileInListe(await listeLesen(), id);
+  assert.ok(zeile.includes(erwartet.result_summary), `die Zusammenfassung steht in der Zeile: ${zeile}`);
+  assert.doesNotMatch(zeile, KEINE_SCHRITTE);
+}
+
+for (const { fall, id, schritte } of [
+  { fall: "fehlen in der Modellantwort die nächsten Schritte", id: "call_gleich_schritte_fehlen", schritte: undefined },
+  { fall: "sind die nächsten Schritte in der Modellantwort ein Text statt einer Liste", id: "call_gleich_schritte_text", schritte: "Praxis zurückrufen" },
+  { fall: "sagt in der Modellantwort kein nächster Schritt, was zu tun ist", id: "call_gleich_schritte_ohne_was", schritte: [{ who: "assistant", text: "Praxis zurückrufen" }] },
+])
+  test(`${fall}, bleibt die Zusammenfassung, und kein Werkzeug behauptet, es gebe nichts zu tun`, GRENZE, async (t) => {
+    const summary = "Die Praxis bittet um Rückruf.";
+    await ausgehendAusgewertet(t, welt, { id, zeilen: GESPRAECH, modell: { summary, reached: "person", next_steps: schritte } });
+    await erwarteUnbekannteSchritte(id, { result_summary: summary, reached: "person", counterparty_answer: null });
+  });
+
+for (const { fall, id, result, ziel } of [
+  { fall: "ein Ergebnis ohne Angabe zu nächsten Schritten", id: "call_gleich_alt_ohne_schritte", result: { outcome: "Termin am Dienstag." }, ziel: null },
+  { fall: "nur Zusammenfassung und Ziel", id: "call_gleich_alt_nur_ziel", result: null, ziel: "true" },
+])
+  test(`ist zu einem alten Anruf ${fall} gespeichert, behauptet kein Werkzeug, es gebe nichts zu tun`, GRENZE, async (t) => {
+    await eingehendAusgewertet(t, welt, { id, zeilen: GESPRAECH, modell: { reached: "person" } });
+    await welt.srv.sql("UPDATE call SET result = $2::jsonb, objective_achieved = $3, menu_only = NULL WHERE id = $1", [id, result && JSON.stringify(result), ziel]);
+    await erwarteUnbekannteSchritte(id, { result_summary: "Kurz.", reached: null, counterparty_answer: null });
+    assert.deepEqual((await eintragImPosteingang(welt, id)).next_steps, [], "check_inbox nennt weiter eine Liste");
+  });
 
 test("solange der Anruf ausgewertet wird, sagt list_calls genau das und behauptet nicht, es gebe nichts zu tun", GRENZE, async (t) => {
   const id = await aufgelegt(welt, "call_gleich_offen");

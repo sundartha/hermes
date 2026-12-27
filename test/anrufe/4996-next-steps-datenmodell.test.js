@@ -16,10 +16,11 @@ test("4996: ein Schritt ohne weitere Angaben bleibt in der Karte", () => {
   assert.deepEqual(norm({ next_steps: [schritt] }).nextSteps, [schritt]);
 });
 
-test("4996: keine Schritte -> leere Liste", () => {
-  assert.deepEqual(norm({ summary: "ok" }).nextSteps, []);
+test("4996: nur eine leere Liste heisst keine Schritte, eine fehlende oder unbrauchbare Angabe heisst unbekannt", () => {
   assert.deepEqual(norm({ summary: "ok", next_steps: [] }).nextSteps, []);
-  assert.deepEqual(norm({ summary: "ok", next_steps: "x" }).nextSteps, []);
+  assert.equal(norm({ summary: "ok" }).nextSteps, null);
+  assert.equal(norm({ summary: "ok", next_steps: "x" }).nextSteps, null);
+  assert.equal(norm({ summary: "ok", next_steps: [{ who: "customer" }] }).nextSteps, null);
 });
 
 test("4996: ein Text wird getrimmt und bei 200 Zeichen gekappt", () => {
