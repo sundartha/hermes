@@ -1,4 +1,4 @@
-import { CATALOG_SLUGS, KUNDENZUSTAND } from "../begriffe/eingang.ts";
+import { CATALOG_SLUGS, KUNDENZUSTAND, TENANT_STATUS } from "../begriffe/eingang.ts";
 import { spracheVon } from "../i18n/eingang.ts";
 
 interface Subscription {
@@ -44,9 +44,16 @@ export function seitenSprache(angabe: unknown): Seitensprache {
   return spracheVon(angabe) === "de" ? "de" : "en";
 }
 
-export async function hasActiveSubscription(store: SubscriptionReader, tenant: string): Promise<boolean> {
-  const { zustand, subscriptionId } = (await store.aboGelesen(tenant)).abo;
+function hatLaufendesAbo({ zustand, subscriptionId }: Subscription): boolean {
   if (zustand === KUNDENZUSTAND.AKTIV || zustand === KUNDENZUSTAND.ZAHLUNG_OFFEN) return true;
   if (zustand === KUNDENZUSTAND.BEENDET || zustand === KUNDENZUSTAND.OHNE_ABO) return false;
   return !!subscriptionId;
+}
+
+export async function hasActiveSubscription(store: SubscriptionReader, tenant: string): Promise<boolean> {
+  return hatLaufendesAbo((await store.aboGelesen(tenant)).abo);
+}
+
+export function tarifFehlt({ abo, felder }: { abo: Subscription; felder?: { status?: string } }): boolean {
+  return felder?.status === TENANT_STATUS.SUSPENDED && !hatLaufendesAbo(abo);
 }

@@ -51,6 +51,7 @@ export {
   PLAN_SLUGS,
   priceIdForPlan,
   seitenSprache,
+  tarifFehlt,
   tarifZuPreis,
 } from "./subscribe.ts";
 export { minutenpreis, telnyxMinuten } from "./telnyx-minutenpreise.ts";
