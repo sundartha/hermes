@@ -1,6 +1,7 @@
 import http from "node:http";
 
 import { textDerAnweisung } from "./sprachcode-der-anweisung.js";
+import { ungueltigesWerkzeugschema } from "./uebersetzung-nach-schema.js";
 
 const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
@@ -171,6 +172,7 @@ function anfrageFehler(anfrage) {
   if (werkzeuge.some((werkzeug) => !WERKZEUGNAME.test(String(werkzeug?.name)) || werkzeug?.input_schema?.type !== "object")) {
     return "tools: name or input_schema invalid";
   }
+  if (ungueltigesWerkzeugschema({ tools: werkzeuge })) return "tools: input_schema is not valid JSON Schema (draft 2020-12)";
   if (anfrage.tool_choice?.name !== undefined && !namen.includes(anfrage.tool_choice.name)) return "tool_choice: tool not in tools";
   const nachrichten = Array.isArray(anfrage.messages) ? anfrage.messages : [];
   if (nachrichten.length === 0 || nachrichten.some((nachricht) => !ROLLEN.has(nachricht?.role))) return "messages: role invalid";
