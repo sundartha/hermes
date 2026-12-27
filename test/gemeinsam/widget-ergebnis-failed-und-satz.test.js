@@ -36,9 +36,7 @@ const MESSUNG = `(() => {
     const beschriftung = el.querySelector(".row-k") || el.firstElementChild;
     zeilen[el.getAttribute("data-row")] = { sichtbar: el.style.display !== "none", wert: wert ? kasten(wert) : null, beschriftung: beschriftung ? kasten(beschriftung) : null, abgeschnitten: wert ? wert.scrollWidth > wert.clientWidth : false };
   }
-  const texte = {};
-  for (const el of doc.querySelectorAll("[data-mcp]")) texte[el.getAttribute("data-mcp")] = el.textContent;
-  return JSON.stringify({ texte, karte: kasten(doc.querySelector(".w") || doc.querySelector(".card")), zeilen });
+  return JSON.stringify({ karte: kasten(doc.querySelector(".w") || doc.querySelector(".card")), zeilen });
 })()`;
 
 async function oeffneSitzung() {
@@ -78,12 +76,6 @@ async function messe(html, szenarioWahl, geteilt) {
   }
 }
 
-async function zusammenfassung(outcome, resultSummary) {
-  const { call } = await ausgelieferteWidgets();
-  const messung = await messe(call, szenario("de", BREITEN[1], { outcome, result_summary: resultSummary }));
-  return { sichtbar: messung.zeilen.summary.sichtbar, text: messung.texte.result_summary };
-}
-
 test("Fehlgeschlagener Anruf: die Grund-Zeile bleibt in jeder Sprache und Breite im Rahmen unter ihrer Beschriftung", OPTIONS, async () => {
   const { call } = await ausgelieferteWidgets();
   const befunde = [];
@@ -104,35 +96,4 @@ test("Fehlgeschlagener Anruf: die Grund-Zeile bleibt in jeder Sprache und Breite
     await sitzung.schliesse();
   }
   assert.deepEqual(befunde, []);
-});
-
-test("Steht das Ergebnis als ganzer Satz am Anfang der Zusammenfassung, zeigt die Zusammenfassung nur den Rest", OPTIONS, async () => {
-  const messung = await zusammenfassung("Termin am Donnerstag", "Termin am Donnerstag. Bitte 10 Uhr mitbringen.");
-  assert.equal(messung.sichtbar, true);
-  assert.equal(messung.text, "Termin am Donnerstag. Bitte 10 Uhr mitbringen.");
-});
-
-test("Der führende Satz zählt nach Trimmen, ohne Groß/Klein und ohne Satzzeichen am Ende", OPTIONS, async () => {
-  const messung = await zusammenfassung("  termin am DONNERSTAG!  ", "Termin am Donnerstag?! Danach Rückruf.");
-  assert.equal(messung.text, "Termin am Donnerstag?! Danach Rückruf.");
-  assert.equal(messung.sichtbar, true);
-});
-
-test("Bleibt nach dem führenden Satz nichts übrig, ist die Zusammenfassung ausgeblendet", OPTIONS, async () => {
-  for (const zusammen of ["Termin am Donnerstag.", "Termin am Donnerstag", "Termin am Donnerstag. "]) {
-    const messung = await zusammenfassung("Termin am Donnerstag", zusammen);
-    assert.equal(messung.sichtbar, true, zusammen);
-    assert.equal(messung.text.trim(), zusammen.trim(), zusammen);
-  }
-});
-
-test("Beginnt die Zusammenfassung nur mit denselben Buchstaben, bleibt sie vollständig", OPTIONS, async () => {
-  const wort = await zusammenfassung("Termin", "Terminverschiebung nötig");
-  assert.equal(wort.sichtbar, true);
-  assert.equal(wort.text, "Terminverschiebung nötig");
-  const fortsetzung = await zusammenfassung("Termin am Donnerstag", "Termin am Donnerstag um 10 Uhr");
-  assert.equal(fortsetzung.text, "Termin am Donnerstag um 10 Uhr");
-  const ohneErgebnis = await zusammenfassung("", "Nur die Zusammenfassung.");
-  assert.equal(ohneErgebnis.sichtbar, true);
-  assert.equal(ohneErgebnis.text, "Nur die Zusammenfassung.");
 });

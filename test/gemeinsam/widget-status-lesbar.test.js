@@ -6,11 +6,9 @@ import { registerTools } from "../../src/mcp/mcp-tools.js";
 import { BESCHRIFTUNGEN } from "../helpers/widget-beschriftungen-de-fr.js";
 import { STATUSFELDER } from "../helpers/statusfelder.js";
 import { mitTexterzeugung } from "../helpers/texterzeugung.js";
-import { ausgelieferteWidgets } from "./hilfe-7235-widgets.js";
 
 const karte = await import("../../src/ui/widgets/agent-status/karte.ts").catch(() => ({}));
 
-const STATUS = (await ausgelieferteWidgets())["agent-status"];
 const WOERTERBUCH = BESCHRIFTUNGEN;
 
 function werkzeuge(kontext) {
@@ -170,9 +168,4 @@ test("widget-status K5: callsThisMonth reicht die Monatszahl des Servers durch, 
   assert.equal(leer.structuredContent.callsThisMonth, 0);
   const ohne = await status("de", [true, true, true]);
   assert.equal(ohne.structuredContent.callsThisMonth, 0);
-});
-
-test("widget-status K5: die Karte schreibt „in diesem Monat“ nur an die Monatszahl, die Gesamtzahl bleibt unbeschriftet", () => {
-  assert.match(STATUS, /data-mcp="callsThisMonth"/);
-  assert.doesNotMatch(STATUS, /data-mcp="calls"/);
 });

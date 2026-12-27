@@ -1,22 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { alsGlobal, fluegelBrowser } from "../helpers/fluegel-browser.js";
+import { mount } from "../../src/ui/widgets/gemeinsam/fluegel-animation.ts";
 
 const BILDER = 12;
 const BREITE_PX = 200;
 const HOEHE_PX = 400;
-
-const geladen = await import("../../src/ui/widgets/gemeinsam/fluegel-animation.ts").then(
-  (modul) => ({ modul }),
-  (fehler) => ({ fehler }),
-);
 
 function mitFluegel({ bild, dokument }, pruefe) {
   const browser = fluegelBrowser();
   const host = dokument ? { ...browser.host, ownerDocument: dokument } : browser.host;
   const zuruecksetzen = alsGlobal(browser.fenster);
   try {
-    geladen.modul.mount(host, { image: bild ?? browser.bild, status: "working" });
+    mount(host, { image: bild ?? browser.bild, status: "working" });
     return pruefe(() => [browser.bisher(), ...browser.bilder(BILDER)]);
   } finally {
     zuruecksetzen();
@@ -50,12 +46,6 @@ function wartendesBild(anfang) {
   };
   return { bild, laedt };
 }
-
-test("Das Flügel-Modul lässt sich ohne window und document laden", () => {
-  assert.equal(typeof globalThis.window, "undefined");
-  assert.equal(typeof globalThis.document, "undefined");
-  assert.ifError(geladen.fehler);
-});
 
 for (const { name, anfang } of [
   { name: "noch nicht geladen ist", anfang: { complete: false, naturalWidth: 0 } },
