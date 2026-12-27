@@ -86,6 +86,7 @@ function select({ state, data }) {
 function trackConnecting(data) {
   if (!data) connecting = null;
   else if (data.handyFenster) connecting = { confirmed: false, ...connecting, storedNumber: data.privateNumber };
+  else if (!sending && !timeIsUp(data)) connecting = null;
 }
 
 const timeIsUp = ({ privateNumber, handyFenster }) =>
