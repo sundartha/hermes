@@ -1,8 +1,8 @@
 import daten from "../../../lib/startseite/fluegel.json";
-import { klemme } from "../../geschichte/rechnen.js";
+import { klemme, strecke } from "../../geschichte/rechnen.js";
 import { halteUnterAnmelden, schriftVon } from "./decke.js";
 import { mische, naehere, neuerAuftakt, neuerNamensplatz, neuerSprung } from "./start.js";
-import { amRandEntlang, ausserhalbVorbei, hebtFruehAb, hinausgeflogen, hinterDemRand } from "./randflug.js";
+import { amRandEntlang, hebtFruehAb, hereingeflogen, hinterDemRand } from "./randflug.js";
 
 const MASS = daten.bahn;
 const VOR_DEN_STATIONEN = 2;
@@ -74,7 +74,8 @@ function neuerWeg(abschnitte) {
 export function neueBahn(fassung, { logo, hoeheJeBreite, beimAbheben, signal }) {
   const namensplatz = neuerNamensplatz(fassung, { mass: MASS.name, zielBei: nebenDemNamen });
   const abschnitte = MASS.stationen.map((stellen) => abschnittVon(fassung, stellen));
-  const weiter = neuerWeg([fassung.querySelector("[data-geschichte]"), ...abschnitte]);
+  const geschichte = fassung.querySelector("[data-geschichte]");
+  const weiter = neuerWeg([geschichte, ...abschnitte]);
   const station = (nummer) => ({ lage: platzAn(fassung, MASS.stationen[nummer]), abschnitt: abschnitte[nummer] });
   const auftakt = neuerAuftakt(logo, { mass: MASS.auftakt, beimAbheben });
   const huepfe = neuerSprung(fassung, { mass: MASS.wechsel, signal });
@@ -84,8 +85,10 @@ export function neueBahn(fassung, { logo, hoeheJeBreite, beimAbheben, signal }) 
     const amNamen = huepfe({ ...namensplatz(jetzt), luft: 0 }, jetzt);
     if (!auftakt.istVorbei()) return halteUnterAnmelden(auftakt.fliege(amNamen, jetzt), hoeheJeBreite);
     if (etappe >= VOR_DEN_STATIONEN) return amRandEntlang(station(etappe - VOR_DEN_STATIONEN), station(etappe - VOR_DEN_STATIONEN + 1), hebtFruehAb(anteil, gescrollt));
-    if (!fuehrung || (etappe === 0 && anteil < HALB)) return halteUnterAnmelden(amNamen, hoeheJeBreite);
+    const nebenDemKopf = halteUnterAnmelden(amNamen, hoeheJeBreite);
+    if (!fuehrung || (etappe === 0 && anteil < HALB && nebenDemKopf.oben > 0)) return nebenDemKopf;
     const inDerGeschichte = platzInDerGeschichte(fuehrung);
-    return etappe === 0 ? hinausgeflogen(inDerGeschichte, (1 - anteil) / HALB) : ausserhalbVorbei(inDerGeschichte, station(0).lage, anteil);
+    if (etappe === 0) return hereingeflogen(inDerGeschichte, strecke(anteil, HALB, 1));
+    return amRandEntlang({ lage: inDerGeschichte, abschnitt: geschichte }, station(0), hebtFruehAb(anteil, gescrollt));
   };
 }
