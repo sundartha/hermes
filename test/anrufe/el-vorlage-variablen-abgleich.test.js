@@ -41,22 +41,35 @@ for (const datei of AGENT_DATEIEN) {
   });
 }
 
-const AUFTRAG_PLATZHALTER = [
-  "objective",
-  "constraints",
-  "background",
-  "mandate",
-  "callee_relation",
-  "inbound_situation",
-  "eroeffnung_gesagt",
-  "consult_available",
-  "lookup_available",
-];
+const AUFTRAG_PLATZHALTER = {
+  "staging.json": [
+    "owner_name",
+    "situation",
+    "today",
+    "task",
+    "constraints",
+    "background",
+    "may_agree",
+    "open_points",
+    "eroeffnung_gesagt",
+  ],
+  "produktion.json": [
+    "objective",
+    "constraints",
+    "background",
+    "mandate",
+    "callee_relation",
+    "inbound_situation",
+    "eroeffnung_gesagt",
+    "consult_available",
+    "lookup_available",
+  ],
+};
 
-for (const datei of AGENT_DATEIEN) {
+for (const [datei, platzhalter] of Object.entries(AUFTRAG_PLATZHALTER)) {
   test(`EL-VORLAGE-VARIABLEN: der Prompt in ${datei} setzt jeden Auftrags-Platzhalter ein`, () => {
     const prompt = agentKonfig(datei).agent.prompt.prompt;
-    const fehlend = AUFTRAG_PLATZHALTER.filter((name) => !prompt.includes(`{{${name}}}`));
+    const fehlend = platzhalter.filter((name) => !prompt.includes(`{{${name}}}`));
     assert.deepEqual(
       fehlend,
       [],

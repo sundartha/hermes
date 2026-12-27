@@ -5,6 +5,7 @@ import { ANRUFSTART_JOB } from "../../src/begriffe/anrufe.ts";
 import { makeAnrufstartAuftrag } from "../../src/elevenlabs/anrufstart-auftrag.ts";
 import { createQueue } from "../../src/nummern/eingang.ts";
 import * as speicher from "../../src/store/eingang.js";
+import { mitAusgang } from "../gemeinsam/auftrag-ausgang.js";
 import { legeMandantAn, makePgTestStore } from "../pg-helpers.js";
 
 const MANDANT = "t_anrufstart_kunde";
@@ -71,10 +72,10 @@ async function neuerAufbau({ markerVorMs = null, fremdGebunden = null, gestartet
 }
 
 async function arbeiteAb(auftrag, payload) {
-  const queue = createQueue();
+  const { queue, ausgang } = mitAusgang(createQueue());
   const id = queue.enqueue({ kind: ANRUFSTART_JOB, payload, idempotencyKey: `anrufstart-${payload?.callId}` });
   const verarbeitet = await queue.drain(auftrag, ANRUFSTART_JOB);
-  return { verarbeitet, status: queue.jobStatus(id) };
+  return { verarbeitet, status: ausgang(id) };
 }
 
 test("Anrufstart-Auftrag: Gutfall startet genau einmal, der Marker steht VOR dem Anbieteraufruf", async () => {

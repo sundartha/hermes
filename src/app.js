@@ -291,7 +291,7 @@ export function registerApiRoutes({ app, deps, operatorAuth }) {
       audit,
       neuerBegrenzer: () => createRateLimiter(limitJeInstanz, { schluessel: requestTenant }),
       tenant: { requestTenant, requireTenant, tenantOwnsCall },
-      zusammenfassungUebersetzen: texte.zusammenfassungIn,
+      ergebnisseIn: texte.ergebnisseIn,
     }),
   );
 

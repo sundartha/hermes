@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import { MessageChannel } from "node:worker_threads";
 import { mock, test } from "node:test";
 
+import { mitAusgang, zustandInPgBoss } from "../gemeinsam/auftrag-ausgang.js";
 import { warteAuf } from "../gemeinsam/instanz-ausgabe.js";
 import { pgBossUmgebung } from "../gemeinsam/pgboss-umgebung.js";
 import { OHNE_EL_ZUGANG, withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -43,9 +44,16 @@ function haengendeWahl() {
 const anrufAuftrag = (callId) => ({ kind: ANRUFSTART, payload: { callId }, idempotencyKey: callId });
 const kaufAuftrag = (numberId) => ({ kind: PROVISION, payload: { numberId }, idempotencyKey: `provision_${numberId}` });
 
+const speicherQueue = () => withConfigOverrides({ queueBackend: "memory" }, () => createQueue());
+
+async function pgBossMitAusgang(t) {
+  const { db, queue } = await pgBossUmgebung(t);
+  return { queue, ausgang: (id) => zustandInPgBoss(db, id) };
+}
+
 const BACKENDS = [
-  { name: "Speicher", baue: async () => withConfigOverrides({ queueBackend: "memory" }, () => createQueue()) },
-  { name: "pg-boss", baue: async (t) => (await pgBossUmgebung(t)).queue },
+  { name: "Speicher", baue: async () => speicherQueue(), baueMitAusgang: async () => mitAusgang(speicherQueue()) },
+  { name: "pg-boss", baue: async (t) => (await pgBossUmgebung(t)).queue, baueMitAusgang: pgBossMitAusgang },
 ];
 
 function beobachteAbrufe(queue) {
@@ -199,7 +207,8 @@ for (const backend of BACKENDS) {
   });
 
   test(`Anrufstart gleichzeitig (${backend.name}): wirft ein Start oder haengt einer, laufen die anderen trotzdem durch`, { timeout: ZEITGRENZE_MS }, async (t) => {
-    const beobachtet = beobachteAbrufe(await backend.baue(t));
+    const { queue: warteschlange, ausgang } = await backend.baueMitAusgang(t);
+    const beobachtet = beobachteAbrufe(warteschlange);
     const { queue } = beobachtet;
     takteSimulieren(t);
     const spur = anrufHandlerNachAufrufReihenfolge([WIRFT, HAENGT]);
@@ -215,7 +224,8 @@ for (const backend of BACKENDS) {
     spur.gibFrei(haengend);
     await beobachtet.alleAbrufeFertig();
     for (const [callId, id] of Object.entries(ids))
-      assert.equal(await queue.jobStatus(id), spur.artVon.get(callId) === WIRFT ? "failed" : "done", `Auftrag ${callId}`);
+      assert.equal(await ausgang(id), spur.artVon.get(callId) === WIRFT ? "failed" : "done", `Auftrag ${callId}`);
+    assert.equal(await queue.drain(spur.handler, ANRUFSTART), 0, "kein Anruf wartet noch, auch der gescheiterte wird nicht erneut gestartet");
   });
 
   test(`Anrufstart gleichzeitig (${backend.name}): Abschalten wartet auf alle laufenden Anrufstarts, nicht nur auf einen`, { timeout: ZEITGRENZE_MS }, async (t) => {
@@ -313,9 +323,9 @@ test("Anrufstart gleichzeitig (Speicher): nach dem Abschalten startet kein Takt 
   const stopp = orchestrator.stopQueue();
   spur.gibAllesFrei();
   await stopp;
-  const spaet = queue.enqueue(anrufAuftrag("call_spaet"));
+  queue.enqueue(anrufAuftrag("call_spaet"));
   mock.timers.tick(ANRUFSTART_TAKT_MS);
   await naechsterZug();
   assert.deepEqual(sortiert(spur.begonnen), ["call_a", "call_b"]);
-  assert.equal(queue.jobStatus(spaet), "queued");
+  assert.equal(await queue.drain(() => undefined, ANRUFSTART), 1, "der spaete Anruf wartet noch");
 });

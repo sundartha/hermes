@@ -10,6 +10,7 @@ import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { vorspannMandantenUmgebung } from "../gemeinsam/vorspann-fahrzeug.js";
+import { uebersetzungNachSchema } from "../helpers/uebersetzung-nach-schema.js";
 import {
   EL_OUTBOUND_BOOT_ENV,
   TELNYX_TEST_SIGNATURE_HEADERS,
@@ -139,7 +140,7 @@ function inhaltFuer(anfrage, zweck, art) {
   if (zweck === "briefing") return [toolUse("hintergrund", { summary: BRIEFING_TEXT })];
   if (zweck === "zusammenfassung") return [text(JSON.stringify({ summary: ZUSAMMENFASSUNG, objective_achieved: true, actionItems: [] }))];
   const texte = angefragteTexte(anfrage);
-  return [toolUse(anfrage.tool_choice.name, { texte: Object.fromEntries(texte.map((t) => [t, art === ART.LEER ? "" : uebersetzt(t)])) })];
+  return [toolUse(anfrage.tool_choice.name, { texte: uebersetzungNachSchema(anfrage, texte, (t) => (art === ART.LEER ? "" : uebersetzt(t))) })];
 }
 
 function behandle({ body, res, vermerke }) {
