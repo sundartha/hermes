@@ -25,7 +25,7 @@ const AGENT = { role: "agent", text: "Guten Tag, Jonas hat mich um einen Termin 
 const ZUSAGE = [AGENT, { role: "caller", text: ANTWORT }];
 
 const TERMIN = { appointment_task: true, appointment_at: "2026-12-08T10:00", confirmed_by: "Weber" };
-const BESTAETIGT = { objective_achieved: true, confirmed_by_counterparty: true, confirmation_quote: "Dienstag passt" };
+const BESTAETIGT = { objective_achieved: true, counterparty_answer: { kind: "agreed", text: "Der Termin steht.", quote: "Dienstag passt" } };
 
 const OFFEN = {
   de: "Zum Termin wurde nichts bestätigt. Nächster Schritt: den Stand direkt bei der Gegenseite klären.",
@@ -75,7 +75,7 @@ const FAELLE = {
     ohneKarte: true,
   },
   abgelehnt: {
-    modell: { ...BESTAETIGT, ...TERMIN, declined: true },
+    modell: { ...TERMIN, counterparty_answer: { kind: "declined", text: "Es gibt keinen Termin.", quote: "Dienstag passt" } },
     satz: `Nicht erledigt: Die Gegenseite hat abgelehnt. ${OFFEN.de}`,
   },
   keinTerminauftrag: bestaetigt({ appointment_task: false }, null),

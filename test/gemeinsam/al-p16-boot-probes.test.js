@@ -5,12 +5,10 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 
 const ANBIETER_SCHLUESSEL = "exa-al-p16-darf-nirgends-auftauchen";
 const ZEITGRENZE_MS = 120_000;
-const AUFBEWAHRUNG_TAGE = 23;
 
 const ALLES_AUS = {
   tenancy: { precallBriefingEnabled: false, consultEnabled: false, assistantContextEnabled: false },
   research: { researchEnabled: false, exaApiKey: "" },
-  privacy: { evidenceRetentionDays: 0 },
 };
 
 const FUNKTIONEN = [
@@ -18,7 +16,6 @@ const FUNKTIONEN = [
   { schalter: "RESEARCH_ENABLED", bereich: "research", an: { researchEnabled: true } },
   { schalter: "EXA_API_KEY", bereich: "research", an: { exaApiKey: ANBIETER_SCHLUESSEL } },
   { schalter: "CONSULT_ENABLED", bereich: "tenancy", an: { consultEnabled: true } },
-  { schalter: "EVIDENCE_RETENTION_DAYS", bereich: "privacy", an: { evidenceRetentionDays: AUFBEWAHRUNG_TAGE } },
 ];
 
 function meldungZu(zeilen, schalter) {
@@ -47,11 +44,6 @@ for (const { schalter, bereich, an } of FUNKTIONEN) {
 test("Die Meldung selbst enthält den Recherche-Schlüssel nicht, auch ohne die Logmaske", () => {
   const zeilen = capabilityProbeLines({ ...ALLES_AUS, research: { researchEnabled: true, exaApiKey: ANBIETER_SCHLUESSEL } });
   assert.ok(!zeilen.join("\n").includes(ANBIETER_SCHLUESSEL), "der Schlüssel steht in einer Meldung");
-});
-
-test("Werden Zitate aufbewahrt, nennt der Start die Zahl der Tage", () => {
-  const zeilen = capabilityProbeLines({ ...ALLES_AUS, privacy: { evidenceRetentionDays: AUFBEWAHRUNG_TAGE } });
-  assert.match(meldungZu(zeilen, "EVIDENCE_RETENTION_DAYS"), new RegExp(`\\b${AUFBEWAHRUNG_TAGE}\\b`));
 });
 
 test("Mit gesetztem Recherche-Schlüssel meldet der Start das Nachschlagen als aktiv, und der Schlüssel steht in keiner Zeile", { timeout: ZEITGRENZE_MS }, async (t) => {

@@ -25,7 +25,7 @@ const OUTBOUND_EL = { costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI };
 const FAELLE = {
   bestaetigt: {
     antwort: "Ja, Dienstag um 10 Uhr passt, ist eingetragen.",
-    modell: { objective_achieved: true, confirmed_by_counterparty: true, confirmation_quote: "Dienstag um 10 Uhr passt" },
+    modell: { objective_achieved: true, reached: "person", counterparty_answer: { kind: "agreed", text: "Der Termin steht.", quote: "Dienstag um 10 Uhr passt" } },
     erwartet: ["done_confirmed", null],
   },
   ohneBestaetigung: {
@@ -35,7 +35,7 @@ const FAELLE = {
   },
   abgelehnt: {
     antwort: "Nein, das vergeben wir nicht.",
-    modell: { objective_achieved: false, declined: true },
+    modell: { objective_achieved: false, reached: "person", counterparty_answer: { kind: "declined", text: "Es gibt keinen Termin.", quote: "das vergeben wir nicht" } },
     erwartet: ["not_done", "declined"],
   },
 };
@@ -137,11 +137,11 @@ for (const [name, fall] of Object.entries(FAELLE)) {
   });
 }
 
-test("Anrufende 4059: der Auswertungsauftrag verlangt Bestaetigung, Zitat und Ablehnung", () => {
+test("Anrufende 4059: der Auswertungsauftrag fragt, wer erreicht wurde, und nach Zusage oder Absage mit Zitat", () => {
   assert.ok(systemPrompts.length > 0);
   for (const system of systemPrompts) {
-    for (const feld of ["confirmed_by_counterparty", "confirmation_quote", "declined"]) {
-      assert.ok(String(system).includes(feld), `${feld} fehlt im Auftrag`);
+    for (const feld of ["reached", "person", "mailbox", "nobody", "counterparty_answer", "agreed", "declined", "quote"]) {
+      assert.ok(String(system).includes(`"${feld}"`), `${feld} fehlt im Auftrag`);
     }
   }
 });

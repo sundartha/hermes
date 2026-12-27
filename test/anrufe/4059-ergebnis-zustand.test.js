@@ -77,7 +77,7 @@ const TABELLE = [
   ["Transkript geloescht, beim Schliessen nur Menue festgestellt: bleibt Menue", { transcript: [], menuOnly: true }, "not_done", "menu-only"],
   ["Transkript geloescht, beim Schliessen sprach die Gegenseite: kein Menue", { transcript: [], menuOnly: false }, "unconfirmed", null],
   ["Transkript geloescht, Menue festgestellt, aber niemand abgenommen: no-answer geht vor", { transcript: [], menuOnly: true, answeredAt: null, status: "failed" }, "not_done", "no-answer"],
-  ["Transkript geloescht, Menue festgestellt, Modell erkennt Mailbox: mailbox geht vor", { transcript: [], menuOnly: true, result: { counterparty: { mailbox: true } } }, "not_done", "mailbox"],
+  ["Transkript geloescht, Menue festgestellt, Modell erkennt Mailbox: mailbox geht vor", { transcript: [], menuOnly: true, result: { reached: "mailbox", counterpartyAnswer: null } }, "not_done", "mailbox"],
   ["Bewertung steht noch aus, bisher nur die Begruessung gespeichert: noch kein Urteil", { auswertung: "offen", summary: null, objectiveAchieved: null, transcript: [AGENT] }, "unconfirmed", null],
   ["Bewertung nicht moeglich, gespeichert war nur die Begruessung: kein Urteil ueber die Gegenseite", { auswertung: "nicht_moeglich", summary: null, objectiveAchieved: null, menuOnly: true }, "unconfirmed", null],
   ["Bewertung fertig, im ganzen Gespraech sprach nur der Agent: Menue", { auswertung: "fertig", menuOnly: true }, "not_done", "menu-only"],

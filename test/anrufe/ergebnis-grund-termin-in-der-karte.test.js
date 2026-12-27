@@ -57,7 +57,9 @@ function ergebnisMitTermin({ bestaetigt, at = TERMIN_AM, confirmedBy = BESTAETIG
     nextStep: null,
     nextSteps: [],
     facts: [],
-    counterparty: { confirmed: bestaetigt, declined: false, appointment: { at, confirmedBy } },
+    reached: "person",
+    counterpartyAnswer: bestaetigt ? { kind: "agreed", text: "Der Termin steht." } : null,
+    counterparty: { appointment: { at, confirmedBy } },
   };
 }
 
@@ -120,7 +122,7 @@ function antworteWieModell({ body, res }) {
     const texte = Object.fromEntries(schluessel.map((eintrag) => [eintrag, uebersetzung(eintrag, sprache)]));
     return res.end(JSON.stringify(makeJsonMessage("msg_7882_h2_texte")([toolUse(werkzeug, { texte })])));
   }
-  const antwort = JSON.stringify({ summary: MAILBOX_ZUSAMMENFASSUNG, actionItems: [], mailbox_only: true });
+  const antwort = JSON.stringify({ summary: MAILBOX_ZUSAMMENFASSUNG, actionItems: [], reached: "mailbox" });
   return res.end(JSON.stringify(makeJsonMessage("msg_7882_h2_auswertung")([text(antwort)])));
 }
 

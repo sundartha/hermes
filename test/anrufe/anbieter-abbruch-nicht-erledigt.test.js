@@ -32,8 +32,8 @@ const MODELL_URTEIL = {
   summary: "Termin am Dienstag steht.",
   actionItems: [],
   objective_achieved: true,
-  confirmed_by_counterparty: true,
-  confirmation_quote: "Dienstag passt",
+  reached: "person",
+  counterparty_answer: { kind: "agreed", text: "Der Termin steht.", quote: "Dienstag passt" },
 };
 
 const SCHUTZREGEL_SATZ = {

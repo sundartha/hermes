@@ -88,6 +88,8 @@ function qualifiedCall(overrides = {}) {
       openPoints: ["Adresse bestaetigen"],
       nextSteps: [{ who: "customer", what: "Termin eintragen", until: null }],
       facts: ["GEHEIM-FACT"],
+      reached: "person",
+      counterpartyAnswer: { kind: "agreed", text: "Meldet sich bis Montag" },
     },
     inboxEntryAt: "2026-08-21T10:00:00.000Z",
     inboxSeenAt: null,
@@ -142,6 +144,8 @@ test("INBOX-P3 (b): der MCP-Eintrag traegt EXAKT die REST-Schluessel, minus star
     assert.ok(!("started_at" in mcpEntry));
     assert.notEqual(mcpEntry.at, restEntry.started_at);
     assert.equal(mcpEntry.caller, restEntry.caller);
+    assert.equal(mcpEntry.reached, "person");
+    assert.deepEqual(mcpEntry.counterparty_answer, { kind: "agreed", text: "Meldet sich bis Montag" });
     assert.notDeepEqual(Object.keys({ ...mcpEntry, transcript: [] }).sort(), expectedKeys);
   });
 });

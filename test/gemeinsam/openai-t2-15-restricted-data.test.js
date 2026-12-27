@@ -536,6 +536,8 @@ function seededTranscriptState(extraCalls = []) {
       counterpartyCommitments: [`Aendert password: ${PASSWORD_VALUE}`],
       openPoints: [`IBAN ${IBAN} noch zu pruefen`],
       nextSteps: [{ who: "customer", what: ALL_RESTRICTED, until: null }],
+      reached: "person",
+      counterpartyAnswer: { kind: "agreed", text: ALL_RESTRICTED },
     },
     inboxEntryAt: SEED_TIME,
     from: SEED_COUNTERPARTY,

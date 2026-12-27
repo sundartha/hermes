@@ -143,6 +143,8 @@ test("INBOX-P2 S1-1: die Projektion traegt EXAKT die Whitelist-Felder, caller/st
       openPoints: ["Adresse bestaetigen"],
       nextSteps: [{ who: "customer", what: "Termin im Kalender eintragen", until: null }],
       facts: ["GEHEIM-FACT-PIN"],
+      reached: "person",
+      counterpartyAnswer: { kind: "agreed", text: "Meldet sich bis Montag." },
     },
     inboxEntryAt: NOW,
     inboxSeenAt: null,
@@ -164,10 +166,12 @@ test("INBOX-P2 S1-1: die Projektion traegt EXAKT die Whitelist-Felder, caller/st
       "call_id",
       "caller",
       "commitments",
+      "counterparty_answer",
       "counterparty_commitments",
       "next_steps",
       "open_points",
       "outcome",
+      "reached",
       "started_at",
       "summary",
       "summary_unavailable",
@@ -181,4 +185,6 @@ test("INBOX-P2 S1-1: die Projektion traegt EXAKT die Whitelist-Felder, caller/st
     "started_at kommt von call.startedAt, nicht von call.endedAt",
   );
   assert.equal(entries[0].summary, "Rueckruf erbeten");
+  assert.equal(entries[0].reached, "person");
+  assert.deepEqual(entries[0].counterparty_answer, { kind: "agreed", text: "Meldet sich bis Montag." });
 });

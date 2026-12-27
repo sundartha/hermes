@@ -69,14 +69,14 @@ const NUR_AGENT = [AGENT];
 const AUF_BAND = [AGENT, { role: "caller", text: "Ha llegado al buzón de voz." }];
 const ABSAGE = [AGENT, { role: "caller", text: "No, eso no lo hacemos." }];
 const TERMIN = { appointment_task: true, appointment_at: TERMIN_AM, confirmed_by: BESTAETIGER };
-const BESTAETIGT = { objective_achieved: true, confirmed_by_counterparty: true, confirmation_quote: "el martes va bien" };
+const BESTAETIGT = { objective_achieved: true, counterparty_answer: { kind: "agreed", text: "La cita queda fijada.", quote: "el martes va bien" } };
 
 const FAELLE = Object.freeze({
   terminBestaetigt: { transcript: ZUSAGE, modell: { ...BESTAETIGT, ...TERMIN } },
   terminOffen: { transcript: ZUSAGE, modell: { objective_achieved: true, ...TERMIN } },
   nurMenue: { transcript: NUR_AGENT, modell: TERMIN },
-  nurMailbox: { transcript: AUF_BAND, modell: { mailbox_only: true } },
-  abgelehnt: { transcript: ABSAGE, modell: { declined: true } },
+  nurMailbox: { transcript: AUF_BAND, modell: { reached: "mailbox" } },
+  abgelehnt: { transcript: ABSAGE, modell: { counterparty_answer: { kind: "declined", text: "No hacen eso.", quote: "eso no lo hacemos" } } },
 });
 
 const NICHT_GENANNT = "not stated";
@@ -95,7 +95,7 @@ const MUTANTEN_FAELLE = Object.freeze({
   terminNurDatum7784: { transcript: ZUSAGE, modell: { ...BESTAETIGT, ...TERMIN, appointment_at: TERMIN_NUR_DATUM } },
   terminJahrNull7784: { transcript: ZUSAGE, modell: { ...BESTAETIGT, ...TERMIN, appointment_at: `${TERMIN_IM_JAHR_NULL}T${TERMIN_UHRZEIT}` } },
   terminSpracheOhneDatumsform7784: { language: NICHT_FORMATIERBARE_ANRUFSPRACHE, transcript: ZUSAGE, modell: { ...BESTAETIGT, ...TERMIN } },
-  mailboxEnglischMitRegion7784: { language: ANRUFSPRACHE_MIT_REGION, transcript: AUF_BAND, modell: { mailbox_only: true } },
+  mailboxEnglischMitRegion7784: { language: ANRUFSPRACHE_MIT_REGION, transcript: AUF_BAND, modell: { reached: "mailbox" } },
 });
 
 const ANRUF_MIT_VORLAEUFIGER_ZUSAMMENFASSUNG = "call_7652_h7_vorlaeufig";
