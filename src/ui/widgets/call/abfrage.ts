@@ -8,7 +8,6 @@ import {
   EMDASH,
   FALLBACK_TIMEOUT_MS,
   MAX_CONSECUTIVE_RPC_ERRORS,
-  MAX_RESULT_RETRIES,
   METHOD_TOOLS_CALL,
   POLL_CONNECTING_MS,
   POLL_INTERVAL_MS,
@@ -24,7 +23,7 @@ export function pollPeriodFor(status: string): number {
 
 export interface Ziel {
   status(): string;
-  ergebnisNachladbar(): boolean;
+  ergebnisSteht(): boolean;
   aktualisierungGestoppt(): void;
   anrufStatus(daten: unknown): void;
   anrufErgebnis(daten: unknown): void;
@@ -46,7 +45,7 @@ export class Abfrage {
   private notfrist: ReturnType<typeof stelleWecker> | null = null;
   private beantwortet = false;
   private ergebnisGeholt = false;
-  private nachladungen = 0;
+  private nachfrage: ReturnType<typeof stelleWecker> | null = null;
   private fehlerInFolge = 0;
   private laufnummer = 0;
 
@@ -86,16 +85,19 @@ export class Abfrage {
     if (callId && this.sende(TOOL_GET_CALL_RESULT, this.anzeigeAbfrage(callId))) this.ergebnisGeholt = true;
   }
 
-  ladeErgebnisNach(): void {
-    if (this.nachladungen >= MAX_RESULT_RETRIES) {
-      this.ziel.aktualisierungGestoppt();
-      return;
-    }
-    this.nachladungen += 1;
-    stelleWecker(() => {
+  planeNachfrage(): void {
+    if (this.nachfrage !== null) return;
+    this.nachfrage = stelleWecker(() => {
+      this.nachfrage = null;
       const callId = this.callId();
       if (callId) this.sende(TOOL_GET_CALL_RESULT, this.anzeigeAbfrage(callId));
     }, RESULT_RETRY_MS);
+  }
+
+  beendeNachfrage(): void {
+    if (this.nachfrage === null) return;
+    loescheWecker(this.nachfrage);
+    this.nachfrage = null;
   }
 
   brichAb(): void {
@@ -125,7 +127,7 @@ export class Abfrage {
     this.umlaufMs = Math.max(0, jetztMs() - anfrage.gesendetMs);
     const ergebnis = alsObjekt(feld(nachricht, "result"));
     if (ergebnis) this.fenster.HermesI18n?.observe?.(feld(ergebnis, "_meta"));
-    if (feld(nachricht, "error")) {
+    if (feld(nachricht, "error") || feld(ergebnis, "isError") === true) {
       this.verbucheFehler(anfrage.werkzeug);
       return;
     }
@@ -138,15 +140,14 @@ export class Abfrage {
   }
 
   private verbucheFehler(werkzeug: string): void {
-    if (werkzeug === TOOL_GET_CALL_RESULT && this.ziel.ergebnisNachladbar()) {
-      this.ladeErgebnisNach();
-      return;
-    }
     this.fehlerInFolge += 1;
     if (this.fehlerInFolge >= MAX_CONSECUTIVE_RPC_ERRORS) {
       this.stoppe();
+      this.beendeNachfrage();
       this.ziel.aktualisierungGestoppt();
+      return;
     }
+    if (werkzeug === TOOL_GET_CALL_RESULT && !this.ziel.ergebnisSteht()) this.planeNachfrage();
   }
 
   private callId(): string {

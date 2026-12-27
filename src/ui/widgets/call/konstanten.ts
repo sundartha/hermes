@@ -2,7 +2,6 @@ export const POLL_CONNECTING_MS = 3000;
 export const POLL_INTERVAL_MS = 5000;
 export const FALLBACK_TIMEOUT_MS = 15000;
 export const RESULT_RETRY_MS = 3000;
-export const MAX_RESULT_RETRIES = 5;
 export const MAX_CONSECUTIVE_RPC_ERRORS = 3;
 
 export const TOOL_GET_STATUS = "get_call_status";

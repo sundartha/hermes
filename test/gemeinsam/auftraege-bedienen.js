@@ -30,3 +30,16 @@ export const uhrAuftraege = ({ vorDemSprung = async () => {} } = {}) =>
       await uhrSteuern(anhalten, (jetzt) => ({ art: "vorstellen", ms: Date.parse(zeitpunkt) - jetzt }));
     },
   });
+
+const hintergrundarbeit = () => import("../../src/utils/eingang.ts");
+
+export const hintergrundAuftraege = Object.freeze({
+  async lauftakteAnhalten() {
+    const { halteLauftakteAn } = await hintergrundarbeit();
+    await halteLauftakteAn();
+  },
+  async laufStarten(_umfeld, { name }) {
+    const { starteGeplantenLauf } = await hintergrundarbeit();
+    await starteGeplantenLauf(name);
+  },
+});

@@ -32,6 +32,12 @@ function antwortDesKindes(child, auftrag) {
 export const frageKind = (child, auftrag) =>
   warteAufErgebnis(() => `Antwort des Kindprozesses auf den Auftrag „${auftrag.art}“`, () => antwortDesKindes(child, auftrag));
 
+export const hintergrundDesKindes = (child) =>
+  Object.freeze({
+    anhalten: () => frageKind(child, { art: "lauftakteAnhalten" }),
+    starte: (name) => frageKind(child, { art: "laufStarten", name }),
+  });
+
 export const uhrDesKindes = (child, { auchMittenImZugriff = false } = {}) =>
   Object.freeze({
     anhalten: () => frageKind(child, { art: "uhrAnhalten" }),
