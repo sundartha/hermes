@@ -1,5 +1,7 @@
 import http from "node:http";
 
+import { textDerAnweisung } from "./sprachcode-der-anweisung.js";
+
 const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_ERROR = 500;
@@ -180,9 +182,6 @@ const ungueltig = (meldung) => ({
   koerper: JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: meldung } }),
 });
 
-const textDerSystemanweisung = (system) =>
-  Array.isArray(system) ? system.map((teil) => String(teil?.text ?? "")).join("\n") : String(system ?? "");
-
 const FEHLER = Object.freeze({
   status: HTTP_ERROR,
   koerper: JSON.stringify({ type: "error", error: { type: "api_error", message: "kaputt" } }),
@@ -214,7 +213,7 @@ export async function starteUebersetzungsmodell() {
   return {
     url: `http://127.0.0.1:${String(server.address().port)}`,
     anfragen: () => zustand.anfragen.length,
-    systemanweisung: (nummer) => textDerSystemanweisung(zustand.anfragen[nummer - 1]?.system),
+    systemanweisung: (nummer) => textDerAnweisung(zustand.anfragen[nummer - 1]?.system),
     schluessel: () => (zustand.anfragen.length === 0 ? [] : angefragteSchluessel(zustand.anfragen[0])),
     antworteMit: (art) => {
       zustand.art = art;

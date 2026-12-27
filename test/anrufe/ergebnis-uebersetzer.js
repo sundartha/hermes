@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 
 import { makeJsonMessage, toolUse } from "../anthropic-sse-fixtures.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
+import { sprachcodeDerAnweisung } from "../helpers/sprachcode-der-anweisung.js";
 import { uebersetzungNachSchema } from "../helpers/uebersetzung-nach-schema.js";
 import { mcpPost, readToolResult, seedCall, seedState, toolCall } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
@@ -9,7 +10,6 @@ import { ergebnisFelder } from "./ergebnis-ueber-werkzeuge.js";
 
 const HTTP_OK = 200;
 const HTTP_FEHLER = 500;
-const ZIELSPRACHE = /BCP-47 code "([^"]+)"/;
 
 const ZUSAMMENFASSUNG = "The dental office moved the appointment to Thursday.";
 export const ZUSAGE = "The office will hold the slot at ten.";
@@ -79,7 +79,6 @@ function angefragteTexte({ messages: [{ content }] }) {
   return JSON.parse(typeof content === "string" ? content : content.map(({ text }) => text).join(""));
 }
 
-const systemtext = ({ system }) => (typeof system === "string" ? system : system.map(({ text }) => text).join("\n"));
 export const unveraendert = (texte) => texte;
 
 export async function starteUebersetzer() {
@@ -92,7 +91,7 @@ export async function starteUebersetzer() {
       const scheitert = istErgebnis && lage.ergebnisseScheitern;
       res.writeHead(scheitert ? HTTP_FEHLER : HTTP_OK, { "content-type": "application/json" });
       if (scheitert) return res.end(JSON.stringify({ type: "error", error: { type: "api_error", message: "kaputt" } }));
-      const [, sprache] = ZIELSPRACHE.exec(systemtext(anfrage));
+      const sprache = sprachcodeDerAnweisung(anfrage.system);
       const uebersetzt = uebersetzungNachSchema(anfrage, texte, (text) => lage.woerterbuch[sprache]?.[text] ?? `«${sprache}» ${text}`);
       const antwort = toolUse(anfrage.tool_choice.name, { texte: Array.isArray(uebersetzt) ? lage.verforme(uebersetzt) : uebersetzt });
       return res.end(JSON.stringify(makeJsonMessage("msg_uebersetzung")([antwort])));
