@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { test } from "node:test";
 
-import { beendeAnruf, ergebnisSchreiben, erzeugeTexte } from "../../src/anrufe/eingang.ts";
+import { beendeAnruf, erzeugeTexte } from "../../src/anrufe/eingang.ts";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import {
   CONV_ID,
@@ -295,7 +295,7 @@ function baueStart({ store = pinStore(), config = pinConfig() } = {}) {
     store,
     config,
     beendeAnruf,
-    ergebnisSchreiben,
+    ergebnisSchreiben: async () => {},
     terminateAndBillCall: async () => {},
     billThunk: () => async () => {},
     finishCall: async () => {},

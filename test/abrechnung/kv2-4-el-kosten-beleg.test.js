@@ -308,13 +308,13 @@ function testConfig() {
 
 async function outboundFactory(store, terminateAndBillCallOverride) {
   const makeElevenLabsOutbound = await ladeOutbound();
-  const { beendeAnruf, ergebnisSchreiben, erzeugeTexte } = await import("../../src/anrufe/eingang.ts");
+  const { beendeAnruf, erzeugeTexte } = await import("../../src/anrufe/eingang.ts");
   return makeElevenLabsOutbound({
     texte: erzeugeTexte(),
     store,
     config: testConfig(),
     beendeAnruf,
-    ergebnisSchreiben,
+    ergebnisSchreiben: async () => {},
     terminateAndBillCall:
       terminateAndBillCallOverride ||
       (async ({ persistEnd, bill }) => {

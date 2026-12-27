@@ -96,13 +96,13 @@ export async function sendeAnrufstartKoerper({
   lookupAvailableFor,
   call = pinCallMitZeile(),
 }) {
-  const { beendeAnruf, ergebnisSchreiben, erzeugeTexte } = await import("../../src/anrufe/eingang.ts");
+  const { beendeAnruf, erzeugeTexte } = await import("../../src/anrufe/eingang.ts");
   const { initInhaltFor } = makeElevenLabsOutbound({
     store,
     texte: erzeugeTexte(),
     config,
     beendeAnruf,
-    ergebnisSchreiben,
+    ergebnisSchreiben: async () => {},
     terminateAndBillCall: async () => {},
     billThunk: () => async () => {},
     finishCall: async () => {},

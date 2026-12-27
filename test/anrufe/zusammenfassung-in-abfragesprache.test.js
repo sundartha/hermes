@@ -51,7 +51,9 @@ const ANRUFE = Object.freeze({
   zweiterAnruf: { summary: "Zweiter Anruf: Lieferung verschiebt sich um eine Woche." },
   transkript: { summary: "Transkript bleibt: Die Praxis ruft zurueck.", transcript: TRANSKRIPT },
   karte: { summary: `Bezahlt mit der Karte ${KARTENNUMMER}, Beleg folgt.` },
-  nichtAusgewertet: { summary: "Noch nicht ausgewertet: Gespraech ueber die Rechnung.", result: null, objectiveAchieved: null },
+  nichtAusgewertet: { summary: "Noch nicht ausgewertet: Gespraech ueber die Rechnung.", result: null },
+  altErreicht: { summary: "Alter Anruf: Reservierung bestaetigt.", result: null },
+  altVerfehlt: { summary: "Alter Anruf: Werkstatt hatte geschlossen.", result: null },
   fehler: { summary: "Modell gestoert: Antwort mit Fehler." },
   ohneWerkzeug: { summary: "Modell gestoert: Antwort ohne Werkzeugaufruf." },
   leererText: { summary: "Modell gestoert: Antwort mit leerem Text." },
@@ -78,7 +80,7 @@ const beendeterAnruf = ([name, { tenantId = MANDANT.id, transcript = [], ...feld
     startedAt: ANGENOMMEN_UM,
     answeredAt: ANGENOMMEN_UM,
     endedAt: BEENDET_UM,
-    objectiveAchieved: true,
+    result: { reached: "person", counterpartyAnswer: null, nextSteps: [] },
     transcript,
     ...felder,
   });
@@ -295,6 +297,16 @@ test("Kriterium 6: ein nicht ausgewerteter Anruf mit Zusammenfassung wird in es 
   assert.equal(anfragenZu("nichtAusgewertet").length, 0, "die nicht gezeigte Zusammenfassung geht nicht ans Modell");
   assert.deepEqual(await gespeicherteUebersetzungen("nichtAusgewertet"), [], "nichts gespeichert");
 });
+
+for (const { name, ziel } of [
+  { name: "altErreicht", ziel: "true" },
+  { name: "altVerfehlt", ziel: "false" },
+])
+  test(`ein alter Anruf, zu dem nur Zusammenfassung und Ziel ${ziel} gespeichert sind, zeigt seine Zusammenfassung weiter, auch uebersetzt`, async () => {
+    await lage.srv.sql("UPDATE call SET objective_achieved = $2 WHERE id = $1", [kennung(name), ziel]);
+    assert.equal(await zusammenfassungIn(name, "de"), zusammenfassungVon(name));
+    assert.equal(await zusammenfassungIn(name, "es"), uebersetzt(zusammenfassungVon(name), "es"));
+  });
 
 test("Kriterium 7 (a): die Loeschfrist loescht die Uebersetzung mit dem abgelaufenen Anruf, ein nicht abgelaufener Anruf behaelt seine", { timeout: ZEITGRENZE_MS }, async () => {
   for (const name of ["abgelaufen", "frisch"]) {

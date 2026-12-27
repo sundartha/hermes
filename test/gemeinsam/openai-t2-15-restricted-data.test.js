@@ -529,7 +529,6 @@ function seededTranscriptState(extraCalls = []) {
       { role: "counterparty", text: `${ALL_RESTRICTED} und IBAN ${IBAN}` },
     ],
     summary: `Kunde nannte ${ALL_RESTRICTED}. IBAN ${IBAN} fuer die Rechnung.`,
-    objectiveAchieved: true,
     result: {
       outcome: `Bestaetigt, Karte ${CARD} notiert.`,
       commitments: [`Prueft SSN ${SSN_VALUE}`],
@@ -575,7 +574,7 @@ function longTokenCalls() {
     endedAt: SEED_TIME,
     transcript,
     summary: `Genannt: ${spoken}`,
-    objectiveAchieved: true,
+    result: { reached: "person", counterpartyAnswer: null, nextSteps: [] },
     from: SEED_COUNTERPARTY,
   });
   return [ended, runningTranscriptCall(TOKEN_RUNNING_CALL_ID, transcript)];

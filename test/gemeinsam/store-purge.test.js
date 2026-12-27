@@ -14,7 +14,6 @@ function freshState() {
         id: "call1",
         status: "completed",
         summary: "Zusammenfassung 1",
-        objectiveAchieved: true,
         actionItemIds: ["ai1"],
         transcript: [{ role: "agent", text: "Hallo", at: AT }],
       }),
@@ -44,11 +43,10 @@ test("purgeTranscript leert NUR das Transkript des Ziel-Calls", () => {
   );
 });
 
-test("purgeTranscript laesst Summary + objectiveAchieved + Action Items unangetastet", () => {
+test("purgeTranscript laesst Summary + Action Items unangetastet", () => {
   const s = freshState();
   purgeTranscript(s, "call1");
   assert.equal(getCall(s, "call1").summary, "Zusammenfassung 1");
-  assert.equal(getCall(s, "call1").objectiveAchieved, true);
   assert.deepEqual(getCall(s, "call1").actionItemIds, ["ai1"]);
   assert.equal(s.actionItems.length, 1, "Action Items bleiben erhalten");
 });

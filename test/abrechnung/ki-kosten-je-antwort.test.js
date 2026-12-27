@@ -333,7 +333,7 @@ const beendeterAnruf = ([id, { summary }]) =>
     startedAt: ALTES_DATUM,
     answeredAt: ALTES_DATUM,
     endedAt: ALTES_DATUM,
-    objectiveAchieved: true,
+    result: { reached: "person", counterpartyAnswer: null, nextSteps: [] },
     summary,
   });
 

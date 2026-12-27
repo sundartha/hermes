@@ -299,13 +299,12 @@ test("Anbieter-Kennung in der Zeile und bestaetigte Schreiber ueberleben den Neu
   const call = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   await store.persistCall(call.id);
   await db.query("UPDATE call SET twilio_sid = $2 WHERE id = $1", [call.id, "CA-test-sid"]);
-  await store.recordProviderCallResult(call.id, { summary: "Gespraech zusammengefasst", objectiveAchieved: true });
+  await store.recordProviderCallResult(call.id, { summary: "Gespraech zusammengefasst" });
   await store.recordFailureReason(call.id, "no-answer");
   const reopened = await reopen(db);
   const got = await reopened.leseCall(call.id);
   assert.equal(got.twilioSid, "CA-test-sid");
   assert.equal(got.summary, "Gespraech zusammengefasst");
-  assert.equal(got.objectiveAchieved, true);
   assert.equal(got.failureReason, "no-answer");
   assert.equal((await reopened.leseCall("CA-test-sid")).id, call.id);
 });
@@ -407,7 +406,7 @@ test("purgeTranscript loescht NUR die Segmente des Ziel-Calls; Summary + anderer
   await store.addTranscript(c1.id, "caller", "Geheim");
   await store.addTranscript(c2.id, "caller", "Bleibt");
   await store.persistCall(c1.id);
-  await store.recordProviderCallResult(c1.id, { summary: "Zusammenfassung 1", objectiveAchieved: true });
+  await store.recordProviderCallResult(c1.id, { summary: "Zusammenfassung 1" });
 
   const r1 = await reopen(db);
   assert.equal((await r1.leseCall(c1.id)).transcript.length, 2);

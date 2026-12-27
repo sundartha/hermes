@@ -347,7 +347,7 @@ test("T-UI-server-cap: Server deklariert io.modelcontextprotocol/ui (Pflicht fue
 const RICH_TRANSCRIPT = {
   status: "completed",
   summary: "Termin Donnerstag 14:30 bei Salon Bella gebucht.",
-  objectiveAchieved: true,
+  result: { reached: "person", counterpartyAnswer: null, nextSteps: [] },
   transcript: [
     { role: "agent", text: "Guten Tag, ich rufe im Auftrag von Antonio an.", at: "2026-06-26T10:00:01.000Z" },
     { role: "callee", text: "Donnerstag 14:30 koennen wir machen.", at: "2026-06-26T10:00:05.000Z" },

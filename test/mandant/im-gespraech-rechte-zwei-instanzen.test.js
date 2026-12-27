@@ -155,7 +155,7 @@ async function gedaechtnisAufbauen({ erlaubt, vorQuery }) {
   const b = await instanz(runnerFuer(db, vorQuery));
   const frueher = b.createCall({ direction: "outbound", from: BOOT_NUMMER, to: GEGENUEBER, tenantId: BOOTSTRAP_TENANT_ID });
   await b.persistCall(frueher.id);
-  await b.recordCallAssessment(frueher.id, { objectiveAchieved: null, result: { outcome: "Termin vereinbart", facts: [] } });
+  await b.zusammenfassungAbschliessen(frueher.id, { summary: "Termin vereinbart", result: { outcome: "Termin vereinbart", facts: [] }, actionItems: [] });
   return { a, b };
 }
 

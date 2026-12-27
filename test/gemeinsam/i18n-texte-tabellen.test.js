@@ -55,8 +55,8 @@ test("Transkript und Zusammenfassung speichern keine Klammer-Tags, ein Eintrag o
   speicher.addTranscript("c1", "agent", undefined);
   speicher.addTranscript("c1", "agent", 5);
   assert.deepEqual(anruf.transcript.map((z) => z.text), ["Hallo Welt", "", "", "5"]);
-  speicher.recordProviderCallResult("c1", { summary: "Termin [freundlich] steht", objectiveAchieved: true });
+  speicher.recordProviderCallResult("c1", { summary: "Termin [freundlich] steht" });
   assert.equal(anruf.summary, "Termin steht");
-  speicher.recordProviderCallResult("c1", { summary: "", objectiveAchieved: false });
+  speicher.recordProviderCallResult("c1", { summary: "" });
   assert.equal(anruf.summary, "");
 });

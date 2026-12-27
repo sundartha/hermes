@@ -28,31 +28,6 @@ const newCall = (over = {}) => ({
   ...over,
 });
 
-async function pgObjectiveRoundtrip(value) {
-  const { store, runner } = await makePgTestStore();
-  const created = store.createCall(newCall());
-  await store.persistCall(created.id);
-  await store.recordCallAssessment(created.id, { objectiveAchieved: value, result: null });
-  const reopened = makePgStore(runner);
-  await reopened.init();
-  return (await reopened.leseCall(created.id)).objectiveAchieved;
-}
-
-const OBJECTIVE_ACHIEVED_CASES = [
-  ["true", true],
-  ["false", false],
-  ["'unclear'", "unclear"],
-  ["null", null],
-];
-
-for (const [label, value] of OBJECTIVE_ACHIEVED_CASES) {
-  test(`objectiveAchieved=${label}: pg-Roundtrip erhaelt Typ+Wert`, async () => {
-    const got = await pgObjectiveRoundtrip(value);
-    assert.equal(typeof got, typeof value);
-    assert.equal(got, value);
-  });
-}
-
 const SHA256_HEX_LAENGE = 64;
 const FIXTURE_FAKTEN = 2;
 const OPENING_LINE_FIXTURE = "Ich rufe an, um einen Termin zur Bremsenprüfung zu vereinbaren.";

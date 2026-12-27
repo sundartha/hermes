@@ -15,7 +15,6 @@ export async function anrufEinfuegen(db, fall) {
     answered_at: null,
     ended_at: null,
     failure_reason: null,
-    objective_achieved: null,
     consults: null,
     estimated_cost_cents: null,
     ...fall,
@@ -26,8 +25,8 @@ export async function anrufEinfuegen(db, fall) {
     await transaktion.query("SELECT set_config('app.current_tenant', $1, true)", [tenantId]);
     await transaktion.query(
       `INSERT INTO call (id, tenant_id, stream_token, direction, status, started_at, answered_at, ended_at,
-         failure_reason, objective_achieved, consults, estimated_cost_cents)
-       VALUES ($1, $2, 'kennzahlen-test', $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11)`,
+         failure_reason, consults, estimated_cost_cents)
+       VALUES ($1, $2, 'kennzahlen-test', $3, $4, $5, $6, $7, $8, $9::jsonb, $10)`,
       [
         `call_kennzahlen_${zaehler}`,
         tenantId,
@@ -37,7 +36,6 @@ export async function anrufEinfuegen(db, fall) {
         zeile.answered_at,
         zeile.ended_at,
         zeile.failure_reason,
-        zeile.objective_achieved,
         zeile.consults,
         zeile.estimated_cost_cents,
       ],

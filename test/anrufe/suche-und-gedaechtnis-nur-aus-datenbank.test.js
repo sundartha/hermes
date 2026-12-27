@@ -108,7 +108,7 @@ test("6759 K3: das Gespraechsgedaechtnis kennt keinen Anruf ohne Zeile", async (
 test("6759 K3: scheitert das Lesen, bleibt das Gespraechsgedaechtnis leer", async (t) => {
   const { db, store, gemeldet } = await instanzMitMandant(t);
   const call = await anrufMitZeile(store);
-  await store.recordCallAssessment(call.id, { objectiveAchieved: null, result: { outcome: "Termin am Montag", facts: [] } });
+  await store.zusammenfassungAbschliessen(call.id, { summary: "Termin am Montag", result: { outcome: "Termin am Montag", facts: [] }, actionItems: [] });
   assert.deepEqual(await store.counterpartyMemoryGelesen(MANDANT, NACH), [{ outcome: "Termin am Montag", facts: [] }]);
   await db.exec("ALTER TABLE call RENAME COLUMN result TO result_weg");
   assert.deepEqual(await store.counterpartyMemoryGelesen(MANDANT, NACH), []);

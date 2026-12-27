@@ -75,7 +75,7 @@ const fertig = seedCall({
   answeredAt: GESPRAECH_VOM,
   endedAt: GESPRAECH_VOM,
   summary: FERTIGER_ANRUF.summary,
-  objectiveAchieved: true,
+  result: { reached: "person", counterpartyAnswer: null, nextSteps: [] },
 });
 
 let modell;
