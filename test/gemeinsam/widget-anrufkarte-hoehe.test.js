@@ -51,9 +51,9 @@ test("widget-anrufkarte-hoehe: das Blatt darf unter die Inhaltshöhe schrumpfen"
   assert.equal(regelWerte(".w .sheet")["min-height"], "0");
 });
 
-test("widget-anrufkarte-hoehe: Live-Zeilen, Ergebnis, nächster Schritt und Grund liegen im scrollenden Bereich, der Abbrechen-Knopf nicht", () => {
+test("widget-anrufkarte-hoehe: Live-Zeilen, Ergebnis, nächste Schritte und Grund liegen im scrollenden Bereich, der Abbrechen-Knopf nicht", () => {
   const bereich = innerhalbInhalt();
-  for (const zeile of ["lines", "failure", "summary", "next_step"]) {
+  for (const zeile of ["lines", "failure", "summary", "next_steps"]) {
     assert.ok(bereich.includes('data-row="' + zeile + '"'), zeile + " liegt im Inhaltsbereich");
   }
   assert.ok(!bereich.includes("data-cancel"), "Abbrechen scrollt nicht weg");

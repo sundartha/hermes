@@ -104,7 +104,7 @@ const FERTIG = { status: "completed", answeredAt: "2026-01-01T10:00:00Z", transc
 
 test("Ergebnis: Zusammenfassung nur mit ausgewertetem Ergebnis, sonst leer mit result_pending ausser bei Fehlschlag", () => {
   const fehlgeschlagen = { ...FERTIG, status: "failed", failureReason: "not-placed:start-403" };
-  const ergebnis = { outcome: "Termin steht", nextStep: null };
+  const ergebnis = { outcome: "Termin steht" };
   const termin = pickTranscript("c1", { ...fehlgeschlagen, summary: "Termin steht", result: ergebnis });
   assert.equal(termin.result_summary, "Termin steht");
   assert.equal(termin.result_pending, false);
@@ -127,18 +127,16 @@ test("Ergebnis: Zusammenfassung nur mit ausgewertetem Ergebnis, sonst leer mit r
   }
 });
 
-test("Ergebnis: leere Karte bleibt null, Text in Ergebnis und naechstem Schritt wird maskiert", () => {
+test("Ergebnis: leere Karte bleibt null, Text im Ergebnis wird maskiert", () => {
   const leer = pickTranscript("c1", { ...FERTIG, summary: "x", result: null });
   assert.equal(leer.outcome, null);
-  assert.equal(leer.next_step, null);
   const karte = pickTranscript(
     "c1",
     {
       ...FERTIG,
       summary: "x",
-      result: { outcome: "Karte 4111 1111 1111 1111 genannt", nextStep: "Karte 4111 1111 1111 1111 pruefen" },
+      result: { outcome: "Karte 4111 1111 1111 1111 genannt" },
     },
   );
   assert.equal(karte.outcome, "Karte ****1111 genannt");
-  assert.equal(karte.next_step, "Karte ****1111 pruefen");
 });

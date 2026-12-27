@@ -46,8 +46,6 @@ export const NOT_DONE_LABELS: Readonly<Record<string, string>> = {
   "declined": "Not done: the other side declined",
 };
 
-export const NEXT_STEP_KEYS: Readonly<Record<string, string>> = { appointment: "Appointment", callback: "Callback", task: "Task" };
-
 export function eintrag<Wert>(tabelle: Readonly<Record<string, Wert>>, schluessel: unknown): Wert | undefined {
   return typeof schluessel === "string" && Object.hasOwn(tabelle, schluessel) ? tabelle[schluessel] : undefined;
 }

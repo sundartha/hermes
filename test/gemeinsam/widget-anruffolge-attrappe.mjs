@@ -42,7 +42,7 @@ export const SZENARIEN = Object.freeze({
       objective_achieved: true,
       result_summary: "Der Termin am Donnerstag um 10 Uhr ist bestätigt.",
       outcome: "Termin vereinbart",
-      next_step: "Bestätigung per E-Mail abwarten",
+      next_steps: [{ who: "customer", what: "Bestätigung per E-Mail abwarten", until: null }],
     }),
   }),
   nicht_erreicht_en: fall(["en", "en", "en"], {
@@ -51,7 +51,7 @@ export const SZENARIEN = Object.freeze({
       objective_achieved: false,
       result_summary: "The office could not offer a slot this week.",
       outcome: "No appointment available",
-      next_step: "Call again next week",
+      next_steps: [{ who: "customer", what: "Call again next week", until: null }],
     }),
   }),
   unklar_fr: fall(["fr", "fr", "fr"], {
@@ -60,7 +60,7 @@ export const SZENARIEN = Object.freeze({
       objective_achieved: "unclear",
       result_summary: "Le rendez-vous reste à confirmer par le secrétariat.",
       outcome: "Réponse ouverte",
-      next_step: "Attendre le rappel",
+      next_steps: [{ who: "customer", what: "Attendre le rappel", until: null }],
     }),
   }),
   fehler_de: fall(["de", "de", "de"], {
@@ -78,7 +78,7 @@ export const SZENARIEN = Object.freeze({
       objective_achieved: true,
       result_summary: "Gesamtkostenabrechnungsvorschlagsbestätigung liegt vor.",
       outcome: "Gesamtkostenabrechnungsvorschlagsbestätigung erteilt",
-      next_step: "Haftpflichtversicherungsvertragsänderungsmitteilung abwarten",
+      next_steps: [{ who: "customer", what: "Haftpflichtversicherungsvertragsänderungsmitteilung abwarten", until: null }],
     }),
   }),
   lang_fr_420: fall(["fr", "fr", "fr"], {
@@ -87,7 +87,7 @@ export const SZENARIEN = Object.freeze({
       objective_achieved: true,
       result_summary: "Responsabilité-contractuelle-extracontractuelle confirmée.",
       outcome: "Dénomination-institutionnelle-complémentaire acceptée",
-      next_step: "Attendre l'anticonstitutionnellement-longue confirmation",
+      next_steps: [{ who: "customer", what: "Attendre l'anticonstitutionnellement-longue confirmation", until: null }],
     }),
   }),
   ohne_woerterbuch_es: fall(["es", "es", "es"], {
@@ -96,7 +96,7 @@ export const SZENARIEN = Object.freeze({
       objective_achieved: true,
       result_summary: "La cita queda confirmada para el jueves.",
       outcome: "Cita acordada",
-      next_step: "Esperar la confirmación por correo",
+      next_steps: [{ who: "customer", what: "Esperar la confirmación por correo", until: null }],
     }),
   }),
   mismatch_de_en: fall(["de", "en", "de"], {
@@ -105,7 +105,7 @@ export const SZENARIEN = Object.freeze({
       objective_achieved: true,
       result_summary: "The appointment on Thursday at 10 am is confirmed.",
       outcome: "Appointment booked",
-      next_step: "Wait for the confirmation e-mail",
+      next_steps: [{ who: "customer", what: "Wait for the confirmation e-mail", until: null }],
     }),
   }),
 });
@@ -176,7 +176,7 @@ function fertig() {
 }
 function ergebnisAntwort() {
   const { ergebnis } = KONFIG.szenario;
-  return { call_id: KONFIG.callId, result_summary: ergebnis.result_summary, objective_achieved: ergebnis.objective_achieved, outcome: ergebnis.outcome || "", next_step: ergebnis.next_step || "" };
+  return { call_id: KONFIG.callId, result_summary: ergebnis.result_summary, objective_achieved: ergebnis.objective_achieved, outcome: ergebnis.outcome || "", next_steps: ergebnis.next_steps || [] };
 }
 function beantworte(m) {
   const name = m.params.name;

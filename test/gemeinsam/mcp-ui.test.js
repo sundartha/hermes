@@ -367,7 +367,7 @@ const transcriptOutput = z.object({
   commitments: z.array(z.string()),
   counterparty_commitments: z.array(z.string()),
   open_points: z.array(z.string()),
-  next_step: z.string().nullable(),
+  next_steps: z.array(z.object({ who: z.string().nullable(), what: z.string(), until: z.string().nullable() })),
 });
 
 test("T-P2-UI-AC1: Stufe 0 additiv - Textblock (Summary/Ziel) + schema-validiertes structuredContent", async () => {
@@ -386,7 +386,6 @@ test("T-P2-UI-AC1: Stufe 0 additiv - Textblock (Summary/Ziel) + schema-validiert
         "commitments",
         "counterparty_commitments",
         "failure_reason",
-        "next_step",
         "next_steps",
         "objective_achieved",
         "open_points",
@@ -406,7 +405,6 @@ test("T-P2-UI-AC1: Stufe 0 additiv - Textblock (Summary/Ziel) + schema-validiert
       "commitments",
       "counterparty_commitments",
       "failure_reason",
-      "next_step",
       "next_steps",
       "objective",
       "objective_achieved",
@@ -478,7 +476,6 @@ test("T-P2-UI-AC4: Whitelist (DSGVO) - Roh-Transkript NIE in structuredContent/T
       "commitments",
       "counterparty_commitments",
       "failure_reason",
-      "next_step",
       "next_steps",
       "objective",
       "objective_achieved",

@@ -36,7 +36,22 @@ function knoten() {
       delete this.attribute[name];
     },
     addEventListener() {},
+    kinder: [],
+    get firstChild() {
+      return this.kinder[0] ?? null;
+    },
+    appendChild(kind) {
+      this.kinder.push(kind);
+    },
+    removeChild(kind) {
+      this.kinder.splice(this.kinder.indexOf(kind), 1);
+    },
   };
+}
+
+function textAus(el) {
+  const teile = [el.text, ...el.kinder.map(textAus)];
+  return teile.filter(Boolean).join(" ");
 }
 
 function karte() {
@@ -49,7 +64,7 @@ function karte() {
   const hoerer = [];
   const gesendet = [];
   const fenster = {
-    document: { querySelector: hole, querySelectorAll: () => [], documentElement: { lang: "" } },
+    document: { createElement: knoten, querySelector: hole, querySelectorAll: () => [], documentElement: { lang: "" } },
     addEventListener: (art, f) => hoerer.push({ art, f }),
     parent: { postMessage: (nachricht) => gesendet.push(nachricht.params) },
     __hermesUiReady: true,
@@ -103,19 +118,19 @@ test("widget-anruf K4: Zeilen je Zustand, bei Fehlschlag und Abbruch der Grund, 
   assert.equal(s.hole("[data-failure-display]").text, "Cancelled");
 });
 
-test("widget-anruf K4: bei Fehlschlag wird das Ergebnis geholt und zeigt nur Nächster Schritt, bei Erfolg Fazit und Nächster Schritt", () => {
+test("widget-anruf K4: bei Fehlschlag wird das Ergebnis geholt und zeigt nur die nächsten Schritte, bei Erfolg Zusammenfassung und nächste Schritte", () => {
   const s = karte();
   s.schicke({ status: "failed", failure_reason: "no-answer" });
   assert.deepEqual(s.gesendet.map((p) => p.name), ["get_call_result"]);
-  s.schicke({ result_summary: "Nobody answered.", objective_achieved: false, outcome: "Not reached", next_step: "Try again later." });
-  assert.equal(s.zeile("next_step"), "sichtbar");
+  s.schicke({ result_summary: "Nobody answered.", objective_achieved: false, outcome: "Not reached", next_steps: [{ who: "assistant", what: "Try again later.", until: null }] });
+  assert.equal(s.zeile("next_steps"), "sichtbar");
   assert.equal(s.zeile("outcome"), "versteckt");
-  assert.equal(s.hole('[data-mcp="next_step"]').text, "Try again later.");
+  assert.equal(textAus(s.hole("[data-next-steps]")), "Try again later.");
   const t = karte();
   t.schicke({ status: "completed" });
-  t.schicke({ result_summary: "Booked.", objective_achieved: true, outcome: "Booked", next_step: "Add it to the calendar." });
+  t.schicke({ result_summary: "Booked.", objective_achieved: true, outcome: "Booked", next_steps: [{ who: "customer", what: "Add it to the calendar.", until: null }] });
   assert.equal(t.zeile("summary"), "sichtbar");
-  assert.equal(t.zeile("next_step"), "sichtbar");
+  assert.equal(t.zeile("next_steps"), "sichtbar");
   const u = karte();
   u.schicke({ status: "cancelled" });
   assert.deepEqual(u.gesendet.map((p) => p.name), []);
