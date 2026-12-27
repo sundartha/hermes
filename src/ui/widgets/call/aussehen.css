@@ -40,7 +40,6 @@
   .lines .turn{font-size:15px;line-height:21px;color:var(--fg);overflow-wrap:anywhere}
   .schritt{display:flex;flex-wrap:wrap;gap:2px 8px;min-width:0;padding:4px 0;font-size:14px;line-height:20px;color:var(--fg);overflow-wrap:anywhere}
   .schritt span{min-width:0}
-  .schritt .art{color:var(--fg2)}
   .chat-titel{margin-bottom:8px;font-size:13px;color:var(--fg2)}
   .lines .turn .who{color:var(--fg2);margin-right:6px}
   .fuss [data-number-display]{white-space:nowrap}

@@ -26,7 +26,7 @@ const EINDEUTIGE_ANRUFWERTE = {
   costTruedAt: "2026-03-01T08:20:06.000Z", costTruedSource: "quelle-eindeutig-43", costTruingAttempts: 4403,
   telnyxConversationId: "telnyx-eindeutig-45", elevenlabsConversationId: "elevenlabs-eindeutig-46",
   sipCallId: "sip-eindeutig-47", costProfile: "profil-eindeutig-48", callerTurns: 4904,
-  result: { schluessel: "ergebnis-eindeutig-50" }, consults: [{ schluessel: "rueckfrage-eindeutig-51" }],
+  result: { outcome: "ergebnis-eindeutig-50", nextSteps: [] }, consults: [{ schluessel: "rueckfrage-eindeutig-51" }],
   lookupLog: [{ schluessel: "recherche-eindeutig-52" }],
   webhookAnchors: [{ schluessel: "anker-eindeutig-53" }], fromActualE164: "+4915100000054",
   fromSource: "absender-quelle-eindeutig-55",

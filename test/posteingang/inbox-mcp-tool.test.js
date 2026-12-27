@@ -86,7 +86,7 @@ function qualifiedCall(overrides = {}) {
       commitments: ["Unterlagen senden"],
       counterpartyCommitments: ["Rueckruf bis Montag"],
       openPoints: ["Adresse bestaetigen"],
-      nextStep: "Termin eintragen",
+      nextSteps: [{ who: "customer", what: "Termin eintragen", until: null }],
       facts: ["GEHEIM-FACT"],
     },
     inboxEntryAt: "2026-08-21T10:00:00.000Z",
@@ -167,7 +167,7 @@ test("INBOX-P3 (d): die Antwort traegt kein Transkript, kein facts, kein evidenc
         commitments: [],
         counterpartyCommitments: [],
         openPoints: [],
-        nextStep: null,
+        nextSteps: [],
         facts: ["GEHEIM-FACT"],
         evidence: ["woertliches Zitat"],
       },
@@ -203,7 +203,7 @@ test("INBOX-P3 (e): action_required haengt ALLEIN an offenen Nachrichten", async
     const result = await handlers.get("check_inbox")({});
     const entry = result.structuredContent.entries[0];
     assert.equal(entry.action_required, false);
-    assert.ok(entry.next_step, "next_step bleibt trotzdem ausgeliefert");
+    assert.deepEqual(entry.next_steps, [{ who: "customer", what: "Termin eintragen", until: null }], "next_steps bleiben trotzdem ausgeliefert");
     assert.ok(entry.open_points.length > 0, "open_points bleiben trotzdem ausgeliefert");
     assert.deepEqual(entry.action_items, []);
   });

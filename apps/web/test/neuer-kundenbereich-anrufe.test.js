@@ -22,7 +22,7 @@ const NOT_REACHED = "Nicht zustande gekommen";
 const CANCELLED = "Abgebrochen";
 const RUNNING = "Läuft gerade";
 const PROMISED = "Zugesagt";
-const NEXT_STEP = "Nächster Schritt";
+const NEXT_STEPS = "Nächste Schritte";
 const NUMBER_HEADING = "Nummer";
 const REQUEST_HEADING = "Anliegen";
 const TRY_AGAIN = "Noch einmal versuchen";
@@ -68,7 +68,10 @@ const OUTBOUND = Object.freeze({
   result: {
     outcome: "Der Tisch ist reserviert.",
     counterpartyCommitments: ["Hält den Tisch bis halb neun", "Schickt eine Bestätigung"],
-    nextStep: "Am Donnerstag kurz bestätigen",
+    nextSteps: [
+      { who: "customer", what: "Am Donnerstag kurz bestätigen", until: "2027-01-14" },
+      { who: "counterparty", what: "Die Speisekarte schicken", until: null },
+    ],
   },
 });
 
@@ -85,7 +88,7 @@ const INBOUND = Object.freeze({
   startedAt: "2027-01-09T09:15:00+01:00",
   answeredAt: "2027-01-09T09:15:02+01:00",
   endedAt: "2027-01-09T09:17:02+01:00",
-  result: { outcome: "Brutus bittet um Rückruf.", counterpartyCommitments: [], nextStep: null },
+  result: { outcome: "Brutus bittet um Rückruf.", counterpartyCommitments: [], nextSteps: [] },
 });
 
 const LIVE = Object.freeze({
@@ -308,7 +311,7 @@ function rowTests() {
     });
   });
 
-  for (const [title, result] of [["ohne Auswertung", null], ["ohne Ergebnis in der Auswertung", { outcome: null, counterpartyCommitments: [], nextStep: null }]]) {
+  for (const [title, result] of [["ohne Auswertung", null], ["ohne Ergebnis in der Auswertung", { outcome: null, counterpartyCommitments: [], nextSteps: [] }]]) {
     test(`Ein eingehender Anruf ${title} sagt „${ANSWERED_FOR_YOU}“`, async () => {
       await withCalls({ calls: [{ ...INBOUND, result }] }, async (tab) => {
         await seeRow(tab, INBOUND.callerName);
@@ -398,8 +401,10 @@ function statusTests() {
   });
 }
 
+const stepTexts = (result) => (result?.nextSteps ?? []).map(({ what }) => what);
+
 const EVERYTHING = [
-  OUTBOUND.result.outcome, OUTBOUND.summary, PROMISED, ...OUTBOUND.result.counterpartyCommitments, NEXT_STEP, OUTBOUND.result.nextStep,
+  OUTBOUND.result.outcome, OUTBOUND.summary, PROMISED, ...OUTBOUND.result.counterpartyCommitments, NEXT_STEPS, ...stepTexts(OUTBOUND.result),
   NUMBER_HEADING, "14:32", "4 Minuten",
 ];
 
@@ -430,7 +435,7 @@ function detailTests() {
       await withCalls({ size, calls: [bare] }, async (tab) => {
         await openCall(tab, { name: UNKNOWN_NUMBER, says: INBOUND.summary });
         const details = await shownDetails(tab);
-        assertSilentAbout(details, PROMISED, NEXT_STEP, READ_ALONG, "null", "undefined", "NaN");
+        assertSilentAbout(details, PROMISED, NEXT_STEPS, READ_ALONG, "null", "undefined", "NaN");
         for (const heading of [NUMBER_HEADING, "Dauer", "Ergebnis"]) assert.ok(!details.includes(heading), `Die Überschrift „${heading}“ steht ohne Inhalt da`);
       });
     });
@@ -461,6 +466,13 @@ function detailTests() {
       const details = await shownDetails(tab);
       assertSilentAbout(details, "null", "undefined");
       assert.ok(!details.includes(REQUEST_HEADING), `Die Überschrift „${REQUEST_HEADING}“ steht ohne Inhalt da`);
+    });
+  });
+
+  test("Hat ein ausgewerteter Anruf keine nächsten Schritte, fehlt die Überschrift", async () => {
+    await withCalls({ calls: [INBOUND] }, async (tab) => {
+      await openCall(tab, { name: INBOUND.callerName, says: INBOUND.summary });
+      assertSilentAbout(await shownDetails(tab), NEXT_STEPS, "Nächster Schritt");
     });
   });
 
@@ -521,7 +533,7 @@ function foreignTextTests() {
     goal: attack("Ziel"),
     summary: attack("Bericht"),
     transcript: [{ role: "caller", text: attack("Wortlaut"), at: null }],
-    result: { outcome: attack("Ergebnis"), counterpartyCommitments: [attack("Zusage")], nextStep: attack("Schritt") },
+    result: { outcome: attack("Ergebnis"), counterpartyCommitments: [attack("Zusage")], nextSteps: [{ who: null, what: attack("Schritt"), until: null }] },
   };
 
   for (const size of [PHONE, DESKTOP]) {
@@ -530,8 +542,8 @@ function foreignTextTests() {
         await openCall(tab, { name: hostile.recipientName, says: hostile.summary });
         await tab.evaluate(clickButton(READ_ALONG));
         await lookWhen(tab, "Der Wortlaut steht als Text da", sheetSays(hostile.transcript[0].text));
-        const { outcome, counterpartyCommitments, nextStep } = hostile.result;
-        assertSays(await shownDetails(tab), hostile.goal, outcome, ...counterpartyCommitments, nextStep);
+        const { outcome, counterpartyCommitments } = hostile.result;
+        assertSays(await shownDetails(tab), hostile.goal, outcome, ...counterpartyCommitments, ...stepTexts(hostile.result));
         assertSays([await tab.evaluate(rowText(hostile.recipientName))], hostile.goal);
         assert.equal(await tab.evaluate(`document.querySelectorAll('img[src="x"]').length`), 0, "Fremdes HTML ist Teil der Seite geworden");
         assert.equal(await tab.evaluate("window.__ausgefuehrt ?? null"), null, "Fremdes HTML wurde ausgeführt");
@@ -721,7 +733,7 @@ function refreshTests() {
 }
 
 const customerTexts = (calls) => calls.flatMap(({ recipientName, callerName, goal, summary, result, transcript }) => [
-  recipientName, callerName, goal, summary, result?.outcome, result?.nextStep, ...(result?.counterpartyCommitments ?? []), ...transcript.map(({ text }) => text),
+  recipientName, callerName, goal, summary, result?.outcome, ...stepTexts(result), ...(result?.counterpartyCommitments ?? []), ...transcript.map(({ text }) => text),
 ]).filter(Boolean);
 
 const LONG_WORD = "Donaudampfschifffahrtsgesellschaftskapitänswitwenrente".repeat(TWICE);
@@ -731,7 +743,7 @@ const LONG_CALL = Object.freeze({
   recipientName: LONG_WORD,
   goal: LONG_WORD,
   summary: LONG_TEXT,
-  result: { outcome: LONG_WORD, counterpartyCommitments: [LONG_WORD], nextStep: LONG_WORD },
+  result: { outcome: LONG_WORD, counterpartyCommitments: [LONG_WORD], nextSteps: [{ who: "customer", what: LONG_WORD, until: null }] },
   transcript: [{ role: "agent", text: `${LONG_WORD} und auf Wiederhören`, at: null }],
 });
 

@@ -23,13 +23,17 @@ export function placeCallDescription(consultLoop: boolean): string {
 export const CANCEL_CALL_DESCRIPTION =
   "Cancels the call record and stops billing right away. Whether the phone line itself actually drops is NOT guaranteed on every call path - when it is not, the response says so explicitly instead of claiming a clean hangup.";
 
+const NEXT_STEPS_TEXT =
+  "next_steps (a list of {who, what, until} for everything that remains to be done after the call, including requests such as a callback; " +
+  'who is "assistant" (you), "customer" (your user), "counterparty" (the other party on the phone) or null if unknown; ' +
+  "until is a deadline or agreed time as an optional date or date-time; the list is empty if nothing remains; Hermes enters nothing into any calendar)";
+
 export const AWAIT_CALL_EVENT_DESCRIPTION =
   "Waits briefly (up to ~20 seconds) for the next event of a running call and returns " +
   "either a question from the agent, the final result, or nothing. Call this REPEATEDLY " +
   'right after place_call and keep going until it returns event="done" - that final ' +
   "answer carries the complete result (summary, whether the objective was achieved, the result card and " +
-  "next_steps (a list of {type, text, at} follow-ups agreed in the call, such as a requested callback; " +
-  "\"at\" is an optional date or date-time; Hermes enters nothing into any calendar)), " +
+  `${NEXT_STEPS_TEXT}), ` +
   'so there is no need to call get_call_result separately, unless it says result_pending=true: then the result is still ' +
   'being evaluated, so call get_call_result until result_pending=false. event="none" simply means ' +
   "nothing happened yet: call it again. This tool NEVER returns audio. Each call also " +
@@ -38,7 +42,7 @@ export const AWAIT_CALL_EVENT_DESCRIPTION =
 
 export const CALL_RESULT_DESCRIPTION =
   "After the call has ended, returns call_id, result_summary, result_pending, failure_reason, objective_achieved and the " +
-  "result card: outcome, commitments, counterparty_commitments, open_points, next_step, and next_steps (a list of {type, text, at} follow-ups agreed in the call; \"at\" is an optional date or date-time; Hermes enters nothing into any calendar), " +
+  `result card: outcome, commitments, counterparty_commitments, open_points, and ${NEXT_STEPS_TEXT}, ` +
   "result_state (done_confirmed, not_done or unconfirmed), result_reason (menu-only, mailbox, no-answer, declined, content-guardrail, provider-error or null) " +
   "and appointment ({confirmed, at, confirmed_by} for an outbound appointment request, otherwise null; the widget builds the sentence in the requested language). " +
   "This tool NEVER returns the raw transcript - Hermes deletes it as soon as the summary is stored, " +

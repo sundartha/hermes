@@ -2,7 +2,6 @@ import { feld } from "../gemeinsam/ist-objekt.ts";
 import type { Anzeige } from "./anzeige.ts";
 import type { Dokument, Knoten } from "./fenster.ts";
 import { nextStepTime } from "./ergebnis.ts";
-import { eintrag, NEXT_STEP_KEYS } from "./konstanten.ts";
 
 interface Beitrag {
   role: "agent" | "counterparty";
@@ -10,9 +9,8 @@ interface Beitrag {
 }
 
 interface Schritt {
-  type: unknown;
-  text: string;
-  at: unknown;
+  what: string;
+  until: unknown;
 }
 
 function alsBeitrag(wert: unknown): Beitrag[] {
@@ -23,9 +21,9 @@ function alsBeitrag(wert: unknown): Beitrag[] {
 }
 
 function alsSchritt(wert: unknown): Schritt[] {
-  const text = feld(wert, "text");
-  if (typeof text !== "string" || text.trim().length === 0) return [];
-  return [{ type: feld(wert, "type"), text, at: feld(wert, "at") }];
+  const what = feld(wert, "what");
+  if (typeof what !== "string" || what.trim().length === 0) return [];
+  return [{ what, until: feld(wert, "until") }];
 }
 
 export function pageLanguage(doc: Dokument): string | undefined {
@@ -68,15 +66,12 @@ export function renderTranscriptLines(anzeige: Anzeige, zeilen: unknown[]): void
 function schrittZeile(anzeige: Anzeige, schritt: Schritt): Knoten {
   const zeile = anzeige.doc.createElement("div");
   zeile.className = "schritt";
-  const art = spanne(anzeige, "art");
-  anzeige.feldVon(art).schreibe(eintrag(NEXT_STEP_KEYS, schritt.type) ?? "Other");
   const text = anzeige.doc.createElement("span");
-  text.textContent = schritt.text;
-  zeile.appendChild(art);
+  text.textContent = schritt.what;
   zeile.appendChild(text);
-  if (typeof schritt.at === "string" && schritt.at.length > 0) {
+  if (typeof schritt.until === "string" && schritt.until.length > 0) {
     const wann = anzeige.doc.createElement("span");
-    wann.textContent = nextStepTime(schritt.at, pageLanguage(anzeige.doc));
+    wann.textContent = nextStepTime(schritt.until, pageLanguage(anzeige.doc));
     zeile.appendChild(wann);
   }
   return zeile;

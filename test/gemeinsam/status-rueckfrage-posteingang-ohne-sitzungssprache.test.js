@@ -48,7 +48,7 @@ const antworten = {
         commitments: [],
         counterparty_commitments: [],
         open_points: [],
-        next_step: null,
+        next_steps: [],
       },
     ],
     remaining: 0,

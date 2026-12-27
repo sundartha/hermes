@@ -16,14 +16,13 @@ const SLOT_NAMES = [
   "last_transcript_lines",
   "call_id",
   "result_summary",
-  "next_step",
 ];
 const DISPLAY_SELECTORS = [
   "[data-duration-display]",
   "[data-failure-display]",
 ];
 const REMOVED_SLOT_NAMES = ["duration_s", "failure_reason", "objective_achieved", "bridge_format", "last_update"];
-const ROW_NAMES = ["lines", "failure", "summary", "objective", "outcome", "next_step"];
+const ROW_NAMES = ["lines", "failure", "summary", "objective", "outcome"];
 
 function makeFakeElement() {
   const listeners = {};

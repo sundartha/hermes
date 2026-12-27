@@ -120,7 +120,7 @@ function report(call) {
     definitions([
       ["konto.anliegen", isOutbound(call) && call.goal],
       ["konto.zugesagt", ...(call.result?.counterpartyCommitments ?? [])],
-      ["konto.naechster", call.result?.nextStep],
+      ["konto.naechste", ...(call.result?.nextSteps ?? []).map(({ what }) => what)],
       ["konto.eckNummer", counterpartyNumber(call)],
     ]),
     ...conversation(call),

@@ -220,7 +220,7 @@ test("AL-P11-11: pg-Durchstich - result ueberlebt den Neustart UND den naechsten
   );
 });
 
-test("AL-P11-12: get_call_result structuredContent traegt die fuenf Karten-Felder, NICHT facts/evidence", async () => {
+test("AL-P11-12: get_call_result structuredContent traegt die Karten-Felder, NICHT facts/evidence", async () => {
   const { registerTools } = await import("../../src/mcp/mcp-tools.js");
   const { mitTexterzeugung } = await import("../helpers/texterzeugung.js");
   const RICH_TRANSCRIPT = {
@@ -233,7 +233,7 @@ test("AL-P11-12: get_call_result structuredContent traegt die fuenf Karten-Felde
       commitments: ["Termin bestaetigt"],
       counterpartyCommitments: ["Ruft zurueck"],
       openPoints: ["Preis unklar"],
-      nextStep: "Kalender eintragen",
+      nextSteps: [{ who: "customer", what: "Kalender eintragen", until: null }],
       facts: ["Werkstatt oeffnet um 8 Uhr"],
       evidence: ["woertliches Zitat der Gegenstelle"],
     },
@@ -266,7 +266,6 @@ test("AL-P11-12: get_call_result structuredContent traegt die fuenf Karten-Felde
       "commitments",
       "counterparty_commitments",
       "failure_reason",
-      "next_step",
       "next_steps",
       "objective",
       "objective_achieved",
@@ -279,7 +278,7 @@ test("AL-P11-12: get_call_result structuredContent traegt die fuenf Karten-Felde
       "to",
     ]);
     assert.equal(result.structuredContent.outcome, "Termin am Dienstag um 14 Uhr vereinbart.");
-    assert.equal(result.structuredContent.next_step, "Kalender eintragen");
+    assert.deepEqual(result.structuredContent.next_steps, [{ who: "customer", what: "Kalender eintragen", until: null }]);
 
     const serialized = JSON.stringify(result);
     assert.ok(!serialized.includes("woertliches Zitat der Gegenstelle"), "kein evidence-Leak");
