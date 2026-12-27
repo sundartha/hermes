@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { isShown } from "./neue-seite-im-browser.js";
-import { inPage } from "./startseite-im-browser.js";
+import { HALF, inPage } from "./startseite-im-browser.js";
 
 const { stuecke: STORY_PARTS } = JSON.parse(readFileSync(new URL("../src/lib/geschichte/ablauf.json", import.meta.url), "utf8"));
 const NO_CARD = "In der sichtbaren Geschichte steht keine Anrufkarte aus src/ui/widgets/call";
@@ -62,3 +62,91 @@ export async function assertCardShows(tab, { shows, hides = [] }, situation) {
   const difference = { "fehlt": shows.filter((text) => !texts.includes(text)), "zu viel": hides.filter((text) => texts.includes(text)) };
   assert.deepEqual(difference, { "fehlt": [], "zu viel": [] }, `${situation}: Auf der Karte steht ${JSON.stringify(texts)}, erwartet ist ${JSON.stringify(shows)} ohne ${JSON.stringify(hides)}`);
 }
+
+const FRAME_MS = 16;
+
+export const EVERY_FRAME_TAKES_16_MS = `(() => {
+  const [realFrame, timers] = [window.requestAnimationFrame.bind(window), new Map()];
+  let [now, lastFrame, lastTimer] = [performance.now(), 0, 0];
+  window.timersWait = false;
+  const beginFrame = (frame) => {
+    if (frame === lastFrame) return;
+    [lastFrame, now] = [frame, now + ${FRAME_MS}];
+    if (window.timersWait) return;
+    for (const [id, { due, run }] of [...timers]) if (due <= now && timers.delete(id)) run();
+  };
+  const everyFrame = (frame) => { realFrame(everyFrame); beginFrame(frame); };
+  realFrame(everyFrame);
+  performance.now = () => now;
+  window.requestAnimationFrame = (run) => realFrame((frame) => { beginFrame(frame); run(now); });
+  window.setTimeout = (run, delay = 0, ...values) => {
+    lastTimer += 1;
+    timers.set(lastTimer, { due: now + delay, run: () => run(...values) });
+    return lastTimer;
+  };
+  window.clearTimeout = (id) => { timers.delete(id); };
+})();`;
+
+function keepScrolling({ stepPx, everyFrames }) {
+  const STEPS_PER_DIRECTION = 10;
+  let frame = 0;
+  window.stillScrolling = true;
+  const next = () => {
+    if (!window.stillScrolling) return;
+    if (frame % everyFrames === 0) {
+      const down = Math.floor(frame / everyFrames / STEPS_PER_DIRECTION) % HALF === 0;
+      scrollBy({ top: down ? stepPx : -stepPx, behavior: "instant" });
+    }
+    frame += 1;
+    requestAnimationFrame(next);
+  };
+  next();
+}
+
+function framesLater(count) {
+  return new Promise((done) => {
+    const next = (left) => (left === 0 ? done(null) : requestAnimationFrame(() => next(left - 1)));
+    next(count);
+  });
+}
+
+function wingPicture() {
+  const card = shownCard();
+  const parts = [...card.querySelectorAll("[data-wing], [data-wing] *")].map((part) => getComputedStyle(part).transform);
+  return [card.querySelector("canvas")?.toDataURL(), ...parts].join();
+}
+
+function lightsPicture() {
+  return [...shownCard().querySelectorAll(".glow, .runner")].map((light) => {
+    const { transform, left } = getComputedStyle(light);
+    return `${transform} ${left}`;
+  }).join();
+}
+
+async function differentPictures(frames) {
+  const [wing, lights] = [new Set(), new Set()];
+  for (let frame = 0; frame < frames; frame += 1) {
+    wing.add(wingPicture());
+    lights.add(lightsPicture());
+    await framesLater(1);
+  }
+  return { "Flügel": wing.size, "Lichter": lights.size };
+}
+
+function wingIsVisible() {
+  const card = shownCard();
+  const canvas = card.querySelector("canvas");
+  const pixels = canvas?.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data ?? [];
+  return pixels.some((value) => value > 0) || isShown(card.querySelector("[data-wing] img"));
+}
+
+function resultIsOpaque() {
+  return getComputedStyle(shownCard().querySelector('[data-row="summary"]')).opacity === "1";
+}
+
+const MOTION = [keepScrolling, framesLater, wingPicture, lightsPicture, differentPictures, wingIsVisible, resultIsOpaque];
+export const askMotion = (tab, call) => askCard(tab, call, MOTION);
+
+export const untilCard = (tab, what, condition) => tab.until(what, inPage(condition, { functions: [shownCard, ...MOTION] }));
+export const untilCardMoves = (tab, situation) =>
+  untilCard(tab, `${situation} bewegen sich Flügel und Lichter der Karte`, `differentPictures(10).then((seen) => seen["Flügel"] > 1 && seen["Lichter"] > 1)`);
