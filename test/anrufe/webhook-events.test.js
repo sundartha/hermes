@@ -5,12 +5,6 @@ import { webhookEvents } from "../../src/telephony/registry.ts";
 import { SPEAK_OUTCOME } from "../../src/telephony/adapters/telnyx/speak-events.ts";
 import { DEFAULT_PROVIDER, PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 
-test("Telnyx parseSpeechResult: Transcript hat Vorrang vor SpeechResult, sonst Fallback", () => {
-  assert.equal(telnyxWebhookEvents.parseSpeechResult({ Transcript: "a", SpeechResult: "b" }), "a");
-  assert.equal(telnyxWebhookEvents.parseSpeechResult({ SpeechResult: "b" }), "b");
-  assert.equal(telnyxWebhookEvents.parseSpeechResult({}), "");
-});
-
 test("Telnyx parseLifecycleEvent: CallDuration + Hangup-Diagnose PII-frei, sanitisiert", () => {
   assert.deepEqual(
     telnyxWebhookEvents.parseLifecycleEvent({

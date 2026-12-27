@@ -1,0 +1,88 @@
+import assert from "node:assert/strict";
+import { describe, it, mock } from "node:test";
+
+import { config } from "../../src/config.ts";
+import { offeneArbeitAbwarten } from "../../src/utils/eingang.ts";
+import { poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
+import { pgSpeicherKonfiguration } from "../gemeinsam/pg-start-umgebung.js";
+import { oeffneSpeicherAn } from "../gemeinsam/speicher-oeffnen.js";
+import { neueHermesDatenbank } from "../pg-helpers.js";
+import { WEBHOOK_ZUSTELLUNG_SECRET } from "./zwei-instanzen-postgres.js";
+
+const ZUGRIFFSFRIST_MS = 1000;
+const meldung = (name) => ({ anker: [`${name}-kennung`, `${name}-inhalt`], callSid: `CA_${name}` });
+
+function mitSpaeterBestaetigung(db) {
+  let halt = null;
+  const antworte = async (text, ergebnis) => {
+    if (halt?.abschluss !== text) return ergebnis;
+    const { ausgefuehrt, freigabe } = halt;
+    halt = null;
+    ausgefuehrt.resolve();
+    await freigabe.promise;
+    return ergebnis;
+  };
+  return {
+    query: async (text, werte) => antworte(text, await db.query(text, werte)),
+    exec: async (text) => antworte(text, await db.exec(text)),
+    halteZurueck: (abschluss) => {
+      halt = { abschluss, ausgefuehrt: Promise.withResolvers(), freigabe: Promise.withResolvers() };
+      return { ausgefuehrt: halt.ausgefuehrt.promise, bestaetige: halt.freigabe.resolve };
+    },
+  };
+}
+
+async function starteInstanz(datenbank, modul) {
+  poolAufPglite(datenbank);
+  const { webhookZustellung } = await oeffneSpeicherAn(await modul());
+  return webhookZustellung;
+}
+
+mock.timers.enable({ apis: ["setTimeout"] });
+Object.assign(config.store, pgSpeicherKonfiguration("postgres://spaet-bestaetigt.invalid/hermes"));
+config.auth.webhookZustellungSecret = WEBHOOK_ZUSTELLUNG_SECRET;
+const datenbank = await neueHermesDatenbank();
+const datenbankVonA = mitSpaeterBestaetigung(datenbank);
+const a = await starteInstanz(datenbankVonA, () => import("../../src/store/eingang.js?instanz=a"));
+const b = await starteInstanz(datenbank, () => import("../../src/store/eingang.js?instanz=b"));
+
+async function bestaetigeErstNachDerFrist(abschluss, starteZugriff) {
+  const { ausgefuehrt, bestaetige } = datenbankVonA.halteZurueck(abschluss);
+  const abgelehnt = assert.rejects(starteZugriff(), { frist: true }, "Instanz A gibt nach der Frist auf");
+  await ausgefuehrt;
+  mock.timers.tick(ZUGRIFFSFRIST_MS);
+  await abgelehnt;
+  bestaetige();
+  await offeneArbeitAbwarten();
+}
+
+describe("Die Datenbank antwortet Instanz A erst nach der Frist, danach stellt Telnyx dieselbe Meldung an Instanz B zu", () => {
+  it("A hatte die Meldung angenommen: B darf sie sofort selbst verarbeiten", async () => {
+    const angenommen = meldung("angenommen");
+
+    await bestaetigeErstNachDerFrist("COMMIT", () => a.annehmen(angenommen));
+
+    const { eigen } = await b.annehmen(angenommen);
+    assert.equal(eigen, true, "die verspätete Annahme von A blockiert B nicht");
+  });
+
+  it("A hatte die Meldung von einer ausgefallenen Instanz übernommen: B darf sie sofort selbst verarbeiten", async () => {
+    const uebernommen = meldung("uebernommen");
+    const ausgefallen = await b.annehmen(uebernommen);
+
+    await bestaetigeErstNachDerFrist("COMMIT", () => a.uebernehmen(ausgefallen.kennung, uebernommen));
+
+    const { eigen } = await b.annehmen(uebernommen);
+    assert.equal(eigen, true, "die verspätete Übernahme durch A blockiert B nicht");
+  });
+
+  it("B verarbeitet die Meldung schon: sie bleibt bei B und wird nicht doppelt verarbeitet", async () => {
+    const vergeben = meldung("vergeben");
+    const vonB = await b.annehmen(vergeben);
+
+    await bestaetigeErstNachDerFrist("ROLLBACK", () => a.annehmen(vergeben));
+
+    const { eigen, kennung } = await b.annehmen(vergeben);
+    assert.deepEqual({ eigen, kennung }, { eigen: false, kennung: vonB.kennung }, "die Annahme von B besteht weiter");
+  });
+});

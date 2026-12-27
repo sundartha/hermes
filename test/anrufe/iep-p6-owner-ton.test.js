@@ -325,7 +325,15 @@ test("IEP-P6-62: callerIsOwner=true, aber kein Vorname -> die freigegebene Fremd
   assert.equal(eroeffnungDer(antwort), EROEFFNUNG_FREMD.de);
 });
 
-test("IEP-P6-63: Nur-Ton-Invariante - die Erkennung faerbt GENAU zwei Felder, keinen Datenkanal", async () => {
+test("Eigene Nummer, aber kein Vorname hinterlegt: Der Agent behandelt den Anrufer auch in situation als Fremden, passend zur Eroeffnung", async () => {
+  const { call } = initHarness();
+  const kunde = { ownerName: OWNER_NAME, firstName: "", settings: {}, timezone: null };
+  call.callerIsOwner = true;
+  const antwort = buildInitiationResponse({ kunde, config: INIT_CONFIG, call, jetzt: () => new Date() });
+  assert.equal(antwort.dynamic_variables.situation, "Someone is calling Jonas Beispiel and you answered.");
+});
+
+test("IEP-P6-63: Nur-Ton-Invariante - die Erkennung aendert nur die Eroeffnung und die Beschreibung der Lage, keinen Datenkanal", async () => {
   const owner = await antwortFuer(true);
   const fremd = await antwortFuer(false);
 
@@ -335,7 +343,7 @@ test("IEP-P6-63: Nur-Ton-Invariante - die Erkennung faerbt GENAU zwei Felder, ke
   const verschieden = Object.keys(owner.dynamic_variables).filter(
     (name) => owner.dynamic_variables[name] !== fremd.dynamic_variables[name],
   );
-  assert.deepEqual(verschieden, ["inbound_situation"], "genau EINE dynamische Variable wechselt");
+  assert.deepEqual(verschieden.sort(), ["inbound_situation", "open_points", "situation"], "nur die Beschreibung der Lage wechselt");
   assert.deepEqual(owner.conversation_config_override.agent.language, fremd.conversation_config_override.agent.language);
   assert.notEqual(eroeffnungDer(owner), eroeffnungDer(fremd));
 
