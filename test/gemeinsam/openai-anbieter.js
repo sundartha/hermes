@@ -30,16 +30,16 @@ export const werkzeugAntwort = (name, argumente) => ({
 
 const fehlerAntwort = (message) => ({ error: { message, type: "invalid_request_error", param: null, code: null } });
 
-const erfolg = (anfrage, auswahl) => ({
+const erfolg = (anfrage, auswahl, verbrauch) => ({
   id: "chatcmpl-1",
   object: "chat.completion",
   created: 1798383570,
   model: anfrage.model,
   choices: [{ index: 0, ...auswahl }],
-  usage: VERBRAUCH,
+  usage: verbrauch,
 });
 
-export async function starteOpenaiAnbieter(antworte) {
+export async function starteOpenaiAnbieter(antworte, { verbrauch = VERBRAUCH } = {}) {
   const anbieter = await starteAnbieterServer(({ req, body, res, vermerke }) => {
     const sende = (status, antwort) => {
       res.writeHead(status, { "content-type": "application/json" });
@@ -53,7 +53,7 @@ export async function starteOpenaiAnbieter(antworte) {
     }
     const anfrage = JSON.parse(body);
     vermerke({ weg, authorization, anfrage });
-    return sende(HTTP_OK, erfolg(anfrage, antworte(anfrage)));
+    return sende(HTTP_OK, erfolg(anfrage, antworte(anfrage), verbrauch));
   });
   return {
     ...anbieter,

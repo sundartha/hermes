@@ -48,10 +48,6 @@ export async function starteSweepTakt(config, waechter, zeitplan) {
     });
 }
 
-export function runSweepTick(waechter) {
-  for (const { logTag, lauf } of TEILLAEUFE) void lauf(waechter).catch((err) => console.error(logTag, err.message));
-}
-
 export function starteFristenTakt({ store, lifecycle, fristen, abfrage, uebergabe, vorspann, auflegen, nachfragen, nachholen }) {
   return starteFristenTaktMitUhr({
     store,
