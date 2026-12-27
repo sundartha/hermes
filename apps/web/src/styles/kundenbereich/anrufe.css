@@ -112,12 +112,6 @@
   color: var(--leise);
 }
 
-.kb-ergebnis {
-  max-width: 22em;
-  margin: 0 0 14px;
-  font: 400 clamp(25px, 7.2vw, 29px)/1.14 var(--serif);
-}
-
 .kb-summe {
   max-width: 34em;
   margin: 0 0 14px;
@@ -150,6 +144,15 @@
 
 .kb-punkte dd span {
   display: block;
+}
+
+.kb-punkte dd > span + span {
+  margin-top: 8px;
+}
+
+.kb-punkte dd small {
+  font-size: 13.5px;
+  color: var(--leise);
 }
 
 .kb-zettel .kb-nachlesen {
