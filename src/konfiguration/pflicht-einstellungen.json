@@ -247,7 +247,7 @@
   {
     "name": "STRIPE_BUSINESS_PRICE_ID",
     "pflicht": [],
-    "zweck": "Stripe-Preis des Business-Tarifs; Pflicht prüft assertPricedPlans in src/boot.js."
+    "zweck": "Stripe-Preise des Business-Tarifs, eine oder mehrere Kennungen durch Komma getrennt: die erste wird verkauft, alle werden als dieser Tarif erkannt. Pflicht prüft assertPricedPlans in src/boot.js."
   },
   {
     "name": "MINUTEN_STARTER",
@@ -262,7 +262,7 @@
   {
     "name": "STRIPE_STARTER_PRICE_ID",
     "pflicht": [],
-    "zweck": "Stripe-Preis des Starter-Tarifs; Pflicht prüft assertPricedPlans in src/boot.js."
+    "zweck": "Stripe-Preise des Starter-Tarifs, eine oder mehrere Kennungen durch Komma getrennt: die erste wird verkauft, alle werden als dieser Tarif erkannt. Pflicht prüft assertPricedPlans in src/boot.js."
   },
   {
     "name": "STRIPE_NUMBER_SETUP_PRICE_ID",

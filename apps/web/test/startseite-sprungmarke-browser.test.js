@@ -174,7 +174,7 @@ describe("Ein Link auf einen Abschnitt der Startseite landet auf dem Handy dort,
   });
 
   async function onPhone(check, options = {}) {
-    const tab = await browser.openTab({ ...PHONE, touch: true, ...options });
+    const tab = await browser.openTab({ ...PHONE, ...options });
     try {
       await check(tab, `${server.origin}${HOME_AT_PLANS}`);
     } finally {

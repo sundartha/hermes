@@ -9,6 +9,7 @@ import { starteHermesAufPglite } from "../pg-helpers.js";
 const GRENZE = { timeout: 120_000 };
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_CONFLICT = 409;
+const HTTP_SERVICE_UNAVAILABLE = 503;
 const HANDY = "+4915112345678";
 const ANDERES_HANDY = "+4915187654321";
 const DRITTES_HANDY = "+4915155555555";
@@ -85,6 +86,25 @@ test("Ohne aktive Hermes-Nummer lässt sich kein Handy verbinden", GRENZE, async
 
 test("Ohne Anmeldung lässt sich kein Handy verbinden", GRENZE, async () => {
   assert.equal((await klicke(hermes)).status, HTTP_UNAUTHORIZED);
+});
+
+test("Fällt die Datenbank beim Klick auf „Mein Handy verbinden“ aus, erfährt der Kunde es und kann es danach erneut versuchen", GRENZE, async () => {
+  const kunde = await neuerKunde();
+
+  await hermes.stoeren.mitFehler(HANDY_SPALTE);
+  let antwort;
+  try {
+    antwort = await kunde.klickAntwort();
+  } finally {
+    await hermes.stoeren.aufheben();
+  }
+
+  assert.equal(antwort.status, HTTP_SERVICE_UNAVAILABLE, antwort.text);
+  assert.deepEqual(JSON.parse(antwort.text), { error: "private_number_not_saved" });
+  assert.equal((await kunde.bereich()).handyFenster, null, "nach dem Ausfall ist kein Fenster offen");
+
+  await kunde.klickt();
+  assert.deepEqual(await kunde.gemerkt(), { stand: "wartet", nummer: null });
 });
 
 test("Der erste Anruf nach dem Klick wird abgewiesen, und der Kunde sieht die volle Nummer des Anrufers", GRENZE, async () => {

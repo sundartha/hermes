@@ -1,7 +1,18 @@
 #!/usr/bin/env node
-import { config } from "../src/config.ts";
+import { config, configFatalErrors, fehlendeLlmEinstellungen } from "../src/config.ts";
+import { createLlmProvider } from "../src/elevenlabs/llm/registry.ts";
+import { forcedTool } from "../src/elevenlabs/llm/tool-choice.ts";
 import * as store from "../src/store/eingang.js";
 import { BOOTSTRAP_TENANT_ID } from "../src/begriffe/mandant.ts";
+import { ersetzeLogGeheimnisse, fehlerText } from "../src/utils/eingang.ts";
+
+const PROBE_FRIST_MS = 30_000;
+const PROBE_MAX_TOKENS = 500;
+const PROBE_WERKZEUG = {
+  name: "probe_bestaetigen",
+  description: "Bestaetigt, dass Werkzeugaufrufe funktionieren.",
+  parameters: { type: "object", properties: {} },
+};
 
 await store.oeffneSpeicher();
 const ownerNumber = (await store.aktiveNummerVon(BOOTSTRAP_TENANT_ID))?.e164 || "";
@@ -26,7 +37,8 @@ const h = (t) => console.log("\n\x1b[1m" + t + "\x1b[0m");
 console.log("\n═══ Hermes — Setup-Check ═══");
 
 h("1. Konfiguration (.env)");
-config.llm.anthropicApiKey ? ok("ANTHROPIC_API_KEY gesetzt") : bad("ANTHROPIC_API_KEY fehlt");
+const konfigurationsFehler = [...configFatalErrors(), ...fehlendeLlmEinstellungen().map((name) => `${name} fehlt`)];
+for (const meldung of konfigurationsFehler) bad(meldung);
 ownerNumber
   ? ok(`Owner-Nummer (Store): ${ownerNumber}`)
   : bad("Keine aktive Owner-Nummer im Store", "npm run seed-owner-number -- <e164> telnyx");
@@ -68,25 +80,33 @@ if (config.auth.mcpAuth === "oauth") {
   );
 }
 
-h("2. Anthropic API");
-if (config.llm.anthropicApiKey) {
+h(`2. KI-Anbieter (${config.llm.llmProvider})`);
+async function pruefeModell(model) {
   try {
-    const r = await fetch("https://api.anthropic.com/v1/models", {
-      headers: { "x-api-key": config.llm.anthropicApiKey, "anthropic-version": "2023-06-01" },
+    const { toolCalls } = await createLlmProvider({ requestTimeoutMs: PROBE_FRIST_MS }).complete({
+      model,
+      maxTokens: PROBE_MAX_TOKENS,
+      messages: [{ role: "user", content: `Rufe das Werkzeug ${PROBE_WERKZEUG.name} auf.` }],
+      tools: [PROBE_WERKZEUG],
+      toolChoice: forcedTool(PROBE_WERKZEUG.name),
     });
-    if (r.ok) {
-      const models = (await r.json()).data?.map((m) => m.id) || [];
-      ok("API-Key gueltig");
-      models.some((m) => m.startsWith(config.llm.claudeModel))
-        ? ok(`Modell verfuegbar: ${config.llm.claudeModel}`)
-        : wrn(
-            `Modell '${config.llm.claudeModel}' nicht in der Modell-Liste`,
-            "CLAUDE_MODEL in .env pruefen",
-          );
-    } else bad(`API-Key abgelehnt (HTTP ${r.status})`, "Key unter console.anthropic.com pruefen");
-  } catch (e) {
-    bad("Anthropic nicht erreichbar: " + e.message);
+    toolCalls.some(({ name }) => name === PROBE_WERKZEUG.name)
+      ? ok(`Modell antwortet: ${model}`)
+      : bad(
+          `Modell '${model}' ruft das verlangte Werkzeug nicht auf`,
+          "Hermes braucht das fuer Uebersetzung und Anrufvorbereitung - anderes Modell waehlen oder LLM_EXTRA_BODY pruefen",
+        );
+  } catch (err) {
+    bad(
+      `Modell '${model}': ${ersetzeLogGeheimnisse(fehlerText(err))}`,
+      "Schluessel, Adresse und Modellnamen in .env pruefen",
+    );
   }
+}
+if (konfigurationsFehler.length === 0) {
+  await Promise.all([...new Set([config.llm.claudeModel, config.llm.briefingModel])].map(pruefeModell));
+} else {
+  wrn("Keine Probeanfrage", "Erst die Konfigurationsfehler oben beheben");
 }
 
 h("4. Oeffentlicher Tunnel (ngrok)");
