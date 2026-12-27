@@ -160,6 +160,7 @@ interface Bestandszeile {
   result?: Record<string, unknown> | null;
   summary?: string | null;
   menu_only?: boolean | null;
+  objective_achieved?: string | null;
 }
 
 function erreichtAusBestand(mailbox: boolean | undefined, menuOnly: boolean | null | undefined): Erreicht | null {
@@ -181,8 +182,10 @@ function urteilAusBestand({ result, summary, menu_only: menuOnly }: Bestandszeil
   };
 }
 
+const nurZielBewertet = ({ objective_achieved: ziel }: Bestandszeile): boolean => ziel === "true" || ziel === "false";
+
 export function ergebnisAusBestand(zeile: Bestandszeile): Record<string, unknown> | null {
-  if (!zeile.result) return null;
+  if (!zeile.result) return nurZielBewertet(zeile) ? { reached: null, counterpartyAnswer: null, nextSteps: [] } : null;
   const { nextStep, nextSteps, ...uebrige } = zeile.result;
   if (!("reached" in uebrige)) Object.assign(uebrige, urteilAusBestand(zeile));
   delete uebrige["counterparty"];
@@ -208,10 +211,6 @@ export function resultCardView(result: Partial<ErgebnisKarte> | null | undefined
 export function mapStatus(call: { status: string; answeredAt?: string | null; queued?: boolean }): string {
   if (call.status === ANRUF_AKTIV) return call.answeredAt ? "in_progress" : call.queued ? "queued" : "dialing";
   return call.status;
-}
-
-export function anrufAusgewertet(call: { result?: unknown; objectiveAchieved?: unknown }): boolean {
-  return Boolean(call.result) || typeof call.objectiveAchieved === "boolean";
 }
 
 const AGENT_ROLE = "agent";

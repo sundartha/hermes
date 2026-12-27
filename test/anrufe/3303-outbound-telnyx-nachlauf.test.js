@@ -114,7 +114,7 @@ const postRueckfall = async (srv, id, quelle) => (await post(srv, `/voice/el-rue
 async function pruefeGesichertesGespraech({ t, srv, meldungen = 0 }, stand, id) {
   const call = anrufIn(stand, id);
   assert.equal(call.summary, null, "die Kurzfassung von ElevenLabs steht nicht am Anruf");
-  assert.equal(call.objectiveAchieved, null, "ohne Bewertung durch Hermes steht am Anruf kein Ziel");
+  assert.equal(call.result, null, "ohne Bewertung durch Hermes steht am Anruf kein Ergebnis");
   assert.deepEqual((await geschriebeneZeilen(srv.sql, id)).map((zeile) => zeile.text), ZEILEN, "die Gespraechszeilen sind gesichert");
   await srv.warteBis(t, () => transkriptGeschlossen(srv.sql, id));
   assert.deepEqual(anrufIn(await srv.leseSpeicher(), id).transcript, [], "nach dem Abschluss ist das Transkript geloescht");

@@ -76,7 +76,7 @@ const BEENDET = {
   endedAt: "2026-12-24T10:02:06.000Z",
   transcript: GESPRAECH,
   summary: "The appointment on Thursday at 10 am is confirmed.",
-  objectiveAchieved: true,
+  result: { reached: "person", counterpartyAnswer: null, nextSteps: [] },
 };
 const beendet = () => werkzeugergebnis("get_call_status", BEENDET, { call_id: ANRUF });
 const ergebnis = () => werkzeugergebnis("get_call_result", BEENDET, { call_id: ANRUF });

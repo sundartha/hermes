@@ -5,7 +5,7 @@ import { anrufEinfuegen, wertVon, zeitpunkt } from "./kennzahlen-anrufe.js";
 
 const ROLLE = "kennzahlen_leser";
 const ADRESSE = "postgres://kennzahlen-leser-attrappe.invalid/hermes";
-const RASTER_GROESSE = 25;
+const RASTER_GROESSE = 22;
 const FRIST_MS = 5000;
 
 const laufendesHermes = await starteHermesMitPglite({

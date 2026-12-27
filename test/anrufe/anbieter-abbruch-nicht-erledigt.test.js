@@ -254,6 +254,18 @@ for (const name of ["normal_getrennt", "normal_leer"]) {
   });
 }
 
+const ZIEL_UND_GRUND_SQL = "SELECT objective_achieved AS ziel, failure_reason AS grund FROM call WHERE id = $1";
+
+for (const { fall, name, grund } of [
+  { fall: "die Schutzregel", name: "schutzregel_de", grund: "content-guardrail" },
+  { fall: "ein Fehler des Sprachdienstes", name: "fehler_de", grund: "provider-error" },
+]) {
+  test(`beendet ${fall} den Anruf, steht der Fehlergrund in der Datenbank, aber kein Urteil, ob das Ziel erreicht ist`, async () => {
+    const { rows } = await srv.sql(ZIEL_UND_GRUND_SQL, [callIdVon(name)]);
+    assert.deepEqual(rows, [{ ziel: null, grund }]);
+  });
+}
+
 function ohneNeuenGrundSatz(zusammenfassung) {
   return [SCHUTZREGEL_SATZ.de, FEHLER_SATZ.de].every((satz) => !String(zusammenfassung).includes(satz));
 }

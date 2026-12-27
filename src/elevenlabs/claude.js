@@ -4,7 +4,6 @@ import * as store from "../store/eingang.js";
 import {
   resolveTimezone,
   normalizeCallResult,
-  anbieterAbbruchAus,
 } from "../begriffe/eingang.ts";
 import { bookTokenUsage, kiAntwortErfassen } from "../billing/eingang.ts";
 import { spracheVon, kundentext } from "../i18n/eingang.ts";
@@ -66,8 +65,6 @@ function modellAntwort(text) {
   }
 }
 
-const zielUrteil = (call, parsed) => (anbieterAbbruchAus(call.failureReason) ? false : (parsed.objective_achieved ?? "unclear"));
-
 const EIGENE_SEITE = ["assistant", "customer"];
 
 const aufgabenText = ({ what, until }) => (until ? `${what} (${until.replace("T", " ")})` : what);
@@ -103,13 +100,11 @@ export async function summarizeCall(call, kunde, { imPosteingang = false } = {})
   const parsed = modellAntwort(turn.text);
   if (typeof parsed.summary !== "string" || !parsed.summary.trim()) throw new Error("Modellantwort ohne Zusammenfassung");
 
-  const objectiveAchieved = zielUrteil(call, parsed);
   const result = normalizeCallResult(parsed, gegenseitenUrteil(parsed, call.transcript));
   let gespeichert;
   try {
     gespeichert = await store.zusammenfassungAbschliessen(call.id, {
       summary: parsed.summary,
-      objectiveAchieved,
       result,
       actionItems: aufgabenAus(result),
       imPosteingang,
@@ -117,5 +112,5 @@ export async function summarizeCall(call, kunde, { imPosteingang = false } = {})
   } catch (fehler) {
     throw new Error(`Zusammenfassung und Ergebnis speichern fehlgeschlagen: ${fehler.message}`, { cause: fehler });
   }
-  return gespeichert ? { ...parsed, objectiveAchieved, result } : null;
+  return gespeichert ? { ...parsed, result } : null;
 }

@@ -55,7 +55,7 @@ test("UI-09: Charakterisierung heutiger Stand - drei Sprachachsen divergieren gl
     startedAt: "2026-06-26T09:59:50.000Z",
     endedAt: "2026-06-26T10:02:00.000Z",
     summary: "Rendez-vous confirmé pour samedi à onze heures.",
-    objectiveAchieved: true,
+    result: { reached: "person", counterpartyAnswer: null, nextSteps: [] },
     transcript: [
       { role: "agent", text: "Bonjour, ici Hermes." },
       { role: "callee", text: "Bonjour, de quoi s'agit-il ?" },

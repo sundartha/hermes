@@ -407,7 +407,6 @@ export function seedCall(overrides = {}) {
     endedAt: null,
     transcript: [],
     summary: null,
-    objectiveAchieved: null,
     actionItemIds: [],
     ...overrides,
   };

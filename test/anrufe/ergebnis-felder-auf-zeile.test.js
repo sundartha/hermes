@@ -132,20 +132,12 @@ function traegtKeinenWert(anruf, eigenschaften, meldung) {
   for (const eigenschaft of Object.keys(eigenschaften)) assert.equal(anruf[eigenschaft] ?? null, null, `${meldung}: ${eigenschaft}`);
 }
 
-const KEIN_TERMIN = { outcome: "Kein Termin frei.", reached: "person", counterpartyAnswer: { kind: "declined", text: "Kein Termin frei." }, nextSteps: [] };
-
 const SCHREIBER = [
   {
     name: "recordProviderCallResult",
-    schreibe: (store, id) => store.recordProviderCallResult(id, { summary: "[laughs] Termin steht.", objectiveAchieved: true }),
-    erwartet: { summary: "Termin steht.", objective_achieved: "true" },
-    eigenschaften: { summary: "Termin steht.", objectiveAchieved: true },
-  },
-  {
-    name: "recordCallAssessment",
-    schreibe: (store, id) => store.recordCallAssessment(id, { objectiveAchieved: false, result: KEIN_TERMIN }),
-    erwartet: { objective_achieved: "false", result: KEIN_TERMIN },
-    eigenschaften: { objectiveAchieved: false, result: KEIN_TERMIN },
+    schreibe: (store, id) => store.recordProviderCallResult(id, { summary: "[laughs] Termin steht." }),
+    erwartet: { summary: "Termin steht." },
+    eigenschaften: { summary: "Termin steht." },
   },
   {
     name: "recordProviderCollectedFields",
@@ -257,7 +249,7 @@ const ZUSAMMENFASSUNG_GESPERRT_FUNKTION_SQL = `CREATE FUNCTION zusammenfassung_g
   RAISE EXCEPTION '${FEHLERTEXT_DER_DATENBANK}'; END $$ LANGUAGE plpgsql`;
 const ZUSAMMENFASSUNG_GESPERRT_TRIGGER_SQL = `CREATE TRIGGER zusammenfassung_gesperrt BEFORE UPDATE ON call FOR EACH ROW
   WHEN (NEW.summary IS DISTINCT FROM OLD.summary) EXECUTE FUNCTION zusammenfassung_gesperrt()`;
-const ABSCHLUSS_ZEILE_SQL = "SELECT status, summary, objective_achieved, result FROM call WHERE id = $1";
+const ABSCHLUSS_ZEILE_SQL = "SELECT status, summary, result FROM call WHERE id = $1";
 
 function beendeterAnrufMitGespraech() {
   return seedState({
@@ -285,7 +277,7 @@ function beendeterAnrufMitGespraech() {
   });
 }
 
-test("6759 K6 / #8555: lehnt die Datenbank beim Abschluss ueber /voice/status das Schreiben der Zusammenfassung ab, steht der Fehler mit Schritt im Protokoll und auch die Bewertung nicht auf der Zeile", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("6759 K6 / #8555: lehnt die Datenbank beim Abschluss ueber /voice/status das Schreiben der Zusammenfassung ab, steht der Fehler mit Schritt im Protokoll und auch das Ergebnis nicht auf der Zeile", { timeout: ZEITGRENZE_MS }, async (t) => {
   const seed = beendeterAnrufMitGespraech();
   const gespraeche = await starteFertigeGespraeche(seed.calls);
   t.after(() => gespraeche.close());
@@ -308,7 +300,6 @@ test("6759 K6 / #8555: lehnt die Datenbank beim Abschluss ueber /voice/status da
     const { rows: zeilen } = await srv.sql(ABSCHLUSS_ZEILE_SQL, [ABSCHLUSS_ANRUF]);
     assert.equal(zeilen[0].status, "completed", "der Anruf ist nach der abgelehnten Zusammenfassung beendet");
     assert.equal(zeilen[0].summary, null, "die abgelehnte Zusammenfassung steht nicht auf der Zeile");
-    assert.equal(zeilen[0].objective_achieved, null, "Zusammenfassung und Bewertung werden zusammen gespeichert: ohne Zusammenfassung keine Bewertung");
     assert.equal(zeilen[0].result, null, "Zusammenfassung und Ergebnis werden zusammen gespeichert: ohne Zusammenfassung kein Ergebnis");
     const fehlerzeilen = srv.stdout.split("\n").filter((zeile) => zeile.includes(FEHLERTEXT_DER_DATENBANK));
     assert.ok(fehlerzeilen.length > 0, `der Fehler der Datenbank steht mit seinem Text im Protokoll, Ausgabe:\n${srv.stdout}`);

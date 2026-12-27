@@ -2,7 +2,7 @@ import test, { before } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 
-import { beendeAnruf, ergebnisSchreiben, erzeugeTexte } from "../../src/anrufe/eingang.ts";
+import { beendeAnruf, erzeugeTexte } from "../../src/anrufe/eingang.ts";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { publicCall } from "../../src/store/views.ts";
 import { isTelnyxSipCallId } from "../../src/begriffe/sip-call-id.ts";
@@ -67,7 +67,7 @@ function outboundFactory(store) {
     store,
     config: testConfig(),
     beendeAnruf,
-    ergebnisSchreiben,
+    ergebnisSchreiben: async () => {},
     terminateAndBillCall: async ({ persistEnd, bill }) => {
       await persistEnd?.();
       await bill?.();

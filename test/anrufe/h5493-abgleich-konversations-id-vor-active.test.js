@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { beendeAnruf, ergebnisSchreiben, erzeugeTexte, makeFristenLauf } from "../../src/anrufe/eingang.ts";
+import { beendeAnruf, erzeugeTexte, makeFristenLauf } from "../../src/anrufe/eingang.ts";
 import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { makePostgresAnrufstartMarker, makePostgresFristen } from "../../src/store/eingang.js";
 import { withConfigNamespaces } from "../config-namespaces-helper.js";
@@ -100,7 +100,7 @@ const baueAusgehend = (store) =>
     store,
     config: mitKonfiguration(),
     beendeAnruf,
-    ergebnisSchreiben,
+    ergebnisSchreiben: async () => {},
     terminateAndBillCall: async ({ persistEnd }) => persistEnd(),
     billThunk: () => () => {},
     finishCall: () => {},

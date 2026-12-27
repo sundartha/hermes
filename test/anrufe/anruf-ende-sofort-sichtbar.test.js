@@ -103,7 +103,7 @@ test("Nach done der Konversation bleibt completed und die echte Zusammenfassung 
       anruf({
         status: "completed",
         summary: "Termin am Donnerstag",
-        objectiveAchieved: true,
+        result: { reached: "person", counterpartyAnswer: null, nextSteps: [] },
       }),
     ],
   ]);

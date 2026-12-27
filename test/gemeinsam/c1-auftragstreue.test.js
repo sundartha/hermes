@@ -7,8 +7,6 @@ import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 const OWNER = "Jonas Beispiel";
 const CALL_ID = "call_c1";
 const ANRUF = {
-  ziel: "call_c1_ziel",
-  prompt: "call_c1_prompt",
   de: "call_c1_de",
   en: "call_c1_en",
   fr: "call_c1_fr",
@@ -87,25 +85,11 @@ after(async () => {
   await new Promise((r) => server.close(r));
 });
 
-test("summarizeCall mappt objective_achieved trotz abgebrochenem Folge-Subdialog auf true", async () => {
-  const call = await store.leseCall(ANRUF.ziel);
-  await summarizeCall(call);
-  assert.equal((await store.leseCall(ANRUF.ziel)).objectiveAchieved, true);
-});
-
-test("summarizeCall sendet den auftrags-gebundenen Summary-Prompt ans Modell", async () => {
-  await summarizeCall(await store.leseCall(ANRUF.prompt));
-  assert.ok(lastRequest.system.includes("AUSSCHLIESSLICH"), "Auftrags-Bindung fehlt im Prompt");
-  assert.ok(lastRequest.system.includes("IRRELEVANT"), "Nebenthema-Regel fehlt im Prompt");
-});
-
-test("Cross-Locale: jede Sprache markiert Nebenthemen als irrelevant + behaelt die JSON-Keys", () => {
+test("Cross-Locale: jede Sprache behaelt die JSON-Keys", () => {
   for (const lang of ["de", "fr", "en"]) {
     const sys = LOCALES[lang].summarySystem(OWNER);
-    assert.match(sys, /IRRELEVANT|SANS PERTINENCE/, `${lang}: Nebenthema-Marker fehlt`);
     for (const key of [
       '"summary"',
-      '"objective_achieved"',
       '"outcome"',
       '"commitments"',
       '"counterparty_commitments"',
@@ -120,7 +104,7 @@ test("Cross-Locale: jede Sprache markiert Nebenthemen als irrelevant + behaelt d
 const SCHRITT_KEYS = ["next_steps", "who", "what", "until", "assistant", "customer", "counterparty"];
 
 for (const lang of ["de", "en", "fr"]) {
-  test(`summarizeCall (${lang}) fragt das Modell nach einer Liste mit wer, was und bis wann, nicht nach einem einzelnen Schritt und nicht nach einer zweiten Liste mit Aufgaben`, async () => {
+  test(`summarizeCall (${lang}) fragt das Modell nach einer Liste mit wer, was und bis wann, nicht nach einem einzelnen Schritt, nicht nach einer zweiten Liste mit Aufgaben und nicht danach, ob das Ziel erreicht ist`, async () => {
     const call = await store.leseCall(ANRUF[lang]);
     call.language = lang;
     await summarizeCall(call);
@@ -128,6 +112,7 @@ for (const lang of ["de", "en", "fr"]) {
     for (const key of SCHRITT_KEYS) assert.ok(lastRequest.system.includes(`"${key}"`), `${lang}: "${key}" fehlt in der Anfrage`);
     assert.ok(!lastRequest.system.includes('"next_step"'), `${lang}: der einzelne Schritt wird weiter erfragt`);
     assert.ok(!lastRequest.system.includes("actionItems"), `${lang}: Aufgaben werden neben den nächsten Schritten ein zweites Mal erfragt`);
+    assert.ok(!lastRequest.system.includes("objective_achieved"), `${lang}: Hermes fragt weiter, ob das Ziel erreicht ist, das beurteilt der Assistent des Kunden`);
   });
 }
 

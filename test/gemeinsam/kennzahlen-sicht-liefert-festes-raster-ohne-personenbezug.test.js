@@ -5,7 +5,7 @@ import { anrufEinfuegen, wertVon, zeitpunkt } from "./kennzahlen-anrufe.js";
 
 const ROLLE = "kennzahlen_leser";
 const SPALTEN = ["messwert", "richtung", "ergebnis", "ziel", "plan", "wert"];
-const RASTER_GROESSE = 25;
+const RASTER_GROESSE = 22;
 const VERBINDUNGSGRENZE = 2;
 
 const laufendesHermes = await starteHermesMitPglite({
@@ -45,7 +45,7 @@ async function mandantEinfuegen(db, id, { spalten, kontoZeiten }) {
   }
 }
 
-test("Leere Datenbank: genau 25 Zeilen, nur die sechs Zahlenspalten, alle Werte 0", async () => {
+test("Leere Datenbank: genau 22 Zeilen, nur die sechs Zahlenspalten, alle Werte 0", async () => {
   const hermes = laufendesHermes();
   const zeilen = await sichtZeilen(hermes.db);
   assert.equal(zeilen.length, RASTER_GROESSE);
@@ -56,7 +56,6 @@ test("Leere Datenbank: genau 25 Zeilen, nur die sechs Zahlenspalten, alle Werte 
     ...["inbound", "outbound"].flatMap((richtung) =>
       ["angenommen", "nicht_angenommen", "besetzt", "fehlgeschlagen", "laufend", "sonstige"].map((ergebnis) => `anrufe_heute|${richtung}|${ergebnis}||`),
     ),
-    ...["erreicht", "nicht_erreicht", "unbekannt"].map((ziel) => `zielerreichung_heute|||${ziel}|`),
     ...["gespraechsdauer_sekunden_heute", "beantwortete_anrufe_heute", "kosten_heute_cent"].flatMap((name) => [`${name}|inbound|||`, `${name}|outbound|||`]),
     "rueckfragen_heute||||",
     "anmeldungen_heute||||",
@@ -66,15 +65,14 @@ test("Leere Datenbank: genau 25 Zeilen, nur die sechs Zahlenspalten, alle Werte 
   assert.deepEqual(zeilen.map(schluessel).sort(), erwartet.sort());
 });
 
-test("Summen je Regel: Ergebnis, Ziel, Dauer, Rückfragen, Kosten, Anmeldungen und Abos", async () => {
+test("Summen je Regel: Ergebnis, Dauer, Rückfragen, Kosten, Anmeldungen und Abos", async () => {
   const hermes = laufendesHermes();
   const { db } = hermes;
   const heute = (uhrzeit) => zeitpunkt(0, uhrzeit);
-  await anrufEinfuegen(db, { answered_at: heute("10:00:00"), ended_at: heute("10:01:30"), objective_achieved: "true", consults: "[1, 2]", estimated_cost_cents: 20 });
+  await anrufEinfuegen(db, { answered_at: heute("10:00:00"), ended_at: heute("10:01:30"), consults: "[1, 2]", estimated_cost_cents: 20 });
   await anrufEinfuegen(db, {
     answered_at: heute("11:00:00"),
     ended_at: heute("11:00:30"),
-    objective_achieved: "false",
     consults: '{"a": 1}',
     estimated_cost_cents: 5,
     failure_reason: "max-duration",
@@ -86,10 +84,10 @@ test("Summen je Regel: Ergebnis, Ziel, Dauer, Rückfragen, Kosten, Anmeldungen u
   await anrufEinfuegen(db, { answered_at: heute("13:00:00") });
   await anrufEinfuegen(db, {});
   await anrufEinfuegen(db, { ended_at: heute("12:00:00"), failure_reason: "unbekannter-grund" });
-  await anrufEinfuegen(db, { direction: "inbound", answered_at: heute("14:00:00"), ended_at: heute("14:00:20"), objective_achieved: "vielleicht", estimated_cost_cents: 7 });
-  await anrufEinfuegen(db, { direction: "seitwaerts", answered_at: heute("15:00:00"), ended_at: heute("15:05:00"), objective_achieved: "true", estimated_cost_cents: 99 });
+  await anrufEinfuegen(db, { direction: "inbound", answered_at: heute("14:00:00"), ended_at: heute("14:00:20"), estimated_cost_cents: 7 });
+  await anrufEinfuegen(db, { direction: "seitwaerts", answered_at: heute("15:00:00"), ended_at: heute("15:05:00"), estimated_cost_cents: 99 });
   await anrufEinfuegen(db, { answered_at: "kaputt", ended_at: heute("16:00:00") });
-  await anrufEinfuegen(db, { started_at: zeitpunkt(1, "23:30:00"), answered_at: zeitpunkt(1, "23:31:00"), ended_at: zeitpunkt(1, "23:40:00"), objective_achieved: "true", estimated_cost_cents: 500 });
+  await anrufEinfuegen(db, { started_at: zeitpunkt(1, "23:30:00"), answered_at: zeitpunkt(1, "23:31:00"), ended_at: zeitpunkt(1, "23:40:00"), estimated_cost_cents: 500 });
   await mandantEinfuegen(db, "t_neu", { spalten: { status: "active", abo: "sub_1", plan: "starter" }, kontoZeiten: [heute("08:00:00")] });
   await mandantEinfuegen(db, "t_alt", { spalten: { status: "active", abo: "sub_2", plan: "business" }, kontoZeiten: [zeitpunkt(5, "08:00:00"), heute("09:00:00")] });
   await mandantEinfuegen(db, "t_zahlung_offen", { spalten: { status: "active", abo: "sub_3", plan: "starter", kopie: "zahlung_offen" }, kontoZeiten: [heute("07:00:00")] });
@@ -107,10 +105,6 @@ test("Summen je Regel: Ergebnis, Ziel, Dauer, Rückfragen, Kosten, Anmeldungen u
   assert.equal(anrufe("outbound", "sonstige"), 1);
   assert.equal(anrufe("inbound", "angenommen"), 1);
   assert.equal(anrufe("inbound", "laufend") + anrufe("inbound", "sonstige") + anrufe("inbound", "nicht_angenommen"), 0);
-
-  assert.equal(wertVon(zeilen, "zielerreichung_heute", { ziel: "erreicht" }), 2);
-  assert.equal(wertVon(zeilen, "zielerreichung_heute", { ziel: "nicht_erreicht" }), 1);
-  assert.equal(wertVon(zeilen, "zielerreichung_heute", { ziel: "unbekannt" }), 7);
 
   assert.equal(wertVon(zeilen, "gespraechsdauer_sekunden_heute", { richtung: "outbound" }), 120);
   assert.equal(wertVon(zeilen, "beantwortete_anrufe_heute", { richtung: "outbound" }), 2);

@@ -9,7 +9,7 @@ const ADRESSE = "postgres://kennzahlen-leser-attrappe.invalid/hermes";
 const FESTE_MENGE = {
   richtung: ["", "inbound", "outbound"],
   ergebnis: ["", "angenommen", "nicht_angenommen", "besetzt", "fehlgeschlagen", "laufend", "sonstige"],
-  ziel: ["", "erreicht", "nicht_erreicht", "unbekannt"],
+  ziel: [""],
   plan: ["", "starter", "business"],
 };
 

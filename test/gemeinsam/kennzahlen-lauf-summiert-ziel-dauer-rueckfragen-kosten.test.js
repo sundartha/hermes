@@ -33,17 +33,6 @@ async function takt() {
   return store.kennzahlenMomentaufnahme();
 }
 
-test("S2: drei beendete Anrufe mit true, false und unclear stehen je einmal bei erreicht, nicht_erreicht und unbekannt", async () => {
-  const db = await neuerLauf();
-  for (const ziel of ["true", "false", "unclear"]) {
-    await anrufEinfuegen(db, { answered_at: zeitpunkt(0, "09:01:00"), ended_at: zeitpunkt(0, "09:05:00"), objective_achieved: ziel });
-  }
-  const zeilen = await takt();
-  assert.equal(wertVon(zeilen, "zielerreichung_heute", { ziel: "erreicht" }), 1);
-  assert.equal(wertVon(zeilen, "zielerreichung_heute", { ziel: "nicht_erreicht" }), 1);
-  assert.equal(wertVon(zeilen, "zielerreichung_heute", { ziel: "unbekannt" }), 1);
-});
-
 test("S3: ein ausgehender Anruf von 10:00:00 bis 10:02:30 gibt 150 Sekunden und einen beantworteten Anruf", async () => {
   const db = await neuerLauf();
   await anrufEinfuegen(db, { answered_at: zeitpunkt(0, "10:00:00"), ended_at: zeitpunkt(0, "10:02:30") });
