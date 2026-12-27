@@ -57,6 +57,7 @@ class Anhalten {
     this.mitTasten = true;
     this.rastpunkte = [...this.geschichte.querySelectorAll(".fa-halt")];
     this.vorTab = null;
+    this.startpunkt = null;
     this.warten = 0;
   }
 
@@ -197,15 +198,15 @@ class Anhalten {
 
   tabbeImAbschnitt() {
     const nummer = this.zonen().findIndex(([von, bis]) => this.stelle() >= von - RUNDUNG_PX && this.stelle() <= bis + RUNDUNG_PX);
-    if (nummer <= 0 || istZuSehen(document.activeElement)) return;
-    const abschnitt = this.abschnitte[nummer];
-    abschnitt.setAttribute("tabindex", "-1");
-    abschnitt.focus({ preventScroll: true });
+    if (nummer < 0 || istZuSehen(document.activeElement)) return;
+    this.startpunkt = nummer === 0 ? document.body : this.abschnitte[nummer];
+    this.startpunkt.setAttribute("tabindex", "-1");
+    this.startpunkt.focus({ preventScroll: true });
   }
 
   zeigeFokus(element) {
     const von = this.vorTab;
-    if (von === null || this.abschnitte.includes(element)) return;
+    if (von === null || element === this.startpunkt) return;
     this.vorTab = null;
     requestAnimationFrame(() => {
       const ziel = this.haltFuer(element, von);

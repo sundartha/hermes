@@ -3,7 +3,7 @@ import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { clickByText, findChrome, serveSite, startBrowser, whenScrollingRests } from "./neue-seite-im-browser.js";
-import { DESKTOP_VERSION, HALF, inPage, scrollToSection } from "./startseite-im-browser.js";
+import { DESKTOP_VERSION, HALF, inPage, sceneStops, scrollToSection } from "./startseite-im-browser.js";
 
 const HOME = "/";
 const HTTP_OK = 200;
@@ -18,6 +18,7 @@ const WHEEL_TURN_PX = 100;
 const MOST_TURNS = 60;
 const ROUNDING_PX = 2;
 const FREE_TURN_PX = 40;
+const MOST_TABS = 60;
 const LAST_PART = "Schluss mit Fuß";
 const PARTS_AFTER_STORY = ["Schutz", "Tarife", "Ablauf", LAST_PART];
 
@@ -34,6 +35,18 @@ function partAt(top) {
   return Object.keys(PARTS).find((name) => hit?.closest(PARTS[name])) ?? "Zierband";
 }
 
+function focusedControl() {
+  const element = document.activeElement;
+  const { top, bottom } = element.getBoundingClientRect();
+  return { name: element.getAttribute("aria-label") ?? element.innerText, inWindow: bottom > 0 && top < innerHeight, inFooter: element.closest("footer") !== null, control: element.matches("a, button, input, summary") };
+}
+
+function controlsFrom(id) {
+  const sections = [document.getElementById(id)];
+  while (sections.at(-1).nextElementSibling) sections.push(sections.at(-1).nextElementSibling);
+  return sections.flatMap((section) => [...section.querySelectorAll('a[href], button:not(:disabled):not([tabindex="-1"])')]).filter((element) => element.checkVisibility({ visibilityProperty: true })).map((element) => element.getAttribute("aria-label") ?? element.innerText);
+}
+
 function whatIsInWindow() {
   const INSIDE_PX = 3;
   const BARELY_VISIBLE = 0.05;
@@ -46,7 +59,7 @@ function whatIsInWindow() {
   return { place: scrollY, upper: partAt(INSIDE_PX), lower: partAt(innerHeight - INSIDE_PX), halfFaded: halfFaded.length, end: document.documentElement.scrollHeight - innerHeight };
 }
 
-const FUNCTIONS = [partAt, whatIsInWindow, whenScrollingRests];
+const FUNCTIONS = [partAt, whatIsInWindow, whenScrollingRests, sceneStops, focusedControl, controlsFrom];
 const ask = (tab, call) => tab.evaluate(inPage(call, { scope: DESKTOP_VERSION, functions: FUNCTIONS }));
 
 async function turnAndLook(tab, distanceDown) {
@@ -108,16 +121,73 @@ function stopTests(onComputer) {
       const parts = stops.map(({ upper }) => upper);
       assert.deepEqual(parts.filter((part, index) => part !== parts[index - 1] && part !== "Geschichte"), PARTS_AFTER_STORY);
     }));
+}
 
-  test("Auch mit den Pfeiltasten kommt man Halt für Halt weiter", () =>
+async function goToScene(tab, place) {
+  await tab.evaluate(`scrollTo({ top: ${place}, behavior: "instant" })`);
+  await ask(tab, "whenScrollingRests()");
+}
+
+async function pressAndLook(tab, key) {
+  await tab.press(key);
+  return Math.round(await ask(tab, "whenScrollingRests()"));
+}
+
+function keyTests(onComputer) {
+  test("Wer den Cookie-Hinweis wegklickt und Tab drückt, beginnt oben auf der Seite", () =>
     onComputer(LAPTOP, async (tab) => {
-      await scrollToSection(tab, "schutz");
-      const before = await ask(tab, "whatIsInWindow()");
-      await tab.press("ArrowDown");
-      await tab.until("Die Pfeiltaste bewegt die Seite", `scrollY > ${before.place}`);
-      await ask(tab, "whenScrollingRests()");
-      const stop = await ask(tab, "whatIsInWindow()");
-      assert.deepEqual([stop.upper, stop.lower], ["Tarife", "Tarife"]);
+      assert.equal(await pressAndLook(tab, "Tab"), 0);
+      assert.equal((await ask(tab, "focusedControl()")).name, "Skip to content");
+    }));
+
+  for (const [name, key] of Object.entries({ "die Leertaste": "Space", Tab: "Tab", "Pfeil nach unten": "ArrowDown" })) {
+    test(`Jeder Druck auf ${name} führt genau an den Anfang der nächsten Szene`, () =>
+      onComputer(LAPTOP, async (tab) => {
+        const scenes = await ask(tab, "sceneStops()");
+        await goToScene(tab, scenes[0]);
+        const places = [scenes[0]];
+        while (places.length < scenes.length) places.push(await pressAndLook(tab, key));
+        assert.deepEqual(places, scenes);
+      }));
+  }
+
+  test("Umschalt+Tab führt Szene für Szene zurück", () =>
+    onComputer(LAPTOP, async (tab) => {
+      const scenes = await ask(tab, "sceneStops()");
+      await goToScene(tab, scenes.at(-1));
+      const places = [scenes.at(-1)];
+      while (places.length < scenes.length - 1) places.push(await pressAndLook(tab, "BackTab"));
+      assert.deepEqual(places, scenes.slice(1).toReversed());
+    }));
+
+  test("Wer „With sound“ angeklickt hat, kommt mit der Leertaste trotzdem zur nächsten Szene, und der Ton bleibt an", () =>
+    onComputer(LAPTOP, async (tab) => {
+      const [, second, third] = await ask(tab, "sceneStops()");
+      await goToScene(tab, second);
+      const sound = `document.querySelector('[data-geschichte="desktop"] button[aria-pressed]')`;
+      const { left, top, width, height } = await tab.evaluate(`${sound}.getBoundingClientRect().toJSON()`);
+      await tab.clickAt(left + width / HALF, top + height / HALF);
+      assert.equal(await tab.evaluate(`${sound}.getAttribute("aria-pressed")`), "true", "Der Klick schaltet den Ton nicht ein");
+      assert.equal(await pressAndLook(tab, "Space"), third);
+      assert.equal(await tab.evaluate(`${sound}.getAttribute("aria-pressed")`), "true", "Die Leertaste hat den Ton wieder ausgeschaltet");
+    }));
+
+  test("Nach der letzten Szene erreicht man mit Tab jeden Knopf bis zum Seitenende, und jeder ist im Bild", () =>
+    onComputer(LAPTOP, async (tab) => {
+      const scenes = await ask(tab, "sceneStops()");
+      await goToScene(tab, scenes.at(-1));
+      const reached = [];
+      for (let press = 0; press < MOST_TABS; press += 1) {
+        await pressAndLook(tab, "Tab");
+        const focus = await ask(tab, "focusedControl()");
+        if (reached.length > 0 && !focus.control) break;
+        reached.push(focus);
+      }
+      assert.deepEqual(reached.filter(({ inWindow }) => !inWindow).map(({ name }) => name), [], "Diese Knöpfe sind beim Durchgehen nicht im Bild");
+      const names = reached.map(({ name }) => name);
+      const wanted = await ask(tab, `controlsFrom("schutz")`);
+      assert.deepEqual(wanted.filter((name) => !names.includes(name)), [], "Diese Knöpfe erreicht Tab nicht");
+      assert.ok(reached.at(-1).inFooter, `Tab endet bei „${names.at(-1)}“ statt in der Fußzeile`);
     }));
 }
 
@@ -170,5 +240,6 @@ describe("Startseite am Desktop: Haltepunkte beim Scrollen", { skip: SKIP }, () 
   }
 
   stopTests(onComputer);
+  keyTests(onComputer);
   freeTests(onComputer);
 });

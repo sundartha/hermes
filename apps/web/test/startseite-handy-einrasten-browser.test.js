@@ -4,7 +4,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { clickByText, findChrome, isShown, serveSite, shownText, startBrowser, whenScrollingRests, UNKNOWN_ADDRESS } from "./neue-seite-im-browser.js";
-import { HALF, inPage, inScope, isCovered, isInWindow, scrollToSection } from "./startseite-im-browser.js";
+import { HALF, inPage, inScope, isCovered, isInWindow, sceneStops, scrollToSection } from "./startseite-im-browser.js";
 
 const HOME = "/";
 const OTHER_PAGE = UNKNOWN_ADDRESS;
@@ -23,7 +23,6 @@ const TINY_PHONE_SWIPE_PX = 420;
 const SWIPE_TOLERANCE_PX = 40;
 const ROUNDING_PX = 1;
 const MOST_SWIPES_TO_END = 60;
-const PLACES_IN_STORY = 4;
 const PHONE_VERSION = '[data-fassung="desktop"]';
 const ALL_SCRIPTS = /\.js$/;
 const PHONE_MODULE = /\/desktop\.[^/]*\.js$/;
@@ -77,7 +76,7 @@ function notFullySeenInFooter(labels) {
   });
 }
 
-const FUNCTIONS = [partAt, partsAtEdges, whenScrollingRests, storyRange, endOfPage, notFullySeenInFooter, isInWindow, placeForFinger];
+const FUNCTIONS = [partAt, partsAtEdges, whenScrollingRests, sceneStops, storyRange, endOfPage, notFullySeenInFooter, isInWindow, placeForFinger];
 
 function ask(tab, call) {
   return tab.evaluate(inPage(call, { scope: PHONE_VERSION, functions: FUNCTIONS }));
@@ -298,19 +297,14 @@ function sectionTests(onPhone) {
 }
 
 function freeScrollingTests(onPhone) {
-  test("In der Geschichte bleibt man an jeder Stelle stehen, an der man loslässt", () =>
+  test("In der Geschichte führt jeder Wisch genau eine Szene weiter, kurz oder lang, vor und zurück", () =>
     onPhone(PHONE, async (tab) => {
-      const { first, last } = await ask(tab, "storyRange()");
-      assert.ok(last - first > PHONE.height, "Die Geschichte ist kürzer als zwei Fenster, der Test misst nichts");
-      const places = { "Kurz nach dem Anfang der Geschichte": first + PHONE.height / HALF, "Kurz vor dem Ende der Geschichte": last - PHONE.height / HALF };
-      for (let part = 1; part <= PLACES_IN_STORY; part += 1) {
-        places[`Nach ${part} von ${PLACES_IN_STORY + 1} Teilen der Geschichte`] = first + ((last - first) * part) / (PLACES_IN_STORY + 1);
-      }
-      for (const [where, place] of Object.entries(places)) {
-        for (const distance of [SHORT_SWIPE_PX, -SHORT_SWIPE_PX]) {
-          await goTo(tab, Math.round(place));
-          await assertMovesFreely(tab, distance, where);
-        }
+      const scenes = await ask(tab, "sceneStops()");
+      for (const distance of [SHORT_SWIPE_PX, LONG_SWIPE_PX]) {
+        const places = [await goTo(tab, scenes[0])];
+        for (let step = 1; step < scenes.length; step += 1) places.push(await swipeAndLetGo(tab, distance));
+        for (let step = 1; step < scenes.length; step += 1) places.push(await swipeAndLetGo(tab, -distance));
+        assert.deepEqual(places.map(Math.round), [...scenes, ...scenes.slice(0, -1).toReversed()], `Jeweils ${distance} px gewischt`);
       }
     }));
 
