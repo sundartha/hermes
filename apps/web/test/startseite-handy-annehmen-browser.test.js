@@ -169,7 +169,7 @@ function accessTests(onPhone) {
         await waitForCall(tab);
         await waitForFocus(tab, WORDS.en.hangUp);
         await tab.settle();
-        assert.deepEqual(buttonNames(await tab.readAloud(PHONE_NODE)), [WORDS.en.hangUp], "Vorgelesene Knöpfe im Gespräch");
+        assert.deepEqual(buttonNames(await tab.readAloud(PHONE_NODE)).sort(), [WORDS.en.hangUp, WORDS.en.sound], "Vorgelesene Knöpfe im Gespräch");
         if (key) {
           const { focused, resting } = await ask(tab, "looksOfFocusedButton()");
           assert.notEqual(focused, resting, "„Hang up“ zeigt den Fokus nicht");

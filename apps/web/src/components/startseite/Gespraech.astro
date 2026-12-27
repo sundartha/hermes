@@ -1,5 +1,5 @@
 ---
-// Das Bild während des Anrufs, für beide Fassungen: ein Beispielanruf ohne Ton und Mikrofon. Alle Sätze stehen schon
+// Das Bild während des Anrufs, für beide Fassungen: ein Beispielanruf ohne Mikrofon. Der Ton lässt sich abstellen. Alle Sätze stehen schon
 // hier und erscheinen nacheinander, bedient von scripts/startseite/annehmen.js. Am Ende meldet der Assistent, der
 // gerade anruft, das Ergebnis.
 import AssistentLogo from "./AssistentLogo.astro";
@@ -35,6 +35,16 @@ const zuerst = (id) => (id === "claude" ? "an" : undefined);
       <Text class="hg-worte" schluessel="ruf.ergebnis" />
     </p>
   </div>
+  <button type="button" class="hg-taste hg-ton" aria-pressed="true">
+    <b>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path class="hg-box" d="M4 9.5v5h3.6l4.4 4v-13l-4.4 4z" />
+        <path class="hg-schall" d="M15.4 9.2a4 4 0 0 1 0 5.6M17.9 6.7a7.5 7.5 0 0 1 0 10.6" />
+        <path class="hg-strich" d="M15.5 9.5l5 5m0-5l-5 5" />
+      </svg>
+    </b>
+    <Text schluessel="ruf.ton" />
+  </button>
   <button type="button" class="hg-taste hg-auflegen">
     <b><Hoerer /></b>
     <Text schluessel="ruf.auflegen" />

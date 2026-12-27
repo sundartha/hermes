@@ -98,6 +98,27 @@
   height: calc(3.75 * var(--e));
 }
 
-.hs .hg-auflegen:active b {
+.hs .hg-ton {
+  bottom: calc(2.2 * var(--e));
+  margin-left: calc(-4.375 * var(--e));
+}
+
+.hs .hg-ton::before {
+  content: "";
+  position: absolute;
+  inset: calc(-0.625 * var(--e));
+}
+
+.hs .hg-ton b {
+  width: calc(2.75 * var(--e));
+  height: calc(2.75 * var(--e));
+}
+
+.hs .hg-ton svg {
+  width: calc(1.375 * var(--e));
+  height: calc(1.375 * var(--e));
+}
+
+.hs .hg-taste:active b {
   transform: scale(0.93);
 }

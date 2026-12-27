@@ -353,13 +353,51 @@
   background: #ff3b30;
 }
 
+/* Der Ton ist an, bis der Besucher ihn abstellt. An: helle Taste wie der Lautsprecher am echten Telefon. */
+.hg-ton b {
+  background: var(--wandweiss);
+}
+
+.hg-ton svg {
+  fill: none;
+  stroke: var(--tinte);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.hg-ton .hg-box {
+  fill: var(--tinte);
+}
+
+.hg-ton .hg-strich,
+.hg-ton[aria-pressed="false"] .hg-schall {
+  opacity: 0;
+}
+
+.hg-ton[aria-pressed="false"] b {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.hg-ton[aria-pressed="false"] svg {
+  stroke: #fff;
+}
+
+.hg-ton[aria-pressed="false"] .hg-box {
+  fill: #fff;
+}
+
+.hg-ton[aria-pressed="false"] .hg-strich {
+  opacity: 1;
+}
+
 .hg-auflegen svg {
   fill: #fff;
   transform: rotate(135deg);
 }
 
 /* Nur für Vorleseprogramme. Auf dem Handy trägt der rote Knopf wie in der Vorlage keine sichtbare Schrift. */
-.hs .hg-auflegen > span {
+.hs .hg-taste > span {
   position: absolute;
   width: 1px;
   height: 1px;

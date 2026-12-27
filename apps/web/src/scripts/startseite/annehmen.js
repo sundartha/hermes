@@ -1,5 +1,6 @@
 import { LANG_EVENT, fuelleText } from "../../lib/i18n.js";
 import { starteBeispielanruf } from "./beispielanruf.js";
+import { tonDesBeispielanrufs } from "./ton.js";
 
 const ANNEHMEN_AB = 0.8;
 const ZIEHEN_AB_PX = 8;
@@ -91,16 +92,21 @@ function gespraechsBild(ebene) {
   const ruhig = window.matchMedia("(prefers-reduced-motion: reduce)");
   const platz = haltePlatz(text, ruhig);
   const stimme = lassWoerterNachUndNachKraeftigWerden(ruhig);
+  const ton = tonDesBeispielanrufs(ebene.querySelector(".hg-ton"));
+  const nummerVon = (satz) => saetze.indexOf(satz) + 1;
   let takt;
   const zeigeUnten = (teil) => platz.ordne(() => teil.removeAttribute("hidden"));
   const schweig = () => {
     stimme.schweig();
+    ton.schweig();
     ebene.removeAttribute("data-spricht");
   };
 
   return {
     saetze,
     schweig,
+    entsperreTon: ton.entsperreInDerGesteDesBesuchers,
+    dauerVon: (satz) => ton.dauer(nummerVon(satz)),
     beginne() {
       platz.raeume();
       ebene.classList.remove("beendet");
@@ -114,6 +120,7 @@ function gespraechsBild(ebene) {
       ebene.setAttribute("data-spricht", satz.dataset.wer);
       zeigeUnten(satz);
       stimme.sprich(satz, dauer);
+      ton.spiele(nummerVon(satz));
     },
     beende() {
       clearInterval(takt);
@@ -234,6 +241,7 @@ export function lassAnnehmen(telefon, { gleitMs = 0, nachAuflegen = () => {} } =
     };
   };
   const nimmAn = () => {
+    bild.entsperreTon();
     stelle(telefon, 1);
     handy.classList.remove("nimmt-an");
     handy.classList.add("hy-ruht", "im-gespraech");
@@ -241,6 +249,7 @@ export function lassAnnehmen(telefon, { gleitMs = 0, nachAuflegen = () => {} } =
     const anruf = starteBeispielanruf(bild.saetze, {
       sprich: bild.sprich,
       schweig: bild.schweig,
+      dauerVon: bild.dauerVon,
       fertig() {
         bild.beende();
         bild.zeigeErgebnis();
@@ -256,6 +265,7 @@ export function lassAnnehmen(telefon, { gleitMs = 0, nachAuflegen = () => {} } =
   };
   const nimmOhneZiehenAn = ({ angetippt }) => {
     if (!klingeltBereit()) return;
+    bild.entsperreTon();
     zug.beende();
     handy.classList.add("hy-ruht", "nimmt-an");
     stelle(telefon, 1);
@@ -274,6 +284,7 @@ export function lassAnnehmen(telefon, { gleitMs = 0, nachAuflegen = () => {} } =
     angenommen: nimmAn,
     abgebrochen: () => handy.classList.remove("hy-ruht"),
   });
+  schieber.addEventListener("touchend", () => handy.classList.contains("im-gespraech") && bild.entsperreTon());
   schieber.addEventListener("click", (ereignis) => {
     const angetippt = ereignis.detail > 0;
     if (!(angetippt && zug.warGezogen())) nimmOhneZiehenAn({ angetippt });

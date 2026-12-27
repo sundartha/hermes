@@ -89,13 +89,21 @@
   height: calc(3.875 * var(--e));
 }
 
+[data-fassung="desktop"] .hg-auflegen {
+  margin-left: calc(3.375 * var(--e));
+}
+
+[data-fassung="desktop"] .hg-ton {
+  margin-left: calc(-3.375 * var(--e));
+}
+
 @media (hover: hover) {
   [data-fassung="desktop"] .hy-schieber:not(.zieht):hover .hy-knopf {
     animation: none;
     transform: translateX(calc(1 * var(--e)));
   }
 
-  [data-fassung="desktop"] .hg-auflegen:hover b {
+  [data-fassung="desktop"] :is(.hg-auflegen, .hg-ton):hover b {
     filter: brightness(1.1);
   }
 }

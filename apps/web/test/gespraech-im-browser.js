@@ -17,6 +17,7 @@ export const WORDS = Object.freeze({
   en: {
     answer: "Answer call",
     hangUp: "Hang up",
+    sound: "Sound",
     slide: "Slide to answer",
     caller: "AI assistant via Hermes",
     example: "Example call",
@@ -36,6 +37,7 @@ export const WORDS = Object.freeze({
   de: {
     answer: "Anruf annehmen",
     hangUp: "Auflegen",
+    sound: "Ton",
     slide: "Zum Annehmen streichen",
     caller: "KI-Assistent über Hermes",
     example: "Beispielanruf",
@@ -199,8 +201,7 @@ function problemsOfCaller(lang) {
 
 function problemsOnPhone(wordings, lang) {
   const seen = wordings.map((wording) => [`„${wording}“`, problemsOf(partSaying(wording))]);
-  const { hangUp } = WORDS[lang];
-  seen.push([`Knopf „${hangUp}“`, problemsOf(phoneButton(hangUp), { text: false })]);
+  for (const name of [WORDS[lang].hangUp, WORDS[lang].sound]) seen.push([`Knopf „${name}“`, problemsOf(phoneButton(name), { text: false })]);
   return seen.flatMap(([part, problems]) => problems.map((problem) => `${part} ${problem}`));
 }
 

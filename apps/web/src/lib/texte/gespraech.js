@@ -2,6 +2,7 @@ export default {
   en: {
     "ruf.annehmen": "Answer call",
     "ruf.auflegen": "Hang up",
+    "ruf.ton": "Sound",
     "ruf.beispiel": "Example call",
     "ruf.beendet": "Call ended",
     "ruf.hermes": "Hermes",
@@ -20,6 +21,7 @@ export default {
   de: {
     "ruf.annehmen": "Anruf annehmen",
     "ruf.auflegen": "Auflegen",
+    "ruf.ton": "Ton",
     "ruf.beispiel": "Beispielanruf",
     "ruf.beendet": "Anruf beendet",
     "ruf.hermes": "Hermes",
