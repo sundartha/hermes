@@ -165,14 +165,14 @@ test("H6a-7: das Vorspann-Ereignis auf Instanz B erreicht den Ablauf mit dem Anr
   assert.deepEqual(protokoll.vorspann, [call.id]);
 });
 
-test("H6a-8: das Vorspann-Ereignis mit Lesefehler antwortet 200, protokolliert und startet keinen Ablauf", async (t) => {
+test("H6a-8: das Vorspann-Ereignis mit Lesefehler antwortet 503, damit Telnyx erneut zustellt, protokolliert und startet keinen Ablauf", async (t) => {
   const { db, b, call } = await zweiInstanzen();
   await kaputtMachen(db);
   const protokoll = neuesProtokoll();
   const { zeilen } = fehlerzeilen(t);
   await mitServer(routen(b, protokoll), async (post) => {
     const antwort = await post(`/voice/vorspann?callId=${call.id}`, { event: "x" });
-    assert.equal(antwort.status, 200);
+    assert.equal(antwort.status, 503);
   });
   assert.ok(zeilen.some((zeile) => zeile.includes(`[vorspann] Anruf lesen fehlgeschlagen (callId=${call.id})`)));
   assert.deepEqual(protokoll.vorspann, []);
@@ -191,14 +191,14 @@ test("H6a-9: das EL-Bein-Ereignis mit Lesefehler antwortet 200, protokolliert un
   assert.deepEqual(protokoll.fristen, []);
 });
 
-test("H6a-10: ein Ereignis ohne Anruf-Kennung und mit Lesefehler wird mit callId=- protokolliert und beantwortet", async (t) => {
+test("H6a-10: ein Ereignis ohne Anruf-Kennung und mit Lesefehler wird mit callId=- protokolliert und mit 503 beantwortet", async (t) => {
   const { db, b } = await zweiInstanzen();
   await kaputtMachen(db);
   const protokoll = neuesProtokoll();
   const { zeilen } = fehlerzeilen(t);
   await mitServer(routen(b, protokoll), async (post) => {
     const antwort = await post("/voice/vorspann", { event: "x" });
-    assert.equal(antwort.status, 200);
+    assert.equal(antwort.status, 503);
   });
   assert.ok(zeilen.some((zeile) => zeile.includes("[vorspann] Anruf lesen fehlgeschlagen (callId=-)")));
   assert.deepEqual(protokoll.vorspann, []);
