@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { speicherBereiche } from "../../src/store/eingang.js";
 import { jetztMs, steuereTestUhr } from "../../src/utils/zeitquelle.ts";
+import { eigeneNummerVerbinden } from "../helpers/eigene-nummer-verbinden.js";
 import { makePgStore, pgliteAlsRolleOhneSuperuser, schemaMitStartdatenAnlegen } from "../pg-helpers.js";
 
 const ABSENDER = "+493055580001";
@@ -198,7 +199,7 @@ const WEGE_OHNE_REST = [
   },
   {
     name: "Speichern der eigenen Nummer",
-    weg: ({ store }, { kunde }) => store.setPrivateNumber(kunde, ZIEL),
+    weg: ({ store }, { kunde }) => eigeneNummerVerbinden(store, kunde, ZIEL),
     wirkung: kundenspalte("private_number"),
     erwartet: () => ZIEL,
   },

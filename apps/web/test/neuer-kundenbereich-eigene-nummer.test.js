@@ -125,7 +125,7 @@ function customer({ privateNumber = null, handyFenster = null, ...options } = {}
       },
       remove() {
         Object.assign(now, { privateNumber: null, handyFenster: null });
-        return json(HTTP_OK, { ok: true, hasPrivateNumber: false });
+        return json(HTTP_OK, { ok: true });
       },
     },
   };

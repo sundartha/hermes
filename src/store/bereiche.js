@@ -302,10 +302,10 @@ export function speicherBereiche(speicher) {
     konto: {
       exportTenantDataGelesen: async (tenantId) => speicher.exportTenantDataGelesen(tenantId),
       tenantPrivateNumber: async (tenantId) => (await speicher.kunde(tenantId)).privateNumber,
-      setPrivateNumber: async (tenantId, nummer) => speicher.setPrivateNumber(tenantId, nummer),
       handyFensterOeffnen: async (tenantId) => speicher.handyFensterOeffnen(tenantId),
       handyAnruferMerken: async (tenantId, anrufer) => speicher.handyAnruferMerken(tenantId, anrufer),
       handyBestaetigen: async (tenantId, nummer) => speicher.handyBestaetigen(tenantId, nummer),
+      privateNummerLoeschen: async (tenantId) => speicher.privateNummerLoeschen(tenantId),
       tenantStripe: async (tenantId) => (await speicher.aboGelesen(tenantId)).stripe,
       tenantSubscription: async (tenantId) => (await speicher.aboGelesen(tenantId)).abo,
     },

@@ -375,7 +375,7 @@ async function vergebeneGespraechskennung(t, lage) {
 }
 
 const PRIVATE_NUMMER = "+4915112349999";
-const PRIVATE_NUMMER_SPEICHERN = /SELECT country FROM tenant WHERE id = \$1 FOR UPDATE/;
+const PRIVATE_NUMMER_SPEICHERN = /^\s*UPDATE tenant SET private_number = handy_anrufer/;
 
 const NEBENHER_HAENGEND = [
   {
@@ -384,7 +384,7 @@ const NEBENHER_HAENGEND = [
   },
   {
     name: "die private Nummer des Kunden",
-    starte: ({ store }) => ({ halt: halteAn(PRIVATE_NUMMER_SPEICHERN, { betrifft: MANDANT }), vorgang: store.setPrivateNumber(MANDANT, PRIVATE_NUMMER) }),
+    starte: ({ store }) => ({ halt: halteAn(PRIVATE_NUMMER_SPEICHERN, { betrifft: MANDANT }), vorgang: store.handyBestaetigen(MANDANT, PRIVATE_NUMMER) }),
   },
 ];
 
