@@ -1,8 +1,8 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import http from "node:http";
 import { makeConfigOverrides } from "../helpers.js";
 import { EXA_SCHLUESSEL_BEISPIEL } from "../gemeinsam/erfundene-geheimnisse.js";
+import { starteNachbau } from "../gemeinsam/nachbau.js";
 
 const EXA_KEY = EXA_SCHLUESSEL_BEISPIEL;
 const HTTP_OK = 200;
@@ -10,35 +10,10 @@ const HTTP_SERVER_ERROR = 503;
 const KURZE_FRIST_MS = 30;
 const LANGE_FRIST_MS = 5000;
 
-let anfragen = [];
-let antwort = { status: HTTP_OK, body: "{}" };
-const haengende = [];
+const SUCHE = Object.freeze({ methode: "POST", pfad: "/search" });
 
-const bodyOf = (req) =>
-  new Promise((resolve) => {
-    let raw = "";
-    req.on("data", (d) => (raw += d));
-    req.on("end", () => resolve(raw));
-  });
-
-const exa = http.createServer(async (req, res) => {
-  const raw = await bodyOf(req);
-  anfragen.push({ method: req.method, url: req.url, headers: req.headers, raw });
-  if (antwort.haengt) {
-    haengende.push(res);
-    return;
-  }
-  res.writeHead(antwort.status, { "content-type": "application/json" });
-  res.end(antwort.body);
-});
-await new Promise((resolve) => exa.listen(0, "127.0.0.1", resolve));
-process.env.EXA_API_BASE = `http://127.0.0.1:${exa.address().port}/`;
-
-after(async () => {
-  for (const res of haengende) res.destroy();
-  exa.closeAllConnections();
-  await new Promise((resolve) => exa.close(resolve));
-});
+const nachbau = await starteNachbau({ after });
+process.env.EXA_API_BASE = `${nachbau.url}/`;
 
 const { config } = await import("../../src/config.ts");
 const { withConfig, withConfigOverrides } = makeConfigOverrides(config);
@@ -230,17 +205,16 @@ const exaSuche = (query, timeoutMs = LANGE_FRIST_MS) =>
   );
 
 test("Exa: die Anfrage geht als POST mit Schluessel und Suchauftrag an /search", async () => {
-  anfragen = [];
-  antwort = { status: HTTP_OK, body: JSON.stringify({ results: [] }) };
+  const vorher = await nachbau.anfragen(SUCHE);
   await exaSuche("Oeffnungszeiten Baumarkt");
-  assert.equal(anfragen.length, 1);
-  const [a] = anfragen;
-  assert.equal(a.method, "POST");
-  assert.equal(a.url, "/search");
-  assert.equal(a.headers["x-api-key"], EXA_KEY);
-  assert.equal(a.headers["content-type"], "application/json");
-  assert.equal(a.headers.accept, "application/json");
-  assert.deepEqual(JSON.parse(a.raw), {
+  const neue = (await nachbau.anfragen(SUCHE)).slice(vorher.length);
+  assert.equal(neue.length, 1);
+  const [{ abfrage, kopf, inhalt }] = neue;
+  assert.equal(abfrage, "");
+  assert.equal(kopf["x-api-key"], EXA_KEY);
+  assert.equal(kopf["content-type"], "application/json");
+  assert.equal(kopf.accept, "application/json");
+  assert.deepEqual(JSON.parse(inhalt), {
     query: "Oeffnungszeiten Baumarkt",
     type: "auto",
     numResults: LOOKUP_MAX_FACTS,
@@ -249,9 +223,10 @@ test("Exa: die Anfrage geht als POST mit Schluessel und Suchauftrag an /search",
 });
 
 test("Exa: Fakten aus Titel und erstem Treffertext, Leeres faellt weg", async () => {
-  antwort = {
+  await nachbau.bestelle({
+    ...SUCHE,
     status: HTTP_OK,
-    body: JSON.stringify({
+    inhalt: JSON.stringify({
       results: [
         { title: "Titel A", highlights: ["Text A", "Text A2"] },
         { title: "Nur Titel" },
@@ -261,22 +236,23 @@ test("Exa: Fakten aus Titel und erstem Treffertext, Leeres faellt weg", async ()
         {},
       ],
     }),
-  };
+  });
   assert.deepEqual(await exaSuche("x"), {
     ok: true,
     facts: ["Titel A: Text A", "Nur Titel", "Nur Text"],
     kostenUsd: null,
   });
-  antwort = { status: HTTP_OK, body: JSON.stringify({}) };
+  await nachbau.bestelle({ ...SUCHE, status: HTTP_OK, inhalt: "{}" });
   assert.deepEqual(await exaSuche("x"), { ok: true, facts: [], kostenUsd: null });
-  antwort = { status: HTTP_OK, body: "null" };
+  await nachbau.bestelle({ ...SUCHE, status: HTTP_OK, inhalt: "null" });
   assert.deepEqual(await exaSuche("x"), { ok: true, facts: [], kostenUsd: null });
 });
 
 test("Exa: der Betrag aus costDollars.total kommt mit den Fakten zurueck, ein unbrauchbarer Betrag als null", async () => {
   const mitBetrag = (costDollars) => ({
+    ...SUCHE,
     status: HTTP_OK,
-    body: JSON.stringify({ results: [{ title: "Titel A", highlights: ["Text A"] }], costDollars }),
+    inhalt: JSON.stringify({ results: [{ title: "Titel A", highlights: ["Text A"] }], costDollars }),
   });
   for (const [costDollars, kostenUsd] of [
     [{ total: 0.008 }, 0.008],
@@ -286,7 +262,7 @@ test("Exa: der Betrag aus costDollars.total kommt mit den Fakten zurueck, ein un
     [{ total: null }, null],
     [{}, null],
   ]) {
-    antwort = mitBetrag(costDollars);
+    await nachbau.bestelle(mitBetrag(costDollars));
     assert.deepEqual(
       await exaSuche("x"),
       { ok: true, facts: ["Titel A: Text A"], kostenUsd },
@@ -296,11 +272,11 @@ test("Exa: der Betrag aus costDollars.total kommt mit den Fakten zurueck, ein un
 });
 
 test("Exa: Fehler werden als Grund gemeldet statt geworfen", async () => {
-  antwort = { status: HTTP_SERVER_ERROR, body: "{}" };
+  await nachbau.bestelle({ ...SUCHE, status: HTTP_SERVER_ERROR, inhalt: "{}" });
   assert.deepEqual(await exaSuche("x"), { ok: false, reason: "http_503" });
-  antwort = { status: HTTP_OK, body: "kein json" };
+  await nachbau.bestelle({ ...SUCHE, status: HTTP_OK, inhalt: "kein json" });
   assert.deepEqual(await exaSuche("x"), { ok: false, reason: "error" });
-  antwort = { haengt: true };
+  await nachbau.bestelle({ ...SUCHE, ausbleibt: true });
   assert.deepEqual(await exaSuche("x", KURZE_FRIST_MS), { ok: false, reason: "timeout" });
 });
 
