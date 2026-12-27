@@ -6,6 +6,7 @@ import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { OWNER_TEST_FIRST_NAME, OWNER_TEST_NUMBER, nowSeconds, seedState } from "../helpers.js";
 import { starteHermesAufPgliteMitNutzungsereignissen } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
+import { halteDatenbankAn } from "../gemeinsam/datenbank-stoerung.js";
 import { vorspannMandantenUmgebung, vorspannSeedNummer } from "../gemeinsam/vorspann-fahrzeug.js";
 import { isoVor } from "../_iel-inbound-harness.js";
 import { makeTelnyxSigner, starteAttrappe, vorspannUmgebung } from "./el-bein-attrappe.js";
@@ -18,12 +19,12 @@ const SEKUNDEN_JE_TAG = 86_400;
 const MINUTEN_WACHE_TAKT_S = 15;
 const LAST_ZUSCHLAG_S = 5;
 const LESEFRIST_MS = 3_000;
-const GEBUCHTE_MINUTEN_LESEN = /AS offen\) AS summe/;
 const KURZER_ANRUF_LAEUFT_SEIT_S = 1;
 const ENDGRUND_MINUTEN_ERSCHOEPFT = "budget-exhausted";
 
 const KUNDE = "t_minuten_wache_7975";
 const KUNDE_OHNE_PERIODE = "t_minuten_wache_ohne_periode_7975";
+const GEBUCHTE_MINUTEN_LESEN = { tabelle: "usage_event", bei: "lesen", wenn: `gelesen.tenant_id = '${KUNDE}' AND gelesen.kind = 'voice_minute'` };
 const KUNDENNUMMER = "+4915110017975";
 const ANRUFER = "+4915199917975";
 const KONTINGENT_STARTER = 30;
@@ -214,11 +215,11 @@ test("Minuten-Wache: einen Anruf des Betreiber-Mandanten beendet sie nie, auch o
 
 async function anrufMitVerzoegertemLesen(t, verzoegerungMs) {
   await umgebung.srv.uhr.anhalten();
-  await umgebung.srv.stoeren.haengend(GEBUCHTE_MINUTEN_LESEN);
+  const lesen = await halteDatenbankAn(t, umgebung.srv, GEBUCHTE_MINUTEN_LESEN);
   const anruf = await anrufLaeuftInAnderemProzess({ id: "call_lesen_haengt_7975_h4", tenantId: KUNDE, seitSekunden: KURZER_ANRUF_LAEUFT_SEIT_S });
-  await umgebung.srv.warteBis(t, async () => (await umgebung.srv.stoeren.gehalten()) > 0);
+  await lesen.erreicht(t);
   await umgebung.srv.uhr.vorstellen(verzoegerungMs);
-  await umgebung.srv.stoeren.aufheben();
+  await lesen.beheben();
   return wacheHatGeprueft(t, anruf);
 }
 
@@ -234,11 +235,11 @@ test("Minuten-Wache: kommen die gebuchten Minuten nicht binnen 3 s aus der Daten
 
 async function texmlMitVerzoegertemLesen(t, verzoegerungMs) {
   await umgebung.srv.uhr.anhalten();
-  await umgebung.srv.stoeren.haengend(GEBUCHTE_MINUTEN_LESEN);
+  const lesen = await halteDatenbankAn(t, umgebung.srv, GEBUCHTE_MINUTEN_LESEN);
   const gerufen = ruftAn(KUNDENNUMMER);
-  await umgebung.srv.warteBis(t, async () => (await umgebung.srv.stoeren.gehalten()) > 0);
+  await lesen.erreicht(t);
   await umgebung.srv.uhr.vorstellen(verzoegerungMs);
-  await umgebung.srv.stoeren.aufheben();
+  await lesen.beheben();
   const antwort = await gerufen;
   assert.equal(antwort.status, HTTP_OK);
   return antwort.text();

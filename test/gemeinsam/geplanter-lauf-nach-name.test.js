@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { isoVor } from "../_iel-inbound-harness.js";
 import { seedCall, seedState } from "../helpers.js";
+import { starteHermesAufPglite } from "../pg-helpers.js";
 import { starteBetterStackAttrappe } from "./better-stack-attrappe.mjs";
 import { starteHermesAufPgliteMitAusfallVorab } from "./hilfe-7235-ausfall-vorab.js";
 
@@ -45,4 +46,15 @@ test("Ein unbekannter Laufname scheitert und nennt den falschen und die bekannte
       assert.ok(message.includes(name), `die Meldung nennt ${name}: ${message}`);
     return true;
   });
+});
+
+test("Scheitert eine Runde, auf die der Fristen-Lauf selbst nicht wartet, erfährt der Aufrufer die Meldung der Datenbank, und nach der Behebung gelingt der nächste Lauf", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const srv = await starteHermesAufPglite();
+  t.after(() => srv.stop());
+  await srv.hintergrund.anhalten();
+  await srv.sql("ALTER TABLE leitung_auflegen RENAME TO leitung_auflegen_weg");
+  await assert.rejects(srv.hintergrund.starte("fristen"), { message: 'relation "leitung_auflegen" does not exist' });
+
+  await srv.sql("ALTER TABLE leitung_auflegen_weg RENAME TO leitung_auflegen");
+  await assert.doesNotReject(srv.hintergrund.starte("fristen"));
 });
