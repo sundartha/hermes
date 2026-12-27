@@ -9,7 +9,6 @@ import { OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, makeTelnyxSigner, nowSecon
 import { starteAttrappe } from "./attrappen-server.js";
 import { starteAnAnbieter, postgresAenderungen, postgresVorhanden } from "./hermes-mit-postgres.js";
 import { WEBHOOK_ZUSTELLUNG_SECRET } from "./zwei-instanzen-postgres.js";
-import { starteDatenbankRelais } from "./datenbank-relais.js";
 import { starteAnrufstartAttrappe } from "./elevenlabs-anrufstart-attrappe.js";
 import { POSTGRES_VARIABLE } from "../gemeinsam/echtes-postgres.js";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
@@ -25,11 +24,8 @@ const CALLEE_BEIN = "cc_callee_frueh200";
 const EL_BEIN = "cc_el_frueh200";
 const ZIEL = "+4915112399014";
 const ZUSTAND_FEHLT = "rueckfall grund=zustand_fehlt";
-const LESEFEHLER_LOG = "[el-vorspann] ereignis fehlgeschlagen call=";
-const NACHLAUF_MS = 4_000;
 const GEBUCHT_SQL = "SELECT status, billed_at AS gebucht FROM call WHERE id = $1";
 const REGISTRIERUNG = "phnum_pg_seed";
-const TABELLE_WEG = "ALTER TABLE vorspann_zustand RENAME TO vorspann_zustand_weg";
 
 const beinFuer = (roh) => (roh.includes('-el"') ? EL_BEIN : CALLEE_BEIN);
 
@@ -92,10 +88,9 @@ async function mitAnbieter(t, lauf) {
   adresse.pathname = new URL(db.adresse).pathname;
   const verwaltung = new pg.Client({ connectionString: adresse.href });
   await verwaltung.connect();
-  const relais = await starteDatenbankRelais(db.adresse);
   const anbieter = await starteAnrufstartAttrappe({ t });
   const sql = (text, parameter) => verwaltung.query(text, parameter);
-  const starte = () => starteAnAnbieter({ ...db, adresse: relais.adresse, t }, anbieter, env);
+  const starte = () => starteAnAnbieter({ ...db, t }, anbieter, env);
   let a = await starte();
   let aenderungen;
   try {
@@ -113,11 +108,9 @@ async function mitAnbieter(t, lauf) {
       a = await starte();
       return a;
     };
-    await lauf({ a, neustart, sql, signer, aufrufe, relais, aenderungen, nochEinVersuch: nochEinVersuchMit(t) });
+    await lauf({ a, neustart, sql, signer, aufrufe, aenderungen });
   } finally {
-    relais.fortsetzen();
     await a.stop();
-    await relais.schliessen();
     await anbieter.schliessen();
     await aenderungen?.schliessen();
     await verwaltung.end();
@@ -132,30 +125,9 @@ const callIdVon = async (sql) => {
 
 const zaehle = (text, marke) => text.split(marke).length - 1;
 
-const ausgabeBis = (t, srv, bedingung) =>
-  warteBis(t, { quellen: [srv.ereignisse], kind: srv.child, ausgabe: () => srv.stdout }, () => bedingung(srv.stdout));
-
-const nochEinVersuchMit = (t) => async (srv, anzahl) => {
-  const fenster = { signal: AbortSignal.any([t.signal, AbortSignal.timeout(NACHLAUF_MS)]) };
-  try {
-    await ausgabeBis(fenster, srv, (ausgabe) => zaehle(ausgabe, LESEFEHLER_LOG) >= anzahl);
-  } catch (fehler) {
-    if (!fenster.signal.aborted) throw fehler;
-    throw new Error(`${anzahl} Lesefehler im Fenster von ${NACHLAUF_MS} ms nicht erreicht`, { cause: fehler });
-  }
-};
-
 function verstrichen(ms) {
   const signal = AbortSignal.timeout(ms);
   return new Promise((weiter) => signal.addEventListener("abort", weiter, { once: true }));
-}
-
-async function fruehes200MitLesefehler({ srv, sql, relais, signer, callId, art }) {
-  relais.anhalten();
-  const antwort = await ereignis(signer, srv, { callId, art });
-  assert.equal(antwort.status, HTTP_OK);
-  await sql(TABELLE_WEG);
-  relais.fortsetzen();
 }
 
 async function auflegenMitLangsamemLesefehler({ srv, sql, signer, callId, tabelle }) {
@@ -189,17 +161,3 @@ for (const { fall, tabelle } of [
       assert.equal(zaehle(frisch.stdout, ZUSTAND_FEHLT), 0);
     });
   });
-
-test("Andere Ereignisse als Auflegen werden nach dem frühen 200 nicht wiederholt", { timeout: ZEITGRENZE_MS }, async (t) => {
-  if (!postgresVorhanden()) return;
-  await mitAnbieter(t, async ({ a, neustart, sql, signer, relais, nochEinVersuch }) => {
-    assert.equal((await platziere(a)).status, HTTP_OK);
-    const callId = await callIdVon(sql);
-    const frisch = await neustart();
-    await fruehes200MitLesefehler({ srv: frisch, sql, relais, signer, callId, art: "call.answered" });
-    await ausgabeBis(t, frisch, (ausgabe) => ausgabe.includes(LESEFEHLER_LOG));
-    await assert.rejects(nochEinVersuch(frisch, 2), /nicht erreicht/);
-    assert.equal(zaehle(frisch.stdout, LESEFEHLER_LOG), 1);
-    assert.equal((await sql(GEBUCHT_SQL, [callId])).rows[0].status, "active");
-  });
-});

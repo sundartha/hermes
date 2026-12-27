@@ -59,14 +59,17 @@ test("Ein Server verarbeitet noch das Ende der Ansage, während sich ElevenLabs 
     await bisAnsageLaeuft(t, lage);
     for (const befehl of ERSTE_AENDERUNG_WARTET_SQL) await sql(befehl);
     await sql("SELECT pg_advisory_lock($1)", [SPERRE]);
+    let ansageBestaetigt = false;
+    const ansage = ansageEndet(lage, a).then(() => (ansageBestaetigt = true));
     try {
-      await ansageEndet(lage, a);
       await warteBis(t, { quellen: [sperren] }, async () => (await sperren.lesen()).sperren.some(({ locktype, objid }) => locktype === "advisory" && Number(objid) === SPERRE));
       await elNimmtAb(lage, b);
       await warten(t, () => istVerarbeitet(b, callId, "abgehoben"));
+      assert.equal(ansageBestaetigt, false, "Telnyx bekommt keine Bestaetigung, solange das Ende der Ansage nicht gespeichert ist");
     } finally {
       await sql("SELECT pg_advisory_unlock($1)", [SPERRE]);
     }
+    await ansage;
     await warten(t, () => istVerarbeitet(a, callId, "wiedergabe_ende"));
     await pruefeGenauEinmalVerbunden(t, lage);
   });

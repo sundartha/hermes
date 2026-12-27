@@ -10,6 +10,7 @@ import { mitZweiHermesAufPostgres, postgresVorhanden } from "./hermes-mit-postgr
 const ZEITGRENZE_MS = 120_000;
 const HTTP_OK = 200;
 const HTTP_SERVERFEHLER = 500;
+const HTTP_NICHT_ERREICHBAR = 503;
 const AUDIO = Buffer.alloc(200_000, 0xab);
 const CALLEE_BEIN = "cc_callee_andere";
 const EL_BEIN = "cc_el_andere";
@@ -110,13 +111,13 @@ test("Fehlt die Zeile in der Datenbank, endet der Anruf auf Instanz B mit zustan
   });
 });
 
-test("Ist die Zeile nicht lesbar, bleibt der Anruf aktiv, nichts wird aufgelegt und nichts als fehlender Zustand behandelt", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Ist die Zeile nicht lesbar, bekommt Telnyx 503, bleibt der Anruf aktiv, nichts wird aufgelegt und nichts als fehlender Zustand behandelt", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
   await mitAnbieter(t, {}, async ({ a, b, sql, signer, aufrufe, sobald }) => {
     assert.equal((await platziere(a)).status, HTTP_OK);
     const callId = await callIdVon(sql);
     await sql("ALTER TABLE vorspann_zustand RENAME COLUMN stand TO stand_unlesbar");
-    assert.equal((await ereignis(signer, b, { callId, art: "call.answered" })).status, HTTP_OK);
+    assert.equal((await ereignis(signer, b, { callId, art: "call.answered" })).status, HTTP_NICHT_ERREICHBAR);
     await sobald(() => b.stdout.includes(`${LADEN_FEHLT}${callId}`));
     assert.deepEqual((await sql(STATUS_SQL, [callId])).rows, [{ status: "active", failure_reason: null }]);
     assert.equal(zaehleMarke([a, b], ZUSTAND_FEHLT), 0);

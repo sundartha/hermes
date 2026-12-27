@@ -17,6 +17,7 @@ const ZIEL = "+4915112399004";
 const ZUSTAND_FEHLT = "rueckfall grund=zustand_fehlt";
 const STATUS_SQL = "SELECT status, failure_reason FROM call WHERE id = $1";
 const GEBUCHT_SQL = "SELECT status, billed_at AS gebucht FROM call WHERE id = $1";
+const ANGENOMMEN_SQL = "SELECT el_call_control_id FROM call WHERE id = $1";
 const TABELLE_WEG = "ALTER TABLE vorspann_zustand RENAME TO vorspann_zustand_weg";
 const TABELLE_DA = "ALTER TABLE vorspann_zustand_weg RENAME TO vorspann_zustand";
 
@@ -138,15 +139,20 @@ test("Wird das Auflegen nach der Wiederherstellung erneut zugestellt, legt Herme
   });
 });
 
-test("Ist die Zeile beim Abheben nicht lesbar, antwortet die Route weiter mit 200 und nichts wird aufgelegt", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Ist die Zeile beim Abheben nicht lesbar, antwortet die Route mit 503 und nichts wird aufgelegt; die erneute Zustellung startet genau eine Ansage", { timeout: ZEITGRENZE_MS }, async (t) => {
   if (!postgresVorhanden()) return;
-  await mitAnbieter(t, async ({ a, sql, signer, aufrufe }) => {
+  await mitAnbieter(t, async ({ a, sql, signer, aufrufe, quellen }) => {
     assert.equal((await platziere(a)).status, HTTP_OK);
     const callId = await callIdVon(sql);
     await sql(TABELLE_WEG);
-    assert.equal((await ereignis(signer, a, { callId, art: "call.answered" })).status, HTTP_OK);
+    assert.equal((await ereignis(signer, a, { callId, art: "call.answered" })).status, HTTP_NICHT_ERREICHBAR);
     assert.deepEqual((await sql(STATUS_SQL, [callId])).rows, [{ status: "active", failure_reason: null }]);
     assert.deepEqual(aufrufe.auflegen, []);
     assert.deepEqual(aufrufe.wiedergaben, []);
+    await sql(TABELLE_DA);
+    assert.equal((await ereignis(signer, a, { callId, art: "call.answered" })).status, HTTP_OK);
+    await warteBis(t, { quellen }, async () => aufrufe.wiedergaben.length > 0 && (await sql(ANGENOMMEN_SQL, [callId])).rows[0].el_call_control_id === EL_BEIN);
+    assert.equal(aufrufe.wiedergaben.length, 1);
+    assert.deepEqual(aufrufe.auflegen, []);
   });
 });
