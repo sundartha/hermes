@@ -6,10 +6,12 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { pathToFileURL } from "node:url";
 
 import { mutationUrteil } from "../../tools/pruefen.mjs";
 import { warteAufErgebnis } from "../gemeinsam/instanz-ausgabe.js";
-import { gemerkt, IM_TESTLAUF, mitProbe, mutationMitGestellterUhr, probeUmgebung, PRUEFEN, quelldateien, TESTLAUF, ZEITGRENZE } from "../helpers/mutation-probe.mjs";
+import { TESTGRUPPE } from "../gemeinsam/testgruppe.mjs";
+import { gemerkt, IM_TESTLAUF, MIT_GESTELLTER_UHR, mitProbe, mutationMitGestellterUhr, probeUmgebung, PRUEFEN, quelldateien, TESTLAUF, ZEITGRENZE } from "../helpers/mutation-probe.mjs";
 
 const FRIST_JE_TESTDATEI_MS = 180_000;
 const FRIST_JE_FEHLER_MS = 1_500_000;
@@ -86,28 +88,38 @@ test("Läuft die Gesamtfrist bei der Bestätigung mit Mutant ab, zählt der grü
 });
 
 const MELDET_SICH_UND_HAENGT = `import { connect } from "node:net";
-connect(process.env.PROBE_LEITUNG).on("connect", function melden() { this.write(String(process.pid)); });
+connect(process.env.PROBE_LEITUNG).on("connect", function melden() { this.write(String(process.pid)); }).on("close", () => process.exit()).resume();
 setInterval(() => {}, 1000);
 `;
 
-async function mitLaufendemTestlauf(ablauf) {
+const HAENGT_IN_EIGENER_PROZESSGRUPPE_WIE_DER_ECHTE_TESTLAUF = `import { gruppenlauf } from ${JSON.stringify(pathToFileURL(TESTGRUPPE).href)};
+gruppenlauf(["--input-type=module", "--eval", ${JSON.stringify(MELDET_SICH_UND_HAENGT)}], { stdio: "ignore" });
+`;
+
+const NACHFRIST_NACH_ABBRUCH_MS = 10_000;
+const UEBERGEHT_SIGTERM = `${MELDET_SICH_UND_HAENGT}
+process.on("SIGTERM", () => connect(process.env.PROBE_UHR).on("error", () => {}).write("${NACHFRIST_NACH_ABBRUCH_MS}"));
+`;
+
+async function mitLaufendemTestlauf(testlauf, ablauf) {
   const ordner = mkdtempSync("/tmp/leitung-");
   const leitung = join(ordner, "leitung");
   const server = createServer();
   await once(server.listen(leitung), "listening");
   try {
-    await mitProbe({ vorher: { ...VORHER, [TESTLAUF]: MELDET_SICH_UND_HAENGT }, nachher: { ...NACHHER, "src/neu.mjs": "export const neu = true;\n" } }, async (probe) => {
+    await mitProbe({ vorher: { ...VORHER, [TESTLAUF]: testlauf }, nachher: { ...NACHHER, "src/neu.mjs": "export const neu = true;\n" } }, async (probe) => {
       const vorDemLauf = quelldateien(probe);
-      const werkzeug = spawn(process.execPath, [PRUEFEN, "mutation", "--basis", probe.basis], { cwd: probe.repo, env: probeUmgebung(probe, { PROBE_LEITUNG: leitung }), stdio: "ignore", detached: true });
+      const werkzeug = spawn(process.execPath, [...MIT_GESTELLTER_UHR, PRUEFEN, "mutation", "--basis", probe.basis], { cwd: probe.repo, env: probeUmgebung(probe, { PROBE_LEITUNG: leitung, PROBE_UHR: join(ordner, "uhr") }), stdio: "ignore", detached: true });
       const beendet = once(werkzeug, "exit");
       const zuFrueh = beendet.then(([code]) => assert.fail(`Das Werkzeug endete mit ${code}, bevor ein Testlauf mit Fehler begann`));
       const [verbindung] = await warteAufErgebnis(() => "Start des Testlaufs mit Fehler", () => Promise.race([once(server, "connection"), zuFrueh]));
       const [pid] = await once(verbindung, "data");
       const testlaufBeendet = once(verbindung, "close");
       try {
-        await ablauf({ probe, vorDemLauf, werkzeug, beendet, testlaufBeendet });
+        await ablauf({ probe, vorDemLauf, werkzeug, beendet, testprozess: Number(pid) });
       } finally {
-        for (const ziel of [-werkzeug.pid, Number(pid)]) if (lebt(ziel)) process.kill(ziel, "SIGTERM");
+        if (lebt(-werkzeug.pid)) process.kill(-werkzeug.pid, "SIGTERM");
+        verbindung.end();
         await testlaufBeendet;
       }
     });
@@ -118,7 +130,7 @@ async function mitLaufendemTestlauf(ablauf) {
 }
 
 test("Wird der Lauf mit SIGKILL beendet, während ein Test mit Fehler läuft, steht unter src/ kein eingebauter Fehler, und nicht eingecheckte Änderungen sind noch da", ZEITGRENZE, async () => {
-  await mitLaufendemTestlauf(async ({ probe, vorDemLauf, werkzeug, beendet }) => {
+  await mitLaufendemTestlauf(MELDET_SICH_UND_HAENGT, async ({ probe, vorDemLauf, werkzeug, beendet }) => {
     werkzeug.kill("SIGKILL");
     await beendet;
     assert.deepEqual(quelldateien(probe), vorDemLauf);
@@ -126,16 +138,23 @@ test("Wird der Lauf mit SIGKILL beendet, während ein Test mit Fehler läuft, st
 });
 
 for (const [signal, code] of [["SIGTERM", 143], ["SIGINT", 130], ["SIGHUP", 129]]) {
-  test(`Wird der Lauf mit ${signal} abgebrochen, endet er mit ${code}, der laufende Test ist beendet, src/ unverändert, und im Temp-Ordner bleibt nichts liegen`, ZEITGRENZE, async () => {
-    await mitLaufendemTestlauf(async ({ probe, vorDemLauf, werkzeug, beendet, testlaufBeendet }) => {
+  test(`Wird der Lauf mit ${signal} abgebrochen, endet er mit ${code}, der Testprozess in seiner eigenen Prozessgruppe ist beendet, src/ unverändert, und im Temp-Ordner bleibt nichts liegen`, ZEITGRENZE, async () => {
+    await mitLaufendemTestlauf(HAENGT_IN_EIGENER_PROZESSGRUPPE_WIE_DER_ECHTE_TESTLAUF, async ({ probe, vorDemLauf, werkzeug, beendet, testprozess }) => {
       werkzeug.kill(signal);
       assert.deepEqual(await beendet, [code, null]);
-      await warteAufErgebnis(() => "Ende des Testlaufs mit Fehler nach dem Abbruch", () => testlaufBeendet);
+      assert.deepEqual({ testprozessLebt: lebt(testprozess), imTempOrdner: readdirSync(probe.temp) }, { testprozessLebt: false, imTempOrdner: [] });
       assert.deepEqual(quelldateien(probe), vorDemLauf);
-      assert.deepEqual(readdirSync(probe.temp), []);
     });
   });
 }
+
+test("Übergeht ein Testlauf nach dem Abbruch das SIGTERM, beendet ihn das Werkzeug nach 10 Sekunden hart, endet mit 143 und lässt im Temp-Ordner nichts liegen", ZEITGRENZE, async () => {
+  await mitLaufendemTestlauf(UEBERGEHT_SIGTERM, async ({ probe, werkzeug, beendet, testprozess }) => {
+    werkzeug.kill("SIGTERM");
+    assert.deepEqual(await warteAufErgebnis(() => "Ende des Werkzeugs nach dem Abbruch", () => beendet), [143, null]);
+    assert.deepEqual({ testprozessLebt: lebt(testprozess), imTempOrdner: readdirSync(probe.temp) }, { testprozessLebt: false, imTempOrdner: [] });
+  });
+});
 
 test("Die Zusammenfassung nennt jede Testdatei aus liefNoch mit Laufzeit in der Zeile des Mutanten, und der Mutant bleibt rot", () => {
   const ordner = mkdtempSync(join(tmpdir(), "mutation-haengt-urteil-"));

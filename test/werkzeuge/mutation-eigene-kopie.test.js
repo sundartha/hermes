@@ -113,3 +113,18 @@ test("Testläufe mit und ohne Fehler sehen neue, nicht eingecheckte Dateien, abe
     assert.deepEqual(gemerkt(probe, "dateien.txt"), ["test/neue-hilfe.js", "test/neue-hilfe.js", "test/neue-hilfe.js"], "ein Lauf mit Fehler und zwei Kontrollen");
   });
 });
+
+const MERKT_ORT_DES_PAKETS = `import { realpathSync } from "node:fs";
+import { relative } from "node:path";
+import { merke } from ${JSON.stringify(IM_TESTLAUF)};
+merke("pakete.txt", relative(realpathSync("."), realpathSync("node_modules/paket/index.js")));
+process.exitCode = 1;
+`;
+
+test("Testläufe mit und ohne Fehler finden die Pakete in ihrem eigenen Ordner, damit auch ein Docker-Container, der nur diesen Ordner einhängt, sie hat", ZEITGRENZE, async () => {
+  const vorher = { "src/summe.js": quelle("wert"), "test/a.test.js": "", [TESTLAUF]: MERKT_ORT_DES_PAKETS };
+  await mitProbe({ vorher, nachher: { "src/summe.js": ORIGINAL }, pakete: { "paket/index.js": "export {};\n" } }, async (probe) => {
+    await mutation(probe);
+    assert.deepEqual(gemerkt(probe, "pakete.txt"), ["node_modules/paket/index.js", "node_modules/paket/index.js", "node_modules/paket/index.js"], "ein Lauf mit Fehler und zwei Kontrollen");
+  });
+});

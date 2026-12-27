@@ -19,6 +19,7 @@ for (const { fall, text, stelle, art, ersatz, erwartet } of [
   { fall: "ein Und vor ?? bleibt durch Klammern gültiger Code", text: "x ?? y ?? z", stelle: "x ?? y", art: "LogicalOperator", ersatz: "x && y", erwartet: "(x && y) ?? z" },
   { fall: "fällt eine Verneinung weg, bleibt ihr Inhalt zusammen", text: "x && !(a || b)", stelle: "!(a || b)", art: "BooleanLiteral", ersatz: "a || b", erwartet: "x && (a || b)" },
   { fall: "fällt ein Methodenaufruf weg, bleibt sein Objekt zusammen", text: '(p ?? "").trim()', stelle: '(p ?? "").trim()', art: "MethodExpression", ersatz: 'p ?? ""', erwartet: '(p ?? "")' },
+  { fall: "ein geänderter Methodenaufruf mitten in einer ?.-Kette überspringt bei undefined weiter den Rest der Kette", text: "name?.toLowerCase().trim()", stelle: "name?.toLowerCase()", art: "MethodExpression", ersatz: "name?.toUpperCase()", erwartet: "name?.toUpperCase().trim()" },
   { fall: "ein geleerter Funktionsrumpf bekommt keine Klammern", text: "function f() { return 1; }", stelle: "{ return 1; }", art: "BlockStatement", ersatz: "{}", erwartet: "function f() {}" },
   { fall: "ein geleerter case-Zweig bekommt keine Klammern", text: 'case "a": return 1;', stelle: 'case "a": return 1;', art: "ConditionalExpression", ersatz: 'case "a":', erwartet: 'case "a":' },
   { fall: "ein entferntes ?. lässt den Aufruf dahinter stehen", text: "k?.l?.find(g)", stelle: "k?.l?.find", art: "OptionalChaining", ersatz: "k?.l.find", erwartet: "k?.l.find(g)" },

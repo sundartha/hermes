@@ -8,13 +8,13 @@ import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 import { saubereUmgebung, testlaufMessen } from "./abdeckung-im-plan.mjs";
 
 const WURZEL = resolve(import.meta.dirname, "../..");
-const GESTELLTE_UHR = join(WURZEL, "test/werkzeuge/gestellte-uhr.mjs");
 const ERGEBNISZEILE = /^(\S+):(\d+)\/(\d+) (.+?) → (.*?) (\S*) \(\d+ s, (\d+) Läufe\)$/gm;
 const NICHT_EINGECHECKT = ["node_modules", ".pruefung", ""].join("\n");
 
 export const PRUEFEN = join(WURZEL, "tools/pruefen.mjs");
 export const TESTLAUF = "test/testbaenke-run.mjs";
 export const IM_TESTLAUF = pathToFileURL(join(import.meta.dirname, "mutation-im-testlauf.mjs")).href;
+export const MIT_GESTELLTER_UHR = ["--import", join(WURZEL, "test/werkzeuge/gestellte-uhr.mjs")];
 export const ZEITGRENZE = { timeout: 240_000 };
 
 export const AUFZEICHNENDER_TESTLAUF = `import { merkeLauf } from ${JSON.stringify(IM_TESTLAUF)};
@@ -33,11 +33,16 @@ export function legeAn(ordner, dateien) {
   }
 }
 
-function probeAnlegen(arbeit, { vorher, nachher }) {
+function paketeAnlegen(ordner, pakete) {
+  if (pakete === undefined) symlinkSync(join(WURZEL, "node_modules"), ordner, "dir");
+  else legeAn(ordner, pakete);
+}
+
+function probeAnlegen(arbeit, { vorher, nachher, pakete }) {
   const probe = { arbeit, repo: join(arbeit, "repo"), merk: join(arbeit, "merk"), temp: join(arbeit, "temp"), ablage: join(arbeit, "ablage"), stellen: join(arbeit, "stellen/mutanten.json") };
   for (const ordner of [probe.repo, probe.merk, probe.temp, probe.ablage]) mkdirSync(ordner);
   imRepo(probe.repo, "init", "-q");
-  symlinkSync(join(WURZEL, "node_modules"), join(probe.repo, "node_modules"), "dir");
+  paketeAnlegen(join(probe.repo, "node_modules"), pakete);
   legeAn(probe.repo, { ".gitignore": NICHT_EINGECHECKT, "package.json": JSON.stringify({ type: "module" }), [TESTLAUF]: AUFZEICHNENDER_TESTLAUF, ...vorher });
   imRepo(probe.repo, "add", "--", ".");
   imRepo(probe.repo, "commit", "-q", "-m", "basis");
@@ -72,7 +77,7 @@ export async function mutation(probe, optionen) {
 export async function mutationMitGestellterUhr(probe, umgebung = {}) {
   const ordner = mkdtempSync("/tmp/uhr-");
   try {
-    return await mutation(probe, { umgebung: { ...umgebung, PROBE_UHR: join(ordner, "uhr") }, node: ["--import", GESTELLTE_UHR] });
+    return await mutation(probe, { umgebung: { ...umgebung, PROBE_UHR: join(ordner, "uhr") }, node: MIT_GESTELLTER_UHR });
   } finally {
     rmSync(ordner, { recursive: true, force: true });
   }
