@@ -22,6 +22,9 @@ const HANDY_ANRUFER_MERKEN_SQL = `UPDATE tenant SET handy_anrufer = $2
   WHERE id = $1 AND handy_fenster_bis > now()
     AND (handy_anrufer IS NULL OR handy_anrufer IN ('', $2))
   RETURNING id`;
+const HANDY_BESTAETIGEN_SQL = `UPDATE tenant SET private_number = handy_anrufer, handy_fenster_bis = NULL, handy_anrufer = NULL
+  WHERE id = $1 AND handy_fenster_bis > now() AND handy_anrufer = $2 AND handy_anrufer <> ''
+  RETURNING id`;
 const HANDY_FENSTER_SPALTEN = ["handy_fenster_bis", "handy_anrufer"].map(
   (spalte) => `CASE WHEN t.handy_fenster_bis > now() THEN t.${spalte} END AS ${spalte}`,
 );
@@ -316,6 +319,7 @@ function macheEinstellungsSchreiber(schreiben: Schreiben): {
 function macheHandyVerbinden(schreiben: Schreiben): {
   handyFensterOeffnen: (tenantId: string) => Promise<void>;
   handyAnruferMerken: (tenantId: string, anrufer: string) => Promise<boolean>;
+  handyBestaetigen: (tenantId: string, nummer: unknown) => Promise<boolean>;
 } {
   async function handyFensterOeffnen(tenantId: string): Promise<void> {
     await schreiben(tenantId, (client) => client.query(HANDY_FENSTER_OEFFNEN_SQL, [tenantId]));
@@ -326,7 +330,12 @@ function macheHandyVerbinden(schreiben: Schreiben): {
     return rows.length > 0;
   }
 
-  return { handyFensterOeffnen, handyAnruferMerken };
+  async function handyBestaetigen(tenantId: string, nummer: unknown): Promise<boolean> {
+    const { rows } = await schreiben(tenantId, (client) => client.query(HANDY_BESTAETIGEN_SQL, [tenantId, text(nummer)]));
+    return rows.length > 0;
+  }
+
+  return { handyFensterOeffnen, handyAnruferMerken, handyBestaetigen };
 }
 
 export function macheKundeSql({

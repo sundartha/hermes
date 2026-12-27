@@ -83,9 +83,9 @@ export interface StartAbhaengigkeiten {
 
 const webLoginInfraReady = (config: StartKonfiguration): boolean => Boolean(config.auth.sessionSecret);
 
-const REQUIRED_CONFIG = (
+const LLM_PFLICHT = (
   config: StartKonfiguration,
-  { llmProvider, begruessungslautPfad }: StartAbhaengigkeiten,
+  { llmProvider }: StartAbhaengigkeiten,
 ): Voraussetzung[] => [
   {
     fehlt: () =>
@@ -102,6 +102,13 @@ const REQUIRED_CONFIG = (
       config.llm.llmProvider === llmProvider.OPENAI_KOMPATIBEL && !config.llm.llmApiKey,
     name: "LLM_API_KEY (weil LLM_PROVIDER=openai-kompatibel)",
   },
+];
+
+const REQUIRED_CONFIG = (
+  config: StartKonfiguration,
+  abhaengigkeiten: StartAbhaengigkeiten,
+): Voraussetzung[] => [
+  ...LLM_PFLICHT(config, abhaengigkeiten),
   {
     fehlt: () => !config.server.publicUrl || config.server.publicUrl.includes("CHANGE-ME"),
     name: "PUBLIC_URL",
@@ -119,10 +126,13 @@ const REQUIRED_CONFIG = (
   {
     fehlt: () =>
       config.voice.elevenLabsInbound.begruessungslautEnabled &&
-      !existsSync(path.join(config.server.publicDir, begruessungslautPfad)),
-    name: `Begruessungslaut-Asset (public${begruessungslautPfad} fehlt - node scripts/render-begruessungslaut.mjs)`,
+      !existsSync(path.join(config.server.publicDir, abhaengigkeiten.begruessungslautPfad)),
+    name: `Begruessungslaut-Asset (public${abhaengigkeiten.begruessungslautPfad} fehlt - node scripts/render-begruessungslaut.mjs)`,
   },
 ];
+
+const fehlendeNamen = (voraussetzungen: Voraussetzung[]): string[] =>
+  voraussetzungen.filter((eintrag) => eintrag.fehlt()).map((eintrag) => eintrag.name);
 
 function sharedTokenFindings({
   statusToken,
@@ -230,9 +240,11 @@ function warnConfigurationHints(
 
 export function pruefungenStartMit(abhaengigkeiten: StartAbhaengigkeiten): {
   assertConfig: () => boolean;
+  fehlendeLlmEinstellungen: () => string[];
 } {
   const { standardConfig, erkenneProduktion, productionAuthHints } = abhaengigkeiten;
   return {
+    fehlendeLlmEinstellungen: () => fehlendeNamen(LLM_PFLICHT(standardConfig(), abhaengigkeiten)),
     assertConfig() {
       const config = standardConfig();
       const isProduction = erkenneProduktion();
@@ -243,9 +255,7 @@ export function pruefungenStartMit(abhaengigkeiten: StartAbhaengigkeiten): {
       });
       const missing = [
         ...fehlendePflichtEinstellungen(umgebungName, umgebung),
-        ...REQUIRED_CONFIG(config, abhaengigkeiten)
-          .filter((eintrag) => eintrag.fehlt())
-          .map((eintrag) => eintrag.name),
+        ...fehlendeNamen(REQUIRED_CONFIG(config, abhaengigkeiten)),
       ];
       const fatal = fatalConfigFindings(config, isProduction, abhaengigkeiten);
       if (missing.length || fatal.length) reportFatalConfig(missing, fatal);

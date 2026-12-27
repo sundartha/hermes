@@ -307,6 +307,7 @@ export function speicherBereiche(speicher) {
       setPrivateNumber: async (tenantId, nummer) => speicher.setPrivateNumber(tenantId, nummer),
       handyFensterOeffnen: async (tenantId) => speicher.handyFensterOeffnen(tenantId),
       handyAnruferMerken: async (tenantId, anrufer) => speicher.handyAnruferMerken(tenantId, anrufer),
+      handyBestaetigen: async (tenantId, nummer) => speicher.handyBestaetigen(tenantId, nummer),
       tenantStripe: async (tenantId) => (await speicher.aboGelesen(tenantId)).stripe,
       tenantSubscription: async (tenantId) => (await speicher.aboGelesen(tenantId)).abo,
     },

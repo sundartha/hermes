@@ -86,7 +86,7 @@ export function anrufkarte(html, browser = {}) {
     text: (selektor) => hole(selektor).textContent,
     ergebniszeile: () => hole(ERGEBNISZEILE).textContent,
     sichtbar: (zeile) => hole(`[data-row="${zeile}"]`).style.display !== "none",
-    erreicht: () => (hole('[data-row="reached"]').style.display === "" && hole(ERREICHT).textContent) || NICHT_ZU_SEHEN,
+    erreicht: () => (hole('[data-row="reached"]').style.display === "" ? hole(ERREICHT).textContent : NICHT_ZU_SEHEN),
   };
 }
 

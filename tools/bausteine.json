@@ -244,7 +244,7 @@
       ],
       "nutzt": [],
       "fachlogik": [
-        "^src/telephony/(answered-by|voice-locale)\\.[jt]s$"
+        "^src/telephony/voice-locale\\.[jt]s$"
       ]
     },
     {
@@ -402,7 +402,6 @@
     "src/store/zustand/besitz.js",
     "src/store/zustand/grundlagen.js",
     "src/store/zustand/nutzung.js",
-    "src/telephony/adapters/telnyx/config-read.js",
     "src/telephony/adapters/telnyx/messaging.js",
     "src/telephony/adapters/telnyx/numbers.js",
     "src/telephony/adapters/telnyx/voice.js",

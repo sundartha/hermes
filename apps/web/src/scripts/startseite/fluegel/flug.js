@@ -9,7 +9,7 @@ const HALBKREIS_GRAD = 180;
 const ZIFFERN = 3;
 const AM_FENSTER = () => ({ left: 0, top: 0 });
 
-export function beruehrtFenster(element) {
+function beruehrtFenster(element) {
   const { top, bottom } = element.getBoundingClientRect();
   return bottom >= 0 && top <= innerHeight;
 }
@@ -32,13 +32,13 @@ function neuesTempo() {
   };
 }
 
-function schattenBei({ breite, dreh, luft }, massstab) {
+function schattenBei({ breite, dreh, luft, seite }, massstab) {
   const { schatten } = MASS;
   const mass = Math.max(schatten.min, Math.min(schatten.max, breite / schatten.breite));
   const [quer, tief, deckkraft] = [schatten.quer, schatten.tief, schatten.deckkraft].map(([sitzend, dazu]) => sitzend + dazu * luft);
   const winkel = (-dreh * Math.PI) / HALBKREIS_GRAD;
   const [cos, sin] = [Math.cos(winkel), Math.sin(winkel)].map((wert) => (wert * mass) / massstab);
-  return { quer: quer * cos - tief * sin, tief: quer * sin + tief * cos, unschaerfe: (schatten.unschaerfe * luft) / massstab, deckkraft };
+  return { quer: Math.sign(seite) * (quer * cos - tief * sin), tief: quer * sin + tief * cos, unschaerfe: (schatten.unschaerfe * luft) / massstab, deckkraft };
 }
 
 function schwebe(lage, { stellung, tempo, jetzt }) {
@@ -50,6 +50,7 @@ function schwebe(lage, { stellung, tempo, jetzt }) {
     oben: lage.oben - stellung.auftrieb * breite * MASS.auftrieb + luft * Math.sin(jetzt / dauer) * hoehe,
     dreh: lage.dreh + luft * begrenze(tempo.quer * MASS.neigungJeTempo, MASS.neigungMax) + MASS.neigungWippen * stellung.wippt,
     breite,
+    seite: lage.seite ?? 1,
     gezeigt: breite * (1 + MASS.groesser * luft),
   };
 }
@@ -71,9 +72,9 @@ export function starteFlug(bild, { klasse, neueBahn, einsetzen, nurBei = [docume
   let nummer = 0;
   let naechstes = null;
 
-  const setze = ({ links, oben, dreh }, massstab) => {
+  const setze = ({ links, oben, dreh, seite }, massstab) => {
     const { left, top } = ursprung();
-    flaeche.style.transform = `translate(${links - left - fuss[0]}px, ${oben - top - fuss[1]}px) rotate(${dreh}deg) scale(${massstab})`;
+    flaeche.style.transform = `translate(${links - left - fuss[0]}px, ${oben - top - fuss[1]}px) rotate(${dreh}deg) scale(${massstab * seite}, ${massstab})`;
   };
   const istImFenster = ({ oben, gezeigt }) => oben > -gezeigt && oben - (1 + hoeheJeBreite) * gezeigt < innerHeight;
 

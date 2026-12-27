@@ -248,7 +248,7 @@ export const { productionFootguns, productionAuthHints } = pruefungenProduktionM
   kanonischeAudience,
 });
 
-export const { assertConfig } = pruefungenStartMit({
+export const { assertConfig, fehlendeLlmEinstellungen } = pruefungenStartMit({
   standardConfig: pruefSicht,
   fehlerliste: configFatalErrors,
   erkenneProduktion: detectProduction,

@@ -1,3 +1,5 @@
+import { csvEnv } from "../utils/eingang.ts";
+
 const NUM_ENV_INTEGER_PATTERN = /^[+-]?\d+$/;
 const NUM_ENV_DECIMAL_PATTERN = /^[+-]?(\d+(\.\d*)?|\.\d+)$/;
 
@@ -201,13 +203,6 @@ function textEnv(raw: string | undefined, standard: string): string {
     return standard;
   }
   return raw;
-}
-
-function csvEnv(raw: string | undefined): string[] {
-  return (raw ?? "")
-    .split(",")
-    .map((eintrag) => eintrag.trim())
-    .filter(Boolean);
 }
 
 function routeCentsEnvMit(fehlerliste: string[]) {

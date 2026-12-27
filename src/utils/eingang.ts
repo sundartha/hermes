@@ -97,6 +97,7 @@ export {
   VERBATIM_QUOTE_MIN_WORDS,
   clampAtWordBoundary,
   containsVerbatimQuote,
+  csvEnv,
   escapeXml,
   stripQuotedSpans,
 } from "./text.ts";

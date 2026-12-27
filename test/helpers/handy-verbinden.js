@@ -8,6 +8,7 @@ const HTTP_OK = 200;
 const ABGEWIESEN_TEXML = '<?xml version="1.0" encoding="UTF-8"?><Response><Reject reason="busy"/></Response>';
 
 export const KLICK_PFAD = "/api/self-service/private-number/connect";
+const BESTAETIGEN_PFAD = "/api/self-service/private-number/confirm";
 export const ABGEWIESEN = "abgewiesen";
 export const GESPRAECH = "gespraech";
 export const ANSAGE = "ansage";
@@ -39,6 +40,16 @@ export async function fensterOeffnen(srv, cookie) {
   assert.deepEqual(JSON.parse(text), { ok: true });
 }
 
+export async function bestaetige(srv, cookie, koerper) {
+  const antwort = await abrufMitFrist(`${srv.localUrl}${BESTAETIGEN_PFAD}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...(cookie && { cookie }) },
+    body: JSON.stringify(koerper),
+  });
+  const text = await antwort.text();
+  return { status: antwort.status, text };
+}
+
 export async function kundenbereich(srv, cookie) {
   const antwort = await abrufMitFrist(`${srv.localUrl}/api/self-service/state`, { headers: { cookie } });
   const text = await antwort.text();
@@ -67,5 +78,7 @@ export async function rufeAn(srv, { von, an, callSid = `CA-handy-${(anrufZaehler
     body: new URLSearchParams({ CallSid: callSid, From: von, To: an }),
   });
   assert.equal(antwort.status, HTTP_OK);
+  const typ = antwort.headers.get("content-type") ?? "";
+  assert.ok(typ.startsWith("text/xml"), `Telnyx erkennt die Antwort nur als text/xml, Content-Type war: "${typ}"`);
   return ausgang(await antwort.text());
 }

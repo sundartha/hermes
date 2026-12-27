@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { parseSpeakEvent } from "./speak-events.ts";
-import { parseAnsweredBy } from "../../answered-by.ts";
 import { CALL_CONTROL_EREIGNIS } from "../../call-control-ereignis.ts";
 
 const EREIGNIS_VON_TYP = Object.freeze({
@@ -45,10 +44,6 @@ export function parseWiedergabeStatus(body) {
   return body?.data?.payload?.status ?? null;
 }
 
-export function parseSpeechResult(body) {
-  return (body.Transcript || body.SpeechResult || "").trim();
-}
-
 const SAFE_CAUSE_TOKEN = /^[A-Za-z0-9_.:-]{1,48}$/;
 function safeCauseToken(value) {
   const text = z.string().safeParse(value);
@@ -75,13 +70,9 @@ export function parseSpeakOutcome(body) {
   return parseSpeakEvent(body);
 }
 
-export { parseAnsweredBy };
-
 export const telnyxWebhookEvents = {
-  parseSpeechResult,
   parseLifecycleEvent,
   parseSpeakOutcome,
-  parseAnsweredBy,
   parseCallControlEvent,
   parseWiedergabeStatus,
 };
