@@ -14,9 +14,17 @@ function nebenDemNamen(name, anrufer) {
   return [box.right + quer * schrift, box.top + hoch * schrift];
 }
 
-function platzAn(fassung, { an, quer, hoch }) {
+const abschnittVon = (fassung, stellen) => fassung.querySelector(stellen.map(({ an }) => an).join(", ")).closest("section");
+
+function sichtbareStelle(fassung, stellen) {
+  const vorhanden = stellen.map((stelle) => ({ ...stelle, element: fassung.querySelector(stelle.an) })).filter(({ element }) => element);
+  return vorhanden.find(({ element }) => element.getClientRects().length > 0) ?? vorhanden[0];
+}
+
+function platzAn(fassung, stellen) {
+  const { element, quer, hoch } = sichtbareStelle(fassung, stellen);
   const platz = matchMedia(HOCHKANT_WIE_IN_SCHUTZ_CSS).matches ? hoch : quer;
-  const box = fassung.querySelector(an).getBoundingClientRect();
+  const box = element.getBoundingClientRect();
   return { links: box.left + box.width * platz.quer, oben: box.top + box.height * platz.hoch, breite: box.width * platz.breite, dreh: platz.dreh, luft: platz.luft };
 }
 
@@ -61,7 +69,7 @@ function vomRand(lage, draussen) {
 export function neueBahn(fassung, { logo, hoeheJeBreite, beimAbheben, signal }) {
   const namensplatz = neuerNamensplatz(fassung, { mass: MASS.name, zielBei: nebenDemNamen });
   const zurGeschichte = neuerWechsel(fassung.querySelector("[data-geschichte]"));
-  const wechsel = MASS.stationen.map(({ an }) => neuerWechsel(fassung.querySelector(an).closest("section")));
+  const wechsel = MASS.stationen.map((stellen) => neuerWechsel(abschnittVon(fassung, stellen)));
   const auftakt = neuerAuftakt(logo, { mass: MASS.auftakt, beimAbheben });
   const huepfe = neuerSprung(fassung, { mass: MASS.wechsel, signal });
 

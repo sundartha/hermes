@@ -30,7 +30,7 @@ function floatsIn(stop) {
 }
 
 function onProCard(wing) {
-  const card = sectionOf("preise").querySelector(".tarif-pro").getBoundingClientRect();
+  const card = [...sectionOf("preise").querySelectorAll(".tarif-pro, .tk-pro")].find((element) => element.checkVisibility()).getBoundingClientRect();
   const { left } = middleOf(wing);
   return left > card.left && left < card.right && wing.bottom > card.top - wing.height / HALF && wing.bottom < card.bottom;
 }
