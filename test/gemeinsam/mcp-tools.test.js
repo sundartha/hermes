@@ -461,7 +461,7 @@ test("[NIE1] Werkzeuge und Widget-Ressourcen erscheinen in der festen Folge, mit
 const EXPECTED_GATEWAY_ROUTES = [
   "POST /api/calls",
   `GET /api/calls/${CALL_ID}/consult`,
-  `GET /api/calls/${CALL_ID}`,
+  `GET /api/calls/${CALL_ID}?language=en`,
   `POST /api/calls/${CALL_ID}/consult/answer`,
   `GET /api/calls/${CALL_ID}`,
   `GET /api/calls/${CALL_ID}?language=en`,

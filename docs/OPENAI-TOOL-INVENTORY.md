@@ -158,6 +158,9 @@ to an external party on at least one path is `true`, even if some invocations se
     timestamp, which each call overwrites with the current time (`src/store/state-ops.js#noteConsultPoll`);
     it is stored on the call record (`src/store/anrufe.js#noteConsultPoll`). A repeated identical call therefore refreshes that one
     timestamp and adds nothing else.
+  - `language` (optional) - the language the user writes in. Once the call has ended, the result
+    texts come in that language, without it in English
+    (`src/mcp/rueckfrage.ts#registerAwaitCallEvent`).
 - **answer_consult** (registered `src/mcp/mcp-tools.js#uiTool("answer_consult")`, REST
   `POST /api/calls/:id/consult/answer`, `src/anrufe/routen/api-calls.ts#router.post("/api/calls/:id/consult/answer")`).
   - `readOnlyHint: false` - with `status="final"` it adds the answers to the running call's
