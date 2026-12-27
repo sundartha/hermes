@@ -10,6 +10,8 @@ export const bogenBei = (anteil) => Math.sin(Math.PI * anteil);
 export const luftBei = (anteil) => Math.min(1, LUFT_JE_BOGEN * bogenBei(anteil));
 export const naehere = (dt, tempo) => 1 - Math.exp(-dt * tempo);
 
+const ueberDenBuchstaben = (nochQuer, breite, hoechstens) => Math.min(Math.abs(nochQuer), hoechstens * breite);
+
 export function neuerNamensplatz(fassung, { mass, zielBei }) {
   const anrufer = fassung.querySelector("[data-anrufer]");
   const name = anrufer.querySelector(".ki-name");
@@ -22,30 +24,35 @@ export function neuerNamensplatz(fassung, { mass, zielBei }) {
     const ziel = [links, oben + scrollY];
     ort = (ort ?? ziel).map((wert, achse) => mische(wert, ziel[achse], naehere(dt, mass.nachfuehren)));
     const breite = parseFloat(getComputedStyle(name).fontSize) * mass.breiteJeSchrift;
-    const ueberDenBuchstaben = Math.min(Math.abs(links - ort[0]), mass.hoechstensAnheben * breite);
-    return { links: ort[0], oben: ort[1] - scrollY - ueberDenBuchstaben, breite, dreh: mass.dreh };
+    return { links: ort[0], oben: ort[1] - scrollY - ueberDenBuchstaben(links - ort[0], breite, mass.hoechstensAnheben), breite, dreh: mass.dreh };
   };
 }
 
 export function neuerAuftakt(logo, { mass, beimAbheben }) {
   const start = performance.now();
   let anteil = 0;
+  let abgehoben = null;
   let ort = null;
   const miss = () => {
     const box = logo.getBoundingClientRect();
     ort = { links: box.left + box.width * HALB, oben: box.bottom + scrollY, breite: box.width, dreh: mass.logoDreh };
   };
-  const fliege = (lage, jetzt, dt) => {
-    if (anteil === 0) miss();
-    if (anteil === 0 && (scrollY > mass.scrollPx || jetzt - start > mass.warteMs)) beimAbheben();
-    else if (anteil === 0) return { ...ort, oben: ort.oben - scrollY, luft: 0 };
-    anteil = Math.min(1, anteil + dt / mass.dauer);
+  const fliege = (lage, jetzt) => {
+    if (abgehoben === null) {
+      miss();
+      if (scrollY <= mass.scrollPx && jetzt - start <= mass.warteMs) return { ...ort, oben: ort.oben - scrollY, luft: 0 };
+      abgehoben = jetzt;
+      beimAbheben();
+    }
+    anteil = klemme((jetzt - abgehoben) / SEKUNDE_MS / mass.dauer);
     const [quer, tief] = [glatt(strecke(anteil, mass.querVon, mass.querBis)), glatt(strecke(anteil, 0, mass.tiefBis))];
-    const schwung = bogenBei(strecke(anteil, mass.querVon, 1)) * mass.bogen * lage.breite;
+    const links = mische(ort.links, lage.links, quer);
+    const breite = mische(ort.breite, lage.breite, tief) * (1 - mass.kleiner * bogenBei(anteil));
+    const schwung = Math.max(bogenBei(strecke(anteil, mass.querVon, 1)) * mass.bogen * lage.breite, tief * ueberDenBuchstaben(lage.links - links, breite, mass.hoechstensAnheben));
     return {
-      links: mische(ort.links, lage.links, quer),
+      links,
       oben: mische(ort.oben - scrollY, lage.oben, tief) - schwung,
-      breite: mische(ort.breite, lage.breite, tief) * (1 - mass.kleiner * bogenBei(anteil)),
+      breite,
       dreh: mische(mass.logoDreh, lage.dreh, quer),
       luft: Math.max(lage.luft, luftBei(anteil)),
     };

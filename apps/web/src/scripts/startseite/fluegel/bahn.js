@@ -79,7 +79,7 @@ export function neueBahn(fassung, { logo, hoeheJeBreite, beimAbheben, signal }) 
     const letzte = stationen.findLastIndex(({ angekommen }) => angekommen);
     const zurNaechsten = stationen[letzte + 1]?.draussen ?? 0;
     const amNamen = huepfe({ ...namensplatz(jetzt), luft: 0 }, jetzt);
-    if (!auftakt.istVorbei()) return halteUnterAnmelden(auftakt.fliege(amNamen, jetzt, dt), hoeheJeBreite);
+    if (!auftakt.istVorbei()) return halteUnterAnmelden(auftakt.fliege(amNamen, jetzt), hoeheJeBreite);
     if (letzte >= 0) return vomRand(platzAn(fassung, MASS.stationen[letzte]), Math.max(stationen[letzte].draussen, zurNaechsten));
     if (geschichte.angekommen && fuehrung) return vomRand(platzInDerGeschichte(fuehrung), Math.max(geschichte.draussen, zurNaechsten));
     return halteUnterAnmelden(amNamen, hoeheJeBreite);
