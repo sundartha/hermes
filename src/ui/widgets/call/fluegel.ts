@@ -7,9 +7,15 @@ const WING_FPS_CAP = 60;
 
 export class Fluegel {
   private griff: FluegelGriff | null = null;
+  private still = false;
 
   setStatus(status: string): void {
     if (this.griff) this.griff.setStatus(status);
+  }
+
+  haltStill(still: boolean): void {
+    this.still = still;
+    this.griff?.haltStill(still);
   }
 
   anstossen(): void {
@@ -22,7 +28,7 @@ export class Fluegel {
     const bild = anzeige.element("[data-wing] img");
     if (!wirt || !bild) return;
     try {
-      this.griff = mount(wirt, { size: WING_CANVAS_SIZE_PX, src: bild.src, image: bild, status, fpsCap: WING_FPS_CAP });
+      this.griff = mount(wirt, { size: WING_CANVAS_SIZE_PX, src: bild.src, image: bild, status, still: this.still, fpsCap: WING_FPS_CAP });
       const wing = anzeige.element("[data-wing]");
       if (wing?.style) wing.style.display = "none";
     } catch {

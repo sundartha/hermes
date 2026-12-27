@@ -60,6 +60,11 @@ export class Karte implements Ziel {
     });
   }
 
+  haltStill(still: boolean): void {
+    this.anzeige.element(".w")?.toggleAttribute?.("data-still", still);
+    this.fluegel.haltStill(still);
+  }
+
   status(): string {
     return this.aktuell;
   }
