@@ -8,8 +8,9 @@ const TREFFER = "test/z-treffer.test.js";
 
 const testlauf = (bemerkt) => `import { gemerkteLaeufe, merkeLauf, mitFehler, testdatei } from ${JSON.stringify(IM_TESTLAUF)};
 merkeLauf();
-const vierteFruehereDateiGestartet = () => gemerkteLaeufe().filter((lauf) => lauf.testdatei.startsWith("test/a")).length > 3;
-if (mitFehler() && testdatei !== "${TREFFER}") await new Promise((bisEinUeberzaehligerLaufStartet) => { const takt = setInterval(() => vierteFruehereDateiGestartet() && (clearInterval(takt), bisEinUeberzaehligerLaufStartet()), 10); });
+const fruehereGestartet = () => new Set(gemerkteLaeufe().map((lauf) => lauf.testdatei).filter((datei) => datei.startsWith("test/a"))).size;
+const bisFruehereGestartet = (anzahl) => new Promise((gestartet) => { const takt = setInterval(() => fruehereGestartet() >= anzahl && (clearInterval(takt), gestartet()), 10); });
+if (mitFehler()) await bisFruehereGestartet(testdatei === "${TREFFER}" ? 3 : 4);
 process.exitCode = ${bemerkt} && mitFehler() && testdatei === "${TREFFER}" ? 1 : 0;
 `;
 
