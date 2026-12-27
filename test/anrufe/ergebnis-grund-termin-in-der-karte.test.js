@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { after, before, test } from "node:test";
 
-import { maskRestrictedText } from "../../src/restricted-data.ts";
+import { maskRestrictedText } from "../../src/sperrdaten/restricted-data.ts";
 import { makeJsonMessage, text, toolUse } from "../anthropic-sse-fixtures.js";
 import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";

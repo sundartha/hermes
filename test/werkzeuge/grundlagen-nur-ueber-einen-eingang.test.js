@@ -18,9 +18,23 @@ const GRUNDLAGEN = [
   {
     baustein: "konfiguration",
     eingang: "src/config.ts",
-    innen: ["src/boot-guard.ts", "src/konfiguration/betterstack-alarm.ts", "src/konfiguration/minuten-je-tarif.ts"],
+    innen: ["src/konfiguration/boot-guard.ts", "src/konfiguration/betterstack-alarm.ts", "src/konfiguration/minuten-je-tarif.ts"],
   },
-  { baustein: "sperrdaten", eingang: "src/sperrdaten/eingang.ts", innen: ["src/restricted-data.ts", "src/sperrdaten/log-maske.ts"] },
+  { baustein: "sperrdaten", eingang: "src/sperrdaten/eingang.ts", innen: ["src/sperrdaten/restricted-data.ts", "src/sperrdaten/log-maske.ts"] },
+];
+
+const LOSE_DATEI = /^src\/[^/]+\.[^/]+$/;
+const ERLAUBT_IN_DER_WURZEL = [
+  "src/abschalten.js",
+  "src/abschaltweiche.js",
+  "src/app.js",
+  "src/boot.js",
+  "src/config.ts",
+  "src/mcp-server.js",
+  "src/process-guards.js",
+  "src/server.js",
+  "src/store.js",
+  "src/zeitsteuerung.js",
 ];
 
 const roh = echteKarte();
@@ -58,6 +72,7 @@ for (const { baustein, eingang, innen } of GRUNDLAGEN) {
 
   for (const datei of innen) {
     test(`Grundlagen-Eingang: importiert ein anderer Bereich ${datei} direkt, meldet die Prüfung genau einen Befund, über ${eingang} keinen`, () => {
+      assert.ok(existsSync(join(WURZEL, datei)), `${datei} gibt es nicht, der Test prüft nichts`);
       assert.equal(bausteinVon(datei), baustein, `${datei} gehört nicht zu ${baustein}, die Prüfung sähe den Import gar nicht`);
       assert.equal(bausteinVon(eingang), baustein, `${eingang} gehört nicht zu ${baustein}`);
       const zeilen = importBefunde(NUTZER, datei);
@@ -70,6 +85,12 @@ for (const { baustein, eingang, innen } of GRUNDLAGEN) {
 
 test("Grundlagen-Eingang: alle Kleinhelfer liegen in src/utils/, keiner lose in der Wurzel von src/", () => {
   assert.deepEqual(roh.bausteine.find(({ baustein }) => baustein === "basis").quellen, ["src/utils/"]);
+});
+
+test("Wurzel von src/: dort liegen nur Einstieg, Konfiguration und die Speicher-Fassade, jede andere Datei gehört in den Ordner ihres Bereichs", () => {
+  const quellen = roh.bausteine.flatMap((eintrag) => eintrag.quellen);
+  const lose = quellen.filter((quelle) => LOSE_DATEI.test(quelle)).sort();
+  assert.deepEqual(lose, ERLAUBT_IN_DER_WURZEL, `jede Datei in src/ steht in ${KARTE} bei ihrem Baustein, diese Liste zeigt also alle losen Dateien`);
 });
 
 for (const { baustein, eingang } of GRUNDLAGEN) {

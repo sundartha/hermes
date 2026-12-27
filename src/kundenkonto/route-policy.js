@@ -1,4 +1,4 @@
-import { APP_PATH, LEGACY_PORTAL_PATH, LOGIN_ALIAS_PATHS, APP_ALIAS_PATHS } from "./kundenkonto/portal-paths.js";
+import { APP_PATH, LEGACY_PORTAL_PATH, LOGIN_ALIAS_PATHS, APP_ALIAS_PATHS } from "./portal-paths.js";
 import {
   ELEVENLABS_INIT_PATH,
   ANRUFE_LAUFEND_PATH,
@@ -6,8 +6,8 @@ import {
   STATUS_PATH,
   WIDERRUF_PATH,
   WIDERRUF_RUECKGAENGIG_PATH,
-} from "./begriffe/eingang.ts";
-import { COOKIE_CONSENT_PATH } from "./kundenkonto/cookie-consent-log.js";
+} from "../begriffe/eingang.ts";
+import { COOKIE_CONSENT_PATH } from "./cookie-consent-log.js";
 
 export const AUTH_MIDDLEWARE_NAMES = Object.freeze([
   "webAuthGateMiddleware",

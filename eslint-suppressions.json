@@ -186,17 +186,17 @@
       "count": 1
     }
   },
-  "src/boot-guard.ts": {
-    "id-length": {
-      "count": 1
-    }
-  },
   "src/db/migrate.js": {
     "id-length": {
       "count": 1
     }
   },
   "src/i18n/greeting-catalog.ts": {
+    "id-length": {
+      "count": 1
+    }
+  },
+  "src/konfiguration/boot-guard.ts": {
     "id-length": {
       "count": 1
     }

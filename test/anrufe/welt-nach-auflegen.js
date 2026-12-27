@@ -23,6 +23,7 @@ const KOSTENLAUF_AB_MS = 2 * MINUTE_MS;
 const REGULAER_BEENDET = Object.freeze({ status: "completed", grund: null });
 
 const NAECHSTE_ABFRAGE_SQL = `SELECT (extract(epoch FROM faellig_um) * 1000)::float8 AS ms FROM anruf_frist WHERE call_id = $1 AND art = 'abfrage'`;
+const ZEILEN_LOESCHEN_SQL = "DELETE FROM transcript_segment WHERE call_id = $1";
 const KOSTEN_SQL = "SELECT count(*)::int AS anzahl FROM anruf_kosten WHERE call_id = $1";
 const SCHEITERN_UND_SCHLIESSEN_SQL = "UPDATE call SET status = 'failed', ended_at = $2::text, transcript_closed_at = $2::text::timestamptz WHERE id = $1";
 
@@ -74,6 +75,12 @@ export const warte = (t, { srv, anbieter, modell }, { worauf, bis }) =>
 
 export async function verbunden({ srv, jetztMs }, callId) {
   await legeVerbundenenAnrufAn(srv.sql, { callId, tenantId: BETREIBER, jetztMs });
+  return callId;
+}
+
+export async function verbundenOhneZeilen(welt, callId) {
+  await verbunden(welt, callId);
+  await welt.srv.sql(ZEILEN_LOESCHEN_SQL, [callId]);
   return callId;
 }
 

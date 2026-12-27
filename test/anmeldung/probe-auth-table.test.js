@@ -90,21 +90,21 @@ test("Probe-Tabelle: jede Zeile ist wohlgeformt und kommt genau einmal vor", () 
   );
 });
 
-test("Probe-Tabelle: jede Route aus src/route-policy.js wird auch live geprueft", () => {
+test("Probe-Tabelle: jede Route aus src/kundenkonto/route-policy.js wird auch live geprueft", () => {
   const fehlend = [...PUBLIC_KEYS, ...GATE_ONLY_KEYS].filter(
     (schluessel) => !TABELLEN_SCHLUESSEL.has(schluessel),
   );
   assert.deepEqual(
     fehlend,
     [],
-    "Diese Routen stehen in src/route-policy.js, aber nicht in der Erwartungstabelle von " +
+    "Diese Routen stehen in src/kundenkonto/route-policy.js, aber nicht in der Erwartungstabelle von " +
       "scripts/probe-auth.sh. Die Probe deckt die VOLLSTAENDIGE Routenliste ab " +
       "(Owner-Entscheidung 2026-08-02) - eine ungeprueft gebliebene Route ist genau die, " +
       "bei der niemand merkt, dass sie offen steht.",
   );
 });
 
-test("Probe-Tabelle: die Einordnung stimmt mit src/route-policy.js ueberein", () => {
+test("Probe-Tabelle: die Einordnung stimmt mit src/kundenkonto/route-policy.js ueberein", () => {
   const widerspruch = [];
   for (const zeile of TABELLE) {
     const inPublic = PUBLIC_KEYS.has(zeile.schluessel);

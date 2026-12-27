@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../../src/config.ts";
-import { sttProfileFindings, unpricedModels } from "../../src/boot-guard.ts";
+import { sttProfileFindings, unpricedModels } from "../../src/konfiguration/boot-guard.ts";
 import { starteHermesAufPglite, starteHermesAufPgliteBisAbbruch } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 

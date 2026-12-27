@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { RESTRICTED_TOKEN_ZWISCHEN } from "../gemeinsam/erfundene-geheimnisse.js";
 import { skriptLauf } from "../gemeinsam/skript-lauf.js";
 
-const QUELLE = new URL("../../src/restricted-data.ts", import.meta.url).href;
+const QUELLE = new URL("../../src/sperrdaten/restricted-data.ts", import.meta.url).href;
 const ZEITGRENZE_MS = 120_000;
 const KARTE = "4111 1111 1111 1111";
 const KIND = `import { findRestrictedData } from ${JSON.stringify(QUELLE)};
