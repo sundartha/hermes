@@ -49,7 +49,6 @@ export {
   setTenantSubscription,
   tenantSubscription,
   findTenantByCustomer,
-  normalizePrivateNumber,
   tenantMayRequestNumber,
 } from "./zustand/mandant.ts";
 export {

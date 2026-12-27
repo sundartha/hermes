@@ -12,7 +12,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 const HTTP_OK = 200;
 const HTTP_SERVICE_UNAVAILABLE = 503;
 const MANDANT_SCHREIBEN = /^\s*INSERT INTO tenant\b/;
-const ZEILE_SQL = "SELECT status, owner_name, first_name, private_number, country, idp_subject FROM tenant WHERE id = $1";
+const ZEILE_SQL = "SELECT status, owner_name, first_name, country, idp_subject FROM tenant WHERE id = $1";
 const LEER_SQL = `SELECT status, owner_name IS NULL AS name_leer, private_number IS NULL AS nummer_leer
   FROM tenant WHERE id = $1`;
 
@@ -102,11 +102,10 @@ const EVA = {
   idpSubject: "sub_anlegen_voll",
   firstName: "Eva",
   lastName: "Muster",
-  privateNumber: "+4915112345678",
   country: "DE",
 };
 
-test("Mandant anlegen: ein neuer Kunde meldet sich an, die Zeile hat Status active, Name, eigene Nummer, Land und Anmeldung", async () => {
+test("Mandant anlegen: ein neuer Kunde meldet sich an, die Zeile hat Status active, Name, Land und Anmeldung", async () => {
   const { db, a } = await zweiInstanzen();
 
   const antwort = await anmelden(a, EVA);
@@ -117,7 +116,6 @@ test("Mandant anlegen: ein neuer Kunde meldet sich an, die Zeile hat Status acti
     status: "active",
     owner_name: "Eva Muster",
     first_name: "Eva",
-    private_number: "+4915112345678",
     country: "DE",
     idp_subject: "sub_anlegen_voll",
   });

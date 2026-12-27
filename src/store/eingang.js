@@ -431,7 +431,6 @@ export {
   inputTokensOf,
   isConsultEventId,
   klingelRueckfrageWartbar,
-  normalizePrivateNumber,
   numberBusyReason,
   numbersDueForMonthMeter,
   registerTenant,

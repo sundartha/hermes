@@ -1,8 +1,6 @@
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  allowedPrivateNumberCodes,
-  countryAllowed,
   countryForE164,
   E164,
   homeCountryCode,
@@ -256,36 +254,6 @@ describe("POST /api/calls: nationale Schreibweise wird deterministisch normalisi
 
 test("Annahme: Default-Owner-Testnummer ist ein NANP-Heimatland", () => {
   assert.equal(homeCountryCode([OWNER_TEST_NUMBER.e164], "US"), "+1");
-});
-
-test("[NIE1] countryAllowed: nur erlaubte Vorwahl oder '*', leer und Nicht-String abgelehnt", () => {
-  assert.equal(countryAllowed("+491713920012", ["+49"]), true);
-  assert.equal(countryAllowed("+41791234567", ["+49"]), false);
-  assert.equal(countryAllowed("+41791234567", ["+49", "+41"]), true);
-  assert.equal(countryAllowed("+99123456789", ["*"]), true);
-  assert.equal(countryAllowed("+491713920012"), true);
-  assert.equal(countryAllowed("+41791234567"), false);
-  assert.equal(countryAllowed("", ["*"]), false);
-  assert.equal(countryAllowed("", ["+49"]), false);
-  assert.equal(countryAllowed(null, ["*"]), false);
-  assert.equal(countryAllowed(undefined, ["*"]), false);
-  assert.equal(countryAllowed(491713920012, ["*"]), false);
-  assert.equal(countryAllowed(["+49"], ["*"]), false);
-});
-
-test("[NIE1] allowedPrivateNumberCodes: NANP +1, sechs Laender eigene Vorwahl, sonst +49", () => {
-  assert.deepEqual(allowedPrivateNumberCodes("US"), ["+1"]);
-  assert.deepEqual(allowedPrivateNumberCodes("ca"), ["+1"]);
-  assert.deepEqual(allowedPrivateNumberCodes("DE"), ["+49"]);
-  assert.deepEqual(allowedPrivateNumberCodes("AT"), ["+43"]);
-  assert.deepEqual(allowedPrivateNumberCodes("CH"), ["+41"]);
-  assert.deepEqual(allowedPrivateNumberCodes("FR"), ["+33"]);
-  assert.deepEqual(allowedPrivateNumberCodes("GB"), ["+44"]);
-  assert.deepEqual(allowedPrivateNumberCodes("IE"), ["+353"]);
-  assert.deepEqual(allowedPrivateNumberCodes("fr"), ["+33"]);
-  assert.deepEqual(allowedPrivateNumberCodes("JP"), ["+49"]);
-  assert.deepEqual(allowedPrivateNumberCodes(undefined), ["+49"]);
-  assert.deepEqual(allowedPrivateNumberCodes(null), ["+49"]);
 });
 
 test("[NIE2] normalizeDialTarget: 011 bleibt in +49 und +33, NANP-Formen und Randfaelle", () => {
