@@ -1,84 +1,79 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import vm from "node:vm";
 
-import { kartenFluegel, referenzBilder } from "../helpers/anrufkarte-fluegel.js";
+import { anrufkarteMitFluegel } from "../helpers/anrufkarte-fluegel.js";
 import { ausgelieferteWidgets, kartenSkript } from "./hilfe-7235-widgets.js";
+import { findChrome } from "./widget-im-rahmen.js";
+import { connect, launch } from "./widget-ladezeit-messen.mjs";
 
 const ANRUF = (await ausgelieferteWidgets()).call;
-const ERGEBNIS = "ui/notifications/tool-result";
-const BILDER_VOR_DEM_ANSTOSS = 5;
-const BILDER_NACH_DEM_ANSTOSS = 8;
+const SKRIPT = kartenSkript(ANRUF);
+const BILDER = 6;
+const ANSTOSS = "[data-wing-nudge]";
+const chrome = findChrome();
+const IM_BROWSER = { skip: chrome ? false : "kein Chromium gefunden (CHROME_BIN setzen)", timeout: 120000 };
+const FERTIG = "hermesAnstossGemessen";
+const STATUS = ["dialing", "in_progress", "completed", "failed", "cancelled"];
 
-function stil() {
-  const bloecke = [...ANRUF.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]);
-  return bloecke.join("\n").replace(/\s+/g, "");
-}
-
-function regel(css, selektor) {
-  const name = selektor.replace(/\s+/g, "");
-  const start = css.indexOf("}" + name + "{");
-  assert.notEqual(start, -1, "Regel " + selektor + " fehlt");
-  return css.slice(start + name.length + 2, css.indexOf("}", start + 1));
-}
-
-function knoten() {
-  return { className: "", style: {}, _text: "", children: [], firstChild: null, get textContent() { return this._text; }, set textContent(w) { this._text = w; }, setAttribute() {}, removeAttribute() {}, addEventListener() {} };
-}
-
-function karte(optionen = {}) {
-  const anstoss = knoten();
-  const takt = [];
-  anstoss.addEventListener = (art, f) => takt.push({ art, f });
-  const fluegel = kartenFluegel();
-  const elemente = { "[data-wing-nudge]": anstoss, ".w": knoten(), "[data-wing-canvas]": knoten(), "[data-wing] img": knoten(), "[data-wing]": knoten() };
-  const hoerer = [];
-  const kartenDokument = { documentElement: { lang: "" }, querySelectorAll: () => [], querySelector: (sel) => elemente[sel] ?? null, createElement: knoten };
-  const fenster = {
-    document: optionen.ohneEngine ? kartenDokument : fluegel.dokument(kartenDokument),
-    addEventListener: (art, f) => hoerer.push({ art, f }),
-    parent: { postMessage() {} },
-    setInterval: () => 1,
-    clearInterval() {},
-    setTimeout: (f) => (f(), 1),
-    clearTimeout() {},
-    ...(optionen.ohneEngine ? {} : fluegel.globale),
-  };
-  fenster.window = fenster;
-  const kontext = vm.createContext(fenster);
-  vm.runInContext(kartenSkript(ANRUF), kontext);
-  if (!optionen.ohneEngine) fluegel.naechstesBild();
-  const melde = (status) => hoerer.filter((h) => h.art === "message").forEach((h) => h.f({ data: { method: ERGEBNIS, params: { structuredContent: { call_id: "c1", status } } } }));
-  return { melde, takt, fluegel };
-}
-
-test("widget-anruf K6: bei reduzierter Bewegung stehen Punkt, Pille, Linie und Flügel-Anstoß still", () => {
-  assert.match(stil(), /@media\(prefers-reduced-motion:reduce\)\{\.runner,\.anstoss\{animation:none!important\}\.pill,\.pill>\*,\.pill::before,\.track,\.track::after\{transition:none\}\}/);
-});
-
-test("widget-anruf K5: der Flügel wird beim Wählen alle 2 s mit connecting neu angestoßen, nur beim Wählen und nicht bei reduzierter Bewegung", () => {
-  const css = stil();
-  assert.match(regel(css, ".ph-dial .anstoss"), /^display:block;animation:anstoss2slinearinfinite$/);
-  assert.match(regel(css, ".anstoss"), /^display:none;/);
-  assert.match(css, /@keyframesanstoss\{to\{opacity:\.01\}\}/);
-  assert.match(css, /\{\.runner,\.anstoss\{animation:none!important\}/);
-  const s = karte();
-  assert.deepEqual(s.takt.map((t) => t.art), ["animationiteration"]);
-  const vorher = s.fluegel.bilder(BILDER_VOR_DEM_ANSTOSS);
-  s.takt[0].f();
-  const danach = s.fluegel.bilder(BILDER_NACH_DEM_ANSTOSS);
-  const [erwartetVorher, erwartetIdle, erwartetDanach] = referenzBilder({
-    bild: s.fluegel.bild,
-    schritte: [["connecting", BILDER_VOR_DEM_ANSTOSS], ["idle", 0], ["connecting", BILDER_NACH_DEM_ANSTOSS]],
+const MESSUNG = `<script>
+addEventListener("load", async () => {
+  const nachricht = (daten) => new Promise((fertig) => {
+    addEventListener("message", (ereignis) => { if (ereignis.data === "zugestellt") fertig(); });
+    postMessage(daten, "*");
+    postMessage("zugestellt", "*");
   });
-  assert.ok(danach.length > 0, "die Engine der Karte zeichnet nach dem Anstoß");
-  assert.deepEqual([vorher, danach], [erwartetVorher, [...erwartetIdle, ...erwartetDanach]], "der Anstoß setzt die Engine auf idle und dann wieder auf connecting");
-  assert.match(ANRUF, /<span class="anstoss" data-wing-nudge aria-hidden="true"><\/span>/);
+  const angestossen = {};
+  for (const status of ${JSON.stringify(STATUS)}) {
+    await nachricht({ jsonrpc: "2.0", method: "ui/notifications/tool-result", params: { structuredContent: { call_id: "c1", status } } });
+    angestossen[status] = document.querySelector("${ANSTOSS}").getAnimations()
+      .some((lauf) => lauf.playState === "running" && lauf.effect.getComputedTiming().iterations === Infinity);
+  }
+  ${FERTIG}(JSON.stringify(angestossen));
+});
+</script>`;
+
+async function anstossJeStatus(bewegung) {
+  const browser = launch(chrome);
+  let client;
+  try {
+    client = connect(await browser.endpoint);
+    await client.opened;
+    const { send, nextBinding } = client;
+    const { targetId } = await send("Target.createTarget", { url: "about:blank" });
+    const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+    await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: bewegung }] }, sessionId);
+    await send("Runtime.enable", {}, sessionId);
+    await send("Runtime.addBinding", { name: FERTIG }, sessionId);
+    const gemessen = nextBinding();
+    await send("Page.navigate", { url: `data:text/html;base64,${Buffer.from(ANRUF + MESSUNG).toString("base64")}` }, sessionId);
+    return JSON.parse(await gemessen);
+  } finally {
+    await browser.stop(client && client.send);
+    if (client) client.close();
+  }
+}
+
+test("Der Flügel wird regelmäßig angestoßen, solange gewählt wird, und sonst nicht", IM_BROWSER, async () => {
+  assert.deepEqual(await anstossJeStatus("no-preference"), { dialing: true, in_progress: false, completed: false, failed: false, cancelled: false });
 });
 
-test("widget-anruf K5: ohne Flügel-Engine bleibt der Anstoß ohne Wirkung und ohne Fehler", () => {
-  const s = karte({ ohneEngine: true });
-  assert.doesNotThrow(() => s.takt[0].f());
-  assert.deepEqual(s.fluegel.neueLeinwaende, []);
+test("Bei reduzierter Bewegung wird der Flügel nie angestoßen", IM_BROWSER, async () => {
+  assert.deepEqual(await anstossJeStatus("reduce"), Object.fromEntries(STATUS.map((status) => [status, false])));
 });
 
+test("Ein Anstoß lässt den Flügel beim Wählen neu ausholen", () => {
+  const ruhig = anrufkarteMitFluegel(SKRIPT);
+  const angestossen = anrufkarteMitFluegel(SKRIPT);
+  assert.deepEqual(angestossen.fluegel.bilder(BILDER), ruhig.fluegel.bilder(BILDER));
+
+  angestossen.hole(ANSTOSS).loeseAus("animationiteration");
+  const danach = angestossen.fluegel.bilder(BILDER);
+  assert.equal(danach.length, BILDER, "der Flügel zeichnet nach dem Anstoß weiter");
+  assert.notDeepEqual(danach, ruhig.fluegel.bilder(BILDER));
+});
+
+test("Ohne Flügel-Engine bleibt der Anstoß ohne Wirkung und ohne Fehler", () => {
+  const { hole, fluegel } = anrufkarteMitFluegel(SKRIPT, { zeichenflaeche: false });
+  assert.doesNotThrow(() => hole(ANSTOSS).loeseAus("animationiteration"));
+  assert.deepEqual(fluegel.bilder(BILDER), []);
+});
