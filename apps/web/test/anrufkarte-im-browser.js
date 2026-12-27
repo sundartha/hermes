@@ -12,17 +12,30 @@ const LAST_SCENE = 5;
 
 export const STORY_CLOCK = `(() => {
   const FRAME_MS = 33;
+  const STORY_FRAMES_PER_FRAME = 4;
   const nextFrame = requestAnimationFrame.bind(window);
-  let [time, card] = [0, ""];
+  const waiting = new Map();
+  let [time, card, ticket] = [0, "", 0];
   window.storyHoldsWhen = () => false;
   window.storyHolds = false;
   performance.now = () => time;
-  window.requestAnimationFrame = (draw) => nextFrame(() => draw(time));
-  const tick = () => {
+  window.requestAnimationFrame = (draw) => {
+    ticket += 1;
+    waiting.set(ticket, draw);
+    return ticket;
+  };
+  window.cancelAnimationFrame = (cancelled) => waiting.delete(cancelled);
+  const drawStory = () => {
+    if (!window.storyHolds) time += FRAME_MS;
+    const draws = [...waiting.values()];
+    waiting.clear();
+    for (const draw of draws) draw(time);
     const place = [...document.querySelectorAll('[data-teil="hermes-fenster"]')].map((element) => element.style.transform).join();
     window.storyHolds ||= window.storyHoldsWhen() && place === card;
     card = place;
-    if (!window.storyHolds) time += FRAME_MS;
+  };
+  const tick = () => {
+    for (let frame = 0; frame < STORY_FRAMES_PER_FRAME; frame += 1) drawStory();
     nextFrame(tick);
   };
   nextFrame(tick);
