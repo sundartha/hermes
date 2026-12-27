@@ -162,11 +162,6 @@
     margin-top: calc(0.5 * var(--e));
   }
 
-  [data-fassung="desktop"] .ablauf .auswahl button {
-    padding-inline: min(calc(0.5625 * var(--e)), 2vw);
-    font-size: min(calc(0.8125 * var(--e)), 3.3vw);
-  }
-
   [data-fassung="desktop"] .ablauf-bild {
     margin-top: calc(0.75 * var(--e));
   }

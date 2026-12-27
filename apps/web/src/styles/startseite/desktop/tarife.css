@@ -230,7 +230,7 @@
   }
 
   [data-fassung="desktop"] .tarife {
-    --e: clamp(0.75rem, min(3.6vw, 1.9vh), 1.25rem);
+    --e: clamp(0.75rem, min(3.45vw, 1.9vh), 1.25rem);
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-rows: repeat(5, auto) 1fr;
     align-items: stretch;
@@ -351,7 +351,7 @@
   }
 
   [data-fassung="desktop"] .tarife {
-    --e: clamp(0.75rem, min(3.6vw, 2vh), 1.25rem);
+    --e: clamp(0.75rem, min(3.45vw, 2vh), 1.25rem);
     margin-top: calc(0.875 * var(--e));
   }
 

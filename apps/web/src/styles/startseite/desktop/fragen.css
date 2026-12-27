@@ -68,7 +68,7 @@
   }
 }
 
-@media (max-width: 480px) and (max-height: 700px) {
+@media (max-width: 480px) and (max-height: 760px) {
   [data-fassung="desktop"] .fragen {
     padding: calc(1.75 * var(--e)) 0;
   }
