@@ -6,19 +6,20 @@ import { warteAuf } from "./instanz-ausgabe.js";
 
 const HTTP_OK = 200;
 
-export async function starteBetterStackAttrappe({ antwortStatus = HTTP_OK, halten = false } = {}) {
+export async function starteBetterStackAttrappe({ antwortStatus = HTTP_OK, halten = false, halteErste = null } = {}) {
   const meldungen = [];
   const wartende = [];
   const schranken = [];
   const gehalten = [];
   const ereignisse = new EventEmitter();
+  const istErste = (id) => halteErste !== null && id.startsWith(halteErste) && !meldungen.some((meldung) => meldung.id.startsWith(halteErste));
   const attrappe = await starteAttrappe((anfrage, antwort) => {
     let roh = "";
     anfrage.on("data", (teil) => (roh += teil));
     anfrage.on("end", () => {
       const koerper = JSON.parse(roh);
       const antworten = () => antwort.writeHead(antwortStatus).end();
-      if (halten && !koerper.schranke) gehalten.push(antworten);
+      if (!koerper.schranke && (halten || istErste(koerper.incident.id))) gehalten.push(antworten);
       else antworten();
       if (koerper.schranke) return schranken.shift()();
       const { id, status } = koerper.incident;
