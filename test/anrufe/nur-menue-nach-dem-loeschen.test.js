@@ -92,13 +92,13 @@ async function ergebnisVon(srv, name) {
   return (await readToolResult(antwort)).structuredContent;
 }
 
-test("#6287 nach dem Löschen: angenommener Anruf, nur der Agent hat gesprochen, ohne Zusammenfassung -> Transkript weg, get_call_result meldet weiter nur Telefonmenü", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("#6287 nach dem Löschen: angenommener Anruf, nur der Agent hat gesprochen, ohne Zusammenfassung -> Transkript weg, get_call_result meldet weiter nur Telefonmenü und niemanden erreicht", { timeout: ZEITGRENZE_MS }, async (t) => {
   await mitServer("nurMenue", async (srv) => {
     await warteBisTranskriptLeer(t, srv, "nurMenue");
     const ergebnis = await ergebnisVon(srv, "nurMenue");
     assert.deepEqual(
-      [ergebnis.result_state, ergebnis.result_reason],
-      ["not_done", "menu-only"],
+      [ergebnis.result_state, ergebnis.result_reason, ergebnis.reached],
+      ["not_done", "menu-only", "nobody"],
       "das Ergebnis 'nur im Telefonmenü gelandet' muss das Löschen des Transkripts überleben",
     );
   });
