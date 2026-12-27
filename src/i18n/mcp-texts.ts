@@ -10,6 +10,10 @@ function joinWithAnd(items: string[], and: string) {
   return front.length === 0 ? items.join("") : `${front.join(", ")} ${and} ${items.slice(-1).join()}`;
 }
 
+const ohneTarif = (folge: string, grund: string) =>
+  `${folge}: this Hermes account has no active plan, and ${grund}. ` +
+  `The plans are described at ${PREISUEBERSICHT_URL}`;
+
 export const MCP_ERROR_CODE = Object.freeze({
   UPSTREAM_INVALID: "upstream_invalid",
   UPSTREAM_INCOMPLETE: "upstream_incomplete",
@@ -56,9 +60,7 @@ export const MCP_TEXTS = Object.freeze({
         `New here? The plans are described at ${PREISUEBERSICHT_URL} . If you decide on one, sign in on ` +
         "the website with the same email address before you pay, then this connection works without " +
         "reconnecting.",
-      [MCP_ERROR_CODE.NO_PLAN]:
-        "No call was placed: this Hermes account has no active plan, and outbound calls need one. " +
-        `The plans are described at ${PREISUEBERSICHT_URL}`,
+      [MCP_ERROR_CODE.NO_PLAN]: ohneTarif("No call was placed", "outbound calls need one"),
       [MCP_ERROR_CODE.DENIAL_UNKNOWN]:
         "The call was refused by a safety or account check. No call was placed. Details are " +
         "shown in the Hermes dashboard.",
@@ -85,6 +87,7 @@ export const MCP_TEXTS = Object.freeze({
         "try again.",
     }),
     denials: MCP_DENIAL_TEXTS.en,
+    noNumberWithoutPlan: ohneTarif("No phone number", "a phone number needs one"),
     emptyCalls: "No calls yet.",
     emptyInbox: "No new calls.",
     resultPending: "Result is still being evaluated",

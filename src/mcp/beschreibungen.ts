@@ -75,7 +75,8 @@ export const AGENT_STATUS_DESCRIPTION =
   "no quota is set), permissions (what the agent may share: summaries, personal data, bank " +
   "data), statusLine (one line with the subscription state, phone number, minutes left, " +
   "next step and contact), portalUrl (link to \"Your subscription\" in the Hermes dashboard for plan, card, " +
-  "invoices and cancellation), numberStatusText (one sentence on the phone number setup, " +
+  "invoices and cancellation; without a running subscription, link to the overview of plans on the " +
+  "Hermes website), numberStatusText (one sentence on the phone number setup, " +
   "empty once the number is active).";
 
 export function answerConsultDescription(keyFactsLimits: { maxLen: number }): string {

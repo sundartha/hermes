@@ -20,6 +20,7 @@ interface Zustand {
   settings: Einstellungen;
   statusLine: string;
   portalUrl: string;
+  tarifFehlt?: boolean;
 }
 
 interface StatusTexte {
@@ -105,6 +106,11 @@ function pickMyNumber(state: Zustand) {
   return { number: state.agent.number ?? null, numberStatusText: state.agent.numberStatusText ?? "" };
 }
 
+function nummerText(data: ReturnType<typeof pickMyNumber>, tarifFehlt: boolean | undefined): string {
+  const hinweisNoetig = tarifFehlt === true && !data.number && !data.numberStatusText;
+  return hinweisNoetig ? `${jsonText(data)}\n${MCP_TEXTS.en.noNumberWithoutPlan}` : jsonText(data);
+}
+
 export function registerGetAgentNumber({ texte, call, enableWidgetUi, uiTool }: Ablage): void {
   const widget = enableWidgetUi(WIDGET_MY_NUMBER);
   uiTool(
@@ -121,7 +127,7 @@ export function registerGetAgentNumber({ texte, call, enableWidgetUi, uiTool }: 
       requireFields(state, { agent: "object" });
       const data = pickMyNumber(state);
       return {
-        content: [{ type: "text", text: jsonText(data) }],
+        content: [{ type: "text", text: nummerText(data, state.tarifFehlt) }],
         structuredContent: data,
         ...(await widgetMeta(texte, widget, language)),
       };
