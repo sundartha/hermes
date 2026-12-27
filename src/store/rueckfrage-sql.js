@@ -42,7 +42,7 @@ export function macheRueckfrageSql({ runner, schreiber = runner }) {
     lesen: (callId, tenantId, afterEventId) =>
       imMandanten(tenantId, async (client) => {
         const { rows } = await client.query(LESEN_SQL, [callId]);
-        if (rows.length === 0) return { consult: null, status: null, auswertung: null };
+        if (rows.length === 0) return { consult: null, status: null };
         const zeile = rows[0];
         const zustand = { calls: [{ id: callId, consults: zeile.consults }] };
         return {
