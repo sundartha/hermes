@@ -64,7 +64,7 @@ export const elevenlabsOutbound = (): AnrufstartPort => ADAPTER_OUTBOUND;
 
 export const ladeSprachdienste = (): Promise<typeof Sprachdienste> => import("./sprachdienste.ts");
 
-export { createSecondaryLlmClient } from "./llm/registry.ts";
+export { createSecondaryLlmClient, istSchutzschaltungOffen } from "./llm/registry.ts";
 export { forcedTool } from "./llm/tool-choice.ts";
 export { lookupFactsFrom, sanitizeLookupQuery } from "./research/lookup-guard.ts";
 export { elevenLabsLookupAvailableFor, elevenLabsLookupProviderFor } from "./research/registry.ts";

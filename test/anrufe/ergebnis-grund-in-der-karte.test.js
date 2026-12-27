@@ -8,6 +8,7 @@ import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { ausgelieferteWidgets } from "../gemeinsam/hilfe-7235-widgets.js";
 import { ergebniszeileDerKarte } from "../helpers/anrufkarte-ergebniszeile.js";
+import { uebersetzungNachSchema } from "../helpers/uebersetzung-nach-schema.js";
 import { mcpPost, readToolResult, seedCall, seedState, toolCall, seedLaufenderAnruf } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 
@@ -103,7 +104,7 @@ function antworteWieModell({ body, res }) {
     const sprache = SPRACHCODE_IN_ANWEISUNG.exec(textDerAnweisung(anfrage.system))?.[1] ?? "unbekannt";
     const schluessel = angefragteSchluessel(anfrage);
     if (schluessel.includes(NUR_MAILBOX_EN)) ergebnisAnfragen.push(sprache);
-    const texte = Object.fromEntries(schluessel.map((eintrag) => [eintrag, uebersetzung(eintrag, sprache)]));
+    const texte = uebersetzungNachSchema(anfrage, schluessel, (eintrag) => uebersetzung(eintrag, sprache));
     return res.end(JSON.stringify(makeJsonMessage("msg_7882_h2_texte")([toolUse(werkzeug, { texte })])));
   }
   const antwort = JSON.stringify({ summary: ZUSAMMENFASSUNG, actionItems: [], reached: "mailbox" });

@@ -3,6 +3,7 @@ import { MS_PER_MINUTE } from "../utils/eingang.ts";
 import type { umgebungMit } from "./umgebung.ts";
 
 const TEXTE_FRIST_MS = 8000;
+const ERGEBNIS_FRIST_MS = 20_000;
 const TEXTE_SPERRFENSTER_MINUTEN = 10;
 
 export function rohwerteLlm(
@@ -51,6 +52,7 @@ export function rohwerteLlm(
   briefingTimeoutMs: number;
   summaryTimeoutMs: number | undefined;
   texteFristMs: number;
+  ergebnisFristMs: number;
   texteSperrfensterMs: number;
 } {
   return {
@@ -97,6 +99,7 @@ export function rohwerteLlm(
     }),
 
     texteFristMs: TEXTE_FRIST_MS,
+    ergebnisFristMs: ERGEBNIS_FRIST_MS,
     texteSperrfensterMs: TEXTE_SPERRFENSTER_MINUTEN * MS_PER_MINUTE,
   };
 }
