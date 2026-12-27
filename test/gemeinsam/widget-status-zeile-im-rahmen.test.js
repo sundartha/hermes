@@ -23,9 +23,9 @@ const ALTE_UEBERSETZUNG = Object.freeze({ "Hermes is": "Hermes ist", "ready.": "
 
 const ZEILEN = Object.freeze({
   verbraucht: `Active · Number +4930123456 · No minutes · Next: manage plan, card and invoices under “Your subscription” · Contact: ${KONTAKT}`,
-  beendet: `Ended · No number · No minutes · Next: choose a new plan under “Your subscription” · Contact: ${KONTAKT}`,
-  ohneNummer: `No plan · No number · No minutes · Next: choose a plan under “Your subscription” · Contact: ${KONTAKT}`,
-  beendetDe: `Beendet · Keine Nummer · Keine Minuten · Nächster Schritt: unter „Dein Abo“ einen neuen Tarif wählen · Kontakt: ${KONTAKT}`,
+  beendet: `Ended · No number · No minutes · Next: see the plans on the Hermes website · Contact: ${KONTAKT}`,
+  ohneNummer: `No plan · No number · No minutes · Next: see the plans on the Hermes website · Contact: ${KONTAKT}`,
+  beendetDe: `Beendet · Keine Nummer · Keine Minuten · Nächster Schritt: die Tarife auf der Hermes-Website ansehen · Kontakt: ${KONTAKT}`,
   lang:
     "Zahlung offen · Nummer +4930123456 · Keine Minuten · Nächster Schritt: offene Rechnung unter „Dein Abo“ bezahlen · " +
     "Kontakt: kundenservice.abrechnung.vertragsangelegenheiten@beispielunternehmen-mit-sehr-langem-firmennamen.de",

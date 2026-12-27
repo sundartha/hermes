@@ -85,7 +85,7 @@ async function paymentView({ config, store }, { tenant, sprache, aboLesung, numm
   const { planSlug, currentPeriodEnd, cancelAtPeriodEnd, zustand } = abo;
   const quota = await tenantQuotaView(store, tenant, { abo, minutenJeTarif: config.billing.minutenJeTarif });
   return {
-    statusLine: statuszeileAusKopie({ sprache, abo, agent: nummernsicht, quota }),
+    statusLine: statuszeileAusKopie({ sprache, aboLesung, agent: nummernsicht, quota }),
     hasCard: hasCardOnFile(stripe),
     subscription: { planSlug, currentPeriodEnd, cancelAtPeriodEnd, zustand },
     quota,
