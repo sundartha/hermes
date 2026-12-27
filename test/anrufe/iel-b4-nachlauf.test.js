@@ -108,7 +108,7 @@ test("IEL-B4-2: Inbound done -> einmal gebucht, kein next_steps-Item, Anker und 
     await warteBis(t, { quellen: [harness.ereignisse] }, () => harness.gebucht.length === 1);
   });
 
-  assert.deepEqual(await harness.store.callActionItems(call.id), []);
+  assert.deepEqual(harness.store.aufgaben, []);
   assert.equal(harness.gebucht.length, 1);
   assert.ok(call.billedAt);
   assert.equal(call.answeredAt, ankerVorher);
@@ -129,7 +129,7 @@ test("IEL-B4-2P: dieselbe Fixture als Outbound-EL-Call -> weder eine Aufgabe noc
   });
 
   assert.equal(call.summary, null);
-  assert.deepEqual((await harness.store.callActionItems(call.id)).map((item) => item.text), []);
+  assert.deepEqual(harness.store.aufgaben, []);
 });
 
 const ERGEBNIS_SICHERN_FEHLER_FRAGMENT = "Anbieter-Ergebnis nicht gesichert";

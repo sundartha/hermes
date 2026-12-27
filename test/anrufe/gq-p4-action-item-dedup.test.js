@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as ops from "../../src/store/state-ops.js";
+import { aufgabenAmAnruf } from "../gemeinsam/aufgaben-am-anruf.js";
 import { makePgTestStore, BOOTSTRAP_TENANT_ID } from "../pg-helpers.js";
 
 async function speicherMitAnrufen() {
@@ -13,7 +14,7 @@ async function speicherMitAnrufen() {
   return { store, c1: await anruf(), c2: await anruf() };
 }
 
-const texte = async (store, callId) => (await store.callActionItems(callId)).map((punkt) => punkt.text);
+const texte = async (store, callId) => (await aufgabenAmAnruf(store, callId)).map((punkt) => punkt.text);
 
 test("GQ-P4/B1 zweimal dieselbe Nachricht -> ein Item, duplicate:true", async () => {
   const { store, c1 } = await speicherMitAnrufen();

@@ -12,7 +12,6 @@ export * from "./ausgehender-anruf.ts";
 export * from "./auswertung.ts";
 export * from "./betriebswege.ts";
 export * from "./bootstrap-halt.ts";
-export * from "./call-memory.ts";
 export * from "./call-result.ts";
 export * from "./directives.ts";
 export * from "./failure-reason.ts";

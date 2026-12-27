@@ -125,19 +125,6 @@ test("6759 H14-3: nach einem Neustart liefert GET /api/calls/:id den laufenden A
   assert.notEqual((await nachher.json()).status, "active");
 });
 
-test("6759 H14-4: ein auf A angelegter Aktionspunkt ist auf B ueber callActionItems lesbar, ohne dass B den Anruf gelesen hat", async () => {
-  const db = await datenbankMitKunde();
-  const a = await neueInstanz(db);
-  const b = await neueInstanz(db);
-  const call = await angelegt(a);
-  await a.addActionItem(call.id, "Fahrzeugschein mitbringen", "todo");
-  await a.addActionItem(call.id, "Rueckruf am Montag", "todo");
-
-  const gelesen = await b.callActionItems(call.id);
-
-  assert.deepEqual(gelesen.map((punkt) => punkt.text), ["Fahrzeugschein mitbringen", "Rueckruf am Montag"]);
-});
-
 async function vonAndererInstanzBeendet() {
   const db = await datenbankMitKunde();
   const lage = { kaputt: false };

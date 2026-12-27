@@ -11,7 +11,6 @@ const ZIEL_ABGELEHNT = "nur im Arbeitsspeicher";
 const VOR_ALLEN_ANRUFEN = "2000-01-01T00:00:00.000Z";
 const ENDE_ABGELEHNT = "2026-12-01T09:00:00.000Z";
 const RUNDEN_BIS_GELESEN = 40;
-const GEDAECHTNIS_FEHLER = "[pg] gedaechtnis lesen fehlgeschlagen:";
 
 const ABLEHNUNG_SQL = `CREATE OR REPLACE FUNCTION anruf_abgelehnt() RETURNS trigger AS $$ BEGIN
   IF NEW.goal = '${ZIEL_ABGELEHNT}' THEN RAISE EXCEPTION 'anruf abgelehnt'; END IF;
@@ -44,16 +43,14 @@ async function gestarteteInstanz(runner) {
 }
 
 async function instanzMitMandant(t) {
-  const fehler = t.mock.method(console, "error", () => {});
+  t.mock.method(console, "error", () => {});
   const db = await pgliteAlsRolleOhneSuperuser();
   const runner = haltbarerRunner(db);
   await gestarteteInstanz(runner);
   await db.query(`SELECT set_config('app.current_tenant', $1, false)`, [MANDANT]);
   await db.query(`INSERT INTO tenant (id, status, idp_subject) VALUES ($1, 'active', $1)`, [MANDANT]);
   const store = await gestarteteInstanz(runner);
-  await store.updateSettings(MANDANT, { allowCallMemory: true });
-  const gemeldet = () => fehler.mock.calls.map((aufruf) => aufruf.arguments[0]);
-  return { db, runner, store, gemeldet };
+  return { db, runner, store };
 }
 
 const ausgehend = (store, { goal, from }) =>
@@ -97,20 +94,4 @@ test("6759: die Pruefung auf ein gebundenes Gespraech wartet auf das noch offene
   for (let runde = 0; runde < RUNDEN_BIS_GELESEN; runde += 1) await db.query("SELECT 1");
   halt.oeffnen();
   assert.equal(await antwort, true);
-});
-
-test("6759 K3: das Gespraechsgedaechtnis kennt keinen Anruf ohne Zeile", async (t) => {
-  const { store, abgelehnt } = await mitAbgelehntemAnruf(t);
-  abgelehnt.result = { outcome: "Nur im Arbeitsspeicher", facts: [] };
-  assert.deepEqual(await store.counterpartyMemoryGelesen(MANDANT, NACH), []);
-});
-
-test("6759 K3: scheitert das Lesen, bleibt das Gespraechsgedaechtnis leer", async (t) => {
-  const { db, store, gemeldet } = await instanzMitMandant(t);
-  const call = await anrufMitZeile(store);
-  await store.zusammenfassungAbschliessen(call.id, { summary: "Termin am Montag", result: { outcome: "Termin am Montag", facts: [] }, actionItems: [] });
-  assert.deepEqual(await store.counterpartyMemoryGelesen(MANDANT, NACH), [{ outcome: "Termin am Montag", facts: [] }]);
-  await db.exec("ALTER TABLE call RENAME COLUMN result TO result_weg");
-  assert.deepEqual(await store.counterpartyMemoryGelesen(MANDANT, NACH), []);
-  assert.ok(gemeldet().includes(GEDAECHTNIS_FEHLER));
 });

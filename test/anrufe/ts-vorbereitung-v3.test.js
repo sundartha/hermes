@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
-import { budgetedMemoryLines, memoryLine } from "../../src/begriffe/call-memory.ts";
 import { findeB1Treffer } from "../../src/elevenlabs/b1-doppelankaendigung.ts";
 import {
   BRIDGE_STATE,
@@ -112,15 +111,6 @@ test("3399-v3: Doppelankuendigung nur bei Cue-Paar mit gemeinsamen Woertern, auc
   ]);
   assert.deepEqual(findeB1Treffer([agent("Gut, hier ein Gedicht. Hallo.")]), []);
   assert.deepEqual(findeB1Treffer(undefined), []);
-});
-
-test("3399-v3: Gedaechtniszeilen lassen leere Eintraege weg und zaehlen erst danach", () => {
-  const eintraege = [{}, null, { outcome: "a" }, { facts: [] }, { outcome: "b" }, { outcome: "c" }, { outcome: "d" }];
-  assert.deepEqual(budgetedMemoryLines(eintraege), ["a", "b", "c"]);
-  assert.deepEqual(budgetedMemoryLines(null), []);
-  assert.deepEqual(budgetedMemoryLines("abc"), []);
-  assert.equal(memoryLine({ outcome: "x".repeat(100) }), "x".repeat(100));
-  assert.equal(memoryLine({ outcome: "x".repeat(101) }), `${"x".repeat(99)}…`);
 });
 
 test("3399-v3: Rufnummern-Sperre nennt das greifende Praefix", () => {

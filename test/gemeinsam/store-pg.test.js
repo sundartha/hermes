@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { neuePglite } from "../pglite-helfer.js";
+import { aufgabenAmAnruf } from "../gemeinsam/aufgaben-am-anruf.js";
 import { makePgStore, BOOTSTRAP_TENANT_ID } from "../../src/store/pg.js";
 import { seedDefaults } from "../../src/db/migrate.js";
 import { config } from "../../src/config.ts";
@@ -118,10 +119,10 @@ test("addActionItem haengt id an call.actionItemIds + persistiert", async () => 
   const call = store.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   await store.persistCall(call.id);
   const { item } = await store.addActionItem(call.id, "Rueckruf", "todo");
-  assert.deepEqual((await store.callActionItems(call.id)).map((punkt) => punkt.id), [item.id]);
+  assert.deepEqual((await aufgabenAmAnruf(store, call.id)).map((punkt) => punkt.id), [item.id]);
   const reopened = await reopen(db);
   assert.deepEqual((await reopened.leseCall(call.id)).actionItemIds, [item.id]);
-  assert.equal((await reopened.callActionItems(call.id))[0].id, item.id);
+  assert.equal((await aufgabenAmAnruf(reopened, call.id))[0].id, item.id);
 });
 
 test("toggleActionItem kippt done und persistiert", async () => {
@@ -132,7 +133,7 @@ test("toggleActionItem kippt done und persistiert", async () => {
   assert.equal(item.done, false);
   assert.equal((await store.toggleActionItem(BOOTSTRAP_TENANT_ID, item.id)).done, true);
   const reopened = await reopen(db);
-  assert.equal((await reopened.callActionItems(call.id))[0].done, true);
+  assert.equal((await aufgabenAmAnruf(reopened, call.id))[0].done, true);
 });
 
 test("markAnswered + endCallRecord: Statusuebergaenge + Idempotenz", async () => {

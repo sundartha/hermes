@@ -242,8 +242,8 @@ test(
       "Meldungen eines Kunden",
     );
 
-    const punkte = await gesendeteAbfragen(() => store.callActionItems(LESER_ANRUF));
-    assert.equal(punkte.ergebnis.length, 1, "die Aufgaben des Anrufs");
+    const punkte = await gesendeteAbfragen(() => store.addActionItem(LESER_ANRUF, "Rückruf"));
+    assert.equal(punkte.ergebnis.duplicate, true, "die vorhandene Aufgabe des Anrufs wird wiedererkannt");
     liestUeber(await zugriffeDerAbfragen(db, punkte.abfragen, "action_item"), "action_item_call_idx", "Aufgaben eines Anrufs");
 
     const vorEinerStunde = new Date(Date.parse(JETZT) - STUNDE_MS).toISOString();
