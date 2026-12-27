@@ -3,8 +3,13 @@ import { test } from "node:test";
 
 import { anrufkarteMitFluegel } from "../helpers/anrufkarte-fluegel.js";
 import { ausgelieferteWidgets, kartenSkript } from "./hilfe-7235-widgets.js";
+import { findChrome } from "./widget-im-rahmen.js";
+import { OHNE_CHROMIUM, zeigeKarten } from "./widget-schmal-messen.mjs";
 
-const SKRIPT = kartenSkript((await ausgelieferteWidgets()).call);
+const ANRUF = (await ausgelieferteWidgets()).call;
+const SKRIPT = kartenSkript(ANRUF);
+const chrome = findChrome();
+const IM_BROWSER = { skip: chrome ? false : OHNE_CHROMIUM, timeout: 120000 };
 
 test("widget-anruf Zustände: die Karte trägt je Status die Klasse ph-dial, ph-live, ph-done, ph-fail oder ph-cancel", () => {
   const { melde, hole } = anrufkarteMitFluegel(SKRIPT);
@@ -18,4 +23,24 @@ test("widget-anruf Zustände: die Karte trägt je Status die Klasse ph-dial, ph-
   melde("in_progress");
   melde("unbekannt");
   assert.equal(klasse(), "w ph-live");
+});
+
+const LAUFZEIT = `(doc) => {
+  for (const lauf of doc.getAnimations()) if (Number.isFinite(lauf.effect.getComputedTiming().endTime)) lauf.finish();
+  const zeit = doc.querySelector("[data-duration-display]");
+  const { left, right, top, bottom } = zeit.getBoundingClientRect();
+  const zuSehen = (x) => doc.elementFromPoint(x, (top + bottom) / 2) === zeit;
+  return { text: zeit.textContent, anfang: zuSehen(left + 1), ende: zuSehen(right - 1) };
+}`;
+
+test("Die Laufzeit ist im Gespräch und danach ganz zu sehen, nichts ist abgeschnitten", IM_BROWSER, async () => {
+  const angaben = [
+    { status: "in_progress", answered_at: "2026-12-24T10:00:00.000Z", server_time: "2026-12-24T10:12:00.000Z" },
+    { status: "completed", duration_s: 754 },
+  ];
+  const faelle = angaben.map((anruf) => ({ html: ANRUF, breite: 420, werkzeugergebnis: { structuredContent: { call_id: "c1", ...anruf } } }));
+  const [imGespraech, danach] = await zeigeKarten(chrome, faelle, LAUFZEIT);
+  assert.match(imGespraech.text, /^12:\d\d$/);
+  assert.equal(danach.text, "12:34");
+  for (const { anfang, ende } of [imGespraech, danach]) assert.deepEqual({ anfang, ende }, { anfang: true, ende: true });
 });

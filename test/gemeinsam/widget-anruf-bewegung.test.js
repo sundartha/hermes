@@ -4,72 +4,48 @@ import { test } from "node:test";
 import { anrufkarteMitFluegel } from "../helpers/anrufkarte-fluegel.js";
 import { ausgelieferteWidgets, kartenSkript } from "./hilfe-7235-widgets.js";
 import { findChrome } from "./widget-im-rahmen.js";
-import { connect, launch } from "./widget-ladezeit-messen.mjs";
+import { LAUFENDE_ANIMATIONEN, OHNE_CHROMIUM, zeigeKarten } from "./widget-schmal-messen.mjs";
 
 const ANRUF = (await ausgelieferteWidgets()).call;
 const SKRIPT = kartenSkript(ANRUF);
 const BILDER = 6;
 const ANSTOSS = "[data-wing-nudge]";
 const chrome = findChrome();
-const IM_BROWSER = { skip: chrome ? false : "kein Chromium gefunden (CHROME_BIN setzen)", timeout: 120000 };
-const FERTIG = "hermesAnstossGemessen";
+const IM_BROWSER = { skip: chrome ? false : OHNE_CHROMIUM, timeout: 120000 };
 const STATUS = ["dialing", "in_progress", "completed", "failed", "cancelled"];
+const ANGESTOSSEN = `(doc) => doc.querySelector("${ANSTOSS}").getAnimations()
+  .some((lauf) => lauf.playState === "running" && lauf.effect.getComputedTiming().iterations === Infinity)`;
 
-const MESSUNG = `<script>
-addEventListener("load", async () => {
-  const nachricht = (daten) => new Promise((fertig) => {
-    addEventListener("message", (ereignis) => { if (ereignis.data === "zugestellt") fertig(); });
-    postMessage(daten, "*");
-    postMessage("zugestellt", "*");
-  });
-  const angestossen = {};
-  for (const status of ${JSON.stringify(STATUS)}) {
-    await nachricht({ jsonrpc: "2.0", method: "ui/notifications/tool-result", params: { structuredContent: { call_id: "c1", status } } });
-    angestossen[status] = document.querySelector("${ANSTOSS}").getAnimations()
-      .some((lauf) => lauf.playState === "running" && lauf.effect.getComputedTiming().iterations === Infinity);
-  }
-  ${FERTIG}(JSON.stringify(angestossen));
-});
-</script>`;
-
-async function anstossJeStatus(bewegung) {
-  const browser = launch(chrome);
-  let client;
-  try {
-    client = connect(await browser.endpoint);
-    await client.opened;
-    const { send, nextBinding } = client;
-    const { targetId } = await send("Target.createTarget", { url: "about:blank" });
-    const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
-    await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: bewegung }] }, sessionId);
-    await send("Runtime.enable", {}, sessionId);
-    await send("Runtime.addBinding", { name: FERTIG }, sessionId);
-    const gemessen = nextBinding();
-    await send("Page.navigate", { url: `data:text/html;base64,${Buffer.from(ANRUF + MESSUNG).toString("base64")}` }, sessionId);
-    return JSON.parse(await gemessen);
-  } finally {
-    await browser.stop(client && client.send);
-    if (client) client.close();
-  }
+async function jeStatus(bewegung, messung) {
+  const faelle = STATUS.map((status) => ({ html: ANRUF, breite: 420, bewegung, werkzeugergebnis: { structuredContent: { call_id: "c1", status } } }));
+  const gemessen = await zeigeKarten(chrome, faelle, messung);
+  return Object.fromEntries(STATUS.map((status, i) => [status, gemessen[i]]));
 }
 
 test("Der Flügel wird regelmäßig angestoßen, solange gewählt wird, und sonst nicht", IM_BROWSER, async () => {
-  assert.deepEqual(await anstossJeStatus("no-preference"), { dialing: true, in_progress: false, completed: false, failed: false, cancelled: false });
+  assert.deepEqual(await jeStatus("no-preference", ANGESTOSSEN), { dialing: true, in_progress: false, completed: false, failed: false, cancelled: false });
 });
 
-test("Bei reduzierter Bewegung wird der Flügel nie angestoßen", IM_BROWSER, async () => {
-  assert.deepEqual(await anstossJeStatus("reduce"), Object.fromEntries(STATUS.map((status) => [status, false])));
+test("Wer reduzierte Bewegung eingestellt hat, sieht auf der Anrufkarte in keinem Status eine Animation", IM_BROWSER, async () => {
+  const normal = await jeStatus("no-preference", LAUFENDE_ANIMATIONEN);
+  for (const status of STATUS) assert.ok(normal[status].length > 0, `${status}: ohne die Einstellung bewegt sich die Karte, sonst misst dieser Fall nichts`);
+  assert.deepEqual(await jeStatus("reduce", LAUFENDE_ANIMATIONEN), Object.fromEntries(STATUS.map((status) => [status, []])));
 });
 
-test("Ein Anstoß lässt den Flügel beim Wählen neu ausholen", () => {
-  const ruhig = anrufkarteMitFluegel(SKRIPT);
-  const angestossen = anrufkarteMitFluegel(SKRIPT);
-  assert.deepEqual(angestossen.fluegel.bilder(BILDER), ruhig.fluegel.bilder(BILDER));
-
+test("Ein Anstoß lässt den Flügel beim Wählen neu ausholen, wie am Anfang des Wählens", () => {
+  const [ruhig, angestossen, neuGewaehlt] = [1, 2, 3].map(() => {
+    const karte = anrufkarteMitFluegel(SKRIPT);
+    karte.fluegel.bilder(BILDER);
+    return karte;
+  });
   angestossen.hole(ANSTOSS).loeseAus("animationiteration");
+  neuGewaehlt.melde("in_progress");
+  neuGewaehlt.melde("dialing");
+
   const danach = angestossen.fluegel.bilder(BILDER);
   assert.equal(danach.length, BILDER, "der Flügel zeichnet nach dem Anstoß weiter");
-  assert.notDeepEqual(danach, ruhig.fluegel.bilder(BILDER));
+  assert.deepEqual(danach, neuGewaehlt.fluegel.bilder(BILDER), "der Flügel schlägt wie bei einem neu begonnenen Wählen");
+  assert.notDeepEqual(danach, ruhig.fluegel.bilder(BILDER), "ohne Anstoß wäre der Schlag schon weiter");
 });
 
 test("Ohne Flügel-Engine bleibt der Anstoß ohne Wirkung und ohne Fehler", () => {
