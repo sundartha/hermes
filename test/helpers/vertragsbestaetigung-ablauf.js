@@ -39,7 +39,10 @@ const LOKAL = "127.0.0.1";
 const MS_PER_S = 1000;
 const HTTP_OK = 200;
 const HTTP_CREATED = 201;
+const HTTP_UNGUELTIGE_ANFRAGE = 400;
+const HTTP_NICHT_ANGEMELDET = 401;
 const HTTP_NICHT_DA = 404;
+const HTTP_ZU_VIELE_ANFRAGEN = 429;
 const HTTP_SERVERFEHLER = 500;
 const BREVO_DOPPELSCHUTZ_MS = 15 * 60 * 1000;
 const ZEILEN_SQL =
@@ -130,6 +133,9 @@ function stripeListe(stand, ziel) {
 }
 
 const BREVO_STOERUNGEN = Object.freeze({
+  ungueltigeAnfrage: () => Response.json({ code: "invalid_parameter" }, { status: HTTP_UNGUELTIGE_ANFRAGE }),
+  nichtAngemeldet: () => Response.json({ code: "unauthorized" }, { status: HTTP_NICHT_ANGEMELDET }),
+  zuVieleAnfragen: () => Response.json({ code: "too_many_requests" }, { status: HTTP_ZU_VIELE_ANFRAGEN }),
   serverfehler: () => Response.json({ code: "internal_error" }, { status: HTTP_SERVERFEHLER }),
   zeitueberschreitung: () => {
     throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
