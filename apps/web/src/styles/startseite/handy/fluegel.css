@@ -2,7 +2,7 @@
    dem Kopf. Am Fenster festgeklebt färbte er in Safari die Flächen hinter Uhr und Adressleiste ein. */
 [data-fassung="handy"] {
   position: relative;
-  overflow-x: clip;
+  overflow: clip;
 }
 
 [data-fassung="handy"] > .flug {
