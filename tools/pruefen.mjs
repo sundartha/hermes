@@ -673,12 +673,18 @@ function mitAusgabeDatei(mitAusgabe, ablauf) {
   }).finally(() => rmSync(ordner, { recursive: true, force: true }));
 }
 
+function mitMutantVorladen(nodeOptions = "") {
+  const vorladen = new URL("mutant-vorladen.mjs", import.meta.url);
+  vorladen.searchParams.set("repo", process.cwd());
+  return `${nodeOptions} --import=${vorladen}`.trim();
+}
+
 async function testdateiGruen(datei, { mitMutant, fristMs, mitAusgabe } = {}, lauf) {
   const { laeufe, abdeckung, gestartet, aktiv } = lauf;
   gestartet.push(datei);
   const eintrag = { datei, start: Date.now() };
   aktiv.add(eintrag);
-  const umgebung = { ...ohneWerkzeugSteuerung(env), NODE_ENV: "test", NODE_V8_COVERAGE: abdeckung, [MUTANT]: mitMutant ? env[MUTANT] : undefined };
+  const umgebung = { ...ohneWerkzeugSteuerung(env), NODE_ENV: "test", NODE_V8_COVERAGE: abdeckung, NODE_OPTIONS: mitMutantVorladen(env.NODE_OPTIONS), [MUTANT]: mitMutant ? env[MUTANT] : undefined };
   const ergebnis = await mitAusgabeDatei(mitAusgabe, (stdio) => starteLauf(["test/testbaenke-run.mjs", "regression", datei], { env: umgebung, stdio, fristMs }, laeufe)).finally(() => aktiv.delete(eintrag));
   return { ...ergebnis, zeitueberschritten: !ergebnis.gruen && fristMs !== undefined && Date.now() - eintrag.start >= fristMs };
 }
