@@ -22,11 +22,9 @@ export {
   runPlatformHoldEscalationSweep,
 } from "./outage-report.ts";
 export {
-  platformAlertSender,
   resolveBootstrapAlertSender,
   sendBootstrapAlertSms,
   sendeVorfall,
-  sendFailSoftAlertSms,
 } from "./alert-sms.ts";
 export { logInboundPath } from "./inbound-path.ts";
 export { beendeAnruf } from "./anruf-abschluss.ts";
