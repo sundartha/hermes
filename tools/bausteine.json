@@ -212,7 +212,7 @@
       "nutzt": ["abrechnung"],
       "testordner": ["anmeldung", "website-onboarding"],
       "fachlogik": [
-        "^src/kundenkonto/(self-service|onboard-guard|portal-paths)\\.[jt]s$",
+        "^src/kundenkonto/(self-service|onboard-guard|portal-paths|nummer-kuerzen)\\.[jt]s$",
         "^src/kundenkonto/geo/resolve\\.[jt]s$"
       ]
     },

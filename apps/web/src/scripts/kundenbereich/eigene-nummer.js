@@ -1,15 +1,22 @@
 import {
   ApiError,
   AUTH_STATE,
-  ERROR_INVALID_PRIVATE_NUMBER,
+  HTTP_CONFLICT,
   HTTP_UNAUTHORIZED,
-  savePrivateNumber,
+  agentInfo,
+  confirmPhone,
+  connectPhone,
+  removePhone,
+  shownNumber,
 } from "../../lib/api.js";
-import { t } from "../../lib/i18n.js";
+import { HANDY_ANSICHT, handyAnsicht } from "../../lib/handy-ansicht.js";
+import { fuelleText, t } from "../../lib/i18n.js";
 import { wireSheet } from "./blatt.js";
-import { drawAll, reload, section } from "./sitzung.js";
+import { drawAll, reload, section, updateAccount } from "./sitzung.js";
 
-const GOOD_NOTES = Object.freeze(["konto.gespeichert", "konto.entfernt"]);
+const REMOVED = "konto.entfernt";
+const FAILED = "konto.eigeneFehler";
+const OUTDATED = Object.freeze([HTTP_UNAUTHORIZED, HTTP_CONFLICT]);
 
 const byId = (id) => document.getElementById(id);
 const shownInCard = byId("kb-handy-wert");
@@ -17,102 +24,138 @@ const opener = byId("kb-handy-oeffnen");
 const sheet = byId("kb-handy");
 const sheetBody = byId("kb-handy-rumpf");
 const drawer = wireSheet("kb-handy");
-const saved = byId("kb-eigene-stand");
-const shownMask = byId("kb-eigene-maske");
+const announcement = byId("kb-eigene-ansage");
+const sentence = byId("kb-eigene-satz");
+const bigNumber = byId("kb-eigene-nummer");
+const connect = byId("kb-eigene-verbinden");
+const call = byId("kb-eigene-anrufen");
+const yes = byId("kb-eigene-ja");
+const no = byId("kb-eigene-nein");
 const change = byId("kb-eigene-aendern");
 const remove = byId("kb-eigene-entfernen");
-const form = byId("kb-eigene-form");
-const field = byId("kb-eigene-feld");
-const submit = byId("kb-eigene-speichern");
-const cancel = byId("kb-eigene-abbrechen");
-const note = byId("kb-eigene-hinweis");
+const hint = byId("kb-eigene-hinweis");
+const controls = [connect, call, yes, no, change, remove];
 
-let latestLoad = null;
-let staleSinceSave = null;
-let editing = false;
+const canCall = /iPhone|Android.*Mobile/.test(navigator.userAgent);
+
+const WAITING = {
+  sentence: "konto.eigeneAnrufen",
+  number: ({ hermesNummer }) => (canCall ? "" : shownNumber(hermesNummer)),
+  controls: () => (canCall ? [call] : []),
+};
+const VIEWS = {
+  [HANDY_ANSICHT.NICHT_VERBUNDEN]: {
+    sentence: "konto.eigeneKeine",
+    number: () => "",
+    controls: ({ hermesNummer }) => (hermesNummer ? [connect] : []),
+  },
+  [HANDY_ANSICHT.WARTET]: WAITING,
+  [HANDY_ANSICHT.UNTERDRUECKT]: WAITING,
+  [HANDY_ANSICHT.GESEHEN]: { sentence: "konto.eigeneFrage", number: ({ seen }) => seen, controls: () => [yes, no] },
+  [HANDY_ANSICHT.VERBUNDEN]: {
+    sentence: "konto.eigeneVerbunden",
+    number: () => "",
+    controls: ({ hermesNummer }) => (hermesNummer ? [change, remove] : [remove]),
+  },
+};
+
+let phone = null;
+let phoneKey = "";
 let sending = false;
-let noteKey = "";
+let note = null;
 
-function select({ state, data, loadedIn }) {
-  if (state !== AUTH_STATE.AUTHENTICATED) return null;
-  latestLoad = loadedIn;
-  const sinceSaved = staleSinceSave?.loadedIn === loadedIn ? staleSinceSave : null;
-  const mask = sinceSaved ? "" : data.privateNumber || "";
-  const stored = sinceSaved ? sinceSaved.stored : Boolean(mask);
-  return { mask, stored, editing, sending, noteKey };
+function select({ state, data }) {
+  phone = state === AUTH_STATE.AUTHENTICATED ? phoneFrom(data) : null;
+  phoneKey = JSON.stringify(phone);
+  if (note?.phoneKey !== phoneKey) note = null;
+  return phone && { ...phone, sending, noteKey: note?.key ?? "" };
+}
+
+function phoneFrom({ agent, privateNumber, handyFenster }) {
+  const hermesNummer = agentInfo({ agent }).number;
+  return {
+    ansicht: handyAnsicht({ hermesNummer, privateNumber, handyFenster }),
+    hermesNummer,
+    mask: privateNumber || "",
+    seen: handyFenster?.nummer || "",
+  };
 }
 
 function forget() {
-  editing = false;
-  noteKey = "";
-  form.reset();
-  shownMask.textContent = "";
-  shownInCard.textContent = "";
+  for (const node of [shownInCard, sentence, bigNumber, hint]) node.textContent = "";
   if (sheet.open) drawer.shut();
+}
+
+function showControls(visible) {
+  const focused = document.activeElement;
+  for (const control of controls) control.hidden = !visible.includes(control);
+  if (controls.includes(focused) && focused.hidden) (visible[0] ?? announcement).focus();
 }
 
 function draw(view) {
   if (!view) return forget();
-  shownInCard.textContent = view.stored ? view.mask : t("konto.handyKeins");
-  opener.textContent = t(view.stored ? "konto.aendern" : "konto.eintragen");
-  const asking = view.editing || !view.stored;
-  form.hidden = !asking;
-  saved.hidden = asking;
-  cancel.hidden = !view.stored;
-  submit.textContent = t(view.stored ? "konto.ersetzen" : "konto.speichern");
-  shownMask.textContent = view.mask;
-  for (const button of [change, remove, submit, cancel]) button.disabled = view.sending;
-  note.textContent = view.noteKey ? t(view.noteKey) : "";
-  note.hidden = !view.noteKey;
-  note.classList.toggle("ist-fehler", !GOOD_NOTES.includes(view.noteKey));
+  shownInCard.textContent = view.mask || t("konto.handyKeins");
+  opener.textContent = t(view.mask ? "konto.aendern" : "konto.handyVerbinden");
+  const shown = VIEWS[view.ansicht];
+  fuelleText(sentence, shown.sentence, { nummer: view.mask });
+  bigNumber.textContent = shown.number(view);
+  bigNumber.hidden = !bigNumber.textContent;
+  fuelleText(call, "konto.eigeneWaehlen", { nummer: shownNumber(view.hermesNummer) });
+  call.href = `tel:${view.hermesNummer}`;
+  showControls(shown.controls(view));
+  for (const control of controls) control.setAttribute("aria-disabled", String(view.sending));
+  hint.textContent = view.noteKey ? t(view.noteKey) : "";
+  hint.classList.toggle("ist-fehler", view.noteKey !== REMOVED);
 }
 
-function show(key) {
-  noteKey = key;
+function showNote(key, belongsTo) {
+  note = { key, phoneKey: belongsTo };
   drawAll();
 }
 
-function edit(on) {
-  editing = on;
-  form.reset();
-  show("");
-}
-
-async function send(number, failedKey) {
+async function send(request, { doneKey, failedKey = FAILED } = {}) {
+  if (sending) return;
+  const before = phoneKey;
   sending = true;
-  show("");
+  note = null;
+  drawAll();
   try {
-    const { hasPrivateNumber } = await savePrivateNumber(number);
-    staleSinceSave = { loadedIn: latestLoad, stored: hasPrivateNumber };
+    const changes = await request();
     sending = false;
-    edit(false);
-    show(number ? "konto.gespeichert" : "konto.entfernt");
-    reload();
+    updateAccount(changes);
+    if (doneKey) showNote(doneKey, phoneKey);
   } catch (err) {
+    if (err instanceof ApiError && OUTDATED.includes(err.status)) await reload();
     sending = false;
-    show(err.code === ERROR_INVALID_PRIVATE_NUMBER ? "konto.nrUngueltig" : failedKey);
-    if (err instanceof ApiError && err.status === HTTP_UNAUTHORIZED) reload();
+    showNote(failedKey, before);
   }
 }
 
-form.addEventListener("submit", (event) => {
-  event.preventDefault();
-  if (sending) return;
-  if (!field.value.trim()) return show("konto.nrFehlt");
-  send(field.value, "konto.nichtGespeichert");
-});
-change.addEventListener("click", () => {
-  edit(true);
-  field.focus();
-});
-cancel.addEventListener("click", () => edit(false));
-remove.addEventListener("click", () => send("", "konto.nichtEntfernt"));
+async function openWindow() {
+  await connectPhone();
+  return { handyFenster: { stand: HANDY_ANSICHT.WARTET, nummer: null } };
+}
+
+async function confirmSeen() {
+  const { privateNumber } = await confirmPhone(phone.seen);
+  return { privateNumber, handyFenster: null };
+}
+
+async function removeStored() {
+  await removePhone();
+  return { privateNumber: null, handyFenster: null };
+}
+
+for (const button of [connect, no, change]) button.addEventListener("click", () => send(openWindow));
+yes.addEventListener("click", () => send(confirmSeen));
+remove.addEventListener("click", () => send(removeStored, { doneKey: REMOVED, failedKey: "konto.nichtEntfernt" }));
 opener.addEventListener("click", () => {
   drawer.open();
   sheetBody.scrollTop = 0;
 });
 sheet.addEventListener("close", () => {
-  if (!sending) edit(false);
+  note = null;
+  drawAll();
   opener.focus({ preventScroll: true });
 });
 section({ select, draw });
