@@ -6,7 +6,8 @@ import { section } from "./sitzung.js";
 
 const byId = (id) => document.getElementById(id);
 const value = byId("kb-abo-wert");
-const way = byId("kb-abo-weg");
+const toPurchase = byId("kb-abo-weg");
+const opener = byId("kb-abo-oeffnen");
 const ending = byId("kb-abo-ende");
 
 function select({ state, data }) {
@@ -22,19 +23,21 @@ function planLine(slug) {
 }
 
 function subscriptionTexts(subscription) {
-  if (!subscription) return { value: "", way: "konto.waehlTarif", ending: "" };
+  if (!subscription) return { value: "", opener: "", ending: "" };
   const { due, planSlug, currentPeriodEnd, cancelled } = subscription;
   const day = periodEndDay(currentPeriodEnd);
   const end = day ? fill(t("konto.endetAm"), { tag: day }) : t("konto.gekuendigt");
   const release = t(day ? "konto.nummerFrei" : "konto.nummerFreiOhneTag");
-  if (due) return { value: t("konto.zahlungOffen"), way: "konto.klaeren", ending: cancelled ? `${end}. ${release}` : "" };
-  return { value: cancelled ? end : planLine(planSlug), way: "konto.verwalten", ending: cancelled ? release : "" };
+  if (due) return { value: t("konto.zahlungOffen"), opener: "konto.klaeren", ending: cancelled ? `${end}. ${release}` : "" };
+  return { value: cancelled ? end : planLine(planSlug), opener: "konto.verwalten", ending: cancelled ? release : "" };
 }
 
 function draw(view) {
   const texts = subscriptionTexts(view);
   value.textContent = texts.value;
-  way.textContent = t(texts.way);
+  toPurchase.hidden = Boolean(view);
+  opener.hidden = !view;
+  opener.textContent = texts.opener && t(texts.opener);
   ending.textContent = texts.ending;
 }
 

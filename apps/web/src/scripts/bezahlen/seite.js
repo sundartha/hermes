@@ -21,7 +21,7 @@ export function zeichneTarif(plan) {
   document.getElementById("tarifName").textContent = plan?.name ?? "";
   const kleinste = Math.min(...PLAN_CATALOG.map((eintrag) => eintrag.includedMinutes));
   const gefuellt = plan ? plan.includedMinutes / kleinste : 0;
-  document.getElementById("mengeBalken").hidden = !plan;
+  document.getElementById("mengeBalken")?.toggleAttribute("hidden", !plan);
   const alleBalken = document.querySelectorAll("#mengeBalken i");
   alleBalken.forEach((balken, index) => balken.classList.toggle("aus", index >= gefuellt));
 }

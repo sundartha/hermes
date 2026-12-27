@@ -3,7 +3,7 @@ import { clearCancelIntent, intentStorage, pendingIntent, rememberCancelIntent }
 import { verbinde } from "./auftrag.js";
 import { verbergeMeldung } from "./meldung.js";
 import { anmeldeAdresse, gewaehlterTarif, zeichneTarif, zeigeAnsicht } from "./seite.js";
-import { zeigeStand, zeigeStandNachAuftrag } from "./stand.js";
+import { meldeAuftragsende, zeigeStand, zeigeStandNachAuftrag } from "./stand.js";
 
 const element = (id) => document.getElementById(id);
 
@@ -36,7 +36,10 @@ const KUENDIGEN = {
   knopfId: "jetztKuendigen",
   sende: cancelSubscription,
   erreicht: ({ cancelAt }) => Boolean(cancelAt),
-  zeige: zeigeKuendigung,
+  zeige(gefunden) {
+    meldeAuftragsende(gefunden);
+    zeigeKuendigung(gefunden);
+  },
   texte: { erledigt: "buchen.kuendigungGespeichert", gescheitert: "buchen.kuendigungGescheitert", ungewiss: "buchen.kuendigungUngewiss" },
 };
 

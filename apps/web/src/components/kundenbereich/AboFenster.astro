@@ -1,0 +1,27 @@
+---
+// Das Fenster „Dein Abo“ (vorlage/kundenbereich, .pos und .rech). Inhalt und Skripte sind die der Bezahlseite,
+// abo-fenster.js öffnet es und holt dabei jedes Mal den Stand neu.
+import "../../styles/kundenbereich/abo.css";
+import AboAngaben from "../bezahlen/AboAngaben.astro";
+import AboAnsichten from "../bezahlen/AboAnsichten.astro";
+import AboMeldung from "../bezahlen/AboMeldung.astro";
+import Verwaltung from "../bezahlen/Verwaltung.astro";
+import Fenster from "./Fenster.astro";
+---
+
+<Fenster id="kb-abo-fenster" titel="konto.aboFenster">
+  <div class="kb-abo">
+    <AboMeldung />
+    <AboAnsichten />
+    <p class="kb-abo-tarif" data-ansicht="abo" hidden>
+      <span>Hermes <span id="tarifName"></span></span>
+      <span id="aboAbzeichen" class="abzeichen"></span>
+    </p>
+    <AboAngaben />
+    <Verwaltung titelId="kb-abo-fenster-titel" />
+  </div>
+</Fenster>
+
+<script>
+  import "../../scripts/kundenbereich/abo-fenster.js";
+</script>
