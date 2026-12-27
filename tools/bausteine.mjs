@@ -109,17 +109,21 @@ function naheEingaenge(nach, pfad) {
 }
 
 function eingangsBefund(karte, { von, nach }, [quelle, ziel]) {
-  if (quelle.importiertJedeDatei === true || ziel.eingaenge === ALLE || ziel.eingaenge.has(javascriptPfad(nach))) return [];
+  if (quelle.importiertJedeDatei === true || ziel.eingaenge === ALLE || istGenannterEingang(ziel.eingaenge, nach)) return [];
   const eingaenge = ziel.eingaenge.size > 0 ? `etwa ${naheEingaenge(ziel, nach)}` : "er hat heute keinen";
   return [
     `${von} → ${nach}: ${nach} ist kein Eingang von ${ziel.baustein}. Importiere über einen Eingang von ${ziel.baustein} (${eingaenge}; alle stehen in ${KARTE}) oder leg die Logik in ${quelle.baustein}.`,
   ];
 }
 
+function istGenannterEingang(eingaenge, pfad) {
+  return eingaenge !== ALLE && eingaenge.has(javascriptPfad(pfad));
+}
+
 function innereienBefund(karte, { von, nach }) {
-  return karte.bausteine.flatMap(({ baustein, innereien }) =>
+  return karte.bausteine.flatMap(({ baustein, eingaenge, innereien }) =>
     innereien
-      .filter((sperre) => trifft(nach, sperre.pfad) && !sperre.nurAus.some((eintrag) => trifft(von, eintrag)))
+      .filter((sperre) => !istGenannterEingang(eingaenge, nach) && trifft(nach, sperre.pfad) && !sperre.nurAus.some((eintrag) => trifft(von, eintrag)))
       .map((sperre) => `${von} → ${nach}: ${nach} gehört zu den Innereien von ${baustein} und ist nur aus ${sperre.nurAus.join(", ")} zu importieren. ${sperre.weg}`),
   );
 }
