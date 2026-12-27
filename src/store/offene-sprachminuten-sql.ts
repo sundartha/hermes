@@ -1,16 +1,14 @@
 import { USAGE_EVENT_KIND, ANRUF_AKTIV } from "../begriffe/eingang.ts";
-import { jeMandantMitArbeit } from "./mandant-arbeit.ts";
+import type { Verwerfen } from "../db/im-mandanten-arbeit.ts";
+import { liesUeberAlleKunden } from "../db/ueber-alle-kunden.ts";
 
 const OFFENE_SQL = `SELECT call.*, EXISTS (SELECT 1 FROM usage_event
-    WHERE usage_event.tenant_id = $1 AND usage_event.call_id = call.id AND usage_event.kind = $3) AS ereignis_vorhanden
-  FROM call WHERE tenant_id = $1 AND status <> $4 AND ended_at >= $2 COLLATE "C"
-    AND answered_at IS NOT NULL AND ended_at COLLATE "C" > answered_at COLLATE "C" AND billed_at IS NULL ORDER BY seq ASC`;
-const NAECHSTES_SQL = `SELECT min(anruf_frist_lesbar(ended_at, '-infinity')) AS ab FROM call
-  WHERE status <> $3 AND ended_at >= $4 COLLATE "C"
-    AND answered_at IS NOT NULL AND ended_at COLLATE "C" > answered_at COLLATE "C" AND billed_at IS NULL`;
+    WHERE usage_event.tenant_id = call.tenant_id AND usage_event.call_id = call.id AND usage_event.kind = $2) AS ereignis_vorhanden
+  FROM call WHERE status <> $3 AND ended_at >= $1 COLLATE "C"
+    AND answered_at IS NOT NULL AND ended_at COLLATE "C" > answered_at COLLATE "C" AND billed_at IS NULL
+  ORDER BY tenant_id, seq`;
 
 interface Zeile {
-  tenant_id?: string;
   id: string;
   ereignis_vorhanden: boolean;
 }
@@ -20,7 +18,7 @@ interface Client {
 }
 
 interface Abhaengigkeiten<Anruf> {
-  runner: { withClient: <T>(arbeit: (client: Client) => Promise<T>) => Promise<T> };
+  runner: { withClient: <T>(arbeit: (client: Client, verwerfen: Verwerfen) => Promise<T>) => Promise<T> };
   zeileZuAnruf: (zeile: Zeile) => Anruf;
 }
 
@@ -31,16 +29,8 @@ export interface OffeneSprachminute<Anruf> {
 
 export function macheOffeneSprachminutenSql<Anruf>({ runner, zeileZuAnruf }: Abhaengigkeiten<Anruf>) {
   return async (seitIso: string): Promise<OffeneSprachminute<Anruf>[]> =>
-    (
-      await jeMandantMitArbeit<OffeneSprachminute<Anruf>[], Zeile>(runner, {
-        art: "sprachminute",
-        bis: "infinity",
-        arbeit: async (client, tenantId) => {
-          const { rows } = await client.query(OFFENE_SQL, [tenantId, seitIso, USAGE_EVENT_KIND.VOICE_MINUTE, ANRUF_AKTIV]);
-          return rows.map((zeile) => ({ call: zeileZuAnruf(zeile), ereignisVorhanden: zeile.ereignis_vorhanden }));
-        },
-        naechstesSql: NAECHSTES_SQL,
-        werte: [ANRUF_AKTIV, seitIso],
-      })
-    ).flat();
+    (await liesUeberAlleKunden(runner, OFFENE_SQL, [seitIso, USAGE_EVENT_KIND.VOICE_MINUTE, ANRUF_AKTIV])).map((zeile) => ({
+      call: zeileZuAnruf(zeile),
+      ereignisVorhanden: zeile.ereignis_vorhanden,
+    }));
 }
