@@ -2,7 +2,7 @@
 
 ## Unterfunktionen
 
-- Neue Einträge abholen (`check_inbox`): Nachrichten und Ergebnisse, die seit der letzten Abfrage angekommen sind.
+- Neue Einträge abholen (`check_inbox`): Nachrichten und Ergebnisse, die seit der letzten Abfrage angekommen sind. Ein Anruf, der noch ausgewertet wird (`result_pending: true`), kommt bei späteren Abfragen wieder, bis sein Ergebnis da ist.
 - Offene Aufgaben lesen (`list_action_items`).
 
 ## Wie ein Nutzer hinkommt

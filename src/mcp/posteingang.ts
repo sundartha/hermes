@@ -1,4 +1,4 @@
-import type { ErgebnisTeile } from "../begriffe/eingang.ts";
+import type { ErgebnisAnsicht } from "../begriffe/eingang.ts";
 import { maskRestrictedText } from "../sperrdaten/eingang.ts";
 import { MCP_TEXTS } from "../i18n/eingang.ts";
 import { text } from "./ausgabe.ts";
@@ -6,14 +6,14 @@ import { requireFields } from "./gateway.ts";
 import { INBOX_OUTPUT, INCLUDE_SEEN_FIELD } from "./schemata.ts";
 import { CHECK_INBOX_DESCRIPTION, LIST_ACTION_ITEMS_DESCRIPTION } from "./beschreibungen.ts";
 import { TOOL_ANNOTATIONS } from "./metadaten.ts";
-import { maskierteTeile } from "./anruf-ergebnis.ts";
+import { ergebnisZeile, maskiereErgebnis } from "./anruf-ergebnis.ts";
 
-interface PosteingangEintrag extends ErgebnisTeile {
+interface PosteingangEintrag extends ErgebnisAnsicht {
   call_id: string;
   caller: string;
   started_at?: string | number | null;
-  summary: string;
   action_items: string[];
+  action_required: boolean;
 }
 
 interface Aktionspunkt {
@@ -23,18 +23,15 @@ interface Aktionspunkt {
 }
 
 interface PosteingangTexte {
-  inboxSummaryUnavailable: string;
   appointmentPrefix: string;
   emptyInbox: string;
   emptyActionItems: string;
 }
 
-interface InboxZeile {
+interface InboxZeile extends ErgebnisAnsicht {
   call_id: string;
   caller: string;
   at: string | null;
-  summary: string | null;
-  action_items: string[];
 }
 
 type Datumsformat = (iso: string | number | Date) => string;
@@ -54,17 +51,15 @@ function inboxEntryForModel(entry: PosteingangEintrag, formatDate: Datumsformat)
   const { started_at: startedAt, ...rest } = entry;
   return {
     ...rest,
-    ...maskierteTeile(rest),
+    ...maskiereErgebnis(rest),
     at: startedAt ? formatDate(startedAt) : null,
-    summary: maskRestrictedText(rest.summary),
     action_items: rest.action_items.map(maskRestrictedText),
   };
 }
 
-function inboxTextLine(entry: InboxZeile, texts: PosteingangTexte): string {
-  const summaryText = entry.summary ?? texts.inboxSummaryUnavailable;
-  const actions = entry.action_items.map((item: string) => `\n  - ${item}`).join("");
-  return `[${entry.call_id}] ${entry.caller} | ${String(entry.at)} | ${summaryText}${actions}`;
+function inboxTextLine(entry: InboxZeile): string {
+  const ergebnis = ergebnisZeile(entry);
+  return `[${entry.call_id}] ${entry.caller} | ${String(entry.at)}${ergebnis ? ` | ${ergebnis}` : ""}`;
 }
 
 function actionItemsText(items: Aktionspunkt[], texts: PosteingangTexte): string {
@@ -90,7 +85,7 @@ export function registerCheckInbox({ call, formatDate, uiTool }: PosteingangAbfr
       requireFields(polled, { entries: "array", remaining: "number" });
       const entries = polled.entries.map((entry) => inboxEntryForModel(entry, formatDate));
       const txt = entries.length
-        ? entries.map((entry) => inboxTextLine(entry, MCP_TEXTS.en)).join("\n")
+        ? entries.map(inboxTextLine).join("\n")
         : MCP_TEXTS.en.emptyInbox;
       return {
         content: [{ type: "text", text: txt }],

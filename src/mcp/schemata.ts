@@ -27,16 +27,12 @@ const NEXT_STEP_OUTPUT = z.object({
 
 const COUNTERPARTY_ANSWER_OUTPUT = z.object({ kind: z.string(), text: z.string() });
 
-const ERGEBNIS_TEILE_OUTPUT = {
-  reached: z.string().nullable(),
-  counterparty_answer: COUNTERPARTY_ANSWER_OUTPUT.nullable(),
-  next_steps: z.array(NEXT_STEP_OUTPUT),
-};
-
 const ERGEBNIS_OUTPUT = {
   result_summary: z.string().nullable(),
   result_pending: z.boolean(),
-  ...ERGEBNIS_TEILE_OUTPUT,
+  reached: z.string().nullable(),
+  counterparty_answer: COUNTERPARTY_ANSWER_OUTPUT.nullable(),
+  next_steps: z.array(NEXT_STEP_OUTPUT),
   no_next_steps: z.boolean(),
 };
 
@@ -106,9 +102,7 @@ const INBOX_ENTRY = z.object({
   call_id: z.string(),
   caller: z.string().nullable(),
   at: z.string().nullable(),
-  summary: z.string().nullable(),
-  summary_unavailable: z.boolean(),
-  ...ERGEBNIS_TEILE_OUTPUT,
+  ...ERGEBNIS_OUTPUT,
   action_items: z.array(z.string()),
   action_required: z.boolean(),
 });

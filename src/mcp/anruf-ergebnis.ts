@@ -3,7 +3,6 @@ import {
   type AnrufErgebnis,
   ergebnisAnsicht,
   type ErgebnisAnsicht,
-  type ErgebnisTeile,
   type NaechsterSchritt,
   mapStatus,
   failureReasonBase,
@@ -34,21 +33,20 @@ export function stimmenMeta(call: AnrufAnsicht): Record<string, unknown> {
   return Number.isInteger(call.stimmenAnzahl) ? { [STIMMEN_ANZAHL_META_KEY]: call.stimmenAnzahl } : {};
 }
 
-export function maskierteTeile({ reached, counterparty_answer: antwort, next_steps: schritte }: ErgebnisTeile): ErgebnisTeile {
+export function maskiereErgebnis(ergebnis: ErgebnisAnsicht): ErgebnisAnsicht {
+  const { result_summary: zusammenfassung, counterparty_answer: antwort, next_steps: schritte } = ergebnis;
   return {
-    reached,
+    result_summary: zusammenfassung && maskRestrictedText(zusammenfassung),
+    result_pending: ergebnis.result_pending,
+    reached: ergebnis.reached,
     counterparty_answer: antwort && { kind: antwort.kind, text: maskRestrictedText(antwort.text) },
     next_steps: schritte.map(({ who, what, until }) => ({ who, what: maskRestrictedText(what), until })),
+    no_next_steps: ergebnis.no_next_steps,
   };
 }
 
 export function maskiertesErgebnis(call: AnrufAnsicht): ErgebnisAnsicht {
-  const ergebnis = ergebnisAnsicht(call);
-  return {
-    ...ergebnis,
-    ...maskierteTeile(ergebnis),
-    result_summary: ergebnis.result_summary && maskRestrictedText(ergebnis.result_summary),
-  };
+  return maskiereErgebnis(ergebnisAnsicht(call));
 }
 
 export function pickTranscript(callId: string, call: AnrufAnsicht): ErgebnisAnsicht & { call_id: string } {
