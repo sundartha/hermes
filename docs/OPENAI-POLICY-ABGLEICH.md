@@ -297,7 +297,7 @@ nie gemessen.
 - Einschlaegig: mittelbar. Hermes beraet den Nutzer nicht, er fuehrt Gespraeche in seinem
   Auftrag, z.B. mit einer Arztpraxis oder Kanzlei; die Auskunft kommt dort von Menschen.
 - Mechanismus: der Prompt des Sprach-Agenten verbietet, eine Buchung zu behaupten (`elevenlabs/agent_configs/produktion.json#conversation_config.agent.prompt`) bzw.
-  ausserhalb des Mandats etwas zuzusagen (`elevenlabs/agent_configs/staging.json#conversation_config.agent.prompt`).
+  ausserhalb des Mandats etwas zuzusagen (`elevenlabs/agent_configs/produktion.json#conversation_config.agent.prompt`).
 - Was fehlt: kein Prompt-Satz verbietet dem Gespraechsagenten, dem Gegenueber selbst
   medizinische oder rechtliche Auskunft zu geben. Beleg: die einzige Gesundheits-Nennung im Prompt
   betrifft den Nachschlag im Anruf (`elevenlabs/agent_configs/produktion.json#conversation_config.agent.prompt`).
@@ -828,7 +828,7 @@ src/kundenkonto/routen/self-service-routes.js#router.post("/api/self-service/set
 src/mcp/mcp-tools.js#LAST_TRANSCRIPT_LINES | const LAST_TRANSCRIPT_LINES = 6;
 src/mcp/mcp-tools.js#uiTool("get_call_result") | pickTranscript(call_id, c, loc.mcp)
 elevenlabs/agent_configs/produktion.json#conversation_config.agent.prompt | Never say you have entered or booked something
-elevenlabs/agent_configs/staging.json#conversation_config.agent.prompt | you commit to nothing
+elevenlabs/agent_configs/produktion.json#conversation_config.agent.prompt | you commit to nothing
 src/db/migrations/0001_ausgang.sql#audit_log | CREATE TABLE IF NOT EXISTS audit_log
 src/store/audit-store.js#makeAuditStore | Append-only Audit-Log-Schreiber
 src/elevenlabs/precall-briefing.js#briefingTool | const briefingTool

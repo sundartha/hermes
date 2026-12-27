@@ -152,15 +152,53 @@ for (const { agentId, name } of WARTESCHLEIFE) {
   });
 }
 
-for (const { agentId, name } of WARTESCHLEIFE) {
-  test(`elevenlabs:push fuer "${name}": der Agent darf in der Warteschleife per skip_turn schweigen, und der Prompt sagt es fuer Wartemusik und Warteansage (Issue 8787)`, { timeout: ZEITGRENZE_MS }, async (t) => {
+const SCHWEIGEN_IN_DER_WARTESCHLEIFE = [
+  { agentId: STAGING_ID, name: "Hermes Staging", anlass: "Wartemusik", woerter: [/hold music/i] },
+  { agentId: PRODUKTION_ID, name: "Hermes", anlass: "Wartemusik und Warteansage", woerter: [/hold music/i, /announcement/i] },
+];
+
+for (const { agentId, name, anlass, woerter } of SCHWEIGEN_IN_DER_WARTESCHLEIFE) {
+  test(`elevenlabs:push fuer "${name}": der Agent darf in der Warteschleife per skip_turn schweigen, und der Prompt sagt es fuer ${anlass} (Issue 8787)`, { timeout: ZEITGRENZE_MS }, async (t) => {
     const konfiguration = await agentAusPatch(t, agentId);
     assert.equal(werkzeugeVon(konfiguration).skip_turn?.params?.system_tool_type, "skip_turn", `skip_turn ist bei "${name}" eingeschaltet`);
     const saetze = saetzeMit(promptVon(konfiguration), "skip_turn");
-    assert.ok(saetze.some((satz) => /hold music/i.test(satz)), `der Prompt sagt, dass der Agent bei Wartemusik skip_turn ruft, Saetze mit skip_turn: ${JSON.stringify(saetze)}`);
-    assert.ok(saetze.some((satz) => /announcement/i.test(satz)), `der Prompt sagt, dass der Agent bei einer Warteansage skip_turn ruft, Saetze mit skip_turn: ${JSON.stringify(saetze)}`);
+    for (const wort of woerter)
+      assert.ok(saetze.some((satz) => wort.test(satz)), `der Prompt sagt bei ${wort} nicht, dass der Agent skip_turn ruft, Saetze mit skip_turn: ${JSON.stringify(saetze)}`);
   });
 }
+
+const EIGENE_WERKZEUGE = [
+  { agentId: STAGING_ID, name: "Hermes Staging", toolIds: ["tool_8301maw7az5rfzhrntv6s45vaw79", "tool_5401maw7azgcffctya6mg6gdwcrm"] },
+  { agentId: PRODUKTION_ID, name: "Hermes", toolIds: ["tool_8801m00mvv3zfxhbcwbszpvfg9ae", "tool_6601m0bpfeqme9ssbpw9z8qhreyy"] },
+];
+
+for (const { agentId, name, toolIds } of EIGENE_WERKZEUGE) {
+  test(`elevenlabs:push fuer "${name}" haengt genau die Werkzeuge dieser Umgebung an den Agenten`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const konfiguration = await agentAusPatch(t, agentId);
+    assert.deepEqual(konfiguration?.agent?.prompt?.tool_ids, toolIds);
+  });
+}
+
+test('elevenlabs:push fuer "Hermes Staging": ElevenLabs spricht Zahlen und Uhrzeiten selbst aus, und nach 2 s Stille kommt das feste "Hmm..." statt eines erfundenen Satzes', { timeout: ZEITGRENZE_MS }, async (t) => {
+  const { tts, turn } = await agentAusPatch(t, STAGING_ID);
+  const stille = turn.soft_timeout_config;
+  assert.deepEqual(
+    {
+      text_normalisation_type: tts.text_normalisation_type,
+      use_llm_generated_message: stille.use_llm_generated_message,
+      llm_generated_message_prompt_override: stille.llm_generated_message_prompt_override,
+      message: stille.message,
+      timeout_seconds: stille.timeout_seconds,
+    },
+    {
+      text_normalisation_type: "elevenlabs",
+      use_llm_generated_message: false,
+      llm_generated_message_prompt_override: undefined,
+      message: "Hmm...",
+      timeout_seconds: 2,
+    },
+  );
+});
 
 for (const { agentId, name, datei } of UEBERTRAGUNGEN) {
   test(`elevenlabs:push fuer "${name}" uebertraegt den Prompt aus ${datei}, spricht mit Betonungsangaben und schweigt nach einem Tastendruck`, { timeout: ZEITGRENZE_MS }, async (t) => {

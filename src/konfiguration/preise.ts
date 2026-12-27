@@ -9,6 +9,12 @@ interface Staffel extends ModellPreis {
 interface AktiveStaffel extends Staffel {
   nextValidFrom: string | null;
 }
+export interface PreisAusEinstellung extends ModellRaten {
+  validFrom: null;
+  nextValidFrom: null;
+  asOf: null;
+  source: string;
+}
 
 export const FX_MICRO_PER_UNIT = 1_000_000;
 
@@ -87,6 +93,19 @@ const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 export function todayIsoDate(): string {
   return jetztDatum().toISOString().slice(0, ISO_DATE_LENGTH);
+}
+
+export function preisAusEinstellung(einstellung: string, eingabe: number, ausgabe: number): PreisAusEinstellung {
+  return {
+    inPerMTok: eingabe,
+    cacheWritePerMTok: eingabe,
+    cacheReadPerMTok: eingabe,
+    outPerMTok: ausgabe,
+    validFrom: null,
+    nextValidFrom: null,
+    asOf: null,
+    source: einstellung,
+  };
 }
 
 function assertRaten(staffel: string, raten: ModellRaten, rateFields: readonly (keyof ModellRaten)[]): void {
