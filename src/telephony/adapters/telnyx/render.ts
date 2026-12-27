@@ -1,16 +1,6 @@
 import { DIRECTIVE, VOICE_PROFILE } from "../../../begriffe/eingang.ts";
 import { escapeXml } from "../../../utils/eingang.ts";
 import { sttLocaleForVoiceProfile } from "../../voice-locale.ts";
-import { sttAttrs } from "./stt-model.ts";
-
-interface GatherDirektive {
-  kind: typeof DIRECTIVE.GATHER;
-  action: string;
-  voiceProfile: string;
-  promptText?: string | undefined;
-  promptAudioUrl?: string | undefined;
-  speechTimeoutSec?: number | undefined;
-}
 
 type DialFeld = "uri" | "username" | "password" | "callerId" | "statusCallbackUrl";
 
@@ -29,16 +19,11 @@ interface DialSipDirektive {
 
 type Direktive =
   | { kind: typeof DIRECTIVE.SAY; text: string; voiceProfile: string; audioUrl?: string | undefined }
-  | GatherDirektive
   | { kind: typeof DIRECTIVE.REDIRECT; url: string }
   | { kind: typeof DIRECTIVE.HANGUP }
   | { kind: typeof DIRECTIVE.REJECT }
   | DialSipDirektive
   | { kind: "unbekannt" };
-
-interface RenderOptionen {
-  sttProfile?: string | undefined;
-}
 
 const XML_DECL = '<?xml version="1.0" encoding="UTF-8"?>';
 
@@ -73,31 +58,6 @@ function renderPlay(url: string) {
 function renderSay(directive: { text: string; voiceProfile: string; audioUrl?: string | undefined }) {
   if (directive.audioUrl) return renderPlay(directive.audioUrl);
   return `<Say${attrString(voiceAttrs(directive.voiceProfile))}>${escapeXml(directive.text)}</Say>`;
-}
-
-function gatherAttrs(directive: GatherDirektive, opts: RenderOptionen) {
-  const stt = sttAttrs(opts.sttProfile);
-  return {
-    input: "speech",
-    language: voiceAttrs(directive.voiceProfile).language,
-    transcriptionEngine: stt.engine,
-    model: stt.model,
-    speechTimeout: directive.speechTimeoutSec === undefined ? "auto" : String(directive.speechTimeoutSec),
-  };
-}
-
-function renderGather(directive: GatherDirektive, opts: RenderOptionen) {
-  const open = `<Gather${attrString(gatherAttrs(directive, opts))} action="${escapeXml(directive.action)}" method="POST">`;
-  const prompt = gatherPrompt(directive);
-  if (!prompt) return open.replace(/>$/, "/>");
-  return `${open}${prompt}</Gather>`;
-}
-
-function gatherPrompt(directive: GatherDirektive) {
-  if (directive.promptAudioUrl) return renderPlay(directive.promptAudioUrl);
-  if (directive.promptText)
-    return renderSay({ text: directive.promptText, voiceProfile: directive.voiceProfile });
-  return "";
 }
 
 function clampDialSeconds(seconds: number, fieldName: string, { minS, maxS }: { minS: number; maxS: number }) {
@@ -150,12 +110,10 @@ function renderDialSip(directive: DialSipDirektive) {
   return `<Dial${dial}><Sip${sip}>${escapeXml(uri)}</Sip></Dial>`;
 }
 
-function renderDirective(directive: Direktive, opts: RenderOptionen) {
+function renderDirective(directive: Direktive) {
   switch (directive.kind) {
     case DIRECTIVE.SAY:
       return renderSay(directive);
-    case DIRECTIVE.GATHER:
-      return renderGather(directive, opts);
     case DIRECTIVE.REDIRECT:
       return `<Redirect method="POST">${escapeXml(directive.url)}</Redirect>`;
     case DIRECTIVE.HANGUP:
@@ -169,8 +127,8 @@ function renderDirective(directive: Direktive, opts: RenderOptionen) {
   }
 }
 
-export function renderDirectives(directives: Direktive[], opts: RenderOptionen = {}): string {
+export function renderDirectives(directives: Direktive[]): string {
   return (
-    XML_DECL + "<Response>" + directives.map((directive) => renderDirective(directive, opts)).join("") + "</Response>"
+    XML_DECL + "<Response>" + directives.map((directive) => renderDirective(directive)).join("") + "</Response>"
   );
 }

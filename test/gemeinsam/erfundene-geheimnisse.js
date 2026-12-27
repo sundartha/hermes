@@ -76,6 +76,7 @@ export const KENNZAHLEN_PASSWORT_SONDERZEICHEN = "a@b%c";
 export const KENNZAHLEN_PASSWORT_SONDERZEICHEN_KODIERT = "a%40b%25c";
 export const KENNZAHLEN_PASSWORT_NICHT_DEKODIERBAR = "Kz%zz-roh-0002";
 export const LLM_SCHLUESSEL_BEISPIEL = "test-llm-anbieter-erfunden-key";
+export const LLM_SCHLUESSEL_ABGELEHNT = "test-llm-abgelehnt-erfunden-key";
 export const EL_R5_SCHLUESSEL = "el-r5-geheim";
 export const KENNZAHLEN_PASSWORT_ABFRAGE = "Kz-erfunden-Abfrage-0003";
 export const KENNZAHLEN_PASSWORT_LEERER_HOST = "Kz-erfunden-Socket-0004";
