@@ -21,6 +21,7 @@ import {
   STRIPE_GRUNDUMGEBUNG_SCHLUESSEL,
 } from "./gemeinsam/erfundene-geheimnisse.js";
 import { STDIN_FUER_ELTERNWAECHTER } from "./gemeinsam/elternwaechter.mjs";
+import { uhrDesKindes } from "./gemeinsam/kind-fragen.js";
 import { kindUmgebung } from "./gemeinsam/kind-umgebung.mjs";
 import { vorspannFuerStart, vorspannSeedNummer } from "./gemeinsam/vorspann-fahrzeug.js";
 import { MCP_STDIO_ARGS } from "./gemeinsam/ppid-waechter.mjs";
@@ -127,7 +128,9 @@ export const BASE_ENV = {
   DATA_DIR: "",
   ANTHROPIC_API_KEY: "test-anthropic-key",
   LLM_PROVIDER: "anthropic",
-  DEEPSEEK_API_KEY: "",
+  LLM_BASE_URL: "",
+  LLM_API_KEY: "",
+  LLM_EXTRA_BODY: "",
   CLAUDE_MODEL: "claude-haiku-4-5",
   MINUTEN_STARTER: "30",
   MINUTEN_PRO: "120",
@@ -918,7 +921,7 @@ export async function startServer({
   const child = spawn(process.execPath, ["test/helpers/server-mit-elternwaechter.mjs"], {
     cwd: ROOT,
     env: serverUmgebung(elFakeFuerStart(fahrzeug.env), dataDir),
-    stdio: [STDIN_FUER_ELTERNWAECHTER, "pipe", "pipe"],
+    stdio: [STDIN_FUER_ELTERNWAECHTER, "pipe", "pipe", "ipc"],
   });
 
   const gesammelt = ausgabeSammeln(child);
@@ -938,6 +941,7 @@ export async function startServer({
     externalUrl: externalIp() ? `http://${externalIp()}:${port}` : null,
     vorspannAttrappe: fahrzeug.attrappe,
     ereignisse,
+    uhr: uhrDesKindes(child),
     get stdout() {
       return ausgabe.text;
     },

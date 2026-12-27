@@ -1,4 +1,4 @@
-export const LLM_PROVIDER = Object.freeze({ ANTHROPIC: "anthropic", DEEPSEEK: "deepseek" });
+export const LLM_PROVIDER = Object.freeze({ ANTHROPIC: "anthropic", OPENAI_KOMPATIBEL: "openai-kompatibel" });
 
 export const DEFAULT_LLM_PROVIDER = LLM_PROVIDER.ANTHROPIC;
 

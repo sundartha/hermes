@@ -36,6 +36,7 @@ const TEXT = {
     signIn: "Sign in",
     heading: /page not found/i,
     pricing: "Pricing",
+    questions: "Questions",
     setup: "Setup",
     contact: "Contact",
     legal: { imprint: "Imprint", privacy: "Privacy", terms: "Terms" },
@@ -51,6 +52,7 @@ const TEXT = {
     signIn: "Anmelden",
     heading: /nicht gefunden/i,
     pricing: "Preise",
+    questions: "Fragen",
     setup: "Einrichten",
     contact: "Kontakt",
     legal: { imprint: "Impressum", privacy: "Datenschutz", terms: "AGB" },
@@ -199,7 +201,8 @@ function assertFooterLinks(links, { origin, lang }) {
   const words = TEXT[lang];
   const where = "Fuß";
   assertLink(links, { label: words.pricing, href: `${origin}/#preise`, where });
-  assertLink(links, { label: words.setup, href: `${origin}/#loslegen`, where });
+  assertLink(links, { label: words.questions, href: `${origin}/#fragen`, where });
+  assert.equal(linkTo(links, words.setup), undefined, `${where}: Den Verweis „${words.setup}“ gibt es noch`);
   assert.ok(linkTo(links, words.contact), `${where}: kein Verweis „${words.contact}“`);
   for (const [slug, label] of Object.entries(words.legal)) assertLink(links, { label, href: `${origin}${LEGAL_PATHS[slug]}`, where });
 }

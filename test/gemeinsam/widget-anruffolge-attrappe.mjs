@@ -42,7 +42,23 @@ export const SZENARIEN = Object.freeze({
       objective_achieved: true,
       result_summary: "Der Termin am Donnerstag um 10 Uhr ist bestätigt.",
       outcome: "Termin vereinbart",
-      next_steps: [{ who: "customer", what: "Bestätigung per E-Mail abwarten", until: null }],
+      reached: "person",
+      next_steps: [
+        { who: "counterparty", what: "Bestätigung per E-Mail schicken", until: "2026-12-29" },
+        { who: "assistant", what: "Termin in den Kalender eintragen", until: null },
+        { who: "customer", what: "Versichertenkarte mitbringen", until: "2026-12-31T10:00" },
+      ],
+    }),
+  }),
+  ohne_schritte_de: fall(["de", "de", "de"], {
+    zeilen: NORMALE_ZEILEN.de,
+    ergebnis: ergebnis("completed", {
+      objective_achieved: true,
+      result_summary: "Der Salon hat am Samstag bis 14 Uhr geöffnet.",
+      outcome: "Auskunft erhalten",
+      reached: "person",
+      next_steps: [],
+      no_next_steps: true,
     }),
   }),
   nicht_erreicht_en: fall(["en", "en", "en"], {
@@ -127,12 +143,6 @@ export function statusZu(szenario, simMs, uhrNachAbgehoben) {
   };
 }
 
-export function sprachHinweis(szenario) {
-  const { locale, inhaltssprache, erwartet } = szenario;
-  const hinweis = inhaltssprache === locale ? `Karte in ${erwartet}` : `Inhalt ${inhaltssprache} ändert die Anrufsprache ${locale} nicht: Karte in ${erwartet}`;
-  return { host: locale, inhalt: inhaltssprache, erwartet, hinweis };
-}
-
 const HOST_SCRIPT = `
 const KONFIG = __KONFIG__;
 const frame = document.getElementById("f");
@@ -176,7 +186,7 @@ function fertig() {
 }
 function ergebnisAntwort() {
   const { ergebnis } = KONFIG.szenario;
-  return { call_id: KONFIG.callId, result_summary: ergebnis.result_summary, objective_achieved: ergebnis.objective_achieved, outcome: ergebnis.outcome || "", next_steps: ergebnis.next_steps || [] };
+  return { call_id: KONFIG.callId, result_summary: ergebnis.result_summary, objective_achieved: ergebnis.objective_achieved, outcome: ergebnis.outcome || "", result_pending: false, reached: ergebnis.reached || null, next_steps: ergebnis.next_steps || [], no_next_steps: ergebnis.no_next_steps === true };
 }
 function beantworte(m) {
   const name = m.params.name;
@@ -233,9 +243,9 @@ function szenarioVon(wahl) {
   return szenario;
 }
 
-export async function mitAnruffolge(chrome, html, { szenario: wahl, tempo = 1, uhrNachAbgehoben = "weiter", antwortVerzugMs = REPLY_DELAY_MS, lies }) {
+export async function mitAnruffolge(chrome, html, { szenario: wahl, tempo = 1, uhrNachAbgehoben = "weiter", lies }) {
   const szenario = szenarioVon(wahl);
-  const server = serve(html, { szenario, tempo, uhrNachAbgehoben, antwortVerzugMs, callId: CALL_ID });
+  const server = serve(html, { szenario, tempo, uhrNachAbgehoben, callId: CALL_ID });
   const port = await server.listening;
   const browser = launch(chrome);
   let client;
@@ -255,15 +265,6 @@ export async function mitAnruffolge(chrome, html, { szenario: wahl, tempo = 1, u
     if (client) client.close();
     server.close();
   }
-}
-
-export function spieleAnruffolge(chrome, html, optionen) {
-  const { szenario: wahl, tempo = 1, uhrNachAbgehoben = "weiter" } = optionen;
-  return mitAnruffolge(chrome, html, { ...optionen, lies: (meldung, { szenario }) => {
-    const gemessen = JSON.parse(meldung);
-    const sprache = { ...sprachHinweis(szenario), gemessen: gemessen.karte.lang };
-    return { szenario: typeof wahl === "string" ? wahl : "eigenes", tempo, uhrNachAbgehoben, sprache, ...gemessen };
-  } });
 }
 
 export { serve as bedieneAnruffolge, szenarioVon, CALL_ID, DONE_BINDING };

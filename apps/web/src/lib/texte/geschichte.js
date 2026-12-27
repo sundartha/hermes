@@ -1,7 +1,7 @@
 export const KARTE_DEUTSCH = {
   "Hermes is calling {name}.": "Hermes ruft die {name} an.",
   "Hermes is on the call.": "Hermes telefoniert.",
-  "The call to {name} is done.": "Der Anruf bei der {name} ist erledigt.",
+  "The call to {name} has ended.": "Der Anruf bei der {name} ist beendet.",
   "Assignment": "Auftrag",
   "Result": "Ergebnis",
   "Other party": "Gegenseite",

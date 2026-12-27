@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { loescheWecker, stelleWecker } from "../../utils/eingang.ts";
+import { imHintergrund, loescheWecker, stelleWecker } from "../../utils/eingang.ts";
 
 const TOKEN_BYTES = 32;
 
@@ -75,7 +75,7 @@ export function createTtsStore({ ttlMs, ablage = null, bisFreigabeAblage = null 
   }
 
   function release(token: string): void {
-    bisFreigabeAblage?.freigeben(token).catch(meldeAblageFehler);
+    if (bisFreigabeAblage) imHintergrund(() => bisFreigabeAblage.freigeben(token), meldeAblageFehler);
     const eintrag = entries.get(token);
     if (!eintrag) return;
     entries.delete(token);

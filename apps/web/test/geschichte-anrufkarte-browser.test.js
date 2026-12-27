@@ -27,7 +27,7 @@ const CARD = Object.freeze({
     first: "Hello, this is Hermes. I’m calling for Julius Caesar. Can you cook for 40 guests tonight?",
     second: "40 guests? Tonight?",
     third: "For Caesar: yes. I’ll be there at 6 pm.",
-    done: { shows: ["The call to The Laurel Tavern is done.", "0:38", "Assignment", "Book a cook for tonight, 40 guests.", "Result", "The cook arrives at 6 pm and cooks for 40 guests."], hides: ["0:06", "Cancel call"] },
+    done: { shows: ["The call to The Laurel Tavern has ended.", "0:38", "Assignment", "Book a cook for tonight, 40 guests.", "Result", "The cook arrives at 6 pm and cooks for 40 guests."], hides: ["0:06", "Cancel call"] },
   },
   de: {
     dialing: { shows: ["Hermes ruft die Taverne zum Lorbeer an.", "Auftrag", "Koch für heute Abend buchen, 40 Gäste.", "Anruf abbrechen"], hides: ["0:06", "0:38", "Ergebnis"] },
@@ -35,7 +35,7 @@ const CARD = Object.freeze({
     first: "Guten Tag, hier ist Hermes. Ich rufe für Julius Caesar an. Kochen Sie heute Abend für 40 Gäste?",
     second: "40 Gäste? Heute Abend?",
     third: "Für Caesar: ja. Um 18 Uhr bin ich da.",
-    done: { shows: ["Der Anruf bei der Taverne zum Lorbeer ist erledigt.", "0:38", "Auftrag", "Koch für heute Abend buchen, 40 Gäste.", "Ergebnis", "Der Koch kommt um 18 Uhr und kocht für 40 Gäste."], hides: ["0:06", "Anruf abbrechen"] },
+    done: { shows: ["Der Anruf bei der Taverne zum Lorbeer ist beendet.", "0:38", "Auftrag", "Koch für heute Abend buchen, 40 Gäste.", "Ergebnis", "Der Koch kommt um 18 Uhr und kocht für 40 Gäste."], hides: ["0:06", "Anruf abbrechen"] },
   },
 });
 

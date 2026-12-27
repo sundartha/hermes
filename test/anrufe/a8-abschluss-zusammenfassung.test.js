@@ -61,7 +61,7 @@ function makeCapturingStore(conversationId) {
   return { call, store, captured };
 }
 
-test("[abgenommen D1] Datum, Uhrzeit und Betrag kommen als eigene Angaben im Ergebnis an", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Datum, Uhrzeit und Betrag kommen als eigene Angaben im Ergebnis an", { timeout: ZEITGRENZE_MS }, async (t) => {
   const { call, store, captured } = makeCapturingStore(CONVERSATION_DONE_WITH_DATA_COLLECTION.conversation_id);
   let billed = false;
   const abrechnung = new EventEmitter();

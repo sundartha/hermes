@@ -311,7 +311,7 @@ function freeScrollingTests(onPhone) {
 
   test("320×454: Wer ganz nach unten wischt, bleibt dort, und Kündigen, Widerrufen und die Sprachknöpfe sind ganz zu sehen", () =>
     onPhone(TINY_PHONE, async (tab) => {
-      await scrollToSection(tab, "loslegen");
+      await scrollToSection(tab, "fragen");
       const place = await swipeTinyPhoneToEnd(tab);
       const end = await ask(tab, "endOfPage()");
       assert.ok(Math.abs(end - place) <= ROUNDING_PX, `Die Seite bleibt ${Math.round(end - place)} px vor ihrem Ende stehen`);

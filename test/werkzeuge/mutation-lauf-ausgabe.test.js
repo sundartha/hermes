@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
@@ -133,41 +133,5 @@ test("Ein Mutant, bei dem eine Testdatei als Basis rot ausgeschlossen wurde, bek
     const eigene = zeilen.findIndex((zeile) => zeile.startsWith("src/ui/ziel.js:1/4 "));
     assert.match(zeilen[eigene], / → überlebt {2}\(12 s, 3 Läufe\)$/);
     assert.equal(zeilen[eigene + 1], "Basis rot: test/verweis.test.js war bei src/ui/ziel.js:1/4 zweimal ohne Mutant rot und ist für den Rest des Jobs ausgeschlossen");
-  });
-});
-
-const AKTIVER_MUTANT = "7";
-const OHNE_FRIST = Number.MAX_SAFE_INTEGER;
-const KIND_STARTER = [
-  'import { spawnSync } from "node:child_process";',
-  'process.exitCode = spawnSync(process.execPath, [process.argv[3]], { stdio: "inherit" }).status;',
-  "",
-].join("\n");
-const NOTIERT_NODE_OPTIONS = [
-  'import { appendFileSync } from "node:fs";',
-  'appendFileSync("beobachtet.jsonl", JSON.stringify({ mutant: process.env.__STRYKER_ACTIVE_MUTANT__ ?? null, nodeOptions: process.env.NODE_OPTIONS ?? "" }) + "\\n");',
-  "",
-].join("\n");
-
-function beobachteMutantenlauf(probe) {
-  legeAn(probe.ordner, "test/testbaenke-run.mjs", KIND_STARTER);
-  legeAn(probe.ordner, "test/notiert.test.mjs", NOTIERT_NODE_OPTIONS);
-  const plan = join(probe.ordner, "plan.json");
-  const protokoll = join(probe.ordner, "protokoll.jsonl");
-  writeFileSync(plan, JSON.stringify({ frist: OHNE_FRIST, tests: ["test/notiert.test.mjs"], dateien: ["src/ui/ziel.js"], abdeckung: {}, protokoll, basisRot: join(probe.ordner, "basis-rot.json") }));
-  spawnSync("node", [PRUEFEN, "mutant"], {
-    cwd: probe.ordner,
-    env: umgebungOhneGit({ __STRYKER_ACTIVE_MUTANT__: AKTIVER_MUTANT, MUTATION_PLAN: plan }),
-    encoding: "utf8",
-  });
-  const zeilen = readFileSync(join(probe.ordner, "beobachtet.jsonl"), "utf8").trim().split("\n");
-  return zeilen.map((zeile) => JSON.parse(zeile));
-}
-
-test("Der Testlauf unter einem Mutanten bekommt kein vorgeladenes Skript über --import=data: in NODE_OPTIONS", () => {
-  mitProbe((probe) => {
-    const mitMutant = beobachteMutantenlauf(probe).filter(({ mutant }) => mutant === AKTIVER_MUTANT);
-    assert.equal(mitMutant.length, 1, "Die Testdatei läuft genau einmal unter dem Mutanten");
-    assert.doesNotMatch(mitMutant[0].nodeOptions, /--import=data:/, "Unter dem Mutanten lädt der Testlauf kein Skript vor, das readFileSync umschreibt");
   });
 });

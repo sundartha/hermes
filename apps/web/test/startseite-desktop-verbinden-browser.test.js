@@ -41,7 +41,6 @@ const CARD = "dialog[open]";
 const CLOSING = `${DESKTOP_VERSION} .schluss`;
 const OPENERS = Object.freeze({
   "im Kopf": HEADER,
-  "beim Einrichten": `${DESKTOP_VERSION} [data-anker="loslegen"]`,
   "am Schluss": `${DESKTOP_VERSION} > :last-child`,
 });
 const WORDS = Object.freeze({

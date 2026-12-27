@@ -47,7 +47,7 @@ for (const { richtung, id, lege } of [
     await sprich(id, isoZeit(welt.jetztMs));
     assert.equal(await endstatus(welt, id), HTTP_OK);
     assert.equal((await endeVon(welt, id)).status, "completed", "Vorbedingung: der Anruf ist regulär beendet");
-    await welt.srv.abschlussAbwarten();
+    await welt.srv.hintergrund.abwarten();
     await erwarteNieBewertet(id);
     assert.equal(await zeilenVon(id), 0, "mit dem Abschluss ist das Transkript gelöscht");
     await welt.vergehen(3 * MINUTE_MS);

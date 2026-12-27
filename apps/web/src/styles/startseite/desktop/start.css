@@ -262,11 +262,11 @@
     --e: calc(min(100cqh - 1.5 * var(--s), 46cqw * 2.049) / 36.625);
     --links: calc(var(--seite) + max(0px, (100cqw - 2 * var(--seite) - 44 * var(--e)) / 2));
     --nase: calc(var(--links) + 17.875 * var(--e) + 0.5625 * var(--s));
-    --breit: min(100cqh / 0.798 * 930 / 1140, (100cqw - 0.625 * var(--s) - var(--nase)) / 0.386);
+    --breit: min(100cqh / 0.798 * 930 / 1140, (100cqw - 0.625 * var(--s) - var(--nase)) / 0.58);
   }
 
   /* Caesar schaut zum Telefon: Die Nase (27,4 % der Bildbreite) steht knapp daneben, der Kopf (79,8 % der Bildhöhe) beginnt unter
-     dem Knopf. Er wird kleiner, wenn sonst das Ohr (66 % der Bildbreite) aus dem Bild ragte. */
+     dem Knopf. Er wird kleiner, wenn sonst der Lorbeer am Hinterkopf (85 % der Bildbreite) aus dem Bild ragte. */
   [data-fassung="desktop"] .start-caesar {
     right: auto;
     bottom: 0;

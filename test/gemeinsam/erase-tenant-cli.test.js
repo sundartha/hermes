@@ -77,7 +77,7 @@ async function runErase(adresse, args) {
   return { code, stderr };
 }
 
-test("LAW-14 (Mechanismus, gruen) - ohne tenantId ODER ohne --confirm: Exit 1, Store byte-identisch", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("Ohne Kundenkennung oder ohne --confirm löscht das Skript nichts und endet mit 1", { timeout: ZEITGRENZE_MS }, async (t) => {
   for (const args of REFUSED_INVOCATIONS) {
     const db = await seededDatabase(t);
     if (!db) return;

@@ -6,7 +6,7 @@ import { flyingWing } from "./fluegel-im-browser.js";
 import { assistantName, fixedWingsInSight, isOnLogo, letteringOf, lettersUnderWing, logoWing, middleOf, sitsBesideName, WING_FUNCTIONS } from "./fluegelflug-im-browser.js";
 import { assertClean, clickByText, findChrome, NO_ANSWER, serveSite, startBrowser } from "./neue-seite-im-browser.js";
 import { ASSISTANT_OF_LOGO, CALLER_FUNCTIONS } from "./startbildschirm-im-browser.js";
-import { HALF, inPage, isCovered, scrollToSection, wingBesideHermes } from "./startseite-im-browser.js";
+import { HALF, inPage, isCovered, scrollToSection, wingFloatsBesideHermes } from "./startseite-im-browser.js";
 
 const APP = "https://app.sundartha.com";
 const CONSENT_LOG_ALLOWED_AFTER_DECISION = `${APP}/api/cookie-consent`;
@@ -112,7 +112,7 @@ function watchWing() {
 const CONSTANTS = `const LOGO = ${JSON.stringify(LOGO)}; const NAME = ${JSON.stringify(NAME)}; const STORY = ${JSON.stringify(STORY)};
 const FRAMES_TO_CATCH_UP = ${FRAMES_TO_CATCH_UP}; const FRAMES_WATCHED = ${FRAMES_WATCHED};`;
 const FUNCTIONS = [
-  CONSTANTS, ...CALLER_FUNCTIONS, ...WING_FUNCTIONS, wingBesideHermes, letteringOfSignIn,
+  CONSTANTS, ...CALLER_FUNCTIONS, ...WING_FUNCTIONS, wingFloatsBesideHermes, letteringOfSignIn,
   isOverSignIn, seatOf, wingInWindow, storyFillsWindow, isFlyingAlone, framesPass, wingsAtStop, placesWhileStanding, noteWing, watchWing,
 ];
 
@@ -133,7 +133,7 @@ async function untilWingSitsOnName(tab, when, assistants = Object.values(ASSISTA
 }
 
 async function untilWingStandsBesideHermes(tab, when) {
-  await tab.until(`${when} steht der fliegende Flügel sichtbar und frei neben Hermes, und der feste der Zeichnung ist weg`, condition("isFlyingAlone() && wingBesideHermes()", SHIELD));
+  await tab.until(`${when} schwebt der fliegende Flügel sichtbar und frei neben Hermes, und der feste der Zeichnung ist weg`, condition("isFlyingAlone() && wingFloatsBesideHermes()", SHIELD));
 }
 
 async function assertNeverDoubledNorOnText(tab) {

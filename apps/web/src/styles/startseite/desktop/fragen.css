@@ -1,8 +1,7 @@
-/* Häufige Fragen: quer steht die Überschrift neben der Liste, hochkant darüber. Die Liste selbst: styles/startseite/fragen.css. */
+/* Fragen: Überschrift und Liste. Die Liste selbst: styles/startseite/fragen.css. */
 [data-fassung="desktop"] .fragen {
   position: relative;
   isolation: isolate;
-  overflow-x: clip;
   padding: calc(3.25 * var(--e)) 0 calc(3.75 * var(--e));
   background: var(--wandweiss);
   color: var(--tinte);
@@ -19,18 +18,33 @@
   pointer-events: none;
 }
 
+[data-fassung="desktop"] .fragen .wrap {
+  display: grid;
+  gap: calc(2.5 * var(--e));
+}
+
 [data-fassung="desktop"] .fragen h2 em {
+  display: block;
+  width: fit-content;
   font-style: italic;
   color: var(--aubergine);
 }
 
-[data-fassung="desktop"] .fragen .fr-liste {
+[data-fassung="desktop"] .fragen-mehr {
   margin-top: calc(1.75 * var(--e));
+  color: var(--leise);
+}
+
+[data-fassung="desktop"] .fragen-mehr a {
+  color: var(--tinte);
+  font-weight: 600;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
 }
 
 [data-fassung="desktop"] .fragen summary {
-  padding: calc(0.9375 * var(--e)) calc(2.75 * var(--e)) var(--e) 0;
-  font: 400 calc(1.3125 * var(--e)) / 1.18 var(--serif);
+  padding: calc(1.5 * var(--e)) calc(3.5 * var(--e)) calc(1.5625 * var(--e)) 0;
+  font: 400 calc(1.75 * var(--e)) / 1.16 var(--serif);
 }
 
 [data-fassung="desktop"] .fragen summary:focus-visible {
@@ -40,8 +54,37 @@
 
 [data-fassung="desktop"] .fragen details p {
   max-width: 58ch;
-  padding: 0 calc(2.75 * var(--e)) calc(1.125 * var(--e)) 0;
-  font-size: var(--e);
+  padding: 0 calc(3.5 * var(--e)) calc(1.75 * var(--e)) 0;
+}
+
+/* Am Handy passen alle sechs Fragen zusammen ins Fenster. */
+@media (max-width: 480px) {
+  [data-fassung="desktop"] .fragen .wrap {
+    gap: calc(1.5 * var(--e));
+  }
+
+  [data-fassung="desktop"] .fragen summary {
+    padding-block: calc(0.6875 * var(--e)) calc(0.75 * var(--e));
+  }
+}
+
+@media (max-width: 480px) and (max-height: 700px) {
+  [data-fassung="desktop"] .fragen {
+    padding: calc(1.75 * var(--e)) 0;
+  }
+
+  [data-fassung="desktop"] .fragen .wrap {
+    gap: calc(1.125 * var(--e));
+  }
+
+  [data-fassung="desktop"] .fragen-mehr {
+    margin-top: calc(0.75 * var(--e));
+  }
+
+  [data-fassung="desktop"] .fragen summary {
+    padding-block: calc(0.625 * var(--e));
+    font-size: calc(1.375 * var(--e));
+  }
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -50,19 +93,9 @@
   }
 }
 
-@media (min-width: 1000px) {
-  [data-fassung="desktop"] .fragen > .wrap {
-    display: grid;
-    grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.3fr);
-    align-items: start;
-    gap: calc(4 * var(--e));
-  }
-
-  [data-fassung="desktop"] .fragen .fr-liste {
-    margin-top: 0;
-  }
-
-  [data-fassung="desktop"] .fragen summary {
-    font-size: calc(1.5 * var(--e));
+@media (min-width: 1001px) {
+  [data-fassung="desktop"] .fragen .wrap {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+    gap: clamp(3 * var(--e), 7vw, 7 * var(--e));
   }
 }

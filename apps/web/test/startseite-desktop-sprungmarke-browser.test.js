@@ -208,7 +208,7 @@ function anchorOwnerTests(inTab) {
   }
 }
 
-describe("Ein Link auf die Tarife der Startseite landet am Desktop dort", { skip: SKIP }, () => {
+describe("Ein Link auf einen Abschnitt der Startseite landet am Desktop dort", { skip: SKIP }, () => {
   let site;
   let server;
   let browser;

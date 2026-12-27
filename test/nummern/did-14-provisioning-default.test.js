@@ -2,6 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { config } from "../../src/config.ts";
 
-test("DID-14 (Mechanismus, gruen) - PROVISIONING_ENABLED Default ist false (schuetzt jeden internationalen Kauf)", () => {
+test("Ohne Einstellung kauft Hermes keine Nummern", () => {
   assert.equal(config.provisioning.provisioningEnabled, false);
 });

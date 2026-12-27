@@ -134,7 +134,7 @@ async function pruefeLaeuftWeiter(t, { id, gespraech }, abfragen = MEHRERE_ABFRA
 
 async function pruefeEnde(t, { id, start }, { status, grund }) {
   await warteAuf(t, () => istBeendet(id));
-  await umgebung.srv.abschlussAbwarten();
+  await umgebung.srv.hintergrund.abwarten();
   const anruf = await leseAnruf(id);
   assert.equal(anruf.status, status);
   assert.equal(anruf.failureReason ?? null, grund);

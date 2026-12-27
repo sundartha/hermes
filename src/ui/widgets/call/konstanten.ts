@@ -31,7 +31,3 @@ export const FAILURE_REASON_LABELS: Readonly<Record<string, string>> = {
   "max-duration-cap": "Duration limit",
   "budget-exhausted": "Budget used up",
 };
-
-export function eintrag<Wert>(tabelle: Readonly<Record<string, Wert>>, schluessel: unknown): Wert | undefined {
-  return typeof schluessel === "string" && Object.hasOwn(tabelle, schluessel) ? tabelle[schluessel] : undefined;
-}
