@@ -287,7 +287,6 @@ export function speicherBereiche(speicher) {
     },
     gespraech: {
       getCall: async (callId) => (speicher.leseCall ? speicher.leseCall(callId) : speicher.getCall(callId)),
-      countCallerTurn: async (callId) => speicher.countCallerTurn(callId),
     },
     kostenbelege: kostenbelegeBereich(speicher),
     mandant: {
