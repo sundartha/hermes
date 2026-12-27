@@ -166,7 +166,7 @@ test("Lastlauf Datenbank: wartet eine Verbindung waehrend zwei von fuenf Ablesun
     nenntZahl(zeile.stau, 1);
     for (const zelle of Object.values(zeile)) assert.doesNotMatch(zelle, /nicht gemessen|undefined|NaN/);
   });
-  assert.deepEqual([...stand.adressen], [DATENBANK_BEI_RENDER], "gemessen wird an der Datenbank des Laufs");
+  assert.deepEqual([...stand.adressen], [DATENBANK_BEI_RENDER.replace(/\/hermes$/, "/hermes_last")], "gemessen wird an hermes_last, der Datenbank des Laufs");
   assert.equal(stand.geschlossen, stand.geoeffnet, "nach dem Lauf ist keine Verbindung der Messung mehr offen");
 });
 

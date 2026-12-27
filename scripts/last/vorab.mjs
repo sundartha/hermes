@@ -4,6 +4,7 @@ import { abwarten, STAGING_TAKTE } from "../../tools/deploy-weg/takt.mjs";
 import { fehlercode } from "../anruf-probe/wiederholung.mjs";
 import { setzeAbfragenZurueck } from "./abfragen.mjs";
 import { festerGrund } from "./bestand-datenbank.mjs";
+import { leseLastdatenbank } from "./lastdatenbank.mjs";
 import { probeMesswerte } from "./metrik.mjs";
 import { ERSATZ_STATUS_PFAD } from "./ressourcen.mjs";
 import { abweichungenVomSoll, sollDerArt } from "./soll.mjs";
@@ -29,7 +30,7 @@ const DIENST_ERSATZ = "hermes-ersatz";
 
 const STAGING_OHNE_DATENBANK = Object.freeze([
   "staging_ohne_datenbank",
-  "Eine Instanz von Staging erreicht ihre Datenbank nicht. DATABASE_URL in staging-last prüfen und ob die Datenbank läuft.",
+  "Eine Instanz von Staging erreicht ihre Datenbank nicht. DATABASE_URL am Dienst hermes-staging prüfen und ob die Datenbank läuft.",
 ]);
 const UMSTELLEN = "Staging mit ART=<art> node scripts/last/modus.mjs last umstellen.";
 const TELEFONIE_NICHT_BELEGT = Object.freeze([
@@ -50,9 +51,19 @@ export const ZUGAENGE = Object.freeze({
 const OEFFENTLICHE_ZUGAENGE = Object.freeze([ZUGAENGE.ersatzAdresse, ZUGAENGE.commit]);
 const GESCHWAERZT = "***";
 
+function lastadresseWennLesbar(normaleAdresse) {
+  try {
+    return leseLastdatenbank(normaleAdresse).adresse;
+  } catch {
+    return "";
+  }
+}
+
 export function ohneGeheimnisse(json, umgebung) {
   const namen = Object.values(ZUGAENGE).filter((name) => !OEFFENTLICHE_ZUGAENGE.includes(name));
-  const werte = namen.map((name) => (umgebung[name] ?? "").trim()).filter((wert) => wert !== "");
+  const wertVon = (name) => (umgebung[name] ?? "").trim();
+  const lastadresse = lastadresseWennLesbar(wertVon(ZUGAENGE.datenbank));
+  const werte = [...namen.map(wertVon), lastadresse].filter((wert) => wert !== "");
   const laengsteZuerst = werte.sort((einer, anderer) => anderer.length - einer.length);
   return laengsteZuerst.reduce((text, wert) => text.replaceAll(JSON.stringify(wert).slice(1, -1), GESCHWAERZT), json);
 }
@@ -312,7 +323,8 @@ async function bringeAufStand(kontext, staende) {
 }
 
 export function leseVorabKontext({ art, umgebung, abfrage, oeffneDatenbank, uhr }) {
-  const werte = leseZugaenge(umgebung);
+  const zugaenge = leseZugaenge(umgebung);
+  const werte = { ...zugaenge, datenbank: leseLastdatenbank(zugaenge.datenbank).adresse };
   return {
     art,
     werte,

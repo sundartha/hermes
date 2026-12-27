@@ -8,6 +8,7 @@ import { renderKonto, renderZugang } from "../../tools/deploy-weg/netz.mjs";
 import { abwarten, ECHTE_UHR, STAGING_TAKTE, wiederholenBisFrist } from "../../tools/deploy-weg/takt.mjs";
 import { STAGING_ARTEN } from "./arten.mjs";
 import { beendeMitErgebnis } from "./ergebnis-datei.mjs";
+import { adresseAmDienst } from "./lastdatenbank.mjs";
 import { abweichendeWerte, lastmodusAmDienst, normalmodusAmDienst } from "./soll.mjs";
 import { beauftrage, bringeErsatzAufStand, DIENST_STAGING, leseInstanz, leseVorabKontext, leseZugaenge, ZUGAENGE } from "./vorab.mjs";
 import { antwortText, laufendeInstanzen, leseRenderDienst, leseRenderZugang, pruefeAutoDeployAus, renderNichtLesbar } from "./wechsel.mjs";
@@ -21,7 +22,8 @@ const HTTP_UNBEKANNT = 404;
 const HTTP_NICHT_BEREIT = 503;
 const STATUS_LESBAR = Object.freeze([HTTP_OK, HTTP_NICHT_BEREIT]);
 const LESE_TAKTE = Object.freeze({ taktMs: 20_000, fristMs: 80_000 });
-const ZUGAENGE_NORMAL = Object.freeze({ statusToken: ZUGAENGE.statusToken, renderSchluessel: ZUGAENGE.renderSchluessel, commit: ZUGAENGE.commit });
+const ZUGAENGE_NORMAL = Object.freeze({ statusToken: ZUGAENGE.statusToken, renderSchluessel: ZUGAENGE.renderSchluessel, datenbank: ZUGAENGE.datenbank, commit: ZUGAENGE.commit });
+const DATENBANK = "DATABASE_URL";
 const LAST = "last";
 const NORMAL = "normal";
 const AUFRUF = "Aufruf: ART=<art> node scripts/last/modus.mjs last oder node scripts/last/modus.mjs normal.";
@@ -65,6 +67,11 @@ async function leseIst({ zugang, render, konto, dienst, gruppen, modus, namen })
     Promise.all(namen.map((name) => leseWert(render, name))),
   ]);
   return { instanzen, gruppen: { last, normal }, werte: Object.fromEntries(werte) };
+}
+
+function mitDatenbank(soll, { modus, ist, werte }) {
+  const adresse = adresseAmDienst({ amDienst: ist.werte[DATENBANK], adresse: werte.datenbank, imLastmodus: modus === LAST });
+  return { ...soll, werte: { ...soll.werte, [DATENBANK]: adresse } };
 }
 
 function wertSchritt(render, name, wert) {
@@ -178,8 +185,8 @@ export async function stelleModusHer({
   const zugang = kontext.zugangRender;
   const render = renderZugang({ ...zugang, serviceId: dienst });
   const konto = renderKonto(zugang);
-  const ist = await leseIst({ zugang, render, konto, dienst, gruppen, modus, namen: Object.keys(soll.werte) });
-  const schritte = planeSchritte({ ist, soll, modus, dienst, render, konto });
+  const ist = await leseIst({ zugang, render, konto, dienst, gruppen, modus, namen: [...Object.keys(soll.werte), DATENBANK] });
+  const schritte = planeSchritte({ ist, soll: mitDatenbank(soll, { modus, ist, werte: kontext.werte }), modus, dienst, render, konto });
   if (schritte.length === 0 && (await laeuftSchonImSoll(kontext, soll))) {
     ausgabe(`Render, hermes-staging: Modus ${modus} ist schon eingestellt`);
     return;

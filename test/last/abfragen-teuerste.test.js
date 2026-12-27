@@ -121,13 +121,13 @@ test("Die Zusammenfassung nennt nur Abfragen seit dem Zurücksetzen, mit Aufrufe
   assert.doesNotMatch(texte, /pg_stat_statements/, "die Messung zählt sich nicht selbst mit");
 });
 
-test("Zurücksetzen und Melden laufen über die Verbindung aus STAGING_DATENBANK_URL mit verifiziertem TLS", async (t) => {
+test("Zurücksetzen und Melden laufen über die Verbindung aus STAGING_DATENBANK_URL mit verifiziertem TLS, gemeldet werden die Abfragen in hermes_last", async (t) => {
   const { db, adresse } = await mitStatistik(t);
   const verbinde = pg.Client.prototype.connect;
   const geoeffnet = [];
   t.mock.method(pg.Client.prototype, "connect", function (...argumente) {
     if (this.host !== HOST) return verbinde.apply(this, argumente);
-    geoeffnet.push({ host: this.host, tls: this.ssl?.rejectUnauthorized });
+    geoeffnet.push({ host: this.host, tls: this.ssl?.rejectUnauthorized, datenbank: this.database });
     const { host, port, user, database, connectionParameters } = new pg.Client({ connectionString: adresse });
     Object.assign(this, { host, port, user, database, connectionParameters, ssl: false });
     this.connection.ssl = false;
@@ -136,11 +136,13 @@ test("Zurücksetzen und Melden laufen über die Verbindung aus STAGING_DATENBANK
 
   await setzeZurueck({});
   await db.query("SELECT 1 AS im_lauf");
+  const beimZuruecksetzen = geoeffnet.length;
   const nachher = await melde(t);
 
   assert.equal(eineZeile(tabelle(nachher.zusammenfassung), "im_lauf").aufrufe, 1);
-  assert.ok(geoeffnet.length >= 2, "beide Schritte öffnen eine Verbindung");
-  for (const verbindung of geoeffnet) assert.deepEqual(verbindung, { host: HOST, tls: true });
+  assert.ok(beimZuruecksetzen > 0 && geoeffnet.length > beimZuruecksetzen, "beide Schritte öffnen eine Verbindung");
+  for (const { host, tls } of geoeffnet) assert.deepEqual({ host, tls }, { host: HOST, tls: true });
+  for (const { datenbank } of geoeffnet.slice(beimZuruecksetzen)) assert.equal(datenbank, "hermes_last", "die Last lief nur dort");
 });
 
 test("Von mehr als 20 Abfragen stehen genau die 20 mit der größten Gesamtzeit da, die teuerste zuerst", async (t) => {

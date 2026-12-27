@@ -19,11 +19,11 @@ function titleKey(data) {
   return ready ? "konto.titelBereit" : "konto.titelWillkommen";
 }
 
-function select({ state, data, expired }) {
+function select({ state, data, expired, payment }) {
   const signedIn = state === AUTH_STATE.AUTHENTICATED;
   return {
     expired: Boolean(expired),
-    notActivated: state === AUTH_STATE.PENDING,
+    notActivated: state === AUTH_STATE.PENDING && !payment,
     failed: state === AUTH_STATE.ERROR,
     signedIn,
     email: (signedIn && data.accountEmail) || "",

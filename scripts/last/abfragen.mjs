@@ -3,6 +3,7 @@ import { env } from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { festerGrund, mitDatenbank, oeffneBestandDatenbank } from "./bestand-datenbank.mjs";
+import { leseLastdatenbank } from "./lastdatenbank.mjs";
 import { abbruch } from "./ziel.mjs";
 
 const ADRESSE_NAME = "STAGING_DATENBANK_URL";
@@ -170,7 +171,7 @@ function tabelle(abfragen) {
 function leseAdresse({ umgebung }) {
   const adresse = (umgebung[ADRESSE_NAME] ?? "").trim();
   if (adresse === "") abbruch(`${ADRESSE_NAME}_fehlt`);
-  return adresse;
+  return leseLastdatenbank(adresse).adresse;
 }
 
 export async function frageOhneTreibertext(datenbank, sql, gruende = {}) {

@@ -51,7 +51,7 @@ Die Namen, die der Ersatz liest, stehen auch in der Namensliste `tools/geheimnis
 | `WORKOS_MANAGEMENT_API_KEY` | erfundener Wert, der Ersatz prüft ihn nicht |
 | `STRIPE_PUBLISHABLE_KEY` | erfundener Wert, der mit `pk_test_` beginnt, sonst bricht der Start in Staging ab (`src/konfiguration/boot-guard.ts`) |
 | `SESSION_SECRET` | zufällig erzeugt |
-| `DATABASE_URL` | Datenbank von `staging-last`, nie die einer Umgebung mit echten Kunden |
+| `DATABASE_URL` | im Lastmodus die Datenbank `hermes_last`; der Wert steht am Dienst und nicht in der Gruppe, `scripts/last/modus.mjs` stellt ihn um. Nie die Datenbank einer Umgebung mit echten Kunden |
 | `PUBLIC_URL` | öffentliche https-Adresse des Hermes-Dienstes, derselbe Wert wie `HERMES_ADRESSE` |
 | `MINUTEN_STARTER`, `MINUTEN_PRO` | Minutenkontingent je Tarif, frei gewählt; ohne Wert sind alle Anrufe gesperrt |
 | `ELEVENLABS_INBOUND_SIP_USER`, `ELEVENLABS_INBOUND_SIP_PASSWORD` | erfundene Werte; ohne sie weist Hermes eingehende Anrufe ab (Mindestlängen: `src/begriffe/inbound-path-decision.ts`) |
@@ -71,13 +71,13 @@ Jede Art des Staging-Lastlaufs (`scripts/last/staging.mjs`) braucht dieselben Zu
 | Secret `STAGING_STATUS_TOKEN` | Schlüssel für `GET /intern/status` von `staging-last` |
 | Secret `STAGING_ERSATZ_ZUGANG` | derselbe Wert wie `ERSATZ_ZUGANG` |
 | Variable `STAGING_ERSATZ_ADRESSE` | derselbe Wert wie `ERSATZ_ADRESSE` |
-| Secret `STAGING_DATENBANK_URL` | externe Adresse der Datenbank von Staging mit `?sslmode=require`, siehe unten |
+| Secret `STAGING_DATENBANK_URL` | externe Adresse der normalen Datenbank von Staging mit `?sslmode=require`, siehe unten |
 | Secrets `STAGING_METRIK_URL`, `STAGING_METRIK_TOKEN` | Leseadresse und Token der Servermesswerte in Grafana, von Staging und für den Abgleich nach `nacht` auch von der Produktion |
 | Secret `RENDER_API_KEY` | Schlüssel für die Render-API |
 
 Den Commit (`GITHUB_SHA`) setzt GitHub selbst.
 
-`STAGING_DATENBANK_URL` ist im Render-Dashboard die „External Database URL“, nicht die interne `DATABASE_URL`, die ein GitHub-Runner nicht erreicht. Ohne verifizierte TLS-Verbindung öffnet der Lauf die Datenbank nicht. Die Adresse erscheint in keiner Ausgabe.
+`STAGING_DATENBANK_URL` ist im Render-Dashboard die „External Database URL“, nicht die interne `DATABASE_URL`, die ein GitHub-Runner nicht erreicht. Sie nennt immer die normale Datenbank; die Adresse von `hermes_last` leitet der Lauf daraus ab (`scripts/last/lastdatenbank.mjs`) und liest nur dort. Ohne verifizierte TLS-Verbindung öffnet er die Datenbank nicht. Keine der beiden Adressen erscheint in keiner Ausgabe.
 
 Vor dem ersten Kunden prüft der Lauf alles, was er braucht (`scripts/last/vorab.mjs`), und nennt alle Mängel in einer Zeile: `Staging-Lastlauf abgebrochen: <grund>: <Satz> | <grund>: <Satz>`. Fehlt ein Zugang, endet er vor der ersten Anfrage.
 
@@ -89,7 +89,7 @@ Laufen `hermes-ersatz` oder `hermes-staging` nicht mit dem Commit des Laufs, lie
 | `stand_nicht_erreicht` | Der genannte Dienst läuft auch nach dem Ausliefern nicht mit dem Commit des Laufs. Seinen Deploy bei Render ansehen. |
 | `ausliefern_abgelehnt` | Render hat den Auftrag für den genannten Dienst mit dem genannten HTTP-Status abgelehnt. Prüfen, ob `RENDER_API_KEY` ausliefern darf. |
 | `render_dienst_unbekannt` | Render nennt keinen Dienst dieses Namens. Prüfen, ob es ihn gibt und ob `RENDER_API_KEY` ihn sehen darf. |
-| `staging_ohne_datenbank` | Eine Instanz von Staging erreicht ihre Datenbank nicht. `DATABASE_URL` in `staging-last` prüfen und ob die Datenbank läuft. |
+| `staging_ohne_datenbank` | Eine Instanz von Staging erreicht ihre Datenbank nicht. `DATABASE_URL` am Dienst `hermes-staging` prüfen und ob die Datenbank läuft. |
 | `status_token_abgelehnt` | `STAGING_STATUS_TOKEN` stimmt nicht mit dem Schlüssel von `staging-last` überein. |
 | `anrufe_nicht_belegt_ohne_echte_telefonie` | Staging telefoniert echt, ist gesperrt oder nennt die Lage nicht. Einstellungen von `staging-last` prüfen. |
 | `ersatz_nicht_angebunden` | Der Login von Staging führt nicht zum Ersatz. Dessen Adresse in `staging-last` mit `STAGING_ERSATZ_ADRESSE` vergleichen. |
@@ -104,6 +104,8 @@ Laufen `hermes-ersatz` oder `hermes-staging` nicht mit dem Commit des Laufs, lie
 | `autodeploy_an` | Auto-Deploy von `hermes-staging` abschalten, sonst wechselt der Stand mitten im Lauf. |
 | `metrik_nicht_erreichbar`, `metrik_unlesbar` | `STAGING_METRIK_URL` und `STAGING_METRIK_TOKEN` prüfen und ob Staging Messwerte sendet. |
 | `datenbank_nicht_erreichbar`, `datenbank_fehler`, `datenbank_ohne_tls` | `STAGING_DATENBANK_URL` prüfen (siehe oben). |
+| `datenbank_adresse_unbrauchbar` | Die Meldung nennt, welche Adresse zu berichtigen ist: `STAGING_DATENBANK_URL` ist nicht lesbar, nennt keine Datenbank oder selbst `hermes_last`, oder `DATABASE_URL` fehlt am Dienst `hermes-staging` oder ist nicht lesbar. |
+| `datenbank_instanz_verschieden` | `DATABASE_URL` am Dienst und `STAGING_DATENBANK_URL` nennen nicht dieselbe Postgres-Instanz bei Render (`dpg-…`), etwa nach einer Wiederherstellung. Die veraltete Adresse berichtigen. |
 | `abfragen_…` | siehe „Teuerste Datenbankabfragen“ |
 | `ersatz_…` | siehe nächste Tabelle |
 
@@ -128,12 +130,12 @@ Jeder Lastlauf und der Nachbau fahren mit `wartezeiten: echt`, der Bestand wird 
 
 ### Soll je Art
 
-Vor jeder Art liest der Lauf die Zahl der laufenden Instanzen bei Render und die wirksamen Grenzwerte jeder Instanz aus `GET /intern/status` (Feld `grenzen`). Beides muss dem Soll in `scripts/last/soll.mjs` entsprechen, und `SERVER_INSTANCES` der Zahl der Instanzen. Alle Arten außer `grenzen` haben dasselbe Soll mit einer Instanz wie in der Produktion; für `grenzen` siehe „Art `grenzen`“.
+Vor jeder Art liest der Lauf die Zahl der laufenden Instanzen bei Render und die wirksamen Grenzwerte jeder Instanz aus `GET /intern/status` (Feld `grenzen`). Beides muss dem Soll in `scripts/last/soll.mjs` entsprechen, und `SERVER_INSTANCES` der Zahl der Instanzen. Im Lastmodus steht am Dienst außerdem `DATABASE_URL` mit der Datenbank `hermes_last` und `RETENTION_DAYS=0`, damit Hermes keine Anrufe des Bestands wegen ihres Alters löscht. Alle Arten außer `grenzen` haben dasselbe Soll mit einer Instanz wie in der Produktion; für `grenzen` siehe „Art `grenzen`“.
 
-`node scripts/last/modus.mjs` stellt `hermes-staging` um und liefert aus, wenn etwas abweicht. Es ändert die Variablengruppe, die Werte am Dienst und die Zahl der Instanzen; Werte am Dienst gehen denen der Gruppe vor.
+`node scripts/last/modus.mjs` stellt `hermes-staging` um und liefert aus, wenn etwas abweicht. Es ändert die Variablengruppe, die Werte am Dienst und die Zahl der Instanzen; Werte am Dienst gehen denen der Gruppe vor. In `DATABASE_URL` tauscht es nur den Datenbanknamen.
 
 - `ART=<art> node scripts/last/modus.mjs last` stellt den Lastmodus der Art her: Gruppe `staging-last` und das Soll der Art. Es braucht dieselben Zugänge wie der Lastlauf.
-- `node scripts/last/modus.mjs normal` stellt den Normalmodus her: Gruppe `staging-echt`, eine Instanz und die Werte aus `render-staging.yaml`. Es braucht `RENDER_API_KEY`, `STAGING_STATUS_TOKEN` und `GITHUB_SHA`.
+- `node scripts/last/modus.mjs normal` stellt den Normalmodus her: Gruppe `staging-echt`, eine Instanz und die Werte aus `render-staging.yaml`. Steht in `DATABASE_URL` `hermes_last`, kommt der Name aus `STAGING_DATENBANK_URL` hinein, sonst bleibt sie, wie sie ist. Es braucht `RENDER_API_KEY`, `STAGING_STATUS_TOKEN`, `STAGING_DATENBANK_URL` und `GITHUB_SHA`.
 
 Der Ablauf „Lasttest“ ruft beides selbst auf (siehe „Reihe gegen Staging“), der Ablauf „staging“ ruft `normal` auf, bevor er baut und prüft. Last gegen Staging startet nur über den Ablauf „Lasttest“, weil nur er Staging belegt: Sonst kann „staging“ mitten in der Last auf echte Telefonie umstellen.
 
@@ -143,9 +145,9 @@ Alle Kunden kommen von einer Adresse. Darum zählt auch die allgemeine Drossel j
 
 ## Bestandskunden im Staging-Lastlauf
 
-Außer in der Art `grenzen` zählt der Staging-Lastlauf vor der Last den Bestand (siehe „Bestand anlegen“) und lässt die meisten Kundenwege von Kunden daraus gehen, die schon einen Anruf haben. Den Anteil neuer Kunden nennt `ANTEILE` in `scripts/last/arten.mjs`. Gibt es keinen solchen Kunden, legt der Lauf nur neue an; das Ergebnis nennt beide Zahlen (`kundenwege`). Er braucht dafür:
+Außer in der Art `grenzen` zählt der Staging-Lastlauf vor der Last den Bestand in `hermes_last` (siehe „Reihe gegen Staging“) und lässt die meisten Kundenwege von Kunden daraus gehen, die schon einen Anruf haben. Den Anteil neuer Kunden nennt `ANTEILE` in `scripts/last/arten.mjs`. Gibt es keinen solchen Kunden, legt der Lauf nur neue an; das Ergebnis nennt beide Zahlen (`kundenwege`). Er braucht dafür:
 
-- Im Lastmodus `MINUTEN_STARTER` (`scripts/last/soll.mjs`) über dem Verbrauch eines Bestandskunden aus dem Aufbau **und allen bisherigen Läufen**, dazu die Anrufe des neuen Laufs. Nach einem Neustart des Ersatzes beginnt für Bestandskunden kein neuer Abrechnungszeitraum, der Verbrauch wächst also weiter. Reicht der Wert nicht, weist Hermes ihre Anrufe ab.
+- Im Lastmodus `MINUTEN_STARTER` (`scripts/last/soll.mjs`) über dem Verbrauch eines Bestandskunden aus dem Abbild **und allen Läufen seit dem letzten Aufbau von `hermes_last`**, dazu die Anrufe des neuen Laufs. Nach einem Neustart des Ersatzes beginnt für Bestandskunden kein neuer Abrechnungszeitraum, der Verbrauch wächst also weiter. Reicht der Wert nicht, weist Hermes ihre Anrufe ab.
 - Am Ersatz einen festen `ERSATZ_TELNYX_SCHLUESSEL`. Sonst passt nach einem Neustart des Ersatzes `TELNYX_PUBLIC_KEY` nicht mehr, und Hermes lehnt seine Meldungen ab.
 
 ## Lasttest
@@ -188,13 +190,14 @@ Nach `nacht` steht darunter der Abgleich (`scripts/last/abgleich.mjs`): Durchsch
 - Neue Instanzen und Neustarts zählen mit. Meldet eine Instanz länger als 5 Minuten nichts und danach wieder, zählen ihre früheren Messungen noch einmal.
 - Fehlt der Abgleich der Anbieter oder der Routen, nennt ein Satz den Grund, und der andere steht trotzdem da. Urteil und Farbe des Laufs ändert er nie.
 
-Die Reihe belegt Staging vom ersten bis zum letzten Job (Gruppe `staging-belegt`) und wartet selbst, bis es frei ist. So lange warten Deploys und der Nachtlauf von „staging“; Better Stack kann den Nachtlauf dann als ausbleibend melden. `voll` dauert rund 6 Stunden, nach den Fristen der Jobs höchstens etwa 17. Auch eine Freigabe für die Produktion wartet, weil sie einen grünen Lauf von „staging“ braucht: Ist sie dringend, die Reihe abbrechen, danach läuft der wartende Ablauf. Ein Vergleich und der Ablauf „Bestand“ warten nie auf Staging.
+Die Reihe belegt Staging vom ersten bis zum letzten Job (Gruppe `staging-belegt`) und wartet selbst, bis es frei ist. So lange warten Deploys und der Nachtlauf von „staging“; Better Stack kann den Nachtlauf dann als ausbleibend melden. `voll` dauert rund 6 Stunden, nach den Fristen der Jobs höchstens etwa 17,5. Auch eine Freigabe für die Produktion wartet, weil sie einen grünen Lauf von „staging“ braucht: Ist sie dringend, die Reihe abbrechen, danach läuft der wartende Ablauf. Ein Vergleich und der Ablauf „Bestand“ warten nie auf Staging.
 
-Vor dem Umstellen baut `kurz` die Datenbank `hermes_last` neu auf (`scripts/last/bestand-einspielen.mjs`), in derselben Postgres-Instanz wie die normale Datenbank von Staging. Das neueste Abbild der Stufe aus `bestand` (`S1`, `S2` oder `S3`, ohne Angabe `S1`) legt der Ablauf „Bestand“ ab. Noch läuft die Last auf der normalen Datenbank.
+Vor dem Umstellen baut `kurz` die Datenbank `hermes_last` neu auf (`scripts/last/bestand-einspielen.mjs`), in derselben Postgres-Instanz wie die normale Datenbank von Staging. Das neueste Abbild der Stufe aus `bestand` (`S1`, `S2` oder `S3`, ohne Angabe `S1`) legt der Ablauf „Bestand“ ab. Die Last läuft nur dort, die normale Datenbank bleibt unberührt.
 
 - Gelöscht und angelegt wird nur `hermes_last` (`scripts/last/lastdatenbank.mjs`). Nennt `STAGING_DATENBANK_URL` selbst diesen Namen, fehlt das Abbild oder passt es neben der normalen Datenbank nicht unter `GROESSE_GRENZE_BYTES` (`scripts/last/bestand-stufen.mjs`), endet `kurz` vor jeder Änderung mit dem Grund.
 - Die Grenze sind 80 % von `STAGING_SPEICHER_BYTES`. Der Wert muss der Speichergröße der Datenbank im Render-Dashboard entsprechen.
 - Die Rolle aus `STAGING_DATENBANK_URL` braucht das Recht, Datenbanken anzulegen (`CREATEDB`).
+- Läuft Staging noch im Lastmodus, stellt `kurz` es nach diesen Prüfungen und vor dem Löschen in den Normalmodus zurück. Gelingt das nicht, bleibt `hermes_last` stehen, weil Hermes noch darin arbeitet.
 - Nach dem Einspielen müssen Kunden und Anrufe genau den Zahlen in der Beschreibung des Abbilds entsprechen, sonst ist `kurz` rot und keine Last startet.
 - Wird `kurz` wiederholt, baut es `hermes_last` wieder neu auf. Wird nur eine spätere Art wiederholt, bleibt `hermes_last`, wie sie ist: Für einen frischen Bestand die ganze Reihe neu starten.
 
@@ -250,7 +253,7 @@ Bricht jemand den Job hart ab, bleibt die Fehlerquote auf 5 stehen. Das stört k
 
 ## Teuerste Datenbankabfragen
 
-Jeder Staging-Lastlauf setzt die Statistik von `pg_stat_statements` in der Vorabprüfung und noch einmal direkt vor der Last zurück, nach dem Zählen des Bestands. Nachher nennt er in der Zusammenfassung die 20 Abfragen mit der größten Gesamtzeit (`scripts/last/abfragen.mjs`). Werte und Kommentare sind aus den Texten entfernt; von Verwaltungsbefehlen steht nur das erste Wort da. Dafür braucht `STAGING_DATENBANK_URL` dieselbe Rolle, die Hermes auf `staging-last` nutzt.
+Jeder Staging-Lastlauf setzt die Statistik von `pg_stat_statements` in der Vorabprüfung und noch einmal direkt vor der Last zurück, nach dem Zählen des Bestands. Nachher nennt er in der Zusammenfassung die 20 Abfragen mit der größten Gesamtzeit (`scripts/last/abfragen.mjs`). Werte und Kommentare sind aus den Texten entfernt; von Verwaltungsbefehlen steht nur das erste Wort da. Dafür braucht `STAGING_DATENBANK_URL` dieselbe Rolle wie `DATABASE_URL` am Dienst `hermes-staging`.
 
 Lässt sich nicht messen, startet der Lauf nicht:
 

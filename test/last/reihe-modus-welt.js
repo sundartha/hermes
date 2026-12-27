@@ -7,7 +7,8 @@ import { STAGING_ADRESSE } from "../../scripts/last/ziel.mjs";
 import { neuerTempOrdner } from "../gemeinsam/temp-ordner.mjs";
 import { ladeLasttest, lastlaufSchritt, umgebungImSchritt, VON_HAND } from "../helpers/lasttest-reihe.js";
 import { bashSchritt, GRUEN, laeuft, ROT, runnerUmgebung, textMitAusdruecken } from "../helpers/workflow-ausdruck.js";
-import { COMMIT, ERSATZ, ZUGAENGE } from "./staging-zugaenge.js";
+import { ZUGAENGE } from "./modus-welt.js";
+import { COMMIT, ERSATZ } from "./staging-zugaenge.js";
 
 const WURZEL = fileURLToPath(new URL("../..", import.meta.url));
 const VORSPANN = new URL("./modus-netz-vorspann.mjs", import.meta.url).href;
