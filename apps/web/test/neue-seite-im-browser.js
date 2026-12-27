@@ -6,7 +6,9 @@ import { text as readText } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
 import { findChrome } from "../../../test/gemeinsam/widget-im-rahmen.js";
 import { launch } from "../../../test/gemeinsam/widget-ladezeit-messen.mjs";
+import { warteAufErgebnis } from "../../../test/gemeinsam/instanz-ausgabe.js";
 import { securityHeaders } from "../../../src/utils/middleware.ts";
+import { browserClock, isDataRequest, openRequests } from "./uhr-im-browser.js";
 
 const RENDER_YAML = fileURLToPath(new URL("../../../render.yaml", import.meta.url));
 const DEADLINE_MS = 15_000;
@@ -92,14 +94,15 @@ export function isShown(element) {
 
 export function whenScrollingRests() {
   const REST_MS = 400;
+  const nextFrame = window.__testuhr?.requestRealFrame ?? requestAnimationFrame;
   return new Promise((done) => {
-    let last = { place: scrollY, since: performance.now() };
+    let last = null;
     const look = (now) => {
-      if (scrollY !== last.place) last = { place: scrollY, since: now };
+      if (scrollY !== last?.place) last = { place: scrollY, since: now };
       if (now - last.since >= REST_MS) done(scrollY);
-      else requestAnimationFrame(look);
+      else nextFrame(look);
     };
-    requestAnimationFrame(look);
+    nextFrame(look);
   });
 }
 
@@ -242,7 +245,26 @@ function underMouse() {
   return element ? element.cloneNode().outerHTML : "keinem Element der Seite";
 }
 
-function pageTools(send, sessionId) {
+async function repeat(attempt, giveUp) {
+  for (;;) {
+    const reached = await attempt();
+    if (reached) return reached;
+    giveUp();
+    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+  }
+}
+
+function waitFor(what, attempt, { clockStopped }) {
+  if (clockStopped) return warteAufErgebnis(what, (abort) => repeat(attempt, () => abort.throwIfAborted()));
+  const end = Date.now() + DEADLINE_MS;
+  return repeat(attempt, () => {
+    if (Date.now() > end) throw new Error(`Nach ${DEADLINE_MS} ms nicht eingetreten: ${what()}`);
+  });
+}
+
+function pageTools(send, sessionId, isClockStopped) {
+  const reach = (what, attempt) => waitFor(what, attempt, { clockStopped: isClockStopped() });
+
   async function evaluate(expression) {
     const result = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, sessionId);
     if (result.exceptionDetails) {
@@ -253,27 +275,24 @@ function pageTools(send, sessionId) {
   }
 
   async function until(what, expression) {
-    const end = Date.now() + DEADLINE_MS;
-    while (!(await evaluate(expression).catch(() => false))) {
-      if (Date.now() > end) throw new Error(`Nach ${DEADLINE_MS} ms nicht eingetreten: ${what}`);
-      await new Promise((resolve) => setTimeout(resolve, POLL_MS));
-    }
+    await reach(() => what, () => evaluate(expression).catch(() => false));
   }
 
   async function onFinalPage(read) {
-    const end = Date.now() + DEADLINE_MS;
-    for (;;) {
+    const { value } = await reach(() => "Seite geladen, ohne dass sie dabei wechselt", async () => {
       await until("Seite geladen", `document.readyState === "complete"`);
       try {
-        return await evaluate(read);
+        return { value: await evaluate(read) };
       } catch (error) {
-        if (!error.message.includes(PAGE_CHANGED) || Date.now() > end) throw error;
+        if (!error.message.includes(PAGE_CHANGED)) throw error;
+        return null;
       }
-    }
+    });
+    return value;
   }
 
   async function settle() {
-    await onFinalPage(`document.fonts.ready.then(() => Promise.all(document.getAnimations().filter((a) => a.timeline === document.timeline && a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {})))).then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))`);
+    await onFinalPage(`document.fonts.ready.then(() => Promise.all(document.getAnimations().filter((a) => a.timeline === document.timeline && a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {})))).then(() => new Promise((r) => { const nextFrame = window.__testuhr?.requestRealFrame ?? requestAnimationFrame; nextFrame(() => nextFrame(r)); }))`);
   }
 
   async function holdKey(name) {
@@ -314,20 +333,21 @@ function pageTools(send, sessionId) {
   }
 
   async function clickOn(what, element) {
-    const end = Date.now() + DEADLINE_MS;
-    for (;;) {
+    let mouseIsOn = "noch keinem Element";
+    const { spot } = await reach(() => `Die Maus ist auf: ${what}. Sie ist auf: ${mouseIsOn}`, async () => {
       await evaluate(`(${element}).scrollIntoView({ block: "center", behavior: "instant" })`);
       await settle();
       const { left, top, width, height } = await evaluate(`(${element}).getBoundingClientRect().toJSON()`);
-      const spot = { left: left + width / HALF, top: top + height / HALF };
-      await moveMouse(spot);
-      if (await evaluate(`(${element}).matches(":hover")`)) return pressMouse(spot);
-      if (Date.now() > end) throw new Error(`Nach ${DEADLINE_MS} ms ist die Maus nicht auf: ${what}. Sie ist auf: ${await evaluate(`(${underMouse})()`)}`);
-      await new Promise((resolve) => setTimeout(resolve, POLL_MS));
-    }
+      const middle = { left: left + width / HALF, top: top + height / HALF };
+      await moveMouse(middle);
+      if (await evaluate(`(${element}).matches(":hover")`)) return { spot: middle };
+      mouseIsOn = await evaluate(`(${underMouse})()`);
+      return null;
+    });
+    await pressMouse(spot);
   }
 
-  return { evaluate, onFinalPage, until, settle, holdKey, press, clickAt, clickOn };
+  return { reach, evaluate, onFinalPage, until, settle, holdKey, press, clickAt, clickOn };
 }
 
 async function imitateVisitor(send, sessionId, { userAgent, browserLanguage, reducedMotion, contrastTheme, touch = false }) {
@@ -395,10 +415,11 @@ function inputTools(send, sessionId) {
 function holdableRequests(resume) {
   const holds = new Set();
   return {
-    pass(requestId, url) {
+    pass(paused, url) {
       const hold = [...holds].find(({ pattern }) => pattern.test(new URL(url).pathname));
-      if (hold) hold.waiting.push(requestId);
-      else resume(requestId);
+      if (hold) hold.waiting.push(paused);
+      else resume(paused);
+      return Boolean(hold);
     },
     hold(pattern) {
       const hold = { pattern, waiting: [] };
@@ -431,30 +452,40 @@ export function assertClearOfCutout({ texts, viewportWidth }, { path, cutout }) 
   assert.deepEqual(covered, [], `${path}: Text liegt unter der ${cutout} px breiten Kamera-Aussparung: ${covered.join(" | ")}`);
 }
 
-function observePage({ origin, send, sessionId, answer }) {
+function observePage({ origin, send, sessionId, answer, open }) {
   const foreign = [];
   const requests = [];
   const scriptErrors = [];
-  const react = (requestId, [method, params]) => send(method, { requestId, ...params }, sessionId).catch(() => {});
-  const own = holdableRequests((requestId) => react(requestId, ["Fetch.continueRequest", {}]));
+  const reply = (requestId, [method, params]) => send(method, { requestId, ...params }, sessionId).catch(() => {});
+  const own = holdableRequests(({ requestId, networkId }) => {
+    open.letGo(networkId);
+    reply(requestId, ["Fetch.continueRequest", {}]);
+  });
   let loads = 0;
+  function react(params) {
+    const { requestId, networkId, request, resourceType } = params;
+    requests.push(request.url);
+    const answered = answer(request);
+    const sameOrigin = new URL(request.url).origin === origin;
+    if (!answered && sameOrigin) {
+      if (own.pass({ requestId, networkId }, request.url)) open.hold(networkId);
+      return;
+    }
+    if (!answered) foreign.push(request.url);
+    if (answered instanceof Promise && isDataRequest(resourceType)) open.hold(networkId);
+    Promise.resolve(answered).then((arrived) => {
+      open.letGo(networkId);
+      reply(requestId, reactionTo(request, { answered: arrived, origin }));
+    });
+  }
   function handle({ method, params }) {
+    open.handle({ method, params });
     if (method === "Page.loadEventFired") loads += 1;
     if (method === "Runtime.exceptionThrown") {
       const { text, exception } = params.exceptionDetails;
       scriptErrors.push(exception?.description ?? text);
     }
-    if (method !== "Fetch.requestPaused") return;
-    const { requestId, request } = params;
-    requests.push(request.url);
-    const answered = answer(request);
-    const sameOrigin = new URL(request.url).origin === origin;
-    if (!answered && sameOrigin) {
-      own.pass(requestId, request.url);
-      return;
-    }
-    if (!answered) foreign.push(request.url);
-    Promise.resolve(answered).then((arrived) => react(requestId, reactionTo(request, { answered: arrived, origin })));
+    if (method === "Fetch.requestPaused") react(params);
   }
   return { foreign, requests, scriptErrors, hold: own.hold, loads: () => loads, handle };
 }
@@ -475,27 +506,24 @@ export async function startBrowser(chrome, origin, browserArgs = []) {
     const { browserContextId } = await send("Target.createBrowserContext", { disposeOnDetach: true });
     const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId });
     const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
-    const page = observePage({ origin, send, sessionId, answer });
+    const open = openRequests();
+    const page = observePage({ origin, send, sessionId, answer, open });
     pages.set(sessionId, page);
     await send("Page.enable", {}, sessionId);
     await send("Runtime.enable", {}, sessionId);
     await send("Fetch.enable", { patterns: [{ urlPattern: "*" }] }, sessionId);
     await send("Page.addScriptToEvaluateOnNewDocument", { source: RECORD_VIOLATIONS + RECORD_MOTIONS }, sessionId);
-    for (const source of beforeScripts) await send("Page.addScriptToEvaluateOnNewDocument", { source }, sessionId);
+    const { reach, evaluate, onFinalPage, until, settle, holdKey, press, clickAt, clickOn } = pageTools(send, sessionId, () => clock.isStopped());
+    const clock = browserClock({ send: (method, params) => send(method, params, sessionId), loads: page.loads, onFinalPage, requests: open });
+    for (const source of beforeScripts) await clock.addPageScript(source);
     await imitateVisitor(send, sessionId, { userAgent, browserLanguage, reducedMotion, contrastTheme, touch });
     const setSize = (size) =>
       send("Emulation.setDeviceMetricsOverride", { width: size.width, height: size.height, deviceScaleFactor: 1, mobile: false }, sessionId);
     await setSize({ width, height });
     if (cutout) await send("Emulation.setSafeAreaInsetsOverride", { insets: { left: cutout, right: cutout } }, sessionId);
 
-    const { evaluate, onFinalPage, until, settle, holdKey, press, clickAt, clickOn } = pageTools(send, sessionId);
-
     async function waitForLoad(before, { scripts = true } = {}) {
-      const end = Date.now() + DEADLINE_MS;
-      while (page.loads() === before) {
-        if (Date.now() > end) throw new Error(`Nach ${DEADLINE_MS} ms nicht geladen`);
-        await new Promise((resolve) => setTimeout(resolve, POLL_MS));
-      }
+      await reach(() => "Seite geladen", () => page.loads() > before);
       if (scripts) await settle();
     }
 
@@ -506,6 +534,8 @@ export async function startBrowser(chrome, origin, browserArgs = []) {
       hold: page.hold,
       cdp: (method, params = {}) => send(method, params, sessionId),
       loads: page.loads,
+      uhr: clock.uhr,
+      ruhe: clock.ruhe,
       evaluate,
       until,
       settle,

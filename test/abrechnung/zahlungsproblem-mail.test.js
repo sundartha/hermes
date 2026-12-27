@@ -251,6 +251,28 @@ test("Zahlung kommt, während der Versandlauf die Zahlungsmail gerade vorbereite
   });
 });
 
+test("Zahlung kommt, während der Versandlauf die Zahlungsmail ablegen will, weil der Mandant kein Konto mehr hat: die Mail ist durch die Zahlung erledigt und löst keinen Alarm aus", { timeout: ZEITGRENZE_MS }, async (t) => {
+  t.mock.method(console, "error", () => {});
+  t.mock.method(console, "warn", () => {});
+  steuereTestUhr({ art: "anhalten" });
+  await mitHermes(t, { abos: [] }, async (hermes) => {
+    await proGekauft(hermes);
+    await stripeMeldet(hermes, offen("in_1"));
+    await hermes.kontoAdresseEntfernen();
+    let zahlungAngekommen = false;
+    hermes.vorDemBefehlEinmal(/UPDATE\s+kundenmail\b[\s\S]*\bentfallen_at\s*=/i, async () => {
+      await stripeMeldet(hermes, bezahlt({ latest_invoice: "in_1" }));
+      zahlungAngekommen = true;
+    });
+
+    await hermes.kundenmailLaufOhneWarten();
+
+    assert.equal(zahlungAngekommen, true, "der Lauf will die Mail ohne Konto ablegen, und genau davor kommt die Zahlung an");
+    const alarme = hermes.alarme.filter((alarm) => alarm.prefix === ALARM_PRAEFIX).map(({ detail }) => detail);
+    assert.deepEqual(alarme, [], "Alarme für die durch die Zahlung erledigte Mail");
+  });
+});
+
 test("Tarifwechsel und Zahlungsproblem in derselben Meldung (aktiv Starter → past_due Pro): genau eine Zahlungsmail mit dem neuen Tarif, keine Tarifmail", { timeout: ZEITGRENZE_MS }, async (t) => {
   t.mock.method(console, "error", () => {});
   t.mock.method(console, "warn", () => {});
