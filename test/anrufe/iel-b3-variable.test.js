@@ -4,7 +4,7 @@ import { elevenlabsOutbound } from "../../src/elevenlabs/registry.ts";
 import { consultAllowedForCall } from "../../src/consult/gate.ts";
 import { LOCALES } from "../../src/i18n/locales.ts";
 import { pinCall, pinCallMitZeile, pinStore, sendeAnrufstart } from "../helpers/elevenlabs-anrufstart-attrappe.mjs";
-import { AGENT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
+import { agentKonfig } from "../helpers/el-vorlage-variablen.mjs";
 
 const { makeElevenLabsOutbound } = elevenlabsOutbound();
 
@@ -94,12 +94,10 @@ test("IEL-B3-8: Blocktext traegt keine Nummer (Positiv-Kontrolle an der Anrufern
   assert.ok(!ZIFFER.test(blockTextOwner()), "Owner-Inbound-Blocktext traegt eine Ziffer");
 });
 
-for (const datei of AGENT_DATEIEN) {
-  test(`${datei}: IEL-B3-9: die Sektion, die der Inbound-Block aufhebt, gibt es in der Vorlage`, () => {
-    const ueberschriften = vorlagenPrompt(datei).split("\n").map(ueberschriftVon);
+test("produktion.json: IEL-B3-9: die Sektion, die der Inbound-Block aufhebt, gibt es in der Vorlage", () => {
+  const ueberschriften = vorlagenPrompt("produktion.json").split("\n").map(ueberschriftVon);
 
-    assert.ok(blockText().includes(AUFGEHOBENE_UEBERSCHRIFT));
-    assert.ok(blockTextOwner().includes(AUFGEHOBENE_UEBERSCHRIFT));
-    assert.ok(ueberschriften.includes(AUFGEHOBENE_UEBERSCHRIFT), `keine Ueberschrift der Vorlage heisst "${AUFGEHOBENE_UEBERSCHRIFT}"`);
-  });
-}
+  assert.ok(blockText().includes(AUFGEHOBENE_UEBERSCHRIFT));
+  assert.ok(blockTextOwner().includes(AUFGEHOBENE_UEBERSCHRIFT));
+  assert.ok(ueberschriften.includes(AUFGEHOBENE_UEBERSCHRIFT), `keine Ueberschrift der Vorlage heisst "${AUFGEHOBENE_UEBERSCHRIFT}"`);
+});

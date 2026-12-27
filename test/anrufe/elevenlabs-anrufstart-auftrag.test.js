@@ -30,13 +30,17 @@ const VORRANG_DER_VERBOTE = MANDAT_TEXTE.constraintsPrecedence.trim();
 const BUCHEN_OHNE_MANDAT = ohneListenstrich(GRENZEN.noBooking);
 const BUCHEN_MIT_MANDAT = ohneListenstrich(GRENZEN.noBookingWithMandate);
 
+const NICHTS_ZUSAGEN = "You may agree to this yourself: nothing.";
+const SPIELRAUM_ZUSAGEN = "You may agree to this yourself: Termin an jedem Werktag zwischen 9 und 12 Uhr, bis 60 Euro";
+
 const AUFTRAEGE = [
   {
     name: "ohne-zusatz",
     was: "ohne Verbote und Mandat hoert der Agent keinen Vorrang von Verboten und darf nichts fest zusagen",
     auftrag: {},
-    liest: [BUCHEN_OHNE_MANDAT],
+    liest: [],
     liestNicht: [VORRANG_DER_VERBOTE, BUCHEN_MIT_MANDAT],
+    liestJeDatei: { "staging.json": [NICHTS_ZUSAGEN], "produktion.json": [BUCHEN_OHNE_MANDAT] },
     variablen: { constraints: "" },
   },
   {
@@ -61,8 +65,9 @@ const AUFTRAEGE = [
     name: "spielraum",
     was: "mit Spielraum darf der Agent selbst zusagen und liest nicht zugleich das Gegenteil",
     auftrag: { mandate: { decide_freely: SPIELRAUM } },
-    liest: [SPIELRAUM, BUCHEN_MIT_MANDAT],
-    liestNicht: [BUCHEN_OHNE_MANDAT],
+    liest: [SPIELRAUM],
+    liestNicht: [BUCHEN_OHNE_MANDAT, NICHTS_ZUSAGEN],
+    liestJeDatei: { "staging.json": [SPIELRAUM_ZUSAGEN], "produktion.json": [BUCHEN_MIT_MANDAT] },
   },
   ...[
     { name: "mandat", zusatz: {}, was: "der Agent bekommt genau Spielraum, Ausweich-Reihenfolge und Buchungs-Grenze" },
@@ -95,13 +100,13 @@ before(async () => {
 
 after(() => srv?.stop(), GRENZE);
 
-for (const { name, was, auftrag, liest, liestNicht = [], variablen = {}, gespeichert = auftrag } of AUFTRAEGE) {
+for (const { name, was, auftrag, liest, liestNicht = [], liestJeDatei = {}, variablen = {}, gespeichert = auftrag } of AUFTRAEGE) {
   test(`Auftrag am Telefon: ${was}`, GRENZE, async () => {
     const inhalt = await vorspannInit(srv, `sub-${name}`, auftrag);
 
     for (const datei of AGENT_DATEIEN) {
       const material = materialMitAgentDatei(inhalt, datei).toLowerCase();
-      for (const satz of [OBJECTIVE, ...liest])
+      for (const satz of [OBJECTIVE, ...liest, ...(liestJeDatei[datei] ?? [])])
         assert.ok(material.includes(satz.toLowerCase()), `${datei}: "${satz}" erreicht den Agenten nicht. Er liest: ${material}`);
       for (const satz of liestNicht)
         assert.ok(!material.includes(satz.toLowerCase()), `${datei}: der Agent liest "${satz}", obwohl der Auftrag das nicht hergibt. Er liest: ${material}`);
