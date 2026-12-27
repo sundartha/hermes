@@ -23,6 +23,7 @@ export async function tapInto(tab, { left, right, top, bottom }) {
 }
 
 export async function tapClose(tab) {
+  await tab.settle();
   await tapInto(tab, await tab.evaluate(CLOSE_BUTTON));
 }
 
