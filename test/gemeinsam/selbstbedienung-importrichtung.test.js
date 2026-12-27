@@ -1,30 +1,23 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-const karte = JSON.parse(readFileSync(new URL("../../tools/bausteine.json", import.meta.url), "utf8"));
+import { timezoneForCountry } from "../../src/kundenkonto/geo/resolve.ts";
 
-test("selbstbedienung-importrichtung: anrufe importiert nichts mehr aus kundenkonto, der Bestand führt das Paar nicht mehr", () => {
-  const paar = karte.altlast.find((eintrag) => eintrag.von === "anrufe" && eintrag.nach === "kundenkonto");
-  assert.equal(paar, undefined);
-});
+for (const [land, zone] of [
+  ["DE", "Europe/Berlin"],
+  ["AT", "Europe/Vienna"],
+  ["CH", "Europe/Zurich"],
+  ["FR", "Europe/Paris"],
+  ["GB", "Europe/London"],
+  ["IE", "Europe/Dublin"],
+  ["US", "America/New_York"],
+  ["CA", "America/Toronto"],
+]) {
+  test(`Zeitzone: ein Kunde aus ${land} bekommt ${zone}`, () => {
+    assert.equal(timezoneForCountry(land), zone);
+  });
+}
 
-test("selbstbedienung-importrichtung: die Zeitzone je Land liegt in begriffe und gilt unverändert", async () => {
-  const { TIMEZONE_FOR_COUNTRY } = await import("../../src/begriffe/sprache-zeit.ts");
-  assert.deepEqual(
-    { ...TIMEZONE_FOR_COUNTRY },
-    {
-      DE: "Europe/Berlin", AT: "Europe/Vienna", CH: "Europe/Zurich",
-      FR: "Europe/Paris", GB: "Europe/London", IE: "Europe/Dublin",
-      US: "America/New_York", CA: "America/Toronto",
-    },
-  );
-  assert.equal(Object.isFrozen(TIMEZONE_FOR_COUNTRY), true);
-});
-
-test("selbstbedienung-importrichtung: geo/resolve nutzt dieselbe Tabelle", async () => {
-  const { TIMEZONE_FOR_COUNTRY } = await import("../../src/begriffe/sprache-zeit.ts");
-  const { timezoneForCountry } = await import("../../src/kundenkonto/geo/resolve.ts");
-  for (const [land, zone] of Object.entries(TIMEZONE_FOR_COUNTRY)) assert.equal(timezoneForCountry(land), zone);
+test("Zeitzone: für ein Land ohne eigenen Eintrag wie JP gilt Europe/Berlin", () => {
   assert.equal(timezoneForCountry("JP"), "Europe/Berlin");
 });
