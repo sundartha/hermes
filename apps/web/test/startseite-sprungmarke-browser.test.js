@@ -6,7 +6,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { findChrome, headingInWindow, isShown, serveSite, shownText, startBrowser, whenScrollingRests, UNKNOWN_ADDRESS, statusExpectedAt } from "./neue-seite-im-browser.js";
-import { inPage } from "./startseite-im-browser.js";
+import { inPage, sceneStops } from "./startseite-im-browser.js";
 import { STRINGS } from "../src/lib/i18n.js";
 
 const HOME = "/";
@@ -82,9 +82,9 @@ function waitForRest(tab) {
 
 async function jumpIntoStory(tab) {
   const position = await tab.evaluate(`(() => {
-    const plansTop = scrollY + document.getElementById("preise").getBoundingClientRect().top;
-    scrollTo({ top: Math.round(plansTop / 2), behavior: "instant" });
-    return scrollY;
+    const [, , thirdScene] = (${sceneStops})();
+    scrollTo({ top: thirdScene, behavior: "instant" });
+    return Math.round(scrollY);
   })()`);
   assert.ok(position > PHONE.height, `Über den Tarifen ist kein Platz für einen falschen Sprung (${position} px)`);
   await tab.evaluate(NEXT_FRAMES);

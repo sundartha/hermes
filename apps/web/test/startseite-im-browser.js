@@ -106,7 +106,7 @@ function controls() {
 function focused() {
   const element = document.activeElement;
   if (!element || element === document.body) return null;
-  return { name: nameOf(element), look: focusLook(element), inside: Boolean(element.closest(window.scopeUnderTest)) };
+  return { name: nameOf(element), look: focusLook(element), inside: Boolean(element.closest(window.scopeUnderTest)), inStory: Boolean(element.closest("[data-geschichte]")) };
 }
 
 const IN_PAGE = [flyingWing, isShown, shownText, inScope, nameOf, isCovered, isClipped, measure, isOnlyForScreenReaders, visibleTexts, spokenTexts, whatIsShown, focusLook, controls, focused];
@@ -282,6 +282,15 @@ export function wingBesideHermes() {
 export async function chooseLanguage(tab, lang) {
   assert.ok(await tab.evaluate(clickByText("footer button", lang.toUpperCase())), `Im Fuß fehlt der Knopf „${lang.toUpperCase()}“`);
   await tab.settle();
+}
+
+export function sceneStops() {
+  const SCENES = 6;
+  const story = [...document.querySelectorAll("[data-geschichte]")].find((candidate) => candidate.checkVisibility());
+  const [stage, front] = ["buehne", "vorn"].map((part) => story.querySelector(`[data-teil="${part}"]`));
+  const first = scrollY + story.getBoundingClientRect().top + front.offsetTop;
+  const length = story.offsetHeight - stage.offsetHeight;
+  return Array.from({ length: SCENES }, (empty, index) => Math.round(first + (index * length) / (SCENES - 1)));
 }
 
 export async function scrollToSection(tab, id) {

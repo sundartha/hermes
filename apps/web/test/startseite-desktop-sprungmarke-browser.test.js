@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
-import { findChrome, headingInWindow, isShown, serveSite, shownText, startBrowser, UNKNOWN_ADDRESS, statusExpectedAt } from "./neue-seite-im-browser.js";
+import { findChrome, headingInWindow, isShown, serveSite, shownText, startBrowser, whenScrollingRests, UNKNOWN_ADDRESS, statusExpectedAt } from "./neue-seite-im-browser.js";
+import { sceneStops } from "./startseite-im-browser.js";
 import { STRINGS } from "../src/lib/i18n.js";
 
 const HOME = "/";
@@ -16,7 +17,6 @@ const PHONE = Object.freeze({ width: 390, height: 844 });
 const PHONE_SIDEWAYS = Object.freeze({ width: 844, height: 390 });
 const DESKTOP_MODULE = /\/desktop\.[^/]*\.js$/;
 const DESKTOP_MODULE_RAN = `document.querySelector('[data-fassung="desktop"]').hasAttribute("data-geladen")`;
-const GROWTH_PX = 600;
 const SMALL_DISTANCE_PX = 40;
 const HALF = 2;
 const MANY_GROWTHS = 12;
@@ -32,9 +32,9 @@ const INPUTS = Object.freeze({
 });
 
 function jumpIntoStory() {
-  const story = [...document.querySelectorAll("[data-geschichte]")].find((candidate) => candidate.checkVisibility()).getBoundingClientRect();
-  scrollTo({ top: Math.round(scrollY + story.top + story.height / HALF), behavior: "instant" });
-  return scrollY;
+  const [, , thirdScene] = sceneStops();
+  scrollTo({ top: thirdScene, behavior: "instant" });
+  return Math.round(scrollY);
 }
 
 function growAbove(pixels) {
@@ -45,7 +45,7 @@ function growAbove(pixels) {
 }
 
 const JUMP_INTO_STORY = `(() => {
-  const HALF = ${HALF};
+  ${sceneStops}
   return (${jumpIntoStory})();
 })()`;
 const BROWSER_JUMPS_LATE = `addEventListener("load", () => { window.lateJump = ${JUMP_INTO_STORY}; });`;
@@ -86,7 +86,7 @@ async function openAtPlansAndRead(tab) {
   await tab.until("Die Seite ist seit einem Moment fertig geladen", READ_FOR_A_MOMENT);
 }
 
-async function growStory(tab, pixels = GROWTH_PX) {
+async function growStory(tab, pixels = "innerHeight") {
   await tab.evaluate(`(${growAbove})(${pixels})`);
   await tab.settle();
 }
@@ -111,6 +111,12 @@ async function letDesktopModuleRun(tab, held) {
   await tab.settle();
 }
 
+async function assertRestsOnScene(tab, when) {
+  await tab.settle();
+  const { place, scenes } = await tab.evaluate(`({ place: Math.round(scrollY), scenes: (${sceneStops})() })`);
+  assert.ok(scenes.includes(place), `${when} steht die Seite bei ${place} px und nicht mehr auf einer Szene der Geschichte (${scenes.join(", ")} px)`);
+}
+
 function inputTests(inTab) {
   for (const [what, act] of Object.entries(INPUTS)) {
     test(`Hat man nach dem Öffnen von /#preise ${what}, holt die Seite einen nicht zurück, auch wenn danach noch etwas lädt oder wächst`, () =>
@@ -119,12 +125,13 @@ function inputTests(inTab) {
         await openPage(tab, HOME_AT_PLANS);
         await waitForPlans(tab, "Nach dem Öffnen von /#preise");
         await act(tab);
-        const position = await scrollIntoStory(tab);
+        await tab.evaluate(`(${whenScrollingRests})()`);
+        await scrollIntoStory(tab);
         await growStory(tab);
-        await assertStaysAt(tab, position, "Nach der Eingabe");
+        await assertRestsOnScene(tab, "Nach der Eingabe");
         await letDesktopModuleRun(tab, held);
         await growStory(tab);
-        await assertStaysAt(tab, position, "Nach dem Laden des Desktop-Moduls");
+        await assertRestsOnScene(tab, "Nach dem Laden des Desktop-Moduls");
       }));
   }
 

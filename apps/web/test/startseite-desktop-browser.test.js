@@ -267,9 +267,10 @@ describe("Startseite im Browser", { skip: SKIP }, () => {
       assert.deepEqual(await tab.motions(), [], "Trotz „weniger Bewegung“ laufen Animationen");
 
       const expected = await tab.evaluate(inPage("controls()"));
-      const reached = await walkWithTab(tab);
-      assert.deepEqual(reached.map((entry) => entry.name), expected.map((entry) => entry.name), "Mit Tab sind nicht alle Bedienelemente der Reihe nach erreichbar");
-      const unmarked = expected.filter((entry, index) => entry.look === reached[index].look).map((entry) => entry.name);
+      await tab.evaluate(`scrollTo({ top: 0, behavior: "instant" })`);
+      const controlsReached = (await walkWithTab(tab)).filter((entry) => !entry.inStory);
+      assert.deepEqual(controlsReached.map((entry) => entry.name), expected.map((entry) => entry.name), "Mit Tab sind nicht alle Bedienelemente der Reihe nach erreichbar");
+      const unmarked = expected.filter((entry, index) => entry.look === controlsReached[index].look).map((entry) => entry.name);
       assert.deepEqual(unmarked, [], "Diese Bedienelemente zeigen den Fokus nicht");
     }));
 

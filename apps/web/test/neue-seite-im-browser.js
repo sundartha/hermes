@@ -17,6 +17,7 @@ export const UNKNOWN_ADDRESS = "/gibt-es-nicht";
 export const statusExpectedAt = (path) => (path === UNKNOWN_ADDRESS ? HTTP_NOT_FOUND : HTTP_OK);
 const KEYS = Object.freeze({
   Tab: { key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 },
+  BackTab: { key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, modifiers: 8 },
   Enter: { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" },
   Space: { key: " ", code: "Space", windowsVirtualKeyCode: 32, text: " " },
   ArrowDown: { key: "ArrowDown", code: "ArrowDown", windowsVirtualKeyCode: 40 },
