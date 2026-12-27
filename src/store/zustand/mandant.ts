@@ -1,14 +1,9 @@
 import {
-  normNum,
-  E164,
-  countryAllowed,
-  allowedPrivateNumberCodes,
   NUMBER_TRANSITIONS,
   TENANT_STATUS,
   KYC_ORDER,
   KUNDENZUSTAND,
   isKnownPlanSlug,
-  isDenied,
 } from "../../begriffe/eingang.ts";
 import { tenantsOf } from "./grundlagen.js";
 import type { EinstellungenZustand } from "./einstellungen.ts";
@@ -223,16 +218,6 @@ export function bestandsKundennummern(state: Pick<MandantZustand, "tenants">): s
   return [...new Set(offen.flatMap(({ stripeCustomerId }) => (stripeCustomerId ? [stripeCustomerId] : [])))];
 }
 
-export function normalizePrivateNumber(raw: unknown, tenantCountryIso?: string | null): string | null {
-  if (raw == null || (typeof raw === "string" && raw.trim() === "")) return null;
-  const e164 = normNum(raw);
-  if (!E164.test(e164)) throw new Error("private number: ungueltiges E.164-Format");
-  if (isDenied(e164)) throw new Error("private number: gesperrter Nummernbereich");
-  if (!countryAllowed(e164, allowedPrivateNumberCodes(tenantCountryIso)))
-    throw new Error("private number: Laendercode nicht erlaubt");
-  return e164;
-}
-
 export function tenantMayRequestNumber(state: MandantZustand, tenantId: string): boolean {
   const tenant = findTenant(state, tenantId);
   if (!tenant) return false;
@@ -248,18 +233,13 @@ export function registerTenant(
   {
     firstName,
     lastName,
-    privateNumber,
     idpSubject,
-    country,
   }: {
     firstName?: unknown;
     lastName?: unknown;
-    privateNumber?: unknown;
     idpSubject?: string | null;
-    country?: string | null;
   } = {},
 ): Mandant {
-  const e164 = normalizePrivateNumber(privateNumber, country);
   const existing = findTenant(state, id);
   if (existing) {
     if (idpSubject && !existing.idpSubject) existing.idpSubject = idpSubject;
@@ -268,7 +248,6 @@ export function registerTenant(
   const tenant: Mandant = { id, status: TENANT_STATUS.ACTIVE };
   applyOwnerIdentity(tenant, firstName, lastName);
   if (idpSubject) tenant.idpSubject = idpSubject;
-  if (e164) tenant.privateNumber = e164;
   state.tenants.push(tenant);
   return tenant;
 }
