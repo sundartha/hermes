@@ -6,7 +6,6 @@ import {
   NUMBER_STATUS,
   activeNumberFor,
   findActiveNumber,
-  hasActiveNumber,
   makeLoginBremse,
   makePortalStore,
   numberStatusFor,
@@ -50,8 +49,6 @@ test("Nummernsichten aus der Fassade: aktive Nummer, Anzeige-Status und Status o
   assert.equal(findActiveNumber(mitAktiver, MANDANT), aktiv);
   assert.equal(findActiveNumber(mitAktiver, MANDANT, "elevenlabs"), undefined);
   assert.equal(findActiveNumber(mitAktiver, FREMDER_MANDANT), undefined);
-  assert.equal(hasActiveNumber(mitAktiver), true);
-  assert.equal(hasActiveNumber(ohneNummer), false);
   assert.equal(activeNumberFor(mitAktiver, MANDANT), aktiv.e164);
   assert.equal(activeNumberFor(ohneNummer, MANDANT), "");
 

@@ -203,13 +203,6 @@ export function addTranscript(s, callId, role, text) {
   return true;
 }
 
-export function purgeTranscript(state, callId) {
-  const call = getCall(state, callId);
-  if (!call || call.transcript.length === 0) return false;
-  call.transcript = [];
-  return true;
-}
-
 function setOnceTimestamp(call, fieldName, atIso = jetztDatum().toISOString()) {
   let changed = false;
   if (call && !call[fieldName]) {
@@ -405,13 +398,6 @@ export function recordCalleeConfirmedTimezone(state, callId, { timezone, origin,
   call.calleeConfirmedTimezone = timezone;
   call.calleeConfirmedTimezoneOrigin = origin;
   call.calleeConfirmedTimezoneAt = confirmedAt;
-  return { call, changed: true };
-}
-
-export function countCallerTurn(state, callId) {
-  const call = getCall(state, callId);
-  if (!call) return { call: null, changed: false };
-  call.callerTurns = (Number.isSafeInteger(call.callerTurns) ? call.callerTurns : 0) + 1;
   return { call, changed: true };
 }
 

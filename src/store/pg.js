@@ -32,7 +32,6 @@ import { macheAnrufAnlegen } from "./anruf-anlegen-sql.ts";
 import { macheAnrufAnlegenZuruecknehmen } from "./anruf-anlegen-zuruecknehmen.ts";
 import { macheAnrufAnspruch } from "./anruf-anspruch-sql.ts";
 import { macheAnrufZeileAendern } from "./anruf-zeile-aendern-sql.ts";
-import { setzeZusammenfassung as zusammenfassungImBestand } from "./anruf-ende.ts";
 import { macheAnrufExport } from "./anruf-export-sql.ts";
 import { macheAktiveAnrufeSql } from "./aktive-anrufe-sql.js";
 import { SCHLUESSEL_ARTEN, SCHLUESSEL_SUCHEN_SQL, schluesselHash } from "./anruf-schluessel.ts";
@@ -542,7 +541,6 @@ function anrufBelegMethoden({ wache, schreibvorgaenge, bindungSchreiben, anlegen
     recordProviderCallResult: (callId, result) => ergebnisAufZeile({ ...ergebnis, spalten: ERGEBNIS_SPALTEN.zusammenfassung, op: ops.recordProviderCallResult, werte: [result], callId }),
     recordProviderCollectedFields: (callId, fields) => ergebnisAufZeile({ ...ergebnis, spalten: ERGEBNIS_SPALTEN.erfassteFelder, op: ops.recordProviderCollectedFields, werte: [fields], callId }),
     recordCalleeConfirmedTimezone: (callId, confirmed) => ergebnisAufZeile({ ...ergebnis, spalten: ERGEBNIS_SPALTEN.zeitzone, op: ops.recordCalleeConfirmedTimezone, werte: [confirmed], callId }),
-    setzeZusammenfassung: (callId, summary) => ergebnisAufZeile({ ...ergebnis, spalten: ERGEBNIS_SPALTEN.zusammenfassung, op: zusammenfassungImBestand, werte: [summary], callId }),
   };
 }
 
@@ -550,7 +548,6 @@ const JSON_SPALTE = (wert) => (wert ? JSON.stringify(wert) : null);
 const RUECKFRAGE_SPALTEN = Object.freeze({
   rueckfragen: Object.freeze([["consults", "consults", JSON_SPALTE]]),
   antwort: Object.freeze([["consults", "consults", JSON_SPALTE], ["context", "context", JSON_SPALTE]]),
-  gespraechszuege: Object.freeze([["caller_turns", "callerTurns"]]),
   suchprotokoll: Object.freeze([["lookup_log", "lookupLog", JSON_SPALTE]]),
   uebergabeRueckfall: Object.freeze([["el_fallback_at", "elFallbackAt"]]),
 });
@@ -581,14 +578,9 @@ function rueckfrageRechercheMethoden({ anrufe, anrufZeileAendern }) {
   const bestaetigt = aufZeile(rueckfragen, ops.ackConsult);
   const abgelaufen = aufZeile(rueckfragen, ops.timeOutStagedConsult);
   const verfallen = aufZeile(rueckfragen, ops.expireOpenConsults);
-  const zug = aufZeile(RUECKFRAGE_SPALTEN.gespraechszuege, ops.countCallerTurn);
   const suche = aufZeile(RUECKFRAGE_SPALTEN.suchprotokoll, ops.recordCallLookup);
   const sucheAbschliessen = aufZeile(RUECKFRAGE_SPALTEN.suchprotokoll, ops.finishCallLookup);
   return {
-    async countCallerTurn(callId) {
-      const { call } = await zug(callId);
-      return call ? call.callerTurns : 0;
-    },
     async emitConsult(callId, questions) {
       return (await emit(callId, questions)).call;
     },
