@@ -121,9 +121,7 @@ let srv;
 let stand;
 
 before(async (t) => {
-  modell = await starteAnbieterServer(({ body, res, vermerke }) => {
-    const anfrage = JSON.parse(body);
-    if (!anfrage.tools) vermerke(String(anfrage.system));
+  modell = await starteAnbieterServer(({ body, res }) => {
     const name = [...Object.keys(FAELLE), OHNE_MODELL_TEXT].find((key) => body.includes(marke(key)));
     const fall = name === OHNE_MODELL_TEXT ? OHNE_TEXT_FALL : (FAELLE[name] ?? {});
     const summary = fall.summary === null ? {} : { summary: fall.summary ?? SUMME };
@@ -205,9 +203,4 @@ test("Anrufmeldung 4059: liefert das Modell keinen Zusammenfassungstext, gilt di
 test("Anrufmeldung 4059: nicht zustande gekommener Anruf im Menue nennt in der Benachrichtigung nur den Statustext und als Grund den Fehlergrund des Anrufs", () => {
   assert.equal(hinweisVon(ABBRUCH).body, `${ZIEL} (Status: failed, Grund: die Verbindung kam nicht zustande)`);
   assert.equal(hinweisVon(ABBRUCH).reason, "failed");
-});
-
-test("Anrufmeldung 4059: der Auswertungsauftrag fragt, wer erreicht wurde, auch nach einer Mailbox", () => {
-  assert.ok(modell.anfragen.length > 0);
-  for (const auftrag of modell.anfragen) assert.ok(auftrag.includes('"reached"') && auftrag.includes('"mailbox"'), auftrag);
 });

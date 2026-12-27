@@ -16,7 +16,7 @@ const PRIVATE_NUMBER_PATH = "/api/self-service/private-number";
 const PHONE_ACTIONS = Object.freeze({
   [`${PRIVATE_NUMBER_PATH}/connect`]: "connect",
   [`${PRIVATE_NUMBER_PATH}/confirm`]: "confirm",
-  [PRIVATE_NUMBER_PATH]: "remove",
+  [`${PRIVATE_NUMBER_PATH}/remove`]: "remove",
 });
 
 export const NUMBER = "+14155550123";

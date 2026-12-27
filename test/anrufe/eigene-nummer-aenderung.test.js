@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import { eigeneNummerVerbinden } from "../helpers/eigene-nummer-verbinden.js";
+
 const HTTP_OK = 200;
 const HTTP_BAD_GATEWAY = 502;
 const HTTP_TOO_MANY = 429;
@@ -33,12 +35,10 @@ const rufeAn = (hermes, to) =>
     body: JSON.stringify({ to, objective: `Auftrag ${++zaehler}`, opening_sentence: `Es geht um Folgendes: Auftrag ${zaehler}.` }),
   });
 
-const setzeNummer = async (hermes, sessionCookie, privateNumber) => {
-  const res = await hermes.anfrage("/api/self-service/private-number", {
-    method: "POST",
-    headers: { "content-type": "application/json", cookie: sessionCookie },
-    body: JSON.stringify({ privateNumber }),
-  });
+const speicher = await import("../../src/store/eingang.js");
+
+const entferneNummer = async (hermes, sessionCookie) => {
+  const res = await hermes.anfrage("/api/self-service/private-number/remove", { method: "POST", headers: { cookie: sessionCookie } });
   assert.equal(res.status, HTTP_OK);
 };
 
@@ -54,20 +54,20 @@ async function naechsterAnrufAbgelehnt(hermes, to) {
 
 test("EN-AEND-1: nach Aenderung der eigenen Nummer endet der naechste Anruf an die alte Nummer mit ziel_limit", async () => {
   const hermes = laufendesHermes();
-  const { sessionCookie } = await hermes.anmelden();
-  await hermes.betreiberDarfAnrufen();
-  await setzeNummer(hermes, sessionCookie, NUMMER_ALT);
+  await hermes.anmelden();
+  const tenantId = await hermes.betreiberDarfAnrufen();
+  await eigeneNummerVerbinden(speicher, tenantId, NUMMER_ALT);
   await vierAnrufeGehenDurch(hermes, NUMMER_ALT);
-  await setzeNummer(hermes, sessionCookie, NUMMER_ANDERE);
+  await eigeneNummerVerbinden(speicher, tenantId, NUMMER_ANDERE);
   await naechsterAnrufAbgelehnt(hermes, NUMMER_ALT);
 });
 
 test("EN-AEND-2: nach Loeschen der eigenen Nummer endet der naechste Anruf an die alte Nummer mit ziel_limit", async () => {
   const hermes = laufendesHermes();
   const { sessionCookie } = await hermes.anmelden();
-  await hermes.betreiberDarfAnrufen();
-  await setzeNummer(hermes, sessionCookie, NUMMER_GELOESCHT);
+  const tenantId = await hermes.betreiberDarfAnrufen();
+  await eigeneNummerVerbinden(speicher, tenantId, NUMMER_GELOESCHT);
   await vierAnrufeGehenDurch(hermes, NUMMER_GELOESCHT);
-  await setzeNummer(hermes, sessionCookie, null);
+  await entferneNummer(hermes, sessionCookie);
   await naechsterAnrufAbgelehnt(hermes, NUMMER_GELOESCHT);
 });

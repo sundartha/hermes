@@ -24,6 +24,8 @@ Diese Regeln schützen Angerufene, Kunden und Geld. Eine Änderung an ihnen ents
 
 ## Tests
 
+Die sieben Regeln gelten für neue und für bestehende Tests.
+
 1. **Gewolltes Verhalten.** Der Name sagt als Satz, was ein Kunde, ein Betreiber oder ein anderes System erlebt. Die erwarteten Werte kommen aus der Anforderung, nie aus der Ausgabe des Codes.
 2. **So klein wie möglich, und nur einmal.** Entscheidet der Code etwas (Betrag, Grenze, Text, Zustand), ist der Test eine Tabelle aus Eingabe und Ergebnis an der Funktion. Datenbank, Server oder Browser laufen nur mit, wenn das Verhalten erst dort entsteht, und dann einmal je Weg.
 3. **Ergebnis statt Weg.** Geprüft wird, was herauskommt, nicht wie: keine Abfragetexte, keine inneren Aufrufe, kein innerer Speicher, keine Protokollzeilen. Nach einem reinen Umbau bleibt der Test unverändert grün.

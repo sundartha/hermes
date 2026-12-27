@@ -11,6 +11,7 @@ import { abdeckungZuordnen, ausgefuehrteStellen } from "./abdeckung-zuordnung.mj
 import { bausteinBefunde } from "./bausteine.mjs";
 import { alleKnoten, festerText } from "./eslint-rules/knoten.js";
 import { AUSGENOMMEN, fehlerliste } from "./mutation-fehler.mjs";
+import { codePaar, datenzeile, mutantErgebnis, OHNE_ERGEBNIS } from "./mutation-ergebnis.mjs";
 import { beendeRestlaeufe, starteLauf } from "./mutation-laeufe.mjs";
 import { pruefeTiefe } from "./schwerlauf/sperre.mjs";
 
@@ -195,7 +196,7 @@ const ORDNER_UMZUG = /(?<![\w/.-])(src|test)\/[\w-]+\/([\w-]+\.\w+)(?![\w/])/g;
 const HUNK = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 const NEUE_DATEI = "+++ b/";
 const LEERER_LAUF = "Leerer Lauf: keine Mutanten auf geänderten Zeilen unter src/, nichts geprüft.";
-const MUTATION_AUSWEG = "Rot: nicht getötete Mutanten. Die Mutation ist kein Pflicht-Check; der PR wartet nicht auf sie, nach dem Merge entsteht ein Issue.";
+const MUTATION_AUSWEG = "Rot: nicht getötete Mutanten. Die Mutation ist kein Pflicht-Check; der PR wartet nicht auf sie, nach dem Merge entsteht ein Issue nur, wenn ein Fehler bis zum Ende der ausgewählten Tests unbemerkt blieb oder die Prüfung ausfiel.";
 
 const git = (args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: GROSSE_AUSGABE }).trim();
 
@@ -654,7 +655,7 @@ export function mutantKandidaten(plan, zeile, hoechstens) {
     summe += dauer(datei);
     return summe <= zeitMs;
   });
-  return { auswahl, kandidaten: rang.length, ...(auswahl.length < rang.length && { gekuerzt: { geprueft: auswahl.length, kandidaten: rang.length } }) };
+  return { auswahl };
 }
 
 function ohneWerkzeugSteuerung(quelle) {
@@ -742,11 +743,11 @@ async function mutantGegenTests(plan) {
   const basisRot = new Set(existsSync(plan.basisRot) ? JSON.parse(readFileSync(plan.basisRot, "utf8")) : []);
   const ort = schutzOrte(plan.dateien)[env[MUTANT]];
   const unbekannt = stelleUnbekannt(plan.bekannt);
-  const kandidat = (datei) => !basisRot.has(datei) && (unbekannt || (plan.abdeckung[datei] ?? [env[MUTANT]]).includes(env[MUTANT]));
-  const { auswahl: offen, gekuerzt } = mutantKandidaten({ ...plan, tests: plan.tests.filter(kandidat), zeitMs: MUTANT_FRIST_MS * MUTATION_PARALLEL * MUTANT_ZEITANTEIL }, ort === undefined ? "" : mutantenZeile(ort), MUTANT_TESTS_HOECHSTENS);
+  const passend = plan.tests.filter((datei) => unbekannt || (plan.abdeckung[datei] ?? [env[MUTANT]]).includes(env[MUTANT]));
+  const { auswahl: offen } = mutantKandidaten({ ...plan, tests: passend.filter((datei) => !basisRot.has(datei)), zeitMs: MUTANT_FRIST_MS * MUTATION_PARALLEL * MUTANT_ZEITANTEIL }, ort === undefined ? "" : mutantenZeile(ort), MUTANT_TESTS_HOECHSTENS);
   const ausgeschlossen = [];
   const basisRotAusgabe = {};
-  const stand = { test: null, frist: false, liefNoch: [] };
+  const stand = { test: null, frist: false, liefNoch: [], geprueft: 0 };
   const lauf = { laeufe: new Set(), gestartet: [], aktiv: new Set() };
   const ende = Math.min(plan.frist, start + MUTANT_FRIST_MS);
   const testdateiFristMs = plan.testdateiFrist ?? MUTANT_TESTDATEI_FRIST_MS;
@@ -757,14 +758,19 @@ async function mutantGegenTests(plan) {
     stand.liefNoch = [...lauf.aktiv].map(({ datei, start }) => ({ datei, sekunden: Math.round((Date.now() - start) / SEKUNDE_MS) }));
     beendeRestlaeufe(lauf.laeufe);
   };
+  const mitMutantLaufen = async (datei) => {
+    const gelaufen = await testdateiGruen(datei, { mitMutant: true, fristMs: testdateiFristMs }, lauf);
+    if (gelaufen.gruen) stand.geprueft += 1;
+    return gelaufen;
+  };
   const mitMutantEinTimeoutUnterLastBestaetigen = async (datei) => {
-    if (beendet() || (await testdateiGruen(datei, { mitMutant: true, fristMs: testdateiFristMs }, lauf)).gruen || beendet()) return;
+    if (beendet() || (await mitMutantLaufen(datei)).gruen || beendet()) return;
     stand.test = datei;
     beendeRestlaeufe(lauf.laeufe);
   };
   const pruefe = async (datei) => {
     if (beendet()) return;
-    const ersterLauf = await testdateiGruen(datei, { mitMutant: true, fristMs: testdateiFristMs }, lauf);
+    const ersterLauf = await mitMutantLaufen(datei);
     if (ersterLauf.gruen || beendet()) return;
     const kontrolllauf = await kontrolleOhneMutant(datei, lauf, beendet);
     if (beendet()) return;
@@ -791,7 +797,8 @@ async function mutantGegenTests(plan) {
   await Promise.all(Array.from({ length: MUTATION_PARALLEL }, arbeiter));
   clearTimeout(fristUhr);
   writeFileSync(plan.basisRot, JSON.stringify([...basisRot]));
-  const urteil = stand.test === null ? { ergebnis: stand.frist ? "nicht geprüft (Frist)" : "überlebt", ...(stand.liefNoch.length > 0 && { liefNoch: stand.liefNoch }), ...(!stand.frist && gekuerzt !== undefined && { gekuerzt }) } : { ergebnis: GETOETET, test: stand.test };
+  const { ergebnis, unbemerkt } = mutantErgebnis({ passend: passend.length, geprueft: stand.geprueft, ausgeschlossen: passend.filter((datei) => basisRot.has(datei)).length, frist: stand.frist });
+  const urteil = stand.test === null ? { ergebnis, ...(unbemerkt && { unbemerkt }), ...(stand.liefNoch.length > 0 && { liefNoch: stand.liefNoch }) } : { ergebnis: GETOETET, test: stand.test };
   return { ...urteil, ...ausgeschlossenFelder(ausgeschlossen, basisRotAusgabe), dauer: Math.round((Date.now() - start) / SEKUNDE_MS), laeufe: lauf.gestartet.length };
 }
 
@@ -816,12 +823,13 @@ function berichtDateien(bericht) {
 function eigeneMutanten(bericht, protokoll) {
   const zeilen = existsSync(protokoll) ? readFileSync(protokoll, "utf8").trim().split("\n") : [];
   const ergebnisse = new Map(zeilen.map((zeile) => JSON.parse(zeile)).map(({ id, ...ergebnis }) => [id, ergebnis]));
-  const alle = berichtDateien(bericht).flatMap(([datei, { mutants }]) => mutants.map((mutant) => ({ datei, ...mutant })));
+  const alle = berichtDateien(bericht).flatMap(([datei, { mutants, source }]) => mutants.map((mutant) => ({ datei, source, ...mutant })));
   const alleIds = alle.map(({ id }) => id).sort((links, rechts) => links - rechts);
-  return alle.filter(({ id }) => eigenerMutant(id, alleIds)).map(({ id, datei, mutatorName, replacement, location }) => ({
+  return alle.filter(({ id }) => eigenerMutant(id, alleIds)).map(({ id, datei, source, mutatorName, replacement, location }) => ({
     schluessel: `${relative(process.cwd(), datei)}:${location.start.line}/${id}`,
     mutation: `${mutatorName}: ${replacement ?? ""}`.replaceAll(/\s+/g, " ").replaceAll(/[|`]/g, "'").slice(0, MUTATION_ANZEIGE),
-    ...(ergebnisse.get(id) ?? { ergebnis: "ohne Ergebnis" }),
+    ...codePaar(source.slice(offsetIn(source, location.start), offsetIn(source, location.end)), replacement ?? ""),
+    ...(ergebnisse.get(id) ?? { ergebnis: OHNE_ERGEBNIS }),
   }));
 }
 
@@ -942,11 +950,11 @@ async function mutantenVorschau(basis) {
 
 export function mutationUrteil(mutanten, minuten) {
   const lebend = mutanten.filter(({ ergebnis }) => ergebnis !== GETOETET);
-  const tabelle = lebend.map((mutant) => `| \`${mutant.schluessel}\` | \`${mutant.mutation}\` | ${mutant.ergebnis}${mutant.gekuerzt === undefined ? "" : ` (${mutant.gekuerzt.geprueft} von ${mutant.gekuerzt.kandidaten} Tests)`}${mutant.liefNoch === undefined ? "" : `, lief noch: ${mutant.liefNoch.map(({ datei, sekunden }) => `${datei} ${sekunden} s`).join(", ")}`} |`);
+  const tabelle = lebend.map((mutant) => `| \`${mutant.schluessel}\` | \`${mutant.mutation}\` | ${mutant.ergebnis}${mutant.liefNoch === undefined ? "" : `, lief noch: ${mutant.liefNoch.map(({ datei, sekunden }) => `${datei} ${sekunden} s`).join(", ")}`} |`);
   const zaehlung = mutanten.length === 0 ? LEERER_LAUF : `${mutanten.length - lebend.length} von ${mutanten.length} Mutanten getötet, ${lebend.length} nicht getötet, ${minuten.toFixed(1)} min.`;
   const kopf = `### Mutation ${teilNummer() + 1}/${teilAnzahl()} auf den geänderten Zeilen unter src/\n\n${zaehlung}\n`;
   const text = [kopf, ...(tabelle.length > 0 ? ["| Mutant | Mutation | Ergebnis |", "|---|---|---|", ...tabelle, ""] : []), ...(lebend.length > 0 ? [MUTATION_AUSWEG] : [])].join("\n");
-  console.log(text);
+  console.log([text, ...lebend.map(datenzeile)].join("\n"));
   if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${text}\n`);
   return lebend.length === 0;
 }

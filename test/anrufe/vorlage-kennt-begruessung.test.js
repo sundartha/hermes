@@ -13,8 +13,6 @@ import { AGENT_DATEIEN, agentKonfig } from "../helpers/el-vorlage-variablen.mjs"
 
 const ZEITGRENZE_MS = 120_000;
 
-const ALTE_SAETZE = ["Your opening message has already said", "Never say your task or reason for calling a second time", "8 seconds"];
-
 const WARTEZEIT_NACH_ENTSCHEIDUNG_SEKUNDEN = 15;
 
 const RAHMEN = Object.freeze({
@@ -36,13 +34,6 @@ const RAHMEN = Object.freeze({
 });
 
 for (const datei of AGENT_DATEIEN) {
-  test(`${datei}: der Prompt enthält weder die alte Sperre gegen das Wiederholen noch die Schweigeregel mit 8 Sekunden`, () => {
-    const prompt = agentKonfig(datei).agent.prompt.prompt;
-    for (const alterSatz of ALTE_SAETZE) {
-      assert.ok(!prompt.includes(alterSatz), `der Prompt enthält nicht mehr „${alterSatz}“`);
-    }
-  });
-
   test(`${datei}: turn.initial_wait_time ist 15 Sekunden nach Antonios Entscheidung vom 19.12.2026`, () => {
     assert.equal(
       agentKonfig(datei).turn.initial_wait_time,

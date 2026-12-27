@@ -199,7 +199,7 @@ describe("Kundenbereich: Der Käufer ändert erst sein Handy und dann seine E-Ma
       const phoneAnswers = {
         connectPhone: json(HTTP.ok, { ok: true }),
         confirmPhone: json(HTTP.ok, { ok: true, privateNumber: PHONE_AFTER }),
-        removePhone: json(HTTP.ok, { ok: true, hasPrivateNumber: false }),
+        removePhone: json(HTTP.ok, { ok: true }),
       };
       await visit({ ...server, ...phoneAnswers }, async ({ tab, answerWith }) => {
         await tab.until("Die bisherige Handynummer steht in der Karte", cardSays(PHONE_BEFORE));

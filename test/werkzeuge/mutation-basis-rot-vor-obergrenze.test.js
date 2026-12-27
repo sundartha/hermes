@@ -36,8 +36,7 @@ test("Ohne Mutant rote Testdateien belegen keinen Platz unter der Testobergrenze
     assert.equal(existsSync(plan.protokoll), true);
     const zeilen = lesen(plan.protokoll);
     assert.equal(zeilen.length, 1);
-    assert.equal(zeilen[0].ergebnis, "überlebt");
-    assert.equal(Object.hasOwn(zeilen[0], "gekuerzt"), false);
+    assert.equal(zeilen[0].ergebnis, "nicht zu Ende geprüft, 2 von 302 Tests, 300 ausgeschlossen, weil schon ohne Fehler rot");
     const gelaufen = lesen(join(ordner, "gelaufen.txt"), String);
     for (const datei of echte) assert.ok(gelaufen.includes(datei), `${datei} lief nicht`);
     for (const datei of rote) assert.equal(gelaufen.includes(datei), false);

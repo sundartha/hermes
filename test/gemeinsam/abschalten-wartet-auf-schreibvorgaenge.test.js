@@ -6,6 +6,7 @@ import { makeGracefulShutdown } from "../../src/abschalten.js";
 import { REIFE, USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
 import { KOSTENART, KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
+import { anruferImFenster } from "../helpers/eigene-nummer-verbinden.js";
 import { bisAngehalten, DATENBANKFEHLER, datenbankAntwortetWeiter, halteAn, oeffneSpeicherMitHaltestellen, vergissHaltestellen } from "./speicher-mit-haltestellen.js";
 
 const ZEITGRENZE_MS = 240_000;
@@ -321,10 +322,18 @@ const KUNDEN_SCHREIBER = [
   },
   {
     name: "die private Nummer,",
-    schreibt: /UPDATE tenant SET private_number = \$2/,
+    schreibt: /UPDATE tenant SET private_number = handy_anrufer/,
     ohneAnruf: true,
-    starte: ({ store, tenantId }) => store.setPrivateNumber(tenantId, "+4915112340077"),
+    vorher: ({ store, tenantId }) => anruferImFenster(store, tenantId, "+4915112340077"),
+    starte: ({ store, tenantId }) => store.handyBestaetigen(tenantId, "+4915112340077"),
     beweis: ({ sql, tenantId }) => zeileDa(sql, "SELECT 1 FROM tenant WHERE id = $1 AND private_number = '+4915112340077'", [tenantId]),
+  },
+  {
+    name: "das Entfernen der privaten Nummer,",
+    schreibt: /UPDATE tenant SET private_number = NULL/,
+    ohneAnruf: true,
+    starte: ({ store, tenantId }) => store.privateNummerLoeschen(tenantId),
+    beweis: ({ sql, tenantId }) => zeileDa(sql, "SELECT 1 FROM tenant WHERE id = $1 AND private_number IS NULL", [tenantId]),
   },
   {
     name: "ein Kalendertermin,",
@@ -620,20 +629,6 @@ async function ohneVerlorenesSchreiben(t, lage) {
       pruefeExit0(lauf);
     });
   }
-
-  await t.test("speichert ein Kunde beim Abschalten eine ungültige private Nummer, bekommt er seine Fehlermeldung, und Hermes endet mit Exit 0", FALL_GRENZE, async () => {
-    const tenantId = await neuerKunde(lage);
-    const halt = halteAn(/^SELECT country FROM tenant/);
-    const gespeichert = lage.store.setPrivateNumber(tenantId, "keine Nummer");
-    await bisAngehalten(halt, gespeichert);
-    const lauf = abschalten(lage);
-    halt.weiter();
-    await assert.rejects(gespeichert, { pruefung: true });
-    await lauf.beendet;
-
-    pruefeExit0(lauf);
-    assert.equal(await zeileDa(lage.sql, "SELECT 1 FROM tenant WHERE id = $1 AND private_number = '+4915112340099'", [tenantId]), true, "die bisherige Nummer bleibt");
-  });
 }
 
 async function aufeinanderfolgendeBuchungen(t, lage) {
