@@ -122,10 +122,10 @@ const LINIEN_UND_KNOPF_IM_GLASFELD = `(doc) => {
     if (unten && (!imInhalt || sichtbarImInhalt(k.bottom))) linien.push({ wo: "Linie unter " + name, y: k.bottom });
   }
   const knopf = doc.querySelector("[data-cancel]");
-  const nummer = doc.createRange();
-  nummer.selectNodeContents(doc.querySelector("[data-number-display]"));
-  const nummerOben = Math.min(...[...nummer.getClientRects()].filter((x) => x.width > 0).map((x) => x.top));
-  const fussOben = sichtbar(knopf) ? knopf.getBoundingClientRect().top : nummerOben;
+  const fusszeile = doc.createRange();
+  fusszeile.selectNodeContents(doc.querySelector(".fuss"));
+  const fusszeileOben = Math.min(...[...fusszeile.getClientRects()].filter((x) => x.width > 0).map((x) => x.top));
+  const fussOben = sichtbar(knopf) ? knopf.getBoundingClientRect().top : fusszeileOben;
   const darueber = linien.filter((l) => l.y <= fussOben + 0.5).sort((a, b) => b.y - a.y)[0];
   const titel = doc.querySelector(".kopf h1");
   const r = doc.createRange();
@@ -162,7 +162,7 @@ test("Anrufkarte K1: Beim Wählen ohne Transkript zeigt das Glasfeld keine leere
 });
 
 for (const zustand of Object.keys(ZUSTAENDE)) {
-  test(`Anrufkarte K2: Bei langem Titel hält der Knopf „Cancel call“ (nach dem Anruf die Nummer) ${String(MINDESTABSTAND_PX)} px Abstand zur Linie darüber, ${zustand} (320 und 420 px, hell und dunkel)`, OPTIONS, async () => {
+  test(`Anrufkarte K2: Bei langem Titel hält der Knopf „Cancel call“ (nach dem Anruf Nummer und Dauer) ${String(MINDESTABSTAND_PX)} px Abstand zur Linie darüber, ${zustand} (320 und 420 px, hell und dunkel)`, OPTIONS, async () => {
     const gemessen = await messeAnrufkarte(zustand);
     for (const m of gemessen) {
       if (zustand === MIT_LANGEM_TITEL) {
@@ -171,8 +171,8 @@ for (const zustand of Object.keys(ZUSTAENDE)) {
       }
       const ende = zustand === IM_ENDZUSTAND;
       assert.equal(m.knopfSichtbar, !ende, `${m.fall}: Vorbedingung, der Knopf „Cancel call“ ist ${ende ? "nach dem Anruf ausgeblendet" : "sichtbar"}`);
-      assert.equal(m.nummer, GEGLIEDERT, `${m.fall}: Vorbedingung, unten steht die Nummer`);
-      const unten = ende ? "der Nummer unten in der Karte" : "des Knopfs „Cancel call“";
+      assert.equal(m.nummer, GEGLIEDERT, `${m.fall}: Vorbedingung, die Karte kennt die Nummer`);
+      const unten = ende ? "von Nummer und Dauer unten in der Karte" : "des Knopfs „Cancel call“";
       assert.ok(
         m.abstand >= MINDESTABSTAND_PX,
         `${m.fall}: Zwischen „${m.linieDarueber}“ und der Oberkante ${unten} liegen mindestens ${String(MINDESTABSTAND_PX)} px, gemessen ${String(m.abstand)} px`,

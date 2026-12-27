@@ -5,8 +5,7 @@ import { NOT_ACTIVATED, SKIP, assertMessageWithContact } from "./bezahlseite.js"
 import { ANSWERS, NUMBER_SHOWN } from "./neuer-kundenbereich-im-browser.js";
 import { accountPage, ZEITGRENZE_MS, NEXT_LOOK_AT_PAYMENT_MS, PAYMENT_STILL_RUNNING, NO_SUBSCRIPTION, EXPIRED, customer, SERVER_ERROR, billingStatus, PAYMENT_RUNNING, SUBSCRIPTION_ENDED, SETTLED, SIGNED_OUT, SEEN, SIGN_IN_LINK, look, shownMessage, shownAccount, leaveAndReturn, assertNoSecondPurchase } from "./neuer-kundenbereich-nach-kauf.js";
 
-const site = accountPage("neuer-kundenbereich-nach-kauf-angemeldet-");
-const comesBackFromPayment = (given, check) => site.comesBackFromPayment({ testuhr: true, ...given }, check);
+const { comesBackFromPayment } = accountPage("neuer-kundenbereich-nach-kauf-angemeldet-");
 
 const WAITING_ACCOUNTS = [
   ["Konto noch nicht freigeschaltet", NOT_ACTIVATED],
