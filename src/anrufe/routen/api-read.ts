@@ -14,6 +14,7 @@ import { z } from "zod";
 import { nummerStatusText } from "../../i18n/eingang.ts";
 import { publicCall, speicherBereiche, upcomingCalendar } from "../../store/eingang.js";
 import type { MinutenJeTarif } from "../../config.ts";
+import type { ErgebnisseIn, UebersetzbarerAnruf } from "../ergebnis-uebersetzen.ts";
 
 type AnrufSicht = Parameters<typeof publicCall>[0];
 
@@ -35,7 +36,7 @@ interface Speicher {
   getCalendar: (tenantId: string) => { end: string }[] | Promise<{ end: string }[]>;
   usageOf: (tenantId: string) => Promise<{ inputTokens: number; outputTokens: number; calls: number }>;
   getCall: (id: string | undefined) => unknown;
-  leseCallUngebunden: (id: string) => Promise<AnrufSicht | null | undefined>;
+  leseCallUngebunden: (id: string) => Promise<(AnrufSicht & UebersetzbarerAnruf) | null | undefined>;
   leitungsplaetze?: { belegteAnrufe: (callIds: string[]) => Promise<Set<string>> };
 }
 
@@ -68,16 +69,6 @@ interface Konfiguration {
   voice: { voiceEngine: string };
   server: { publicUrl?: string };
 }
-
-export interface ZusammenfassungAnfrage {
-  tenantId: string;
-  callId: string;
-  text: string;
-  von: unknown;
-  nach: unknown;
-}
-
-type ZusammenfassungUebersetzen = (anfrage: ZusammenfassungAnfrage) => Promise<string | null>;
 
 type Protokoll = (aktion: string, req: Request, detail: string) => unknown;
 
@@ -188,36 +179,13 @@ async function zeigeZustand({
   });
 }
 
-const ZUSAMMENFASSUNG_ERLAUBT = z.object({ allowSummaries: z.literal(true) });
 const SPRACHANGABE_HOECHSTENS = 35;
 const SPRACHANGABE = z.string().min(1).max(SPRACHANGABE_HOECHSTENS);
 const ANRUF_ABFRAGE = z.object({ language: SPRACHANGABE.optional() });
 
-async function uebersetzteZusammenfassung({
-  bereiche,
-  uebersetzen,
-  call,
-  tenantId,
-  language,
-}: {
-  bereiche: Bereiche;
-  uebersetzen: ZusammenfassungUebersetzen;
-  call: AnrufAnsicht;
-  tenantId: string;
-  language: string | undefined;
-}): Promise<string | null> {
-  const summary = call["summary"];
-  if (!language || call["status"] === ANRUF_AKTIV || !call["result"]) return null;
-  if (typeof summary !== "string" || summary === "") return null;
-  const { settings } = await bereiche.mandant.tenantContext(tenantId);
-  if (!ZUSAMMENFASSUNG_ERLAUBT.safeParse(settings).success) return null;
-  return uebersetzen({ tenantId, callId: String(call["id"]), text: summary, von: call["language"], nach: language });
-}
-
 async function zeigeAnruf({
   store,
-  bereiche,
-  uebersetzen,
+  ergebnisseIn,
   tenant,
   callId,
   tenantId,
@@ -225,8 +193,7 @@ async function zeigeAnruf({
   res,
 }: {
   store: Speicher;
-  bereiche: Bereiche;
-  uebersetzen: ZusammenfassungUebersetzen;
+  ergebnisseIn: ErgebnisseIn;
   tenant: Mandant;
   callId: string;
   tenantId: string;
@@ -238,9 +205,9 @@ async function zeigeAnruf({
     antworteFehler(res, HTTP_NOT_FOUND, "not_found");
     return;
   }
-  const [antwort] = await markiereWartende(store, [publicCall(call)]);
-  const uebersetzt = await uebersetzteZusammenfassung({ bereiche, uebersetzen, call, tenantId, language });
-  res.json(uebersetzt === null ? antwort : { ...antwort, summary: uebersetzt });
+  const anrufe = language ? await ergebnisseIn({ tenantId, sprache: language, anrufe: [call] }) : [call];
+  const [antwort] = await markiereWartende(store, anrufe.map(publicCall));
+  res.json(antwort);
 }
 
 async function zeigeExport({
@@ -275,14 +242,14 @@ export function makeReadRoutes({
     (_req: Request, _res: Response, next: NextFunction) => {
       next();
     },
-  zusammenfassungUebersetzen = (): Promise<null> => Promise.resolve(null),
+  ergebnisseIn = ({ anrufe }) => Promise.resolve(anrufe),
 }: {
   store: Speicher;
   config: Konfiguration;
   audit: Protokoll;
   tenant: Mandant;
   neuerBegrenzer?: () => RequestHandler;
-  zusammenfassungUebersetzen?: ZusammenfassungUebersetzen;
+  ergebnisseIn?: ErgebnisseIn;
 }): Router {
   const { requestTenant, requireTenant } = tenant;
   const router = Router();
@@ -303,7 +270,7 @@ export function makeReadRoutes({
     const abfrage = pruefeAbfrage(res, { schema: ANRUF_ABFRAGE }, req.query);
     if (!abfrage) return;
     const tenantId = requestTenant(req);
-    zeigeAnruf({ store, bereiche, uebersetzen: zusammenfassungUebersetzen, tenant, callId: req.params.id, tenantId, language: abfrage.language, res }).catch(next);
+    zeigeAnruf({ store, ergebnisseIn, tenant, callId: req.params.id, tenantId, language: abfrage.language, res }).catch(next);
   });
 
   router.get("/api/tenant-data/export", internalOnly, neuerBegrenzer(), (req, res, next) => {

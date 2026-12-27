@@ -77,8 +77,10 @@ export function erreichtAus(value: unknown): Erreicht | null {
 
 const AntwortSchema = z.object({ kind: z.enum(ANTWORT_ART), text: z.unknown() });
 
+const niemandGesprochen = (reached: Erreicht | null): boolean => reached === "mailbox" || reached === "nobody";
+
 export function gegenseitenAntwortAus(value: unknown, reached: Erreicht | null): GegenseitenAntwort | null {
-  if (reached === "mailbox" || reached === "nobody") return null;
+  if (niemandGesprochen(reached)) return null;
   const roh = AntwortSchema.safeParse(value);
   const text = roh.success ? clampedText(roh.data.text, RESULT_TEXT_MAX_CHARS) : null;
   return roh.success && text ? { kind: roh.data.kind, text } : null;
@@ -169,7 +171,7 @@ export function nurTelefonmenue(transcript: readonly { role?: string; text?: str
   return transcript.length > 0 && gegenseitenTexte(transcript).length === 0;
 }
 
-interface AnrufMitErgebnis {
+export interface AnrufMitErgebnis {
   status?: string;
   direction?: string;
   answeredAt?: unknown;
@@ -211,8 +213,30 @@ export function ergebnisAnsicht(call: AnrufMitErgebnis): ErgebnisAnsicht {
     result_summary: fertigeZusammenfassung(call),
     result_pending: pending,
     reached,
-    counterparty_answer: gegenseitenAntwortAus(call.result?.counterpartyAnswer, reached),
+    counterparty_answer: niemandGesprochen(reached) ? null : (call.result?.counterpartyAnswer ?? null),
     next_steps: schritte ?? [],
     no_next_steps: !pending && schritte?.length === 0,
+  };
+}
+
+export function ergebnisTexte(call: AnrufMitErgebnis): string[] {
+  const ansicht = ergebnisAnsicht(call);
+  if (ansicht.result_pending || call.status === ANRUF_AKTIV) return [];
+  const texte = [ansicht.result_summary ?? "", ansicht.counterparty_answer?.text ?? "", ...ansicht.next_steps.map(({ what }) => what)];
+  return [...new Set(texte.filter((text) => text !== ""))];
+}
+
+export function ergebnisMitTexten<T extends AnrufMitErgebnis>(call: T, uebersetzung: ReadonlyMap<string, string>): T {
+  const { summary, result } = call;
+  const uebersetzt = (text: string): string => uebersetzung.get(text) ?? text;
+  const antwort = result?.counterpartyAnswer;
+  return {
+    ...call,
+    summary: typeof summary === "string" ? uebersetzt(summary) : summary,
+    result: result && {
+      ...result,
+      ...(antwort && { counterpartyAnswer: { ...antwort, text: uebersetzt(antwort.text) } }),
+      ...(result.nextSteps && { nextSteps: result.nextSteps.map((schritt) => ({ ...schritt, what: uebersetzt(schritt.what) })) }),
+    },
   };
 }

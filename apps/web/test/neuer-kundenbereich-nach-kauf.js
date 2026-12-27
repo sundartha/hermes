@@ -7,6 +7,10 @@ const WAIT_MS = 50;
 const MOST_WAITS = 300;
 export const LONG_ENOUGH_FOR_A_REQUEST_MS = 500;
 
+export const ZEITGRENZE_MS = 120_000;
+export const NEXT_LOOK_AT_PAYMENT_MS = 4000;
+export const TIME_TO_ACT_ON_ITS_OWN_MS = 60_000;
+
 export const PAYMENT_ARRIVED = /Deine Zahlung ist da.*Nummer kommt gleich/i;
 export const PAYMENT_STILL_RUNNING = /Zahlung läuft noch.*nicht noch einmal/i;
 export const NO_SUBSCRIPTION = /gerade kein laufendes Abo.*nicht noch einmal/i;

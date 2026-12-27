@@ -31,8 +31,9 @@ function jsonOderNull(text) {
   }
 }
 
-function uebersetzung(nutzerText) {
+function uebersetzung(nutzerText, schema) {
   const gelesen = jsonOderNull(nutzerText);
+  if (schema.type === "array") return Array.isArray(gelesen) ? gelesen : [];
   if (Array.isArray(gelesen)) return Object.fromEntries(gelesen.filter((text) => typeof text === "string").map((text) => [text, text]));
   if (gelesen && typeof gelesen === "object") return Object.fromEntries(Object.entries(gelesen).map(([schluessel, wert]) => [schluessel, typeof wert === "string" ? wert : schluessel]));
   return {};
@@ -41,7 +42,7 @@ function uebersetzung(nutzerText) {
 function werkzeugEingabe(werkzeug, nutzerText) {
   const eigenschaften = werkzeug.input_schema?.properties ?? {};
   const eingabe = Object.fromEntries((werkzeug.input_schema?.required ?? []).map((feld) => [feld, platzhalterFuer(eigenschaften[feld])]));
-  if ("texte" in eigenschaften) eingabe.texte = uebersetzung(nutzerText);
+  if ("texte" in eigenschaften) eingabe.texte = uebersetzung(nutzerText, eigenschaften.texte);
   return eingabe;
 }
 

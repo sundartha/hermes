@@ -9,6 +9,7 @@ import { starteAnbieterServer } from "../gemeinsam/anbieter-attrappe.mjs";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { starteErfolgreicheAttrappe } from "../gemeinsam/vorspann-fahrzeug.js";
+import { uebersetzungNachSchema } from "../helpers/uebersetzung-nach-schema.js";
 import { TELNYX_TEST_SIGNATURE_HEADERS, placeCall, seedCall, seedLaufenderAnruf, seedState, seedWithTelnyxNumber } from "../helpers.js";
 import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 
@@ -31,7 +32,7 @@ const VORBEREITUNG_TOKENS = 910;
 function vollstaendigeAntwort(anfrage) {
   const werkzeug = anfrage.tool_choice?.name;
   if (werkzeug === "hintergrund") return { tokens: VORBEREITUNG_TOKENS, inhalt: toolUse(werkzeug, HINTERGRUND) };
-  if (werkzeug) return { tokens: UEBERSETZUNG_TOKENS, inhalt: toolUse(werkzeug, { texte: { [FERTIGER_ANRUF.summary]: AUF_SPANISCH } }) };
+  if (werkzeug) return { tokens: UEBERSETZUNG_TOKENS, inhalt: toolUse(werkzeug, { texte: uebersetzungNachSchema(anfrage, [FERTIGER_ANRUF.summary], () => AUF_SPANISCH) }) };
   const verlauf = JSON.stringify(anfrage.messages);
   const { summary, tokens } = GESPRAECHE.find(({ gesagt }) => verlauf.includes(gesagt));
   return { tokens, inhalt: text(JSON.stringify({ summary, objective_achieved: true, actionItems: [] })) };

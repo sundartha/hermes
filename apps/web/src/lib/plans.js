@@ -40,3 +40,7 @@ export function formatPlanPrice(amountCents, currency, lang) {
 export function findPlan(slug) {
   return PLAN_CATALOG.find((p) => p.slug === slug) ?? null;
 }
+
+export function planName(slug) {
+  return findPlan(slug)?.name ?? "";
+}

@@ -1,5 +1,5 @@
 import { fuelleText, getLang, t } from "../../../lib/i18n.js";
-import { findPlan, formatPlanPrice } from "../../../lib/plans.js";
+import { formatPlanPrice, planName } from "../../../lib/plans.js";
 import { el } from "../../../lib/render.js";
 import { fill, invoiceDay, periodEndDay } from "../../../lib/subscribe.js";
 import { verwirfAngebot, zeigeAngebot } from "./angebot.js";
@@ -15,7 +15,6 @@ const MITTEL = Object.freeze({
 const element = (id) => document.getElementById(id);
 const geld = (cents, currency) => formatPlanPrice(cents, currency, getLang());
 const istFaellig = ({ dueCents }) => dueCents !== null;
-const tarifName = (slug) => findPlan(slug)?.name ?? "";
 
 function zeile(id, werte) {
   const block = element(id);
@@ -31,7 +30,7 @@ function zustandDesAbos({ zustand, cancelAt }) {
 }
 
 function zeichneKarte(abo) {
-  element("tarifName").textContent = tarifName(abo.planSlug);
+  element("tarifName").textContent = planName(abo.planSlug);
   const { name, text } = zustandDesAbos(abo);
   element("aboAbzeichen").dataset.zustand = name;
   element("aboAbzeichen").textContent = text;
@@ -66,8 +65,8 @@ function zeichneVormerkungen({ zustand, planSlug, cancelAt, scheduledChange }) {
   zeile(
     "aboWechsel",
     scheduledChange && [
-      ["h3", fill(t("buchen.wechselTitel"), { tag: periodEndDay(scheduledChange.at), tarif: tarifName(scheduledChange.planSlug) })],
-      ["p", fill(t("buchen.wechselText"), { tarif: tarifName(planSlug) })],
+      ["h3", fill(t("buchen.wechselTitel"), { tag: periodEndDay(scheduledChange.at), tarif: planName(scheduledChange.planSlug) })],
+      ["p", fill(t("buchen.wechselText"), { tarif: planName(planSlug) })],
     ],
   );
   element("beiProBleiben").hidden = zustand !== "aktiv";
@@ -78,7 +77,7 @@ function zeichneKuendigung({ planSlug, currentPeriodEnd, cancelAt, scheduledChan
   element("aboKuendigung").hidden = true;
   element("aboKuendigungWechsel").hidden = !scheduledChange;
   const schluessel = currentPeriodEnd ? "buchen.kuendigungEnde" : "buchen.kuendigungEndeOffen";
-  element("aboKuendigungEnde").textContent = fill(t(schluessel), { tarif: tarifName(planSlug), tag: periodEndDay(currentPeriodEnd) });
+  element("aboKuendigungEnde").textContent = fill(t(schluessel), { tarif: planName(planSlug), tag: periodEndDay(currentPeriodEnd) });
 }
 
 function mittelInWorten(mittel) {
