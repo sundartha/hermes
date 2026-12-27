@@ -699,7 +699,7 @@
   width: auto;
   height: 5.4em;
   margin: 0 0.6em;
-  filter: brightness(0.25);
+  filter: drop-shadow(0.25em 0.3em 0 rgb(30 12 6 / 28%));
 }
 
 .ff-leitung {
