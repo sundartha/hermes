@@ -217,7 +217,7 @@ to an external party on at least one path is `true`, even if some invocations se
     and writes nothing.
   - `openWorldHint: false` (O3) - own store only.
   - `idempotentHint` not set - read-only tool.
-- **list_calls** (registered `src/mcp/mcp-tools.js#uiTool("list_calls")`, REST `GET /api/state`).
+- **list_calls** (registered `src/mcp/mcp-tools.js#uiTool("list_calls")`, REST `GET /api/state?result_language=…`).
   - `readOnlyHint: true`, `destructiveHint: false` - it reads the account's recent calls and
     writes nothing; unlike check_inbox it marks nothing as seen.
   - `openWorldHint: false` (O3) - own store only.
