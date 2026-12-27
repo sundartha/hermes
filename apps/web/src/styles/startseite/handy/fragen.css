@@ -17,6 +17,7 @@
 
 .fr h2 em {
   display: block;
+  width: fit-content;
   font-style: italic;
   color: var(--aubergine);
 }
@@ -28,10 +29,22 @@
 .fr summary {
   display: flex;
   align-items: center;
-  min-height: calc(58 * var(--u));
+  min-height: clamp(58 * var(--u), 11.5svh, 96 * var(--u));
   padding: calc(13 * var(--u)) 44px calc(14 * var(--u)) 0;
   font: 400 calc(21.5 * var(--u)) / 1.16 var(--serif);
   text-wrap: balance;
+}
+
+/* Mit offener Antwort rücken die Fragen zusammen, damit alles auf einem Bildschirm bleibt. */
+.fr .fr-liste:has(details[open]) summary {
+  min-height: calc(58 * var(--u));
+  transition: min-height 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fr .fr-liste:has(details[open]) summary {
+    transition: none;
+  }
 }
 
 .fr details p {

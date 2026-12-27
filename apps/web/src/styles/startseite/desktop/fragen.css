@@ -1,0 +1,71 @@
+/* Fragen der Desktop-Fassung. Die Liste selbst: styles/startseite/fragen.css. */
+[data-fassung="desktop"] .fragen {
+  position: relative;
+  isolation: isolate;
+  padding: calc(6.5 * var(--e)) 0 calc(7 * var(--e));
+  background: var(--wandweiss);
+  color: var(--tinte);
+}
+
+[data-fassung="desktop"] .fragen::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--korn);
+  mix-blend-mode: multiply;
+  opacity: 0.2;
+  pointer-events: none;
+}
+
+[data-fassung="desktop"] .fragen .wrap {
+  display: grid;
+  gap: calc(2.5 * var(--e));
+}
+
+[data-fassung="desktop"] .fragen h2 em {
+  display: block;
+  width: fit-content;
+  font-style: italic;
+  color: var(--aubergine);
+}
+
+[data-fassung="desktop"] .fragen-mehr {
+  margin-top: calc(1.75 * var(--e));
+  color: var(--leise);
+}
+
+[data-fassung="desktop"] .fragen-mehr a {
+  color: var(--tinte);
+  font-weight: 600;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+[data-fassung="desktop"] .fragen summary {
+  padding: calc(1.5 * var(--e)) calc(3.5 * var(--e)) calc(1.5625 * var(--e)) 0;
+  font: 400 calc(1.75 * var(--e)) / 1.16 var(--serif);
+}
+
+[data-fassung="desktop"] .fragen summary:focus-visible {
+  outline: 0.125rem solid var(--aubergine);
+  outline-offset: 0.125rem;
+}
+
+[data-fassung="desktop"] .fragen details p {
+  max-width: 58ch;
+  padding: 0 calc(3.5 * var(--e)) calc(1.75 * var(--e)) 0;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-fassung="desktop"] .fragen summary:hover {
+    color: var(--aubergine);
+  }
+}
+
+@media (min-width: 1001px) {
+  [data-fassung="desktop"] .fragen .wrap {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+    gap: clamp(3 * var(--e), 7vw, 7 * var(--e));
+  }
+}
