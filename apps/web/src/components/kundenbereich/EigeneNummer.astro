@@ -11,12 +11,14 @@ import { t } from "../../lib/i18n.js";
       <p id="kb-eigene-satz"></p>
       <b id="kb-eigene-nummer" hidden></b>
     </div>
+    <img class="kb-qr" id="kb-eigene-qr" alt={t("konto.eigeneQr", "en")} data-i18n-attr="alt:konto.eigeneQr" width="160" height="160" hidden />
   </div>
   <div class="kb-knopfreihe">
     <button class="kb-knopf kb-knopf-dunkel" id="kb-eigene-verbinden" type="button" data-i18n="konto.eigeneVerbinden" hidden>{t("konto.eigeneVerbinden", "en")}</button>
     <a class="kb-knopf kb-knopf-dunkel" id="kb-eigene-anrufen" hidden></a>
     <button class="kb-knopf kb-knopf-dunkel" id="kb-eigene-ja" type="button" data-i18n="konto.eigeneJa" hidden>{t("konto.eigeneJa", "en")}</button>
     <button class="kb-textknopf" id="kb-eigene-nein" type="button" data-i18n="konto.eigeneNein" hidden>{t("konto.eigeneNein", "en")}</button>
+    <button class="kb-knopf kb-knopf-dunkel" id="kb-eigene-nochmal" type="button" data-i18n="konto.eigeneNochmal" hidden>{t("konto.eigeneNochmal", "en")}</button>
     <button class="kb-textknopf" id="kb-eigene-aendern" type="button" data-i18n="konto.aendern" hidden>{t("konto.aendern", "en")}</button>
     <button class="kb-textknopf" id="kb-eigene-entfernen" type="button" data-i18n="konto.entfernen" hidden>{t("konto.entfernen", "en")}</button>
   </div>

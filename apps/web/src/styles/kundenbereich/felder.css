@@ -38,6 +38,17 @@
   white-space: nowrap;
 }
 
+.kb-qr {
+  display: block;
+  width: 160px;
+  height: 160px;
+  margin-top: 12px;
+}
+
+.kb-qr[hidden] {
+  display: none;
+}
+
 .kb-form input {
   flex: 1 1 200px;
   min-width: 0;
