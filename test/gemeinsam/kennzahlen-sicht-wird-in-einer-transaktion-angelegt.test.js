@@ -1,11 +1,10 @@
-import { mock, test } from "node:test";
+import { beforeEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
-import pg from "pg";
 import { starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
 
-const SICHT = "kennzahlen.messwerte";
 const FEHLER_TEXT = "Sicht kaputt";
-const SICHT_ANLEGEN = "sicht-anlegen";
+const VOLLSTAENDIG = { schema: 1, sicht: 1, regel: 1 };
+const OHNE_KENNZAHLEN = { schema: 0, sicht: 0, regel: 0 };
 
 const laufendesHermes = await starteHermesMitPglite({
   alarmPostfach: "",
@@ -16,63 +15,60 @@ const laufendesHermes = await starteHermesMitPglite({
   clientBruecke: true,
 });
 
-function mitProtokoll(scheitertBeiSicht) {
-  const befehle = [];
-  const Basis = pg.Pool;
-  pg.Pool = class ProtokollPool extends Basis {
-    async connect() {
-      const client = await super.connect();
-      const echteAbfrage = client.query;
-      return {
-        ...client,
-        query: (text, parameter) => {
-          const istSicht = String(text).includes(SICHT);
-          if (istSicht && scheitertBeiSicht) return Promise.reject(new Error(FEHLER_TEXT));
-          befehle.push(istSicht ? SICHT_ANLEGEN : String(text).trim());
-          return echteAbfrage(text, parameter);
-        },
-      };
-    }
-  };
-  const beenden = () => {
-    pg.Pool = Basis;
-  };
-  return { befehle, beenden };
+async function kennzahlenBestand({ db }) {
+  const { rows } = await db.query(`SELECT
+    (SELECT count(*)::int FROM pg_namespace WHERE nspname = 'kennzahlen') AS schema,
+    (SELECT count(*)::int FROM pg_views WHERE schemaname = 'kennzahlen') AS sicht,
+    (SELECT count(*)::int FROM pg_policies WHERE policyname = 'kennzahlen_lesen') AS regel`);
+  return rows[0];
 }
 
-function kennzahlenAbschnitt(befehle) {
-  const rolle = befehle.findIndex((text) => text.startsWith("SELECT 1 FROM pg_roles"));
-  return befehle.slice(rolle + 1, rolle + 4);
-}
+const alsVerwalter = ({ db, appRolle }, sql) => db.exec(`RESET ROLE; ${sql} SET ROLE ${appRolle};`);
 
-test("Beim Start wird die Sicht zwischen BEGIN und COMMIT angelegt", async () => {
-  const hermes = laufendesHermes();
-  const { befehle, beenden } = mitProtokoll(false);
-  try {
-    await hermes.schemaErneutAnwenden();
-  } finally {
-    beenden();
-  }
-  assert.deepEqual(kennzahlenAbschnitt(befehle), ["BEGIN", SICHT_ANLEGEN, "COMMIT"]);
-});
+const regelNachSchemaUndSichtScheitert = (hermes) =>
+  alsVerwalter(
+    hermes,
+    `CREATE FUNCTION public.regel_scheitert() RETURNS event_trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION '${FEHLER_TEXT}'; END $$;
+     CREATE EVENT TRIGGER regel_scheitert ON ddl_command_start WHEN TAG IN ('CREATE POLICY') EXECUTE FUNCTION public.regel_scheitert();`,
+  );
 
-test("Scheitert die Sicht, wird zurückgerollt und der Start meldet die Ursache mit dem Kennzahlen-Text", async () => {
-  const hermes = laufendesHermes();
-  const { befehle, beenden } = mitProtokoll(true);
+const regelGelingtWieder = (hermes) =>
+  alsVerwalter(hermes, "DROP EVENT TRIGGER regel_scheitert; DROP FUNCTION public.regel_scheitert();");
+
+async function startMitMitschnitt(hermes) {
   const meldungen = [];
+  const abbrueche = [];
   mock.method(console, "error", (...teile) => {
     meldungen.push(teile.join(" "));
   });
-  mock.method(process, "exit", () => undefined);
+  mock.method(process, "exit", (code) => {
+    abbrueche.push(code);
+  });
   try {
     await hermes.schemaErneutAnwenden();
   } finally {
-    beenden();
     mock.restoreAll();
   }
-  assert.deepEqual(kennzahlenAbschnitt(befehle).slice(0, 2), ["BEGIN", "ROLLBACK"]);
-  assert.ok(
-    meldungen.some((zeile) => zeile.endsWith("Ursache: Kennzahlen-Sicht fehlgeschlagen: Sicht kaputt")),
-    meldungen.join("\n"),
-  );
+  return { meldungen, abbrueche };
+}
+
+beforeEach(async () => {
+  const hermes = laufendesHermes();
+  await hermes.db.exec("DROP SCHEMA IF EXISTS kennzahlen CASCADE; DROP POLICY IF EXISTS kennzahlen_lesen ON call;");
+  assert.deepEqual(await kennzahlenBestand(hermes), OHNE_KENNZAHLEN, "Vorbedingung: Die Kennzahlen fehlen in der Datenbank");
+});
+
+test("Der Start legt die Kennzahlen-Sicht vollständig an", async () => {
+  const hermes = laufendesHermes();
+  assert.deepEqual(await startMitMitschnitt(hermes), { meldungen: [], abbrueche: [] });
+  assert.deepEqual(await kennzahlenBestand(hermes), VOLLSTAENDIG);
+});
+
+test("Scheitert das Anlegen der Kennzahlen-Sicht mittendrin, bleibt nichts Halbes zurück, und der abgebrochene Start nennt die Ursache", async () => {
+  const hermes = laufendesHermes();
+  await regelNachSchemaUndSichtScheitert(hermes);
+  const { meldungen, abbrueche } = await startMitMitschnitt(hermes).finally(() => regelGelingtWieder(hermes));
+  assert.deepEqual(await kennzahlenBestand(hermes), OHNE_KENNZAHLEN);
+  assert.deepEqual(abbrueche, [1]);
+  assert.ok(meldungen.some((zeile) => zeile.includes(FEHLER_TEXT)), meldungen.join("\n"));
 });

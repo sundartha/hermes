@@ -1,76 +1,43 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  RESULT_LIST_MAX_ITEMS,
-  RESULT_TEXT_MAX_CHARS,
-  normalizeCallResult,
-} from "../../src/begriffe/call-result.ts";
+import { normalizeCallResult } from "../../src/begriffe/call-result.ts";
 
-const ARTEN = ["appointment", "callback", "task", "other"];
+const HOECHSTENS_SCHRITTE = 8;
+const HOECHSTENS_ZEICHEN = 200;
 const norm = (parsed) => normalizeCallResult(parsed, { evidenceAllowed: false });
 
-test("4996: gueltiger Schritt mit Art, Text und Zeitpunkt kommt unveraendert an", () => {
-  const card = norm({
-    next_steps: [{ type: "appointment", text: "Termin mit Dr. X, bitte in den Kalender eintragen", at: "2026-11-20T10:00" }],
-  });
-  assert.deepEqual(card.nextSteps, [
-    { type: "appointment", text: "Termin mit Dr. X, bitte in den Kalender eintragen", at: "2026-11-20T10:00" },
-  ]);
+test("4996: gueltiger Schritt mit wer, was und bis wann kommt unveraendert an", () => {
+  const schritt = { who: "customer", what: "Termin mit Dr. X, bitte in den Kalender eintragen", until: "2026-11-20T10:00" };
+  assert.deepEqual(norm({ next_steps: [schritt] }).nextSteps, [schritt]);
 });
 
 test("4996: Schritt allein macht die Karte nicht leer", () => {
-  const card = norm({ next_steps: [{ type: "task", text: "Unterlagen schicken", at: null }] });
+  const card = norm({ next_steps: [{ who: "customer", what: "Unterlagen schicken", until: null }] });
   assert.notEqual(card, null);
   assert.equal(card.outcome, null);
 });
 
-test("4996: keine Schritte -> leere Liste, und ohne weiteren Inhalt keine Karte", () => {
-  assert.equal(norm({ next_steps: [] }), null);
-  assert.equal(norm({ next_steps: "kein Array" }), null);
+test("4996: keine Schritte -> leere Liste", () => {
   assert.deepEqual(norm({ outcome: "ok" }).nextSteps, []);
+  assert.deepEqual(norm({ outcome: "ok", next_steps: [] }).nextSteps, []);
   assert.deepEqual(norm({ outcome: "ok", next_steps: "x" }).nextSteps, []);
 });
 
-test("4996: Kappung auf Listenobergrenze und Textlaenge", () => {
-  const steps = Array.from({ length: 5 }, (_, i) => ({ type: "task", text: `s${i}`, at: null }));
-  assert.equal(norm({ next_steps: steps }).nextSteps.length, RESULT_LIST_MAX_ITEMS);
-  const schritte = norm({ next_steps: steps }).nextSteps;
-  const texte = schritte.map((s) => s.text);
-  assert.deepEqual(texte, ["s0", "s1", "s2"]);
-  const lang = norm({ next_steps: [{ type: "task", text: `  ${"x".repeat(400)}  `, at: null }] });
-  const [erster] = lang.nextSteps;
-  assert.equal(erster.text.length, RESULT_TEXT_MAX_CHARS);
+test("4996: ein Text wird getrimmt und bei 200 Zeichen gekappt", () => {
+  const [schritt] = norm({ next_steps: [{ who: "customer", what: `  ${"x".repeat(400)}  `, until: null }] }).nextSteps;
+  assert.equal(schritt.what, "x".repeat(HOECHSTENS_ZEICHEN));
 });
 
-test("4996: ungueltige Eintraege werden verworfen, Kappung zaehlt nur gueltige", () => {
-  const card = norm({
-    next_steps: [
-      null,
-      "text",
-      { type: "task" },
-      { type: "task", text: "   ", at: null },
-      { type: "task", text: 5, at: null },
-      { type: "task", text: "a", at: null },
-      { type: "task", text: "b", at: null },
-      { type: "task", text: "c", at: null },
-      { type: "task", text: "d", at: null },
-    ],
-  });
-  assert.deepEqual(card.nextSteps.map((s) => s.text), ["a", "b", "c"]);
+test("4996: ungueltige Eintraege werden verworfen, die Obergrenze zaehlt nur gueltige", () => {
+  const gueltig = Array.from({ length: HOECHSTENS_SCHRITTE + 1 }, (_, i) => ({ who: "customer", what: `s${i}`, until: null }));
+  const ungueltig = [null, "text", { who: "customer" }, { who: "customer", what: "   ", until: null }, { who: "customer", what: 5, until: null }];
+  assert.deepEqual(norm({ next_steps: [...ungueltig, ...gueltig] }).nextSteps, gueltig.slice(0, HOECHSTENS_SCHRITTE));
 });
 
-test("4996: unbekannte oder fehlende Art wird other", () => {
-  const card = norm({
-    next_steps: [
-      { type: "teleport", text: "a", at: null },
-      { text: "b", at: null },
-      { type: 3, text: "c", at: null },
-    ],
-  });
-  assert.deepEqual(card.nextSteps.map((s) => s.type), ["other", "other", "other"]);
-  for (const art of ARTEN) {
-    assert.equal(norm({ next_steps: [{ type: art, text: "t" }] }).nextSteps[0].type, art);
-  }
+test("4996: assistant, customer und counterparty bleiben, alles andere bei wer wird null", () => {
+  const werAus = (who) => norm({ next_steps: [{ who, what: "t", until: null }] }).nextSteps[0].who;
+  for (const who of ["assistant", "customer", "counterparty"]) assert.equal(werAus(who), who);
+  for (const who of ["owner", "Assistant", "", 3, null, undefined]) assert.equal(werAus(who), null, String(who));
 });
 
 const zeitpunkte = [
@@ -119,12 +86,7 @@ const zeitpunkte = [
 
 for (const [eingabe, erwartet] of zeitpunkte) {
   test(`4996: Zeitpunkt ${JSON.stringify(eingabe)} -> ${JSON.stringify(erwartet)}`, () => {
-    const card = norm({ next_steps: [{ type: "appointment", text: "t", at: eingabe }] });
-    assert.equal(card.nextSteps[0].at, erwartet);
+    const card = norm({ next_steps: [{ who: "customer", what: "t", until: eingabe }] });
+    assert.equal(card.nextSteps[0].until, erwartet);
   });
 }
-
-test("4996: bestehendes next_step-Einzelfeld bleibt unveraendert", () => {
-  const card = norm({ next_step: "Rueckruf am Montag", next_steps: [{ type: "callback", text: "Rueckruf", at: null }] });
-  assert.equal(card.nextStep, "Rueckruf am Montag");
-});

@@ -541,7 +541,6 @@ const KENNUNG_OHNE_SPRACHE = Object.freeze({
 });
 const IN_NUTZERSPRACHE = Object.freeze({
   result_summary: "Ergebnis-Text in der Anrufsprache",
-  next_step: "Ergebnis-Karte in der Anrufsprache",
   "data-failure-display": "Beschriftung mit Schluessel",
   "data-state-display": "Beschriftung mit Schluessel",
   "data-assignment-display": "Auftragssatz in der Anrufsprache",

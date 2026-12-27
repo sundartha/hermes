@@ -1,4 +1,4 @@
-import { test, after } from "node:test";
+import { test, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { seedState, seedCall } from "../helpers.js";
@@ -12,6 +12,9 @@ const ANRUF = {
   de: "call_c1_de",
   en: "call_c1_en",
   fr: "call_c1_fr",
+  grenze_de: "call_c1_grenze_de",
+  grenze_en: "call_c1_grenze_en",
+  grenze_fr: "call_c1_grenze_fr",
   schritte: "call_c1_schritte",
   ohneSchritte: "call_c1_ohne_schritte",
 };
@@ -76,6 +79,10 @@ async function umgebungAufbauen() {
 }
 await umgebungAufbauen();
 
+beforeEach(() => {
+  lastRequest = null;
+});
+
 after(async () => {
   await new Promise((r) => server.close(r));
 });
@@ -104,7 +111,6 @@ test("Cross-Locale: jede Sprache markiert Nebenthemen als irrelevant + behaelt d
       '"commitments"',
       '"counterparty_commitments"',
       '"open_points"',
-      '"next_step"',
       '"facts"',
     ]) {
       assert.ok(sys.includes(key), `${lang}: JSON-Key ${key} fehlt`);
@@ -112,49 +118,40 @@ test("Cross-Locale: jede Sprache markiert Nebenthemen als irrelevant + behaelt d
   }
 });
 
-const NAECHSTE_SCHRITTE_PHRASEN = {
-  de: [
-    "next_steps",
-    "hoechstens 3",
-    "ausdruecklich belegt",
-    "Erfinde nichts",
-    "nichts in einen Kalender",
-  ],
-  en: [
-    "next_steps",
-    "at most 3",
-    "explicitly supported",
-    "Invent nothing",
-    "not enter anything into a calendar",
-  ],
-  fr: [
-    "next_steps",
-    "au maximum 3",
-    "expressément étayées",
-    "N'invente rien",
-    "n'inscrit rien dans un agenda",
-  ],
-};
+const SCHRITT_KEYS = ["next_steps", "who", "what", "until", "assistant", "customer", "counterparty"];
 
 for (const lang of ["de", "en", "fr"]) {
-  test(`summarizeCall (${lang}) verlangt next_steps nur mit Beleg und ohne Kalendereintrag`, async () => {
+  test(`summarizeCall (${lang}) fragt das Modell nach einer Liste mit wer, was und bis wann, nicht nach einem einzelnen Schritt`, async () => {
     const call = await store.leseCall(ANRUF[lang]);
     call.language = lang;
     await summarizeCall(call);
-    for (const phrase of NAECHSTE_SCHRITTE_PHRASEN[lang]) {
-      assert.ok(lastRequest.system.includes(phrase), `${lang}: "${phrase}" fehlt im Prompt`);
-    }
-    assert.ok(lastRequest.system.includes('"type": "appointment"|"callback"|"task"|"other"'));
-    assert.ok(lastRequest.system.includes(LOCALES[lang].summaryNextStepsClause));
-    assert.ok(lastRequest.system.startsWith(LOCALES[lang].summarySystem(OWNER)));
+    assert.ok(lastRequest, `${lang}: das Modell wurde nicht gefragt`);
+    for (const key of SCHRITT_KEYS) assert.ok(lastRequest.system.includes(`"${key}"`), `${lang}: "${key}" fehlt in der Anfrage`);
+    assert.ok(!lastRequest.system.includes('"next_step"'), `${lang}: der einzelne Schritt wird weiter erfragt`);
+  });
+}
+
+const DREIERGRENZE = {
+  de: "Jede dieser Listen hoechstens 3 Eintraege",
+  en: "Each of these lists holds at most 3 entries",
+  fr: "Chacune de ces listes contient au maximum 3 éléments",
+};
+
+for (const [lang, grenze] of Object.entries(DREIERGRENZE)) {
+  test(`summarizeCall (${lang}) begrenzt nur die übrigen Listen auf drei Einträge, sonst fehlen dem Kunden nächste Schritte ab dem vierten`, async () => {
+    const call = await store.leseCall(ANRUF[`grenze_${lang}`]);
+    call.language = lang;
+    await summarizeCall(call);
+    assert.ok(lastRequest, `${lang}: das Modell wurde nicht gefragt`);
+    assert.ok(lastRequest.system.includes(grenze), `${lang}: die Dreiergrenze gilt für jede Liste und widerspricht den acht nächsten Schritten`);
   });
 }
 
 test("summarizeCall legt next_steps der Modell-Antwort strukturiert in die Ergebnis-Karte", async () => {
   const schritt = {
-    type: "appointment",
-    text: "Termin mit Dr. X, bitte in den Kalender eintragen",
-    at: "2026-11-20T10:00",
+    who: "customer",
+    what: "Termin mit Dr. X, bitte in den Kalender eintragen",
+    until: "2026-11-20T10:00",
   };
   Object.assign(MOCK_DECISION, { outcome: "Termin am 20.11. 10:00.", next_steps: [schritt] });
   const call = await store.leseCall(ANRUF.schritte);

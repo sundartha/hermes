@@ -13,6 +13,7 @@ import {
   DEFAULT_PROVIDER,
   EINSTELLUNGEN_NACHLADEN_FRIST_MS,
   NUMBER_STATUS,
+  ergebnisAusBestand,
 } from "../begriffe/eingang.ts";
 import { migrate } from "../db/migrate.js";
 import {
@@ -1074,7 +1075,7 @@ function anrufKennungenFelder(zeile) {
     instanz: zeile.instanz ?? null,
     costProfile: zeile.cost_profile ?? null,
     callerTurns: zeile.caller_turns ?? 0,
-    result: zeile.result ?? null,
+    result: ergebnisAusBestand(zeile.result),
     consults: zeile.consults ?? null,
     lookupLog: zeile.lookup_log ?? null,
     noSpeechStreak: Number(zeile.no_speech_streak),

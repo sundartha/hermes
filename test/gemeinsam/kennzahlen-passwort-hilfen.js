@@ -1,13 +1,3 @@
-import { starteHermesMitPglite } from "../abrechnung/server-mit-testdatenbank.js";
-
-export function starteMitKennzahlenPasswort(kodiert) {
-  return starteHermesMitPglite({
-    alarmPostfach: "",
-    ohneStartanruf: true,
-    kennzahlenAdresse: `postgres://kennzahlen_leser:${kodiert}@kennzahlen-attrappe.invalid/hermes`,
-  });
-}
-
 export async function schreibeNachLauf(zeilen) {
   const store = await import("../../src/store.js");
   await store.kennzahlenTakt();
