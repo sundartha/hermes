@@ -19,14 +19,14 @@ const anhalten = () => ({ art: "anhalten" });
 export const uhrAuftraege = ({ vorDemSprung = async () => {} } = {}) =>
   Object.freeze({
     uhrAnhalten: () => uhrSteuern(anhalten),
-    async uhrVorstellen(_umfeld, { ms }) {
-      await vorDemSprung();
+    async uhrVorstellen(_umfeld, { ms, auchMittenImZugriff }) {
+      if (!auchMittenImZugriff) await vorDemSprung();
       await uhrSteuern(() => ({ art: "vorstellen", ms }));
     },
     messuhrAnhalten: async () => messuhrAnhalten(),
     messuhrVorstellen: async (_umfeld, { ms }) => messuhrVorstellen(ms),
-    async uhrStellen(_umfeld, { zeitpunkt }) {
-      await vorDemSprung();
+    async uhrStellen(_umfeld, { zeitpunkt, auchMittenImZugriff }) {
+      if (!auchMittenImZugriff) await vorDemSprung();
       await uhrSteuern(anhalten, (jetzt) => ({ art: "vorstellen", ms: Date.parse(zeitpunkt) - jetzt }));
     },
   });

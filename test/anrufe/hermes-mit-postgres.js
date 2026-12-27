@@ -14,6 +14,7 @@ import { elInboundInitSpawnEnv } from "../_iel-inbound-harness.js";
 import { pgSpeicherUmgebung, pgStartUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { STDIN_FUER_ELTERNWAECHTER } from "../gemeinsam/elternwaechter.mjs";
 import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
+import { uhrDesKindes } from "../gemeinsam/kind-fragen.js";
 import { kindUmgebung } from "../gemeinsam/kind-umgebung.mjs";
 import { echteDatenbankMitRolle } from "../gemeinsam/test-rolle.js";
 import { BOOTSTRAP_TENANT_ID, warteBis } from "../pg-helpers.js";
@@ -182,7 +183,7 @@ function starteNebenher(t, adresse, zusatz) {
   const kind = spawn(process.execPath, ["test/helpers/server-mit-elternwaechter.mjs"], {
     cwd: ROOT,
     env: kindUmgebung({ ...BASE_ENV, ...pgStartUmgebung(adresse, zusatz), DATA_DIR: tempDataDir() }),
-    stdio: [STDIN_FUER_ELTERNWAECHTER, "pipe", "pipe"],
+    stdio: [STDIN_FUER_ELTERNWAECHTER, "pipe", "pipe", "ipc"],
   });
   const ausgabe = { text: "" };
   const ereignisse = new EventEmitter();
@@ -208,6 +209,7 @@ function starteNebenher(t, adresse, zusatz) {
   return {
     child: kind,
     ereignisse,
+    uhr: uhrDesKindes(kind),
     ausgabe: () => ausgabe.text,
     bereit,
     anhalten: () => kind.kill("SIGSTOP"),
