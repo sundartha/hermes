@@ -17,9 +17,7 @@ import { OAUTH_SCOPES } from "../../src/kundenkonto/auth.js";
 import { BOOTSTRAP_TENANT_ID } from "../../src/begriffe/mandant.ts";
 
 const ZEITGRENZE_MS = 120_000;
-const TEXT_OHNE_HERMES_KONTO =
-  "No Hermes account is linked to this sign-in. Please sign in again with the account you " +
-  "use for Hermes. Without a Hermes account this tool is not available.";
+const KAUFSEITE = "https://agent.test/app/bezahlen";
 
 const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
@@ -144,7 +142,21 @@ async function callAsUrl(srv, token, { name, args = {} }) {
   return readToolResult(res);
 }
 
-test("T05-1 (unbekannter sub, localhost): initialize/tools/list unveraendert, place_call -> Challenge, Spion 0, kein Anruf im Store", { timeout: ZEITGRENZE_MS }, async (t) => {
+function assertHinweisAufFehlendenTarif(result) {
+  assert.deepEqual(result.content.map((teil) => teil.type), ["text"], "genau ein Text");
+  const [{ text }] = result.content;
+  const links = (text.match(/https?:\/\/[^\s<>()[\]]+/g) ?? []).map((link) => link.replace(/[.,;:!?]+$/, ""));
+  assert.deepEqual(links, [KAUFSEITE], `der Hinweis verlinkt genau die Kaufseite: ${text}`);
+  assert.match(text, /\bplan\b/i, "der Hinweis sagt, dass ein Tarif fehlt");
+  assert.match(text, /\bemail\b/i, "der Hinweis sagt, mit welcher E-Mail die Verbindung nach dem Kauf gilt");
+
+  const [vorDemLink] = text.split(KAUFSEITE);
+  assert.match(vorDemLink, /\bcustomer\b/i, `vor dem Kauflink werden bestehende Kunden angesprochen: ${text}`);
+  assert.match(vorDemLink, /\b(?:don['’]t|do not)\s+(?:buy|purchase)\b/i, `vor dem Kauflink steht, dass sie nicht noch einmal kaufen: ${text}`);
+  assert.match(vorDemLink, /\bsign in\b/i, `vor dem Kauflink steht, dass sie sich mit ihrem Hermes-Konto anmelden: ${text}`);
+}
+
+test("T05-1 (unbekannter sub, localhost): initialize/tools/list unveraendert, place_call -> Challenge und Hinweis auf den fehlenden Tarif mit Kaufseite, Spion 0, kein Anruf im Store", { timeout: ZEITGRENZE_MS }, async (t) => {
   const srv = oauthHermes;
   const spyVorher = spy.count;
   const logVorher = srv.stdout.length;
@@ -183,11 +195,7 @@ test("T05-1 (unbekannter sub, localhost): initialize/tools/list unveraendert, pl
   assert.equal(callRes.status, HTTP_OK);
   const result = await readToolResult(callRes);
   assertReauthChallenge(result);
-  assert.deepEqual(
-    result.content,
-    [{ type: "text", text: TEXT_OHNE_HERMES_KONTO }],
-    "genau der englische Hinweis, ohne Link und ohne Auskunft ueber Mandanten",
-  );
+  assertHinweisAufFehlendenTarif(result);
   assert.ok(!JSON.stringify(result).includes(OWNER_NUM), "NIE die Owner-Nummer");
 
   assert.equal(spy.count - spyVorher, 0, "der Stub ruft NIE den internen REST-Hop");
