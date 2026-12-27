@@ -26,7 +26,7 @@ const anrufeUndMinutenSeitSql = (beginn) => {
   return `WITH gebucht AS (
     SELECT call_id, sum(quantity) AS minuten, bool_or(occurred_at::timestamptz >= ${ab}) AS im_lauf
     FROM usage_event WHERE kind = ${pg.escapeLiteral(USAGE_EVENT_KIND.VOICE_MINUTE)} GROUP BY call_id)
-  SELECT call.id, status, auswertung, result, objective_achieved, answered_at, ended_at,
+  SELECT call.id, status, auswertung, result, answered_at, ended_at,
     call.started_at::timestamptz >= ${ab} AS im_lauf, gebucht.call_id AS beleg_anruf, gebucht.minuten AS gebucht
   FROM call FULL JOIN gebucht ON gebucht.call_id = call.id
   WHERE call.started_at::timestamptz >= ${ab} OR gebucht.im_lauf ORDER BY call.id, gebucht.call_id`;
@@ -34,13 +34,11 @@ const anrufeUndMinutenSeitSql = (beginn) => {
 
 async function ladeErgebnisRegelSamtLokalerEnv() {
   const { pickTranscript } = await import("../../src/mcp/anruf-ergebnis.ts");
-  const zielErreicht = (text) => (text === "true" || text === "false" ? text === "true" : text);
-  return ({ id, status, auswertung, result, objective_achieved: ziel }) =>
+  return ({ id, status, auswertung, result }) =>
     pickTranscript(id, {
       status,
       auswertung,
       result,
-      objectiveAchieved: zielErreicht(ziel),
       transcript: [],
     }).result_pending;
 }

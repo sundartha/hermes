@@ -1,6 +1,6 @@
 import { Router } from "express";
 import type { NextFunction, Request, RequestHandler, Response } from "express";
-import { ANRUF_AKTIV, anrufAusgewertet, KUNDENPORTAL_PFAD } from "../../begriffe/eingang.ts";
+import { ANRUF_AKTIV, KUNDENPORTAL_PFAD } from "../../begriffe/eingang.ts";
 import { statuszeileAusKopie, tenantQuotaView, planUsagePercent } from "../../billing/eingang.ts";
 import {
   internalOnly,
@@ -200,7 +200,7 @@ async function uebersetzteZusammenfassung({
   language: string | undefined;
 }): Promise<string | null> {
   const summary = call["summary"];
-  if (!language || call["status"] === ANRUF_AKTIV || !anrufAusgewertet({ result: call["result"], objectiveAchieved: call["objectiveAchieved"] })) return null;
+  if (!language || call["status"] === ANRUF_AKTIV || !call["result"]) return null;
   if (typeof summary !== "string" || summary === "") return null;
   const { settings } = await bereiche.mandant.tenantContext(tenantId);
   if (!ZUSAMMENFASSUNG_ERLAUBT.safeParse(settings).success) return null;

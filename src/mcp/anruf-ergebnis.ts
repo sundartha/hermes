@@ -1,7 +1,6 @@
 import { STIMMEN_ANZAHL_META_KEY } from "../ui/widgets/gemeinsam/woerterbuch.ts";
 import {
   AUSWERTUNG,
-  anrufAusgewertet,
   gegenseitenAnsicht,
   type GegenseitenAnsicht,
   mapStatus,
@@ -22,7 +21,6 @@ interface AnrufAnsicht {
   auswertung?: string | null;
   failureReason?: string | null;
   menuOnly?: boolean | null;
-  objectiveAchieved?: unknown;
   summary?: unknown;
   direction?: string;
   stimmenAnzahl?: unknown;
@@ -50,7 +48,7 @@ function maskedOrNull(text: string | null): string | null {
 }
 
 const ergebnisSteht = (call: AnrufAnsicht): boolean =>
-  call.auswertung ? call.auswertung !== AUSWERTUNG.OFFEN : anrufAusgewertet(call);
+  call.auswertung ? call.auswertung !== AUSWERTUNG.OFFEN : Boolean(call.result);
 
 const ergebnisKommtNoch = (call: AnrufAnsicht): boolean => call.auswertung === AUSWERTUNG.OFFEN;
 

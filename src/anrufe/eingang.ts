@@ -29,7 +29,7 @@ export {
   sendFailSoftAlertSms,
 } from "./alert-sms.ts";
 export { logInboundPath } from "./inbound-path.ts";
-export { beendeAnruf, ergebnisSchreiben } from "./anruf-abschluss.ts";
+export { beendeAnruf } from "./anruf-abschluss.ts";
 export { classifySprechpfad, SPRECHPFAD } from "./sprechpfad.ts";
 export {
   aeussereRestfristMs,
