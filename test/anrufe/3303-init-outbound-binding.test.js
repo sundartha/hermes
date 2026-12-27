@@ -6,6 +6,7 @@ import { KOSTENPROFIL } from "../../src/begriffe/kostenarten.ts";
 import { EL_CALL_BINDING_SIP_HEADER } from "../../src/elevenlabs/inbound-sip-uri.ts";
 import { ELEVENLABS_INIT_PATH, INIT_TOKEN_HEADER } from "../../src/begriffe/anrufe.ts";
 import { INIT_ANTWORT } from "../../src/anrufe/routen/webhooks-elevenlabs-init.ts";
+import { LOCALES } from "../../src/i18n/locales.ts";
 import { EL_INBOUND_ACCESS_BOOT_ENV, OWNER_TEST_FIRST_NAME, OWNER_TEST_LAST_NAME, begruessungszeile, seedCall } from "../helpers.js";
 import { starteHermesAufPglite } from "../pg-helpers.js";
 import { INBOUND_FROM, INBOUND_TO, elInboundInitSpawnEnv, spawnSeedWartenderElCall } from "../_iel-inbound-harness.js";
@@ -30,8 +31,9 @@ const FR_ZIEL = "+33612345678";
 const OWNER_OPENING_DE = "Hey, hier ist Hermes, dein KI-Assistent.";
 const TOKEN_BREITE = 32;
 const DYNAMIC_VARIABLES_KEYS = "background call_limit_s callee callee_relation callee_timezone constraints consult_available eroeffnung eroeffnung_gesagt inbound_situation lookup_available mandate may_agree objective open_points opening_line owner_name owner_timezone situation task tenant_token today voicemail_line".split(" ");
-const RUECKFRAGE_MOEGLICH =
-  "You are never stuck. get_consult tells you within seconds anything about Jonas Beispiel that is not written here, look_up (now unavailable) any public fact. When something is open, say in a few words that you are checking and call the tool straight away. Then pass the answer on in your own words and carry on.";
+const TEXTE = LOCALES.en.prompt.gespraechslage;
+const RUECKFRAGE_MOEGLICH = TEXTE.rueckfrageMoeglich({ owner: "Jonas Beispiel", nachschlagen: "unavailable" });
+const OFFENLEGUNGSSATZ_DE = "Guten Tag, hier spricht ein KI-Assistent im Auftrag von Jonas Beispiel. Das Gespräch wird für meinen Auftraggeber zusammengefasst.";
 const CONSULT_ENV = { CONSULT_ENABLED: "true", ASSISTANT_CONTEXT_ENABLED: "true", IN_CALL_CONSULT_ENABLED: "true", EL_CONSULT_ANSWER_MS: "1500" };
 
 const bindungsToken = (nummer) => String(nummer).padStart(TOKEN_BREITE, "0");
@@ -106,9 +108,9 @@ async function pruefeGespraechslage(ctx, srv) {
     assert.deepEqual(
       { situation, task, mayAgree, openPoints },
       {
-        situation: "You called +491737250000 on behalf of Jonas Beispiel.",
+        situation: TEXTE.ausgehend({ owner: "Jonas Beispiel", callee: "+491737250000" }),
         task: "Termin vereinbaren",
-        mayAgree: "nothing.",
+        mayAgree: TEXTE.keineZusage,
         openPoints: RUECKFRAGE_MOEGLICH,
       },
     );
@@ -118,21 +120,19 @@ async function pruefeGespraechslage(ctx, srv) {
     assert.equal(antwort.status, HTTP_OK, antwort.text);
     assert.equal(
       antwort.json.dynamic_variables.situation,
-      "You called +33612345678 on behalf of Jonas Beispiel. They are in the Europe/Paris time zone, Jonas Beispiel is in Europe/Berlin. Say which one you mean when you agree on a time.",
+      [
+        TEXTE.ausgehend({ owner: "Jonas Beispiel", callee: "+33612345678" }),
+        TEXTE.zoneBekannt({ owner: "Jonas Beispiel", ownerZone: "Europe/Berlin", zone: "Europe/Paris" }),
+      ].join(" "),
     );
   });
   await ctx.test("Anruf an die eigene Nummer: Der Agent spricht den Auftraggeber direkt an und kennt den Offenlegungssatz für jeden anderen, der abnimmt", async () => {
     const antwort = await init(srv, CALLS.lageEigeneNummer);
     assert.equal(antwort.status, HTTP_OK, antwort.text);
     const { situation, open_points: openPoints } = antwort.json.dynamic_variables;
-    assert.deepEqual(
-      { situation, openPoints },
-      {
-        situation:
-          'You called Jonas Beispiel\'s own number, so you are speaking with Jonas Beispiel. Talk to them directly, by first name and informally, and ask them what only they can know. If someone else is on the line, first say word for word: "Guten Tag, hier spricht ein KI-Assistent im Auftrag von Jonas Beispiel. Das Gespräch wird für meinen Auftraggeber zusammengefasst." Then carry on as in a normal call on behalf of Jonas Beispiel.',
-        openPoints: RUECKFRAGE_MOEGLICH,
-      },
-    );
+    assert.equal(situation, TEXTE.ausgehendAnAuftraggeber({ owner: "Jonas Beispiel", pflichtsatz: OFFENLEGUNGSSATZ_DE }));
+    assert.ok(situation.includes(OFFENLEGUNGSSATZ_DE), `"${OFFENLEGUNGSSATZ_DE}" fehlt in situation: ${situation}`);
+    assert.equal(openPoints, RUECKFRAGE_MOEGLICH);
   });
 }
 

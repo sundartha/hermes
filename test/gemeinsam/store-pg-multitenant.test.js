@@ -6,7 +6,7 @@ import { PROVIDER } from "../../src/begriffe/nummern-vergabe.ts";
 import { NUMBER_STATUS, PROVISIONING_JOB_STATUS } from "../../src/begriffe/nummern.ts";
 import { KYC_LEVEL } from "../../src/begriffe/mandant.ts";
 import { USAGE_EVENT_KIND } from "../../src/begriffe/abrechnung.ts";
-import { bisDatenbankRuhig, legeMandantAn, legeNummernAn, makePgTestStore } from "../pg-helpers.js";
+import { bisDatenbankRuhig, legeMandantAn, legeNummernAn, legeTerminAn, makePgTestStore } from "../pg-helpers.js";
 import { PRICES, tokensOf } from "../_prices.js";
 
 const TENANT_B = "tenant_b";
@@ -65,7 +65,7 @@ test("Zwei-Tenant-Round-Trip: settings/calendar/usage/numbers/owner_name/idp_sub
   await store.addActionItem(cb.id, "B-Item");
   await store.addNotification("B-Notif", "x", cb.id);
   await store.addActionItem(co.id, "Owner-Item");
-  await store.addCalendarEvent({ tenantId: TENANT_B, title: "B-Termin", startIso: iso1, endIso: iso2 });
+  await legeTerminAn(db, { tenantId: TENANT_B, title: "B-Termin", start: iso1, end: iso2 });
   await store.updateSettings(TENANT_B, { agentName: "B-Agent" });
   const r = await reopen(db);
 

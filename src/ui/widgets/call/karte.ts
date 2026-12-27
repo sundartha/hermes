@@ -4,6 +4,7 @@ import { gruppen } from "../gemeinsam/rufnummer.ts";
 import { stelleWecker } from "../gemeinsam/zeitquelle.ts";
 import { Abfrage, type Ziel } from "./abfrage.ts";
 import { Anzeige } from "./anzeige.ts";
+import { verbunden, zeigeBueste, zeigeVerbunden } from "./buesten.ts";
 import { failureReasonKey, isAwaitPlaceholder, nenntErgebnisOderGrund, resultLine, type Texte } from "./ergebnis.ts";
 import type { ErgebnisSaetze, KartenFenster, Uebersetzen } from "./fenster.ts";
 import { Fluegel } from "./fluegel.ts";
@@ -28,6 +29,7 @@ export class Karte implements Ziel {
   private aktuell = "dialing";
   private gezeigt: string | null = null;
   private name = "";
+  private nummer: string | null = null;
   private gespraechGefuehrt = false;
   private ergebnisFertig = false;
   private ergebniszeileGefuellt = false;
@@ -93,6 +95,7 @@ export class Karte implements Ziel {
     const status = feld(objekt, "status");
     if (!status) return;
     this.anzeige.setSlotText("status", status);
+    zeigeVerbunden(this.anzeige, verbunden(status, feld(objekt, "answered_at")));
     this.zeigeStatus(alsText(status));
   }
 
@@ -128,7 +131,11 @@ export class Karte implements Ziel {
       this.anzeige.setRowVisible("assignment", true);
     }
     const nummer = feld(daten, "to");
-    if (typeof nummer === "string" && nummer.length > 0) this.anzeige.setDisplayText("[data-number-display]", gruppen(nummer).join(" "));
+    if (typeof nummer === "string" && nummer.length > 0) {
+      this.nummer = nummer;
+      this.anzeige.setDisplayText("[data-number-display]", gruppen(nummer).join(" "));
+    }
+    zeigeBueste(this.anzeige, this.nummer);
     const empfaenger = feld(daten, "recipient_name");
     const name = typeof empfaenger === "string" ? empfaenger.trim() : "";
     if (name.length > 0) this.name = name;

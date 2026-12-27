@@ -166,7 +166,7 @@ export function makePgStore(runner, { prepareSchema = migrate, einstellungenFris
 
   const suche = macheAnrufSuche({ runner, wache, anrufAnlegen });
 
-  const kontext = { runner, schreiber, schreibvorgaenge, wache, anleger, ttsZaehler, plattformNutzung: machePlattformNutzungSql({ runner, schreiber }), kalender: macheKalenderSql({ runner, schreiber }), kostenbelege: macheKostenbelegeSql({ runner }), nutzungsereignisse, ...suche, mandant, kunde, anrufe: macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMitVerbindung, merke: anrufAnlegen.merke, lese: suche.leseAnrufInReihe, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, wache }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, zeilenZuAnrufen, geschrieben: andereAnrufeGeschrieben }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, schreiber, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schreiber, schluesselZu }) };
+  const kontext = { runner, schreiber, schreibvorgaenge, wache, anleger, ttsZaehler, plattformNutzung: machePlattformNutzungSql({ runner, schreiber }), kalender: macheKalenderSql({ runner }), kostenbelege: macheKostenbelegeSql({ runner }), nutzungsereignisse, ...suche, mandant, kunde, anrufe: macheAnrufeSql({ runner, schreiber, schreibeJeAnruf, schreibeMitVerbindung, merke: anrufAnlegen.merke, lese: suche.leseAnrufInReihe, anhaengen: suche.leseAnrufMitClient, zeileFehlt: (callId) => zeileFehlt({ wache, anlegenGescheitert }, callId) }), anrufExport: macheAnrufExport({ runner, zeilenZuAnrufen }), aktiveAnrufe: macheAktiveAnrufeSql({ runner, zeilenZuAnrufen, wache }), anrufNummern: macheAnrufNummernSql({ runner }), anrufSuche: macheAnrufSucheSql({ runner, geschrieben: andereAnrufeGeschrieben }), posteingangAnrufe: macheAnrufePosteingangSql({ runner, schreiber, zeilenZuAnrufen }), posteingang: macheAktionspunkteSql({ runner, schreiber, schluesselZu }) };
   Object.assign(kontext, { nummernSql, anlegenGescheitert });
 
   return {
@@ -618,8 +618,6 @@ function aktionKalenderMethoden({ posteingang, kalender, kunde, mandant }) {
     toggleActionItem: (tenantId, id) => posteingang.umschalten(tenantId, id),
 
     getCalendar: (tenantId) => kalender.liste(tenantId),
-    addCalendarEvent: (event) => kalender.hinzufuegen(event),
-    findConflict: (tenantId, startIso, endIso) => kalender.konflikt(tenantId, startIso, endIso),
 
     tenantContext: async (tenantId) => {
       const gelesen = await kunde.lesenOderRueckfall(tenantId);
@@ -642,7 +640,6 @@ function kostenBudgetMethoden({ runner, schreiber, wache, ttsZaehler, aktiveAnru
       wert ? aktiveAnrufe.mitSchluessel(SCHLUESSEL_ARTEN[schluessel], wert) : Promise.resolve([]),
     anderesAnrufMitKonversation: (callId, konversationId) =>
       anrufSuche.anderesMitKonversation(callId, konversationId),
-    anrufeDesMandanten: (tenantId, seit) => anrufSuche.anrufeDesMandanten(tenantId, seit),
     addResearchFeeCostCents: (tenantId, costCents) =>
       gebuehrBuchen(schreiber, { tenantId, costCents, nowIso: jetztDatum().toISOString(), quelle: "addResearchFeeCostCents" }),
     usageOf: (tenantId) => nutzungGelesen(runner, tenantId),

@@ -194,7 +194,7 @@ test("Kundenkontext: Nummernpruefung, Doppelpruefung, Anrufe des Mandanten und W
   await db.query(`SELECT set_config('app.current_tenant', '', false)`);
   assert.equal(await store.numberHasActiveCall(ZIEL), true);
   assert.equal(await store.anderesAnrufMitKonversation(UNBEKANNTER_ANRUF, KONVERSATION), true);
-  assert.deepEqual((await store.anrufeDesMandanten(ANRUF_KUNDE)).map((anruf) => anruf.id), [call.id]);
+  assert.deepEqual((await store.exportTenantDataGelesen(ANRUF_KUNDE)).calls.map((anruf) => anruf.id), [call.id]);
   assert.equal((await store.attachActiveCall(call.id))?.id, call.id);
   assert.equal(await kontextAufVerbindung(db), "");
   assert.deepEqual(kontextVerstoesse(mitschnitt), []);
