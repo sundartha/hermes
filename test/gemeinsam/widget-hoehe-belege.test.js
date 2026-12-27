@@ -40,7 +40,10 @@ const anrufliste = () => Array.from({ length: ANRUFE }, (_, i) => ({
   counterparty: `+49 30 5550${String(i).padStart(4, "0")}`,
   status: "completed",
   startedAt: `2026-11-${String(i + 1).padStart(2, "0")}T10:00:00Z`,
-  summary: `Anruf ${i + 1}: ${SATZ}`,
+  result_summary: `Anruf ${i + 1}: ${SATZ}`,
+  result_pending: false,
+  next_steps: [{ who: "customer", what: SATZ, until: null }],
+  no_next_steps: false,
 }));
 
 test("Anrufkarte ohne nächste Schritte und mit dreien bleibt unter der Obergrenze", OPTIONS, async () => {
