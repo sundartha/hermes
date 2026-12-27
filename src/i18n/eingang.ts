@@ -1,7 +1,7 @@
 export { eingabefehlerKoerper, invalidText, validateAssistantContext, validateMandate } from "./anruf-eingabe-texte.ts";
 export type { Eingabefehler } from "./anruf-eingabe-texte.ts";
 export { entferneKlammern } from "./audio-tags.ts";
-export { ergebnisVorbefuellung } from "./ergebnis-zustand-texte.ts";
+export { ergebnisVorbefuellung } from "./ergebnis-saetze.ts";
 export {
   BEGRUESSUNG_BESTAND,
   PLACEHOLDER_OPENER,

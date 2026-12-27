@@ -24,7 +24,7 @@ import { anzeigeSpracheMeta } from "./widget-beschriftungen.ts";
 
 const LAST_TRANSCRIPT_LINES = 6;
 
-type Anruf = Omit<Parameters<typeof callOutcomeView>[0], "transcript"> & {
+type Anruf = Parameters<typeof callOutcomeView>[0] & {
   id: string;
   direction: string;
   to?: string | null;
@@ -129,10 +129,6 @@ async function callResultReply(texte: Texterzeugung, { call_id: callId, language
     result_summary: data.result_summary,
     result_pending: data.result_pending,
     failure_reason: data.failure_reason,
-    appointment: data.appointment,
-    objective_achieved: data.objective_achieved,
-    result_state: data.result_state,
-    result_reason: data.result_reason,
     reached: data.reached,
     counterparty_answer: data.counterparty_answer,
     outcome: data.outcome,

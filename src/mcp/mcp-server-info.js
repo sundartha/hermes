@@ -95,7 +95,7 @@ const CONSULT_BLOCK =
   "answer_consult - answer from your own tools and context first; only ask the user when " +
   "they are actually present right now, and never invent an answer. " +
   "Staying in that loop pays off: the final \"done\" answer carries the summary of the " +
-  "call and whether the objective was achieved. " +
+  "call and who was reached; judge from it yourself whether the objective was achieved. " +
   "The agent is on the phone while it waits, so answer within seconds - if you cannot " +
   "find the answer that fast, say with answer_consult that you do not know instead of " +
   "waiting, so the agent can tell the other party that the principal will get back on it.";

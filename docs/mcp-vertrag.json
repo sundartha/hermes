@@ -995,7 +995,6 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "appointment",
           "commitments",
           "counterparty_answer",
           "counterparty_commitments",
@@ -1003,14 +1002,11 @@
           "event_id",
           "failure_reason",
           "next_steps",
-          "objective_achieved",
           "open_points",
           "outcome",
           "questions",
           "reached",
           "result_pending",
-          "result_reason",
-          "result_state",
           "result_summary",
           "status"
         ],
@@ -1052,64 +1048,6 @@
             "type": [
               "boolean",
               "null"
-            ]
-          },
-          "appointment": {
-            "anyOf": [
-              {
-                "type": "object",
-                "additionalProperties": false,
-                "required": [
-                  "at",
-                  "confirmed",
-                  "confirmed_by"
-                ],
-                "properties": {
-                  "confirmed": {
-                    "type": "boolean"
-                  },
-                  "at": {
-                    "type": [
-                      "null",
-                      "string"
-                    ]
-                  },
-                  "confirmed_by": {
-                    "type": [
-                      "null",
-                      "string"
-                    ]
-                  }
-                }
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "objective_achieved": {
-            "anyOf": [
-              {
-                "type": [
-                  "boolean",
-                  "string"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "result_state": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "result_reason": {
-            "type": [
-              "null",
-              "string"
             ]
           },
           "reached": {
@@ -1545,20 +1483,16 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "appointment",
           "call_id",
           "commitments",
           "counterparty_answer",
           "counterparty_commitments",
           "failure_reason",
           "next_steps",
-          "objective_achieved",
           "open_points",
           "outcome",
           "reached",
           "result_pending",
-          "result_reason",
-          "result_state",
           "result_summary"
         ],
         "properties": {
@@ -1587,54 +1521,6 @@
             "type": "boolean"
           },
           "failure_reason": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "appointment": {
-            "anyOf": [
-              {
-                "type": "object",
-                "additionalProperties": false,
-                "required": [
-                  "at",
-                  "confirmed",
-                  "confirmed_by"
-                ],
-                "properties": {
-                  "confirmed": {
-                    "type": "boolean"
-                  },
-                  "at": {
-                    "type": [
-                      "null",
-                      "string"
-                    ]
-                  },
-                  "confirmed_by": {
-                    "type": [
-                      "null",
-                      "string"
-                    ]
-                  }
-                }
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "objective_achieved": {
-            "type": [
-              "boolean",
-              "string"
-            ]
-          },
-          "result_state": {
-            "type": "string"
-          },
-          "result_reason": {
             "type": [
               "null",
               "string"
@@ -2009,7 +1895,6 @@
           "duration_s",
           "failure_reason",
           "last_transcript_lines",
-          "objective_achieved",
           "result_summary",
           "status"
         ],
@@ -2085,19 +1970,6 @@
             "type": [
               "null",
               "string"
-            ]
-          },
-          "objective_achieved": {
-            "anyOf": [
-              {
-                "type": [
-                  "boolean",
-                  "string"
-                ]
-              },
-              {
-                "type": "null"
-              }
             ]
           },
           "context_received": {
@@ -2631,6 +2503,12 @@
       "art": "bruch",
       "begruendung": "#9209: get_call_result, await_call_event und check_inbox nennen mit reached, wer erreicht wurde, und mit counterparty_answer eine Zusage oder Absage, die ein im Transkript wiedergefundenes Zitat belegt. Noch nichts veroeffentlicht.",
       "stand_sha256": "75d6ff0c1865122bc031ae36c1fee3285b240d0f2312b208414c0aa5f29a785e"
+    },
+    {
+      "datum": "2026-12-27",
+      "art": "bruch",
+      "begruendung": "#9209: Hermes beurteilt nicht mehr, ob das Ziel erreicht ist. result_state, result_reason, appointment und objective_achieved entfallen in get_call_result und await_call_event, objective_achieved auch in place_call. Noch nichts veroeffentlicht.",
+      "stand_sha256": "dc1f2eabff445741a55cf9c53010abfd86cb2b8be09c8b0796321e463dae7b41"
     }
   ]
 }

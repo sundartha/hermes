@@ -26,7 +26,7 @@ function alsSchritt(wert: unknown): Schritt[] {
   return [{ what, until: feld(wert, "until") }];
 }
 
-export function pageLanguage(doc: Dokument): string | undefined {
+function pageLanguage(doc: Dokument): string | undefined {
   const lang = feld(doc.documentElement, "lang");
   if (typeof lang !== "string") return undefined;
   const [haupt] = lang.split("-");

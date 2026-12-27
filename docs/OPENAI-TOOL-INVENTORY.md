@@ -72,7 +72,7 @@ forwarding of the old name).
 
 | old name | new name | why |
 |---|---|---|
-| get_transcript | get_call_result | The tool never returned a transcript - it returns a result summary and whether the objective was achieved. The old name promised content the tool never delivered. |
+| get_transcript | get_call_result | The tool never returned a transcript - it returns a result summary, who was reached and the next steps. The old name promised content the tool never delivered. |
 | get_my_number | get_agent_number | "my" suggested the caller's own number; the tool returns the phone agent's number instead. |
 
 ### Removed tools

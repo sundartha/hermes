@@ -26,15 +26,9 @@ export interface NaechsterSchritt {
 const ZEITPUNKT_FORM =
   /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(?:T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)?)?$/;
 
-export interface TerminBeleg {
-  at: string | null;
-  confirmedBy: string | null;
-}
-
 export interface GegenseitenUrteil {
   reached: Erreicht | null;
   counterpartyAnswer: GegenseitenAntwort | null;
-  counterparty?: { appointment: TerminBeleg };
 }
 
 export interface ErgebnisKarte extends GegenseitenUrteil {
@@ -81,7 +75,7 @@ function clampedList(value: unknown, maxItems: number, maxChars: number): string
   return cleaned;
 }
 
-export function gueltigerZeitpunkt(value: unknown): string | null {
+function gueltigerZeitpunkt(value: unknown): string | null {
   const text = clampedText(value, RESULT_TEXT_MAX_CHARS);
   const treffer = text ? ZEITPUNKT_FORM.exec(text) : null;
   if (!text || !treffer) return null;
@@ -126,12 +120,11 @@ export function gegenseitenAntwortAus(value: unknown, reached: Erreicht | null):
 
 export function normalizeCallResult(
   parsed: GelesenesErgebnis | null | undefined,
-  { reached = null, counterpartyAnswer = null, counterparty }: Partial<GegenseitenUrteil>,
+  { reached = null, counterpartyAnswer = null }: Partial<GegenseitenUrteil>,
 ): ErgebnisKarte {
   return {
     reached,
     counterpartyAnswer,
-    ...(counterparty && { counterparty }),
     outcome: clampedText(parsed?.outcome, RESULT_TEXT_MAX_CHARS),
     commitments: clampedList(parsed?.commitments, RESULT_LIST_MAX_ITEMS, RESULT_TEXT_MAX_CHARS),
     counterpartyCommitments: clampedList(
@@ -161,7 +154,6 @@ const AltesUrteilSchema = z.object({
   confirmed: z.boolean().optional(),
   declined: z.boolean().optional(),
   mailbox: z.boolean().optional(),
-  appointment: z.unknown(),
 });
 
 interface Bestandszeile {
@@ -178,7 +170,7 @@ function erreichtAusBestand(mailbox: boolean | undefined, menuOnly: boolean | nu
 
 function urteilAusBestand({ result, summary, menu_only: menuOnly }: Bestandszeile): Record<string, unknown> {
   const { counterparty, counterpartyCommitments, outcome } = result ?? {};
-  const { confirmed, declined, mailbox, appointment } = AltesUrteilSchema.safeParse(counterparty).data ?? {};
+  const { confirmed, declined, mailbox } = AltesUrteilSchema.safeParse(counterparty).data ?? {};
   const reached = erreichtAusBestand(mailbox, menuOnly);
   const ergebnissatz = clampedText(outcome, RESULT_TEXT_MAX_CHARS) ?? summary;
   const zusage = clampedList(counterpartyCommitments, RESULT_LIST_MAX_ITEMS, RESULT_TEXT_MAX_CHARS).join(" ");
@@ -186,15 +178,14 @@ function urteilAusBestand({ result, summary, menu_only: menuOnly }: Bestandszeil
   return {
     reached,
     counterpartyAnswer: gegenseitenAntwortAus(antwort, reached),
-    ...(appointment ? { counterparty: { appointment } } : {}),
   };
 }
 
 export function ergebnisAusBestand(zeile: Bestandszeile): Record<string, unknown> | null {
   if (!zeile.result) return null;
-  const { nextStep, nextSteps, counterparty, ...uebrige } = zeile.result;
+  const { nextStep, nextSteps, ...uebrige } = zeile.result;
   if (!("reached" in uebrige)) Object.assign(uebrige, urteilAusBestand(zeile));
-  else if (counterparty) Object.assign(uebrige, { counterparty });
+  delete uebrige["counterparty"];
   return { ...uebrige, nextSteps: schritteAusBestand({ nextStep, nextSteps }) };
 }
 
@@ -246,7 +237,7 @@ interface AnrufMitErgebnis {
   result?: Partial<ErgebnisKarte> | null;
 }
 
-export const gespraechUnvollstaendig = ({ auswertung }: { auswertung?: string | null }): boolean =>
+const gespraechUnvollstaendig = ({ auswertung }: { auswertung?: string | null }): boolean =>
   auswertung === AUSWERTUNG.OFFEN || auswertung === AUSWERTUNG.NICHT_MOEGLICH;
 
 function werErreicht(call: AnrufMitErgebnis): Erreicht | null {

@@ -33,19 +33,6 @@ export const FAILURE_REASON_LABELS: Readonly<Record<string, string>> = {
   "budget-exhausted": "Budget used up",
 };
 
-export const STATE_LABELS: Readonly<Record<string, string>> = {
-  "done_confirmed": "Done, confirmed by the other side",
-  "unconfirmed": "Unconfirmed: nothing was confirmed",
-  "not_done": "Not done",
-};
-
-export const NOT_DONE_LABELS: Readonly<Record<string, string>> = {
-  "menu-only": "Not done: only an automated menu was reached",
-  "mailbox": "Not done: only a voicemail box was reached",
-  "no-answer": "Not done: nobody answered",
-  "declined": "Not done: the other side declined",
-};
-
 export function eintrag<Wert>(tabelle: Readonly<Record<string, Wert>>, schluessel: unknown): Wert | undefined {
   return typeof schluessel === "string" && Object.hasOwn(tabelle, schluessel) ? tabelle[schluessel] : undefined;
 }
