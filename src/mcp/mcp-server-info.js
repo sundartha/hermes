@@ -87,6 +87,9 @@ const BASE_DETAILS =
 const CONSULT_BLOCK =
   "While a call placed with place_call is running, keep calling await_call_event with " +
   "that call_id, again and again, until it returns event=\"done\". " +
+  "event=\"evaluating\" means the call has ended and its result is still being evaluated: " +
+  "keep calling, and if it drags on, tell the user and ask later with get_call_result " +
+  "instead of waiting in the loop. " +
   "When it returns event=\"consult\", " +
   "the instant a consult arrives, call answer_consult once with status=\"working\" and no " +
   "answers - if that acknowledgement does not arrive within seconds, the server assumes " +

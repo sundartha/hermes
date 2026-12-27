@@ -124,6 +124,15 @@ test("5: Sprache - de/fr/en liefern dasselbe Kennwort und keinen Satz in der Anr
   }
 });
 
+test("6a: wird das Ergebnis fertig, kurz nachdem die Abfrage noch die Auswertung gemeldet hat, antwortet await_call_event gleich mit done und Ergebnis", async () => {
+  const summary = "Der Termin steht.";
+  const { event, result_pending: kommtNoch, result_summary: zusammenfassung } = await awaitCallEvent({
+    consultBody: { event: "evaluating", eventId: null, questions: [] },
+    callBody: finishedCall({ status: "completed", auswertung: "fertig", summary }),
+  });
+  assert.deepEqual({ event, kommtNoch, zusammenfassung }, { event: "done", kommtNoch: false, zusammenfassung: summary });
+});
+
 test("6b: AWAIT_EVENT_OUTPUT-Kontrakt bleibt additiv - alle Bestandsfelder sind weiterhin da", async () => {
   const data = await awaitCallEvent({ consultBody: DONE_CONSULT, callBody: finishedCall({ failureReason: null }) });
 

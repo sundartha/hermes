@@ -8,12 +8,11 @@ import { uhrAnhalten, uhrVorstellen } from "../helpers/test-uhr.js";
 
 const QUELLE_DER_FRISTEN = "src/consult/delivery.ts";
 const HALTEFRIST_DER_LANGEN_ABFRAGE_MS = 22_000;
-const WARTEZEIT_AUF_ZUSAMMENFASSUNG_MS = 15_000;
 const ANRUF = "call_lange_abfrage";
 const LESEN_DER_RUECKFRAGEN = /\bconsults\b/;
+const WIRD_AUSGEWERTET_SQL = "UPDATE call SET auswertung = 'offen' WHERE id = $1";
 const ZEITGRENZE_MS = 120_000;
 const RUNDEN_BIS_FRIST_BERECHNET = 2;
-const RUNDEN_BIS_WARTEZEIT_BERECHNET = 3;
 const LETZTE_MILLISEKUNDE = 1;
 const ZWEI_RUNDEN_NACH_DEM_VORSTELLEN = 2;
 
@@ -24,7 +23,7 @@ const RUECKFRAGE_ENV = Object.freeze({
 
 const laufenderAnruf = () => seedState({ calls: [seedCall({ id: ANRUF, status: "active" })] });
 
-const beendeterAnrufOhneZusammenfassung = () =>
+const beendeterAnruf = () =>
   seedState({
     settings: { allowSummaries: true },
     calls: [
@@ -71,11 +70,6 @@ async function rundenZaehlen(t, srv) {
   };
 }
 
-async function nochOffen(abfrage) {
-  const naechsteRunde = new Promise(setImmediate).then(() => "offen");
-  return Promise.race([abfrage.then(() => "beantwortet"), naechsteRunde]);
-}
-
 async function zwischenZweiRundenVorstellen(t, srv, ms) {
   await srv.stoeren.haengend(LESEN_DER_RUECKFRAGEN);
   try {
@@ -86,14 +80,7 @@ async function zwischenZweiRundenVorstellen(t, srv, ms) {
   }
 }
 
-async function bleibtNachVorstellenOffen(t, srv, { runden, abfrage, ms }) {
-  await zwischenZweiRundenVorstellen(t, srv, ms);
-  const nachDemVorstellen = await runden.gezaehlt();
-  await runden.abwarten({ mindestens: nachDemVorstellen + ZWEI_RUNDEN_NACH_DEM_VORSTELLEN });
-  return nochOffen(abfrage);
-}
-
-async function endetNachVorstellen(t, srv, { runden, abfrage, ms }) {
+async function standNachVorstellen(t, srv, { runden, abfrage, ms }) {
   await zwischenZweiRundenVorstellen(t, srv, ms);
   const nachDemVorstellen = await runden.gezaehlt();
   const beantwortet = new AbortController();
@@ -105,7 +92,7 @@ async function endetNachVorstellen(t, srv, { runden, abfrage, ms }) {
           mindestens: nachDemVorstellen + ZWEI_RUNDEN_NACH_DEM_VORSTELLEN,
           abbruch: beantwortet.signal,
         })
-        .then(() => "weitere Runde nach Ablauf"),
+        .then(() => "offen"),
     ]);
   } finally {
     beantwortet.abort();
@@ -123,7 +110,7 @@ test(
       await runden.abwarten({ mindestens: RUNDEN_BIS_FRIST_BERECHNET });
 
       assert.equal(
-        await bleibtNachVorstellenOffen(t, srv, {
+        await standNachVorstellen(t, srv, {
           runden,
           abfrage,
           ms: HALTEFRIST_DER_LANGEN_ABFRAGE_MS - LETZTE_MILLISEKUNDE,
@@ -132,7 +119,7 @@ test(
         `eine Millisekunde vor Ablauf der Haltefrist (CONSULT_POLL_HOLD_MS = ${HALTEFRIST_DER_LANGEN_ABFRAGE_MS} ms, ${QUELLE_DER_FRISTEN}) auf der Test-Uhr dreht die lange Abfrage weiter`,
       );
       assert.equal(
-        await endetNachVorstellen(t, srv, { runden, abfrage, ms: LETZTE_MILLISEKUNDE }),
+        await standNachVorstellen(t, srv, { runden, abfrage, ms: LETZTE_MILLISEKUNDE }),
         "beantwortet",
         `ist die Test-Uhr um die Haltefrist (CONSULT_POLL_HOLD_MS = ${HALTEFRIST_DER_LANGEN_ABFRAGE_MS} ms, ${QUELLE_DER_FRISTEN}) vorgestellt, endet die lange Abfrage, statt auf die echte Uhr zu warten`,
       );
@@ -143,31 +130,32 @@ test(
 );
 
 test(
-  "bei angehaltener Test-Uhr meldet die lange Abfrage eines beendeten Anrufs ohne Zusammenfassung done genau nach der Wartezeit auf die Zusammenfassung",
+  "bei angehaltener Test-Uhr wartet die lange Abfrage eines beendeten Anrufs in Auswertung bis zur selben Haltefrist und endet genau an ihr mit evaluating",
   { timeout: ZEITGRENZE_MS },
   (t) =>
-    mitServer(beendeterAnrufOhneZusammenfassung(), async (srv) => {
+    mitServer(beendeterAnruf(), async (srv) => {
       await uhrAnhalten(srv);
+      await srv.sql(WIRD_AUSGEWERTET_SQL, [ANRUF]);
       const runden = await rundenZaehlen(t, srv);
       const abfrage = langeAbfrageStarten(srv);
-      await runden.abwarten({ mindestens: RUNDEN_BIS_WARTEZEIT_BERECHNET });
+      await runden.abwarten({ mindestens: RUNDEN_BIS_FRIST_BERECHNET });
 
       assert.equal(
-        await bleibtNachVorstellenOffen(t, srv, {
+        await standNachVorstellen(t, srv, {
           runden,
           abfrage,
-          ms: WARTEZEIT_AUF_ZUSAMMENFASSUNG_MS - LETZTE_MILLISEKUNDE,
+          ms: HALTEFRIST_DER_LANGEN_ABFRAGE_MS - LETZTE_MILLISEKUNDE,
         }),
         "offen",
-        `eine Millisekunde vor Ablauf der Wartezeit auf die Zusammenfassung (CONSULT_DONE_SUMMARY_WAIT_MS = ${WARTEZEIT_AUF_ZUSAMMENFASSUNG_MS} ms, ${QUELLE_DER_FRISTEN}) wartet die lange Abfrage weiter`,
+        `eine Millisekunde vor Ablauf der Haltefrist (CONSULT_POLL_HOLD_MS = ${HALTEFRIST_DER_LANGEN_ABFRAGE_MS} ms, ${QUELLE_DER_FRISTEN}) wartet die lange Abfrage weiter auf das Ergebnis`,
       );
       assert.equal(
-        await endetNachVorstellen(t, srv, { runden, abfrage, ms: LETZTE_MILLISEKUNDE }),
+        await standNachVorstellen(t, srv, { runden, abfrage, ms: LETZTE_MILLISEKUNDE }),
         "beantwortet",
-        `ist die Test-Uhr um die Wartezeit auf die Zusammenfassung (CONSULT_DONE_SUMMARY_WAIT_MS = ${WARTEZEIT_AUF_ZUSAMMENFASSUNG_MS} ms, ${QUELLE_DER_FRISTEN}) vorgestellt, meldet die lange Abfrage done, statt auf die echte Uhr zu warten`,
+        `ist die Test-Uhr um die Haltefrist (CONSULT_POLL_HOLD_MS = ${HALTEFRIST_DER_LANGEN_ABFRAGE_MS} ms, ${QUELLE_DER_FRISTEN}) vorgestellt, antwortet die lange Abfrage, statt auf die echte Uhr zu warten`,
       );
       const antwort = await abfrage;
       assert.equal(antwort.status, 200);
-      assert.deepEqual(await antwort.json(), { event: "done", eventId: null, questions: [] });
+      assert.deepEqual(await antwort.json(), { event: "evaluating", eventId: null, questions: [] });
     }),
 );

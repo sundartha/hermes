@@ -34,7 +34,7 @@ Only when the user asks for it, for themselves or someone they act for: booking,
 2. Write the `objective` as one first-person sentence (the goal). Write the `opening_sentence` as one declarative sentence starting like "I am calling to …"; Hermes speaks it word for word in its greeting (max. 200 characters, no question mark, no brackets).
 3. Put background into `briefing`, hard limits into `constraints`, and what the agent may agree to into `mandate`. Never invent a mandate.
 4. Call `place_call` once the user has asked for this call. The call starts at once, with no confirmation step and no confirmation code, and cannot be taken back.
-5. Once you have the `call_id`, call `await_call_event` again and again until it returns `event="done"`.
+5. Once you have the `call_id`, call `await_call_event` again and again until it returns `event="done"`. `event="evaluating"` means the call has ended and its result is still being evaluated: keep calling. If it drags on, tell the user and ask later with `get_call_result`.
 6. On `event="consult"`: immediately call `answer_consult` with `status="working"`, then answer briefly from your own sources. Never invent an answer.
 7. Report the result. `get_call_result` returns it later.
 

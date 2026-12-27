@@ -37,12 +37,15 @@ const JUDGE_YOURSELF_TEXT =
 
 export const AWAIT_CALL_EVENT_DESCRIPTION =
   "Waits briefly (up to ~20 seconds) for the next event of a running call and returns " +
-  "either a question from the agent, the final result, or nothing. Call this REPEATEDLY " +
+  "either a question from the agent, the final result, the notice that the result is still being evaluated, or nothing. " +
+  "Call this REPEATEDLY " +
   'right after place_call and keep going until it returns event="done" - that final ' +
   `answer carries the complete result (summary, ${COUNTERPARTY_TEXT} and ` +
   `${NEXT_STEPS_TEXT}), ` +
-  'so there is no need to call get_call_result separately, unless it says result_pending=true: then the result is still ' +
-  'being evaluated, so call get_call_result until result_pending=false. ' +
+  "so there is no need to call get_call_result separately. " +
+  'event="evaluating" means the call has ended and its result is still being evaluated: call this tool again. ' +
+  "That usually takes seconds to a few minutes, after failed attempts up to about 45 minutes. " +
+  "If it drags on, tell the user and ask later with get_call_result instead of waiting here. " +
   JUDGE_YOURSELF_TEXT +
   'event="none" simply means ' +
   "nothing happened yet: call it again. This tool NEVER returns audio. Each call also " +
