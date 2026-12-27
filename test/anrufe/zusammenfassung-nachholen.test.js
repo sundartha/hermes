@@ -45,14 +45,16 @@ for (const { fall, id, antwort } of [
     await erwarteErgebnisAusGanzemGespraech(t, welt, { callId: id, modellaufrufe: 2 });
   });
 
-for (const { fall, id, actionItems, erwartet } of [
-  { fall: "ein Objekt statt einer Liste", id: "call_aufgaben_objekt", actionItems: { a: 1 }, erwartet: [] },
-  { fall: "eine Liste mit null", id: "call_aufgaben_null", actionItems: [null, AUFGABE], erwartet: [AUFGABE] },
-  { fall: "eine Liste mit leerem Text", id: "call_aufgaben_leer", actionItems: ["", AUFGABE], erwartet: [AUFGABE] },
+const SCHRITT = { who: "customer", what: AUFGABE, until: null };
+
+for (const { fall, id, next_steps, erwartet } of [
+  { fall: "ein Objekt statt einer Liste", id: "call_aufgaben_objekt", next_steps: { a: 1 }, erwartet: [] },
+  { fall: "eine Liste mit null", id: "call_aufgaben_null", next_steps: [null, SCHRITT], erwartet: [AUFGABE] },
+  { fall: "eine Liste mit einem Schritt ohne Text", id: "call_aufgaben_leer", next_steps: [{ ...SCHRITT, what: "" }, SCHRITT], erwartet: [AUFGABE] },
 ])
-  test(`liefert das Modell als Aufgaben ${fall}, wird das Ergebnis mit den gültigen Aufgaben gespeichert und nicht noch einmal bezahlt`, GRENZE, async (t) => {
+  test(`liefert das Modell als nächste Schritte ${fall}, wird das Ergebnis mit den Aufgaben aus den gültigen Schritten gespeichert und nicht noch einmal bezahlt`, GRENZE, async (t) => {
     welt.anbieter.gespraechIst(id, FERTIG);
-    welt.modell.antworteMit(id, mitUrteil({ actionItems }));
+    welt.modell.antworteMit(id, mitUrteil({ next_steps }));
     await aufgelegt(welt, id);
     assert.equal((await ergebnisDa(t, welt, id)).result_summary, ZUSAMMENFASSUNG);
     const { aufgaben, zeilen } = await folgenVon(welt.srv.sql, id);

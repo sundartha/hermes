@@ -66,14 +66,12 @@ function seedOutboundElCall(state, { answeredVorS }) {
 
 const ERWARTET_HEUTE = {
   ankerNachziehen: true,
-  naechsteSchritteAlsAufgabe: true,
   beendeVersuch: "el",
   endeAnker: "jetzt",
   frischPruefenNachAbruf: false,
 };
 const ERWARTET_INBOUND_EL = {
   ankerNachziehen: false,
-  naechsteSchritteAlsAufgabe: false,
   beendeVersuch: "traeger",
   endeAnker: "carrier_ende",
   frischPruefenNachAbruf: true,
@@ -118,7 +116,7 @@ test("IEL-B4-2: Inbound done -> einmal gebucht, kein next_steps-Item, Anker und 
   assert.deepEqual(harness.traegerAuflegen, []);
 });
 
-test("IEL-B4-2P: Positiv-Kontrolle - dieselbe Fixture als Outbound-EL-Call schreibt das next_steps-Item, aber keine Anbieter-Zusammenfassung", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("IEL-B4-2P: dieselbe Fixture als Outbound-EL-Call -> weder eine Aufgabe noch eine Zusammenfassung vom Anbieter", { timeout: ZEITGRENZE_MS }, async (t) => {
   schleifeWachHalten(t);
   const state = ops.makeDefaultState();
   const call = seedOutboundElCall(state, { answeredVorS: GESPRAECH_S });
@@ -131,7 +129,7 @@ test("IEL-B4-2P: Positiv-Kontrolle - dieselbe Fixture als Outbound-EL-Call schre
   });
 
   assert.equal(call.summary, null);
-  assert.deepEqual((await harness.store.callActionItems(call.id)).map((item) => item.text), [NEXT_STEP_TEXT]);
+  assert.deepEqual((await harness.store.callActionItems(call.id)).map((item) => item.text), []);
 });
 
 const ERGEBNIS_SICHERN_FEHLER_FRAGMENT = "Anbieter-Ergebnis nicht gesichert";

@@ -9,7 +9,7 @@ const OWNER = "Jonas Beispiel";
 const FIRST = "Antonio soll den Fahrzeugschein zur Inspektion mitbringen.";
 const REPHRASED = "Die Werkstatt bittet Antonio, den Fahrzeugschein zur Inspektion mitzubringen.";
 
-let store, LOCALES, SUPPORTED_LANGUAGES;
+let store;
 let callSeq = 0;
 
 const calls = [];
@@ -26,7 +26,6 @@ await saeeBestand(
 for (const anruf of calls) await speicher.attachActiveCall(anruf.id);
 await import("../../src/config.ts");
 store = await import("../../src/store.js");
-({ LOCALES, SUPPORTED_LANGUAGES } = await import("../../src/i18n/locales.ts"));
 
 function nextCall() {
   callSeq += 1;
@@ -43,11 +42,4 @@ test("GQ-P10-1: callActionItems liefert die Notizen DIESES Calls in Gespraechs-R
   const items = (await store.callActionItems(call.id)).map((i) => i.text);
 
   assert.deepEqual(items, [FIRST, REPHRASED], "aelteste zuerst - der Store haelt neueste zuerst");
-});
-
-test("GQ-P10-6: jede unterstuetzte Sprache traegt die Ueberschrift", () => {
-  for (const language of SUPPORTED_LANGUAGES) {
-    const r = LOCALES[language].prompt.recorded;
-    assert.equal(typeof r?.heading, "string", `${language}: recorded.heading fehlt`);
-  }
 });

@@ -37,6 +37,28 @@ function ohneWahlBeantwortet(url, res, abgelehnteWiedergaben) {
 
 const callIdAus = (befehl) => befehl.replace(/^vorspann-/, "").replace(/-el$/, "");
 
+function zurueckhaltung() {
+  let aktiv = null;
+  return {
+    pruefe: (pfad, rumpf, res) => {
+      const halt = aktiv;
+      if (!halt?.passt(pfad, rumpf)) return undefined;
+      halt.angekommen.push(pfad);
+      res.once("close", () => res.writableFinished || halt.abgebrochen.push(pfad));
+      return halt.frei.promise;
+    },
+    beginne: (passt) => {
+      const halt = { passt, angekommen: [], abgebrochen: [], frei: Promise.withResolvers() };
+      aktiv = halt;
+      const gibFrei = () => {
+        aktiv = null;
+        halt.frei.resolve();
+      };
+      return { angekommen: halt.angekommen, abgebrochen: halt.abgebrochen, gibFrei };
+    },
+  };
+}
+
 export async function starteAttrappe(vorElAntwort = async () => {}, wahlAblehnung = null, vorWahlAntwort = async () => {}) {
   const pfade = [];
   const anfragen = [];
@@ -45,7 +67,7 @@ export async function starteAttrappe(vorElAntwort = async () => {}, wahlAblehnun
   const rohkoerper = [];
   const ereignisse = new EventEmitter();
   const abgelehnteWiedergaben = new Set();
-  const zurueckgehalten = new Map();
+  const halten = zurueckhaltung();
   const vorWahl = (befehl, res) => {
     if (!befehl) return undefined;
     const callId = callIdAus(befehl);
@@ -58,10 +80,11 @@ export async function starteAttrappe(vorElAntwort = async () => {}, wahlAblehnun
       pfade.push(req.url);
       rohkoerper.push(roh);
       anfragen.push({ methode: req.method, pfad: req.url });
+      const gehalten = halten.pruefe(req.url, roh, res);
       ereignisse.emit("aenderung");
+      await gehalten;
       if (ohneWahlBeantwortet(req.url, res, abgelehnteWiedergaben)) return;
       await vorHangupAntwort(req.url);
-      await zurueckgehalten.get(req.url);
       const waehlaufruf = req.url === "/v2/calls" ? JSON.parse(roh) : null;
       if (waehlaufruf) waehlaufrufe.push(waehlaufruf);
       const befehl = waehlaufruf ? waehlaufruf.command_id : "";
@@ -87,12 +110,9 @@ export async function starteAttrappe(vorElAntwort = async () => {}, wahlAblehnun
     waehlaufrufe,
     rohkoerper,
     ereignisse,
+    halteZurueck: halten.beginne,
     lehneWiedergabeAb: (callId) => abgelehnteWiedergaben.add(`/v2/calls/${calleeVon(callId)}/actions/playback_start`),
-    halteAntwortZurueck: (pfad) => {
-      const { promise, resolve } = Promise.withResolvers();
-      zurueckgehalten.set(pfad, promise);
-      return resolve;
-    },
+    halteAntwortZurueck: (pfad) => halten.beginne((gerufen) => gerufen === pfad).gibFrei,
     url: `http://127.0.0.1:${server.address().port}`,
     close: () => {
       server.closeAllConnections();

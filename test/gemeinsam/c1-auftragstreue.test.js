@@ -105,7 +105,6 @@ test("Cross-Locale: jede Sprache markiert Nebenthemen als irrelevant + behaelt d
     assert.match(sys, /IRRELEVANT|SANS PERTINENCE/, `${lang}: Nebenthema-Marker fehlt`);
     for (const key of [
       '"summary"',
-      '"actionItems"',
       '"objective_achieved"',
       '"outcome"',
       '"commitments"',
@@ -121,13 +120,14 @@ test("Cross-Locale: jede Sprache markiert Nebenthemen als irrelevant + behaelt d
 const SCHRITT_KEYS = ["next_steps", "who", "what", "until", "assistant", "customer", "counterparty"];
 
 for (const lang of ["de", "en", "fr"]) {
-  test(`summarizeCall (${lang}) fragt das Modell nach einer Liste mit wer, was und bis wann, nicht nach einem einzelnen Schritt`, async () => {
+  test(`summarizeCall (${lang}) fragt das Modell nach einer Liste mit wer, was und bis wann, nicht nach einem einzelnen Schritt und nicht nach einer zweiten Liste mit Aufgaben`, async () => {
     const call = await store.leseCall(ANRUF[lang]);
     call.language = lang;
     await summarizeCall(call);
     assert.ok(lastRequest, `${lang}: das Modell wurde nicht gefragt`);
     for (const key of SCHRITT_KEYS) assert.ok(lastRequest.system.includes(`"${key}"`), `${lang}: "${key}" fehlt in der Anfrage`);
     assert.ok(!lastRequest.system.includes('"next_step"'), `${lang}: der einzelne Schritt wird weiter erfragt`);
+    assert.ok(!lastRequest.system.includes("actionItems"), `${lang}: Aufgaben werden neben den nächsten Schritten ein zweites Mal erfragt`);
   });
 }
 

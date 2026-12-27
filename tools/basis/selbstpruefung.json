@@ -78,7 +78,6 @@
     "test/anrufe/eigene-nummer-ohne-plattform-gate.test.js",
     "test/anrufe/eigene-zeitzone-ohne-angabe.test.js",
     "test/anrufe/el-abfrage-frist-beim-abheben.test.js",
-    "test/anrufe/el-action-items.test.js",
     "test/anrufe/el-anbieterfehler-anker.test.js",
     "test/anrufe/el-beende-versuch.test.js",
     "test/anrufe/el-boot-rearm.test.js",

@@ -39,18 +39,14 @@ function aufbau({ eingehend = false } = {}) {
   const state = leererZustand();
   const call = eingehend ? seedInboundElCall(state, { answeredVorS: LAUFZEIT_S }) : seedAusgehenderElCall(state, { answeredVorS: LAUFZEIT_S, mitGespraech: true });
   const { store } = baueHarness(state);
-  const gespeichert = { zaehlungen: [], anker: [], aufgaben: [], belege: [], fristen: [] };
-  const { addActionItem, beendeAnrufEinmal } = store;
+  const gespeichert = { zaehlungen: [], anker: [], belege: [], fristen: [] };
+  const { beendeAnrufEinmal } = store;
   const abfrage = new EventEmitter();
   const melde = (ergebnis) => {
     abfrage.emit("aenderung");
     return ergebnis;
   };
   Object.assign(store, {
-    addActionItem: (id, text, typ) => {
-      gespeichert.aufgaben.push([text, typ]);
-      return addActionItem(id, text, typ);
-    },
     recordElDetectorCounts: (_id, zahlen) => gespeichert.zaehlungen.push(zahlen),
     trueUpAnsweredAt: (_id, iso) => gespeichert.anker.push(iso),
     recordCallCostEvidence: (beleg) => gespeichert.belege.push(beleg),
@@ -119,21 +115,6 @@ test("Ein eingehender Anruf uebernimmt keine Anbieter-Zusammenfassung und reift 
   assert.equal(call.summary, null);
   assert.deepEqual(zeilenDes(call), [["caller", "Auf Wiederhoeren"]]);
   assert.deepEqual(gespeichert.belege.filter(({ betragMikroCents }) => betragMikroCents > 0).map(({ nachreifbar }) => nachreifbar), [true]);
-});
-
-test("Naechste Schritte werden mit Datum oder Uhrzeit ein Termin, sonst eine Aufgabe", async () => {
-  const tabelle = [
-    [{ appointment_date: { value: "2026-03-03" } }, "appointment"],
-    [{ appointment_time: { value: "10:30" } }, "appointment"],
-    [{ amount: { value: 12 } }, "todo"],
-  ];
-  for (const [felder, typ] of tabelle) {
-    const data_collection_results = { ...felder, next_steps: { value: "Unterlagen mitbringen" } };
-
-    const { gespeichert } = await beendeUeberAnbieter(fertigesGespraech({ analysis: { data_collection_results } }));
-
-    assert.deepEqual(gespeichert.aufgaben, [["Unterlagen mitbringen", typ]]);
-  }
 });
 
 test("Nur Anbieter-Zeilen mit Text werden Transkript, leere und fehlende Eintraege nicht", async () => {
@@ -275,16 +256,15 @@ async function mitAbgelehnten(lauf) {
 }
 
 test("Nur ein Fristabbruch beim Sichern haelt den Anruf offen, jeder andere Schreibfehler wird gemeldet", { timeout: ZEITGRENZE_MS }, async (t) => {
-  const analysis = { data_collection_results: { next_steps: { value: "Unterlagen mitbringen" } } };
   for (const frist of [true, false]) {
     const { state, call, el, store, abfrage } = aufbau();
     const schreibfehler = Object.assign(new Error("Schreiben abgebrochen"), { frist });
-    store.addActionItem = () => {
+    store.recordProviderCollectedFields = () => {
       throw schreibfehler;
     };
 
     await mitAbgelehnten(async (abgelehnt) => {
-      const { fehler } = await beimAnbieter({ gespraech: fertigesGespraech({ analysis }) }, async () => {
+      const { fehler } = await beimAnbieter({ gespraech: fertigesGespraech() }, async () => {
         const ausgabe = console.error;
         let abrufGescheitert = false;
         console.error = (...teile) => {
@@ -372,4 +352,3 @@ test("Scheitert die Wache des Medienwegs, nennt die Zeile den Anruf und den Grun
   assert.deepEqual(fehler.filter((zeile) => zeile.startsWith("[el-medienweg]")), [`[el-medienweg] Wache gescheitert (call=${call.id}): Weg unlesbar`]);
   assert.equal(gespeichert.zaehlungen.length, 1);
 });
-
