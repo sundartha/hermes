@@ -1,4 +1,4 @@
-import { HTTP_NOT_FOUND } from "../utils/eingang.ts";
+import { HTTP_NOT_FOUND, hoechstensGleichzeitig } from "../utils/eingang.ts";
 import { isDeepStrictEqual } from "node:util";
 import {
   START_ROUTINE,
@@ -267,23 +267,6 @@ function mitEndung(number: Nummer, ergebnis: string): SweepErgebnis {
   return { endung: e164Endung(number.e164), ergebnis };
 }
 
-async function mitBegrenzterParallelitaet<E, R>(
-  eintraege: E[],
-  grenze: number,
-  arbeit: (eintrag: E) => Promise<R>,
-): Promise<R[]> {
-  const ergebnisse = new Array<R>(eintraege.length);
-  const iterator = eintraege.entries();
-  async function bahn() {
-    for (const [index, eintrag] of iterator) {
-      ergebnisse[index] = await arbeit(eintrag);
-    }
-  }
-  const bahnen = Array.from({ length: Math.min(grenze, eintraege.length) }, bahn);
-  await Promise.all(bahnen);
-  return ergebnisse;
-}
-
 async function holeListe(elRead: ElRead, aktive: AktiveNummer[]): Promise<Map<string, Registrierung>> {
   if (!aktive.some((number) => number.providerAgentPhoneNumberId)) return new Map();
   const liste = await elRead.listPhoneNumbers();
@@ -407,8 +390,9 @@ export function makeTrunkSweep({
     }
     const zugangFp = zugangsFingerabdruck(config.voice.elevenLabsInbound.sipUser);
     const { schreibe, pruefeGeschrieben } = makeBelegSchreiber({ nummern, zugangFp, jetzt });
-    const ergebnisse = await mitBegrenzterParallelitaet(aktive, SWEEP_PARALLEL, (nummer) =>
-      pruefeNummer(nummer, { liste, zugangFp, schreibe }),
+    const mitPlatz = hoechstensGleichzeitig(SWEEP_PARALLEL);
+    const ergebnisse = await Promise.all(
+      aktive.map((nummer) => mitPlatz(() => pruefeNummer(nummer, { liste, zugangFp, schreibe }))),
     );
     logger.log(
       trunkSweepErgebnisZeile({ ergebnisse }),
