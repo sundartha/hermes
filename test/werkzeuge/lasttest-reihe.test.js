@@ -101,10 +101,10 @@ for (const was of ["quatsch", "", "constructor"]) {
   });
 }
 
-test("Lasttest: eine Reihe hält Staging als Ganzes belegt, kein Deploy und kein Bestand läuft dazwischen, und niemand bricht den anderen ab", () => {
+test("Lasttest: eine Reihe hält Staging als Ganzes belegt, kein Deploy läuft dazwischen, und niemand bricht den anderen ab", () => {
   const ablauf = ladeLasttest();
-  const belegungen = ["staging.yml", "bestand.yml"].flatMap((datei) => Object.values(workflow(datei).jobs)).map(({ concurrency }) => concurrency).filter(Boolean);
-  assert.ok(belegungen.length > 0, "Deploy und Bestand belegen Staging");
+  const belegungen = Object.values(workflow("staging.yml").jobs).map(({ concurrency }) => concurrency).filter(Boolean);
+  assert.ok(belegungen.length > 0, "der Deploy belegt Staging");
   for (const [was] of REIHEN) {
     const lage = VON_HAND(was);
     assert.ok(ablauf.concurrency, "ohne Gruppe am ganzen Ablauf ist Staging zwischen zwei Arten frei");

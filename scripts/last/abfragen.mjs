@@ -1,6 +1,5 @@
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync } from "node:fs";
 import { env } from "node:process";
-import { setTimeout as pause } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
 import { festerGrund, mitDatenbank, oeffneBestandDatenbank } from "./bestand-datenbank.mjs";
@@ -17,7 +16,6 @@ const LESERECHT_PAUSE_MS = 1000;
 const LESERECHT_PAUSEN = 20;
 const VERBORGEN = "<insufficient privilege>";
 const OHNE_TEXT = "(Text nicht verfügbar)";
-const ABLAGE = "abfragen";
 
 const GRUND_LESERECHT = "abfragen_leserecht_fehlt";
 const RECHT_FEHLT = "42501";
@@ -212,73 +210,9 @@ function gemesseneAbfragen(kontext) {
   );
 }
 
-const teilDatei = (teil) => `${ABLAGE}/teil-${teil}.json`;
-
-async function melden(kontext) {
-  schreibe(kontext, "GITHUB_STEP_SUMMARY", tabelle(await gemesseneAbfragen(kontext)));
-}
-
-async function ablegen(kontext) {
-  const abfragen = await gemesseneAbfragen(kontext);
-  mkdirSync(ABLAGE, { recursive: true });
-  writeFileSync(teilDatei(kontext.umgebung.TEIL), JSON.stringify(abfragen));
-}
-
-function abgelegteAbfragen(teil) {
-  try {
-    return JSON.parse(readFileSync(teilDatei(teil), "utf8"));
-  } catch {
-    return null;
-  }
-}
-
-async function zusammenfassen(kontext) {
-  const teile = JSON.parse(kontext.umgebung.TEILE).map((teil) => ({ teil, abfragen: abgelegteAbfragen(teil) }));
-  const gemessen = teile.filter(({ abfragen }) => abfragen !== null);
-  const ohne = teile.filter(({ abfragen }) => abfragen === null).map(({ teil }) => teil);
-  const bloecke = [];
-  if (gemessen.length > 0) bloecke.push(tabelle(zaehleZusammen(gemessen.flatMap(({ abfragen }) => abfragen))));
-  if (ohne.length > 0) bloecke.push(`Teile ohne Messung: ${ohne.join(", ")}\n`);
-  schreibe(kontext, "GITHUB_STEP_SUMMARY", bloecke.join("\n"));
-}
-
 function schreibe(kontext, ziel, text) {
   if (kontext.umgebung[ziel]) kontext.haengeAn(kontext.umgebung[ziel], text);
 }
-
-function grundAus(fehler) {
-  return fehler.grund ?? fehler.message;
-}
-
-function ohneFarbwechsel(arbeit) {
-  return async (kontext) => {
-    try {
-      await arbeit(kontext);
-    } catch (fehler) {
-      const zeile = `Datenbankabfragen nicht gemessen: ${grundAus(fehler)}`;
-      schreibe(kontext, "GITHUB_STEP_SUMMARY", `${zeile}\n`);
-      kontext.ausgabe(zeile);
-    }
-    return EXIT_GRUEN;
-  };
-}
-
-const MODI = Object.freeze({
-  zuruecksetzen: async (kontext) => {
-    try {
-      await setzeAbfragenZurueck({ ...kontext, adresse: leseAdresse(kontext) });
-    } catch (fehler) {
-      const grund = grundAus(fehler);
-      schreibe(kontext, "GITHUB_OUTPUT", `grund=${grund}\n`);
-      schreibe(kontext, "GITHUB_STEP_SUMMARY", `Abfragestatistik nicht zurückgesetzt, ohne sie startet kein Lauf: ${grund}\n`);
-      abbruch(grund);
-    }
-    return EXIT_GRUEN;
-  },
-  melden: ohneFarbwechsel(melden),
-  ablegen: ohneFarbwechsel(ablegen),
-  zusammenfassen: ohneFarbwechsel(zusammenfassen),
-});
 
 function standardWerkzeuge() {
   return {
@@ -286,13 +220,20 @@ function standardWerkzeuge() {
     oeffneDatenbank: oeffneBestandDatenbank,
     haengeAn: appendFileSync,
     ausgabe: console.log,
-    warte: pause,
   };
 }
 
-export function fuehreAbfragenAus(modus, optionen = {}) {
-  if (!Object.hasOwn(MODI, modus)) return Promise.reject(new Error("Staging-Lastlauf abgebrochen: modus_unbekannt"));
-  return MODI[modus]({ ...standardWerkzeuge(), ...optionen });
+export async function fuehreAbfragenAus(modus, optionen = {}) {
+  if (modus !== "melden") throw new Error("Staging-Lastlauf abgebrochen: modus_unbekannt");
+  const kontext = { ...standardWerkzeuge(), ...optionen };
+  try {
+    schreibe(kontext, "GITHUB_STEP_SUMMARY", tabelle(await gemesseneAbfragen(kontext)));
+  } catch (fehler) {
+    const zeile = `Datenbankabfragen nicht gemessen: ${fehler.grund ?? fehler.message}`;
+    schreibe(kontext, "GITHUB_STEP_SUMMARY", `${zeile}\n`);
+    kontext.ausgabe(zeile);
+  }
+  return EXIT_GRUEN;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

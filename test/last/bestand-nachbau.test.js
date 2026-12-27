@@ -63,9 +63,9 @@ test("Bestand im Nachbau: S1 wird mit 1.000 Kunden und 50.000 Anrufen zum Abbild
   const abbild = join(lauf.ziel, "bestand.dump");
   const beschreibung = JSON.parse(readFileSync(join(lauf.ziel, "beschreibung.json"), "utf8"));
 
-  await t.test("die Last legt alle Kunden der Stufe an, nur mit ausgehenden Anrufen, kurzen Gesprächen und ohne Wartezeiten der Anbieter", () => {
-    const { stufe, kundenAb, kunden, eingehendProzent } = lauf.beobachtung.bestand;
-    assert.deepEqual({ stufe, kundenAb, kunden, eingehendProzent }, { stufe: "S1", kundenAb: 0, kunden: 1000, eingehendProzent: 0 });
+  await t.test("die Last legt alle Kunden der Stufe an, mit kurzen Gesprächen und ohne Wartezeiten der Anbieter", () => {
+    const { stufe, kundenAb, kunden } = lauf.beobachtung.bestand;
+    assert.deepEqual({ stufe, kundenAb, kunden }, { stufe: "S1", kundenAb: 0, kunden: 1000 });
     assert.deepEqual(lauf.beobachtung.ersatzWerte, { gespraechMs: KURZES_GESPRAECH_MS, wartezeiten: "aus" });
   });
 

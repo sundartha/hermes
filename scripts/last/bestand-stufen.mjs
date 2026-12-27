@@ -18,35 +18,20 @@ const SEKUNDEN_JE_MINUTE = 60;
 export const LAUFZEIT_TEIL_S = LAUFZEIT_TEIL_MIN * SEKUNDEN_JE_MINUTE;
 export const JOB_FRIST_MIN = 350;
 
-export function dauerJeKunde(stufe) {
+function dauerJeKunde(stufe) {
   return KUNDE_GRUNDDAUER_S + STUFEN[stufe].anrufe * ANRUF_DAUER_S;
 }
 
-export function bedarfJeKunde(stufe) {
-  const { anrufe } = STUFEN[stufe];
-  return { anrufeJeStunde: anrufe, minuten: anrufe };
-}
-
-export function kundenJeTeil(stufe) {
+function kundenJeTeil(stufe) {
   return GLEICHZEITIG * Math.floor(LAUFZEIT_TEIL_S / dauerJeKunde(stufe));
 }
 
-export function vorigeStufe(stufe) {
-  const namen = Object.keys(STUFEN);
-  return namen[namen.indexOf(stufe) - 1];
-}
-
-export function sollAnrufe(stufe, kundenVorher, anrufeVorher) {
-  const { kunden, anrufe } = STUFEN[stufe];
-  return anrufeVorher + (kunden - kundenVorher) * anrufe;
-}
-
-export function teileVon(stufe, kundenVorher = 0, nummerAb = kundenVorher) {
+export function teileVon(stufe) {
   const { kunden } = STUFEN[stufe];
   const jeTeil = kundenJeTeil(stufe);
   const teile = [];
-  for (let angelegt = kundenVorher; angelegt < kunden; angelegt += jeTeil) {
-    teile.push({ teil: teile.length, kundenAb: nummerAb + angelegt - kundenVorher, kunden: Math.min(jeTeil, kunden - angelegt) });
+  for (let kundenAb = 0; kundenAb < kunden; kundenAb += jeTeil) {
+    teile.push({ teil: teile.length, kundenAb, kunden: Math.min(jeTeil, kunden - kundenAb) });
   }
   return teile;
 }

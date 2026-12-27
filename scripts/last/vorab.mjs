@@ -79,7 +79,7 @@ export function leseZugaenge(umgebung, verlangt = ZUGAENGE) {
   return werte;
 }
 
-export function leseErsatzUrsprung(adresse) {
+function leseErsatzUrsprung(adresse) {
   const ziel = URL.canParse(adresse) ? new URL(adresse) : undefined;
   if (ziel === undefined || ziel.protocol !== "https:" || ziel.username !== "" || ziel.password !== "") {
     abbruch("ersatz_adresse_unerlaubt", "STAGING_ERSATZ_ADRESSE muss eine https-Adresse ohne Zugangsdaten sein.");
@@ -102,10 +102,6 @@ async function holeStatus({ abfrage, basis, statusToken }) {
 }
 
 const telefoniertOhneEchte = (antwort) => antwort.headers.get(ANRUFE_KOPF) === OHNE_ECHTE_TELEFONIE;
-
-export async function pruefeTelefonie(zugang) {
-  if (!telefoniertOhneEchte(await holeStatus(zugang))) abbruch(...TELEFONIE_NICHT_BELEGT);
-}
 
 function zeigtAufUrsprung(antwort, basis, ursprung) {
   const ziel = antwort.status >= HTTP_WEITERLEITUNG_AB && antwort.status < HTTP_WEITERLEITUNG_BIS ? antwort.headers.get("location") : null;
