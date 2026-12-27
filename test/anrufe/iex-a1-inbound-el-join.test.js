@@ -11,7 +11,7 @@ import { anrufFuehrtTelnyxSip, recordElevenLabsKostenBelege } from "../../src/bi
 import { CONVERSATION_DONE_MIT_KOSTEN } from "../fixtures/elevenlabs-conversations.js";
 import { pgSpeicherMitAbfrageFristen } from "../gemeinsam/pg-speicher-mit-fristen.js";
 import { withFetch } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID as BOOTSTRAP, warteBis } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID as BOOTSTRAP, kostenbelegeVon, warteBis } from "../pg-helpers.js";
 
 const { makeElevenLabsOutbound } = elevenlabsOutbound();
 
@@ -102,7 +102,7 @@ function seedOutboundEl({ costProfile, conversationId }) {
 }
 
 async function traegerZeile(callId, traeger) {
-  return (await pgStore.callCostEvidence(callId)).find((zeile) => zeile.traeger === traeger);
+  return (await kostenbelegeVon(pgStore, callId)).find((zeile) => zeile.traeger === traeger);
 }
 
 async function ergebniswegFertig(callId) {
@@ -188,7 +188,7 @@ test("IEX-A1-6: recordElevenLabsKostenBelege mit erwarteTelnyxSip false schreibt
     erwarteTelnyxSip: false,
     jetzt: () => new Date("2026-06-01T10:00:00.000Z"),
   });
-  const traeger = (await pgStore.callCostEvidence(callId)).map((zeile) => zeile.traeger);
+  const traeger = (await kostenbelegeVon(pgStore, callId)).map((zeile) => zeile.traeger);
   assert.deepEqual(traeger, [KOSTENART.ELEVENLABS_CONVAI]);
 });
 
