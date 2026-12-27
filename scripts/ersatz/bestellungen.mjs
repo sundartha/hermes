@@ -1,55 +1,78 @@
-import { antworteJson, HTTP_OK, HTTP_UNGUELTIG, jsonVon, passtAufWege, unbekannterWeg, weg } from "./hilfe.mjs";
+import { antworteJson, findeInRouten, HTTP_NICHT_GEFUNDEN, HTTP_OK, HTTP_UNGUELTIG, jsonVon, passtAufWege, unbekannterWeg, weg } from "./hilfe.mjs";
 
-const BESTELLUNGEN_PFAD = "/ersatz/bestellungen";
+const BESTELLEN = weg("POST", "/ersatz/bestellungen");
+const ZURUECKNEHMEN = weg("DELETE", "/ersatz/bestellungen/{id}");
 const STATUS_MINDESTENS = 200;
 const STATUS_HOECHSTENS = 599;
 const ALLE = "alle";
-const VORGABEN = Object.freeze({ inhalt: "", anzahl: 1 });
 
 const REGELN = new Map([
   ["status", { gilt: (wert) => Number.isInteger(wert) && wert >= STATUS_MINDESTENS && wert <= STATUS_HOECHSTENS, erlaubt: `eine ganze Zahl von ${STATUS_MINDESTENS} bis ${STATUS_HOECHSTENS}` }],
   ["inhalt", { gilt: (wert) => typeof wert === "string", erlaubt: "Text" }],
+  ["ausbleibt", { gilt: (wert) => wert === true, erlaubt: "true" }],
   ["anzahl", { gilt: (wert) => wert === ALLE || (Number.isInteger(wert) && wert >= 1), erlaubt: `eine ganze Zahl ab 1 oder "${ALLE}"` }],
 ]);
 const ANGABEN = ["methode", "pfad", ...REGELN.keys()];
+const ANTWORT = Object.freeze({ noetig: ["status", "inhalt", "anzahl"], vorgaben: { inhalt: "", anzahl: 1 } });
+const KEINE_ANTWORT = Object.freeze({ noetig: ["ausbleibt", "anzahl"], vorgaben: { anzahl: 1 } });
 
 export function pruefeBestellung(koerper, kenntWeg) {
   const fremd = Object.keys(koerper).find((name) => !ANGABEN.includes(name));
   if (fremd !== undefined) return { fehler: `${fremd} gibt es nicht, erlaubt sind ${ANGABEN.join(", ")}` };
   if (!kenntWeg(koerper.methode, koerper.pfad)) return { fehler: unbekannterWeg(koerper.methode, koerper.pfad) };
-  const bestellung = { ...VORGABEN, ...koerper };
-  const verletzt = [...REGELN].find(([name, { gilt }]) => !gilt(bestellung[name]));
-  if (verletzt) return { fehler: `${verletzt[0]} muss ${verletzt[1].erlaubt} sein` };
+  const bleibtAus = "ausbleibt" in koerper;
+  if (bleibtAus && ("status" in koerper || "inhalt" in koerper)) return { fehler: "ausbleibt gilt nur ohne status und inhalt" };
+  const { noetig, vorgaben } = bleibtAus ? KEINE_ANTWORT : ANTWORT;
+  const bestellung = { ...vorgaben, ...koerper };
+  const verletzt = noetig.find((name) => !REGELN.get(name).gilt(bestellung[name]));
+  if (verletzt) return { fehler: `${verletzt} muss ${REGELN.get(verletzt).erlaubt} sein` };
   return { bestellung };
 }
 
 export function erzeugeBestellungen(kenntWeg) {
-  const offene = new Map();
+  const bestellungen = new Map();
   let vergeben = 0;
 
-  const nimmAn = ({ methode, pfad, status, inhalt, anzahl }) => {
+  const nimmAn = ({ methode, pfad, anzahl, ...antwortweise }) => {
     vergeben += 1;
     const id = `bestellung_${vergeben}`;
-    offene.set(id, { passt: passtAufWege([weg(methode, pfad)]), status, inhalt, uebrig: anzahl === ALLE ? Infinity : anzahl });
+    const { promise: zurueckgenommen, resolve: nimmZurueck } = Promise.withResolvers();
+    bestellungen.set(id, { ...antwortweise, passt: passtAufWege([weg(methode, pfad)]), uebrig: anzahl === ALLE ? Infinity : anzahl, zurueckgenommen, nimmZurueck });
     return id;
   };
+
+  const bestelle = ({ roh, antwort }) => {
+    const { bestellung, fehler } = pruefeBestellung(jsonVon(roh), kenntWeg);
+    if (fehler) return antworteJson(antwort, HTTP_UNGUELTIG, { fehler });
+    return antworteJson(antwort, HTTP_OK, { id: nimmAn(bestellung) });
+  };
+
+  const nimmZurueck = ({ antwort }, id) => {
+    const bestellung = bestellungen.get(id);
+    if (!bestellung) return antworteJson(antwort, HTTP_NICHT_GEFUNDEN, { fehler: `die Bestellung ${id} gibt es nicht` });
+    bestellungen.delete(id);
+    bestellung.nimmZurueck();
+    return antworteJson(antwort, HTTP_OK, { id });
+  };
+
+  const finde = findeInRouten([
+    [BESTELLEN, bestelle],
+    [ZURUECKNEHMEN, nimmZurueck],
+  ]);
 
   return {
     name: "ersatz",
     zugang: () => "bearer",
-    wege: [weg("POST", BESTELLUNGEN_PFAD)],
-    behandle({ roh, antwort }) {
-      const { bestellung, fehler } = pruefeBestellung(jsonVon(roh), kenntWeg);
-      if (fehler) return antworteJson(antwort, HTTP_UNGUELTIG, { fehler });
-      return antworteJson(antwort, HTTP_OK, { id: nimmAn(bestellung) });
+    wege: [BESTELLEN, ZURUECKNEHMEN],
+    behandle(anfrage) {
+      const { ziel, treffer } = finde(anfrage.methode, anfrage.pfad);
+      return ziel(anfrage, treffer[1]);
     },
     nimmNaechste(methode, pfad) {
-      const gefunden = [...offene].find(([, { passt }]) => passt(methode, pfad));
-      if (!gefunden) return undefined;
-      const [id, bestellung] = gefunden;
-      bestellung.uebrig -= 1;
-      if (bestellung.uebrig === 0) offene.delete(id);
-      return bestellung;
+      const naechste = [...bestellungen.values()].find(({ uebrig, passt }) => uebrig > 0 && passt(methode, pfad));
+      if (naechste) naechste.uebrig -= 1;
+      return naechste;
     },
+    halte: ({ zurueckgenommen }, antwort) => Promise.race([zurueckgenommen, new Promise((fertig) => antwort.once("close", fertig))]),
   };
 }

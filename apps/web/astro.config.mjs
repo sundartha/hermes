@@ -26,6 +26,11 @@ export default defineConfig({
     inlineStylesheets: "never",
   },
   vite: {
+    server: {
+      fs: {
+        allow: [".", "../../src/ui"].map((pfad) => fileURLToPath(new URL(pfad, import.meta.url))),
+      },
+    },
     build: {
       assetsInlineLimit: 0,
     },

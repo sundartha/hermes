@@ -25,7 +25,13 @@ function einsetzen(geruest: string, marke: string, text: string): string {
   return geruest.replace(marke, () => text);
 }
 
-export function geruestFuellen({ geruest, aussehen, fluegel }: { geruest: string; aussehen: string; fluegel: WingVariant }): string {
+interface Karte {
+  geruest: string;
+  aussehen: string;
+  fluegel: WingVariant;
+}
+
+export function geruestFuellen({ geruest, aussehen, fluegel }: Karte): string {
   const { css, markup } = FLUEGEL_JE_VARIANTE[fluegel];
   return einsetzen(geruest, MARKE_AUSSEHEN, aussehen)
     .replace(MARKE_KARTEN_CSS, () => HUD_CARD_CSS)
@@ -34,3 +40,18 @@ export function geruestFuellen({ geruest, aussehen, fluegel }: { geruest: string
 }
 
 export const codeEinsetzen = (geruest: string, skript: string): string => einsetzen(geruest, MARKE_CODE, skript);
+
+const EIGENE_VORGABEN = ":host{all:initial;display:block;visibility:inherit}";
+
+function zwischen(seite: string, anfang: string, ende: string): string {
+  const von = seite.indexOf(anfang);
+  const bis = seite.indexOf(ende, von);
+  if (von === -1 || bis === -1) throw new Error(`Gerüst: ${anfang} … ${ende} fehlt`);
+  return seite.slice(von + anfang.length, bis);
+}
+
+export function schattenInhalt(karte: Karte): string {
+  const seite = codeEinsetzen(geruestFuellen(karte), "");
+  const stile = zwischen(seite, "<style>", "</style>").replaceAll(":root", ":host");
+  return `<style>${EIGENE_VORGABEN}${stile}</style>${zwischen(seite, "<body>", "</body>")}`;
+}

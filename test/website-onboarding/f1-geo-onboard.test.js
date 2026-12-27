@@ -88,7 +88,7 @@ test("Onboard mit body.country=GB -> GB mit Londoner Zeitzone (case-insensitiv)"
   }
 });
 
-test("LANG-23 (Mechanismus, gruen) - parallele Onboards bleiben isoliert (kein Geo-/Sprach-Mix)", async () => {
+test("Zwei gleichzeitige Anmeldungen aus Frankreich und Großbritannien behalten je ihr Land, ihre Zeitzone und ihre Nummer", async () => {
   const app = await startOnboardApp();
   try {
     const [frRes, gbRes] = await Promise.all([
@@ -114,7 +114,7 @@ test("LANG-23 (Mechanismus, gruen) - parallele Onboards bleiben isoliert (kein G
   }
 });
 
-test("LAW-22 (Mechanismus, gruen) - zwei parallele US-Onboards bleiben isoliert (je US, eigene Nummer)", async () => {
+test("Zwei gleichzeitige Anmeldungen aus den USA bekommen je einen eigenen Kunden und eine eigene Nummer", async () => {
   const app = await startOnboardApp();
   try {
     const [resA, resB] = await Promise.all([

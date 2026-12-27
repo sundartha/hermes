@@ -8,6 +8,7 @@ import { STRIPE_ROUTEN_GEHEIMNIS } from "../gemeinsam/erfundene-geheimnisse.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 import { operatorAuthPassThrough, startRouterApp } from "../operator-route-app.js";
 import { makePgStore, pgliteAlsRolleOhneSuperuser } from "../pg-helpers.js";
+import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { stripeAboAttrappe } from "../helpers/stripe-abo-attrappe.js";
 import { jetztMs } from "../../src/utils/zeitquelle.ts";
 
@@ -26,20 +27,8 @@ const PERIODENBEGINN = 1_893_456_000;
 const PERIODENENDE = 1_896_134_400;
 const SUSPENDIERT = "2026-01-01T00:00:00.000Z";
 const ZEILE_SQL = "SELECT status, kyc_level, suspended_at, abo_zustand FROM tenant WHERE id = $1";
-const KYC_SCHREIBEN = /^\s*UPDATE\s+tenant\s+SET\s+kyc_level\b/i;
-const SPERRE_SCHREIBEN = /^\s*UPDATE\s+tenant\s+SET\s+suspended_at\b/i;
-const SPERRE_LESEN = /^\s*SELECT\b[\s\S]*\bkyc_level\b[\s\S]*\bFROM\s+tenant\s+WHERE\s+id\s*=/i;
 
-function runnerFuer(db, vorQuery = () => {}) {
-  const client = {
-    query: async (text, params) => {
-      await vorQuery(text);
-      return db.query(text, params);
-    },
-    exec: (sql) => db.exec(sql),
-  };
-  return { withClient: (fn) => fn(client) };
-}
+const runnerFuer = (db) => ({ withClient: (fn) => fn(db) });
 
 async function instanz(runner) {
   const speicher = makePgStore(runner);
@@ -50,6 +39,11 @@ async function instanz(runner) {
 const gemeinsam = await pgliteAlsRolleOhneSuperuser();
 await instanz(runnerFuer(gemeinsam));
 let laufendeNummer = 0;
+
+const sqlGemeinsam = (text) => gemeinsam.query(text);
+const aendernScheitert = (t, tenant, spalte) =>
+  stoereDatenbank(t, sqlGemeinsam, { tabelle: "tenant", bei: "UPDATE", wenn: `NEW.id = '${tenant}' AND NEW.${spalte} IS DISTINCT FROM OLD.${spalte}` });
+const lesenScheitert = (t, tenant) => stoereDatenbank(t, sqlGemeinsam, { tabelle: "tenant", bei: "lesen", wenn: `gelesen.id = '${tenant}'` });
 
 function neuerName(art) {
   laufendeNummer += 1;
@@ -191,16 +185,11 @@ test("Scheitert beim Abo-Ende nur das Schreiben der Sperre, antwortet die Meldun
     abo_zustand: "aktiv",
     kyc_level: "card",
   });
-  const zustand = { kaputt: false };
-  const a = await instanz(
-    runnerFuer(gemeinsam, (text) => {
-      if (zustand.kaputt && SPERRE_SCHREIBEN.test(text)) throw new Error("Datenbank weg");
-    }),
-  );
+  const a = await instanz(runnerFuer(gemeinsam));
 
-  zustand.kaputt = true;
+  const stoerung = await aendernScheitert(t, tenant, "suspended_at");
   const antwort = await an(a, beendet(kunde, "evt_ende_kaputt"));
-  zustand.kaputt = false;
+  await stoerung.beheben();
 
   assert.equal(antwort.status, HTTP_UNAVAILABLE, "Stripe stellt die Meldung erneut zu");
   assert.deepEqual(antwort.koerper, { error: "event_not_applied" });
@@ -218,16 +207,11 @@ test("Scheitert das Schreiben der KYC-Stufe, antwortet die Meldung bezahlt 503 u
   fehlerausgabeStumm(t);
   const { tenant, kunde } = neuerName("kyc_kaputt");
   await kundeEintragen(tenant, { stripe_customer_id: kunde });
-  const zustand = { kaputt: false };
-  const a = await instanz(
-    runnerFuer(gemeinsam, (text) => {
-      if (zustand.kaputt && KYC_SCHREIBEN.test(text)) throw new Error("Datenbank weg");
-    }),
-  );
+  const a = await instanz(runnerFuer(gemeinsam));
 
-  zustand.kaputt = true;
+  const stoerung = await aendernScheitert(t, tenant, "kyc_level");
   const antwort = await an(a, bezahlt(kunde, "evt_kyc_kaputt"));
-  zustand.kaputt = false;
+  await stoerung.beheben();
 
   assert.equal(antwort.status, HTTP_UNAVAILABLE, "Stripe stellt die Meldung erneut zu");
   assert.deepEqual(antwort.koerper, { error: "event_not_applied" });
@@ -244,16 +228,11 @@ test("Scheitert das Aufheben der Sperre, antwortet die Meldung bezahlt 503 und d
   fehlerausgabeStumm(t);
   const { tenant, kunde } = neuerName("sperre_kaputt");
   await kundeEintragen(tenant, { stripe_customer_id: kunde, suspended_at: SUSPENDIERT });
-  const zustand = { kaputt: false };
-  const a = await instanz(
-    runnerFuer(gemeinsam, (text) => {
-      if (zustand.kaputt && SPERRE_SCHREIBEN.test(text)) throw new Error("Datenbank weg");
-    }),
-  );
+  const a = await instanz(runnerFuer(gemeinsam));
 
-  zustand.kaputt = true;
+  const stoerung = await aendernScheitert(t, tenant, "suspended_at");
   const antwort = await an(a, bezahlt(kunde, "evt_sperre_kaputt"));
-  zustand.kaputt = false;
+  await stoerung.beheben();
 
   assert.equal(antwort.status, HTTP_UNAVAILABLE);
   assert.deepEqual(antwort.koerper, { error: "event_not_applied" });
@@ -308,16 +287,11 @@ test("POST /api/onboard/retry: ist die Sperre des Kunden nicht lesbar, antwortet
   fehlerausgabeStumm(t);
   const { tenant } = neuerName("retry_unlesbar");
   await kundeEintragen(tenant, { kyc_level: "card" });
-  const zustand = { kaputt: false };
-  const b = await instanz(
-    runnerFuer(gemeinsam, (text) => {
-      if (zustand.kaputt && SPERRE_LESEN.test(text)) throw new Error("Datenbank weg");
-    }),
-  );
+  const b = await instanz(runnerFuer(gemeinsam));
 
-  zustand.kaputt = true;
+  const stoerung = await lesenScheitert(t, tenant);
   const antwort = await retryAn(b, tenant);
-  zustand.kaputt = false;
+  await stoerung.beheben();
 
   assert.equal(antwort.status, HTTP_UNAVAILABLE, JSON.stringify(antwort.body));
   assert.deepEqual(antwort.body, { error: "persist_error" }, "ein Lesefehler ist kein Urteil über die Freischaltung");

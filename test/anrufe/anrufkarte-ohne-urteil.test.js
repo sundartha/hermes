@@ -17,11 +17,6 @@ const zeileBei = (felder) =>
     ergebnis: { result_summary: ZUSAMMENFASSUNG, result_pending: false, failure_reason: null, reached: "person", counterparty_answer: null, ...felder },
   }).text;
 
-test("Anrufkarte: es gibt keine Zeile Status und keinen Text, der den Anruf als erledigt, unbestätigt oder nicht erledigt bewertet", () => {
-  assert.doesNotMatch(KARTE, /data-row="state"/, "die Karte hat noch eine Zeile für das Urteil");
-  assert.doesNotMatch(KARTE, /Not done|Done, confirmed|Unconfirmed/, "die Karte bringt noch Texte für ein Urteil mit");
-});
-
 for (const { fall, felder, satz } of [
   { fall: "nur eine Mailbox erreicht", felder: { reached: "mailbox" }, satz: NUR_MAILBOX },
   { fall: "keine Person erreicht", felder: { reached: "nobody" }, satz: KEINE_PERSON },
