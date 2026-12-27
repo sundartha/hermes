@@ -17,6 +17,7 @@ import {
 } from "../../utils/eingang.ts";
 import { config } from "../../config.ts";
 import { promptLineRejection } from "../../routes/_validation.ts";
+import { gekuerzteNummer } from "../nummer-kuerzen.ts";
 import { selfServicePatch, lockedSelfServiceKeys } from "../self-service.js";
 import { greetingTemplatesFor, PERSONA_STYLE_IDS, localeFor, widerrufZustimmung, nummerStatusText } from "../../i18n/eingang.ts";
 import {
@@ -70,14 +71,6 @@ function agentView({ number, numberStatus, numberCountry }, { ownerName, sprache
     numberStatusText: nummerStatusText(sprache, numberStatus),
     numberCountry,
   };
-}
-
-const MASKE_VORNE = 3;
-const MASKE_HINTEN = 4;
-
-function maskPrivateNumber(e164) {
-  if (!e164) return null;
-  return `${e164.slice(0, MASKE_VORNE)}…${e164.slice(-MASKE_HINTEN)}`;
 }
 
 async function paymentView({ config, store }, { tenant, sprache, aboLesung, nummernsicht }) {
@@ -182,7 +175,7 @@ async function bestaetigeHandy({ bereiche, audit }, req, res) {
   }
   audit("self_service_private_number", req, `outcome=${bestaetigt ? "confirmed" : "confirm_rejected"}`);
   if (!bestaetigt) return res.status(HTTP_CONFLICT).json({ error: "private_number_not_confirmed" });
-  res.json({ ok: true, hasPrivateNumber: true });
+  res.json({ ok: true, privateNumber: gekuerzteNummer(privateNumber) });
 }
 
 async function berichtigeEmail({ bereiche, emailBerichtigen, audit }, req, res) {
@@ -252,7 +245,7 @@ async function zustandAntworten({ accounts, config, store }, ergebnis) {
     formatLocale: localeFor(language).dateLocale,
     greetingTemplates: greetingTemplatesFor(language),
     personaStyleIds: PERSONA_STYLE_IDS,
-    privateNumber: maskPrivateNumber(kunde.privateNumber),
+    privateNumber: gekuerzteNummer(kunde.privateNumber),
     handyFenster: kunde.handyFenster,
     accountEmail,
     emailBerichtigbar,

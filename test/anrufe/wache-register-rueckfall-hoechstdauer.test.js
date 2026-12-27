@@ -9,7 +9,7 @@ import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
 import { stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
-import { poolAufPglite, serverImportieren } from "../abrechnung/server-mit-testdatenbank.js";
+import { poolAufPglite, serverImportieren, sqlWieHermes } from "../abrechnung/server-mit-testdatenbank.js";
 import { steuereTestUhr } from "../../src/utils/zeitquelle.ts";
 
 const MANDANT = "t_wache_rueckfall";
@@ -166,17 +166,6 @@ after(() => {
 const fristenFehler = () => fehlerzeilen.filter((zeile) => zeile.includes(FRISTEN_FEHLER)).length;
 
 const warteAuf = (t, bedingung) => warteBis(t, { quellen: [aussenwelt] }, bedingung);
-
-const poolWieHermes = new pg.Pool();
-
-async function sqlWieHermes(text) {
-  const verbindung = await poolWieHermes.connect();
-  try {
-    return await verbindung.query(text);
-  } finally {
-    verbindung.release();
-  }
-}
 
 async function fristenHolenScheitert(t) {
   const vorher = fristenFehler();

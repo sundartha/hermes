@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { ANONYMOUS, HTTP, SKIP, json } from "./bezahlseite.js";
 import { NO_ANSWER } from "./neue-seite-im-browser.js";
 import { NO_SHEET } from "./neuer-kundenbereich-blatt.js";
-import { CARD_TEXT, EMAIL, assertTranslated, cardSays, clickLanguage, comeBackAfterAMinute } from "./neuer-kundenbereich-im-browser.js";
+import { CARD_TEXT, EMAIL, WAITING_FOR_CALL, assertTranslated, callerSeen, cardSays, clickLanguage, comeBackAfterAMinute } from "./neuer-kundenbereich-im-browser.js";
 import { accountPage, EXPIRED, LONG_ENOUGH_FOR_A_REQUEST_MS, SERVER_ERROR, customer, SEEN, EVERYTHING_SHOWN, messageSays, button, SIGN_IN_LINK, look, pause, shownMessage, shownAccount, click, waitUntil } from "./neuer-kundenbereich-nach-kauf.js";
 
 const STATE_PATH = "/api/self-service/state";
@@ -164,36 +164,48 @@ describe("Kundenbereich: Der Käufer berichtigt seine E-Mail", { skip: SKIP }, (
 });
 
 describe("Kundenbereich: Der Käufer ändert erst sein Handy und dann seine E-Mail, und der Kontostand lädt dazwischen nicht neu", { skip: SKIP }, () => {
-  const PHONE_BEFORE = "+43…4321";
-  const PHONE_AFTER = "+49…0012";
+  const PHONE_BEFORE = "+43 660 ••• 21";
+  const PHONE_AFTER = "+49 151 ••• 23";
+  const CALLER = "+4915112345623";
   const NO_PHONE = "Noch keins";
   const OPEN_PHONE_WINDOW = `(() => {
     const row = [...document.querySelectorAll("aside *")].findLast((one) => one.checkVisibility() && /Dein Handy/.test(one.innerText) && one.querySelector("button"));
     return [...(row?.querySelectorAll("button") ?? [])].find((one) => one.checkVisibility());
   })()`;
-  const PHONE_FIELD = `[...document.querySelectorAll('dialog[open] input[type="tel"]')].find((input) => input.checkVisibility())`;
+  const THAT_IS_ME = /^Ja, das bin ich$/;
 
-  async function replacePhone(tab) {
+  async function replacePhone({ tab, answerWith, showing }) {
+    answerWith({ state: showing({ handyFenster: WAITING_FOR_CALL }) });
     await click(tab, CHANGE);
-    await tab.until("Das Feld für die neue Nummer steht da", `Boolean(${PHONE_FIELD})`);
-    await tab.evaluate(`${PHONE_FIELD}.focus()`);
-    await tab.type("+49 171 3920012");
-    await tab.press("Enter");
+    await tab.until("Die Seite wartet auf den Anruf", `${SEEN}.text.includes("Ruf jetzt Hermes an.")`);
+    answerWith({ state: showing({ handyFenster: callerSeen(CALLER) }) });
+    await tab.until("Die Seite fragt, ob das die Nummer des Kunden ist", `Boolean(${button(THAT_IS_ME)})`);
+    answerWith({ state: SERVER_ERROR });
+    await click(tab, THAT_IS_ME);
   }
 
-  for (const { what, change, done, stored, cardLater } of [
-    { what: "ersetzt", change: replacePhone, done: "Gespeichert", stored: PHONE_AFTER, cardLater: PHONE_AFTER },
-    { what: "entfernt", change: (tab) => click(tab, /^Entfernen$/), done: "Entfernt", stored: null, cardLater: NO_PHONE },
+  async function removePhone({ tab, answerWith }) {
+    answerWith({ state: SERVER_ERROR });
+    await click(tab, /^Entfernen$/);
+  }
+
+  for (const { what, change, done, stored, cardAfter } of [
+    { what: "ersetzt", change: replacePhone, done: `Hermes erkennt dich an ${PHONE_AFTER}`, stored: PHONE_AFTER, cardAfter: PHONE_AFTER },
+    { what: "entfernt", change: removePhone, done: "Entfernt", stored: null, cardAfter: NO_PHONE },
   ]) {
     test(`Handynummer ${what}: Nach dem Speichern der E-Mail steht die alte Handynummer nicht wieder in der Karte`, async () => {
       const server = correctableCustomer({ privateNumber: PHONE_BEFORE });
-      const savePhone = json(HTTP.ok, { ok: true, hasPrivateNumber: Boolean(stored) });
-      await visit({ ...server, savePhone }, async ({ tab, answerWith }) => {
+      const showing = (options) => correctableCustomer({ privateNumber: PHONE_BEFORE, ...options }).state;
+      const phoneAnswers = {
+        connectPhone: json(HTTP.ok, { ok: true }),
+        confirmPhone: json(HTTP.ok, { ok: true, privateNumber: PHONE_AFTER }),
+        removePhone: json(HTTP.ok, { ok: true, hasPrivateNumber: false }),
+      };
+      await visit({ ...server, ...phoneAnswers }, async ({ tab, answerWith }) => {
         await tab.until("Die bisherige Handynummer steht in der Karte", cardSays(PHONE_BEFORE));
         await tab.clickOn("Knopf bei „Dein Handy“", OPEN_PHONE_WINDOW);
         await tab.until("Das Fenster „Dein Handy“ ist offen", `Boolean(${button(CHANGE)})`);
-        answerWith({ state: SERVER_ERROR });
-        await change(tab);
+        await change({ tab, answerWith, showing });
         await tab.until(`„${done}“ steht im Fenster`, `${SEEN}.text.includes("${done}")`);
         await closeWindowIfOpen(tab);
         assert.equal(await tab.evaluate(cardSays(PHONE_BEFORE)), false, "Schon vor der E-Mail steht die alte Handynummer wieder da");
@@ -204,12 +216,12 @@ describe("Kundenbereich: Der Käufer ändert erst sein Handy und dann seine E-Ma
         await pause(LONG_ENOUGH_FOR_A_REQUEST_MS);
         const card = await tab.evaluate(CARD_TEXT);
         assert.ok(!card.includes(PHONE_BEFORE), `Die Karte zeigt wieder die alte Handynummer, obwohl sie ${what} ist (gesehen: ${card})`);
-        assert.equal(card.includes(NO_PHONE), !stored, `Die Karte sagt nicht, ob eine Handynummer hinterlegt ist (gesehen: ${card})`);
+        assert.ok(card.includes(cardAfter), `In der Karte fehlt „${cardAfter}“ (gesehen: ${card})`);
 
         answerWith({ state: (language) => customer({ emailBerichtigbar: true, accountEmail: SAVED_EMAIL, privateNumber: stored })(language) });
         await closeWindowIfOpen(tab);
         await comeBackAfterAMinute(tab);
-        await tab.until(`Lädt der Kontostand wieder, steht „${cardLater}“ in der Karte`, cardSays(cardLater));
+        await tab.until(`Lädt der Kontostand wieder, steht „${cardAfter}“ in der Karte`, cardSays(cardAfter));
       });
     });
   }

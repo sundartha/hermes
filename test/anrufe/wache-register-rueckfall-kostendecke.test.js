@@ -1,17 +1,18 @@
-import { test, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BASE_ENV } from "../helpers.js";
 import { pgSpeicherUmgebung } from "../gemeinsam/pg-start-umgebung.js";
+import { halteDatenbankAn, hermesImSelbenProzess, stoereDatenbank } from "../gemeinsam/datenbank-stoerung.js";
 import { setzeFrist } from "../gemeinsam/frist-setzen.js";
 import { aufraeumenVormerken, vorlage } from "../pglite-helfer.js";
-import { poolAufPglite } from "../abrechnung/server-mit-testdatenbank.js";
+import { poolAufPglite, sqlWieHermes } from "../abrechnung/server-mit-testdatenbank.js";
 
+const ZEITGRENZE_MS = 120_000;
 const ANGENOMMEN_AM = "2026-12-10T12:00:00.000Z";
 const FRUEHWARNUNG_UM = "2026-12-10T13:00:00.000Z";
 const HOECHSTDAUER_S = 3600;
 const ZIEL = "+4915799990172";
 const ANRUFER = "+4915799990173";
-const AKTIVE_ANRUFE_SQL = ["status = 'active' ORDER BY seq ASC", "FROM anruf_frist WHERE art = 'beginn'"];
 const EINGANGSTARIF_CENT_JE_MINUTE = 20;
 const TARIF_UND_SPRECHZEIT_FELDER = ["direction", "to", "from", "costProfile", "startedAt", "answeredAt"];
 
@@ -22,34 +23,13 @@ function umgebungSetzen() {
   });
 }
 
-const stoerung = { aktiveLesen: null, loslassen: () => {}, anhalten: () => {} };
-
-function aktiveAnrufeStoerbar(db) {
-  let angehalten = Promise.resolve();
-  stoerung.anhalten = () => {
-    angehalten = new Promise((weiter) => {
-      stoerung.loslassen = weiter;
-    });
-  };
-  const mitGeplanterStoerung = (text, ausfuehren) => {
-    const istAktiveLesen = AKTIVE_ANRUFE_SQL.some((merkmal) => String(text).includes(merkmal));
-    if (istAktiveLesen && stoerung.aktiveLesen === "wirft") return Promise.reject(new Error("aktive Anrufe nicht lesbar (Test)"));
-    if (istAktiveLesen && stoerung.aktiveLesen === "haengt") return angehalten.then(ausfuehren);
-    return ausfuehren();
-  };
-  return {
-    query: (text, params) => mitGeplanterStoerung(text, () => db.query(text, params)),
-    exec: (sql) => mitGeplanterStoerung(sql, () => db.exec(sql)),
-  };
-}
-
 async function datenbankAnlegen(storeHolen) {
   const anlegen = aufraeumenVormerken(storeHolen);
   const db = await anlegen(await vorlage("leer", async () => {}, []));
   await db.exec(`CREATE ROLE rueckfall_kostendecke_app NOSUPERUSER NOBYPASSRLS CREATEROLE;
     GRANT CREATE, USAGE ON SCHEMA public TO rueckfall_kostendecke_app;
     SET ROLE rueckfall_kostendecke_app;`);
-  poolAufPglite(aktiveAnrufeStoerbar(db));
+  poolAufPglite(db);
   return db;
 }
 
@@ -93,10 +73,6 @@ store = await import("../../src/store/eingang.js");
 await store.oeffneSpeicher();
 for (const mandant of Object.values(MANDANTEN)) await mandantAnlegen(mandant);
 const { macheFruehwarnung } = await import("../../src/routes/intern-anrufe-laufend.js");
-after(() => {
-  stoerung.aktiveLesen = null;
-  stoerung.loslassen();
-});
 
 const kennungenImRueckfall = (tenantId) => store.activeCallsFor(tenantId).map((call) => call.id);
 const tarifUndSprechzeit = (call) => Object.fromEntries(TARIF_UND_SPRECHZEIT_FELDER.map((feld) => [feld, call[feld] ?? null]));
@@ -142,20 +118,29 @@ async function fremderAngenommenerAnruf(mandant, id) {
   });
 }
 
-async function mitStoerung(art, pruefung) {
-  stoerung.aktiveLesen = art;
-  try {
-    return await pruefung();
-  } finally {
-    stoerung.aktiveLesen = null;
-  }
+async function mitLesefehler(t, tabelle, pruefung) {
+  const stoerung = await stoereDatenbank(t, sqlWieHermes, { tabelle, bei: "lesen" });
+  const ergebnis = await pruefung();
+  await stoerung.beheben();
+  return ergebnis;
 }
 
-test("Rückfall Kostendecke (1): wirft das Lesen der laufenden Anrufe, zählt der Rückfall den eigenen laufenden Anruf mit Tarif- und Sprechzeit-Feldern wie geschrieben", async () => {
+async function mitHaengendemLesen(t, mandanten, pruefung) {
+  const halt = await halteDatenbankAn(t, hermesImSelbenProzess(sqlWieHermes), { tabelle: "call", bei: "lesen" });
+  const lesungen = mandanten.map(({ id }) => store.activeCallsForSql(id));
+  await halt.erreicht(t);
+  await pruefung();
+  await halt.freigeben();
+  await Promise.all(lesungen);
+  assert.equal(await halt.halte(), mandanten.length, "jedes der Lesen wurde angehalten");
+  await halt.beheben();
+}
+
+test("Rückfall Kostendecke (1): wirft das Lesen der laufenden Anrufe, zählt der Rückfall den eigenen laufenden Anruf mit Tarif- und Sprechzeit-Feldern wie geschrieben", async (t) => {
   const call = await eigenerAngenommenerAnruf(MANDANTEN.decke, { direction: "outbound" });
   const erwartet = await geschriebeneFelder(call.id);
   assert.equal(erwartet.answeredAt, ANGENOMMEN_AM);
-  await mitStoerung("wirft", async () => {
+  await mitLesefehler(t, "call", async () => {
     await assert.rejects(store.activeCallsForSql(MANDANTEN.decke.id));
     await pruefeRueckfallWieZeile(MANDANTEN.decke.id, call.id, erwartet);
   });
@@ -163,29 +148,20 @@ test("Rückfall Kostendecke (1): wirft das Lesen der laufenden Anrufe, zählt de
   assert.deepEqual(kennungenImRueckfall(MANDANTEN.decke.id), [], "ein hier beendeter Anruf zählt im Rückfall nicht mehr");
 });
 
-test("Rückfall Kostendecke (1): hängt das Lesen der laufenden Anrufe, zählt der Rückfall den eigenen laufenden Anruf wie geschrieben", async () => {
+test("Rückfall Kostendecke (1): hängt das Lesen der laufenden Anrufe, zählt der Rückfall den eigenen laufenden Anruf wie geschrieben", { timeout: ZEITGRENZE_MS }, async (t) => {
   const call = await eigenerAngenommenerAnruf(MANDANTEN.decke, { direction: "outbound" });
   const erwartet = await geschriebeneFelder(call.id);
-  stoerung.anhalten();
-  let laufendesLesen;
-  try {
-    laufendesLesen = await mitStoerung("haengt", async () => {
-      const lesen = store.activeCallsForSql(MANDANTEN.decke.id);
-      await pruefeRueckfallWieZeile(MANDANTEN.decke.id, call.id, erwartet);
-      return { lesen };
-    });
-  } finally {
-    stoerung.loslassen();
-  }
-  await laufendesLesen.lesen;
+  await mitHaengendemLesen(t, [MANDANTEN.decke], async () => {
+    await pruefeRueckfallWieZeile(MANDANTEN.decke.id, call.id, erwartet);
+  });
   await store.endCallRecord(call.id);
 });
 
-test("Rückfall Kostendecke (3): ein eingehender eigener Anruf zählt im Rückfall als eingehend mit seinem Kostenprofil, also mit dem Eingangstarif", async () => {
+test("Rückfall Kostendecke (3): ein eingehender eigener Anruf zählt im Rückfall als eingehend mit seinem Kostenprofil, also mit dem Eingangstarif", async (t) => {
   const call = await eigenerAngenommenerAnruf(MANDANTEN.eingang, { direction: "inbound" });
   const erwartet = await geschriebeneFelder(call.id);
   assert.equal(erwartet.direction, "inbound");
-  await mitStoerung("wirft", async () => {
+  await mitLesefehler(t, "call", async () => {
     await assert.rejects(store.activeCallsForSql(MANDANTEN.eingang.id));
     await pruefeRueckfallWieZeile(MANDANTEN.eingang.id, call.id, erwartet);
   });
@@ -200,26 +176,17 @@ test("Rückfall Kostendecke (4): ein nur über leseCall gelesener fremder Anruf 
   assert.deepEqual(kennungenImRueckfall(MANDANTEN.fremd.id), [], "ein nur gelesener fremder Anruf zählt nach gelungenem Lesen nicht im Rückfall der Kostendecke");
 });
 
-test("Rückfall Kostendecke (4): bei laufendem oder gescheitertem letzten Lesen zählt ein fremder laufender Anruf aus dem letzten gelungenen Lesen wie heute", async () => {
+test("Rückfall Kostendecke (4): bei laufendem oder gescheitertem letzten Lesen zählt ein fremder laufender Anruf aus dem letzten gelungenen Lesen wie heute", { timeout: ZEITGRENZE_MS }, async (t) => {
   const id = "call_rk_fremd_gemerkt";
   const mandant = MANDANTEN.fremdGemerkt;
   await fremderAngenommenerAnruf(mandant, id);
   assert.equal((await store.activeCallsForSql(mandant.id)).some((call) => call.id === id), true);
   assert.deepEqual(kennungenImRueckfall(mandant.id), []);
-  stoerung.anhalten();
-  let laufendesLesen;
-  try {
-    laufendesLesen = await mitStoerung("haengt", async () => {
-      const lesen = store.activeCallsForSql(mandant.id);
-      assert.deepEqual(kennungenImRueckfall(mandant.id), [id], "während eines laufenden Lesens zählt der zuletzt gelesene fremde Anruf");
-      return { lesen };
-    });
-  } finally {
-    stoerung.loslassen();
-  }
-  await laufendesLesen.lesen;
+  await mitHaengendemLesen(t, [mandant], async () => {
+    assert.deepEqual(kennungenImRueckfall(mandant.id), [id], "während eines laufenden Lesens zählt der zuletzt gelesene fremde Anruf");
+  });
   assert.deepEqual(kennungenImRueckfall(mandant.id), []);
-  await mitStoerung("wirft", async () => {
+  await mitLesefehler(t, "call", async () => {
     await assert.rejects(store.activeCallsForSql(mandant.id));
     assert.deepEqual(kennungenImRueckfall(mandant.id), [id], "nach gescheitertem Lesen zählt der zuletzt gelesene fremde Anruf");
   });
@@ -227,23 +194,23 @@ test("Rückfall Kostendecke (4): bei laufendem oder gescheitertem letzten Lesen 
   assert.deepEqual(kennungenImRueckfall(mandant.id), [], "nach gescheitertem und danach gelungenem Lesen zählt der nur gelesene fremde Anruf nicht mehr im Rückfall");
 });
 
-test("Rückfall Kostendecke (4): ist der Stand der Frühwarnung nicht lesbar, meldet sie für einen nur gelesenen fremden Anruf keine Überschreitung der Höchstdauer, für den eigenen schon", async () => {
+test("Rückfall Kostendecke (4): ist der Stand der Frühwarnung nicht lesbar, meldet sie für einen nur gelesenen fremden Anruf keine Überschreitung der Höchstdauer, für den eigenen schon", async (t) => {
   const fremd = "call_rk_fremd_warnung";
   await fremderAngenommenerAnruf(MANDANTEN.warnung, fremd);
   assert.equal((await store.leseCall(fremd))?.id, fremd);
   const eigener = await eigenerAngenommenerAnruf(MANDANTEN.warnung, { direction: "outbound" });
   const fruehwarnung = macheFruehwarnung({ store, jetzt: () => Date.parse(FRUEHWARNUNG_UM) });
-  const meldung = await mitStoerung("wirft", () => fruehwarnung());
+  const meldung = await mitLesefehler(t, "anruf_frist", () => fruehwarnung());
   assert.equal(meldung.anrufeUeberHoechstdauer, 1, "die Frühwarnung zählt im Rückfall nur den eigenen Anruf, nicht den nur gelesenen fremden");
   await store.endCallRecord(eigener.id);
 });
 
-test("Rückfall Kostendecke (5): beendet diese Instanz einen eigenen Anruf, zählt ihn der Rückfall nach einem danach gescheiterten Lesen nicht aus dem zuletzt gelesenen Stand", async () => {
+test("Rückfall Kostendecke (5): beendet diese Instanz einen eigenen Anruf, zählt ihn der Rückfall nach einem danach gescheiterten Lesen nicht aus dem zuletzt gelesenen Stand", async (t) => {
   const mandant = MANDANTEN.eigenesEnde;
   const eigener = await eigenerAngenommenerAnruf(mandant, { direction: "outbound" });
   assert.equal((await store.activeCallsForSql(mandant.id)).some((call) => call.id === eigener.id), true);
   await store.endCallRecord(eigener.id);
-  await mitStoerung("wirft", async () => {
+  await mitLesefehler(t, "call", async () => {
     await assert.rejects(store.activeCallsForSql(mandant.id));
     assert.deepEqual(kennungenImRueckfall(mandant.id), [], "ein hier beendeter eigener Anruf zählt auch aus dem zuletzt gelesenen Stand nicht mehr");
   });
@@ -267,7 +234,7 @@ test("Speicher mit Wache-Register: ein als Posteingangseintrag markierter Anruf 
   assert.equal(abruf.marked, 1, "der gelieferte Posteingangseintrag ist danach als gesehen markiert");
 });
 
-test("Rückfall Kostendecke (6): ist das Lesen der laufenden Anrufe gestört, zählt der eigene laufende Anruf von Mandant X nur bei X und nicht bei Mandant Y ohne eigenen Anruf", async () => {
+test("Rückfall Kostendecke (6): ist das Lesen der laufenden Anrufe gestört, zählt der eigene laufende Anruf von Mandant X nur bei X und nicht bei Mandant Y ohne eigenen Anruf", { timeout: ZEITGRENZE_MS }, async (t) => {
   const mitAnruf = MANDANTEN.deckeMitAnruf;
   const ohneAnruf = MANDANTEN.deckeOhneAnruf;
   const call = await eigenerAngenommenerAnruf(mitAnruf, { direction: "inbound" });
@@ -276,22 +243,13 @@ test("Rückfall Kostendecke (6): ist das Lesen der laufenden Anrufe gestört, z�
     assert.deepEqual(kennungenImRueckfall(ohneAnruf.id), [], `${lage}: der laufende Anruf von Mandant X zählt im Rückfall nicht bei Mandant Y`);
     await pruefeRueckfallWieZeile(mitAnruf.id, call.id, erwartet);
   };
-  await mitStoerung("wirft", async () => {
+  await mitLesefehler(t, "call", async () => {
     await assert.rejects(store.activeCallsForSql(ohneAnruf.id));
     await assert.rejects(store.activeCallsForSql(mitAnruf.id));
     await pruefeSperren("Lesen gescheitert");
   });
-  stoerung.anhalten();
-  let laufendesLesen;
-  try {
-    laufendesLesen = await mitStoerung("haengt", async () => {
-      const lesen = [store.activeCallsForSql(ohneAnruf.id), store.activeCallsForSql(mitAnruf.id)];
-      await pruefeSperren("Lesen hängt");
-      return { lesen };
-    });
-  } finally {
-    stoerung.loslassen();
-  }
-  await Promise.all(laufendesLesen.lesen);
+  await mitHaengendemLesen(t, [ohneAnruf, mitAnruf], async () => {
+    await pruefeSperren("Lesen hängt");
+  });
   await store.endCallRecord(call.id);
 });

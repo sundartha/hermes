@@ -74,14 +74,14 @@ async function setup() {
 const getState = (s, cookie = s.cookieB) =>
   request("GET", `${s.base}/api/self-service/state`, { cookie });
 
-test("(a) eigene gesetzte Nummer -> maskiert (+49…4567), volle E.164 NIE im Body (H4)", async () => {
+test("(a) eigene gesetzte Nummer -> maskiert (+49 170 ••• 67), volle E.164 NIE im Body (H4)", async () => {
   const s = await setup();
   try {
     await s.store.setPrivateNumber(TENANT_B, "+49 (170) 123-4567");
     const res = await getState(s);
     assert.equal(res.status, 200);
     const body = JSON.parse(res.body);
-    assert.equal(body.privateNumber, "+49…4567", "Laendercode + letzte 4 Ziffern, Rest maskiert");
+    assert.equal(body.privateNumber, "+49 170 ••• 67", "Vorwahl, drei Ziffern und die letzten zwei, Rest verdeckt");
     assert.equal(res.body.includes("491701234567"), false, "volle E.164 NIE im Body");
     assert.equal(res.body.includes("17012"), false, "mittlere Ziffern NIE im Body");
     assert.equal("privateNumber" in (body.settings || {}), false, "privateNumber NIE in settings");
@@ -109,7 +109,7 @@ test("(c) NIE eine fremde Tenant-Nummer: B sieht nur B's Nummer, nie A's (H3)", 
     const res = await getState(s, s.cookieB);
     assert.equal(res.status, 200);
     const body = JSON.parse(res.body);
-    assert.equal(body.privateNumber, "+49…4567", "B sieht B's maskierte Nummer");
+    assert.equal(body.privateNumber, "+49 170 ••• 67", "B sieht B's maskierte Nummer");
     assert.equal(res.body.includes("1999000111"), false, "A's Ziffern NIE im B-Body");
     assert.equal(res.body.includes("0111"), false, "auch A's letzte 4 Ziffern nicht");
   } finally {
