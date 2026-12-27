@@ -46,6 +46,7 @@ export class Laufzeit {
   private readonly fenster: KartenFenster;
   private readonly anzeige: Anzeige;
   private anker: Anker | null = null;
+  private sichtbar = true;
   private bildId: number | null = null;
   private gezeigtS: number | null = null;
   private letztesZielS: number | null = null;
@@ -75,8 +76,20 @@ export class Laufzeit {
     if (typeof dauer === "number") this.anzeige.setDisplayText(DAUER_ANZEIGE, formatDuration(dauer));
   }
 
+  setzeSichtbar(sichtbar: boolean): void {
+    if (sichtbar === this.sichtbar) return;
+    this.sichtbar = sichtbar;
+    this.gezeigtS = null;
+    this.letztesZielS = null;
+    this.zaehle();
+  }
+
   private verankere(anker: Anker): void {
     this.anker = anker;
+    this.zaehle();
+  }
+
+  private zaehle(): void {
     if (this.bildId !== null) this.fenster.cancelAnimationFrame(this.bildId);
     this.bild();
   }
@@ -104,6 +117,6 @@ export class Laufzeit {
       this.letztesZielS = ziel;
       this.anzeige.setDisplayText(DAUER_ANZEIGE, formatDuration(this.gezeigtS));
     }
-    this.bildId = this.fenster.requestAnimationFrame(this.bild);
+    if (this.sichtbar) this.bildId = this.fenster.requestAnimationFrame(this.bild);
   };
 }

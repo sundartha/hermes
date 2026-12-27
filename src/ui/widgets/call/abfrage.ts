@@ -23,6 +23,7 @@ export interface Ziel {
   status(): string;
   ergebnisSteht(): boolean;
   aktualisierungGestoppt(): void;
+  anrufGemeldet(daten: unknown): void;
   anrufStatus(daten: unknown): void;
   anrufErgebnis(daten: unknown): void;
 }
@@ -97,7 +98,7 @@ export class Abfrage {
       this.beantwortet = true;
       if ("result_pending" in geschoben) this.ziel.anrufErgebnis(geschoben);
       else {
-        this.meldeStatus(geschoben);
+        if (!this.veraltet(geschoben)) this.ziel.anrufGemeldet(geschoben);
         this.frageEchtenStand();
       }
       return;
@@ -114,13 +115,12 @@ export class Abfrage {
     this.nachfrage.gelungen();
     this.beantwortet = true;
     if (werkzeug === TOOL_GET_CALL_RESULT) this.ziel.anrufErgebnis(daten);
-    else this.meldeStatus(daten);
+    else if (!this.veraltet(daten)) this.ziel.anrufStatus(daten);
   }
 
-  private meldeStatus(daten: unknown): void {
+  private veraltet(daten: unknown): boolean {
     const status = feld(daten, "status");
-    if (status && isTerminalStatus(this.ziel.status()) && !isTerminalStatus(status)) return;
-    this.ziel.anrufStatus(daten);
+    return Boolean(status) && isTerminalStatus(this.ziel.status()) && !isTerminalStatus(status);
   }
 
   private verbucheFehler(werkzeug: string): void {

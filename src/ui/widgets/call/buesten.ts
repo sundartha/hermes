@@ -6,7 +6,7 @@ type Bueste = keyof typeof BUESTEN_BILDER;
 
 const OHNE_NUMMER: Bueste = "marcus";
 const REIHENFOLGE: readonly Bueste[] = [OHNE_NUMMER, "cleopatra", "napoleon", "socrates"];
-const BUESTE = "[data-bueste]";
+export const BUESTE = "[data-bueste]";
 
 export function buesteFuer(nummer: string | null): Bueste {
   const ziffern = nummer?.match(/\d/g) ?? [];
@@ -21,8 +21,4 @@ export function verbunden(status: unknown, answeredAt: unknown): boolean {
 export function zeigeBueste(anzeige: Anzeige, nummer: string | null): void {
   const bild = anzeige.element(BUESTE);
   if (bild) bild.src = BUESTEN_BILDER[buesteFuer(nummer)];
-}
-
-export function zeigeVerbunden(anzeige: Anzeige, istVerbunden: boolean): void {
-  anzeige.element(BUESTE)?.toggleAttribute?.("data-verbunden", istVerbunden);
 }

@@ -383,9 +383,6 @@
     }
   },
   "test/gemeinsam/mcp-ui-w1-call-widget.test.js": {
-    "no-param-reassign": {
-      "count": 1
-    },
     "no-restricted-syntax": {
       "count": 3
     }
