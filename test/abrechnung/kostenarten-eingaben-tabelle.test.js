@@ -71,6 +71,7 @@ test("Kostenprofil je Anruf: gespeichertes Profil gewinnt, sonst Herleitung aus 
   const faelle = [
     [{ costProfile: KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI, sipCallId: "sip" }, KOSTENPROFIL.TELNYX_OUTBOUND_EL_CONVAI],
     [{ costProfile: "fremdes_profil", sipCallId: "sip" }, "fremdes_profil"],
+    [{ costProfile: ["telnyx_budget"] }, "telnyx_budget"],
     [{ costProfile: "", sipCallId: "sip" }, ""],
     [{ costProfile: null, sipCallId: "sip" }, KOSTENPROFIL.EL_CONVAI_SIP],
     [{ sipCallId: "sip", direction: "inbound" }, KOSTENPROFIL.EL_CONVAI_SIP],
