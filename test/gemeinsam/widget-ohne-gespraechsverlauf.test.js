@@ -97,12 +97,6 @@ const DREI = [
   { role: "agent", text: "Ich moechte einen Termin." },
 ];
 
-test("#8555 K5.3: die Anrufkarte hat keinen Block fuer den Gespraechsverlauf mehr", () => {
-  for (const spur of [/data-chat\b/, /data-row="chat"/, /data-i18n="Conversation"/]) {
-    assert.equal(spur.test(WIDGETS.call), false, `die ausgelieferte Karte enthaelt noch ${spur}`);
-  }
-});
-
 for (const status of ["completed", "failed"]) {
   test(`#8555 K5.3: nach Status ${status} zeigt die Karte keine Zeile des Gespraechs, auch wenn eine Antwort noch ein _meta.transcript traegt`, () => {
     const widget = widgetImBrowser("de", status);

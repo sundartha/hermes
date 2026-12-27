@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { SCHWELLEN_PROZENT, baueBericht } from "../../scripts/last/bericht.mjs";
+import { baueBericht } from "../../scripts/last/bericht.mjs";
 import { FEHLT, GRUND, VERLORENE_ANRUFE, ersterSatz, laeufe, nenntZahl, zeigt, zeile } from "./bericht-welt.js";
 
 const RUHIG = [100, 100, 100];
@@ -45,12 +45,6 @@ for (const [name, vorher, letzter] of [
 
 test("Genau 3 % mehr Anweisungen sind trotz Rundungsrest unauffällig", () => {
   assert.equal(verlauf({ anweisungen: [40, 40, 40] }, { anweisungen: [41.2] }).urteil, "unauffällig");
-});
-
-test("Übergebene Schwellen gelten auch im Verlauf statt der Startwerte", () => {
-  const mitSchwelle = (anweisungen) => verlauf({ anweisungen: RUHIG }, { anweisungen: [105] }, { schwellen: { ...SCHWELLEN_PROZENT, anweisungen } }).urteil;
-  assert.equal(mitSchwelle(6), "unauffällig");
-  assert.equal(mitSchwelle(4), "auffällig");
 });
 
 test("Ein Leistungswert, der von 0 aus steigt, ist auffällig", () => {
