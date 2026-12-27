@@ -1,18 +1,10 @@
 import { cancelSubscription, resumeSubscription } from "../../lib/api.js";
-import { clearCancelIntent, intentStorage, pendingIntent, rememberCancelIntent } from "../../lib/cancel-intent.js";
+import { CANCEL_HASH, rememberWindow } from "../../lib/window-intent.js";
 import { verbinde } from "./auftrag.js";
 import { verbergeMeldung } from "./meldung.js";
-import { anmeldeAdresse, gewaehlterTarif, zeichneTarif, zeigeAnsicht } from "./seite.js";
-import { meldeAuftragsende, zeigeStand, zeigeStandNachAuftrag } from "./stand.js";
+import { zeigeStandNachAuftrag } from "./stand.js";
 
 const element = (id) => document.getElementById(id);
-
-export function gemerkteAbsicht() {
-  const { cancel, portal, viaLogin } = pendingIntent({ hash: location.hash, storage: intentStorage(), now: Date.now() });
-  return { kuendigen: cancel, kundenportal: portal, nachAnmeldung: viaLogin };
-}
-
-export const vergissAbsicht = () => clearCancelIntent(intentStorage());
 
 function oeffneBereich() {
   const bereich = element("aboKuendigung");
@@ -21,15 +13,8 @@ function oeffneBereich() {
   bereich.scrollIntoView({ block: "nearest" });
 }
 
-export function zeigeKuendigung({ ansicht, stand, angemeldet }) {
-  if (ansicht === "frei") {
-    zeichneTarif(null);
-    element("kuendigenAnmelden").href = anmeldeAdresse(gewaehlterTarif());
-    zeigeAnsicht(angemeldet ? "keinAbo" : "kuendigenAnmelden");
-    return;
-  }
-  zeigeStand({ ansicht, stand });
-  if (stand && !stand.subscription.cancelAt) oeffneBereich();
+export function oeffneKuendigung({ subscription }) {
+  if (!subscription.cancelAt) oeffneBereich();
 }
 
 const KUENDIGEN = {
@@ -37,8 +22,9 @@ const KUENDIGEN = {
   sende: cancelSubscription,
   erreicht: ({ cancelAt }) => Boolean(cancelAt),
   zeige(gefunden) {
-    meldeAuftragsende(gefunden);
-    zeigeKuendigung(gefunden);
+    if (gefunden.angemeldet === false) rememberWindow(CANCEL_HASH);
+    zeigeStandNachAuftrag(gefunden);
+    if (gefunden.stand) oeffneKuendigung(gefunden.stand);
   },
   texte: { erledigt: "buchen.kuendigungGespeichert", gescheitert: "buchen.kuendigungGescheitert", ungewiss: "buchen.kuendigungUngewiss" },
 };
@@ -57,4 +43,3 @@ element("aboKuendigenOeffnen").addEventListener("click", () => {
 });
 verbinde(KUENDIGEN);
 verbinde(ZURUECKNEHMEN);
-element("kuendigenAnmelden").addEventListener("click", () => rememberCancelIntent(intentStorage(), Date.now()));

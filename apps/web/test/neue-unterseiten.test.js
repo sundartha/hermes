@@ -10,7 +10,7 @@ import { CANCEL_BUTTON_LABEL, CANCEL_BUTTON_LABEL_EN } from "../src/lib/subscrib
 import { WIDERRUF_LABEL } from "../src/lib/widerruf.js";
 
 const GATEWAY = "https://app.sundartha.com";
-const CANCEL_IN_CUSTOMER_AREA = `${GATEWAY}/app/bezahlen#kuendigen`;
+const CANCEL_IN_CUSTOMER_AREA = `${GATEWAY}/app#kuendigen`;
 const PREFILL_FROM_ACCOUNT = `${GATEWAY}/api/widerruf/angaben`;
 const CONTACT = "kontakt@sundartha.com";
 const CANCEL_PATH = "/kuendigen";

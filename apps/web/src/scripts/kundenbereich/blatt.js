@@ -8,6 +8,12 @@ export function wireSheet(id) {
   let pulled = 0;
   let pressStartedBeside = false;
 
+  function straighten() {
+    startY = null;
+    sheet.style.transition = "";
+    sheet.style.transform = "";
+  }
+
   function shut() {
     sheet.classList.remove(CLOSING);
     sheet.close();
@@ -15,6 +21,7 @@ export function wireSheet(id) {
 
   function open() {
     sheet.classList.remove(CLOSING);
+    straighten();
     if (!sheet.open) sheet.showModal();
   }
 
@@ -34,11 +41,7 @@ export function wireSheet(id) {
     else sheet.style.transform = "";
   }
 
-  sheet.addEventListener("close", () => {
-    startY = null;
-    sheet.style.transition = "";
-    sheet.style.transform = "";
-  });
+  sheet.addEventListener("close", straighten);
   sheet.querySelector(".kb-zettel-zu").addEventListener("click", close);
   sheet.addEventListener("pointerdown", (event) => {
     pressStartedBeside = event.target === sheet;

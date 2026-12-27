@@ -10,7 +10,7 @@ import {
 
 const PAGE_BEFORE = UNKNOWN_ADDRESS;
 const CANCEL_WITHOUT_LOGIN = "/kuendigen";
-const CANCEL_IN_ACCOUNT = `${PAYMENT_PATH}#kuendigen`;
+const CANCEL_IN_ACCOUNT = `${PAGE}#kuendigen`;
 const HALF = 0.5;
 const READING_TIME_MS = 3000;
 const COPIED = "Kopiert";
@@ -18,14 +18,12 @@ const COPIED = "Kopiert";
 const FOOTER = {
   de: {
     help: "Hilfe",
-    invoices: "Rechnungen",
     legal: { AGB: "/agb", Datenschutz: "/datenschutz", Impressum: "/impressum" },
     cancel: "Verträge hier kündigen",
     withdraw: "Vertrag widerrufen",
   },
   en: {
     help: "Help",
-    invoices: "Invoices",
     legal: { Terms: "/legal/terms", Privacy: "/legal/privacy", Imprint: "/legal/imprint" },
     cancel: "Cancel contracts here",
     withdraw: "Withdraw from contract",
@@ -74,7 +72,6 @@ function assertFooter(seen, { origin, lang, cancelTarget }) {
   const words = FOOTER[lang];
   const ordinary = [
     assertFooterLink(seen, words.help, HELP_TARGET),
-    assertFooterLink(seen, words.invoices, `${origin}${PAYMENT_PATH}`),
     ...Object.entries(words.legal).map(([label, path]) => assertFooterLink(seen, label, `${origin}${path}`)),
   ];
   const legalRights = [

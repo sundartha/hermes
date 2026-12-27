@@ -17,9 +17,9 @@ import {
   SKIP,
   UPGRADE_PREVIEW,
   assertMessageWithContact,
-  assertNoOrder,
+  atSignIn,
   json,
-  paymentPage,
+  subscriptionWindow,
   pressWithKeyboard,
   runningSubscription,
   shownManagement,
@@ -79,10 +79,10 @@ const QUIET_MS = 1000;
 const LONGEST_WATCH_MS = 15_000;
 const ASKED_SEVERAL_TIMES = 2;
 
-const visitPaymentSite = paymentPage("bezahlen-wechsel-");
+const visitWindow = subscriptionWindow("neuer-kundenbereich-abo-wechsel-zu-pro-");
 const visit = ({ lang = "de", ...given }, check) =>
-  visitPaymentSite(
-    { subscription: RUNNING_SUBSCRIPTION, state: json(HTTP.forbidden, { error: "tenant_not_active" }), plans: PLAN_PRICES, preview: FIRST_PREVIEW, browserLanguage: BROWSER_LANGUAGE[lang], ...given },
+  visitWindow(
+    { subscription: RUNNING_SUBSCRIPTION, plans: PLAN_PRICES, preview: FIRST_PREVIEW, browserLanguage: BROWSER_LANGUAGE[lang], ...given },
     check,
   );
 
@@ -153,7 +153,7 @@ function assertNoFailure(seen) {
   for (const pattern of [...Object.values(PAYMENT_FAILED), ...Object.values(STARTER_STAYS)]) assert.doesNotMatch(seen.text, pattern, "Die Seite sagt, der Wechsel sei gescheitert, obwohl er es nicht ist oder niemand es weiß");
 }
 
-describe("/app/bezahlen: Ein Starter-Kunde sieht das Angebot für Pro", { skip: SKIP }, () => {
+describe("/app, Fenster „Dein Abo“: Ein Starter-Kunde sieht das Angebot für Pro", { skip: SKIP }, () => {
   for (const { lang, size } of [{ lang: "de" }, { lang: "en", size: PHONE }]) {
     test(`${lang}, nur mit der Tastatur: Text und Knopf nennen den Betrag für heute, dazu steht der Monatspreis von Pro da. Der Klick bestellt genau diesen Betrag, danach läuft Pro`, async () => {
       await visit({ lang, size, ...orderLeadsTo(PRO_RUNNING) }, async ({ tab, upgradeRequests, orders }) => {
@@ -247,7 +247,7 @@ function approvalNeeded({ before = RUNNING_SUBSCRIPTION, approvedState = PRO_RUN
   };
 }
 
-describe("/app/bezahlen: Die Bank verlangt für den Wechsel eine Freigabe", { skip: SKIP }, () => {
+describe("/app, Fenster „Dein Abo“: Die Bank verlangt für den Wechsel eine Freigabe", { skip: SKIP }, () => {
   test("Freigegeben: Erst danach geht derselbe Auftrag noch einmal hinaus, das hebt auch die Kündigung auf", async () => {
     const { answers, approve } = approvalNeeded({ before: STARTER_CANCELLED, approvedState: PRO_CANCELLED });
     await visit(answers, async ({ tab, upgradeRequests }) => {
@@ -345,7 +345,7 @@ describe("/app/bezahlen: Die Bank verlangt für den Wechsel eine Freigabe", { sk
   });
 });
 
-describe("/app/bezahlen: Der Wechsel zu Pro klappt nicht", { skip: SKIP }, () => {
+describe("/app, Fenster „Dein Abo“: Der Wechsel zu Pro klappt nicht", { skip: SKIP }, () => {
   test("Die Vorschau ist abgelaufen (409): Der neue Betrag steht mit einer Meldung da, bestellt wird erst mit einem neuen Klick", async () => {
     await visit(orderLeadsTo(RUNNING_SUBSCRIPTION, { answer: conflict("preview_expired"), newPreview: SECOND_PREVIEW }), async ({ tab, upgradeRequests, answerWith }) => {
       await order(tab);
@@ -423,15 +423,13 @@ describe("/app/bezahlen: Der Wechsel zu Pro klappt nicht", { skip: SKIP }, () =>
   test("Die Anmeldung ist abgelaufen (401): Die Seite führt zur Anmeldung, nicht zu einer neuen Bestellung", async () => {
     await visit(orderLeadsTo(ANONYMOUS, { answer: ANONYMOUS }), async ({ tab, orders }) => {
       await order(tab);
-      await tab.until("Der Browser ist bei der Anmeldung, oder ein Verweis führt dorthin", `location.pathname === "/auth/login" || ${SHOWN}.links.some(({ href }) => new URL(href).pathname === "/auth/login")`);
-      await tab.settle();
-      if (await tab.evaluate(`Boolean(document.querySelector("main"))`)) assertNoOrder(await tab.evaluate(SHOWN));
+      await atSignIn(tab);
       assert.deepEqual(orders, []);
     });
   });
 });
 
-describe("/app/bezahlen: Der Kunde hat inzwischen in einem anderen Tab gekündigt und klickt hier auf den Wechsel zu Pro", { skip: SKIP }, () => {
+describe("/app, Fenster „Dein Abo“: Der Kunde hat inzwischen in einem anderen Tab gekündigt und klickt hier auf den Wechsel zu Pro", { skip: SKIP }, () => {
   for (const lang of ["de", "en"]) {
     test(`${lang}, Starter ist inzwischen gekündigt (409 cancellation_pending): Die Seite sagt es, das Angebot nennt jetzt das Aufheben, und erst ein neuer Klick bestellt`, async () => {
       await visit({ lang, ...orderLeadsTo(STARTER_CANCELLED, { answer: conflict("cancellation_pending") }) }, async ({ tab, upgradeRequests, answerWith }) => {
@@ -491,7 +489,7 @@ describe("/app/bezahlen: Der Kunde hat inzwischen in einem anderen Tab gekündig
   });
 });
 
-describe("/app/bezahlen: Die Zahlung für Pro läuft noch", { skip: SKIP }, () => {
+describe("/app, Fenster „Dein Abo“: Die Zahlung für Pro läuft noch", { skip: SKIP }, () => {
   const paymentRunning = (tab, lang = "de") => look(tab, "Eine Meldung sagt, dass die Zahlung noch läuft", messageMatches(PAYMENT_RUNNING[lang]));
 
   for (const lang of ["de", "en"]) {

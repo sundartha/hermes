@@ -3,30 +3,20 @@ import { describe, test } from "node:test";
 import {
   DESKTOP,
   EMAIL,
-  CANCELLED,
   HTTP,
   NAME,
-  PAID_INVOICES,
-  PAYMENT_OPEN,
   PHONE,
-  PLAN_PRICES,
-  PRO_UNTIL_STARTER,
   READY_TO_PAY,
   SHOWN,
   SKIP,
-  WITHOUT_SUBSCRIPTION,
   buy,
   buyButton,
   field,
   fill,
   json,
   paymentPage,
-  runningSubscription,
-  shownManagement,
   shownMessage,
   shownOrder,
-  upgradePreview,
-  visibleControl,
 } from "./bezahlseite.js";
 import { AA_NORMAL_TEXT, RATIO_DECIMALS } from "./kontrast.js";
 import {
@@ -42,7 +32,6 @@ import {
 } from "./lesbarkeit.js";
 import { assertClearOfCutout } from "./neue-seite-im-browser.js";
 import { assertReadable, inPage } from "./startseite-im-browser.js";
-import { account } from "./neuer-kundenbereich-im-browser.js";
 import { declineAtStripe, seenByStripe } from "./stripe-attrappe.js";
 
 const CAMERA_CUTOUT_PX = 47;
@@ -70,54 +59,6 @@ async function readFile(address) {
 
 const inOrderPage = (call) => inPage(call, { scope: "main", functions: LOOK_FUNCTIONS });
 
-async function shownWithTalkTime(tab) {
-  await tab.until("Die verbrauchte Gesprächszeit steht da", `/\\d\\s?%/.test(${SHOWN}.text)`);
-  return shownManagement(tab);
-}
-
-const managed = (subscription) => ({
-  subscription: runningSubscription({ invoices: PAID_INVOICES, ...subscription }),
-  state: (language) => json(HTTP.ok, JSON.parse(account({ language }).body)),
-});
-
-const CANCEL_NOW = /^(?:Jetzt kündigen|Cancel now)$/i;
-const NOT_SAVED = /Kündigung ist nicht gespeichert|cancellation (?:is|was|has) not (?:been )?saved/i;
-const cancelAreaOpen = (tab) => tab.until("Der Kündigungsbereich ist offen", `Boolean(${visibleControl(CANCEL_NOW)})`);
-
-const UPGRADE_CENTS = 355;
-const PREVIEW_DATE = 1_799_000_123;
-const SWITCH_TO_PRO = /^(?:Jetzt für .+ zu Pro wechseln|Switch to Pro now for .+)$/i;
-const PAYMENT_FAILED = /Zahlung hat nicht geklappt|payment (?:did not|didn[’']t) (?:go through|work)/i;
-const PAYMENT_RUNNING = /Zahlung läuft noch|payment is still/i;
-const offered = (subscription, upgrade) => ({ ...managed(subscription), preview: upgradePreview(UPGRADE_CENTS, PREVIEW_DATE), plans: PLAN_PRICES, upgrade });
-const offerShown = (tab) => tab.until("Der Knopf zum Wechsel zu Pro steht da", `Boolean(${visibleControl(SWITCH_TO_PRO)})`);
-const afterSwitching = (pattern) => async (tab) => {
-  await offerShown(tab);
-  await tab.evaluate(`${visibleControl(SWITCH_TO_PRO)}.click()`);
-  await tab.until(`Eine Meldung sagt ${pattern}`, `${pattern}.test(${SHOWN}.text)`);
-};
-
-const PRO_RUNNING = Object.freeze({ planSlug: "business", priceCents: 999 });
-const SWITCH_TO_STARTER = /^(?:Zu Starter wechseln|Switch to Starter)$/i;
-const STAY_ON_PRO = /^(?:Bei Pro bleiben|Stay on Pro)$/i;
-const DOWNGRADE_FAILED = json(HTTP.badGateway, { error: "billing_unavailable" });
-const starterOffered = (subscription) => ({ ...managed({ ...PRO_RUNNING, ...subscription }), plans: PLAN_PRICES, downgrade: DOWNGRADE_FAILED });
-const buttonShown = (pattern) => (tab) => tab.until(`Der Knopf ${pattern} steht da`, `Boolean(${visibleControl(pattern)})`);
-
-const CHANGE_METHOD = /^(?:(?:Zahlungsmittel )?ändern|(?:change|update)(?: payment method)?)$/i;
-const SAVE_METHOD = /^(?:(?:Neues )?Zahlungsmittel )?speichern(?:\s|$)|^save(?:\s|$)/i;
-const METHOD_SAVED = /Zahlungsmittel ist (?:jetzt )?gespeichert|payment method (?:is|has been|was) (?:now )?saved/i;
-const changing = (subscription) => ({
-  ...managed(subscription),
-  setup: json(HTTP.ok, { clientSecret: "seti_attrappe_secret_attrappe" }),
-  confirmMethod: json(HTTP.paymentRequired, { error: "payment_failed" }),
-});
-async function methodFieldShown(tab) {
-  await buttonShown(CHANGE_METHOD)(tab);
-  await tab.evaluate(`${visibleControl(CHANGE_METHOD)}.click()`);
-  await tab.until("Das Zahlungsfeld und der Knopf zum Speichern stehen da", `${SHOWN}.paymentFields === 1 && ${visibleControl(SAVE_METHOD)}?.disabled === false`);
-}
-
 const STATES = [
   {
     what: "Bestellung, alle Angaben fehlen",
@@ -142,61 +83,6 @@ const STATES = [
   { what: "Buchen ist nicht möglich", given: { checkout: json(HTTP.forbidden, {}) } },
   { what: "Das Abo ist unklar", given: { subscription: json(HTTP.conflict, { error: "subscription_unclear" }) } },
   { what: "Bezahlt, aber das Konto gibt es schon", given: { search: "?sub=account_exists" } },
-  { what: "Das Abo läuft", given: managed(), reach: shownWithTalkTime },
-  { what: "Das Abo ist gekündigt", given: managed(CANCELLED), reach: shownWithTalkTime },
-  { what: "Starter läuft, mit Angebot für Pro", given: offered(), reach: offerShown },
-  { what: "Starter ist gekündigt, mit Angebot für Pro", given: offered(CANCELLED), reach: offerShown },
-  { what: "Der Wechsel zu Pro ist an der Zahlung gescheitert", given: offered({}, json(HTTP.paymentRequired, { error: "payment_failed" })), reach: afterSwitching(PAYMENT_FAILED) },
-  { what: "Die Zahlung für Pro läuft noch", given: offered({}, json(HTTP.ok, { status: "processing" })), reach: afterSwitching(PAYMENT_RUNNING) },
-  { what: "Pro läuft, mit Wechsel zu Starter", given: starterOffered(), reach: buttonShown(SWITCH_TO_STARTER) },
-  { what: "Pro ist gekündigt, mit Wechsel zu Starter", given: starterOffered(CANCELLED), reach: buttonShown(SWITCH_TO_STARTER) },
-  {
-    what: "Der Wechsel zu Starter ist gescheitert",
-    given: starterOffered(),
-    async reach(tab) {
-      await buttonShown(SWITCH_TO_STARTER)(tab);
-      await tab.evaluate(`${visibleControl(SWITCH_TO_STARTER)}.click()`);
-      await tab.until("Die Störung wird gemeldet", `${SHOWN}.messages.length > 0`);
-    },
-  },
-  { what: "Pro läuft, Starter ist vorgemerkt, mit „Bei Pro bleiben“", given: managed(PRO_UNTIL_STARTER), reach: buttonShown(STAY_ON_PRO) },
-  {
-    what: "Der Kündigungsbereich ist offen, Starter ist vorgemerkt",
-    given: { ...managed(PRO_UNTIL_STARTER), search: "#kuendigen" },
-    reach: cancelAreaOpen,
-  },
-  { what: "Eine Zahlung ist offen", given: managed(PAYMENT_OPEN), reach: shownWithTalkTime },
-  { what: "Zahlungsmittel ändern, das Feld ist offen", given: changing(), reach: methodFieldShown },
-  { what: "Zahlungsmittel ändern bei offener Zahlung, das Feld ist offen", given: changing(PAYMENT_OPEN), reach: methodFieldShown },
-  {
-    what: "Das neue Zahlungsmittel ist gespeichert, die Zahlung gescheitert",
-    given: changing(PAYMENT_OPEN),
-    async reach(tab) {
-      await methodFieldShown(tab);
-      await tab.evaluate(`${visibleControl(SAVE_METHOD)}.click()`);
-      await tab.until("Die gescheiterte Zahlung wird gemeldet", `${METHOD_SAVED}.test(${SHOWN}.text)`);
-    },
-  },
-  { what: "Der Kündigungsbereich ist offen", given: { ...managed(), search: "#kuendigen" }, reach: cancelAreaOpen },
-  {
-    what: "Die Kündigung ist nicht gespeichert",
-    given: { ...managed(), search: "#kuendigen", cancel: json(HTTP.badGateway, { error: "billing_unavailable" }) },
-    async reach(tab) {
-      await cancelAreaOpen(tab);
-      await tab.evaluate(`${visibleControl(CANCEL_NOW)}.click()`);
-      await tab.until("Die Störung wird gemeldet", `${NOT_SAVED}.test(${SHOWN}.text)`);
-    },
-  },
-  {
-    what: "Kündigen ohne Anmeldung",
-    given: { search: "#kuendigen" },
-    reach: (tab) => tab.until("Der Weg zur Anmeldung steht da", `Boolean(${visibleControl(/^(?:Zum Kündigen anmelden|Sign in to cancel)$/i)})`),
-  },
-  {
-    what: "Kündigen ohne laufendes Abo",
-    given: { search: "#kuendigen", subscription: WITHOUT_SUBSCRIPTION },
-    reach: (tab) => tab.until("Der Verweis auf /kuendigen steht da", `${SHOWN}.links.some(({ href }) => new URL(href).pathname === "/kuendigen")`),
-  },
 ];
 const VIEWS = [
   { size: PHONE, lang: "de", browserLanguage: "de-DE" },
@@ -244,39 +130,6 @@ describe("/app/bezahlen: Der Fokus ist zu sehen", { skip: SKIP }, () => {
   test("Mit der Tabulatortaste ist jedes Bedienelement erreichbar und sieht mit Fokus anders aus als ohne", async () => {
     await visit({}, async ({ tab }) => {
       await shownOrder(tab);
-      await assertEveryControlShowsFocus(tab);
-    });
-  });
-
-  test("Mit laufendem Abo ist jeder Verweis, auch der auf jede Rechnung, mit der Tabulatortaste erreichbar und zeigt den Fokus", async () => {
-    await visit(managed(), async ({ tab }) => {
-      const { links } = await shownWithTalkTime(tab);
-      assert.equal(links.filter(({ href }) => href.endsWith("/pdf")).length, PAID_INVOICES.length, "Die Rechnungen fehlen, der Test misst nichts");
-      await assertEveryControlShowsFocus(tab);
-    });
-  });
-
-  for (const [what, given] of [
-    ["Kündigungsbereich", { ...managed(), search: "#kuendigen" }],
-    ["Gekündigtes Abo mit „Kündigung zurücknehmen“", managed(CANCELLED)],
-    ["Angebot für Pro", offered()],
-    ["Wechsel zu Starter", starterOffered()],
-    ["Vorgemerkter Starter mit „Bei Pro bleiben“", managed(PRO_UNTIL_STARTER)],
-    ["Offene Zahlung", managed(PAYMENT_OPEN)],
-  ]) {
-    test(`${what}: Jedes Bedienelement ist mit der Tabulatortaste erreichbar und zeigt den Fokus`, async () => {
-      await visit(given, async ({ tab }) => {
-        await tab.until("Der Knopf zum Kündigen, Zurücknehmen oder Wechseln steht da", `Boolean(${visibleControl(/^(?:Jetzt kündigen|Verträge hier kündigen|Kündigung zurücknehmen|Jetzt für .+ zu Pro wechseln|Zu Starter wechseln|Bei Pro bleiben)$/i)})`);
-        await shownWithTalkTime(tab);
-        await assertEveryControlShowsFocus(tab);
-      });
-    });
-  }
-
-  test("Zahlungsmittel ändern: Auch mit offenem Feld ist jedes Bedienelement mit der Tabulatortaste erreichbar und zeigt den Fokus", async () => {
-    await visit(changing(PAYMENT_OPEN), async ({ tab }) => {
-      await methodFieldShown(tab);
-      await tab.settle();
       await assertEveryControlShowsFocus(tab);
     });
   });

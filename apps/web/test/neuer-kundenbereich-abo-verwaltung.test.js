@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
   CANCELLED,
-  HTTP,
   PAID_INVOICES,
   PAYMENT_OPEN,
   PERIOD_END_DAY,
@@ -10,16 +9,12 @@ import {
   RUNNING_SUBSCRIPTION,
   SHOWN,
   SKIP,
-  json,
-  paymentPage,
+  subscriptionWindow,
   runningSubscription,
   shownManagement,
 } from "./bezahlseite.js";
-import { NO_ANSWER } from "./neue-seite-im-browser.js";
-import { account } from "./neuer-kundenbereich-im-browser.js";
 import { STRIPE_JS } from "./stripe-attrappe.js";
 
-const STATE_PATH = "/api/self-service/state";
 const BROWSER_LANGUAGE = Object.freeze({ de: "de-DE", en: "en-US" });
 const LATER_THAN_PERIOD_END = 1_802_000_000;
 const LONGEST_INVOICE_ROW = 45;
@@ -29,12 +24,9 @@ const HELPS = /(?:neu|änder|ander).{0,30}Zahlungsmittel|Zahlungsmittel.{0,40}(?
 const HELPS_EN = /(?:new|different|another|change|update).{0,30}payment method/i;
 const PAYMENT_FAILED = /Zahlung.{0,40}(?:nicht geklappt|offen)|offene Zahlung/i;
 
-const talkTime = (options) => (language) => json(HTTP.ok, JSON.parse(account({ language, planSlug: "starter", includedMinutes: 30, remainingMinutes: 9, ...options }).body));
-const TALK_TIME_USED = /Gesprächszeit.{0,40}\b70\s?%/i;
-
-const visitPaymentSite = paymentPage("bezahlen-verwaltung-");
+const visitWindow = subscriptionWindow("neuer-kundenbereich-abo-verwaltung-");
 const visit = ({ lang = "de", ...given }, check) =>
-  visitPaymentSite({ subscription: RUNNING_SUBSCRIPTION, state: talkTime(), browserLanguage: BROWSER_LANGUAGE[lang], ...given }, check);
+  visitWindow({ subscription: RUNNING_SUBSCRIPTION, browserLanguage: BROWSER_LANGUAGE[lang], ...given }, check);
 
 const near = (one, other) => new RegExp(`${one}.{0,40}${other}|${other}.{0,40}${one}`, "i");
 const timesShown = (text, part) => text.split(part).length - 1;
@@ -48,13 +40,13 @@ function invoiceRow(text, { day }) {
 
 const pdfLinks = ({ links }) => links.map(({ href }) => href).filter((href) => href.startsWith("https://pay.stripe.test/"));
 
-describe("/app/bezahlen: Der Kunde sieht sein laufendes Abo", { skip: SKIP }, () => {
+describe("/app, Fenster „Dein Abo“: Der Kunde sieht sein laufendes Abo", { skip: SKIP }, () => {
   for (const { lang, search, given, name, other, status, price, next, method } of [
     { lang: "de", search: "?tarif=business", given: {}, name: "Starter", other: "Pro", status: /\baktiv\b/i, price: near("Monat", "4,99 €"), next: near(PERIOD_END_DAY.de, "5,94 €"), method: /Zahlungsmittel.{0,20}Karte.{0,20}4242/i },
     { lang: "en", search: "?tarif=starter", given: { planSlug: "business", priceCents: 999 }, name: "Pro", other: "Starter", status: /\bactive\b/i, price: near("month", "€9\\.99"), next: near(PERIOD_END_DAY.en, "€5\\.94"), method: /Payment method.{0,20}Card.{0,20}4242/i },
   ]) {
     test(`${name} (${lang}): Tarif, Preis, nächste Abbuchung und Karte kommen vom Server, ein anderer Tarif in der Adresse ändert nichts, und nichts lädt zum Kauf ein`, async () => {
-      await visit({ lang, search, subscription: runningSubscription(given) }, async ({ tab, orders }) => {
+      await visit({ lang, page: "/app/bezahlen", search, subscription: runningSubscription(given) }, async ({ tab, orders }) => {
         const seen = await shownManagement(tab);
         assert.match(seen.title, new RegExp(`\\b${name}\\b`), "Der Tarif des Abos fehlt");
         assert.doesNotMatch(seen.title, new RegExp(`\\b${other}\\b`), "Der Tarif kommt aus der Adresse statt vom Server");
@@ -103,34 +95,7 @@ describe("/app/bezahlen: Der Kunde sieht sein laufendes Abo", { skip: SKIP }, ()
   }
 });
 
-describe("/app/bezahlen: Verbrauchte Gesprächszeit", { skip: SKIP }, () => {
-  test("Von 30 Minuten sind 9 übrig: 70 % sind verbraucht", async () => {
-    await visit({}, async ({ tab }) => {
-      await tab.until("70 % verbrauchte Gesprächszeit stehen da", `${TALK_TIME_USED}.test(${SHOWN}.text)`);
-      await shownManagement(tab);
-    });
-  });
-
-  for (const [what, state] of [
-    ["Das Konto ist nicht freigeschaltet (403)", json(HTTP.forbidden, { error: "tenant_not_active" })],
-    ["Der Server kennt sie nicht", talkTime({ remainingMinutes: null })],
-    ["Der Server hat eine Störung (500)", json(HTTP.serverError, { error: "internal" })],
-    ["Der Server antwortet nicht", NO_ANSWER],
-  ]) {
-    test(`${what}: Nur die Gesprächszeit fehlt, das Abo steht vollständig da`, async () => {
-      await visit({ state, subscription: runningSubscription({ invoices: PAID_INVOICES }) }, async ({ tab }) => {
-        await shownManagement(tab);
-        assert.ok(tab.requests.some((url) => new URL(url).pathname === STATE_PATH), "Die Seite fragt nicht nach der Gesprächszeit, der Test misst nichts");
-        const { text } = await shownManagement(tab);
-        assert.doesNotMatch(text, /Gesprächszeit|%/i, "Die Seite nennt eine Gesprächszeit, die sie nicht kennt");
-        assert.match(text, near(PERIOD_END_DAY.de, "5,94 €"), "Die nächste Abbuchung fehlt");
-        assert.ok(invoiceRow(text, DECEMBER).includes(DECEMBER.amount), "Die Rechnungen fehlen");
-      });
-    });
-  }
-});
-
-describe("/app/bezahlen: Kündigung oder Wechsel ist vorgemerkt", { skip: SKIP }, () => {
+describe("/app, Fenster „Dein Abo“: Kündigung oder Wechsel ist vorgemerkt", { skip: SKIP }, () => {
   for (const { lang, ends, charge } of [
     { lang: "de", ends: /Endet am 15\. Januar/i, charge: /nächste Abbuchung|(?<!endet )am 15\. Januar(?: 2027)?:? [\d,]+ €/i },
     { lang: "en", ends: /Ends on January 15/i, charge: /next charge|(?<!ends )on January 15(?:, 2027)?:? €/i },
@@ -177,7 +142,7 @@ async function rowDiffersFromPaid(tab, row) {
   return { text, unpaid };
 }
 
-describe("/app/bezahlen: Rechnungen, die ein neues Zahlungsmittel nicht bezahlt", { skip: SKIP }, () => {
+describe("/app, Fenster „Dein Abo“: Rechnungen, die ein neues Zahlungsmittel nicht bezahlt", { skip: SKIP }, () => {
   test("Das Abo ist aktiv, die Lastschrift ist noch unterwegs: Die Rechnung ist nicht als „offen“ markiert, denn der Kunde muss nichts tun, sieht aber auch nicht bezahlt aus", async () => {
     await visit({ subscription: runningSubscription({ invoices: [{ ...DECEMBER_INVOICE, status: "open" }, NOVEMBER_INVOICE] }) }, async ({ tab }) => {
       const { text, unpaid } = await rowDiffersFromPaid(tab, DECEMBER);
@@ -217,7 +182,7 @@ describe("/app/bezahlen: Rechnungen, die ein neues Zahlungsmittel nicht bezahlt"
   }
 });
 
-describe("/app/bezahlen: Eine Zahlung ist offen", { skip: SKIP }, () => {
+describe("/app, Fenster „Dein Abo“: Eine Zahlung ist offen", { skip: SKIP }, () => {
   test("Ein Teil ist schon bezahlt: Als offen steht nur der Rest da, denn nur den bucht Stripe ab", async () => {
     const [open, ...earlier] = PAYMENT_OPEN.invoices;
     await visit({ subscription: runningSubscription({ ...PAYMENT_OPEN, invoices: [{ ...open, dueCents: 412 }, ...earlier] }) }, async ({ tab }) => {
