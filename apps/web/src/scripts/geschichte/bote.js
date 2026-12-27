@@ -25,6 +25,7 @@ function festePunkt(sitz, welt, stand) {
 function sitzeAmZettel({ lage, kamera, zettel }) {
   const { em } = kamera.mass;
   const { staende, sitz: [quer, tief, ...rest] } = lage.fluegelAmZettel;
+  zettel.style.removeProperty("--schluss");
   const zettelEm = parseFloat(getComputedStyle(zettel).fontSize);
   return staende.map((stand) => [stand, zettel.offsetLeft / em + quer, (zettel.offsetTop + senkungBei(lage.zettel, stand) * zettelEm) / em + tief, ...rest]);
 }

@@ -412,15 +412,19 @@
   }
 }
 
-/* Hochkant, aber breiter als ein Handy (halbes Browserfenster, Tablet): Satz und Zettel wachsen mit, die Lichterkette hängt unter dem Zettel über den Gästen. */
+/* Hochkant, aber breiter als ein Handy (halbes Browserfenster, Tablet): Satz und Zettel wachsen mit, die Lichterkette hängt unter dem Zettel über den Gästen.
+   Der Zettel wächst erst im Schlussbild (--schluss von 0 bis 1, gesetzt von einblendungen.js). Vorher läge er groß auf den Sprechblasen,
+   und schon in Handygröße berührte er die erste Blase der Taverne. */
 @media (max-aspect-ratio: 1/1) and (min-width: 520px) {
   [data-fassung="desktop"] .fa-schluss {
     font-size: min(8.4vw, calc(var(--voll) * 0.062));
   }
 
   [data-fassung="desktop"] .zt {
-    top: 6.6em;
-    font-size: min(2.564vw, calc(var(--voll) * 0.0195));
+    --gross: min(2.564vw, calc(var(--voll) * 0.0195));
+    --knapp: calc(var(--o) * 0.92);
+    top: calc(10.5em - 3.9em * var(--schluss, 0));
+    font-size: calc(var(--knapp) + (var(--gross) - var(--knapp)) * var(--schluss, 0));
   }
 
   [data-fassung="desktop"] .f-kette {
