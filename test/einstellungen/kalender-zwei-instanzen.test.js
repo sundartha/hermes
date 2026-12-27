@@ -171,7 +171,7 @@ async function kalenderAmZustand(t, termine) {
   app.use(
     makeReadRoutes({
       store,
-      config: withConfigNamespaces({ claudeModel: "claude-haiku-4-5", voiceEngine: "budget" }),
+      config: withConfigNamespaces({ llmModel: "claude-haiku-4-5", voiceEngine: "budget" }),
       audit: () => {},
       tenant: {
         requestTenant: () => EIGENTUEMER,

@@ -148,12 +148,12 @@ test("B4A-TAB-2: die AUFGELOESTE Tabelle ist NICHT eingefroren (guardedConfig-Pr
     false,
     "Object.freeze am Blatt liesse guardedConfig bei JEDEM Zugriff TypeError werfen",
   );
-  assert.doesNotThrow(() => config.llm.modelPricesUsd[config.llm.claudeModel].inPerMTok);
+  assert.doesNotThrow(() => config.llm.modelPricesUsd[config.llm.llmModel].inPerMTok);
 });
 
 test("B4A-BAN-1: die Banner-Zeile nennt je konfiguriertem Modell die gewaehlte und die naechste validFrom", () => {
   const line = modelPriceScheduleBannerLine({
-    claudeModel: HAIKU,
+    llmModel: HAIKU,
     briefingModel: SONNET,
     modelPricesUsd: resolveModelPrices(SCHEDULES, ANCHOR_DAY),
   });
@@ -167,7 +167,7 @@ const preiseAusEinstellung = (wert) => umgebungMit([], {}).modellPreiseEnv("LLM_
 
 test("Die Startzeile zeigt beim Preis aus der Einstellung LLM_PRICES und beim Listenpreis dessen Datum", () => {
   const line = modelPriceScheduleBannerLine({
-    claudeModel: "modell-neu",
+    llmModel: "modell-neu",
     briefingModel: SONNET,
     modelPricesUsd: { ...resolveModelPrices(SCHEDULES, ANCHOR_DAY), ...preiseAusEinstellung("modell-neu=0.50/2.00") },
   });

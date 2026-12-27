@@ -8,7 +8,7 @@ export function withConfigNamespaces(flatConfig) {
 
 export function fakeTelnyxShimConfig({
   enabled = true,
-  claudeModel = "claude-haiku-4-5",
+  llmModel = "claude-haiku-4-5",
   telnyxShimMaxTurnsPerMin = 100,
   telnyxShimSharedSecret = "shim-secret",
   telnyxShimDebugShape = false,
@@ -20,7 +20,7 @@ export function fakeTelnyxShimConfig({
   telnyxShimExtendHoldMs = 0,
 } = {}) {
   return withConfigNamespaces({
-    claudeModel,
+    llmModel,
     telnyxAssistant: {
       enabled,
       shimMaxTurnsPerMin: telnyxShimMaxTurnsPerMin,

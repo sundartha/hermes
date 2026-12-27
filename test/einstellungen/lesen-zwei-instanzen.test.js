@@ -143,7 +143,7 @@ test("Kriterium 7: GET /api/state auf B liefert nach einer Aenderung auf A die n
   await a.updateSettings(TENANT_ID, { agentName: "Neu" });
 
   const tenant = { requestTenant: () => TENANT_ID, requireTenant: () => TENANT_ID, tenantOwnsCall: () => true };
-  const config = withConfigNamespaces({ multiTenant: false, claudeModel: "m", voiceEngine: "budget" });
+  const config = withConfigNamespaces({ multiTenant: false, llmModel: "m", voiceEngine: "budget" });
   const app = express();
   app.use(makeReadRoutes({ store: b, config, audit: () => {}, tenant }));
   const server = await new Promise((fertig) => {
