@@ -440,7 +440,6 @@ export {
   normalizePrivateNumber,
   numberBusyReason,
   numbersDueForMonthMeter,
-  openPlatformBindingByPurpose,
   registerTenant,
   requestNumber,
   kaufNummer,

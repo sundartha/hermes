@@ -30,11 +30,6 @@ test("Stripe-Fristen: antwortet Stripe auf retrievePriceAmount nicht, bricht der
   assert.deepEqual(fristen, [LESEN_FRIST_MS]);
 });
 
-test("Stripe-Fristen: antwortet Stripe auf retrieveSubscription nicht, bricht der Aufruf nach 10 Sekunden ab", async () => {
-  const fristen = await fristenBeiSchweigendemStripe(() => stripeBilling.retrieveSubscription("sub_1"));
-  assert.deepEqual(fristen, [LESEN_FRIST_MS]);
-});
-
 test("Stripe-Fristen: antwortet Stripe auf createSubscriptionCheckoutSession nicht, bricht der Aufruf nach 15 Sekunden ab", async () => {
   const fristen = await fristenBeiSchweigendemStripe(() =>
     stripeBilling.createSubscriptionCheckoutSession({

@@ -49,9 +49,9 @@ export const WIDGET_SCHLUESSEL = Object.freeze([
   "Call ended",
   "Hermes is calling.",
   "Hermes is on the call.",
-  "The call is done.",
+  "The call has ended.",
   "Hermes is calling {name}.",
-  "The call to {name} is done.",
+  "The call to {name} has ended.",
   "Nobody picked up.",
   "The call was",
   "cancelled.",
@@ -59,7 +59,11 @@ export const WIDGET_SCHLUESSEL = Object.freeze([
   "Reason",
   "Result",
   "Assignment",
+  "Reached",
   "Next steps",
+  "No next steps",
+  "Your assistant",
+  "You",
   "Other party",
   "Cancel call",
   "No answer",
@@ -75,8 +79,9 @@ export const WIDGET_SCHLUESSEL = Object.freeze([
 ]);
 
 export const ERGEBNIS_SAETZE = Object.freeze({
-  "mailbox": "Only a voicemail box was reached, no person.",
-  "nobody": "No person was reached.",
+  "person": "A person",
+  "mailbox": "Only a voicemail box",
+  "nobody": "Nobody",
   "content-guardrail": "The call was ended by the voice service's content check.",
   "provider-error": "The voice service ended the call because of an error.",
 });

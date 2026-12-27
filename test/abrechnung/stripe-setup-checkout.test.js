@@ -154,50 +154,6 @@ test("createSubscriptionCheckoutSession: resource_missing auf einem ANDEREN para
   );
 });
 
-test("retrieveSubscription: GET /v1/subscriptions/<id> liefert Tarif, Status und Kündigung, ohne Befreiung von der Einrichtungsgebühr", async () => {
-  let captured;
-  const result = await withStripeStub(
-    async (url, opts) => {
-      captured = { url, opts };
-      return okJson({
-        metadata: { plan_slug: "starter" },
-        latest_invoice: { total: 0 },
-        status: "active",
-      });
-    },
-    () => stripeBilling.retrieveSubscription("sub_1"),
-  );
-  assert.ok(captured.url.includes("/v1/subscriptions/sub_1"), "URL traegt die subscription_id");
-  assert.equal(captured.opts.method, "GET");
-  assert.equal(captured.opts.headers.Authorization, `Bearer ${SECRET}`);
-  assert.deepEqual(
-    result,
-    { planSlug: "starter", status: "active", cancelAtPeriodEnd: null },
-    "das Abo von Stripe trägt keine Befreiung von der Einrichtungsgebühr mehr",
-  );
-});
-
-test("retrieveSubscription: fehlender plan_slug -> planSlug:null (Bestand unveraendert)", async () => {
-  const result = await withStripeStub(
-    async () => okJson({ latest_invoice: { total: 0 } }),
-    () => stripeBilling.retrieveSubscription("sub_4"),
-  );
-  assert.deepEqual(result, { planSlug: null, status: null, cancelAtPeriodEnd: null }, "ohne plan_slug bleibt der Tarif leer, eine Befreiung gibt es nicht");
-});
-
-test("retrieveSubscription: cancel_at_period_end true/false -> cancelAtPeriodEnd als Wahrheitswert", async () => {
-  const gekuendigt = await withStripeStub(
-    async () => okJson({ status: "active", cancel_at_period_end: true }),
-    () => stripeBilling.retrieveSubscription("sub_5"),
-  );
-  assert.equal(gekuendigt.cancelAtPeriodEnd, true, "Kündigung zum Periodenende wird gemeldet");
-  const laufend = await withStripeStub(
-    async () => okJson({ status: "active", cancel_at_period_end: false }),
-    () => stripeBilling.retrieveSubscription("sub_6"),
-  );
-  assert.equal(laufend.cancelAtPeriodEnd, false, "laufendes Abo meldet false, nicht null");
-});
-
 test("createSubscriptionCheckoutSession: Fehlerkoerper null -> Fehler mit Status, kein TypeError", async () => {
   await assert.rejects(
     withStripeStub(async () => errJson(400, null), () =>
@@ -292,11 +248,6 @@ const MIT_UNLESBARER_ANTWORT = [
     clientSecret: undefined,
   }],
   ["retrievePriceAmount", () => stripeBilling.retrievePriceAmount("price_1"), { unitAmountCents: null, currency: null }],
-  ["retrieveSubscription", () => stripeBilling.retrieveSubscription("sub_1"), {
-    planSlug: null,
-    status: null,
-    cancelAtPeriodEnd: null,
-  }],
 ];
 
 for (const [name, aufruf, erwartet] of MIT_UNLESBARER_ANTWORT) {

@@ -48,7 +48,7 @@ const umgebungFuerHermes = (url) => ({
 });
 
 export async function starteNachbau(t, umgebung = {}) {
-  const ersatz = await starteErsatz(t, umgebung, { mitschrift: "an" });
+  const ersatz = await starteErsatz(t, { HERMES_ADRESSE: "", ...umgebung }, { mitschrift: "an" });
   return {
     ...ersatz,
     umgebungFuerHermes: umgebungFuerHermes(ersatz.url),

@@ -149,7 +149,7 @@ export const NUMBER_STATUS = Object.freeze({
   NONE: "none",
 });
 
-export function isNumberProvisioning(data) {
+function isNumberProvisioning(data) {
   const { numberStatus } = agentInfo(data);
   return numberStatus === NUMBER_STATUS.PROVISIONING;
 }

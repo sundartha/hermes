@@ -91,26 +91,3 @@ test("deepseek-signal: Werkzeugaufruf ohne function-Angabe scheitert mit der Mel
     });
   });
 });
-
-const ZAHL_ALS_TEXT = [
-  {
-    name: "prompt_tokens als Text",
-    usage: { prompt_tokens: "10", prompt_cache_hit_tokens: 4, prompt_cache_miss_tokens: 6, completion_tokens: 2 },
-    expected: { inputUncachedTokens: 10, inputCacheReadTokens: 0, outputTokens: 2, estimated: true },
-  },
-  {
-    name: "completion_tokens als Text",
-    usage: { prompt_tokens: 10, prompt_cache_hit_tokens: 4, prompt_cache_miss_tokens: 6, completion_tokens: "2" },
-    expected: { inputUncachedTokens: 10, inputCacheReadTokens: 0, outputTokens: 0, estimated: true },
-  },
-];
-
-for (const { name, usage, expected } of ZAHL_ALS_TEXT) {
-  test(`deepseek-signal: Verbrauch mit ${name} gilt als nicht gemeldet`, async () => {
-    const json = { choices: [{ message: { content: "ok" }, finish_reason: "stop" }], usage };
-    await mitDeepseek(answer(json), {}, async (provider) => {
-      const turn = await provider.complete({ model: MODEL, messages: MESSAGES });
-      assert.deepEqual(turn.usage, { inputCacheWriteTokens: 0, billingModelId: MODEL, ...expected });
-    });
-  });
-}

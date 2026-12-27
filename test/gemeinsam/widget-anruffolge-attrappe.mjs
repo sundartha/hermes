@@ -42,7 +42,23 @@ export const SZENARIEN = Object.freeze({
       objective_achieved: true,
       result_summary: "Der Termin am Donnerstag um 10 Uhr ist bestätigt.",
       outcome: "Termin vereinbart",
-      next_steps: [{ who: "customer", what: "Bestätigung per E-Mail abwarten", until: null }],
+      reached: "person",
+      next_steps: [
+        { who: "counterparty", what: "Bestätigung per E-Mail schicken", until: "2026-12-29" },
+        { who: "assistant", what: "Termin in den Kalender eintragen", until: null },
+        { who: "customer", what: "Versichertenkarte mitbringen", until: "2026-12-31T10:00" },
+      ],
+    }),
+  }),
+  ohne_schritte_de: fall(["de", "de", "de"], {
+    zeilen: NORMALE_ZEILEN.de,
+    ergebnis: ergebnis("completed", {
+      objective_achieved: true,
+      result_summary: "Der Salon hat am Samstag bis 14 Uhr geöffnet.",
+      outcome: "Auskunft erhalten",
+      reached: "person",
+      next_steps: [],
+      no_next_steps: true,
     }),
   }),
   nicht_erreicht_en: fall(["en", "en", "en"], {
@@ -170,7 +186,7 @@ function fertig() {
 }
 function ergebnisAntwort() {
   const { ergebnis } = KONFIG.szenario;
-  return { call_id: KONFIG.callId, result_summary: ergebnis.result_summary, objective_achieved: ergebnis.objective_achieved, outcome: ergebnis.outcome || "", next_steps: ergebnis.next_steps || [] };
+  return { call_id: KONFIG.callId, result_summary: ergebnis.result_summary, objective_achieved: ergebnis.objective_achieved, outcome: ergebnis.outcome || "", result_pending: false, reached: ergebnis.reached || null, next_steps: ergebnis.next_steps || [], no_next_steps: ergebnis.no_next_steps === true };
 }
 function beantworte(m) {
   const name = m.params.name;

@@ -208,10 +208,6 @@ export function platformNumberBindings(bild: MitBindungen, e164: Kennung): Platt
   return bild.platformNumberUse.filter((binding) => binding.e164 === e164 && isOpenBinding(binding));
 }
 
-export function openPlatformBindingByPurpose(bild: MitBindungen, purpose: string): PlattformBindung | undefined {
-  return bild.platformNumberUse.find((binding) => binding.purpose === purpose && isOpenBinding(binding));
-}
-
 function bindingBelongsTo(binding: PlattformBindung, tenantId: string): boolean {
   return binding.tenantId === tenantId;
 }
