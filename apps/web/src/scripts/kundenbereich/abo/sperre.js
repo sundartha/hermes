@@ -3,7 +3,7 @@ export const auftragLaeuft = () => laufende > 0;
 
 function sperreAlleKnoepfeWaehrendEinAuftragLaeuft(schritt) {
   laufende += schritt;
-  document.getElementById("abo").disabled = laufende > 0;
+  document.getElementById("aboVerwaltung").disabled = laufende > 0;
 }
 
 export async function imAuftrag(sende) {

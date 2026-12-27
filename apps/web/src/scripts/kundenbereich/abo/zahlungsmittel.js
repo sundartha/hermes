@@ -1,12 +1,12 @@
-import { HTTP_UNAUTHORIZED, confirmPaymentMethod, startPaymentMethodSetup } from "../../lib/api.js";
-import { ladeStripe, stripeAussehen } from "../../lib/stripe-laden.js";
-import { beiRueckkehrAusZwischenspeicher } from "../zurueck-taste.js";
+import { HTTP_UNAUTHORIZED, confirmPaymentMethod, startPaymentMethodSetup } from "../../../lib/api.js";
+import { ladeStripe, stripeAussehen } from "../../../lib/stripe-laden.js";
+import { beiRueckkehrAusZwischenspeicher } from "../../zurueck-taste.js";
 import { bankGibtFrei } from "./bankfreigabe.js";
-import { ANGEKUENDIGT, adresseOhneRueckkehr, merkeEinrichtung } from "./einrichtung.js";
+import { ANGEKUENDIGT, adresseOhneRueckkehr, merkeEinrichtung } from "../../bezahlen/einrichtung.js";
 import { melde, verbergeMeldung } from "./meldung.js";
 import { imAuftrag } from "./sperre.js";
 import { gezeigterStand, meldeAuftragsende, zeigeStandNachAuftrag } from "./stand-anzeige.js";
-import { standDesAbos } from "./stand.js";
+import { standDesAbos } from "../../bezahlen/stand.js";
 
 const NICHT_FREIGEGEBEN = "nicht_freigegeben";
 const ZAHLUNG_GESCHEITERT = ["payment_failed", NICHT_FREIGEGEBEN];

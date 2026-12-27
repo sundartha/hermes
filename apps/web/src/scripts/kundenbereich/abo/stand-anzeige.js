@@ -1,5 +1,5 @@
-import { LOGIN_URL } from "../../lib/routes.js";
-import { zeigeAnsicht } from "./seite.js";
+import { LOGIN_URL } from "../../../lib/routes.js";
+import { zeigeAnsicht } from "../../bezahlen/seite.js";
 import { zeigeVerwaltung } from "./verwaltung.js";
 
 let nachAuftrag = () => {};

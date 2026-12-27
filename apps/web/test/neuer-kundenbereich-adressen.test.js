@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
-  ACCOUNT_PAGE, ANONYMOUS, CANCELLED, DONE, HTTP, NOT_ACTIVATED, OWN_SUBSCRIPTION, RUNNING_SUBSCRIPTION, SHOWN, SKIP, STORAGE_LOCKED, WITHOUT_SUBSCRIPTION,
+  ACCOUNT_PAGE, ANONYMOUS, CANCELLED, DONE, HTTP, NOT_ACTIVATED, OWN_SUBSCRIPTION, PAYMENT_OPEN, RUNNING_SUBSCRIPTION, SHOWN, SKIP, STORAGE_LOCKED, WITHOUT_SUBSCRIPTION,
   accountMatching, assertMessageWithContact, assertNoOrder, atSignIn, json, minutesPass, openedManagement, paymentPage, runningSubscription, shownManagement, shownOrder, visibleControl,
 } from "./bezahlseite.js";
 import { NO_SHEET } from "./neuer-kundenbereich-blatt.js";
@@ -21,6 +21,9 @@ const FORGOTTEN_MINUTES = 16;
 const SETUP_ID = "seti_attrappe";
 const NEW_CARD = "5555";
 const BACK_FROM_STRIPE = `setup_intent=${SETUP_ID}&setup_intent_client_secret=${SETUP_ID}_secret_attrappe&redirect_status=succeeded&angekuendigt=0`;
+const LOW_PHONE = Object.freeze({ width: 390, height: 600 });
+const PAGE_FINISHES_LATE_MS = 1500;
+const LOADS_SLOW_IMAGE = `document.addEventListener("DOMContentLoaded", () => { new Image().src = "/api/self-service/billing/status"; });`;
 const CANCEL_LINK = `[...document.querySelectorAll("footer a")].find((link) => link.checkVisibility() && link.innerText.trim() === "Verträge hier kündigen")`;
 
 const ACCOUNT_KNOWS_NONE = (language) => accountMatching(WITHOUT_SUBSCRIPTION, language);
@@ -145,6 +148,21 @@ describe("Kundenbereich: Alte Adressen öffnen Abo und Kündigen auf /app", { sk
       });
     });
   }
+
+  test(`${ACCOUNT_PAGE}#abo auf einem niedrigen Handy, die Seite lädt langsam zu Ende: Das Fenster bleibt oben, wo Tarif und Preis stehen`, async () => {
+    const slowImage = async () => {
+      await pause(PAGE_FINISHES_LATE_MS);
+      return DONE;
+    };
+    const given = { size: LOW_PHONE, subscription: runningSubscription(PAYMENT_OPEN), billingStatus: slowImage, beforeScripts: [LOADS_SLOW_IMAGE] };
+    await comesTo(`${ACCOUNT_PAGE}#abo`, given, async ({ tab }) => {
+      await shownManagement(tab);
+      await tab.until("Die Seite ist zu Ende geladen", `document.readyState === "complete"`);
+      await tab.settle();
+      const scrolled = await tab.evaluate(`[...document.querySelectorAll("dialog[open], dialog[open] *")].map((element) => element.scrollTop).filter(Boolean)`);
+      assert.deepEqual(scrolled, [], "Das Fenster ist von selbst nach unten gerutscht (px)");
+    });
+  });
 
   for (const lang of ["de", "en"]) {
     for (const address of CANCEL_ADDRESSES) {
