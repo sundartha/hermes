@@ -1,4 +1,4 @@
-import { ladeStripe } from "../../lib/stripe-laden.js";
+import { ladeStripe } from "../../../lib/stripe-laden.js";
 
 export async function bankGibtFrei(publishableKey, clientSecret) {
   try {

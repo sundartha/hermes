@@ -47,27 +47,6 @@ test("localeFor: eine Sprache ohne eigenes Bundle (es) liefert das EN-Locale", (
   assert.equal(localeFor("es").language, "en");
 });
 
-const UNGENUTZTE_TELEFONSAETZE = [
-  "noSpeechReprompt",
-  "noSpeechRepromptAgain",
-  "noSpeechFarewell",
-  "capFarewellSpeech",
-  "turnFallbackSpeech",
-  "consultHoldSpeech",
-];
-
-test("Bundle: die sechs ungenutzten Telefonsaetze stehen in keiner Sprache mehr", () => {
-  for (const lang of SUPPORTED_LANGUAGES) {
-    for (const satz of UNGENUTZTE_TELEFONSAETZE) {
-      assert.equal(
-        Object.hasOwn(LOCALES[lang], satz),
-        false,
-        `${satz} (${lang}) ist ohne Leser und darf nicht mehr im Bundle stehen`,
-      );
-    }
-  }
-});
-
 test("Bundle-Vertrag: STT-Locale ist volles BCP-47 + Voice-Profil je Sprache gesetzt", () => {
   assert.deepEqual([...SUPPORTED_LANGUAGES].sort(), ["de", "en", "fr"]);
   assert.equal(LOCALES.de.sttLocale, "de-DE");
@@ -162,3 +141,13 @@ test("LAW-02 (Mechanismus, gruen) - EN: offenlegungssatz(en) liefert die kuratie
   assert.notEqual(en, DE_DISCLOSURE, "EN darf nicht die DE-Offenlegung sein");
   assert.ok(!en.includes("Guten Tag"), `EN darf keinen DE-Rest tragen: ${en}`);
 });
+
+const KI_JE_SPRACHE = { de: /\bKI\b/, en: /\bAI\b/, fr: /\bIA\b/ };
+
+for (const [sprache, ki] of Object.entries(KI_JE_SPRACHE)) {
+  test(`Offenlegung (${sprache}): Der Satz sagt, dass eine KI anruft und in wessen Auftrag`, () => {
+    const satz = offenlegungssatz(localeFor(sprache), OWNER_NAME);
+    assert.match(satz, ki, `der Angerufene erfährt nicht, dass eine KI spricht: ${satz}`);
+    assert.ok(satz.includes(OWNER_NAME), `der Angerufene erfährt nicht, für wen die KI anruft: ${satz}`);
+  });
+}

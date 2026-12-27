@@ -160,6 +160,7 @@ const SPERRGRUENDE_IM_HOSTING = [
   { umgebung: { MCP_AUTH: "off" }, nennt: ["MCP_AUTH=off"], laden: () => import("../../src/config.ts?sperrgrund-mcp-auth") },
   { umgebung: { SKIP_TWILIO_SIGNATURE_CHECK: "true" }, nennt: ["SKIP_TWILIO_SIGNATURE_CHECK"], laden: () => import("../../src/config.ts?sperrgrund-signatur") },
   { umgebung: { OAUTH_ISSUER_URL: "http://idp.example" }, nennt: ["OAUTH_ISSUER_URL"], laden: () => import("../../src/config.ts?sperrgrund-issuer") },
+  { umgebung: { OAUTH_ISSUER_URL: "http://localhost.evil.example" }, nennt: ["OAUTH_ISSUER_URL"], laden: () => import("../../src/config.ts?sperrgrund-issuer-fremder-localhost") },
   { umgebung: { OAUTH_AUDIENCE: "https://fremd.example/mcp" }, nennt: ["OAUTH_AUDIENCE"], laden: () => import("../../src/config.ts?sperrgrund-audience") },
   { umgebung: { PUBLIC_URL: "" }, nennt: ["PUBLIC_URL", "https://<host>"], laden: () => import("../../src/config.ts?sperrgrund-public-url") },
 ];
@@ -171,6 +172,20 @@ for (const { umgebung, nennt, laden } of SPERRGRUENDE_IM_HOSTING) {
     assert.equal(startet, false, ausgabe);
     assert.equal(befunde.length, 1, ausgabe);
     for (const teil of nennt) assert.ok(befunde[0].includes(teil), ausgabe);
+  });
+}
+
+const ISSUER_STARTET_IM_HOSTING = [
+  ["http://[::1]:3000", () => import("../../src/config.ts?issuer-ipv6-loopback")],
+  ["http://localhost", () => import("../../src/config.ts?issuer-localhost-ohne-port")],
+  ["http://localhost/pfad", () => import("../../src/config.ts?issuer-localhost-pfad")],
+  ["", () => import("../../src/config.ts?issuer-leer")],
+];
+
+for (const [adresse, laden] of ISSUER_STARTET_IM_HOSTING) {
+  test(`Hosting mit OAUTH_ISSUER_URL=${adresse || "(leer)"}: Hermes startet`, async () => {
+    const { startet, ausgabe } = await startpruefungMit({ ...HOSTING_STARTFAEHIG, OAUTH_ISSUER_URL: adresse }, laden);
+    assert.equal(startet, true, ausgabe);
   });
 }
 

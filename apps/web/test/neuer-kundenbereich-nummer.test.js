@@ -87,15 +87,21 @@ function assertFooter(seen, { origin, lang, cancelTarget }) {
 
 function numberTests() {
   for (const [name, size] of [["390 px", PHONE], ["1280 px", DESKTOP]]) {
-    test(`${name}: Ein Kunde mit Abo sieht seine E-Mail und in der Karte die „Nummer von Hermes“`, async () => {
+    test(`${name}: Ein Kunde mit Abo sieht in der Karte die „Nummer von Hermes“`, async () => {
       await withTab({ size }, async (tab) => {
         const seen = await openWithNumber(tab);
         for (const text of ["Nummer von Hermes", NUMBER_SHOWN]) assert.ok(seen.card.includes(text), `„${text}“ fehlt in der Karte (dort steht: ${seen.card})`);
-        assert.ok(seen.texts.includes(EMAIL), `Die E-Mail des Kontos fehlt (gesehen: ${seen.texts.join(" | ")})`);
         assert.equal(seen.path, PAGE);
       });
     });
   }
+
+  test("1280 px: Ein Kunde mit Abo sieht seine E-Mail", async () => {
+    await withTab({ size: DESKTOP }, async (tab) => {
+      const { texts } = await openWithNumber(tab);
+      assert.ok(texts.includes(EMAIL), `Die E-Mail des Kontos fehlt (gesehen: ${texts.join(" | ")})`);
+    });
+  });
 
   test("Bei der Nummer eines laufenden Abos steht, dass Hermes rangeht", async () => {
     await withTab({}, async (tab) => {

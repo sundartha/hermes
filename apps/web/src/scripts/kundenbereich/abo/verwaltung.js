@@ -1,7 +1,7 @@
-import { fuelleText, getLang, t } from "../../lib/i18n.js";
-import { findPlan, formatPlanPrice } from "../../lib/plans.js";
-import { el } from "../../lib/render.js";
-import { fill, invoiceDay, periodEndDay } from "../../lib/subscribe.js";
+import { fuelleText, getLang, t } from "../../../lib/i18n.js";
+import { findPlan, formatPlanPrice } from "../../../lib/plans.js";
+import { el } from "../../../lib/render.js";
+import { fill, invoiceDay, periodEndDay } from "../../../lib/subscribe.js";
 import { verwirfAngebot, zeigeAngebot } from "./angebot.js";
 
 const MITTEL = Object.freeze({

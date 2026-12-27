@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { ACCOUNT_PAGE, NOT_ACTIVATED, SKIP } from "./bezahlseite.js";
+import { ACCOUNT_PAGE, NOT_ACTIVATED, RUNNING_SUBSCRIPTION, SKIP, atSignIn } from "./bezahlseite.js";
 import { NO_ANSWER } from "./neue-seite-im-browser.js";
+import { NO_SHEET } from "./neuer-kundenbereich-blatt.js";
 import { LEAVE_TAB, NUMBER_SHOWN, RETURN_TO_TAB, assertTranslated, cardSays, clickLanguage } from "./neuer-kundenbereich-im-browser.js";
 import { accountPage, PENDING, LONG_ENOUGH_FOR_A_REQUEST_MS, PAYMENT_ARRIVED, PAYMENT_STILL_RUNNING, NO_SUBSCRIPTION, customer, SERVER_ERROR, billingStatus, PAYMENT_RUNNING, SUBSCRIPTION_ENDED, SETTLED, SIGNED_OUT, SEEN, EVERYTHING_SHOWN, messageSays, isUsable, look, shownMessage, shownAccount, click, pause, leaveAndReturn, assertNoSecondPurchase } from "./neuer-kundenbereich-nach-kauf.js";
 
@@ -107,6 +108,53 @@ describe("Kundenbereich nach dem Bezahlen: „sub“ und „tarif“ verschwinde
       const { text } = await look(tab, `In der Karte steht „${PAYMENT_DUE}“`, cardSays(PAYMENT_DUE));
       assert.ok(text.includes(NUMBER_SHOWN), "Die Nummer fehlt");
       assert.doesNotMatch(text, /Zahlung läuft noch/i);
+    });
+  });
+});
+
+describe("Kundenbereich nach dem Bezahlen: Das Abo ist aktiv, das Konto aber noch nicht freigeschaltet (/app?sub=ok)", { skip: SKIP }, () => {
+  const NOT_ACTIVATED_YET = /noch nicht freigeschaltet/i;
+  const PAID_BUT_NOT_ACTIVATED = { ...SETTLED, search: "?sub=ok&tarif=starter", subscription: RUNNING_SUBSCRIPTION, state: NOT_ACTIVATED };
+
+  async function assertNoticeWithoutDetour(opened) {
+    const { tab } = opened;
+    await tab.until("„Dein Konto ist noch nicht freigeschaltet“ steht da", `${NOT_ACTIVATED_YET}.test(document.body.innerText)`);
+    await pause(LONG_ENOUGH_FOR_A_REQUEST_MS);
+    const seen = await tab.evaluate(SEEN);
+    assertNoSecondPurchase(seen, opened);
+    assert.equal(await tab.evaluate(NO_SHEET), true, "Das Abo-Fenster verdeckt den Hinweis");
+    assert.match(seen.text, NOT_ACTIVATED_YET);
+    assert.ok(seen.links.some(({ href }) => href.startsWith("mailto:kontakt@sundartha.com")), "Beim Hinweis fehlt der Kontakt");
+  }
+
+  test("Die Seite sagt es sofort und nennt den Kontakt, ohne Umweg über die Bezahlseite und ohne Abo-Fenster, auch nach dem Neuladen", async () => {
+    await visit(PAID_BUT_NOT_ACTIVATED, async (opened) => {
+      await assertNoticeWithoutDetour(opened);
+      await opened.tab.reload();
+      await assertNoticeWithoutDetour(opened);
+    });
+  });
+
+  test("Wird das Konto freigeschaltet und der Kunde kehrt in den Tab zurück, steht der Kundenbereich ohne Neuladen da", async () => {
+    await visit(PAID_BUT_NOT_ACTIVATED, async (opened) => {
+      const { tab, answerWith } = opened;
+      await assertNoticeWithoutDetour(opened);
+      await tab.evaluate(LEAVE_TAB);
+      answerWith(SETTLED);
+      await tab.evaluate(RETURN_TO_TAB);
+      const { text } = await shownAccount(tab);
+      assert.doesNotMatch(text, NOT_ACTIVATED_YET);
+      assert.equal(tab.loads(), 1, "Die Seite wurde neu geladen");
+    });
+  });
+
+  test("Muss sich der Kunde nach dem Bezahlen erst anmelden, sagt es /app danach genauso", async () => {
+    await visit({ ...PAID_BUT_NOT_ACTIVATED, ...SIGNED_OUT }, async (opened) => {
+      const { tab, answerWith } = opened;
+      await atSignIn(tab);
+      answerWith(PAID_BUT_NOT_ACTIVATED);
+      await tab.open(ACCOUNT_PAGE);
+      await assertNoticeWithoutDetour(opened);
     });
   });
 });
