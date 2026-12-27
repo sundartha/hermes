@@ -411,7 +411,8 @@ test("B5-16: Secret-Schutz - der Schluessel steht im authorization-Header und in
       return true;
     },
   );
-  assert.equal(seen[0].init.headers.authorization, `Bearer ${API_KEY}`);
+  const [{ init }] = seen;
+  assert.equal(init.headers.authorization, `Bearer ${API_KEY}`);
 });
 
 for (const [fall, meldung, erwartet] of [

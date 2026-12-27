@@ -94,7 +94,6 @@ interface WachParameter {
   weg: string;
   anchorsOf: (req: Anfrage) => Anker | Promise<Anker>;
   seenBefore: (req: Anfrage, anchors: Anker) => Anruf | null | undefined | Promise<Anruf | null | undefined>;
-  remember: (req: Anfrage, anchors: Anker) => unknown;
   ablage?: Ablage | null;
   geheimnis: Geheimnis;
 }
@@ -119,11 +118,8 @@ interface AblageParameter extends Wartebedarf {
 }
 
 interface SendeParameter {
-  req: Anfrage;
   res: Antwortkanal;
-  anchors: Anker;
   deferred: Deferred;
-  remember: WachParameter["remember"];
   ablegen: (answer: Antwort) => void;
   freigeben: Freigeben;
   verwerfen: () => void;
@@ -372,7 +368,7 @@ function antwortAblegen({ ablage, weg, angenommen, bindung, geheimnis, freigeben
   };
 }
 
-function rememberAnswerOnSend({ req, res, anchors, deferred, remember, ablegen, freigeben, verwerfen }: SendeParameter): void {
+function rememberAnswerOnSend({ res, deferred, ablegen, freigeben, verwerfen }: SendeParameter): void {
   const send = res.send.bind(res);
   let gesendet = false;
   Object.assign(res, {
@@ -381,12 +377,6 @@ function rememberAnswerOnSend({ req, res, anchors, deferred, remember, ablegen, 
       try {
         const answer = { status: res.statusCode, contentType: res.get("Content-Type"), body };
         deferred.settle(answer);
-        imHintergrund(
-          () => remember(req, anchors),
-          (err) => {
-            console.error(REPLAY_LOG_PREFIX, Reflect.get(Object(err), "message"));
-          },
-        );
         ablegen(answer);
       } catch (err) {
         console.error(REPLAY_LOG_PREFIX, Reflect.get(Object(err), "message"));
@@ -425,7 +415,7 @@ export function makeWebhookIdempotenz({ store, keepAliveXml, elPasswort, jetzt, 
     for (const anchor of anchors) if (deliveries.get(anchor) === pending) deliveries.delete(anchor);
   }
 
-  function makeGuard({ weg, anchorsOf, seenBefore, remember, ablage = null, geheimnis }: WachParameter): Wache {
+  function makeGuard({ weg, anchorsOf, seenBefore, ablage = null, geheimnis }: WachParameter): Wache {
     const pruefeZustellung = async (req: Anfrage, res: Antwortkanal, next: Weiter): Promise<unknown> => {
       const ankunft = jetzt();
       const gelesenAnker = await versuche(() => anchorsOf(req));
@@ -459,7 +449,7 @@ export function makeWebhookIdempotenz({ store, keepAliveXml, elPasswort, jetzt, 
       const verwerfen = () => {
         if (angenommen?.eigen) releaseAnchors(anchors, deferred.answer);
       };
-      rememberAnswerOnSend({ req, res, anchors, deferred, remember, ablegen, freigeben, verwerfen });
+      rememberAnswerOnSend({ res, deferred, ablegen, freigeben, verwerfen });
       return next();
     };
     return function webhookIdempotenzGuard(req, res, next): void {
@@ -475,10 +465,9 @@ export function makeWebhookIdempotenz({ store, keepAliveXml, elPasswort, jetzt, 
     geheimnis: elPasswort,
     anchorsOf: incomingAnchors,
     seenBefore: (req) => leseAnruf(signierterCallSid(req)),
-    remember: () => undefined,
   });
 
-  const ohneNeustartSchicht = { seenBefore: () => undefined, remember: () => undefined };
+  const ohneNeustartSchicht = { seenBefore: () => undefined };
   const forElRueckfall = makeGuard({
     weg: "el-rueckfall",
     ablage: store.webhookZustellung ?? null,

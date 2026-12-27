@@ -9,6 +9,7 @@ const HTTP_OK = 200;
 const MINUTE_MS = 60 * 1000;
 const SEKUNDE_MS = 1000;
 const NACH_DER_RESERVIERUNG_MS = 5 * MINUTE_MS + SEKUNDE_MS;
+const NACH_DEM_LAENGSTEN_ABSTAND_MS = 60 * MINUTE_MS + SEKUNDE_MS;
 const BREVO_DOPPELSCHUTZ_MS = 15 * MINUTE_MS;
 const KURZ_VOR_DEM_ALARM_MS = 59 * MINUTE_MS;
 const UEBER_DIE_STUNDE_MS = 2 * MINUTE_MS;
@@ -223,7 +224,7 @@ test("Kein Empfänger: ohne Konto geht keine Mail hinaus, das Protokoll nennt nu
     assert.equal(vertragsAlarme(hermes).length, 1, `nach einer Stunde kommt genau ein Alarm; alle Alarme: ${JSON.stringify(hermes.alarme.map((a) => a.prefix))}`);
 
     await adresseHinterlegen();
-    vorstellen(NACH_DER_RESERVIERUNG_MS);
+    vorstellen(NACH_DEM_LAENGSTEN_ABSTAND_MS);
     await hermes.erste.lauf("kundenmail");
     const mails = hermes.mailsAnKunden();
     assert.equal(mails.length, 1, "sobald eine Adresse hinterlegt ist, geht die Vertragsbestätigung ohne Eingriff hinaus");
@@ -291,7 +292,7 @@ test("Protokoll: bei Serverfehler, Zeitüberschreitung, Absturz beim Vermerken u
     vorstellen(KURZ_VOR_DEM_ALARM_MS);
     hermes.schreibenScheitertEinmal(VERMERKEN_DES_VERSANDS);
     await hermes.erste.lauf("kundenmail");
-    vorstellen(NACH_DER_RESERVIERUNG_MS);
+    vorstellen(NACH_DEM_LAENGSTEN_ABSTAND_MS);
     await hermes.erste.lauf("kundenmail");
 
     assert.equal(hermes.anbieter.brevoAnfragen.length, 4, "Testaufbau: alle vier Versuche sind gelaufen");

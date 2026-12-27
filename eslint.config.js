@@ -135,9 +135,9 @@ const WORT_NUR_IN_EINTRAEGE = [
   },
   {
     name: "anthropic-vokabular",
-    nurIn: ["src/elevenlabs/llm/adapters/anthropic.ts", "src/elevenlabs/llm/adapters/deepseek.ts"],
+    nurIn: ["src/elevenlabs/llm/adapters/anthropic.ts", "src/elevenlabs/llm/adapters/openai-kompatibel.ts"],
     meldung:
-      "Anbieter-Vokabular der LLM-Schnittstelle (input_schema, cache_control, max_tokens, tool_choice) steht nur in den LLM-Adaptern (B3B-1); der übrige Code bleibt anbieterneutral und ruft die Schnittstelle in src/elevenlabs/llm/adapters/anthropic.ts oder deepseek.ts über den Adapter-Eingang auf.",
+      "Anbieter-Vokabular der LLM-Schnittstelle (input_schema, cache_control, max_tokens, tool_choice) steht nur in den LLM-Adaptern (B3B-1); der übrige Code bleibt anbieterneutral und ruft die Schnittstelle in src/elevenlabs/llm/adapters/anthropic.ts oder openai-kompatibel.ts über den Adapter-Eingang auf.",
   },
   {
     name: "keine-aufnahme",
