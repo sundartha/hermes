@@ -67,7 +67,7 @@ test("Aenderung K7: fand eine Ergebnis-Aenderung die Zeile eines eigenen Anrufs 
   await alsKunde(db, KUNDE);
   const [{ zeile }] = (await db.query(ZEILE_SICHERN_SQL, [callId])).rows;
   await db.query(ZEILE_LOESCHEN_SQL, [callId]);
-  assert.equal(await store.recordProviderCallResult(callId, { summary: "Termin vereinbart", objectiveAchieved: true }), null);
+  assert.equal(await store.recordProviderCallResult(callId, { summary: "Termin vereinbart" }), null);
   await alsKunde(db, KUNDE);
   await db.query(ZEILE_EINSETZEN_SQL, [JSON.stringify(zeile)]);
   const gelesen = await store.leseCall(callId);

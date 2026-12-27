@@ -3,7 +3,6 @@ import {
   type Auswertung,
   AT_CAPACITY,
   FAILURE_REASON_BASE_TOKENS,
-  anbieterAbbruchAus,
   failureReasonBase,
   BRIDGE_STATE,
   bridgeStateOf,
@@ -15,7 +14,6 @@ import {
 import type { Nachbuchung } from "../billing/eingang.ts";
 import { kundentext, type Textpaket } from "../i18n/eingang.ts";
 import { reportSystematicOutage } from "./outage-report.ts";
-import { ergebnisSchreiben } from "./anruf-abschluss.ts";
 import { elevenlabsOutbound } from "../elevenlabs/registry.ts";
 import { messeAnrufEnde, MS_PER_SECOND } from "../utils/eingang.ts";
 import { maskiereLogText } from "../sperrdaten/eingang.ts";
@@ -55,13 +53,11 @@ interface Einstellungen {
   allowSummaries?: unknown;
 }
 
-type Ergebnisspeicher = Parameters<typeof ergebnisSchreiben> extends [unknown, unknown, infer Ablage] ? Ablage : never;
-
 interface Kundenkontext {
   settings: Einstellungen;
 }
 
-interface Speicher extends Ergebnisspeicher {
+interface Speicher {
   purgeTranscript: (callId: string) => Promise<unknown>;
   transkriptGeschlossen?: (callId: string) => Promise<boolean>;
   zusammenfassungBelegen?: (callId: string) => Promise<boolean>;
@@ -203,15 +199,9 @@ async function notifySafely(store: Speicher, eintrag: { title: string; body: str
   }
 }
 
-async function abbruchErgebnisSichern({ store, call }: { store: Speicher; call: Anruf }): Promise<void> {
-  if (!anbieterAbbruchAus(call.failureReason)) return;
-  await ergebnisSchreiben(call.id, { objectiveAchieved: false }, store);
-}
-
 async function reportUnfinishedCall({ store, config, call, mailer, audit, messaging, texts, metrics }: Abschlusskontext & {
   texts: Texte;
 }): Promise<void> {
-  await abbruchErgebnisSichern({ store, call });
   if (!call.auswertung) await store.purgeTranscript(call.id);
   const target = call.direction === "outbound" ? call.to : call.from;
   await notifySafely(store, {

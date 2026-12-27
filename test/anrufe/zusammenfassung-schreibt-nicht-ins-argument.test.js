@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { mitGespraech, starteFertigeGespraeche } from "../gemeinsam/fertige-gespraeche.js";
 import { seedState, seedLaufenderAnruf, DOMESTIC_TEST_NUMBER } from "../helpers.js";
-import { BOOTSTRAP_TENANT_ID, makePgTestStore, starteHermesAufPglite } from "../pg-helpers.js";
+import { BOOTSTRAP_TENANT_ID, starteHermesAufPglite } from "../pg-helpers.js";
 import { abrufMitFrist } from "../gemeinsam/antwortfrist.mjs";
 
 const HTTP_OK = 200;
 const ZEITGRENZE_MS = 120_000;
-const ZEILE_SQL = "SELECT summary, objective_achieved, result FROM call WHERE id = $1";
+const ZEILE_SQL = "SELECT summary, result FROM call WHERE id = $1";
 const GESPROCHEN_UM = "2026-01-01T00:00:00.000Z";
 const MODELL_ANTWORT = {
   summary: "Termin vereinbart.",
@@ -23,7 +23,6 @@ const MODELL_ANTWORT = {
   evidence: [],
 };
 
-let modellAntwort = MODELL_ANTWORT;
 const stub = http.createServer((req, res) => {
   req.resume();
   req.on("end", () => {
@@ -34,7 +33,7 @@ const stub = http.createServer((req, res) => {
         type: "message",
         role: "assistant",
         model: "claude-haiku-4-5",
-        content: [{ type: "text", text: JSON.stringify(modellAntwort) }],
+        content: [{ type: "text", text: JSON.stringify(MODELL_ANTWORT) }],
         stop_reason: "end_turn",
         stop_sequence: null,
         usage: { input_tokens: 20, output_tokens: 30 },
@@ -84,7 +83,6 @@ async function beendeAnruf(t) {
     });
     return {
       summary: rows[0].summary,
-      objectiveAchieved: rows[0].objective_achieved,
       result: rows[0].result,
     };
   } finally {
@@ -92,24 +90,9 @@ async function beendeAnruf(t) {
   }
 }
 
-test("ZSA-1: nach dem Anrufende stehen Zusammenfassung, Ziel und Ergebnis in der gespeicherten Datei", { timeout: ZEITGRENZE_MS }, async (t) => {
+test("ZSA-1: nach dem Anrufende stehen Zusammenfassung und Ergebnis in der Anrufzeile", { timeout: ZEITGRENZE_MS }, async (t) => {
   const anruf = await beendeAnruf(t);
   assert.equal(anruf.summary, "Termin vereinbart.");
-  assert.equal(anruf.objectiveAchieved, "true");
   assert.equal(anruf.result.outcome, "Termin am Dienstag um 14 Uhr vereinbart.");
   assert.deepEqual(anruf.result.commitments, ["Termin bestaetigt"]);
-});
-
-test("ZSA-2: eine unbekannte Anrufkennung aendert nichts", async () => {
-  const { store } = await makePgTestStore();
-  assert.equal(await store.recordCallAssessment("call_gibt_es_nicht", { objectiveAchieved: true, result: null }), null);
-});
-
-test("ZSA-3: nennt das Modell kein Ziel, steht unclear im Speicher", { timeout: ZEITGRENZE_MS }, async (t) => {
-  modellAntwort = { ...MODELL_ANTWORT, objective_achieved: undefined };
-  try {
-    assert.equal((await beendeAnruf(t)).objectiveAchieved, "unclear");
-  } finally {
-    modellAntwort = MODELL_ANTWORT;
-  }
 });

@@ -18,7 +18,7 @@ const EINDEUTIGE_ANRUFWERTE = {
   currency: "waehrung-eindeutig-21", calleeConfirmedTimezone: "Europe/Lisbon",
   calleeConfirmedTimezoneOrigin: "herkunft-eindeutig-23",
   calleeConfirmedTimezoneAt: "2026-03-01T08:15:38.000Z", endedAt: "2026-03-01T08:19:49.000Z",
-  summary: "zusammenfassung-eindeutig-26", objectiveAchieved: "unclear",
+  summary: "zusammenfassung-eindeutig-26",
   failureReason: "grund-eindeutig-30", billedAt: "2026-03-01T08:20:03.000Z",
   callControlId: "steuerung-eindeutig-32", assistantId: "assistent-eindeutig-33",
   calleeIsOwner: true, callerIsOwner: false, inboxEntryAt: "2026-03-01T08:20:04.000Z",

@@ -108,9 +108,6 @@ test("Ergebnis: Zusammenfassung nur mit ausgewertetem Ergebnis, sonst leer mit r
   const termin = pickTranscript("c1", { ...fehlgeschlagen, summary: "Termin steht", result: ergebnis });
   assert.equal(termin.result_summary, "Termin steht");
   assert.equal(termin.result_pending, false);
-  const ausgewertet = pickTranscript("c1", { ...FERTIG, summary: "Termin steht", objectiveAchieved: true });
-  assert.equal(ausgewertet.result_summary, "Termin steht", "ein boolesches objectiveAchieved gilt als ausgewertetes Ergebnis");
-  assert.equal(ausgewertet.result_pending, false);
   const vorlaeufigGescheitert = pickTranscript("c1", { ...fehlgeschlagen, summary: "Termin steht" });
   assert.equal(vorlaeufigGescheitert.result_summary, null, "eine vorlaeufige Zusammenfassung ohne Ergebnis wird nicht gezeigt, auch kein Fehlertext");
   assert.equal(vorlaeufigGescheitert.result_pending, false, "ein gescheiterter Anruf wartet auf kein Ergebnis");

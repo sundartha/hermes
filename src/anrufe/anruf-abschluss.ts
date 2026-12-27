@@ -49,15 +49,6 @@ export interface Endespeicher<Beendet = BeendetesErgebnis | Promise<BeendetesErg
   beendeAnrufEinmal?: Anspruchsspeicher["beendeAnrufEinmal"];
 }
 
-export interface Ergebnisspeicher {
-  recordProviderCallResult: (callId: string, ergebnis: Anrufergebnis) => unknown;
-}
-
-interface Anrufergebnis {
-  summary?: string | null | undefined;
-  objectiveAchieved: boolean | null | undefined;
-}
-
 interface Abschlussauftrag {
   persistEnd: EndeSchritt;
   hangUp: HangUp;
@@ -79,10 +70,6 @@ export function endeSchreiben<Beendet>(callId: string, { endstatus, zeitpunkt, g
   if (zeitpunkt === undefined) return ohneOptionen ? store.endCallRecord(callId, endstatus) : store.endCallRecord(callId, endstatus, optionen);
   if (!ohneOptionen && store.beendeAnrufMitGrund) return store.beendeAnrufMitGrund(callId, endstatus, { endedAt: zeitpunkt, ...optionen });
   return store.setCallEndedAt(callId, endstatus, zeitpunkt);
-}
-
-export function ergebnisSchreiben(callId: string, ergebnis: Anrufergebnis, store: Ergebnisspeicher): unknown {
-  return store.recordProviderCallResult(callId, ergebnis);
 }
 
 async function zeitpunktAufloesen(zeitpunkt: Zeitpunkt | undefined): Promise<string | undefined> {

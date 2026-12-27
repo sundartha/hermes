@@ -9,7 +9,6 @@ import { kontingentSaat } from "../gemeinsam/kontingent-saat.js";
 const ZEITGRENZE_MS = 120_000;
 const POLL_TAKT_MS = 600000;
 const MAX_DAUER_S = 2;
-const OFFEN = "unclear";
 const ANRUF_ID = "call_3491_max";
 const ANRUF_AKTIV = "active";
 const GESPRAECH_PFAD = "/conversations/conv_max";
@@ -61,7 +60,7 @@ before(async (t) => {
     req.on("data", () => {});
     req.on("end", () => {
       res.setHeader("content-type", "application/json");
-      const antwort = { summary: MODEL_SUMMARY, actionItems: [], objective_achieved: true };
+      const antwort = { summary: MODEL_SUMMARY };
       res.end(JSON.stringify(modelReply(JSON.stringify(antwort))));
     });
   });
@@ -97,7 +96,7 @@ before(async (t) => {
   });
   stand = await srv.warteBis(t, async () => {
     const s = await srv.leseSpeicher();
-    return s.calls.every((c) => c.billedAt && (c.objectiveAchieved ?? OFFEN) !== OFFEN) && s;
+    return s.calls.every((c) => c.billedAt && c.result) && s;
   });
 }, { timeout: ZEITGRENZE_MS });
 
@@ -107,9 +106,8 @@ after(async () => {
   await new Promise((r) => elevenLabs.close(r));
 });
 
-test("Max-Dauer beendet den Anruf: Ziel wird gegen den Auftrag bewertet statt unclear zu bleiben", () => {
+test("Max-Dauer beendet den Anruf: das Gespraech wird trotzdem ausgewertet", () => {
   const call = stand.calls.find((c) => c.id === ANRUF_ID);
   assert.equal(call.status, "completed");
-  assert.equal(call.objectiveAchieved, true);
   assert.equal(call.summary, MODEL_SUMMARY);
 });

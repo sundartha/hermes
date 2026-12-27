@@ -152,7 +152,6 @@ export function neuerAnruf(
     endedAt: null,
     transcript: [],
     summary: null,
-    objectiveAchieved: null,
     result: null,
     consults: null,
     lookupLog: null,
@@ -412,19 +411,10 @@ export function recordActualSender(state, callId, { e164, source }) {
   return { call, changed: true };
 }
 
-export function recordProviderCallResult(state, callId, { summary, objectiveAchieved }) {
+export function recordProviderCallResult(state, callId, { summary }) {
   const call = getCall(state, callId);
   if (!call) return { call: null, changed: false };
   if (summary !== undefined) setzeZusammenfassung(state, callId, summary ? entferneKlammern(summary) : summary);
-  call.objectiveAchieved = objectiveAchieved;
-  return { call, changed: true };
-}
-
-export function recordCallAssessment(state, callId, { objectiveAchieved, result }) {
-  const call = getCall(state, callId);
-  if (!call) return { call: null, changed: false };
-  call.objectiveAchieved = objectiveAchieved;
-  call.result = result;
   return { call, changed: true };
 }
 

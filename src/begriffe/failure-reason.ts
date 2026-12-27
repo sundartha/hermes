@@ -50,12 +50,6 @@ export const AT_CAPACITY = "at-capacity";
 
 export const CONTENT_GUARDRAIL = "content-guardrail";
 export const PROVIDER_ERROR = "provider-error";
-export const ANBIETER_ABBRUCH_GRUENDE: readonly string[] = Object.freeze([CONTENT_GUARDRAIL, PROVIDER_ERROR]);
-
-export const anbieterAbbruchAus = (reason: string | null | undefined): string | undefined => {
-  const basis = failureReasonBase(reason);
-  return ANBIETER_ABBRUCH_GRUENDE.find((grund) => grund === basis);
-};
 
 const GUARDRAIL_MARK = /guardrail/i;
 const PROVIDER_FAILED_STATUS = "failed";

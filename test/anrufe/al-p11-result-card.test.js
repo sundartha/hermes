@@ -102,12 +102,11 @@ after(async () => {
   await new Promise((r) => server.close(r));
 });
 
-test("AL-P11-6: summarizeCall setzt call.result additiv, laesst summary/objectiveAchieved unveraendert", async () => {
+test("AL-P11-6: summarizeCall setzt call.result additiv, laesst summary unveraendert", async () => {
   mockDecision = MOCK_DECISION_WITH_CARD;
   await summarizeCall(await store.leseCall(CALL_ID));
   const call = await store.leseCall(CALL_ID);
   assert.equal(call.summary, "Termin vereinbart.");
-  assert.equal(call.objectiveAchieved, true);
   assert.ok(call.result, "call.result muss gesetzt sein");
   assert.equal(call.result.outcome, "Termin am Dienstag um 14 Uhr vereinbart.");
   assert.deepEqual(call.result.commitments, ["Termin bestaetigt"]);
@@ -119,7 +118,6 @@ test("AL-P11-10a: Bestands-Call (aus seedCall, ohne result-Feld) migriert beim e
 });
 
 test("AL-P11-10b: das bestaetigt geschriebene result steht danach in der Datenbank, nicht nur im Speicher", async () => {
-  const migrated = await store.leseCall("call_json_migration");
   const result = {
     outcome: "Termin fest.",
     commitments: [],
@@ -128,7 +126,7 @@ test("AL-P11-10b: das bestaetigt geschriebene result steht danach in der Datenba
     nextStep: null,
     facts: [],
   };
-  await store.recordCallAssessment("call_json_migration", { objectiveAchieved: migrated.objectiveAchieved, result });
+  await store.zusammenfassungAbschliessen("call_json_migration", { summary: "Termin vereinbart.", result, actionItems: [] });
 
   const onDisk = await leseBestand(datenbank);
   const onDiskCall = onDisk.calls.find((c) => c.id === "call_json_migration");
@@ -141,7 +139,7 @@ test("AL-P11-11: pg-Durchstich - result ueberlebt den Neustart UND den naechsten
   const call = pgStore.createCall({ direction: "outbound", from: "+49", to: "+49", tenantId: BOOTSTRAP_TENANT_ID });
   await pgStore.persistCall(call.id);
   const result = { outcome: "Termin fest.", commitments: [], counterpartyCommitments: [], openPoints: [], nextStep: null, facts: [] };
-  await pgStore.recordCallAssessment(call.id, { objectiveAchieved: null, result });
+  await pgStore.zusammenfassungAbschliessen(call.id, { summary: "Termin vereinbart.", result, actionItems: [] });
 
   const runner1 = { withClient: (fn) => fn({ query: (t, p) => db.query(t, p), exec: (sql) => db.exec(sql) }) };
   const { makePgStore } = await import("../../src/store/pg.js");

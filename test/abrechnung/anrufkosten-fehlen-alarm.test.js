@@ -116,7 +116,7 @@ const beendeterAnruf = ({ id, to = MOBILNUMMER, gespraechId = null, summary = nu
     answeredAt: ALTES_DATUM,
     endedAt: ALTES_DATUM,
     billedAt: ALTES_DATUM,
-    objectiveAchieved: true,
+    result: { reached: "person", counterpartyAnswer: null, nextSteps: [] },
     elevenlabsConversationId: gespraechId,
     summary,
   });

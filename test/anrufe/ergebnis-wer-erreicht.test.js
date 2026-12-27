@@ -127,23 +127,31 @@ for (const { fall, id, menuOnly = false, ergebnis, reached = "person", antwort =
     assert.deepEqual([gelesen.reached, gelesen.counterparty_answer], [reached, antwort]);
   });
 
-async function erreichtImDatenexport(callId) {
+async function ergebnisImDatenexport(callId) {
   const antwort = await abrufMitFrist(`${welt.srv.localUrl}/api/tenant-data/export`);
   assert.equal(antwort.status, HTTP_OK);
   const { calls } = await antwort.json();
   const { result } = calls.find((anruf) => anruf.id === callId);
-  return result.reached;
+  return result;
 }
 
 test("der Datenexport sagt, dass niemand erreicht wurde, wenn nur der Agent gesprochen hat, auch wenn das Modell person sagt", GRENZE, async (t) => {
   const id = "call_export_nur_agent";
   await ausgehendAusgewertet(t, welt, { id, zeilen: NUR_AGENT, modell: { reached: "person" } });
-  assert.equal(await erreichtImDatenexport(id), "nobody");
+  assert.equal((await ergebnisImDatenexport(id)).reached, "nobody");
 });
 
 test("der Datenexport sagt auch bei einem vor der Umstellung gespeicherten Ergebnis, dass nur ein Telefonmenü und damit niemand erreicht wurde", GRENZE, async (t) => {
   const id = "call_export_alt_menue";
   await ausgehendAusgewertet(t, welt, { id, zeilen: MENSCH, modell: { reached: "person" } });
   await speichereAltesErgebnis(id, { ergebnis: {}, menuOnly: true });
-  assert.equal(await erreichtImDatenexport(id), "nobody");
+  assert.equal((await ergebnisImDatenexport(id)).reached, "nobody");
+});
+
+test("der Datenexport zeigt einen alten Anruf, zu dem nur Zusammenfassung und Ziel gespeichert sind, mit einem Ergebnis in der üblichen Form", GRENZE, async (t) => {
+  const id = "call_export_alt_nur_ziel";
+  await ausgehendAusgewertet(t, welt, { id, zeilen: MENSCH, modell: { reached: "person" } });
+  await welt.srv.sql("UPDATE call SET result = NULL, menu_only = NULL, objective_achieved = 'true' WHERE id = $1", [id]);
+  const { reached, counterpartyAnswer, nextSteps } = await ergebnisImDatenexport(id);
+  assert.deepEqual({ reached, counterpartyAnswer, nextSteps }, { reached: null, counterpartyAnswer: null, nextSteps: [] });
 });

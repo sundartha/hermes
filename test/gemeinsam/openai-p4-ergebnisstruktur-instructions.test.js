@@ -70,7 +70,7 @@ const SUCCESS_BODY_OF = new Map([
   ],
   [
     "get_call_result",
-    { status: "completed", transcript: [], summary: "Alles erledigt.", objectiveAchieved: true },
+    { status: "completed", transcript: [], summary: "Alles erledigt.", result: { reached: "person", counterpartyAnswer: null, nextSteps: [] } },
   ],
   ["get_agent_number", { agent: { number: "+491511234567" } }],
   ["list_calls", { calls: [] }],
@@ -176,7 +176,6 @@ const ANRUFE = [
     status: "completed",
     transcript: [{ role: "agent", text: "Termin vereinbart." }],
     summary: "Termin vereinbart.",
-    objectiveAchieved: true,
     result: {
       outcome: "Termin am Dienstag vereinbart.",
       commitments: ["Termin bestaetigt"],
