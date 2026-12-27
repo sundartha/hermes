@@ -215,7 +215,6 @@ function assertPlainTextsComplete(texts, language) {
     "emptyCalls",
     "callStillRunning",
     "emptyInbox",
-    "inboxSummaryUnavailable",
     "callAlreadyRunningHint",
   ])
     assert.ok(

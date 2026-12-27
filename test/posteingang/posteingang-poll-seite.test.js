@@ -75,6 +75,7 @@ const anrufeVon = (mandant) =>
       status: "completed",
       startedAt: new Date(ERSTER_START_MS + stelle * MINUTE_MS).toISOString(),
       summary: mandant.anliegen,
+      result: { reached: "person", counterpartyAnswer: null, nextSteps: [] },
       inboxEntryAt: EINGETRAGEN,
       inboxSeenAt: mandant.gesehen ? GESEHEN : null,
     }),
@@ -154,7 +155,7 @@ test("Rückschau mit offset: weder Zusammenfassung noch Rufnummer des Anrufers s
   const auditZeilen = () => srv.stdout.match(AUDIT_ZEILE)?.length ?? 0;
   const vorher = auditZeilen();
   const { body } = await poll(IM_LOG, { include_seen: true, offset: 7 });
-  assert.equal(body.entries[0].summary, IM_LOG.anliegen);
+  assert.equal(body.entries[0].result_summary, IM_LOG.anliegen);
   assert.equal(body.entries[0].caller, IM_LOG.anrufer);
 
   await srv.warteBis(t, () => auditZeilen() > vorher);
