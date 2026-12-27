@@ -133,10 +133,6 @@ test("6b: AWAIT_EVENT_OUTPUT-Kontrakt bleibt additiv - alle Bestandsfelder sind 
     "questions",
     "result_summary",
     "result_pending",
-    "outcome",
-    "commitments",
-    "counterparty_commitments",
-    "open_points",
     "next_steps",
     "reached",
     "counterparty_answer",
@@ -212,13 +208,13 @@ function callWithRestrictedData(overrides = {}) {
     audio: AUDIO_PAYLOAD,
     ...overrides,
     result: {
-      outcome: `Personalausweisnummer ${SECRET_GOVERNMENT_ID} hinterlegt`,
-      commitments: [`Karte ${SECRET_CARD} wird belastet`],
-      counterpartyCommitments: [`PIN ist ${SECRET_PIN}`],
-      openPoints: [`Personalausweisnummer ${SECRET_GOVERNMENT_ID} pruefen`],
       reached: "person",
       counterpartyAnswer: { kind: "agreed", text: `Zahlt mit Karte ${SECRET_CARD}` },
-      nextSteps: [{ who: "customer", what: `Karte ${SECRET_CARD} erneut nennen`, until: null }],
+      nextSteps: [
+        { who: "customer", what: `Karte ${SECRET_CARD} erneut nennen`, until: null },
+        { who: "customer", what: `PIN ist ${SECRET_PIN}`, until: null },
+        { who: "customer", what: `Personalausweisnummer ${SECRET_GOVERNMENT_ID} pruefen`, until: null },
+      ],
     },
   };
 }
@@ -244,12 +240,11 @@ function assertNoRawTranscriptAudioOrSecrets(result) {
 
 function assertMaskedSummaryAndCard(data) {
   assert.equal(data.result_summary, "Zahlung mit Karte ****1111 vereinbart");
-  assert.ok(data.outcome.includes("[restricted-government-id]"));
-  assert.deepEqual(data.commitments, ["Karte ****1111 wird belastet"]);
-  assert.ok(data.counterparty_commitments[0].includes("[restricted-credential]"));
-  assert.ok(data.open_points[0].includes("[restricted-government-id]"));
   assert.deepEqual(data.counterparty_answer, { kind: "agreed", text: "Zahlt mit Karte ****1111" });
-  assert.deepEqual(data.next_steps, [{ who: "customer", what: "Karte ****1111 erneut nennen", until: null }]);
+  const [karte, pin, ausweis] = data.next_steps;
+  assert.deepEqual(karte, { who: "customer", what: "Karte ****1111 erneut nennen", until: null });
+  assert.ok(pin.what.includes("[restricted-credential]"));
+  assert.ok(ausweis.what.includes("[restricted-government-id]"));
 }
 
 test("[NIE1] get_call_result liefert kein Rohtranskript und kein Audio und maskiert Zusammenfassung und Ergebniskarte", async () => {

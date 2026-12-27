@@ -530,11 +530,10 @@ function seededTranscriptState(extraCalls = []) {
     ],
     summary: `Kunde nannte ${ALL_RESTRICTED}. IBAN ${IBAN} fuer die Rechnung.`,
     result: {
-      outcome: `Bestaetigt, Karte ${CARD} notiert.`,
-      commitments: [`Prueft SSN ${SSN_VALUE}`],
-      counterpartyCommitments: [`Aendert password: ${PASSWORD_VALUE}`],
-      openPoints: [`IBAN ${IBAN} noch zu pruefen`],
-      nextSteps: [{ who: "customer", what: ALL_RESTRICTED, until: null }],
+      nextSteps: [
+        { who: "customer", what: ALL_RESTRICTED, until: null },
+        { who: "customer", what: `IBAN ${IBAN} noch zu pruefen`, until: null },
+      ],
       reached: "person",
       counterpartyAnswer: { kind: "agreed", text: ALL_RESTRICTED },
     },

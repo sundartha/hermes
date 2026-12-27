@@ -72,7 +72,7 @@ const beendeterAnruf = ([name, { reached, failureReason = null }]) =>
     answeredAt: ANGENOMMEN_UM,
     endedAt: BEENDET_UM,
     summary: ZUSAMMENFASSUNG,
-    result: { outcome: null, commitments: [], counterpartyCommitments: [], openPoints: [], nextSteps: [], facts: [], reached, counterpartyAnswer: null },
+    result: { reached, counterpartyAnswer: null, nextSteps: [] },
     transcript: [],
   });
 

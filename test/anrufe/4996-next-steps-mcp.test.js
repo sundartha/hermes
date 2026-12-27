@@ -50,12 +50,9 @@ function endedCall(result) {
 
 function karte(overrides = {}) {
   return {
-    outcome: "Termin steht.",
-    commitments: [],
-    counterpartyCommitments: [],
-    openPoints: [],
+    reached: "person",
+    counterpartyAnswer: null,
     nextSteps: [],
-    facts: [],
     ...overrides,
   };
 }

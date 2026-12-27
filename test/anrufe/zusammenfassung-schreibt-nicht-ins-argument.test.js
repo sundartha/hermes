@@ -12,15 +12,9 @@ const ZEILE_SQL = "SELECT summary, result FROM call WHERE id = $1";
 const GESPROCHEN_UM = "2026-01-01T00:00:00.000Z";
 const MODELL_ANTWORT = {
   summary: "Termin vereinbart.",
-  actionItems: [],
-  objective_achieved: true,
-  outcome: "Termin am Dienstag um 14 Uhr vereinbart.",
-  commitments: ["Termin bestaetigt"],
-  counterparty_commitments: [],
-  open_points: [],
-  next_step: null,
-  facts: [],
-  evidence: [],
+  reached: "person",
+  counterparty_answer: { kind: "agreed", text: "Der Termin steht.", quote: "Dienstag 14 Uhr passt" },
+  next_steps: [],
 };
 
 const stub = http.createServer((req, res) => {
@@ -93,6 +87,5 @@ async function beendeAnruf(t) {
 test("ZSA-1: nach dem Anrufende stehen Zusammenfassung und Ergebnis in der Anrufzeile", { timeout: ZEITGRENZE_MS }, async (t) => {
   const anruf = await beendeAnruf(t);
   assert.equal(anruf.summary, "Termin vereinbart.");
-  assert.equal(anruf.result.outcome, "Termin am Dienstag um 14 Uhr vereinbart.");
-  assert.deepEqual(anruf.result.commitments, ["Termin bestaetigt"]);
+  assert.deepEqual(anruf.result, { reached: "person", counterpartyAnswer: { kind: "agreed", text: "Der Termin steht." }, nextSteps: [] });
 });

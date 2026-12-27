@@ -6,8 +6,6 @@ import { localeFor, LOCALES, SUPPORTED_LANGUAGES } from "../../src/i18n/locales.
 const OWNER_NAME = "Jonas Beispiel";
 const DE_DISCLOSURE =
   "Guten Tag, hier spricht ein KI-Assistent im Auftrag von Jonas Beispiel. Das Gespräch wird für meinen Auftraggeber zusammengefasst.";
-const DE_SUMMARY =
-  'Du fasst ein Telefonat des KI-Assistenten von Jonas Beispiel zusammen. Antworte NUR mit validem JSON: {"summary": "2-3 Saetze auf Deutsch", "outcome": "1 Satz", "commitments": ["..."], "counterparty_commitments": ["..."], "open_points": ["..."], "facts": ["..."]}. Nenne in der summary konkrete Ergebnisse (vereinbartes Datum/Uhrzeit, Preis, Name der Kontaktperson), sofern im Transkript vorhanden, statt allgemeiner Umschreibungen. Ergebnis-Karte: outcome ist EIN Satz mit dem konkreten Ergebnis (vereinbartes Datum/Uhrzeit, Preis, Name) oder - wenn nichts erreicht wurde - woran es lag. commitments sind Zusagen, die der Assistent im Namen von Jonas Beispiel gemacht hat; counterparty_commitments sind Zusagen der Gegenstelle. open_points sind Fragen, die offen blieben. facts sind dauerhaft nuetzliche Angaben ueber die Gegenstelle (Oeffnungszeiten, Ansprechpartner, Preise). Jede dieser Listen hoechstens 3 Eintraege, jeder Eintrag hoechstens 200 Zeichen. Erfinde nichts: fehlt eine Angabe im Transkript, bleibt die Liste leer bzw. das Feld null.';
 
 test("localeFor: bekannte Sprache liefert das passende Locale (de/fr/en)", () => {
   assert.equal(localeFor("de").language, "de");
@@ -89,23 +87,6 @@ test("VOICE-01 (Mechanismus, gruen) - Bundle fuer Sprachcode 'en' bleibt auf en-
   assert.equal(LOCALES.en.dateLocale, "en-GB");
 });
 
-test("Bundle: DE-Summary-Prompt ist byte-identisch zum Bestand; FR ist franzoesisch mit gleichen JSON-Keys", () => {
-  assert.equal(LOCALES.de.summarySystem(OWNER_NAME), DE_SUMMARY);
-  const fr = LOCALES.fr.summarySystem(OWNER_NAME);
-  assert.ok(fr.includes("2-3 phrases en français"), `FR-Summary muss franzoesisch sein: ${fr}`);
-  for (const key of [
-    '"summary"',
-    '"outcome"',
-    '"commitments"',
-    '"counterparty_commitments"',
-    '"open_points"',
-    '"facts"',
-  ]) {
-    assert.ok(LOCALES.de.summarySystem(OWNER_NAME).includes(key), `DE-Key ${key} fehlt`);
-    assert.ok(fr.includes(key), `FR-Key ${key} fehlt`);
-  }
-});
-
 test("OUT-24 (Mechanismus, gruen) - EN-Offenlegungssatz ist byte-stabil und nicht abschaltbar", () => {
   const a = LOCALES.en.disclosure(OWNER_NAME);
   assert.equal(
@@ -116,7 +97,7 @@ test("OUT-24 (Mechanismus, gruen) - EN-Offenlegungssatz ist byte-stabil und nich
   assert.equal(a, b, "EN-Offenlegung muss byte-stabil/deterministisch sein");
 });
 
-test("EN-Bundle: kuratierte EN-Offenlegung (R8, nur ownerName gebunden) + EN-Summary mit gleichen JSON-Keys", () => {
+test("EN-Bundle: kuratierte EN-Offenlegung (R8, nur ownerName gebunden)", () => {
   const disc = LOCALES.en.disclosure(OWNER_NAME);
   assert.ok(
     disc.startsWith("Hello, this is an AI assistant calling on behalf of "),
@@ -127,18 +108,6 @@ test("EN-Bundle: kuratierte EN-Offenlegung (R8, nur ownerName gebunden) + EN-Sum
     !disc.includes("Guten Tag") && !disc.includes("Bonjour"),
     "EN darf keinen DE/FR-Rest tragen",
   );
-  const sum = LOCALES.en.summarySystem(OWNER_NAME);
-  assert.ok(sum.includes("2-3 sentences in English"), `EN-Summary muss englisch sein: ${sum}`);
-  for (const key of [
-    '"summary"',
-    '"outcome"',
-    '"commitments"',
-    '"counterparty_commitments"',
-    '"open_points"',
-    '"facts"',
-  ]) {
-    assert.ok(sum.includes(key), `EN-Key ${key} fehlt`);
-  }
 });
 
 test("EN-Bundle: statische Server-Texte (Reprompt/Fehler/Hangup/Greeting) sind englisch + nicht-leer", () => {

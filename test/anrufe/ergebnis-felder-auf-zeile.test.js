@@ -11,14 +11,9 @@ import { makePgStore, pgliteAlsRolleOhneSuperuser, starteHermesAufPglite } from 
 
 const MODELL_URTEIL = {
   summary: "Termin am Dienstag vereinbart.",
-  actionItems: [],
-  objective_achieved: true,
-  outcome: "Termin am Dienstag um 14 Uhr.",
-  commitments: [],
-  counterparty_commitments: [],
-  open_points: [],
-  next_step: null,
-  facts: [],
+  reached: "person",
+  counterparty_answer: null,
+  next_steps: [],
 };
 
 const modellServer = http.createServer((anfrage, antwort) => {

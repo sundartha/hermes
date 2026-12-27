@@ -361,12 +361,8 @@ const RICH_TRANSCRIPT = {
 const transcriptOutput = z.object({
   call_id: z.string(),
   result_summary: z.string(),
-  outcome: z.string().nullable(),
   reached: z.enum(["person", "mailbox", "nobody"]).nullable(),
   counterparty_answer: z.object({ kind: z.enum(["agreed", "declined"]), text: z.string() }).strict().nullable(),
-  commitments: z.array(z.string()),
-  counterparty_commitments: z.array(z.string()),
-  open_points: z.array(z.string()),
   next_steps: z.array(z.object({ who: z.string().nullable(), what: z.string(), until: z.string().nullable() })),
 });
 
@@ -382,13 +378,9 @@ test("T-P2-UI-AC1: Stufe 0 additiv - Textblock (Ergebnis) + schema-validiertes s
     assert.deepEqual(
       Object.keys(textObj).sort(),
       [
-        "commitments",
         "counterparty_answer",
-        "counterparty_commitments",
         "failure_reason",
         "next_steps",
-        "open_points",
-        "outcome",
         "reached",
         "result_pending",
         "result_summary",
@@ -399,14 +391,10 @@ test("T-P2-UI-AC1: Stufe 0 additiv - Textblock (Ergebnis) + schema-validiertes s
     assert.ok(result.structuredContent, "structuredContent vorhanden");
     assert.deepEqual(Object.keys(result.structuredContent).sort(), [
       "call_id",
-      "commitments",
       "counterparty_answer",
-      "counterparty_commitments",
       "failure_reason",
       "next_steps",
       "objective",
-      "open_points",
-      "outcome",
       "reached",
       "result_pending",
       "result_summary",
@@ -467,14 +455,10 @@ test("T-P2-UI-AC4: Whitelist (DSGVO) - Roh-Transkript NIE in structuredContent/T
     }
     assert.deepEqual(Object.keys(result.structuredContent).sort(), [
       "call_id",
-      "commitments",
       "counterparty_answer",
-      "counterparty_commitments",
       "failure_reason",
       "next_steps",
       "objective",
-      "open_points",
-      "outcome",
       "reached",
       "result_pending",
       "result_summary",
