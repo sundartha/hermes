@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before } from "node:test";
 import { isolatedEnvironment } from "../../../test/gemeinsam/umgebung.mjs";
+import { uhrAnhalten } from "../../../test/helpers/test-uhr.js";
 import { buildSite, removeBuild } from "./gebaute-seite.js";
 import { account } from "./neuer-kundenbereich-im-browser.js";
 import { findChrome, gatewayCsp, serveSite, startBrowser, statusExpectedAt } from "./neue-seite-im-browser.js";
@@ -187,6 +188,11 @@ function answerFromElsewhere({ url }, { signIn, returnPage, stripeJs }) {
   return url === STRIPE_JS ? stripeJs : null;
 }
 
+async function openGivenPage(tab, { page, search, testuhr }) {
+  if (testuhr) await uhrAnhalten(tab);
+  assert.equal(await tab.open(`${page}${search}`), statusExpectedAt(page), `Die gebaute Website hat keine Seite ${page}`);
+}
+
 export function paymentPage(buildName) {
   let site;
   let server;
@@ -205,7 +211,7 @@ export function paymentPage(buildName) {
     removeBuild(site?.workDir);
   });
 
-  return async function visit({ search = "", page = PAGE, size = DESKTOP, browserLanguage = "de-DE", reducedMotion = false, contrastTheme = null, cutout = 0, beforeScripts, gatewayServesWebsite = false, ...given }, check) {
+  return async function visit({ search = "", page = PAGE, size = DESKTOP, browserLanguage = "de-DE", reducedMotion = false, contrastTheme = null, cutout = 0, beforeScripts, gatewayServesWebsite = false, testuhr = false, ...given }, check) {
     const answers = { subscription: ANONYMOUS, signIn: SERVER_PAGE, returnPage: SERVER_PAGE, checkout: checkoutReady(), ready: READY_TO_PAY, cancel: DONE, resume: DONE, session: sessionOf(STARTER), ...given };
     const answerWith = (next) => Object.assign(answers, next);
     const orders = [];
@@ -283,7 +289,7 @@ export function paymentPage(buildName) {
     };
     const tab = await browser.openTab({ ...size, browserLanguage, reducedMotion, contrastTheme, cutout, beforeScripts, answer });
     try {
-      assert.equal(await tab.open(`${page}${search}`), statusExpectedAt(page), `Die gebaute Website hat keine Seite ${page}`);
+      await openGivenPage(tab, { page, search, testuhr });
       await check({ tab, orders, readyRequests, emailRequests, cancelRequests, resumeRequests, upgradeRequests, downgradeRequests, abortRequests, keepProRequests, setupRequests, methodRequests, answerWith });
     } finally {
       await tab.close();

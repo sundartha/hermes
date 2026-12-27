@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { uhrVorstellen } from "../../../test/helpers/test-uhr.js";
 import { ACCOUNT_PAGE, ANONYMOUS, HTTP, NOT_ACTIVATED, RETURN_URL, SKIP, assertMessageWithContact, atSignIn, checkoutReady, json } from "./bezahlseite.js";
 import { NO_ANSWER } from "./neue-seite-im-browser.js";
-import { accountPage, PENDING, EXPIRED, LONG_ENOUGH_FOR_A_REQUEST_MS, PAYMENT_ARRIVED, PAYMENT_RUNNING, PAYMENT_STILL_RUNNING, SETTLED, SIGNED_OUT, SEEN, isUsable, SIGN_IN_LINK, look, shownMessage, shownAccount, click, pause, waitUntil, assertNoSecondPurchase } from "./neuer-kundenbereich-nach-kauf.js";
+import { accountPage, PENDING, EXPIRED, PAYMENT_ARRIVED, PAYMENT_RUNNING, PAYMENT_STILL_RUNNING, SETTLED, SIGNED_OUT, SEEN, isUsable, SIGN_IN_LINK, look, shownMessage, shownAccount, click, assertNoSecondPurchase } from "./neuer-kundenbereich-nach-kauf.js";
 
 const KNOWN_PLANS = ["starter", "business"];
 const CHECK_AGAIN = /^Noch einmal prüfen$/;
@@ -10,14 +11,19 @@ const ALREADY_PAID = json(HTTP.conflict, { error: "already_paid", rueckkehr: RET
 const RESTORED_FROM_CACHE = `dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))`;
 const STAYS_ON_PAGE = Object.freeze({ status: 204 });
 
-const { comesBackFromPayment } = accountPage("neuer-kundenbereich-nach-kauf-abgemeldet-");
+const ZEITGRENZE_MS = 120_000;
+const NEXT_LOOK_AT_PAYMENT_MS = 4000;
+const TIME_TO_ACT_ON_ITS_OWN_MS = 60_000;
+
+const site = accountPage("neuer-kundenbereich-nach-kauf-abgemeldet-");
+const comesBackFromPayment = (given, check) => site.comesBackFromPayment({ testuhr: true, ...given }, check);
 
 describe("Kundenbereich nach dem Bezahlen: Bezahlt, aber noch nicht angemeldet (/app?sub=pending)", { skip: SKIP }, () => {
-  test("Die Zahlung ist da, dazu „Noch einmal prüfen“, Anmelden und Kontakt. Es geht nicht von selbst zur Anmeldung, und nichts wird bestellt", async () => {
+  test("Die Zahlung ist da, dazu „Noch einmal prüfen“, Anmelden und Kontakt. Es geht nicht von selbst zur Anmeldung, und nichts wird bestellt", { timeout: ZEITGRENZE_MS }, async () => {
     await comesBackFromPayment(SIGNED_OUT, async (opened) => {
       const { tab } = opened;
       await shownMessage(tab, PAYMENT_ARRIVED);
-      await pause(LONG_ENOUGH_FOR_A_REQUEST_MS);
+      await uhrVorstellen(tab, TIME_TO_ACT_ON_ITS_OWN_MS);
       const seen = await tab.evaluate(SEEN);
       assert.ok(await tab.evaluate(isUsable(CHECK_AGAIN)), "„Noch einmal prüfen“ fehlt");
       assert.ok(await tab.evaluate(SIGN_IN_LINK), `Der Weg zur Anmeldung fehlt (gesehen: ${seen.text})`);
@@ -32,7 +38,7 @@ describe("Kundenbereich nach dem Bezahlen: Bezahlt, aber noch nicht angemeldet (
     ["?sub=pending", KNOWN_PLANS],
     ["?sub=pending&tarif=unbekannt", KNOWN_PLANS],
   ]) {
-    test(`„${search}“: „Noch einmal prüfen“ fragt mit ${plans.join(" oder ")}, und ist der Kauf fertig, geht der Browser auf die genannte Rückkehradresse`, async () => {
+    test(`„${search}“: „Noch einmal prüfen“ fragt mit ${plans.join(" oder ")}, und ist der Kauf fertig, geht der Browser auf die genannte Rückkehradresse`, { timeout: ZEITGRENZE_MS }, async () => {
       await comesBackFromPayment({ ...SIGNED_OUT, search, checkout: ALREADY_PAID }, async ({ tab, orders }) => {
         await shownMessage(tab, PAYMENT_ARRIVED);
         await click(tab, CHECK_AGAIN);
@@ -54,7 +60,7 @@ describe("Kundenbereich nach dem Bezahlen: Bezahlt, aber noch nicht angemeldet (
     ["502", json(HTTP.badGateway, { error: "billing_unavailable" })],
     ["keine Antwort", NO_ANSWER],
   ]) {
-    test(`„Noch einmal prüfen“ bringt ${what}: Die Seite sagt, dass es nichts Neues gibt, verkauft nichts, und der Knopf geht weiter`, async () => {
+    test(`„Noch einmal prüfen“ bringt ${what}: Die Seite sagt, dass es nichts Neues gibt, verkauft nichts, und der Knopf geht weiter`, { timeout: ZEITGRENZE_MS }, async () => {
       await comesBackFromPayment({ ...SIGNED_OUT, checkout }, async (opened) => {
         const { tab, orders, answerWith } = opened;
         await shownMessage(tab, PAYMENT_ARRIVED);
@@ -78,22 +84,23 @@ describe("Kundenbereich nach dem Bezahlen: Bezahlt, aber noch nicht angemeldet (
     async function leaveViaCheckAgain(tab) {
       await shownMessage(tab, PAYMENT_ARRIVED);
       await click(tab, CHECK_AGAIN);
-      await waitUntil(() => tab.requests.includes(RETURN_URL), "Der Browser geht nicht auf die Rückkehradresse");
-      await tab.settle();
+      await tab.ruhe();
+      assert.ok(tab.requests.includes(RETURN_URL), "Der Browser geht nicht auf die Rückkehradresse");
     }
     const given = { ...SIGNED_OUT, checkout: ALREADY_PAID, returnPage: STAYS_ON_PAGE };
 
-    test("Der Knopf ist wieder bedienbar und prüft noch einmal", async () => {
+    test("Der Knopf ist wieder bedienbar und prüft noch einmal", { timeout: ZEITGRENZE_MS }, async () => {
       await comesBackFromPayment(given, async ({ tab, orders }) => {
         await leaveViaCheckAgain(tab);
         await tab.evaluate(RESTORED_FROM_CACHE);
         await tab.until("„Noch einmal prüfen“ ist wieder bedienbar", isUsable(CHECK_AGAIN));
         await click(tab, CHECK_AGAIN);
-        await waitUntil(() => orders.length > 1, "Der zweite Klick prüft nicht noch einmal");
+        await tab.ruhe();
+        assert.deepEqual(orders.map(({ method }) => method), ["POST", "POST"], "Der zweite Klick prüft nicht genau noch einmal");
       });
     });
 
-    test("Ist der Kunde inzwischen angemeldet und das Abo aktiv, steht der Kundenbereich ohne Neuladen da", async () => {
+    test("Ist der Kunde inzwischen angemeldet und das Abo aktiv, steht der Kundenbereich ohne Neuladen da", { timeout: ZEITGRENZE_MS }, async () => {
       await comesBackFromPayment(given, async ({ tab, answerWith }) => {
         await leaveViaCheckAgain(tab);
         answerWith(SETTLED);
@@ -114,10 +121,11 @@ describe("Kundenbereich nach dem Bezahlen: Der Kunde meldet sich an, während di
     ["Seine Anmeldung läuft ab, während die Seite wartet", STILL_WAITING, async ({ tab, answerWith }) => {
       await shownMessage(tab, PAYMENT_STILL_RUNNING);
       answerWith(SIGNED_OUT);
+      await uhrVorstellen(tab, NEXT_LOOK_AT_PAYMENT_MS);
       await look(tab, "„Deine Anmeldung ist abgelaufen“ steht da", `${EXPIRED}.test(${SEEN}.text)`);
     }],
   ]) {
-    test(`${what}: Nach „Anmelden“ sagt /app, dass die Zahlung noch läuft, statt ihn zu einem zweiten Kauf zu schicken`, async () => {
+    test(`${what}: Nach „Anmelden“ sagt /app, dass die Zahlung noch läuft, statt ihn zu einem zweiten Kauf zu schicken`, { timeout: ZEITGRENZE_MS }, async () => {
       await comesBackFromPayment(given, async (opened) => {
         const { tab, answerWith } = opened;
         await reachSignIn(opened);
@@ -126,7 +134,7 @@ describe("Kundenbereich nach dem Bezahlen: Der Kunde meldet sich an, während di
         answerWith(STILL_WAITING);
         await tab.open(ACCOUNT_PAGE);
         await shownMessage(tab, PAYMENT_STILL_RUNNING);
-        await pause(LONG_ENOUGH_FOR_A_REQUEST_MS);
+        await uhrVorstellen(tab, TIME_TO_ACT_ON_ITS_OWN_MS);
         assertNoSecondPurchase(await tab.evaluate(SEEN), opened);
       });
     });
