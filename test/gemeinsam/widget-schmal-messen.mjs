@@ -82,7 +82,11 @@ async function einFall({ send, nextBinding }, url, fall) {
   const { targetId } = await send("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
   await send("Emulation.setDeviceMetricsOverride", { width: fall.breite, height: HOEHE, deviceScaleFactor: 1, mobile: false }, sessionId);
-  if (fall.geraet) await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: fall.geraet }] }, sessionId);
+  const features = [
+    { name: "prefers-color-scheme", value: fall.geraet },
+    { name: "prefers-reduced-motion", value: fall.bewegung },
+  ].filter((merkmal) => merkmal.value);
+  if (features.length > 0) await send("Emulation.setEmulatedMedia", { features }, sessionId);
   await send("Runtime.enable", {}, sessionId);
   await send("Runtime.addBinding", { name: FERTIG }, sessionId);
   const fertig = nextBinding();
@@ -112,6 +116,8 @@ export async function zeigeKarten(chrome, faelle, messung) {
     server.close();
   }
 }
+
+export const LAUFENDE_ANIMATIONEN = `(doc) => doc.getAnimations().map((a) => a.animationName ?? a.transitionProperty ?? "ohne Namen")`;
 
 export const FARBE_DER_KARTE = `(doc) => {
   const stil = doc.defaultView.getComputedStyle(doc.querySelector(".w"));

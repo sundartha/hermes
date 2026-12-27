@@ -103,12 +103,11 @@ function kuendigungBereich(speicher) {
 }
 
 async function ladeFremdeOffeneAuftraege(speicher, sql, eigene) {
-  const kandidaten = [];
-  for (const { job, nummer, instanz } of await sql.offene()) {
-    if (instanz === eigene || !(await speicher.ensureTenant(job.tenantId))) continue;
-    kandidaten.push({ job, nummer, instanz });
-  }
-  return { tenants: await speicher.mandantenSperren(), kandidaten };
+  const fremde = (await sql.offene()).filter(({ instanz }) => instanz !== eigene);
+  if (fremde.length === 0) return { tenants: [], kandidaten: [] };
+  const tenants = await speicher.mandantenSperren({ ids: [...new Set(fremde.map(({ job }) => job.tenantId))] });
+  const vorhanden = new Set(tenants.map(({ id }) => id));
+  return { tenants, kandidaten: fremde.filter(({ job }) => vorhanden.has(job.tenantId)) };
 }
 
 async function uebernimmAuftrag(speicher, sql, eingabe) {
