@@ -30,7 +30,7 @@ const TEN_TIMES_FASTER = `(() => {
   window.requestAnimationFrame = (draw) => realFrame((time) => draw(time * 10));
 })();`;
 
-const SCENES = { bedroom: 1, tavern: 2 };
+const SCENES = { title: 0, bedroom: 1, tavern: 2 };
 const LAST_STOP = 5;
 
 const goTo = (scene) => `(() => {
@@ -58,8 +58,8 @@ describe("Startseite: Die Figuren der Geschichte sprechen", { skip: SKIP }, () =
     removeBuild(site?.workDir);
   });
 
-  async function inTab(visit) {
-    const tab = await browser.openTab({ width: 1280, height: 800, beforeScripts: [LISTEN_INSTEAD_OF_PLAYING, TEN_TIMES_FASTER] });
+  async function inTab(visit, size = { width: 1280, height: 800 }) {
+    const tab = await browser.openTab({ ...size, beforeScripts: [LISTEN_INSTEAD_OF_PLAYING, TEN_TIMES_FASTER] });
     try {
       await phone.openRingingPhone(tab);
       await visit(tab);
@@ -104,4 +104,13 @@ describe("Startseite: Die Figuren der Geschichte sprechen", { skip: SKIP }, () =
       await tab.evaluate(goTo(SCENES.bedroom));
       await heardAll(tab, ["de-a1.mp3"]);
     }));
+
+  test("Auf einem quer gehaltenen Handy steht „With sound“ schon beim Titel der Geschichte da", () =>
+    inTab(
+      async (tab) => {
+        await tab.evaluate(goTo(SCENES.title));
+        await tab.until("„With sound“ ist zu sehen", `${SOUND}.checkVisibility({ visibilityProperty: true, opacityProperty: true })`);
+      },
+      { width: 844, height: 390 },
+    ));
 });

@@ -26,6 +26,7 @@ const FUENFERSCHRITTE_JE_STUNDE = 12;
 const FUENF = 5;
 const ZIFFERN = 2;
 const AUS_PX = 4;
+const RUNDUNG_PX = 1;
 const LAGE_STELLEN = 3;
 const ZOOM_STELLEN = 4;
 const FUEHRUNG_AUS_ANFANG = 0.45;
@@ -279,8 +280,9 @@ class Geschichte {
   lies() {
     const box = this.section.getBoundingClientRect();
     if (box.height === 0) return;
-    const anteil = (-box.top - this.vorn.offsetTop) / Math.max(1, box.height - this.teile.buehne.offsetHeight);
-    this.fest = anteil >= 0 && anteil < 1;
+    const gescrollt = -box.top - this.vorn.offsetTop;
+    const anteil = gescrollt / Math.max(1, box.height - this.teile.buehne.offsetHeight);
+    this.fest = gescrollt > -RUNDUNG_PX && anteil < 1;
     this.szenen.geheZu(klemme(anteil) * LETZTER_HALT, this.ruhig);
     this.ziel = this.szenen.stand();
     this.merkeRichtung();
