@@ -182,6 +182,38 @@ test("Meldung beendet an A: ein Kunde, dessen Sperre B nach dem Start von A aufg
   assert.deepEqual(antwort.statusWechsel, [[tenant, "suspended"]]);
 });
 
+test("Scheitert beim Abo-Ende nur das Schreiben der Sperre, antwortet die Meldung 503; die erneute Zustellung sperrt den Kunden und beendet das Abo", async (t) => {
+  fehlerausgabeStumm(t);
+  const { tenant, kunde } = neuerName("ende_kaputt");
+  await kundeEintragen(tenant, {
+    stripe_customer_id: kunde,
+    stripe_subscription_id: `sub_${kunde}`,
+    abo_zustand: "aktiv",
+    kyc_level: "card",
+  });
+  const zustand = { kaputt: false };
+  const a = await instanz(
+    runnerFuer(gemeinsam, (text) => {
+      if (zustand.kaputt && SPERRE_SCHREIBEN.test(text)) throw new Error("Datenbank weg");
+    }),
+  );
+
+  zustand.kaputt = true;
+  const antwort = await an(a, beendet(kunde, "evt_ende_kaputt"));
+  zustand.kaputt = false;
+
+  assert.equal(antwort.status, HTTP_UNAVAILABLE, "Stripe stellt die Meldung erneut zu");
+  assert.deepEqual(antwort.koerper, { error: "event_not_applied" });
+  assert.equal((await zeile(tenant)).suspended_at, null);
+
+  const erneut = await an(a, beendet(kunde, "evt_ende_kaputt"));
+  assert.equal(erneut.status, HTTP_OK);
+  const danach = await zeile(tenant);
+  assert.ok(danach.suspended_at, "der Kunde ist nach der erneuten Zustellung gesperrt");
+  assert.equal(danach.abo_zustand, "beendet");
+  assert.deepEqual(erneut.statusWechsel, [[tenant, "suspended"]]);
+});
+
 test("Scheitert das Schreiben der KYC-Stufe, antwortet die Meldung bezahlt 503 und das Konto wird nicht aktiviert; die erneute Zustellung schaltet frei", async (t) => {
   fehlerausgabeStumm(t);
   const { tenant, kunde } = neuerName("kyc_kaputt");
@@ -208,7 +240,7 @@ test("Scheitert das Schreiben der KYC-Stufe, antwortet die Meldung bezahlt 503 u
   assert.deepEqual(erneut.statusWechsel, [[tenant, "active"]]);
 });
 
-test("Scheitert das Aufheben der Sperre, antwortet die Meldung bezahlt 503 und das Konto wird nicht aktiviert", async (t) => {
+test("Scheitert das Aufheben der Sperre, antwortet die Meldung bezahlt 503 und das Konto wird nicht aktiviert; die erneute Zustellung hebt sie auf", async (t) => {
   fehlerausgabeStumm(t);
   const { tenant, kunde } = neuerName("sperre_kaputt");
   await kundeEintragen(tenant, { stripe_customer_id: kunde, suspended_at: SUSPENDIERT });
@@ -227,6 +259,11 @@ test("Scheitert das Aufheben der Sperre, antwortet die Meldung bezahlt 503 und d
   assert.deepEqual(antwort.koerper, { error: "event_not_applied" });
   assert.deepEqual(antwort.statusWechsel, []);
   assert.equal((await zeile(tenant)).suspended_at, SUSPENDIERT);
+
+  const erneut = await an(a, bezahlt(kunde, "evt_sperre_kaputt"));
+  assert.equal(erneut.status, HTTP_OK);
+  assert.equal((await zeile(tenant)).suspended_at, null);
+  assert.deepEqual(erneut.statusWechsel, [[tenant, "active"]]);
 });
 
 async function retryAn(speicher, tenant) {
