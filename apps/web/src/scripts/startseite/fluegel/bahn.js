@@ -9,20 +9,46 @@ function amEndeDesNamens(name, anrufer) {
   return [box.left + box.width * MASS.name.quer, box.top + box.height * MASS.name.hoch[anrufer]];
 }
 
-export function knoechelplatz(buehne) {
-  const { knoechel: platz } = MASS;
-  const box = buehne.getBoundingClientRect();
-  return { links: box.left + box.width * platz.quer, oben: box.top + box.height * platz.hoch, breite: box.width * platz.breite, dreh: platz.dreh };
+const abschnittVon = (element) => element.closest("[data-fassung] > *");
+
+export function neuePlaetze(fassung, plaetze) {
+  const sitze = plaetze.map(({ an, ...mass }) => {
+    const element = fassung.querySelector(an);
+    return { element, abschnitt: abschnittVon(element), mass };
+  });
+  return () =>
+    sitze.map(({ element, abschnitt, mass }) => {
+      const box = element.getBoundingClientRect();
+      return {
+        links: box.left + box.width * mass.quer,
+        oben: box.top + box.height * mass.hoch,
+        breite: box.width * mass.breite,
+        dreh: mass.dreh,
+        seite: mass.seite ?? 1,
+        anfang: abschnitt.getBoundingClientRect().top,
+      };
+    });
 }
 
-function wegBei(name, knoechel, hoeheJeBreite) {
+export function wegBei(plaetze, hoeheJeBreite) {
   const { anteil, unten } = MASS.ankunft;
-  const abflug = name.oben - name.breite * hoeheJeBreite - MASS.abflug;
-  const ankunft = knoechel.oben - Math.min(anteil * innerHeight, innerHeight - unten);
-  return strecke(0, abflug, ankunft);
+  const seitenende = document.documentElement.scrollHeight - innerHeight - scrollY;
+  const mindestens = MASS.mindestflug * innerHeight;
+  let gelandet = -Infinity;
+  for (const [nummer, nach] of plaetze.slice(1).entries()) {
+    const von = plaetze[nummer];
+    const sitztBis = Math.max(gelandet, (von.anfang ?? -Infinity) + MASS.ruhe * innerHeight);
+    const imFenster = nach.oben - Math.min(anteil * innerHeight, innerHeight - unten);
+    const ankunft = Math.min(Math.max(imFenster, sitztBis + mindestens), nach.anfang, seitenende);
+    const hinaus = Math.max(sitztBis, von.oben - von.breite * hoeheJeBreite - MASS.abflug);
+    const abflug = Math.max(gelandet, Math.min(hinaus, ankunft - mindestens));
+    if (ankunft > 0) return nummer + strecke(0, abflug, ankunft);
+    gelandet = ankunft;
+  }
+  return plaetze.length - 1;
 }
 
-export function zwischen(start, knoechel, { weg, hoeheJeBreite }) {
+export function zwischen(start, ziel, { weg, hoeheJeBreite }) {
   const { bogen, fenster } = MASS;
   const luft = luftBei(weg);
   const imFenster = (platz) => {
@@ -30,17 +56,19 @@ export function zwischen(start, knoechel, { weg, hoeheJeBreite }) {
     const gehalten = Math.max(oben, Math.min(innerHeight - fenster.unten, platz.oben));
     return { ...platz, oben: mische(platz.oben, gehalten, Math.min(1, luft * fenster.luft)) };
   };
-  const [von, nach] = [imFenster(start), imFenster(knoechel)];
+  const [von, nach] = [imFenster(start), imFenster(ziel)];
   const strecken = Math.hypot(nach.links - von.links, nach.oben - von.oben);
   const lage = mischeLage(von, nach, glatt(weg));
+  const seite = mische(start.seite ?? 1, ziel.seite, glatt(strecke(weg, ...MASS.wende)));
   const hoehe = Math.max(bogen.min, Math.min(bogen.max, strecken * bogen.anteil));
-  return { ...lage, oben: lage.oben - bogenBei(weg) * hoehe, luft };
+  return { ...lage, oben: lage.oben - bogenBei(weg) * hoehe, seite, luft };
 }
 
 export function neuesGleiten() {
   let weg = null;
   return (ziel, dt) => {
-    weg = mische(weg ?? ziel, ziel, naehere(dt, MASS.gleiten));
+    const nah = Math.max(ziel - 1, Math.min(ziel + 1, weg ?? ziel));
+    weg = mische(nah, ziel, naehere(dt, MASS.gleiten));
     if (Math.abs(ziel - weg) < MASS.gleich) weg = ziel;
     return weg;
   };
@@ -50,12 +78,18 @@ function folgeGeschichte(lage, fuehrung) {
   if (!fuehrung || fuehrung.g <= 0) return lage;
   const anteil = glatt(fuehrung.g);
   const ziel = { links: fuehrung.x, oben: fuehrung.y, breite: fuehrung.w, dreh: fuehrung.rot };
-  return { ...mischeLage(lage, ziel, anteil), luft: Math.max(mische(lage.luft, fuehrung.luft, anteil), luftBei(fuehrung.g)) };
+  return { ...mischeLage(lage, ziel, anteil), seite: lage.seite, luft: Math.max(mische(lage.luft, fuehrung.luft, anteil), luftBei(fuehrung.g)) };
+}
+
+export function lageBei(plaetze, weg, hoeheJeBreite) {
+  const letzterStart = plaetze.slice(1).length - 1;
+  const nummer = Math.min(letzterStart, Math.floor(weg));
+  return zwischen(plaetze[nummer], plaetze[nummer + 1], { weg: weg - nummer, hoeheJeBreite });
 }
 
 export function neueBahn(fassung, { logo, hoeheJeBreite, beimAbheben, signal }) {
   const namensplatz = neuerNamensplatz(fassung, { mass: MASS.name, zielBei: amEndeDesNamens });
-  const buehne = fassung.querySelector(".sw-buehne");
+  const plaetze = neuePlaetze(fassung, MASS.plaetze);
   const auftakt = neuerAuftakt(logo, { mass: MASS.auftakt, beimAbheben });
   const huepfe = neuerSprung(fassung, { mass: MASS.wechsel, signal });
   const gleite = neuesGleiten();
@@ -66,9 +100,9 @@ export function neueBahn(fassung, { logo, hoeheJeBreite, beimAbheben, signal }) 
   };
 
   return (jetzt, dt, fuehrung) => {
-    const [name, knoechel] = [namensplatz(dt), knoechelplatz(buehne)];
-    const weg = gleite(wegBei(name, knoechel, hoeheJeBreite), dt);
-    const lage = zwischen(name, knoechel, { weg, hoeheJeBreite });
+    const route = [namensplatz(dt), ...plaetze()];
+    const weg = gleite(wegBei(route, hoeheJeBreite), dt);
+    const lage = lageBei(route, weg, hoeheJeBreite);
     return folgeGeschichte(beginne(lage, weg, { jetzt, dt }), fuehrung);
   };
 }

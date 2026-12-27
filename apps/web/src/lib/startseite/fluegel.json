@@ -35,9 +35,18 @@
   },
   "bahn": {
     "name": { "quer": 0.985, "hoch": { "claude": 0.37, "openai": 0.2, "gemini": 0.2, "muse": 0.37 }, "breiteJeSchrift": 0.5333, "dreh": 12, "nachfuehren": 6 },
-    "knoechel": { "quer": 0.713, "hoch": 0.8836, "breite": 0.1, "dreh": 22 },
+    "plaetze": [
+      { "an": ".sw-buehne", "quer": 0.713, "hoch": 0.8836, "breite": 0.1, "dreh": 22 },
+      { "an": ".tarif-pro", "quer": 0.88, "hoch": 0.004, "breite": 0.165, "dreh": 10 },
+      { "an": ".ab-quer", "quer": 0.6225, "hoch": 0.828, "breite": 0.04, "dreh": -22, "seite": -1 },
+      { "an": ".fragen h2 em", "quer": 1.17, "hoch": 0.82, "breite": 0.2, "dreh": 12 },
+      { "an": ".schluss-fluegel", "quer": 0.5, "hoch": 0.96, "breite": 1, "dreh": 0 }
+    ],
     "abflug": 34,
     "ankunft": { "anteil": 0.74, "unten": 70 },
+    "ruhe": 0.13,
+    "mindestflug": 0.3,
+    "wende": [0.3, 0.6],
     "gleiten": 5.5,
     "gleich": 0.0006,
     "fenster": { "oben": 14, "unten": 24, "luft": 3 },
@@ -50,7 +59,13 @@
     "auftakt": { "logoDreh": -8, "warteMs": 180, "scrollPx": 6, "dauer": 1.1, "bogen": -6 },
     "wechsel": { "dauer": 1050, "hoehe": 0.3, "luft": 0.75 },
     "decke": { "hoeheUeberFuss": 0.94, "seitenrand": 2, "abstand": [2, 4], "breite": 0.8, "links": 10, "uebergang": 14 },
-    "schutz": { "abflug": 34, "ankunft": 90 },
+    "plaetze": [
+      { "an": ".sw-buehne", "quer": 0.713, "hoch": 0.8836, "breite": 0.1, "dreh": 22 },
+      { "an": ".tk-pro", "quer": 0.79, "hoch": 0.655, "breite": 0.24, "dreh": 10 },
+      { "an": ".ab-hoch", "quer": 0.19, "hoch": 0.929, "breite": 0.075, "dreh": -22, "seite": -1 },
+      { "an": ".fr h2 em", "quer": 1.17, "hoch": 0.82, "breite": 0.22, "dreh": 12 },
+      { "an": ".sl-fluegel", "quer": 0.5, "hoch": 0.96, "breite": 1, "dreh": 0 }
+    ],
     "teiler": 2
   },
   "flug": {

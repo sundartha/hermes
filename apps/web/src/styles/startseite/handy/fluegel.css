@@ -10,10 +10,10 @@
 }
 
 /* data-flug nennt den Abschnitt, in dem er zu sehen ist (scripts/startseite/handy/fluegel.js). Füllt die Geschichte das
-   Fenster, zeigt sie ihren eigenen Flügel; danach übernimmt dieser an derselben Stelle und fliegt an Hermes' Knöchel. */
+   Fenster, zeigt sie ihren eigenen Flügel; danach übernimmt dieser an derselben Stelle und begleitet bis zum Schluss. */
 [data-flug="keiner"] > .flug,
-[data-flug="schutz"] .f-bote img,
-.handyflug-an [data-fassung="handy"] .sw-fluegel {
+[data-flug="geleit"] .f-bote img,
+.handyflug-an [data-fassung="handy"] :is(.sw-fluegel, .ab-fluegel, .sl-fluegel) {
   visibility: hidden;
 }
 
