@@ -52,3 +52,11 @@ test("Anrufkarte: solange die Auswertung läuft, steht nur dieser Hinweis da, no
 test("Anrufkarte: ist keine Auswertung möglich, steht kein Wartetext da", () => {
   assert.equal(zeileBei({ result_summary: null, reached: null }), "");
 });
+
+test("Anrufkarte: hat der Sprachdienst den Anruf wegen eines Fehlers beendet und gibt es keine Auswertung, steht trotzdem dieser Grund in der Zeile Ergebnis", () => {
+  const zeile = ergebniszeileDerKarte(KARTE, {
+    ergebnis: { result_summary: null, result_pending: false, reached: null, failure_reason: "provider-error" },
+  });
+  assert.equal(zeile.sichtbar, true, "die Zeile Ergebnis ist sichtbar");
+  assert.equal(zeile.text, "The voice service ended the call because of an error.");
+});
