@@ -60,7 +60,7 @@ test("Gibt es mehr Testdateien als Arbeiter und hängen alle, nennt der Aufruf a
     assert.equal(existsSync(protokoll), true, `der Aufruf endet nicht von selbst an der Frist: ${ausgabe}`);
     const zeilen = readFileSync(protokoll, "utf8").trim().split("\n").map((zeile) => JSON.parse(zeile));
     assert.equal(zeilen.length, 1);
-    assert.equal(zeilen[0].ergebnis, "nicht geprüft (Frist)");
+    assert.equal(zeilen[0].ergebnis, "nicht zu Ende geprüft, 0 von 12 Tests, Frist abgelaufen");
     const gestartet = DATEIEN.filter((datei) => existsSync(join(ordner, `pid-${datei.replaceAll("/", "_")}.txt`)));
     assert.ok(gestartet.length > 0, "es lief keine Datei");
     const genannt = zeilen[0].liefNoch.map(({ datei }) => datei);
