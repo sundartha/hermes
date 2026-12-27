@@ -1,7 +1,7 @@
 ---
-// Anrufe auf dem hellen Blatt (vorlage/handy/dashboard.html). Liste und Blatt füllt anrufe.js.
-import "../../styles/kundenbereich/blatt.css";
+// Anrufe auf dem hellen Blatt (vorlage/kundenbereich). Liste und Fenster füllt anrufe.js.
 import "../../styles/kundenbereich/anrufe.css";
+import Fenster from "./Fenster.astro";
 import { t } from "../../lib/i18n.js";
 ---
 
@@ -9,20 +9,10 @@ import { t } from "../../lib/i18n.js";
   <h2 class="kb-nur-vorlesen" id="kb-anrufe-titel" data-i18n="konto.letzteAnrufe">{t("konto.letzteAnrufe", "en")}</h2>
   <ol class="kb-liste" id="kb-anrufliste"></ol>
   <p class="kb-leer" id="kb-kein-anruf" data-i18n="konto.keinAnruf" hidden>{t("konto.keinAnruf", "en")}</p>
-  <button class="kb-mehr" id="kb-mehr" type="button" aria-controls="kb-anrufliste" hidden></button>
+  <button class="kb-mehr" id="kb-mehr" type="button" aria-controls="kb-anrufliste" data-i18n="konto.mehr" hidden>{t("konto.mehr", "en")}</button>
 </section>
 
-<dialog class="kb-zettel" id="kb-zettel" aria-labelledby="kb-zettel-name">
-  <header class="kb-zettel-kopf" id="kb-zettel-kopf">
-    <span class="kb-griff" aria-hidden="true"></span>
-    <p class="kb-zettel-art" id="kb-zettel-art"></p>
-    <h2 id="kb-zettel-name"></h2>
-    <button class="kb-zettel-zu" id="kb-zettel-zu" type="button" aria-label={t("konto.schliessen", "en")} data-i18n-attr="aria-label:konto.schliessen">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg>
-    </button>
-  </header>
-  <div class="kb-zettel-rumpf" id="kb-zettel-rumpf"></div>
-</dialog>
+<Fenster id="kb-anruf" />
 
 <script>
   import "../../scripts/kundenbereich/anrufe.js";
