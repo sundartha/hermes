@@ -609,3 +609,67 @@ test("ERSATZ-ZIEL-2: nennt die webhook_url der ElevenLabs-Leitung einen anderen 
   await legeBeideAuf(welt, callId);
   assert.deepEqual(fremd.meldungen(), [], "an den Host aus der webhook_url schickt der Ersatz nichts");
 });
+
+const HTTP_NICHT_VERARBEITBAR = 422;
+const BEREITS_BEENDET = "90018";
+const UNERREICHBARE_ADRESSE = "http://127.0.0.1:9";
+const STARTZEILE = /^\[ersatz\] lauscht auf \d+$/;
+const HINWEIS_OHNE_ADRESSE = /ohne HERMES_ADRESSE.*keine Anrufe/;
+
+async function leitungsStand(ersatz, leitung) {
+  const antwort = await ersatz.hole(`${WAHL_PFAD}/${leitung}`, { headers: zugangsKopf(ERSATZ_ZUGANG_TESTWERT) });
+  assert.equal(antwort.status, HTTP_OK, `der Ersatz kennt die Leitung ${leitung}`);
+  const { is_alive: lebt, end_time: beendetUm } = (await antwort.json()).data;
+  return { lebt, beendetUm };
+}
+
+async function waehleBeideLeitungen(ersatz, callId) {
+  const kennungen = [];
+  for (const befehl of [`vorspann-${callId}`, `vorspann-${callId}-el`]) {
+    const antwort = await waehleUndLies(ersatz, { command_id: befehl, from: MANDANT.e164, to: ZIEL });
+    kennungen.push(antwort.data.call_control_id);
+  }
+  return kennungen;
+}
+
+async function waehleUndLies(ersatz, koerper) {
+  const antwort = await ersatz.hole(WAHL_PFAD, { method: "POST", headers: { "content-type": "application/json", ...zugangsKopf(ERSATZ_ZUGANG_TESTWERT) }, body: JSON.stringify(koerper) });
+  assert.equal(antwort.status, HTTP_OK, `die Wahl ${koerper.command_id} antwortet 200`);
+  return antwort.json();
+}
+
+test("Ohne HERMES_ADRESSE bleibt ein gewaehlter Anruf bestehen, bis jemand auflegt, und jede Leitung laesst sich genau einmal auflegen", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ersatz = await starteErsatz(t, { HERMES_ADRESSE: "" });
+  assert.deepEqual(await waehleBeideLeitungen(ersatz, "selbstgesteuert"), ["cc_callee_selbstgesteuert", "cc_el_selbstgesteuert"]);
+  for (const leitung of ["cc_callee_selbstgesteuert", "cc_el_selbstgesteuert"]) {
+    assert.deepEqual(await leitungsStand(ersatz, leitung), { lebt: false, beendetUm: undefined }, `${leitung} ist weder abgehoben noch beendet`);
+    assert.equal((await steuere(ersatz, `${WAHL_PFAD}/${leitung}/actions/hangup`)).status, HTTP_OK, `das erste Auflegen von ${leitung} gelingt`);
+    const zweites = await steuere(ersatz, `${WAHL_PFAD}/${leitung}/actions/hangup`);
+    const [{ code }] = zweites.koerper.errors ?? [{}];
+    assert.deepEqual({ status: zweites.status, code }, { status: HTTP_NICHT_VERARBEITBAR, code: BEREITS_BEENDET }, `${leitung} ist nach dem ersten Auflegen beendet`);
+  }
+});
+
+for (const [fall, adresse] of [
+  ["fehlender", undefined],
+  ["leerer", ""],
+]) {
+  test(`Mit ${fall} HERMES_ADRESSE sagt der Ersatz beim Start, dass er keine Anrufe durchspielt, und meldet auch bei Wahl und Auflegen keinen Fehler`, { timeout: ZEITGRENZE_MS }, async (t) => {
+    const ersatz = await starteErsatz(t, { HERMES_ADRESSE: adresse });
+    for (const leitung of await waehleBeideLeitungen(ersatz, "ohnemeldung")) await steuere(ersatz, `${WAHL_PFAD}/${leitung}/actions/hangup`);
+    await ersatz.stoppe();
+    const zeilen = ersatz.ausgabe().split(/\r?\n/);
+    const weitereZeilen = zeilen.filter((zeile) => zeile !== "" && !STARTZEILE.test(zeile));
+    assert.equal(weitereZeilen.length, 1, `neben der Startzeile steht nur der Hinweis in der Ausgabe, bekam ${JSON.stringify(weitereZeilen)}`);
+    assert.match(weitereZeilen[0], HINWEIS_OHNE_ADRESSE);
+  });
+}
+
+test("Ist HERMES_ADRESSE gesetzt, aber nicht erreichbar, spielt der Ersatz den Anruf durch und beendet ihn, ohne den Hinweis auf eine fehlende Adresse", { timeout: ZEITGRENZE_MS }, async (t) => {
+  const ersatz = await starteErsatz(t, { HERMES_ADRESSE: UNERREICHBARE_ADRESSE });
+  assert.equal(await waehleMitZugang(ersatz, wahlKoerper("unerreichbar")), HTTP_OK);
+  const beendet = await warteBis(t, { quellen: [ersatz.ereignisse] }, async () => (await leitungsStand(ersatz, "cc_callee_unerreichbar")).beendetUm);
+  assert.ok(Date.parse(beendet) > 0, `der Anruf hat einen Endzeitpunkt, bekam ${beendet}`);
+  await ersatz.stoppe();
+  assert.doesNotMatch(ersatz.ausgabe(), HINWEIS_OHNE_ADRESSE);
+});
