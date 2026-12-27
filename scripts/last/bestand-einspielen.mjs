@@ -11,6 +11,7 @@ import { mitDatenbank, oeffneBestandDatenbank } from "./bestand-datenbank.mjs";
 import { GROESSE_GRENZE_BYTES, STANDARD_BESTAND, STUFEN } from "./bestand-stufen.mjs";
 import { beendeMitErgebnis } from "./ergebnis-datei.mjs";
 import { LASTDATENBANK, legeLastdatenbankNeuAn, leseLastdatenbank } from "./lastdatenbank.mjs";
+import { stelleModusHer } from "./modus.mjs";
 import { leseZugaenge, mitDatenbankAbhilfe, ZUGAENGE } from "./vorab.mjs";
 import { abbruch } from "./ziel.mjs";
 
@@ -68,9 +69,13 @@ function pruefeZahlen(ist, soll) {
   abbruch("bestand_weicht_ab", `In ${LASTDATENBANK} liegen ${ist.kunden} Kunden und ${ist.anrufe} Anrufe, das Abbild nennt ${soll.kunden} Kunden und ${soll.anrufe} Anrufe.`);
 }
 
-async function baueLastdatenbankAuf({ stufe, normaleAdresse, last, ordner, signal }) {
+async function holeBestand({ stufe, normaleAdresse, ordner }, signal) {
   const bestand = await holeBestandAbbild(stufe, { ordner, signal });
   pruefeGroesse(bestand, await inDatenbank(normaleAdresse, (datenbank) => datenbank.groesse()));
+  return bestand;
+}
+
+async function baueLastdatenbankAuf(bestand, { stufe, normaleAdresse, last }, signal) {
   await inDatenbank(normaleAdresse, (datenbank) =>
     legeLastdatenbankNeuAn({ name: LASTDATENBANK, abfrage: (sql) => frageOhneTreibertext(datenbank, sql, RECHT_FEHLT) }),
   );
@@ -84,13 +89,21 @@ async function baueLastdatenbankAuf({ stufe, normaleAdresse, last, ordner, signa
   console.log(`${LASTDATENBANK} ist neu aufgebaut: ${stufe} mit ${ist.kunden} Kunden und ${ist.anrufe} Anrufen, Abbild vom ${bestand.zeitpunkt}`);
 }
 
-function mitGesamtfrist(arbeit) {
-  const signal = AbortSignal.timeout(GESAMTFRIST_MS);
-  const abgelaufen = new Promise((_fertig, fehler) => {
-    const melde = () => fehler(new Error(`Das Einspielen des Bestands wurde nach ${GESAMTFRIST_MIN} Minuten abgebrochen`));
-    signal.addEventListener("abort", melde, { once: true });
-  });
-  return Promise.race([arbeit(signal), abgelaufen]);
+function gesamtfrist() {
+  let restMs = GESAMTFRIST_MS;
+  return async (arbeit) => {
+    const beginnMs = performance.now();
+    const signal = AbortSignal.timeout(Math.max(0, Math.floor(restMs)));
+    const abgelaufen = new Promise((_fertig, fehler) => {
+      const melde = () => fehler(new Error(`Das Einspielen des Bestands wurde nach ${GESAMTFRIST_MIN} Minuten abgebrochen`));
+      signal.addEventListener("abort", melde, { once: true });
+    });
+    try {
+      return await Promise.race([arbeit(signal), abgelaufen]);
+    } finally {
+      restMs -= performance.now() - beginnMs;
+    }
+  };
 }
 
 async function main() {
@@ -99,7 +112,11 @@ async function main() {
   const last = leseLastdatenbank(normaleAdresse);
   const ordner = await mkdtemp(join(tmpdir(), "hermes-bestand-"));
   try {
-    await mitGesamtfrist((signal) => baueLastdatenbankAuf({ stufe, normaleAdresse, last, ordner, signal }));
+    const inDerFrist = gesamtfrist();
+    const auftrag = { stufe, normaleAdresse, last, ordner };
+    const bestand = await inDerFrist((signal) => holeBestand(auftrag, signal));
+    await stelleModusHer({ modus: "normal", umgebung: env });
+    await inDerFrist((signal) => baueLastdatenbankAuf(bestand, auftrag, signal));
   } finally {
     await rm(ordner, { recursive: true, force: true });
   }
