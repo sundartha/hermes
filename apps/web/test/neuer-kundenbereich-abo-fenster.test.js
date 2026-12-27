@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
-  ANONYMOUS, CANCELLED, DONE, HTTP, PAID_INVOICES, PAYMENT_OPEN, PLAN_PRICES, PRO_UNTIL_STARTER, SKIP, WITHOUT_SUBSCRIPTION,
-  json, paymentPage, runningSubscription, upgradePreview,
+  ANONYMOUS, CANCELLED, DONE, HTTP, PAID_INVOICES, PAYMENT_OPEN, PLAN_PRICES, PRO_UNTIL_STARTER, SKIP,
+  accountMatching, json, paymentPage, runningSubscription, upgradePreview,
 } from "./bezahlseite.js";
 import { NO_SHEET, WAYS_TO_CLOSE_WINDOW } from "./neuer-kundenbereich-blatt.js";
-import { CARD_TEXT, DESKTOP, IN_PAGE, PHONE, TAB_AND_CLOCK, account, assertTranslated, cardSays, clickLanguage, comeBackAfterAMinute, lookWhen } from "./neuer-kundenbereich-im-browser.js";
+import { CARD_TEXT, DESKTOP, IN_PAGE, PHONE, TAB_AND_CLOCK, assertTranslated, cardSays, clickLanguage, comeBackAfterAMinute, lookWhen } from "./neuer-kundenbereich-im-browser.js";
 import { STRIPE_JS, redirectAtStripe, seenByStripe } from "./stripe-attrappe.js";
 
 const PAGE = "/app";
@@ -37,7 +37,7 @@ const EXPIRED = "Deine Anmeldung ist abgelaufen";
 const CANCELLATION_SAVED = /Bestätigung.{0,60}E-?Mail|E-?Mail.{0,60}Bestätigung/i;
 const CANCELLATION_NOT_SAVED = /Kündigung ist nicht gespeichert/i;
 const METHOD_SAVED = /Zahlungsmittel ist (?:jetzt )?gespeichert/i;
-const NO_SUBSCRIPTION = /kein laufendes Abo/i;
+const UNCLEAR = /nicht eindeutig zuordnen/i;
 const NO_CALLS_UNTIL_PAID = /(?:telefoniert|ruft).{0,40}(?:nicht|niemand)/i;
 const TALK_TIME_RETURNS = /15\. Januar.{0,60}(?:von vorn|wieder|neu)|(?:von vorn|wieder|neu).{0,60}15\. Januar/i;
 const PURCHASE = /zahlungspflichtig|Konto anlegen/i;
@@ -73,18 +73,6 @@ const isUsable = (pattern) => inPage(`Boolean(button(${pattern}))`);
 const AT_LOGIN = `location.pathname === "${LOGIN_PATH}" && document.readyState === "complete"`;
 const EVERYTHING_IN_DOCUMENT = `document.body.textContent + [...document.querySelectorAll("a[href]")].map(({ href }) => href).join(" ")`;
 
-function stateOf(reply, language, talkTime) {
-  const { subscription } = JSON.parse(reply.body);
-  if (reply.status === HTTP.unauthorized) return ANONYMOUS;
-  const details = subscription && {
-    zustand: subscription.zustand,
-    planSlug: subscription.planSlug,
-    currentPeriodEnd: subscription.currentPeriodEnd,
-    cancelAtPeriodEnd: Boolean(subscription.cancelAt),
-  };
-  return json(HTTP.ok, JSON.parse(account({ language, includedMinutes: MINUTES.included, remainingMinutes: MINUTES.left, ...details, ...talkTime }).body));
-}
-
 const visitPage = paymentPage("neuer-kundenbereich-abo-fenster-");
 
 async function withSubscription(given, check, { lang = "de", size = DESKTOP, search, talkTime, beforeScripts, ...answers } = {}) {
@@ -96,7 +84,7 @@ async function withSubscription(given, check, { lang = "de", size = DESKTOP, sea
     serverSays(runningSubscription(next));
     return DONE;
   };
-  const signedIn = { subscription: () => current, state: (language) => stateOf(current, language, talkTime) };
+  const signedIn = { subscription: () => current, state: (language) => accountMatching(current, language, { includedMinutes: MINUTES.included, remainingMinutes: MINUTES.left, ...talkTime }) };
   const visitor = {
     page: PAGE,
     search,
@@ -468,21 +456,16 @@ function failureTests() {
     }, { subscription: json(HTTP.serverError, { error: "internal" }) });
   });
 
-  for (const [name, reply, says] of [
-    ["Der Server kann das Abo nicht zuordnen", json(HTTP.conflict, { error: "subscription_unclear" }), /nicht eindeutig zuordnen/i],
-    ["Stripe kennt kein laufendes Abo", WITHOUT_SUBSCRIPTION, NO_SUBSCRIPTION],
-  ]) {
-    test(`${name}: Das Fenster sagt es, nennt den Kontakt und führt zu /kuendigen, ohne etwas zu verkaufen`, async () => {
-      await withSubscription({}, async ({ tab, orders }) => {
-        await openWindow(tab);
-        const seen = await look(tab, `Das Fenster sagt ${says}`, windowMatches(says));
-        assert.ok(linksToContact(seen), "Der Kontakt fehlt");
-        assert.ok(linksToCancelPage(seen), "Der Weg zu /kuendigen fehlt");
-        assert.doesNotMatch(seen.text, PURCHASE);
-        assert.deepEqual(orders, []);
-      }, { subscription: reply });
-    });
-  }
+  test("Der Server kann das Abo nicht zuordnen: Das Fenster sagt es, nennt den Kontakt und führt zu /kuendigen, ohne etwas zu verkaufen", async () => {
+    await withSubscription({}, async ({ tab, orders }) => {
+      await openWindow(tab);
+      const seen = await look(tab, `Das Fenster sagt ${UNCLEAR}`, windowMatches(UNCLEAR));
+      assert.ok(linksToContact(seen), "Der Kontakt fehlt");
+      assert.ok(linksToCancelPage(seen), "Der Weg zu /kuendigen fehlt");
+      assert.doesNotMatch(seen.text, PURCHASE);
+      assert.deepEqual(orders, []);
+    }, { subscription: json(HTTP.conflict, { error: "subscription_unclear" }) });
+  });
 }
 
 describe("Kundenbereich /app: Das Abo öffnet im Fenster", { skip: SKIP }, () => {

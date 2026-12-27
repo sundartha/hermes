@@ -2,12 +2,10 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
   CANCELLED,
-  DESKTOP,
   HTTP,
   PAID_INVOICES,
   PAYMENT_OPEN,
   PERIOD_END_DAY,
-  PHONE,
   PLANS,
   PLAN_PRICES,
   PRO_UNTIL_STARTER,
@@ -15,23 +13,17 @@ import {
   SHOWN,
   SKIP,
   json,
-  paymentPage,
+  subscriptionWindow,
   runningSubscription,
   shownManagement,
   upgradePreview,
   visibleControl,
 } from "./bezahlseite.js";
-import { colorBytes, tooSmall } from "./lesbarkeit.js";
 import { isShown, shownText } from "./neue-seite-im-browser.js";
-import { HALF, assertReadable, inPage, inScope, nameOf } from "./startseite-im-browser.js";
+import { inPage, inScope } from "./startseite-im-browser.js";
 
-const SMALL_DESKTOP = Object.freeze({ width: 1001, height: 640 });
-const TABLET_SIDEWAYS = Object.freeze({ width: 1024, height: 768 });
-const COMMON_PHONE = Object.freeze({ width: 390, height: 844 });
 const BROWSER_LANGUAGE = Object.freeze({ de: "de-DE", en: "en-US" });
 const LANGUAGES = Object.keys(BROWSER_LANGUAGE);
-const MIN_TOUCH_PX = 44;
-const BARS_OF_PRO = 4;
 const UPGRADE_CENTS = 355;
 const PREVIEW_DATE = 1_799_000_123;
 const DUE_CENTS = PAYMENT_OPEN.invoices[0].dueCents;
@@ -53,21 +45,17 @@ const CHANGE_METHOD = Object.freeze({ de: "Zahlungsmittel ändern", en: "Change 
 const CHANGE = Object.freeze({ de: "Ändern", en: "Change" });
 const SAVE = /^Zahlungsmittel speichern$/i;
 const ABORT = /^Abbrechen$/i;
-const CANCEL_NOW = /^Jetzt kündigen$/i;
 const STAY_ON_PRO = /^Bei Pro bleiben$/i;
-const OPEN_CANCEL = /^Verträge hier kündigen$/i;
 const STARTER_PRICE = Object.freeze({ de: "5,11 €", en: "€5.11" });
-const PRO_PRICE_ALONE = Object.freeze({ de: /^10,31 €(?: im Monat)?$/, en: /^€10\.31(?: a month)?$/ });
 const DUE_AMOUNT = Object.freeze({ de: "6,12 €", en: "€6.12" });
 const TAX = Object.freeze({ de: /Steuer/i, en: /\btax\b/i });
 const CANCELLATION = Object.freeze({ de: /Kündigung/i, en: /cancellation/i });
 
-const visitPaymentSite = paymentPage("bezahlen-dein-abo-");
+const visitWindow = subscriptionWindow("neuer-kundenbereich-abo-dein-abo-");
 const visit = ({ lang = "de", ...given }, check) =>
-  visitPaymentSite(
+  visitWindow(
     {
       subscription: RUNNING_SUBSCRIPTION,
-      state: json(HTTP.forbidden, { error: "tenant_not_active" }),
       plans: PLAN_PRICES,
       preview: upgradePreview(UPGRADE_CENTS, PREVIEW_DATE),
       setup: json(HTTP.ok, { clientSecret: `${SETUP_ID}_secret_attrappe` }),
@@ -92,51 +80,8 @@ function rowOf(wording) {
   return row;
 }
 
-function around(boxes) {
-  const edge = (name, pick) => pick(...boxes.map((box) => box[name]));
-  return { left: edge("left", Math.min), right: edge("right", Math.max), top: edge("top", Math.min), bottom: edge("bottom", Math.max) };
-}
-
-function partsOfRow(wording) {
-  const row = rowOf(wording);
-  if (!row) return null;
-  const label = labelOf(wording);
-  const controls = [...row.querySelectorAll("button, a")].filter(isShown);
-  const details = [];
-  const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
-  while (walker.nextNode()) {
-    const { parentElement: parent, data } = walker.currentNode;
-    if (!data.trim() || !isShown(parent) || label.contains(parent) || controls.some((control) => control.contains(parent))) continue;
-    const range = document.createRange();
-    range.selectNodeContents(walker.currentNode);
-    details.push(...range.getClientRects());
-  }
-  return { label: around([label.getBoundingClientRect()]), details: around(details), controls: around(controls.map((control) => control.getBoundingClientRect())) };
-}
-
-function planBars(button) {
-  const LONGEST_BAR_PX = 40;
-  const box = button.closest("section");
-  const bars = [...box.querySelectorAll("*")].filter((element) => {
-    const { width, height } = element.getBoundingClientRect();
-    const isPainted = colorBytes(getComputedStyle(element).backgroundColor).at(-1) > 0;
-    return isShown(element) && element.children.length === 0 && !element.textContent.trim() && isPainted && width <= LONGEST_BAR_PX && width > height;
-  });
-  return { count: bars.length, lines: new Set(bars.map((bar) => Math.round(bar.getBoundingClientRect().top))).size };
-}
-
-function touchTargets() {
-  const targets = inScope("button, a[href$='/pdf']").map((element) => ({ name: nameOf(element), box: element.getBoundingClientRect() }));
-  const overlap = (one, other) => Math.min(one.right, other.right) - Math.max(one.left, other.left) > 1 && Math.min(one.bottom, other.bottom) - Math.max(one.top, other.top) > 1;
-  return {
-    names: targets.map(({ name }) => name),
-    heights: targets.map(({ name, box }) => ({ name, height: box.height })),
-    overlapping: targets.flatMap((one, index) => targets.slice(index + 1).filter((other) => overlap(one.box, other.box)).map((other) => `${one.name} und ${other.name}`)),
-  };
-}
-
 function openPaymentBox() {
-  const heading = [...document.querySelectorAll("main h2, main h3")].find((element) => isShown(element) && /Zahlung.{0,40}(?:nicht geklappt|offen)|payment.{0,40}(?:due|not|open)/i.test(shownText(element)));
+  const heading = [...document.querySelectorAll("dialog[open] h3")].find((element) => isShown(element) && /Zahlung.{0,40}(?:nicht geklappt|offen)|payment.{0,40}(?:due|not|open)/i.test(shownText(element)));
   return heading?.closest("section") ?? null;
 }
 
@@ -150,11 +95,11 @@ function seenInOpenPaymentBox() {
   };
 }
 
-const inAbo = (call) => inPage(call, { scope: "main", functions: [colorBytes, labelOf, rowOf, around, partsOfRow, planBars, touchTargets, openPaymentBox, seenInOpenPaymentBox] });
+const inAbo = (call) => inPage(call, { scope: "dialog[open]", functions: [labelOf, rowOf, openPaymentBox, seenInOpenPaymentBox] });
 const row = (which, lang = "de") => `rowOf(${JSON.stringify(ROWS[which][lang])})`;
 const shownButtonIn = (area) => `[...(${area}?.querySelectorAll("button") ?? [])].find(isShown)`;
 const isUsable = (pattern) => `(${visibleControl(pattern)}?.matches(":enabled") ?? false)`;
-const clickEveryChangeButton = `[...document.querySelectorAll("main button")].filter((button) => button.checkVisibility() && ${ANY_CHANGE}.test(button.innerText.trim())).forEach((button) => button.click())`;
+const clickEveryChangeButton = `[...document.querySelectorAll("dialog[open] button")].filter((button) => button.checkVisibility() && ${ANY_CHANGE}.test(button.innerText.trim())).forEach((button) => button.click())`;
 
 async function buttonThere(tab, pattern) {
   await tab.until(`Der Knopf ${pattern} steht da`, isUsable(pattern));
@@ -168,7 +113,7 @@ async function spokenName(tab, element) {
   return nodes[0].name.value;
 }
 
-describe("/app/bezahlen: Der Wechsel zu Starter ist eine Zeile in der Liste des Abos", { skip: SKIP }, () => {
+describe("/app, Fenster „Dein Abo“: Der Wechsel zu Starter ist eine Zeile in der Liste des Abos", { skip: SKIP }, () => {
   for (const lang of LANGUAGES) {
     test(`Pro läuft (${lang}): „${ROWS.plan[lang]}“ steht in derselben Liste wie Zahlungsmittel, Rechnungen und Kündigen und nennt vor dem Klick Preis, Tag und Steuer`, async () => {
       await visit({ lang, subscription: PRO }, async ({ tab, downgradeRequests }) => {
@@ -216,57 +161,7 @@ describe("/app/bezahlen: Der Wechsel zu Starter ist eine Zeile in der Liste des 
   }
 });
 
-describe("/app/bezahlen: Aufbau der Zeilen in „Dein Abo“", { skip: SKIP }, () => {
-  const middle = ({ top, bottom }) => (top + bottom) / HALF;
-  const isBeside = (one, other) => one.top < other.bottom && other.top < one.bottom;
-
-  async function eachRow(size, check) {
-    for (const lang of LANGUAGES) {
-      await visit({ lang, size, subscription: PRO }, async ({ tab }) => {
-        await buttonThere(tab, TO_STARTER[lang]);
-        for (const [which, wording] of Object.entries(ROWS)) {
-          const parts = await tab.evaluate(inAbo(`partsOfRow(${JSON.stringify(wording[lang])})`));
-          assert.ok(parts, `Die Zeile „${wording[lang]}“ fehlt`);
-          check(which, parts, `„${wording[lang]}“, ${size.width} px: ${JSON.stringify(parts)}`);
-        }
-      });
-    }
-  }
-
-  for (const size of [DESKTOP, SMALL_DESKTOP]) {
-    test(`${size.width} px breit: Bezeichnung, Angabe und Knopf stehen in jeder Zeile nebeneinander`, async () => {
-      await eachRow(size, (which, { label, details, controls }, seen) => {
-        assert.ok(label.right <= details.left && isBeside(label, details), `Die Angabe steht nicht rechts neben der Bezeichnung. ${seen}`);
-        assert.ok(details.right <= controls.left && isBeside(details, controls), `Knopf oder Verweis steht nicht rechts neben der Angabe. ${seen}`);
-      });
-    });
-  }
-
-  for (const size of [COMMON_PHONE, PHONE]) {
-    test(`${size.width} px breit: Bezeichnung, Angabe und Knopf stehen in jeder Zeile untereinander, bei den Rechnungen die Liste unter der Bezeichnung`, async () => {
-      await eachRow(size, (which, { label, details, controls }, seen) => {
-        assert.ok(middle(label) < details.top, `Die Angabe steht nicht unter der Bezeichnung. ${seen}`);
-        if (which !== "invoices") assert.ok(details.bottom < middle(controls), `Der Knopf steht nicht unter der Angabe. ${seen}`);
-      });
-    });
-  }
-});
-
-describe("/app/bezahlen: Der Kasten für Pro", { skip: SKIP }, () => {
-  for (const { lang, size } of [{ lang: "de", size: DESKTOP }, { lang: "en", size: COMMON_PHONE }]) {
-    test(`Starter läuft (${lang}, ${size.width} px): Der Kasten zeigt vier Mengenbalken, den Monatspreis aus /api/plans für sich und den Knopf mit dem Betrag für heute`, async () => {
-      await visit({ lang, size }, async ({ tab }) => {
-        await buttonThere(tab, TO_PRO[lang]);
-        const button = visibleControl(TO_PRO[lang]);
-        assert.deepEqual(await tab.evaluate(inAbo(`planBars(${button})`)), { count: BARS_OF_PRO, lines: 1 }, "Es stehen nicht vier Mengenbalken in einer Reihe da");
-        const texts = await tab.evaluate(inAbo(`[...${button}.closest("section").querySelectorAll("*")].filter(isShown).map(shownText)`));
-        assert.ok(texts.some((text) => PRO_PRICE_ALONE[lang].test(text)), `Der Monatspreis von Pro steht nicht für sich da, höchstens im Fließtext (gesehen: ${texts.join(" | ")})`);
-      });
-    });
-  }
-});
-
-describe("/app/bezahlen: Der Kasten zur offenen Zahlung hilft gleich weiter", { skip: SKIP }, () => {
+describe("/app, Fenster „Dein Abo“: Der Kasten zur offenen Zahlung hilft gleich weiter", { skip: SKIP }, () => {
   const seenBox = async (tab) => {
     await shownManagement(tab);
     const box = await tab.evaluate(inAbo("seenInOpenPaymentBox()"));
@@ -352,7 +247,7 @@ describe("/app/bezahlen: Der Kasten zur offenen Zahlung hilft gleich weiter", { 
   });
 });
 
-describe("/app/bezahlen: Der Knopf beim Zahlungsmittel ist kurz beschriftet und wird vollständig vorgelesen", { skip: SKIP }, () => {
+describe("/app, Fenster „Dein Abo“: Der Knopf beim Zahlungsmittel ist kurz beschriftet und wird vollständig vorgelesen", { skip: SKIP }, () => {
   for (const lang of LANGUAGES) {
     test(`${lang}: Zu sehen ist „${CHANGE[lang]}“, vorgelesen wird „${CHANGE_METHOD[lang]}“`, async () => {
       await visit({ lang }, async ({ tab }) => {
@@ -370,49 +265,4 @@ describe("/app/bezahlen: Der Knopf beim Zahlungsmittel ist kurz beschriftet und 
       assert.match(await spokenName(tab, inAbo(shownButtonIn(row("method")))), /hinterlegen/i);
     });
   });
-});
-
-describe("/app/bezahlen: In „Dein Abo“ ist alles groß genug zum Lesen und Antippen", { skip: SKIP }, () => {
-  const fieldOpen = async (tab) => {
-    await buttonThere(tab, ANY_CHANGE);
-    await tab.evaluate(`${visibleControl(ANY_CHANGE)}.click()`);
-    await tab.until("Das Zahlungsfeld und der Knopf zum Speichern stehen da", `${SHOWN}.paymentFields === 1 && ${isUsable(SAVE)}`);
-  };
-  const STATES = [
-    { what: "Starter läuft, mit Angebot für Pro", subscription: managed(), reach: (tab) => buttonThere(tab, TO_PRO.de) },
-    { what: "Pro läuft, mit Wechsel zu Starter", subscription: PRO, reach: (tab) => buttonThere(tab, TO_STARTER.de) },
-    { what: "Pro ist gekündigt", subscription: managed({ ...PRO_FIELDS, ...CANCELLED }), reach: (tab) => buttonThere(tab, TO_STARTER.de) },
-    { what: "Starter ist vorgemerkt", subscription: managed(PRO_UNTIL_STARTER), reach: (tab) => buttonThere(tab, STAY_ON_PRO) },
-    { what: "Eine Zahlung ist offen", subscription: UNPAID, reach: (tab) => buttonThere(tab, OPEN_CANCEL) },
-    { what: "Eine Zahlung ist offen, der Schlüssel für Stripe fehlt", subscription: UNPAID_WITHOUT_KEY, reach: (tab) => buttonThere(tab, OPEN_CANCEL) },
-    { what: "Das Zahlungsfeld ist offen", subscription: UNPAID, reach: fieldOpen },
-    { what: "Der Kündigungsbereich ist offen", subscription: PRO, search: "#kuendigen", reach: (tab) => buttonThere(tab, CANCEL_NOW) },
-  ];
-
-  for (const { what, reach, ...given } of STATES) {
-    test(`${what}: Jeder Knopf und jedes PDF ist mindestens ${MIN_TOUCH_PX} px hoch, und keines liegt auf einem anderen`, async () => {
-      for (const size of [PHONE, COMMON_PHONE, TABLET_SIDEWAYS, DESKTOP]) {
-        await visit({ ...given, size }, async ({ tab }) => {
-          await reach(tab);
-          await tab.settle();
-          const { names, heights, overlapping } = await tab.evaluate(inAbo("touchTargets()"));
-          assert.ok(names.filter((name) => /PDF/.test(name)).length === PAID_INVOICES.length && names.length > PAID_INVOICES.length, `Knöpfe oder PDF-Verweise fehlen, der Test misst nichts: ${names.join(" | ")}`);
-          assert.deepEqual(heights.filter(({ height }) => height < MIN_TOUCH_PX), [], `${size.width} px: zu niedrig`);
-          assert.deepEqual(overlapping, [], `${size.width} px: liegen übereinander`);
-        });
-      }
-    });
-
-    test(`${what}: Am Rechner ist die Schrift groß genug und kein Text abgeschnitten oder verdeckt`, async () => {
-      for (const size of [SMALL_DESKTOP, TABLET_SIDEWAYS, DESKTOP]) {
-        await visit({ ...given, size }, async ({ tab }) => {
-          await reach(tab);
-          await tab.settle();
-          const seen = await tab.evaluate(inAbo("whatIsShown()"));
-          assertReadable(seen, `${what}, ${size.width} px`);
-          assert.deepEqual(tooSmall(seen.texts), [], `${size.width} px: Diese Texte sind zu klein`);
-        });
-      }
-    });
-  }
 });

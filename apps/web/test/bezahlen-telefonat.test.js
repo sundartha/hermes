@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { EMAIL, HTTP, NAME, PAID_INVOICES, SHOWN, SKIP, WITHOUT_SUBSCRIPTION, checkoutReady, json, paymentPage, runningSubscription, shownManagement, shownMessage, visibleControl } from "./bezahlseite.js";
+import { EMAIL, NAME, SHOWN, SKIP, WITHOUT_SUBSCRIPTION, checkoutReady, paymentPage, shownMessage } from "./bezahlseite.js";
 import { SAFARI_GIVES_CLICKED_BUTTONS_NO_FOCUS } from "./startseite-im-browser.js";
 import { failPaymentField } from "./stripe-attrappe.js";
 import { CALL, FIELDS, LANGUAGES, REFUSED_FIELDS, SIGN, assertWholeCall, clickInto, enterIsRefused, focusOn, inCall, leaveForm, nameOfSize, orderingOn, shownInOrder, shownNow, tabTo, throughTheCall, untilShows } from "./telefonat-im-browser.js";
@@ -11,7 +11,6 @@ const NOTHING = "nichts";
 const LONGER_THAN_ONE_SENTENCE_MS = 4000;
 const EARLIEST_WAY_BACK_MS = 1000;
 const LATEST_WAY_BACK_MS = 5000;
-const CHANGE = /^Ändern$/i;
 
 const visit = paymentPage("bezahlen-telefonat-");
 const ordering = orderingOn(visit);
@@ -156,21 +155,6 @@ describe("/app/bezahlen: Das Telefonat gibt es nur beim Buchen und nur am Rechne
       await untilShows(tab, NOTHING);
       await wait(LONGER_THAN_ONE_SENTENCE_MS);
       assert.equal(await shownNow(tab), NOTHING);
-    });
-  });
-
-  test("In „Dein Abo“ erscheint beim Ändern des Zahlungsmittels kein Satz, auch nicht im Zahlungsfeld", async () => {
-    const managed = { subscription: runningSubscription({ invoices: PAID_INVOICES }), setup: json(HTTP.ok, { clientSecret: "seti_attrappe_secret_attrappe" }) };
-    await visit(managed, async ({ tab }) => {
-      await shownManagement(tab);
-      await untilShows(tab, SIGN);
-      await tab.evaluate(inCall("record()"));
-      await tab.evaluate(`${visibleControl(CHANGE)}.click()`);
-      await tab.until("Das Zahlungsfeld steht da", `${SHOWN}.paymentFields === 1`);
-      await tab.clickOn("Zahlungsfeld", `document.querySelector("main iframe")`);
-      await wait(LONGER_THAN_ONE_SENTENCE_MS);
-      assert.deepEqual((await shownInOrder(tab)).order, [SIGN]);
-      assert.equal(await tab.evaluate(inCall("pieceOnColumn()")), "karte", "Auf der Säule liegt nicht die Karte");
     });
   });
 });

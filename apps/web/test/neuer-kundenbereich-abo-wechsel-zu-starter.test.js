@@ -15,9 +15,9 @@ import {
   SHOWN,
   SKIP,
   assertMessageWithContact,
+  atSignIn,
   json,
-  leadsToSignIn,
-  paymentPage,
+  subscriptionWindow,
   pressWithKeyboard,
   runningSubscription,
   shownManagement,
@@ -61,10 +61,10 @@ const UNAVAILABLE = json(HTTP.badGateway, { error: "billing_unavailable" });
 const SERVER_ERROR = json(HTTP.serverError, { error: "internal" });
 const conflict = (error) => json(HTTP.conflict, { error });
 
-const visitPaymentSite = paymentPage("bezahlen-starter-");
+const visitWindow = subscriptionWindow("neuer-kundenbereich-abo-wechsel-zu-starter-");
 const visit = ({ lang = "de", ...given }, check) =>
-  visitPaymentSite(
-    { subscription: PRO, state: json(HTTP.forbidden, { error: "tenant_not_active" }), plans: PLAN_PRICES, preview: upgradePreview(UPGRADE_CENTS, PREVIEW_DATE), browserLanguage: BROWSER_LANGUAGE[lang], ...given },
+  visitWindow(
+    { subscription: PRO, plans: PLAN_PRICES, preview: upgradePreview(UPGRADE_CENTS, PREVIEW_DATE), browserLanguage: BROWSER_LANGUAGE[lang], ...given },
     check,
   );
 
@@ -127,7 +127,7 @@ async function plansWereAsked(tab) {
   await tab.settle();
 }
 
-describe("/app/bezahlen: Ein Pro-Kunde wechselt zum Monatsende zu Starter", { skip: SKIP }, () => {
+describe("/app, Fenster „Dein Abo“: Ein Pro-Kunde wechselt zum Monatsende zu Starter", { skip: SKIP }, () => {
   for (const { lang, size } of [{ lang: "de" }, { lang: "en", size: PHONE }]) {
     test(`${lang}, nur mit der Tastatur: Vor dem Klick stehen der Preis von Starter und das Ende des bezahlten Monats da, danach, ab wann Starter gilt und dass Pro bis dahin bleibt`, async () => {
       await visit({ lang, size, ...downgradeLeadsTo(STARTER_NEXT) }, async ({ tab, downgradeRequests, keepProRequests, upgradeRequests, orders }) => {
@@ -202,7 +202,7 @@ describe("/app/bezahlen: Ein Pro-Kunde wechselt zum Monatsende zu Starter", { sk
   }
 });
 
-describe("/app/bezahlen: Der Wechsel zu Starter klappt nicht", { skip: SKIP }, () => {
+describe("/app, Fenster „Dein Abo“: Der Wechsel zu Starter klappt nicht", { skip: SKIP }, () => {
   test("Der Kunde hat inzwischen in einem anderen Tab gekündigt (409 cancellation_pending): Die Kündigung bleibt, das Angebot sagt jetzt, dass der Wechsel sie aufhebt, und erst ein neuer Klick hebt sie auf", async () => {
     await visit(downgradeLeadsTo(PRO_CANCELLED, { answer: conflict("cancellation_pending") }), async ({ tab, downgradeRequests, answerWith }) => {
       await press(tab, TO_STARTER.de);
@@ -285,12 +285,13 @@ describe("/app/bezahlen: Der Wechsel zu Starter klappt nicht", { skip: SKIP }, (
   test("Die Anmeldung ist abgelaufen (401): Die Seite führt zur Anmeldung, nicht zu einer neuen Bestellung", async () => {
     await visit(downgradeLeadsTo(ANONYMOUS, { answer: ANONYMOUS }), async ({ tab, orders }) => {
       await press(tab, TO_STARTER.de);
-      await leadsToSignIn(tab, orders);
+      await atSignIn(tab);
+      assert.deepEqual(orders, []);
     });
   });
 });
 
-describe("/app/bezahlen: Starter ist vorgemerkt, der Kunde bleibt doch bei Pro", { skip: SKIP }, () => {
+describe("/app, Fenster „Dein Abo“: Starter ist vorgemerkt, der Kunde bleibt doch bei Pro", { skip: SKIP }, () => {
   for (const { lang, size } of [{ lang: "de" }, { lang: "en", size: PHONE }]) {
     test(`${lang}, nur mit der Tastatur: Nach „Bei Pro bleiben“ ist die Vormerkung weg, und Pro läuft ohne Abbuchung weiter`, async () => {
       await visit({ lang, size, ...stayingLeadsTo(PRO) }, async ({ tab, keepProRequests, upgradeRequests, downgradeRequests, orders }) => {
@@ -377,12 +378,13 @@ describe("/app/bezahlen: Starter ist vorgemerkt, der Kunde bleibt doch bei Pro",
       await look(tab, "„Bei Pro bleiben“ steht da", isUsable(STAY_ON_PRO.de));
       answerWith({ subscription: ANONYMOUS, preview: ANONYMOUS, keepPro: ANONYMOUS });
       await pressWithKeyboard(tab, STAY_ON_PRO.de);
-      await leadsToSignIn(tab, orders);
+      await atSignIn(tab);
+      assert.deepEqual(orders, []);
     });
   });
 });
 
-describe("/app/bezahlen: Solange ein Auftrag läuft, lässt sich kein zweiter auslösen", { skip: SKIP }, () => {
+describe("/app, Fenster „Dein Abo“: Solange ein Auftrag läuft, lässt sich kein zweiter auslösen", { skip: SKIP }, () => {
   for (const { what, button, subscription, held, request } of [
     { what: "Bei Pro bleiben", button: STAY_ON_PRO.de, subscription: STARTER_NEXT, held: { keepPro: null }, request: /\/keep-pro$/ },
     { what: "Zu Starter wechseln", button: TO_STARTER.de, subscription: PRO, held: { downgrade: null }, request: /\/downgrade$/ },

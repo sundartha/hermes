@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
+  ACCOUNT_PAGE,
   ANONYMOUS,
   CANCELLED,
   DONE,
@@ -12,36 +13,27 @@ import {
   RUNNING_SUBSCRIPTION,
   SHOWN,
   SKIP,
-  STORAGE_LOCKED,
   WITHOUT_SUBSCRIPTION,
   assertMessageWithContact,
   assertNoOrder,
+  atSignIn,
   json,
-  paymentPage,
+  subscriptionWindow,
   pressWithKeyboard,
   runningSubscription,
   shownManagement,
-  shownOrder,
   visibleControl,
 } from "./bezahlseite.js";
 import { NO_ANSWER } from "./neue-seite-im-browser.js";
 
-const PAGE = "/app/bezahlen";
 const CANCEL_HASH = "#kuendigen";
-const PORTAL_HASH = "#kundenportal";
 const BROWSER_LANGUAGE = Object.freeze({ de: "de-DE", en: "en-US" });
 const RESTORED_FROM_CACHE = `dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))`;
 const TWO_CLICKS = 2;
-const MINUTES_AHEAD = "test.minutenVor";
-const CLOCK_AHEAD = `(() => {
-  const now = Date.now.bind(Date);
-  Date.now = () => now() + Number(sessionStorage.getItem("${MINUTES_AHEAD}")) * 60_000;
-})();`;
 
 const OPEN_CANCEL = Object.freeze({ de: /^Verträge hier kündigen$/i, en: /^Cancel contracts here$/i });
 const CANCEL_NOW = Object.freeze({ de: /^Jetzt kündigen$/i, en: /^Cancel now$/i });
 const RESUME = Object.freeze({ de: /^Kündigung zurücknehmen$/i, en: /^Undo cancellation$/i });
-const SIGN_IN = Object.freeze({ de: /^Zum Kündigen anmelden$/i, en: /^Sign in to cancel$/i });
 const ENDS = Object.freeze({ de: /Endet am 15\. Januar/i, en: /Ends on January 15/i });
 const ACTIVE = Object.freeze({ de: /\baktiv\b/i, en: /\bactive\b/i });
 const CONFIRMED_BY_EMAIL = Object.freeze({
@@ -62,9 +54,9 @@ const UNAVAILABLE = json(HTTP.badGateway, { error: "billing_unavailable" });
 const SERVER_ERROR = json(HTTP.serverError, { error: "internal" });
 const conflict = (error) => json(HTTP.conflict, { error });
 
-const visitPaymentSite = paymentPage("bezahlen-kuendigen-");
+const visitWindow = subscriptionWindow("neuer-kundenbereich-abo-kuendigen-");
 const visit = ({ lang = "de", ...given }, check) =>
-  visitPaymentSite({ subscription: RUNNING_SUBSCRIPTION, state: json(HTTP.forbidden, { error: "tenant_not_active" }), browserLanguage: BROWSER_LANGUAGE[lang], ...given }, check);
+  visitWindow({ subscription: RUNNING_SUBSCRIPTION, browserLanguage: BROWSER_LANGUAGE[lang], ...given }, check);
 
 function changesTo(before, after, { answer = DONE, order } = {}) {
   let current = before;
@@ -118,7 +110,7 @@ function assertNoInvitationToBuy(seen, orders) {
   assert.deepEqual(orders, [], "Wer kündigen will, bekommt eine neue Stripe-Sitzung bestellt");
 }
 
-describe("/app/bezahlen: Der Kunde kündigt", { skip: SKIP }, () => {
+describe("/app, Fenster „Dein Abo“: Der Kunde kündigt", { skip: SKIP }, () => {
   for (const { lang, given, name } of [
     { lang: "de", given: {}, name: "Starter" },
     { lang: "en", given: { planSlug: "business", priceCents: 999 }, name: "Pro" },
@@ -130,7 +122,7 @@ describe("/app/bezahlen: Der Kunde kündigt", { skip: SKIP }, () => {
         assert.equal(await tab.evaluate(isThere(CANCEL_NOW[lang])), false, "„Jetzt kündigen“ steht schon da, bevor der Kunde kündigen will");
         await pressWithKeyboard(tab, OPEN_CANCEL[lang]);
         await cancelAreaOpen(tab, lang);
-        assert.equal(await tab.evaluate("location.pathname"), PAGE, "Zum Kündigen verlässt der Kunde die Ansicht");
+        assert.equal(await tab.evaluate("location.pathname"), ACCOUNT_PAGE, "Zum Kündigen verlässt der Kunde die Ansicht");
         const area = await tab.evaluate(`${visibleControl(CANCEL_NOW[lang])}.closest("section, form, dialog, [role=region], [role=dialog]")?.innerText ?? ""`);
         assert.match(area, new RegExp(`\\b${name}\\b`), "Der Kündigungsbereich nennt den Tarif nicht");
         assert.ok(area.includes(PERIOD_END_DAY[lang]), `Der Kündigungsbereich nennt nicht, wann das Abo endet (gesehen: ${area})`);
@@ -184,7 +176,7 @@ describe("/app/bezahlen: Der Kunde kündigt", { skip: SKIP }, () => {
   });
 });
 
-describe("/app/bezahlen#kuendigen: Der Kunde kommt direkt zum Kündigen", { skip: SKIP }, () => {
+describe("/app#kuendigen: Der Kunde kommt direkt zum Kündigen", { skip: SKIP }, () => {
   for (const { what, lang, size, subscription } of [
     { what: "Laufendes Abo", lang: "de", subscription: RUNNING_SUBSCRIPTION },
     { what: "Laufendes Abo, Handy auf Englisch", lang: "en", size: PHONE, subscription: RUNNING_SUBSCRIPTION },
@@ -201,7 +193,7 @@ describe("/app/bezahlen#kuendigen: Der Kunde kommt direkt zum Kündigen", { skip
     });
   }
 
-  test("Zahlung offen: Auch ohne den Anker führt „Verträge hier kündigen“ zum Kündigen", async () => {
+  test("Zahlung offen: Auch aus dem Abo-Fenster führt „Verträge hier kündigen“ zum Kündigen", async () => {
     const answers = changesTo(OPEN_PAYMENT, runningSubscription({ ...PAYMENT_OPEN, ...CANCELLED }), { order: "cancel" });
     await visit(answers, async ({ tab, cancelRequests }) => {
       await shownManagement(tab);
@@ -228,146 +220,9 @@ describe("/app/bezahlen#kuendigen: Der Kunde kommt direkt zum Kündigen", { skip
       await cancelAreaOpen(tab);
     });
   });
-
-  for (const { lang, size } of [{ lang: "de" }, { lang: "en", size: PHONE }]) {
-    test(`Angemeldet ohne laufendes Abo (${lang}): Die Seite sagt es und verweist auf /kuendigen, statt etwas zu verkaufen`, async () => {
-      await visit({ lang, size, search: CANCEL_HASH, subscription: WITHOUT_SUBSCRIPTION }, async ({ tab, orders }) => {
-        const seen = await look(tab, "Die Seite sagt, dass es kein laufendes Abo gibt", textMatches(NO_SUBSCRIPTION[lang]));
-        assertLinkToCancelPage(seen);
-        assertNoInvitationToBuy(seen, orders);
-        assert.ok(seen.overflow <= 0, `waagrechter Überlauf von ${seen.overflow} px`);
-      });
-    });
-  }
 });
 
-describe("/app/bezahlen#kuendigen: Wer nicht angemeldet ist, meldet sich an und kündigt danach", { skip: SKIP }, () => {
-  const askedToSignIn = (tab, lang = "de") => look(tab, `Der Verweis ${SIGN_IN[lang]} steht da`, isThere(SIGN_IN[lang]));
-
-  async function goToSignIn(tab, lang = "de") {
-    await askedToSignIn(tab, lang);
-    await pressWithKeyboard(tab, SIGN_IN[lang]);
-    await tab.until("Der Browser geht zur Anmeldung", `location.pathname === "/auth/login"`);
-  }
-
-  for (const { lang, size, search, tarif } of [
-    { lang: "de", search: "?tarif=starter", tarif: "starter" },
-    { lang: "en", size: PHONE, search: "", tarif: "business" },
-  ]) {
-    test(`Adresse „${search}“ (${lang}): „Zum Kündigen anmelden“ und /kuendigen statt Kaufformular, und nach der Anmeldung ist der Kündigungsbereich offen, aber nur einmal`, async () => {
-      await visit({ lang, size, search: `${search}${CANCEL_HASH}`, subscription: ANONYMOUS }, async ({ tab, orders, cancelRequests, answerWith }) => {
-        const seen = await askedToSignIn(tab, lang);
-        assertLinkToCancelPage(seen);
-        assertNoInvitationToBuy(seen, orders);
-        assert.ok(seen.overflow <= 0, `waagrechter Überlauf von ${seen.overflow} px`);
-
-        await goToSignIn(tab, lang);
-        assert.equal(await tab.evaluate("location.search"), `?tarif=${tarif}`, "Ohne Tarif führt die Anmeldung nicht zurück auf diese Seite");
-
-        answerWith({ subscription: RUNNING_SUBSCRIPTION });
-        await tab.open(`${PAGE}?tarif=${tarif}`);
-        await cancelAreaOpen(tab, lang);
-        await assertFocusInCancelArea(tab, lang);
-        assert.deepEqual(cancelRequests, [], "Die Anmeldung allein darf nicht kündigen");
-
-        await tab.open(`${PAGE}?tarif=${tarif}`);
-        await assertCancelAreaClosed(tab, lang);
-      });
-    });
-  }
-
-  test("Nach der Anmeldung zeigt sich, dass es kein laufendes Abo gibt: Die Seite sagt es, statt etwas zu verkaufen", async () => {
-    await visit({ search: CANCEL_HASH, subscription: ANONYMOUS }, async ({ tab, orders, answerWith }) => {
-      await goToSignIn(tab);
-      answerWith({ subscription: WITHOUT_SUBSCRIPTION });
-      await tab.open(`${PAGE}?tarif=business`);
-      const seen = await look(tab, "Die Seite sagt, dass es kein laufendes Abo gibt", textMatches(NO_SUBSCRIPTION.de));
-      assertLinkToCancelPage(seen);
-      assertNoInvitationToBuy(seen, orders);
-    });
-  });
-
-  for (const { minutes, what, check } of [
-    { minutes: 14, what: "öffnet sich der Kündigungsbereich", check: cancelAreaOpen },
-    { minutes: 16, what: "sieht er sein Abo ohne offene Kündigung, denn der Wunsch ist zu alt", check: assertCancelAreaClosed },
-  ]) {
-    test(`Der Kunde braucht für die Anmeldung ${minutes} Minuten: Danach ${what}`, async () => {
-      await visit({ search: CANCEL_HASH, subscription: ANONYMOUS, beforeScripts: [CLOCK_AHEAD] }, async ({ tab, answerWith }) => {
-        await goToSignIn(tab);
-        await tab.evaluate(`sessionStorage.setItem("${MINUTES_AHEAD}", "${minutes}")`);
-        answerWith({ subscription: RUNNING_SUBSCRIPTION });
-        await tab.open(`${PAGE}?tarif=business`);
-        await check(tab);
-      });
-    });
-  }
-
-  test("Der Browser sperrt den Speicher: Der Weg zur Anmeldung geht trotzdem, und angemeldet öffnet der Link den Kündigungsbereich", async () => {
-    await visit({ search: CANCEL_HASH, subscription: ANONYMOUS, beforeScripts: [STORAGE_LOCKED] }, async ({ tab, answerWith }) => {
-      await goToSignIn(tab);
-      answerWith({ subscription: RUNNING_SUBSCRIPTION });
-      await tab.open(`${PAGE}${CANCEL_HASH}`);
-      await cancelAreaOpen(tab);
-    });
-  });
-
-  test("Wer die Anmeldung abbricht und danach einen Tarif wählt, sieht die Bestellung", async () => {
-    await visit({ search: CANCEL_HASH, subscription: ANONYMOUS }, async ({ tab }) => {
-      await goToSignIn(tab);
-      await tab.open(`${PAGE}?tarif=starter`);
-      await shownOrder(tab);
-    });
-  });
-});
-
-describe("/app/bezahlen#kundenportal: Alte Links zum Kundenportal führen zu „Dein Abo“", { skip: SKIP }, () => {
-  const BEFORE = "/impressum";
-  const atSignIn = (tab, tarif) => tab.until(`Der Browser steht bei der Anmeldung mit Tarif ${tarif}`, `location.pathname + location.search === "/auth/login?tarif=${tarif}"`);
-
-  for (const { search, tarif } of [{ search: "", tarif: "business" }, { search: "?tarif=starter", tarif: "starter" }]) {
-    test(`Abgemeldet, Adresse „${search}${PORTAL_HASH}“: Der Browser geht ohne Buchung zur Anmeldung, und „Zurück“ führt nicht wieder dorthin`, async () => {
-      await visit({ page: BEFORE, subscription: ANONYMOUS }, async ({ tab, orders, answerWith }) => {
-        await tab.open(`${PAGE}${search}${PORTAL_HASH}`);
-        await atSignIn(tab, tarif);
-        assert.deepEqual(orders, [], "Wer sein Abo sehen will, bekommt eine Stripe-Sitzung bestellt");
-        await tab.back(BEFORE);
-
-        answerWith({ subscription: RUNNING_SUBSCRIPTION });
-        await tab.open(`${PAGE}?tarif=${tarif}`);
-        await assertCancelAreaClosed(tab);
-      });
-    });
-  }
-
-  test("Der Kunde hat vorher eine Anmeldung zum Kündigen abgebrochen: Nach der Anmeldung über den alten Link sieht er sein Abo, nicht die Kündigung", async () => {
-    await visit({ search: CANCEL_HASH, subscription: ANONYMOUS }, async ({ tab, answerWith }) => {
-      await tab.until("„Zum Kündigen anmelden“ steht da", isThere(SIGN_IN.de));
-      await pressWithKeyboard(tab, SIGN_IN.de);
-      await atSignIn(tab, "business");
-
-      await tab.open(`${PAGE}?tarif=starter${PORTAL_HASH}`);
-      await atSignIn(tab, "starter");
-      answerWith({ subscription: RUNNING_SUBSCRIPTION });
-      await tab.open(`${PAGE}?tarif=starter`);
-      await assertCancelAreaClosed(tab);
-    });
-  });
-
-  test("Angemeldet mit Abo: „Dein Abo“ steht da, ohne offene Kündigung", async () => {
-    await visit({ search: PORTAL_HASH }, async ({ tab, orders }) => {
-      await assertCancelAreaClosed(tab);
-      assert.deepEqual(orders, []);
-    });
-  });
-
-  test("Angemeldet ohne Abo: Die Bestellung steht da", async () => {
-    await visit({ search: PORTAL_HASH, subscription: WITHOUT_SUBSCRIPTION }, async ({ tab }) => {
-      await shownOrder(tab);
-    });
-  });
-});
-
-describe("/app/bezahlen: Die Kündigung geht schief", { skip: SKIP }, () => {
+describe("/app, Fenster „Dein Abo“: Die Kündigung geht schief", { skip: SKIP }, () => {
   async function pressCancelNow(tab, lang = "de") {
     await cancelAreaOpen(tab, lang);
     await pressWithKeyboard(tab, CANCEL_NOW[lang]);
@@ -428,16 +283,25 @@ describe("/app/bezahlen: Die Kündigung geht schief", { skip: SKIP }, () => {
     });
   });
 
-  test("Die Anmeldung ist abgelaufen (401): „Zum Kündigen anmelden“ steht da, kein Kaufformular", async () => {
-    await visit({ search: CANCEL_HASH, ...cancelLeadsTo(ANONYMOUS, ANONYMOUS) }, async ({ tab, orders }) => {
+  test("Die Anmeldung ist beim Klick auf „Jetzt kündigen“ abgelaufen (401): Es geht direkt zur Anmeldung, danach ist der Kündigungsbereich wieder offen, und erst ein neuer Klick kündigt", async () => {
+    await visit(cancelLeadsTo(ANONYMOUS, ANONYMOUS), async ({ tab, orders, cancelRequests, answerWith }) => {
+      await shownManagement(tab);
+      await pressWithKeyboard(tab, OPEN_CANCEL.de);
       await pressCancelNow(tab);
-      const seen = await look(tab, "„Zum Kündigen anmelden“ steht da", isThere(SIGN_IN.de));
-      assertNoInvitationToBuy(seen, orders);
+      await atSignIn(tab);
+      answerWith(cancelLeadsTo(CANCELLED_SUBSCRIPTION));
+      await tab.open(ACCOUNT_PAGE);
+      await cancelAreaOpen(tab);
+      assert.equal(cancelRequests.length, 1, "Die Anmeldung allein darf nicht kündigen");
+      await pressCancelNow(tab);
+      await shownEnd(tab);
+      assert.equal(cancelRequests.length, TWO_CLICKS);
+      assert.deepEqual(orders, []);
     });
   });
 });
 
-describe("/app/bezahlen: Der Kunde nimmt die Kündigung zurück", { skip: SKIP }, () => {
+describe("/app, Fenster „Dein Abo“: Der Kunde nimmt die Kündigung zurück", { skip: SKIP }, () => {
   for (const lang of ["de", "en"]) {
     test(`Nach „Kündigung zurücknehmen“ (${lang}) ist das Abo wieder aktiv, mit nächster Abbuchung und ohne Enddatum`, async () => {
       await visit({ lang, ...resumeLeadsTo(RUNNING_SUBSCRIPTION) }, async ({ tab, resumeRequests, cancelRequests }) => {
@@ -499,7 +363,7 @@ describe("/app/bezahlen: Der Kunde nimmt die Kündigung zurück", { skip: SKIP }
   }
 });
 
-describe("/app/bezahlen: Der Kunde kommt mit „Zurück“ wieder", { skip: SKIP }, () => {
+describe("/app, Fenster „Dein Abo“: Der Kunde kommt mit „Zurück“ wieder", { skip: SKIP }, () => {
   test("Er hat inzwischen woanders gekündigt: Die Seite aus dem Zwischenspeicher des Browsers holt den neuen Stand", async () => {
     await visit({}, async ({ tab, answerWith }) => {
       await shownManagement(tab);
