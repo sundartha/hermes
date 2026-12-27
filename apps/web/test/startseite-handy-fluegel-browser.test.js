@@ -239,7 +239,10 @@ function flyingAlongTests(onPhone) {
     }));
 
   test("Ein Link auf /#preise zeigt den Flügel auf der Karte Pro; scrollt man von dort zum Schutz, sitzt er an Hermes’ Knöchel", () =>
-    onPhone({ path: `${HOME}#preise` }, (tab) => assertWingSitsAt(tab, ["preise", "schutz"], "Nach dem Sprung zu den Tarifen")));
+    onPhone({ path: `${HOME}#preise` }, async (tab) => {
+      await tab.until("Nach dem Sprung zu den Tarifen ist der fliegende Flügel zu sehen", condition("isFlyingAlone()", SHIELD));
+      await assertWingSitsAt(tab, ["preise", "schutz"], "Nach dem Sprung zu den Tarifen");
+    }));
 
   test("Ein Link auf /#schutz zeigt den fliegenden Flügel an Hermes’ Knöchel", () =>
     onPhone({ path: `${HOME}#schutz` }, (tab) => untilWingSitsOnAnkle(tab, "Nach dem Sprung")));
